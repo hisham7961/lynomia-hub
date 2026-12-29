@@ -360,7 +360,7 @@
         @include('kpis._metric', ['p' => 'a', 'catalog' => $catalog, 'sel' => $selA])
 
         <h4 style="margin:12px 0 6px">العملية</h4>
-        <select class="inp" name="combine" id="k-combine" data-toggle-display="#bwrap" data-hide-value="none" style="max-width:320px">
+        <select class="inp" name="combine" id="k-combine" aria-label="العملية بين المقياسين" data-toggle-display="#bwrap" data-hide-value="none" style="max-width:320px">
             @foreach (['none' => 'لا شيء — المقياس الأول وحده',
                        'ratio_pct' => 'نسبة مئوية: الأول ÷ الثاني × ١٠٠',
                        'ratio' => 'نسبة: الأول ÷ الثاني',

@@ -101,13 +101,13 @@
           style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         @csrf
         <input class="inp" name="version" placeholder="النسخة (مثل 1.4.0)" dir="ltr" required style="width:130px">
-        <select name="os" class="inp" required>
+        <select aria-label="نظام التشغيل" name="os" class="inp" required>
             @foreach (\App\Models\EndpointRelease::OSES as $os)<option value="{{ $os }}">{{ $os }}</option>@endforeach
         </select>
-        <select name="arch" class="inp" required>
+        <select aria-label="المعماريّة" name="arch" class="inp" required>
             @foreach (\App\Models\EndpointRelease::ARCHES as $a)<option value="{{ $a }}">{{ $a }}</option>@endforeach
         </select>
-        <input type="file" name="file" class="inp" required>
+        <input aria-label="ملف الإصدار" type="file" name="file" class="inp" required>
         <input class="inp" name="build_number" placeholder="رقم البناء (اختياري)" dir="ltr" style="width:130px">
         <input class="inp" name="min_agent_version" placeholder="أدنى نسخةِ وكيل (اختياري)" dir="ltr" style="width:150px">
         <input class="inp" name="notes" placeholder="ملاحظات (اختياري)" style="min-width:160px">

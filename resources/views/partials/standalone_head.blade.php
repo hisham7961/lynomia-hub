@@ -7,3 +7,4 @@
 <script src="{{ asset('js/actions.js') }}?v={{ config('hub.version') }}" defer></script>
 <link href="{{ asset('css/fonts.css') }}?v={{ config('hub.version') }}" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/lds.css') }}?v={{ config('hub.version') }}">

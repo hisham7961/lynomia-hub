@@ -34,12 +34,7 @@
                   style="resize:none;max-height:220px"
                   placeholder="بمَ تُخبر الفريق يا {{ \Illuminate\Support\Str::of(auth()->user()->name ?? '')->explode(' ')->first() }}؟"></textarea>
         <div class="crow" style="margin-top:8px;align-items:center">
-            <label class="vh" for="fd-mention">ذكر زملاء</label>
-            <select class="inp" id="fd-mention" name="mention[]" multiple size="1" title="ذكر زملاء (اختياري)">
-                @foreach ($users as $uid => $name)
-                    @if ($uid !== $me)<option value="{{ $uid }}">@ {{ $name }}</option>@endif
-                @endforeach
-            </select>
+            @include('partials.mention_pick')
             <label class="btn ghost sm pointer">📎 مرفق<input type="file" name="att" class="vh"></label>
             <span class="spacer" style="flex:1"></span>
             <button class="btn p sm" type="submit">نشر</button>

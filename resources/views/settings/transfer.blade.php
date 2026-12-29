@@ -45,7 +45,7 @@
         </p>
         <form method="POST" action="{{ route('settings.import') }}" enctype="multipart/form-data" class="crow" style="gap:8px;flex-wrap:wrap">
             @csrf
-            <input class="inp" type="file" name="file" accept=".json,application/json" style="flex:1;min-width:220px">
+            <input class="inp" aria-label="ملف الإعدادات للاستيراد" type="file" name="file" accept=".json,application/json" style="flex:1;min-width:220px">
             <button class="btn">📤 اقرأ الملف واعرض الفرق</button>
         </form>
         @error('file')<div class="ferr" style="margin-top:6px">{{ $message }}</div>@enderror

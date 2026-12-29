@@ -241,27 +241,14 @@ class SecurityController extends Controller
     public function freeze(string $key)
     {
         $this->gate();
-        $map = [
-            'exports' => ['security.freeze_exports', 'تصدير البيانات'],
-            'tokens'  => ['security.freeze_tokens', 'سكّ مفاتيح API'],
-        ];
-        abort_unless(isset($map[$key]), 404);
-        [$setKey, $label] = $map[$key];
+        abort_unless(isset(\App\Support\Security\SecurityActions::FREEZES[$key]), 404);
+        [$setKey, $label] = \App\Support\Security\SecurityActions::FREEZES[$key];
         $on = ! setting($setKey, false);
 
         // رفعُ التجميد إعادةُ قدرةٍ حسّاسة — يتطلب تأكيدَ الهوية أولاً
         if (! $on && ($resp = hub_require_stepup(route('security.index', absolute: false)))) return $resp;
 
-        // (WP-9.2) على الكاتب الواحد: الإبطالُ وقيدُ التدقيق وصفُّ التاريخ عنده.
-        // **والقيدُ هو حدثُ الأمن نفسُه** (‏`SECURITY_POLICY_CHANGED`) لا قيدَ
-        // إعداداتٍ ثانياً بجانبه — فالفعلُ يُمرَّر إلى الدفعة لا يُكتب مرّتين.
-        // ورفعُ التجميد **حذفُ صفّ**: افتراضيُّ هذا المفتاح «مطفأ» فالحذفُ عودةٌ
-        // إليه لا انقلابُ حالة — وهو غيرُ استعادةِ افتراضيٍّ مُعلَن (critic #7).
-        \App\Support\Platform\Settings::batch('security', function () use ($on, $setKey, $label) {
-            $on ? \App\Support\Platform\Settings::put($setKey, '1', 'security', "تجميد {$label} من مركز الأمان")
-                : \App\Support\Platform\Settings::forget($setKey, 'security', "رفع تجميد {$label} من مركز الأمان");
-        }, ['action' => $on ? "تجميد {$label} (طوارئ)" : "رفع تجميد {$label}",
-            'module' => null, 'name' => auth()->user()->name]);
+        \App\Support\Security\SecurityActions::freeze($key, $on);
 
         return back()->with('ok', $on
             ? "🧊 جُمِّد «{$label}» — يُصَدّ فوراً حتى يُرفع من هنا"
@@ -276,19 +263,7 @@ class SecurityController extends Controller
     {
         $this->gate();
 
-        $s = DB::table('sessions_log')->where('id', $id)->first(['id', 'user_id', 'ip']);
-        abort_unless($s, 404);
-
-        $u = \App\Models\User::withTrashed()->find($s->user_id);
-        if ($u) {
-            \App\Support\Security\Sessions::revokeOne($u, $id, 'إنهاء إداري من مركز الأمان');
-        } else {
-            // صاحبُ الجلسة زال من الجدول — يُوسَم الصفُّ بالختم نفسِه بلا تدوير
-            DB::table('sessions_log')->where('id', $id)->update(\App\Support\Security\Sessions::revocationStamp('إنهاء إداري من مركز الأمان'));
-        }
-
-        $name = DB::table('users')->where('id', $s->user_id)->value('name');
-        hub_audit('إنهاء جلسة', null, null, $name . ' — ' . ($s->ip ?: 'بلا عنوان'));
+        abort_unless(\App\Support\Security\SecurityActions::revokeSession($id), 404);
 
         return back()->with('ok', '🔌 أُنهيت الجلسة — يخرج الجهاز عند أول طلب، ورمز «تذكّرني» دُوِّر فلا يُبعث منه');
     }

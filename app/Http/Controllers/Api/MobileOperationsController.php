@@ -1,0 +1,339 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\Flow;
+use App\Models\FlowRun;
+use App\Support\Collaboration\Inbox;
+use App\Support\Insights\ActivityFeed;
+use App\Support\Insights\KpiCentre;
+use App\Support\Ops\Integrations;
+use App\Support\Platform\Api;
+use App\Support\Platform\FlowMonitor;
+use App\Support\Platform\HubEvents;
+use App\Support\Platform\Redactor;
+use App\Support\Platform\WidgetRegistry;
+use App\Support\Security\SecurityActions;
+use App\Support\Security\SecurityPosture;
+use App\Support\Security\Sessions;
+use App\Support\Workforce\TeamDirectory;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * **مراكزُ التشغيل على الجوال** — نظيرُ شاشاتٍ ويبيّةٍ لم يكن لها عقد: المسارات · المؤشّرات ·
+ * التكاملات · الأمان · النشاط · دليل الفريق. كلُّ معالجٍ يقرأ **بقارئِ الشاشة نفسِه وبوّابتِها نفسِها**،
+ * ولا يعيد سرّاً ولا رابطاً داخليّاً؛ وما لا يملكه الدورُ يُقال ٤٠٣ ولا يُعلَن في `overview.access`.
+ */
+class MobileOperationsController extends MobileWorkflowController
+{
+    /** بوّاباتُ الأقسام — مكانٌ واحدٌ يقرؤه `overview` والمعالجات */
+    private static function access($u): array
+    {
+        $owner = hub_is_owner($u);
+
+        return [
+            'flows'        => $owner,
+            'integrations' => $owner,
+            'security'     => $owner,
+            'kpis'         => hub_monitor_group('opsAnalytics', $u),
+            'team'         => TeamDirectory::mode($u) !== null,
+            'activity'     => true,
+        ];
+    }
+
+    private function gate(Request $r, string $section): ?Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+
+        return self::access($r->user())[$section] ? null
+            : Api::error(Api::FORBIDDEN, 403, 'هذا القسم خارج صلاحيتك');
+    }
+
+    /** `GET ops/overview` — عدّاداتُ اللوحة وتوزيعُ المهام ونبضُ الأتمتة وما يُتاح من المراكز */
+    public function overview(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'activity')) return $deny;
+        $u = $r->user();
+        $inbox = Inbox::items($u);
+        $access = self::access($u);
+
+        return $this->ok([
+            'counts' => array_map(fn ($c) => [
+                'module' => $c['key'], 'label' => $c['label'], 'count' => (int) $c['count'],
+                'new_this_week' => $c['fresh'], 'trend_pct' => $c['trend'],
+            ], WidgetRegistry::resolve('counts', $u) ?? []),
+            'tasks_by_status' => WidgetRegistry::resolve('donut', $u) ?? [],
+            'inbox' => [
+                'total' => count($inbox),
+                'late' => count(array_filter($inbox, fn ($i) => $i['bucket'] === 0)),
+                'items' => array_map(fn ($i) => [
+                    'kind' => $i['kind'] ?? null, 'label' => $i['label'], 'title' => $i['title'], 'why' => $i['why'],
+                    'due' => $i['due'], 'days' => $i['days'], 'target' => self::target($i['url'] ?? null),
+                ], array_slice($inbox, 0, 20)),
+            ],
+            'automation' => $access['flows'] ? FlowMonitor::daily(14) : null,
+            'access' => $access,
+        ]);
+    }
+
+    /** `GET ops/activity?before=&module=` — النشاطُ الذي يحقّ لي، صفحةً بمؤشّرٍ تنازليّ */
+    public function activity(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'activity')) return $deny;
+        $per = 30;
+        $q = ActivityFeed::query($r->user());
+        if (($b = (int) $r->query('before', 0)) > 0) $q->where('audits.id', '<', $b);
+        if (($m = hub_str($r->query('module'))) !== '') $q->where('audits.module', $m);
+        $rows = $q->orderByDesc('audits.id')->limit($per + 1)->get();
+        $page = $rows->take($per);
+
+        return $this->ok([
+            'items' => $page->map(fn ($a) => [
+                'id' => (int) $a->id, 'action' => $a->action, 'user' => $a->user_name,
+                'module' => $a->module, 'module_label' => hub_mod((string) $a->module)['label'] ?? null,
+                'record_id' => $a->module && hub_mod((string) $a->module) ? $a->record_id : null,
+                'name' => $a->name, 'created_at' => self::iso($a->created_at),
+            ])->values()->all(),
+            'next_before' => $rows->count() > $per ? (int) $page->last()->id : null,
+        ]);
+    }
+
+    /** `GET ops/team` — دليلُ الفريق بوجهه المتاح لي (كاملٌ لـ`hr:v`، وأدنى للزميل) */
+    public function team(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'team')) return $deny;
+        $t = TeamDirectory::all();
+        $full = $t['mode'] === 'full';
+
+        return $this->ok([
+            'mode' => $t['mode'], 'total' => (int) $t['n'],
+            'departments' => collect($t['depts'])->map(fn ($cards, $dept) => [
+                'name' => (string) $dept,
+                'members' => collect($cards)->map(fn ($c) => [
+                    'id' => $c['id'], 'user_id' => $c['userId'] ?? null, 'name' => $c['name'], 'title' => $c['title'],
+                    'status' => $c['status'], 'manager' => $c['manager'], 'company' => $c['company'],
+                    'skills' => array_values($c['skills'] ?? []), 'needs_attention' => $full && (bool) ($c['alert'] ?? false),
+                ])->values()->all(),
+            ])->values()->all(),
+            'alerts' => collect($t['alerts'])->map(fn ($a) => [
+                'tone' => $a['tone'], 'title' => $a['title'], 'who' => $a['what'], 'why' => $a['why'], 'employee_id' => $a['id'],
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * `GET ops/options/{ref}?q=` — خياراتُ حقلٍ مرجعيّ بمرشّحِ نموذج الويب نفسِه (`hub_ref_options_scoped`)،
+     * ومنها `users`: سطحُ السجلات يستثنيها، فكان إسنادُ مهمّةٍ من الجوال مستحيلاً. البوّابة: حقلٌ مرئيٌّ
+     * في وحدةٍ يكتب فيها القارئُ يشير إلى هذا المرجع — وإلا ٤٠٣ (لا دليلَ أسماءٍ مفتوحاً).
+     */
+    public function options(Request $r, string $ref): Response
+    {
+        if ($deny = $this->gate($r, 'activity')) return $deny;
+        $u = $r->user();
+        $needs = false;
+        foreach (hub_modules() as $k => $def) {
+            if (! hub_can($u, $k, 'a') && ! hub_can($u, $k, 'e')) continue;
+            foreach ($def['fields'] as $f) {
+                if (($f['ref'] ?? '') === $ref && hub_field_mode($u, $k, $f['key']) === '') { $needs = true; break 2; }
+            }
+        }
+        if (! $needs) return Api::error(Api::FORBIDDEN, 403, 'لا حقلَ لك يشير إلى هذا المرجع');
+
+        $q = mb_strtolower(trim(hub_str($r->query('q'))));
+        $opts = collect(hub_ref_options_scoped($ref, null, $u))
+            ->filter(fn ($name) => $q === '' || str_contains(mb_strtolower((string) $name), $q));
+
+        return $this->ok([
+            'ref' => $ref, 'total' => $opts->count(),
+            'items' => $opts->take(50)->map(fn ($name, $id) => ['id' => (string) $id, 'name' => (string) $name])->values()->all(),
+        ]);
+    }
+
+    /** `GET ops/kpis` — مؤشّراتُ المركز بقيمتها وهدفها وحكمِها واتّجاهِها */
+    public function kpis(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'kpis')) return $deny;
+        $rows = KpiCentre::rows($r->user(), false);
+
+        return $this->ok([
+            'summary' => KpiCentre::summary($rows),
+            'items' => array_map(fn ($k) => [
+                'id' => $k['id'], 'name' => $k['name'], 'value' => $k['value'], 'shown' => $k['shown'],
+                'target' => $k['target'], 'target_shown' => $k['target_shown'], 'good' => $k['good'],
+                'health' => $k['health'], 'health_label' => self::healthLabel($k['health']),
+                'explain' => $k['explain'], 'owner' => $k['owner'], 'variance_pct' => $k['variance_pct'],
+                'trend' => array_map(fn ($p) => ['at' => self::iso($p['at']), 'value' => (float) $p['value']], $k['trend']['series']),
+            ], $rows),
+        ]);
+    }
+
+    /** `GET ops/flows?q=&enabled=` — المساراتُ بخريطتها ونبضِ آخر تشغيلاتها */
+    public function flows(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'flows')) return $deny;
+        $q = Flow::query()->orderByDesc('enabled')->orderByDesc('last_run_at')->orderBy('name')->orderBy('id');
+        if (($t = trim(hub_str($r->query('q')))) !== '') $q->where('name', 'like', '%' . addcslashes($t, '%_\\') . '%');
+        if (in_array($en = hub_str($r->query('enabled')), ['0', '1'], true)) $q->where('enabled', $en === '1');
+        $flows = $q->get();
+        $recent = FlowMonitor::recent($flows->pluck('id')->all(), 12);
+
+        return $this->ok([
+            'daily' => FlowMonitor::daily(14),
+            'total' => $flows->count(), 'enabled' => $flows->where('enabled', true)->count(),
+            'items' => $flows->map(fn (Flow $f) => self::flowCard($f)
+                + ['recent' => ($recent[$f->id] ?? collect())->pluck('status')->values()->all()])->values()->all(),
+        ]);
+    }
+
+    /** `GET ops/flows/{id}?before=` — المسارُ وسجلُّ تشغيله خطوةً خطوة */
+    public function flow(Request $r, string $id): Response
+    {
+        if ($deny = $this->gate($r, 'flows')) return $deny;
+        $f = Flow::find($id);
+        if (! $f) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'المسار غير موجود');
+
+        $per = 20; $rows = collect();
+        if (FlowMonitor::ready()) {
+            $q = FlowRun::where('flow_id', $f->id);
+            if (($b = (int) $r->query('before', 0)) > 0) $q->where('id', '<', $b);
+            $rows = $q->orderByDesc('id')->limit($per + 1)->get();
+        }
+        $page = $rows->take($per);
+
+        return $this->ok([
+            'flow' => self::flowCard($f),
+            'runs' => $page->map(fn (FlowRun $x) => [
+                'id' => (int) $x->id, 'status' => $x->status, 'status_label' => FlowMonitor::LABELS[$x->status] ?? $x->status,
+                'ms' => $x->ms, 'module' => $x->module, 'record_id' => $x->record_id, 'created_at' => self::iso($x->created_at),
+                'steps' => collect((array) $x->steps)->map(fn ($s) => [
+                    'type' => $s['type'] ?? null, 'label' => self::ACTION_LABELS[$s['type'] ?? ''] ?? ($s['type'] ?? '—'),
+                    'ok' => (bool) ($s['ok'] ?? false),
+                    'error' => isset($s['error']) ? Redactor::text((string) $s['error']) : null,
+                ])->values()->all(),
+            ])->values()->all(),
+            'next_before' => $rows->count() > $per ? (int) $page->last()->id : null,
+        ]);
+    }
+
+    /** `PUT ops/flows/{id}` — `{enabled: bool}`: الحالةُ المطلوبةُ لا «اعكس»، فالإعادةُ على شبكةٍ ضعيفةٍ بلا أثر */
+    public function flowEnabled(Request $r, string $id): Response
+    {
+        if ($deny = $this->gate($r, 'flows')) return $deny;
+        $f = Flow::find($id);
+        if (! $f) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'المسار غير موجود');
+        if (! is_bool($on = $r->input('enabled'))) {
+            return Api::error(Api::VALIDATION_FAILED, 422, 'حدّد الحالة المطلوبة', ['enabled' => ['قيمةٌ منطقيّةٌ مطلوبة']]);
+        }
+        if ($changed = (bool) $f->enabled !== $on) {
+            $f->update(['enabled' => $on]);
+            hub_audit($on ? 'تفعيل مسار' : 'تعطيل مسار', 'autos', $f->id, $f->name);
+        }
+
+        return $this->ok(['changed' => $changed, 'flow' => self::flowCard($f)]);
+    }
+
+    /** `GET ops/integrations` — صحّةُ كلِّ تكاملٍ وآخرُ نجاحٍ/فشل. قراءةٌ: الإعدادُ والأسرارُ على الويب */
+    public function integrations(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'integrations')) return $deny;
+
+        return $this->ok(['items' => collect(Integrations::installed())->map(fn ($i, $k) => [
+            'key' => (string) $k, 'name' => $i['name'], 'direction' => $i['dir'], 'about' => $i['desc'],
+            'health' => $h = $i['health'] ?? Integrations::UNKNOWN,
+            'health_label' => Integrations::HEALTH_LABELS[$h] ?? $h, 'tone' => Integrations::HEALTH_TONE[$h] ?? 'g',
+            'state' => $i['state'],
+            'last_ok_at' => self::iso($i['last_ok_at'] ?? null), 'last_fail_at' => self::iso($i['last_fail_at'] ?? null),
+            'last_error' => ! empty($i['last_error']) ? Redactor::text((string) $i['last_error']) : null,
+            'stats' => collect($i['stats'])->map(fn ($v, $l) => ['label' => (string) $l, 'value' => (string) $v])->values()->all(),
+        ])->values()->all()]);
+    }
+
+    /** `GET ops/security` — الوضعيّةُ وفحوصُها والفراملُ وأحدثُ جلسات الويب */
+    public function security(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'security')) return $deny;
+        $checks = SecurityPosture::checks();
+        $live = now()->subMinutes(Sessions::LIVE_MIN);
+
+        return $this->ok([
+            'summary' => SecurityPosture::summary($checks),
+            'checks' => collect($checks)->map(fn ($c) => [
+                'key' => $c['key'], 'label' => $c['label'], 'tone' => $c['tone'], 'count' => (int) ($c['n'] ?? 0),
+                'why' => $c['why'], 'fix' => $c['fix'],
+            ])->values()->all(),
+            'freezes' => collect(SecurityActions::FREEZES)->map(fn ($f, $k) => [
+                'key' => $k, 'label' => $f[1], 'on' => (bool) setting($f[0], false),
+            ])->values()->all(),
+            'sessions' => DB::table('sessions_log')->leftJoin('users', 'users.id', '=', 'sessions_log.user_id')
+                ->where('sessions_log.revoked', false)
+                ->orderByDesc('sessions_log.last_seen_at')->orderByDesc('sessions_log.id')->limit(25)
+                ->get(['sessions_log.id', 'users.name', 'sessions_log.ip', 'sessions_log.device', 'sessions_log.started_at', 'sessions_log.last_seen_at'])
+                ->map(fn ($s) => [
+                    'id' => (string) $s->id, 'user' => $s->name, 'ip' => $s->ip, 'device' => $s->device,
+                    'started_at' => self::iso($s->started_at), 'last_seen_at' => self::iso($s->last_seen_at),
+                    'live' => $s->last_seen_at && \Illuminate\Support\Carbon::parse($s->last_seen_at)->gt($live),
+                ])->all(),
+        ]);
+    }
+
+    /** `PUT ops/security/freeze/{key}` — `{on: bool}`. الشدُّ فوريّ، والرفعُ خلف تصعيد الهويّة */
+    public function freeze(Request $r, string $key): Response
+    {
+        if ($deny = $this->gate($r, 'security')) return $deny;
+        if (! isset(SecurityActions::FREEZES[$key])) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
+        if (! is_bool($on = $r->input('on'))) {
+            return Api::error(Api::VALIDATION_FAILED, 422, 'حدّد الحالة المطلوبة', ['on' => ['قيمةٌ منطقيّةٌ مطلوبة']]);
+        }
+        if (! $on && ($resp = $this->requireStepUp($r, 'action:security:unfreeze'))) return $resp;
+        if ((bool) setting(SecurityActions::FREEZES[$key][0], false) !== $on) SecurityActions::freeze($key, $on);
+
+        return $this->ok(['key' => $key, 'on' => $on]);
+    }
+
+    /** `DELETE ops/security/sessions/{id}` — إنهاءُ جلسةِ ويبٍ بعينها */
+    public function revokeSession(Request $r, string $id): Response
+    {
+        if ($deny = $this->gate($r, 'security')) return $deny;
+
+        return SecurityActions::revokeSession($id) ? $this->ok(['id' => $id, 'revoked' => true])
+            : Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الجلسة غير موجودة');
+    }
+
+    private const ACTION_LABELS = ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'إنشاء مهمة', 'set' => 'تعيين حقل'];
+
+    private const OPS = ['eq' => '=', 'has' => 'يحوي', 'gt' => '>', 'lt' => '<'];
+
+    private static function flowCard(Flow $f): array
+    {
+        $def = hub_mod((string) $f->module);
+
+        return [
+            'id' => $f->id, 'name' => $f->name, 'enabled' => (bool) $f->enabled,
+            'module' => $f->module, 'module_label' => $def['label'] ?? $f->module,
+            'trigger' => HubEvents::label((string) $f->event) . ($f->status_to ? " إلى «{$f->status_to}»" : ''),
+            'condition' => $f->cond_field ? trim((collect($def['fields'] ?? [])->firstWhere('key', $f->cond_field)['label'] ?? $f->cond_field)
+                . ' ' . (self::OPS[$f->cond_op] ?? '=') . ' ' . $f->cond_value) : null,
+            'actions' => collect((array) $f->actions)->map(fn ($a) => [
+                'type' => $a['type'] ?? null, 'label' => self::ACTION_LABELS[$a['type'] ?? ''] ?? ($a['type'] ?? '—'),
+                'text' => \Illuminate\Support\Str::limit((string) ($a['text'] ?? $a['title'] ?? $a['value'] ?? ''), 120) ?: null,
+            ])->values()->all(),
+            'runs' => (int) $f->runs, 'last_run_at' => self::iso($f->last_run_at),
+        ];
+    }
+
+    private static function healthLabel(string $h): string
+    {
+        $l = KpiCentre::HEALTH[$h] ?? $h;
+
+        return is_array($l) ? (string) (reset($l)) : (string) $l;
+    }
+
+    /** وجهةُ العنصر `{module,id}` من رابطه الداخليّ `/m/{module}/{id}` — وما سواه بلا وجهةٍ أصيلة */
+    private static function target(?string $url): ?array
+    {
+        return $url && preg_match('~/m/([a-z0-9_]+)/([0-9a-f-]{8,})~i', $url, $m) ? ['module' => $m[1], 'id' => $m[2]] : null;
+    }
+}

@@ -9,10 +9,15 @@
     <a class="btn p sm" href="{{ route('integrations.guide') }}">📖 دليل الربط</a>
 </div>
 
+<div class="card">
+    <h3>🕸️ خريطة الربط</h3>
+    @include('lds.netmap', ['installed' => $installed])
+</div>
+
 {{-- المثبّت: حالته الحية --}}
 <div class="kids">
     @foreach ($installed as $i)
-        <div class="card kid" style="border-inline-start:4px solid {{ $i['ready'] ? 'var(--ok, #27ae60)' : 'var(--wn, #e67e22)' }}">
+        <div class="card kid">
             @php $hk = $i['health'] ?? \App\Support\Ops\Integrations::UNKNOWN; @endphp
             <h3>{{ $i['icon'] }} {{ $i['name'] }}
                 <span class="bdg {{ \App\Support\Ops\Integrations::HEALTH_TONE[$hk] ?? 'g' }}" title="{{ $hk }}">{{ \App\Support\Ops\Integrations::HEALTH_LABELS[$hk] ?? $hk }}</span>

@@ -6,7 +6,9 @@
             <span class="dot"></span>
         @endif
         {{ setting('app.name', 'Lynomia Hub') }}</a></div>
+    <div class="navfilter"><input type="search" data-nav-filter autocomplete="off" aria-label="تصفية القائمة" placeholder="تصفية القائمة…"></div>
     <nav>
+        <p class="navnone" hidden>لا بند بهذا الاسم — جرّب البحث الشامل أعلى الصفحة.</p>
         <a class="ni top {{ request()->routeIs('dashboard') ? 'on' : '' }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif href="{{ route('dashboard') }}">🏠 لوحة التحكم</a>
 
         {{-- مثبّتاتي — رصيفٌ شخصيّ فوق كل شيء: نقرةٌ واحدة لوجهتك اليومية.
@@ -117,6 +119,13 @@
     </nav>
 
     {{-- رقم الإصدار — مصدره ملف VERSION عبر config('hub.version')، فيتحدّث تلقائياً مع كل رفعة --}}
+    {{-- على الجوال وحدَه: ما أُخلي من الترويسة كي تبقى صفّاً واحداً --}}
+    <div class="sidemore">
+        @if (hub_admin_bar_visible(auth()->user()))<button type="button" popovertarget="adminpanel">⚙️ الإدارة</button>@endif
+        <a href="{{ route('system-map') }}">🗺️ خريطة النظام</a>
+        <button type="button" data-theme-toggle>🌓 الوضع الليلي</button>
+        <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">🚪 خروج</button></form>
+    </div>
     <div class="sidefoot">
         <span class="verbadge" title="إصدار النظام">v{{ config('hub.version') }}</span>
     </div>

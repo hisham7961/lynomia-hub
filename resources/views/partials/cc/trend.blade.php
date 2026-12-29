@@ -5,14 +5,8 @@
 @if (! $ccSpark)
     @include('partials.empty', ['text' => $empty ?? 'سيبدأ القياس من الآن', 'icon' => '📈'])
 @else
-    <div style="display:flex;align-items:flex-end;gap:3px;height:52px" role="img"
-         aria-label="اتجاه {{ count($ccSpark) }} نقطة قياس{{ ! empty($unit) ? ' بوحدة ' . $unit : '' }}">
-        @foreach ($ccSpark as $ccP)
-            @php $ccAt = $ccP['at'] instanceof \Carbon\CarbonInterface ? $ccP['at']->format('Y-m-d H:i') : (string) $ccP['at']; @endphp
-            <div title="{{ $ccAt }} — {{ rtrim(rtrim(number_format($ccP['value'], 2), '0'), '.') }}{{ ! empty($unit) ? ' ' . $unit : '' }}"
-                 style="flex:1;min-width:3px;height:100%;display:flex;align-items:flex-end">
-                <span style="display:block;width:100%;border-radius:2px 2px 0 0;background:var(--p);height:{{ max(6, $ccP['pct']) }}%"></span>
-            </div>
-        @endforeach
-    </div>
+    @include('lds.chart', ['type' => 'area', 'height' => 150, 'unit' => $unit ?? '',
+        'title' => 'اتجاه ' . count($ccSpark) . ' نقطة قياس' . (! empty($unit) ? ' بوحدة ' . $unit : ''),
+        'labels' => array_map(fn ($p) => $p['at'] instanceof \Carbon\CarbonInterface ? $p['at']->format('m-d H:i') : (string) $p['at'], $ccSpark),
+        'series' => [['name' => $label ?? 'القيمة', 'data' => array_column($ccSpark, 'value')]]])
 @endif

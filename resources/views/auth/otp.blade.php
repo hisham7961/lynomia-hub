@@ -6,6 +6,7 @@
 @include('partials.standalone_head')
 </head>
 <body class="loginbg">
+@include('lds.thread')
 <div class="logincard">
     <h1>🔐 رمز التحقق</h1>
     <p class="sub">أدخل الرمز من تطبيق المصادقة في جوالك</p>

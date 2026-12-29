@@ -56,6 +56,8 @@
     </div>
 </header>
 
+@include('partials.record_status')
+
 {{-- ═ جسم السجل: عمودان — التدفق الرئيسي، وسِكّة جانبية لاصقة للسياق ═ --}}
 <div class="rec">
     <div class="rec-main">
@@ -103,28 +105,7 @@
         @unless (in_array($module, ['projects', 'stations', 'assets'], true))
         <div class="card" style="--mh:{{ $look['color'] }}">
             <h3 class="cardtitle">📋 البيانات</h3>
-            <dl class="detail">
-                @foreach ($def['fields'] as $f)
-                    @continue(hub_field_mode(auth()->user(), $module, $f['key']) === 'hide')
-                    <div class="drow">
-                        <dt>{{ $f['label'] }}</dt>
-                        <dd>@include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'show'])</dd>
-                    </div>
-                @endforeach
-                @foreach (hub_custom_fields($module) as $cf)
-                    @php $cv = data_get($row->custom, $cf['key']); @endphp
-                    <div class="drow">
-                        <dt>{{ $cf['label'] }} <span class="sub">· مخصص</span></dt>
-                        <dd>
-                            @if ($cv === null || $cv === '')—
-                            @elseif (($cf['type'] ?? '') === 'bool'){{ $cv ? '✓ نعم' : 'لا' }}
-                            @elseif (($cf['type'] ?? '') === 'ref'){{ hub_ref_labels($cf['ref'], [$cv])[$cv] ?? $cv }}
-                            @else{{ $cv }}
-                            @endif
-                        </dd>
-                    </div>
-                @endforeach
-            </dl>
+            @include('partials.record_fields')
         </div>
 
         {{-- ملف الكيان: الوثائق المتعارف عليها — ما يوجد وما ينقص وما ينتهي --}}

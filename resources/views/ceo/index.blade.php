@@ -238,18 +238,8 @@
     {{-- ٦ أشهر مالية --}}
     <div class="card kid">
         <h3>📊 دخل مقابل مصروف — ٦ أشهر</h3>
-        <div class="chart">
-            @foreach ($months as $mo)
-                <div class="cg">
-                    <div class="cbars">
-                        <div class="cbar i" style="height:{{ max(3, round($mo['i'] / $max * 100)) }}%" title="دخل {{ number_format($mo['i']) }}"></div>
-                        <div class="cbar e" style="height:{{ max(3, round($mo['e'] / $max * 100)) }}%" title="مصروف {{ number_format($mo['e']) }}"></div>
-                    </div>
-                    <div class="cl">{{ $mo['l'] }}</div>
-                </div>
-            @endforeach
-        </div>
-        <div class="sub" style="display:flex;gap:14px;justify-content:center"><span><i class="dot i"></i> دخل</span><span><i class="dot e"></i> مصروف</span></div>
+        @include('lds.chart', ['type' => 'bar', 'title' => 'دخل مقابل مصروف — ٦ أشهر', 'labels' => collect($months)->pluck('l')->all(),
+            'series' => [['name' => 'دخل', 'data' => collect($months)->pluck('i')->all()], ['name' => 'مصروف', 'data' => collect($months)->pluck('e')->all()]]])
     </div>
 
     {{-- توزيع المهام --}}

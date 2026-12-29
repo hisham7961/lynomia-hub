@@ -1,7 +1,10 @@
 {{-- وضعية الأمان: فحوصٌ حيّة لكلٍّ منها علاجٌ وموضعه — لا أرقامٌ عارية --}}
 <div class="card" style="margin-bottom:12px">
     <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">🩺 وضعية الأمان</h3>
+        <div style="display:flex;gap:18px;align-items:center">
+            @include('lds.gauge', ['value' => $summary['score'], 'label' => 'درجة الوضعية'])
+            <h3 style="margin:0">🩺 وضعية الأمان</h3>
+        </div>
         <div class="crow" style="gap:6px">
             <span class="bdg {{ $summary['bad'] ? 'bad' : 'ok' }}">{{ $summary['bad'] }} مكسور</span>
             <span class="bdg wn">{{ $summary['wn'] }} تحذير</span>

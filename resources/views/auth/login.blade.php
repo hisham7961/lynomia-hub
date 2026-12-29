@@ -7,6 +7,7 @@
 @if ($brand = hub_brand_css())<style>{!! $brand !!}</style>@endif
 </head>
 <body class="loginbg">
+@include('lds.thread')
 <div class="logincard">
     @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:52px;border-radius:10px;margin-bottom:8px">
     @else<div class="loginmark">🏢</div>@endif
@@ -16,10 +17,10 @@
     @if ($errors->any())<div class="flash bad">{{ $errors->first() }}</div>@endif
     <form method="POST" action="{{ route('login.attempt') }}">
         @csrf
-        <label>البريد الإلكتروني</label>
-        <input class="inp" type="email" name="email" value="{{ old('email') }}" required autofocus>
-        <label>كلمة المرور</label>
-        <input class="inp" type="password" name="password" required>
+        <label for="lg-email">البريد الإلكتروني</label>
+        <input class="inp" id="lg-email" type="email" autocomplete="username" name="email" value="{{ old('email') }}" required autofocus>
+        <label for="lg-pw">كلمة المرور</label>
+        <input class="inp" id="lg-pw" type="password" autocomplete="current-password" name="password" required>
         <button class="btn p full" type="submit">دخول</button>
     </form>
     @if (\App\Http\Controllers\Web\PasswordResetController::enabled())

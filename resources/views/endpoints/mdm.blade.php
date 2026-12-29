@@ -76,7 +76,7 @@
     <form method="post" action="{{ route('endpoints.mdm.store') }}"
           style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         @csrf
-        <select name="provider" class="inp" required>
+        <select aria-label="مزوّد إدارة الأجهزة" name="provider" class="inp" required>
             <option value="intune">Microsoft Intune</option>
             <option value="jamf">Jamf Pro</option>
         </select>

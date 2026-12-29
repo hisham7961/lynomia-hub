@@ -24,11 +24,7 @@
         <textarea class="inp" name="body" rows="2" required maxlength="4000"
                   placeholder="اكتب تعليقاً… استخدم @الاسم لذكر زميل"></textarea>
         <div class="crow">
-            <select class="inp" name="mention[]" multiple size="1" title="ذكر زملاء (اختياري)">
-                @foreach ($users as $uid => $name)
-                    @if ($uid !== auth()->id())<option value="{{ $uid }}">@ {{ $name }}</option>@endif
-                @endforeach
-            </select>
+            @include('partials.mention_pick')
             <input class="inp" type="file" name="att" title="مرفق (اختياري)">
             @if ($cModule === 'tickets')
                 {{-- الملاحظة الداخلية لا تُحتسب «أول رد» في مؤشرات الاتفاقية --}}

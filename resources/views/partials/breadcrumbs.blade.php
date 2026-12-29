@@ -11,6 +11,8 @@
         foreach ($iaTrail as $c) {
             $lbl = trim((string) ($c['label'] ?? ''));
             if ($lbl === '' || $lbl === $prev) continue;
+            // مُعرّفُ السجل الخام ليس اسماً — والعنوانُ أسفلَه مباشرةً يقول الاسم
+            if (preg_match('/^#[0-9a-f-]{20,}$/i', $lbl)) continue;
             $iaCrumbs[] = $c; $prev = $lbl;
         }
     @endphp

@@ -41,23 +41,35 @@
     {{-- يومُ الموظف أولُ ما يلقاه: حضورٌ بضغطةٍ وبنودُ تقريره — لمن له ملفٌّ مربوط --}}
     @php $wdMine = \App\Support\Platform\WidgetRegistry::resolve('checkin', auth()->user()); @endphp
     @if ($wdMine)@include('partials.widgets.checkin', ['data' => $wdMine])@endif
-    @include('partials.widgets.kpis',   ['data' => $kpis])
+    {{-- الترتيبُ سؤالُ اليوم: ما ينتظرك ← حالُ العمل ← ما يقترب. والمرجعُ (روابط، نشاط) في السِّكّة --}}
+    @php $wg = fn (string $k) => \App\Support\Platform\WidgetRegistry::resolve($k, auth()->user()); @endphp
     @include('partials.widgets.counts', ['data' => $cards])
-    <div class="kids">
-        @include('partials.widgets.expiry', ['data' => $expiry])
-        @include('partials.widgets.due', ['data' => ['rows' => $due, 'dueCol' => $dueCol,
-                                                     'stCol' => $stCol, 'disp' => $disp]])
-        @unless (in_array('links', $hid ?? [], true))
-            @include('partials.widgets.links', ['data' => $links])
-        @endunless
-        @include('partials.widgets.apps',   ['data' => $apps])
-        @include('partials.widgets.donut',  ['data' => $taskSlices])
-        @unless (in_array('recent', $hid ?? [], true))
-            @include('partials.widgets.recent')
-        @endunless
-        @unless (in_array('audits', $hid ?? [], true))
-            @include('partials.widgets.audits', ['data' => $audits])
-        @endunless
+    @include('partials.widgets.kpis',   ['data' => $kpis])
+    <div class="dash">
+        <div class="dash-main">
+            @unless (in_array('inbox', $hid ?? [], true))
+                @include('partials.widgets.inbox', ['data' => $wg('inbox')])
+            @endunless
+            <div class="dash-pair">
+                @include('partials.widgets.expiry', ['data' => $expiry])
+                @include('partials.widgets.due', ['data' => ['rows' => $due, 'dueCol' => $dueCol,
+                                                             'stCol' => $stCol, 'disp' => $disp]])
+            </div>
+            @unless (in_array('audits', $hid ?? [], true))
+                @include('partials.widgets.audits', ['data' => $audits])
+            @endunless
+        </div>
+        <div class="dash-side">
+            @include('partials.widgets.donut',  ['data' => $taskSlices])
+            @include('partials.widgets.flows',  ['data' => $wg('flows')])
+            @unless (in_array('links', $hid ?? [], true))
+                @include('partials.widgets.links', ['data' => $links])
+            @endunless
+            @include('partials.widgets.apps',   ['data' => $apps])
+            @unless (in_array('recent', $hid ?? [], true))
+                @include('partials.widgets.recent')
+            @endunless
+        </div>
     </div>
 @endif
 @endsection

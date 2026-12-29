@@ -267,7 +267,7 @@ class MobileOpenApi
         $int = ['type' => 'integer'];
 
         // (خطّة التطبيق · المرحلة ٤) وصفاتُ التعاون/العميل/سير العمل — ملفٌّ منفصل يُضمّ هنا
-        return MobileWorkflowSpec::opMeta() + [
+        return MobileOperationsSpec::opMeta() + MobileWorkflowSpec::opMeta() + [
             // ── B · المصادقة (عامّة) ──
             'mobile.auth.login' => [
                 'tag' => 'auth', 'bodyRequired' => true,
@@ -593,7 +593,7 @@ class MobileOpenApi
         $i = ['type' => 'integer'];
         $dt = ['type' => 'string', 'format' => 'date-time', 'nullable' => true];
 
-        return MobileWorkflowSpec::schemas() + MobileOpenApiFieldOps::schemas() + [
+        return MobileOperationsSpec::schemas() + MobileWorkflowSpec::schemas() + MobileOpenApiFieldOps::schemas() + [
             'Error' => ['type' => 'object', 'required' => ['error', 'code', 'message'], 'properties' => [
                 'error' => ['type' => 'string', 'description' => 'الرسالة (مفتاح التوافق القديم)'],
                 'code' => ['type' => 'string', 'enum' => array_keys(Api::CODES)],
@@ -872,7 +872,7 @@ class MobileOpenApi
             'tracking' => 'التتبّع الميدانيّ (بموافقة)',
             'sync' => 'المزامنة التزايُدية',
             'health' => 'الصحّة',
-        ] + MobileWorkflowSpec::tags() + MobileOpenApiFieldOps::TAGS;
+        ] + MobileOperationsSpec::tags() + MobileWorkflowSpec::tags() + MobileOpenApiFieldOps::TAGS;
         $out = [];
         foreach ($t as $name => $desc) $out[] = ['name' => $name, 'description' => $desc];
 
@@ -1116,6 +1116,7 @@ class MobileOpenApi
             'mobile.resource.index' => 'crud', 'mobile.resource.store' => 'crud', 'mobile.resource.show' => 'crud',
             'mobile.resource.update' => 'crud', 'mobile.resource.patch' => 'crud', 'mobile.resource.destroy' => 'crud',
         ];
+        $map += MobileOperationsSpec::areas();
         $map += MobileWorkflowSpec::areas();   // (المرحلة ٤) مجالاتُ مساراتها بالاسم
         if (isset($map[$name])) return $map[$name];
         if (isset(MobileOpenApiFieldOps::AREAS[$name])) return MobileOpenApiFieldOps::AREAS[$name];

@@ -50,11 +50,21 @@ class FlowRunner
                     && hub_ar_norm(trim((string) $flow->status_to)) !== hub_ar_norm(trim((string) $statusTo))) continue;
                 if (! self::condPass($flow, $def, $m)) continue;
 
-                $ok = 0;
+                $ok = 0; $steps = []; $t0 = hrtime(true);
                 foreach ((array) $flow->actions as $a) {
                     // إجراء واحد لا يوقف البقية — لكن عطله يُبلَّغ لا يُبتلع
-                    try { self::act($a + ['_flow' => (string) $flow->name], $def, $module, $m); $ok++; } catch (\Throwable $e) { report($e); }
+                    $type = (string) ($a['type'] ?? '?');
+                    try {
+                        self::act($a + ['_flow' => (string) $flow->name], $def, $module, $m);
+                        $ok++; $steps[] = ['type' => $type, 'ok' => true];
+                    } catch (\Throwable $e) {
+                        report($e);
+                        $steps[] = ['type' => $type, 'ok' => false,
+                                    'error' => mb_substr(Redactor::text(Redactor::sql($e->getMessage())), 0, 200)];
+                    }
                 }
+                // سجلُّ التشغيل: الفشلُ يُرى حيث يُدار المسار لا في سجلّ الأخطاء وحدَه (W1)
+                FlowMonitor::record($flow, $module, (string) $m->getKey(), $event, $steps, (int) ((hrtime(true) - $t0) / 1e6));
                 // «آخر تشغيل: قبل دقيقة» لا تُكتب وكلُّ الإجراءات فشلت —
                 // كانت الشاشة تُظهر مساراً معطوباً بمظهر السليم
                 if ($ok) {

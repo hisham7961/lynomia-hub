@@ -60,18 +60,7 @@
 
         <div class="card" style="--mh:{{ hub_mod_look($module)['color'] }}">
             <h3 class="cardtitle">📋 البيانات</h3>
-            <dl class="detail">
-                @foreach ($def['fields'] as $f)
-                    @continue(hub_field_mode($u, $module, $f['key']) === 'hide')
-                    <div class="drow"><dt>{{ $f['label'] }}</dt>
-                        <dd>@include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'show'])</dd></div>
-                @endforeach
-                @foreach (hub_custom_fields($module) as $cf)
-                    @php $cv = data_get($row->custom, $cf['key']); @endphp
-                    <div class="drow"><dt>{{ $cf['label'] }} <span class="sub">· مخصص</span></dt>
-                        <dd>@if ($cv === null || $cv === '')—@elseif (($cf['type'] ?? '') === 'bool'){{ $cv ? '✓ نعم' : 'لا' }}@elseif (($cf['type'] ?? '') === 'ref'){{ hub_ref_labels($cf['ref'], [$cv])[$cv] ?? $cv }}@else{{ $cv }}@endif</dd></div>
-                @endforeach
-            </dl>
+            @include('partials.record_fields')
         </div>
     </section>
 

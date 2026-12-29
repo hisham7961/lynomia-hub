@@ -40,6 +40,36 @@ use Illuminate\Http\Request;
  */
 class MobileResourceController extends V1Controller
 {
+    use Concerns\LogicalFieldKeys;
+
+    /** حمولةُ الكتابة كما يرسلها الجوال: الوسومُ قائمةٌ (كما تُقرأ) والمحرّكُ ينتظرها نصّاً مفصولاً */
+    private function normalizeWrite(Request $r, string $module): void
+    {
+        foreach (hub_mod($module)['fields'] ?? [] as $f) {
+            if (($f['type'] ?? '') === 'tags' && is_array($v = $r->input($f['key']))) {
+                $r->merge([$f['key'] => implode('،', array_filter($v, 'is_scalar'))]);
+            }
+        }
+    }
+
+    /**
+     * السجلُّ المفرد ومعه **أسماءُ مراجعه** (`refs: {حقل: {معرّف: اسم}}`) — صفحةُ السجل على الويب
+     * تعرض الاسمَ لا المعرّف، والجوالُ كان يعرض UUID. للحقول المرئيّة وحدَها (المحجوبُ غائبٌ عن `data`).
+     */
+    protected function one(array $def, $row, ?string $fields = null, int $status = 200)
+    {
+        $res = parent::one($def, $row, $fields, $status);
+        if (! $res instanceof JsonResponse || ! is_array($data = $res->getData(true)) || ! isset($data['data'])) return $res;
+        $refs = [];
+        foreach ($def['fields'] as $f) {
+            if (($f['type'] ?? '') !== 'ref' || empty($f['ref'])) continue;
+            $ids = array_filter(array_map(fn ($x) => is_scalar($x) ? (string) $x : '', (array) ($data['data'][$f['key']] ?? [])));
+            if ($ids) $refs[$f['key']] = hub_ref_labels((string) $f['ref'], $ids);
+        }
+
+        return $res->setData($data + ['refs' => (object) $refs]);
+    }
+
     // ═════════════════════════════ D.1 · CRUD ═════════════════════════════
     // أسماءٌ مميّزةٌ (listRecords/…): المتحكّمُ يرث محرّكَ الوحدات، وأسماءُ CRUD
     // الموروثة (apiIndex/…) لها بصماتٌ مختلفة — نغلّفها لا نظلّلها.
@@ -56,6 +86,7 @@ class MobileResourceController extends V1Controller
     public function createRecord(Request $r, string $module)
     {
         $this->tagMobile($r);
+        $this->normalizeWrite($r, $module);
 
         // apiStore بلا بوّابةِ موافقةٍ (الإنشاءُ غيرُ محميٍّ في هذا النظام — كالويب)،
         // والـIdempotency فيه مفتوحةٌ على مالكِ الجوال عبر ikeyOf الموروثة (F1).
@@ -76,6 +107,7 @@ class MobileResourceController extends V1Controller
     public function replaceRecord(Request $r, string $module, string $id)
     {
         $this->tagMobile($r);
+        $this->normalizeWrite($r, $module);
         if (! hub_needs_approval(auth()->user(), $module, 'e')) {
             return parent::apiUpdate($r, $module, $id);   // محرّكُ v1 كاملاً (لا يبلغ المسدود)
         }
@@ -87,6 +119,7 @@ class MobileResourceController extends V1Controller
     public function patchRecord(Request $r, string $module, string $id)
     {
         $this->tagMobile($r);
+        $this->normalizeWrite($r, $module);
         if (! hub_needs_approval(auth()->user(), $module, 'e')) {
             return parent::apiPatch($r, $module, $id);
         }

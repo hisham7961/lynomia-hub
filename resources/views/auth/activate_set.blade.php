@@ -7,6 +7,7 @@
 @if ($brand = hub_brand_css())<style>{!! $brand !!}</style>@endif
 </head>
 <body class="loginbg">
+@include('lds.thread')
 <div class="logincard">
     @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:52px;border-radius:10px;margin-bottom:8px">
     @else<div class="loginmark">🔐</div>@endif

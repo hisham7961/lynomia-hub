@@ -22,9 +22,22 @@
     $canJudge = hub_approver();
     $reqName  = $row->requested_by ? (\App\Models\User::find($row->requested_by)?->name ?? '—') : null;
 @endphp
+@php
+    $apOk   = hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
+    $apWho  = fn ($id) => $id ? (\App\Models\User::whereKey($id)->value('name') ?? '—') : null;
+    $apWait = collect((array) $row->chain)->map($apWho)->filter()->implode('، ') ?: $apWho($row->approver_id);
+    $apPath = [
+        ['label' => 'قُدّم الطلب', 'state' => 'done', 'sub' => trim(($reqName ?? $apWho($row->created_by) ?? '') . ' · ' . $row->created_at?->format('Y-m-d H:i'), ' ·')],
+        ['label' => $pending ? 'بانتظار الحسم' : 'رُوجع', 'state' => $pending ? 'now' : 'done',
+         'sub' => $pending ? (($apWait ? 'لدى ' . $apWait . ' · ' : '') . 'منذ ' . $row->created_at?->diffForHumans(null, true)) : null],
+        ['label' => $pending ? ($row->mod ? 'التنفيذ' : 'القرار') : (string) $row->status, 'state' => $pending ? 'todo' : ($apOk ? 'done' : 'bad'),
+         'sub' => $row->decided_at ? trim(($apWho($row->decided_by) ?? '') . ' · ' . $row->decided_at->format('Y-m-d H:i'), ' ·') : null],
+    ];
+@endphp
 @if ($row->mod)
 <div class="card">
     <h3>⚡ عملية محمية بانتظار الحسم</h3>
+    @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
         <span class="chip">{{ $row->op === 'd' ? '🗑 حذف' : '✏️ تعديل' }} في {{ $tdef['label'] ?? $row->mod }}</span>
         @if ($target)<a class="chip" href="{{ route('m.show', [$row->mod, $row->record_id]) }}">فتح السجل الهدف ←</a>@endif
@@ -70,6 +83,7 @@
 --}}
 <div class="card">
     <h3>✋ طلبُ عملٍ بانتظار الحسم</h3>
+    @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
         @if ($row->type)<span class="chip">{{ $row->type }}</span>@endif
         @if ($row->amount !== null)
