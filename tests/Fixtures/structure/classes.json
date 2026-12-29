@@ -641,6 +641,7 @@
     "App\\Support\\Platform\\Modules\\ModuleQuery",
     "App\\Support\\Platform\\Modules\\ModuleTenancy",
     "App\\Support\\Platform\\Modules\\ModuleValidation",
+    "App\\Support\\Platform\\Modules\\StatusHue",
     "App\\Support\\Platform\\OpenApi",
     "App\\Support\\Platform\\PrefService",
     "App\\Support\\Platform\\PublicUrl",

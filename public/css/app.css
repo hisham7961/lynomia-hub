@@ -915,12 +915,12 @@ a.card.kid:hover{border-color:var(--lnd)}
 .cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .cwd{text-align:center;font-size:12.5px;padding:4px 0}
 .cday{border:1px solid var(--line);border-radius:10px;min-height:86px;padding:6px;min-width:0}
-.cday.lead{border:0;min-height:0}
+.cday.cd-pad{border:0;min-height:0}
 .ctoday{outline:2px solid var(--p);outline-offset:-2px}
 .cwdname{display:none;font-size:11px}
 @media (max-width:760px){
   .cgrid{display:flex;flex-direction:column;gap:8px}
-  .cwd,.cday.lead,.cday.no-ev{display:none}
+  .cwd,.cday.cd-pad,.cday.no-ev{display:none}
   .cday{min-height:0}
   .cwdname{display:inline}
 }

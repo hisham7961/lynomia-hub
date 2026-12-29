@@ -18,7 +18,7 @@ class ModuleHeroTest extends TestCase
         $this->assertStringContainsString('class="lx-head"', $html);
         $this->assertStringContainsString('class="lx-count"', $html);
         $this->assertStringContainsString('✅', $html);                    // أيقونة المهام
-        $this->assertStringContainsString('#0E7C66', $html);               // لون مجموعة «العمل»
+        $this->assertStringContainsString('var(--aqua)', $html);               // لون مجموعة «العمل»
         $this->assertStringContainsString('2 سجل', $html);
     }
 
@@ -49,7 +49,7 @@ class ModuleHeroTest extends TestCase
         $html = $this->actingAs($this->owner)->get('/m/tasks/create')->assertOk()->getContent();
         $this->assertStringContainsString('class="lx-head"', $html);          // الرأس الموحّد
         $this->assertStringContainsString('class="card lx-form"', $html);     // البطاقة المرتقاة
-        $this->assertStringContainsString('#0E7C66', $html);                  // لون مجموعة «العمل» يُمرَّر للنموذج
+        $this->assertStringContainsString('var(--aqua)', $html);                  // لون مجموعة «العمل» يُمرَّر للنموذج
     }
 
     public function test_look_helper_covers_every_module(): void

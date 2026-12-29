@@ -55,7 +55,7 @@
                    hx-trigger="input changed delay:400ms" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML" hx-push-url="true">
         </div>
         @if ($statusOptions)
-            <select class="inp" name="status"
+            <select class="inp" name="status" id="fstatus" aria-label="الحالة"
                     hx-get="{{ route('m.index', $module) }}" hx-include="closest form"
                     hx-trigger="change" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML" hx-push-url="true">
                 <option value="">كل الحالات</option>
@@ -142,19 +142,20 @@
         </div>
     </details>
     </div>
+    @if (hub_can(auth()->user(), $module, 'd'))
+        <a class="btn ghost sm" href="{{ route('m.index', [$module, 'trash' => $trash ? null : 1]) }}">{{ $trash ? '↩ عودة للسجلات' : '🗑 السلة' }}</a>
+    @endif
 </div>
 <div id="tblzone" hx-boost="true" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML"
-     hx-push-url="true" hx-select-oob="#flash:innerHTML">
-    <div class="toolbar">
+     hx-push-url="true" hx-select-oob="#flash:innerHTML,#fstatus">
+    @if ($apMap && count($apMap['items']) > 1)@include('partials.approval_map')
+    @elseif ($stations)@include('lds.stations', ['say' => 'اضغط محطةً لتصفية القائمة'])@endif
+    @if ($filters)<div class="toolbar">
         @foreach ($filters as $fl)
             {{-- إزالة الفلتر تُسقط معه علامة العرض: العرض المطبَّق لم يعد قائماً --}}
             <span class="chip">{{ $fl['label'] }} {{ $fl['op'] ?? ':' }} {{ $fl['name'] }}<a href="{{ $fl['rmurl'] ?? request()->fullUrlWithQuery(['f' => null, 'page' => null, 'view' => null]) }}" title="إزالة">✕</a></span>
         @endforeach
-        <span class="spacer"></span>
-        @if (hub_can(auth()->user(), $module, 'd'))
-            <a class="btn ghost sm" href="{{ route('m.index', [$module, 'trash' => $trash ? null : 1]) }}">{{ $trash ? '↩ عودة للسجلات' : '🗑 السلة' }}</a>
-        @endif
-    </div>
+    </div>@endif
     @php
         // الإجراءات الجماعية: تظهر أعمدة التحديد لمن يملك فعلاً جماعياً واحداً على الأقل
         // الحرّاس هنا نسخةٌ من حرّاس الخادم: زرٌّ يُعرض ثم يُردّ بـ٤٠٣ عيبُ واجهةٍ لا أمان

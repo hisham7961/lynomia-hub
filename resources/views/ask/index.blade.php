@@ -108,7 +108,7 @@
             <textarea name="q" rows="3" maxlength="{{ $limits['question'] }}"
                       placeholder="مثال: ما المشاريعُ المتأخّرةُ لديّ؟"
                       aria-describedby="askhelp"
-                      @disabled(! $ready)>{{ old('q', $asked) }}</textarea>
+                      @disabled(! $ready)>{{ old('q', $asked ?: \Illuminate\Support\Str::limit(hub_str(request()->query('q')), $limits['question'], '')) }}</textarea>
             <small class="mut" id="askhelp">
                 حتّى {{ $limits['question'] }} حرفاً · يقرأ المساعدُ حتّى
                 {{ $limits['steps'] }} خطواتِ قراءةٍ و{{ $limits['rows'] }} صفّاً لكلِّ خطوة{{ '' }}

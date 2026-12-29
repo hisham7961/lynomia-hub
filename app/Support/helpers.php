@@ -1521,11 +1521,11 @@ if (! function_exists('hub_mod_look')) {
      */
     function hub_mod_look(string $module): array
     {
-        static $groupColor = [
-            'الكيانات' => '#4C6FA5', 'الأصول الرقمية' => '#2FB79A', 'العمل' => '#0E7C66',
-            'المالية والمشتريات' => '#B0568E', 'الموارد البشرية' => '#C08A3E',
-            'الأصول والعقود' => '#7C6FB0', 'المعرفة والملفات' => '#6B9080',
-            'العمليات الميدانية' => '#3E8FB0',
+        static $groupHue = [   // لغةُ الألوان في design/README.md: العملُ مائيّ، والمالُ أزرق، والناسُ أوركيد…
+            'الكيانات' => 'petrol', 'الأصول الرقمية' => 'teal', 'العمل' => 'aqua',
+            'المالية والمشتريات' => 'azure', 'الموارد البشرية' => 'orchid',
+            'الأصول والعقود' => 'amber', 'المعرفة والملفات' => 'graphite',
+            'العمليات الميدانية' => 'sky',
         ];
         static $icons = [
             'projects' => '🚀', 'clients' => '🤝', 'tasks' => '✅', 'tickets' => '🎫',
@@ -1538,16 +1538,16 @@ if (! function_exists('hub_mod_look')) {
         ];
 
         $icon = $icons[$module] ?? '📁';
-        $color = 'var(--p)';
+        $hue = 'petrol';
         foreach (config('hub_nav', []) as $g) {
             if (in_array($module, $g['items'], true)) {
-                $color = $groupColor[$g['g']] ?? $color;
+                $hue = $groupHue[$g['g']] ?? $hue;
                 if (! isset($icons[$module])) $icon = $g['icon'];
                 break;
             }
         }
 
-        return ['icon' => $icon, 'color' => $color];
+        return ['icon' => $icon, 'color' => "var(--{$hue})", 'hue' => $hue];
     }
 }
 
@@ -2039,7 +2039,8 @@ if (! function_exists('hub_brand_css')) {
             . ';--pdd:' . hub_shade($c, -0.42)
             . ';--ps:' . hub_shade($c, 0.86)
             . ';--pss:' . hub_shade($c, 0.94)
-            . ';--ac:' . hub_shade($c, 0.35) . '}';
+            . ';--ac:' . hub_shade($c, 0.35)
+            . ';--act:' . $c . ';--on-act:#fff}';
     }
 }
 

@@ -87,7 +87,7 @@ class Weave extends Drawn {
         for (let j = 1; j < v; j++) o += `<path class="gr" d="M${X(L + 8)} ${y + j * u}C${X((W + L - R) / 2)} ${y + j * u} ${X((W + L - R) / 2)} ${yy + j * u} ${X(W - R - 8)} ${yy + j * u}"/>`;
         y += h;
       });
-      o += `<rect class="cap" x="${X(L + 4) - 4}" y="${y0}" width="8" height="${Math.max(8, all * u)}" rx="4"/><text class="nm" x="${X(L - 10)}" y="${y0 + (all * u) / 2 + 5}" text-anchor="end">${esc(f.name)} <tspan class="n">${all}</tspan></text>`;
+      o += `<rect class="cap" x="${X(L + 4) - 4}" y="${y0}" width="8" height="${Math.max(8, all * u)}" rx="4"/><text class="nm" x="${X(L - 10)}" y="${y0 + (all * u) / 2 + 5}" text-anchor="end">${esc(slim && f.name.length > 12 ? `${f.name.slice(0, 11)}…` : f.name)} <tspan class="n">${all}</tspan></text>`;
       y = y0 + all * u + gl;
     });
     to.forEach((t, k) => { const h = Math.max(8, sum[k] * u); o += `<g data-k="${k}" class="h-${t.hue}"><rect class="hc" x="${X(W - R - 4) - 4}" y="${ty[k]}" width="8" height="${h}" rx="4"/><rect class="hit" x="${rtl ? 0 : W - R}" y="${ty[k] - 12}" width="${R}" height="${Math.max(48, h)}"/><text class="big" x="${X(W - R + 10)}" y="${ty[k] + Math.min(h / 2 + 4, H - 24)}" text-anchor="start">${sum[k]}</text><text class="sb" x="${X(W - R + 10)}" y="${ty[k] + Math.min(h / 2 + 24, H - 4)}" text-anchor="start">${esc(t.name)}</text></g>`; });

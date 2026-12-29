@@ -11,11 +11,14 @@
         && (hub_can($sU, $module, 'e') || ($module === 'tasks' && (string) ($row->assignee_id ?? '') === (string) $sU->id));
 @endphp
 @if ($sSee && $module !== 'approvals' && count($sOpts) > 1 && count($sOpts) <= 9 && $sCur !== '')
-<div class="stagebar" role="group" aria-label="{{ $sf['label'] }}" @if ($sEdit) data-stage="{{ route('m.status', [$module, $row->id]) }}" @endif>
-    @foreach ($sOpts as $o)
-        @php $sVia = $def['status_via_action'][$o] ?? null; $sOn = $o === $sCur; @endphp
-        <button type="button" class="{{ $sOn ? 'on' : '' }}" data-v="{{ $o }}" @if ($sOn) aria-current="true" @endif
-            @disabled(! $sOn && (! $sEdit || $sVia)) @if ($sVia) title="{{ $sVia }}" @endif>{{ $o }}</button>
-    @endforeach
+<div class="stn one">
+    <header><b>{{ $sf['label'] }}</b><span>{{ $sEdit ? 'اضغط محطةً لتغييرها' : $sCur }}</span></header>
+    <ol role="group" aria-label="{{ $sf['label'] }}" @if ($sEdit) data-stage="{{ route('m.status', [$module, $row->id]) }}" @endif>
+        @foreach ($sOpts as $o)
+            @php $sVia = $def['status_via_action'][$o] ?? null; $sOn = $o === $sCur; @endphp
+            <li><button type="button" class="{{ $sOn ? 'on' : '' }}" data-v="{{ $o }}" @if ($sOn) aria-current="true" @endif
+                @disabled(! $sOn && (! $sEdit || $sVia)) @if ($sVia) title="{{ $sVia }}" @endif><i aria-hidden="true"></i><em>{{ $o }}</em></button></li>
+        @endforeach
+    </ol>
 </div>
 @endif

@@ -10,7 +10,7 @@
 @include('lds.thread')
 <div class="logincard">
     @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:52px;border-radius:10px;margin-bottom:8px">
-    @else<div class="loginmark">🏢</div>@endif
+    @else<div class="loginmark">@include('lds.mark')</div>@endif
     <h1>{{ setting('app.name', 'Lynomia Business Hub') }}</h1>
     <p class="sub">نظام إدارة الأعمال الموحّد</p>
     @if (session('ok'))<div class="flash ok">{{ session('ok') }}</div>@endif

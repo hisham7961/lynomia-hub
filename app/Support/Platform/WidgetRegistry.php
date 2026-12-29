@@ -113,7 +113,13 @@ class WidgetRegistry
                 'resolver' => function ($u) {
                     $all = \App\Support\Collaboration\Inbox::items($u);
 
-                    return ['rows' => array_slice($all, 0, 6), 'total' => count($all),
+                    // من أين جاء العمل وإلى متى: المصدرُ (التسمية) × الحاوية، للرسم في صدر اللوحة
+                    $weave = [];
+                    foreach ($all as $i) $weave[$i['label']][min(3, $i['bucket'])] = ($weave[$i['label']][min(3, $i['bucket'])] ?? 0) + 1;
+                    uasort($weave, fn ($a, $b) => array_sum($b) <=> array_sum($a));
+
+                    return ['rows' => array_slice($all, 0, 6), 'total' => count($all), 'weave' => $weave,
+                        'today' => count(array_filter($all, fn ($i) => $i['bucket'] === 1)),
                         'late' => count(array_filter($all, fn ($i) => $i['bucket'] === 0))];
                 },
             ],

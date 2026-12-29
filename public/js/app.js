@@ -718,7 +718,7 @@
 
 /* ═ القائمة الجانبية: تذكُّر ما فتحتَه وأين كنت — فلا «يختفي المكان» بعد التنقل ═ */
 (function () {
-  var nav = document.querySelector('.sidebar');
+  var nav = document.querySelector('.navpanel');
   if (!nav) return;
   var KEY = 'lyn_nav_open', SK = 'lyn_nav_scroll';
   var saved = {};

@@ -9,11 +9,13 @@
      لا يصطدم بسقف الطلب الواحد، و`kb` سقفُ النظام النهائي. بالكيلوبايت. --}}
 @php $upc = hub_upload_cap(); @endphp
 <meta name="hub-upload" content="{{ $upc['kb'] }},{{ $upc['chunkAt'] }},{{ $upc['appKb'] }}">
-<script @cspNonce>(function(){var t=localStorage.getItem('lyn_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';if(localStorage.getItem('lyn_focus')==='1')document.documentElement.dataset.focus='1'})()</script>
+<script @cspNonce>(function(){var t=localStorage.getItem('lyn_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';if(localStorage.getItem('lyn_dock')==='1')document.documentElement.dataset.dock='1'})()</script>
 <title>@yield('title', 'لوحة التحكم') — {{ setting('app.name', config('app.name')) }}</title>
 <link href="{{ asset('css/fonts.css') }}?v={{ config('hub.version') }}" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ config('hub.version') }}">
 <link rel="stylesheet" href="{{ asset('css/lds.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux-kit.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux.css') }}?v={{ config('hub.version') }}">
 <link rel="manifest" href="{{ route('pwa.manifest') }}">
 <link rel="icon" href="{{ route('pwa.icon') }}" type="image/svg+xml">
 <meta name="theme-color" content="{{ setting('app.color', '#6d28d9') }}">
@@ -40,11 +42,10 @@
     <main class="main">
         <header class="topbar">
             <button class="menubtn" type="button" data-body-toggle="nav" aria-label="القائمة">☰</button>
-            <button class="btn ghost icobtn focusbtn" type="button" data-focus-toggle title="طيّ القائمة الجانبية (Ctrl+B)" aria-label="طيّ القائمة الجانبية"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
             <div class="crumb">@yield('title', 'لوحة التحكم')</div>
             {{-- البحث هو لوحة أوامر النظام: تركيزٌ يعرض الوجهات فوراً، وكتابةٌ تبحث في كل شيء --}}
             <div class="gsearch">
-                <input class="inp" type="search" id="gq" name="q" placeholder="بحث وأوامر…" autocomplete="off"
+                <input class="inp" type="search" id="gq" name="q" placeholder="اسأل أو انتقل أو نفّذ…" autocomplete="off"
                        role="combobox" aria-expanded="false" aria-controls="gsr" aria-autocomplete="list"
                        data-url="{{ route('search') }}"
                        hx-get="{{ route('search.mini') }}" hx-trigger="input changed delay:300ms, focus"
@@ -52,12 +53,7 @@
                 <kbd class="kbdhint" aria-hidden="true">Ctrl K</kbd>
                 <div id="gsr" class="gsr" role="listbox" aria-label="نتائج البحث والأوامر"></div>
             </div>
-            {{-- خريطةُ النظام (IA · الطور 6): مدخلٌ ظاهرٌ بجانب البحث — أداةُ اكتشافٍ لكلِّ مستخدم --}}
-            <a class="btn ghost icobtn mhide" href="{{ route('system-map') }}" title="خريطة النظام" aria-label="خريطة النظام" style="flex-shrink:0">🗺️</a>
             <div class="spacer"></div>
-            @if (hub_admin_bar_visible(auth()->user()))
-                <button class="btn ghost sm mhide" type="button" popovertarget="adminpanel">⚙️ الإدارة</button>
-            @endif
             @if (hub_can(auth()->user(), 'companies', 'v'))
                 @php
                     $hubCos = \Illuminate\Support\Facades\Cache::remember('topbar:companies', 300,
@@ -122,6 +118,10 @@
                     </form>
                 @endif
             @endif
+            <div class="tcap">
+            @if (\App\Support\Ai\Ask\AskPolicy::canAsk(auth()->user()))
+                <a class="btn ghost icobtn mhide" href="{{ route('ask.index') }}" title="اسأل Hub" aria-label="اسأل Hub">✨</a>
+            @endif
             <div class="bell" data-count-url="{{ route('notifications.count') }}">
                 {{-- زرٌّ برمزٍ وحدَه: اسمٌ صريحٌ للقارئ الشاشيّ لا عنوانَ تلميحٍ فقط (§29) --}}
                 <button class="btn ghost icobtn" type="button" title="التنبيهات" aria-label="التنبيهات"
@@ -129,12 +129,13 @@
                 <div id="bellbox" class="gsr"></div>
             </div>
             <button class="btn ghost icobtn mhide" type="button" data-theme-toggle title="الوضع الليلي" aria-label="تبديل الوضع الليلي">🌓</button>
+            </div>
             <div class="userbox">
                 <a href="{{ route('profile.edit') }}" title="ملفي الشخصي" style="display:flex;gap:10px;align-items:center;color:inherit">
                     <span class="ava">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
-                    <span class="uname">{{ auth()->user()->name }}</span>
+                    <span class="vh">{{ auth()->user()->name }}</span>
                 </a>
-                <form class="mhide" method="POST" action="{{ route('logout') }}">@csrf<button class="btn ghost sm" type="submit">خروج</button></form>
+                <form class="mhide" method="POST" action="{{ route('logout') }}">@csrf<button class="btn ghost icobtn" type="submit" title="خروج" aria-label="خروج">🚪</button></form>
             </div>
         </header>
         {{-- ── Control Plane: Phase 10 (WP-10.3 · spec §11 · §29) ──
@@ -246,6 +247,7 @@
 {{-- لوحة ⌘K أُزيلت: البحث الشامل في الشريط العلوي صار الطريق الواحد لكل شيء --}}
 <script src="{{ asset('js/actions.js') }}?v={{ config('hub.version') }}"></script>
 <script src="{{ asset('js/htmx.min.js') }}?v={{ config('hub.version') }}"></script>
+<script src="{{ asset('js/ux-kit.js') }}?v={{ config('hub.version') }}" defer></script>
 <script src="{{ asset('js/lds.js') }}?v={{ config('hub.version') }}" defer></script>
 <script src="{{ asset('js/app.js') }}?v={{ config('hub.version') }}"></script>
 </body>

@@ -143,7 +143,7 @@
   /* مرشّحُ القائمة الجانبيّة: يفتح ما طابق ويُخفي ما سواه، والمحوُ يعيدها كما كانت */
   document.addEventListener('input', function (e) {
     if (!e.target.matches || !e.target.matches('[data-nav-filter]')) return;
-    var q = e.target.value.trim().toLowerCase(), nav = e.target.closest('.sidebar').querySelector('nav'), hits = 0;
+    var q = e.target.value.trim().toLowerCase(), nav = e.target.closest('.navpanel').querySelector('nav'), hits = 0;
     nav.querySelectorAll('details').forEach(function (d) {
       if (d.dataset.was === undefined) d.dataset.was = d.open ? 1 : 0;
       var own = d.querySelector('summary').textContent.toLowerCase().indexOf(q) > -1, any = false;
@@ -157,30 +157,79 @@
   document.addEventListener('keydown', function (e) {
     if (e.target.matches && e.target.matches('[data-nav-filter]')) {
       if (e.key === 'Escape') { e.target.value = ''; e.target.dispatchEvent(new Event('input', { bubbles: true })); }
-      if (e.key === 'Enter') { var a = document.querySelector('.sidebar nav details:not([hidden]) .ni:not([hidden])'); if (a && e.target.value) { e.preventDefault(); a.click(); } }
+      if (e.key === 'Enter') { var a = document.querySelector('.navpanel nav details:not([hidden]) .ni:not([hidden])'); if (a && e.target.value) { e.preventDefault(); a.click(); } }
     }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyB' && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); focusMode(); }
   });
+  /* السكةُ واللوحة: ضغطةٌ على مجالٍ تفتح ما تحته وحدَه، و«☰» القائمةَ كاملة، والدبوسُ (Ctrl+B) يُبقيها بجانب الصفحة */
+  var R = document.documentElement;
+  function panel(key) {
+    var pn = document.getElementById('navpanel'); if (!pn) return;
+    var solo = key && key !== '*', hit = null;
+    pn.querySelectorAll('nav>details').forEach(function (d) { var me = d.dataset.nav === key; d.classList.toggle('sel', me && solo); if (me && solo) { hit = d; d.open = true; } });
+    pn.classList.toggle('solo', !!hit && R.dataset.dock !== '1');
+    document.querySelectorAll('.uxrail [data-rail]').forEach(function (b) { b.setAttribute('aria-expanded', b.dataset.rail === key); });
+    document.body.classList.toggle('nav', !!key);
+    pn.dataset.key = key || '';
+    if (hit && R.dataset.dock === '1') hit.scrollIntoView({ block: 'nearest' });
+  }
   function focusMode() {
-    var on = document.documentElement.dataset.focus !== '1';
-    if (on) document.documentElement.dataset.focus = '1'; else delete document.documentElement.dataset.focus;
-    try { localStorage.setItem('lyn_focus', on ? '1' : ''); } catch (x) { }
-    document.querySelectorAll('[data-focus-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', on); });
+    var on = R.dataset.dock !== '1';
+    if (on) R.dataset.dock = '1'; else delete R.dataset.dock;
+    try { localStorage.setItem('lyn_dock', on ? '1' : ''); } catch (x) { }
+    panel(''); document.querySelectorAll('[data-focus-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', on); });
     dispatchEvent(new Event('resize'));
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest ? e.target.closest('[data-focus-toggle],[data-focus-search]') : null; if (!t) return;
-    if (t.hasAttribute('data-focus-search')) { var q = document.getElementById('gq'); document.documentElement.dataset.msearch = 1; if (q) { scrollTo(0, 0); q.focus(); } } else focusMode();
+    var q = e.target.closest ? e.target : null; if (!q) return;
+    var t = q.closest('[data-focus-toggle],[data-focus-search]'), r = q.closest('[data-rail]');
+    if (r && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault(); var pn = document.getElementById('navpanel'), open = document.body.classList.contains('nav');
+      return panel(open && pn.dataset.key === r.dataset.rail && r.closest('.uxrail') ? '' : r.dataset.rail);
+    }
+    if (t && t.hasAttribute('data-focus-search')) { var g = document.getElementById('gq'); R.dataset.msearch = 1; if (g) { scrollTo(0, 0); g.focus(); } return; }
+    if (t) return focusMode();
+    if (document.body.classList.contains('nav') && !q.closest('.navpanel,[data-body-toggle]')) panel('');
   });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !document.body.classList.contains('nav')) return;
+    var b = document.querySelector('.uxrail [aria-expanded=true]'); panel(''); if (b) b.focus();
+  });
+  /* اسمُ الوجهة بجانب أيقونتها: عنصرٌ واحدٌ ثابتٌ خارج السكة كي لا تقصّه */
+  var tip = document.body.appendChild(h('div', 'uxtip')); tip.setAttribute('aria-hidden', 'true');
+  function say(e) {
+    var b = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (!b || e.type === 'pointerout' || e.type === 'focusout') { tip.classList.remove('on'); return; }
+    tip.textContent = b.dataset.tip; var r = b.getBoundingClientRect(), w = tip.offsetWidth;
+    tip.style.top = r.top + r.height / 2 - tip.offsetHeight / 2 + 'px';
+    tip.style.left = (r.left > innerWidth / 2 ? r.left - w - 14 : r.right + 14) + 'px'; tip.classList.add('on');
+  }
+  document.addEventListener('click', function () { tip.classList.remove('on'); });
+  ['pointerover', 'pointerout', 'focusin', 'focusout'].forEach(function (n) { document.addEventListener(n, say); });
   /* شريطُ الحالة في صفحة السجل: ضغطةٌ تُغيّرها بمسار كانبان نفسِه، ورسالةُ الخادم تُقال كما هي */
   document.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-stage] button:not(.on):not(:disabled)') : null; if (!b) return;
-    var bar = b.parentNode, all = bar.querySelectorAll('button'), was = [].map.call(all, function (x) { return x.disabled; });
+    var bar = b.closest('[data-stage]'), all = bar.querySelectorAll('button'), was = [].map.call(all, function (x) { return x.disabled; });
     all.forEach(function (x) { x.disabled = true; }); b.classList.add('busy');
     fetch(bar.dataset.stage, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ status: b.dataset.v }) })
       .then(function (r) { if (r.ok) return location.reload(); return r.json().catch(function () { return {}; }).then(function (d) { throw d.message || 'تعذّر تغيير الحالة'; }); })
       .catch(function (m) { b.classList.remove('busy'); all.forEach(function (x, i) { x.disabled = was[i]; }); window.Hub && Hub.toast(typeof m === 'string' ? m : 'تعذّر الاتصال — لم تتغيّر الحالة', 1); });
   });
-  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); });
+  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); });
+  /* الجدولُ على الجوال بطاقات: كلُّ خليةٍ تحمل اسمَ عمودها. المصفوفاتُ العريضة والمدموجة تبقى جدولاً يُمرَّر */
+  function cards() {
+    document.querySelectorAll('table.tbl:not([data-cards])').forEach(function (t) {
+      var th = t.tHead && t.tHead.rows.length === 1 ? [].slice.call(t.tHead.rows[0].cells) : [];
+      if (th.length < 3 || th.length > 12 || t.classList.contains('matrix')) return;
+      var rows = [].slice.call(t.tBodies).reduce(function (a, b) { return a.concat([].slice.call(b.rows)); }, []);
+      if (!rows.length || rows.some(function (r) { return r.cells.length !== th.length && r.cells.length !== 1; })) return;
+      t.dataset.cards = 1; t.setAttribute('role', 'table');
+      rows.forEach(function (r) { r.setAttribute('role', 'row'); if (r.cells.length === 1) return;
+        [].forEach.call(r.cells, function (c, i) { c.setAttribute('role', 'cell'); var n = th[i].textContent.replace(/[▲▼]/g, '').trim(); if (n) c.dataset.l = n; if (/^[—–-]?$/.test(c.textContent.trim()) && !c.querySelector('input,button,a,img,svg,select')) c.classList.add('nil'); }); });
+    });
+  }
+  cards();
+  /* رسومُ الطبقة المشتركة تُطلق pick، والوجهةُ على العنصر نفسِه (~ مكانَ المفتاح) */
+  document.addEventListener('pick', function (e) { var u = e.target.dataset && e.target.dataset.pickUrl; if (u) location.href = u.replace('~', encodeURIComponent(e.detail)); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(document); }); else scan(document);
 })();

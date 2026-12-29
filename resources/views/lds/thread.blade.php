@@ -1,7 +1,12 @@
-{{-- LDS · خيطُ العُقد خلف شاشات الدخول --}}
-<svg class="lds-thread" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-    <path d="M-20 700h220c90 0 90-190 180-190h140c80 0 80 240 170 240h220c100 0 90-330 190-330h360"/>
-    <path d="M-20 240h330c80 0 70 130 150 130h500c90 0 90-210 180-210h320"/>
-    <path d="M200 700c0 90 70 120 150 120h420M960 370c0-120 60-250 160-250"/>
-    @foreach ([[200, 700], [380, 510], [690, 750], [1100, 420], [310, 240], [960, 370], [1140, 160], [770, 820]] as $i => [$x, $y])<circle cx="{{ $x }}" cy="{{ $y }}" r="7" fill="#0B1F1B"/>@if (in_array($i, [1, 5], true))<circle class="h" cx="{{ $x }}" cy="{{ $y }}" r="6" stroke="none"/>@endif @endforeach
+{{-- خلف شاشات الدخول: خطوطُ العمل بألوانها، كلُّ خطٍّ مجالٌ ومحطاتُه تلتقي بغيرها --}}
+<svg class="lds-thread" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    @foreach ([
+        ['teal', 'M-40 170h330q60 0 60 60v340q0 60 60 60h1100'],
+        ['violet', 'M-40 196h304q60 0 60 60v340q0 60 60 60h700q60 0 60-60V-40'],
+        ['amber', 'M-40 760h560q60 0 60-60V-40'],
+        ['azure', 'M1480 230h-240q-60 0-60 60v230q0 60-60 60H606q-60 0-60 60v300'],
+        ['coral', 'M1480 760h-250q-60 0-60-60V300q0-60-60-60H-40'],
+    ] as [$hue, $d])<path class="{{ 'h-' . $hue }}" style="stroke:var(--h)" d="{{ $d }}"/>@endforeach
+    <g class="st">@foreach ([[120, 183, 1], [120, 760, 0], [337, 420, 1], [580, 120, 0], [1174, 420, 0], [860, 643, 1], [1144, 90, 0], [1350, 230, 0], [1330, 760, 0], [560, 830, 0], [180, 240, 0], [420, 760, 0]] as [$x, $y, $w])<rect x="{{ $x - ($w ? 24 : 13) }}" y="{{ $y - ($w ? 24 : 13) }}" width="{{ $w ? 48 : 26 }}" height="{{ $w ? 48 : 26 }}" rx="{{ $w ? 24 : 13 }}"/>@endforeach</g>
+    <circle class="now" cx="1144" cy="330" r="17"/>
 </svg>

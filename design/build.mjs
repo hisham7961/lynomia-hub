@@ -24,7 +24,18 @@ const css = `/* مولَّد من design/tokens.json. لا يُحرَّر. */
 [data-ux=dark]{color-scheme:dark;${theme('dark')}}
 ${Object.keys(t.hue).map((n) => `.h-${n}{--h:var(--${n});--h-lit:var(--${n}-lit);--h-deep:var(--${n}-deep);--h-ink:var(--${n}-ink);--h-c1:var(--${n}-c1);--h-c2:var(--${n}-c2);--h-on:var(--${n}-on)}`).join('\n')}
 `;
-const out = at('kit/tokens.css');
-if (process.argv.includes('--check')) { if (!existsSync(out) || readFileSync(out, 'utf8') !== css) wrong.push('kit/tokens.css منحرف عن المصدر'); } else writeFileSync(out, css);
+const read = (p) => readFileSync(at(p), 'utf8');
+// نسخة الويب: ملف أنماط واحد وملف سكربت كلاسيكي واحد، بلا وحدات ES (رقم النسخة على المدخل يكفي لكسر التخزين).
+// تُؤخذ العناصر والرسوم وحدها؛ الأزرار والحقول في التطبيق القائم لها أسماؤها فلا تُزاحَم.
+const kit = read('kit/kit.css'), part = (a, b) => kit.slice(kit.indexOf(a), kit.indexOf(b));
+const web = `/* مولَّد: node design/build.mjs — لا يُحرَّر. المصدر: design/tokens.json و design/kit/ */
+@font-face{font-family:Geist;src:url(../fonts/geist.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+20-7E,U+A0-FF,U+2010-2026,U+2212}
+${css.split('\n').slice(1).join('\n').replaceAll('[data-ux=', '[data-theme=')}${part('/* القطعة */', '/* الأزرار').replaceAll('.ux ', '')}${part('/* الرسوم */', '@media(prefers').replaceAll('.ux ', '')}`;
+const mod = (p) => read(p).replace(/^import .*$/gm, '').replace(/^export default /m, 'const I = ').replace(/^export /gm, '');
+const js = `/* مولَّد: node design/build.mjs — لا يُحرَّر. المصدر: design/kit/ */\n(function () {\n'use strict';\n${mod('kit/icons.js')}\n${mod('kit/shapes.js')}\n${mod('kit/kit.js')}\nwindow.UX = { esc, icon, data, still };\n})();\n`;
+for (const [p, body] of [['kit/tokens.css', css], ['../public/css/ux-kit.css', web], ['../public/js/ux-kit.js', js]]) {
+  const f = at(p);
+  if (process.argv.includes('--check')) { if (!existsSync(f) || readFileSync(f, 'utf8') !== body) wrong.push(`${p} منحرف عن المصدر`); } else writeFileSync(f, body);
+}
 if (wrong.length) { console.error(wrong.join('\n')); process.exit(1); }
 console.log('tokens ok');

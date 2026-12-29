@@ -43,12 +43,16 @@
     @if ($wdMine)@include('partials.widgets.checkin', ['data' => $wdMine])@endif
     {{-- الترتيبُ سؤالُ اليوم: ما ينتظرك ← حالُ العمل ← ما يقترب. والمرجعُ (روابط، نشاط) في السِّكّة --}}
     @php $wg = fn (string $k) => \App\Support\Platform\WidgetRegistry::resolve($k, auth()->user()); @endphp
+    @php $boxIn = $wg('inbox'); $boxFl = $wg('flows'); @endphp
+    @unless (in_array('inbox', $hid ?? [], true))
+        @include('partials.widgets.hero', ['inbox' => $boxIn, 'flows' => $boxFl])
+    @endunless
     @include('partials.widgets.counts', ['data' => $cards])
     @include('partials.widgets.kpis',   ['data' => $kpis])
     <div class="dash">
         <div class="dash-main">
             @unless (in_array('inbox', $hid ?? [], true))
-                @include('partials.widgets.inbox', ['data' => $wg('inbox')])
+                @include('partials.widgets.inbox', ['data' => $boxIn])
             @endunless
             <div class="dash-pair">
                 @include('partials.widgets.expiry', ['data' => $expiry])
@@ -61,7 +65,7 @@
         </div>
         <div class="dash-side">
             @include('partials.widgets.donut',  ['data' => $taskSlices])
-            @include('partials.widgets.flows',  ['data' => $wg('flows')])
+            @if (in_array('inbox', $hid ?? [], true) || empty($boxIn['weave']))@include('partials.widgets.flows', ['data' => $boxFl])@endif
             @unless (in_array('links', $hid ?? [], true))
                 @include('partials.widgets.links', ['data' => $links])
             @endunless

@@ -32,7 +32,7 @@
     <div class="cgrid">
         @foreach ($names as $n)<div class="cwd mut"><b>{{ $n }}</b></div>@endforeach
 
-        @for ($i = 0; $i < $lead; $i++)<div class="cday lead"></div>@endfor
+        @for ($i = 0; $i < $lead; $i++)<div class="cday cd-pad"></div>@endfor
 
         @for ($day = 1; $day <= $dim; $day++)
             @php $dstr = $first->copy()->addDays($day - 1)->toDateString(); $evs = $days[$dstr] ?? []; @endphp
