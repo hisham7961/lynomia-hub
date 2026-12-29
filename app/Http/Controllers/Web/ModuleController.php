@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Platform\Modules\Face;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
 use Illuminate\Database\Eloquent\Model;
@@ -116,6 +117,8 @@ class ModuleController extends Controller
             'filters' => $filters, 'sortKey' => $sortKey, 'sortDir' => $dir,
             'views' => $views, 'activeView' => $activeView,
             'allFields' => hub_visible_fields(auth()->user(), $module, $def),
+            'face' => Face::current($module, $r->query('shape')),
+            'faceName' => Face::NAMES[Face::MAP[$module][0] ?? ''] ?? null,
         ]);
     }
 

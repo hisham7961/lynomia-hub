@@ -5419,6 +5419,16 @@
     },
     {
         "methods": "POST",
+        "uri": "personalize/shape",
+        "name": "prefs.shape",
+        "action": "App\\Http\\Controllers\\Web\\PrefController@saveShape",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "personalize/cols",
         "name": "prefs.cols",
         "action": "App\\Http\\Controllers\\Web\\PrefController@saveCols",

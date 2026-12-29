@@ -1,0 +1,1 @@
+@if ($fr = $x->rest())<dl class="fx-rest">@foreach ($fr as $f)<div><dt>{{ $f['label'] }}</dt><dd>@include('partials._display', ['f' => $f, 'row' => $x->row, 'labels' => $x->labels(), 'ctx' => 'table'])</dd></div>@endforeach</dl>@endif

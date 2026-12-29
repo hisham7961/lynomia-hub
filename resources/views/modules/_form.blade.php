@@ -20,8 +20,26 @@
             <input type="hidden" name="_version" value="{{ $row->version }}">
             @error('_version')<div class="err" role="alert">⚠️ {{ $message }}</div>@enderror
         @endif
+        @php
+            // أقسامُ النموذج: ما لا بدّ منه أولاً، ثم الجهاتُ المرتبطة، فالمواعيد، فالأرقام، فالروابط، فالشرح، فالملفات
+            $ffT = ['must' => 'الأساس', 'ref' => 'مرتبطٌ بمن', 'at' => 'المواعيد', 'num' => 'الأرقام', 'more' => 'تفاصيل', 'yes' => 'خيارات', 'read' => 'الشرح', 'file' => 'الملفات'];
+            $ffG = array_fill_keys(array_keys($ffT), []); $ffTop = 0;
+            $ffAll = array_values(array_filter($def['fields'], fn ($f) => hub_field_mode(auth()->user(), $module, $f['key']) !== 'hide'));
+            foreach ($ffAll as $f) {
+                $t = $f['type']; $must = $f['key'] === ($def['display'] ?? '') || $f['key'] === (hub_status_field($module)['key'] ?? '') || hub_field_required($module, $f);
+                $k = $must ? 'must' : match (true) { $t === 'ref' => 'ref', in_array($t, ['date', 'dt'], true) => 'at', in_array($t, ['num', 'big'], true) => 'num', $t === 'bool' => 'yes', in_array($t, ['ta', 'tags'], true) => 'read', in_array($t, ['file', 'img'], true) => 'file', default => 'more' };
+                if ($k === 'more' && $t === 'sel' && $ffTop++ < 2) $k = 'must';
+                $ffG[$k][] = $f;
+            }
+            $ffG = array_filter($ffG); if (count($ffAll) < 7) $ffG = ['must' => $ffAll];
+        @endphp
+        <div class="ff {{ count($ffG) > 1 ? 'multi' : '' }}">
+        @if (count($ffG) > 1)<ol class="ff-nav" aria-label="أقسام النموذج">@foreach ($ffG as $gk => $gf)<li><a href="#ff-{{ $gk }}" data-ff="{{ $gk }}"><i aria-hidden="true"></i><span>{{ $ffT[$gk] }}<small>{{ count($gf) }} {{ count($gf) > 10 ? 'حقلاً' : 'حقول' }}</small></span></a></li>@endforeach</ol>@endif
+        <div class="ff-body">
+        @foreach ($ffG as $gk => $gf)
+        <fieldset class="ff-s {{ 'ff-' . $gk }}" id="ff-{{ $gk }}">@if (count($ffG) > 1)<legend>{{ $ffT[$gk] }}</legend>@endif
         <div class="fg">
-            @foreach ($def['fields'] as $f)
+            @foreach ($gf as $f)
                 @php $fm = hub_field_mode(auth()->user(), $module, $f['key']); @endphp
                 @continue($fm === 'hide')
                 @if ($fm === 'ro')
@@ -40,6 +58,9 @@
                     @include('partials._field', ['f' => $f, 'row' => $row, 'refOptions' => $refOptions])
                 @endif
             @endforeach
+        </div></fieldset>
+        @endforeach
+        <div class="fg">
             @foreach (hub_custom_fields($module) as $cf)
                 @php $ck = $cf['key']; $cv = old("custom.$ck", data_get($row?->custom, $ck)); @endphp
                 <div class="fld {{ $errors->has("custom.$ck") ? 'haserr' : '' }}">
@@ -68,6 +89,7 @@
                 </div>
             @endforeach
         </div>
+        </div></div>
         @if ($updating)
             <div class="fld fw" style="margin-top:6px">
                 <label>سبب التعديل <span class="sub">(اختياري — يُحفظ في سجل التدقيق)</span></label>

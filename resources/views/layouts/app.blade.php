@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="{{ asset('css/lds.css') }}?v={{ config('hub.version') }}">
 <link rel="stylesheet" href="{{ asset('css/ux-kit.css') }}?v={{ config('hub.version') }}">
 <link rel="stylesheet" href="{{ asset('css/ux.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux-faces.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux-pages.css') }}?v={{ config('hub.version') }}">
 <link rel="manifest" href="{{ route('pwa.manifest') }}">
 <link rel="icon" href="{{ route('pwa.icon') }}" type="image/svg+xml">
 <meta name="theme-color" content="{{ setting('app.color', '#6d28d9') }}">

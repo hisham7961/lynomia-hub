@@ -215,7 +215,35 @@
       .then(function (r) { if (r.ok) return location.reload(); return r.json().catch(function () { return {}; }).then(function (d) { throw d.message || 'تعذّر تغيير الحالة'; }); })
       .catch(function (m) { b.classList.remove('busy'); all.forEach(function (x, i) { x.disabled = was[i]; }); window.Hub && Hub.toast(typeof m === 'string' ? m : 'تعذّر الاتصال — لم تتغيّر الحالة', 1); });
   });
-  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); });
+  document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); forms(); });
+  /* النموذج: القائمةُ القصيرة مقاطعُ تُضغط (والقائمةُ الأصلية تبقى هي ما يُرسَل)، وسكةُ الأقسام تمتلئ بما مُلئ */
+  function forms() {
+    document.querySelectorAll('.ff select.inp:not([multiple]):not([data-seg])').forEach(function (sel) {
+      sel.dataset.seg = 1;
+      var o = [].slice.call(sel.options).filter(function (x) { return x.value !== ''; });
+      if (o.length < 2 || o.length > 5 || o.reduce(function (a, x) { return a + x.text.length; }, 0) > 46 || sel.closest('.ff-ref')) return;
+      var g = h('div', 'segsel'), lab = document.querySelector('label[for="' + sel.id + '"]');
+      g.setAttribute('role', 'radiogroup'); if (lab) g.setAttribute('aria-label', lab.textContent.replace('*', '').trim());
+      o.forEach(function (x) { var b = h('button', '', x.text); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = x.value; g.appendChild(b); });
+      function paint() { var any = false; [].forEach.call(g.children, function (b) { var on = b.dataset.v === sel.value; any = any || on; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }); if (!any) g.children[0].tabIndex = 0; }
+      function pick(b) { sel.value = b.dataset.v === sel.value && !sel.required ? '' : b.dataset.v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      g.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) pick(b); });
+      g.addEventListener('keydown', function (e) { var d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key]; if (!d) return; if (document.dir !== 'rtl' && /Left|Right/.test(e.key)) d = -d; e.preventDefault(); var i = ([].indexOf.call(g.children, document.activeElement) + d + g.children.length) % g.children.length; g.children[i].focus(); if (g.children[i].dataset.v !== sel.value) pick(g.children[i]); });
+      sel.addEventListener('change', paint); sel.addEventListener('invalid', function (e) { e.preventDefault(); g.scrollIntoView({ block: 'center' }); g.children[0].focus(); g.closest('.fld').classList.add('haserr'); });
+      sel.addEventListener('change', function () { g.closest('.fld').classList.remove('haserr'); });
+      sel.parentNode.insertBefore(g, sel); paint();
+    });
+    document.querySelectorAll('.ff.multi:not([data-on])').forEach(function (ff) {
+      ff.dataset.on = 1; var secs = [].slice.call(ff.querySelectorAll('.ff-s')), nav = {};
+      ff.querySelectorAll('[data-ff]').forEach(function (a) { nav['ff-' + a.dataset.ff] = a.parentNode; });
+      function fill() { secs.forEach(function (s) { var f = [].slice.call(s.querySelectorAll('.fld')), n = f.filter(function (x) { return [].some.call(x.querySelectorAll('input:not([type=search]),select,textarea'), function (i) { return i.type === 'checkbox' || i.type === 'radio' ? i.checked : i.value !== ''; }); }).length, li = nav[s.id];
+        if (li) { li.style.setProperty('--f', (f.length ? n / f.length * 100 : 0) + '%'); li.classList.toggle('full', n > 0 && n === f.length); } }); }
+      ff.addEventListener('input', fill); ff.addEventListener('change', fill); fill(); setTimeout(fill, 400);
+      function here() { var c = secs[0]; secs.forEach(function (s) { if (s.getBoundingClientRect().top < innerHeight * .38) c = s; }); secs.forEach(function (s) { nav[s.id] && nav[s.id].classList.toggle('here', s === c); }); }
+      addEventListener('scroll', here, { passive: true }); here();
+    });
+  }
+  forms();
   /* الجدولُ على الجوال بطاقات: كلُّ خليةٍ تحمل اسمَ عمودها. المصفوفاتُ العريضة والمدموجة تبقى جدولاً يُمرَّر */
   function cards() {
     document.querySelectorAll('table.tbl:not([data-cards])').forEach(function (t) {

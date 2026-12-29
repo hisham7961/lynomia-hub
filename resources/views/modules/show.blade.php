@@ -56,6 +56,10 @@
     </div>
 </header>
 
+@php $heroFace = \App\Support\Platform\Modules\Face::MAP[$module][0] ?? null; $heroWide = in_array($heroFace, \App\Support\Platform\Modules\Face::WIDE, true);
+    // الموافقةُ لها ورقتُها وختمُها؛ وقشراتُ 360 تأخذ شكلَها عريضاً فوق تبويباتها
+    $heroShow = $heroFace && $module !== 'approvals' && ! hub_is_client(auth()->user()); @endphp
+@if ($heroShow && $heroWide)@include('modules.faces._hero')@endif
 @include('partials.record_status')
 
 {{-- ═ جسم السجل: عمودان — التدفق الرئيسي، وسِكّة جانبية لاصقة للسياق ═ --}}
@@ -76,6 +80,16 @@
         @if ($module === 'stockmv')
             @include('partials.stockmv_actions')
         @endif
+        {{-- القطعةُ وبياناتُها أولاً، ثم بطاقاتُ الوحدة. والقشراتُ الثلاثُ تعرض بياناتها داخل تبويباتها --}}
+        @unless (in_array($module, ['projects', 'stations', 'assets'], true))
+        <div class="recbody {{ $heroShow && ! $heroWide ? 'obj' : '' }}">
+            @if ($heroShow && ! $heroWide)<div class="rec-obj">@include('modules.faces._hero')</div>@endif
+            <div class="card recdata" style="--mh:{{ $look['color'] }}">
+                <h3 class="cardtitle">البيانات</h3>
+                @include('partials.record_fields')
+            </div>
+        </div>
+        @endunless
         @if ($module === 'tickets')
             @include('partials.ticket_sla')
         @endif
@@ -103,11 +117,6 @@
              تُدير البياناتِ والملفَّ والنقاطَ والأبناءَ والخطَّ والنقاشَ في تبويباتها،
              فلا تُكرَّر أسفلَ القشرة (نمطُ المشروع 360 · §40). --}}
         @unless (in_array($module, ['projects', 'stations', 'assets'], true))
-        <div class="card" style="--mh:{{ $look['color'] }}">
-            <h3 class="cardtitle">📋 البيانات</h3>
-            @include('partials.record_fields')
-        </div>
-
         {{-- ملف الكيان: الوثائق المتعارف عليها — ما يوجد وما ينقص وما ينتهي --}}
         @include('partials.dossier')
         {{-- (§15) النقاطُ الطرفيّة المرتبطة — أصلٌ/موظفٌ/محطّة؛ داخليٌّ + منطَّقٌ + صادق --}}

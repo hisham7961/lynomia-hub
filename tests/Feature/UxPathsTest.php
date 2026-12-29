@@ -36,8 +36,8 @@ class UxPathsTest extends TestCase
             Task::create(['title' => 'مهمة', 'status' => $opt[0], 'assignee_id' => $who, 'created_by' => $this->owner->id]);
         }
 
-        $all = $this->stations($this->actingAs($this->owner)->get('/m/tasks')->assertOk()->getContent());
-        $mine = $this->stations($this->actingAs($me)->get('/m/tasks')->assertOk()->getContent());
+        $all = $this->stations($this->actingAs($this->owner)->get('/m/tasks?shape=table')->assertOk()->getContent());
+        $mine = $this->stations($this->actingAs($me)->get('/m/tasks?shape=table')->assertOk()->getContent());
         $this->assertGreaterThanOrEqual(3, $all[$opt[0]], 'المالكُ يعدّ الثلاث');
         $this->assertSame(1, $mine[$opt[0]] ?? null, 'المعزولُ لا يُعدّ له إلا ما يراه');
     }
@@ -48,7 +48,7 @@ class UxPathsTest extends TestCase
         $opt = hub_status_field('tasks')['options'];
         Task::create(['title' => 'زعفران أول', 'status' => $opt[0]]);
         Task::create(['title' => 'زعفران ثان', 'status' => $opt[1]]);
-        $st = $this->stations($this->actingAs($this->owner)->get('/m/tasks?q=زعفران&status=' . urlencode($opt[0]))->getContent());
+        $st = $this->stations($this->actingAs($this->owner)->get('/m/tasks?shape=table&q=زعفران&status=' . urlencode($opt[0]))->getContent());
         $this->assertSame([1, 1], [$st[$opt[0]] ?? null, $st[$opt[1]] ?? null]);
     }
 
@@ -58,7 +58,11 @@ class UxPathsTest extends TestCase
         $opt = hub_status_field('tasks')['options'];
         Task::create(['title' => 'مهمة', 'status' => $opt[0]]);
         $u = $this->user('all', ['tasks' => ['v' => 1]], ['tasks' => [hub_status_field('tasks')['key'] => 'hide']]);
-        $this->assertStringNotContainsString('class="stn"', $this->actingAs($u)->get('/m/tasks')->assertOk()->getContent());
+        foreach (['table', 'face'] as $shape) {
+            $html = $this->actingAs($u)->get("/m/tasks?shape={$shape}")->assertOk()->getContent();
+            $this->assertStringNotContainsString('class="stn"', $html);
+            $this->assertStringNotContainsString('class="fx-line"', $html);
+        }
     }
 
     public function test_approval_map_drops_a_hidden_amount(): void

@@ -635,6 +635,8 @@
     "App\\Support\\Platform\\IssueState",
     "App\\Support\\Platform\\MailSettings",
     "App\\Support\\Platform\\Maps",
+    "App\\Support\\Platform\\Modules\\Face",
+    "App\\Support\\Platform\\Modules\\FaceRow",
     "App\\Support\\Platform\\Modules\\ModuleCache",
     "App\\Support\\Platform\\Modules\\ModuleDependencies",
     "App\\Support\\Platform\\Modules\\ModuleExport",

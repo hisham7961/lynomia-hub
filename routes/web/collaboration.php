@@ -138,6 +138,7 @@ use Illuminate\Support\Facades\Route;
     Route::post('personalize', [PrefController::class, 'update'])->name('prefs.update');
     Route::post('personalize/reset', [PrefController::class, 'reset'])->name('prefs.reset');
     Route::post('personalize/pin', [PrefController::class, 'togglePin'])->name('prefs.pin');
+    Route::post('personalize/shape', [PrefController::class, 'saveShape'])->name('prefs.shape');
     Route::post('personalize/cols', [PrefController::class, 'saveCols'])->name('prefs.cols');
     Route::post('views', [PrefController::class, 'storeView'])->name('views.store');
     Route::post('views/{id}/default', [PrefController::class, 'defaultView'])->name('views.default');
