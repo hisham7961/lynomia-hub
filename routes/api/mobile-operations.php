@@ -9,6 +9,7 @@
 */
 
 use App\Http\Controllers\Api\MobileBooksController as Books;
+use App\Http\Controllers\Api\MobileBriefController as Brief;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
@@ -20,6 +21,10 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/activity', [Ops::class, 'activity'])->name('mobile.ops.activity');
     Route::get('ops/team', [Ops::class, 'team'])->name('mobile.ops.team');
     Route::get('ops/kpis', [Ops::class, 'kpis'])->name('mobile.ops.kpis');
+
+    // موجزُ الأسبوع — للمالك وحدَه، وإعادةُ بنائه بحدِّ الويب نفسِه
+    Route::get('ops/brief', [Brief::class, 'latest'])->name('mobile.ops.brief');
+    Route::post('ops/brief', [Brief::class, 'rebuild'])->middleware('throttle:4,10')->name('mobile.ops.brief.refresh');
 
     // خياراتُ الحقول المرجعيّة (ومنها المستخدمون) — مرشّحُ نموذج الويب نفسُه
     Route::get('ops/options/{ref}', [Ops::class, 'options'])->name('mobile.ops.options');

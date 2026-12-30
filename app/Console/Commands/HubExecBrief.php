@@ -25,7 +25,7 @@ class HubExecBrief extends Command
             return self::SUCCESS;
         }
         $r = ExecBrief::run((bool) $this->option('dry'), (bool) $this->option('force'));
-        $this->info("بُني {$r['built']} موجزاً · أُشعر {$r['notified']}" . ($r['code'] ? " · آخرُ إخفاق: {$r['code']}" : ''));
+        $this->info("بُني {$r['built']} موجزاً · أُشعر {$r['notified']}" . ($r['code'] ? " · بلا صياغةٍ من النموذج: {$r['code']}" : ''));
 
         return self::SUCCESS;
     }

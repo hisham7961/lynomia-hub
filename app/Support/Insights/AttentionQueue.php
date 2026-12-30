@@ -59,6 +59,9 @@ final class AttentionQueue
     /** مهلةُ خبيئة الصفّ — ٦٠ ثانية كبطاقات مستوى التحكّم (Health::check وحدَه عشراتُ الاستعلامات) */
     public const TTL = 60;
 
+    /** المصادرُ بأسمائها: ما تعذّرت قراءتُه يُسمّى */
+    private const SOURCES = ['security' => 'الأمن', 'health' => 'صحّة النظام', 'errors' => 'أخطاء النظام', 'audit' => 'سلسلة التدقيق', 'quality' => 'جودة السجلّات', 'okr' => 'الأهداف'];
+
     /** سقفُ بنودٍ لكلّ مصدر: صفٌّ لا يُقرأ ليس صفَّ عمل (§33 — «بلا ضجيج») */
     public const CAP = 10;
 
@@ -136,10 +139,20 @@ final class AttentionQueue
      */
     public static function items($user = null, bool $fresh = false, ?\Closure $health = null): array
     {
+        return self::read($user, $fresh, $health)['items'];
+    }
+
+    /**
+     * الصفُّ وما تعذّرت قراءتُه من مصادره
+     *
+     * @return array{items: list<array<string, mixed>>, failed: list<string>} بأسمائها
+     */
+    public static function read($user = null, bool $fresh = false, ?\Closure $health = null): array
+    {
         $user = $user ?: auth()->user();
-        if (! $user) return [];
+        if (! $user) return ['items' => [], 'failed' => []];
         // ق١: الصفُّ كلُّه حالةُ نظامٍ على مستوى المنشأة — للمالك أو حامل راية المراقبة
-        if (! (hub_is_owner($user) || hub_monitor($user))) return [];
+        if (! (hub_is_owner($user) || hub_monitor($user))) return ['items' => [], 'failed' => []];
 
         /*
          * مهلةٌ بلا ختمِ جداول — عن قصد: أدلّةُ الأمن والأخطاء والتحقّق تُكتب
@@ -147,7 +160,7 @@ final class AttentionQueue
          * كثيرةُ التغيّر فختمُها يُعيد بناءَ `Health::check` كلَّ ثوانٍ. فالستّون
          * ثانيةً هي **الحدُّ الأقصى المُعلَن** للتأخّر، ويُلغيها `?fresh=1`.
          */
-        return hub_cached(hub_scope_key('attn'), self::TTL, $fresh, fn () => self::build($user, $health));
+        return hub_cached(hub_scope_key('attn:read'), self::TTL, $fresh, fn () => self::build($user, $health));
     }
 
     /**
@@ -172,11 +185,12 @@ final class AttentionQueue
         // عقدُ المصادر واحد: `($user, $health)` — فالمزوّدُ الكسول يصل إلى من
         // يحتاجه (`health`) بلا استثناءٍ في الحلقة ولا وسيطٍ فائضٍ صامت
 
-        $out = [];
-        foreach (['security', 'health', 'errors', 'audit', 'quality', 'okr'] as $src) {
+        $out = $failed = [];
+        foreach (self::SOURCES as $src => $label) {
             try {
                 foreach (self::{$src}($user, $health) as $item) $out[] = $item;
             } catch (\Throwable $e) {
+                $failed[] = $label;
                 report($e);
             }
         }
@@ -185,7 +199,7 @@ final class AttentionQueue
         usort($out, fn ($a, $b) => (Severity::rank($b['level']) <=> Severity::rank($a['level']))
             ?: strcmp((string) $a['key'], (string) $b['key']));
 
-        return $out;
+        return ['items' => $out, 'failed' => $failed];
     }
 
     /**

@@ -1,7 +1,8 @@
 @extends('layouts.app')
 @section('title', 'موجز الأسبوع')
 @section('content')
-<div class="tk-top"><h2>موجز الأسبوع</h2><p>{{ $brief ? 'أسبوع ' . $brief->week . '، من ' . $brief->signals . ' تنبيهاً، بُني ' . $brief->generated_at : 'خمسةُ أمورٍ على الأكثر تحتاج قرارَك' }}</p> <span class="bdg i">🤖 ذكاء اصطناعي</span>
+<div class="tk-top"><h2>موجز الأسبوع</h2><p>@if ($brief)أسبوع <bdi>{{ $brief['week'] }}</bdi>، من {{ \App\Support\Platform\Counted::of($brief['signals'], 'alert') }}، بُني <bdi>{{ $brief['built_at']?->format('Y-m-d H:i') }}</bdi>@else خمسةُ أمورٍ على الأكثر تحتاج قرارَك@endif</p>
+    @if ($brief && $brief['phrased'])<span class="bdg i">🤖 صياغةُ النموذج</span>@endif
     <form method="POST" action="{{ route('ai.brief.refresh') }}">@csrf
         <button class="btn ghost sm">🔄 أعد بناءه الآن</button>
     </form>
@@ -14,10 +15,11 @@
 @if (! $brief)
     @include('partials.empty', ['text' => 'لم يُبنَ موجزٌ بعد.', 'icon' => '🗓️'])
 @else
-    @if ($brief->status !== 'ok')<div class="tk-note wn"><b>آخرُ محاولةٍ تعذّرت</b> {{ $brief->error_code }}</div>@endif
+    @if ($brief['missing'] !== [])<div class="tk-note wn"><b>تعذّرت قراءةُ: {{ implode('، ', $brief['missing']) }}.</b> ما فيها غيرُ محسوبٍ هنا.</div>@endif
+    @if (! $brief['phrased'])<div class="tk-note"><b>بلا صياغةٍ من النموذج.</b> {{ $brief['why'] }}.@if ($brief['items'] !== []) فهذه تنبيهاتُ النظام نفسُها، الأشدُّ أوّلاً.@endif</div>@endif
     {{-- صفحةٌ أولى: الأوّلُ عنوانٌ رئيس، والبقيّةُ أعمدة --}}
     <ol class="br-front">
-    @foreach ($items as $i => $it)
+    @foreach ($brief['items'] as $i => $it)
         <li>
             <span class="br-n" aria-hidden="true">{{ $i + 1 }}</span>
             <h3>{{ $it['title'] }}</h3>
@@ -28,6 +30,22 @@
         </li>
     @endforeach
     </ol>
+    @if ($brief['sections'] !== [])
+    <h3 class="br-h">حالُ الأسبوع بالأرقام</h3>
+    <div class="aq-fig br-sec"><dl>
+    @foreach ($brief['sections'] as $s)
+        <div><dt>{{ $s['label'] }}</dt><dd>
+            @if ($s['state'] === 'failed')<span class="bdg wn">تعذّرت قراءتُه</span>
+            @else
+                @if ($s['says'])@if ($s['url'])<a href="{{ $s['url'] }}">{{ $s['says'] }}</a>@else{{ $s['says'] }}@endif @endif
+                @if ($s['missing'] !== [])<span class="bdg wn">ينقصه: {{ implode('، ', $s['missing']) }}</span>@endif
+                @if ($s['lines'] !== [])<ul>@foreach ($s['lines'] as $l)<li>@if ($l['url'])<a href="{{ $l['url'] }}">{{ $l['text'] }}</a>@else{{ $l['text'] }}@endif</li>@endforeach
+                    @if ($s['more'] > 0)<li>وبقي {{ $s['more'] }}</li>@endif</ul>@endif
+            @endif
+        </dd></div>
+    @endforeach
+    </dl></div>
+    @endif
 @endif
-<details class="tk-more"><summary>من أين يُبنى؟</summary><p>من تنبيهات النظام واقتراحات الذكاء والتزاماتٍ مُصعَّدة ومؤشّراتٍ خارج الهدف ومخاطرِ المشاريع. يُبنى صباحَ كلِّ أحد.</p></details>
+<details class="tk-more"><summary>من أين يُبنى؟</summary><p>كلُّ قسمٍ يُحسب من شاشته وحدَه، ثم يصوغ النموذجُ الأمورَ الخمسةَ من تنبيهات النظام واقتراحات الذكاء والالتزامات المُصعَّدة والمؤشّرات ومخاطر المشاريع. وأرقامُ الربح والالتزامات وحالُ البيانات تُعرض هنا ولا تُرسل إليه. يُبنى صباحَ كلِّ أحد.</p></details>
 @endsection

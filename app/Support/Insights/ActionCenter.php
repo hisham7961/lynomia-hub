@@ -64,7 +64,8 @@ class ActionCenter
     public static function signals(bool $fresh = false, ?string $projectId = null,
                                    ?\Closure $health = null): array
     {
-        $items = self::produced($fresh, $projectId, $health);
+        $failed = [];
+        $items = self::produced($fresh, $projectId, $health, $failed);
 
         // مفاتيحُ حيّة: تُبنى لكل إشارةٍ تحمل مفتاحاً (القابلةُ للتصرّف)
         $keys = array_values(array_filter(array_map(fn ($s) => $s['key'] ?? null, $items)));
@@ -97,7 +98,7 @@ class ActionCenter
         // alert_instances.acknowledged_by/at وحدَه (مركز التنبيهات)، فالإشارةُ هنا
         // بلا تصرّفٍ محليّ (can_act=false ⇒ لا صفَّ في signal_states أبداً) ورابطُها
         // يودي إلى المركز. القراءةُ بحارس المركز نفسِه: مالكٌ أو monitor.
-        foreach (self::alertSignals() as $s) $visible[] = $s;
+        foreach (self::alertSignals($failed) as $s) $visible[] = $s;
 
         return [
             'visible' => $visible,
@@ -109,6 +110,7 @@ class ActionCenter
             ],
             'snoozed' => $snoozed,
             'dismissed' => $dismissed,
+            'failed'  => $failed,   // مصادرُ تعذّرت قراءتُها — بأسمائها
         ];
     }
 
@@ -128,21 +130,28 @@ class ActionCenter
      *        يكون المُنادي قد حسبه (أو سيحسبه) في الطلب نفسِه — فلا يُحسب أثقلُ
      *        قارئٍ مرّتين. النمطُ نفسُه في `AlertEngine::detect($rules, $health)`،
      *        وكسولٌ لا مصفوفةً لأنّ الطرفين مشروطان: صفحةٌ دافئةٌ لا تحتاجه أصلاً.
+     * @param list<string> $failed يُضاف إليه اسمُ كلِّ مصدرٍ تعذّرت قراءتُه
      */
     protected static function produced(bool $fresh = false, ?string $projectId = null,
-                                       ?\Closure $health = null): array
+                                       ?\Closure $health = null, array &$failed = []): array
     {
         $items = [];
         try {
-            $items = hub_recommendations($fresh, $projectId)['items'] ?? [];
+            $recs = Recommendations::build($fresh, $projectId);
+            $items = $recs['items'];
+            array_push($failed, ...($recs['failed'] ?? []));
         } catch (\Throwable $e) {
+            $failed[] = 'التوصيات';
             report($e);
         }
 
         // ── Control Plane: Phase 10 (WP-10.2) ──
         try {
-            foreach (AttentionQueue::items(null, $fresh, $health) as $it) $items[] = $it;
+            $queue = AttentionQueue::read(null, $fresh, $health);
+            array_push($items, ...$queue['items']);
+            array_push($failed, ...$queue['failed']);
         } catch (\Throwable $e) {
+            $failed[] = 'حالة النظام';
             report($e);
         }
 
@@ -151,6 +160,7 @@ class ActionCenter
         try {
             foreach (AuditorSignals::visibleTo(auth()->user(), $projectId, $fresh) as $it) $items[] = $it;
         } catch (\Throwable $e) {
+            $failed[] = 'نتائج المدقّق';
             report($e);
         }
 
@@ -163,7 +173,7 @@ class ActionCenter
      * dedup_key نفسُه (يبدأ بـ`alert:`)، وliveByKey لا يعرفه فيرفض disposition
      * عليه بصمتٍ — الإقرارُ الوحيدُ في مركز التنبيهات.
      */
-    protected static function alertSignals(): array
+    protected static function alertSignals(array &$failed = []): array
     {
         try {
             if (! Schema::hasTable('alert_instances') || ! (hub_is_owner() || hub_monitor())) return [];
@@ -194,6 +204,7 @@ class ActionCenter
 
             return $out;
         } catch (\Throwable $e) {
+            $failed[] = 'التنبيهات المفتوحة';
             report($e);
 
             return [];
