@@ -58,7 +58,7 @@ class ConnectionProbe
         $t0 = microtime(true);
         try {
             $ver = $cli->serverVersion();
-            $uid = $cli->login();
+            $uid = $cli->login(fresh: true);
         } catch (\Throwable $e) {
             return self::row(false, self::statusIn($e->getMessage()), self::since($t0), $e->getMessage());
         }

@@ -461,10 +461,10 @@ class SettingController extends Controller
     public function odooTest()
     {
         $this->gate();
-        $res = ConnectionProbe::odoo(null);
+        [$res, $warn] = \App\Support\Sources\Odoo\ConnectionTest::run(null);
 
         return $res['up'] === true
-            ? back()->with('ok', ConnectionProbe::line($res))
+            ? back()->with('ok', ConnectionProbe::line($res))->with('warn', $warn)
             : back()->withErrors(['odoo' => ConnectionProbe::line($res)]);
     }
 
