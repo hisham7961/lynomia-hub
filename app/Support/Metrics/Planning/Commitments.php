@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  *
  *  - `due` قادمٌ، أو مضى ومكتوبٌ أنه لم يُدفع.
  *  - `passed` مضى ولا يقول Hub أدُفع. فالدفاترُ تجيب (`Booked`).
+ *  - `paid` مسجَّلٌ في Hub مدفوعاً أو مكتملاً.
  *  - `before` مضى وتقدّم الموعدُ بعده. لا يُنتظر، ويُعرف به كم من مصروف الأشهر الماضية جاء من هنا.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/CashFlow/{CommitmentSchedule,RecurringCostReader,Cadence}.php
@@ -33,6 +34,7 @@ final class Commitments
 
     public const DUE = 'due';
     public const PASSED = 'passed';
+    public const PAID = 'paid';
     public const BEFORE = 'before';
 
     /** آخرُ موعدٍ قدّمه العملُ اليوميّ في مصروفٍ متكرّر، في `recurring_docs.meta` */
@@ -111,7 +113,7 @@ final class Commitments
             $late = $known && ! $paid && $day < $this->tooOld();
             if (! $known && ! $paid) $blank++;
             if ($late) $old++;
-            if ($known) $this->add('payroll', $id, (string) $r->name, $day, $paid || $late ? self::BEFORE : self::DUE, $r->total, $r->currency, 1);
+            if ($known) $this->add('payroll', $id, (string) $r->name, $day, $paid ? self::PAID : ($late ? self::BEFORE : self::DUE), $r->total, $r->currency, 1);
         }
         if ($old > 0) $this->gaps[] = 'مسيّراتٌ مضى على موعدها أكثرُ من شهرٍ ولم تُسجَّل مدفوعة (' . $old . ')، فلم تُحسب.';
         if ($blank > 0) $this->gaps[] = 'مسيّراتٌ بلا إجماليٍّ أو بلا موعد (' . $blank . ')، فلم تُحسب.';
@@ -204,11 +206,11 @@ final class Commitments
             $put = fn (string $on, string $state) => $this->add('obligations', (string) $r->id, (string) $r->title, $on, $state, $r->amount, $r->currency, $step, [(string) $r->title, "{$r->title} {$r->contract}", "{$r->title} {$r->contract} {$r->party}"], $usual);
             if ($step === 0) {
                 if ($open) $put($due, self::DUE);
-                elseif ($r->status === 'مكتمل' && $usual && $due >= $this->since && $due < $this->first) $put($due, self::BEFORE);
+                elseif ($r->status === 'مكتمل' && $due >= $this->since && $due < $this->first) $put($due, self::PAID);
                 continue;
             }
             $end = $r->date_end === null || $r->renewal === 'تلقائي' ? $this->last : substr((string) $r->date_end, 0, 10);
-            foreach ($this->dates($due, $step) as $i => $on) if ($i >= 0 && $on <= $end) $put($on, $on >= $this->first ? self::DUE : ($i > 0 || $open ? self::PASSED : self::BEFORE));
+            foreach ($this->dates($due, $step) as $i => $on) if ($i >= 0 && $on <= $end) $put($on, $on >= $this->first ? self::DUE : ($i > 0 || $open ? self::PASSED : self::PAID));
         }
         if ($blank > 0) $this->gaps[] = 'التزاماتُ عقودٍ بلا مبلغٍ أو بلا موعد (' . $blank . ')، فلم تُحسب.';
         $bare = DB::table('contracts as c')->where('c.company_id', $this->companyId)->whereNull('c.deleted_at')->where('c.status', 'ساري')->where('c.type', '<>', 'عقد عميل')->where('c.value', '>', 0)
@@ -229,7 +231,7 @@ final class Commitments
                 $amount = $this->rates->convert(Money::of($amount, $iso), $this->currency, Track::yesterday())->amount;
             } catch (MissingExchangeRateException|\InvalidArgumentException) {
                 $gap = 'مبالغُ «' . $name . '» بعملةٍ (' . $currency . ') لا سعرَ لها إلى ' . CurrencyCode::label($this->currency) . '، فلم تُحسب.';
-                if ($state !== self::BEFORE && ! in_array($gap, $this->gaps, true)) $this->gaps[] = $gap;
+                if (! in_array($state, [self::BEFORE, self::PAID], true) && ! in_array($gap, $this->gaps, true)) $this->gaps[] = $gap;
 
                 return;
             }
@@ -247,7 +249,7 @@ final class Commitments
     private function once(): array
     {
         $twice = $kept = $both = $at = $took = [];
-        $rank = [self::BEFORE => 0, self::PASSED => 1, self::DUE => 2];
+        $rank = [self::BEFORE => 0, self::PAID => 1, self::PASSED => 2, self::DUE => 3];
         foreach ($this->items as $x) {
             foreach ($at[(string) $x['amount']] ?? [] as $i) {
                 $k = $kept[$i];
@@ -258,7 +260,7 @@ final class Commitments
                 }
                 $took[$i][$x['kind']] = true;
                 if ($rank[$x['state']] > $rank[$k['state']]) $kept[$i]['state'] = $x['state'];
-                if ($kept[$i]['state'] !== self::BEFORE) $twice[] = ['name' => $x['name'], 'with' => $k['name'], 'day' => $x['on'], 'amount' => $x['amount']];
+                if ($rank[$kept[$i]['state']] > 1) $twice[] = ['name' => $x['name'], 'with' => $k['name'], 'day' => $x['on'], 'amount' => $x['amount']];
                 $kept[$i]['usual'] = $k['usual'] || $x['usual'];
                 continue 2;
             }

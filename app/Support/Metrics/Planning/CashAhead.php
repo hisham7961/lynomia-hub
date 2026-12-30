@@ -182,6 +182,7 @@ final class CashAhead
 
     /**
      * ما لم يصل من التزامات Hub إلى الدفاتر. وموعدٌ مضى ولا يقول Hub أدُفع: يُحسب في أوّل يومٍ ما دام قريباً، ثم يُقال ولا يُحسب.
+     * وما سُجّل في Hub مدفوعاً ولا قيدَ له يُقال ولا يُحسب: قد لا يكون قُيّد بعد، وقد يكون قُيّد مجزَّأً.
      *
      * @param  list<array<string, mixed>>  $all  كما تخرج من `Commitments`
      * @param  array<string, list<int>>  $unmatched
@@ -193,14 +194,15 @@ final class CashAhead
         // وما تقدّم موعدُه بعده يأخذ قيدَه، فلا يُؤخذ لغيره
         $ask = array_values(array_filter($all, fn (array $x) => $x['state'] === Commitments::DUE || $x['on'] >= $back(self::SAY_DAYS + Booked::WITHIN_DAYS)));
         $found = Booked::traces($this->b, (string) $this->day, $ask, $unmatched);
-        $items = $same = $waits = $gone = [];
+        $items = $same = $waits = $gone = $paid = [];
         foreach ($ask as $i => $x) {
             $called = "«{$x['name']}» ({$x['on']})";
             if (isset($found[$i])) {
                 if ($x['state'] === Commitments::DUE) $same[] = ['name' => $x['name'], 'day' => $x['on'], 'amount' => $x['amount'], 'document' => $found[$i]['name'], 'document_day' => $found[$i]['day']];
                 continue;
             }
-            if ($x['state'] === Commitments::BEFORE) continue;
+            if ($x['state'] === Commitments::PAID && $x['on'] >= $back(self::WAIT_DAYS)) $paid[] = $called;
+            if (in_array($x['state'], [Commitments::BEFORE, Commitments::PAID], true)) continue;
             if ($x['state'] === Commitments::PASSED && $x['on'] < $back(self::WAIT_DAYS)) {
                 if ($x['on'] >= $back(self::SAY_DAYS) && $x['kind'] !== 'subs') $gone[] = $called;   // الاشتراكُ يُخصم وحدَه: لا ينتظر من يدفعه
                 continue;
@@ -210,7 +212,8 @@ final class CashAhead
         }
 
         return [$items, $same, [...($waits === [] ? [] : ['حلّ موعدُها ولا قيدَ بمبلغها في الدفاتر، فحُسبت في أوّل يوم: ' . Commitments::few($waits) . '.']),
-            ...($gone === [] ? [] : ['مضى على موعدها أكثرُ من ' . self::WAIT_DAYS . ' أيامٍ ولا قيدَ بمبلغها في الدفاتر، فلم تُحسب: ' . Commitments::few($gone) . '. إن لم تُدفع فالنقدُ أقلُّ بها.'])]];
+            ...($gone === [] ? [] : ['مضى على موعدها أكثرُ من ' . self::WAIT_DAYS . ' أيامٍ ولا قيدَ بمبلغها في الدفاتر، فلم تُحسب: ' . Commitments::few($gone) . '. إن لم تُدفع فالنقدُ أقلُّ بها.']),
+            ...($paid === [] ? [] : ['مسجَّلةٌ في Hub مدفوعةً أو مكتملة، ولا قيدَ بمبلغها في الدفاتر، فلم تُحسب: ' . Commitments::few($paid) . '. إن لم تُقيَّد بعدُ فالنقدُ أقلُّ بها.'])]];
     }
 
     /**

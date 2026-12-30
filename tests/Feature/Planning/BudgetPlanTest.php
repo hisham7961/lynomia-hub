@@ -115,7 +115,7 @@ class BudgetPlanTest extends PlanningCase
         $writer = $this->planner();
         $b = $this->write($writer, self::twelve('1000'));
         foreach (['amount' => '9', 'company_id' => null, 'currency' => 'دولار', 'date_to' => '2027-01-31'] as $k => $v) $this->refused(fn () => Budget::findOrFail($b->id)->update([$k => $v]), 'موازنةُ مؤشّر');
-        $this->refused(fn () => Budget::findOrFail($b->id)->update(['status' => 'نشطة']), 'لم تُعتمد لهذه الموازنة نسخةٌ بعد');
+        $this->refused(fn () => Budget::findOrFail($b->id)->update(['status' => 'نشطة']), 'لم تُعتمد لهذه الموازنة نسخةٌ بعد');   // تبدّل النصّ: صار يقول ما ينقصها، والمنعُ كما كان
         Budget::findOrFail($b->id)->update(['notes' => 'ملاحظة', 'alert_pct' => 80]);
         $plain->update(['amount' => '600', 'status' => 'مسودة']);
         $this->assertSame($was['spent'], hub_budget_actual($plain->refresh())['spent']);
