@@ -66,6 +66,17 @@ class PlanWatchTest extends TestCase
         $this->assertSame([], $this->waits($this->writer));
     }
 
+    public function test_تسجيلُ_المراجعة_يُنهي_انتظارَها_في_الحال(): void
+    {
+        $p = $this->mine();
+        $this->review($p, '2026-07-20');
+        $this->travelTo('2026-07-15 09:00');
+        $waits = fn () => count(array_filter(Inbox::items($this->writer), fn ($i) => $i['kind'] === 'plan'));
+        $this->assertSame(1, $waits());
+        $this->review($p, '2026-08-20');
+        $this->assertSame(0, $waits(), 'بقيت تنتظر حتى انتهت مهلةُ الخبيئة');
+    }
+
     public function test_ما_تأخر_بعد_المراجعة_يُذكر_في_التنبيه_نفسه(): void
     {
         $p = $this->mine();

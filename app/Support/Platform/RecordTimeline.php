@@ -8,6 +8,9 @@ namespace App\Support\Platform;
  */
 final class RecordTimeline
 {
+    /** أفعالٌ تُحفظ بمفتاحها وتُقرأ باسمها */
+    private const NAMES = [\App\Support\Ai\Proposals\ProposalService::AUDIT_APPLY => 'تطبيق اقتراح', \App\Support\Ai\Proposals\ProposalService::AUDIT_REJECT => 'رفض اقتراح'];
+
     /**
      * الخط الزمني الموحَّد لسجل — بلا جدول جديد.
      *
@@ -56,7 +59,7 @@ final class RecordTimeline
                 $af = json_decode((string) $a->after, true) ?: [];
                 if (array_key_exists('deleted_at', $af) && $af['deleted_at'] === null) $act = 'استعادة';
             }
-            $add($a->created_at, $icons[$act] ?? '📌', $act,
+            $add($a->created_at, $icons[$act] ?? '📌', self::NAMES[$act] ?? $act,
                 (string) ($a->reason ?: ''), null, $name($a->user_id));
         }
 

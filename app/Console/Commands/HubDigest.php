@@ -79,8 +79,9 @@ class HubDigest extends Command
             $unsigned = \App\Models\SignRequest::where('status', 'بانتظار التوقيع')
                 ->whereNull('cancelled_at')->count();
             $obDue = Schema::hasTable('contract_obligations')
-                ? \App\Models\ContractObligation::whereNotIn('status', ['مكتمل', 'ملغي'])
+                ? \App\Support\Insights\Duties\DutyBook::unjudged(\App\Models\ContractObligation::query(), 'obligations', null)->whereNotIn('status', ['مكتمل', 'ملغي'])
                     ->whereNotNull('due')->whereDate('due', '<=', now()->addDays(30))->count()
+                    + count(array_filter(\App\Support\Insights\Duties\DutyBook::everywhere('obligations', null), fn ($d) => ! in_array($d['state'], ['ok', 'closed'], true) && $d['days'] !== null && $d['days'] <= 30))
                 : 0;
             if ($active + $exp30 + $unsigned + $obDue > 0) {
                 $lines[] = "📜 العقود: {$active} سارٍ · {$exp30} ينتهي خلال ٣٠ يوماً · {$unsigned} بانتظار توقيع · {$obDue} التزام يستحق خلال شهر.";

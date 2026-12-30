@@ -19,7 +19,8 @@ use App\Support\Platform\Redactor;
 final class AskToolRegistry
 {
     /** @var list<class-string<AskTool>> */
-    public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class, PlanStandingTool::class, PlanLateTool::class];
+    public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class,
+        PlanStandingTool::class, PlanLateTool::class, DutiesLateTool::class, TopRisksTool::class, RecoveryPlansTool::class];
 
     public const MAX_ARG_CHARS = 120;
 
@@ -108,7 +109,7 @@ final class AskToolRegistry
         $catalog = AskTools::catalog($u);
         if ($this->schemaFor($t, $u, $catalog) === null) return false;
         foreach ($t->modules() as $m) {
-            if (array_diff((array) ($fields[$m] ?? []), $catalog[$m]['fields']) !== []) return false;
+            if (array_diff((array) ($fields[$m] ?? []), $catalog[$m]['fields'] ?? []) !== []) return false;
         }
 
         return $t->stillVisible($u, $seen);
@@ -117,7 +118,8 @@ final class AskToolRegistry
     /** @return array{description:string, properties:array<string, array<string, mixed>>, required?:list<string>}|null */
     private function schemaFor(AskTool $t, User $u, array $catalog): ?array
     {
-        foreach ($t->modules() as $m) if (! isset($catalog[$m])) return null;
+        $seen = array_filter($t->modules(), fn (string $m) => isset($catalog[$m]));
+        if ($t instanceof AskAnyModule ? $seen === [] : count($seen) < count($t->modules())) return null;
 
         return $t->schema($u, $catalog);
     }

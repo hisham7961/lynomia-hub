@@ -150,3 +150,5 @@ Schedule::command('hub:commerce-watch')->dailyAt('08:25')->withoutOverlapping(60
     ->onFailure(fn () => hub_schedule_failed('hub:commerce-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:plan-watch')->dailyAt('08:35')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:plan-watch', 'QUEUE', 'ERROR'));
+Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:compliance-watch', 'QUEUE', 'ERROR'));

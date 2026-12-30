@@ -44,6 +44,8 @@ class HubBackup extends Command
         // الخطةُ الاستراتيجية ومراجعاتُها، وأوراقُ جدوى الفرص
         'strategic_plans', 'strategic_plan_versions', 'strategic_points', 'strategic_goals', 'strategic_measures', 'strategic_initiatives',
         'strategic_initiative_projects', 'strategic_reviews', 'opportunity_papers', 'opportunity_links',
+        // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
+        'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

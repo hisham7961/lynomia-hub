@@ -13,7 +13,7 @@ carriers	now	planned	no	no	no	no	no	كلمة مرور البوّابة سر؛ خ
 vault	now	no	no	no	no	no	no	خزنة أسرار: العناوين فقط ولا قيمة؛ ممنوعة على كل قدرة غير البحث بالعنوان	عيب مثبت: AskTools يعيد secret مفكوكاً ويرسله للمزوّد
 tasks	now	now	planned	planned	planned	now	now	لا يغلق مهمة ولا ينقل مسؤولها بلا موافقة؛ وموظف رقمي يكتب مسودة على المهمة بإذن مسؤولها ويقبلها إنسان (workforce.digital، مطفأ افتراضاً)	ثلاثة أنواع اقتراح ومسودة مهمة ومتابعة الالتزامات؛ مفهرسة في Brain
 updates	now	now	planned	now	no	planned	now	لا قرار عقوبة أو أجر أو تقييم نهائي؛ بيانات أشخاص	مدخل المدقّق وProjectReportDigest وProgressFromReports وFollowUp وhub_report_compliance
-issues	now	now	planned	planned	planned	now	planned	لا يغلق مشكلة ولا يحدد سبباً نهائياً	مسودة من ErrorTriage؛ مفهرسة في Brain
+issues	now	now	planned	now	planned	now	now	hub_top_risks: أعلى المخاطر بدرجتها ومبلغها بعملته؛ لا يغلق خطراً ولا يحدد سبباً نهائياً	مسودة من ErrorTriage؛ مفهرسة في Brain؛ وhub_top_risks
 files	now	now	no	planned	no	no	no	محتوى الملف بيانات غير موثوقة؛ لا يحذف ولا يشارك	البيانات الوصفية فقط؛ نصوص ملفات المشاريع عبر DocumentText
 subs	now	now	planned	planned	planned	planned	planned	لا يجدد ولا يلغي اشتراكاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 meetings	now	now	no	planned	no	now	now	لا ينشر المحضر ولا يرسله	قرارات من المحضر (DraftAssistant) وكاشف MeetingCommitments؛ في Brain
@@ -68,9 +68,9 @@ suppliers	now	now	planned	planned	no	planned	no	لا يعتمد مورداً	ق�
 purchases	now	now	planned	planned	planned	planned	planned	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 changes	now	now	no	planned	no	planned	planned	لا ينفّذ تغييراً تقنياً ولا يعتمده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 skills	now	now	planned	planned	no	planned	planned	لا يمنح شهادة؛ ولا يقيّم شخصاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
-policies	now	now	planned	planned	no	planned	no	لا ينشر سياسة ولا يقرّ عن أحد	مفهرسة في Brain
-obligations	now	now	planned	planned	planned	planned	planned	لا يعتمد ولا يوقّع ولا يفسّر نصاً قانونياً حكماً؛ أثره ملزم	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
-compliance	now	now	planned	planned	planned	planned	planned	لا يعلن الامتثال ولا يقدّم لجهة رسمية	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+policies	now	now	planned	now	no	planned	now	hub_recovery_plans: خطط الاستمرارية وآخر تمرين لها؛ لا ينشر سياسة ولا يعتمد نسخة ولا يقرّ عن أحد	مفهرسة في Brain، وhub_recovery_plans
+obligations	now	now	planned	now	planned	now	now	hub_duties_late يشمل التزامات العقود؛ واستخراج بنود العقد بمقاطعها الحرفية يختار منها إنسان؛ لا يعتمد ولا يفسّر نصاً قانونياً حكماً	hub_duties_late مع القراءة العامة عبر hub_search وhub_list وhub_record وhub_count
+compliance	now	now	planned	now	planned	now	now	hub_duties_late: المتأخر وما ينتهي وما بلا دليل من حساب الشاشة نفسه، بلا رأي قانوني؛ ومهمة متابعة مقترحة تنتظر الاعتماد؛ لا يعلن الامتثال ولا يقدّم لجهة رسمية	hub_duties_late مع القراءة العامة عبر hub_search وhub_list وhub_record وhub_count
 ideas	now	now	planned	planned	no	planned	planned	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count؛ وأوراق الجدوى ودرجاتها على الويب بلا أداة بعد	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 policyacks	now	now	no	no	no	no	planned	الإقرار فعل شخصي لا ينوب عنه أحد	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 incidents	now	now	planned	planned	no	planned	planned	لا يغلق حادثة ولا يراسل الخارج؛ تفاصيل أمنية	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count

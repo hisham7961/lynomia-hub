@@ -27,10 +27,19 @@ class Issue extends Model
         // موعدُ المعالجة (v2.558) — نظيرُ `found` و`closed` فيُعامَل معاملتَهما
         'due' => 'date',
         'closed' => 'date',
+        'review_on' => 'date', 'exposure' => 'decimal:3',
         'custom' => 'array',
         'meta' => 'array',
         'archived' => 'boolean',
     ];
+
+    /** لا يُغلق خطرٌ بلا دليلٍ من أيّ بابٍ كُتب، ولو حُفظ بلا أحداث (`saveQuietly` في مسارات العمل) */
+    public function save(array $options = []): bool
+    {
+        \App\Support\Insights\Duties\RiskClosure::guard($this);
+
+        return parent::save($options);
+    }
 
     public function project(): BelongsTo
     {

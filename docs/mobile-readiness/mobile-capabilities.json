@@ -3,7 +3,7 @@
     "_note": "بيانٌ آليّ — لا يُحرَّر يدويّاً؛ يُعاد توليدُه من المسارات فلا يصف قدرةً غيرَ مبنيّة",
     "namespace": "/api/mobile/v1",
     "mobile_api_version": "1",
-    "schema_version": "26277bdbdcae",
+    "schema_version": "c4b44955649c",
     "openapi": {
         "live": "/api/mobile/v1/openapi.json",
         "generator": "App\\Support\\Mobile\\MobileOpenApi::spec()"
@@ -1172,6 +1172,42 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/compliance",
+                    "name": "mobile.ops.compliance",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/compliance/{module}/{id}",
+                    "name": "mobile.ops.compliance.record",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/compliance/{module}/{id}/evidence",
+                    "name": "mobile.ops.compliance.evidence",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/continuity",
+                    "name": "mobile.ops.continuity",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/continuity/{id}",
+                    "name": "mobile.ops.continuity.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/continuity/{id}/exercises",
+                    "name": "mobile.ops.continuity.exercise",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/customers",
                     "name": "mobile.ops.customers",
                     "auth": "mobile.session"
@@ -1373,9 +1409,21 @@
                     "path": "/api/mobile/v1/ops/workforce/{deployment}",
                     "name": "mobile.ops.workforce.show",
                     "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/{what}/followup",
+                    "name": "mobile.ops.duties.followup",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/{what}/followup/reject",
+                    "name": "mobile.ops.duties.followup_reject",
+                    "auth": "mobile.session"
                 }
             ],
-            "count": 40
+            "count": 48
         },
         "portal": {
             "endpoints": [

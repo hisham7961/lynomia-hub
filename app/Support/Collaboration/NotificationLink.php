@@ -26,6 +26,7 @@ class NotificationLink
         'companysales.index' => ['sales', ['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by']],
         'companystock.index' => ['stock', ['company', 'state']],
         'companystock.item' => ['stock_item', ['company', 'item']],
+        'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
     ];
 
@@ -107,6 +108,7 @@ class NotificationLink
 
             return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
         }
+        if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 

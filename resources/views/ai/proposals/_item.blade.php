@@ -20,10 +20,16 @@
         </ul>
     @endif
     <footer>
+        {{-- ما تُختار بنودُه يُعتمد من صفحته لا بنقرةٍ على الكلّ --}}
+        @if ($pick = ! empty(\App\Support\Ai\Proposals\ProposalService::KINDS[$p->kind]['pick']))
+        <a class="btn p" href="{{ $act->url($p) }}#followup">اقرأ البنود واختر</a>
+        @else
         <form method="POST" action="{{ route('ai.proposals.apply', $p->id) }}">@csrf
             <button class="btn {{ ($second ?? false) ? '' : 'p' }}">✓ {{ ($second ?? false) ? 'افتح مهمة المتابعة' : 'اعتماد' }}</button>
         </form>
-        @if ($act)
+        @endif
+        @if ($pick)
+        @elseif ($act)
         @if ($act->url($p))<a class="btn ghost" href="{{ $act->url($p) }}#followup">راجع الأرقام وعدّل</a>@endif
         @else
         <details><summary class="btn ghost">✎ بقيمة معدّلة</summary>

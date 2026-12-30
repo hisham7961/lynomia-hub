@@ -677,6 +677,9 @@ class HubAutomation extends Command
             if (! \Illuminate\Support\Facades\Schema::hasTable('contract_obligations')) return 0;
             $due = \App\Models\ContractObligation::where('status', 'قائم')
                 ->whereNotNull('due')->where('due', '<', now()->toDateString())->get();
+            // ما تُحسب حالتُه من الدليل لا يُكتب «متأخر» إلا إن حُكم عليه به
+            $ruled = \App\Support\Insights\Duties\DutyBook::verdicts('obligations', $due);
+            $due = $due->reject(fn ($ob) => ($ruled[$ob->id]['state'] ?? null) !== null && $ruled[$ob->id]['state'] !== \App\Support\Insights\Duties\DutyJudge::LATE);
             if ($this->dry) return $due->count();
 
             $n = 0;

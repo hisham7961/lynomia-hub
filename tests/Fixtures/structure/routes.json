@@ -2236,6 +2236,110 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance",
+        "name": "mobile.ops.compliance",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@compliance",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}",
+        "name": "mobile.ops.compliance.record",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@record",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence",
+        "name": "mobile.ops.compliance.evidence",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidence",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/continuity",
+        "name": "mobile.ops.continuity",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@continuity",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/continuity/{id}",
+        "name": "mobile.ops.continuity.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@planShow",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/continuity/{id}/exercises",
+        "name": "mobile.ops.continuity.exercise",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@exercise",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/{what}/followup",
+        "name": "mobile.ops.duties.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@followUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/{what}/followup/reject",
+        "name": "mobile.ops.duties.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@followUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/workforce",
         "name": "mobile.ops.workforce",
         "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@overview",
@@ -4939,6 +5043,72 @@
         "middleware": [
             "web",
             "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/followup",
+        "name": "compliance.followup",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/followup/reject",
+        "name": "compliance.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/calendar",
+        "name": "compliance.calendar",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@calendar",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/proof/{module}/{id}",
+        "name": "compliance.proof",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@proof",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/written/{id}",
+        "name": "compliance.written",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@written",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/contract/{id}",
+        "name": "compliance.contract",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@contract",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
         ]
     },
     {

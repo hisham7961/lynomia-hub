@@ -14,7 +14,7 @@ return [
         ['key' => 'companyId', 'col' => 'company_id', 'label' => 'الشركة', 'type' => 'ref', 'ref' => 'companies'],
         ['key' => 'title', 'col' => 'title', 'label' => 'عنوان السياسة', 'type' => 'text', 'required' => true],
         ['key' => 'cat', 'col' => 'cat', 'label' => 'تصنيف السياسة', 'type' => 'sel',
-         'options' => ['أمن معلومات', 'استخدام الأجهزة', 'إجازات', 'مصروفات', 'كلمات المرور', 'بيانات العملاء', 'سلوك مهني', 'أخرى']],
+         'options' => ['أمن معلومات', 'استخدام الأجهزة', 'إجازات', 'مصروفات', 'كلمات المرور', 'بيانات العملاء', 'سلوك مهني', 'إجراء عمل', 'خطة استمرارية', 'أخرى']],
         ['key' => 'ver', 'col' => 'ver', 'label' => 'رقم النسخة (الإقرارات مرتبطة بها)', 'type' => 'text', 'required' => true],
         ['key' => 'body', 'col' => 'body', 'label' => 'نص السياسة', 'type' => 'ta', 'required' => true],
         ['key' => 'ownerId', 'col' => 'owner_id', 'label' => 'مالك السياسة', 'type' => 'ref', 'ref' => 'users'],
