@@ -22,7 +22,7 @@
             @if ($span || ($mk['others'] ?? 0))
             <div class="wq-ruler">
                 @if ($span)
-                    @php $lo = (float) $mk['min']; $hi = (float) $mk['max']; $ours = collect($s['plans'])->filter(fn ($p) => ! $p['free'] && $p['price'] !== null && ($p['currency'] ?: $mk['currency']) === $mk['currency']);
+                    @php $lo = (float) $mk['min']; $hi = (float) $mk['max']; $ours = collect($s['plans'])->filter(fn ($p) => ! $p['free'] && $p['price'] !== null && \App\Support\Finance\Currency::same($p['currency'] ?: $mk['currency'], $mk['currency']));
                          $a = min($lo, (float) ($ours->min('price') ?? $lo)); $z = max($hi, (float) ($ours->max('price') ?? $hi)); $w = max(0.01, $z - $a); @endphp
                     {{-- العملةُ مُعلَنةٌ لا مُضمَرة: النطاقُ يُحسب داخل عملةِ باقتنا وحدها --}}
                     <div class="wq-rule-l" aria-hidden="true"><i style="--a:{{ round(($lo - $a) / $w * 100, 1) }}%;--z:{{ round(max(2, ($hi - $lo) / $w * 100), 1) }}%"></i>@foreach ($ours as $p)<b style="--a:{{ round(($p['price'] - $a) / $w * 100, 1) }}%"></b>@endforeach</div>

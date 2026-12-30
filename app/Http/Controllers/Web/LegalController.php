@@ -74,7 +74,10 @@ class LegalController extends Controller
         // التحويل تصف مجموعةً والرقمُ من أخرى (v2.542)
         $valuesAll = $activeish($base())->whereNotNull('value')->where('value', '>', 0)
             ->select('currency', DB::raw('SUM(value) s'), DB::raw('COUNT(*) c'))
-            ->groupBy('currency')->orderByDesc('s')->get();
+            ->groupBy('currency')->get()
+            ->groupBy(fn ($r) => \App\Support\Finance\Currency::label($r->currency, setting('app.currency', 'د.ك')))
+            ->map(fn ($g, $c) => (object) ['currency' => $c, 's' => (float) $g->sum('s'), 'c' => (int) $g->sum('c')])
+            ->sortByDesc('s')->values();
         $values = $valuesAll->take(5);
 
         // v2.124: عالقة بلا توقيع >٧ أيام من الإرسال — بزر تذكيرٍ مباشر

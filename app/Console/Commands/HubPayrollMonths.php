@@ -48,6 +48,19 @@ class HubPayrollMonths extends Command
             });
         if ($filled) $this->line("مُلئ مفتاحُ الشهر لـ{$filled} مسيّراً.");
 
+        // مفتاحٌ اشتُقَّ بقراءةٍ خاطئة («حساب أيلول» قُرئت آب): يُعاد اشتقاقُه، والنصُّ لا يُمَسّ
+        foreach (DB::table('payroll_runs')->whereNotNull('month_key')->whereNull('deleted_at')
+            ->orderBy('id')->get(['id', 'name', 'month', 'month_key']) as $r) {
+            $k = PayrollMonth::key($r->month);
+            if ($k === null || $k === substr((string) $r->month_key, 0, 10)) continue;
+            try {
+                DB::table('payroll_runs')->where('id', $r->id)->update(['month_key' => $k]);
+                $this->line("صُحّح شهرُ «{$r->name}»: " . substr((string) $r->month_key, 0, 7) . ' ← ' . substr($k, 0, 7));
+            } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+                $this->warn("«{$r->name}» شهرُه " . substr($k, 0, 7) . ' ويشغله مسيّرٌ آخر — القرارُ للمحاسب.');
+            }
+        }
+
         $dupes = DB::table('payroll_runs')
             ->whereNull('deleted_at')->whereNotNull('month_key')
             ->select('company_id', 'month_key', DB::raw('COUNT(*) as n'))

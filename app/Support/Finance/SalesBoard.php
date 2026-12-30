@@ -94,7 +94,7 @@ class SalesBoard
     {
         $out = [];
         foreach ($rows as $r) {
-            $cur = filled($r->currency) ? (string) $r->currency : (string) setting('app.currency', 'د.ك');
+            $cur = Currency::label($r->currency, (string) setting('app.currency', 'د.ك'));
             $out[$cur] = round(($out[$cur] ?? 0) + (float) $r->{$field}, 3);
         }
         arsort($out);

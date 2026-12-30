@@ -48,8 +48,12 @@
     <span class="mono">{{ str_replace('T', ' ', substr($v, 0, 16)) }}</span>
 @elseif ($t === 'num' || $t === 'big')
     {{-- الحقول المالية (بدلالة تسميتها العربية) تُعرض بعملتها: عملة السجل إن وُجدت وإلا عملة المنصة --}}
-    @php $money = (bool) preg_match('/قيمة|مبلغ|راتب|تكلفة|سعر|ميزانية|أجر|رسوم|دفعة|إيراد|مصروف/u', $f['label']); @endphp
-    <span class="mono">{{ is_numeric($v) ? number_format((float) $v, 2) : $v }}</span>@if ($money && is_numeric($v)) <span class="sub">{{ $row->currency ?? setting('app.currency', 'د.ك') }}</span>@endif
+    @php $money = (bool) preg_match('/قيمة|مبلغ|راتب|تكلفة|سعر|ميزانية|أجر|رسوم|دفعة|إيراد|مصروف/u', $f['label'])
+            && ! preg_match('/^(قيمة البداية|القيمة المستهدفة|القيمة الحالية)/u', $f['label'])   // نتيجةٌ رئيسية لها وحدتُها، ليست مالاً
+            || (isset($row->currency) && preg_match('/^(الإجمالي|المدفوع|الضريبة|الرصيد الحالي|حد التنبيه)$/u', $f['label']));
+        $mCur = $row->currency ?? setting('app.currency', 'د.ك'); @endphp
+    {{-- بمنازل العملة: الدينارُ ثلاثٌ، وتقريبُه لمنزلتين كان يُخفي الفلوس --}}
+    <span class="mono">{{ is_numeric($v) ? ($money ? \App\Support\Finance\Currency::format($v, $mCur) : number_format((float) $v, 2)) : $v }}</span>@if ($money && is_numeric($v)) <span class="sub">{{ $mCur }}</span>@endif
 @elseif ($t === 'ta')
     @if (($ctx ?? 'table') === 'show'){!! nl2br(e($v)) !!}@else{{ \Illuminate\Support\Str::limit($v, 60) }}@endif
 @else

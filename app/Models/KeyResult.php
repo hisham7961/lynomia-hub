@@ -37,12 +37,22 @@ class KeyResult extends Model
         return $this->belongsTo(Objective::class, 'objective_id');
     }
 
-    /** نسبة الإنجاز: من البداية إلى الهدف — تقبل الاتجاه النازل (الهدف أقل من البداية) */
+    /**
+     * نسبة الإنجاز: من البداية إلى الهدف — تقبل الاتجاه النازل (الهدف أقل من البداية).
+     *
+     * **وبلا بدايةٍ والقيمةُ فوق الهدف: غيرُ محدَّد.** «٢٠ شكوى والهدف ٥» و«١٢٠ بيعة والهدف ١٠٠»
+     * سواءٌ في الأرقام ونقيضان في المعنى، والبدايةُ وحدها تفصل. كانت تُحسب صفراً فيظهر الأولُ ١٠٠٪.
+     * والمغلقةُ «مكتملة» قال صاحبُها إنها بلغت.
+     */
     public function pct(): ?int
     {
         $target = $this->target_value === null ? null : (float) $this->target_value;
         $current = $this->current_value === null ? null : (float) $this->current_value;
         if ($target === null || $current === null) return null;
+
+        if ($this->start_value === null && $current > $target) {
+            return $this->status === 'مكتملة' ? 100 : null;
+        }
 
         $start = (float) ($this->start_value ?? 0);
         $span = $target - $start;

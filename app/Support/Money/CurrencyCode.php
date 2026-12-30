@@ -12,16 +12,18 @@ namespace App\Support\Money;
  */
 final class CurrencyCode
 {
+    /** المفاتيحُ بصيغة `bare()`: بلا نقاطٍ ولا فراغاتٍ ولا تطويل */
     private const NAMES = [
-        'د.ك' => 'KWD', 'د.ك.' => 'KWD', 'دك' => 'KWD', 'دينار كويتي' => 'KWD', 'الدينار الكويتي' => 'KWD', 'KD' => 'KWD',
-        'دولار' => 'USD', 'دولار أمريكي' => 'USD', '$' => 'USD',
-        'درهم' => 'AED', 'درهم إماراتي' => 'AED', 'د.إ' => 'AED',
+        'دك' => 'KWD', 'ديناركويتي' => 'KWD', 'الدينارالكويتي' => 'KWD', 'KD' => 'KWD',
+        'دولار' => 'USD', 'دولارأمريكي' => 'USD', '$' => 'USD',
+        'درهم' => 'AED', 'درهمإماراتي' => 'AED', 'دإ' => 'AED',
         'يورو' => 'EUR', '€' => 'EUR',
-        'ر.س' => 'SAR', 'ريال سعودي' => 'SAR',
-        'ر.ق' => 'QAR', 'ريال قطري' => 'QAR',
-        'ر.ع' => 'OMR', 'ريال عماني' => 'OMR',
-        'د.ب' => 'BHD', 'دينار بحريني' => 'BHD',
-        'ج.م' => 'EGP', 'جنيه مصري' => 'EGP',
+        'رس' => 'SAR', 'ريالسعودي' => 'SAR',
+        'رق' => 'QAR', 'ريالقطري' => 'QAR',
+        'رع' => 'OMR', 'ريالعماني' => 'OMR',
+        'دب' => 'BHD', 'ديناربحريني' => 'BHD',
+        'دأ' => 'JOD', 'دينارأردني' => 'JOD',
+        'جم' => 'EGP', 'جنيهمصري' => 'EGP',
     ];
 
     private const DECIMALS = [
@@ -32,12 +34,15 @@ final class CurrencyCode
     /** رمزُ ISO، أو null لما لا يُعرف أو يلتبس */
     public static function iso(?string $written): ?string
     {
-        $w = trim((string) $written);
-        if (isset(self::NAMES[$w])) return self::NAMES[$w];
-        $up = strtoupper($w);
-        if (isset(self::NAMES[$up])) return self::NAMES[$up];
+        $w = self::bare($written);
 
-        return preg_match('/^[A-Z]{3}$/', $up) === 1 ? $up : null;
+        return self::NAMES[$w] ?? (preg_match('/^[A-Z]{3}$/', $w) === 1 ? $w : null);
+    }
+
+    /** الاسمُ للمقارنة: بلا نقاطٍ ولا فراغاتٍ ولا حالةِ أحرف */
+    public static function bare(?string $written): string
+    {
+        return mb_strtoupper((string) preg_replace('/[\s.ـ\x{200e}\x{200f}]+/u', '', (string) $written), 'UTF-8');
     }
 
     public static function decimals(string $iso): int

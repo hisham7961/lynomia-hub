@@ -170,11 +170,11 @@ class Pricing
     protected static function marketBand(array $rivals, ?string $currency = null): array
     {
         $default = (string) setting('app.currency', 'د.ك');
-        $cur = filled($currency) ? (string) $currency : $default;
+        $cur = Currency::label($currency, $default);
 
         $vals = []; $counts = [];
         foreach ($rivals as $r) {
-            $c = filled($r['currency'] ?? null) ? (string) $r['currency'] : $default;
+            $c = Currency::label($r['currency'] ?? null, $default);
             $counts[$c] = ($counts[$c] ?? 0) + 1;
             foreach ([$r['from'] ?? null, $r['to'] ?? null] as $v) {
                 if ($v !== null) $vals[$c][] = (float) $v;
@@ -307,7 +307,7 @@ class Pricing
     {
         if ($v === null) return '—';
 
-        return number_format($v, $v == (int) $v ? 0 : 2) . ' ' . ($cur ?: (string) setting('app.currency', 'د.ك'));
+        return number_format($v, $v == (int) $v ? 0 : Currency::decimals($cur)) . ' ' . ($cur ?: (string) setting('app.currency', 'د.ك'));
     }
 
     public static function all(bool $fresh = false): array

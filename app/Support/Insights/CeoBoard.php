@@ -26,7 +26,7 @@ class CeoBoard
     public static function awaiting($user): array
     {
         return hub_screen('ceo:await', self::TTL, fn () => self::awaitingCalc($user),
-            ['approvals', 'decisions', 'internal_requests']);
+            ['approvals', 'decisions', 'decision_rounds', 'internal_requests']);
     }
 
     protected static function awaitingCalc($user): array
@@ -58,6 +58,9 @@ class CeoBoard
                 'why' => ($late ? "{$late} تجاوزت موعدها" : '') . ($late && $stuck ? ' و' : '')
                     . ($stuck ? "{$stuck} متعثّرة" : '') . ' — قرارٌ لا يُنفَّذ يُعلّم الفريق أن القرارات اختيارية.',
                 'url' => route('m.index', 'decisions'), 'tone' => 'bad'];
+            if ($n = Decisions\DecisionCase::toReview($user)) $out[] = ['icon' => '🎯', 'n' => $n, 'label' => 'قرارات حان يوم مراجعتها',
+                'why' => 'سجّل ما حدث وقارنه بما كان متوقعاً، ليُعرف أي القرارات تُصيب.',
+                'url' => route('m.index', 'decisions'), 'tone' => 'wn'];
         }
 
         if ($rq = hub_read('requests', $user)) {
@@ -296,9 +299,15 @@ class CeoBoard
         return $out;
     }
 
-    /** الاتجاه: هل الشهر أفضل من الذي قبله؟ رقمٌ بلا اتجاه لا يُقرَّر عليه */
-    public static function trend(array $months): array
+    /**
+     * الاتجاه: هل الشهر أفضل من الذي قبله؟ رقمٌ بلا اتجاه لا يُقرَّر عليه.
+     *
+     * `$toDate` بترتيب `$months`: مجموعُ كلِّ شهرٍ **إلى يومنا منه** (`MonthToDate`). بلا هذا يُقارَن
+     * شهرٌ لم يكتمل بشهرٍ كاملٍ فيبدو أضعفَ كلَّ أول شهر.
+     */
+    public static function trend(array $months, ?array $toDate = null): array
     {
+        $months = $toDate ?? $months;
         $n = count($months);
         if ($n < 2) return [];
 
@@ -317,9 +326,10 @@ class CeoBoard
             'now' => $now, 'prev' => $prev, 'delta' => $delta, 'pct' => $pct,
             'dir' => $delta > 0 ? 'up' : ($delta < 0 ? 'down' : 'flat'),
             'vsBase' => $base !== null ? $now - (float) $base : null,
-            'verdict' => $delta >= 0
-                ? 'الشهر أفضل من الذي قبله' . ($pct !== null ? " بـ{$pct}٪" : '')
-                : 'الشهر أضعف من الذي قبله' . ($pct !== null ? ' بـ' . abs($pct) . '٪' : ''),
+            'sameDays' => $toDate !== null,
+            'verdict' => ($delta >= 0 ? 'الشهر أفضل من ' : 'الشهر أضعف من ')
+                . ($toDate !== null ? 'الأيام نفسها من الذي قبله' : 'الذي قبله')
+                . ($pct !== null ? ' بـ' . abs($pct) . '٪' : ''),
         ];
     }
 

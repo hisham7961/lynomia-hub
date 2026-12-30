@@ -39,7 +39,9 @@ final class CompanyHealth
 
             // المالية: خصم بنسبة المستحقات المتأخرة، وخصم إن كان صافي الشهر سالباً
             try {
+                // ما لنا وحدَه: فاتورةُ المورد غيرُ المسدَّدة علينا لا لنا
                 $open = $db->table('fin_documents')->whereNull('deleted_at')
+                    ->whereIn('kind', (array) config('hub.fin.income'))
                     ->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة']);
                 $openN = (clone $open)->count();
                 $late  = $openN ? (clone $open)->whereNotNull('due')->where('due', '<', $today)->count() : 0;

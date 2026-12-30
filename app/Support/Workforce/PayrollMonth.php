@@ -22,7 +22,7 @@ final class PayrollMonth
     /** أسماءُ الشهورِ العربيّةُ الشائعةُ والشاميّةُ واللاتينيّة ⇒ رقمُ الشهر */
     private const NAMES = [
         // الشائعة (مصر/الخليج)
-        'يناير' => 1, 'فبراير' => 2, 'مارس' => 3, 'ابريل' => 4, 'أبريل' => 4,
+        'يناير' => 1, 'فبراير' => 2, 'مارس' => 3, 'ابريل' => 4, 'أبريل' => 4, 'إبريل' => 4,
         'مايو' => 5, 'يونيو' => 6, 'يونيه' => 6, 'يوليو' => 7, 'يوليه' => 7,
         'اغسطس' => 8, 'أغسطس' => 8, 'سبتمبر' => 9, 'اكتوبر' => 10, 'أكتوبر' => 10,
         'نوفمبر' => 11, 'ديسمبر' => 12,
@@ -66,13 +66,24 @@ final class PayrollMonth
         // ٣) اسمُ شهرٍ + سنة (بأيِّ ترتيب، وبأيِّ نصٍّ حولَه: «رواتب أغسطس 2026»)
         if (preg_match('/(?<y>\d{4})/u', $s, $y)) {
             foreach (self::NAMES as $name => $num) {
-                if (mb_strpos($low, mb_strtolower($name, 'UTF-8'), 0, 'UTF-8') !== false) {
+                if (preg_match(self::word($name), $low)) {
                     return self::build((int) $y['y'], $num);
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * الاسمُ كلمةً كاملةً لا مقطعاً: «اب» داخل «حساب أيلول» ليست آب. وتُقبل السوابقُ الملتصقة
+     * («لأغسطس»، «وأغسطس»)، إلا على «اب» فتصير بها كلماتٍ أخرى («باب»، «لاب»).
+     */
+    private static function word(string $name): string
+    {
+        $prefix = $name === 'اب' ? '' : '(?:و?[بل]?)';
+
+        return '/(?<!\p{L})' . $prefix . preg_quote($name, '/') . '(?!\p{L})/u';
     }
 
     private static function build(int $year, int $month): ?string

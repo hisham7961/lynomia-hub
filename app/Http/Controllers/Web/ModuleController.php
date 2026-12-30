@@ -548,8 +548,8 @@ class ModuleController extends Controller
         $okMsg = 'حُفظت التعديلات';
         if ($m instanceof \App\Models\FinDocument && $m->stateRederived) {
             $okMsg .= ' — وأُعيد اشتقاقُ حالة المستند من المدفوع الفعليّ: «' . $m->stateRederived['from']
-                . '» ← «' . $m->stateRederived['to'] . '» (المدفوع ' . number_format((float) $m->paid, 2)
-                . ' من إجمالي ' . number_format((float) $m->total, 2) . ')';
+                . '» ← «' . $m->stateRederived['to'] . '» (المدفوع ' . \App\Support\Finance\Currency::format($m->paid, $m->currency)
+                . ' من إجمالي ' . \App\Support\Finance\Currency::format($m->total, $m->currency) . ')';
         }
 
         return redirect()->route('m.index', $module)->with('ok', $okMsg);

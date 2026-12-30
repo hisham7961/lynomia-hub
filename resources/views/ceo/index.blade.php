@@ -36,6 +36,8 @@
 {{-- ═ ② المال ═ --}}
 <section class="dz h-azure">
     <h3>المال بالأرقام</h3>
+    @if ($money['converted'])@include('partials._convertedcur', ['currency' => $currency, 'what' => 'أرقامُ المال أدناه'])
+    @elseif ($money['mixed'])@include('partials._mixedcur', ['currency' => $currency, 'what' => 'أرقامُ المال أدناه', 'missing' => $money['missing']])@endif
     <div class="dz-money">
         <dl class="dz-net">
             <div class="big"><dt>صافي الشهر ({{ $currency }})</dt><dd class="{{ $kpi['netM'] >= 0 ? '' : 'txt-bad' }}">{{ number_format($kpi['netM'], 0) }}</dd></div>
@@ -49,7 +51,7 @@
     </div>
     @if ($trend)
         <p class="dz-say {{ $trend['delta'] >= 0 ? 'up' : 'down' }}"><b>{{ $trend['delta'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['delta']), 0) }} {{ $currency }}</b> {{ $trend['verdict'] }}
-            @if ($trend['vsBase'] !== null)<span>ومقارنةً بمتوسط الأشهر السابقة: <b class="{{ $trend['vsBase'] >= 0 ? '' : 'txt-bad' }}">{{ $trend['vsBase'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['vsBase']), 0) }}</b></span>@endif</p>
+            @if ($trend['vsBase'] !== null)<span>ومقارنةً بمتوسط {{ $trend['sameDays'] ? 'الأيام نفسها من ' : '' }}الأشهر السابقة: <b class="{{ $trend['vsBase'] >= 0 ? '' : 'txt-bad' }}">{{ $trend['vsBase'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['vsBase']), 0) }}</b></span>@endif</p>
     @endif
 
     @if (count($leaks))
@@ -70,7 +72,7 @@
         @forelse ($unpaidTop as $u)
             <li><a href="{{ route('m.show', ['fin', $u->id]) }}">{{ $u->no ?: \Illuminate\Support\Str::limit($u->partner, 20) }}</a>
                 <small>{{ \Illuminate\Support\Str::limit($u->partner, 24) }}{{ $u->due ? ' · استحق ' . substr($u->due, 0, 10) : '' }}</small>
-                <b>{{ number_format($u->total - $u->paid, 0) }}</b><span class="bdg {{ hub_tone($u->state) }}">{{ $u->state }}</span></li>
+                <b>{{ number_format($u->total - $u->paid, 0) }}@if (filled($u->currency) && ! \App\Support\Finance\Currency::same($u->currency, $currency)) <small>{{ $u->currency }}</small>@endif</b><span class="bdg {{ hub_tone($u->state) }}">{{ $u->state }}</span></li>
         @empty
             <li class="tk-hint">كل المستحقات محصلة 🎉</li>
         @endforelse

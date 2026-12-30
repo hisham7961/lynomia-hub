@@ -11,12 +11,12 @@
     @include('partials._mixedcur', ['currency' => $currency, 'what' => 'مستنداتك ومجاميعُ هذا التقرير',
                                     'missing' => $curMissing ?? []])
 @endif
-@php $see = $seesTotals ?? true; $net = $cards['inc'] - $cards['exp']; $netY = $cards['incY'] - $cards['expY']; $fMax = max(1, $cards['inc'], $cards['exp']); @endphp
+@php $mf = fn ($v, $c = null) => \App\Support\Finance\Currency::format($v, $c ?: $currency); $see = $seesTotals ?? true; $net = $cards['inc'] - $cards['exp']; $netY = $cards['incY'] - $cards['expY']; $fMax = max(1, $cards['inc'], $cards['exp']); @endphp
 <section class="pe-state">
-    <div class="net {{ $net < 0 ? 'neg' : '' }}"><span>صافي الشهر</span><b>{{ $see ? number_format($net, 2) : '•••' }}</b><small>{{ $currency }}</small>
-        <p>صافي السنة <b class="{{ $see && $netY < 0 ? 'txt-bad' : '' }}">{{ $see ? number_format($netY, 2) : '•••' }}</b></p></div>
-    <dl><div><dt>دخل هذا الشهر ({{ $currency }})</dt><dd>{{ $see ? number_format($cards['inc'], 2) : '•••' }}</dd>@if ($see)<i class="in" style="--w:{{ round($cards['inc'] / $fMax * 100) }}%"></i>@endif</div>
-        <div><dt>مصروف هذا الشهر</dt><dd>{{ $see ? number_format($cards['exp'], 2) : '•••' }}</dd>@if ($see)<i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i>@endif</div></dl>
+    <div class="net {{ $net < 0 ? 'neg' : '' }}"><span>صافي الشهر</span><b>{{ $see ? $mf($net) : '•••' }}</b><small>{{ $currency }}</small>
+        <p>صافي السنة <b class="{{ $see && $netY < 0 ? 'txt-bad' : '' }}">{{ $see ? $mf($netY) : '•••' }}</b></p></div>
+    <dl><div><dt>دخل هذا الشهر ({{ $currency }})</dt><dd>{{ $see ? $mf($cards['inc']) : '•••' }}</dd>@if ($see)<i class="in" style="--w:{{ round($cards['inc'] / $fMax * 100) }}%"></i>@endif</div>
+        <div><dt>مصروف هذا الشهر</dt><dd>{{ $see ? $mf($cards['exp']) : '•••' }}</dd>@if ($see)<i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i>@endif</div></dl>
 </section>
 <div class="card">
     <h3>📊 آخر ٦ أشهر — دخل مقابل مصروف</h3>
@@ -35,7 +35,7 @@
             @forelse ($unpaid as $u)
                 <tr>
                     <td><a href="{{ route('m.show', ['fin', $u->id]) }}">{{ $u->no ?: \Illuminate\Support\Str::limit($u->partner, 18) }}</a><div class="sub">{{ \Illuminate\Support\Str::limit($u->partner, 22) }}</div></td>
-                    <td class="mono acts">{{ ($seesTotals ?? true) ? number_format($u->total - $u->paid, 2) : '••• محجوب' }}</td>
+                    <td class="mono acts">{{ ($seesTotals ?? true) ? $mf($u->total - $u->paid, $u->currency) . (filled($u->currency) && ! \App\Support\Finance\Currency::same($u->currency, $currency) ? ' ' . $u->currency : '') : '••• محجوب' }}</td>
                     <td class="acts"><span class="bdg {{ hub_tone($u->state) }}">{{ $u->state }}</span></td>
                     <td class="mono sub acts">{{ $u->due ? substr($u->due, 0, 10) : '—' }}</td>
                 </tr>
@@ -48,7 +48,7 @@
         <h3>🏆 أعلى مصادر الدخل</h3>
         <table class="mini">
             @forelse ($topPartners as $p)
-                <tr><td>{{ \Illuminate\Support\Str::limit($p->partner, 26) }}</td><td class="mono acts">{{ ($seesTotals ?? true) ? number_format($p->s, 2) : '•••' }}</td></tr>
+                <tr><td>{{ \Illuminate\Support\Str::limit($p->partner, 26) }}</td><td class="mono acts">{{ ($seesTotals ?? true) ? $mf($p->s) : '•••' }}</td></tr>
             @empty
                 <tr><td class="empty">لا بيانات بعد</td></tr>
             @endforelse
@@ -56,7 +56,7 @@
         <h3 style="margin-top:14px">📋 حسب الحالة</h3>
         <table class="mini">
             @foreach ($byState as $st)
-                <tr><td><span class="bdg {{ hub_tone($st->state) }}">{{ $st->state }}</span></td><td class="sub acts">{{ $st->c }}</td><td class="mono acts">{{ ($seesTotals ?? true) ? number_format($st->s, 2) : '•••' }}</td></tr>
+                <tr><td><span class="bdg {{ hub_tone($st->state) }}">{{ $st->state }}</span></td><td class="sub acts">{{ $st->c }}</td><td class="mono acts">{{ ($seesTotals ?? true) ? $mf($st->s) : '•••' }}</td></tr>
             @endforeach
         </table>
         <h3 style="margin-top:14px">🎯 مصروف السنة حسب مركز التكلفة</h3>
@@ -65,7 +65,7 @@
                 <tr>
                     <td>{{ $cc->cc_id ? ($ccNames[$cc->cc_id] ?? '؟') : 'بلا مركز' }}</td>
                     <td class="sub acts">{{ $cc->c }}</td>
-                    <td class="mono acts">{{ ($seesTotals ?? true) ? number_format($cc->s, 2) : '•••' }}</td>
+                    <td class="mono acts">{{ ($seesTotals ?? true) ? $mf($cc->s) : '•••' }}</td>
                 </tr>
             @empty
                 <tr><td class="empty">لا مصروفات هذه السنة</td></tr>

@@ -15,7 +15,7 @@
 {{-- مؤشرات الشركة --}}
 <dl class="pe-marks">
     <div class="top1"><dd>{{ number_format($company['rev'], 0) }} <small>{{ $currency }}</small></dd><dt>إيراد الشهر</dt>
-        <p class="{{ ($company['growth'] ?? 0) < 0 ? 'down' : '' }}">{{ $company['growth'] !== null ? ($company['growth'] >= 0 ? '▲ +' : '▼ ') . $company['growth'] . '٪' : '—' }} نمو الإيراد عن الشهر الماضي</p></div>
+        <p class="{{ ($company['growth'] ?? 0) < 0 ? 'down' : '' }}">{{ $company['growth'] !== null ? ($company['growth'] >= 0 ? '▲ +' : '▼ ') . $company['growth'] . '٪' : '—' }} نمو الإيراد عن الأيام نفسها من الشهر الماضي</p></div>
     <div class="{{ ($company['margin'] ?? 0) < 0 ? 'bad' : '' }}"><dd>{{ $company['margin'] !== null ? $company['margin'] . '٪' : '—' }}</dd><dt>هامش الربحية</dt></div>
     <div><dd>{{ $company['projPct'] !== null ? $company['projPct'] . '٪' : '—' }}</dd><dt>إكمال المشاريع ({{ $company['projDone'] }}/{{ $company['projTotal'] }})</dt></div>
     <div><dd>{{ $company['newClients'] }}</dd><dt>عملاء جدد هذا الشهر</dt></div>

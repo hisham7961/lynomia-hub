@@ -78,7 +78,7 @@ final class FinPayment
             'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك');
         $bcur = (string) BankAccount::whereKey($fresh->bank_id)->value('currency');
         $dcur = (string) ($fresh->currency ?? '');
-        abort_if($bcur !== '' && $dcur !== '' && $bcur !== $dcur, 422,
+        abort_if($bcur !== '' && $dcur !== '' && ! Currency::same($bcur, $dcur), 422,
             "عملة الحساب ({$bcur}) تخالف عملة المستند ({$dcur}) — لا تحويلَ أسعارٍ في النظام، اختر حساباً بعملة المستند");
     }
 
@@ -151,7 +151,7 @@ final class FinPayment
             \App\Support\Platform\FlowRunner::fire('status', 'fin', $doc, $doc->state);
         }
         hub_audit('دفعة', 'fin', $doc->id,
-            ($doc->doc_no ?: $doc->id) . ' — ' . number_format($amount, 2) . ' ' . ($doc->currency ?: '')
+            ($doc->doc_no ?: $doc->id) . ' — ' . Currency::format($amount, $doc->currency) . ' ' . ($doc->currency ?: '')
             . (! empty($d['payDate']) ? ' — بتاريخ ' . $d['payDate'] : '')
             . (! empty($d['payRef']) ? ' — مرجع: ' . $d['payRef'] : ''));
 
@@ -201,7 +201,7 @@ final class FinPayment
             \App\Support\Platform\FlowRunner::fire('status', 'fin', $doc, $doc->state);
         }
         hub_audit('عكس دفعة', 'fin', $doc->id,
-            ($doc->doc_no ?: $doc->id) . ' — ' . number_format($amount, 2) . ' ' . ($doc->currency ?: '')
+            ($doc->doc_no ?: $doc->id) . ' — ' . Currency::format($amount, $doc->currency) . ' ' . ($doc->currency ?: '')
             . ' — السبب: ' . $d['reason']);
 
         self::autoJournal($doc, $amount, reverse: true);

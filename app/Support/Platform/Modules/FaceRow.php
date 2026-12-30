@@ -43,7 +43,7 @@ class FaceRow
             $f['type'] === 'ref' && ! empty($f['multi']) => collect(is_array($v) ? $v : (json_decode($v, true) ?: []))->map(fn ($i) => $this->labels[$f['key']][$i] ?? null)->filter()->implode('، '),
             $f['type'] === 'ref' => (string) ($this->labels[$f['key']][$v] ?? '—'),
             $f['type'] === 'bool' => $v ? 'نعم' : 'لا',
-            $f['type'] === 'num' => is_numeric($v) ? rtrim(rtrim(number_format((float) $v, 2), '0'), '.') : (string) $v,
+            $f['type'] === 'num' => is_numeric($v) ? rtrim(rtrim(number_format((float) $v, 3), '0'), '.') : (string) $v,
             in_array($f['type'], ['date', 'dt'], true) => substr((string) $v, 0, 10),
             is_array($v) => implode('، ', $v),
             default => (string) $v,
@@ -58,7 +58,7 @@ class FaceRow
     {
         $v = $this->num($role);
 
-        return $v === null ? null : number_format($v, floor($v) == $v ? 0 : 3);
+        return $v === null ? null : number_format($v, floor($v) == $v ? 0 : \App\Support\Finance\Currency::decimals($this->row->{$this->fields['currency']['col'] ?? 'currency'} ?? setting('app.currency', 'د.ك')));
     }
 
     public function cur(): string
