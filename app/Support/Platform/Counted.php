@@ -9,10 +9,13 @@ final class Counted
     private const FORMS = [
         'day' => ['يوم واحد', 'يومين', 'أيّام', 'يوماً', 'يوم'],
         'customer' => ['عميل واحد', 'عميلان', 'عملاء', 'عميلاً', 'عميل'],
+        'draft' => ['مسودة واحدة', 'مسودتان', 'مسودات', 'مسودة', 'مسودة'],
+        'round' => ['جولة واحدة', 'جولتان', 'جولات', 'جولة', 'جولة'],
+        'call' => ['نداء واحد', 'نداءان', 'نداءات', 'نداءً', 'نداء'],
         'item' => ['صنف واحد', 'صنفان', 'أصناف', 'صنفاً', 'صنف'],
     ];
 
-    /** @param 'day'|'customer'|'item' $what */
+    /** @param 'day'|'customer'|'item'|'draft'|'round'|'call' $what */
     public static function of(int $n, string $what): string
     {
         [$one, $two, $few, $many, $hundred] = self::FORMS[$what];

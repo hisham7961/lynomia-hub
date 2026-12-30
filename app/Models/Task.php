@@ -20,7 +20,17 @@ class Task extends Model
     public const MODULE = 'tasks';
     public const DISPLAY = 'title';
 
-    protected $guarded = ['id', 'version', 'created_by'];
+    protected $guarded = ['id', 'version', 'created_by', 'assignee_deployment_id'];
+
+    /** للمهمّة مسؤولٌ واحد: إنسانٌ أو موظفٌ رقميّ. ومن أيِّ بابٍ كُتبت */
+    protected static function booted(): void
+    {
+        static::saving(function (self $t): void {
+            if (filled($t->getAttribute('assignee_id')) && filled($t->getAttribute('assignee_deployment_id'))) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['assigneeId' => 'هذه المهمة بيد موظف رقمي. اسحبها منه أولاً ثم أسندها إلى زميل']);
+            }
+        });
+    }
 
     protected $casts = [
         'parts' => 'array',

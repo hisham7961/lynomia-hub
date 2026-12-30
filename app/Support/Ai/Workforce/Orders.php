@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Support\Ai\Workforce;
+
+use App\Models\AiDeployment;
+use App\Models\AiRun;
+use App\Models\AiRunStep;
+use App\Models\Task;
+use App\Models\User;
+use App\Support\Ai\Proposals\ProposalService;
+use App\Support\Platform\Redactor;
+use App\Support\Platform\TwoPeople;
+use Illuminate\Support\Facades\DB;
+
+/** **العملُ مهمّةٌ على اللوحة نفسها:** تُسند إلى موظفٍ رقميّ، ويكتب مسودة، ويقبلها إنسانٌ أو يعيدها بسبب */
+final class Orders
+{
+    public const AUDIT_GIVE = 'إسناد مهمة إلى موظف رقمي';
+
+    public const AUDIT_TAKE = 'سحب مهمة من موظف رقمي';
+
+    public const AUDIT_ACCEPT = 'قبول ناتج موظف رقمي';
+
+    public const AUDIT_RETURN = 'إعادة ناتج موظف رقمي';
+
+    public const AUDIT_AGAIN = 'إعادة تشغيل عمل موظف رقمي';
+
+    /** بعدها يُنجزها إنسان: إعادةٌ سادسةٌ كلفةٌ بلا فائدة */
+    public const MAX_ROUNDS = 5;
+
+    /** لماذا لا يُسند إليه هذا الشخصُ عملاً الآن؟ null = يُسند */
+    public static function cannotGive(User $u, AiDeployment $d, bool $new = true): ?string
+    {
+        if (! TwoPeople::isPerson($u) || ! Door::runs($u, $d)) return 'يُسند إليه الشخص المسؤول عنه أو من يدير مركز الذكاء';
+        if (! hub_can($u, 'tasks', $new ? 'a' : 'e') || hub_needs_approval($u, 'tasks', $new ? 'a' : 'e')) return 'لا تملك ' . ($new ? 'إنشاء' : 'تعديل') . ' المهام مباشرة';
+        $j = Judge::of($d->id, Acts::DRAFT);
+
+        return $j->ok() ? null : $j->why;
+    }
+
+    /** @return array{ok:bool, why?:string, task?:Task} */
+    public static function give(User $u, AiDeployment $d, string $title, string $what = '', ?string $due = null): array
+    {
+        if (($no = self::cannotGive($u, $d)) !== null) return ['ok' => false, 'why' => $no];
+        $title = mb_substr(trim(Redactor::text($title)), 0, 300);
+        if ($title === '') return ['ok' => false, 'why' => 'اكتب المطلوب'];
+
+        return DB::transaction(function () use ($u, $d, $title, $what, $due) {
+            $t = new Task(['title' => $title, 'description' => mb_substr(trim(Redactor::text($what)), 0, 4000) ?: null, 'status' => 'جديدة', 'priority' => 'متوسطة', 'due' => $due,
+                'company_id' => $d->company_id]);
+            $t->forceFill(['created_by' => $u->id, 'assignee_deployment_id' => $d->id])->save();
+            self::queue($t, $d, $u);
+            hub_audit(self::AUDIT_GIVE, 'tasks', (string) $t->id, $title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
+
+            return ['ok' => true, 'task' => $t];
+        });
+    }
+
+    /** مهمّةٌ قائمةٌ على اللوحة بلا مسؤول @return array{ok:bool, why?:string} */
+    public static function hand(User $u, AiDeployment $d, string $taskId): array
+    {
+        if (($no = self::cannotGive($u, $d, false)) !== null) return ['ok' => false, 'why' => $no];
+
+        return DB::transaction(function () use ($u, $d, $taskId) {
+            $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->lockForUpdate()->first();
+            $no = match (true) {
+                $t === null => 'هذه المهمة خارج ما تراه',
+                (string) $t->company_id !== $d->company_id => 'المهمة ليست لشركة هذا الموظف الرقمي',
+                (bool) $t->private => 'المهمة خاصة، فلا تُسند إلى موظف رقمي',
+                hub_is_closed($t->status) => 'المهمة مغلقة',
+                filled($t->assignee_id) => 'للمهمة مسؤول. أزله أولاً إن أردت إسنادها إلى موظف رقمي',
+                filled($t->assignee_deployment_id) => 'المهمة مسندة إلى موظف رقمي',
+                AiRun::query()->where('task_id', $t->id)->count() >= self::MAX_ROUNDS => 'بلغت هذه المهمة حدّ جولاتها. أنجزها بنفسك',
+                default => null,
+            };
+            if ($no !== null || $t === null) return ['ok' => false, 'why' => $no];
+            $t->forceFill(['assignee_deployment_id' => $d->id])->save();
+            self::queue($t, $d, $u);
+            hub_audit(self::AUDIT_GIVE, 'tasks', $taskId, $t->title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
+
+            return ['ok' => true];
+        });
+    }
+
+    private static function queue(Task $t, AiDeployment $d, User $by, ?string $note = null): AiRun
+    {
+        return AiRun::create(['task_id' => $t->id, 'deployment_id' => $d->id, 'version_id' => $d->version_id, 'company_id' => $d->company_id, 'number' => 1 + (int) AiRun::query()->where('task_id', $t->id)->max('number'),
+            'came_from' => 'person', 'asked_by' => $by->id, 'state' => 'queued', 'note' => $note]);
+    }
+
+    /** تعود المهمّةُ إلى البشر، وينتهي ما بدأه فيها قبل خطوته التالية @return array{ok:bool, why?:string} */
+    public static function take(User $u, string $taskId): array
+    {
+        return DB::transaction(function () use ($u, $taskId) {
+            $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->lockForUpdate()->first();
+            $d = $t?->assignee_deployment_id === null ? null : AiDeployment::query()->find($t->assignee_deployment_id);
+            if ($t === null || $d === null) return ['ok' => false, 'why' => 'المهمة ليست بيد موظف رقمي'];
+            if (! TwoPeople::isPerson($u) || ! hub_can($u, 'tasks', 'e') || hub_needs_approval($u, 'tasks', 'e')) return ['ok' => false, 'why' => 'لا تملك تعديل المهام مباشرة'];
+            $t->forceFill(['assignee_deployment_id' => null])->save();
+            foreach (AiRun::query()->where('task_id', $t->id)->whereIn('state', AiRun::OPEN)->orderBy('id')->lockForUpdate()->get() as $r) self::close($r, 'سُحبت المهمة منه');
+            hub_audit(self::AUDIT_TAKE, 'tasks', $taskId, $t->title, ['before' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
+
+            return ['ok' => true];
+        });
+    }
+
+    public static function close(AiRun $r, string $why): void
+    {
+        $r->forceFill(['state' => 'stopped', 'why' => $why, 'lease' => null, 'lease_until' => null, 'finished_at' => $r->finished_at ?? now()])->save();
+        AiRunStep::query()->where('run_id', $r->id)->update(['result' => null]);
+        ProposalService::withdrawAction(FollowUp::KIND, $r->task_id);
+    }
+
+    /** ما تعذّر يُعاد إلى الصفّ بقرار إنسان: يُكمل من حيث وقف، والنداءُ الذي لم يُعرف ردُّه يُنادى من جديد بكلفةٍ جديدة @return array{ok:bool, why?:string} */
+    public static function again(User $u, AiRun $r): array
+    {
+        $d = $r->deployment;
+        if ($d === null || ! TwoPeople::isPerson($u) || ! Door::runs($u, $d)) return ['ok' => false, 'why' => 'يعيد تشغيله الشخص المسؤول عنه أو من يدير مركز الذكاء'];
+        $j = Judge::of($d->id, Acts::DRAFT);
+        if (! $j->ok() && ! $j->pauses()) return ['ok' => false, 'why' => $j->why];
+        // قراءةٌ لم تجد رقماً تُعاد من أوّلها، وما قُرئ أمسِ لا يُكتب منه اليوم
+        $won = DB::transaction(function () use ($r) {
+            if (AiRun::query()->whereKey($r->id)->where('state', 'blocked')->update(['state' => 'queued', 'why' => null, 'rests' => 0, 'not_before' => null, 'updated_at' => now()]) !== 1) return false;
+            AiRunStep::query()->where('run_id', $r->id)->whereNotIn('state', ['unclear', 'failed'])->update(['state' => 'failed', 'result' => null, 'why' => 'أُعيد التشغيل من البداية', 'updated_at' => now()]);
+
+            return true;
+        });
+        if (! $won) return ['ok' => false, 'why' => 'هذا العمل ليس متوقفاً'];
+        hub_audit(self::AUDIT_AGAIN, 'tasks', $r->task_id, $d->name, ['after' => ['run' => $r->id]]);
+
+        return ['ok' => true];
+    }
+
+    /** @return array{ok:bool, why?:string} */
+    public static function accept(User $u, AiRun $r): array
+    {
+        return self::decide($u, $r, function (AiRun $r, Task $t) use ($u): void {
+            $r->forceFill(['state' => 'accepted', 'decided_by' => $u->id, 'decided_at' => now()])->save();
+            $t->forceFill(['status' => 'مكتملة', 'progress' => 100, 'completed_at' => $t->getAttribute('completed_at') ?? now()])->save();
+            hub_audit(self::AUDIT_ACCEPT, 'tasks', (string) $t->id, $t->title, ['after' => ['run' => $r->id, 'round' => $r->number]]);
+        });
+    }
+
+    /** @return array{ok:bool, why?:string} */
+    public static function giveBack(User $u, AiRun $r, string $why): array
+    {
+        $why = mb_substr(trim(Redactor::text($why)), 0, 1000);
+        if ($why === '') return ['ok' => false, 'why' => 'اكتب ما ينقصها ليُصلحه'];
+        if ($r->number >= self::MAX_ROUNDS) return ['ok' => false, 'why' => 'بلغت هذه المهمة حدّ جولاتها. اسحبها وأنجزها بنفسك'];
+
+        return self::decide($u, $r, function (AiRun $r, Task $t) use ($u, $why): void {
+            $r->forceFill(['state' => 'returned', 'decided_by' => $u->id, 'decided_at' => now(), 'decision_note' => $why])->save();
+            ProposalService::withdrawAction(FollowUp::KIND, $r->task_id);
+            if ($r->deployment !== null) self::queue($t, $r->deployment, $u, $why);
+            hub_audit(self::AUDIT_RETURN, 'tasks', (string) $t->id, $t->title, ['reason' => $why, 'after' => ['run' => $r->id, 'round' => $r->number]]);
+        });
+    }
+
+    /** @param \Closure(AiRun, Task): void $do @return array{ok:bool, why?:string} */
+    private static function decide(User $u, AiRun $r, \Closure $do): array
+    {
+        return DB::transaction(function () use ($u, $r, $do) {
+            $r = AiRun::query()->whereKey($r->id)->lockForUpdate()->firstOrFail();
+            if ($r->state !== 'review') return ['ok' => false, 'why' => 'حُسمت هذه المسودة من قبل'];
+            if (($no = Drafts::cannotDecide($u, $r)) !== null) return ['ok' => false, 'why' => $no];
+            $t = Task::query()->whereKey($r->task_id)->lockForUpdate()->firstOrFail();
+            if (hub_is_closed($t->status) || (string) $t->assignee_deployment_id !== $r->deployment_id) return ['ok' => false, 'why' => 'أُغلقت المهمة أو لم تعد مسندة إليه'];
+            $do($r, $t);
+
+            return ['ok' => true];
+        });
+    }
+}
