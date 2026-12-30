@@ -67,7 +67,6 @@ class RoutePerformanceTest extends TestCase
     public function test_uuid_paths_land_in_one_normalized_row(): void
     {
         $this->seedCore();
-        $this->hubSetting('ops.slow_ms', '600000');   // وإلا عُرض المسارُ مرّةً أخرى في الأعطال متى أبطأ
         // تثبيتُ الساعة على لحظةٍ **داخل** حاوية الـ٥ دقائق لا على حدّها: الكتابةُ
         // (Observability::terminate) والقراءةُ (نافذةُ TimeRange المنتهيةُ «الآن»)
         // تتشاركان اللحظةَ نفسَها، فحاويةُ الطلبين (أرضيةُ الدقائق الخمس) أقلُّ من

@@ -178,9 +178,7 @@ class OperationalSearchTest extends TestCase
     {
         $this->seedCore();
         $this->seedError();
-        // جهازٌ مزدحمٌ يجاوز فيه الطلبُ ثانيةً يكتب «طلب بطيء» في جدول الأخطاء، فيُحسب على البحث وليس منه
-        $this->hubSetting('ops.slow_ms', '600000');
-        setting('ops.slow_ms');
+        setting('ops.slow_ms');                 // خبيئةُ الإعدادات تُقرأ مرّةً قبل العدّ
         $this->actingAs($this->owner);
 
         // تُقاس من ذاكرةٍ باردة: خريطةُ الأعمدة ساكنةٌ في العمليّة، فاختبارٌ سبق ففتح الشاشاتِ نفسَها

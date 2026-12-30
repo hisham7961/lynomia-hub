@@ -557,7 +557,6 @@ class EnterpriseHardeningRound2Test extends TestCase
     /** FS-01: رابطُ «عرض فقط» على PDF بجدولٍ مضغوط يجيب بسببٍ مسمّى (415) لا ٥٠٠ — والكلاسيكيُّ يُوسم */
     public function test_view_only_share_link_explains_unsupported_pdf_instead_of_500(): void
     {
-        $this->hubSetting('ops.slow_ms', '600000');   // طلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يُسجَّل عطلاً
         $xref = $this->pdfFile(self::PDF_XREF_STREAM);
         $classic = $this->pdfFile(self::PDF_CLASSIC);
         $this->assertFalse(Watermark::pdfSupported(storage_path('app/' . $xref)));

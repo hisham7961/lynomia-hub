@@ -23,12 +23,6 @@ class MobileNotificationsTest extends TestCase
     use InteractsWithMobileAuth;
     use AssertsMobilePayload;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->hubSetting('ops.slow_ms', '600000');   // طلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يُشعر المالكَ هو أيضاً
-    }
-
     /** رؤوسُ حاملِ رمزٍ حيٍّ لمستخدم */
     private function auth(User $u, ?string $uuid = null): array
     {
