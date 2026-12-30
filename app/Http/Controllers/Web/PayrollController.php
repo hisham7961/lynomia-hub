@@ -165,8 +165,8 @@ class PayrollController extends Controller
             // مختلَق — أعِد التوليد. والقيدُ يبني على المجموع لا على الحقل.
             $sum = (float) PayrollLine::where('run_id', $run->id)->sum('net');
             abort_if(abs($sum - (float) $run->total) > 0.005, 422,
-                'إجمالي المسيّر (' . number_format((float) $run->total, 3) . ') يخالف مجموع سطوره ('
-                . number_format($sum, 3) . ') — أعِد توليد المسيّر قبل اعتماده');
+                'إجمالي المسيّر (' . \App\Support\Finance\Currency::format($run->total, $run->currency) . ') يخالف مجموع سطوره ('
+                . \App\Support\Finance\Currency::format($sum, $run->currency) . ') — أعِد توليد المسيّر قبل اعتماده');
             $run->total = $sum;
 
             $run->status = 'معتمد';

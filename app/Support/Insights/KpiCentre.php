@@ -127,20 +127,42 @@ class KpiCentre
      * عرضُ قيمةٍ بنوعها — رقمٌ واحدٌ بمنازلَ واحدةٍ ووحدةٍ واحدة في كلِّ شاشة.
      * كان كلُّ سطحٍ يقصّ أصفارَه بطريقته فاختلف الرقمُ نفسُه بين بطاقةٍ وجدول.
      *
-     * **والمبلغُ حتى ثلاثِ خانات** حين يحملها (١٢٫٣٤٥ لا ١٢)، والأصفارُ تُقصّ. و`decimals` النوعِ
-     * يبقى لتقريبِ خطِّ الأساس وحدَه: عمودُ الهدف بمنزلتين.
+     * **والمبلغُ بمنازل عملته** (الدينارُ ثلاثٌ دائماً). و`decimals` نوعِ المال يبقى لتقريبِ خطِّ
+     * الأساس وحدَه: عمودُ الهدف بمنزلتين.
      */
     public static function format($value, string $kind, ?string $unit = null, bool $money = false): string
     {
         if ($value === null) return '—';
 
-        $d = $money || $kind === self::KIND_MONEY ? 3 : self::kindDefaults($kind)['decimals'];
-        $txt = number_format((float) $value, $d);
-        if ($d > 0) $txt = rtrim(rtrim($txt, '0'), '.');      // ٨٠٫٠ ⇒ ٨٠
-
         $u = trim((string) ($unit ?? self::kindDefaults($kind)['unit']));
+        if ($money || $kind === self::KIND_MONEY) return trim(self::figure($value, true, $u) . ' ' . $u);
+
+        $txt = self::trimmed((float) $value, self::kindDefaults($kind)['decimals']);
 
         return $u === '' ? $txt : ($u === '٪' ? $txt . '٪' : $txt . ' ' . $u);
+    }
+
+    /**
+     * الرقمُ **وحدَه بلا وحدته** (الانحراف، والاتجاه، والهدف داخل شارة): المبلغُ بمنازل العملةِ التي
+     * تسمّيها وحدتُه («د.ك» · «د.ك/شهر» · «عميل (دولار)»)، وغيرُه بمنازل نوعه بلا أصفارٍ زائدة.
+     */
+    public static function figure($value, bool $money, ?string $unit = null, ?string $kind = null): string
+    {
+        if ($value === null) return '—';
+        if (! $money) return self::trimmed((float) $value, $kind === null ? 1 : self::kindDefaults($kind)['decimals']);
+
+        $u = trim((string) $unit);
+        $parts = Currency::known($u) ? [$u] : preg_split('~[\s/()]+~u', $u, -1, PREG_SPLIT_NO_EMPTY);
+
+        return Currency::format((float) $value, collect($parts)->first(fn ($p) => Currency::known($p)));
+    }
+
+    /** ٨٠٫٠ ⇒ ٨٠ */
+    private static function trimmed(float $value, int $places): string
+    {
+        $txt = number_format($value, $places);
+
+        return $places > 0 ? rtrim(rtrim($txt, '0'), '.') : $txt;
     }
 
     /**

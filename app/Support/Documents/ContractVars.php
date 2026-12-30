@@ -80,7 +80,7 @@ class ContractVars
             if ($contract) {
                 foreach ([
                     'رقم_العقد' => $contract->doc_no,
-                    'المبلغ' => $contract->value !== null ? rtrim(rtrim(number_format((float) $contract->value, 3, '.', ','), '0'), '.') : null,
+                    'المبلغ' => $contract->value !== null ? \App\Support\Finance\Currency::format($contract->value, $contract->currency) : null,
                     'العملة' => $contract->currency,
                     'تاريخ_البداية' => $contract->date_start?->toDateString(),
                     'تاريخ_النهاية' => $contract->date_end?->toDateString(),

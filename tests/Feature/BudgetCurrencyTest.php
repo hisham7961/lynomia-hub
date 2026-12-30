@@ -110,7 +110,8 @@ class BudgetCurrencyTest extends TestCase
         $this->artisan('hub:automation')->assertExitCode(0);
         $text = (string) $hit()->orderBy('id')->value('text');
         $this->assertStringContainsString('50٪', $text);
-        $this->assertStringContainsString('500.00 من 1,000.00 د.ك', $text);
+        // قرارُ F-001: الدينارُ ثلاثُ خاناتٍ في التنبيه كما في الشاشة والمستند (كان بخانتين هنا وحدَه)
+        $this->assertStringContainsString('500.000 من 1,000.000 د.ك', $text);
         $this->assertStringContainsString('خارج الحساب 900.00 دولار', $text);
     }
 

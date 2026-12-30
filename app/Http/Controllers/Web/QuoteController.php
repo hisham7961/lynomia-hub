@@ -262,11 +262,11 @@ class QuoteController extends Controller
             }
             $ms->save();
             hub_audit('سكّ فاتورة معلم', 'quotes', $q->id, $q->doc_no . ' — ' . $ms->title . ' → ' . $inv->doc_no
-                . ($clamped ? ' (قُصّت إلى المتبقّي ' . number_format($total, 3) . ')' : ''));
+                . ($clamped ? ' (قُصّت إلى المتبقّي ' . \App\Support\Finance\Currency::format($total, $q->currency) . ')' : ''));
 
             return redirect()->route('m.show', ['fin', $inv->id])
                 ->with('ok', $clamped
-                    ? '🧾 سُكّت فاتورةُ الدفعة «' . $ms->title . '» بقيمة المتبقّي من إجماليّ العرض (' . number_format($total, 3) . ') لا بقيمتها المجدولة — استحقاقها بعد ١٤ يوماً'
+                    ? '🧾 سُكّت فاتورةُ الدفعة «' . $ms->title . '» بقيمة المتبقّي من إجماليّ العرض (' . \App\Support\Finance\Currency::format($total, $q->currency) . ') لا بقيمتها المجدولة — استحقاقها بعد ١٤ يوماً'
                     : '🧾 سُكّت فاتورةُ الدفعة «' . $ms->title . '» — استحقاقها بعد ١٤ يوماً');
         });
     }

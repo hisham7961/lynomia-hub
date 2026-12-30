@@ -165,12 +165,12 @@ final class Recommendations
                     $base = hub_scope(\Illuminate\Support\Facades\DB::table('fin_documents')->whereNull('deleted_at'), 'fin')
                         ->when($projectId, fn ($q) => $q->where('project_id', $projectId));
                     $overdue = hub_fin_outstanding($base)
-                        ->orderBy('due')->orderBy('id')->limit(6)->get(['id', 'doc_no', 'partner', 'total', 'paid', 'due']);
+                        ->orderBy('due')->orderBy('id')->limit(6)->get(['id', 'doc_no', 'partner', 'total', 'paid', 'due', 'currency']);
                     foreach ($overdue as $d) {
                         $rem = (float) ($d->total ?? 0) - (float) ($d->paid ?? 0);
                         $days = (int) \Illuminate\Support\Carbon::parse($d->due)->diffInDays(now());
                         $add($days > 60 ? 'حرج' : 'مهم', '💸', 'مستحق متأخر: ' . ($d->partner ?: ($d->doc_no ?: 'فاتورة')),
-                            'باقٍ ' . number_format($rem, 1) . ' متأخر ' . $days . ' يوماً. تابع التحصيل.',
+                            'باقٍ ' . \App\Support\Finance\Currency::text($rem, $d->currency) . ' متأخر ' . $days . ' يوماً. تابع التحصيل.',
                             route('m.show', ['fin', $d->id]), 'افتح الفاتورة',
                             'fin.overdue:' . $d->id, 'fin', $d->id);
                     }
@@ -483,7 +483,7 @@ final class Recommendations
                         ->when($dead, fn ($y) => $y->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', $dead)));
                     // عروضُ المرشَّحين كلُّها مرّةً (لا لكلّ صفحة) — منها تُحسَب استبعاداتُ العرض:
                     $qs = \App\Models\Quote::query()->whereIn('id', (clone $msQ)->reorder()->distinct()->select('quote_id'))
-                        ->get(['id', 'doc_no', 'title', 'total', 'meta'])->keyBy('id');
+                        ->get(['id', 'doc_no', 'title', 'total', 'currency', 'meta'])->keyBy('id');
                     // (أ) عرضٌ مفوتَرٌ كاملاً بفاتورةٍ حيّة (meta.invoice_id من do=invoice): إيرادُه
                     //     مُطالَبٌ به كلُّه، فمعالمُه ليست «بلا فاتورة» (لا إشارةَ كاذبة ولا ازدواجَ فوترة)
                     $fullInv = $qs->map(fn ($q) => ((array) $q->meta)['invoice_id'] ?? null)
@@ -533,7 +533,7 @@ final class Recommendations
                             $days = (int) \Illuminate\Support\Carbon::parse($m->reached_at)->diffInDays(now());
                             $add($days >= 7 ? 'حرج' : 'مهم', '🧾',
                                 'معلمُ دفعٍ بلا فاتورة: ' . $m->title . ' — ' . ($q->title ?: $q->doc_no),
-                                'أُعلن بلوغُه منذ ' . $days . ' يوماً بقيمة ' . number_format($amt, 3)
+                                'أُعلن بلوغُه منذ ' . $days . ' يوماً بقيمة ' . \App\Support\Finance\Currency::text($amt, $q->currency)
                                 . ' ولم تُسكّ فاتورتُه' . ($m->invoice_id ? ' (فاتورتُه السابقة أُلغيت أو حُذفت)' : '') . '. الإيرادُ المستحقّ لا يُحصَّل بلا فاتورة.',
                                 route('m.show', ['quotes', $q->id]), 'سُكّ الفاتورة',
                                 'milestone.uninvoiced:' . $m->id, 'quotes', $q->id);

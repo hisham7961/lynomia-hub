@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\EmployeeCustodyMove;
 use App\Models\PayrollLine;
 use App\Support\Assets\CustodyPostingService;
+use App\Support\Finance\Currency;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -149,7 +150,7 @@ class EmployeeCustodyController extends Controller
             'source_module' => 'custody_advance', 'source_id' => (string) Str::uuid(),
             'at' => now(), 'meta' => $this->note($r),
         ]);
-        hub_audit('سلفة عهدة', 'custody', $emp->id, number_format($d, 3) . ' — ' . $emp->name);
+        hub_audit('سلفة عهدة', 'custody', $emp->id, $this->money($d) . ' — ' . $emp->name);
 
         return back()->with('ok', '💰 سُجّلت السلفة');
     }
@@ -186,7 +187,7 @@ class EmployeeCustodyController extends Controller
                 'at' => now(), 'meta' => $this->note($r, ['bank_id' => $bankId]),
             ]);
         });
-        hub_audit('شحن عهدة', 'custody', $emp->id, number_format($d, 3) . ' — ' . $emp->name);
+        hub_audit('شحن عهدة', 'custody', $emp->id, $this->money($d) . ' — ' . $emp->name);
 
         return back()->with('ok', '💰 شُحنت العهدة من البنك');
     }
@@ -215,7 +216,7 @@ class EmployeeCustodyController extends Controller
             'receipt_module' => 'attachments', 'receipt_id' => $receipt->id,
             'approval_state' => 'approved', 'at' => now(), 'meta' => $this->note($r),
         ]);
-        hub_audit('مصروف عهدة', 'custody', $emp->id, number_format($d, 3) . ' — ' . $emp->name);
+        hub_audit('مصروف عهدة', 'custody', $emp->id, $this->money($d) . ' — ' . $emp->name);
 
         return back()->with('ok', '🧾 اعتُمد المصروفُ بإيصاله');
     }
@@ -233,7 +234,7 @@ class EmployeeCustodyController extends Controller
             'source_module' => 'custody_repayment', 'source_id' => (string) Str::uuid(),
             'at' => now(), 'meta' => $this->note($r),
         ]);
-        hub_audit('سداد عهدة', 'custody', $emp->id, number_format($d, 3) . ' — ' . $emp->name);
+        hub_audit('سداد عهدة', 'custody', $emp->id, $this->money($d) . ' — ' . $emp->name);
 
         return back()->with('ok', '💵 سُجّل السداد');
     }
@@ -272,7 +273,7 @@ class EmployeeCustodyController extends Controller
                 'meta' => $this->note($r, ['from' => $from->id]),
             ]);
         });
-        hub_audit('تحويل عهدة', 'custody', $from->id, number_format($d, 3) . " → {$to->name}");
+        hub_audit('تحويل عهدة', 'custody', $from->id, $this->money($d) . " → {$to->name}");
 
         return back()->with('ok', '🔁 حُوّلت العهدة');
     }
@@ -297,7 +298,7 @@ class EmployeeCustodyController extends Controller
             'source_module' => 'payroll_lines', 'source_id' => $line->id,
             'at' => now(), 'meta' => $this->note($r, ['run_id' => $line->run_id]),
         ]);
-        hub_audit('خصم سلفة راتب', 'custody', $emp->id, number_format($adv, 3) . ' — ' . $emp->name);
+        hub_audit('خصم سلفة راتب', 'custody', $emp->id, $this->money($adv) . ' — ' . $emp->name);
 
         return back()->with('ok', '📉 صولِحت السلفةُ بخصمٍ من الراتب');
     }
@@ -316,7 +317,7 @@ class EmployeeCustodyController extends Controller
             'source_module' => 'custody_settlement', 'source_id' => (string) Str::uuid(),
             'at' => now(), 'meta' => $this->note($r),
         ]);
-        hub_audit('تسوية عهدة', 'custody', $emp->id, number_format(abs($bal), 3) . ' — ' . $emp->name);
+        hub_audit('تسوية عهدة', 'custody', $emp->id, $this->money(abs($bal)) . ' — ' . $emp->name);
 
         return back()->with('ok', '✅ سُوّيت العهدةُ إلى صفر');
     }
@@ -341,7 +342,7 @@ class EmployeeCustodyController extends Controller
             'source_module' => 'custody_correction', 'source_id' => (string) Str::uuid(),
             'at' => now(), 'meta' => ['reason' => $reason, 'by' => auth()->id()],
         ]);
-        hub_audit('تصحيح عهدة', 'custody', $emp->id, number_format($d, 3) . ' — ' . $reason);
+        hub_audit('تصحيح عهدة', 'custody', $emp->id, $this->money($d) . ' — ' . $reason);
 
         return back()->with('ok', '🛠️ سُجّل التصحيح');
     }
@@ -377,6 +378,12 @@ class EmployeeCustodyController extends Controller
         ]);
 
         return round((float) $d['amount'], 3);
+    }
+
+    /** مبلغُ العهدة في سجلِّ التدقيق — العهدةُ بعملةِ المنشأة، فتُكتب معها لا رقماً عارياً */
+    private function money(float $v): string
+    {
+        return Currency::text($v, (string) setting('app.currency', 'د.ك'));
     }
 
     /** ملاحظةٌ اختياريّةٌ في meta (مقصوصةٌ لعرضٍ معقول) + حقولٌ إضافية */

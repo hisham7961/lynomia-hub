@@ -119,7 +119,7 @@ class FlowRunner
         $actor = (string) (auth()->id() ?? '');
         $title = trim((string) ($q->title ?? ''));
         $text = '🏆 فاز العرض ' . (string) ($q->doc_no ?? '') . ($title !== '' ? ' — ' . $title : '')
-            . ' (' . number_format((float) ($q->total ?? 0), 3) . ' ' . (string) ($q->currency ?? '') . '): '
+            . ' (' . \App\Support\Finance\Currency::text($q->total ?? 0, (string) ($q->currency ?? '')) . '): '
             . 'ابدأ التسليم — حوّله لمشروعٍ وارتباط من صفحة العرض، وراجِع جدولَ الدفعات لإصدار الدفعة المقدّمة.';
 
         foreach ([$q->pm_id ?? null, $q->owner_id ?? null] as $uid) {

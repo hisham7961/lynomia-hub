@@ -120,12 +120,13 @@ class MoneyFollowUpTest extends TestCase
         $this->doc(['currency' => 'USD', 'total' => 1000]);
         $k = $this->kpi([]);
         $row = KpiCentre::rows($this->owner)[0];
-        $this->assertSame([1000.0, '1,000 دولار', true, null, null, 'notarget', 'لا يُقارَن بهدفه'],
+        // والمبلغُ بمنازل عملته هو (قرارُ F-001): الدولارُ خانتان
+        $this->assertSame([1000.0, '1,000.00 دولار', true, null, null, 'notarget', 'لا يُقارَن بهدفه'],
             [$row['value'], $row['shown'], $row['foreign'], $row['variance'], $row['delta'], $row['health'], $row['health_label']]);
         $this->assertStringContainsString('مبالغُه كلُّها بعملة دولار', implode(' · ', $row['missing']));
         $this->assertSame([], KpiCentre::offTarget([$row]), 'ألفُ دولارٍ ليست «خارج هدف» خمسِمئةِ دينار');
         $this->assertSame('', collect(hub_kpis($this->owner))->firstWhere('id', $k->id)['tone']);
-        $html = (string) $this->actingAs($this->owner)->get('/kpis')->assertOk()->assertSee('1,000 دولار')->assertSee('لا يُقارَن بهدفه')->getContent();
+        $html = (string) $this->actingAs($this->owner)->get('/kpis')->assertOk()->assertSee('1,000.00 دولار')->assertSee('لا يُقارَن بهدفه')->getContent();
         $this->assertStringContainsString('class="dial nil', $html, 'قوسٌ يقيس دولاراً على دينار');
 
         // والعملةُ نفسُها باسمِها الآخر ليست أجنبيّة

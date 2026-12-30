@@ -492,7 +492,7 @@ class HubAutomation extends Command
                         HubNotification::create([
                             'user_id' => $ru->id, 'kind' => $kind,
                             'text' => Str::limit("📊 الميزانية «{$b->name}»" . ($hit ? " بلغت {$ba['pct']}٪ من مخصصها" : " لا يُعرف كم بلغت: المحسوب {$ba['pct']}٪")
-                                . ' (' . number_format($ba['spent'], 2) . ' من ' . number_format($ba['amount'], 2) . ' ' . $ba['currency'] . ')'
+                                . ' (' . \App\Support\Finance\Currency::format($ba['spent'], $ba['currency']) . ' من ' . \App\Support\Finance\Currency::text($ba['amount'], $ba['currency']) . ')'
                                 . ($note !== '' ? ' — ' . $note : ''), 590),
                             'module' => 'budgets', 'record_id' => $b->id,
                             'read' => false, 'created_at' => now(),
@@ -585,7 +585,7 @@ class HubAutomation extends Command
 
                     $docs++;
                     $this->notifyMonitors('recur',
-                        "توليد تلقائي: {$rec->name} — " . number_format((float) $rec->amount, 2) . ' ' . ($rec->currency ?: ''),
+                        "توليد تلقائي: {$rec->name} — " . \App\Support\Finance\Currency::text($rec->amount, $rec->currency),
                         'fin', $doc?->id);
                 } else {
                     $manual++;

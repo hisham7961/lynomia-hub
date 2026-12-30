@@ -175,9 +175,9 @@ final class FinPayment
     }
 
     /** مبلغٌ من المدفوع بين قوسين — أو لا شيءَ لمن حُجب عنه المدفوع */
-    private static function sum(User $actor, float $v, string $prefix = ''): string
+    private static function sum(User $actor, float $v, ?string $cur, string $prefix = ''): string
     {
-        return hub_field_mode($actor, 'fin', 'paid') === 'hide' ? '' : ' (' . $prefix . number_format($v, 3) . ')';
+        return hub_field_mode($actor, 'fin', 'paid') === 'hide' ? '' : ' (' . $prefix . Currency::format($v, $cur) . ')';
     }
 
     /**
@@ -206,13 +206,13 @@ final class FinPayment
         $n = 0;
         foreach ($names as $id => $name) {
             $n++;
-            $out[(string) $id] = ($named ? (string) $name : 'حساب بنكي ' . $n) . self::sum($actor, $nets[$id], 'حتى ');
+            $out[(string) $id] = ($named ? (string) $name : 'حساب بنكي ' . $n) . self::sum($actor, $nets[$id], $doc->currency, 'حتى ');
         }
         sort($gone);
         foreach ($gone as $i => $id) {
-            $out[$id] = 'حساب محذوف' . (count($gone) > 1 ? ' ' . ($i + 1) : '') . self::sum($actor, $nets[$id], 'حتى ');
+            $out[$id] = 'حساب محذوف' . (count($gone) > 1 ? ' ' . ($i + 1) : '') . self::sum($actor, $nets[$id], $doc->currency, 'حتى ');
         }
-        if (isset($nets[''])) $out[self::NO_BANK] = 'بلا حساب بنكي' . self::sum($actor, $nets[''], 'حتى ');
+        if (isset($nets[''])) $out[self::NO_BANK] = 'بلا حساب بنكي' . self::sum($actor, $nets[''], $doc->currency, 'حتى ');
 
         return $out;
     }
@@ -242,7 +242,7 @@ final class FinPayment
 
         $net = $nets[$bank] ?? 0.0;
         abort_if($amount > $net, 422,
-            'مبلغ العكس (' . number_format($amount, 3) . ') أكبر من صافي ما دُفع من هذا الحساب' . self::sum($actor, $net)
+            'مبلغ العكس (' . Currency::format($amount, $fresh->currency) . ') أكبر من صافي ما دُفع من هذا الحساب' . self::sum($actor, $net, $fresh->currency)
             . ' — اعكس كلَّ حسابٍ بما دُفع منه');
 
         return $bank;
@@ -352,7 +352,7 @@ final class FinPayment
             abort_if($paid <= 0, 422, 'لا مدفوعَ على هذا المستند ليُعكس');
             $amount = round((float) $d['amount'], 3);
             abort_if($amount > $paid, 422,
-                'مبلغ العكس (' . number_format($amount, 3) . ') أكبر من المدفوع' . self::sum($actor, $paid) . ' — لا يُعكس ما لم يُدفع');
+                'مبلغ العكس (' . Currency::format($amount, $fresh->currency) . ') أكبر من المدفوع' . self::sum($actor, $paid, $fresh->currency) . ' — لا يُعكس ما لم يُدفع');
 
             // البنكُ من سجلِّ الدفعات لا من `bank_id` — والحارسان على ما يتحرّك فعلاً، والمحذوفُ لا يتحرّك
             $bankId = self::reverseBank($actor, $fresh, $amount, isset($d['bankId']) ? (string) $d['bankId'] : null);
