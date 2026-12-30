@@ -39,13 +39,23 @@ return [
     // سجلاتٌ عن شخص: كلُّ جملةٍ تُقال عنها (إشارة، ملاحظة) مقيدةٌ، ولو كان اسمُه وحدَه سرياً
     'people' => 'hr leaves attend recruit hrlog skills',
 
+    // قيمةُ حقلٍ تقول إنّ السجلَّ راتبُ أحدٍ أو إجازتُه: فهو كلُّه مقيد (اسمُه ومبلغُه وسببُه)، وكذلك العدُّ عنه باسمه
+    'raises' => [
+        'recur' => ['cat' => 'رواتب راتب أجور'],
+        'fin' => ['cat' => 'رواتب راتب أجور'],
+        'approvals' => ['type' => 'إجاز'],
+    ],
+
+    // حقولٌ سريةٌ قيمتُها رقمُ مستندٍ لا رقمُ شخص، فلا يُعدّ ما فيها هاتفاً مهما كان شكلُه
+    'numbers' => 'no docNo doc_no invoiceNo refNo regNo taxNo odooId extId ref',
+
     'modules' => [
         // الشركات
         'companies' => [
             'public' => 'nameAr nameEn logo country website',
             'internal' => 'city type status founded activity currency tags',
-            'confidential' => 'regNo taxNo email phone social address notes',
-            'restricted' => 'owner partners',
+            'confidential' => 'regNo taxNo social address notes',
+            'restricted' => 'email phone owner partners',
         ],
         // المشاريع
         'projects' => [
@@ -194,7 +204,8 @@ return [
         // المنشآت الصحية
         'facilities' => [
             'internal' => 'type territoryId city area lat lng radiusM status companyId tags',
-            'confidential' => 'name address phone clientId notes',
+            'confidential' => 'name address clientId notes',
+            'restricted' => 'phone',
         ],
         // المناطق الميدانية
         'territories' => [

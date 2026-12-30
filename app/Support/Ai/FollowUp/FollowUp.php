@@ -92,12 +92,13 @@ final class FollowUp
         $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
 
         return GovernedCompletion::open($profile, $gov, [
-            'feature' => AiPurposes::DIGEST, 'max_calls' => max(1, $maxCalls), 'max_output' => 1200, 'in_tokens' => 3000,
+            'feature' => AiPurposes::DIGEST, 'max_calls' => max(1, $maxCalls), 'max_output' => 1200, 'in_tokens' => 3000, 'unattended' => true,
         ]);
     }
 
     /**
-     * نداءٌ واحد: تعليماتٌ ثابتة + بياناتٌ داخل سياجٍ بـnonce ⇒ كائنُ JSON أو رمزُ إخفاق.
+     * نداءٌ واحد: تعليماتٌ ثابتة + بياناتٌ داخل سياجٍ بـnonce ⇒ كائنُ JSON أو رمزُ إخفاق. ومن يناديه يعلن درجةَ ما قرأه
+     * (`$gc->carrying`)، وإلا عُدّ «مقيداً».
      *
      * @return array{ok: true, json: array}|array{ok: false, code: string}
      */

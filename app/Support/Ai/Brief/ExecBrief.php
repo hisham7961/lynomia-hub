@@ -107,11 +107,9 @@ final class ExecBrief
         if (! $auth['ok']) return self::fail($u, (string) ($auth['code'] ?: AskFailures::POLICY_DENIED));
         $gov = $auth['gov'];
         $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
-        // إشارةٌ عن شخصٍ (إجازة، إقامة، عقد عمل) ترفع درجةَ الموجز كلِّه
-        $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000])
-            ->carrying(Classification::highest(...array_map(fn ($s) => Sensitivity::about((string) ($s['module'] ?? '')), array_slice($signals, 0, self::MAX_SIGNALS))));
+        $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000, 'unattended' => true]);
 
-        $res = FollowUp::call($gc, self::SYSTEM, ['signals' => $items, 'ai' => $ai]);
+        $res = FollowUp::call($gc->carrying(self::level(array_slice($signals, 0, self::MAX_SIGNALS))), self::SYSTEM, ['signals' => $items, 'ai' => $ai]);
         if (! $res['ok']) return self::fail($u, (string) $res['code']);
 
         $picked = [];
@@ -166,6 +164,13 @@ final class ExecBrief
         }
 
         return [$signals, $ai];
+    }
+
+    /** إشارةٌ عن شخصٍ أو راتبٍ (إجازة، إقامة، عقد عمل، راتبٌ في مصروف) ترفع درجةَ الموجز كلِّه @param list<array<string, mixed>> $signals */
+    private static function level(array $signals): string
+    {
+        return Sensitivity::raised(array_map(fn ($s) => [(string) ($s['module'] ?? ''), (string) ($s['record_id'] ?? '')], $signals)) ? Classification::RESTRICTED
+            : Classification::highest(Classification::CONFIDENTIAL, ...array_map(fn ($s) => Sensitivity::about((string) ($s['module'] ?? '')), $signals));
     }
 
     /** رابطُ البند من إشارته — لا من النموذج */

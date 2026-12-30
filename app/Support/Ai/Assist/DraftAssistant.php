@@ -189,8 +189,8 @@ final class DraftAssistant
         $out['clipped'] = $out['clipped'] || mb_strlen($src) > self::SOURCE_MAX_TOTAL || ($rec['clipped'] ?? []) !== [];
 
         // درجةُ المسودة درجةُ حقول سجلّها وما أُلصق معه
-        $gc->carrying(Classification::highest(Sensitivity::fields($module, self::sent($row)), Sensitivity::said(implode("\n", array_slice($parts, 1)))));
-        $res = AuditorAi::ask($gc, self::system($kind, $def, $allowed, $u, $target), $parts,
+        $level = Sensitivity::raised([[$module, $id]]) ? Classification::RESTRICTED : Classification::highest(Sensitivity::fields($module, self::sent($row)), Sensitivity::said(implode("\n", array_slice($parts, 1))));
+        $res = AuditorAi::ask($gc->carrying($level), self::system($kind, $def, $allowed, $u, $target), $parts,
             $target === null ? 'reply' : 'items', self::SOURCE_MAX_TOTAL);
         if (! $res['ok']) {
             return ['code' => (string) $res['code'], 'message' => AskFailures::message((string) $res['code'])] + $out;

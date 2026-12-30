@@ -160,12 +160,12 @@ final class Brain
                 $gov = $auth['gov'];
                 $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
                 $gc = GovernedCompletion::open(self::profile(), $gov, ['feature' => AiPurposes::BRAIN,
-                    'max_calls' => (int) ceil(self::maxPerRun() / self::BATCH) + 2, 'max_output' => 1, 'in_tokens' => 2000]);
+                    'max_calls' => (int) ceil(self::maxPerRun() / self::BATCH) + 2, 'max_output' => 1, 'in_tokens' => 2000, 'unattended' => true]);
             }
             $texts = array_column($pending, 'text');
             // دفعةٌ كلُّها لشركةٍ واحدةٍ تُقيَّد عليها، والمختلطةُ بلا نسبةٍ مخترَعة
             $res = $gc->forCompany(AiGovernance::soleCompany(array_map(fn ($p) => $p['row']['company_id'], $pending)))
-                ->carrying(Classification::highest(...array_map(fn ($p) => Sensitivity::field($p['row']['module'], $p['row']['field']), $pending)))->embed($texts, array_sum(array_map('mb_strlen', $texts)));
+                ->carrying(Classification::highest(...array_column($pending, 'level')))->embed($texts, array_sum(array_map('mb_strlen', $texts)));
             if (! $res['ok']) {
                 if ($gc->stopsBatch((string) $res['code'])) return (string) $res['code'];
                 // سقفُ هذه الشركةِ وحدَها: مقاطعُها تنتظر الجولةَ التالية، ولا تأكل نصيبَ غيرِها من هذه
@@ -213,6 +213,8 @@ final class Brain
                 unset($cols[$key]);
                 $stats['withheld'][] = $module . '.' . $key;
             }
+            // وسجلٌّ عن راتبٍ أو إجازةٍ في وحدةٍ حقولُها سرية: نصُّه كلُّه مقيد
+            $raised = Sensitivity::raises($module) === [] ? [] : array_flip(Sensitivity::raising(DB::table((string) $def['table']), $module)->pluck('id')->all());
             $ccol = hub_company_col($module);
             $model = self::modelName();
 
@@ -225,6 +227,11 @@ final class Brain
                 foreach ($cols as $key => $col) {
                     $text = trim((string) ($rec->{$col} ?? ''));
                     if ($text === '') continue;
+                    $level = isset($raised[$rec->id]) ? Classification::RESTRICTED : Sensitivity::field($module, $key);
+                    if (! ($carried[$level] ??= OutboundPolicy::carried($chain, $level))) {
+                        $stats['withheld'][] = $module . '.' . $key;
+                        continue;
+                    }
                     foreach (self::chunks(Redactor::text($text)) as $n => $chunk) {
                         $k = $key . '#' . $n;
                         $live[] = $k;
@@ -234,16 +241,15 @@ final class Brain
                         if ($stored !== null && in_array($stored, array_map(fn ($n) => sha1($n . '|' . $chunk), $chainNames), true)) {
                             $stats['skipped']++;
                             // ما لا يحمله الأساسيُّ يبقى بمتّجه الاحتياطيّ، وإلا أُعيد تضمينُه كلَّ جولة
-                            $level = Sensitivity::field($module, $key);
                             $first[$level] ??= OutboundPolicy::carried($chain->take(1), $level);
                             if ($first[$level] && count($upgrade) < self::maxPerRun()) {
-                                $upgrade[] = ['text' => $chunk, 'row' => ['module' => $module, 'record_id' => (string) $rec->id,
+                                $upgrade[] = ['text' => $chunk, 'level' => $level, 'row' => ['module' => $module, 'record_id' => (string) $rec->id,
                                     'field' => $key, 'chunk' => $n, 'company_id' => $cid]];
                             }
                             continue;
                         }
                         if ($budget-- <= 0) { $stats['stopped'] = 'بلغت الجولةُ سقفَها (brain.max_per_run) — تُكمل الجولةُ التالية'; break 4; }
-                        $pending[] = ['text' => $chunk, 'row' => ['module' => $module, 'record_id' => (string) $rec->id,
+                        $pending[] = ['text' => $chunk, 'level' => $level, 'row' => ['module' => $module, 'record_id' => (string) $rec->id,
                             'field' => $key, 'chunk' => $n, 'company_id' => $cid]];
                         if (count($pending) >= self::BATCH && ($stop = $flush()) !== null) { $stats['stopped'] = $stop; break 4; }
                     }
@@ -274,6 +280,7 @@ final class Brain
             if (count($pending) >= self::BATCH && ($stop = $flush()) !== null) $stats['stopped'] = $stop;
         }
         if ($stats['stopped'] === null && ($stop = $flush()) !== null) $stats['stopped'] = $stop;
+        $stats['withheld'] = array_values(array_unique($stats['withheld']));
         if (! $dry && $stats['withheld'] !== []) {
             hub_audit(OutboundPolicy::REFUSED, AiProfile::MODULE, (string) self::profile()?->id, (string) self::profile()?->label,
                 ['after' => ['feature' => AiPurposes::BRAIN, 'why' => 'حقولٌ درجتُها فوق سقف كلِّ نموذج تضمين، فلم تُفهرَس', 'fields' => $stats['withheld']]]);

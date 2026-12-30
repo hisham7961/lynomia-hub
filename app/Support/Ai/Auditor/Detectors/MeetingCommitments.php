@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Support\Ai\Auditor\AiDetector;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\Auditor\Text;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -79,7 +81,8 @@ final class MeetingCommitments extends AiDetector
 
             $gc = $this->session();
             if ($gc === null) break;
-            $res = AuditorAi::ask($gc->forCompany($m->company_id), self::SYSTEM,
+            $gc->forCompany($m->company_id)->carrying(Classification::highest(Sensitivity::of('meetings', 'notes'), Sensitivity::of('decisions', 'title')));
+            $res = AuditorAi::ask($gc, self::SYSTEM,
                 array_merge([(string) $m->notes], $decisions->map(fn ($d) => 'قرارٌ مسجَّل: ' . $d->title)->all()),
                 'commitments', self::CLIP);
             if (! $res['ok']) {

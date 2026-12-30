@@ -6,6 +6,7 @@ use App\Models\AiCommitment;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Platform\Settings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +66,7 @@ final class CommitmentExtractor
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc->forCompany(AiGovernance::soleCompany($chunk->pluck('company_id'))), self::SYSTEM, ['reports' => $items]);
+            $res = FollowUp::call($gc->forCompany(AiGovernance::soleCompany($chunk->pluck('company_id')))->carrying(Sensitivity::of('updates', 'workDate', 'doing', 'next')), self::SYSTEM, ['reports' => $items]);
             $out['calls']++;
             if (! $res['ok']) {
                 // المؤشّرُ لا يتقدّم فوق ما لم يُقرأ — إلّا دفعةَ شركةٍ بلغت سقفَها هي: لا تُجوِّع من بعدها

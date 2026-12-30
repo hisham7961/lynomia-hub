@@ -38,6 +38,9 @@ final class Minimiser
 
     private const TOKEN = '/\[\[\s*([A-Z]\d+)\s*\]\]/u';
 
+    /** مفاتيحُ في الطلب قيمتُها اسمُ دورٍ أو أداةٍ أو معرّفُ نداء، لا كلام */
+    public const NOT_TEXT = ['role', 'type', 'id', 'tool_call_id', 'name', 'finish_reason'];
+
     /** حقولٌ قيمتُها رقمُ شخصٍ أياً كان شكلُها، وفيها ما يُكتب فيه الاسمُ مع الهاتف */
     private const PERSONAL = 'phone|recPhone|supPhone|supportPhone|mobile|number|msisdn|iccid|imsi|email|supEmail|recovery|iban|iqama|passport|civilId|emergency|card|accountNo';
 
@@ -80,6 +83,12 @@ final class Minimiser
         $level = self::level();
 
         return $level === self::OFF ? null : new self($level);
+    }
+
+    /** الأرقامُ الشخصيةُ وحدَها، مهما كان الإعداد: لجولةٍ لا يحمل مزوّدٌ لها «مقيداً» */
+    public static function ofNumbers(): self
+    {
+        return new self(self::NUMBERS);
     }
 
     /** المحادثةُ كما تخرج: كلُّ دورٍ ونتيجةِ أداةٍ ومرفق @param array<string, mixed> $payload @return array<string, mixed> */
@@ -127,15 +136,13 @@ final class Minimiser
 
     private function swap(string $text): string
     {
-        $text = mb_scrub($text, 'UTF-8');
-        // حرفٌ عربيٌّ مكتوبٌ `\u0627` داخل JSON يُقرأ حرفاً، والمعنى واحد
-        $text = (string) preg_replace_callback('/\\\\\\\\(*SKIP)(*F)|(?:\\\\u(?!00[0-7])[0-9a-f]{4})+/i', fn (array $m) => json_decode('"' . $m[0] . '"') ?? $m[0], $text);
+        $text = self::plain($text);
         // ما يشبه رموزَنا في نصٍّ مكتوبٍ ليس منها، فلا يعود اسماً لأحد
         $text = (string) preg_replace(self::TOKEN, '[$1]', $text);
 
         $keys = self::PERSONAL . ($this->book === null ? '' : '|' . self::NAMED);
         $text = (string) preg_replace_callback('/"(?:' . $keys . ')"\s*:\s*"\K(?:[^"\\\\]|\\\\.)+(?=")/i', fn (array $m) => $this->token('T', $m[0], (string) (json_decode('"' . $m[0] . '"') ?? $m[0])), $text);
-        $text = self::put($text, array_map(fn (array $c) => [$c[1], strlen($c[0]), $this->token('T', $c[0], $c[0])], ContactDetails::in($text)));
+        $text = self::put($text, array_map(fn (array $c) => [$c[1], strlen($c[0]), $this->token('T', $c[0], $c[0])], Sensitivity::personal($text)));
         if ($this->book === null) return $text;
 
         // سطرٌ جديدٌ في JSON حرفان، فلا يلتصق ثانيهما بالكلمة بعده. الطولُ نفسُه فالمواضعُ هي هي
@@ -147,6 +154,12 @@ final class Minimiser
         }
 
         return self::put($text, $names);
+    }
+
+    /** حرفٌ عربيٌّ مكتوبٌ `\u0627` داخل JSON يُقرأ حرفاً، والمعنى واحد */
+    public static function plain(string $text): string
+    {
+        return (string) preg_replace_callback('/\\\\\\\\(*SKIP)(*F)|(?:\\\\u(?!00[0-7])[0-9a-f]{4})+/i', fn (array $m) => json_decode('"' . $m[0] . '"') ?? $m[0], mb_scrub($text, 'UTF-8'));
     }
 
     /** رمزُ هذا الاسم. وإن حمله سجلّان فلكلٍّ رمزُه حين يقول صفُّه أيُّهما هو */
@@ -235,7 +248,7 @@ final class Minimiser
      */
     private function each(mixed $v, \Closure $do, string $key = ''): mixed
     {
-        if (is_string($v)) return in_array($key, ['role', 'type', 'id', 'tool_call_id', 'name', 'finish_reason'], true) || str_starts_with($v, 'data:') ? $v : $do($v, $key);
+        if (is_string($v)) return in_array($key, self::NOT_TEXT, true) || str_starts_with($v, 'data:') ? $v : $do($v, $key);
         if (is_array($v)) foreach ($v as $k => $x) $v[$k] = $this->each($x, $do, (string) $k);
 
         return $v;

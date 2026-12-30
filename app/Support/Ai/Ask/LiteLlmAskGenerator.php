@@ -152,8 +152,7 @@ final class LiteLlmAskGenerator implements AskGenerator
             'max_calls'  => AskPolicy::MAX_GENERATION_CALLS,
             'feature'    => AiPurposes::ASK,
         ]);
-        // مُنادٍ لم يعلن درجةَ ما قرأه يُعامَل «مقيداً»
-        $this->gc->carrying((string) ($this->gov['sensitivity'] ?? Classification::RESTRICTED));
+        $this->gc->carrying($this->level());
 
         /*
          * **رحلةٌ مُغلَقةٌ عند فتحِها ليست «إعداداً ناقصاً».**
@@ -194,6 +193,12 @@ final class LiteLlmAskGenerator implements AskGenerator
         return $this->generate($messages, $defs);
     }
 
+    /** درجةُ ما قرأه السؤال كما أعلنها المُنادي، ومن لم يعلنها فقراءتُه «مقيدة» */
+    private function level(): string
+    {
+        return (string) ($this->gov['sensitivity'] ?? Classification::RESTRICTED);
+    }
+
     private static function jsonChars(array $v): int
     {
         return mb_strlen((string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -223,7 +228,7 @@ final class LiteLlmAskGenerator implements AskGenerator
      */
     private function generate(array $messages, array $toolDefs): array
     {
-        $res = $this->gc->call([
+        $res = $this->gc->carrying($this->level())->call([
             'messages'    => $messages,
             'tools'       => $toolDefs,
             'tool_choice' => 'auto',
@@ -242,7 +247,7 @@ final class LiteLlmAskGenerator implements AskGenerator
          */
         if (($out['kind'] ?? null) === 'answer' && $this->pairs === [] && ! $this->forced && $toolDefs !== []) {
             $this->forced = true;
-            $again = $this->gc->call([
+            $again = $this->gc->carrying($this->level())->call([
                 'messages'    => $messages,
                 'tools'       => $toolDefs,
                 'tool_choice' => 'required',

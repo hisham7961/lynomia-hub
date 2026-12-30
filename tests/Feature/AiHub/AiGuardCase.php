@@ -7,6 +7,7 @@ use App\Models\AiProfile;
 use App\Models\AiProvider;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Platform\FeatureRegistry;
 use App\Support\Platform\Settings;
@@ -84,9 +85,9 @@ abstract class AiGuardCase extends TestCase
         return GovernedCompletion::open($this->profile, $gov, ['feature' => $feature, 'max_calls' => $maxCalls, 'max_output' => 200, 'in_tokens' => 50]);
     }
 
-    /** @return array{ok: bool, code?: string} */
-    protected function say(GovernedCompletion $gc, string $text = 'لخّص'): array
+    /** نداءٌ يعلن درجةَ ما يحمله كما تفعل كلُّ ميزة. والافتراضُ «عام»، فتبقى درجةُ الميزة وحدَها @return array{ok: bool, code?: string} */
+    protected function say(GovernedCompletion $gc, string $text = 'لخّص', string $level = Classification::PUBLIC): array
     {
-        return $gc->call(['messages' => [['role' => 'user', 'content' => $text]]], mb_strlen($text));
+        return $gc->carrying($level)->call(['messages' => [['role' => 'user', 'content' => $text]]], mb_strlen($text));
     }
 }

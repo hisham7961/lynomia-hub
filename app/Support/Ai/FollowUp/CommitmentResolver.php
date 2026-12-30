@@ -5,6 +5,7 @@ namespace App\Support\Ai\FollowUp;
 use App\Models\AiCommitment;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -66,7 +67,7 @@ final class CommitmentResolver
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc->forCompany(AiGovernance::soleCompany($reports->pluck('company_id'))), self::SYSTEM, [
+            $res = FollowUp::call($gc->forCompany(AiGovernance::soleCompany($reports->pluck('company_id')))->carrying(Sensitivity::of('updates', 'workDate', 'done', 'doing', 'next')), self::SYSTEM, [
                 'commitments' => $list->map(fn ($c, $i) => ['k' => $i + 1, 'what' => FollowUp::clip($c->what, 200),
                     'said_on' => $c->said_on->toDateString()])->all(),
                 'reports' => $reports->map(fn ($r, $i) => array_filter(['n' => $i + 1, 'date' => substr((string) $r->work_date, 0, 10),

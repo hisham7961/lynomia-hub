@@ -70,6 +70,46 @@ class AiSensitivityMapTest extends TestCase
         foreach ((array) config('ai_sensitivity.tools') as $t => $l) $this->assertTrue(C::known($l), $t);
     }
 
+    /** خيارٌ في قائمةٍ يقول إن السجلَّ راتبُ أحدٍ أو إجازتُه: إمّا الوحدةُ عن أشخاصٍ، وإمّا مكتوبٌ في `raises`، وإمّا ممّا نُظر فيه هنا بسببه */
+    public function test_كلُّ_خيارٍ_عن_راتبٍ_أو_إجازةٍ_أو_مرضٍ_محسوم(): void
+    {
+        $seen = [
+            'budgets.cat = رواتب وأتعاب' => 'ميزانيةُ بندٍ لا راتبُ أحد',
+            'policies.cat = إجازات' => 'سياسةٌ عامة',
+            'requests.reqType = توظيف' => 'طلبُ وظيفةٍ لا موظف',
+            'kb.cat = تعليمات موظفين' => 'مقالةُ شرح',
+            'okrs.level = موظف' => 'مستوى الهدف',
+            'autos.trigger = موظف جديد' => 'محفّزُ أتمتة',
+            'deps.depType = موظف' => 'نوعُ ما يعتمد عليه',
+        ];
+        $people = preg_split('/\s+/', (string) config('ai_sensitivity.people'));
+        $open = $raised = [];
+        foreach (hub_modules() as $m => $def) {
+            foreach ($def['fields'] as $f) {
+                foreach ((array) ($f['options'] ?? []) as $o) {
+                    if (in_array($m, $people, true) || ! is_string($o) || ! preg_match('/راتب|رواتب|أجور|إجاز|(?<!م)مرض(?!ّ|ية)|مرضية|سلفة|مكافأة|إنذار|استقال|(?<!\p{L})موظف|توظيف/u', $o)) continue;
+                    if (Sensitivity::field($m, $f['key']) === C::RESTRICTED) continue;
+                    if (\Illuminate\Support\Str::contains($o, Sensitivity::raises($m)[$f['col'] ?? $f['key']] ?? [])) $raised[] = "$m.{$f['key']}";
+                    elseif (! isset($seen["$m.{$f['key']} = $o"])) $open[] = "$m.{$f['key']} = $o";
+                }
+            }
+        }
+        sort($raised);
+        $this->assertSame([], $open, 'أضف الحقلَ إلى raises في config/ai_sensitivity.php، أو اكتب هنا لماذا لا يخصّ شخصاً');
+        $this->assertSame(['approvals.type', 'fin.cat', 'recur.cat'], $raised);
+    }
+
+    /** ما في `numbers` لا يُعدّ ما فيه هاتفاً، فلا يُكتب فيه إلا اسمُ حقلِ مستندٍ قائم */
+    public function test_حقولُ_أرقام_المستندات_قائمةٌ_وليست_لشخص(): void
+    {
+        $keys = [];
+        foreach (hub_modules() as $m => $def) foreach ($def['fields'] as $f) $keys[$f['key']][] = Sensitivity::field($m, $f['key']);
+        foreach (preg_split('/\s+/', (string) config('ai_sensitivity.numbers')) as $k) {
+            $this->assertArrayHasKey($k, $keys, $k);
+            $this->assertNotContains(C::RESTRICTED, $keys[$k], $k . ': حقلٌ مقيدٌ لا يُعفى رقمُه');
+        }
+    }
+
     /** كلُّ اسم ميزةٍ يُمرَّر إلى `GovernedCompletion::authorize` في `app/` مكتوبٌ بدرجته */
     public function test_كلُّ_ميزةٍ_تنادي_نموذجاً_لها_درجة(): void
     {

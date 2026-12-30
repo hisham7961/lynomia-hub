@@ -7,6 +7,8 @@ use App\Support\Ai\Auditor\AiDetector;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\Auditor\Reports;
 use App\Support\Ai\Auditor\Text;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -78,7 +80,8 @@ final class ReportQuality extends AiDetector
                 $gc = $this->session();
                 if ($gc === null) return $out;
 
-                $res = AuditorAi::ask($gc->forCompany($batch[0]['r']->company_id), self::SYSTEM, array_map(fn ($c) =>
+                $gc->forCompany($batch[0]['r']->company_id)->carrying(Classification::highest(Sensitivity::of('updates', 'done', 'doing'), Sensitivity::of('tasks', 'title')));
+                $res = AuditorAi::ask($gc, self::SYSTEM, array_map(fn ($c) =>
                     ($c['task'] ? 'المهمّةُ المُسنَدة: «' . $c['task']->title . "»\n" : '')
                     . 'ما تمّ إنجازه: ' . $c['r']->done
                     . ($c['r']->doing ? "\nقيد العمل: " . $c['r']->doing : ''), $batch), 'items');

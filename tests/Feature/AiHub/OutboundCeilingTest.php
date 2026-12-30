@@ -97,7 +97,7 @@ class OutboundCeilingTest extends AiGuardCase
         $this->ceiling($this->first, C::CONFIDENTIAL);
 
         $gc = $this->trip('audit', 9);
-        foreach ([C::CONFIDENTIAL, C::RESTRICTED, C::INTERNAL, 'لا نعرفها'] as $level) $this->assertTrue($this->say($gc->carrying($level))['ok']);
+        foreach ([C::CONFIDENTIAL, C::RESTRICTED, C::INTERNAL, 'لا نعرفها'] as $level) $this->assertTrue($this->say($gc, level: $level)['ok']);
 
         $this->assertSame(['hub-first', 'hub-second', 'hub-first', 'hub-second'], array_column($this->sent, 'model'));
         $this->assertSame(1, DB::table('audits')->where('action', OutboundPolicy::REFUSED)->count(), 'قيدٌ واحدٌ للسبب نفسِه في الرحلة');
@@ -109,7 +109,7 @@ class OutboundCeilingTest extends AiGuardCase
         $this->ceiling($this->first, C::CONFIDENTIAL);
         $this->ceiling($this->second, C::CONFIDENTIAL);
 
-        $this->assertSame(AskFailures::ABOVE_CEILING, $this->say($this->trip('employee_performance')->carrying(C::PUBLIC))['code']);
+        $this->assertSame(AskFailures::ABOVE_CEILING, $this->say($this->trip('employee_performance'), level: C::PUBLIC)['code']);
         $this->assertSame([], $this->sent);
     }
 

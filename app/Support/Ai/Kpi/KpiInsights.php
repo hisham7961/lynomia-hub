@@ -8,6 +8,8 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Verify\Checks\CheckList;
@@ -94,7 +96,7 @@ final class KpiInsights
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc, self::SYSTEM, $payload);
+            $res = FollowUp::call($gc->carrying(self::level((array) $r['formula'])), self::SYSTEM, $payload);
             $parsed = $res['ok'] ? self::parse($res['json'], $r) : null;
             $notes = $parsed === null ? [] : CheckList::notes(implode("\n", [$parsed['explanation'], ...$parsed['actions'], $parsed['target']['why'] ?? '']), $payload + ['proposed' => $parsed['target']['value'] ?? null]);
             $row = ['hash' => $hash, 'updated_at' => now()];
@@ -111,7 +113,8 @@ final class KpiInsights
             $old
                 ? DB::table('kpi_insights')->where('id', $old->id)->update($row)
                 : DB::table('kpi_insights')->insert($row + ['id' => (string) Str::uuid(), 'kind' => 'kpi', 'kpi_id' => $r['id'], 'created_at' => now()]);
-            if (! $res['ok'] && ! in_array($res['code'], AuditorAi::ITEM_FAILURES, true)) return ['code' => (string) $res['code']] + $out;
+            // مؤشّرٌ فوق السقف يُسجَّل بسببه وحدَه، ويمضي ما بعده
+            if (! $res['ok'] && $gc->stopsBatch((string) $res['code'])) return ['code' => (string) $res['code']] + $out;
         }
 
         if (! $dry) $out['ideas'] = self::catalog($gc, $rows->all(), $force, $actor);
@@ -131,7 +134,8 @@ final class KpiInsights
             if (is_string($opened)) return 0;
             $gc = $opened;
         }
-        $res = FollowUp::call($gc, self::CATALOG_SYSTEM, ['existing' => array_map(fn ($r) => ['name' => $r['name'], 'formula' => $r['explain']], $rows),
+        // أسماءُ مؤشّراتٍ ومعادلاتُها نصّاً، بلا قيمة
+        $res = FollowUp::call($gc->carrying(Classification::INTERNAL), self::CATALOG_SYSTEM, ['existing' => array_map(fn ($r) => ['name' => $r['name'], 'formula' => $r['explain']], $rows),
             'modules' => $modules]);
         if (! $res['ok']) return 0;
 
@@ -158,8 +162,22 @@ final class KpiInsights
         if ($actor === null) $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
 
         return GovernedCompletion::open($profile, $gov, [
-            'feature' => AiPurposes::DIGEST, 'max_calls' => self::MAX_KPIS + 1, 'max_output' => 700, 'in_tokens' => 1500,
+            'feature' => AiPurposes::DIGEST, 'max_calls' => self::MAX_KPIS + 1, 'max_output' => 700, 'in_tokens' => 1500, 'unattended' => true,
         ]);
+    }
+
+    /** درجةُ المؤشّر درجةُ ما حُسب منه: متوسطُ الراتب راتب، وعددُ سجلّاتٍ بلا مرشّحٍ لا يقول شيئاً عن أحد */
+    private static function level(array $formula): string
+    {
+        $in = [Sensitivity::feature(self::FEATURE)];
+        foreach (($formula['combine'] ?? 'none') === 'none' ? ['a'] : ['a', 'b'] as $side) {
+            $m = is_array($formula[$side] ?? null) ? $formula[$side] : [];
+            $module = hub_str($m['module'] ?? '');
+            if (in_array(hub_str($m['agg'] ?? ''), ['sum', 'avg'], true)) $in[] = Sensitivity::field($module, hub_str($m['col'] ?? ''));
+            if (trim(hub_str($m['st'] ?? '')) !== '') $in[] = Sensitivity::field($module, (string) (hub_mod($module)['status'] ?? ''));
+        }
+
+        return Classification::highest(...$in);
     }
 
     /** سلسلةٌ أسبوعيّة (متوسّطُ كلِّ أسبوع) من النقاط اليوميّة — ثلاثَ عشرةَ نقطةً على الأكثر */

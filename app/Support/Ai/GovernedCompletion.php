@@ -37,6 +37,7 @@ use App\Support\Ai\Routing\AiRouting;
  *  · **رحلةٌ واحدةٌ عبر سلسلةِ الغرض** (`AiRouteRun`) — إعادةٌ واحتياطٌ وتهدئةُ مزوّد.
  *  · **ولا نومَ في مسارٍ متزامن** — مهلةٌ أطولُ من `MAX_SYNC_DELAY` تُحوَّل قراراً.
  *  · **ودرجةُ ما يُرسَل تحت سقف المزوّد** (`OutboundPolicy`) — وإلا يُختار غيرُه أو يُرفَض قبل الاتصال.
+ *    والدرجةُ تُقاس هنا لكلِّ ميزة (`grade`)، فلا تفلت منها ميزةٌ نسيت أن تعلن.
  *  · **والأسماءُ رموزٌ في الطريق إن طُلب ذلك** (`Minimiser`) — تعود في الردّ، فلا ترى ميزةٌ رمزاً.
  *
  * وما لا يعرفه هذا الصنفُ عمداً: **معنى الردّ**. يُعيد متنَ البوّابةِ كما هو
@@ -66,11 +67,17 @@ final class GovernedCompletion
     /** آخرُ منعٍ كان لشركةِ البندِ وحدَها؟ */
     private bool $companyOnly = false;
 
-    /** درجةُ ما يحمله النداءُ التالي. تبدأ بدرجة الميزة نفسِها */
+    /** درجةُ آخرِ نداء. تبدأ بدرجة الميزة نفسِها */
     private string $level;
+
+    /** ما أعلنه صاحبُ النداء التالي عمّا يحمله (`carrying`). و`null`: لم يُعلن */
+    private ?string $declared = null;
 
     /** رموزُ هذا الطلب، والرمزُ واحدٌ لصاحبه في خطواته كلِّها (C-014) */
     private ?Minimiser $names;
+
+    /** ورموزُ أرقامِ جولةٍ لا يحمل مزوّدٌ لها «مقيداً» */
+    private ?Minimiser $numbers = null;
 
     private function __construct(
         private AiRouteRun $run,
@@ -78,6 +85,7 @@ final class GovernedCompletion
         private int $maxCalls,
         private int $maxOutput,
         private string $feature,
+        private bool $unattended,
     ) {
         $this->baseCompany = $gov['company_id'] ?? null;
         $this->level = Sensitivity::feature($feature);
@@ -185,7 +193,8 @@ final class GovernedCompletion
      * **يفتح رحلةً واحدةً للطلبِ المنطقيِّ كلِّه.**
      *
      * @param  array  $gov   سياقُ `AiGovernance::context(...)` — أو `[]` في اختباراتِ عقدٍ بلا مستخدم
-     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float}  $opts
+     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float, unattended?: bool}  $opts
+     *         `unattended`: جولةٌ لا ينتظر جوابَها أحد (`grade`)
      */
     public static function open(AiProfile $profile, array $gov, array $opts): self
     {
@@ -199,7 +208,7 @@ final class GovernedCompletion
             'gate'       => self::gate($gov, Sensitivity::feature($feature)),
         ]);
 
-        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature);
+        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false));
     }
 
     /** الحاكمُ عند كلِّ نموذج: السياسةُ أوّلاً، ثم سقفُ المزوّد لدرجة ما يُرسَل (`AiRouteRun::refusal`) */
@@ -211,15 +220,50 @@ final class GovernedCompletion
     }
 
     /**
-     * **درجةُ ما يحمله النداءُ التالي** (C-013): درجةُ الميزة، أو ما هو أعلى إن حمل هذا الطلبُ بعينه أكثرَ منها.
-     * تعيينٌ لا تراكم: بندٌ أدنى بعد بندٍ مقيدٍ يعود إلى النموذج الأوّل.
+     * **درجةُ ما يحمله النداءُ التالي** (C-013): درجةُ ما قرأته الميزةُ لهذا النداء، بحقوله (`Sensitivity::of`).
+     * تعيينٌ لا تراكم، ولنداءٍ واحد: بندٌ أدنى بعد بندٍ مقيدٍ يعود إلى النموذج الأوّل، ولا يمرّ بندٌ بإعلان ما قبله.
      */
     public function carrying(string $level): self
     {
-        $level = Classification::highest(Sensitivity::feature($this->feature), $level);
-        if ($level !== $this->level) $this->run->regate(self::gate($this->gov, $this->level = $level));
+        $this->weigh($this->declared = $level);
 
         return $this;
+    }
+
+    private function weigh(string $level): void
+    {
+        $level = Classification::highest(Sensitivity::feature($this->feature), $level);
+        if ($level !== $this->level) $this->run->regate(self::gate($this->gov, $this->level = $level));
+    }
+
+    /**
+     * **البابُ الواحدُ لدرجة ما يخرج** (C-013): أعلى ثلاث، درجةُ الميزة وما أعلنه صاحبُ النداء وما في النصِّ نفسِه من رقمِ شخص.
+     * ومن لم يُعلن فنداؤه «مقيد»: النصُّ يُظهر هاتفاً ولا يُظهر أن 2375 راتب، فنسيانُ الإعلان رفضٌ يُرى لا إرسالٌ يُنسى.
+     *
+     * ويعيد من يُخفي الأرقامَ الشخصيةَ إن لزم إخفاؤها: لجولةٍ لا ينتظرها أحد، حين لا يحمل مزوّدٌ لها «مقيداً» ولا شيءَ يرفعها
+     * إليه غيرُ تلك الأرقام. تقريرٌ يوميٌّ فيه هاتفٌ واحدٌ لا يحبس تقاريرَ الفريق. والرقمُ يعود في الجواب، والتدقيقُ يقول ما جرى.
+     */
+    private function grade(mixed $texts): ?Minimiser
+    {
+        [$level, $this->declared] = [$this->declared ?? Classification::RESTRICTED, null];
+        if (! Sensitivity::anyPersonal($texts)) {
+            $this->weigh($level);
+
+            return null;
+        }
+        if (! $this->unattended || $this->names !== null || Classification::highest(Sensitivity::feature($this->feature), $level) === Classification::RESTRICTED
+            || $this->run->anyGoverned(self::gate($this->gov, Classification::RESTRICTED))) {
+            $this->weigh(Classification::RESTRICTED);
+
+            return null;
+        }
+        $this->weigh($level);
+        if ($this->numbers === null) {
+            hub_audit(OutboundPolicy::HID, AiProfile::MODULE, null, Sensitivity::FEATURES[$this->feature] ?? $this->feature, ['after' => ['feature' => $this->feature,
+                'why' => 'لا مزوّدَ لهذه الجولة يستقبل «مقيد»، فخرجت الهواتفُ والهوياتُ ونحوُها رموزاً، وعادت في الجواب']]);
+        }
+
+        return $this->numbers ??= Minimiser::ofNumbers();
     }
 
     /**
@@ -260,6 +304,8 @@ final class GovernedCompletion
     public function stopsBatch(string $code): bool
     {
         if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return false;
+        // بندٌ يحمل أكثرَ من ميزته، ودرجةُ الميزة نفسُها محمولة: ما بعده يمضي
+        if ($code === AskFailures::ABOVE_CEILING && $this->level !== ($own = Sensitivity::feature($this->feature)) && $this->run->anyGoverned(self::gate($this->gov, $own))) return false;
 
         return ! ($this->companyOnly && in_array($code, [AskFailures::POLICY_DENIED, AskFailures::ABOVE_CEILING, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED], true));
     }
@@ -284,10 +330,13 @@ final class GovernedCompletion
      */
     public function call(array $payload, int $inputChars): array
     {
-        if ($this->names === null) return $this->loop($payload, $inputChars, false);
-        $res = $this->loop($this->names->leaving($payload), $inputChars, false);
+        if ($this->names !== null) $payload = $this->names->leaving($payload);
+        $hide = $this->grade($payload['messages'] ?? []);
+        if ($hide !== null) $payload = $hide->leaving($payload);
+        $res = $this->loop($payload, $inputChars, false);
+        $back = $hide ?? $this->names;
 
-        return $res['ok'] ? ['data' => $this->names->returning($res['data'])] + $res : $res;
+        return $res['ok'] && $back !== null ? ['data' => $back->returning($res['data'])] + $res : $res;
     }
 
     /**
@@ -299,7 +348,10 @@ final class GovernedCompletion
      */
     public function embed(array $texts, int $inputChars): array
     {
-        return $this->loop(['input' => array_values($this->names?->blanked($texts) ?? $texts)], $inputChars, true);
+        $texts = $this->names?->blanked($texts) ?? $texts;
+        $texts = $this->grade($texts)?->blanked($texts) ?? $texts;
+
+        return $this->loop(['input' => array_values($texts)], $inputChars, true);
     }
 
     private function loop(array $payload, int $inputChars, bool $embed): array

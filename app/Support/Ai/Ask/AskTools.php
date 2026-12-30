@@ -3,6 +3,8 @@
 namespace App\Support\Ai\Ask;
 
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Support\Str;
 use App\Support\Platform\Redactor;
 
@@ -366,7 +368,7 @@ final class AskTools
 
         $truncated = $rows->count() > self::MAX_ROWS;
 
-        return self::ok('hub_list', $module,
+        return ['level' => self::askedBy($u, $module, $filters, $fields)] + self::ok('hub_list', $module,
             self::project($rows->take(self::MAX_ROWS), $fields), $truncated);
     }
 
@@ -418,8 +420,31 @@ final class AskTools
 
         $r = self::ok('hub_count', $module, []);
         $r['count'] = (int) $q->count();
+        $r['level'] = self::askedBy($u, $module, $filters, $fields);
 
         return $r;
+    }
+
+    /**
+     * درجةُ ما رُشِّح به (`Sensitivity`): «كم إجازةً لفلان؟» عددٌ يقول إجازتَه، و«من راتبُه فوق ألفين؟» قائمةُ أسماءٍ تقول الراتب.
+     * وفي وحدةٍ بعضُ سجلّاتها رواتبُ وإجازات يُسأل عمّا سُمّي بلا مقارنتِه: «راتبُ سالم فوق ثلاثة آلاف؟ صفر» جوابٌ عن راتبه أيضاً.
+     *
+     * @param  list<array{field:string, op:string, value:string}>  $filters
+     * @param  array<string, string>  $fields
+     */
+    private static function askedBy(mixed $u, string $module, array $filters, array $fields): string
+    {
+        $by = array_values(array_filter($filters, fn (array $f) => $f['field'] !== 'id'));
+        $level = Sensitivity::of($module, ...array_column($by, 'field'));
+        if (($raises = Sensitivity::raises($module)) === []) return $level;
+
+        $named = array_filter($filters, fn (array $f) => ! in_array($f['op'], ['gt', 'lt'], true) && ($f['field'] === 'id'
+            || isset($raises[$fields[$f['field']]]) || Classification::exceeds(Sensitivity::field($module, $f['field']), Classification::INTERNAL)));
+        $q = $named === [] ? null : self::scopedQuery($u, $module);
+        if ($q === null) return $level;
+        foreach ($named as $f) self::applyFilter($q, $fields[$f['field']], $f['op'], $f['value']);
+
+        return Sensitivity::raising($q, $module)->exists() ? Classification::RESTRICTED : $level;
     }
 
     // ── الداخل ─────────────────────────────────────────────────────────
