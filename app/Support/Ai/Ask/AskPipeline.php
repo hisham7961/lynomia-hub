@@ -164,7 +164,7 @@ final class AskPipeline
         }
 
         // ── المختصّون: كلماتُ السؤال تضيّق أدواتِه وسقفَ خطواته، ولا تزيد فيهما ──
-        $spec = AskSpecialists::for($q, $earlier, $opening?->about?->module);
+        $spec = AskSpecialists::for($q, $earlier, $opening?->about?->module, $opening?->typed === false);
         if ($sample !== null) {
             // بلا أدواتٍ لا يُقاس شيء: منعٌ حول النموذجِ لا خطأٌ منه
             if (! $verdict['tools']) return self::fail(AskFailures::POLICY_DENIED, $correlation, $started, $gen, ['profile' => (string) $profile->key]);
