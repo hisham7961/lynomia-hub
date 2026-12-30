@@ -144,8 +144,8 @@ class DutiesMobileGapsTest extends TestCase
         $this->assertSame([], array_values(array_filter(array_column(CeoBoard::governance(), 'label'), fn (string $x) => str_contains($x, 'متأخرة'))), 'لوحةُ المالك تعدّ متأخّراً ما حُجب موعدُه');
         $this->assertSame([], array_values(array_filter(ExpiryRadar::scan(true, $u), fn (array $i) => in_array($i['module'], ['compliance', 'obligations'], true))));
         $in = collect(Inbox::items($u))->whereIn('kind', ['compliance', 'obligation'])->pluck('why', 'title')->sortKeys()->all();
-        $this->assertSame(['ج ثبت' => 'لا يظهر لك: موعدُه محجوبٌ عنك', 'د فات' => 'لا يظهر لك: موعدُه محجوبٌ عنك'], $in);
-        // وما ثبت بدليله لا يعود مستحقّاً في الشاشة القانونيّة لأنّ دوريّتَه محجوبة: حُكم به ولم يُقل
+        // وما ثبت بدليله لا يعود مطلوباً منه ولا مستحقّاً في الشاشة القانونيّة لأنّ دوريّتَه محجوبة: حُكم به ولم يُقل
+        $this->assertSame(['د فات' => 'لا يظهر لك: موعدُه محجوبٌ عنك'], $in);
         $legal = $this->get(route('legal'))->assertOk();
         $this->assertSame([1, [$late->id]], [$legal->viewData('obligationsN'), $legal->viewData('obligations')->pluck('id')->all()]);
     }

@@ -103,9 +103,9 @@ final class DutyBook
      *
      * @return list<string>
      */
-    public static function settled(string $module, ?User $u): array
+    public static function settled(string $module, ?User $u, ?string $owner = null): array
     {
-        return array_keys(array_filter(self::verdicts($module, self::within($module, $u)), fn (array $d) => in_array($d['state'], [DutyJudge::OK, DutyJudge::CLOSED], true)));
+        return array_keys(array_filter(self::verdicts($module, self::within($module, $u, $owner)), fn (array $d) => in_array($d['state'], [DutyJudge::OK, DutyJudge::CLOSED], true)));
     }
 
     /** @return \Illuminate\Support\Collection<int, object> */
