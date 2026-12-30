@@ -123,6 +123,9 @@ abstract class TestCase extends BaseTestCase
         $this->hubSetting('security.stepup_credentials', '0');
         $this->hubSetting('security.stepup_ops', '0');       // v2.399 — اختباراتُه تفعّله صراحةً
         $this->hubSetting('ops.watchdog', '0');              // مفتاحُ الرجل الميّت — اختباراتُه تفعّله صراحةً
+        // و«طلبٌ بطيء»: جهازٌ مزدحمٌ يجاوز الثانيةَ فيُكتب عطلٌ ويُشعَر المالكُ ويزيد الاستعلام، فيسقط اختبارٌ ليس عن
+        // الوقت. اختباراتُه تضبط عتبتَها.
+        $this->hubSetting('ops.slow_ms', '600000');
         $modules = array_keys(config('hub.modules'));
         $full = collect($modules)->mapWithKeys(fn ($m) => [$m => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1]])->all();
         $edit = collect($modules)->mapWithKeys(fn ($m) => [$m => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 0]])->all();
