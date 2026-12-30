@@ -43,7 +43,7 @@ final class ProductClasses
     /** @param Collection<int, OdooCompany> $sources */
     private static function of(Collection $sources, string $none): array
     {
-        $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => null, 'limits' => Settings::abc(), 'classes' => [], 'entries' => []];
+        $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => null, 'limits' => CommerceSettings::abc(), 'classes' => [], 'entries' => []];
         $no = fn (string $code, ?string $more = null) => ['state' => $code, 'reason' => Unavailable::text($code, $more)] + $empty;
         $coverage = Coverage::of($sources, ['orders'], $none);
         if (! $coverage->isOk()) return $no($coverage->state);

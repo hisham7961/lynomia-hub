@@ -3,7 +3,7 @@
 namespace App\Support\Metrics\Commerce;
 
 /** حدودُ هذا المجلّد من إعدادات المنشأة. القيمةُ المكتوبةُ خطأً تعود إلى الافتراض، والشاشةُ تعرض ما استُعمل فعلاً. */
-final class Settings
+final class CommerceSettings
 {
     /** أربعةُ حدودٍ صاعدةٌ لكلٍّ: حداثةٌ بالأيّام، وعددُ أوامر، ومبالغُ بعملة Hub الأساس @return array{days: list<string>, orders: list<string>, amounts: list<string>} */
     public static function rfm(): array

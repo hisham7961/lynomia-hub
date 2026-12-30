@@ -64,7 +64,7 @@ final class StockBook
         $this->stock = Coverage::of($sources, ['stock'], $none);
         $this->sales = Coverage::of($sources, ['orders'], $none);
         $this->purchases = Coverage::of($buying, ['purchases'], $noBuying);
-        $this->policy = ['lead' => Settings::leadDays(), 'safety' => Settings::safetyDays(), 'order' => Settings::orderDays()];
+        $this->policy = ['lead' => CommerceSettings::leadDays(), 'safety' => CommerceSettings::safetyDays(), 'order' => CommerceSettings::orderDays()];
     }
 
     public static function forReader(?User $u, string $companyId): self

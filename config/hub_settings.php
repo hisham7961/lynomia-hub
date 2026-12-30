@@ -1674,7 +1674,7 @@ return [
                 'def'    => '30,60,120,240',
                 'default'     => '30,60,120,240',
                 'effect' => 'أربعةُ أعدادٍ صاعدةٌ بينها فاصلة. من كان آخرُ أمره ضمن الأوّل درجتُه ٥، ومن تجاوز الرابعَ درجتُه ١. تُقرأ بها الشرائحُ في شاشة «عملاؤنا ومن نخسره»، والحدودُ معروضةٌ فيها.',
-                'where'  => 'Commerce\Settings::rfm ← CustomerBook::segments',
+                'where'  => 'CommerceSettings::rfm ← CustomerBook::segments',
                 'risk'   => 'قيمٌ غيرُ صاعدةٍ أو ناقصةٌ تُهمل ويُستعمل الافتراض.',
             ],
             'commerce.rfm_orders' => [
@@ -1683,7 +1683,7 @@ return [
                 'def'    => '1,2,4,8',
                 'default'     => '1,2,4,8',
                 'effect' => 'أربعةُ أعدادٍ صاعدة لأوامر السنة. ما زاد على الرابع درجتُه ٥، وما لم يزد على الأوّل درجتُه ١. تُقرأ بها الشرائحُ في شاشة «عملاؤنا ومن نخسره».',
-                'where'  => 'Commerce\Settings::rfm ← CustomerBook::segments',
+                'where'  => 'CommerceSettings::rfm ← CustomerBook::segments',
                 'risk'   => 'حدودٌ عاليةٌ على نشاطٍ قليلِ الأوامر تُنزل كلَّ العملاء إلى شرائحَ خاملة.',
             ],
             'commerce.rfm_amounts' => [
@@ -1692,7 +1692,7 @@ return [
                 'def'    => '1000,5000,20000,50000',
                 'default'     => '1000,5000,20000,50000',
                 'effect' => 'أربعةُ مبالغَ صاعدةٌ بعملة Hub الأساس لمبيعات السنة قبل الضريبة. وتُحوَّل إلى عملة الشركة بسعر آخر يوم. تُقرأ بها الشرائحُ في شاشة «عملاؤنا ومن نخسره».',
-                'where'  => 'Commerce\Settings::rfm ← CustomerBook::segments',
+                'where'  => 'CommerceSettings::rfm ← CustomerBook::segments',
                 'risk'   => 'بلا سعرِ صرفٍ إلى عملة الشركة لا تُصنَّف شرائحُها.',
             ],
             'commerce.abc_a' => [
@@ -1701,7 +1701,7 @@ return [
                 'def'    => '80',
                 'default'     => 80,
                 'effect' => 'الأصنافُ الأعلى مبيعاً التي تصنع هذه النسبةَ من مبيعات السنة هي الفئة أ. وبها يُعرف العميلُ المهمّ أيضاً: من عملاء الفئة أ.',
-                'where'  => 'Commerce\Settings::abc ← ProductClasses · CustomerBook::lapsed',
+                'where'  => 'CommerceSettings::abc ← ProductClasses · CustomerBook::lapsed',
                 'risk'   => 'رفعُها يوسّع الفئةَ أ فيكثر ما يُنبَّه عليه من عملاءَ توقّفوا.',
             ],
             'commerce.abc_b' => [
@@ -1710,7 +1710,7 @@ return [
                 'def'    => '15',
                 'default'     => 15,
                 'effect' => 'ما يلي الفئةَ أ حتى هذه النسبة هو الفئة ب، والباقي ج.',
-                'where'  => 'Commerce\Settings::abc ← ProductClasses',
+                'where'  => 'CommerceSettings::abc ← ProductClasses',
                 'risk'   => 'لا تتجاوز مع الفئة أ مئةً: ما زاد يُقصّ.',
             ],
             'commerce.lead_days' => [
@@ -1719,7 +1719,7 @@ return [
                 'def'    => 'فارغ: مجهولة',
                 'default'     => '',
                 'effect' => 'تُستعمل للصنف الذي ليس له ولا لمورّده الأخير ثلاثةُ أوامرِ شراءٍ وصلت كاملة. فارغةً يبقى الصنفُ بلا اقتراحِ كميّة، والشاشةُ تقول لماذا.',
-                'where'  => 'Commerce\Settings::leadDays ← StockBook::leads',
+                'where'  => 'CommerceSettings::leadDays ← StockBook::leads',
                 'risk'   => 'مهلةٌ أقصرُ من الواقع تؤخّر الاقتراحَ والتنبيهَ حتى ينفد الصنف.',
             ],
             'commerce.safety_days' => [
@@ -1728,7 +1728,7 @@ return [
                 'def'    => '7',
                 'default'     => 7,
                 'effect' => 'أيّامُ بيعٍ تُضاف فوق مهلة التوريد قبل أن يُقال «حان طلبُه».',
-                'where'  => 'Commerce\Settings::safetyDays ← StockBook::suggest',
+                'where'  => 'CommerceSettings::safetyDays ← StockBook::suggest',
                 'risk'   => 'صفرٌ يعني الطلبَ في آخر لحظة.',
             ],
             'commerce.order_days' => [
@@ -1737,7 +1737,7 @@ return [
                 'def'    => '30',
                 'default'     => 30,
                 'effect' => 'الكميّةُ المقترحةُ تكفي مهلةَ التوريد والاحتياطَ وهذه المدّة، بعد طرح المتاح وما طُلب ولم يصل.',
-                'where'  => 'Commerce\Settings::orderDays ← StockBook::suggest',
+                'where'  => 'CommerceSettings::orderDays ← StockBook::suggest',
                 'risk'   => 'مدّةٌ طويلةٌ تقترح كميّاتٍ أكبر، ولا يُنشأ بها أمرُ شراء.',
             ],
             'custody.ai_insights' => [

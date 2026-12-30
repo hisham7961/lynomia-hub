@@ -99,7 +99,7 @@ final class CustomerBook
         if ($this->facts === null || $base === null) return $no(Unavailable::CURRENCY_UNKNOWN);
         if (($range = $this->coverage->window(self::YEAR)) === null) return ['total' => Money::zero($this->currency)->toString()] + $empty;
 
-        $cuts = Settings::rfm();
+        $cuts = CommerceSettings::rfm();
         try {
             $limits = array_map(fn (string $c) => $this->converter->convert(Money::of($c, $base), (string) $this->currency, $range->to())->amount, $cuts['amounts']);
         } catch (MissingExchangeRateException $e) {
@@ -170,7 +170,7 @@ final class CustomerBook
         $amounts = $this->amounts($range);
         if (is_string($amounts)) return $no(Unavailable::MISSING_EXCHANGE_RATE, $amounts);
         unset($amounts[SalesFacts::NONE]);
-        $abc = AbcRanking::of($amounts, (string) $this->currency, Settings::abc())->entries;
+        $abc = AbcRanking::of($amounts, (string) $this->currency, CommerceSettings::abc())->entries;
         $rows = [];
         foreach ($quiet as $key => $a) {
             $gap = BigDecimal::of(self::between($a['first'], $a['last']))->dividedBy($a['visits'] - 1, 4, RoundingMode::HalfUp);
