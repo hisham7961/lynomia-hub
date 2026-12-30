@@ -169,3 +169,6 @@ Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(
 Schedule::command('hub:fabric-clear')->dailyAt('03:52')->withoutOverlapping(60)
     ->when(fn () => \App\Support\Fabric\Keep\Clearing::due() !== [])
     ->onFailure(fn () => hub_schedule_failed('hub:fabric-clear', 'QUEUE', 'ERROR'));
+// قراءةُ مصادر الشركات (`Connect\Runs\Shift`): شرائحُ بإيجارٍ ومؤشّر، ولا شريحةَ بعد الثانية ٣٥. وبلا شركةٍ مفعَّلةٍ ينبض فقط
+Schedule::command('hub:connect')->everyMinute()->withoutOverlapping(10)
+    ->onFailure(fn () => hub_schedule_failed('hub:connect', 'QUEUE', 'ERROR'));

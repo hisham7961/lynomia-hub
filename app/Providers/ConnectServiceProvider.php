@@ -17,8 +17,10 @@ use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Manifest\ShippedManifests;
 use App\Support\Connect\Reading\NumbersOfParcels;
 use App\Support\Connect\Reading\Reader;
+use App\Support\Connect\Runs\Coverage;
 use App\Support\Connect\Runs\MayRead;
 use App\Support\Connect\Way\Gate;
+use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -92,6 +94,7 @@ class ConnectServiceProvider extends ServiceProvider
         $this->app->bind(KnowsTheNumbers::class, NumbersOfParcels::class);
         $this->app->bind(SaysWhetherToRead::class, MayRead::class);
         $this->app->bind(SaysWhetherItMayCost::class, Spending::class);
+        $this->app->scoped(TellsHowFarASourceGoes::class, Coverage::class);
         $this->app->bind(ShippedManifests::class, static fn (): ShippedManifests => new ShippedManifests(resource_path('connect')));
         $this->app->tag(ShippedManifests::class, Manifests::TAG);
         $this->app->scoped(Manifests::class, static fn (Application $app): Manifests => new Manifests($app->tagged(Manifests::TAG)));

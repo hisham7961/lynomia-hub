@@ -13,10 +13,19 @@ use App\Models\Connect\ConnectStorage;
 use App\Models\Connect\ConnectStream;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Registry\Connector;
+use App\Support\Connect\Runs\AccountState;
+use App\Support\Connect\Runs\Gone;
+use App\Support\Connect\Runs\Health;
+use App\Support\Connect\Runs\MayRead;
+use App\Support\Connect\Runs\RunDesk;
+use App\Support\Connect\Runs\RunRefused;
 use App\Support\Connect\Said;
+use App\Support\Fabric\Contracts\Covered;
 use App\Support\Fabric\Contracts\Taking;
+use App\Support\Security\AddressRefused;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
+use ReflectionMethod;
 use Tests\TestCase;
 
 /**
@@ -69,6 +78,62 @@ class EveryWordIsSaidInArabicTest extends TestCase
         }
     }
 
+    /** ما يُطلب من القراءة ولا يكون: رمزُه جملةٌ وحدَها، أو جملةٌ فيها يومٌ أو إيقاع */
+    #[Test]
+    public function whatever_a_person_asks_of_a_reading_and_does_not_get_is_said(): void
+    {
+        $codes = [];
+        foreach (self::files('Runs') as $file) $codes = [...$codes, ...self::toldBy($file, ['RunRefused'])];
+        // يقوله السببُ الذي معه، وأسماءُ ما في الجملة ليست رموزاً
+        $codes = array_values(array_diff(array_unique($codes), ['not_now', 'why', 'day', 'minutes', 'kind', 'none', 'source_of_no_company']));
+        self::assertGreaterThan(8, count($codes));
+        foreach ($codes as $code) self::assertTrue(Said::has('problems', $code) || Said::has('asked', $code), "لا جملةَ للرمز {$code}");
+        foreach (['before_its_history' => ['day' => '2026-03-21'], 'too_often' => ['minutes' => 10], 'too_seldom' => ['minutes' => 44_640]] as $code => $with) {
+            self::assertDoesNotMatchRegularExpression('/:\w|[a-z]/', (new RunRefused($code, $with))->getMessage());
+        }
+        self::assertSame(Said::why('source_of_no_company'), (new RunRefused('not_now', ['why' => 'source_of_no_company']))->getMessage());
+    }
+
+    /** لماذا تقف قراءةٌ أو تنقص: من يحملها، ومن يوقفها، وما يقوله من يسأل المزوّد */
+    #[Test]
+    public function whatever_halts_a_reading_or_ends_it_is_said(): void
+    {
+        $codes = [Gone::NOT_BELIEVED, Gone::NOT_KNOWN, RunDesk::BY_A_PERSON, MayRead::OFF, MayRead::STOPPED, 'brought_by_hand', 'source_of_no_company', 'source_held_back', 'its_holder_does_not_read', 'numbers_not_there', 'costs_without_a_price',
+            ...array_map(static fn (string $state): string => "state_{$state}", array_values(array_diff(ConnectAccount::STATES, [ConnectAccount::ACTIVE])))];
+        foreach (self::files('*') as $file) {
+            $codes = [...$codes, ...self::toldBy($file, ['over', 'halt'])];
+            // ما لم نسأله نحن يصير وحدَه سببَ وقوف القراءة. وما عداه يُحفظ بجانب سببه الأعمّ
+            preg_match_all("/Refused::NOT_ASKED, '([a-z][a-z_]+[a-z])'/", (string) file_get_contents($file), $found);
+            $codes = [...$codes, ...$found[1]];
+        }
+        // أوّلُ كلمةٍ يُكمَل من حال الحساب ليس رمزاً
+        $codes = array_values(array_diff(array_unique($codes), ['why', 'state_']));
+        self::assertGreaterThan(40, count($codes));
+        foreach ([...$codes, ...self::constantsOf(Refused::class), ...array_filter(self::constantsOf(AddressRefused::class), static fn (string $one): bool => $one !== AddressRefused::DOES_NOT_RESOLVE)] as $code) {
+            if (Said::why($code) === Said::why('a_code_nobody_wrote')) $without[] = $code;
+        }
+        self::assertSame([], $without ?? [], 'أسبابٌ بلا جملة');
+        // والأدقُّ يتكلّم قبل الأعمّ
+        self::assertSame(Said::why('page_repeats'), Said::why(Refused::NOT_AN_ANSWER, 'page_repeats'));
+        self::assertSame(Said::why(Refused::NOT_AN_ANSWER), Said::why(Refused::NOT_AN_ANSWER, 'a_code_nobody_wrote'));
+    }
+
+    /** كيف حالُ حساب، ولماذا، والخطوةُ التالية: تُقرأ من حيث تُستنتج */
+    #[Test]
+    public function how_an_account_is_and_what_comes_next_is_said(): void
+    {
+        foreach (AccountState::STATES as $code) self::assertSaid('health', $code);
+        foreach (Covered::STATES as $code) self::assertSaid('covered', $code);
+        foreach (AccountState::OF_THE_ACCOUNT as $code) self::assertSaid('next', $code);
+
+        $concluded = new ReflectionMethod(Health::class, 'concluded');
+        $its = implode('', array_slice(file((string) $concluded->getFileName()) ?: [], $concluded->getStartLine() - 1, $concluded->getEndLine() - $concluded->getStartLine() + 1));
+        preg_match_all("/'([a-z][a-z_]+[a-z])'(?!\])/", $its, $found);
+        $codes = array_values(array_unique($found[1]));
+        self::assertGreaterThan(15, count($codes));
+        foreach ($codes as $code) self::assertTrue(Said::has('why', $code) || Said::has('next', $code), "لا جملةَ للرمز {$code}");
+    }
+
     #[Test]
     public function every_sentence_is_arabic_and_stands_in_one_place(): void
     {
@@ -82,6 +147,12 @@ class EveryWordIsSaidInArabicTest extends TestCase
         self::assertSame(Said::all()['why']['other'], Said::why('a_code_nobody_wrote'));
         self::assertSame(['', 'shop'], [Said::why(null), Said::field('setting_unfit:shop')]);
         self::assertSame(Said::all()['problems']['setting_unfit'], Said::problem('setting_unfit:shop'));
+    }
+
+    /** @return list<string> */
+    private static function files(string $folder): array
+    {
+        return [...glob(app_path("Support/Connect/{$folder}/*.php")) ?: [], ...($folder === '*' ? glob(app_path('Support/Connect/*/*/*.php')) ?: [] : [])];
     }
 
     private static function assertSaid(string $group, string $code): void
