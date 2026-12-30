@@ -1402,6 +1402,8 @@ class ModuleController extends Controller
 
             // حقل مخفي أو قراءة فقط لدور المستخدم: لا يُكتب أبداً (حتى لو حُقن في الطلب)
             if (hub_field_mode(auth()->user(), (string) ($def['key'] ?? ''), $k) !== '') continue;
+            // ومسارُ طلبٍ متتابعٍ ليس له: ما لم يُرسله يبقى، وما أرسله مخالفاً يردّه النموذجُ بسببه
+            if (! $r->has($k) && \App\Support\Platform\Approvals\ApprovalChain::fixed((string) ($def['key'] ?? ''), $f, $m)) continue;
 
             if (in_array($t, ['file', 'img'], true)) {
                 if ($r->hasFile($k)) {

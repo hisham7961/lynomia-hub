@@ -114,26 +114,34 @@ class Inbox
         if (! Schema::hasTable('approvals') || ! hub_can($u, 'approvals', 'v')) return [];
 
         return \App\Support\Platform\TwoPeople::exclude(hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals', $u), $u)
-            ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $u->id))
+            ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $u->id, hub_is_owner($u)))
             ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
             ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalLife::alive($q))
             ->orderByRaw('due IS NULL, due')->limit(40)
-            ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id', 'version']
-                + (\App\Support\Platform\SchemaCache::hasColumn('approvals', 'payload_digest') ? [9 => 'payload_digest'] : []))
+            ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id', 'version',
+                ...array_filter(['payload_digest', 'turn_id'], fn (string $c) => \App\Support\Platform\SchemaCache::hasColumn('approvals', $c))])
             ->map(fn ($a) => [
                 'kind' => 'approval', 'icon' => '🔏', 'label' => 'موافقة',
                 'title' => $a->title, 'due' => $a->due,
                 'why' => trim(($a->type ?: 'طلب اعتماد')
                     . ($a->amount ? ' · ' . number_format((float) $a->amount, 0) . ' ' . $a->currency : '')
-                    . ($a->mod ? ' · افتحه لترى ما سيتغيّر' : '')),
+                    . ($a->mod ? ' · افتحه لترى ما سيتغيّر' : '')
+                    . (self::anothers($a, $u) ? ' · الدورُ عند من لا يستطيع الحسمَ الآن، فافتحه لتأخذ خطوتَه' : '')),
                 'url' => route('m.show', ['approvals', $a->id]),
                 // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات —
-                // إلا العمليةَ المحمية: تُنفَّذ باعتمادها، والصندوقُ لا يعرض ما ستغيّره (كما في مركز الإشعارات)
-                'act' => ! $a->mod && (hub_flag($u, 'approve') || hub_is_owner($u))
+                // إلا العمليةَ المحمية: تُنفَّذ باعتمادها، والصندوقُ لا يعرض ما ستغيّره (كما في مركز الإشعارات)،
+                // وإلا خطوةَ غيره: يأخذها المالكُ من صفحتها بعد أن يرى لمن هي
+                'act' => ! $a->mod && ! self::anothers($a, $u) && (hub_flag($u, 'approve') || hub_is_owner($u))
                     ? ['ok' => route('approvals.approve', $a->id), 'no' => route('approvals.reject', $a->id),
                        'seen' => $a->version, 'digest' => $a->payload_digest ?? null]
                     : null,
             ])->all();
+    }
+
+    /** أالدورُ في هذا الطلب المتتابع عند غير القارئ؟ */
+    private static function anothers(object $a, $u): bool
+    {
+        return ($a->turn_id ?? null) !== null && (string) $a->turn_id !== (string) $u->id;
     }
 
     /** توقيعاتٌ أرسلتُها ولم تُوقَّع — انتظارٌ يخصّني أنا لا الموقِّع */

@@ -11,7 +11,7 @@
     <p class="sub">أُغلق بلا قرار{{ $row->closed_at ? ' في ' . $row->closed_at->format('Y-m-d H:i') : '' }}.@if (filled($row->closed_note)) <b>السبب:</b> {{ $row->closed_note }}@endif
         @if ($row->superseded_by)<a class="lnk" href="{{ route('m.show', ['approvals', $row->superseded_by]) }}">افتح الطلب الأحدث</a>@endif</p>
 @elseif ($row->decided_digest && $row->decided_digest !== \App\Support\Platform\Approvals\ApprovalContent::digest($row))
-    <p class="sub"><b>تغيّر محتوى هذا الطلب بعد قراره.</b> القرارُ على ما كان قبل التغيير.</p>
+    <p class="sub"><b>تغيّر محتوى هذا الطلب بعد قراره</b>، في بياناته أو مرفقاته. القرارُ على ما كان قبل التغيير.</p>
 @endif
 @if ($pending && $alMine && ! $gone)
     <form method="POST" action="{{ route('approvals.withdraw', $row->id) }}" data-confirm="سحب الطلب؟ لن يُحسم ولن يُنفَّذ." style="margin-top:14px">

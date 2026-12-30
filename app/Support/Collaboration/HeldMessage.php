@@ -14,8 +14,9 @@ use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **رسالةٌ أُجّلت إلى نهاية الهدوء**: يُسأل عند الإفراج عنها هل بقي سببُها وحقُّ صاحبها فيها. وما زال
- * سببُه لا يُرسل ويُقال لماذا، والجرسُ يحمله كما هو.
+ * **رسالةٌ أُجّلت إلى نهاية الهدوء**: يُسأل عند الإفراج عنها هل بقي سببُها، وتُرسل بالشرط الذي تُرسل به نهاراً:
+ * ما يحمل نصَّه يُسأل عن حقِّ صاحبه فيه، وما يحمل عنوانَ نوعه ورابطَه وحدهما (الدفعُ، وما طلبه صاحبُه على تلجرامه
+ * أو بريده) يُسأل عن قناته المختارة. وما زال سببُه لا يُرسل ويُقال لماذا، والجرسُ يحمله كما هو.
  */
 final class HeldMessage
 {
@@ -28,9 +29,11 @@ final class HeldMessage
         $u = $to === null ? null : User::with('role')->find($to);
         if ($to !== null && ($u === null || ! $u->isActive())) return 'حسابُ صاحبها غيرُ نشط';
         if ($n !== null && $u !== null) {
-            if ($m->channel !== 'push' && $m->isPersonal() && ($shut = NotificationChannels::closed($u, (string) $m->channel)) !== null) return $shut;
+            $bare = $m->channel === 'push' || $m->isPersonal();
+            if ($bare && ! NotificationChannels::wants($u, $n->kind, (string) $m->channel)) return 'أطفأ صاحبُها هذه القناة لهذا النوع';
+            if ($m->channel !== 'push' && $bare && ($shut = NotificationChannels::closed($u, (string) $m->channel)) !== null) return $shut;
             if ($n->read) return 'قرأها صاحبُها في الجرس';
-            if (hub_notification_text($u, $n) !== (string) $n->text) return 'لم يعد لصاحبها أن يراها';
+            if (! $bare && hub_notification_text($u, $n) !== (string) $n->text) return 'لم يعد لصاحبها أن يراها';
             if (($why = self::gone($n)) !== null) return $why;
         }
 

@@ -68,8 +68,9 @@ class MobileWorkController extends V1Controller
 
         if ($r->boolean('mine')) {
             $page = ApprovalLife::mine($u)->paginate($per);
+            $at = ApprovalChain::standings($page->items());
 
-            return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a))->all(), ['status' => 'معلّق', 'mine' => true]);
+            return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a) + ['waiting_on' => $at[(string) $a->id] ?? null])->all(), ['status' => 'معلّق', 'mine' => true]);
         }
 
         // غيرُ المعتمِد: طابورٌ فارغٌ **بنفس مغلَّف القائمة** (`data` مصفوفةٌ دائماً) —
@@ -654,7 +655,7 @@ class MobileWorkController extends V1Controller
                 : null,
             'record_version' => data_get($a->meta, 'ver'),
             'created_at'     => $a->created_at?->toIso8601String(),
-            'expires_at'     => $a->expires_at?->toIso8601String(),
+            'expires_at'     => ApprovalLife::deadline($a)?->toIso8601String(),
         ];
     }
 

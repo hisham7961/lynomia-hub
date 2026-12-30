@@ -4,6 +4,7 @@ namespace Tests\Feature\Platform;
 
 use App\Models\Approval;
 use App\Models\ApprovalEvent;
+use App\Models\Attachment;
 use App\Models\AuditEntry;
 use App\Models\ContractSigner;
 use App\Models\HubNotification;
@@ -268,6 +269,109 @@ class ApprovalChainTest extends TestCase
         $this->assertSame([$this->last->id, $before], [$ap->fresh()->turn_id, $this->actions($ap)]);
     }
 
+    /** عضوٌ لاحقٌ كان يحذف من قبله ثم يعتمد وحدَه: مسارُ المتتابع لصاحب الطلب ولمالك النظام، من كلِّ باب */
+    public function test_only_the_author_and_the_owner_change_the_route_of_an_ordered_request(): void
+    {
+        $this->ordered();
+        $ap = $this->chained();
+        $route = [$this->first->id, $this->second->id, $this->last->id];
+        $form = ['title' => $ap->title, 'type' => $ap->type, 'amount' => '1500', 'currency' => 'د.ك', 'reason' => $ap->reason];
+        $say = 'مسارُ طلبٍ يمرّ بالترتيب يغيّره صاحبُه أو مالكُ النظام';
+        $kept = function (string $door) use ($ap, $route): void {
+            $a = $ap->fresh();
+            $this->assertSame([$route, 1, $this->first->id, (string) $this->last->id], [ApprovalChain::steps($a), ApprovalChain::step($a), $a->turn_id, (string) $a->approver_id], $door);
+        };
+
+        // الويب: حذفُ من قبله، وتبديلُ «الموافق المطلوب» بنفسه
+        $web = fn (User $u, array $more) => $this->actingAs($u)->put(route('m.update', ['approvals', $ap->id]), $more + $form + ['_version' => $ap->fresh()->version]);
+        $web($this->second, ['approverId' => $this->last->id, 'chain' => [$this->second->id]])->assertSessionHasErrors('chain');
+        $this->assertStringContainsString($say, session('errors')->first('chain'));
+        $web($this->last, ['approverId' => $this->last->id, 'chain' => ['']])->assertSessionHasErrors('chain');
+        $kept('الويب');
+        // وما لم يُرسله النموذجُ لا يُفرَّغ: يعدّل غيرَ المسار ويبقى المسارُ كما هو
+        $web($this->second, ['reason' => 'سببٌ أوضح'])->assertSessionHasNoErrors();
+        $this->assertSame('سببٌ أوضح', $ap->fresh()->reason);
+        $kept('الويب بلا الحقلين');
+        $page = (string) $this->get(route('m.edit', ['approvals', $ap->id]))->assertOk()->getContent();
+        $this->assertStringNotContainsString('name="chain[]"', $page);
+        $this->assertStringNotContainsString('name="approverId"', $page);
+        $this->assertStringContainsString('يغيّره صاحبُ الطلب أو مالكُ النظام', $page);
+
+        // مفتاحُ التكامل والجوال، والاستبدالُ الكاملُ بلا الحقلين لا يفرّغهما
+        $key = ['Authorization' => 'Bearer ' . $this->apiToken($this->second)];
+        $this->app['auth']->forgetGuards();
+        $this->patchJson('/api/v1/approvals/' . $ap->id, ['chain' => [$this->second->id]], $key)->assertStatus(422);
+        $this->putJson('/api/v1/approvals/' . $ap->id, $form, $key)->assertOk();
+        $phone = $this->bearer($this->mobileLogin($this->second, (string) Str::uuid())['access_token']);
+        $this->app['auth']->forgetGuards();
+        $this->patchJson('/api/mobile/v1/approvals/' . $ap->id, ['approverId' => $this->second->id], $phone)->assertStatus(422)
+            ->assertJsonPath('errors.chain.0', fn ($x) => str_contains((string) $x, $say));
+        $kept('المفتاح والجوال');
+
+        // واستعادةُ نسخةٍ كان المسارُ فيها غيرَه
+        $this->actingAs($this->employee);
+        $ap->fresh()->update(['chain' => [$this->second->id, $this->first->id]]);
+        $was = (int) $ap->fresh()->version - 1;
+        $this->assertSame($this->second->id, $ap->fresh()->turn_id, 'وصاحبُه يغيّره');
+        $this->actingAs($this->last)->post(route('m.version.restore', ['approvals', $ap->id, $was]));
+        $this->assertSame($this->second->id, $ap->fresh()->turn_id, 'النسخُ بابٌ خلفيّ للمسار');
+
+        // ومالكُ النظام يغيّره من النموذج
+        $web($this->owner, ['approverId' => $this->last->id, 'chain' => [$this->first->id]])->assertSessionHasNoErrors();
+        $this->assertSame([$this->first->id, $this->last->id], ApprovalChain::steps($ap->fresh()));
+        $this->assertStringContainsString('name="approverId"', (string) $this->get(route('m.edit', ['approvals', $ap->id]))->getContent());
+    }
+
+    /** وحيث يحسم أيُّ عضوٍ وحدَه فالمسارُ كما كان يُعدَّل */
+    public function test_the_route_of_a_request_any_member_decides_is_changed_as_before(): void
+    {
+        $ap = $this->chained();
+        $this->ordered();
+        $this->actingAs($this->second)->put(route('m.update', ['approvals', $ap->id]), ['title' => $ap->title, 'type' => $ap->type, 'amount' => '1500',
+            'approverId' => $this->second->id, 'chain' => [''], '_version' => $ap->version])->assertSessionHasNoErrors();
+        $this->assertSame([(string) $this->second->id, null], [(string) $ap->fresh()->approver_id, $ap->fresh()->chain]);
+        $this->assertStringContainsString('name="approverId"', (string) $this->get(route('m.edit', ['approvals', $ap->id]))->assertOk()->getContent());
+    }
+
+    private function paper(Approval $ap, string $what): Attachment
+    {
+        return Attachment::create(['module' => 'approvals', 'record_id' => $ap->id, 'disk' => 'local', 'path' => 'x/' . $what . '.pdf',
+            'original_name' => 'فاتورة.pdf', 'size' => 10, 'checksum' => hash('sha256', $what)]);
+    }
+
+    /** الفاتورةُ من محتوى الطلب: ما وُوفق عليه وفيه غيرُها لم يُوافَق عليه */
+    public function test_a_paper_added_removed_or_brought_back_drops_the_steps_taken_on_the_old_one(): void
+    {
+        $this->ordered();
+        $ap = $this->chained();
+        $file = $this->paper($ap, 'أولى');
+        $first = fn () => [$ap->fresh()->turn_id === $this->first->id, ApprovalChain::step($ap->fresh())];
+        foreach ([
+            'أُضيف إليه مرفق' => fn () => $this->paper($ap, 'ثانية'),
+            'حُذف منه مرفق' => fn () => $file->delete(),
+            'أُضيف إليه مرفق ' => fn () => $file->restore(),
+        ] as $note => $do) {
+            $this->assertSame('step_approved', $this->decide($ap, $this->first)->code, $note);
+            $this->travel(1)->minutes();
+            $this->actingAs($this->employee);
+            $do();
+            $this->assertSame([true, 1], $first(), $note);
+            $this->assertSame(ApprovalContent::digest($ap->fresh()), $ap->fresh()->payload_digest, $note);
+            $e = ApprovalEvent::where('approval_id', $ap->id)->where('action', 'amended')->orderByDesc('id')->firstOrFail();
+            $this->assertSame([trim($note), (string) $this->employee->id], [$e->note, (string) $e->actor_id]);
+        }
+        $this->assertSame(3, HubNotification::where('user_id', $this->first->id)->where('kind', 'approval_turn')->where('text', 'like', '%الخطوة 1 من 3%')->count() - 1, 'ويُنادى من جديدٍ كلَّ مرّة');
+
+        // وما لا يغيّر الورقةَ لا يغيّر الطلب: عدّادُ التنزيل ووصفُها
+        $this->decide($ap, $this->first);
+        $was = (int) $ap->fresh()->version;
+        $file->fresh()->forceFill(['note' => 'وصفٌ'])->save();
+        $this->assertSame([$was, $this->second->id], [(int) $ap->fresh()->version, $ap->fresh()->turn_id]);
+        // ومرفقُ وحدةٍ أخرى لا يمسّه، ولو حمل المعرّفَ نفسَه
+        Attachment::create(['module' => 'tasks', 'record_id' => $ap->id, 'disk' => 'local', 'path' => 'x/t.pdf', 'original_name' => 't.pdf', 'size' => 1]);
+        $this->assertSame($was, (int) $ap->fresh()->version);
+    }
+
     public function test_a_step_is_taken_back_until_the_next_one_answers(): void
     {
         $this->ordered();
@@ -360,6 +464,93 @@ class ApprovalChainTest extends TestCase
         $this->assertSame(['طلبٌ بلا ترتيب'], $lists($this->first)['awaiting']);
         $this->assertSame([1, 2, 1], [$w($this->first), $w($this->second), $w($this->last)]);
         $this->assertTrue(hub_approval_waits_on($this->first, $plain));
+    }
+
+    /** من بلغه الدورُ ثم أُوقف حسابُه أو سُحب حقُّه أو خرج الطلبُ من نطاقه: خطوتُه لمالك النظام، ففي قائمته تظهر */
+    public function test_a_turn_held_by_someone_who_can_no_longer_decide_waits_on_the_owner(): void
+    {
+        $this->ordered();
+        $ap = $this->chained();
+        $lists = function (User $u) use ($ap): array {
+            $this->actingAs($u);
+            $this->app->forgetScopedInstances();
+            $phone = $this->withHeaders($this->bearer($this->mobileLogin($u, (string) Str::uuid())['access_token']))->getJson('/api/mobile/v1/approvals')->assertOk()->json('data');
+            $this->flushHeaders();
+            $this->actingAs($u);
+
+            return [
+                in_array((string) $ap->id, array_map('strval', hub_approvals_awaiting($u)->pluck('id')->all()), true),
+                collect(Inbox::items($u))->where('kind', 'approval')->contains(fn ($x) => str_contains((string) $x['url'], (string) $ap->id)),
+                in_array((string) $ap->id, array_column($phone, 'id'), true),
+                str_contains((string) $this->get(route('morning'))->assertOk()->getContent(), (string) $ap->id),
+            ];
+        };
+        $role = $this->first->role;
+        [$all, $none] = [[true, true, true, true], [false, false, false, false]];
+        // الدورُ عند من يحسمه: لا ينتظر المالكَ إلا في طابور الجوال (يأخذ منه خطوةَ الغائب إن شاء)
+        $this->assertSame([false, false, true, false], $lists($this->owner));
+
+        foreach ([
+            'أُوقف حسابُه' => [fn () => $this->first->update(['status' => 'موقوف']), fn () => $this->first->update(['status' => 'نشط'])],
+            'سُحب حقُّ الاعتماد' => [fn () => $role->update(['flags' => []]), fn () => $role->update(['flags' => ['approve' => 1]])],
+            'حُجبت عنه الوحدة' => [fn () => $role->update(['matrix' => ['approvals' => []] + $role->matrix]), fn () => $role->update(['matrix' => ['approvals' => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1]] + $role->matrix])],
+            'خرج من نطاقه' => [fn () => $this->first->update(['companies' => [\App\Models\Company::create(['name_ar' => 'أخرى'])->id]]), fn () => $this->first->update(['companies' => null])],
+        ] as $why => [$out, $back]) {
+            $out();
+            $this->assertSame($all, $lists($this->owner), $why);
+            $this->assertSame([false, false, false, false], $lists($this->second), $why . ': ولا ينتظر من بعده');
+            $back();
+            $role->refresh();
+            $this->first->refresh();
+            $this->assertSame([false, false, true, false], $lists($this->owner), $why . ' ثم عاد');
+        }
+
+        // ومن طلبه بلغه دورُه: لا يحسم طلبَه، فخطوتُه للمالك
+        $ap->fresh()->forceFill(['requested_by' => $this->first->id])->save();
+        $this->assertSame($all, $lists($this->owner));
+
+        // ومن الصندوق لا يأخذ خطوةَ غيره بضغطةٍ لا تقول لمن هي: يفتح الطلبَ أوّلاً
+        $row = collect(Inbox::items($this->owner))->firstWhere('kind', 'approval');
+        $this->assertNull($row['act']);
+        $this->assertStringContainsString('افتحه لتأخذ خطوتَه', $row['why']);
+    }
+
+    public function test_what_is_stuck_costs_a_question_for_each_holder_not_for_each_request(): void
+    {
+        $this->ordered();
+        foreach (range(1, 6) as $i) $this->chained(['title' => 'طلب ' . $i]);
+        $this->app->forgetScopedInstances();
+        hub_approvals_awaiting($this->owner)->count();       // ما يُحفظ للطلب كلِّه
+        $ask = function (): int {
+            $n = 0;
+            $on = true;
+            \Illuminate\Support\Facades\DB::listen(function () use (&$n, &$on) { if ($on) $n++; });
+            hub_approvals_awaiting($this->owner)->count();
+            $on = false;
+
+            return $n;
+        };
+        $few = $ask();
+        foreach (range(7, 20) as $i) $this->chained(['title' => 'طلب ' . $i]);
+        $this->assertSame($few, $ask());
+    }
+
+    public function test_the_author_is_told_whose_turn_it_is(): void
+    {
+        $this->ordered();
+        $ap = $this->chained(['title' => 'متتابع']);
+        $this->ordered(false);
+        $plain = $this->chained(['title' => 'بلا ترتيب']);
+        $portal = fn () => html_entity_decode(strip_tags((string) $this->actingAs($this->employee)->get(route('portal.me'))->assertOk()->getContent()));
+        $this->assertStringContainsString('الدورُ الآن: first@test.local (الخطوة 1 من 3)', $portal());
+        $this->assertStringContainsString('ينتظر القرار', $portal());
+        $this->decide($ap, $this->first);
+        $this->assertStringContainsString('الدورُ الآن: second@test.local (الخطوة 2 من 3)', $portal());
+
+        $this->app['auth']->forgetGuards();
+        $rows = collect($this->withHeaders($this->bearer($this->mobileLogin($this->employee, (string) Str::uuid())['access_token']))->getJson('/api/mobile/v1/approvals?mine=1')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame('second@test.local (الخطوة 2 من 3)', $rows[$ap->id]['waiting_on']);
+        $this->assertNull($rows[$plain->id]['waiting_on']);
     }
 
     public function test_the_last_day_reminder_goes_to_whose_turn_it_is(): void

@@ -9,6 +9,7 @@ use App\Support\Platform\ApprovalService;
 use App\Support\Platform\SchemaCache;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Approvals/KeepsStepsApart.php
@@ -96,6 +97,30 @@ final class ApprovalChain
         $a->chainWas = $was;
     }
 
+    /**
+     * مسارُ المتتابع يغيّره صاحبُه أو مالكُ النظام: من له خطوةٌ لاحقةٌ لا يحذف من قبله ثم يوافق وحدَه، ولا يعيد
+     * توجيهَه من لا خطوةَ له. وحيث يحسم أيُّ عضوٍ وحدَه فكما كان.
+     */
+    public static function guardRoute(Approval $a, Approval $was): void
+    {
+        if (self::shut($was) && self::laid($a) !== self::steps($was)) throw ValidationException::withMessages(['chain' => ApprovalWords::of('route_not_yours')]);
+    }
+
+    /** أهذا الحقلُ مسارُ طلبٍ لا يغيّره هذا القارئ؟ يُعرض له قراءةً، وما لم يُرسله لا يُفرَّغ */
+    public static function fixed(string $module, array $field, mixed $row): bool
+    {
+        return $module === 'approvals' && in_array($field['key'] ?? '', ['chain', 'approverId'], true)
+            && $row instanceof Approval && $row->exists && $row->isPending() && self::shut($row);
+    }
+
+    /** متتابعٌ ليس القارئُ صاحبَه ولا مالكَ النظام */
+    private static function shut(Approval $a): bool
+    {
+        $by = ApprovalLife::whoever();
+
+        return $by !== null && self::marked($a) && self::ready() && ! hub_is_owner($by) && ! TwoPeople::isOwn($by, $a);
+    }
+
     private static function lay(Approval $a): void
     {
         self::write($a, ['chain_mode' => self::ORDERED, 'chain_steps' => self::laid($a), 'chain_step' => 1, 'chain_taken' => []]);
@@ -170,6 +195,21 @@ final class ApprovalChain
     public static function standing(Approval $a): string
     {
         return self::name((string) self::turn($a)) . ' (' . self::at($a) . ')';
+    }
+
+    /**
+     * عند من الدورُ في كلٍّ من هذه الطلبات؟ ما ليس متتابعاً لا يُذكر. والأسماءُ في استعلامٍ واحد.
+     *
+     * @param  iterable<Approval>  $rows
+     * @return array<string, string>
+     */
+    public static function standings(iterable $rows): array
+    {
+        $turns = [];
+        foreach ($rows as $a) if (self::ordered($a) && $a->isPending() && ($t = self::turn($a)) !== null) $turns[(string) $a->id] = [$t, self::at($a)];
+        $names = $turns ? User::withTrashed()->whereIn('id', array_column($turns, 0))->pluck('name', 'id') : [];
+
+        return array_map(fn (array $t) => ($names[$t[0]] ?? 'حسابٌ محذوف') . ' (' . $t[1] . ')', $turns);
     }
 
     /** رقمُ الخطوة وبدلَ من أُخذت — لسطر السيرة @return array{step?:int,note?:string} */
@@ -250,8 +290,34 @@ final class ApprovalChain
     /** أيستطيع أن يحسم هذا الطلبَ اليوم؟ */
     private static function able(?User $u, Approval $a): bool
     {
-        return $u !== null && TwoPeople::isPerson($u) && hub_approver($u) && hub_can($u, 'approvals', 'v') && ! TwoPeople::blocks($u, $a)
+        return self::judges($u) && ! TwoPeople::blocks($u, $a)
             && hub_scope(DB::table('approvals')->where('id', $a->id), 'approvals', $u)->exists();
+    }
+
+    /** أيحسم طلباتٍ أصلاً؟ حسابٌ نشطٌ يعتمد ويرى وحدةَ الموافقات @phpstan-assert-if-true User $u */
+    private static function judges(?User $u): bool
+    {
+        return $u !== null && TwoPeople::isPerson($u) && hub_approver($u) && hub_can($u, 'approvals', 'v');
+    }
+
+    /**
+     * ما وقف عند من لا يستطيع حسمَه الآن: أُوقف حسابُه أو سُحب حقُّه أو خرج الطلبُ من نطاقه بعد أن بلغه الدور.
+     * خطوتُه لمالك النظام، ففي قائمته يظهر. استعلامٌ لكلِّ صاحب دورٍ لا لكلِّ طلب.
+     *
+     * @return list<string>
+     */
+    private static function stuck(): array
+    {
+        $out = [];
+        $rows = Approval::query()->pending()->whereNotNull('turn_id')->orderBy('id')->get(['id', 'turn_id', 'requested_by', 'created_by', 'meta'])->groupBy('turn_id');
+        $people = User::whereIn('id', $rows->keys())->with('role')->get()->keyBy('id');
+        foreach ($rows as $uid => $held) {
+            $u = $people->get($uid);
+            $sees = self::judges($u) ? hub_scope(DB::table('approvals')->whereIn('id', $held->pluck('id')), 'approvals', $u)->pluck('id')->map('strval')->all() : [];
+            foreach ($held as $a) if ($u === null || ! in_array((string) $a->id, $sees, true) || TwoPeople::blocks($u, $a)) $out[] = (string) $a->id;
+        }
+
+        return $out;
     }
 
     /** @return list<string> */
@@ -283,17 +349,19 @@ final class ApprovalChain
         return is_string($chain) ? str_contains($chain, '"' . $uid . '"') : in_array($uid, array_map('strval', (array) $chain), true);
     }
 
-    /** والسؤالُ نفسُه في الاستعلام */
-    public static function waitingOn(mixed $q, string $uid): void
+    /** والسؤالُ نفسُه في الاستعلام. و`$instead` لمالك النظام: ومعه ما وقف عند من لا يستطيع حسمَه */
+    public static function waitingOn(mixed $q, string $uid, bool $instead = false): void
     {
         $named = fn ($w) => $w->where('approver_id', $uid)->orWhere('chain', 'LIKE', '%"' . $uid . '"%');
-        $q->where(self::ready() ? fn ($w) => $w->where('turn_id', $uid)->orWhere(fn ($o) => $o->whereNull('turn_id')->where($named)) : $named);
+        $q->where(self::ready() ? fn ($w) => $w->where('turn_id', $uid)->orWhere(fn ($o) => $o->whereNull('turn_id')->where($named))
+            ->when($instead && $stuck = self::stuck(), fn ($o) => $o->orWhereIn('id', $stuck)) : $named);
     }
 
-    /** يُسقط من القائمة متتابعاً لم يبلغ دورُه هذا الشخص؛ وغيرُ المتتابع كما هو */
-    public static function reached(mixed $q, ?string $uid): void
+    /** يُسقط من القائمة متتابعاً لم يبلغ دورُه هذا الشخص؛ وغيرُ المتتابع كما هو. و`$instead` كما في `waitingOn` */
+    public static function reached(mixed $q, ?string $uid, bool $instead = false): void
     {
-        if (self::ready()) $q->where(fn ($w) => $w->whereNull('turn_id')->orWhere('turn_id', $uid));
+        if (self::ready()) $q->where(fn ($w) => $w->whereNull('turn_id')->orWhere('turn_id', $uid)
+            ->when($instead && $stuck = self::stuck(), fn ($o) => $o->orWhereIn('id', $stuck)));
     }
 
     // ── العرض ──

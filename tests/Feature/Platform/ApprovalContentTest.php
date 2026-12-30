@@ -7,6 +7,7 @@ use App\Models\ApprovalEvent;
 use App\Models\Attachment;
 use App\Models\ContractSigner;
 use App\Models\HubNotification;
+use App\Models\Purchase;
 use App\Models\SignRequest;
 use App\Models\User;
 use App\Support\Documents\Esign\EsignFinalizer;
@@ -222,6 +223,98 @@ class ApprovalContentTest extends TestCase
         $this->assertSame('قديم', $t->fresh()->description);
         $this->assertStringContainsString('لم يُكتب ما لا يملك المعتمِدُ كتابتَه (حقل واحد)', $r->message);
         $this->assertStringContainsString('حقل واحد', (string) HubNotification::where('user_id', $this->employee->id)->where('kind', 'approval')->orderByDesc('created_at')->value('text'));
+    }
+
+    /** قيمةُ قرارٍ ليست له («معتمد» على أمرٍ أعدّه) لا يكتبها محرّكُ التعبئة باعتماده: كان يُوعد بها ثم يُقال «يطابق المطلوب أصلاً» */
+    public function test_a_decision_value_that_is_not_theirs_is_not_promised(): void
+    {
+        $this->seedCore();
+        $buyer = $this->approver('buyer@test.local');
+        $this->actingAs($buyer);
+        $po = Purchase::create(['doc_no' => 'PO-1', 'amount' => 90, 'status' => 'مسودة', 'supplier_id' => \App\Models\Supplier::create(['name' => 'مورّد'])->id]);
+        $po->forceFill(['created_by' => $buyer->id])->saveQuietly();
+        $ask = function (array $payload) use ($po): Approval {
+            $this->actingAs($this->employee);
+
+            return ApprovalService::submit(hub_mod('purchases'), 'purchases', 'e', $po->fresh(), Request::create('/', 'POST', $payload));
+        };
+        $page = fn (User $u, Approval $ap) => html_entity_decode((string) $this->actingAs($u)->get("/m/approvals/{$ap->id}")->assertOk()->getContent());
+
+        // وحدَها: يُقال قبل الحسم إنّ شيئاً لن يُكتب، ولماذا
+        $ap = $ask(['status' => 'معتمد']);
+        $html = $page($buyer, $ap);
+        $this->assertStringContainsString('قرارٌ ليس لك في هذا السجل، فلا يُكتب باعتمادك', $html);
+        $this->assertStringContainsString('لن يُكتب شيءٌ من هذا الطلب باعتمادك', $html);
+        foreach ([$this->owner, $this->approver('other@test.local')] as $may) {
+            $html = $page($may, $ap);
+            $this->assertStringNotContainsString('فلا يُكتب باعتمادك', $html, $may->email);
+            $this->assertStringNotContainsString('لن يُكتب شيءٌ', $html, $may->email);
+        }
+
+        // ومع غيرها: يُكتب ما له، ويُقال ما رُدّ للطرفين
+        $ap = $ask(['status' => 'معتمد', 'no' => 'PO-2']);
+        $this->assertStringNotContainsString('لن يُكتب شيءٌ', $page($buyer, $ap));
+        $r = ApprovalService::decide((string) $ap->id, 'approve', $buyer);
+        $this->assertSame([200, 'PO-2', 'مسودة'], [$r->status, $po->fresh()->doc_no, $po->fresh()->status]);
+        $this->assertStringContainsString('لم يُكتب ما لا يملك المعتمِدُ كتابتَه (حقل واحد)', $r->message);
+        $this->assertStringContainsString('حقل واحد', (string) HubNotification::where('user_id', $this->employee->id)->where('record_id', $ap->id)->value('text'));
+
+        // ومن يحقّ له يكتبها
+        $ap = $ask(['status' => 'معتمد']);
+        $this->actingAs($this->owner);
+        $this->assertSame('اعتُمدت العملية ونُفّذت', ApprovalService::decide((string) $ap->id, 'approve', $this->owner)->message);
+        $this->assertSame('معتمد', $po->fresh()->status);
+    }
+
+    // ── الحفظُ بعد القرار ──
+
+    /** قُرئ الطلبُ معلّقاً، وحُسم أو عُدّل قبل أن يُحفظ التعديل: لا يُكتب فوقه من أيِّ باب */
+    public function test_a_save_read_before_the_decision_is_refused_after_it(): void
+    {
+        $this->seedCore();
+        $boss = $this->approver('boss@test.local');
+        $body = ['title' => 'شراءُ طابعة', 'type' => 'مصروف', 'amount' => '9000', 'reason' => 'سبب', 'approverId' => $boss->id];
+        // يُحسم بين قراءة طلب التعديل للسجل وحفظه
+        $between = function (Approval $ap, \Closure $edit) use ($boss) {
+            $done = false;
+            Approval::retrieved(function (Approval $x) use (&$done, $ap, $boss) {
+                if ($done || $x->id !== $ap->id) return;
+                $done = true;
+                DB::table('approvals')->where('id', $ap->id)->update(['status' => 'معتمد', 'decided_at' => now(), 'decided_by' => $boss->id, 'version' => DB::raw('version + 1')]);
+            });
+            $r = $edit();
+            $this->assertTrue($done);
+            $this->assertSame(['معتمد', '1500.000'], [$ap->fresh()->status, (string) $ap->fresh()->amount], 'معتمدٌ بمبلغٍ لم يره من اعتمده');
+
+            return $r;
+        };
+        $say = 'تغيّر هذا الطلب أو حُسم بينما كنت تعدّله';
+
+        $ap = $this->workRequest($this->employee, $boss);
+        $r = $between($ap, fn () => $this->actingAs($this->employee)->put(route('m.update', ['approvals', $ap->id]), $body));
+        $r->assertSessionHasErrors('_version');
+        $this->assertStringContainsString($say, session('errors')->first('_version'));
+
+        $key = ['Authorization' => 'Bearer ' . $this->apiToken($this->owner)];
+        foreach (['putJson' => $body, 'patchJson' => ['amount' => '9000']] as $verb => $in) {
+            $ap = $this->workRequest($this->employee, $boss);
+            $now = (int) $ap->version + 1;
+            $between($ap, function () use ($verb, $ap, $in, $key) {
+                $this->app['auth']->forgetGuards();
+
+                return $this->{$verb}('/api/v1/approvals/' . $ap->id, $in, $key);
+            })->assertStatus(409)->assertJsonPath('code', 'VERSION_CONFLICT')->assertJsonPath('details.current_version', $now);
+        }
+
+        // ونسخةٌ واحدةٌ تُحفظ مرّتين لا يردّها القفل
+        $ap = $this->workRequest($this->employee, $boss);
+        $one = Approval::findOrFail($ap->id);
+        $one->forceFill(['reason' => 'أوّل'])->save();
+        $one->forceFill(['reason' => 'ثانٍ'])->save();
+        $this->assertSame('ثانٍ', $ap->fresh()->reason);
+        // والاستعادةُ من السلة حفظٌ كذلك
+        $ap->fresh()->delete();
+        $this->assertTrue(Approval::withTrashed()->findOrFail($ap->id)->restore());
     }
 
     // ── بابُ التوقيع ──

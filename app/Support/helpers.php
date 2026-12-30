@@ -1257,11 +1257,11 @@ if (! function_exists('hub_approvals_awaiting')) {
     {
         $user = $user ?? auth()->user();
         $q = hub_scope(\Illuminate\Support\Facades\DB::table('approvals')->whereNull('deleted_at'), 'approvals')
-            ->whereNull('decided_at')
+            ->whereNull('decided_at')->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalLife::alive($w))
             ->where(fn ($w) => $w->whereNull('status')->orWhereIn('status', ['', 'معلّق']));
 
-        // المالكُ ينتظره كلُّ معلّق، إلا متتابعاً لم يبلغه دورُه
-        if ($user && hub_is_owner($user)) return $q->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::reached($w, (string) $user->id));
+        // المالكُ ينتظره كلُّ معلّق، إلا متتابعاً دورُه عند من يستطيع حسمَه
+        if ($user && hub_is_owner($user)) return $q->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::reached($w, (string) $user->id, true));
 
         return \App\Support\Platform\TwoPeople::exclude($q, $user)
             ->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($w, (string) ($user?->id ?? '-')));

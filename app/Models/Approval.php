@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Platform\Api;
 use App\Support\Platform\Approvals\ApprovalChain;
 use App\Support\Platform\Approvals\ApprovalEvents;
 use App\Support\Platform\Approvals\ApprovalLife;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * الموافقات
@@ -75,6 +78,27 @@ class Approval extends Model
         static::updated(function (self $a): void { ApprovalLife::watched($a); });
     }
 
+    /**
+     * **الحفظُ تحت قفل الصفّ:** من قرأ الطلبَ قبل أن يُحسم أو يُعدَّل لا يكتب فوقه بعد ذلك — وإلا بقي «معتمداً» وفيه
+     * ما لم يره من اعتمده. ونسخةُ ما قرأه هي الفيصل، من أيِّ بابٍ كُتب.
+     */
+    public function save(array $options = []): bool
+    {
+        $seen = $this->getRawOriginal('version');
+        if (! $this->exists || $seen === null || ! $this->isDirty()) return parent::save($options);
+
+        return DB::transaction(function () use ($seen, $options) {
+            $now = DB::table($this->table)->where('id', $this->getKey())->lockForUpdate()->value('version');
+            if ($now !== null && (int) $now !== (int) $seen) {
+                $why = ApprovalWords::of('changed_meanwhile');
+                if (request()->is('api/*')) Api::abort(Api::VERSION_CONFLICT, 409, $why, ['current_version' => (int) $now, 'your_version' => (int) $seen]);
+                throw ValidationException::withMessages(['_version' => $why]);
+            }
+
+            return parent::save($options);
+        });
+    }
+
     /** أينتظر قراراً؟ — الفيصلُ `decided_at` قبل نصِّ الحالة */
     public function isPending(): bool
     {
@@ -97,21 +121,6 @@ class Approval extends Model
         return $this->isPending() && $this->restoreWritten($version, $user);
     }
 
-    /**
-     * **من طلب؟** — يُسأل من هنا وحدَه: العمليةُ المحمية تكتبه في `requested_by`، والطلبُ المكتوبُ من نموذجه صاحبُه من كتبه.
-     */
-    public function requester(): ?string
-    {
-        return ((string) ($this->requested_by ?: $this->created_by)) ?: null;
-    }
-
-    /** ما طلبه هذا الشخص — السؤالُ نفسُه في الاستعلام */
-    public function scopeRequestedBy(Builder $q, string $uid): void
-    {
-        $q->where(fn (Builder $w) => $w->where('requested_by', $uid)
-            ->orWhere(fn (Builder $o) => $o->whereNull('requested_by')->where('created_by', $uid)));
-    }
-
     public function project(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Project::class, 'project_id');
@@ -125,5 +134,20 @@ class Approval extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, 'approver_id');
+    }
+
+    /**
+     * **من طلب؟** — يُسأل من هنا وحدَه: العمليةُ المحمية تكتبه في `requested_by`، والطلبُ المكتوبُ من نموذجه صاحبُه من كتبه.
+     */
+    public function requester(): ?string
+    {
+        return ((string) ($this->requested_by ?: $this->created_by)) ?: null;
+    }
+
+    /** ما طلبه هذا الشخص — السؤالُ نفسُه في الاستعلام */
+    public function scopeRequestedBy(Builder $q, string $uid): void
+    {
+        $q->where(fn (Builder $w) => $w->where('requested_by', $uid)
+            ->orWhere(fn (Builder $o) => $o->whereNull('requested_by')->where('created_by', $uid)));
     }
 }

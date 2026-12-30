@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Approvals/ApprovalDigest.php وSupport/CanonicalJson.php
  *
  * **بصمةُ ما يُعتمد.** تُختم عند التقديم، ويعود بها الحاسمُ مع قراره، فلا يُحسم غيرُ ما قرأه.
- * وهي اثنتان: بصمةُ المحتوى وحدَه (تكفي قائمةً لا تعرض غيرَه)، وبصمةُ ما تعرضه صفحةُ الطلب كلُّها،
- * وفيها مرفقاتُه ونسخةُ السجل الذي سيتغيّر.
+ * وهي اثنتان: بصمةُ المحتوى ومرفقاتِه (فاتورةٌ بدل فاتورةٍ محتوىً آخر)، وبصمةُ ما تعرضه صفحةُ الطلب كلُّها،
+ * وفيها نسخةُ السجل الذي سيتغيّر.
  */
 final class ApprovalContent
 {
@@ -32,11 +32,21 @@ final class ApprovalContent
         $out['custom'] = self::asStored($a->custom) ?: null;
         $out['payload'] = self::asStored($a->payload);
         $out['ver'] = data_get($a->meta, 'ver');
+        $out['files'] = self::files($a);
 
         return $out;
     }
 
-    /** بصمةُ المحتوى وحدَه — ما يُختم على الطلب */
+    /** مرفقاتُ الطلب: معرّفُ كلٍّ وبصمةُ ملفِّه @return list<array{string,string}> */
+    private static function files(Approval $a): array
+    {
+        if ($a->getKey() === null) return [];
+
+        return Attachment::query()->where('module', 'approvals')->where('record_id', (string) $a->getKey())->orderBy('id')
+            ->get(['id', 'checksum'])->map(fn (Attachment $f) => [(string) $f->id, (string) $f->checksum])->all();
+    }
+
+    /** بصمةُ المحتوى ومرفقاتِه — ما يُختم على الطلب */
     public static function digest(Approval $a): string
     {
         return self::hash(self::of($a));
@@ -45,11 +55,7 @@ final class ApprovalContent
     /** بصمةُ ما تعرضه صفحةُ الطلب: المحتوى ومرفقاتُه ونسخةُ السجل الهدف */
     public static function shown(Approval $a, ?Model $target = null): string
     {
-        $files = Attachment::query()->where('module', 'approvals')->where('record_id', $a->id)->orderBy('id')
-            ->get(['id', 'checksum'])->map(fn ($f) => [(string) $f->id, (string) $f->checksum])->all();
-
-        return self::hash(['content' => self::of($a), 'files' => $files,
-            'target' => ($target ?? self::target($a))?->getAttribute('version')]);
+        return self::hash(['content' => self::of($a), 'target' => ($target ?? self::target($a))?->getAttribute('version')]);
     }
 
     /** أهذه بصمةُ الطلب كما هو الآن؟ — تُقبل أيٌّ من البصمتين: كلٌّ تقول ما عُرض في موضعها */

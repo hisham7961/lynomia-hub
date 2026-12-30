@@ -92,11 +92,47 @@ class ApprovalLifeTest extends TestCase
         $this->travel(1)->days();
         $this->travelTo(now()->addDay()->setTime(6, 0));
         $this->assertSame(1, ApprovalLife::expireDue(true));
+        // وقبل أن تمرّ الجولةُ لا تقول قائمةٌ إنه ينتظر قراراً لا يُقبل بعد
+        $this->actingAs($this->boss);
+        $this->assertEqualsCanonicalizing([$before->id, $fresh->id], hub_approvals_awaiting($this->boss)->pluck('id')->all());
+        $this->assertEqualsCanonicalizing(['شراءُ طابعة', 'حديث'], array_column(\App\Support\Collaboration\Inbox::items($this->boss), 'title'));
         $this->artisan('hub:automation')->assertSuccessful();
         $this->assertSame('expired', $late->fresh()->closed_as);
         $this->assertSame('معلّق', $before->fresh()->status);
         $this->assertSame('معلّق', $fresh->fresh()->status);
         $this->assertSame('معتمد', $done->fresh()->status);
+    }
+
+    /** إطفاءُ المهلة كان يترك ما خُتم بها يسقط في موعده ولا تقول الشاشةُ لماذا */
+    public function test_turning_the_limit_off_frees_what_was_stamped_with_it(): void
+    {
+        $this->hubSetting('approval.expire_days', '3');
+        $ap = $this->workRequest($this->employee, $this->boss);
+        $due = $ap->expires_at->copy();
+        $says = fn (User $u, string $url) => str_contains((string) $this->actingAs($u)->get($url)->assertOk()->getContent(), $due->format('Y-m-d'));
+        $page = route('m.show', ['approvals', $ap->id]);
+        $this->assertTrue($says($this->boss, $page) && $says($this->employee, route('portal.me')), 'المقدّمة: الموعدُ معروض');
+
+        $this->hubSetting('approval.expire_days', '0');
+        $this->assertFalse($says($this->boss, $page) || $says($this->employee, route('portal.me')), 'موعدٌ لا يسري لا يُعرض');
+        $this->travelTo($due->copy()->setTime(9, 0));
+        $this->assertSame([0, 0], [ApprovalLife::lastDay(), ApprovalLife::expireDue(true)]);
+        $this->assertNotNull($ap->fresh()->expires_at, 'والتجربةُ لا تكتب');
+
+        // فات موعدُه وهي مطفأة: ينتظر قرارَه، والجولةُ ترفع الموعدَ عنه
+        $this->travelTo($due->copy()->addDays(9)->setTime(6, 0));
+        $this->assertTrue(hub_approvals_awaiting($this->boss)->where('id', $ap->id)->exists());
+        $done = $this->workRequest($this->employee, $this->boss, ['title' => 'محسوم', 'expires_at' => $due]);
+        $this->assertTrue($this->decide($done, $this->boss)->decided());
+        $this->assertSame(0, ApprovalLife::expireDue());
+        $this->assertSame([null, 'معلّق'], [$ap->fresh()->expires_at, $ap->fresh()->status]);
+        $this->assertNotNull($done->fresh()->expires_at, 'وما حُسم لا يُمسّ');
+
+        // وعودتُها لا تُسقط ما قُدّم قبلها، ولما يُقدَّم بعدها موعدُه
+        $this->hubSetting('approval.expire_days', '3');
+        $this->assertSame(0, ApprovalLife::expireDue());
+        $this->assertNotNull($this->workRequest($this->employee, $this->boss, ['title' => 'بعد عودتها'])->expires_at);
+        $this->assertTrue($this->decide($ap, $this->boss)->decided());
     }
 
     // ── السحب ──
@@ -288,6 +324,47 @@ class ApprovalLifeTest extends TestCase
         $this->assertTrue($this->decide($run, $this->boss)->decided());
         $this->actingAs($this->owner);
         $run->fresh()->forceFill(['reason' => 'تعديلٌ لاحق'])->save();
+        $this->assertSame('معتمد', $run->fresh()->status);
+    }
+
+    /** المرفقُ من المحتوى: حذفُ ما قرأه من حسمه تغيّرٌ في ما حُسم، وما يُرفق بعد القرار (كإيصال الصرف) ليس كذلك */
+    public function test_removing_a_paper_the_approver_read_reopens_only_when_the_setting_says_so(): void
+    {
+        $paper = fn (Approval $ap, string $what) => Attachment::create(['module' => 'approvals', 'record_id' => $ap->id, 'disk' => 'local', 'path' => 'x/' . $what . '.pdf',
+            'original_name' => $what . '.pdf', 'size' => 10, 'checksum' => hash('sha256', $what)]);
+        $say = 'تغيّر محتوى هذا الطلب بعد قراره';
+        $page = fn (Approval $ap) => (string) $this->actingAs($this->boss)->get(route('m.show', ['approvals', $ap->id]))->assertOk()->getContent();
+        foreach (['0', '1'] as $on) {
+            $this->hubSetting('approval.reopen_on_change', $on);
+            $ap = $this->workRequest($this->employee, $this->boss, ['title' => 'بمرفق ' . $on]);
+            $read = $paper($ap, 'invoice');
+            $this->assertTrue($this->decide($ap, $this->boss)->decided());
+            $this->assertStringNotContainsString($say, $page($ap));
+            $this->travel(1)->minutes();
+
+            $this->actingAs($this->employee);
+            $late = $paper($ap, 'receipt');
+            $this->assertSame('معتمد', $ap->fresh()->status, 'إيصالٌ بعد القرار لا يعيده');
+            $this->assertStringContainsString($say, $page($ap), 'ويُقال إنّ في الطلب غيرَ ما حُسم');
+            $this->actingAs($this->employee);
+            $late->delete();
+            $this->assertSame('معتمد', $ap->fresh()->status);
+            $this->assertStringNotContainsString($say, $page($ap), 'وحذفُه يعيده كما حُسم');
+
+            $this->actingAs($this->employee);
+            $read->delete();
+            $a = $ap->fresh();
+            $this->assertSame($on === '1' ? ['معلّق', null] : ['معتمد', (string) $this->boss->id], [$a->status, $a->decided_by], $on);
+            $this->assertStringContainsString($on === '1' ? 'اعتماد' : $say, $page($ap));
+            $this->assertSame((int) $on, HubNotification::where('user_id', $this->boss->id)->where('record_id', $ap->id)->where('text', 'like', '%عاد إلى الانتظار%')->count());
+        }
+
+        // والعمليةُ المحمية نُفّذت، فلا يعيدها حذفُ مرفق
+        $run = $this->protectedEdit($this->employee, $this->aTask(), ['title' => 'منفَّذ'], ['title']);
+        $f = $paper($run, 'why');
+        $this->assertTrue($this->decide($run, $this->boss)->decided());
+        $this->travel(1)->minutes();
+        $f->delete();
         $this->assertSame('معتمد', $run->fresh()->status);
     }
 
