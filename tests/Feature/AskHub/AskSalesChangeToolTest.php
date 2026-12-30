@@ -142,7 +142,7 @@ class AskSalesChangeToolTest extends AskReadyCase
     public function test_الوسائطُ_تُفحَص_والفاتورةُ_بلا_قناة(): void
     {
         foreach ([['from' => '2026-12-01'], ['from' => '2026-02-30', 'to' => '2026-03-01'], ['from' => '2026-12-05', 'to' => '2026-12-01'],
-            ['from' => '2026-12-01', 'to' => '2999-01-01'], ['period' => 'last_month', 'from' => '2026-12-01', 'to' => '2026-12-02'], ['metric' => 'revenue'], ['by' => 'customer']] as $args) {
+            ['from' => '2026-12-01', 'to' => '2999-01-01'], ['period' => 'last_month', 'from' => '2026-12-01', 'to' => '2026-12-02'], ['metric' => 'revenue'], ['by' => 'country']] as $args) {
             $this->assertFalse(AskTools::run('hub_sales_change', $args, $this->asker)['ok'], json_encode($args));
         }
         $this->assertSame([], $this->sales->asked);

@@ -24,7 +24,7 @@ class CompanySalesController extends Controller
     public function index(Request $r)
     {
         $companies = $this->companies();
-        $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null);
+        $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null, $names = MirrorScope::seesCustomers($r->user()));
         abort_if($pick === null, 404);
         ['f' => $f, 'bad' => $bad] = $pick;
         $a = SalesScreen::answer($r->user(), $f);
@@ -33,7 +33,8 @@ class CompanySalesController extends Controller
         return view('companysales.index', ['next' => $next, 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
             'companies' => $companies, 'f' => $f, 'bad' => $bad,
             'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
-            'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => MetricRegistry::get($f['metric'])]);
+            'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => $def->dimensionsFor($names),
+            'stock' => $f['by'] === 'product' && MirrorScope::areaCompanies('stock', $r->user(), [$f['company']]) !== []]);
     }
 
     /** المهمّةُ بقرار إنسان — اعتماداً لاقتراح الراصد أو من رقمٍ منخفضٍ يراه */

@@ -64,7 +64,7 @@
 @if ($a['state'] === 'ok')
 <section class="sl-why" aria-labelledby="sl-h2">
     <header><h3 id="sl-h2">ما الذي صنع الفرق</h3>
-        @if (count($def->dimensions) > 1)<nav aria-label="التفصيل حسب">@foreach ($def->dimensions as $d)<a class="tab {{ $d === $f['by'] ? 'on' : '' }}" @if ($d === $f['by']) aria-current="true" @endif href="{{ $q(['by' => $d]) }}">{{ \App\Support\Metrics\SalesQuestion::BY[$d] }}</a>@endforeach</nav>@endif</header>
+        @if (count($dims) > 1)<nav aria-label="التفصيل حسب">@foreach ($dims as $d)<a class="tab {{ $d === $f['by'] ? 'on' : '' }}" @if ($d === $f['by']) aria-current="true" @endif href="{{ $q(['by' => $d]) }}">{{ \App\Support\Metrics\SalesQuestion::BY[$d] }}</a>@endforeach</nav>@endif</header>
     @if (! $a['groups'])
         @include('partials.empty', ['text' => 'لا مبيعاتَ في الفترتين. هذا صفرٌ مقروءٌ من المصدر، لا بياناتٌ ناقصة.'])
     @else

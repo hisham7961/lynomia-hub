@@ -326,15 +326,15 @@ class MobileOperationsController extends MobileWorkflowController
         if ($deny = $this->gate($r, 'sales')) return $deny;
         $u = $r->user();
         $companies = SalesScreen::companies($u);
-        $pick = SalesScreen::filters($r->query(), $companies);
+        $pick = SalesScreen::filters($r->query(), $companies, null, $names = MirrorScope::seesCustomers($u));
         $a = $pick === null ? null : SalesScreen::answer($u, $pick['f']);
         if ($pick === null || $a === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'هذه الشركة خارج ما يظهر لحسابك');
         $list = fn (array $of) => array_map(fn ($k, $n) => ['key' => (string) $k, 'label' => (string) $n], array_keys($of), $of);
 
         return $this->ok([
             'companies' => $list($companies),
-            'metrics' => array_values(array_map(fn ($m) => ['key' => $m->key, 'label' => $m->label, 'definition' => $m->definition, 'by' => $m->dimensions], MetricRegistry::all())),
-            'periods' => $list(SalesScreen::PERIODS), 'comparisons' => $list(DateRange::MODES), 'dimensions' => $list(SalesQuestion::BY),
+            'metrics' => array_values(array_map(fn ($m) => ['key' => $m->key, 'label' => $m->label, 'definition' => $m->definition, 'by' => $m->dimensionsFor($names)], MetricRegistry::all())),
+            'periods' => $list(SalesScreen::PERIODS), 'comparisons' => $list(DateRange::MODES), 'dimensions' => $list($names ? SalesQuestion::BY : array_diff_key(SalesQuestion::BY, ['customer' => 1])),
             'filters' => $pick['f'], 'filter_error' => $pick['bad'],
             'currency_label' => $a->currency === null ? null : CurrencyCode::label($a->currency),
             'answer' => array_diff_key($a->toArray(), ['source_link' => 1]),

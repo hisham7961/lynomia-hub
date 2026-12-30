@@ -17,6 +17,8 @@ final class Unavailable
     public const MISSING_EXCHANGE_RATE = 'missing_exchange_rate';
     public const CURRENCY_UNKNOWN = 'currency_unknown';
     public const DIMENSION_NOT_AVAILABLE = 'dimension_not_available';
+    public const CUSTOMERS_HIDDEN = 'customers_hidden';
+    public const NO_SUPPLY = 'no_supply';
     // أسبابُ حجب النسبة وحدها (الرقمان معلومان)
     public const NO_ACTIVITY = 'no_activity';
     public const NEW_ACTIVITY = 'new_activity';
@@ -31,6 +33,8 @@ final class Unavailable
         self::MISSING_EXCHANGE_RATE => 'مبالغُ بعملةٍ أخرى بلا سعرِ صرفٍ صالحٍ ليومها',
         self::CURRENCY_UNKNOWN => 'عملةُ الشركة في المصدر غيرُ معروفة',
         self::DIMENSION_NOT_AVAILABLE => 'القناةُ مسجَّلةٌ على الأوامر لا على الفواتير',
+        self::CUSTOMERS_HIDDEN => 'أسماءُ العملاء محجوبةٌ عن حسابك، فلا تفصيلَ بها',
+        self::NO_SUPPLY => 'لا مخزونَ مستورداً ومفعَّلاً لهذه الشركة ضمن ما تراه',
         self::NO_ACTIVITY => 'لا مبيعاتَ في الفترتين',
         self::NEW_ACTIVITY => 'لا مبيعاتَ في الفترة السابقة، فلا نسبة',
         self::NEGATIVE_BASE => 'رقمُ الفترة السابقة سالب، فالنسبةُ منه تضلّل',

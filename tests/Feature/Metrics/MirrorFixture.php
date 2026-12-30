@@ -128,4 +128,55 @@ trait MirrorFixture
             $this->assertTrue($sum->isEqualTo($a[$k]), "مجموعُ الصفوف في {$k}: {$sum} والرقمُ {$a[$k]}");
         }
     }
+
+    // ── التجارة: العملاء والمخزون والمشتريات والاشتراكات ──
+
+    protected function customer(int $id, string $name, ?int $commercial = null, ?OdooCompany $s = null): void
+    {
+        DB::table('odoo_partners')->insert(['id' => (string) Str::uuid(), 'connection_id' => ($s ?? $this->src)->connection_id, 'odoo_id' => $id, 'name' => $name, 'commercial_odoo_id' => $commercial]);
+    }
+
+    /** القدرةُ مفعَّلةٌ واكتمل استيرادُ المخزون والمشتريات حتى اللحظة */
+    protected function supplied(?OdooCompany $s = null, string $throughUtc = '2026-12-31 20:59:59', array $entities = ['stock', 'purchases', 'purchase_lines']): void
+    {
+        $s ??= $this->src;
+        CompanyFeatures::set($this->owner, 'sources.odoo_supply', (string) $s->company_id, true, 'تجربة');
+        foreach ($entities as $e) {
+            DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e])->delete();
+            DB::table('odoo_sync_cursors')->insert(['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'entity' => $e, 'complete_through_utc' => $throughUtc,
+                'first_completed_at' => '2026-01-01 00:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    /** صنفٌ له رفّ، و`$stockable = false` خدمة، و`null` لم يقل المصدر */
+    protected function item(int $id, string $name, ?bool $stockable = true, ?OdooCompany $s = null): void
+    {
+        $this->product($id, $name, $s);
+        DB::table('odoo_products')->where(['connection_id' => ($s ?? $this->src)->connection_id, 'odoo_id' => $id])->update(['stockable' => $stockable]);
+    }
+
+    protected function stock(int $product, string $quantity, ?string $reserved = '0', int $location = 8, ?OdooCompany $s = null): void
+    {
+        $s ??= $this->src;
+        DB::table('odoo_stock_levels')->insert(['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'odoo_id' => $this->seq++, 'odoo_company_id' => $s->id,
+            'product_odoo_id' => $product, 'location_odoo_id' => $location, 'location_name' => "رفّ {$location}", 'quantity' => $quantity, 'reserved' => $reserved]);
+    }
+
+    /** @param array<int, array{0: ?int, 1: string, 2: ?string}> $lines [منتج، كميّة، ما وصل] */
+    protected function purchase(string $day, ?string $planned, array $lines, array $x = [], ?OdooCompany $s = null): string
+    {
+        $s ??= $this->src;
+        $id = (string) Str::uuid();
+        DB::table('odoo_purchase_orders')->insert($x + ['id' => $id, 'connection_id' => $s->connection_id, 'odoo_company_id' => $s->id, 'odoo_id' => $n = $this->seq++,
+            'name' => "PO{$n}", 'state' => 'purchase', 'order_day' => $day, 'planned_day' => $planned, 'currency_code' => 'KWD', 'partner_odoo_id' => 501]);
+        foreach ($lines as $l) DB::table('odoo_purchase_order_lines')->insert(['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'odoo_company_id' => $s->id, 'odoo_id' => $this->seq++,
+            'purchase_id' => $id, 'purchase_odoo_id' => $n, 'product_odoo_id' => $l[0], 'quantity' => $l[1], 'received' => $l[2], 'planned_day' => $planned, 'price_subtotal' => '0', 'currency_code' => 'KWD']);
+
+        return $id;
+    }
+
+    protected function subscription(?string $monthly, array $x = [], ?OdooCompany $s = null): string
+    {
+        return $this->order($x['order_day'] ?? '2026-02-01', [], $x + ['is_subscription' => true, 'subscription_state' => '3_progress', 'recurring_monthly' => $monthly], $s);
+    }
 }

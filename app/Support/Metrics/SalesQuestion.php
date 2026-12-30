@@ -5,7 +5,7 @@ namespace App\Support\Metrics;
 /** سؤالُ المبيعات الواحد — يسأله البشرُ والتنبيهُ وأداةُ الذكاء بالشكل نفسِه. */
 final readonly class SalesQuestion
 {
-    public const BY = ['product' => 'المنتج', 'channel' => 'القناة'];
+    public const BY = ['product' => 'المنتج', 'channel' => 'القناة', 'customer' => 'العميل'];
     public const MAX_LIMIT = 50;
 
     public DateRange $range;

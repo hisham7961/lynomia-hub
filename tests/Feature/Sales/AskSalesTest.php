@@ -70,4 +70,21 @@ class AskSalesTest extends AskReadyCase
         CompanyFeatures::set($this->owner, MirrorScope::FEATURE, (string) $this->alpha->id, false, 'إيقاف');
         $this->assertSame([], AskMemory::turns($this->asker->fresh(), $t)[0]['figures']);
     }
+
+    public function test_by_customer_is_for_those_who_see_names_and_the_saved_answer_is_rechecked(): void
+    {
+        $this->customer(7, 'صيدليةُ الواحة');
+        $r = AskPipeline::ask('أيُّ عميلٍ خفّض المبيعات؟', $this->asker, new ScriptedGenerator([
+            ['kind' => 'tool', 'tool' => 'hub_sales_change', 'args' => ['by' => 'customer']], $said = ['kind' => 'answer', 'answer' => 'حمل النقصَ «صيدليةُ الواحة» بـ400 د.ك [#1].', 'sources' => [1]], $said]));
+        $this->assertStringContainsString('الواحة', (string) $r['answer']);
+        $t = AskMemory::record($this->asker, null, 'أيُّ عميلٍ خفّض المبيعات؟', $r);
+        $turn = AskTurn::query()->where('thread_id', $t->id)->sole();
+        $this->assertTrue(AskMemory::answerVisible($this->asker, $turn));
+        $this->asker->role->forceFill(['matrix' => ['clients' => []] + (array) $this->asker->role->matrix])->save();
+        $this->assertFalse(AskMemory::answerVisible($this->asker->fresh(), $turn), 'سُحبت رؤيةُ العملاء فالجوابُ الذي يسمّيهم يُحجب');
+
+        $u = $this->scopedUser('nonames@ask.local', [(string) $this->alpha->id], ['fin']);
+        $this->assertFalse(AskTools::run('hub_sales_change', ['by' => 'customer'], $u)['ok']);
+        $this->assertStringNotContainsString('الواحة', json_encode(AskTools::run('hub_sales_change', [], $u), JSON_UNESCAPED_UNICODE));
+    }
 }

@@ -22,4 +22,10 @@ final readonly class MetricDefinition
         public bool $higherIsBetter = true,
     ) {
     }
+
+    /** ما يُعرض لهذا القارئ: التفصيلُ بالعميل لمن يرى الأسماء وحدَه @return list<string> */
+    public function dimensionsFor(bool $customers): array
+    {
+        return $customers ? $this->dimensions : array_values(array_diff($this->dimensions, ['customer']));
+    }
 }

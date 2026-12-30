@@ -88,7 +88,7 @@ final class MobileOperationsSpec
                 $obj(['companies' => $arr($any), 'metrics' => $arr($any), 'periods' => $arr($any), 'comparisons' => $arr($any), 'dimensions' => $arr($any),
                     'filters' => ['type' => 'object', 'additionalProperties' => $s], 'filter_error' => $sN, 'currency_label' => $sN, 'answer' => $ref('OpsSalesAnswer'), 'followup' => $ref('OpsSalesFollowUp')]), ['403', '404'],
                 ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('metric', 'string', 'المؤشّر'), $qp('period', 'string', 'month · last_month · days30 · quarter · year · custom'),
-                    $qp('from', 'string', 'مع custom'), $qp('to', 'string', 'مع custom'), $qp('compare', 'string', 'فترةُ المقارنة'), $qp('by', 'string', 'product · channel')]]),
+                    $qp('from', 'string', 'مع custom'), $qp('to', 'string', 'مع custom'), $qp('compare', 'string', 'فترةُ المقارنة'), $qp('by', 'string', 'product · channel · customer (لمن يرى أسماء العملاء، وإلا product)')]]),
             'mobile.ops.sales.evidence' => $op('المستنداتُ خلف الرقم (٥٠ للصفحة)؛ واسمُ العميل لمن يراه وحدَه',
                 $obj(['label' => $sN, 'total' => $sN, 'currency_label' => $s, 'customers_visible' => $b, 'items' => $arr($any), 'count' => $i, 'page' => $i, 'pages' => $i]), ['403', '404'],
                 ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('metric', 'string', 'المؤشّر'), $qp('from', 'string', 'أوّلُ يوم'), $qp('to', 'string', 'آخرُ يوم'),
