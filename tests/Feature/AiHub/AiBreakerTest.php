@@ -265,6 +265,8 @@ class AiBreakerTest extends AiGuardCase
     public function test_مركزُ_الذكاء_يقول_توقّف_ومتى_يعود(): void
     {
         $this->assertNotContains('توقّف الإرسالُ إلى البوّابة', array_column(AiOverview::attention(), 'title'));
+        $answers = fn (): bool => collect(AiOverview::acceptancePath())->firstWhere('key', 'Ask')['done'];
+        $this->assertTrue($answers());
         $this->fall();
         $item = collect(AiOverview::attention())->firstWhere('title', 'توقّف الإرسالُ إلى البوّابة');
         $this->assertSame(['blocker', 'لم تردّ 4 مرّات في 120 ثانية. نجرّبها ثانيةً بعد 60 ثانية.'], [$item['severity'], $item['why']]);
@@ -273,6 +275,7 @@ class AiBreakerTest extends AiGuardCase
         // ولا يقول رأسُ الصفحة «يعمل» والطلباتُ تُرَدّ
         $this->assertSame('PAUSED', AiOverview::snapshot()['status']);
         $this->assertSame('ai.settings', AiOverview::snapshot()['next']['route']);
+        $this->assertFalse($answers(), '«حيٌّ ويُجيب» لا تُقال الآن');
         $this->actingAs($this->owner)->get(route('ai.index'))->assertOk()->assertSee('توقّف الإرسالُ إلى البوّابة')
             ->assertSee('<h3>توقّف الإرسالُ مؤقّتاً</h3>', false)->assertDontSee('كلُّ شيءٍ جاهز');
     }

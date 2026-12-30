@@ -309,7 +309,7 @@ final class AiOverview
             ['key' => 'D', 'title' => 'توليدٌ حقيقيٌّ تحقّق (يُنفق بإقرارِك)',
              'done' => AiGateway::generationVerified(), 'route' => 'ai.models.all'],
             ['key' => 'Ask', 'title' => 'مساعدُ «اسأل Hub» حيٌّ ويُجيب',
-             'done' => AskGeneratorFactory::which() === AskGeneratorFactory::LIVE, 'route' => 'ask.index'],
+             'done' => AskGeneratorFactory::which() === AskGeneratorFactory::LIVE && AiBreaker::nextAt() === null, 'route' => 'ask.index'],
         ];
     }
 }

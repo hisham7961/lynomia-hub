@@ -208,7 +208,7 @@
                     <label><span>وسوم</span>
                         <input type="text" name="tags" maxlength="300" value="{{ implode(',', (array) $m->tags) }}">
                         <small class="mut">مفصولةٌ بفاصلة.</small></label>
-                    <label><span>أعلى درجة تُرسَل إليه</span>
+                    <label class="fld"><span>أعلى درجة تُرسَل إليه</span>
                         <select name="max_classification">
                             <option value="provider">كسقف المزوّد</option>
                             @foreach (\App\Support\Ai\Privacy\Classification::LABELS as $k => $l)
