@@ -56,6 +56,8 @@
         <td><span class="mono">{{ $x['review_on'] ?? '—' }}</span>@if ($x['needs'])<small class="sub cb-l">{{ $x['needs'] }}</small>@endif</td><td>{{ $who($x) ?? 'بلا مسؤول' }}</td></tr>@endforeach</tbody></table></div>
 {{ $list->links('partials.pagination') }}@endif
 
+@if ($s['closed_bare'] !== [])<details class="wq-more"><summary>مغلقٌ بلا دليلٍ قائم: {{ Counted::of(count($s['closed_bare']), 'risk') }}</summary><p class="wq-nil">أُغلق قبل أن يُطلب الدليل، أو سقط دليلُه بعد إغلاقه. أسنِد دليلَه أو أعد فتحَه.</p><ul>@foreach (array_slice($s['closed_bare'], 0, 50) as $x)<li><a href="{{ route('m.show', ['issues', $x['id']]) }}#proof">{{ $x['title'] }}</a></li>@endforeach</ul></details>@endif
+
 @elseif ($tab === 'plans')
 @if (hub_can(auth()->user(), 'policies', 'a'))<p><a class="btn sm" href="{{ route('m.create', ['policies', 'companyId' => $company, 'cat' => \App\Support\Insights\Duties\Written::PLAN]) }}">أضف خطّة</a></p>@endif
 @if ($s['plans'] === [])<p class="wq-nil">لا خطّةَ استمراريةٍ لهذه الشركة. الخطّةُ سجلٌّ في «السياسات» بتصنيف «خطة استمرارية».</p>

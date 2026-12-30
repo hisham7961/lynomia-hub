@@ -80,6 +80,18 @@ final class Written
         throw ValidationException::withMessages(['status' => 'له نسخةٌ معتمدةٌ نافذة. يحذفه من يملك صلاحيةَ الاعتماد.']);
     }
 
+    /** سجلّاتٌ نصُّها أو رقمُها غيرُ نسختها المعتمدة: لا يقع من بابٍ في Hub، ويقع من نسخةٍ احتياطيةٍ تُستعاد @return list<string> عناوينُها */
+    public static function drifted(): array
+    {
+        $out = [];
+        foreach (WrittenVersion::where('module', Policy::MODULE)->where('state', 'in_force')->orderBy('id')->lazy(100) as $v) {
+            $p = Policy::query()->find($v->record_id);
+            if ($p !== null && self::governed($p) && ((string) $p->body !== (string) $v->body || (string) $p->ver !== $v->number . '.0')) $out[] = (string) $p->title;
+        }
+
+        return $out;
+    }
+
     private static function mayStop(?User $u): bool
     {
         return $u !== null && (hub_can($u, 'policies', 'approve') || hub_approver($u));

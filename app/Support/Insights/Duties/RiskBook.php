@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Duties;
 
+use App\Models\Issue;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Query\Builder;
@@ -32,6 +33,43 @@ final class RiskBook
         return self::rows(hub_scope(DB::table('issues')->whereNull('deleted_at'), 'issues', $u), $companyId, $u);
     }
 
+    /**
+     * مغلقٌ ولا دليلَ قائماً على زواله: أُغلق قبل التفعيل، أو سقط دليلُه بعد إغلاقه، أو عاد من نسخةٍ احتياطية. تُقال ولا
+     * تُفتح من نفسها. وبلا قارئٍ لاستعادة النسخ.
+     *
+     * @return list<array{id: string, title: string}>
+     */
+    public static function closedBare(?User $u, string $companyId): array
+    {
+        if ($u !== null && ! self::reads($u, $companyId)) return [];
+        $q = self::of($u === null ? Issue::query() : hub_scope(Issue::query(), 'issues', $u), $companyId)->whereIn('status', RiskClosure::CLOSED)->orderBy('title')->orderBy('id');
+        $rows = $q->get(['id', 'title', 'meta']);
+        $proofs = Proof::of('issues', $rows->pluck('id')->map('strval')->all());
+        $hide = $u !== null && hub_field_mode($u, 'issues', 'title') === 'hide';
+        $out = [];
+        foreach ($rows as $i) {
+            /** @var Issue $i */
+            $since = RiskClosure::reopened($i);
+            if (array_filter($proofs[(string) $i->id], fn (array $p) => $p['stands'] && ($since === null || $p['added'] > $since)) !== []) continue;
+            $out[] = ['id' => (string) $i->id, 'title' => $hide ? 'خطرٌ عنوانُه محجوبٌ عنك' : (string) $i->title];
+        }
+
+        return $out;
+    }
+
+    /**
+     * مخاطرُ الشركة: من السجلّ وإلا من مشروعه، كما يقرأ `RecordCompany`
+     *
+     * @template Q of Builder|\Illuminate\Database\Eloquent\Builder<Issue>
+     * @param  Q  $q
+     * @return Q
+     */
+    private static function of($q, string $companyId)
+    {
+        return $q->where('kind', RiskClosure::RISK)->where(fn ($w) => $w->where('company_id', $companyId)->orWhere(fn ($n) => $n->whereNull('company_id')
+            ->whereIn('project_id', DB::table('projects')->select('id')->where('company_id', $companyId))));
+    }
+
     public static function reads(User $u, string $companyId): bool
     {
         return hub_can($u, 'issues', 'v') && self::companies($u, [$companyId]) !== [];
@@ -49,10 +87,7 @@ final class RiskBook
     /** @return list<array<string, mixed>> */
     private static function rows(Builder $q, string $companyId, ?User $u): array
     {
-        // الشركةُ من السجلّ وإلا من مشروعه، كما يقرأ `RecordCompany`
-        $rows = $q->where('kind', RiskClosure::RISK)->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', RiskClosure::CLOSED))
-            ->where(fn ($w) => $w->where('company_id', $companyId)->orWhere(fn ($n) => $n->whereNull('company_id')
-                ->whereIn('project_id', DB::table('projects')->select('id')->where('company_id', $companyId))))->orderBy('id')->get();
+        $rows = self::of($q, $companyId)->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', RiskClosure::CLOSED))->orderBy('id')->get();
         $hide = fn (string $f) => $u !== null && hub_field_mode($u, 'issues', $f) === 'hide';
         $out = [];
         foreach ($rows as $r) {

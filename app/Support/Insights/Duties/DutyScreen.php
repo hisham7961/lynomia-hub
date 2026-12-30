@@ -53,7 +53,7 @@ final class DutyScreen
     }
 
     /**
-     * @return array{duties: list<array<string, mixed>>, counts: array<string, int>, risks: list<array<string, mixed>>, totals: array{known: array<string, string>, unknown: int},
+     * @return array{duties: list<array<string, mixed>>, counts: array<string, int>, risks: list<array<string, mixed>>, closed_bare: list<array{id: string, title: string}>, totals: array{known: array<string, string>, unknown: int},
      *     plans: list<array<string, mixed>>, procedures: list<array<string, mixed>>, week: list<array<string, mixed>>, people: array<string, string>}
      */
     public static function read(User $u, string $company): array
@@ -64,7 +64,7 @@ final class DutyScreen
         $procedures = self::procedures($u, $company);
         $people = User::withTrashed()->whereIn('id', array_values(array_unique(array_filter(array_column([...$duties, ...$risks, ...$plans, ...$procedures], 'owner_id')))))->pluck('name', 'id')->all();
 
-        return ['duties' => $duties, 'counts' => DutyBook::counts($duties), 'risks' => $risks, 'totals' => RiskBook::totals($risks), 'plans' => $plans, 'procedures' => $procedures,
+        return ['duties' => $duties, 'counts' => DutyBook::counts($duties), 'risks' => $risks, 'closed_bare' => RiskBook::closedBare($u, $company), 'totals' => RiskBook::totals($risks), 'plans' => $plans, 'procedures' => $procedures,
             'week' => self::week($u, $company, $duties, $risks, $plans), 'people' => $people];
     }
 
