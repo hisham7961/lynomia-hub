@@ -65,6 +65,8 @@
 <section class="sl-why" aria-labelledby="sl-h2">
     <header><h3 id="sl-h2">ما الذي صنع الفرق</h3>
         @if (count($dims) > 1)<nav aria-label="التفصيل حسب">@foreach ($dims as $d)<a class="tab {{ $d === $f['by'] ? 'on' : '' }}" @if ($d === $f['by']) aria-current="true" @endif href="{{ $q(['by' => $d]) }}">{{ \App\Support\Metrics\SalesQuestion::BY[$d] }}</a>@endforeach</nav>@endif</header>
+    @if ($f['by'] === 'product')<p class="sub"><a href="{{ route('companysales.classes', ['company' => $f['company']]) }}">أيُّ الأصناف يصنع المبيعات (تصنيف أ ب ج)</a>@if ($stock)، و<a href="{{ route('companystock.index', ['company' => $f['company']]) }}">ماذا سينفد منها ومتى</a>@endif</p>
+    @elseif ($f['by'] === 'customer')<p class="sub">الفروعُ محسوبةٌ لعميلها التجاريّ. <a href="{{ route('companycustomers.index', ['company' => $f['company']]) }}">من عملاؤنا ومن توقّف منهم</a></p>@endif
     @if (! $a['groups'])
         @include('partials.empty', ['text' => 'لا مبيعاتَ في الفترتين. هذا صفرٌ مقروءٌ من المصدر، لا بياناتٌ ناقصة.'])
     @else
@@ -74,7 +76,7 @@
         @php $dn = str_starts_with($g['delta'], '-'); $open = in_array($g['kind'], ['group', 'none'], true); @endphp
         <li class="{{ $dn ? 'dn' : 'up' }} {{ $g['kind'] }}">
             <div class="who"><b>{{ $g['label'] }}</b>
-                <small>@if ($g['present_in'] === 'previous')<em>توقّف</em> @elseif ($g['present_in'] === 'current')<em>جديدٌ في هذه الفترة</em> @endif
+                <small>@if ($stock && $g['kind'] === 'group')<a href="{{ route('companystock.item', ['company' => $f['company'], 'item' => $g['key']]) }}">مخزونُه</a>، @endif @if ($g['present_in'] === 'previous')<em>توقّف</em> @elseif ($g['present_in'] === 'current')<em>جديدٌ في هذه الفترة</em> @endif
                     @if ($open && $g['present_in'] !== 'current')<a href="{{ $ev($a['comparison'], $g['key']) }}" title="مستندات فترة المقارنة"><bdi dir="ltr">{{ $money($g['previous']) }}</bdi></a>@else<bdi dir="ltr">{{ $money($g['previous']) }}</bdi>@endif
                     <span class="vh">صارت</span><i class="to" aria-hidden="true">←</i>
                     @if ($open && $g['present_in'] !== 'previous')<a href="{{ $ev($a['period'], $g['key']) }}" title="مستندات هذه الفترة"><bdi dir="ltr">{{ $money($g['current']) }}</bdi></a>@else<bdi dir="ltr">{{ $money($g['current']) }}</bdi>@endif</small></div>
@@ -95,37 +97,8 @@
 @endif
 
 {{-- ٣: ما العمل --}}
-@if ($next['task'] || $next['draft'] || $next['taken'])
-<section class="sl-next" id="followup" aria-labelledby="sl-h4">
-    @if ($next['task'] && $next['task']['open'])
-        <h3 id="sl-h4">المتابعةُ جارية</h3>
-        <p><a href="{{ route('m.show', ['tasks', $next['task']['id']]) }}">{{ $next['task']['title'] }}</a> <span class="bdg {{ hub_tone($next['task']['status']) }}">{{ $next['task']['status'] }}</span></p>
-    @elseif ($next['taken'])
-        <h3 id="sl-h4">المتابعةُ جارية</h3><p class="sub">لهذه الشركة مهمّةُ متابعةٍ مفتوحةٌ عند زميلٍ لك، خارج ما يظهر لحسابك من المهام.</p>
-    @elseif ($next['draft'])
-        @php $d = $next['draft']; $p = $next['proposal']; @endphp
-        <h3 id="sl-h4">{{ $p ? 'مهمّةٌ مقترحةٌ تنتظر قرارك' : 'تابِع هذا الانخفاض بمهمّة' }}</h3>
-        <p class="sub">{{ $p ? 'اقترحها راصدُ المبيعات عن الفترة ' . $d['from'] . ' إلى ' . $d['to'] . '. لا تُنشأ حتى تعتمدها.' : 'تُنشأ مهمّةٌ واحدةٌ لهذه الشركة، ورابطُها يعود إلى هذه الأرقام.' }}
-            @if ($next['task'])السابقة: <a href="{{ route('m.show', ['tasks', $next['task']['id']]) }}">{{ $next['task']['title'] }}</a> ({{ $next['task']['status'] }}).@endif</p>
-        <form method="POST" action="{{ route('companysales.followup') }}" class="sl-task">@csrf
-            <input type="hidden" name="company" value="{{ $f['company'] }}"><input type="hidden" name="metric" value="{{ $d['metric'] }}">
-            <input type="hidden" name="from" value="{{ $d['from'] }}"><input type="hidden" name="to" value="{{ $d['to'] }}"><input type="hidden" name="compare" value="{{ $d['comparison'] }}"><input type="hidden" name="span" value="{{ $d['span'] ?? '' }}">
-            <label class="wide">عنوان المهمّة <input class="inp" name="title" maxlength="200" required value="{{ old('title', $d['title']) }}"></label>
-            <label>المسؤول <select class="inp" name="assignee_id"><option value="">بلا مسؤولٍ بعد</option>@foreach ($people as $id => $n)<option value="{{ $id }}" @selected(old('assignee_id') === $id)>{{ $n }}</option>@endforeach</select></label>
-            <label>الموعد <input class="inp" type="date" name="due" min="{{ now()->toDateString() }}" value="{{ old('due', $d['due']) }}"></label>
-            @foreach (['title', 'assignee_id', 'due'] as $k)@error($k)<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror @endforeach
-            <details class="wide"><summary>نصُّ المهمّة</summary><p class="body">{!! nl2br(e($d['body'])) !!}</p><p class="sub">بلا مبالغ، لأن المسؤول قد لا يملك رؤيتَها.</p></details>
-            <button class="btn p">{{ $p ? 'اعتمد وأنشئ المهمّة' : 'أنشئ المهمّة' }}</button>
-        </form>
-        @if ($p)
-        <details class="sl-no"><summary class="btn ghost">ارفض الاقتراح</summary>
-            <form method="POST" action="{{ route('companysales.followup.reject') }}">@csrf<input type="hidden" name="company" value="{{ $f['company'] }}">
-                <label>سبب الرفض <input class="inp" name="reason" maxlength="290" required value="{{ old('reason') }}"></label><button class="btn">أكّد الرفض</button></form></details>
-        @error('reason')<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror
-        @endif
-    @endif
-</section>
-@endif
+@include('companysales._followup', ['action' => route('companysales.followup'), 'reject' => route('companysales.followup.reject'), 'company' => $f['company'], 'fresh' => 'تابِع هذا الانخفاض بمهمّة',
+    'why' => 'اقترحها راصدُ المبيعات عن الفترة ' . ($next['draft']['from'] ?? '') . ' إلى ' . ($next['draft']['to'] ?? '') . '. لا تُنشأ حتى تعتمدها.', 'extra' => 'metric'])
 
 {{-- ٤: من أين الرقم --}}
 <section class="sl-src" aria-labelledby="sl-h3"><h3 id="sl-h3">من أين هذا الرقم</h3>

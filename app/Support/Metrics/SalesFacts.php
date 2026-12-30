@@ -62,17 +62,37 @@ final class SalesFacts
     /**
      * مجاميعُ المجموعات كلِّها (بلا قصٍّ) من البنود.
      *
+     * @param  (\Closure(\Closure(): Collection<int, \stdClass>): Collection<int, \stdClass>)|null  $keep  يحفظ الصفوفَ قبل تحويل عملاتها (`Kept`)
      * @return array<string, MoneySum> مفتاحُ المجموعة ⇒ مجموعُها، و`none` لما لا منتجَ له أو لا قناة
      */
-    public function groups(DateRange $range, string $by, ?string $only = null): array
+    public function groups(DateRange $range, string $by, ?string $only = null, ?\Closure $keep = null): array
+    {
+        $read = fn (): Collection => $this->groupRows($range, $by, $only);
+
+        return $this->fold($keep === null ? $read() : $keep($read));
+    }
+
+    /** @return Collection<int, \stdClass> */
+    private function groupRows(DateRange $range, string $by, ?string $only): Collection
     {
         $q = $this->documents($range);
         if ($this->fromLines($by)) $this->joinLines($q);
-        if ($by === 'customer') $this->joinCustomer($q);
+        if ($by === 'customer') return $this->customers($q, $only);
         if ($only !== null) $this->narrow($q, $by, $only);
         [$kind, $id] = $this->dimension($by);
 
-        return $this->fold($this->sums($q, $this->fromLines($by) ? 'l.price_subtotal' : 'd.amount_untaxed', "d.connection_id as g_connection, {$kind} as g_kind, {$id} as g_id", ['g_connection', 'g_kind', 'g_id']));
+        return $this->sums($q, $this->fromLines($by) ? 'l.price_subtotal' : 'd.amount_untaxed', "d.connection_id as g_connection, {$kind} as g_kind, {$id} as g_id", ['g_connection', 'g_kind', 'g_id']);
+    }
+
+    /** الجمعُ بالطرف أوّلاً من الفهرس، ثم يُضمّ الفرعُ إلى أصله: الضمُّ لكلِّ طرفٍ لا لكلِّ بند @return Collection<int, \stdClass> */
+    private function customers(Builder $q, ?string $only): Collection
+    {
+        if ($only !== null) $this->narrow($this->joinCustomer($q), 'customer', $only);
+        $by = $this->sums($q, $this->fromLines('customer') ? 'l.price_subtotal' : 'd.amount_untaxed', 'd.connection_id as connection_id, d.partner_odoo_id as partner_odoo_id', ['d.connection_id', 'd.partner_odoo_id'], true);
+
+        return DB::query()->fromSub($by, 'd')->leftJoin('odoo_partners as c', fn ($j) => $j->on('c.connection_id', '=', 'd.connection_id')->on('c.odoo_id', '=', 'd.partner_odoo_id'))
+            ->selectRaw("d.connection_id as g_connection, case when d.partner_odoo_id is null then '' else 'c' end as g_kind, " . self::CUSTOMER . ' as g_id, d.g_currency, d.g_day, sum(d.g_amount) as g_amount')
+            ->groupBy(['g_connection', 'g_kind', 'g_id', 'd.g_currency', 'd.g_day'])->get();
     }
 
     /** أمن البنود يُجمع هذا التفصيل؟ العميلُ على رأس الفاتورة، فمجموعُه من رؤوسها كمجموع الرقم نفسِه */
@@ -92,7 +112,7 @@ final class SalesFacts
     {
         return match ($by) {
             'product' => ["case when l.product_odoo_id is null then '' else 'p' end", 'l.product_odoo_id'],
-            'customer' => ["case when d.partner_odoo_id is null then '' else 'c' end", self::CUSTOMER],
+            'customer' => ["case when d.partner_odoo_id is null then '' else 'c' end", self::CUSTOMER],   // بعد `joinCustomer`
             default => ["case when d.website_odoo_id is not null then 'w' when d.team_odoo_id is not null then 't' else '' end", 'coalesce(d.website_odoo_id, d.team_odoo_id)'],
         };
     }
@@ -143,13 +163,15 @@ final class SalesFacts
         return is_int($sum) ? BigDecimal::ofUnscaledValue($sum, 6) : BigDecimal::of((string) $sum);
     }
 
-    /** @return Collection<int, \stdClass> */
-    private function sums(Builder $q, string $amount, string $extra = '', array $groupBy = []): Collection
+    /** @return ($query is true ? Builder : Collection<int, \stdClass>) */
+    private function sums(Builder $q, string $amount, string $extra = '', array $groupBy = [], bool $query = false): Builder|Collection
     {
         $day = $this->invoiced() ? 'd.invoice_day' : 'd.order_day';
 
-        return $q->selectRaw(($extra !== '' ? $extra . ', ' : '') . "d.currency_code as g_currency, case when d.currency_code = ? then null else {$day} end as g_day, " . $this->signedSum($amount) . ' as g_amount', [$this->currency])
-            ->groupBy([...$groupBy, 'g_currency', 'g_day'])->get();
+        $q->selectRaw(($extra !== '' ? $extra . ', ' : '') . "d.currency_code as g_currency, case when d.currency_code = ? then null else {$day} end as g_day, " . $this->signedSum($amount) . ' as g_amount', [$this->currency])
+            ->groupBy([...$groupBy, 'g_currency', 'g_day']);
+
+        return $query ? $q : $q->get();
     }
 
     /** @param Collection<int, \stdClass> $rows @return array<string, MoneySum> */

@@ -273,14 +273,23 @@ return [
                     ['type' => 'module', 'module' => 'suppliers', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'purchases', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'supscores', 'importance' => 'secondary'],
+                    // ماذا سينفد ومتى — من مخزون أودو المستورد، لمن فُعّل لشركته
+                    ['type' => 'center', 'route' => 'companystock.index', 'guard' => 'company_stock', 'importance' => 'secondary',
+                        'key' => 'companystock', 'label' => 'ماذا سينفد ومتى', 'icon' => '📦',
+                        'route_prefix' => 'companystock', 'routes' => ['companystock.index', 'companystock.item'],
+                        'synonyms' => ['stock out', 'reorder', 'نفاد المخزون', 'إعادة الطلب', 'تغطية المخزون', 'مخزون أودو', 'odoo stock']],
                 ]],
                 'reports' => ['label' => 'التقارير والتسعير', 'order' => 5, 'destinations' => [
                     ['type' => 'center', 'center' => 'finrep', 'importance' => 'secondary'],
                     // مبيعاتُ الشركة من مرآة أودو — يظهر لمن تُقرأ له شركةٌ مفعَّلة (وللمالك كي يعرف ما ينقص)
                     ['type' => 'center', 'route' => 'companysales.index', 'guard' => 'company_sales', 'importance' => 'secondary',
                         'key' => 'companysales', 'label' => 'مبيعات الشركة', 'icon' => '🧾',
-                        'route_prefix' => 'companysales', 'routes' => ['companysales.index', 'companysales.evidence'],
+                        'route_prefix' => 'companysales', 'routes' => ['companysales.index', 'companysales.evidence', 'companysales.classes'],
                         'synonyms' => ['sales', 'مبيعات', 'مبيعات الشركة', 'المبيعات المؤكدة', 'المفوتر', 'company sales', 'odoo sales']],
+                    ['type' => 'center', 'route' => 'companycustomers.index', 'guard' => 'company_sales', 'importance' => 'secondary',
+                        'key' => 'companycustomers', 'label' => 'عملاؤنا ومن نخسره', 'icon' => '👥',
+                        'route_prefix' => 'companycustomers', 'routes' => ['companycustomers.index', 'companycustomers.records'],
+                        'synonyms' => ['rfm', 'churn', 'شرائح العملاء', 'عملاء توقفوا', 'اشتراكات أودو', 'odoo customers', 'subscriptions']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],

@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Support\Insights\Commerce;
+
+use App\Models\Company;
+use App\Models\User;
+use App\Support\Ai\Proposals\ProposalService;
+use App\Support\Ops\AlertEngine;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Sources\MirrorAudience;
+use App\Support\Sources\MirrorScope;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * **راصدُ حالاتٍ في شركة** — لكلِّ حالةٍ (صنفٍ أو عميل) تنبيهٌ واحد، وللشركة كلِّها اقتراحُ مهمّةٍ واحد.
+ *
+ * على مثال `SalesWatch`: المجهولُ لا يُنبّه ولا يُشفي (مصدرٌ متوقّفٌ يُبقي ما كان)، والزوالُ يُغلق، والإطفاءُ يُغلق كلَّ
+ * مفتوحٍ ويسحب الاقتراح. والمفتوحُ معاً `MAX_OPEN` على الأكثر، الأهمُّ أوّلاً، والبقيّةُ في الشاشة: مئةُ جرسٍ لا يقرؤها أحد.
+ */
+abstract class CaseWatch
+{
+    public const MAX_OPEN = 10;
+
+    /** عودةُ الحالة خلال أسبوعٍ وقوعٌ واحد */
+    private const REOPEN_MINUTES = 7 * 1440;
+
+    abstract public function feature(): string;
+
+    /** مجالُ التنبيه وشاشتُه وحقُّه (`MirrorAudience`) */
+    abstract public function domain(): string;
+
+    /** نوعُ الاقتراح في `ProposalService::KINDS` */
+    abstract public function kind(): string;
+
+    /** وحدةُ Hub التي يتبعها التنبيه */
+    abstract public function module(): string;
+
+    /** ما يلزمه غيرُ القدرة: مصدرٌ مربوطٌ ومجالٌ مفعَّل */
+    abstract protected function linked(string $companyId): bool;
+
+    /**
+     * @return array{raise: array<string, array{title: string, body: string, subject: string, link: string}>, hold: list<string>}|null
+     *     `raise` ما يُنبَّه عليه بترتيب أهمّيّته، و`hold` ما يُبقي تنبيهاً قائماً. null = الأرقامُ غيرُ معلومةٍ اليوم
+     */
+    abstract protected function cases(string $companyId): ?array;
+
+    /** @return array{outcome: string, open: int, raised: int, closed: int} outcome: off · unknown · ok · unavailable */
+    public function check(string $companyId): array
+    {
+        $open = $this->open($companyId);
+        if (Company::query()->find($companyId) === null || ! $this->watched($companyId)) {
+            foreach (array_keys($open) as $key) AlertEngine::settle($this->key($companyId, $key));
+            ProposalService::withdrawAction($this->kind(), $companyId);
+
+            return ['outcome' => 'off', 'open' => 0, 'raised' => 0, 'closed' => count($open)];
+        }
+        if (($c = $this->cases($companyId)) === null) return ['outcome' => 'unknown', 'open' => count($open), 'raised' => 0, 'closed' => 0];
+
+        $closed = $raised = 0;
+        $hold = array_flip([...array_keys($c['raise']), ...$c['hold']]);
+        foreach (array_keys($open) as $key) {
+            if (isset($hold[$key])) continue;
+            AlertEngine::settle($this->key($companyId, $key));
+            unset($open[$key]);
+            $closed++;
+        }
+        $readers = $this->readers($companyId);
+        foreach ($c['raise'] as $key => $f) {
+            if (! isset($open[$key]) && count($open) >= self::MAX_OPEN) continue;
+            $told = AlertEngine::raise($this->key($companyId, $key), $f + ['module' => $this->module(), 'company_id' => $companyId, 'severity' => 'high', 'domain' => $this->domain(),
+                'recipients' => $readers, 'reopen_after_min' => self::REOPEN_MINUTES]);
+            if ($told['outcome'] === 'unavailable') return ['outcome' => 'unavailable', 'open' => 0, 'raised' => 0, 'closed' => $closed];
+            if ($told['outcome'] !== 'updated') $raised++;
+            $open[$key] = true;
+        }
+        CaseFollowUp::of($this)->propose($companyId);
+
+        return ['outcome' => 'ok', 'open' => count($open), 'raised' => $raised, 'closed' => $closed];
+    }
+
+    public function watched(string $companyId): bool
+    {
+        return CompanyFeatures::on($this->feature(), $companyId) && $this->linked($companyId);
+    }
+
+    /** المفعَّلةُ، وما أُطفئ وبقي له تنبيهٌ مفتوح @return list<string> */
+    public function companies(?string $only = null): array
+    {
+        $open = $this->alerts()->whereNotNull('company_id')->when($only !== null, fn ($q) => $q->where('company_id', $only))->orderBy('id')->pluck('company_id')->map('strval')->all();
+
+        return array_values(array_unique([...CompanyFeatures::onlyEnabled($this->feature(), $only === null ? null : [$only]), ...$open]));
+    }
+
+    /** الحالاتُ المفتوحة: مفتاحُها ⇒ وقوعُها (`id:episode`) ومنذ متى @return array<string, array{episode: string, since: string}> */
+    public function open(string $companyId): array
+    {
+        $out = [];
+        $prefix = $this->key($companyId, '');
+        foreach ($this->alerts()->where('company_id', $companyId)->orderBy('id')->get(['id', 'episode', 'first_at', 'dedup_key']) as $r) {
+            $out[substr((string) $r->dedup_key, strlen($prefix))] = ['episode' => $r->id . ':' . $r->episode, 'since' => (string) $r->first_at];
+        }
+
+        return $out;
+    }
+
+    private function alerts(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('alert_instances')->whereNull('rule_id')->where('domain', $this->domain())->where('status', '!=', 'resolved');
+    }
+
+    public function key(string $companyId, string $case): string
+    {
+        return $this->domain() . ':' . $companyId . ':' . $case;
+    }
+
+    /** من يقرأ هذه الشاشةَ الآن @return list<string> */
+    private function readers(string $companyId): array
+    {
+        $ids = [];
+        foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {
+            /** @var User $u */
+            if (MirrorAudience::companies($this->domain(), $u, [$companyId]) !== []) $ids[] = (string) $u->id;
+        }
+
+        return $ids;
+    }
+
+    protected static function mirrored(string $companyId): bool
+    {
+        return MirrorScope::forCompany($companyId)->isNotEmpty();
+    }
+}

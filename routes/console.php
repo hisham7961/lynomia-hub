@@ -137,3 +137,6 @@ Schedule::command('hub:odoo-sync')->everyFifteenMinutes()->withoutOverlapping(20
 // بعد أن يكتمل استيرادُ أمسِ كلِّه (`SalesWatch`)
 Schedule::command('hub:sales-watch')->dailyAt('08:10')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:sales-watch', 'QUEUE', 'ERROR'));
+// بعد رصد المبيعات: يقرأ المخزونَ والمشتريات التي اكتمل استيرادُها حتى أمس
+Schedule::command('hub:commerce-watch')->dailyAt('08:25')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:commerce-watch', 'QUEUE', 'ERROR'));

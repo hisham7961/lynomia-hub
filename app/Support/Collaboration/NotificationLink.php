@@ -21,6 +21,17 @@ use App\Models\HubNotification;
  */
 class NotificationLink
 {
+    /** شاشاتُ أرقامٍ لا سجلَّ وراءها: مسارُها ⇒ اسمُها في الجوال وما يُنقل من رابطها */
+    private const SCREENS = [
+        'companysales.index' => ['sales', ['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by']],
+        'companystock.index' => ['stock', ['company', 'state']],
+        'companystock.item' => ['stock_item', ['company', 'item']],
+        'companycustomers.index' => ['customers', ['company', 'segment']],
+    ];
+
+    /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers'];
+
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
      * إلى قائمة الإشعارات). **لا رابطَ ويبٍ صلبٌ ولا اسمُ شاشةِ جوال** (spec).
@@ -53,11 +64,15 @@ class NotificationLink
     public static function screenOf(string $link): ?array
     {
         $url = parse_url($link);
-        if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))
-            || ($url['path'] ?? '') !== parse_url(route('companysales.index'), PHP_URL_PATH)) return null;
-        parse_str($url['query'] ?? '', $q);
+        if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))) return null;
+        foreach (self::SCREENS as $route => [$name, $keys]) {
+            if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
+            parse_str($url['query'] ?? '', $q);
 
-        return ['name' => 'sales', 'params' => array_filter(array_intersect_key($q, array_flip(['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by'])), 'is_string')];
+            return ['name' => $name, 'params' => array_filter(array_intersect_key($q, array_flip($keys)), 'is_string')];
+        }
+
+        return null;
     }
 
     /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها */
@@ -67,7 +82,7 @@ class NotificationLink
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
 
-        return \App\Support\Sources\MirrorScope::hubCompanies($u, $company === null ? null : [$company]) === [];
+        return \App\Support\Sources\MirrorAudience::companies(self::AUDIENCE[$s['name']], $u, $company === null ? null : [$company]) === [];
     }
 
     /**

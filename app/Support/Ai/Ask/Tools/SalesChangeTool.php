@@ -2,7 +2,6 @@
 
 namespace App\Support\Ai\Ask\Tools;
 
-use App\Models\Company;
 use App\Models\User;
 use App\Support\Metrics\SalesQuestion;
 use App\Support\Platform\BusinessDate;
@@ -76,16 +75,9 @@ final class SalesChangeTool implements AskTool
 
     public function run(User $u, array $args): AskToolResult
     {
-        $companies = Company::query()->whereIn('id', MirrorScope::hubCompanies($u))->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')
-            ->mapWithKeys(fn ($name, $id) => [(string) $id => trim((string) $name)])->all();
-        $asked = trim((string) ($args['company'] ?? ''));
-        $picked = $asked === '' ? $companies : array_filter($companies, fn (string $name, int|string $id) => $asked === (string) $id || mb_strtolower($asked) === mb_strtolower($name), ARRAY_FILTER_USE_BOTH);
-        if (count($picked) !== 1) {
-            return AskToolResult::ok(array_map(fn (string $name, int|string $id) => ['company' => $name, 'company_id' => (string) $id], $companies, array_keys($companies)), [], [],
-                'لم تُقرأ أرقام: ' . ($asked === '' ? 'للقارئ أكثرُ من شركة' : 'لا شركةَ واحدةً بهذا الاسم في نطاقِه') . '. أعِد النداءَ بـ`company` من القائمة، أو اسأله أيَّها يريد.',
-                false, ['companies' => array_map('strval', array_keys($companies))]);
-        }
-        $company = (string) array_key_first($picked);
+        $c = CompanyPick::of(MirrorScope::hubCompanies($u), $args['company'] ?? '');
+        if ($c->ask !== null) return $c->ask;
+        $company = $c->id;
         $metric = $args['metric'] ?? self::METRICS[0];
         [$from, $to] = isset($args['from']) ? [$args['from'], $args['to']] : self::period($args['period'] ?? 'last_30_days');
         $ask = fn (string $by) => app(SalesComparison::class)->compare($u, ['metric' => $metric, 'companyId' => $company, 'from' => $from, 'to' => $to,
@@ -106,7 +98,7 @@ final class SalesChangeTool implements AskTool
         }
 
         $note = implode(' ', array_filter([
-            'الشركة: ' . $picked[$company] . '.',
+            'الشركة: ' . $c->name . '.',
             'التعريف: ' . $a['definition'] . '.',
             ($a['state'] ?? '') === 'ok' ? null : 'المقارنةُ غيرُ متاحة: ' . $a['reason'] . '. فلا تقل ارتفع ولا انخفض.',
             isset($a['pct_reason']['text']) ? 'لا نسبة: ' . $a['pct_reason']['text'] . '.' : null,

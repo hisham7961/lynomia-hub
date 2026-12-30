@@ -342,12 +342,12 @@ final class AiReleaseCheck
 
         $extra = array_values(array_diff(AskTools::names(),
             ['hub_modules', 'hub_search', 'hub_list', 'hub_record', 'hub_count', 'hub_findings', 'hub_semantic',
-             'hub_report_compliance', 'hub_sales_change']));
+             'hub_report_compliance', 'hub_sales_change', 'hub_stock_cover', 'hub_customers_stopped']));
 
         return $extra === []
-            ? self::pass('أدواتُ الكتابةِ مغلقة', 'تسعُ أدواتٍ قارئةٍ مُراجَعة (آخرُها `hub_sales_change`) ولا أداةَ تكتب')
+            ? self::pass('أدواتُ الكتابةِ مغلقة', 'إحدى عشرةَ أداةً قارئةً مُراجَعة (آخرُها `hub_customers_stopped`) ولا أداةَ تكتب')
             : self::warn('أدواتُ الكتابةِ مغلقة',
-                'أداةٌ خارجَ التسعِ المُراجَعة: ' . implode(' · ', $extra) . ' — تُراجَع',
+                'أداةٌ خارجَ الإحدى عشرةَ المُراجَعة: ' . implode(' · ', $extra) . ' — تُراجَع',
                 null);
     }
 

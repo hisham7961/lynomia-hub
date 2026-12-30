@@ -141,12 +141,13 @@ final class StockBook
             $rate === null => $sold === null || ! $sold['positive'] ? ($this->sales->isOk() ? 'idle' : 'unknown') : 'unknown',
             ! $free->isPositive() => 'out',
             $supply === null => 'unknown',
+            ! $known => $cover > $lead['days'] + $this->policy['safety'] ? 'ok' : 'unknown',   // قد يكون في الطريق ما لا نراه
             $runsOut < $supply => 'short',
             $due => 'reorder',
             default => 'ok',
         };
 
-        return ['state' => $state, 'why' => $state === 'unknown' ? ($rate === null ? ($sold['why'] ?? $this->sales->reason) : 'مهلةُ التوريد غيرُ معلومة') : null,
+        return ['state' => $state, 'why' => $state === 'unknown' ? ($rate === null ? ($sold['why'] ?? $this->sales->reason) : ($lead['days'] === null ? 'مهلةُ التوريد غيرُ معلومة' : 'ما طُلب من المورّد غيرُ معلوم')) : null,
             'on_hand' => self::plain($level['on_hand']), 'reserved' => self::plain($level['reserved']), 'free' => self::plain($free),
             'rate' => $rate === null ? null : self::plain($rate->toScale(2, RoundingMode::HalfUp)), 'rate_days' => $sold['days'] ?? null, 'sold' => self::plain($sold['quantity'] ?? null),
             'cover' => $cover, 'runs_out' => $runsOut, 'incoming' => self::plain($incoming), 'dead' => isset($coming['dead']) && $coming['dead']->isPositive() ? self::plain($coming['dead']) : null,
@@ -194,8 +195,10 @@ final class StockBook
             $from = max($range->from(), CarbonImmutable::parse($range->to(), 'UTC')->subDays(self::RATE_DAYS - 1)->toDateString());
             $one = SalesFacts::summable('l.quantity');
             $out = [];
-            foreach ($this->sales($range)->whereNotNull('l.product_odoo_id')->groupBy('d.connection_id', 'l.product_odoo_id')
-                ->selectRaw("d.connection_id as c, l.product_odoo_id as p, min(d.order_day) as first_day, sum(case when d.order_day >= ? then {$one} else 0 end) as q, sum(case when d.order_day >= ? and l.quantity is null then 1 else 0 end) as untold", [$from, $from])->get() as $r) {
+            $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $this->sources, '', new CurrencyConverter(new HubExchangeRates()));
+            // بنودُ الأوامر المؤكّدة بالشروط التي يجمع بها رقمُ المبيعات نفسُه
+            foreach ((new Kept($this->sources, $this->sales, $facts))->rows('quantity', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')->groupBy('d.connection_id', 'l.product_odoo_id')
+                ->selectRaw("d.connection_id as c, l.product_odoo_id as p, min(d.order_day) as first_day, sum(case when d.order_day >= ? then {$one} else 0 end) as q, sum(case when d.order_day >= ? and l.quantity is null then 1 else 0 end) as untold", [$from, $from])->get()) as $r) {
                 $q = SalesFacts::exact($r->q);
                 $first = max($from, substr((string) $r->first_day, 0, 10));
                 $days = (int) CarbonImmutable::parse($first, 'UTC')->diffInDays(CarbonImmutable::parse($range->to(), 'UTC')) + 1;
@@ -211,14 +214,6 @@ final class StockBook
 
             return $out;
         })();
-    }
-
-    /** بنودُ الأوامر المؤكّدة بالشروط التي يجمع بها رقمُ المبيعات نفسُه */
-    private function sales(DateRange $range): Builder
-    {
-        $f = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $this->sources, '', new CurrencyConverter(new HubExchangeRates()));
-
-        return $f->joinLines($f->documents($range));
     }
 
     /** بنودُ الشراء المؤكّد التي لم تصل كاملة (p أمرٌ، l بند) */
@@ -261,7 +256,7 @@ final class StockBook
     /** @return \Closure(string): array{days: ?int, from: ?string, orders: int} */
     private function leads(): \Closure
     {
-        $items = $vendors = $last = [];
+        $items = $vendors = $last = $span = [];
         if ($this->purchases->isOk()) {
             $since = CarbonImmutable::now((string) config('app.timezone'))->subDays(self::LEAD_LOOK_DAYS)->toDateString();
             // أمرٌ واحدٌ شاهدٌ واحدٌ وإن تعدّدت بنودُه. وموعدٌ في يوم الطلب نفسِه موعدٌ لم يُدخَل
@@ -271,7 +266,7 @@ final class StockBook
                 $vendor = $r->v === null ? null : "{$r->c}:{$r->v}";
                 $last[$item] = $vendor;
                 if ($r->z === null || $r->got === null || BigDecimal::of((string) $r->got)->isLessThan((string) $r->q)) continue;
-                $days = (int) CarbonImmutable::parse(substr((string) $r->a, 0, 10), 'UTC')->diffInDays(CarbonImmutable::parse(substr((string) $r->z, 0, 10), 'UTC'), false);
+                $days = $span[$r->a . $r->z] ??= (int) CarbonImmutable::parse(substr((string) $r->a, 0, 10), 'UTC')->diffInDays(CarbonImmutable::parse(substr((string) $r->z, 0, 10), 'UTC'), false);
                 if ($days <= 0) continue;
                 $items[$item][$r->id] = max($items[$item][$r->id] ?? 0, $days);
                 if ($vendor !== null) $vendors[$vendor][$r->id] = max($vendors[$vendor][$r->id] ?? 0, $days);

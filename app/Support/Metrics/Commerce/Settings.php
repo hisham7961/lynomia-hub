@@ -5,18 +5,22 @@ namespace App\Support\Metrics\Commerce;
 /** حدودُ هذا المجلّد من إعدادات المنشأة. القيمةُ المكتوبةُ خطأً تعود إلى الافتراض، والشاشةُ تعرض ما استُعمل فعلاً. */
 final class Settings
 {
-    /** حداثةٌ بالأيّام، وعددُ أوامر، ومبالغُ بعملة Hub الأساس: أربعةُ حدودٍ صاعدةٌ لكلٍّ */
-    public const RFM = ['commerce.rfm_days' => '30,60,120,240', 'commerce.rfm_orders' => '1,2,4,8', 'commerce.rfm_amounts' => '1000,5000,20000,50000'];
+    /** أربعةُ حدودٍ صاعدةٌ لكلٍّ: حداثةٌ بالأيّام، وعددُ أوامر، ومبالغُ بعملة Hub الأساس @return array{days: list<string>, orders: list<string>, amounts: list<string>} */
+    public static function rfm(): array
+    {
+        return ['days' => self::cuts((string) setting('commerce.rfm_days', '30,60,120,240'), '30,60,120,240'),
+            'orders' => self::cuts((string) setting('commerce.rfm_orders', '1,2,4,8'), '1,2,4,8'),
+            'amounts' => self::cuts((string) setting('commerce.rfm_amounts', '1000,5000,20000,50000'), '1000,5000,20000,50000')];
+    }
 
     /** @return list<string> */
-    public static function cuts(string $key): array
+    private static function cuts(string $written, string $default): array
     {
-        $read = fn (string $v) => array_map('trim', explode(',', strtr($v, ['،' => ',', ';' => ','])));
-        $cuts = $read((string) setting($key, self::RFM[$key]));
+        $cuts = array_map('trim', explode(',', strtr($written, ['،' => ',', ';' => ','])));
         $ok = count($cuts) === 4;
         foreach ($cuts as $i => $c) $ok = $ok && preg_match('/^\d{1,12}$/', $c) === 1 && ($i === 0 || (int) $c > (int) $cuts[$i - 1]);
 
-        return $ok ? array_values($cuts) : $read(self::RFM[$key]);
+        return $ok ? array_values($cuts) : explode(',', $default);
     }
 
     /** حصّةُ الفئة أ ثم ب من المساهمة، بالمئة @return array{0: int, 1: int} */

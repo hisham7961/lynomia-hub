@@ -718,8 +718,8 @@ class MobileOpenApi
             'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
                 'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
-            'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة) — وغيرُ المعروف منها يُعامَل كغيابها',
-                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
+            'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو مخزونُها أو صنفٌ منه، أو عملاؤها) — وغيرُ المعروف منها يُعامَل كغيابها',
+                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'stock', 'stock_item', 'customers']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,

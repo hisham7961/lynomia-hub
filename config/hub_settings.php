@@ -1655,7 +1655,7 @@ return [
                 'def'    => '30,60,120,240',
                 'default'     => '30,60,120,240',
                 'effect' => 'أربعةُ أعدادٍ صاعدةٌ بينها فاصلة. من كان آخرُ أمره ضمن الأوّل درجتُه ٥، ومن تجاوز الرابعَ درجتُه ١. تُقرأ بها الشرائحُ في شاشة «عملاؤنا ومن نخسره»، والحدودُ معروضةٌ فيها.',
-                'where'  => 'Commerce\Settings::cuts ← CustomerBook::segments',
+                'where'  => 'Commerce\Settings::rfm ← CustomerBook::segments',
                 'risk'   => 'قيمٌ غيرُ صاعدةٍ أو ناقصةٌ تُهمل ويُستعمل الافتراض.',
             ],
             'commerce.rfm_orders' => [
@@ -1664,7 +1664,7 @@ return [
                 'def'    => '1,2,4,8',
                 'default'     => '1,2,4,8',
                 'effect' => 'أربعةُ أعدادٍ صاعدة لأوامر السنة. ما زاد على الرابع درجتُه ٥، وما لم يزد على الأوّل درجتُه ١. تُقرأ بها الشرائحُ في شاشة «عملاؤنا ومن نخسره».',
-                'where'  => 'Commerce\Settings::cuts ← CustomerBook::segments',
+                'where'  => 'Commerce\Settings::rfm ← CustomerBook::segments',
                 'risk'   => 'حدودٌ عاليةٌ على نشاطٍ قليلِ الأوامر تُنزل كلَّ العملاء إلى شرائحَ خاملة.',
             ],
             'commerce.rfm_amounts' => [
@@ -1673,7 +1673,7 @@ return [
                 'def'    => '1000,5000,20000,50000',
                 'default'     => '1000,5000,20000,50000',
                 'effect' => 'أربعةُ مبالغَ صاعدةٌ بعملة Hub الأساس لمبيعات السنة قبل الضريبة. وتُحوَّل إلى عملة الشركة بسعر آخر يوم. تُقرأ بها الشرائحُ في شاشة «عملاؤنا ومن نخسره».',
-                'where'  => 'Commerce\Settings::cuts ← CustomerBook::segments',
+                'where'  => 'Commerce\Settings::rfm ← CustomerBook::segments',
                 'risk'   => 'بلا سعرِ صرفٍ إلى عملة الشركة لا تُصنَّف شرائحُها.',
             ],
             'commerce.abc_a' => [

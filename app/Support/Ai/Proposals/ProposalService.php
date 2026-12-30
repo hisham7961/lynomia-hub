@@ -5,6 +5,8 @@ namespace App\Support\Ai\Proposals;
 use App\Models\AiProposal;
 use App\Models\User;
 use App\Support\Ai\Assist\DraftAssistant;
+use App\Support\Insights\Commerce\CustomerFollowUp;
+use App\Support\Insights\Commerce\StockFollowUp;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +44,8 @@ final class ProposalService
         'request_cost'     => ['module' => 'requests', 'field' => 'estCost',      'label' => 'تقدير تكلفة الطلب'],
         // أفعالٌ لا حقول: يصدرها محرّكُها بـ`proposeAction` وينفّذها صنفُها بعد الاعتماد
         'sales_followup'   => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لانخفاض المبيعات', 'action' => SalesFollowUp::class],
+        'stockout_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لأصناف تنفد', 'action' => StockFollowUp::class],
+        'customer_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لعملاء توقّفوا', 'action' => CustomerFollowUp::class],
     ];
 
     public const STATUSES = ['open', 'applied', 'rejected', 'expired', 'superseded'];

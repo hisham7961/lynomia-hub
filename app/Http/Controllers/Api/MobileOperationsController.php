@@ -50,7 +50,7 @@ class MobileOperationsController extends MobileWorkflowController
             'team'         => TeamDirectory::mode($u) !== null,
             'activity'     => true,
             'sales'        => MirrorScope::hubCompanies($u) !== [],
-        ];
+        ] + MobileCommerceController::access($u);
     }
 
     private function gate(Request $r, string $section): ?Response
@@ -393,7 +393,7 @@ class MobileOperationsController extends MobileWorkflowController
         });
     }
 
-    private static function followUpShape(array $s, string $company): array
+    public static function followUpShape(array $s, string $company): array
     {
         $people = $s['can_decide'] ? SalesFollowUp::assignable($company) : [];
 

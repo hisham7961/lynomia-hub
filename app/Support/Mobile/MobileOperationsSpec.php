@@ -45,6 +45,14 @@ final class MobileOperationsSpec
             'OpsSalesFollowUp' => $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'open' => $b]) + ['nullable' => true], 'taken' => $b, 'proposed' => $b, 'can_decide' => $b,
                 'draft' => $obj(['title' => $s, 'due' => $s, 'metric' => $s, 'from' => $s, 'to' => $s, 'comparison' => $s, 'body' => $s]) + ['nullable' => true],
                 'assignees' => $arr($obj(['id' => $s, 'name' => $s]))]),
+            'OpsCoverage' => $obj(['state' => $s, 'reason' => $sN, 'as_of' => $sN, 'complete_through' => $sN, 'notes' => $arr($s)]),
+            'OpsStockRow' => $obj(['key' => $s, 'name' => $s, 'class' => $sN, 'state' => ['type' => 'string', 'enum' => array_keys(\App\Support\Metrics\Commerce\StockBook::STATES)], 'why' => $sN,
+                'on_hand' => $sN, 'reserved' => $sN, 'free' => $sN, 'rate' => $sN, 'rate_days' => $i + ['nullable' => true], 'sold' => $sN, 'cover' => $i + ['nullable' => true], 'runs_out' => $sN,
+                'incoming' => $sN, 'dead' => $sN, 'arrives' => $sN, 'late' => $b, 'lead' => $i + ['nullable' => true], 'lead_from' => $sN, 'lead_orders' => $i, 'suggest' => $sN, 'suggest_why' => $sN]),
+            'OpsCaseFollowUp' => $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'open' => $b]) + ['nullable' => true], 'taken' => $b, 'proposed' => $b, 'can_decide' => $b,
+                'draft' => $obj(['title' => $s, 'due' => $s, 'body' => $s]) + ['nullable' => true], 'assignees' => $arr($obj(['id' => $s, 'name' => $s]))]),
+            'OpsLapsedCustomer' => $obj(['key' => $s, 'name' => $s, 'orders' => $i, 'visits' => $i, 'first' => $s, 'last' => $s, 'silent' => $i, 'every' => $s, 'longest' => $i, 'missed' => $s, 'amount' => $s, 'important' => $b]),
+            'OpsCustomerSegment' => $obj(['key' => $s, 'label' => $s, 'says' => $s, 'condition' => $s, 'customers' => $i, 'amount' => $s, 'share' => $sN]),
             'OpsActivity' => $obj(['id' => $i, 'action' => $s, 'user' => $sN, 'module' => $sN, 'module_label' => $sN, 'record_id' => $sN,
                 'name' => $sN, 'created_at' => $dt]),
         ];
@@ -59,6 +67,8 @@ final class MobileOperationsSpec
         $env = fn (array $d) => ['type' => 'object', 'properties' => ['data' => $d, 'request_id' => $sN]];
         $qp = fn (string $n, string $t, string $d) => ['name' => $n, 'in' => 'query', 'schema' => ['type' => $t], 'description' => $d];
         $any = ['type' => 'object', 'additionalProperties' => true];
+        $follow = $obj(['company' => $s, 'title' => $sN, 'assignee_id' => $sN, 'due' => $sN], ['company']);
+        $refuse = $obj(['company' => $s, 'reason' => $s], ['company', 'reason']);
         $before = $qp('before', 'integer', 'مؤشّرُ الصفحة التالية (`next_before`)');
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'ok' => $env($ok), 'errors' => $err] + $more;
 
@@ -98,6 +108,33 @@ final class MobileOperationsSpec
                     'body' => $obj(['company' => $s, 'metric' => $s, 'from' => $s, 'to' => $s, 'compare' => $s, 'title' => $sN, 'assignee_id' => $sN, 'due' => $sN], ['company', 'metric', 'from', 'to', 'compare'])]),
             'mobile.ops.sales.followup_reject' => $op('رفضُ الاقتراح بسببه — ولا يعود للانخفاض نفسِه', $obj(['rejected' => $b]), ['403', '404', '422'],
                 ['bodyRequired' => true, 'body' => $obj(['company' => $s, 'reason' => $s], ['company', 'reason'])]),
+            'mobile.ops.stock' => $op('ماذا سينفد ومتى: المتاحُ والبيعُ اليوميّ وأيّامُ التغطية وما هو قادم والكميّةُ المقترحة. كميّاتٌ نصوصٌ عشريّة بلا قيمةٍ ماليّة، والمجهولُ `null` بسببه',
+                $obj(['companies' => $arr($any), 'company' => $s, 'states' => $arr($any), 'state' => $s, 'reason' => $sN, 'stock' => $ref('OpsCoverage'), 'sales' => $ref('OpsCoverage'), 'purchases' => $ref('OpsCoverage'),
+                    'policy' => $obj(['lead' => $iN, 'safety' => $i, 'order' => $i]), 'unclassified' => $i, 'counts' => ['type' => 'object', 'additionalProperties' => $i], 'filter' => $s,
+                    'items' => $arr($ref('OpsStockRow')), 'count' => $i, 'page' => $i, 'pages' => $i, 'followup' => $ref('OpsCaseFollowUp')]), ['403', '404'],
+                ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('state', 'string', implode(' · ', array_keys(\App\Support\Insights\Commerce\StockScreen::filters()))), $qp('page', 'integer', 'الصفحة (٥٠)')]]),
+            'mobile.ops.stock.item' => $op('صنفٌ واحدٌ وسجلاتُه: رصيدُه في كلِّ موقع وأوامرُ شرائه التي لم تصل. واسمُ المورّد لمن يرى الأسماء',
+                ['allOf' => [$ref('OpsStockRow'), $obj(['company' => $s, 'state_label' => $s, 'sold_in' => $obj(['from' => $s, 'to' => $s]) + ['nullable' => true], 'policy' => $any,
+                    'stock' => $ref('OpsCoverage'), 'sales' => $ref('OpsCoverage'), 'purchases' => $ref('OpsCoverage'),
+                    'records' => $obj(['levels' => $arr($obj(['location' => $sN, 'quantity' => $sN, 'reserved' => $sN])), 'vendors' => $b,
+                        'purchases' => $arr($obj(['name' => $s, 'day' => $s, 'planned' => $sN, 'quantity' => $sN, 'received' => $sN, 'vendor' => $sN]))])])]], ['403', '404'],
+                ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('item', 'string', 'مفتاحُ الصنف كما في القائمة')]]),
+            'mobile.ops.stock.followup' => $op('مهمّةٌ واحدةٌ لما ينفد بقرار إنسان — والإعادةُ تعيد المهمّةَ نفسَها. لا أمرَ شراء', ['allOf' => [$obj(['created' => $b]), $ref('OpsCaseFollowUp')]], ['403', '404', '422'],
+                ['bodyRequired' => true, 'body' => $follow]),
+            'mobile.ops.stock.followup_reject' => $op('رفضُ اقتراح المخزون بسببه — ولا يعود للحالات نفسِها', $obj(['rejected' => $b]), ['403', '404', '422'], ['bodyRequired' => true, 'body' => $refuse]),
+            'mobile.ops.customers' => $op('من عملاؤنا ومن نخسره: الشرائحُ بتعريفها، ومن توقّف بعد انتظام، واشتراكاتُ أودو. وبلا حقِّ الأسماء أعدادٌ ومجاميع',
+                $obj(['companies' => $arr($any), 'company' => $s, 'lists' => $arr($any), 'names_visible' => $b, 'as_of' => $sN, 'notes' => $arr($s),
+                    'segments' => $obj(['state' => $s, 'reason' => $sN, 'window' => $any + ['nullable' => true], 'currency' => $sN, 'currency_label' => $sN, 'customers' => $i, 'total' => $sN, 'segments' => $arr($ref('OpsCustomerSegment')),
+                        'unnamed' => $obj(['amount' => $s]) + ['nullable' => true], 'cuts' => $any + ['nullable' => true], 'cuts_currency' => $sN]),
+                    'lapsed' => $obj(['state' => $s, 'reason' => $sN, 'window' => $any + ['nullable' => true], 'currency' => $sN, 'currency_label' => $sN, 'regular' => $i, 'irregular' => $i, 'count' => $i, 'important' => $i, 'rows' => $arr($ref('OpsLapsedCustomer'))]),
+                    'subscriptions' => $any, 'followup' => $ref('OpsCaseFollowUp')]), ['403', '404'], ['params' => [$qp('company', 'string', 'معرّفُ الشركة')]]),
+            'mobile.ops.customers.list' => $op('القائمةُ خلف عددٍ: شريحةٌ أو من توقّف (لمن يرى الأسماء) أو اشتراكاتُ أودو — ٥٠ للصفحة',
+                $obj(['company' => $s, 'kind' => ['type' => 'string', 'enum' => ['segment', 'lapsed', 'subscriptions']], 'title' => $s, 'names_visible' => $b, 'currency' => $sN, 'currency_label' => $sN, 'window' => $any + ['nullable' => true],
+                    'items' => $arr($any), 'count' => $i, 'page' => $i, 'pages' => $i]), ['403', '404'],
+                ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('list', 'string', 'مفتاحٌ من `lists`'), $qp('page', 'integer', 'الصفحة')]]),
+            'mobile.ops.customers.followup' => $op('مهمّةٌ واحدةٌ لمن توقّف بقرار إنسان — بلا أسماءٍ في نصِّها', ['allOf' => [$obj(['created' => $b]), $ref('OpsCaseFollowUp')]], ['403', '404', '422'],
+                ['bodyRequired' => true, 'body' => $follow]),
+            'mobile.ops.customers.followup_reject' => $op('رفضُ اقتراح العملاء بسببه — ولا يعود للحالات نفسِها', $obj(['rejected' => $b]), ['403', '404', '422'], ['bodyRequired' => true, 'body' => $refuse]),
             'mobile.ops.integrations' => $op('صحّةُ التكاملات وآخرُ نجاحٍ/فشل — قراءةٌ للمالك، والإعدادُ والأسرارُ على الويب',
                 $obj(['items' => $arr($ref('OpsIntegration'))])),
             'mobile.ops.security' => $op('الوضعيّةُ الأمنيّة وفحوصُها والفراملُ وأحدثُ ٢٥ جلسةَ ويبٍ حيّة — للمالك',

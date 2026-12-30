@@ -20,7 +20,6 @@ use App\Support\Money\MoneySum;
 use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -54,6 +53,8 @@ final class CustomerBook
 
     private readonly ?SalesFacts $facts;
 
+    private readonly ?Kept $kept;
+
     /** @param Collection<int, OdooCompany> $sources */
     private function __construct(private readonly Collection $sources, public readonly bool $names, ?string $denied = null)
     {
@@ -61,6 +62,7 @@ final class CustomerBook
         $this->currency = $sources->isEmpty() ? null : SalesMetrics::currencyOf($sources);
         $this->converter = new CurrencyConverter(new HubExchangeRates());
         $this->facts = $this->currency === null ? null : new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, $this->currency, $this->converter);
+        $this->kept = $this->facts === null ? null : new Kept($sources, $this->coverage, $this->facts);
     }
 
     public static function forReader(?User $u, string $companyId): self
@@ -97,7 +99,7 @@ final class CustomerBook
         if ($this->facts === null || $base === null) return $no(Unavailable::CURRENCY_UNKNOWN);
         if (($range = $this->coverage->window(self::YEAR)) === null) return ['total' => Money::zero($this->currency)->toString()] + $empty;
 
-        $cuts = ['days' => Settings::cuts('commerce.rfm_days'), 'orders' => Settings::cuts('commerce.rfm_orders'), 'amounts' => Settings::cuts('commerce.rfm_amounts')];
+        $cuts = Settings::rfm();
         try {
             $limits = array_map(fn (string $c) => $this->converter->convert(Money::of($c, $base), (string) $this->currency, $range->to())->amount, $cuts['amounts']);
         } catch (MissingExchangeRateException $e) {
@@ -204,9 +206,15 @@ final class CustomerBook
     private function activity(DateRange $range): array
     {
         $out = [];
-        foreach ($this->facts->joinCustomer($this->facts->documents($range))->whereNotNull('d.partner_odoo_id')
-            ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, count(*) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
-            ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get() as $r) {
+        foreach ($this->kept->rows('activity', $range, function () use ($range) {
+            // من الفهرس لكلِّ طرفٍ ويوم، ثم يُضمّ الفرعُ إلى أصله: يومٌ اشترى فيه فرعان زيارةٌ واحدة
+            $days = $this->facts->documents($range)->whereNotNull('d.partner_odoo_id')->groupBy('d.connection_id', 'd.partner_odoo_id', 'd.order_day')
+                ->selectRaw('d.connection_id, d.partner_odoo_id, d.order_day, count(*) as n');
+
+            return $this->facts->joinCustomer(DB::query()->fromSub($days, 'd'))
+                ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, sum(d.n) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
+                ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get();
+        }) as $r) {
             $out["c:{$r->g_connection}:{$r->g_id}"] = ['orders' => (int) $r->n, 'visits' => (int) $r->v, 'first' => substr((string) $r->a, 0, 10), 'last' => substr((string) $r->z, 0, 10)];
         }
 
@@ -220,9 +228,9 @@ final class CustomerBook
         $prev = [];
         foreach (array_chunk($keys, 500) as $some) {
             $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $some);
-            $rows = $this->facts->joinCustomer($this->facts->documents($range))->whereIn(DB::raw(SalesFacts::CUSTOMER), $ids)
+            $rows = $this->kept->rows('gaps:' . implode(',', $ids), $range, fn () => $this->facts->joinCustomer($this->facts->documents($range))->whereIn(DB::raw(SalesFacts::CUSTOMER), $ids)
                 ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, d.order_day as g_day')
-                ->groupBy('g_connection', 'g_id', 'g_day')->orderBy('g_connection')->orderBy('g_id')->orderBy('g_day')->get();
+                ->groupBy('g_connection', 'g_id', 'g_day')->orderBy('g_connection')->orderBy('g_id')->orderBy('g_day')->get());
             foreach ($rows as $r) {
                 $key = "c:{$r->g_connection}:{$r->g_id}";
                 if (! isset($out[$key])) continue;   // المعرّفُ نفسُه في حسابٍ آخر ليس مرشَّحاً
@@ -239,7 +247,7 @@ final class CustomerBook
     private function amounts(DateRange $range): array|string
     {
         $out = [];
-        foreach ($this->facts->groups($range, 'customer') as $key => $sum) {
+        foreach ($this->facts->groups($range, 'customer', null, fn (\Closure $read) => $this->kept->rows('customer', $range, $read)) as $key => $sum) {
             /** @var MoneySum $sum */
             if (! $sum->isComplete()) return (string) $sum->missingInWords();
             $out[$key] = $sum->total();
@@ -250,6 +258,6 @@ final class CustomerBook
 
     private static function between(string $a, string $b): int
     {
-        return (int) CarbonImmutable::parse($a, 'UTC')->diffInDays(CarbonImmutable::parse($b, 'UTC'));
+        return intdiv((int) strtotime($b . ' UTC') - (int) strtotime($a . ' UTC'), 86400);   // يومان مجرّدان بلا توقيتٍ صيفيّ
     }
 }

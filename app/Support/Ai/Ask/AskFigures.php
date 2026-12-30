@@ -4,6 +4,8 @@ namespace App\Support\Ai\Ask;
 
 use App\Models\User;
 use App\Support\Collaboration\NotificationLink;
+use App\Support\Insights\Commerce\CustomerFollowUp;
+use App\Support\Insights\Commerce\StockFollowUp;
 use App\Support\Insights\Sales\SalesFollowUp;
 
 /**
@@ -23,8 +25,12 @@ final class AskFigures
             foreach ((array) ($s['measured'] ?? []) as $m) {
                 if (! is_array($m) || ! is_string($url = $m['source'] ?? null)) continue;
                 $screen = NotificationLink::screenOf($url);
-                $out[$url] ??= ['url' => $url, 'screen' => $screen, 'can_follow_up' => ($screen['name'] ?? '') === 'sales'
-                    && SalesFollowUp::mayDecide($u, (string) ($screen['params']['company'] ?? '')), 'items' => []];
+                $out[$url] ??= ['url' => $url, 'screen' => $screen, 'can_follow_up' => match ($screen['name'] ?? '') {
+                    'sales' => SalesFollowUp::mayDecide($u, (string) ($screen['params']['company'] ?? '')),
+                    'stock' => (new StockFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
+                    'customers' => (new CustomerFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
+                    default => false,
+                }, 'items' => []];
                 $item = ['label' => (string) $m['label'], 'value' => isset($m['value']) ? (string) $m['value'] : null, 'unit' => (string) $m['unit'],
                     'currency' => $m['currency'] ?? null, 'definition' => (string) $m['definition'],
                     'from' => $m['period']['from'] ?? null, 'to' => $m['period']['to'] ?? null, 'as_of' => $m['as_of'] ?? null];

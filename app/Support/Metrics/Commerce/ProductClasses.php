@@ -26,6 +26,20 @@ final class ProductClasses
         return self::of(MirrorScope::sources($u, [$companyId]), MirrorScope::denied($u) === null ? Unavailable::NO_SOURCE : Unavailable::NOT_PERMITTED);
     }
 
+    /** أسماءُ أصنافٍ خرجت من `entries` لهذا القارئ @param list<string> $keys @return array<string, string> */
+    public static function labels(?User $u, string $companyId, array $keys): array
+    {
+        $sources = MirrorScope::sources($u, [$companyId]);
+
+        return $keys === [] || $sources->isEmpty() ? [] : (new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, '', new CurrencyConverter(new HubExchangeRates())))->labels('product', $keys);
+    }
+
+    /** للعمل المجدول @return array<string, mixed> */
+    public static function forCompany(string $companyId): array
+    {
+        return self::of(MirrorScope::forCompany($companyId), Unavailable::NO_SOURCE);
+    }
+
     /** @param Collection<int, OdooCompany> $sources */
     private static function of(Collection $sources, string $none): array
     {
@@ -40,7 +54,8 @@ final class ProductClasses
         $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, $currency, new CurrencyConverter(new HubExchangeRates()));
         /** @var array<string, Money> $amounts */
         $amounts = [];
-        foreach ($facts->groups($range, 'product') as $key => $sum) {
+        $kept = new Kept($sources, $coverage, $facts);
+        foreach ($facts->groups($range, 'product', null, fn (\Closure $read) => $kept->rows('product', $range, $read)) as $key => $sum) {
             if (! $sum->isComplete()) return $no(Unavailable::MISSING_EXCHANGE_RATE, $sum->missingInWords());
             $amounts[$key] = $sum->total();
         }

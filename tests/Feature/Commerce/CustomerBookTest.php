@@ -158,7 +158,7 @@ class CustomerBookTest extends TestCase
     {
         foreach (['commerce.rfm_days' => '90,30,10', 'commerce.abc_a' => '500'] as $k => $v) Setting::updateOrCreate(['key' => $k], ['value' => $v]);
         Cache::forget('settings:all');
-        $this->assertSame(['30', '60', '120', '240'], \App\Support\Metrics\Commerce\Settings::cuts('commerce.rfm_days'));
+        $this->assertSame(['30', '60', '120', '240'], \App\Support\Metrics\Commerce\Settings::rfm()['days']);
         $this->assertSame([99, 1], \App\Support\Metrics\Commerce\Settings::abc());
     }
 
