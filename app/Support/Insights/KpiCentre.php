@@ -280,8 +280,7 @@ class KpiCentre
         }
 
         $org = self::seesOrg($user);
-        $series = $org ? hub_metric_bulk_series(self::MODULE, $defs->pluck('id')->all(),
-            [self::METRIC], self::TREND_DAYS) : [];
+        $series = $org ? self::series($defs, self::TREND_DAYS) : [];
 
         $out = [];
         foreach ($defs as $k) {
@@ -346,7 +345,8 @@ class KpiCentre
                 // الاتّجاهُ من لقطةٍ حُسبت على المنشأة كلِّها — لا يُقال لمن يرى بعضَها أو حُجب عنه حقلُها
                 'org' => $whole,
                 // ولا اتّجاهَ تحت مؤشّرٍ «لا يُحسب»: ما في لقطاته السابقةِ هو الرقمُ الذي رُفض اليوم
-                'trend' => self::trend($whole && ($c['why'] ?? null) === null ? ($series[$k->id][self::METRIC] ?? []) : []),
+                'trend' => self::trend($whole && ($c['why'] ?? null) === null ? ($series[$k->id] ?? []) : []),
+                'rule' => self::rule($k, $user),
             ];
             // «لا مؤشّرَ بلا إعداد»: النواقصُ تُحسب بعد اكتمال الصفّ فتقرأ حقولَه كلَّها
             $out[count($out) - 1]['missing'] = self::missingConfig($out[count($out) - 1]);
@@ -407,6 +407,53 @@ class KpiCentre
             'bad' => 'off',
             default => 'notarget',
         };
+    }
+
+    /**
+     * نقاطُ كلِّ مؤشّرٍ **منذ بدأت قاعدتُه الحالية**: لقطةٌ حُسبت بقاعدةٍ أخرى ليست أمسَ هذا الرقم، ووصلُهما
+     * بخطٍّ واحدٍ يرسم صعوداً صنعه التعديل.
+     *
+     * @param  iterable<KpiDef>  $defs
+     * @return array<string, list<array{at: \Illuminate\Support\Carbon, value: float, source: ?string}>>
+     */
+    public static function series(iterable $defs, int $days): array
+    {
+        $defs = collect($defs);
+        $all = hub_metric_bulk_series(self::MODULE, $defs->pluck('id')->all(), [self::METRIC], $days);
+        $out = [];
+        foreach ($defs as $k) {
+            $since = $k->rule_since ?? null;
+            $out[$k->id] = array_values(array_filter($all[$k->id][self::METRIC] ?? [],
+                fn (array $p) => $since === null || $p['at']->gte($since)));
+        }
+
+        return $out;
+    }
+
+    /**
+     * **من أين جاء هذا الرقم؟** — قاعدتُه بالكلمات، ونسختُها ومنذ متى، ومصدرُ كلِّ مقياسٍ فيها.
+     *
+     * والرابطُ يفتح السجلّاتِ نفسَها التي يعدّها (بحالتها حين تُرشَّح)، لمن يرى وحدتَها وحدَه.
+     *
+     * @return array{words: string, version: int, since: ?\Illuminate\Support\Carbon, before: list<array<string, mixed>>, sources: list<array{module: string, label: string, reads: string, url: ?string}>}
+     */
+    public static function rule(KpiDef $k, $user = null): array
+    {
+        $f = (array) $k->formula;
+        $sources = [];
+        foreach (($f['combine'] ?? 'none') === 'none' ? ['a'] : ['a', 'b'] as $side) {
+            if (! is_array($m = $f[$side] ?? null)) continue;
+            $mk = hub_str($m['module'] ?? '');
+            $def = hub_mod($mk);
+            $st = trim(hub_str($m['st'] ?? ''));
+            $sources[] = ['module' => $mk, 'label' => $def ? (string) $def['label'] : 'وحدة غير معروفة',
+                'reads' => hub_kpi_explain(['a' => $m]),
+                'url' => $def && hub_can($user, $mk, 'v')
+                    ? route('m.index', ['module' => $mk] + ($st !== '' && ($def['status'] ?? null) ? ['status' => $st] : [])) : null];
+        }
+
+        return ['words' => hub_kpi_explain($f), 'version' => (int) ($k->rule_version ?? 1) ?: 1,
+            'since' => $k->rule_since ?? null, 'before' => array_values((array) ($k->rules_before ?? [])), 'sources' => $sources];
     }
 
     /**

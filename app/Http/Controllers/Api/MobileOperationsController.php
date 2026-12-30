@@ -180,6 +180,8 @@ class MobileOperationsController extends MobileWorkflowController
                 'health' => $k['health'], 'health_label' => $k['health_label'] . ($k['why'] !== null && $k['health'] === 'nodata' ? ' — ' . $k['why'] : ''),
                 'explain' => $k['explain'], 'owner' => $k['owner'], 'variance_pct' => $k['variance_pct'],
                 'trend' => array_map(fn ($p) => ['at' => self::iso($p['at']), 'value' => (float) $p['value']], $k['trend']['series']),
+                'rule' => ['version' => $k['rule']['version'], 'since' => self::iso($k['rule']['since']),
+                    'sources' => array_map(fn ($x) => ['module' => $x['module'], 'label' => $x['label'], 'reads' => $x['reads'], 'visible' => $x['url'] !== null], $k['rule']['sources'])],
             ], $rows),
         ]);
     }

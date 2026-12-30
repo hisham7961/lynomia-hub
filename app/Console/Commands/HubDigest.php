@@ -44,7 +44,9 @@ class HubDigest extends Command
         $recs = function_exists('hub_recommendations') ? hub_recommendations(true) : ['items' => [], 'counts' => []];
         $lines = ['📊 تقريرك التنفيذي — ' . now()->translatedFormat('j F Y')];
 
-        $c = $recs['counts'] ?? [];
+        // الفاتورةُ المتأخّرة تقولها المستحقّاتُ ويقولها رادارُ المواعيد: سطرٌ واحد
+        $recs['items'] = \App\Support\Insights\OneCause::together($recs['items'] ?? []);
+        $c = \App\Support\Insights\ActionCenter::counts($recs['items']);
         if (array_sum($c ?: [0]) > 0) {
             $lines[] = "التوصيات: {$c['حرج']} حرجة · {$c['مهم']} مهمة · {$c['اطّلاع']} للاطّلاع.";
             foreach (array_slice(array_filter($recs['items'], fn ($i) => $i['sev'] === 'حرج'), 0, 5) as $i) {

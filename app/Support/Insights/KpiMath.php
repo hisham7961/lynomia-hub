@@ -175,6 +175,25 @@ final class KpiMath
         return $cur === Currency::canon(null) ? $unit : $u . ' (' . $cur . ')';
     }
 
+    /** أهي المعادلةُ نفسُها؟ — الخانةُ الفارغةُ والغائبةُ سواء، وترتيبُ المفاتيح لا يُنظَر، ولا المقياسُ الثاني حين لا يُجمَع به */
+    public static function same(array $x, array $y): bool
+    {
+        $flat = function (array $f): array {
+            $op = hub_str($f['combine'] ?? 'none', 'none');
+            $out = [$op];
+            foreach ($op === 'none' ? ['a'] : ['a', 'b'] as $side) {
+                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => ''] as $key => $empty) {
+                    $v = trim(hub_str($f[$side][$key] ?? ''));
+                    $out[] = $v === '' ? $empty : $v;
+                }
+            }
+
+            return $out;
+        };
+
+        return $flat($x) === $flat($y);
+    }
+
     /** أناتجُ هذه المعادلةِ **مبلغ**؟ — مالٌ وحدَه أو يُجمَع ويُطرَح أو يُقسَم على عدد، لا نسبةٌ بين مالَين */
     public static function isMoney(array $formula): bool
     {

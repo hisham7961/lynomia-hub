@@ -54,9 +54,9 @@
             <article class="{{ $k['active'] ? '' : 'off' }} {{ $editing?->id === $k['id'] ? 'edt' : '' }} {{ 'k-' . ($x['health'] ?? 'nodata') }}">
                 {{-- العدّاد: القوسُ الداخليُّ القيمةُ، والخارجيُّ منطقةُ الهدف --}}
                 <div class="dial {{ $gOk ? '' : 'nil' }} {{ $k['good'] === 'up' ? 'up' : 'down' }}" style="--v:{{ $gOk ? round($k['value'] / $gMax * 100, 1) : 0 }};--t:{{ $gOk ? round($k['target'] / $gMax * 100, 1) : 0 }}">
-                    <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'], $k)) }}
-                    </b>
+                    @php $said = $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'], $k)); @endphp
+                    {{-- الرقمُ لا ينكسر على سطرين: يصغر بقدر طوله، والوحدةُ وحدَها تنزل تحته --}}
+                    <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}" style="--len:{{ max(array_map('mb_strlen', explode(' ', $said))) }}">{{ $said }}</b>
                     @if ($k['target'] !== null)
                         <span class="bdg {{ $k['tone'] ?: 'g' }}">
                             الهدف {{ $xv ? $xv['target_shown'] : $num($k['target'], $k) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
@@ -87,6 +87,7 @@
                     {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
                     <div class="sub">🧮 {{ $k['explain'] }}</div>
                     @if ($x)
+                        @include('kpis._from', ['rule' => $x['rule'], 'cut' => $x['org'] && $x['rule']['since']])
                         <div class="sub">
                             📐 {{ $x['kind_label'] }}
                             @if ($x['owner']) · 👤 {{ $x['owner'] }}@endif

@@ -1106,12 +1106,6 @@ parameters:
 			path: app/Support/Insights/ActionCenter.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>state" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Support/Insights/ActionCenter.php
-
-		-
 			message: '#^Dead catch \- Throwable is never thrown in the try block\.$#'
 			identifier: catch.neverThrown
 			count: 1
