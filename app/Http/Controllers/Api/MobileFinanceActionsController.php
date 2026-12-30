@@ -206,8 +206,9 @@ class MobileFinanceActionsController extends MobileWorkflowController
             'doc_no' => $this->field('quotes', 'no', $q->doc_no),
             'title' => $this->field('quotes', 'title', $q->title),
             'status' => $this->field('quotes', 'status', $q->status),
-            'sent_at' => self::iso($q->sent_at),
-            'accepted_at' => self::iso($q->accepted_at),
+            // ختمُ الإرسال والقبول يقول الحالة
+            'sent_at' => $this->field('quotes', 'status', self::iso($q->sent_at)),
+            'accepted_at' => $this->field('quotes', 'status', self::iso($q->accepted_at)),
         ];
     }
 

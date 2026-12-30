@@ -279,7 +279,7 @@
                         <td>
                             @if ($epFleet)<a href="{{ route('endpoints.show', $dv->id) }}">{{ FieldMask::title('endpoints', $dv) }}</a>@else {{ FieldMask::title('endpoints', $dv) }} @endif
                             <div class="sub">{{ $dv->os }}
-                                @if ($epTech && ($dvHw['serial'] ?? null)) · <span class="mono" dir="ltr">S/N {{ \Illuminate\Support\Str::limit((string) $dvHw['serial'], 24) }}</span>@endif
+                                @if ($epTech && ($dvHw['serial'] ?? null) && ! FieldMask::hidden('assets', 'serial')) · <span class="mono" dir="ltr">S/N {{ \Illuminate\Support\Str::limit((string) $dvHw['serial'], 24) }}</span>@endif
                                 @if ($epTech && $dv->device_uuid) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $dv->device_uuid, 24) }}</span>@endif
                             </div>
                         </td>

@@ -3,6 +3,8 @@
 namespace App\Support\Platform;
 
 use App\Models\AuditEntry;
+use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\UndeclaredColumns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -22,6 +24,17 @@ class Audit
 
     /** أعمدةٌ تقنية لا معنى لعرضها في فرقٍ يقرؤه إنسان */
     protected const NOISE = ['updated_at', 'search_vec', 'version', 'updated_by', 'hash', 'prev_hash'];
+
+    /** ما كتبه الفعلُ في قيده بكلمته لا باسم العمود: الكلمةُ ⇒ الحقلُ الذي تقوله */
+    private const SAID = [
+        'leaves' => ['الحالة' => 'status', 'ملاحظة' => 'note'],
+        'assets' => ['المستلم' => 'holderId', 'الحائز' => 'holderId', 'holder' => 'holderId', 'codes' => 'code'],
+        'products' => ['dupe' => 'code', 'into' => 'code'],
+        'stations' => ['user_id' => 'currentEmployeeId'],
+        'attend' => ['project' => 'projectId'],
+        'policies' => ['نسخة السجل' => 'ver'],
+        'kb' => ['نسخة السجل' => 'ver'],
+    ];
 
     /**
      * قاعدةُ قراءة سجلّ التدقيق **منطَّقةً** — كلُّ قارئٍ للجدول (القائمة، النبض،
@@ -139,9 +152,16 @@ class Audit
             $col = (string) ($f['col'] ?? '');
             if ($col === '') continue;
             $labels[$col] = (string) ($f['label'] ?? $col);
-            // «للقراءة فقط» مقروء: المحجوبُ وحدَه تُطوى قيمتاه
-            if (hub_field_mode($u, (string) $module, (string) ($f['key'] ?? $col)) === 'hide') $locked[$col] = 1;
+            // «للقراءة فقط» مقروء: المحجوبُ وحدَه تُطوى قيمتاه — باسم العمود وبمفتاح الحقل، فالفعلُ يكتب بأيّهما
+            $key = (string) ($f['key'] ?? $col);
+            if (hub_field_mode($u, (string) $module, $key) === 'hide') $locked += [$col => 1, $key => 1];
         }
+        foreach (self::SAID[(string) $module] ?? [] as $word => $key) {
+            if (FieldMask::hidden((string) $module, $key, $u)) $locked[$word] = 1;
+        }
+        // وعمودٌ لا يعلنه السجلُّ ويقول محجوباً (ختمُ القبول من الحالة، `tcv` من الإجماليّ)
+        foreach (UndeclaredColumns::hidden((string) $module, $u) as $col) $locked[$col] = 1;
+        if (isset($locked['compliance_outcome'])) $locked += ['outcome' => 1, 'note' => 1];
 
         $out = [];
         foreach (array_keys($a + $b) as $col) {

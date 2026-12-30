@@ -57,7 +57,7 @@
             <tr><td class="sub">الحامل</td><td>{{ FieldMask::text('endpoints', 'employeeId', $holder?->name ?? '—') }}</td></tr>
             @if ($epTech)
                 <tr><td class="sub">هويّة الوكيل</td><td class="mono" dir="ltr">{{ FieldMask::text('endpoints', 'deviceUuid', $device->device_uuid) }}</td></tr>
-                @if ($hw['serial'] ?? null)
+                @if (($hw['serial'] ?? null) && ! FieldMask::hidden('assets', 'serial'))
                     <tr><td class="sub">السيريال (من الجرد)</td><td class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $hw['serial'], 40) }}</td></tr>
                 @endif
                 <tr><td class="sub">بصمة المفتاح العامّ</td><td class="mono" dir="ltr">{{ FieldMask::text('endpoints', 'pubkeyFp', \Illuminate\Support\Str::limit((string) $device->pubkey_fp, 24)) }}</td></tr>

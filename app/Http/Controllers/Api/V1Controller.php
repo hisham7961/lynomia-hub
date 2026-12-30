@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\ModuleController;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\UndeclaredColumns;
 use Illuminate\Http\Request;
 
 /**
@@ -606,6 +607,8 @@ class V1Controller extends ModuleController
         $u = auth()->user();
         $canSec = hub_copy_secrets($u);
         $arr = is_array($row) ? $row : $row->toArray();
+        // عمودٌ لا يعلنه السجلُّ ويقول محجوباً (`quotes.tcv` من الإجماليّ) يسقط معه
+        $arr = array_diff_key($arr, array_flip(UndeclaredColumns::off($module, $arr, $u)));
 
         // «المستخدمون المخولون» في الخزنة تسري على الـ API كما تسري على الواجهة:
         // قائمة غير فارغة تحجب السر عمّن ليس فيها (والمالك محصّن)
