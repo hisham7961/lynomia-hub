@@ -10,6 +10,7 @@ use App\Models\Ticket;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\LiteLlmAskGenerator;
+use App\Support\Ai\Center\AiOverview;
 use App\Support\Ai\Privacy\Classification as C;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
@@ -92,5 +93,15 @@ class CeilingAskTest extends AskReadyCase
             $left[$module] = [$this->left($what), $r['failure']];
         }
         $this->assertSame(['recur' => [false, AskFailures::ABOVE_CEILING], 'approvals' => [false, AskFailures::ABOVE_CEILING]], $left);
+    }
+
+    /** `AiOverview` يقول عن القاطع: «لا يُقال «يعمل» والطلباتُ تُرَدّ»، ولا يقولها عن السقف. والتشخيصُ كذلك كلُّه «سليم» */
+    public function test_مركزُ_الذكاء_يقول_إن_اسأل_هب_يجيب_وكلُّ_سؤالٍ_يُردّ_بالسقف(): void
+    {
+        $this->assertSame(AskFailures::ABOVE_CEILING, $this->ask('كم مشروعاً لدينا؟', null, 'x', C::INTERNAL)['failure']);
+
+        $step = collect(AiOverview::acceptancePath())->firstWhere('key', 'Ask');
+        $page = (string) $this->actingAs($this->owner)->get(route('ai.index'))->assertOk()->getContent();
+        $this->assertSame([false, false], [$step['done'], str_contains($page, 'كلُّ شيءٍ جاهز')], $step['title']);
     }
 }
