@@ -232,8 +232,11 @@ class WithoutAModelTest extends AskReadyCase
             $a = $article("دليلٌ قُرئ {$i}", 1);
             PolicyAck::create(['title' => $a->title, 'src_module' => 'kb', 'record_id' => $a->id, 'ver' => '1.0', 'user_id' => $this->asker->id, 'ack_at' => now(), 'status' => 'مُقرّة']);
         }
+        // ونصٌّ حُدّث بعد قراءته يعود
+        DB::table('kb_articles')->where('title', 'دليلٌ قُرئ 7')->update(['ver' => '2.0', 'title' => 'دليلٌ حُدّث QWXZ-NEWER']);
         $r = $this->ask('ماذا ينتظرني؟');
         $this->assertStringContainsString('QWXZ-UNREAD', $r['answer']);
+        $this->assertStringContainsString('QWXZ-NEWER', $r['answer']);
         $this->assertStringNotContainsString('دليلٌ قُرئ', $r['answer']);
     }
 
