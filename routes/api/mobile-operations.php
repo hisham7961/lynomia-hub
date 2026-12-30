@@ -11,6 +11,7 @@
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
+use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
 use Illuminate\Support\Facades\Route;
 
     Route::get('ops/overview', [Ops::class, 'overview'])->name('mobile.ops.overview');
@@ -47,6 +48,15 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/customers/list', [Commerce::class, 'customerList'])->name('mobile.ops.customers.list');
     Route::post('ops/customers/followup', [Commerce::class, 'customersFollowUp'])->name('mobile.ops.customers.followup');
     Route::post('ops/customers/followup/reject', [Commerce::class, 'customersFollowUpReject'])->name('mobile.ops.customers.followup_reject');
+
+    // الموظفون الرقميون: قراءةٌ وإيقافٌ، وقبولُ الناتج أو إعادتُه
+    Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
+    Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');
+    Route::post('ops/workforce/holds', [Workforce::class, 'hold'])->name('mobile.ops.workforce.hold');
+    Route::post('ops/workforce/holds/{hold}/lift', [Workforce::class, 'lift'])->name('mobile.ops.workforce.lift');
+    Route::post('ops/workforce/runs/{run}/accept', [Workforce::class, 'accept'])->name('mobile.ops.workforce.accept');
+    Route::post('ops/workforce/runs/{run}/return', [Workforce::class, 'giveBack'])->name('mobile.ops.workforce.return');
+    Route::get('ops/workforce/{deployment}', [Workforce::class, 'employee'])->name('mobile.ops.workforce.show');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 

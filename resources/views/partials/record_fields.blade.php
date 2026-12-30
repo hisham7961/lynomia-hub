@@ -7,6 +7,8 @@
         $m = hub_field_mode($rfU, $module, $f['key']);
         if ($m === 'hide' || in_array($f['key'], $skip ?? [], true)) continue;
         $v = $row->{$f['col']} ?? null;
+        // مهمّةٌ بيد موظفٍ رقميّ ليست بلا مسؤول
+        if ($f['key'] === 'assigneeId' && blank($v) && isset($labels['_digital'][$row->assignee_deployment_id ?? ''])) { $rf['word'][] = $f; continue; }
         // حقلٌ مقنَّعٌ لا يُقال إنه خالٍ أو مملوء: يبقى في موضعه
         if ($m === '' && ($v === null || $v === '' || $v === [] || $v === '[]')) { $rfNil[] = $f['label']; continue; }
         $k = match ($f['type']) { 'num', 'big' => 'num', 'date', 'dt' => 'at', 'ref' => 'ref', 'bool' => 'bool', 'ta' => 'read', 'file', 'img' => 'pic', default => 'word' };

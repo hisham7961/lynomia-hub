@@ -77,6 +77,9 @@ Schedule::command('hub:audit-verify')->weeklyOn(0, '04:30')->withoutOverlapping(
 // حجوزاتُ ميزانيّةِ الذكاء التي مات مسارُها: يُفرَج عنها بعد مهلتها بدقائق لا عند فجر الغد
 Schedule::command('hub:ai-holds')->everyFiveMinutes()->withoutOverlapping(20)
     ->onFailure(fn () => hub_schedule_failed('hub:ai-holds', 'QUEUE', 'ERROR'));
+// عملُ الموظفين الرقميين: خطوةً خطوةً بعقد إيجار (`Ai\Workforce\Runner`) — لا عمل بلا قدرةٍ مفعَّلةٍ وشروطٍ معتمدة
+Schedule::command('hub:workforce')->everyMinute()->withoutOverlapping(20)
+    ->onFailure(fn () => hub_schedule_failed('hub:workforce', 'QUEUE', 'ERROR'));
 Schedule::command('hub:ops-snapshot')->everyFiveMinutes()->withoutOverlapping(20)
     ->onFailure(function () {
         hub_schedule_failed('hub:ops-snapshot', 'QUEUE', 'ERROR');

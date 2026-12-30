@@ -46,6 +46,7 @@ final class ProposalService
         'sales_followup'   => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لانخفاض المبيعات', 'action' => SalesFollowUp::class],
         'stockout_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لأصناف تنفد', 'action' => StockFollowUp::class],
         'customer_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لعملاء توقّفوا', 'action' => CustomerFollowUp::class],
+        'workforce_followup' => ['module' => 'tasks', 'field' => '', 'label' => 'مهمة متابعة من موظف رقمي', 'action' => \App\Support\Ai\Workforce\FollowUp::class],
     ];
 
     public const STATUSES = ['open', 'applied', 'rejected', 'expired', 'superseded'];
@@ -381,8 +382,17 @@ final class ProposalService
             foreach ($ids as $id) $ok[$mod . ':' . $id] = true;
         }
 
-        return $rows->filter(fn (AiProposal $p) => ($act = self::action($p->kind)) !== null ? $act->canAct($u, $p) && $act->stale($p) === null
-                : isset($ok[$p->module . ':' . $p->record_id]) && hub_field_mode($u, $p->module, (string) $p->field) === '')
+        // وما يُحكم عليه معاً يُحكم عليه مرّةً واحدة
+        $kinds = $together = [];
+        foreach ($rows->groupBy('kind') as $kind => $group) {
+            if (! ($act = self::action((string) $kind)) instanceof JudgedTogether) continue;
+            $kinds[$kind] = true;
+            $together += array_fill_keys($act->openAmong($u, $group), true);
+        }
+
+        return $rows->filter(fn (AiProposal $p) => isset($kinds[$p->kind]) ? isset($together[(string) $p->id])
+                : (($act = self::action($p->kind)) !== null ? $act->canAct($u, $p) && $act->stale($p) === null
+                : isset($ok[$p->module . ':' . $p->record_id]) && hub_field_mode($u, $p->module, (string) $p->field) === ''))
             ->take($limit)->values();
     }
 

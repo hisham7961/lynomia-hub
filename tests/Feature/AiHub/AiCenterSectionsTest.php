@@ -78,21 +78,22 @@ class AiCenterSectionsTest extends TestCase
      *
      * وسبعةٌ صارت تسعةً في المرحلة ٤ (السياساتُ والميزانيّات) — **إضافةٌ
      * مُعلَنةٌ في الحارسِ لا تمريرٌ بتوسيعِ عدّاد**. وتسعةٌ صارت عشرةً بالمدقّق
-     * (v2.603.0 · دقّةُ كواشفه — أعدادٌ لا محتوى، لقارئِ المركز).
+     * (v2.603.0 · دقّةُ كواشفه — أعدادٌ لا محتوى، لقارئِ المركز). وعشرةٌ صارت أحدَ
+     * عشرَ بالموظفين الرقميين (Premier E-001…E-006 · قرار المالك ٩: داخل المركز).
      */
     private static function routes(): array
     {
         return ['ai.index', 'ai.providers.index', 'ai.models.all',
                 'ai.profiles.index', 'ai.policies.index', 'ai.budgets.index',
-                'ai.usage', 'ai.settings', 'ai.diagnostics', 'ai.auditor'];
+                'ai.usage', 'ai.settings', 'ai.diagnostics', 'ai.auditor', 'ai.workforce'];
     }
 
     // ═══ ① الرايةُ الجديدةُ: يقرأ ولا يكتب ═══
 
-    public function test_الأقسامُ_عشرةٌ_ولا_حاديَ_عشر(): void
+    public function test_الأقسامُ_أحدَ_عشرَ_ولا_ثانيَ_عشر(): void
     {
-        $this->assertCount(10, AiAccess::sections($this->owner),
-            '**عددُ الأقسامِ انحرف** — عشرةٌ لا أكثرَ ولا أقلّ');
+        $this->assertCount(11, AiAccess::sections($this->owner),
+            '**عددُ الأقسامِ انحرف** — أحدَ عشرَ لا أكثرَ ولا أقلّ');
         $this->assertSame(self::routes(),
             array_column(AiAccess::sections($this->owner), 'route'));
     }
@@ -102,7 +103,7 @@ class AiCenterSectionsTest extends TestCase
         $u = $this->actor(['aiView' => 1]);
 
         foreach (['ai.index', 'ai.providers.index', 'ai.models.all',
-                  'ai.profiles.index', 'ai.diagnostics', 'ai.auditor'] as $r) {
+                  'ai.profiles.index', 'ai.diagnostics', 'ai.auditor', 'ai.workforce'] as $r) {
             $this->actingAs($u)->get(route($r))->assertOk();
         }
     }

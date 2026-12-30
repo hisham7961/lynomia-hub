@@ -93,26 +93,7 @@ final class AskMemory
         $q = AskPolicy::sanitizeQuestion($question);
         if ($q === null) return $t;
 
-        $catalog = AskTools::catalog($u);
-        $scope = AskTools::scopeShape($u);
-        $sources = [];
-        foreach ((array) ($result['sources'] ?? []) as $s) {
-            $module = $s['module'] ?? null;
-            $refs = array_values(array_filter((array) ($s['refs'] ?? []), 'is_string'));
-            $mods = $module !== null ? [(string) $module] : array_values(array_unique(array_map(fn ($r) => Str::before($r, ':'), $refs)));
-            $fields = [];
-            foreach ($mods as $m) $fields[$m] = $catalog[$m]['fields'] ?? [];
-            if (isset($s['seen'])) $fields = AskToolRegistry::current()->fieldsSeen((string) $s['tool'], $catalog) + $fields;
-            $ids = array_values(array_map('strval', (array) ($s['ids'] ?? [])));
-            $sources[] = ['tool' => (string) ($s['tool'] ?? ''), 'module' => $module, 'ids' => $ids,
-                'refs' => $refs, 'fields' => $fields,
-                'findings' => array_values(array_filter((array) ($s['findings'] ?? []), 'is_string')),
-                // جوابٌ بلا معرّفاتٍ (عدٌّ · قائمةٌ فارغة) يُتحقَّق من أنّ النطاقَ لم يضِق بعده
-                'scope' => ($ids === [] && $refs === []) ? $scope : null]
-                + (isset($s['seen']) ? ['seen' => (array) $s['seen']] : [])
-                // `sources` غيرُ مشفَّر: يُحفظ ما الرقمُ ومن أين، لا قيمتُه (وهي في الجواب المشفَّر)
-                + (($s['measured'] ?? []) === [] ? [] : ['measured' => array_map(fn ($m) => array_diff_key((array) $m, ['value' => 1]), (array) $s['measured'])]);
-        }
+        $sources = self::sourcesOf($u, (array) ($result['sources'] ?? []));
         $ok = (bool) ($result['ok'] ?? false);
 
         return DB::transaction(function () use ($u, $t, $q, $result, $sources, $ok) {
@@ -129,6 +110,38 @@ final class AskMemory
 
             return $t;
         });
+    }
+
+    /**
+     * المصادرُ كما تُحفظ مع نصٍّ بُني عليها: بلا قيم، وبما يكفي `answerVisible` لتعيد فحصَ قارئه.
+     *
+     * @param  list<array<string, mixed>>  $read  `AskContext::sources()`
+     * @return list<array<string, mixed>>
+     */
+    public static function sourcesOf(User $u, array $read): array
+    {
+        $catalog = AskTools::catalog($u);
+        $scope = AskTools::scopeShape($u);
+        $sources = [];
+        foreach ($read as $s) {
+            $module = $s['module'] ?? null;
+            $refs = array_values(array_filter((array) ($s['refs'] ?? []), 'is_string'));
+            $mods = $module !== null ? [(string) $module] : array_values(array_unique(array_map(fn ($r) => Str::before($r, ':'), $refs)));
+            $fields = [];
+            foreach ($mods as $m) $fields[$m] = $catalog[$m]['fields'] ?? [];
+            if (isset($s['seen'])) $fields = AskToolRegistry::current()->fieldsSeen((string) $s['tool'], $catalog) + $fields;
+            $ids = array_values(array_map('strval', (array) ($s['ids'] ?? [])));
+            $sources[] = ['tool' => (string) ($s['tool'] ?? ''), 'module' => $module, 'ids' => $ids,
+                'refs' => $refs, 'fields' => $fields,
+                'findings' => array_values(array_filter((array) ($s['findings'] ?? []), 'is_string')),
+                // جوابٌ بلا معرّفاتٍ (عدٌّ · قائمةٌ فارغة) يُتحقَّق من أنّ النطاقَ لم يضِق بعده
+                'scope' => ($ids === [] && $refs === []) ? $scope : null]
+                + (isset($s['seen']) ? ['seen' => (array) $s['seen']] : [])
+                // `sources` غيرُ مشفَّر: يُحفظ ما الرقمُ ومن أين، لا قيمتُه (وهي في الجواب المشفَّر)
+                + (($s['measured'] ?? []) === [] ? [] : ['measured' => array_map(fn ($m) => array_diff_key((array) $m, ['value' => 1]), (array) $s['measured'])]);
+        }
+
+        return $sources;
     }
 
     /**

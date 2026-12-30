@@ -128,6 +128,8 @@ final class AiAccess
             ['key' => 'diagnostics', 'label' => 'التشخيص',   'icon' => '🩺', 'route' => 'ai.diagnostics',      'ok' => $view],
             // المدقّق (A4): دقّةُ كواشفه — أعدادٌ لا محتوى، فلقارئِ المركز
             ['key' => 'auditor',     'label' => 'المدقّق',   'icon' => '🔎', 'route' => 'ai.auditor',          'ok' => $view],
+            // ولمن هو مسؤولٌ عن موظفٍ رقميّ ولو لم يطّلع على بقيّة المركز
+            ['key' => 'workforce',   'label' => 'الموظفون الرقميون', 'icon' => '🤝', 'route' => 'ai.workforce',    'ok' => $view || \App\Support\Ai\Workforce\Door::open($user ?? auth()->user())],
         ];
     }
 }

@@ -68,6 +68,7 @@
                         $overdue = $due && $due < $today && ! hub_is_closed($row->{$statusCol} ?? null);
                         $prio = $prioF ? $row->{$prioF['col']} : null;
                         $who = $assigneeF ? ($assigneeNames[$row->{$assigneeF['col']}] ?? null) : null;
+                        $bot = $digital[$row->assignee_deployment_id ?? ''] ?? null;
                         $ref = $refF ? ($refNames[$row->{$refF['col']}] ?? null) : null;
                     @endphp
                     {{-- data-mine: بطاقةُ المسنَد إليه تُسحب ولو بلا صلاحيّة تعديلٍ عامّة —
@@ -76,11 +77,12 @@
                          data-mine="{{ $assigneeF && (string) $row->{$assigneeF['col']} === (string) auth()->id() ? 1 : 0 }}">
                         <a href="{{ route('m.show', [$module, $row->id]) }}">{{ \Illuminate\Support\Str::limit($row->{$disp} ?? $row->id, 60) }}</a>
                         @if ($ref)<div class="kref sub">{{ \Illuminate\Support\Str::limit($ref, 34) }}</div>@endif
-                        @if ($prio || $due || $who)
+                        @if ($prio || $due || $who || $bot)
                             <div class="kmeta">
                                 @if ($prio)<span class="bdg {{ hub_tone($prio) }}">{{ $prio }}</span>@endif
                                 @if ($due)<span class="kdue mono {{ $overdue ? 'late' : '' }}" title="{{ $overdue ? 'متأخرة عن الاستحقاق: ' . $due : 'الاستحقاق: ' . $due }}">{{ $overdue ? '⚠' : '📅' }} {{ $due }}</span>@endif
-                                @if ($who)<span class="kwho" title="المسؤول: {{ $who }}"><span class="kav">{{ mb_substr($who, 0, 1) }}</span>{{ \Illuminate\Support\Str::limit($who, 16) }}</span>@endif
+                                @if ($who)<span class="kwho" title="المسؤول: {{ $who }}"><span class="kav">{{ mb_substr($who, 0, 1) }}</span>{{ \Illuminate\Support\Str::limit($who, 16) }}</span>
+                                @elseif ($bot)<span class="kwho" title="بيد {{ $bot }} (موظف رقمي)"><span class="kav" aria-hidden="true">🤖</span>{{ \Illuminate\Support\Str::limit($bot, 16) }}، موظف رقمي</span>@endif
                             </div>
                         @endif
                     </div>

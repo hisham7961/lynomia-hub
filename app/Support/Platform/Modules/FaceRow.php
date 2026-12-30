@@ -143,5 +143,8 @@ class FaceRow
             && ! in_array($this->row->{$f['col']} ?? null, [null, '', []], true)));
     }
 
+    /** الموظفُ الرقميُّ الذي بيده السجلّ، حيث لا مسؤولَ من البشر */
+    public function digital(): ?string { return $this->labels['_digital'][$this->row->assignee_deployment_id ?? ''] ?? null; }
+
     public function labels(): array { return $this->labels; }
 }

@@ -1,4 +1,4 @@
-{{-- بطاقةُ اقتراحٍ واحد — تُستعمل في الصندوق وفي صفحة السجلّ. المتغيّرات: $p، $ev (الدليلُ بعين القارئ)، $title (اختياريّ) --}}
+{{-- بطاقةُ اقتراحٍ واحد — تُستعمل في الصندوق وفي صفحة السجلّ. المتغيّرات: $p، $ev (الدليلُ بعين القارئ)، $title (اختياريّ)، $second (قرارٌ آخرُ يسبقه في الصفحة، اختياريّ) --}}
 @php $act = \App\Support\Ai\Proposals\ProposalService::action($p->kind); @endphp
 <article class="pp-swap">
     <header><span class="bdg i">🤖 اقتراح</span> <b>{{ \App\Support\Ai\Proposals\ProposalService::label($p->kind) }}</b>
@@ -21,7 +21,7 @@
     @endif
     <footer>
         <form method="POST" action="{{ route('ai.proposals.apply', $p->id) }}">@csrf
-            <button class="btn p">✓ اعتماد</button>
+            <button class="btn {{ ($second ?? false) ? '' : 'p' }}">✓ {{ ($second ?? false) ? 'افتح مهمة المتابعة' : 'اعتماد' }}</button>
         </form>
         @if ($act)
         @if ($act->url($p))<a class="btn ghost" href="{{ $act->url($p) }}#followup">راجع الأرقام وعدّل</a>@endif

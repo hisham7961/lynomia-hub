@@ -68,6 +68,9 @@ final class AiPurposes
     /** مفتاحُ تقرير أداء الموظّف (`App\Support\Ai\Reports\EmployeePerformance`) — `feature` في سجلّ الاستهلاك */
     public const PERFORMANCE = 'employee_performance';
 
+    /** مفتاحُ عمل الموظفين الرقميين (`App\Support\Ai\Workforce\Runner`) — `feature` في سجلّ الاستهلاك */
+    public const WORKFORCE = 'workforce';
+
     /**
      * **ما تحتاجه كلُّ ميزةٍ من قدرات** — صلبٌ لا يُضبَط من شاشة.
      *
@@ -97,6 +100,8 @@ final class AiPurposes
         self::DIGEST => ['chat'],
         // **وتقريرُ الأداء كذلك** — الخادمُ حسب الحقائقَ وجمع العيّنة، والنموذجُ يكتب السرد
         self::PERFORMANCE => ['chat'],
+        // **والموظفُ الرقميُّ كذلك** — الخادمُ يقرأ ويحكم على كلِّ طلب، والنموذجُ يطلب قراءةً أو يكتب مسودة
+        self::WORKFORCE => ['chat'],
     ];
 
     /** حالاتُ الملاءمة — ثلاثٌ لا اثنتان */

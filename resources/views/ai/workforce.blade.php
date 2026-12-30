@@ -1,0 +1,56 @@
+@extends('layouts.app')
+@section('title', 'الموظفون الرقميون')
+@section('content')
+{{-- من هم، ومن المسؤول، وماذا يعملون الآن، وما ينتظر إنساناً، وكم كلّفوا، والإيقاف. المصدر: App\Support\Ai\Workforce\Board --}}
+<div class="tk-top"><h2>الموظفون الرقميون</h2><p>يقرؤون ويكتبون مسودات، والقرار لإنسان</p></div>
+@include('ai._sections')
+
+@if ($model !== null)<p class="wf-warn">⚠️ لا يعملون الآن: {{ $model }}</p>@endif
+@foreach ($holds as $h)@include('ai.workforce._hold', ['h' => $h, 'label' => $h['scope'] === 'company' ? 'عمل الموظفين الرقميين في ' . $h['company'] : 'عمل كل الموظفين الرقميين'])@endforeach
+
+@if ($waiting)
+<section class="wf-wait" aria-labelledby="wf-h1"><h3 id="wf-h1">ينتظر قرارك <b>{{ count($waiting) }}</b></h3>
+    <ul>@foreach ($waiting as $w)<li><a href="{{ $w['task_id'] ? route('m.show', ['tasks', $w['task_id']]) . '#run-' . $w['run_id'] : route('ai.workforce.show', $w['deployment_id']) }}">{{ $w['title'] ?? 'مهمة لا تراها' }}</a>
+        <span>{{ $w['name'] }}: {{ $w['label'] }}@if ($w['why']). {{ $w['why'] }}@endif</span></li>@endforeach</ul></section>
+@endif
+
+@if (! $employees)
+    @include('partials.empty', ['text' => $companies ? 'لا موظف رقمي بعد. اختر دوراً أدناه واكتب شروطه، ثم يعتمدها غيرك.' : 'لا موظف رقمي تراه. تُفعَّل قدرة «الموظفون الرقميون» لكل شركة من مركز القدرات، ثم يكتب شروطَهم من يدير مركز الذكاء.'])
+@else
+<div class="wf-crew">
+    @foreach ($employees as $e)
+    <article class="{{ $e['state'] !== 'active' || $e['hold'] || $e['stopped_why'] ? 'off' : '' }}">
+        <div class="who"><h3><a href="{{ route('ai.workforce.show', $e['id']) }}">{{ $e['name'] }}</a></h3><p>{{ $e['role_label'] }}، {{ $e['company']['name'] }}</p>
+            <small>المسؤول: {{ $e['responsible']['name'] ?? 'لا أحد حتى تُعتمد شروطه' }}</small></div>
+        <div class="now">
+            @if ($e['hold'])<b>موقوف</b><small>{{ $e['hold']['why'] }}</small>
+            @elseif ($e['state'] !== 'active')<b>{{ $e['state_label'] }}</b>
+            @elseif ($e['stopped_why'])<b>لا يعمل الآن</b><small>{{ $e['stopped_why'] }}</small>
+            @elseif ($e['now'])<b>{{ $e['now']['state_label'] }}</b><small>@if ($e['now']['task_id'])<a href="{{ route('m.show', ['tasks', $e['now']['task_id']]) }}">{{ $e['now']['task'] }}</a>@else مهمة لا تراها @endif</small>
+            @else<b>لا عمل بيده</b>@endif
+            @if ($e['waiting'])<span class="bdg wn">ينتظر إنساناً: {{ $e['waiting'] }}</span>@endif
+        </div>
+        @if ($e['cost'] && $e['state'] !== 'draft')@include('ai.workforce._cost', ['m' => $e['cost']])@else<div></div>@endif
+        <div class="do">@if ($e['can']['hold'])@include('ai.workforce._stop', ['scope' => 'deployment', 'id' => $e['id'], 'label' => 'إيقاف'])@endif</div>
+    </article>
+    @endforeach
+</div>
+@if ($can_stop)<div class="wf-wide"><span>إيقاف أوسع:</span>@foreach ($can_stop as $s)@include('ai.workforce._stop', ['scope' => $s['scope'], 'id' => $s['company_id'], 'label' => $s['label']])@endforeach</div>@endif
+@endif
+
+@if ($companies)
+<section class="ai-form" aria-labelledby="wf-h2"><h3 id="wf-h2">موظف رقمي جديد</h3>
+    @foreach ($roles as $key => $role)
+    <details class="wf-role" @if (old('role') === $key) open @endif><summary><b>{{ $role['title'] }}</b> <span>{{ $role['about'] }}</span></summary>
+        <form method="POST" action="{{ route('ai.workforce.store') }}">@csrf<input type="hidden" name="role" value="{{ $key }}">
+            <div class="row"><label>اسمه<input class="inp" name="name" required maxlength="80" value="{{ old('role') === $key ? old('name') : $role['title'] }}"></label>
+                <label>الشركة<select class="inp" name="company">@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label></div>
+            @include('ai.workforce._terms', ['key' => $key, 'role' => $role, 'people' => $people, 'names' => $companies])
+            <div><button class="btn p">اكتب شروطه</button></div></form></details>
+    @endforeach
+</section>
+@endif
+
+<details class="tk-more wf-more"><summary>ما لا يفعله موظف رقمي أبداً</summary><p>{{ implode('، ', \App\Support\Ai\Workforce\Acts::NEVER) }}.</p>
+    <p>هذه القائمة ثابتة، ولا يغيّرها أن يملك الشخص المسؤول شيئاً منها. وتُفحص صلاحية المسؤول والشروط والإيقاف قبل كل خطوة.</p></details>
+@endsection
