@@ -7,6 +7,7 @@ use App\Support\Ops\Odoo;
 use App\Support\Security\PublicAddress;
 use App\Support\Sources\Odoo\OdooAddress;
 use App\Support\Sources\Odoo\OdooFailure;
+use App\Support\Sources\Odoo\PrivateRoute;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\ServesForReal;
 use Tests\TestCase;
@@ -159,10 +160,51 @@ class OdooAddressTest extends TestCase
             $this->assertNotNull($why, $url);
             $this->assertStringNotContainsString('s3cret-pw', $why);
         }
-        // وقديمٌ فيه كلمةُ مرور يعمل كما كان، ولا تظهر في شاشته
-        $this->server('https://admin:s3cret-pw@old.example.com');
-        $this->actingAs($this->owner)->get(route('integrations.odoo'))->assertOk()->assertSee('https://…@old.example.com');
+        // وقديمٌ فيه كلمةُ مرور يُرفض نداؤه بسببه، ولا تظهر في شاشته
+        $this->app->instance('hub.dns', fn (string $h) => ['93.184.216.34']);
+        $why = $this->whyRefused($this->server('https://admin:s3cret-pw@old.example.com'));
+        $this->assertStringContainsString('اسمُ مستخدمٍ أو كلمةُ مرور', $why);
+        $this->assertStringNotContainsString('s3cret-pw', $why);
+        Http::assertNothingSent();
+        $page = $this->actingAs($this->owner)->get(route('integrations.odoo'))->assertOk()->assertSee('https://…@old.example.com')->assertSee('رابطُه مرفوض');
+        $this->assertStringNotContainsString('s3cret-pw', (string) preg_replace('/<input class="inp ltr" name="url"[^>]*>/', '', (string) $page->getContent()));
         $this->assertSame('https://…@old.example.com/x?a=b@c', OdooAddress::shown('https://admin:s3cret-pw@old.example.com/x?a=b@c'));
+    }
+
+    /** ما بعد `?` و`#` لا يقرؤه أودو من المسار: `…/json/2/mail.mail/unlink?x=` يجعل كلَّ قراءةٍ حذفاً. يُرفض عند الحفظ، والقائمُ منه عند النداء، والعنوانُ يُركَّب من أجزائه */
+    public function test_ما_ليس_من_عنوان_الخادم_في_الرابط_يُرفض_عند_الحفظ_وعند_النداء(): void
+    {
+        $this->app->instance('hub.dns', fn (string $h) => ['93.184.216.34']);
+        $writes = 'https://erp.example.com/json/2/mail.mail/unlink';
+        $all = [$writes . '?x=', $writes . '?', $writes . '#', $writes . '#x', $writes . '%3Fx=', $writes . '%23', $writes . "\n/x", $writes . ' HTTP/1.1', $writes . '\\', 'https://a\\@erp.example.com', 'https://@erp.example.com', 'https://erp.example.com:0'];
+        foreach (['0', '1'] as $anywhere) {
+            $this->hubSetting('monitor.allow_private', $anywhere);
+            foreach ($all as $url) {
+                $this->assertStringContainsString('رُفض الرابط', (string) OdooAddress::whyNotSave('', $url), $url);
+                $this->assertNotNull(PrivateRoute::whyNotAsk($url), $url);
+                foreach ([null, Odoo::JSON2] as $protocol) {
+                    $c = $this->server($url);
+                    $c->forceFill(['protocol' => $protocol])->save();
+                    $this->assertStringContainsString('رابط أودو مرفوض', $this->whyRefused($c), $url);
+                }
+            }
+        }
+        Http::assertNothingSent();
+        // فراغٌ في آخره من لصقٍ ليس منه
+        $this->assertNull(OdooAddress::whyNotSave('', " https://erp.example.com/odoo \n"));
+
+        // والحارسُ الثاني وحدَه يكفي: لا يبقى ممّا بعد المسار شيء، والطريقةُ آخرُ ما فيه
+        foreach ([[$writes . '?x=', $writes], [$writes . '#', $writes], ['HTTPS://admin:pw@Erp.example.com:8443/odoo/?a#b', 'https://Erp.example.com:8443/odoo'], [' https://erp.example.com/ ', 'https://erp.example.com']] as [$url, $base]) {
+            $this->assertSame($base . '/json/2/res.users/read', OdooAddress::at($url, '/json/2/res.users/read'));
+        }
+    }
+
+    public function test_كلُّ_فرقٍ_في_الرابط_تبديلٌ_إلا_ما_لا_يغيّر_الوجهة(): void
+    {
+        foreach (['https://Erp.example.com', 'HTTPS://erp.example.com/', 'https://erp.example.com:443', ' https://erp.example.com '] as $same) $this->assertTrue(OdooAddress::same('https://erp.example.com', $same), $same);
+        foreach (['http://erp.example.com', 'https://erp.example.net', 'https://erp.example.com:8443', 'https://erp.example.com/odoo', 'https://a@erp.example.com', 'https://a:b@erp.example.com',
+            'https://erp.example.com?x=', 'https://erp.example.com?', 'https://erp.example.com#', 'https://erp.example.com#x'] as $other) $this->assertFalse(OdooAddress::same('https://erp.example.com', $other), $other);
+        $this->assertFalse(OdooAddress::same('https://a:b@erp.example.com', 'https://a:c@erp.example.com'));
     }
 
     /** المفتاحُ العامّ يفتح الداخلَ لكلِّ شيءٍ كما كان، ولا يفتح لأودو ما تقول به السحابةُ أسرارَها */
@@ -170,15 +212,35 @@ class OdooAddressTest extends TestCase
     {
         $this->hubSetting('monitor.allow_private', '1');
         $c = $this->server('https://erp.example.com');
-        foreach (['169.254.169.254', '168.63.129.16', '100.100.100.200', '192.0.0.192', '::ffff:169.254.169.254', 'fd00:ec2::254', 'fd20:ce::254', '169.254.170.2'] as $ip) {
+        foreach (['169.254.169.254', '168.63.129.16', '100.100.100.200', '192.0.0.192', '169.254.170.2', 'fd00:ec2::254', 'fd20:ce::254', 'fd00:c1::a9fe:a9fe', 'fe80::a9fe:a9fe',
+            // وIPv4 مغلَّفاً في IPv6 بكلِّ ما يبلغه: مُطابَقاً ومُترجَماً وفي نفق
+            '::ffff:169.254.169.254', '::ffff:0:a9fe:a9fe', '64:ff9b::a9fe:a9fe', '64:ff9b:1::a9fe:a9fe', '2002:a9fe:a9fe::1', '2001:0:a9fe:a9fe::1', '2606:4700::5efe:169.254.169.254', '2606:4700::200:5efe:168.63.129.16'] as $ip) {
             $this->app->instance('hub.dns', fn (string $h) => [$ip]);
             $this->assertStringContainsString('ولا يُفتح بأيِّ إذن', (string) OdooAddress::whyNotSave('', $this->url($ip)), $ip);
             $this->assertStringContainsString('ولا يُفتح بأيِّ إذن', $this->whyRefused($c), $ip);
         }
+        // وعنوانٌ منها بين عناوينَ سليمة، واسمٌ لم يُعرف عنوانُه فلم يُفحص
+        $this->app->instance('hub.dns', fn (string $h) => ['10.0.0.5', '169.254.169.254']);
+        $this->assertStringContainsString('ولا يُفتح بأيِّ إذن', $this->whyRefused($c));
+        $this->app->instance('hub.dns', fn (string $h) => []);
+        $this->assertStringContainsString('تعذّر تحليل اسم المضيف', $this->whyRefused($c));
         Http::assertNothingSent();
         $this->app->instance('hub.dns', fn (string $h) => ['10.0.0.5']);
         $this->assertSame('', $this->whyRefused($c));
         $this->assertNull(OdooAddress::whyNotSave('', 'http://10.0.0.5:8069'));
+    }
+
+    /** ومع المفتاح العامّ يُثبَّت الاتصالُ على العنوان الذي فُحص، IPv4 كان أو IPv6 */
+    public function test_مع_المفتاح_العام_يُثبَّت_ما_فُحص(): void
+    {
+        $this->hubSetting('monitor.allow_private', '1');
+        foreach ([[['10.0.0.5', '10.0.0.6'], '10.0.0.5'], [['fd12::5'], 'fd12::5'], [['::ffff:10.0.0.7'], '10.0.0.7'], [['2606:4700::5efe:8.8.8.8'], '2606:4700:0:0:0:5efe:808:808']] as [$answer, $pin]) {
+            $this->app->instance('hub.dns', fn (string $h) => $answer);
+            $way = OdooAddress::way('x', 'https://erp.example.com');
+            $this->assertTrue($way['ok']);
+            $this->assertSame(PublicAddress::plain($pin), $way['ip']);
+            $this->assertSame([CURLOPT_RESOLVE => ['erp.example.com:443:' . $way['ip']]], hub_resolve_pin('https://erp.example.com', $way['ip']));
+        }
     }
 
     public function test_الاتصال_الخارجي_المطفأ_يوقف_كل_شيء(): void

@@ -18,15 +18,17 @@ final class ConnectionCard
         // المفتاحُ العامّ يفتح الوجهةَ أيضاً: طلبٌ معلَّقٌ لا يقف به ما يعمل
         $waits = $route !== null && $route->allowed_at === null && ! setting('monitor.allow_private');
         $failing = $c->health === ConnectionHealth::FAILING;
+        $bad = $url === '' ? null : OdooAddress::malformed($url);
         [$tone, $state] = match (true) {
             ! $c->active => ['g', 'معطّل'],
+            $bad !== null => ['bad', 'رابطُه مرفوض'],
             $waits => ['wn', 'ينتظر إذنَ الوجهة'],
             $failing => ['bad', 'متعثّر'],
             $c->last_ok_at !== null => ['ok', filled($c->last_version) ? 'يعمل · أودو ' . $c->last_version : 'يعمل'],
             default => ['wn', 'لم يُختبر'],
         };
 
-        $lines = [];
+        $lines = $bad === null ? [] : [['tone' => 'bad', 'text' => 'يُرفض كلُّ نداءٍ إليه حتى يُصحَّح رابطُه: ' . $bad]];
         if ($c->failed_at !== null && filled($c->failed_why)) {
             $lines[] = ['tone' => $failing ? 'bad' : 'g', 'text' => ($failing ? 'آخرُ عطل ' : 'عطلٌ سابق ') . $c->failed_at->diffForHumans() . ': ' . $c->failed_why];
         }

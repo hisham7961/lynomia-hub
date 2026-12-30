@@ -272,18 +272,17 @@ class Odoo
             throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
 
-        $url = rtrim($this->url, '/') . $path;
-
         // بوابة SSRF عند النداء نفسه لا وقت الحفظ وحده: رابطٌ عامٌّ يُبدّله DNS
         // متقلّبٌ إلى داخليٍّ (169.254.169.254/127.0.0.1) وقت النداء، أو يردّ 302
         // نحو الداخل فيُتّبع. نُعيد الفحص، ونثبّت العنوان (CURLOPT_RESOLVE) على ما
         // أجازه الحارس، ولا نتّبع إعادة التوجيه — كنمط مسبار Uptime. ولا وسيطَ من بيئة
         // الخادم (`proxy`): الوسيطُ يحلّ الاسمَ بنفسه، فيصير العنوانُ المفحوصُ غيرَ المستعمل.
-        $way = OdooAddress::way($this->connId, $url);
+        $way = OdooAddress::way($this->connId, $this->url);
         if (! $way['ok']) {
             $this->down = 'رابط أودو مرفوض: ' . $way['why'];
             throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
+        $url = OdooAddress::at($this->url, $path);
         // (WP-2.6) مدّةُ النداء تُقاس هنا وتُكتب مع النبضة — بطاقةُ الاعتمادية في
         // مركز التشغيل تعرض «زمن آخر نداء» من قياسٍ حقيقيّ لا من انطباع.
         $t0 = microtime(true);

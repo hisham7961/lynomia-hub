@@ -86,7 +86,7 @@ final class PrivateRoute
     public static function whyNotAsk(string $url): ?string
     {
         $to = OdooAddress::origin($url);
-        if ($to === null || parse_url(trim($url), PHP_URL_USER) !== null) return 'ليس رابطاً صالحاً';
+        if (($why = OdooAddress::malformed($url)) !== null || $to === null) return $why ?? 'ليس رابطاً صالحاً';
         if (! hub_has_col('odoo_private_routes', 'connection_id')) return 'لم تُشغَّل هجرةُ هذه الميزة بعد';
 
         return self::whyNotThese(OdooAddress::resolve($to['host']), $to['host'], $to['port']);
@@ -105,7 +105,8 @@ final class PrivateRoute
     /** يسجّل الوجهةَ كما هي الآن **بلا إذن**: يراها المالكُ في البطاقة ثم يأذن بها */
     public static function ask(string $connectionId, string $url): OdooPrivateRoute
     {
-        $to = OdooAddress::origin($url) ?? throw new \InvalidArgumentException('رابطٌ غيرُ صالح');
+        $to = OdooAddress::malformed($url) === null ? OdooAddress::origin($url) : null;
+        if ($to === null) throw new \InvalidArgumentException('رابطٌ غيرُ صالح');
         self::drop($connectionId);
 
         return OdooPrivateRoute::query()->create($to + ['connection_id' => $connectionId, 'addresses' => self::pack(OdooAddress::resolve($to['host']))]);
@@ -163,7 +164,7 @@ final class PrivateRoute
     {
         $plain = PublicAddress::plain($ip);
         if ($plain === null) return 'ليس عنواناً';
-        if (OdooAddress::isOfACloud($plain)) return OdooAddress::cloud($plain);
+        if (($why = OdooAddress::never($plain)) !== null) return $why;
         if (PublicAddress::isWithin($plain, '127.0.0.0/8') || $plain === '::1' || in_array($plain, self::thisServer(), true)) return $plain . ' عنوانُ هذا الخادم نفسِه، ولا يُفتح بأيِّ إذن';
         if (array_filter(self::OWN_NETWORKS, fn (string $range) => PublicAddress::isWithin($plain, $range)) === []) return $plain . ' ليس عنوانَ شبكةٍ خاصة (' . (PublicAddress::whyNot($plain) ?? 'عامّ') . ')';
 

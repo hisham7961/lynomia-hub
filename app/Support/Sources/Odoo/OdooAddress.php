@@ -17,17 +17,23 @@ use App\Support\Security\PublicAddress;
 final class OdooAddress
 {
     /** ما تقول به السحابةُ لخوادمها أسرارَها: لا يفتحه إذنٌ ولا مفتاحُ إعداد */
-    private const CLOUD = ['169.254.0.0/16', '168.63.129.16/32', '100.100.100.200/32', '192.0.0.192/32', 'fe80::/10', 'fd00:ec2::/32', 'fd20:ce::254/128'];
+    private const CLOUD = ['169.254.0.0/16', '168.63.129.16/32', '100.100.100.200/32', '192.0.0.192/32', 'fe80::/10', 'fd00:ec2::/32', 'fd20:ce::254/128', 'fd00:c1::a9fe:a9fe/128'];
+
+    /** ‏6to4 وTeredo وNAT64 المحليّ: عنوانُ IPv4 مغلَّفٌ في IPv6 بغير البادئات التي يفكّها `PublicAddress::plain` */
+    private const TUNNELS = ['2002::/16', '2001::/32', '64:ff9b:1::/48'];
 
     private const NO_HANDSHAKE = 'لم يكتمل الاتصالُ المشفَّر بخادم أودو — تحقق من المنفذ ومن أن الخادم يعمل بـhttps';
 
     /**
-     * الطريقُ إلى الوجهة لهذا الاتصال الآن.
+     * الطريقُ إلى الوجهة لهذا الاتصال الآن. ويُسأل قبل كلِّ نداء: رابطٌ قائمٌ من قبل هذه القواعد يُرفض هنا.
      *
+     * @param  string  $url  رابطُ الاتصال كما حُفظ، بلا مسار النداء
      * @return array{ok: bool, why: string, ip: ?string, verify: string|bool} `verify`: ما تُفحص به الشهادة — `true` للجهات المعروفة، أو ملفُّ شهادةٍ لهذا الاتصال. ولا يكون `false` أبداً
      */
     public static function way(string $connectionId, string $url): array
     {
+        $no = fn (string $why) => ['ok' => false, 'why' => $why, 'ip' => null, 'verify' => true];
+        if (($why = self::malformed($url)) !== null) return $no($why);
         $gate = hub_outbound_ok($url) + ['verify' => true];
         if ((string) config('hub.outbound', 'on') === 'off') return $gate;
 
@@ -40,13 +46,35 @@ final class OdooAddress
         if (! $gate['ok']) return PrivateRoute::whyNotAsk($url) === null ? ['why' => PrivateRoute::MAY_ASK] + $gate : $gate;
         if ($gate['ip'] !== null) return $gate;
 
-        // `monitor.allow_private` مفتوح: الحارسُ أجاز بلا تحليل. ويبقى ما لا يفتحه شيء
-        $ips = self::resolve((string) parse_url($url, PHP_URL_HOST));
-        foreach ($ips as $ip) {
-            if (self::isOfACloud($ip)) return ['ok' => false, 'why' => self::cloud($ip), 'ip' => null, 'verify' => true];
-        }
+        // `monitor.allow_private` مفتوح: الحارسُ أجاز بلا تحليل. ويبقى ما لا يفتحه شيء، وما لم يُعرف عنوانُه لم يُفحص
+        $host = (string) parse_url(trim($url), PHP_URL_HOST);
+        $ips = self::resolve($host);
+        if ($ips === []) return $no('تعذّر تحليل اسم المضيف: ' . $host);
+        foreach ($ips as $ip) if (($why = self::never($ip)) !== null) return $no($why);
 
-        return ['ip' => $ips[0] ?? null] + $gate;
+        return ['ip' => $ips[0]] + $gate;
+    }
+
+    /** عنوانُ النداء من أجزاء رابط الاتصال المحلَّلة، لا بلصق النصّين: ما بعد `?` أو `#` يبتلع الطريقةَ المطلوبة فيُنفَّذ ما قبله */
+    public static function at(string $url, string $path): string
+    {
+        $p = parse_url(trim($url)) ?: [];
+
+        return strtolower((string) ($p['scheme'] ?? '')) . '://' . ($p['host'] ?? '') . (isset($p['port']) ? ':' . $p['port'] : '') . rtrim((string) ($p['path'] ?? ''), '/') . $path;
+    }
+
+    /** ما لا يكون في رابط خادمٍ أيّاً كانت وجهتُه، أو null. يُسأل قبل كلِّ شيءٍ عند الحفظ، وعند كلِّ نداء */
+    public static function malformed(string $url): ?string
+    {
+        $url = trim($url);
+        $p = parse_url($url);
+
+        return match (true) {
+            ! is_array($p) || ($p['host'] ?? '') === '' || ($p['port'] ?? 1) === 0 || preg_match('/[\x00-\x20\x7F\\\\]/', $url) === 1 => 'ليس رابطاً صالحاً',
+            isset($p['user']) || isset($p['pass']) => 'فيه اسمُ مستخدمٍ أو كلمةُ مرور. احذفهما منه، فالرابطُ يظهر في الشاشات والسجلّ',
+            strpbrk($url, '?#%') !== false => 'فيه ما ليس من عنوان الخادم (علامةُ ? أو # أو %). اكتب العنوانَ وحدَه، مثل https://odoo.example.com',
+            default => null,
+        };
     }
 
     /**
@@ -59,6 +87,7 @@ final class OdooAddress
     public static function whyNotSave(string $connectionId, string $url, string $was = ''): ?string
     {
         if ($was !== '' && self::same($url, $was)) return null;
+        if (($why = self::malformed($url)) !== null) return 'رُفض الرابط: ' . $why;
 
         return PrivateRoute::about($connectionId, $url) !== null ? null : self::refusal($url);
     }
@@ -66,14 +95,13 @@ final class OdooAddress
     /** @param  bool  $private  قال المالكُ إن الخادم داخل شبكةٍ خاصة: يُحفظ العنوان، ولا يُنادى حتى يأذن بوجهته */
     public static function refusal(string $url, bool $private = false): ?string
     {
-        $p = parse_url(trim($url));
-        if (! is_array($p) || ($p['host'] ?? '') === '') return 'رُفض الرابط: ليس رابطاً صالحاً';
-        if (isset($p['user']) || isset($p['pass'])) return 'رُفض الرابط: فيه اسمُ مستخدمٍ أو كلمةُ مرور. احذفهما منه، فالرابطُ يظهر في الشاشات والسجلّ';
+        if (($why = self::malformed($url)) !== null) return 'رُفض الرابط: ' . $why;
+        $p = (array) parse_url(trim($url));
 
         $gate = hub_outbound_ok($url);
         if ((string) config('hub.outbound', 'on') === 'off') return $gate['ok'] ? null : 'رُفض الرابط: ' . $gate['why'];
         $ips = self::resolve((string) $p['host']);
-        foreach ($ips as $ip) if (self::isOfACloud($ip)) return 'رُفض الرابط: ' . self::cloud($ip);
+        foreach ($ips as $ip) if (($why = self::never($ip)) !== null) return 'رُفض الرابط: ' . $why;
         $inside = $ips !== [] && array_filter($ips, PublicAddress::is(...)) === [];
 
         if (! $gate['ok']) {
@@ -114,10 +142,14 @@ final class OdooAddress
         return $ips !== [] && array_filter($ips, PublicAddress::is(...)) === [];
     }
 
-    /** العنوانُ نفسُه؟ حالةُ الأحرف والشرطةُ الأخيرة والمنفذُ الضمنيّ ليست تبديلاً */
+    /** العنوانُ نفسُه؟ حالةُ الأحرف والشرطةُ الأخيرة والمنفذُ الضمنيّ ليست تبديلاً، وكلُّ فرقٍ سواها تبديل */
     public static function same(string $a, string $b): bool
     {
-        $of = fn (string $u) => [self::origin($u), rtrim((string) parse_url(trim($u), PHP_URL_PATH), '/'), parse_url(trim($u), PHP_URL_USER)];
+        $of = function (string $u): array {
+            $p = parse_url(trim($u)) ?: [];
+
+            return [self::origin($u), rtrim((string) ($p['path'] ?? ''), '/'), $p['user'] ?? null, $p['pass'] ?? null, $p['query'] ?? null, $p['fragment'] ?? null];
+        };
 
         return rtrim(trim($a), '/') === rtrim(trim($b), '/') || self::origin($a) !== null && $of($a) === $of($b);
     }
@@ -138,26 +170,25 @@ final class OdooAddress
         return (string) preg_replace('#^(\s*[a-z][a-z0-9+.\-]*://)[^/@?\#]*@#i', '$1…@', (string) $url);
     }
 
-    /** كلُّ ما يؤدّي إليه المضيف بالكتابة الواحدة، وبالمُحلِّل نفسِه الذي يسأله الحارس @return list<string> */
+    /** كلُّ ما يؤدّي إليه المضيف بالكتابة الواحدة، وبالمُحلِّل نفسِه الذي يسأله الحارس. واسمٌ بلا IPv4 يُسأل عن IPv6: يبلغه الاتصال @return list<string> */
     public static function resolve(string $host): array
     {
         $bare = trim($host, '[]');
-        $ask = app()->bound('hub.dns') ? app('hub.dns') : fn (string $h) => @gethostbynamel($h);
+        $ask = app()->bound('hub.dns') ? app('hub.dns') : fn (string $h) => @gethostbynamel($h) ?: array_column(@dns_get_record($h, DNS_AAAA) ?: [], 'ipv6');
         $ips = filter_var($bare, FILTER_VALIDATE_IP) ? [$bare] : ($ask($host) ?: []);
 
         return array_values(array_unique(array_filter(array_map(fn ($ip) => PublicAddress::plain((string) $ip), $ips))));
     }
 
-    public static function isOfACloud(string $ip): bool
+    /** لماذا لا يُنادى هذا العنوانُ أيّاً كان من أذن به؟ null = ليس عنوانَ سحابةٍ ولا نفقاً قد يخفيه */
+    public static function never(string $ip): ?string
     {
-        foreach (self::CLOUD as $range) if (PublicAddress::isWithin($ip, $range)) return true;
+        foreach (self::CLOUD as $range) if (PublicAddress::isWithin($ip, $range)) return $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن';
+        foreach (self::TUNNELS as $range) if (PublicAddress::isWithin($ip, $range)) return $ip . ' نفقٌ إلى عنوانٍ آخر، ولا يُفتح بأيِّ إذن';
+        // ‏ISATAP: ‏`0000:5efe` أو `0200:5efe` ثم عنوانُ IPv4، أيّاً كانت الشبكةُ قبله
+        $isatap = preg_match('/^.{8}[\x00\x02]\x00\x5E\xFE/s', (string) @inet_pton($ip)) === 1;
 
-        return false;
-    }
-
-    public static function cloud(string $ip): string
-    {
-        return $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن';
+        return $isatap ? self::never((string) inet_ntop(substr((string) inet_pton($ip), 12))) : null;
     }
 
     /** سببُ فشل الاتصال المشفَّر من رسالة cURL، أو null حين ليس هو. وعندها لم يُرسل المفتاح: المصافحةُ قبل الطلب */
