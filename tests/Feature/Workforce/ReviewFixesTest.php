@@ -192,6 +192,16 @@ class ReviewFixesTest extends DigitalCase
         $this->actingAs($this->lead->fresh())->get(route('m.show', ['tasks', $t->id]))->assertOk()->assertSee('الأرقام حتى');
     }
 
+    /** كان المعرّفُ العشوائيُّ يحسم بينهما، فتسبق الدورةُ طلبَ إنسانٍ مرّةً وتتأخّر مرّة */
+    public function test_في_الثانية_نفسها_ما_طلبه_إنسانٌ_قبل_دورته(): void
+    {
+        $t = $this->given($this->hired(['level' => 3, 'cadence' => 'daily']));
+        $this->assertSame(1, Runner::startDue());
+        DB::table('ai_runs')->where('came_from', 'self')->update(['id' => '00000000-0000-4000-8000-000000000001']);
+        DB::table('ai_runs')->update(['created_at' => now()]);
+        $this->assertSame((string) $this->run1($t)->id, Runner::claim()['run'] ?? null);
+    }
+
     public function test_كلُّ_قولٍ_بلا_مصدرٍ_يُوسم_في_موضعه(): void
     {
         $say = ['act' => 'draft', 'text' => "ما سينفد:\n- كريم الشمس يكفي 3 أيام. [#1]\n- المورّد متعثّر مالياً. والمقترح 88 وحدة [#1].\nالمنافس خفّض أسعاره", 'followup' => null];
@@ -238,6 +248,26 @@ class ReviewFixesTest extends DigitalCase
         $one = [$n('/m/tasks'), $n('/m/tasks/board')];
         for ($i = 0; $i < 6; $i++) $this->given($d, 'مهمة ' . $i);
         $this->assertSame($one, [$n('/m/tasks'), $n('/m/tasks/board')]);
+    }
+
+    /** ما في `WorkforceSoundTest` بعد سطر الاسم: القائمةُ واللوحةُ تسمّيانه بطلبٍ صريح، وما عداهما لا يسمّيه */
+    public function test_اسمُه_في_القائمة_واللوحة_وحدَهما_ومهمّتُه_تُصدَّر_وتُحذف_وتُستعاد(): void
+    {
+        $r = $this->reviewed($d = $this->hired(['name' => 'سَعدان']));
+        $t = Task::query()->findOrFail($r->task_id);
+        $t->update(['due' => '2026-12-01']);
+        $this->actingAs($this->owner);
+        foreach (['/', '/morning', '/team', '/me'] as $url) $this->get($url)->assertOk()->assertDontSee('سَعدان')->assertDontSee($d->id);
+        foreach (['/m/tasks', '/m/tasks/board'] as $url) $this->get($url)->assertOk()->assertSee('سَعدان، موظف رقمي')->assertDontSee($d->id);
+        $this->assertSame(200, $this->get('/m/tasks/export')->baseResponse->getStatusCode());
+        $p = \App\Models\Project::query()->where('company_id', $this->alpha->id)->firstOrFail();
+        $this->from('/x')->put(route('m.update', ['tasks', $t->id]), ['title' => $t->title, 'projectId' => $p->id, 'assigneeId' => $this->lead->id])->assertSessionHasErrors('assigneeId');
+        $this->assertNull($t->fresh()->assignee_id);
+        $this->delete(route('m.destroy', ['tasks', $t->id]));
+        $this->assertNull(Task::query()->find($t->id));
+        $this->post(route('m.restore', ['tasks', $t->id]));
+        $this->assertSame($d->id, Task::query()->findOrFail($t->id)->assignee_deployment_id);
+        $this->assertTrue(Orders::accept($this->lead->fresh(), $r)['ok']);
     }
 
     public function test_صفحةُ_المهمّة_القرارُ_أوّلاً_وزرٌّ_رئيسيٌّ_واحد(): void

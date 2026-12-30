@@ -70,11 +70,15 @@ final class Runner
 
     // ── من يعمل على ماذا ──
 
-    /** @return array{run:string, lease:string}|null جولةٌ واحدةٌ بعقدِ إيجارها، ولا جولتان لموظفٍ واحدٍ معاً */
+    /**
+     * جولةٌ واحدةٌ بعقدِ إيجارها، ولا جولتان لموظفٍ واحدٍ معاً. وفي الثانية نفسها ما طلبه إنسانٌ (`person`) قبل ما بدأه بنفسه (`self`)
+     *
+     * @return array{run:string, lease:string}|null
+     */
     public static function claim(): ?array
     {
         $ready = AiRun::query()->where('state', 'queued')->where(fn ($q) => $q->whereNull('not_before')->orWhere('not_before', '<=', now()))
-            ->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(50))->get(['id', 'deployment_id']);
+            ->oldest('created_at')->oldest('came_from')->oldest('id')->tap(fn ($q) => $q->limit(50))->get(['id', 'deployment_id']);
         foreach ($ready as $r) {
             $lease = (string) Str::uuid();
             $won = DB::transaction(function () use ($r, $lease): bool {
