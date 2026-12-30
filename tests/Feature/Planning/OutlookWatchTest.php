@@ -120,6 +120,7 @@ class OutlookWatchTest extends PlanningCase
         $this->assertStringContainsString('يُتوقع أن يتجاوز', $this->alerts('budget_ahead')[0]->title);
         $this->actingAs($this->owner)->get($this->alerts('budget_ahead')[0]->link ?? route('companyoutlook.index', ['company' => $this->co->id, 'basis' => Basis::EXPENSE]))->assertOk()
             ->assertSee('نتجاوز الموازنة، حتى في أدنى المدى')->assertSee('لا يزيد المصروفُ على')->assertDontSee('لنبلغ الموازنة');
+        $this->assertStringContainsString('بـ5% أو أكثر', $this->alerts('budget_ahead')[0]->body);
         $b->delete();
         $b = $plan('60');   // ما صُرف 800 على 720
         $w->check($this->co->id);
@@ -129,6 +130,15 @@ class OutlookWatchTest extends PlanningCase
         $this->assertSame(0, AlertFindings::visible(DB::table('alert_instances')->where('domain', 'budget_ahead'), $noBudgets)->count());
         $b->delete();
         $w->check($this->co->id);
+        $this->assertSame('resolved', $this->alerts('budget_ahead')[0]->status);
+
+        // بلا توقعٍ (القدرةُ مطفأة) يُحكم بما صُرف وحدَه: يُرفع متى جاوز، ويُغلق متى وسعته نسخةٌ بعدها
+        CompanyFeatures::set($this->owner, Outlook::FORECAST, $this->co->id, false, 'إطفاء');
+        $plan('60');
+        $w->check($this->co->id);
+        $this->assertNotSame('resolved', $this->alerts('budget_ahead')[0]->status);
+        $plan('200');   // من سبتمبر: 480 و800 بعدها، والمصروفُ 800
+        $this->assertSame('ok', $w->check($this->co->id)['outcome']);
         $this->assertSame('resolved', $this->alerts('budget_ahead')[0]->status);
     }
 }

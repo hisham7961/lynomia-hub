@@ -72,11 +72,12 @@ final class BudgetWatch extends CaseWatch
             return ['raise' => [self::CASE => ['title' => "تجاوز مصروفُ {$name} موازنةَ السنة", 'subject' => $name, 'fields' => ['amount'], 'link' => $link,
                 'body' => "ما صُرف في الدفاتر حتى {$r['as_of']} زاد على موازنة السنة كلِّها."]], 'hold' => [self::CASE], 'still' => [self::CASE]];
         }
-        if ($year_end === null) return null;
-        if (! BigDecimal::of($year_end)->isGreaterThan($plan)) return $none;
-        $over = BigDecimal::of($year_end)->multipliedBy(100)->isGreaterThanOrEqualTo($plan->multipliedBy(100 + self::threshold()));
+        // بلا توقعٍ (القدرةُ مطفأةٌ أو التاريخُ قصير) الحكمُ لما صُرف وحدَه، وهو دون الموازنة
+        if ($year_end === null || ! BigDecimal::of($year_end)->isGreaterThan($plan)) return $none;
+        $by = self::threshold();
+        $over = BigDecimal::of($year_end)->multipliedBy(100)->isGreaterThanOrEqualTo($plan->multipliedBy(100 + $by));
 
         return ['raise' => $over ? [self::CASE => ['title' => "يُتوقع أن يتجاوز مصروفُ {$name} موازنةَ السنة", 'subject' => $name, 'fields' => ['amount'], 'link' => $link,
-            'body' => 'إن استمرّ المصروفُ كما نتوقعه زاد في نهاية السنة على موازنتها بأكثرَ من ' . self::threshold() . '%. ' . $r['forecast']['basis'] . '.']] : [], 'hold' => [self::CASE], 'still' => [self::CASE]];
+            'body' => 'إن استمرّ المصروفُ كما نتوقعه زاد في نهاية السنة على موازنتها' . ($by > 0 ? " بـ{$by}% أو أكثر" : '') . ". {$r['forecast']['basis']}."]] : [], 'hold' => [self::CASE], 'still' => [self::CASE]];
     }
 }
