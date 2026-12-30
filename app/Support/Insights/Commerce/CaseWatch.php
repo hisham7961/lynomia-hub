@@ -39,7 +39,7 @@ abstract class CaseWatch
     abstract protected function linked(string $companyId): bool;
 
     /**
-     * @return array{raise: array<string, array{title: string, body: string, subject: string, link: string}>, hold: list<string>}|null
+     * @return array{raise: array<string, array<string, mixed>>, hold: list<string>}|null
      *     `raise` ما يُنبَّه عليه بترتيب أهمّيّته، و`hold` ما يُبقي تنبيهاً قائماً. null = الأرقامُ غيرُ معلومةٍ اليوم
      */
     abstract protected function cases(string $companyId): ?array;
@@ -73,9 +73,15 @@ abstract class CaseWatch
             if ($told['outcome'] !== 'updated') $raised++;
             $open[$key] = true;
         }
-        CaseFollowUp::of($this)->propose($companyId);
+        $this->followUp()->propose($companyId);
 
         return ['outcome' => 'ok', 'open' => count($open), 'raised' => $raised, 'closed' => $closed];
+    }
+
+    /** اقتراحُ المهمّة الذي يتبع هذا الراصد */
+    protected function followUp(): CaseFollowUp
+    {
+        return CaseFollowUp::of($this);
     }
 
     public function watched(string $companyId): bool
@@ -114,7 +120,7 @@ abstract class CaseWatch
     }
 
     /** من يقرأ هذه الشاشةَ الآن @return list<string> */
-    private function readers(string $companyId): array
+    protected function readers(string $companyId): array
     {
         $ids = [];
         foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {

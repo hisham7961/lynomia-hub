@@ -116,6 +116,12 @@ return [
             'type' => 'ref',
             'ref' => 'users',
         ],
+        ['key' => 'exposure', 'col' => 'exposure', 'label' => 'التعرّض المالي (للخطر)', 'type' => 'num', 'money' => true, 'hint' => 'اتركه فارغاً إن لم يُعرف. الفارغُ «غير معروف» لا صفر.'],
+        ['key' => 'exposureCur', 'col' => 'exposure_cur', 'label' => 'عملة التعرّض', 'type' => 'sel', 'options' => ['د.ك', 'دولار', 'ريال', 'درهم', 'يورو']],
+        ['key' => 'exposureBasis', 'col' => 'exposure_basis', 'label' => 'من أين جاء المبلغ', 'type' => 'sel',
+         'options' => ['مفروض بقرار', 'منصوص في عقد', 'تقدير محسوب', 'افتراض']],
+        ['key' => 'controls', 'col' => 'controls', 'label' => 'الضوابط القائمة (للخطر)', 'type' => 'ta'],
+        ['key' => 'reviewOn', 'col' => 'review_on', 'label' => 'موعد مراجعة الخطر', 'type' => 'date'],
         [
             'key' => 'found',
             'col' => 'found',

@@ -39,6 +39,8 @@ class HubBackup extends Command
         'odoo_companies', 'company_features',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
+        // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
+        'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

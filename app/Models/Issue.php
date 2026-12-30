@@ -27,10 +27,17 @@ class Issue extends Model
         // موعدُ المعالجة (v2.558) — نظيرُ `found` و`closed` فيُعامَل معاملتَهما
         'due' => 'date',
         'closed' => 'date',
+        'review_on' => 'date', 'exposure' => 'decimal:3',
         'custom' => 'array',
         'meta' => 'array',
         'archived' => 'boolean',
     ];
+
+    /** لا يُغلق خطرٌ بلا دليلٍ من أيّ بابٍ كُتب (نموذج، كانبان، جوال، API) */
+    protected static function booted(): void
+    {
+        static::saving(fn (self $m) => \App\Support\Insights\Duties\RiskClosure::guard($m));
+    }
 
     public function project(): BelongsTo
     {

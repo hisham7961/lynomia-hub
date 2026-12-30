@@ -26,6 +26,7 @@ class NotificationLink
         'companysales.index' => ['sales', ['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by']],
         'companystock.index' => ['stock', ['company', 'state']],
         'companystock.item' => ['stock_item', ['company', 'item']],
+        'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
     ];
 
@@ -100,6 +101,7 @@ class NotificationLink
         $s = self::screenOf($link);
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
+        if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
 
         return \App\Support\Sources\MirrorAudience::companies(self::AUDIENCE[$s['name']], $u, $company === null ? null : [$company]) === [];
     }

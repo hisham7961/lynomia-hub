@@ -46,6 +46,8 @@ class Policy extends Model
      */
     protected static function booted(): void
     {
+        // إجراءُ العمل وخطّةُ الاستمرارية يسريان باعتماد نسخةٍ من شخصٍ ثانٍ، لا بتعديلٍ مباشر
+        static::saving(fn (self $m) => \App\Support\Insights\Duties\Written::guard($m));
         static::updated(function (self $m) {
             if (! $m->wasChanged('ver')) return;
             if (! (bool) ($m->{static::ACK_FLAG} ?? false)) return;
