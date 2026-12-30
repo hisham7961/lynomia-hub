@@ -88,5 +88,9 @@ class AskClaimTest extends AskReadyCase
         // ورقمٌ مقيسٌ يساوي المتوقع لا يُشكَّك فيه
         $rows[] = ['item' => 'ورق', 'available' => 475];
         $this->assertSame([], ClaimCheck::guessedAsMeasured('المطلوب 475.', [['rows' => $rows] + $read[0]]));
+        // وترقيمُ قائمةٍ في الجواب ليس رقماً قُرئ، ولو ساوى المتوقع
+        $few = [['rows' => [['item' => 'حبر', 'available' => 310, 'suggested_quantity' => 3]]] + $read[0]];
+        $this->assertSame([], ClaimCheck::guessedAsMeasured("1. راجع المخزون\n2. اطلب الحبر\n3. سجّل الاستلام", $few));
+        $this->assertSame(['3'], ClaimCheck::guessedAsMeasured('المتاح 310 والمطلوب 3.', $few));
     }
 }
