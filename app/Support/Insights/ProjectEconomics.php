@@ -228,6 +228,19 @@ final class ProjectEconomics
                 ->sortByDesc('revenue')->values()->all();
             $invN = (int) $incRows->sum('n');
 
+            // **دفترُ المشروع بعملاته** — إيرادٌ ومحصَّلٌ وتكلفةٌ لكلِّ عملةٍ وحدَها، يجمعه مَن فوق المشروع
+            // (`Engagements::pl`) بلا خلط. والمحوَّلُ كلُّه سطرٌ واحدٌ بعملةِ الأساس.
+            $ledger = [];
+            foreach (['revenue' => $revRows, 'collected' => array_merge($paidRows, $payRows), 'cost' => $costRows] as $side => $rows) {
+                if ($plConv) { $rows = [['amount' => $fold($rows), 'currency' => \App\Support\Finance\Currency::base()]]; }
+                foreach ($rows as $r) {
+                    if ((float) $r['amount'] == 0.0) continue;      // صفرٌ بعملةٍ أخرى لا يُخالط
+                    $cur = \App\Support\Finance\Currency::canon($r['currency'] ?? null, $defCur);
+                    $ledger[$cur] ??= ['revenue' => 0.0, 'collected' => 0.0, 'cost' => 0.0];
+                    $ledger[$cur][$side] = round($ledger[$cur][$side] + (float) $r['amount'], 3);
+                }
+            }
+
             // الجمعُ الخماسيُّ بقاعدته المعلَنة أعلاه — المسجَّلةُ يدويّاً مصدرٌ
             // خامسٌ مستقلٌّ لا بديلٌ عن المشتقّات (عيبُ الجولة 3 · V1)
             $totalCost = $directCost + $hoursCost + $serverCost + $toolCost + $externalCost;
@@ -272,7 +285,7 @@ final class ProjectEconomics
                 'mixed'    => $plLabel['mixed'],
                 // **المحوَّلُ يُعلَن لا يُقدَّم أصليّاً** (v2.542)
                 'converted' => $plConv,
-                'byCurrency' => $byCurrency,
+                'byCurrency' => $byCurrency, 'ledger' => $ledger,
                 'months'   => $months, 'days' => $days,
                 'revenue'  => ['invoiced' => round($revenue, 2), 'collected' => round($collected, 2),
                                'docs' => $invN,
