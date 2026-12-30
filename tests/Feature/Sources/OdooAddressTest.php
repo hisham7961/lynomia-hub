@@ -293,6 +293,35 @@ class OdooAddressTest extends TestCase
         $this->assertSame('', $this->heard($elsewhere));
     }
 
+    /** ردٌّ بلا سقفٍ يملأ الذاكرةَ فتسقط العمليّةُ بلا سبب: يُوقَف وهو يصل، ومضغوطُه يُعدّ بعد فكّه، ويُقال ما العمل */
+    public function test_على_السلك_ردٌّ_ضخم_يُوقَف_ويُقال_سببه(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        $this->hubSetting('monitor.allow_private', '1');
+        $this->app->instance('hub.dns', fn (string $h) => ['127.0.0.1']);
+        $big = '{"jsonrpc":"2.0","result":"' . str_repeat('x', 48 * 1024 * 1024) . '"}';
+        $plain = $this->serving($big);
+        $packed = $this->serving((string) gzencode($big), null, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip");
+        unset($big);
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        foreach ([$plain, $packed] as $port) {
+            try {
+                Odoo::for($this->server("http://erp.example.test:{$port}"))->serverVersion();
+                $this->fail('قُرئ الردُّ كلُّه');
+            } catch (OdooFailure $e) {
+                $this->assertSame(OdooFailure::REJECTED, $e->kind);
+                $this->assertStringContainsString('أكبرُ من 16 ميغابايت', $e->getMessage());
+                $this->assertStringContainsString('سجلاتٌ في الصفحة', $e->getMessage());
+            }
+        }
+        $this->assertLessThan(40 * 1024 * 1024, $this->sent($plain), 'وصل الردُّ كلُّه قبل أن يُوقف');
+        $this->assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before, 'حُمل الردُّ في الذاكرة');
+        // وما دون السقف يُقرأ كما هو
+        $port = $this->serving('{"jsonrpc":"2.0","result":{"server_version":"17.0","pad":"' . str_repeat('x', 3 * 1024 * 1024) . '"}}');
+        $this->assertSame('17.0', Odoo::for($this->server("http://erp.example.test:{$port}"))->serverVersion());
+    }
+
     /** شهادةٌ لا يعرفها أحد: لا يُرسل المفتاحُ أصلاً، ويُقال السبب */
     public function test_على_السلك_شهادةٌ_غيرُ_موثوقة_لا_يصلها_المفتاح(): void
     {

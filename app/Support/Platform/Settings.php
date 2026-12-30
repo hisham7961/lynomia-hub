@@ -610,6 +610,8 @@ class Settings
     {
         $key = (string) hub_fit(trim($key), 120);
         if ($key === '') return false;
+        // سطرٌ جديدٌ في آخر ما أُلصق في الطرفيّة ليس من بيانات الدخول، ويُفسد ما تُرسل به
+        if (is_string($value) && in_array($key, self::DEPENDS['odoo']['keys'], true)) $value = trim($value);
 
         // خارج دفعةٍ: افتح واحدةً لهذه الكتابة وحدها — فمسارُ الأثر واحدٌ دائماً
         if (self::$open === null) {

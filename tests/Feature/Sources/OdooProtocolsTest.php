@@ -294,6 +294,12 @@ class OdooProtocolsTest extends TestCase
             'وسيطٌ متعثّر' => [$html, 502, OdooFailure::TRANSPORT],
             'زحام' => ['', 429, OdooFailure::TRANSPORT],
             'خمسمئةٌ بلا جواب أودو' => [$html, 500, OdooFailure::TRANSPORT],
+            // وسيطٌ يجيب بـJSON ليس أودو: أودو يسمّي الخطأَ بصنفه في بايثون
+            'وسيطٌ متعثّر بـJSON' => ['{"message":"Internal server error"}', 500, OdooFailure::TRANSPORT],
+            'وسيطٌ يسمّي خطأه' => ['{"name":"Error","message":"upstream request failed"}', 500, OdooFailure::TRANSPORT],
+            'وسيطٌ يغلّف خطأه' => ['{"error":{"message":"backend unavailable","name":"Backend Error"}}', 500, OdooFailure::TRANSPORT],
+            'وسيطٌ يمنع بـJSON' => ['{"message":"Forbidden"}', 403, OdooFailure::NOT_ODOO],
+            'وسيطٌ لا يعرف المسار' => ['{"message":"no Route matched with those values"}', 404, OdooFailure::NOT_ODOO],
             'غلافُ البروتوكول الآخر' => ['{"jsonrpc":"2.0","id":null,"result":[]}', 200, OdooFailure::NOT_ODOO],
             'جسمٌ فارغ' => ['', 200, OdooFailure::NOT_ODOO],
         ];

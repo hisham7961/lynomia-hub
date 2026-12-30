@@ -35,8 +35,10 @@ trait ServesForReal
             file_put_contents($name . '.pem', $this->pem($tls[0]) . $private);
         }
         touch($name . '.log');
+        touch($name . '.log.sent');
+        file_put_contents($name . '.answer', $head . "\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body);
         file_put_contents($name . '.php', '<?php
-            [$cert, $log, $answer] = [$argv[1], $argv[2], base64_decode($argv[3])];
+            [$cert, $log, $answer] = [$argv[1], $argv[2], file_get_contents($argv[3])];
             $context = stream_context_create($cert === "-" ? [] : ["ssl" => ["local_cert" => $cert]]);
             $server = stream_socket_server("tcp://127.0.0.1:0", $code, $why, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
             echo substr(strrchr(stream_socket_get_name($server, false), ":"), 1), "\n";
@@ -51,12 +53,13 @@ trait ServesForReal
                     }
                     if ($all !== "") {
                         file_put_contents($log, $all . "\n=====\n", FILE_APPEND);
-                        fwrite($one, $answer);
+                        for ($sent = 0; $sent < strlen($answer) && ($n = @fwrite($one, substr($answer, $sent, 65536))) > 0; $sent += $n);
+                        file_put_contents($log . ".sent", $sent);
                     }
                 }
                 fclose($one);
             }');
-        $process = proc_open([PHP_BINARY, $name . '.php', $tls === null ? '-' : $name . '.pem', $name . '.log', base64_encode($head . "\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body)],
+        $process = proc_open([PHP_BINARY, $name . '.php', $tls === null ? '-' : $name . '.pem', $name . '.log', $name . '.answer'],
             [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
         $this->assertIsResource($process);
         $port = (int) fgets($pipes[1]);
@@ -70,6 +73,14 @@ trait ServesForReal
     private function heard(int $port): string
     {
         return (string) file_get_contents($this->realServers[$port][1]);
+    }
+
+    /** كم بايتاً أُرسل من آخر جوابٍ قبل أن يُغلق السائلُ الاتصال */
+    private function sent(int $port): int
+    {
+        for ($i = 0; $i < 100 && ($n = (string) file_get_contents($this->realServers[$port][1] . '.sent')) === ''; $i++) usleep(50_000);
+
+        return (int) $n;
     }
 
     private function pem(OpenSSLCertificate $certificate): string

@@ -43,6 +43,9 @@ class Odoo
 
     private const USER_AGENT = 'LynomiaHub/1.0 (read-only)';
 
+    /** أكبرُ ردٍّ يُقرأ بالبايت. أكبرُ صفحةِ استيرادٍ ألفُ سجلّ، ولا يبلغ السجلُّ منها 16 كيلوبايت */
+    private const MAX_REPLY = 16 * 1024 * 1024;
+
     /** أسماءُ ما يُرسل بموضعه في JSON-RPC: JSON-2 لا يعرف إلا الأسماء */
     private const NAMES = [
         'search' => ['domain'], 'search_read' => ['domain', 'fields'], 'search_count' => ['domain'], 'name_search' => ['name'],
@@ -283,6 +286,13 @@ class Odoo
             throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
         $url = OdooAddress::at($this->url, $path);
+        // ردٌّ بلا سقفٍ يملأ الذاكرةَ فتسقط العمليّةُ بلا سبب. ويُعدّ ما فُكّ ضغطُه، ويُوقَف وهو يصل
+        $into = fopen('php://temp', 'w+');
+        $fits = static function () use ($into): void {
+            if ((fstat($into)['size'] ?? 0) > self::MAX_REPLY) {
+                throw new OdooFailure(OdooFailure::REJECTED, 'ردُّ أودو أكبرُ من ' . intdiv(self::MAX_REPLY, 1024 * 1024) . ' ميغابايت، فأُوقف ولم يُقرأ منه شيء. إن كان في الاستيراد فقلّل «سجلاتٌ في الصفحة» في هذا الاتصال');
+            }
+        };
         // (WP-2.6) مدّةُ النداء تُقاس هنا وتُكتب مع النبضة — بطاقةُ الاعتمادية في
         // مركز التشغيل تعرض «زمن آخر نداء» من قياسٍ حقيقيّ لا من انطباع.
         $t0 = microtime(true);
@@ -290,9 +300,13 @@ class Odoo
             // connectTimeout منفصلٌ قصير: خادمٌ لا يقبل الاتصال (جدارٌ ناريّ يُسقط
             // الحزم) يفشل بعد ٣ث لا ينتظر المهلة الكلية حاجزاً العامل.
             $http = Http::connectTimeout(3)->timeout($this->timeout)->withUserAgent(self::USER_AGENT)->withHeaders($headers)
-                ->withOptions(['allow_redirects' => false, 'proxy' => '', 'verify' => $way['verify'], 'curl' => hub_resolve_pin($url, $way['ip'])]);
+                ->withOptions(['allow_redirects' => false, 'proxy' => '', 'verify' => $way['verify'], 'curl' => hub_resolve_pin($url, $way['ip']), 'sink' => $into, 'progress' => $fits]);
             $resp = $json === null ? $http->get($url)
                 : $http->withBody((string) json_encode($json === [] ? new \stdClass() : $json, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 'application/json')->post($url);
+            $fits();
+        } catch (OdooFailure $e) {
+            Integrations::pulse(Integrations::odooPulse($this->connId), false, $e->getMessage(), (int) round((microtime(true) - $t0) * 1000));
+            throw $e;
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             // فشل اتصالٍ (لا استجابة/مهلة): افتح القاطع فلا تُحجب بقيةُ القنوات
             $this->down = OdooAddress::whyTlsFailed($e->getMessage()) ?? 'تعذّر الوصول لخادم أودو — لا استجابة، تحقق من الرابط والشبكة';
@@ -330,7 +344,7 @@ class Odoo
         }
         // نداءٌ وصل وأجاب: أثرُ نجاحٍ (مخنوقٌ كل خمس دقائق) — به يُعرف «آخرُ نجاح» في سجل التكاملات
         Integrations::pulse($pulse, true, null, $ms);
-        if (isset($j['error'])) throw OdooFailure::fromReply((array) $j['error']);
+        if (isset($j['error'])) throw OdooFailure::fromReply((array) $j['error'], $this->key);
 
         return $j['result'];
     }
@@ -345,11 +359,11 @@ class Odoo
     {
         MethodAllowlist::assertCall('object', 'execute_kw', ['', 0, '', $model, $method, $args, $kw]);
         $names = self::NAMES[$method] ?? [];
-        if (count($args) > count($names) || preg_match('/^[a-z0-9_]+(\.[a-z0-9_]+)*$/', $model) !== 1) {
+        if (count($args) > count($names) || preg_match('/^[a-z0-9_]+(\.[a-z0-9_]+)*$/D', $model) !== 1) {
             throw new \LogicException("لا يُعرف كيف يُرسل {$model}.{$method} في JSON-2");
         }
-        // قيمةٌ لا تصلح ترويسةً يذكرها عميلُ HTTP في رسالة خطئه: لا يبلغه المفتاحُ أصلاً
-        if (preg_match('/^[\x21-\x7E]+$/', $this->key) !== 1 || preg_match('/[\x00-\x1F\x7F]/', $this->db) === 1) {
+        // قيمةٌ لا تصلح ترويسةً يذكرها عميلُ HTTP في رسالة خطئه: لا يبلغه المفتاحُ أصلاً. و`D`: ‏`$` وحدَها تقبل سطراً جديداً في الآخر
+        if (preg_match('/^[\x21-\x7E]+$/D', $this->key) !== 1 || preg_match('/[\x00-\x1F\x7F]/', $this->db) === 1) {
             throw new OdooFailure(OdooFailure::CONFIG, 'مفتاحُ أودو أو اسمُ القاعدة فيه محارفُ لا تُرسل — أعد إدخاله');
         }
         [$resp, $ms] = $this->send("/json/2/{$model}/{$method}", array_combine(array_slice($names, 0, count($args)), array_values($args)) + $kw,
@@ -358,7 +372,7 @@ class Odoo
         $body = $resp->json();
 
         if (! $resp->successful()) {
-            $e = OdooFailure::fromJson2($resp->status(), $body);
+            $e = OdooFailure::fromJson2($resp->status(), $body, $this->key);
             if ($e->kind === OdooFailure::TRANSPORT) $this->down = $e->getMessage();
             Integrations::pulse($pulse, ! $e->isOfTheConnection(), $e->isOfTheConnection() ? 'HTTP ' . $resp->status() : null, $ms);
             throw $e;
@@ -439,7 +453,7 @@ class Odoo
         // وسيطٌ يردّ نصّاً طويلاً يُسقط الحفظ بـ1406 على MySQL **بعد نجاح
         // الاختبار** — أي بعد أن يقول الحارسُ «سليم». القصُّ عند المصدر يخدم
         // كلَّ مستدعٍ لا موضعَ الحفظ وحده.
-        return hub_fit((string) $v, 60) ?: '؟';
+        return hub_fit(OdooFailure::withoutKey((string) $v, $this->key), 60) ?: '؟';
     }
 
     /** صفحةُ الإصدار العامّة: لا مفتاحَ معها ولا اسمَ قاعدة. ومن لا يجيب عنها فإصدارُه مجهولٌ لا عطل */
@@ -448,7 +462,7 @@ class Odoo
         [$resp] = $this->send('/web/version', null, ['Accept' => 'application/json']);
         $said = $resp->json();
         if ($resp->successful()) return is_array($said) && is_string($v = $said['server_version'] ?? $said['version'] ?? null) ? $v : '؟';
-        $e = OdooFailure::fromJson2($resp->status(), $said);
+        $e = OdooFailure::fromJson2($resp->status(), $said, $this->key);
         if ($e->kind !== OdooFailure::TRANSPORT) return '؟';
         $this->down = $e->getMessage();
         throw $e;

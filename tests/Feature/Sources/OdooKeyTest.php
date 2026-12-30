@@ -92,6 +92,49 @@ class OdooKeyTest extends TestCase
         $this->assertStringNotContainsString('sk-new-key-55210', $this->get(route('integrations.odoo'))->assertOk()->getContent());
     }
 
+    /** خادمٌ يردّد ما أُرسل إليه: في رسالة رفضه، أو في اسم إصداره. والمفتاحُ بأيِّ كتابةٍ رُدّد بها، وما يشبه مفتاحاً غيرَه */
+    #[DataProvider('protocols')]
+    public function test_خادمٌ_يردّد_المفتاح_لا_يُكتب_ولا_يُعرض(?string $protocol): void
+    {
+        $key = 'Pa/ss&w0rd-771903';
+        $other = 'BADA55C0ffeeabcdefabcdefabcdefab';
+        $this->odooKey = $key;
+        $c = $this->server(['protocol' => $protocol]);
+        $c->forceFill(['key_cipher' => $key])->save();
+        $this->openOdoo($c);
+        foreach ([$key, strtoupper($key), rawurlencode($key), e($key), 'Pa\\/ss&w0rd-771903', $other, 'key_' . $other] as $i => $said) {
+            $this->odooDeny[self::H . '|sale.order'] = "Invalid apikey {$said} for '{$said}' ({$said}), رقم {$i}";
+            MirrorSync::run($c->fresh(), 10);
+            $kept = json_encode([DB::table('odoo_sync_runs')->get(), DB::table('odoo_sync_cursors')->get(), DB::table('odoo_connections')->get()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $this->assertStringContainsString('Invalid apikey ***', $kept);
+            foreach ([$key, $said, 'w0rd-771903', 'W0RD-771903', $other] as $leak) $this->assertStringNotContainsString($leak, $kept, "رقم {$i}");
+        }
+        // والرسالةُ تبقى تُقرأ: لا يُطمس فيها ما ليس مفتاحاً
+        $this->odooDeny[self::H . '|sale.order'] = "You are not allowed to access 'Sales Order' (sale.order) records";
+        MirrorSync::run($c->fresh(), 10);
+        $this->assertStringContainsString("not allowed to access '…' (sale.order) records", (string) DB::table('odoo_sync_cursors')->where('entity', 'orders')->value('last_error'));
+
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['*' => Http::response(['result' => ['server_version' => '19.0 ' . $key], 'version' => '19.0 ' . $key])]);
+        $this->assertSame('19.0 ***', Odoo::for($c->fresh()->forceFill(['protocol' => null]))->serverVersion());
+    }
+
+    /** ما أُلصق وفي آخره سطرٌ جديد يُقصّ حيث يُكتب، من الشاشة والطرفيّة */
+    public function test_فراغٌ_حول_بيانات_الدخول_يُقصّ_عند_كتابتها(): void
+    {
+        foreach (['odoo.url' => 'https://' . self::H, 'odoo.db' => 'd', 'odoo.user' => 'r@example.test', 'odoo.key' => self::KEY] as $k => $v) {
+            $this->artisan('hub:set', ['key' => $k, 'value' => " {$v}\n"])->assertSuccessful();
+            $this->assertSame($v, setting($k), $k);
+        }
+        $this->assertSame(7, Odoo::for(null)->login());
+        $c = $this->server();
+        $form = ['name' => 'أودو', 'url' => $c->url, 'db' => 'd', 'username' => $c->username, 'key' => " new-key-55210\r\n"];
+        $this->actingAs($this->owner)->put(route('integrations.odoo.update', $c->id), $form)->assertSessionHasNoErrors();
+        $this->assertSame('new-key-55210', $c->fresh()->key_cipher);
+        $this->post(route('integrations.odoo.store'), ['name' => 'ثانٍ'] + $form)->assertSessionHasNoErrors();
+        $this->assertSame('new-key-55210', OdooConnection::where('name', 'ثانٍ')->sole()->key_cipher);
+    }
+
     /* ───────────── لا يُفكّ ───────────── */
 
     /** مفتاحُ التطبيق تبدّل: القديمُ لا يُفكّ. يُقال ذلك باسمه، ولا يُرسل نصُّه المشفَّرُ مفتاحاً */
