@@ -31,15 +31,13 @@ final class OdooAddress
         $gate = hub_outbound_ok($url) + ['verify' => true];
         if ((string) config('hub.outbound', 'on') === 'off') return $gate;
 
-        // إذنٌ لهذه الوجهة بعينها يحكم وحدَه، ولو فتح الحارسُ أوسعَ منه: ما تبدّل عمّا أُذن به يُرفض
+        // إذنُ هذه الوجهة بعينها يحكم وحدَه: ما تبدّل عمّا أُذن به يُرفض ولو صار عامّاً، والطلبُ المعلَّق يُرفض حتى يُجاب.
+        // ولا يتخطّى الطلبَ إلا `monitor.allow_private`، وهو ما يجيز بلا عنوان
         $route = PrivateRoute::about($connectionId, $url);
-        if ($route?->allowed_at !== null) return PrivateRoute::judge($route);
-        if (! $gate['ok']) {
-            if ($route !== null) return ['why' => PrivateRoute::WAITING] + $gate;
-
-            // خادمٌ داخل شبكةٍ خاصة: يُدلّ على إذنه الضيّق لا على المفتاح الذي يفتح كلَّ وجهة
-            return PrivateRoute::whyNotAsk($url) === null ? ['why' => PrivateRoute::MAY_ASK] + $gate : $gate;
-        }
+        $byTheSwitch = $gate['ok'] && $gate['ip'] === null;
+        if ($route !== null && ($route->allowed_at !== null || ! $byTheSwitch)) return PrivateRoute::judge($route);
+        // خادمٌ داخل شبكةٍ خاصة: يُدلّ على إذنه الضيّق لا على المفتاح الذي يفتح كلَّ وجهة
+        if (! $gate['ok']) return PrivateRoute::whyNotAsk($url) === null ? ['why' => PrivateRoute::MAY_ASK] + $gate : $gate;
         if ($gate['ip'] !== null) return $gate;
 
         // `monitor.allow_private` مفتوح: الحارسُ أجاز بلا تحليل. ويبقى ما لا يفتحه شيء
@@ -93,6 +91,19 @@ final class OdooAddress
         }
 
         return null;
+    }
+
+    /**
+     * تحذيرُ المفتاح المكشوف لاتصالٍ بعينه، أو null. وجهتُه الخاصةُ مثبَّتةٌ على عناوينها: ليست على الإنترنت ولو كان
+     * اسمُها كأسمائه (`….ts.net`).
+     */
+    public static function inClear(string $connectionId, ?string $url): ?string
+    {
+        $warning = Odoo::clearKeyWarning($url);
+        if ($warning === null) return null;
+        $route = PrivateRoute::about($connectionId, (string) $url);
+
+        return $route === null || $route->allowed_at === null && setting('monitor.allow_private') ? $warning : null;
     }
 
     /** يؤدّي إلى داخل شبكةٍ خاصة؟ لمن يسأل: أيلزمه إذن؟ */

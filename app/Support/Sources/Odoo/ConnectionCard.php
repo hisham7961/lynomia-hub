@@ -30,7 +30,7 @@ final class ConnectionCard
         if ($c->failed_at !== null && filled($c->failed_why)) {
             $lines[] = ['tone' => $failing ? 'bad' : 'g', 'text' => ($failing ? 'آخرُ عطل ' : 'عطلٌ سابق ') . $c->failed_at->diffForHumans() . ': ' . $c->failed_why];
         }
-        if (($clear = Odoo::clearKeyWarning($url)) !== null) $lines[] = ['tone' => 'bad', 'text' => $clear];
+        if (($clear = OdooAddress::inClear($c->routeId(), $url)) !== null) $lines[] = ['tone' => 'bad', 'text' => $clear];
         foreach ([KeyRights::says($c), KeyLife::says($c)] as $say) if ($say !== null) $lines[] = $say;
         $lines[] = ['tone' => 'g', 'text' => 'آخرُ قراءةٍ نجحت: ' . ($c->last_ok_at?->diffForHumans() ?? '—')];
 

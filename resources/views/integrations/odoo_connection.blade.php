@@ -34,6 +34,8 @@
                 <button class="btn ghost xs danger">أغلق الوجهةَ الخاصة</button></form>
         @elseif ($route && $allow !== $id)
             <a class="btn xs" href="{{ route('integrations.odoo', ['allow' => $id]) }}">راجع الوجهة</a>
+            <form method="POST" action="{{ route('integrations.odoo.route.close', $id) }}" class="inline">@csrf @method('DELETE')
+                <button class="btn ghost xs">ألغِ الطلب</button></form>
         @endif
         @unless ($own)
             <form method="POST" action="{{ route('integrations.odoo.destroy', $id) }}" class="inline"

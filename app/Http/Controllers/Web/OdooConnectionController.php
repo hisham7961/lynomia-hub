@@ -65,7 +65,9 @@ class OdooConnectionController extends Controller
             return $stop;
         }
 
-        $rows = OdooConnection::servers()->orderBy('name')->orderBy('id')->get();
+        $servers = OdooConnection::servers();
+        $servers->orderBy('name')->orderBy('id');
+        $rows = $servers->get();
         $default = OdooConnection::adopted();
 
         // خريطة المزيج: كم مشروعاً يستعمل كلَّ اتصال — بمسار JSON الذي يترجمه
@@ -107,7 +109,7 @@ class OdooConnectionController extends Controller
     private static function named(array $companyIds): array
     {
         return $companyIds === [] ? [] : Company::query()->whereIn('id', $companyIds)->orderBy('name_ar')->orderBy('id')->get(['name_ar', 'name_en'])
-            ->map(fn (Company $c) => '«' . trim((string) ($c->name_ar ?: $c->name_en)) . '»')->all();
+            ->map(fn ($c) => '«' . trim((string) ($c->name_ar ?: $c->name_en)) . '»')->all();
     }
 
     public function store(Request $r): RedirectResponse
@@ -125,7 +127,7 @@ class OdooConnectionController extends Controller
         if ($ask) return $this->asked($c->id, $c->url, 'أُضيف اتصال «' . $c->name . '»');
 
         return back()->with('ok', 'أُضيف اتصال «' . $c->name . '» — اختبره الآن قبل ربط أي مشروع به')
-            ->with('warn', Odoo::clearKeyWarning($c->url));
+            ->with('warn', OdooAddress::inClear($c->id, $c->url));
     }
 
     public function update(Request $r, string $id): RedirectResponse
@@ -163,7 +165,7 @@ class OdooConnectionController extends Controller
             . ($closed ? '. وسقط إذنُ الوجهة الخاصة بتبدّل العنوان' : '');
         if ($ask) return $this->asked($c->id, $c->url, $say);
 
-        return back()->with('ok', $say)->with('warn', Odoo::clearKeyWarning($c->url));
+        return back()->with('ok', $say)->with('warn', OdooAddress::inClear($c->id, $c->url));
     }
 
     public function toggle(string $id): RedirectResponse
@@ -272,7 +274,7 @@ class OdooConnectionController extends Controller
             . ($route?->allowed_at !== null && PrivateRoute::about('default', $d['url'])?->allowed_at === null ? '. وسقط إذنُ الوجهة الخاصة بتبدّل العنوان' : '');
         if ($ask) return $this->asked('default', $d['url'], $say);
 
-        return back()->with('ok', $say . ' — اختبره الآن')->with('warn', Odoo::clearKeyWarning($d['url']));
+        return back()->with('ok', $say . ' — اختبره الآن')->with('warn', OdooAddress::inClear('default', $d['url']));
     }
 
     /** المشاريع التي تختار هذا الاتصال في meta['odoo']['conn'] */

@@ -94,11 +94,14 @@ class OdooConnection extends Model
     /**
      * الخوادمُ التي أضافها المالك — بلا الصفّ الذي يمثّل اتصالَ الإعدادات.
      *
-     * @return Builder<self>
+     * @return Builder<static>
      */
     public static function servers(): Builder
     {
-        return self::query()->when(self::extended(), fn (Builder $q) => $q->whereNull('adopted_from'));
+        $q = static::query();
+        if (self::extended()) $q->whereNull('adopted_from');
+
+        return $q;
     }
 
     /** الصفُّ الذي يمثّل اتصالَ الإعدادات، إن أُنشئ */

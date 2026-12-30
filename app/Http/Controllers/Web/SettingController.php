@@ -209,7 +209,7 @@ class SettingController extends Controller
             : 'حُفظت الإعدادات وطُبّقت فوراً — ' . count($changed) . ' مفتاحاً')
             // البابُ الثاني لرابطِ أودو الافتراضيّ — والتحذيرُ تحذيرُه نفسُه في مركز التكاملات
             ->with('warn', array_intersect(['odoo.url', 'odoo.key'], $changed)
-                ? \App\Support\Ops\Odoo::clearKeyWarning(\App\Support\Ops\Odoo::for(null)->host()) : null);
+                ? \App\Support\Sources\Odoo\OdooAddress::inClear('default', \App\Support\Ops\Odoo::for(null)->host()) : null);
     }
 
     /**

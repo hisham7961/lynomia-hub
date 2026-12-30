@@ -15,6 +15,8 @@ use App\Support\Ops\Odoo;
 use App\Support\Ops\Uptime;
 use App\Support\Ops\WebhookDispatcher;
 use App\Support\Platform\Settings;
+use App\Support\Security\SecurityPosture;
+use App\Support\Sources\Odoo\ConnectionCard;
 use App\Support\Sources\Odoo\MirrorSync;
 use App\Support\Sources\Odoo\OdooAddress;
 use App\Support\Sources\Odoo\OdooFailure;
@@ -195,6 +197,40 @@ class OdooPrivateRouteTest extends TestCase
             $this->names[self::HOST] = $answer;
             $this->assertNotNull(PrivateRoute::whyNotAsk(self::INSIDE), implode('،', $answer));
         }
+    }
+
+    /** اسمٌ كأسماء الإنترنت لخادمٍ خاصّ: لا يُقال إن المفتاحَ يسافر على الإنترنت، لا في شاشته ولا في مركز الأمن */
+    public function test_http_داخل_الشبكة_الخاصة_ليس_مفتاحاً_مكشوفاً_على_الإنترنت(): void
+    {
+        $this->names['odoo.tail1234.ts.net'] = ['100.101.102.103'];
+        $url = 'http://odoo.tail1234.ts.net:8069';
+        $row = fn (): array => collect(SecurityPosture::checks())->firstWhere('key', 'odoo_http');
+        $say = fn (OdooConnection $c): string => json_encode(ConnectionCard::of($c->fresh(), PrivateRoute::of($c->id)), JSON_UNESCAPED_UNICODE);
+
+        $waits = $this->server($url, 'ينتظر');
+        PrivateRoute::ask($waits->id, $url);
+        $open = $this->allowed($this->server($url, 'مأذون'));
+        foreach ([$waits, $open] as $c) $this->assertStringNotContainsString('على الإنترنت', $say($c), $c->name);
+        $this->assertSame(['ok', 0], [$row()['tone'], $row()['n']]);
+        $this->sure()->put(route('integrations.odoo.update', $open->id), ['name' => 'مأذون', 'url' => $url, 'db' => 'd', 'username' => 'r@example.test'])->assertSessionHasNoErrors()->assertSessionMissing('warn');
+
+        // وبلا إذنٍ يبقى التحذيرُ لاسمٍ مثله
+        $plain = $this->server('http://odoo.example.com', 'مكشوف');
+        $this->assertStringContainsString('على الإنترنت', $say($plain));
+        $this->assertSame(['bad', 1], [$row()['tone'], $row()['n']]);
+    }
+
+    /** طُلب لخادمٍ خاصّ ثم صار اسمُه يؤدّي إلى الإنترنت قبل الإذن: لا يخرج إليه المفتاحُ حتى يقرّر المالك */
+    public function test_طلبٌ_معلَّق_صار_اسمُه_عامّاً_لا_يُنادى(): void
+    {
+        $c = $this->server();
+        PrivateRoute::ask($c->id, self::INSIDE);
+        $this->names[self::HOST] = ['93.184.216.34'];
+        $this->assertStringContainsString(PrivateRoute::WAITING, $this->whyRefused($c));
+        // ويُلغى الطلبُ فيعود خادماً على الإنترنت كغيره
+        $this->sure()->get(route('integrations.odoo'))->assertOk()->assertSee('ألغِ الطلب');
+        $this->delete(route('integrations.odoo.route.close', $c->id))->assertSessionHas('ok', 'أُلغي طلبُ الإذن لاتصال «أودو الداخل»');
+        $this->assertTrue($this->reaches($c));
     }
 
     /** إذنُ اتصالٍ ليس إذنَ غيره، ولا يخرج به شيءٌ سوى أودو: لا الخطّافات ولا المراقبة ولا بوّابةُ الذكاء */

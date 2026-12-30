@@ -549,9 +549,9 @@ class SecurityPosture
         if (! Schema::hasTable('odoo_connections')) return [];
         $names = [];
         $own = \App\Support\Ops\Odoo::for(null);
-        if ($own->ready() && \App\Support\Ops\Odoo::clearKeyWarning($own->host()) !== null) $names[] = \App\Support\Sources\Odoo\DefaultConnection::NAME;
-        foreach (\App\Models\OdooConnection::servers()->where('active', true)->orderBy('name')->orderBy('id')->get(['name', 'url']) as $c) {
-            if (\App\Support\Ops\Odoo::clearKeyWarning($c->url) !== null) $names[] = (string) $c->name;
+        if ($own->ready() && \App\Support\Sources\Odoo\OdooAddress::inClear('default', $own->host()) !== null) $names[] = \App\Support\Sources\Odoo\DefaultConnection::NAME;
+        foreach (\App\Models\OdooConnection::servers()->where('active', true)->orderBy('name')->orderBy('id')->get(['id', 'name', 'url']) as $c) {
+            if (\App\Support\Sources\Odoo\OdooAddress::inClear((string) $c->id, $c->url) !== null) $names[] = (string) $c->name;
         }
 
         return self::row('odoo_http', 'مفتاحُ أودو على اتصالٍ بلا تشفير', $names ? 'bad' : 'ok',

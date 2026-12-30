@@ -57,10 +57,11 @@ class OdooAccessController extends Controller
     {
         $this->gate();
         $name = $this->name($id);
-        $to = PrivateRoute::of($id)?->origin();
-        if (PrivateRoute::drop($id)) hub_audit(self::AUDIT_CLOSE, 'settings', null, $name, ['before' => ['to' => $to]]);
+        $route = PrivateRoute::of($id);
+        if (PrivateRoute::drop($id)) hub_audit(self::AUDIT_CLOSE, 'settings', null, $name, ['before' => ['to' => $route?->origin(), 'allowed' => $route?->allowed_at !== null]]);
 
-        return redirect()->route('integrations.odoo')->with('ok', 'أُغلقت الوجهةُ الخاصة لاتصال «' . $name . '»، ويُرفض النداءُ التالي إليها');
+        return redirect()->route('integrations.odoo')->with('ok', $route !== null && $route->allowed_at === null ? 'أُلغي طلبُ الإذن لاتصال «' . $name . '»'
+            : 'أُغلقت الوجهةُ الخاصة لاتصال «' . $name . '»، ويُرفض النداءُ التالي إليها');
     }
 
     public function purge(Request $r, string $id): RedirectResponse

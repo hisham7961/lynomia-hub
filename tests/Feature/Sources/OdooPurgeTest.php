@@ -267,6 +267,39 @@ class OdooPurgeTest extends TestCase
         $this->get(route('integrations.odoo'))->assertOk()->assertDontSee('أودو المتجر');
     }
 
+    /** مطابقةٌ بدأت قبل المسح وانتهت بعده: لا تكتب نتيجةً لما مُسح */
+    public function test_مطابقةٌ_جاريةٌ_وقتَ_المسح_لا_يعود_منها_صفّ(): void
+    {
+        $this->bootOdooServer();
+        $c = $this->odooHost('other.example.test');
+        $this->odooOrder('other.example.test', 1, '2026-08-01 08:00:00', '40');
+        $this->openOdoo($c);
+        $this->assertSame('done', MirrorSync::run($c, 20)['status']);
+        $this->odooBefore = function (array $call) use ($c): void {
+            $this->odooBefore = null;
+            $this->assertSame('done', ConnectionPurge::order($c->fresh()));
+        };
+        SourceCheck::run($c->fresh(), 20);
+        $this->assertNull($this->odooBefore, 'لم تُنادَ المطابقةُ أصلاً');
+        $this->assertSame(0, array_sum($this->rowsOf($c->id)));
+    }
+
+    /** نسخةٌ من الاتصال قُرئت قبل مسحه: لا يكتشف بها أحدٌ شركاتٍ ولا يستورد، ولا يُسأل خادمُه */
+    public function test_نسخةٌ_قُرئت_قبل_المسح_لا_تُعيد_إليه_شيئاً(): void
+    {
+        $this->bootOdooServer();
+        $c = $this->odooHost('other.example.test');
+        $this->openOdoo($c);
+        $this->assertSame('done', MirrorSync::run($c, 20)['status']);
+        $stale = OdooConnection::query()->findOrFail($c->id);
+        $this->assertSame('done', ConnectionPurge::order($c->fresh()));
+        $this->odooCalls = [];
+        $this->assertSame('failed', MirrorSync::discover($stale)['status']);
+        $this->assertSame('off', MirrorSync::run($stale, 20)['status']);
+        $this->assertSame([], $this->odooCalls);
+        $this->assertSame(0, array_sum($this->rowsOf($c->id)));
+    }
+
     /** اتصالٌ حُذف قبل وجود هذه الخطوة وبقيت بياناتُه: يُعرض ليُمسح بها، ولا يمسحه شيءٌ من نفسه */
     public function test_ما_حُذف_قديماً_وبقيت_بياناتُه_يُعرض_ليُمسح_ولا_يُمسح_من_نفسه(): void
     {
