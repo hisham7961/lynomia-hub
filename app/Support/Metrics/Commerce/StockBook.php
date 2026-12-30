@@ -148,7 +148,7 @@ final class StockBook
         $wait = $this->today()->diffInDays($this->countedOn(), true);
         $until = $lead['days'] === null ? null : (int) $wait + $lead['days'];
 
-        [$suggest, $why, $due] = $this->suggest($free, $rate, $incoming, $gap, $lead['days'], $sold, $until !== null && $lasts !== null && $lasts < $until + $this->policy['safety']);
+        [$suggest, $why, $due] = $this->suggest($free, $rate, $incoming, $gap, $lead['days'], $sold, $until !== null && $lasts !== null && $lasts < $until + $this->policy['safety'], $late);
         $state = match (true) {
             $rate === null => $sold === null || ! $sold['positive'] ? ($this->sales->isOk() ? 'idle' : 'unknown') : 'unknown',
             ! $free->isPositive() => 'out',
@@ -168,7 +168,7 @@ final class StockBook
     }
 
     /** @return array{0: ?BigDecimal, 1: ?string, 2: bool} الكميّة، أو لماذا لا كميّة، وأحان الطلب */
-    private function suggest(BigDecimal $free, ?BigDecimal $rate, ?BigDecimal $incoming, bool $gap, ?int $lead, ?array $sold, bool $dry): array
+    private function suggest(BigDecimal $free, ?BigDecimal $rate, ?BigDecimal $incoming, bool $gap, ?int $lead, ?array $sold, bool $dry, bool $late): array
     {
         if ($rate === null) return [null, $sold['why'] ?? ($this->sales->isOk() ? 'لا بيعَ في المدّة' : (string) $this->sales->reason), false];
         if ($lead === null) return [null, 'مهلةُ التوريد غيرُ معلومة', false];
@@ -179,7 +179,7 @@ final class StockBook
         if ($have->isGreaterThan($need($lead + $this->policy['safety'])) && ! $dry) return [null, $incoming->isPositive() ? 'ما في الطريق يكفي إن وصل' : 'لا حاجةَ بعد', false];
         $more = $need($lead + $this->policy['safety'] + $this->policy['order'])->minus($have);
 
-        return $more->isPositive() ? [$more->toScale(0, RoundingMode::Up), null, true] : [null, 'ما في الطريق يكفي، لكنه يصل بعد أن ينفد', true];
+        return $more->isPositive() ? [$more->toScale(0, RoundingMode::Up), null, true] : [null, $late ? 'ما في الطريق يكفي، لكن موعدَه فات ولم يصل' : 'ما في الطريق يكفي، لكنه يصل بعد أن ينفد', true];
     }
 
     /** @param array<string, BigDecimal> $arrivals يومُ الوصول ⇒ كميّتُه */

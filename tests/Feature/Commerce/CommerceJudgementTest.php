@@ -88,6 +88,9 @@ class CommerceJudgementTest extends TestCase
         $this->purchase('2026-12-25', '2027-01-20', [[11, '500', '0']]);
         $r = $this->row();
         $this->assertSame(['short', null, 'ما في الطريق يكفي، لكنه يصل بعد أن ينفد'], [$r['state'], $r['suggest'], $r['suggest_why']]);
+        DB::table('odoo_purchase_order_lines')->update(['planned_day' => '2026-12-28']);
+        $r = $this->row();
+        $this->assertSame(['short', true, null, 'ما في الطريق يكفي، لكن موعدَه فات ولم يصل'], [$r['state'], $r['late'], $r['suggest'], $r['suggest_why']]);
     }
 
     public function test_يومُ_النفاد_من_يوم_الرصيد(): void
