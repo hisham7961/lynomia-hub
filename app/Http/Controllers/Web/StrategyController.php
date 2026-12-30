@@ -43,7 +43,7 @@ class StrategyController extends Controller
         $companies = PlanAccess::companies($u);
         $company = SalesScreen::word($r->query(), 'company');
         $plans = PlanPage::plans($u, isset($companies[$company]) ? $company : null);
-        if ($plans->count() === 1 && ! $r->has('all') && $company === '') return redirect()->route('strategy.show', $plans->first()->id);
+        if ($plans->count() === 1 && ! $r->has('all') && $company === '') return redirect()->route('strategy.show', $plans[0]->id);
 
         return view('strategy.index', ['companies' => $companies, 'company' => $company, 'plans' => $plans, 'now' => $plans->where('state', '!=', 'ended')->take(10)->mapWithKeys(fn (Plan $p) => [$p->id => PlanPage::now($u, $p)])->all(),
             'writable' => array_filter($companies, fn ($_, $id) => PlanAccess::mayWrite($u, (string) $id), ARRAY_FILTER_USE_BOTH)]);
@@ -66,8 +66,8 @@ class StrategyController extends Controller
         $latest = PlanDesk::latest($p);
 
         return view('strategy.show', ['p' => $p, 'now' => $now, 'latest' => $latest, 'analysis' => PlanPage::analysis($u, $now['version']), 'projects' => PlanPage::projects($u, $p), 'budgets' => PlanPage::budgets($u, $now['version']),
-            'reviews' => $reviews, 'due' => PlanPage::due($p, $reviews->first()), 'mayWrite' => PlanAccess::mayWrite($u, (string) $p->company_id), 'mayDecide' => PlanAccess::mayDecide($u, $p, $latest),
-            'linkable' => $this->mine($u, $p, 'projects', 'name'), 'reviewed' => (bool) $reviews->first()?->on_day->isToday()]);
+            'reviews' => $reviews, 'due' => PlanPage::due($p, $reviews->get(0)), 'mayWrite' => PlanAccess::mayWrite($u, (string) $p->company_id), 'mayDecide' => PlanAccess::mayDecide($u, $p, $latest),
+            'linkable' => $this->mine($u, $p, 'projects', 'name'), 'reviewed' => (bool) $reviews->get(0)?->on_day->isToday()]);
     }
 
     public function edit(Request $r, string $id)

@@ -64,7 +64,7 @@ final class PlanDesk
 
     public static function inForce(Plan $p): ?PlanVersion
     {
-        return $p->versions()->where('state', 'in_force')->first();
+        return $p->versions()->where('state', 'in_force')->latest('version')->first();
     }
 
     /** يُقفل الخطةَ ويكتب في مسودتها، ويُسجّل من كتب @param callable(PlanVersion): mixed $write */
@@ -295,7 +295,7 @@ final class PlanDesk
             $i = self::initiative($p, $key);
             // فرصةٌ سبق أن صارت مشروعاً: هو مشروعُ المبادرة، ولا يُنشأ ثانٍ
             $had = Idea::whereKey(OpportunityLink::query()->where('kind', 'initiative')->where('target_id', $key)->value('idea_id'))->lockForUpdate()->value('project_id');
-            $project = Project::whereKey($had)->where('company_id', $p->company_id)->first() ?? Project::create([
+            $project = Project::where('company_id', $p->company_id)->find($had) ?? Project::create([
                 'name' => Str::limit($i->name, 120, ''), 'status' => 'تخطيط', 'company_id' => $p->company_id, 'manager_id' => $i->person_id, 'start_date' => $i->starts_on, 'launch_exp' => $i->due_on,
                 'budget' => $i->budget, 'currency' => self::CURRENCIES[$i->currency] ?? null, 'description' => trim("من الخطة «{$p->name}».\n\n" . (string) $i->what),
             ]);
@@ -312,7 +312,7 @@ final class PlanDesk
 
     public static function projectOf(Plan $p, string $key): ?InitiativeProject
     {
-        return InitiativeProject::query()->where('plan_id', $p->id)->where('initiative_key', $key)->first();
+        return InitiativeProject::query()->where('plan_id', $p->id)->where('initiative_key', $key)->latest()->first();
     }
 
     private static function initiative(Plan $p, string $key): Initiative
@@ -325,7 +325,7 @@ final class PlanDesk
     private static function idea(string $key, string $projectId): void
     {
         $id = OpportunityLink::query()->where('kind', 'initiative')->where('target_id', $key)->value('idea_id');
-        if ($id !== null) Idea::whereKey($id)->whereNull('project_id')->first()?->update(['project_id' => $projectId, 'status' => 'قيد التنفيذ']);
+        if ($id !== null) Idea::whereNull('project_id')->find($id)?->update(['project_id' => $projectId, 'status' => 'قيد التنفيذ']);
     }
 
     /** @return array<string, mixed> */

@@ -56,7 +56,7 @@ class MobileStrategyController extends MobileWorkflowController
         if ($deny = $this->deny($r)) return $deny;
         /** @var User $u */
         $u = $r->user();
-        $one = $this->found($u, $id)?->reviews()->whereKey($rid)->first();
+        $one = $this->found($u, $id)?->reviews()->find($rid);
         if (! $one instanceof PlanReview) return $this->missing();
         $x = PlanPage::review($u, $this->found($u, $id), $one);
         $d = PlanPage::decision($u, $one);
@@ -99,10 +99,10 @@ class MobileStrategyController extends MobileWorkflowController
             $points[] = ['key' => $x['key'], 'kind' => $kind, 'place' => $place, 'place_label' => \App\Support\Insights\Strategy\PlanDesk::PLACES[$kind][$place], 'text' => $x['text'], 'standing' => $x['label'], 'proven' => $x['proven']];
         }
         $reviews = $p->reviews()->limit(12)->get();
-        $may = PlanAccess::mayWrite($u, (string) $p->company_id) && $p->state === 'in_force' && ! $reviews->first()?->on_day->isToday();
+        $may = PlanAccess::mayWrite($u, (string) $p->company_id) && $p->state === 'in_force' && ! $reviews->get(0)?->on_day->isToday();
 
         return self::head($u, $p, PlanAccess::companies($u), $now) + ['aim' => $now['version']->aim, 'owner' => $now['version']->owner?->name, 'lines' => self::lines($now['lines']), 'analysis' => $points,
-            'review' => ['may' => $may, 'asks' => $may ? array_map(fn ($k, $n) => ['key' => (string) $k, 'label' => $n], array_keys($q = PlanReviewing::asks($now['lines'])), $q) : [], 'due_on' => ($due = PlanPage::due($p, $reviews->first()))['on'], 'late' => $due['late']],
+            'review' => ['may' => $may, 'asks' => $may ? array_map(fn ($k, $n) => ['key' => (string) $k, 'label' => $n], array_keys($q = PlanReviewing::asks($now['lines'])), $q) : [], 'due_on' => ($due = PlanPage::due($p, $reviews->get(0)))['on'], 'late' => $due['late']],
             'reviews' => $reviews->map(fn (PlanReview $x) => ['id' => (string) $x->id, 'day' => $x->on_day->toDateString()])->all()];
     }
 

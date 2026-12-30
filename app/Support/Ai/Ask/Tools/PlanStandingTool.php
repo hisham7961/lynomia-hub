@@ -57,7 +57,7 @@ class PlanStandingTool implements AskTool
         if ($p === null) return AskToolResult::unavailable('لا خطةَ استراتيجيةً مكتوبةٌ لهذه الشركة');
 
         $now = PlanPage::now($u, $p);
-        $said = array_column($p->reviews()->first()->lines ?? [], 'said', 'key');
+        $said = array_column($p->reviews()->latest('on_day')->first()->lines ?? [], 'said', 'key');
         $all = $this->pick(array_values(array_filter($now['lines'], fn ($l) => $l['state'] !== 'withheld')));
         $rows = array_map(fn (array $l) => ['what' => $l['name'], 'kind' => PlanStanding::KINDS[$l['kind']], 'state' => PlanStanding::STATES[$l['state']], 'progress' => $l['pct'], 'expected_today' => $l['expected'], 'due' => $l['due'],
             'value' => $l['value'] === null ? null : PlanStanding::plain($l['value']), 'target' => $l['kind'] === 'measure' ? $l['target'] : null, 'currency' => $l['kind'] === 'measure' ? CurrencyCode::label((string) $l['unit']) : null,

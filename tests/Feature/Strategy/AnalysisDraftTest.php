@@ -51,7 +51,7 @@ class AnalysisDraftTest extends TestCase
 
             return Http::response(LiteLlmFixtures::answer(json_encode($this->reply, JSON_UNESCAPED_UNICODE), LiteLlmFixtures::usage()), 200);
         });
-        $this->hubSetting(AnalysisDraft::SETTING, '1');
+        $this->hubSetting('ai.strategy_draft', '1');
         $this->hubSetting('reports.project_digest_profile', 'general');
 
         $other = $this->company('شركة باء');
@@ -101,10 +101,10 @@ class AnalysisDraftTest extends TestCase
 
     public function test_مطفأةٌ_افتراضاً_وبلا_سجلاتٍ_لا_نداء(): void
     {
-        $this->hubSetting(AnalysisDraft::SETTING, '0');
+        $this->hubSetting('ai.strategy_draft', '0');
         $this->actingAs($this->writer)->get(route('strategy.edit', $this->p->id))->assertOk()->assertDontSee('اكتب مسودة من سجلاتنا');
         $this->post(route('strategy.act', $this->p->id), ['do' => 'suggest'])->assertSessionHasErrors('plan');
-        $this->hubSetting(AnalysisDraft::SETTING, '1');
+        $this->hubSetting('ai.strategy_draft', '1');
         $few = $this->reader([$this->co->id], ['okrs' => ['v' => 1, 'e' => 1]]);
         $this->actingAs($few)->post(route('strategy.act', $this->p->id), ['do' => 'suggest'])->assertSessionHasErrors('plan');
         $this->assertSame([], $this->sent);

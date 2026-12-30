@@ -25,8 +25,6 @@ use Illuminate\Validation\ValidationException;
  */
 final class AnalysisDraft
 {
-    public const SETTING = 'ai.strategy_draft';
-
     private const FEATURE = 'strategy_draft';
 
     /** سجلّاتٌ من كلِّ نوع */
@@ -43,7 +41,7 @@ final class AnalysisDraft
 
     public static function enabled(): bool
     {
-        return (string) setting(self::SETTING, '0') === '1' && ProjectReportDigest::profile() !== null;
+        return (string) setting('ai.strategy_draft', '0') === '1' && ProjectReportDigest::profile() !== null;
     }
 
     /** @return array{saved: int, dropped: int} */

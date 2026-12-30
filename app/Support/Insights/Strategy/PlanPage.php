@@ -50,7 +50,7 @@ final class PlanPage
     public static function review(User $u, Plan $p, PlanReview $r): array
     {
         $lines = PlanView::lines($u, (string) $p->company_id, $r->lines);
-        $was = PlanReview::query()->where('plan_id', $p->id)->whereDate('on_day', '<', $r->on_day->toDateString())->orderByDesc('on_day')->first();
+        $was = PlanReview::query()->where('plan_id', $p->id)->whereDate('on_day', '<', $r->on_day->toDateString())->latest('on_day')->first();
 
         return ['lines' => $lines, 'sentence' => PlanView::sentence($lines), 'moved' => $was === null ? [] : PlanReviewing::moved($lines, PlanView::lines($u, (string) $p->company_id, $was->lines))];
     }
@@ -58,7 +58,7 @@ final class PlanPage
     /** قرارُ المراجعة لمن يقرؤه @return array{id: string, title: string, status: ?string, url: string}|null */
     public static function decision(User $u, PlanReview $r): ?array
     {
-        $d = $r->decision_id === null ? null : hub_read('decisions', $u)?->where('id', $r->decision_id)->first(['id', 'title', 'status']);
+        $d = $r->decision_id === null ? null : hub_read('decisions', $u)?->find($r->decision_id, ['id', 'title', 'status']);
 
         return $d === null ? null : ['id' => (string) $d->id, 'title' => hub_field_mode($u, 'decisions', 'title') === 'hide' ? 'قرار' : (string) $d->title,
             'status' => hub_field_mode($u, 'decisions', 'status') === 'hide' ? null : $d->status, 'url' => route('m.show', ['decisions', $d->id])];
