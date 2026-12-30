@@ -145,7 +145,7 @@
         <label class="chk"><input type="checkbox" name="on" value="1" @checked(old('from') !== null ? old('on') : $quiet['on'])> أوقف ما ليس حرجاً في هذه الساعات</label>
         @foreach (['from' => 'من الساعة', 'to' => 'إلى الساعة'] as $qk => $ql)
             <label>{{ $ql }} <span class="sub">(بتوقيت المنشأة)</span>
-                <select class="inp" name="{{ $qk }}">
+                <select class="inp" name="{{ $qk }}" data-cf>
                     @for ($h = 0; $h < 24; $h++)<option value="{{ $h }}" @selected((int) old($qk, $quiet[$qk]) === $h)>{{ sprintf('%02d:00', $h) }}</option>@endfor
                 </select>@error($qk)<span class="ferr">{{ $message }}</span>@enderror</label>
         @endforeach

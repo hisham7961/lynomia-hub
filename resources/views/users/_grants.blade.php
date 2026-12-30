@@ -14,8 +14,8 @@
             @foreach ($grants['rows'] as $g)
                 @php [$gTone, $gWord] = $gSay[$g['state']]; $gx = $g['grant']; @endphp
                 <div class="{{ $gTone }}"><dt>{{ $g['name'] }}</dt>
-                    <dd>{{ $gWord }} {{ match ($g['state']) { 'later' => $gx->starts_at->format('Y-m-d') . ' وتنتهي ' . $gx->ends_at->format('Y-m-d'), 'revoked' => $gx->revoked_at->format('Y-m-d'), default => $gx->ends_at->format('Y-m-d') } }}
-                        <small>منحها {{ $g['by'] }} يوم {{ $gx->created_at?->format('Y-m-d') }}: {{ $gx->reason }}</small>
+                    <dd>{{ $gWord }} @if ($g['state'] === 'later')<bdi class="ltr">{{ $gx->starts_at->format('Y-m-d') }}</bdi> وتنتهي @endif<bdi class="ltr">{{ ($g['state'] === 'revoked' ? $gx->revoked_at : $gx->ends_at)->format('Y-m-d') }}</bdi>
+                        <small>منحها {{ $g['by'] }} يوم <bdi class="ltr">{{ $gx->created_at?->format('Y-m-d') }}</bdi>: {{ $gx->reason }}</small>
                         @if ($g['state'] === 'revoked')<small>سببُ السحب: {{ $gx->revoked_reason }}</small>@endif
                         @if ($gx->isOpen())
                             <form method="POST" action="{{ route('users.grants.takeback', [$u, $gx->id]) }}" class="us-take" data-confirm="سحبُ «{{ $g['name'] }}» من «{{ $u->name }}» الآن؟">
