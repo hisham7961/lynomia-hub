@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Support\Platform\ApprovalResult;
+use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\ApprovalService;
 use Illuminate\Http\Request;
 
@@ -23,28 +24,49 @@ class ApprovalDecisionController extends ModuleController
     public function approve(Request $r, string $id)
     {
         return $this->renderDecision(
-            ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen')]));
+            ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));
     }
 
     public function reject(Request $r, string $id)
     {
         return $this->renderDecision(
-            ApprovalService::decide($id, 'reject', auth()->user(), ['note' => $r->input('note'), 'seen' => $r->input('seen')])
+            ApprovalService::decide($id, 'reject', auth()->user(),
+                ['note' => $r->input('note'), 'seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest')])
         );
+    }
+
+    /** صاحبُ الطلب يسحبه قبل أن يُحسم */
+    public function withdraw(Request $r, string $id)
+    {
+        $r->validate(['note' => ['nullable', 'string', 'max:500']]);
+
+        return $this->renderDecision(ApprovalLife::withdraw($id, auth()->user(), $r->input('note')));
+    }
+
+    /** استرجاعُ قرارٍ لم يُنفَّذ به شيء ولم يُبنَ عليه */
+    public function takeBack(Request $r, string $id)
+    {
+        $d = $r->validate(['reason' => ['required', 'string', 'min:3', 'max:500']], [], ['reason' => 'سبب الاسترجاع']);
+
+        return $this->renderDecision(ApprovalLife::takeBack($id, auth()->user(), $d['reason']));
     }
 
     /**
      * ترجمةُ نتيجةِ الخدمة إلى عرضِ الويب — **حرفاً بحرف** كما كان المعالجُ الأصليّ:
-     *  · تقادمٌ ⇒ `back()->withErrors` (رسالةُ جلسة، لم يُنفَّذ شيء).
-     *  · اعتمادٌ/رفضٌ ⇒ `back()->with('ok', …)` برسالته.
+     *  · تقادمٌ أو مهلةٌ انتهت ⇒ `back()->withErrors` (رسالةُ جلسة، لم يُنفَّذ شيء).
+     *  · اعتمادٌ/خطوةٌ/رفضٌ/سحبٌ/استرجاعٌ ⇒ `back()->with('ok', …)` برسالته.
      *  · ممنوعٌ/محسومٌ سلفاً/غيرُ قابلٍ للتنفيذ ⇒ `abort($status, $message)` بالرمز نفسِه.
      */
     protected function renderDecision(ApprovalResult $res)
     {
         return match ($res->code) {
-            ApprovalService::VERSION_CONFLICT => back()->withErrors(['approval' => $res->message]),
+            ApprovalService::VERSION_CONFLICT,
+            ApprovalService::EXPIRED          => back()->withErrors(['approval' => $res->message]),
             ApprovalService::APPROVED,
-            ApprovalService::REJECTED         => back()->with('ok', $res->message),
+            ApprovalService::REJECTED,
+            ApprovalService::STEP,
+            ApprovalService::WITHDRAWN,
+            ApprovalService::TAKEN_BACK       => back()->with('ok', $res->message),
             default                           => abort($res->status, $res->message),
         };
     }

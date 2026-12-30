@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Ticket;
+use App\Support\Access\RecordReads;
 use App\Support\Collaboration\ClientPortalData;
 use App\Support\Collaboration\ClientTickets;
 use App\Support\Platform\Api;
@@ -29,7 +30,7 @@ class MobilePortalTicketsController extends MobileWorkflowController
         $ids = ClientPortalData::clientIds();
 
         return $this->ok([
-            'tickets' => ClientPortalData::ticketRows($ids)->map(fn (Ticket $t) => $this->card($t))->values()->all(),
+            'tickets' => RecordReads::shown('tickets', ClientPortalData::ticketRows($ids))->map(fn (Ticket $t) => $this->card($t))->values()->all(),
             'projects' => ClientPortalData::projectRows($ids)->map(fn ($p) => [
                 'id' => (string) $p->id, 'name' => (string) $p->name,
             ])->values()->all(),
@@ -118,6 +119,7 @@ class MobilePortalTicketsController extends MobileWorkflowController
 
     private function detail(Ticket $t, array $ids): array
     {
+        RecordReads::shown('tickets', $t);
         $me = (string) auth()->id();
 
         return [

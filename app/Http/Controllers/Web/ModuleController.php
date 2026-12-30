@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Access\RecordReads;
 use App\Support\Platform\Modules\Face;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
@@ -107,6 +108,9 @@ class ModuleController extends Controller
 
         // العرض المطبَّق الآن (القائمة جُلبت أعلاه بلا استعلام ثانٍ)
         $activeView = ($vid = $r->query('view')) ? $views->firstWhere('id', $vid) : null;
+        $face = Face::current($module, $r->query('shape'));
+        RecordReads::saw($module, $rows->pluck('id'), 'list', [...array_column($columns, 'key'), ...$face ? array_values(Face::MAP[$module][1]) : [],
+            (string) ($def['display'] ?? ''), (string) (hub_status_field($module)['key'] ?? '')]);
 
         return view('modules.index', [
             'module' => $module, 'def' => $def, 'rows' => $rows,
@@ -118,7 +122,7 @@ class ModuleController extends Controller
             'ruled' => $trash ? [] : \App\Support\Insights\Duties\Rulings::of($module, $rows->items(), auth()->user()),
             'views' => $views, 'activeView' => $activeView,
             'allFields' => hub_visible_fields(auth()->user(), $module, $def),
-            'face' => Face::current($module, $r->query('shape')),
+            'face' => $face,
             'faceName' => Face::NAMES[Face::MAP[$module][0] ?? ''] ?? null,
         ]);
     }
@@ -238,6 +242,7 @@ class ModuleController extends Controller
                     ? $v->format(($f['type'] ?? '') === 'date' ? 'Y-m-d' : 'Y-m-d H:i:s')
                     : (string) $v;
             }
+            RecordReads::saw($module, $from, 'form', array_keys($prefill));
         }
 
         return view('modules.form', [
@@ -387,6 +392,7 @@ class ModuleController extends Controller
             $cUsers      = [];
             $timeline    = [];
         }
+        RecordReads::saw($module, (string) $row->id, 'page', array_column($def['fields'], 'key'));
 
         return view('modules.show', compact('module', 'def', 'row', 'labels', 'children', 'versions', 'verUsers', 'comments', 'cUsers', 'attachments', 'aUsers', 'timeline'));
     }
@@ -431,6 +437,7 @@ class ModuleController extends Controller
         // تعمل عليه التدفقات. يُطلق بالوحدة الفعلية فلا يُصدر إلا لـvault
         // (config('hub.events') لا يعرّف الحدثَ لغيرها)، وفشلُه لا يُفشل الكشف.
         try { \App\Support\Platform\FlowRunner::fire('revealed', $module, $row); } catch (\Throwable $e) { report($e); }
+        RecordReads::saw($module, (string) $row->id, 'reveal', [$field]);
 
         return response()->json(['v' => (string) ($row->{$f['col']} ?? '')]);
     }
@@ -450,6 +457,7 @@ class ModuleController extends Controller
         } catch (\Throwable $e) {
             report($e);
         }
+        RecordReads::saw($module, (string) $row->id, 'form', array_column($def['fields'], 'key'));
 
         return view('modules.form', [
             'module' => $module, 'def' => $def, 'row' => $row,
@@ -613,7 +621,8 @@ class ModuleController extends Controller
      */
     public function performRestoreVersion(string $module, Model $row, int $version, bool &$restored): ?string
     {
-        if ($why = $this->snapshotScopeError($module, $row, $version)) {
+        $why = method_exists($row, 'restoreRefusal') ? $row->restoreRefusal() : null;   // طلبٌ حُسم لا تُستعاد نسخُه
+        if ($why ??= $this->snapshotScopeError($module, $row, $version)) {
             $restored = false;
 
             return $why;
@@ -683,6 +692,8 @@ class ModuleController extends Controller
         $refNames = $refF ? hub_ref_labels($refF['ref'], $rows->pluck($refF['col'])->all()) : [];
 
         $digital = $module === 'tasks' && $assigneeF ? \App\Support\Ai\Workforce\Board::names($rows) : [];
+        RecordReads::saw($module, $rows->pluck('id'), 'list', array_column(array_filter([$assigneeF, $dueF, $prioF, $refF, hub_status_field($module),
+            ['key' => (string) ($def['display'] ?? '')]]), 'key'));
 
         return view('modules.board', compact(
             'module', 'def', 'cols', 'disp', 'statusCol',
@@ -1111,10 +1122,11 @@ class ModuleController extends Controller
      */
     protected function queueApproval(array $def, string $module, string $op, Model $m, Request $r)
     {
-        \App\Support\Platform\ApprovalService::submit($def, $module, $op, $m, $r);
+        $ap = \App\Support\Platform\ApprovalService::submit($def, $module, $op, $m, $r);
 
         return redirect()->route('m.index', $module)
-            ->with('ok', 'هذه العملية محمية — أُرسل طلب الموافقة للمعتمدين وسيصلك إشعار بالقرار');
+            ->with('ok', 'هذه العملية محمية — أُرسل طلب الموافقة للمعتمدين وسيصلك إشعار بالقرار'
+                . \App\Support\Platform\ApprovalService::replacedLine($ap));
     }
 
     /**
@@ -1332,11 +1344,11 @@ class ModuleController extends Controller
         $items = [];
         foreach ($show('status') && $show('title') ? $rows : [] as $a) {
             $wait = in_array($a->status, [null, '', 'معلّق'], true);
-            $no = hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
+            $no = $a->closed_as || hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
             $days = (int) $a->created_at?->diffInDays(now());
             $say = array_filter([$names[$a->requested_by ?: $a->created_by] ?? null,
                 $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($a->currency ?: setting('app.currency', 'د.ك')) : null,
-                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (string) $a->status]);
+                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$a->closed_as] ?? (string) $a->status)]);
             $items[] = ['id' => (string) $a->id, 'name' => (string) $a->title, 'say' => implode('، ', $say), 'days' => $days,
                 'at' => $wait ? 1 : 2, 'hue' => $wait ? ($days > 7 ? 'coral' : 'violet') : ($no ? 'graphite' : 'teal')];
         }
@@ -1453,7 +1465,8 @@ class ModuleController extends Controller
         }
 
         // الحقول المخصصة → عمود custom (مع إبقاء المفاتيح غير المعرفة كما هي)
-        $cfs = hub_custom_fields($def['key'] ?? null);
+        // ولا تُمسّ حين يُعبَّأ ما ذُكر وحدَه (تنفيذُ موافقةٍ على الحالة مثلاً) ولم تُذكر — كانت تُمحى
+        $cfs = $only === null || in_array('custom', $only, true) ? hub_custom_fields($def['key'] ?? null) : [];
         if ($cfs) {
             $custom = (array) ($m->custom ?? []);
             foreach ($cfs as $cf) {

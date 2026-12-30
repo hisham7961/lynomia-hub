@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\OutboxMessage;
+use App\Support\Collaboration\QuietHours;
+use App\Support\Platform\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +47,9 @@ class MessagingController extends Controller
 
         return view('integrations.messaging', [
             'grid'       => $grid,
+            'queue'      => OutboxMessage::queue(),   // «بالانتظار» وما أُجّل منه إلى نهاية الهدوء
+            'quiet'      => QuietHours::window(),
+            'quietUntil' => QuietHours::until(),
             'failed'     => $failed,
             'tgReady'    => (string) setting('notify.tg_token', '') !== '',
             'tgChat'     => (string) setting('notify.tg_chat', ''),
@@ -152,6 +157,21 @@ class MessagingController extends Controller
         }, ['name' => 'notify.tg_* — من مركز التكامل']);
 
         return back()->with('ok', 'حُفظ ضبط تلجرام — جرّبه الآن بزر «🧪 أرسل تجريبية»');
+    }
+
+    /** ساعاتُ الهدوء: الدفعُ وتلجرام والبريد ينتظر نهايتَها، والجرسُ والحرجُ لا ينتظران */
+    public function quiet(Request $r)
+    {
+        $this->gate();
+        $d = $r->validate(['on' => 'nullable|boolean', 'from' => 'required|integer|between:0,23', 'to' => 'required|integer|between:0,23'],
+            [], ['from' => 'البداية', 'to' => 'النهاية']);
+        $on = (bool) ($d['on'] ?? false);
+        if ($on && (int) $d['from'] === (int) $d['to']) {
+            return back()->withInput()->withErrors(['to' => 'البداية والنهاية في الساعة نفسها، فلا مدّةَ بينهما']);
+        }
+        Settings::put('notify.quiet', ['on' => $on, 'from' => (int) $d['from'], 'to' => (int) $d['to']], 'messaging');
+
+        return back()->with('ok', $on ? 'حُفظت ساعاتُ الهدوء' : 'أُطفئت ساعاتُ الهدوء، وما كان مؤجَّلاً يُرسل في الدورة التالية');
     }
 
     /** إعادةُ الفاشل من الشاشة — كان أمرَ طرفيةٍ لا يعرفه إلا من قرأ التوثيق */

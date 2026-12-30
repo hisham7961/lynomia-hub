@@ -47,7 +47,7 @@
                     @endforeach
                     @if ($companies->isEmpty())<small>لا شركات مسجلة بعد</small>@endif
                 </div>
-                <small>بلا تحديد = كل الشركات. ومع التحديد لا يرى ولا يصل إلا لسجلات ما حُدّد (المالك غير مقيد دائماً).</small>
+                <small>@if ($grants && ! $grants['unlimited'] && $grants['rows'])القائمة الدائمة. وبلا تحديد لا يرى إلا ما مُنح له بموعد أدناه.@else بلا تحديد = كل الشركات. ومع التحديد لا يرى ولا يصل إلا لسجلات ما حُدّد (المالك غير مقيد دائماً).@endif</small>
             </div>
         </fieldset>
         {{-- الحساب والملفُّ شخصٌ واحد: بريدٌ ينتظره ملفٌّ يُربط تلقائياً،
@@ -115,5 +115,6 @@
         @endif
     </aside>
 @endif
+@if ($grants)@include('users._grants')@endif
 </div>
 @endsection

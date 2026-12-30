@@ -98,12 +98,13 @@ class HubAutomation extends Command
         $ci = $this->custodyInsights();
         $pf = $this->employeePerformance();
         $px = $this->proposalsExpire();
+        $al = $this->approvalsLife();
         $ps = $this->projectSources();
         $pu = $this->understanding();
         $ki = $this->kpiInsights();
         $re = $this->requestEstimates();
 
-        $this->info("المتكررات: {$g['docs']} مستند مولّد، {$g['manual']} تذكير يدوي · القواعد: {$a['hits']} تنبيه ({$a['rules']} قاعدة)، {$a['esc']} مُتصاعد، {$a['outbox']} رسالة صادرة · توقيعات: {$e} تذكير · عقود: {$c['expired']} انتهاء، {$c['drafts']} مسودة تجديد · ميزانيات: {$b} تنبيه · التزامات: {$o} متأخر · إشعارات: {$p} مُقلَّم · أهداف: {$k} محدَّث · حضور: {$w} غياب مختوم · تقارير: {$rr} تنبيهُ نقص · إشارات: {$s} تصرّفٌ يتيمٌ مُشذَّب · هوامش: {$m} لقطة · المدقّق: {$au['opened']} نتيجةٌ جديدة، {$au['resolved']} زال شرطُها · العقلُ الثاني: {$br} مقطعاً مُضمَّناً · ملخّصاتُ المشاريع: {$rd} محدَّثاً · تحليلُ العهد: {$ci} صنفاً · تقاريرُ الأداء: {$pf} مولَّداً · اقتراحاتٌ منتهية: {$px} · مصادرُ المشاريع: {$ps['files']} ملفّاً و{$ps['sites']} موقعاً · ملفّاتُ الفهم: {$pu} مبنيّاً · تحليلُ المؤشّرات: {$ki} · تقديراتُ الطلبات: {$re}");
+        $this->info("المتكررات: {$g['docs']} مستند مولّد، {$g['manual']} تذكير يدوي · القواعد: {$a['hits']} تنبيه ({$a['rules']} قاعدة)، {$a['esc']} مُتصاعد، {$a['outbox']} رسالة صادرة · توقيعات: {$e} تذكير · عقود: {$c['expired']} انتهاء، {$c['drafts']} مسودة تجديد · ميزانيات: {$b} تنبيه · التزامات: {$o} متأخر · إشعارات: {$p} مُقلَّم · أهداف: {$k} محدَّث · حضور: {$w} غياب مختوم · تقارير: {$rr} تنبيهُ نقص · إشارات: {$s} تصرّفٌ يتيمٌ مُشذَّب · هوامش: {$m} لقطة · المدقّق: {$au['opened']} نتيجةٌ جديدة، {$au['resolved']} زال شرطُها · العقلُ الثاني: {$br} مقطعاً مُضمَّناً · ملخّصاتُ المشاريع: {$rd} محدَّثاً · تحليلُ العهد: {$ci} صنفاً · تقاريرُ الأداء: {$pf} مولَّداً · اقتراحاتٌ منتهية: {$px} · طلباتُ موافقةٍ انتهت مهلتُها: {$al['expired']}، تنتهي اليوم: {$al['today']} · مصادرُ المشاريع: {$ps['files']} ملفّاً و{$ps['sites']} موقعاً · ملفّاتُ الفهم: {$pu} مبنيّاً · تحليلُ المؤشّرات: {$ki} · تقديراتُ الطلبات: {$re}");
 
         if (! $this->dry) \App\Support\Ops\Health::beat('automation', (int) round((microtime(true) - $t0) * 1000));
         return self::SUCCESS;
@@ -268,6 +269,24 @@ class HubAutomation extends Command
             report($e);
 
             return 0;
+        }
+    }
+
+    /**
+     * طلباتُ الموافقة التي فاتت مهلتُها تُغلق ويُبلَّغ أصحابُها، وما ينتهي اليوم يُذكَّر به من ينتظر قرارَه.
+     * بلا مهلةٍ مضبوطة (`approval.expire_days`) لا طلبَ له موعد، فلا شيء هنا.
+     *
+     * @return array{expired: int, today: int}
+     */
+    protected function approvalsLife(): array
+    {
+        try {
+            return ['expired' => \App\Support\Platform\Approvals\ApprovalLife::expireDue($this->dry),
+                'today' => \App\Support\Platform\Approvals\ApprovalLife::lastDay($this->dry)];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['expired' => 0, 'today' => 0];
         }
     }
 
@@ -769,10 +788,11 @@ class HubAutomation extends Command
             // معلَنة — audit.retention_days للأبد افتراضاً، ولا كودَ تقليمٍ لها عمداً · ق٦.)
             // المدَدُ من الإعدادات لا من الشيفرة.
             if (\Illuminate\Support\Facades\Schema::hasTable('outbox')) {
-                $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed'])
+                $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed', 'skipped'])
                     ->where('created_at', '<', now()->subDays(max(30, (int) setting('retention.outbox_days', 180))))->delete();
             }
             $n += $per['flow_runs'] = \App\Support\Platform\FlowMonitor::prune((int) setting('retention.flow_runs_days', 90));
+            $n += $per['record_reads'] = \App\Support\Access\RecordReads::prune();
             if (\Illuminate\Support\Facades\Schema::hasTable('webhook_deliveries')) {
                 $n += $per['webhook_deliveries'] = DB::table('webhook_deliveries')->where('state', 'failed')
                     ->where('created_at', '<', now()->subDays(max(14, (int) setting('retention.webhook_failed_days', 90))))->delete();

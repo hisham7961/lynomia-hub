@@ -297,8 +297,9 @@ class MobileResourceController extends V1Controller
         try {
             $ap = ApprovalService::submit($def, $module, $op, $m, $r, $onlyKeys);
             $resp = Api::error(Api::APPROVAL_REQUIRED, 202,
-                'هذه العمليةُ محميةٌ بالموافقات — صُفَّ طلبُك للمعتمدين وستصلك نتيجةُ القرار',
-                ['approval' => ['module' => 'approvals', 'id' => (string) $ap->id]]);
+                'هذه العمليةُ محميةٌ بالموافقات — صُفَّ طلبُك للمعتمدين وستصلك نتيجةُ القرار' . ApprovalService::replacedLine($ap),
+                ['approval' => ['module' => 'approvals', 'id' => (string) $ap->id]]
+                    + ($ap->replaced ? ['replaced' => $ap->replaced] : []));
             $this->idempotentFinish($r, $resp);
 
             return $resp;

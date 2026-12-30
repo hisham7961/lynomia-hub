@@ -24,7 +24,7 @@ final class MobileOpenApiFieldOps
         'mobile.inventory.scan' => 'inventory', 'mobile.inventory.reconcile' => 'inventory', 'mobile.inventory.close' => 'inventory',
         'mobile.files.index' => 'files', 'mobile.files.destroy' => 'files',
         'mobile.comments.attachment' => 'comments', 'mobile.dm.attachment' => 'dm',
-        'mobile.versions.index' => 'crud',
+        'mobile.versions.index' => 'crud', 'mobile.reads.index' => 'crud',
     ];
 
     /** وسومُ المجالات الجديدة */
@@ -190,6 +190,15 @@ final class MobileOpenApiFieldOps
                     'trashed' => $bool, 'versions' => ['type' => 'array', 'items' => $ref('RecordVersionItem')],
                     'restore' => $obj(['action' => $str, 'path' => $str, 'needs' => ['type' => 'array', 'items' => $str]])])),
                 'errors' => ['403', '404']],
+            'mobile.reads.index' => ['tag' => 'crud',
+                'summary' => 'من قرأ السجل: قيدٌ لكلِّ شخصٍ في الساعة ببابه وأسماء ما عُرض له (لا قيم). لمن له رايةُ التدقيق (وإلا 403) والسجلُّ في نطاقه (وإلا 404)، وللوحدة التي `reads` فيها true في المخطّط',
+                'params' => [['name' => 'limit', 'in' => 'query', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 30]]],
+                'ok' => $env($obj(['module' => $str, 'id' => $str,
+                    'tracked' => ['type' => 'boolean', 'description' => 'التسجيلُ يعمل الآن. false مع قيودٍ: توقّف وبقي ما سُجّل'],
+                    'since' => ['type' => ['string', 'null'], 'format' => 'date-time', 'description' => 'بدأ التسجيل: خلوُّ القائمة لا يقول شيئاً عمّا قبله'],
+                    'until' => ['type' => ['string', 'null'], 'format' => 'date-time'], 'keep_days' => ['type' => ['integer', 'null']],
+                    'more' => $bool, 'reads' => ['type' => 'array', 'items' => $ref('RecordRead')]])),
+                'errors' => ['403', '404']],
         ];
     }
 
@@ -263,6 +272,11 @@ final class MobileOpenApiFieldOps
             'RecordVersionItem' => ['type' => 'object', 'properties' => [
                 'version' => $i, 'at' => $dt, 'by' => $userRef, 'current' => $b, 'restorable' => $b,
                 'changed' => ['type' => ['array', 'null'], 'items' => $s, 'description' => 'مفاتيحُ الحقول المرئيّة لدورك التي تغيّرت عن النسخة السابقة (أسماءٌ لا قيم)'],
+            ]],
+            'RecordRead' => ['type' => 'object', 'properties' => [
+                'by' => $userRef, 'at' => $dt,
+                'doors' => ['type' => 'array', 'items' => $named = ['type' => 'object', 'properties' => ['key' => $s, 'label' => $s]]],
+                'fields' => ['type' => 'array', 'items' => $named, 'description' => 'أسماءُ الحقول التي عُرضت للقارئ، وما حُجب عنك منها لا يُذكر'],
             ]],
         ];
     }

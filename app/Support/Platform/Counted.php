@@ -25,6 +25,7 @@ final class Counted
         'minute' => ['دقيقة واحدة', 'دقيقتان', 'دقائق', 'دقيقةً', 'دقيقة'],
         'hour' => ['ساعة واحدة', 'ساعتان', 'ساعات', 'ساعةً', 'ساعة'],
         'item' => ['صنف واحد', 'صنفان', 'أصناف', 'صنفاً', 'صنف'],
+        'field' => ['حقل واحد', 'حقلان', 'حقول', 'حقلاً', 'حقل'],
     ];
 
     /** @param key-of<self::FORMS> $what */
@@ -40,5 +41,15 @@ final class Counted
             $tail >= 11 => $n . ' ' . $many,
             default => $n . ' ' . ($n === 0 ? $many : $hundred),
         };
+    }
+
+    /**
+     * بعد «منذ» و«خلال» وحروف الجرّ: المثنّى وحدَه يتغيّر («منذ ساعتين»)
+     *
+     * @param key-of<self::FORMS> $what
+     */
+    public static function after(int $n, string $what): string
+    {
+        return $n === 2 ? (string) preg_replace('/ان$/u', 'ين', self::of($n, $what)) : self::of($n, $what);
     }
 }

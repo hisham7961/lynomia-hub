@@ -280,6 +280,7 @@ class FlowRunner
     protected static function act(array $a, array $def, string $module, Model $m): void
     {
         $text = self::tpl((string) ($a['text'] ?? ''), $def, $module, $m);
+        $severity = $module === 'incidents' ? $m->getAttribute('severity') : null;   // حادثٌ حرج لا ينتظر نهايةَ الهدوء
 
         switch ($a['type'] ?? '') {
             case 'notify':
@@ -300,13 +301,14 @@ class FlowRunner
                         'text' => hub_fit($text ?: ('حدث في ' . $def['label']),
                             hub_col_max('notifications_hub', 'text') ?? 590),
                         'module' => $module, 'record_id' => $m->id,
-                        'read' => false, 'created_at' => now(),
+                        'read' => false, 'created_at' => now(), 'severity' => $severity,
                     ]);
                 }
                 break;
 
             case 'tg':
                 OutboxMessage::create([
+                    'urgent' => \App\Support\Collaboration\NotificationUrgency::is('flow', $severity),
                     'kind' => 'flow', 'channel' => 'tg', 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),
                     'state' => 'queued', 'created_at' => now(),
                 ]);
@@ -314,6 +316,7 @@ class FlowRunner
 
             case 'mail':
                 OutboxMessage::create([
+                    'urgent' => \App\Support\Collaboration\NotificationUrgency::is('flow', $severity),
                     'kind' => 'flow', 'channel' => 'mail',
                     'target' => hub_fit((string) ($a['to_email'] ?? ''), hub_col_max('outbox', 'target') ?? 290),
                     'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790),

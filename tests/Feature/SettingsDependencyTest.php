@@ -21,7 +21,7 @@ use Tests\TestCase;
  *    من شاشة الإعدادات **بلا حارس** — عنوانٌ داخليٌّ يجعل الخادمَ مِجَسّاً.
  *
  * وقاعدةُ الامتناع صريحةٌ كقاعدةِ الفرض: **لا تُخترَع قاعدةٌ لا يقابلها كود**.
- * `notify.quiet` مبذورٌ في `CoreSeeder` بلا أيّ قارئ ⇒ لا تحقّقَ له.
+ * `notify.quiet` قيمةٌ واحدة لا تتبع غيرَها، ويفحصها بابُ حفظها (مركزُ المراسلة) ⇒ لا قاعدةَ له هنا.
  */
 class SettingsDependencyTest extends TestCase
 {
@@ -174,16 +174,16 @@ class SettingsDependencyTest extends TestCase
 
     /* ═══════════════ ٤) لا قاعدةَ بلا قارئ ═══════════════ */
 
-    public function test_notify_quiet_gets_no_rule_because_no_code_reads_it(): void
+    public function test_notify_quiet_gets_no_rule_because_it_depends_on_no_other_key(): void
     {
         $this->seedCore();
 
         $this->assertSame([], Settings::dependencyErrors(['notify.quiet' => '{"on":true,"from":22,"to":7}']),
-            'اختُرعت قاعدةٌ لـnotify.quiet وهو مبذورٌ بلا أيّ قارئ');
+            'اختُرعت قاعدةٌ لـnotify.quiet وهو لا يتبع مفتاحاً غيرَه');
 
         $watched = [];
         foreach (Settings::DEPENDS as $group => $rule) foreach ($rule['keys'] as $k) $watched[] = $k;
-        $this->assertNotContains('notify.quiet', $watched, 'مفتاحٌ بلا قارئ دخل جدولَ التبعية');
+        $this->assertNotContains('notify.quiet', $watched, 'مفتاحٌ لا يتبع غيرَه دخل جدولَ التبعية');
 
         // ولا مفتاحَ مخترَعٍ في الجدول: كلُّ ما يُسلّح قاعدةً له بيتٌ في الكتالوج
         // (معروضاً أو مُعلَناً داخلياً) — وإلا فقاعدةٌ ميّتةٌ لا تُسلَّح أبداً
@@ -191,9 +191,10 @@ class SettingsDependencyTest extends TestCase
         $this->assertSame([], array_values(array_diff($watched, $known)),
             "مفاتيحُ تبعيةٍ لا مدخلَ لها:\n" . implode("\n", array_diff($watched, $known)));
 
-        // والدعوى مُثبَتةٌ من المصدر لا من الذاكرة: لا قارئَ له في app/
-        $this->assertSame([], $this->readersOf('notify.quiet'),
-            'صار لـnotify.quiet قارئٌ — فراجِع قرارَ «لا قاعدةَ له»');
+        // صار له قارئٌ (ساعاتُ الهدوء)، وهو واحد: غيرُه يسأل `QuietHours` ولا يقرأ القيمةَ بنفسه.
+        // والقرارُ «لا قاعدةَ له» باقٍ: مدى ساعتيه يفحصه مركزُ المراسلة عند الحفظ
+        $this->assertSame(['QuietHours.php'], $this->readersOf('notify.quiet'),
+            'صار لـnotify.quiet قارئٌ ثانٍ — فراجِع قرارَ «لا قاعدةَ له»');
     }
 
     /* ═══════════════ ٥) لا تُتحقَّق مجموعةٌ لم تُمَسّ ═══════════════ */

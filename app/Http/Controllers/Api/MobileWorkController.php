@@ -3,8 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Approval;
+use App\Support\Collaboration\NotificationChannels;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
+use App\Support\Platform\Approvals\ApprovalChain;
+use App\Support\Platform\Approvals\ApprovalChanges;
+use App\Support\Platform\Approvals\ApprovalContent;
+use App\Support\Platform\Approvals\ApprovalEvents;
+use App\Support\Platform\Approvals\ApprovalLife;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Http\JsonResponse;
@@ -50,6 +57,8 @@ class MobileWorkController extends V1Controller
      * فارغة (لا queue، لا تسريب). العزلُ بـ`hub_scope` (نظيرُ فهرس الويب للوحدة).
      * ترتيبٌ حتميّ (`due` ثم `id` · CLAUDE.md C13). كلُّ عنصرٍ يحمل وجهةَ رابطٍ
      * عميق `{module, id}` للسجل الهدف — لا حمولةَ الطلب (تفادياً لتسريب الحقول).
+     *
+     * و`?mine=1` لصاحب الطلب: ما قدّمه هو ولم يُحسم، ليتابعه أو يسحبه — معتمِداً كان أو لا.
      */
     public function approvals(Request $r)
     {
@@ -57,15 +66,19 @@ class MobileWorkController extends V1Controller
         $u = auth()->user();
         $per = min(100, max(1, (int) $r->query('per', 25)));
 
+        if ($r->boolean('mine')) {
+            $page = ApprovalLife::mine($u)->paginate($per);
+
+            return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a))->all(), ['status' => 'معلّق', 'mine' => true]);
+        }
+
         // غيرُ المعتمِد: طابورٌ فارغٌ **بنفس مغلَّف القائمة** (`data` مصفوفةٌ دائماً) —
         // فيقرؤه التطبيقُ موحّداً بلا تفرّعٍ في الشكل حسب الدور (عقدٌ نظيف).
         if (! (hub_is_owner($u) || hub_approver($u))) {
             return Api::list(new \Illuminate\Pagination\LengthAwarePaginator([], 0, $per), [], ['status' => 'معلّق']);
         }
 
-        $page = TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)   // من طلب لا يحسم
-            ->where('status', 'معلّق')->whereNull('decided_at')
-            ->orderBy('due')->orderBy('id')->paginate($per);
+        $page = $this->queue($u)->orderBy('due')->orderBy('id')->paginate($per);
 
         return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a))->all(),
             ['status' => 'معلّق']);
@@ -75,7 +88,9 @@ class MobileWorkController extends V1Controller
      * `GET approvals/{id}` — تفصيلُ طلبٍ يملك المُنادي رؤيتَه (D.4).
      *
      * يراه المعتمِد (بشرطِ نطاقِ الطلب — لا IDOR) أو **طالبُه** (ليتابع قراره). لا
-     * حمولةَ الطلب في الرد — بل وجهةُ رابطٍ عميق للسجل يفتحه المعتمِدُ بحقوله هو.
+     * حمولةَ الطلب خاماً في الرد — بل وجهةُ رابطٍ عميق للسجل، و`changes`: ما سيتغيّر بحقِّ
+     * القارئ حقلاً حقلاً (الحسابُ نفسُه الذي تعرضه صفحةُ الويب)، و`content_digest` بصمةُ
+     * ما عُرض هنا: يعيدها التطبيقُ مع القرار في `seen_digest` فلا يُحسم غيرُ ما قرأه الحاسم.
      */
     public function approvalShow(Request $r, string $id)
     {
@@ -96,11 +111,37 @@ class MobileWorkController extends V1Controller
             return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الطلب غير موجود أو خارج نطاقك');
         }
 
+        \App\Support\Access\RecordReads::saw('approvals', (string) $ap->id, 'mobile');
+        $target = ApprovalContent::target($ap);
+        $what = ApprovalChanges::for($ap, $u, $target);
+        $open = $ap->isPending() && ! ApprovalLife::expired($ap);
+        $noBack = ApprovalLife::whyNotTakenBack($ap, $u);
+        $chain = ApprovalChain::sheet($ap);
+        $noStep = $chain && $open && $isApprover ? ApprovalChain::refusal($ap, $u, 'approve', $chain['step']) : null;
         $card = $this->approvalCard($ap) + [
-            'can_decide' => $isApprover && ! TwoPeople::blocks($u, $ap) && $ap->decided_at === null
-                && in_array($ap->status, [null, '', 'معلّق'], true),
+            'can_decide' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ($chain ? $noStep === null : ($ap->mod || hub_approval_waits_on($u, $ap))),
+            // السلسلةُ المتتابعة بخطواتها، أو null حيث يحسم أيُّ عضوٍ وحدَه. و`instead_of`: الموافقةُ تأخذ خطوةَ غيره
+            'chain' => $chain === null ? null : $chain + [
+                'instead_of' => $noStep === null && $open && hub_is_owner($u) && $chain['turn'] !== (string) $u->id ? $chain['turn_name'] : null,
+                'blocked' => $noStep === null ? null : ApprovalWords::of($noStep),
+                'can_reject' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ApprovalChain::refusal($ap, $u, 'reject') === null,
+            ],
             'decided_by' => $ap->decided_by ? (string) $ap->decided_by : null,
             'decided_at' => $ap->decided_at?->toIso8601String(),
+            'decision_note' => $ap->decision_note ?? null,
+            'version' => (int) ($ap->version ?? 0),
+            'content_digest' => ApprovalContent::shown($ap, $target),
+            'changes' => $what['rows'],
+            'hidden_changes' => $what['hidden'],
+            'can_withdraw' => $open && TwoPeople::isOwn($u, $ap),
+            'can_take_back' => $noBack === null,
+            // يُقال لمن حسم لماذا لا يُسترجع قرارُه، لا لكلِّ قارئ
+            'take_back_blocked' => (string) $ap->decided_by === (string) $u->id && $noBack ? ApprovalWords::of($noBack) : null,
+            'closed' => $ap->closed_as ? [
+                'as' => (string) $ap->closed_as, 'label' => ApprovalLife::CLOSED[$ap->closed_as] ?? (string) $ap->status,
+                'at' => $ap->closed_at?->toIso8601String(), 'note' => $ap->closed_note, 'superseded_by' => $ap->superseded_by,
+            ] : null,
+            'history' => ApprovalEvents::trail($ap, $u),
         ];
 
         return $this->ok(['approval' => $card]);
@@ -111,7 +152,8 @@ class MobileWorkController extends V1Controller
     {
         $this->tagMobile($r);
 
-        return $this->decideIdempotent($r, $id, 'approve', ['seen' => $r->input('seen')]);
+        return $this->once($r, fn () => ApprovalService::decide($id, 'approve', auth()->user(),
+            ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));
     }
 
     /** `POST approvals/{id}/reject` — رفضٌ عبر `ApprovalService::decide` (F2) + Idempotency (F1) (D.4) */
@@ -119,7 +161,24 @@ class MobileWorkController extends V1Controller
     {
         $this->tagMobile($r);
 
-        return $this->decideIdempotent($r, $id, 'reject', ['note' => $r->input('note'), 'seen' => $r->input('seen')]);
+        return $this->once($r, fn () => ApprovalService::decide($id, 'reject', auth()->user(),
+            ['note' => $r->input('note'), 'seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest')]));
+    }
+
+    /** `POST approvals/{id}/withdraw` — صاحبُ الطلب يسحبه قبل أن يُحسم */
+    public function approvalWithdraw(Request $r, string $id)
+    {
+        $this->tagMobile($r);
+
+        return $this->once($r, fn () => ApprovalLife::withdraw($id, auth()->user(), hub_str($r->input('note'))));
+    }
+
+    /** `POST approvals/{id}/take-back` — استرجاعُ قرارٍ لم يُنفَّذ به شيء ولم يُبنَ عليه، بسببٍ مذكور */
+    public function approvalTakeBack(Request $r, string $id)
+    {
+        $this->tagMobile($r);
+
+        return $this->once($r, fn () => ApprovalLife::takeBack($id, auth()->user(), hub_str($r->input('reason'))));
     }
 
     // ── D.5 · اللوحة ────────────────────────────────────────────────────────
@@ -273,7 +332,7 @@ class MobileWorkController extends V1Controller
         }
 
         return $this->ok([
-            'notify' => ['mute' => array_values($muted), 'muteable' => $muteable],
+            'notify' => ['mute' => array_values($muted), 'muteable' => $muteable] + NotificationChannels::sheet($u),
             'pins'   => [
                 'pinned'  => array_values(array_filter($targets, fn ($e) => $e['pinned'])),
                 'targets' => $targets,
@@ -291,9 +350,13 @@ class MobileWorkController extends V1Controller
     public function prefsUpdate(Request $r)
     {
         $this->tagMobile($r);
-        $applied = \App\Support\Platform\PrefService::setMute(auth()->user(), (array) $r->input('mute', []));
+        $u = auth()->user();
+        // قناةُ كلِّ نوع: النوعُ المذكورُ وحدَه يتغيّر. وجسمٌ فيه `channels` بلا `mute` لا يمسّ الكتم
+        if ($r->has('channels')) \App\Support\Platform\PrefService::setChannels($u, (array) $r->input('channels', []));
+        $applied = $r->has('channels') && ! $r->has('mute') ? \App\Support\Platform\PrefService::mute($u)
+            : \App\Support\Platform\PrefService::setMute($u, (array) $r->input('mute', []));
 
-        return $this->ok(['notify' => ['mute' => $applied]]);
+        return $this->ok(['notify' => ['mute' => $applied] + NotificationChannels::sheet($u)]);
     }
 
     /**
@@ -334,19 +397,19 @@ class MobileWorkController extends V1Controller
     // ═══════════════════════════ مساعِداتُ D.4 ═══════════════════════════
 
     /**
-     * حسمٌ عبر `ApprovalService::decide` (المنطقُ المشترك · F2) مع Idempotency بمالك
-     * الجوال (F1): يُخزَّن الردُّ فقط حين يُحسَم الطلبُ فعلاً (اعتماد/رفض) — فلا يُثبَّت
-     * تحت المفتاح خطأٌ عابر (ممنوع/تقادم) يمنع إعادةَ المحاولة الصحيحة.
+     * خطوةٌ على طلب (حسمٌ أو سحبٌ أو استرجاع) بالمنطق المشترك (F2) مع Idempotency بمالك
+     * الجوال (F1): يُخزَّن الردُّ فقط حين تقع الخطوةُ فعلاً — فلا يُثبَّت تحت المفتاح
+     * خطأٌ عابر (ممنوع/تقادم) يمنع إعادةَ المحاولة الصحيحة.
      */
-    private function decideIdempotent(Request $r, string $id, string $decision, array $input): \Symfony\Component\HttpFoundation\Response
+    private function once(Request $r, \Closure $do): \Symfony\Component\HttpFoundation\Response
     {
         $gate = $this->idempotentBegin($r);
         if ($gate instanceof \Symfony\Component\HttpFoundation\Response) return $gate;
 
         try {
-            $res  = ApprovalService::decide($id, $decision, auth()->user(), $input);
+            $res  = $do();
             $resp = $this->renderDecision($res);
-            if ($res->decided()) $this->idempotentFinish($r, $resp);
+            if ($res->status < 400) $this->idempotentFinish($r, $resp);
             elseif ($gate === true) $this->idempotentRelease($r);
 
             return $resp;
@@ -360,12 +423,18 @@ class MobileWorkController extends V1Controller
      * ترجمةُ `ApprovalResult` ⇒ `Api::*` (نظيرُ `renderDecision` في الويب لكن رمزٌ آليّ
      * لا إعادةُ توجيه): اعتماد/رفض ⇒ `ok`، تقادمٌ ⇒ `VERSION_CONFLICT` (409)، ممنوعٌ ⇒
      * `FORBIDDEN` (403)، محسومٌ سلفاً/غيرُ قابلٍ للتنفيذ ⇒ `BUSINESS_RULE_VIOLATION` (422).
+     * و`details.reason` السببُ بمفتاحٍ ثابت: يفرّق به التطبيقُ بين منتهٍ ومحسومٍ ومتغيّر.
      */
     private function renderDecision(ApprovalResult $res): JsonResponse
     {
+        $why = $res->reason !== '' ? ['reason' => $res->reason] : null;
+
         return match ($res->code) {
             ApprovalService::APPROVED,
-            ApprovalService::REJECTED => $this->ok([
+            ApprovalService::REJECTED,
+            ApprovalService::STEP,
+            ApprovalService::WITHDRAWN,
+            ApprovalService::TAKEN_BACK => $this->ok([
                 'code'     => $res->code,
                 'message'  => $res->message,
                 'did'      => $res->did,
@@ -373,10 +442,10 @@ class MobileWorkController extends V1Controller
                     ? ['id' => (string) $res->approval->id, 'status' => (string) $res->approval->status]
                     : null,
             ]),
-            ApprovalService::VERSION_CONFLICT => Api::error(Api::VERSION_CONFLICT, 409, $res->message),
-            ApprovalService::FORBIDDEN        => Api::error(Api::FORBIDDEN, 403, $res->message),
-            default                           => Api::error(Api::BUSINESS_RULE_VIOLATION,
-                                                    $res->status >= 400 ? $res->status : 422, $res->message),
+            ApprovalService::VERSION_CONFLICT => Api::error(Api::VERSION_CONFLICT, 409, $res->message, $why),
+            ApprovalService::FORBIDDEN        => Api::error(Api::FORBIDDEN, 403, $res->message, $why),
+            default                           => Api::error($res->status === 403 ? Api::FORBIDDEN : Api::BUSINESS_RULE_VIOLATION,
+                                                    $res->status >= 400 ? $res->status : 422, $res->message, $why),
         };
     }
 
@@ -438,8 +507,21 @@ class MobileWorkController extends V1Controller
     {
         if (! (hub_is_owner($u) || hub_approver($u))) return 0;
 
-        return TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)
-            ->where('status', 'معلّق')->whereNull('decided_at')->count();
+        return $this->queue($u)->count();
+    }
+
+    /**
+     * طابورُ المعتمِد: المعلّقُ الحيُّ في نطاقه، إلا ما طلبه هو، ومتتابعاً لم يبلغه دورُه بعد — والمالكُ يراه
+     * لأنه من يأخذ خطوةَ الغائب.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<Approval>
+     */
+    private function queue(\App\Models\User $u): \Illuminate\Database\Eloquent\Builder
+    {
+        $q = TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)
+            ->where('status', 'معلّق')->whereNull('decided_at')->tap(fn ($q) => ApprovalLife::alive($q));
+
+        return hub_is_owner($u) ? $q : $q->tap(fn ($q) => ApprovalChain::reached($q, (string) $u->id));
     }
 
     /** «ينتهي قريباً»: ودجةُ `expiry` القائمة (محروسةٌ بالوحدة والحقل) ⇒ عناصرُ `{module,id}` */
@@ -572,6 +654,7 @@ class MobileWorkController extends V1Controller
                 : null,
             'record_version' => data_get($a->meta, 'ver'),
             'created_at'     => $a->created_at?->toIso8601String(),
+            'expires_at'     => $a->expires_at?->toIso8601String(),
         ];
     }
 

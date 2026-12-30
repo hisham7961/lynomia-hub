@@ -569,9 +569,9 @@ class SecurityController extends Controller
 
         return \App\Models\User::withTrashed()->get(['id', 'companies'])
             ->filter(function ($u) use ($cids) {
-                $cos = array_values(array_filter(array_map('strval', is_array($u->companies) ? $u->companies : [])));
+                $cos = \App\Support\Access\CompanyGrants::listed($u);
 
-                return ! $cos || array_intersect($cos, $cids);
+                return $cos === null || array_intersect($cos, $cids);
             })->pluck('id')->map(fn ($v) => (string) $v)->values()->all();
     }
 

@@ -314,6 +314,7 @@ class V1Controller extends ModuleController
     {
         [$def, $class] = $this->resolveApi($module, 'v');
         hub_scope($class::query(), $module)->findOrFail($id);
+        \App\Support\Access\RecordReads::saw($module, $id, 'api');
 
         $metric = trim(hub_str($r->query('metric')));
         $days = min(730, max(1, (int) $r->query('days', 90)));
@@ -648,7 +649,11 @@ class V1Controller extends ModuleController
         }
 
         $want = preg_split('/[،,\s]+/u', (string) $fields, -1, PREG_SPLIT_NO_EMPTY);
-        if (! $want) return $arr;
+        if (! $want) {
+            \App\Support\Access\RecordReads::handed($def, $arr, false);
+
+            return $arr;
+        }
 
         $out = ['id' => $arr['id'] ?? null];
         foreach ($def['fields'] as $f) {
@@ -656,6 +661,7 @@ class V1Controller extends ModuleController
                 $out[$f['key']] = $arr[$f['col']];
             }
         }
+        \App\Support\Access\RecordReads::handed($def, $out, true);
 
         return $out;
     }
