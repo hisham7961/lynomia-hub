@@ -1,9 +1,11 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- بطاقةُ العهدة — تتوقع $row (الأصل). هويّةٌ وحيازةٌ ومواصفاتٌ وتصاريح.
      كانت صفحةُ الأصل جدولَ حقولٍ كبقيّة الوحدات: تقول ما سُجّل ولا تُدير عهدة.
      هنا ما تحتاجه العهدةُ فعلاً في مكانٍ واحد: كودُها المطبوع، ومَن يحملها،
      ومواصفاتُها الداخلية، وتصاريحُ خروجها، وسجلُّ من حملها قبل. --}}
 @php
     $cuCan   = hub_can(auth()->user(), 'assets', 'e');
+    $cuHid   = fn (string $k) => FieldMask::hidden('assets', $k);
     $cuCat   = \App\Support\Assets\Custody::cat($row->type);
     $cuSpecT = \App\Support\Assets\Custody::specTemplate($row->type);
     $cuSpecs = (array) ($row->specs ?? []);
@@ -27,10 +29,10 @@
 {{-- بطاقةٌ معلّقة: رمزُها وكودُها ومَن يحملها — الشيءُ نفسُه لا جدولٌ عنه --}}
 <section class="wq-held {{ $cuHolder ? 'on' : '' }}">
     <div class="wq-qrb">{!! $cuQr ?: '' !!}</div>
-    <div class="wq-heldb"><small>كود العهدة</small><b class="mono">{{ $row->code ?: '—' }}</b>
-        <p><a href="{{ route('custody.category', $cuCat['code']) }}">{{ $cuCat['name'] }} <bdi class="mono">{{ $cuCat['code'] }}</bdi></a>@if ($row->serial)، <bdi class="mono">S/N {{ \Illuminate\Support\Str::limit($row->serial, 24) }}</bdi>@endif @if ($row->loc)، {{ \Illuminate\Support\Str::limit($row->loc, 30) }}@endif</p></div>
-    <div class="wq-by"><small>الحيازة</small><strong>{{ $cuHolder ? 'بيد ' . $cuHolder : 'في المخزن — بلا حائز' }}</strong><p>{{ $cuStatus ?: 'غير مصنّف' }}@if ($cuStation)، {{ \Illuminate\Support\Str::limit($cuStation, 40) }}@endif</p></div>
-    <div class="wq-fa"><a href="{{ route('custody.label', $row->id) }}" target="_blank" rel="noopener">ملصق ٤٠×٣٠ مم</a><a href="{{ route('custody.spec', $row->id) }}" target="_blank" rel="noopener">بطاقة A5</a><a href="{{ route('custody.catalog') }}">الكتالوج</a></div>
+    <div class="wq-heldb"><small>كود العهدة</small><b class="mono">{{ FieldMask::text('assets', 'code', $row->code ?: '—') }}</b>
+        <p>{{ $cuHid('type') ? 'الصنف ' . FieldMask::TEXT : '' }}@unless ($cuHid('type'))<a href="{{ route('custody.category', $cuCat['code']) }}">{{ $cuCat['name'] }} <bdi class="mono">{{ $cuCat['code'] }}</bdi></a>@endunless{{ $row->serial ? '، ' : '' }}@if ($row->serial)<bdi class="mono">S/N {{ \Illuminate\Support\Str::limit($row->serial, 24) }}</bdi>@endif @if ($row->loc)، {{ \Illuminate\Support\Str::limit($row->loc, 30) }}@endif</p></div>
+    <div class="wq-by"><small>الحيازة</small><strong>{{ $cuHid('holderId') ? 'الحائز ' . FieldMask::TEXT : ($cuHolder ? 'بيد ' . $cuHolder : 'في المخزن — بلا حائز') }}</strong><p>{{ $cuHid('status') ? 'الحالة ' . FieldMask::TEXT : ($cuStatus ?: 'غير مصنّف') }}@if ($cuStation)، {{ \Illuminate\Support\Str::limit($cuStation, 40) }}@endif</p></div>
+    <div class="wq-fa">@unless ($cuHid('code'))<a href="{{ route('custody.label', $row->id) }}" target="_blank" rel="noopener">ملصق ٤٠×٣٠ مم</a>@endunless<a href="{{ route('custody.spec', $row->id) }}" target="_blank" rel="noopener">بطاقة A5</a><a href="{{ route('custody.catalog') }}">الكتالوج</a></div>
 </section>
 
 @if ($cuCan)
@@ -93,7 +95,9 @@
     <details name="cu-act"><summary>تغيير الحالة</summary>
             <form method="POST" action="{{ route('custody.status', $row->id) }}">
                 @csrf
-                @if (! count($cuTargets))
+                @if ($cuHid('status'))
+                    <div class="wq-nil">الحالة {{ FieldMask::TEXT }}، فلا تُغيَّر من هنا.</div>
+                @elseif (! count($cuTargets))
                     <div class="wq-nil">حالةٌ نهائيّة «{{ $cuStatus }}» — لا انتقالَ بعدها.</div>
                 @else
                     <div class="fg">
@@ -118,6 +122,7 @@
                     <button class="btn p sm">تحديث الحالة</button>
                 @endif
             </form></details>
+    @unless ($cuHid('stationId'))
     <details name="cu-act"><summary>المقعد (المحطة)</summary>
             <form method="POST" action="{{ route('custody.station', $row->id) }}">
                 @csrf
@@ -142,6 +147,7 @@
                 </div>
                 <button class="btn sm">تحديث المقعد</button>
             </form></details>
+    @endunless
 </section>
 @else
 <p class="wq-nil">تسجيلُ الحركة وتغييرُ الحالة والمقعد يتطلّب صلاحية تعديل الأصول.</p>
@@ -205,8 +211,9 @@
     @else<p class="wq-nil">إصدارُ التصاريح يتطلّب صلاحية تعديل الأصول.</p>@endif
 </section>
 
-<section class="wq-box"><h4>المواصفات الداخلية <small>قالبُ صنف «{{ $cuCat['name'] }}»، تُطبَع في بطاقة A5</small></h4>
-    @if (! count($cuSpecT))<p class="wq-nil">لا قالبَ مواصفاتٍ لهذا الصنف بعد.</p>
+<section class="wq-box"><h4>المواصفات الداخلية @unless ($cuHid('type'))<small>قالبُ صنف «{{ $cuCat['name'] }}»، تُطبَع في بطاقة A5</small>@endunless</h4>
+    @if ($cuHid('type'))<p class="wq-nil">الصنف {{ FieldMask::TEXT }}، ومعه قالبُ مواصفاته.</p>
+    @elseif (! count($cuSpecT))<p class="wq-nil">لا قالبَ مواصفاتٍ لهذا الصنف بعد.</p>
     @elseif ($cuCan)
         <form method="POST" action="{{ route('custody.specs', $row->id) }}">
             @csrf

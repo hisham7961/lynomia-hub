@@ -2,6 +2,7 @@
 
 namespace App\Support\Apps;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -84,24 +85,33 @@ class AppsProjects
     protected static function scanCalc($user = null): array
     {
         $user = $user ?? auth()->user();
-        if (! Schema::hasTable('applications')) return ['orphanApps' => [], 'noProject' => [],
-            'conflict' => [], 'appless' => [], 'byProject' => []];
+        $none = ['orphanApps' => [], 'noProject' => [], 'conflict' => [], 'appless' => [],
+            'byProject' => [], 'blind' => false, 'unseen' => []];
+        if (! Schema::hasTable('applications')) return $none;
+        // الصفحةُ كلُّها عن ربط التطبيق بمشروعه: من حُجب عنه الربطُ لا يُقال له منه شيء
+        if (FieldMask::hidden('apps', 'projectId', $user)) return ['blind' => true] + $none;
 
         // الخريطةُ الكاملة تلزم للمقارنة، لكن **الأسماء** لا تُعرض إلا لمن يملك
         // وحدتها ونطاقها: اسم المشروع بيانٌ كاسم أي حقل
-        $appProj = DB::table('applications')->whereNull('deleted_at')
-            ->get(['id', 'name', 'project_id', 'platform', 'status']);
+        $appProj = FieldMask::rows('apps', DB::table('applications')->whereNull('deleted_at')
+            ->get(['id', 'name', 'project_id', 'platform', 'status']), $user);
         $map = $appProj->pluck('project_id', 'id');
 
         $appQ = hub_read('apps', $user);
-        $appSeen = $appQ ? $appQ->pluck('name', 'id') : collect();
+        $appSeen = $appQ ? $appQ->pluck('name', 'id')->map(fn ($n) => FieldMask::named('apps', $n, $user)) : collect();
         $projQ = hub_read('projects', $user);
-        $projNames = $projQ ? $projQ->pluck('name', 'id') : collect();
+        $projNames = $projQ ? $projQ->pluck('name', 'id')->map(fn ($n) => FieldMask::named('projects', $n, $user)) : collect();
 
         $noProject = [];
         $conflict = [];
+        $unseen = [];
         foreach (self::dualModules() as $mk => $d) {
             if (! hub_can($user, $mk, 'v') || ! Schema::hasTable($d['table'])) continue;
+            // وحدةٌ حُجب أحدُ الربطين فيها لا تُفحَص، ويُقال إنها لم تُفحَص
+            if (array_intersect([$d['app'], $d['proj']], FieldMask::columns($mk, $user))) {
+                $unseen[] = $d['label'];
+                continue;
+            }
 
             // **الحدُّ بعد المرشِّح لا قبله**: كان `limit(200)` يقع على كل صفٍّ
             // مربوطٍ بتطبيق، ثم يُبحث داخل الشريحة عمّا ينقصه مشروع — فمئتا صفٍّ
@@ -119,7 +129,7 @@ class AppsProjects
                 if (! $want) continue;                       // تطبيقٌ يتيم — يُعالَج في بابه
                 $have = $r->{$d['proj']} ?? null;
                 $item = ['module' => $mk, 'label' => $d['label'], 'id' => $r->id,
-                         'title' => (string) ($r->{$d['display']} ?? '—'),
+                         'title' => FieldMask::title($mk, $r, $user) ?: '—',
                          'app' => $appSeen[$r->{$d['app']}] ?? '—',
                          'want' => $projNames[$want] ?? '—', 'wantId' => $want];
                 if (! $have) $noProject[] = $item;
@@ -130,7 +140,7 @@ class AppsProjects
         // تطبيقاتٌ يتيمة: لا تصعد إلى أي مجموعٍ ولا تظهر في عدسة مشروع
         $orphan = $appQ
             ? $appProj->whereNull('project_id')->filter(fn ($a) => isset($appSeen[$a->id]))
-                ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name,
+                ->map(fn ($a) => ['id' => $a->id, 'name' => $appSeen[$a->id],
                     'platform' => $a->platform, 'status' => $a->status])->values()->all()
             : [];
 
@@ -140,22 +150,25 @@ class AppsProjects
             'conflict'   => $conflict,
             'appless'    => self::appless($user, $appProj),
             'byProject'  => self::byProject($user, $appProj, $projNames, $appSeen),
+            'blind'      => false,
+            'unseen'     => $unseen,
         ];
     }
 
     /** مشروعٌ منتَجُه تطبيقٌ ولا ملفَّ تطبيقٍ له — فلا نسخةَ ولا تقييمَ يُتابَع */
     protected static function appless($user, $appProj): array
     {
-        if (! ($pq = hub_read('projects', $user))) return [];
+        // القائمةُ هي أصحابُ الرابط: من حُجب عنه الرابطُ لا يُقال له من يملكه
+        if (! ($pq = hub_read('projects', $user)) || FieldMask::hidden('projects', ['prod', 'url'], $user)) return [];
 
         $withApp = $appProj->pluck('project_id')->filter()->unique()->all();
 
-        return hub_open_scope($pq)
+        return (FieldMask::hidden('projects', 'status', $user) ? $pq : hub_open_scope($pq))
             ->whereNotIn('id', $withApp ?: ['-'])
             ->where(fn ($w) => $w->whereNotNull('prod')->where('prod', '!=', '')
                 ->orWhere(fn ($x) => $x->whereNotNull('url')->where('url', '!=', '')))
             ->limit(20)->get(['id', 'name', 'prod', 'url'])
-            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'link' => $p->prod ?: $p->url])->all();
+            ->map(fn ($p) => ['id' => $p->id, 'name' => FieldMask::title('projects', $p, $user), 'link' => $p->prod ?: $p->url])->all();
     }
 
     /** خريطةٌ بسيطة: كل مشروعٍ وتطبيقاته */
@@ -169,7 +182,7 @@ class AppsProjects
             ->groupBy('project_id')
             ->map(fn ($g, $pid) => [
                 'id' => $pid, 'project' => $projNames[$pid] ?? 'مشروعٌ محذوف',
-                'apps' => $g->map(fn ($a) => ['id' => $a->id, 'name' => $a->name,
+                'apps' => $g->map(fn ($a) => ['id' => $a->id, 'name' => $appSeen[$a->id],
                     'platform' => $a->platform, 'status' => $a->status])->values()->all(),
             ])->sortByDesc(fn ($x) => count($x['apps']))->values()->all();
     }

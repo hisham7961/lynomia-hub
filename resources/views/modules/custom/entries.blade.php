@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- سطور القيد المزدوج — يتوقع $row (القيد). الإضافة والحذف على المسودة فقط --}}
 @php
     // ترتيبٌ حتميّ: created_at بدقّة الثانية يتساوى لسطرين أُضيفا معاً فتختلف
@@ -12,10 +13,12 @@
     $jlDebit = (float) $jlLines->sum('debit');
     $jlCredit = (float) $jlLines->sum('credit');
     $jlBalanced = $jlDebit > 0 && round($jlDebit, 3) === round($jlCredit, 3);
+    // والحالةُ المحجوبة لا تُستنتج من أزرارها: لا تحريرَ لقيدٍ لا يعرف القارئُ أمُرحَّلٌ هو
+    $jlNoSt = FieldMask::hidden('entries', 'state');
     $jlPosted = $row->state === 'مرحّل';
-    $jlCanE = hub_can(auth()->user(), 'entries', 'e');
+    $jlCanE = ! $jlNoSt && hub_can(auth()->user(), 'entries', 'e');
 @endphp
-<section class="wq-t"><h3>سطور القيد @if ($jlPosted)<span class="bdg ok">مُرحَّل ومقفل</span>@endif</h3>
+<section class="wq-t"><h3>سطور القيد @if ($jlNoSt)<small>حالة القيد {{ FieldMask::TEXT }}، فلا تحرير هنا</small>@elseif ($jlPosted)<span class="bdg ok">مُرحَّل ومقفل</span>@endif</h3>
     @if ($jlLines->isNotEmpty())
     <div class="wq-tee">
         <div><h4>مدين</h4><ul>@forelse ($jlLines->filter(fn ($l) => $l->debit > 0) as $l)<li><span>{{ $jlNames[$l->acc_id]->code ?? '' }} — {{ $jlNames[$l->acc_id]->name ?? '؟' }}@if ($l->memo)<small>{{ $l->memo }}</small>@endif</span><b class="mono">{{ number_format($l->debit, 3) }}</b>@if (! $jlPosted && $jlCanE)<form method="POST" action="{{ route('entries.line.drop', [$row->id, $l->id]) }}">@csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف السطر">حذف</button></form>@endif</li>@empty<li class="z">—</li>@endforelse</ul></div>

@@ -1,5 +1,7 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- المراقبة الحيّة لسيرفر أو موقع — يتوقع: $module $row --}}
 @php
+    $mBlind = FieldMask::hidden($module, ['monitorOn', 'monitorUrl', ...($module === 'websites' ? ['url'] : [])]);
     $mOn = (bool) ($row->monitor_on ?? false);
     $mUrl = \App\Support\Ops\Uptime::urlOf($module, $row);
     $up = hub_uptime($module, $row->id, 30);
@@ -9,7 +11,7 @@
     <h3 class="cardtitle">📡 المراقبة الحيّة
         @if ($up['live'] === true)<span class="bdg ok">يعمل الآن</span>
         @elseif ($up['live'] === false)<span class="bdg bad">لا يستجيب</span>
-        @else<span class="bdg wn">غير مراقب</span>@endif
+        @elseif (! $mBlind)<span class="bdg wn">غير مراقب</span>@endif
     </h3>
 
     @if ($up['checks'])
@@ -41,7 +43,9 @@
     @endif
 
     <div class="sub" style="line-height:2;margin-top:8px">
-        @if (! $mUrl)
+        @if ($mBlind)
+            إعداد المراقبة {{ FieldMask::TEXT }}.
+        @elseif (! $mUrl)
             <b>غير مراقب</b> — لا رابط فحص. ضع رابطاً عاماً يردّ ٢٠٠ (نقطة
             <span class="mono ltr">/health</span> مثلاً) في حقل «رابط الفحص»، وفعّل «المراقبة الحيّة»،
             فيفحصه النظام كل ٥ دقائق ويبني منه توافراً حقيقياً.

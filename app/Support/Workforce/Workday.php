@@ -510,7 +510,25 @@ class Workday
 
         $n['hours'] = round($n['hours'], 1);
 
-        return ['rows' => $rows, 'n' => $n, 'date' => $today, 'roll' => $roll];
+        // والعرضُ بلا ما حُجب عن القارئ (والخبيئةُ بمفتاحه ودوره): يومُ كلِّ موظّف، ونداؤه، وعدّاداتُه
+        $mask = new DayMask();
+        $noBlock = \App\Support\Platform\Modules\FieldMask::hidden('updates', ['problems', 'workDate']);
+        foreach (['in' => 'came', 'none' => 'came', 'noreport' => 'verdict', 'pending' => 'verdict', 'missing' => 'verdict', 'absence_report' => 'verdict',
+            'leave' => 'leave', 'field' => 'status', 'absent' => 'away', 'late' => 'late', 'hours' => 'work', 'reported' => 'report'] as $k => $part) {
+            if ($mask->hides($part)) $n[$k] = null;
+        }
+        if ($noBlock) $n['blockers'] = null;
+        foreach ($rows as &$row) {
+            $c = $row['comp'] = $mask->cell($row['comp']);
+            $row = ['att' => $c['attendance'], 'blockers' => $noBlock ? 0 : $row['blockers'],
+                'night' => isset($c['hid']['came']) ? null : $row['night'],
+                'entries' => isset($c['hid']['report']) ? 0 : $row['entries'], 'hours' => isset($c['hid']['work']) ? 0.0 : $row['hours'],
+                'projects' => isset($c['hid']['projects']) ? [] : $row['projects']] + $row;
+        }
+        unset($row);
+        \App\Support\Platform\Modules\FieldMask::rows('hr', $emps);
+
+        return ['rows' => $rows, 'n' => $n, 'date' => $today, 'roll' => $mask->roll($roll)];
     }
 
     /** بطاقةُ الموظف الذاتية (ودجة الرئيسية): حالُ يومي وبنودُه */

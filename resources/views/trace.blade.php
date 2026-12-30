@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'خيط التتبع')
 @section('content')
 <div class="hero">
@@ -12,9 +13,11 @@
     // الخيط لا يقفز مرحلة — فالفراغ الوحيد الممكن هو انقطاعه عند طرفيه
     $spineKeys = ['requests', 'feats', 'tasks', 'changes', 'deploys'];
     $has = array_map(fn ($k) => $cols[$k] && $cols[$k]['rows']->count(), array_combine($spineKeys, $spineKeys));
-    $upBreak   = ! $has['requests'] && ($has['feats'] || $has['tasks'] || $has['changes'] || $has['deploys']);
-    $downBreak = ! $has['deploys'] && ($has['requests'] || $has['feats'] || $has['tasks'] || $has['changes']);
+    $cutOff    = collect($cols)->contains(fn ($c) => $c && $c['cut']);
+    $upBreak   = ! $has['requests'] && ! ($cols['requests']['cut'] ?? false) && ($has['feats'] || $has['tasks'] || $has['changes'] || $has['deploys']);
+    $downBreak = ! $has['deploys'] && ! ($cols['deploys']['cut'] ?? false) && ($has['requests'] || $has['feats'] || $has['tasks'] || $has['changes']);
 @endphp
+@if ($cutOff)<div class="flash" style="margin-bottom:12px">🔒 الخيط يقف عند رابطٍ محجوب عن دورك، وما بعده لا يُعرض.</div>@endif
 @if ($upBreak || $downBreak)
     <div class="flash wn" style="margin-bottom:12px">
         @if ($upBreak)⚠️ الخيط <b>لا يصل لطلب أصلي</b> — لا نعرف لماذا وُلد هذا العمل. اربط المتطلب بطلبه من حقل «خيط التتبع».<br>@endif
@@ -34,13 +37,13 @@
                 @forelse ($c['rows'] as $r)
                     @php $sc = $c['def']['status'] ?? null; @endphp
                     <li class="{{ $r->id === $id ? 'me' : '' }}" @if ($r->id === $id) aria-current="true" @endif>
-                        <a href="{{ route('m.show', [$st, $r->id]) }}">{{ \Illuminate\Support\Str::limit((string) ($r->{$c['display']} ?? $r->id), 60) }}</a>
+                        <a href="{{ route('m.show', [$st, $r->id]) }}">{{ \Illuminate\Support\Str::limit(FieldMask::title($st, $r) ?: $r->id, 60) }}</a>
                         <span>@if ($sc && $r->{$sc})<b>{{ $r->{$sc} }}</b>@endif
                             @if ($st === 'feats' && isset($r->test) && $r->test)<b class="bdg {{ $r->test === 'نجح' ? 'ok' : ($r->test === 'فشل' ? 'bad' : '') }}">اختبار: {{ $r->test }}</b>@endif
                             <time class="mono">{{ optional($r->created_at)->format('m-d') }}</time></span>
                     </li>
                 @empty
-                    <li class="nil">لا سجلات في هذه المرحلة</li>
+                    <li class="nil">{{ $c['cut'] ? 'الرابط إليها محجوب عن دورك' : 'لا سجلات في هذه المرحلة' }}</li>
                 @endforelse
                 </ul>
                 <a class="btn ghost xs" href="{{ route('m.index', $st) }}">فتح الوحدة</a>

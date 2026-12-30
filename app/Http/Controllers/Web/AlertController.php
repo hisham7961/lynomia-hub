@@ -32,6 +32,6 @@ class AlertController extends Controller
         $week = $items->filter(fn ($i) => $i['days'] >= 0 && $i['days'] <= 7);
         $month = $items->filter(fn ($i) => $i['days'] > 7);
 
-        return view('alerts.index', compact('late', 'week', 'month'));
+        return view('alerts.index', compact('late', 'week', 'month') + ['withheld' => \App\Support\Insights\ExpiryRadar::withheld()]);
     }
 }

@@ -1048,12 +1048,10 @@ if (! function_exists('hub_ref_options_scoped')) {
         if ($ref === 'projects' && hub_scoped($user)) {
             $opts = array_intersect_key($opts, array_flip(array_map('strval', $user->visibleProjectIds())));
         }
-        if (($cids = hub_company_ids($user)) !== null && ($ccol = hub_company_col($ref))) {
-            $q = \Illuminate\Support\Facades\DB::table(hub_ref_table($ref));
-            hub_company_null_is_unowned($ref)
-                ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                : $q->whereIn($ccol, $cids);
-            $allowed = $q->pluck('id')->map(fn ($v) => (string) $v)->all();
+        // بعمود الشركة، أو بشركة الأب لما لا عمودَ له (`hub_tenancy.via`): كانت أسماءُ أفكار شركةٍ أخرى وخططها وحوادثها تظهر للمعزول
+        if (($cids = hub_company_ids($user)) !== null && (hub_company_col($ref) || hub_company_via($ref))) {
+            $allowed = \App\Support\Platform\Modules\ModuleTenancy::within(\Illuminate\Support\Facades\DB::table(hub_ref_table($ref)), $ref, $cids)
+                ->pluck('id')->map(fn ($v) => (string) $v)->all();
             $opts = array_intersect_key($opts, array_flip($allowed));
         }
         if (($kids = hub_client_ids($user)) !== null && ($kcol = hub_client_col($ref))) {
@@ -2619,7 +2617,7 @@ if (! function_exists('hub_okr_progress')) {
             }
         }
 
-        return $out;
+        return \App\Support\Insights\OkrCentre::masked($out);
     }
 }
 
@@ -3113,50 +3111,10 @@ if (! function_exists('hub_project_health')) {
 }
 
 if (! function_exists('hub_project_health_for')) {
-    /**
-     * **صحّةُ المشروعِ بعينِ قارئِها** (Permissions 360 · 07.5): عاملُ «الالتزام
-     * بالميزانيّة» (نسبةُ الاستهلاكِ في note ودرجتُه) مُشتقٌّ من حقلِ الميزانيّةِ الذي
-     * قد يحجبه fieldsec/قواعدُ الدور — فمن حُجبت عنه الميزانيّةُ يُسقَط عاملُها
-     * ويُعاد تطبيعُ الدرجةِ على بقيّةِ الأوزان. الترشيحُ **عند العرض** لا في
-     * الخبيئة (health:{id} تبقى عامّةً واحدةً — لا تفرُّعَ خبيئةٍ بالمستخدم).
-     */
+    /** **صحّةُ المشروعِ بعينِ قارئِها** — غلافٌ، والمنطقُ في `ProjectEconomics::healthFor` */
     function hub_project_health_for($user, string $projectId, bool $fresh = false): array
     {
-        $h = hub_project_health($projectId, $fresh);
-        if (! $h || hub_field_mode($user, 'projects', 'budget') !== 'hide') return $h;
-
-        $f = array_values(array_filter($h['factors'] ?? [],
-            fn ($x) => ($x['k'] ?? '') !== 'الالتزام بالميزانية'));
-        $wsum = array_sum(array_map(fn ($x) => (int) $x['w'], $f)) ?: 1;
-        $score = (int) round(array_sum(array_map(fn ($x) => $x['s'] * $x['w'], $f)) / $wsum);
-
-        // الأوزانُ المعروضةُ تجمع 100 (الجولة 1 · F12): بعد إسقاط عاملٍ كانت
-        // البطاقة تعرض أوزاناً مجموعُها 80 فيَحار القارئ أين ذهب الخُمس.
-        $shown = array_map(function ($x) use ($wsum) {
-            $x['w'] = (int) $x['w'] > 0 ? (int) round($x['w'] * 100 / $wsum) : 0;
-            return $x;
-        }, $f);
-        $wshown = array_sum(array_column($shown, 'w'));
-        foreach ($shown as $i => $x) {
-            if ($x['w'] > 0) { $shown[$i]['w'] += 100 - $wshown; break; }   // فتاتُ التقريب لأول عامل
-        }
-
-        /*
-         * لقبُ الأصل ونبرتُه يبقيان إن كانا حُكماً تشغيليّاً (متوقف) لا حساباً —
-         * **بمفتاحٍ بنيويٍّ لا بمطابقةِ نصّ**: صار للمتوقّفِ ثلاثةُ ألقاب (مرتَّب/
-         * بدأ يتراكم/متروك) فمطابقةُ واحدٍ منها كانت تُسقط السقفَ عن الاثنين
-         * الآخرَين — أي تُعيد للمتعفّنِ درجتَه الكاملة. و`?? str_starts_with`
-         * يحفظ خبيئةً كُتبت بالشكلِ السابقِ حتى تنتهي مهلتُها.
-         */
-        $paused = (bool) ($h['paused'] ?? str_starts_with((string) ($h['label'] ?? ''), 'متوقف'));
-        if ($paused) $score = min($score, (int) ($h['cap'] ?? 60));
-
-        return ['score' => $score, 'factors' => $shown,
-                'paused' => $paused, 'cap' => $h['cap'] ?? null,
-                'tone' => $paused ? ($h['tone'] ?? 'wn')
-                    : ($score >= 80 ? 'ok' : ($score >= 55 ? 'wn' : 'bad')),
-                'label' => $paused ? ($h['label'] ?? 'متوقف — بانتظار قرار')
-                    : ($score >= 80 ? 'سليم' : ($score >= 55 ? 'يحتاج انتباهاً' : 'متعثر'))];
+        return \App\Support\Insights\ProjectEconomics::healthFor($user, $projectId, $fresh);
     }
 }
 
@@ -3394,7 +3352,7 @@ if (! function_exists('hub_notification_text')) {
             return '🔒 إشعارٌ عن سجلٍّ في وحدةٍ لم تعد تملك رؤيتَها';
         }
 
-        return $text;
+        return \App\Support\Platform\Modules\FieldMask::note($module, is_array($n) ? ($n['kind'] ?? null) : ($n->kind ?? null), $text, $user);
     }
 }
 
@@ -3844,10 +3802,10 @@ if (! function_exists('hub_read')) {
 }
 
 if (! function_exists('hub_masked')) {
-    /** هل هذا الحقل محجوبٌ أو للقراءة فقط عن هذا القارئ؟ */
+    /** أمحجوبٌ هذا الحقلُ عن القارئ؟ و«القراءةُ فقط» ليست حجباً: صاحبُها يرى القيمةَ ولا يكتبها */
     function hub_masked(string $module, string $field, $user = null): bool
     {
-        return hub_field_mode($user ?? auth()->user(), $module, $field) !== '';
+        return \App\Support\Platform\Modules\FieldMask::hidden($module, $field, $user);
     }
 }
 
@@ -3921,6 +3879,8 @@ if (! function_exists('hub_related')) {
         $out = [];
         foreach (hub_children($module) as [$ck, $cf]) {
             if (! hub_can($u, $ck, 'v')) continue;
+            // والرابطُ المحجوبُ لا يُسرَد أبناؤه هنا: ظهورُهم تحت السجلّ هو قيمتُه
+            if (hub_field_mode($u, $ck, (string) $cf['key']) === 'hide') continue;
             $cd = hub_mod($ck);
             $cc = '\\App\\Models\\' . ($cd['model'] ?? '');
             if (! class_exists($cc)) continue;
@@ -4002,100 +3962,10 @@ if (! function_exists('hub_capacity')) {
 }
 
 if (! function_exists('hub_app_quality')) {
-    /**
-     * جودة البرمجيات لكل تطبيق — تجميع فوق ما يُسجَّل أصلاً:
-     * الأخطاء المفتوحة والحرجة وزمن حلها، نجاح الاختبارات من خطة العمل،
-     * الأعطال بعد النشر من سجل الحوادث، ومعدل التراجع من سجل النشر.
-     */
+    /** غلافٌ — المنطقُ في `AppQuality::perApp` (docs/REORG_PLAN.md §R5) */
     function hub_app_quality(bool $fresh = false, ?string $projectId = null): array
     {
-        // صلاحية الوحدة أولاً: hub_scope يُنطّق بالمشاريع ولا يقرأ مصفوفة
-        // الصلاحيات، فمن يحمل عَلَم «المتابعة» بلا صلاحية رؤية التطبيقات كان
-        // يرى أسماءها وأرقامها كاملةً في هذه اللوحة.
-        $u = auth()->user();
-        if ($u && ! hub_can($u, 'apps', 'v')) return [];
-
-        // ومفتاحٌ عامّ فوق استعلامٍ مُنطَّق بـhub_scope كان يُقدّم أرقام مستخدمٍ
-        // لآخر. المفتاح يفصل بالدور، وبالمستخدم نفسه حين يكون نطاقه مقيّداً.
-        $key = 'quality:apps:' . (hub_scoped($u) || hub_company_ids($u) !== null
-            ? 'u:' . ($u?->id ?? '0') : 'r:' . ($u?->role_id ?? '0')) . hub_lens_key($projectId);
-        if ($fresh) \Illuminate\Support\Facades\Cache::forget($key);
-
-        return \Illuminate\Support\Facades\Cache::remember($key, 300, function () use ($projectId) {
-            $DB = \Illuminate\Support\Facades\DB::class;
-            $closed = hub_closed_states();
-            // الترشيح **داخل** الاستعلام قبل القصّ: ترشيحٌ بعده يُخفي تطبيقات
-            // المشروع الواقعة خارج أول ٨٠ اسماً أبجدياً بلا أثر
-            $apps = hub_scope(\Illuminate\Support\Facades\DB::table('applications')->whereNull('deleted_at'), 'apps')
-                ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
-                ->orderBy('name')->limit(80)->get(['id', 'name', 'ver', 'status', 'project_id',
-                    'downloads', 'rating', 'reviews', 'auto_store']);
-            if ($apps->isEmpty()) return [];
-
-            $ids = $apps->pluck('id')->all();
-            $pids = $apps->pluck('project_id')->filter()->all();
-
-            $iss = \Illuminate\Support\Facades\DB::table('issues')->whereNull('deleted_at')
-                ->whereIn('app_id', $ids)->get(['app_id', 'severity', 'status', 'found', 'closed']);
-
-            // الحوادث ٩٠ يوماً: عدّها ومتوسط زمن تعافيها (MTTR) — كان زمن التعطل
-            // المسجَّل لا يُحوَّل إلى مؤشرٍ واحد رغم توفره في كل حادثة
-            $inc = \Illuminate\Support\Facades\Schema::hasTable('incidents')
-                ? \Illuminate\Support\Facades\DB::table('incidents')->whereNull('deleted_at')
-                    ->whereIn('app_id', $ids)->where('created_at', '>=', now()->subDays(90))
-                    ->selectRaw('app_id, COUNT(*) n, AVG(downtime_min) mttr')
-                    ->groupBy('app_id')->get()->keyBy('app_id')
-                : collect();
-
-            $dep = \Illuminate\Support\Facades\Schema::hasTable('deployments')
-                ? \Illuminate\Support\Facades\DB::table('deployments')->whereNull('deleted_at')
-                    ->whereIn('app_id', $ids)->get(['app_id', 'status', 'deployed_at'])
-                : collect();
-
-            $feats = $pids ? \Illuminate\Support\Facades\DB::table('plan_items')->whereNull('deleted_at')
-                ->whereIn('project_id', $pids)->whereNotNull('test')->where('test', '!=', '')
-                ->get(['project_id', 'test']) : collect();
-
-            // كل سلاسل المتاجر باستعلامٍ واحد بدل ~١٠ لكل تطبيق
-            $preMetrics = hub_metric_bulk_series('apps', $ids, ['downloads', 'rating', 'reviews'], 30);
-
-            $out = [];
-            foreach ($apps as $a) {
-                $mine = $iss->where('app_id', $a->id);
-                $open = $mine->filter(fn ($i) => ! in_array((string) $i->status, $closed, true));
-
-                // متوسط زمن الحل بالأيام للأخطاء المغلقة بتاريخين
-                $days = $mine->filter(fn ($i) => $i->found && $i->closed && (string) $i->closed >= (string) $i->found)
-                    ->map(fn ($i) => \Illuminate\Support\Carbon::parse($i->found)
-                        ->diffInDays(\Illuminate\Support\Carbon::parse($i->closed)));
-
-                $ft = $a->project_id ? $feats->where('project_id', $a->project_id) : collect();
-                $pass = $ft->filter(fn ($f) => in_array((string) $f->test, ['نجح', 'ناجح', 'مرّ'], true))->count();
-
-                $dp = $dep->where('app_id', $a->id);
-                $rolled = $dp->filter(fn ($d) => in_array((string) $d->status, ['متراجع عنه', 'فشل'], true))->count();
-
-                $out[] = [
-                    'id' => $a->id, 'name' => $a->name, 'ver' => $a->ver, 'status' => $a->status,
-                    'openBugs' => $open->count(),
-                    'critBugs' => $open->filter(fn ($i) => in_array((string) $i->severity, ['حرجة', 'حرج', 'عالية'], true))->count(),
-                    'fixDays'  => $days->count() ? round($days->avg(), 1) : null,
-                    'tested'   => $ft->count(),
-                    'passRate' => $ft->count() ? (int) round($pass / $ft->count() * 100) : null,
-                    'incidents' => (int) ($inc[$a->id]->n ?? 0),
-                    'mttr' => isset($inc[$a->id]->mttr) && $inc[$a->id]->mttr !== null
-                        ? (int) round((float) $inc[$a->id]->mttr) : null,
-                    'deploys'  => $dp->count(),
-                    'rollback' => $dp->count() ? (int) round($rolled / $dp->count() * 100) : null,
-                    'lastDeploy' => $dp->max('deployed_at'),
-                    // واقع المتاجر: جودةٌ داخلية بلا تحميلٍ ولا تقييمٍ نصفُ صورة.
-                    // السلاسل مُجهَّزة دفعةً واحدة أعلاه — لا استعلام لكل صف.
-                    'store' => hub_app_store($a, 30, $preMetrics[$a->id] ?? []),
-                ];
-            }
-
-            return $out;
-        });
+        return \App\Support\Apps\AppQuality::perApp($fresh, $projectId);
     }
 }
 
@@ -4258,76 +4128,10 @@ if (! function_exists('hub_recommendations')) {
 }
 
 if (! function_exists('hub_supplier_scores')) {
-    /**
-     * بطاقة أداء الموردين من سجل المشتريات الفعلي: عدد الأوامر، الإنفاق،
-     * نسبة الالتزام بالمواعيد (الأوامر المستلمة التي بلغت حالتها في موعدها أو قبله)،
-     * المرتجعات والإلغاءات، الأوامر المفتوحة، وغير المسدَّد — مع التقييم اليدوي للجودة.
-     *
-     * ملاحظة صدق: «التسليم في الموعد» يقارن تاريخ آخر تحديث للأمر المستلم بموعد
-     * تسليمه المتوقع (لا يوجد عمود تاريخ استلام صريح) — فهو تقدير معقول لا قياس دقيق.
-     */
+    /** غلافٌ — المنطقُ في `SupplierScores::all` (docs/REORG_PLAN.md §R5) */
     function hub_supplier_scores(bool $fresh = false): array
     {
-        if ($fresh) \Illuminate\Support\Facades\Cache::forget('sup:scores');
-
-        return \Illuminate\Support\Facades\Cache::remember('sup:scores', 300, function () {
-            $db = \Illuminate\Support\Facades\DB::class;
-            $suppliers = $db::table('suppliers')->whereNull('deleted_at')->get();
-            $rows = [];
-
-            foreach ($suppliers as $s) {
-                $po = $db::table('purchases')->whereNull('deleted_at')->where('supplier_id', $s->id)->get();
-
-                $orders = $po->count();
-                $spend = (float) $po->sum('amount');
-                $received = $po->where('status', 'مستلم');
-                // المرتجعات مسؤولية المورد؛ الإلغاء غالباً قرارنا فلا يُحتسب ضده
-                $returned = $po->where('status', 'مرتجع')->count();
-                $cancelled = $po->where('status', 'ملغى')->count();
-                $open = $po->whereIn('status', ['معتمد', 'أُرسل للمورد', 'بانتظار الاعتماد'])->count();
-                $unpaid = $po->filter(fn ($p) => ! in_array($p->pay_state, ['مدفوع', 'مسدد'], true)
-                    && in_array($p->status, ['مستلم', 'أُرسل للمورد', 'معتمد'], true))->count();
-
-                // الالتزام بالموعد: تاريخ الاستلام الصريح (يُختم عند إجراء الاستلام) هو
-                // القياس — وآخر التحديث بديلٌ تقديري للأوامر السابقة لوجود العمود
-                $withDue = $received->filter(fn ($p) => filled($p->due));
-                $onTime = $withDue->filter(function ($p) {
-                    $recvAt = \Illuminate\Support\Carbon::parse($p->received_at ?? $p->updated_at)->startOfDay();
-                    return $recvAt->lte(\Illuminate\Support\Carbon::parse($p->due)->startOfDay());
-                })->count();
-                $onTimeRate = $withDue->count() ? (int) round($onTime / $withDue->count() * 100) : null;
-
-                // نجمات التقييم اليدوي: عدّ ⭐ في نص التقييم
-                $stars = substr_count((string) $s->rating, '⭐') ?: null;
-
-                // قاعدة نسبة المرتجعات: الأوامر **المسلَّمة فعلاً** (مستلمة + مرتجعة) لا كل
-                // الأوامر بما فيها المسودّات — ولا درجة لمن لم يُسلَّم منه شيء بعد
-                $delivered = $received->count() + $returned;
-                $rows[] = [
-                    'id' => $s->id, 'name' => $s->name, 'cat' => $s->cat, 'stars' => $stars,
-                    'ratingLabel' => (string) $s->rating,
-                    'orders' => $orders, 'spend' => $spend,
-                    'received' => $received->count(), 'returned' => $returned, 'cancelled' => $cancelled,
-                    'open' => $open, 'unpaid' => $unpaid, 'delivered' => $delivered,
-                    'onTimeRate' => $onTimeRate, 'onTimeBase' => $withDue->count(),
-                    'score' => hub_supplier_score_calc($onTimeRate, $delivered, $returned),
-                ];
-            }
-
-            // الأكثر إنفاقاً أولاً (حيث القرار أهم)
-            usort($rows, fn ($a, $b) => $b['spend'] <=> $a['spend']);
-
-            return [
-                'rows' => $rows,
-                'totals' => [
-                    'suppliers' => count($rows),
-                    'spend' => round((float) array_sum(array_column($rows, 'spend')), 2),
-                    'atRisk' => count(array_filter($rows, fn ($r) => $r['score'] !== null && $r['score'] < 50)),
-                    // بلا درجة = لا تسليم بعد (سواء بلا أوامر أو أوامر مفتوحة/مسودّات فقط)
-                    'noHistory' => count(array_filter($rows, fn ($r) => $r['score'] === null)),
-                ],
-            ];
-        });
+        return \App\Support\Insights\SupplierScores::all($fresh);
     }
 }
 
@@ -4614,14 +4418,17 @@ if (! function_exists('hub_social_engagement')) {
     function hub_social_engagement($post): array
     {
         $n = fn ($v) => (float) ($v ?? 0);
-        $inter = $n($post->likes) + $n($post->comments2) + $n($post->shares) + $n($post->saves);
+        // المجموعُ الناقصُ جزءاً محجوباً رقمٌ لا يعني شيئاً: يُحجب كلُّه، ومعه المعدّلُ والكلفة
+        $hid = fn (string|array $k) => \App\Support\Platform\Modules\FieldMask::hidden('posts', $k);
+        $inter = $hid(['likes', 'comments2', 'shares', 'saves']) ? null
+            : $n($post->likes) + $n($post->comments2) + $n($post->shares) + $n($post->saves);
 
         $base = null;
         $label = '';
         foreach ([['reach', 'الوصول'], ['impr', 'الظهور'], ['views', 'المشاهدات']] as [$c, $l]) {
-            if ($n($post->{$c}) > 0) { $base = $n($post->{$c}); $label = $l; break; }
+            if (! $hid($c) && $n($post->{$c}) > 0) { $base = $n($post->{$c}); $label = $l; break; }
         }
-        if ($base === null && ($post->social_id ?? null)) {
+        if ($base === null && ($post->social_id ?? null) && ! $hid('socialId') && ! \App\Support\Platform\Modules\FieldMask::hidden('social', 'followers')) {
             $f = \Illuminate\Support\Facades\DB::table('social_accounts')
                 ->where('id', $post->social_id)->value('followers');
             if ((float) $f > 0) { $base = (float) $f; $label = 'المتابعون'; }
@@ -4631,10 +4438,11 @@ if (! function_exists('hub_social_engagement')) {
             'interactions' => $inter,
             'base' => $base,
             'baseLabel' => $label,
-            'rate' => $base ? round($inter * 100 / $base, 2) : null,
-            'clicks' => $n($post->clicks),
-            'spend' => $n($post->spend),
-            'cpe' => ($n($post->spend) > 0 && $inter > 0) ? round($n($post->spend) / $inter, 3) : null,
+            'rate' => $base && $inter !== null ? round($inter * 100 / $base, 2) : null,
+            'clicks' => $hid('clicks') ? null : $n($post->clicks),
+            'spend' => $hid('spend') ? null : $n($post->spend),
+            'cpe' => (! $hid('spend') && $n($post->spend) > 0 && $inter > 0) ? round($n($post->spend) / $inter, 3) : null,
+            'hidden' => $inter === null,
         ];
     }
 }
@@ -4681,35 +4489,43 @@ if (! function_exists('hub_social_stats')) {
             ? hub_scope(\App\Models\SocialPost::query(), 'posts')->whereNull('deleted_at')->get()
             : collect();
 
+        // ما حُجب من الحساب أو المنشور يُحجب هنا مجموعُه وترتيبُه ومنحناه (`seen` للعرض)
+        $mask = \App\Support\Platform\Modules\FieldMask::class;
+        $seen = ['followers' => ! $mask::hidden('social', 'followers'), 'goal' => ! $mask::hidden('social', ['followers', 'goal']),
+            'inter' => ! $mask::hidden('posts', ['likes', 'comments2', 'shares', 'saves']), 'reach' => ! $mask::hidden('posts', 'reach'),
+            'pubAt' => ! $mask::hidden('posts', 'pubAt'), 'type' => ! $mask::hidden('posts', 'type'), 'link' => ! $mask::hidden('posts', 'socialId'),
+            'pub' => ! $mask::hidden('posts', 'status')];   // أيُّها «منشور»؟
+        $accounts = $mask::rows('social', $accounts);
+
         // ── الحسابات: المتابعون الآن ونموّهم من السلسلة ──
-        $rows = $accounts->map(function ($a) use ($days, $posts) {
-            $g = hub_metric_growth('social', $a->id, 'followers', $days);
-            $series = hub_metric_series('social', $a->id, 'followers', $days);
-            $mine = $posts->where('social_id', $a->id);
+        $rows = $accounts->map(function ($a) use ($days, $posts, $seen) {
+            $series = $seen['followers'] ? hub_metric_series('social', $a->id, 'followers', $days) : [];
+            $g = $seen['followers'] ? hub_metric_growth('social', $a->id, 'followers', $days) : hub_metric_growth_of([], $days);
+            $mine = $seen['link'] ? $posts->where('social_id', $a->id) : collect();
             $rates = $mine->map(fn ($p) => hub_social_engagement($p)['rate'])->filter(fn ($r) => $r !== null);
 
             return [
                 'id' => $a->id, 'platform' => $a->platform, 'handle' => $a->handle,
                 'url' => $a->url, 'status' => $a->status,
-                'followers' => hub_metric_latest('social', $a->id, 'followers') ?? (float) ($a->followers ?? 0),
-                'goal' => (float) ($a->goal ?? 0),
+                'followers' => $seen['followers'] ? (hub_metric_latest('social', $a->id, 'followers') ?? (float) ($a->followers ?? 0)) : null,
+                'goal' => $seen['goal'] ? (float) ($a->goal ?? 0) : null,
                 'growth' => $g, 'spark' => hub_metric_spark($series),
                 'posts' => $mine->count(),
                 'published' => $mine->where('status', 'منشور')->count(),
                 'rate' => $rates->count() ? round($rates->avg(), 2) : null,
                 'feed' => hub_social_feed_state('social', $a->id),
             ];
-        })->sortByDesc('followers')->values()->all();
+        })->pipe(fn ($c) => $seen['followers'] ? $c->sortByDesc('followers') : $c->sortBy('handle'))->values()->all();
 
         // ── المنشورات: التفاعل محسوباً ──
         $pub = $posts->where('status', 'منشور');
-        $scored = $pub->map(function ($p) use ($accounts) {
+        $scored = $pub->map(function ($p) use ($accounts, $seen) {
             $e = hub_social_engagement($p);
 
-            return ['id' => $p->id, 'title' => $p->title, 'type' => $p->type, 'pub_at' => $p->pub_at,
-                    'account' => $accounts->firstWhere('id', $p->social_id)?->handle,
-                    'reach' => (float) ($p->reach ?? 0)] + $e;
-        })->sortByDesc('interactions')->values();
+            return ['id' => $p->id, 'title' => $p->title, 'type' => $seen['type'] ? $p->type : null, 'pub_at' => $seen['pubAt'] ? $p->pub_at : null,
+                    'account' => $seen['link'] ? $accounts->firstWhere('id', $p->social_id)?->handle : null,
+                    'reach' => $seen['reach'] ? (float) ($p->reach ?? 0) : null] + $e;
+        })->pipe(fn ($c) => $seen['inter'] && $seen['pub'] ? $c->sortByDesc('interactions') : collect())->values();
 
         // ── أداء أنواع المحتوى: أين يستحق الجهد ──
         $byType = $scored->filter(fn ($p) => $p['type'])->groupBy('type')
@@ -4724,26 +4540,27 @@ if (! function_exists('hub_social_stats')) {
             ->map(fn ($g, $h) => ['hour' => (int) $h, 'n' => $g->count(), 'inter' => round($g->avg('interactions'))])
             ->sortByDesc('inter')->values()->all();
 
-        $recent = $pub->filter(fn ($p) => $p->pub_at && $p->pub_at->gte(now()->subDays($days)));
+        $recent = $pub->filter(fn ($p) => $seen['pub'] && $seen['pubAt'] && $p->pub_at && $p->pub_at->gte(now()->subDays($days)));
         $rates = $scored->pluck('rate')->filter(fn ($r) => $r !== null);
         $totalNow = collect($rows)->sum('followers');
         $delta = collect($rows)->sum(fn ($r) => $r['growth']['delta'] ?? 0);
 
         return [
             'days' => $days,
+            'seen' => $seen,
             'accounts' => $rows,
             'top' => $scored->take(8)->all(),
             'byType' => $byType,
             'byHour' => array_slice($byHour, 0, 6),
             'kpi' => [
                 'accounts' => count($rows),
-                'followers' => $totalNow,
-                'delta' => $delta,
-                'pct' => ($totalNow - $delta) > 0 ? round($delta * 100 / ($totalNow - $delta), 1) : null,
-                'posts' => $recent->count(),
-                'reach' => (float) $recent->sum('reach'),
+                'followers' => $seen['followers'] ? $totalNow : null,
+                'delta' => $seen['followers'] ? $delta : null,
+                'pct' => $seen['followers'] && ($totalNow - $delta) > 0 ? round($delta * 100 / ($totalNow - $delta), 1) : null,
+                'posts' => $seen['pubAt'] && $seen['pub'] ? $recent->count() : null,
+                'reach' => $seen['pubAt'] && $seen['pub'] && $seen['reach'] ? (float) $recent->sum('reach') : null,
                 'rate' => $rates->count() ? round($rates->avg(), 2) : null,
-                'spend' => (float) $pub->sum('spend'),
+                'spend' => $mask::hidden('posts', ['spend', 'status']) ? 0.0 : (float) $pub->sum('spend'),
                 'unlinked' => collect($rows)->where('feed.mode', 'none')->count(),
                 'stalled' => collect($rows)->where('feed.mode', 'stale')->count(),
             ],
@@ -4760,12 +4577,14 @@ if (! function_exists('hub_app_store')) {
     {
         // $pre: سلاسل مُجهَّزة من hub_metric_bulk_series — في القوائم يُمرَّر
         // فتُحسب البطاقة **بلا استعلامٍ واحد** بدل ~١٠ لكل صف.
-        $ser = fn (string $m) => $pre !== null
+        // والقياسُ نسخةٌ من حقله: ما حُجب في التطبيق (`downloads`, `rating`, `reviews`) لا سلسلةَ له هنا
+        $hid = array_map(fn ($m) => \App\Support\Platform\Modules\FieldMask::hidden('apps', $m), ['downloads' => 'downloads', 'rating' => 'rating', 'reviews' => 'reviews']);
+        $ser = fn (string $m) => $hid[$m] ? [] : ($pre !== null
             ? ($pre[$m] ?? [])
-            : hub_metric_series('apps', $app->id, $m, $days);
+            : hub_metric_series('apps', $app->id, $m, $days));
 
         $last = fn (string $m) => ($x = $ser($m)) ? (float) end($x)['value'] : null;
-        $now = fn (string $m, $col) => $last($m) ?? (($app->{$col} ?? null) !== null ? (float) $app->{$col} : null);
+        $now = fn (string $m, $col) => $hid[$m] ? null : $last($m) ?? (($app->{$col} ?? null) !== null ? (float) $app->{$col} : null);
 
         $dl = $now('downloads', 'downloads');
         $rt = $now('rating', 'rating');
@@ -4787,6 +4606,7 @@ if (! function_exists('hub_app_store')) {
             // تقييمٌ دون ٣٫٥ في المتاجر يخنق التحميل — يُلوَّن لا يُدفَن في خانة
             'ratingTone' => $rt === null ? '' : ($rt >= 4.3 ? 'ok' : ($rt >= 3.5 ? 'wn' : 'bad')),
             'has' => $dl !== null || $rt !== null || $rv !== null,
+            'hidden' => $hid,
         ];
     }
 }
@@ -5207,9 +5027,10 @@ if (! function_exists('hub_okr_board')) {
     function hub_okr_board($user = null): array
     {
         $user = $user ?? auth()->user();
+        $hid = \App\Support\Insights\OkrCentre::hides($user);   // والترتيبُ بمحجوبٍ يكشفه
         $objs = hub_scope(\App\Models\Objective::query(), 'okrs')->whereNull('deleted_at')
-            ->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END")
-            ->orderBy('due')->limit(120)->get();
+            ->when(! $hid['status'], fn ($q) => $q->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END"))
+            ->when($hid['due'], fn ($q) => $q->orderBy('title')->orderBy('id'), fn ($q) => $q->orderBy('due'))->limit(120)->get();
 
         $rows = [];
         foreach ($objs as $o) {
@@ -5222,11 +5043,12 @@ if (! function_exists('hub_okr_board')) {
         return [
             'rows' => $rows,
             'n' => count($rows),
-            'measured' => count($measured),
-            'unmeasured' => count($rows) - count($measured),
+            'hid' => $hid,
+            'measured' => $hid['pct'] ? null : count($measured),
+            'unmeasured' => $hid['pct'] ? null : count($rows) - count($measured),
             'avg' => $measured ? (int) round(array_sum(array_map(fn ($r) => $r['p']['pct'], $measured)) / count($measured)) : null,
-            'behind' => count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متأخر')),
-            'ahead' => count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متقدّم')),
+            'behind' => $hid['pct'] || $hid['pace'] ? null : count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متأخر')),
+            'ahead' => $hid['pct'] || $hid['pace'] ? null : count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متقدّم')),
             'auto' => count(array_filter($rows, fn ($r) => collect($r['p']['krs'] ?? [])->contains('auto', true))),
         ];
     }
@@ -5503,36 +5325,10 @@ if (! function_exists('hub_feed_state_of')) {
 // ─────────────────────────────────────────────────────────────────────────
 
 if (! function_exists('hub_lens_path')) {
-    /**
-     * كيف يُوصَل من وحدةٍ إلى مشروعها: مباشرةً بعمود، أو بقفزةٍ واحدة، أو لا طريق.
-     * ٦٤ وحدة من ٧٣ مباشرة، واثنتان بقفزة، وسبعٌ لا علاقة لها بمشروع أصلاً —
-     * وهذه الأخيرة **تُقال صراحةً** بدل أن تعرض كل شيء وكأن المُرشِّح طُبّق.
-     */
+    /** كيف يُوصَل من وحدةٍ إلى مشروعها — المنطقُ في `ProjectLens::path` */
     function hub_lens_path(string $module): array
     {
-        static $memo = [];
-        if (isset($memo[$module])) return $memo[$module];
-
-        $def = hub_mod($module);
-        $t = $def['table'] ?? null;
-        if (! $t || ! \Illuminate\Support\Facades\Schema::hasTable($t)) {
-            return $memo[$module] = ['mode' => 'none'];
-        }
-        if (\App\Support\Platform\SchemaCache::hasColumn($t, 'project_id')) {
-            return $memo[$module] = ['mode' => 'direct', 'col' => 'project_id'];
-        }
-
-        // قفزةٌ واحدة عبر مرجعٍ يحمل المشروع
-        foreach (['app_id' => 'applications', 'emp_id' => 'employees', 'client_id' => 'clients',
-                  'contract_id' => 'contracts', 'asset_id' => 'assets', 'objective_id' => 'objectives',
-                  'social_id' => 'social_accounts', 'policy_id' => 'policies'] as $c => $tt) {
-            if (\App\Support\Platform\SchemaCache::hasColumn($t, $c)
-                && \App\Support\Platform\SchemaCache::hasColumn($tt, 'project_id')) {
-                return $memo[$module] = ['mode' => 'via', 'col' => $c, 'table' => $tt];
-            }
-        }
-
-        return $memo[$module] = ['mode' => 'none'];
+        return \App\Support\Platform\Modules\ProjectLens::path($module);
     }
 }
 
@@ -5558,20 +5354,10 @@ if (! function_exists('hub_lens')) {
 }
 
 if (! function_exists('hub_lens_apply')) {
-    /** تطبيق العدسة على استعلام وحدةٍ ما — بلا عدسةٍ يعود الاستعلام كما هو */
+    /** تطبيق العدسة على استعلام وحدةٍ ما — المنطقُ في `ProjectLens::apply` */
     function hub_lens_apply($q, string $module, ?string $projectId)
     {
-        if (! $projectId) return $q;
-        $path = hub_lens_path($module);
-
-        if ($path['mode'] === 'direct') return $q->where($path['col'], $projectId);
-        if ($path['mode'] === 'via') {
-            return $q->whereIn($path['col'], function ($sub) use ($path, $projectId) {
-                $sub->select('id')->from($path['table'])->where('project_id', $projectId);
-            });
-        }
-
-        return $q;   // لا طريق — المسؤولية على الشاشة أن تقول ذلك لا أن تُخفي
+        return \App\Support\Platform\Modules\ProjectLens::apply($q, $module, $projectId);
     }
 }
 
@@ -5583,7 +5369,7 @@ if (! function_exists('hub_lens_projects')) {
 
         return hub_scope(\App\Models\Project::query(), 'projects', $user)
             ->whereNull('deleted_at')
-            ->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END")
+            ->when(! \App\Support\Platform\Modules\FieldMask::hidden('projects', 'status', $user), fn ($q) => $q->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END"))
             ->orderBy('name')->limit(300)->pluck('name', 'id')->all();
     }
 }

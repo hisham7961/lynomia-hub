@@ -154,6 +154,8 @@ class MonthlyAttendance
                 'present' => 'ok', 'leave' => 'ac', 'absent' => 'bad', 'unexcused' => 'bad',
                 default => '',
             },
+            // حالةُ الختم نفسِه ولو غلبته إجازةٌ في `label`: تُعرض لمن حُجبت عنه الإجازة (`DayMask::day`)
+            'physical' => $c['labels']['physical'] ?? null,
             'time_in' => $c['time_in'], 'time_out' => $c['time_out'],
             'hours' => (float) $c['hours'],
             // F11: دخولٌ بلا انصرافٍ في يومٍ ماضٍ — شذوذٌ يُوسَم، لا ساعاتٌ تُختلق

@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Models\Asset;
 use App\Models\PhoneNumber;
 use App\Models\Product;
@@ -237,7 +238,8 @@ class Identity
 
         $brand = trim((string) ($data['brand'] ?? ''));
         $model = trim((string) ($data['model'] ?? ''));
-        if ($brand !== '' && $model !== '') {
+        // «نفسُ العلامة والطراز» قولٌ عن حقلين: لا يُقال لمن حُجبا عنه
+        if ($brand !== '' && $model !== '' && ! FieldMask::hidden('products', ['brand', 'model'], $user)) {
             self::scopedProducts($user)->where('brand', $brand)->where('model', $model)
                 ->orderBy('id')->limit(3)->get()
                 ->each(fn ($p) => $out->push(['why' => 'نفس العلامة والطراز', 'id' => $p->id]));
@@ -251,10 +253,10 @@ class Identity
 
         // القراءةُ النهائية منطَّقة: مطابقةُ الباركود كانت تُعيد اسمَ منتجِ شركةٍ أخرى وكودَه
         $ids = $out->pluck('id')->unique()->values();
-        $rows = self::scopedProducts($user)->whereIn('id', $ids)->get()->keyBy('id');
+        $rows = FieldMask::rows('products', self::scopedProducts($user)->whereIn('id', $ids)->get(), $user)->keyBy('id');
 
         return $ids->map(fn ($id) => $rows->get($id))->filter()
-            ->map(fn ($p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name,
+            ->map(fn ($p) => ['id' => $p->id, 'code' => $p->code, 'name' => FieldMask::title('products', $p, $user),
                 'brand' => $p->brand, 'model' => $p->model,
                 'why' => $out->firstWhere('id', $p->id)['why']])
             ->values()->all();

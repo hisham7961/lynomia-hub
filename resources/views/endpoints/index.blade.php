@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'مركز النقاط الطرفية')
 @section('content')
 {{-- (Work OS · الطور J · WP-J.3 · §43/§63) أسطولُ أجهزة الشركة المسجَّلة بالتسجيل
@@ -40,8 +41,8 @@
 
 <ul class="tc-facts">
     <li><b>{{ $stats['total'] }}</b>أجهزة مسجَّلة</li>
-    <li class="t-ok"><b>{{ $stats['active'] }}</b>نشطة</li>
-    <li class="{{ $stats['silent'] ? 't-wn' : '' }}"><b>{{ $stats['silent'] }}</b>صامتة عن النبض (أكثر من {{ $intervalMin * 3 }} دقيقة)</li>
+    @if ($stats['active'] !== null)<li class="t-ok"><b>{{ $stats['active'] }}</b>نشطة</li>@endif
+    @if ($stats['silent'] !== null)<li class="{{ $stats['silent'] ? 't-wn' : '' }}"><b>{{ $stats['silent'] }}</b>صامتة عن النبض (أكثر من {{ $intervalMin * 3 }} دقيقة)</li>@endif
     <li><b>{{ $stats['events7'] }}</b>أحداث آخر ٧ أيام</li>
 </ul>
 
@@ -55,17 +56,17 @@
                 $p = is_array($d->posture) ? $d->posture : [];
                 $pOk = count(array_filter($p, fn ($v) => $v === 'active'));
                 $pNc = count(array_filter($p, fn ($v) => $v !== 'active' && $v !== 'inactive'));
-                [$stLabel, $stTone] = $epStatus[$d->status] ?? [$d->status, 'wn'];
+                [$stLabel, $stTone] = $stats['active'] === null ? ['الحالة محجوبة', ''] : ($epStatus[$d->status] ?? [$d->status, 'wn']);
                 $mute = in_array($d->id, $silentIds, true);
             @endphp
-            <li class="{{ $d->status === 'locked' ? 't-bad' : ($mute || $d->status !== 'active' || $pNc ? 't-wn' : ($d->last_heartbeat_at ? 't-ok' : 't-g')) }}">
+            <li class="{{ $stats['silent'] === null ? 't-g' : ($d->status === 'locked' ? 't-bad' : ($mute || $d->status !== 'active' || $pNc ? 't-wn' : ($d->last_heartbeat_at ? 't-ok' : 't-g'))) }}">
                 <a class="scr" href="{{ route('endpoints.show', $d->id) }}">
                     <b class="ltr">{{ $d->hostname }}</b>
-                    <span>{{ $holders->get($d->employee_id)?->name ?? 'بلا حامل' }}</span>
+                    <span>{{ $holders->get($d->employee_id)?->name ?? (FieldMask::hidden('endpoints', 'employeeId') ? 'الحامل محجوب' : 'بلا حامل') }}</span>
                     <small class="ltr">{{ $d->os }}{{ $d->agent_version ? ' · agent ' . $d->agent_version : '' }}</small>
                 </a>
                 <p><span class="bdg {{ $stTone }}">{{ $stLabel }}</span>@if ($mute) <span class="bdg wn">صامت</span>@endif
-                    <small>{{ $d->last_heartbeat_at ? 'نبضة ' . $d->last_heartbeat_at->format('Y-m-d H:i') : 'لم ينبض بعد' }}</small></p>
+                    <small>{{ $d->last_heartbeat_at ? 'نبضة ' . $d->last_heartbeat_at->format('Y-m-d H:i') : (FieldMask::hidden('endpoints', 'lastHeartbeatAt') ? 'النبضة محجوبة' : 'لم ينبض بعد') }}</small></p>
                 {{-- «سليمة x/y» عدُّ القراءات 'active' **الصادقة** فقط — والمجهول/الممنوع يُعَدّ «غير مُهيّأ» --}}
                 <p>@if ($p === [])<small>لا قراءةَ بعد</small>
                     @else<span class="pins" aria-hidden="true">@foreach ($p as $v)<i class="{{ $v === 'active' ? 't-ok' : ($v === 'inactive' ? 't-bad' : 't-g') }}"></i>@endforeach</span><small>سليمة {{ $pOk }}/{{ count($p) }}@if ($pNc > 0) · غير مُهيّأ {{ $pNc }}@endif</small>@endif</p>
@@ -88,7 +89,7 @@
                     ->where(fn ($q) => $q->whereNull('owner_scope')->orWhere('owner_scope', '!=', \App\Models\Asset::OWNER_BYOD))
                     ->whereNotIn('status', \App\Models\Asset::ENDPOINT_INELIGIBLE_STATUSES)
                     ->orderBy('name')->orderBy('id')->limit(100)->get(['id', 'code', 'name']) as $as)
-                    <option value="{{ $as->id }}">{{ $as->code ? $as->code . ' — ' : '' }}{{ $as->name }}</option>
+                    <option value="{{ $as->id }}">{{ $as->code && ! FieldMask::hidden('assets', 'code') ? $as->code . ' — ' : '' }}{{ FieldMask::title('assets', $as) }}</option>
                 @endforeach
             </select>
             <button class="btn sm">سكُّ رمزِ تسجيل</button>

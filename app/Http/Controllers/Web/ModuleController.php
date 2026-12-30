@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Support\Platform\Modules\Face;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\VersionRestore;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
@@ -643,6 +644,8 @@ class ModuleController extends Controller
         $def['key'] = $module;
         $statusCol = hub_status_col($module);
         abort_unless($statusCol, 404, 'هذه الوحدة بلا حقل حالة');
+        // أعمدةُ اللوحة هي الحالة نفسُها: من حُجبت عنه يقرؤها من موضع البطاقة
+        abort_if(in_array($statusCol, FieldMask::columns($module), true), 403, 'حالة «' . $def['label'] . '» محجوبة عن دورك، فلا لوحة بها. استعمل القائمة.');
 
         $options = $this->statusOptions($def);
         if (! $options) {
@@ -694,6 +697,7 @@ class ModuleController extends Controller
 
         $assigneeNames = $assigneeF ? hub_ref_labels('users', $rows->pluck($assigneeF['col'])->all()) : [];
         $refNames = $refF ? hub_ref_labels($refF['ref'], $rows->pluck($refF['col'])->all()) : [];
+        FieldMask::rows($module, $rows);   // ومجموعُ القيم في رأس العمود من الصفوف نفسِها
 
         return view('modules.board', compact(
             'module', 'def', 'cols', 'disp', 'statusCol',
@@ -1332,7 +1336,7 @@ class ModuleController extends Controller
             $no = hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
             $days = (int) $a->created_at?->diffInDays(now());
             $say = array_filter([$names[(string) $a->requester()] ?? null,
-                $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($a->currency ?: setting('app.currency', 'د.ك')) : null,
+                $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($show('currency') ? ($a->currency ?: setting('app.currency', 'د.ك')) : '(العملة محجوبة)') : null,
                 $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (string) $a->status]);
             $items[] = ['id' => (string) $a->id, 'name' => (string) $a->title, 'say' => implode('، ', $say), 'days' => $days,
                 'at' => $wait ? 1 : 2, 'hue' => $wait ? ($days > 7 ? 'coral' : 'violet') : ($no ? 'graphite' : 'teal')];
@@ -1346,7 +1350,9 @@ class ModuleController extends Controller
         // البحث كان بـ`col` والقيمة **مفتاح**: في الوثائق `docStatus` مقابل
         // `doc_status` فلا يُطابَق شيء وتعود القائمة فارغة — فلا فلتر حالةٍ
         // في الشاشة ولا تغييرَ جماعي، بلا رسالةٍ تقول لماذا
-        return hub_status_field($def['key'] ?? '')['options'] ?? [];
+        $f = hub_status_field($def['key'] ?? '');
+
+        return $f && ! FieldMask::hidden((string) $def['key'], (string) $f['key']) ? $f['options'] ?? [] : [];
     }
 
     /** خيارات كل الحقول المرجعية للنموذج — مع ضمان ظهور قيم السجل الحالية */

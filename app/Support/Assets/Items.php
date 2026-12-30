@@ -2,6 +2,7 @@
 
 namespace App\Support\Assets;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /** محلل بنود المستندات المشترك (عروض الأسعار وأوامر الشراء): «وصف | كمية | سعر | وحدات الكرتونة؟» لكل سطر */
@@ -39,7 +40,8 @@ class Items
         // خريطة اسم المنتج → وحدات الكرتونة، للبنود بلا تجاوز صريح
         $needLookup = collect($rows)->contains(fn ($r) => ($r['per'] ?? null) === null
             && trim((string) ($r['desc'] ?? '')) !== '');
-        $byName = $needLookup ? static::stockCartonMap($companyId) : [];
+        // تعبئةُ الصنف حقلٌ في المخزون: من حُجبت عنه لا تُحسَب له كراتينُ بندٍ منها
+        $byName = $needLookup && ! FieldMask::hidden('stock', 'cartonQty') ? static::stockCartonMap($companyId) : [];
 
         foreach ($rows as &$r) {
             $per = $r['per'] ?? null;

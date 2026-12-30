@@ -3,6 +3,7 @@
 namespace App\Support\Documents;
 
 use App\Models\SignRequest;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * سجل متغيرات العقود (CLM م3): كل متغير باسمٍ واضح ووصفٍ ومصدرٍ ومثال —
@@ -15,6 +16,9 @@ use App\Models\SignRequest;
  */
 class ContractVars
 {
+    /** موضعُ متغيّرٍ حُجب مصدرُه عن المنشئ: يظهر هكذا في المعاينة، ولا يُنشأ به طلبٌ حتى يكتب قيمتَه */
+    public const HIDDEN = '⟦' . FieldMask::TEXT . '⟧';
+
     /** المجموعات المعيارية — تُمدّد بمتغيرات مخصصة من setting('esign.custom_vars') */
     public static function registry(): array
     {
@@ -79,46 +83,65 @@ class ContractVars
             $contract = $contractId ? \App\Models\Contract::find($contractId) : null;
             if ($contract) {
                 foreach ([
-                    'رقم_العقد' => $contract->doc_no,
-                    'المبلغ' => $contract->value !== null ? rtrim(rtrim(number_format((float) $contract->value, 3, '.', ','), '0'), '.') : null,
-                    'العملة' => $contract->currency,
-                    'تاريخ_البداية' => $contract->date_start?->toDateString(),
-                    'تاريخ_النهاية' => $contract->date_end?->toDateString(),
-                ] as $k => $v) {
-                    if ($v !== null && $v !== '') $vals[$k] = (string) $v;
+                    'رقم_العقد' => ['doc_no', $contract->doc_no],
+                    'المبلغ' => ['value', $contract->value !== null ? rtrim(rtrim(number_format((float) $contract->value, 3, '.', ','), '0'), '.') : null],
+                    'العملة' => ['currency', $contract->currency],
+                    'تاريخ_البداية' => ['date_start', $contract->date_start?->toDateString()],
+                    'تاريخ_النهاية' => ['date_end', $contract->date_end?->toDateString()],
+                ] as $k => [$col, $v]) {
+                    self::put($vals, $k, $v, 'contracts', [$col]);
                 }
             }
 
             // الطرف الثاني: جهة الربط أولاً، ثم عميل العقد
             $party = null;
+            [$of, $noLink] = ['clients', false];
             if ($linkModule && $linkId && ($def = hub_mod($linkModule))) {
                 $cls = '\\App\\Models\\' . $def['model'];
-                if (class_exists($cls)) $party = $cls::find($linkId);
+                if (class_exists($cls) && ($party = $cls::find($linkId))) $of = $linkModule;
             }
             if (! $party && $contract && $contract->client_id) {
                 $party = \App\Models\Client::find($contract->client_id);
+                $noLink = FieldMask::hidden('contracts', 'clientId');   // عميلُ العقد نفسُه محجوب
             }
             if ($party) {
                 $name = $party->{hub_display_col($linkModule ?: 'clients')} ?? $party->name ?? null;
                 foreach ([
-                    'اسم_الطرف_الثاني' => $name,
-                    'هوية_الطرف_الثاني' => $party->civil_no ?? $party->id_no ?? $party->registration_no ?? null,
-                    'بريد_الطرف_الثاني' => $party->email ?? null,
-                    'هاتف_الطرف_الثاني' => $party->phone ?? null,
-                ] as $k => $v) {
-                    if ($v) $vals[$k] = (string) $v;
+                    'اسم_الطرف_الثاني' => [[hub_display_col($of)], $name],
+                    'هوية_الطرف_الثاني' => [['civil_no', 'id_no', 'registration_no'], $party->civil_no ?? $party->id_no ?? $party->registration_no ?? null],
+                    'بريد_الطرف_الثاني' => [['email'], $party->email ?? null],
+                    'هاتف_الطرف_الثاني' => [['phone'], $party->phone ?? null],
+                ] as $k => [$cols, $v]) {
+                    self::put($vals, $k, $noLink ? self::HIDDEN : ($v ?: null), $of, $cols);
                 }
             }
 
             $projectId = $contract?->project_id;
             if ($projectId && ($proj = \App\Models\Project::find($projectId))) {
-                $vals['اسم_المشروع'] = (string) $proj->name;
+                self::put($vals, 'اسم_المشروع', FieldMask::hidden('contracts', 'projectId') ? self::HIDDEN : $proj->name, 'projects', ['name']);
             }
         } catch (\Throwable $e) {
             report($e);   // الحل التلقائي إثراء — فشله لا يمنع الإنشاء
         }
 
         return $vals;
+    }
+
+    /** يضع قيمةَ المتغيّر، أو علامةَ الحجب إن حُجب عمودُها عن المنشئ (ولو كانت فارغة: فراغُها خبرٌ عنها) @param array<string, string> $vals @param list<string> $cols */
+    private static function put(array &$vals, string $k, mixed $v, string $module, array $cols): void
+    {
+        if (array_intersect($cols, FieldMask::columns($module))) $vals[$k] = self::HIDDEN;
+        elseif ($v !== null && $v !== '') $vals[$k] = (string) $v;
+    }
+
+    /** ما في النصّ من متغيّراتٍ محجوبةٍ عن المنشئ لم يكتب قيمتَها: لا تُكتب في وثيقةٍ يقرؤها هو @param array<string, string> $vals @return list<string> */
+    public static function withheld(string $body, array $vals): array
+    {
+        preg_match_all('/\{([^{}\s]{1,40})\}/u', $body, $m);
+        $flat = self::flat();
+
+        return array_values(array_map(fn ($k) => $flat[$k]['label'] ?? $k,
+            array_filter(array_unique($m[1]), fn ($k) => ($vals[$k] ?? '') === self::HIDDEN)));
     }
 
     /** المتغيرات الإلزامية الناقصة في نصٍّ بعد التطبيق */

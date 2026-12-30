@@ -3,6 +3,7 @@
 namespace App\Support\Workforce;
 
 use App\Models\Employee;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -19,36 +20,39 @@ class Employee360
     /** نظرةٌ خاطفة (§6): عدّاداتٌ ورؤوسٌ منطَّقةٌ — كلُّ حقلٍ خلف صلاحيّته، وإلا null (غائبٌ لا صفر) */
     public function overview(Employee $emp, $u): array
     {
-        $uid = $emp->user_id ? (string) $emp->user_id : null;
+        $uid = $this->account($emp, $u);
+        // وما حُجب ربطُه بالموظّف لا يُعَدّ له
+        $may = fn (string $m, $by) => hub_can($u, $m, 'v') && ! FieldMask::hidden($m, $by, $u);
 
         $station = null;
-        if ($uid && hub_can($u, 'stations', 'v')) {
+        $stationHid = ($uid === null && $emp->user_id) || FieldMask::hidden('stations', ['code', 'currentEmployeeId'], $u);
+        if ($uid && ! $stationHid && hub_can($u, 'stations', 'v')) {
             $station = hub_scope(DB::table('stations')->whereNull('deleted_at'), 'stations')
                 ->where('current_employee_id', $uid)->orderBy('code')->value('code');
         }
 
-        $assets = ($uid && hub_can($u, 'assets', 'v'))
+        $assets = ($uid && $may('assets', 'holderId'))
             ? (int) hub_scope(DB::table('assets')->whereNull('deleted_at'), 'assets')->where('holder_id', $uid)->count()
             : null;
 
         $projects = null;
-        if ($uid && hub_can($u, 'projects', 'v')) {
+        if ($uid && $may('projects', ['managerId', 'members'])) {
             $projects = (int) hub_scope(DB::table('projects')->whereNull('deleted_at'), 'projects')
                 ->where(fn ($w) => $w->where('manager_id', $uid)->orWhere('members', 'LIKE', '%"' . $uid . '"%'))
                 ->count();
         }
 
         $tasks = null;
-        if ($uid && hub_can($u, 'tasks', 'v')) {
+        if ($uid && $may('tasks', ['assigneeId', 'status'])) {
             $tasks = (int) hub_open_scope(hub_scope(DB::table('tasks')->whereNull('deleted_at'), 'tasks')
                 ->where('assignee_id', $uid))->count();
         }
 
-        $sim = hub_can($u, 'phones', 'v')
+        $sim = $may('phones', 'employeeId')
             ? (int) hub_scope(DB::table('phone_numbers')->whereNull('deleted_at'), 'phones')->where('employee_id', (string) $emp->id)->count()
             : null;
 
-        $endpoints = ($uid && hub_can($u, 'endpoints', 'v') && \Illuminate\Support\Facades\Schema::hasTable('endpoint_devices'))
+        $endpoints = ($uid && $may('endpoints', 'employeeId') && \Illuminate\Support\Facades\Schema::hasTable('endpoint_devices'))
             ? (int) hub_scope(DB::table('endpoint_devices')->whereNull('deleted_at'), 'endpoints')->where('employee_id', $uid)->count()
             : null;
 
@@ -58,13 +62,21 @@ class Employee360
             $balance = (float) $emp->custody_balance;
         }
 
-        return compact('station', 'assets', 'projects', 'tasks', 'sim', 'endpoints', 'balance');
+        return compact('station', 'stationHid', 'assets', 'projects', 'tasks', 'sim', 'endpoints', 'balance');
+    }
+
+    /** حسابُ الموظف الذي تُجمع به محطاتُه وعهدتُه ومهامُّه — أو `null` إن حُجب الربطُ عن القارئ وليس الملفُّ ملفَّه */
+    private function account(Employee $emp, $u): ?string
+    {
+        if (! $emp->user_id) return null;
+
+        return (string) $emp->user_id === (string) $u?->id || ! FieldMask::hidden('hr', 'userId', $u) ? (string) $emp->user_id : null;
     }
 
     /** تاريخُ المحطات (§9) — من `station_assignments` (assign/vacate) بحساب الموظف */
     public function stationHistory(Employee $emp, $u, int $limit = 20): Collection
     {
-        if (! $emp->user_id || ! hub_can($u, 'stations', 'v')) return collect();
+        if (! $this->account($emp, $u) || ! hub_can($u, 'stations', 'v') || FieldMask::hidden('stations', 'currentEmployeeId', $u)) return collect();
 
         $rows = hub_scope(DB::table('station_assignments')->whereNull('deleted_at'), 'stations')
             ->where('user_id', (string) $emp->user_id)
@@ -85,7 +97,8 @@ class Employee360
     /** تاريخُ العهدة (§11) — من `asset_custody` بحساب الموظف (استلام/إعادة/نقل) */
     public function custodyHistory(Employee $emp, $u, int $limit = 20): Collection
     {
-        if (! $emp->user_id || ! hub_can($u, 'assets', 'v')) return collect();
+        $own = (string) $emp->user_id === (string) $u?->id;
+        if (! $this->account($emp, $u) || ! hub_can($u, 'assets', 'v') || (! $own && FieldMask::hidden('assets', 'holderId', $u))) return collect();
 
         $rows = hub_scope(DB::table('asset_custody')->whereNull('deleted_at'), 'assets')
             ->where('user_id', (string) $emp->user_id)
@@ -136,15 +149,18 @@ class Employee360
         // updates:v، لكنّ وقتَ الحضور/الانصرافِ والحضورَ الفعليَّ والتأخّرَ بياناتُ حضورٍ —
         // تُحجَبُ عمّن لا يملكُ attend:v (تُصفَّرُ لا تُحذَفُ الصفَّ كي يبقى سجلُّ التقرير).
         $seeAttend = hub_can($u, 'attend', 'v');
+        $mask = new DayMask($u);   // ومن حُجبت عنه حقولٌ من اليوم يقرؤه بلاها، إلا يومَ نفسِه
         $out = [];
         $cursor = \App\Support\Platform\BusinessDate::now();
         for ($i = 0; $i < max(1, min(60, $days)); $i++) {
             $date = $cursor->copy()->subDays($i)->toDateString();
-            $c = \App\Support\Workforce\DailyWorkCompliance::resolve($emp, $date);
-            // أيامٌ بلا حضورٍ ولا تقريرٍ ولا إجازةٍ تُتخطّى (لا صفوفَ فارغة)
+            $c = $mask->cell(\App\Support\Workforce\DailyWorkCompliance::resolve($emp, $date));
+            // أيامٌ بلا حضورٍ ولا تقريرٍ ولا إجازةٍ تُتخطّى (لا صفوفَ فارغة) — وتُتخطّى بما يراه القارئ:
+            // صفٌّ يظهر ليومٍ حُجبت أسبابُه يقول «كان في إجازة»
             if (! $c['checked_in'] && ! $c['report_submitted'] && ! $c['on_leave']) continue;
             $out[] = [
                 'date' => $date,
+                'hid' => $c['hid'],
                 'physical' => $seeAttend ? $c['labels']['physical'] : null,
                 'time_in' => $seeAttend ? $c['time_in'] : null,
                 'time_out' => $seeAttend ? $c['time_out'] : null,

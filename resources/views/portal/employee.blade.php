@@ -1,5 +1,6 @@
 @extends('layouts.app')
-@section('title', 'الملف الشامل — ' . $emp->name)
+@use('App\Support\Platform\Modules\FieldMask')
+@section('title', 'الملف الشامل — ' . FieldMask::title('hr', $emp))
 @section('content')
 @php
     // المسارُ من تواريخ الملف نفسِه، وكلُّ تاريخٍ خلف قفل حقله
@@ -7,12 +8,15 @@
     $career = collect([['التعيين', 'hired', $emp->hired], ['انتهاء الإقامة', 'iqamaExp', $emp->iqama_exp], ['انتهاء الجواز', 'passExp', $emp->pass_exp], ['نهاية الخدمة', 'endDate', $emp->end_date]])
         ->filter(fn ($c) => $c[2] && $cfm($c[1]))->map(fn ($c) => [$c[0], \Illuminate\Support\Carbon::parse(substr((string) $c[2], 0, 10))]);
     $yrs = $emp->hired && $cfm('hired') ? \Illuminate\Support\Carbon::parse($emp->hired)->diffInYears(now()) : null;
+    // الصفُّ بلا المحجوب عن دور القارئ: فيُكتب «محجوب» موضعَ حقلٍ لا موضعَ خلوّه
+    $empNo = fn ($keys) => FieldMask::hidden('hr', $keys);
+    $no = $no ?? fn (string $m, $keys) => FieldMask::hidden($m, $keys);
     $career = $career->push(['اليوم', now()->startOfDay(), true])->sortBy(fn ($c) => $c[1]->timestamp)->values();
 @endphp
 <div class="pe-id">
-    <div class="face" aria-hidden="true"><b>{{ mb_substr(preg_replace('/[^\p{L}]+/u', '', $emp->name) ?: '؟', 0, 1) }}</b></div>
-    <div class="who"><h2>{{ $emp->name }}</h2>
-        <p>{{ implode('، ', array_filter([$emp->title, $emp->dept])) ?: 'بلا مسمّى' }}</p>
+    <div class="face" aria-hidden="true"><b>{{ mb_substr(preg_replace('/[^\p{L}]+/u', '', (string) $emp->name) ?: '؟', 0, 1) }}</b></div>
+    <div class="who"><h2>{{ FieldMask::title('hr', $emp) }}</h2>
+        <p>{{ implode('، ', array_filter([$emp->title, $emp->dept])) ?: ($empNo(['title', 'dept']) ? 'المسمّى أو القسم محجوب عن دورك' : 'بلا مسمّى') }}</p>
         @if ($emp->status)<span class="bdg {{ hub_tone($emp->status) }}">{{ $emp->status }}</span>@endif</div>
     <nav>
         {{-- (§16) راسِل الموظفَ مباشرةً — يفتح خيطَ المحادثة (يُنشَأ عند اللزوم) --}}
@@ -37,7 +41,7 @@
     {{-- (الكيان 360 · §6) النظرة: العلاقاتُ الحاليّةُ خطفاً — كلُّ عدٍّ خلف صلاحيّته (غائبٌ = null فلا يُرسم). --}}
     <dl class="now">
     @foreach (array_values(array_filter([
-        ['المحطةُ الحاليّة', $ov360['station'] ?: '—'],
+        ['المحطةُ الحاليّة', $ov360['stationHid'] ? 'محجوبة' : ($ov360['station'] ?: '—')],
         $ov360['assets'] !== null ? ['عهدةٌ بيده', $ov360['assets']] : null,
         $ov360['projects'] !== null ? ['مشاريعُ نشطة', $ov360['projects']] : null,
         $ov360['tasks'] !== null ? ['مهامٌّ مفتوحة', $ov360['tasks']] : null,
@@ -50,7 +54,7 @@
 
 <div class="pe-file">
 {{-- حسابُ النظام: البابُ في المدخلين معاً — «كل الحقول» و«الملف الشامل» --}}
-@include('partials.staff_account_card', ['acctRow' => $emp])
+@include('partials.staff_account_card', ['acctFull' => $full])
 
 {{-- (WP-F.4 · §28) تبويباتٌ محروسةٌ خادميّاً: كلُّ تبويبٍ خلف وحدته (hub_can)، وطلبُ
      `?tab=` لتبويبٍ بلا صلاحيةٍ يُردّ ٤٠٣ من المتحكّم — لا مجرَّدَ إخفاءٍ هنا.
@@ -97,12 +101,13 @@
                 @foreach ($reportHistory as $d)
                     <tr>
                         <td class="mono">{{ $d['date'] }}</td>
+                        @php $dNo = fn ($part) => isset($d['hid'][$part]); @endphp
                         <td>{{ $d['physical'] }}</td>
-                        <td class="mono sub">{{ $d['time_in'] ?: '—' }}@if($d['time_out']) – {{ $d['time_out'] }}@endif</td>
-                        <td><span class="bdg {{ $d['compliance']==='مقدَّم'?'ok':($d['compliance']==='غيرُ مقدَّم'?'bad':'') }}">{{ $d['compliance'] }}</span>
+                        <td class="mono sub">{{ $d['time_in'] ?: ($dNo('in') ? 'محجوب' : '—') }}@if($d['time_out']) – {{ $d['time_out'] }}@endif</td>
+                        <td><span class="bdg {{ $dNo('verdict') ? '' : ($d['compliance']==='مقدَّم'?'ok':($d['compliance']==='غيرُ مقدَّم'?'bad':'')) }}">{{ $d['compliance'] }}</span>
                             @if ($d['late'])<span class="bdg wn">متأخّر</span>@endif</td>
-                        <td>{{ $d['report_count'] ?: '—' }}</td>
-                        <td class="mono">{{ $d['reported_hours'] ? number_format($d['reported_hours'],1) : '—' }}</td>
+                        <td>{{ $d['report_count'] ?: ($dNo('report') ? 'محجوب' : '—') }}</td>
+                        <td class="mono">{{ $d['reported_hours'] ? number_format($d['reported_hours'],1) : ($dNo('work') ? 'محجوب' : '—') }}</td>
                         <td><span class="bdg {{ $d['effective_key']==='present'?'ok':($d['effective_key']==='absent_due_to_missing_report'?'bad':'') }}">{{ $d['effective'] }}</span></td>
                         <td><a class="btn ghost xs" href="{{ route('reports.day', ['emp' => $emp->id, 'date' => $d['date']]) }}">تفصيل ↗</a></td>
                     </tr>
@@ -111,6 +116,8 @@
             </table></div>
             <div class="sub" style="margin-top:6px">الحضورُ الفيزيائيّ لا يُطمَس؛ «الحالة المحتسَبة» أثرُ السياسة بعد المهلة.
                 <a href="{{ route('reports.index') }}">مركز التقارير ↗</a></div>
+        @elseif ($no('updates', 'workDate') && $no('attend', ['empId', 'date', 'in', 'status']))
+            <div class="sub">الحضورُ والتقارير محجوبة عن دورك.</div>
         @else
             <div class="sub">لا تقاريرَ حضورٍ في المدة الأخيرة، أو لا تملك عرضَ تحديثات العمل.</div>
         @endif
@@ -125,15 +132,17 @@
                 @if (hub_can(auth()->user(), 'assets', 'v'))<a class="btn ghost xs msauto" href="{{ route('m.index', 'assets') }}">الكل ←</a>@endif
             </h3>
             <table class="mini">
+                @if ($hid['assets'])<tr><td class="sub">{{ FieldMask::TEXT }}</td></tr>@else
                 @forelse ($assets as $a)
                     <tr>
-                        <td>@if (hub_can(auth()->user(), 'assets', 'v'))<a href="{{ route('m.show', ['assets', $a->id]) }}">{{ $a->name }}</a>@else {{ $a->name }} @endif
+                        <td>@if (hub_can(auth()->user(), 'assets', 'v'))<a href="{{ route('m.show', ['assets', $a->id]) }}">{{ FieldMask::title('assets', $a) }}</a>@else {{ FieldMask::title('assets', $a) }} @endif
                             <div class="sub">{{ $a->type }}{{ $a->tag ? ' · ' . $a->tag : '' }}@if ($a->serial && $cuSerial) · <span class="mono" dir="ltr">S/N {{ \Illuminate\Support\Str::limit($a->serial, 24) }}</span>@endif</div></td>
                         <td class="acts">@if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</td>
                     </tr>
                 @empty
                     <tr><td class="sub" style="padding:14px;text-align:center">لا عهدة مسجلة</td></tr>
                 @endforelse
+                @endif
             </table>
         </div>
         {{-- (§11) تاريخُ العهدة: استلامٌ/إعادةٌ/نقلٌ — من `asset_custody` بحساب الموظف --}}
@@ -164,12 +173,12 @@
             <table class="mini">
                 @forelse (($stations ?? collect()) as $s)
                     <tr>
-                        <td>@if (hub_can(auth()->user(), 'stations', 'v'))<a href="{{ route('m.show', ['stations', $s->id]) }}">{{ $s->code }}</a>@else {{ $s->code }} @endif
-                            <div class="sub">{{ collect([$s->facility, $s->zone, $s->room, $s->desk])->filter()->implode(' · ') ?: ($s->type ?? '—') }}{{ $s->dept ? ' · ' . $s->dept : '' }}</div></td>
+                        <td>@if (hub_can(auth()->user(), 'stations', 'v'))<a href="{{ route('m.show', ['stations', $s->id]) }}">{{ FieldMask::title('stations', $s) }}</a>@else {{ FieldMask::title('stations', $s) }} @endif
+                            <div class="sub">{{ collect([$s->facility, $s->zone, $s->room, $s->desk])->filter()->implode(' · ') ?: ($s->type ?? ($no('stations', ['facility', 'zone', 'room', 'desk', 'type']) ? 'الموقع محجوب' : '—')) }}{{ $s->dept ? ' · ' . $s->dept : '' }}</div></td>
                         <td class="acts">@if ($s->status)<span class="bdg {{ hub_tone($s->status) }}">{{ $s->status }}</span>@endif</td>
                     </tr>
                 @empty
-                    <tr><td class="sub" style="padding:14px;text-align:center">لا مقعدَ مُسنَدٌ إليه الآن</td></tr>
+                    <tr><td class="sub" style="padding:14px;text-align:center">{{ $no('stations', 'currentEmployeeId') || $noLink ? FieldMask::TEXT : 'لا مقعدَ مُسنَدٌ إليه الآن' }}</td></tr>
                 @endforelse
             </table>
         </div>
@@ -205,12 +214,12 @@
             <table class="mini">
                 @forelse (($phones ?? collect()) as $p)
                     <tr>
-                        <td>@if (hub_can(auth()->user(), 'phones', 'v'))<a href="{{ route('m.show', ['phones', $p->id]) }}" dir="ltr">{{ $p->number }}</a>@else <span dir="ltr">{{ $p->number }}</span> @endif
-                            <div class="sub">{{ collect([$p->line_type, $p->carrier])->filter()->implode(' · ') ?: '—' }}@if ($p->msisdn) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit($p->msisdn, 24) }}</span>@endif @if ($p->iccid && $tcIccid) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit($p->iccid, 26) }}</span>@endif</div></td>
+                        <td>@if (hub_can(auth()->user(), 'phones', 'v'))<a href="{{ route('m.show', ['phones', $p->id]) }}" dir="ltr">{{ FieldMask::title('phones', $p) }}</a>@else <span dir="ltr">{{ FieldMask::title('phones', $p) }}</span> @endif
+                            <div class="sub">{{ collect([$p->line_type, $p->carrier])->filter()->implode(' · ') ?: ($no('phones', ['lineType', 'carrier']) ? 'النوع محجوب' : '—') }}@if ($p->msisdn) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit($p->msisdn, 24) }}</span>@endif @if ($p->iccid && $tcIccid) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit($p->iccid, 26) }}</span>@endif</div></td>
                         <td class="acts">@if ($p->status)<span class="bdg {{ hub_tone($p->status) }}">{{ $p->status }}</span>@endif</td>
                     </tr>
                 @empty
-                    <tr><td class="sub" style="padding:14px;text-align:center">لا خطَّ مُخصَّصٌ له</td></tr>
+                    <tr><td class="sub" style="padding:14px;text-align:center">{{ $no('phones', 'employeeId') ? FieldMask::TEXT : 'لا خطَّ مُخصَّصٌ له' }}</td></tr>
                 @endforelse
             </table>
         </div>
@@ -230,12 +239,12 @@
             <table class="mini">
                 @forelse (($servers ?? collect()) as $s)
                     <tr>
-                        <td>@if (hub_can(auth()->user(), 'servers', 'v'))<a href="{{ route('m.show', ['servers', $s->id]) }}">{{ $s->name }}</a>@else {{ $s->name }} @endif
-                            <div class="sub">{{ collect([$s->provider, $s->type, $s->os])->filter()->implode(' · ') ?: '—' }}@if ($s->ip && $svIp) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit($s->ip, 40) }}</span>@endif{{ $s->expiry ? ' · ينتهي ' . substr((string) $s->expiry, 0, 10) : '' }}</div></td>
+                        <td>@if (hub_can(auth()->user(), 'servers', 'v'))<a href="{{ route('m.show', ['servers', $s->id]) }}">{{ FieldMask::title('servers', $s) }}</a>@else {{ FieldMask::title('servers', $s) }} @endif
+                            <div class="sub">{{ collect([$s->provider, $s->type, $s->os])->filter()->implode(' · ') ?: ($no('servers', ['provider', 'type', 'os']) ? 'المواصفات محجوبة' : '—') }}@if ($s->ip && $svIp) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit($s->ip, 40) }}</span>@endif{{ $s->expiry ? ' · ينتهي ' . substr((string) $s->expiry, 0, 10) : '' }}</div></td>
                         <td class="acts">@if ($s->status)<span class="bdg {{ hub_tone($s->status) }}">{{ $s->status }}</span>@endif</td>
                     </tr>
                 @empty
-                    <tr><td class="sub" style="padding:14px;text-align:center">لا سيرفرَ مُسنَدٌ إليه</td></tr>
+                    <tr><td class="sub" style="padding:14px;text-align:center">{{ $no('servers', 'hrId') ? FieldMask::TEXT : 'لا سيرفرَ مُسنَدٌ إليه' }}</td></tr>
                 @endforelse
             </table>
         </div>
@@ -264,13 +273,13 @@
                         $dvOk = count(array_filter($dvPosture, fn ($v) => $v === 'active'));
                         $dvNc = count(array_filter($dvPosture, fn ($v) => $v !== 'active' && $v !== 'inactive'));
                         $dvHw = json_decode((string) ($dv->hw ?? ''), true) ?: [];
-                        [$dvStLabel, $dvStTone] = $epStatus[$dv->status] ?? [$dv->status, 'wn'];
+                        [$dvStLabel, $dvStTone] = $no('endpoints', 'status') ? ['الحالة محجوبة', ''] : ($epStatus[$dv->status] ?? [$dv->status, 'wn']);
                     @endphp
                     <tr>
                         <td>
-                            @if ($epFleet)<a href="{{ route('endpoints.show', $dv->id) }}">{{ $dv->hostname }}</a>@else {{ $dv->hostname }} @endif
+                            @if ($epFleet)<a href="{{ route('endpoints.show', $dv->id) }}">{{ FieldMask::title('endpoints', $dv) }}</a>@else {{ FieldMask::title('endpoints', $dv) }} @endif
                             <div class="sub">{{ $dv->os }}
-                                @if ($epTech && ($dvHw['serial'] ?? null)) · <span class="mono" dir="ltr">S/N {{ \Illuminate\Support\Str::limit((string) $dvHw['serial'], 24) }}</span>@endif
+                                @if ($epTech && ($dvHw['serial'] ?? null) && ! FieldMask::hidden('assets', 'serial')) · <span class="mono" dir="ltr">S/N {{ \Illuminate\Support\Str::limit((string) $dvHw['serial'], 24) }}</span>@endif
                                 @if ($epTech && $dv->device_uuid) · <span class="mono" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $dv->device_uuid, 24) }}</span>@endif
                             </div>
                         </td>
@@ -280,12 +289,12 @@
                             @else
                                 سليمة {{ $dvOk }}/{{ count($dvPosture) }}@if ($dvNc > 0) · <span class="bdg wn">غير مُهيّأ {{ $dvNc }}</span>@endif
                             @endif
-                            <div class="sub">آخر نبضة: {{ $dv->last_heartbeat_at ? substr((string) $dv->last_heartbeat_at, 0, 16) : 'لم ينبض بعد' }}</div>
+                            <div class="sub">آخر نبضة: {{ $dv->last_heartbeat_at ? substr((string) $dv->last_heartbeat_at, 0, 16) : ($no('endpoints', 'lastHeartbeatAt') ? 'محجوبة' : 'لم ينبض بعد') }}</div>
                         </td>
                         <td class="acts"><span class="bdg {{ $dvStTone }}">{{ $dvStLabel }}</span></td>
                     </tr>
                 @empty
-                    <tr><td class="sub" style="padding:14px;text-align:center">لا جهازَ مسجَّلٌ بحسابه</td></tr>
+                    <tr><td class="sub" style="padding:14px;text-align:center">{{ $no('endpoints', 'employeeId') || $noLink ? FieldMask::TEXT : 'لا جهازَ مسجَّلٌ بحسابه' }}</td></tr>
                 @endforelse
             </table>
         </div>

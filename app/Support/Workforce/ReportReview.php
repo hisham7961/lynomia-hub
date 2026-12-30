@@ -63,6 +63,19 @@ class ReportReview
     }
 
     /**
+     * لمن تُقرأ ملاحظةُ المراجع على هذا البند؟ لكاتبه، ولمن يرى طابورَ المراجعة وفيه هذا البند
+     * (`reviewableQuery`): الموارد البشرية، ومن يعدّل التحديثات في بنود المشاريع.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function reads(User $u, array $row): bool
+    {
+        if ((string) ($row['created_by'] ?? '') === (string) $u->id || self::isWideReviewer($u)) return true;
+
+        return ! empty($row['project_id']) && ! hub_is_client($u) && hub_can($u, 'updates', 'e');
+    }
+
+    /**
      * أيقدر المستخدمُ رؤيةَ مركزِ المراجعة أصلاً؟ (بوّابةُ السطح).
      *
      * وسيطٌ رخوٌ لا `?User` صارم: `hub_top_links` يُستدعى أيضاً بـ«مالكٍ صوريّ»

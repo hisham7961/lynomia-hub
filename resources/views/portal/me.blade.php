@@ -53,8 +53,9 @@
     @endif</header>
     @if (count($shown))
     <div class="pe-shelves">
-    @foreach (collect($shown)->groupBy('bucket')->sortKeys() as $bk => $its)
-        <section class="{{ 'b' . $bk }}"><h4>{{ \App\Support\Collaboration\Inbox::BUCKETS[$bk]['label'] }}<b>{{ count($its) }}</b></h4>
+    {{-- وما حُجب موعدُه رفٌّ وحدَه: «بلا موعد» ليست حقيقتَه --}}
+    @foreach (collect($shown)->groupBy(fn ($i) => empty($i['veil']) ? $i['bucket'] : 5)->sortKeys() as $bk => $its)
+        <section class="{{ 'b' . min(4, $bk) }}"><h4>{{ \App\Support\Collaboration\Inbox::BUCKETS[$bk]['label'] ?? 'موعدُه محجوب عن دورك' }}<b>{{ count($its) }}</b></h4>
         @foreach ($its as $it)
             <article>
                 <i aria-hidden="true">{{ $it['icon'] }}</i>

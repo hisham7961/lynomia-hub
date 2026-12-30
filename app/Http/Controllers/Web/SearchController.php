@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 
 /** البحث الشامل عبر كل الوحدات — يحترم مصفوفة الصلاحيات ونطاق المشاريع */
@@ -64,10 +65,9 @@ class SearchController extends Controller
             // ترتيبٌ صريح: limit بلا orderBy يجعل «أي عددٍ يظهر» قرعةً بين المحرّكين
             $rows = $this->query($key, $def, $q)
                 ->orderByDesc('created_at')->orderByDesc('id')->limit($perModule)->get();
-            $disp = hub_display_col($key);
             foreach ($rows as $row) {
                 $flat[] = ['module' => $key, 'id' => $row->id,
-                           'name' => (string) $row->{$disp}, 'label' => $def['label']];
+                           'name' => FieldMask::title($key, $row), 'label' => $def['label']];
             }
             if (count($flat) >= $cap) break;
         }
@@ -103,7 +103,7 @@ class SearchController extends Controller
             $row = hub_scope($class::query(), $module)->whereKey($id)->first();
             if (! $row) continue;
 
-            $out[] = ['t' => (string) $row->{hub_display_col($module)}, 'l' => $def['label'],
+            $out[] = ['t' => FieldMask::title($module, $row), 'l' => $def['label'],
                       'u' => route('m.show', [$module, $id])];
             if (count($out) >= $limit) break;
         }
@@ -156,7 +156,7 @@ class SearchController extends Controller
                     // (الوثائق: docStatus/doc_status) كانت شارةُ حالتها تختفي بصمت
                     'module' => $key, 'label' => $def['label'], 'count' => $count,
                     'display' => hub_display_col($key), 'status' => hub_status_col($key),
-                    'rows' => $rows,
+                    'rows' => FieldMask::rows($key, $rows),
                 ];
             }
             usort($groups, fn ($a, $b) => $b['count'] <=> $a['count']);
@@ -372,7 +372,7 @@ class SearchController extends Controller
                 })
                 ->orderBy('name')->orderBy('id')->limit(3)->get(['id', 'name']);
             foreach ($emps as $e) {
-                $out[] = ['t' => '👛 كشفُ عهدة ' . $e->name,
+                $out[] = ['t' => '👛 كشفُ عهدة ' . FieldMask::title('hr', $e),
                           'u' => route('custody.wallet.employee', $e->id)];
             }
         }

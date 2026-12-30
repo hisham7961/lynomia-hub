@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -56,7 +57,7 @@ body{font-family:Tajawal,sans-serif;background:#eceff0;color:#000;padding:16px}
                 <div class="qr">{!! $qr ?: '' !!}</div>
                 <div class="tx">
                     <div class="org">{{ \Illuminate\Support\Str::limit($org, 26) }}</div>
-                    <div class="nm">{{ \Illuminate\Support\Str::limit($p->name, 40) }}</div>
+                    <div class="nm">{{ \Illuminate\Support\Str::limit(FieldMask::title('products', $p), 40) }}</div>
                     <div class="mt">{{ \Illuminate\Support\Str::limit(collect([$p->brand, $p->model, $p->type])->filter()->implode(' · '), 34) }}</div>
                 </div>
             </div>

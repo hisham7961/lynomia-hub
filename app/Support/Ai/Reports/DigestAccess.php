@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Reports;
 
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -27,14 +28,13 @@ final class DigestAccess
         return $u && ! hub_is_client($u) && hub_can($u, 'updates', 'v') && hub_can($u, 'projects', 'v');
     }
 
-    /** أيُحجب عنه حقلٌ من حقول التقرير الحرّة؟ ⇒ الملخّصُ محجوبٌ عنه */
+    /**
+     * أيُحجب عنه حقلٌ ممّا يُبنى منه الملخّص؟ ⇒ الملخّصُ محجوبٌ عنه.
+     * والنصُّ المولَّد يذكر الساعاتِ والتقدّمَ والأيّامَ والمهامَّ كما يذكر النصوص، فهي منها.
+     */
     public static function masked(User $u): bool
     {
-        foreach (ProjectReportDigest::TEXT_FIELDS as $f) {
-            if (hub_field_mode($u, 'updates', $f) === 'hide') return true;
-        }
-
-        return false;
+        return FieldMask::hidden('updates', [...ProjectReportDigest::TEXT_FIELDS, 'hours', 'progress', 'workDate', 'projectId', 'taskId'], $u);
     }
 
     /** «تحديث الآن»: المالكُ، أو من يعدّل التقارير (`updates:e`) أو يراجعها موارداً بشريّة (`hr:e`) */

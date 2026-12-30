@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'الحضور الشهري')
 @section('content')
 @php $xNight = hub_export_blocked_now(['attend', 'hr']); @endphp
@@ -8,6 +9,9 @@
     $next = $m->copy()->addMonth()->format('Y-m');
     $agg = ['present'=>0,'leave'=>0,'absent'=>0,'unexcused'=>0,'missing'=>0,'absence_report'=>0,'missing_out'=>0,'invalid_span'=>0,'hours'=>0.0,'reported'=>0];
     foreach ($rows as $r) { foreach (['present','leave','absent','unexcused','missing','absence_report','missing_out','invalid_span','reported'] as $k) $agg[$k]+=($r['totals'][$k] ?? 0); $agg['hours']+=$r['totals']['attendance_hours']; }
+    // عددٌ حُجب أصلُه عن الدور يُكتب «محجوب» في الخانة وفي مجموعها، لا «—» ولا صفراً
+    $cell = fn ($n, $shown = null) => $n === null ? 'محجوب' : ($n ? ($shown ?? $n) : '—');
+    $sum = fn (string $part, $shown) => $mask->hides($part) ? 'محجوب' : $shown;
 @endphp
 <div class="hero">
     <div>
@@ -30,14 +34,14 @@
 
 <article class="pe-sheet month">
     <header><div class="day"><b>{{ \App\Support\Platform\Modules\Face::month($m) }}</b><span>{{ $m->year }}<br>{{ number_format(count($rows)) }} موظفاً</span></div>
-        <dl><div><dd>{{ number_format($agg['present']) }}</dd><dt class="k1">يوم حضور</dt></div>
-            <div><dd>{{ number_format($agg['leave']) }}</dd><dt class="k2">يوم إجازة</dt></div>
+        <dl><div><dd>{{ $sum('came', number_format($agg['present'])) }}</dd><dt class="k1">يوم حضور</dt></div>
+            <div><dd>{{ $sum('leave', number_format($agg['leave'])) }}</dd><dt class="k2">يوم إجازة</dt></div>
             {{-- الغياب = المختوم + المشتقُّ بالفرق (F10) — لا «صفر غياب» فوق شهرٍ بلا أختام --}}
-            <div><dd>{{ number_format($agg['absent'] + $agg['unexcused']) }}</dd><dt class="k3">يوم غياب</dt></div>
-            @if ($agg['absence_report']>0)<div><dd>{{ number_format($agg['absence_report']) }}</dd><dt>غياب لعدم التقرير</dt></div>@endif
-            @if ($agg['missing_out']>0)<div><dd>{{ number_format($agg['missing_out']) }}</dd><dt>انصراف مفقود (شذوذ)</dt></div>@endif
-            @if ($agg['invalid_span']>0)<div><dd>{{ number_format($agg['invalid_span']) }}</dd><dt>مدة غير صالحة (شذوذ)</dt></div>@endif
-            <div><dd>{{ number_format($agg['hours'],1) }}</dd><dt>ساعة</dt></div></dl></header>
+            <div><dd>{{ $sum('away', number_format($agg['absent'] + $agg['unexcused'])) }}</dd><dt class="k3">يوم غياب</dt></div>
+            @if (! $mask->hides('verdict') && $agg['absence_report']>0)<div><dd>{{ number_format($agg['absence_report']) }}</dd><dt>غياب لعدم التقرير</dt></div>@endif
+            @if (! $mask->hides('out') && $agg['missing_out']>0)<div><dd>{{ number_format($agg['missing_out']) }}</dd><dt>انصراف مفقود (شذوذ)</dt></div>@endif
+            @if (! $mask->hides('span') && $agg['invalid_span']>0)<div><dd>{{ number_format($agg['invalid_span']) }}</dd><dt>مدة غير صالحة (شذوذ)</dt></div>@endif
+            <div><dd>{{ $sum('hours', number_format($agg['hours'],1)) }}</dd><dt>ساعة</dt></div></dl></header>
     <div class="tblwrap"><table class="tbl">
         <thead><tr>
             <th>الموظف</th><th>حضور</th><th>متأخر</th><th>ميداني/عن بعد</th><th>إجازة</th>
@@ -47,22 +51,25 @@
         @forelse ($rows as $eid => $r)
             @php $t = $r['totals']; $e = $r['employee']; @endphp
             <tr>
-                <td><b>{{ $e->name }}</b>@if ($e->dept)<div class="sub">{{ $e->dept }}</div>@endif
-                    <div class="split" style="--m:{{ $m->daysInMonth }}" aria-hidden="true"><i class="ok" style="--w:{{ round($t['present'] / $m->daysInMonth * 100, 1) }}%"></i><i class="lv" style="--w:{{ round($t['leave'] / $m->daysInMonth * 100, 1) }}%"></i><i class="bad" style="--w:{{ round(($t['absent'] + ($t['unexcused'] ?? 0)) / $m->daysInMonth * 100, 1) }}%"></i></div></td>
-                <td class="mono">{{ $t['present'] ?: '—' }}</td>
-                <td class="mono">{{ $t['late'] ?: '—' }}</td>
-                <td class="mono">{{ $t['field'] ?: '—' }}</td>
-                <td class="mono">{{ $t['leave'] ?: '—' }}</td>
+                <td><b>{{ FieldMask::title('hr', $e) }}</b>@if ($e->dept)<div class="sub">{{ $e->dept }}</div>@endif
+                    @if (! in_array(null, [$t['present'], $t['leave'], $t['absent'], $t['unexcused'] ?? 0], true))
+                    <div class="split" style="--m:{{ $m->daysInMonth }}" aria-hidden="true"><i class="ok" style="--w:{{ round($t['present'] / $m->daysInMonth * 100, 1) }}%"></i><i class="lv" style="--w:{{ round($t['leave'] / $m->daysInMonth * 100, 1) }}%"></i><i class="bad" style="--w:{{ round(($t['absent'] + ($t['unexcused'] ?? 0)) / $m->daysInMonth * 100, 1) }}%"></i></div>
+                    @endif</td>
+                <td class="mono">{{ $cell($t['present']) }}</td>
+                <td class="mono">{{ $cell($t['late']) }}</td>
+                <td class="mono">{{ $cell($t['field']) }}</td>
+                <td class="mono">{{ $cell($t['leave']) }}</td>
                 @php $abs = $t['absent'] + ($t['unexcused'] ?? 0); @endphp
-                <td class="mono">@if($abs)<span class="bdg bad" title="مختوم {{ $t['absent'] }} + بالفرق {{ $t['unexcused'] ?? 0 }}">{{ $abs }}</span>@else — @endif</td>
-                <td class="mono">{{ $t['missing'] ?: '—' }}</td>
-                <td class="mono">@if($t['absence_report'])<span class="bdg bad">{{ $t['absence_report'] }}</span>@else — @endif</td>
+                <td class="mono">@if ($t['absent'] === null) محجوب @elseif($abs)<span class="bdg bad" title="مختوم {{ $t['absent'] }} + بالفرق {{ $t['unexcused'] ?? 0 }}">{{ $abs }}</span>@else — @endif</td>
+                <td class="mono">{{ $cell($t['missing']) }}</td>
+                <td class="mono">@if ($t['absence_report'] === null) محجوب @elseif($t['absence_report'])<span class="bdg bad">{{ $t['absence_report'] }}</span>@else — @endif</td>
                 <td class="mono">
+                    @if (in_array(null, [$t['missing_out'], $t['invalid_span']], true)) محجوب @else
                     @if($t['missing_out'] ?? 0)<span class="bdg wn" title="دخولٌ بلا انصراف — الساعاتُ لا تُحتسب حتى يُصحَّح">انصراف مفقود ×{{ $t['missing_out'] }}</span>@endif
                     @if($t['invalid_span'] ?? 0)<span class="bdg bad" title="الانصرافُ قبلَ الدخول — صفٌّ يحتاج تصحيحاً">مدة غير صالحة ×{{ $t['invalid_span'] }}</span>@endif
-                    @if(! ($t['missing_out'] ?? 0) && ! ($t['invalid_span'] ?? 0)) — @endif</td>
-                <td class="mono">{{ $t['attendance_hours'] ? number_format($t['attendance_hours'],1) : '—' }}</td>
-                <td class="mono">{{ $t['reported'] ?: '—' }}</td>
+                    @if(! ($t['missing_out'] ?? 0) && ! ($t['invalid_span'] ?? 0)) — @endif @endif</td>
+                <td class="mono">{{ $cell($t['attendance_hours'], number_format((float) $t['attendance_hours'],1)) }}</td>
+                <td class="mono">{{ $cell($t['reported']) }}</td>
                 <td style="white-space:nowrap">
                     <a class="btn ghost xs" href="{{ route('reports.monthly.employee', ['emp'=>$e->id,'month'=>$month]) }}">سجل ↗</a>
                     <a class="btn ghost xs" href="{{ route('reports.monthly.export', ['month'=>$month,'emp'=>$e->id]) }}" title="{{ $xNight ? 'نقل الملفات ممنوع خارج وقت العمل — يعود متاحاً مع بداية الدوام' : 'تصدير هذا الموظف' }}">{{ $xNight ? '🌙' : '⬇️' }}</a>

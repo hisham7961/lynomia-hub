@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Apps\CodeHub;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -25,8 +26,8 @@ class CodeCenterController extends Controller
         abort_unless(hub_can(auth()->user(), 'code', 'v'), 403, 'لا تملك عرض الكود المصدري');
 
         // الحصرُ بتطبيقٍ أو مشروع — ومعرّفٌ خارج نطاق القارئ لا يُظهر شيئاً
-        $appId = hub_str($r->input('app')) ?: null;
-        $projId = hub_str($r->input('project')) ?: null;
+        $appId = FieldMask::hidden('code', 'appId') ? null : (hub_str($r->input('app')) ?: null);
+        $projId = FieldMask::hidden('code', 'projectId') ? null : (hub_str($r->input('project')) ?: null);
 
         $releases = CodeHub::releases($appId, $projId);
         $cadence = CodeHub::cadence($releases);
@@ -43,7 +44,7 @@ class CodeCenterController extends Controller
 
         // مستودعُ الكود: من الإصدارات نفسِها أوّلاً ثم من التطبيق المختار
         $repo = collect($releases)->pluck('row.repo')->filter()->first();
-        if (! $repo && $appId && $apps->has($appId)) {
+        if (! $repo && $appId && $apps->has($appId) && ! FieldMask::hidden('apps', 'git')) {
             $repo = DB::table('applications')->where('id', $appId)->value('git');
         }
 

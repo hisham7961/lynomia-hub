@@ -57,15 +57,15 @@
          'url' => route('kpis.index'),
          'hint' => $ov['completion']['kpi']['explain'] ?? 'يُقرأ من مؤشّرات KPI — لا عدٌّ ثانٍ للمهامّ'],
 
-        ['label' => '⏱️ الالتزام بالمواعيد', 'value' => $qcPct($ov['ontime']['pct']),
+        ['label' => '⏱️ الالتزام بالمواعيد', 'value' => $ov['overdue'] === null ? 'محجوب' : $qcPct($ov['ontime']['pct']),
          'tone' => $ov['ontime']['pct'] === null ? '' : ($ov['ontime']['pct'] >= 80 ? 'ok' : ($ov['ontime']['pct'] >= 50 ? 'wn' : 'bad')),
-         'sub' => $ov['ontime']['on_time'] . ' من ' . $ov['ontime']['with_due'] . ' لها موعد',
+         'sub' => $ov['overdue'] === null ? 'محجوب عن دورك' : $ov['ontime']['on_time'] . ' من ' . $ov['ontime']['with_due'] . ' لها موعد',
          'url' => route('quality.index', ['tab' => 'execution']),
          'hint' => 'ExecutionStats — من ختم completed_at لا من آخر تعديل'],
 
-        ['label' => '🔥 مهامّ متأخّرة', 'value' => number_format($ov['overdue']),
-         'tone' => $ov['overdue'] ? 'bad' : 'ok',
-         'sub' => 'من ' . number_format($ov['open']) . ' مفتوحة الآن',
+        ['label' => '🔥 مهامّ متأخّرة', 'value' => $ov['overdue'] === null ? 'محجوب' : number_format($ov['overdue']),
+         'tone' => $ov['overdue'] === null ? '' : ($ov['overdue'] ? 'bad' : 'ok'),
+         'sub' => $ov['open'] === null ? 'محجوب عن دورك' : 'من ' . number_format($ov['open']) . ' مفتوحة الآن',
          'url' => route('quality.index', ['tab' => 'execution']),
          'hint' => 'لقطةُ اللحظة لا نافذة: المتأخّرُ اليومَ متأخّرٌ أيّاً كانت الكبسولة'],
 
@@ -78,9 +78,10 @@
          'url' => route('quality.index', ['tab' => 'kpi']),
          'hint' => 'KpiCentre — «لا يُقاس» خانةٌ قائمةُ الذات لا «على الهدف»'],
 
-        ['label' => '🎯 تقدّم الأهداف', 'value' => $qcPct($ov['okr']['avg']),
+        ['label' => '🎯 تقدّم الأهداف', 'value' => $ov['okr']['measured'] === null ? 'محجوب' : $qcPct($ov['okr']['avg']),
          'tone' => $ov['okr']['avg'] === null ? '' : ($ov['okr']['avg'] >= 70 ? 'ok' : ($ov['okr']['avg'] >= 40 ? 'wn' : 'bad')),
-         'sub' => $ov['okr']['measured'] . ' مقيسٌ من ' . $ov['okr']['n'] . ' · ' . $ov['okr']['behind'] . ' متأخّرٌ عن وتيرته',
+         'sub' => $ov['okr']['measured'] === null ? 'نسبُ الأهداف محجوبة عن دورك'
+            : $ov['okr']['measured'] . ' مقيسٌ من ' . $ov['okr']['n'] . ($ov['okr']['behind'] === null ? '' : ' · ' . $ov['okr']['behind'] . ' متأخّرٌ عن وتيرته'),
          'url' => route('quality.index', ['tab' => 'okr']),
          'hint' => 'hub_okr_board — المصدرُ الواحد للنسبة في كلّ الشاشات'],
 
@@ -374,26 +375,30 @@
 @if ($tab === 'execution')
     @php $x = $ex['summary']; @endphp
     @php $fl = $ex['flow']; $tk = $ex['tickets'];
-        $qcT = fn ($v, $a, $b) => $v === null ? 't-g' : ($v >= $a ? 't-ok' : ($v >= $b ? 't-wn' : 't-bad')); @endphp
+        $qcT = fn ($v, $a, $b) => $v === null ? 't-g' : ($v >= $a ? 't-ok' : ($v >= $b ? 't-wn' : 't-bad'));
+        $qcH = $ex['hid'];
+        $qcN = fn ($v) => $v === null ? 'محجوب' : number_format($v);
+        $qcOf = fn ($a, $b, $end = '') => $b === null ? 'محجوب عن دورك' : $a . ' من ' . $b . $end; @endphp
     {{-- نهرُ التنفيذ: من الخطّة إلى الإنجاز، وما احتجزه الطريق --}}
     <section class="tc-river">
         <ol>
-            <li class="t-g" title="الخطّةُ كما كُتبت — بأيّ حالةٍ كانت"><b>{{ number_format($x['planned']['n']) }}</b><span>مخطَّط في المدى</span><small>موعدُها داخل النافذة</small></li>
+            <li class="t-g" title="الخطّةُ كما كُتبت — بأيّ حالةٍ كانت"><b>{{ $qcN($x['planned']['n']) }}</b><span>مخطَّط في المدى</span><small>موعدُها داخل النافذة</small></li>
             <li class="t-g"><b>{{ number_format($fl['created']) }}</b><span>أُنشئت</span><small>{{ $range->label() }}</small></li>
-            <li class="{{ $qcT($x['planned']['pct'], 80, 50) }}" title="يُقاس على المجموعة نفسِها لا بقسمةِ مجموعتين مختلفتين"><b>{{ $qcPct($x['planned']['pct']) }}</b><span>أُنجز من المخطَّط</span><small>{{ $x['planned']['done'] }} من {{ $x['planned']['n'] }}</small></li>
-            <li class="{{ $qcT($x['on_time']['pct'], 80, 0) }}"><b>{{ $qcPct($x['on_time']['pct']) }}</b><span>الالتزام بالموعد</span><small>{{ $x['on_time']['on_time'] }} من {{ $x['on_time']['with_due'] }} لها موعد</small></li>
-            <li class="t-ok"><b>{{ number_format($fl['completed']) }}</b><span>أُنجزت</span><small>{{ $qcNum($x['throughput']['per_week'], 2) }} مهمّةً في الأسبوع · {{ $x['completed'] }} في المدى</small></li>
+            <li class="{{ $qcT($x['planned']['pct'], 80, 50) }}" title="يُقاس على المجموعة نفسِها لا بقسمةِ مجموعتين مختلفتين"><b>{{ $qcH['due'] ? 'محجوب' : $qcPct($x['planned']['pct']) }}</b><span>أُنجز من المخطَّط</span><small>{{ $qcOf($x['planned']['done'], $x['planned']['n']) }}</small></li>
+            <li class="{{ $qcT($x['on_time']['pct'], 80, 0) }}"><b>{{ $qcH['due'] ? 'محجوب' : $qcPct($x['on_time']['pct']) }}</b><span>الالتزام بالموعد</span><small>{{ $qcOf($x['on_time']['on_time'], $x['on_time']['with_due'], ' لها موعد') }}</small></li>
+            <li class="t-ok"><b>{{ $qcN($fl['completed']) }}</b><span>أُنجزت</span><small>{{ $qcH['tasks'] ? 'محجوب عن دورك' : $qcNum($x['throughput']['per_week'], 2) . ' مهمّةً في الأسبوع · ' . $x['completed'] . ' في المدى' }}</small></li>
         </ol>
         <ul>
-            <li class="{{ $x['overdue'] ? 't-bad' : 't-ok' }}"><b>{{ number_format($x['overdue']) }}</b> متأخّرة الآن <small>لقطةُ اللحظة لا نافذة</small></li>
-            <li class="{{ $x['blocked'] ? 't-wn' : 't-g' }}"><b>{{ number_format($x['blocked']) }}</b> متوقّفة <small>حالةٌ معلَنة في السجل</small></li>
-            <li class="{{ $fl['reopened']['n'] ? 't-wn' : 't-g' }}"><b>{{ number_format($fl['reopened']['n']) }}</b> أُعيد فتحها <small>من أثر التدقيق</small></li>
+            <li class="{{ $x['overdue'] === null ? 't-g' : ($x['overdue'] ? 't-bad' : 't-ok') }}"><b>{{ $qcN($x['overdue']) }}</b> متأخّرة الآن <small>لقطةُ اللحظة لا نافذة</small></li>
+            <li class="{{ $x['blocked'] ? 't-wn' : 't-g' }}"><b>{{ $qcN($x['blocked']) }}</b> متوقّفة <small>حالةٌ معلَنة في السجل</small></li>
+            <li class="{{ $fl['reopened']['n'] ? 't-wn' : 't-g' }}"><b>{{ $qcN($fl['reopened']['n']) }}</b> أُعيد فتحها <small>من أثر التدقيق</small></li>
         </ul>
     </section>
 
     <div class="tc-two">
         <section class="tc-span">
             <h3>زمن الدورة <small>من الإنشاء إلى الإنجاز، بالأيام</small></h3>
+            @if ($fl['cycle'] === null)<p class="sub">زمنُ الدورة محجوب عن دورك: يُحسب من حالات المهام.</p>@else
             @php $cy = $fl['cycle']; $cw = max(0.1, (float) ($cy['worst'] ?? 0)); $cp = fn ($v) => $v === null ? 0 : max(0, min(100, round($v * 100 / $cw))); @endphp
             @if ($cy['median'] !== null)
                 <div class="axis" aria-hidden="true"><i style="--w:{{ $cp($cy['median']) }}%"></i><s style="--w:{{ $cp($cy['avg']) }}%"></s></div>
@@ -404,15 +409,19 @@
                 <div><dt>الأسرع / الأبطأ</dt><dd>{{ $qcNum($cy['best'], 1) }} / {{ $qcNum($cy['worst'], 1) }}</dd></div>
             </dl>
             <p class="sub">الوسيطُ بجانب المتوسّط لأن مهمّةً عالقةً سنةً تسحب المتوسّطَ وحدَه. العيّنة {{ number_format($cy['n']) }} مهمّة{{ $cy['capped'] ? ' — مقصوصةٌ عند ' . $cy['cap'] : '' }}.</p>
+            @endif
         </section>
         <section class="tc-span">
-            <h3>جودة التذاكر <small>{{ number_format($tk['opened']) }} فُتحت · {{ number_format($tk['resolved']) }} حُلّت</small></h3>
-            <p class="{{ $qcT($tk['sla']['pct'], 90, 70) }}"><span class="tc-lamp">التزام SLA {{ $qcPct($tk['sla']['pct']) }}</span> <small>{{ $tk['sla']['met'] }} من {{ $tk['sla']['of'] }} لها لحظةُ حل</small></p>
+            <h3>جودة التذاكر <small>{{ number_format($tk['opened']) }} فُتحت{{ $tk['resolved'] === null ? '' : ' · ' . number_format($tk['resolved']) . ' حُلّت' }}</small></h3>
+            @if ($tk['sla'])<p class="{{ $qcT($tk['sla']['pct'], 90, 70) }}"><span class="tc-lamp">التزام SLA {{ $qcPct($tk['sla']['pct']) }}</span> <small>{{ $tk['sla']['met'] }} من {{ $tk['sla']['of'] }} لها لحظةُ حل</small></p>
+            @else<p class="sub">التزام SLA محجوب عن دورك.</p>@endif
+            @if ($tk['resolution'] === null)<p class="sub">أزمنةُ الردّ والحلّ محجوبة عن دورك.</p>@else
             <dl>
                 <div><dt>أوّل ردّ (وسيط)</dt><dd>{{ $qcNum($tk['response']['median_h'], 1) }} س</dd></div>
                 <div><dt>الحل (وسيط)</dt><dd>{{ $qcNum($tk['resolution']['median_h'], 1) }} س</dd></div>
                 <div><dt>أُعيد فتحها، تراكميّاً</dt><dd>{{ number_format($tk['reopened']['n'] ?? 0) }}</dd></div>
             </dl>
+            @endif
             @if ($tk['capped'])<p class="sub">العيّنة مقصوصةٌ عند {{ $tk['cap'] }} تذكرة — المعروضُ جزءٌ مُعلَن لا الكلّ.</p>@endif
         </section>
     </div>
@@ -420,15 +429,15 @@
     <section class="tc-plain">
         <h3>تنفيذ المشاريع <small>{{ $ex['projects']['risk_rule'] }}</small></h3>
         @if (empty($ex['projects']['rows']))
-            @include('partials.empty', ['icon' => '🏗️', 'text' => 'لا مشاريعَ مفتوحة — لا صفَّ يُعرض ولا صفرٌ يُخترع'])
+            @include('partials.empty', ['icon' => '🏗️', 'text' => $qcH['projects'] ? 'حالةُ المشاريع محجوبة عن دورك.' : 'لا مشاريعَ مفتوحة — لا صفَّ يُعرض ولا صفرٌ يُخترع'])
         @else
             <ol class="tc-proj">
                 @foreach ($ex['projects']['rows'] as $p)
                     <li class="{{ 't-' . (Severity::tone($p['risk']['sev']) ?: 'g') }}">
                         <div><a href="{{ route('m.show', ['projects', $p['id']]) }}">{{ $p['name'] }}</a><small>{{ $p['status'] ?: '—' }} · {{ $p['owner'] ?: 'بلا مدير' }}</small></div>
-                        <div class="load" aria-hidden="true">@if ($p['tasks'])<i class="a" style="--g:{{ $p['completed'] }}"></i><i class="b" style="--g:{{ $p['overdue'] }}"></i><i class="c" style="--g:{{ $p['blocked'] }}"></i><i style="--g:{{ max(0, $p['tasks'] - $p['completed'] - $p['overdue'] - $p['blocked']) }}"></i>@endif</div>
-                        <p>{{ number_format($p['tasks']) }} مهمّة · أُنجز {{ number_format($p['completed']) }} في المدى @if ($p['overdue']) · <b>{{ number_format($p['overdue']) }} متأخّرة</b>@endif @if ($p['blocked']) · {{ number_format($p['blocked']) }} متوقّفة @endif @if ($p['blockers']) · {{ number_format($p['blockers']) }} معوّقات @endif</p>
-                        <span class="tc-lamp">{{ Severity::label($p['risk']['sev']) }}@if ($p['risk']['flags'])<small>{{ implode(' · ', $p['risk']['flags']) }}</small>@endif</span>
+                        <div class="load" aria-hidden="true">@if ($p['tasks'] && $p['completed'] !== null && $p['overdue'] !== null)<i class="a" style="--g:{{ $p['completed'] }}"></i><i class="b" style="--g:{{ $p['overdue'] }}"></i><i class="c" style="--g:{{ $p['blocked'] }}"></i><i style="--g:{{ max(0, $p['tasks'] - $p['completed'] - $p['overdue'] - $p['blocked']) }}"></i>@endif</div>
+                        <p>{{ $p['tasks'] === null ? 'المهام محجوبة' : number_format($p['tasks']) . ' مهمّة' }}{{ $p['completed'] === null ? '' : ' · أُنجز ' . number_format($p['completed']) . ' في المدى' }} @if ($p['overdue']) · <b>{{ number_format($p['overdue']) }} متأخّرة</b>@endif @if ($p['blocked']) · {{ number_format($p['blocked']) }} متوقّفة @endif @if ($p['blockers']) · {{ number_format($p['blockers']) }} معوّقات @endif</p>
+                        <span class="tc-lamp">{{ $ex['projects']['blind'] && ! $p['risk']['flags'] ? 'بعضُ علامات الخطر محجوبة' : Severity::label($p['risk']['sev']) }}@if ($p['risk']['flags'])<small>{{ implode(' · ', $p['risk']['flags']) }}</small>@endif</span>
                     </li>
                 @endforeach
             </ol>
@@ -482,10 +491,10 @@
 {{-- ═══════════ ⑤ تبويبُ الأهداف (WP-8.5 · §6.10) ═══════════ --}}
 @if ($tab === 'okr')
     <section class="tc-climb {{ $okr['avg'] === null ? 't-g' : ($okr['avg'] >= 70 ? 't-ok' : ($okr['avg'] >= 40 ? 't-wn' : 't-bad')) }}" title="hub_okr_board — الرقمُ نفسُه في /okrs و/performance">
-        <div><span>متوسّط التقدّم</span><b>{{ $qcPct($okr['avg']) }}</b><small>{{ $okr['measured'] }} مقيسٌ من {{ $okr['n'] }}</small></div>
+        <div><span>متوسّط التقدّم</span><b>{{ $okr['measured'] === null ? 'محجوب' : $qcPct($okr['avg']) }}</b><small>{{ $okr['measured'] === null ? 'النسبُ محجوبة عن دورك، والأهدافُ' : $okr['measured'] . ' مقيسٌ من' }} {{ $okr['n'] }}</small></div>
         <ul>
             @foreach ([['فات موعده', $okr['overdue'], 't-bad', ''], ['متعثّر', $okr['blocked'], 't-bad', 'حالةٌ معلنة في السجل'], ['راكد', $okr['stalled'], 't-wn', 'بلا قياسٍ منذ ' . $okr['stallDays'] . ' أيام'], ['متأخّرٌ عن وتيرته', $okr['behind'], 't-wn', ''], ['غير مقيس', $okr['unmeasured'], 't-g', 'لا يُنسب له ٠٪']] as [$l, $v, $tn, $w])
-                <li class="{{ $v ? $tn : 't-g nil' }}"><b>{{ $v }}</b> {{ $l }}@if ($w) <small>{{ $w }}</small>@endif</li>
+                <li class="{{ $v ? $tn : 't-g nil' }}"><b>{{ $v ?? 'محجوب' }}</b> {{ $l }}@if ($w) <small>{{ $w }}</small>@endif</li>
             @endforeach
         </ul>
     </section>
@@ -495,13 +504,13 @@
             @if (hub_can($qcU, 'okrs', 'v'))<a href="{{ route('okrs.board') }}">شاشة الأهداف</a>@else<b>شاشة الأهداف</b>@endif</small></h3>
         @if (empty($okr['attention']))
             @include('partials.empty', ['icon' => '✅',
-                'text' => $okr['n'] ? 'لا هدفَ عليه علَمٌ الآن' : 'لا أهدافَ معرَّفة بعد'])
+                'text' => $okr['hid']['status'] || $okr['hid']['pct'] ? 'أعلامُ الأهداف محجوبة عن دورك.' : ($okr['n'] ? 'لا هدفَ عليه علَمٌ الآن' : 'لا أهدافَ معرَّفة بعد')])
         @else
             <ol class="tc-goals">
                 @foreach ($okr['attention'] as $o)
                     <li class="{{ $o['overdue'] || $o['blocked'] ? 't-bad' : 't-wn' }}">
-                        <div><a href="{{ route('m.show', ['okrs', $o['o']->id]) }}">{{ $o['o']->title }}</a><small>{{ $o['level'] }} · {{ $o['owner'] ?: 'بلا مالك' }}@if ($o['project']) · {{ $o['project'] }}@endif</small></div>
-                        <div class="run"><i aria-hidden="true" style="--w:{{ (int) $o['pct'] }}%"></i><span>{{ $o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪' }}</span><span>الاستحقاق <bdi class="mono ltr">{{ $o['o']->due ? substr((string) $o['o']->due, 0, 10) : '—' }}</bdi></span></div>
+                        <div><a href="{{ route('m.show', ['okrs', $o['o']->id]) }}">{{ \App\Support\Platform\Modules\FieldMask::title('okrs', $o['o']) }}</a><small>{{ $o['level'] }} · {{ $okr['hid']['owner'] ? 'المالك محجوب' : ($o['owner'] ?: 'بلا مالك') }}@if ($o['project']) · {{ $o['project'] }}@endif</small></div>
+                        <div class="run"><i aria-hidden="true" style="--w:{{ (int) $o['pct'] }}%"></i><span>{{ $okr['hid']['pct'] ? 'محجوب' : ($o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪') }}</span><span>الاستحقاق <bdi class="mono ltr">{{ $okr['hid']['due'] ? 'محجوب' : ($o['o']->due ? substr((string) $o['o']->due, 0, 10) : '—') }}</bdi></span></div>
                         <p>@if ($o['overdue'])<span class="bdg bad">فات موعده</span>@endif
                             @if ($o['blocked'])<span class="bdg bad">متعثّر</span>@endif
                             @if ($o['stalled'])<span class="bdg wn">راكد</span>@endif</p>
@@ -639,14 +648,14 @@
     <section class="tc-queue">
         <h3>🎯 أهدافٌ عليها علَم</h3>
         @include('partials.cc.findings', [
-            'empty' => 'لا هدفَ عليه علَم',
+            'empty' => $actOkrHid['status'] || $actOkrHid['pct'] ? 'أعلامُ الأهداف محجوبة عن دورك.' : 'لا هدفَ عليه علَم',
             'rows' => collect($actOkr)->map(fn ($o) => [
                 'sev' => ($o['overdue'] || $o['blocked']) ? 'high' : 'medium',
-                'title' => $o['o']->title,
+                'title' => \App\Support\Platform\Modules\FieldMask::title('okrs', $o['o']),
                 'why' => collect(['overdue' => 'فات موعدَه', 'blocked' => 'متعثّر', 'stalled' => 'راكد'])
                     ->filter(fn ($l, $k) => $o[$k])->values()->implode(' · ')
-                    . ' · التقدّم ' . ($o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪'),
-                'fix' => $o['owner'] ? 'المالك: ' . $o['owner'] : 'بلا مالكٍ معيَّن',
+                    . ' · التقدّم ' . ($actOkrHid['pct'] ? 'محجوب' : ($o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪')),
+                'fix' => $actOkrHid['owner'] ? 'المالك محجوب عن دورك' : ($o['owner'] ? 'المالك: ' . $o['owner'] : 'بلا مالكٍ معيَّن'),
                 'url' => route('m.show', ['okrs', $o['o']->id]),
                 'actions' => $qcRemediate(['kind' => 'okr', 'ref' => $o['o']->id], 'تفتح مهمّةً واحدةً لهذا الهدف'),
             ])->all(),
@@ -661,10 +670,10 @@
             لا عتبةَ ثانيةٌ تُكتب هنا.
         </div>
         @include('partials.cc.findings', [
-            'empty' => 'لا خرقَ SLA في الطابور المعروض',
+            'empty' => $actSla === null ? 'خرقُ المهلة من أولوية التذكرة وحالتها، وأحدهما محجوب عن دورك.' : 'لا خرقَ SLA في الطابور المعروض',
             'rows' => collect($actSla)->map(fn ($s) => [
                 'sev' => $s['sla']['resLate'] ? 'high' : 'medium',
-                'title' => $s['t']->subject ?? $s['t']->id,
+                'title' => \App\Support\Platform\Modules\FieldMask::title('tickets', $s['t']) ?: $s['t']->id,
                 'why' => collect(['respLate' => 'تأخّرُ الاستجابة', 'resLate' => 'تأخّرُ الحل'])
                     ->filter(fn ($l, $k) => $s['sla'][$k])->values()->implode(' · ')
                     . ' · السياسة ' . $s['sla']['policy'],

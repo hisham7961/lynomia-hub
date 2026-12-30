@@ -2,6 +2,7 @@
 
 namespace App\Support\Finance;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -46,30 +47,33 @@ class Pricing
     {
         if (! self::live('pricing_plans')) return [];
 
-        $plans = self::live('pricing_plans')->get();
+        // والحقلُ المحجوبُ يسقط من الصفّ عند القراءة، فلا يبلغ بطاقةً ولا هامشاً ولا ملاحظة
+        $plans = FieldMask::rows('plans', self::live('pricing_plans')->get());
         if ($plans->isEmpty()) return [];
 
         $services = self::live('services')
-            ? self::live('services')->get(['id', 'name', 'kind', 'price', 'cost', 'cycle', 'project_id', 'status'])->keyBy('id')
+            ? FieldMask::rows('services', self::live('services')->get(['id', 'name', 'kind', 'price', 'cost', 'currency', 'cycle', 'project_id', 'status']))->keyBy('id')
             : collect();
 
         // شعار المنتج: تطبيقُ المشروع نفسه — فالباقة تُعرض بوجهٍ يعرفه العميل
         $logos = [];
         if (self::live('applications')) {
-            foreach (self::live('applications')->whereNotNull('logo_id')
-                ->get(['project_id', 'logo_id', 'name']) as $a) {
-                if ($a->project_id && ! isset($logos[$a->project_id])) {
+            foreach (FieldMask::rows('apps', self::live('applications')->whereNotNull('logo_id')
+                ->get(['project_id', 'logo_id', 'name'])) as $a) {
+                if ($a->project_id && $a->logo_id && ! isset($logos[$a->project_id])) {
                     $logos[$a->project_id] = ['logo' => $a->logo_id, 'app' => $a->name];
                 }
             }
         }
 
         $rivals = self::live('competitors')
-            ? self::live('competitors')->whereNotNull('service_id')
+            ? FieldMask::rows('competitors', self::live('competitors')->whereNotNull('service_id')
                 ->get(['id', 'name', 'service_id', 'price_from', 'price_to', 'currency', 'billing',
-                       'free_tier', 'trial_days', 'our_edge', 'their_edge', 'positioning'])
+                       'free_tier', 'trial_days', 'our_edge', 'their_edge', 'positioning']))
                 ->groupBy('service_id')
             : collect();
+        // نطاقُ السوق داخل عملةٍ واحدة: بلا رؤيةِ العملة لا يُقارَن سعرٌ بسعر
+        $noBand = FieldMask::hidden('competitors', ['priceFrom', 'priceTo', 'currency']) || FieldMask::hidden('plans', 'currency');
 
         $out = [];
         foreach ($plans->groupBy('service_id') as $sid => $group) {
@@ -95,7 +99,7 @@ class Pricing
 
             $out[] = [
                 'serviceId' => $sid,
-                'service'   => $svc->name ?? 'باقاتٌ بلا خدمة',
+                'service'   => $svc->name ?? (FieldMask::hidden('plans', 'serviceId') ? 'باقاتٌ خدمتُها محجوبة عن دورك' : 'باقاتٌ بلا خدمة'),
                 'kind'      => $svc->kind ?? null,
                 'status'    => $svc->status ?? null,
                 // **باقةٌ بلا خدمةٍ مرئية**: حُذفت، أو خارج نطاق القارئ، أو
@@ -103,6 +107,7 @@ class Pricing
                 // بـ`??` وهذا كان يُقرأ خاماً — و«قراءةُ خاصيةٍ على null» تحذيرٌ
                 // يحوّله Laravel إلى استثناء، **فيسقط الكتالوج كلُّه بصفٍّ واحد**.
                 'opex'      => ($svc?->cost ?? null) !== null && self::seesCost() ? (float) $svc->cost : null,
+                'opexCur'   => $svc->currency ?? null,
                 'projectId' => $pid,
                 'logo'      => $logos[$pid]['logo'] ?? null,
                 'appName'   => $logos[$pid]['app'] ?? null,
@@ -111,7 +116,7 @@ class Pricing
                 'entry'     => $paid->min('price'),
                 'entryCur'  => $entryCur,
                 'top'       => $paid->max('price'),
-                'market'    => self::marketBand($comp, $entryCur),
+                'market'    => self::marketBand($noBand ? [] : $comp, $entryCur),
             ];
         }
 
@@ -209,6 +214,7 @@ class Pricing
     {
         $cat = $catalog ?? self::catalog();
         $out = [];
+        $seesFree = ! FieldMask::hidden('plans', 'freeTier');
 
         foreach ($cat as $s) {
             foreach ($s['plans'] as $p) {
@@ -233,7 +239,8 @@ class Pricing
                         'id' => $p['id']];
                 }
 
-                if ($p['cost'] === null && ! $p['free']) {
+                // «بلا تكلفة» نقصُ بيانات، لا ما حُجب عن القارئ
+                if ($p['cost'] === null && ! $p['free'] && self::seesCost() && $seesFree) {
                     $out[] = ['tone' => 'wn', 'icon' => '❔', 'title' => 'باقةٌ بلا تكلفة وحدة',
                         'what' => "{$s['service']} — {$p['name']}",
                         'why' => 'بلا تكلفةٍ لا هامش، وبلا هامشٍ فالسعر تخمين.',
@@ -264,7 +271,7 @@ class Pricing
 
             $anyFree = collect($s['plans'])->contains(fn ($p) => $p['free']);
             $rivalsFree = collect($s['rivals'])->filter(fn ($r) => $r['free'] || $r['trial'])->count();
-            if (! $anyFree && $rivalsFree && $rivalsFree === count($s['rivals'])) {
+            if ($seesFree && ! $anyFree && $rivalsFree && $rivalsFree === count($s['rivals'])) {
                 $out[] = ['tone' => 'wn', 'icon' => '🎁', 'title' => 'كل المنافسين يجرّبون ونحن لا',
                     'what' => $s['service'],
                     'why' => "{$rivalsFree} منافسين لديهم باقةٌ مجانية أو تجربة — والعميل يقارن قبل أن يدفع.",
@@ -287,6 +294,7 @@ class Pricing
          * يملك بعضه**، وهو الأغلب في منشأةٍ لها أدوار.
          */
         if (Schema::hasTable('services') && Schema::hasTable('pricing_plans')
+            && ! FieldMask::hidden('plans', 'serviceId') && ! FieldMask::hidden('services', 'status')
             && self::live('services') && self::live('pricing_plans')) {
             $withPlans = self::live('pricing_plans')->whereNotNull('service_id')->pluck('service_id')->unique()->all();
             $naked = self::live('services')->whereNotIn('id', $withPlans ?: ['-'])

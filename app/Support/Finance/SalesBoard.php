@@ -3,6 +3,7 @@
 namespace App\Support\Finance;
 
 use App\Models\Quote;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Schema;
  * **لا محرّكَ عملات في النظام**، فكلُّ مبلغٍ يُجمَّع **مجمَّعاً بالعملة** (لا خلطَ
  * جنيهٍ بدولار)، وتُوسَم «مختلطة» عند تعدّدها. القيمُ من `quotes` القائمة و`clients`
  * (خطّ الأنابيب) — بلا جدولٍ جديد. تُقرأ منطَّقةً بنطاق المستخدم وصلاحيته.
+ *
+ * وما اشتُقّ من حقلٍ محجوبٍ عن القارئ محجوبٌ معه، ويقول `see` أيُّ أرقامِ اللوحة له.
  */
 class SalesBoard
 {
@@ -27,6 +30,7 @@ class SalesBoard
     public static function data(): array
     {
         return hub_screen('sales.dash', 120, function () {
+            $see = self::sees();
             $q = fn () => hub_scope(Quote::whereNull('deleted_at'), 'quotes');
             $rows = (clone $q())->get([
                 'id', 'status', 'total', 'cost', 'discount', 'mrr', 'arr', 'currency',
@@ -47,10 +51,10 @@ class SalesBoard
             $convRate = $accepted->count() > 0 ? (int) round($converted * 100 / $accepted->count()) : null;
 
             // متوسّطُ الهامش والخصم على المقبول (الهامش داخليّ)
-            $marg = $accepted->map(fn ($r) => (float) $r->total > 0 ? round(((float) $r->total - (float) $r->cost) / (float) $r->total * 100, 1) : null)
+            $marg = ! $see['margin'] ? collect() : $accepted->map(fn ($r) => (float) $r->total > 0 ? round(((float) $r->total - (float) $r->cost) / (float) $r->total * 100, 1) : null)
                 ->filter(fn ($m) => $m !== null);
             $avgMargin = $marg->isNotEmpty() ? round($marg->avg(), 1) : null;
-            $discs = $accepted->map(fn ($r) => (float) $r->total + (float) $r->discount > 0
+            $discs = ! $see['discount'] ? collect() : $accepted->map(fn ($r) => (float) $r->total + (float) $r->discount > 0
                 ? round((float) $r->discount / ((float) $r->total + (float) $r->discount) * 100, 1) : 0.0);
             $avgDisc = $discs->isNotEmpty() ? round($discs->avg(), 1) : null;
 
@@ -69,24 +73,40 @@ class SalesBoard
             })->count();
 
             return [
+                'see' => $see,
                 'counts' => [
                     'draft' => $draft->count(), 'sent' => $sent->count(),
                     'accepted' => $accepted->count(), 'lost' => $lost->count(),
                     'expiring' => $expiring,
                 ],
-                'valueByCur' => [
+                'valueByCur' => $see['total'] ? [
                     'draft' => self::byCur($draft), 'sent' => self::byCur($sent), 'accepted' => self::byCur($accepted),
-                ],
-                'recurringByCur' => [
+                ] : ['draft' => null, 'sent' => null, 'accepted' => null],
+                'recurringByCur' => $see['recurring'] ? [
                     'mrr' => self::byCur($accepted, 'mrr'), 'arr' => self::byCur($accepted, 'arr'),
-                ],
+                ] : ['mrr' => null, 'arr' => null],
                 'winRate' => $winRate, 'convRate' => $convRate, 'converted' => $converted,
                 'avgMargin' => $avgMargin, 'avgDisc' => $avgDisc, 'avgDays' => $avgDays,
-                'byOwner' => self::byOwner($accepted),
-                'lostReasons' => self::lostReasons(),
-                'pipeline' => self::pipeline(),
+                'byOwner' => $see['owners'] ? self::byOwner($accepted, $see['total']) : [],
+                'lostReasons' => $see['reasons'] ? self::lostReasons() : [],
+                'pipeline' => $see['pipeline'] ? self::pipeline($see) : [],
             ];
         }, ['quotes', 'clients']);
+    }
+
+    /** أيُّ أرقامِ اللوحة لا يكشف محجوباً عن هذا القارئ؟ @return array<string, bool> */
+    private static function sees(): array
+    {
+        $q = fn (string ...$keys) => ! FieldMask::hidden('quotes', array_values($keys));
+        $c = fn (string ...$keys) => ! FieldMask::hidden('clients', array_values($keys));
+
+        return [
+            'stage' => $q('status'), 'expiring' => $q('status', 'valid'), 'total' => $q('status', 'total', 'currency'),
+            // والمتكرّرُ يُحسب من بنود العرض
+            'recurring' => $q('status', 'total', 'amount', 'items', 'currency'),
+            'margin' => $q('status', 'total', 'cost'), 'discount' => $q('status', 'total', 'discount'), 'owners' => $q('status', 'ownerId'),
+            'pipeline' => $c('stage'), 'value' => $c('stage', 'value'), 'weighted' => $c('stage', 'value', 'prob'), 'reasons' => $c('stage', 'lostReason'),
+        ];
     }
 
     /** مجموعُ حقلٍ مجمَّعاً بالعملة (افتراضاً total) */
@@ -113,15 +133,15 @@ class SalesBoard
      *
      * والتاريخُ `accepted_at` لا اليوم: صفقةُ يناير بسعرِ يناير.
      */
-    protected static function byOwner($accepted): array
+    protected static function byOwner($accepted, bool $seesTotal = true): array
     {
-        $g = $accepted->groupBy('owner_id')->map(function ($rows) {
+        $g = $accepted->groupBy('owner_id')->map(function ($rows) use ($seesTotal) {
             $m = hub_money_sum($rows, 'total', 'currency', 'accepted_at');
 
-            return ['count' => $rows->count(), 'value' => $m['total'],
+            return ['count' => $rows->count(), 'value' => $seesTotal ? $m['total'] : null,
                     'cur' => $m['cur'], 'mixed' => $m['mixed'],
                     'converted' => $m['converted'], 'missing' => $m['missing']];
-        })->sortByDesc('value')->take(10);
+        })->sortByDesc($seesTotal ? 'value' : 'count')->take(10);
         $names = hub_ref_labels('users', $g->keys()->filter()->values()->all());
 
         return $g->map(fn ($v, $k) => $v + ['name' => $names[$k] ?? '—'])->values()->all();
@@ -146,7 +166,7 @@ class SalesBoard
      * تنبّؤُ خطّ الأنابيب (مرجَّح): مراحلُ العميل المفتوحة × احتمالِ الإغلاق.
      * القيمُ بلا عملةٍ صريحةٍ تُنسَب للعملة الافتراضية (لا محرّك تحويل).
      */
-    protected static function pipeline(): array
+    protected static function pipeline(array $see = ['value' => true, 'weighted' => true]): array
     {
         if (! Schema::hasTable('clients')) return ['weighted' => 0, 'open' => 0];
         $open = ['عميل محتمل', 'تم التواصل', 'عرض سعر', 'تفاوض'];
@@ -168,7 +188,7 @@ class SalesBoard
          */
         $hasProb = $rows->contains(fn ($r) => (float) ($r->prob ?? 0) > 0);
 
-        return ['weighted' => $weighted, 'raw' => $raw, 'open' => $rows->count(),
+        return ['weighted' => $see['weighted'] ? $weighted : null, 'raw' => $see['value'] ? $raw : null, 'open' => $rows->count(),
                 'weighted_measured' => $hasProb,
                 'cur' => (string) setting('app.currency', 'د.ك')];
     }

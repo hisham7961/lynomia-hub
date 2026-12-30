@@ -8,6 +8,8 @@ use App\Models\Project;
 use App\Models\Quote;
 use App\Models\QuoteMilestone;
 use App\Support\Apps\Delivery;
+use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,6 +39,7 @@ class DeliveryController extends Controller
         return view('delivery', [
             'lead'     => Delivery::leadTime(),
             'breaks'   => Delivery::breaks(),
+            'unseen'   => Delivery::unseen(),
             'cadence'  => Delivery::cadence(),
             'releases' => Delivery::releases(),
             'designs'  => Delivery::designs(),
@@ -70,21 +73,26 @@ class DeliveryController extends Controller
      * و«في خطر» معاً — الخطرُ إبرازٌ مُرشَّحٌ للنشط لا حالةٌ بديلة. كلُّ بديلٍ
      * مرتَّبٌ حتميّاً (status ثم id — لا `created_at` قرعةً)، وكلُّ قارئٍ منطَّق.
      *
-     * @return array<int, array{key:string,label:string,icon:string,tone:string,count:int,rows:array}>
+     * والحارةُ التي حُجب عن القارئ ما تُبنى منه `hidden` — لا «صفر» ولا «لا شيء».
+     *
+     * @return array<int, array{key:string,label:string,icon:string,tone:string,count:int,rows:array,hidden:bool}>
      */
     public function lanes(): array
     {
         // ── الكونُ: المشاريعُ الخارجيةُ في النطاق (عميلٌ صريحٌ أو audience=client)،
         //    غيرُ المؤرشفة — مرتَّبةً حتميّاً ومسقوفةً سقفاً معلَناً ──
+        [$noClient, $noStatus] = [FieldMask::hidden('projects', 'clientId'), FieldMask::hidden('projects', 'status')];
         $rows = hub_scope(Project::query(), 'projects')
-            ->where(fn ($w) => $w->whereNotNull('client_id')->orWhere('audience', Project::AUDIENCE_CLIENT))
+            // «له عميل» يقوله حقلُ العميل: من حُجب عنه يُعرض له ما عُلّم خارجيّاً وحدَه
+            ->where(fn ($w) => $noClient ? $w->where('audience', Project::AUDIENCE_CLIENT)
+                : $w->whereNotNull('client_id')->orWhere('audience', Project::AUDIENCE_CLIENT))
             ->where(fn ($w) => $w->whereNull('archived')->orWhere('archived', false))
-            ->orderBy('status')->orderBy('id')->limit(self::SCAN_CAP)
+            ->when(! $noStatus, fn ($q) => $q->orderBy('status'))->orderBy('id')->limit(self::SCAN_CAP)
             ->get(['id', 'name', 'status', 'client_id', 'audience', 'blocked', 'hold_reason', 'progress', 'manager_id']);
 
         // «مفتوح» بقاموس hub_closed_states الموحَّد — لا قائمةَ حالاتٍ حرفيةٍ جديدة
         $closed = hub_closed_states();
-        $isOpen = fn ($r) => $r->status === null || ! in_array($r->status, $closed, true);
+        $isOpen = fn ($r) => $noStatus || $r->status === null || ! in_array($r->status, $closed, true);
 
         $ids = $rows->pluck('id')->all();
         $idSet = array_flip($ids);
@@ -100,20 +108,26 @@ class DeliveryController extends Controller
          * الأوزان). فالمشروعُ الواحدُ كان يحمل رقمين لقارئٍ واحد — 81 هنا و76 هناك.
          * والقراءةُ الآن من الدالّة نفسِها بعينِ المستخدم نفسِه، فلا رقمَ ثانٍ.
          * (`_for` تقرأ `hub_project_health` المخبّأةَ فلا حسابَ إضافيّ، والافتراضُ
-         * 100 لمشروعٍ لا سجلَّ له يبقى كما كان — لا مشروعَ يُصنَّف خطراً بلا بيان.)
+         * 100 لمشروعٍ لا سجلَّ له يبقى كما كان — لا مشروعَ يُصنَّف خطراً بلا بيان.
+         * ومن حُجبت عنه عواملُ الدرجةِ كلُّها فدرجتُه `null`: لا مئةَ ولا «سليم».)
          */
         $u = auth()->user();
         $health = [];   // تُحسب مرّةً لكل مشروعٍ نشط، مخبّأةٌ داخلها
         $healthOf = function ($id) use (&$health, $u) {
-            return $health[$id] ??= (int) (hub_project_health_for($u, (string) $id)['score'] ?? 100);
+            if (! array_key_exists($id, $health)) {
+                $h = hub_project_health_for($u, (string) $id);
+                $health[$id] = array_key_exists('score', $h) && $h['score'] === null ? null : (int) ($h['score'] ?? 100);
+            }
+
+            return $health[$id];
         };
 
         // ── بناءُ صفٍّ للعرض من سجلّ مشروع ──
-        $mk = function ($p) use ($healthOf, $due) {
+        $mk = function ($p) use ($healthOf, $due, $noStatus) {
             return [
                 'id'     => $p->id,
-                'name'   => $p->name,
-                'status' => (string) $p->status,
+                'name'   => FieldMask::title('projects', $p),
+                'status' => $noStatus ? 'الحالة محجوبة عن دورك' : (string) $p->status,
                 'health' => $healthOf($p->id),
                 'blocked' => (bool) $p->blocked,
                 'hold'   => $p->hold_reason ? mb_substr((string) $p->hold_reason, 0, 200) : null,
@@ -125,7 +139,8 @@ class DeliveryController extends Controller
         $active = $rows->filter($isOpen)->values();
 
         // البديلُ ٢) في خطر — الصحةُ دون العتبة (قراءةُ hub_project_health)
-        $atRisk = $active->filter(fn ($p) => $healthOf($p->id) < self::RISK_THRESHOLD)->values();
+        $atRisk = $active->filter(fn ($p) => $healthOf($p->id) !== null && $healthOf($p->id) < self::RISK_THRESHOLD)->values();
+        $noHealth = $atRisk->isEmpty() && $active->contains(fn ($p) => $healthOf($p->id) === null);
 
         // البديلُ ٣) تنتظر العميل — لها تذكرةٌ مفتوحةٌ «بانتظار العميل»
         $awaiting = $rows->filter(fn ($p) => isset($waiting[$p->id]))->values();
@@ -138,15 +153,15 @@ class DeliveryController extends Controller
 
         return [
             ['key' => 'active', 'label' => 'نشطة', 'icon' => '🚧', 'tone' => '',
-             'count' => $active->count(), 'rows' => $active->map($mk)->all()],
+             'hidden' => $noStatus, 'count' => $noStatus ? 0 : $active->count(), 'rows' => $noStatus ? [] : $active->map($mk)->all()],
             ['key' => 'at_risk', 'label' => 'في خطر (صحة < ' . self::RISK_THRESHOLD . ')', 'icon' => '⚠️', 'tone' => 'bad',
-             'count' => $atRisk->count(), 'rows' => $atRisk->map($mk)->all()],
+             'hidden' => $noHealth, 'count' => $atRisk->count(), 'rows' => $atRisk->map($mk)->all()],
             ['key' => 'awaiting', 'label' => 'تنتظر العميل', 'icon' => '⏳', 'tone' => 'wn',
-             'count' => $awaiting->count(), 'rows' => $awaiting->map($mk)->all()],
+             'hidden' => FieldMask::hidden('tickets', ['status', 'projectId']), 'count' => $awaiting->count(), 'rows' => $awaiting->map($mk)->all()],
             ['key' => 'blocked', 'label' => 'محجوبة داخلياً', 'icon' => '⛔', 'tone' => 'bad',
-             'count' => $blocked->count(), 'rows' => $blocked->map($mk)->all()],
+             'hidden' => false, 'count' => $blocked->count(), 'rows' => $blocked->map($mk)->all()],
             ['key' => 'milestones', 'label' => 'معالمُ مستحقة', 'icon' => '💳', 'tone' => 'wn',
-             'count' => $milestones->count(), 'rows' => $milestones->map($mk)->all()],
+             'hidden' => FieldMask::hidden('quotes', ['status', 'projectId', 'total']), 'count' => $milestones->count(), 'rows' => $milestones->map($mk)->all()],
         ];
     }
 
@@ -159,7 +174,7 @@ class DeliveryController extends Controller
      */
     private function awaitingClientIds(array $projIds): array
     {
-        if (! $projIds || ! hub_can(auth()->user(), 'tickets', 'v')) return [];
+        if (! $projIds || ! hub_can(auth()->user(), 'tickets', 'v') || FieldMask::hidden('tickets', ['status', 'projectId'])) return [];
 
         return DB::table('tickets')->whereNull('deleted_at')
             ->whereIn('project_id', $projIds)
@@ -179,11 +194,11 @@ class DeliveryController extends Controller
      *
      * @param  array<int, string>  $projIds
      * @param  array<string, int>  $idSet  خريطةُ projId ⇒ فهرس (احتواءٌ سريع)
-     * @return array<string, array{count:int,total:float}>
+     * @return array<string, array{count:int,total:float,by:array<string,float>}>  و`by` كلُّ عملةٍ وحدَها
      */
     private function dueMilestones(array $projIds, array $idSet): array
     {
-        if (! $projIds || ! hub_can(auth()->user(), 'quotes', 'v')) return [];
+        if (! $projIds || ! hub_can(auth()->user(), 'quotes', 'v') || FieldMask::hidden('quotes', ['status', 'projectId', 'total'])) return [];
 
         // العروضُ المنطَّقةُ المقبولة/المحوّلة المسعّرة — مسقوفةٌ بترتيبٍ حتميّ.
         // الربطُ بالمشروع من `project_id` أو `meta.project_id` (المحوّلُ يربطه في
@@ -191,8 +206,9 @@ class DeliveryController extends Controller
         $quotes = hub_scope(Quote::query(), 'quotes')
             ->whereIn('status', ['مقبول', 'محوّل'])->where('total', '>', 0)
             ->orderBy('id')->limit(self::QUOTE_SCAN_CAP)
-            ->get(['id', 'total', 'project_id', 'meta']);
+            ->get(['id', 'total', 'currency', 'project_id', 'meta']);
         if ($quotes->isEmpty()) return [];
+        $noCur = FieldMask::hidden('quotes', 'currency');
 
         // سقفُ العقد: مجموعُ فواتير الدفعات الحيّة لكل عرض (المصدرُ نفسُه للإشارة ١٥)
         $billed = Quote::liveMilestoneInvoicedTotals($quotes->pluck('id')->all());
@@ -220,9 +236,12 @@ class DeliveryController extends Controller
                 $val = $m->amountDue($q);
                 if ($val <= 0) continue;               // معلمٌ صفريّ: لا فاتورةَ له أصلاً
                 if ($m->hasLiveInvoice()) continue;    // فاتورةٌ حيّة (أو سابقةٌ مُستعادة) — لا ازدواج
-                $out[$pid] ??= ['count' => 0, 'total' => 0.0];
+                $out[$pid] ??= ['count' => 0, 'total' => 0.0, 'by' => []];
                 $out[$pid]['count']++;
                 $out[$pid]['total'] = round($out[$pid]['total'] + $val, 3);
+                // عرضان بعملتين لا يُجمعان رقماً واحداً، ومن حُجبت عنه العملةُ لا يُعطى مبلغاً بلا اسمها
+                $cur = Currency::canon($q->currency);
+                if (! $noCur) $out[$pid]['by'][$cur] = round(($out[$pid]['by'][$cur] ?? 0.0) + $val, 3);
             }
         }
 

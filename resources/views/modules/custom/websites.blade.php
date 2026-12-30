@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 @include('partials.livemon', ['module' => 'websites', 'row' => $row])
 
 {{-- حركة الموقع: خانة GA كانت تُملأ فلا يصل زائرٌ واحد --}}
@@ -34,7 +35,7 @@
         {{-- أنبوبُ القياس مقطوعٌ عند أوّله: خانةُ GA وحدَها لا تجلب زائراً --}}
         <p class="tc-none">لا أرقام حركةٍ بعد — حقل «Google Analytics» وحده لا يجلب زائراً، يحتاج من يقرأ GA4 ويدفع الأرقام إلينا.</p>
         <ol class="pipe">
-            <li><b>GA4</b><span class="mono ltr">{{ $row->ga4_id ?: 'G-XXXXXXX' }}</span></li>
+            <li><b>GA4</b><span class="mono ltr">{{ $row->ga4_id ?: FieldMask::text('websites', 'ga4Id', 'G-XXXXXXX') }}</span></li>
             <li><b>n8n: عقدة Google Analytics</b><span>تقرير GA4 يومي</span></li>
             <li><b>n8n: عقدة HTTP Request</b><span class="mono ltr">POST /api/v1/metrics</span><span class="mono ltr">visitors, sessions, pageviews, conversions</span></li>
             <li><b>هذا الموقع</b><span class="mono ltr">record_id = {{ $row->id }}</span></li>

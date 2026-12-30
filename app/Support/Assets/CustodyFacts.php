@@ -3,6 +3,7 @@
 namespace App\Support\Assets;
 
 use App\Models\Asset;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -90,17 +91,19 @@ final class CustodyFacts
 
         $cols = ['id', 'code', 'name', 'type', 'status', 'holder_id', 'station_id', 'project_id', 'buy_date', 'warranty', 'specs'];
         $total = (clone $q)->count();
-        $rows = (clone $q)->orderBy('code')->orderBy('id')->limit(self::ROW_CAP)->toBase()->get($cols);
+        $rows = (clone $q)->orderBy($see('code') ? 'code' : 'id')->orderBy('id')->limit(self::ROW_CAP)->toBase()->get($cols);
 
         $today = now()->startOfDay();
         $soon = $today->copy()->addDays(self::WARRANTY_SOON_DAYS);
-        $active = $rows->filter(fn ($r) => ! in_array((string) $r->status, self::FINAL, true))->values();
+        // حالةٌ محجوبة: لا يُقال كم خرج من الخدمة، وتُحسب بقيّةُ الحقائق على الصنف كلِّه
+        $active = $can['status'] ? $rows->filter(fn ($r) => ! in_array((string) $r->status, self::FINAL, true))->values() : $rows;
+        foreach (['code', 'name'] as $f) if (! $see($f)) foreach ($rows as $r) $r->{$f} = 'محجوب';
 
         $out = [
             'code'      => $code,
             'total'     => $total,
             'truncated' => $total > $rows->count(),
-            'active'    => $active->count(),
+            'active'    => $can['status'] ? $active->count() : null,
             'can'       => $can,
         ];
 
@@ -195,14 +198,14 @@ final class CustodyFacts
 
         // ── آخرُ الحركات (تكشف الحائز — فخلف حقله) ──
         if ($can['holder'] && ! $anon) {
-            $out['moves'] = self::moves($rows->pluck('id')->all());
+            $out['moves'] = self::moves($rows->pluck('id')->all(), $see('code'));
         }
 
         return $out;
     }
 
     /** آخرُ حركات الحيازة على هذه الأصول — الأحدثُ أولاً بفاصل تعادلٍ حاسم */
-    private static function moves(array $ids): array
+    private static function moves(array $ids, bool $codes): array
     {
         if ($ids === [] || ! Schema::hasTable('asset_custody')) return [];
 
@@ -220,7 +223,7 @@ final class CustodyFacts
         return $moves->map(fn ($m) => [
             'at'     => substr((string) $m->at, 0, 10),
             'action' => (string) $m->action,
-            'asset'  => (string) ($assets[$m->asset_id] ?? '—'),
+            'asset'  => $codes ? (string) ($assets[$m->asset_id] ?? '—') : 'عهدة',
             'assetId' => (string) $m->asset_id,
             'who'    => $m->user_id ? (string) ($names[$m->user_id] ?? 'حسابٌ محذوف') : 'المخزن',
         ])->all();

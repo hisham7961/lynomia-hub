@@ -4,7 +4,7 @@
 @foreach ($days as $k => $list)
     @php $d = $list[0][1]; $dn = $d ? (int) now()->startOfDay()->diffInDays($d->copy()->startOfDay(), false) : null; @endphp
     <section class="{{ $dn === 0 ? 'today' : ($dn !== null && $dn > 0 ? 'next' : '') }}">
-        <header>@if ($d)<b>{{ $d->format('d') }}</b><span>{{ $F::month($d) }}@if ($d->year !== now()->year) {{ $d->year }}@endif<small>{{ $dn === 0 ? 'اليوم' : ($dn === 1 ? 'غداً' : ($dn === -1 ? 'أمس' : $F::weekday($d))) }}</small></span>@else<b>؟</b><span>بلا تاريخ</span>@endif</header>
+        <header>@if ($d)<b>{{ $d->format('d') }}</b><span>{{ $F::month($d) }}@if ($d->year !== now()->year) {{ $d->year }}@endif<small>{{ $dn === 0 ? 'اليوم' : ($dn === 1 ? 'غداً' : ($dn === -1 ? 'أمس' : $F::weekday($d))) }}</small></span>@else<b>؟</b><span>{{ $list[0][0]->nil('at', 'بلا تاريخ') }}</span>@endif</header>
         <div>
         @foreach ($list as [$x, $dd])
             <article class="fx {{ 'h-' . $x->hue() }}">

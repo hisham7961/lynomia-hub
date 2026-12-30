@@ -6,6 +6,7 @@ use App\Models\AiFinding;
 use App\Models\SignalState;
 use App\Models\User;
 use App\Models\WorkUpdate;
+use App\Support\Platform\Modules\ProjectLens;
 use App\Support\Workforce\ReportReview;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -209,7 +210,7 @@ final class AuditorSignals
         $owner = (bool) $u->role?->is_owner;
         $visible = self::visibleEvidence($u, $rows);
         $reports = self::reports($rows);
-        $projects = $projectId !== null ? self::subjectProjects($rows) : [];
+        $projects = $projectId !== null ? self::subjectProjects($rows, $u) : [];
         $reviewMemo = [];
 
         $out = [];
@@ -328,11 +329,20 @@ final class AuditorSignals
         return hub_can($u, $f->subject_module, 'e');
     }
 
+    /** أيغيب من عدسة المشروع شيءٌ لأنّ ربطَ سجلّه بالمشروع محجوبٌ عن القارئ؟ يُسمّى له ولا يُترك غيابُه يُقرأ سلامة */
+    public static function offLens(): bool
+    {
+        return Auditor::enabled() && (bool) array_filter(['updates', 'decisions', 'meetings'],
+            fn ($m) => hub_can(auth()->user(), $m, 'v') && ProjectLens::blind($m));
+    }
+
     /** مشروعُ كلِّ موضوع — لعدسةِ المشروع في مركز الفعل @return array<string, ?string> */
-    private static function subjectProjects(Collection $rows): array
+    private static function subjectProjects(Collection $rows, User $u): array
     {
         $out = [];
         foreach ($rows->groupBy('subject_module') as $module => $group) {
+            // ربطٌ محجوبٌ عن القارئ لا يُقال له تحت العدسة أيُّ السجلّات لهذا المشروع
+            if (ProjectLens::blind((string) $module, $u)) continue;
             $table = hub_modules()[$module]['table'] ?? null;
             if ($table === null || ! \App\Support\Platform\SchemaCache::hasColumn($table, 'project_id')) continue;
             foreach (DB::table($table)->whereIn('id', $group->pluck('subject_id')->unique()->values()->all())

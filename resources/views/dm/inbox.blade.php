@@ -102,7 +102,7 @@
                 <span class="cv-ava {{ $hueOf($other->id) }}"><span>{{ mb_substr($other->name, 0, 1) }}</span>@if ($p && $p['online'])<i></i>@endif</span>
                 <div class="cv-who">
                     <b>{{ $other->name }}</b>
-                    <small>{{ $fmtSeen($p) ?? ($other->job_title ?: 'لم يدخل بعد') }}</small>
+                    <small>{{ $fmtSeen($p) ?? ((\App\Support\Platform\Modules\FieldMask::hidden('users', 'title') ? null : $other->job_title) ?: 'لم يدخل بعد') }}</small>
                 </div>
                 @if (($other->status ?? '') !== 'نشط')
                     <span class="bdg bad" title="لن تصل رسالتُك إلى صندوقٍ يفتحه أحد">⏸ موقوف</span>

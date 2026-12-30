@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 @include('partials.livemon', ['module' => 'servers', 'row' => $row])
 
 {{-- الكلفة والمواصفات: السيرفر بندٌ في الميزانية لا سطرٌ في دفتر --}}
@@ -17,7 +18,7 @@
                       {{ $row->disk_gb ? ' · ' . rtrim(rtrim(number_format($row->disk_gb, 1), '0'), '.') . ' GB قرص' : '' }}</span></div>
         @endif
         @if ($sCost > 0)
-            <div class="stat"><span class="ico">💰</span><b>{{ number_format($sCost, 2) }}</b>
+            <div class="stat"><span class="ico">💰</span><b>{{ number_format($sCost, 2) }}@if ($sCur = FieldMask::text('servers', 'currency', $row->currency))<small> {{ $sCur === FieldMask::TEXT ? 'العملة محجوبة' : $sCur }}</small>@endif</b>
                 <span>شهرياً · {{ number_format($sCost * 12, 2) }} سنوياً</span></div>
         @endif
         @if ($sPatch)
@@ -30,7 +31,7 @@
         <div class="sub" style="margin-top:8px;color:var(--bad)">
             ⚠️ مضى أكثر من ٩٠ يوماً بلا ترقيع أمني — أكثر الاختراقات تدخل من ثغرةٍ معروفةٍ لها رقعة.
         </div>
-    @elseif (! $sPatch)
+    @elseif (! $sPatch && ! FieldMask::hidden('servers', 'lastPatch'))
         <div class="sub" style="margin-top:8px">لم يُسجَّل ترقيعٌ أمني بعد — سجّل «آخر ترقيع أمني» ليُقاس عمر الرقع.</div>
     @endif
     @if ($row->backup_policy)

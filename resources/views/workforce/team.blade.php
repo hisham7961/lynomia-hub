@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'فريقي اليوم')
 @section('content')
 <div class="hero">
@@ -14,17 +15,22 @@
     </div>
 </div>
 
+@php
+    // عددٌ حُجب أصلُه عن الدور يُقال إنّه محجوب، لا صفر
+    $num = fn (string $k, int $d = 0) => $n !== [] && ($n[$k] ?? null) === null ? 'محجوب' : number_format($n[$k] ?? 0, $d);
+@endphp
 <dl class="pe-count">
-    <div class="top1"><dd>{{ number_format($n['in'] ?? 0) }}<small>من {{ number_format($n['emps'] ?? 0) }}</small></dd><dt>سجّل حضوراً من النشطين</dt></div>
-    <div><dd>{{ number_format($n['reported'] ?? 0) }}</dd><dt>قدّم تقريراً</dt></div>
-    <div><dd>{{ number_format($n['noreport'] ?? 0) }}</dd><dt>حاضرٌ بلا تقرير</dt></div>
+    <div class="top1"><dd>{{ $num('in') }}<small>من {{ number_format($n['emps'] ?? 0) }}</small></dd><dt>سجّل حضوراً من النشطين</dt></div>
+    <div><dd>{{ $num('reported') }}</dd><dt>قدّم تقريراً</dt></div>
+    <div><dd>{{ $num('noreport') }}</dd><dt>حاضرٌ بلا تقرير</dt></div>
     @if (($n['absence_report'] ?? 0) > 0)<div class="bad"><dd>{{ number_format($n['absence_report']) }}</dd><dt>غياب لعدم التقرير</dt></div>@endif
-    <div><dd>{{ number_format($n['leave'] ?? 0) }}</dd><dt>في إجازة</dt></div>
+    <div><dd>{{ $num('leave') }}</dd><dt>في إجازة</dt></div>
     @if (isset($roll))
         @if (($roll['n']['excused'] ?? 0) > 0)<div><dd>{{ number_format($roll['n']['excused']) }}</dd><dt>مأذون</dt></div>@endif
-        <div class="{{ $roll['n']['absent'] ? 'bad' : '' }}"><dd>{{ number_format($roll['n']['absent']) }}</dd><dt>غائب بلا عذر</dt></div>
+        @if (isset($roll['n']['away']))<div><dd>{{ number_format($roll['n']['away']) }}</dd><dt>لم يختم (الإجازات محجوبة)</dt></div>
+        @else<div class="{{ $roll['n']['absent'] ? 'bad' : '' }}"><dd>{{ number_format($roll['n']['absent']) }}</dd><dt>غائب بلا عذر</dt></div>@endif
     @endif
-    <div><dd>{{ number_format($n['hours'] ?? 0, 1) }}</dd><dt>ساعة مسجَّلة</dt></div>
+    <div><dd>{{ $num('hours', 1) }}</dd><dt>ساعة مسجَّلة</dt></div>
     @if (($n['blockers'] ?? 0) > 0)<div class="bad"><dd>{{ number_format($n['blockers']) }}</dd><dt>عائقاً مُبلَّغاً</dt></div>@endif
 </dl>
 
@@ -40,7 +46,7 @@
         <p class="say">لم يبدأ الدوامُ بعد
             @if (! empty($roll['start_at'])) (يبدأ {{ $roll['start_at'] }}) @endif
             — لا يُعلَن غيابٌ قبل موعده.</p>
-    @elseif (! $roll['any_stamp'] && ! count($roll['buckets']['leave']))
+    @elseif (! $roll['any_stamp'] && ! count($roll['buckets']['leave'] ?? []))
         <p class="say">لا بيانات حضور بعد — لم يُسجَّل أيُّ ختمٍ اليوم.</p>
     @endif
     <div class="rooms">
@@ -57,6 +63,8 @@
             // لم يختم بعدُ والدوامُ في أوّله — تظهر قبل بدء الدوام وحدَها
             'not_yet' => ['🕗 لم يختم بعد', 'g'],
             'absent' => ['❌ غائب بلا عذر', 'bad'],
+            // الإجازاتُ محجوبةٌ عن القارئ: يُقال إنّه لم يختم، ولا يوصف غائباً
+            'away' => ['لم يختم، والإجازات محجوبة عن دورك', 'g'],
             'noreport' => ['📝 حاضر بلا تقرير', 'wn'],
         ], fn ($v, $k) => isset($roll['buckets'][$k])
             && (count($roll['buckets'][$k]) || ! in_array($k, ['pending', 'not_yet', 'excused'], true)),
@@ -68,6 +76,8 @@
         @endforeach
     </div>
 </section>
+@elseif ($rows)
+<section class="pe-floor" aria-label="نداء اليوم"><h3>نداء اليوم</h3><p class="say">الحضور {{ FieldMask::TEXT }}.</p></section>
 @endif
 
 {{-- يومُ كلِّ موظفٍ خيطاً على ساعاته: الختمُ بدايتُه، والانصرافُ نهايتُه، والتقريرُ والحكمُ بعده --}}
@@ -76,7 +86,7 @@
 <section class="pe-threads">
     <h3>اليوم موظفاً موظفاً</h3>
         @forelse ($rows as $r)
-            @php $a = $r['att']; $c = $r['comp'];
+            @php $a = $r['att']; $c = $r['comp']; $hid = $c['hid'];
                 // النغمةُ من الكاتبِ (N-29) — لا خريطةَ لكلِّ شاشة. و«مأذون» نغمةُ
                 // الإجازةِ نفسُها (ac) فالعينُ تقرأ في الجدولِ ما قرأته في النداء.
                 $effTone = $c['tones']['effective'];
@@ -84,16 +94,18 @@
             @endphp
             @php $mi = $hm($c['time_in']); $mo = $hm($c['time_out']); $end = $mo ?? $nowM; @endphp
         <article>
-            <div class="who"><b>{{ $r['emp']->name }}</b>@if ($r['emp']->dept)<small>{{ $r['emp']->dept }}</small>@endif</div>
+            <div class="who"><b>{{ FieldMask::title('hr', $r['emp']) }}</b>@if ($r['emp']->dept)<small>{{ $r['emp']->dept }}</small>@endif</div>
             <div class="thread">@if ($nowM !== null)<u style="left:{{ $pct($nowM) }}%"></u>@endif
-                @if ($mi !== null)<i class="{{ $mo === null ? 'live' : '' }}" style="left:{{ $pct($mi) }}%;width:{{ $end !== null && $end > $mi ? $pct($end) - $pct($mi) : 1 }}%"></i>@endif
-                <span class="mono">{{ $c['time_in'] ?: '—' }} – {{ $c['time_out'] ?: '—' }}</span></div>
+                @if ($mi !== null && ! isset($hid['out']))<i class="{{ $mo === null ? 'live' : '' }}" style="left:{{ $pct($mi) }}%;width:{{ $end !== null && $end > $mi ? $pct($end) - $pct($mi) : 1 }}%"></i>@endif
+                <span class="mono">{{ isset($hid['in']) ? 'محجوب' : ($c['time_in'] ?: '—') }} – {{ isset($hid['out']) ? 'محجوب' : ($c['time_out'] ?: '—') }}</span></div>
             <div class="st">
-                    @if ($c['physical'])
+                    @if (isset($hid['status']))
+                        <span class="bdg">{{ isset($hid['came']) ? 'محجوب' : ($c['checked_in'] ? 'حاضر' : 'لم يسجّل بعد') }}</span>
+                    @elseif ($c['physical'])
                         <span class="bdg {{ $c['tones']['physical'] }}">{{ $c['physical'] }}</span>
                     @elseif (! empty($r['night']))
                         {{-- ورديّةٌ عبرت منتصفَ الليل وما تزال مفتوحة — لا «لم يسجّل بعد» --}}
-                        <span class="bdg ok" title="ورديّةٌ بدأت أمس وما تزال مفتوحة">🌙 على رأس العمل منذ {{ $r['night']->time_in }} (أمس)</span>
+                        <span class="bdg ok" title="ورديّةٌ بدأت أمس وما تزال مفتوحة">🌙 على رأس العمل{{ isset($hid['in']) ? '' : ' منذ ' . $r['night']->time_in . ' (أمس)' }}</span>
                     @else
                         <span class="bdg wn">لم يسجّل بعد</span>
                     @endif
@@ -117,7 +129,7 @@
             <div class="did">@if ($r['entries']){{ $r['entries'] }} {{ $r['entries'] > 2 ? 'بنود' : 'بند' }}@endif @if ($r['hours'])<b class="mono">{{ number_format($r['hours'], 1) }} س</b>@endif
                 @if (count($r['projects']))<small>{{ \Illuminate\Support\Str::limit(implode('، ', $r['projects']), 34) }}</small>@endif</div>
             <div class="go">
-                    @if ($r['emp']->user_id)
+                    @if ($r['emp']->user_id || FieldMask::hidden('hr', 'userId'))
                         <a class="btn ghost xs" href="{{ route('reports.day', ['emp' => $r['emp']->id, 'date' => $date]) }}" title="تفصيل اليوم: الحضور والتقرير والمراجعة">↗</a>
                     @elseif ($a)
                         <a class="btn ghost xs" href="{{ route('m.show', ['attend', $a->id]) }}" title="سجل اليوم">↗</a>

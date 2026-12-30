@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\ModuleController;
+use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\UndeclaredColumns;
 use Illuminate\Http\Request;
 
 /**
@@ -229,7 +231,7 @@ class V1Controller extends ModuleController
         abort_unless($this->tokenAllows('projects', 'v'), 403, 'نطاق هذا المفتاح لا يشمل «projects:v»');
         hub_scope(\App\Models\Project::query(), 'projects')->findOrFail($projectId);
 
-        return response()->json(hub_progress($projectId));
+        return response()->json(\App\Support\Insights\ProjectProgress::seen($projectId));
     }
 
     /** GET /api/v1/reports/health — للمالكين */
@@ -325,7 +327,8 @@ class V1Controller extends ModuleController
         }
         // هامشُ المشروع من دفاتر المالية: من يرى المشروعَ لا يراه من هنا إن لم يره في شاشته
         if (! \App\Support\Insights\KrSource::seesMetric($module, $metric, auth()->user())) {
-            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403, 'هذا المقياس محسوب من المالية، وليست في صلاحيتك',
+            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403,
+                $module === 'projects' ? 'هذا المقياس محسوب من المالية، وليست في صلاحيتك' : 'هذا المقياس محجوب عن دورك',
                 ['module' => $module, 'metric' => $metric]);
         }
 
@@ -604,6 +607,8 @@ class V1Controller extends ModuleController
         $u = auth()->user();
         $canSec = hub_copy_secrets($u);
         $arr = is_array($row) ? $row : $row->toArray();
+        // عمودٌ لا يعلنه السجلُّ ويقول محجوباً (`quotes.tcv` من الإجماليّ) يسقط معه
+        $arr = array_diff_key($arr, array_flip(UndeclaredColumns::off($module, $arr, $u)));
 
         // «المستخدمون المخولون» في الخزنة تسري على الـ API كما تسري على الواجهة:
         // قائمة غير فارغة تحجب السر عمّن ليس فيها (والمالك محصّن)
@@ -677,6 +682,8 @@ class V1Controller extends ModuleController
     public function identityResolve(string $q)
     {
         $hit = \App\Support\Security\Identity::resolve($q);
+        // العقدُ ثلاثةُ أنواع: خطُّ اتصالٍ (ICCID/MSISDN) يعرفه المحلّلُ ولا يعرفه العقد، فكان مسحُه يُسقط النقطة
+        if ($hit['type'] === 'phone') $hit = ['type' => 'none', 'gtin' => false];
         if ($hit['type'] !== 'none') {
             $module = ['asset' => 'assets', 'product' => 'products', 'stock' => 'stock'][$hit['type']];
             abort_unless($this->tokenAllows($module, 'v'), 403, "نطاق هذا المفتاح لا يشمل «{$module}:v»");
@@ -685,10 +692,10 @@ class V1Controller extends ModuleController
         return response()->json(match ($hit['type']) {
             'asset', 'product', 'stock' => [
                 'type' => $hit['type'], 'via' => $hit['via'] ?? null,
-                'module' => ['asset' => 'assets', 'product' => 'products', 'stock' => 'stock'][$hit['type']],
+                'module' => $module,
                 'id' => $hit['row']->id,
-                'code' => $hit['row']->code ?? null,
-                'name' => $hit['row']->name ?? null,
+                'code' => FieldMask::hidden($module, 'code') ? null : ($hit['row']->code ?? null),
+                'name' => FieldMask::title($module, $hit['row']),
             ],
             default => ['type' => 'none', 'gtin' => (bool) ($hit['gtin'] ?? false)],
         });

@@ -11,7 +11,7 @@
         <span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::HUES[crc32((string) $other->id) % 8] }}"><span>{{ mb_substr($other->name, 0, 1) }}</span></span>
         <div class="cv-who">
             <b>{{ $other->name }}</b>
-            <small>{{ $presenceLabel[$st] ?? ($other->job_title ?: 'لم يدخل بعد') }}</small>
+            <small>{{ $presenceLabel[$st] ?? ((\App\Support\Platform\Modules\FieldMask::hidden('users', 'title') ? null : $other->job_title) ?: 'لم يدخل بعد') }}</small>
         </div>
         @if ($suspended)<span class="bdg bad" title="لن تصل رسالتُك إلى صندوقٍ يفتحه أحد">⏸ موقوف</span>@endif
         <a class="btn ghost xs" href="{{ route('dm.thread', $other->id) }}" title="الصندوقُ الكامل">⤢ كاملة</a>

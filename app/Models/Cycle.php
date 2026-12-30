@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -40,17 +41,21 @@ class Cycle extends Model
         return $this->belongsTo(Territory::class, 'territory_id');
     }
 
-    /** التغطية الفعلية: زياراتٌ تمّت مقابل الهدف — تُحسب لا تُخزَّن */
+    /**
+     * التغطية الفعلية: زياراتٌ تمّت مقابل الهدف — تُحسب لا تُخزَّن.
+     * و`null` في «تمّت» أو «الهدف» يعني أنّ ما تُحسب منه محجوبٌ عن القارئ، فلا نسبةَ له.
+     */
     public function coverage(): array
     {
-        $done = hub_scope(Visit::whereNull('deleted_at')->where('cycle_id', $this->id)
-            ->where('status', 'تمت'), 'visits')->count();
-        $target = (int) ($this->target_visits ?? 0);
+        $done = FieldMask::hidden('visits', ['status', 'cycleId']) ? null
+            : hub_scope(Visit::whereNull('deleted_at')->where('cycle_id', $this->id)
+                ->where('status', 'تمت'), 'visits')->count();
+        $target = FieldMask::hidden('cycles', 'targetVisits') ? null : (int) ($this->target_visits ?? 0);
 
         return [
             'done' => $done,
             'target' => $target,
-            'pct' => $target > 0 ? min(100, (int) round($done * 100 / $target)) : null,
+            'pct' => $done !== null && $target > 0 ? min(100, (int) round($done * 100 / $target)) : null,
         ];
     }
 }
