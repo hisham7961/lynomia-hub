@@ -124,12 +124,14 @@ abstract class CaseFollowUp implements ActionProposal
     }
 
     /**
-     * بشكل `SalesFollowUp::state` نفسِه، فتعرضه الشاشاتُ بقطعةٍ واحدة.
+     * بشكل `SalesFollowUp::state` نفسِه، فتعرضه الشاشاتُ بقطعةٍ واحدة. ومن لا يقرأ أرقامَ الحالة لا يُقال له إن لها متابعة:
+     * فالمتابعةُ لا تُفتح إلا بوقوع الحالة، ووجودُها خبرٌ عنها.
      *
      * @return array{task: ?array{id: string, title: string, status: string, open: bool}, taken: bool, proposal: ?AiProposal, can_decide: bool, draft: ?array<string, string>}
      */
     public function state(User $u, string $companyId): array
     {
+        if (MirrorAudience::companies($this->watch()->domain(), $u, [$companyId]) === []) return ['task' => null, 'taken' => false, 'proposal' => null, 'can_decide' => false, 'draft' => null];
         $t = $this->task($companyId);
         $seen = $t !== null && hub_scope(Task::query(), 'tasks', $u)->whereKey($t->id)->exists();
         $open = $t !== null && ! hub_is_closed($t->status);

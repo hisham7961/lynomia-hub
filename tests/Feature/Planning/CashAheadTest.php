@@ -47,6 +47,7 @@ class CashAheadTest extends PlanningCase
         $this->assertSame('2026-09-10', $r['weeks'][0]['from']);
         // 1: −300 −50 · 3 (24–30 سبتمبر): +500 −400 · 5 (8–14 أكتوبر): −50 · 7 (22–28 أكتوبر): −400 · 10 (12–18 نوفمبر): −50 · 12 (26 نوفمبر–2 ديسمبر): −400
         $this->assertSame(['770.000', '770.000', '870.000', '870.000', '820.000', '820.000', '420.000', '420.000', '420.000', '370.000', '370.000', '-30.000', '-30.000'], $this->weeks($r));
+        $this->assertSame(['770.000', '-30.000'], [$r['weeks'][2]['lowest'], $r['weeks'][11]['lowest']], 'أسبوعُ 24–30 سبتمبر يبدأ بـ770 ثم يدخل 500 ويخرج 400');
         $this->assertSame(['day' => '2026-11-28', 'week' => 12], $r['recorded']['below'], 'بلا حدٍّ مكتوبٍ يُقاس على الصفر');
         $this->assertSame(['day' => '2026-11-28', 'amount' => '-30.000'], $r['recorded']['lowest']);
         $this->assertNull($r['expected'], 'لا إيرادَ يكفي للتوقع، فلا خطَّ ثانياً');
@@ -300,8 +301,9 @@ class CashAheadTest extends PlanningCase
         $this->assertCount(91, $r['days']);
         foreach ($r['weeks'] as $i => $w) {
             $d = $r['days'][$i * 7 + 6];
-            $this->assertSame([$w['to'], $w['expected'], $w['low'], $w['high']], [$d['day'], $d['value'], $d['low'], $d['high']]);
+            $this->assertSame([$w['to'], $w['expected'], $w['low'], $w['high'], $w['lowest']], [$d['day'], $d['value'], $d['low'], $d['high'], (string) BigDecimal::min(...array_column(array_slice($r['days'], $i * 7, 7), 'value'))]);
         }
+        $this->assertSame($r['expected']['lowest']['amount'], (string) BigDecimal::min(...array_column($r['weeks'], 'lowest')), 'أدنى نقطةٍ في العنوان تُقرأ في الجدول');
         foreach ($r['days'] as $d) $this->assertTrue(bccomp($d['low'], $d['value'], 3) <= 0 && bccomp($d['value'], $d['high'], 3) <= 0, $d['day']);
         $this->assertSame($r['expected']['lowest']['amount'], (string) BigDecimal::min(...array_column($r['days'], 'value')));
     }

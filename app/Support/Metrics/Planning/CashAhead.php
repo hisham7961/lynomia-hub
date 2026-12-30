@@ -225,7 +225,7 @@ final class CashAhead
 
     // ── الحساب ──
 
-    /** @return array<string, mixed> `weeks` لكلِّ أسبوعٍ رصيداه ومداهما ومكوّناتُه، و`recorded` و`expected` أدنى نقطةٍ في كلٍّ وأوّلُ نزولٍ عن الحدّ */
+    /** @return array<string, mixed> `weeks` لكلِّ أسبوعٍ رصيداه في آخره ومداهما وأدنى يومٍ فيه ومكوّناتُه، و`recorded` و`expected` أدنى نقطةٍ في كلٍّ وأوّلُ نزولٍ عن الحدّ */
     public function run(?Levers $x = null): array
     {
         $x ??= Levers::none();
@@ -285,7 +285,8 @@ final class CashAhead
                 $parts[$part] = $text($v);
             }
             $weeks[] = ['week' => $i, 'from' => $on($end - 6), 'to' => $on($end), 'recorded' => $text($recorded[0][$end]), 'recorded_low' => $text($recorded[1][$end]), 'recorded_high' => $text($recorded[2][$end]),
-                'expected' => $text($expected[0][$end] ?? null), 'low' => $text($expected[1][$end] ?? null), 'high' => $text($expected[2][$end] ?? null), 'parts' => $parts];
+                'expected' => $text($expected[0][$end] ?? null), 'low' => $text($expected[1][$end] ?? null), 'high' => $text($expected[2][$end] ?? null),
+                'lowest' => $text(BigDecimal::min(...array_slice($expected[0] ?? $recorded[0], $end - 7, 7))), 'parts' => $parts];
         }
         // الخطُّ يوماً بيوم للرسم: أدنى نقطةٍ قد تقع وسطَ أسبوع
         [$v, $low, $high] = $second ? $expected : $recorded;

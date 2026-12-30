@@ -60,6 +60,16 @@ class OutlookWatchTest extends PlanningCase
         $t = Task::firstOrFail();
         $this->assertDoesNotMatchRegularExpression('/\d{3}\.\d{3}|\d{4}-\d{2}|ينزل|الحد|يضيق/u', json_encode($t->getAttributes()['title'] . $t->description . $t->notes, JSON_UNESCAPED_UNICODE), 'من تُسند إليه قد لا يرى رصيدَ البنوك');
 
+        // والمهمّةُ لا تُفتح إلا حين يضيق النقد: فوجودُها على الشاشة خبرٌ عنه لمن حُجب عنه
+        $page = route('companyoutlook.index', ['company' => $this->co->id]);
+        $less = fn (string ...$no) => $this->planner(matrix: array_diff_key(self::fullMatrix(), array_flip($no)));
+        foreach ([$blind, $less('banks'), $less('banks', 'tasks')] as $u) {
+            $this->assertSame(['task' => null, 'taken' => false, 'proposal' => null, 'can_decide' => false, 'draft' => null], $f->state($u, $this->co->id));
+            $this->actingAs($u)->get($page)->assertOk()->assertDontSee('المتابعةُ جارية');
+        }
+        $t->forceFill(['assignee_id' => $this->owner->id, 'created_by' => $this->owner->id])->save();
+        $this->actingAs($sees)->get($page)->assertOk()->assertSee('المتابعةُ جارية');
+
         $this->floor('100');
         $w->check($this->co->id);
         $this->assertSame('resolved', $this->alerts('cash_ahead')[0]->status);
