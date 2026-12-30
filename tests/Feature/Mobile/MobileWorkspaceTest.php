@@ -23,12 +23,6 @@ class MobileWorkspaceTest extends TestCase
     use InteractsWithMobileAuth;
     use AssertsMobilePayload;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->hubSetting('ops.slow_ms', '600000');   // طلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يُشعر المالكَ هو أيضاً
-    }
-
     private function auth(User $u, ?string $uuid = null): array
     {
         return $this->bearer($this->mobileLogin($u, $uuid)['access_token']);

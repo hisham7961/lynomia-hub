@@ -71,10 +71,18 @@ class Currency
         return CurrencyCode::decimals(CurrencyCode::iso(filled($cur) ? $cur : self::base()) ?? '');
     }
 
-    /** المبلغُ نصّاً بمنازل عملته — المُنسِّقُ الواحد: تقريبُ الدينار لمنزلتين يُضيع الفلوس */
+    /**
+     * المبلغُ نصّاً بمنازل عملته — المُنسِّقُ الواحد: تقريبُ الدينار لمنزلتين يُضيع الفلوس.
+     * والمجهولُ «—» لا صفر: من يعرف أنّ الغيابَ صفرٌ يمرّر صفراً.
+     */
     public static function format(float|int|string|null $amount, ?string $cur = null): string
     {
-        return number_format((float) $amount, self::decimals($cur));
+        if ($amount === null || $amount === '') return '—';
+        $places = self::decimals($cur);
+        // عملةٌ لا يُعرف رمزُها («ريال»: أيُّ ريال؟) لا تُعرف منازلُها، فلا تُقرَّب خانتُها الثالثة إن وُجدت
+        if (CurrencyCode::iso(filled($cur) ? $cur : self::base()) === null && round((float) $amount, 3) !== round((float) $amount, 2)) $places = 3;
+
+        return number_format((float) $amount, $places);
     }
 
     /** يُبطل المخبأ — تستدعيه الشاشةُ بعد إدخالِ سعرٍ، والاختبارات */
@@ -273,14 +281,13 @@ class Currency
         return ($r = self::rate($f, $t, $date)) === null ? null : round($amount * $r, 3);
     }
 
-    /** مبلغٌ بعملتِه نصّاً: منزلتان، وثلاثٌ حين تحملها القيمة (الدينارُ ألفُ فلس) */
-    public static function text(float $amount, ?string $cur = null): string
+    /** المبلغُ واسمُ عملته: `format` وبعده الاسمُ كما أُعطي (والفارغُ بلا اسم) */
+    public static function text(float|int|string|null $amount, ?string $cur = null): string
     {
-        $t = number_format($amount, 3);
-        if (str_ends_with($t, '0')) $t = substr($t, 0, -1);
         $c = trim((string) $cur);
+        $t = self::format($amount, $c);
 
-        return $c === '' ? $t : $t . ' ' . $c;
+        return $c === '' || $t === '—' ? $t : $t . ' ' . $c;
     }
 
     /** أزواجُ العملاتِ المسجَّلةُ — لشاشةِ الإدارة */

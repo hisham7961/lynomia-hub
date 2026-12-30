@@ -58,6 +58,7 @@ class MobileTeamReportsController extends MobileWorkflowController
             ->orderBy('submitted_at')->orderBy('id')->limit(self::CAP)->get();
 
         $names = User::whereIn('id', $items->pluck('created_by')->filter()->unique())->pluck('name', 'id');
+        $this->seen($items->pluck('id'));
 
         return $this->ok([
             'date' => $date,
@@ -107,9 +108,16 @@ class MobileTeamReportsController extends MobileWorkflowController
 
             $fresh = WorkUpdate::with(['project:id,name', 'task:id,title'])->whereKey($w->id)->firstOrFail();
             $names = User::whereKey($fresh->created_by)->pluck('name', 'id');
+            $this->seen((string) $fresh->id);
 
             return $this->ok(['outcome' => $outcome, 'entry' => $this->entry($fresh, $u, $names)]);
         });
+    }
+
+    /** نصُّ التقرير في الردّ قراءةٌ له (D-032) */
+    private function seen(iterable|string $ids): void
+    {
+        \App\Support\Access\RecordReads::saw('updates', $ids, 'mobile', ['workDate', 'projectId', 'taskId', ...array_keys(self::FIELDS)]);
     }
 
     /** بطاقةُ بندٍ — حقولُه عبر `hub_field_mode` (المحجوبُ null)، وقدرتي على مراجعته */

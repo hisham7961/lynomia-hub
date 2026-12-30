@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Middleware\MobileContext;
 use App\Support\Platform\Api;
+use App\Support\Platform\Modules\VersionRestore;
 use App\Support\Platform\ApprovalService;
 use App\Support\Mobile\MobileSessionService;
 use App\Support\Security\StepUp;
@@ -297,8 +298,9 @@ class MobileResourceController extends V1Controller
         try {
             $ap = ApprovalService::submit($def, $module, $op, $m, $r, $onlyKeys);
             $resp = Api::error(Api::APPROVAL_REQUIRED, 202,
-                'هذه العمليةُ محميةٌ بالموافقات — صُفَّ طلبُك للمعتمدين وستصلك نتيجةُ القرار',
-                ['approval' => ['module' => 'approvals', 'id' => (string) $ap->id]]);
+                'هذه العمليةُ محميةٌ بالموافقات — صُفَّ طلبُك للمعتمدين وستصلك نتيجةُ القرار' . ApprovalService::replacedLine($ap),
+                ['approval' => ['module' => 'approvals', 'id' => (string) $ap->id]]
+                    + ($ap->replaced ? ['replaced' => $ap->replaced] : []));
             $this->idempotentFinish($r, $resp);
 
             return $resp;
@@ -357,12 +359,14 @@ class MobileResourceController extends V1Controller
                         'requires_approval' => $needsApproval,
                     ];
                 }
-
-                // استعادةُ نسخةٍ سابقة: الويبُ يرفضها تحت الموافقة (توجيهٌ للتعديل المُصفَّف) — فتُسقَط هنا
-                if (! $needsApproval && method_exists($m, 'versions') && $m->versions()->exists()) {
-                    $actions[] = ['action' => 'restore-version', 'label' => 'استعادة نسخة سابقة', 'needs' => ['version']];
-                }
             }
+        }
+
+        // استعادةُ نسخةٍ سابقة تعديلٌ لا انتقالُ حالة: لا يُشترط لها عمودُ حالةٍ ولا كتابتُه (الخزنةُ بلا حالة، وحالةُ
+        // الأصل مقفولة). والويبُ يردّها تحت الموافقة (توجيهٌ للتعديل المُصفَّف) — فتُسقَط هنا
+        if (hub_can($u, $module, 'e') && ! hub_needs_approval($u, $module, 'e')
+            && method_exists($m, 'versions') && VersionRestore::refusal($m) === null && $m->versions()->exists()) {
+            $actions[] = ['action' => 'restore-version', 'label' => 'استعادة نسخة سابقة', 'needs' => ['version']];
         }
 
         // «إقرار» لمن يُقرّ فعلاً — القاعدةُ من الباب الواحد (`Acknowledgement::denial`) لا عرضٌ لا يُنفَّذ
@@ -484,16 +488,18 @@ class MobileResourceController extends V1Controller
 
         try {
             $restored = false;
-            if ($why = $this->performRestoreVersion($module, $m, $version, $restored)) {
+            if ($why = $this->performRestoreVersion($module, $m, $version, $restored, $plan)) {
                 if ($gate === true) $this->idempotentRelease($r);
-                return Api::error(Api::FORBIDDEN, 403, $why);   // لقطةٌ تُعيد السجلَّ خارج نطاق المستعيد
+                return Api::error(Api::FORBIDDEN, 403, $why);   // لقطةٌ تُعيد السجلَّ خارج نطاق المستعيد، أو سجلٌّ لا تُستعاد نسخُه
             }
             if (! $restored) {
                 if ($gate === true) $this->idempotentRelease($r);
                 return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'النسخة غير موجودة');
             }
             hub_audit('تنفيذ إجراءٍ عبر الجوال', $module, (string) $m->id, 'restore-version ' . $version);
-            $resp = $this->ok(['module' => $module, 'id' => (string) $m->id, 'action' => 'restore-version', 'version' => $version]);
+            $resp = $this->ok(['module' => $module, 'id' => (string) $m->id, 'action' => 'restore-version', 'version' => $version,
+                'changed' => $plan['set'] !== [],
+                'kept' => array_map(fn ($label, $why) => ['label' => $label, 'why' => $why], array_keys($plan['keep']), $plan['keep'])]);
             $this->idempotentFinish($r, $resp);
 
             return $resp;

@@ -273,6 +273,8 @@ class MobileOpenApi
             : ['type' => 'object', 'properties' => $p];
         $str = ['type' => 'string'];
         $strN = ['type' => 'string', 'nullable' => true];
+        // ما رآه الحاسم: نسخةُ الطلب وبصمةُ محتواه (`content_digest`) — اختياريّتان، والتطبيقُ الأقدمُ بلاهما كما كان
+        $seenBody = ['seen' => ['type' => 'integer', 'nullable' => true], 'seen_digest' => $strN];
         $bool = ['type' => 'boolean'];
         $int = ['type' => 'integer'];
 
@@ -345,7 +347,8 @@ class MobileOpenApi
             // ── C · السياق/الإقلاع/المخطّط ──
             'mobile.context' => ['tag' => 'context', 'summary' => 'شركاتي وعملائي المسموحون + التضييقُ النشط (لا يُذكَر ما لا يُرى)',
                 'ok' => $env($obj(['user' => $obj(['id' => $str, 'is_owner' => $bool]),
-                    'companies' => $ref('ContextDimension'), 'clients' => $ref('ContextDimension')])), 'errors' => []],
+                    'companies' => $ref('ContextDimension'), 'clients' => $ref('ContextDimension'),
+                    'company_notice' => $strN + ['description' => 'سببُ خلوِّ القوائم لمن لا شركةَ له الآن (انتهت منحُه أو سُحبت أو لم تبدأ) — تُعرض له كما هي']])), 'errors' => []],
             'mobile.bootstrap' => ['tag' => 'context', 'etag' => true, 'okHeaders' => ['ETag'],
                 'params' => ['If-None-Match'],
                 'summary' => 'لقطةُ إقلاعٍ باردة (مستخدم/سياق/أعلام/إصدارات/غير مقروء/تنقّل) — ETag/304',
@@ -368,15 +371,22 @@ class MobileOpenApi
 
             // ── D · الأعمال ──
             'mobile.approvals.index' => ['tag' => 'approvals', 'summary' => 'طابورُ اعتماداتي المعلّقة (المعتمِدون فقط) — كلٌّ بوجهةِ رابطٍ عميق',
-                'params' => ['per'], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
-            'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه)',
-                'ok' => $env($obj(['approval' => $ref('ApprovalCard')])), 'errors' => ['403', '404']],
-            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency',
-                'params' => ['Idempotency-Key'], 'body' => $obj([]), 'bodyRequired' => false,
-                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
+                'params' => ['per', ['name' => 'mine', 'in' => 'query', 'schema' => ['type' => 'boolean'], 'description' => 'ما قدّمتُه أنا ولم يُحسم — لأيِّ مستخدم']], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
+            'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه) — وما سيتغيّر بحقّي، وبصمةُ ما عُرض',
+                'ok' => $env($obj(['approval' => $ref('ApprovalDetail')])), 'errors' => ['403', '404']],
+            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason). و٤٢٨ حين تطلب المنشأةُ تأكيدَ الهويّة قبل الاعتماد (`approval.stepup`)',
+                'params' => ['Idempotency-Key'], 'body' => $obj($seenBody + ['seen_step' => ['type' => 'integer', 'nullable' => true,
+                    'description' => 'رقمُ الخطوة المعروضة (`chain.step`) — يلزم مالكَ النظام حين يأخذ خطوةَ غيره في سلسلةٍ متتابعة، وإلا رُدّ ٤٠٩']]), 'bodyRequired' => false,
+                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422', '428']],
             'mobile.approvals.reject' => ['tag' => 'approvals', 'summary' => 'رفضُ طلبٍ (بسببٍ اختياريّ) — Idempotency',
-                'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN]), 'bodyRequired' => false,
+                'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN] + $seenBody), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
+            'mobile.approvals.withdraw' => ['tag' => 'approvals', 'summary' => 'سحبُ طلبي قبل أن يُحسم — Idempotency',
+                'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN]), 'bodyRequired' => false,
+                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '404', '422']],
+            'mobile.approvals.takeback' => ['tag' => 'approvals', 'summary' => 'استرجاعُ قرارٍ لم يُنفَّذ به شيء ولم يُبنَ عليه، بسبب — Idempotency',
+                'params' => ['Idempotency-Key'], 'body' => $obj(['reason' => $str], ['reason']),
+                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '404', '422']],
             'mobile.home' => ['tag' => 'home', 'summary' => 'مساحةُ العمل (عملي/تقترب/اعتمادات/انتباه/أخيرة/مشاريع/إشعارات)',
                 'ok' => $env($ref('Home')), 'errors' => []],
             'mobile.search' => ['tag' => 'search', 'summary' => 'بحثٌ مُنطَّق — كلُّ نتيجةٍ {module,id} وجهةُ رابطٍ عميق',
@@ -402,9 +412,10 @@ class MobileOpenApi
                 'ok' => $env($obj(['deleted' => $int])), 'errors' => ['403']],
             'mobile.prefs.index' => ['tag' => 'prefs', 'summary' => 'تفضيلاتُ الإشعار (خريطةُ الكتم) + المثبّتات — هويّتي وحدي',
                 'ok' => $env($ref('Prefs')), 'errors' => []],
-            'mobile.prefs.update' => ['tag' => 'prefs', 'summary' => 'حفظُ خريطةِ الكتم (استبدالٌ كامل)',
-                'body' => $obj(['mute' => ['type' => 'array', 'items' => $str]]), 'bodyRequired' => false,
-                'ok' => $env($obj(['notify' => $obj(['mute' => ['type' => 'array', 'items' => $str]])])), 'errors' => []],
+            'mobile.prefs.update' => ['tag' => 'prefs', 'summary' => 'حفظُ خريطةِ الكتم (استبدالٌ كامل)، وقناةِ كلِّ نوع (النوعُ المذكورُ وحدَه يتغيّر)',
+                'body' => $obj(['mute' => ['type' => 'array', 'items' => $str],
+                    'channels' => ['type' => 'object', 'description' => 'نوعٌ ← قنواتُه: {"approval":["push","tg"]}. وإن أُرسلت بلا `mute` لم يُمسّ الكتم', 'additionalProperties' => ['type' => 'array', 'items' => $str]]]), 'bodyRequired' => false,
+                'ok' => $env($obj(['notify' => $obj(['mute' => ['type' => 'array', 'items' => $str]] + self::channelProps($str))])), 'errors' => []],
             'mobile.prefs.pin' => ['tag' => 'prefs', 'summary' => 'تثبيت/فكُّ وجهةٍ في «مثبّتاتي» — Idempotency اختياريّ',
                 'params' => ['Idempotency-Key'], 'body' => $obj(['token' => $str], ['token']),
                 'ok' => $env($obj(['token' => $str, 'pinned' => $bool, 'pins' => ['type' => 'array', 'items' => $str], 'message' => $str])),
@@ -427,6 +438,10 @@ class MobileOpenApi
                 'body' => $obj([]), 'bodyRequired' => false,
                 'ok' => $env($obj(['id' => $str, 'read' => $bool, 'unread' => $int, 'target' => $ref('DeepLinkTarget'), 'screen' => $ref('AppScreen')])),
                 'errors' => ['404']],
+            'mobile.notifications.acknowledge' => ['tag' => 'notifications', 'summary' => '«أتابعه»: من أُبلغ بتنبيهٍ يُقرّ به فلا يصعد إلى من فوقه. متاحٌ حين `alert.can_acknowledge`، وتكرارُه بلا أثر',
+                'body' => $obj([]), 'bodyRequired' => false,
+                'ok' => $env($obj(['id' => $str, 'read' => $bool, 'unread' => $int, 'alert' => $ref('AlertStanding')])),
+                'errors' => ['403', '404']],
             'mobile.comments.index' => ['tag' => 'comments', 'summary' => 'خيطُ تعليقاتِ سجلٍّ أراه (guardTarget) — قراءةٌ خالصة',
                 'params' => ['module_q', 'record_q'],
                 'ok' => $env($obj(['module' => $str, 'record' => $strN, 'comments' => ['type' => 'array', 'items' => $ref('Comment')],
@@ -675,20 +690,46 @@ class MobileOpenApi
                 'key' => $s, 'label' => $s,
                 'sync_class' => ['type' => 'string', 'enum' => (array) config('hub.mobile_sync.classes', [])],
                 'can' => ['type' => 'object', 'properties' => ['v' => $b, 'a' => $b, 'e' => $b, 'd' => $b]],
+                'reads' => ['type' => 'boolean', 'description' => 'لهذا المستخدم أن يرى من قرأ سجلّاتِ الوحدة (`GET {module}/{id}/reads`)'],
                 'fields' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'key' => $s, 'label' => $s, 'type' => $s, 'required' => $b, 'ref' => $sN,
                     'multi' => $b, 'options' => ['type' => 'array', 'items' => $s, 'nullable' => true],
                     'hint' => $sN, 'readonly' => $b,
+                    'ordered' => ['type' => 'boolean', 'description' => 'متعدّدٌ يُكتب بترتيبه: أرسل المعرّفاتِ بترتيب الاختيار'],
                 ]]],
             ]],
             'ApprovalCard' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'title' => $s, 'type' => $sN, 'status' => $s, 'op' => $sN, 'amount' => $sN, 'currency' => $sN,
                 'due' => $sN, 'reason' => $sN, 'requested_by' => $sN,
                 'target' => ['type' => ['object', 'null'], 'properties' => ['module' => $s, 'id' => $s]],
-                'record_version' => ['nullable' => true], 'created_at' => $dt,
+                'record_version' => ['nullable' => true], 'created_at' => $dt, 'expires_at' => $dt,
+                'waiting_on' => ['type' => 'string', 'nullable' => true, 'description' => 'في `?mine=1` وحدَها: عند من الدورُ الآن في طلبٍ متتابع. null حيث يحسم أيُّ عضوٍ وحدَه'],
             ]],
+            // التفصيل: البطاقةُ وما يلزم للقرار. `changes` بحقِّ القارئ، و`hidden_changes` عددُ ما لا يراه
+            'ApprovalDetail' => ['allOf' => [['$ref' => '#/components/schemas/ApprovalCard'], ['type' => 'object', 'properties' => [
+                'chain' => ['type' => ['object', 'null'], 'description' => 'سلسلةٌ متتابعة: يوافق كلٌّ في دوره. null حيث يحسم أيُّ عضوٍ وحدَه', 'properties' => [
+                    'step' => $i, 'of' => $i, 'turn' => $sN, 'turn_name' => $sN,
+                    'instead_of' => ['type' => 'string', 'nullable' => true, 'description' => 'موافقةُ مالك النظام تأخذ خطوةَ هذا الشخص وتُسجَّل استثناءً: يُقال له قبل التأكيد'],
+                    'blocked' => ['type' => 'string', 'nullable' => true, 'description' => 'لماذا لا يوافق القارئُ الآن'],
+                    'can_reject' => ['type' => 'boolean', 'description' => 'مالكُ النظام يرفض ولو لم تجز له الموافقة'],
+                    'steps' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                        'n' => $i, 'user_id' => $s, 'name' => $s, 'state' => ['type' => 'string', 'enum' => ['done', 'now', 'wait', 'refused', 'closed']],
+                        'by' => ['type' => 'string', 'nullable' => true, 'description' => 'من أخذها إن لم يكن صاحبَها'], 'at' => $dt, 'able' => $b]]]]],
+                'can_decide' => $b, 'can_reject' => $b, 'can_withdraw' => $b, 'can_take_back' => $b, 'take_back_blocked' => $sN,
+                'decide_blocked' => ['type' => 'string', 'nullable' => true, 'description' => 'لماذا لا يعتمد من ينتظره الطلب، وله أن يرفضه: أحدُهما يعرف كلمةَ مرور الآخر'],
+                'decided_by' => $sN, 'decided_at' => $dt, 'decision_note' => $sN, 'version' => $i,
+                'content_digest' => ['type' => 'string', 'description' => 'أعِده في `seen_digest` مع القرار: يُردّ ٤٠٩ إن تغيّر ما عُرض'],
+                'changes' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'key' => $s, 'label' => $s, 'current' => $s, 'requested' => $s, 'applies' => $b,
+                    'why' => ['type' => 'string', 'nullable' => true, 'description' => 'لماذا لا يُكتب باعتماد القارئ حين تكون `applies` كاذبة']]]],
+                'hidden_changes' => $i,
+                'closed' => ['type' => ['object', 'null'], 'properties' => ['as' => $s, 'label' => $s, 'at' => $dt, 'note' => $sN, 'superseded_by' => $sN]],
+                'history' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'action' => $s, 'label' => $s, 'by' => $sN, 'at' => $dt, 'note' => $sN]]],
+            ]]]],
             'ApprovalDecision' => ['type' => 'object', 'properties' => [
-                'code' => $s, 'message' => $s, 'did' => $sN,
+                'code' => ['type' => 'string', 'enum' => ['approved', 'step_approved', 'rejected', 'withdrawn', 'taken_back'],
+                    'description' => '`step_approved`: خطوةٌ في سلسلةٍ متتابعة، والطلبُ ما زال ينتظر من بعدها'], 'message' => $s, 'did' => $sN,
                 'approval' => ['type' => ['object', 'null'], 'properties' => ['id' => $s, 'status' => $s]],
             ]],
             'Home' => ['type' => 'object', 'properties' => [
@@ -708,18 +749,22 @@ class MobileOpenApi
                 'notify' => ['type' => 'object', 'properties' => [
                     'mute' => ['type' => 'array', 'items' => $s],
                     'muteable' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['key' => $s, 'label' => $s, 'muted' => $b]]],
-                ]],
+                ] + self::channelProps($s)],
                 'pins' => ['type' => 'object', 'additionalProperties' => true],
             ]],
             'Notification' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'kind' => $s, 'text' => $sN, 'read' => $b, 'module' => $sN, 'record_id' => $sN,
-                'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen'], 'created_at' => $dt,
+                'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen'],
+                'escalated' => ['type' => 'boolean', 'description' => 'إشعارُ تصعيد، أو تذكيرٌ بعده'],
+                'alert' => ['$ref' => '#/components/schemas/AlertStanding'], 'created_at' => $dt,
             ]],
+            'AlertStanding' => ['type' => 'object', 'nullable' => true, 'description' => 'حالُ التنبيه وراء الإشعار. فارغٌ حين لا تنبيهَ وراءه، أو حين لا يُصعَّد ما لم يُقرّ به أحد (`notify.escalate_up_hours`)',
+                'properties' => ['status' => ['type' => 'string', 'enum' => ['triggered', 'acknowledged', 'resolved']], 'acknowledged_by' => $sN, 'acknowledged_at' => $dt, 'can_acknowledge' => $b]],
             'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
                 'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'title' => $sN + ['description' => 'تقريرٌ دلّ عليه الجوابُ بلا أرقام (و`items` فارغة)'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-                    'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
-            'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها، أو التزاماتُها، أو خطّةٌ معرّفُها في `params.id`، أو تقريرٌ من الكتالوج مفتاحُه في `params.report`) — وغيرُ المعروف منها يُعامَل كغيابها',
-                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan', 'report']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
+                    'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN, 'expected' => $b + ['description' => '`true` = متوقَّعٌ لم يحصل، وتعريفُه أساسُه. ويغيب عن المقيس']]]]]],
+            'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها، أو التزاماتُها ومخاطرُها، أو خطّةٌ معرّفُها في `params.id`، أو تقريرٌ من الكتالوج مفتاحُه في `params.report`، أو إلى أين تتجه) — وغيرُ المعروف منها يُعامَل كغيابها',
+                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan', 'report', 'outlook']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,
@@ -797,7 +842,9 @@ class MobileOpenApi
                 'conflict_token' => ['type' => 'boolean', 'description' => 'INCREMENTAL: السجلّ يحمل version، والكتابةُ If-Match'],
                 'records' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Record']],
                 'tombstones' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['id' => $s, 'deleted_at' => $dt]]],
-                'has_tombstones' => $b, 'next_cursor' => $sN, 'has_more' => $b, 'sync_version' => $s, 'server_time' => $s,
+                'has_tombstones' => $b, 'next_cursor' => $sN, 'has_more' => $b,
+                'sync_version' => $s + ['description' => 'تغيّرُها عمّا حُفظ يوجب مزامنةً كاملةً من الصفر: تبدّل العقد، أو تغيّرت شركاتُ من تحدّه منحٌ بموعد'],
+                'server_time' => $s,
             ]],
             'ActionList' => ['type' => 'object', 'properties' => [
                 'module' => $s, 'id' => $s, 'status' => $sN, 'trashed' => $b, 'version' => ['type' => 'integer', 'nullable' => true],
@@ -948,6 +995,16 @@ class MobileOpenApi
                 'GET approvals (target للسجل الهدف)',
             ],
         ];
+    }
+
+    /** قناةُ كلِّ نوعٍ من الإشعارات: `locked` لا يُطفأ، و`closed` سببُ قناةٍ لا تعمل لصاحبها @param array<string, mixed> $s @return array<string, mixed> */
+    private static function channelProps(array $s): array
+    {
+        $list = ['type' => 'array', 'items' => $s];
+        $each = fn (array $more) => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['key' => $s, 'label' => $s] + $more]];
+
+        return ['channels' => $each(['closed' => ['type' => 'string', 'nullable' => true]]), 'types' => $each(['on' => $list, 'locked' => $list]),
+            'quiet' => ['type' => 'object', 'description' => 'ساعاتُ الهدوء بتوقيت المنشأة (للعرض)', 'properties' => ['on' => ['type' => 'boolean'], 'from' => ['type' => 'integer'], 'to' => ['type' => 'integer']]]];
     }
 
     /**
@@ -1111,13 +1168,14 @@ class MobileOpenApi
             'mobile.schema' => 'schema', 'mobile.schema.modules' => 'schema',
             'mobile.approvals.index' => 'approvals', 'mobile.approvals.show' => 'approvals',
             'mobile.approvals.approve' => 'approvals', 'mobile.approvals.reject' => 'approvals',
+            'mobile.approvals.withdraw' => 'approvals', 'mobile.approvals.takeback' => 'approvals',
             'mobile.home' => 'home', 'mobile.search' => 'search',
             'mobile.ask.run' => 'ask', 'mobile.ask.threads.index' => 'ask', 'mobile.ask.threads.show' => 'ask',
             'mobile.ask.threads.destroy' => 'ask', 'mobile.ask.threads.destroy_all' => 'ask',
             'mobile.prefs.index' => 'prefs', 'mobile.prefs.update' => 'prefs', 'mobile.prefs.pin' => 'prefs',
             'mobile.notifications.index' => 'notifications', 'mobile.notifications.unread' => 'notifications',
             'mobile.notifications.read_all' => 'notifications', 'mobile.notifications.read' => 'notifications',
-            'mobile.notifications.target' => 'notifications',
+            'mobile.notifications.target' => 'notifications', 'mobile.notifications.acknowledge' => 'notifications',
             'mobile.comments.index' => 'comments', 'mobile.comments.store' => 'comments',
             'mobile.dm.threads' => 'dm', 'mobile.dm.messages' => 'dm', 'mobile.dm.send' => 'dm', 'mobile.dm.read' => 'dm',
             'mobile.push.register' => 'push', 'mobile.push.unregister' => 'push',

@@ -196,7 +196,6 @@ class DeadControlsRound7Test extends TestCase
     public function test_marking_all_read_actually_clears_the_badge(): void
     {
         $this->seedCore();
-        $this->hubSetting('ops.slow_ms', '600000');   // وطلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يُشعر المالكَ من جديد
         \App\Models\HubNotification::create(['user_id' => $this->owner->id, 'kind' => 'error',
             'text' => 'إشعار', 'read' => false, 'created_at' => now()]);
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetCustody;
+use App\Support\Access\RecordReads;
 use App\Support\Assets\Custody;
 use App\Support\Assets\CustodyFacts;
 use App\Support\Assets\CustodyHandover;
@@ -134,6 +135,7 @@ class CustodyController extends Controller
     public function label(Request $r, string $id)
     {
         $a = $this->asset($id);
+        RecordReads::saw('assets', (string) $a->id, 'print');
         $copies = max(1, min(self::LABEL_MAX, (int) $r->input('copies', 1)));
 
         return view('custody.label', [
@@ -164,6 +166,7 @@ class CustodyController extends Controller
     public function spec(string $id)
     {
         $a = $this->asset($id);
+        RecordReads::saw('assets', (string) $a->id, 'print');
 
         return view('custody.spec', [
             'a'       => $a,
@@ -344,6 +347,7 @@ class CustodyController extends Controller
     {
         $a = $this->asset($id);
         $p = $this->permitOf($a, $permitId);
+        RecordReads::saw('assets', (string) $a->id, 'print');
 
         $sign = $p->sign_id ? \App\Models\SignRequest::find($p->sign_id) : null;
 

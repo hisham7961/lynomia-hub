@@ -146,8 +146,7 @@ class AuditRound2Test extends TestCase
     public function test_repeated_slow_requests_increment_one_row_per_tier(): void
     {
         $this->seedCore();
-        \App\Models\Setting::create(['key' => 'ops.slow_ms', 'value' => '50']);
-        \Illuminate\Support\Facades\Cache::forget('settings:all');
+        $this->hubSetting('ops.slow_ms', '50');
         $mw = new \App\Http\Middleware\Observability;
 
         // نفس المسار وبطء ضمن المرتبة نفسها = صف واحد بعدّاد، لا ثلاثة صفوف

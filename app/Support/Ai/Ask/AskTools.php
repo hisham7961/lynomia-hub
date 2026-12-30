@@ -365,6 +365,7 @@ final class AskTools
             ->limit(self::MAX_ROWS + 1)->get();
 
         $truncated = $rows->count() > self::MAX_ROWS;
+        self::read($u, $module, $rows->take(self::MAX_ROWS)->pluck('id'), $fields);
 
         return self::ok('hub_list', $module,
             self::project($rows->take(self::MAX_ROWS), $fields), $truncated);
@@ -389,11 +390,18 @@ final class AskTools
         }
 
         self::$clipped = [];
-        $res = self::ok('hub_record', $module,
-            self::project(collect([$row]), self::fieldMap($u, $module, $def), $max));
+        $fields = self::fieldMap($u, $module, $def);
+        self::read($u, $module, (string) $row->id, $fields);
+        $res = self::ok('hub_record', $module, self::project(collect([$row]), $fields, $max));
 
         // **الحقولُ التي قُصّت** — تُقال عند القصّ نفسِه لا بطول الناتج (القصُّ على فراغٍ يُقلّم ويُخفي نفسَه)
         return $res + ['clipped' => array_keys(self::$clipped)];
+    }
+
+    /** حقولُ السجلِّ سُلّمت للسائل: تُسجَّل قراءتُه إن كانت الوحدةُ متتبَّعة (D-032) */
+    private static function read(mixed $u, string $module, iterable|string $ids, array $fields): void
+    {
+        if ($u instanceof \App\Models\User) \App\Support\Access\RecordReads::note($module, $ids, 'ask', array_keys($fields), $u);
     }
 
     /** **عدٌّ داخلَ النطاق** — ولا صفَّ يُسلَّم، فالعددُ وحدَه جوابُ سؤالٍ كثير */

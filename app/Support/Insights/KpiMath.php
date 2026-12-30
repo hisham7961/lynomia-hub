@@ -92,6 +92,8 @@ final class KpiMath
         }
 
         if ($agg === 'count') return ['value' => (float) $q->count()] + $none;
+        // موازنةُ مؤشّرٍ (مبيعاتٌ مثلاً) لا تُجمع على سقوف الإنفاق. والعمودُ قد لا يكون وصل بعد: كودٌ جديدٌ قبل هجرته
+        if ($mk === 'budgets' && SchemaCache::hasColumn('budgets', 'basis')) $q->whereNull('basis');
 
         // sum/avg يتطلبان عموداً رقمياً من حقول الوحدة
         $f = collect($def['fields'])->firstWhere('key', hub_str($m['col'] ?? ''));
@@ -171,6 +173,25 @@ final class KpiMath
         if ($u === '' || Currency::known($u)) return $cur;
 
         return $cur === Currency::canon(null) ? $unit : $u . ' (' . $cur . ')';
+    }
+
+    /** أهي المعادلةُ نفسُها؟ — الخانةُ الفارغةُ والغائبةُ سواء، وترتيبُ المفاتيح لا يُنظَر، ولا المقياسُ الثاني حين لا يُجمَع به */
+    public static function same(array $x, array $y): bool
+    {
+        $flat = function (array $f): array {
+            $op = hub_str($f['combine'] ?? 'none', 'none');
+            $out = [$op];
+            foreach ($op === 'none' ? ['a'] : ['a', 'b'] as $side) {
+                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => ''] as $key => $empty) {
+                    $v = trim(hub_str($f[$side][$key] ?? ''));
+                    $out[] = $v === '' ? $empty : $v;
+                }
+            }
+
+            return $out;
+        };
+
+        return $flat($x) === $flat($y);
     }
 
     /** أناتجُ هذه المعادلةِ **مبلغ**؟ — مالٌ وحدَه أو يُجمَع ويُطرَح أو يُقسَم على عدد، لا نسبةٌ بين مالَين */

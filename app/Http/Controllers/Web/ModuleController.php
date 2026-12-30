@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Access\RecordReads;
 use App\Support\Platform\Modules\Face;
+use App\Support\Platform\Modules\VersionRestore;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
 use Illuminate\Database\Eloquent\Model;
@@ -107,6 +109,9 @@ class ModuleController extends Controller
 
         // العرض المطبَّق الآن (القائمة جُلبت أعلاه بلا استعلام ثانٍ)
         $activeView = ($vid = $r->query('view')) ? $views->firstWhere('id', $vid) : null;
+        $face = Face::current($module, $r->query('shape'));
+        RecordReads::saw($module, $rows->pluck('id'), 'list', [...array_column($columns, 'key'), ...$face ? array_values(Face::MAP[$module][1]) : [],
+            (string) ($def['display'] ?? ''), (string) (hub_status_field($module)['key'] ?? '')]);
 
         return view('modules.index', [
             'module' => $module, 'def' => $def, 'rows' => $rows,
@@ -118,7 +123,7 @@ class ModuleController extends Controller
             'ruled' => $trash ? [] : \App\Support\Insights\Duties\Rulings::of($module, $rows->items(), auth()->user()),
             'views' => $views, 'activeView' => $activeView,
             'allFields' => hub_visible_fields(auth()->user(), $module, $def),
-            'face' => Face::current($module, $r->query('shape')),
+            'face' => $face,
             'faceName' => Face::NAMES[Face::MAP[$module][0] ?? ''] ?? null,
         ]);
     }
@@ -238,6 +243,7 @@ class ModuleController extends Controller
                     ? $v->format(($f['type'] ?? '') === 'date' ? 'Y-m-d' : 'Y-m-d H:i:s')
                     : (string) $v;
             }
+            RecordReads::saw($module, $from, 'form', array_keys($prefill));
         }
 
         return view('modules.form', [
@@ -387,6 +393,7 @@ class ModuleController extends Controller
             $cUsers      = [];
             $timeline    = [];
         }
+        RecordReads::saw($module, (string) $row->id, 'page', array_column($def['fields'], 'key'));
 
         return view('modules.show', compact('module', 'def', 'row', 'labels', 'children', 'versions', 'verUsers', 'comments', 'cUsers', 'attachments', 'aUsers', 'timeline'));
     }
@@ -431,6 +438,7 @@ class ModuleController extends Controller
         // تعمل عليه التدفقات. يُطلق بالوحدة الفعلية فلا يُصدر إلا لـvault
         // (config('hub.events') لا يعرّف الحدثَ لغيرها)، وفشلُه لا يُفشل الكشف.
         try { \App\Support\Platform\FlowRunner::fire('revealed', $module, $row); } catch (\Throwable $e) { report($e); }
+        RecordReads::saw($module, (string) $row->id, 'reveal', [$field]);
 
         return response()->json(['v' => (string) ($row->{$f['col']} ?? '')]);
     }
@@ -450,6 +458,7 @@ class ModuleController extends Controller
         } catch (\Throwable $e) {
             report($e);
         }
+        RecordReads::saw($module, (string) $row->id, 'form', array_column($def['fields'], 'key'));
 
         return view('modules.form', [
             'module' => $module, 'def' => $def, 'row' => $row,
@@ -605,20 +614,33 @@ class ModuleController extends Controller
     }
 
     /**
-     * **جوهرُ استعادةِ نسخةٍ سابقة** — يُعاد استعمالُه من الويب وسطح الجوال (الطور D · F2):
-     * لقطةٌ خارجُ نطاقِ المستعيد لا تُعاد (نفسُ حرّاسِ التعديل)، ثم استعادةُ النسخة.
+     * **جوهرُ استعادةِ نسخةٍ سابقة** — يُعاد استعمالُه من الويب وسطح الجوال (الطور D · F2): حرّاسُ التعديل
+     * أنفسُهم، وما يُكتب من اللقطة وما لا يُكتب في `VersionRestore`.
      *
-     * يعيد رسالةَ خطأٍ (لقطةٌ خارج النطاق) أو null للنجاح؛ ويضع في `$restored` هل وُجدت
-     * النسخةُ فعلاً (بوّابةُ الموافقة تُحسم في المُنادي قبله · F3).
+     * يعيد رسالةَ خطأٍ أو null للنجاح؛ ويضع في `$restored` هل وُجدت النسخةُ، وفي `$plan` ما كُتب منها
+     * وما بقي على حاله وسببُه (بوّابةُ الموافقة تُحسم في المُنادي قبله · F3).
+     *
+     * @param  array{set: array<string, mixed>, keep: array<string, string>}|null  $plan
      */
-    public function performRestoreVersion(string $module, Model $row, int $version, bool &$restored): ?string
+    public function performRestoreVersion(string $module, Model $row, int $version, bool &$restored, ?array &$plan = null): ?string
     {
-        if ($why = $this->snapshotScopeError($module, $row, $version)) {
-            $restored = false;
+        $restored = false;
+        if (! method_exists($row, 'versions')) return null;
+        if (($why = VersionRestore::refusal($row)) !== null) return $why;
+        $v = VersionRestore::version($row, $version);
+        if (! $v) return null;
 
-            return $why;
-        }
-        $restored = (bool) $row->restoreVersion($version);
+        $plan = VersionRestore::plan($row, (array) $v->snapshot);
+        if ($why = $this->restoreScopeError($module, $plan['set'])) return $why;
+
+        $prev = ($sc = hub_status_col($module)) ? $row->{$sc} : null;
+        VersionRestore::apply($row, $plan['set']);
+        $this->guardStatusRequires(hub_mod($module), $row);
+        $this->stampTaskCompletion($module, $row, $prev === null ? null : (string) $prev);
+        $row->save();
+        $this->bustProgress($module, $row);
+        $plan = VersionRestore::settled($row, $plan);
+        $restored = true;
 
         return null;
     }
@@ -683,6 +705,8 @@ class ModuleController extends Controller
         $refNames = $refF ? hub_ref_labels($refF['ref'], $rows->pluck($refF['col'])->all()) : [];
 
         $digital = $module === 'tasks' && $assigneeF ? \App\Support\Ai\Workforce\Board::names($rows) : [];
+        RecordReads::saw($module, $rows->pluck('id'), 'list', array_column(array_filter([$assigneeF, $dueF, $prioF, $refF, hub_status_field($module),
+            ['key' => (string) ($def['display'] ?? '')]]), 'key'));
 
         return view('modules.board', compact(
             'module', 'def', 'cols', 'disp', 'statusCol',
@@ -1067,31 +1091,32 @@ class ModuleController extends Controller
         // (v2.399) لقطةٌ قديمة قد تحمل شركةً/عميلاً/مشروعاً خارج نطاق المستعيد — الاستعادةُ
         // لا تُخرج السجلَّ من نطاقه: حارسُ الشركة والمشروع نفسُه عبر السكّة المشتركة (الطور D · F2).
         $restored = false;
-        if ($why = $this->performRestoreVersion($module, $row, $version, $restored)) {
+        if ($why = $this->performRestoreVersion($module, $row, $version, $restored, $plan)) {
             return back()->with('err', $why);
         }
         abort_unless($restored, 422, 'النسخة غير موجودة');
 
-        return back()->with('ok', "استُعيدت النسخة $version وحُفظت كنسخة جديدة");
+        $kept = VersionRestore::kept($plan['keep']);
+        if ($plan['set'] === []) return back()->with('warn', "لم يتغيّر شيء: ما يُستعاد من النسخة $version هو نفسُه الآن." . $kept);
+
+        return back()->with('ok', "استُعيدت النسخة $version وحُفظت كنسخة جديدة." . $kept);
     }
 
-    /** هل تُعيد النسخةُ أعمدةَ العزل إلى قيمٍ خارج نطاق المستخدم؟ — رسالةٌ أو null */
-    protected function snapshotScopeError(string $module, Model $row, int $version): ?string
+    /** هل تُعيد النسخةُ أعمدةَ العزل إلى قيمٍ خارج نطاق المستخدم؟ — رسالةٌ أو null. والفراغُ من المشروع خروجٌ لمحدودِ النطاق */
+    protected function restoreScopeError(string $module, array $set): ?string
     {
         $u = auth()->user();
-        if (! $u || hub_is_owner($u) || ! method_exists($row, 'versions')) return null;
-        $v = $row->versions()->where('version', $version)->orderBy('id')->first();
-        if (! $v) return null;
-        $snap = (array) $v->snapshot;
+        if (! $u || hub_is_owner($u)) return null;
+        $mine = hub_scoped($u) ? $u->visibleProjectIds() : null;
         $checks = [
             [hub_company_col($module), hub_company_ids($u), 'شركةٍ'],
             [hub_client_col($module), hub_client_ids($u), 'عميلٍ'],
-            [hub_project_col($module), hub_scoped($u) ? $u->visibleProjectIds() : null, 'مشروعٍ'],
+            [hub_project_col($module), $mine, 'مشروعٍ'],
         ];
         foreach ($checks as [$col, $allowed, $label]) {
-            if (! $col || $allowed === null) continue;
-            $val = hub_str($snap[$col] ?? null);
-            if ($val !== '' && ! in_array($val, array_map('strval', $allowed), true)) {
+            if (! $col || $allowed === null || ! array_key_exists($col, $set)) continue;
+            $val = hub_str($set[$col]);
+            if ($val === '' ? $label === 'مشروعٍ' && $mine !== [] : ! in_array($val, array_map('strval', $allowed), true)) {
                 return "هذه النسخة تُعيد السجلَّ إلى {$label} خارج نطاقك — لا تُستعاد من حسابك";
             }
         }
@@ -1111,10 +1136,11 @@ class ModuleController extends Controller
      */
     protected function queueApproval(array $def, string $module, string $op, Model $m, Request $r)
     {
-        \App\Support\Platform\ApprovalService::submit($def, $module, $op, $m, $r);
+        $ap = \App\Support\Platform\ApprovalService::submit($def, $module, $op, $m, $r);
 
         return redirect()->route('m.index', $module)
-            ->with('ok', 'هذه العملية محمية — أُرسل طلب الموافقة للمعتمدين وسيصلك إشعار بالقرار');
+            ->with('ok', 'هذه العملية محمية — أُرسل طلب الموافقة للمعتمدين وسيصلك إشعار بالقرار'
+                . \App\Support\Platform\ApprovalService::replacedLine($ap));
     }
 
     /**
@@ -1135,6 +1161,21 @@ class ModuleController extends Controller
         }
 
         return $did;
+    }
+
+    /**
+     * السجلُّ كما يصير لو نُفّذت الحمولة، ولا يُحفظ: يُسأل عنه حارسُه قبل أن تُصفّ في الموافقات
+     *
+     * @template T of Model
+     *
+     * @param  T  $m
+     * @return T
+     */
+    public function payloadPreview(array $def, Model $m, array $payload): Model
+    {
+        $this->fill($def, Request::create('/', 'POST', $payload), $as = clone $m, array_keys($payload));
+
+        return $as;
     }
 
     /** مفوِّضٌ — المنطقُ في `ModuleCache::bustDerivedCache` (docs/REORG_PLAN.md §R6) */
@@ -1313,15 +1354,15 @@ class ModuleController extends Controller
         $u = auth()->user();
         $show = fn (string $k) => hub_field_mode($u, 'approvals', $k) !== 'hide';
         $rows = array_slice($rows, 0, 8);
-        $names = \App\Models\User::whereIn('id', array_filter(array_map(fn ($a) => $a->requested_by ?: $a->created_by, $rows)))->pluck('name', 'id');
+        $names = \App\Models\User::whereIn('id', array_filter(array_map(fn ($a) => $a->requester(), $rows)))->pluck('name', 'id');
         $items = [];
         foreach ($show('status') && $show('title') ? $rows : [] as $a) {
             $wait = in_array($a->status, [null, '', 'معلّق'], true);
-            $no = hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
+            $no = $a->closed_as || hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
             $days = (int) $a->created_at?->diffInDays(now());
-            $say = array_filter([$names[$a->requested_by ?: $a->created_by] ?? null,
+            $say = array_filter([$names[(string) $a->requester()] ?? null,
                 $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($a->currency ?: setting('app.currency', 'د.ك')) : null,
-                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (string) $a->status]);
+                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$a->closed_as] ?? (string) $a->status)]);
             $items[] = ['id' => (string) $a->id, 'name' => (string) $a->title, 'say' => implode('، ', $say), 'days' => $days,
                 'at' => $wait ? 1 : 2, 'hue' => $wait ? ($days > 7 ? 'coral' : 'violet') : ($no ? 'graphite' : 'teal')];
         }
@@ -1391,6 +1432,8 @@ class ModuleController extends Controller
 
             // حقل مخفي أو قراءة فقط لدور المستخدم: لا يُكتب أبداً (حتى لو حُقن في الطلب)
             if (hub_field_mode(auth()->user(), (string) ($def['key'] ?? ''), $k) !== '') continue;
+            // ومسارُ طلبٍ متتابعٍ ليس له: ما لم يُرسله يبقى، وما أرسله مخالفاً يردّه النموذجُ بسببه
+            if (! $r->has($k) && \App\Support\Platform\Approvals\ApprovalChain::fixed((string) ($def['key'] ?? ''), $f, $m)) continue;
 
             if (in_array($t, ['file', 'img'], true)) {
                 if ($r->hasFile($k)) {
@@ -1438,7 +1481,8 @@ class ModuleController extends Controller
         }
 
         // الحقول المخصصة → عمود custom (مع إبقاء المفاتيح غير المعرفة كما هي)
-        $cfs = hub_custom_fields($def['key'] ?? null);
+        // ولا تُمسّ حين يُعبَّأ ما ذُكر وحدَه (تنفيذُ موافقةٍ على الحالة مثلاً) ولم تُذكر — كانت تُمحى
+        $cfs = $only === null || in_array('custom', $only, true) ? hub_custom_fields($def['key'] ?? null) : [];
         if ($cfs) {
             $custom = (array) ($m->custom ?? []);
             foreach ($cfs as $cf) {

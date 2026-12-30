@@ -120,7 +120,7 @@ final class GroupService
     public static function createGroup(User $me, array $memberIds, ?string $title): Conversation
     {
         // نطاقُ الشركة: تُوسَم بشركة مُنشئها المقيَّد (كالقناة) فينعزل عنها الغريب
-        $companyId = (($cids = hub_company_ids($me)) !== null && $cids) ? $cids[0] : null;
+        $companyId = \App\Support\Access\CompanyGrants::home($me);
 
         $conv = Conversation::create([
             'kind'       => 'group',

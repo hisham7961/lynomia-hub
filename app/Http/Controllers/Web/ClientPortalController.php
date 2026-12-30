@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\RecordReads;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Collaboration\ClientPortalData;
 use App\Support\Collaboration\ClientTickets;
@@ -52,13 +53,13 @@ class ClientPortalController extends Controller
 
         return view('portal.client.home', [
             'clients' => ClientPortalData::clientsOf($ids),
-            'engagements' => ClientPortalData::engagementRows($ids, 6),
-            'projects' => ClientPortalData::projectRows($ids, 6),
-            'documents' => ClientPortalData::documentRows($ids, 6),
-            'invoices' => ClientPortalData::invoiceRows($ids, 6),
+            'engagements' => RecordReads::shown('engagements', ClientPortalData::engagementRows($ids, 6)),
+            'projects' => RecordReads::shown('projects', ClientPortalData::projectRows($ids, 6)),
+            'documents' => RecordReads::shown('files', ClientPortalData::documentRows($ids, 6)),
+            'invoices' => RecordReads::shown('fin', ClientPortalData::invoiceRows($ids, 6)),
             'conversations' => ClientPortalData::conversationRows(null, 4),
             // (الجولة 2 · G7) بلاغاتُه وحالتُها — وبابُ البلاغِ حاضرٌ ولو كانت خاوية
-            'tickets' => ClientPortalData::ticketRows($ids, 6),
+            'tickets' => RecordReads::shown('tickets', ClientPortalData::ticketRows($ids, 6)),
         ]);
     }
 
@@ -69,7 +70,7 @@ class ClientPortalController extends Controller
         if ($r = $this->gate()) return $r;
 
         return view('portal.client.engagements', [
-            'engagements' => ClientPortalData::engagementRows(ClientPortalData::clientIds()),
+            'engagements' => RecordReads::shown('engagements', ClientPortalData::engagementRows(ClientPortalData::clientIds())),
         ]);
     }
 
@@ -80,7 +81,7 @@ class ClientPortalController extends Controller
         if ($r = $this->gate()) return $r;
 
         return view('portal.client.projects', [
-            'projects' => ClientPortalData::projectRows(ClientPortalData::clientIds()),
+            'projects' => RecordReads::shown('projects', ClientPortalData::projectRows(ClientPortalData::clientIds())),
         ]);
     }
 
@@ -89,7 +90,7 @@ class ClientPortalController extends Controller
         if ($r = $this->gate()) return $r;
         $ids = ClientPortalData::clientIds();
 
-        $project = ClientPortalData::projectDetail($ids, $id);
+        $project = RecordReads::shown('projects', ClientPortalData::projectDetail($ids, $id));
 
         return view('portal.client.project', [
             'project' => $project,
@@ -103,7 +104,7 @@ class ClientPortalController extends Controller
     public function documents()
     {
         if ($r = $this->gate()) return $r;
-        $documents = ClientPortalData::documentRows(ClientPortalData::clientIds());
+        $documents = RecordReads::shown('files', ClientPortalData::documentRows(ClientPortalData::clientIds()));
 
         return view('portal.client.documents', [
             'documents' => $documents,
@@ -115,7 +116,7 @@ class ClientPortalController extends Controller
     public function document(string $id)
     {
         if ($r = $this->gate()) return $r;
-        $doc = ClientPortalData::documentDetail(ClientPortalData::clientIds(), $id);
+        $doc = RecordReads::shown('files', ClientPortalData::documentDetail(ClientPortalData::clientIds(), $id));
 
         return view('portal.client.document', [
             'doc' => $doc,
@@ -155,6 +156,7 @@ class ClientPortalController extends Controller
         $abs = Storage::disk('local')->path($path);
         abort_unless(is_file($abs), 404);
         \App\Support\Security\Scanning\FileScans::refuse($path);
+        RecordReads::saw('files', (string) $doc->id, 'file');
 
         // اسمُ التنزيل من اسم الوثيقة لا من اسم التخزين العشوائيّ (نظيرُ بوّابة الملفات)
         $ext = (string) pathinfo($path, PATHINFO_EXTENSION);
@@ -175,7 +177,7 @@ class ClientPortalController extends Controller
         if ($r = $this->gate()) return $r;
 
         return view('portal.client.invoices', [
-            'invoices' => ClientPortalData::invoiceRows(ClientPortalData::clientIds()),
+            'invoices' => RecordReads::shown('fin', ClientPortalData::invoiceRows(ClientPortalData::clientIds())),
         ]);
     }
 
@@ -184,7 +186,7 @@ class ClientPortalController extends Controller
         if ($r = $this->gate()) return $r;
 
         return view('portal.client.invoice', [
-            'inv' => ClientPortalData::invoiceDetail(ClientPortalData::clientIds(), $id),
+            'inv' => RecordReads::shown('fin', ClientPortalData::invoiceDetail(ClientPortalData::clientIds(), $id)),
         ]);
     }
 
@@ -262,7 +264,7 @@ class ClientPortalController extends Controller
         $ids = ClientPortalData::clientIds();
 
         return view('portal.client.tickets', [
-            'tickets' => ClientPortalData::ticketRows($ids),
+            'tickets' => RecordReads::shown('tickets', ClientPortalData::ticketRows($ids)),
             // أسماءُ المشاريع للقائمة — من قارئه هو (لا استعلامَ لكلِّ صفّ)
             'projects' => ClientPortalData::projectRows($ids),
         ]);
@@ -332,7 +334,7 @@ class ClientPortalController extends Controller
     {
         if ($r = $this->gate()) return $r;
         $ids = ClientPortalData::clientIds();
-        $ticket = ClientPortalData::ticketDetail($ids, $id);
+        $ticket = RecordReads::shown('tickets', ClientPortalData::ticketDetail($ids, $id));
 
         return view('portal.client.ticket', [
             'ticket' => $ticket,
@@ -409,9 +411,9 @@ class ClientPortalController extends Controller
         $u = $request->user();
         $mine = (string) $request->session()->get('hub.sl', '');
 
-        $n = \App\Support\Security\Sessions::revokeAll($u, $mine !== '' ? $mine : null, 'إنهاء بقية أجهزتي');
+        $n = \App\Support\Security\Sessions::closeAll($u, 'إنهاء بقية أجهزتي', $mine !== '' ? $mine : null);
         hub_audit('إنهاء جلساتي الأخرى', null, null, "{$n} جلسة");
 
-        return back()->with('ok', "🔌 أُنهيت {$n} جلسة على أجهزتك الأخرى — جلستُك الحالية باقية");
+        return back()->with('ok', "🔌 أُنهيت {$n} جلسة على أجهزتك الأخرى ومنها التطبيق — جلستُك الحالية باقية");
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Metrics\Planning\BudgetPlan;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -31,6 +32,19 @@ class Budget extends Model
         'meta' => 'array',
         'archived' => 'boolean',
     ];
+
+    /**
+     * موازنةُ الأساس (`basis`) مبلغُها من نسختها المعتمدة، فلا يُكتب من النموذج العامّ ولا من الاستيراد ولا من استعادة نسخة:
+     * ذلك اعتمادٌ بلا معتمِد. وسائرُ الموازنات كما كانت.
+     */
+    protected static function booted(): void
+    {
+        static::saving(fn (self $b) => BudgetPlan::guard($b));
+        static::deleting(function (self $b) {
+            if ($b->basis_key !== null) $b->forceFill(['basis_key' => null])->saveQuietly();
+        });
+        static::restoring(fn (self $b) => BudgetPlan::reclaim($b));
+    }
 
     public function company(): BelongsTo
     {

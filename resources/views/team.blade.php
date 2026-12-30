@@ -23,7 +23,7 @@
     {{-- ما يستحق التفاتاً: شريطٌ يُمرَّر، كلُّ ورقةٍ سببُها عليها --}}
     <section class="pe-heed" aria-label="ما يستحق التفاتاً">
         <h3><b>{{ count($t['alerts']) }}</b>يستحق التفاتاً</h3>
-        <div>@foreach (array_slice($t['alerts'], 0, 12) as $a)
+        <div>@foreach (array_slice($t['alerts'], 0, \App\Support\Workforce\TeamDirectory::ALERTS_SHOWN) as $a)
             <a class="{{ $a['tone'] === 'bad' ? 'h-coral' : 'h-amber' }}" href="{{ route('m.show', ['hr', $a['id']]) }}"><i aria-hidden="true">{{ $a['icon'] }}</i><b>{{ $a['title'] }}</b><span>{{ $a['what'] }}</span><small>{{ $a['why'] }}</small></a>
         @endforeach</div>
     </section>

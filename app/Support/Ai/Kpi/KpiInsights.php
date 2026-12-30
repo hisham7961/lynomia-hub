@@ -66,13 +66,13 @@ final class KpiInsights
         // التحليلُ يُكتب مرّةً ويقرؤه الجميع: ما لا يراه مُشغِّلُه على المنشأة كلِّها لا يُحلَّل برقمٍ ناقص
         $rows = $all->filter(fn ($r) => $r['org'])->values();
         if ($rows->isEmpty()) return $out;
-        $series = hub_metric_bulk_series(KpiCentre::MODULE, $rows->pluck('id')->all(), [KpiCentre::METRIC], self::HISTORY_DAYS);
+        $series = KpiCentre::series(KpiDef::whereIn('id', $rows->pluck('id')->all())->get(), self::HISTORY_DAYS);
         $prev = DB::table('kpi_insights')->where('kind', 'kpi')->get()->keyBy('kpi_id');
 
         $gc = null;
         foreach ($rows as $r) {
             if ($out['analysed'] + $out['failed'] >= self::MAX_KPIS) break;
-            $weekly = self::weekly($series[$r['id']][KpiCentre::METRIC] ?? []);
+            $weekly = self::weekly($series[$r['id']] ?? []);
             $worth = in_array($r['health'], ['off', 'dead', 'nodata'], true) || count($weekly) >= 6;
             if (! $worth) { $out['skipped']++; continue; }
 
@@ -205,12 +205,22 @@ final class KpiInsights
         return ['explanation' => $exp, 'actions' => $actions, 'target' => $target];
     }
 
-    /** @return array<string, object> رؤى المؤشّرات بمعرّف المؤشّر */
+    /** @return array<string, object> رؤى المؤشّرات بمعرّف المؤشّر — وما سبق القاعدةَ الحالية ليس منها */
     public static function byKpi(): array
     {
         if (! self::ready()) return [];
+        $since = hub_has_col('kpi_defs', 'rule_since') ? KpiDef::whereNotNull('rule_since')->get(['id', 'rule_since'])->keyBy('id') : collect();
 
-        return DB::table('kpi_insights')->where('kind', 'kpi')->where('status', 'ok')->get()->keyBy('kpi_id')->all();
+        return DB::table('kpi_insights')->where('kind', 'kpi')->where('status', 'ok')->get()->keyBy('kpi_id')
+            ->reject(fn (object $i) => self::ofAnotherRule($i, $since->get((string) $i->kpi_id)))->all();
+    }
+
+    /** تحليلٌ كُتب قبل أن تتغيّر القاعدة يفسّر رقماً آخر، وهدفُه المقترحُ لذلك الرقم */
+    private static function ofAnotherRule(object $insight, ?KpiDef $k): bool
+    {
+        $since = $k->rule_since ?? null;
+
+        return $since !== null && ($insight->generated_at === null || \Illuminate\Support\Carbon::parse((string) $insight->generated_at)->lt($since));
     }
 
     public static function ideas(): array
@@ -231,6 +241,7 @@ final class KpiInsights
         if ($row === null || ! isset($t['value']) || $row->target_decision !== null) return ['ok' => false, 'why' => 'لا هدفَ مقترحاً مفتوحاً'];
         $k = KpiDef::query()->find($kpiId);
         if (! $k instanceof KpiDef) return ['ok' => false, 'why' => 'المؤشّرُ غيرُ موجود'];
+        if (self::ofAnotherRule($row, $k)) return ['ok' => false, 'why' => 'تغيّرت قاعدة المؤشر بعد هذا الاقتراح، فهدفه لرقم آخر'];
 
         if ($action === 'applied') {
             $before = $k->target;

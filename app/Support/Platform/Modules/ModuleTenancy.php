@@ -166,6 +166,7 @@ final class ModuleTenancy
         if ($module === 'companies' || ! ($ccol = hub_company_col($module)) || ! empty($m->{$ccol})) return;
         $cid = (string) session('hub.company', '');
         $allowed = hub_company_ids();
+        abort_if($allowed === [], 403, \App\Support\Access\CompanyGrants::none(auth()->user()));
         if ($cid !== '' && ($allowed === null || in_array($cid, $allowed, true))) {
             $m->{$ccol} = $cid;
         } elseif ($allowed !== null && ! empty($allowed)) {

@@ -2,6 +2,7 @@
 
 namespace App\Support\Workforce;
 
+use App\Support\Access\RecordReads;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -28,6 +29,9 @@ use Illuminate\Support\Facades\Schema;
 class TeamDirectory
 {
     public const TTL = 300;
+
+    /** كم تنبيهاً تعرضه الصفحة */
+    public const ALERTS_SHOWN = 12;
 
     /** أيُّ دليلٍ لهذا المستخدم؟ full لحامل hr:v · basic للزميل الداخليّ · null لمن سواهما */
     public static function mode($user = null): ?string
@@ -221,14 +225,14 @@ class TeamDirectory
             if ($c['idDays'] !== null && $c['idDays'] <= 60) {
                 $out[] = ['tone' => $c['idDays'] < 0 ? 'bad' : 'wn', 'icon' => '🪪',
                     'title' => $c['idDays'] < 0 ? 'إقامة منتهية' : 'إقامة تنتهي قريباً',
-                    'what' => $c['name'], 'id' => $c['id'],
+                    'what' => $c['name'], 'id' => $c['id'], 'field' => 'iqamaExp',
                     'why' => $c['idDays'] < 0 ? 'انتهت منذ ' . abs($c['idDays']) . ' يوماً — مخالفةٌ قائمة.'
                                               : 'تنتهي بعد ' . $c['idDays'] . ' يوماً.'];
             }
             if ($c['passDays'] !== null && $c['passDays'] <= 60) {
                 $out[] = ['tone' => $c['passDays'] < 0 ? 'bad' : 'wn', 'icon' => '🛂',
                     'title' => $c['passDays'] < 0 ? 'جواز منتهٍ' : 'جواز ينتهي قريباً',
-                    'what' => $c['name'], 'id' => $c['id'],
+                    'what' => $c['name'], 'id' => $c['id'], 'field' => 'passExp',
                     'why' => 'السفر والتجديد يحتاجان مهلة.'];
             }
             if ($c['docMissing']) {
@@ -251,6 +255,27 @@ class TeamDirectory
         usort($out, fn ($a, $b) => ['bad' => 0, 'wn' => 1][$a['tone']] <=> ['bad' => 0, 'wn' => 1][$b['tone']]);
 
         return $out;
+    }
+
+    /**
+     * من عُرض من ملفّه راتبٌ أو قربُ انتهاء هويّةٍ أو جواز يُقيَّد أنّ القارئ رآه (D-032). ومن لم يُعرض منه إلا اسمُه
+     * ومسمّاه وقسمُه فلا. وتُنادى على ما عُرض لا على ما حُسب: الصفحةُ المحفوظة في الخبيئة قراءةٌ كذلك.
+     */
+    public static function seen(array $t, bool $mobile = false): void
+    {
+        if (! RecordReads::tracks('hr')) return;
+        $of = [];
+        foreach ($mobile ? [] : collect($t['depts'])->flatten(1) as $c) {
+            if ($c['salary'] !== null) $of[$c['id']]['salary'] = true;
+            if ($c['idDays'] !== null && $c['idDays'] <= 60) $of[$c['id']]['iqamaExp'] = true;
+        }
+        foreach ($mobile ? $t['alerts'] : array_slice($t['alerts'], 0, self::ALERTS_SHOWN) as $a) {
+            if ($a['field'] ?? null) $of[$a['id']][$a['field']] = true;
+        }
+        foreach ($of as $id => $fields) {
+            ksort($fields);
+            RecordReads::saw('hr', (string) $id, $mobile ? 'mobile' : 'team', ['name', 'title', 'dept', ...array_keys($fields)]);
+        }
     }
 
     public static function all(bool $fresh = false): array

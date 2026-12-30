@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Finance\SalesBoard;
 
 /**
- * لوحةُ المبيعات وتحليلاتُ العروض (CPQ د) — للمالكين ولحاملي المراقبة، بنمطِ
+ * لوحةُ العروض والفرص (CPQ د) — للمالكين ولحاملي المراقبة، بنمطِ
  * `FieldController::dashboard`: بوّابةٌ في المتحكم، تجميعٌ مُخبَّأ، عرضُ لوحة.
  */
 class SalesController extends Controller
@@ -15,7 +15,7 @@ class SalesController extends Controller
     {
         // الرايةُ تُسمّى باسمِها في شاشةِ الأدوار لا بوصفٍ عامّ (الخاتمة · X5)
         abort_unless(hub_is_owner() || hub_monitor_group('finAnalytics'), 403,
-            'لوحةُ المبيعات للمالكين ولمن يحمل راية «لوحاتُ الماليّةِ والتكاليف» '
+            'لوحةُ العروض والفرص للمالكين ولمن يحمل راية «لوحاتُ الماليّةِ والتكاليف» '
             . '(أو رايةَ المراقبة الشاملة) — تُمنح من شاشة الأدوار، قسم الرايات.');
         $internal = hub_field_mode(auth()->user(), 'quotes', 'cost') !== 'hide';
 

@@ -186,6 +186,7 @@ class AttachmentService
 
         // تنزيلُ مرفقٍ على سجلٍّ مصنَّفٍ «سري» حدثُ وصولٍ حسّاسٍ يدخل سلسلةَ التدقيق
         self::auditClassifiedAccess($a);
+        \App\Support\Access\RecordReads::saw((string) $a->module, (string) $a->record_id, 'file');
 
         return response()->download($abs, $a->original_name ?: basename($a->path));
     }
@@ -232,6 +233,7 @@ class AttachmentService
             'created_at' => now(),
         ]);
         self::auditClassifiedAccess($a);   // المعاينةُ/البثُّ وصولٌ كالتنزيل (v2.399)
+        \App\Support\Access\RecordReads::saw((string) $a->module, (string) $a->record_id, 'file');
 
         return response()->file($abs, [
             'Content-Type'            => $a->mime,

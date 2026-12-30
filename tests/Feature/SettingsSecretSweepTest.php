@@ -198,8 +198,6 @@ class SettingsSecretSweepTest extends TestCase
     public function test_the_screen_query_count_does_not_grow_with_the_number_of_rows(): void
     {
         $this->seedCore();
-        $slow = 'ops.slow_ms';
-        $this->hubSetting($slow, '600000');            // وإلا زاد استعلاماتِ الشاشة تسجيلُ بطئها
         $this->actingAs($this->owner)->get('/admin/settings')->assertOk();     // تسخين
 
         $count = function (): int {
@@ -214,8 +212,9 @@ class SettingsSecretSweepTest extends TestCase
 
         $empty = $count();
 
+        // وعتبةُ «طلبٌ بطيء» تبقى كما رفعها `seedCore`: افتراضُها يزيد استعلاماتِ الشاشة تسجيلَ بطئها
         $writable = array_values(array_filter(Settings::exposedKeys(), fn ($k) => ! Settings::isSecret($k)
-            && ! Settings::isReadonly($k) && (string) (Settings::entry($k)['type'] ?? '') !== 'img' && $k !== $slow));
+            && ! Settings::isReadonly($k) && (string) (Settings::entry($k)['type'] ?? '') !== 'img' && $k !== 'ops.slow_ms'));
 
         // عشرةُ صفوفٍ بتاريخها…
         $write = function (array $keys): void {

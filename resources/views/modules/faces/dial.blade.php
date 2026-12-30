@@ -3,7 +3,8 @@
 @foreach ($xs as $x)
     @php
         $pct = $x->num('pct'); $mid = null; $say = null; $baNote = ''; $ba = null; $el = $x->elapsed();
-        if ($module === 'budgets' && $x->num('amt') !== null) { $ba = hub_budget_actual($x->row); $pct = $ba['pct']; $mid = number_format($ba['spent']); $say = 'صُرف من ' . $x->money() . ' ' . $x->cur(); $baNote = \App\Support\Finance\BudgetActual::note($ba); }
+        if ($module === 'budgets' && $x->row->basis) { $say = 'موازنةُ مؤشّر، تُقرأ من «إلى أين نتجه»'; }
+        elseif ($module === 'budgets' && $x->num('amt') !== null) { $ba = hub_budget_actual($x->row); $pct = $ba['pct']; $mid = number_format($ba['spent']); $say = 'صُرف من ' . $x->money() . ' ' . $x->cur(); $baNote = \App\Support\Finance\BudgetActual::note($ba); }
         elseif (($goal = $x->num('goal')) !== null) { $c = (float) $x->num('cur'); $b = (float) $x->num('base'); $pct = $goal == $b ? null : round(($c - $b) / ($goal - $b) * 100); $mid = $x->text('cur'); $say = 'من ' . $x->text('goal') . ' ' . $x->text('unit'); }
         elseif ($pct !== null) { $mid = round($pct) . '٪'; $say = $el !== null ? 'مضى من المدة ' . $el . '٪' : ''; }
         elseif ($x->text('cur') !== null) { $mid = $x->text('cur'); $say = $x->label('cur') . '، بلا هدفٍ مسجَّل'; }

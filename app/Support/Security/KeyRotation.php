@@ -4,6 +4,7 @@ namespace App\Support\Security;
 
 use App\Models\Setting;
 use App\Support\Documents\Sealing\Resealing;
+use App\Support\Platform\Approvals\HeldSecrets;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Cache;
@@ -82,9 +83,10 @@ final class KeyRotation
         [$found, $this->kept] = [[], []];
         foreach (self::COLUMNS as $table => $columns) $found[$table] = $this->rows($table, 'id', $columns, $write, fn (array $row) => $this->renewed($row, in_array($table, self::TWICE, true)));
         $found['settings'] = $this->rows('settings', 'key', ['value'], $write, fn (array $row) => $this->setting((string) $row['value']));
+        $found['approvals'] = $this->rows('approvals', 'id', HeldSecrets::columns(), $write, fn (array $row) => $this->waiting($row, true), fn ($q) => $q->whereIn('mod', HeldSecrets::modules())->whereNotNull('payload'));
         // لقطةُ سجلٍّ من قبل v2.335 تحمل سرَّه معمّى، والاستعادةُ تعيده
         $of = array_filter(array_map(fn (array $module) => self::COLUMNS[$module['table'] ?? ''] ?? null, (array) config('hub.modules')));
-        $found['record_versions'] = $this->rows('record_versions', 'id', ['module', 'snapshot'], $write, fn (array $row) => $this->snapshot($row, $of[$row['module']]), fn ($q) => $q->whereIn('module', array_keys($of)));
+        $found['record_versions'] = $this->rows('record_versions', 'id', ['module', 'snapshot'], $write, fn (array $row) => $this->snapshot($row, $of[$row['module']] ?? null), fn ($q) => $q->whereIn('module', [...array_keys($of), 'approvals']));
         $secrets = self::sum($found, self::UNREADABLE);
         $found['files'] = $this->files($write);
         $left = array_sum(array_map(fn (string $what) => self::sum($found, $what), [self::UNREADABLE, self::UNWRITTEN, self::UNREAD, ...($write ? [] : [self::OLDER])]));
@@ -197,15 +199,32 @@ final class KeyRotation
     }
 
     /**
-     * @param array<string, mixed> $row
-     * @param list<string> $columns
+     * سرٌّ ينتظر القرار داخل حمولة طلبه. وما كتبه صاحبُ الطلب لا يُنظر إلى ما في داخله.
+     *
+     * @param array<string, mixed> $approval صفُّ الطلب، أو لقطتُه
      * @return array{0: list<string>, 1: array<string, string>}
      */
-    private function snapshot(array $row, array $columns): array
+    private function waiting(array $approval, bool $row): array
+    {
+        $payload = json_decode((string) ($approval['payload'] ?? ''), true);
+        if (! is_array($payload)) return [[], []];
+        [$outcomes, $set] = $this->renewed(array_intersect_key($payload, array_flip(HeldSecrets::keys((string) ($approval['mod'] ?? '')))), false);
+        if ($set === []) return [$outcomes, []];
+        $again = (string) json_encode(array_replace($payload, $set), JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+
+        return [$outcomes, $row ? HeldSecrets::rewritten($approval, $again) : ['payload' => $again]];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param ?list<string> $columns أعمدةُ السرّ في الجدول. وفراغُها لقطةُ طلب
+     * @return array{0: list<string>, 1: array<string, string>}
+     */
+    private function snapshot(array $row, ?array $columns): array
     {
         $snapshot = json_decode((string) $row['snapshot'], true);
         if (! is_array($snapshot)) return [[], []];
-        [$outcomes, $set] = $this->renewed(array_intersect_key($snapshot, array_flip($columns)), true);
+        [$outcomes, $set] = $columns === null ? $this->waiting($snapshot, false) : $this->renewed(array_intersect_key($snapshot, array_flip($columns)), true);
 
         return [$outcomes, $set === [] ? [] : ['snapshot' => (string) json_encode($set + $snapshot, JSON_UNESCAPED_UNICODE)]];
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\RecordReads;
 use App\Models\Project;
 use Illuminate\Http\Request;
 
@@ -56,6 +57,7 @@ class CostController extends Controller
         $one = $r->query('p');
         if ($one) {
             $p = hub_scope(Project::query(), 'projects')->findOrFail($one);
+            RecordReads::saw('projects', (string) $p->id, 'costs', ['name', 'budget', 'cost']);
 
             return view('costs.project', ['p' => $p, 'pl' => hub_project_pl($p->id, (bool) $r->query('fresh'))]);
         }
@@ -75,6 +77,7 @@ class CostController extends Controller
             $tot['delay']   += $x['pl']['delay']['cost'];
         }
         $tot['margin'] = $tot['revenue'] > 0 ? round($tot['profit'] / $tot['revenue'] * 100, 1) : null;
+        RecordReads::saw('projects', $rows->pluck('p.id'), 'costs', ['name', 'status', 'cost']);
 
         // **الربحُ والهامشُ لا يُبنيان على مجموعٍ مخلوط بصمت**: العملةُ في هذا
         // النظام لصيقةٌ لا تحويل، فمشروعٌ فواتيرُه بالدولار ومشروعٌ بالدينار

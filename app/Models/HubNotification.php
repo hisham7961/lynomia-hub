@@ -12,7 +12,10 @@ class HubNotification extends Model
     protected $table = 'notifications_hub';
     protected $guarded = [];
     public $timestamps = false;
-    protected $casts = ['read' => 'boolean', 'created_at' => 'datetime'];
+    protected $casts = ['read' => 'boolean', 'created_at' => 'datetime', 'escalated' => 'boolean'];
+
+    /** أحرجٌ هو؟ (`NotificationUrgency`) يُحسم عند إنشائه من نوعه ومن `severity` التي يمرّرها مُرسلُه، ولا عمودَ لها */
+    public bool $urgent = false;
 
     /** الأنواع القابلة للكتم (المهمة كالموافقات والإسناد والرسائل تبقى دائماً) */
     public const MUTEABLE = [
@@ -44,6 +47,12 @@ class HubNotification extends Model
         });
 
         static::creating(function (self $n) {
+            $n->urgent = \App\Support\Collaboration\NotificationUrgency::is($n->kind, $n->getAttributes()['severity'] ?? null);
+            $n->offsetUnset('severity');
+            foreach (['alert_id', 'escalated'] as $c) if (! hub_has_col('notifications_hub', $c)) $n->offsetUnset($c);   // نشرٌ قبل الترحيل
+        });
+
+        static::creating(function (self $n) {
             if ($n->request_id === null && hub_has_col('notifications_hub', 'request_id')) $n->request_id = \App\Support\Platform\Api::requestId();
         });
 
@@ -51,14 +60,10 @@ class HubNotification extends Model
             $kind = (string) $n->kind;
             if (! isset(self::MUTEABLE[$kind]) || ! $n->user_id) return;
 
-            static $muted = [];   // ذاكرة الطلب: تفضيلات كل مستلم تُقرأ مرة
-            if (! array_key_exists($n->user_id, $muted)) {
-                $prefs = \App\Models\User::whereKey($n->user_id)->value('prefs');
-                $arr = is_array($prefs) ? $prefs : (json_decode((string) $prefs, true) ?: []);
-                $muted[$n->user_id] = (array) ($arr['mute'] ?? []);
-            }
-
-            if (in_array($kind, $muted[$n->user_id], true)) return false;   // كتم — لا يُنشأ
+            // تفضيلاتُ كلِّ مستلمٍ تُقرأ مرّةً في الطلب. وكانت محفوظةً ما بقيت العمليّة: عاملُ
+            // الطابور لا يرى كتماً أُضيف أو رُفع بعد أن قرأه أوّلَ مرّة
+            $prefs = (array) (\App\Support\Collaboration\NotificationChannels::person($n->user_id)?->prefs);
+            if (in_array($kind, (array) ($prefs['mute'] ?? []), true)) return false;   // كتم — لا يُنشأ
         });
 
         /*
@@ -78,6 +83,8 @@ class HubNotification extends Model
          */
         static::created(function (self $n) {
             \App\Support\Mobile\PushService::scheduleFanout($n);
+            // وما طلب صاحبُه أن يصله على تلجرامه أو بريده — لا يُسقط الإشعارَ إن تعذّر
+            rescue(fn () => \App\Support\Collaboration\NotificationChannels::also($n));
         });
     }
 }

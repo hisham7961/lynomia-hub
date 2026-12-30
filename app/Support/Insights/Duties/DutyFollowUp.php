@@ -52,8 +52,8 @@ class DutyFollowUp extends CaseFollowUp
         return route('compliance.board', ['company' => $companyId], $absolute);
     }
 
-    public function mayDecide(?User $u, string $companyId): bool
+    protected function reads(User $u, string $companyId): bool
     {
-        return $u !== null && hub_can($u, 'tasks', 'a') && ! hub_needs_approval($u, 'tasks', 'a') && DutyBook::companies($u, [$companyId]) !== [];
+        return DutyBook::companies($u, [$companyId]) !== [];
     }
 }

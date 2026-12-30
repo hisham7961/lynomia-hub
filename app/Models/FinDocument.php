@@ -319,8 +319,8 @@ class FinDocument extends Model
                 $billed = $quote->liveMilestoneInvoicedTotal(true) - ($reviving ? 0.0 : (float) $this->getRawOriginal('total'));
                 if (round($billed + (float) $this->total, 3) > round((float) $quote->total, 3)) {
                     self::refuseRevive(($reviving ? 'إحياءُ هذه الفاتورة يرفع' : 'رفعُ قيمة هذه الفاتورة يرفع') . ' فواتيرَ الدفعات الحيّةَ على العرض ' . $quote->doc_no
-                        . ' إلى ' . number_format($billed + (float) $this->total, 3) . ' فوق إجماليّ العرض (' . number_format((float) $quote->total, 3) . ') — '
-                        . ($reviving ? 'أَلغِ إحداها أولاً' : 'المتبقّي ' . number_format(max(0, (float) $quote->total - $billed), 3)), $reviving);
+                        . ' إلى ' . \App\Support\Finance\Currency::format($billed + (float) $this->total, $quote->currency) . ' فوق إجماليّ العرض (' . \App\Support\Finance\Currency::format($quote->total ?? 0, $quote->currency) . ') — '
+                        . ($reviving ? 'أَلغِ إحداها أولاً' : 'المتبقّي ' . \App\Support\Finance\Currency::format(max(0, (float) $quote->total - $billed), $quote->currency)), $reviving);
                 }
             }
 

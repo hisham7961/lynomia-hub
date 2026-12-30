@@ -24,6 +24,8 @@ class AlertEscalationTest extends TestCase
     {
         $this->seedCore();
         $bank = BankAccount::create(['name' => 'صندوق مكشوف مزمن', 'balance' => 100, 'min_bal' => 500]);
+        // السجلُّ أسبقُ من أوّل إشعارٍ عنه ولم يُمسّ بعده: تعديلُه بعد الإشعار دليلُ حلٍّ ثم عودة (D-044)
+        DB::table($bank->getTable())->where('id', $bank->id)->update(['created_at' => now()->subDays(11), 'updated_at' => now()->subDays(11)]);
 
         $rule = AlertRule::create([
             'name' => 'رصيد تحت الحد', 'mod' => 'banks', 'field' => 'balance',

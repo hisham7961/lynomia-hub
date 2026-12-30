@@ -511,7 +511,6 @@ class EnterpriseHardeningRound1Test extends TestCase
     /** ERR-01b: بلاغُ المتصفّح (jslog) يُجمَّع في المركز ولا يُدفع إشعاراً بنصٍّ حرّ للمالكين — وله سقفٌ يوميّ لكل مستخدم */
     public function test_browser_error_reports_do_not_notify_owners_and_are_capped(): void
     {
-        $this->hubSetting('ops.slow_ms', '600000');   // طلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يُشعر المالكَ هو أيضاً
         $this->hubSetting('ops.jslog_daily_cap', '3');
         $before = HubNotification::where('user_id', $this->owner->id)->where('kind', 'error')->count();
         for ($i = 0; $i < 5; $i++) {

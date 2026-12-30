@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\MobileSession;
 use App\Models\UserDevice;
+use App\Support\Mobile\MobileSessionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -33,6 +35,10 @@ class MySecurityController extends Controller
                 return $s;
             });
 
+        // والتطبيقُ على هواتفه: كلُّ تجديدٍ لرمزها صفٌّ جديد، فالمفتوحُ منها ما لم يُنهَ ولم ينتهِ رمزُ تجديده
+        $phones = MobileSession::where('user_id', $u->id)->whereNull('revoked_at')->where('refresh_expires_at', '>', now())
+            ->orderByDesc('last_used_at')->orderByDesc('id')->limit(40)->get()->load('installation');
+
         $devices = \Illuminate\Support\Facades\Schema::hasTable('user_devices')
             ? UserDevice::where('user_id', $u->id)->orderByDesc('last_seen_at')->get()
             : collect();
@@ -46,7 +52,7 @@ class MySecurityController extends Controller
             ? \App\Models\WebauthnCredential::where('user_id', $u->id)->orderByDesc('created_at')->get()
             : collect();
 
-        return view('security.mine', compact('sessions', 'devices', 'risk', 'passkeys'));
+        return view('security.mine', compact('sessions', 'phones', 'devices', 'risk', 'passkeys'));
     }
 
     /** (WP-4.4) عبر سكّة `Sessions` الواحدة — ختمُ الأثر (revoked_at/by/reason) والتدوير معاً */
@@ -54,7 +60,7 @@ class MySecurityController extends Controller
     {
         $u = auth()->user();
         $s = DB::table('sessions_log')->where('id', $id)->where('user_id', $u->id)->first(['id', 'ip']);
-        abort_unless($s, 404);
+        if ($s === null) return $this->revokePhone($id);
 
         \App\Support\Security\Sessions::revokeOne($u, $id, 'إنهاء ذاتي لجلسة');
         hub_audit('إنهاء جلستي', null, null, ($s->ip ?: 'بلا عنوان'));
@@ -62,15 +68,25 @@ class MySecurityController extends Controller
         return back()->with('ok', '🔌 أُنهيت الجلسة — يخرج جهازُها عند أول طلب');
     }
 
+    /** جلسةُ التطبيق على هاتفٍ من هواتفه: يخرج، وتسكت إشعاراتُه */
+    private function revokePhone(string $id): \Illuminate\Http\RedirectResponse
+    {
+        $s = MobileSession::where('user_id', auth()->id())->whereNull('revoked_at')->findOrFail($id);
+        MobileSessionService::revokeSession($s, 'إنهاء ذاتي لجلسة');
+        hub_audit('إنهاء جلستي', null, null, 'التطبيق: ' . ($s->last_ip ?: 'بلا عنوان'));
+
+        return back()->with('ok', '🔌 أُنهيت جلسةُ التطبيق — يخرج هاتفُها عند أول طلب، وتسكت إشعاراتُه');
+    }
+
     /** (WP-4.4) «إنهاءُ الباقي» عبر السكّة الواحدة — جلستي الحالية تبقى ويموت سواها */
     public function revokeOthers()
     {
         $u = auth()->user();
         $mine = (string) session('hub.sl', '');
-        $n = \App\Support\Security\Sessions::revokeAll($u, $mine !== '' ? $mine : null, 'إنهاء بقية أجهزتي');
+        $n = \App\Support\Security\Sessions::closeAll($u, 'إنهاء بقية أجهزتي', $mine !== '' ? $mine : null);
         hub_audit('إنهاء جلساتي الأخرى', null, null, "{$n} جلسة");
 
-        return back()->with('ok', "🔌 أُنهيت {$n} جلسة على أجهزتك الأخرى — جلستُك الحالية باقية");
+        return back()->with('ok', "🔌 أُنهيت {$n} جلسة على أجهزتك الأخرى ومنها التطبيق — جلستُك الحالية باقية");
     }
 
     public function trustDevice(string $id)

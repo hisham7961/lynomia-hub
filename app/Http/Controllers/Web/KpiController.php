@@ -141,7 +141,7 @@ class KpiController extends Controller
         }
         $attrs = $this->attrs($d, $k);
         // ومعادلةٌ تقيس بها نتيجةٌ رئيسيةٌ مدىً أوسعَ من نطاقه لا يبدّلها هو — واسمُها وهدفُها له
-        abort_if(! self::sameFormula($attrs['formula'], (array) $k->formula)
+        abort_if(! KpiMath::same($attrs['formula'], (array) $k->formula)
             && \App\Support\Insights\KrSource::wider($k, auth()->user()), 422,
             'تقيس نتيجةٌ رئيسية بهذا المؤشر أكثر مما في نطاقك، فلا تُبدَّل معادلته من حسابك');
 
@@ -314,25 +314,6 @@ class KpiController extends Controller
         ]);
     }
 
-    /** أهي المعادلةُ نفسُها؟ — الخانةُ الفارغةُ والغائبةُ سواء، والمقياسُ الثاني لا يُنظَر حين لا يُجمَع به */
-    private static function sameFormula(array $x, array $y): bool
-    {
-        $flat = function (array $f): array {
-            $op = hub_str($f['combine'] ?? 'none', 'none');
-            $out = [$op];
-            foreach ($op === 'none' ? ['a'] : ['a', 'b'] as $side) {
-                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => ''] as $key => $empty) {
-                    $v = trim(hub_str($f[$side][$key] ?? ''));
-                    $out[] = $v === '' ? $empty : $v;
-                }
-            }
-
-            return $out;
-        };
-
-        return $flat($x) === $flat($y);
-    }
-
     /** الحقول المحفوظة من مدخلاتٍ محقّقة — واحدةٌ للإضافة والتعديل فلا يفترقان */
     protected function attrs(array $d, ?KpiDef $existing = null): array
     {
@@ -377,10 +358,17 @@ class KpiController extends Controller
             if ($target === null) {
                 $out['target_basis'] = null;
                 $out['target_note'] = null;
-            } elseif ($same && trim((string) $existing->target_basis) !== '') {
+            } elseif ($same && trim((string) $existing->target_basis) !== ''
+                && ! ($existing->target_basis === 'baseline' && ! KpiMath::same($formula, (array) $existing->formula))) {
                 $out['target_basis'] = $existing->target_basis;
                 $out['target_note'] = ($n = trim(hub_str($d['target_note'] ?? ''))) !== ''
                     ? mb_substr($n, 0, 300) : $existing->target_note;
+            } elseif ($same && $existing->target_basis === 'baseline') {
+                // خطُّ أساسٍ قيس بقاعدةٍ أخرى ليس قياساً لهذه: يبقى الرقمُ ويسقط عنه وصفُ «مقيس»
+                $out['target_basis'] = 'manual';
+                $out['target_note'] = ($n = trim(hub_str($d['target_note'] ?? ''))) !== '' && $n !== trim((string) $existing->target_note)
+                    ? mb_substr($n, 0, 300) : 'قيس بالقاعدة السابقة، ولم يُقس بالقاعدة الحالية.';
+                if (hub_has_col('kpi_defs', 'baseline_at')) $out['baseline_at'] = null;
             } else {
                 $out['target_basis'] = ($d['target_basis'] ?? '') === 'policy' ? 'policy' : 'manual';
                 $out['target_note'] = ($n = trim(hub_str($d['target_note'] ?? ''))) !== ''

@@ -109,6 +109,8 @@ use Illuminate\Support\Facades\Route;
     // (WP-5.5) محلّلُ تغطية التدقيق — الحارس في المتحكّم (مالكٌ فقط): الصفحةُ
     // خريطةُ ما يُدقَّق وما لا يُدقَّق، وهي لغير المالك خريطةُ ما لا يترك أثراً
     Route::get('admin/audit/coverage', [AuditController::class, 'coverage'])->name('audit.coverage');
+    // (D-032) أيُّ الوحدات يُسجَّل من قرأ سجلّاتِها — للمالك
+    Route::post('admin/audit/reads', [AuditController::class, 'trackReads'])->name('audit.reads')->middleware('throttle:30,1');
 
     // ── Control Plane: Phase 6 ──
     // (WP-6.3) مركزُ التنبيهات — حالةُ التنبيه (alert_instances) لا سيلُ إشعاراته.
