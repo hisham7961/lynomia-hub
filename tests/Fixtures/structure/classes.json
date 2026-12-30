@@ -654,6 +654,7 @@
     "App\\Support\\Platform\\OpenApi",
     "App\\Support\\Platform\\PrefService",
     "App\\Support\\Platform\\PublicUrl",
+    "App\\Support\\Platform\\RecordCompany",
     "App\\Support\\Platform\\RecordTimeline",
     "App\\Support\\Platform\\Redactor",
     "App\\Support\\Platform\\SchemaCache",
