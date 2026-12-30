@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Models\Setting;
 use App\Support\Documents\Sealing\Resealing;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
@@ -35,10 +36,13 @@ final class KeyRotation
         'webhooks' => ['secret'],
     ];
 
-    public const AUDIT = 'إعادة التعمية بمفتاح التطبيق القائم';
+    /**
+     * كان الحفظُ يعمّي المعمّى فيها ثانيةً إن غاب مفتاحُه (قبل v2.643.0)، فتُفكّ الطبقتان وتُكتب واحدة. وما عداها كلامُ
+     * الناس: لا يُنظر إلى ما في داخله، فقد يكتب أحدُهم ما يشبه المعمّى.
+     */
+    private const TWICE = ['carriers', 'inbound_hooks', 'odoo_connections', 'phone_numbers', 'users', 'vault_secrets', 'webhooks'];
 
-    /** ما بقي في آخر ليلة. ليومٍ واحد: من ذكر مفتاحاً سابقاً آخر لا يُقال له «اكتمل» بعدِّ ما قبله */
-    private const LEFT = 'key-rotation:left:';
+    public const AUDIT = 'إعادة التعمية بمفتاح التطبيق القائم';
 
     public const CURRENT = 'current';
 
@@ -51,7 +55,16 @@ final class KeyRotation
     /** قُرئ ولم يُكتب. يبقى كما هو */
     public const UNWRITTEN = 'unwritten';
 
+    /** ملفٌّ لا يقرؤه مستخدمُ الأمر، فلا يُعرف بأيِّ مفتاحٍ هو */
+    public const UNREAD = 'unread';
+
+    /** كم موضعاً يُسمّى مما بقي */
+    private const NAMED = 20;
+
     private readonly Encrypter $current;
+
+    /** @var list<string> أوّلُ ما بقي كما هو: جدولُه ومعرّفُه، أو مسارُه. لا قيمتُه */
+    private array $kept = [];
 
     public function __construct()
     {
@@ -62,22 +75,31 @@ final class KeyRotation
     /**
      * ما هو تحت أيِّ مفتاح، بمكانه. وبـ`$write` يصير ما كان تحت مفتاحٍ سابقٍ تحت القائم.
      *
-     * @return array<string, array{current: int, older: int, unreadable: int, unwritten: int}>
+     * @return array<string, array{current: int, older: int, unreadable: int, unwritten: int, unread: int}>
      */
     public function run(bool $write): array
     {
-        $found = [];
-        foreach (self::COLUMNS as $table => $columns) $found[$table] = $this->rows($table, 'id', $columns, $write, fn (array $row) => $this->renewed($row));
+        [$found, $this->kept] = [[], []];
+        foreach (self::COLUMNS as $table => $columns) $found[$table] = $this->rows($table, 'id', $columns, $write, fn (array $row) => $this->renewed($row, in_array($table, self::TWICE, true)));
         $found['settings'] = $this->rows('settings', 'key', ['value'], $write, fn (array $row) => $this->setting((string) $row['value']));
         // لقطةُ سجلٍّ من قبل v2.335 تحمل سرَّه معمّى، والاستعادةُ تعيده
-        $secrets = array_filter(array_map(fn (array $module) => self::COLUMNS[$module['table'] ?? ''] ?? null, (array) config('hub.modules')));
-        $found['record_versions'] = $this->rows('record_versions', 'id', ['module', 'snapshot'], $write, fn (array $row) => $this->snapshot($row, $secrets[$row['module']]), fn ($q) => $q->whereIn('module', array_keys($secrets)));
-        // الإعداداتُ مخبوءةٌ عشرَ دقائق: من نزع المفتاحَ السابق بعد هذا مباشرةً لا يقرأ منها ما عُمّي به
-        if ($write) Cache::forget('settings:all');
+        $of = array_filter(array_map(fn (array $module) => self::COLUMNS[$module['table'] ?? ''] ?? null, (array) config('hub.modules')));
+        $found['record_versions'] = $this->rows('record_versions', 'id', ['module', 'snapshot'], $write, fn (array $row) => $this->snapshot($row, $of[$row['module']]), fn ($q) => $q->whereIn('module', array_keys($of)));
+        $secrets = self::sum($found, self::UNREADABLE);
         $found['files'] = $this->files($write);
-        if ($write) Cache::put(self::memory(), self::sum($found, self::UNREADABLE) + self::sum($found, self::UNWRITTEN), now()->addHours(26));
+        $left = array_sum(array_map(fn (string $what) => self::sum($found, $what), [self::UNREADABLE, self::UNWRITTEN, self::UNREAD, ...($write ? [] : [self::OLDER])]));
+        // في القاعدة لا في الخبيئة، ومعه بصمةُ المفتاح: من بدّله بعد هذا العدّ يُعرف قبل الليل
+        Setting::updateOrCreate(['key' => 'heartbeat.rekey.left'], ['value' => ['key' => self::mark(), 'left' => $left, 'secrets' => $secrets, 'files' => $found['files'][self::UNREADABLE]]]);
+        // الإعداداتُ مخبوءةٌ عشرَ دقائق: من نزع المفتاحَ السابق بعد هذا مباشرةً لا يقرأ منها ما عُمّي به
+        Cache::forget('settings:all');
 
         return $found;
+    }
+
+    /** أين ما بقي كما هو، ليُصلَح. @return list<string> */
+    public function kept(): array
+    {
+        return $this->kept;
     }
 
     /** أمذكورٌ في ملفّ البيئة مفتاحٌ سابق؟ */
@@ -86,12 +108,16 @@ final class KeyRotation
         return Crypt::getPreviousKeys() !== [];
     }
 
-    /** ما بقي في آخر ليلة، ولا شيءَ إن لم تعمل بعد */
-    public static function left(): ?int
+    /**
+     * آخرُ عدّ: ما بقي كلُّه، وما لا يفتحه مفتاحٌ من أسرار القاعدة، ومن الملفات.
+     *
+     * @return array{same: bool, left: int, secrets: int, files: int}|null لم يُعدّ بعد. و`same` = لم يُبدَّل المفتاحُ بعده
+     */
+    public static function last(): ?array
     {
-        $n = Cache::get(self::memory());
+        $last = setting('heartbeat.rekey.left');
 
-        return $n === null ? null : (int) $n;
+        return ! is_array($last) ? null : ['same' => ($last['key'] ?? '') === self::mark(), 'left' => (int) ($last['left'] ?? 0), 'secrets' => (int) ($last['secrets'] ?? 0), 'files' => (int) ($last['files'] ?? 0)];
     }
 
     /** @param array<string, array<string, int>> $found */
@@ -100,15 +126,21 @@ final class KeyRotation
         return array_sum(array_column($found, $what));
     }
 
-    private static function memory(): string
+    /** بصمةٌ يُعرف بها المفتاحُ ولا يُعرف منها */
+    private static function mark(): string
     {
-        return self::LEFT . substr(hash_hmac('sha256', 'key rotation', Crypt::getKey()), 0, 16);
+        return substr(hash_hmac('sha256', 'key rotation', Crypt::getKey()), 0, 16);
+    }
+
+    private function keep(string $where): void
+    {
+        if (count($this->kept) < self::NAMED) $this->kept[] = $where;
     }
 
     /**
      * @param list<string> $columns
      * @param \Closure(array<string, mixed>): array{0: list<string>, 1: array<string, string>} $each ما وُجد في الصفّ، وما يُكتب فيه
-     * @return array{current: int, older: int, unreadable: int, unwritten: int}
+     * @return array{current: int, older: int, unreadable: int, unwritten: int, unread: int}
      */
     private function rows(string $table, string $key, array $columns, bool $write, \Closure $each, ?\Closure $only = null): array
     {
@@ -119,6 +151,7 @@ final class KeyRotation
             foreach ($rows as $row) {
                 [$outcomes, $set] = $each((array) $row);
                 foreach ($outcomes as $outcome) $found[$outcome]++;
+                if (in_array(self::UNREADABLE, $outcomes, true)) $this->keep($table . ' ' . $row->{$key});
                 if (! $write || $set === []) continue;
                 // ثم تحت القفل بما فيه الآن: من غيّره أثناء ذلك لا يُعاد إلى ما كان
                 DB::transaction(function () use ($table, $key, $columns, $row, $each) {
@@ -136,13 +169,13 @@ final class KeyRotation
      * @param array<string, mixed> $row
      * @return array{0: list<string>, 1: array<string, string>}
      */
-    private function renewed(array $row): array
+    private function renewed(array $row, bool $twice): array
     {
         [$outcomes, $set] = [[], []];
         foreach ($row as $column => $value) {
             // ونصٌّ صريحٌ قديمٌ ليس من شأن المفتاح: `hub:encrypt-vault` يعمّيه
             if (! is_string($value) || ! Encrypter::appearsEncrypted($value)) continue;
-            [$outcomes[], $again] = $this->again($value);
+            [$outcomes[], $again] = $this->again($value, $twice);
             if ($again !== null) $set[$column] = $again;
         }
 
@@ -172,47 +205,60 @@ final class KeyRotation
     {
         $snapshot = json_decode((string) $row['snapshot'], true);
         if (! is_array($snapshot)) return [[], []];
-        [$outcomes, $set] = $this->renewed(array_intersect_key($snapshot, array_flip($columns)));
+        [$outcomes, $set] = $this->renewed(array_intersect_key($snapshot, array_flip($columns)), true);
 
         return [$outcomes, $set === [] ? [] : ['snapshot' => (string) json_encode($set + $snapshot, JSON_UNESCAPED_UNICODE)]];
     }
 
-    /** @return array{current: int, older: int, unreadable: int, unwritten: int} */
+    /** @return array{current: int, older: int, unreadable: int, unwritten: int, unread: int} */
     private function files(bool $write): array
     {
         $found = self::none();
-        foreach (Resealing::files('report-exports/') as $path) {
+        foreach (Resealing::files() as $name => $path) {
             $is = Resealing::standing($path);
             if ($is === Resealing::PLAIN) continue;
-            $found[match (true) {
+            $outcome = match (true) {
                 $is === Resealing::BROKEN => self::UNREADABLE,
+                $is === Resealing::UNREAD => self::UNREAD,
                 $is === Resealing::SEALED => self::CURRENT,
                 default => ! $write || Resealing::seal($path) ? self::OLDER : self::UNWRITTEN,
-            }]++;
+            };
+            $found[$outcome]++;
+            if (in_array($outcome, [self::UNREADABLE, self::UNREAD, self::UNWRITTEN], true)) $this->keep($name);
         }
 
         return $found;
     }
 
     /** @return array{0: string, 1: ?string} تحت أيِّ مفتاح، وهو نفسُه تحت القائم إن لم يكن */
-    private function again(string $sealed): array
+    private function again(string $sealed, bool $twice = false): array
+    {
+        [$is, $plain] = $this->opened($sealed);
+        while ($twice && $is !== self::UNREADABLE && Encrypter::appearsEncrypted($plain)) {
+            [$inside, $plain] = $this->opened($plain);
+            $is = $inside === self::UNREADABLE ? $inside : self::OLDER;
+        }
+
+        return [$is, $is === self::OLDER ? $this->current->encryptString($plain) : null];
+    }
+
+    /** @return array{0: string, 1: string} تحت أيِّ مفتاح، وما في داخله */
+    private function opened(string $sealed): array
     {
         try {
-            $this->current->decryptString($sealed);
-
-            return [self::CURRENT, null];
+            return [self::CURRENT, $this->current->decryptString($sealed)];
         } catch (DecryptException) {
             try {
-                return [self::OLDER, $this->current->encryptString(Crypt::decryptString($sealed))];
+                return [self::OLDER, Crypt::decryptString($sealed)];
             } catch (DecryptException) {
-                return [self::UNREADABLE, null];
+                return [self::UNREADABLE, ''];
             }
         }
     }
 
-    /** @return array{current: int, older: int, unreadable: int, unwritten: int} */
+    /** @return array{current: int, older: int, unreadable: int, unwritten: int, unread: int} */
     private static function none(): array
     {
-        return [self::CURRENT => 0, self::OLDER => 0, self::UNREADABLE => 0, self::UNWRITTEN => 0];
+        return [self::CURRENT => 0, self::OLDER => 0, self::UNREADABLE => 0, self::UNWRITTEN => 0, self::UNREAD => 0];
     }
 }

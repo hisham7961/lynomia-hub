@@ -79,7 +79,7 @@ class FileController extends Controller
 
         foreach ([storage_path('app/' . $path), storage_path('app/public/' . $path)] as $abs) {
             if (is_file($abs)) {
-                $abs = KeptFile::at($abs);
+                $abs = KeptFile::toServe($abs, $att === null || $att->path !== $path ? null : $att->checksum);
                 /*
                  * **لا تنفيذَ لمرفوع.** كانت البوابة تبثّ بترويسة noindex وحدها
                  * والنوعُ يُخمَّن من الملف — فـSVG/HTML مرفوعٌ في حقل وحدةٍ يعمل

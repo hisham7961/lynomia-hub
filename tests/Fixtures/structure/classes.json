@@ -697,6 +697,7 @@
     "App\\Support\\Documents\\DocumentPolicy",
     "App\\Support\\Documents\\Esign\\EsignFinalizer",
     "App\\Support\\Documents\\Evidence",
+    "App\\Support\\Documents\\OnDisk",
     "App\\Support\\Documents\\Proposal",
     "App\\Support\\Documents\\Qr",
     "App\\Support\\Documents\\QrEncoder",

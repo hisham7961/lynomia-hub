@@ -2,11 +2,14 @@
 
 namespace App\Support\Documents\Sealing;
 
+use App\Models\ReportExport;
+use App\Support\Documents\OnDisk;
 use Closure;
 use Generator;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Platform/UnsealedFiles.php، والتبديلُ من KeptFile::sealAgain
@@ -14,7 +17,8 @@ use Illuminate\Support\Str;
  * **ما حُفظ قبل الختم يُختم، وما خُتم بمفتاحٍ سابقٍ يُختم بالقائم، وما خُتم يُفتح إن رُجع عن الختم.**
  *
  * كلُّ ملفٍّ يُكتب بجانبه، ثم يُقرأ للتأكّد، ثم يحلّ محلَّه. فما على القرص ملفٌّ كاملٌ في كلِّ لحظة، ومن انقطع يُعاد
- * تشغيلُه. ويبقى صاحبُه وإذنُه وتاريخُه: من شغّل الأمرَ بمستخدمٍ آخر لا يُغلق الملفَّ في وجه خادم الويب.
+ * تشغيلُه. ويبقى صاحبُه وإذنُه: من شغّل الأمرَ بمستخدمٍ آخر لا يُغلق الملفَّ في وجه خادم الويب. ويتغيّر تاريخُه:
+ * النسخُ التزايديُّ يعرف به أنّ الملفَّ تغيّر، وإلا بقيت نسختُه بمفتاحٍ حُذف.
  */
 final class Resealing
 {
@@ -25,22 +29,31 @@ final class Resealing
     /** بمفتاحٍ سابقٍ ما زال مذكوراً */
     public const OLDER = 'older';
 
-    /** لا يفتحه مفتاحٌ على هذا الخادم */
+    /** لا يفتحه مفتاحٌ على هذا الخادم، أو تغيّر */
     public const BROKEN = 'broken';
+
+    /** لا يقرؤه مستخدمُ الأمر، فلا يُعرف أمختومٌ هو وبأيِّ مفتاح */
+    public const UNREAD = 'unread';
 
     /** آخرُ اسم ما يُكتب بجانب الملفّ قبل أن يحلّ محلَّه */
     public const BESIDE = '.sealing';
 
-    /** أمرٌ واحدٌ يبدّل الملفات في الوقت الواحد @return int|null لا شيءَ إن كان غيرُه يعمل */
+    /**
+     * أمرٌ واحدٌ يبدّل الملفات في الوقت الواحد. والقفلُ على ملفٍّ لا في الخبيئة: من قُتل يُترك قفلُه معه، فلا ينتظره من بعده.
+     *
+     * @return int|null لا شيءَ إن كان غيرُه يعمل
+     */
     public static function alone(Closure $work): ?int
     {
-        $lock = Cache::lock('hub:resealing', 6 * 3600);
-        if (! $lock->get()) return null;
+        $path = storage_path('framework/resealing.lock');
+        if (! is_dir(dirname($path))) @mkdir(dirname($path), 0775, true);
+        $lock = @fopen($path, 'c') ?: @fopen($path, 'r');   // وقد أنشأه مستخدمٌ آخر
+        if ($lock === false) throw new RuntimeException('تعذّر فتحُ القفل storage/framework/resealing.lock');
 
         try {
-            return $work();
+            return flock($lock, LOCK_EX | LOCK_NB) ? $work() : null;
         } finally {
-            $lock->release();
+            fclose($lock);
         }
     }
 
@@ -50,21 +63,40 @@ final class Resealing
         return $path . '.' . bin2hex(random_bytes(4)) . self::BESIDE;
     }
 
-    /** @return Generator<int, string> المستنداتُ على القرص بمساراتها الكاملة. ومجلّدٌ آخر يُطلب باسمه */
-    public static function files(string ...$and): Generator
+    /** @return Generator<string, string> المستنداتُ على القرص وملفّاتُ التقارير: مسارُها من جذره ⇒ مكانُها الحقيقيّ */
+    public static function files(): Generator
     {
-        $root = Storage::disk('local')->path('');
-        foreach ([...Sealing::FOLDERS, ...$and] as $folder) {
-            foreach (self::under($root . $folder) as $path) {
-                if (in_array($folder, $and, true) || Sealing::covers(substr($path, strlen($root)))) yield $path;
+        foreach ([...Sealing::FOLDERS, Sealing::REPORTS] as $folder) {
+            foreach (self::under($folder) as $name => $path) {
+                if (Str::endsWith($name, self::BESIDE)) {
+                    if (filemtime($path) < time() - 86400) @unlink($path);   // تركه أمرٌ قُطع
+                } elseif (Sealing::mayHold($name . '/') && ! self::growing($name)) {   // و«hub» نفسُه إن لم يُقرأ
+                    yield $name => $path;
+                }
             }
         }
     }
 
+    /** مستنداتٌ في المجلّد العامّ لم تُنقل إلى الخاصّ. لا تُختم هناك: قد يقدّمها خادمُ الويب بلا مرورٍ بنا */
+    public static function inPublicFolder(): int
+    {
+        $n = 0;
+        foreach (self::under(Sealing::PUBLIC_FOLDER) as $name => $path) $n += (int) (Sealing::inPublicFolder($name) && is_file($path));
+
+        return $n;
+    }
+
     public static function standing(string $path): string
     {
+        $head = is_dir($path) ? null : SealedFile::head($path);
+        if ($head === null) return self::UNREAD;
+        if (! SealedFile::resembles($head)) return self::PLAIN;
+
         try {
-            return ! SealedFile::is($path) ? self::PLAIN : ((new SealedFile($path))->underOlderKey() ? self::OLDER : self::SEALED);
+            $sealed = new SealedFile($path);
+            $sealed->ends();
+
+            return $sealed->underOlderKey() ? self::OLDER : self::SEALED;
         } catch (SealBroken) {
             return self::BROKEN;
         }
@@ -81,6 +113,17 @@ final class Resealing
         return self::swap($path, false);
     }
 
+    /** أأوّلُ ما في داخله كأوّل المختوم؟ لو كُتب مقروءاً لظُنّ مختوماً تلف */
+    public static function mustStaySealed(string $path): bool
+    {
+        try {
+            return SealedFile::resembles((new SealedFile($path))->part(0));
+        } catch (SealBroken) {
+            return false;
+        }
+    }
+
+    /** ما لا يُفتح، أو لا يُكتب، أو لا مكانَ له، يبقى كما هو ولا يوقف ما بعده */
     private static function swap(string $path, bool $sealed): bool
     {
         clearstatcache(true, $path);
@@ -88,19 +131,19 @@ final class Resealing
         $beside = self::beside($path);
         $to = $was === false ? false : @fopen($beside, 'xb');
         if ($to === false) return false;
-        chmod($beside, 0600);   // حتى يأخذ إذنَ ما يحلّ محلَّه
 
         try {
-            $digest = hash_file('sha256', KeptFile::at($path));
-            $content = fopen(KeptFile::at($path), 'rb');
-            if ($content === false) return false;
+            chmod($beside, 0600);   // حتى يأخذ إذنَ ما يحلّ محلَّه
+            $digest = hash_file('sha256', SealedStream::of($path));
+            $content = fopen(SealedStream::of($path), 'rb');
+            if ($digest === false || $content === false) return false;
             if ($sealed) {
                 SealedFile::seal(KeptFile::pieces($content), $to);
             } else {
-                stream_copy_to_stream($content, $to);
+                foreach (KeptFile::pieces($content) as $piece) if (fwrite($to, $piece) !== strlen($piece)) return false;
             }
             fclose($content);
-            $kept = fflush($to) && fsync($to) && hash_file('sha256', KeptFile::at($beside)) === $digest;
+            $kept = fflush($to) && fsync($to) && hash_file('sha256', SealedStream::of($beside)) === $digest;
 
             clearstatcache(true, $path);
             $is = @stat($path);
@@ -108,11 +151,11 @@ final class Resealing
             $kept = $kept && $is !== false && [$is['ino'], $is['size'], $is['mtime']] === [$was['ino'], $was['size'], $was['mtime']];
 
             return $kept && self::handOver($beside, $was) && rename($beside, $path);
-        } catch (SealBroken) {
+        } catch (Throwable) {
             return false;
         } finally {
-            fclose($to);
-            if (is_file($beside)) @unlink($beside);
+            @fclose($to);
+            @unlink($beside);
         }
     }
 
@@ -124,22 +167,20 @@ final class Resealing
         if (filegroup($new) !== $was['gid']) @chgrp($new, $was['gid']);
         clearstatcache(true, $new);
 
-        return fileowner($new) === $was['uid'] && filegroup($new) === $was['gid'] && chmod($new, $was['mode'] & 0777) && touch($new, $was['mtime']);
+        return fileowner($new) === $was['uid'] && filegroup($new) === $was['gid'] && chmod($new, $was['mode'] & 0777);
     }
 
-    /** أسماءُ المجلّد كلُّها أوّلاً: يُبدَّل ما فيه ونحن نمرّ عليه @return Generator<int, string> */
+    /** @return Generator<string, string> */
     private static function under(string $folder): Generator
     {
-        foreach (is_dir($folder) ? (scandir($folder) ?: []) : [] as $name) {
-            $path = rtrim($folder, '/') . '/' . $name;
-            if ($name === '.' || $name === '..' || is_link($path)) continue;
-            if (is_dir($path)) {
-                yield from self::under($path);
-            } elseif (! Str::endsWith($name, self::BESIDE)) {
-                yield $path;
-            } elseif (filemtime($path) < time() - 86400) {
-                @unlink($path);   // تركه أمرٌ قُطع
-            }
-        }
+        $root = Storage::disk('local')->path('');
+        foreach (OnDisk::under($root . $folder) as $asked => $path) yield substr($asked, strlen($root)) => $path;
+    }
+
+    /** ملفُّ تقريرٍ يُكتب صفحةً صفحة: ختمُه قبل أن يكتمل يقطعه */
+    private static function growing(string $name): bool
+    {
+        return Str::startsWith($name, Sealing::REPORTS)
+            && ReportExport::query()->whereKey(basename($name, '.csv'))->where('status', ReportExport::PREPARING)->exists();
     }
 }

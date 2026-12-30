@@ -48,9 +48,11 @@ Schedule::command('hub:scan-files')->dailyAt('02:20')->withoutOverlapping(60)
 Schedule::command('hub:seal-files --write')->dailyAt('02:52')->withoutOverlapping(240)
     ->when(fn () => \App\Support\Documents\Sealing\Sealing::on())
     ->onFailure(fn () => hub_schedule_failed('hub:seal-files', 'SECURITY', 'ERROR'));
+// وبلا مفتاحٍ سابقٍ مذكورٍ لا يكتب، ويعدّ ما لا يفتحه القائم. وذلك يقوله مركزُ الأمان، فلا إنذارَ كلَّ ليلة
 Schedule::command('hub:rekey --write')->dailyAt('03:12')->withoutOverlapping(240)
-    ->when(fn () => \App\Support\Security\KeyRotation::hasOlderKey())
-    ->onFailure(fn () => hub_schedule_failed('hub:rekey', 'SECURITY', 'ERROR'));
+    ->onFailure(function () {
+        if (\App\Support\Security\KeyRotation::hasOlderKey()) hub_schedule_failed('hub:rekey', 'SECURITY', 'ERROR');
+    });
 Schedule::command('hub:backup')->dailyAt('03:30')->withoutOverlapping(240)
     ->onFailure(fn () => hub_schedule_failed('hub:backup', 'QUEUE', 'HIGH'));
 Schedule::command('hub:digest')->weeklyOn(6, '07:00')->withoutOverlapping(240)   // تقرير تنفيذي أسبوعي (السبت ٧ صباحاً)

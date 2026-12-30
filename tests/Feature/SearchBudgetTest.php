@@ -16,6 +16,7 @@ class SearchBudgetTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        SearchController::$miniBudgetMs = SearchController::MINI_BUDGET_MS;   // `TestCase` يرفعها لغير هذا الصنف
         $this->seedCore();
     }
 
@@ -47,6 +48,8 @@ class SearchBudgetTest extends TestCase
         $this->assertStringContainsString('QWXZNORMAL', $html);
         $this->assertStringNotContainsString('data-search-partial', $html);
 
+        // مسحٌ يبلغ آخرَ الوحدات أيّاً كان بطءُ الجهاز
+        SearchController::$miniBudgetMs = PHP_INT_MAX;
         $html = $this->actingAs($this->owner)->get(route('search.mini', ['q' => 'QWXZNOTHING']))->assertOk()->getContent();
         $this->assertStringContainsString('لا نتائج', $html, 'مسحٌ كاملٌ بلا مطابقة ⇒ «لا نتائج» صادقة');
     }
