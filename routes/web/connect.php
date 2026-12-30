@@ -58,8 +58,8 @@ use Illuminate\Support\Facades\Route;
         Route::middleware('throttle:30,1')->group(function () {
             Route::post('stops', [Stop::class, 'store'])->name('stop');
             Route::post('stops/everywhere', [Stop::class, 'everywhere'])->name('stop.everywhere');
-            Route::post('stops/{id}/lift', [Stop::class, 'lift'])->whereNumber('id')->name('stop.lift');
+            Route::post('stops/{id}/lift', [Stop::class, 'lift'])->name('stop.lift');
             Route::post('hosts', [Stop::class, 'askForAHost'])->name('host.ask');
-            Route::post('hosts/{id}', [Stop::class, 'host'])->whereNumber('id')->name('host');
+            Route::post('hosts/{id}', [Stop::class, 'host'])->name('host');
         });
     });

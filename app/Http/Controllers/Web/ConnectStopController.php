@@ -61,15 +61,14 @@ class ConnectStopController extends Controller
     }
 
     /** يُرفع بعد أن يُقال ما ينتظر خلفه. وما أُوقف للتنصيب كلِّه يرفعه مالكُه وحده */
-    public function lift(Request $r, int $id)
+    public function lift(Request $r, string $id)
     {
-        $user = $this->reader($r);
-        $stop = ConnectStop::query()->findOrFail($id);
+        $user = $this->keeper($r);
+        $stop = ConnectStop::query()->findOrFail(self::number($id));
         if ($stop->company_id === null) {
             abort_unless(hub_is_owner($user), 403, 'رفعُ هذا الإيقاف للمالك');
             if ($ask = hub_require_stepup()) return $ask;
         } else {
-            $this->keeper($r);
             abort_unless(Keepers::holds($user, $stop->company_id), 404);
         }
 
@@ -95,10 +94,10 @@ class ConnectStopController extends Controller
     }
 
     /** خادمٌ مكتوبٌ باليد هو حيث يمكن أن يُساق إليه الحقّ: فتحُه يسأل عن الهويّة، ورفضُه لا يسأل */
-    public function host(Request $r, int $id)
+    public function host(Request $r, string $id)
     {
         $user = $this->keeper($r);
-        $host = ConnectHost::query()->findOrFail($id);
+        $host = ConnectHost::query()->findOrFail(self::number($id));
         abort_unless(Keepers::holds($user, $host->company_id), 404);
         $do = hub_str($r->input('do'));
         abort_unless(in_array($do, ['approve', 'refuse', 'take_back'], true), 422);

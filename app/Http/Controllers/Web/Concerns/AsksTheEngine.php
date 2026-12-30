@@ -114,4 +114,10 @@ trait AsksTheEngine
 
         return $day;
     }
+
+    /** رقمُ صفٍّ كما في العنوان. ويُنظر فيه بعد الحقّ لا قبله: من لا حقَّ له يُقال له ذلك أيّاً كان ما كتب */
+    protected static function number(string $told): int
+    {
+        return ctype_digit($told) ? (int) $told : abort(404);
+    }
 }
