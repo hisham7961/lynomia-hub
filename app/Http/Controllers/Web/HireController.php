@@ -25,6 +25,14 @@ class HireController extends Controller
                 ->with('ok', 'عُيّن من قبل — هذا ملفه الوظيفي');
         }
 
+        // حارسُ الدور وتأكيدُ الهويّة قبل المعاملة: لا يُعيَّن أحدٌ ثم يُردّ طلبُ حسابه
+        $role = \App\Models\Role::find(hub_str($r->input('role_id', '')));
+        if ($role && \App\Support\Workforce\Staff::mayOpenAccounts()) {
+            \App\Support\Security\Escalation::guardAssign(auth()->user(), $role);
+            if (\App\Support\Security\Escalation::sensitive($role)
+                && ($resp = hub_require_stepup(route('m.show', ['recruit', $c->id], false)))) return $resp;
+        }
+
         // **التعيينُ ذرّيّ** (v2.319): كان `Employee::create` ثمّ فتحُ الحساب ثمّ
         // كتابةُ `meta['employee_id']` — وهو **حارسُ عدم التكرار** نفسُه. فتعثُّرٌ
         // بينهما يترك ملفاً وظيفياً يتيماً وحارساً لم يُكتب، فالتعيينُ التالي

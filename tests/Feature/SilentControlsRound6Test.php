@@ -115,7 +115,8 @@ class SilentControlsRound6Test extends TestCase
             'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط',
             'companies' => [$a->id], 'password_changed_at' => now()]);
 
-        $this->actingAs($admin)->post('/admin/users', [
+        // منحُ دورٍ يحمل رايةً حسّاسة يطلب تأكيدَ الهويّة — وبلا الختمِ لا يُنشأ حسابٌ فلا يُختبر شيء
+        $this->actingAs($admin)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->post('/admin/users', [
             'name' => 'بابٌ خلفيّ', 'email' => 'backdoor@test.local',
             'role_id' => $role->id, 'status' => 'نشط', 'password' => 'Secret!2026x',
         ]);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Security\Escalation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -24,7 +25,8 @@ class UserController extends Controller
      * **دور المالك** بنقرة، أو يفتح حساب مالكٍ قائم فيبدّل كلمة مروره ويستولي
      * عليه، أو يوقف المالكين جميعاً. رايةٌ إدارية تصير مفتاح النظام كله.
      *
-     * القاعدة: **الملكية لا يمنحها إلا مالك، ولا يمسّ حساب مالكٍ إلا مالك.**
+     * القاعدة: **الملكية لا يمنحها إلا مالك، ولا يمسّ حساب مالكٍ إلا مالك** — وما دونها
+     * لا يُمنح إلا ممّن يملكه، ولا يغيّر أحدٌ دورَ حسابه (`Escalation::guardAssign`).
      */
     protected function guardEscalation(?string $roleId, ?User $target = null): void
     {
@@ -36,6 +38,26 @@ class UserController extends Controller
         if ($roleId && Role::whereKey($roleId)->value('is_owner')) {
             abort(403, 'منح دور المالك لا يكون إلا من مالك');
         }
+    }
+
+    /**
+     * ما يلي التحقّق: الدورُ **إن تغيّر** لا يفوق مانحَه، وكلمةُ المرور والبريدُ لا يُبدَّلان لحسابٍ
+     * أقوى (فتبديلُهما استيلاءٌ عليه)، ثم تأكيدُ الهويّة إن حمل الدورُ الجديد رايةً حسّاسة.
+     * يعيد استجابةَ التأكيد، أو null إن جاز الحفظ.
+     */
+    protected function guardRole(array $data, ?User $target, string $next)
+    {
+        $me = auth()->user();
+        if ($target && (! empty($data['password']) || $data['email'] !== $target->email)
+            && ($lack = Escalation::beyondAccount($me, $target))) {
+            abort(403, 'في هذا الحساب ما لا تملكه: ' . $lack . ' — بريدُه وكلمةُ مروره يبدّلهما مالكُ النظام');
+        }
+        if ($target && (string) $target->role_id === (string) $data['role_id']) return null;
+
+        $role = Role::findOrFail($data['role_id']);
+        Escalation::guardAssign($me, $role, $target);
+
+        return Escalation::sensitive($role) ? hub_require_stepup($next) : null;
     }
 
     public function index(Request $r)
@@ -74,11 +96,13 @@ class UserController extends Controller
         return \App\Models\Company::whereNull('deleted_at')->orderBy('name_ar')->pluck('name_ar', 'id');
     }
 
-    /** الأدوار القابلة للمنح — غير المالك لا يمنح ملكيةً فلا تُعرض له */
-    protected function assignableRoles()
+    /** الأدوار القابلة للمنح — ومعها دورُ الحساب الحاليّ، وإلا بدّله الحفظُ صامتاً */
+    protected function assignableRoles(?User $target = null)
     {
-        return Role::when(! hub_is_owner(), fn ($q) => $q->where('is_owner', false))
-            ->orderByDesc('is_owner')->orderBy('name')->get();
+        $roles = Escalation::assignable(auth()->user());
+        $now = $target?->role;
+
+        return $now && ! $roles->contains('id', $now->id) ? $roles->prepend($now) : $roles;
     }
 
     public function create()
@@ -108,6 +132,7 @@ class UserController extends Controller
             'expires_at' => 'nullable|date',
             'allowed_ips' => 'nullable|string|max:400',
         ]);
+        if ($resp = $this->guardRole($data, null, route('users.create', absolute: false))) return $resp;
         $data['companies'] = array_values($data['companies'] ?? []);
 
         /*
@@ -146,7 +171,7 @@ class UserController extends Controller
         $this->gate();
         $this->guardEscalation(null, $user);
 
-        return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles(),
+        return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles($user),
             'companies' => $this->companies(),
             'reach' => $user->role ? RoleController::reach($user->role) : null]);
     }
@@ -169,6 +194,8 @@ class UserController extends Controller
             'expires_at' => 'nullable|date',
             'allowed_ips' => 'nullable|string|max:400',
         ]);
+        if ($resp = $this->guardRole($data, $user, route('users.edit', $user, false))) return $resp;
+
         /*
          * **عزل الشركات لا يُفكّ عن النفس**: من يحمل راية «إدارة المستخدمين»
          * كان يفتح ملفه ويفرّغ قائمة شركاته فيرى المنشأة كلها بضغطة. توسيعُ
