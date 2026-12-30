@@ -14,13 +14,15 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * كم مالٍ يقف على سؤال: به تُرتَّب الأسئلة، الأثقلُ أوّلاً داخل عملته. للطلب إجماليُّه، وللصنف ما بيع منه في سنةٍ في متاجر
+ * كم مالٍ يقف على سؤال: به تُرتَّب الأسئلة، الأثقلُ أوّلاً داخل عملته. للطلب إجماليُّه، وللتحويل مبلغُه، وللصنف ما بيع منه في سنةٍ في متاجر
  * الطرفين. وبعملتين لا مبلغَ له.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Fabric/Identity/Worth.php
  */
 final class Worth
 {
+    public function __construct(private readonly Transfers $transfers) {}
+
     /** يُعاد حسابُه لكلِّ سؤالٍ مفتوح، ويُكتب ما تغيّر */
     public function again(string $company, string $kind): void
     {
@@ -38,7 +40,11 @@ final class Worth
                 foreach ($of[(int) $linked->fabric_entity_id] as $row) $keys[(int) $row->id][] = Hands::ref($linked);
             }
             $refs = array_values(array_unique(array_merge([], ...array_values($keys))));
-            $amounts = $kind === 'order' ? $this->orders($company, $refs) : $this->products($company, $refs);
+            $amounts = match ($kind) {
+                'order' => $this->orders($company, $refs),
+                'transfer' => $this->transfers($company, $refs),
+                default => $this->products($company, $refs),
+            };
             foreach ($some as $row) $this->write($company, $row, self::one(array_intersect_key($amounts, array_flip($keys[(int) $row->id] ?? [])), $kind));
         } while (count($some) === 300);
     }
@@ -50,10 +56,10 @@ final class Worth
     private static function one(array $amounts, string $kind): array
     {
         $by = [];
-        // طلبان يُسأل أهما واحدٌ لا يُجمعان: أكبرُهما ما يقف عليه السؤال
+        // طلبان يُسأل أهما واحدٌ لا يُجمعان، ولا تحويلٌ وحركتُه: أكبرُهما ما يقف عليه السؤال
         foreach ($amounts as $its) foreach ($its as $currency => $amount) {
             $one = BigDecimal::of($amount);
-            $by[$currency] = ! isset($by[$currency]) ? $one : ($kind === 'order' ? BigDecimal::max($by[$currency], $one) : $by[$currency]->plus($one));
+            $by[$currency] = ! isset($by[$currency]) ? $one : ($kind === 'product' ? $by[$currency]->plus($one) : BigDecimal::max($by[$currency], $one));
         }
 
         return count($by) === 1 ? [(string) reset($by)->toScale(6, RoundingMode::HALF_UP), (string) key($by)] : [null, null];
@@ -75,6 +81,15 @@ final class Worth
                 $amounts["source:{$source}|{$row->its_key}"][(string) $row->currency] = (string) $row->total;
             }
         }
+
+        return $amounts;
+    }
+
+    /** @param list<string> $refs @return array<string, array<string, string>> */
+    private function transfers(string $company, array $refs): array
+    {
+        $amounts = [];
+        foreach ($this->transfers->of($company, $refs) as $ref => $one) $amounts[$ref][(string) $one->currency] = (string) BigDecimal::of((string) $one->amount)->abs();
 
         return $amounts;
     }

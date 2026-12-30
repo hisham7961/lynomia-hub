@@ -23,6 +23,13 @@ final class DecisionRefused extends RuntimeException
         'is_the_same' => 'هما شيءٌ واحدٌ أصلاً',
         'is_unknown' => 'لا يوجد في هذه الشركة شيءٌ بهذا الرقم',
         'hidden_side' => 'أحدُ الطرفين لا يظهر لك، فلا تقرّر فيه',
+        'may_not_decide' => 'يقرّر هنا من يعدّل الماليةَ بلا موافقةِ غيره',
+        'not_the_owner' => 'يضعه المالكُ وحده',
+        'no_such_source' => 'اختر من مصادر هذه الشركة التي تذكر هذا النوع',
+        'days_turned_round' => 'اكتب أوّلَ يومٍ وآخرَه بترتيبهما',
+        'nothing_changes' => 'هذا هو القرارُ القائمُ لهذه الأيّام',
+        'closed_already' => 'هذه الحالةُ مغلقةٌ أصلاً',
+        'not_accepted' => 'لم يقبل هذا الفرقَ أحدٌ فيُرجَع عنه',
     ];
 
     public function __construct(public readonly string $why, public readonly int $status = 422)

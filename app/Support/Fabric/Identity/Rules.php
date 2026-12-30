@@ -19,7 +19,7 @@ use Carbon\CarbonImmutable;
 final class Rules
 {
     /** نسخةُ كلٍّ منها. نسخةٌ جديدةٌ لا تعيد السؤالَ عمّا قُرّر */
-    public const VERSIONS = ['first_told' => 1, 'by_hand' => 1, 'named_order' => 1, 'marketplace_number' => 1, 'same_gtin' => 1, 'same_sku' => 1, 'like_name' => 1, 'same_orders' => 1];
+    public const VERSIONS = ['first_told' => 1, 'by_hand' => 1, 'named_order' => 1, 'marketplace_number' => 1, 'same_gtin' => 1, 'same_sku' => 1, 'like_name' => 1, 'same_orders' => 1, 'reference_in_the_bank' => 1, 'same_amount_and_day' => 1];
 
     private const TOO_OFTEN = 5;
 

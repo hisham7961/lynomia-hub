@@ -22,6 +22,7 @@ final class Said
      * @param  ?string  $code  رقمُ الطلب، أو رمزُ الصنف
      * @param  ?string  $other  رقمُ الطلب عند السوق الذي جاء منه، أو الباركود
      * @param  ?string  $article  رقمُ الصنف الجامع لأشكاله
+     * @param  ?string  $words  كلامُ البنك عن حركة: يُقارَن به هنا، ولا يُكتب ولا يُعرض ولا يدخل البصمة
      */
     public function __construct(
         public readonly string $origin,
@@ -34,6 +35,8 @@ final class Said
         public readonly ?string $amount = null,
         public readonly ?string $currency = null,
         public readonly ?string $day = null,
+        #[\SensitiveParameter]
+        public readonly ?string $words = null,
     ) {
         $this->ref = "{$origin}|{$key}";
         $this->mark = md5(($code ?? '-') . '|' . ($other ?? '-') . '|' . ($plain ?? '-'));

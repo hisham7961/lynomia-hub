@@ -36,18 +36,28 @@ final class Desk
         return FactScope::denied('selling', $u);
     }
 
+    /** أنواعُ الأشياء التي يقرؤها في هذه الشركة: ما لا يقرؤه لا يُذكر له ولا يُعدّ @return list<string> */
+    public static function kinds(?User $u, string $company): array
+    {
+        $areas = [];
+        foreach (array_unique(array_merge(...array_values(FabricEntity::AREAS))) as $area) $areas[$area] = FactScope::companies($area, $u, [$company]) !== [];
+
+        return array_keys(array_filter(FabricEntity::AREAS, static fn (array $its): bool => array_filter($its, static fn (string $area): bool => ! $areas[$area]) === []));
+    }
+
     /** أيقرّر في هذه الشركة؟ من يعدّل المستنداتِ الماليّةَ بلا موافقةِ غيره */
     public static function mayDecide(?User $u, string $company): bool
     {
         return $u !== null && FactScope::companies('selling', $u, [$company]) !== [] && hub_can($u, 'fin', 'e') && ! hub_needs_approval($u, 'fin', 'e');
     }
 
-    /** @return array<string, int> كم سؤالاً ينتظر، بالنوع */
-    public static function counts(string $company): array
+    /** @return array<string, int> كم سؤالاً ينتظر، بالنوع الذي يقرؤه */
+    public static function counts(?User $reader, string $company): array
     {
-        $open = self::open($company)->toBase()->groupBy('kind')->selectRaw('kind, count(*) as n')->pluck('n', 'kind');
+        $kinds = self::kinds($reader, $company);
+        $open = $kinds === [] ? [] : self::open($company, $kinds)->toBase()->groupBy('kind')->selectRaw('kind, count(*) as n')->pluck('n', 'kind');
 
-        return array_map(static fn (string $kind): int => (int) ($open[$kind] ?? 0), array_combine(array_keys(FabricEntity::KINDS), array_keys(FabricEntity::KINDS)));
+        return array_map(static fn (string $kind): int => (int) ($open[$kind] ?? 0), array_combine($kinds, $kinds));
     }
 
     /**
@@ -57,8 +67,10 @@ final class Desk
      */
     public function questions(User $reader, string $company, ?string $kind = null, int $page = 1, int $size = self::PAGE): array
     {
-        if (FactScope::companies('selling', $reader, [$company]) === []) return ['all' => 0, 'page' => 1, 'pages' => 1, 'rows' => []];
-        $open = self::open($company)->when($kind !== null, static fn (Builder $q) => $q->where('kind', $kind));
+        $kinds = self::kinds($reader, $company);
+        if ($kind !== null) $kinds = array_values(array_intersect($kinds, [$kind]));
+        if ($kinds === []) return ['all' => 0, 'page' => 1, 'pages' => 1, 'rows' => []];
+        $open = self::open($company, $kinds);
         $all = (clone $open)->count();
         [$page, $pages] = self::pages($page, $size, $all);
         $rows = $open->tap(static fn ($q) => $q->orderByRaw("case sureness when 'certain' then 0 when 'likely' then 1 else 2 end")->orderByRaw('case when worth is null then 1 else 0 end')->orderByDesc('worth')->orderBy('id')->forPage($page, $size))->get()->values()->all();
@@ -69,8 +81,8 @@ final class Desk
     /** سؤالٌ واحد، أو null إن لم يكن هنا @return ?array<string, mixed> */
     public function question(User $reader, string $company, int $id): ?array
     {
-        if (FactScope::companies('selling', $reader, [$company]) === []) return null;
-        $one = self::open($company)->whereKey($id)->first();
+        $kinds = self::kinds($reader, $company);
+        $one = $kinds === [] ? null : self::open($company, $kinds)->whereKey($id)->first();
 
         return $one === null ? null : $this->told($reader, $company, [$one])[0];
     }
@@ -82,7 +94,7 @@ final class Desk
      */
     public function linked(User $reader, string $company, string $kind, ?string $search = null, int $page = 1, int $size = self::PAGE): array
     {
-        if (FactScope::companies('selling', $reader, [$company]) === [] || ! isset(FabricEntity::KINDS[$kind])) return ['all' => 0, 'page' => 1, 'pages' => 1, 'rows' => []];
+        if (! in_array($kind, self::kinds($reader, $company), true)) return ['all' => 0, 'page' => 1, 'pages' => 1, 'rows' => []];
         $its = FabricEntityLink::query()->where('company_id', $company)->where('kind', $kind)->whereNotNull('live_key');
         if (trim((string) $search) !== '') $its->whereIn('fabric_entity_id', $this->found($company, $kind, trim((string) $search)));
         $its = $its->toBase()->groupBy('fabric_entity_id')->havingRaw('count(*) > 1');
@@ -96,10 +108,9 @@ final class Desk
     /** شيءٌ واحدٌ بأجزائه، أو null @return ?array<string, mixed> */
     public function thing(User $reader, string $company, int $id): ?array
     {
-        if (FactScope::companies('selling', $reader, [$company]) === []) return null;
         $thing = FabricEntity::query()->where('company_id', $company)->whereKey($id)->first();
 
-        return $thing === null ? null : $this->whole($reader, $company, $thing->kind, [$id])[0] ?? null;
+        return $thing === null || ! in_array($thing->kind, self::kinds($reader, $company), true) ? null : $this->whole($reader, $company, $thing->kind, [$id])[0] ?? null;
     }
 
     /** الشيءُ الذي يقوم عليه مفتاحُ مصدر، بأجزائه. null = لا رابطَ له @return ?array<string, mixed> */
@@ -119,8 +130,9 @@ final class Desk
      */
     public function decided(User $reader, string $company, int $page = 1, int $size = self::PAGE): array
     {
-        if (FactScope::companies('selling', $reader, [$company]) === []) return ['all' => 0, 'page' => 1, 'pages' => 1, 'rows' => []];
-        $its = FabricEntityChange::query()->with('madeBy:id,name')->where('company_id', $company);
+        $kinds = self::kinds($reader, $company);
+        if ($kinds === []) return ['all' => 0, 'page' => 1, 'pages' => 1, 'rows' => []];
+        $its = FabricEntityChange::query()->with('madeBy:id,name')->where('company_id', $company)->tap(static fn ($q) => $q->whereIn('kind', $kinds));
         $all = (clone $its)->count();
         [$page, $pages] = self::pages($page, $size, $all);
         $rows = $its->tap(static fn ($q) => $q->orderByDesc('id')->forPage($page, $size))->get();
@@ -191,7 +203,8 @@ final class Desk
     public function undo(User $by, string $company, int $change, string $why, int $lock): FabricEntityChange
     {
         if (! self::mayDecide($by, $company)) throw new DecisionRefused('hidden_side', 403);
-        $change = FabricEntityChange::query()->where('company_id', $company)->whereKey($change)->first() ?? throw new DecisionRefused('is_unknown', 404);
+        $change = FabricEntityChange::query()->where('company_id', $company)->whereKey($change)->first();
+        if ($change === null || ! in_array($change->kind, self::kinds($by, $company), true)) throw new DecisionRefused('is_unknown', 404);
         $refs = FabricEntityLink::query()->where('company_id', $company)->whereKey([...$change->begun, ...$change->ended])->get()->map(static fn (FabricEntityLink $one): string => $one->ref())->all();
         $refs = [...$refs, ...array_keys($this->parts($company, [$change->fabric_entity_id])[$change->fabric_entity_id] ?? [])];
         foreach ($this->sides->of($company, $change->kind, $refs, $by) as $part) if ($part['hidden'] !== null) throw new DecisionRefused('hidden_side', 403);
@@ -203,7 +216,7 @@ final class Desk
     private function asShown(User $by, string $company, int $question, string $seen): array
     {
         $isThere = FabricEntityLink::query()->where('company_id', $company)->whereKey($question)->first();
-        if ($isThere === null || FactScope::companies('selling', $by, [$company]) === []) throw new DecisionRefused('is_unknown', 404);
+        if ($isThere === null || ! in_array($isThere->kind, self::kinds($by, $company), true)) throw new DecisionRefused('is_unknown', 404);
         if ($isThere->state !== FabricEntityLink::PROPOSED || $isThere->valid_to !== null) throw new DecisionRefused('answered_already', 409);
         $shown = $this->mustDecide($by, $company, $this->question($by, $company, $question), $seen);
 
@@ -303,7 +316,7 @@ final class Desk
     /** أشياءُ يحمل أحدُ أجزائها هذا الرقمَ أو الرمزَ أو الاسم @return list<int> */
     private function found(string $company, string $kind, string $search): array
     {
-        $refs = app(Told::class)->named($company, $kind, $search);
+        $refs = $kind === 'transfer' ? app(Transfers::class)->named($company, $search) : app(Told::class)->named($company, $kind, $search);
         $ids = [];
         foreach ($refs as $origin => $keys) foreach (array_chunk($keys, 500) as $some) {
             array_push($ids, ...DB::table('fabric_entity_links')->where('company_id', $company)->where('kind', $kind)->where('origin', $origin)->whereIn('live_key', $some)->pluck('fabric_entity_id')->map(intval(...))->all());
@@ -312,10 +325,13 @@ final class Desk
         return array_values(array_unique($ids));
     }
 
-    /** @return Builder<FabricEntityLink> */
-    private static function open(string $company): Builder
+    /**
+     * @param  list<string>  $kinds
+     * @return Builder<FabricEntityLink>
+     */
+    private static function open(string $company, array $kinds): Builder
     {
-        return FabricEntityLink::query()->where('company_id', $company)->where('state', FabricEntityLink::PROPOSED)->where('valid_to', null);
+        return FabricEntityLink::query()->where('company_id', $company)->where('state', FabricEntityLink::PROPOSED)->where('valid_to', null)->tap(static fn ($q) => $q->whereIn('kind', $kinds));
     }
 
     /** @param array<mixed> $what */

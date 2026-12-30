@@ -221,6 +221,8 @@ class HubBackup extends Command
         'fabric_freight_lines', 'fabric_freight_costs', 'fabric_ad_claims',
         // ما قرّره الناسُ في أيِّ الأشياء واحد: لا تعيده قاعدة
         'fabric_entities', 'fabric_entity_links', 'fabric_entity_changes',
+        // ومن يُعتمد قولُه، وما لم يتّفق ومن قبله ولماذا
+        'fabric_authorities', 'fabric_authority_voices', 'reconciliation_cases', 'reconciliation_steps',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */

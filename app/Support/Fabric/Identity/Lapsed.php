@@ -111,6 +111,8 @@ final class Lapsed
     private static function says(?Said $one, ?Said $other): ?bool
     {
         if ($one === null || $other === null) return null;
+        // تحويلٌ وحركتُه: أما زال البنكُ يذكر مرجعَه؟
+        foreach ([[$one, $other], [$other, $one]] as [$payout, $bank]) if ($bank->words !== null && $payout->code !== null) return Transfers::names($bank, $payout) !== null;
         $pairs = [[$one->code, $other->code], [$one->other, $other->other]];
         if ($one->source() !== null && $other->source() !== null) $pairs = [...$pairs, ...self::named($one, $other), ...self::named($other, $one)];
         $told = array_filter($pairs, static fn (array $two): bool => $two[0] !== null && $two[1] !== null);

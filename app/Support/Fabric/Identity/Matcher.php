@@ -34,31 +34,36 @@ final class Matcher
     /** أسئلةُ التشابه بالاسم المفتوحةُ معاً: من يُسأل عن ألفٍ لا يجيب عن واحد. والأشبهُ أوّلاً */
     private const NAMES_ASKED = 200;
 
-    public function __construct(private readonly Told $told, private readonly Rules $rules, private readonly Lapsed $lapsed, private readonly Worth $worth, private readonly Tables $tables) {}
+    /** ما يُنظر فيما جدّ منه وحدَه كلَّ ساعة */
+    public const OFTEN = ['order', 'transfer'];
 
-    /** شركاتٌ قدرتُها مفعَّلةٌ وقال مصدرٌ لها طلباً أو صنفاً @return list<string> */
+    public function __construct(private readonly Told $told, private readonly Rules $rules, private readonly Lapsed $lapsed, private readonly Worth $worth, private readonly Tables $tables, private readonly Transfers $transfers) {}
+
+    /** شركاتٌ قدرتُها مفعَّلةٌ وقال مصدرٌ لها طلباً أو صنفاً أو تحويلاً @return list<string> */
     public static function due(): array
     {
         $on = CompanyFeatures::onlyEnabled(FactScope::FEATURE);
 
-        return $on === [] ? [] : DB::table('connect_sources as s')->join('fabric_turns as t', 't.connect_source_id', '=', 's.id')->whereIn('s.company_id', $on)->whereIn('t.dataset', ['orders', 'listings'])
+        return $on === [] ? [] : DB::table('connect_sources as s')->join('fabric_turns as t', 't.connect_source_id', '=', 's.id')->whereIn('s.company_id', $on)->whereIn('t.dataset', ['orders', 'listings', 'payouts'])
             ->distinct()->orderBy('s.company_id')->pluck('s.company_id')->map('strval')->all();
     }
 
     /**
-     * @param  ?CarbonImmutable  $since  ما جدّ بعدها وحده، وللطلبات فقط. وبلاها يُنظر في الكلّ ويُفكّ ما ذهب دليلُه
+     * @param  ?CarbonImmutable  $since  ما جدّ بعدها وحده (`OFTEN`). وبلاها يُنظر في الكلّ ويُفكّ ما ذهب دليلُه
      * @param  ?float  $until  لحظةٌ (`microtime`) يقف عندها
      */
     public function propose(string $company, string $kind, ?CarbonImmutable $since = null, ?float $until = null): Proposed
     {
         if (! isset(FabricEntity::KINDS[$kind])) throw new InvalidArgumentException("لا أشياءَ من نوع «{$kind}»");
         $done = new Proposed;
-        if (! FactScope::isOn($company) || ($since !== null && $kind !== 'order')) return $done;
+        if (! FactScope::isOn($company) || ($since !== null && ! in_array($kind, self::OFTEN, true))) return $done;
+        if ($since !== null && $kind === 'transfer' && ! $this->transfers->isAnyNew($company, $since->utc()->format(Reads::MOMENT))) return $done;
         $this->told->afresh();
         $products = $kind === 'product' ? $this->told->products($company) : [];
         $said = fn (array $refs): array => match ($kind) {
             'order' => $this->told->ordersOf($company, $refs),
             'product' => array_intersect_key($products, array_flip($refs)),
+            'transfer' => $this->transfers->of($company, $refs),
             default => [],
         };
         $pairs = $kind === 'customer' ? $this->customers($company) : [];
@@ -67,7 +72,9 @@ final class Matcher
             $done->let = $kind === 'customer' ? $this->letCustomersGo($company, $pairs) : $this->lapsed->letGo($company, $kind, function (array $refs) use ($company, $kind, $said): array {
                 $its = $said($refs);
 
-                return [$its, $this->told->gone($company, $kind, array_values(array_diff($refs, array_keys($its))))];
+                $not = array_values(array_diff($refs, array_keys($its)));
+
+                return [$its, $kind === 'transfer' ? $this->transfers->gone($company, $not) : $this->told->gone($company, $kind, $not)];
             }, $until);
         }
         // ما لم يعد له ما يقوله يُسحب أوّلاً، فيُسأل عنه بدليله الجديد إن كان
@@ -75,6 +82,7 @@ final class Matcher
         $batches = match ($kind) {
             'order' => $this->orders($company, $since),
             'product' => $this->products($company, $products),
+            'transfer' => $this->transfers->pairs($company),
             default => array_chunk($pairs, self::PAIRS),
         };
         foreach ($batches as $batch) {

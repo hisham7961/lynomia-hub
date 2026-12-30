@@ -10,14 +10,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
 /**
- * يبحث عمّا هو شيءٌ واحدٌ بين المتاجر وأودو: الطلباتُ التي جدّت كلَّ ساعة، والكلُّ ليلاً. الأكيدُ يُربط، والمحتملُ سؤالٌ
+ * يبحث عمّا هو شيءٌ واحدٌ بين المتاجر وأودو ومزوّدي الدفع والبنك: ما جدّ من الطلبات والتحويلات كلَّ ساعة، والكلُّ ليلاً. الأكيدُ يُربط، والمحتملُ سؤالٌ
  * ينتظر شخصاً. ولا يبدأ شركةً بعد انتهاء وقته، ومن لم يصله الدورُ يبدأ به في المرّة التالية.
  */
 class HubFabricMatch extends Command
 {
-    protected $signature = 'hub:fabric-match {--company= : شركةٌ واحدةٌ برقمها} {--kind= : order أو product أو customer} {--new : ما جدّ من الطلبات وحده} {--seconds=240 : كم يعمل}';
+    protected $signature = 'hub:fabric-match {--company= : شركةٌ واحدةٌ برقمها} {--kind= : order أو product أو customer أو transfer} {--new : ما جدّ من الطلبات والتحويلات وحده} {--seconds=240 : كم يعمل}';
 
-    protected $description = 'يربط الطلبات والأصناف والعملاء بين المصادر وأودو حيث لا شك، ويسأل عما هو محتمل';
+    protected $description = 'يربط الطلبات والأصناف والعملاء والتحويلات بين المصادر وأودو والبنك حيث لا شك، ويسأل عما هو محتمل';
 
     /** ما جدّ في هذه الساعات يُنظر فيه كلَّ ساعة: تشغيلٌ فات يلحق به ما بعده */
     private const HOURS = 3;
@@ -27,10 +27,10 @@ class HubFabricMatch extends Command
         $t0 = microtime(true);
         $until = $t0 + max(1, (int) $this->option('seconds'));
         $isNew = (bool) $this->option('new');
-        $kinds = $isNew ? ['order'] : array_keys(FabricEntity::KINDS);   // العملاءُ بعد الطلبات: يُعرفون منها
+        $kinds = $isNew ? Matcher::OFTEN : array_keys(FabricEntity::KINDS);   // العملاءُ بعد الطلبات: يُعرفون منها
         if ($this->option('kind') !== null) $kinds = array_values(array_intersect($kinds, [(string) $this->option('kind')]));
         if ($kinds === []) {
-            $this->error('النوعُ order أو product أو customer، ومع --new الطلباتُ وحدها.');
+            $this->error('النوعُ order أو product أو customer أو transfer، ومع --new الطلباتُ والتحويلاتُ وحدها.');
 
             return self::INVALID;
         }

@@ -39,7 +39,7 @@ final class TheReviewIsAskedTest extends TestCase
         $this->alike('Rose night cream');
         $told = $this->desk->questions($this->owner, (string) $this->ours->id, 'product');
         $question = $told['rows'][0];
-        $this->assertSame([1, ['order' => 0, 'product' => 1, 'customer' => 0]], [$told['all'], Desk::counts((string) $this->ours->id)]);
+        $this->assertSame([1, ['order' => 0, 'product' => 1, 'customer' => 0, 'transfer' => 0]], [$told['all'], Desk::counts($this->owner, (string) $this->ours->id)]);
         $this->assertSame([['like_name'], []], [self::codes($question['for']), $question['against']]);
         $this->assertSame([$question['ours'][0]['name'], $question['theirs'][0]['name']], [$question['for'][0]['ours'], $question['for'][0]['theirs']], 'ما يقوله الشيءُ في جهته');
         $this->assertTrue($question['may_decide']);

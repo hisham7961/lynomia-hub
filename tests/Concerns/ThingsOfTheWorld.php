@@ -46,6 +46,26 @@ trait ThingsOfTheWorld
         $this->takeIn($source, 'orders', new Row($key, CarbonImmutable::parse($seen ?? '2026-03-02T10:00:00Z'), ['number' => $key, 'placed_at' => '2026-03-02T09:00:00Z', 'state' => 'completed', 'currency' => 'KWD', 'total' => '12.500', ...$as], ['order_lines' => $lines]));
     }
 
+    // ── المال ──
+
+    /** تحويلٌ من مزوّد دفع @param array<string, mixed> $as @param list<array<string, mixed>> $lines */
+    protected function pays(ConnectSource $source, string $key, string $day, string $amount, array $as = [], array $lines = [], ?string $seen = null): void
+    {
+        $this->takeIn($source, 'payouts', new Row($key, CarbonImmutable::parse($seen ?? "{$day}T10:00:00Z"), $as + ['state' => 'paid', 'made_on' => $day, 'amount' => $amount, 'currency' => 'KWD', 'reference' => "PO-{$key}"], ['payout_items' => $lines]));
+    }
+
+    /** حركةٌ في البنك @param array<string, mixed> $as */
+    protected function moves(ConnectSource $bank, string $key, string $day, string $amount, array $as = [], ?string $seen = null): void
+    {
+        $this->takeIn($bank, 'movements', new Row($key, CarbonImmutable::parse($seen ?? "{$day}T10:00:00Z"), $as + ['state' => 'booked', 'booked_on' => $day, 'amount' => $amount, 'currency' => 'KWD', 'kind' => 'transfer']));
+    }
+
+    /** دفعةُ عميلٍ عند مزوّد دفع @param array<string, mixed> $as */
+    protected function charged(ConnectSource $source, string $key, string $day, string $amount, array $as = [], ?string $seen = null): void
+    {
+        $this->takeIn($source, 'charges', new Row($key, CarbonImmutable::parse($seen ?? "{$day}T10:00:00Z"), $as + ['state' => 'captured', 'way' => 'card', 'amount' => $amount, 'captured' => $amount, 'currency' => 'KWD', 'made_at' => "{$day}T09:00:00Z"]));
+    }
+
     // ── مرآةُ أودو ──
 
     /** شركةٌ في أودو مربوطةٌ بهذه، ومرآتُها مفعَّلة */

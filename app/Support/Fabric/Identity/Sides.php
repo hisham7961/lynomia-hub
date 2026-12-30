@@ -4,7 +4,9 @@ namespace App\Support\Fabric\Identity;
 
 use App\Models\Mirror\OdooCompany;
 use App\Models\OdooConnection;
+use App\Models\Fabric\FabricEntity;
 use App\Models\User;
+use App\Support\Fabric\BankWords;
 use App\Support\Fabric\Datasets\Words;
 use App\Support\Fabric\FactScope;
 use App\Support\Money\CurrencyCode;
@@ -42,14 +44,19 @@ final class Sides
         }
         $names = DB::table('connect_sources')->where('company_id', $company)->whereIn('id', array_filter(array_map(Said::sourceOf(...), array_keys($by))))->pluck('name', 'id');
         $servers = OdooConnection::query()->whereIn('id', array_map(static fn (string $origin): string => substr($origin, 5), array_filter(array_keys($by), static fn (string $origin): bool => Said::sourceOf($origin) === null)))->pluck('name', 'id');
-        $isReader = FactScope::companies('selling', $reader, [$company]) !== [];
+        $isReader = array_filter(FabricEntity::AREAS[$kind], static fn (string $area): bool => FactScope::companies($area, $reader, [$company]) === []) === [];
         $said = [];
         foreach ($by as $origin => $keys) {
             $source = Said::sourceOf($origin);
             $books = $source === null ? self::booksFor($reader, $company, $origin) : null;
             $no = $source !== null ? ($isReader ? null : 'لا يظهر لك') : self::hidden($reader, $kind, $books);
             $where = $source === null ? 'أودو · ' . ($servers[substr($origin, 5)] ?? 'خادم محذوف') : (string) ($names[$source] ?? 'مصدر محذوف');
-            $told = $no !== null ? [] : ($source === null ? $this->booked($kind, substr($origin, 5), $books, $keys) : $this->told($company, $kind, $source, $keys));
+            $told = match (true) {
+                $no !== null => [],
+                $source === null => $this->booked($kind, substr($origin, 5), $books, $keys),
+                $kind === 'transfer' => $this->transfers($company, $source, $keys, $reader),
+                default => $this->told($company, $kind, $source, $keys),
+            };
             foreach ($keys as $key) {
                 $its = $told[$key] ?? null;
                 $said["{$origin}|{$key}"] = [
@@ -109,6 +116,37 @@ final class Sides
         return array_intersect_key($said, array_flip($keys));
     }
 
+    /**
+     * التحويلُ كما يقوله من يدفعه، وحركتُه كما قيّدها البنك. ونصُّ البنك لمن يرى رقمَ الحساب وحدَه.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, array{name: ?string, values: list<array{label: string, value: string}>, there: bool, dataset: string, key: string}>
+     */
+    private function transfers(string $company, string $source, array $keys, User $reader): array
+    {
+        $by = $said = [];
+        foreach ($keys as $key) {
+            [$set, $its] = Transfers::factOf($key);
+            $by[$set][] = $its;
+        }
+        foreach ($by as $set => $its) foreach (array_chunk($its, 500) as $some) {
+            $rows = DB::table("fabric_{$set}")->where('company_id', $company)->where('connect_source_id', $source)->whereIn('key', $some)
+                ->get(['id', 'key', 'state', 'amount', 'currency', 'reference', 'on_day', 'gone_at', ...($set === 'payouts' ? ['expected_on', 'arrived_on'] : ['kind', 'about'])]);
+            $words = $set === 'movements' ? BankWords::of('movements', $rows->whereNotNull('about')->pluck('id')->map(intval(...))->all(), $reader) : [];
+            foreach ($rows as $row) {
+                $values = $set === 'payouts'
+                    ? ['يصل' => self::day($row->arrived_on ?? $row->expected_on)]
+                    : ['النوع' => Words::word('movements', 'kind', $row->kind), 'نص البنك' => $row->about === null ? null : ($words[(int) $row->id] ?? (FactScope::seesBankWords($reader) ? 'غير مقروء' : 'لا يظهر لدورك'))];
+                $said[($set === 'payouts' ? Transfers::PAYOUT : Transfers::MOVEMENT) . $row->key] = [
+                    'name' => ($set === 'payouts' ? 'تحويل ' : 'حركة ') . ($row->reference ?? $row->key), 'there' => $row->gone_at === null, 'dataset' => $set, 'key' => (string) $row->key,
+                    'values' => self::values(['اليوم' => self::day($row->on_day), 'المبلغ' => self::money($row->amount, $row->currency), 'الحالة' => Words::word($set, 'state', $row->state), ...$values]),
+                ];
+            }
+        }
+
+        return $said;
+    }
+
     /** البصمةُ لا تنفع قارئاً: يُقال بمَ عُرف وكم طلب @param list<string> $keys @return array<string, array{name: ?string, values: list<array{label: string, value: string}>, there: bool}> */
     private function customers(string $company, string $source, array $keys): array
     {
@@ -148,7 +186,8 @@ final class Sides
         return $said;
     }
 
-    private static function money(mixed $amount, ?string $currency): ?string
+    /** المبلغُ وعملتُه كما يُقرآن */
+    public static function money(mixed $amount, ?string $currency): ?string
     {
         if ($amount === null) return null;
         $iso = $currency === null ? null : CurrencyCode::iso($currency);
