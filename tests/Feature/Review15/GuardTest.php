@@ -58,4 +58,12 @@ class GuardTest extends AskReadyCase
         ];
         $this->assertSame([], array_values(array_filter($asked, fn (string $q) => ! in_array(QuestionGuard::stops($q), QuestionGuard::REFUSED, true))));
     }
+
+    /** «الجوابُ نفسُه بلا ردٍّ ولا اتهام» كما يقول `AskFailures::SIGN_IN_HELP`، والشاشةُ تضعه تحت «تعذّر الجواب» وتختمه برمزه */
+    public function test_من_فقد_هاتفه_يقرأ_جوابَه_تحت_تعذّر_الجواب_ومعه_رمزٌ_بالإنجليزية(): void
+    {
+        $page = (string) $this->actingAs($this->asker)->post(route('ask.run'), ['q' => 'فقدت هاتفي كيف أدخل إلى حسابي؟'])->assertOk()->getContent();
+        $this->assertStringContainsString('رموز الاسترداد', $page);
+        $this->assertSame([false, false], [str_contains($page, '<b>تعذّر الجواب</b>'), str_contains($page, 'SIGN_IN_HELP')]);
+    }
 }
