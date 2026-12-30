@@ -187,7 +187,7 @@ final class AlertFindings
         $ids = array_values(array_diff(array_unique(array_filter(array_map('strval', $recipients))), $told));
         if (! $ids) return [];
         $out = [];
-        foreach (User::with('role')->whereIn('id', $ids)->orderBy('id')->get() as $u) {
+        foreach (User::with('role')->findMany($ids)->sortBy('id') as $u) {
             if (! self::mayKnow($u, $row)) continue;
             HubNotification::create([
                 'user_id' => $u->id, 'kind' => 'alert', 'module' => $row['module'], 'record_id' => $row['record_id'],

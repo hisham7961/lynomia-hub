@@ -38,7 +38,7 @@ final class CompanyFeatures
         $rows = CompanyFeature::query()->where('feature_key', $key)->orderBy('id')->get()->keyBy('company_id');
         $names = User::withTrashed()->whereIn('id', $rows->pluck('decided_by')->filter()->unique())->pluck('name', 'id');
 
-        return Company::query()->orderBy('name_ar')->orderBy('id')->get()->map(fn (Company $c) => [
+        return Company::all()->sortBy('name_ar')->map(fn (Company $c) => [
             'id' => (string) $c->id, 'name' => (string) ($c->name_ar ?: $c->name_en),
             'enabled' => (bool) ($rows[$c->id]->enabled ?? false), 'reason' => $rows[$c->id]->reason ?? null,
             'by' => $names[$rows[$c->id]->decided_by ?? ''] ?? null, 'at' => $rows[$c->id]->decided_at ?? null,
