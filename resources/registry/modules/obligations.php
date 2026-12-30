@@ -14,6 +14,8 @@ return [
         ['key' => 'title', 'col' => 'title', 'label' => 'الالتزام', 'type' => 'text', 'required' => true],
         ['key' => 'contractId', 'col' => 'contract_id', 'label' => 'العقد', 'type' => 'ref', 'ref' => 'contracts'],
         ['key' => 'due', 'col' => 'due', 'label' => 'تاريخ الاستحقاق', 'type' => 'date', 'expiry' => true],
+        ['key' => 'everyMonths', 'col' => 'every_months', 'label' => 'يتكرّر كلَّ كم شهر', 'type' => 'num', 'hint' => 'فارغٌ = مرّةٌ واحدة.'],
+        ['key' => 'source', 'col' => 'source', 'label' => 'نصُّ البند في العقد', 'type' => 'ta'],
         ['key' => 'amount', 'col' => 'amount', 'label' => 'المبلغ', 'type' => 'num', 'money' => true,],
         ['key' => 'currency', 'col' => 'currency', 'label' => 'العملة', 'type' => 'sel',
          'options' => ['د.ك', 'دولار', 'ريال', 'درهم', 'يورو', 'KWD']],

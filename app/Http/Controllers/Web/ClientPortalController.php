@@ -153,6 +153,7 @@ class ClientPortalController extends Controller
         abort_unless($path !== '' && str_starts_with($path, 'hub/') && ! str_contains($path, '..'), 404);
         $abs = Storage::disk('local')->path($path);
         abort_unless(is_file($abs), 404);
+        \App\Support\Security\Scanning\FileScans::refuse($path);
 
         // اسمُ التنزيل من اسم الوثيقة لا من اسم التخزين العشوائيّ (نظيرُ بوّابة الملفات)
         $ext = (string) pathinfo($path, PATHINFO_EXTENSION);

@@ -7,7 +7,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -18,7 +19,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -29,7 +31,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -40,7 +43,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -51,7 +55,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -62,7 +67,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -73,7 +79,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -84,7 +91,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -95,7 +103,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -106,7 +115,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -117,7 +127,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -128,7 +139,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -139,7 +151,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -150,7 +163,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -161,7 +175,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -172,7 +187,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -183,7 +199,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -194,7 +211,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -205,7 +223,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -216,7 +235,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -227,7 +247,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -238,7 +259,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -249,7 +271,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -260,7 +283,8 @@
         "middleware": [
             "api",
             "throttle:api",
-            "App\\Http\\Middleware\\ApiAuth"
+            "App\\Http\\Middleware\\ApiAuth",
+            "files.scan"
         ]
     },
     {
@@ -429,7 +453,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -442,7 +467,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -455,7 +481,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -468,7 +495,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -481,7 +509,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -494,7 +523,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -507,7 +537,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -520,7 +551,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -533,7 +565,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -546,7 +579,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -559,7 +593,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -572,7 +607,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -585,7 +621,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -598,7 +635,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -611,7 +649,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -624,7 +663,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -638,6 +678,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -651,7 +692,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -664,7 +706,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -677,7 +720,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -690,7 +734,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -703,7 +748,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -716,7 +762,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -729,7 +776,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -742,7 +790,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -755,7 +804,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -768,7 +818,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -781,7 +832,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -794,7 +846,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -807,7 +860,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -820,7 +874,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -833,7 +888,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -846,7 +902,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -859,7 +916,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -872,7 +930,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -885,7 +944,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -898,7 +958,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -911,7 +972,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -924,7 +986,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -937,7 +1000,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -950,7 +1014,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -963,7 +1028,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -976,7 +1042,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -989,7 +1056,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1002,7 +1070,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1015,7 +1084,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1028,7 +1098,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1041,7 +1112,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1054,7 +1126,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1067,7 +1140,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1080,7 +1154,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1093,7 +1168,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1106,7 +1182,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1119,7 +1196,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1132,7 +1210,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1145,7 +1224,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1158,7 +1238,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1171,7 +1252,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1184,7 +1266,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1197,7 +1280,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1210,7 +1294,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1223,7 +1308,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1236,7 +1322,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1249,7 +1336,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1262,7 +1350,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1275,7 +1364,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1288,7 +1378,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1301,7 +1392,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1314,7 +1406,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1327,7 +1420,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1340,7 +1434,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1353,7 +1448,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1366,7 +1462,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1379,7 +1476,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1392,7 +1490,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1405,7 +1504,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1418,7 +1518,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1431,7 +1532,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1444,7 +1546,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1458,6 +1561,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -1471,7 +1575,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1485,6 +1590,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -1498,7 +1604,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1512,6 +1619,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1526,6 +1634,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1540,6 +1649,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1554,6 +1664,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1568,6 +1679,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1582,6 +1694,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1596,6 +1709,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1610,6 +1724,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1624,6 +1739,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1638,6 +1754,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1652,6 +1769,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1666,6 +1784,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1679,7 +1798,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1692,7 +1812,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1705,7 +1826,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1718,7 +1840,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1731,7 +1854,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1744,7 +1868,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1757,7 +1882,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1770,7 +1896,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1783,7 +1910,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1797,6 +1925,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -1810,7 +1939,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1823,7 +1953,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1836,7 +1967,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1850,6 +1982,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1864,6 +1997,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1878,6 +2012,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1892,6 +2027,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -1906,6 +2042,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -1919,7 +2056,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1932,7 +2070,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1945,7 +2084,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1958,7 +2098,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1971,7 +2112,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1984,7 +2126,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -1997,7 +2140,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2010,7 +2154,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2023,7 +2168,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2036,7 +2182,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2049,7 +2196,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2062,7 +2210,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2075,7 +2224,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2088,7 +2238,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2101,7 +2252,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2114,7 +2266,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2127,7 +2280,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2140,7 +2294,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2153,7 +2308,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2166,7 +2322,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2179,7 +2336,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2192,7 +2350,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2205,7 +2364,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2218,7 +2378,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2231,7 +2392,274 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance",
+        "name": "mobile.ops.compliance",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@compliance",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}",
+        "name": "mobile.ops.compliance.record",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@record",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence",
+        "name": "mobile.ops.compliance.evidence",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidence",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/continuity",
+        "name": "mobile.ops.continuity",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@continuity",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/continuity/{id}",
+        "name": "mobile.ops.continuity.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@planShow",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/continuity/{id}/exercises",
+        "name": "mobile.ops.continuity.exercise",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@exercise",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/{what}/followup",
+        "name": "mobile.ops.duties.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@followUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/{what}/followup/reject",
+        "name": "mobile.ops.duties.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@followUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce",
+        "name": "mobile.ops.workforce",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@overview",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/tasks/{task}",
+        "name": "mobile.ops.workforce.task",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@task",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/holds",
+        "name": "mobile.ops.workforce.hold",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@hold",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/holds/{hold}/lift",
+        "name": "mobile.ops.workforce.lift",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@lift",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/accept",
+        "name": "mobile.ops.workforce.accept",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@accept",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/return",
+        "name": "mobile.ops.workforce.return",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@giveBack",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}",
+        "name": "mobile.ops.workforce.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@employee",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans",
+        "name": "mobile.ops.plans.index",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@plans",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}",
+        "name": "mobile.ops.plans.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@plan",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}/reviews/{rid}",
+        "name": "mobile.ops.plans.review",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@review",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/plans/{id}/reviews",
+        "name": "mobile.ops.plans.take",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@take",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2244,7 +2672,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2257,7 +2686,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2270,7 +2700,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2283,7 +2714,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2296,7 +2728,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2309,7 +2742,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2323,6 +2757,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -2337,6 +2772,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -2351,6 +2787,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -2364,7 +2801,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2377,7 +2815,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2391,6 +2830,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -2405,6 +2845,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -2418,7 +2859,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2431,7 +2873,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2444,7 +2887,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2458,6 +2902,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -2472,6 +2917,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -2486,6 +2932,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -2500,6 +2947,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -2513,7 +2961,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2527,6 +2976,7 @@
             "mobile.session",
             "mobile.portal",
             "mobile.context",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -2540,7 +2990,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2553,7 +3004,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2566,7 +3018,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2579,7 +3032,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2592,7 +3046,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2605,7 +3060,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2618,7 +3074,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2631,7 +3088,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2644,7 +3102,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2657,7 +3116,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -2670,7 +3130,8 @@
             "throttle:api",
             "mobile.session",
             "mobile.portal",
-            "mobile.context"
+            "mobile.context",
+            "files.scan"
         ]
     },
     {
@@ -3030,7 +3491,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3040,7 +3502,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3050,7 +3513,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@storeTemplate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3060,7 +3524,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@destroyTemplate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3070,7 +3535,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@editTemplate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3080,7 +3546,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@updateTemplate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3090,7 +3557,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@archiveTemplate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3100,7 +3568,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@preview",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3110,7 +3579,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@doc",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3120,7 +3590,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@certificate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3130,7 +3601,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@pdf",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3140,7 +3612,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@cancel",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3150,7 +3623,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@resend",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3160,7 +3634,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@extend",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3170,7 +3645,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@approve",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3180,7 +3656,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@reject",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3190,7 +3667,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3200,7 +3678,8 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3210,7 +3689,8 @@
         "action": "App\\Http\\Controllers\\Web\\AuthController@logout",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3220,7 +3700,8 @@
         "action": "App\\Http\\Controllers\\Web\\DashboardController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3230,7 +3711,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3240,7 +3722,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3250,7 +3733,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3260,7 +3744,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3270,7 +3755,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3280,7 +3766,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@saveLayout",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3290,7 +3777,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@addWidget",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3300,7 +3788,8 @@
         "action": "App\\Http\\Controllers\\Web\\BoardController@removeWidget",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3310,7 +3799,8 @@
         "action": "App\\Http\\Controllers\\Web\\PortalController@me",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3320,7 +3810,8 @@
         "action": "App\\Http\\Controllers\\Web\\PortalController@myCustody",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3330,7 +3821,8 @@
         "action": "App\\Http\\Controllers\\Web\\PortalController@docDownload",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3340,7 +3832,8 @@
         "action": "App\\Http\\Controllers\\Web\\PortalController@docPreview",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3350,7 +3843,8 @@
         "action": "App\\Http\\Controllers\\Web\\LeaveDecisionController@decide",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3360,7 +3854,8 @@
         "action": "App\\Http\\Controllers\\Web\\FileController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3370,7 +3865,8 @@
         "action": "Closure",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3380,7 +3876,8 @@
         "action": "Closure",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3390,7 +3887,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@home",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3400,7 +3898,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@engagements",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3410,7 +3909,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@projects",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3420,7 +3920,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@project",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3430,7 +3931,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@documents",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3440,7 +3942,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@document",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3450,7 +3953,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@invoices",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3460,7 +3964,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@invoice",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3470,7 +3975,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@conversations",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3480,7 +3986,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@conversation",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3491,6 +3998,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -3502,6 +4010,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3512,7 +4021,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@tickets",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3522,7 +4032,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@ticketCreate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3533,6 +4044,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -3543,7 +4055,8 @@
         "action": "App\\Http\\Controllers\\Web\\ClientPortalController@ticket",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3554,6 +4067,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -3565,6 +4079,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -3576,6 +4091,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -3587,6 +4103,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -3598,6 +4115,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -3609,6 +4127,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -3620,6 +4139,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -3631,6 +4151,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -3641,7 +4162,8 @@
         "action": "App\\Http\\Controllers\\Web\\WorkdayController@team",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3651,7 +4173,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3661,7 +4184,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@day",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3671,7 +4195,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@review",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3681,7 +4206,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@mine",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3691,7 +4217,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@monthly",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3701,7 +4228,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@monthlyEmployee",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3711,7 +4239,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportsController@monthlyExport",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3721,7 +4250,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProjectDigestController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3731,7 +4261,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProjectDigestController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3742,6 +4273,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:6,10"
         ]
     },
@@ -3752,7 +4284,8 @@
         "action": "App\\Http\\Controllers\\Web\\PerformanceReportController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3762,7 +4295,8 @@
         "action": "App\\Http\\Controllers\\Web\\PerformanceReportController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3773,6 +4307,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:6,10"
         ]
     },
@@ -3783,7 +4318,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProposalController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3794,6 +4330,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3805,6 +4342,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3816,6 +4354,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:6,10"
         ]
     },
@@ -3827,6 +4366,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3837,7 +4377,8 @@
         "action": "App\\Http\\Controllers\\Web\\ExecBriefController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3848,6 +4389,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:4,10"
         ]
     },
@@ -3858,7 +4400,8 @@
         "action": "App\\Http\\Controllers\\Web\\FollowUpController@mine",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3868,7 +4411,8 @@
         "action": "App\\Http\\Controllers\\Web\\FollowUpController@team",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3879,6 +4423,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3890,6 +4435,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3901,6 +4447,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3912,6 +4459,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3923,6 +4471,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -3933,7 +4482,8 @@
         "action": "App\\Http\\Controllers\\Web\\FieldController@dashboard",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3943,7 +4493,8 @@
         "action": "App\\Http\\Controllers\\Web\\SalesController@dashboard",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3953,7 +4504,8 @@
         "action": "App\\Http\\Controllers\\Web\\FieldController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3963,7 +4515,8 @@
         "action": "App\\Http\\Controllers\\Web\\FieldController@route",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3973,7 +4526,8 @@
         "action": "App\\Http\\Controllers\\Web\\MorningController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3983,7 +4537,8 @@
         "action": "App\\Http\\Controllers\\Web\\AskController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -3994,6 +4549,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -4005,6 +4561,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -4016,6 +4573,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -4027,6 +4585,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4037,7 +4596,8 @@
         "action": "App\\Http\\Controllers\\Web\\CalendarController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4047,7 +4607,8 @@
         "action": "App\\Http\\Controllers\\Web\\CostController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4057,7 +4618,8 @@
         "action": "App\\Http\\Controllers\\Web\\CostController@services",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4067,7 +4629,8 @@
         "action": "App\\Http\\Controllers\\Web\\CapacityController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4077,7 +4640,8 @@
         "action": "App\\Http\\Controllers\\Web\\CapacityController@impact",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4087,7 +4651,8 @@
         "action": "App\\Http\\Controllers\\Web\\CapacityController@quality",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4097,7 +4662,8 @@
         "action": "App\\Http\\Controllers\\Web\\TeamController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4107,7 +4673,8 @@
         "action": "App\\Http\\Controllers\\Web\\MediaCenterController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4117,7 +4684,8 @@
         "action": "App\\Http\\Controllers\\Web\\PricingController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4127,7 +4695,8 @@
         "action": "App\\Http\\Controllers\\Web\\DigitalAssetsController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4137,7 +4706,8 @@
         "action": "App\\Http\\Controllers\\Web\\CapacityController@recommendations",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4147,7 +4717,8 @@
         "action": "App\\Http\\Controllers\\Web\\CapacityController@recAct",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4157,7 +4728,8 @@
         "action": "App\\Http\\Controllers\\Web\\DeliveryController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4167,7 +4739,8 @@
         "action": "App\\Http\\Controllers\\Web\\DeliveryController@psa",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4177,7 +4750,8 @@
         "action": "App\\Http\\Controllers\\Web\\AssetLifeController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4187,7 +4761,8 @@
         "action": "App\\Http\\Controllers\\Web\\CodeCenterController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4197,7 +4772,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@byCode",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4207,7 +4783,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@catalog",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4217,7 +4794,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@category",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4228,6 +4806,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:4,1"
         ]
     },
@@ -4238,7 +4817,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@label",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4248,7 +4828,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@spec",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4258,7 +4839,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@saveSpecs",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4268,7 +4850,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@handover",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4278,7 +4861,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@recover",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4288,7 +4872,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@changeStatus",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4298,7 +4883,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@assignStation",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4308,7 +4894,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@permit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4318,7 +4905,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@permitDoc",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4328,7 +4916,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@permitReturn",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4338,7 +4927,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustodyController@permitCancel",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4349,6 +4939,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4360,6 +4951,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4371,6 +4963,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4382,6 +4975,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4392,7 +4986,8 @@
         "action": "App\\Http\\Controllers\\Web\\EndpointCentreController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4402,7 +4997,8 @@
         "action": "App\\Http\\Controllers\\Web\\EndpointReleaseController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4412,7 +5008,8 @@
         "action": "App\\Http\\Controllers\\Web\\EndpointReleaseController@download",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4423,6 +5020,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4434,6 +5032,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4445,6 +5044,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4455,7 +5055,8 @@
         "action": "App\\Http\\Controllers\\Web\\EndpointMdmController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4466,6 +5067,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4477,6 +5079,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4488,6 +5091,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4499,6 +5103,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4510,6 +5115,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4520,7 +5126,8 @@
         "action": "App\\Http\\Controllers\\Web\\EndpointCentreController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4530,7 +5137,8 @@
         "action": "App\\Http\\Controllers\\Web\\EmployeeCustodyController@center",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4540,7 +5148,8 @@
         "action": "App\\Http\\Controllers\\Web\\EmployeeCustodyController@employee",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4551,6 +5160,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4562,6 +5172,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4573,6 +5184,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4584,6 +5196,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4595,6 +5208,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4606,6 +5220,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4617,6 +5232,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4628,6 +5244,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4639,6 +5256,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -4649,7 +5267,8 @@
         "action": "App\\Http\\Controllers\\Web\\InventoryController@center",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4659,7 +5278,8 @@
         "action": "App\\Http\\Controllers\\Web\\InventoryController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4670,6 +5290,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -4681,6 +5302,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -4692,6 +5314,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -4703,6 +5326,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -4713,7 +5337,8 @@
         "action": "App\\Http\\Controllers\\Web\\IdentityController@byCode",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4723,7 +5348,8 @@
         "action": "App\\Http\\Controllers\\Web\\IdentityController@center",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4734,6 +5360,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:240,1"
         ]
     },
@@ -4745,6 +5372,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4755,7 +5383,8 @@
         "action": "App\\Http\\Controllers\\Web\\IdentityController@register",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4765,7 +5394,8 @@
         "action": "App\\Http\\Controllers\\Web\\IdentityController@merge",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4775,7 +5405,8 @@
         "action": "App\\Http\\Controllers\\Web\\IdentityController@productLabel",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4785,7 +5416,8 @@
         "action": "App\\Http\\Controllers\\Web\\IdentityController@labels",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4795,7 +5427,80 @@
         "action": "App\\Http\\Controllers\\Web\\ComplianceController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/followup",
+        "name": "compliance.followup",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/followup/reject",
+        "name": "compliance.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/calendar",
+        "name": "compliance.calendar",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@calendar",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/proof/{module}/{id}",
+        "name": "compliance.proof",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@proof",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/written/{id}",
+        "name": "compliance.written",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@written",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "compliance-board/contract/{id}",
+        "name": "compliance.contract",
+        "action": "App\\Http\\Controllers\\Web\\ComplianceController@contract",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
         ]
     },
     {
@@ -4805,7 +5510,8 @@
         "action": "App\\Http\\Controllers\\Web\\AppsProjectsController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4815,7 +5521,8 @@
         "action": "App\\Http\\Controllers\\Web\\AppsProjectsController@fix",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4826,6 +5533,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4837,6 +5545,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4848,6 +5557,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4858,7 +5568,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4868,7 +5579,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4878,7 +5590,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4888,7 +5601,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@adoptAll",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4899,6 +5613,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:4,10"
         ]
     },
@@ -4910,6 +5625,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -4920,7 +5636,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@adopt",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4930,7 +5647,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4940,7 +5658,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@move",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4950,7 +5669,8 @@
         "action": "App\\Http\\Controllers\\Web\\KpiController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4960,7 +5680,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboxDocController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4970,7 +5691,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboxDocController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4980,7 +5702,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboxDocController@classify",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -4990,7 +5713,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboxDocController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5000,7 +5724,8 @@
         "action": "App\\Http\\Controllers\\Web\\StaffController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5010,7 +5735,8 @@
         "action": "App\\Http\\Controllers\\Web\\StaffController@link",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5020,7 +5746,8 @@
         "action": "App\\Http\\Controllers\\Web\\StaffController@unlink",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5030,7 +5757,8 @@
         "action": "App\\Http\\Controllers\\Web\\StaffController@account",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5040,7 +5768,8 @@
         "action": "App\\Http\\Controllers\\Web\\StaffController@align",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5050,7 +5779,8 @@
         "action": "App\\Http\\Controllers\\Web\\StaffController@file",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5060,7 +5790,8 @@
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5070,7 +5801,8 @@
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5080,7 +5812,8 @@
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@revoke",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5090,7 +5823,8 @@
         "action": "App\\Http\\Controllers\\Web\\ApprovalDecisionController@approve",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5100,7 +5834,8 @@
         "action": "App\\Http\\Controllers\\Web\\ApprovalDecisionController@reject",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5110,7 +5845,8 @@
         "action": "App\\Http\\Controllers\\Web\\AckController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5120,7 +5856,8 @@
         "action": "App\\Http\\Controllers\\Web\\AckController@remind",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5130,7 +5867,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@feed",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5140,7 +5878,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5150,7 +5889,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5160,7 +5900,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@pin",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5170,7 +5911,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@toTask",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5180,7 +5922,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5190,7 +5933,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@react",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5200,7 +5944,8 @@
         "action": "App\\Http\\Controllers\\Web\\CommentController@resolve",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5210,7 +5955,8 @@
         "action": "App\\Http\\Controllers\\Web\\ContractActionsController@amend",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5220,7 +5966,8 @@
         "action": "App\\Http\\Controllers\\Web\\ContractActionsController@renew",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5230,7 +5977,8 @@
         "action": "App\\Http\\Controllers\\Web\\ContractActionsController@storeClause",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5240,7 +5988,8 @@
         "action": "App\\Http\\Controllers\\Web\\ContractActionsController@destroyClause",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5250,7 +5999,8 @@
         "action": "App\\Http\\Controllers\\Web\\CollaborationController@center",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5260,7 +6010,8 @@
         "action": "App\\Http\\Controllers\\Web\\CollaborationController@attention",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5270,7 +6021,8 @@
         "action": "App\\Http\\Controllers\\Web\\ConversationController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5280,7 +6032,8 @@
         "action": "App\\Http\\Controllers\\Web\\ConversationController@directory",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5291,6 +6044,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -5302,6 +6056,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -5313,6 +6068,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -5324,6 +6080,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5334,7 +6091,8 @@
         "action": "App\\Http\\Controllers\\Web\\ConversationController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5345,6 +6103,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5356,6 +6115,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5367,6 +6127,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5378,6 +6139,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5389,6 +6151,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5400,6 +6163,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5410,7 +6174,8 @@
         "action": "App\\Http\\Controllers\\Web\\OversightController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5420,7 +6185,8 @@
         "action": "App\\Http\\Controllers\\Web\\OversightController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5430,7 +6196,8 @@
         "action": "App\\Http\\Controllers\\Web\\GroupController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5441,6 +6208,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -5452,6 +6220,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -5463,6 +6232,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -5473,7 +6243,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@inbox",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5483,7 +6254,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@start",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5493,7 +6265,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5503,7 +6276,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@react",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5513,7 +6287,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5524,6 +6299,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -5535,6 +6311,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -5545,7 +6322,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@thread",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5555,7 +6333,8 @@
         "action": "App\\Http\\Controllers\\Web\\DmController@send",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5565,7 +6344,8 @@
         "action": "App\\Http\\Controllers\\Web\\MessageSearchController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5575,7 +6355,8 @@
         "action": "App\\Http\\Controllers\\Web\\SavedController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5585,7 +6366,8 @@
         "action": "App\\Http\\Controllers\\Web\\SavedController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5595,7 +6377,8 @@
         "action": "App\\Http\\Controllers\\Web\\SavedController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5605,7 +6388,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5615,7 +6399,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5625,7 +6410,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@reset",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5635,7 +6421,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@togglePin",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5645,7 +6432,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@saveShape",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5655,7 +6443,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@saveCols",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5665,7 +6454,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@storeView",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5675,7 +6465,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@defaultView",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5685,7 +6476,8 @@
         "action": "App\\Http\\Controllers\\Web\\PrefController@destroyView",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5695,7 +6487,8 @@
         "action": "App\\Http\\Controllers\\Web\\TraceController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5705,7 +6498,8 @@
         "action": "App\\Http\\Controllers\\Web\\JourneyController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5715,7 +6509,8 @@
         "action": "App\\Http\\Controllers\\Web\\InnovationController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5725,7 +6520,110 @@
         "action": "App\\Http\\Controllers\\Web\\InnovationController@promote",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy",
+        "name": "strategy.index",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "strategy",
+        "name": "strategy.store",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}",
+        "name": "strategy.show",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "strategy/{id}",
+        "name": "strategy.act",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}/edit",
+        "name": "strategy.edit",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@edit",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}/difference",
+        "name": "strategy.difference",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@difference",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}/review/{rid}",
+        "name": "strategy.review",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@review",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "opportunities/{id}",
+        "name": "opportunities.act",
+        "action": "App\\Http\\Controllers\\Web\\OpportunityController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "opportunity-weights",
+        "name": "opportunities.weights",
+        "action": "App\\Http\\Controllers\\Web\\OpportunityController@weights",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5735,7 +6633,8 @@
         "action": "App\\Http\\Controllers\\Web\\PolicyController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5745,7 +6644,8 @@
         "action": "App\\Http\\Controllers\\Web\\PolicyController@announce",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5755,7 +6655,8 @@
         "action": "App\\Http\\Controllers\\Web\\PolicyController@ack",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5765,7 +6666,8 @@
         "action": "App\\Http\\Controllers\\Web\\OkrController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5775,7 +6677,8 @@
         "action": "App\\Http\\Controllers\\Web\\OkrController@refresh",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5786,6 +6689,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -5796,7 +6700,8 @@
         "action": "App\\Http\\Controllers\\Web\\SocialController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5806,7 +6711,8 @@
         "action": "App\\Http\\Controllers\\Web\\SocialController@snapshot",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5817,6 +6723,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:900,1"
         ]
     },
@@ -5828,6 +6735,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:120,1"
         ]
     },
@@ -5838,7 +6746,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5848,7 +6757,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@download",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5858,7 +6768,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@preview",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5868,7 +6779,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@zip",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5878,7 +6790,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@move",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5888,7 +6801,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@access",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5898,7 +6812,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@accessClear",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5908,7 +6823,8 @@
         "action": "App\\Http\\Controllers\\Web\\AttachmentController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5918,7 +6834,8 @@
         "action": "App\\Http\\Controllers\\Web\\PortalController@employee",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5928,7 +6845,8 @@
         "action": "App\\Http\\Controllers\\Web\\AppCenterController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5938,7 +6856,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteController@doc",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5948,7 +6867,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteController@pdf",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5958,7 +6878,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteController@diff",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5968,7 +6889,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteController@act",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5978,7 +6900,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteBuilderController@storeLine",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5988,7 +6911,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteBuilderController@destroyLine",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -5998,7 +6922,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteBuilderController@toggleLine",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6008,7 +6933,8 @@
         "action": "App\\Http\\Controllers\\Web\\ChangeOrderController@apply",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6018,7 +6944,8 @@
         "action": "App\\Http\\Controllers\\Web\\ChangeOrderController@pdf",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6028,7 +6955,8 @@
         "action": "App\\Http\\Controllers\\Web\\DecisionCaseController@act",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6038,7 +6966,8 @@
         "action": "App\\Http\\Controllers\\Web\\DecisionCaseController@weights",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6048,7 +6977,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteBuilderController@storeMilestone",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6058,7 +6988,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteBuilderController@destroyMilestone",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6068,7 +6999,8 @@
         "action": "App\\Http\\Controllers\\Web\\FinController@act",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6078,7 +7010,8 @@
         "action": "App\\Http\\Controllers\\Web\\EntryController@line",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6088,7 +7021,8 @@
         "action": "App\\Http\\Controllers\\Web\\EntryController@dropLine",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6098,7 +7032,8 @@
         "action": "App\\Http\\Controllers\\Web\\EntryController@post",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6108,7 +7043,8 @@
         "action": "App\\Http\\Controllers\\Web\\StockController@act",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6118,7 +7054,8 @@
         "action": "App\\Http\\Controllers\\Web\\PayrollController@act",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6128,7 +7065,8 @@
         "action": "App\\Http\\Controllers\\Web\\HireController@hire",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6138,7 +7076,8 @@
         "action": "App\\Http\\Controllers\\Web\\MinutesController@extract",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6148,7 +7087,8 @@
         "action": "App\\Http\\Controllers\\Web\\PurchaseController@scores",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6158,7 +7098,8 @@
         "action": "App\\Http\\Controllers\\Web\\PurchaseController@doc",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6168,7 +7109,8 @@
         "action": "App\\Http\\Controllers\\Web\\PurchaseController@act",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6178,7 +7120,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanySalesController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6188,7 +7131,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanySalesController@evidence",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6199,6 +7143,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6210,6 +7155,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6220,7 +7166,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6230,7 +7177,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@statement",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6240,7 +7188,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@aging",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6250,7 +7199,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@lines",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6260,7 +7210,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@receipts",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6271,6 +7222,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6281,7 +7233,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanySalesController@classes",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6291,7 +7244,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyCustomersController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6301,7 +7255,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyCustomersController@records",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6312,6 +7267,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6323,6 +7279,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6333,7 +7290,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyStockController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6343,7 +7301,8 @@
         "action": "App\\Http\\Controllers\\Web\\CompanyStockController@item",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6354,6 +7313,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6365,6 +7325,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -6375,7 +7336,8 @@
         "action": "App\\Http\\Controllers\\Web\\SourceQualityController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6385,7 +7347,8 @@
         "action": "App\\Http\\Controllers\\Web\\TechWorkspaceController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6395,7 +7358,8 @@
         "action": "App\\Http\\Controllers\\Web\\RelationshipExplorerController@explore",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6405,7 +7369,8 @@
         "action": "App\\Http\\Controllers\\Web\\RelationshipExplorerController@expandNode",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6415,7 +7380,8 @@
         "action": "App\\Http\\Controllers\\Web\\WorkspaceController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6425,7 +7391,8 @@
         "action": "App\\Http\\Controllers\\Web\\LegalController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6435,7 +7402,8 @@
         "action": "App\\Http\\Controllers\\Web\\LegalController@enableRule",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6445,7 +7413,8 @@
         "action": "App\\Http\\Controllers\\Web\\SupportController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6455,7 +7424,8 @@
         "action": "App\\Http\\Controllers\\Web\\PerformanceController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6465,7 +7435,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@project",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6475,7 +7446,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@setConn",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6485,7 +7457,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@addChannel",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6495,7 +7468,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@removeChannel",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6505,7 +7479,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@refreshChannels",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6515,7 +7490,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@link",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6525,7 +7501,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@unlink",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6535,7 +7512,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooController@refresh",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6545,7 +7523,8 @@
         "action": "App\\Http\\Controllers\\Web\\SearchController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6555,7 +7534,8 @@
         "action": "App\\Http\\Controllers\\Web\\SearchController@mini",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6565,7 +7545,8 @@
         "action": "App\\Http\\Controllers\\Web\\SystemMapController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6575,7 +7556,8 @@
         "action": "App\\Http\\Controllers\\Web\\AlertController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6585,7 +7567,8 @@
         "action": "App\\Http\\Controllers\\Web\\NotificationController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6595,7 +7578,8 @@
         "action": "App\\Http\\Controllers\\Web\\NotificationController@mini",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6605,7 +7589,8 @@
         "action": "App\\Http\\Controllers\\Web\\NotificationController@count",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6615,7 +7600,8 @@
         "action": "App\\Http\\Controllers\\Web\\NotificationController@readAll",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6625,7 +7611,8 @@
         "action": "App\\Http\\Controllers\\Web\\NotificationController@go",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6635,7 +7622,8 @@
         "action": "App\\Http\\Controllers\\Web\\ReportController@finance",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6645,7 +7633,8 @@
         "action": "App\\Http\\Controllers\\Web\\CeoController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6655,7 +7644,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6665,7 +7655,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6675,7 +7666,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@password",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6685,7 +7677,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@notifyPrefs",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6696,6 +7689,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -6706,7 +7700,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@tokenRevoke",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6716,7 +7711,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@tokenRotate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6726,7 +7722,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaStart",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6736,7 +7733,8 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaConfirm",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6746,7 +7744,32 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaDisable",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "profile/2fa/codes",
+        "name": "profile.2fa.codes",
+        "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaCodes",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "profile/2fa/codes",
+        "name": "profile.2fa.codes.show",
+        "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaCodesShow",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6756,7 +7779,8 @@
         "action": "App\\Http\\Controllers\\Web\\StepUpController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6767,6 +7791,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -6777,7 +7802,8 @@
         "action": "App\\Http\\Controllers\\Web\\PasskeyController@registerOptions",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6787,7 +7813,8 @@
         "action": "App\\Http\\Controllers\\Web\\PasskeyController@registerVerify",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6797,7 +7824,8 @@
         "action": "App\\Http\\Controllers\\Web\\PasskeyController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6807,7 +7835,8 @@
         "action": "App\\Http\\Controllers\\Web\\PasskeyController@stepupOptions",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6817,7 +7846,8 @@
         "action": "App\\Http\\Controllers\\Web\\PasskeyController@stepupVerify",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6827,7 +7857,8 @@
         "action": "App\\Http\\Controllers\\Web\\MySecurityController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6837,7 +7868,8 @@
         "action": "App\\Http\\Controllers\\Web\\MySecurityController@revokeSession",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6847,7 +7879,8 @@
         "action": "App\\Http\\Controllers\\Web\\MySecurityController@revokeOthers",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6857,7 +7890,8 @@
         "action": "App\\Http\\Controllers\\Web\\MySecurityController@trustDevice",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6867,7 +7901,8 @@
         "action": "App\\Http\\Controllers\\Web\\MySecurityController@revokeDevice",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6877,7 +7912,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6887,7 +7923,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@create",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6897,7 +7934,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6907,7 +7945,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6917,7 +7956,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6927,7 +7967,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6937,7 +7978,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@restore",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6947,7 +7989,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@twofaOff",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6957,7 +8000,8 @@
         "action": "App\\Http\\Controllers\\Web\\UserController@unlock",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6967,7 +8011,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6977,7 +8022,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@create",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6987,7 +8033,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -6997,7 +8044,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7007,7 +8055,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7017,7 +8066,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@clone",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7027,7 +8077,8 @@
         "action": "App\\Http\\Controllers\\Web\\RoleController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7037,7 +8088,8 @@
         "action": "App\\Http\\Controllers\\Web\\AccessController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7047,7 +8099,8 @@
         "action": "App\\Http\\Controllers\\Web\\AccessController@role",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7057,7 +8110,8 @@
         "action": "App\\Http\\Controllers\\Web\\AuditController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7067,7 +8121,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7077,7 +8132,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@testError",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7087,7 +8143,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@migrate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7097,7 +8154,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@clearCache",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7107,7 +8165,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@starters",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7117,7 +8176,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@verifyAudit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7127,7 +8187,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@schemaCheck",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7137,7 +8198,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@backupNow",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7147,7 +8209,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@toggleMaintenance",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7157,7 +8220,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@healthDetail",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7167,7 +8231,8 @@
         "action": "App\\Http\\Controllers\\Web\\OpsController@runbooks",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7177,7 +8242,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivityController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7187,7 +8253,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivityController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7197,7 +8264,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteFlowController@page",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7207,7 +8275,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteFlowController@unlock",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7217,7 +8286,8 @@
         "action": "App\\Http\\Controllers\\Web\\QuoteFlowController@save",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7227,7 +8297,8 @@
         "action": "Closure",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7237,7 +8308,8 @@
         "action": "Closure",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7247,7 +8319,8 @@
         "action": "App\\Http\\Controllers\\Web\\CurrencyRateController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7257,7 +8330,8 @@
         "action": "App\\Http\\Controllers\\Web\\CurrencyRateController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7267,7 +8341,8 @@
         "action": "App\\Http\\Controllers\\Web\\CurrencyRateController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7277,7 +8352,8 @@
         "action": "App\\Http\\Controllers\\Web\\QualityController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7287,7 +8363,8 @@
         "action": "App\\Http\\Controllers\\Web\\QualityController@merge",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7297,7 +8374,8 @@
         "action": "App\\Http\\Controllers\\Web\\ErrorCenterController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7307,7 +8385,8 @@
         "action": "App\\Http\\Controllers\\Web\\ErrorCenterController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7317,7 +8396,8 @@
         "action": "App\\Http\\Controllers\\Web\\ErrorCenterController@status",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7327,7 +8407,8 @@
         "action": "App\\Http\\Controllers\\Web\\ErrorCenterController@toTask",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7338,6 +8419,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7349,6 +8431,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7359,7 +8442,8 @@
         "action": "App\\Http\\Controllers\\Web\\IntegrationController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7369,7 +8453,8 @@
         "action": "App\\Http\\Controllers\\Web\\IntegrationController@guide",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7379,7 +8464,8 @@
         "action": "App\\Http\\Controllers\\Web\\MessagingController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7389,7 +8475,8 @@
         "action": "App\\Http\\Controllers\\Web\\MessagingController@test",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7399,7 +8486,8 @@
         "action": "App\\Http\\Controllers\\Web\\MessagingController@retry",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7409,7 +8497,8 @@
         "action": "App\\Http\\Controllers\\Web\\MessagingController@mail",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7419,7 +8508,8 @@
         "action": "App\\Http\\Controllers\\Web\\MessagingController@telegram",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7429,7 +8519,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooConnectionController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7439,7 +8530,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooConnectionController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7449,7 +8541,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooConnectionController@defaults",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7459,7 +8552,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooConnectionController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7469,7 +8563,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooConnectionController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7480,6 +8575,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7490,7 +8586,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooConnectionController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7500,7 +8597,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooSourceController@feature",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7510,7 +8608,8 @@
         "action": "App\\Http\\Controllers\\Web\\OdooSourceController@map",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7521,6 +8620,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7532,6 +8632,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:6,1"
         ]
     },
@@ -7542,7 +8643,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7552,7 +8654,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7562,7 +8665,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7572,7 +8676,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@test",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7582,7 +8687,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7592,7 +8698,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@log",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7602,7 +8709,8 @@
         "action": "App\\Http\\Controllers\\Web\\WebhookController@resend",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7612,7 +8720,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboundHookController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7622,7 +8731,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboundHookController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7632,7 +8742,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboundHookController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7642,7 +8753,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboundHookController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7652,7 +8764,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7662,7 +8775,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@settings",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7672,7 +8786,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@usage",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7682,7 +8797,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@diagnostics",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7692,7 +8808,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiAuditorController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7703,6 +8820,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -7714,6 +8832,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7724,7 +8843,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@quickSetup",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7734,7 +8854,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiModelController@all",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7744,7 +8865,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@save",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7754,7 +8876,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiCenterController@forgetKey",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7765,6 +8888,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7775,7 +8899,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProviderController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7786,6 +8911,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7797,6 +8923,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7808,6 +8935,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7819,6 +8947,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7829,7 +8958,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProviderController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7840,6 +8970,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7850,7 +8981,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiModelController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7861,6 +8993,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7872,6 +9005,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7883,6 +9017,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7894,6 +9029,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -7905,6 +9041,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7916,6 +9053,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7926,7 +9064,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiModelController@configure",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7936,7 +9075,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiModelController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7946,7 +9086,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiModelController@override",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -7957,6 +9098,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7968,6 +9110,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -7979,6 +9122,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -7990,6 +9134,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8001,6 +9146,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8011,7 +9157,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8021,7 +9168,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@seed",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8031,7 +9179,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@attach",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8041,7 +9190,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@reorder",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8051,7 +9201,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8062,6 +9213,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8072,7 +9224,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@linkToggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8082,7 +9235,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiProfileController@detach",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8092,7 +9246,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiGovernanceController@policies",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8103,6 +9258,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8114,6 +9270,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8125,6 +9282,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8135,7 +9293,8 @@
         "action": "App\\Http\\Controllers\\Web\\AiGovernanceController@budgets",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8146,6 +9305,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8157,6 +9317,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8168,6 +9329,161 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce",
+        "name": "ai.workforce",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce",
+        "name": "ai.workforce.store",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/holds",
+        "name": "ai.workforce.hold",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@hold",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/holds/{hold}/lift",
+        "name": "ai.workforce.lift",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@lift",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/accept",
+        "name": "ai.workforce.accept",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@accept",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/return",
+        "name": "ai.workforce.return",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@giveBack",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/again",
+        "name": "ai.workforce.again",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@again",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/tasks/{task}/take",
+        "name": "ai.workforce.take",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@take",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce/{deployment}",
+        "name": "ai.workforce.show",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/terms",
+        "name": "ai.workforce.terms",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@terms",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/terms/{version}",
+        "name": "ai.workforce.decide",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@decide",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/tasks",
+        "name": "ai.workforce.give",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@give",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/retire",
+        "name": "ai.workforce.retire",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@retire",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8178,7 +9494,8 @@
         "action": "App\\Http\\Controllers\\Web\\N8nController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8188,7 +9505,8 @@
         "action": "App\\Http\\Controllers\\Web\\N8nController@save",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8198,7 +9516,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8208,7 +9527,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@lockdown",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8218,7 +9538,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@freeze",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8228,7 +9549,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@revokeSession",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8238,7 +9560,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@revokeUser",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8248,7 +9571,8 @@
         "action": "App\\Http\\Controllers\\Web\\SettingController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8258,7 +9582,8 @@
         "action": "App\\Http\\Controllers\\Web\\SettingController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8268,7 +9593,8 @@
         "action": "App\\Http\\Controllers\\Web\\FeatureController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8278,7 +9604,8 @@
         "action": "App\\Http\\Controllers\\Web\\FeatureController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8289,6 +9616,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8300,6 +9628,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8311,6 +9640,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -8321,7 +9651,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8331,7 +9662,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8341,7 +9673,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@bulk",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8351,7 +9684,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8361,7 +9695,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8371,7 +9706,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@duplicate",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8381,7 +9717,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@runs",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8391,7 +9728,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@sandbox",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8401,7 +9739,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@toggle",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8411,7 +9750,8 @@
         "action": "App\\Http\\Controllers\\Web\\FlowController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8421,7 +9761,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustomFieldController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8431,7 +9772,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustomFieldController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8441,7 +9783,8 @@
         "action": "App\\Http\\Controllers\\Web\\CustomFieldController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8451,7 +9794,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@index",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8461,7 +9805,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@board",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8472,6 +9817,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8482,7 +9828,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@create",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8492,7 +9839,8 @@
         "action": "App\\Http\\Controllers\\Web\\ImportController@form",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8503,6 +9851,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8514,6 +9863,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8524,7 +9874,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@setStatus",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8535,6 +9886,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8546,6 +9898,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8556,7 +9909,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@store",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8566,7 +9920,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8576,7 +9931,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@edit",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8586,7 +9942,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@update",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8596,7 +9953,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@destroy",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8606,7 +9964,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@restore",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8616,7 +9975,8 @@
         "action": "App\\Http\\Controllers\\Web\\ModuleController@restoreVersion",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8627,6 +9987,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8638,6 +9999,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8649,6 +10011,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8659,7 +10022,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@findings",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8669,7 +10033,8 @@
         "action": "App\\Http\\Controllers\\Web\\SecurityController@finding",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8680,6 +10045,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8691,6 +10057,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8702,6 +10069,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8713,6 +10081,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8724,6 +10093,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8735,6 +10105,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8746,6 +10117,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8757,6 +10129,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8768,6 +10141,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8779,6 +10153,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8790,6 +10165,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8801,6 +10177,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8812,6 +10189,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8823,6 +10201,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8834,6 +10213,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8845,6 +10225,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8856,6 +10237,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8866,7 +10248,8 @@
         "action": "App\\Http\\Controllers\\Web\\AuditController@show",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8876,7 +10259,8 @@
         "action": "App\\Http\\Controllers\\Web\\AuditController@coverage",
         "middleware": [
             "web",
-            "auth"
+            "auth",
+            "files.scan"
         ]
     },
     {
@@ -8887,6 +10271,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8898,6 +10283,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8909,6 +10295,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8920,6 +10307,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -8931,6 +10319,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8942,6 +10331,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8953,6 +10343,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8964,6 +10355,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     },
@@ -8975,6 +10367,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:10,1"
         ]
     },
@@ -8986,6 +10379,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -8997,6 +10391,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -9008,6 +10403,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -9019,6 +10415,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -9030,6 +10427,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -9041,6 +10439,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:60,1"
         ]
     },
@@ -9052,6 +10451,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:30,1"
         ]
     },
@@ -9063,6 +10463,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:6,1"
         ]
     },
@@ -9074,6 +10475,7 @@
         "middleware": [
             "web",
             "auth",
+            "files.scan",
             "throttle:20,1"
         ]
     }

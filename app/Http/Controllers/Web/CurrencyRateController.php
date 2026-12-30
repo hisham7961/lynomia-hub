@@ -73,8 +73,8 @@ class CurrencyRateController extends Controller
         $asOf = substr((string) $d['as_of'], 0, 10);
         $key = ['from_cur' => trim($d['from_cur']), 'to_cur' => trim($d['to_cur']), 'as_of' => $asOf];
 
-        // **تصحيحُ السعرِ تحديثٌ لا صفٌّ ثانٍ يتنازعه** (القيدُ الفريدُ يحرسه)
-        $exists = DB::table('currency_rates')->where($key)->whereNull('deleted_at')->orderBy('id')->first();
+        // **تصحيحُ السعرِ تحديثٌ لا صفٌّ ثانٍ يتنازعه** — ولو كُتب الزوجُ باسمه الآخر (`USD` و«دولار»)
+        $exists = Currency::ruling($key['from_cur'], $key['to_cur'], $asOf);
         if ($exists) {
             DB::table('currency_rates')->where('id', $exists->id)->update([
                 'rate' => $d['rate'], 'note' => $d['note'] ?? null,
@@ -85,9 +85,11 @@ class CurrencyRateController extends Controller
                 ['before' => ['rate' => (float) $exists->rate], 'after' => ['rate' => (float) $d['rate']]]);
             $msg = '💱 صُحّح السعرُ لذلك التاريخ — والمجاميعُ المؤرَّخةُ تتبعه.';
         } else {
-            $id = (string) Str::uuid();
-            DB::table('currency_rates')->insert($key + [
-                'id' => $id, 'rate' => $d['rate'], 'note' => $d['note'] ?? null,
+            // سعرٌ حُذف ثم أُدخل ليومه نفسِه: القيدُ الفريدُ يشمل المحذوف، فيُحيا سطرُه بسعره الجديد
+            $gone = DB::table('currency_rates')->where($key)->whereNotNull('deleted_at')->orderBy('id')->value('id');
+            $id = (string) ($gone ?? Str::uuid());
+            DB::table('currency_rates')->updateOrInsert(['id' => $id], $key + [
+                'rate' => $d['rate'], 'note' => $d['note'] ?? null, 'deleted_at' => null,
                 'source' => 'يدويّ', 'created_by' => auth()->id(),
                 'created_at' => now(), 'updated_at' => now(),
             ]);

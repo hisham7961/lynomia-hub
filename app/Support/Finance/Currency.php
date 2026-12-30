@@ -3,6 +3,7 @@
 namespace App\Support\Finance;
 
 use App\Support\Money\CurrencyCode;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -29,41 +30,39 @@ use Illuminate\Support\Facades\Schema;
 class Currency
 {
     /**
-     * **«د.ك» و«KWD» عملةٌ واحدة:** قوائمُ الوحدات تعرض الكتابتين، فكان الدينارُ يُقارَن بنفسه
-     * عملتين «مخلوطتين» بلا سعر. تُوحَّد عند المقارنة والتجميع، والمخزَّنُ لا يُمَسّ.
-     * و«ريال» و«درهم» لا تُوحَّد مع رمز: لا تقول أيَّ ريالٍ هي.
+     * رمزُ العملةِ العالميُّ واسمُها في قوائم الوحدات — **عملةٌ واحدةٌ باسمين**. المشترياتُ تكتب
+     * `KWD` والمشاريعُ والميزانياتُ تكتب `د.ك`، والماليةُ تعرض الاثنين؛ فمن يفصل بالعملةِ
+     * بلا هذا يُخرج فاتورةَ المورد من ميزانيةٍ هي بعملتِها ويسمّيها «عملةً أخرى». والمخزَّنُ لا يُمَسّ،
+     * والكتاباتُ كلُّها في جدولٍ واحد: `Money\CurrencyCode`.
+     * و«ريال» لا يقول أيَّ ريالٍ هو، فلا يُجمَع مع `SAR` تخميناً: من أرادهما واحداً سجّل سعرَهما ١.
      */
-    private const DINAR = 'د.ك';
+    private const NAMES = ['KWD' => 'د.ك', 'USD' => 'دولار', 'EUR' => 'يورو', 'AED' => 'درهم'];
 
     /** مخبأُ العمليّةِ الواحدة — الأسعارُ قليلةٌ وتُقرأ كثيراً */
     protected static ?array $memo = null;
 
-    /** كتاباتُ الدينار كلُّها في جدولٍ واحد: `Money\CurrencyCode` */
-    private static function isDinar(?string $cur): bool
+    /** اسمُ العملةِ الواحد — والفارغُ عملةُ النظام (كما في `hub_cur_label`) */
+    public static function canon(?string $cur, ?string $default = null): string
     {
-        return CurrencyCode::iso($cur) === 'KWD';
+        $c = trim((string) $cur);
+        if ($c === '') $c = trim((string) ($default ?? setting('app.currency', 'د.ك')));
+        $iso = CurrencyCode::iso($c);
+
+        return $iso === null ? $c : (self::NAMES[$iso] ?? $iso);
     }
 
-    /** اسمٌ واحدٌ للعملة الواحدة، بكتابة `$default` حين تكون هي نفسَها؛ والفارغُ هو `$default` */
+    /** أهما عملةٌ واحدةٌ وإن اختلفت الكتابة؟ — والفارغُ ليس عملةً، فلا يساوي إلا فارغاً */
+    public static function same(?string $a, ?string $b): bool
+    {
+        return blank($a) || blank($b) ? blank($a) && blank($b) : self::canon($a) === self::canon($b);
+    }
+
+    /** الاسمُ الواحدُ للعرض، بكتابة `$default` حين تكون هي نفسَها؛ والفارغُ هو `$default` */
     public static function label(?string $cur, ?string $default = null): string
     {
         $default = $default ?? self::base();
-        $cur = trim((string) $cur);
-        if ($cur === '' || self::same($cur, $default)) return $default;
 
-        return self::key($cur);
-    }
-
-    /** مفتاحُ العملة في المقارنة والأسعار */
-    private static function key(?string $cur): string
-    {
-        return self::isDinar($cur) ? self::DINAR : trim((string) $cur);
-    }
-
-    /** أهما عملةٌ واحدةٌ وإن اختلفت الكتابة؟ */
-    public static function same(?string $a, ?string $b): bool
-    {
-        return CurrencyCode::bare($a) === CurrencyCode::bare($b) || (self::isDinar($a) && self::isDinar($b));
+        return blank($cur) || self::same($cur, $default) ? $default : self::canon($cur);
     }
 
     /** منازلُ العملة العشريّة — الفارغُ عملةُ الأساس */
@@ -101,15 +100,9 @@ class Currency
         if (self::$memo !== null) return self::$memo;
         if (! Schema::hasTable('currency_rates')) return self::$memo = [];
 
-        $rows = DB::table('currency_rates')->whereNull('deleted_at')
-            // تصاعديٌّ بالتاريخ ثمّ بالمعرّف — فاختيارُ «أحدثِ ما لا يتجاوز» حتميّ
-            // واليومُ الواحدُ بكتابتَي الدينار: المكتوبُ KWD أخيراً فيغلب، لا قرعةَ معرّفات
-            ->orderBy('as_of')->orderByRaw("CASE WHEN from_cur = 'KWD' OR to_cur = 'KWD' THEN 1 ELSE 0 END")->orderBy('id')
-            ->get(['from_cur', 'to_cur', 'rate', 'as_of']);
-
         $map = [];
-        foreach ($rows as $r) {
-            $map[self::key($r->from_cur) . '→' . self::key($r->to_cur)][] = [
+        foreach (self::rows() as $r) {
+            $map[self::canon($r->from_cur) . '→' . self::canon($r->to_cur)][] = [
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
                 'pair' => [trim((string) $r->from_cur), trim((string) $r->to_cur)],   // كما كُتبا
@@ -121,6 +114,25 @@ class Currency
     }
 
     /**
+     * الأسعارُ تصاعديّاً بالتاريخ ثمّ بالمعرّف — فاختيارُ «أحدثِ ما لا يتجاوز» حتميّ. ويومٌ واحدٌ
+     * سُجّل للزوجِ باسميه (`USD` و«دولار»): المكتوبُ بالرمز أخيراً فيغلب، لا قرعةَ معرّفات.
+     */
+    private static function rows(?string $on = null): Collection
+    {
+        $coded = fn ($c) => (int) (CurrencyCode::iso($c) === trim((string) $c));
+
+        return DB::table('currency_rates')->whereNull('deleted_at')->when($on, fn ($q) => $q->whereDate('as_of', $on))
+            ->orderBy('as_of')->orderBy('id')->get()
+            ->sortBy(fn ($r) => substr((string) $r->as_of, 0, 10) . ($coded($r->from_cur) + $coded($r->to_cur)), SORT_STRING);
+    }
+
+    /** السطرُ الذي يحكم الزوجَ في ذلك اليوم، وإن سُجّل باسمه الآخر — هو ما يُصحَّح */
+    public static function ruling(string $from, string $to, string $on): ?object
+    {
+        return self::rows($on)->last(fn ($r) => self::canon($r->from_cur) === self::canon($from) && self::canon($r->to_cur) === self::canon($to));
+    }
+
+    /**
      * **سعرُ زوجٍ في تاريخ** — أحدثُ سعرٍ **لا يتجاوز** التاريخ، أو `null`.
      *
      * ويُقبَل المقلوبُ: من سجّل «دولار ← دينار» لا يُطالَب بتسجيلِ العكس.
@@ -128,8 +140,8 @@ class Currency
      */
     public static function rate(?string $from, ?string $to = null, ?string $date = null): ?float
     {
-        $to = self::key($to ?: self::base());
-        $from = self::key($from) ?: $to;
+        $to = self::canon($to ?: self::base());
+        $from = self::canon($from, $to);
         if ($from === $to) return 1.0;
 
         $date = substr((string) ($date ?: now()->toDateString()), 0, 10);
@@ -171,15 +183,16 @@ class Currency
     public static function sum(iterable $rows): array
     {
         $base = self::base();
-        $seen = [];      // العملاتُ الظاهرة
+        $seen = [];      // العملاتُ الظاهرة، كلٌّ كما كُتبت؛ وما كُتب باسمين (`KWD` و«د.ك») عملةٌ واحدةٌ باسمها
         $missing = [];   // ما لا سعرَ له
         $rawTotal = 0.0; // المجموعُ بلا تحويل (سلوكُ ما قبلَ المحرّك)
         $conv = 0.0;     // المجموعُ محوَّلاً
 
         foreach ($rows as $row) {
             $amount = (float) ($row['amount'] ?? 0);
-            $cur = self::label($row['currency'] ?? '', $base);
-            $seen[$cur] = true;
+            $raw = trim((string) ($row['currency'] ?? '')) ?: $base;
+            $cur = self::canon($raw);
+            $seen[$cur] = ($seen[$cur] ?? $raw) === $raw ? $raw : $cur;
             $rawTotal += $amount;
 
             $c = self::toBase($amount, $cur, $row['date'] ?? null);
@@ -188,14 +201,14 @@ class Currency
         }
 
         $mixed = count($seen) > 1;
-        $missing = array_keys($missing);
+        $missing = array_values(array_intersect_key($seen, $missing));
         // يُحوَّل **فقط** حين يكون مخلوطاً فعلاً ولا زوجَ ناقصاً — ومجموعُ عملةٍ
         // واحدةٍ لا يُوسَم «محوَّلاً» لأنّه لم يُحوَّل
         $converted = $mixed && ! $missing;
 
         return [
             'total' => $converted ? round($conv, 3) : round($rawTotal, 3),
-            'cur' => $converted ? $base : ($mixed ? $base : (array_key_first($seen) ?: $base)),
+            'cur' => $converted ? $base : ($mixed ? $base : (reset($seen) ?: $base)),
             'mixed' => $mixed && ! $converted,
             'converted' => $converted,
             'missing' => $missing,
@@ -238,6 +251,36 @@ class Currency
         return $total === null
             ? ['missing' => [$m['cur']]] + $m
             : ['total' => $total, 'cur' => self::base(), 'mixed' => false, 'converted' => true, 'missing' => []];
+    }
+
+    /** أهذا النصُّ اسمُ عملةٍ يعرفها النظام؟ — رمزُها أو اسمُها، أو عملةُ النظام نفسُها */
+    public static function known(string $text): bool
+    {
+        $c = self::canon($text);
+
+        return trim($text) !== '' && (in_array($c, [...self::NAMES, 'ريال', 'SAR'], true) || $c === self::canon(null));
+    }
+
+    /**
+     * المبلغُ من عملةٍ إلى أخرى بسعرِ تاريخه، أو `null` بلا سعر — بعقدِ `rate()` نفسِه (أحدثُ سعرٍ
+     * لا يتجاوز التاريخ، والمقلوبُ مقبول، ولا عملةَ ثالثة)، والسعرُ يُقبَل بأيِّ الاسمين سُجِّل.
+     */
+    public static function convert(float $amount, ?string $from, ?string $to, ?string $date = null): ?float
+    {
+        [$f, $t] = [self::canon($from), self::canon($to)];
+        if ($f === $t) return round($amount, 3);
+
+        return ($r = self::rate($f, $t, $date)) === null ? null : round($amount * $r, 3);
+    }
+
+    /** مبلغٌ بعملتِه نصّاً: منزلتان، وثلاثٌ حين تحملها القيمة (الدينارُ ألفُ فلس) */
+    public static function text(float $amount, ?string $cur = null): string
+    {
+        $t = number_format($amount, 3);
+        if (str_ends_with($t, '0')) $t = substr($t, 0, -1);
+        $c = trim((string) $cur);
+
+        return $c === '' ? $t : $t . ' ' . $c;
     }
 
     /** أزواجُ العملاتِ المسجَّلةُ — لشاشةِ الإدارة */

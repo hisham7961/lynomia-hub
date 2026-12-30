@@ -59,6 +59,8 @@
 @php $heroFace = \App\Support\Platform\Modules\Face::MAP[$module][0] ?? null; $heroWide = in_array($heroFace, \App\Support\Platform\Modules\Face::WIDE, true);
     // الموافقةُ لها ورقتُها وختمُها؛ وقشراتُ 360 تأخذ شكلَها عريضاً فوق تبويباتها
     $heroShow = $heroFace && $module !== 'approvals' && ! hub_is_client(auth()->user()); @endphp
+{{-- التزامُ شركةٍ تُحسب حالتُها من الدليل: حكمُه ودليلُه قبل ما كُتب فيه. ولا يظهر لغيرها --}}
+@includeWhen(isset(\App\Support\Insights\Duties\DutyBook::SOURCES[$module]), 'compliance._proof')
 @if ($heroShow && $heroWide)@include('modules.faces._hero')@endif
 @include('partials.record_status')
 

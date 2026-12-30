@@ -26,6 +26,7 @@ class NotificationLink
         'companysales.index' => ['sales', ['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by']],
         'companystock.index' => ['stock', ['company', 'state']],
         'companystock.item' => ['stock_item', ['company', 'item']],
+        'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
     ];
@@ -68,6 +69,8 @@ class NotificationLink
         if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))) return null;
         parse_str($url['query'] ?? '', $q);
         if (($books = self::booksScreen((string) ($url['path'] ?? ''), $q)) !== null) return $books;
+        // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
+        if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -101,6 +104,12 @@ class NotificationLink
         $s = self::screenOf($link);
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
+        if ($s['name'] === 'plan') {
+            $company = \App\Models\Strategy\Plan::query()->whereKey($s['params']['id'])->value('company_id');
+
+            return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
+        }
+        if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 

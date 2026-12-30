@@ -43,7 +43,7 @@ final class BudgetWatch extends CaseWatch
         return 'budgets';
     }
 
-    public function followUp(): CaseFollowUp
+    protected function followUp(): CaseFollowUp
     {
         return new BudgetFollowUp();
     }

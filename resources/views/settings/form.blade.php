@@ -195,7 +195,7 @@
                         @elseif ($type === 'ta')
                             <textarea aria-label="{{ $meta['label'] ?? $key }}" class="inp ltr mono" name="{{ $input }}" rows="4" dir="ltr">{{ $val }}</textarea>
                         @else
-                            <input aria-label="{{ $meta['label'] ?? $key }}" class="inp" name="{{ $input }}" value="{{ $val }}" placeholder="{{ $ph }}">
+                            <input aria-label="{{ $meta['label'] ?? $key }}" class="inp{{ empty($meta['ltr']) ? '' : ' ltr' }}" name="{{ $input }}" value="{{ $val }}" placeholder="{{ $ph }}">
                         @endif
                         @error($input)<div class="ferr">{{ $message }}</div>@enderror
                     </div>

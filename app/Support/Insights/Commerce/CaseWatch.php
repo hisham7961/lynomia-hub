@@ -36,13 +36,11 @@ abstract class CaseWatch
     /** وحدةُ Hub التي يتبعها التنبيه */
     abstract public function module(): string;
 
-    abstract public function followUp(): CaseFollowUp;
-
     /** ما يلزمه غيرُ القدرة: مصدرٌ مربوطٌ ومجالٌ مفعَّل */
     abstract protected function linked(string $companyId): bool;
 
     /**
-     * @return array{raise: array<string, array{title: string, body: string, subject: string, link: string}>, hold: list<string>, still: list<string>}|null
+     * @return array{raise: array<string, array<string, mixed>>, hold: list<string>, still: list<string>}|null
      *     `raise` ما يُنبَّه عليه بترتيب أهمّيّته، و`hold` ما يُبقي تنبيهاً قائماً، ومنه ما في `raise`، بترتيب الأهمّيّة نفسِه.
      *     و`still` كلُّ ما لم يتعافَ وإن خرج من التنبيه. null = الأرقامُ غيرُ معلومةٍ اليوم
      */
@@ -83,11 +81,17 @@ abstract class CaseWatch
             if ($told['outcome'] !== 'updated') $raised++;
             $open[$key] = true;
         }
-        $follow = CaseFollowUp::of($this);
+        $follow = $this->followUp();
         $follow->recovered($companyId, $c['still']);
         $follow->propose($companyId);
 
         return ['outcome' => 'ok', 'open' => count($open), 'raised' => $raised, 'closed' => $closed];
+    }
+
+    /** اقتراحُ المهمّة الذي يتبع هذا الراصد */
+    protected function followUp(): CaseFollowUp
+    {
+        return CaseFollowUp::of($this);
     }
 
     public function watched(string $companyId): bool
@@ -137,7 +141,7 @@ abstract class CaseWatch
     }
 
     /** من يقرأ هذه الشاشةَ الآن @return list<string> */
-    private function readers(string $companyId): array
+    protected function readers(string $companyId): array
     {
         $ids = [];
         foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {

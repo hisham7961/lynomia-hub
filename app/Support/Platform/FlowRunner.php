@@ -330,7 +330,13 @@ class FlowRunner
                 if ($field && ! in_array($field['type'], ['file', 'img', 'sec'], true)) {
                     $old = $m->{$field['col']};
                     $m->{$field['col']} = (string) ($a['value'] ?? '');
-                    $m->saveQuietly();   // بلا إطلاق مسارات جديدة — حماية من الحلقات
+                    try {
+                        $m->saveQuietly();   // بلا إطلاق مسارات جديدة — حماية من الحلقات
+                    } catch (\Throwable $e) {
+                        // ردّه حارسُ السجلّ: يُعاد كما كان كي لا يحفظه إجراءٌ تالٍ، ويظهر الرفضُ في سجلّ المسار
+                        $m->{$field['col']} = $old;
+                        throw $e;
+                    }
                     // **لكن بأثرٍ تدقيقيّ** (v2.399): الحفظُ الصامت كان يغيّر سجلَّ أعمالٍ بلا قيدٍ
                     // يقول ماذا تغيّر ولماذا — فتاريخُ السجل يناقض حالتَه.
                     if ((string) $old !== (string) $m->{$field['col']} && method_exists($m, 'writeAudit')) {

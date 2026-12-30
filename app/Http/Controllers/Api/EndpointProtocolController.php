@@ -411,6 +411,7 @@ class EndpointProtocolController extends Controller
         if (! is_file($abs)) {
             return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الأرتيفاكت غير موجود على القرص');
         }
+        \App\Support\Security\Scanning\FileScans::refuse($rel->path);
 
         DB::table('download_log')->insert([
             'attachment_id' => $rel->id, 'user_id' => null,

@@ -2,6 +2,8 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Insights\Duties\DutyBook;
+use App\Support\Insights\Duties\DutyJudge;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -337,7 +339,12 @@ class CeoBoard
     public static function governance(): array
     {
         return hub_screen('ceo:gov', self::TTL, fn () => self::governanceCalc(),
-            ['contracts', 'compliance_items', 'contract_obligations']);
+            ['contracts', 'compliance_items', 'contract_obligations', ...DutyBook::TABLES]);
+    }
+
+    private static function judgedLate(string $module): int
+    {
+        return DutyBook::counts(DutyBook::everywhere($module, auth()->user()))[DutyJudge::LATE];
     }
 
     protected static function governanceCalc(): array
@@ -356,16 +363,17 @@ class CeoBoard
 
         if ($mq = hub_read('compliance')) {
             // «معفى» ليس متأخراً — شاشةُ الامتثال تستثنيه واللوحة كانت تعدّه
-            $late = hub_open_scope($mq, 'status', ['معفى'])
-                ->whereNotNull('due')->where('due', '<', now()->toDateString())->count();
+            // والشركةُ التي تُحسب حالتُها من الدليل تُعدّ بحكمها لا بموعدها المكتوب
+            $late = hub_open_scope(DutyBook::unjudged($mq, 'compliance', auth()->user()), 'status', ['معفى'])
+                ->whereNotNull('due')->where('due', '<', now()->toDateString())->count() + self::judgedLate('compliance');
             if ($late) $out[] = ['icon' => '⚖️', 'n' => $late, 'label' => 'التزامات نظامية متأخرة',
                 'why' => 'المخالفة النظامية تُغرَّم ولا تُناقَش — وهي أرخص ما يُعالَج قبل موعدها.',
                 'url' => route('m.index', 'compliance'), 'tone' => 'bad'];
         }
 
         if ($oq = hub_read('obligations')) {
-            $late = hub_open_scope($oq)
-                ->whereNotNull('due')->where('due', '<', now()->toDateString())->count();
+            $late = hub_open_scope(DutyBook::unjudged($oq, 'obligations', auth()->user()))
+                ->whereNotNull('due')->where('due', '<', now()->toDateString())->count() + self::judgedLate('obligations');
             if ($late) $out[] = ['icon' => '📑', 'n' => $late, 'label' => 'التزامات تعاقدية متأخرة',
                 'why' => 'إخلالٌ بعقدٍ وقّعته الشركة — يُقاس بالغرامة أو بالسمعة.',
                 'url' => route('legal'), 'tone' => 'bad'];

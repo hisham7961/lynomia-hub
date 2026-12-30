@@ -14,3 +14,4 @@
         @endif
     </section>
 @endif
+@include('compliance._proof')

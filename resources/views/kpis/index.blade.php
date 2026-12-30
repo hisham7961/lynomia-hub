@@ -6,7 +6,7 @@
     $selA = (array) ($f['a'] ?? []);
     $selB = (array) ($f['b'] ?? []);
     $combine = hub_str($f['combine'] ?? 'none', 'none');
-    $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 1), '0'), '.');
+    $num = fn ($v, $money = false) => rtrim(rtrim(number_format((float) $v, $money ? 3 : 1), '0'), '.');
 @endphp
 
 <div class="hero">
@@ -37,6 +37,7 @@
         <li class="dead" title="فلترٌ لا يطابق سجلّ وحدته، أو معادلةٌ لا تُحسب"><b>{{ $summary['dead'] + $summary['nodata'] }}</b><span>لا يُقاس</span></li>
         <li><b>{{ $summary['notarget'] }}</b><span>بلا هدف — لا يُحكم عليه</span></li>
     </ul>
+    @unless ($org)<p class="sub">القيم هنا ضمن نطاقك. الاتجاه وتحليل الذكاء محسوبان على المنشأة كلها، فيظهران لمن يراها كلها فقط.</p>@endunless
 @endif
 
 {{-- المؤشرات: كل واحد بمعادلته وأزراره — لا بطاقةٌ صمّاء لا يُعرف مِمَّ حُسبت --}}
@@ -45,7 +46,7 @@
         @foreach ($kpis as $i => $k)
             @php
                 $x = $rowsById[$k['id']] ?? null; $xv = $x;
-                $gOk = $k['value'] !== null && $k['target'] !== null && (float) $k['target'] > 0 && (float) $k['value'] >= 0;
+                $gOk = $k['value'] !== null && $k['target'] !== null && (float) $k['target'] > 0 && (float) $k['value'] >= 0 && ! ($x['foreign'] ?? false);
                 $gMax = $gOk ? max((float) $k['value'], (float) $k['target']) * 1.18 : 1;
                 $pts = collect($x['trend']['series'] ?? [])->pluck('value')->map(fn ($v) => (float) $v)->values();
                 $pLo = $pts->min(); $pR = max(0.0001, $pts->max() - $pLo);
@@ -54,11 +55,11 @@
                 {{-- العدّاد: القوسُ الداخليُّ القيمةُ، والخارجيُّ منطقةُ الهدف --}}
                 <div class="dial {{ $gOk ? '' : 'nil' }} {{ $k['good'] === 'up' ? 'up' : 'down' }}" style="--v:{{ $gOk ? round($k['value'] / $gMax * 100, 1) : 0 }};--t:{{ $gOk ? round($k['target'] / $gMax * 100, 1) : 0 }}">
                     <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'])) }}
+                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'], $k['money'])) }}
                     </b>
                     @if ($k['target'] !== null)
                         <span class="bdg {{ $k['tone'] ?: 'g' }}">
-                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
+                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target'], $k['money']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
                         </span>
                     @endif
                 </div>
@@ -66,22 +67,22 @@
                     <h3>{{ $k['name'] }}</h3>
                     @unless ($k['active'])<span class="bdg" title="لا يظهر في اللوحات ولا الملخّص">⏸ موقوف</span>@endunless
                     @if ($k['value'] === null)
-                        <span class="bdg wn" title="وحدةٌ خارج نطاقك، أو عمودٌ غير رقمي، أو قسمةٌ على صفر">لا تُحسب</span>
+                        <span class="bdg wn" title="وحدةٌ خارج نطاقك، أو عمودٌ غير رقمي، أو قسمةٌ على صفر">لا تُحسب{{ $k['why'] !== null ? ': ' . $k['why'] : '' }}</span>
                     @endif
                     @if ($x)
-                        <span class="bdg {{ $healthTone[$x['health']] ?? '' }}">{{ $H[$x['health']] }}</span>
+                        <span class="bdg {{ $healthTone[$x['health']] ?? '' }}">{{ $x['health_label'] }}</span>
                         @if ($x['variance'] !== null)
                             <span class="bdg g mono" title="القيمة − الهدف، بإشارة الاتجاه">
-                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance']) }}</span>
+                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance'], $k['money']) }}</span>
                         @endif
                         @if ($x['trend']['delta'] !== null)
                             <span class="bdg g mono" title="من أوّل نقطةٍ إلى آخرها في اللقطة اليومية">
                                 {{ $x['trend']['dir'] === 'up' ? '↑' : ($x['trend']['dir'] === 'down' ? '↓' : '→') }}
-                                {{ $num($x['trend']['delta']) }} · {{ $x['trend']['points'] }} نقطة</span>
+                                {{ $num($x['trend']['delta'], $k['money']) }} · {{ $x['trend']['points'] }} نقطة</span>
                         @endif
                     @endif
                     @if ($pts->count() > 1)
-                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first()) }} إلى {{ $num($pts->last()) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
+                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first(), $k['money']) }} إلى {{ $num($pts->last(), $k['money']) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
                     @endif
                     {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
                     <div class="sub">🧮 {{ $k['explain'] }}</div>
@@ -176,9 +177,11 @@
         && ($insights[$x['id']]->target ?? null) && ! ($insights[$x['id']]->target_decision ?? null)); @endphp
     <div class="card" data-kpi-ai>
         <h3 class="cardtitle">🤖 تحليل الذكاء للمؤشّرات
+            @if ($org)
             <form method="POST" action="{{ route('kpis.aiRefresh') }}" style="display:inline">@csrf
                 <button class="btn ghost xs" title="يفسّر المؤشّراتِ خارج هدفها، ويقترح أهدافاً واقعيّةً ومؤشّراتٍ ناقصة">🔄 حلّل الآن</button>
             </form>
+            @endif
         </h3>
         <div class="sub">القيمةُ الفعليّة محسوبةٌ من البيانات ولا تُعدَّل — الذكاءُ يفسّرها ويقترح الهدفَ والإجراء.</div>
         @foreach ($onIns as $x)
@@ -215,13 +218,13 @@
                     </td>
                     <td class="sub">{{ $k['owner'] ?: '—' }}</td>
                     <td class="sub">{{ $k['period'] ?: '—' }}</td>
-                    <td class="mono">{{ $k['value'] === null ? '—' : $num($k['value']) }}
-                        / {{ $k['target'] === null ? '—' : $num($k['target']) }}</td>
+                    <td class="mono">{{ $k['value'] === null ? '—' : $num($k['value'], $k['money']) }}
+                        / {{ $k['target'] === null ? '—' : $num($k['target'], $k['money']) }}</td>
                     <td class="mono {{ ($k['variance'] ?? 0) < 0 ? 'txt-bad' : '' }}">
-                        {{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $num($k['variance']) }}
+                        {{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $num($k['variance'], $k['money']) }}
                         @if ($k['variance_pct'] !== null)<span class="sub">({{ $k['variance_pct'] }}٪)</span>@endif
                     </td>
-                    <td><span class="bdg {{ $healthTone[$k['health']] ?? '' }}">{{ $H[$k['health']] }}</span></td>
+                    <td><span class="bdg {{ $healthTone[$k['health']] ?? '' }}">{{ $k['health_label'] }}</span></td>
                     <td>
                         @if ($canRemediate)
                             <form method="POST" action="{{ route('remediation.store') }}">@csrf

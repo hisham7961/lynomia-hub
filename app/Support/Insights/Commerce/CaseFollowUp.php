@@ -45,7 +45,7 @@ abstract class CaseFollowUp implements ActionProposal
 
     public static function of(CaseWatch $w): self
     {
-        return $w->followUp();
+        return $w instanceof StockWatch ? new StockFollowUp() : new CustomerFollowUp();
     }
 
     public function propose(string $companyId): void
@@ -58,11 +58,17 @@ abstract class CaseFollowUp implements ActionProposal
 
             return;
         }
-        $draft = $this->draft($companyId, array_keys($new));
+        $draft = $this->draft($companyId, $this->about($companyId, array_keys($new)));
         if ($draft === null) return;
         $state = array_column($new, 'episode');
         sort($state);
         ProposalService::proposeAction($kind, $companyId, implode(',', $state), $draft, $draft['title'], $this->source());
+    }
+
+    /** ما يُعدّ في نصّ المهمّة: الجديدُ من التنبيهات، ولمن يطوي ما زاد في سطرٍ كلُّ ما وراءه @param list<string> $new @return list<string> */
+    protected function about(string $companyId, array $new): array
+    {
+        return $new;
     }
 
     /** المفتوحُ الذي لم يُحسم @return array<string, array{episode: string, since: string}> */
@@ -120,7 +126,13 @@ abstract class CaseFollowUp implements ActionProposal
 
     public function mayDecide(?User $u, string $companyId): bool
     {
-        return $u !== null && hub_can($u, 'tasks', 'a') && ! hub_needs_approval($u, 'tasks', 'a') && MirrorAudience::companies($this->watch()->domain(), $u, [$companyId]) !== [];
+        return $u !== null && hub_can($u, 'tasks', 'a') && ! hub_needs_approval($u, 'tasks', 'a') && $this->reads($u, $companyId);
+    }
+
+    /** أيقرأ أرقامَ هذه الحالات في هذه الشركة الآن؟ */
+    protected function reads(User $u, string $companyId): bool
+    {
+        return MirrorAudience::companies($this->watch()->domain(), $u, [$companyId]) !== [];
     }
 
     /**
@@ -131,7 +143,7 @@ abstract class CaseFollowUp implements ActionProposal
      */
     public function state(User $u, string $companyId): array
     {
-        if (MirrorAudience::companies($this->watch()->domain(), $u, [$companyId]) === []) return ['task' => null, 'taken' => false, 'proposal' => null, 'can_decide' => false, 'draft' => null];
+        if (! $this->reads($u, $companyId)) return ['task' => null, 'taken' => false, 'proposal' => null, 'can_decide' => false, 'draft' => null];
         $t = $this->task($companyId);
         $seen = $t !== null && hub_scope(Task::query(), 'tasks', $u)->whereKey($t->id)->exists();
         $open = $t !== null && ! hub_is_closed($t->status);

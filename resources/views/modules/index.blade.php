@@ -208,6 +208,7 @@
                             @else
                                 @include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'table'])
                             @endif
+                            @if (isset($ruled[$row->id]) && $f['key'] === 'status')<span class="bdg {{ $ruled[$row->id]['tone'] }}" title="{{ $ruled[$row->id]['why'] }}">{{ $ruled[$row->id]['label'] }}</span>@endif
                             @if ($module === 'fin' && $f['key'] === 'state')
                                 {{-- (الجولة 1 · F18) «متأخرة فعلاً» تُحسب من الاستحقاق والمدفوع لا من الحالة
                                      المكتوبة — فحالة «متأخرة» لا يكتبها أحدٌ آلياً ويخفيها فلترُ الحالة --}}

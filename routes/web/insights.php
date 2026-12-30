@@ -32,6 +32,19 @@ use Illuminate\Support\Facades\Route;
     Route::get('innovation', [\App\Http\Controllers\Web\InnovationController::class, 'index'])->name('innovation');
     Route::post('ideas/{id}/promote', [\App\Http\Controllers\Web\InnovationController::class, 'promote'])->name('ideas.promote');
 
+    // ── الخطة الاستراتيجية، وأوراقُ جدوى الأفكار ── الحارسُ `PlanAccess`
+    Route::controller(\App\Http\Controllers\Web\StrategyController::class)->prefix('strategy')->name('strategy.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+        Route::get('{id}', 'show')->whereUuid('id')->name('show');
+        Route::post('{id}', 'act')->whereUuid('id')->middleware('throttle:60,1')->name('act');
+        Route::get('{id}/edit', 'edit')->whereUuid('id')->name('edit');
+        Route::get('{id}/difference', 'difference')->whereUuid('id')->name('difference');
+        Route::get('{id}/review/{rid}', 'review')->whereUuid(['id', 'rid'])->name('review');
+    });
+    Route::post('opportunities/{id}', [\App\Http\Controllers\Web\OpportunityController::class, 'act'])->whereUuid('id')->middleware('throttle:60,1')->name('opportunities.act');
+    Route::post('opportunity-weights', [\App\Http\Controllers\Web\OpportunityController::class, 'weights'])->name('opportunities.weights');
+
     // ── مركز السياسات والإقرارات (والمعرفة الإلزامية) ──
     Route::get('policies', [\App\Http\Controllers\Web\PolicyController::class, 'index'])->name('policies.board');
     Route::post('{module}/{id}/announce', [\App\Http\Controllers\Web\PolicyController::class, 'announce'])

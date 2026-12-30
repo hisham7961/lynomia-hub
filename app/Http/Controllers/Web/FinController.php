@@ -54,7 +54,7 @@ class FinController extends Controller
     protected function reverse(Request $r, FinDocument $doc)
     {
         $d = $r->validate(FinPayment::reverseRules(), FinPayment::reverseMessages(),
-            ['amount' => 'مبلغ العكس', 'reason' => 'سبب العكس']);
+            ['amount' => 'مبلغ العكس', 'reason' => 'سبب العكس', 'bankId' => 'الحساب البنكي']);
         $amount = FinPayment::reverse(auth()->user(), $doc, $d);
 
         return back()->with('ok', '↩︎ عُكست الدفعة (' . \App\Support\Finance\Currency::format($amount, $doc->currency) . ') وأُعيد اشتقاق الحالة — المدفوع الآن '

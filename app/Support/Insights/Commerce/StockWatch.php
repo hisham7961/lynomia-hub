@@ -29,11 +29,6 @@ final class StockWatch extends CaseWatch
         return 'stock';
     }
 
-    public function followUp(): CaseFollowUp
-    {
-        return new StockFollowUp();
-    }
-
     protected function linked(string $companyId): bool
     {
         return MirrorScope::areaForCompany('stock', $companyId)->isNotEmpty();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Ai\Kpi\KpiInsights;
+use App\Support\Insights\KpiCentre;
 use Illuminate\Http\Request;
 
 /**
@@ -15,6 +16,7 @@ class KpiInsightController extends Controller
     protected function gate(): void
     {
         abort_unless(hub_monitor_group('opsAnalytics'), 403, 'باني المؤشرات للمالكين ومن يحمل صلاحية المتابعة');
+        abort_unless(KpiCentre::seesOrg(), 422, 'التحليل يُكتب مرة واحدة للمنشأة كلها، ونطاقك بعضها. اطلبه ممن يراها كلها.');
     }
 
     public function refresh()

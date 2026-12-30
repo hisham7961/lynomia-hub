@@ -115,6 +115,7 @@ class ModuleController extends Controller
             'stations' => $trash ? [] : $this->stations($r, $def, $class, $statusOptions),
             'apMap' => $module === 'approvals' && ! $trash ? $this->approvalLines($rows->items()) : null,
             'filters' => $filters, 'sortKey' => $sortKey, 'sortDir' => $dir,
+            'ruled' => $trash ? [] : \App\Support\Insights\Duties\Rulings::of($module, $rows->items(), auth()->user()),
             'views' => $views, 'activeView' => $activeView,
             'allFields' => hub_visible_fields(auth()->user(), $module, $def),
             'face' => Face::current($module, $r->query('shape')),

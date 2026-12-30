@@ -53,7 +53,7 @@ class MobileOperationsController extends MobileWorkflowController
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
             'outlook'      => \App\Support\Insights\Planning\Outlook::companies($u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
-        ] + MobileCommerceController::access($u);
+        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u);
     }
 
     private function gate(Request $r, string $section): ?Response
@@ -176,7 +176,7 @@ class MobileOperationsController extends MobileWorkflowController
             'items' => array_map(fn ($k) => [
                 'id' => $k['id'], 'name' => $k['name'], 'value' => $k['value'], 'shown' => $k['shown'],
                 'target' => $k['target'], 'target_shown' => $k['target_shown'], 'good' => $k['good'],
-                'health' => $k['health'], 'health_label' => self::healthLabel($k['health']),
+                'health' => $k['health'], 'health_label' => $k['health_label'] . ($k['why'] !== null && $k['health'] === 'nodata' ? ' — ' . $k['why'] : ''),
                 'explain' => $k['explain'], 'owner' => $k['owner'], 'variance_pct' => $k['variance_pct'],
                 'trend' => array_map(fn ($p) => ['at' => self::iso($p['at']), 'value' => (float) $p['value']], $k['trend']['series']),
             ], $rows),
@@ -424,11 +424,6 @@ class MobileOperationsController extends MobileWorkflowController
             ])->values()->all(),
             'runs' => (int) $f->runs, 'last_run_at' => self::iso($f->last_run_at),
         ];
-    }
-
-    private static function healthLabel(string $h): string
-    {
-        return KpiCentre::HEALTH[$h] ?? $h;
     }
 
     /** وجهةُ العنصر `{module,id}` من رابطه الداخليّ `/m/{module}/{id}` — وما سواه بلا وجهةٍ أصيلة */

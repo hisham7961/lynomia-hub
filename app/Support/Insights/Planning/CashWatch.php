@@ -42,7 +42,7 @@ final class CashWatch extends CaseWatch
         return 'banks';
     }
 
-    public function followUp(): CaseFollowUp
+    protected function followUp(): CaseFollowUp
     {
         return new CashFollowUp($this->known);
     }

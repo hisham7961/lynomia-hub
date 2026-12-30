@@ -41,11 +41,20 @@ class HubBackup extends Command
         'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
+        // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
+        'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds',
+        // الخطةُ الاستراتيجية ومراجعاتُها، وأوراقُ جدوى الفرص
+        'strategic_plans', 'strategic_plan_versions', 'strategic_points', 'strategic_goals', 'strategic_measures', 'strategic_initiatives',
+        'strategic_initiative_projects', 'strategic_reviews', 'opportunity_papers', 'opportunity_links',
+        // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
+        'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم
         // إدراجُه خاماً وإلا استُعيدت المحطاتُ بلا تاريخِ من جلس عليها ومتى أُخلي.
         'stations', 'station_assignments',
+        // المصابُ منها محجوبٌ به، فلا يُفتح بعد استعادةٍ على خادمٍ بلا فاحص
+        'file_scans',
         'inbox_documents', 'metric_points', 'audit_chain', 'signal_states', 'change_orders', 'screenshots',
         // (الطور ٤ · WP-4.1) نتائجُ الأمن: حالةُ حَوكمةٍ لا تليمتري — أعمارُ المشكلات
         // (first_seen/resolved) وإقراراتُها لا تُعاد تعبئتُها من الفحوص، فتُنسخ خاماً.

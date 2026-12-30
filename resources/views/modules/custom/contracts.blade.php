@@ -67,3 +67,4 @@
         </div>
     @endif
 </section>
+@include('compliance._contract')

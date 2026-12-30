@@ -68,7 +68,10 @@ final class Health
         'books-watch' => ['رصد الدفاتر اليوميّ', 1440, 26 * 60, 50 * 60],
         'outlook-watch' => ['رصد النقد القادم وموازنة المصروف اليوميّ', 1440, 26 * 60, 50 * 60],
         'commerce-watch' => ['رصد نفاد الأصناف وتوقّف العملاء اليوميّ', 1440, 26 * 60, 50 * 60],
+        'compliance-watch' => ['رصد الالتزامات والمخاطر وخطط الاستمرارية اليوميّ', 1440, 26 * 60, 50 * 60],
         'workforce'  => ['عمل الموظفين الرقميين (كل دقيقة)', 1, 15, 60],
+        'plan-watch' => ['متابعة مراجعات الخطط اليوميّة', 1440, 26 * 60, 50 * 60],
+        'scan-files' => ['فحص الملفات المحفوظة (كل ليلة)', 1440, 26 * 60, 50 * 60],
         'automation' => ['الأتمتة اليومية', 1440, 26 * 60, 50 * 60],
         'backup'     => ['النسخ الاحتياطي اليومي', 1440, 26 * 60, 50 * 60],
         'metrics'    => ['لقطة المقاييس اليومية', 1440, 26 * 60, 50 * 60],
@@ -121,6 +124,7 @@ final class Health
             'integrations' => self::integrations(), 'errors' => self::errors(), 'security' => self::security(),
             'system' => self::system(),
         ];
+        if (($files = self::files()) !== null) $c['files'] = $files;
 
         return self::wrap($c);
     }
@@ -134,7 +138,7 @@ final class Health
         return [
             'تسجيل الدخول والجلسات' => ['db', 'cache', 'security'],
             'الوحدات (قراءة/كتابة) وAPI' => ['db', 'cache', 'migrations', 'config'],
-            'المرفقات والملفات وPDF' => ['db', 'storage'],
+            'المرفقات والملفات وPDF' => ['db', 'storage', ...(\App\Support\Security\Scanning\FileScans::on() ? ['files'] : [])],
             'التنبيهات وتلجرام والبريد' => ['scheduler', 'outbox', 'integrations'],
             'الويبهوك الصادر (n8n وغيره)' => ['scheduler', 'webhooks'],
             'التوقيع الإلكتروني' => ['db', 'storage', 'outbox'],
@@ -422,6 +426,19 @@ final class Health
                  'chain_ok' => true, 'chain_state' => 'ok']);
         } catch (\Throwable $e) {
             return self::c(self::UNKNOWN, 'الأمن', 'تعذّر الفحص', []);
+        }
+    }
+
+    /** فاحصُ الملفات. بلا فاحصٍ موصول لا مكوّنَ يُقال إنه سليمٌ أو معطّل: يقول ذلك مركزُ الأمن */
+    protected static function files(): ?array
+    {
+        try {
+            $s = \App\Support\Security\Scanning\FileScans::standing();
+
+            return $s === null ? null : self::c(! $s['answers'] ? self::UNAVAILABLE : ($s['old'] || $s['hides'] ? self::DEGRADED : self::HEALTHY),
+                'فاحص الملفات', \App\Support\Security\Scanning\FileScans::says($s), $s);
+        } catch (\Throwable $e) {
+            return self::c(self::UNKNOWN, 'فاحص الملفات', 'تعذّر الفحص', []);
         }
     }
 

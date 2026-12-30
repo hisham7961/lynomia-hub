@@ -42,7 +42,7 @@ class TechDebtCeilingTest extends TestCase
      * إعادةُ هيكلةٍ عرضيّةٌ لا تُخلَط بدفعةِ تحصين (البند #30 في السجلّ)،
      * **لكنّ نموَّه يُمنَع من اليوم**.
      */
-    private const HELPERS_LINES = 6033;
+    private const HELPERS_LINES = 5945;
 
     /**
      * **سقفُ `::first()` بلا ترتيب** — قِيس ٦٢ موضعاً مشبوهاً على v2.585.0.

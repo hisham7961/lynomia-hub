@@ -107,12 +107,14 @@ return [
             'col' => 'salary',
             'label' => 'الراتب الأساسي',
             'type' => 'num',
+            'money' => true,
         ],
         [
             'key' => 'allow',
             'col' => 'allow',
             'label' => 'البدلات',
             'type' => 'num',
+            'money' => true,
         ],
         [
             'key' => 'iqama',

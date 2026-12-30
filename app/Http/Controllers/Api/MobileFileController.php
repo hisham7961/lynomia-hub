@@ -182,6 +182,8 @@ class MobileFileController extends V1Controller
                 return Api::error(Api::VALIDATION_FAILED, 422, 'الرفعة غير مكتملةٍ أو غير موجودة');
             }
 
+            \App\Support\Security\Scanning\FileScans::atTheDoor($file, 'file');
+
             // حقنُ الملفّ المجمَّع كـ`file` وإسقاطُ خبيئة الملفات المحوَّلة — نظيرُ
             // `ResolveChunkedUploads` حرفاً، كي يراه الجوهرُ المشترك ملفاً مرفوعاً عاديّاً
             $r->files->set('file', $file);

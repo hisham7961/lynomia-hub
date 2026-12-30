@@ -33,11 +33,6 @@ final class CustomerWatch extends CaseWatch
         return 'fin';
     }
 
-    public function followUp(): CaseFollowUp
-    {
-        return new CustomerFollowUp();
-    }
-
     protected function linked(string $companyId): bool
     {
         return self::mirrored($companyId);

@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Support\Collaboration\NotificationLink;
 use App\Support\Insights\Commerce\CustomerFollowUp;
 use App\Support\Insights\Commerce\StockFollowUp;
+use App\Support\Insights\Duties\DutyFollowUp;
+use App\Support\Insights\Duties\PlanFollowUp;
 use App\Support\Insights\Planning\CashFollowUp;
 use App\Support\Insights\Sales\SalesFollowUp;
 
@@ -30,6 +32,7 @@ final class AskFigures
                     'sales' => SalesFollowUp::mayDecide($u, (string) ($screen['params']['company'] ?? '')),
                     'stock' => (new StockFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
                     'customers' => (new CustomerFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
+                    'compliance' => (($screen['params']['tab'] ?? '') === 'plans' ? new PlanFollowUp() : new DutyFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
                     'outlook' => (new CashFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
                     default => false,
                 }, 'items' => []];

@@ -35,7 +35,7 @@ class Totp
     public static function verifyOnce(string $secret, string $input, string $scope): bool
     {
         if (! self::verify($secret, $input)) return false;
-        $key = 'totp:used:' . sha1($scope . '|' . preg_replace('/\D/', '', $input));
+        $key = 'totp:used:' . sha1($scope . '|' . self::digits($input));
 
         return \Illuminate\Support\Facades\Cache::add($key, 1, 95);
     }
@@ -47,12 +47,18 @@ class Totp
         // مغلقٌ لا مفتوح.
         if (self::base32Decode($secret) === '') return false;
 
-        $input = preg_replace('/\D/', '', $input);
+        $input = self::digits($input);
         if (strlen($input) !== 6) return false;
         foreach ([-1, 0, 1] as $w) {
             if (hash_equals(self::code($secret, time() + $w * 30), $input)) return true;
         }
         return false;
+    }
+
+    /** الرمزُ كما كُتب، بأرقام أيِّ لوحة مفاتيح */
+    private static function digits(string $typed): string
+    {
+        return (string) preg_replace('/\D/', '', \App\Support\Platform\Digits::latin($typed));
     }
 
     /** رابط otpauth للإدخال في تطبيق المصادقة */

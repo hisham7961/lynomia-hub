@@ -32,6 +32,11 @@ class KeyResult extends Model
         'archived' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(fn (self $kr) => \App\Support\Insights\KrSource::guard($kr));
+    }
+
     public function objective(): BelongsTo
     {
         return $this->belongsTo(Objective::class, 'objective_id');

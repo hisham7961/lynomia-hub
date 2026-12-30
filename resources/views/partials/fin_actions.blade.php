@@ -51,13 +51,16 @@
                 <span class="sub">ملاحظة</span>
                 <input class="inp" name="payNote" maxlength="500" placeholder="اختياري">
             </label>
-            @if ($finBanks->isNotEmpty())
+            {{-- «بلا حساب» قيمةٌ صريحة لا فراغ: الفراغُ عند المحرّك حسابُ المستند. وحسابٌ لا يراه القارئُ (أو حقلُه محجوبٌ عنه) يُسمّى ولا يُكشف --}}
+            @php ['own' => $finOwn, 'unlisted' => $finAsDoc] = \App\Support\Finance\FinPayment::documentBank(auth()->user(), $row, $finBanks->keys()->map(fn ($k) => (string) $k)->all()); @endphp
+            @if ($finBanks->isNotEmpty() || $finAsDoc)
                 <label>
                     <span class="sub">الحساب البنكي / الصندوق</span>
                     <select class="inp" name="bankId">
-                        <option value="">— بلا حساب —</option>
+                        @if ($finAsDoc)<option value="" selected>— الحساب المسجل على المستند —</option>@endif
+                        <option value="{{ \App\Support\Finance\FinPayment::NO_BANK }}" @selected(! $finAsDoc && $finOwn === null)>— بلا حساب —</option>
                         @foreach ($finBanks as $bid => $bname)
-                            <option value="{{ $bid }}" @selected($row->bank_id === $bid)>{{ $bname }}</option>
+                            <option value="{{ $bid }}" @selected($finOwn === (string) $bid)>{{ $bname }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -67,6 +70,8 @@
 @endif
 {{-- (الجولة 1 · F15) عكسُ دفعة: خطأُ الإدخال لم يعد طريقاً بلا عودة — بسببٍ إلزاميٍّ يُوثَّق --}}
 @if (! $finDead && $finPaid > 0 && hub_can(auth()->user(), 'fin', 'e'))
+    {{-- دُفع من أكثرَ من حساب؟ يختار الإنسانُ أيُّها يُعكَس، ولا مبلغَ مقترَحاً: المدفوعُ كلُّه ليس من واحدٍ منها --}}
+    @php $finMany = count(\App\Support\Finance\FinPayment::bankNets($row)) > 1; $finChoices = $finMany ? \App\Support\Finance\FinPayment::reverseChoices(auth()->user(), $row) : []; @endphp
     <details class="wq-more"><summary>عكس دفعة</summary>
         <p class="wq-nil">يعيد المبلغَ ويشتقّ الحالة من جديد ويحرّك رصيدَ البنك عكسياً ويولّد قيداً معاكساً، والسببُ يُقيَّد في سجل التدقيق.</p>
         <form method="POST" action="{{ route('fin.act', $row->id) }}" hx-boost="false" class="wq-invite"
@@ -76,9 +81,19 @@
             <input type="hidden" name="do" value="reverse">
             <label>
                 <span class="sub">مبلغ العكس{{ $finHideP ? '' : ' (حتى ' . number_format($finPaid, 3) . ')' }}</span>
-                <input class="inp mono" type="number" step="any" min="0.001" @unless ($finHideP) max="{{ $finPaid }}" value="{{ $finPaid }}" @endunless
+                <input class="inp mono" type="number" step="any" min="0.001" @unless ($finHideP) max="{{ $finPaid }}" @unless ($finMany) value="{{ $finPaid }}" @endunless @endunless
                        name="amount" required>
             </label>
+            @if ($finMany)
+            <label>
+                <span class="sub">من أيِّ حساب؟ (دُفع هذا المستند من أكثر من حساب)</span>
+                <select class="inp" name="bankId" required>
+                    <option value="">— اختر الحساب —</option>
+                    @foreach ($finChoices as $cv => $cl)<option value="{{ $cv }}">{{ $cl }}</option>@endforeach
+                </select>
+                @unless ($finChoices)<small>الحساباتُ التي دُفع منها خارج نطاقك، فاطلب العكس ممّن يملكها.</small>@endunless
+            </label>
+            @endif
             <label>
                 <span class="sub">سبب العكس (إلزامي)</span>
                 <input class="inp" name="reason" maxlength="500" required placeholder="مثال: خطأ إدخال — 2,50.00 سُجّلت 250.00">

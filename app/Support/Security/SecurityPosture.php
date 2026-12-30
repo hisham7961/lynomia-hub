@@ -2,10 +2,12 @@
 
 namespace App\Support\Security;
 
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Ops\Health;
 use App\Support\Platform\Audit;
+use App\Support\Security\Scanning\FileScans;
 
 /**
  * وضعية الأمان — **ما المكسور الآن ومن يصلحه**، لا كم مستخدماً وكم مقفلاً.
@@ -21,14 +23,14 @@ class SecurityPosture
 {
     /** ترتيب الفحوص — الأسماء وحدها كي تُنفَّذ كلٌّ منها معزولةً عن أخواتها */
     protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged',
-                             'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
+                             'recoveryCodes', 'fileScanner', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
                              'vaultRotation', 'apiStale', 'shareOpen', 'auditChain', 'demoMode', 'ownerCount',
                              'defaultPassword', 'debugMode', 'backupFresh',   // v2.399
                              // (WP-9.4 · §7.13) مفتاحا الطوارئ المفصولان: كانا يُقرآن في
                              // ثلاثة مواضع (‏`Health`, `SecurityController`, `Integrations`)
                              // ولا يظهران في وضعيةِ الأمان — فرايةٌ رُفعت في حادثةٍ ونُسيت
                              // مرفوعةً لا تقولها الوضعيةُ ولا تفتح لها نتيجةً في السجل.
-                             'freezeExports', 'freezeTokens'];
+                             'freezeExports', 'freezeTokens', 'krSources'];
 
     /**
      * كل فحص: key · label · tone (ok|wn|bad) · why · n · fix · url
@@ -204,6 +206,35 @@ class SecurityPosture
             'من يملك إدارة المستخدمين أو الأسرار أو التصدير أو التدقيق — وكل مالك — يفتح النظام كله بحسابٍ واحد. كلمةُ مرورٍ وحدها لا تكفي هنا.',
             $n, $n ? "{$n} حساباً بصلاحيةٍ خطرة بلا تحقّقٍ بخطوتين — فعّله لهم من ملفاتهم قبل أي شيءٍ آخر." : '',
             route('users.index'));
+    }
+
+    /** أصحابُ الصلاحيات الخطرة ممّن فعّلوا التحقّقَ ولا رمزَ استردادٍ لهم: هاتفٌ يضيع يقفل البابَ على صاحبه */
+    protected static function recoveryCodes(): array
+    {
+        /** @var \Illuminate\Support\Collection<int, User> $held */
+        $held = User::query()->with('role')->where('status', '!=', 'موقوف')->whereIn('role_id', ApiTokens::privilegedRoleIds())->where('totp_enabled', true)->orderBy('id')->get();
+        $without = $held->filter(fn (User $u) => RecoveryCodes::left($u) === 0);
+        [$n, $owners] = [$without->count(), $without->filter(fn (User $u) => hub_is_owner($u))->count()];
+
+        return self::row('recovery_codes', 'رموز الاسترداد لأصحاب الصلاحيات الخطرة', $n ? 'wn' : 'ok',
+            'من فقد هاتفَه ولا رمزَ استردادٍ له لا يدخل حتى يُطفئ له غيرُه تحقّقَه. ومالكٌ وحيدٌ لا أحدَ يعلوه ليفعل.',
+            $n, $n ? "حساباتٌ بلا رموز: {$n}" . ($owners ? "، منها حساباتُ مالك: {$owners}" : '') . '. يُصدرها كلُّ واحدٍ من ملفّه الشخصيّ.' : '',
+            route('users.index', ['twofa' => 'on']));
+    }
+
+    /** بلا فاحصٍ يُقال إن الملفات لا تُفحص، ولا يُدّعى غيرُه */
+    protected static function fileScanner(): array
+    {
+        $s = FileScans::standing();
+        $fix = match (true) {
+            $s === null => 'لا تُفحص الملفات اليوم. ثبّت ClamAV على الخادم واكتب عنوانه في الإعدادات.',
+            ! $s['answers'], $s['old'], $s['hides'] => 'الفاحص ' . FileScans::says($s) . '.',
+            default => '',
+        };
+
+        return self::row('file_scanner', 'فحص الملفات المرفوعة', $s === null ? 'wn' : (! $s['answers'] ? 'bad' : ($fix !== '' ? 'wn' : 'ok')),
+            'ملف مرفوع قد يحمل برنامجاً خبيثاً يفتحه زميل. منع الامتدادات التنفيذية لا يكشف ما في داخل مستند.',
+            $s === null || $fix !== '' ? 1 : 0, $fix, route('settings.edit'), $s === null ? 'غير موصول' : null);
     }
 
     protected static function twofaCoverage(): array
@@ -489,6 +520,27 @@ class SecurityPosture
         return self::row('backup_fresh', 'حداثةُ النسخة الاحتياطية', $tone,
             'نسخةٌ يوميةٌ حيّة هي كلُّ ما يفصل بين عطلٍ في القرص وفقدِ المنشأة — وتحتفظ محلياً فقط؛ انسخها خارج الخادم (كتيّب التشغيل).',
             $tone === 'ok' ? 0 : 1, $fix, route('ops.index'), $value);
+    }
+
+    /**
+     * نتائجُ رئيسيةٌ تُقاس آليّاً من مصدرٍ لا يراه كاتبُها. منذ v2.635.3 لا يربطها إلا من يراه، وما رُبط قبلها
+     * باقٍ يُحدَّث كلَّ ليلة: يُعرض هنا ليُقرَّر، ولا يُوقَف وحدَه. والأسماءُ لمن يرى النتائج، والعددُ لغيره.
+     */
+    protected static function krSources(): array
+    {
+        if (! Schema::hasTable('key_results') || ! Schema::hasColumn('key_results', 'source')) return [];
+        $rows = \App\Support\Insights\KrSource::unseenByAuthor();
+        $n = $rows->count();
+        $u = auth()->user();
+        $mine = $n && $u && hub_can($u, 'krs', 'v')
+            ? hub_scope(\App\Models\KeyResult::query(), 'krs', $u)->whereKey($rows->pluck('id')->all())->orderBy('title')->orderBy('id')->limit(5)->pluck('title')->all()
+            : [];
+
+        return self::row('kr_source', 'نتائج رئيسية تقيس ما لا يراه كاتبها', $n ? 'wn' : 'ok',
+            'قيمة النتيجة الآلية تُعرض لكل من يرى النتيجة. فمن ربطها بوحدة أو حقل ليس في صلاحيته يقرأ فيها ما حُجب عنه.',
+            $n, $n ? "عددها {$n}" . ($mine ? ': «' . implode('»، «', $mine) . '»' . ($n > count($mine) ? ' وغيرها' : '') : '')
+                . '. أبقِ ما أردت إعلانه، وحوّل الباقي إلى مصدر «يدوي».' : '',
+            route('m.index', 'krs'));
     }
 
     protected static function row(string $key, string $label, string $tone, string $why,

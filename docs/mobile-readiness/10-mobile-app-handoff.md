@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (١٧٩ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (١٩٨ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -191,6 +191,12 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/books/lines` | `mobile.ops.books.lines` | مُصادَقة |
 | operations | `GET ops/books/receipts` | `mobile.ops.books.receipts` | مُصادَقة |
 | operations | `GET ops/books/statement/{kind}` | `mobile.ops.books.statement` | مُصادَقة |
+| operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
+| operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
+| operations | `POST ops/compliance/{module}/{id}/evidence` | `mobile.ops.compliance.evidence` | مُصادَقة |
+| operations | `GET ops/continuity` | `mobile.ops.continuity` | مُصادَقة |
+| operations | `GET ops/continuity/{id}` | `mobile.ops.continuity.show` | مُصادَقة |
+| operations | `POST ops/continuity/{id}/exercises` | `mobile.ops.continuity.exercise` | مُصادَقة |
 | operations | `GET ops/customers` | `mobile.ops.customers` | مُصادَقة |
 | operations | `POST ops/customers/followup` | `mobile.ops.customers.followup` | مُصادَقة |
 | operations | `POST ops/customers/followup/reject` | `mobile.ops.customers.followup_reject` | مُصادَقة |
@@ -202,6 +208,10 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/kpis` | `mobile.ops.kpis` | مُصادَقة |
 | operations | `GET ops/options/{ref}` | `mobile.ops.options` | مُصادَقة |
 | operations | `GET ops/overview` | `mobile.ops.overview` | مُصادَقة |
+| operations | `GET ops/plans` | `mobile.ops.plans.index` | مُصادَقة |
+| operations | `GET ops/plans/{id}` | `mobile.ops.plans.show` | مُصادَقة |
+| operations | `POST ops/plans/{id}/reviews` | `mobile.ops.plans.take` | مُصادَقة |
+| operations | `GET ops/plans/{id}/reviews/{rid}` | `mobile.ops.plans.review` | مُصادَقة |
 | operations | `GET ops/sales` | `mobile.ops.sales` | مُصادَقة |
 | operations | `GET ops/sales/evidence` | `mobile.ops.sales.evidence` | مُصادَقة |
 | operations | `POST ops/sales/followup` | `mobile.ops.sales.followup` | مُصادَقة |
@@ -214,6 +224,15 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/stock/followup/reject` | `mobile.ops.stock.followup_reject` | مُصادَقة |
 | operations | `GET ops/stock/item` | `mobile.ops.stock.item` | مُصادَقة |
 | operations | `GET ops/team` | `mobile.ops.team` | مُصادَقة |
+| operations | `GET ops/workforce` | `mobile.ops.workforce` | مُصادَقة |
+| operations | `POST ops/workforce/holds` | `mobile.ops.workforce.hold` | مُصادَقة |
+| operations | `POST ops/workforce/holds/{hold}/lift` | `mobile.ops.workforce.lift` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/accept` | `mobile.ops.workforce.accept` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/return` | `mobile.ops.workforce.return` | مُصادَقة |
+| operations | `GET ops/workforce/tasks/{task}` | `mobile.ops.workforce.task` | مُصادَقة |
+| operations | `GET ops/workforce/{deployment}` | `mobile.ops.workforce.show` | مُصادَقة |
+| operations | `POST ops/{what}/followup` | `mobile.ops.duties.followup` | مُصادَقة |
+| operations | `POST ops/{what}/followup/reject` | `mobile.ops.duties.followup_reject` | مُصادَقة |
 | portal | `GET portal/conversations` | `mobile.portal.conversations.index` | مُصادَقة |
 | portal | `GET portal/conversations/{id}` | `mobile.portal.conversations.show` | مُصادَقة |
 | portal | `GET portal/documents` | `mobile.portal.documents.index` | مُصادَقة |

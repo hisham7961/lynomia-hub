@@ -69,7 +69,8 @@ class MobileFinanceActionsController extends MobileWorkflowController
      * بلا أثرٍ ولا تصعيد: بوّابةُ الفعل نفسُها (`FinPayment::authorize`: `fin:e` ⇒ ٤٠٣، النطاق ⇒ ٤٠٤)،
      * و`can_pay` بشرطَي النموذج (لا ملغى/مسودة `hub.fin.dead` ⇒ `dead_state`، والمتبقّي > 0 ⇒ `settled`)،
      * والبنوكُ لمن يرى `banks:v` بنطاقه مرتّبةً بالاسم (سقفُ ٥٠ كالويب). حرّاسُ البنك الثلاثة تبقى
-     * عند الفعل. المتبقّي نصٌّ عشريّ، وnull إن حُجب الإجماليُّ أو المدفوعُ عن الدور.
+     * عند الفعل. و`no_bank_id` ما يُرسَل لـ«بلا حساب»، و`document_bank_unlisted` أنّ تركَ الاختيار يعني
+     * حساباً على المستند لا يظهر في القائمة. المتبقّي نصٌّ عشريّ، وnull إن حُجب الإجماليُّ أو المدفوعُ عن الدور.
      */
     public function payOptions(Request $r, string $id): Response
     {
@@ -94,9 +95,7 @@ class MobileFinanceActionsController extends MobileWorkflowController
                     'currency' => $showBankCur && filled($b->currency) ? (string) $b->currency : null,
                 ])->values()->all()
             : [];
-        $bankIds = array_column($banks, 'id');
-        $default = $doc->bank_id && hub_field_mode($u, 'fin', 'bankId') !== 'hide'
-            && in_array((string) $doc->bank_id, $bankIds, true) ? (string) $doc->bank_id : null;
+        ['own' => $default, 'unlisted' => $unlisted] = FinPayment::documentBank($u, $doc, array_column($banks, 'id'));
 
         return $this->ok([
             'id' => (string) $doc->id,
@@ -106,6 +105,8 @@ class MobileFinanceActionsController extends MobileWorkflowController
             'currency' => $this->field('fin', 'currency', $doc->currency ?: setting('app.currency', 'د.ك')),
             'banks' => $banks,
             'default_bank_id' => $default,
+            'document_bank_unlisted' => $unlisted,
+            'no_bank_id' => FinPayment::NO_BANK,
             'step_up_purpose' => self::STEPUP_PAY,
         ]);
     }

@@ -127,6 +127,16 @@
   };
   Hub.transfer = XF;
 
+  /* ردُّ التحقّق: نصُّه الأوّل، وهل كلُّ ما فيه على حقول الملفات (`files.0` هو `files[]`) */
+  function fileRefusal(xhr, f) {
+    var errs;
+    try { errs = JSON.parse(xhr.responseText).errors; } catch (e) { return null; }
+    var keys = errs ? Object.keys(errs) : [];
+    if (!keys.length) return null;
+    var files = [].map.call(f.querySelectorAll('input[type=file]'), function (i) { return i.name.replace(/\[.*$/, ''); });
+    return { text: [].concat(errs[keys[0]])[0], ofFile: keys.every(function (k) { return files.indexOf(k.split('.')[0]) > -1; }) };
+  }
+
   /* حدودُ هذا الخادم: [سقفُ النظام, عتبةُ التقطيع, سقفُ الإعداد] بالكيلوبايت */
   function upLimits() {
     var m = document.querySelector('meta[name="hub-upload"]');
@@ -322,6 +332,10 @@
         return;
       }
       if (xhr.status === 413) { Hub.toast('الملف أكبر من سقف الخادم — راجع «أقصى حجم للملف المرفوع»', 1); return; }
+      /* ما رُفض فيه الملفُّ نفسُه، أو رُفع مقطَّعاً، لا يُعاد إرسالُه عادياً: الكبيرُ يردّه سقفُ PHP فيضيع السببُ،
+         والمرفوضُ يُرسَل مرّتين. فيُقال سببُه هنا والنموذجُ كما هو */
+      var said = xhr.status === 422 ? fileRefusal(xhr, f) : null;
+      if (said && (big.length || said.ofFile)) { Hub.toast(said.text, 1); return; }
       /* خطأُ تحقّقٍ أو غيره: أعد الإرسال عادياً كي تظهر الرسائل في مكانها */
       f.setAttribute('data-noxhr', '1');
       f.submit();
