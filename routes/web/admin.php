@@ -118,6 +118,11 @@ use Illuminate\Support\Facades\Route;
     // (WP-9.4 · §7.10) كلُّ نقرةٍ تطرق خادماً خارجياً — خنقٌ كي لا يصير الزرُّ مسبارَ منافذ
     Route::post('admin/integrations/odoo/{id}/test', [\App\Http\Controllers\Web\OdooConnectionController::class, 'test'])->name('integrations.odoo.test')->middleware('throttle:10,1');
     Route::delete('admin/integrations/odoo/{id}', [\App\Http\Controllers\Web\OdooConnectionController::class, 'destroy'])->name('integrations.odoo.destroy');
+    // استيرادُ المبيعات: شركاتُ كلِّ حسابٍ وربطُها وتفعيلُها. وما يطرق خادماً خارجيّاً مخنوق
+    Route::post('admin/integrations/odoo/feature', [\App\Http\Controllers\Web\OdooSourceController::class, 'feature'])->name('integrations.odoo.feature');
+    Route::post('admin/integrations/odoo/companies/{id}/map', [\App\Http\Controllers\Web\OdooSourceController::class, 'map'])->name('integrations.odoo.map');
+    Route::post('admin/integrations/odoo/{id}/discover', [\App\Http\Controllers\Web\OdooSourceController::class, 'discover'])->name('integrations.odoo.discover')->middleware('throttle:10,1');
+    Route::post('admin/integrations/odoo/{id}/sync', [\App\Http\Controllers\Web\OdooSourceController::class, 'sync'])->name('integrations.odoo.sync')->middleware('throttle:6,1');
     Route::get('admin/webhooks', [WebhookController::class, 'index'])->name('webhooks.index');
     Route::post('admin/webhooks', [WebhookController::class, 'store'])->name('webhooks.store');
     Route::post('admin/webhooks/{id}/toggle', [WebhookController::class, 'toggle'])->name('webhooks.toggle');

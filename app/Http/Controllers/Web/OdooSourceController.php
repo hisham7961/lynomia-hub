@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\Company;
+use App\Models\Mirror\OdooCompany;
+use App\Models\OdooConnection;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Sources\MirrorScope;
+use App\Support\Sources\Odoo\MirrorSync;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+/**
+ * **استيرادُ المبيعات إلى Hub** — قسمُه في شاشة خوادم أودو: شركاتُ كلِّ حسابٍ في أودو، وربطُها بشركات Hub،
+ * وتفعيلُ القدرة لكلِّ شركةٍ بسبب، والاستيرادُ الآن. للمالك وحده كسائر الشاشة.
+ */
+class OdooSourceController extends Controller
+{
+    /** أقصى زمنٍ يُنتظر في الشاشة. وما بقي تُكمله المهمّةُ المجدولة من موضعه */
+    private const NOW_SECONDS = 20;
+
+    private function gate(): void
+    {
+        abort_unless(hub_is_owner(), 403, 'مصادرُ المبيعات للمالكين فقط');
+    }
+
+    public function discover(string $id): RedirectResponse
+    {
+        $this->gate();
+        $c = OdooConnection::findOrFail($id);
+        if (! $c->active) return $this->back()->withErrors(['sources' => 'الاتصالُ «' . $c->name . '» معطّل — فعّله أولاً']);
+        $r = MirrorSync::discover($c);
+        if ($r['status'] !== 'done') return $this->back()->withErrors(['sources' => '«' . $c->name . '» — ' . $r['error']]);
+        $n = OdooCompany::query()->where('connection_id', $c->id)->whereNull('removed_at')->count();
+        hub_audit('اكتشاف شركات أودو', 'settings', null, $c->name, ['after' => ['companies' => $n]]);
+
+        return $this->back()->with('ok', 'في «' . $c->name . '» ' . $n . ' شركة — اربط كلَّ واحدةٍ بشركتها في Hub');
+    }
+
+    public function map(Request $r, string $id): RedirectResponse
+    {
+        $this->gate();
+        $s = OdooCompany::query()->whereIn('connection_id', OdooConnection::query()->select('id'))->findOrFail($id);
+        $to = hub_str($r->input('company_id')) ?: null;
+        $hub = $to === null ? null : Company::query()->find($to);
+        if ($to !== null && ! $hub) return $this->back()->withErrors(['sources' => 'اختر شركةً من القائمة']);
+        if ($to !== null && $s->removed_at !== null) return $this->back()->withErrors(['sources' => 'لم تعد «' . $s->name . '» ظاهرةً في أودو — أعد الاكتشاف']);
+
+        $was = $s->company_id;
+        if ($was === $to) return $this->back();
+        $s->forceFill(['company_id' => $to, 'mapped_by' => $to ? $r->user()->id : null, 'mapped_at' => $to ? now() : null])->save();
+        hub_audit('ربط شركة أودو', 'companies', $to ?? $was, $s->name, ['before' => ['company_id' => $was], 'after' => ['company_id' => $to]]);
+
+        return $this->back()->with('ok', $hub ? 'رُبطت «' . $s->name . '» بشركة «' . $hub->name_ar . '»' : 'أُلغي ربطُ «' . $s->name . '» — خرجت من الأرقام');
+    }
+
+    public function feature(Request $r): RedirectResponse
+    {
+        $this->gate();
+        $d = $r->validate(['company_id' => ['required', 'string', 'max:36'], 'enabled' => ['required', 'boolean'], 'reason' => ['required', 'string', 'max:300']],
+            [], ['company_id' => 'الشركة', 'enabled' => 'الحالة', 'reason' => 'السبب']);
+        $hub = Company::query()->findOrFail($d['company_id']);
+        $on = (bool) $d['enabled'];
+        if ($on && ! OdooCompany::query()->where('company_id', $hub->id)->whereNull('removed_at')->exists()) {
+            return $this->back()->withErrors(['sources' => 'اربط بشركة «' . $hub->name_ar . '» شركةً من أودو أولاً']);
+        }
+        if (trim($d['reason']) === '') return $this->back()->withErrors(['sources' => 'اكتب سببَ القرار']);
+        CompanyFeatures::set($r->user(), MirrorScope::FEATURE, $hub->id, $on, $d['reason']);
+
+        return $this->back()->with('ok', $on ? 'فُعّل استيرادُ مبيعات «' . $hub->name_ar . '» — يبدأ مع التشغيلة القادمة أو بزرّ «استورد الآن»'
+            : 'أُوقف استيرادُ مبيعات «' . $hub->name_ar . '» وعرضُها، وبقي ما استُورد محفوظاً');
+    }
+
+    public function sync(string $id): RedirectResponse
+    {
+        $this->gate();
+        $c = OdooConnection::findOrFail($id);
+        $r = MirrorSync::run($c, self::NOW_SECONDS);
+        hub_audit('استيراد أودو الآن', 'settings', null, $c->name, ['after' => ['status' => $r['status'], 'read' => array_sum(array_column($r['entities'], 'read'))]]);
+
+        return match ($r['status']) {
+            'done' => $this->back()->with('ok', 'اكتمل استيرادُ «' . $c->name . '»'),
+            'partial' => $this->back()->with('ok', 'استُورد جزءٌ من «' . $c->name . '» وتُكمله المهمّةُ المجدولة من موضعه'),
+            'off' => $this->back()->withErrors(['sources' => 'لا شركةَ مربوطةً مفعَّلةً في «' . $c->name . '»، أو الاتصالُ معطّل']),
+            default => $this->back()->withErrors(['sources' => '«' . $c->name . '» — ' . $r['error']]),
+        };
+    }
+
+    private function back(): RedirectResponse
+    {
+        return redirect()->to(route('integrations.odoo') . '#sources');
+    }
+}

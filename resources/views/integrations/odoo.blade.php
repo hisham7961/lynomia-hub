@@ -63,6 +63,8 @@
     @endforelse
 </section>
 
+@include('partials.odoo_sources')
+
 <div class="tc-pair">
     {{-- ═ الاتصال الافتراضي — إدارته هنا لا في شاشةٍ أخرى ═ --}}
     <section class="tc-form" id="dflt">

@@ -48,7 +48,7 @@ final class MirrorSync
 
     private function __construct(private readonly OdooConnection $conn, int $seconds, private readonly bool $allowRemoval)
     {
-        $this->reader = new OdooReader($conn);
+        $this->reader = new OdooReader($conn, min(30, max(10, $seconds)));
         $this->mapper = new MirrorMapper();
         $this->deadline = microtime(true) + $seconds;
     }
@@ -86,21 +86,33 @@ final class MirrorSync
         });
     }
 
-    /**
-     * تبدّل خادمُ الاتصال أو قاعدتُه: المعرّفاتُ نفسُها صارت لسجلاتٍ أخرى. تخرج الصفوفُ القديمة من الأرقام،
-     * ويُلغى ربطُ الشركات، ويبدأ الاستيرادُ من أوّله.
-     */
-    public static function forgetSource(string $connectionId): void
+    public static function hasData(string $connectionId): bool
     {
-        DB::transaction(function () use ($connectionId) {
-            $gone = ['removed_at' => now(), 'updated_at' => now()];
-            foreach (ReadModels::FIGURES as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $connectionId)->whereNull('removed_at')->update($gone);
-            // والأسماءُ تُمحى: ليست أثراً لرقم، وبقاؤها يُلبس عميلَ الخادم الجديد اسمَ القديم
-            foreach (['products', 'partners'] as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $connectionId)->delete();
-            OdooCompany::query()->where('connection_id', $connectionId)->update($gone + ['company_id' => null, 'mapped_by' => null, 'mapped_at' => null]);
-            OdooSyncCursor::query()->where('connection_id', $connectionId)->delete();
-            OdooSyncReject::query()->where('connection_id', $connectionId)->delete();
-        });
+        return OdooCompany::query()->where('connection_id', $connectionId)->exists();
+    }
+
+    /**
+     * يحفظ اتصالاً تبدّل خادمُه أو قاعدتُه: المعرّفاتُ نفسُها صارت لسجلاتٍ أخرى. تخرج الصفوفُ القديمة من الأرقام،
+     * ويُلغى ربطُ الشركات، ويبدأ الاستيرادُ من أوّله. وتحت القفل، كي لا تكتب تشغيلةٌ جاريةٌ من الخادم القديم بعده.
+     *
+     * @return bool false = تشغيلةٌ جارية، ولم يُحفظ شيء
+     */
+    public static function moveSource(OdooConnection $c): bool
+    {
+        return self::locked($c, 60, function () use ($c) {
+            DB::transaction(function () use ($c) {
+                $c->save();
+                $gone = ['removed_at' => now(), 'updated_at' => now()];
+                foreach (ReadModels::FIGURES as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
+                // والأسماءُ تُمحى: ليست أثراً لرقم، وبقاؤها يُلبس عميلَ الخادم الجديد اسمَ القديم
+                foreach (['products', 'partners'] as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->delete();
+                OdooCompany::query()->where('connection_id', $c->id)->update($gone + ['company_id' => null, 'mapped_by' => null, 'mapped_at' => null]);
+                OdooSyncCursor::query()->where('connection_id', $c->id)->delete();
+                OdooSyncReject::query()->where('connection_id', $c->id)->delete();
+            });
+
+            return ['status' => 'done', 'error' => null, 'entities' => []];
+        })['status'] === 'done';
     }
 
     private static function locked(OdooConnection $c, int $seconds, callable $work): array

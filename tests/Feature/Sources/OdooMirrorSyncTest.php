@@ -386,6 +386,20 @@ class OdooMirrorSyncTest extends TestCase
         $this->artisan('hub:odoo-sync', ['--connection' => $a->id])->assertFailed();
     }
 
+    public function test_the_account_that_waited_longest_goes_first(): void
+    {
+        $conns = [$this->odooHost(self::A), $this->odooHost(self::B)];
+        foreach ($conns as $c) $this->openOdoo($c);
+        foreach ([0, 1] as $ran) {
+            OdooSyncRun::query()->delete();
+            MirrorSync::run($conns[$ran], 30);
+            $this->travel(5)->minutes();
+            $this->odooCalls = [];
+            $this->artisan('hub:odoo-sync')->assertSuccessful();
+            $this->assertSame([self::B, self::A][$ran], $this->odooCalls[0]['host'], 'من لم يُشغَّل قطّ تأخّر');
+        }
+    }
+
     public function test_a_company_that_appears_later_is_unknown_until_its_history_is_read(): void
     {
         $a = $this->odooHost(self::A);
@@ -409,7 +423,16 @@ class OdooMirrorSyncTest extends TestCase
         $this->odooOrder(self::A, 2, '2026-03-01 10:00:00', '1');
         $this->openOdoo($a);
         MirrorSync::run($a, 30);
-        MirrorSync::forgetSource($a->id);
+        $lock = Cache::lock('odoo-sync:' . $a->id, 60);
+        $lock->get();
+        $edit = ['name' => 'ن', 'url' => $a->url, 'db' => 'other', 'username' => $a->username];
+        $this->actingAs($this->owner)->put(route('integrations.odoo.update', $a->id), $edit)->assertSessionHasErrors('conn');
+        $this->assertSame('d', $a->fresh()->db, 'تبدّلت القاعدةُ والتشغيلةُ القديمةُ تكتب');
+        $lock->release();
+        $this->put(route('integrations.odoo.update', $a->id), ['db' => 'd', 'url' => $a->url . '/'] + $edit)->assertSessionHasNoErrors();
+        $this->assertSame(2, OdooSalesOrder::whereNull('removed_at')->count(), 'شرطةٌ مائلةٌ ليست خادماً آخر');
+        $this->put(route('integrations.odoo.update', $a->id), $edit)->assertSessionHasNoErrors();
+        $a->refresh();
         $this->assertSame(0, OdooSalesOrder::whereNull('removed_at')->count());
         $this->assertNull(OdooCompany::sole()->company_id);
         $this->assertFalse(MirrorSync::wanted($a->fresh()));

@@ -37,8 +37,10 @@ class HubOdooSync extends Command
 
         // الأقدمُ تشغيلاً أولاً: حسابٌ كبيرٌ في أوّل استيراده لا يحجب بقيّةَ الحسابات
         $last = OdooSyncRun::query()->selectRaw('connection_id, max(started_at) as at')->groupBy('connection_id')->pluck('at', 'connection_id');
-        $conns = OdooConnection::query()->where('active', true)->when($only !== '', fn ($q) => $q->whereKey($only))->orderBy('id')->get()
-            ->filter(fn (OdooConnection $c) => MirrorSync::wanted($c))->sortBy(fn (OdooConnection $c) => (string) ($last[$c->id] ?? ''))->values();
+        $all = OdooConnection::query()->where('active', true);
+        if ($only !== '') $all->whereKey($only);
+        $conns = $all->get()->filter(fn (OdooConnection $c) => MirrorSync::wanted($c))
+            ->sortBy(fn (OdooConnection $c) => ($last[$c->id] ?? '0') . '|' . $c->id)->values();
         if ($conns->isEmpty()) {
             $this->line($only !== '' ? 'لا استيراد: الاتصالُ غيرُ موجودٍ أو معطّل، أو لا شركةَ مربوطةً مفعَّلةً فيه.' : 'لا استيراد: لا شركةَ مربوطةً مفعَّلةً في أيِّ حساب.');
             if ($only === '') Health::beat('odoo-sync', $this->ms($t0), 'ok', 'لا شركةَ مفعَّلة');
