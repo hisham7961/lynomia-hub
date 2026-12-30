@@ -37,6 +37,17 @@ abstract class CaseFollowUp implements ActionProposal
     /** صنفُ المعالجة في `Remediation::KINDS` */
     abstract protected function remedy(): string;
 
+    /** الرصدُ الذي يقترحه */
+    protected function source(): string
+    {
+        return 'commerce-watch';
+    }
+
+    public static function of(CaseWatch $w): self
+    {
+        return $w->followUp();
+    }
+
     public function propose(string $companyId): void
     {
         $kind = $this->watch()->kind();
@@ -51,7 +62,7 @@ abstract class CaseFollowUp implements ActionProposal
         if ($draft === null) return;
         $state = array_column($new, 'episode');
         sort($state);
-        ProposalService::proposeAction($kind, $companyId, implode(',', $state), $draft, $draft['title'], 'commerce-watch');
+        ProposalService::proposeAction($kind, $companyId, implode(',', $state), $draft, $draft['title'], $this->source());
     }
 
     /** المفتوحُ الذي لم يُحسم @return array<string, array{episode: string, since: string}> */

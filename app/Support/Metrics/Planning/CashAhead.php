@@ -116,7 +116,7 @@ final class CashAhead
         $known = Commitments::between($b->companyId, $b->currency, $first, $last);
         [$items, $same] = $this->notInBooks($known['items'], $out);
 
-        $floor = PlanningCashFloor::query()->where('company_id', $b->companyId)->first();
+        $floor = PlanningCashFloor::query()->where('company_id', $b->companyId)->orderBy('id')->first();
         $fits = $floor !== null && $floor->currency === $b->currency;
         $gaps = $known['gaps'];
         if ($floor !== null && ! $fits) $gaps[] = "الحدُّ مكتوبٌ بعملة {$floor->currency} والدفترُ بغيرها، فالقياسُ على الصفر. أعد كتابتَه.";

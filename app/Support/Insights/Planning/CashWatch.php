@@ -2,7 +2,6 @@
 
 namespace App\Support\Insights\Planning;
 
-use App\Models\PlanningCashFloor;
 use App\Support\Insights\Commerce\CaseFollowUp;
 use App\Support\Insights\Commerce\CaseWatch;
 use App\Support\Metrics\Books\Books;
@@ -62,7 +61,7 @@ final class CashWatch extends CaseWatch
 
             return ['raise' => [], 'hold' => $hold, 'still' => $hold];
         }
-        $limit = PlanningCashFloor::query()->where('company_id', $companyId)->exists() ? 'الحدِّ الذي كتبه المالك' : 'الصفر';
+        $limit = $r['floor'] === null ? 'الصفر' : 'الحدِّ الذي كتبه المالك';
         $name = CashFollowUp::named($companyId);
 
         return ['raise' => [self::CASE => ['title' => "يُتوقع أن ينزل نقدُ {$name} عن {$limit} في الأسبوع {$below['week']}", 'subject' => $name, 'fields' => ['balance'],

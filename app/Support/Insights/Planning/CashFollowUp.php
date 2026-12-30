@@ -7,7 +7,7 @@ use App\Support\Insights\Commerce\CaseFollowUp;
 use App\Support\Insights\Commerce\CaseWatch;
 use App\Support\Metrics\Planning\CashAhead;
 
-/** مهمّةُ تدبير نقدٍ يضيق: بلا مبلغ، وما يُفحص من أرقام الشاشة نفسِها */
+/** مهمّةُ تدبير نقدٍ يضيق. نصُّها لا يقول إن النقدَ يضيق ولا متى: قد تُسند إلى من حُجب عنه رصيدُ البنوك، والسببُ في الشاشة لمن يفتحها */
 final class CashFollowUp extends CaseFollowUp
 {
     public function watch(): CaseWatch
@@ -20,13 +20,18 @@ final class CashFollowUp extends CaseFollowUp
         return 'cash';
     }
 
+    protected function source(): string
+    {
+        return 'outlook-watch';
+    }
+
     protected function words(string $companyId, array $cases): ?array
     {
         $r = CashAhead::forCompany($companyId)->run();
         $below = $r['expected']['below'] ?? null;
 
-        return $below === null ? null : ['title' => 'تدبير نقد ' . self::company($companyId) . ' قبل ' . $below['day'],
-            'body' => "يُتوقع أن ينزل النقدُ عن الحدّ يومَ {$below['day']}.\n\nممّا يُفحص: ما على العملاء ولم يُسدَّد، وما يمكن تأجيلُه من فواتير المورّدين قبل ذلك اليوم، والتزاماتٌ تتجدّد قبله. والأرقامُ في الشاشة لمن يملك رؤيتَها."];
+        return $below === null ? null : ['title' => 'مراجعة تحصيل ' . self::company($companyId) . ' ودفعاتها القادمة',
+            'body' => "ممّا يُفحص: ما على العملاء ولم يُسدَّد، وما يمكن تأجيلُه من فواتير المورّدين، والتزاماتٌ تتجدّد قريباً. والسببُ والأرقامُ في الشاشة لمن يملك رؤيتَها."];
     }
 
     protected function seen(User $u, string $companyId): array

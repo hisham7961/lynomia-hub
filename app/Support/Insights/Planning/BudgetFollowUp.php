@@ -7,7 +7,7 @@ use App\Support\Insights\Commerce\CaseFollowUp;
 use App\Support\Insights\Commerce\CaseWatch;
 use App\Support\Metrics\Planning\Basis;
 
-/** مهمّةُ مراجعةِ مصروفٍ يتجاوز موازنتَه */
+/** مهمّةُ مراجعةِ مصروفٍ يتجاوز موازنتَه. ونصُّها لا يقول إنه تجاوزها: قد تُسند إلى من لا يرى الموازنة */
 final class BudgetFollowUp extends CaseFollowUp
 {
     public function watch(): CaseWatch
@@ -20,10 +20,15 @@ final class BudgetFollowUp extends CaseFollowUp
         return 'budget';
     }
 
+    protected function source(): string
+    {
+        return 'outlook-watch';
+    }
+
     protected function words(string $companyId, array $cases): array
     {
         return ['title' => 'مراجعة مصروف ' . self::company($companyId) . ' مقابل موازنة السنة',
-            'body' => "المصروفُ تجاوز موازنةَ السنة أو يُتوقع أن يتجاوزها.\n\nممّا يُفحص: أيُّ حسابات المصروف زاد (قائمةُ الدخل في «دفاتر الشركة»)، وأيُّها يتكرّر، وهل تغيّر ما بُنيت عليه الموازنةُ فتُكتب لها نسخةٌ جديدة."];
+            'body' => "ممّا يُفحص: أيُّ حسابات المصروف زاد (قائمةُ الدخل في «دفاتر الشركة»)، وأيُّها يتكرّر، وهل تغيّر ما بُنيت عليه الموازنةُ فتُكتب لها نسخةٌ جديدة. والأرقامُ في الشاشة لمن يملك رؤيتَها."];
     }
 
     /** بلا راصدٍ لا يُفتح: التجاوزُ حكمُه هو */

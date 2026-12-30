@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class Commitments
 {
-    /** الوحدةُ وحقلُ مبلغها: من حُجب عنه واحدٌ منها لا يرى النقدَ القادم، فالفرقُ يكشفه */
-    public const RIGHTS = ['payroll' => ['total', 'مسيّرات الرواتب'], 'subs' => ['amount', 'الاشتراكات'], 'recur' => ['amount', 'المصروفات المتكررة'], 'obligations' => ['amount', 'التزامات العقود']];
+    /** الوحدةُ وحقلا مبلغِها واسمِها: من حُجب عنه واحدٌ منها لا يرى النقدَ القادم. فالفرقُ يكشف المبلغَ، وقائمةُ الالتزامات تكشف الاسم */
+    public const RIGHTS = ['payroll' => ['total', 'name', 'مسيّرات الرواتب'], 'subs' => ['amount', 'service', 'الاشتراكات'], 'recur' => ['amount', 'name', 'المصروفات المتكررة'], 'obligations' => ['amount', 'title', 'التزامات العقود']];
 
     private const CYCLES = ['شهري' => 1, 'ربع سنوي' => 3, 'نصف سنوي' => 6, 'سنوي' => 12];
 
@@ -47,7 +47,7 @@ final class Commitments
     public static function missingRights(?User $u): array
     {
         $no = [];
-        foreach (self::RIGHTS as $m => [$field, $name]) if ($u === null || ! hub_can($u, $m, 'v') || hub_field_mode($u, $m, $field) === 'hide') $no[] = $name;
+        foreach (self::RIGHTS as $m => [$amount, $called, $name]) if ($u === null || ! hub_can($u, $m, 'v') || hub_field_mode($u, $m, $amount) === 'hide' || hub_field_mode($u, $m, $called) === 'hide') $no[] = $name;
 
         return $no;
     }
@@ -156,8 +156,8 @@ final class Commitments
         }
         if ($blank > 0) $this->gaps[] = 'التزاماتُ عقودٍ بلا مبلغٍ أو بلا موعد (' . $blank . ')، فلم تُحسب.';
         $bare = DB::table('contracts as c')->where('c.company_id', $this->companyId)->whereNull('c.deleted_at')->where('c.status', 'ساري')->where('c.type', '<>', 'عقد عميل')->where('c.value', '>', 0)
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('contract_obligations as o')->whereColumn('o.contract_id', 'c.id')->whereNull('o.deleted_at'))->count();
-        if ($bare > 0) $this->gaps[] = 'عقودٌ ساريةٌ لها قيمةٌ ولا التزاماتَ مسجّلةً بمواعيدها (' . $bare . ')، فلم تُحسب.';
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('contract_obligations as o')->whereColumn('o.contract_id', 'c.id')->whereNull('o.deleted_at'))->exists();
+        if ($bare) $this->gaps[] = 'من العقود الساريةِ ما له قيمةٌ ولم تُسجَّل دفعاتُه بمواعيدها، فلم تُحسب.';   // بلا عددٍ: العقودُ وحدةٌ لها حقُّها
     }
 
     private function add(string $kind, string $module, string $id, string $name, string $day, mixed $amount, ?string $currency, bool $repeated = false): void

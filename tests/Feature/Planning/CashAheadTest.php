@@ -177,6 +177,13 @@ class CashAheadTest extends PlanningCase
             $this->assertStringNotContainsString('777123', $j = json_encode($r));
             $this->assertStringNotContainsString('654321', $j);
         }
+        // وحقلٌ مخفيٌّ من الوحدة كالوحدة كلِّها: المبلغُ يكشفه الفرق، والاسمُ تكشفه قائمةُ الالتزامات
+        foreach (['payroll' => ['total', 'name'], 'subs' => ['amount', 'service'], 'recur' => ['amount', 'name'], 'obligations' => ['amount', 'title']] as $module => $fields) {
+            foreach ($fields as $field) {
+                $r = CashAhead::for($this->reader([$this->co->id], $can, ['field_rules' => [$module => [$field => 'hide']]]), $this->co->id)->run();
+                $this->assertSame([Unavailable::NOT_PERMITTED, []], [$r['state'], $r['items']], "{$module}.{$field}");
+            }
+        }
         $other = $this->company('شركة باء');
         $this->assertSame(Unavailable::NO_BOOKS, CashAhead::for($this->planner($other), $this->co->id)->run()['state']);
     }

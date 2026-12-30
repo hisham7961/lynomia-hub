@@ -83,7 +83,7 @@ abstract class CaseWatch
             if ($told['outcome'] !== 'updated') $raised++;
             $open[$key] = true;
         }
-        $follow = $this->followUp();
+        $follow = CaseFollowUp::of($this);
         $follow->recovered($companyId, $c['still']);
         $follow->propose($companyId);
 

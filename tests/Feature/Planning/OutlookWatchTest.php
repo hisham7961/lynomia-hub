@@ -57,7 +57,8 @@ class OutlookWatchTest extends PlanningCase
         $go($sees)->assertRedirect();
         $go($sees)->assertRedirect();
         $this->assertSame(1, Task::count());
-        $this->assertDoesNotMatchRegularExpression('/\d{3}\.\d{3}/', Task::first()->title . Task::first()->notes);
+        $t = Task::firstOrFail();
+        $this->assertDoesNotMatchRegularExpression('/\d{3}\.\d{3}|\d{4}-\d{2}|ينزل|الحد|يضيق/u', json_encode($t->getAttributes()['title'] . $t->description . $t->notes, JSON_UNESCAPED_UNICODE), 'من تُسند إليه قد لا يرى رصيدَ البنوك');
 
         $this->floor('100');
         $w->check($this->co->id);
@@ -79,6 +80,16 @@ class OutlookWatchTest extends PlanningCase
         $this->assertSame('resolved', $this->alerts('cash_ahead')[0]->status);
     }
 
+    /** حدٌّ بعملةٍ غير عملة الدفتر لا يُقاس عليه، فلا يُقال إن النقدَ نزل عنه */
+    public function test_a_floor_in_another_currency_is_not_the_line_that_was_crossed(): void
+    {
+        $this->story('5000');
+        PlanningCashFloor::create(['company_id' => $this->co->id, 'amount' => '100', 'currency' => 'USD', 'set_by' => $this->owner->id]);
+        $this->bill('2026-09-01', '2026-09-15', '900000', null, 501, true);
+        (new CashWatch())->check($this->co->id);
+        $this->assertStringContainsString('عن الصفر', $this->alerts('cash_ahead')[0]->title);
+    }
+
     public function test_an_expense_budget_is_alerted_when_it_will_be_passed_by_the_threshold(): void
     {
         $this->story('5000');   // 100 في الشهر، فالسنةُ 1200
@@ -97,6 +108,8 @@ class OutlookWatchTest extends PlanningCase
         $b = $plan('90');   // 1200 على 1080: 11%
         $w->check($this->co->id);
         $this->assertStringContainsString('يُتوقع أن يتجاوز', $this->alerts('budget_ahead')[0]->title);
+        $this->actingAs($this->owner)->get($this->alerts('budget_ahead')[0]->link ?? route('companyoutlook.index', ['company' => $this->co->id, 'basis' => Basis::EXPENSE]))->assertOk()
+            ->assertSee('نتجاوز الموازنة، حتى في أدنى المدى')->assertSee('لا يزيد المصروفُ على')->assertDontSee('لنبلغ الموازنة');
         $b->delete();
         $b = $plan('60');   // ما صُرف 800 على 720
         $w->check($this->co->id);

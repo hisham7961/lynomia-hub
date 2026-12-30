@@ -98,7 +98,7 @@ final class BudgetPlan
 
     public static function find(string $companyId, string $basis, string $year): ?Budget
     {
-        return Budget::query()->where('basis_key', self::key($companyId, $basis, $year))->first();
+        return Budget::where('basis_key', self::key($companyId, $basis, $year))->orderBy('id')->first();
     }
 
     private static function key(string $companyId, string $basis, string $year): string
