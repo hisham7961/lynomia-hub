@@ -69,6 +69,7 @@ class ChangeOrderController extends Controller
         // حزامُ المستندِ الثنائيّ (N-14) — نظيرُ ما يلبسه بابُ عرضِ الأسعار
         $belt = hub_doc_belt('changeorders');
         $co = hub_scope(ChangeOrder::query(), 'changeorders')->findOrFail($id);
+        \App\Support\Access\RecordReads::saw('changeorders', (string) $co->id, 'print');
         $html = \App\Support\Documents\ChangeOrderDoc::html($co);
         $bin = \App\Support\Documents\DocRenderer::pdf($html, 'أمر تغيير ' . $co->doc_no);
         if ($bin === null) {

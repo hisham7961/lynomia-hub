@@ -31,6 +31,7 @@ class PurchaseController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'purchases', 'v'), 403);
         $p = hub_scope(Purchase::query(), 'purchases')->findOrFail($id);
+        \App\Support\Access\RecordReads::saw('purchases', (string) $p->id, 'print');
 
         // إثراء البنود بحساب الكراتين (تعبئة المنتجات) بعزل شركة المستند —
         // فيعرف المُستلِم كم كرتونة يتوقّع من كل صنف

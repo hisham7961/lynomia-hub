@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Support\Collaboration\HeldMessage;
+use App\Support\Collaboration\QuietHours;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -12,6 +14,8 @@ use Illuminate\Support\Facades\Mail;
  * عامل تسليم الرسائل الصادرة — يُفرغ صف outbox فعلياً:
  *  tg   → تلجرام عبر Bot API (التوكن من الإعداد notify.tg_token)
  *  mail → بريد عبر إعدادات Laravel (MAIL_* في .env)
+ *
+ *  push → دفعٌ أُجّل إلى نهاية الهدوء (`QuietHours`) يُفرَج عنه عبر PushService
  *
  * الوجهة: target في الرسالة، وإلا تُستنتج من تفضيلات المستخدم
  * (notify_prefs.tg / بريده)، وإلا قناة الشركة العامة notify.tg_chat.
@@ -41,11 +45,20 @@ class HubOutbox extends Command
         // **الحسّاسُ زمنياً أولاً** (v2.399): رمزُ التوقيع صالحٌ عشرَ دقائق وكان يقف خلف
         // ستّين تقريراً في طابور FIFO يُصرَف كل خمس دقائق بخمسين. ثم الأقدمُ فالأقدم.
         // والمؤجَّلُ للإعادة (next_at) لا يُلتقط قبل موعده.
+        // وساعاتُ الهدوء تؤجّل ما يرسله النظامُ من نفسه إلى نهايتها: يبقى في الصفّ مختوماً بموعده
+        $holds = $only === '' && hub_has_col('outbox', 'held_until') ? QuietHours::until() : null;
+        if ($holds !== null) {
+            OutboxMessage::query()->waiting()->where('state', 'queued')->where(fn ($q) => $q->whereNull('held_until')->orWhere('held_until', '!=', $holds))->update(['held_until' => $holds]);
+        }
+
         $batch = OutboxMessage::where('state', 'queued')
-            ->whereIn('channel', ['tg', 'mail'])
+            ->whereIn('channel', ['tg', 'mail', 'push'])
             ->when($only !== '', fn ($q) => $q->where('id', $only))
+            ->when($holds !== null, fn ($q) => $q->where(fn ($w) => $w->whereNull('held_until')->orWhere('held_until', '<=', now())))
             ->when($retryCols, fn ($q) => $q->where(fn ($w) => $w->whereNull('next_at')->orWhere('next_at', '<=', now())))
             ->orderByRaw("CASE WHEN kind IN ('sign_otp', 'otp', 'password_reset', 'test') THEN 0 ELSE 1 END")
+            // والحرجُ قبل ما تراكم في الهدوء: سقفُ الدفعة لا يؤخّره خلف ليلةٍ كاملة
+            ->when(hub_has_col('outbox', 'urgent'), fn ($q) => $q->orderByDesc('urgent'))
             ->orderBy('created_at')->orderBy('id')
             ->limit($only !== '' ? 1 : (int) $this->option('limit'))
             ->get();
@@ -58,8 +71,9 @@ class HubOutbox extends Command
             return self::SUCCESS;
         }
 
-        $sent = 0; $failed = 0;
+        $sent = 0; $failed = 0; $dropped = 0;
         foreach ($batch as $msg) {
+            if ($holds !== null && $msg->waits()) continue;   // صُفّ بعد الختم: ينتظر كغيره
             // sending أولاً حتى لا تُرسَل مرتين لو تداخل تشغيلان
             if (! OutboxMessage::where('id', $msg->id)->where('state', 'queued')
                     ->update(['state' => 'sending', 'claimed_at' => now()])) continue;
@@ -67,9 +81,18 @@ class HubOutbox extends Command
             $msg->forceFill(['state' => 'sending', 'claimed_at' => now()])->syncOriginal();
 
             try {
+                // ما أُجّل قد يزول سببُه قبل نهاية الهدوء، وما طلبه صاحبُه لا يسقط إلى القناة العامة
+                $moot = $msg->held_until !== null || $msg->isPersonal() ? HeldMessage::moot($msg) : null;
+                if ($moot === null && $msg->channel === 'push') $moot = HeldMessage::push($msg);
+                if ($moot !== null) {
+                    $msg->forceFill(['state' => 'skipped', 'error' => $moot])->save();
+                    $dropped++;
+                    continue;
+                }
                 match ($msg->channel) {
                     'tg'   => $this->telegram($msg),
                     'mail' => $this->mail($msg),
+                    'push' => null,
                 };
                 $msg->forceFill(['state' => 'sent', 'error' => null, 'delivered_at' => now()])->save();
                 $sent++;
@@ -95,7 +118,7 @@ class HubOutbox extends Command
             }
         }
 
-        $this->info("أُرسل: {$sent} · فشل: {$failed}" . ($failed ? ' — المؤقّتُ يُعاد آلياً، والنهائيُّ بـ --retry' : ''));
+        $this->info("أُرسل: {$sent} · فشل: {$failed}" . ($dropped ? " · زال سببُه فلم يُرسل: {$dropped}" : '') . ($failed ? ' — المؤقّتُ يُعاد آلياً، والنهائيُّ بـ --retry' : ''));
 
         if ($only !== '') return $failed ? self::FAILURE : self::SUCCESS;
 

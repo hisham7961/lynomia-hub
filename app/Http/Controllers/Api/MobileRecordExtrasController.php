@@ -6,10 +6,12 @@ use App\Http\Controllers\Api\Concerns\MobileEndpoint;
 use App\Models\Comment;
 use App\Models\DmMessage;
 use App\Models\RecordVersion;
+use App\Support\Access\RecordReads;
 use App\Support\Collaboration\CommentService;
 use App\Support\Mobile\MessageAttachment;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -78,6 +80,31 @@ class MobileRecordExtrasController extends V1Controller
             'versions' => $out,
             'restore' => ['action' => 'restore-version', 'path' => '/' . \App\Support\Mobile\MobileOpenApi::PREFIX
                 . '/' . $module . '/' . $row->id . '/actions/restore-version', 'needs' => ['version']],
+        ]);
+    }
+
+    /** `GET {module}/{id}/reads` — من قرأ السجل، لمن له رايةُ التدقيق والسجلُّ في نطاقه، ولوحدةٍ تُسجَّل قراءتُها (D-032) */
+    public function reads(Request $r, string $module, string $id): Response
+    {
+        $this->tagMobile($r);
+        [, $class] = $this->resolveApi($module, 'v');
+        $u = $r->user();
+        if (! hub_flag($u, 'audit')) return Api::error(Api::FORBIDDEN, 403, 'من قرأ السجل يراه من له صلاحيةُ سجل التدقيق');
+        $row = $this->findScoped($class, $module, $id, 'with');
+        $of = RecordReads::of($u, $module, (string) $row->id, max(1, min(100, (int) $r->query('limit', '30'))));
+        $at = fn (?string $t) => $t === null ? null : Carbon::parse($t)->toIso8601String();
+        $list = fn (array $map) => array_map(fn ($k) => ['key' => $k, 'label' => $map[$k]], array_keys($map));
+
+        return $this->okData([
+            'module' => $module,
+            'id' => (string) $row->id,
+            'tracked' => $of !== null && $of['until'] === null,
+            'since' => $at($of['since'] ?? null),
+            'until' => $at($of['until'] ?? null),
+            'keep_days' => $of['keep_days'] ?? null,
+            'more' => $of['more'] ?? false,
+            'reads' => array_map(fn (array $e) => ['by' => ['id' => $e['user_id'], 'name' => $e['name']], 'at' => $at($e['at']),
+                'doors' => $list($e['doors']), 'fields' => $list($e['fields'])], $of['rows'] ?? []),
         ]);
     }
 

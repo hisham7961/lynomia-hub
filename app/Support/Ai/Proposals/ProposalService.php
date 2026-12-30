@@ -49,6 +49,8 @@ final class ProposalService
         'duty_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لالتزامات ومخاطر', 'action' => \App\Support\Insights\Duties\DutyFollowUp::class],
         'continuity_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لخطط الاستمرارية', 'action' => \App\Support\Insights\Duties\PlanFollowUp::class],
         'contract_duties' => ['module' => 'contracts', 'field' => '', 'label' => 'التزامات مستخرجة من عقد', 'action' => \App\Support\Insights\Duties\ContractDuties::class, 'pick' => true],
+        'cash_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة النقد القادم', 'action' => \App\Support\Insights\Planning\CashFollowUp::class],
+        'budget_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة مصروف مقابل موازنته', 'action' => \App\Support\Insights\Planning\BudgetFollowUp::class],
         'workforce_followup' => ['module' => 'tasks', 'field' => '', 'label' => 'مهمة متابعة من موظف رقمي', 'action' => \App\Support\Ai\Workforce\FollowUp::class],
     ];
 

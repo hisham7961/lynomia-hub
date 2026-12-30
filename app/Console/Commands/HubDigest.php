@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\HubNotification;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Support\Collaboration\NotificationChannels;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -110,9 +111,9 @@ class HubDigest extends Command
         $owners = User::whereNull('deleted_at')->where('status', 'نشط')
             ->whereHas('role', fn ($q) => $q->where('is_owner', true))->get();
         foreach ($owners as $u) {
-            HubNotification::create(['user_id' => $u->id, 'kind' => 'digest',
+            $bell = HubNotification::create(['user_id' => $u->id, 'kind' => 'digest',
                 'text' => \Illuminate\Support\Str::limit($text, 590), 'read' => false, 'created_at' => now()]);
-            OutboxMessage::create(['user_id' => $u->id, 'kind' => 'digest', 'channel' => 'tg',
+            if (NotificationChannels::wants($u, 'digest', 'tg')) OutboxMessage::create(['user_id' => $u->id, 'kind' => 'digest', 'channel' => 'tg', 'notification_id' => $bell->id,
                 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790), 'state' => 'queued', 'created_at' => now()]);
         }
 

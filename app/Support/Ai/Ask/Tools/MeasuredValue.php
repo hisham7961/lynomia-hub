@@ -13,6 +13,7 @@ final readonly class MeasuredValue
     /**
      * @param  array{from:string, to:string}|null  $period  `null` = لحظيٌّ لا فترةَ له
      * @param  string|null  $asOf  مكتملٌ حتى — و`null` = حيٌّ من قاعدة Hub الآن
+     * @param  bool  $expected  متوقَّعٌ لم يحصل: تعريفُه أساسُه، ولا يُنشر في جوابٍ إلا بأنه متوقَّع
      */
     public function __construct(
         public string $label,
@@ -23,6 +24,7 @@ final readonly class MeasuredValue
         public string $definition,
         public ?array $period,
         public ?string $asOf,
+        public bool $expected = false,
     ) {
         if (preg_match('/^-?\d+(?:\.\d+)?$/', $value) !== 1) throw new \InvalidArgumentException("قيمةٌ مقيسةٌ ليست رقماً: {$label}");
         if (! in_array($unit, self::UNITS, true)) throw new \InvalidArgumentException("وحدةٌ غيرُ معروفة: {$unit}");
@@ -35,6 +37,6 @@ final readonly class MeasuredValue
     {
         return ['label' => $this->label, 'value' => $this->value, 'unit' => $this->unit, 'currency' => $this->currency,
             'source' => $this->source, 'definition' => $this->definition, 'period' => $this->period,
-            'as_of' => $this->asOf ?? 'الآن'];
+            'as_of' => $this->asOf ?? 'الآن'] + ($this->expected ? ['expected' => true] : []);
     }
 }

@@ -84,8 +84,8 @@ class StationController extends Controller
         // شركاتٍ لا يُسنِدُ مقعدَه لمستخدمٍ من شركةٍ أخرى (المحطةُ منطَّقةٌ بـscoped، والمُسنَدُ
         // يُنطَّق كذلك). مستخدمٌ بلا شركةٍ (نطاقٌ شامل) يمرّ.
         if (($cids = hub_company_ids()) !== null) {
-            $uco = array_map('strval', (array) ($user->companies ?? []));
-            if ($uco && ! array_intersect($uco, $cids)) {
+            $uco = \App\Support\Access\CompanyGrants::listed($user);
+            if ($uco !== null && ! array_intersect($uco, $cids)) {
                 throw ValidationException::withMessages(['user_id' => 'هذا المستخدمُ خارجَ نطاقِ شركاتك']);
             }
         }

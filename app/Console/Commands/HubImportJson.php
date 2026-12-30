@@ -102,7 +102,7 @@ class HubImportJson extends Command
                 $rows = (array) ($db[$key] ?? []);
                 if (! $rows) continue;
 
-                $map = collect($def['fields'])->pluck('col', 'key')->all();
+                $map = collect($def['fields'])->pluck('col', 'key')->all() + HubBackup::unlisted($key, $def['table']);
                 $hasDel = Schema::hasColumn($def['table'], 'deleted_at');
                 $chunk = [];
                 foreach ($rows as $row) {
@@ -126,6 +126,11 @@ class HubImportJson extends Command
                     }
                     if ($custom) $rec['custom'] = json_encode($custom, JSON_UNESCAPED_UNICODE);
                     $chunk[] = $rec;
+                }
+
+                if ($key === 'budgets') {
+                    [$chunk, $late] = \App\Support\Metrics\Planning\BudgetPlan::returning($chunk);
+                    foreach ($late as $name) $this->warn("⚠️ «{$name}» عادت إلى المحذوفات: كُتبت بعد هذه النسخة موازنةٌ أخرى لمؤشّرها وسنتها، وتبقى هي النافذة");
                 }
 
                 $total += $this->upsertUniform($def['table'], $chunk);

@@ -182,6 +182,7 @@ class AttachmentController extends Controller
 
         foreach ($packed as $a) $a->increment('downloads');
         self::auditClassifiedAccess($packed[0]);   // الحزمةُ وصولٌ للسجل المصنَّف كلِّه (v2.399)
+        \App\Support\Access\RecordReads::saw($module, $recordId, 'file');
         DB::table('download_log')->insert(collect($packed)->map(fn ($a) => [
             'attachment_id' => $a->id, 'user_id' => auth()->id(),
             'ip' => request()->ip(),

@@ -29,6 +29,7 @@ class QuoteController extends Controller
         abort_unless(hub_can(auth()->user(), 'quotes', 'v'), 403);
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
         $client = $q->client_id ? Client::find($q->client_id) : null;
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'print');
 
         // إثراء البنود بحساب الكراتين (تعبئة المنتجات) بعزل شركة المستند
         $items = \App\Support\Assets\Items::cartons(
@@ -61,6 +62,7 @@ class QuoteController extends Controller
         // العرضِ أعلاه كما هي — لا يُشترط `export` على طباعةِ عرضٍ لعميل.
         $belt = hub_doc_belt('quotes');
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'print');
 
         $html = \App\Support\Documents\Proposal::html($q);
         $bin = \App\Support\Documents\DocRenderer::pdf($html, 'عرض ' . $q->doc_no);
@@ -597,6 +599,7 @@ class QuoteController extends Controller
         abort_unless(hub_can(auth()->user(), 'quotes', 'v'), 403);
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
         $versions = $q->versions()->get(['version', 'snapshot', 'created_at']);
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'page');
 
         // النسخةُ المرجعُ: من ?v= أو الأسبق مباشرةً قبل الحاليّة
         $cur = (array) $q->getAttributes();

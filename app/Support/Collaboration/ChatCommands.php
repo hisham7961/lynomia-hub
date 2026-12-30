@@ -190,8 +190,8 @@ class ChatCommands
         // وسمُ الشركة لمنشورِ قناةِ الفريق فقط (نظيرُ CommentController@store) —
         // خيوطُ القنوات تُعزَل بالحاوية لا بهذا العمود.
         if ($module === 'feed' && hub_has_col('comments', 'company_id')
-            && ($cids = hub_company_ids($user)) !== null && $cids) {
-            $attrs['company_id'] = $cids[0];
+            && ($home = \App\Support\Access\CompanyGrants::home($user)) !== null) {
+            $attrs['company_id'] = $home;
         }
 
         return Comment::create($attrs);
@@ -251,7 +251,7 @@ class ChatCommands
         }
 
         // احتياطاً: نطاقُ الآمِرِ المقيَّدِ — كي لا يخلق مهمةً بلا شركةٍ فلا يراها بعد ثانية
-        if (empty($company) && ($cids = hub_company_ids($user)) !== null && $cids) $company = $cids[0];
+        if (empty($company)) $company = \App\Support\Access\CompanyGrants::home($user);
         if (empty($client)  && ($kids = hub_client_ids($user)) !== null && $kids)  $client  = $kids[0];
 
         $out = [];

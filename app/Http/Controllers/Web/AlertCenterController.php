@@ -73,31 +73,28 @@ class AlertCenterController extends Controller
         $ruleNames = DB::table('alert_rules')
             ->whereIn('id', $rows->getCollection()->pluck('rule_id')->filter()->unique()->values()->all() ?: ['-'])
             ->pluck('name', 'id');
+        $up = $rows->getCollection()->mapWithKeys(fn ($i) => [$i->id => (array) json_decode((string) ($i->escalated_to ?? ''), true)])->filter();
+        $names = \App\Models\User::withTrashed()->whereIn('id', $up->flatten()->unique()->values()->all())->pluck('name', 'id');
 
         return view('alerts.center', [
+            'escalated' => $up->map(fn (array $ids) => $names->only($ids)->values()->implode('، ')),
             'rows' => $rows, 'kpi' => $kpi, 'st' => $st, 'sev' => $sev,
             'ruleNames' => $ruleNames, 'isOwner' => hub_is_owner(),
         ]);
     }
 
     /** إقرارُ تنبيه: triggered → acknowledged — يوقف تكرارَ الإشعار والعدّادُ يستمرّ */
-    public function ack(string $id)
+    public function ack(Request $r, string $id)
     {
         $this->gate();
         abort_unless(Schema::hasTable('alert_instances'), 404);
 
-        $i = DB::table('alert_instances')->where('id', $id)->first();
-        abort_unless($i, 404);
-        if ($i->status !== 'triggered') {
-            return back()->with('ok', $i->status === 'resolved' ? 'التنبيهُ تعافى أصلاً — لا إقرارَ يلزم' : 'التنبيهُ مُقَرٌّ به أصلاً');
+        abort_unless(DB::table('alert_instances')->where('id', $id)->exists(), 404);
+        $done = AlertFindings::acknowledge($id, $r->user());
+        abort_if($done === 'denied', 403);
+        if ($done !== 'done') {
+            return back()->with('ok', $done === 'resolved' ? 'التنبيهُ تعافى أصلاً — لا إقرارَ يلزم' : 'التنبيهُ مُقَرٌّ به أصلاً');
         }
-
-        DB::table('alert_instances')->where('id', $id)->update([
-            'status' => 'acknowledged', 'acknowledged_by' => auth()->id(),
-            'acknowledged_at' => now(), 'updated_at' => now(),
-        ]);
-        // سجلُّ النشاط يقرؤه كلُّ الفريق بلا وحدة: وعنوانُ تنبيهِ شركةٍ قد يسمّي عميلاً أو صنفاً
-        hub_audit('إقرار تنبيه', null, null, $i->rule_id === null && $i->company_id !== null ? 'تنبيهٌ يخصّ شركةً واحدة' : mb_substr((string) $i->title, 0, 290));
 
         return back()->with('ok', '👁️ أُقرّ بالتنبيه — الجرسُ يصمت والعدّادُ يستمرّ حتى يزول الشرط');
     }
@@ -109,7 +106,7 @@ class AlertCenterController extends Controller
         abort_unless(Schema::hasTable('alert_instances'), 404);
 
         $i = DB::table('alert_instances')->where('id', $id)->first();
-        abort_unless($i, 404);
+        abort_unless($i !== null, 404);
         if ($i->incident_id && DB::table('incidents')->where('id', $i->incident_id)->whereNull('deleted_at')->exists()) {
             return back()->with('ok', 'للتنبيه حادثةٌ مرتبطةٌ أصلاً');
         }

@@ -26,6 +26,8 @@ final class ApprovalResult
         public readonly ?Approval $approval = null,
         /** هل تغيّر السجلُّ فعلاً؟ (اعتمادٌ نفّذ تعديلاً/حذفاً فعليّاً — لا مطابقةً صامتة) */
         public readonly bool $did = false,
+        /** سببُ الردِّ بمفتاحٍ آليّ (`ApprovalWords`) — أدقُّ من `code`، ويُكتب في سيرة الطلب */
+        public readonly string $reason = '',
     ) {}
 
     /** نتيجةُ نجاحٍ (اعتماد/رفض) */
@@ -35,9 +37,9 @@ final class ApprovalResult
     }
 
     /** نتيجةُ خطأٍ (ممنوع/محسومٌ سلفاً/تقادمٌ/غيرُ قابلٍ للتنفيذ) */
-    public static function fail(string $code, int $status, string $message): self
+    public static function fail(string $code, int $status, string $message, string $reason = ''): self
     {
-        return new self($code, $status, $message);
+        return new self($code, $status, $message, reason: $reason);
     }
 
     /** هل حُسم الطلبُ فعلاً (اعتماداً أو رفضاً)؟ — لا خطأٌ ولا تقادم */

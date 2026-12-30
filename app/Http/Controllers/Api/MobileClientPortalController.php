@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\HubNotification;
+use App\Support\Access\RecordReads;
 use App\Support\Platform\Api;
 use App\Support\Collaboration\ClientPortalData;
 use Illuminate\Http\JsonResponse;
@@ -40,10 +41,10 @@ class MobileClientPortalController extends Controller
             'clients' => ClientPortalData::clientsOf($ids)->map(fn ($c) => [
                 'id' => (string) $c->id, 'name' => (string) $c->name,
             ])->values()->all(),
-            'engagements' => $this->engagementShapes(ClientPortalData::engagementRows($ids, 6)),
-            'projects' => $this->projectShapes(ClientPortalData::projectRows($ids, 6)),
-            'documents' => $this->documentShapes(ClientPortalData::documentRows($ids, 6)),
-            'invoices' => $this->invoiceShapes(ClientPortalData::invoiceRows($ids, 6)),
+            'engagements' => $this->engagementShapes(RecordReads::shown('engagements', ClientPortalData::engagementRows($ids, 6))),
+            'projects' => $this->projectShapes(RecordReads::shown('projects', ClientPortalData::projectRows($ids, 6))),
+            'documents' => $this->documentShapes(RecordReads::shown('files', ClientPortalData::documentRows($ids, 6))),
+            'invoices' => $this->invoiceShapes(RecordReads::shown('fin', ClientPortalData::invoiceRows($ids, 6))),
             'conversations' => $this->conversationShapes(ClientPortalData::conversationRows(null, 4)),
             'notifications' => [
                 'unread' => (int) HubNotification::where('user_id', auth()->id())
@@ -62,7 +63,7 @@ class MobileClientPortalController extends Controller
 
         return $this->ok([
             'engagements' => $this->engagementShapes(
-                ClientPortalData::engagementRows(ClientPortalData::clientIds(), self::LIST_CAP)),
+                RecordReads::shown('engagements', ClientPortalData::engagementRows(ClientPortalData::clientIds(), self::LIST_CAP))),
         ]);
     }
 
@@ -73,7 +74,7 @@ class MobileClientPortalController extends Controller
 
         return $this->ok([
             'projects' => $this->projectShapes(
-                ClientPortalData::projectRows(ClientPortalData::clientIds(), self::LIST_CAP)),
+                RecordReads::shown('projects', ClientPortalData::projectRows(ClientPortalData::clientIds(), self::LIST_CAP))),
         ]);
     }
 
@@ -82,7 +83,7 @@ class MobileClientPortalController extends Controller
     {
         $this->tagMobile($r);
         $ids = ClientPortalData::clientIds();
-        $p = ClientPortalData::projectDetail($ids, $id);
+        $p = RecordReads::shown('projects', ClientPortalData::projectDetail($ids, $id));
 
         return $this->ok(['project' => [
             'id' => (string) $p->id,
@@ -112,7 +113,7 @@ class MobileClientPortalController extends Controller
 
         return $this->ok([
             'documents' => $this->documentShapes(
-                ClientPortalData::documentRows(ClientPortalData::clientIds(), self::LIST_CAP)),
+                RecordReads::shown('files', ClientPortalData::documentRows(ClientPortalData::clientIds(), self::LIST_CAP))),
         ]);
     }
 
@@ -120,7 +121,7 @@ class MobileClientPortalController extends Controller
     public function document(Request $r, string $id): JsonResponse
     {
         $this->tagMobile($r);
-        $d = ClientPortalData::documentDetail(ClientPortalData::clientIds(), $id);
+        $d = RecordReads::shown('files', ClientPortalData::documentDetail(ClientPortalData::clientIds(), $id));
 
         return $this->ok(['document' => [
             'id' => (string) $d->id,
@@ -141,7 +142,7 @@ class MobileClientPortalController extends Controller
 
         return $this->ok([
             'invoices' => $this->invoiceShapes(
-                ClientPortalData::invoiceRows(ClientPortalData::clientIds(), self::LIST_CAP)),
+                RecordReads::shown('fin', ClientPortalData::invoiceRows(ClientPortalData::clientIds(), self::LIST_CAP))),
         ]);
     }
 
@@ -149,7 +150,7 @@ class MobileClientPortalController extends Controller
     public function invoice(Request $r, string $id): JsonResponse
     {
         $this->tagMobile($r);
-        $inv = ClientPortalData::invoiceDetail(ClientPortalData::clientIds(), $id);
+        $inv = RecordReads::shown('fin', ClientPortalData::invoiceDetail(ClientPortalData::clientIds(), $id));
 
         return $this->ok(['invoice' => [
             'id' => (string) $inv->id,

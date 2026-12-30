@@ -57,6 +57,42 @@
         @endforelse
     </ul></section>
 
+{{-- (D-032) من قرأ السجل: أيُّ الوحدات تُسجَّل قراءتُها، وكم يبقى القيد --}}
+@php
+    $rdOn = array_keys(array_filter($reads['on'], fn ($m) => $m['until'] === null));
+    $rdAll = array_merge(...array_values($reads['choices']));
+    $rdPick = (array) old('modules', old('keep_days') === null ? $rdOn : []);
+@endphp
+<section class="se-sec" id="reads"><header><h3>من قرأ السجل</h3>
+    <p>{{ $rdOn ? 'يُسجَّل من قرأ سجلّات: ' . implode('، ', array_map(fn ($k) => $rdAll[$k] ?? $k, $rdOn)) . '.' : 'لا تُسجَّل قراءةُ أيِّ وحدة.' }}</p></header>
+    <details class="us-lift" @if ($errors->hasAny(['modules', 'modules.*', 'keep_days'])) open @endif><summary>اختر الوحدات ومدّةَ الحفظ</summary>
+        <form class="us-form" method="POST" action="{{ route('audit.reads') }}">
+            @csrf
+            <fieldset><legend>الوحدات التي يُسجَّل من قرأ سجلّاتها</legend>
+                @foreach ($reads['choices'] as $group => $mods)
+                    <div class="us-wide" role="group" aria-label="{{ $group }}"><span>{{ $group }}</span><div class="us-cos">
+                        @foreach ($mods as $k => $label)
+                            <label><input type="checkbox" name="modules[]" value="{{ $k }}" @checked(in_array($k, $rdPick, true))><span>{{ $label }}</span></label>
+                        @endforeach
+                    </div></div>
+                @endforeach
+                @error('modules.*')<span class="ferr us-wide">{{ $message }}</span>@enderror
+                <label><span>يبقى القيدُ كم يوماً؟</span><input class="inp ltr" type="number" name="keep_days" min="{{ \App\Support\Access\RecordReads::KEEP_MIN }}" max="3650" value="{{ old('keep_days', $reads['keep']) }}" required>
+                    @error('keep_days')<span class="ferr">{{ $message }}</span>@enderror</label>
+            </fieldset>
+            <div class="formfoot"><button class="btn p">احفظ</button></div>
+        </form>
+    </details>
+    <details class="ax-hid"><summary>ما الذي يُسجَّل؟</summary>
+        <div class="sub">
+            قيدٌ واحدٌ لكلِّ شخصٍ وسجلٍّ في الساعة: من قرأ، ومتى، ومن أيِّ باب، وأسماءُ الحقول التي عُرضت له. قيمُ الحقول لا تُحفظ.
+            ويظهر القيدُ على صفحة السجل لمن له صلاحيةُ سجل التدقيق والسجلُّ في نطاقه.<br>
+            <b>الأبواب</b>: {{ implode('، ', \App\Support\Access\RecordReads::DOORS) }}.<br>
+            <b>ولا يُسجَّل</b>: اسمُ السجل في البحث أو داخل سجلٍّ آخر، ومجاميعُ اللوحات والتقارير، وصفحةُ الموظف عن نفسه، وما يُفتح برابط مشاركةٍ بلا حساب (له سجلُّه في غرفة البيانات).
+        </div>
+    </details>
+</section>
+
 <details class="ax-hid"><summary>كيف يُقرأ هذا التحليل؟</summary>
     <div class="sub">
         <b>مغطّى</b>: صيغةُ الفعل لها موضعُ كتابةٍ <b>حرفيّ</b> في الشيفرة — إثباتُ وجودٍ لا إثباتُ تنفيذ.
