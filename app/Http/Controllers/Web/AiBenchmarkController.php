@@ -21,8 +21,9 @@ class AiBenchmarkController extends Controller
     {
         AiAccess::gateCost();
         $runs = AiBenchmarkRun::recent(6);
+        $latest = $runs->get(0);
         $asked = hub_str($r->query('run', ''));
-        $run = $asked === '' ? $runs->first() : (AiBenchmarkRun::query()->whereKey($asked)->first() ?? abort(404));
+        $run = $asked === '' ? $latest : (AiBenchmarkRun::query()->whereKey($asked)->first() ?? abort(404));
         $cases = $run?->cases()->with('model')->get() ?? collect();
 
         return view('ai.benchmark', [
@@ -31,7 +32,7 @@ class AiBenchmarkController extends Controller
             'tally' => Tally::of($cases), 'questions' => Questions::ALL, 'measures' => Score::MEASURES,
             'spent' => $run === null ? 0 : ($run->spent_micro ?? Runs::spent($run)), 'ranks' => Runs::ranks(),
             // الاقتراحُ من أحدثِ جولةٍ وحدَها: ما قبلها يُقرأ ولا يُبنى عليه
-            'advice' => $run !== null && $run->is($runs->first()) && ! in_array($run->state, AiBenchmarkRun::OPEN, true) ? Advice::of($run) : null,
+            'advice' => $run !== null && $run->is($latest) && ! in_array($run->state, AiBenchmarkRun::OPEN, true) ? Advice::of($run) : null,
             'offer' => Runs::open() === null && hub_is_owner() ? Runs::offer() : [],
         ]);
     }

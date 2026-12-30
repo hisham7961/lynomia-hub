@@ -37,7 +37,7 @@ class AiBenchmarkRun extends Model
     /** الأحدثُ أوّلاً: هي وحدَها ما يُبنى عليه اقتراح */
     public static function latestOne(): ?self
     {
-        return self::recent(1)->first();
+        return self::recent(1)->get(0);
     }
 
     /** @return \Illuminate\Database\Eloquent\Collection<int, self> */

@@ -24,7 +24,7 @@ final class Tally
             $ms = $asked->pluck('ms')->sort()->values();
 
             return [
-                'model' => $of->first()?->model,
+                'model' => $of->get(0)?->model,
                 'of' => $of->count(),
                 'waiting' => $of->where('state', 'waiting')->count(),
                 'failed' => $of->where('state', 'failed')->count(),

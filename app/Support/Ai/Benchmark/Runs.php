@@ -61,7 +61,7 @@ final class Runs
 
     public static function open(): ?AiBenchmarkRun
     {
-        return AiBenchmarkRun::query()->where('open_slot', 1)->first();   // فريد: صفٌّ واحدٌ على الأكثر
+        return AiBenchmarkRun::query()->tap(fn ($q) => $q->orderBy('id'))->where('open_slot', 1)->first();   // فريد: صفٌّ واحدٌ على الأكثر
     }
 
     /** ما وراء الاسمِ الآن: نتيجةُ نموذجٍ لا تُنسب إلى آخرَ حلَّ محلَّه */
@@ -227,7 +227,7 @@ final class Runs
             // أُوقف أو رُفعت ميزانيّتُه أثناء السؤالِ السابق؟
             $run = $run->fresh();
             if ($run === null || $run->state !== 'running') return $n;
-            $case = $run->cases()->where('state', 'waiting')->whereNotIn('model_id', $resting)->with('model.provider')->first();
+            $case = $run->cases()->tap(fn ($q) => $q->orderBy('position'))->where('state', 'waiting')->whereNotIn('model_id', $resting)->with('model.provider')->first();
             if ($case === null) break;
             if (($rest = self::ask($run, $case, $by)) === false) return $n;
             if ($rest) $resting[] = $case->model_id;

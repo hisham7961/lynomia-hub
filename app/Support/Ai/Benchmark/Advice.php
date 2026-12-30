@@ -44,7 +44,7 @@ final class Advice
         if (($profile = AskPolicy::profile()) === null) return ['keeps' => 'لا نموذج صالحاً في سلسلة «اسأل Hub» الآن.'] + $none;
 
         $chain = AiProfiles::chain($profile, AiPurposes::ASK)->values();
-        $first = $chain->first();
+        $first = $chain->get(0);
         if (! $first instanceof AiModel) return ['keeps' => 'لا نموذج صالحاً في سلسلة «اسأل Hub» الآن.'] + $none;
         $none['first'] = $first;
 
