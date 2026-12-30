@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Support\Insights\Books\BooksExport;
+use App\Support\Insights\Books\BooksScreen;
+use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Books\Aging;
+use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\LedgerEvidence;
+use App\Support\Metrics\Books\Receipts;
+use App\Support\Metrics\Books\Statements;
+use App\Support\Money\CurrencyCode;
+use App\Support\Money\Money;
+use App\Support\Sources\MirrorScope;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+/**
+ * دفاترُ الشركة: كم ربحنا في الدفاتر ومقابل ماذا، وكم لنا وعلينا ومنذ متى، وكم في الصندوق والبنوك دفتريّاً.
+ * الحسابُ كلُّه في `Metrics\Books`، وهنا الاختيارُ والعرض.
+ */
+class CompanyBooksController extends Controller
+{
+    public function index(Request $r)
+    {
+        $p = $this->pick($r);
+
+        return view('companybooks.index', $p + ['a' => $p['books'] === null ? null : BooksScreen::overview($p['books'], $p['range'], $p['f']['compare'])]);
+    }
+
+    public function statement(Request $r, string $kind)
+    {
+        abort_unless(isset(BooksScreen::STATEMENTS[$kind]), 404);
+        $p = $this->need($r);
+
+        return view('companybooks.statement', $p + ['kind' => $kind, 's' => Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']), 'export' => BooksExport::allowed()]);
+    }
+
+    public function aging(Request $r)
+    {
+        $p = $this->need($r);
+        $side = $this->side($r);
+        $day = BooksScreen::day($r->query(), $p['range']);
+        $party = SalesScreen::word($r->query(), 'party') ?: null;
+        $bucket = SalesScreen::word($r->query(), 'bucket') ?: null;
+        abort_if($party !== null && (! $p['books']->names || preg_match('/^[0-9a-f-]{36}:\d{1,18}$/', $party) !== 1), 404);
+        abort_if($bucket !== null && ! isset(Aging::BUCKETS[$bucket]), 404);
+        // بالأطراف لمن يرى الأسماء، وبالمستندات لغيره ولمن فتح طرفاً أو شريحة
+        $by = $party !== null || $bucket !== null || ! $p['books']->names || SalesScreen::word($r->query(), 'by') === 'documents' ? 'documents' : 'parties';
+        $page = max(1, min(1_000_000, $r->integer('page', 1)));
+        $rows = $by === 'parties' ? Aging::parties($p['books'], $side, $day, $page) : Aging::documents($p['books'], $side, $day, $party, $bucket, $page);
+        $name = $party === null ? null : (Aging::partners($p['books'], [explode(':', $party, 2)])[$party] ?? 'بلا طرف');
+
+        return view('companybooks.aging', $p + ['side' => $side, 'day' => $day, 'by' => $by, 'party' => $party, 'partyName' => $name, 'bucket' => $bucket, 's' => Aging::summary($p['books'], $side, $day),
+            'rows' => $this->paged($rows, $r), 'export' => BooksExport::allowed()]);
+    }
+
+    public function lines(Request $r)
+    {
+        $p = $this->need($r);
+        $open = array_filter(['account' => SalesScreen::word($r->query(), 'account'), 'section' => SalesScreen::word($r->query(), 'section'), 'from' => SalesScreen::word($r->query(), 'from'),
+            'to' => SalesScreen::word($r->query(), 'to'), 'cash' => SalesScreen::word($r->query(), 'cash')]);
+        foreach (['from', 'to'] as $k) abort_if(isset($open[$k]) && ! \App\Support\Metrics\Books\Ledger::isDay($open[$k]), 404);
+        abort_unless(isset($open['to']), 404);
+        try {
+            $e = LedgerEvidence::page($p['books'], $open, max(1, min(1_000_000, $r->integer('page', 1))));
+        } catch (\InvalidArgumentException) {
+            abort(404);
+        }
+        abort_if($e === null, 404);
+
+        return view('companybooks.lines', $p + ['e' => $e, 'open' => $open, 'rows' => $this->paged($e['rows'], $r)]);
+    }
+
+    public function receipts(Request $r)
+    {
+        $p = $this->need($r);
+
+        return view('companybooks.receipts', $p + ['s' => Receipts::compare($p['books'], $p['range'], $p['f']['compare']),
+            'rows' => $this->paged(Receipts::documents($p['books'], $p['range'], max(1, min(1_000_000, $r->integer('page', 1)))), $r)]);
+    }
+
+    public function export(Request $r, string $what)
+    {
+        abort_unless(isset(BooksScreen::STATEMENTS[$what]) || isset(Aging::SIDES[$what]), 404);
+        abort_unless(BooksExport::allowed(), 403, 'التصدير يتطلب صلاحية');
+        $p = $this->need($r);
+        $company = $p['companies'][$p['f']['company']];
+
+        return (isset(Aging::SIDES[$what]) ? BooksExport::aging($p['books'], $what, BooksScreen::day($r->query(), $p['range']), $company)
+            : BooksExport::statement($p['books'], $what, $p['range'], $p['f']['compare'], $company)) ?? back()->with('err', 'لا أرقامَ متاحةً لتصديرها في هذه الفترة');
+    }
+
+    private function side(Request $r): string
+    {
+        $side = SalesScreen::word($r->query(), 'side') ?: 'receivable';
+        abort_unless(isset(Aging::SIDES[$side]), 404);
+
+        return $side;
+    }
+
+    /** @return array<string, mixed> */
+    private function pick(Request $r): array
+    {
+        $why = MirrorScope::deniedArea(Books::AREA, $r->user());
+        abort_if($why !== null, 403, (string) $why);
+        $companies = BooksScreen::companies($r->user());
+        $pick = BooksScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null);
+        abort_if($pick === null, 404);
+        $b = $companies === [] ? null : Books::for($r->user(), $pick['f']['company']);
+        $f = $pick['f'];
+
+        return $pick + ['companies' => $companies, 'books' => $b, 'cur' => $b === null || $b->stop !== null ? '' : CurrencyCode::label($b->currency),
+            // ما يحمله كلُّ رابطٍ داخل الشاشة كي تبقى الفترةُ والمقارنة
+            'keep' => ['company' => $f['company'], 'period' => $f['period'], 'compare' => $f['compare']] + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to'], 'span' => $f['span']] : []),
+            'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)];
+    }
+
+    /** @return array<string, mixed> */
+    private function need(Request $r): array
+    {
+        $p = $this->pick($r);
+        abort_if($p['books'] === null, 404);
+
+        return $p;
+    }
+
+    /** @template T of LengthAwarePaginator|null @param T $rows @return T */
+    private function paged(?LengthAwarePaginator $rows, Request $r): ?LengthAwarePaginator
+    {
+        return $rows?->withPath($r->url())->appends($r->except('page'));
+    }
+}

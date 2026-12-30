@@ -90,6 +90,10 @@ class InformationArchitecture
             'company_sales'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::hubCompanies($u) !== []),
 
+            // companybooks.* → CompanyBooksController@pick: `MirrorScope::deniedArea('books')`
+            'company_books'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('books', $u) === null
+                && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('books', $u) !== []),
+
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),
 

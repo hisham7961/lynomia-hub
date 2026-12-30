@@ -42,6 +42,11 @@ final class Ledger
         return CarbonImmutable::parse($day, 'UTC')->addDay()->toDateString();
     }
 
+    public static function isDay(string $v): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) === 1 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
     /** تعبيرُ عمودِ مبلغٍ يُجمع بلا عائم */
     public static function exactly(string $expression): string
     {

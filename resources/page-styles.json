@@ -57,6 +57,7 @@
  },
  "rest": {
   "pre": [
+   "dfr",
    "is",
    "rz",
    "sl"

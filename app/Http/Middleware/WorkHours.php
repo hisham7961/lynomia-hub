@@ -40,7 +40,9 @@ class WorkHours
                                     * في السجلّ فلا مفتاحَ استثناءٍ يقابله. فالمحروسُ هنا **الثنائيّةُ
                                     * وحدَها**.
                                     */
-                                   'quotes.pdf', 'changeorders.pdf'];
+                                   'quotes.pdf', 'changeorders.pdf',
+                                   // قوائمُ الدفاتر CSV
+                                   'companybooks.export'];
 
     /**
      * **خريطةُ الاستثناء: بابٌ ← وحدتُه.** منعٌ بلا استثناءٍ يقابله نزعُ قدرة، فحاملُ
@@ -64,6 +66,7 @@ class WorkHours
         'custody.label'       => 'assets',
         'custody.spec'        => 'assets',
         'custody.permit.doc'  => 'assets',
+        'companybooks.export' => \App\Support\Insights\Books\BooksExport::MODULE,
     ];
 
     public function handle(Request $r, Closure $next)

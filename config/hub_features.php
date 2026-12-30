@@ -299,7 +299,7 @@ return [
         'sources.odoo_books' => ['domain' => 'platform', 'category' => 'integration',
             'title_ar' => 'دفاتر أودو المستوردة', 'title_en' => 'Imported Odoo Books', 'status' => 'ENABLED', 'per_company' => true, 'depends' => ['sources.odoo_mirror'],
             'desc_ar' => 'استيرادٌ للقراءة فقط لسطور الدفتر والتسويات والدفعات، والقوائمُ والذممُ المبنيّةُ عليها. يراها من يرى القيودَ ودليلَ الحسابات. يحتاج «مبيعات أودو المستوردة» مفعَّلةً للشركة نفسِها.',
-            'limitations' => 'لا يكتب في أودو، ولا يُنشئ قيداً في Hub ولا يُجمع مع قيوده.', 'web_routes' => ['companybooks.index', 'companybooks.lines', 'companybooks.aging'], 'docs' => 'docs/integration/premier/CONTRACT.md'],
+            'limitations' => 'لا يكتب في أودو، ولا يُنشئ قيداً في Hub ولا يُجمع مع قيوده.', 'web_routes' => ['companybooks.index', 'companybooks.statement', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts', 'companybooks.export'], 'docs' => 'docs/integration/premier/CONTRACT.md'],
         'sources.odoo_supply' => ['domain' => 'platform', 'category' => 'integration',
             'title_ar' => 'مخزون أودو ومشترياته', 'title_en' => 'Imported Odoo Stock and Purchases', 'status' => 'ENABLED', 'per_company' => true, 'depends' => ['sources.odoo_mirror'],
             'desc_ar' => 'استيرادٌ للقراءة فقط للكميّات وأوامر الشراء، وما يُبنى عليها من تغطيةِ المخزون واقتراحِ الطلب. يحتاج «مبيعات أودو المستوردة» مفعَّلةً للشركة نفسِها.',
