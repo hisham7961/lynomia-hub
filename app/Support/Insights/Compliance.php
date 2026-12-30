@@ -61,7 +61,7 @@ class Compliance
 
         $rows = hub_open_scope(self::q(), 'status', ['معفى'])
             // النافذةُ تحصر لا سقفٌ صامت: كان القصُّ عند ١٢٠ يُسقط ما بعدها بلا قولٍ
-            ->whereNotNull('due')->where('due', '<=', now()->addDays(max(30, ...array_map(fn ($k) => (int) ($k['lead'] ?? 30), array_values($kinds))))->toDateString())
+            ->whereNotNull('due')->where('due', '<', now()->addDays(1 + max(30, ...array_map(fn ($k) => (int) ($k['lead'] ?? 30), array_values($kinds))))->toDateString())
             ->orderBy('due')->orderBy('id')
             ->get(['id', 'title', 'kind', 'authority', 'due', 'fee', 'owner_id', 'company_id', 'status', 'att_id']);
 

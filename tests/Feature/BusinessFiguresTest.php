@@ -196,14 +196,14 @@ class BusinessFiguresTest extends TestCase
 
     public function test_the_days_of_this_month_are_set_beside_the_same_days_of_the_last(): void
     {
-        $this->assertSame(['2026-02-01', '2026-02-28'], MonthToDate::range(1, Carbon::parse('2026-03-31')));
-        $this->assertSame(['2025-12-01', '2025-12-05'], MonthToDate::range(1, Carbon::parse('2026-01-05')));
+        $this->assertSame(['2026-02-01', '2026-02-28 23:59:59'], MonthToDate::range(1, Carbon::parse('2026-03-31')));
+        $this->assertSame(['2025-12-01', '2025-12-05 23:59:59'], MonthToDate::range(1, Carbon::parse('2026-01-05')));
 
         $this->travelTo('2026-05-10 09:00:00');
         $this->actingAs($this->owner);
-        $this->doc(['total' => 100, 'date' => '2026-04-05']);
+        $this->doc(['total' => 100, 'date' => '2026-04-10']);
         $this->doc(['total' => 900, 'date' => '2026-04-25']);   // بعد يومنا من الشهر السابق
-        $this->doc(['total' => 150, 'date' => '2026-05-08']);
+        $this->doc(['total' => 150, 'date' => '2026-05-10']);
 
         $trend = $this->get(route('ceo'))->assertOk()->viewData('trend');
         $this->assertSame([150.0, 100.0, 50], [$trend['now'], $trend['prev'], $trend['pct']]);

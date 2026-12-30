@@ -17,6 +17,7 @@ final class MonthToDate
         $first = $today->copy()->startOfMonth()->subMonthsNoOverflow($monthsBack);
 
         return [$first->toDateString(),
-            $first->copy()->day(min($today->day, $first->daysInMonth))->toDateString()];
+            // بآخر اليوم: SQLite تخزّن التاريخَ بوقته، فالحدُّ بلا وقتٍ كان يُسقط يومَه
+            $first->copy()->day(min($today->day, $first->daysInMonth))->toDateString() . ' 23:59:59'];
     }
 }
