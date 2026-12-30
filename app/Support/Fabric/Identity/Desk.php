@@ -60,6 +60,16 @@ final class Desk
         return array_map(static fn (string $kind): int => (int) ($open[$kind] ?? 0), array_combine($kinds, $kinds));
     }
 
+    /** كم سؤالاً ينتظر عن مفتاحٍ بعينه: هو المسؤولُ عنه، أو الشيءُ الذي يقوم عليه */
+    public static function asksAbout(User $reader, string $company, string $kind, string $ref): int
+    {
+        if (! in_array($kind, self::kinds($reader, $company), true)) return 0;
+        [$origin, $key] = Said::parts($ref);
+        $thing = DB::table('fabric_entity_links')->where('company_id', $company)->where('kind', $kind)->where('origin', $origin)->where('live_key', $key)->value('fabric_entity_id');
+
+        return self::open($company, [$kind])->tap(static fn ($q) => $q->where(static fn ($w) => $w->where(static fn ($its) => $its->where('origin', $origin)->where('key', $key))->when($thing !== null, static fn ($its) => $its->orWhere('fabric_entity_id', (int) $thing))))->count();
+    }
+
     /**
      * الأسئلةُ المفتوحة، الأوثقُ ثم الأثقلُ مالاً.
      *

@@ -30,7 +30,7 @@ final class Word
     public const LABELS = ['ordered' => 'قيمة الطلب', 'booked' => 'أمره في أودو', 'paid' => 'ما دفعه العميل', 'given_back' => 'المُعاد للعميل', 'paid_out' => 'ما يصل إلى الشركة'];
 
     public const STATES = [
-        self::TOLD => 'كما يذكره مصدره', self::EXPECTED => 'متوقع ولم يظهر في البنك بعد', self::SEEN => 'ظهر في البنك', self::NONE => 'لا يُعرف منه شيء', self::UNKNOWN => 'المبلغ غير معروف', self::HIDDEN => 'لا يظهر لدورك',
+        self::TOLD => 'كما يذكره مصدره', self::EXPECTED => 'متوقع، ولم يظهر كاملاً في البنك بعد', self::SEEN => 'ظهر في البنك', self::NONE => 'لا يُعرف منه شيء', self::UNKNOWN => 'المبلغ غير معروف', self::HIDDEN => 'لا يظهر لدورك',
     ];
 
     /**

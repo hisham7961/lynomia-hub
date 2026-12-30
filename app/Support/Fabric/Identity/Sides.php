@@ -186,13 +186,15 @@ final class Sides
         return $said;
     }
 
-    /** المبلغُ وعملتُه كما يُقرآن */
+    /** المبلغُ وعملتُه كما يُقرآن. وقبل السالب علامةُ يسارٍ (LRM) فلا تقفز إشارتُه إلى آخره في سطرٍ عربيّ */
     public static function money(mixed $amount, ?string $currency): ?string
     {
         if ($amount === null) return null;
         $iso = $currency === null ? null : CurrencyCode::iso($currency);
+        if ($iso === null) return (string) $amount;
+        $its = Money::of((string) $amount, $iso)->forHumans();
 
-        return $iso === null ? (string) $amount : Money::of((string) $amount, $iso)->forHumans() . ' ' . CurrencyCode::label($iso);
+        return (str_starts_with($its, '−') ? "\u{200E}" : '') . $its . ' ' . CurrencyCode::label($iso);
     }
 
     private static function day(?string $day): ?string

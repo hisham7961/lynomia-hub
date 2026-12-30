@@ -31,7 +31,8 @@ final class CaseDesk
     /** ما يُعرض: ما ينتظر من يقرّر، وما لا يُحكم عليه بعد، وما يُعرف ما يفسّره، وما أُغلق */
     public const SHOWS = ['waiting' => 'تنتظر قراراً', 'unsure' => 'لا يمكن الحكم بعد', 'explained' => 'مفسَّرة', 'closed' => 'أُغلقت'];
 
-    private const NOT_YET = 'not_enough_evidence';
+    /** ما لا يُحكم عليه بعد: لا ينتظر قراراً */
+    public const NOT_YET = 'not_enough_evidence';
 
     /** أكثرُ ما يُعرض من خطوات حالة */
     private const STEPS = 40;
@@ -178,7 +179,7 @@ final class CaseDesk
                 'title' => $one->isOfADay() ? "طلبات يوم {$day}" : self::ABOUT[$one->about][0] . ' ' . ($numbers["{$one->about}|{$one->connect_source_id}|{$one->about_key}"] ?? $one->about_key), 'is_of_a_day' => $one->isOfADay(), 'counted' => $one->counted, 'day' => $day,
                 'currency' => $one->currency, 'sides' => CaseWords::SIDES[$one->kind], 'expected' => $plain($one->expected), 'observed' => $plain($one->observed), 'difference' => $plain($one->difference),
                 'expected_text' => $amount($one->expected), 'observed_text' => $amount($one->observed), 'difference_text' => $amount($one->difference),
-                'bars' => self::bars($one), 'is_even' => $one->difference !== null && BigDecimal::of($one->difference)->isZero(),
+                'gap_text' => self::gap($one), 'bars' => self::bars($one),
                 'state' => $one->state, 'state_label' => CaseWords::STATES[$one->state] ?? $one->state, 'reason' => $one->reason, 'reason_label' => CaseWords::REASONS[$one->reason] ?? $one->reason,
                 'limits' => array_map(static fn (string $code): string => CaseWords::LIMITS[$code] ?? $code, $one->evidence['limits'] ?? []), 'due_on' => $one->due_on === null ? null : substr($one->due_on, 0, 10),
                 'opened_at' => self::moment($one->opened_at), 'moved_at' => self::moment($one->moved_at), 'accepted_by' => $one->accepted_by === null ? null : ($one->acceptedBy->name ?? 'حساب محذوف'), 'why' => $one->why,
@@ -238,6 +239,15 @@ final class CaseDesk
         return ReconciliationStep::query()->with('madeBy:id,name')->where('company_id', $company)->where('reconciliation_case_id', $case->id)->tap(static fn ($q) => $q->orderByDesc('id')->limit(self::STEPS))->get()
             ->map(static fn (ReconciliationStep $one): array => ['what' => $one->what, 'label' => CaseWords::STEPS[$one->what] ?? $one->what, 'reason_label' => CaseWords::REASONS[$one->reason] ?? $one->reason, 'at' => self::moment($one->made_at),
                 'by' => $one->made_by === null ? null : ($one->madeBy->name ?? 'حساب محذوف'), 'why' => $one->why, 'expected_text' => $one->expected === null ? null : (string) Sides::money($one->expected, $case->currency), 'observed_text' => $one->observed === null ? null : (string) Sides::money($one->observed, $case->currency)])->values()->all();
+    }
+
+    /** أيُّ الطرفين أقلّ وبكم، جملةً. null = لا فرق */
+    private static function gap(ReconciliationCase $one): ?string
+    {
+        if ($one->difference === null || ($gap = BigDecimal::of($one->difference))->isZero()) return null;
+        if ($one->observed === null) return CaseWords::MISSING[$one->kind];
+
+        return CaseWords::SIDES[$one->kind][1] . ($gap->isPositive() ? ' أقل بـ' : ' أكثر بـ') . Sides::money((string) $gap->abs(), $one->currency);
     }
 
     /** طولُ كلِّ طرفٍ نسبةً إلى أكبرهما، نصّاً @return array{expected: string, observed: string} */

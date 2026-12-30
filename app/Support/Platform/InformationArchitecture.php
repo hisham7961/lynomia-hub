@@ -99,6 +99,13 @@ class InformationArchitecture
             'company_stock'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('stock', $u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('stock', $u) !== []),
 
+            // storesales.* → StoreSalesController@index: `FactScope::denied('selling')`، ومن ليس لشركته متجرٌ لا تُعرض عليه
+            'store_sales'        => fn ($u) => $u instanceof \App\Models\User && \App\Support\Fabric\FactScope::denied('selling', $u) === null
+                && (hub_is_owner($u) || \App\Support\Fabric\Figures\Ordered::companies($u) !== []),
+            // sourcereview.* → SourceReviewController@companies: `Desk::denied`، ومن لم تُفعَّل لشركته لا تُعرض عليه
+            'source_review'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Fabric\Identity\Desk::denied($u) === null
+                && (hub_is_owner($u) || \App\Support\Fabric\FactScope::companies('selling', $u) !== []),
+
             // reportcenter.* → ReportCenterController: لا شاشةَ لمن لا يفتح تقريراً
             'report_center'      => fn ($u) => $u instanceof \App\Models\User && ! hub_is_client($u) && \App\Support\Reports\ReportCatalogue::any($u),
             // strategy.* → StrategyController: `PlanAccess::denied`، ومن لا شركةَ مفعَّلةً له لا تُعرض عليه

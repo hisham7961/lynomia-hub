@@ -2,6 +2,8 @@
 
 namespace App\Support\Fabric\Identity;
 
+use App\Support\Money\CurrencyCode;
+
 /** ما تقوله القواعدُ والقراراتُ بالعربية، للشاشة والجوال و«اسأل Hub» سواءً */
 final class Sentences
 {
@@ -26,6 +28,9 @@ final class Sentences
         'refused_before' => 'قيل من قبل إنهما اثنان', 'two_in_one_origin' => 'سيصير سجلان من مصدر واحد سجلاً واحداً',
     ];
 
+    /** ما يُحفظ دليلُه مبلغاً: «39.500 KWD» */
+    private const MONEY = ['same_amount', 'amount_differs', 'price_differs'];
+
     /**
      * @param  list<array<string, scalar|null>>  $said
      * @param  bool  $isWhole  أيرى القارئُ الطرفين؟ وإلا يُقال الدليلُ بلا قيمِه
@@ -35,8 +40,18 @@ final class Sentences
     {
         return array_map(static fn (array $one): array => [
             'code' => (string) $one['code'], 'text' => (self::FOR[$one['code']] ?? self::AGAINST[$one['code']] ?? (string) $one['code']) . (isset($one['percent']) ? " ({$one['percent']}%)" : '') . (isset($one['many']) ? " ({$one['many']})" : ''),
-            'ours' => $isWhole && isset($one['ours']) ? (string) $one['ours'] : null, 'theirs' => $isWhole && isset($one['theirs']) ? (string) $one['theirs'] : null,
+            'ours' => $isWhole ? self::value($one, 'ours') : null, 'theirs' => $isWhole ? self::value($one, 'theirs') : null,
         ], $said);
+    }
+
+    /** @param array<string, scalar|null> $one */
+    private static function value(array $one, string $side): ?string
+    {
+        if (! isset($one[$side])) return null;
+        $its = (string) $one[$side];
+        if ($one['code'] === 'currency_differs') return CurrencyCode::label($its);
+
+        return in_array($one['code'], self::MONEY, true) && preg_match('/^(-?\d+(?:\.\d+)?) ([A-Z]{3})$/', $its, $m) === 1 ? Sides::money($m[1], $m[2]) : $its;
     }
 
     /** @return list<string> كلُّ ما تقوله قاعدة، لمن يفحص أنّ لكلٍّ منها كلاماً */

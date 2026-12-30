@@ -37,6 +37,11 @@ final class CaseWords
         ReconciliationCase::PAYOUT_PARTS => ['ما تقوله دفعاته بعد الخصم', 'ما حُوّل'], ReconciliationCase::PAYOUT_BANK => ['ما حُوّل', 'ما قيّده البنك'],
     ];
 
+    /** والطرفُ الثاني حين لا يُعرف منه شيء: ليس قولاً إنه لم يقع */
+    public const MISSING = [
+        ReconciliationCase::ORDER_BOOKS => 'لا أمر معروف في أودو بعد', ReconciliationCase::ORDER_PAYMENT => 'لا دفعة معروفة بعد', ReconciliationCase::PAYOUT_PARTS => 'لا تحويل معروف بعد', ReconciliationCase::PAYOUT_BANK => 'لم يقيّد البنك شيئاً بعد',
+    ];
+
     /** ما يُغلقها بلا أحد */
     public const CLOSES = [
         ReconciliationCase::ORDER_BOOKS => 'تُغلق من تلقاء نفسها حين يتساوى الطلب وأمره في أودو.', ReconciliationCase::ORDER_PAYMENT => 'تُغلق من تلقاء نفسها حين يتساوى الطلب وما دُفع عنه.',

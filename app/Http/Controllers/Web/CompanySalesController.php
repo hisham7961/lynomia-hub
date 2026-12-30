@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Fabric\Figures\StoreSales;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Commerce\ProductClasses;
@@ -24,7 +25,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  */
 class CompanySalesController extends Controller
 {
-    public function index(Request $r)
+    public function index(Request $r, StoreSales $stores)
     {
         $companies = $this->companies();
         $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null, $names = MirrorScope::seesCustomers($r->user()));
@@ -35,6 +36,8 @@ class CompanySalesController extends Controller
 
         return view('companysales.index', ['next' => $next, 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
             'companies' => $companies, 'f' => $f, 'bad' => $bad,
+            // بجانب المفوتر لا فوقه: للأيّام التي عُرض رقمُها هنا
+            'stores' => $a?->current === null ? null : $stores->beside($r->user(), $f['company'], $a->period->from(), $a->period->to()),
             'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
             'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => $def->dimensionsFor($names),
             'stock' => $f['by'] === 'product' && MirrorScope::areaCompanies('stock', $r->user(), [$f['company']]) !== []]);
