@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cache;
 /**
  * مجاميعُ سنةٍ أو سنتين تُقرأ مرّةً بعد كلِّ استيرادٍ لا مع كلِّ فتحةِ شاشة: قراءتُها ثوانٍ على مئات آلاف الأوامر.
  *
- * المفتاحُ يحمل ما تتبدّل به: شركاتُ المصدر، والأيّام، ولحظةُ اكتمال الاستيراد، وعددُ المستندات (المحذوفُ في أودو يُخفى
+ * المفتاحُ يحمل ما تتبدّل به: شركاتُ المصدر، والأيّام، ولحظةُ اكتمال الاستيراد، وعملةُ العرض (الأجنبيُّ عنها يُفصَّل بيومه)، وعددُ المستندات (المحذوفُ في أودو يُخفى
  * بلا أن يتقدّم المؤشّر). والمحفوظُ أعدادٌ ومعرّفاتٌ بلا اسمٍ ولا تحويل، ولا يُقرأ إلا بعد فحص حقِّ القارئ وتفعيلِ القدرة.
  */
 final readonly class Kept
@@ -26,7 +26,7 @@ final readonly class Kept
     /** @param \Closure(): Collection<int, \stdClass> $read @return Collection<int, \stdClass> */
     public function rows(string $what, DateRange $range, \Closure $read): Collection
     {
-        $key = 'commerce:' . sha1(implode('|', [$what, $range->from(), $range->to(), (string) $this->coverage->through?->toIso8601String(), $this->facts->documents($range)->count(),
+        $key = 'commerce:' . sha1(implode('|', [$what, $range->from(), $range->to(), (string) $this->coverage->through?->toIso8601String(), $this->facts->documents($range)->count(), $this->facts->currency,
             ...$this->sources->pluck('id')->sort()->values()->all()]));
         $rows = Cache::remember($key, now()->addMinutes(self::MINUTES), fn (): array => $read()->map(fn ($r) => (array) $r)->all());
 

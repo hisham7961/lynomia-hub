@@ -124,7 +124,7 @@ final class MirrorSync
                 foreach (ReadModels::FIGURES as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
                 foreach (ReadModels::ofAreas() as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
                 // والأسماءُ تُمحى: ليست أثراً لرقم، وبقاؤها يُلبس عميلَ الخادم الجديد اسمَ القديم
-                foreach (['products', 'partners'] as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->delete();
+                foreach (['products', 'uoms', 'partners'] as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->delete();
                 OdooCompany::query()->where('connection_id', $c->id)->update($gone + ['company_id' => null, 'mapped_by' => null, 'mapped_at' => null]);
                 OdooSyncCursor::query()->where('connection_id', $c->id)->delete();
                 OdooSyncReject::query()->where('connection_id', $c->id)->delete();
@@ -154,7 +154,7 @@ final class MirrorSync
         OdooSyncRun::query()->where('connection_id', $this->conn->id)->where('started_at', '<', now()->subDays(self::KEEP_RUNS_DAYS))->delete();
 
         $wanted = $only === null ? array_keys(ReadModels::SPECS) : [$only];
-        $entities = array_values(array_diff($wanted, ReadModels::ofAreas()));
+        $entities = array_values(array_intersect($wanted, self::shared($this->conn->id)));
         $out = $lanes = [];
         $stop = $this->record('companies', $out, fn (OdooSyncRun $run) => $this->companies($run));
         if ($stop === null && $out['companies']['status'] !== 'failed') {
@@ -163,6 +163,7 @@ final class MirrorSync
                 $stop = $this->record($e, $out, fn (OdooSyncRun $run) => $e === 'partners' ? $this->partners($run) : $this->pass($e, $run));
                 if ($stop !== null) break;
             }
+            $this->fillTotals();
             foreach ($stop === null ? array_intersect(ReadModels::FIGURES, $entities) : [] as $e) {
                 if ($this->late()) break;
                 if (($stop = $this->sweepIfDue($e, $out)) !== null) break;
@@ -181,6 +182,24 @@ final class MirrorSync
 
         return ['status' => in_array('failed', $states, true) ? 'failed'
             : (in_array('partial', $states, true) || $this->unread($all, $out) ? 'partial' : 'done'), 'error' => $error, 'entities' => $out];
+    }
+
+    /** ما يُقرأ لشركات الحساب معاً. وما كان لمجالٍ لم يُفعَّل لأيٍّ منها لا يُسأل عنه @return list<string> */
+    public static function shared(string $connectionId): array
+    {
+        return array_values(array_filter(array_diff(array_keys(ReadModels::SPECS), ReadModels::ofAreas()),
+            fn (string $e) => ($for = ReadModels::spec($e)['for'] ?? null) === null || self::companiesOf($connectionId, $for)->isNotEmpty()));
+    }
+
+    /** أوامرُ لم يُحسب مجموعُ بنودها بعد (بلا بنود، أو من قبل هذا العمود) */
+    private function fillTotals(): void
+    {
+        while (! $this->late()) {
+            $ids = DB::table('odoo_sales_orders')->whereIn('odoo_company_id', array_column($this->mapper->companies, 'id'))->whereIn('state', ['sale', 'done'])->whereNull('lines_subtotal')
+                ->limit(500)->pluck('id')->all();
+            if ($ids === []) return;
+            OrderTotals::of($ids);
+        }
     }
 
     /** كياناتٌ لم يبلغها الوقت */
@@ -349,7 +368,7 @@ final class MirrorSync
         $size = ReadModels::spec($entity)['page'] ?? self::PAGE;
         if ($cur->cursor_write_utc === null) {
             // قراءةٌ أقدمُ من حقولها الحاليّة تُعاد من أوّلها، ويبقى المكتملُ مكتملاً حتى تنتهي
-            $again = $cur->complete_through_utc === null || (int) $cur->transform_version < ReadModels::version($entity);
+            $again = $cur->complete_through_utc === null || (ReadModels::spec($entity)['whole'] ?? false) || (int) $cur->transform_version < ReadModels::version($entity);
             $cur->forceFill([
                 'cursor_write_utc' => self::nowUtc(), 'cursor_odoo_id' => 0,
                 'window_from_utc' => $again ? null : self::back((string) $cur->complete_through_utc),
@@ -452,7 +471,14 @@ final class MirrorSync
     {
         foreach ($gone as $table => $ids) {
             foreach (array_chunk($ids, 500) as $chunk) DB::table($table)->whereIn('id', $chunk)->update(['removed_at' => now(), 'updated_at' => now()]);
+            if ($table === 'odoo_sales_order_lines') $this->totalsOfLines(DB::table($table), 'id', $ids);
         }
+    }
+
+    /** @param list<int|string> $ids */
+    private function totalsOfLines(\Illuminate\Database\Query\Builder $lines, string $col, array $ids): void
+    {
+        foreach (array_chunk($ids, 500) as $some) OrderTotals::of((clone $lines)->whereIn($col, $some)->distinct()->pluck('order_id')->map('strval')->all());
     }
 
     /**
@@ -525,6 +551,7 @@ final class MirrorSync
             $had = 0;
             foreach (array_chunk(array_keys($rows), 500) as $ids) $had += $this->mine($spec['table'])->whereIn('odoo_id', $ids)->count();
             $held += $this->write($spec['table'], $rows);
+            if ($entity === 'order_lines') OrderTotals::of(array_column(array_diff_key($rows, $held), 'order_id'));
             $this->hold($entity, $held, $whose, array_keys(array_diff_key($rows, $held)), $now);
             if ($run) {
                 $run->updated_count += $had;
@@ -667,7 +694,7 @@ final class MirrorSync
         $cur = $this->cursor($this->key($entity) . '#ids');
         if ($cur->cursor_write_utc === null) {
             $total = $this->reader->count($entity);
-            if ($total === 0 && $mine()->whereNull('removed_at')->exists() && ! $this->allowRemoval) {
+            if ($total === 0 && $mine()->whereNull('removed_at')->exists() && ! $this->allowRemoval && ! $this->ranOut($entity)) {
                 throw new OdooFailure(OdooFailure::REJECTED, 'يقول أودو إنه لا سجلاتَ لديه ولدينا منها — لم يُحذف شيء. راجع صلاحياتِ مستخدم القراءة');
             }
             $cur->forceFill(['cursor_write_utc' => self::nowUtc(), 'cursor_odoo_id' => 0, 'source_count' => $total])->save();
@@ -681,22 +708,33 @@ final class MirrorSync
             $here = $mine()->where('odoo_id', '>', $after)->when($upto !== null, fn ($q) => $q->where('odoo_id', '<=', $upto))
                 ->get(['odoo_id', 'source_write_utc', 'removed_at'])->keyBy(fn ($r) => (int) $r->odoo_id);
             $alive = $here->whereNull('removed_at');
+            $ranOut = (int) $cur->source_count === 0 && $there === [];   // بلغ هنا بعد أن قُبل الفراغ أعلاه
             $gone = $keepAll ? [] : $alive->keys()->reject(fn ($id) => isset($there[$id]))->values()->all();
-            if ($this->tooMany($entity, count($gone), $alive->count())) {
+            if (! $ranOut && $this->tooMany($entity, count($gone), $alive->count())) {
                 throw new OdooFailure(OdooFailure::REJECTED, 'غاب من أودو ' . count($gone) . ' سجلاً دفعةً واحدة — لم يُحذف شيء. إن كان الحذفُ مقصوداً فشغّل hub:odoo-sync --allow-removal');
             }
             $again = array_keys(array_filter($there, fn ($w, $id) => ! ($h = $here->get($id)) || $h->removed_at !== null || $h->source_write_utc !== MirrorMapper::at($w), ARRAY_FILTER_USE_BOTH));
             $run->read_count += count($there);
             foreach (array_chunk($again, self::PAGE) as $chunk) $this->ingest($entity, $this->reader->byIds($entity, $chunk), $run);
 
-            DB::transaction(function () use ($mine, $gone, $cur, $last, $upto) {
+            DB::transaction(function () use ($mine, $entity, $gone, $cur, $last, $upto) {
                 foreach (array_chunk($gone, 500) as $chunk) $mine()->whereIn('odoo_id', $chunk)->update(['removed_at' => now(), 'updated_at' => now()]);
+                if ($entity === 'order_lines') $this->totalsOfLines($mine(), 'odoo_id', $gone);
                 $cur->forceFill(($last ? ['complete_through_utc' => $cur->cursor_write_utc, 'cursor_write_utc' => null, 'cursor_odoo_id' => null,
                     'first_completed_at' => $cur->first_completed_at ?? now()] : ['cursor_odoo_id' => $upto]) + ['failures' => 0, 'last_error' => null])->save();
             });
         } while (! $last && ! $this->late());
 
         return $last;
+    }
+
+    /**
+     * نفد المخزونُ كلُّه، لا ضاقت الصلاحية؟ أودو يحذف صفَّ الكميّة حين تبلغ الصفر، وما خرج يبقى صفّاً في موقع العميل أو
+     * الجرد. فمن يقرأ تلك الصفوفَ يقرأ النموذج، والفراغُ في المواقع الداخليّة فراغٌ حقّاً.
+     */
+    private function ranOut(string $entity): bool
+    {
+        return $entity === 'stock' && $this->reader->countAnywhere('stock', [['location_id.usage', '!=', 'internal']]) > 0;
     }
 
     /* ───────────── الكتابة ───────────── */
