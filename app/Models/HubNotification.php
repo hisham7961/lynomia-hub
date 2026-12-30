@@ -12,7 +12,7 @@ class HubNotification extends Model
     protected $table = 'notifications_hub';
     protected $guarded = [];
     public $timestamps = false;
-    protected $casts = ['read' => 'boolean', 'created_at' => 'datetime'];
+    protected $casts = ['read' => 'boolean', 'created_at' => 'datetime', 'escalated' => 'boolean'];
 
     /** أحرجٌ هو؟ (`NotificationUrgency`) يُحسم عند إنشائه من نوعه ومن `severity` التي يمرّرها مُرسلُه، ولا عمودَ لها */
     public bool $urgent = false;
@@ -49,7 +49,7 @@ class HubNotification extends Model
         static::creating(function (self $n) {
             $n->urgent = \App\Support\Collaboration\NotificationUrgency::is($n->kind, $n->getAttributes()['severity'] ?? null);
             $n->offsetUnset('severity');
-            if (! hub_has_col('notifications_hub', 'alert_id')) $n->offsetUnset('alert_id');   // نشرٌ قبل الترحيل
+            foreach (['alert_id', 'escalated'] as $c) if (! hub_has_col('notifications_hub', $c)) $n->offsetUnset($c);   // نشرٌ قبل الترحيل
         });
 
         static::creating(function (self $n) {

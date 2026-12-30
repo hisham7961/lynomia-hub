@@ -72,6 +72,16 @@
             @elseif ($record && $n->module === 'approvals')
                 <p class="tk-hint">{{ $record->isPending() ? 'انتهت مهلتُه ولم يُحسم' : ($record->closed_as ? 'أُغلق: ' . (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$record->closed_as] ?? $record->status) : 'حُسم: ' . $record->status) }}</p>
             @endif
+            @if ($alert && $alert['status'] === 'resolved')
+                <p class="tk-hint">زال سببُ هذا التنبيه.</p>
+            @elseif ($alert && $alert['acknowledged_at'])
+                <p class="tk-hint">يتابعه {{ $alert['acknowledged_by'] ?: 'حسابٌ لم يعد موجوداً' }} {{ \Illuminate\Support\Carbon::parse($alert['acknowledged_at'])->diffForHumans() }}.</p>
+            @elseif ($alert && $alert['can_acknowledge'])
+                <form method="POST" action="{{ route('notifications.acknowledge', $n->id) }}">@csrf
+                    <p class="tk-hint">لم يُقرّ به أحدٌ بعد. إن تابعتَه لم يُصعَّد إلى من فوقك.</p>
+                    <button class="btn" type="submit">أتابعه</button>
+                </form>
+            @endif
             @if ($url)<footer><a class="btn {{ $nPend && hub_approver() && ! $record->mod ? '' : 'p' }}" href="{{ hub_safe_url($url) }}">{{ $n->read ? 'افتح السجل' : 'افتح السجل واعتبره مقروءاً' }}</a></footer>@endif
         </article>
     @endif

@@ -15,9 +15,10 @@ final class Counted
         'item' => ['صنف واحد', 'صنفان', 'أصناف', 'صنفاً', 'صنف'],
         'month' => ['شهر واحد', 'شهرين', 'أشهر', 'شهراً', 'شهر'],
         'field' => ['حقل واحد', 'حقلان', 'حقول', 'حقلاً', 'حقل'],
+        'hour' => ['ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة', 'ساعة'],
     ];
 
-    /** @param 'day'|'customer'|'item'|'draft'|'round'|'call'|'month'|'field' $what */
+    /** @param 'day'|'customer'|'item'|'draft'|'round'|'call'|'month'|'field'|'hour' $what */
     public static function of(int $n, string $what): string
     {
         [$one, $two, $few, $many, $hundred] = self::FORMS[$what];

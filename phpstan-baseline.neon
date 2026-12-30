@@ -133,12 +133,6 @@ parameters:
 			path: app/Http/Controllers/Web/AiProfileController.php
 
 		-
-			message: '#^Parameter \#1 \$boolean of function abort_unless expects bool, stdClass\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Http/Controllers/Web/AlertCenterController.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,mixed\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
 			count: 1
