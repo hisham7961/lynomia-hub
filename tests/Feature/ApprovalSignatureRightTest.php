@@ -95,6 +95,19 @@ class ApprovalSignatureRightTest extends TestCase
         $this->assertSame('مرفوض', $this->sign($this->request(), $this->writer, 'boss@test.local', refuse: true));
     }
 
+    /** والقرارُ بالتوقيع يبلغ صاحبَ الطلب كما يبلغه القرارُ من الشاشة */
+    public function test_who_asked_is_told_what_the_signature_decided(): void
+    {
+        $told = fn (Approval $a): array => HubNotification::where('user_id', $this->writer->id)->where('record_id', $a->id)->where('kind', 'approval')->orderBy('id')->pluck('text')->all();
+        $this->sign($yes = $this->request(), $this->writer, 'boss@test.local');
+        $this->assertSame(['اعتُمد طلبك: شراءُ طابعة — بقرار من ' . $this->boss->name], $told($yes));
+        $this->sign($no = $this->request(), $this->boss, 'cfo@outside.example', refuse: true);
+        $this->assertSame(['رُفض طلبك: شراءُ طابعة — السبب: لا ميزانية — بتوقيع وثيقته'], $told($no));
+        $this->person('peer@test.local');
+        $this->sign($open = $this->request(), $this->writer, 'peer@test.local');
+        $this->assertSame([], $told($open));
+    }
+
     public function test_an_approver_decides_only_what_the_screen_would_let_them(): void
     {
         // معتمِدٌ لا ينتظره الطلب

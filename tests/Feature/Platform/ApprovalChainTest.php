@@ -434,6 +434,16 @@ class ApprovalChainTest extends TestCase
         $this->assertSame(['first', 'last'], $this->called($ap));
         $this->assertSame('approved', ApprovalService::bySignature($this->signed($ap, $this->last), 'approve')->code);
         $this->assertSame(['معتمد', $this->last->id], [$ap->fresh()->status, $ap->fresh()->decided_by]);
+        // ولا يُقال لصاحبه «اعتُمد» قبل آخرهم
+        $told = HubNotification::where('user_id', $this->employee->id)->where('record_id', $ap->id)->where('text', 'like', 'اعتُمد طلبك%')->orderBy('id')->pluck('text')->all();
+        $this->assertSame(['اعتُمد طلبك: ' . $ap->title . ' — بقرار من ' . $this->last->name], $told);
+
+        // ومن ردّه بالتوقيع في دوره: يُغلق، ويبلغ صاحبَه بسببه
+        $no = $this->chained();
+        auth()->logout();
+        $this->assertSame('rejected', ApprovalService::bySignature($this->signed($no, $this->first), 'reject', 'لا ميزانية')->code);
+        $this->assertSame(['رُفض طلبك: ' . $no->title . ' — السبب: لا ميزانية — بقرار من ' . $this->first->name],
+            HubNotification::where('user_id', $this->employee->id)->where('record_id', $no->id)->where('text', 'like', 'رُفض طلبك%')->orderBy('id')->pluck('text')->all());
     }
 
     // ── القوائم ──
