@@ -64,7 +64,7 @@ final class MobileWorkforceSpec
                 ['okStatus' => '201'] + $body(['title' => $sN, 'what' => $sN, 'due' => $sN, 'project' => $sN, 'task' => $sN], []) + $once),
             'mobile.ops.workforce.take' => $op('سحبُ المهمّة من الموظف الرقمي: تعود بلا مسؤول، وتنتهي جولتُه المفتوحة', $ref('OpsWorkforceWork'), ['403', '404', '422'], $once),
             'mobile.ops.workforce.hold' => $op('إيقافُ موظفٍ رقميٍّ أو شركةٍ أو الكل. يمنع الخطوةَ التالية من عملٍ بدأ قبله', $obj(['hold' => $ref('OpsWorkforceHold')]), ['403', '404', '422'],
-                $body(['scope' => ['type' => 'string', 'enum' => array_keys(HoldBook::SCOPES)], 'deployment' => $sN, 'company' => $sN, 'why' => $s], ['scope', 'why'])),
+                ['okStatus' => '201'] + $body(['scope' => ['type' => 'string', 'enum' => array_keys(HoldBook::SCOPES)], 'deployment' => $sN, 'company' => $sN, 'why' => $s], ['scope', 'why'])),
             'mobile.ops.workforce.lift' => $op('رفعُ إيقاف: يُكمل ما وقف من مكانه', $obj(['lifted' => $b]), ['403', '404', '422'], $body(['why' => $s], ['why'])),
             'mobile.ops.workforce.accept' => $op('قبولُ المسودة: تكتمل مهمّتُها. لا يُرسل ولا يُنشر شيء', $obj(['round' => $ref('OpsWorkforceRound')]), ['403', '404', '422']),
             'mobile.ops.workforce.again' => $op('ما توقّف (`can_restart`) يعود إلى الصفّ', $obj(['round' => $ref('OpsWorkforceRound')]), ['403', '404', '422'], $once),

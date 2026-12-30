@@ -37,7 +37,7 @@ final class Board
     /** @return array<string, mixed> */
     public static function hold(User $u, AiHold $h): array
     {
-        return ['id' => $h->id, 'scope' => $h->scope, 'scope_label' => HoldBook::SCOPES[$h->scope], 'company_id' => $h->company_id, 'why' => $h->why, 'at' => $h->placed_at?->toIso8601String(),
+        return ['id' => $h->id, 'scope' => $h->scope, 'scope_label' => HoldBook::SCOPES[$h->scope], 'company_id' => $h->company_id, 'company' => $h->company_id === null ? null : Company::query()->whereKey($h->company_id)->value('name_ar'), 'why' => $h->why, 'at' => $h->placed_at?->toIso8601String(),
             'by' => $h->placed_by === null ? null : User::withTrashed()->whereKey($h->placed_by)->value('name'), 'can_lift' => HoldBook::mayLift($u, $h)];
     }
 
@@ -186,7 +186,7 @@ final class Board
         $companies = self::companyIds($u, $seen);
 
         return ['employees' => $seen->map(fn (AiDeployment $d) => self::card($u, $d))->values()->all(), 'waiting' => self::waiting($u, $seen),
-            'holds' => HoldBook::standing($companies)->where('scope', '!=', 'deployment')->map(fn (AiHold $h) => self::hold($u, $h) + ['company' => $h->company_id === null ? null : Company::query()->whereKey($h->company_id)->value('name_ar')])->values()->all(),
+            'holds' => HoldBook::standing($companies)->where('scope', '!=', 'deployment')->map(fn (AiHold $h) => self::hold($u, $h))->values()->all(),
             'can_stop' => self::widerStops($u, $companies), 'off' => array_values(array_diff($seen->pluck('company_id')->unique()->all(), CompanyFeatures::onlyEnabled(Judge::FEATURE, $companies)))];
     }
 

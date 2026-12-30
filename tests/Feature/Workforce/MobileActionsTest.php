@@ -14,11 +14,12 @@ use App\Support\Ai\Workforce\Staff;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
+use Tests\Feature\Mobile\MatchesMobileSpec;
 
 /** ما كان من الويب وحدَه يُفعل من الجوال بالخدمة نفسِها: الشروطُ والإسنادُ والسحبُ وإعادةُ المتعثّر والحكمُ على المتابعة */
 class MobileActionsTest extends DigitalCase
 {
-    use InteractsWithMobileAuth;
+    use InteractsWithMobileAuth, MatchesMobileSpec;
 
     private const M = '/api/mobile/v1/ops/workforce';
 
@@ -264,6 +265,32 @@ class MobileActionsTest extends DigitalCase
         $this->assertSame(['rejected', 'طُلب أمس', (string) $this->lead->id], [$p->status, $p->reject_reason, (string) $p->decided_by]);
         $h->postJson(self::M . '/runs/' . $r->id . '/followup')->assertStatus(422);
         $this->assertSame(1, Task::query()->where('title', 'ماذا سينفد قريباً؟')->count());
+    }
+
+    /** ما تكتبه المواصفةُ هو ما يصل، لمن يملك كلَّ شيءٍ ولمن حُجب عنه */
+    public function test_الردودُ_كما_تصفها_المواصفة(): void
+    {
+        $this->replies = [self::FOLLOW];
+        $r = $this->reviewed($d = $this->hired(['level' => 2]));
+        $this->assertTrue(Staff::draft($this->boss, $d, $this->terms(['month_cap' => '9', 'level' => 2]))['ok']);
+        $v = $d->versions()->where('state', 'draft')->sole();
+        $masked = $this->person('محجوب', [$this->alpha->id], ['stock' => ['v' => 0]] + self::RIGHTS, ['aiView' => 1]);
+        $this->setRole($masked, ['field_rules' => ['tasks' => ['assigneeId' => 'hide']]]);
+        foreach ([$this->boss, $masked, $this->lead] as $u) {
+            $h = $this->phone($u);
+            $this->assertMatchesSpec('mobile.ops.workforce', $h->getJson(self::M)->assertOk());
+            $this->assertMatchesSpec('mobile.ops.workforce.show', $h->getJson(self::M . '/' . $d->id)->assertOk());
+            $this->assertMatchesSpec('mobile.ops.workforce.task', $h->getJson(self::M . '/tasks/' . $r->task_id)->assertOk());
+        }
+        $this->confirm('action:workforce:terms');
+        $this->assertMatchesSpec('mobile.ops.workforce.terms', $h->postJson(self::M . '/' . $d->id . '/terms/' . $v->id, ['decision' => 'approve', 'seal' => $v->seal()])->assertOk());
+        $this->assertMatchesSpec('mobile.ops.workforce.followup', $h->postJson(self::M . '/runs/' . $r->id . '/followup')->assertOk());
+        $this->assertMatchesSpec('mobile.ops.workforce.return', $h->postJson(self::M . '/runs/' . $r->id . '/return', ['why' => 'أكمل'])->assertOk());
+        $this->assertMatchesSpec('mobile.ops.workforce.take', $h->postJson(self::M . '/tasks/' . $r->task_id . '/take')->assertOk());
+        $this->assertMatchesSpec('mobile.ops.workforce.give', $h->postJson(self::M . '/' . $d->id . '/tasks', ['task' => $r->task_id])->assertCreated());
+        $hold = $this->assertMatchesSpec('mobile.ops.workforce.hold', $h->postJson(self::M . '/holds', ['scope' => 'deployment', 'deployment' => $d->id, 'why' => 'مراجعة'])->assertCreated())->json('data.hold.id');
+        $this->assertMatchesSpec('mobile.ops.workforce', $h->getJson(self::M)->assertOk());
+        $this->assertMatchesSpec('mobile.ops.workforce.lift', $h->postJson(self::M . '/holds/' . $hold . '/lift', ['why' => 'انتهت'])->assertOk());
     }
 
     // ── العزل ──
