@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\MobileEndpoint;
 use App\Models\Approval;
 use App\Support\Collaboration\NotificationChannels;
 use App\Support\Platform\Api;
@@ -14,6 +15,7 @@ use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\TwoPeople;
+use App\Support\Security\StepUp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -48,6 +50,11 @@ use Illuminate\Http\Request;
  */
 class MobileWorkController extends V1Controller
 {
+    use MobileEndpoint;
+
+    /** غرضُ تأكيد الهوية قبل الاعتماد، حيث يطلبه إعدادُ `approval.stepup` */
+    public const STEPUP_APPROVE = 'action:approvals:approve';
+
     // ── D.4 · الاعتمادات ────────────────────────────────────────────────────
 
     /**
@@ -117,14 +124,21 @@ class MobileWorkController extends V1Controller
         $open = $ap->isPending() && ! ApprovalLife::expired($ap);
         $noBack = ApprovalLife::whyNotTakenBack($ap, $u);
         $chain = ApprovalChain::sheet($ap);
-        $noStep = $chain && $open && $isApprover ? ApprovalChain::refusal($ap, $u, 'approve', $chain['step']) : null;
+        $may = $open && $isApprover && ! TwoPeople::blocks($u, $ap);
+        // وحسابُه وحسابُ صاحب الطلب لشخصٍ واحد: لا يعتمد، وله أن يرفض
+        $one = $may ? TwoPeople::oneOf($u, $ap) : null;
+        $noStep = $chain && $open && $isApprover ? $one ?? ApprovalChain::refusal($ap, $u, 'approve', $chain['step']) : null;
+        $waits = $may && ($chain || $ap->mod || hub_approval_waits_on($u, $ap));
+        $rejects = $waits && (! $chain || ApprovalChain::refusal($ap, $u, 'reject') === null);
         $card = $this->approvalCard($ap) + [
-            'can_decide' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ($chain ? $noStep === null : ($ap->mod || hub_approval_waits_on($u, $ap))),
+            'can_decide' => $waits && $one === null && $noStep === null,
+            'can_reject' => $rejects,
+            'decide_blocked' => $one === null ? null : ApprovalWords::of($one),
             // السلسلةُ المتتابعة بخطواتها، أو null حيث يحسم أيُّ عضوٍ وحدَه. و`instead_of`: الموافقةُ تأخذ خطوةَ غيره
             'chain' => $chain === null ? null : $chain + [
                 'instead_of' => $noStep === null && $open && hub_is_owner($u) && $chain['turn'] !== (string) $u->id ? $chain['turn_name'] : null,
                 'blocked' => $noStep === null ? null : ApprovalWords::of($noStep),
-                'can_reject' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ApprovalChain::refusal($ap, $u, 'reject') === null,
+                'can_reject' => $rejects,
             ],
             'decided_by' => $ap->decided_by ? (string) $ap->decided_by : null,
             'decided_at' => $ap->decided_at?->toIso8601String(),
@@ -151,6 +165,7 @@ class MobileWorkController extends V1Controller
     public function approvalApprove(Request $r, string $id)
     {
         $this->tagMobile($r);
+        if (StepUp::forApprovals() && hub_approver() && ($stop = $this->requireMobileStepUp($r, self::STEPUP_APPROVE))) return $stop;
 
         return $this->once($r, fn () => ApprovalService::decide($id, 'approve', auth()->user(),
             ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));

@@ -5,7 +5,7 @@
     $apSeen = $digest ?? \App\Support\Platform\Approvals\ApprovalContent::digest($row);
     $apMe   = auth()->user();
     $apCh   = $chain ?? \App\Support\Platform\Approvals\ApprovalChain::sheet($row);
-    $apNo   = $apCh ? \App\Support\Platform\Approvals\ApprovalChain::refusal($row, $apMe, 'approve', $apCh['step']) : null;
+    $apNo   = \App\Support\Platform\TwoPeople::oneOf($apMe, $row) ?? ($apCh ? \App\Support\Platform\Approvals\ApprovalChain::refusal($row, $apMe, 'approve', $apCh['step']) : null);
     $apStop = $apCh ? \App\Support\Platform\Approvals\ApprovalChain::refusal($row, $apMe, 'reject') : null;
     $apFor  = $apCh && ! $apNo && $apCh['turn'] !== (string) $apMe->id ? $apCh['turn_name'] : null;
     $apMid  = $apCh && $apCh['step'] < $apCh['of'];

@@ -117,6 +117,12 @@ abstract class TestCase extends BaseTestCase
         \Illuminate\Support\Facades\Cache::forget('settings:all');
     }
 
+    /** أكّد صاحبُ الجلسة هويّتَه قبل قليل: ما يعتمد رسمياً يطلب ذلك */
+    protected function identityConfirmed(): static
+    {
+        return $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
+    }
+
     protected function seedCore(): void
     {
         // نظام ساعات العمل يُطفأ افتراضياً في الاختبارات — الحزمة تعمل بأي توقيت

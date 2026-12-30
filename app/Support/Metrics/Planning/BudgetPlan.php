@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Metrics\Books\Books;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -67,14 +68,16 @@ final class BudgetPlan
             hub_needs_approval($u, 'budgets', 'e') => 'تعديلُك للميزانيات يمرّ بالموافقات، فلا تعتمد من هنا',
             hub_is_owner($u) => null,
             ! hub_can($u, 'budgets', 'approve') && ! hub_approver($u) => 'لا تملك اعتمادَ الميزانيات',
-            self::wrote($u, $v) => TwoPeople::WHY,
+            in_array((string) $u->id, self::authors($v), true) => TwoPeople::WHY,
+            ($one = TwoPeople::oneOf($u, self::authors($v))) !== null => ApprovalWords::of($one),
             default => null,
         };
     }
 
-    private static function wrote(User $u, BudgetVersion $v): bool
+    /** من كتبها أو أرسلها @return list<string> */
+    private static function authors(BudgetVersion $v): array
     {
-        return in_array((string) $u->id, array_map('strval', array_filter([$v->created_by, $v->submitted_by, ...(array) $v->authors])), true);
+        return array_values(array_map('strval', array_filter([$v->created_by, $v->submitted_by, ...(array) $v->authors])));
     }
 
     // ── القراءة ──
@@ -231,7 +234,7 @@ final class BudgetPlan
             $total = self::total(self::inForce($b));
             $b->update(['amount' => $total, 'status' => 'نشطة']);
             hub_audit(self::AUDIT_APPROVE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['company_id' => $b->company_id, 'after' => ['amount' => $total, 'holds_from' => $from]]);
-            if (self::wrote($u, $v)) hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'budgets', (string) $b->id, $b->name, ['company_id' => $b->company_id, 'reason' => 'كاتبُ الموازنة هو من اعتمدها، وذلك للمالك وحدَه', 'after' => ['version' => $v->number]]);
+            if (in_array((string) $u->id, self::authors($v), true)) hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'budgets', (string) $b->id, $b->name, ['company_id' => $b->company_id, 'reason' => 'كاتبُ الموازنة هو من اعتمدها، وذلك للمالك وحدَه', 'after' => ['version' => $v->number]]);
         });
     }
 

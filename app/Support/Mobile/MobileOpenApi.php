@@ -374,10 +374,10 @@ class MobileOpenApi
                 'params' => ['per', ['name' => 'mine', 'in' => 'query', 'schema' => ['type' => 'boolean'], 'description' => 'ما قدّمتُه أنا ولم يُحسم — لأيِّ مستخدم']], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
             'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه) — وما سيتغيّر بحقّي، وبصمةُ ما عُرض',
                 'ok' => $env($obj(['approval' => $ref('ApprovalDetail')])), 'errors' => ['403', '404']],
-            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason)',
+            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason). و٤٢٨ حين تطلب المنشأةُ تأكيدَ الهويّة قبل الاعتماد (`approval.stepup`)',
                 'params' => ['Idempotency-Key'], 'body' => $obj($seenBody + ['seen_step' => ['type' => 'integer', 'nullable' => true,
                     'description' => 'رقمُ الخطوة المعروضة (`chain.step`) — يلزم مالكَ النظام حين يأخذ خطوةَ غيره في سلسلةٍ متتابعة، وإلا رُدّ ٤٠٩']]), 'bodyRequired' => false,
-                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
+                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422', '428']],
             'mobile.approvals.reject' => ['tag' => 'approvals', 'summary' => 'رفضُ طلبٍ (بسببٍ اختياريّ) — Idempotency',
                 'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN] + $seenBody), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
@@ -714,7 +714,8 @@ class MobileOpenApi
                     'steps' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                         'n' => $i, 'user_id' => $s, 'name' => $s, 'state' => ['type' => 'string', 'enum' => ['done', 'now', 'wait', 'refused', 'closed']],
                         'by' => ['type' => 'string', 'nullable' => true, 'description' => 'من أخذها إن لم يكن صاحبَها'], 'at' => $dt, 'able' => $b]]]]],
-                'can_decide' => $b, 'can_withdraw' => $b, 'can_take_back' => $b, 'take_back_blocked' => $sN,
+                'can_decide' => $b, 'can_reject' => $b, 'can_withdraw' => $b, 'can_take_back' => $b, 'take_back_blocked' => $sN,
+                'decide_blocked' => ['type' => 'string', 'nullable' => true, 'description' => 'لماذا لا يعتمد من ينتظره الطلب، وله أن يرفضه: أحدُهما يعرف كلمةَ مرور الآخر'],
                 'decided_by' => $sN, 'decided_at' => $dt, 'decision_note' => $sN, 'version' => $i,
                 'content_digest' => ['type' => 'string', 'description' => 'أعِده في `seen_digest` مع القرار: يُردّ ٤٠٩ إن تغيّر ما عُرض'],
                 'changes' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [

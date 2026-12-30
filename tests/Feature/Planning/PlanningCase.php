@@ -37,6 +37,7 @@ abstract class PlanningCase extends TestCase
         $this->synced($this->src, self::THROUGH, '2023-01-01');
         DB::table('odoo_sales_orders')->where('name', 'أوّلُ مستند')->update(['lines_subtotal' => '0']);
         $this->plan();
+        $this->identityConfirmed();
     }
 
     protected function plan(?Company $c = null): void

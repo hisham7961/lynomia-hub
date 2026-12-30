@@ -172,6 +172,7 @@ class ApprovalService
 
             // (٤) من طلب لا يحسم — اعتماداً ولا رفضاً؛ والمالكُ يحسم ويُسجَّل استثناءً
             if (TwoPeople::blocks($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'own_request');
+            if ($decision === 'approve' && $why = TwoPeople::oneOf($approver, $ap)) return self::no(self::FORBIDDEN, 403, $why);
 
             // (٤·ب) السلسلةُ المتتابعة: الدورُ لصاحبه، ومن وافق في خطوةٍ لا يوافق في أخرى
             $step = ApprovalChain::ordered($ap) ? ApprovalChain::step($ap) : 0;

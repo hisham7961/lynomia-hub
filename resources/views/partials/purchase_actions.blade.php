@@ -4,7 +4,7 @@
     $meta = (array) $row->meta;
     $canE = hub_can(auth()->user(), 'purchases', 'e');
     $canApprove = hub_approver() || hub_can(auth()->user(), 'purchases', 'approve');
-    $ownRequest = \App\Support\Platform\TwoPeople::blocks(auth()->user(), $row);
+    $puNo = $st === 'بانتظار الاعتماد' && $canApprove ? \App\Support\Platform\TwoPeople::whyNot(auth()->user(), $row) : null;
 @endphp
 @php $puW = ['مسودة', 'بانتظار الاعتماد', 'معتمد', 'أُرسل للمورد', 'مستلم']; $puI = array_search($st, $puW, true); @endphp
 <section class="wq-box"><h4>مسار الشراء @if ($puI === false)<span class="bdg {{ hub_tone($st) }}">{{ $st }}</span>@endif @if ($row->pay_state)<small>{{ $row->pay_state }}</small>@endif</h4>
@@ -15,8 +15,8 @@
             @if ($st === 'مسودة')
                 <form method="POST" action="{{ route('purchases.act', $row->id) }}">@csrf<input type="hidden" name="do" value="submit"><button class="btn p sm">إرسال للاعتماد</button></form>
             @endif
-            @if ($st === 'بانتظار الاعتماد' && $canApprove && $ownRequest)
-                <span class="sub">{{ \App\Support\Platform\TwoPeople::WHY }}</span>
+            @if ($puNo)
+                <span class="sub">{{ $puNo }}</span>
             @elseif ($st === 'بانتظار الاعتماد' && $canApprove)
                 <form method="POST" action="{{ route('purchases.act', $row->id) }}">@csrf<input type="hidden" name="do" value="approve"><button class="btn p sm">اعتماد</button></form>
             @endif

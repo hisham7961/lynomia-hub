@@ -19,7 +19,8 @@ trait MakesApprovals
         $all = collect(array_keys(config('hub.modules')))->mapWithKeys(fn ($m) => [$m => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1]])->all();
         $r = Role::create($role + ['name' => 'معتمِد ' . $mail, 'scope' => 'all', 'flags' => ['approve' => 1], 'matrix' => $all]);
 
-        return User::create($user + ['name' => $mail, 'email' => $mail, 'password' => 'Secret!2026x',
+        // `password_set_by` فارغ: اختار كلمتَه بنفسه. وإلا نُسبت إلى من دخل الاختبارُ به، وقد يكون صاحبَ الطلب
+        return User::create($user + ['name' => $mail, 'email' => $mail, 'password' => 'Secret!2026x', 'password_set_by' => null,
             'role_id' => $r->id, 'status' => 'نشط', 'password_changed_at' => now()]);
     }
 

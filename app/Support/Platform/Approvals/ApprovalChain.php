@@ -250,7 +250,7 @@ final class ApprovalChain
     /** أيستطيع أن يحسم هذا الطلبَ اليوم؟ */
     private static function able(?User $u, Approval $a): bool
     {
-        return $u !== null && TwoPeople::isPerson($u) && hub_approver($u) && hub_can($u, 'approvals', 'v') && ! TwoPeople::blocks($u, $a)
+        return $u !== null && TwoPeople::isPerson($u) && hub_approver($u) && hub_can($u, 'approvals', 'v') && TwoPeople::whyNot($u, $a) === null
             && hub_scope(DB::table('approvals')->where('id', $a->id), 'approvals', $u)->exists();
     }
 

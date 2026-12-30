@@ -91,6 +91,7 @@ class CompanyOutlookController extends Controller
 
             return $this->toBudget($company, $basis, $year)->with('ok', 'أُعيدت إلى كاتبها بسببها.');
         }
+        if (($v = BudgetPlan::open($b))?->state === BudgetVersion::SUBMITTED && BudgetPlan::mayNotDecide($u, $v) === null && ($stop = hub_require_stepup())) return $stop;
         BudgetPlan::approve($u, $b, SalesScreen::word($r->all(), 'seen'));
 
         return $this->toBudget($company, $basis, $year)->with('ok', 'اعتُمدت الموازنة وصارت نافذة.');

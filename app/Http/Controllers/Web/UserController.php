@@ -151,6 +151,7 @@ class UserController extends Controller
         }
         // بصمة تجديد كلمة المرور: بغيرها يكذب فحص «لم تُجدَّد منذ سنة» على كل حسابٍ جديد
         $data['password_changed_at'] = now();
+        $data['must_change_password'] = $r->boolean('_ask_change');
         $u = User::create($data);
 
         /*
@@ -241,7 +242,7 @@ class UserController extends Controller
             $data['companies'] = $sent;
         }
         if (empty($data['password'])) unset($data['password']);
-        else $data['password_changed_at'] = now();
+        else $data = ['password_changed_at' => now(), 'must_change_password' => ! $isSelf && $r->boolean('_ask_change')] + $data;
 
         // آخر مالكٍ نشط لا يُوقَف: إيقافه يقفل الأدوار والإعدادات والأمان على الجميع
         if ($data['status'] === User::STATUS_SUSPENDED && $user->role?->is_owner && self::activeOwners() <= 1) {

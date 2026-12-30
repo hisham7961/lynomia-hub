@@ -79,12 +79,12 @@ class Staff
      * والحكمُ هنا على **علمٍ صريح** (`users.must_change_password`) لا على تخمينِ
      * «`password_changed_at` فارغة»: تلك فارغةٌ كذلك لعضوِ بوّابةِ عميلٍ لم
      * يُفعَّل ولصفوفٍ تاريخيّةٍ سبقت العمود — فلو بُني عليها الحبسُ لحُبس من
-     * لم يُخطئ وانكسر دخولٌ قائم. والعلمُ يُطفأ من تلقائه بختمِ التجديد: من
-     * بدّل كلمتَه من ملفّه (أو أعادها له إداريّ) مرّ.
+     * لم يُخطئ وانكسر دخولٌ قائم. ويُطفأ العلمُ حين يبدّلها صاحبُها. وكلمةٌ وضعها له
+     * إداريٌّ وطلب تبديلَها (`password_set_by`) تُلزمه ولو كان له ختمُ تجديدٍ سابق.
      */
     public static function mustChangePassword($u): bool
     {
-        return (bool) $u && (bool) ($u->must_change_password ?? false) && $u->password_changed_at === null;
+        return (bool) $u && (bool) ($u->must_change_password ?? false) && ($u->password_changed_at === null || ($u->password_set_by ?? null) !== null);
     }
 
     /** هل يجوز لهذا الفاعل المساسُ بحساب هذا المستخدم؟ */

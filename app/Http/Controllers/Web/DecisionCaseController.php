@@ -31,8 +31,10 @@ class DecisionCaseController extends Controller
         abort_unless(hub_can($user, 'decisions', 'v'), 403);
         $d = hub_scope(Decision::query(), 'decisions')->findOrFail($id);
         abort_unless(DecisionCase::mayWrite($user), 403, 'الكتابة في قضية القرار تتطلب صلاحية تعديله');
+        $do = hub_str($r->input('do'));
+        if ($do === 'agree' && DecisionCase::mayAgree($user, $d) && ($stop = hub_require_stepup())) return $stop;
 
-        $said = match (hub_str($r->input('do'))) {
+        $said = match ($do) {
             'option'   => $this->option($r, $d),
             'drop'     => $this->drop($r, $d),
             'plan'     => $this->plan($r, $d),
@@ -52,6 +54,7 @@ class DecisionCaseController extends Controller
     {
         if ($r->filled('id')) {
             $yes = hub_str($r->input('do')) === 'approve';
+            if ($yes && Weights::mayDecideNow($r->user()) && ($stop = hub_require_stepup())) return $stop;
             Weights::decide($r->user(), hub_str($r->input('id')), $yes);
 
             return back()->with('ok', $yes ? 'اعتُمدت الأوزان الجديدة' : 'رُفضت الأوزان المقترحة');

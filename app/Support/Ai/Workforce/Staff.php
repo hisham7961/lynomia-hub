@@ -8,6 +8,7 @@ use App\Models\AiRun;
 use App\Models\HubNotification;
 use App\Models\User;
 use App\Support\Ai\Center\AiAccess;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
@@ -178,6 +179,7 @@ final class Staff
         $answers = (string) $v->responsible_user_id === (string) $u->id;
         if (! $answers && ! Door::manages($u, $d->company_id)) return 'لا تملك اعتماد شروطه';
         if (TwoPeople::blocks($u, $v)) return 'كتبتها أنت، فيعتمدها غيرك';
+        if ($one = TwoPeople::oneOf($u, $v)) return ApprovalWords::of($one);
 
         return $answers || (string) $v->created_by === (string) $v->responsible_user_id ? null : 'يعتمدها الشخص المسؤول المذكور فيها، أو مالك النظام';
     }

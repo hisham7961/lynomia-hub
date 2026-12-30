@@ -23,6 +23,10 @@
                 <input class="inp mono" type="password" name="password" autocomplete="new-password" @if(!$u) required @endif>
                 @error('password')<span class="ferr">{{ $message }}</span>@enderror
             </label>
+            @if (! $u || $u->id !== auth()->id())
+                <label class="us-wide us-nar"><input type="hidden" name="_ask_change" value="0"><input type="checkbox" name="_ask_change" value="1" @checked(old('_ask_change', '1') === '1')>
+                    <span>يُطلب منه تبديلُها عند أول دخول<small>من يضع كلمةَ غيره يعرفها. وحتى يبدّلها صاحبُها لا يُعدّان شخصين في اعتماد.</small></span></label>
+            @endif
             <div class="us-wide"><span>الحالة</span>
                 <div class="us-seg">
                     @foreach (\App\Models\User::STATUSES as $st)<label><input type="radio" name="status" value="{{ $st }}" @checked(old('status', $u?->status ?? \App\Models\User::STATUS_ACTIVE) === $st)><span>{{ $st }}</span></label>@endforeach
@@ -104,7 +108,8 @@
                         @csrf<button class="btn ghost xs dn">🔓 فُكَّ القفل</button>
                     </form>
                 @endif</dd></div>
-            <div><dt>آخر تجديدٍ لكلمة المرور</dt><dd>{{ $u->password_changed_at ? \Illuminate\Support\Carbon::parse($u->password_changed_at)->diffForHumans() : 'غير معروف' }}</dd></div>
+            <div @class(['wn' => $u->passwordSetBy])><dt>آخر تجديدٍ لكلمة المرور</dt><dd>{{ $u->password_changed_at ? \Illuminate\Support\Carbon::parse($u->password_changed_at)->diffForHumans() : 'غير معروف' }}@if ($u->passwordSetBy)<small>وضعها {{ $u->passwordSetBy->name }} ولم يبدّلها صاحبُها بعد</small>@endif</dd></div>
+            @if ($u->madeBy)<div><dt>فتح الحسابَ</dt><dd>{{ $u->madeBy->name }}</dd></div>@endif
             <div><dt>آخر دخول</dt><dd>{{ $u->last_login_at ? \Illuminate\Support\Carbon::parse($u->last_login_at)->diffForHumans() : 'لم يدخل قط' }}@if ($u->last_login_ip)<small>من <bdi class="mono ltr">{{ $u->last_login_ip }}</bdi></small>@endif</dd></div>
         </dl>
         @if (hub_is_owner())

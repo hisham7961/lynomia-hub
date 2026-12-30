@@ -146,9 +146,7 @@ class PasswordResetController extends Controller
             'password' => $data['password'],
             'password_confirmation' => $data['password'],
         ], function (User $u, string $password): void {
-            $u->forceFill([
-                'password' => $password,                 // cast hashed يتكفّل بالتجزئة
-                'password_changed_at' => now(),
+            $u->choosePassword($password)->forceFill([
                 // مَن أثبت ملكيّةَ بريده يُرفع عنه قفلُ المحاولات (كالتفعيل حرفاً)
                 'failed_attempts' => 0, 'locked_until' => null,
             ])->save();
