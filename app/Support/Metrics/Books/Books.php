@@ -114,7 +114,7 @@ final class Books
         if ($f['absent'] !== []) return $make(Unavailable::NOT_INSTALLED, implode('، ', $f['absent']));
         if ($through === null) return $make(Unavailable::NEVER_SYNCED);
 
-        [$notes, $day, $since, $whole] = [self::held($f['held']), $through->toDateString(), $f['since_day'], true];
+        [$notes, $day, $since, $whole] = [self::held($f), $through->toDateString(), $f['since_day'], true];
         $r = $range;
         if ($r->to() > $day) {
             $last = $through->subDay()->toDateString();
@@ -148,7 +148,7 @@ final class Books
         if ($f['absent'] !== []) return $make(Unavailable::NOT_INSTALLED, implode('، ', $f['absent']));
         if ($through === null) return $make(Unavailable::NEVER_SYNCED);
 
-        $notes = self::held($f['held']);
+        $notes = self::held($f);
         $last = $through->toDateString();
         $at = min($day, $last);
         $whole = $day < $last || ($day === $last && ! $through->lessThan($through->endOfDay()->subMinutes(5)));
@@ -227,17 +227,17 @@ final class Books
             'period' => $w->range->toArray(), 'complete_through' => $w->through, 'notes' => $w->notes];
     }
 
-    /** @return array{state: string, complete_through: ?CarbonImmutable, since_day: ?string, held: int, absent: list<string>} */
+    /** @return array{state: string, complete_through: ?CarbonImmutable, since_day: ?string, held: int, absent: list<string>, unmatched: ?string} */
     private function freshness(string $group): array
     {
-        if ($this->sources->isEmpty()) return ['state' => 'none', 'complete_through' => null, 'since_day' => null, 'held' => 0, 'absent' => []];
+        if ($this->sources->isEmpty()) return ['state' => 'none', 'complete_through' => null, 'since_day' => null, 'held' => 0, 'absent' => [], 'unmatched' => null];
 
         return $this->fresh[$group] ??= MirrorFreshness::for($this->sources, $group);
     }
 
-    /** @return list<string> */
-    private static function held(int $n): array
+    /** @param array{held: int, unmatched: ?string} $f @return list<string> */
+    private static function held(array $f): array
     {
-        return $n > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$n})، فالرقمُ قد ينقصها."] : [];
+        return [...($f['held'] > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$f['held']})، فالرقمُ قد ينقصها."] : []), ...MirrorFreshness::unmatchedNote($f['unmatched'])];
     }
 }

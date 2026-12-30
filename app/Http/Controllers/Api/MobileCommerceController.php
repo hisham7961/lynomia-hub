@@ -9,6 +9,7 @@ use App\Support\Insights\Commerce\CustomersScreen;
 use App\Support\Insights\Commerce\StockFollowUp;
 use App\Support\Insights\Commerce\StockScreen;
 use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Commerce\Coverage;
 use App\Support\Metrics\Commerce\StockBook;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\Api;
@@ -40,7 +41,7 @@ class MobileCommerceController extends MobileWorkflowController
         if ($deny) return $deny;
         $s = StockScreen::read($r->user(), $company, SalesScreen::word($r->query(), 'state'), max(1, $r->integer('page', 1)));
 
-        return $this->ok(['companies' => self::pairs($companies), 'company' => $company, 'states' => self::pairs(StockScreen::filters()),
+        return $this->ok(['basis' => [StockBook::UNITS, Coverage::RETURNS], 'companies' => self::pairs($companies), 'company' => $company, 'states' => self::pairs(StockScreen::filters()),
             'items' => $s['rows']->items(), 'count' => $s['rows']->total(), 'page' => $s['rows']->currentPage(), 'pages' => $s['rows']->lastPage(),
             'followup' => MobileOperationsController::followUpShape((new StockFollowUp())->state($r->user(), $company), $company)] + array_diff_key($s, ['rows' => 1]));
     }
@@ -52,7 +53,7 @@ class MobileCommerceController extends MobileWorkflowController
         if ($deny) return $deny;
         $i = StockScreen::item($r->user(), $company, SalesScreen::word($r->query(), 'item'));
 
-        return $i === null ? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'هذا الصنف ليس في مخزون الشركة') : $this->ok(['company' => $company, 'state_label' => StockBook::STATES[$i['state']]] + $i);
+        return $i === null ? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'هذا الصنف ليس في مخزون الشركة') : $this->ok(['basis' => [StockBook::UNITS, Coverage::RETURNS], 'company' => $company, 'state_label' => StockBook::STATES[$i['state']]] + $i);
     }
 
     /** `GET ops/customers?company=` */
@@ -63,7 +64,7 @@ class MobileCommerceController extends MobileWorkflowController
         $s = CustomersScreen::read($r->user(), $company);
         $label = fn (array $x) => ['currency_label' => ($x['currency'] ?? null) === null ? null : CurrencyCode::label($x['currency'])] + $x;
 
-        return $this->ok(['companies' => self::pairs($companies), 'company' => $company, 'lists' => self::pairs(CustomersScreen::lists()), 'names_visible' => $s['names'], 'as_of' => $s['as_of'], 'notes' => $s['notes'],
+        return $this->ok(['basis' => [Coverage::RETURNS], 'companies' => self::pairs($companies), 'company' => $company, 'lists' => self::pairs(CustomersScreen::lists()), 'names_visible' => $s['names'], 'as_of' => $s['as_of'], 'notes' => $s['notes'],
             'segments' => $label($s['segments']), 'lapsed' => $label($s['lapsed']), 'subscriptions' => $label($s['subscriptions']),
             'followup' => MobileOperationsController::followUpShape((new CustomerFollowUp())->state($r->user(), $company), $company)]);
     }

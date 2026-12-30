@@ -11,7 +11,7 @@ use Brick\Math\BigDecimal;
  *
  * ينتمي البندُ إلى الفئة التي وقفت عندها الحصّةُ التراكميّةُ **قبل** إضافته: فمن يعبر بها حدَّ ٨٠٪ داخلٌ في «أ»، وتبلغ «أ»
  * حدَّها بدل أن تقف دونه. والحصّةُ من المساهمة **الموجبة** وحدها؛ وما صافيه صفرٌ أو سالبٌ بلا فئةٍ ويُعدّ بسطره،
- * فمجموعُ الفئات كلِّها يساوي الرقم.
+ * فمجموعُ الفئات كلِّها يساوي الرقم. والجمعُ والترتيبُ بالمبالغ التامّة، والتقريبُ لكلِّ رقمٍ حين يُكتب.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Abc/{AbcThresholds,AbcEngine,AbcRanking}.php
  */
@@ -23,18 +23,19 @@ final readonly class AbcRanking
      * @param  array<string, array{class: string, rank: ?int, amount: string, share: ?string, cumulative: ?string}>  $entries  الأكبرُ أوّلاً
      * @param  array<string, array{count: int, amount: string, share: ?string}>  $classes
      */
-    private function __construct(public array $entries, public array $classes, public string $positive)
+    private function __construct(public array $entries, public array $classes, public string $total)
     {
     }
 
     /** @param array<string, Money> $amounts كلُّ البنود: التصنيفُ قبل القصّ دائماً @param array{0: int, 1: int} $limits */
     public static function of(array $amounts, string $currency, array $limits): self
     {
-        $amounts = array_map(fn (Money $m) => $m->rounded(), $amounts);
         uksort($amounts, fn ($a, $b) => $amounts[$b]->amount->compareTo($amounts[$a]->amount) ?: strcmp((string) $a, (string) $b));
-        $zero = Money::zero($currency)->rounded();
-        $positive = $zero;
-        foreach ($amounts as $m) if ($m->amount->isPositive()) $positive = $positive->plus($m);
+        $total = $positive = $zero = Money::zero($currency);
+        foreach ($amounts as $m) {
+            $total = $total->plus($m);
+            if ($m->amount->isPositive()) $positive = $positive->plus($m);
+        }
 
         $entries = [];
         $sums = array_fill_keys(array_keys(self::CLASSES), [0, $zero]);
@@ -60,6 +61,6 @@ final readonly class AbcRanking
             $classes[$k] = ['count' => $n, 'amount' => $m->toString(), 'share' => $k === '-' ? null : Delta::percentOf($m->amount, $positive->amount, 1)];
         }
 
-        return new self($entries, $classes, $positive->toString());
+        return new self($entries, $classes, $total->toString());
     }
 }

@@ -42,7 +42,10 @@ final class MirrorMapper
                 'category_name' => OdooValue::string($r['categ_id'] ?? null),
                 'active' => (bool) ($r['active'] ?? true),
                 'stockable' => self::stockable($r),
+                'uom_odoo_id' => OdooValue::id($r['uom_id'] ?? null),
+                'uom_name' => OdooValue::string(OdooValue::label($r['uom_id'] ?? null), 120),
             ],
+            'uoms' => $this->uom($r),
             'accounts' => $this->account($r),
             'journals' => [
                 'odoo_company_id' => $this->own()['id'],
@@ -122,6 +125,34 @@ final class MirrorMapper
         $type = OdooValue::string($r['detailed_type'] ?? null) ?? OdooValue::string($r['type'] ?? null);
 
         return $type === null ? null : $type === 'product';
+    }
+
+    /** وحدةُ البند، باسم حقلها في هذا الإصدار */
+    private static function unit(array $r): ?int
+    {
+        return OdooValue::id($r['product_uom_id'] ?? null) ?? OdooValue::id($r['product_uom'] ?? null);
+    }
+
+    /**
+     * حجمُ الوحدة بمرجع فئتها: الدزينةُ ١٢. حتى أودو ١٨ هو `factor_inv` (و`factor` مقلوبُه)، ومنذ ١٩ هو `factor` نفسُه
+     * بجذر الشجرة. ولا تُحوَّل وحدةٌ إلى أخرى إلا بفئةٍ أو جذرٍ واحد.
+     *
+     * الأصل: premier-dash bcbd06372 backend/app/Domain/Sync/Mappers/UomMapper.php
+     */
+    private function uom(array $r): array
+    {
+        $of = fn (string $k) => ($d = OdooValue::decimal($r[$k] ?? null, 10)) !== null && BigDecimal::of($d)->isPositive() ? BigDecimal::of($d) : null;
+        if (($category = OdooValue::id($r['category_id'] ?? null)) !== null) {
+            $family = 'c:' . $category;
+            $size = $of('factor_inv') ?? $of('factor')?->toBigRational()->reciprocal()->toScale(10, RoundingMode::HALF_UP);
+        } else {
+            $root = preg_match('/^(\d+)\//', (string) OdooValue::string($r['parent_path'] ?? null), $m) === 1 ? (int) $m[1]
+                : (array_key_exists('relative_uom_id', $r) && OdooValue::id($r['relative_uom_id']) === null ? (int) $r['id'] : null);
+            $family = $root === null ? null : 'r:' . $root;
+            $size = $family === null ? null : $of('factor');
+        }
+
+        return ['name' => OdooValue::string($r['name'] ?? null, 120) ?? '#' . $r['id'], 'family' => $family, 'size' => $size === null ? null : OdooValue::plain($size)];
     }
 
     private function account(array $r): array
@@ -239,6 +270,7 @@ final class MirrorMapper
             'planned_day' => self::officeDay($r['date_planned'] ?? null),
             'quantity' => OdooValue::decimal($r['product_qty'] ?? null) ?? throw new RowRejected('bad_amount'),
             'received' => OdooValue::decimal($r['qty_received'] ?? null),
+            'uom_odoo_id' => self::unit($r),
             'currency_code' => $parent['currency'],
             ...$this->amounts($r, ['price_subtotal']),
         ];
@@ -290,7 +322,7 @@ final class MirrorMapper
     {
         $parent = $this->parent($r['order_id'] ?? null);
 
-        return ['order_id' => $parent['id'], 'order_odoo_id' => OdooValue::id($r['order_id']),
+        return ['order_id' => $parent['id'], 'order_odoo_id' => OdooValue::id($r['order_id']), 'uom_odoo_id' => self::unit($r),
             'quantity' => OdooValue::decimal($r['product_uom_qty'] ?? null) ?? throw new RowRejected('bad_amount')]
             + $this->line($r, $parent, ['price_subtotal', 'price_tax', 'price_total']);
     }

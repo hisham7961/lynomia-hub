@@ -26,6 +26,7 @@ trait MirrorFixture
 
     protected function bootMirror(): void
     {
+        Currency::flush();   // أسعارُ اختبارٍ سابقٍ في الذاكرة
         $this->seedCore();
         $this->co = $this->company('شركة ألف');
         $this->src = $this->source($this->co, 'KWD');
@@ -47,10 +48,10 @@ trait MirrorFixture
         return OdooCompany::create(['connection_id' => $connection, 'odoo_id' => $odooId, 'name' => 'مصدر ' . $c->name_ar, 'currency_code' => $currency, 'company_id' => $c->id]);
     }
 
-    /** اكتمل استيرادُه حتى اللحظة. و`$firstDay` أوّلُ مستندٍ فيه، قديمٌ خارجَ كلِّ فترةٍ مسؤولٍ عنها */
+    /** اكتمل استيرادُه حتى اللحظة، ومعه الأطراف. و`$firstDay` أوّلُ مستندٍ فيه، قديمٌ خارجَ كلِّ فترةٍ مسؤولٍ عنها */
     protected function synced(OdooCompany $s, string $throughUtc = '2026-12-31 20:59:59', ?string $firstDay = '2020-01-01'): void
     {
-        foreach (['orders', 'order_lines', 'invoices', 'invoice_lines'] as $e) {
+        foreach (['orders', 'order_lines', 'invoices', 'invoice_lines', 'partners'] as $e) {
             $row = ['complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'updated_at' => now()];
             // `update` يُعيد صفراً على MySQL حين لا تتغيّر القيم: فالوجودُ يُسأل صراحةً
             $at = DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e]);

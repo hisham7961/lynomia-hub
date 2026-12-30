@@ -6,7 +6,8 @@ use App\Support\Metrics\Commerce\CustomerBook;
 
 /**
  * **عملاءُ مهمّون توقّفوا عن الشراء.** الحكمُ في `CustomerBook::lapsed`: بإيقاع العميل نفسِه، والمهمُّ من الفئة أ.
- * ومن توقّف قبل أكثرَ من `FRESH_DAYS` لا يُنبَّه عليه أوّلَ مرّة: خبرٌ قديمٌ مكانُه الشاشة. ويُغلق التنبيهُ حين يشتري.
+ * ومن توقّف قبل أكثرَ من `FRESH_DAYS` خبرٌ قديمٌ مكانُه الشاشة: لا يُنبَّه عليه، ويُغلق تنبيهُه فلا يشغل خانةَ غيره.
+ * ويُغلق كذلك حين يشتري.
  */
 final class CustomerWatch extends CaseWatch
 {
@@ -43,7 +44,9 @@ final class CustomerWatch extends CaseWatch
         if (! $book->coverage->isWhole()) return null;
         $lapsed = $book->lapsed();
         if ($lapsed['state'] !== 'ok') return null;
-        $fresh = array_slice(array_filter($lapsed['rows'], fn (array $r) => $r['important'] && $r['silent'] <= self::FRESH_DAYS), 0, 2 * self::MAX_OPEN + count($this->open($companyId)), true);
+        $fresh = array_filter($lapsed['rows'], fn (array $r) => $r['silent'] <= self::FRESH_DAYS);
+        $hold = array_keys($fresh);   // الأكبرُ شراءً أوّلاً كما في الكتاب
+        $fresh = array_slice(array_filter($fresh, fn (array $r) => $r['important']), 0, self::MAX_OPEN, true);
         $names = $book->labels(array_keys($fresh));
         $raise = [];
         foreach ($fresh as $key => $r) {
@@ -52,7 +55,7 @@ final class CustomerWatch extends CaseWatch
                 'link' => route('companycustomers.index', ['company' => $companyId], false) . '#lapsed'];
         }
 
-        // من لم يشترِ بعدُ يبقى تنبيهُه وإن خرج من الفئة أ أو طال صمتُه
-        return ['raise' => $raise, 'hold' => array_keys($lapsed['rows'])];
+        // من خرج من الفئة أ ولم يشترِ يبقى تنبيهُه ما بقي حديثاً
+        return ['raise' => $raise, 'hold' => $hold, 'still' => array_keys($lapsed['rows'])];
     }
 }

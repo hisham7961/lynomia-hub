@@ -4,13 +4,15 @@ namespace App\Support\Ai\Ask\Tools;
 
 use App\Models\User;
 use App\Support\Insights\Commerce\StockScreen;
+use App\Support\Metrics\Commerce\Coverage;
 use App\Support\Metrics\Commerce\StockBook;
+use App\Support\Metrics\Unavailable;
 use App\Support\Sources\MirrorScope;
 
 /** **«ماذا سينفد ومتى؟»** — أرقامُ شاشة المخزون نفسُها (`StockBook`). كميّاتٌ وأيّام بلا قيمةٍ ماليّة. */
 final class StockCoverTool implements AskTool
 {
-    private const NOTE = 'الكميّاتُ بوحدة كلِّ مستندٍ كما كُتبت في أودو، ولا قيمةَ ماليّةَ للمخزون في المصدر فلا تُقدّرها. '
+    private const NOTE = StockBook::UNITS . ' `unit` وحدةُ الصنف، و`null` يعني لم يذكرها المصدر. ' . Coverage::RETURNS . ' ولا قيمةَ ماليّةَ للمخزون في المصدر فلا تُقدّرها. '
         . '`days_of_cover` = المتاحُ على معدّل البيع اليوميّ لآخر ٩٠ يوماً، وأيّامُ نفاد الصنف تُنزل معدّلَه. '
         . '`suggested_quantity` اقتراحٌ يُراجعه إنسان، و`null` يعني لا اقتراحَ لسببِه في `why`: لا تكتب مكانَه رقماً. ولا تعِد بإنشاء أمر شراء.';
 
@@ -52,7 +54,7 @@ final class StockCoverTool implements AskTool
         $s = StockScreen::read($u, $c->id, $find === '' ? (string) ($args['state'] ?? 'needs') : 'all', 1, $find, self::rows());
         if ($s['state'] !== 'ok') return AskToolResult::unavailable((string) $s['reason']);
 
-        $rows = array_map(fn (array $r) => ['item' => $r['name'], 'state' => StockBook::STATES[$r['state']], 'available' => $r['free'], 'sold_per_day' => $r['rate'], 'days_of_cover' => $r['cover'], 'runs_out' => $r['runs_out'],
+        $rows = array_map(fn (array $r) => ['item' => $r['name'], 'state' => StockBook::STATES[$r['state']], 'unit' => $r['unit'], 'available' => $r['free'], 'sold_per_day' => $r['rate'], 'days_of_cover' => $r['cover'], 'runs_out' => $r['runs_out'],
             'ordered_not_received' => $r['incoming'], 'arrives' => $r['arrives'], 'planned_lead_days' => $r['lead'], 'suggested_quantity' => $r['suggest'], 'why' => $r['why'] ?? $r['suggest_why']], $s['rows']->items());
         $link = route('companystock.index', ['company' => $c->id]);
         $asOf = (string) $s['stock']['as_of'];
@@ -65,16 +67,18 @@ final class StockCoverTool implements AskTool
             $s['sales']['state'] === 'ok' ? null : 'معدّلُ البيع غيرُ معلوم: ' . $s['sales']['reason'] . '.',
             $s['purchases']['state'] === 'ok' ? null : 'ما طُلب من المورّدين غيرُ معلوم: ' . $s['purchases']['reason'] . '.',
             $rows === [] ? ($find === '' ? 'لا صنفَ في هذه الحال.' : 'لا صنفَ بهذا الاسم في مخزون الشركة.') : null,
-            $more > 0 ? "وبقي {$more} صنفاً غيرَ معروض: قل إن القائمةَ جزءٌ." : null, ...array_unique([...$s['stock']['notes'], ...$s['sales']['notes']]), self::NOTE]));
+            $more > 0 ? "وبقي {$more} صنفاً غيرَ معروض: قل إن القائمةَ جزءٌ." : null, ...array_unique([...$s['stock']['notes'], ...$s['sales']['notes'], ...$s['purchases']['notes']]), self::NOTE]));
 
-        return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id]]);
+        return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id], 'purchases' => $s['purchases']['state'] !== Unavailable::NOT_PERMITTED]);
     }
 
     public function stillVisible(User $u, array $seen): bool
     {
         $ids = array_map('strval', (array) ($seen['companies'] ?? []));
 
-        return $ids !== [] && array_diff($ids, MirrorScope::areaCompanies('stock', $u)) === [];
+        // ما طُلب من المورّد مقروءٌ بإذنه هو؛ وجوابٌ حُفظ قبل هذا المفتاح يُعدّ حاملاً له
+        return $ids !== [] && array_diff($ids, MirrorScope::areaCompanies('stock', $u)) === []
+            && (($seen['purchases'] ?? true) === false || array_diff($ids, MirrorScope::areaCompanies('purchases', $u)) === []);
     }
 
     private static function rows(): int
@@ -86,9 +90,9 @@ final class StockCoverTool implements AskTool
     {
         return match ($state) {
             'out' => 'له معدّلُ بيعٍ ولا رصيدَ متاحاً',
-            'short' => 'المتاحُ بمعدّل بيعه ينتهي قبل وصول التوريد القادم، أو قبل مهلةِ طلبٍ جديد',
+            'short' => 'المتاحُ بمعدّل بيعه وما يصل قبل نفاده لا يكفيان حتى يصل طلبٌ جديد',
             'reorder' => 'المتاحُ والقادمُ لا يكفيان المهلةَ والاحتياط',
-            default => 'ينقصه معدّلُ البيع أو مهلةُ التوريد أو ما طُلب، فلم يُحكم عليه',
+            default => 'ينقصه معدّلُ البيع أو وحدةُ القياس أو مهلةُ التوريد أو ما طُلب، فلم يُحكم عليه',
         };
     }
 }

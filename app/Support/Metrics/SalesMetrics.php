@@ -10,6 +10,7 @@ use App\Support\Money\CurrencyConverter;
 use App\Support\Money\HubExchangeRates;
 use App\Support\Money\Money;
 use App\Support\Money\MoneySum;
+use App\Support\Sources\MirrorFreshness;
 use App\Support\Sources\MirrorScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -132,10 +133,12 @@ final class SalesMetrics
         $complete = true;
         $held = 0;
         $absent = [];
+        $unmatched = null;
         foreach ($def->entityGroups as $group) {
             $f = app(SourceFreshness::class)->for($sources, $group);
             array_push($absent, ...($f['absent'] ?? []));
             $held += (int) ($f['held'] ?? 0);
+            $unmatched ??= $f['unmatched'] ?? null;
             if (($f['first_completed_at'] ?? null) === null || ($f['complete_through'] ?? null) === null) {
                 $complete = false;
                 continue;
@@ -155,6 +158,7 @@ final class SalesMetrics
         if (! $complete || $through === null) return $out(Unavailable::NEVER_SYNCED);
 
         $notes = $held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : [];
+        array_push($notes, ...MirrorFreshness::unmatchedNote($unmatched));
         $day = $through->toDateString();
         $partial = $period->to() === $day && $through->lessThan($through->endOfDay()->subMinutes(5));
         if ($period->to() > $day) {
