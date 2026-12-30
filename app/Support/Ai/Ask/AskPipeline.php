@@ -121,7 +121,7 @@ final class AskPipeline
         }
 
         // ── ما تجيبه السجلّاتُ لا يُسأل عنه نموذج، ولو كان الذكاءُ مطفأً ──
-        if ($sample === null && ($opening === null || $opening->bare()) && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress)) !== null) return $plain;
+        if ($sample === null && ($opening === null || $opening->bare()) && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress, $earlier)) !== null) return $plain;
 
         // ── التوافرُ: مفصولٌ عن الصلاحيّةِ عمداً (العيبُ الذي أُغلق سابقاً) ──
         if (! AskPolicy::ready($u)) {

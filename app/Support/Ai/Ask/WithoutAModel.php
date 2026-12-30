@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * **ما تجيبه السجلّاتُ لا يُسأل عنه نموذج** (C-061): «ماذا ينتظرني؟» يُجاب من «صندوقي» والذكاءُ مطفأ، وبلا نداءٍ ولا كلفة.
  *
  * يُعرف السؤالُ بكلماتٍ معلنة، ولا يُجاب هنا إلّا حين تكون **كلُّ** كلماته منها: كلمةٌ واحدةٌ غيرُها («مهامي في مشروع
- * العيادة») سؤالٌ أضيقُ ممّا نحسبه، فيذهب إلى النموذج كغيره.
+ * العيادة») سؤالٌ أضيقُ ممّا نحسبه، فيذهب إلى النموذج كغيره. ومثلُه ما كلماتُه معلنةٌ ومعناه سجلٌّ بعينه أو شخص.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Workforce/Talk/Asked.php و WithTheirAssistant.php
  */
@@ -23,41 +23,77 @@ final class WithoutAModel
     /** ما يُسمّى في الجواب؛ والباقي يُعدّ ويُحال إلى الصندوق */
     public const TOLD = 10;
 
-    /** تكفي واحدةٌ منها ليكون السؤالُ عمّا ينتظر صاحبَه؛ ومعها نوعُ ما يطلبه إن دلّت عليه */
-    private const SURE = ['ينتظرني' => null, 'تنتظرني' => null, 'ينطرني' => null, 'بانتظاري' => null, 'صندوقي' => null,
-        'مهامي' => 'tasks', 'مهماتي' => 'tasks', 'موافقاتي' => 'approvals', 'موافقتي' => 'approvals', 'اعتماداتي' => 'approvals', 'اعتمادي' => 'approvals', 'قراري' => 'approvals', 'اجتماعاتي' => 'meetings'];
+    /** الكلماتُ بمجموعاتها، ومع كلٍّ ما تطلبه من الصندوق إن دلّت عليه */
+    private const WORDS = [
+        // تكفي واحدةٌ منها
+        'sure' => ['ينتظرني' => null, 'تنتظرني' => null, 'ينطرني' => null, 'ناطرني' => null, 'منتظرني' => null, 'مستنيني' => null, 'انتظاري' => null, 'صندوقي' => null,
+            'مهامي' => 'tasks', 'مهماتي' => 'tasks', 'موافقاتي' => 'approvals', 'اعتماداتي' => 'approvals', 'اجتماعاتي' => 'meetings'],
+        // «ينتظر موافقتي»: إحدى هذه مع إحدى تلك
+        'owed' => ['موافقتي' => 'approvals', 'اعتمادي' => 'approvals', 'قراري' => 'approvals'],
+        'needs' => ['ينتظر' => null, 'تنتظر' => null, 'انتظار' => null, 'المنتظره' => null, 'يحتاج' => null, 'تحتاج' => null],
+        // «المطلوب مني»، «ماذا عندي اليوم»: مع كلمةٍ من `about` أو `when`
+        'mine' => ['مني' => null, 'عندي' => null, 'لدي' => null, 'واجباتي' => null, 'التزاماتي' => null, 'مواعيدي' => null, 'جدولي' => null, 'شغلي' => null, 'اعمالي' => null],
+        'about' => ['مطلوب' => null, 'المطلوب' => null, 'مطلوبه' => null, 'المطلوبه' => null, 'مهام' => 'tasks', 'المهام' => 'tasks', 'مهمه' => 'tasks',
+            'موافقات' => 'approvals', 'الموافقات' => 'approvals', 'موافقه' => 'approvals', 'اعتمادات' => 'approvals', 'الاعتمادات' => 'approvals',
+            'اجتماع' => 'meetings', 'اجتماعا' => 'meetings', 'اجتماعات' => 'meetings', 'الاجتماعات' => 'meetings'],
+        // نوعٌ لا يكفي مع «عندي»: «كم الطلبات عندي» طلباتُ البيع
+        'kind' => ['طلب' => 'approvals', 'طلبا' => 'approvals', 'طلبات' => 'approvals', 'الطلبات' => 'approvals', 'اعتماد' => 'approvals', 'اعتمادا' => 'approvals'],
+        'when' => ['اليوم' => 'today', 'لليوم' => 'today', 'هاليوم' => 'today', 'النهارده' => 'today', 'الاسبوع' => 'week', 'للاسبوع' => 'week', 'هالاسبوع' => 'week', 'الان' => null, 'الحين' => null, 'حاليا' => null, 'دلوقتي' => null,
+            'متاخر' => 'overdue', 'المتاخر' => 'overdue', 'متاخره' => 'overdue', 'المتاخره' => 'overdue'],
+        'brief' => ['لخص' => null, 'ملخص' => null],
+    ];
 
-    /** وهذه تقوله مع كلمةٍ من `ABOUT` أو `WHEN`: «المطلوب مني»، «ماذا عندي اليوم» */
-    private const MINE = ['مني', 'عندي', 'لدي'];
+    /** ما لا يغيّر المعنى. وليست فيها «علي»: هي «عليّ» واسمُ علَمٍ معاً، و«مهام علي» مهامُّ غيره (`SAYS`) */
+    private const FILLER = ['ما', 'ماذا', 'الذي', 'التي', 'اللي', 'هي', 'هو', 'هل', 'يوجد', 'توجد', 'هناك', 'شيء', 'شي', 'امر', 'امور', 'الامور', 'اشياء', 'الاشياء', 'اي', 'كل', 'كلها', 'جميع', 'من', 'في', 'و', 'او', 'كم', 'عدد', 'قائمه', 'خلال', 'الي',
+        'اعرض', 'اظهر', 'اعطني', 'اعطيني', 'تعطيني', 'عطني', 'ارني', 'وريني', 'اخبرني', 'ذكرني', 'قل', 'لي', 'اريد', 'اود', 'ابي', 'ابغي', 'ان', 'اعرف', 'اشوف', 'ممكن', 'وش', 'ايش', 'اش', 'شنو', 'شو', 'ايه',
+        'المفتوحه', 'الحاليه', 'القائمه', 'المتبقيه', 'الباقيه', 'المعلقه', 'انجازه', 'فعله', 'عمله', 'مرحبا', 'اهلا', 'هلا', 'السلام', 'عليكم', 'رحمه', 'الله', 'بركاته', 'صباح', 'مساء', 'الخير', 'لو', 'سمحت', 'فضلك', 'رجاء'];
 
-    private const ABOUT = ['مطلوب' => null, 'المطلوب' => null, 'مهام' => 'tasks', 'المهام' => 'tasks', 'مهمه' => 'tasks', 'المهمه' => 'tasks',
-        'موافقات' => 'approvals', 'الموافقات' => 'approvals', 'موافقه' => 'approvals', 'الموافقه' => 'approvals', 'اعتمادات' => 'approvals', 'الاعتمادات' => 'approvals', 'طلبات' => 'approvals', 'الطلبات' => 'approvals',
-        'اجتماع' => 'meetings', 'اجتماعات' => 'meetings', 'الاجتماعات' => 'meetings'];
+    /** صيغٌ من كلمتين تُردّ إلى كلمة: «هذا» قبل الوقت وحدَه، و«إليّ» و«عليّ» حيث لا تكون إلّا ضميراً («المهام المتأخّرة عليّ») */
+    private const SAYS = [
+        '/(?<!\p{L})[ولب]?هذا (?=(?:اليوم|الاسبوع)(?!\p{L}))/u' => '',
+        '/(?<!\p{L})(?:ال)?(?:مسنده (?:الي|لي)|خاصه بي)(?!\p{L})/u' => 'لدي',
+        '/(?<!\p{L})(ما|ماذا|وش|ايش|شنو|شو|ال\p{L}+) علي(?!\p{L})/u' => '$1 لدي',
+    ];
 
-    private const WHEN = ['اليوم' => 'today', 'الان' => null, 'الحين' => null, 'الاسبوع' => 'week',
-        'متاخر' => 'overdue', 'المتاخر' => 'overdue', 'متاخره' => 'overdue', 'المتاخره' => 'overdue', 'المتاخرات' => 'overdue'];
+    /** «من» في أوّل الجملة سؤالٌ عن شخص؛ و«أمورٌ مهمّة» صفةٌ لا مهمّة */
+    private const ELSE = '/(?:^|[^\p{L}\p{N}\s]\s*)من (?!فضلك)|(?:امور|اشياء) مهمه/u';
 
-    /** ما لا يغيّر المعنى. وليست فيها «علي»: هي «عليّ» واسمُ علَمٍ معاً، و«مهام علي» مهامُّ غيره */
-    private const FILLER = ['ما', 'ماذا', 'الذي', 'التي', 'اللي', 'هي', 'هو', 'هل', 'يوجد', 'هناك', 'شيء', 'شي', 'اي', 'كل', 'جميع', 'من', 'في', 'كم', 'عدد', 'قائمه', 'هذا', 'هذه', 'خلال', 'يحتاج', 'تحتاج', 'الي',
-        'اعرض', 'اظهر', 'اعطني', 'اعطيني', 'عطني', 'ارني', 'وريني', 'اخبرني', 'ذكرني', 'قل', 'لي', 'اريد', 'ابي', 'وش', 'ايش', 'اش', 'شنو', 'شو', 'لخص', 'ملخص', 'المفتوحه', 'الحاليه', 'القائمه',
-        'مرحبا', 'السلام', 'عليكم', 'صباح', 'مساء', 'الخير', 'لو', 'سمحت', 'فضلك', 'رجاء'];
-
-    /** أسؤالٌ عمّا ينتظر صاحبَه؟ وسائطُ `hub_waiting`، أو `null` لما سواه @return array{what?: string, when?: string}|null */
-    public static function asks(string $question): ?array
+    /**
+     * أسؤالٌ عمّا ينتظر صاحبَه؟ وسائطُ `hub_waiting`، أو `null` لما سواه.
+     *
+     * @param  list<string>  $earlier  أسئلةُ المحادثة قبله (الأقدمُ أوّلاً)
+     * @return array{what?: string, when?: string}|null
+     */
+    public static function asks(string $question, array $earlier = []): ?array
     {
-        $words = preg_split('/[^\p{L}\p{N}]+/u', Text::fold($question), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $sure = $mine = $about = $when = false;
-        $what = $until = [];
-        foreach ($words as $word) {
-            $w = self::known($word) ?? self::known(preg_replace('/^[وفبل]/u', '', $word) ?? '');
+        $text = (string) preg_replace(array_keys(self::SAYS), array_values(self::SAYS), Text::fold($question));
+        // و«منى» اسمُ علَمٍ لا «منّي»
+        if (preg_match(self::ELSE, $text) || preg_match('/(?<!\p{L})منى(?!\p{L})/u', $question)) return null;
+        $said = $what = $until = [];
+        $before = '';
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            $w = self::known($word) ?? self::known((string) preg_replace('/^[وفبل]/u', '', $word));
             if ($w === null) return null;
-            if (array_key_exists($w, self::SURE)) [$sure, $what[]] = [true, self::SURE[$w]];
-            elseif (array_key_exists($w, self::ABOUT)) [$about, $what[]] = [true, self::ABOUT[$w]];
-            elseif (array_key_exists($w, self::WHEN)) [$when, $until[]] = [true, self::WHEN[$w]];
-            elseif (in_array($w, self::MINE, true)) $mine = true;
+            [$group, $means] = $w;
+            if ($group === 'when') {
+                $until[] = $means;
+            } elseif ($means !== null) {
+                // سجلٌّ بعينه: «المطلوب مني في اجتماع اليوم» أو «لاجتماع اليوم»، و«مهامي من اجتماع اليوم»
+                if (($before === 'في' || preg_match('/^[بلف]/u', $word)) && array_intersect(['sure', 'mine', 'about'], $said) !== []) return null;
+                if ($what !== [] && ! in_array($means, $what, true) && ! str_starts_with($word, 'و') && ! in_array($before, ['و', 'او'], true)) return null;
+                $what[] = $means;
+            }
+            $said[] = $group;
+            $before = $word;
         }
-        if (! $sure && ! ($mine && ($about || $when))) return null;
-        $what = array_values(array_unique(array_filter($what)));
+        $has = fn (string ...$groups) => array_diff($groups, $said) === [];
+        $sure = $has('sure') || $has('owed', 'needs');
+        if (! $sure && ($has('kind') || ! $has('mine', 'about') && ! $has('mine', 'when'))) return null;
+        // ملخّصُ الاجتماعات ما قيل فيها لا مواعيدُها
+        if ($has('brief') && in_array('meetings', $what, true)) return null;
+        // وما ليس صريحاً يتبع ما قبله: «وما المطلوب مني؟» بعد سؤالٍ عن مشروعٍ سؤالٌ فيه
+        if (! $sure && $earlier !== [] && self::asks((string) end($earlier), array_slice($earlier, 0, -1)) === null) return null;
+        $what = array_values(array_unique($what));
         // «المتأخّر» أضيقُ من «اليوم» وهو من «الأسبوع»: يُؤخذ أضيقُ ما قيل
         $until = array_values(array_intersect(array_keys(WaitingTool::WHEN), $until));
 
@@ -67,12 +103,15 @@ final class WithoutAModel
     /**
      * جوابُه من السجلّات بشكلِ جواب `AskPipeline`، أو `null`: ليس ممّا يُجاب هنا.
      *
+     * @param  list<string>  $earlier
      * @return array<string, mixed>|null
      */
-    public static function answer(User $u, string $question, string $correlation, float $started, ?\Closure $progress = null): ?array
+    public static function answer(User $u, string $question, string $correlation, float $started, ?\Closure $progress = null, array $earlier = []): ?array
     {
+        // والمساعدُ مطفأٌ لا يُحال إليه سؤالٌ لأنّ قبله سؤالاً آخر
+        if ($earlier !== [] && ! AskPolicy::ready($u)) $earlier = [];
         // بالأداة نفسِها التي يقرأ بها النموذج، وبحارسها: فالجوابُ المحفوظُ يُعاد فحصُه كغيره
-        if (($args = self::asks($question)) === null || AskToolRegistry::current()->refusal('hub_waiting', $args, $u) !== null) return null;
+        if (($args = self::asks($question, $earlier)) === null || AskToolRegistry::current()->refusal('hub_waiting', $args, $u) !== null) return null;
         if ($progress) $progress(['stage' => 'think', 'step' => 1]);
         $w = WaitingTool::of($u, $args);
         $read = WaitingTool::told($w)->toArray('hub_waiting', null);
@@ -99,9 +138,12 @@ final class WithoutAModel
 
     private const LABEL = 'من السجلّات بلا نموذج';
 
-    private static function known(string $w): ?string
+    /** مجموعةُ الكلمة وما تدلّ عليه @return array{string, ?string}|null */
+    private static function known(string $w): ?array
     {
-        return array_key_exists($w, self::SURE + self::ABOUT + self::WHEN) || in_array($w, self::MINE, true) || in_array($w, self::FILLER, true) ? $w : null;
+        foreach (self::WORDS as $group => $words) if (array_key_exists($w, $words)) return [$group, $words[$w]];
+
+        return in_array($w, self::FILLER, true) ? ['', null] : null;
     }
 
     /** @param array<string, mixed> $w @param array{what?: string, when?: string} $args */
