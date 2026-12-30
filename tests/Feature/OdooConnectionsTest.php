@@ -83,18 +83,22 @@ class OdooConnectionsTest extends TestCase
     public function test_store_rejects_private_hosts_unless_allowed(): void
     {
         $this->seedCore();
-        $post = fn () => $this->actingAs($this->owner)->post('/admin/integrations/odoo', [
-            'name' => 'داخلي', 'url' => 'http://169.254.169.254/odoo',
+        $post = fn (string $url) => $this->actingAs($this->owner)->post('/admin/integrations/odoo', [
+            'name' => 'داخلي', 'url' => $url,
             'db' => 'x', 'username' => 'a@b.c', 'key' => 'k',
         ]);
 
-        $post()->assertSessionHasErrors('url');
-        $this->assertSame(0, OdooConnection::count(), 'عنوانُ بوابة السحابة قُبل');
+        $post('http://10.0.0.5:8069/odoo')->assertSessionHasErrors('url');
+        $post('http://169.254.169.254/odoo')->assertSessionHasErrors('url');
+        $this->assertSame(0, OdooConnection::count(), 'عنوانٌ داخليّ أو عنوانُ بوابة السحابة قُبل');
 
         // التنصيب الداخلي المغلق يفتحها عمداً — المهرب القائم نفسه
         $this->hubSetting('monitor.allow_private', '1');
-        $post()->assertSessionHasNoErrors();
+        $post('http://10.0.0.5:8069/odoo')->assertSessionHasNoErrors();
         $this->assertSame(1, OdooConnection::count());
+        // ولا يفتح ما تقول به السحابةُ لخوادمها أسرارَها
+        $post('http://169.254.169.254/odoo')->assertSessionHasErrors('url');
+        $this->assertSame(1, OdooConnection::count(), 'المفتاحُ العامّ فتح عنوانَ بيانات السحابة لأودو');
     }
 
     public function test_default_connection_is_virtual_and_legacy_statics_still_work(): void

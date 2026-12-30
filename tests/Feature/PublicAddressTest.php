@@ -67,30 +67,41 @@ class PublicAddressTest extends TestCase
         $this->assertTrue(hub_outbound_ok('http://100.100.100.200/')['ok']);
     }
 
-    public function test_أودو_بلا_تشفيرٍ_إلى_الإنترنت_يُحذَّر_منه_ولا_يُقطع(): void
+    /** قرارُ المالك (الجرد، ق٦): https وحدَه للاتصالات الجديدة، والقائمةُ تُنبَّه ولا تُقطع */
+    public function test_أودو_بلا_تشفيرٍ_إلى_الإنترنت_يُرفض_جديدُه_ويُحذَّر_من_قائمه_ولا_يُقطع(): void
     {
         $this->seedCore();
         $body = ['name' => 'أودو', 'db' => 'd', 'username' => 'ro@x.com', 'key' => 'k-123'];
         $url = '/admin/integrations/odoo';
+        $clear = 'http://erp.example.com:8069';
 
-        $this->actingAs($this->owner)->post($url, $body + ['url' => 'http://erp.example.com:8069'])
-            ->assertSessionHas('ok')->assertSessionHas('warn', Odoo::KEY_IN_CLEAR);
-        $c = OdooConnection::orderBy('id')->firstOrFail();
+        // جديدٌ من الأبواب الثلاثة: لا يُحفظ منه شيء
+        $this->actingAs($this->owner)->post($url, $body + ['url' => $clear])->assertSessionHasErrors('url');
+        $this->assertSame(0, OdooConnection::query()->count());
+        $this->post(route('integrations.odoo.defaults'), $body + ['url' => $clear])->assertSessionHasErrors('url');
+        $this->post(route('settings.update'), ['odoo_url' => $clear, 'odoo_db' => 'd', 'odoo_user' => 'ro@x.com', 'odoo_key' => 'k-2'])->assertSessionHasErrors();
+        $this->assertSame('', (string) setting('odoo.url', ''));
+
+        // والقائمُ من قبل: تحذيرُه في شاشته، وما زال يعمل، ويُعدَّل ما سوى رابطِه
+        $c = OdooConnection::query()->create(['name' => 'قديم', 'url' => $clear, 'db' => 'd', 'username' => 'ro@x.com', 'key_cipher' => 'k-123', 'active' => true]);
         $this->get($url)->assertOk()->assertSee('مكشوفَين');
-
-        // ما زال يعمل
         Http::fake(['erp.example.com*' => Http::response(['result' => ['server_version' => '17.0']], 200)]);
         Odoo::for($c->id)->serverVersion();
         Http::assertSentCount(1);
+        $this->put($url . '/' . $c->id, ['name' => 'اسمٌ آخر', 'key' => ''] + $body + ['url' => $clear])->assertSessionHas('ok')->assertSessionHas('warn', Odoo::KEY_IN_CLEAR);
 
+        $this->put($url . '/' . $c->id, ['key' => ''] + $body + ['url' => 'http://erp2.example.com'])->assertSessionHasErrors('url');
+        $this->assertSame($clear, $c->fresh()->url);
         $this->put($url . '/' . $c->id, ['key' => ''] + $body + ['url' => 'https://erp.example.com'])->assertSessionHas('ok')->assertSessionMissing('warn');
         $this->get($url)->assertOk()->assertDontSee('مكشوفَين');
 
-        // والافتراضيُّ من بابيه: مركزُ التكاملات وشاشةُ الإعدادات
-        $this->post(route('integrations.odoo.defaults'), $body + ['url' => 'http://erp.example.com'])->assertSessionHas('warn', Odoo::KEY_IN_CLEAR);
+        // والافتراضيُّ القائمُ مثلُه: يُحذَّر منه، ويُحفظ من بابيه ما دام رابطُه هو هو
+        foreach (['odoo.url' => $clear, 'odoo.db' => 'd', 'odoo.user' => 'ro@x.com', 'odoo.key' => 'k-1'] as $k => $v) $this->hubSetting($k, $v);
         $this->get($url)->assertOk()->assertSee('مكشوفَين');
-        $this->post(route('settings.update'), ['odoo_url' => 'http://erp2.example.com', 'odoo_db' => 'd', 'odoo_user' => 'ro@x.com', 'odoo_key' => 'k-2'])
+        $this->post(route('integrations.odoo.defaults'), $body + ['url' => $clear])->assertSessionHas('ok')->assertSessionHas('warn', Odoo::KEY_IN_CLEAR);
+        $this->post(route('settings.update'), ['odoo_url' => $clear, 'odoo_db' => 'd2', 'odoo_user' => 'ro@x.com', 'odoo_key' => 'k-2'])
             ->assertSessionHasNoErrors()->assertSessionHas('warn', Odoo::KEY_IN_CLEAR);
+        $this->assertSame('d2', setting('odoo.db'));
     }
 
     public function test_التحذيرُ_للإنترنت_وحدَه(): void
