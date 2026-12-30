@@ -16,7 +16,7 @@ final class MobileWorkforceSpec
         $who = $obj(['id' => $s, 'name' => $s]);
         $null = ['nullable' => true];
         $state = ['type' => 'string', 'enum' => array_keys(AiRun::STATES)];
-        $brief = ['id' => $s, 'task_id' => $sN + ['description' => 'null إن كانت المهمّة خارج ما يراه القارئ'], 'task' => $sN, 'round' => $i, 'state' => $state, 'state_label' => $s, 'why' => $sN, 'by_itself' => $b, 'at' => $sN];
+        $brief = ['id' => $s, 'task_id' => $sN + ['description' => 'null إن كانت المهمّة خارج ما يراه القارئ، أو حُجب عنه مسؤولُها'], 'task' => $sN, 'round' => $i, 'state' => $state, 'state_label' => $s, 'why' => $sN, 'by_itself' => $b, 'at' => $sN];
         $cost = ['unknown' => $i + ['description' => 'نداءاتٌ كلفتُها غيرُ معلومة، ولم تُجمع صفراً'], 'currency' => $s];
 
         return [
@@ -43,13 +43,15 @@ final class MobileWorkforceSpec
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'ok' => ['type' => 'object', 'properties' => ['data' => $ok, 'request_id' => $sN]], 'errors' => $err] + $more;
         $body = fn (array $p, array $req) => ['bodyRequired' => true, 'body' => $obj($p) + ['required' => $req]];
         $not = $sN + ['description' => 'سببُ توقّفهم جميعاً (نموذجٌ غير جاهز)، أو null'];
+        $null = ['nullable' => true];
 
         return [
             'mobile.ops.workforce' => $op('الموظفون الرقميون: من هم ومن المسؤول وماذا يعملون الآن وكلفتُهم، وما ينتظر قرار القارئ، والإيقافاتُ القائمة',
                 $obj(['employees' => $arr($ref('OpsWorkforceEmployee')), 'waiting' => $arr($obj(['kind' => ['type' => 'string', 'enum' => ['terms', 'review', 'blocked']], 'label' => $s, 'deployment_id' => $s, 'name' => $s, 'run_id' => $sN, 'task_id' => $sN, 'title' => $sN, 'why' => $sN])),
                     'holds' => $arr($ref('OpsWorkforceHold')), 'can_stop' => $arr($obj(['scope' => $s, 'company_id' => $sN, 'label' => $s])), 'off' => $arr($s) + ['description' => 'شركاتٌ أُطفئت لها القدرة'], 'not_working' => $not]), ['403', '404']),
             'mobile.ops.workforce.show' => $op('موظفٌ رقميٌّ وشروطُه السارية وآخرُ عمله. الشروطُ تُكتب وتُعتمد على الويب', $obj(['employee' => $ref('OpsWorkforceEmployee'), 'terms' => ['allOf' => [$ref('OpsWorkforceTerms')], 'nullable' => true], 'not_working' => $not, 'runs' => $arr($ref('OpsWorkforceRun'))])),
-            'mobile.ops.workforce.task' => $op('جولاتُ الموظف الرقمي على مهمّةٍ يراها القارئ، الأحدثُ أوّلاً', $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'digital' => $b]), 'rounds' => $arr($ref('OpsWorkforceRound'))]), ['404']),
+            'mobile.ops.workforce.task' => $op('جولاتُ الموظف الرقمي على مهمّةٍ يراها القارئ، الأحدثُ أوّلاً', $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'digital' => $b + $null + ['description' => 'أهي بيد موظفٍ رقميّ؟ null: مسؤولُ المهمّة محجوبٌ عن الدور']]),
+                'rounds' => $arr($ref('OpsWorkforceRound')) + ['description' => 'ومن حُجب عنه مسؤولُ المهمّة فله ما ينتظر قرارَه وحدَه']]), ['404']),
             'mobile.ops.workforce.hold' => $op('إيقافُ موظفٍ رقميٍّ أو شركةٍ أو الكل. يمنع الخطوةَ التالية من عملٍ بدأ قبله', $obj(['hold' => $ref('OpsWorkforceHold')]), ['403', '404', '422'],
                 $body(['scope' => ['type' => 'string', 'enum' => array_keys(HoldBook::SCOPES)], 'deployment' => $sN, 'company' => $sN, 'why' => $s], ['scope', 'why'])),
             'mobile.ops.workforce.lift' => $op('رفعُ إيقاف: يُكمل ما وقف من مكانه', $obj(['lifted' => $b]), ['403', '404', '422'], $body(['why' => $s], ['why'])),

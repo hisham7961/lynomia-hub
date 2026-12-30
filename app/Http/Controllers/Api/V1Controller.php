@@ -639,6 +639,9 @@ class V1Controller extends ModuleController
             }
         }
 
+        // وعمودٌ غيرُ معلنٍ يحكمه حقلٌ محجوبٌ يُسقَط معه (الموظفُ الرقميُّ مسؤولُ المهمّة)
+        foreach (\App\Support\Platform\Modules\GovernedColumns::hidden($u, $module) as $col) unset($arr[$col]);
+
         // **لا تسريبَ لعمودٍ غيرِ مُعلَن** (Permissions 360 · 11.1): shape يُسقط الحقولَ
         // المُعلَنةَ المخفيّة/السرّية، لكنّ عمودَ `meta` (يحمل تكلفةً وبياناتٍ غيرَ مُشكَّلة —
         // يُكتَب من QuoteController/ChangeOrderController) كان يُعاد خاماً حين لا `?fields`.

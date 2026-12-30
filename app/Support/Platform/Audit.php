@@ -141,6 +141,8 @@ class Audit
             $labels[$col] = (string) ($f['label'] ?? $col);
             if (hub_field_mode($u, (string) $module, (string) ($f['key'] ?? $col)) !== '') $locked[$col] = 1;
         }
+        // وما يحكمه حقلٌ محجوبٌ وليس حقلاً معلناً: يُقال إنه تغيّر، ولا تُقال قيمتُه
+        foreach (Modules\GovernedColumns::hidden($u, (string) $module) as $col) $locked[$col] = 1;
 
         $out = [];
         foreach (array_keys($a + $b) as $col) {

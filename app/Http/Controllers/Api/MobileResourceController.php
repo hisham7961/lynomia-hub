@@ -93,6 +93,8 @@ class MobileResourceController extends V1Controller
                 if (isset($names[$ref][$id])) $refs[$key][(string) $id] = (string) $names[$ref][$id];
             }
         }
+        // والمسؤولُ الرقميُّ للمهمّة باسمه، بمفتاح عموده. غائبٌ عمّن حُجب عنه المسؤول
+        if (($def['key'] ?? '') === 'tasks' && ($digital = \App\Support\Ai\Workforce\Board::names(array_map(fn ($row) => (object) $row, $rows)))) $refs['assignee_deployment_id'] = $digital;
 
         return $refs;
     }

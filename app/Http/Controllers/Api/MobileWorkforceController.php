@@ -58,7 +58,7 @@ class MobileWorkforceController extends MobileWorkflowController
         $u = $r->user();
         $t = Drafts::task($u, $task);
 
-        return $t === null ? self::gone() : $this->ok(['task' => ['id' => (string) $t->id, 'title' => (string) $t->title, 'status' => (string) $t->status, 'digital' => $t->assignee_deployment_id !== null],
+        return $t === null ? self::gone() : $this->ok(['task' => ['id' => (string) $t->id, 'title' => (string) $t->title, 'status' => (string) $t->status, 'digital' => Board::digital($u, $t)],
             'rounds' => array_map(self::round(...), Board::ofTask($u, $task))]);
     }
 

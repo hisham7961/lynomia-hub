@@ -41,11 +41,30 @@ final class Board
             'by' => $h->placed_by === null ? null : User::withTrashed()->whereKey($h->placed_by)->value('name'), 'can_lift' => HoldBook::mayLift($u, $h)];
     }
 
-    /** سطرُ العمل: عنوانُ المهمّة لمن يراها وحدَه @return array<string, mixed> */
+    /** من حُجب عنه «المسؤول» في المهام لا يُقال له إن مهمّةً بيد موظفٍ رقمي. ومن يُسأل عن هذا الموظف يعرف عملَه */
+    private static function hides(User $u, ?AiDeployment $d): bool
+    {
+        return hub_field_mode($u, 'tasks', 'assigneeId') === 'hide' && ($d === null || ! Door::runs($u, $d));
+    }
+
+    /** أهذه المهمّةُ بيد موظفٍ رقمي؟ null: محجوبٌ عن هذا القارئ */
+    public static function digital(User $u, Task $t): ?bool
+    {
+        $id = $t->getAttribute('assignee_deployment_id');
+        if (! self::hides($u, null)) return filled($id);
+
+        return filled($id) && ! self::hides($u, AiDeployment::query()->find($id)) ? true : null;
+    }
+
+    /** سطرُ العمل: عنوانُ المهمّة لمن يراها ويرى مسؤولَها وحدَه @return array<string, mixed> */
     public static function brief(User $u, AiRun $r): array
     {
-        $t = Drafts::task($u, $r->task_id);
+        return self::line($r, self::hides($u, $r->deployment) ? null : Drafts::task($u, $r->task_id));
+    }
 
+    /** @return array<string, mixed> */
+    private static function line(AiRun $r, ?Task $t): array
+    {
         return ['id' => $r->id, 'task_id' => $t === null ? null : (string) $t->id, 'task' => $t === null ? null : (string) $t->title, 'round' => $r->number, 'state' => $r->state, 'state_label' => AiRun::STATES[$r->state] ?? $r->state,
             'why' => $t === null ? null : $r->why, 'by_itself' => $r->came_from === 'self', 'at' => ($r->decided_at ?? $r->finished_at ?? $r->created_at)?->toIso8601String()];
     }
@@ -65,7 +84,7 @@ final class Board
         // سببُ الإعادة يُكتب عن مسودةٍ فيها أرقام: يقرؤه من تُفتح له تلك المسودةُ وحدَه
         $note = $r->note !== null && $before !== null && Drafts::readable($u, $before) ? $r->note : null;
 
-        return self::brief($u, $r) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
+        return self::line($r, Drafts::task($u, $r->task_id)) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
             'figures_until' => $open ? $r->figures_until?->toDateString() : null, 'followup' => $open ? $follow[$r->id] ?? null : null,
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
             'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
@@ -73,7 +92,7 @@ final class Board
             'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && $d !== null && Door::runs($u, $d)];
     }
 
-    /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً @return list<array<string, mixed>> */
+    /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً. ومن حُجب عنه مسؤولُها فله ما ينتظر قرارَه وحدَه @return list<array<string, mixed>> */
     public static function ofTask(User $u, string $taskId, ?string $only = null): array
     {
         if (Drafts::task($u, $taskId) === null) return [];
@@ -81,7 +100,14 @@ final class Board
         if ($runs->isEmpty()) return [];
         $follow = FollowUp::ofTask($u, $taskId);
 
-        return $runs->when($only !== null, fn ($c) => $c->where('id', $only))->map(fn (AiRun $r) => self::one($u, $r, $follow, $runs->firstWhere('number', $r->number - 1)))->values()->all();
+        $out = [];
+        foreach ($runs as $r) {
+            if ($only !== null && $r->id !== $only) continue;
+            $one = self::one($u, $r, $follow, $runs->firstWhere('number', $r->number - 1));
+            if ($only !== null || $one['can_decide'] || $one['can_return'] || ! self::hides($u, $r->deployment)) $out[] = $one;
+        }
+
+        return $out;
     }
 
     /**
@@ -93,9 +119,10 @@ final class Board
     {
         if ($u === null || hub_is_client($u) || ! SchemaCache::hasTable('ai_deployments')) return ['runs' => [], 'his' => false, 'who' => [], 'first' => false, 'take' => false];
         $runs = self::ofTask($u, (string) $t->id);
-        $his = filled($t->getAttribute('assignee_deployment_id'));
+        $digital = self::digital($u, $t);
+        $his = $digital === true;
 
-        return ['runs' => $runs, 'his' => $his, 'who' => $his ? [] : Orders::whoCanTake($u, $t), 'first' => collect($runs)->contains(fn (array $r) => $r['can_decide'] || $r['can_return'] || $r['can_restart']),
+        return ['runs' => $runs, 'his' => $his, 'who' => $digital === false ? Orders::whoCanTake($u, $t) : [], 'first' => collect($runs)->contains(fn (array $r) => $r['can_decide'] || $r['can_return'] || $r['can_restart']),
             'take' => $his && ! hub_is_closed($t->status) && hub_can($u, 'tasks', 'e') && ! hub_needs_approval($u, 'tasks', 'e')];
     }
 
@@ -124,7 +151,7 @@ final class Board
         foreach (AiRun::query()->with('deployment')->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys()))->tap(fn ($q) => $q->whereIn('state', ['review', 'blocked']))->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(100))->get() as $r) {
             $d = $by[$r->deployment_id];
             if ($r->state === 'review' ? Drafts::cannotDecide($u, $r) !== null : ! Door::runs($u, $d) || $d->state !== 'active') continue;
-            $b = self::brief($u, $r);
+            $b = self::line($r, Drafts::task($u, $r->task_id));
             $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $b['why']];
         }
 

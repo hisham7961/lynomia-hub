@@ -241,7 +241,7 @@ class MobileOpenApi
     private static function withRefs(array $envelope): array
     {
         $envelope['properties']['refs'] = ['type' => 'object',
-            'description' => 'أسماءُ السجلّات المرتبطة: {مفتاح الحقل: {المعرّف: الاسم}} — للحقول الظاهرة لدور المستخدم وحدها',
+            'description' => 'أسماءُ السجلّات المرتبطة: {مفتاح الحقل: {المعرّف: الاسم}} — للحقول الظاهرة لدور المستخدم وحدها. ومهمّةٌ بيد موظفٍ رقميٍّ اسمُه تحت `assignee_deployment_id`، ويُحجب العمودُ واسمُه بحجب `assigneeId`',
             'additionalProperties' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']]];
 
         return $envelope;
