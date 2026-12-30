@@ -39,6 +39,8 @@ class HubBackup extends Command
         'report_schedules', 'report_schedule_people', 'report_deliveries',
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة
         'odoo_companies', 'company_features',
+        // الموازنةُ المعتمدةُ بنسخها وشهورها، وحدُّ النقد، والتجاربُ المحفوظة: كتبها إنسانٌ ولا تُشتَقّ
+        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
@@ -209,6 +211,17 @@ class HubBackup extends Command
         // وعدّادُ الفترةِ بلا سجلِّه رقمٌ بلا سند.
         'ai_policies', 'ai_budgets', 'ai_budget_periods', 'ai_usage_events',
     ];
+
+    /** أعمدةٌ ليست حقولاً في السجلّ ولا يُفهم صفُّها بدونها: موازنةُ المبيعات بلا أساسها سقفُ إنفاق. الوحدةُ ⇒ أعمدتُها */
+    private const UNLISTED = ['budgets' => ['basis', 'basis_key']];
+
+    /** @return array<string, string> العمودُ ⇒ مفتاحُه في النسخة، وهو اسمُه. يقرؤها الاستيرادُ أيضاً */
+    public static function unlisted(string $module, string $table): array
+    {
+        $cols = array_filter(self::UNLISTED[$module] ?? [], fn (string $c) => Schema::hasColumn($table, $c));
+
+        return array_combine($cols, $cols);
+    }
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */
     public static function readFile(string $path): ?array
@@ -484,7 +497,7 @@ class HubBackup extends Command
         $total = 0;
         foreach (hub_modules() as $key => $def) {
             if ($key === 'users') continue;
-            $map = collect($def['fields'])->pluck('key', 'col')->all();   // col → key
+            $map = collect($def['fields'])->pluck('key', 'col')->all() + self::unlisted($key, $def['table']);   // col → key
 
             $n = 0;
             // chunkById لا chunk على created_at: ترقيم OFFSET فوق ترتيبٍ تتساوى

@@ -28,6 +28,7 @@ class NotificationLink
         'companystock.item' => ['stock_item', ['company', 'item']],
         'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
+        'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
@@ -124,7 +125,10 @@ class NotificationLink
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 
-        return \App\Support\Sources\MirrorAudience::companies(self::AUDIENCE[$s['name']], $u, $company === null ? null : [$company]) === [];
+        // «إلى أين نتجه» شاشةٌ لها بابان: ما كُتب عن النقد لا يُقرأ بباب الموازنة
+        $domain = $s['name'] !== 'outlook' ? self::AUDIENCE[$s['name']] : (($s['params']['part'] ?? '') === 'budget' ? 'budget_ahead' : 'cash_ahead');
+
+        return \App\Support\Sources\MirrorAudience::companies($domain, $u, $company === null ? null : [$company]) === [];
     }
 
     /**

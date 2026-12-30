@@ -246,6 +246,8 @@ class ApprovalService
             // ما دُسّ معه). null = الحمولةُ الكاملة (تعديلٌ محميّ عبر PUT/PATCH).
             if ($onlyKeys !== null) $keys = array_values(array_intersect($keys, $onlyKeys));
             $payload = collect($r->only($keys))->filter(fn ($v) => $v !== null)->all();
+            // ما يرفضه حارسُ السجلّ عند الحفظ لا يُصفّ: يُعتمد فلا يُنفَّذ، ويبقى معلّقاً أبداً
+            if ($m instanceof \App\Models\Budget) \App\Support\Metrics\Planning\BudgetPlan::guard(app(ModuleController::class)->payloadPreview($def, $m, $payload));
         }
 
         $name = \Illuminate\Support\Str::limit((string) ($m->{hub_display_col($module)} ?? $m->id), 60);

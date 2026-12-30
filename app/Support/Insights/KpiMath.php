@@ -92,6 +92,8 @@ final class KpiMath
         }
 
         if ($agg === 'count') return ['value' => (float) $q->count()] + $none;
+        // موازنةُ مؤشّرٍ (مبيعاتٌ مثلاً) لا تُجمع على سقوف الإنفاق. والعمودُ قد لا يكون وصل بعد: كودٌ جديدٌ قبل هجرته
+        if ($mk === 'budgets' && SchemaCache::hasColumn('budgets', 'basis')) $q->whereNull('basis');
 
         // sum/avg يتطلبان عموداً رقمياً من حقول الوحدة
         $f = collect($def['fields'])->firstWhere('key', hub_str($m['col'] ?? ''));

@@ -1137,6 +1137,21 @@ class ModuleController extends Controller
         return $did;
     }
 
+    /**
+     * السجلُّ كما يصير لو نُفّذت الحمولة، ولا يُحفظ: يُسأل عنه حارسُه قبل أن تُصفّ في الموافقات
+     *
+     * @template T of Model
+     *
+     * @param  T  $m
+     * @return T
+     */
+    public function payloadPreview(array $def, Model $m, array $payload): Model
+    {
+        $this->fill($def, Request::create('/', 'POST', $payload), $as = clone $m, array_keys($payload));
+
+        return $as;
+    }
+
     /** مفوِّضٌ — المنطقُ في `ModuleCache::bustDerivedCache` (docs/REORG_PLAN.md §R6) */
     protected function bustDerivedCache(string $module, Model $m): void
     {
