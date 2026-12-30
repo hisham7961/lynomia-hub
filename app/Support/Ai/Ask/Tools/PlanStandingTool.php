@@ -74,13 +74,21 @@ class PlanStandingTool implements AskTool
         $note = implode(' ', array_filter(["الخطة: {$p->name}، {$c->name}، النسخة {$now['version']->version}.", $now['version']->state === 'in_force' ? null : 'هذه مسودةٌ لم تُعتمد: قل ذلك.', $now['sentence'],
             $rows === [] ? 'لا سطرَ في هذه الحال.' : null, $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE]));
 
-        return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id]]);
+        return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id],
+            'areas' => array_values(array_unique(array_filter(array_column($all, 'area')))), 'projects' => array_filter($all, fn ($l) => $l['module'] === 'projects') !== []]);
     }
 
     public function stillVisible(User $u, array $seen): bool
     {
         $ids = array_map('strval', (array) ($seen['companies'] ?? []));
 
-        return $ids !== [] && array_diff($ids, PlanAccess::companyIds($u)) === [];
+        if ($ids === [] || array_diff($ids, PlanAccess::companyIds($u)) !== []) return false;
+        if (hub_field_mode($u, 'okrs', 'title') === 'hide' || hub_field_mode($u, 'okrs', 'progress') === 'hide') return false;
+        if (($seen['projects'] ?? false) && (! hub_can($u, 'projects', 'v') || hub_field_mode($u, 'projects', 'progress') === 'hide' || hub_field_mode($u, 'projects', 'status') === 'hide')) return false;
+        foreach ((array) ($seen['areas'] ?? []) as $area) {
+            if (! PlanView::area($u, (string) $area, $ids[0])) return false;
+        }
+
+        return true;
     }
 }

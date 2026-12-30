@@ -59,6 +59,11 @@ class StrategyAskTest extends AskReadyCase
         $seen = AskTools::run('hub_plan_standing', [], $this->asker)['seen'] ?? ['companies' => [(string) $this->co->id]];
         $tool = app(\App\Support\Ai\Ask\Tools\PlanStandingTool::class);
         $this->assertTrue($tool->stillVisible($this->asker, $seen));
+        // ما قيل من المبيعات والمشاريع يسقط بسقوط بابه، ولو بقيت الأهداف
+        $okrs = $this->scopedUser('d@ask.local', [$this->alpha->id], ['okrs']);
+        $this->assertTrue($tool->stillVisible($okrs, $seen));
+        $this->assertFalse($tool->stillVisible($okrs, ['areas' => ['sales']] + $seen));
+        $this->assertFalse($tool->stillVisible($okrs, ['projects' => true] + $seen));
         $this->on($this->co, false);
         $this->assertFalse($tool->stillVisible($this->asker, $seen));
         $this->assertNotContains('hub_plan_standing', $offered($this->asker));
