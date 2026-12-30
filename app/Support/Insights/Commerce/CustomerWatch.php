@@ -48,7 +48,7 @@ final class CustomerWatch extends CaseWatch
         $raise = [];
         foreach ($fresh as $key => $r) {
             $raise[$key] = ['title' => 'توقّف عن الشراء «' . $names[$key] . '»', 'subject' => mb_substr($names[$key], 0, 120), 'fields' => ['partner'],
-                'body' => "آخرُ أمرٍ مؤكّد {$r['last']}، أي قبل {$r['silent']} يوماً. وكان يشتري كلَّ {$r['every']} يوماً تقريباً.",
+                'body' => "آخرُ أمرٍ مؤكّد {$r['last']}، أي قبل " . \App\Support\Platform\Counted::of($r['silent'], 'day') . ". وكان يشتري كلَّ {$r['every']} يوماً تقريباً.",
                 'link' => route('companycustomers.index', ['company' => $companyId], false) . '#lapsed'];
         }
 

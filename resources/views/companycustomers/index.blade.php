@@ -30,7 +30,7 @@
         <li class="dn"><div class="who"><b><a href="{{ route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $l['window']['from'], 'to' => $l['window']['to'], 'by' => 'customer', 'group' => $r['key']]) }}">{{ $r['name'] }}</a></b>
                 <small>@if ($r['important'])<em>من الأكبر شراءً</em>، @endif اشترى <bdi dir="ltr">{{ $m($r['amount']) }}</bdi> {{ $cur = \App\Support\Money\CurrencyCode::label($l['currency']) }} في سنتين</small></div>
             <div class="track" aria-hidden="true"><i style="--w:{{ min(100, (int) round(100 * $r['silent'] / max(1, max(array_column($l['rows'], 'silent'))))) }}%"></i><s style="--w:{{ min(100, (int) round(100 * (int) $r['every'] / max(1, max(array_column($l['rows'], 'silent'))))) }}%"></s></div>
-            <div class="val">{{ $r['silent'] }} يوماً <small>وكان كلَّ {{ $r['every'] }}</small></div></li>@endforeach</ol>
+            <div class="val">{{ \App\Support\Platform\Counted::of($r['silent'], 'day') }} <small>وكان كلَّ {{ $r['every'] }}</small></div></li>@endforeach</ol>
     <p class="sub">الشريطُ أيّامُ الصمت، والعلامةُ عليه فجوتُه المعتادة. توقّفُ الشراء لا يعني أن العميل رحل: قد يكون أمرُه لم يُؤكَّد بعد، أو اشترى عبر شركةٍ أخرى.@if ($l['count'] > count($l['rows'])) <a href="{{ $list('lapsed') }}">كلُّ من توقّف ({{ $l['count'] }})</a>@endif</p>
     @endif
 @endif
@@ -40,7 +40,7 @@
 
 {{-- ٢: من عملاؤنا --}}
 @php $g = $s['segments']; @endphp
-<section class="sl-why" aria-labelledby="ck-h2"><h3 id="ck-h2">@if ($g['state'] !== 'ok') شرائحُ العملاء: غيرُ متاحة @else {{ $g['customers'] }} عميلاً اشتروا في السنة @endif</h3>
+<section class="sl-why" aria-labelledby="ck-h2"><h3 id="ck-h2">@if ($g['state'] !== 'ok') شرائحُ العملاء: غيرُ متاحة @else اشترى في السنة {{ \App\Support\Platform\Counted::of($g['customers'], 'customer') }} @endif</h3>
 @if ($g['state'] !== 'ok')<p class="sl-note bad">{{ $g['reason'] }}.</p>
 @elseif ($g['customers'] === 0)
     @include('partials.empty', ['text' => 'لا أوامرَ بيعٍ مؤكّدةٌ باسم عميلٍ في السنة الماضية. هذا صفرٌ مقروءٌ من المصدر.'])
@@ -50,7 +50,7 @@
     <ol class="sl-bars one">@foreach ($g['segments'] as $x)@continue ($x['customers'] === 0)
         <li class="up"><div class="who"><b>{{ $x['label'] }}</b><small>{{ $x['says'] }}.<br>{{ $x['condition'] }}</small></div>
             <div class="track" aria-hidden="true"><i style="--w:{{ max(0, min(100, (float) $x['share'])) }}%"></i></div>
-            <div class="val">@if ($s['names'])<a href="{{ $list($x['key']) }}">{{ $x['customers'] }} عميلاً</a>@else{{ $x['customers'] }} عميلاً@endif <small><bdi dir="ltr">{{ $m($x['amount']) }}</bdi> {{ $cur }}، {{ $x['share'] }}%</small></div></li>@endforeach</ol>
+            <div class="val">@if ($s['names'])<a href="{{ $list($x['key']) }}">{{ \App\Support\Platform\Counted::of($x['customers'], 'customer') }}</a>@else{{ \App\Support\Platform\Counted::of($x['customers'], 'customer') }}@endif <small><bdi dir="ltr">{{ $m($x['amount']) }}</bdi> {{ $cur }}، {{ $x['share'] }}%</small></div></li>@endforeach</ol>
     <p class="sub">الشريطُ حصّةُ الشريحة من المبيعات.@if ($none) بلا عملاءَ الآن: {{ implode('، ', array_column($none, 'label')) }}.@endif الحدودُ من <strong>الإعدادات</strong>.</p>
 @endif
 </section>

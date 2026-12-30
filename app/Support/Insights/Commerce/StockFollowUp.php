@@ -25,7 +25,7 @@ final class StockFollowUp extends CaseFollowUp
         if ($rows === []) return null;
         $names = $book->labels(array_slice(array_keys($rows), 0, 10));
         $n = count($rows);
-        $lines = array_map(fn (string $k) => '- ' . $names[$k] . ': ' . ($rows[$k]['state'] === 'out' ? 'نفد' : 'يكفي ' . $rows[$k]['cover'] . ' يوماً'), array_keys($names));
+        $lines = array_map(fn (string $k) => '- ' . $names[$k] . ': ' . ($rows[$k]['state'] === 'out' ? 'نفد' : 'يكفي ' . \App\Support\Platform\Counted::of((int) $rows[$k]['cover'], 'day')), array_keys($names));
 
         return ['title' => 'توفير أصناف تنفد في ' . self::company($companyId) . " ({$n})",
             'body' => "أصنافٌ تنفد بمعدّل بيعها قبل أن يصل توريدُها:\n" . implode("\n", $lines) . ($n > 10 ? "\nوغيرُها " . ($n - 10) . ' في الشاشة.' : '')

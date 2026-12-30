@@ -10,15 +10,15 @@
 </div>
 <section class="sl-change" aria-labelledby="sk-h1">
     <h3 id="sk-h1">@if ($i['cover'] === null) متى ينفد: غيرُ معلوم @elseif ($i['cover'] === 0) لا رصيدَ متاحاً الآن @else ينفد نحو {{ $i['runs_out'] }} @endif</h3>
-    <p class="sl-fig">@if ($i['cover'] !== null)<bdi>{{ $i['cover'] }}</bdi> <small>يوماً يكفيها المتاح</small>@else<span class="nil">{{ $i['why'] ?? 'لا بيعَ في آخر 90 يوماً' }}</span>@endif</p>
-    <p class="sl-note">@if ($i['suggest'] !== null)اطلب نحو <b>{{ $n($i['suggest']) }}</b>: تكفي مهلةَ التوريد ({{ $i['lead'] }} يوماً) و{{ $i['policy']['safety'] }} يوماً احتياطاً و{{ $i['policy']['order'] }} يوماً بعدها، بعد طرح المتاح وما في الطريق.@else لا كميّةَ مقترحة: {{ $i['suggest_why'] }}.@endif</p>
+    <p class="sl-fig">@if ($i['cover'] !== null)<bdi>{{ \App\Support\Platform\Counted::of((int) $i['cover'], 'day') }}</bdi> <small>يكفيها المتاح</small>@else<span class="nil">{{ $i['why'] ?? 'لا بيعَ في آخر 90 يوماً' }}</span>@endif</p>
+    <p class="sl-note">@if ($i['suggest'] !== null)اطلب نحو <b>{{ $n($i['suggest']) }}</b>: تكفي مهلةَ التوريد ({{ \App\Support\Platform\Counted::of((int) $i['lead'], 'day') }}) و{{ \App\Support\Platform\Counted::of((int) $i['policy']['safety'], 'day') }} احتياطاً و{{ \App\Support\Platform\Counted::of((int) $i['policy']['order'], 'day') }} بعدها، بعد طرح المتاح وما في الطريق.@else لا كميّةَ مقترحة: {{ $i['suggest_why'] }}.@endif</p>
     <dl class="sl-counts">
         <div><dt>في المواقع الداخلية</dt><dd>{{ $n($i['on_hand']) }}</dd></div>
         <div><dt>محجوزٌ منها</dt><dd>{{ $n($i['reserved']) }}</dd></div>
         <div><dt>بيع في {{ $i['rate_days'] ?? \App\Support\Metrics\Commerce\StockBook::RATE_DAYS }} يوماً</dt><dd>@if ($sales && $i['sold'] !== null && $i['sold'] !== '0')<a href="{{ $sales }}" title="أوامرُ البيع خلف هذا الرقم">{{ $n($i['sold']) }}</a>@else{{ $i['sales']['state'] === 'ok' ? '0' : 'غيرُ معلوم' }}@endif</dd></div>
         <div><dt>البيعُ اليوميّ</dt><dd>{{ $i['rate'] === null ? '—' : $n($i['rate']) }}</dd></div>
         <div><dt>طُلب ولم يصل</dt><dd>{{ $n($i['incoming']) }}</dd></div>
-        <div><dt>مهلةُ التوريد المخطَّطة @if ($from)<small>{{ $from }}</small>@endif</dt><dd>{{ $i['lead'] === null ? 'غيرُ معلومة' : $i['lead'] . ' يوماً' }}</dd></div>
+        <div><dt>مهلةُ التوريد المخطَّطة @if ($from)<small>{{ $from }}</small>@endif</dt><dd>{{ $i['lead'] === null ? 'غيرُ معلومة' : \App\Support\Platform\Counted::of((int) $i['lead'], 'day') }}</dd></div>
     </dl>
 </section>
 <section class="sl-why" aria-labelledby="sk-h2"><h3 id="sk-h2">أوامرُ الشراء التي لم تصل كاملة</h3>

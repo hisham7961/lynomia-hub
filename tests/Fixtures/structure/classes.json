@@ -749,6 +749,7 @@
     "App\\Support\\Platform\\Audit",
     "App\\Support\\Platform\\BusinessDate",
     "App\\Support\\Platform\\CompanyFeatures",
+    "App\\Support\\Platform\\Counted",
     "App\\Support\\Platform\\DayRange",
     "App\\Support\\Platform\\DecisionFields",
     "App\\Support\\Platform\\FeatureRegistry",

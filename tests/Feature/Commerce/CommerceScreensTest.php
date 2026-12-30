@@ -43,7 +43,7 @@ class CommerceScreensTest extends TestCase
     {
         $u = $this->reader([$this->co->id], self::ALL);
         $item = route('companystock.item', ['company' => $this->co->id, 'item' => $this->key(11)]);
-        $this->actingAs($u)->get(route('companystock.index'))->assertOk()->assertSee('1 صنفاً يحتاج قراراً')->assertSee('كريم الشمس')->assertSee('ينفد قبل وصول التوريد')->assertSee($item);
+        $this->actingAs($u)->get(route('companystock.index'))->assertOk()->assertSee('يحتاج قراراً: صنف واحد')->assertSee('كريم الشمس')->assertSee('ينفد قبل وصول التوريد')->assertSee($item);
         $sales = route('companysales.evidence', ['company' => $this->co->id, 'metric' => 'sales.confirmed', 'from' => '2026-10-02', 'to' => '2026-12-30', 'by' => 'product', 'group' => $this->key(11)]);
         $page = $this->get($item)->assertOk()->assertSee('PO-نموذج')->assertSee('مورّدُ الخليج')->assertSee('رفّ 8')->assertSee('180');
         $page->assertSee($sales);

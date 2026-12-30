@@ -84,7 +84,7 @@ class CommerceWatchTest extends TestCase
         $this->assertSame(['triggered', 'triggered'], array_values($this->alerts('supply')));
         $this->assertSame(2, HubNotification::where('user_id', $u->id)->count());
         $p = AiProposal::where('kind', 'stockout_followup')->sole();
-        $this->assertStringContainsString('كريم الشمس: يكفي 2 يوماً', json_decode($p->proposed_value, true)['body']);
+        $this->assertStringContainsString('كريم الشمس: يكفي يومين', json_decode($p->proposed_value, true)['body']);
         $this->assertStringContainsString('شامبو: نفد', json_decode($p->proposed_value, true)['body']);
         $this->assertSame(0, Task::count(), 'لا مهمّةَ بلا اعتماد');
         $this->assertSame(0, DB::table('odoo_purchase_orders')->count(), 'لا أمرَ شراء');
