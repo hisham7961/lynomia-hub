@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Ops\AlertFindings;
 use App\Support\Platform\Severity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,9 @@ class AlertCenterController extends Controller
         $st = hub_str($r->query('st'));
         $sev = in_array($r->query('sev'), Severity::LEVELS, true) ? $r->query('sev') : '';
 
-        $q = DB::table('alert_instances')
+        // الصفوفُ والعدّادات من مصدرٍ واحدٍ منطَّقٍ بشركة القارئ ووحداته
+        $seen = fn () => AlertFindings::visible(DB::table('alert_instances'));
+        $q = $seen()
             ->when($st !== '', fn ($w) => $w->where('status', $st))
             ->when($sev !== '', fn ($w) => $w->where('severity', $sev));
 
@@ -50,6 +53,8 @@ class AlertCenterController extends Controller
         // غيرُ المالك (monitor) يقرأ مطموسَ البريد — العناوينُ تُعرض <bdi> كما في مركز الأمن
         if (! hub_is_owner()) {
             $rows->getCollection()->transform(function ($i) {
+                AlertFindings::redact($i);
+                $i->body = filled($i->body ?? null) ? \App\Support\Security\SecurityFindings::maskPII((string) $i->body) : null;
                 $i->title = \App\Support\Security\SecurityFindings::maskPII((string) $i->title);
                 $i->subject = $i->subject !== null ? \App\Support\Security\SecurityFindings::maskPII((string) $i->subject) : null;
 
@@ -58,10 +63,10 @@ class AlertCenterController extends Controller
         }
 
         $kpi = [
-            'triggered'    => (int) DB::table('alert_instances')->where('status', 'triggered')->count(),
-            'acknowledged' => (int) DB::table('alert_instances')->where('status', 'acknowledged')->count(),
-            'critical'     => (int) DB::table('alert_instances')->where('status', '!=', 'resolved')->where('severity', 'critical')->count(),
-            'resolved7'    => (int) DB::table('alert_instances')->where('status', 'resolved')->where('resolved_at', '>=', now()->subDays(7))->count(),
+            'triggered'    => (int) $seen()->where('status', 'triggered')->count(),
+            'acknowledged' => (int) $seen()->where('status', 'acknowledged')->count(),
+            'critical'     => (int) $seen()->where('status', '!=', 'resolved')->where('severity', 'critical')->count(),
+            'resolved7'    => (int) $seen()->where('status', 'resolved')->where('resolved_at', '>=', now()->subDays(7))->count(),
         ];
 
         // أسماءُ القواعد للربط — دفعةً واحدة لا لكل صف
