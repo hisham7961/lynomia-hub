@@ -28,13 +28,14 @@ class NotificationLink
         'companystock.item' => ['stock_item', ['company', 'item']],
         'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
+        'market.index' => ['market', ['company']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'rival' => 'market'];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
@@ -76,6 +77,8 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
+        // صفحةُ منافس: معرّفُه في المسار، والشركةُ في الرابط
+        if (preg_match('#^' . preg_quote((string) parse_url(route('market.index'), PHP_URL_PATH), '#') . '/rivals/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'rival', 'params' => ['id' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -121,6 +124,8 @@ class NotificationLink
             return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
         }
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
+        // وخبرُ سعر منافسٍ لا يقرؤه من حُجبت عنه أسعارُهم بعد أن أُبلغ
+        if ($s['name'] === 'rival' && ! \App\Support\Insights\Strategy\Market\RivalBook::seesPrices($u)) return true;
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 

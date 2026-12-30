@@ -45,6 +45,13 @@ use Illuminate\Support\Facades\Route;
     Route::post('opportunities/{id}', [\App\Http\Controllers\Web\OpportunityController::class, 'act'])->whereUuid('id')->middleware('throttle:60,1')->name('opportunities.act');
     Route::post('opportunity-weights', [\App\Http\Controllers\Web\OpportunityController::class, 'weights'])->name('opportunities.weights');
 
+    // ── السوق والمنافسون ── الحارسُ `SectionAccess::MARKET`
+    Route::controller(\App\Http\Controllers\Web\MarketController::class)->prefix('market')->name('market.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('rivals/{id}', 'rival')->whereUuid('id')->name('rival');
+    });
+
     // ── مركز السياسات والإقرارات (والمعرفة الإلزامية) ──
     Route::get('policies', [\App\Http\Controllers\Web\PolicyController::class, 'index'])->name('policies.board');
     Route::post('{module}/{id}/announce', [\App\Http\Controllers\Web\PolicyController::class, 'announce'])
