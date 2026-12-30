@@ -27,8 +27,8 @@ final class Commitments
 
     private const CYCLES = ['شهري' => 1, 'ربع سنوي' => 3, 'نصف سنوي' => 6, 'سنوي' => 12];
 
-    /** مسيّرٌ لم يُسجَّل دفعُه بعد هذا: الأغلبُ أنه دُفع ولم يُحدَّث */
-    private const PAYROLL_LATE_DAYS = 31;
+    /** مسيّرٌ أو مصروفٌ متكرّرٌ مضى على موعده أكثرُ من هذا: الأغلبُ أنه دُفع ولم يُحدَّث */
+    private const LATE_DAYS = 31;
 
     /** @var list<array{kind: string, module: string, id: string, name: string, day: string, amount: BigDecimal, repeated: bool}> */
     private array $items = [];
@@ -81,7 +81,7 @@ final class Commitments
             if ($r->status === 'مدفوع') continue;
             if ($day === null || $r->total === null) {
                 $blank++;
-            } elseif ($day < CarbonImmutable::parse($this->first, 'UTC')->subDays(self::PAYROLL_LATE_DAYS)->toDateString()) {
+            } elseif ($day < $this->tooOld()) {
                 $old++;
             } else {
                 $this->add('payroll', 'payroll', (string) $r->id, (string) $r->name, $day, $r->total, $r->currency);
@@ -134,11 +134,21 @@ final class Commitments
 
     private function recurring(): void
     {
+        $old = 0;
         foreach (DB::table('recurring_docs')->where('company_id', $this->companyId)->whereNull('deleted_at')->where('status', 'مفعّل')->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '<>', 'فاتورة مبيعات'))
             ->orderBy('next')->orderBy('id')->get(['id', 'name', 'cycle', 'next', 'amount', 'currency']) as $r) {
             $day = substr((string) $r->next, 0, 10);
-            for ($i = 0; ($on = self::plus($day, $i * (self::CYCLES[$r->cycle] ?? 1))) <= $this->last; $i++) $this->add('recur', 'recur', (string) $r->id, (string) $r->name, $on, $r->amount, $r->currency, $i > 0);
+            for ($i = 0; ($on = self::plus($day, $i * (self::CYCLES[$r->cycle] ?? 1))) <= $this->last; $i++) {
+                if ($on < $this->tooOld()) $old++;
+                else $this->add('recur', 'recur', (string) $r->id, (string) $r->name, $on, $r->amount, $r->currency, $i > 0);
+            }
         }
+        if ($old > 0) $this->gaps[] = 'مواعيدُ مصروفاتٍ متكرّرةٍ مضى عليها أكثرُ من شهر (' . $old . ')، فلم تُحسب.';
+    }
+
+    private function tooOld(): string
+    {
+        return CarbonImmutable::parse($this->first, 'UTC')->subDays(self::LATE_DAYS)->toDateString();
     }
 
     /** ما في عقد العميل التزامٌ له علينا أو دفعةٌ منه لنا: لا يُعرف أيُّهما، فلا يُحسب خارجاً */
@@ -147,7 +157,7 @@ final class Commitments
         $blank = 0;
         foreach (DB::table('contract_obligations as o')->leftJoin('contracts as c', 'c.id', '=', 'o.contract_id')->whereNull('o.deleted_at')->whereNull('c.deleted_at')
             ->where(fn ($q) => $q->where('o.company_id', $this->companyId)->orWhere(fn ($w) => $w->whereNull('o.company_id')->where('c.company_id', $this->companyId)))
-            ->whereIn('o.status', ['قائم', 'متأخر'])->where(fn ($q) => $q->whereNull('c.type')->orWhere('c.type', '<>', 'عقد عميل'))->orderBy('o.due')->orderBy('o.id')->get(['o.id', 'o.title', 'o.due', 'o.amount', 'o.currency']) as $r) {
+            ->whereIn('o.status', ['قائم', 'متأخر'])->where(fn ($q) => $q->whereNull('c.type')->orWhere('c.type', '<>', 'عقد عميل'))->orderBy('o.due')->orderBy('o.id')->selectRaw("o.id, o.title, o.due, o.amount, coalesce(nullif(o.currency, ''), c.currency) as currency")->get() as $r) {
             if ($r->amount === null || $r->due === null) {
                 $blank++;
                 continue;
@@ -205,7 +215,7 @@ final class Commitments
     private static function alike(string $a, string $b): bool
     {
         [$a, $b] = array_map(fn (string $s) => mb_strtolower(trim((string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s))), [$a, $b]);
-        if (mb_strlen(min($a, $b)) < 3) return $a === $b;
+        if (min(mb_strlen($a), mb_strlen($b)) < 3) return $a === $b;
 
         return str_contains($a, $b) || str_contains($b, $a);
     }

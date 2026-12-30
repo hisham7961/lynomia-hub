@@ -7,7 +7,9 @@ use App\Support\Metrics\Planning\CashAhead;
 use App\Support\Metrics\Planning\Levers;
 use App\Support\Metrics\Unavailable;
 use App\Support\Money\Money;
+use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CashAheadTest extends PlanningCase
 {
@@ -76,7 +78,7 @@ class CashAheadTest extends PlanningCase
         $this->assertSame(json_encode($base), json_encode($c->run(Levers::from(['sales' => '0', 'price' => '', 'delay' => 0, 'expense' => '0.000']))));
         $this->assertSame(json_encode($base), json_encode(CashAhead::for($this->planner(), $this->co->id)->run()));
 
-        $flow = fn (array $r, string $part) => array_reduce($r['weeks'], fn ($s, $w) => $s->plus($w['parts'][$part]), \Brick\Math\BigDecimal::zero());
+        $flow = fn (array $r, string $part) => array_reduce($r['weeks'], fn ($s, $w) => $s->plus($w['parts'][$part]), BigDecimal::zero());
         // ما سيُباع من الغد: 91 يوماً، تُحصَّل بعد 25 يوماً: 66 يوماً منها داخلَ الأفق
         $sale = $c->run(Levers::from(['sales' => '10']));
         $price = $c->run(Levers::from(['price' => '10']));
@@ -99,7 +101,7 @@ class CashAheadTest extends PlanningCase
         $this->assertSame('-250.500', Money::of($flow($c->run(Levers::from(['expense' => '250.5', 'once' => '1'])), 'trial'), 'KWD')->toString());
         foreach ($base['weeks'] as $w) $this->assertTrue($w['low'] <= $w['expected'] || (float) $w['low'] <= (float) $w['expected']);
         // المكوّناتُ تصنع الرصيد
-        $sum = \Brick\Math\BigDecimal::of($base['opening']);
+        $sum = BigDecimal::of($base['opening']);
         foreach ($base['weeks'] as $w) foreach ($w['parts'] as $v) $sum = $sum->plus($v);
         $this->assertEqualsWithDelta((float) $base['expected']['end'], (float) (string) $sum, 0.06);
     }
@@ -141,12 +143,61 @@ class CashAheadTest extends PlanningCase
         $this->bill('2026-09-01', '2026-09-20', '75', null, 501, true);
         $this->subscriptionRow('استضافة الخوادم', '2026-09-18', '75', 'سنوي');
         $this->subscriptionRow('تصميم', '2026-09-22', '30', 'سنوي');
-        DB::table('recurring_docs')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'name' => 'اشتراك تصميم', 'kind' => 'مصروف', 'amount' => '30', 'currency' => 'KWD', 'cycle' => 'سنوي', 'next' => '2026-09-23', 'company_id' => $this->co->id, 'status' => 'مفعّل', 'auto_post' => false,
-            'version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $this->recurringRow('اشتراك تصميم', '2026-09-23', '30', 'سنوي');
         $r = CashAhead::forCompany($this->co->id)->run();
         $this->assertSame('895.000', $r['recorded']['end']);
         $this->assertSame(['استضافة الخوادم'], array_column($r['same'], 'name'));
         $this->assertSame(['اشتراك تصميم'], array_column($r['twice'], 'name'));
+    }
+
+    private function recurringRow(string $name, string $next, string $amount, string $cycle = 'شهري'): void
+    {
+        DB::table('recurring_docs')->insert(['id' => (string) Str::uuid(), 'name' => $name, 'kind' => 'مصروف', 'amount' => $amount, 'currency' => 'KWD', 'cycle' => $cycle, 'next' => $next, 'company_id' => $this->co->id, 'status' => 'مفعّل', 'auto_post' => false,
+            'version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** اسمٌ من حرفين داخلَ اسمٍ آخر ليس هو، ومتكرّرٌ واقفٌ منذ سنةٍ لا تُجمع كلُّ مواعيده في الغد */
+    public function test_a_short_name_is_not_a_match_and_a_stalled_schedule_is_not_a_pile(): void
+    {
+        $this->chart();
+        $this->entry('2025-01-01', [[1, '1000', '0'], [8, '0', '1000']]);
+        $this->subscriptionRow('TV', '2026-09-22', '30', 'سنوي');
+        $this->recurringRow('Apple TV', '2026-09-23', '30', 'سنوي');
+        $this->recurringRow('مواقف', '2025-09-20', '5');
+        $r = CashAhead::forCompany($this->co->id)->run();
+        $this->assertSame([], $r['twice']);
+        // 20 أغسطس لم يمضِ عليه شهر، ثم سبتمبر وأكتوبر ونوفمبر: أربعةُ مواعيد. وما قبلها أحدَ عشر
+        $this->assertSame(['-30.000', '-20.000'], [$this->part($r, 'subs'), Money::of(BigDecimal::of($this->part($r, 'recur'))->plus('30'), 'KWD')->toString()]);
+        $this->assertStringContainsString('مضى عليها أكثرُ من شهر (11)', implode(' ', $r['gaps']));
+    }
+
+    /** التزامُ عقدٍ علينا يُحسب بعملة عقده إن لم تُكتب له عملة، وما في عقد العميل لا يُحسب خارجاً */
+    public function test_a_contracts_obligation_takes_its_currency_and_a_customers_contract_is_left_out(): void
+    {
+        $this->chart();
+        $this->entry('2025-01-01', [[1, '1000', '0'], [8, '0', '1000']]);
+        $this->rate('USD', 'KWD', '0.300', '2026-09-01');
+        $stamp = ['version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()];
+        $contract = function (string $type, ?string $currency) use ($stamp): string {
+            DB::table('contracts')->insert($stamp + ['id' => $id = (string) Str::uuid(), 'title' => 'عقد ' . $type, 'type' => $type, 'value' => '900', 'currency' => $currency, 'status' => 'ساري', 'company_id' => $this->co->id]);
+
+            return $id;
+        };
+        $owes = fn (string $contract, string $due, string $amount, ?string $currency = null) => DB::table('contract_obligations')->insert(array_diff_key($stamp, ['archived' => 1]) + ['id' => (string) Str::uuid(), 'title' => 'دفعة', 'contract_id' => $contract, 'due' => $due, 'amount' => $amount, 'currency' => $currency, 'status' => 'قائم', 'company_id' => $this->co->id]);
+        $owes($rent = $contract('عقد مورد', 'دولار'), '2026-10-01', '100');
+        $owes($rent, '2026-11-01', '50', 'د.ك');
+        $owes($contract('عقد عميل', 'د.ك'), '2026-10-01', '700');
+        $r = CashAhead::forCompany($this->co->id)->run();
+        $this->assertSame('-80.000', $this->part($r, 'obligations'));
+        $this->assertStringNotContainsString('ولم تُسجَّل دفعاتُه', implode(' ', $r['gaps']));
+        $contract('عقد مورد', 'د.ك');
+        $this->assertStringContainsString('ولم تُسجَّل دفعاتُه', implode(' ', CashAhead::forCompany($this->co->id)->run()['gaps']));
+    }
+
+    /** @param array<string, mixed> $r */
+    private function part(array $r, string $part): string
+    {
+        return Money::of(array_reduce($r['weeks'], fn (BigDecimal $c, array $w) => $c->plus($w['parts'][$part]), BigDecimal::zero()), 'KWD')->toString();
     }
 
     public function test_what_cannot_be_counted_is_named_not_zeroed(): void
@@ -236,7 +287,7 @@ class CashAheadTest extends PlanningCase
         $this->assertSame(json_encode($alone), json_encode(CashAhead::forCompany($this->co->id)->run()));
         $b = CashAhead::forCompany($other->id)->run();
         $this->assertSame(['KWD', 'USD'], [$alone['currency'], $b['currency']]);
-        $this->assertSame('85000', (string) \Brick\Math\BigDecimal::of($b['opening'])->minus($alone['opening'])->strippedOfTrailingZeros());
+        $this->assertSame('85000', (string) BigDecimal::of($b['opening'])->minus($alone['opening'])->strippedOfTrailingZeros());
         $this->assertSame('cash_hidden', CashAhead::for($this->planner(matrix: array_merge(self::fullMatrix(), ['banks' => ['v' => 1]])), $this->co->id)->run()['state']);
         $this->assertNotSame('ok', CashAhead::for($this->planner(), $other->id)->run()['state'], 'شركةٌ ليست له');
     }
@@ -252,6 +303,6 @@ class CashAheadTest extends PlanningCase
             $this->assertSame([$w['to'], $w['expected'], $w['low'], $w['high']], [$d['day'], $d['value'], $d['low'], $d['high']]);
         }
         foreach ($r['days'] as $d) $this->assertTrue(bccomp($d['low'], $d['value'], 3) <= 0 && bccomp($d['value'], $d['high'], 3) <= 0, $d['day']);
-        $this->assertSame($r['expected']['lowest']['amount'], (string) \Brick\Math\BigDecimal::min(...array_column($r['days'], 'value')));
+        $this->assertSame($r['expected']['lowest']['amount'], (string) BigDecimal::min(...array_column($r['days'], 'value')));
     }
 }
