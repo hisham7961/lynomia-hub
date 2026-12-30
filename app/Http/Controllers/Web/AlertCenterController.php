@@ -96,7 +96,8 @@ class AlertCenterController extends Controller
             'status' => 'acknowledged', 'acknowledged_by' => auth()->id(),
             'acknowledged_at' => now(), 'updated_at' => now(),
         ]);
-        hub_audit('إقرار تنبيه', null, null, mb_substr((string) $i->title, 0, 290));
+        // سجلُّ النشاط يقرؤه كلُّ الفريق بلا وحدة: وعنوانُ تنبيهِ شركةٍ قد يسمّي عميلاً أو صنفاً
+        hub_audit('إقرار تنبيه', null, null, $i->rule_id === null && $i->company_id !== null ? 'تنبيهٌ يخصّ شركةً واحدة' : mb_substr((string) $i->title, 0, 290));
 
         return back()->with('ok', '👁️ أُقرّ بالتنبيه — الجرسُ يصمت والعدّادُ يستمرّ حتى يزول الشرط');
     }

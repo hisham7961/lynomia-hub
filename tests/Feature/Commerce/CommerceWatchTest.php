@@ -247,4 +247,14 @@ class CommerceWatchTest extends TestCase
         $this->actingAs($this->reader([], self::NAMES))->post(route('companycustomers.followup'), ['company' => 'x'])->assertNotFound();
         $this->assertSame(0, Task::count());
     }
+
+    public function test_سجلُّ_النشاط_لا_يسمّي_العميلَ_عند_الإقرار(): void
+    {
+        $this->stopped(7);
+        (new CustomerWatch())->check($this->co->id);
+        $id = DB::table('alert_instances')->where('domain', 'customers')->sole()->id;
+        $this->actingAs($this->owner)->post(route('alerts.ack', $id))->assertSessionHas('ok');
+        $this->assertSame('acknowledged', $this->alerts('customers')['7']);
+        $this->assertSame(0, DB::table('audits')->where('name', 'like', '%الواحة%')->count());
+    }
 }
