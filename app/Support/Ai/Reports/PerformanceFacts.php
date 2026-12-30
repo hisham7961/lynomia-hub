@@ -75,10 +75,7 @@ final class PerformanceFacts
     /** التقاريرُ اليوميّةُ والحضورُ يوماً بيوم — من المُحلِّل المركزيّ */
     private static function daily(Employee $emp, array $dates): array
     {
-        // يومٌ زائدٌ في طرف المدى ثمّ يُهمَل: `resolveRange` يرشّح بـ`whereBetween` على أعمدة تاريخ، وSQLite تخزّنها
-        // «Y-m-d 00:00:00» فتُسقط آخرَ يومٍ من مدىً ينتهي بـ«Y-m-d» (مقارنةٌ نصّيّة) — وMySQL لا تُسقطه.
-        $pad = Carbon::parse((string) end($dates))->addDay()->toDateString();
-        $cells = DailyWorkCompliance::resolveRange(collect([$emp]), [...$dates, $pad])[$emp->id] ?? [];
+        $cells = DailyWorkCompliance::resolveRange(collect([$emp]), $dates)[$emp->id] ?? [];
         $required = (string) setting('work.report_required', '1') === '1';
         $r = ['workdays' => 0, 'submitted' => 0, 'missing' => 0, 'late' => 0, 'excused' => 0, 'compliance_pct' => null,
             'items' => 0, 'review' => ['accepted' => 0, 'needs_revision' => 0, 'pending' => 0]];

@@ -95,14 +95,13 @@ class MisreadTest extends ReviewCase
         $c = Client::create(['name' => 'عميل']);
         foreach (range(1, 60) as $i) $this->kept($c, self::pdf(), "hub/att/{$i}.pdf");
         $zip = function () use ($c): int {
-            $was = posix_getrlimit(POSIX_RLIMIT_NOFILE);
-            $hard = $was[1] === 'unlimited' ? POSIX_RLIMIT_INFINITY : (int) $was[1];
+            [$soft, $hard] = self::limit('openfiles');
             posix_setrlimit(POSIX_RLIMIT_NOFILE, count(scandir('/proc/self/fd')) + 30, $hard);
 
             try {
                 return $this->actingAs($this->owner)->get(route('att.zip', ['clients', $c->id]))->getStatusCode();
             } finally {
-                posix_setrlimit(POSIX_RLIMIT_NOFILE, $was[0] === 'unlimited' ? POSIX_RLIMIT_INFINITY : (int) $was[0], $hard);
+                posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
             }
         };
         $this->assertSame(200, $zip(), 'مقروءةً: لا يحتاج مقابضَ');

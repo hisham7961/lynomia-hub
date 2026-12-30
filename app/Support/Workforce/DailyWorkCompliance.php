@@ -366,12 +366,12 @@ class DailyWorkCompliance
         $userIds = $emps->pluck('user_id')->filter()->all();
 
         $attByCell = Attendance::whereNull('deleted_at')->whereIn('emp_id', $empIds)
-            ->whereBetween('date', [$from, $to])->orderBy('id')->get()
+            ->tap(fn ($q) => \App\Support\Platform\DayRange::between($q, 'date', $from, $to))->orderBy('id')->get()
             ->groupBy(fn ($a) => $a->emp_id . '|' . self::dstr($a->date));
 
         $repByCell = $userIds
             ? WorkUpdate::whereNull('deleted_at')->whereIn('created_by', $userIds)
-                ->whereBetween('work_date', [$from, $to])->orderBy('submitted_at')->orderBy('id')->get()
+                ->tap(fn ($q) => \App\Support\Platform\DayRange::between($q, 'work_date', $from, $to))->orderBy('submitted_at')->orderBy('id')->get()
                 ->groupBy(fn ($w) => $w->created_by . '|' . self::dstr($w->work_date))
             : collect();
 

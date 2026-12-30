@@ -63,15 +63,24 @@ abstract class ReviewCase extends SealingCase
     {
         if (! function_exists('posix_setrlimit') || ! function_exists('pcntl_signal')) $this->markTestSkipped('يلزم امتدادا posix وpcntl');
         Log::swap(new NullLogger);   // سجلُّ التطبيق نفسُه قد يكون أكبرَ من الحدّ
-        $was = posix_getrlimit(POSIX_RLIMIT_FSIZE);
+        [$soft, $hard] = self::limit('filesize');
         pcntl_signal(SIGXFSZ, SIG_IGN);
-        posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $was[1] === 'unlimited' ? POSIX_RLIMIT_INFINITY : (int) $was[1]);
+        posix_setrlimit(POSIX_RLIMIT_FSIZE, $bytes, $hard);
 
         try {
             return $do();
         } finally {
-            posix_setrlimit(POSIX_RLIMIT_FSIZE, $was[0] === 'unlimited' ? POSIX_RLIMIT_INFINITY : (int) $was[0], $was[1] === 'unlimited' ? POSIX_RLIMIT_INFINITY : (int) $was[1]);
+            posix_setrlimit(POSIX_RLIMIT_FSIZE, $soft, $hard);
             pcntl_signal(SIGXFSZ, SIG_DFL);
         }
+    }
+
+    /** حدُّ العملية: الليّنُ ثم الصلب. و`posix_getrlimit(رقم)` لا تعرفها PHP 8.2 @return array{0: int, 1: int} */
+    protected static function limit(string $of): array
+    {
+        $all = posix_getrlimit();
+        $is = fn (string $key): int => $all["{$key} {$of}"] === 'unlimited' ? POSIX_RLIMIT_INFINITY : (int) $all["{$key} {$of}"];
+
+        return [$is('soft'), $is('hard')];
     }
 }
