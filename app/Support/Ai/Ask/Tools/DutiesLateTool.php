@@ -55,14 +55,21 @@ final class DutiesLateTool implements AskAnyModule
         $only = hub_can($u, 'compliance', 'v') ? (hub_can($u, 'obligations', 'v') ? null : 'هذا القارئُ يرى النظاميّةَ وحدَها، لا التزاماتِ العقود: قل ذلك.') : 'هذا القارئُ يرى التزاماتِ العقود وحدَها، لا النظاميّة: قل ذلك.';
         $note = implode(' ', array_filter(['الشركة: ' . $c->name . '.', $only, $all === [] ? 'لا التزامَ مسجَّلاً لها يراه القارئ. ولا يعني ذلك ألّا التزامَ عليها.' : ($hit === [] ? 'لا التزامَ في هذه الحال.' : null), $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE]));
 
-        return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id]]);
+        return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id], 'modules' => self::seenBy($u)]);
     }
 
     public function stillVisible(User $u, array $seen): bool
     {
         $ids = array_map('strval', (array) ($seen['companies'] ?? []));
 
-        return $ids !== [] && array_diff($ids, DutyBook::companies($u)) === [];
+        // جوابٌ جمع الوحدتين لا يبقى لمن سُحبت منه إحداهما
+        return $ids !== [] && array_diff($ids, DutyBook::companies($u)) === [] && array_diff((array) ($seen['modules'] ?? $this->modules()), self::seenBy($u)) === [];
+    }
+
+    /** @return list<string> */
+    private static function seenBy(User $u): array
+    {
+        return array_values(array_filter(array_keys(DutyBook::SOURCES), fn (string $m) => hub_can($u, $m, 'v')));
     }
 
     private static function means(string $state): string

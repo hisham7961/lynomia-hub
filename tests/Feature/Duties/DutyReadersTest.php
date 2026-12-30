@@ -131,6 +131,13 @@ class DutyReadersTest extends TestCase
             $f->fresh()->update(['company_id' => $this->co->id, 'issue_date' => '2027-01-01', 'expiry' => '2028-06-30']);
             $this->assertNull($this->why($d->id));
         }
+        // وعقدٌ أُسند سارياً ثم أُلغي لا يبقى دليلاً، ولو لم تنتهِ مدّتُه
+        $c = Contract::create(['title' => 'عقدُ الصيانة', 'type' => 'توريد', 'company_id' => $this->co->id, 'status' => 'ساري', 'date_start' => '2027-01-01', 'date_end' => '2028-12-31']);
+        $other = $this->duty(['title' => 'صيانة', 'due' => '2027-12-31']);
+        $this->post(route('compliance.proof', ['compliance', $other->id]), ['do' => 'link', 'link' => route('m.show', ['contracts', $c->id])])->assertSessionHasNoErrors();
+        $this->assertNull($this->why($other->id));
+        DB::table('contracts')->where('id', $c->id)->update(['status' => 'ملغي']);
+        $this->assertStringStartsWith('سجلٌّ لا يُثبت', (string) $this->why($other->id));
         $this->get(route('m.show', ['compliance', $d->id]))->assertOk()->assertSee('دليلُه سارٍ حتى 2028-06-30');
     }
 
@@ -219,6 +226,20 @@ class DutyReadersTest extends TestCase
         $this->assertSame(1, DB::table('alert_instances')->where('title', 'يقترب موعدُه بلا دليل: ب بلا دليل')->count());
         $body = (new DutyFollowUp())->state($u, $this->co->id)['draft']['body'];
         foreach (['متأخّرة: 1', 'بلا دليل: 1', 'يقترب موعدُها: 1'] as $x) $this->assertStringContainsString($x, $body);
+    }
+
+    public function test_القائمةُ_بصفحات_ولا_يضيع_صفّ(): void
+    {
+        for ($i = 1; $i <= 55; $i++) $this->duty(['title' => sprintf('بند-%03d', $i), 'due' => '2027-12-01']);
+        $this->actingAs($this->owner);
+        $seen = [];
+        foreach ([1 => 50, 2 => 5] as $page => $n) {
+            $html = $this->get(route('compliance.board', ['company' => $this->co->id, 'tab' => 'duties', 'page' => $page]))->assertOk()->getContent();
+            preg_match_all('/بند-\d{3}/u', $html, $m);
+            $this->assertCount($n, array_unique($m[0]));
+            $seen = [...$seen, ...array_unique($m[0])];
+        }
+        $this->assertCount(55, array_unique($seen));
     }
 
     public function test_أثرُ_الاقتراح_باسمٍ_عربيّ(): void

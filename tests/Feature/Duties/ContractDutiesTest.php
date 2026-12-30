@@ -126,6 +126,41 @@ class ContractDutiesTest extends AskReadyCase
         $this->assertNull(ContractDuties::openFor($u, $c2));
     }
 
+    public function test_تاريخٌ_يحتمل_قراءتين_يُترك_فارغاً_ويُقال_حتى_يكتبه_إنسان(): void
+    {
+        $text = "عقد\nيُسدَّد القسط الأول في 05/03/2027 نقداً لدى الطرف الأول.\nويُسدَّد القسط الثاني في 25/06/2027 نقداً لدى الطرف الأول.\n";
+        $this->items = [['title' => 'القسط الأول', 'quote' => 'يُسدَّد القسط الأول في 05/03/2027 نقداً', 'due' => '2027-03-05'], ['title' => 'القسط الثاني', 'quote' => 'ويُسدَّد القسط الثاني في 25/06/2027 نقداً', 'due' => '2027-06-25']];
+        $made = function (array $in) use ($text) {
+            $u = $this->writer();
+            $c = Contract::create(['title' => 'عقدُ الأقساط', 'type' => 'توريد', 'company_id' => $this->co->id, 'status' => 'ساري']);
+            $this->actingAs($u);
+            [$a] = AttachmentService::attach('contracts', (string) $c->id, [UploadedFile::fake()->createWithContent('الأقساط.txt', $text)]);
+            $this->assertTrue(ContractDuties::draft($u, $c, (string) $a->id)['ok']);
+            $this->get(route('m.show', ['contracts', $c->id]))->assertOk()->assertSee('name="due[0]" value=""', false)->assertSee('name="due[1]" value="2027-06-25"', false)
+                ->assertSee((string) ContractDuties::stored(ContractDuties::openFor($u, $c))['items'][0]['unsure']);
+            $this->post(route('compliance.contract', $c->id), ['do' => 'apply', 'items' => [0, 1]] + $in)->assertSessionHas('ok');
+
+            return ContractObligation::where('contract_id', $c->id)->orderBy('title')->get()->map(fn ($o) => $o->due?->toDateString())->all();
+        };
+        $this->assertSame([null, '2027-06-25'], $made([]));
+        $this->assertSame([null, '2027-06-25'], $made(['due' => [0 => '', 1 => '2027-06-25']]));
+        $this->assertSame(['2027-05-03', '2027-06-25'], $made(['due' => [0 => '2027-05-03']]));
+    }
+
+    public function test_جوابٌ_جمع_الوحدتين_لا_يبقى_لمن_سُحبت_منه_إحداهما(): void
+    {
+        $u = $this->person(['compliance' => ['v' => 1], 'obligations' => ['v' => 1]], [], ['flags' => [AskPolicy::FLAG => 1]]);
+        $one = $this->person(['compliance' => ['v' => 1]], [], ['flags' => [AskPolicy::FLAG => 1]]);
+        $this->duty(['title' => 'رخصة', 'due' => '2027-03-01']);
+        $tool = new \App\Support\Ai\Ask\Tools\DutiesLateTool();
+        [$both, $half] = [$tool->run($u, [])->seen, $tool->run($one, [])->seen];
+        $this->assertTrue($tool->stillVisible($u, $both));
+        $this->assertTrue($tool->stillVisible($one, $half));
+        $this->assertFalse($tool->stillVisible($one, $both));
+        CompanyFeatures::set($this->owner, DutyBook::FEATURE, $this->co->id, false, 'س');
+        $this->assertFalse($tool->stillVisible($u, $both));
+    }
+
     public function test_اسأل_hub_يقرأ_حسابَ_الشاشة_بلا_رأيٍ_قانونيّ(): void
     {
         $this->duty(['title' => 'رخصةُ البلدية', 'due' => '2027-03-01', 'status' => 'ملتزم']);
