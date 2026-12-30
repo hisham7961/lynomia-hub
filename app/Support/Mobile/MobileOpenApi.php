@@ -362,7 +362,7 @@ class MobileOpenApi
                     'schema_version' => $str,
                     'feature_flags' => $obj(['can_approve' => $bool, 'can_monitor' => $bool, 'can_secrets' => $bool,
                         'mfa_enrolled' => $bool, 'restricted_company' => $bool, 'restricted_client' => $bool,
-                        'is_client' => $bool, 'can_ask' => $bool, 'collab_typing' => $bool, 'collab_presence' => $bool]),
+                        'is_client' => $bool, 'can_ask' => $bool, 'can_ask_waiting' => $bool, 'collab_typing' => $bool, 'collab_presence' => $bool]),
                     'ia' => $obj(['surfaces' => ['type' => 'array'], 'domains' => ['type' => 'array']]),
                 ])), 'errors' => []],
 
@@ -388,7 +388,7 @@ class MobileOpenApi
                     'sources' => ['type' => 'array', 'items' => $obj(['n' => $int, 'module' => $strN, 'label' => $strN, 'rows' => $int,
                         'ids' => ['type' => 'array', 'items' => $str], 'complete' => $bool])],
                     'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')],
-                    'thread' => $strN, 'request' => $str])), 'errors' => ['403', '404', '422']],
+                    'thread' => $strN, 'request' => $str, 'waiting' => $ref('AskWaiting')])), 'errors' => ['403', '404', '422']],
             'mobile.ask.threads.index' => ['tag' => 'ask', 'summary' => 'خيوطُ محادثاتي (لي وحدي · مشفَّرة · تُمحى بعد مدّة الاحتفاظ)',
                 'ok' => $env($obj(['memory' => $bool, 'retention_days' => $int,
                     'threads' => ['type' => 'array', 'items' => $obj(['id' => $str, 'title' => $str, 'last_at' => $strN, 'about' => $ref('AskAbout')])]])), 'errors' => ['403']],
@@ -720,11 +720,15 @@ class MobileOpenApi
                     'module' => ['type' => 'string', 'nullable' => true, 'maxLength' => 40], 'id' => ['type' => 'string', 'nullable' => true, 'maxLength' => 64]]],
             'AskAbout' => ['type' => 'object', 'nullable' => true, 'description' => 'السجلُّ الذي عنه السؤالُ أو المحادثة، بعنوانه الآن. و`available=false`: ليس متاحاً لك الآن (سُحب، أو خارجَ الشركةِ المختارة في التطبيق)، فلا تُكمَل محادثتُه',
                 'properties' => ['module' => $s, 'id' => $sN, 'label' => $s, 'noun' => ['type' => 'string', 'description' => 'كيف يُسمّى في الجملة: «هذا العقد»'], 'title' => $sN, 'available' => $b]],
+            'AskWaiting' => ['type' => 'object', 'nullable' => true, 'description' => '«ماذا ينتظرني؟» يُجاب من «صندوقي» بلا نموذج ولو كان الذكاءُ مطفأً (`feature_flags.can_ask_waiting`). و`answer` نصُّه كاملاً، وهذه عناصرُه بوجهاتها، الأعجلُ أوّلاً. وعنصرٌ بلا `title` لا يُسمّى لقارئه',
+                'properties' => ['lead' => $s, 'more' => ['type' => 'integer', 'description' => 'ما بقي في الصندوق غيرَ مذكور'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'kind' => $s, 'label' => $s, 'title' => $sN, 'due' => $sN, 'days' => ['type' => 'integer', 'nullable' => true, 'description' => 'الأيامُ إلى الموعد، وسالبةٌ لما فات'], 'when' => ['type' => 'string', 'description' => 'الموعدُ بالكلام، وقد يكون فارغاً'],
+                    'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']]]]]],
             'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
                 'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
             'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها) — وغيرُ المعروف منها يُعامَل كغيابها',
-                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
+                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,

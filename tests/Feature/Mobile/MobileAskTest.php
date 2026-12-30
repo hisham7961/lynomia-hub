@@ -290,6 +290,50 @@ class MobileAskTest extends TestCase
         $this->assertSame(0, AskThread::query()->count());
     }
 
+    /* ══════════ «ماذا ينتظرني؟» بلا نموذج (C-061) ══════════ */
+
+    public function test_ماذا_ينتظرني_يُجاب_على_الجوال_والذكاءُ_مطفأ(): void
+    {
+        $u = $this->asker();
+        $h = $this->auth($u);
+        $p = Project::query()->where('company_id', $this->company->id)->sole();
+        $t = \App\Models\Task::create(['title' => 'مهمّتي QWXZ-TASK', 'due' => today()->toDateString(), 'assignee_id' => $u->id, 'project_id' => $p->id, 'company_id' => $this->company->id, 'status' => 'جديدة']);
+
+        $flags = $this->getJson('/api/mobile/v1/bootstrap', $h)->assertOk()->json('data.feature_flags');
+        $this->assertSame([false, true], [$flags['can_ask'], $flags['can_ask_waiting']], 'التطبيقُ يعرض زرَّه وحدَه حين يُطفأ المساعد');
+        $this->assertFalse($this->getJson('/api/mobile/v1/bootstrap', $this->auth($this->asker(false)))->assertOk()->json('data.feature_flags.can_ask_waiting'));
+
+        $r = $this->postJson('/api/mobile/v1/ask', ['q' => 'ماذا ينتظرني؟'], $h)->assertOk()->assertJsonPath('data.ok', true)
+            ->assertJsonPath('data.waiting.items.0.title', 'مهمّتي QWXZ-TASK')->assertJsonPath('data.waiting.items.0.target.module', 'tasks')
+            ->assertJsonPath('data.waiting.items.0.target.id', $t->id)->assertJsonPath('data.waiting.items.0.when', 'الموعدُ اليوم')->assertJsonPath('data.waiting.more', 0);
+        $this->assertStringContainsString('QWXZ-TASK', $r->json('data.answer'), 'ومن لا يعرف `waiting` يعرض النصَّ كاملاً');
+        $this->assertStringNotContainsString('http', json_encode($r->json('data.waiting'), JSON_UNESCAPED_SLASHES), 'لا رابطَ ويبٍ يخرج إلى الجوال');
+        $done = $this->sse($this->postJson('/api/mobile/v1/ask/stream', ['q' => 'ما مهامي؟'], $h)->assertOk());
+        $this->assertSame('مهمّتي QWXZ-TASK', end($done)['data']['data']['waiting']['items'][0]['title']);
+        $this->assertNull($this->postJson('/api/mobile/v1/ask', ['q' => 'ما مشاريعي؟'], $h)->assertOk()->json('data.waiting'));
+    }
+
+    /** الشركةُ المختارة في التطبيق تضيّق ما يُسرد، وما خرج منها يُقال عددُه */
+    public function test_ماذا_ينتظرني_داخل_الشركة_المختارة(): void
+    {
+        $u = $this->asker();
+        $other = Company::create(['name_ar' => 'شركةٌ ثانية له']);
+        $u->update(['companies' => [$this->company->id, $other->id]]);
+        foreach ([[$this->company, 'مهمّةُ الأولى QWXZ-ONE'], [$other, 'مهمّةُ الثانية QWXZ-TWO']] as [$c, $title]) {
+            $p = Project::create(['name' => 'مشروع ' . $title, 'company_id' => $c->id]);
+            \App\Models\Task::create(['title' => $title, 'due' => today()->toDateString(), 'assignee_id' => $u->id, 'project_id' => $p->id, 'company_id' => $c->id, 'status' => 'جديدة']);
+        }
+        $h = $this->auth($u);
+        $all = $this->postJson('/api/mobile/v1/ask', ['q' => 'ماذا ينتظرني؟'], $h)->assertOk();
+        $this->assertStringContainsString('أمران', $all->json('data.answer'));
+
+        $one = $this->postJson('/api/mobile/v1/ask', ['q' => 'ماذا ينتظرني؟'], $h + ['X-Lynomia-Company' => $this->company->id])->assertOk();
+        $this->assertCount(1, $one->json('data.waiting.items'));
+        $this->assertStringContainsString('QWXZ-ONE', $one->json('data.answer'));
+        $this->assertStringNotContainsString('QWXZ-TWO', $one->json('data.answer'));
+        $this->assertStringContainsString('وغيرُه أمر واحد خارجَ الشركة أو العميل المختار', $one->json('data.answer'));
+    }
+
     /* ══════════ 4.7 — «اسأل Hub» بالبثّ (SSE) ══════════ */
 
     /**

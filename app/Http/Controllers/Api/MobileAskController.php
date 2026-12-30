@@ -11,6 +11,7 @@ use App\Support\Ai\Ask\AskOpening;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskSubject;
+use App\Support\Collaboration\NotificationLink;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -156,7 +157,18 @@ class MobileAskController extends Controller
             'figures' => array_map(self::figure(...), AskFigures::shape($u, (array) ($result['sources'] ?? []))),
             'thread' => $thread?->id,
             'request' => (string) ($result['meta']['correlation'] ?? ''),
+            'waiting' => isset($result['waiting']) ? self::waiting($result['waiting']) : null,
         ];
+    }
+
+    /** «ماذا ينتظرني؟» من السجلّات: كلُّ عنصرٍ بوجهته (سجلٌّ أو شاشة)، ولا رابطَ ويبٍ يخرج إلى الجوال */
+    private static function waiting(array $w): array
+    {
+        return ['lead' => (string) $w['lead'], 'more' => (int) $w['more'], 'items' => array_map(fn (array $i) => [
+            'kind' => $i['kind'], 'label' => $i['label'], 'title' => $i['title'], 'due' => $i['due'], 'days' => $i['days'], 'when' => $i['when'],
+            'target' => $i['module'] === null ? null : ['module' => $i['module'], 'id' => $i['id'], 'action' => 'show'],
+            'screen' => $i['module'] === null ? NotificationLink::screenOf($i['url']) : null,
+        ], $w['items'])];
     }
 
     /** رابطُ الويب لا يخرج إلى الجوال: وجهتُه `screen` @param array<string, mixed> $f @return array<string, mixed> */

@@ -114,6 +114,9 @@ final class AskPipeline
             return self::fail(AskFailures::MALFORMED_QUESTION, $correlation, $started, $gen);
         }
 
+        // ── ما تجيبه السجلّاتُ لا يُسأل عنه نموذج، ولو كان الذكاءُ مطفأً ──
+        if ($opening?->about === null && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress)) !== null) return $plain;
+
         // ── التوافرُ: مفصولٌ عن الصلاحيّةِ عمداً (العيبُ الذي أُغلق سابقاً) ──
         if (! AskPolicy::ready($u)) {
             return self::fail(AskFailures::UNAVAILABLE, $correlation, $started, $gen);

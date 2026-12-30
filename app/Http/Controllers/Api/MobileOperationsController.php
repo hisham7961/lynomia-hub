@@ -83,7 +83,7 @@ class MobileOperationsController extends MobileWorkflowController
                 'late' => count(array_filter($inbox, fn ($i) => $i['bucket'] === 0)),
                 'items' => array_map(fn ($i) => [
                     'kind' => $i['kind'] ?? null, 'label' => $i['label'], 'title' => $i['title'], 'why' => $i['why'],
-                    'due' => $i['due'], 'days' => $i['days'], 'target' => self::target($i['url'] ?? null),
+                    'due' => $i['due'], 'days' => $i['days'], 'target' => Inbox::target($i['url'] ?? null),
                 ], array_slice($inbox, 0, 20)),
             ],
             'automation' => $access['flows'] ? FlowMonitor::daily(14) : null,
@@ -428,11 +428,5 @@ class MobileOperationsController extends MobileWorkflowController
     private static function healthLabel(string $h): string
     {
         return KpiCentre::HEALTH[$h] ?? $h;
-    }
-
-    /** وجهةُ العنصر `{module,id}` من رابطه الداخليّ `/m/{module}/{id}` — وما سواه بلا وجهةٍ أصيلة */
-    private static function target(?string $url): ?array
-    {
-        return $url && preg_match('~/m/([a-z0-9_]+)/([0-9a-f-]{8,})~i', $url, $m) ? ['module' => $m[1], 'id' => $m[2]] : null;
     }
 }

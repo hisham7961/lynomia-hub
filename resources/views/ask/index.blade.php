@@ -63,7 +63,9 @@
 @if ($result)
     <section class="aq-ans">
     @if ($asked)<p class="aq-q">{{ $asked }}</p>@endif
-    @if ($result['ok'])
+    @if ($result['waiting'] ?? null)
+        @include('ask._waiting', ['w' => $result['waiting']])
+    @elseif ($result['ok'])
         {{-- ── المصادر: ما قرأه الخادمُ فعلاً ── --}}
         <ol class="aq-steps" aria-label="المصادر">
             @forelse ($result['sources'] as $s)
@@ -95,7 +97,7 @@
     @endif
     {{-- معلوماتُ التوجيهِ بالقدرِ المناسب — **ولا اسمَ مزوّدٍ ولا مفتاح** --}}
     <p class="tk-hint">زمنُ المعالجة {{ $result['meta']['ms'] }}م · معرّفُ الطلب <span class="mono ltr">{{ $result['meta']['correlation'] }}</span>
-        @if (! $result['meta']['live']) · <span class="bdg wn">لا توليدَ حقيقيّاً بعد</span>@endif</p>
+        @if (! $result['meta']['live'] && ! isset($result['waiting'])) · <span class="bdg wn">لا توليدَ حقيقيّاً بعد</span>@endif</p>
     </section>
 @endif
 
@@ -152,6 +154,14 @@
             · وسقفُ الجوابِ {{ $limits['output'] }} رمزاً لكلِّ خطوة.</small></details>
 </form>
 @endif
+{{-- ── يُجاب من «صندوقي» بلا نموذج، فلا ينتظر جاهزيّةَ المساعد ── --}}
+@if (! $about && ! $result && ! $thread)
+    <form method="POST" action="{{ route('ask.run') }}" class="aq-now" data-ask-form>@csrf
+        <input type="hidden" name="q" value="ماذا ينتظرني؟">
+        <button class="btn {{ $ready ? 'ghost' : 'p' }}" data-ask-submit>ماذا ينتظرني؟</button>
+        <small>من «صندوقي» مباشرةً{{ $ready ? '' : '، ولا يحتاج المساعد' }}</small>
+    </form>
+@endif
 </main>
 
 {{-- ── ذاكرةُ المحادثة (المرحلة ٢ · AskMemory) — خيوطُك وحدَك، ولا يقرؤها غيرُك ولا المالك ── --}}
@@ -192,7 +202,7 @@
     // `inflight` محلّيٌّ عمداً: حارسُ الإرسال المزدوج العامّ يفكّ الزرَّ بعد ٢٠ ثانية، والبثُّ لا يغادر الصفحة
     var plain = false, inflight = false, dead = false;
     // «لخّص هذا» والسؤالُ المكتوبُ نموذجان يتقاسمان حالةً واحدة: سؤالٌ واحدٌ في الوقت الواحد
-    var w = document.querySelector('.askwait'), all = document.querySelectorAll('[data-ask-submit]');
+    var w = document.querySelector('.askwait'), all = document.querySelectorAll('[data-ask-submit]:not(:disabled)');
     var busy = function (on) { all.forEach(function (x) { x.disabled = on; }); };
     forms.forEach(function (form) { form.addEventListener('submit', function (e) {
         // بثٌّ انقطع بعد أن بدأ: لا يُعاد السؤالُ صامتاً (قد يكون دُفع ثمنُه) — والزرُّ الحيُّ يُعيد تحميل الصفحة
