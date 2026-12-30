@@ -311,6 +311,15 @@ class WithoutAModelTest extends AskReadyCase
         }
     }
 
+    /** محادثةٌ مفتوحةٌ في تبويبٍ تنبض كلَّ سبعِ ثوانٍ: نبضُها لا يُحسب من حدِّ الأسئلة */
+    public function test_ونبضُ_محادثةٍ_مفتوحةٍ_لا_يردّ_السؤال(): void
+    {
+        $this->actingAs($this->owner);
+        for ($i = 0; $i < 25; $i++) $this->get(route('dm.since', $this->employee->id))->assertOk();
+        for ($i = 0; $i < 20; $i++) $this->post(route('ask.run'), ['q' => 'ماذا ينتظرني؟'])->assertOk();
+        $this->post(route('ask.run'), ['q' => 'ماذا ينتظرني؟'])->assertStatus(429);
+    }
+
     public function test_سؤالٌ_في_محادثةٍ_عن_سجلٍّ_لا_يُجاب_بالصندوق(): void
     {
         $gen = new ScriptedGenerator([['kind' => 'answer', 'answer' => 'جوابٌ عن المشروع [#1].', 'sources' => [1]]]);

@@ -167,10 +167,10 @@ use Illuminate\Support\Facades\Route;
 
     /* ── قياسُ النماذج (Premier C-054) — يُقرأ بباب الكلفة، وكلُّ فعلٍ للمالك وحدَه بهويّةٍ طازجة ── */
     Route::get('admin/ai/benchmark', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'index'])->name('ai.benchmark');
-    Route::post('admin/ai/benchmark', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'store'])->name('ai.benchmark.store')->middleware('throttle:10,1');
-    Route::post('admin/ai/benchmark/{run}/budget', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'raise'])->name('ai.benchmark.raise')->middleware('throttle:10,1');
-    Route::post('admin/ai/benchmark/{run}/stop', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'stop'])->name('ai.benchmark.stop')->middleware('throttle:10,1');
-    Route::post('admin/ai/benchmark/{run}/accept', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'accept'])->name('ai.benchmark.accept')->middleware('throttle:10,1');
+    Route::post('admin/ai/benchmark', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'store'])->name('ai.benchmark.store')->middleware('throttle:10,1,ai-benchmark');
+    Route::post('admin/ai/benchmark/{run}/budget', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'raise'])->name('ai.benchmark.raise')->middleware('throttle:10,1,ai-benchmark');
+    Route::post('admin/ai/benchmark/{run}/stop', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'stop'])->name('ai.benchmark.stop')->middleware('throttle:10,1,ai-benchmark');
+    Route::post('admin/ai/benchmark/{run}/accept', [\App\Http\Controllers\Web\AiBenchmarkController::class, 'accept'])->name('ai.benchmark.accept')->middleware('throttle:10,1,ai-benchmark');
 
     /* ── الموظفون الرقميون (Premier E-001…E-006) — البابُ والقرارُ في `App\Support\Ai\Workforce` ── */
     Route::get('ai/workforce', [\App\Http\Controllers\Web\AiWorkforceController::class, 'index'])->name('ai.workforce');

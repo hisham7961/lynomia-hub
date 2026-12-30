@@ -95,6 +95,16 @@ class BenchmarkScreenTest extends BenchmarkCase
         $this->get(route('ai.benchmark'))->assertOk()->assertSee('أُوقف')->assertSee('ابدأ القياس');
     }
 
+    /** نبضُ محادثةٍ مفتوحةٍ لا يملأ حدَّه: كلٌّ بعدّاده */
+    public function test_ولا_يردّ_البدءَ_نبضُ_محادثةٍ_مفتوحة(): void
+    {
+        $this->actingAs($this->owner);
+        for ($i = 0; $i < 10; $i++) $this->get(route('dm.since', $this->employee->id))->assertOk();
+        $this->fresh()->post(route('ai.benchmark.store'), ['models' => [$this->first->id], 'budget' => '1'])->assertRedirect(route('ai.benchmark'))->assertSessionHasNoErrors();
+        foreach (range(1, 9) as $i) $this->fresh()->post(route('ai.benchmark.stop', AiBenchmarkRun::query()->firstOrFail()))->assertRedirect();
+        $this->fresh()->post(route('ai.benchmark.stop', AiBenchmarkRun::query()->firstOrFail()))->assertStatus(429);
+    }
+
     public function test_النتيجةُ_والاقتراحُ_وقبولُه_من_الشاشة(): void
     {
         $this->actingAs($this->owner);

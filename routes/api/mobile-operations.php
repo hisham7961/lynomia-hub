@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Route;
 
     // موجزُ الأسبوع — للمالك وحدَه، وإعادةُ بنائه بحدِّ الويب نفسِه
     Route::get('ops/brief', [Brief::class, 'latest'])->name('mobile.ops.brief');
-    Route::post('ops/brief', [Brief::class, 'rebuild'])->middleware('throttle:4,10')->name('mobile.ops.brief.refresh');
+    Route::post('ops/brief', [Brief::class, 'rebuild'])->middleware('throttle:4,10,brief')->name('mobile.ops.brief.refresh');
 
     // خياراتُ الحقول المرجعيّة (ومنها المستخدمون) — مرشّحُ نموذج الويب نفسُه
     Route::get('ops/options/{ref}', [Ops::class, 'options'])->name('mobile.ops.options');

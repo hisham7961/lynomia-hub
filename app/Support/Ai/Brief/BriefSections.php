@@ -137,7 +137,7 @@ class BriefSections
         $r = Inbox::read($u);
         $late = count(array_filter($r['items'], fn (array $i) => $i['bucket'] === 0));
 
-        return ['says' => $r['items'] === [] ? 'لا شيءَ ينتظرك' . ($r['failed'] === [] ? '' : self::READ) : Counted::of(count($r['items']), 'matter') . ($r['full'] === [] ? '' : ' على الأقلّ') . ($late > 0 ? "، وما فات موعدُه منها {$late}" : ''),
+        return ['says' => $r['items'] === [] ? 'لا شيءَ ينتظرك' . ($r['failed'] === [] ? '' : self::READ) : Counted::of(count($r['items']), 'matter') . ($r['full'] === [] ? '' : ' على الأقلّ') . ($late > 0 ? "، والمتأخّرُ منها {$late}" : ''),
             'url' => route('portal.me'), 'missing' => array_map(fn (string $src) => Inbox::SOURCES[$src][0], $r['failed'])];
     }
 

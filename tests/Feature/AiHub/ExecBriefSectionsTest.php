@@ -224,6 +224,28 @@ class ExecBriefSectionsTest extends TestCase
         $this->assertSame('20 أمراً على الأقلّ', $this->sections()['waiting']['says']);
     }
 
+    /** تذكرةٌ قديمةٌ متأخّرةٌ في «صندوقي» ولا موعدَ لها، فلا يُقال إن موعدَها فات */
+    public function test_وما_طال_انتظارُه_متأخّرٌ_لا_فائتُ_الموعد(): void
+    {
+        foreach ([5, 0] as $days) {
+            $t = Ticket::create(['subject' => "تذكرةٌ منذ {$days}", 'assignee_id' => $this->owner->id, 'status' => 'جديدة']);
+            DB::table('tickets')->where('id', $t->id)->update(['created_at' => now()->subDays($days)]);
+        }
+        Cache::flush();
+        ExecBrief::build($this->owner);
+        $this->assertSame('أمران، والمتأخّرُ منها 1', $this->sections()['waiting']['says']);
+    }
+
+    /** حدُّ إعادةِ البناء (أربعٌ في عشر دقائق) لها وحدَها، يجمع الويبَ والجوال: لا يملؤه نبضُ محادثةٍ مفتوحة */
+    public function test_حدُّ_إعادةِ_البناء_لا_يختلط_بحدِّ_غيرها(): void
+    {
+        $this->actingAs($this->owner);
+        for ($i = 0; $i < 5; $i++) $this->get(route('dm.since', $this->employee->id))->assertOk();
+        for ($i = 0; $i < 4; $i++) $this->post(route('ai.brief.refresh'))->assertRedirect();
+        $this->post(route('ai.brief.refresh'))->assertStatus(429);
+        $this->withHeaders($this->bearer($this->mobileLogin($this->owner)['access_token']))->postJson('/api/mobile/v1/ops/brief')->assertStatus(429);
+    }
+
     public function test_والمنعُ_ليس_تعذّراً_فلا_يُذكر(): void
     {
         $this->actingAs($this->employee);
