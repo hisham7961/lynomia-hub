@@ -52,9 +52,9 @@ trait MirrorFixture
     {
         foreach (['orders', 'order_lines', 'invoices', 'invoice_lines'] as $e) {
             $row = ['complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'updated_at' => now()];
-            if (! DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e])->update($row)) {
-                DB::table('odoo_sync_cursors')->insert($row + ['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'entity' => $e, 'created_at' => now()]);
-            }
+            // `update` يُعيد صفراً على MySQL حين لا تتغيّر القيم: فالوجودُ يُسأل صراحةً
+            $at = DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e]);
+            $at->exists() ? $at->update($row) : DB::table('odoo_sync_cursors')->insert($row + ['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'entity' => $e, 'created_at' => now()]);
         }
         foreach (['odoo_sales_orders' => 'order_day', 'odoo_invoices' => 'invoice_day'] as $t => $col) DB::table($t)->where('odoo_company_id', $s->id)->where('name', 'أوّلُ مستند')->delete();
         if ($firstDay === null) return;
