@@ -28,7 +28,7 @@
     @if ($open->note)<p>{{ $open->note }}</p>@endif
     @if ($no_decide === null)
     <form method="POST" action="{{ route('companyoutlook.budget.decide') }}" class="olk-decide">@csrf @foreach ($keep + ['seen' => $seen] as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach<button class="btn p">اعتمد هذه الأرقام</button></form>
-    <details class="sl-no"><summary class="btn ghost">أعِدها إلى كاتبها</summary><form method="POST" action="{{ route('companyoutlook.budget.decide') }}">@csrf @foreach ($keep + ['do' => 'return'] as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach<label>ما الذي يُصلَح؟ <input class="inp" name="why" maxlength="300" required></label><button class="btn">أعِدها</button></form></details>
+    <details class="sl-no"><summary class="btn ghost">أعِدها إلى كاتبها</summary><form method="POST" action="{{ route('companyoutlook.budget.decide') }}">@csrf @foreach ($keep + ['do' => 'return', 'seen' => $seen] as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach<label>ما الذي يُصلَح؟ <input class="inp" name="why" maxlength="300" required></label><button class="btn">أعِدها</button></form></details>
     @else<p class="sl-note">{{ $no_decide }}.</p>@endif
 </section>
 @endif
@@ -42,14 +42,14 @@
         <label>مجموعُ السنة ({{ $cur }}) <input class="inp" name="total" inputmode="decimal" dir="ltr" required value="{{ is_string(request('total')) ? request('total') : '' }}"></label>
         <label>التوزيع <select class="inp" name="how"><option value="even">بالتساوي</option><option value="last_year" @selected(request('how') === 'last_year')>كما توزّع العامُ الماضي</option></select></label><button class="btn">وزّع على الشهور</button></form>
     @if ($spread_bad)<p class="sl-note bad" role="alert">{{ $spread_bad }}</p>@elseif ($spread)<p class="sl-note">وُزّع المجموعُ في الجدول ولم يُحفظ بعد.</p>@endif
-    <form method="POST" action="{{ route('companyoutlook.budget.save') }}">@csrf @foreach ($keep as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+    <form method="POST" action="{{ route('companyoutlook.budget.save') }}">@csrf @foreach ($keep + ['seen' => $seen] as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
     <div class="tblwrap"><table class="tbl olk-tbl olk-edit"><thead><tr><th scope="col">الشهر</th><th scope="col">الموازنة ({{ $cur }})</th>@if ($count)<th scope="col">القطع <small>اختياريّ</small></th>@endif<th scope="col">ما حصل</th></tr></thead><tbody>
         @foreach ($months as $m)<tr><th scope="row">{{ $on($m) }}</th><td><input class="inp" name="months[{{ $m }}][amount]" inputmode="decimal" dir="ltr" required aria-label="موازنة {{ $m }}" value="{{ old("months.{$m}.amount", $spread ? $spread[$m]['amount'] : $plain($rows[$m]['amount'] ?? null)) }}"></td>
             @if ($count)<td><input class="inp" name="months[{{ $m }}][quantity]" inputmode="decimal" dir="ltr" aria-label="قطع {{ $m }}" value="{{ old("months.{$m}.quantity", $q($rows[$m]['quantity'] ?? null)) }}"></td>@endif
             <td class="mono"><bdi dir="ltr">{{ ($in[$m]['state'] ?? 'ahead') === 'ahead' ? '' : $money($in[$m]['actual']) }}</bdi></td></tr>@endforeach
     </tbody>@if ($rows)<tfoot><tr><th scope="row">المحفوظ</th><td class="mono" colspan="{{ $count ? 3 : 2 }}"><bdi dir="ltr">{{ $money($sum($rows)) }}</bdi></td></tr></tfoot>@endif</table></div>
     <div class="sl-ask"><label class="wide">على ماذا بُنيت؟ <input class="inp" name="note" maxlength="300" value="{{ old('note', $open?->note) }}"></label><button class="btn {{ $open && ! $waiting ? '' : 'p' }}">احفظ المسودة</button></div></form>
-    @if ($open && ! $waiting)<form method="POST" action="{{ route('companyoutlook.budget.submit') }}" class="olk-decide">@csrf @foreach ($keep as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach<button class="btn p">أرسل المحفوظَ للاعتماد</button></form>@endif
+    @if ($open && ! $waiting)<form method="POST" action="{{ route('companyoutlook.budget.submit') }}" class="olk-decide">@csrf @foreach ($keep + ['seen' => $seen] as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach<button class="btn p">أرسل المحفوظَ للاعتماد</button></form>@endif
 @elseif ($rows)
     <div class="tblwrap"><table class="tbl olk-tbl"><thead><tr><th scope="col">الشهر</th><th scope="col">الموازنة ({{ $cur }})</th>@if ($count)<th scope="col">القطع</th>@endif<th scope="col">ما حصل</th></tr></thead><tbody>
         @foreach ($months as $m)<tr><th scope="row">{{ $on($m) }}</th><td class="mono"><bdi dir="ltr">{{ $money(isset($rows[$m]) ? $plain($rows[$m]['amount']) : null) }}</bdi></td>@if ($count)<td class="mono"><bdi dir="ltr">{{ $q($rows[$m]['quantity'] ?? null) ?: '—' }}</bdi></td>@endif
@@ -61,6 +61,6 @@
 
 @if ($approved)
 <section class="sl-src" aria-labelledby="olk-b3"><h3 id="olk-b3">النسخُ المعتمدة</h3>
-    <dl>@foreach ($versions as $v)<div><dt>النسخة {{ $v->number }}</dt><dd>تسري من {{ $on($v->holds_from->format('Y-m')) }}. كتبها {{ $people[$v->created_by] ?? 'حسابٌ حُذف' }}، واعتمدها {{ $people[$v->decided_by] ?? 'حسابٌ حُذف' }} في {{ $on($v->decided_at->toDateString()) }}. مجموعُها <bdi dir="ltr">{{ $money($sum(\App\Support\Metrics\Planning\BudgetPlan::rows($v))) }}</bdi>.@if ($v->note) {{ $v->note }}@endif</dd></div>@endforeach</dl></section>
+    <dl>@foreach ($versions as $v)<div><dt>النسخة {{ $v->number }}</dt><dd>تسري من {{ $on($v->holds_from->format('Y-m')) }}. كتبها {{ $people[$v->created_by] ?? 'حسابٌ حُذف' }}، واعتمدها {{ $people[$v->decided_by] ?? 'حسابٌ حُذف' }} في {{ $on($v->decided_at->toDateString()) }}. مجموعُها <bdi dir="ltr">{{ $money($sum($version_rows[$v->id] ?? [])) }}</bdi>.@if ($v->note) {{ $v->note }}@endif</dd></div>@endforeach</dl></section>
 @endif
 @endsection

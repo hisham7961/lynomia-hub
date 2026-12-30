@@ -63,9 +63,9 @@ class CompanyOutlookController extends Controller
 
         return view('companyoutlook.budget', ['companies' => $companies, 'company' => $company, 'basis' => $basis, 'bases' => Outlook::bases($u, $company), 'year' => $year, 'track' => $t, 'budget' => $b, 'open' => $open,
             'rows' => $rows, 'spread' => $spread, 'spread_bad' => $bad ?? null, 'reading' => $t->isOk() ? Outlook::reach($u, $t, false, null, $year) : null,
-            'versions' => $b === null ? collect() : BudgetVersion::where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->orderByDesc('number')->get(),
+            'versions' => $versions = $b === null ? collect() : BudgetVersion::where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->orderByDesc('number')->get(), 'version_rows' => BudgetPlan::rowsOf($versions->pluck('id')->map('strval')->all()),
             'people' => User::query()->whereIn('id', $b === null ? [] : BudgetVersion::where('budget_id', $b->id)->get(['created_by', 'submitted_by', 'decided_by'])->flatMap(fn ($v) => [$v->created_by, $v->submitted_by, $v->decided_by])->filter()->unique()->all())->pluck('name', 'id'),
-            'may_write' => BudgetPlan::mayWrite($u), 'no_decide' => $open === null ? null : BudgetPlan::mayNotDecide($u, $open), 'seen' => $open === null ? null : BudgetPlan::fingerprint($b, $open)]);
+            'may_write' => BudgetPlan::mayWrite($u), 'no_decide' => $open === null ? null : BudgetPlan::mayNotDecide($u, $open), 'seen' => $open === null ? '' : BudgetPlan::fingerprint($b, $open)]);
     }
 
     public function saveBudget(Request $r)
@@ -73,7 +73,7 @@ class CompanyOutlookController extends Controller
         [, $company, $basis, $year] = $this->budgetOf($r, $r->all());
         $t = Track::for($r->user(), $company, $basis);
         if (! $t->isOk()) return back()->withInput()->with('err', 'لم تُحفظ الموازنة: ' . $t->reason);
-        BudgetPlan::save($r->user(), $company, $basis, $year, (string) $t->currency, (array) $r->input('months'), is_string($n = $r->input('note')) ? $n : null);
+        BudgetPlan::save($r->user(), $company, $basis, $year, (string) $t->currency, (array) $r->input('months'), is_string($n = $r->input('note')) ? $n : null, SalesScreen::word($r->all(), 'seen'));
 
         return $this->toBudget($company, $basis, $year)->with('ok', 'حُفظت المسودة. أرسلها للاعتماد حين تكتمل.');
     }
@@ -81,7 +81,7 @@ class CompanyOutlookController extends Controller
     public function submitBudget(Request $r)
     {
         [, $company, $basis, $year] = $this->budgetOf($r, $r->all());
-        BudgetPlan::submit($r->user(), $this->found($company, $basis, $year));
+        BudgetPlan::submit($r->user(), $this->found($company, $basis, $year), SalesScreen::word($r->all(), 'seen'));
 
         return $this->toBudget($company, $basis, $year)->with('ok', 'أُرسلت للاعتماد. يعتمدها غيرُ من كتبها.');
     }
@@ -92,7 +92,7 @@ class CompanyOutlookController extends Controller
         $b = $this->found($company, $basis, $year);
         $u = $r->user();
         if (SalesScreen::word($r->all(), 'do') === 'return') {
-            BudgetPlan::giveBack($u, $b, is_string($w = $r->input('why')) ? $w : '');
+            BudgetPlan::giveBack($u, $b, is_string($w = $r->input('why')) ? $w : '', SalesScreen::word($r->all(), 'seen'));
 
             return $this->toBudget($company, $basis, $year)->with('ok', 'أُعيدت إلى كاتبها بسببها.');
         }

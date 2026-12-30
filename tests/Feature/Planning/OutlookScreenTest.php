@@ -122,12 +122,20 @@ class OutlookScreenTest extends PlanningCase
         $k = ['company' => $this->co->id, 'basis' => Basis::SALES, 'year' => '2026-01'];
         $page = route('companyoutlook.budget', $k);
         $this->actingAs($writer)->get($page . '&total=12000&how=even')->assertOk()->assertSee('value="1000.000"', false);
-        $this->actingAs($writer)->post(route('companyoutlook.budget.save'), $k + ['months' => $this->months('1000'), 'note' => 'كالعام الماضي'])->assertRedirect($page);
-        $this->actingAs($writer)->post(route('companyoutlook.budget.submit'), $k)->assertRedirect($page);
+        $seen = fn (User $u): string => preg_match('/name="seen" value="([0-9a-f]*)"/', (string) $this->actingAs($u)->get($page)->assertOk()->getContent(), $m) === 1 ? $m[1] : 'لا بصمةَ في النموذج';
+        $this->assertSame('', $empty = $seen($writer));
+        $this->actingAs($writer)->post(route('companyoutlook.budget.save'), $k + ['seen' => $empty, 'months' => $this->months('1000'), 'note' => 'كالعام الماضي'])->assertSessionHasNoErrors()->assertRedirect($page);
+        // من كانت صفحتُه مفتوحةً قبل هذا الحفظ لا يمحوه، ولا يرسل ما لم يرَه
+        $late = $this->planner();
+        $this->actingAs($late)->from($page)->post(route('companyoutlook.budget.save'), $k + ['seen' => $empty, 'months' => $this->months('7')])->assertSessionHasErrors('seen');
+        $this->actingAs($late)->from($page)->post(route('companyoutlook.budget.submit'), $k + ['seen' => $empty])->assertSessionHasErrors('seen');
+        $this->assertSame('12000.000', BudgetPlan::total(BudgetPlan::rows(BudgetPlan::open(Budget::where('basis', Basis::SALES)->firstOrFail()))));
+        $this->actingAs($writer)->post(route('companyoutlook.budget.submit'), $k + ['seen' => $seen($writer)])->assertSessionHasNoErrors()->assertRedirect($page);
         $this->actingAs($writer)->get($page)->assertOk()->assertDontSee('اعتمد هذه الأرقام');
         $html = $this->actingAs($boss)->get($page)->assertOk()->assertSee('اعتمد هذه الأرقام')->getContent();
         preg_match('/name="seen" value="([0-9a-f]{64})"/', $html, $m);
-        $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['do' => 'return'])->assertSessionHasErrors('why');
+        $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['do' => 'return', 'seen' => $m[1]])->assertSessionHasErrors('why');
+        $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['do' => 'return', 'seen' => $empty, 'why' => 'سبب'])->assertSessionHasErrors('seen');
         $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['seen' => $m[1]])->assertSessionHasNoErrors()->assertRedirect($page);
         $this->actingAs($boss)->get(route('companyoutlook.index', $k))->assertOk()->assertSee('نصل إلى الموازنة، حتى في أدنى المدى');
         $b = Budget::where('basis', Basis::SALES)->firstOrFail();
