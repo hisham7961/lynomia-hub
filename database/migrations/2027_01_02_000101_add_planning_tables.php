@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -77,6 +78,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        // بلا أساسها يقرؤها ما قبلَ هذه الهجرة سقفَ إنفاق: تُنقل إلى المحذوفات ولا تُمحى
+        if (Schema::hasColumn('budgets', 'basis')) DB::table('budgets')->whereNotNull('basis')->whereNull('deleted_at')->update(['deleted_at' => now()]);
         foreach (['planning_trials', 'planning_cash_floors', 'budget_months', 'budget_versions'] as $t) Schema::dropIfExists($t);
         if (Schema::hasIndex('odoo_ledger_lines', 'odoo_ledger_types')) Schema::table('odoo_ledger_lines', fn (Blueprint $t) => $t->dropIndex('odoo_ledger_types'));
         if (Schema::hasIndex('budgets', 'budgets_basis_key')) Schema::table('budgets', fn (Blueprint $t) => $t->dropUnique('budgets_basis_key'));

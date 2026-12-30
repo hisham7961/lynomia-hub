@@ -109,6 +109,8 @@ class BudgetPlanTest extends PlanningCase
         $plain = Budget::create(['name' => 'تسويق', 'scope' => 'شركة', 'company_id' => $this->co->id, 'amount' => '500', 'currency' => 'د.ك', 'status' => 'نشطة', 'date_from' => '2026-01-01', 'date_to' => '2026-12-31']);
         DB::table('fin_documents')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'مصروف', 'company_id' => $this->co->id, 'date' => '2026-03-01', 'total' => '125', 'currency' => 'د.ك', 'state' => 'مدفوعة', 'version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
         $was = hub_budget_actual($plain);
+        $kpi = fn (string $agg) => hub_kpi_metric(['module' => 'budgets', 'agg' => $agg, 'col' => 'amount', 'st' => 'نشطة'], $this->owner);
+        $this->assertSame([500.0, 500.0, 1.0], [$kpi('sum'), $kpi('avg'), $kpi('count')]);
         $writer = $this->planner();
         $b = $this->write($writer, self::twelve('1000'));
         foreach (['amount' => '9', 'company_id' => null, 'currency' => 'دولار', 'date_to' => '2027-01-31'] as $k => $v) $this->refused(fn () => Budget::findOrFail($b->id)->update([$k => $v]), 'موازنةُ مؤشّر');
@@ -116,6 +118,10 @@ class BudgetPlanTest extends PlanningCase
         Budget::findOrFail($b->id)->update(['notes' => 'ملاحظة', 'alert_pct' => 80]);
         $plain->update(['amount' => '600', 'status' => 'مسودة']);
         $this->assertSame($was['spent'], hub_budget_actual($plain->refresh())['spent']);
+        $plain->update(['amount' => '500', 'status' => 'نشطة']);
+        BudgetPlan::submit($writer, $b->refresh());
+        $this->approve($this->owner, $b);
+        $this->assertSame([500.0, 500.0, 2.0], [$kpi('sum'), $kpi('avg'), $kpi('count')]);   // هدفُ مبيعاتٍ لا يُجمع على سقوف الإنفاق
 
         $b->refresh()->delete();
         $again = $this->write($writer, self::twelve('7'));

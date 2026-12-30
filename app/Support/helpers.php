@@ -4397,7 +4397,7 @@ if (! function_exists('hub_kpi_metric')) {
         }
 
         if ($agg === 'count') return (float) $q->count();
-
+        if ($mk === 'budgets') $q->whereNull('basis');   // موازنةُ مؤشّرٍ (مبيعاتٌ مثلاً) لا تُجمع على سقوف الإنفاق
         // sum/avg يتطلبان عموداً رقمياً من حقول الوحدة
         $col = collect($def['fields'])->firstWhere('key', hub_str($m['col'] ?? ''));
         if (! $col || ! in_array($col['type'], ['num', 'big'], true)) return null;
