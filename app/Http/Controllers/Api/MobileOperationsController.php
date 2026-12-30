@@ -51,7 +51,7 @@ class MobileOperationsController extends MobileWorkflowController
             'activity'     => true,
             'sales'        => MirrorScope::hubCompanies($u) !== [],
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
-        ] + MobileCommerceController::access($u);
+        ] + MobileCommerceController::access($u) + MobileDutiesController::access($u);
     }
 
     private function gate(Request $r, string $section): ?Response
