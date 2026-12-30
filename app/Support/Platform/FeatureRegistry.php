@@ -31,7 +31,7 @@ class FeatureRegistry
     private const DEFAULTS = [
         'domain' => 'platform', 'category' => '', 'title_ar' => '', 'title_en' => '',
         'desc_ar' => '', 'desc_en' => '', 'status' => FeatureStatus::ENABLED, 'derive' => null,
-        'toggleable' => false, 'setting_key' => null, 'security_class' => null,
+        'toggleable' => false, 'per_company' => false, 'setting_key' => null, 'security_class' => null,
         'depends' => [], 'optional_depends' => [], 'external_depends' => [], 'provider' => null,
         'permissions' => [], 'account_types' => ['internal'], 'admin_surface' => null,
         'web_routes' => [], 'api_routes' => [], 'mobile_backend' => 'not_applicable',

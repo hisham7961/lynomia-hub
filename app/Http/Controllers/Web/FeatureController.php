@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\FeatureRegistry;
 use App\Support\Platform\FeatureStatus;
 use App\Support\Platform\Settings;
@@ -44,6 +45,7 @@ class FeatureController extends Controller
 
             return match ($flag) {
                 'toggleable'   => (bool) $f['toggleable_now'],
+                'company'      => (bool) $f['per_company'],
                 'invariant'    => $f['status'] === FeatureStatus::SYSTEM_INVARIANT,
                 'external'     => $f['external_depends'] !== [] || $f['status'] === FeatureStatus::EXTERNAL,
                 'mobile'       => $f['mobile_backend'] === 'ready',
@@ -91,6 +93,7 @@ class FeatureController extends Controller
             'domain'   => FeatureRegistry::domains()[$f['domain']] ?? null,
             'history'  => $history[$f['setting_key'] ?? ''] ?? null,
             'dependents' => $this->dependentsOf($key),
+            'companies'  => $f['per_company'] ? CompanyFeatures::board($key) : [],
         ]);
     }
 
@@ -119,6 +122,24 @@ class FeatureController extends Controller
         }
 
         return back()->with('ok', ($on ? 'فُعِّلت القدرة: ' : 'أُطفئت القدرة: ') . $f['title_ar']);
+    }
+
+    /** فتحُ قدرةٍ لشركةٍ أو إغلاقُها — سببٌ إلزاميّ وتأكيدُ هوية: القرارُ يُظهر أرقاماً ماليّةً لأهل الشركة */
+    public function company(Request $r, string $key)
+    {
+        $this->gate();
+        $f = FeatureRegistry::get($key);
+        abort_if($f === null || ! $f['per_company'], 404, 'قدرةٌ لا تُفعَّل لكلّ شركة');
+        $d = $r->validate([
+            'company_id' => ['required', 'uuid', \Illuminate\Validation\Rule::exists('companies', 'id')->whereNull('deleted_at')],
+            'on' => ['required', 'boolean'],
+            'reason' => ['required', 'string', 'max:300'],
+        ], ['reason.required' => 'اكتب سببَ القرار — يبقى في سجل التدقيق.', 'company_id.*' => 'اختر شركةً قائمة.']);
+        if ($stop = hub_require_stepup()) return $stop;
+
+        CompanyFeatures::set($r->user(), $key, $d['company_id'], (bool) $d['on'], $d['reason']);
+
+        return redirect()->route('features.show', $key)->with('ok', ($d['on'] ? 'فُعِّلت' : 'أُوقفت') . ' «' . $f['title_ar'] . '» للشركة');
     }
 
     /** القدراتُ التي تعتمد على هذه (لعرضِ الأثر) */

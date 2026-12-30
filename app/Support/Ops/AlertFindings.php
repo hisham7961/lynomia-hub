@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Platform\Api;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\Severity;
+use App\Support\Workforce\TaskOrigin;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -225,8 +226,6 @@ final class AlertFindings
     /** مسارٌ داخليّ وحدَه (`/m/…`) — لا نطاقَ خارجيّاً ولا مخطّطاً */
     private static function internalLink(mixed $link): ?string
     {
-        $link = trim((string) $link);
-
-        return preg_match('#^/(?![/\\\\])[^\s\\\\]{0,498}$#', $link) ? $link : null;
+        return TaskOrigin::path($link);
     }
 }

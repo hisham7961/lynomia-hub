@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform;
 
+use App\Models\Company;
 use App\Models\CompanyFeature;
 use App\Models\User;
 
@@ -29,6 +30,19 @@ final class CompanyFeatures
         return CompanyFeature::query()->where('feature_key', $key)->where('enabled', true)
             ->when($companyIds !== null, fn ($q) => $q->whereIn('company_id', $companyIds))
             ->orderBy('company_id')->pluck('company_id')->map('strval')->all();
+    }
+
+    /** حالةُ القدرة في كلِّ شركةٍ قائمة وآخرُ قرارٍ فيها — لشاشة المالك @return list<array{id:string,name:string,enabled:bool,reason:?string,by:?string,at:mixed}> */
+    public static function board(string $key): array
+    {
+        $rows = CompanyFeature::query()->where('feature_key', $key)->orderBy('id')->get()->keyBy('company_id');
+        $names = User::withTrashed()->whereIn('id', $rows->pluck('decided_by')->filter()->unique())->pluck('name', 'id');
+
+        return Company::query()->orderBy('name_ar')->orderBy('id')->get()->map(fn (Company $c) => [
+            'id' => (string) $c->id, 'name' => (string) ($c->name_ar ?: $c->name_en),
+            'enabled' => (bool) ($rows[$c->id]->enabled ?? false), 'reason' => $rows[$c->id]->reason ?? null,
+            'by' => $names[$rows[$c->id]->decided_by ?? ''] ?? null, 'at' => $rows[$c->id]->decided_at ?? null,
+        ])->values()->all();
     }
 
     /** للمالك وحده، بسببٍ مكتوبٍ وأثرِ تدقيق */

@@ -293,7 +293,7 @@ return [
         'platform.endpoint_api_surface' => ['domain' => 'platform', 'category' => 'api', 'title_ar' => 'سطح API للنقاط الطرفيّة', 'title_en' => 'Endpoint API Surface', 'status' => 'ENABLED'],
         'platform.system_trace' => ['domain' => 'platform', 'category' => 'observability', 'title_ar' => 'تتبّع النظام', 'title_en' => 'System Trace', 'status' => 'ENABLED', 'web_routes' => ['system.trace'], 'admin_surface' => 'system.trace'],
         'sources.odoo_mirror' => ['domain' => 'platform', 'category' => 'integration',
-            'title_ar' => 'مبيعات أودو المستوردة', 'title_en' => 'Imported Odoo Sales', 'status' => 'ENABLED',
+            'title_ar' => 'مبيعات أودو المستوردة', 'title_en' => 'Imported Odoo Sales', 'status' => 'ENABLED', 'per_company' => true,
             'desc_ar' => 'استيرادٌ للقراءة فقط من حسابات أودو، وأرقامُ المبيعات المبنيّة عليه. يُفعَّل لكلِّ شركةٍ على حدة، وهو مغلقٌ حتى يفتحه المالك.',
             'limitations' => 'لا يكتب في أودو، ولا يُجمع مع مستندات Hub الماليّة.', 'docs' => 'docs/integration/premier/CONTRACT.md'],
         'platform.integrations' => ['domain' => 'platform', 'category' => 'integration', 'title_ar' => 'سجلّ التكاملات', 'title_en' => 'Integrations Registry', 'status' => 'ENABLED', 'admin_surface' => 'integrations.index', 'web_routes' => ['integrations.index']],
