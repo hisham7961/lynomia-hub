@@ -103,4 +103,25 @@ class CommerceMobileTest extends TestCase
         $this->as($this->reader([$this->co->id], self::ALL))->getJson(self::B . 'stock')->assertForbidden();
         $this->assertSame(0, Task::count());
     }
+
+    public function test_إشعارٌ_يسمّي_عميلاً_يُحجب_عمّن_فقد_رؤيةَ_الأسماء(): void
+    {
+        $u = $this->reader([$this->co->id], self::ALL);
+        (new CustomerWatch())->check($this->co->id);
+        $h = $this->as($u);
+        $this->assertStringContainsString('الواحة', $h->getJson('/api/mobile/v1/notifications')->assertOk()->getContent());
+        $u->role->forceFill(['matrix' => ['clients' => ['v' => 0]] + $u->role->matrix])->save();
+        $this->assertStringNotContainsString('الواحة', $h->getJson('/api/mobile/v1/notifications')->assertOk()->getContent());
+    }
+
+    public function test_موافقةٌ_مسبقةٌ_على_المهامّ_لا_تُتجاوز(): void
+    {
+        Setting::updateOrCreate(['key' => 'approval.rules'], ['value' => 'tasks:a']);
+        Cache::forget('settings:all');
+        (new StockWatch())->check($this->co->id);
+        $h = $this->as($this->reader([$this->co->id], self::ALL));
+        $h->getJson(self::B . 'stock')->assertOk()->assertJsonPath('data.followup.can_decide', false);
+        $h->postJson(self::B . 'stock/followup', ['company' => $this->co->id])->assertForbidden();
+        $this->assertSame(0, Task::count());
+    }
 }

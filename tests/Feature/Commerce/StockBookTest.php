@@ -207,4 +207,19 @@ class StockBookTest extends TestCase
         $this->supplied($s2);
         $this->assertSame('ok', StockBook::forCompany($two->id)->stock->state);
     }
+
+    public function test_شركةٌ_من_حسابين_لا_يختلط_صنفُ_أحدهما_بالآخر(): void
+    {
+        $s2 = $this->source($this->co, 'KWD', 5);
+        $this->synced($s2);
+        $this->supplied($s2);
+        $this->item(11, 'صنفُ الحساب الثاني', true, $s2);
+        $this->stock(11, '40');
+        $this->stock(11, '3', '0', 8, $s2);
+        $b = StockBook::forCompany($this->co->id);
+        $two = "p:{$s2->connection_id}:11";
+        $this->assertSame(['40', '3'], [$b->rows()[$this->key(11)]['on_hand'], $b->rows()[$two]['on_hand']]);
+        $this->assertEquals([$this->key(11) => 'كريم الشمس', $two => 'صنفُ الحساب الثاني'], $b->labels([$this->key(11), $two]));
+        $this->assertSame(['3'], array_column($b->records($two, true)['levels'], 'quantity'));
+    }
 }

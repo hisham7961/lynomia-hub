@@ -12,7 +12,6 @@ use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Commerce\StockBook;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\Api;
-use App\Support\Sources\MirrorAudience;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -108,13 +107,12 @@ class MobileCommerceController extends MobileWorkflowController
     /** مهمّةٌ واحدةٌ بقرار إنسان، أو رفضٌ بسبب. والإعادةُ على شبكةٍ ضعيفةٍ تعيد الجوابَ نفسَه */
     private function decide(Request $r, CaseFollowUp $f, bool $reject): Response
     {
-        [$deny] = $this->open($r, $domain = $f->watch()->domain(), true);
+        [$deny] = $this->open($r, $f->watch()->domain(), true);
         if ($deny) return $deny;
 
-        return $this->idempotent($r, function () use ($r, $f, $reject, $domain): Response {
+        return $this->idempotent($r, function () use ($r, $f, $reject): Response {
             $u = $r->user();
             $d = $r->validate($reject ? CompanyCustomersController::REJECT : CompanyCustomersController::RULES);
-            if (MirrorAudience::companies($domain, $u, [$d['company']]) === []) return Api::error(Api::FORBIDDEN, 403, 'هذه المتابعة خارج صلاحيتك');
             $res = $reject ? $f->reject($u, $d['company'], $d['reason']) : $f->open($u, $d['company'], $d);
             if (! $res['ok']) {
                 return $f->mayDecide($u, $d['company']) ? Api::error(Api::VALIDATION_FAILED, 422, ($reject ? 'لم يُرفض: ' : 'لم تُنشأ المهمّة: ') . $res['why']) : Api::error(Api::FORBIDDEN, 403, (string) $res['why']);
