@@ -19,7 +19,7 @@ use App\Support\Platform\Redactor;
 final class AskToolRegistry
 {
     /** @var list<class-string<AskTool>> */
-    public const BUILT_IN = [];
+    public const BUILT_IN = [SalesChangeTool::class];
 
     public const MAX_ARG_CHARS = 120;
 

@@ -81,6 +81,9 @@ final class AskContext
     /** سقفُ طولِ القيمةِ الواحدة */
     public const MAX_VALUE_CHARS = AskTools::MAX_VALUE_CHARS;
 
+    /** سقفُ ملاحظةِ الأداةِ المسجَّلة */
+    public const MAX_NOTE_CHARS = 2000;
+
     /**
      * تقريبُ الرموزِ من المحارف — **تقريبٌ مُعلَنٌ لا قياس**.
      *
@@ -256,7 +259,9 @@ final class AskContext
             'fields_omitted' => array_keys($omitted),
         ]) + ($registered ? ['seen' => (array) ($result['seen'] ?? [])] : []);
 
-        $note = $registered ? $this->clean($result['note'] ?? null) : null;
+        // الملاحظةُ نصُّ الأداةِ لا قيمةُ حقل: تُطمَس وتُحيَّد كغيرِها، وسقفُها أوسعُ من سقفِ القيمة
+        $note = $registered && is_string($result['note'] ?? null)
+            ? mb_substr(self::neutralize(Redactor::text($result['note'])), 0, self::MAX_NOTE_CHARS) : null;
         $this->blocks[] = ['source' => $n, 'rows' => $kept,
                            'count'  => $result['count'] ?? null]
             + ($registered ? ['measured' => $measured, 'note' => $note] : []);
