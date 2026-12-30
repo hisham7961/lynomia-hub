@@ -46,6 +46,9 @@ final class VersionRestore
     /** لها نموذجٌ وحدها بصلاحية تعديل السجلّ نفسِها، فليست بين حقول الوحدة */
     private const OWN_FORM = ['specs' => 'المواصفات'];
 
+    /** مكانُ السجلّ وإن لم يكن في نموذجه: يعود مع نسخته إن كان لها مكانٌ ما زال قائماً، ونطاقُ المستعيد يفحصه المُنادي */
+    private const PLACES = ['companies' => ['hub_company_col', 'الشركة'], 'clients' => ['hub_client_col', 'العميل'], 'projects' => ['hub_project_col', 'المشروع']];
+
     /** لماذا لا تُستعاد نسخُ هذا السجلّ الآن؟ `null`: تُستعاد. يقولها نموذجٌ يُقفَل بعد قرار (`restoreRefusal`) */
     public static function refusal(Model $m): ?string
     {
@@ -108,6 +111,8 @@ final class VersionRestore
             if ($sealed ? self::print($m, $col, $old) === self::print($m, $col, $now[$col]) : self::same($type, $old, $now[$col])) continue;
 
             $why = match (true) {
+                isset($f['place']) && blank($old) => 'لم تحفظه تلك النسخة',
+                isset($f['place']) && ! DB::table($f['place'])->where('id', $old)->whereNull('deleted_at')->exists() => 'قيمته في تلك النسخة لم تعد مقبولة',
                 $mode !== '' => empty($f['locked']) ? 'للقراءة فقط في حسابك' : 'يتغيّر بإجرائه لا بالتعديل',
                 $sealed => self::opens($old) ? null : 'لا تحفظ النسخ إلا بصمة السر',
                 ($moved = self::moved($module, $col, $now)) !== null => $moved,
@@ -218,10 +223,15 @@ final class VersionRestore
     /** @return list<array<string, mixed>> */
     private static function fields(string $module): array
     {
+        $form = hub_mod($module)['fields'] ?? [];
         $own = array_map(fn ($col, $label) => ['key' => $col, 'col' => $col, 'type' => 'tags', 'label' => $label],
             array_keys(self::OWN_FORM), self::OWN_FORM);
+        foreach (self::PLACES as $table => [$col, $label]) {
+            $col = $col($module);
+            if (! in_array($col, [null, 'id', ...array_column($form, 'col')], true)) $own[] = ['key' => $col, 'col' => $col, 'type' => 'ref', 'label' => $label, 'place' => $table];
+        }
 
-        return [...(hub_mod($module)['fields'] ?? []), ...$own];
+        return [...$form, ...$own];
     }
 
     private static function same(string $type, mixed $old, mixed $now): bool

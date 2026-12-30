@@ -36,13 +36,14 @@ class HubImportJson extends Command
         $modules = config('hub.modules');
         $total = 0;
         $rejected = [];   // إعداداتٌ خالفت قاعدةَ الكتالوج فلم تُستعَد — تُقال لا تُبتلع
+        $accounts = [];   // حساباتٌ تغيّر حالُها بعد النسخة
 
         // **‎--truncate كان معلَناً ولا يُقرأ**: من يستعيد نسخةً ظنّاً أنها
         // تستبدل القاعدة كان يحصل على دمجٍ صامت — سجلاتٌ قديمة تبقى مختلطةً
         // بالمستعادة، فتتضاعف الفواتير ويعود عميلٌ حُذف عمداً.
         $truncate = (bool) $this->option('truncate');
 
-        DB::transaction(function () use ($db, $modules, &$total, $truncate, &$rejected) {
+        DB::transaction(function () use ($db, $modules, &$total, $truncate, &$rejected, &$accounts) {
             if ($truncate) {
                 foreach ($modules as $key => $def) {
                     if ($key === 'users') continue;
@@ -60,13 +61,15 @@ class HubImportJson extends Command
                 $this->upsertRow('roles', (string) $r['id'], [
                     'name' => $r['name'], 'is_owner' => (bool) ($r['all'] ?? false),
                     'scope' => $r['scope'] ?? 'proj',
-                    'flags' => json_encode(collect($r)->only(['secrets','approve','users','audit','exp','monitor','copySec'])),
+                    'flags' => json_encode(collect($r)->only(array_keys(\App\Http\Controllers\Web\RoleController::FLAGS))),
                     'matrix' => json_encode($r['m'] ?? []),
                     'field_rules' => json_encode($r['fieldRules'] ?? []),
-                    'created_at' => now(), 'updated_at' => now(),
+                    'created_at' => $r['_ca'] ?? now(), 'updated_at' => now(),
                 ]);
             }
 
+            $blank = $this->blank('users', $db, HubBackup::USER_COLUMNS);
+            $known = array_flip(array_diff(Schema::getColumnListing('users'), HubBackup::USER_LEFT_OUT));
             foreach ((array) ($db['users'] ?? []) as $u) {
                 /*
                  * نظيرُ HubBackup (F-14): ما صُدِّر يُستعاد. والغيابُ هنا يعني
@@ -93,6 +96,11 @@ class HubImportJson extends Command
                     if (array_key_exists($key, $u)) $row[$col] = $u[$key];
                 }
                 if (array_key_exists('clients', $u)) $row['clients'] = json_encode($u['clients'] ?? []);
+                $row = array_intersect_key((array) ($u['_x'] ?? []), $known) + $row + $blank;
+
+                $now = DB::table('users')->where('id', (string) $u['id'])->first(['status', 'deleted_at']);
+                if ($now?->deleted_at) $accounts[] = "«{$row['name']}» حُذف بعد النسخة فيبقى محذوفاً";
+                elseif ($now && $now->status !== $row['status']) $accounts[] = "«{$row['name']}» كان «{$now->status}» وعاد «{$row['status']}»";
 
                 $this->upsertRow('users', (string) $u['id'], $row);
             }
@@ -103,6 +111,8 @@ class HubImportJson extends Command
                 if (! $rows) continue;
 
                 $map = collect($def['fields'])->pluck('col', 'key')->all();
+                $cols = array_flip(Schema::getColumnListing($def['table']));
+                $blank = $this->blank($key, $db, array_diff(HubBackup::ROW_COLUMNS, ['custom']));
                 $hasDel = Schema::hasColumn($def['table'], 'deleted_at');
                 $chunk = [];
                 foreach ($rows as $row) {
@@ -117,7 +127,7 @@ class HubImportJson extends Command
                     if ($hasDel) $rec['deleted_at'] = null;
                     $custom = [];
                     foreach ($row as $k => $v) {
-                        if (in_array($k, ['id', '_v', '_up', '_by', '_arch', '_ca', '_ua', '_cb'], true)) continue;
+                        if (in_array($k, ['id', '_v', '_up', '_by', '_arch', '_ca', '_ua', '_cb', '_x'], true)) continue;
                         if (isset($map[$k])) {
                             $rec[$map[$k]] = is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : $v;
                         } elseif (str_starts_with($k, 'cf_')) {
@@ -125,7 +135,8 @@ class HubImportJson extends Command
                         }
                     }
                     if ($custom) $rec['custom'] = json_encode($custom, JSON_UNESCAPED_UNICODE);
-                    $chunk[] = $rec;
+                    // وما ليس للجدول عمودُه يُترك: جدولٌ بلا `archived` كان يُسقط الاستعادةَ كلَّها
+                    $chunk[] = array_intersect_key($rec + (array) ($row['_x'] ?? []) + $blank, $cols);
                 }
 
                 $total += $this->upsertUniform($def['table'], $chunk);
@@ -162,6 +173,8 @@ class HubImportJson extends Command
 
         $this->info("تم الاستيراد: $total سجل.");
         foreach ($rejected as $why) $this->warn('⚠️ إعدادٌ مرفوض ولم يُستعَد: ' . $why);
+        foreach ($accounts as $why) $this->warn('⚠️ راجِع الحساب: ' . $why);
+        if (empty($db['_meta']['columns'])) $this->warn('⚠️ نسخةٌ أُخذت قبل v2.635.4 لا تحمل أعمدةً خارج النماذج (عمليّةُ طلب الموافقة، ومفتاحُ القيد المرحَّل، وأوقاتُ الحضور): بقي منها ما في القاعدة، وما لم يكن فيها عاد فارغاً');
 
         // **سلسلةُ التدقيق بعد الاستعادة**: سجلاتُ `audits` تُستعاد ببصماتها القديمة
         // (`hash`/`prev_hash` من القاعدة المصدر) بينما رأسُ السلسلة (`audit_chain`)
@@ -173,6 +186,22 @@ class HubImportJson extends Command
         }
 
         return 0;
+    }
+
+    /**
+     * ما كان فارغاً يومَ النسخة يعود فارغاً: النسخةُ لا تكتب الفارغ، فبلا هذا يبقى على السجلّ ما كُتب بعدها (طلبٌ
+     * «معلّق» وله معتمِد). والعمودُ الذي أُضيف بعد النسخة يبقى كما هو، والنسخةُ القديمة لا تقول أعمدتَها فلا يُفرَّغ شيء.
+     *
+     * @param array<string, mixed> $db
+     * @param array<int, string> $but
+     * @return array<string, null>
+     */
+    private function blank(string $module, array $db, array $but): array
+    {
+        $then = array_diff((array) ($db['_meta']['columns'][$module] ?? []), $but);
+        $can = array_column(array_filter(Schema::getColumns((string) config("hub.modules.{$module}.table")), fn ($c) => $c['nullable']), 'name');
+
+        return array_fill_keys(array_intersect($then, $can), null);
     }
 
     /**
@@ -188,6 +217,10 @@ class HubImportJson extends Command
         $keys = [];
         foreach ($rows as $r) $keys += array_flip(array_keys($r));
         $template = array_fill_keys(array_keys($keys), null);
+        // نسخةٌ قديمة أسقطت النصَّ الفارغ من عمودٍ لا يقبل الفراغ: يعود فارغاً ولا تسقط الاستعادة
+        foreach (Schema::getColumns($table) as $c) {
+            if (! $c['nullable'] && array_key_exists($c['name'], $template) && preg_match('/char|text/i', (string) $c['type_name'])) $template[$c['name']] = '';
+        }
 
         $update = array_values(array_diff(array_keys($keys), ['id', 'created_at', 'created_by']));
         foreach (array_chunk($rows, 500) as $part) {

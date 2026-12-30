@@ -7,6 +7,7 @@ use App\Models\Asset;
 use App\Models\BankAccount;
 use App\Models\Carrier;
 use App\Models\Client;
+use App\Models\Company;
 use App\Models\Document;
 use App\Models\Employee;
 use App\Models\FinDocument;
@@ -18,6 +19,7 @@ use App\Models\RecordVersion;
 use App\Models\Role;
 use App\Models\StockItem;
 use App\Models\Task;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Models\VaultSecret;
 use App\Models\WorkUpdate;
@@ -448,6 +450,23 @@ class VersionRestoreTest extends TestCase
         $this->restore($i, 1, $u)->assertSessionHas('err', fn ($s) => str_contains($s, 'مشروعٍ خارج نطاقك'));
 
         $this->assertSame(['الثاني', $p->id], [$i->fresh()->title, $i->fresh()->project_id]);
+    }
+
+    /** بطاقةُ الدعم شركتُها ليست في نموذجها: تعود مع النسخة، وما لم تحفظه النسخةُ أو زالت شركتُه يبقى على حاله */
+    public function test_the_company_outside_the_form_comes_back_only_when_that_version_had_one(): void
+    {
+        [$a, $b, $gone] = array_map(fn ($n) => Company::create(['name_ar' => $n]), ['ألف', 'باء', 'جيم']);
+        $t = Ticket::create(['subject' => 'بلا شركة']);
+        foreach ([[$gone, 'في جيم'], [$b, 'في باء'], [$a, 'في ألف']] as [$c, $subject]) $t->forceFill(['company_id' => $c->id, 'subject' => $subject])->save();
+        $gone->delete();
+        $restore = fn (int $v) => $this->actingAs($this->owner)->post("/m/tickets/{$t->id}/versions/{$v}");
+
+        $restore(3)->assertSessionHas('ok');
+        $this->assertSame(['في باء', (string) $b->id], [$t->fresh()->subject, (string) $t->fresh()->company_id]);
+        $restore(1)->assertSessionHas('ok', fn ($m) => str_contains($m, 'الشركة (لم تحفظه تلك النسخة)'));
+        $this->assertSame(['بلا شركة', (string) $b->id], [$t->fresh()->subject, (string) $t->fresh()->company_id]);
+        $restore(2)->assertSessionHas('ok', fn ($m) => str_contains($m, 'الشركة (قيمته في تلك النسخة لم تعد مقبولة)'));
+        $this->assertSame(['في جيم', (string) $b->id], [$t->fresh()->subject, (string) $t->fresh()->company_id]);
     }
 
     public function test_restoring_what_already_is_makes_no_version(): void
