@@ -2,8 +2,8 @@
 <div class="fc-dial">
 @foreach ($xs as $x)
     @php
-        $pct = $x->num('pct'); $mid = null; $say = null; $el = $x->elapsed();
-        if ($module === 'budgets' && $x->num('amt') !== null) { $ba = hub_budget_actual($x->row); $pct = $ba['pct']; $mid = number_format($ba['spent']); $say = 'صُرف من ' . $x->money() . ' ' . $x->cur(); }
+        $pct = $x->num('pct'); $mid = null; $say = null; $baNote = ''; $el = $x->elapsed();
+        if ($module === 'budgets' && $x->num('amt') !== null) { $ba = hub_budget_actual($x->row); $pct = $ba['pct']; $mid = number_format($ba['spent']); $say = 'صُرف من ' . $x->money() . ' ' . $x->cur(); $baNote = \App\Support\Finance\BudgetActual::note($ba); }
         elseif (($goal = $x->num('goal')) !== null) { $c = (float) $x->num('cur'); $b = (float) $x->num('base'); $pct = $goal == $b ? null : round(($c - $b) / ($goal - $b) * 100); $mid = $x->text('cur'); $say = 'من ' . $x->text('goal') . ' ' . $x->text('unit'); }
         elseif ($pct !== null) { $mid = round($pct) . '٪'; $say = $el !== null ? 'مضى من المدة ' . $el . '٪' : ''; }
         elseif ($x->text('cur') !== null) { $mid = $x->text('cur'); $say = $x->label('cur') . '، بلا هدفٍ مسجَّل'; }
@@ -19,6 +19,7 @@
         </a>
         <h3><a hx-boost="false" href="{{ $x->url() }}">{{ $x->name() }}</a></h3>
         <p>{{ $say ?? 'لا قياس بعد' }}@if ($slow)<b class="dl-slow">أبطأ من الوقت</b>@elseif ($over)<b class="dl-slow">تجاوزت المخصص</b>@endif</p>
+        @if ($baNote !== '')<p>{{ $baNote }}</p>@endif
         <div class="dl-tags">@if ($x->text('kind'))<span>{{ $x->text('kind') }}</span>@endif @if ($x->text('sub'))<span>{{ $x->text('sub') }}</span>@endif @if ($x->text('who'))<span>{{ $x->text('who') }}</span>@endif @include('modules.faces._status')</div>
         @include('modules.faces._rest')@include('modules.faces._acts')
     </article>

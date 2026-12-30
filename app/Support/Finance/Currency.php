@@ -151,6 +151,51 @@ class Currency
         ];
     }
 
+    /**
+     * رمزُ العملةِ العالميُّ واسمُها في قوائم الوحدات — **عملةٌ واحدةٌ باسمين**. المشترياتُ تكتب
+     * `KWD` والمشاريعُ والميزانياتُ تكتب `د.ك`، والماليةُ تعرض الاثنين؛ فمن يفصل بالعملةِ
+     * بلا هذا يُخرج فاتورةَ المورد من ميزانيةٍ هي بعملتِها ويسمّيها «عملةً أخرى».
+     */
+    private const SAME = ['KWD' => 'د.ك', 'USD' => 'دولار', 'EUR' => 'يورو', 'SAR' => 'ريال', 'AED' => 'درهم'];
+
+    /** اسمُ العملةِ الواحد — والفارغُ عملةُ النظام (كما في `hub_cur_label`) */
+    public static function canon(?string $cur, ?string $default = null): string
+    {
+        $c = trim((string) $cur);
+        if ($c === '') $c = trim((string) ($default ?? setting('app.currency', 'د.ك')));
+
+        return self::SAME[strtoupper($c)] ?? $c;
+    }
+
+    /**
+     * المبلغُ من عملةٍ إلى أخرى بسعرِ تاريخه، أو `null` بلا سعر — بعقدِ `rate()` نفسِه (أحدثُ سعرٍ
+     * لا يتجاوز التاريخ، والمقلوبُ مقبول، ولا عملةَ ثالثة)، والسعرُ يُقبَل بأيِّ الاسمين سُجِّل.
+     */
+    public static function convert(float $amount, ?string $from, ?string $to, ?string $date = null): ?float
+    {
+        [$f, $t] = [self::canon($from), self::canon($to)];
+        if ($f === $t) return round($amount, 3);
+
+        $names = fn (string $c) => array_values(array_filter([$c, array_search($c, self::SAME, true) ?: null]));
+        foreach ($names($f) as $a) {
+            foreach ($names($t) as $b) {
+                if (($r = self::rate($a, $b, $date)) !== null) return round($amount * $r, 3);
+            }
+        }
+
+        return null;
+    }
+
+    /** مبلغٌ بعملتِه نصّاً: منزلتان، وثلاثٌ حين تحملها القيمة (الدينارُ ألفُ فلس) */
+    public static function text(float $amount, ?string $cur = null): string
+    {
+        $t = number_format($amount, 3);
+        if (str_ends_with($t, '0')) $t = substr($t, 0, -1);
+        $c = trim((string) $cur);
+
+        return $c === '' ? $t : $t . ' ' . $c;
+    }
+
     /** أزواجُ العملاتِ المسجَّلةُ — لشاشةِ الإدارة */
     public static function pairs(): array
     {

@@ -466,7 +466,9 @@ class HubAutomation extends Command
                 ->where('status', 'نشطة')->whereNotNull('alert_pct')->where('alert_pct', '>', 0)
                 ->where('amount', '>', 0)->limit(300)->get();
             foreach ($budgets as $b) {
+                // النسبةُ من عملةِ الميزانية (أو ممّا حُوِّل إليها كلُّه) — فلا إنذارَ من مجموعٍ مخلوط
                 $ba = hub_budget_actual($b);
+                $note = \App\Support\Finance\BudgetActual::note($ba);
                 if ($ba['pct'] === null || $ba['pct'] < (int) $b->alert_pct) continue;
                 $dup = HubNotification::where('kind', 'budget:' . $b->id)
                     ->where('created_at', '>=', now()->subDays(7))->exists();
@@ -485,7 +487,8 @@ class HubAutomation extends Command
                         HubNotification::create([
                             'user_id' => $ru->id, 'kind' => 'budget:' . $b->id,
                             'text' => Str::limit("📊 الميزانية «{$b->name}» بلغت {$ba['pct']}٪ من مخصصها"
-                                . ' (' . number_format($ba['spent'], 2) . ' من ' . number_format($ba['amount'], 2) . ')', 590),
+                                . ' (' . number_format($ba['spent'], 2) . ' من ' . number_format($ba['amount'], 2) . ' ' . $ba['currency'] . ')'
+                                . ($note !== '' ? ' — ' . $note : ''), 590),
                             'module' => 'budgets', 'record_id' => $b->id,
                             'read' => false, 'created_at' => now(),
                         ]);
