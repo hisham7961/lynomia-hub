@@ -273,11 +273,11 @@ class MobileActionEligibilityTest extends TestCase
         $bare = $this->invoice(['doc_no' => 'INV-P2', 'company_id' => $coA->id]);
         $this->assertFalse($this->payOptions($noBanks, $bare->id)->assertOk()->json('data.document_bank_unlisted'));
 
-        // وحقلٌ محجوبٌ يُقال إنه محجوب، ولا يُقال أعلى المستند حسابٌ أم لا: كان يصله «على المستند حسابٌ لا تراه» ولا حساب
+        // وحقلٌ محجوبٌ يُقال إنه محجوب، والباقي ثابتٌ على المستندَين فلا يُعرف أعليه حسابٌ أم لا. و«بلا حساب» لا تُعرض له
         $masked = $this->person('محاسبٌ حُجب عنه البنك', ['fin' => ['v' => 1, 'e' => 1], 'banks' => ['v' => 1]], [], 'all', ['fin' => ['bankId' => 'hide']]);
         foreach ([$doc, $bare] as $one) {
             $m = $this->payOptions($masked, $one->id)->assertOk()->json('data');
-            $this->assertSame([null, false, true], [$m['default_bank_id'], $m['document_bank_unlisted'], $m['bank_hidden']]);
+            $this->assertSame([null, true, true, null], [$m['default_bank_id'], $m['document_bank_unlisted'], $m['bank_hidden'], $m['no_bank_id']]);
         }
         foreach ([$acc, $noBanks] as $sees) $this->assertFalse($this->payOptions($sees, $doc->id)->json('data.bank_hidden'));
         $ro = $this->person('محاسبٌ يقرأ البنك', ['fin' => ['v' => 1, 'e' => 1], 'banks' => ['v' => 1]], [], 'all', ['fin' => ['bankId' => 'ro']]);

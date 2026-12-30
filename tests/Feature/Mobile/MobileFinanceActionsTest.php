@@ -152,9 +152,14 @@ class MobileFinanceActionsTest extends TestCase
         $H = $this->h($acc);
         $this->stepUp($H);
 
+        $this->assertMatchesSpec('mobile.fin.pay_options', $this->withHeaders($H)->getJson('/api/mobile/v1/fin/' . $doc->id . '/pay-options')->assertOk()->assertJsonPath('data.no_bank_id', null));
         $res = $this->withHeaders($H)->postJson($url, ['amount' => '10'])->assertOk()->assertJsonPath('data.payment.bank_id', null);
         $this->assertStringNotContainsString((string) $his->id, (string) $res->getContent());
         $this->assertSame(510.0, (float) $his->fresh()->balance, 'والحسابُ تحرّك كما يجب');
+        // و«بلا حساب» تُردّ بكودها وجملتِها، ولا يتحرّك شيء
+        $no = $this->withHeaders($H)->postJson($url, ['amount' => '10', 'bankId' => 'none'])->assertStatus(422)->assertJsonPath('code', 'VALIDATION_FAILED');
+        $this->assertStringContainsString('محجوبٌ عنك', (string) $no->json('message'));
+        $this->assertSame(10.0, (float) $doc->fresh()->paid);
         $this->withHeaders($H)->postJson($url, ['amount' => '5', 'bankId' => (string) $mine->id])->assertOk()->assertJsonPath('data.payment.bank_id', (string) $mine->id);
 
         $E = $this->h($this->owner);

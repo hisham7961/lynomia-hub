@@ -30,6 +30,17 @@ final class FinPayment
     /** في `meta`: بنكُ المدفوعِ الذي سبق سجلَّ الدفعات، يُحفَظ قبل أن تُبدّل دفعةٌ تاليةٌ بنكَ المستند */
     private const BEFORE_BANK = 'before_bank';
 
+    /**
+     * من حُجب عنه حسابُ المستند (`fin.bankId`) لا يعرف أعليه حسابٌ أم لا. فاختيارُه «بلا حساب» يُردّ على كلِّ
+     * مستندٍ بجملةٍ واحدة، وإلا سُجّل نقداً ما على مستنده حسابٌ وهو لا يدري. وما يُردّ لأجل ذلك الحساب
+     * (ترحيلٌ أو نطاقٌ أو عملة) لا يُقال له سببُه: السببُ نفسُه يقول إنّ على المستند حساباً.
+     */
+    private const VEILED_NONE = 'حسابُ المستند محجوبٌ عنك، فلا تُسجَّل دفعتُه «بلا حساب». اتركها كما هي، أو اختر حساباً، أو اطلبها ممّن يراه';
+
+    private const VEILED_OWN = 'لم تُسجَّل الدفعة، وحسابُ المستند محجوبٌ عنك. اختر حساباً، أو اطلبها ممّن يراه';
+
+    private const VEILED_BACK = 'لم تُعكَس الدفعة، وحسابُها محجوبٌ عنك. اطلب عكسَها ممّن يراه';
+
     /** قواعدُ الدفعة (المبلغُ بفواصلَ لا يُفسَّر بصمت) */
     public static function payRules(): array
     {
@@ -80,34 +91,48 @@ final class FinPayment
     /**
      * **حرّاسُ البنك الثلاثة** — الصلاحيةُ (banks:e **أو** المفتاحُ الدقيق `bankPost`)،
      * والنطاقُ، والعملة — على البنك الفعليّ الذي يتحرّك رصيده، داخل المعاملة. و`$bankId`
-     * بنكُ الحركةِ حين يخالف بنكَ المستند (عكسُ دفعةٍ دُفعت من غيره)؛ وغيابُه بنكُ المستند.
+     * بنكُ الحركةِ حين يخالف بنكَ المستند (عكسُ دفعةٍ دُفعت من غيره)؛ وغيابُه بنكُ المستند. و`$veil`
+     * ما يُقال بدل السبب لمن حُجب عنه الحسابُ ولم يختره.
      */
-    public static function guardBankPosting(User $actor, FinDocument $fresh, ?string $bankId = null, bool $back = false): void
+    public static function guardBankPosting(User $actor, FinDocument $fresh, ?string $bankId = null, bool $back = false, ?string $veil = null): void
     {
-        $bankId ??= (string) $fresh->bank_id;
-        abort_unless(hub_can($actor, 'banks', 'e') || hub_can($actor, 'banks', 'bankPost'), 422,
-            'توجيه الدفعة لحساب بنكي يحرّك رصيده — ويتطلب صلاحية تعديل البنوك أو مفتاح «قيد قبضٍ/صرفٍ بنكيّ»');
-        abort_unless(hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($bankId)->exists(), 422,
-            'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك');
-        if ($back) return;      // العكسُ يردّ إلى البنك ما خرج من رصيده بعينه، ولو صُحّحت عملتُه بعد الدفعة
+        $no = self::bankRefusal($actor, $fresh, $bankId ?? (string) $fresh->bank_id, $back);
+        abort_if($no !== null, 422, $veil ?? (string) $no);
+    }
+
+    private static function bankRefusal(User $actor, FinDocument $fresh, string $bankId, bool $back): ?string
+    {
+        if (! hub_can($actor, 'banks', 'e') && ! hub_can($actor, 'banks', 'bankPost')) {
+            return 'توجيه الدفعة لحساب بنكي يحرّك رصيده — ويتطلب صلاحية تعديل البنوك أو مفتاح «قيد قبضٍ/صرفٍ بنكيّ»';
+        }
+        if (! hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($bankId)->exists()) return 'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك';
+        if ($back) return null;      // العكسُ يردّ إلى البنك ما خرج من رصيده بعينه، ولو صُحّحت عملتُه بعد الدفعة
         $bcur = trim((string) BankAccount::whereKey($bankId)->value('currency'));
         $dcur = trim((string) ($fresh->currency ?? ''));
+
         // `KWD` و«د.ك» عملةٌ واحدةٌ باسمين — والردُّ لاختلافِ العملة لا لاختلافِ كتابتِها
-        abort_if($bcur !== '' && $dcur !== '' && ! Currency::same($bcur, $dcur), 422,
-            "عملة الحساب ({$bcur}) تخالف عملة المستند ({$dcur}) — لا تحويلَ أسعارٍ في النظام، اختر حساباً بعملة المستند");
+        return $bcur !== '' && $dcur !== '' && ! Currency::same($bcur, $dcur)
+            ? "عملة الحساب ({$bcur}) تخالف عملة المستند ({$dcur}) — لا تحويلَ أسعارٍ في النظام، اختر حساباً بعملة المستند" : null;
+    }
+
+    /** حقلُ «الحساب البنكي» محجوبٌ عن دوره */
+    private static function veiled(User $actor): bool
+    {
+        return hub_field_mode($actor, 'fin', 'bankId') === 'hide';
     }
 
     /**
      * **حسابُ المستند في نموذج الدفعة** — للويب والجوال معاً: `own` هو إن كان بين المعروض فيُختار سلفاً،
      * و`unlisted` حين عليه حسابٌ لا يظهر للقارئ فيُسمّى له بلا اسمه (فتركُ الاختيار يعنيه). وحقلٌ محجوبٌ
-     * عن الدور `hidden` وحدَها: لا يُختار ولا يُقال أعليه حسابٌ أم لا.
+     * عن الدور `hidden`، و`unlisted` معه دائماً أعليه حسابٌ أم لا: ثابتٌ لا يكشف شيئاً، ويُبقي النموذجَ على
+     * «حساب المستند». و«بلا حساب» ليست له (`pay`).
      *
      * @param  array<int, string>  $listed  معرّفاتُ الحسابات المعروضة
      * @return array{own: ?string, unlisted: bool, hidden: bool}
      */
     public static function documentBank(User $actor, FinDocument $doc, array $listed): array
     {
-        if (hub_field_mode($actor, 'fin', 'bankId') === 'hide') return ['own' => null, 'unlisted' => false, 'hidden' => true];
+        if (self::veiled($actor)) return ['own' => null, 'unlisted' => true, 'hidden' => true];
         $own = (string) $doc->bank_id;
         $shown = in_array($own, $listed, true);
 
@@ -266,16 +291,20 @@ final class FinPayment
      * الحصيلةَ بعد المعاملة (الحالة/المدفوع). `$d` مُتحقَّقٌ بـ`payRules()`.
      *
      * والحسابُ ثلاثُ حالات: معرّفٌ يصير بنكَ المستند ويتحرّك، و`none` «بلا حساب» فلا يتحرّك رصيدٌ
-     * ولو كان على المستند بنك، والغيابُ بنكُ المستند إن كان له.
+     * ولو كان على المستند بنك، والغيابُ بنكُ المستند إن كان له. ومن حُجب عنه الحسابُ ليس له `none`.
      */
     public static function pay(User $actor, FinDocument $doc, array $d): float
     {
         abort_if(in_array((string) $doc->state, (array) config('hub.fin.dead'), true), 422,
             'لا دفعات على مستند ملغى أو مسودة — فعّله أولاً');
 
+        $none = ($d['bankId'] ?? null) === self::NO_BANK;
+        $veiled = self::veiled($actor);
+        abort_if($none && $veiled, 422, self::VEILED_NONE);
+
         $prev = (string) $doc->state;
         $bankId = '';
-        $amount = DB::transaction(function () use ($actor, $d, $doc, &$bankId) {
+        $amount = DB::transaction(function () use ($actor, $d, $doc, $none, $veiled, &$bankId) {
             $fresh = FinDocument::lockForUpdate()->findOrFail($doc->id);
 
             // الحارسُ يُعاد داخل القفل — بين الفحص والكتابة نافذةٌ يُلغى فيها المستند
@@ -296,12 +325,11 @@ final class FinPayment
                 $fresh->meta = [self::BEFORE_BANK => (string) ($fresh->bank_id ?? '')] + $meta;
             }
 
-            $none = ($d['bankId'] ?? null) === self::NO_BANK;
             if (! $none && ! empty($d['bankId'])) $fresh->bank_id = $d['bankId'];
             $bankId = $none ? '' : (string) $fresh->bank_id;
 
             if ($bankId !== '') {
-                self::guardBankPosting($actor, $fresh, $bankId);
+                self::guardBankPosting($actor, $fresh, $bankId, veil: $veiled && empty($d['bankId']) ? self::VEILED_OWN : null);
             }
 
             $fresh->paid = $paid + $amount;
@@ -332,7 +360,8 @@ final class FinPayment
         hub_audit('دفعة', 'fin', $doc->id,
             ($doc->doc_no ?: $doc->id) . ' — ' . Currency::format($amount, $doc->currency) . ' ' . ($doc->currency ?: '')
             . (! empty($d['payDate']) ? ' — بتاريخ ' . $d['payDate'] : '')
-            . (! empty($d['payRef']) ? ' — مرجع: ' . $d['payRef'] : ''));
+            . (! empty($d['payRef']) ? ' — مرجع: ' . $d['payRef'] : '')
+            . ($none ? ' — بلا حساب' : ''));
 
         self::autoJournal($doc, $amount, on: $d['payDate'] ?? null, bankId: $bankId);
 
@@ -358,7 +387,7 @@ final class FinPayment
             $bankId = self::reverseBank($actor, $fresh, $amount, isset($d['bankId']) ? (string) $d['bankId'] : null);
             $gone = self::gone([$bankId => 1]) !== [];
             if ($bankId !== '' && ! $gone) {
-                self::guardBankPosting($actor, $fresh, $bankId, back: true);
+                self::guardBankPosting($actor, $fresh, $bankId, back: true, veil: self::veiled($actor) && empty($d['bankId']) ? self::VEILED_BACK : null);
             }
 
             $fresh->paid = round($paid - $amount, 3);
