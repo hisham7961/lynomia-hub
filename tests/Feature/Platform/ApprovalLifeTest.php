@@ -291,6 +291,38 @@ class ApprovalLifeTest extends TestCase
         $this->assertSame('معتمد', $run->fresh()->status);
     }
 
+    /** ما حُسم قبل الهجرة لا سطرَ له في السيرة: لو أُعيد إلى الانتظار لضاع من حسمه ومتى */
+    public function test_what_was_decided_before_the_migration_stays_as_it_was_decided(): void
+    {
+        foreach (['approve', 'reject'] as $what) {
+            $ap = $this->workRequest($this->employee, $this->boss);
+            $this->assertTrue($this->decide($ap, $this->boss, $what, ['note' => 'غالٍ'])->decided());
+            \Illuminate\Support\Facades\DB::table('approvals')->where('id', $ap->id)->update(['payload_digest' => null, 'decided_digest' => null]);
+            ApprovalEvent::query()->toBase()->where('approval_id', $ap->id)->delete();
+            $was = $ap->fresh();
+            $same = function () use ($ap, $was, $what): void {
+                $now = $ap->fresh();
+                $this->assertSame([$was->status, (string) $was->decided_by, (string) $was->decided_at, $was->decision_note],
+                    [$now->status, (string) $now->decided_by, (string) $now->decided_at, $now->decision_note], $what);
+            };
+
+            foreach ([$this->boss, $this->owner] as $by) {
+                $this->actingAs($by);
+                $r = ApprovalLife::takeBack((string) $ap->id, $by, 'أخطأتُ في الحسم');
+                $this->assertSame([422, 'decided_before'], [$r->status, $r->reason], $what);
+                $same();
+            }
+            $page = (string) $this->actingAs($this->boss)->get("/m/approvals/{$ap->id}")->assertOk()->getContent();
+            $this->assertStringNotContainsString(route('approvals.takeback', $ap->id), $page, 'زرٌّ لا يعمل');
+
+            $this->hubSetting('approval.reopen_on_change', '1');
+            $this->actingAs($this->employee);
+            $ap->fresh()->forceFill(['amount' => 9000])->save();
+            $same();
+            $this->hubSetting('approval.reopen_on_change', '0');
+        }
+    }
+
     // ── السيرة ──
 
     public function test_every_step_and_refused_attempt_is_recorded_and_stays(): void

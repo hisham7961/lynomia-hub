@@ -25,7 +25,7 @@
             <button class="btn" type="submit">{{ $pending ? 'استرجاع الموافقة' : 'استرجاع القرار' }}</button>
         </form>
     </details>
-@elseif ((string) $row->decided_by === (string) $alMe->id && in_array($alWhy, ['was_executed', 'signed', 'papers_after'], true))
+@elseif ((string) $row->decided_by === (string) $alMe->id && in_array($alWhy, ['was_executed', 'decided_before', 'signed', 'papers_after'], true))
     <p class="sub" style="margin-top:14px">{{ \App\Support\Platform\Approvals\ApprovalWords::of($alWhy) }}</p>
 @endif
 @if (count($alTrail) > 1)

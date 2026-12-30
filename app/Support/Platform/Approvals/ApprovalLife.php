@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * **عمرُ الطلب:** ينتهي في موعده، ويسحبه صاحبُه، ويحلّ محلَّه أحدثُ منه، ويُسترجع قرارٌ لم يُبنَ عليه شيء.
  *
  * ما أُغلق بلا قرار لا يُكتب في `decided_at`: لا أحدَ حسمه، فلا يدخل في عدِّ من حسم ولا في زمن الحسم.
- * والطلبُ الذي سبق الهجرة بلا بصمة: لا ينتهي ولا يُستبدل.
+ * والطلبُ الذي سبق الهجرة بلا بصمة: لا ينتهي ولا يُستبدل، وما حُسم قبلها يبقى كما حُسم.
  */
 final class ApprovalLife
 {
@@ -75,7 +75,7 @@ final class ApprovalLife
 
         $a->contentWas = (string) $was->status;
         if ($was->isPending() && $a->payload_digest !== null) $a->payload_digest = $now;
-        if ($was->decided_at !== null && ! $a->mod && ! $a->isDirty('decided_at') && (string) setting('approval.reopen_on_change', '0') === '1') {
+        if ($was->decided_at !== null && $was->decided_digest !== null && ! $a->mod && ! $a->isDirty('decided_at') && (string) setting('approval.reopen_on_change', '0') === '1') {
             self::toPending($a);
             ApprovalChain::restart($a, true);
         }
@@ -269,6 +269,7 @@ final class ApprovalLife
             && hub_scope(DB::table('approvals')->where('id', $a->id), 'approvals', $by)->exists();
         if (! $mine && ! hub_is_owner($by)) return 'not_yours_to_take_back';
         if ($a->mod) return $a->status === 'معتمد' ? 'was_executed' : 'was_refused';
+        if ($step === null && $a->decided_digest === null) return 'decided_before';     // لا سطرَ له في السيرة: إعادتُه تمحو من حسمه ومتى
         if (SignRequest::query()->where('link_module', 'approvals')->where('link_id', $a->id)->where('status', 'وُقّع')->exists()) return 'signed';
         if ($a->decided_at && Attachment::query()->where('module', 'approvals')->where('record_id', $a->id)->where('created_at', '>', $a->decided_at)->exists()) return 'papers_after';
 
