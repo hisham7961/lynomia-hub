@@ -246,19 +246,32 @@ final class Proof
         });
     }
 
-    /** سجلٌّ يُربط دليلاً: من نوعٍ يُثبت، وملفُّه موجود @param array<string, mixed> $in */
+    /** ما يُربط دليلاً على سجلٍّ من هذه الوحدة، ممّا يفتحه هذا القارئ @return array<string, string> الوحدةُ ⇒ اسمُها */
+    public static function linkable(User $u, string $module): array
+    {
+        $of = array_keys(array_diff_key(self::PROVES + ($module === 'issues' ? self::MENDS : []), ['attachments' => 1]));
+
+        return array_map(fn (string $m) => (string) hub_mod($m)['label'], array_filter(array_combine($of, $of), fn (string $m) => hub_can($u, $m, 'v')));
+    }
+
+    /** سجلٌّ يُربط دليلاً: من نوعٍ يُثبت، وملفُّه موجود @param array{link: string, seen_on?: ?string, valid_until?: ?string} $in */
     public static function link(User $u, string $module, Model $record, array $in): EvidenceLink
     {
         abort_unless(self::mayAttach($u, $module, $record), 403);
-        if (($no = self::refuses($module, (string) $in['link'])) !== null) throw ValidationException::withMessages(['link' => $no]);
-        $e = Evidence::attach($u, $module, $record, ['role' => 'supports', 'kind' => 'record'] + $in);
-        self::look(collect([$e]));
+        if (($no = self::refuses($module, $in['link'])) !== null) throw ValidationException::withMessages(['link' => $no]);
 
-        return $e;
+        return DB::transaction(function () use ($u, $module, $record, $in) {
+            $e = Evidence::attach($u, $module, $record, ['role' => 'supports', 'kind' => 'record'] + $in);
+            // اليومُ الذي كُتب مع الرابط: `Evidence` يحفظه للصفحة العامّة وحدَها، وبلا حفظه يبقى الدليلُ «بلا تاريخ»
+            if (filled($in['seen_on'] ?? null)) $e->update(['seen_on' => $in['seen_on']]);
+            self::look(collect([$e]));
+
+            return $e;
+        });
     }
 
     /**
-     * أدلّةُ السجلّ كما يراها هذا القارئ، ومعها سببُ ما لا يُعتدّ به وحقُّه في السحب. للصفحة والجوال.
+     * أدلّةُ السجلّ كما يراها هذا القارئ، ومعها سببُ ما لا يُعتدّ به وحقُّه في السحب، ومن أين يُفتح (`source`، و`null` لما زال). للصفحة والجوال.
      *
      * @return array{rows: Collection<int, array<string, mixed>>, withheld: bool}
      */
@@ -268,13 +281,14 @@ final class Proof
         $all = Evidence::read($u, $module, $id);
         $judged = array_column(self::of($module, [$id])[$id], null, 'id');
         $dark = self::hiddenFrom($u, array_column($judged, 'key'));
-        $by = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->pluck('added_by', 'id');
+        $of = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->get(['id', 'added_by', 'source_module', 'source_id'])->keyBy('id');
 
-        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $record, $judged, $dark, $by) {
+        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $record, $judged, $dark, $of) {
             $p = $judged[(string) $e['id']] ?? null;
             $why = $p !== null && isset($dark[$p['key']]) && $p['why'] !== null ? 'لم يعد قائماً' : ($p['why'] ?? null);
+            $x = $of[$e['id']] ?? null;
 
-            return ['stale' => $e['stale'] ?? $why, 'can_withdraw' => self::mayWithdraw($u, $module, $record, $by[$e['id']] ?? null)] + $e;
+            return ['stale' => $e['stale'] ?? $why, 'can_withdraw' => self::mayWithdraw($u, $module, $record, $x?->added_by), 'source' => $x === null || $e['link'] === null ? null : ['module' => (string) $x->source_module, 'id' => (string) $x->source_id]] + $e;
         }), 'withheld' => $all['withheld']];
     }
 

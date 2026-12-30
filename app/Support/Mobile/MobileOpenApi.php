@@ -170,6 +170,9 @@ class MobileOpenApi
             'user' => 'معرّفُ الطرفِ الآخر في المحادثة — المفتاحُ يُبنى خادميّاً من هويّتك+هذا (F8)',
             'session' => 'معرّفُ جلسةِ التتبّع الميدانيّ',
             'q' => 'نصُّ البحث/المسح (كود/باركود/سيريال)',
+            'evidence' => 'معرّفُ الدليل (من `evidence[].id`)',
+            'deployment' => 'معرّفُ الموظف الرقميّ', 'task' => 'معرّفُ المهمّة', 'run' => 'معرّفُ الجولة (من `rounds[].id`)', 'hold' => 'معرّفُ الإيقاف',
+            'version' => 'رقمُ النسخة',
         ];
         $out = [];
         foreach ($route->parameterNames() as $pn) {
@@ -194,6 +197,8 @@ class MobileOpenApi
         }
         $okType = $meta['okType'][$verb] ?? $meta['okType'] ?? 'application/json';
         $resp = [$status => self::okResponse($meta['okDesc'] ?? 'نجاح', $ok, $meta['okHeaders'] ?? [], (string) $okType)];
+        // فعلٌ يعود ٢٠١ لما أنشأه الآن و٢٠٠ لما كان: الشكلُ واحد
+        if (isset($meta['okAlso'])) $resp[(string) $meta['okAlso']] = $resp[$status];
 
         // 304 لنقاط التخبئة
         if (! empty($meta['etag'])) {

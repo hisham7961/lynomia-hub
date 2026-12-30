@@ -33,16 +33,26 @@ final class RiskBook
         return self::rows(hub_scope(DB::table('issues')->whereNull('deleted_at'), 'issues', $u), $companyId, $u);
     }
 
+    /** خطرٌ واحدٌ كما يراه هذا القارئ، ولو أُغلق: إغلاقُه لا يُخفي ما كُتب فيه @return array<string, mixed>|null */
+    public static function one(User $u, string $companyId, string $id): ?array
+    {
+        if (! self::reads($u, $companyId)) return null;
+        $r = self::rows(hub_scope(DB::table('issues')->whereNull('deleted_at'), 'issues', $u)->where('id', $id), $companyId, $u, true)[0] ?? null;
+        if ($r !== null && $r['closed'] && self::closedBare($u, $companyId, $id) !== []) $r['needs'] = 'مغلقٌ بلا دليلٍ قائم. أسنِد دليلَه أو أعد فتحَه';
+
+        return $r;
+    }
+
     /**
      * مغلقٌ ولا دليلَ قائماً على زواله: أُغلق قبل التفعيل، أو سقط دليلُه بعد إغلاقه، أو عاد من نسخةٍ احتياطية. تُقال ولا
      * تُفتح من نفسها. وبلا قارئٍ لاستعادة النسخ.
      *
      * @return list<array{id: string, title: string}>
      */
-    public static function closedBare(?User $u, string $companyId): array
+    public static function closedBare(?User $u, string $companyId, ?string $only = null): array
     {
-        if ($u !== null && ! self::reads($u, $companyId)) return [];
-        $q = self::of($u === null ? Issue::query() : hub_scope(Issue::query(), 'issues', $u), $companyId)->whereIn('status', RiskClosure::CLOSED)->orderBy('title')->orderBy('id');
+        if ($u !== null && (! self::reads($u, $companyId) || hub_field_mode($u, 'issues', 'status') === 'hide')) return [];
+        $q = self::of($u === null ? Issue::query() : hub_scope(Issue::query(), 'issues', $u), $companyId)->whereIn('status', RiskClosure::CLOSED)->when($only !== null, fn ($w) => $w->whereKey($only))->orderBy('title')->orderBy('id');
         $rows = $q->get(['id', 'title', 'meta']);
         $proofs = Proof::of('issues', $rows->pluck('id')->map('strval')->all());
         $hide = $u !== null && hub_field_mode($u, 'issues', 'title') === 'hide';
@@ -84,10 +94,10 @@ final class RiskBook
         return \App\Support\Platform\CompanyFeatures::onlyEnabled(DutyBook::FEATURE, $only === null ? $mine : ($mine === null ? $only : array_values(array_intersect($only, $mine))));
     }
 
-    /** @return list<array<string, mixed>> */
-    private static function rows(Builder $q, string $companyId, ?User $u): array
+    /** المفتوحةُ وحدَها، إلا سجلّاً يُسأل عنه بعينه @return list<array<string, mixed>> */
+    private static function rows(Builder $q, string $companyId, ?User $u, bool $closed = false): array
     {
-        $rows = self::of($q, $companyId)->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', RiskClosure::CLOSED))->orderBy('id')->get();
+        $rows = self::of($q, $companyId)->when(! $closed, fn ($n) => $n->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', RiskClosure::CLOSED)))->orderBy('id')->get();
         $hide = fn (string $f) => $u !== null && hub_field_mode($u, 'issues', $f) === 'hide';
         $out = [];
         foreach ($rows as $r) {
@@ -96,13 +106,16 @@ final class RiskBook
             $seen = ! $hide('exposure');
             $review = filled($r->review_on) && ! $hide('reviewOn') ? substr((string) $r->review_on, 0, 10) : null;
             $noControls = ! $hide('controls') && blank($r->controls);
+            // المغلقُ لا يُطلب له شيءٌ من هذا، ولا يتأخّر
+            $shut = in_array((string) $r->status, RiskClosure::CLOSED, true);
             $out[] = ['key' => 'issues:' . $r->id, 'module' => 'issues', 'id' => (string) $r->id, 'title' => $hide('title') ? 'خطرٌ عنوانُه محجوبٌ عنك' : (string) $r->title,
                 'score' => $score['score'] ?? null, 'band' => $score['band'] ?? null, 'tone' => $score['tone'] ?? '',
                 'likelihood' => $hide('likelihood') ? null : $r->likelihood, 'severity' => $hide('severity') ? null : $r->severity,
                 'amount' => $seen ? $amount['amount'] : null, 'currency' => $seen && ! $hide('exposureCur') ? $amount['currency'] : null, 'amount_why' => $seen ? $amount['why'] : 'محجوبٌ عنك',
                 'basis' => $hide('exposureBasis') ? null : ($r->exposure_basis ?: null), 'controls' => $hide('controls') ? null : ($r->controls ?: null),
-                'owner_id' => $hide('assigneeId') ? null : ($r->assignee_id ?: null), 'review_on' => $review,
+                'owner_id' => $hide('assigneeId') ? null : ($r->assignee_id ?: null), 'owner_hidden' => $hide('assigneeId'), 'review_on' => $review, 'closed' => $hide('status') ? null : $shut,
                 'needs' => match (true) {
+                    $shut => null,
                     $review !== null && $review < today()->toDateString() => 'فات موعدُ مراجعته في ' . $review,
                     $score === null => $hide('likelihood') || $hide('severity') ? null : 'لم يُقيَّم: ينقصه الاحتمالُ أو الأثر',
                     $score['score'] >= self::HIGH && $noControls => 'درجتُه عاليةٌ ولا ضابطَ مكتوباً له',
@@ -110,7 +123,7 @@ final class RiskBook
                     $review === null && ! $hide('reviewOn') => 'لا موعدَ لمراجعته',
                     default => null,
                 },
-                'late' => $review !== null && $review < today()->toDateString()];
+                'late' => ! $shut && $review !== null && $review < today()->toDateString()];
             $x = array_key_last($out);
             // ما يُنبَّه عليه ويُسمّى في «هذا الأسبوع» ويُعدّ في المهمّة: تعريفٌ واحد
             $out[$x]['urgent'] = $out[$x]['late'] || ((int) $out[$x]['score'] >= self::HIGH && $out[$x]['needs'] !== null);

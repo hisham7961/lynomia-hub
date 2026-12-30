@@ -40,11 +40,16 @@ class ComplianceController extends Controller
     /** حقولُ الملفّ الدليل، للويب والجوال */
     public const PROOF = ['issued_at' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'valid_until' => self::DAY, 'note' => ['nullable', 'string', 'max:300'], 'next_due' => ['nullable', 'date_format:Y-m-d', 'after:today']];
 
+    /** وحقولُ السجلّ الدليل، و`link` رابطُ صفحته أو `m/{module}/{id}` */
+    public const LINK = ['link' => ['required', 'string', 'max:500'], 'seen_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'valid_until' => self::DAY];
+
+    public const SAYS = ['issued_at.before_or_equal' => 'تاريخُ الوثيقة لا يكون قادماً.', 'seen_on.before_or_equal' => 'تاريخُ السجلّ لا يكون قادماً.', 'link.required' => 'ألصق رابطَ السجلّ.', 'reason.required' => 'اكتب سببَ الرفض'];
+
     public const EXERCISE = ['day' => ['required', 'date_format:Y-m-d'], 'kind' => ['required', 'in:tabletop,restore,full'], 'outcome' => ['required', 'in:passed,partly,failed'], 'took_minutes' => ['nullable', 'integer', 'min:1', 'max:1000000'],
         'found' => ['nullable', 'string', 'max:5000'], 'open_task' => ['nullable', 'boolean'], 'assignee_id' => ['nullable', 'uuid'], 'task_due' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today']];
 
-    public const NAMES = ['issued_at' => 'تاريخ الوثيقة', 'valid_until' => 'سارٍ حتى', 'next_due' => 'الموعد القادم', 'note' => 'الملاحظة', 'file' => 'الملف', 'day' => 'اليوم', 'kind' => 'النوع', 'outcome' => 'النتيجة', 'took_minutes' => 'الزمن',
-        'found' => 'ما كُشف', 'name' => 'اسم العطلة', 'from' => 'من يوم', 'to' => 'إلى يوم', 'year' => 'السنة', 'source' => 'المرجع', 'body' => 'النص', 'why' => 'السبب', 'covers' => 'ما تغطّيه', 'rto_hours' => 'زمن التعافي', 'rpo_hours' => 'أقصى فقدٍ للبيانات', 'every_days' => 'مدّة التمرين'];
+    public const NAMES = ['issued_at' => 'تاريخ الوثيقة', 'valid_until' => 'سارٍ حتى', 'next_due' => 'الموعد القادم', 'note' => 'الملاحظة', 'file' => 'الملف', 'link' => 'رابط السجلّ', 'seen_on' => 'تاريخ السجلّ', 'day' => 'اليوم', 'kind' => 'النوع', 'outcome' => 'النتيجة', 'took_minutes' => 'الزمن',
+        'found' => 'ما كُشف', 'open_task' => 'فتح مهمّة', 'assignee_id' => 'المسؤول', 'task_due' => 'موعد المهمّة', 'name' => 'اسم العطلة', 'from' => 'من يوم', 'to' => 'إلى يوم', 'year' => 'السنة', 'source' => 'المرجع', 'body' => 'النص', 'why' => 'السبب', 'covers' => 'ما تغطّيه', 'rto_hours' => 'زمن التعافي', 'rpo_hours' => 'أقصى فقدٍ للبيانات', 'every_days' => 'مدّة التمرين'];
 
     public function index(Request $r)
     {
@@ -100,7 +105,7 @@ class ComplianceController extends Controller
 
     public function rejectFollowUp(Request $r)
     {
-        $d = $r->validate(CompanyCustomersController::REJECT + ['what' => ['required', 'in:duties,plans']], ['reason.required' => 'اكتب سببَ الرفض']);
+        $d = $r->validate(CompanyCustomersController::REJECT + ['what' => ['required', 'in:duties,plans']], self::SAYS);
 
         return CompanyCustomersController::rejected($this->follower($r, $d)->reject($r->user(), $d['company'], $d['reason']));
     }
@@ -215,7 +220,7 @@ class ComplianceController extends Controller
 
     private function proofFile(Request $r, string $module, $row): string
     {
-        $in = $r->validate(['file' => ['required', 'file', 'max:' . hub_upload_cap()['kb']]] + self::PROOF, ['issued_at.before_or_equal' => 'تاريخُ الوثيقة لا يكون قادماً.'], self::NAMES);
+        $in = $r->validate(['file' => ['required', 'file', 'max:' . hub_upload_cap()['kb']]] + self::PROOF, self::SAYS, self::NAMES);
         Proof::upload($r->user(), $module, $row, $r->file('file'), $in);
 
         if ($module !== 'issues' && blank($in['issued_at'] ?? null) && blank($in['valid_until'] ?? null)) return 'حُفظ الملفّ، ولا يُعدّ دليلاً حتى يُسند بتاريخ الوثيقة أو تاريخ سريانها. اسحبه ثم ارفعه بتاريخه.';
@@ -225,8 +230,7 @@ class ComplianceController extends Controller
 
     private function proofLink(Request $r, string $module, $row): string
     {
-        $in = $r->validate(['link' => ['required', 'string', 'max:500'], 'seen_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'valid_until' => self::DAY], ['link.required' => 'ألصق رابطَ السجلّ.'], self::NAMES);
-        Proof::link($r->user(), $module, $row, $in);
+        Proof::link($r->user(), $module, $row, $r->validate(self::LINK, self::SAYS, self::NAMES));
 
         return 'أُسند السجلُّ دليلاً';
     }

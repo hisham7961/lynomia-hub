@@ -94,11 +94,28 @@ final class DutyBook
     /** حكمُ كلِّ التزامات الشركات المفعَّلة ممّا يراه هذا القارئ، وبلا قارئٍ كلُّها @return list<array<string, mixed>> */
     public static function everywhere(string $module, ?User $u, ?string $owner = null): array
     {
+        return self::sorted(array_values(self::verdicts($module, self::within($module, $u, $owner), $u)));
+    }
+
+    /**
+     * ما ثبت بدليله أو خرج من المتابعة ممّا يقع في نطاق هذا القارئ، ليُحذف ممّا بقي مستحقّاً على موعده المكتوب. معرّفاتٌ بلا
+     * حكمٍ يُقال: من حُجبت عنه الدوريّةُ يراه `WITHHELD`، ولا يعود له مستحقّاً ما أُنجز.
+     *
+     * @return list<string>
+     */
+    public static function settled(string $module, ?User $u): array
+    {
+        return array_keys(array_filter(self::verdicts($module, self::within($module, $u)), fn (array $d) => in_array($d['state'], [DutyJudge::OK, DutyJudge::CLOSED], true)));
+    }
+
+    /** @return \Illuminate\Support\Collection<int, object> */
+    private static function within(string $module, ?User $u, ?string $owner = null)
+    {
         $on = self::on($module, $u);
-        if ($on === []) return [];
+        if ($on === []) return collect();
         $q = DB::table(self::SOURCES[$module]['table'])->whereNull('deleted_at')->whereIn('company_id', $on)->when($owner !== null, fn ($w) => $w->where('owner_id', $owner))->orderBy('id');
 
-        return self::sorted(array_values(self::verdicts($module, ($u === null ? $q : hub_scope($q, $module, $u))->get(), $u)));
+        return ($u === null ? $q : hub_scope($q, $module, $u))->get();
     }
 
     /** @param \Illuminate\Support\Collection<int, object> $rows @return list<array<string, mixed>> */
@@ -166,10 +183,15 @@ final class DutyBook
     private static function masked(User $u, array $d): array
     {
         $hide = fn (string $f) => hub_field_mode($u, $d['module'], $f) === 'hide';
-        if ($hide('due') || $hide('everyMonths')) $d = ['due' => null, 'every' => null, 'deadline' => null, 'days' => null, 'near' => false, 'why' => 'موعدُه محجوبٌ عنك', 'notes' => []] + $d;
+        if ($hide('due') || $hide('everyMonths')) {
+            $d = ['due' => null, 'every' => null, 'deadline' => null, 'days' => null, 'near' => false, 'notes' => []] + $d;
+            // والحكمُ من الموعد: «ملتزم» لمن لا يراه يُطمئنه بلا سببٍ يُقال، و«متأخر» يكشف ما حُجب. وما أخرجه صاحبُه لا موعدَ في حكمه
+            if ($d['state'] !== DutyJudge::CLOSED) $d = ['state' => DutyJudge::WITHHELD, 'why' => 'موعدُه محجوبٌ عنك', 'claim' => null] + $d;
+        }
         if ($hide('status')) $d = ['written' => null, 'claim' => null] + $d;
         if ($hide('status') && $d['state'] === DutyJudge::CLOSED) $d['why'] = 'أخرجه صاحبُه من المتابعة';
         foreach (['ownerId' => 'owner_id', 'authority' => 'authority', 'source' => 'source', 'kind' => 'kind'] as $f => $k) if ($hide($f)) $d[$k] = null;
+        $d['owner_hidden'] = $hide('ownerId');
         if ($hide('kind')) $d['impact'] = null;
         if ($hide('title')) $d['title'] = 'التزامٌ عنوانُه محجوبٌ عنك';
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\CompanyCustomersController;
 use App\Http\Controllers\Web\ComplianceController;
+use App\Models\Attachment;
 use App\Models\ContinuityExercise;
 use App\Models\Policy;
 use App\Models\User;
@@ -24,9 +25,10 @@ use App\Support\Platform\Api;
 use App\Support\Platform\RecordCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpFoundation\Response;
 
-/** الامتثالُ والاستمراريةُ على الجوال: قراءةٌ بقارئ الشاشة نفسِه، وإرفاقُ دليلٍ وتسجيلُ تمرين. والكتابةُ والاعتمادُ للنسخ على الويب */
+/** الامتثالُ والاستمراريةُ على الجوال: قراءةٌ بقارئ الشاشة نفسِه، وإسنادُ دليلٍ وسحبُه وتسجيلُ تمرين. والكتابةُ والاعتمادُ للنسخ على الويب */
 class MobileDutiesController extends MobileWorkflowController
 {
     private const PER = 50;
@@ -53,14 +55,31 @@ class MobileDutiesController extends MobileWorkflowController
         $s = DutyScreen::read($u, $company);
         $state = SalesScreen::word($r->query(), 'state');
         $rows = isset(DutyJudge::STATES[$state]) ? array_values(array_filter($s['duties'], fn (array $d) => $d['state'] === $state)) : $s['duties'];
-        $page = max(1, $r->integer('page', 1));
-        $name = fn (array $x) => ['owner' => $x['owner_id'] === null ? null : ($s['people'][$x['owner_id']] ?? null)] + array_diff_key($x, ['key' => 1, 'owner_id' => 1, 'near' => 1, 'urgent' => 1]);
-        $duty = fn (array $d) => ['state_label' => DutyJudge::STATES[$d['state']]] + $name($d);
+        $page = self::pageOf($r);
+        $week = fn (array $w) => ['owner' => $s['people'][(string) $w['owner_id']] ?? null, 'do' => $w['do'] !== null] + array_diff_key($w, ['owner_id' => 1, 'url' => 1, 'rank' => 1]);
 
         return $this->ok(['companies' => self::pairs($companies), 'company' => $company, 'sections' => array_keys(DutyScreen::tabs($u, $company)), 'states' => self::pairs(DutyJudge::STATES), 'counts' => (object) $s['counts'],
-            'week' => array_map(fn (array $w) => array_diff_key($name($w), ['url' => 1, 'do' => 1, 'rank' => 1]), $s['week']), 'items' => array_map($duty, array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
-            'pages' => max(1, (int) ceil(count($rows) / self::PER)), 'risks' => array_map($name, array_slice($s['risks'], 0, self::PER)), 'risks_count' => count($s['risks']), 'exposure' => ['known' => (object) $s['totals']['known'], 'unknown' => $s['totals']['unknown']],
+            'week' => array_map($week, $s['week']), 'items' => array_map(fn (array $d) => self::shown($d, $s['people']), array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
+            'pages' => max(1, (int) ceil(count($rows) / self::PER)), 'risks' => array_map(fn (array $x) => self::shown($x, $s['people']), array_slice($s['risks'], 0, self::PER)), 'risks_count' => count($s['risks']),
+            'closed_unproven' => array_slice($s['closed_bare'], 0, self::PER), 'closed_unproven_count' => count($s['closed_bare']), 'exposure' => ['known' => (object) $s['totals']['known'], 'unknown' => $s['totals']['unknown']],
+            'procedures' => array_map(fn (array $x) => self::shown($x, $s['people']), array_slice($s['procedures'], 0, self::PER)), 'procedures_count' => count($s['procedures']),
             'followup' => DutyBook::companies($u, [$company]) === [] ? null : MobileOperationsController::followUpShape((new DutyFollowUp())->state($u, $company), $company)]);
+    }
+
+    /** `GET ops/compliance/risks?company=&page=` — المخاطرُ المفتوحةُ كلُّها بصفحاتٍ، بترتيب الشاشة: الأعلى درجةً أوّلاً */
+    public function risks(Request $r): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $u = $r->user();
+        [$deny, $company] = $this->pick($r, self::named(RiskBook::companies($u)), $r->query('company'));
+        if ($deny) return $deny;
+        $all = RiskBook::forReader($u, $company);
+        $page = self::pageOf($r);
+        $some = array_slice($all, ($page - 1) * self::PER, self::PER);
+        $people = self::people($some);
+
+        return Api::list(new LengthAwarePaginator($some, count($all), self::PER, $page), array_map(fn (array $x) => self::shown($x, $people), $some));
     }
 
     /** `GET ops/compliance/{module}/{id}` — سجلٌّ واحدٌ بحكمه وأدلّته كما يراها هذا القارئ */
@@ -80,11 +99,41 @@ class MobileDutiesController extends MobileWorkflowController
         if (! Proof::mayAttach($u, $module, $row)) return Api::error(Api::FORBIDDEN, 403, 'إسنادُ الدليل يحتاج تعديلَ السجلّ أو صلاحيةَ «إرفاق الملفات»');
 
         return $this->idempotent($r, function () use ($r, $u, $module, $row): Response {
-            $in = $r->validate(['file' => ['required', 'file', 'max:' . hub_upload_cap()['kb']]] + ComplianceController::PROOF, [], ComplianceController::NAMES);
+            $in = $r->validate(['file' => ['required', 'file', 'max:' . hub_upload_cap()['kb']]] + ComplianceController::PROOF, ComplianceController::SAYS, ComplianceController::NAMES);
             if (filled($in['next_due'] ?? null) && ! Proof::mayMove($u, $module, $row)) return Api::error(Api::FORBIDDEN, 403, 'نقلُ الموعد يحتاج تعديلَ السجلّ');
             Proof::upload($u, $module, $row, $r->file('file'), $in);
 
             return $this->ok($this->recordShape($u, $module, $row->refresh()), 201);
+        });
+    }
+
+    /** `POST ops/compliance/{module}/{id}/evidence/link` — سجلٌّ في النظام يُسند دليلاً بدل ملفّ، بقواعد الويب نفسِها */
+    public function evidenceLink(Request $r, string $module, string $id): Response
+    {
+        [$deny, $row] = $this->found($r, $module, $id);
+        if ($deny) return $deny;
+        $u = $r->user();
+        if (! Proof::mayAttach($u, $module, $row)) return Api::error(Api::FORBIDDEN, 403, 'إسنادُ الدليل يحتاج تعديلَ السجلّ أو صلاحيةَ «إرفاق الملفات»');
+
+        return $this->idempotent($r, function () use ($r, $u, $module, $row): Response {
+            Proof::link($u, $module, $row, $r->validate(ComplianceController::LINK, ComplianceController::SAYS, ComplianceController::NAMES));
+
+            return $this->ok($this->recordShape($u, $module, $row), 201);
+        });
+    }
+
+    /** `POST ops/compliance/{module}/{id}/evidence/{evidence}/withdraw` — يسحبه من أسنده أو من يعدّل السجلّ، والملفُّ يبقى في مرفقاته */
+    public function evidenceWithdraw(Request $r, string $module, string $id, string $evidence): Response
+    {
+        [$deny, $row] = $this->found($r, $module, $id);
+        if ($deny) return $deny;
+        $u = $r->user();
+        if (! Proof::mayAttach($u, $module, $row)) return Api::error(Api::FORBIDDEN, 403, 'يسحب الدليلَ من أسنده أو من يملك تعديلَ السجلّ');
+
+        return $this->idempotent($r, function () use ($u, $module, $row, $evidence): Response {
+            Proof::withdraw($u, $module, $row, $evidence);
+
+            return $this->ok($this->recordShape($u, $module, $row));
         });
     }
 
@@ -144,7 +193,7 @@ class MobileDutiesController extends MobileWorkflowController
         $f = $what === 'continuity' ? new PlanFollowUp() : new DutyFollowUp();
 
         return $this->idempotent($r, function () use ($r, $u, $f, $reject): Response {
-            $d = $r->validate($reject ? CompanyCustomersController::REJECT : CompanyCustomersController::RULES);
+            $d = $r->validate($reject ? CompanyCustomersController::REJECT : CompanyCustomersController::RULES, ComplianceController::SAYS);
             $res = $reject ? $f->reject($u, $d['company'], $d['reason']) : $f->open($u, $d['company'], $d);
             if (! $res['ok']) {
                 return $f->mayDecide($u, $d['company']) ? Api::error(Api::VALIDATION_FAILED, 422, ($reject ? 'لم يُرفض: ' : 'لم تُنشأ المهمّة: ') . $res['why']) : Api::error(Api::FORBIDDEN, 403, (string) $res['why']);
@@ -183,13 +232,33 @@ class MobileDutiesController extends MobileWorkflowController
     {
         $ev = Proof::read($u, $module, $row);
         $duty = $module === 'issues' ? null : DutyBook::one($u, $module, $row);
-        $risk = $module !== 'issues' ? null : collect(RiskBook::forReader($u, (string) RecordCompany::of($module, $row)))->firstWhere('id', (string) $row->getKey());
-        $clean = fn (?array $x) => $x === null ? null : array_diff_key($x, ['key' => 1, 'near' => 1, 'urgent' => 1]);
+        $risk = $module !== 'issues' ? null : RiskBook::one($u, (string) RecordCompany::of($module, $row), (string) $row->getKey());
+        $people = self::people(array_filter([$duty, $risk]));
+        $may = Proof::mayAttach($u, $module, $row);
+        $files = Attachment::query()->whereIn('id', $ev['rows']->where('kind', Evidence::FILE)->pluck('source.id')->filter())->orderBy('id')->get()->keyBy('id');
 
-        return ['module' => $module, 'id' => (string) $row->getKey(), 'duty' => $duty === null ? null : ['state_label' => DutyJudge::STATES[$duty['state']]] + (array) $clean($duty), 'risk' => $clean($risk),
+        return ['module' => $module, 'id' => (string) $row->getKey(), 'duty' => $duty === null ? null : self::shown($duty, $people), 'risk' => $risk === null ? null : self::shown($risk, $people),
             'evidence' => $ev['rows']->map(fn (array $e) => ['id' => (string) $e['id'], 'kind' => $e['kind'], 'label' => $e['label'] ?? Evidence::kindLabel($e['kind']), 'statement' => $e['statement'], 'dated' => $e['seen_on']?->toDateString(),
-                'added' => $e['added_at']->toDateString(), 'valid_until' => $e['valid_until']?->toDateString(), 'stale' => $e['stale']])->all(),
-            'evidence_withheld' => $ev['withheld'], 'can_attach' => Proof::mayAttach($u, $module, $row), 'can_move_due' => Proof::mayMove($u, $module, $row)];
+                'added' => $e['added_at']->toDateString(), 'valid_until' => $e['valid_until']?->toDateString(), 'stale' => $e['stale'], 'can_withdraw' => $e['can_withdraw'],
+                'attachment' => ($a = $files[$e['source']['id'] ?? ''] ?? null) === null ? null : MobileFileController::opened($u, $a), 'record' => $e['kind'] === 'record' ? $e['source'] : null])->all(),
+            'evidence_withheld' => $ev['withheld'], 'can_attach' => $may, 'can_move_due' => Proof::mayMove($u, $module, $row), 'linkable' => $may ? self::pairs(Proof::linkable($u, $module)) : [], 'upload_max_bytes' => hub_upload_cap()['bytes']];
+    }
+
+    /** التزامٌ أو خطرٌ أو إجراءٌ كما يصل: باسم مسؤوله، وبلا ما يخصّ الترتيبَ والرصد @param array<string, mixed> $x @param array<string, string> $people @return array<string, mixed> */
+    private static function shown(array $x, array $people): array
+    {
+        return (isset(DutyBook::SOURCES[$x['module'] ?? '']) ? ['state_label' => DutyJudge::STATES[$x['state']]] : []) + ['owner' => $people[(string) $x['owner_id']] ?? null] + array_diff_key($x, ['key' => 1, 'near' => 1, 'urgent' => 1]);
+    }
+
+    /** @param array<array-key, array<string, mixed>> $rows @return array<string, string> */
+    private static function people(array $rows): array
+    {
+        return User::withTrashed()->whereIn('id', array_values(array_unique(array_filter(array_column($rows, 'owner_id')))))->pluck('name', 'id')->all();
+    }
+
+    private static function pageOf(Request $r): int
+    {
+        return max(1, min(1_000_000, $r->integer('page', 1)));
     }
 
     /** @return array{0: ?Response, 1: ?Policy} */
@@ -212,12 +281,14 @@ class MobileDutiesController extends MobileWorkflowController
     private function planShape(User $u, Policy $p): array
     {
         $plan = (array) PlanBook::one($u, $p);
-        $may = PlanBook::mayRecord($u, $p);
+        // خطّةٌ لم تُعتمد يُرفض تمرينُها كلَّ يوم، فلا يُعرض
+        $from = PlanBook::recordFrom($p);
+        $may = $from !== null && PlanBook::mayRecord($u, $p);
         $people = $may && hub_can($u, 'tasks', 'a') ? SalesFollowUp::assignable((string) $p->company_id) : [];
         $words = hub_field_mode($u, 'policies', 'body') !== 'hide';
 
         return ['plan' => $this->plan($plan), 'exercises' => ContinuityExercise::where('policy_id', $p->getKey())->orderByDesc('day')->orderByDesc('created_at')->orderByDesc('id')->limit(20)->get()
-            ->map(fn (ContinuityExercise $e) => PlanBook::shape($e, $plan['rto_hours'], $words))->all(), 'can_record' => $may, 'can_open_task' => $may && hub_can($u, 'tasks', 'a'),
+            ->map(fn (ContinuityExercise $e) => PlanBook::shape($e, $plan['rto_hours'], $words))->all(), 'can_record' => $may, 'record_from' => $from, 'can_open_task' => $may && hub_can($u, 'tasks', 'a'),
             'kinds' => self::pairs(PlanBook::KINDS), 'outcomes' => self::pairs(PlanBook::OUTCOMES), 'assignees' => array_map(fn ($i, $n) => ['id' => (string) $i, 'name' => $n], array_keys($people), $people)];
     }
 

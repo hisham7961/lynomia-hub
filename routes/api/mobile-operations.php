@@ -56,10 +56,13 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/customers/followup', [Commerce::class, 'customersFollowUp'])->name('mobile.ops.customers.followup');
     Route::post('ops/customers/followup/reject', [Commerce::class, 'customersFollowUpReject'])->name('mobile.ops.customers.followup_reject');
 
-    // الامتثالُ بدليله والاستمرارية: قراءةٌ وإرفاقُ دليلٍ ونتيجةُ تمرين
+    // الامتثالُ بدليله والاستمرارية: قراءةٌ وإسنادُ دليلٍ وسحبُه ونتيجةُ تمرين
     Route::get('ops/compliance', [Duties::class, 'compliance'])->name('mobile.ops.compliance');
+    Route::get('ops/compliance/risks', [Duties::class, 'risks'])->name('mobile.ops.compliance.risks');
     Route::get('ops/compliance/{module}/{id}', [Duties::class, 'record'])->name('mobile.ops.compliance.record');
     Route::post('ops/compliance/{module}/{id}/evidence', [Duties::class, 'evidence'])->name('mobile.ops.compliance.evidence');
+    Route::post('ops/compliance/{module}/{id}/evidence/link', [Duties::class, 'evidenceLink'])->name('mobile.ops.compliance.evidence_link');
+    Route::post('ops/compliance/{module}/{id}/evidence/{evidence}/withdraw', [Duties::class, 'evidenceWithdraw'])->name('mobile.ops.compliance.evidence_withdraw');
     Route::get('ops/continuity', [Duties::class, 'continuity'])->name('mobile.ops.continuity');
     Route::get('ops/continuity/{id}', [Duties::class, 'planShow'])->name('mobile.ops.continuity.show');
     Route::post('ops/continuity/{id}/exercises', [Duties::class, 'exercise'])->name('mobile.ops.continuity.exercise');

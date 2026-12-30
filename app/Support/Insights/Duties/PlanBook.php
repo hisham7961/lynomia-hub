@@ -73,7 +73,8 @@ final class PlanBook
         $deps = $needs === [] || ($u !== null && ! hub_can($u, 'deps', 'v')) ? collect()
             : ($u === null ? DB::table('dependencies')->whereNull('deleted_at') : hub_scope(DB::table('dependencies')->whereNull('deleted_at'), 'deps', $u))->whereIn('id', $needs)->orderBy('id')->get()->keyBy('id');
         $see = fn (string $f) => $u === null || hub_field_mode($u, 'deps', $f) !== 'hide';
-        $words = $u === null || hub_field_mode($u, 'policies', 'body') !== 'hide';
+        $own = fn (string $f) => $u === null || hub_field_mode($u, 'policies', $f) !== 'hide';
+        $words = $own('body');
         $out = [];
         foreach ($plans as $p) {
             $v = $live[$p->id] ?? null;
@@ -91,17 +92,18 @@ final class PlanBook
                 $last === null => 'untried',
                 default => 'ok',
             };
-            $rto = isset($f['rto_hours']) ? (int) $f['rto_hours'] : null;
+            $rto = $words && isset($f['rto_hours']) ? (int) $f['rto_hours'] : null;
             $on = [];
             foreach ((array) ($f['deps'] ?? []) as $id) {
                 if (! isset($deps[$id])) continue;
                 $d = $deps[$id];
                 $hours = $see('rtoHours') && $d->rto_hours !== null ? (int) $d->rto_hours : null;
-                $on[] = ['id' => (string) $d->id, 'title' => $see('title') ? (string) $d->title : 'اعتماديةٌ عنوانُها محجوبٌ عنك', 'rto_hours' => $hours, 'slower' => $rto !== null && $hours !== null && $hours > $rto];
+                // زمنٌ محجوبٌ، للخطّة أو لما تعتمد عليه، لا يُقاس به: `null` لا «ليست أبطأ»
+                $on[] = ['id' => (string) $d->id, 'title' => $see('title') ? (string) $d->title : 'اعتماديةٌ عنوانُها محجوبٌ عنك', 'rto_hours' => $hours, 'slower' => $words && $see('rtoHours') ? $rto !== null && $hours !== null && $hours > $rto : null];
             }
-            $out[] = ['key' => 'policies:' . $p->id, 'module' => 'policies', 'id' => (string) $p->id, 'title' => (string) $p->title, 'state' => $state, 'owner_id' => $p->owner_id ?: null,
-                'version' => $v?->number, 'covers' => $words ? ($f['covers'] ?? null) : null, 'rto_hours' => $words ? $rto : null, 'rpo_hours' => $words && isset($f['rpo_hours']) ? (int) $f['rpo_hours'] : null, 'every_days' => isset($f['every_days']) ? (int) $f['every_days'] : null,
-                'deps' => $on, 'deps_hidden' => count((array) ($f['deps'] ?? [])) - count($on), 'slower' => count(array_filter($on, fn (array $x) => $x['slower'])),
+            $out[] = ['key' => 'policies:' . $p->id, 'module' => 'policies', 'id' => (string) $p->id, 'title' => $own('title') ? (string) $p->title : 'خطّةٌ عنوانُها محجوبٌ عنك', 'state' => $state, 'owner_id' => $own('ownerId') ? ($p->owner_id ?: null) : null,
+                'version' => $v?->number, 'covers' => $words ? ($f['covers'] ?? null) : null, 'rto_hours' => $rto, 'rpo_hours' => $words && isset($f['rpo_hours']) ? (int) $f['rpo_hours'] : null, 'every_days' => isset($f['every_days']) ? (int) $f['every_days'] : null,
+                'deps' => $on, 'deps_hidden' => count((array) ($f['deps'] ?? [])) - count($on), 'slower' => $words && ($on === [] || $see('rtoHours')) ? count(array_filter($on, fn (array $x) => $x['slower'])) : null,
                 'due' => $due?->toDateString(), 'days' => $days,
                 'last' => $last === null ? null : self::shape($last, $rto, $words)];
         }
@@ -111,11 +113,11 @@ final class PlanBook
         return $out;
     }
 
-    /** تمرينٌ كما يُعرض، وهل عاد العملُ في زمن الخطّة @return array<string, mixed> */
+    /** تمرينٌ كما يُعرض، وهل عاد العملُ في زمن الخطّة لمن يقرأ نصَّها @return array<string, mixed> */
     public static function shape(ContinuityExercise $e, ?int $rtoHours, bool $words = true): array
     {
         return ['id' => (string) $e->id, 'day' => $e->day->toDateString(), 'kind' => $e->kind, 'kind_label' => self::KINDS[$e->kind], 'outcome' => $e->outcome, 'outcome_label' => self::OUTCOMES[$e->outcome],
-            'took_minutes' => $e->took_minutes, 'in_time' => $e->took_minutes === null || $rtoHours === null ? null : $e->took_minutes <= $rtoHours * 60,
+            'took_minutes' => $e->took_minutes, 'in_time' => ! $words || $e->took_minutes === null || $rtoHours === null ? null : $e->took_minutes <= $rtoHours * 60,
             'found' => $words ? $e->found : ($e->found === null ? null : '•••'), 'version' => $e->version_number];
     }
 
@@ -123,6 +125,20 @@ final class PlanBook
     {
         return $u !== null && $p->cat === Written::PLAN && $p->company_id !== null && self::companies($u, [(string) $p->company_id]) !== [] && hub_can($u, 'policies', 'e')
             && hub_scope(Policy::query(), 'policies', $u)->whereKey($p->getKey())->exists();
+    }
+
+    /** أوّلُ يومٍ يُقبل فيه تمرينٌ على هذه الخطّة: يومُ أوّلِ اعتمادٍ لها، و`null` لم تُعتمد لها نسخة */
+    public static function recordFrom(Policy $p): ?string
+    {
+        $at = self::approved($p)->min('approved_at');
+
+        return $at === null ? null : substr((string) $at, 0, 10);
+    }
+
+    /** نسخُها التي اعتُمدت ولو حلّ غيرُها محلَّها: التمرينُ على ما كان نافذاً في يومه @return \Illuminate\Database\Eloquent\Builder<WrittenVersion> */
+    private static function approved(Policy $p)
+    {
+        return WrittenVersion::query()->where('module', Policy::MODULE)->where('record_id', $p->getKey())->whereIn('state', ['in_force', 'replaced']);
     }
 
     /**
@@ -145,8 +161,7 @@ final class PlanBook
         if ($in['outcome'] !== 'passed' && $found === null) $refuse('found', 'اكتب ما الذي لم ينجح.');
         if ($wants && $found === null) $refuse('found', 'اكتب ما كُشف لتُفتح له مهمّة.');
         if ($wants && ! hub_can($u, 'tasks', 'a')) $refuse('open_task', 'فتحُ المهمّة يحتاج صلاحيةَ إنشاء المهامّ.');
-        $v = WrittenVersion::where('module', Policy::MODULE)->where('record_id', $p->getKey())->whereIn('state', ['in_force', 'replaced'])
-            ->whereDate('approved_at', '<=', $day)->orderByDesc('number')->orderBy('id')->first();
+        $v = self::approved($p)->whereDate('approved_at', '<=', $day)->orderByDesc('number')->orderBy('id')->first();
         if ($v === null) $refuse('day', 'لم تكن للخطّة نسخةٌ معتمدةٌ في ذلك اليوم.');
 
         return DB::transaction(function () use ($u, $p, $in, $day, $took, $found, $wants, $v) {

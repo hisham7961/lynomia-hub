@@ -14,23 +14,34 @@ final class MobileDutiesSpec
     public static function schemas(): array
     {
         [$s, $sN, $b, $i, $iN, $obj, $arr] = self::shapes();
-        $deps = $arr($obj(['id' => $s, 'title' => $s, 'rto_hours' => $iN, 'slower' => $b + ['description' => 'تعافيها أبطأُ من زمن الخطّة']]));
+        $bN = $b + ['nullable' => true];
+        $deps = $arr($obj(['id' => $s, 'title' => $s, 'rto_hours' => $iN, 'slower' => $bN + ['description' => 'تعافيها أبطأُ من زمن الخطّة، و`null` = زمنُ الخطّة أو زمنُها محجوبٌ عن القارئ']]));
         $exercise = $obj(['id' => $s, 'day' => $s, 'kind' => ['type' => 'string', 'enum' => array_keys(PlanBook::KINDS)], 'kind_label' => $s, 'outcome' => ['type' => 'string', 'enum' => array_keys(PlanBook::OUTCOMES)], 'outcome_label' => $s,
-            'took_minutes' => $iN, 'in_time' => $b + ['nullable' => true, 'description' => '`null` = لم يُقَس زمن'], 'found' => $sN, 'version' => $i]);
+            'took_minutes' => $iN, 'in_time' => $bN + ['description' => '`null` = لم يُقَس زمن، أو زمنُ الخطّة محجوبٌ عن القارئ'], 'found' => $sN, 'version' => $i]);
+        $owner = ['owner' => $sN + ['description' => 'اسمُ المسؤول'], 'owner_id' => $sN, 'owner_hidden' => $b + ['description' => 'المسؤولُ محجوبٌ عن القارئ: `owner` فارغٌ ولا يعني «بلا مسؤول»']];
+        $file = $obj(['id' => $s, 'original_name' => $sN, 'mime' => $sN, 'size' => $i, 'can' => $obj(['download' => $b, 'preview' => $b]), 'download' => $s + ['description' => 'مسارٌ نسبيٌّ لنقطةٍ مُصادَقة'], 'stream' => $s + ['description' => 'مسارٌ نسبيٌّ لنقطةٍ مُصادَقة']]);
 
         return [
-            'OpsDuty' => $obj(['module' => ['type' => 'string', 'enum' => ['compliance', 'obligations']], 'id' => $s, 'title' => $s, 'kind' => $sN, 'authority' => $sN, 'source' => $sN, 'owner' => $sN, 'every' => $iN + ['description' => 'كلَّ كم شهر'], 'due' => $sN + ['description' => 'كما كُتب، قبل قاعدة العطل'], 'written' => $sN + ['description' => 'الحالةُ المكتوبة'], 'proofs' => $i, 'impact' => $sN,
-                'state' => ['type' => 'string', 'enum' => array_keys(DutyJudge::STATES)], 'state_label' => $s, 'why' => $s, 'deadline' => $sN, 'days' => $iN, 'notes' => $arr($s), 'claim' => $sN + ['description' => 'ما كُتب يدويّاً ولا دليلَ يثبته']]),
+            'OpsDuty' => $obj(['module' => ['type' => 'string', 'enum' => ['compliance', 'obligations']], 'id' => $s, 'title' => $s, 'kind' => $sN, 'authority' => $sN, 'source' => $sN, 'every' => $iN + ['description' => 'كلَّ كم شهر'], 'due' => $sN + ['description' => 'كما كُتب، قبل قاعدة العطل'], 'written' => $sN + ['description' => 'الحالةُ المكتوبة'], 'proofs' => $i, 'impact' => $sN,
+                'state' => ['type' => 'string', 'enum' => array_keys(DutyJudge::STATES), 'description' => '`withheld` = موعدُه محجوبٌ عن القارئ فلا يُقال له حكمُه: لا هو ملتزمٌ ولا متأخّر'], 'state_label' => $s, 'why' => $s, 'deadline' => $sN, 'days' => $iN, 'notes' => $arr($s),
+                'claim' => $sN + ['description' => 'ما كُتب يدويّاً ولا دليلَ يثبته']] + $owner),
             'OpsRisk' => $obj(['module' => $s, 'id' => $s, 'title' => $s, 'score' => $iN + ['description' => 'من ١٦، و`null` = لم يُقيَّم'], 'band' => $sN, 'tone' => $s, 'likelihood' => $sN, 'severity' => $sN, 'amount' => $sN + ['description' => 'نصٌّ عشريّ، و`null` = مجهولٌ لسببه لا صفر'],
-                'currency' => $sN, 'amount_why' => $sN, 'basis' => $sN, 'controls' => $sN, 'owner' => $sN, 'review_on' => $sN, 'needs' => $sN, 'late' => $b]),
-            'OpsDutyWeek' => $obj(['kind' => ['type' => 'string', 'enum' => ['duty', 'risk', 'plan', 'version', 'extract', 'many']], 'tone' => $s, 'title' => $s, 'why' => $s, 'act' => $s + ['description' => 'المطلوب'], 'day' => $sN, 'days' => $iN, 'owner' => $sN,
-                'module' => $sN, 'id' => $sN, 'tab' => ['type' => 'string', 'enum' => array_keys(DutyScreen::TABS)]]),
+                'currency' => $sN, 'amount_why' => $sN, 'basis' => $sN, 'controls' => $sN, 'review_on' => $sN, 'needs' => $sN + ['description' => 'ما ينقصه، أو `null`'], 'late' => $b,
+                'closed' => $bN + ['description' => 'أُغلق. القوائمُ للمفتوحة وحدَها، والمغلقُ يصل في سجلّه المفرد. و`null` = الحالةُ محجوبةٌ عن القارئ']] + $owner),
+            'OpsDutyWeek' => $obj(['kind' => ['type' => 'string', 'enum' => ['duty', 'risk', 'plan', 'version', 'extract', 'many']], 'tone' => $s, 'title' => $s, 'why' => $s, 'act' => $s + ['description' => 'المطلوب'], 'do' => $b + ['description' => 'أيملك القارئُ ما في `act`'], 'day' => $sN, 'days' => $iN, 'owner' => $sN,
+                'module' => $sN, 'id' => $sN, 'tab' => ['type' => 'string', 'enum' => array_keys(DutyScreen::TABS)],
+                'state' => ['type' => 'string', 'nullable' => true, 'enum' => array_keys(DutyJudge::STATES), 'description' => 'لبندٍ جامعٍ (`many`): مرشحُ القائمة التي يفتحها (`?state=`)، و`null` القائمةُ كلُّها']]),
             'OpsDutyRecord' => $obj(['module' => $s, 'id' => $s, 'duty' => ['allOf' => [['$ref' => '#/components/schemas/OpsDuty']], 'nullable' => true], 'risk' => ['allOf' => [['$ref' => '#/components/schemas/OpsRisk']], 'nullable' => true],
-                'evidence' => $arr($obj(['id' => $s, 'kind' => $s, 'label' => $sN, 'statement' => $sN, 'dated' => $sN, 'added' => $s, 'valid_until' => $sN, 'stale' => $sN + ['description' => 'لماذا لم يعد قائماً، أو `null`']])),
-                'evidence_withheld' => $b + ['description' => 'له دليلٌ لا يراه هذا القارئ، ولا يُسمّى'], 'can_attach' => $b, 'can_move_due' => $b]),
-            'OpsPlan' => $obj(['module' => $s, 'id' => $s, 'title' => $s, 'state' => ['type' => 'string', 'enum' => array_keys(PlanBook::STATES)], 'state_label' => $s, 'version' => $iN, 'covers' => $sN, 'rto_hours' => $iN, 'rpo_hours' => $iN, 'every_days' => $iN,
-                'deps' => $deps, 'deps_hidden' => $i, 'slower' => $i, 'due' => $sN, 'days' => $iN, 'last' => $exercise + ['nullable' => true]]),
-            'OpsPlanRecord' => $obj(['plan' => ['$ref' => '#/components/schemas/OpsPlan'], 'exercises' => $arr($exercise), 'can_record' => $b, 'can_open_task' => $b, 'kinds' => $arr($obj(['key' => $s, 'label' => $s])), 'outcomes' => $arr($obj(['key' => $s, 'label' => $s])),
+                'evidence' => $arr($obj(['id' => $s, 'kind' => $s, 'label' => $sN, 'statement' => $sN, 'dated' => $sN, 'added' => $s, 'valid_until' => $sN, 'stale' => $sN + ['description' => 'لماذا لم يعد قائماً، أو `null`'], 'can_withdraw' => $b,
+                    'attachment' => $file + ['nullable' => true, 'description' => 'الملفُّ الذي أُسند، و`null` لغير الملفّات ولما حُذف'], 'record' => $obj(['module' => $s, 'id' => $s]) + ['nullable' => true, 'description' => 'السجلُّ الذي أُسند، و`null` لغيره ولما زال']])),
+                'evidence_withheld' => $b + ['description' => 'له دليلٌ لا يراه هذا القارئ، ولا يُسمّى'], 'can_attach' => $b, 'can_move_due' => $b,
+                'linkable' => $arr($obj(['key' => $s, 'label' => $s])) + ['description' => 'وحداتٌ يصلح سجلُّها دليلاً هنا ممّا يفتحه القارئ، وهي فارغةٌ لمن لا يُسند'], 'upload_max_bytes' => $i + ['description' => 'أكبرُ ملفٍّ يُقبل دليلاً في طلبٍ واحد. الدليلُ لا يُرفع مقطَّعاً']]),
+            'OpsProcedure' => $obj(['id' => $s, 'title' => $s, 'version' => $iN + ['description' => 'النسخةُ النافذة'], 'approved_on' => $sN, 'waiting' => $b + ['description' => 'نسخةٌ بانتظار الاعتماد'], 'draft' => $b, 'review' => $sN, 'review_late' => $b,
+                'claimed' => $b + ['description' => 'كُتب «سارية» ولم تُعتمد له نسخة'], 'ack' => $b + ['description' => 'يُقرّ الموظفون بقراءته']] + $owner),
+            'OpsContinuityPlan' => $obj(['module' => $s, 'id' => $s, 'title' => $s, 'state' => ['type' => 'string', 'enum' => array_keys(PlanBook::STATES)], 'state_label' => $s, 'version' => $iN, 'covers' => $sN, 'rto_hours' => $iN, 'rpo_hours' => $iN, 'every_days' => $iN,
+                'deps' => $deps, 'deps_hidden' => $i, 'slower' => $iN + ['description' => 'كم اعتماديّةً أبطأُ من زمن الخطّة، و`null` = زمنٌ محجوبٌ عن القارئ'], 'due' => $sN, 'days' => $iN, 'last' => $exercise + ['nullable' => true]]),
+            'OpsPlanRecord' => $obj(['plan' => ['$ref' => '#/components/schemas/OpsContinuityPlan'], 'exercises' => $arr($exercise), 'can_record' => $b + ['description' => 'يملك التسجيلَ، وللخطّة نسخةٌ اعتُمدت'],
+                'record_from' => $sN + ['description' => 'أوّلُ يومٍ يُقبل فيه تمرين: يومُ أوّلِ اعتماد. و`null` = لم تُعتمد'], 'can_open_task' => $b, 'kinds' => $arr($obj(['key' => $s, 'label' => $s])), 'outcomes' => $arr($obj(['key' => $s, 'label' => $s])),
                 'assignees' => $arr($obj(['id' => $s, 'name' => $s]))]),
         ];
     }
@@ -50,18 +61,24 @@ final class MobileDutiesSpec
         return [
             'mobile.ops.compliance' => $op('ما يحتاج قراراً هذا الأسبوع، ثم الالتزاماتُ بحالتها المحسوبة من الدليل، والمخاطر. الحالةُ حسابٌ لا رأيٌ قانونيّ',
                 $obj(['companies' => $list, 'company' => $s, 'sections' => $arr($s), 'states' => $list, 'counts' => ['type' => 'object', 'additionalProperties' => $i], 'week' => $arr($ref('OpsDutyWeek')), 'items' => $arr($ref('OpsDuty')), 'count' => $i, 'page' => $i, 'pages' => $i,
-                    'risks' => $arr($ref('OpsRisk')), 'risks_count' => $i, 'exposure' => $obj(['known' => ['type' => 'object', 'additionalProperties' => $s, 'description' => 'لكلِّ عملةٍ مجموعُها وحدَها'], 'unknown' => $i]), 'followup' => ['allOf' => [$follow], 'nullable' => true]]),
+                    'risks' => $arr($ref('OpsRisk')) + ['description' => 'أوّلُ خمسين، والباقي من `ops/compliance/risks`'], 'risks_count' => $i, 'closed_unproven' => $arr($obj(['id' => $s, 'title' => $s])) + ['description' => 'مخاطرُ أُغلقت ولا دليلَ قائماً على زوالها، أوّلُ خمسين'],
+                    'closed_unproven_count' => $i, 'procedures' => $arr($ref('OpsProcedure')) + ['description' => 'إجراءاتُ العمل المكتوبة، أوّلُ خمسين. ونصُّها ونسخُها على الويب'], 'procedures_count' => $i, 'exposure' => $obj(['known' => ['type' => 'object', 'additionalProperties' => $s, 'description' => 'لكلِّ عملةٍ مجموعُها وحدَها'], 'unknown' => $i]), 'followup' => ['allOf' => [$follow], 'nullable' => true]]),
                 ['403', '404'], ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('state', 'string', implode(' · ', array_keys(DutyJudge::STATES))), $qp('page', 'integer', 'الصفحة (٥٠)')]]),
-            'mobile.ops.compliance.record' => $op("التزامٌ أو خطرٌ واحدٌ بحكمه وأدلّته. `module` = {$modules}", $ref('OpsDutyRecord'), ['403', '404']),
+            'mobile.ops.compliance.risks' => ['ok' => $obj(['data' => $arr($ref('OpsRisk')), 'total' => $i, 'page' => $i, 'last_page' => $i, 'meta' => $obj(['page' => $i, 'per' => $i, 'total' => $i, 'last_page' => $i, 'has_more' => $b]), 'request_id' => $sN])]
+                + $op('المخاطرُ المفتوحةُ كلُّها بصفحات، الأعلى درجةً أوّلاً', [], ['403', '404'], ['params' => [$qp('company', 'string', 'معرّفُ الشركة'), $qp('page', 'integer', 'الصفحة (٥٠)')]]),
+            'mobile.ops.compliance.record' => $op("التزامٌ أو خطرٌ واحدٌ بحكمه وأدلّته، ولو أُغلق الخطر. `module` = {$modules}", $ref('OpsDutyRecord'), ['403', '404']),
             'mobile.ops.compliance.evidence' => $op('إسنادُ ملفٍّ دليلاً بتاريخه وسريانه (Idempotency). و`next_due` ينقل موعدَ الالتزام لمن يملك تعديلَه', $ref('OpsDutyRecord'), ['403', '404', '413', '422'],
-                ['bodyRequired' => true, 'bodyType' => 'multipart/form-data', 'params' => ['Idempotency-Key'], 'body' => $obj(['file' => ['type' => 'string', 'format' => 'binary'], 'issued_at' => $sN, 'valid_until' => $sN, 'note' => $sN, 'next_due' => $sN]) + ['required' => ['file']]]),
-            'mobile.ops.duties.followup' => $op('مهمّةٌ واحدةٌ لما تأخّر بقرار إنسان، والإعادةُ تعيد المهمّةَ نفسَها. `what` = compliance · continuity', ['allOf' => [$obj(['created' => $b]), $follow]], ['403', '404', '422'], ['bodyRequired' => true, 'body' => $obj($body) + ['required' => ['company']]]),
+                ['okStatus' => '201', 'bodyRequired' => true, 'bodyType' => 'multipart/form-data', 'params' => ['Idempotency-Key'], 'body' => $obj(['file' => ['type' => 'string', 'format' => 'binary'], 'issued_at' => $sN, 'valid_until' => $sN, 'note' => $sN, 'next_due' => $sN]) + ['required' => ['file']]]),
+            'mobile.ops.compliance.evidence_link' => $op('إسنادُ سجلٍّ في النظام دليلاً بدل ملفّ (Idempotency)، من الوحدات التي في `linkable`', $ref('OpsDutyRecord'), ['403', '404', '422'],
+                ['okStatus' => '201', 'bodyRequired' => true, 'params' => ['Idempotency-Key'], 'body' => $obj(['link' => $s + ['description' => '`m/{module}/{id}` أو رابطُ صفحة السجلّ كاملاً'], 'seen_on' => $sN + ['description' => 'تاريخُ السجلّ'], 'valid_until' => $sN]) + ['required' => ['link']]]),
+            'mobile.ops.compliance.evidence_withdraw' => $op('سحبُ دليلٍ (Idempotency): لمن أسنده أو من يعدّل السجلّ. ويبقى الملفُّ في مرفقات السجلّ. و٤٢٢ لآخر دليلٍ يقوم عليه خطرٌ مغلق', $ref('OpsDutyRecord'), ['403', '404', '422'], ['params' => ['Idempotency-Key']]),
+            'mobile.ops.duties.followup' => $op('مهمّةٌ واحدةٌ لما تأخّر بقرار إنسان، والإعادةُ تعيد المهمّةَ نفسَها. `what` = compliance · continuity', ['allOf' => [$obj(['created' => $b]), $follow]], ['403', '404', '422'], ['okAlso' => '201', 'bodyRequired' => true, 'body' => $obj($body) + ['required' => ['company']]]),
             'mobile.ops.duties.followup_reject' => $op('رفضُ الاقتراح بسببه، ولا يعود للحالات نفسِها', $obj(['rejected' => $b]), ['403', '404', '422'], ['bodyRequired' => true, 'body' => $obj(['company' => $s, 'reason' => $s]) + ['required' => ['company', 'reason']]]),
-            'mobile.ops.continuity' => $op('خططُ الاستمرارية: زمنُ التعافي وما تعتمد عليه وآخرُ تمرين. وما لم يُتمرَّن في مدّته متأخّر', $obj(['companies' => $list, 'company' => $s, 'items' => $arr($ref('OpsPlan')), 'followup' => $follow]), ['403', '404'],
+            'mobile.ops.continuity' => $op('خططُ الاستمرارية: زمنُ التعافي وما تعتمد عليه وآخرُ تمرين. وما لم يُتمرَّن في مدّته متأخّر', $obj(['companies' => $list, 'company' => $s, 'items' => $arr($ref('OpsContinuityPlan')), 'followup' => $follow]), ['403', '404'],
                 ['params' => [$qp('company', 'string', 'معرّفُ الشركة')]]),
             'mobile.ops.continuity.show' => $op('خطّةٌ وتمارينُها، وخياراتُ تسجيل تمرين', $ref('OpsPlanRecord'), ['404']),
             'mobile.ops.continuity.exercise' => $op('نتيجةُ تمرينٍ وما كشفه (Idempotency)، ومهمّتُه إن طُلبت', ['allOf' => [$obj(['exercise_id' => $s, 'task_id' => $sN]), $ref('OpsPlanRecord')]], ['403', '404', '422'],
-                ['bodyRequired' => true, 'params' => ['Idempotency-Key'], 'body' => $obj(['day' => $s, 'kind' => ['type' => 'string', 'enum' => array_keys(PlanBook::KINDS)], 'outcome' => ['type' => 'string', 'enum' => array_keys(PlanBook::OUTCOMES)], 'took_minutes' => $iN, 'found' => $sN,
+                ['okStatus' => '201', 'bodyRequired' => true, 'params' => ['Idempotency-Key'], 'body' => $obj(['day' => $s, 'kind' => ['type' => 'string', 'enum' => array_keys(PlanBook::KINDS)], 'outcome' => ['type' => 'string', 'enum' => array_keys(PlanBook::OUTCOMES)], 'took_minutes' => $iN, 'found' => $sN,
                     'open_task' => $b, 'assignee_id' => $sN, 'task_due' => $sN]) + ['required' => ['day', 'kind', 'outcome']]]),
         ];
     }
