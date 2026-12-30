@@ -176,6 +176,7 @@ final class AskPipeline
         $cited     = [];
         $usage     = [];
         $executed  = 0;
+        $read      = 0;   // قراءاتٌ نجحت ودخلت السياق — لا محاولات
         $seen      = [];
         $truncatedAnswer = false;
 
@@ -278,14 +279,15 @@ final class AskPipeline
             $executed++;
             $result = AskTools::run($tool, $args, $u);
             $added  = $ctx->addResult($result);
+            if ($added['accepted']) $read++;
             if ($progress) {
                 $mod = is_string($result['module'] ?? null) ? hub_mod((string) $result['module']) : null;
                 $progress(['stage' => 'read', 'tool' => $tool, 'rows' => (int) $added['rows'],
                     'label' => is_array($mod) ? (string) ($mod['label'] ?? '') : null]);
             }
 
-            $history[] = ['tool' => $tool, 'ok' => (bool) ($result['ok'] ?? false),
-                          'rows' => $added['rows'], 'source' => $added['source']];
+            $history[] = ['tool' => $tool, 'ok' => (bool) $added['accepted'],
+                          'rows' => $added['rows'], 'source' => $added['source'], 'why' => $added['why']];
         }
 
         if ($answer === null) {
@@ -330,7 +332,8 @@ final class AskPipeline
          * تحكمه مصادقةُ المراجعِ كما كانت. ولا يُوسَّع إلى «كلُّ جوابٍ يلزمه
          * مصدر» — فذاك يمنع «لا أجد ما يجيب في نطاقِك» وهي إجابةٌ صحيحة.
          */
-        if ($executed === 0 && preg_match('/[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]/u', $answer)) {
+        // **والقراءةُ التي فشلت ليست قراءة** — كان عدُّ المحاولاتِ يفتح البابَ لرقمٍ بعد فشل
+        if ($read === 0 && preg_match('/[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]/u', $answer)) {
             return self::fail(AskFailures::UNSOURCED_NUMBER, $correlation, $started, $gen,
                 ['requested' => $requested, 'denied' => $denied, 'usage' => $usage,
                      'profile' => (string) $profile->key,

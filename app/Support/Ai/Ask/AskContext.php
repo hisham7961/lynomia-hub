@@ -160,10 +160,12 @@ final class AskContext
         if (! ($result['ok'] ?? false)) {
             // نتيجةٌ فاشلةٌ لا تدخل البيانات — لكنّ **سببَها يدخل الطبقةَ
             // الموثوقة**: نموذجٌ لا يعلم أنّ الأداةَ فشلت يخترع جواباً.
-            $this->drops[] = ['tool' => $tool, 'dropped' => 0, 'why' => 'فشلت الأداة'];
+            // **والسببُ كما قاله الخادم**: «فشلت» وحدَها تترك النموذجَ يعيد الطلبَ الفاسدَ نفسَه
+            $why = trim((string) $this->clean((string) ($result['error'] ?? '')));
+            $why = 'فشلت الأداة' . ($why === '' ? '' : ': ' . $why);
+            $this->drops[] = ['tool' => $tool, 'dropped' => 0, 'why' => $why];
 
-            return ['accepted' => false, 'source' => null, 'rows' => 0, 'dropped' => 0,
-                    'why' => 'فشلت الأداة'];
+            return ['accepted' => false, 'source' => null, 'rows' => 0, 'dropped' => 0, 'why' => $why];
         }
 
         if (count($this->sources) >= self::MAX_RESULTS) {
@@ -193,6 +195,7 @@ final class AskContext
          * يبقى مفروضاً عليه كما على غيرِه — فالحارسُ الصلبُ لم يُمَسّ.
          */
         $directory = (bool) ($result['directory'] ?? false);
+        $omitted   = [];
 
         foreach ($incoming as $row) {
             if (! $directory && count($kept) >= self::MAX_ROWS_PER_RESULT) {
@@ -202,7 +205,7 @@ final class AskContext
                 $dropped++; $why = $why ?? 'سقفُ صفوفِ الطلب'; continue;
             }
 
-            $clean = $this->row($row);
+            $clean = $this->row($row, $omitted);
             $cost  = mb_strlen(self::encode($clean));
 
             if ($this->chars + $cost > self::MAX_CONTEXT_CHARS) {
@@ -231,7 +234,10 @@ final class AskContext
                 fn ($r) => is_array($r) && is_string($r['key'] ?? null) ? $r['key'] : null, $kept))) : [],
             'scope'    => 'مُنطَّقٌ بصلاحيّةِ صاحبِ الجلسة',
             'complete' => $dropped === 0 && ! ($result['truncated'] ?? false),
-        ];
+        ] + ($omitted === [] ? [] : [
+            // **حقولٌ لها قيمٌ لم تُسلَّم** — تُسمّى، فلا يقول النموذجُ «لا قيمةَ» عمّا لم يَرَه
+            'fields_omitted' => array_keys($omitted),
+        ]);
 
         $this->blocks[] = ['source' => $n, 'rows' => $kept,
                            'count'  => $result['count'] ?? null];
@@ -345,11 +351,14 @@ final class AskContext
     // ── الداخل ────────────────────────────────────────────────────────
 
     /** تنظيفُ صفٍّ كامل: حجبٌ، فقصٌّ، فتحييد، فحدٌّ لعددِ الحقول */
-    private function row(mixed $row): array
+    private function row(mixed $row, array &$omitted): array
     {
         $out = [];
         foreach ((array) $row as $k => $v) {
-            if (count($out) >= self::MAX_FIELDS_PER_ROW) break;
+            if (count($out) >= self::MAX_FIELDS_PER_ROW) {
+                $omitted[(string) $this->clean($k)] = true;
+                continue;
+            }
             $out[(string) $this->clean($k)] = $this->clean($v);
         }
 

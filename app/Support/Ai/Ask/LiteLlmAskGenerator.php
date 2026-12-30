@@ -97,8 +97,8 @@ final class LiteLlmAskGenerator implements AskGenerator
     /** سياقُ الحوكمةِ لهذا الطلب — يُسلَّم من المنسّقِ قبل أوّلِ خطوة */
     private array $gov = [];
 
-    /** طولُ مظروفِ الخطوةِ الحاليّةِ بالحروف — لتقديرِ رموزِ المدخلِ عند الحجز */
-    private int $envelopeChars = 0;
+    /** طولُ ما يُرسَل في الخطوةِ الحاليّةِ كلِّه بالحروف — لتقديرِ رموزِ المدخلِ عند الحجز */
+    private int $inputChars = 0;
 
     public function __construct(private ?AiProfile $profile = null) {}
 
@@ -129,12 +129,20 @@ final class LiteLlmAskGenerator implements AskGenerator
         $profile = $this->profile ??= AskPolicy::profile();
         if ($profile === null) return $this->error(AskFailures::UNAVAILABLE);
 
+        // نتيجةُ الأداةِ المعلَّقةِ تُقفَل الآن — فالتسلسلُ `assistant`→`tool` تامّ
+        $this->settle($history);
+
+        // **يُقدَّر كلُّ ما يُرسَل** — التعليماتُ والسؤالُ والحوارُ ووصفُ الأدوات، لا المظروفُ وحدَه
+        $defs = AskTools::schema($tools);
+        $this->inputChars = mb_strlen(self::SYSTEM . $this->question . $envelope)
+            + self::jsonChars($defs) + self::jsonChars($this->pairs) + 400;
+
         // **رحلةٌ واحدةٌ للطلبِ كلِّه** — فسقفُ الكلفةِ وعمقُ الاحتياطِ يُحسبان
         // على السؤالِ لا على الخطوة. ولو فُتحت رحلةٌ لكلِّ خطوةٍ لَعاد كلُّ
         // خطوةٍ إلى أوّلِ نموذجٍ في السلسلةِ **فأُنفق فشلُه مرّةً بعد مرّة**.
         $this->gc ??= GovernedCompletion::open($profile, $this->gov, [
             'ceiling'    => AskPolicy::costCeiling(),
-            'in_tokens'  => (int) ceil(mb_strlen($envelope) / AskContext::CHARS_PER_TOKEN),
+            'in_tokens'  => (int) ceil($this->inputChars / AskContext::CHARS_PER_TOKEN),
             'max_output' => AskPolicy::maxOutputTokens(),
             'max_calls'  => AskPolicy::MAX_GENERATION_CALLS,
             'feature'    => AiPurposes::ASK,
@@ -157,9 +165,6 @@ final class LiteLlmAskGenerator implements AskGenerator
             return $this->error($this->gc->closedCode());
         }
 
-        // نتيجةُ الأداةِ المعلَّقةِ تُقفَل الآن — فالتسلسلُ `assistant`→`tool` تامّ
-        $this->settle($history);
-
         /*
          * ── **رسالتان لا واحدة: السؤالُ ثمّ المظروف** (`21b7633f`) ──
          *
@@ -179,9 +184,12 @@ final class LiteLlmAskGenerator implements AskGenerator
             $this->pairs,
         );
 
-        $this->envelopeChars = mb_strlen($envelope);
+        return $this->generate($messages, $defs);
+    }
 
-        return $this->generate($messages, AskTools::schema($tools));
+    private static function jsonChars(array $v): int
+    {
+        return mb_strlen((string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     public function isLive(): bool
@@ -213,7 +221,7 @@ final class LiteLlmAskGenerator implements AskGenerator
             'tools'       => $toolDefs,
             'tool_choice' => 'auto',
             'temperature' => 0,
-        ], $this->envelopeChars);
+        ], $this->inputChars);
 
         $out = $res['ok'] ? $this->read($res['data']) : $this->error($res['code']);
 
@@ -232,7 +240,7 @@ final class LiteLlmAskGenerator implements AskGenerator
                 'tools'       => $toolDefs,
                 'tool_choice' => 'required',
                 'temperature' => 0,
-            ], $this->envelopeChars);
+            ], $this->inputChars);
             if ($again['ok']) {
                 $retry = $this->read($again['data']);
                 if (($retry['kind'] ?? null) === 'tool') return $retry;

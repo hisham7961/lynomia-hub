@@ -148,7 +148,7 @@ class AskToolsIsolationTest extends TestCase
         }
     }
 
-    /** **وعاملٌ خارجَ المفرداتِ يُسقَط** فلا يُبنى شرطٌ من نصٍّ */
+    /** **وعاملٌ خارجَ المفرداتِ يُرَدّ** فلا يُبنى شرطٌ من نصٍّ */
     public function test_عاملٌ_غيرُ_معروفٍ_لا_يُبنى_منه_شرط(): void
     {
         $this->actingAs($this->userA);
@@ -158,9 +158,9 @@ class AskToolsIsolationTest extends TestCase
             'filters' => [['field' => 'name', 'op' => 'raw', 'value' => "' OR 1=1 --"]],
         ], $this->userA);
 
-        // العاملُ المجهولُ يُسقَط، فيبقى الاستعلامُ منطَّقاً بلا شرطٍ زائد
-        $this->assertTrue($r['ok']);
-        $this->assertCount(1, $r['rows'], '**حقنٌ نفذ**: شرطٌ مبنيٌّ من نصٍّ وسّع النتيجة');
+        // العاملُ المجهولُ يُرَدّ بسببِه: إسقاطُه كان يعيد صفوفاً لم يُسأل عنها (D-12)
+        $this->assertFalse($r['ok']);
+        $this->assertSame([], $r['rows']);
     }
 
     /** **ومحارفُ نمطِ `LIKE` تُهرَّب** — فلا يصير الترشيحُ توسيعاً */
