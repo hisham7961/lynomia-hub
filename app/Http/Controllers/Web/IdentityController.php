@@ -175,7 +175,7 @@ class IdentityController extends Controller
         hub_guard_scope_input($d, [
             'company_id' => 'companies', 'client_id' => 'clients', 'project_id_ctx' => 'projects',
         ], $u);
-        if (empty($d['company_id']) && ($cids = hub_company_ids($u)) !== null && $cids) $d['company_id'] = $cids[0];
+        if (empty($d['company_id']) && ($home = \App\Support\Access\CompanyGrants::home($u)) !== null) $d['company_id'] = $home;
         if (empty($d['client_id']) && ($kids = hub_client_ids($u)) !== null && $kids) $d['client_id'] = $kids[0];
 
         [$product, $assets, $warnings] = DB::transaction(function () use ($d, $qty, $u) {

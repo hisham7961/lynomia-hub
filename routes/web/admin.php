@@ -16,6 +16,7 @@ use App\Http\Controllers\Web\QualityController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\QuoteFlowController;
 use App\Http\Controllers\Web\UserController;
+use App\Http\Controllers\Web\UserGrantController;
 use App\Http\Controllers\Web\WebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,10 @@ use Illuminate\Support\Facades\Route;
     // بابُ استردادٍ لمن ضاع جهازُ تحقّقه — وإلا فالقفلُ دائمٌ بلا مخرج
     Route::post('admin/users/{user}/twofa-off', [UserController::class, 'twofaOff'])->name('users.twofa.off');
     Route::post('admin/users/{user}/unlock', [UserController::class, 'unlock'])->name('users.unlock');
+    // شركاتٌ بموعد فوق القائمة الدائمة: منحٌ، وسحبٌ بسبب، ورفعُ القيد
+    Route::post('admin/users/{user}/grants', [UserGrantController::class, 'store'])->name('users.grants.store');
+    Route::post('admin/users/{user}/grants/lift', [UserGrantController::class, 'lift'])->name('users.grants.lift');
+    Route::post('admin/users/{user}/grants/{grant}/take-back', [UserGrantController::class, 'takeBack'])->name('users.grants.takeback');
 
     Route::get('admin/roles', [RoleController::class, 'index'])->name('roles.index');
     Route::get('admin/roles/create', [RoleController::class, 'create'])->name('roles.create');

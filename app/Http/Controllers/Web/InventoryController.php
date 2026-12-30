@@ -50,9 +50,11 @@ class InventoryController extends Controller
      */
     protected function activeCompanyId(): ?string
     {
-        $active = (string) session('hub.company', '');
-        if ($active !== '') return $active;
         $cids = hub_company_ids();
+        abort_if($cids === [], 403, \App\Support\Access\CompanyGrants::NONE);
+        // المختارةُ أمس قد تكون خرجت من نطاقه اليوم
+        $active = (string) session('hub.company', '');
+        if ($active !== '' && ($cids === null || in_array($active, $cids, true))) return $active;
 
         return ($cids !== null && count($cids) === 1) ? $cids[0] : null;
     }

@@ -116,8 +116,8 @@ if (! function_exists('hub_project_col')) {
 
 if (! function_exists('hub_company_ids')) {
     /**
-     * الشركات المسموحة للمستخدم في العزل الصارم — null = غير مقيد
-     * (مالك دائماً، أو مستخدم بلا قائمة شركات محددة).
+     * الشركات المسموحة للمستخدم في العزل الصارم — null = غير مقيد (مالك دائماً، أو
+     * مستخدم بلا قائمة شركات محددة)، و[] = لا شركةَ له الآن فلا يرى شيئاً.
      */
     function hub_company_ids($user = null): ?array
     {
@@ -126,7 +126,7 @@ if (! function_exists('hub_company_ids')) {
         $ids = is_array($user->companies) ? $user->companies : (json_decode($user->companies ?? '[]', true) ?: []);
         $ids = array_values(array_filter(array_map('strval', $ids)));
 
-        return $ids ?: null;
+        return \App\Support\Access\CompanyGrants::over($user, $ids);   // ومعها المنحُ المؤرَّخة: انتهاؤها [] لا null
     }
 }
 
@@ -3903,10 +3903,10 @@ if (! function_exists('hub_data_stamp')) {
     function hub_data_stamp(array $tables): string
     {
         if (! $tables) return '';
+        // ما يتبع الصلاحيةَ يتبع المنحَ المؤرَّخة: تبدأ وتنتهي بلا كتابةٍ ترفع الختم
+        $on = array_intersect(['roles', 'users'], $tables) ? \App\Support\Access\CompanyGrants::epoch() : '';
 
-        $c = \Illuminate\Support\Facades\Cache::class;
-
-        return ':' . implode('.', array_map(
+        return $on . ':' . implode('.', array_map(
             fn ($t) => (string) (int) \Illuminate\Support\Facades\Cache::get('hub:stamp:' . $t, 0), $tables));
     }
 }
@@ -4045,7 +4045,7 @@ if (! function_exists('hub_app_quality')) {
         // ومفتاحٌ عامّ فوق استعلامٍ مُنطَّق بـhub_scope كان يُقدّم أرقام مستخدمٍ
         // لآخر. المفتاح يفصل بالدور، وبالمستخدم نفسه حين يكون نطاقه مقيّداً.
         $key = 'quality:apps:' . (hub_scoped($u) || hub_company_ids($u) !== null
-            ? 'u:' . ($u?->id ?? '0') : 'r:' . ($u?->role_id ?? '0')) . hub_lens_key($projectId);
+            ? 'u:' . ($u?->id ?? '0') : 'r:' . ($u?->role_id ?? '0')) . hub_lens_key($projectId) . hub_data_stamp(['users']);
         if ($fresh) \Illuminate\Support\Facades\Cache::forget($key);
 
         return \Illuminate\Support\Facades\Cache::remember($key, 300, function () use ($projectId) {

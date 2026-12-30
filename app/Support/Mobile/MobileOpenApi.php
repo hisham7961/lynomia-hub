@@ -347,7 +347,8 @@ class MobileOpenApi
             // ── C · السياق/الإقلاع/المخطّط ──
             'mobile.context' => ['tag' => 'context', 'summary' => 'شركاتي وعملائي المسموحون + التضييقُ النشط (لا يُذكَر ما لا يُرى)',
                 'ok' => $env($obj(['user' => $obj(['id' => $str, 'is_owner' => $bool]),
-                    'companies' => $ref('ContextDimension'), 'clients' => $ref('ContextDimension')])), 'errors' => []],
+                    'companies' => $ref('ContextDimension'), 'clients' => $ref('ContextDimension'),
+                    'company_notice' => $strN + ['description' => 'سببُ خلوِّ القوائم لمن انتهت منحُه ولا شركةَ له الآن — تُعرض له كما هي']])), 'errors' => []],
             'mobile.bootstrap' => ['tag' => 'context', 'etag' => true, 'okHeaders' => ['ETag'],
                 'params' => ['If-None-Match'],
                 'summary' => 'لقطةُ إقلاعٍ باردة (مستخدم/سياق/أعلام/إصدارات/غير مقروء/تنقّل) — ETag/304',

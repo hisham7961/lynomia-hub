@@ -31,6 +31,8 @@ class HubBackup extends Command
         'contract_signers', 'contract_events', 'contract_approval_steps',
         // سيرةُ كلِّ طلب: من قدّمه وحسمه وما رُفض من المحاولات — تاريخٌ لا يُشتَقّ
         'approval_events',
+        // شركاتٌ بموعد: بفقدها يصير صاحبُها بلا قيدٍ فيرى الكلّ
+        'user_company_grants',
         'sign_template_versions', 'record_versions', 'record_acks',
         'comments', 'audits', 'dm_messages', 'share_links', 'odoo_connections',
         // **طبقةُ الأتمتة والاعتماد وبنودُ العروض** (v2.399): كانت خارج النسخة فتُستعاد المنشأة

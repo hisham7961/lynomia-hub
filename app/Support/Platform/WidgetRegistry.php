@@ -135,7 +135,7 @@ class WidgetRegistry
                 'size'  => ['w' => 12, 'h' => 1],
                 'gate'  => fn ($u) => true,
                 // ١٨ عدّاً كاملاً في كل تحميلٍ للوحة (PERF-07): تُخبَّأ دقيقةً لكل مستخدم — النطاقُ يتبع المستخدم (v2.399)
-                'resolver' => fn ($u) => \Illuminate\Support\Facades\Cache::remember('dash:counts:' . $u->id, 60, function () use ($u) {
+                'resolver' => fn ($u) => \Illuminate\Support\Facades\Cache::remember('dash:counts:' . $u->id . hub_data_stamp(['roles', 'users']), 60, function () use ($u) {
                     $out = [];
                     foreach (['projects', 'clients', 'tasks', 'tickets', 'fin', 'contracts'] as $key) {
                         $def = hub_mod($key);

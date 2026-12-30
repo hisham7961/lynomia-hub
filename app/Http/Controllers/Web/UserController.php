@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Access\CompanyGrantDesk;
+use App\Support\Access\CompanyGrants;
 use App\Support\Security\Escalation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -110,7 +112,7 @@ class UserController extends Controller
         $this->gate();
 
         return view('users.form', ['u' => null, 'roles' => $this->assignableRoles(),
-            'companies' => $this->companies(), 'reach' => null]);
+            'companies' => $this->companies(), 'reach' => null, 'grants' => null]);
     }
 
     public function store(Request $r)
@@ -141,10 +143,11 @@ class UserController extends Controller
          * غيرَ معزول — بابٌ خلفيّ يرى المنشأة كلها، ويصنعه لنفسه بسطرٍ واحد.
          * الجديدُ يرث حصرَ منشئه، ولا يتجاوزه: التقاطعُ لا الاتحاد.
          */
-        if (($mine = hub_company_ids()) !== null) {
-            $data['companies'] = $data['companies']
-                ? array_values(array_intersect($data['companies'], $mine))
-                : array_values($mine);
+        // وما يراه بمنحةٍ مؤرَّخة لا يمنحه على الدوام: تنتهي عنه ويبقى لغيره
+        if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
+            abort_if($mine === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
+            // وتقاطعٌ فارغٌ يسقط على نطاقه: القائمةُ الفارغة تُقرأ «بلا قيد» فيولد الحسابُ يرى الكلّ
+            $data['companies'] = array_values(array_intersect($data['companies'], $mine)) ?: array_values($mine);
         }
         // بصمة تجديد كلمة المرور: بغيرها يكذب فحص «لم تُجدَّد منذ سنة» على كل حسابٍ جديد
         $data['password_changed_at'] = now();
@@ -173,7 +176,8 @@ class UserController extends Controller
 
         return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles($user),
             'companies' => $this->companies(),
-            'reach' => $user->role ? RoleController::reach($user->role) : null]);
+            'reach' => $user->role ? RoleController::reach($user->role) : null,
+            'grants' => CompanyGrantDesk::sheet(auth()->user(), $user)]);
     }
 
     public function update(Request $r, User $user)
@@ -228,8 +232,11 @@ class UserController extends Controller
              * القائمة) يسقط على **نطاقه** لا على قائمةٍ فارغة — فالفارغةُ تُقرأ
              * «بلا قيد» (hub_company_ids تُعيد null) فتُطلق الحسابَ لا تحصره.
              */
-            if (($mine = hub_company_ids()) !== null) {
-                $sent = array_values(array_intersect($sent ?: [], $mine)) ?: array_values($mine);
+            if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
+                // وما يراه بمنحةٍ مؤرَّخة: لا يمنحه على الدوام ولا يُسقطه عمّن هو له
+                $seen = array_intersect(array_map('strval', $prev), hub_company_ids() ?? []);
+                $sent = $mine === [] ? $prev
+                    : (array_values(array_intersect($sent ?: [], [...$mine, ...$seen])) ?: array_values($mine));
             }
             $data['companies'] = $sent;
         }

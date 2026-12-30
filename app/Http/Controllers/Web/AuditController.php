@@ -65,7 +65,6 @@ class AuditController extends Controller
         // مصادرُ المنسدلات منطَّقةٌ كالقائمة نفسِها: المحصورُ لا تُسمّى له شركةٌ
         // أو عميلٌ خارج نطاقه ولو في مرشِّح
         $cids = hub_company_ids($u);
-        $kids = hub_client_ids($u);
 
         return view('audit.index', [
             'rows'    => $rows,
@@ -81,13 +80,10 @@ class AuditController extends Controller
                 ->when(\App\Support\Platform\SchemaCache::hasColumn('companies', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
                 ->when($cids !== null, fn ($w) => $w->whereIn('id', $cids))
                 ->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id'),
-            'projects' => DB::table('projects')
-                ->when(\App\Support\Platform\SchemaCache::hasColumn('projects', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
-                ->when(hub_scoped($u), fn ($w) => $w->whereIn('id', $u->visibleProjectIds()))
+            // بنطاق وحدتَيهما كاملاً: كان المحصورُ بشركةٍ يقرأ هنا أسماءَ مشاريع غيرها وعملائها
+            'projects' => ! hub_can($u, 'projects', 'v') ? collect() : hub_scope(\App\Models\Project::query(), 'projects', $u)
                 ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
-            'clients' => DB::table('clients')
-                ->when(\App\Support\Platform\SchemaCache::hasColumn('clients', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
-                ->when($kids !== null, fn ($w) => $w->whereIn('id', $kids))
+            'clients' => ! hub_can($u, 'clients', 'v') ? collect() : hub_scope(\App\Models\Client::query(), 'clients', $u)
                 ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
             'categories' => $this->categories(),
             // التحقيقاتُ المحفوظة: saved_views نفسُه بوحدةٍ خاصة 'audit' (لا جدولَ ثانٍ)

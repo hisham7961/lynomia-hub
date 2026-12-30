@@ -244,13 +244,18 @@ class Staff
             return ['temp' => null, 'outcome' => 'email_held_by_deleted', 'user' => null];
         }
 
+        // **والحسابُ الجديد يرث حصرَ فاتحه** كما في شاشة المستخدمين: بلا قائمةٍ يرى كلَّ الشركات
+        $within = \App\Support\Access\CompanyGrants::lasting($actor);
+        abort_if($within === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
+
         $temp = Str::password(14);
         // **معاملةٌ ذرّية**: إنشاءُ الحساب وربطُه بالملف معاً — فلا يبقى حسابُ
         // دخولٍ حيٌّ يتيمٌ بلا ملفٍ لو فشل الربطُ بعد إنشاء الصفّ (اعتمادُ حيٌّ معلَّق).
-        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($emp, $email, $role, $temp) {
+        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($emp, $email, $role, $temp, $within) {
             $u = User::create([
                 'name' => $emp->name, 'email' => $email, 'phone' => $emp->phone,
                 'job_title' => $emp->title, 'role_id' => $role->id, 'status' => User::STATUS_ACTIVE,
+                'companies' => $within,
                 'password' => $temp,
                 // بلا ختمِ تجديد: الحساب يبدأ بكلمةٍ مؤقتة يجب تبديلها عند أول دخول
                 'password_changed_at' => null,
