@@ -78,8 +78,9 @@ class OdooSourceScreenTest extends TestCase
         $s = OdooCompany::sole();
         // دورٌ يملك كلَّ الوحدات ولا يملك المنشأة
         $role = Role::create(['key' => 'all_but_owner', 'name' => 'مدير', 'is_owner' => false, 'is_system' => false,
-            'perms' => array_fill_keys(array_keys((array) config('hub.modules')), ['v' => 1, 'c' => 1, 'e' => 1, 'd' => 1])]);
+            'matrix' => array_fill_keys(array_keys((array) config('hub.modules')), ['v' => 1, 'c' => 1, 'e' => 1, 'd' => 1])]);
         $u = User::create(['name' => 'مدير', 'email' => 'm@example.test', 'password' => bcrypt('x'), 'role_id' => $role->id, 'active' => true]);
+        $this->assertTrue(hub_can($u, 'companies', 'e'));
         $this->actingAs($u);
         $this->odooCalls = [];
         $this->get(route('integrations.odoo'))->assertForbidden()->assertDontSee('السرّية');
