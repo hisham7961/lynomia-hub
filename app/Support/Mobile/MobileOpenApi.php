@@ -300,7 +300,7 @@ class MobileOpenApi
             ],
             'mobile.auth.mfa_verify' => [
                 'tag' => 'auth', 'bodyRequired' => true,
-                'summary' => 'التحقق بخطوتين (TOTP) لتحدٍّ قائم — يُصدر جلسةً (throttle 6/دقيقة)',
+                'summary' => 'التحقق بخطوتين (TOTP) لتحدٍّ قائم — يُصدر جلسةً (throttle 6/دقيقة). و401 `MFA_REQUIRED` بسببه في `details.reason`: `code_invalid` يُعاد إدخالُ الرمز، و`challenge_expired` يُعاد تسجيلُ الدخول',
                 'body' => $obj(['challenge_id' => $str, 'code' => $str, 'app_version' => $strN], ['challenge_id', 'code']),
                 'ok' => $env($ref('SessionIssued')),
                 'errors' => ['401', '403', '422'],
@@ -634,7 +634,8 @@ class MobileOpenApi
             ]],
             'SessionIssued' => ['allOf' => [
                 ['$ref' => '#/components/schemas/SessionTokens'],
-                ['type' => 'object', 'properties' => ['user' => ['$ref' => '#/components/schemas/MobileUser']]],
+                ['type' => 'object', 'properties' => ['user' => ['$ref' => '#/components/schemas/MobileUser'],
+                    'recovery_left' => ['type' => 'integer', 'nullable' => true, 'description' => 'كم رمزَ استردادٍ بقي لمن دخل الآن بواحدٍ منها، و`null` لمن دخل بغيره']]],
             ]],
             'SessionRow' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'platform' => $sN, 'app_version' => $sN, 'device_model' => $sN, 'os_version' => $sN,
@@ -921,7 +922,7 @@ class MobileOpenApi
             'access_token' => ['transport' => 'Authorization: Bearer', 'storage' => 'sha256 خادميّاً', 'lifetime' => 'قصير (setting mobile.access_ttl_min)', 'device_bound' => true, 'never_logged' => true],
             'refresh_token' => ['single_use' => true, 'rotation' => true, 'reuse_defense' => 'إعادةُ استعمالِ رمزٍ مُدوَّرٍ ⇒ إبطالُ العائلة + SecurityRadar + تنبيهٌ أمنيّ', 'error' => Api::REFRESH_TOKEN_INVALID],
             'account_gates' => ['نظيرُ ApiAuth/الويب: موقوف/منتهٍ/مقفول/حصرُ عناوين/قفلُ طوارئ — بعد إثبات الاعتماد وحدَه (لا أوراكل تعداد)'],
-            'mfa' => ['methods' => ['totp', 'recovery'], 'note' => 'recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)', 'code' => Api::MFA_REQUIRED],
+            'mfa' => ['methods' => ['totp', 'recovery'], 'reasons' => ['code_required' => 'صحّت كلمةُ المرور ويُطلب الرمز', 'code_invalid' => 'الرمزُ خاطئٌ والتحدّي باقٍ', 'challenge_expired' => 'انتهى التحدّي أو استُعمل: يُعاد تسجيلُ الدخول'], 'note' => 'recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)', 'code' => Api::MFA_REQUIRED],
             'step_up' => ['bound_to' => 'user+mobile_session+purpose+expiry', 'methods' => ['totp', 'password'], 'code' => Api::STEP_UP_REQUIRED],
             'biometrics' => 'جانبُ التطبيق فقط — الخادمُ لا يستقبل قوالبَ حيويّة قط',
         ];

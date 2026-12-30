@@ -51,6 +51,9 @@ class MobileAuthController extends Controller
     /** بادئةُ مفتاحِ تحدّي MFA في الكاش — challenge_id مربوطٌ بمستخدم+تنصيب، قصيرُ الأجل */
     private const MFA_PREFIX = 'mobile:mfa:';
 
+    private const NAMES = ['installation_uuid' => 'معرّف التنصيب', 'platform' => 'المنصّة', 'device_model' => 'طراز الجهاز', 'os_version' => 'إصدار نظام الجهاز', 'app_version' => 'إصدار التطبيق', 'app_build' => 'رقم بناء التطبيق',
+        'locale' => 'اللغة', 'tz' => 'المنطقة الزمنية', 'push_capable' => 'استقبال الإشعارات', 'challenge_id' => 'معرّف التحدّي', 'code' => 'الرمز', 'purpose' => 'الغرض', 'credential' => 'كلمة المرور أو الرمز'];
+
     // ══════════════════════════ المجموعةُ العامّة (بلا mobile.session) ══════════════════════════
 
     /**
@@ -77,7 +80,7 @@ class MobileAuthController extends Controller
             'locale'            => ['nullable', 'string', 'max:20'],
             'tz'                => ['nullable', 'string', 'max:60'],
             'push_capable'      => ['nullable', 'boolean'],
-        ]);
+        ], [], self::NAMES);
 
         // ── F13: تحقّقٌ عبر مزوّد الإطار (stateless — لا Auth::login ولا جلسة) ──
         $provider = Auth::getProvider();
@@ -121,6 +124,7 @@ class MobileAuthController extends Controller
 
             return Api::error(Api::MFA_REQUIRED, 401,
                 'تسجيلُ الدخول يتطلّب رمزَ التحقق بخطوتين', [
+                    'reason'       => 'code_required',
                     'challenge_id' => $challengeId,
                     'methods'      => $this->mfaMethods($user),   // لا webauthn (F10: دورانُه للجوال غيرُ مبنيٍّ بعد)
                     'expires_at'   => now()->addMinutes($ttl)->toIso8601String(),
@@ -149,14 +153,14 @@ class MobileAuthController extends Controller
             'challenge_id' => ['required', 'string', 'max:64'],
             'code'         => ['required', 'string', 'max:12'],
             'app_version'  => ['nullable', 'string', 'max:40'],
-        ]);
+        ], [], self::NAMES);
 
         $key     = self::MFA_PREFIX . $data['challenge_id'];
         $payload = Cache::get($key);
         if (! is_array($payload)) {
             // تحدٍّ مجهولٌ أو منتهٍ — لا نميّز السبب (لا أوراكل)
             return Api::error(Api::MFA_REQUIRED, 401,
-                'انتهى تحدّي التحقق أو أنه غير صالح — أعد تسجيل الدخول', ['methods' => ['totp']]);
+                'انتهى تحدّي التحقق أو أنه غير صالح — أعد تسجيل الدخول', ['reason' => 'challenge_expired', 'methods' => ['totp']]);
         }
 
         $user = User::whereNull('deleted_at')->find($payload['user_id'] ?? null);
@@ -172,15 +176,16 @@ class MobileAuthController extends Controller
         }
 
         // رمزُ التطبيق ستّةُ أرقام ورمزُ الاسترداد عشرُ خانات، فالخانةُ واحدة
+        $recovered = false;
         if (! Totp::verifyOnce((string) $user->totp_secret_cipher, hub_str($data['code']), 'login:' . $user->id)
-            && ! RecoveryCodes::spend($user, hub_str($data['code']))) {
+            && ! ($recovered = RecoveryCodes::spend($user, hub_str($data['code'])))) {
             AccountLockout::bump($user);
             Auth::setUser($user);
             hub_audit('فشل رمز التحقق', null, null, $user->name, ['user_id' => $user->id]);
 
             // التحدّي يبقى صالحاً لإعادة المحاولة (خنق 6,1 + قفلُ الحساب يحدّان التخمين)
             return Api::error(Api::MFA_REQUIRED, 401,
-                'الرمز غير صحيح أو انتهى — جرّب الرمز الحالي في التطبيق', ['methods' => $this->mfaMethods($user)]);
+                'الرمز غير صحيح أو انتهى — جرّب الرمز الحالي في التطبيق', ['reason' => 'code_invalid', 'methods' => $this->mfaMethods($user)]);
         }
 
         // نجاحٌ ⇒ التحدّي يُستهلك لمرّةٍ واحدة (لا يُعاد سكُّ جلسةٍ ثانيةٍ منه)
@@ -209,6 +214,7 @@ class MobileAuthController extends Controller
         return $this->issueSession($user, $installation, [
             'app_version' => $payload['app_version'] ?? ($data['app_version'] ?? null),
             'platform'    => $payload['platform'] ?? null,
+            'recovery_left' => $recovered ? RecoveryCodes::left($user) : null,
         ], $r);
     }
 
@@ -459,7 +465,7 @@ class MobileAuthController extends Controller
         $data = $r->validate([
             'purpose'    => ['required', 'string', 'max:80'],
             'credential' => ['required', 'string', 'max:200'],
-        ]);
+        ], [], self::NAMES);
 
         if (! $session instanceof MobileSession) {
             return Api::error(Api::UNAUTHENTICATED, 401, 'جلسةٌ غير صالحة');
@@ -732,6 +738,8 @@ class MobileAuthController extends Controller
                 'role'     => $user->role?->name,
                 'is_owner' => hub_is_owner($user),
             ],
+            // لمن دخل برمز استردادٍ وحدَه: كم بقي له، و`null` لغيره
+            'recovery_left' => $data['recovery_left'] ?? null,
         ]);
     }
 
