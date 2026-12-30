@@ -229,17 +229,31 @@ final class AskMemory
         return $s['tool'] === 'hub_modules' || ($module !== null && hub_tenancy_exempt($module)) ? [] : ($s['scope']['c'] ?? null);
     }
 
-    /** @param list<string> $ids @return list<string> من عمود الشركة، أو من أبي السجلّ (`hub_tenancy.via`) */
+    /**
+     * من عمود الشركة، ثم من مشروعِ ما لم يُكتب له شركةٌ أو عميلِه (كما في `hub_company_from_parent`)، أو من أبي السجلّ (`hub_tenancy.via`).
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
     private static function ownersOf(string $module, array $ids): array
     {
         $table = hub_mod($module)['table'] ?? null;
         if ($table === null) return [];
         $of = fn (string $t, string $col, array $keys): array => DB::table($t)->whereIn('id', $keys)->whereNotNull($col)->where($col, '!=', '')
             ->distinct()->orderBy($col)->pluck($col)->map(fn ($v) => (string) $v)->all();
-        if (($col = hub_company_col($module)) !== null) return $of($table, $col, $ids);
-        $via = hub_company_via($module);
+        if (($col = hub_company_col($module)) === null) {
+            $via = hub_company_via($module);
 
-        return $via === null ? [] : $of($via['table'], $via['ref'], $of($table, $via['col'], $ids));
+            return $via === null ? [] : $of($via['table'], $via['ref'], $of($table, $via['col'], $ids));
+        }
+
+        $own = $of($table, $col, $ids);
+        $bare = DB::table($table)->whereIn('id', $ids)->whereNull($col)->orderBy('id')->pluck('id')->all();
+        foreach (['projects' => hub_project_col($module), 'clients' => hub_client_col($module)] as $parent => $fk) {
+            if ($bare !== [] && $fk !== null && $parent !== $module) $own = [...$own, ...$of($parent, 'company_id', $of($table, $fk, $bare))];
+        }
+
+        return array_values(array_unique($own));
     }
 
     /** هل يُعرَض هذا الجوابُ المحفوظُ لصاحبه **الآن**؟ — كلُّ مصدرٍ يجتاز الحارسَ من جديد */

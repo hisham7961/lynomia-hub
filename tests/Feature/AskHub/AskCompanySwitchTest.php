@@ -5,9 +5,11 @@ namespace Tests\Feature\AskHub;
 use App\Contracts\AskGenerator;
 use App\Models\AskThread;
 use App\Models\AskTurn;
+use App\Models\Client;
 use App\Models\Incident;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Ai\Ask\AskMemory;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
@@ -113,6 +115,9 @@ class AskCompanySwitchTest extends AskReadyCase
         $b = $this->project($this->beta->id);
         $under = Incident::create(['title' => 'عطل', 'project_id' => $b]);
         $loose = Task::create(['title' => 'بلا شركة']);
+        $onProject = Task::create(['title' => 'لم تُكتب شركتُها', 'project_id' => $b]);
+        $ofClient = Ticket::create(['subject' => 'لم تُكتب شركتُها', 'client_id' => Client::create(['name' => 'عميل', 'company_id' => $this->alpha->id])->id]);
+        $this->assertSame([null, null], [$onProject->fresh()->company_id, $ofClient->fresh()->company_id]);
         $save = function (User $u, array $source): ?array {
             $t = AskMemory::record($u, null, 'سؤال', ['ok' => true, 'answer' => 'جواب', 'sources' => [$source]]);
 
@@ -126,6 +131,10 @@ class AskCompanySwitchTest extends AskReadyCase
         $this->assertSame([$this->beta->id], $save($this->both, ['tool' => 'hub_sales_change', 'module' => 'sales', 'seen' => ['companies' => [$this->beta->id]]]));
         $this->assertSame([$this->alpha->id], $save($this->both, ['tool' => 'hub_list', 'module' => 'companies', 'ids' => [$this->alpha->id]]));
         $this->assertSame([], $save($this->both, ['tool' => 'hub_list', 'module' => 'tasks', 'ids' => [$loose->id]]), 'سجلٌّ بلا شركةٍ ليس لأحدها');
+        $this->assertSame([$this->beta->id], $save($this->both, ['tool' => 'hub_list', 'module' => 'tasks', 'ids' => [$loose->id, $onProject->id]]), 'ومشروعُه لشركةٍ فهو عنها');
+        $this->assertSame([$this->alpha->id], $save($this->both, ['tool' => 'hub_list', 'module' => 'tickets', 'ids' => [$ofClient->id]]));
+        $written = Task::create(['title' => 'كُتبت شركتُها', 'company_id' => $this->alpha->id, 'project_id' => $b]);
+        $this->assertSame([$this->alpha->id], $save($this->both, ['tool' => 'hub_list', 'module' => 'tasks', 'ids' => [$written->id]]), 'والمكتوبةُ تُصدَّق');
         $this->assertSame([], $save($this->both, ['tool' => 'hub_modules', 'module' => null]));
         $this->assertSame([], $save($this->both, ['tool' => 'hub_count', 'module' => 'restores']), 'وحدةٌ ليست بيانَ شركة');
         $this->assertSame($all, $save($this->both, ['tool' => 'hub_count', 'module' => 'projects']), 'عدٌّ بلا سجلّات: عن كلِّ نطاقه');
