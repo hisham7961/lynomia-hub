@@ -220,8 +220,9 @@ final class PlanDesk
                 return $v;
             }
             self::refuse($seen !== null && ! hash_equals(PlanPrint::of($v), $seen), 'تغيّرت النسخةُ بعد أن فتحتها. اقرأها كما هي الآن ثم اعتمدها.');
-            $other = PlanVersion::query()->where('state', 'in_force')->where('plan_id', '!=', $p->id)->whereDate('starts_on', '<=', $v->ends_on->toDateString())->whereDate('ends_on', '>=', $v->starts_on->toDateString())
-                ->whereIn('plan_id', Plan::query()->where('company_id', $p->company_id)->where('state', 'in_force')->select('id'))->lockForUpdate()->exists();
+            // بقفلٍ في الخطوتين: القراءةُ المقفلة ترى ما ثُبِّت الآن، والاستعلامُ المتداخل بلا قفلٍ يقرأ لقطةً قد تسبقه
+            $running = Plan::query()->where('company_id', $p->company_id)->where('state', 'in_force')->where('id', '!=', $p->id)->orderBy('id')->lockForUpdate()->pluck('id');
+            $other = PlanVersion::query()->whereIn('plan_id', $running)->where('state', 'in_force')->whereDate('starts_on', '<=', $v->ends_on->toDateString())->whereDate('ends_on', '>=', $v->starts_on->toDateString())->lockForUpdate()->exists();
             self::refuse($other, 'للشركة خطةٌ نافذة في هذه المدة. أنهِها أو غيّر المدة.');
             self::inForce($p)?->update(['state' => 'replaced']);
             $v->update(['state' => 'in_force'] + $said);
