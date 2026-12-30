@@ -3,7 +3,9 @@
 namespace Tests\Feature\Review15;
 
 use App\Models\AiProvider;
+use App\Models\Approval;
 use App\Models\Employee;
+use App\Models\RecurringDoc;
 use App\Models\Ticket;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskPipeline;
@@ -76,5 +78,19 @@ class CeilingAskTest extends AskReadyCase
         $r = $this->ask('كم إجازة مرضية لسامر الخطيب؟', ['name' => 'hub_count', 'args' => ['module' => 'leaves', 'filters' => [
             ['field' => 'empId', 'op' => 'eq', 'value' => $emp->id], ['field' => 'type', 'op' => 'eq', 'value' => 'مرضية']]]], 'إجازتان: 2 [#1].');
         $this->assertSame([false, AskFailures::ABOVE_CEILING], [$r['ok'], $r['failure']], (string) $r['answer']);
+    }
+
+    /** «رواتب وأتعاب» و«إجازة» خياران في قوائم Hub نفسِه، وشاشةُ الدرجات تقول إن الراتب والإجازة «مقيد» */
+    public function test_راتبُ_موظفٍ_وإجازتُه_يبلغان_مزوّداً_سقفُه_سري_من_المصروف_المتكرر_والموافقات(): void
+    {
+        RecurringDoc::create(['name' => 'راتب سامر الخطيب', 'kind' => 'مصروف', 'cat' => 'رواتب وأتعاب', 'amount' => 2375, 'currency' => 'KWD', 'cycle' => 'شهري', 'next' => '2027-01-25', 'status' => 'مفعّل', 'company_id' => $this->alpha->id]);
+        Approval::create(['title' => 'إجازة سامر الخطيب', 'type' => 'إجازة', 'status' => 'معلّق', 'reason' => 'عملية في القلب']);
+
+        $left = [];
+        foreach (['recur' => '2375', 'approvals' => 'عملية في القلب'] as $module => $what) {
+            $r = $this->ask('ماذا عندنا؟', ['name' => 'hub_list', 'args' => ['module' => $module]]);
+            $left[$module] = [$this->left($what), $r['failure']];
+        }
+        $this->assertSame(['recur' => [false, AskFailures::ABOVE_CEILING], 'approvals' => [false, AskFailures::ABOVE_CEILING]], $left);
     }
 }
