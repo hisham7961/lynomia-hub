@@ -3,6 +3,7 @@
 namespace App\Support\Platform\Approvals;
 
 use App\Casts\EncryptedOrPlain;
+use App\Models\Approval;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
@@ -14,6 +15,8 @@ final class HeldSecrets
 {
     /** بهذا يبدأ كلُّ ما يشفّره Laravel: `{"iv":` */
     private const SEALED = 'eyJpdiI6';
+
+    private const DIGESTS = ['payload_digest', 'decided_digest'];
 
     /** ما يُحفظ في طلبٍ يُقدَّم الآن. ويُشفَّر كلُّ ما كُتب، ولو أشبه المشفَّر: من لصق نصّاً معمّى لا يُفكّ له */
     public static function seal(string $module, array $payload): array
@@ -38,17 +41,41 @@ final class HeldSecrets
         return $payload;
     }
 
+    /**
+     * ما يُكتب في صفِّ طلبٍ أُعيد تشفيرُ سرِّه ولم يتغيّر ما كُتب فيه. وبصمتُه معه: هي بصمةُ ما في الصفّ بحروفه، فلو بقيت
+     * لقيل للمعتمِد «تغيّر محتوى هذا الطلب بعد تقديمه».
+     *
+     * @param array<string, mixed> $row صفُّ الطلب كما هو، بأعمدة `columns`
+     * @return array<string, string>
+     */
+    public static function rewritten(array $row, string $payload): array
+    {
+        [$was, $is] = [(new Approval)->newFromBuilder($row), (new Approval)->newFromBuilder(['payload' => $payload] + $row)];
+        $set = ['payload' => $payload];
+        foreach (self::DIGESTS as $digest) {
+            if (is_string($row[$digest] ?? null) && hash_equals($row[$digest], ApprovalContent::digest($was))) $set[$digest] = ApprovalContent::digest($is);
+        }
+
+        return $set;
+    }
+
+    /** ما يلزم من الصفّ لذلك. @return list<string> */
+    public static function columns(): array
+    {
+        return ['id', ...ApprovalContent::COLUMNS, ...array_filter(self::DIGESTS, fn (string $c) => hub_has_col('approvals', $c))];
+    }
+
     /** طلباتٌ قُدّمت قبل التشفير، ونسخُها المحفوظة. وقيدُ التدقيق مختومٌ لا يُمسّ. @return int كم طلباً */
     public static function sealKept(bool $write = true): int
     {
         $n = 0;
-        DB::table('approvals')->whereIn('mod', self::modules())->whereNotNull('payload')->select(['id', 'mod', 'payload'])
+        DB::table('approvals')->whereIn('mod', self::modules())->whereNotNull('payload')->select(self::columns())
             ->chunkById(200, function ($rows) use (&$n, $write) {
                 foreach ($rows as $row) {
                     $sealed = self::sealedText((string) $row->mod, (string) $row->payload);
                     if ($sealed === null) continue;
                     $n++;
-                    if ($write) DB::table('approvals')->where('id', $row->id)->update(['payload' => $sealed]);
+                    if ($write) DB::table('approvals')->where('id', $row->id)->update(self::rewritten((array) $row, $sealed));
                 }
             });
         if (! $write) return $n;
@@ -109,8 +136,8 @@ final class HeldSecrets
         return array_filter(array_intersect_key($payload, array_flip(self::keys($module))), fn ($value) => is_string($value) && $value !== '');
     }
 
-    /** @return list<string> */
-    private static function keys(string $module): array
+    /** @return list<string> مفاتيحُ حقول السرّ في الوحدة */
+    public static function keys(string $module): array
     {
         return array_column(array_filter((array) (hub_mod($module)['fields'] ?? []), fn (array $f) => $f['type'] === 'sec'), 'key');
     }

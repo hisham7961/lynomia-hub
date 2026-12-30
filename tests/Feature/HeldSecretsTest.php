@@ -8,6 +8,7 @@ use App\Models\PhoneNumber;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VaultSecret;
+use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\ApprovalService;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,7 @@ class HeldSecretsTest extends TestCase
         $secret = $this->secret('كلمة قديمة 1');
         $ap = $this->asBefore($this->ask($secret, 'NEW-VALUE-7788'), 'NEW-VALUE-7788');
         $cut = $this->asBefore($this->ask($other = $this->secret('سر آخر', 'حساب البريد'), 'MAIL-VALUE-9911'), 'MAIL-VALUE-9911', cut: true);
+        DB::table('approvals')->where('id', $cut->id)->update(['payload_digest' => ApprovalContent::digest($cut)]);   // وبُصمته بنصِّه
         $this->assertSame(['approvals.payload', 'audits.after', 'record_versions.snapshot'], $this->foundAt('NEW-VALUE-7788'));
 
         $this->artisan('hub:encrypt-vault', ['--dry' => true])->expectsOutputToContain('طلبات موافقة فيها سرٌّ بنصّه: 2')->assertExitCode(0);

@@ -20,7 +20,7 @@ class HubRekey extends Command
 
     protected $description = 'ما حُفظ معمّى بمفتاح تطبيق سابق. بلا خيار يعدّ ولا يغيّر';
 
-    private const PLACES = ['settings' => 'الإعدادات السرية', 'record_versions' => 'أسرار في نسخ السجلات', 'files' => 'ملفات مختومة'];
+    private const PLACES = ['settings' => 'الإعدادات السرية', 'approvals' => 'أسرار تنتظر الموافقة', 'record_versions' => 'أسرار في نسخ السجلات', 'files' => 'ملفات مختومة'];
 
     public function handle(KeyRotation $stored): int
     {
