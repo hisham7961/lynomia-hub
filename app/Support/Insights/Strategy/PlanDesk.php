@@ -78,6 +78,14 @@ final class PlanDesk
         return $q->firstOrFail();
     }
 
+    /** نسخةٌ برقمها وأجزائها كلِّها، أيّاً كان حالُها */
+    public static function version(Plan $p, int $number): ?PlanVersion
+    {
+        $v = $p->versions()->where('version', $number)->latest('version')->first();
+
+        return $v?->setRelation('plan', $p)->load(array_keys(self::PARTS));
+    }
+
     public static function inForce(Plan $p): ?PlanVersion
     {
         return $p->versions()->where('state', 'in_force')->latest('version')->first();

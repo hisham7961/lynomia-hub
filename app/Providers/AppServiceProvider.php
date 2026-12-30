@@ -89,6 +89,9 @@ class AppServiceProvider extends ServiceProvider
         } catch (\Throwable $e) {
         }
 
+        // «قبل اليوم» لا «قبل today» في رسائل التحقّق كلِّها
+        \App\Support\Platform\DateWords::register();
+
         // بريد SMTP من حقول مركز المراسلة — تغلب .env إن مُلئت، محصّنة مثلها
         \App\Support\Platform\MailSettings::apply();
 

@@ -42,6 +42,23 @@ final class PlanPage
         return ['said' => array_combine(array_keys($was), array_map(PlanView::sentence(...), $sets)), 'version' => $v, 'lines' => $lines, 'sentence' => PlanView::sentence($lines), 'counts' => PlanView::counts($lines), 'gone' => PlanStanding::gone($v->starts_on, $v->ends_on, today()), 'as_of' => today()->toDateString()];
     }
 
+    /**
+     * النسخُ الأحدثُ أولاً، وما يُفتح منها وما له فرقٌ عمّا قبله.
+     *
+     * @return list<array{version: int, state: string, state_label: string, from: string, to: string, base_version: ?int, because: ?string, decided_on: ?string, cancelled_why: ?string, can_open: bool, has_difference: bool}>
+     */
+    public static function versions(Plan $p): array
+    {
+        return $p->versions()->get()->reverse()->map(fn (PlanVersion $v) => self::cover($v) + ['can_open' => $v->state !== 'draft', 'has_difference' => $v->base_version !== null && $v->state !== 'cancelled'])->values()->all();
+    }
+
+    /** غلافُ نسخة: حالُها ومدتُها ولماذا كُتبت، ومتى اعتُمدت أو لماذا أُلغيت @return array<string, mixed> */
+    public static function cover(PlanVersion $v): array
+    {
+        return ['version' => $v->version, 'state' => $v->state, 'state_label' => self::VERSION[$v->state], 'from' => $v->starts_on->toDateString(), 'to' => $v->ends_on->toDateString(), 'base_version' => $v->base_version, 'because' => $v->because,
+            'decided_on' => in_array($v->state, ['in_force', 'replaced'], true) ? $v->decided_at?->toDateString() : null, 'cancelled_why' => $v->state === 'cancelled' ? $v->decided_note : null];
+    }
+
     /** متى تُراجَع؟ @return array{on: ?string, late: bool} */
     public static function due(Plan $p, ?PlanReview $last): array
     {

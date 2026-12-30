@@ -79,10 +79,12 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/workforce/{deployment}', [Workforce::class, 'employee'])->name('mobile.ops.workforce.show');
     Route::post('ops/workforce/{deployment}/tasks', [Workforce::class, 'give'])->name('mobile.ops.workforce.give');
     Route::post('ops/workforce/{deployment}/terms/{version}', [Workforce::class, 'terms'])->name('mobile.ops.workforce.terms');
-    // الخطةُ الاستراتيجية: أين نحن منها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
+    // الخطةُ الاستراتيجية: أين نحن منها ونسخُها وفروقُها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
     Route::get('ops/plans', [Strategy::class, 'plans'])->name('mobile.ops.plans.index');
     Route::get('ops/plans/{id}', [Strategy::class, 'plan'])->name('mobile.ops.plans.show');
     Route::get('ops/plans/{id}/reviews/{rid}', [Strategy::class, 'review'])->name('mobile.ops.plans.review');
+    Route::get('ops/plans/{id}/versions/{version}', [Strategy::class, 'version'])->name('mobile.ops.plans.version');
+    Route::get('ops/plans/{id}/difference', [Strategy::class, 'difference'])->name('mobile.ops.plans.difference');
     Route::post('ops/plans/{id}/reviews', [Strategy::class, 'take'])->name('mobile.ops.plans.take');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');

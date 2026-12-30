@@ -7,6 +7,8 @@ use App\Models\Strategy\Plan;
 use App\Models\Strategy\PlanReview;
 use App\Models\User;
 use App\Support\Insights\Strategy\PlanAccess;
+use App\Support\Insights\Strategy\PlanDesk;
+use App\Support\Insights\Strategy\PlanDifference;
 use App\Support\Insights\Strategy\PlanPage;
 use App\Support\Insights\Strategy\PlanReviewing;
 use App\Support\Insights\Strategy\PlanStanding;
@@ -14,7 +16,7 @@ use App\Support\Platform\Api;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** الخطةُ على الجوال: قراءةُ أين نحن منها ومراجعاتها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب */
+/** الخطةُ على الجوال: قراءةُ أين نحن منها ومراجعاتها ونسخها وفروقها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب */
 class MobileStrategyController extends MobileWorkflowController
 {
     private function deny(Request $r): ?Response
@@ -62,7 +64,37 @@ class MobileStrategyController extends MobileWorkflowController
         $d = PlanPage::decision($u, $one);
 
         return $this->ok(['id' => (string) $one->id, 'plan_id' => (string) $one->plan_id, 'day' => $one->on_day->toDateString(), 'sentence' => $x['sentence'], 'note' => $one->note, 'next_on' => $one->next_on?->toDateString(),
-            'lines' => self::lines($x['lines']), 'decision' => $d === null ? null : array_diff_key($d, ['url' => 1])]);
+            'lines' => self::lines($x['lines']), 'decision' => $d === null ? null : array_diff_key($d, ['url' => 1]), 'decision_hidden' => $d === null && $one->decision_id !== null]);
+    }
+
+    /** `GET ops/plans/{id}/versions/{version}` — نسخةٌ كاملةً كما كُتبت، بحجب شاشتها */
+    public function version(Request $r, string $id, string $version): Response
+    {
+        if ($deny = $this->deny($r)) return $deny;
+        /** @var User $u */
+        $u = $r->user();
+        $p = $this->found($u, $id);
+        $v = $p === null ? null : PlanDesk::version($p, (int) $version);
+        if ($p === null || $v === null) return $this->missing();
+        $parts = PlanDifference::whole($u, $v);
+
+        return $this->ok(['plan_id' => (string) $p->id, 'name' => $p->name] + PlanPage::cover($v) + ['owner' => $v->owner?->name, 'aim' => $v->aim, 'trade_off' => $v->trade_off,
+            'parts' => array_map(fn (string $title, array $items) => ['title' => $title, 'items' => $items], array_keys($parts), $parts), 'analysis' => self::points(PlanPage::analysis($u, $v))]);
+    }
+
+    /** `GET ops/plans/{id}/difference?to=&from=` — الأحدثُ وما بُنيت عليه ما لم تُسمَّيا */
+    public function difference(Request $r, string $id): Response
+    {
+        if ($deny = $this->deny($r)) return $deny;
+        /** @var User $u */
+        $u = $r->user();
+        $p = $this->found($u, $id);
+        $of = $p === null ? null : PlanDifference::pair($p, $r->has('to') ? $r->integer('to') : null, $r->has('from') ? $r->integer('from') : null);
+        if ($p === null || $of === null) return $this->missing();
+        $d = PlanDifference::between($u, $of['from'], $of['to']);
+
+        return $this->ok(['plan_id' => (string) $p->id, 'name' => $p->name, 'from' => PlanPage::cover($of['from']), 'to' => PlanPage::cover($of['to']), 'because' => $of['to']->because, 'trade_off' => $of['to']->trade_off, 'eased' => $d['eased'],
+            'rows' => array_map(fn (array $x) => ['part' => $x['part'], 'how' => $x['how'], 'how_label' => PlanDifference::HOW[$x['how']], 'name' => $x['name'], 'fields' => $x['fields']], $d['rows'])]);
     }
 
     /** `POST ops/plans/{id}/reviews` — والإعادةُ على شبكةٍ ضعيفةٍ تعيد الجوابَ نفسَه */
@@ -76,7 +108,7 @@ class MobileStrategyController extends MobileWorkflowController
         if (! PlanAccess::mayWrite($u, (string) $p->company_id)) return Api::error(Api::FORBIDDEN, 403, 'المراجعةُ لمن يعدّل الأهداف في هذه الشركة');
 
         return $this->idempotent($r, function () use ($r, $u, $p): Response {
-            $in = $r->validate(StrategyController::REVIEW);
+            $in = $r->validate(StrategyController::REVIEW, StrategyController::WORDS, StrategyController::NAMES);
             $one = PlanReviewing::take($u, $p, $in['why'] ?? [], $in['note'] ?? null, $in['next_on'] ?? null);
 
             return $this->ok(['review_id' => (string) $one->id] + $this->whole($u, $p), 201);
@@ -92,18 +124,24 @@ class MobileStrategyController extends MobileWorkflowController
     /** @return array<string, mixed> */
     private function whole(User $u, Plan $p): array
     {
-        $now = PlanPage::now($u, $p);
-        $a = PlanPage::analysis($u, $now['version']);
-        $points = [];
-        foreach ($a['groups'] as $kind => $places) foreach ($places as $place => $items) foreach ($items as $x) {
-            $points[] = ['key' => $x['key'], 'kind' => $kind, 'place' => $place, 'place_label' => \App\Support\Insights\Strategy\PlanDesk::PLACES[$kind][$place], 'text' => $x['text'], 'standing' => $x['label'], 'proven' => $x['proven']];
-        }
         $reviews = $p->reviews()->limit(12)->get();
+        $now = PlanPage::now($u, $p, $reviews);
         $may = PlanAccess::mayWrite($u, (string) $p->company_id) && $p->state === 'in_force' && ! $reviews->get(0)?->on_day->isToday();
 
-        return self::head($u, $p, PlanAccess::companies($u), $now) + ['aim' => $now['version']->aim, 'owner' => $now['version']->owner?->name, 'lines' => self::lines($now['lines']), 'analysis' => $points,
+        return self::head($u, $p, PlanAccess::companies($u), $now) + ['aim' => $now['version']->aim, 'owner' => $now['version']->owner?->name, 'lines' => self::lines($now['lines']), 'analysis' => self::points(PlanPage::analysis($u, $now['version'])),
             'review' => ['may' => $may, 'asks' => $may ? array_map(fn ($k, $n) => ['key' => (string) $k, 'label' => $n], array_keys($q = PlanReviewing::asks($now['lines'])), $q) : [], 'due_on' => ($due = PlanPage::due($p, $reviews->get(0)))['on'], 'late' => $due['late']],
-            'reviews' => $reviews->map(fn (PlanReview $x) => ['id' => (string) $x->id, 'day' => $x->on_day->toDateString()])->all()];
+            'reviews' => $reviews->map(fn (PlanReview $x) => ['id' => (string) $x->id, 'day' => $x->on_day->toDateString(), 'sentence' => $now['said'][(string) $x->id] ?? null])->all(), 'versions' => PlanPage::versions($p)];
+    }
+
+    /** @param array<string, mixed> $analysis @return list<array<string, mixed>> */
+    private static function points(array $analysis): array
+    {
+        $out = [];
+        foreach ($analysis['groups'] as $kind => $places) foreach ($places as $place => $items) foreach ($items as $x) {
+            $out[] = ['key' => $x['key'], 'kind' => $kind, 'place' => $place, 'place_label' => PlanDesk::PLACES[$kind][$place], 'text' => $x['text'], 'standing' => $x['label'], 'proven' => $x['proven']];
+        }
+
+        return $out;
     }
 
     /** @param array<string, string> $companies @param array<string, mixed>|null $now @return array<string, mixed> */
@@ -112,7 +150,7 @@ class MobileStrategyController extends MobileWorkflowController
         $now ??= PlanPage::now($u, $p);
         $v = $now['version'];
 
-        return ['id' => (string) $p->id, 'name' => $p->name, 'company_id' => (string) $p->company_id, 'company' => $companies[$p->company_id] ?? null, 'state' => $p->state, 'state_label' => PlanPage::PLAN[$p->state],
+        return ['id' => (string) $p->id, 'name' => $p->name, 'company_id' => (string) $p->company_id, 'company' => $companies[$p->company_id] ?? null, 'state' => $p->state, 'state_label' => PlanPage::PLAN[$p->state], 'ended_why' => $p->state === 'ended' ? $p->ended_why : null,
             'version' => $v->version, 'version_state' => $v->state, 'from' => $v->starts_on->toDateString(), 'to' => $v->ends_on->toDateString(), 'gone_pct' => $now['gone'], 'sentence' => $now['sentence'],
             'counts' => array_map(fn ($k, $n) => ['key' => (string) $k, 'label' => PlanStanding::STATES[$k], 'count' => $n], array_keys($now['counts']), $now['counts']), 'as_of' => $now['as_of']];
     }

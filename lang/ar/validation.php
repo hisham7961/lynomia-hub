@@ -35,7 +35,7 @@ return [
     'current_password'     => 'كلمة المرور غير صحيحة.',
     'date'                 => ':attribute ليس تاريخاً صحيحاً.',
     'date_equals'          => ':attribute يجب أن يكون تاريخاً مساوياً لـ:date.',
-    'date_format'          => ':attribute لا يطابق الصيغة :format.',
+    'date_format'          => ':attribute يُكتب هكذا: :format.',
     'decimal'              => ':attribute يجب أن يحوي :decimal منزلة عشرية.',
     'declined'             => 'يجب رفض :attribute.',
     'declined_if'          => 'يجب رفض :attribute عندما يكون :other هو :value.',
