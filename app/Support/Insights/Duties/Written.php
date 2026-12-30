@@ -3,6 +3,7 @@
 namespace App\Support\Insights\Duties;
 
 use App\Models\Policy;
+use App\Models\PolicyAck;
 use App\Models\User;
 use App\Models\WrittenVersion;
 use App\Support\Platform\CompanyFeatures;
@@ -15,7 +16,10 @@ use Illuminate\Validation\ValidationException;
  *
  * **نسخُ إجراء العمل وخطّة الاستمرارية** فوق سجلّ «السياسات»: مسودةٌ ⇒ بانتظار الاعتماد ⇒ نافذة ⇒ حلّت محلَّها نسخة.
  * من كتب حرفاً في النسخة لا يعتمدها، إلا المالكَ باستثناءٍ مسجَّل. والاعتمادُ يكتب نصَّ السياسة ورقمَها، فيعمل إقرارُ
- * القراءة القائم (`hub_ack_reset`) كما هو. وتعديلُ النصّ أو السريان من نموذج السياسة يُردّ (`guard`).
+ * القراءة القائم (`hub_ack_reset`) كما هو، والرقمُ لم يُستعمل من قبل فلا يصير إقرارٌ على نصٍّ قديم إقراراً على الجديد.
+ *
+ * وتعديلُ النصّ أو الرقم أو السريان من أيّ بابٍ آخر يُردّ (`guard`، من `Policy::save`)، ولو كانت «سارية» قبل التفعيل بلا
+ * نسخةٍ معتمدة: تُعرض «لم تُعتمد بشخصين بعد» حتى تُكتب لها نسخة.
  */
 final class Written
 {
@@ -31,6 +35,12 @@ final class Written
     public const AUDIT_ACTION = 'نسخة مكتوبة';
 
     private const IN_FORCE = 'سارية';
+
+    /** ما كُتب «سارية» ولا نسخةَ معتمدةً وراءه */
+    public const CLAIMED = 'لم تُعتمد بشخصين بعد';
+
+    /** ما لا يكتبه إلا الاعتماد */
+    private const FIXED = ['body', 'ver', 'eff_date', 'cat', 'company_id'];
 
     /** الاعتمادُ وحدَه يكتب النصَّ والسريان */
     private static bool $approving = false;
@@ -49,14 +59,51 @@ final class Written
     /** من بابِ الحفظ العامّ: النصُّ والرقمُ والسريانُ لا تتغيّر إلا باعتماد نسخة */
     public static function guard(Policy $p): void
     {
-        if (self::$approving || ! self::governed($p)) return;
+        if (self::$approving || ! $p->isDirty([...self::FIXED, 'status']) || ! self::governed($p)) return;
+        $no = fn (string $k, string $says) => throw ValidationException::withMessages([$k => $says]);
         $has = $p->exists && self::versions($p)->isNotEmpty();
-        if ($has && $p->isDirty(['body', 'ver', 'cat', 'company_id'])) {
-            throw ValidationException::withMessages([array_key_first(array_intersect_key(['body' => 1, 'ver' => 1, 'cat' => 1, 'company_id' => 1], $p->getDirty())) => 'لهذا السجلّ نسخٌ معتمَدة. اكتب نسخةً جديدةً من صفحته ليعتمدها شخصٌ آخر.']);
-        }
-        if ($p->isDirty('status') && (string) $p->status === self::IN_FORCE && ! ($has && self::inForce($p) !== null)) {
-            throw ValidationException::withMessages(['status' => '«' . $p->cat . '» يسري باعتماد نسخةٍ من شخصٍ غير كاتبها، من صفحة السجلّ.']);
-        }
+        $was = $p->exists && (string) $p->getOriginal('status') === self::IN_FORCE;
+        $touched = array_values(array_intersect(self::FIXED, array_keys($p->getDirty())));
+        if ($has && $touched !== []) $no($touched[0], 'لهذا السجلّ نسخٌ معتمَدة. اكتب نسخةً جديدةً من صفحته ليعتمدها شخصٌ آخر.');
+        if ($was && $touched !== []) $no($touched[0], '«' . $p->cat . '» مكتوبٌ «سارية». نصُّه ورقمُه يتغيّران بنسخةٍ جديدةٍ من صفحته يعتمدها شخصٌ آخر.');
+        if (! $p->isDirty('status')) return;
+        $live = $has && self::inForce($p) !== null;
+        if ((string) $p->status === self::IN_FORCE && ! $live) $no('status', '«' . $p->cat . '» يسري باعتماد نسخةٍ من شخصٍ غير كاتبها، من صفحة السجلّ.');
+        if ($was && $live && ! self::mayStop(auth()->user())) $no('status', 'إيقافُ ما اعتُمد لمن يملك صلاحيةَ الاعتماد.');
+    }
+
+    /** من لا يعتمد لا يحذف المعتمد */
+    public static function guardDelete(Policy $p): void
+    {
+        if (auth()->user() === null || ! self::governed($p) || self::inForce($p) === null || self::mayStop(auth()->user())) return;
+
+        throw ValidationException::withMessages(['status' => 'له نسخةٌ معتمدةٌ نافذة. يحذفه من يملك صلاحيةَ الاعتماد.']);
+    }
+
+    private static function mayStop(?User $u): bool
+    {
+        return $u !== null && (hub_can($u, 'policies', 'approve') || hub_approver($u));
+    }
+
+    /** مكتوبةٌ «سارية» بلا نسخةٍ معتمدة، من هذه السجلّات @param iterable<Policy> $rows @return array<string, true> */
+    public static function claimed(iterable $rows): array
+    {
+        $ids = [];
+        foreach ($rows as $p) if ((string) $p->status === self::IN_FORCE && self::governed($p)) $ids[(string) $p->getKey()] = true;
+
+        return $ids === [] ? [] : array_diff_key($ids, array_flip(WrittenVersion::where('module', Policy::MODULE)->whereIn('record_id', array_keys($ids))->where('state', 'in_force')->pluck('record_id')->map('strval')->all()));
+    }
+
+    /** رقمٌ لم يحمله نصٌّ سابق: لا نسخةٌ هنا، ولا ما كُتب في السجلّ، ولا ما أقرّ به أحد @param \Illuminate\Support\Collection<int, WrittenVersion> $all */
+    private static function nextNumber(Policy $p, $all): int
+    {
+        $used = PolicyAck::withTrashed()->where(fn ($q) => $q->where('record_id', $p->getKey())->orWhere('policy_id', $p->getKey()))->whereNotNull('ver')->distinct()->pluck('ver')->map('strval')->all();
+        // رقمُ سجلٍّ لم يُكتب له نصٌّ ولم يسرِ لم يقرأه أحد
+        if (filled($p->ver) && (filled($p->body) || (string) $p->status === self::IN_FORCE)) $used[] = (string) $p->ver;
+        $top = (int) $all->max('number');
+        foreach ($used as $v) if (preg_match('/\d+/', $v, $m) === 1 && strlen($m[0]) <= 3) $top = max($top, (int) $m[0]);
+
+        return $top + 1;
     }
 
     /** @return \Illuminate\Support\Collection<int, WrittenVersion> الأحدثُ أوّلاً */
@@ -114,7 +161,7 @@ final class Written
                 $open->update($row + ['writers' => array_values(array_unique([...(array) $open->writers, (string) $u->id])), 'sent_by' => null, 'sent_at' => null]);
             } else {
                 $open = WrittenVersion::create($row + ['module' => Policy::MODULE, 'record_id' => (string) $p->getKey(), 'company_id' => $p->company_id,
-                    'number' => 1 + (int) $all->max('number'), 'writers' => [(string) $u->id]]);
+                    'number' => self::nextNumber($p->refresh(), $all), 'writers' => [(string) $u->id]]);
             }
             self::audit($p, 'كتابة', $open);
 

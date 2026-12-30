@@ -171,6 +171,7 @@ class AttachmentService
         abort_if($a->av_status === 'infected', 423, 'حُجب هذا الملف — وُسم مصاباً بفحص الفيروسات');
 
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
+        if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
 
         $a->increment('downloads');
@@ -218,6 +219,7 @@ class AttachmentService
         abort_unless(in_array($a->mime, self::INLINE_MIMES, true), 415, 'هذا النوع يُنزَّل ولا يُعاين');
 
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
+        if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
 
         DB::table('download_log')->insert([

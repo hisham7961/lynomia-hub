@@ -24,7 +24,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * **مسودةُ التزاماتٍ من عقدٍ مرفوع.** النموذجُ يقتبس والخادمُ يتحقّق: بندٌ لا يوجد مقطعُه حرفيّاً في نصّ الملفّ يُسقط، وتاريخٌ
- * ليس مكتوباً في المقطع يُمحى. والمسودةُ اقتراحٌ واحدٌ للعقد في الطابور القائم، ولا يُنشأ منها سجلٌّ حتى يختار إنسانٌ بنودَه.
+ * ليس مكتوباً تاريخاً في المقطع يُمحى، وكذلك تكرارٌ لم يقله. وما يُقرأ تاريخين (`05/03/2027`) يُقال، ويكتبه إنسان
+ * (`unsure`). والمسودةُ اقتراحٌ واحدٌ للعقد في الطابور القائم، ولا يُنشأ منها سجلٌّ حتى يختار إنسانٌ بنودَه.
  */
 class ContractDuties implements ActionProposal
 {
@@ -39,8 +40,9 @@ class ContractDuties implements ActionProposal
         . 'أعِد {"items":[{"title":"","quote":"","due":null,"every_months":null}]}. title جملةٌ قصيرةٌ بالعربية. quote مقطعٌ منسوخٌ حرفيّاً من النصّ يُثبت الالتزام، من عشرين حرفاً إلى أربعمئة. '
         . 'due بصيغة YYYY-MM-DD فقط إن كان اليومُ والشهرُ والسنةُ مكتوبةً في المقطع نفسِه، وإلا null. every_months رقمٌ فقط إن قال المقطعُ إنّه يتكرّر، وإلا null. إن لم تجد شيئاً فأعِد قائمةً فارغة.';
 
-    private const MONTHS = [1 => 'يناير|كانون الثاني|january', 2 => 'فبراير|شباط|february', 3 => 'مارس|آذار|march', 4 => 'أبريل|ابريل|إبريل|نيسان|april', 5 => 'مايو|أيار|may', 6 => 'يونيو|يونيه|حزيران|june',
-        7 => 'يوليو|يوليه|تموز|july', 8 => 'أغسطس|اغسطس|آب|august', 9 => 'سبتمبر|أيلول|september', 10 => 'أكتوبر|اكتوبر|تشرين الأول|october', 11 => 'نوفمبر|تشرين الثاني|november', 12 => 'ديسمبر|كانون الأول|december'];
+    /** بلا تشكيلٍ ولا همزات (`plainly`) */
+    private const MONTHS = [1 => 'يناير|كانون الثاني|january|jan', 2 => 'فبراير|شباط|february|feb', 3 => 'مارس|اذار|march|mar', 4 => 'ابريل|نيسان|april|apr', 5 => 'مايو|ايار|may', 6 => 'يونيو|يونيه|حزيران|june|jun',
+        7 => 'يوليو|يوليه|تموز|july|jul', 8 => 'اغسطس|اب|august|aug', 9 => 'سبتمبر|ايلول|september|sept|sep', 10 => 'اكتوبر|تشرين الاول|october|oct', 11 => 'نوفمبر|تشرين الثاني|november|nov', 12 => 'ديسمبر|كانون الاول|december|dec'];
 
     /** يملك أن يطلب المسودة: يرى العقدَ، ويضيف التزاماتٍ، والمساعدُ متاحٌ له */
     public static function may(?User $u, Contract $c): bool
@@ -90,7 +92,7 @@ class ContractDuties implements ActionProposal
      * ما ثبت مقطعُه وحدَه. البصمةُ والتاريخُ من الخادم لا من النموذج.
      *
      * @param  array<int|string, mixed>  $items
-     * @return list<array{title: string, quote: string, due: ?string, every_months: ?int}>
+     * @return list<array{title: string, quote: string, due: ?string, unsure: ?string, every_months: ?int}>
      */
     public static function proven(array $items, string $text): array
     {
@@ -100,26 +102,74 @@ class ContractDuties implements ActionProposal
             $quote = trim((string) preg_replace('/\s+/u', ' ', $i['quote']));
             $title = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $i['title'])), 0, 200);
             if ($title === '' || mb_strlen($quote) < 20 || mb_strlen($quote) > 600 || ! FollowUp::quoted($quote, $text) || isset($out[sha1($quote)])) continue;
-            $every = is_numeric($i['every_months'] ?? null) && (int) $i['every_months'] >= 1 && (int) $i['every_months'] <= 120 ? (int) $i['every_months'] : null;
-            $out[sha1($quote)] = ['title' => $title, 'quote' => $quote, 'due' => self::written($i['due'] ?? null, $quote), 'every_months' => $every];
+            $every = is_numeric($i['every_months'] ?? null) ? (int) $i['every_months'] : 0;
+            [$due, $unsure] = self::written($i['due'] ?? null, $quote);
+            $out[sha1($quote)] = ['title' => $title, 'quote' => $quote, 'due' => $due, 'unsure' => $unsure, 'every_months' => $every >= 1 && $every <= 120 && self::repeats($quote, $every) ? $every : null];
             if (count($out) === self::MAX_ITEMS) break;
         }
 
         return array_values($out);
     }
 
-    /** التاريخُ إن كان يومُه وشهرُه وسنتُه في المقطع نفسِه */
-    private static function written(mixed $due, string $quote): ?string
+    /**
+     * التاريخُ إن كان مكتوباً تاريخاً في المقطع: يومٌ يليه شهرُه وسنتُه. لا أرقامٌ متفرّقة ولا شهرٌ داخل كلمة.
+     * والمكتوبُ بأرقامه يُقرأ يوماً فشهراً؛ فإن صحّ مقلوبُه أيضاً قيل ذلك وتُرك لإنسان.
+     *
+     * @return array{0: ?string, 1: ?string} التاريخ، وما فيه من لَبس
+     */
+    private static function written(mixed $due, string $quote): array
     {
-        if (! is_string($due) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $due, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) return null;
-        $q = mb_strtolower(strtr($quote, array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], array_map('strval', range(0, 9)))));
-        preg_match_all('/\d+/', $q, $n);
-        $n = array_count_values(array_map('intval', $n[0]));
-        [$y, $mo, $d] = [(int) $m[1], (int) $m[2], (int) $m[3]];
-        // اليومُ والشهرُ رقمان مستقلّان ولو تساويا
-        $month = preg_match('/' . self::MONTHS[$mo] . '/u', $q) === 1 || ($n[$mo] ?? 0) >= ($mo === $d ? 2 : 1);
+        if (! is_string($due) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $due, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) return [null, null];
+        $q = self::plainly($quote);
+        $found = [];
+        foreach (self::MONTHS as $n => $names) {
+            // ١٥ مايو ٢٠٢٧ · ١٥ من شهر مايو/أيار سنة ٢٠٢٧ · May 15, 2027
+            $one = '(?:' . $names . ')(?![\p{L}\p{N}])(?:\s*[\/(]\s*(?:' . $names . ')\s*\)?)?';
+            preg_match_all('/(?<![\p{L}\p{N}.\/-])(\d{1,2})(?:st|nd|rd|th)?\s+(?:من\s+|of\s+)?(?:شهر\s+)?' . $one . '\s*[,،.]?\s*(?:من\s+)?(?:ل?سنه\s+|ل?عام\s+)?(\d{4})(?!\d)/u', $q, $x, PREG_SET_ORDER);
+            foreach ($x as $f) $found[] = [(int) $f[2], $n, (int) $f[1], null];
+            preg_match_all('/(?<![\p{L}\p{N}])' . $one . '\s+(\d{1,2})(?:st|nd|rd|th)?\s*[,،]\s*(\d{4})(?!\d)/u', $q, $x, PREG_SET_ORDER);
+            foreach ($x as $f) $found[] = [(int) $f[2], $n, (int) $f[1], null];
+        }
+        preg_match_all('~(?<![\d./-])(\d{4})([/.-])(\d{1,2})\2(\d{1,2})(?![\d/-])~', $q, $x, PREG_SET_ORDER);
+        foreach ($x as $f) $found[] = [(int) $f[1], (int) $f[3], (int) $f[4], null];
+        preg_match_all('~(?<![\d./-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?![\d/-])~', $q, $x, PREG_SET_ORDER);
+        foreach ($x as $f) {
+            [$d, $mo, $y] = [(int) $f[1], (int) $f[3], (int) $f[4]];
+            if ($mo > 12) $found[] = [$y, $d, $mo, null];
+            else $found[] = [$y, $mo, $d, $d <= 12 && $d !== $mo ? "«{$f[0]}» يُقرأ تاريخين: {$d}/{$mo} أو {$mo}/{$d}. اكتب الصحيح" : null];
+        }
+        foreach ($found as [$y, $mo, $d, $unsure]) if (sprintf('%04d-%02d-%02d', $y, $mo, $d) === $due) return [$due, $unsure];
 
-        return isset($n[$y], $n[$d]) && $month ? $due : null;
+        return [null, null];
+    }
+
+    /** أقال المقطعُ إنّه يتكرّر كلَّ هذه الأشهر؟ */
+    private static function repeats(string $quote, int $months): bool
+    {
+        $q = self::plainly($quote);
+        $few = [2 => 'شهرين', 3 => 'ثلاثه', 4 => 'اربعه', 5 => 'خمسه', 6 => 'سته', 7 => 'سبعه', 8 => 'ثمانيه', 9 => 'تسعه', 10 => 'عشره'];
+        $word = fn (string $w) => '(?<!\p{L})(?:و|ب|ل|ف)?(?:ال|لل)?(?:' . $w . ')(?:ا|ه)?(?!\p{L})';
+        $says = array_filter([
+            $months === 1 ? $word('شهري') . '|كل\s+(?:راس\s+)?شهر(?!\p{L})|monthly|every month|each month' : null,
+            $months === 2 ? 'كل\s+شهرين|every two months' : null,
+            $months === 3 ? $word('ربع\s*سنوي|فصلي|ربعي') . '|ربع\s+سنويه?|كل\s+ربع|quarterly|every quarter' : null,
+            $months === 6 ? 'نصف\s*سنوي|كل\s+نصف\s+سنه|semi-?\s?annual|every six months|half-?yearly' : null,
+            $months === 12 ? '(?<!نصف )(?<!نصف)(?<!ربع )(?<!ربع)' . $word('سنوي') . '|كل\s+(?:سنه|عام)(?!\p{L})|(?<!semi-)(?<!semi )(?<!semi)annual|(?<!half-)(?<!half )yearly|every year|each year' : null,
+            $months === 24 ? 'كل\s+(?:سنتين|عامين)|every two years' : null,
+            isset($few[$months]) && $months > 2 ? 'كل\s+' . $few[$months] . '\s+(?:اشهر|شهور)' : null,
+            '(?:كل|every)\s+' . $months . '\s+(?:اشهر|شهرا|شهر|شهور|months?)(?!\p{L})',
+            $months % 12 === 0 && $months > 12 ? '(?:كل|every)\s+' . intdiv($months, 12) . '\s+(?:سنوات|سنه|اعوام|years?)|كل\s+' . ($few[intdiv($months, 12)] ?? '~') . '\s+(?:سنوات|اعوام)' : null,
+        ]);
+
+        return preg_match('/' . implode('|', $says) . '/u', $q) === 1;
+    }
+
+    /** للمطابقة لا للعرض: أرقامٌ لاتينيّة، وبلا تشكيلٍ ولا فروقِ همزةٍ وتاء */
+    private static function plainly(string $s): string
+    {
+        $s = mb_strtolower(strtr($s, array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], array_map('strval', range(0, 9))) + ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']));
+
+        return trim((string) preg_replace(['/[\p{Mn}\x{0640}]+/u', '/\s+/u'], ['', ' '], $s));
     }
 
     public static function openFor(User $u, Contract $c): ?AiProposal
@@ -127,7 +177,7 @@ class ContractDuties implements ActionProposal
         return ProposalService::openFor($u, 'contracts', (string) $c->getKey())->first(fn (AiProposal $p) => $p->kind === self::KIND);
     }
 
-    /** @return array{attachment: string, checksum: string, items: list<array{title: string, quote: string, due: ?string, every_months: ?int}>} */
+    /** @return array{attachment: string, checksum: string, items: list<array{title: string, quote: string, due: ?string, unsure?: ?string, every_months: ?int}>} */
     public static function stored(AiProposal $p): array
     {
         $d = (array) json_decode((string) $p->proposed_value, true);
@@ -171,7 +221,7 @@ class ContractDuties implements ActionProposal
         foreach (self::stored($p)['items'] as $i => $item) {
             if (! in_array((string) $i, $picked, true)) continue;
             $title = trim((string) ($input['title'][$i] ?? '')) ?: $item['title'];
-            $due = array_key_exists($i, (array) ($input['due'] ?? [])) ? trim((string) $input['due'][$i]) : (string) $item['due'];
+            $due = array_key_exists($i, (array) ($input['due'] ?? [])) ? trim((string) $input['due'][$i]) : (($item['unsure'] ?? null) === null ? (string) $item['due'] : '');
             if ($due !== '' && ! CarbonImmutable::hasFormat($due, 'Y-m-d')) throw ValidationException::withMessages(['due' => 'اكتب الموعدَ تاريخاً صحيحاً.']);
             if (DB::table('contract_obligations')->where('contract_id', $c->id)->where('source', $item['quote'])->whereNull('deleted_at')->exists()) continue;
             $made[] = ContractObligation::create(['title' => mb_substr($title, 0, 200), 'contract_id' => $c->id, 'company_id' => $c->company_id, 'project_id' => $c->project_id, 'due' => $due === '' ? null : $due,

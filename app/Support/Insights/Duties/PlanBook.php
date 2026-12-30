@@ -126,7 +126,8 @@ final class PlanBook
     }
 
     /**
-     * نتيجةُ تمرين. ومهمّةُ ما كُشف تُفتح بطلب مسجِّلها، مرّةً واحدةً لكلِّ تمرين.
+     * نتيجةُ تمرين. ومهمّةُ ما كُشف تُفتح بطلب مسجِّلها، مرّةً واحدةً لكلِّ تمرين. والنتيجةُ نفسُها من صاحبها ليومها مرّتين
+     * نقرةٌ مكرّرة: يعود التمرينُ المسجَّل.
      *
      * @param  array{day: string, kind: string, outcome: string, took_minutes?: int|string|null, found?: ?string, open_task?: mixed, assignee_id?: ?string, task_due?: ?string}  $in
      * @return array{exercise: ContinuityExercise, task: ?Task}
@@ -149,6 +150,11 @@ final class PlanBook
         if ($v === null) $refuse('day', 'لم تكن للخطّة نسخةٌ معتمدةٌ في ذلك اليوم.');
 
         return DB::transaction(function () use ($u, $p, $in, $day, $took, $found, $wants, $v) {
+            DB::table('policies')->where('id', $p->getKey())->lockForUpdate()->value('id');
+            $same = ContinuityExercise::where('policy_id', $p->getKey())->whereDate('day', $day)->where('kind', $in['kind'])->where('outcome', $in['outcome'])->where('recorded_by', $u->id)
+                ->orderBy('created_at')->orderBy('id')->get()->first(fn (ContinuityExercise $x) => $x->took_minutes === $took && (string) $x->found === (string) $found);
+            if ($same !== null) return ['exercise' => $same, 'task' => $wants ? (self::task((string) $same->id) ?? self::openTask($u, $p, $same, $in)) : null];
+
             $e = ContinuityExercise::create(['policy_id' => $p->getKey(), 'company_id' => $p->company_id, 'version_number' => $v->number, 'day' => $day, 'kind' => $in['kind'],
                 'outcome' => $in['outcome'], 'took_minutes' => $took, 'found' => $found, 'recorded_by' => $u->id]);
             hub_audit(Written::AUDIT_ACTION, 'policies', (string) $p->getKey(), 'تمرين: ' . $p->title, ['after' => ['day' => $day, 'kind' => $e->kind, 'outcome' => $e->outcome, 'version' => $v->number]]);

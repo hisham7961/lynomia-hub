@@ -33,10 +33,12 @@ class Issue extends Model
         'archived' => 'boolean',
     ];
 
-    /** لا يُغلق خطرٌ بلا دليلٍ من أيّ بابٍ كُتب (نموذج، كانبان، جوال، API) */
-    protected static function booted(): void
+    /** لا يُغلق خطرٌ بلا دليلٍ من أيّ بابٍ كُتب، ولو حُفظ بلا أحداث (`saveQuietly` في مسارات العمل) */
+    public function save(array $options = []): bool
     {
-        static::saving(fn (self $m) => \App\Support\Insights\Duties\RiskClosure::guard($m));
+        \App\Support\Insights\Duties\RiskClosure::guard($this);
+
+        return parent::save($options);
     }
 
     public function project(): BelongsTo

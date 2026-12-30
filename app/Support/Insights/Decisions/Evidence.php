@@ -93,11 +93,14 @@ final class Evidence
         $digest = self::digest($row);
 
         return DB::transaction(function () use ($user, $module, $row, $digest) {
+            $back = false;
             $one = EvidenceLink::createOrFirst(['module' => $module, 'record_id' => $row['record_id'], 'digest' => $digest], $row + ['added_by' => $user->id]);
             if ($one->withdrawn_at || ! $one->wasRecentlyCreated) {
-                $one->update(['withdrawn_at' => null, 'withdrawn_by' => null, 'valid_until' => $row['valid_until'], 'seen_on' => $row['seen_on'] ?? null]);
+                // ما سُحب ثم أُعيد إسنادُه إسنادٌ جديد: يومُه ومن أسنده الآن
+                $back = $one->withdrawn_at !== null;
+                $one->update(['withdrawn_at' => null, 'withdrawn_by' => null, 'valid_until' => $row['valid_until'], 'seen_on' => $row['seen_on'] ?? null] + ($back ? ['created_at' => now(), 'added_by' => $user->id] : []));
             }
-            if ($one->wasRecentlyCreated) hub_audit(self::auditAs($module), $module, $row['record_id'], 'إسناد دليل: ' . self::ROLES[$row['role']] . '، ' . self::kindLabel($row['kind']));
+            if ($one->wasRecentlyCreated || $back) hub_audit(self::auditAs($module), $module, $row['record_id'], 'إسناد دليل: ' . self::ROLES[$row['role']] . '، ' . self::kindLabel($row['kind']));
 
             return $one;
         });
@@ -205,9 +208,18 @@ final class Evidence
      * لماذا لم يعد كلُّ دليلٍ كما كان، أو null. بقراءةٍ واحدةٍ لكلِّ وحدةِ مصدرٍ مهما كثرت الأدلّة.
      *
      * @param  Collection<int, EvidenceLink>  $links
+     * @param  array<string, Collection<string, object>>|null  $src  ما قُرئ من `sources`
      * @return Collection<string, ?string>
      */
-    public static function staleMany(Collection $links): Collection
+    public static function staleMany(Collection $links, ?array $src = null): Collection
+    {
+        $src ??= self::sources($links);
+
+        return $links->mapWithKeys(fn ($e) => [$e->id => self::stale($e, $src[$e->source_module][$e->source_id] ?? null)]);
+    }
+
+    /** صفوفُ المصادر، بقراءةٍ واحدةٍ لكلِّ وحدة @param Collection<int, EvidenceLink> $links @return array<string, Collection<string, object>> */
+    public static function sources(Collection $links): array
     {
         $src = [];
         foreach ($links->whereIn('kind', ['record', self::FILE])->groupBy('source_module') as $module => $g) {
@@ -216,7 +228,7 @@ final class Evidence
                 ->when(hub_has_col($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->get()->keyBy('id');
         }
 
-        return $links->mapWithKeys(fn ($e) => [$e->id => self::stale($e, $src[$e->source_module][$e->source_id] ?? null)]);
+        return $src;
     }
 
     private static function stale(EvidenceLink $e, ?object $row): ?string
