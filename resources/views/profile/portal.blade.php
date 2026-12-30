@@ -107,7 +107,7 @@
     @endforelse
     </ul>
     <form method="POST" action="{{ route('portal.sessions.others') }}">
-        @csrf<button class="btn ghost" type="submit" data-confirm="إنهاء جلساتك على كل الأجهزة الأخرى؟">🔌 إنهاء بقيّة الجلسات</button>
+        @csrf<button class="btn ghost" type="submit" data-confirm="إنهاء جلساتك على كل الأجهزة الأخرى، ومنها التطبيق؟">🔌 إنهاء بقيّة الجلسات</button>
     </form>
 </section>
 </div>

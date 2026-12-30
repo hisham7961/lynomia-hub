@@ -158,8 +158,7 @@ class PasswordResetController extends Controller
 
         $user->refresh();
         // كلُّ ما فُتح بالكلمة القديمة يُغلق: جلساتُ الويب + «تذكّرني» + الجوال (AUTH-1)
-        \App\Support\Security\Sessions::revokeAll($user, null, 'استعادة كلمة المرور');
-        \App\Support\Mobile\MobileSessionService::revokeAllForUser($user, 'استعادةُ كلمة المرور');
+        \App\Support\Security\Sessions::closeAll($user, 'استعادة كلمة المرور');
 
         hub_audit('إعادة تعيين كلمة مرور', 'users', (string) $user->id, $user->name,
             ['user_id' => $user->id, 'after' => ['via' => 'self_service', 'sessions_revoked' => true]]);

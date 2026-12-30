@@ -24,7 +24,7 @@
 <section class="se-sec">
     <header><h3>أين حسابك مفتوح</h3>
         <form method="POST" action="{{ route('mysec.session.others') }}">
-            @csrf<button class="btn ghost sm" data-confirm="إنهاء كل جلساتك الأخرى؟ جلستُك الحالية تبقى.">إنهاء الجلسات الأخرى</button>
+            @csrf<button class="btn ghost sm" data-confirm="إنهاء كل جلساتك الأخرى، ومنها التطبيق على هواتفك؟ جلستُك الحالية تبقى.">إنهاء الجلسات الأخرى</button>
         </form></header>
     <ul class="se-shelf big">
         @forelse ($sessions as $s)

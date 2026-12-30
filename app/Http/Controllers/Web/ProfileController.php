@@ -260,11 +260,9 @@ class ProfileController extends Controller
         $u->save();
 
         // وجلساتُ الأجهزة الأخرى الحيّة تُوسم منتهية فيطردها SessionSentry مع طلبها
-        // التالي، ويُدوَّر «تذكّرني» — بالسكّة الواحدة (Sessions::revokeAll).
-        \App\Support\Security\Sessions::revokeAll($u, (string) $r->session()->get('hub.sl', '') ?: null);
-        // AUTH-1: وقناةُ الجوال أيضاً — Sessions::revokeAll يمسّ جدولَ الويب وحدَه، ولا يلمس
-        // mobile_sessions. فبلا هذا يبقى رمزُ تحديثِ الجوال يُدوَّر بعد تغيير الكلمة (CWE-613).
-        \App\Support\Mobile\MobileSessionService::revokeAllForUser($u, 'تغييرُ كلمة المرور');
+        // التالي، ويُدوَّر «تذكّرني» — بالسكّة الواحدة. AUTH-1: ومنها جلساتُ التطبيق: بلا هذا
+        // يبقى رمزُ تحديثِ الجوال يُدوَّر بعد تغيير الكلمة (CWE-613).
+        \App\Support\Security\Sessions::closeAll($u, 'تغييرُ كلمة المرور', (string) $r->session()->get('hub.sl', '') ?: null);
 
         // تدوير معرّف الجلسة الحالية بعد تغيير كلمة المرور
         $r->session()->regenerate();

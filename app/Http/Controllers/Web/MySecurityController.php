@@ -67,10 +67,10 @@ class MySecurityController extends Controller
     {
         $u = auth()->user();
         $mine = (string) session('hub.sl', '');
-        $n = \App\Support\Security\Sessions::revokeAll($u, $mine !== '' ? $mine : null, 'إنهاء بقية أجهزتي');
+        $n = \App\Support\Security\Sessions::closeAll($u, 'إنهاء بقية أجهزتي', $mine !== '' ? $mine : null);
         hub_audit('إنهاء جلساتي الأخرى', null, null, "{$n} جلسة");
 
-        return back()->with('ok', "🔌 أُنهيت {$n} جلسة على أجهزتك الأخرى — جلستُك الحالية باقية");
+        return back()->with('ok', "🔌 أُنهيت {$n} جلسة على أجهزتك الأخرى ومنها التطبيق — جلستُك الحالية باقية");
     }
 
     public function trustDevice(string $id)
