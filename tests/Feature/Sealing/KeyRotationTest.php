@@ -44,7 +44,7 @@ class KeyRotationTest extends SealingCase
                     $c['name'] === 'id', str_ends_with($c['name'], '_id') => (string) Str::uuid(),
                     (bool) preg_match('/int|decimal|double|float|numeric/i', $c['type_name']) => 1,
                     (bool) preg_match('/date|time/i', $c['type_name']) => '2026-01-01 00:00:00',
-                    default => Str::random(12),
+                    default => Str::random(min(12, preg_match('/\((\d+)\)/', $c['type'], $m) ? (int) $m[1] : 12)),
                 };
             }
             foreach ($columns as $c) $row[$c] = Crypt::encryptString(self::SECRET . "-{$table}-{$c}");

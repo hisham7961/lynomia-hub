@@ -25,7 +25,7 @@ return new class extends Migration
             $t->unsignedInteger('rows')->default(0);
             $t->unsignedInteger('total')->default(0);
             $t->timestamp('held_until')->nullable();     // من يكتب فيه الآن
-            $t->timestamp('expires_at');
+            $t->timestamp('expires_at')->nullable();   // بلا تصريحٍ يجدّده خادمٌ قديمُ الإعداد مع كلِّ تحديث، فيُعدّ الملفُّ منتهياً
             $t->timestamps();
         });
     }
