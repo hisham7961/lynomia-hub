@@ -1048,12 +1048,10 @@ if (! function_exists('hub_ref_options_scoped')) {
         if ($ref === 'projects' && hub_scoped($user)) {
             $opts = array_intersect_key($opts, array_flip(array_map('strval', $user->visibleProjectIds())));
         }
-        if (($cids = hub_company_ids($user)) !== null && ($ccol = hub_company_col($ref))) {
-            $q = \Illuminate\Support\Facades\DB::table(hub_ref_table($ref));
-            hub_company_null_is_unowned($ref)
-                ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                : $q->whereIn($ccol, $cids);
-            $allowed = $q->pluck('id')->map(fn ($v) => (string) $v)->all();
+        // بعمود الشركة، أو بشركة الأب لما لا عمودَ له (`hub_tenancy.via`): كانت أسماءُ أفكار شركةٍ أخرى وخططها وحوادثها تظهر للمعزول
+        if (($cids = hub_company_ids($user)) !== null && (hub_company_col($ref) || hub_company_via($ref))) {
+            $allowed = \App\Support\Platform\Modules\ModuleTenancy::within(\Illuminate\Support\Facades\DB::table(hub_ref_table($ref)), $ref, $cids)
+                ->pluck('id')->map(fn ($v) => (string) $v)->all();
             $opts = array_intersect_key($opts, array_flip($allowed));
         }
         if (($kids = hub_client_ids($user)) !== null && ($kcol = hub_client_col($ref))) {
