@@ -420,6 +420,8 @@ final class AskPipeline
             }
             $answer = $clean . "\n\n" . self::REMOVED;
         }
+        // ── عمرُ الرقم يُقال ولو لم يقله النموذج ──
+        if (($age = FigureAge::note($ctx->sources())) !== null) $answer .= "\n\n" . $age;
 
         $budget  = $ctx->budget();
         $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;

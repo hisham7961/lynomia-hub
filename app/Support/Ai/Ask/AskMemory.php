@@ -165,7 +165,7 @@ final class AskMemory
             $visible = $x->ok && self::answerVisible($u, $x);
             $out[] = ['question' => (string) $x->question, 'answer' => $visible ? (string) $x->answer : null,
                 'ok' => (bool) $x->ok, 'failure' => $x->failure, 'hidden' => $x->ok && ! $visible, 'at' => $x->created_at,
-                'figures' => $visible ? AskFigures::shape($u, (array) $x->sources) : []];
+                'figures' => $visible ? AskFigures::shape($u, (array) $x->sources, $x->created_at) : []];
         }
 
         return $out;

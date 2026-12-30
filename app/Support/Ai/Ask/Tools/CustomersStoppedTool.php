@@ -58,7 +58,7 @@ final class CustomersStoppedTool implements AskTool
             'orders' => $r['orders'], 'sales' => $r['amount'], 'currency' => $l['currency'], 'important' => $r['important']], array_keys($some), array_values($some));
 
         $link = route('companycustomers.index', ['company' => $c->id]);
-        $asOf = (string) $book->coverage->asOf;
+        $asOf = (string) $book->coverage->through?->toIso8601String();
         $period = $l['window'] === null ? null : ['from' => (string) $l['window']['from'], 'to' => (string) $l['window']['to']];
         $n = fn (string $label, int $v, string $means) => new MeasuredValue($label, (string) $v, 'count', null, $link, $means, $period, $asOf);
         $more = count($all) - count($some);

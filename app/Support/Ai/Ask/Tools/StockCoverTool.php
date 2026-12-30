@@ -57,7 +57,8 @@ final class StockCoverTool implements AskTool
         $rows = array_map(fn (array $r) => ['item' => $r['name'], 'state' => StockBook::STATES[$r['state']], 'unit' => $r['unit'], 'available' => $r['free'], 'sold_per_day' => $r['rate'], 'days_of_cover' => $r['cover'], 'runs_out' => $r['runs_out'],
             'ordered_not_received' => $r['incoming'], 'arrives' => $r['arrives'], 'planned_lead_days' => $r['lead'], 'suggested_quantity' => $r['suggest'], 'why' => $r['why'] ?? $r['suggest_why']], $s['rows']->items());
         $link = route('companystock.index', ['company' => $c->id]);
-        $asOf = (string) $s['stock']['as_of'];
+        // الأصنافُ تُصنَّف من المخزون والبيع والشراء معاً، فعمرُها عمرُ أقدمها
+        $asOf = min(array_map(fn (string $k) => (string) $s[$k]['complete_through'], array_keys(array_filter(['stock' => true, 'sales' => $s['sales']['state'] === 'ok', 'purchases' => $s['purchases']['state'] === 'ok']))));
         $measured = [];
         foreach (['out', 'short', 'reorder', 'unknown'] as $k) {
             $measured[] = new MeasuredValue('عددُ الأصناف: ' . StockBook::STATES[$k], (string) $s['counts'][$k], 'count', null, $link, self::means($k), null, $asOf);

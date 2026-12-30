@@ -9,6 +9,7 @@ use App\Support\Insights\Strategy\PlanPage;
 use App\Support\Insights\Strategy\PlanStanding;
 use App\Support\Insights\Strategy\PlanView;
 use App\Support\Money\CurrencyCode;
+use Carbon\CarbonImmutable;
 
 /** **«أين نحن من الخطة؟»** — حسابُ صفحة الخطة نفسُه، بحقِّ السائل. و`PlanLateTool` تقرأ منه ما تأخر وحدَه */
 class PlanStandingTool implements AskTool
@@ -44,6 +45,15 @@ class PlanStandingTool implements AskTool
         return ['description' => $this->about(), 'properties' => ['company' => ['type' => 'string', 'description' => 'اسمُ الشركة إن تعدّدت؛ وبلا اسمٍ تعود القائمة']]];
     }
 
+    /** يومٌ بلغه المؤشرُ كما يُنتظر (آخرُ شهره، أو أمسِ، أو نهايةُ الخطة) يُمرَّر يوماً؛ وما توقّف مصدرُه قبله بساعته، فيُقال تأخّرُه @param array<string, mixed> $l */
+    private static function through(array $l, bool $month): ?string
+    {
+        if ($l['as_of'] === null) return null;
+        $due = $month ? CarbonImmutable::parse($l['period']['from'])->endOfMonth()->toDateString() : min((string) $l['due'], today()->subDay()->toDateString());
+
+        return $l['as_of'] < $due ? CarbonImmutable::parse($l['as_of'], (string) config('app.timezone'))->endOfDay()->toIso8601String() : $l['as_of'];
+    }
+
     public function check(array $args): ?string
     {
         return null;
@@ -66,9 +76,11 @@ class PlanStandingTool implements AskTool
         $counts = PlanView::counts($now['lines']);
         $measured = [new MeasuredValue('ما مضى من مدة الخطة', (string) $now['gone'], 'percent', null, $link, 'أيامٌ مضت على أيام الخطة كلِّها', null, $now['as_of'])];
         foreach (array_diff_key(PlanStanding::STATES, ['withheld' => 1]) as $k => $label) $measured[] = new MeasuredValue('ما حالُه: ' . $label, (string) ($counts[$k] ?? 0), 'count', null, $link, 'من أهداف الخطة ومؤشراتها ومبادراتها', null, $now['as_of']);
+        $monthly = $now['version']->measures->where('span', 'month')->pluck('key')->all();
         foreach ($all as $l) {
-            if ($l['pct'] !== null) $measured[] = new MeasuredValue('تقدمُ ' . $l['name'], (string) $l['pct'], 'percent', null, $link, 'من نتائجه الرئيسية أو مشروعه أو مؤشره', null, $now['as_of']);
-            if ($l['kind'] === 'measure' && $l['value'] !== null) $measured[] = new MeasuredValue($l['name'], (string) $l['value'], 'currency', $l['unit'], $link, 'من محرّك المؤشرات', $l['period'], $l['as_of']);
+            $asOf = $l['kind'] === 'measure' ? self::through($l, in_array($l['key'], $monthly, true)) : $now['as_of'];
+            if ($l['pct'] !== null) $measured[] = new MeasuredValue('تقدمُ ' . $l['name'], (string) $l['pct'], 'percent', null, $link, 'من نتائجه الرئيسية أو مشروعه أو مؤشره', null, $asOf);
+            if ($l['kind'] === 'measure' && $l['value'] !== null) $measured[] = new MeasuredValue($l['name'], (string) $l['value'], 'currency', $l['unit'], $link, 'من محرّك المؤشرات', $l['period'], $asOf);
         }
         $more = count($all) - count($rows);
         $note = implode(' ', array_filter(["الخطة: {$p->name}، {$c->name}، النسخة {$now['version']->version}.", $now['version']->state === 'in_force' ? null : 'هذه مسودةٌ لم تُعتمد: قل ذلك.', $now['sentence'],

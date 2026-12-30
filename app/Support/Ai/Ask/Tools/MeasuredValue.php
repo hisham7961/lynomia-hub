@@ -12,7 +12,8 @@ final readonly class MeasuredValue
 
     /**
      * @param  array{from:string, to:string}|null  $period  `null` = لحظيٌّ لا فترةَ له
-     * @param  string|null  $asOf  مكتملٌ حتى — و`null` = حيٌّ من قاعدة Hub الآن
+     * @param  string|null  $asOf  مكتملٌ حتى — و`null` = حيٌّ من قاعدة Hub الآن. وما جاء من مصدرٍ خارجيّ يُمرَّر بساعته
+     *   (`complete_through`) لا بيومه: بها وحدَها يُعرف تأخّرُه (`FigureAge`)
      */
     public function __construct(
         public string $label,

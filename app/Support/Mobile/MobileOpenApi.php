@@ -726,7 +726,9 @@ class MobileOpenApi
                     'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']]]]]],
             'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
                 'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-                    'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
+                    'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN,
+                    'as_of_text' => ['type' => 'string', 'description' => 'عمرُ الرقم بالكلام، ويُعرض بجانبه دائماً: «البياناتُ حتى 2026-12-30 11:50»'],
+                    'age' => ['type' => 'string', 'enum' => \App\Support\Ai\Ask\FigureAge::AGES, 'description' => 'حيٌّ من Hub، أو معروفٌ إلى متى، أو مصدرُه متأخر، أو لا يُعرف عمرُه. والأخيران يُبرزان، وجملتُهما في `answer` نفسِه']]]]]],
             'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها) — وغيرُ المعروف منها يُعامَل كغيابها',
                 'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [
