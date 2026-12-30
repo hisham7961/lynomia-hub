@@ -3,6 +3,8 @@
 namespace App\Support\Insights\Strategy;
 
 use App\Models\User;
+use App\Support\Insights\KpiMath;
+use App\Support\Insights\KrSource;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Support\Facades\DB;
 
@@ -157,19 +159,12 @@ final class PlanView
     /** أيقرأ هذا الحسابُ ما تُحسب منه النتيجة؟ @param array<string, mixed> $s @param array<string, array<string, string>> $records */
     private static function source(User $u, array $s, array $records): bool
     {
-        $reads = fn (string $m, ?string $col = null) => hub_can($u, $m, 'v') && (blank($col) || hub_field_mode($u, $m, (string) $col) !== 'hide');
-        switch ($s['source'] ?? null) {
-            case 'manual': return true;
-            case 'metric': return isset($records[$s['src_module']][$s['src_record']]);
-            case 'kpi':
-                foreach (['a', 'b'] as $k) {
-                    $f = $s['formula'][$k] ?? null;
-                    if (is_array($f) && ! $reads(hub_str($f['module'] ?? ''), hub_str($f['col'] ?? ''))) return false;
-                }
-
-                return true;
-            default: return $reads((string) ($s['src_module'] ?? ''), $s['src_col'] ?? null);
-        }
+        return match ($s['source'] ?? null) {
+            'manual' => true,
+            'metric' => isset($records[$s['src_module']][$s['src_record']]) && KrSource::seesMetric((string) $s['src_module'], (string) $s['src_metric'], $u),
+            'kpi' => KpiMath::bars((array) $s['formula'], $u) === [],
+            default => KpiMath::bars(['a' => ResultReading::metric($s)], $u) === [],
+        };
     }
 
     /**

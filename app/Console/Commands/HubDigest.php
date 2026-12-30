@@ -94,7 +94,7 @@ class HubDigest extends Command
         if (Schema::hasTable('kpi_defs') && function_exists('hub_kpis')) {
             $kpis = collect(hub_kpis($owner))->filter(fn ($k) => $k['value'] !== null)->take(5);
             foreach ($kpis as $k) {
-                $v = rtrim(rtrim(number_format((float) $k['value'], 1), '0'), '.');
+                $v = rtrim(rtrim(number_format((float) $k['value'], $k['money'] ? 3 : 1), '0'), '.');
                 $lines[] = '📈 ' . $k['name'] . ': ' . $v . ($k['unit'] ? ' ' . $k['unit'] : '');
             }
         }

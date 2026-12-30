@@ -62,7 +62,9 @@ final class KpiInsights
         $out = ['analysed' => 0, 'skipped' => 0, 'failed' => 0, 'ideas' => 0, 'code' => null];
         if (! self::ready()) return $out;
 
-        $rows = collect(KpiCentre::rows($actor, false))->filter(fn ($r) => $r['active'] ?? true)->values();
+        $all = collect(KpiCentre::rows($actor, false))->filter(fn ($r) => $r['active'] ?? true)->values();
+        // التحليلُ يُكتب مرّةً ويقرؤه الجميع: ما لا يراه مُشغِّلُه على المنشأة كلِّها لا يُحلَّل برقمٍ ناقص
+        $rows = $all->filter(fn ($r) => $r['org'])->values();
         if ($rows->isEmpty()) return $out;
         $series = hub_metric_bulk_series(KpiCentre::MODULE, $rows->pluck('id')->all(), [KpiCentre::METRIC], self::HISTORY_DAYS);
         $prev = DB::table('kpi_insights')->where('kind', 'kpi')->get()->keyBy('kpi_id');
@@ -76,7 +78,9 @@ final class KpiInsights
 
             $payload = ['name' => FollowUp::clip($r['name'], 150), 'formula' => FollowUp::clip($r['explain'], 300),
                 'unit' => $r['unit'], 'kind' => $r['kind_label'], 'period' => $r['period'], 'good' => $r['good'],
-                'value' => $r['value'], 'target' => $r['target'], 'variance_pct' => $r['variance_pct'], 'health' => $r['health'],
+                // هدفٌ بعملةٍ غيرِ عملةِ القيمة لا يُعطى رقماً يُقارَن به
+                'value' => $r['value'], 'target' => $r['foreign'] ? null : $r['target'], 'variance_pct' => $r['variance_pct'], 'health' => $r['health'],
+                'no_value_because' => $r['why'], 'not_judged_because' => $r['foreign'] ? 'عملةُ القيمة غيرُ عملةِ الهدف' : null,
                 'dead_filters' => array_map(fn ($d) => ($d['label'] ?? '') . ': ' . ($d['status'] ?? ''), (array) $r['dead']),
                 'weekly' => $weekly];
             $hash = hash('sha256', (string) json_encode([$payload['formula'], $r['target'], $r['health'], array_slice($weekly, 0, -1)]));
@@ -112,7 +116,7 @@ final class KpiInsights
             if (! $res['ok'] && ! in_array($res['code'], AuditorAi::ITEM_FAILURES, true)) return ['code' => (string) $res['code']] + $out;
         }
 
-        if (! $dry) $out['ideas'] = self::catalog($gc, $rows->all(), $force, $actor);
+        if (! $dry) $out['ideas'] = self::catalog($gc, $all->all(), $force, $actor);
 
         return $out;
     }
@@ -189,7 +193,7 @@ final class KpiInsights
 
         $target = null;
         $t = $json['target'] ?? null;
-        if (is_array($t) && is_numeric($t['value'] ?? null)) {
+        if (! ($row['foreign'] ?? false) && is_array($t) && is_numeric($t['value'] ?? null)) {
             $v = (float) $t['value'];
             $lim = KpiCentre::kindDefaults((string) ($row['kind'] ?? ''));
             $inRange = $v >= (float) ($lim['min'] ?? 0) && (! isset($lim['max']) || $v <= (float) $lim['max']);

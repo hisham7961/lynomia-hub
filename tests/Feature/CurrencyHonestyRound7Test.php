@@ -49,7 +49,9 @@ class CurrencyHonestyRound7Test extends TestCase
 
         $by = collect($mrr['oneTimeByCurrency'] ?? [])->keyBy('currency');
         $this->assertSame(1500.0, (float) ($by['د.ك']['total'] ?? 0));
-        $this->assertSame(2000.0, (float) ($by['$']['total'] ?? 0));
+        // v2.641: «$» و«دولار» وUSD عملةٌ واحدة، فسطرُها واحدٌ باسمها «دولار» — والفصلُ عن الدينار كما كان
+        $this->assertSame(2000.0, (float) ($by['دولار']['total'] ?? 0));
+        $this->assertCount(2, $by);
     }
 
     /** والعودةُ المبكرة تحمل المفاتيحَ الجديدة كذلك — لا `Undefined array key` بقاعدةٍ فارغة */

@@ -39,6 +39,9 @@ abstract class TestCase extends BaseTestCase
         // أطفأها اختبارٌ سابق (`collab.presence`) كانت تبقى مُطفأةً للصنف التالي — قرعةٌ بالترتيب.
         \App\Support\Platform\FeatureRegistry::flush();
 
+        // وعزلُ أسعارِ الصرف: ذاكرتُها ساكنةٌ كذلك، وسعرُ «USD» من اختبارٍ سابقٍ يحوّل «دولار» في التالي.
+        \App\Support\Finance\Currency::flush();
+
         // وعزلُ مهلةِ التنفيذ: متحكّماتٌ تطلب `set_time_limit(300)` (النسخُ والهجرةُ من
         // الواجهة) فتبقى سقفاً على **بقيّة العمليّة** — فكانت الحزمةُ في عمليّةٍ واحدة تموت
         // «Maximum execution time» قربَ ذيلها على جهازٍ مشغول. كلُّ اختبارٍ يبدأ بلا سقف.

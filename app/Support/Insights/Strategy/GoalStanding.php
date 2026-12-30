@@ -6,7 +6,6 @@ use App\Models\KeyResult;
 use App\Models\Objective;
 use App\Models\Strategy\Goal;
 use App\Models\Strategy\PlanVersion;
-use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
@@ -53,14 +52,14 @@ final class GoalStanding
     }
 
     /** @return list<array<string, mixed>> */
-    public static function lines(PlanVersion $v, User $as, CarbonImmutable $day): array
+    public static function lines(PlanVersion $v, string $company, CarbonImmutable $day): array
     {
         $goals = $v->goals->toBase();
         [$objectives, $krs] = self::records($goals);
         $sources = ResultReading::sources($krs->collapse());
         $was = [];
         foreach ($goals as $g) foreach ($g->pinned['krs'] ?? [] as $k) $was[] = $k['src'];
-        $read = ResultReading::of([...array_values($sources), ...$was], $as);
+        $read = ResultReading::of([...array_values($sources), ...$was], $company);
 
         return $goals->map(fn (Goal $g) => self::line($v, $g, $objectives[$g->objective_id] ?? null, $krs[$g->objective_id] ?? new Collection(), $sources, $read, $day))->values()->all();
     }
@@ -122,7 +121,7 @@ final class GoalStanding
     private static function part(KeyResult $kr, array $on, ResultReading $read, bool $counted): array
     {
         $manual = $on['src']['source'] === 'manual';
-        [$value, $day] = $manual ? [PlanStanding::plain($kr->current_value), $kr->current_value === null || $kr->trashed() ? null : $kr->updated_at?->toDateString()] : $read->value($on['src']);
+        [$value, $day, $why] = $manual ? [PlanStanding::plain($kr->current_value), $kr->current_value === null || $kr->trashed() ? null : $kr->updated_at?->toDateString(), null] : $read->value($on['src']);
         $one = (new KeyResult())->forceFill(['start_value' => $on['start'], 'target_value' => $on['target'], 'current_value' => $value]);
         $pct = $one->pct();
         $said = $pct === null && $one->forceFill(['status' => $kr->status])->pct() !== null;   // المئةُ من كلمة «مكتملة» لا من قياس
@@ -133,7 +132,7 @@ final class GoalStanding
                 $kr->trashed() => 'حُذفت بعد اعتماد الخطة',
                 $kr->status === 'ملغاة' => 'أُلغيت بعد اعتماد الخطة',
                 $on['target'] === null => 'بلا هدفٍ مكتوب',
-                $value === null => $manual ? 'لم تُكتب قيمتُها' : 'مصدرُها لا يعطي رقماً',
+                $value === null => $manual ? 'لم تُكتب قيمتُها' : ($why === null ? 'مصدرُها لا يعطي رقماً' : "لا رقمَ من مصدرها: {$why}"),
                 $said => 'أُعلن اكتمالُها باليد، بلا قيمة بدايةٍ تُقاس عليها',
                 $pct === null => 'بلا قيمة بداية، فلا يُعرف أتتقدم أم تتراجع',
                 default => null,

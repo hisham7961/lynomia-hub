@@ -63,6 +63,7 @@ class SecurityFindings
         'freeze_exports' => 'medium',
         'freeze_tokens'  => 'medium',
         'file_scanner'   => 'medium',     // الملفاتُ المرفوعة لا يفحصها أحد، أو الفاحصُ صامت
+        'kr_source'      => 'medium',     // نتيجةٌ آليّةٌ تعلن لكاتبها ما ليس في صلاحيته — قرارٌ للمالك
     ];
 
     /**

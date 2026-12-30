@@ -54,7 +54,7 @@ final class PlanStanding
         $projects = Project::withTrashed()->whereIn('id', $links->pluck('project_id'))->get()->keyBy('id');
 
         return [
-            ...GoalStanding::lines($v, PlanReader::user($company), $day),
+            ...GoalStanding::lines($v, $company, $day),
             ...$v->measures->map(fn (Measure $m) => self::measure($v, $m, $company, $day))->values()->all(),
             ...$v->initiatives->map(fn (Initiative $i) => self::initiative($i, $links[$i->key] ?? null, $projects, $day))->values()->all(),
         ];

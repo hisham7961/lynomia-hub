@@ -189,10 +189,10 @@ final class ProjectEconomics
              *
              * وتخلّفُ أيِّ شرطٍ يُعيد كلَّ رقمٍ إلى خامِه — لا نصفَ تحويل.
              */
-            $base = \App\Support\Finance\Currency::base();
-            $curSet = array_unique(array_map(fn ($r) => \App\Support\Finance\Currency::label($r['currency'] ?? null, $defCur),
-                array_merge($costRows, $revRows)));
-            $foreign = (bool) array_filter($curSet, fn ($c) => ! \App\Support\Finance\Currency::same($c, $base));
+            // بالاسمِ الواحد: `KWD` و«د.ك» عملةٌ واحدة، فلا يُعلَن «محوَّلاً» ما لم يُحوَّل منه شيء
+            $canon = fn ($c) => \App\Support\Finance\Currency::canon($c === null ? null : (string) $c, $defCur);
+            $curSet = array_unique(array_map(fn ($r) => $canon($r['currency'] ?? null), array_merge($costRows, $revRows)));
+            $foreign = (bool) array_diff($curSet, [$canon(\App\Support\Finance\Currency::base())]);
             $revBase = $foreign ? hub_money_base_total($revRows, 'amount', 'currency', 'date', $defCur) : null;
             $costBase = $foreign ? hub_money_base_total($costRows, 'amount', 'currency', 'date', $defCur) : null;
             $plConv = \App\Support\Finance\Currency::enabled() && $foreign
@@ -221,13 +221,26 @@ final class ProjectEconomics
                 : hub_cur_label(array_column(array_merge($revRows, $costRows), 'currency'), $defCur);
 
             $byCurrency = collect($incRows)
-                ->map(fn ($r) => ['currency' => \App\Support\Finance\Currency::label($r->currency, $defCur),
+                ->map(fn ($r) => ['currency' => $canon($r->currency),
                                   'revenue' => round((float) $r->t, 2), 'docs' => (int) $r->n])
                 ->groupBy('currency')
                 ->map(fn ($g, $c) => ['currency' => $c, 'revenue' => round($g->sum('revenue'), 2),
                                       'docs' => (int) $g->sum('docs')])
                 ->sortByDesc('revenue')->values()->all();
             $invN = (int) $incRows->sum('n');
+
+            // **دفترُ المشروع بعملاته** — إيرادٌ ومحصَّلٌ وتكلفةٌ لكلِّ عملةٍ وحدَها، يجمعه مَن فوق المشروع
+            // (`Engagements::pl`) بلا خلط. والمحوَّلُ كلُّه سطرٌ واحدٌ بعملةِ الأساس.
+            $ledger = [];
+            foreach (['revenue' => $revRows, 'collected' => array_merge($paidRows, $payRows), 'cost' => $costRows] as $side => $rows) {
+                if ($plConv) { $rows = [['amount' => $fold($rows), 'currency' => \App\Support\Finance\Currency::base()]]; }
+                foreach ($rows as $r) {
+                    if ((float) $r['amount'] == 0.0) continue;      // صفرٌ بعملةٍ أخرى لا يُخالط
+                    $cur = $canon($r['currency'] ?? null);
+                    $ledger[$cur] ??= ['revenue' => 0.0, 'collected' => 0.0, 'cost' => 0.0];
+                    $ledger[$cur][$side] = round($ledger[$cur][$side] + (float) $r['amount'], 3);
+                }
+            }
 
             // الجمعُ الخماسيُّ بقاعدته المعلَنة أعلاه — المسجَّلةُ يدويّاً مصدرٌ
             // خامسٌ مستقلٌّ لا بديلٌ عن المشتقّات (عيبُ الجولة 3 · V1)
@@ -273,7 +286,7 @@ final class ProjectEconomics
                 'mixed'    => $plLabel['mixed'],
                 // **المحوَّلُ يُعلَن لا يُقدَّم أصليّاً** (v2.542)
                 'converted' => $plConv,
-                'byCurrency' => $byCurrency,
+                'byCurrency' => $byCurrency, 'ledger' => $ledger,
                 'months'   => $months, 'days' => $days,
                 'revenue'  => ['invoiced' => round($revenue, 2), 'collected' => round($collected, 2),
                                'docs' => $invN,

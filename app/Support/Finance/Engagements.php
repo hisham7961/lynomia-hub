@@ -19,57 +19,84 @@ class Engagements
 {
     public const TTL = 300;
 
-    /** ربحيةُ ارتباط: تجميعُ ربحية مشاريعه + مشترياتُ عميله المفوترة وغير المفوترة */
+    /**
+     * ربحيةُ ارتباط: تجميعُ ربحية مشاريعه + مشترياتُ عميله المفوترة وغير المفوترة.
+     *
+     * **كلُّ عملةٍ وحدَها.** مشروعٌ بالدينار ومشروعٌ بالدولار كانا يُجمعان رقماً واحداً و`mixed=false`
+     * (كلٌّ منهما غيرُ مخلوطٍ في نفسِه)، فيُطبع ربحٌ وهامشٌ لا عملةَ لهما. فالآن يُجمَع من **دفتر**
+     * كلِّ مشروعٍ بعملاته: عملةٌ واحدةٌ ⇒ الأرقامُ كما كانت؛ وأكثرُ من واحدة ⇒ لا إيرادَ ولا تكلفةَ
+     * ولا ربحَ ولا هامشَ مجموعاً (`null`)، بل `byCurrency`. و`mixed` ترتفع كذلك حين تكون مشترياتُ
+     * العميل خارج مشاريعه بعملةٍ غير عملتِها.
+     *
+     * @return array<string, mixed>
+     */
     public static function pl(Engagement $e): array
     {
         $projects = $e->projects()->whereNull('deleted_at')->pluck('id');
+        $own = Currency::canon($e->currency);
 
-        $revenue = 0.0;
-        $collected = 0.0;
-        $cost = 0.0;
+        $books = [];
+        $row = ['revenue' => 0.0, 'collected' => 0.0, 'cost' => 0.0, 'extraBillable' => 0.0, 'extraUnbilled' => 0.0];
+        $add = function (string $cur, string $side, float $v) use (&$books, $row): void {
+            if ($v == 0.0) return;                          // صفرٌ بعملةٍ أخرى لا يُخالط
+            $books[$cur] ??= $row;
+            $books[$cur][$side] = round($books[$cur][$side] + $v, 3);
+        };
+
         $hours = 0.0;
-        $mixed = false;
+        $converted = false;
         foreach ($projects as $pid) {
             $pl = hub_project_pl($pid);
-            $revenue += (float) ($pl['revenue']['invoiced'] ?? 0);
-            $collected += (float) ($pl['revenue']['collected'] ?? 0);
-            $cost += (float) ($pl['cost']['total'] ?? 0);
+            $converted = $converted || ! empty($pl['converted']);
             $hours += (float) ($pl['hours']['logged'] ?? 0);
-            $mixed = $mixed || (bool) ($pl['mixed'] ?? false);
+            // نتيجةٌ مخبّأةٌ من قبل هذا الإصدار بلا دفتر (خمسُ دقائق بعد النشر): مجموعُها بعملتِها
+            $ledger = $pl['ledger'] ?? [Currency::canon($pl['currency'] ?? null, $own) => [
+                'revenue' => $pl['revenue']['invoiced'] ?? 0, 'collected' => $pl['revenue']['collected'] ?? 0, 'cost' => $pl['cost']['total'] ?? 0]];
+            foreach ($ledger as $cur => $l) {
+                foreach (['revenue', 'collected', 'cost'] as $side) $add((string) $cur, $side, (float) $l[$side]);
+            }
         }
+        $curs = array_keys($books);                         // عملاتُ الربح نفسِه — قبل مشترياتٍ لا تدخله
 
         // مشترياتٌ لصالح العميل خارج مشاريع الارتباط (استضافةٌ عامة مثلاً):
         // المفوترةُ منها بمبلغها للعميل، وغيرُ المفوترة تكلفةٌ صامتة تُسمّى
-        $extra = ['billable' => 0.0, 'unbilled' => 0.0];
         if ($e->client_id && Schema::hasTable('purchases')) {
             $rows = DB::table('purchases')->whereNull('deleted_at')
                 ->where('client_id', $e->client_id)
                 ->when($projects->isNotEmpty(), fn ($q) => $q->whereNotIn('project_id', $projects))
                 ->whereNotIn('status', ['ملغى', 'مرتجع'])
-                ->get(['amount', 'billable', 'markup', 'charge']);
+                ->orderBy('id')
+                ->get(['amount', 'billable', 'markup', 'charge', 'currency']);
             foreach ($rows as $r) {
-                if ($r->billable) {
-                    $extra['billable'] += self::charge($r);
-                } else {
-                    $extra['unbilled'] += (float) ($r->amount ?? 0);
-                }
+                $r->billable ? $add(Currency::canon($r->currency), 'extraBillable', self::charge($r))
+                    : $add(Currency::canon($r->currency), 'extraUnbilled', (float) ($r->amount ?? 0));
             }
         }
+        ksort($books);
 
-        $profit = $revenue - $cost;
+        $one = count($curs) <= 1;
+        $cur = $curs[0] ?? $own;
+        $t = $books[$cur] ?? $row;
+        $profit = round($t['revenue'] - $t['cost'], 3);
+        // ومجموعُ المشتريات الجانبيّة يُقال رقماً حين تتّحد عملتُه وحدَها
+        $extra = fn (string $side) => count($x = array_filter(array_column($books, $side), fn ($v) => $v != 0.0)) > 1 ? null : (float) (array_values($x)[0] ?? 0.0);
 
         return [
-            'revenue' => round($revenue, 2),
-            'collected' => round($collected, 2),
-            'cost' => round($cost, 2),
-            'profit' => round($profit, 2),
-            'margin' => $revenue > 0 ? round($profit / $revenue * 100, 1) : null,
+            'currency' => $one ? $cur : null,
+            'revenue' => $one ? $t['revenue'] : null,
+            'collected' => $one ? $t['collected'] : null,
+            'cost' => $one ? $t['cost'] : null,
+            'profit' => $one ? $profit : null,
+            'margin' => $one && $t['revenue'] > 0 ? round($profit / $t['revenue'] * 100, 1) : null,
             'hours' => round($hours, 1),
             'contract' => (float) ($e->revenue ?? 0),       // القيمة التعاقدية للمقارنة
+            'contractCurrency' => $own,
             'projects' => $projects->count(),
-            'extraBillable' => round($extra['billable'], 2),
-            'extraUnbilled' => round($extra['unbilled'], 2),
-            'mixed' => $mixed,
+            'extraBillable' => $extra('extraBillable'),
+            'extraUnbilled' => $extra('extraUnbilled'),
+            'mixed' => count($books) > 1,
+            'converted' => $converted,          // في السطر ما حُوِّل بسعرٍ مسجَّل — يُعلَن
+            'byCurrency' => array_map(fn ($b) => $b + ['net' => round($b['revenue'] - $b['cost'], 3)], $books),
         ];
     }
 

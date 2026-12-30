@@ -320,7 +320,13 @@ class V1Controller extends ModuleController
 
         if ($metric === '') {
             return response()->json(['metrics' => \App\Models\MetricPoint::where('module', $module)
-                ->where('record_id', $id)->distinct()->orderBy('metric')->pluck('metric')]);
+                ->where('record_id', $id)->distinct()->orderBy('metric')->pluck('metric')
+                ->filter(fn ($m) => \App\Support\Insights\KrSource::seesMetric($module, (string) $m, auth()->user()))->values()]);
+        }
+        // هامشُ المشروع من دفاتر المالية: من يرى المشروعَ لا يراه من هنا إن لم يره في شاشته
+        if (! \App\Support\Insights\KrSource::seesMetric($module, $metric, auth()->user())) {
+            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403, 'هذا المقياس محسوب من المالية، وليست في صلاحيتك',
+                ['module' => $module, 'metric' => $metric]);
         }
 
         $series = hub_metric_series($module, $id, $metric, $days);

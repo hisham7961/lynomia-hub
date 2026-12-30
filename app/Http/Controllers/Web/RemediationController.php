@@ -66,13 +66,12 @@ class RemediationController extends Controller
         abort_unless($row && in_array($row['health'], ['off', 'dead'], true), 422,
             'هذا المؤشّر ليس خارج هدفه — لا شيء يُعالَج');
 
-        $num = fn ($v) => $v === null ? '—' : rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
+        // بلا أرقام: المهمّةُ يقرؤها من يرى المهام، والقيمةُ والهدفُ لمن يراهما في مركزهما
         $body = "مؤشّرٌ خارج الهدف من مركز المؤشّرات.\n\n"
             . "المؤشّر: {$k->name}\n"
-            . 'القيمة: ' . $num($row['value']) . ' · الهدف: ' . $num($row['target'])
-            . ' (' . ($row['good'] === 'up' ? 'الأعلى أفضل' : 'الأقلّ أفضل') . ")\n"
-            . 'الانحراف: ' . $num($row['variance']) . "\n"
+            . 'الاتجاه: ' . ($row['good'] === 'up' ? 'الأعلى أفضل' : 'الأقلّ أفضل') . "\n"
             . 'المعادلة: ' . $row['explain'] . "\n"
+            . 'رُصد في ' . now()->toDateString() . '. القيمة والهدف والانحراف في مركز المؤشرات: ' . route('kpis.index') . "\n"
             . ($row['dead']
                 ? "\n⚠️ فلترٌ لا يطابق السجل: " . collect($row['dead'])
                     ->map(fn ($d) => "«{$d['status']}» في {$d['label']} — {$d['why']}")->implode(' · ')

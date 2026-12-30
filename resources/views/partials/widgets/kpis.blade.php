@@ -1,6 +1,6 @@
 {{-- ودجة: مؤشرات KPI المخصصة. $data = مخرجات hub_kpis() --}}
 @if (! empty($data))
-    @php $canEdit = hub_monitor(); @endphp
+    @php $canEdit = hub_monitor(); $kNum = fn ($k, $v) => rtrim(rtrim(number_format((float) $v, $k['money'] ? 3 : 1), '0'), '.'); @endphp
     <div class="cards">
         @foreach ($data as $k)
             {{-- من يملك الباني يصل من البطاقة إلى تعديلها مباشرةً، وغيره لا يُرسَل إلى ٤٠٣ --}}
@@ -9,9 +9,9 @@
                 title="مؤشر مخصص — {{ $k['explain'] ?? 'من باني KPI' }}{{ $canEdit ? ' — اضغط للتعديل' : '' }}">
                 <span class="ico">📈</span>
                 <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                    {{ $k['value'] === null ? '—' : rtrim(rtrim(number_format($k['value'], 1), '0'), '.') }}{{ $k['unit'] ? ' ' . $k['unit'] : '' }}
+                    {{ $k['value'] === null ? '—' : $kNum($k, $k['value']) }}{{ $k['unit'] ? ' ' . $k['unit'] : '' }}
                 </b>
-                <span>{{ $k['name'] }}@if ($k['target'] !== null && $k['tone']) · <span class="bdg {{ $k['tone'] }}" style="font-size:9px">هدف {{ rtrim(rtrim(number_format($k['target'], 1), '0'), '.') }}</span>@endif</span>
+                <span>{{ $k['name'] }}@if ($k['target'] !== null && $k['tone']) · <span class="bdg {{ $k['tone'] }}" style="font-size:9px">هدف {{ $kNum($k, $k['target']) }}</span>@endif @if ($k['why'] !== null)<small>{{ $k['why'] }}</small>@endif</span>
             </{{ $canEdit ? 'a' : 'div' }}>
         @endforeach
     </div>

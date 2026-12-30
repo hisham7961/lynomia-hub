@@ -76,6 +76,8 @@ class UploadedFilesAreScannedTest extends TestCase
 
             public int $asked = 0;
 
+            public int $greeted = 0;
+
             public function __construct(private string $mark) {}
 
             public function scan(string $path): ScanVerdict
@@ -98,6 +100,8 @@ class UploadedFilesAreScannedTest extends TestCase
 
             public function about(): ?array
             {
+                $this->greeted++;
+
                 return $this->answers ? ['engine' => 'ClamAV', 'version' => $this->says ?? $this->version . now()->format('D M d H:i:s Y')] : null;
             }
         };
@@ -217,6 +221,20 @@ class UploadedFilesAreScannedTest extends TestCase
         $this->assertSame(1, Attachment::count());
     }
 
+    /** خادمٌ غائبٌ يُنتظر ثوانيَ عند كلِّ سؤال، وصفحةُ المالك و`/healthz` تسألان عن حاله كلَّ مرّة */
+    public function test_a_scanner_that_is_away_is_waited_for_once_in_half_a_minute(): void
+    {
+        $s = $this->connect();
+        $s->answers = false;
+        foreach ([1, 2, 3] as $_) $this->assertSame(Health::UNAVAILABLE, Health::check()['components']['files']['status']);
+        $this->assertSame(1, $s->greeted);
+
+        $this->travel(31)->seconds();
+        $s->answers = true;
+        $this->assertSame(Health::HEALTHY, Health::check()['components']['files']['status']);
+        $this->assertSame(2, $s->greeted);
+    }
+
     public function test_a_file_larger_than_the_scanner_takes_is_refused_and_says_why(): void
     {
         $this->connect();
@@ -322,6 +340,18 @@ class UploadedFilesAreScannedTest extends TestCase
         $this->travel(31)->days();
         $this->artisan('hub:scan-files')->assertSuccessful();
         $this->assertSame($asked + 1, $s->asked);
+    }
+
+    /** شعارُ النظام يقدّمه خادمُ الويب نفسُه: لا يُقال «حُجب» عمّا لم يُحجب */
+    public function test_the_systems_own_logo_is_not_said_to_be_blocked(): void
+    {
+        Storage::disk('local')->put('public/hub/branding/logo.png', self::MARK);
+        $this->connect();
+        $this->artisan('hub:scan-files')->assertSuccessful();
+        $told = DB::table('notifications_hub')->where('user_id', $this->owner->id)->pluck('text')->all();
+        $this->assertCount(1, $told);
+        $this->assertStringContainsString('ارفع غيره من الإعدادات', $told[0]);
+        $this->assertStringNotContainsString('حُجب الملف', $told[0]);
     }
 
     public function test_a_night_the_scanner_is_silent_judges_nothing(): void

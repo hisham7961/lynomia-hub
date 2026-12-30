@@ -46,6 +46,11 @@ final class FileScans
 
     private const SILENT = 'file-scanner:silent-since';
 
+    private const AWAY = 'file-scanner:away';
+
+    /** يقدّمه خادمُ الويب من `public/storage` بلا مرورٍ بنا، فلا بابَ يُحجب */
+    private const LOGO = 'hub/branding/';
+
     public static function scanner(): ?FileScanner
     {
         if (app()->bound(FileScanner::class)) return app(FileScanner::class);
@@ -134,8 +139,9 @@ final class FileScans
     {
         $scanner = self::scanner();
         if ($scanner === null) return null;
-        $about = $scanner->about();
-        self::heard($about !== null);
+        // خادمٌ غائبٌ يُنتظر ثلاثَ ثوانٍ، فلا تنتظرها كلُّ صفحةٍ تسأل عن الحال
+        $about = Cache::has(self::AWAY) ? null : $scanner->about();
+        if ($about !== null || Cache::add(self::AWAY, 1, now()->addSeconds(30))) self::heard($about !== null);
         $on = self::definitionsOn($about['version'] ?? null);
 
         return [
@@ -227,7 +233,8 @@ final class FileScans
         }
         if (! $bad) return false;
         hub_audit(self::AUDIT_STORED, $row?->module, $row?->record_id, $v->finding, ['after' => ['found' => $v->finding, 'engine' => $v->engine, 'attachment_id' => $row?->id]]);
-        self::tell("وجد فحص الملفات في ملف محفوظ ما يُعرف برنامجاً خبيثاً ({$v->finding}). حُجب الملف ولا يفتحه أحد. مكانه في سجل الأمن.");
+        self::tell("وجد فحص الملفات في ملف محفوظ ما يُعرف برنامجاً خبيثاً ({$v->finding}). " . (str_starts_with($path, self::LOGO)
+            ? 'هو شعار النظام، ويقدّمه الخادم مباشرةً فلا يُحجب: ارفع غيره من الإعدادات.' : 'حُجب الملف ولا يفتحه أحد. مكانه في سجل الأمن.'));
 
         return true;
     }
@@ -237,6 +244,7 @@ final class FileScans
     {
         if ($answered) {
             Cache::forget(self::MISSED);
+            Cache::forget(self::AWAY);
             if (Cache::pull(self::SILENT) !== null) hub_audit(self::AUDIT_BACK);
 
             return;
