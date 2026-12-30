@@ -437,6 +437,8 @@ class AskAdversarialSweepTest extends TestCase
             AskFailures::MALFORMED_MODEL_RESPONSE, AskFailures::MODEL_NO_OUTPUT,
             AskFailures::MODEL_REASONED_ONLY, AskFailures::TOOL_PROTOCOL_ERROR,
             AskFailures::UNSOURCED_NUMBER,
+            // (C-019) رقمٌ لم يُقرأ بعد قراءةٍ نجحت — `AskFigureCheckTest`
+            AskFailures::UNSUPPORTED_FIGURE,
             // (قبولُ إنتاجٍ · `71b0059e`) فصلُ ما كان تحت مظلّةِ `CONTEXT_LIMIT`
             AskFailures::OUTPUT_LIMIT, AskFailures::CONTEXT_INTEGRITY,
         ];
@@ -463,7 +465,7 @@ class AskAdversarialSweepTest extends TestCase
         $govSuite = '';
         foreach (['../AiHub/AiFailureTaxonomyTest', '../AiHub/AiGovernanceTest',
                   '../AiHub/AiBudgetConcurrencyTest', 'AskResponseContractTest',
-                  'AskCountPathTest'] as $f) {
+                  'AskCountPathTest', 'AskFigureCheckTest'] as $f) {
             $path = __DIR__ . '/' . $f . '.php';
             if (is_file($path)) $govSuite .= (string) file_get_contents($path);
         }

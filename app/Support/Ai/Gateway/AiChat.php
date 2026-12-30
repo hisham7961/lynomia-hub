@@ -184,7 +184,7 @@ final class AiChat
             // بقرارِ `AiRouting`، والفرقُ في **ما يُقال للمستخدمِ** لا في التوجيه
             return self::fail(
                 self::looksTimeout($why) ? AskFailures::TIMEOUT : AskFailures::GATEWAY_FAILURE,
-                'transient', null, mb_substr($why, 0, self::MAX_ERROR_CHARS), $t0);
+                'transient', null, mb_substr($why, 0, self::MAX_ERROR_CHARS), $t0, ! self::neverConnected($why));
         }
 
         $status = $res->status();
@@ -372,7 +372,7 @@ final class AiChat
                 ? $choice['finish_reason'] : null,
             'calls'     => count($calls),
             // **الاسمُ من مفرداتٍ مغلقةٍ فقط** — وما ليس منها لا يُسجَّل
-            'tool'      => in_array($name, AskTools::TOOLS, true) ? $name : null,
+            'tool'      => in_array($name, AskTools::names(), true) ? $name : null,
             'reasoning' => self::reasoningTokens($json),
         ];
     }
@@ -386,6 +386,12 @@ final class AiChat
         }
 
         return false;
+    }
+
+    /** لم يُفتَح اتّصالٌ أصلاً (اسمٌ لا يُحلّ أو اتّصالٌ مرفوض) — لم يغادرنا شيء، فلا كلفة */
+    private static function neverConnected(string $why): bool
+    {
+        return preg_match('/cURL error [5-7]\b/', $why) === 1;
     }
 
     private static function looksTimeout(string $why): bool

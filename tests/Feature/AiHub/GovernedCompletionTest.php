@@ -138,13 +138,139 @@ class GovernedCompletionTest extends TestCase
         $this->assertNotSame('reserved', $rows[0]->status, 'الحجزُ سُوِّي بعد النداء');
     }
 
+    private function rule(array $over): \App\Models\AiPolicyRule
+    {
+        return \App\Models\AiPolicyRule::create($over + ['key' => 'r-' . \Illuminate\Support\Str::random(6), 'label' => 'سياسةُ اختبار',
+            'scope_type' => 'global', 'effect' => 'allow', 'enabled' => true, 'priority' => 100]);
+    }
+
+    /** D-09: شركةُ السجلِّ تُقبل لمن هي ضمن شركاتِه، ولا تُنسب عمليّةٌ إلى شركةٍ لا يراها صاحبُها */
+    public function test_شركةُ_البندِ_تُقبَل_ضمن_نطاقِ_صاحبِ_الطلبِ_وحدَه(): void
+    {
+        [$a, $b] = [\App\Models\Company::create(['name_ar' => 'ألِف']), \App\Models\Company::create(['name_ar' => 'باء'])];
+        $this->employee->forceFill(['companies' => [(string) $a->id]])->save();
+        $company = function ($user, ?string $id) {
+            $auth = GovernedCompletion::authorize($user, $this->profile, 'audit');
+            $gov  = $user === null ? ['user' => null, 'user_id' => null, 'role_id' => null, 'company_id' => null] + $auth['gov'] : $auth['gov'];
+            $gc = $this->open($gov)->forCompany($id);
+            $this->assertTrue($gc->call(['messages' => []], 5)['ok']);
+
+            return \App\Models\AiUsageEvent::findOrFail($gc->lastEventId())->company_id;
+        };
+
+        $this->assertSame((string) $b->id, $company(null, (string) $b->id), 'جولةٌ بلا صاحبٍ تحمل شركةَ البند');
+        $this->assertNull($company(null, null));
+        $this->assertSame((string) $a->id, $company($this->employee->fresh(), (string) $a->id));
+        $this->assertSame((string) $a->id, $company($this->employee->fresh(), (string) $b->id), 'وشركةٌ خارجَ نطاقِه لا تُنسب إليها');
+    }
+
+    /** ومنعُ سياسةٍ لشركةٍ يخصّها، ومنعٌ عامٌّ يوقف الجولة */
+    public function test_منعُ_شركةٍ_لا_يوقف_الجولةَ_ومنعٌ_عامٌّ_يوقفها(): void
+    {
+        $a = \App\Models\Company::create(['name_ar' => 'ألِف']);
+        $gov = ['user' => null, 'user_id' => null, 'role_id' => null, 'company_id' => null]
+            + GovernedCompletion::authorize(null, $this->profile, 'audit')['gov'];
+        $gc = $this->open($gov);
+        $this->rule(['effect' => 'deny', 'scope_type' => 'company', 'scope_id' => (string) $a->id]);
+
+        $code = $gc->forCompany((string) $a->id)->call(['messages' => []], 5)['code'];
+        $this->assertSame([AskFailures::POLICY_DENIED, false], [$code, $gc->stopsBatch($code)]);
+        $this->assertTrue($gc->forCompany(null)->call(['messages' => []], 5)['ok'], 'والبندُ التالي من غيرِها يُخدَم');
+
+        $this->rule(['effect' => 'deny']);
+        $code = $gc->forCompany((string) $a->id)->call(['messages' => []], 5)['code'];
+        $this->assertTrue($gc->stopsBatch($code));
+        $this->assertFalse($gc->stopsBatch(AskFailures::MODEL_NO_OUTPUT));
+        $this->assertTrue($gc->stopsBatch(AskFailures::PROVIDER_FAILURE));
+    }
+
+    /** D-07: `max_calls_per_request` كان يُحسَب ويُعرَض ولا يُفرَض */
+    public function test_حدُّ_نداءاتِ_الطلبِ_من_السياسةِ_يُوقف_النداءَ_الثالث(): void
+    {
+        $this->rule(['max_calls_per_request' => 2]);
+        $gc  = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov'], 5);
+        $msg = ['messages' => [['role' => 'user', 'content' => 'أ']]];
+        $this->assertTrue($gc->call($msg, 5)['ok']);
+        $this->assertTrue($gc->call($msg, 5)['ok']);
+
+        $this->assertSame(['ok' => false, 'code' => AskFailures::POLICY_DENIED], $gc->call($msg, 5));
+        $this->assertCount(2, $this->sent);
+    }
+
+    /** D-16: أوّلُ نموذجٍ تمنعه السياسةُ كان يُسقط الطلبَ والثاني مسموح */
+    public function test_نموذجٌ_أوّلُ_ممنوعٌ_يُتخطّى_إلى_المسموح(): void
+    {
+        $first = AiModel::query()->where('litellm_model_name', 'hub-general')->sole();
+        $second = $first->replicate(['id'])->forceFill(['litellm_model_name' => 'hub-second', 'upstream_model' => 'fake/second', 'display_name' => 'hub-second']);
+        $second->save();
+        AiProfiles::attach($this->profile, $second);
+        $this->rule(['effect' => 'deny', 'model_id' => (string) $first->id]);
+
+        $gc = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov']);
+        $r  = $gc->call(['messages' => [['role' => 'user', 'content' => 'أ']]], 5);
+
+        $this->assertTrue($r['ok'], (string) ($r['code'] ?? ''));
+        $this->assertSame(['hub-second'], array_column($this->sent, 'model'));
+        $this->assertSame([['hub-general', 'policy_denied']], array_map(fn ($h) => [$h['model'], $h['cause']], $gc->trail()), 'وسببُ التخطّي محفوظ');
+    }
+
+    public function test_سلسلةٌ_كلُّها_ممنوعةٌ_تقول_السياسةَ_لا_عطلَ_المزوّد(): void
+    {
+        $this->rule(['effect' => 'deny', 'model_id' => (string) AiModel::query()->sole()->id]);
+        $gc = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov']);
+
+        $this->assertTrue($gc->closed());
+        $this->assertSame(AskFailures::POLICY_DENIED, $gc->call(['messages' => []], 5)['code']);
+        $this->assertSame([], $this->sent);
+    }
+
+    /** اتّصالٌ لم يُفتَح أصلاً لا يُنزل تقديراً، ومهلةٌ بعد الإرسالِ تُنزله */
+    public function test_انقطاعٌ_قبل_الاتّصالِ_بلا_كلفةٍ_ومهلةٌ_بعدَه_بالتقدير(): void
+    {
+        foreach (['cURL error 7: Failed to connect' => ['released', null], 'cURL error 28: Operation timed out' => ['failed', 'estimated']] as $why => [$status, $source]) {
+            Http::swap(new \Illuminate\Http\Client\Factory());
+            Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException($why));
+            \Illuminate\Support\Facades\Cache::flush();
+            $gc = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov'], 1);
+            $this->assertFalse($gc->call(['messages' => []], 400)['ok']);
+            $row = \App\Models\AiUsageEvent::findOrFail($gc->lastEventId());
+            $this->assertSame($status, (string) $row->status);
+            $source === null ? $this->assertNull($row->cost_micro) : $this->assertSame($source, $row->cost_source);
+        }
+    }
+
     /**
-     * **لا بابَ آخر إلى البوّابة.** نداءُ `AiChat::complete` خارج `GovernedCompletion`
-     * ميزةٌ تتجاوز السياسةَ والميزانيّةَ والسجلّ — فتُسقط الحزمة.
+     * **لا بابَ آخر إلى البوّابة** — في كلِّ ملفٍّ تحت `app/`، بأيِّ صيغةِ نداء.
+     *
+     * النداءُ المدفوعُ بابُه `GovernedCompletion` وحدَه، والمسارُ المدفوعُ (`/v1/chat` وأخواتُه و
+     * `/health/test_connection`) لا يُكتب إلّا في طبقتَي النقل المُسمّاتين أدناه. وفحصُ الاعتمادِ
+     * ونداءُ الفاحصِ المباشرُ كانا خارجَ الحارسِ القديم لأنّه يبحث عن `AiChat::complete` وحدَها.
      */
     public function test_لا_نداءَ_للبوّابةِ_إلّا_عبر_النداءِ_المحكوم(): void
     {
-        $offenders = [];
+        // القائمةُ الصريحةُ: ملفّان لا ثالثَ لهما
+        $transports = ['app/Support/Ai/Gateway/AiChat.php', 'app/Support/Ai/Gateway/LiteLlmAdmin.php'];
+        $door = 'app/Support/Ai/GovernedCompletion.php';
+
+        $callers = $paths = [];
+        foreach ($this->appSources() as $file => $code) {
+            if (! in_array($file, $transports, true)
+                && preg_match('/\b(AiChat\s*::\s*(complete|embed)\b|LiteLlmAdmin\s*::\s*testConnection\b)/', $code)) $callers[] = $file;
+            // نداءٌ بصيغةِ المصفوفة: [AiChat::class, 'complete'] أو اسمُ الصنفِ نصّاً
+            if (preg_match('/(AiChat|LiteLlmAdmin)(::class)?[\'"]?\s*,\s*[\'"](complete|embed|testConnection)[\'"]/', $code)) $callers[] = $file;
+            if (preg_match('#(?<!mobile)(?<!api)/v1/(chat|completions|embeddings|audio|images|responses|messages|rerank)\b|/health/test_connection|AiChat\s*::\s*(EMBED_)?PATH#', $code)) $paths[] = $file;
+        }
+
+        $this->assertSame([$door], array_values(array_unique($callers)),
+            'نداءٌ للبوّابةِ يتجاوز الحوكمة: ' . implode(' · ', $callers));
+        sort($paths);
+        $this->assertSame($transports, $paths, 'مسارٌ مدفوعٌ مكتوبٌ خارجَ طبقتَي النقل: ' . implode(' · ', $paths));
+    }
+
+    /** @return array<string,string> المسار → الشيفرةُ بلا تعليقات */
+    private function appSources(): array
+    {
+        $out = [];
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
         foreach ($it as $f) {
             if ($f->getExtension() !== 'php') continue;
@@ -152,12 +278,10 @@ class GovernedCompletionTest extends TestCase
             foreach (\PhpToken::tokenize((string) file_get_contents($f->getPathname())) as $t) {
                 if (! in_array($t->id, [T_COMMENT, T_DOC_COMMENT], true)) $code .= $t->text;
             }
-            if (preg_match('/AiChat\s*::\s*complete\s*\(/', $code)) {
-                $offenders[] = str_replace(base_path() . '/', '', $f->getPathname());
-            }
+            $out[str_replace(base_path() . '/', '', $f->getPathname())] = $code;
         }
+        ksort($out);
 
-        $this->assertSame(['app/Support/Ai/GovernedCompletion.php'], $offenders,
-            'نداءٌ للبوّابةِ يتجاوز الحوكمة: ' . implode(' · ', $offenders));
+        return $out;
     }
 }

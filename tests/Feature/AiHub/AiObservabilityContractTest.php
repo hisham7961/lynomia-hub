@@ -55,6 +55,7 @@ class AiObservabilityContractTest extends TestCase
         'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens',
         'reasoning_tokens', 'max_output_tokens',
         'cost_micro', 'cost_source', 'currency', 'reserved_micro',
+        'estimate_micro', 'holds',   // أرقامُ حجزٍ ومعرّفاتُ ميزانيّات
         'budget_id', 'period_key', 'latency_ms',
         'started_at', 'settled_at', 'created_at', 'updated_at',
     ];

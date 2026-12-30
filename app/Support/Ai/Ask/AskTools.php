@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use Illuminate\Support\Str;
 use App\Support\Platform\Redactor;
 
@@ -54,6 +55,12 @@ final class AskTools
      */
     public const WRITE_TOOLS = [];
 
+    /** كلُّ ما يُقبَل اسماً لأداة: الثماني والمسجَّلةُ بعقدِ `AskTool` @return list<string> */
+    public static function names(): array
+    {
+        return [...self::TOOLS, ...AskToolRegistry::current()->keys()];
+    }
+
     /** مفرداتُ الترشيحِ المغلقة — **لا عاملَ خارجَها يُقبَل** */
     public const OPS = ['eq', 'ne', 'contains', 'gt', 'lt'];
 
@@ -65,6 +72,13 @@ final class AskTools
 
     /** @var array<string, true> حقولُ آخر `project` التي قُصّت */
     private static array $clipped = [];
+
+    /** أكثرُ مَن يُفحَص امتثالُهم في نداءٍ واحد — وما فوقَه يُعلَن */
+    public const MAX_STAFF = 500;
+
+    /** أكثرُ المرشِّحاتِ في نداءٍ واحد، وأطولُ قيمةِ مرشِّح — وما فوقَهما يُرَدّ لا يُقصّ */
+    public const MAX_FILTERS = 5;
+    public const MAX_FILTER_CHARS = 120;
 
     /** **الحدُّ الأدنى للبحثِ** — حرفٌ واحدٌ يُعيد الجدولَ كلَّه فعليّاً */
     public const MIN_SEARCH_CHARS = 2;
@@ -131,7 +145,7 @@ final class AskTools
      * @param  array<string, array{label:string, fields:list<string>, searchable:bool}>  $catalog
      * @return list<array{type:string, function:array}>
      */
-    public static function schema(array $catalog): array
+    public static function schema(array $catalog, mixed $user = null): array
     {
         $modules = array_keys($catalog);
 
@@ -200,6 +214,8 @@ final class AskTools
                 . 'المركزيّ نفسِه الذي تبني عليه شاشةُ التقارير. **استعملها لكلِّ سؤالٍ عن تقريرٍ لم يُسلَّم أو التزامِ الفريق.** '
                 . '`date`: `today` أو `yesterday` أو تاريخٌ بصيغة YYYY-MM-DD.',
                 ['date' => ['type' => 'string', 'description' => 'today | yesterday | YYYY-MM-DD']])] : []),
+            // **والمسجَّلةُ بعقدِ `AskTool`** — لصاحبِ الجلسةِ وحدَه، وبلا كتالوجٍ لا أداة
+            ...($catalog === [] ? [] : array_values(AskToolRegistry::current()->offered($user ?? auth()->user(), $catalog))),
         ];
     }
 
@@ -219,6 +235,7 @@ final class AskTools
     {
         $u = $user ?? auth()->user();
 
+        if (AskToolRegistry::current()->has($tool)) return AskToolRegistry::current()->run($tool, $args, $u);
         if (! in_array($tool, self::TOOLS, true)) {
             return self::fail($tool, 'أداةٌ غيرُ معروفة');
         }
@@ -333,7 +350,9 @@ final class AskTools
         $fields = self::fieldMap($u, $module, $def);
 
         // ── الترشيح: حقلٌ من المرئيِّ وعاملٌ من المفردات، **وما عداهما يُرَدّ** ──
-        foreach (self::filters($args) as $f) {
+        [$filters, $bad] = self::filters($args);
+        if ($bad !== null) return self::fail('hub_list', $bad);
+        foreach ($filters as $f) {
             $col = $fields[$f['field']] ?? null;
             if ($col === null) {
                 return self::fail('hub_list', 'حقلٌ غيرُ متاحٍ للترشيح: ' . $f['field']);
@@ -387,7 +406,9 @@ final class AskTools
         if ($q === null) return self::fail('hub_count', 'تعذّر بناءُ استعلامٍ لهذه الوحدة');
 
         $fields = self::fieldMap($u, $module, $def);
-        foreach (self::filters($args) as $f) {
+        [$filters, $bad] = self::filters($args);
+        if ($bad !== null) return self::fail('hub_count', $bad);
+        foreach ($filters as $f) {
             $col = $fields[$f['field']] ?? null;
             if ($col === null) {
                 return self::fail('hub_count', 'حقلٌ غيرُ متاحٍ للترشيح: ' . $f['field']);
@@ -442,7 +463,9 @@ final class AskTools
 
         $emps = hub_company_scope(hub_scope(\App\Models\Employee::query(), 'hr'), 'hr')
             ->whereNull('deleted_at')->where('status', 'نشط')
-            ->orderBy('name')->orderBy('id')->limit(500)->get(['id', 'name', 'dept', 'user_id']);
+            ->orderBy('name')->orderBy('id');
+        $total = (clone $emps)->count();
+        $emps = $emps->limit(self::MAX_STAFF)->get(['id', 'name', 'dept', 'user_id']);
         $comp = \App\Support\Workforce\DailyWorkCompliance::resolveMany($emps, $date);
         $showName = hub_field_mode($u, 'hr', 'name') !== 'hide';
         $showDept = hub_field_mode($u, 'hr', 'dept') !== 'hide';
@@ -467,9 +490,11 @@ final class AskTools
         $people = array_map(function ($p) { unset($p['rank']); return $p; }, $people);
 
         $summary = ['date' => $date, 'employees' => $emps->count()] + $tally;
+        // فوق السقفِ يُقال كم الباقي — فالأعدادُ أعلاه لمن فُحص لا للمنشأة كلِّها
+        if ($total > $emps->count()) $summary += ['employees_total' => $total, 'note' => 'الأعدادُ لأوّلِ ' . $emps->count() . ' موظّفاً من ' . $total];
         $rows = array_merge([$summary], array_slice($people, 0, self::MAX_ROWS - 1));
 
-        return self::ok('hub_report_compliance', 'hr', $rows, count($people) > self::MAX_ROWS - 1);
+        return self::ok('hub_report_compliance', 'hr', $rows, count($people) > self::MAX_ROWS - 1 || $total > $emps->count());
     }
 
     /** **العقلُ الثاني** — أقربُ السجلّات بالمعنى، محكومةً بنطاق السائل وحقوله (`Brain::search`) */
@@ -708,21 +733,31 @@ final class AskTools
         return $map;
     }
 
-    /** الترشيحاتُ المُحقَّقةُ شكلاً — والمعنى يُحقَّق عند الاستعمال */
+    /**
+     * الترشيحاتُ المُحقَّقةُ شكلاً — والمعنى يُحقَّق عند الاستعمال.
+     *
+     * **والفاسدُ يُرَدّ بسببِه ولا يُسقَط**: مرشِّحٌ يسقط صامتاً يعيد عدَّ الكلِّ جواباً عن سؤالٍ أضيق.
+     *
+     * @return array{0: list<array{field:string, op:string, value:string}>, 1: ?string}
+     */
     private static function filters(array $args): array
     {
+        $in  = $args['filters'] ?? [];
         $out = [];
-        foreach ((array) ($args['filters'] ?? []) as $f) {
-            if (! is_array($f)) continue;
-            $field = trim((string) ($f['field'] ?? ''));
-            $op    = (string) ($f['op'] ?? 'eq');
-            if ($field === '' || ! in_array($op, self::OPS, true)) continue;
+        if (! is_array($in)) return [[], 'شكلُ تصفيةٍ غيرُ صالح'];
+        if (count($in) > self::MAX_FILTERS) return [[], 'مرشِّحاتٌ أكثرُ من ' . self::MAX_FILTERS . ' — ادمج السؤالَ أو قسِّمه'];
 
-            $out[] = ['field' => $field, 'op' => $op,
-                      'value' => mb_substr((string) ($f['value'] ?? ''), 0, 120)];
+        foreach ($in as $f) {
+            if (! is_array($f) || ! is_string($f['field'] ?? null) || trim($f['field']) === '') return [[], 'مرشِّحٌ بلا حقل — الشكلُ {field, op, value}'];
+            $op = $f['op'] ?? null;
+            if (! is_string($op) || ! in_array($op, self::OPS, true)) return [[], 'عاملُ ترشيحٍ غيرُ معروف — المتاح: ' . implode(' · ', self::OPS)];
+            $v = $f['value'] ?? null;
+            if (! is_scalar($v)) return [[], 'مرشِّحٌ بلا قيمةٍ مفردة على الحقل'];
+            if (mb_strlen((string) $v) > self::MAX_FILTER_CHARS) return [[], 'قيمةُ مرشِّحٍ أطولُ من ' . self::MAX_FILTER_CHARS . ' محرفاً'];
+            $out[] = ['field' => trim($f['field']), 'op' => $op, 'value' => is_bool($v) ? ($v ? '1' : '0') : (string) $v];
         }
 
-        return array_slice($out, 0, 5);
+        return [$out, null];
     }
 
     /** **العاملُ يُترجَم بـ`match` لا بتركيبِ نصّ** — فلا سبيلَ لحقنِ SQL */

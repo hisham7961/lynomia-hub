@@ -373,11 +373,11 @@ final class ProjectReportDigest
                 $gc = $opened;
             }
             $calls0 = $gc->calls();
-            $res = self::ask($gc, $sections, $ch['items'], $context);
+            $res = self::ask($gc->forCompany($c['company_id']), $sections, $ch['items'], $context);
             $out['calls'] += $gc->calls() - $calls0;
             if (! $res['ok']) {
                 $out['code'] = $res['code'];
-                $out['stop'] = ! in_array($res['code'], AuditorAi::ITEM_FAILURES, true);
+                $out['stop'] = $gc->stopsBatch((string) $res['code']);
                 break;
             }
             $sections = $res['sections'];

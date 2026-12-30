@@ -49,7 +49,8 @@ final class RequestEstimator
             ->where('created_at', '>=', now()->subDays(30)->toDateTimeString())
             ->where(fn ($w) => $w->whereNull('est_days')->orWhereNull('est_cost')->orWhereNull('prio_final'))
             ->orderBy('created_at')->orderBy('id')->limit(100)
-            ->get(['id', 'title', 'description', 'justification', 'req_type', 'prio_req', 'est_days', 'est_cost', 'prio_final']);
+            ->get(['id', 'title', 'description', 'justification', 'req_type', 'prio_req', 'est_days', 'est_cost', 'prio_final', 'project_id']);
+        $companies = DB::table('projects')->whereIn('id', $cands->pluck('project_id')->filter()->all())->pluck('company_id', 'id');
 
         $gc = null;
         foreach ($cands as $r) {
@@ -77,11 +78,11 @@ final class RequestEstimator
                     'max_output' => 500, 'in_tokens' => 1500]);
             }
             \Illuminate\Support\Facades\Cache::put(self::TRIED . $r->id, true, now()->addDays(30));
-            $res = FollowUp::call($gc, self::SYSTEM, ['request' => array_filter(['title' => FollowUp::clip($r->title, 200),
+            $res = FollowUp::call($gc->forCompany($companies[$r->project_id] ?? null), self::SYSTEM, ['request' => array_filter(['title' => FollowUp::clip($r->title, 200),
                 'description' => FollowUp::clip($r->description, 800), 'justification' => FollowUp::clip($r->justification, 400),
                 'type' => $r->req_type, 'requested_priority' => $r->prio_req]), 'history' => $history]);
             if (! $res['ok']) {
-                if (! in_array($res['code'], AuditorAi::ITEM_FAILURES, true)) return ['code' => (string) $res['code']] + $out;
+                if ($gc->stopsBatch((string) $res['code'])) return ['code' => (string) $res['code']] + $out;
                 continue;
             }
 

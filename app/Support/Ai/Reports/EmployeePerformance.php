@@ -298,10 +298,10 @@ final class EmployeePerformance
             $gc = $opened;
         }
         $calls0 = $gc->calls();
-        $res = self::ask($gc, $modelFacts, $sample);
+        $res = self::ask($gc->forCompany($emp->company_id), $modelFacts, $sample);
         $out['calls'] = $gc->calls() - $calls0;
         if (! $res['ok']) {
-            return self::fail($row, $facts, $res['code'], ! in_array($res['code'], AuditorAi::ITEM_FAILURES, true)) + $out;
+            return self::fail($row, $facts, $res['code'], $gc->stopsBatch((string) $res['code'])) + $out;
         }
 
         $row->facts = $facts;

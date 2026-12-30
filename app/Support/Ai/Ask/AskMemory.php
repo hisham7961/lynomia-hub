@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Models\AskThread;
 use App\Models\AskTurn;
 use App\Models\User;
@@ -101,12 +102,14 @@ final class AskMemory
             $mods = $module !== null ? [(string) $module] : array_values(array_unique(array_map(fn ($r) => Str::before($r, ':'), $refs)));
             $fields = [];
             foreach ($mods as $m) $fields[$m] = $catalog[$m]['fields'] ?? [];
+            if (isset($s['seen'])) $fields = AskToolRegistry::current()->fieldsSeen((string) $s['tool'], $catalog) + $fields;
             $ids = array_values(array_map('strval', (array) ($s['ids'] ?? [])));
             $sources[] = ['tool' => (string) ($s['tool'] ?? ''), 'module' => $module, 'ids' => $ids,
                 'refs' => $refs, 'fields' => $fields,
                 'findings' => array_values(array_filter((array) ($s['findings'] ?? []), 'is_string')),
                 // جوابٌ بلا معرّفاتٍ (عدٌّ · قائمةٌ فارغة) يُتحقَّق من أنّ النطاقَ لم يضِق بعده
-                'scope' => ($ids === [] && $refs === []) ? $scope : null];
+                'scope' => ($ids === [] && $refs === []) ? $scope : null]
+                + (isset($s['seen']) ? ['seen' => (array) $s['seen']] : []);
         }
         $ok = (bool) ($result['ok'] ?? false);
 
@@ -161,7 +164,10 @@ final class AskMemory
             }
             // ولا معرّفات؟ فالنطاقُ نفسُه يجب ألّا يكون قد ضاق (عدٌّ حُسب على نطاقٍ أوسع)
             if (is_array($s['scope'] ?? null) && ! AskTools::scopeCovers($s['scope'], $u)) return false;
-            $module = $s['module'] ?? null;
+            // أداةٌ مسجَّلة: تُسأل هي وسجلُّها — وحداتُها كلُّها وحقولُها وما قرأته — ثمّ سجلّاتُها أدناه
+            $registered = isset($s['seen']);
+            if ($registered && ! AskToolRegistry::current()->stillVisible($u, (string) ($s['tool'] ?? ''), $fields, (array) $s['seen'])) return false;
+            $module = $registered ? null : ($s['module'] ?? null);
             if (is_string($module) && $module !== '') {
                 if (! AskTools::stillVisible($u, $module, (array) ($s['ids'] ?? []), (array) ($fields[$module] ?? []))) return false;
                 continue;

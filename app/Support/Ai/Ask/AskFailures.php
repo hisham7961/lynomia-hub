@@ -69,6 +69,12 @@ final class AskFailures
      */
     public const UNSOURCED_NUMBER = 'UNSOURCED_NUMBER';
 
+    /**
+     * **رقمٌ لم يَرِد في ما قُرئ** — والقراءةُ وقعت (C-019). صُحِّح مرّةً فبقي، فحُذفت جملتُه؛
+     * وإن لم يبقَ بعدها جوابٌ رُدّ الطلبُ بهذا الرمز.
+     */
+    public const UNSUPPORTED_FIGURE = 'UNSUPPORTED_FIGURE';
+
     public const TIMEOUT      = 'TIMEOUT';
     public const RATE_LIMITED = 'RATE_LIMITED';
 
@@ -172,7 +178,7 @@ final class AskFailures
         self::OUTPUT_LIMIT, self::CONTEXT_INTEGRITY,
         self::PROVIDER_CREDITS, self::MODEL_UNAVAILABLE,
         self::MALFORMED_MODEL_RESPONSE, self::MODEL_NO_OUTPUT, self::MODEL_REASONED_ONLY,
-        self::TOOL_PROTOCOL_ERROR, self::UNSOURCED_NUMBER, self::NO_SERVER_READ,
+        self::TOOL_PROTOCOL_ERROR, self::UNSOURCED_NUMBER, self::UNSUPPORTED_FIGURE, self::NO_SERVER_READ,
         self::POLICY_DENIED, self::BUDGET_EXCEEDED, self::QUOTA_EXCEEDED,
         self::MALFORMED_TOOL_REQUEST, self::UNSAFE_TOOL_ARGUMENTS, self::NO_ACCESSIBLE_DATA,
         self::PARTIAL_RESULT, self::FORGED_SOURCE, self::TOOL_BUDGET, self::MALFORMED_QUESTION,
@@ -202,6 +208,7 @@ final class AskFailures
         self::NO_SERVER_READ         => 'أجاب المساعدُ دون أن يقرأ سجلّاً واحداً من Hub — فحُجب الجواب. '
             . 'والأرقامُ وحالاتُ «لا توجد بيانات» تُقرَأ ولا تُقال من الذاكرة. أعِد السؤالَ بصيغةٍ أوضح.',
         self::UNSOURCED_NUMBER       => 'ذكر الجوابُ رقماً بلا قراءةٍ من Hub — فحُجب. الأرقامُ تُقرَأ ولا تُخمَّن.',
+        self::UNSUPPORTED_FIGURE     => 'في الجواب رقمٌ لم يَرِد في ما قُرئ من Hub — فحُذف. أعِد السؤالَ محدَّداً بالعدد أو الفترة.',
         self::TIMEOUT                => 'انقضت المهلةُ قبل اكتمالِ الجواب.',
         self::RATE_LIMITED           => 'تجاوزتَ حدَّ الطلبات. انتظر قليلاً ثمّ أعِد السؤال.',
         self::PROVIDER_CREDITS       => 'نفد رصيدُ الحسابِ عند المزوّد — ولا يُصلحه الانتظار. راجِع الإدارةَ لشحنِ الرصيد.',

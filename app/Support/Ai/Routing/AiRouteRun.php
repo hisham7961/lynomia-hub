@@ -61,6 +61,9 @@ final class AiRouteRun
     /** حاكمُ السياسةِ المحقون — `null` يعني «بلا حوكمةٍ مُركَّبة» */
     private ?\Closure $gate = null;
 
+    /** أُغلقت لأنّ السياسةَ منعت كلَّ نموذج — لا لعطلٍ عند مزوّد */
+    private bool $deniedAll = false;
+
     private function __construct(
         array $chain,
         private readonly ?AiProfile $profile,
@@ -82,7 +85,7 @@ final class AiRouteRun
      * يُوصَل إليه بالاحتياطِ بعد أن مرّ الأوّلُ بالفحص. **فالسلسلةُ نفسُها
      * تُبنى مُصفّاةً** — ومَن لم يُمرّر `feature` يحصل على السلوكِ القديمِ حرفاً.
      *
-     * @param  array{ceiling?: float, in_tokens?: int, out_tokens?: int, feature?: string}  $opts
+     * @param  array{ceiling?: float, in_tokens?: int, out_tokens?: int, feature?: string, gate?: ?\Closure}  $opts
      */
     public static function for(AiProfile $profile, array $opts = []): self
     {
@@ -94,6 +97,8 @@ final class AiRouteRun
             (int) ($opts['out_tokens'] ?? 0),
         );
 
+        // **الحاكمُ قبل الفتحِ لا بعدَه**: أوّلُ نموذجٍ تمنعه السياسةُ يُتخطّى ولا يُسقط الطلب
+        $run->gate = $opts['gate'] ?? null;
         $run->open();
 
         return $run;
@@ -126,6 +131,11 @@ final class AiRouteRun
     public function closed(): bool
     {
         return $this->closed;
+    }
+
+    public function denied(): bool
+    {
+        return $this->deniedAll;
     }
 
     public function why(): ?string
@@ -258,16 +268,27 @@ final class AiRouteRun
             return;
         }
 
-        $i = 0;
-        while (isset($this->chain[$i])
-            && AiRouting::inCooldown((string) $this->chain[$i]->provider_id)) {
-            $this->record($this->chain[$i], 'provider_cooldown',
-                (string) AiRouting::TABLE['provider_cooldown']['why']);
-            $i++;
+        $denied = 0;
+        for ($i = 0; isset($this->chain[$i]); $i++) {
+            if (AiRouting::inCooldown((string) $this->chain[$i]->provider_id)) {
+                $this->record($this->chain[$i], 'provider_cooldown',
+                    (string) AiRouting::TABLE['provider_cooldown']['why']);
+            } elseif (! $this->governed($this->chain[$i])) {
+                $denied++;
+                $this->record($this->chain[$i], 'policy_denied', 'السياسةُ لا تسمح بهذا النموذجِ لهذا الطلب');
+            } else {
+                break;
+            }
         }
 
         if (! isset($this->chain[$i])) {
-            $this->closed    = true;
+            $this->closed = true;
+            if ($denied === count($this->chain)) {
+                $this->deniedAll = true;
+                $this->closedWhy = 'السياسةُ لا تسمح بأيِّ نموذجٍ في هذه السلسلة';
+
+                return;
+            }
             $this->closedWhy = 'كلُّ مزوّدي هذه السلسلةِ في تهدئةٍ الآن';
 
             return;
@@ -364,6 +385,28 @@ final class AiRouteRun
         $this->gate = $gate;
 
         return $this;
+    }
+
+    /** **حاكمٌ لبندٍ جديد** (شركةٌ أخرى): يعيد الفتحَ إن مُنع النموذجُ الحاليّ أو كان المنعُ هو ما أغلقها */
+    public function regate(?\Closure $gate): self
+    {
+        $this->gate = $gate;
+        if ($this->deniedAll || (! $this->closed && ($m = $this->model()) !== null && ! $this->governed($m))) {
+            $this->closed = $this->deniedAll = false;
+            $this->closedWhy = null;
+            $this->index = $this->attempt = 0;
+            $this->open();
+        }
+
+        return $this;
+    }
+
+    /** أفي السلسلةِ نموذجٌ يقبله هذا الحاكم؟ */
+    public function anyGoverned(\Closure $gate): bool
+    {
+        foreach ($this->chain as $m) if ($gate($m)) return true;
+
+        return false;
     }
 
     /** نافذةُ السياقِ **المُثبَتةُ** — ومجهولةُ المصدرِ ليست رقماً يُقاس عليه */

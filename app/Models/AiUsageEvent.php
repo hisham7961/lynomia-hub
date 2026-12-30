@@ -32,6 +32,8 @@ class AiUsageEvent extends Model
         'cached_tokens'  => 'integer',
         'cost_micro'     => 'integer',
         'reserved_micro' => 'integer',
+        'estimate_micro' => 'integer',
+        'holds'          => 'array',
         'latency_ms'     => 'integer',
         'started_at'     => 'datetime',
         'settled_at'     => 'datetime',

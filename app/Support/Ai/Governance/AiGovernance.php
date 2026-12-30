@@ -4,6 +4,7 @@ namespace App\Support\Ai\Governance;
 
 use App\Models\AiModel;
 use App\Models\AiUsageEvent;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Platform\Redactor;
@@ -93,6 +94,15 @@ final class AiGovernance
         return null;
     }
 
+    /** شركةُ دفعةٍ من سجلّاتٍ: الواحدةُ إن اتّفقت كلُّها، وإلّا null — لا تُنسب دفعةٌ مختلطةٌ بالقرعة */
+    public static function soleCompany(iterable $companyIds): ?string
+    {
+        $seen = [];
+        foreach ($companyIds as $id) $seen[trim((string) $id)] = true;
+
+        return count($seen) === 1 && ! isset($seen['']) ? (string) array_key_first($seen) : null;
+    }
+
     /**
      * **هل يجوز هذا النموذجُ الآن؟** — سياسةٌ وصحّةٌ بلا حجزِ مال.
      *
@@ -172,7 +182,7 @@ final class AiGovernance
         if (! $reserve['ok']) {
             self::auditDenied($ctx, $model, (string) $reserve['code'], (string) $reserve['why']);
 
-            return self::no((string) $reserve['code'], (string) $reserve['why']);
+            return self::no((string) $reserve['code'], (string) $reserve['why']) + ['scope' => $reserve['scope'] ?? null];
         }
 
         $holds = (array) $reserve['holds'];
@@ -192,6 +202,8 @@ final class AiGovernance
             'model_id'       => (string) $model->id,
             'model_name'     => (string) $model->litellm_model_name,
             'reserved_micro' => (int) ($first['micro'] ?? 0),
+            'estimate_micro' => $estMicro,
+            'holds'          => $holds,
             'budget_id'      => $first['budget_id'] ?? null,
             'period_key'     => $first['period_key'] ?? null,
         ]);
@@ -203,49 +215,63 @@ final class AiGovernance
         ];
     }
 
-    /** **إغلاقُ محاولةٍ ناجحة** — كلفةٌ موسومةٌ بمصدرِها في السجلِّ والعدّاد معاً */
+    /**
+     * **إغلاقُ محاولةٍ ناجحة** — كلفةٌ موسومةٌ بمصدرِها في السجلِّ والعدّاد معاً.
+     *
+     * وما لم تُبلَّغ كلفتُه ولم تُحسَب يُسوّى **بتقديرِه** موسوماً `estimated`: لا صفرَ يمرّ تحت السقف.
+     */
     public static function settleOk(AiUsageEvent $e, array $holds, array $usage,
                                     array $pricing, int $ms, ?int $status = 200,
                                     array $diag = []): array
     {
-        $settled = AiCost::settle($usage, $pricing);
-        AiLedger::succeed($e, $settled, $ms, $status, $diag);
+        $settled = AiCost::orEstimate(AiCost::settle($usage, $pricing), $e->estimate_micro);
 
-        $tokens = (int) (($settled['tokens']['total'] ?? null)
-            ?? ((int) ($settled['tokens']['in'] ?? 0) + (int) ($settled['tokens']['out'] ?? 0)));
-
-        AiBudgets::commit($holds, $settled['micro'], $tokens);
-
-        return $settled;
+        return self::close($e, $holds, $settled,
+            fn () => AiLedger::succeed($e, $settled, $ms, $status, $diag));
     }
 
     /**
      * **إغلاقُ محاولةٍ فاشلة** — **والالتزامُ يقع لأنّ المحاولةَ وقعت**.
      *
-     * فالنداءُ بلغ المزوّدَ وأنفق رموزَ مدخلِه ولو لم يعد بجواب. وإفراجٌ هنا
-     * بدل التزامٍ كان سيجعل **الفشلَ مجّانيّاً في دفاترِنا** وهو ليس كذلك عند
-     * المزوّد. وما أبلغه المزوّدُ من كلفةٍ يُسجَّل، وما لم يُبلِغه يبقى مجهولاً.
+     * فالنداءُ بلغ المزوّدَ وأنفق رموزَ مدخلِه ولو لم يعد بجواب: مهلةٌ أو عطلٌ بعد الإرسال
+     * يُنزلان التقدير. **ورفضٌ قبل النموذج** (`AiCost::turnedAway`) يُعدّ محاولةً بلا كلفةٍ معروفة.
      */
     public static function settleFailed(AiUsageEvent $e, array $holds, ?string $failure,
                                         ?string $cause, ?int $status, int $ms,
                                         array $usage = [], array $pricing = [],
                                         array $diag = []): array
     {
-        $settled = $usage === [] ? ['micro' => null, 'source' => AiCost::UNKNOWN, 'tokens' => []]
-            : AiCost::settle($usage, $pricing);
+        $settled = AiCost::settle($usage, $pricing);
+        $away    = $settled['micro'] === null && AiCost::turnedAway($status, $failure);
+        if (! $away) $settled = AiCost::orEstimate($settled, $e->estimate_micro);
 
-        AiLedger::fail($e, $failure, $cause, $status, $ms, $settled, $diag);
-        AiBudgets::commit($holds, $settled['micro'],
-            (int) ($settled['tokens']['total'] ?? 0));
-
-        return $settled;
+        return self::close($e, $holds, $settled,
+            fn () => AiLedger::fail($e, $failure, $cause, $status, $ms, $settled, $diag), $away);
     }
 
     /** **إفراجٌ عن محاولةٍ لم تقع** — لا كلفةَ ولا عدَّ طلب */
     public static function abandon(AiUsageEvent $e, array $holds, ?string $why = null): void
     {
-        AiLedger::release($e, $why);
-        AiBudgets::releaseAll($holds);
+        DB::transaction(function () use ($e, $holds, $why) {
+            if (($claim = AiLedger::claim($e)) === null) return;
+            AiLedger::release($e, $why);
+            if ($claim === 'held') AiBudgets::releaseAll($holds);
+        });
+    }
+
+    /** الصفُّ والعدّاداتُ في معاملةٍ واحدة، ولمُغلِقٍ واحد — فالتسويةُ الثانيةُ لا أثرَ لها */
+    private static function close(AiUsageEvent $e, array $holds, array $settled, \Closure $write, bool $away = false): array
+    {
+        DB::transaction(function () use ($e, $holds, $settled, $write, $away) {
+            if (($claim = AiLedger::claim($e)) === null) return;
+            $write();
+            $t = (array) ($settled['tokens'] ?? []);
+            AiBudgets::commit($holds, $away ? 0 : $settled['micro'],
+                (int) ($t['total'] ?? ((int) ($t['in'] ?? 0) + (int) ($t['out'] ?? 0))),
+                AiCost::isActual((string) $settled['source']), $claim === 'held');
+        });
+
+        return $settled;
     }
 
     // ── الأثر ─────────────────────────────────────────────────────────

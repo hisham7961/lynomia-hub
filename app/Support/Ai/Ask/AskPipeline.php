@@ -2,6 +2,8 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Verify\AnswerFigures;
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
@@ -58,6 +60,9 @@ final class AskPipeline
 
     /** **الأدواتُ الكاتبةُ: لا شيء.** ثابتٌ يُقرأ ويُختبَر لا تعليقٌ يُنسى */
     public const WRITE_TOOLS = [];
+
+    /** يلحق بالجوابِ نفسِه لا بالشاشةِ وحدَها — فيبقى في المحادثةِ المحفوظة */
+    public const REMOVED = '(حُذف من هذا الجواب رقمٌ لم يُقرأ من Hub.)';
 
     /**
      * **يُجيب عن سؤالٍ واحد** — أو يقول لماذا لا، بتصنيفٍ لا برسالةٍ عامّة.
@@ -153,7 +158,8 @@ final class AskPipeline
          * مرجعانِ اثنان في الملفّ كلِّه: إسنادٌ وفحصُ فراغ. فيصل النموذجَ
          * مظروفُ بياناتٍ بلا سؤال، فيجيب بالحقيقة: «لم يرد سؤالٌ محدّد».
          */
-        $gen->asking(self::withEarlier($q, $earlier));
+        $asked = self::withEarlier($q, $earlier);
+        $gen->asking($asked);
 
         // ── الكتالوج: الحارسُ الأوّل — النموذجُ لا يرى ما لا يملكه صاحبُ الجلسة ──
         //
@@ -165,7 +171,7 @@ final class AskPipeline
         $ctx = AskContext::open();
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
-        $ctx->trust('tools_offered', AskTools::TOOLS);
+        $ctx->trust('tools_offered', [...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))]);
         $ctx->trust('read_only', true);
         $ctx->trust('scope', 'كلُّ قراءةٍ مُنطَّقةٌ بصلاحيّةِ صاحبِ الجلسةِ وشركتِه');
 
@@ -176,8 +182,10 @@ final class AskPipeline
         $cited     = [];
         $usage     = [];
         $executed  = 0;
+        $read      = 0;   // قراءاتٌ نجحت ودخلت السياق — لا محاولات
         $seen      = [];
         $truncatedAnswer = false;
+        $draft     = null;    // الجوابُ الأوّلُ حين طُلب تصحيحُ أرقامِه — والتصحيحُ مرّةٌ واحدة
 
         /*
          * ── **سقفانِ مستقلّان: خطواتُ النموذجِ وتنفيذاتُ الأدوات** ──
@@ -210,6 +218,9 @@ final class AskPipeline
             $usage = is_array($out['usage'] ?? null) ? $out['usage'] : $usage;
             $kind  = (string) ($out['kind'] ?? 'error');
 
+            // تعذّر التصحيح ⇒ الجوابُ الأوّلُ يُنقّى أدناه، لا يضيع
+            if ($kind === 'error' && $draft !== null) break;
+
             if ($kind === 'error') {
                 $code = (string) ($out['code'] ?? AskFailures::MODEL_FAILURE);
 
@@ -233,7 +244,17 @@ final class AskPipeline
                 // **جوابٌ بلغ سقفَ رموزِ المخرَجِ مبتورٌ** — ويُعلَن جزئيّاً كما
                 // يُعلَن قصُّ السياق، فلا يُقرأ الناقصُ تامّاً
                 $truncatedAnswer = (bool) ($out['partial'] ?? false);
-                break;
+
+                // ── **رقمٌ لم يُقرأ ⇒ جولةُ تصحيحٍ واحدة** (C-019) — يُسمّى له، فيقرأ أو يُصحّح أو يحذف ──
+                $wrong = $draft === null && $read > 0 && $step + 1 < $maxSteps && is_string($answer)
+                    && array_filter($cited, fn (int $n) => ! $ctx->isKnownSource($n)) === []   // المرجعُ المختلَقُ يُسمّى باسمِه أدناه
+                    ? (new AnswerFigures($ctx->readings(), $asked))->unsupported(Redactor::text($answer)) : [];
+                if ($wrong === []) break;
+                $draft = [$answer, $cited, $truncatedAnswer];
+                $history[] = ['tool' => '', 'ok' => false, 'answer' => $answer, 'figures' => array_slice($wrong, 0, 10),
+                    'why' => 'أرقامٌ في الجواب لم تَرِد في ما قُرئ'];
+                $answer = null;
+                continue;
             }
 
             if ($kind !== 'tool') {
@@ -248,7 +269,8 @@ final class AskPipeline
             $args = is_array($out['args'] ?? null) ? $out['args'] : [];
             $requested[] = $tool;
 
-            $why = self::authorize($tool, $args, $u);
+            // **ومنعُ السياسةِ للأدواتِ منعٌ للتنفيذِ أيضاً** — لا لإعلانِها وحدَه
+            $why = $verdict['tools'] ? self::authorize($tool, $args, $u) : 'سياسةُ الذكاءِ لا تسمح بالأدواتِ في هذا الطلب';
 
             /*
              * **وطلبٌ مكرَّرٌ حرفيّاً لا يُنفَّذ مرّتين.**
@@ -278,15 +300,18 @@ final class AskPipeline
             $executed++;
             $result = AskTools::run($tool, $args, $u);
             $added  = $ctx->addResult($result);
+            if ($added['accepted']) $read++;
             if ($progress) {
                 $mod = is_string($result['module'] ?? null) ? hub_mod((string) $result['module']) : null;
                 $progress(['stage' => 'read', 'tool' => $tool, 'rows' => (int) $added['rows'],
                     'label' => is_array($mod) ? (string) ($mod['label'] ?? '') : null]);
             }
 
-            $history[] = ['tool' => $tool, 'ok' => (bool) ($result['ok'] ?? false),
-                          'rows' => $added['rows'], 'source' => $added['source']];
+            $history[] = ['tool' => $tool, 'ok' => (bool) $added['accepted'],
+                          'rows' => $added['rows'], 'source' => $added['source'], 'why' => $added['why']];
         }
+
+        if ($draft !== null && trim((string) $answer) === '') [$answer, $cited, $truncatedAnswer] = $draft;
 
         if ($answer === null) {
             return self::fail(AskFailures::TOOL_BUDGET, $correlation, $started, $gen,
@@ -330,7 +355,8 @@ final class AskPipeline
          * تحكمه مصادقةُ المراجعِ كما كانت. ولا يُوسَّع إلى «كلُّ جوابٍ يلزمه
          * مصدر» — فذاك يمنع «لا أجد ما يجيب في نطاقِك» وهي إجابةٌ صحيحة.
          */
-        if ($executed === 0 && preg_match('/[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]/u', $answer)) {
+        // **والقراءةُ التي فشلت ليست قراءة** — كان عدُّ المحاولاتِ يفتح البابَ لرقمٍ بعد فشل
+        if ($read === 0 && preg_match('/[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]/u', $answer)) {
             return self::fail(AskFailures::UNSOURCED_NUMBER, $correlation, $started, $gen,
                 ['requested' => $requested, 'denied' => $denied, 'usage' => $usage,
                      'profile' => (string) $profile->key,
@@ -360,8 +386,22 @@ final class AskPipeline
         }
 
 
+        // ── **وما بقي بلا سندٍ لا يُعرَض**: تُحذف جملتُه ويُقال ذلك، أو يُرَدّ الجوابُ إن لم يبقَ منه شيء ──
+        $figures = new AnswerFigures($ctx->readings(), $asked);
+        $removed = $figures->unsupported($answer) !== [];
+        if ($removed) {
+            $clean = $figures->without($answer);
+            if ($clean === null) {
+                return self::fail(AskFailures::UNSUPPORTED_FIGURE, $correlation, $started, $gen,
+                    ['requested' => $requested, 'denied' => $denied, 'usage' => $usage,
+                     'profile' => (string) $profile->key, 'executed' => $executed, 'ctx' => $ctx]);
+            }
+            $answer = $clean . "\n\n" . self::REMOVED;
+        }
+
         $budget  = $ctx->budget();
-        $partial = (bool) $budget['truncated'] || $truncatedAnswer;
+        $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;
+        $code    = $removed ? AskFailures::UNSUPPORTED_FIGURE : AskFailures::PARTIAL_RESULT;
 
         AskAudit::asked([
             'correlation' => $correlation,
@@ -386,14 +426,15 @@ final class AskPipeline
             'depth'       => count($requested),
             'ms'          => (int) round((microtime(true) - $started) * 1000),
             'outcome'     => $partial ? 'partial' : 'ok',
+            'why'         => $removed ? AskFailures::UNSUPPORTED_FIGURE : null,
         ]);
 
         return [
             'ok'      => true,
             'answer'  => $answer,
             'sources' => $ctx->sources(),
-            'failure' => $partial ? AskFailures::PARTIAL_RESULT : null,
-            'message' => $partial ? AskFailures::message(AskFailures::PARTIAL_RESULT) : null,
+            'failure' => $partial ? $code : null,
+            'message' => $partial ? AskFailures::message($code) : null,
             'partial' => $partial,
             'budget'  => $budget,
             'meta'    => self::requestMeta($correlation, $started, $gen, (string) $profile->key, $usage),
@@ -410,8 +451,11 @@ final class AskPipeline
     public static function authorize(string $tool, array $args, mixed $user): ?string
     {
         if ($user === null || ! AskPolicy::canAsk($user)) return 'لا صلاحيّةَ لاستعمالِ المساعد';
-        if (! in_array($tool, AskTools::TOOLS, true)) return 'أداةٌ غيرُ معروفة';
+        if (! in_array($tool, AskTools::names(), true)) return 'أداةٌ غيرُ معروفة';
         if (in_array($tool, self::WRITE_TOOLS, true)) return 'الكتابةُ خارجَ نطاقِ هذه المرحلة';
+
+        $registry = AskToolRegistry::current();
+        if ($registry->has($tool)) return $registry->refusal($tool, $args, $user);
 
         // **الكتالوجُ يُبنى الآن لا من ذاكرةِ أوّلِ الطلب** — وهذا ما يُغلق TOCTOU
         $catalog = AskTools::catalog($user);

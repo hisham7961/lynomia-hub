@@ -4,6 +4,7 @@ namespace App\Support\Ai\FollowUp;
 
 use App\Models\AiCommitment;
 use App\Support\Ai\Auditor\AuditorAi;
+use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Platform\Settings;
 use Illuminate\Support\Carbon;
@@ -64,9 +65,13 @@ final class CommitmentExtractor
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc, self::SYSTEM, ['reports' => $items]);
+            $res = FollowUp::call($gc->forCompany(AiGovernance::soleCompany($chunk->pluck('company_id'))), self::SYSTEM, ['reports' => $items]);
             $out['calls']++;
-            if (! $res['ok']) return ['code' => $res['code']] + $out;   // المؤشّرُ لا يتقدّم فوق ما لم يُقرأ
+            if (! $res['ok']) {
+                // المؤشّرُ لا يتقدّم فوق ما لم يُقرأ — إلّا دفعةَ شركةٍ بلغت سقفَها هي: لا تُجوِّع من بعدها
+                if ($gc->stopsBatch((string) $res['code']) || in_array($res['code'], AuditorAi::ITEM_FAILURES, true)) return ['code' => $res['code']] + $out;
+                continue;
+            }
 
             $out['found'] += self::store($chunk->all(), (array) ($res['json']['commitments'] ?? []));
             $last = $chunk[$chunk->count() - 1];
@@ -92,7 +97,7 @@ final class CommitmentExtractor
         }
 
         return $q->orderBy('created_at')->orderBy('id')->limit(self::FETCH)
-            ->get(['id', 'created_by', 'project_id', 'task_id', 'work_date', 'doing', 'next', 'created_at']);
+            ->get(['id', 'created_by', 'project_id', 'company_id', 'task_id', 'work_date', 'doing', 'next', 'created_at']);
     }
 
     /** @param  list<object>  $rows */

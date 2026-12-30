@@ -78,7 +78,7 @@ final class ReportQuality extends AiDetector
                 $gc = $this->session();
                 if ($gc === null) return $out;
 
-                $res = AuditorAi::ask($gc, self::SYSTEM, array_map(fn ($c) =>
+                $res = AuditorAi::ask($gc->forCompany($batch[0]['r']->company_id), self::SYSTEM, array_map(fn ($c) =>
                     ($c['task'] ? 'المهمّةُ المُسنَدة: «' . $c['task']->title . "»\n" : '')
                     . 'ما تمّ إنجازه: ' . $c['r']->done
                     . ($c['r']->doing ? "\nقيد العمل: " . $c['r']->doing : ''), $batch), 'items');

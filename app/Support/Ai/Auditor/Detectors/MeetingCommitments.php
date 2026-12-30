@@ -79,7 +79,7 @@ final class MeetingCommitments extends AiDetector
 
             $gc = $this->session();
             if ($gc === null) break;
-            $res = AuditorAi::ask($gc, self::SYSTEM,
+            $res = AuditorAi::ask($gc->forCompany($m->company_id), self::SYSTEM,
                 array_merge([(string) $m->notes], $decisions->map(fn ($d) => 'قرارٌ مسجَّل: ' . $d->title)->all()),
                 'commitments', self::CLIP);
             if (! $res['ok']) {
