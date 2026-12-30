@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Commerce\ProductClasses;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesEvidence;
@@ -14,6 +15,7 @@ use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
  * مبيعاتُ الشركة: ما الذي تغيّر، وما الذي صنعه، ومن أين الرقم، وأيُّ مستنداتٍ خلفه.
@@ -24,7 +26,7 @@ class CompanySalesController extends Controller
     public function index(Request $r)
     {
         $companies = $this->companies();
-        $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null);
+        $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null, $names = MirrorScope::seesCustomers($r->user()));
         abort_if($pick === null, 404);
         ['f' => $f, 'bad' => $bad] = $pick;
         $a = SalesScreen::answer($r->user(), $f);
@@ -33,7 +35,27 @@ class CompanySalesController extends Controller
         return view('companysales.index', ['next' => $next, 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
             'companies' => $companies, 'f' => $f, 'bad' => $bad,
             'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
-            'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => MetricRegistry::get($f['metric'])]);
+            'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => $def->dimensionsFor($names),
+            'stock' => $f['by'] === 'product' && MirrorScope::areaCompanies('stock', $r->user(), [$f['company']]) !== []]);
+    }
+
+    /** تصنيفُ الأصناف ABC: القائمةُ خلف كلِّ فئة */
+    public function classes(Request $r)
+    {
+        [$companies, $company] = CompanyCustomersController::choose($r, $this->companies());
+        abort_if($company === '', 404);
+        $c = ProductClasses::forReader($r->user(), $company);
+        $class = isset($c['classes'][$k = SalesScreen::word($r->query(), 'class')]) ? $k : '';
+        $of = $class === '' ? $c['entries'] : array_filter($c['entries'], fn (array $e) => $e['class'] === $class);
+        $page = max(1, $r->integer('page', 1));
+        $rows = array_slice($of, ($page - 1) * 50, 50, true);
+        $names = ProductClasses::labels($r->user(), $company, array_keys($rows));
+        $sum = BigDecimal::zero();
+        foreach ($of as $e) $sum = $sum->plus($e['amount']);
+
+        return view('companysales.classes', ['c' => $c, 'class' => $class, 'company' => $company, 'companyName' => $companies[$company], 'sum' => (string) $sum, 'cur' => $c['currency'] === null ? '' : CurrencyCode::label($c['currency']),
+            'rows' => (new LengthAwarePaginator(array_map(fn (string $k, array $e) => ['key' => $k, 'name' => $names[$k]] + $e, array_keys($rows), array_values($rows)), count($of), 50, $page))->withPath(route('companysales.classes'))->appends(array_filter(['company' => $company, 'class' => $class])),
+            'stock' => MirrorScope::areaCompanies('stock', $r->user(), [$company]) !== []]);
     }
 
     /** المهمّةُ بقرار إنسان — اعتماداً لاقتراح الراصد أو من رقمٍ منخفضٍ يراه */

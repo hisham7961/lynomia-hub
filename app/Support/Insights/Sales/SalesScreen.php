@@ -27,9 +27,10 @@ final class SalesScreen
     /**
      * @param  array<string, mixed>  $in  قيمُ الرابط كما وصلت
      * @param  array<string, string>  $companies
+     * @param  bool  $customers  أيرى القارئُ أسماءَ العملاء (`MirrorScope::seesCustomers`)
      * @return array{f: array<string, string>, range: DateRange, bad: ?string}|null null = شركةٌ ليست له
      */
-    public static function filters(array $in, array $companies, ?string $default = null): ?array
+    public static function filters(array $in, array $companies, ?string $default = null, bool $customers = false): ?array
     {
         $company = self::word($in, 'company');
         if ($company !== '' && ! isset($companies[$company])) return null;
@@ -43,7 +44,7 @@ final class SalesScreen
             'compare' => $pick('compare', array_keys(DateRange::MODES), DateRange::PREVIOUS),
             'by' => $pick('by', array_keys(SalesQuestion::BY), 'product'),
         ];
-        if (! in_array($f['by'], MetricRegistry::get($f['metric'])->dimensions, true)) $f['by'] = 'product';
+        if (! in_array($f['by'], MetricRegistry::get($f['metric'])->dimensionsFor($customers), true)) $f['by'] = 'product';
 
         $bad = null;
         try {

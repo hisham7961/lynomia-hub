@@ -4,11 +4,10 @@ namespace App\Support\Ops;
 
 use App\Models\HubNotification;
 use App\Models\User;
-use App\Support\Insights\Books\BooksWatch;
-use App\Support\Insights\Sales\SalesWatch;
 use App\Support\Platform\Api;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\Severity;
+use App\Support\Sources\MirrorAudience;
 use App\Support\Sources\MirrorScope;
 use App\Support\Sources\Odoo\SourceCheck;
 use App\Support\Workforce\TaskOrigin;
@@ -141,13 +140,16 @@ final class AlertFindings
         if (! $user) return $q->whereRaw('1 = 0');
         if (hub_is_owner($user)) return $q;
 
-        // أرقامُ المبيعات على مستوى الشركة: من لا يقرأ شاشتَها الآن (حُجب عنه أو أُوقف عرضُها) لا يقرأ تنبيهَها
+        // أرقامُ المرآة على مستوى الشركة: من لا يقرأ شاشتَها الآن (حُجب عنه أو أُوقف عرضُها) لا يقرأ تنبيهَها
+        foreach (MirrorAudience::DOMAINS as $domain) {
+            $may = MirrorAudience::companies($domain, $user);
+            $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', $domain)->orWhereNotNull('rule_id')->orWhereIn('company_id', $may));
+        }
+        // ومطابقةُ المصدر لمن يقرأ أرقامَه، ومطابقةُ الدفتر لا يقرؤها من لا يقرأ الدفتر
         $sales = MirrorScope::hubCompanies($user);
-        $q->where(fn ($w) => $w->whereNull('domain')->orWhereNotIn('domain', [SalesWatch::DOMAIN, SourceCheck::DOMAIN])->orWhereNotNull('rule_id')->orWhereIn('company_id', $sales));
-        // والدفاترُ ومطابقتُها لا يقرؤها من لا يقرأ الدفتر
+        $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SourceCheck::DOMAIN)->orWhereNotNull('rule_id')->orWhereIn('company_id', $sales));
         $books = MirrorScope::areaCompanies('books', $user);
         $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SourceCheck::DOMAIN)->orWhereNull('module')->orWhere('module', '!=', 'entries')->orWhereIn('company_id', $books));
-        $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', BooksWatch::DOMAIN)->orWhereNotNull('rule_id')->orWhereIn('company_id', $books));
 
         if (($cos = hub_company_ids($user)) !== null) {
             $q->where(fn ($w) => $w->whereIn('company_id', $cos)->orWhere(fn ($n) => $n->whereNull('company_id')
@@ -218,8 +220,9 @@ final class AlertFindings
         if ($u->status !== User::STATUS_ACTIVE || hub_is_client($u)) return false;
         if ($row['module'] !== null && (! hub_mod($row['module']) || ! hub_can($u, $row['module'], 'v'))) return false;
         if (self::hidden($u, $row['module'], (string) $row['shown_fields'])) return false;
-        if (in_array($row['domain'], [SalesWatch::DOMAIN, SourceCheck::DOMAIN], true) && MirrorScope::denied($u) !== null) return false;
-        if (($row['domain'] === BooksWatch::DOMAIN || ($row['domain'] === SourceCheck::DOMAIN && $row['module'] === 'entries')) && MirrorScope::deniedArea('books', $u) !== null) return false;
+        if (in_array($row['domain'], MirrorAudience::DOMAINS, true) && MirrorAudience::companies($row['domain'], $u, [(string) $row['company_id']]) === []) return false;
+        if ($row['domain'] === SourceCheck::DOMAIN && MirrorScope::denied($u) !== null) return false;
+        if ($row['domain'] === SourceCheck::DOMAIN && $row['module'] === 'entries' && MirrorScope::deniedArea('books', $u) !== null) return false;
         $cos = hub_company_ids($u);
         if ($cos !== null && $row['company_id'] !== null && ! in_array($row['company_id'], $cos, true)) return false;
         if ($cos !== null && $row['company_id'] === null && $row['record_id'] === null) return false;

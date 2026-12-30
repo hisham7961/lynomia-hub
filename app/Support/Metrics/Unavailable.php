@@ -22,6 +22,8 @@ final class Unavailable
     public const MIXED_BOOKS = 'mixed_books';
     public const NOT_INSTALLED = 'not_installed';
     public const NO_COST = 'no_cost_posted';
+    public const CUSTOMERS_HIDDEN = 'customers_hidden';
+    public const NO_SUPPLY = 'no_supply';
     // أسبابُ حجب النسبة وحدها (الرقمان معلومان)
     public const NO_ACTIVITY = 'no_activity';
     public const NEW_ACTIVITY = 'new_activity';
@@ -40,6 +42,8 @@ final class Unavailable
         self::MIXED_BOOKS => 'دفاترُ هذه الشركة ممسوكةٌ بأكثرَ من عملة، فلا تُجمع',
         self::NOT_INSTALLED => 'غيرُ مثبّتٍ في المصدر، فالرقمُ مجهولٌ لا صفر',
         self::NO_COST => 'لا تكلفةَ مبيعاتٍ مرحّلةً في هذه الفترة، فلا يُحسب ربحٌ إجماليّ',
+        self::CUSTOMERS_HIDDEN => 'أسماءُ العملاء محجوبةٌ عن حسابك، فلا تفصيلَ بها',
+        self::NO_SUPPLY => 'لا مخزونَ مستورداً ومفعَّلاً لهذه الشركة ضمن ما تراه',
         self::NO_ACTIVITY => 'لا مبيعاتَ في الفترتين',
         self::NEW_ACTIVITY => 'لا مبيعاتَ في الفترة السابقة، فلا نسبة',
         self::NEGATIVE_BASE => 'رقمُ الفترة السابقة سالب، فالنسبةُ منه تضلّل',

@@ -9,6 +9,7 @@
 */
 
 use App\Http\Controllers\Api\MobileBooksController as Books;
+use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use Illuminate\Support\Facades\Route;
 
@@ -37,6 +38,15 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/aging', [Books::class, 'aging'])->name('mobile.ops.books.aging');
     Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
     Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
+    // المخزونُ والعملاء: من مرآة أودو نفسِها، والمتابعةُ بقرار إنسان
+    Route::get('ops/stock', [Commerce::class, 'stock'])->name('mobile.ops.stock');
+    Route::get('ops/stock/item', [Commerce::class, 'stockItem'])->name('mobile.ops.stock.item');
+    Route::post('ops/stock/followup', [Commerce::class, 'stockFollowUp'])->name('mobile.ops.stock.followup');
+    Route::post('ops/stock/followup/reject', [Commerce::class, 'stockFollowUpReject'])->name('mobile.ops.stock.followup_reject');
+    Route::get('ops/customers', [Commerce::class, 'customers'])->name('mobile.ops.customers');
+    Route::get('ops/customers/list', [Commerce::class, 'customerList'])->name('mobile.ops.customers.list');
+    Route::post('ops/customers/followup', [Commerce::class, 'customersFollowUp'])->name('mobile.ops.customers.followup');
+    Route::post('ops/customers/followup/reject', [Commerce::class, 'customersFollowUpReject'])->name('mobile.ops.customers.followup_reject');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 

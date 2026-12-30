@@ -85,6 +85,18 @@ class MobileSalesTest extends TestCase
         $h->getJson(self::B . '?company[]=x&metric[]=y')->assertOk();
     }
 
+    public function test_by_customer_is_offered_only_to_those_who_see_names(): void
+    {
+        $this->customer(7, 'صيدليةُ الواحة');
+        $url = self::B . '?company=' . $this->co->id . '&by=customer';
+        $blind = $this->as($this->reader([$this->co->id]))->getJson($url)->assertOk();
+        $blind->assertJsonPath('data.filters.by', 'product');
+        $this->assertStringNotContainsString('customer"', json_encode($blind->json('data.dimensions')));
+        $this->assertStringNotContainsString('الواحة', self::text($blind));
+        $this->as($this->reader([$this->co->id], ['fin' => ['v' => 1], 'clients' => ['v' => 1]]))->getJson($url)->assertOk()
+            ->assertJsonPath('data.filters.by', 'customer')->assertJsonPath('data.answer.groups.0.label', 'صيدليةُ الواحة');
+    }
+
     public function test_no_access_is_said_and_never_leaks(): void
     {
         $other = $this->company('شركة باء');
@@ -114,5 +126,11 @@ class MobileSalesTest extends TestCase
         $h->getJson(self::B . '?company=' . $this->co->id)->assertOk()->assertJsonPath('data.followup.can_decide', false);
         $h->postJson(self::B . '/followup', $this->body())->assertForbidden();
         $this->assertSame(0, Task::count());
+    }
+
+    /** الجوابُ بحروفه: الجسمُ الخامُ يهرّب العربيةَ (`\u0635`) فلا يُبحث فيه عن اسم */
+    private static function text(\Illuminate\Testing\TestResponse $r): string
+    {
+        return (string) json_encode($r->json(), JSON_UNESCAPED_UNICODE);
     }
 }

@@ -282,7 +282,7 @@ class SalesMetricsTest extends TestCase
     public function test_a_malformed_question_is_refused(): void
     {
         foreach ([['sales.none', '2026-01-01', '2026-01-02'], ['sales.confirmed', '2026-02-30', '2026-03-01'], ['sales.confirmed', '2026-01-02', '2026-01-01'],
-            ['sales.confirmed', '2026-01-01', '2026-01-02', 'x'], ['sales.confirmed', '2026-01-01', '2026-01-02', 'previous', 'customer'], ['sales.confirmed', '2026-01-01', '2026-01-02', 'previous', null, 0]] as $x) {
+            ['sales.confirmed', '2026-01-01', '2026-01-02', 'x'], ['sales.confirmed', '2026-01-01', '2026-01-02', 'previous', 'country'], ['sales.confirmed', '2026-01-01', '2026-01-02', 'previous', null, 0]] as $x) {
             try {
                 new SalesQuestion($x[0], 'c', ...array_slice($x, 1));
                 $this->fail(json_encode($x));

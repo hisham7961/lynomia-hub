@@ -32,7 +32,7 @@ final class SalesMetrics
             return SalesAnswer::unavailable($q, Unavailable::NOT_PERMITTED, $why);
         }
 
-        return self::answer($q, MirrorScope::sources($u, [$q->companyId]));
+        return self::answer($q, MirrorScope::sources($u, [$q->companyId]), MirrorScope::seesCustomers($u));
     }
 
     /** للعمل المجدول بلا مستخدم. الناتجُ لا يُعرض إلا على من يجتاز `MirrorScope` لهذه الشركة. */
@@ -40,11 +40,11 @@ final class SalesMetrics
     {
         if ($companyId !== $q->companyId) throw new \InvalidArgumentException('شركةُ السؤال غيرُ الشركة المطلوبة');
 
-        return self::answer($q, MirrorScope::forCompany($companyId));
+        return self::answer($q, MirrorScope::forCompany($companyId), false);
     }
 
     /** @param Collection<int, OdooCompany> $sources */
-    private static function answer(SalesQuestion $q, Collection $sources): SalesAnswer
+    private static function answer(SalesQuestion $q, Collection $sources, bool $customers): SalesAnswer
     {
         if ($sources->isEmpty()) return SalesAnswer::unavailable($q, Unavailable::NO_SOURCE);
         $def = MetricRegistry::get($q->metric);
@@ -67,6 +67,8 @@ final class SalesMetrics
         $groupsReason = null;
         if ($q->by !== null && ! in_array($q->by, $def->dimensions, true)) {
             $groupsReason = Unavailable::DIMENSION_NOT_AVAILABLE;
+        } elseif ($q->by === 'customer' && ! $customers) {
+            $groupsReason = Unavailable::CUSTOMERS_HIDDEN;
         } elseif ($q->by !== null && $mNow->value !== null && $mBefore->value !== null) {
             $groups = self::groups($facts, $def, $q, $w['period'], $w['before'], $mNow->value, $mBefore->value);
         } elseif ($q->by !== null) {
@@ -129,8 +131,10 @@ final class SalesMetrics
         $since = null;
         $complete = true;
         $held = 0;
+        $absent = [];
         foreach ($def->entityGroups as $group) {
             $f = app(SourceFreshness::class)->for($sources, $group);
+            array_push($absent, ...($f['absent'] ?? []));
             $held += (int) ($f['held'] ?? 0);
             if (($f['first_completed_at'] ?? null) === null || ($f['complete_through'] ?? null) === null) {
                 $complete = false;
@@ -147,6 +151,7 @@ final class SalesMetrics
             return ['stop' => $stop, 'detail' => $detail, 'period' => $period, 'before' => $period->comparable($q->comparison), 'before_known' => $known,
                 'through' => $complete ? $through?->toIso8601String() : null, 'partial' => $partial, 'notes' => $notes, 'held' => $held];
         };
+        if ($absent !== []) return $out(Unavailable::NOT_INSTALLED, 'الناقص: ' . implode('، ', $absent));
         if (! $complete || $through === null) return $out(Unavailable::NEVER_SYNCED);
 
         $notes = $held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : [];

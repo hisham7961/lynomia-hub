@@ -30,15 +30,18 @@ final class SalesEvidence
         if ($group !== null && ($by === null || ! in_array($by, $def->dimensions, true))) throw new \InvalidArgumentException('تفصيلٌ غيرُ متاح');
         $sources = MirrorScope::sources($u, [$companyId]);
         if ($sources->isEmpty() || ! hub_can($u, $def->permission, 'v')) return null;
+        $customers = MirrorScope::seesCustomers($u);
+        if ($group !== null && $by === 'customer' && ! $customers) return null;   // المفتاحُ وحدَه يقول مَن اشترى
 
         if (($currency = SalesMetrics::currencyOf($sources)) === null) return null;
         $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()));
         $invoiced = $metric === MetricRegistry::INVOICED;
-        $byLines = ! $invoiced || $group !== null;
+        $byLines = $facts->fromLines($group === null ? null : $by);
         $day = $invoiced ? 'd.invoice_day' : 'd.order_day';
 
-        $lines = fn ($q) => $group === null ? $facts->joinLines($q) : $facts->narrow($facts->joinLines($q), (string) $by, $group);
+        $lines = fn ($q) => $group === null || $by === 'customer' ? $facts->joinLines($q) : $facts->narrow($facts->joinLines($q), (string) $by, $group);
         $docs = $facts->documents($range);
+        if ($group !== null && $by === 'customer') $facts->narrow($facts->joinCustomer($docs), $by, $group);
         if ($byLines) $docs->whereIn('d.id', $lines($facts->documents($range))->select('d.id'));
 
         $count = (clone $docs)->count();
@@ -51,7 +54,6 @@ final class SalesEvidence
             $sums = $lines($facts->documents($range))->whereIn('d.id', $rows->pluck('id')->all())->groupBy('d.id')
                 ->selectRaw('d.id as doc, ' . $facts->signedSum('l.price_subtotal') . ' as amount')->pluck('amount', 'doc')->all();
         }
-        $customers = MirrorScope::seesCustomers($u);
         $names = [];
         if ($customers && $rows->isNotEmpty()) {
             foreach (DB::table('odoo_partners')->whereIn('connection_id', $rows->pluck('connection_id')->unique()->all())
@@ -76,7 +78,7 @@ final class SalesEvidence
 
         return [
             'rows' => new LengthAwarePaginator($items, $count, self::PER_PAGE, $page),
-            'label' => $group === null ? null : $facts->labels((string) $by, [$group])[$group],
+            'label' => $group === null ? null : ($by === 'customer' && $count === 0 ? 'عميل' : $facts->labels((string) $by, [$group])[$group]),
             'total' => $sum === null ? Money::zero($currency)->forHumans() : ($sum->isComplete() ? $sum->total()->forHumans() : null),
             'currency' => CurrencyCode::label($currency),
             'customers' => $customers,

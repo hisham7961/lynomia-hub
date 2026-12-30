@@ -2,8 +2,8 @@
 
 namespace App\Support\Ai\Ask\Tools;
 
-use App\Models\Company;
 use App\Models\User;
+use App\Support\Metrics\SalesQuestion;
 use App\Support\Platform\BusinessDate;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Support\Carbon;
@@ -24,7 +24,7 @@ final class SalesChangeTool implements AskTool
     /** مجموعاتٌ لكلِّ بُعد: بُعدان وصفّا «غير ذلك» والفرق تحت سقفِ صفوفِ الأداة */
     private const GROUPS = 10;
 
-    private const NOTE = 'المُثبَتُ هو ما في `measured` والصفوف وحدَه: كم تغيّر الرقم، وأيُّ منتجٍ أو قناةٍ حمل التغيّر. '
+    private const NOTE = 'المُثبَتُ هو ما في `measured` والصفوف وحدَه: كم تغيّر الرقم، وأيُّ منتجٍ أو قناةٍ أو عميلٍ حمل التغيّر. '
         . 'قل ذلك أوّلاً بأرقامِه وفترتَيه وحداثتِه. وما عداه من أسبابٍ (سعرٌ · منافسة · موسم · توقّفُ عميل) لم يُقَس: '
         . 'إن ذكرتَه فتحت عنوان «فرضيّاتٌ لم تُثبَت»، بلا أرقام، ومع كلٍّ ما يُفحص لإثباتِه. '
         . 'ومساهمةُ بندٍ في الفرق تقول أين وقع التغيّرُ لا لماذا. ولا تُسمِّ الرقمَ «إيراداً».';
@@ -53,6 +53,8 @@ final class SalesChangeTool implements AskTool
                 'from'       => ['type' => 'string', 'description' => 'YYYY-MM-DD — ومعه `to`، بدلَ `period`'],
                 'to'         => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
                 'comparison' => ['type' => 'string', 'enum' => ['previous', 'last_year']],
+                'by'         => ['type' => 'string', 'enum' => MirrorScope::seesCustomers($u) ? ['product', 'channel', 'customer'] : ['product', 'channel'],
+                    'description' => 'تفصيلٌ واحدٌ بعينه؛ وبلاه المنتجُ والقناة'],
                 'company'    => ['type' => 'string', 'description' => 'اسمُ الشركة إن تعدّدت؛ وبلا اسمٍ تعود القائمة'],
             ],
         ];
@@ -73,24 +75,18 @@ final class SalesChangeTool implements AskTool
 
     public function run(User $u, array $args): AskToolResult
     {
-        $companies = Company::query()->whereIn('id', MirrorScope::hubCompanies($u))->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')
-            ->mapWithKeys(fn ($name, $id) => [(string) $id => trim((string) $name)])->all();
-        $asked = trim((string) ($args['company'] ?? ''));
-        $picked = $asked === '' ? $companies : array_filter($companies, fn (string $name, int|string $id) => $asked === (string) $id || mb_strtolower($asked) === mb_strtolower($name), ARRAY_FILTER_USE_BOTH);
-        if (count($picked) !== 1) {
-            return AskToolResult::ok(array_map(fn (string $name, int|string $id) => ['company' => $name, 'company_id' => (string) $id], $companies, array_keys($companies)), [], [],
-                'لم تُقرأ أرقام: ' . ($asked === '' ? 'للقارئ أكثرُ من شركة' : 'لا شركةَ واحدةً بهذا الاسم في نطاقِه') . '. أعِد النداءَ بـ`company` من القائمة، أو اسأله أيَّها يريد.',
-                false, ['companies' => array_map('strval', array_keys($companies))]);
-        }
-        $company = (string) array_key_first($picked);
+        $c = CompanyPick::of(MirrorScope::hubCompanies($u), $args['company'] ?? '');
+        if ($c->ask !== null) return $c->ask;
+        $company = $c->id;
         $metric = $args['metric'] ?? self::METRICS[0];
         [$from, $to] = isset($args['from']) ? [$args['from'], $args['to']] : self::period($args['period'] ?? 'last_30_days');
         $ask = fn (string $by) => app(SalesComparison::class)->compare($u, ['metric' => $metric, 'companyId' => $company, 'from' => $from, 'to' => $to,
             'comparison' => $args['comparison'] ?? 'previous', 'by' => $by, 'limit' => self::GROUPS]);
 
-        $a = $ask('product');
+        $by = $args['by'] ?? null;
+        $a = $ask($by ?? 'product');
         if (! isset($a['current'], $a['currency'])) return AskToolResult::unavailable((string) ($a['reason'] ?? 'الرقمُ غيرُ متاح'));
-        $sides = ['المنتج' => $a] + ($metric === 'sales.confirmed' && ($a['state'] ?? '') === 'ok' ? ['القناة' => $ask('channel')] : []);
+        $sides = [SalesQuestion::BY[$by ?? 'product'] => $a] + ($by === null && $metric === 'sales.confirmed' && ($a['state'] ?? '') === 'ok' ? ['القناة' => $ask('channel')] : []);
 
         $rows = $why = [];
         foreach ($sides as $dimension => $s) {
@@ -102,7 +98,7 @@ final class SalesChangeTool implements AskTool
         }
 
         $note = implode(' ', array_filter([
-            'الشركة: ' . $picked[$company] . '.',
+            'الشركة: ' . $c->name . '.',
             'التعريف: ' . $a['definition'] . '.',
             ($a['state'] ?? '') === 'ok' ? null : 'المقارنةُ غيرُ متاحة: ' . $a['reason'] . '. فلا تقل ارتفع ولا انخفض.',
             isset($a['pct_reason']['text']) ? 'لا نسبة: ' . $a['pct_reason']['text'] . '.' : null,
@@ -112,14 +108,14 @@ final class SalesChangeTool implements AskTool
             self::NOTE,
         ]));
 
-        return AskToolResult::ok($rows, self::measured($a), [], $note, false, ['companies' => [$company]]);
+        return AskToolResult::ok($rows, self::measured($a), [], $note, false, ['companies' => [$company]] + ($by === 'customer' ? ['customers' => true] : []));
     }
 
     public function stillVisible(User $u, array $seen): bool
     {
         $ids = array_map('strval', (array) ($seen['companies'] ?? []));
 
-        return $ids !== [] && array_diff($ids, MirrorScope::hubCompanies($u)) === [];
+        return $ids !== [] && array_diff($ids, MirrorScope::hubCompanies($u)) === [] && (empty($seen['customers']) || MirrorScope::seesCustomers($u));
     }
 
     /** @return list<MeasuredValue> */
