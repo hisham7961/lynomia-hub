@@ -6,6 +6,7 @@ use App\Models\BankAccount;
 use App\Models\FinDocument;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
  * **الدفعةُ على المستند الماليّ وعكسُها — المحرّكُ الواحد للسطحَين** (الجولة 1 · F15/F16 ·
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class FinPayment
 {
-    /** القيمةُ الصريحةُ لـ«بلا بنك» في العكس — الغيابُ يعني «لم يختر»، وهذه تعني «اختار ألّا بنك» */
+    /** القيمةُ الصريحةُ لـ«بلا بنك» في الدفعةِ وعكسِها — الغيابُ يعني «لم يختر»، وهذه تعني «اختار ألّا بنك» */
     public const NO_BANK = 'none';
 
     /** قواعدُ الدفعة (المبلغُ بفواصلَ لا يُفسَّر بصمت) */
@@ -30,7 +31,7 @@ final class FinPayment
     {
         return [
             'amount'  => 'required|numeric|min:0.001',
-            'bankId'  => 'nullable|string|exists:bank_accounts,id',
+            'bankId'  => ['nullable', 'string', Rule::when(fn ($in) => ($in->bankId ?? null) !== self::NO_BANK, ['exists:bank_accounts,id'])],
             'payDate' => 'nullable|date',
             'payRef'  => 'nullable|string|max:200',
             'payNote' => 'nullable|string|max:500',
@@ -84,10 +85,28 @@ final class FinPayment
             'توجيه الدفعة لحساب بنكي يحرّك رصيده — ويتطلب صلاحية تعديل البنوك أو مفتاح «قيد قبضٍ/صرفٍ بنكيّ»');
         abort_unless(hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($bankId)->exists(), 422,
             'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك');
-        $bcur = (string) BankAccount::whereKey($bankId)->value('currency');
-        $dcur = (string) ($fresh->currency ?? '');
-        abort_if($bcur !== '' && $dcur !== '' && $bcur !== $dcur, 422,
+        $bcur = trim((string) BankAccount::whereKey($bankId)->value('currency'));
+        $dcur = trim((string) ($fresh->currency ?? ''));
+        // `KWD` و«د.ك» عملةٌ واحدةٌ باسمين — والردُّ لاختلافِ العملة لا لاختلافِ كتابتِها
+        abort_if($bcur !== '' && $dcur !== '' && Currency::canon($bcur) !== Currency::canon($dcur), 422,
             "عملة الحساب ({$bcur}) تخالف عملة المستند ({$dcur}) — لا تحويلَ أسعارٍ في النظام، اختر حساباً بعملة المستند");
+    }
+
+    /**
+     * **حسابُ المستند في نموذج الدفعة** — للويب والجوال معاً: `own` هو إن كان بين المعروض فيُختار سلفاً،
+     * و`unlisted` حين عليه حسابٌ لا يظهر للقارئ فيُسمّى له بلا اسمه (فتركُ الاختيار يعنيه). وحقلٌ محجوبٌ
+     * عن الدور لا يُختار ولا يُقال أعليه حسابٌ أم لا.
+     *
+     * @param  array<int, string>  $listed  معرّفاتُ الحسابات المعروضة
+     * @return array{own: ?string, unlisted: bool}
+     */
+    public static function documentBank(User $actor, FinDocument $doc, array $listed): array
+    {
+        if (hub_field_mode($actor, 'fin', 'bankId') === 'hide') return ['own' => null, 'unlisted' => true];
+        $own = (string) $doc->bank_id;
+        $shown = in_array($own, $listed, true);
+
+        return ['own' => $shown ? $own : null, 'unlisted' => ! $shown && $own !== ''];
     }
 
     /**
@@ -203,6 +222,9 @@ final class FinPayment
     /**
      * **تسجيلُ دفعة** — يعيد المبلغَ المسجَّل فعلاً (مقصوصاً إلى المتبقّي)، و`$doc` يحمل
      * الحصيلةَ بعد المعاملة (الحالة/المدفوع). `$d` مُتحقَّقٌ بـ`payRules()`.
+     *
+     * والحسابُ ثلاثُ حالات: معرّفٌ يصير بنكَ المستند ويتحرّك، و`none` «بلا حساب» فلا يتحرّك رصيدٌ
+     * ولو كان على المستند بنك، والغيابُ بنكُ المستند إن كان له.
      */
     public static function pay(User $actor, FinDocument $doc, array $d): float
     {
@@ -210,7 +232,8 @@ final class FinPayment
             'لا دفعات على مستند ملغى أو مسودة — فعّله أولاً');
 
         $prev = (string) $doc->state;
-        $amount = DB::transaction(function () use ($actor, $d, $doc) {
+        $bankId = '';
+        $amount = DB::transaction(function () use ($actor, $d, $doc, &$bankId) {
             $fresh = FinDocument::lockForUpdate()->findOrFail($doc->id);
 
             // الحارسُ يُعاد داخل القفل — بين الفحص والكتابة نافذةٌ يُلغى فيها المستند
@@ -225,15 +248,18 @@ final class FinPayment
             // لا دفعة تتجاوز المتبقي — الفائض خطأ إدخال لا إيراد
             $amount = min((float) $d['amount'], $remain);
 
-            if (! empty($d['bankId'])) $fresh->bank_id = $d['bankId'];
+            $none = ($d['bankId'] ?? null) === self::NO_BANK;
+            if (! $none && ! empty($d['bankId'])) $fresh->bank_id = $d['bankId'];
+            $bankId = $none ? '' : (string) $fresh->bank_id;
 
-            if ($fresh->bank_id) {
-                self::guardBankPosting($actor, $fresh);
+            if ($bankId !== '') {
+                self::guardBankPosting($actor, $fresh, $bankId);
             }
 
             $fresh->paid = $paid + $amount;
             $fresh->state = $fresh->paid >= $total ? 'مدفوعة' : 'مدفوعة جزئياً';
             self::appendPaymentRecord($actor, $fresh, $amount, [
+                'bank' => $bankId,
                 'at'   => (string) ($d['payDate'] ?? now()->toDateString()),
                 'ref'  => (string) ($d['payRef'] ?? ''),
                 'note' => (string) ($d['payNote'] ?? ''),
@@ -241,7 +267,7 @@ final class FinPayment
             $fresh->save();
 
             // رصيد البنك يتحرك باتجاه المستند: قبضٌ للدخل وصرفٌ للمصروف
-            if ($fresh->bank_id && ($bank = BankAccount::lockForUpdate()->find($fresh->bank_id))) {
+            if ($bankId !== '' && ($bank = BankAccount::lockForUpdate()->find($bankId))) {
                 $sign = in_array((string) $fresh->kind, config('hub.fin.income'), true) ? 1 : -1;
                 $bank->balance = (float) ($bank->balance ?? 0) + $sign * $amount;
                 $bank->saveQuietly();   // حركة مشتقة من الدفعة الموثقة — لا ضجيج تدقيق مزدوج
@@ -260,7 +286,7 @@ final class FinPayment
             . (! empty($d['payDate']) ? ' — بتاريخ ' . $d['payDate'] : '')
             . (! empty($d['payRef']) ? ' — مرجع: ' . $d['payRef'] : ''));
 
-        self::autoJournal($doc, $amount);
+        self::autoJournal($doc, $amount, bankId: $bankId);
 
         return $amount;
     }

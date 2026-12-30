@@ -130,6 +130,13 @@ class MobileFinanceActionsTest extends TestCase
             ->assertStatus(422);
         $this->assertSame(0.0, (float) $doc->fresh()->paid, 'المعاملةُ رجعت كلُّها');
         $this->assertSame(500.0, (float) $bank->fresh()->balance);
+
+        // وحسابُ المستند كذلك حين لا يُختار شيء — و«بلا حساب» اختيارٌ صريحٌ لا يحرّك رصيداً
+        $doc->forceFill(['bank_id' => $bank->id])->saveQuietly();
+        $this->withHeaders($H)->postJson('/api/mobile/v1/fin/' . $doc->id . '/pay', ['amount' => '10'])->assertStatus(422);
+        $this->withHeaders($H)->postJson('/api/mobile/v1/fin/' . $doc->id . '/pay', ['amount' => '10', 'bankId' => 'none'])->assertOk()
+            ->assertJsonPath('data.payment.bank_id', null)->assertJsonPath('data.document.paid', '10.000');
+        $this->assertSame(500.0, (float) $bank->fresh()->balance);
     }
 
     public function test_quote_send_and_accept_follow_the_web_act_gates(): void

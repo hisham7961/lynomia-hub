@@ -51,13 +51,16 @@
                 <span class="sub">ملاحظة</span>
                 <input class="inp" name="payNote" maxlength="500" placeholder="اختياري">
             </label>
-            @if ($finBanks->isNotEmpty())
+            {{-- «بلا حساب» قيمةٌ صريحة لا فراغ: الفراغُ عند المحرّك حسابُ المستند. وحسابٌ لا يراه القارئُ (أو حقلُه محجوبٌ عنه) يُسمّى ولا يُكشف --}}
+            @php ['own' => $finOwn, 'unlisted' => $finAsDoc] = \App\Support\Finance\FinPayment::documentBank(auth()->user(), $row, $finBanks->keys()->map(fn ($k) => (string) $k)->all()); @endphp
+            @if ($finBanks->isNotEmpty() || $finAsDoc)
                 <label>
                     <span class="sub">الحساب البنكي / الصندوق</span>
                     <select class="inp" name="bankId">
-                        <option value="">— بلا حساب —</option>
+                        @if ($finAsDoc)<option value="" selected>— الحساب المسجل على المستند —</option>@endif
+                        <option value="{{ \App\Support\Finance\FinPayment::NO_BANK }}" @selected(! $finAsDoc && $finOwn === null)>— بلا حساب —</option>
                         @foreach ($finBanks as $bid => $bname)
-                            <option value="{{ $bid }}" @selected($row->bank_id === $bid)>{{ $bname }}</option>
+                            <option value="{{ $bid }}" @selected($finOwn === (string) $bid)>{{ $bname }}</option>
                         @endforeach
                     </select>
                 </label>
