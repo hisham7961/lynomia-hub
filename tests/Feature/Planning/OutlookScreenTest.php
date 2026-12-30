@@ -173,7 +173,7 @@ class OutlookScreenTest extends PlanningCase
         $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['do' => 'return', 'seen' => $m[1]])->assertSessionHasErrors('why');
         $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['do' => 'return', 'seen' => $empty, 'why' => 'سبب'])->assertSessionHasErrors('seen');
         $this->actingAs($boss)->post(route('companyoutlook.budget.decide'), $k + ['seen' => $m[1]])->assertSessionHasNoErrors()->assertRedirect($page);
-        $this->actingAs($boss)->get(route('companyoutlook.index', $k))->assertOk()->assertSee('نصل إلى الموازنة، حتى في أدنى المدى');
+        $this->actingAs($boss)->get(route('companyoutlook.index', $k))->assertOk()->assertSee('نصل إلى الموازنة إن بقي الحالُ كما كان، حتى في أدنى المدى');   // بشرطه: المدى من أخطاء ما مضى
         $b = Budget::where('basis', Basis::SALES)->firstOrFail();
         $this->actingAs($this->owner)->get(route('m.show', ['budgets', $b->id]))->assertOk()->assertSee('افتح الموازنة ونسخها');
         $this->actingAs($this->owner)->get(route('m.index', ['budgets']))->assertOk();

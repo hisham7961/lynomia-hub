@@ -12,7 +12,6 @@ use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
-use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -131,7 +130,7 @@ final class BudgetPlan
     /**
      * النافذُ في كلِّ شهر: آخرُ نسخةٍ معتمدةٍ تسري عليه.
      *
-     * @return array<string, array{amount: BigDecimal, quantity: ?BigDecimal, version: int, approved_on: string}> الشهرُ ⇒ ما وُوزن له
+     * @return array<string, array{amount: BigDecimal, quantity: ?BigDecimal, version: int, approved_on: string, was: ?BigDecimal}> الشهرُ ⇒ ما وُوزن له، و`was` ما كان له في النسخة قبلها
      */
     public static function inForce(?Budget $b): array
     {
@@ -141,7 +140,7 @@ final class BudgetPlan
         $rows = self::rowsOf($all->pluck('id')->map('strval')->all());
         foreach ($all as $v) {
             foreach ($rows[(string) $v->id] ?? [] as $month => $m) {
-                if ($month >= $v->holds_from->format('Y-m')) $out[$month] = $m + ['version' => $v->number, 'approved_on' => $v->decided_at->toDateString()];
+                if ($month >= $v->holds_from->format('Y-m')) $out[$month] = $m + ['version' => $v->number, 'approved_on' => $v->decided_at->toDateString(), 'was' => $out[$month]['amount'] ?? null];
             }
         }
         ksort($out);
@@ -398,13 +397,9 @@ final class BudgetPlan
     /** @throws ValidationException */
     public static function number(mixed $v, string $what, string $key = 'months'): ?BigDecimal
     {
-        $v = is_scalar($v) ? str_replace([',', '٬', ' '], '', strtr(trim((string) $v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '−' => '-'])) : '';
-        if ($v === '') return null;
-        try {
-            if (preg_match('/^-?\d{1,12}(\.\d{1,3})?$/', $v) === 1) return BigDecimal::of($v);
-        } catch (MathException) {
-        }
-        throw ValidationException::withMessages([$key => "{$what} ليس رقماً صالحاً"]);
+        if (! is_scalar($v) || trim((string) $v) === '') return null;
+
+        return Typed::number($v) ?? throw ValidationException::withMessages([$key => "{$what} ليس رقماً صالحاً. اكتب الكسرَ بنقطة: 1.5"]);
     }
 
     /** @param array<string, array{amount: BigDecimal|string}> $months */

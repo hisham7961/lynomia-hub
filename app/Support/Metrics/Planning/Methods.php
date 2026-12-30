@@ -6,11 +6,12 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 
 /**
- * طرقُ التوقع: خمسٌ يشرحها سطرٌ واحد، وناتجُها واحدٌ للمُدخل الواحد. لا عشوائية ولا نموذج مدرَّب.
+ * طرقُ التوقع: كلٌّ يشرحها سطرٌ واحد، وناتجُها واحدٌ للمُدخل الواحد. لا عشوائية ولا نموذج مدرَّب.
  *
  * كلُّ طريقةٍ تأخذ شهوراً كاملةً متتابعة وتعيد ما بعدها، أو null إن قلّ التاريخُ عمّا تحتاجه.
  *
- * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Forecast/ForecastMethod.php (بلا طرق الطلب المتقطّع: تلك لصنفٍ لا لمبيعات شركة)
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Forecast/ForecastMethod.php (بلا طرق الطلب المتقطّع: تلك لصنفٍ لا لمبيعات شركة،
+ * ومعها «العام الماضي مع النموّ»: ليس فيه طريقةٌ تلحق شركةً تنمو كلَّ شهرٍ بنسبة)
  */
 final class Methods
 {
@@ -19,6 +20,7 @@ final class Methods
     public const SMOOTHED = 'smoothed';
     public const TREND = 'trend';
     public const SEASONAL = 'seasonal';
+    public const GROWTH = 'growth';
 
     /** الأبسطُ أوّلاً: عند التساوي يُؤخذ السابق */
     public const ALL = [
@@ -27,12 +29,16 @@ final class Methods
         self::SMOOTHED => ['متوسط يميل إلى الأحدث', 'متوسطُ كلِّ الشهور، وللأحدث وزنٌ أكبر (30%)'],
         self::TREND => ['خط الاتجاه', 'خطٌّ مستقيمٌ يمرّ وسطَ الشهور ويمتدّ'],
         self::SEASONAL => ['الاتجاه مع الموسم', 'خطُّ الاتجاه، ومعه ما يزيده كلُّ شهرٍ من السنة أو ينقصه عادةً'],
+        self::GROWTH => ['العام الماضي مع النموّ', 'الشهرُ نفسُه من العام الماضي، مضروباً في نموّ آخر ثلاثة أشهرٍ عن مثلها قبل سنة'],
     ];
 
     private const SCALE = 6;
     private const YEAR = 12;
     private const WINDOW = 3;
     private const ALPHA = '0.3';
+
+    /** أكثرُ من ثلاثة أضعافٍ في سنةٍ قفزةٌ لا نموّ: ضربُها فيما بعدها يعدّها مرّتين */
+    private const MOST_GROWTH = 3;
 
     public static function label(string $method): string
     {
@@ -48,6 +54,7 @@ final class Methods
             self::SMOOTHED => self::smoothed($y, $steps),
             self::TREND => count($y) < self::YEAR ? null : self::line($y, $steps),
             self::SEASONAL => self::seasonal($y, $steps),
+            self::GROWTH => self::growth($y, $steps),
             default => throw new \InvalidArgumentException("طريقةٌ غيرُ معروفة: {$method}"),
         };
     }
@@ -58,6 +65,18 @@ final class Methods
         if (($n = count($y)) < self::YEAR) return null;
 
         return array_map(fn (int $h) => $y[$n - self::YEAR + $h % self::YEAR], range(0, $steps - 1));
+    }
+
+    /** @param list<BigDecimal> $y @return list<BigDecimal>|null */
+    private static function growth(array $y, int $steps): ?array
+    {
+        $n = count($y);
+        if ($n < self::YEAR + self::WINDOW) return null;
+        $sum = fn (int $from) => array_reduce(array_slice($y, $from, self::WINDOW), fn (BigDecimal $c, BigDecimal $v) => $c->plus($v), BigDecimal::zero());
+        [$now, $then] = [$sum($n - self::WINDOW), $sum($n - self::WINDOW - self::YEAR)];
+        if (! $now->isPositive() || ! $then->isPositive() || $now->isGreaterThan($then->multipliedBy(self::MOST_GROWTH)) || $then->isGreaterThan($now->multipliedBy(self::MOST_GROWTH))) return null;
+
+        return array_map(fn (BigDecimal $v) => $v->multipliedBy($now)->dividedBy($then, self::SCALE, RoundingMode::HalfUp), (array) self::lastYear($y, $steps));
     }
 
     /** @param list<BigDecimal> $y @return list<BigDecimal>|null */

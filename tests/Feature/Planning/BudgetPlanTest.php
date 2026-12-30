@@ -211,8 +211,10 @@ class BudgetPlanTest extends PlanningCase
         $r = BudgetReading::for($u, Track::for($u, $this->co->id, Basis::SALES), $b, '2026-01');
         $this->assertSame(['from' => '2026-01', 'to' => '2026-08', 'actual' => '8600.500', 'plan' => '8000.000', 'difference' => '600.500', 'pct' => '7.5', 'standing' => 'better'], $r['so_far']);
         // القطعُ 780 مقابل 800 بسعر 10: −200. والباقي سعر: 800.500
-        $this->assertSame(['quantity' => '-200.000', 'price' => '800.500', 'units' => '780', 'planned_units' => '800'], $r['parts']);
-        $this->assertSame(['amount' => '3399.500', 'months' => 4, 'monthly' => '849.875', 'done' => '8600.500'], $r['left']);
+        // و`rest` و`other` أُضيفا حين صار ما بيع بلا قطعٍ لا يُنسب إلى السعر: كلُّ ما بيع هنا قطع
+        $this->assertSame(['quantity' => '-200.000', 'rest' => '800.500', 'price' => '800.500', 'other' => '0.000', 'units' => '780', 'planned_units' => '800'], $r['parts']);
+        // كان 849.875 = 3399.500 ÷ 4، فعدّ ما بقي من سبتمبر شهراً كاملاً وقد مضى منه 9 أيّام. والباقي 3.7 شهر: 3399.500 ÷ 3.7
+        $this->assertSame(['amount' => '3399.500', 'months' => 4, 'days' => 113, 'monthly' => '918.784', 'done' => '8600.500'], $r['left']);
         $this->assertStringContainsString('2026-09-10', implode(' ', $r['notes']), 'اعتُمدت بعد وقوع الشهور');
         $this->assertSame('too_short', $r['forecast']['state']);
 

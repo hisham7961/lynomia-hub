@@ -128,7 +128,7 @@ final class CashAhead
         $gaps = $known['gaps'];
         if ($floor !== null && ! $fits) $gaps[] = "الحدُّ مكتوبٌ بعملة {$floor->currency} والدفترُ بغيرها، فالقياسُ على الصفر. أعد كتابتَه.";
         $behind = \App\Support\Sources\MirrorFreshness::for($b->sources, 'aging')['unmatched'];
-        $notes = [...$said, ...$known['notes'], ...($held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : []), ...\App\Support\Sources\MirrorFreshness::unmatchedNote($behind),
+        $notes = [...$said, ...$known['notes'], ...($ahead['reason'] !== null ? [] : array_map(fn (string $n) => 'في توقع الإيراد: ' . $n, BudgetReading::doubts($ahead['forecast'], $ahead['history'], $b->currency))), ...($held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : []), ...\App\Support\Sources\MirrorFreshness::unmatchedNote($behind),
             ...($day < Track::yesterday() ? ["المستوردُ كاملاً حتى {$day}، فالبدايةُ من نقد ذلك اليوم."] : [])];
         $this->facts = ['opening' => BigDecimal::of($cash['total']), 'past' => $cash['weeks'], 'in' => $in, 'out' => $out, 'items' => $items, 'collect' => $collect, 'pay' => $pay,
             'same' => $same, 'twice' => $known['twice'], 'gaps' => $gaps, 'notes' => $notes, 'whole' => $held === 0 && $behind === null, 'credit' => $credit,

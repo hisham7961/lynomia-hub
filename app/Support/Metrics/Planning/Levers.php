@@ -6,7 +6,6 @@ use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Platform\Counted;
 use Brick\Math\BigDecimal;
-use Brick\Math\Exception\MathException;
 
 /**
  * مقابضُ «ماذا لو»: كميّةُ المبيعات، والسعر، وتأخّرُ التحصيل، ومصروفٌ جديد. وما ليس هنا لا يُجرَّب: لا يُفترض أثرٌ لم يُحسب.
@@ -45,14 +44,8 @@ final readonly class Levers
         $num = function (string $k, string $name) use ($in): BigDecimal {
             $v = $in[$k] ?? null;
             if ($v === null || $v === '') return BigDecimal::zero();
-            $v = is_scalar($v) ? str_replace(['٪', '%', ' ', '٬', ','], '', strtr((string) $v, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '−' => '-'])) : '';
-            try {
-                if (preg_match('/^[+-]?\d{1,12}(\.\d{1,3})?$/', $v) !== 1) throw new \InvalidArgumentException("اكتب {$name} رقماً، بثلاث منازلَ عشريّةٍ على الأكثر");
 
-                return BigDecimal::of($v);
-            } catch (MathException) {
-                throw new \InvalidArgumentException("اكتب {$name} رقماً");
-            }
+            return Typed::number(is_scalar($v) ? str_replace(['٪', '%'], '', (string) $v) : null) ?? throw new \InvalidArgumentException("اكتب {$name} رقماً، كسرُه بنقطةٍ (1.5) وبثلاث منازلَ على الأكثر");
         };
         [$sales, $price, $delay, $expense] = [$num('sales', 'نسبةَ الكميّة'), $num('price', 'نسبةَ السعر'), $num('delay', 'أيّامَ التأخّر'), $num('expense', 'المصروف')];
         foreach ([$sales, $price] as $p) if ($p->abs()->isGreaterThan(self::MAX_PERCENT)) throw new \InvalidArgumentException('النسبةُ بين ' . -self::MAX_PERCENT . '% و' . self::MAX_PERCENT . '%');

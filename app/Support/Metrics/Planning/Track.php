@@ -215,7 +215,7 @@ final class Track
     /** @param int $steps شهورٌ أوّلُها الجاري @return array<string, mixed> بشكل `Forecast::of` */
     public function forecast(int $steps): array
     {
-        $no = fn (string $state, ?string $reason) => ['state' => $state, 'reason' => $reason, 'method' => null, 'months' => [], 'error' => null, 'trials' => []];
+        $no = fn (string $state, ?string $reason) => ['state' => $state, 'reason' => $reason, 'method' => null, 'months' => [], 'error' => null, 'turn' => null, 'lean' => null, 'trials' => []];
         if (! $this->isOk()) return $no($this->state, $this->reason);
         if ($this->isStale()) return $no(Unavailable::SOURCE_BEHIND, "المستوردُ واقفٌ عند {$this->asOf}، فلا يُتوقَّع منه ما بعد اليوم");
         if (! $this->history()->known) return $no(Unavailable::MISSING_EXCHANGE_RATE, Unavailable::text(Unavailable::MISSING_EXCHANGE_RATE));
@@ -224,30 +224,38 @@ final class Track
     }
 
     /**
-     * القطعُ المبيعة في شهورٍ متتابعة، كلٌّ بوحدة صنفه. والخدماتُ لا تُعدّ قطعاً.
+     * القطعُ المبيعة في شهورٍ متتابعة، كلٌّ بوحدة صنفه. والخدماتُ لا تُعدّ قطعاً: إيرادُها وإيرادُ ما لا صنفَ له في `other`.
      *
-     * @return array{quantity: ?BigDecimal, reason: ?string}
+     * @return array{quantity: ?BigDecimal, other: ?BigDecimal, reason: ?string}
      */
     public function units(string $from, string $to): array
     {
-        if ($this->basis !== Basis::SALES || ! $this->isOk() || $this->facts === null || $this->coverage === null || $this->sources === null) return ['quantity' => null, 'reason' => 'لا كميّةَ لهذا الرقم'];
+        $no = fn (string $reason) => ['quantity' => null, 'other' => null, 'reason' => $reason];
+        if ($this->basis !== Basis::SALES || ! $this->isOk() || $this->facts === null || $this->coverage === null || $this->sources === null) return $no('لا كميّةَ لهذا الرقم');
         $range = DateRange::of($from . '-01', min($to . '-' . History::daysIn($to), (string) $this->asOf), 'days');
         $facts = $this->facts;
-        $rows = (new Kept($this->sources, $this->coverage, $facts))->rows('planning.units', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')
+        $kept = new Kept($this->sources, $this->coverage, $facts);
+        $rows = $kept->rows('planning.units', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')
             ->groupBy('d.connection_id', 'l.product_odoo_id', 'l.uom_odoo_id')->orderBy('d.connection_id')->orderBy('l.product_odoo_id')->orderBy('l.uom_odoo_id')
             ->selectRaw('d.connection_id as c, l.product_odoo_id as p, l.uom_odoo_id as u, sum(' . SalesFacts::summable('l.quantity') . ') as q, sum(case when l.quantity is null then 1 else 0 end) as untold')->get());
         $connections = $this->sources->pluck('connection_id')->unique()->values()->all();
         $items = DB::table('odoo_products')->whereIn('connection_id', $connections)->get(['connection_id', 'odoo_id', 'stockable', 'uom_odoo_id'])->keyBy(fn ($r) => "{$r->connection_id}:{$r->odoo_id}");
+        $service = fn (string $item) => ($items[$item] ?? null)?->stockable !== null && ! $items[$item]->stockable;
         $uoms = new Units($connections);
-        $sum = BigDecimal::zero();
+        $sum = $other = BigDecimal::zero();
         foreach ($rows as $r) {
+            if ($service("{$r->c}:{$r->p}")) continue;
             $item = $items["{$r->c}:{$r->p}"] ?? null;
-            if ($item?->stockable !== null && ! $item->stockable) continue;
             $q = (int) $r->untold > 0 ? null : $uoms->convert((string) $r->c, SalesFacts::exact($r->q), $r->u === null ? null : (int) $r->u, $item?->uom_odoo_id === null ? null : (int) $item->uom_odoo_id);
-            if ($q === null) return ['quantity' => null, 'reason' => 'بنودُ بيعٍ بلا كميّةٍ أو بوحدةٍ لا تُحوَّل إلى وحدة صنفها، فلا يُفصل السعرُ عن الكميّة'];
+            if ($q === null) return $no('بنودُ بيعٍ بلا كميّةٍ أو بوحدةٍ لا تُحوَّل إلى وحدة صنفها، فلا يُفصل السعرُ عن الكميّة');
             $sum = $sum->plus($q);
         }
+        foreach ($facts->groups($range, 'product', null, fn (\Closure $read) => $kept->rows('planning.items', $range, $read)) as $key => $money) {
+            if ($key !== SalesFacts::NONE && ! $service(substr($key, 2))) continue;
+            if (! $money->isComplete()) return $no(Unavailable::text(Unavailable::MISSING_EXCHANGE_RATE));
+            $other = $other->plus($money->total()->amount);
+        }
 
-        return ['quantity' => $sum, 'reason' => null];
+        return ['quantity' => $sum, 'other' => $other, 'reason' => null];
     }
 }

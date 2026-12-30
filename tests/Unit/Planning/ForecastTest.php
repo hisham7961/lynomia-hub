@@ -119,21 +119,73 @@ class ForecastTest extends TestCase
         $this->assertGreaterThan(80, $checked);
     }
 
-    /** الخطأُ المنشور والمدى والطريقة من حسابٍ ثانٍ بالأعداد العائمة كُتب من التعريف */
+    /**
+     * الخطأُ المنشور والمدى والطريقة من حسابٍ ثانٍ بالأعداد العائمة كُتب من التعريف.
+     *
+     * تبدّل التعريفُ فتبدّل هذا الحسابُ معه (مراجعةُ الدفعة 4: مدى شركةٍ تنمو 5% كلَّ شهرٍ لم يسع عامَها التالي ولا مرّةً من مئة): أُضيفت طريقةُ
+     * «العام الماضي مع النموّ»، والطرقُ تُقارَن على الشهور نفسِها، والخطأُ القديمُ يُكبَّر بحجم الشركة اليوم، والمدى يُمدّ بعد تبدّلٍ لم يُعتد.
+     */
     public function test_the_published_error_choice_and_range_match_a_second_calculation(): void
     {
-        foreach ([36, 29, 22, 17] as $n) {
-            $y = self::noisy($n);
+        $seen = [];
+        $half = fn (array $y, int $ago) => array_map(fn (int $i) => $i >= count($y) - $ago ? intdiv($y[$i], 2) : $y[$i], array_keys($y));
+        $series = [self::noisy(36), self::noisy(29), self::noisy(22), self::noisy(17), $half(self::noisy(36), 1), $half(self::noisy(34), 3),
+            array_map(fn (int $i) => (int) round(900 * 1.03 ** $i) + ($i * 7919) % 97, range(0, 35)), array_map(fn (int $i) => 4000 - 60 * $i + ($i * 7919) % 211, range(0, 32))];
+        foreach ($series as $no => $y) {
             $r = Forecast::of(self::history($y), 5);
             $g = self::second($y, 5);
-            $this->assertSame($g['method'], $r['method'], "{$n} شهراً");
+            $this->assertSame($g['method'], $r['method'], "السلسلة {$no}");
             $this->assertEqualsWithDelta($g['ours'], (float) $r['error']['ours'], 0.051);
             $this->assertEqualsWithDelta($g['year'], (float) $r['error']['last_year'], 0.051);
-            foreach ($r['months'] as $k => $m) {
-                $this->assertEqualsWithDelta($g['f'][$k], (float) (string) $m['value'], 0.01);
-                $g['w'][$k] === null ? $this->assertNull($m['high']) : $this->assertEqualsWithDelta($g['f'][$k] + $g['w'][$k], (float) (string) $m['high'], 0.01);
+            $this->assertSame([$g['turn'][0] ?? null, $g['lean']], [$r['turn']['months'] ?? null, $r['lean']], "السلسلة {$no}");
+            if ($g['turn'] !== null) $this->assertEqualsWithDelta($g['turn'][1], (float) (string) $r['turn']['off'], 0.01);
+            foreach ($r['months'] as $k => $m) foreach (['value', 'low', 'high', 'sum', 'sum_low', 'sum_high'] as $what) {
+                $g[$what][$k] === null ? $this->assertNull($m[$what]) : $this->assertEqualsWithDelta($g[$what][$k], (float) (string) $m[$what], 0.02, "السلسلة {$no}، {$what} بعد {$k}");
             }
+            $seen[] = $r['method'] . ($r['turn'] === null ? '' : ' تبدّل') . ($r['lean'] === null ? '' : ' يميل');
         }
+        $this->assertContains(Methods::GROWTH, $seen, 'لم تُجرَّب طريقةُ النموّ');
+        $this->assertNotEmpty(array_filter($seen, fn (string $x) => str_contains($x, 'تبدّل')), 'لم يُجرَّب المدُّ بعد التبدّل');
+    }
+
+    public function test_steady_growth_is_followed_and_a_jump_is_not_called_growth(): void
+    {
+        $grows = fn (int $i) => 1000 * 1.03 ** $i;
+        $r = Forecast::of(self::history(array_map(fn (int $i) => round($grows($i), 3), range(0, 35))), 12);
+        $this->assertSame(Methods::GROWTH, $r['method']);
+        foreach (self::values($r) as $k => $v) $this->assertEqualsWithDelta($grows(36 + $k), $v, 0.05);
+
+        // خمسةُ أضعافٍ منذ 11 شهراً: من قبل القفزة شهرٌ واحد، وضربُ ما بعدها في خمسةٍ يعدّها مرّتين (25000 في الشهر)
+        $r = Forecast::of(self::history([...array_fill(0, 13, 1000), ...array_fill(0, 11, 5000)]), 4);
+        $this->assertSame([5000.0, 5000.0, 5000.0, 5000.0], array_slice(self::values($r), 0, 4));
+        $this->assertNull(Methods::ahead(Methods::GROWTH, array_map(BigDecimal::of(...), [...array_fill(0, 13, 1000), ...array_fill(0, 11, 5000)]), 1), 'خمسةُ أضعافٍ قفزةٌ لا نموّ');
+    }
+
+    /** بيعت نصفُ ما اعتيد في آخر شهر: ما قبله لا يعرف ذلك، فالمدى يُمدّ إلى النصف ويُقال */
+    public function test_what_just_changed_is_said_and_the_range_reaches_it(): void
+    {
+        $y = array_map(fn (int $i) => 1000 + ($i * 7919) % 61 - 30, range(0, 34));
+        $before = Forecast::of(self::history($y), 4);
+        $this->assertNull($before['turn']);
+        $r = Forecast::of(self::history([...$y, 500]), 4);
+
+        $this->assertSame(1, $r['turn']['months']);
+        $this->assertEqualsWithDelta(500 - (float) (string) $before['months'][0]['value'], (float) (string) $r['turn']['off'], 0.01, 'ما وقع ناقص ما قيل قبله');
+        $this->assertLessThanOrEqual(2000.0, (float) (string) $r['months'][3]['sum_low'], 'لو بقي النصفُ أربعةَ أشهر');
+        $this->assertGreaterThan(3300.0, (float) (string) $r['months'][3]['sum'], 'والرقمُ نفسُه لا يتبدّل بشهرٍ واحد');
+        // والمدى في الجهة الأخرى كما هو
+        $this->assertLessThan(200.0, (float) (string) $r['months'][3]['sum_high']->minus($r['months'][3]['sum']));
+    }
+
+    /** نموٌّ بدأ منذ ثمانية أشهرٍ لا يسعه المدى، وكلُّ شهرٍ منها زاد على ما قيل: فيُقال */
+    public function test_growth_that_began_lately_is_said_when_the_range_misses_it(): void
+    {
+        $y = array_map(fn (int $i) => (int) round(1000 * 1.05 ** max(0, $i - 27)) + ($i * 7919) % 41 - 20, range(0, 35));
+        $r = Forecast::of(self::history($y), 12);
+
+        $this->assertSame(true, $r['lean']['more'] ?? null);
+        $this->assertGreaterThanOrEqual(5, $r['lean']['months']);
+        $this->assertNull(Forecast::of(self::history(self::noisy(36)), 12)['lean'], 'ولا يُقال لمن أخطأنا فيه في الجهتين');
     }
 
     /** @return list<int> */
@@ -168,41 +220,75 @@ class ForecastTest extends TestCase
 
             return $f['trend']($flat, $h) + $o[($n - 1 + $h) % 12] - $mean;
         };
+        $f['growth'] = function (array $p, int $h) use ($f) {
+            if (count($p) < 15) return null;
+            $by = array_sum(array_slice($p, -3)) / array_sum(array_slice($p, -15, 3));
+
+            return $by > 3 || $by < 1 / 3 ? null : $by * $f['last_year']($p, $h);
+        };
         $say = function (string $m, int $upTo, int $h) use ($y, $f) {
             $v = $f[$m](array_slice($y, 0, $upTo), $h);
 
             return $v === null ? null : max(0, $v);
         };
-        $choose = function (int $upTo) use ($y, $say) {   // ما وقع حتى الشهر رقم $upTo
-            $best = 'last_year'; $low = 1.0;
-            foreach (['average', 'smoothed', 'trend', 'seasonal'] as $m) {
+        $choose = function (int $upTo) use ($y, $say, $f) {   // ما وقع حتى الشهر رقم $upTo
+            $best = 'last_year';
+            foreach (array_keys($f) as $m) {
+                if ($m === $best || $say($m, $upTo, 1) === null) continue;
                 $a = $b = 0.0; $n = 0;
                 for ($o = 12; $o < $upTo; $o++) for ($h = 1; $h <= 3 && $o + $h <= $upTo; $h++) {
-                    if (($v = $say($m, $o, $h)) === null) continue;
-                    $a += abs($v - $y[$o + $h - 1]); $b += abs($say('last_year', $o, $h) - $y[$o + $h - 1]); $n++;
+                    if (($v = $say($m, $o, $h)) === null || ($w = $say($best, $o, $h)) === null) continue;
+                    $a += abs($v - $y[$o + $h - 1]); $b += abs($w - $y[$o + $h - 1]); $n++;
                 }
-                if ($n >= 6 && $a / $b < $low - 1e-9) { $low = $a / $b; $best = $m; }
+                if ($n >= 6 && $a < $b - 1e-6) $best = $m;
             }
 
             return $best;
         };
         $all = count($y);
-        $e = []; $ours = $year = $size = 0.0;
+        $size = fn (int $upTo) => array_sum(array_slice($y, $upTo - 12, 12)) / 12;
+        $e = $es = $cum = []; $ours = $year = $whole = 0.0;
         for ($o = 12; $o < $all; $o++) {
             $m = $choose($o);
-            for ($h = 1; $h <= $steps && $o + $h <= $all; $h++) {
+            $up = max(1, $size($all) / $size($o));
+            $run = 0.0;
+            for ($h = 1; $h <= max(3, $steps) && $o + $h <= $all; $h++) {
                 $was = $y[$o + $h - 1];
-                $e[$h][] = abs($say($m, $o, $h) - $was);
-                if ($h <= 3) { $ours += abs($say($m, $o, $h) - $was); $year += abs($say('last_year', $o, $h) - $was); $size += $was; }
+                $run += $was - $say($m, $o, $h);
+                $cum[$o][$h] = $run;
+                if ($h <= $steps) { $e[$h][] = $up * abs($say($m, $o, $h) - $was); $es[$h][] = $up * abs($run); }
+                if ($h <= 3) { $ours += abs($say($m, $o, $h) - $was); $year += abs($say('last_year', $o, $h) - $was); $whole += $was; }
             }
         }
+        // أتبدّل الحال؟ آخرُ شهرٍ وآخرُ ثلاثة، بمرّةٍ ونصفٍ من أكبر ما سبق
+        $turn = null; $each = 0.0;
+        foreach ([1, 3] as $n) {
+            if (! isset($cum[$all - $n])) continue;
+            $x = array_filter(array_keys($cum), fn ($o) => $o + $n + 3 <= $all);
+            $now = $cum[$all - $n][$n] * max(1, $size($all) / $size($all - $n));
+            if (count($x) >= 4 && abs($now) > 1.5 * max(array_map(fn ($o) => abs($cum[$o][$n]) * max(1, $size($all) / $size($o)), $x)) && abs($now / $n) > abs($each) + 1e-9) [$turn, $each] = [[$n, $cum[$all - $n][$n]], $now / $n];
+        }
+        $signs = array_map(fn ($c) => $c[1] <=> 0.0, array_reverse(array_values($cum)));
+        for ($n = 0; $n < count($signs) && $signs[$n] !== 0 && $signs[$n] === $signs[0]; $n++);
+
         $m = $choose($all);
-        $w = []; $wide = 0.0;
+        $out = ['method' => $m, 'ours' => round($ours / $whole * 100, 1), 'year' => round($year / $whole * 100, 1), 'turn' => $turn, 'lean' => $n < 5 ? null : ['months' => $n, 'more' => $signs[0] > 0]];
+        $w = $ws = $sum = 0.0;
+        $most = function (array $x, float $so): ?float {
+            sort($x); $n = count($x);
+
+            return $n < 4 ? null : max($so, $x[min($n, (int) ceil(0.8 * ($n + 1) - 1e-9)) - 1]);
+        };
         for ($h = 1; $h <= $steps; $h++) {
-            $x = $e[$h] ?? []; sort($x); $n = count($x);
-            $w[] = $n < 4 ? null : ($wide = max($wide, $x[min($n, (int) ceil(0.8 * ($n + 1) - 1e-9)) - 1]));
+            $sum += $v = $say($m, $all, $h);
+            foreach ([['', $v, $most($e[$h] ?? [], $w), $each], ['sum_', $sum, $most($es[$h] ?? [], $ws), $each * $h]] as [$k, $at, $by, $moved]) {
+                $out[$k . 'low'][] = $by === null ? null : max(0, $at - $by + min(0, $moved));
+                $out[$k . 'high'][] = $by === null ? null : $at + $by + max(0, $moved);
+                if ($by !== null) $k === '' ? $w = $by : $ws = $by;
+            }
+            $out['value'][] = $v; $out['sum'][] = $sum;
         }
 
-        return ['method' => $m, 'ours' => round($ours / $size * 100, 1), 'year' => round($year / $size * 100, 1), 'f' => array_map(fn ($h) => $say($m, $all, $h), range(1, $steps)), 'w' => $w];
+        return $out;
     }
 }

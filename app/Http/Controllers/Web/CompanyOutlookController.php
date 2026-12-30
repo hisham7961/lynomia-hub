@@ -11,7 +11,6 @@ use App\Support\Insights\Planning\CashFollowUp;
 use App\Support\Insights\Planning\Outlook;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
-use App\Support\Metrics\Planning\Basis;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Metrics\Planning\CashFloor;
 use App\Support\Metrics\Planning\Levers;
@@ -32,15 +31,8 @@ class CompanyOutlookController extends Controller
         $u = $r->user();
         $o = $company === '' ? null : Outlook::read($u, $company, $r->query());
         abort_if($company !== '' && $o === null, 404);
-        $follow = [];
-        if ($o !== null) {
-            // الراصدُ يقترح للمصروف، والمهمّةُ تُعرض حيث تُقرأ أرقامُها
-            if ($o['forecast_on']) $follow['cash'] = (new CashFollowUp([$company => $o['cash']]))->state($u, $company);
-            if ($o['budgets_on'] && $o['basis'] === Basis::EXPENSE) $follow['budget'] = (new BudgetFollowUp())->state($u, $company);
-            // ما يُعرض منها وحدَه، والمقصودةُ من رابطها أوّلاً: إليها يشير `#followup`
-            $follow = array_filter($follow, fn (array $f) => $f['task'] !== null || $f['draft'] !== null || $f['taken']);
-            if ($r->query('part') === 'budget') $follow = array_reverse($follow);
-        }
+        $follow = $o === null ? [] : Outlook::follows($u, $company, $o['basis'], $o['cash']);
+        if ($r->query('part') === 'budget') $follow = array_reverse($follow);   // المقصودةُ من رابطها أوّلاً
 
         return view('companyoutlook.index', ['companies' => $companies, 'company' => $company, 'o' => $o, 'follow' => $follow,
             'people' => array_filter(array_column($follow, 'can_decide')) === [] ? [] : SalesFollowUp::assignable($company),

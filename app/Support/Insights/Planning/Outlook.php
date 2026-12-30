@@ -90,6 +90,22 @@ final class Outlook
             'verdict' => self::verdict($reach), 'cash_verdict' => $now === null ? null : self::cashVerdict($now), 'todo' => self::todo($reach, $now)];
     }
 
+    /**
+     * ما يُتابَع بمهمّةٍ من هذه الشاشة، وهو ما تعرضه وحدَه: إليه يقود `#followup` وزرُّ «اسأل Hub».
+     *
+     * @param  array<string, mixed>|null  $cash  ما حُسب للنقد في هذا الطلب
+     * @return array<string, array<string, mixed>>
+     */
+    public static function follows(User $u, string $companyId, string $basis, ?array $cash = null): array
+    {
+        $out = [];
+        if (CompanyFeatures::on(self::FORECAST, $companyId)) $out['cash'] = (new CashFollowUp($cash === null ? [] : [$companyId => $cash]))->state($u, $companyId);
+        // الراصدُ يقترح للمصروف، والمهمّةُ تُعرض حيث تُقرأ أرقامُها
+        if ($basis === Basis::EXPENSE && CompanyFeatures::on(self::BUDGETS, $companyId)) $out['budget'] = (new BudgetFollowUp())->state($u, $companyId);
+
+        return array_filter($out, fn (array $f) => $f['task'] !== null || $f['draft'] !== null || $f['taken']);
+    }
+
     /** @return array<string, mixed> */
     public static function reach(User $u, Track $t, bool $ahead, ?Levers $x = null, ?string $year = null): array
     {
@@ -99,7 +115,11 @@ final class Outlook
         return BudgetReading::for($u, $t, BudgetPlan::find($t->companyId, $t->basis, $year), $year, $ahead, $x);
     }
 
-    /** جوابُ «هل نصل؟» في جملة @param array<string, mixed> $r */
+    /**
+     * جوابُ «هل نصل؟» في جملة. والجوابُ القاطعُ مشروطٌ ببقاء الحال: المدى من أخطاء ما مضى، ولا يعرف ما يتبدّل بعدها.
+     *
+     * @param  array<string, mixed>  $r
+     */
     public static function verdict(array $r): string
     {
         if ($r['state'] !== 'ok') return 'لا جواب: ' . $r['reason'];
@@ -108,9 +128,13 @@ final class Outlook
         $y = $r['year_end'];
         if ($y === null) return $r['year_reason'] ?? 'لا نتوقع نهايةَ السنة بعد: ' . ($r['forecast']['reason'] ?? 'التوقعُ غيرُ مفعَّلٍ لهذه الشركة');
 
+        // وما حصل يميل منذ أشهرٍ إلى غير هذا الجواب: يُقال معه
+        $lean = $r['forecast']['lean'] ?? null;
+        $but = $lean === null || $lean['more'] === (($y['reach'] === 'yes') !== $cost) ? '' : '. لكن ' . BudgetReading::leans($lean);
+
         return match ($y['reach']) {
-            'yes' => $cost ? 'نبقى ضمن الموازنة، حتى في أعلى المدى' : 'نصل إلى الموازنة، حتى في أدنى المدى',
-            'no' => $cost ? 'نتجاوز الموازنة، حتى في أدنى المدى' : 'لا نصل إلى الموازنة، حتى في أعلى المدى',
+            'yes' => ($cost ? 'نبقى ضمن الموازنة إن بقي الحالُ كما كان، حتى في أعلى المدى' : 'نصل إلى الموازنة إن بقي الحالُ كما كان، حتى في أدنى المدى') . $but,
+            'no' => ($cost ? 'نتجاوز الموازنة إن بقي الحالُ كما كان، حتى في أدنى المدى' : 'لا نصل إلى الموازنة إن بقي الحالُ كما كان، حتى في أعلى المدى') . $but,
             'maybe' => $cost ? 'قد نبقى ضمن الموازنة وقد نتجاوزها: هي داخل مدى التوقع' : 'قد نصل وقد لا نصل: الموازنةُ داخل مدى التوقع',
             'likely' => ($cost ? 'الأقربُ أن نبقى ضمن الموازنة' : 'الأقربُ أن نصل') . '، بلا مدىً يُقاس بعد',
             'unlikely' => ($cost ? 'الأقربُ أن نتجاوز الموازنة' : 'الأقربُ ألّا نصل') . '، بلا مدىً يُقاس بعد',
@@ -168,7 +192,7 @@ final class Outlook
             if ($cash['gaps'] !== []) $out[] = ['key' => 'gaps', 'count' => count($cash['gaps'])];
         }
         if (($reach['left']['monthly'] ?? null) !== null && ($reach['year_end']['reach'] ?? null) !== null && $reach['year_end']['reach'] !== 'yes') {
-            $out[] = ['key' => 'pace', 'monthly' => $reach['left']['monthly'], 'months' => $reach['left']['months']];
+            $out[] = ['key' => 'pace'] + $reach['left'];
         }
         if ($reach['state'] === 'ok' && ! $reach['budget'] && $reach['budget_reason'] === null) $out[] = ['key' => 'no_budget'];
 

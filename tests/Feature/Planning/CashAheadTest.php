@@ -51,7 +51,7 @@ class CashAheadTest extends PlanningCase
         $this->assertSame(['day' => '2026-11-28', 'week' => 12], $r['recorded']['below'], 'بلا حدٍّ مكتوبٍ يُقاس على الصفر');
         $this->assertSame(['day' => '2026-11-28', 'amount' => '-30.000'], $r['recorded']['lowest']);
         $this->assertNull($r['expected'], 'لا إيرادَ يكفي للتوقع، فلا خطَّ ثانياً');
-        $this->assertStringContainsString('لا نتوقع بعد', (string) $r['expected_reason']);
+        $this->assertStringContainsString('ويلزم 16 شهراً', (string) $r['expected_reason']);   // حُذف «لا نتوقع بعد:» من أوّله: ما قبله في كلِّ شاشةٍ يقولها
         $this->assertNotContains('sales', array_column($r['basis'], 'key'));
 
         PlanningCashFloor::create(['company_id' => $this->co->id, 'amount' => '400', 'currency' => 'KWD', 'set_by' => $this->owner->id]);

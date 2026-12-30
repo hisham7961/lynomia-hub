@@ -171,7 +171,8 @@ class OutlookWatchTest extends PlanningCase
         $w->check($this->co->id);
         $this->assertStringContainsString('يُتوقع أن يتجاوز', $this->alerts('budget_ahead')[0]->title);
         $this->actingAs($this->owner)->get($this->alerts('budget_ahead')[0]->link ?? route('companyoutlook.index', ['company' => $this->co->id, 'basis' => Basis::EXPENSE]))->assertOk()
-            ->assertSee('نتجاوز الموازنة، حتى في أدنى المدى')->assertSee('لا يزيد المصروفُ على')->assertDontSee('لنبلغ الموازنة');
+            // زيد الشرط: المدى من أخطاء ما مضى، فلا يُقال «حتى في أدناه» جزماً لمن قد يتبدّل حالُه
+            ->assertSee('نتجاوز الموازنة إن بقي الحالُ كما كان، حتى في أدنى المدى')->assertSee('لا يزيد المصروفُ على')->assertDontSee('لنبلغ الموازنة');
         $this->assertStringContainsString('بـ5% أو أكثر', $this->alerts('budget_ahead')[0]->body);
         $b->delete();
         $b = $plan('60');   // ما صُرف 800 على 720

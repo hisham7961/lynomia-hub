@@ -37,7 +37,7 @@ final class RangeChart
         foreach ($points as $i => $p) if (isset($p['low'], $p['high'])) $band[$i] = $p;
         $range = count($band) < 2 ? null : implode(' ', [...array_map(fn (int $i) => $x($i) . ',' . $y((string) $points[$i]['high']), array_keys($band)), ...array_map(fn (int $i) => $x($i) . ',' . $y((string) $points[$i]['low']), array_reverse(array_keys($band)))]);
         $ticks = [];
-        for ($v = $min; $v <= $max + $step / 2; $v += $step) $ticks[] = ['y' => round(100 - ($v - $min) * 100 / ($max - $min), 2), 'text' => Money::group(number_format($v, $step < 1 ? 1 : 0, '.', ''))];
+        for ($v = $min; $v <= $max + $step / 2; $v += $step) $ticks[] = ['y' => round(100 - ($v - $min) * 100 / ($max - $min), 2), 'text' => Money::group(number_format($v, max(0, (int) -floor(log10($step))), '.', ''))];
         // أوّلُ الرسم وآخرُه وحيث ينتهي ما حصل: ثلاثُ علاماتٍ لا تتراكب على شاشةٍ ضيّقة
         $now = array_key_last(array_filter($points, fn (array $p) => isset($p['actual'])));
         $at = [];
