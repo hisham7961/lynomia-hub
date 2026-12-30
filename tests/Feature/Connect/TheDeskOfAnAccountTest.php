@@ -13,7 +13,6 @@ use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Life\AccountDesk;
 use App\Support\Connect\Life\HostDesk;
 use App\Support\Connect\Life\Keepers;
-use App\Support\Connect\Life\NotSo;
 use App\Support\Connect\Life\SourceDesk;
 use App\Support\Connect\Life\WhatWasTyped;
 use App\Support\Connect\Way\Consent;

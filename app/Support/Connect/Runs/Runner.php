@@ -62,13 +62,7 @@ final readonly class Runner
     private const STUMBLES = 4;
 
     /** رفضٌ منّا لا ينفع معه انتظارٌ ولا قرار */
-    private const NEVER_ASKED = ['before_its_history', 'nothing_to_ask', 'no_numbers_yet', 'question_not_named', 'dataset_not_named', 'manifest_gone', 'storage_unfit', 'storage_not_named'];
-
-    /** بابُ الحقائق مغلقٌ لا الصفّ: تقف القراءةُ حيث هي ويُقال لماذا، ولا يُعدّ عيباً في موصلها */
-    private const SHUT = ['not_open' => MayRead::OFF, 'source_not_given' => 'source_of_no_company'];
-
-    /** أقدمُ ممّا تحفظه الشركة: قرارُها، فلا ينتظر أحداً لينظر فيه */
-    private const PAST_KEEPING = 'past_keeping';
+    public const NEVER_ASKED = ['before_its_history', 'nothing_to_ask', 'no_numbers_yet', 'question_not_named', 'dataset_not_named', 'manifest_gone', 'storage_unfit', 'storage_not_named'];
 
     public function __construct(
         private ReadsASource $reader,
@@ -300,13 +294,10 @@ final readonly class Runner
             }
 
             $taken = $this->facts->take(SourceScope::of($source), $reads->dataset, $page->rows, new Taking(isset($page->cursor['keys']) ? Taking::BACKFILL : $now->mode, $account->provider, (int) $account->manifest_version, (string) $now->id));
-            foreach ($taken->refused as $one) if (isset(self::SHUT[$one['why']])) throw new Refused(Refused::NOT_ASKED, self::SHUT[$one['why']]);
-
-            // لا يُكتب إلا ما يصلح رقماً لشيء: عنوانُ شخصٍ أو هاتفُه ليس كذلك
-            $refused = array_map(static fn (array $one): array => ['key' => $one['key'] === null ? null : Intake::keyOf($one['key'])] + $one, [...$page->refused, ...$taken->refused]);
+            $refused = Refusals::of($page, $taken);
             $down = array_values(array_unique(array_filter(array_column($refused, 'key'), is_string(...))));
             $keys = array_values(array_unique(array_filter(array_map(static fn (Row $row): ?string => Intake::keyOf($row->key), $page->rows), is_string(...))));
-            $aside = array_values(array_filter($refused, static fn (array $one): bool => $one['why'] !== self::PAST_KEEPING));
+            $aside = array_values(array_filter($refused, static fn (array $one): bool => $one['why'] !== Refusals::PAST_KEEPING));
             $this->refusals->keep($now, $reads->dataset, $aside);
             $this->refusals->cameIn($now, $reads->dataset, array_values(array_diff($keys, $down)));
 
@@ -448,10 +439,10 @@ final readonly class Runner
 
         $withoutANumber = $past = 0;
         foreach ($refused as $one) {
-            if ($one['why'] === self::PAST_KEEPING) $past++;
+            if ($one['why'] === Refusals::PAST_KEEPING) $past++;
             elseif ($one['key'] === null) $withoutANumber++;
         }
-        foreach (['not_there' => $page->notThere, 'no_number' => $withoutANumber, self::PAST_KEEPING => $past] as $what => $many) if ($many > 0) $told[$what] = ($told[$what] ?? 0) + $many;
+        foreach (['not_there' => $page->notThere, 'no_number' => $withoutANumber, Refusals::PAST_KEEPING => $past] as $what => $many) if ($many > 0) $told[$what] = ($told[$what] ?? 0) + $many;
 
         return $told;
     }

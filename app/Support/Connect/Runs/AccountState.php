@@ -4,6 +4,7 @@ namespace App\Support\Connect\Runs;
 
 use App\Support\Connect\Said;
 use App\Support\Fabric\Contracts\Covered;
+use Carbon\CarbonImmutable;
 
 /**
  * كيف حالُ حساب، ولماذا، وممَّ استُنتج، والخطوةُ التالية الواحدة. رموزٌ جملُها في `connect_words.php`.
@@ -31,7 +32,7 @@ final readonly class AccountState
     public const OF_THE_ACCOUNT = ['renew_the_right', 'widen_the_right', 'resume', 'finish_connecting', 'look_into_the_account', 'decide_storage', 'set_budget'];
 
     /**
-     * @param  array{asked_at: ?\DateTimeInterface, answered_at: ?\DateTimeInterface, whole_at: ?\DateTimeInterface, failing_since: ?\DateTimeInterface, resting_until: ?\DateTimeInterface, streams: int, well: int, late: int, broken: int, never: int, with_holes: int, halted: int, is_elsewhere: bool, kept_aside: int, asked_today: ?int, a_day: ?int, right_ends_at: ?\DateTimeInterface}  $evidence
+     * @param  array{asked_at: ?\DateTimeInterface, answered_at: ?\DateTimeInterface, whole_at: ?CarbonImmutable, failing_since: ?\DateTimeInterface, resting_until: ?\DateTimeInterface, streams: int, well: int, late: int, broken: int, never: int, with_holes: int, halted: int, is_elsewhere: bool, kept_aside: int, asked_today: ?int, a_day: ?int, right_ends_at: ?CarbonImmutable}  $evidence
      * @param  list<Covered>  $covered  إلى أين بلغ كلُّ نوعٍ يُقرأ
      * @param  bool  $isOfTheAccount  لا يُصلح ما يقف في الطريق إلا من يملك الحساب، لا شركةٌ أُسند إليها مصدرٌ منه
      */

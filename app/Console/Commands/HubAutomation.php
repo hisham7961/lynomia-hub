@@ -731,6 +731,11 @@ class HubAutomation extends Command
                 $n += $per['inbound_hook_events'] = DB::table('inbound_hook_events')
                     ->where('created_at', '<', now()->subDays(max(7, (int) setting('retention.inbound_hooks_days', 90))))->delete();
             }
+            // ورسائلُ مزوّدي المصادر على الباب نفسِه: كلامُها بعد أسبوعين، وأنّها جاءت بعد مدّتها
+            if (\Illuminate\Support\Facades\Schema::hasTable('connect_deliveries')) {
+                $per += $their = \App\Support\Connect\Hooks\Clearing::work((int) setting('retention.connect_messages_days', \App\Support\Connect\Hooks\Clearing::KEEP_DAYS));
+                $n += array_sum($their);
+            }
 
             // **ونقاطُ المقاييس** (v2.342): فحصُ التوافر يكتب نقطةً لكل موقعٍ
             // وسيرفرٍ **كل خمس دقائق** — أي مئاتُ الآلاف سنويّاً — وكان الجدولُ
@@ -859,6 +864,7 @@ class HubAutomation extends Command
             // نصفَ ملفٍ على القرص. تُكنَس عند كل إنهاء رفعةٍ أيضاً، وهذه شبكةُ
             // أمانٍ ليوم لا يُنهي فيه أحدٌ رفعةً أصلاً.
             $n += $per['chunk_files'] = \App\Support\Collaboration\ChunkedUpload::prune();
+            $n += $per['open_copies'] = \App\Support\Documents\Sealing\KeptFile::sweep();
 
             // **وكاشُ الاستكشاف البائت**: باركود سُئل عنه المزوّدون قبل أشهرٍ
             // طويلة لا يستحق صفاً — إعادةُ مسحِه تسألهم من جديد فتتجدد إجابتُه.

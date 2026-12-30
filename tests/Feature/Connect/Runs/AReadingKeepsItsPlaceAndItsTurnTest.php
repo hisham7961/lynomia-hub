@@ -61,9 +61,9 @@ class AReadingKeepsItsPlaceAndItsTurnTest extends TestCase
         $this->carry($this->ask($orders));
         self::assertSame([AccountState::HEALTHY, null, null], $this->health($source));
 
-        // اختير الآن ولم يأتِ شيءٌ بعد: لا أحدَ يستطيع أن يقول كيف حالُه
+        // اختير الآن ولم يأتِ منه شيءٌ بعد: لا أحدَ يستطيع أن يقول كيف حالُه. ولا يُقال إنّ شيئاً لم يُقرأ قطّ: الطلباتُ قُرئت
         $returns = $this->streamOf($source, 'returns', ['mark_at' => null, 'on_since' => now()]);
-        self::assertSame([AccountState::UNKNOWN, 'never', 'wait'], $this->health($source));
+        self::assertSame([AccountState::UNKNOWN, 'not_all_yet', 'wait'], $this->health($source));
 
         $this->theProviderGives(static fn (): array => throw self::refused(Refused::NOT_ALLOWED));
         $this->carry($this->ask($returns));

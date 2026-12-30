@@ -241,34 +241,46 @@ class SecurityPosture
     protected static function filesSealed(): array
     {
         [$on, $last] = [Sealing::on(), Sealing::last()];
-        [$plain, $broken] = [$on ? $last['plain'] ?? 0 : 0, $last['broken'] ?? 0];
+        // ومن أطفأ الختمَ وفي قرصه مختومٌ لا يعدّه له إلا `hub:rekey`
+        $broken = $last['broken'] ?? KeyRotation::last()['files'] ?? 0;
+        [$plain, $unread, $public] = $on ? [$last['plain'] ?? 0, $last['unread'] ?? 0, $last['public'] ?? 0] : [0, 0, 0];
         $fix = match (true) {
-            $broken > 0 => "ملفات لا تُفتح بمفتاح على هذا الخادم: {$broken}. إن بُدّل مفتاح التطبيق فاذكر السابق في APP_PREVIOUS_KEYS، وإلا فأعدها من نسخة.",
+            $broken > 0 => "ملفات لا تُفتح بمفتاح على هذا الخادم: {$broken}. إن بُدّل مفتاح التطبيق فاذكر السابق في APP_PREVIOUS_KEYS، وإلا فأعدها من نسخة. والأمر hub:seal-files على الخادم يقول أيها هي.",
             ! $on => 'من وصل إلى القرص أو إلى نسخة منه يقرأ كل مستند. احفظ مفتاح التطبيق خارج الخادم، ثم شغّل الختم من الإعدادات.',
             $last === null => 'ما حُفظ قبل التشغيل يُختم هذه الليلة.',
+            $unread > 0 => "ملفات لا يقرؤها مستخدم الأمر، فلا يُعرف أمختومة هي: {$unread}. أصلح ملكيتها لمستخدم خادم الويب.",
+            $public > 0 => "مستندات قديمة في المجلد العام بلا ختم: {$public}. شغّل hub:privatize-files على الخادم، ثم تُختم في ليلتها.",
             $plain > 0 => "ملفات بلا ختم: {$plain}. تُختم كل ليلة حتى تكتمل. إن لم ينقص العدد فليست ملكاً لمستخدم خادم الويب.",
             default => '',
         };
 
         return self::row('files_sealed', 'ختم الملفات على القرص', $broken > 0 ? 'bad' : ($fix === '' ? 'ok' : 'wn'),
             'العقود والهويات والمرفقات ملفات على القرص. المختوم منها لا يُقرأ بلا مفتاح التطبيق، ولو سُرقت نسخة القرص.',
-            $broken + $plain ?: ($fix === '' ? 0 : 1), $fix, route('settings.edit'), $on ? null : 'مطفأ');
+            $broken + $plain + $unread + $public ?: ($fix === '' ? 0 : 1), $fix, route('settings.edit'), $on ? null : 'مطفأ');
     }
 
-    /** مفتاحٌ بُدّل يفتح كلَّ ما عُمّي به ما دام على الخادم: لم يُستفد من تبديله بعد */
+    /**
+     * مفتاحٌ بُدّل يفتح كلَّ ما عُمّي به ما دام على الخادم: لم يُستفد من تبديله بعد. ومن نزعه قبل أوانه لا يُقال له «سليم».
+     * ولا يُقال «احذفه» بعدِّ أمس: قد تُستعاد بعده نسخةٌ قديمة. فالحذفُ بقول الأمر حين يُشغَّل.
+     */
     protected static function olderKey(): array
     {
-        $left = KeyRotation::hasOlderKey() ? KeyRotation::left() : null;
-        $fix = match (true) {
-            ! KeyRotation::hasOlderKey() => '',
-            $left === null => 'ما حُفظ بالمفتاح السابق تُعاد تعميته هذه الليلة. لا تحذف السابق قبل ذلك.',
-            $left > 0 => "ما لم يُنقل إلى المفتاح القائم: {$left}. لا تحذف السابق، والأمر hub:rekey على الخادم يقول أين هو.",
-            default => 'كل ما حُفظ صار بالمفتاح القائم. احذف APP_PREVIOUS_KEYS من ملف البيئة.',
+        $last = KeyRotation::last();
+        [$left, $secrets] = [$last['left'] ?? 0, $last['secrets'] ?? 0];
+        [$tone, $n, $fix] = match (true) {
+            KeyRotation::hasOlderKey() => match (true) {
+                ! ($last['same'] ?? false) => ['wn', 1, 'ما حُفظ بالمفتاح السابق تُعاد تعميته هذه الليلة. لا تحذف السابق قبل ذلك.'],
+                $left > 0 => ['wn', $left, "ما لم يُنقل إلى المفتاح القائم: {$left}. لا تحذف السابق، والأمر hub:rekey على الخادم يقول أين هو."],
+                default => ['wn', 1, 'شغّل hub:rekey على الخادم الآن. إن قال إن كل ما حُفظ بالمفتاح القائم فاحذف السابق من ملف البيئة.'],
+            },
+            $last !== null && ! $last['same'] => ['bad', 1, 'بُدّل مفتاح التطبيق ولم يُذكر السابق، فلا يُفتح ما حُفظ به من أسرار. اكتبه في APP_PREVIOUS_KEYS.'],
+            $secrets > 0 => ['bad', $secrets, "أسرار لا يفتحها المفتاح القائم: {$secrets}. أعد السابق إلى APP_PREVIOUS_KEYS، وإن ضاع فأعد إدخالها في أماكنها. والأمر hub:rekey على الخادم يقول أين هي."],
+            default => ['ok', 0, ''],
         };
 
-        return self::row('older_key', 'مفتاح تطبيق سابق على الخادم', $fix === '' ? 'ok' : 'wn',
+        return self::row('older_key', 'تبديل مفتاح التطبيق', $tone,
             'مفتاح التطبيق يفتح الأسرار المحفوظة والملفات المختومة. ومن بدّله لأنه تسرّب لا يأمن حتى يُنزع السابق.',
-            $fix === '' ? 0 : max(1, (int) $left), $fix, route('ops.runbooks'));
+            $n, $fix, route('ops.runbooks'));
     }
 
     protected static function twofaCoverage(): array

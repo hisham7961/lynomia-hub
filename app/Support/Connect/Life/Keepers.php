@@ -18,6 +18,21 @@ final class Keepers
 
     public const KEY = 'connect';
 
+    /** لماذا لا يرى هذا الحسابُ حساباتِ المصادر؟ null = يراها (في شركاته). وهي على مستوى الشركة فلا تُجزَّأ لمن حُدّ */
+    public static function denied(?User $user): ?string
+    {
+        if ($user === null || hub_is_client($user)) return 'هذه الشاشةُ لفريق المنشأة';
+        if (! hub_can($user, self::MODULE, 'v')) return 'الموصلات لمن يرى وحدة «التكاملات و APIs»';
+        if (hub_client_ids($user) !== null || hub_scoped($user)) return 'حسابك محدود بعملاء أو مشاريع، والموصلات على مستوى الشركة';
+
+        return null;
+    }
+
+    public static function sees(?User $user): bool
+    {
+        return self::denied($user) === null;
+    }
+
     public static function holds(?User $user, string $company): bool
     {
         return self::companies($user, [$company]) !== [];
@@ -29,7 +44,7 @@ final class Keepers
      */
     public static function companies(?User $user, ?array $only = null): array
     {
-        return hub_can($user, self::MODULE, self::KEY) ? self::among($user, $only) : [];
+        return self::sees($user) && hub_can($user, self::MODULE, self::KEY) ? self::among($user, $only) : [];
     }
 
     /**
@@ -38,7 +53,7 @@ final class Keepers
      */
     public static function readers(?User $user, ?array $only = null): array
     {
-        return hub_can($user, self::MODULE, 'v') ? self::among($user, $only) : [];
+        return self::sees($user) ? self::among($user, $only) : [];
     }
 
     /** الحسابُ لمن يراه، أو ٤٠٤: من لا يراه لا يعرف أهو موجود */
@@ -50,12 +65,21 @@ final class Keepers
         return $account !== null && $its !== [] ? $account : abort(404);
     }
 
-    /** مصدرٌ لمن يدير شركتَه الآن، أو ٤٠٤. ومن يملك الحسابَ وحدَه يفصله ولا يسترجع ما أُسند منه إلى غيره */
-    public static function source(?User $user, string $id): ConnectSource
+    /** أيقرأ الآن ما كُتب له رابطُه يومَ كان يقرؤه؟ @param  'account'|'source'  $what */
+    public static function mayRead(?User $user, string $what, string $id): bool
+    {
+        $company = ($what === 'source' ? ConnectSource::query() : ConnectAccount::query())->whereKey($id)->value('company_id');
+
+        return $company !== null && self::readers($user, [(string) $company]) !== [];
+    }
+
+    /** مصدرٌ لمن يدير شركتَه الآن، أو يراها، أو ٤٠٤. ومن يملك الحسابَ وحدَه يفصله ولا يسترجع ما أُسند منه إلى غيره */
+    public static function source(?User $user, string $id, bool $isToChange = true): ConnectSource
     {
         $source = ConnectSource::query()->find($id);
+        $its = $source === null ? [] : ($isToChange ? self::companies(...) : self::readers(...))($user, [(string) $source->company_id]);
 
-        return $source !== null && self::holds($user, (string) $source->company_id) ? $source : abort(404);
+        return $source !== null && $its !== [] ? $source : abort(404);
     }
 
     /**

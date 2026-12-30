@@ -20,8 +20,11 @@ use RuntimeException;
  */
 final class SealedFile
 {
-    /** بها يبدأ الملفُّ المختوم. لا يبدأ بها ملفٌّ يكتبه أحدٌ من نفسه */
+    /** بها يبدأ الملفُّ المختوم. وما بدأ بها أو بما يشبهها من غيره لا يُكتب على القرص إلا مختوماً ({@see SealedDisk}) */
     private const MARK = "LHSEAL1\n";
+
+    /** كم يُقرأ من أوّل الملفّ لتُعرف */
+    public const MARKED = 8;
 
     private const CIPHER = 'aes-256-gcm';
 
@@ -53,13 +56,14 @@ final class SealedFile
     private ?int $by = null;
 
     /**
+     * @param string|resource $from مسارُه، أو مقبضُه من أوّله
      * @param list<string>|null $keys مفاتيحُ التطبيق كلُّها ما لم تُسمَّ
      *
      * @throws SealBroken
      */
-    public function __construct(string $path, ?array $keys = null)
+    public function __construct($from, ?array $keys = null)
     {
-        $file = @fopen($path, 'rb');
+        $file = is_string($from) ? @fopen($from, 'rb') : $from;
         $head = $file === false ? '' : (string) stream_get_contents($file, self::HEAD);
         if ($file === false || strlen($head) !== self::HEAD || ! str_starts_with($head, self::MARK)) throw new SealBroken('الملفُّ ليس مختوماً، أو لا يُقرأ');
 
@@ -73,15 +77,46 @@ final class SealedFile
         $this->keys = array_map(fn (string $k) => self::keyOf($k, substr($head, strlen(self::MARK))), $keys ?? Crypt::getAllKeys());
     }
 
+    /**
+     * ما في مقبضٍ مفتوح: مختومٌ يُفكّ، ولا شيءَ إن كان مقروءاً. الحكمُ والقراءةُ من مقبضٍ واحد، فلا يحلّ المختومُ محلَّ
+     * المقروء بينهما فيخرج معمّاه كأنه المستند.
+     *
+     * @param resource $file من أوّله
+     *
+     * @throws SealBroken تلفت علامتُه
+     */
+    public static function in($file): ?self
+    {
+        $head = (string) stream_get_contents($file, self::MARKED);
+        rewind($file);
+
+        return self::resembles($head) ? new self($file) : null;
+    }
+
     /** أهو مختوم؟ من أوّله لا من اسمه */
     public static function is(string $path): bool
     {
+        return self::head($path) === self::MARK;
+    }
+
+    /** أوّلُ الملفّ الذي تُعرف منه العلامة، ولا شيءَ إن لم يُقرأ */
+    public static function head(string $path): ?string
+    {
         $file = @fopen($path, 'rb');
-        if ($file === false) return false;
-        $head = stream_get_contents($file, strlen(self::MARK));
+        if ($file === false) return null;
+        $head = (string) @stream_get_contents($file, self::MARKED);
+        $empty = $head === '' && (fstat($file)['size'] ?? 0) > 0;
         fclose($file);
 
-        return $head === self::MARK;
+        return $empty ? null : $head;
+    }
+
+    /** أهذا أوّلُ ملفٍّ مختوم، أو كان أوّلَه وتلف بعضُه؟ أكثرُ العلامة في مكانها يكفي: مختومٌ تلف، لا مستندٌ مقروء */
+    public static function resembles(string $head): bool
+    {
+        for ($same = $i = 0; $i < self::MARKED; $i++) $same += (int) (($head[$i] ?? '') === self::MARK[$i]);
+
+        return $same > self::MARKED / 2;
     }
 
     /**
@@ -128,6 +163,13 @@ final class SealedFile
         }
 
         throw new SealBroken('ختمُ الملفِّ لا يُفتح');
+    }
+
+    /** أيُفتح طرفاه؟ ما ضاع آخرُه يُعرف بلا قراءته كلِّه @throws SealBroken */
+    public function ends(): void
+    {
+        $this->part(0);
+        $this->part($this->parts - 1);
     }
 
     /** @return Generator<int, string> @throws SealBroken */

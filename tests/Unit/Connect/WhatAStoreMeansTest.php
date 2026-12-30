@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Unit\Enterprise\Connect;
+namespace Tests\Unit\Connect;
 
 use App\Support\Connect\Adapters\AmazonSeller;
 use App\Support\Connect\Adapters\NoonOrder;
