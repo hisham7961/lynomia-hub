@@ -96,7 +96,7 @@ class AssetLife
 
         usort($by, fn ($a, $b) => [$b['gone'], $b['value']] <=> [$a['gone'], $a['value']]);
 
-        return array_values($by);
+        return $by;
     }
 
     /**

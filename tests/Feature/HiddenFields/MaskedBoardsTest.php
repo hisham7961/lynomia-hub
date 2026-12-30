@@ -153,7 +153,7 @@ class MaskedBoardsTest extends TestCase
         $this->scene();
         $this->assertShows($this->seenBy($this->owner, '/morning'), [], ['متبقٍ 548,231']);
         $this->assertShows($this->seenBy($this->reader(['fin' => ['paid']]), '/morning'), ['548,231', '648,231'], ['المتبقّي محجوب عن دورك']);
-        $this->assertShows($this->seenBy($this->reader(['fin' => ['due']]), '/morning'), ['متبقٍ'], ['لا تظهر لك لأن أصلها محجوب عن دورك: مستحقات خلال أسبوع.']);
+        $this->assertShows($this->seenBy($this->reader(['fin' => ['due']]), '/morning'), ['متبقٍ'], ['لا تظهر لك لأن أصلها محجوب عن دورك: مستحقات خلال أسبوع، بعض المواعيد القريبة.']);
         // ظهورُ تذكرةٍ في «تجاوزت الاتفاقية» يقول أولويّتَها وحالتَها
         $t = Ticket::create(['subject' => 'تذكرة الصباح', 'priority' => 'عاجلة', 'status' => 'جديدة', 'assignee_id' => $this->owner->id]);
         $t->forceFill(['created_at' => now()->subDays(9)])->saveQuietly();

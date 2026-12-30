@@ -46,7 +46,7 @@ final class DayMask
     public function __construct(?User $user = null)
     {
         $user ??= auth()->user();
-        $this->me = (string) ($user?->id ?? '');
+        $this->me = (string) ($user->id ?? '');
         foreach (self::PARTS as $part => $from) foreach ($from as $module => $keys) {
             if (FieldMask::hidden($module, $keys, $user)) $this->hid[$part] = true;
         }

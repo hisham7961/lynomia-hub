@@ -117,8 +117,7 @@ final class AppQuality
                     'tested'   => $ft->count(),
                     'passRate' => $ft->count() ? (int) round($pass / $ft->count() * 100) : null,
                     'incidents' => (int) ($inc[$a->id]->n ?? 0),
-                    'mttr' => isset($inc[$a->id]->mttr) && $inc[$a->id]->mttr !== null
-                        ? (int) round((float) $inc[$a->id]->mttr) : null,
+                    'mttr' => isset($inc[$a->id]->mttr) ? (int) round((float) $inc[$a->id]->mttr) : null,
                     'deploys'  => $dp->count(),
                     'rollback' => $dp->count() ? (int) round($rolled / $dp->count() * 100) : null,
                     'lastDeploy' => $dp->max('deployed_at'),

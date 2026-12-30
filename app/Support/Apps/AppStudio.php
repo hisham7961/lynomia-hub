@@ -142,7 +142,7 @@ class AppStudio
 
         // بندٌ حُجب حقلُه لا يُقال «ناقص» ولا «مكتمل»، والنسبةُ التي يدخلها إلزاميٌّ محجوبٌ لا تُحسب
         $from = ['icon' => ['logo'], 'desc' => ['desc'], 'privacy' => ['privacy'], 'support' => ['supEmail'], 'del_acc' => ['delAcc'], 'store' => ['play', 'appstore', 'huawei'], 'shots' => ['platform']];
-        $blind = array_filter($items, fn ($i) => FieldMask::hidden('apps', $from[$i['key']] ?? []));
+        $blind = array_filter($items, fn ($i) => FieldMask::hidden('apps', $from[$i['key']]));
         $items = array_values(array_diff_key($items, $blind));
         $req = array_values(array_filter($items, fn ($i) => $i['req']));
         $done = count(array_filter($req, fn ($i) => $i['ok']));

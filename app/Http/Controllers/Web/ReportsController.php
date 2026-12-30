@@ -92,8 +92,7 @@ class ReportsController extends Controller
                 'missing' => $c['state'] === DailyWorkCompliance::PRESENT_WITHOUT_REPORT,
                 'pending' => $c['compliance'] === 'pending',
                 'absence' => $c['effective'] === 'absent_due_to_missing_report',
-                'present' => $c['checked_in'],
-                default => true,
+                default => $c['checked_in'],     // present
             })->values();
         }
 
@@ -136,9 +135,8 @@ class ReportsController extends Controller
 
         // بنودُ اليوم — مع المشروع والمهمّة (§68 · بلا N+1). وسردُها بيومها يقول اليوم، فإن حُجب فلا تُسرد
         $entries = $emp->user_id && ($mine || ! $mask->hides('report'))
-            ? WorkUpdate::with(['project:id,name', 'task:id,title,progress,est_h,act_h'])
-                ->whereNull('deleted_at')->where('created_by', $emp->user_id)
-                ->whereDate('work_date', $date)->orderBy('submitted_at')->orderBy('id')->get()
+            ? WorkUpdate::with(['project:id,name', 'task:id,title,progress,est_h,act_h'])->where('created_by', $emp->user_id)
+                ->tap(fn ($q) => $q->whereNull('deleted_at')->whereDate('work_date', $date)->orderBy('submitted_at')->orderBy('id'))->get()
             : collect();
 
         // ملاحظاتُ المدقّق على بنود اليوم — لمن يراجعها وحدَه، بالشروطِ الخمسةِ نفسِها (§٣.٤)

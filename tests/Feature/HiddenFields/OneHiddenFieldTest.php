@@ -5,9 +5,12 @@ namespace Tests\Feature\HiddenFields;
 use App\Http\Controllers\Web\RoleController;
 use App\Models\AiFinding;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\Support\HiddenFields\Doors;
 use Tests\Support\HiddenFields\MasksReader;
 use Tests\TestCase;
@@ -21,7 +24,7 @@ use Tests\TestCase;
  */
 class OneHiddenFieldTest extends TestCase
 {
-    use Doors, MasksReader;
+    use Doors, InteractsWithMobileAuth, MasksReader;
 
     /** @var array<string, array{0: string, 1: string}> الاسمُ في المشهد ⇒ [جدولُه، معرّفُه] */
     private array $at = [];
@@ -123,6 +126,25 @@ class OneHiddenFieldTest extends TestCase
         $flags = array_keys(RoleController::FLAGS);
         $this->assertShows($this->seenBy($this->reader([], $flags), '/workforce/overview'), ['<b>دعم</b>'], ['<b>تطوير</b>']);
         $this->assertShows($this->seenBy($this->reader(['hr' => ['status']], $flags), '/workforce/overview'), [], ['<b>دعم</b>', '<b>تطوير</b>']);
+    }
+
+    /** ورادارُ الجوال هو رادارُ الصفحة: لا يُسرد فيه ما يقول غيابُه إنّه أُغلق */
+    public function test_the_mobile_alerts_follow_the_same_radar(): void
+    {
+        $this->seedCore();
+        $this->scene();
+        foreach (['blind' => ['apis' => ['status']], 'sees' => []] as $who => $hide) {
+            $on = $this->bearer($this->mobileLogin($this->reader($hide, array_keys(RoleController::FLAGS)))['access_token']);
+            foreach (['نشط' => $who === 'sees', 'منتهي' => false] as $status => $listed) {
+                DB::table('integrations_api')->update(['status' => $status]);
+                Cache::flush();
+                Auth::forgetGuards();
+                $data = $this->getJson('/api/mobile/v1/alerts', $on)->assertOk()->json('data');
+                $modules = array_column([...$data['late'], ...$data['week'], ...$data['month']], 'module');
+                $this->assertSame($listed, in_array('apis', $modules, true), "{$who}: {$status}");
+                $this->assertContains('contracts', $modules);
+            }
+        }
     }
 
     /** الصفحةُ بعين هذا القارئ، والقاعدةُ بعدها كما كانت قبلها: حضورٌ تُسجّله فتحةٌ أو إشعارُ طلبٍ بطيءٍ لا يدخل في التي تليها */
