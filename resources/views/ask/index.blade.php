@@ -41,8 +41,7 @@
                     <div class="askanswer">{{ $turn['answer'] }}</div>
                     @include('ask._figures', ['sets' => $turn['figures']])
                 @elseif ($turn['hidden'])
-                    <div class="tk-hint" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span>
-                        صلاحيّتُك لم تعد تشمل بعضَ ما بُني عليه — اسأل من جديد فيجيبك المساعدُ بما تراه الآن.</div>
+                    <div class="tk-hint" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span> {{ $turn['hidden_note'] }}</div>
                 @else
                     <div class="tk-hint"><span class="bdg wn">لم يُجَب</span> {{ $failures[$turn['failure']] ?? 'تعذّر الجواب' }}</div>
                 @endif

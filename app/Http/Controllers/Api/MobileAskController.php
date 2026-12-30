@@ -185,7 +185,7 @@ class MobileAskController extends Controller
             'title' => (string) $t->title,
             'turns' => array_map(fn ($x) => [
                 'question' => $x['question'], 'answer' => $x['answer'], 'ok' => $x['ok'],
-                'hidden' => $x['hidden'], 'failure' => $x['failure'],
+                'hidden' => $x['hidden'], 'hidden_note' => $x['hidden_note'], 'failure' => $x['failure'],
                 'at' => $x['at']?->toIso8601String(), 'figures' => array_map(self::figure(...), $x['figures']),
             ], AskMemory::turns($r->user(), $t)),
         ]);
