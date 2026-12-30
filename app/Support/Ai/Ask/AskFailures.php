@@ -172,6 +172,9 @@ final class AskFailures
      */
     public const CONTENT_FILTERED = 'CONTENT_FILTERED';
 
+    /** السجلُّ الذي يُسأل عنه حُذف أو لم يعد لصاحبه. رمزٌ واحد: لا يُقال أيُّهما وقع */
+    public const SUBJECT_GONE = 'SUBJECT_GONE';
+
     public const CODES = [
         self::UNAUTHORIZED, self::UNAVAILABLE, self::GATEWAY_FAILURE, self::PROVIDER_FAILURE,
         self::MODEL_FAILURE, self::TIMEOUT, self::RATE_LIMITED, self::CONTEXT_LIMIT,
@@ -182,7 +185,7 @@ final class AskFailures
         self::POLICY_DENIED, self::BUDGET_EXCEEDED, self::QUOTA_EXCEEDED,
         self::MALFORMED_TOOL_REQUEST, self::UNSAFE_TOOL_ARGUMENTS, self::NO_ACCESSIBLE_DATA,
         self::PARTIAL_RESULT, self::FORGED_SOURCE, self::TOOL_BUDGET, self::MALFORMED_QUESTION,
-        self::CONTENT_FILTERED,
+        self::CONTENT_FILTERED, self::SUBJECT_GONE,
     ];
 
     /**
@@ -228,6 +231,7 @@ final class AskFailures
         self::TOOL_BUDGET            => 'بلغ السؤالُ حدَّ خطواتِ القراءةِ المسموحة.',
         self::MALFORMED_QUESTION     => 'السؤالُ فارغٌ أو أطولُ من المسموح.',
         self::CONTENT_FILTERED       => 'حجب المزوّدُ الردَّ بمرشِّحِ محتوى. أعِد صياغةَ السؤال.',
+        self::SUBJECT_GONE           => 'السجلُّ الذي تسأل عنه ليس متاحاً لك الآن. ابدأ سؤالاً جديداً.',
     ];
 
     public static function message(string $code): string

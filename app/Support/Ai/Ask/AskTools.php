@@ -589,6 +589,12 @@ final class AskTools
             ->orderBy('id')->pluck('id')->map(fn ($x) => (string) $x)->all();
     }
 
+    /** أيرى هذا السجلَّ الآن؟ بالاستعلامِ المُنطَّقِ نفسِه وبلا بناءِ الكتالوج: لزرٍّ يُعرض في صفحة السجل */
+    public static function sees(mixed $u, string $module, string $id): bool
+    {
+        return hub_can($u, $module, 'v') && (self::scopedQuery($u, $module)?->whereKey($id)->exists() ?? false);
+    }
+
     /**
      * عناوينُ سجلّاتٍ **يراها** — بحقل العرض إن لم يُحجب عنه، وإلّا وسمُ الوحدة. منقّحةٌ مقصوصة.
      *

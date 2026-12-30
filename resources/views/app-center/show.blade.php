@@ -24,6 +24,7 @@
         @if (hub_can(auth()->user(), 'apps', 'e'))<a class="btn ghost sm" href="{{ route('m.edit', ['apps', $app->id]) }}">✏️ تعديل</a>@endif
         <a class="btn ghost sm" href="#shots">🖼️ اللقطات</a>
         <a class="btn ghost sm" href="{{ route('m.show', ['apps', $app->id]) }}">📄 كل الحقول</a>
+        @include('partials.ask_about', ['module' => 'apps', 'id' => $app->id])
     </div>
 </div>
 

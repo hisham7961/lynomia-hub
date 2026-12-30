@@ -91,9 +91,10 @@ final class AskPipeline
      * @param  (\Closure(array{stage:string, step?:int, tool?:string, label?:?string, rows?:int}): void)|null  $progress
      *   **تقدّمُ القراءة لا نصُّ الجواب** (المرحلة ٢): يُبلَّغ بكلِّ خطوةِ تفكيرٍ وكلِّ قراءةٍ مُنطَّقةٍ تمّت
      *   (أداتُها ووسمُ وحدتها وعددُ صفوفها) — والجوابُ لا يُبثّ قبل مصادقة مراجعه، فلا يرى السائلُ نصّاً قد يُحجب.
+     * @param  ?AskOpening  $opening  ما فُتح عليه السؤالُ (سجلٌّ أمام السائل)
      */
     public static function ask(string $question, mixed $user = null, ?AskGenerator $generator = null, array $earlier = [],
-                               ?\Closure $progress = null): array
+                               ?\Closure $progress = null, ?AskOpening $opening = null): array
     {
         $started     = microtime(true);
         $correlation = (string) Str::uuid();
@@ -159,6 +160,7 @@ final class AskPipeline
          * مظروفُ بياناتٍ بلا سؤال، فيجيب بالحقيقة: «لم يرد سؤالٌ محدّد».
          */
         $asked = self::withEarlier($q, $earlier);
+        if ($opening !== null) $asked = $opening->framed($asked);
         $gen->asking($asked);
 
         // ── الكتالوج: الحارسُ الأوّل — النموذجُ لا يرى ما لا يملكه صاحبُ الجلسة ──
@@ -197,6 +199,18 @@ final class AskPipeline
          */
         $maxSteps = AskPolicy::maxModelSteps();
         $maxTools = AskPolicy::maxToolCalls();
+
+        // ── ما فُتح عليه السؤالُ يقرؤه الخادمُ قبل أوّلِ نداء، وقراءتُه لا تُحسب من سقفِ النموذج ──
+        if ($opening !== null) {
+            $opened = $opening->read($u, $ctx, (bool) $verdict['tools'], $progress);
+            if ($opened['stop'] !== null) {
+                return self::fail($opened['stop'], $correlation, $started, $gen, ['ctx' => $ctx, 'profile' => (string) $profile->key]);
+            }
+            $history   = $opened['history'];
+            $requested = array_column($history, 'tool');
+            $executed  = $read = count($history);
+            $maxTools  = min(AskPolicy::HARD_TOOL_CALLS, $maxTools + $executed);
+        }
 
         for ($step = 0; $step < $maxSteps; $step++) {
             if ($progress) $progress(['stage' => 'think', 'step' => $step + 1]);

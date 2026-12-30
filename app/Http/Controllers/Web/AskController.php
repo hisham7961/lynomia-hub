@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskMemory;
+use App\Support\Ai\Ask\AskOpening;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Ai\Ask\AskSubject;
 use App\Support\Ai\Ask\AskTools;
 use Illuminate\Http\Request;
 
@@ -44,15 +46,16 @@ class AskController extends Controller
     public function index(Request $r)
     {
         $this->gate();
+        // `?module=&id=` من زرِّ السجل: تفتح الصفحةَ عنه ولا تسأل، فلا كلفةَ لفتحها
+        $open = $this->opening($r);
 
-        // خيطٌ محفوظٌ لصاحبه وحدَه — وخيطُ غيرِه ٤٠٤ كغيرِ الموجود (لا «ممنوع» تُفشي الوجود)
-        $thread = null;
-        if ($r->filled('thread')) {
-            $thread = AskMemory::open($r->user(), (string) $r->input('thread'));
-            abort_if($thread === null, 404);
-        }
+        return view('ask.index', $this->screen($open->thread, false, $open->about));
+    }
 
-        return view('ask.index', $this->screen($thread));
+    /** خيطُ غيرِه وسجلٌّ ليس له ٤٠٤ كغيرِ الموجود (لا «ممنوع» تُفشي الوجود) */
+    private function opening(Request $r): AskOpening
+    {
+        return AskOpening::of($r->user(), $r->only(['q', 'thread', 'module', 'id'])) ?? abort(404);
     }
 
     /** يسأل ويعرض — ويحفظ في خيطِ صاحبه إن كانت الذاكرةُ مفعَّلة (`AskMemory`) */
@@ -60,7 +63,7 @@ class AskController extends Controller
     {
         $this->gate();
 
-        return view('ask.index', $this->answer($r));
+        return view('ask.index', $this->answer($r, $this->opening($r)));
     }
 
     /**
@@ -73,9 +76,9 @@ class AskController extends Controller
     {
         $this->gate();
         // خيطُ غيرِه ٤٠٤ **قبل** فتح البثّ — فلا يُرسَل رأسُ 200 لطلبٍ مرفوض
-        if ($r->filled('thread')) abort_if(AskMemory::open($r->user(), (string) $r->input('thread')) === null, 404);
+        $open = $this->opening($r);
 
-        return response()->stream(function () use ($r) {
+        return response()->stream(function () use ($r, $open) {
             // **يُكمل وإن أُغلق التبويب**: النداءُ دُفع ثمنُه، فالتدقيقُ ودورُ الخيط يُكتبان ولو غاب المتلقّي
             ignore_user_abort(true);
             $send = function (string $event, array $data): void {
@@ -86,7 +89,7 @@ class AskController extends Controller
             };
             // **والخطأُ بعد رأس 200 حدثٌ يُقال** — لا صفحةُ ٥٠٠ داخل بثٍّ بدأ فيقرؤها المتصفّحُ «انقطاعاً»
             try {
-                $data = $this->answer($r, function (array $p) use ($send) {
+                $data = $this->answer($r, $open, function (array $p) use ($send) {
                     // الصياغةُ الواحدةُ للسطحَين (`AskPipeline::progressText`) — يبثّها الجوالُ حرفاً
                     $send('progress', ['stage' => $p['stage'], 'text' => AskPipeline::progressText($p)]);
                 });
@@ -105,29 +108,24 @@ class AskController extends Controller
         ]);
     }
 
-    /** بابٌ واحدٌ للسؤال — للعرض العاديّ وللبثّ: الخيط (لصاحبه)، والمتابعة، والحفظ @return array<string,mixed> */
-    private function answer(Request $r, ?\Closure $progress = null): array
+    /** بابٌ واحدٌ للسؤال — للعرض العاديّ وللبثّ: ما فُتح عليه (`AskOpening`)، والمتابعة، والحفظ @return array<string,mixed> */
+    private function answer(Request $r, AskOpening $open, ?\Closure $progress = null): array
     {
-        $thread = null;
-        if ($r->filled('thread')) {
-            $thread = AskMemory::open($r->user(), (string) $r->input('thread'));
-            abort_if($thread === null, 404);
-            if (AskMemory::full($thread)) $thread = null;   // بلغ سقفَه ⇒ خيطٌ جديد
-        }
-
-        $question = (string) $r->input('q', '');
-        $result   = AskPipeline::ask($question, $r->user(), null, AskMemory::earlierQuestions($thread), $progress);
+        $asked    = AskPolicy::sanitizeQuestion($open->question);
+        $result   = $open->ask($r->user(), $progress);
         // يُحفظ دورٌ فقط إن كانت الذاكرةُ مفعَّلةً والسؤالُ غيرَ فارغ — وهو وحدَه ما يُسقَط من التاريخ المعروض
-        $saved    = AskMemory::enabled() && AskPolicy::sanitizeQuestion($question) !== null;
-        $thread   = AskMemory::record($r->user(), $thread, $question, $result) ?? $thread;
+        $saved    = AskMemory::enabled() && $asked !== null;
+        $thread   = $open->record($r->user(), $result);
 
         // **`array_merge` لا `+`**: عاملُ الجمعِ يُبقي مفاتيحَ الطرفِ الأيسر،
         // و`screen()` يحمل `result => null` — فكان الجوابُ يُبنى ثمّ يُطمَس
         // بفراغٍ قبل العرض، والصفحةُ تعود كأن شيئاً لم يكن.
-        return array_merge($this->screen($thread, $saved), [
+        return array_merge($this->screen($thread, $saved, $open->about), [
             'result' => $result,
             // **السؤالُ يُعاد عرضُه للمستخدمِ نفسِه** — لا يُخزَّن ولا يُدقَّق
-            'asked'  => AskPolicy::sanitizeQuestion($question),
+            'asked'  => $asked,
+            // وما صاغه الخادمُ لا يُعاد إلى مربّع الكتابة كأنّ صاحبَه كتبه
+            'typed'  => $open->typed && $asked !== null,
         ]);
     }
 
@@ -146,11 +144,13 @@ class AskController extends Controller
      * حالةُ الشاشةِ المشتركة — **ولا سرَّ فيها ولا تفصيلَ بنيةٍ داخليّة**.
      *
      * @param  bool  $justAsked  الدورُ الأخيرُ معروضٌ جواباً حيّاً فلا يُكرَّر في التاريخ
+     * @param  ?AskSubject  $about  السجلُّ الذي يُسأل عنه
      * @return array<string,mixed>
      */
-    private function screen(?\App\Models\AskThread $thread = null, bool $justAsked = false): array
+    private function screen(?\App\Models\AskThread $thread = null, bool $justAsked = false, ?AskSubject $about = null): array
     {
         $u = auth()->user();
+        $threads = AskMemory::threads($u);
         $turns = $thread ? AskMemory::turns($u, $thread) : [];
         if ($justAsked) array_pop($turns);
 
@@ -179,6 +179,7 @@ class AskController extends Controller
             ],
             'result'   => null,
             'asked'    => null,
+            'typed'    => false,
             // **من يملك الإصلاحَ يُعطى الطريقَ إليه** — ولا يُعرَض لغيرِه بابٌ مغلق
             'canFix'   => $canFix,
             /*
@@ -193,9 +194,11 @@ class AskController extends Controller
             // الذاكرة (المرحلة ٢): خيوطُه وحدَه، والأدوارُ بأجوبةٍ مُعادةِ التحقّق
             'memory'   => AskMemory::enabled(),
             'memoryDays' => AskMemory::days(),
-            'threads'  => AskMemory::threads($u),
+            'threads'  => $threads,
+            'threadsAbout' => AskSubject::ofThreads($u, $threads),
             'thread'   => $thread,
             'turns'    => $turns,
+            'about'    => $about?->card($u),
         ];
     }
 }

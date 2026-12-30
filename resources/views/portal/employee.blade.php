@@ -27,6 +27,7 @@
             <a class="btn ghost sm" href="{{ route('m.edit', ['hr', $emp->id]) }}">✏️ تعديل الملف</a>
         @endif
         <a class="btn ghost sm" href="{{ route('m.show', ['hr', $emp->id]) }}">📄 كل الحقول</a>
+        @include('partials.ask_about', ['module' => 'hr', 'id' => $emp->id])
     </nav>
     @if ($career->count() > 1)
     <ol class="path" aria-label="المسار الوظيفي">

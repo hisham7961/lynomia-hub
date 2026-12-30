@@ -225,6 +225,71 @@ class MobileAskTest extends TestCase
         $this->assertFalse($this->getJson('/api/mobile/v1/bootstrap', $this->auth($noFlag))->assertOk()->json('data.feature_flags.can_ask'));
     }
 
+    /* ══════════ «اسأل عن هذا السجل» (C-025 · F-024) ══════════ */
+
+    /** يجيب من أوّلِ خطوة: السجلُّ قرأه الخادمُ قبلها */
+    private function answersAtOnce(string $text): ScriptedGenerator
+    {
+        $gen = new ScriptedGenerator([['kind' => 'answer', 'answer' => $text, 'sources' => [1]]]);
+        $this->app->instance(AskGenerator::class, $gen);
+
+        return $gen;
+    }
+
+    public function test_سؤالٌ_عن_سجلٍّ_بوحدته_ومعرّفه_والمحادثةُ_تبقى_عنه(): void
+    {
+        $u = $this->asker();
+        $this->ready();
+        $h = $this->auth($u);
+        $p = Project::query()->where('company_id', $this->company->id)->sole();
+
+        $gen = $this->answersAtOnce('حالُه جيّدٌ [#1].');
+        $r = $this->postJson('/api/mobile/v1/ask', ['module' => 'projects', 'id' => $p->id, 'title' => 'QWXZ-FORGED'], $h)->assertOk()
+            ->assertJsonPath('data.ok', true)->assertJsonPath('data.about.module', 'projects')->assertJsonPath('data.about.id', $p->id)
+            ->assertJsonPath('data.about.title', 'مشروعُ الجوال')->assertJsonPath('data.about.available', true);
+        $this->assertStringContainsString('لخّص حالَ هذا المشروع', $r->json('data.question'), 'السؤالُ الذي صاغه الخادمُ يعرضه التطبيق');
+        $this->assertStringContainsString('مشروعُ الجوال', $gen->everythingSeen());
+        $this->assertStringNotContainsString('QWXZ-FORGED', $gen->everythingSeen() . $gen->askedWith);
+        foreach (['envelope', 'fence', 'refs', 'findings', 'scope', 'fields'] as $k) $this->assertNotContains($k, $this->allKeysDeep($r->json()));
+
+        $thread = $r->json('data.thread');
+        $this->getJson('/api/mobile/v1/ask/threads', $h)->assertOk()->assertJsonPath('data.threads.0.about.title', 'مشروعُ الجوال');
+        $this->getJson("/api/mobile/v1/ask/threads/{$thread}", $h)->assertOk()->assertJsonPath('data.about.id', $p->id);
+
+        $p->update(['name' => 'مشروعُ الجوال بعد التعديل']);
+        $gen = $this->answersAtOnce('نعم [#1].');
+        $done = $this->sse($this->postJson('/api/mobile/v1/ask/stream', ['q' => 'وهل تأخّر؟', 'thread' => $thread], $h)->assertOk());
+        $this->assertSame('done', end($done)['event']);
+        $this->assertSame('مشروعُ الجوال بعد التعديل', end($done)['data']['data']['about']['title']);
+        $this->assertStringContainsString('مشروعُ الجوال بعد التعديل', $gen->everythingSeen(), 'المتابعةُ تقرأ السجلَّ من جديد');
+    }
+
+    public function test_سجلٌّ_ليس_له_٤٠٤_قبل_البثّ_وبعد_اختيارِ_شركةٍ_أخرى(): void
+    {
+        $other = Company::create(['name_ar' => 'شركةٌ أخرى']);
+        $theirs = Project::create(['name' => 'QWXZ-THEIRS', 'company_id' => $other->id]);
+        $mine = Project::query()->where('company_id', $this->company->id)->sole();
+        $u = $this->asker();
+        $this->ready();
+        $h = $this->auth($u);
+        $gen = $this->answersAtOnce('x');
+
+        foreach (['/api/mobile/v1/ask', '/api/mobile/v1/ask/stream'] as $url) {
+            foreach ([$theirs->id, (string) Str::uuid()] as $id) {
+                $r = $this->postJson($url, ['module' => 'projects', 'id' => $id], $h)->assertNotFound()->assertJsonPath('code', 'RESOURCE_NOT_FOUND');
+                $this->assertStringNotContainsString('QWXZ-THEIRS', (string) $r->getContent());
+            }
+            $this->postJson($url, ['module' => 'projects'], $h)->assertStatus(422);
+            $this->postJson($url, ['id' => $mine->id, 'q' => 'ما هذا؟'], $h)->assertStatus(422);
+            $this->postJson($url, ['module' => 'projects', 'id' => ['x']], $h)->assertStatus(422);
+        }
+        // عدسةُ الشركة: ما خرج منها لا يُسأل عنه
+        $u->forceFill(['companies' => [$this->company->id, $other->id]])->save();
+        $this->postJson('/api/mobile/v1/ask', ['module' => 'projects', 'id' => $mine->id], $h + ['X-Lynomia-Company' => $other->id])->assertNotFound();
+        $this->assertSame([], $gen->seenEnvelopes);
+        $this->assertSame(0, AskThread::query()->count());
+    }
+
     /* ══════════ 4.7 — «اسأل Hub» بالبثّ (SSE) ══════════ */
 
     /**

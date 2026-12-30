@@ -87,7 +87,7 @@ final class AskMemory
      * يحفظ السؤالَ ونتيجتَه — وينشئ الخيطَ إن لم يكن. والمصادرُ تُحفظ **بلا قيم**: الوحدة والمعرّفات
      * وحقولُ الوحدة المرئيّةُ للسائل حينها (ليُعرَف لاحقاً أنّ حقلاً حُجب بعدها).
      */
-    public static function record(User $u, ?AskThread $t, string $question, array $result): ?AskThread
+    public static function record(User $u, ?AskThread $t, string $question, array $result, ?AskSubject $about = null): ?AskThread
     {
         if (! self::enabled()) return null;
         $q = AskPolicy::sanitizeQuestion($question);
@@ -96,9 +96,12 @@ final class AskMemory
         $sources = self::sourcesOf($u, (array) ($result['sources'] ?? []));
         $ok = (bool) ($result['ok'] ?? false);
 
-        return DB::transaction(function () use ($u, $t, $q, $result, $sources, $ok) {
+        return DB::transaction(function () use ($u, $t, $q, $result, $sources, $ok, $about) {
+            // محادثةٌ محاها صاحبُها والجوابُ في الطريق لا يُكتب فيها دورٌ بلا محادثة
+            if ($t !== null && ! AskThread::query()->whereKey($t->id)->lockForUpdate()->exists()) return null;
             if ($t === null) {
-                $t = AskThread::create(['user_id' => $u->id, 'title' => Str::limit($q, 80, '…'), 'last_at' => now()]);
+                $t = AskThread::create(['user_id' => $u->id, 'title' => Str::limit($q, 80, '…'), 'last_at' => now()]
+                    + ($about === null ? [] : ['about_module' => $about->module, 'about_id' => $about->id]));
             }
             AskTurn::create([
                 'thread_id' => $t->id, 'user_id' => $u->id, 'question' => $q,
@@ -129,6 +132,11 @@ final class AskMemory
             $mods = $module !== null ? [(string) $module] : array_values(array_unique(array_map(fn ($r) => Str::before($r, ':'), $refs)));
             $fields = [];
             foreach ($mods as $m) $fields[$m] = $catalog[$m]['fields'] ?? [];
+            // أسماءُ ما يشير إليه السجلُّ (`AskSubject`): حقلُ الاسم وحدَه قُرئ منها
+            foreach ($module === null ? [] : $refs as $r) {
+                $m = Str::before($r, ':');
+                $fields[$m] ??= array_values(array_intersect([(string) (hub_mod($m)['display'] ?? '')], $catalog[$m]['fields'] ?? []));
+            }
             if (isset($s['seen'])) $fields = AskToolRegistry::current()->fieldsSeen((string) $s['tool'], $catalog) + $fields;
             $ids = array_values(array_map('strval', (array) ($s['ids'] ?? [])));
             $sources[] = ['tool' => (string) ($s['tool'] ?? ''), 'module' => $module, 'ids' => $ids,
@@ -186,9 +194,9 @@ final class AskMemory
             $module = $registered ? null : ($s['module'] ?? null);
             if (is_string($module) && $module !== '') {
                 if (! AskTools::stillVisible($u, $module, (array) ($s['ids'] ?? []), (array) ($fields[$module] ?? []))) return false;
-                continue;
+                if ((array) ($s['refs'] ?? []) === []) continue;
             }
-            // عابرٌ للوحدات: كلُّ سجلٍّ في وحدته
+            // عابرٌ للوحدات، أو سجلٌّ بأسماءِ ما يشير إليه: كلُّ سجلٍّ في وحدته
             $by = [];
             foreach ((array) ($s['refs'] ?? []) as $r) {
                 if (! is_string($r) || ! str_contains($r, ':')) return false;

@@ -441,6 +441,8 @@ class AskAdversarialSweepTest extends TestCase
             AskFailures::UNSUPPORTED_FIGURE,
             // (قبولُ إنتاجٍ · `71b0059e`) فصلُ ما كان تحت مظلّةِ `CONTEXT_LIMIT`
             AskFailures::OUTPUT_LIMIT, AskFailures::CONTEXT_INTEGRITY,
+            // (C-025) سُحب السجلُّ الذي عنه المحادثة — `AskSubjectTest`
+            AskFailures::SUBJECT_GONE,
         ];
 
         $this->assertSame([], array_diff(AskFailures::CODES, $covered, $live, $governed, $declaredOnly),
@@ -465,7 +467,7 @@ class AskAdversarialSweepTest extends TestCase
         $govSuite = '';
         foreach (['../AiHub/AiFailureTaxonomyTest', '../AiHub/AiGovernanceTest',
                   '../AiHub/AiBudgetConcurrencyTest', 'AskResponseContractTest',
-                  'AskCountPathTest', 'AskFigureCheckTest'] as $f) {
+                  'AskCountPathTest', 'AskFigureCheckTest', 'AskSubjectTest'] as $f) {
             $path = __DIR__ . '/' . $f . '.php';
             if (is_file($path)) $govSuite .= (string) file_get_contents($path);
         }

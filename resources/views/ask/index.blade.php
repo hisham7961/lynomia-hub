@@ -27,9 +27,17 @@
     </div>
 @endif
 
+{{-- ── السجلُّ الذي يُسأل عنه: عنوانُه كما هو الآن، لا كما حُفظ ── --}}
+@if ($about && ! $about['available'])
+    <div class="tk-note wn">السجلُّ الذي كانت عنه هذه المحادثةُ ليس متاحاً لك الآن، فلا تُكمَل.
+        <a class="btn sm" href="{{ route('ask.index') }}">ابدأ سؤالاً جديداً</a></div>
+@elseif ($about && ($result || $thread))
+    @include('ask._about')
+@endif
+
 @if ($memory && $thread)
     <section class="aq-said" data-ask-history>
-        <header><h3>{{ $thread->title }}</h3>
+        <header><h3>{{ $about ? 'المحادثة' : $thread->title }}</h3>
             <form method="POST" action="{{ route('ask.forget') }}" data-confirm-native="تُمحى هذه المحادثة نهائيّاً — متابعة؟">@csrf
                 <input type="hidden" name="thread" value="{{ $thread->id }}">
                 <button class="btn ghost sm">🗑️ امحُ هذه المحادثة</button>
@@ -91,15 +99,24 @@
     </section>
 @endif
 
-{{-- ── السؤال ── --}}
-<form method="POST" action="{{ route('ask.run') }}" class="aq-box" id="askform">@csrf
-    @if ($memory && $thread)<input type="hidden" name="thread" value="{{ $thread->id }}">@endif
-    <h2><label for="ask-q">{{ $result || ($thread ?? null) ? 'تابِع السؤال' : 'اسأل Hub عن عملك' }}</label></h2>
+{{-- ── السؤال ── ومحادثةٌ ذهب سجلُّها لا تُكمَل --}}
+@if (! $about || $about['available'])
+@if ($about && $ready)
+    {{-- بلا نصٍّ من العميل: وحدةٌ ومعرّف، والخادمُ يصوغ السؤال. وزرُّه في بطاقة السجل --}}
+    <form method="POST" action="{{ route('ask.run') }}" id="asksum" data-ask-form>@csrf
+        <input type="hidden" name="module" value="{{ $about['module'] }}"><input type="hidden" name="id" value="{{ $about['id'] }}">
+    </form>
+@endif
+<form method="POST" action="{{ route('ask.run') }}" class="aq-box" id="askform" data-ask-form>@csrf
+    @if ($memory && $thread)<input type="hidden" name="thread" value="{{ $thread->id }}">
+    @elseif ($about)<input type="hidden" name="module" value="{{ $about['module'] }}"><input type="hidden" name="id" value="{{ $about['id'] }}">@endif
+    <h2><label for="ask-q">{{ $result || ($thread ?? null) ? 'تابِع السؤال' : ($about ? 'اسأل عن ' . $about['noun'] : 'اسأل Hub عن عملك') }}</label></h2>
+    @if ($about && ! $result && ! $thread)@include('ask._about')@endif
     <div class="aq-in">
         <textarea name="q" id="ask-q" rows="2" maxlength="{{ $limits['question'] }}"
-                  placeholder="مثال: ما المشاريعُ المتأخّرةُ لديّ؟"
+                  placeholder="{{ $about ? 'مثال: ما الذي ينتهي قريباً فيه؟' : 'مثال: ما المشاريعُ المتأخّرةُ لديّ؟' }}"
                   aria-describedby="askhelp"
-                  @disabled(! $ready)>{{ old('q', $asked ?: \Illuminate\Support\Str::limit(hub_str(request()->query('q')), $limits['question'], '')) }}</textarea>
+                  @disabled(! $ready)>{{ old('q', $typed ? $asked : \Illuminate\Support\Str::limit(hub_str(request()->query('q')), $limits['question'], '')) }}</textarea>
         <button class="btn p" @disabled(! $ready) data-ask-submit>اسأل</button>
     </div>
     <p class="askwait" hidden aria-live="polite">⏳ يقرأ ويجيب…</p>
@@ -134,15 +151,16 @@
             {{-- **وسقفُ المخرَجِ يُعرَض** — رسالةُ `OUTPUT_LIMIT` تُحيل إليه --}}
             · وسقفُ الجوابِ {{ $limits['output'] }} رمزاً لكلِّ خطوة.</small></details>
 </form>
+@endif
 </main>
 
 {{-- ── ذاكرةُ المحادثة (المرحلة ٢ · AskMemory) — خيوطُك وحدَك، ولا يقرؤها غيرُك ولا المالك ── --}}
 <aside class="aq-side">
 @if ($memory)
     <section data-ask-threads>
-        <h3>محادثاتُك @if ($thread)<a class="btn ghost sm" href="{{ route('ask.index') }}">➕ محادثةٌ جديدة</a>@endif</h3>
+        <h3>محادثاتُك @if ($thread || $about)<a class="btn ghost sm" href="{{ route('ask.index') }}">➕ محادثةٌ جديدة</a>@endif</h3>
         @forelse ($threads as $t)
-            <a class="aq-t {{ $thread && $thread->id === $t->id ? 'on' : '' }}" href="{{ route('ask.index', ['thread' => $t->id]) }}" @if ($thread && $thread->id === $t->id) aria-current="page" @endif>{{ $t->title }}<small>{{ $t->last_at?->diffForHumans() }}</small></a>
+            <a class="aq-t {{ $thread && $thread->id === $t->id ? 'on' : '' }}" href="{{ route('ask.index', ['thread' => $t->id]) }}" @if ($thread && $thread->id === $t->id) aria-current="page" @endif>@if ($ta = $threadsAbout[$t->id] ?? null){{ $ta['title'] ?? 'سجلٌّ ليس متاحاً لك الآن' }}<small>{{ \Illuminate\Support\Str::limit($t->title, 46) }}</small>@else{{ $t->title }}@endif<small>{{ $t->last_at?->diffForHumans() }}</small></a>
         @empty
             <p class="tk-hint">لا محادثاتٍ محفوظةٌ بعد — سؤالُك الأوّلُ يبدأ واحدة.</p>
         @endforelse
@@ -168,17 +186,18 @@
    أثناءَ العمل، والجوابُ **بعد مصادقة مراجعه** صفحةً كاملة. وأيُّ تعذّرٍ (متصفّحٌ قديم · انقطاع) يعود
    إلى الإرسالِ العاديّ — فالميزةُ تحسينٌ لا شرط. */
 (function () {
-    var form = document.getElementById('askform');
-    if (!form) return;
+    var forms = document.querySelectorAll('form[data-ask-form]');
+    if (!forms.length) return;
     var streamUrl = @json(route('ask.stream'));
     // `inflight` محلّيٌّ عمداً: حارسُ الإرسال المزدوج العامّ يفكّ الزرَّ بعد ٢٠ ثانية، والبثُّ لا يغادر الصفحة
     var plain = false, inflight = false, dead = false;
-    form.addEventListener('submit', function (e) {
+    // «لخّص هذا» والسؤالُ المكتوبُ نموذجان يتقاسمان حالةً واحدة: سؤالٌ واحدٌ في الوقت الواحد
+    var w = document.querySelector('.askwait'), all = document.querySelectorAll('[data-ask-submit]');
+    var busy = function (on) { all.forEach(function (x) { x.disabled = on; }); };
+    forms.forEach(function (form) { form.addEventListener('submit', function (e) {
         // بثٌّ انقطع بعد أن بدأ: لا يُعاد السؤالُ صامتاً (قد يكون دُفع ثمنُه) — والزرُّ الحيُّ يُعيد تحميل الصفحة
         if (inflight) { e.preventDefault(); if (dead) location.reload(); return; }
-        var b = form.querySelector('[data-ask-submit]');
-        var w = form.querySelector('.askwait');
-        if (b) { b.disabled = true; }
+        busy(true);
         if (w) { w.hidden = false; }
         if (plain || !window.fetch || !window.TextDecoder || !window.ReadableStream) return;
         e.preventDefault();
@@ -207,8 +226,8 @@
                             var ev = (block.match(/^event: (.*)$/m) || [])[1], data = (block.match(/^data: (.*)$/m) || [])[1];
                             if (!ev || !data) return;
                             try { data = JSON.parse(data); } catch (x) { return; }
-                            if (ev === 'progress') { if (w) w.textContent = '⏳ ' + data.text; if (b) b.disabled = true; }
-                            if (ev === 'error') { done = true; inflight = false; if (b) b.disabled = false; if (w) w.textContent = '⚠️ ' + (data.text || ''); }
+                            if (ev === 'progress') { if (w) w.textContent = '⏳ ' + data.text; busy(true); }
+                            if (ev === 'error') { done = true; inflight = false; busy(false); if (w) w.textContent = '⚠️ ' + (data.text || ''); }
                             if (ev === 'done' && data.html) {
                                 done = true;
                                 /* الصفحةُ تُكتب فوق هذه فتبقى سياسةُ CSP الأولى — فسكربتاتُها بـnonce هذه الصفحة */
@@ -223,7 +242,7 @@
                 return pump();
             })
             .catch(fallback);
-    });
+    }); });
 })();
 </script>
 
