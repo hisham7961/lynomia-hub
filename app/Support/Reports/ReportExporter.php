@@ -35,6 +35,7 @@ final class ReportExporter
     public const LIMIT = 100000;
     public const AT_ONCE = 5000;   // سطراً: ما زاد عليها لا ينتظره المتصفّح، فيُكتب كلُّه في `hub:reports`
     private const HOLD = 120;   // ثانية: من انقطع وهو يكتب يُستأنف بعده
+    private const BOM = "\xEF\xBB\xBF";   // أوّلُ كلِّ ملفّ: به يقرأ Excel العربيّة
     public const AUDIT_DOWNLOAD = 'تنزيل ملفّ تقرير';
 
     public const RIGHTS_CHANGED = 'تغيّرت حقوقُك أثناء التجهيز فأُوقف وحُذف ما كُتب. اطلبه من جديد إن كان التقريرُ ما زال يفتح لك';
@@ -86,7 +87,7 @@ final class ReportExporter
                 // بعد كلِّ صفحةٍ وبعد آخرها: ما سُحب أثناء كتابتها لا يُكمَل ولا يُسلَّم
                 $why = is_string($now = self::reopen($e)) ? $now : null;
                 if ($why !== null) break;
-                if ($e->rows >= $e->total && self::size($e) !== $e->bytes) {
+                if ($e->rows >= $e->total && ! self::whole($e)) {
                     $why = self::LOST;
                 } elseif ($e->rows >= $e->total || microtime(true) >= $until) {
                     self::mark($e, ['held_until' => null] + ($e->rows >= $e->total ? ['status' => ReportExport::READY] : []));
@@ -116,7 +117,7 @@ final class ReportExporter
         // ومفاتيحُ الحزام نفسُها عند التنزيل: قد يُرفع التجميدُ أو يحلّ الليلُ بعد الطلب
         if ((string) setting('security.freeze_exports', '0') === '1') return [null, 'التصدير مجمَّدٌ الآن بمفتاح طوارئٍ أمنيّ'];
         if (hub_export_blocked_now($run->def->module, $u)) return [null, 'نقلُ الملفّات ممنوعٌ خارج وقت العمل، ويعود مع بداية الدوام'];
-        if (self::size($e) !== $e->bytes) return [null, 'الملفُّ لم يعد موجوداً كاملاً. اطلبه من جديد'];
+        if (! self::whole($e)) return [null, 'الملفُّ لم يعد موجوداً كاملاً. اطلبه من جديد'];
 
         return [self::path($e), null];
     }
@@ -221,6 +222,18 @@ final class ReportExporter
         return true;
     }
 
+    /** ما على القرص هو ما كُتب؟ بحجمه وبأوّله: ملفٌّ ضاع بين صفحتين يُكتب ما بعده في موضعه، فيصحّ حجمُه وأوّلُه فراغ */
+    private static function whole(ReportExport $e): bool
+    {
+        if (self::size($e) !== $e->bytes) return false;
+        $f = self::disk()->readStream(self::path($e));
+        if ($f === null) return false;
+        $first = fread($f, strlen(self::BOM));
+        fclose($f);
+
+        return $first === self::BOM;
+    }
+
     /** حجمُ ما على القرص، وصفرٌ حين لا ملفّ */
     private static function size(ReportExport $e): int
     {
@@ -235,7 +248,7 @@ final class ReportExporter
         if (! $a['complete']) $top[] = ['تنبيه', 'مصدرُ هذه الفترة لم يصل كاملاً بعد'];
         if ($total > self::LIMIT) $top[] = ['تنبيه', 'صُدّر أوّلُ ' . self::LIMIT . " من {$total}"];
 
-        return "\xEF\xBB\xBF" . self::lines([...$top, array_column($a['columns'], 'label')]);
+        return self::BOM . self::lines([...$top, array_column($a['columns'], 'label')]);
     }
 
     /** @param list<array<array-key, ?string>> $rows */

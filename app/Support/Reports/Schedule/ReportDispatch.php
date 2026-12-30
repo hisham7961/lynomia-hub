@@ -123,12 +123,14 @@ final class ReportDispatch
 
             return;
         }
+        // انتهت محاولاتُه فيُسجَّل الآن: لا تُعاد كلَّ دقيقةٍ ما دام غيرُه ينتظر المصدر
+        foreach ($failed as $id) self::record($s, $slot, $id, self::FAILED);
         if ($waiting) {
             if ($s->last_status !== self::WAITING) $s->update(['last_status' => self::WAITING]);
 
             return;
         }
-        self::close($s, $v, $owner, $slot, $failed);
+        self::close($s, $v, $owner, $slot);
     }
 
     /** @return string|null الحالُ، أو null: سبق إليه تشغيلٌ آخر، أو أُخرج من القائمة */
@@ -166,17 +168,17 @@ final class ReportDispatch
         return $through !== null && $now->lessThan($due->addHours(self::WAIT)) && CarbonImmutable::parse($through)->greaterThan($now->subDay());
     }
 
-    /** يُغلق الدورُ مرّةً: حالُ كلِّ مستلمٍ في صفِّه، ومن تغيّرت حالُه إلى «لم يصله» يُقال لصاحبها، مرّةً لا كلَّ صباح @param list<string> $failed من تعذّر إرسالُه إليه في كلِّ المحاولات */
-    private static function close(ReportSchedule $s, SavedView $v, User $owner, string $slot, array $failed): void
+    /** يُغلق الدورُ مرّةً: حالُ كلِّ مستلمٍ في صفِّه، ومن تغيّرت حالُه إلى «لم يصله» يُقال لصاحبها، مرّةً لا كلَّ صباح */
+    private static function close(ReportSchedule $s, SavedView $v, User $owner, string $slot): void
     {
-        DB::transaction(function () use ($s, $v, $owner, $slot, $failed) {
-            $won = ReportSchedule::query()->whereKey($s->id)->where(fn ($q) => $q->whereNull('last_slot')->orWhere('last_slot', '!=', $slot))
-                ->update(['last_slot' => $slot, 'failures' => 0, 'last_run_at' => now(), 'last_status' => $failed === [] ? self::SENT : self::FAILED]);
-            if ($won !== 1) return;
-            foreach ($failed as $id) self::record($s, $slot, $id, self::FAILED);
+        DB::transaction(function () use ($s, $v, $owner, $slot) {
             $got = ReportDelivery::query()->where('schedule_id', $s->id)->where('slot', $slot)->pluck('status', 'user_id')->all();
+            $won = ReportSchedule::query()->whereKey($s->id)->where(fn ($q) => $q->whereNull('last_slot')->orWhere('last_slot', '!=', $slot))
+                ->update(['last_slot' => $slot, 'failures' => 0, 'last_run_at' => now(), 'last_status' => in_array(self::FAILED, $got, true) ? self::FAILED : self::SENT]);
+            if ($won !== 1) return;
             $new = [self::NO_ACCESS => [], self::FAILED => []];
             foreach ($s->people()->orderBy('created_at')->orderBy('id')->get() as $p) {
+                /** @var ReportScheduleUser $p */
                 $status = $got[$p->user_id] ?? null;
                 if ($status === null || $status === $p->last_status) continue;
                 if (isset($new[$status])) $new[$status][] = (string) $p->user_id;

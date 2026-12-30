@@ -39,7 +39,7 @@ class ReportCenterController extends Controller
 
         return view('reportcenter.index', ['find' => $find, 'asks' => ReportCatalogue::asks($find), 'reports' => ReportCatalogue::search($r->user(), $find), 'saved' => $saved, 'received' => SavedReports::received($r->user()), 'plan' => $plan,
             'people' => $plan === null ? [] : SavedReports::eligible(ReportCatalogue::find($r->user(), $plan['report']), $plan['params']['company']),
-            'files' => $files, 'opens' => $files->filter(fn (ReportExport $e) => isset($may[$e->report_key][$e->company_id]))->pluck('id')->all()]);
+            'files' => $files, 'opens' => $files->filter(fn ($e) => isset($may[$e->report_key][$e->company_id]))->pluck('id')->all()]);
     }
 
     public function show(Request $r, string $key)

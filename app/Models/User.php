@@ -144,7 +144,10 @@ class User extends Authenticatable
      */
     public function memberships(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
-        return $this->hasMany(ClientMembership::class)->withTrashed()->orderBy('client_id')->orderBy('id');
+        $all = $this->hasMany(ClientMembership::class);
+        $all->withoutGlobalScope(\Illuminate\Database\Eloquent\SoftDeletingScope::class)->orderBy('client_id')->orderBy('id');
+
+        return $all;
     }
 
     public function isOwner(): bool

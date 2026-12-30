@@ -246,6 +246,20 @@ class ReportExportTest extends ReportsCase
         $this->assertSame(ReportExporter::LINK_CHANGED, $e->fresh()->reason);
     }
 
+    /** ضاع الملفُّ بين صفحتين من التشغيل نفسه: ما يُكتب بعده في موضعه يترك فراغاً في أوّله، والحجمُ يصحّ */
+    public function test_a_file_lost_between_two_pages_of_one_run_is_not_ready(): void
+    {
+        $e = $this->long($this->manager());
+        $gone = false;
+        DB::listen(function (QueryExecuted $q) use (&$gone, $e) {
+            if ($gone || ! str_starts_with($q->sql, 'update') || ! str_contains($q->sql, 'report_exports') || ! str_contains($q->sql, 'bytes')) return;
+            $gone = Storage::disk('local')->delete(ReportExporter::path($e));
+        });
+        ReportExporter::advance($e, 60);
+        $this->assertSame([true, 'stopped', ReportExporter::LOST], [$gone, $e->fresh()->status, $e->fresh()->reason]);
+        Storage::disk('local')->assertMissing(ReportExporter::path($e));
+    }
+
     /** ملفٌّ قُصّ بعد أن تمّ لا يُسلَّم */
     public function test_a_file_cut_short_on_the_disk_is_not_delivered(): void
     {

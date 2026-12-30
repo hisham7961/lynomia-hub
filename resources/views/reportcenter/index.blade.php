@@ -41,7 +41,7 @@
 @endif
 @if ($find === '' && count($files))
 <section class="sl-why" id="files" aria-labelledby="rc-f"><h3 id="rc-f">ملفّاتي</h3><p class="sub">تبقى يوماً، والحقُّ يُفحص عند كلِّ تنزيل.</p>
-    <ul class="rc-list">@foreach ($files as $x)@php $open = in_array($x->id, $opens, true); @endphp<li><div><b>{{ $open ? $x->title : 'ملفُّ تقرير' }}</b><small>@if (! $open)لم يعد يفتح لحسابك@elseif ($x->status === 'ready')جاهز، {{ number_format($x->rows) }} سطراً@elseif ($x->status === 'stopped'){{ $x->reason }}@else يُجهَّز: {{ number_format($x->rows) }} من {{ number_format($x->total) }}@endif، <bdi dir="ltr">{{ $x->created_at->format('Y-m-d H:i') }}</bdi></small></div>
+    <ul class="rc-list">@foreach ($files as $x)@php $open = in_array($x->id, $opens, true); @endphp<li><div><b>{{ $open ? $x->title : 'ملفُّ تقرير' }}</b><small>@if (! $open)لم يعد يفتح لحسابك@elseif ($x->status === 'ready')جاهز، وسطورُه {{ number_format($x->rows) }}@elseif ($x->status === 'stopped'){{ $x->reason }}@else يُجهَّز: {{ number_format($x->rows) }} من {{ number_format($x->total) }}@endif، <bdi dir="ltr">{{ $x->created_at->format('Y-m-d H:i') }}</bdi></small></div>
         @if ($open && $x->status === 'ready')<div class="rc-acts"><a class="btn ghost sm" href="{{ route('reportcenter.file', $x->id) }}">نزّل</a></div>@endif</li>@endforeach</ul></section>
 @endif
 
