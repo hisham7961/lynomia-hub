@@ -150,6 +150,20 @@ class OdooPrivateRouteTest extends TestCase
         $this->assertSame('INTEGRATION_CHANGED', $audit->category);
     }
 
+    /** وإلا عاد النموذجُ بلا علامته، ورُدّ الحفظُ التالي بأن العنوانَ داخليّ */
+    public function test_حفظٌ_رُدّ_يعيد_علامةَ_الشبكة_الخاصة_إلى_نموذجه_وحدَه(): void
+    {
+        $c = $this->server('https://odoo.example.com');
+        $body = ['name' => '', 'url' => self::INSIDE, 'db' => '', 'username' => 'r', 'key' => 'k'];
+        foreach ([['post', 'integrations.odoo.store', [], 'new'], ['put', 'integrations.odoo.update', [$c->id], $c->id], ['post', 'integrations.odoo.defaults', [], 'default']] as [$verb, $name, $args, $form]) {
+            foreach ([1 => ['private' => 1], 0 => []] as $ticked => $more) {
+                $this->actingAs($this->owner)->from(route('integrations.odoo'))->{$verb}(route($name, $args), $body + $more + ['_form' => $form])->assertSessionHasErrors('db');
+                $html = (string) $this->get(route('integrations.odoo'))->assertOk()->getContent();
+                $this->assertSame([3, $ticked], [substr_count($html, 'name="private"'), substr_count($html, 'name="private" value="1" checked')], $name);
+            }
+        }
+    }
+
     /** ما لا يُفتح بأيِّ إذن: لا يُسأل عنه، ولا يُنادى ولو كُتب في القاعدة أنه مأذون */
     public function test_عناوينُ_لا_يفتحها_إذنٌ_أيّاً_كان_من_كتبه(): void
     {

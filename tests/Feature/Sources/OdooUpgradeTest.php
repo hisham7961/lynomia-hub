@@ -176,6 +176,34 @@ class OdooUpgradeTest extends TestCase
         $this->get(route('integrations.odoo'))->assertOk()->assertSee('امسح ما بقي');
     }
 
+    /** الشيفرةُ السابقة على قاعدةٍ شُغّلت هجرتُها: ترى صفَّ الإعدادات خادماً كغيره، فيُعطَّل أو يُحذف من شاشتها. ثم تعود هذه النسخة */
+    public function test_ما_فعلته_شاشةُ_النسخة_السابقة_بصفّ_الإعدادات_لا_يوقف_هذه(): void
+    {
+        $this->settings('a.example.com');
+        $this->odooHost('a.example.com')->forceDelete();
+        $c = DefaultConnection::adopt();
+        $hub = $this->openOdoo($c);
+        $this->odooOrder('a.example.com', 1, '2026-03-01 10:00:00', '10');
+        $this->assertSame('done', MirrorSync::run($c->fresh(), 20)['status']);
+
+        // عُطّل: لا زرَّ له هنا يعيده، فيعود من نفسه بربطه وما استُورد منه
+        DB::table('odoo_connections')->where('id', $c->id)->update(['active' => false]);
+        $this->assertSame([$c->id, true], [DefaultConnection::adopt()?->id, $c->fresh()->active]);
+        $this->assertSame('done', MirrorSync::run($c->fresh(), 20)['status']);
+        $this->assertCount(1, MirrorScope::forCompany($hub->id));
+
+        // وحُذف: اتصالٌ محذوفٌ كغيره، تُعرض بقيّتُه لتُمسح. وللإعدادات صفٌّ جديد
+        DB::table('odoo_connections')->where('id', $c->id)->update(['deleted_at' => now()]);
+        $this->actingAs($this->owner)->post(route('integrations.odoo.defaults'), ['url' => 'https://a.example.com', 'db' => 'd', 'username' => 'r@example.test', 'key' => ''])->assertRedirect()->assertSessionHas('ok');
+        $new = OdooConnection::adopted();
+        $this->assertNotNull($new);
+        $this->assertNotSame($c->id, $new->id);
+        $this->assertSame([$c->id], array_map(fn (array $x) => $x['c']->id, ConnectionPurge::leftovers()));
+        $this->assertSame(1, OdooSalesOrder::query()->where('connection_id', $c->id)->count());
+        $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->post(route('integrations.odoo.purge', $c->id), ['name' => $c->name])->assertSessionHasNoErrors();
+        $this->assertSame([0, $new->id], [OdooSalesOrder::query()->count(), OdooConnection::adopted()?->id]);
+    }
+
     /** اتصالُ الإعدادات لا صفَّ له فلا يُستورد: يُنشأ له صفٌّ عند أوّل فعلٍ عليه، ولا يتغيّر ما يعرض اليوم */
     public function test_الافتراضي_يُتبنّى_قبل_أول_مزامنة_وتبقى_بطاقاته_كما_هي(): void
     {

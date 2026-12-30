@@ -162,7 +162,9 @@ class OdooProtocolsTest extends TestCase
         Odoo::for($c)->call('sale.order', 'search_read', [[['id', '=', 100]]], ['fields' => ['name'], 'limit' => 1]);
         Http::assertSent(function ($req) {
             if (! str_ends_with($req->url(), '/json/2/sale.order/search_read')) return false;
-            $this->assertSame(['domain' => [['id', '=', 100]], 'fields' => ['name'], 'limit' => 1], json_decode($req->body(), true));
+            $sent = json_decode($req->body(), true);
+            foreach (['domain' => [['id', '=', 100]], 'fields' => ['name'], 'limit' => 1] as $name => $value) $this->assertSame($value, $sent[$name] ?? null, $name);
+            $this->assertCount(3, $sent);
             $this->assertSame(['Bearer k'], $req->header('Authorization'));
             $this->assertSame(['d'], $req->header('X-Odoo-Database'));
             $this->assertStringNotContainsString('Bearer', $req->url() . $req->body());

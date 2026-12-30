@@ -24,7 +24,13 @@ final class DefaultConnection
     {
         if (! OdooConnection::extended()) return null;
         $now = self::now();
-        if (($row = OdooConnection::adopted()) !== null || in_array('', $now, true)) return $row;
+        $row = OdooConnection::adopted();
+        // لا يعطّله زرٌّ في هذه النسخة: عطّلته شاشةُ نسخةٍ سابقة رأته خادماً كغيره
+        if ($row !== null && ! $row->active) $row->forceFill(['active' => true])->save();
+        if ($row !== null || in_array('', $now, true)) return $row;
+
+        // وحذفته تلك الشاشة: يُرفع وسمُه فيصير اتصالاً محذوفاً كغيره، تُعرض بقيّتُه لتُمسح
+        OdooConnection::onlyTrashed()->where('adopted_from', OdooConnection::FROM_SETTINGS)->update(['adopted_from' => null]);
 
         // بلا حراسة التعبئة: تحفظ أعمدةَ الجدول كما رأتها أوّلَ مرّة، فعمليّةٌ بدأت قبل الهجرة تُسقط الوسمَ بصمت
         return OdooConnection::unguarded(fn () => OdooConnection::query()->createOrFirst(['adopted_from' => OdooConnection::FROM_SETTINGS], ['name' => self::NAME, 'active' => true] + $now));
