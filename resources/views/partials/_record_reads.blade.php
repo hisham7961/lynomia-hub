@@ -6,7 +6,7 @@
         @forelse ($reads['rows'] as $r)
             <div class="vrow"><div>
                 <b>{{ $r['name'] }}</b>
-                <div class="sub">{{ implode('، ', $r['doors']) }} · <bdi class="ltr">{{ substr($r['at'], 0, 16) }}</bdi></div>
+                <div class="sub">{{ implode('، ', $r['doors']) }} · <bdi class="ltr" style="white-space:nowrap">{{ substr($r['at'], 0, 16) }}</bdi></div>
                 @if ($r['fields'])<details class="sub"><summary>{{ \App\Support\Platform\Counted::of(count($r['fields']), 'field') }}</summary>{{ implode('، ', $r['fields']) }}</details>@endif
             </div></div>
         @empty

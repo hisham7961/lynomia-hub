@@ -69,7 +69,7 @@
             <thead><tr><th>الحقل</th><th>القيمة الحالية</th><th>القيمة المطلوبة</th></tr></thead>
             <tbody>
                 @foreach ($diff['rows'] as $d)
-                    <tr><td><b>{{ $d['label'] }}</b>@if ($pending && ! $d['applies'])<div class="sub">{{ $d['why'] }}</div>@endif</td>
+                    <tr><td><div><b>{{ $d['label'] }}</b>@if ($pending && ! $d['applies'])<div class="sub">{{ $d['why'] }}</div>@endif</div></td>
                         <td class="sub">{{ \Illuminate\Support\Str::limit($d['current'], 60) }}</td>
                         <td>{{ \Illuminate\Support\Str::limit($d['requested'], 60) }}</td></tr>
                     @include('partials._approval_whole', ['label' => $d['label'], 'cur' => $d['current'], 'new' => $d['requested'], 'open' => $pending && $canJudge])
