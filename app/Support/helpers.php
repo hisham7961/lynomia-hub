@@ -230,25 +230,7 @@ if (! function_exists('hub_scope')) {
          * صريحٌ بسببٍ مكتوب · **وما عداها `1 = 0`**. فالصمتُ إغلاقٌ لا فتح،
          * ويسقط `ScopeFailsClosedTest` على أوّلِ وحدةٍ لا تُعلن.
          */
-        if (($cids = hub_company_ids($user)) !== null) {
-            if ($ccol = hub_company_col($module)) {
-                hub_company_null_is_unowned($module)
-                    ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                    : $q->whereIn($ccol, $cids);
-            } elseif ($via = hub_company_via($module)) {
-                // الأبُ يحمل الشركة: يُرشَّح بمفتاحِه الأجنبيّ عبر استعلامٍ فرعيٍّ
-                // محدود — لا join يضاعف الصفوفَ ولا قراءةَ جدولٍ كامل.
-                $nullOk = (bool) config("hub_tenancy.null_is_unowned.{$module}", false);
-                $q->where(function ($w) use ($via, $cids, $nullOk) {
-                    $w->whereIn($via['col'], function ($sub) use ($via, $cids) {
-                        $sub->select('id')->from($via['table'])->whereIn($via['ref'], $cids);
-                    });
-                    if ($nullOk) $w->orWhereNull($via['col']);
-                });
-            } elseif (! hub_tenancy_exempt($module)) {
-                $q->whereRaw('1 = 0');   // لم تُعلِن انتماءَها ⇒ تُغلَق، ولا تُفتَح صمتاً
-            }
-        }
+        if (($cids = hub_company_ids($user)) !== null) \App\Support\Platform\Modules\ModuleTenancy::within($q, $module, $cids);
 
         // عزلُ العملاء الصارم — نظيرُ عزل الشركات حرفياً: من له قائمةُ عملاء
         // مسموحين لا يرى سجلات غيرهم في أي وحدةٍ لها عمودُ عميل. (وحدةٌ بلا

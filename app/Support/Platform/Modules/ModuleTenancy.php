@@ -14,6 +14,36 @@ use Illuminate\Http\Request;
 final class ModuleTenancy
 {
     /**
+     * **سجلّاتُ وحدةٍ لشركاتٍ بعينها** — سلطةٌ واحدة: عزلُ القارئ (`hub_scope`) وحصرُ مقياسِ نتيجةِ شركةٍ
+     * في شركتها (`KpiMath`). أربعةُ أبوابٍ مُعلَنة: عمودٌ مباشر · مسارٌ إلى أبٍ يحمله · إعفاءٌ صريحٌ بسببٍ
+     * مكتوب · **وما عداها `1 = 0`**، فالصمتُ إغلاقٌ لا فتح.
+     *
+     * @param  array<int, string>  $cids
+     */
+    public static function within($q, string $module, array $cids)
+    {
+        $nullOk = hub_company_null_is_unowned($module);
+        if ($ccol = hub_company_col($module)) {
+            return $nullOk
+                ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
+                : $q->whereIn($ccol, $cids);
+        }
+        if ($via = hub_company_via($module)) {
+            // الأبُ يحمل الشركة: يُرشَّح بمفتاحِه الأجنبيّ عبر استعلامٍ فرعيٍّ
+            // محدود — لا join يضاعف الصفوفَ ولا قراءةَ جدولٍ كامل.
+            return $q->where(function ($w) use ($via, $cids, $nullOk) {
+                $w->whereIn($via['col'], function ($sub) use ($via, $cids) {
+                    $sub->select('id')->from($via['table'])->whereIn($via['ref'], $cids);
+                });
+                if ($nullOk) $w->orWhereNull($via['col']);
+            });
+        }
+
+        // لم تُعلِن انتماءَها ⇒ تُغلَق، ولا تُفتَح صمتاً
+        return hub_tenancy_exempt($module) ? $q : $q->whereRaw('1 = 0');
+    }
+
+    /**
      * للحسابات المحدودة: يجب ربط السجل بأحد مشاريع المستخدم عند الإضافة أو التعديل.
      * يرمي ValidationException — تتحول redirect في الويب و422 JSON في الـ API.
      */
