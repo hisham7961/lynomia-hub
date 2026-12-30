@@ -12,6 +12,7 @@ use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Sources\MirrorFreshness;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -72,7 +73,10 @@ final class Books
         $why = MirrorScope::deniedArea(self::AREA, $u);
         if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false, false, false);
 
-        return self::over($companyId, MirrorScope::areaSources(self::AREA, $u, [$companyId]), MirrorScope::seesCustomers($u), self::seesCash($u), $u !== null && hub_field_mode($u, 'hr', 'salary') !== 'hide');
+        $sources = MirrorScope::areaSources(self::AREA, $u, [$companyId]);
+
+        return self::over($companyId, $sources, MirrorScope::seesCustomers($u), self::seesCash($u), $u !== null && hub_field_mode($u, 'hr', 'salary') !== 'hide',
+            RemovedSource::codeFor($u, $companyId, $sources, Unavailable::NO_BOOKS, self::AREA));
     }
 
     /** أيرى رصيدَ البنوك؟ الحقلُ نفسُه في وحدة «البنوك» */
@@ -84,15 +88,17 @@ final class Books
     /** للعمل المجدول بلا مستخدم، وبلا أسماء. الناتجُ لا يُعرض إلا على من يجتاز `MirrorScope` لهذه الشركة. */
     public static function forCompany(string $companyId): self
     {
-        return self::over($companyId, MirrorScope::areaForCompany(self::AREA, $companyId), false, true, false);
+        $sources = MirrorScope::areaForCompany(self::AREA, $companyId);
+
+        return self::over($companyId, $sources, false, true, false, RemovedSource::code($companyId, $sources, Unavailable::NO_BOOKS));
     }
 
-    /** @param Collection<int, OdooCompany> $sources */
-    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people): self
+    /** @param Collection<int, OdooCompany> $sources @param string $none ما يُقال حين لا دفاتر */
+    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people, string $none): self
     {
         $ledger = new Ledger($sources);
         $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names, $cash, $people);
-        if ($sources->isEmpty()) return $make(null, Unavailable::NO_BOOKS);
+        if ($sources->isEmpty()) return $make(null, $none);
 
         $codes = array_map(fn (string $c) => CurrencyCode::iso($c), $ledger->currencies() ?: $sources->pluck('currency_code')->map('strval')->unique()->values()->all());
         if (count($codes) > 1) return $make(null, Unavailable::MIXED_BOOKS, implode('، ', array_filter($codes)));

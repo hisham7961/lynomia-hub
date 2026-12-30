@@ -12,6 +12,7 @@ use App\Support\Money\Money;
 use App\Support\Money\MoneySum;
 use App\Support\Sources\MirrorFreshness;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -33,7 +34,9 @@ final class SalesMetrics
             return SalesAnswer::unavailable($q, Unavailable::NOT_PERMITTED, $why);
         }
 
-        return self::answer($q, MirrorScope::sources($u, [$q->companyId]), MirrorScope::seesCustomers($u));
+        $sources = MirrorScope::sources($u, [$q->companyId]);
+
+        return self::answer($q, $sources, MirrorScope::seesCustomers($u), RemovedSource::codeFor($u, $q->companyId, $sources, Unavailable::NO_SOURCE));
     }
 
     /** للعمل المجدول بلا مستخدم. الناتجُ لا يُعرض إلا على من يجتاز `MirrorScope` لهذه الشركة. */
@@ -41,13 +44,15 @@ final class SalesMetrics
     {
         if ($companyId !== $q->companyId) throw new \InvalidArgumentException('شركةُ السؤال غيرُ الشركة المطلوبة');
 
-        return self::answer($q, MirrorScope::forCompany($companyId), false);
+        $sources = MirrorScope::forCompany($companyId);
+
+        return self::answer($q, $sources, false, RemovedSource::code($companyId, $sources, Unavailable::NO_SOURCE));
     }
 
-    /** @param Collection<int, OdooCompany> $sources */
-    private static function answer(SalesQuestion $q, Collection $sources, bool $customers): SalesAnswer
+    /** @param Collection<int, OdooCompany> $sources @param string $none ما يُقال حين لا مصدر */
+    private static function answer(SalesQuestion $q, Collection $sources, bool $customers, string $none): SalesAnswer
     {
-        if ($sources->isEmpty()) return SalesAnswer::unavailable($q, Unavailable::NO_SOURCE);
+        if ($sources->isEmpty()) return SalesAnswer::unavailable($q, $none);
         $def = MetricRegistry::get($q->metric);
 
         $w = self::window($q, $sources, $def);

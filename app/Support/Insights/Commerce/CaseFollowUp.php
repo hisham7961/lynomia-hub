@@ -11,6 +11,7 @@ use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Ops\Remediation;
 use App\Support\Sources\MirrorAudience;
+use App\Support\Sources\RemovedSource;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -190,7 +191,7 @@ abstract class CaseFollowUp implements ActionProposal
 
     public function stale(AiProposal $p): ?string
     {
-        if (! $this->watch()->watched((string) $p->record_id)) return 'أُوقف هذا الرصدُ للشركة';
+        if (! $this->watch()->watched((string) $p->record_id)) return RemovedSource::note((string) $p->record_id) ?? 'أُوقف هذا الرصدُ للشركة';
         $open = array_column($this->watch()->open((string) $p->record_id), 'episode');
 
         return array_intersect(explode(',', (string) $p->current_value), $open) !== [] ? null : 'زالت الحالاتُ التي بُني عليها الاقتراح';

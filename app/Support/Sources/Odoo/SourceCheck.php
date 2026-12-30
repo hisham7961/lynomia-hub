@@ -280,10 +280,14 @@ final class SourceCheck
         $this->save($c, $measure, $month, ['status' => 'unavailable', 'reason' => mb_substr($why, 0, 300)]);
     }
 
+    /** والكتابةُ مشروطةٌ ببقاء الاتصال: ما مُسح أثناء المقارنة لا تعود له نتيجة */
     private function save(OdooCompany $c, string $measure, CarbonImmutable $month, array $row): void
     {
-        OdooCheck::query()->updateOrCreate(['odoo_company_id' => $c->id, 'measure' => $measure, 'from_day' => $month->toDateString()],
-            $row + ['connection_id' => $c->connection_id, 'to_day' => $month->endOfMonth()->toDateString(), 'checked_at' => now()]);
+        DB::transaction(function () use ($c, $measure, $month, $row): void {
+            if (OdooConnection::query()->whereKey($c->connection_id)->lockForUpdate()->value('id') === null) return;
+            OdooCheck::query()->updateOrCreate(['odoo_company_id' => $c->id, 'measure' => $measure, 'from_day' => $month->toDateString()],
+                $row + ['connection_id' => $c->connection_id, 'to_day' => $month->endOfMonth()->toDateString(), 'checked_at' => now()]);
+        });
     }
 
     /* ───────────── التنبيه ───────────── */

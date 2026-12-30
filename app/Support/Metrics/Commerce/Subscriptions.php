@@ -14,6 +14,7 @@ use App\Support\Money\HubExchangeRates;
 use App\Support\Money\Money;
 use App\Support\Money\MoneySum;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -53,7 +54,7 @@ final class Subscriptions
     {
         $s = MirrorScope::sources($u, [$companyId]);
 
-        return new self($s, MirrorScope::seesCustomers($u), Coverage::of($s, ['orders'], MirrorScope::denied($u) === null ? Unavailable::NO_SOURCE : Unavailable::NOT_PERMITTED));
+        return new self($s, MirrorScope::seesCustomers($u), Coverage::of($s, ['orders'], MirrorScope::denied($u) === null ? RemovedSource::codeFor($u, $companyId, $s, Unavailable::NO_SOURCE) : Unavailable::NOT_PERMITTED));
     }
 
     /** آخرُ ثلاثين يوماً مكتملةً: الحركةُ فيها، والمبلغُ الشهريُّ عند آخرها */

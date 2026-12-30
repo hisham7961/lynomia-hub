@@ -12,6 +12,7 @@ use App\Support\Metrics\SalesQuestion;
 use App\Support\Ops\AlertEngine;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +57,7 @@ final class SalesWatch
     {
         $company = Company::query()->find($companyId);
         if ($company === null || ! self::watched($companyId)) {
-            self::close($companyId);
+            self::close($companyId, RemovedSource::note($companyId));
 
             return ['outcome' => 'off', 'pct' => null, 'metric' => null];
         }
@@ -99,9 +100,9 @@ final class SalesWatch
     }
 
     /** يُغلق التنبيهَ ويسحب الاقتراح معاً: لا يبقى أحدُهما بعد الآخر */
-    private static function close(string $companyId): void
+    private static function close(string $companyId, ?string $why = null): void
     {
-        AlertEngine::settle(self::key($companyId));
+        AlertEngine::settle(self::key($companyId), $why);
         ProposalService::withdrawAction(SalesFollowUp::KIND, $companyId);
     }
 

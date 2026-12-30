@@ -12,6 +12,7 @@ use App\Support\Metrics\Books\Ledger;
 use App\Support\Ops\AlertEngine;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
@@ -58,7 +59,8 @@ final class BooksWatch
     {
         $company = Company::query()->find($companyId);
         if ($company === null || ! self::watched($companyId)) {
-            foreach (self::KINDS as $k) AlertEngine::settle(self::key($k, $companyId));
+            $why = RemovedSource::note($companyId);
+            foreach (self::KINDS as $k) AlertEngine::settle(self::key($k, $companyId), $why);
 
             return array_fill_keys(self::KINDS, 'off');
         }

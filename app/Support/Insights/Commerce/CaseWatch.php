@@ -9,6 +9,7 @@ use App\Support\Ops\AlertEngine;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorAudience;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -51,7 +52,8 @@ abstract class CaseWatch
     {
         $open = $this->open($companyId);
         if (Company::query()->find($companyId) === null || ! $this->watched($companyId)) {
-            foreach (array_keys($open) as $key) AlertEngine::settle($this->key($companyId, $key));
+            $why = RemovedSource::note($companyId);
+            foreach (array_keys($open) as $key) AlertEngine::settle($this->key($companyId, $key), $why);
             ProposalService::withdrawAction($this->kind(), $companyId);
 
             return ['outcome' => 'off', 'open' => 0, 'raised' => 0, 'closed' => count($open)];

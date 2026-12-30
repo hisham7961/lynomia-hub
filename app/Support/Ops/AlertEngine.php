@@ -99,10 +99,10 @@ class AlertEngine
         return AlertFindings::raise($key, $finding);
     }
 
-    /** زال الشرط: يُغلق التنبيهَ بلا إشعار — true إن كان مفتوحاً */
-    public static function settle(string $key): bool
+    /** زال الشرط: يُغلق التنبيهَ بلا إشعار — true إن كان مفتوحاً. و`$why` لما أُغلق ولم يتعافَ */
+    public static function settle(string $key, ?string $why = null): bool
     {
-        return AlertFindings::settle($key);
+        return AlertFindings::settle($key, $why);
     }
 
     /** قيدُ «تعافت» في خطّ الحادثة المرتبطة بتنبيه محرّك */
