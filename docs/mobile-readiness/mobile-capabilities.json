@@ -1238,6 +1238,30 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/plans",
+                    "name": "mobile.ops.plans.index",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/plans/{id}",
+                    "name": "mobile.ops.plans.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/plans/{id}/reviews",
+                    "name": "mobile.ops.plans.take",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/plans/{id}/reviews/{rid}",
+                    "name": "mobile.ops.plans.review",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/sales",
                     "name": "mobile.ops.sales",
                     "auth": "mobile.session"
@@ -1307,9 +1331,51 @@
                     "path": "/api/mobile/v1/ops/team",
                     "name": "mobile.ops.team",
                     "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce",
+                    "name": "mobile.ops.workforce",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/holds",
+                    "name": "mobile.ops.workforce.hold",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/holds/{hold}/lift",
+                    "name": "mobile.ops.workforce.lift",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/runs/{run}/accept",
+                    "name": "mobile.ops.workforce.accept",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/runs/{run}/return",
+                    "name": "mobile.ops.workforce.return",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/tasks/{task}",
+                    "name": "mobile.ops.workforce.task",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/{deployment}",
+                    "name": "mobile.ops.workforce.show",
+                    "auth": "mobile.session"
                 }
             ],
-            "count": 29
+            "count": 40
         },
         "portal": {
             "endpoints": [

@@ -2236,6 +2236,149 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce",
+        "name": "mobile.ops.workforce",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@overview",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/tasks/{task}",
+        "name": "mobile.ops.workforce.task",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@task",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/holds",
+        "name": "mobile.ops.workforce.hold",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@hold",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/holds/{hold}/lift",
+        "name": "mobile.ops.workforce.lift",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@lift",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/accept",
+        "name": "mobile.ops.workforce.accept",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@accept",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/return",
+        "name": "mobile.ops.workforce.return",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@giveBack",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}",
+        "name": "mobile.ops.workforce.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@employee",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans",
+        "name": "mobile.ops.plans.index",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@plans",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}",
+        "name": "mobile.ops.plans.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@plan",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}/reviews/{rid}",
+        "name": "mobile.ops.plans.review",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@review",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/plans/{id}/reviews",
+        "name": "mobile.ops.plans.take",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@take",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/integrations",
         "name": "mobile.ops.integrations",
         "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@integrations",
@@ -5730,6 +5873,99 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "strategy",
+        "name": "strategy.index",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "strategy",
+        "name": "strategy.store",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}",
+        "name": "strategy.show",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@show",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "strategy/{id}",
+        "name": "strategy.act",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}/edit",
+        "name": "strategy.edit",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@edit",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}/difference",
+        "name": "strategy.difference",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@difference",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "strategy/{id}/review/{rid}",
+        "name": "strategy.review",
+        "action": "App\\Http\\Controllers\\Web\\StrategyController@review",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "opportunities/{id}",
+        "name": "opportunities.act",
+        "action": "App\\Http\\Controllers\\Web\\OpportunityController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "opportunity-weights",
+        "name": "opportunities.weights",
+        "action": "App\\Http\\Controllers\\Web\\OpportunityController@weights",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "policies",
         "name": "policies.board",
         "action": "App\\Http\\Controllers\\Web\\PolicyController@index",
@@ -8165,6 +8401,147 @@
         "uri": "admin/ai/budgets/{budget}",
         "name": "ai.budgets.destroy",
         "action": "App\\Http\\Controllers\\Web\\AiGovernanceController@destroyBudget",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce",
+        "name": "ai.workforce",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce",
+        "name": "ai.workforce.store",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/holds",
+        "name": "ai.workforce.hold",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@hold",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/holds/{hold}/lift",
+        "name": "ai.workforce.lift",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@lift",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/accept",
+        "name": "ai.workforce.accept",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@accept",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/return",
+        "name": "ai.workforce.return",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@giveBack",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/again",
+        "name": "ai.workforce.again",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@again",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/tasks/{task}/take",
+        "name": "ai.workforce.take",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@take",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce/{deployment}",
+        "name": "ai.workforce.show",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@show",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/terms",
+        "name": "ai.workforce.terms",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@terms",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/terms/{version}",
+        "name": "ai.workforce.decide",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@decide",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/tasks",
+        "name": "ai.workforce.give",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@give",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/retire",
+        "name": "ai.workforce.retire",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@retire",
         "middleware": [
             "web",
             "auth",
