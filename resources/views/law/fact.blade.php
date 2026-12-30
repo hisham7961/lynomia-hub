@@ -7,7 +7,7 @@
     $writes = in_array($do, ['new', 'change', 'correct'], true); $v = fn (string $f) => old("value.$f", $said[$f] ?? null);
     // التصحيحُ يبدأ من أيّام الصفِّ نفسِها، والتغييرُ يومُه جديد
     $from = $do === 'correct' ? $row->from() : ($do === 'new' && $row ? $row->from() : null); $until = $do === 'correct' && $row->superseded_by_id === null ? $row->to() : null;
-    $ref = $do === 'correct' && $row->source_module && ! $src['hidden'] ? $row->source_module . ':' . $row->source_id : null;
+    $ref = $do === 'correct' && $row->source_module && ! $src['hidden'] ? $row->source_module . ':' . $row->source_id : ($row ? null : hub_str(request()->query('source')));   // ومن جاء من صفحة محضرٍ يجده مختاراً
 @endphp
 <div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">🏛️</span><div><h2>{{ $kind['label'] }}</h2><p>{{ $name }}</p></div><div class="spacer"></div><a class="btn ghost" href="{{ $back }}">عُد إلى الملفّ</a></div>
 

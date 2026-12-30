@@ -3,11 +3,14 @@
 namespace Tests\Feature\Law;
 
 use App\Models\Company;
+use App\Models\Document;
+use App\Models\GovernanceAct;
 use App\Models\LegalCase;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Law\ActDesk;
 use App\Support\Law\EntityScope;
 use App\Support\Law\Facts\FactBook;
 use App\Support\Law\LinkDesk;
@@ -15,10 +18,14 @@ use App\Support\Platform\CompanyFeatures;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
 
 /** ثلاثُ شركات: المفعَّلةُ الأوليان، والثالثةُ مطفأة. واليومُ ثابت */
 trait LawFixture
 {
+    use InteractsWithMobileAuth;
+
     protected const READ = ['v' => 1, 'lawView' => 1];
 
     protected const WRITE = ['v' => 1, 'lawView' => 1, 'lawEdit' => 1, 'lawPrivate' => 1];
@@ -61,6 +68,43 @@ trait LawFixture
         return LegalCase::query()->create($a + ['title' => 'نزاعُ توريدٍ مع المورّد', 'company_id' => $this->co->id, 'kind' => 'نزاع', 'opponent' => 'شركة التوريد', 'status' => 'قيد النظر']);
     }
 
+    /** ورقةٌ موقعةٌ في الملفات @param array<string, mixed> $a */
+    protected function signed(array $a = []): Document
+    {
+        return Document::query()->create($a + ['name' => 'محضرٌ موقَّع', 'company_id' => $this->co->id, 'att_id' => 'hub/minutes-' . Str::random(6) . '.pdf', 'doc_status' => 'فعال']);
+    }
+
+    /** محضرٌ مسودةٌ لا ينقصه شيء @param array<string, mixed> $a */
+    protected function minutes(array $a = []): GovernanceAct
+    {
+        return GovernanceAct::query()->create($a + ['title' => 'محضرُ الجمعية العادية', 'company_id' => $this->co->id, 'kind' => 'اجتماع جمعية', 'body' => 'الجمعية العامة العادية', 'minute_no' => '14', 'decided_on' => '2027-03-01',
+            'resolution' => 'إقرارُ الميزانية', 'document_id' => array_key_exists('document_id', $a) ? null : $this->signed()->id]);
+    }
+
+    /** يكتب المحاضر @param array<string, int> $acts @param list<string>|null $only @param array<string, mixed> $role */
+    protected function secretary(array $acts = ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1, 'fieldsec' => 1, 'export' => 1], ?array $only = null, array $role = []): User
+    {
+        return $this->person(['v' => 1, 'lawView' => 1, 'lawPrivate' => 1], $only, ['matrix' => ($role['matrix'] ?? []) + ['acts' => $acts, 'files' => ['v' => 1]]] + $role);
+    }
+
+    /** ويعتمدها @param array<string, mixed> $role */
+    protected function approver(array $role = []): User
+    {
+        return $this->secretary(['v' => 1, 'e' => 1, 'approve' => 1, 'fieldsec' => 1], null, $role);
+    }
+
+    /** طلبه واحدٌ واعتمده آخر */
+    protected function approved(?GovernanceAct $a = null): GovernanceAct
+    {
+        $a ??= $this->minutes();
+        $this->actingAs($by = $this->secretary());
+        ActDesk::ask($by, $a, GovernanceAct::APPROVED);
+        $this->actingAs($by = $this->approver());
+        ActDesk::decide($by, $a, true, ActDesk::seen($a->fresh()));
+
+        return $a->fresh();
+    }
+
     /** ربطٌ تُحقِّق منه */
     protected function linked(LegalEntity $e, Company $c): LegalEntityCompany
     {
@@ -78,8 +122,25 @@ trait LawFixture
         return $this->actingAs($u)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
     }
 
+    /** من هاتفه */
+    protected function phone(User $u): static
+    {
+        return $this->withHeaders($this->bearer($this->mobileLogin($u)['access_token']));
+    }
+
     protected function seen(LegalEntityCompany $l): string
     {
         return LinkDesk::seen($l->fresh());
+    }
+
+    /** ما قيل حين رُدّ @return array<string, list<string>> */
+    protected function refusal(callable $do): array
+    {
+        try {
+            $do();
+        } catch (ValidationException $x) {
+            return $x->errors();
+        }
+        $this->fail('مرّ ما يجب أن يُردّ');
     }
 }

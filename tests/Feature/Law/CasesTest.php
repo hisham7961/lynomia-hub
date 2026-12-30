@@ -15,7 +15,6 @@ use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Modules\ModuleGate;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /** القضيةُ وحدةُ سجلٍّ معزولةٌ بشركتها وحقولها، ولا أثرَ لها حيث القدرةُ مطفأة */
@@ -208,16 +207,5 @@ class CasesTest extends TestCase
         $this->hubSetting('brain.scope', 'all');
         $this->assertArrayNotHasKey('cases', Brain::sources());
         $this->assertArrayHasKey('contracts', Brain::sources());
-    }
-
-    /** @return array<string, mixed> */
-    private function refusal(callable $do): array
-    {
-        try {
-            $do();
-        } catch (ValidationException $x) {
-            return $x->errors();
-        }
-        $this->fail('مرّ ما يجب أن يُردّ');
     }
 }

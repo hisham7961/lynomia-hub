@@ -49,7 +49,7 @@ class HubBackup extends Command
         // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
         'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         // الكيانُ القانونيّ: ربطُه وحقائقُه بتاريخها ومن أُعطي الوصولَ إليه. كتبها إنسانٌ وتحقّق منها آخر
-        'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs',
+        'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

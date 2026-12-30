@@ -12,6 +12,7 @@ use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Redactor;
 use Illuminate\Support\Str;
 
@@ -110,7 +111,7 @@ final class DraftAssistant
     /** الأنواعُ المتاحةُ لهذا المستخدم على هذه الوحدة — بلا نداءٍ ولا قراءةِ سجلّ @return array<string, array> */
     public static function kindsFor(?User $u, string $module): array
     {
-        if (! self::ready($u) || ! hub_can($u, $module, 'v')) return [];
+        if (! self::ready($u) || ! hub_can($u, $module, 'v') || ModuleGate::isPrivate($module)) return [];
         $out = [];
         foreach (self::KINDS as $k => $def) {
             if ($def['source'] !== '*' && $def['source'] !== $module) continue;

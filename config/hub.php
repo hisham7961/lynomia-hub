@@ -180,6 +180,8 @@ return [
 
             'cases',
 
+            'acts',
+
             'ideas',
 
             'policyacks',
@@ -531,6 +533,7 @@ return [
             'obligations'   => 'CACHEABLE_INCREMENTAL',
             'compliance'    => 'CACHEABLE_INCREMENTAL',
             'cases'         => 'ONLINE_ONLY',   // نصٌّ قانونيّ، ووراء قدرةٍ تُطفأ: لا نسخةَ منه على الجهاز
+            'acts'          => 'ONLINE_ONLY',   // ومثلُها المحاضر، وهي وراء إذن الخاصّ
             'ideas'         => 'CACHEABLE_INCREMENTAL',
             'policyacks'    => 'CACHEABLE_INCREMENTAL',
             'incidents'     => 'CACHEABLE_INCREMENTAL',

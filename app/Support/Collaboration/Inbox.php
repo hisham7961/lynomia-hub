@@ -126,8 +126,9 @@ class Inbox
                 'why' => trim(($a->type ?: 'طلب اعتماد')
                     . ($a->amount ? ' · ' . number_format((float) $a->amount, 0) . ' ' . $a->currency : '')),
                 'url' => route('m.show', ['approvals', $a->id]),
-                // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات
-                'act' => hub_flag($u, 'approve') || hub_is_owner($u)
+                // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات —
+                // إلا العمليةَ المحمية: تُنفَّذ باعتمادها، والصندوقُ لا يعرض ما ستغيّره (كما في مركز الإشعارات)
+                'act' => ! $a->mod && (hub_flag($u, 'approve') || hub_is_owner($u))
                     ? ['ok' => route('approvals.approve', $a->id), 'no' => route('approvals.reject', $a->id),
                        'seen' => $a->version]
                     : null,

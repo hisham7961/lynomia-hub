@@ -97,7 +97,7 @@ final class AskTools
         $out = [];
 
         foreach (hub_modules() as $key => $def) {
-            if (! is_array($def) || ! hub_can($u, $key, 'v') || ! ModuleGate::isOn($u, $key)) continue;
+            if (! is_array($def) || ! hub_can($u, $key, 'v') || ! ModuleGate::isOn($u, $key) || ModuleGate::isPrivate($key)) continue;
             if (! self::modelOf($key)) continue;
 
             $fields = array_values(array_unique(array_map(

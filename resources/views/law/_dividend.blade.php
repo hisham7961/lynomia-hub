@@ -1,0 +1,38 @@
+{{-- قسمةُ أرباح المحضر وما كُتب أنه دُفع منها. من `Dividends::of` داخل $p --}}
+@php
+    use App\Support\Law\{Dividends, SpendPaper};
+    use App\Support\Platform\Counted;
+    $d = $p['dividend']; $cur = $d['currency'] ?? ''; $none = fn (?string $x) => $x === null || trim($x, '0.') === ''; $form = old('do') === 'pay' ? (old('document') ? 'paper' : 'word') : null;
+@endphp
+<section class="sl-src" id="dividend" aria-labelledby="lw-div"><h3 id="lw-div">قسمةُ الأرباح</h3>
+@if (isset($d['hidden']))<p class="wq-nil">المبالغُ تظهر لمن يحمل «الحقول الحسّاسة» على المحاضر.</p>
+@else
+    @if ($d['total'] !== null)<p class="lw-sum"><b class="mono">{{ SpendPaper::say($d['total'], $cur) }}</b> {{ $p['draft'] ? 'تُوزّع إن اعتُمد المحضر' : 'قُرّر توزيعُها' }}@if (! $p['draft'] && $d['left'] !== null)، و<b class="mono">{{ SpendPaper::say($d['left'], $cur) }}</b> منها لم يُكتب أنها دُفعت@endif</p>@endif
+    @if ($d['because'] === null)<p class="wq-nil">تُقسم على من كان يملك الكيانَ في يوم القرار (<bdi>{{ $a->decided_on->toDateString() }}</bdi>)، ولو تغيّر الملاكُ بعده.</p>
+    @else<p class="wq-say wn">{{ Dividends::WHY[$d['because']] }}@if ($d['entity']) <a href="{{ route('law.entity', [$d['entity']->id] + ($a->decided_on->isBefore(today()) ? ['on' => $a->decided_on->toDateString()] : [])) }}#shareholder">افتح ملّاكَه في ذلك اليوم</a>@endif</p>@endif
+    @if ($d['unseen'])<p class="wq-nil">وعلى المحضر {{ Counted::of($d['unseen'], 'payment') }} من مستندٍ لا يظهر لحسابك، فلا يُقال كم بقي.</p>@endif
+    @if ($d['owners'])<ul class="lw-l">@foreach ($d['owners'] as $o)
+        <li class="lw-f"><div><b>{{ $o['name'] }}</b><small>يملك <bdi>{{ $o['share'] }}٪</bdi></small></div>
+            <small>@if ($o['due'] !== null)له <b class="mono">{{ SpendPaper::say($o['due'], $cur) }}</b>@if (! $p['draft'] && $o['left'] !== null)@if ($none($o['left']))، وكُتب أنها دُفعت كلُّها@elseif ($none($o['paid']))، ولم يُكتب أنه دُفع له شيء@else، وبقي <b class="mono">{{ SpendPaper::say($o['left'], $cur) }}</b> لم يُكتب دفعُها@endif @endif
+                @elseif (! $none($o['paid']))كُتب أنه دُفع له <b class="mono">{{ SpendPaper::say($o['paid'], $cur) }}</b>@endif</small></li>@endforeach</ul>@endif
+    @if ($d['lines'])<h4 class="lw-h">ما كُتب أنه دُفع</h4><ul class="lw-l">@foreach ($d['lines'] as $l)
+        <li class="lw-f"><div><b>{{ $l['name'] ?? 'مالكٌ لا يظهر لحسابك' }}</b><small>{{ implode('، ', array_filter([$l['day'], $l['reference'], $l['by'] ? 'كتبها ' . $l['by'] : null])) }}</small>@if ($l['why'])<small>{{ $l['why'] }}</small>@endif
+                @if ($l['name'] && ! in_array($l['holding'], array_column($d['owners'], 'id'), true) && $d['owners'])<small>ليس من ملّاك يوم القرار كما هم مكتوبون الآن. راجع ملفَّ الكيان أو أزل الدفعة.</small>@endif</div>
+            <small>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['label'] }}</bdi></a>@else<bdi>{{ $l['doc']['label'] }}</bdi>@endif @elseif ($l['state'] === 'word')<span class="bdg g">بلا مستند</span>@endif
+                @if ($l['why'] === null)@if (! $none($l['paid']))<b class="mono">{{ SpendPaper::say($l['paid'], $cur) }}</b> دُفعت@endif @if (! $none($l['owed']))@if (! $none($l['paid']))و@endif<b class="mono">{{ SpendPaper::say($l['owed'], $cur) }}</b> لم تُدفع بعد@endif @endif</small>
+            @if ($p['mayWrite'])<details class="wq-more" @if (old('line') === $l['id']) open @endif><summary>أزلها</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="unpay"><input type="hidden" name="line" value="{{ $l['id'] }}"><label>لماذا تُزال؟<input class="inp" name="reason" maxlength="300" value="{{ old('line') === $l['id'] ? old('reason') : '' }}" required></label><button class="btn">أزلها من الحساب</button></form></details>@endif</li>@endforeach</ul>@endif
+    @if ($p['mayPay'] && $d['owners'] && ! $d['unseen'])
+    <div class="wq-do">
+        @if ($p['documents'])<details class="wq-more" @if ($form === 'paper') open @endif><summary>اربط مستندَ صرف</summary><form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="pay">
+            @include('law._dividend_owner')
+            <label class="wide">المستند<select class="inp" name="document" id="f-document" required><option value="">اختر</option>@foreach ($p['documents'] as $id => $x)<option value="{{ $id }}" @selected(old('document') === (string) $id)>{{ $x }}</option>@endforeach</select></label>
+            <p class="wide"><button class="btn p">اربطه</button></p></form></details>@endif
+        <details class="wq-more" @if ($form === 'word') open @endif><summary>دُفعت بلا مستندٍ في النظام</summary><form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="pay">
+            @include('law._dividend_owner')
+            <label>المبلغ ({{ $cur }})<input class="inp mono" name="amount" id="f-amount" inputmode="decimal" value="{{ old('amount') }}" required></label>
+            <label>يومُ الدفع<input class="inp mono" type="date" name="paid_on" id="f-paid_on" min="{{ $a->decided_on->toDateString() }}" max="{{ today()->toDateString() }}" value="{{ old('paid_on') }}" required></label>
+            <label>رقمُ التحويل أو الشيك<input class="inp mono" name="reference" id="f-reference" maxlength="120" value="{{ old('reference') }}" required></label>
+            <p class="wide"><button class="btn p">اكتبها</button></p></form></details></div>
+    <p class="wq-nil">هذه الصفحةُ تكتب ما وقع. لا تدفع شيئاً ولا تكتب قيداً في الدفاتر.</p>
+    @endif
+@endif</section>

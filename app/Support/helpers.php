@@ -231,7 +231,7 @@ if (! function_exists('hub_scope')) {
          * ويسقط `ScopeFailsClosedTest` على أوّلِ وحدةٍ لا تُعلن.
          */
         if (($cids = hub_company_ids($user)) !== null) \App\Support\Platform\Modules\ModuleTenancy::within($q, $module, $cids);
-        \App\Support\Platform\Modules\ModuleGate::within($q, $module);   // وحدةٌ وراء قدرة: شركاتُها المفعَّلةُ وحدَها، وللمالك أيضاً
+        \App\Support\Platform\Modules\ModuleGate::within($q, $module, $user);   // وحدةٌ وراء قدرة: شركاتُها المفعَّلةُ وحدَها، وللمالك أيضاً. وخاصّةٌ: بصلاحيتها
         // عزلُ العملاء الصارم — نظيرُ عزل الشركات حرفياً: من له قائمةُ عملاء
         // مسموحين لا يرى سجلات غيرهم في أي وحدةٍ لها عمودُ عميل. (وحدةٌ بلا
         // عمودِ عميلٍ تبقى محكومةً بمصفوفة الصلاحيات — فدورُ «مستخدم عميل»
@@ -403,7 +403,7 @@ if (! function_exists('hub_can')) {
         if (! $role) return false;
         if ($role->is_owner) return true;
         $matrix = is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: []);
-        return (bool) (($matrix[$module][$op] ?? 0));
+        return (bool) (($matrix[$module][$op] ?? 0)) && (! ($also = hub_mod($module)['also'] ?? null) || ! empty($matrix[$also[0]][$also[1]]));   // ووحدةٌ خاصّةٌ بمفتاحها أيضاً (ModuleGate)
     }
 }
 
@@ -1515,7 +1515,7 @@ if (! function_exists('hub_mod_look')) {
             'leaves' => '🗓️', 'apps' => '📱', 'domains' => '🌐', 'servers' => '🖥️',
             'vault' => '🔐', 'kb' => '📚', 'meetings' => '🪑', 'assets' => '📦',
             'hcps' => '🩺', 'facilities' => '🏥', 'territories' => '🗺️',
-            'cycles' => '🔄', 'visits' => '📋', 'cases' => '⚖️',
+            'cycles' => '🔄', 'visits' => '📋', 'cases' => '⚖️', 'acts' => '🖊️',
         ];
 
         $icon = $icons[$module] ?? '📁';
@@ -2235,7 +2235,7 @@ if (! function_exists('hub_field_mode')) {
                 }
             }
         }
-        $lock = isset($locked[$module][$fieldKey]);   // والقفلُ لا يكشف محجوباً: «مخفي» يسبقه لغير المالك
+        $lock = isset($locked[$module][$fieldKey]) && ! \App\Support\Platform\Modules\RecordDesk::writes($module);   // والقفلُ لا يكشف محجوباً: «مخفي» يسبقه لغير المالك. ومكتبُ السجلّ يكتبه وحدَه
         $user = $user ?? auth()->user();
         if (! $user || $user->role?->is_owner) return $lock ? 'ro' : '';
 

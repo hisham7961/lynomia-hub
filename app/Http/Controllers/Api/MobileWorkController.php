@@ -6,6 +6,7 @@ use App\Models\Approval;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\ApprovalService;
+use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -97,7 +98,8 @@ class MobileWorkController extends V1Controller
         }
 
         $card = $this->approvalCard($ap) + [
-            'can_decide' => $isApprover && ! TwoPeople::blocks($u, $ap) && $ap->decided_at === null
+            // وما يُحسم من صفحة سجلِّه لا يُحسم من هنا
+            'can_decide' => $isApprover && ! TwoPeople::blocks($u, $ap) && RecordDesk::pageOf($ap) === null && $ap->decided_at === null
                 && in_array($ap->status, [null, '', 'معلّق'], true),
             'decided_by' => $ap->decided_by ? (string) $ap->decided_by : null,
             'decided_at' => $ap->decided_at?->toIso8601String(),

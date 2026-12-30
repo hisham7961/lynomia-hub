@@ -1,7 +1,7 @@
 /* papers — العقودُ والتوقيعُ والمرفقاتُ والعهدُ والمخزونُ والمال: أوراقٌ وأختامٌ ورفوفٌ ومواعيد. البادئة wq- */
 .wq-h{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 12px}.wq-h h3{font:600 19px/1.4 var(--font);margin:0}.wq-h small,.wq-box h4 small{font-weight:400;font-size:13.5px;color:var(--text-3)}.wq-h p{margin:0;display:flex;flex-wrap:wrap;gap:8px;font-size:13.5px;color:var(--text-2)}
 .wq-h p b{font-weight:500;border-radius:99px;padding:2px 11px}.wq-h p b.late{background:var(--coral);color:#1a0905}.wq-h p b.soon{background:var(--amber);color:#1a1204}
-.wq-nil{color:var(--text-3);font-size:13.5px;line-height:1.9;margin:8px 0 0}.wq-do{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.wq-do form{margin:0}
+.wq-nil{color:var(--text-3);font-size:13.5px;line-height:1.9;margin:8px 0 0}.wq-nil bdi{white-space:nowrap}.wq-do{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.wq-do form{margin:0}
 .wq-say{border-radius:18px;padding:11px 16px;font-size:14px;line-height:1.8;background:var(--up);margin:0 0 12px;color:var(--text)}.wq-say.bad{box-shadow:inset 0 0 0 2px var(--coral)}.wq-say.ok{box-shadow:inset 0 0 0 2px var(--teal)}.wq-say.wn{box-shadow:inset 0 0 0 2px var(--amber)}
 .wq-view,.wq-doss,.wq-ws,.wq-att{margin-bottom:26px}
 /* الورقة على مكتبها */

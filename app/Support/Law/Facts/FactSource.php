@@ -3,6 +3,7 @@
 namespace App\Support\Law\Facts;
 
 use App\Models\Company;
+use App\Models\GovernanceAct;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityFact;
 use App\Models\User;
@@ -13,9 +14,9 @@ use Illuminate\Validation\ValidationException;
 final class FactSource
 {
     /** ما يصلح مصدراً. والأولى منها وثائق */
-    public const MODULES = ['files', 'compliance', 'contracts', 'decisions', 'meetings'];
+    public const MODULES = ['files', 'compliance', 'contracts', 'acts', 'decisions', 'meetings'];
 
-    public const PAPERS = ['files', 'compliance', 'contracts'];
+    public const PAPERS = ['files', 'compliance', 'contracts', 'acts'];
 
     /**
      * ما يُختار منه: سجلّاتُ شركات هذا الملفِّ التي يقرؤها الكاتب، والأحدثُ أولاً.
@@ -79,6 +80,7 @@ final class FactSource
     private static function within(Builder $q, string $module, array $companies): Builder
     {
         $col = hub_company_col($module);
+        if ($module === GovernanceAct::MODULE) $q->where('status', GovernanceAct::APPROVED);   // مسودةٌ لا تُسند شيئاً
 
         return $col === null || $companies === [] ? $q : $q->where(fn ($w) => $w->whereIn($col, $companies)->orWhereNull($col));
     }

@@ -457,6 +457,7 @@ return [
                     ['type' => 'module', 'module' => 'ip', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'compliance', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'cases', 'importance' => 'primary', 'synonyms' => ['cases', 'قضية', 'دعوى', 'نزاع', 'محكمة', 'جلسة', 'مخالفة', 'محام']],
+                    ['type' => 'module', 'module' => 'acts', 'importance' => 'secondary', 'synonyms' => ['minutes', 'محضر', 'جمعية', 'مجلس الإدارة', 'أرباح', 'توزيعات', 'رأس المال', 'نقل حصص']],
                     ['type' => 'center', 'center' => 'compb', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
                         'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact'],

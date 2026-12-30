@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\ModuleGate;
+use App\Support\Platform\Modules\RecordDesk;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
 use Illuminate\Database\Eloquent\Model;
@@ -441,6 +442,7 @@ class ModuleController extends Controller
     {
         [$def, $class] = $this->resolve($module, 'e');
         $row = $this->findScoped($class, $module, $id);
+        if (RecordDesk::settled($module, $row)) return redirect()->route('m.show', [$module, $id])->with('warn', 'هذا السجلُّ «' . $row->{hub_status_col($module)} . '»، فلا يُعدّل.');
 
         // **قفلُ التحريرِ اللّيّن** (DI-09): فتحُ النموذجِ يأخذ القفلَ أو يجدّده؛ وإن كان
         // غيرُك يحرّره الآن فشريطُ تنبيهٍ لا منع — `_version` في update() يصون التعديل.
@@ -1127,6 +1129,7 @@ class ModuleController extends Controller
      */
     public function applyApprovedPayload(array $def, string $module, Model $m, array $payload): bool
     {
+        RecordDesk::guard($module, (string) $m->getKey(), $payload);
         $req = Request::create('/', 'POST', $payload);
         $this->fill($def, $req, $m, array_keys($payload));
         // لا يُقال «نُفّذ» وشيءٌ لم يُنفَّذ: حمولةٌ تطابق الحاضر تُحفظ بلا أثر
@@ -1440,7 +1443,8 @@ class ModuleController extends Controller
         }
 
         // الحقول المخصصة → عمود custom (مع إبقاء المفاتيح غير المعرفة كما هي)
-        $cfs = hub_custom_fields($def['key'] ?? null);
+        // ولا تُمسّ حين يُعبَّأ ما ذُكر وحدَه (تنفيذُ موافقةٍ على الحالة مثلاً) ولم تُذكر — كانت تُمحى
+        $cfs = $only === null || in_array('custom', $only, true) ? hub_custom_fields($def['key'] ?? null) : [];
         if ($cfs) {
             $custom = (array) ($m->custom ?? []);
             foreach ($cfs as $cf) {

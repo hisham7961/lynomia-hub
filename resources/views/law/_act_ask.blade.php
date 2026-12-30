@@ -1,0 +1,3 @@
+{{-- $cancels: يُطلب إلغاؤه لا اعتمادُه، و$again: بعد طلبٍ لم يعد يصلح --}}
+@if ($cancels)<details class="wq-more" @if (old('do') === 'cancel') open @endif><summary>{{ $again ? 'اطلب إلغاءه من جديد' : 'اطلب إلغاءه' }}</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="cancel"><label>لماذا يُلغى؟<input class="inp" name="reason" id="f-reason" maxlength="500" value="{{ old('do') === 'cancel' ? old('reason') : '' }}" required></label><button class="btn">اطلب الإلغاء</button></form></details>
+@else<div class="wq-do"><form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="ask"><button class="btn p">{{ $again ? 'اطلب اعتمادَه من جديد' : 'اطلب اعتمادَه' }}</button></form></div>@endif

@@ -57,6 +57,7 @@ class Face
         'skills' => ['ladder', ['who' => 'empId', 'lvl' => 'level', 'req' => 'reqLevel', 'to' => 'certExp', 'kind' => 'gap']],
         'meetings' => ['agenda', ['at' => 'dt', 'ref' => 'projectId', 'text' => 'agenda']],
         'cases' => ['agenda', ['at' => 'nextHearing', 'kind' => 'kind', 'ref' => 'opponent', 'who' => 'ownerId', 'amt' => 'claimed', 'text' => 'summary']],
+        'acts' => ['paper', ['no' => 'minuteNo', 'kind' => 'kind', 'by' => 'body', 'amt' => 'amount']],
         'visits' => ['agenda', ['at' => 'plannedDate', 'ref' => 'hcpId', 'who' => 'empId', 'kind' => 'kind', 'text' => 'objective']],
         'posts' => ['agenda', ['at' => 'pubAt', 'ref' => 'socialId', 'kind' => 'type', 'n' => 'views']],
         'deploys' => ['agenda', ['at' => 'deployedAt', 'ref' => 'appId', 'kind' => 'env', 'who' => 'byId', 'text' => 'changesLog']],

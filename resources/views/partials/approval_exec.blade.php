@@ -83,6 +83,9 @@
         <div class="{{ $row->decided_at ? '' : 'nil' }}"><b>{{ $row->decided_at ? ($apWho($row->decided_by) ?? '—') : ($apWait ?: 'المعتمِد') }}</b><span>{{ $row->decided_at ? 'حسمه ' . $row->decided_at->format('Y-m-d') : ($pending ? 'لم يوقّع بعد' : 'حُسم بلا توقيعٍ مسجَّل') }}</span></div>
     </div>
     @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
+    {{-- ما تُكتب حالُه من صفحته يُحسم منها: من هنا لا يُقرأ ما فيه --}}
+    @php $apPage = \App\Support\Platform\Modules\RecordDesk::pageOf($row); $canJudge = $canJudge && $apPage === null; @endphp
+    @if ($pending && $apPage && $target)<p class="sub">يُحسم من صفحة السجلِّ نفسِه بعد قراءته. <a href="{{ $apPage }}">افتحها</a></p>@endif
     @if ($pending && $canJudge && $target)
         @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ',
                                                'confirm' => 'اعتماد العملية وتنفيذها الآن؟'])

@@ -56,6 +56,11 @@
     @if ($cases['rows'])<ul class="lw-l">@foreach (array_slice($cases['rows'], 0, 6) as $x)<li class="lw-f"><div><a href="{{ $x['url'] }}">{{ $x['title'] }}</a>@if ($x['about'])<small>{{ $x['about'] }}</small>@endif</div>@if ($x['status'])<small><span class="bdg {{ hub_tone($x['status']) }}">{{ $x['status'] }}</span></small>@endif</li>@endforeach</ul>@endif
     <p class="wq-nil">{{ $cases['open'] ? '' : 'لا قضيةَ مفتوحة. ' }}@if ($cases['open'] > 6)والمفتوحةُ {{ Counted::of($cases['open'], 'suit') }}. @endif @if ($cases['closed'])وانتهت {{ Counted::of($cases['closed'], 'suit') }}. @endif<a href="{{ route('m.index', 'cases') }}">افتح سجلَّ القضايا</a></p></section>
 @endif
+@if ($acts && $acts['rows'])
+<section class="sl-src" id="acts" aria-labelledby="lw-acts"><h3 id="lw-acts">محاضرُه الرسمية</h3>
+    <ul class="lw-l">@foreach ($acts['rows'] as $x)<li class="lw-f"><div><a href="{{ $x['url'] }}">{{ $x['title'] }}</a>@if ($x['about'])<small>{{ $x['about'] }}</small>@endif</div>@if ($x['status'])<small><span class="bdg {{ hub_tone($x['status']) }}">{{ $x['status'] }}</span></small>@endif</li>@endforeach</ul>
+    <p class="wq-nil">@if ($acts['count'] > count($acts['rows']))هذه أحدثُها، وهي كلُّها {{ Counted::of($acts['count'], 'minute_book') }}. @endif<a href="{{ route('m.index', 'acts') }}">افتح سجلَّ المحاضر</a></p></section>
+@endif
 
 <section class="sl-src" id="shareholder" aria-labelledby="lw-own"><h3 id="lw-own">من يملكه</h3>
 @if (! $private)<p class="wq-nil">الملاكُ ورأسُ المال والأشخاصُ والحساباتُ تظهر لمن يحمل إذنَ الخاصّ.</p>

@@ -50,7 +50,7 @@ final class EntityPage
             'after' => $day === $today ? FactBook::after($e, $day, $private) : collect(), 'sources' => FactSource::said($u, [...$facts, ...$proposed]), 'companies' => $companies,
             'names' => self::companyNames($u, $companies['rows']->pluck('id')), 'links' => $e->verified()->orderBy('id')->pluck('id', 'company_id')->all(),
             'differences' => $day === $today ? array_filter($companies['rows']->mapWithKeys(fn (Company $c) => [(string) $c->id => EntityDesk::differences($u, $e, $c)])->all()) : [],
-            'kept' => $kept, 'cases' => $cases, 'near' => $day === $today ? LawDates::near($e, $private, $kept, $cases['dates'] ?? []) : [], 'ownership' => $private ? Ownership::of($facts->where('fact_key', 'shareholder')) : null, 'holders' => self::holders($u, $facts),
+            'kept' => $kept, 'cases' => $cases, 'acts' => $day === $today ? ActPage::ofCompanies($u, $companies['rows']) : null, 'near' => $day === $today ? LawDates::near($e, $private, $kept, $cases['dates'] ?? []) : [], 'ownership' => $private ? Ownership::of($facts->where('fact_key', 'shareholder')) : null, 'holders' => self::holders($u, $facts),
             'gaps' => Gaps::of($u, $then, $facts, $proposed, $private, $licences)];
     }
 

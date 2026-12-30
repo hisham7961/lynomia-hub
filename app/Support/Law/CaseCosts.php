@@ -7,7 +7,6 @@ use App\Models\LegalCase;
 use App\Models\LegalCaseCost;
 use App\Models\User;
 use App\Support\Finance\Currency;
-use App\Support\Platform\Digits;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -50,7 +49,7 @@ final class CaseCosts
         $sum = [];
         foreach ($rows as $r) {
             $l = ['id' => (string) $r->id, 'kind' => (string) $r->kind, 'note' => $r->note, 'by' => $who[$r->created_by] ?? null]
-                + ($r->fin_document_id === null ? self::word($r) : self::paper($docs[$r->fin_document_id] ?? null, (string) $c->company_id)) + ['doc' => null];
+                + ($r->fin_document_id === null ? self::word($r) : SpendPaper::read($docs[$r->fin_document_id] ?? null, (string) $c->company_id)) + ['doc' => null];
             $lines[] = $l;
             if ($l['why'] !== null) continue;
             $sum[$l['currency']] ??= ['paid' => BigDecimal::zero(), 'owed' => BigDecimal::zero()];
@@ -63,10 +62,10 @@ final class CaseCosts
         return ['lines' => $lines, 'totals' => array_map(fn (array $t) => array_map('strval', $t), $sum), 'unseen' => $count('unseen'), 'void' => $count('void')];
     }
 
-    /** مستنداتُ الصرف التي يصلح ربطُها: من الشركة نفسِها، قائمةٌ، وليست على قضية @return array<string, string> */
+    /** مستنداتُ الصرف التي يصلح ربطُها: من الشركة نفسِها، قائمةٌ، ولم تُربط من قبل @return array<string, string> */
     public static function documents(User $u, LegalCase $c): array
     {
-        return SpendPaper::offered($u, (string) $c->company_id, LegalCaseCost::whereNotNull('live_key')->select('live_key'));
+        return SpendPaper::offered($u, (string) $c->company_id);
     }
 
     /** @param array<string, mixed> $in النوع، ثم مستندٌ أو مبلغٌ وعملةٌ ويوم، و`replaces` سطرٌ وصل مستندُه */
@@ -109,20 +108,6 @@ final class CaseCosts
         return ['state' => 'word', 'day' => $r->spent_on?->toDateString(), 'currency' => Currency::canon($r->currency), 'paid' => (string) $r->amount, 'owed' => '0.000', 'why' => null];
     }
 
-    /** @return array<string, mixed> ما يقوله المستندُ الآن، لا يومَ رُبط */
-    private static function paper(?FinDocument $d, string $company): array
-    {
-        $out = ['day' => null, 'currency' => null, 'paid' => null, 'owed' => null];
-        if ($d === null) return ['state' => 'unseen', 'why' => 'مستندٌ لا يظهر لحسابك، فلا يدخل مبلغُه في المجموع.'] + $out;
-        $out['doc'] = ['label' => (string) $d->doc_no, 'url' => $d->trashed() ? null : route('m.show', ['fin', $d->id])];
-        $out['day'] = $d->date?->toDateString();
-        $why = SpendPaper::unfit($d, $company);
-        if ($why !== null) return ['state' => 'void', 'why' => $why . ' فلا يُحسب.'] + $out;
-        [$paid, $owed] = SpendPaper::parts($d);
-
-        return ['state' => $owed->isZero() ? 'paid' : ($paid->isZero() ? 'owed' : 'part'), 'why' => null, 'currency' => Currency::canon($d->currency), 'paid' => (string) $paid, 'owed' => (string) $owed] + $out;
-    }
-
     // ── الكتابة ──
 
     /** القفلُ على القضية قبل قراءة سطورها @template T @param callable(LegalCase): T $do @return T */
@@ -150,12 +135,12 @@ final class CaseCosts
     /** @return array<string, mixed> */
     private static function readPaper(User $by, LegalCase $c, string $id): array
     {
-        FinDocument::whereKey($id)->lockForUpdate()->value('id');   // لا تأخذه قضيتان معاً
+        FinDocument::whereKey($id)->lockForUpdate()->value('id');   // لا يأخذه اثنان معاً
         $d = SpendPaper::readable($by, [$id])[$id] ?? null;
         self::refuse($d === null, 'document', 'اختر المستندَ من القائمة.');
         assert($d !== null);
         self::refuse(($why = SpendPaper::unfit($d, (string) $c->company_id)) !== null, 'document', $why . ' فلا يُكتب كلفةً لهذه القضية.');
-        self::refuse(LegalCaseCost::where('live_key', $id)->exists(), 'document', 'هذا المستندُ مكتوبٌ كلفةً لقضيةٍ من قبل.');
+        self::refuse(($why = SpendPaper::taken($id)) !== null, 'document', (string) $why);
 
         return ['fin_document_id' => $id, 'live_key' => $id];
     }
@@ -163,14 +148,10 @@ final class CaseCosts
     /** @return array<string, mixed> */
     private static function readWord(string $amount, string $currency, string $day): array
     {
-        $amount = str_replace('٫', '.', Digits::latin($amount));
+        [$amount, $wrong] = SpendPaper::typed($amount, $currency);
         $wrong = array_filter([
             'currency' => Currency::known($currency) ? null : 'اختر العملة.',
-            'amount' => match (true) {
-                preg_match('/^\d{1,14}(\.\d{1,3})?$/D', $amount) !== 1 || BigDecimal::of($amount)->isZero() => 'اكتب المبلغَ رقماً أكبر من صفر بلا فواصل آلاف، مثل 2500.000.',
-                BigDecimal::of($amount)->strippedOfTrailingZeros()->getScale() > Currency::decimals($currency) => 'المبلغُ أدقُّ ممّا تقبله هذه العملة.',
-                default => null,
-            },
+            'amount' => $wrong,
             'spent_on' => match (true) {
                 ! Facts\FactShape::isDay($day) => 'اكتب يومَ الدفع.',
                 $day > today()->toDateString() => 'هذا اليومُ لم يأتِ بعد. ما لم يُدفع يُكتب مستنداً في «المحاسبة والفواتير» ويُربط هنا.',
@@ -189,7 +170,7 @@ final class CaseCosts
      */
     private static function twin(User $by, LegalCase $c, array $row, ?LegalCaseCost $but): ?string
     {
-        $new = isset($row['fin_document_id']) ? self::paper(SpendPaper::readable($by, [$row['fin_document_id']])[$row['fin_document_id']] ?? null, (string) $c->company_id)
+        $new = isset($row['fin_document_id']) ? SpendPaper::read(SpendPaper::readable($by, [$row['fin_document_id']])[$row['fin_document_id']] ?? null, (string) $c->company_id)
             : ['currency' => $row['currency'], 'paid' => $row['amount'], 'owed' => '0'];
         $total = BigDecimal::of((string) $new['paid'])->plus((string) $new['owed']);
         foreach (self::of($by, $c)['lines'] as $l) {
