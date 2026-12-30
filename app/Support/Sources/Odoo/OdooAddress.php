@@ -19,6 +19,8 @@ final class OdooAddress
     /** ما تقول به السحابةُ لخوادمها أسرارَها: لا يفتحه إذنٌ ولا مفتاحُ إعداد */
     private const CLOUD = ['169.254.0.0/16', '168.63.129.16/32', '100.100.100.200/32', '192.0.0.192/32', 'fe80::/10', 'fd00:ec2::/32', 'fd20:ce::254/128'];
 
+    private const NO_HANDSHAKE = 'لم يكتمل الاتصالُ المشفَّر بخادم أودو — تحقق من المنفذ ومن أن الخادم يعمل بـhttps';
+
     /**
      * الطريقُ إلى الوجهة لهذا الاتصال الآن.
      *
@@ -30,54 +32,83 @@ final class OdooAddress
         if ((string) config('hub.outbound', 'on') === 'off') return $gate;
 
         // إذنٌ لهذه الوجهة بعينها يحكم وحدَه، ولو فتح الحارسُ أوسعَ منه: ما تبدّل عمّا أُذن به يُرفض
-        if (($route = PrivateRoute::about($connectionId, $url)) !== null) return PrivateRoute::judge($route);
-        if (! $gate['ok'] || $gate['ip'] !== null) return $gate;
+        $route = PrivateRoute::about($connectionId, $url);
+        if ($route?->allowed_at !== null) return PrivateRoute::judge($route);
+        if (! $gate['ok']) {
+            if ($route !== null) return ['why' => PrivateRoute::WAITING] + $gate;
+
+            // خادمٌ داخل شبكةٍ خاصة: يُدلّ على إذنه الضيّق لا على المفتاح الذي يفتح كلَّ وجهة
+            return PrivateRoute::whyNotAsk($url) === null ? ['why' => PrivateRoute::MAY_ASK] + $gate : $gate;
+        }
+        if ($gate['ip'] !== null) return $gate;
 
         // `monitor.allow_private` مفتوح: الحارسُ أجاز بلا تحليل. ويبقى ما لا يفتحه شيء
         $ips = self::resolve((string) parse_url($url, PHP_URL_HOST));
         foreach ($ips as $ip) {
-            if (self::isOfACloud($ip)) return ['ok' => false, 'why' => $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن', 'ip' => null, 'verify' => true];
+            if (self::isOfACloud($ip)) return ['ok' => false, 'why' => self::cloud($ip), 'ip' => null, 'verify' => true];
         }
 
         return ['ip' => $ips[0] ?? null] + $gate;
     }
 
     /**
-     * لماذا لا يُحفظ هذا الرابطُ عنواناً لاتصال؟ null = يُحفظ. ويُسأل عند الإنشاء وعند تبدّل العنوان وحدَهما:
-     * القائمُ يبقى يعمل ويُنبَّه عليه في شاشته وفي مركز الأمن.
+     * لماذا لا يُحفظ هذا الرابطُ عنواناً لهذا الاتصال؟ null = يُحفظ.
      *
-     * @param  bool  $private  قال المالكُ إن الخادم داخل شبكةٍ خاصة: يُحفظ، ولا يُنادى حتى يأذن بوجهته
+     * يُسأل عند الإنشاء وعند تبدّل العنوان وحدَهما: القائمُ يبقى يعمل، ويُنبَّه عليه في شاشته وفي مركز الأمن.
+     *
+     * @param  string  $was  عنوانُه الآن، وفارغٌ للجديد
      */
+    public static function whyNotSave(string $connectionId, string $url, string $was = ''): ?string
+    {
+        if ($was !== '' && self::same($url, $was)) return null;
+
+        return PrivateRoute::about($connectionId, $url) !== null ? null : self::refusal($url);
+    }
+
+    /** @param  bool  $private  قال المالكُ إن الخادم داخل شبكةٍ خاصة: يُحفظ العنوان، ولا يُنادى حتى يأذن بوجهته */
     public static function refusal(string $url, bool $private = false): ?string
     {
         $p = parse_url(trim($url));
         if (! is_array($p) || ($p['host'] ?? '') === '') return 'رُفض الرابط: ليس رابطاً صالحاً';
-        if (isset($p['user']) || isset($p['pass'])) return 'رُفض الرابط: فيه اسمُ مستخدمٍ أو كلمةُ مرور. احذفهما منه — الرابطُ يظهر في الشاشات والسجلّ';
+        if (isset($p['user']) || isset($p['pass'])) return 'رُفض الرابط: فيه اسمُ مستخدمٍ أو كلمةُ مرور. احذفهما منه، فالرابطُ يظهر في الشاشات والسجلّ';
 
         $gate = hub_outbound_ok($url);
+        if ((string) config('hub.outbound', 'on') === 'off') return $gate['ok'] ? null : 'رُفض الرابط: ' . $gate['why'];
         $ips = self::resolve((string) $p['host']);
+        foreach ($ips as $ip) if (self::isOfACloud($ip)) return 'رُفض الرابط: ' . self::cloud($ip);
         $inside = $ips !== [] && array_filter($ips, PublicAddress::is(...)) === [];
-        if (! $gate['ok']) {
-            if ((string) config('hub.outbound', 'on') === 'off' || ! in_array(strtolower((string) ($p['scheme'] ?? '')), ['http', 'https'], true)) return 'رُفض الرابط: ' . $gate['why'];
-            $why = PrivateRoute::whyNotAsk($url);
-            if ($private || ! $inside) return $private && $why === null ? null : 'رُفض الرابط: ' . ($private ? $why : $gate['why']);
 
-            return 'رُفض الرابط: يؤدّي إلى عنوانٍ داخليٍّ أو محجوز (' . $ips[0] . ')'
-                . ($why === null ? '. إن كان خادمَك فعلّم «الخادم داخل شبكةٍ خاصة» ثم أذن بوجهته' : ' — ' . $why);
+        if (! $gate['ok']) {
+            $why = $inside ? PrivateRoute::whyNotAsk($url) : null;
+            if ($private && $inside && $why === null) return null;
+
+            return 'رُفض الرابط: ' . match (true) {
+                ! $inside => $gate['why'],
+                $why !== null => $why,
+                default => 'يؤدّي إلى عنوانٍ داخليٍّ أو محجوز (' . $ips[0] . '). إن كان خادمَك فعلّم «الخادم داخل شبكةٍ خاصة» ثم ائذن بوجهته',
+            };
         }
-        foreach ($ips as $ip) if (self::isOfACloud($ip)) return 'رُفض الرابط: ' . $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن';
-        if (strtolower((string) $p['scheme']) === 'http' && ! ($inside || $ips === [] && Odoo::clearKeyWarning($url) === null)) {
-            return 'رُفض الرابط: http:// بلا تشفير إلى خادمٍ على الإنترنت يُخرج المفتاحَ واسمَ المستخدم مكشوفَين. فعّل https على الخادم واكتب الرابطَ به';
+        if (strtolower((string) ($p['scheme'] ?? '')) === 'http' && ! $inside && ! ($ips === [] && Odoo::clearKeyWarning($url) === null)) {
+            return 'رُفض الرابط: http:// بلا تشفيرٍ إلى خادمٍ على الإنترنت يُخرج المفتاحَ واسمَ المستخدم مكشوفَين. فعّل https على الخادم واكتب الرابطَ به';
         }
 
         return null;
     }
 
-    /** العنوانان على خادمٍ واحد؟ (المخطَّطُ والمضيفُ والمنفذ): تبديلُ الاسم أو المفتاح وحدَهما لا يعيد فحصَ القائم */
+    /** يؤدّي إلى داخل شبكةٍ خاصة؟ لمن يسأل: أيلزمه إذن؟ */
+    public static function leadsInside(string $url): bool
+    {
+        $ips = self::resolve((string) parse_url(trim($url), PHP_URL_HOST));
+
+        return $ips !== [] && array_filter($ips, PublicAddress::is(...)) === [];
+    }
+
+    /** العنوانُ نفسُه؟ حالةُ الأحرف والشرطةُ الأخيرة والمنفذُ الضمنيّ ليست تبديلاً */
     public static function same(string $a, string $b): bool
     {
-        return rtrim(trim($a), '/') === rtrim(trim($b), '/') || self::origin($a) !== null && self::origin($a) === self::origin($b)
-            && rtrim((string) parse_url($a, PHP_URL_PATH), '/') === rtrim((string) parse_url($b, PHP_URL_PATH), '/') && parse_url($b, PHP_URL_USER) === parse_url($a, PHP_URL_USER);
+        $of = fn (string $u) => [self::origin($u), rtrim((string) parse_url(trim($u), PHP_URL_PATH), '/'), parse_url(trim($u), PHP_URL_USER)];
+
+        return rtrim(trim($a), '/') === rtrim(trim($b), '/') || self::origin($a) !== null && $of($a) === $of($b);
     }
 
     /** @return array{scheme: string, host: string, port: int}|null */
@@ -113,14 +144,22 @@ final class OdooAddress
         return false;
     }
 
+    public static function cloud(string $ip): string
+    {
+        return $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن';
+    }
+
     /** سببُ فشل الاتصال المشفَّر من رسالة cURL، أو null حين ليس هو. وعندها لم يُرسل المفتاح: المصافحةُ قبل الطلب */
     public static function whyTlsFailed(string $message): ?string
     {
         if (preg_match('/cURL error (\d+)/', $message, $m) !== 1) return null;
+        $refused = 'شهادةُ خادم أودو لم تُقبل: غيرُ موثوقةٍ، أو لاسمٍ آخر، أو انتهت. لم يُرسل المفتاح';
 
         return match ((int) $m[1]) {
-            51, 60, 77, 83, 90, 91 => 'شهادةُ خادم أودو لم تُقبل: غيرُ موثوقةٍ، أو لاسمٍ آخر، أو انتهت. لم يُرسل المفتاح',
-            35, 58, 59, 66, 80, 82 => 'لم يكتمل الاتصالُ المشفَّر بخادم أودو — تحقق من المنفذ ومن أن الخادم يعمل بـhttps',
+            51, 60, 77, 83, 90, 91 => $refused,
+            // سلطةٌ بالاسم نفسه ومفتاحٍ آخر يسقط توقيعُها في المصافحة، فيقول cURL ‏35 لا 60
+            35 => preg_match('/(rsa|ec|ecdsa|x509[a-z ]*) routines|certificate|signature/i', $message) === 1 ? $refused : self::NO_HANDSHAKE,
+            58, 59, 66, 80, 82 => self::NO_HANDSHAKE,
             default => null,
         };
     }

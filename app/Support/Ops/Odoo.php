@@ -394,9 +394,11 @@ class Odoo
         return $out;
     }
 
-    /** هوية المستخدم — مخبأة ١٠ دقائق لكل اتصال */
-    public function login(): int
+    /** هوية المستخدم — مخبأة ١٠ دقائق لكل اتصال. و`$fresh` لزرّ الاختبار: مفتاحٌ أُبطل قبل دقيقةٍ لا تستره هويّةٌ مخبأة */
+    public function login(bool $fresh = false): int
     {
+        if ($fresh) Cache::forget($this->cacheKey('uid'));
+
         return Cache::remember($this->cacheKey('uid'), 600, fn () => $this->watched(function () {
             if ($this->protocol() === self::JSON2) return $this->whoseKey();
             $uid = $this->rpc('common', 'authenticate', [$this->db, $this->user, $this->key, []]);

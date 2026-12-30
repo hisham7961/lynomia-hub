@@ -5,6 +5,7 @@ namespace App\Support\Sources\Odoo;
 use App\Models\OdooPrivateRoute;
 use App\Models\User;
 use App\Support\Security\PublicAddress;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 
 /**
@@ -32,6 +33,11 @@ final class PrivateRoute
         9100, 9200, 9300, 9443, 10000, 10250, 10255, 11211, 15672, 27017,
     ];
 
+    public const WAITING = 'الخادمُ داخل شبكةٍ خاصة، وينتظر إذنَ المالك لهذه الوجهة من شاشة خوادم أودو';
+
+    /** داخل شبكةٍ خاصة ولم يُسأل عنه بعد */
+    public const MAY_ASK = 'الخادمُ داخل شبكةٍ خاصة. يأذن المالكُ بوجهته لهذا الاتصال وحدَه من شاشة خوادم أودو: يعدّل الاتصالَ ويعلّم «الخادمُ داخل شبكةٍ خاصة»';
+
     private const CERTIFICATE = '/-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----/';
 
     private const MOST_CERTIFICATES = 5;
@@ -39,6 +45,12 @@ final class PrivateRoute
     public static function of(string $connectionId): ?OdooPrivateRoute
     {
         return hub_has_col('odoo_private_routes', 'connection_id') ? OdooPrivateRoute::query()->where('connection_id', $connectionId)->first() : null;
+    }
+
+    /** كلُّها للشاشة: معرّفُ الاتصال ⇒ طلبُه أو إذنُه @return Collection<string, OdooPrivateRoute> */
+    public static function all(): Collection
+    {
+        return hub_has_col('odoo_private_routes', 'connection_id') ? OdooPrivateRoute::query()->with('allower')->orderBy('id')->get()->toBase()->keyBy('connection_id') : new Collection();
     }
 
     /** طلبُ هذا الاتصال أو إذنُه **لهذا الرابط بعينه** (المخطَّط والمضيف والمنفذ) */
@@ -54,7 +66,7 @@ final class PrivateRoute
     public static function judge(OdooPrivateRoute $route): array
     {
         $no = fn (string $why) => ['ok' => false, 'why' => $why, 'ip' => null, 'verify' => true];
-        if ($route->allowed_at === null) return $no('الخادمُ داخل شبكةٍ خاصة، وينتظر إذنَ المالك لهذه الوجهة من شاشة خوادم أودو');
+        if ($route->allowed_at === null) return $no(self::WAITING);
 
         $ips = OdooAddress::resolve($route->host);
         if ($ips === []) return $no('تعذّر تحليل اسم المضيف: ' . $route->host);
@@ -125,6 +137,12 @@ final class PrivateRoute
         return null;
     }
 
+    /** يُسقط الإذنَ حين يتبدّل عنوانُ الاتصال: العودةُ إلى العنوان الأوّل لا تُحييه */
+    public static function dropUnless(string $connectionId, string $url): bool
+    {
+        return self::of($connectionId) !== null && self::about($connectionId, $url) === null && self::drop($connectionId);
+    }
+
     /** يُسقط الإذنَ أو الطلب. والطلبُ التالي يُرفض */
     public static function drop(string $connectionId): bool
     {
@@ -136,7 +154,7 @@ final class PrivateRoute
     {
         $plain = PublicAddress::plain($ip);
         if ($plain === null) return 'ليس عنواناً';
-        if (OdooAddress::isOfACloud($plain)) return $plain . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن';
+        if (OdooAddress::isOfACloud($plain)) return OdooAddress::cloud($plain);
         if (PublicAddress::isWithin($plain, '127.0.0.0/8') || $plain === '::1' || in_array($plain, self::thisServer(), true)) return $plain . ' عنوانُ هذا الخادم نفسِه، ولا يُفتح بأيِّ إذن';
         if (array_filter(self::OWN_NETWORKS, fn (string $range) => PublicAddress::isWithin($plain, $range)) === []) return $plain . ' ليس عنوانَ شبكةٍ خاصة (' . (PublicAddress::whyNot($plain) ?? 'عامّ') . ')';
 
@@ -177,7 +195,7 @@ final class PrivateRoute
         $blocks = array_map(fn (string $b) => str_replace("\r", '', $b), $found[0]);
         $read = array_map(fn (string $b) => @openssl_x509_parse($b), $blocks);
         if ($blocks === [] || count($blocks) > self::MOST_CERTIFICATES || in_array(false, $read, true)) return [null, 'لم تُقرأ الشهادة — الصقها كاملةً بصيغة PEM'];
-        foreach ($read as $one) if ((int) $one['validTo_time_t'] < time()) return [null, 'الشهادةُ انتهت في ' . date('Y-m-d', (int) $one['validTo_time_t'])];
+        foreach ($read as $one) if ((int) $one['validTo_time_t'] < now()->getTimestamp()) return [null, 'الشهادةُ انتهت في ' . date('Y-m-d', (int) $one['validTo_time_t'])];
 
         $whole = implode("\n", $blocks) . "\n";
         $authorities = count(array_filter($read, fn (array $one) => str_contains((string) ($one['extensions']['basicConstraints'] ?? ''), 'CA:TRUE')));

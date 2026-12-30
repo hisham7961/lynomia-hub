@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * إذنُ المالك لاتصال أودو واحدٍ أن يبلغ وجهةً واحدةً داخل شبكةٍ خاصة: مضيفٌ ومنفذٌ والعناوينُ التي أدّى إليها
@@ -32,6 +33,12 @@ class OdooPrivateRoute extends Model
     protected $guarded = ['id'];
 
     protected $casts = ['port' => 'integer', 'allowed_at' => 'datetime'];
+
+    /** @return BelongsTo<User, $this> */
+    public function allower(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'allowed_by');
+    }
 
     /** @return list<string> */
     public function addressList(): array
