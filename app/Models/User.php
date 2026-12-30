@@ -76,6 +76,8 @@ class User extends Authenticatable
             if ($u->wasRecentlyCreated ? filled($u->getAttributes()['password'] ?? null) : $u->wasChanged('password')) {
                 \App\Support\Security\PasswordHistory::record($u);
             }
+            // وتفضيلاتُ الإشعار محفوظةٌ في الطلب: ما كُتب منها الآن هو ما يُقرأ بعده
+            if ($u->wasChanged(['prefs', 'notify_prefs'])) \App\Support\Collaboration\NotificationChannels::forget();
         });
     }
 

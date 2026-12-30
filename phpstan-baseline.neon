@@ -1208,12 +1208,6 @@ parameters:
 			path: app/Support/Mobile/MobileSessionService.php
 
 		-
-			message: '#^Using nullsafe property access on non\-nullable type mixed\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: app/Support/Ops/AlertEngine.php
-
-		-
 			message: '#^Method App\\Support\\Platform\\InformationArchitecture\:\:visibleDomains\(\) has invalid return type App\\Support\\Platform\\icon\.$#'
 			identifier: class.notFound
 			count: 1

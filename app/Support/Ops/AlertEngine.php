@@ -7,6 +7,9 @@ use App\Models\HubNotification;
 use App\Models\IpRule;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Support\Collaboration\NotificationChannels;
+use App\Support\Collaboration\NotificationUrgency;
+use App\Support\Collaboration\QuietHours;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -128,36 +131,7 @@ class AlertEngine
             $md = hub_mod($rule->mod);
             if (! $md) continue;
 
-            // الحقل: مفتاح من تعريف الوحدة أو اسم عمود مباشر
-            $fdef = collect($md['fields'])->firstWhere('key', $rule->field);
-            $col = $fdef['col']
-                ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], (string) $rule->field) ? $rule->field : null);
-            if (! $col) { $this->line("تخطٍ: {$rule->name} — حقل غير معروف"); continue; }
-            // نوعُ الحقل يحسم دلالة «فارغ»: على العدديّ والتاريخيّ = NULL وحده،
-            // فمقارنةُ '' على عمودٍ رقميّ تُطابق الصفرَ على MySQL (يحوّل '' إلى 0)
-            // ولا شيء على SQLite — انقسامٌ صامت. نظيرُ ModuleController:147.
-            $ftype = $fdef['type'] ?? null;
-
-            $q = DB::table($md['table'])->whereNull('deleted_at');
-            $v = (string) $rule->val;
-            // مقارنة عمود بعمود: القيمة اسم حقلٍ من الوحدة نفسها (قائمة بيضاء من سجلها)
-            // — بها يحيا «حد إعادة الطلب» لكل صنف و«حد التنبيه» لكل صندوق
-            $vcol = fn () => collect($md['fields'])->firstWhere('key', $v)['col']
-                ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], $v) ? $v : null);
-            match ($rule->op) {
-                'أكبر من'               => $q->where($col, '>', (float) $v),
-                'أصغر من'               => $q->where($col, '<', (float) $v),
-                'أكبر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '>', $c2) : $q->whereRaw('1=0'),
-                'أصغر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '<', $c2) : $q->whereRaw('1=0'),
-                'يساوي'                 => $q->where($col, $v),
-                'يحتوي'                 => $q->where($col, 'LIKE', "%{$v}%"),
-                'فارغ'                  => in_array($ftype, ['num', 'big', 'date', 'dt'], true)
-                                            ? $q->whereNull($col)
-                                            : $q->where(fn ($w) => $w->whereNull($col)->orWhere($col, '')),
-                'أيام متبقية أقل من'    => $q->whereNotNull($col)->whereDate($col, '<=', today()->addDays((int) $v)),
-                'أيام مضت أكثر من'      => $q->whereNotNull($col)->whereDate($col, '<=', today()->subDays((int) $v)),
-                default                 => $q->whereRaw('1=0'),
-            };
+            if (($q = $this->matching($rule, $md)) === null) continue;
 
             $disp = hub_display_col($rule->mod);
             $every = max(1, (int) ($rule->every ?: 7));
@@ -268,17 +242,19 @@ class AlertEngine
                 $hits++;
                 if ($escalated) $esc++;
 
+                $bell = [];
                 foreach ($canSee as $ru) {
                     if ($this->dry) continue;
-                    HubNotification::create([
+                    $bell[$ru->id] = HubNotification::create([
                         'user_id'   => $ru->id,
                         'kind'      => 'rule:' . $rule->id,
                         'text'      => Str::limit($text, 590),
                         'module'    => $rule->mod,
                         'record_id' => $row->id,
                         'read'      => false,
+                        'severity'  => $rule->severity ?? null,
                         'created_at'=> now(),
-                    ]);
+                    ])->id;
                 }
 
                 // القناة المعتادة، ويفرضها التصعيد جميعاً — المشكلة المزمنة لا
@@ -286,9 +262,15 @@ class AlertEngine
                 $chan = (string) $rule->chan;
                 foreach (['تلجرام' => 'tg', 'بريد' => 'mail'] as $word => $ch) {
                     if ($escalated || str_contains($chan, $word) || str_contains($chan, 'الكل')) {
+                        // أوّلُ من يراه ولم يُطفئ هذه القناةَ عن القواعد في تفضيلاته، والحرجُ لا يُطفأ
+                        $urgent = NotificationUrgency::is('rule', $rule->severity ?? null);
+                        $ru = $canSee->first(fn ($x) => $urgent || NotificationChannels::wants($x, 'rule', $ch));
+                        if ($ru === null) continue;
                         $outbox++;
                         if (! $this->dry) OutboxMessage::create([
-                            'user_id'    => $canSee->first()?->id,
+                            'user_id'    => $ru->id,
+                            'notification_id' => $bell[$ru->id] ?? null,
+                            'urgent'     => $urgent,
                             'kind'       => 'rule:' . $rule->id,
                             'channel'    => $ch,
                             'target'     => null,               // يملؤها عامل التسليم (n8n)
@@ -302,6 +284,55 @@ class AlertEngine
         }
 
         return ['hits' => $hits, 'rules' => $rulesRun, 'outbox' => $outbox, 'esc' => $esc];
+    }
+
+    /** أما زال شرطُ قاعدةٍ حقليّةٍ قائماً على هذا السجل؟ */
+    public function stillTrue(AlertRule $rule, string $recordId): bool
+    {
+        $md = hub_mod((string) $rule->mod);
+
+        return $md !== null && $this->matching($rule, $md)?->where('id', $recordId)->exists() === true;
+    }
+
+    /** ما تطابقه قاعدةٌ حقليّةٌ الآن، أو null إن كان حقلُها غيرَ معروف */
+    protected function matching(AlertRule $rule, array $md): ?\Illuminate\Database\Query\Builder
+    {
+        // الحقل: مفتاح من تعريف الوحدة أو اسم عمود مباشر
+        $fdef = collect($md['fields'])->firstWhere('key', $rule->field);
+        $col = $fdef['col']
+            ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], (string) $rule->field) ? $rule->field : null);
+        if (! $col) {
+            $this->line("تخطٍ: {$rule->name} — حقل غير معروف");
+
+            return null;
+        }
+        // نوعُ الحقل يحسم دلالة «فارغ»: على العدديّ والتاريخيّ = NULL وحده،
+        // فمقارنةُ '' على عمودٍ رقميّ تُطابق الصفرَ على MySQL (يحوّل '' إلى 0)
+        // ولا شيء على SQLite — انقسامٌ صامت. نظيرُ ModuleController:147.
+        $ftype = $fdef['type'] ?? null;
+
+        $q = DB::table($md['table'])->whereNull('deleted_at');
+        $v = (string) $rule->val;
+        // مقارنة عمود بعمود: القيمة اسم حقلٍ من الوحدة نفسها (قائمة بيضاء من سجلها)
+        // — بها يحيا «حد إعادة الطلب» لكل صنف و«حد التنبيه» لكل صندوق
+        $vcol = fn () => collect($md['fields'])->firstWhere('key', $v)['col']
+            ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], $v) ? $v : null);
+        match ($rule->op) {
+            'أكبر من'               => $q->where($col, '>', (float) $v),
+            'أصغر من'               => $q->where($col, '<', (float) $v),
+            'أكبر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '>', $c2) : $q->whereRaw('1=0'),
+            'أصغر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '<', $c2) : $q->whereRaw('1=0'),
+            'يساوي'                 => $q->where($col, $v),
+            'يحتوي'                 => $q->where($col, 'LIKE', "%{$v}%"),
+            'فارغ'                  => in_array($ftype, ['num', 'big', 'date', 'dt'], true)
+                                        ? $q->whereNull($col)
+                                        : $q->where(fn ($w) => $w->whereNull($col)->orWhere($col, '')),
+            'أيام متبقية أقل من'    => $q->whereNotNull($col)->whereDate($col, '<=', today()->addDays((int) $v)),
+            'أيام مضت أكثر من'      => $q->whereNotNull($col)->whereDate($col, '<=', today()->subDays((int) $v)),
+            default                 => $q->whereRaw('1=0'),
+        };
+
+        return $q;
     }
 
     /** المستلمون كنماذج مستخدمين: المحدد في القاعدة، وإلا المالكون + حاملو monitor */
@@ -628,7 +659,8 @@ class AlertEngine
         if (! $isNew && ! $reopened && $row->notified_at
             && Carbon::parse($row->notified_at)->gt($now->copy()->subMinutes($cool))) return;
 
-        $this->notifyRule($rule, trim(($rule->msg ?: $rule->name) . ' — ' . $title), $out);
+        $this->notifyRule($rule, trim(($rule->msg ?: $rule->name) . ' — ' . $title), $out, severity: $sev,
+            alert: (int) DB::table('alert_instances')->where('dedup_key', $key)->value('id'));
         DB::table('alert_instances')->where('dedup_key', $key)->update(['notified_at' => $now]);
 
         // حادثةٌ آليّة عند أول إطلاق النوبة (auto_incident) — تمرّ بالناقل فتعمل
@@ -659,9 +691,12 @@ class AlertEngine
             DB::table('alert_instances')->where('id', $row->id)
                 ->update(['status' => 'resolved', 'resolved_at' => now(), 'updated_at' => now()]);
             $out['resolved']++;
+            // تنبيهٌ ما زال مؤجَّلاً إلى نهاية الهدوء لا يُدفع تعافيه: لم يبلغ صاحبَه خبرُه أصلاً
+            $unsent = QuietHours::until() !== null && OutboxMessage::query()->where('state', 'queued')
+                ->whereIn('notification_id', DB::table('notifications_hub')->where('alert_id', $row->id)->select('id'))->exists();
             $this->notifyRule($rule,
                 '✅ تعافت: زال شرطُ «' . mb_substr((string) $row->title, 0, 120) . '» في التقييم التالي',
-                $out, channels: false);
+                $out, channels: false, alert: $unsent ? (int) $row->id : null);
             if ($row->incident_id) {
                 $this->appendIncidentNote((string) $row->incident_id,
                     'تعافت الخدمة — زال شرطُ التنبيه: ' . mb_substr((string) $row->title, 0, 180));
@@ -798,22 +833,26 @@ class AlertEngine
     }
 
     /** إشعارُ مستلمي القاعدة (الجرسُ دائماً، والقنواتُ الخارجية بحسب chan) */
-    protected function notifyRule(AlertRule $rule, string $text, array &$out, bool $channels = true): void
+    protected function notifyRule(AlertRule $rule, string $text, array &$out, bool $channels = true, ?string $severity = null, ?int $alert = null): void
     {
         $to = $this->recipientUsers($rule->to_id);
         if (filled($rule->mod)) {
             $to = $to->filter(fn ($ru) => $ru->role?->is_owner || hub_can($ru, $rule->mod, 'v'))->values();
         }
+        $bell = [];
         foreach ($to as $ru) {
-            hub_notify($ru->id, 'rule:' . $rule->id, $text, $rule->mod ?: null);
+            $bell[$ru->id] = hub_notify($ru->id, 'rule:' . $rule->id, $text, $rule->mod ?: null, null, ['severity' => $severity, 'alert_id' => $alert])?->id;
             $out['notifs']++;
         }
         if (! $channels || $to->isEmpty()) return;
         $chan = (string) $rule->chan;
+        $urgent = NotificationUrgency::is('rule', $severity);
         foreach (['تلجرام' => 'tg', 'بريد' => 'mail'] as $word => $ch) {
             if (str_contains($chan, $word) || str_contains($chan, 'الكل')) {
-                OutboxMessage::create([
-                    'user_id' => $to->first()?->id, 'kind' => 'rule:' . $rule->id, 'channel' => $ch,
+                $ru = $to->first(fn ($x) => $urgent || NotificationChannels::wants($x, 'rule', $ch));
+                if ($ru !== null) OutboxMessage::create([
+                    'user_id' => $ru->id, 'kind' => 'rule:' . $rule->id, 'channel' => $ch,
+                    'notification_id' => $bell[$ru->id] ?? null, 'urgent' => $urgent,
                     'target' => null, 'text' => Str::limit($text, 790), 'state' => 'queued', 'created_at' => now(),
                 ]);
             }

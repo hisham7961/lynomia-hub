@@ -114,6 +114,7 @@ use Illuminate\Support\Facades\Route;
     Route::post('admin/integrations/messaging/retry', [\App\Http\Controllers\Web\MessagingController::class, 'retry'])->name('integrations.messaging.retry');
     Route::post('admin/integrations/messaging/mail', [\App\Http\Controllers\Web\MessagingController::class, 'mail'])->name('integrations.messaging.mail');
     Route::post('admin/integrations/messaging/telegram', [\App\Http\Controllers\Web\MessagingController::class, 'telegram'])->name('integrations.messaging.telegram');
+    Route::post('admin/integrations/messaging/quiet', [\App\Http\Controllers\Web\MessagingController::class, 'quiet'])->name('integrations.messaging.quiet');
     // خوادم أودو المتعددة — الاتصال الافتراضي يبقى في الإعدادات، وهنا الإضافيون
     Route::get('admin/integrations/odoo', [\App\Http\Controllers\Web\OdooConnectionController::class, 'index'])->name('integrations.odoo');
     Route::post('admin/integrations/odoo', [\App\Http\Controllers\Web\OdooConnectionController::class, 'store'])->name('integrations.odoo.store');

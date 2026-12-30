@@ -38,6 +38,8 @@ class AppServiceProvider extends ServiceProvider
 
         // منحُ الشركات المؤرَّخة: تُقرأ مرّةً في الطلب، وتُنسى مع كلِّ طلبٍ وكلِّ عملٍ في الطابور
         $this->app->scoped(\App\Support\Access\CompanyGrants::class);
+        // وتفضيلاتُ من تصلهم الإشعارات كذلك
+        $this->app->scoped(\App\Support\Collaboration\NotificationChannels::class);
 
         // حداثةُ مرآة المصادر للمؤشّرات
         $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\MirrorSourceFreshness::class);

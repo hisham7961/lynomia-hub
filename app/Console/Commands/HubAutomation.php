@@ -774,7 +774,7 @@ class HubAutomation extends Command
             // معلَنة — audit.retention_days للأبد افتراضاً، ولا كودَ تقليمٍ لها عمداً · ق٦.)
             // المدَدُ من الإعدادات لا من الشيفرة.
             if (\Illuminate\Support\Facades\Schema::hasTable('outbox')) {
-                $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed'])
+                $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed', 'skipped'])
                     ->where('created_at', '<', now()->subDays(max(30, (int) setting('retention.outbox_days', 180))))->delete();
             }
             $n += $per['flow_runs'] = \App\Support\Platform\FlowMonitor::prune((int) setting('retention.flow_runs_days', 90));

@@ -3389,7 +3389,7 @@ if (! function_exists('hub_notify')) {
      * الكتم مفروض في طبقة الموديل فلا يُعاد هنا.
      */
     function hub_notify($userId, string $kind, string $text,
-                        ?string $module = null, ?string $recordId = null)
+                        ?string $module = null, ?string $recordId = null, array $more = [])
     {
         if (! $userId) return null;
 
@@ -3401,7 +3401,7 @@ if (! function_exists('hub_notify')) {
             'record_id' => $recordId,
             'read'      => false,
             'created_at' => now(),
-        ]);
+        ] + $more);
     }
 }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Approval;
+use App\Support\Collaboration\NotificationChannels;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\Approvals\ApprovalChanges;
@@ -323,7 +324,7 @@ class MobileWorkController extends V1Controller
         }
 
         return $this->ok([
-            'notify' => ['mute' => array_values($muted), 'muteable' => $muteable],
+            'notify' => ['mute' => array_values($muted), 'muteable' => $muteable] + NotificationChannels::sheet($u),
             'pins'   => [
                 'pinned'  => array_values(array_filter($targets, fn ($e) => $e['pinned'])),
                 'targets' => $targets,
@@ -341,9 +342,13 @@ class MobileWorkController extends V1Controller
     public function prefsUpdate(Request $r)
     {
         $this->tagMobile($r);
-        $applied = \App\Support\Platform\PrefService::setMute(auth()->user(), (array) $r->input('mute', []));
+        $u = auth()->user();
+        // قناةُ كلِّ نوع: النوعُ المذكورُ وحدَه يتغيّر. وجسمٌ فيه `channels` بلا `mute` لا يمسّ الكتم
+        if ($r->has('channels')) \App\Support\Platform\PrefService::setChannels($u, (array) $r->input('channels', []));
+        $applied = $r->has('channels') && ! $r->has('mute') ? \App\Support\Platform\PrefService::mute($u)
+            : \App\Support\Platform\PrefService::setMute($u, (array) $r->input('mute', []));
 
-        return $this->ok(['notify' => ['mute' => $applied]]);
+        return $this->ok(['notify' => ['mute' => $applied] + NotificationChannels::sheet($u)]);
     }
 
     /**

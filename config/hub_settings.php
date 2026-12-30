@@ -2109,6 +2109,10 @@ return [
             'owner_route' => 'integrations.n8n',
             'sensitive'   => true,
         ],
+        'notify.quiet' => [
+            'why'         => 'ساعاتُ الهدوء {on, from, to} بتوقيت المنشأة: الدفعُ إلى الجوال وتلجرام والبريد ينتظر نهايتَها، والجرسُ والحرجُ لا ينتظران (QuietHours · NotificationUrgency). مطفأةٌ حتى تُشغَّل من مركز المراسلة.',
+            'owner_route' => 'integrations.messaging',
+        ],
         'notify.tg_token' => [
             'why'         => 'توكن بوت تلجرام — تديره شاشة مركز التكامل ← المراسلة (بجوار زرّ الاختبار) لا الإعدادات العامة. يُخزَّن مشفَّراً (enc:).',
             'owner_route' => 'integrations.messaging',

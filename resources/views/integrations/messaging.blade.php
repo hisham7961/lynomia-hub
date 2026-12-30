@@ -19,6 +19,7 @@
         'mail' => ['البريد الإلكتروني', $mailReal ? 't-ok' : 't-bad', $mailReal ? 'يرسل فعلاً' : 'وضع السجل!'],
         'app' => ['داخل التطبيق', 't-ok', 'أصيل'],
     ];
+    if (isset($grid['push'])) $lanes['push'] = ['دفعٌ أُجّل للجوال', 't-g', 'بعد الهدوء'];
     foreach ($grid as $ch => $_) { $lanes[$ch] ??= [$ch, 't-g', 'في الطابور']; }
 @endphp
 <section class="tc-lanes">
@@ -54,10 +55,13 @@
                 @if ($ch === 'app' && ! $st)
                     <li><b>{{ number_format($inappCount) }}</b>كل الإشعارات</li><li class="t-ok"><b>{{ number_format($inappWeek) }}</b>آخر ٧ أيام</li>
                 @elseif ($st)
-                    <li class="{{ ($st['queued'] ?? 0) ? 't-wn' : '' }}"><b>{{ $st['queued'] ?? 0 }}</b>بالانتظار</li>
+                    @php $q = $queue[$ch] ?? ['due' => 0, 'held' => 0]; @endphp
+                    <li class="{{ $q['due'] ? 't-wn' : '' }}"><b>{{ $q['due'] }}</b>بالانتظار</li>
+                    @if ($q['held'])<li><b>{{ $q['held'] }}</b>مؤجَّلة للهدوء</li>@endif
                     <li><b>{{ $st['sending'] ?? 0 }}</b>قيد الإرسال</li>
                     <li class="t-ok"><b>{{ $st['sent'] ?? 0 }}</b>أُرسلت</li>
                     <li class="{{ ($st['failed'] ?? 0) ? 't-bad' : '' }}"><b>{{ $st['failed'] ?? 0 }}</b>فاشلة</li>
+                    @if ($st['skipped'] ?? 0)<li><b>{{ $st['skipped'] }}</b>زال سببُها</li>@endif
                 @else
                     <li class="nil">لم تُصفَّ رسالة بعد</li>
                 @endif
@@ -131,6 +135,23 @@
 </section>
 
 </div>
+
+{{-- ═ ساعات الهدوء ═ --}}
+<section class="tc-form" id="quiet">
+    <h3>ساعات الهدوء <small>{{ $quietUntil ? 'نحن فيها حتى ' . $quietUntil->format('H:i') : ($quiet['on'] ? 'مفعّلة' : 'مطفأة') }}</small></h3>
+    <p class="sub">ينتظر الدفعُ إلى الجوال وتلجرام والبريد نهايتَها، ثم يُرسل ما بقي سببُه. والجرسُ داخل النظام لا ينتظر، ولا الأعطالُ الحرجة والأمنُ وموافقةٌ تنتهي اليوم، ولا رسائلُ التوقيع ورموزُ الدخول.</p>
+    <form method="POST" action="{{ route('integrations.messaging.quiet') }}">
+        @csrf
+        <label class="chk"><input type="checkbox" name="on" value="1" @checked(old('from') !== null ? old('on') : $quiet['on'])> أوقف ما ليس حرجاً في هذه الساعات</label>
+        @foreach (['from' => 'من الساعة', 'to' => 'إلى الساعة'] as $qk => $ql)
+            <label>{{ $ql }} <span class="sub">(بتوقيت المنشأة)</span>
+                <select class="inp" name="{{ $qk }}">
+                    @for ($h = 0; $h < 24; $h++)<option value="{{ $h }}" @selected((int) old($qk, $quiet[$qk]) === $h)>{{ sprintf('%02d:00', $h) }}</option>@endfor
+                </select>@error($qk)<span class="ferr">{{ $message }}</span>@enderror</label>
+        @endforeach
+        <button class="btn p">احفظ ساعاتِ الهدوء</button>
+    </form>
+</section>
 
 {{-- ═ من يكتب ماذا + سلسلة الوجهات ═ --}}
 <section class="tc-plain">

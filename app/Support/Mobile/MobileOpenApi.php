@@ -411,9 +411,10 @@ class MobileOpenApi
                 'ok' => $env($obj(['deleted' => $int])), 'errors' => ['403']],
             'mobile.prefs.index' => ['tag' => 'prefs', 'summary' => 'تفضيلاتُ الإشعار (خريطةُ الكتم) + المثبّتات — هويّتي وحدي',
                 'ok' => $env($ref('Prefs')), 'errors' => []],
-            'mobile.prefs.update' => ['tag' => 'prefs', 'summary' => 'حفظُ خريطةِ الكتم (استبدالٌ كامل)',
-                'body' => $obj(['mute' => ['type' => 'array', 'items' => $str]]), 'bodyRequired' => false,
-                'ok' => $env($obj(['notify' => $obj(['mute' => ['type' => 'array', 'items' => $str]])])), 'errors' => []],
+            'mobile.prefs.update' => ['tag' => 'prefs', 'summary' => 'حفظُ خريطةِ الكتم (استبدالٌ كامل)، وقناةِ كلِّ نوع (النوعُ المذكورُ وحدَه يتغيّر)',
+                'body' => $obj(['mute' => ['type' => 'array', 'items' => $str],
+                    'channels' => ['type' => 'object', 'description' => 'نوعٌ ← قنواتُه: {"approval":["push","tg"]}. وإن أُرسلت بلا `mute` لم يُمسّ الكتم', 'additionalProperties' => ['type' => 'array', 'items' => $str]]]), 'bodyRequired' => false,
+                'ok' => $env($obj(['notify' => $obj(['mute' => ['type' => 'array', 'items' => $str]] + self::channelProps($str))])), 'errors' => []],
             'mobile.prefs.pin' => ['tag' => 'prefs', 'summary' => 'تثبيت/فكُّ وجهةٍ في «مثبّتاتي» — Idempotency اختياريّ',
                 'params' => ['Idempotency-Key'], 'body' => $obj(['token' => $str], ['token']),
                 'ok' => $env($obj(['token' => $str, 'pinned' => $bool, 'pins' => ['type' => 'array', 'items' => $str], 'message' => $str])),
@@ -729,7 +730,7 @@ class MobileOpenApi
                 'notify' => ['type' => 'object', 'properties' => [
                     'mute' => ['type' => 'array', 'items' => $s],
                     'muteable' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['key' => $s, 'label' => $s, 'muted' => $b]]],
-                ]],
+                ] + self::channelProps($s)],
                 'pins' => ['type' => 'object', 'additionalProperties' => true],
             ]],
             'Notification' => ['type' => 'object', 'properties' => [
@@ -969,6 +970,16 @@ class MobileOpenApi
                 'GET approvals (target للسجل الهدف)',
             ],
         ];
+    }
+
+    /** قناةُ كلِّ نوعٍ من الإشعارات: `locked` لا يُطفأ، و`closed` سببُ قناةٍ لا تعمل لصاحبها @param array<string, mixed> $s @return array<string, mixed> */
+    private static function channelProps(array $s): array
+    {
+        $list = ['type' => 'array', 'items' => $s];
+        $each = fn (array $more) => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['key' => $s, 'label' => $s] + $more]];
+
+        return ['channels' => $each(['closed' => ['type' => 'string', 'nullable' => true]]), 'types' => $each(['on' => $list, 'locked' => $list]),
+            'quiet' => ['type' => 'object', 'description' => 'ساعاتُ الهدوء بتوقيت المنشأة (للعرض)', 'properties' => ['on' => ['type' => 'boolean'], 'from' => ['type' => 'integer'], 'to' => ['type' => 'integer']]]];
     }
 
     /**

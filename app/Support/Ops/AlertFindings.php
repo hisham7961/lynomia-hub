@@ -97,7 +97,7 @@ final class AlertFindings
             }
 
             $new = $status === 'acknowledged' ? []   // الإقرارُ يُسكت الجرس والعدّادُ يستمرّ
-                : self::tell((array) ($finding['recipients'] ?? []), $told, $row);
+                : self::tell((array) ($finding['recipients'] ?? []), $told, $row + ['id' => (int) $cur->id]);
             if ($new) $upd['notified_at'] = $now;
             $upd['notified_to'] = json_encode([...$told, ...$new]);
             DB::table('alert_instances')->where('id', $cur->id)->update($upd);
@@ -206,7 +206,7 @@ final class AlertFindings
             HubNotification::create([
                 'user_id' => $u->id, 'kind' => 'alert', 'module' => $row['module'], 'record_id' => $row['record_id'],
                 'text' => '🔔 ' . $row['title'] . ($row['body'] === null ? '' : ' — ' . $row['body']),
-                'read' => false, 'created_at' => now(),
+                'read' => false, 'created_at' => now(), 'severity' => $row['severity'], 'alert_id' => $row['id'],
             ] + (hub_has_col('notifications_hub', 'link') ? ['link' => $row['link']] : []));
             $out[] = (string) $u->id;
         }
