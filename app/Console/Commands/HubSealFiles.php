@@ -12,6 +12,9 @@ class HubSealFiles extends Command
 {
     protected $signature = 'hub:seal-files {--write : يختم ما لم يُختم} {--open : يفتح ما خُتم، لمن أطفأ الختم}';
 
+    /** كم ملفّاً يُسمّى مما بقي */
+    private const NAMED = 20;
+
     protected $description = 'ختم المستندات المحفوظة قبل تشغيل الختم. بلا خيار يعدّ ولا يغيّر';
 
     public function handle(): int
@@ -29,31 +32,47 @@ class HubSealFiles extends Command
 
     private function walk(bool $write, bool $open): int
     {
-        $n = [Resealing::PLAIN => 0, Resealing::SEALED => 0, Resealing::OLDER => 0, Resealing::BROKEN => 0];
-        [$done, $kept] = [0, 0];
-        foreach (Resealing::files() as $path) {
+        $n = array_fill_keys([Resealing::PLAIN, Resealing::SEALED, Resealing::OLDER, Resealing::BROKEN, Resealing::UNREAD], 0);
+        [$done, $stay, $kept, $broken, $unread] = [0, 0, [], [], []];
+        foreach (Resealing::files() as $name => $path) {
             $is = Resealing::standing($path);
+            if ($is === Resealing::BROKEN) $broken[] = $name;
+            if ($is === Resealing::UNREAD) $unread[] = $name;
             if ($write ? $is === Resealing::PLAIN : $open && in_array($is, [Resealing::SEALED, Resealing::OLDER], true)) {
-                if ($write ? Resealing::seal($path) : Resealing::open($path)) {
+                if ($open && Resealing::mustStaySealed($path)) {
+                    $stay++;
+                } elseif ($write ? Resealing::seal($path) : Resealing::open($path)) {
                     $done++;
                     $is = $write ? Resealing::SEALED : Resealing::PLAIN;
                 } else {
-                    $kept++;
+                    $kept[] = $name;
                 }
             }
             $n[$is]++;
         }
-        Sealing::remember($n[Resealing::PLAIN], $n[Resealing::BROKEN]);
+        $public = Resealing::inPublicFolder();
+        Sealing::remember(['plain' => $n[Resealing::PLAIN], 'broken' => $n[Resealing::BROKEN], 'unread' => $n[Resealing::UNREAD], 'public' => $public]);
 
-        if ($done > 0) hub_audit($write ? Sealing::AUDIT_SEALED : Sealing::AUDIT_OPENED, null, null, Counted::of($done, 'file'), ['after' => ['done' => $done, 'left' => $kept]]);
+        if ($done > 0) hub_audit($write ? Sealing::AUDIT_SEALED : Sealing::AUDIT_OPENED, null, null, Counted::of($done, 'file'), ['after' => ['done' => $done, 'left' => count($kept) + count($unread)]]);
         if ($write || $open) $this->line(($write ? 'خُتم الآن: ' : 'فُتح الآن: ') . $done . '.');
         $this->line('مختوم: ' . ($n[Resealing::SEALED] + $n[Resealing::OLDER]) . '. بلا ختم: ' . $n[Resealing::PLAIN] . '.');
         if ($n[Resealing::OLDER] > 0) $this->warn('بمفتاح سابق: ' . $n[Resealing::OLDER] . '. شغّل hub:rekey --write قبل نزعه.');
-        if ($n[Resealing::BROKEN] > 0) $this->error('لا يفتحها مفتاح على هذا الخادم، أو تغيّرت على القرص: ' . $n[Resealing::BROKEN] . '. تبقى كما هي.');
-        if ($kept > 0) $this->error('بقي كما هو: ' . $kept . '. تغيّر أثناء ذلك، أو لا مكان على القرص، أو يملكه مستخدم آخر: شغّل الأمر بمستخدم خادم الويب.');
+        if ($stay > 0) $this->warn('بقي مختوماً: ' . $stay . '. أول ما فيه يشبه علامة الختم، فلا يُحفظ إلا مختوماً.');
+        if ($public > 0) $this->warn('مستندات قديمة في المجلد العام، بلا ختم: ' . $public . '. شغّل hub:privatize-files أولاً ثم أعد هذا.');
+        if ($broken !== []) $this->told('لا يفتحها مفتاح على هذا الخادم، أو تغيّرت على القرص: ' . count($broken) . '. تبقى كما هي.', $broken);
+        if ($unread !== [] && ! $write && ! $open) $this->told('لا يقرؤها مستخدم هذا الأمر: ' . count($unread) . '. شغّله بمستخدم خادم الويب.', $unread);
+        if (($write || $open) && $kept = [...$unread, ...$kept]) $this->told('بقي كما هو: ' . count($kept) . '. تغيّر أثناء ذلك، أو لا مكان على القرص، أو يملكه مستخدم آخر: شغّل الأمر بمستخدم خادم الويب.', $kept);
 
         // وبلا كتابةٍ يُعدّ ما ينتظر الختمَ باقياً
-        return $kept + $n[Resealing::BROKEN] + (! $write && Sealing::on() ? $n[Resealing::PLAIN] : 0) > 0 ? self::FAILURE : self::SUCCESS;
+        return count($broken) + count($unread) + count($kept) + (! $write && Sealing::on() ? $n[Resealing::PLAIN] : 0) > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    /** @param list<string> $files أسماؤها من جذر القرص، ليُعرف ما يُصلَح */
+    private function told(string $what, array $files): void
+    {
+        $this->error($what);
+        foreach (array_slice($files, 0, self::NAMED) as $name) $this->line('  ' . $name);
+        if (count($files) > self::NAMED) $this->line('  وغيرها.');
     }
 
     private function busy(): int

@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\VaultSecret;
+use App\Casts\EncryptedOrPlain;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -15,10 +15,13 @@ class HubEncryptVault extends Command
 
     public function handle(): int
     {
-        $n = 0;
+        $n = $locked = 0;
         foreach (DB::table('vault_secrets')->whereNotNull('secret_cipher')->where('secret_cipher', '!=', '')->get(['id', 'secret_cipher']) as $row) {
-            try { Crypt::decryptString($row->secret_cipher); continue; }   // مشفّر أصلاً
-            catch (\Throwable $e) {}
+            if (! EncryptedOrPlain::plain($row->secret_cipher)) {   // مشفّر أصلاً، ولو بمفتاحٍ ليس هنا
+                $locked += (int) EncryptedOrPlain::locked($row->secret_cipher);
+
+                continue;
+            }
             $n++;
             if (! $this->option('dry')) {
                 DB::table('vault_secrets')->where('id', $row->id)
@@ -30,6 +33,8 @@ class HubEncryptVault extends Command
 
         $this->info(($this->option('dry') ? 'سيُشفَّر: ' : 'شُفِّر: ') . $n . ' سجل'
             . ($v ? " · مُسح النصُّ الصريح من {$v} لقطة إصدار" : ''));
+
+        if ($locked > 0) $this->warn("أسرارٌ لا يفتحها مفتاحٌ على هذا الخادم: {$locked}. بقيت كما هي. إن بُدّل مفتاح التطبيق فاذكر السابق في APP_PREVIOUS_KEYS.");
 
         if ($a = $this->countPlainInAudits()) {
             $this->warn("⚠ بقي نصٌّ صريحٌ في {$a} قيد تدقيق — ولا يُمحى: "
@@ -61,8 +66,7 @@ class HubEncryptVault extends Command
                     foreach (['before', 'after'] as $side) {
                         $d = json_decode((string) ($r->{$side} ?? ''), true);
                         $val = is_array($d) ? (string) ($d['secret_cipher'] ?? '') : '';
-                        if ($val === '' || str_starts_with($val, 'sha256:')) continue;
-                        try { Crypt::decryptString($val); continue; } catch (\Throwable $e) {}
+                        if ($val === '' || str_starts_with($val, 'sha256:') || ! EncryptedOrPlain::plain($val)) continue;
                         $n++;
                         break;   // القيدُ يُعدّ مرةً واحدة
                     }
@@ -100,9 +104,8 @@ class HubEncryptVault extends Command
                         if (! is_array($snap) || ! array_key_exists('secret_cipher', $snap)) continue;
 
                         $val = (string) ($snap['secret_cipher'] ?? '');
-                        if ($val === '') continue;
-                        // مشفَّرٌ أصلاً: تاريخٌ سليم لا يُمَسّ
-                        try { Crypt::decryptString($val); continue; } catch (\Throwable $e) {}
+                        // مشفَّرٌ أصلاً، ولو بمفتاحٍ ليس هنا: تاريخٌ سليم لا يُمَسّ
+                        if ($val === '' || ! EncryptedOrPlain::plain($val)) continue;
 
                         unset($snap['secret_cipher']);
                         DB::table('record_versions')->where('id', $v->id)

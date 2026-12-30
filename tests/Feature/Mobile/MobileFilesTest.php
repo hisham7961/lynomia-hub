@@ -48,7 +48,7 @@ class MobileFilesTest extends TestCase
     private function seedAttachment(string $module, string $recordId, array $overrides = []): Attachment
     {
         $path = 'hub/att/' . \Illuminate\Support\Str::random(20) . '.bin';
-        Storage::disk('local')->put($path, $overrides['_content'] ?? 'BYTES');
+        Storage::disk('local')->put($path, $content = $overrides['_content'] ?? 'BYTES');
         unset($overrides['_content']);
 
         return Attachment::create(array_merge([
@@ -58,8 +58,8 @@ class MobileFilesTest extends TestCase
             'path'          => $path,
             'original_name' => 'ملف.bin',
             'mime'          => 'application/octet-stream',
-            'size'          => 5,
-            'checksum'      => str_repeat('a', 64),
+            'size'          => strlen($content),
+            'checksum'      => hash('sha256', $content),   // ملفٌّ تخالفه بصمتُه لا يُقدَّم حين يُشغَّل الختم
             'uploaded_by'   => $this->owner->id,
         ], $overrides));
     }

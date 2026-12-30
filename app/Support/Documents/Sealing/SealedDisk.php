@@ -20,6 +20,9 @@ use RuntimeException;
  * مكانُه تحت `Storage::disk('local')`، فلا بابَ رفعٍ يُنسى: كلُّ `store()` و`put()` القائمِ والقادم يمرّ به.
  * والقراءةُ بعلامة الملفّ لا بالإعداد: من أطفأ الختمَ يقرأ ما خُتم، ومن شغّله يقرأ ما لم يُختم.
  * ومن يفتح `Storage::path()` بيده يمرّ بـ{@see KeptFile}.
+ *
+ * ولهذا لا يُكتب مقروءاً مستندٌ أوّلُه كأوّل المختوم، ولو أُطفئ الختم: يُختم كما هو ويُفكّ إلى ما رُفع. وإلا قُرئ على أنه
+ * مختومٌ تلف، أو رفعه من سرق نسخةَ القرص ففكّه له الخادم.
  */
 final class SealedDisk implements FilesystemAdapter, ChecksumProvider
 {
@@ -48,7 +51,7 @@ final class SealedDisk implements FilesystemAdapter, ChecksumProvider
 
     public function write(string $path, string $contents, Config $config): void
     {
-        if (Sealing::covers($path) && Sealing::on()) {
+        if (Sealing::covers($path) && (Sealing::on() || SealedFile::resembles($contents))) {
             $this->seal($path, [$contents], $config);
         } else {
             $this->disk->write($path, $contents, $config);
@@ -57,7 +60,13 @@ final class SealedDisk implements FilesystemAdapter, ChecksumProvider
 
     public function writeStream(string $path, $contents, Config $config): void
     {
-        if (Sealing::covers($path) && Sealing::on()) {
+        if (! Sealing::covers($path)) {
+            $this->disk->writeStream($path, $contents, $config);
+
+            return;
+        }
+        [$head, $contents] = self::peek($contents);
+        if (Sealing::on() || SealedFile::resembles($head)) {
             $this->seal($path, KeptFile::pieces($contents), $config);
         } else {
             $this->disk->writeStream($path, $contents, $config);
@@ -147,7 +156,30 @@ final class SealedDisk implements FilesystemAdapter, ChecksumProvider
 
     private function reader(string $path): LocalFilesystemAdapter
     {
-        return SealedFile::is($this->at->prefixPath($path)) ? $this->opened : $this->disk;
+        $sealed = Sealing::mayHold($path) && (Sealing::on() || SealedFile::resembles((string) SealedFile::head($this->at->prefixPath($path))));
+
+        return $sealed ? $this->opened : $this->disk;
+    }
+
+    /**
+     * أوّلُ ما سيُكتب، والمقبضُ كما كان. وما لا يُرجع فيه إلى أوّله يُنقل إلى ما يُرجع فيه.
+     *
+     * @param resource $contents
+     * @return array{0: string, 1: resource}
+     */
+    private static function peek($contents): array
+    {
+        if (! stream_get_meta_data($contents)['seekable']) {
+            $whole = fopen('php://temp/maxmemory:' . (1 << 21), 'w+b');
+            if ($whole === false || stream_copy_to_stream($contents, $whole) === false) throw new RuntimeException('لم يُقرأ الملفُّ المرفوع كاملاً');
+            rewind($whole);
+            $contents = $whole;
+        }
+        $at = (int) ftell($contents);
+        $head = (string) stream_get_contents($contents, SealedFile::MARKED);
+        fseek($contents, $at);
+
+        return [$head, $contents];
     }
 
     /**
