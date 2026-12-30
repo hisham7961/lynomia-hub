@@ -52,11 +52,17 @@ abstract class CaseFollowUp implements ActionProposal
 
             return;
         }
-        $draft = $this->draft($companyId, array_keys($new));
+        $draft = $this->draft($companyId, $this->about($companyId, array_keys($new)));
         if ($draft === null) return;
         $state = array_column($new, 'episode');
         sort($state);
         ProposalService::proposeAction($kind, $companyId, implode(',', $state), $draft, $draft['title'], 'commerce-watch');
+    }
+
+    /** ما يُعدّ في نصّ المهمّة: الجديدُ من التنبيهات، ولمن يطوي ما زاد في سطرٍ كلُّ ما وراءه @param list<string> $new @return list<string> */
+    protected function about(string $companyId, array $new): array
+    {
+        return $new;
     }
 
     /** المفتوحُ الذي لم يُحسم @return array<string, array{episode: string, since: string}> */

@@ -31,6 +31,11 @@ class PlanFollowUp extends CaseFollowUp
         return array_values(array_map(fn (array $p) => $p['key'] . ':' . $p['state'], array_filter(PlanBook::forReader($u, $companyId), fn (array $p) => in_array($p['state'], ['late', 'failed'], true))));
     }
 
+    protected function about(string $companyId, array $new): array
+    {
+        return (new PlanWatch())->every($companyId);
+    }
+
     protected function screen(string $companyId, bool $absolute = true): string
     {
         return route('compliance.board', ['company' => $companyId, 'tab' => 'plans'], $absolute);

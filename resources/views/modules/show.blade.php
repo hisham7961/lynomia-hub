@@ -92,6 +92,8 @@
                 $wfPanel['first'] = $wfPanel['first'] || $wfFollow->isNotEmpty(); @endphp
             @includeWhen($wfPanel['first'], 'ai.workforce._task', ['w' => $wfPanel, 'follow' => $wfFollow])
         @endif
+        {{-- التزامُ شركةٍ تُحسب حالتُها من الدليل: حكمُه ودليلُه قبل ما كُتب فيه. ولا يظهر لغيرها --}}
+        @includeWhen(isset(\App\Support\Insights\Duties\DutyBook::SOURCES[$module]), 'compliance._proof')
         {{-- القطعةُ وبياناتُها أولاً، ثم بطاقاتُ الوحدة. والقشراتُ الثلاثُ تعرض بياناتها داخل تبويباتها --}}
         @unless (in_array($module, ['projects', 'stations', 'assets'], true))
         <div class="recbody {{ $heroShow && ! $heroWide ? 'obj' : '' }}">

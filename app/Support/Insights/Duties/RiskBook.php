@@ -76,6 +76,9 @@ final class RiskBook
                     default => null,
                 },
                 'late' => $review !== null && $review < today()->toDateString()];
+            $x = array_key_last($out);
+            // ما يُنبَّه عليه ويُسمّى في «هذا الأسبوع» ويُعدّ في المهمّة: تعريفٌ واحد
+            $out[$x]['urgent'] = $out[$x]['late'] || ((int) $out[$x]['score'] >= self::HIGH && $out[$x]['needs'] !== null);
         }
         usort($out, fn (array $a, array $b) => [-(int) $a['score'], $a['score'] === null, $a['review_on'] ?? '9999', $a['id']] <=> [-(int) $b['score'], $b['score'] === null, $b['review_on'] ?? '9999', $b['id']]);
 

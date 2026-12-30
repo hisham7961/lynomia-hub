@@ -9,7 +9,7 @@
 @endphp
 @if ($pfOn)
 @php
-    $pfEv = Evidence::read($pfU, $module, (string) $row->id);
+    $pfEv = Proof::read($pfU, $module, $row);
     $pfMay = ! $row->trashed() && Proof::mayAttach($pfU, $module, $row);
     $pfMove = $pfMay && Proof::mayMove($pfU, $module, $row);
     $pfTo = route('compliance.proof', [$module, $row->id]);
@@ -27,11 +27,11 @@
         @if ($e['statement'])<p>{{ $e['statement'] }}</p>@endif
         <small>@if ($e['seen_on'])مؤرَّخٌ <span class="mono">{{ $e['seen_on']->toDateString() }}</span>@else أُسند <span class="mono">{{ $e['added_at']->toDateString() }}</span>@endif، {{ $e['valid_until'] ? 'سارٍ حتى ' . $e['valid_until']->toDateString() : 'بلا تاريخ انتهاء' }}</small>
         @if ($e['stale'])<em>{{ $e['stale'] }}</em>@endif
-        @if ($pfMay)<form method="POST" action="{{ $pfTo }}">@csrf<input type="hidden" name="do" value="withdraw"><input type="hidden" name="evidence" value="{{ $e['id'] }}"><button class="btn ghost xs" data-confirm="سحب هذا الدليل؟ يبقى الملفُّ في مرفقات السجلّ.">اسحبه</button></form>@endif</article>@endforeach</div></div>@endif
+        @if ($pfMay && $e['can_withdraw'])<form method="POST" action="{{ $pfTo }}">@csrf<input type="hidden" name="do" value="withdraw"><input type="hidden" name="evidence" value="{{ $e['id'] }}"><button class="btn ghost xs" data-confirm="سحب هذا الدليل؟ يبقى الملفُّ في مرفقات السجلّ.">اسحبه</button></form>@endif</article>@endforeach</div></div>@endif
 @if ($pfEv['withheld'])<p class="wq-nil">وله دليلٌ لا تسمح صلاحيتُك بعرضه.</p>@endif
 @if ($pfMay)
     <details class="wq-more" @if ($errors->hasAny(['file', 'issued_at', 'valid_until', 'next_due', 'note'])) open @endif><summary>ارفع دليلاً</summary><form method="POST" action="{{ $pfTo }}" enctype="multipart/form-data" class="wq-invite">@csrf<input type="hidden" name="do" value="file">
-        <label>الملف<input class="inp" type="file" name="file" required></label><label>تاريخ الوثيقة<input class="inp mono" type="date" name="issued_at" max="{{ today()->toDateString() }}" value="{{ old('issued_at') }}"></label>
+        <label>الملف<input class="inp" type="file" name="file" required></label><label>تاريخ الوثيقة (يلزم إن لم يكن لها انتهاء)<input class="inp mono" type="date" name="issued_at" max="{{ today()->toDateString() }}" value="{{ old('issued_at') }}"></label>
         <label>سارٍ حتى (إن كان له انتهاء)<input class="inp mono" type="date" name="valid_until" value="{{ old('valid_until') }}"></label>
         @if ($pfMove)<label>الموعد القادم للالتزام<input class="inp mono" type="date" name="next_due" value="{{ old('next_due') }}"></label>@endif
         <label>ملاحظة<input class="inp" name="note" maxlength="300" value="{{ old('note') }}"></label><button class="btn p">أسنِد الملف</button></form></details>

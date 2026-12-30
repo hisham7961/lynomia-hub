@@ -164,15 +164,25 @@ final class Proof
     {
         $src = Evidence::sources($links->whereIn('source_module', ['attachments', 'files']));
         $found = ['1' => [], '0' => []];
+        $down = [];
         foreach ($links as $e) {
             $row = $src[$e->source_module][$e->source_id] ?? null;
             $path = (string) ($e->source_module === 'files' ? ($row->att_id ?? '') : ($row->path ?? ''));
             // وثيقةٌ سجلُّها بلا ملفّ، أو رابطُ خارجٍ: لا شيءَ يُنظر فيه
             if ($path === '' || ($e->source_module === 'files' && ! str_starts_with($path, 'hub/'))) continue;
-            $on = Storage::disk($row->disk ?? 'local')->exists($path) || ($e->source_module === 'files' && Storage::disk('public')->exists($path));
+            $disk = $e->source_module === 'files' ? 'local' : (string) ($row->disk ?: 'local');
+            if (isset($down[$disk])) continue;
+            try {
+                $on = Storage::disk($disk)->exists($path) || ($e->source_module === 'files' && Storage::disk('public')->exists($path));
+            } catch (\Throwable) {
+                $down[$disk] = true;   // قرصٌ لا يُبلَغ الآن ليس ملفّاً مفقوداً: يبقى ما كان معروفاً
+
+                continue;
+            }
             $found[$on ? '1' : '0'][] = $e->id;
         }
         foreach ($found as $is => $ids) foreach (array_chunk($ids, 500) as $some) EvidenceLink::whereIn('id', $some)->update(['file_found' => (bool) $is, 'file_checked_on' => today()]);
+        if ($found['0'] !== [] || $found['1'] !== []) hub_data_bump('evidence_links');
     }
 
     /** الرصدُ اليوميّ: كلُّ أدلّة سجلّات هذه الشركة */
@@ -189,6 +199,7 @@ final class Proof
     public static function lost(Attachment $a): void
     {
         EvidenceLink::where('source_module', 'attachments')->where('source_id', $a->getKey())->update(['file_found' => false, 'file_checked_on' => today()]);
+        hub_data_bump('evidence_links');
     }
 
     /** السجلّاتُ التي يُسند إليها دليلٌ من هنا */
@@ -244,6 +255,27 @@ final class Proof
         self::look(collect([$e]));
 
         return $e;
+    }
+
+    /**
+     * أدلّةُ السجلّ كما يراها هذا القارئ، ومعها سببُ ما لا يُعتدّ به وحقُّه في السحب. للصفحة والجوال.
+     *
+     * @return array{rows: Collection<int, array<string, mixed>>, withheld: bool}
+     */
+    public static function read(User $u, string $module, Model $record): array
+    {
+        $id = (string) $record->getKey();
+        $all = Evidence::read($u, $module, $id);
+        $judged = array_column(self::of($module, [$id])[$id], null, 'id');
+        $dark = self::hiddenFrom($u, array_column($judged, 'key'));
+        $by = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->pluck('added_by', 'id');
+
+        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $record, $judged, $dark, $by) {
+            $p = $judged[(string) $e['id']] ?? null;
+            $why = $p !== null && isset($dark[$p['key']]) && $p['why'] !== null ? 'لم يعد قائماً' : ($p['why'] ?? null);
+
+            return ['stale' => $e['stale'] ?? $why, 'can_withdraw' => self::mayWithdraw($u, $module, $record, $by[$e['id']] ?? null)] + $e;
+        }), 'withheld' => $all['withheld']];
     }
 
     /** يسحبه من أسنده، أو من يملك تعديلَ السجلّ بلا موافقة */

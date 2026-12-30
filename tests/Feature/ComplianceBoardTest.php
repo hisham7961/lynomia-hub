@@ -170,7 +170,7 @@ class ComplianceBoardTest extends TestCase
         $this->item(['title' => 'رخصة', 'kind' => 'ترخيص تجاري', 'due' => now()->toDateString()]);
 
         $this->actingAs($this->owner)->get('/compliance-board')->assertOk()
-            ->assertSee('الامتثال وأثره')->assertSee('إيقاف النشاط');
+            ->assertSee('الامتثال والالتزامات')->assertSee('إيقاف النشاط');
 
         $role = $this->employee->role;
         $m = $role->matrix;

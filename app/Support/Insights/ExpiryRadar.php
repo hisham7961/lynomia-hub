@@ -2,6 +2,8 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Insights\Duties\DutyBook;
+use App\Support\Insights\Duties\DutyJudge;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -43,7 +45,7 @@ final class ExpiryRadar
         // ختم roles — فتجديدُ عقدٍ أو سحبُ صلاحية عرضٍ يُبطله فوراً لا بعد 10 دقائق.
         $tables = array_values(array_unique(array_filter(array_map(
             fn ($x) => (string) (hub_mod($x[0])['table'] ?? ''), hub_expiry_fields()))));
-        $tables[] = 'roles';
+        array_push($tables, 'roles', ...DutyBook::TABLES);
         // **والنافذةُ جزءٌ من المفتاح** (N-6): صارت رقماً من الإعدادات، فتغييرُها
         // بلا ختمٍ يُبقي المخبوءَ على النافذةِ السابقةِ حتى تنتهي المهلة — ومن
         // وسّع رادارَه يراه كما كان ويحسب الإعدادَ لا يعمل.
@@ -89,6 +91,11 @@ final class ExpiryRadar
                         ->whereBetween(\Illuminate\Support\Facades\DB::raw("DATE(`{$f['col']}`)"), [now()->subDays(hub_radar_lookback())->toDateString(), $acol ? $wide : $limit]);
                     // بلا مستخدمٍ لا ترشيح (سياقٌ نظاميّ)؛ ومعه **دائماً** — لا بشرط
                     if ($user) $q = hub_scope($q, $mk, $user);
+                    // التزامُ شركةٍ تُحسب حالتُها من الدليل يدخل بموعده المحسوب (`judged`)، لا بموعدٍ جُدّد وبقي مكتوباً
+                    if (isset(DutyBook::SOURCES[$mk]) && $f['key'] === 'due') {
+                        $q = DutyBook::unjudged($q, $mk, $user);
+                        array_push($items, ...self::judged($mk, $md, $f, $user, $window));
+                    }
 
                     // لا تنبيه على ما أُغلق: مهمة منجزة أو فاتورة مدفوعة أو عقد منتهٍ
                     // كانت تظل تنبّه إلى الأبد فتفقد الصفحة مصداقيتها.
@@ -158,6 +165,20 @@ final class ExpiryRadar
         }
 
         return $scan;
+    }
+
+    /** ما في النافذة من التزامات الشركات المفعَّلة، بحكمها @return list<array<string, mixed>> */
+    private static function judged(string $mk, array $md, array $f, $user, int $window): array
+    {
+        $out = [];
+        foreach (DutyBook::everywhere($mk, $user) as $d) {
+            if ($d['state'] === DutyJudge::CLOSED || $d['deadline'] === null || $d['days'] > $window || $d['days'] < -hub_radar_lookback()) continue;
+            $out[] = ['module' => $mk, 'mlabel' => $md['label'], 'flabel' => $d['state'] === DutyJudge::OK || $d['state'] === DutyJudge::SOON || $d['deadline'] === $d['due'] ? $f['label'] : DutyJudge::STATES[$d['state']],
+                'fkey' => 'due', 'id' => $d['id'], 'name' => $d['title'], 'date' => $d['deadline'], 'days' => $d['days']];
+        }
+        usort($out, fn ($a, $b) => [$a['days'], $a['id']] <=> [$b['days'], $b['id']]);
+
+        return array_slice($out, 0, 40);
     }
 
     /** المسحُ الفعليُّ لصفوفِ صاحبِ الشأن — يُستدعى من خلفِ المخبأ */

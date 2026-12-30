@@ -2,6 +2,8 @@
 
 namespace App\Support\Collaboration;
 
+use App\Support\Insights\Duties\DutyBook;
+use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Ops\ErrorLog;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -34,7 +36,7 @@ class Inbox
         'employees', 'tickets', 'meetings', 'contract_obligations', 'compliance_items',
         // assets: مصدرُ الإقرارات (Acks::pending) يقرأ عهدَ الأصول عبر holder_id،
         // وكان غائباً عن الختم — فعهدةٌ جديدة تنتظر إقراري لا تُبطل الصندوق
-        'assets'];
+        'assets', ...DutyBook::TABLES];
 
     /** الحاويات مرتّبةً — الرقم هو الترتيب */
     public const BUCKETS = [
@@ -351,7 +353,7 @@ class Inbox
     {
         if (! Schema::hasTable('contract_obligations') || ! hub_can($u, 'obligations', 'v')) return [];
 
-        return hub_scope(hub_open_scope(DB::table('contract_obligations')->whereNull('deleted_at')
+        return [...self::judged('obligations', $u), ...hub_scope(hub_open_scope(DutyBook::unjudged(DB::table('contract_obligations')->whereNull('deleted_at'), 'obligations', $u)
                 ->where('owner_id', $u->id)), 'obligations', $u)
             ->orderByRaw('due IS NULL, due')->limit(20)
             ->get(['id', 'title', 'due', 'amount', 'currency', 'status'])
@@ -361,7 +363,21 @@ class Inbox
                 'why' => trim(($o->status ?: 'قائم')
                     . ($o->amount ? ' · ' . number_format((float) $o->amount, 0) . ' ' . $o->currency : '')),
                 'url' => route('m.show', ['obligations', $o->id]),
-            ])->all();
+            ])->all()];
+    }
+
+    /** ما أنا صاحبُه في شركةٍ تُحسب حالتُها من الدليل: بحكمه وموعده المحسوب، وما ثبت بدليله لا يُطلب */
+    private static function judged(string $module, $u): array
+    {
+        $duty = $module === 'compliance';
+        $out = [];
+        foreach (DutyBook::everywhere($module, $u, (string) $u->id) as $d) {
+            if (in_array($d['state'], [DutyJudge::OK, DutyJudge::CLOSED], true) || ($duty && ($d['days'] === null || $d['days'] > 60))) continue;
+            $out[] = ['kind' => $duty ? 'compliance' : 'obligation', 'icon' => $duty ? '⚖️' : '📑', 'label' => $duty ? 'التزام نظامي' : 'التزام تعاقدي', 'title' => $d['title'], 'due' => $d['deadline'],
+                'why' => DutyJudge::STATES[$d['state']] . ': ' . $d['why'], 'url' => route('m.show', [$module, $d['id']])];
+        }
+
+        return array_slice($out, 0, 20);
     }
 
     /** بنود امتثال أنا مالكها ويقترب استحقاقها */
@@ -369,7 +385,7 @@ class Inbox
     {
         if (! Schema::hasTable('compliance_items') || ! hub_can($u, 'compliance', 'v')) return [];
 
-        return hub_scope(hub_open_scope(DB::table('compliance_items')->whereNull('deleted_at')
+        return [...self::judged('compliance', $u), ...hub_scope(hub_open_scope(DutyBook::unjudged(DB::table('compliance_items')->whereNull('deleted_at'), 'compliance', $u)
                 ->where('owner_id', $u->id)->whereNotNull('due')), 'compliance', $u)
             ->where('due', '<=', now()->addDays(60)->toDateString())
             ->orderBy('due')->limit(20)
@@ -379,7 +395,7 @@ class Inbox
                 'title' => $c->title, 'due' => $c->due,
                 'why' => trim(($c->kind ?: '') . ($c->authority ? ' · ' . $c->authority : '')),
                 'url' => route('m.show', ['compliance', $c->id]),
-            ])->all();
+            ])->all()];
     }
 
     /* ────────── داخلي ────────── */

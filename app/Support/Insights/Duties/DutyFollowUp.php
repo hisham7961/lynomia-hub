@@ -22,7 +22,7 @@ class DutyFollowUp extends CaseFollowUp
     protected function words(string $companyId, array $cases): ?array
     {
         $n = fn (string $end) => count(array_filter(array_keys($cases), fn ($k) => str_ends_with((string) $k, $end)));
-        $parts = array_filter(['التزاماتٌ متأخّرة' => $n(':late'), 'التزاماتٌ يقترب موعدُها' => $n(':soon'), 'مخاطرُ تحتاج مراجعةً أو ضابطاً' => $n(':risk')]);
+        $parts = array_filter(['التزاماتٌ متأخّرة' => $n(':late'), 'التزاماتٌ يقترب موعدُها بلا دليل' => $n(':due'), 'التزاماتٌ ينتهي دليلُها أو يقترب موعدُها' => $n(':soon'), 'مخاطرُ تحتاج مراجعةً أو ضابطاً' => $n(':risk')]);
         if ($parts === [] && ! isset($cases['unproven'])) return null;
         $lines = array_map(fn (string $k, int $v) => "- {$k}: {$v}", array_keys($parts), $parts);
         if (isset($cases['unproven'])) $lines[] = '- التزاماتٌ مكتوبٌ أنّها سليمةٌ بلا دليل';
@@ -33,10 +33,18 @@ class DutyFollowUp extends CaseFollowUp
     protected function seen(User $u, string $companyId): array
     {
         $out = [];
-        foreach (DutyBook::forReader($u, $companyId) as $d) if (in_array($d['state'], [DutyJudge::LATE, DutyJudge::SOON], true)) $out[] = $d['key'] . ':' . $d['state'];
-        foreach (RiskBook::forReader($u, $companyId) as $r) if ($r['late']) $out[] = $r['key'] . ':risk';
+        foreach (DutyBook::forReader($u, $companyId) as $d) {
+            if (in_array($d['state'], [DutyJudge::LATE, DutyJudge::SOON], true)) $out[] = $d['key'] . ':' . $d['state'];
+            elseif (DutyWatch::unproven($d)) $out[] = $d['key'] . ':due';
+        }
+        foreach (RiskBook::forReader($u, $companyId) as $r) if ($r['urgent']) $out[] = $r['key'] . ':risk';
 
         return $out;
+    }
+
+    protected function about(string $companyId, array $new): array
+    {
+        return (new DutyWatch())->every($companyId);
     }
 
     protected function screen(string $companyId, bool $absolute = true): string

@@ -8,7 +8,7 @@ use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
 
 /** **«ما الذي يتأخّر علينا نظاميّاً؟»** — حكمُ شاشة الامتثال نفسُه (`DutyBook`)، بلا رأيٍ قانونيّ */
-final class DutiesLateTool implements AskTool
+final class DutiesLateTool implements AskAnyModule
 {
     private const NOTE = 'الحالةُ محسوبةٌ من الدليل المسند وسريانه والموعد الذي كتبه أصحابُه. **لا تُفتِ قانونيّاً**: لا تذكر غرامةً ولا مدّةً نظاميّةً ولا حكماً، وإن سُئلت عنها فقل إنّ Hub لا يعرفها ويُسأل عنها مختصّ. '
         . '`claim` ما كُتب يدويّاً بلا دليلٍ يثبته: لا تقدّمه حقيقةً. و`unknown` تعني لا نعرف، لا «سليم».';
@@ -52,7 +52,8 @@ final class DutiesLateTool implements AskTool
             $measured[] = new MeasuredValue('عددُ الالتزامات: ' . DutyJudge::STATES[$k], (string) $n, 'count', null, route('compliance.board', ['company' => $c->id, 'tab' => 'duties', 'state' => $k]), self::means($k), null, today()->toDateString());
         }
         $more = count($hit) - count($rows);
-        $note = implode(' ', array_filter(['الشركة: ' . $c->name . '.', $all === [] ? 'لا التزامَ مسجَّلاً لها يراه القارئ. ولا يعني ذلك ألّا التزامَ عليها.' : ($hit === [] ? 'لا التزامَ في هذه الحال.' : null), $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE]));
+        $only = hub_can($u, 'compliance', 'v') ? (hub_can($u, 'obligations', 'v') ? null : 'هذا القارئُ يرى النظاميّةَ وحدَها، لا التزاماتِ العقود: قل ذلك.') : 'هذا القارئُ يرى التزاماتِ العقود وحدَها، لا النظاميّة: قل ذلك.';
+        $note = implode(' ', array_filter(['الشركة: ' . $c->name . '.', $only, $all === [] ? 'لا التزامَ مسجَّلاً لها يراه القارئ. ولا يعني ذلك ألّا التزامَ عليها.' : ($hit === [] ? 'لا التزامَ في هذه الحال.' : null), $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE]));
 
         return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id]]);
     }

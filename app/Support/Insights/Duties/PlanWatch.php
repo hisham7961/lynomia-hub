@@ -37,8 +37,8 @@ final class PlanWatch extends KeptWatch
         $out = [];
         foreach (PlanBook::forCompany($companyId) as $p) {
             if (! in_array($p['state'], ['late', 'failed'], true)) continue;
-            $out["{$p['key']}:{$p['state']}"] = ['title' => PlanBook::STATES[$p['state']] . ': ' . $p['title'], 'subject' => mb_substr($p['title'], 0, 120), 'severity' => 'high', 'module' => 'policies', 'record_id' => $p['id'],
-                'body' => $p['state'] === 'late' ? 'كان موعدُ تمرينها ' . $p['due'] . '.' : 'التمرينُ في ' . $p['last']['day'] . '. ما كُشف فيه في صفحة الخطّة.', 'fields' => ['title'], 'recipients' => self::told('policies', $companyId, $p['owner_id'])];
+            $out["{$p['key']}:{$p['state']}"] = ['rank' => $p['state'] === 'late' ? 0 : 1, 'owner_id' => $p['owner_id'], 'title' => PlanBook::STATES[$p['state']] . ': ' . $p['title'], 'subject' => mb_substr($p['title'], 0, 120), 'severity' => 'high', 'module' => 'policies', 'record_id' => $p['id'],
+                'body' => $p['state'] === 'late' ? 'كان موعدُ تمرينها ' . $p['due'] . '.' : 'التمرينُ في ' . $p['last']['day'] . '. ما كُشف فيه في صفحة الخطّة.', 'fields' => ['title']];
         }
 
         return $out;

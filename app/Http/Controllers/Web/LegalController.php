@@ -65,6 +65,8 @@ class LegalController extends Controller
                 ->whereNotIn('status', ['مكتمل', 'ملغي'])->whereNotNull('due')
                 ->whereDate('due', '<=', now()->addDays(31))
             : null;
+        // ما ثبت بدليله في شركةٍ مفعَّلٍ لها الحسابُ ليس مستحقّاً ولو بقي موعدُه القديمُ مكتوباً
+        if ($obligationsQ && ($met = array_column(array_filter(\App\Support\Insights\Duties\DutyBook::everywhere('obligations', auth()->user()), fn ($d) => in_array($d['state'], ['ok', 'closed'], true)), 'id')) !== []) foreach (array_chunk($met, 500) as $some) $obligationsQ->whereNotIn('id', $some);
         $obligationsN = $obligationsQ ? (clone $obligationsQ)->count() : 0;
         $obligations = $obligationsQ ? $obligationsQ->orderBy('due')->limit(10)->get() : collect();
 

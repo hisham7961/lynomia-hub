@@ -19,7 +19,7 @@
     $wrF = (array) (($wrOpen ?? $wrLive)->facts ?? []);
 @endphp
 <section class="wq-box" id="written"><h4>{{ $wrPlan ? 'خطّةُ الاستمرارية' : 'نسخُ الإجراء' }}</h4>
-@if (! $wrLive)<p class="wq-say wn">لا نسخةَ معتمدة بعد.@if ($row->status === 'سارية') ما كُتب «سارية» قبل اليوم لم يعتمده شخصٌ ثانٍ.@endif</p>
+@if (! $wrLive)<p class="wq-say wn">@if ($row->status === 'سارية')مكتوبٌ «سارية»، {{ Written::CLAIMED }}. نصُّه ورقمُه لا يتغيّران إلا بنسخةٍ يكتبها شخصٌ ويعتمدها غيرُه.@else لا نسخةَ معتمدة بعد.@endif</p>
 @else<p class="wq-say {{ $wrBook ? PlanBook::TONES[$wrBook['state']] : 'ok' }}"><b>النسخةُ {{ $wrLive->number }} نافذة</b> منذ <span class="mono">{{ $wrLive->approved_at?->toDateString() }}</span>. اعتمدها {{ $wrNames[$wrLive->approved_by] ?? '—' }}@if ($wrLive->owner_exception) (كتبها المالكُ واعتمدها استثناءً)@endif.@if ($wrBook) {{ PlanBook::STATES[$wrBook['state']] }}@if ($wrBook['due'])، {{ $wrBook['days'] < 0 ? 'وكان موعدُ التمرين' : 'والتمرينُ القادم' }} <span class="mono">{{ $wrBook['due'] }}</span>@endif.@endif</p>@endif
 @if ($wrBook && $wrLive)
 <dl class="wq-facts"><div><dt>تغطّي</dt><dd>{{ $wrBook['covers'] ?? '•••' }}</dd></div><div><dt>زمن التعافي المستهدف</dt><dd>{{ $wrBook['rto_hours'] === null ? '—' : Counted::of($wrBook['rto_hours'], 'hour') }}</dd></div>

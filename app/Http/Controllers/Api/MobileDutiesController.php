@@ -54,11 +54,11 @@ class MobileDutiesController extends MobileWorkflowController
         $state = SalesScreen::word($r->query(), 'state');
         $rows = isset(DutyJudge::STATES[$state]) ? array_values(array_filter($s['duties'], fn (array $d) => $d['state'] === $state)) : $s['duties'];
         $page = max(1, $r->integer('page', 1));
-        $name = fn (array $x) => ['owner' => $x['owner_id'] === null ? null : ($s['people'][$x['owner_id']] ?? null)] + array_diff_key($x, ['key' => 1, 'owner_id' => 1]);
+        $name = fn (array $x) => ['owner' => $x['owner_id'] === null ? null : ($s['people'][$x['owner_id']] ?? null)] + array_diff_key($x, ['key' => 1, 'owner_id' => 1, 'near' => 1, 'urgent' => 1]);
         $duty = fn (array $d) => ['state_label' => DutyJudge::STATES[$d['state']]] + $name($d);
 
         return $this->ok(['companies' => self::pairs($companies), 'company' => $company, 'sections' => array_keys(DutyScreen::tabs($u, $company)), 'states' => self::pairs(DutyJudge::STATES), 'counts' => (object) $s['counts'],
-            'week' => array_map(fn (array $w) => array_diff_key($name($w), ['url' => 1]), $s['week']), 'items' => array_map($duty, array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
+            'week' => array_map(fn (array $w) => array_diff_key($name($w), ['url' => 1, 'do' => 1, 'rank' => 1]), $s['week']), 'items' => array_map($duty, array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
             'pages' => max(1, (int) ceil(count($rows) / self::PER)), 'risks' => array_map($name, array_slice($s['risks'], 0, self::PER)), 'risks_count' => count($s['risks']), 'exposure' => ['known' => (object) $s['totals']['known'], 'unknown' => $s['totals']['unknown']],
             'followup' => DutyBook::companies($u, [$company]) === [] ? null : MobileOperationsController::followUpShape((new DutyFollowUp())->state($u, $company), $company)]);
     }
@@ -181,10 +181,10 @@ class MobileDutiesController extends MobileWorkflowController
     /** @return array<string, mixed> */
     private function recordShape(User $u, string $module, Model $row): array
     {
-        $ev = Evidence::read($u, $module, (string) $row->getKey());
+        $ev = Proof::read($u, $module, $row);
         $duty = $module === 'issues' ? null : DutyBook::one($u, $module, $row);
         $risk = $module !== 'issues' ? null : collect(RiskBook::forReader($u, (string) RecordCompany::of($module, $row)))->firstWhere('id', (string) $row->getKey());
-        $clean = fn (?array $x) => $x === null ? null : array_diff_key($x, ['key' => 1]);
+        $clean = fn (?array $x) => $x === null ? null : array_diff_key($x, ['key' => 1, 'near' => 1, 'urgent' => 1]);
 
         return ['module' => $module, 'id' => (string) $row->getKey(), 'duty' => $duty === null ? null : ['state_label' => DutyJudge::STATES[$duty['state']]] + (array) $clean($duty), 'risk' => $clean($risk),
             'evidence' => $ev['rows']->map(fn (array $e) => ['id' => (string) $e['id'], 'kind' => $e['kind'], 'label' => $e['label'] ?? Evidence::kindLabel($e['kind']), 'statement' => $e['statement'], 'dated' => $e['seen_on']?->toDateString(),

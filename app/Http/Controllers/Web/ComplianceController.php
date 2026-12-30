@@ -12,7 +12,6 @@ use App\Models\WorkYear;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Insights\Commerce\CaseFollowUp;
 use App\Support\Insights\Compliance;
-use App\Support\Insights\Decisions\Evidence;
 use App\Support\Insights\Duties\ContractDuties;
 use App\Support\Insights\Duties\DutyFollowUp;
 use App\Support\Insights\Duties\DutyJudge;
@@ -64,7 +63,15 @@ class ComplianceController extends Controller
         $state = SalesScreen::word($r->query(), 'state');
         $next = array_filter([isset($tabs['duties']) ? $this->next(new DutyFollowUp(), 'duties', $u, $company) : null, isset($tabs['plans']) ? $this->next(new PlanFollowUp(), 'plans', $u, $company) : null]);
 
-        return view('compliance', $base + ['s' => DutyScreen::read($u, $company), 'old' => $old, 'companies' => $companies, 'company' => $company, 'tabs' => $tabs, 'tab' => $tab, 'state' => isset(DutyJudge::STATES[$state]) ? $state : '',
+        $s = DutyScreen::read($u, $company);
+        $state = isset(DutyJudge::STATES[$state]) ? $state : '';
+        $list = match ($tab) {
+            'duties' => DutyScreen::page($state === '' ? $s['duties'] : array_values(array_filter($s['duties'], fn (array $d) => $d['state'] === $state))),
+            'risks' => DutyScreen::page($s['risks']),
+            default => null,
+        };
+
+        return view('compliance', $base + ['s' => $s, 'list' => $list, 'old' => $old, 'companies' => $companies, 'company' => $company, 'tabs' => $tabs, 'tab' => $tab, 'state' => $state,
             'next' => $next, 'people' => $next === [] ? [] : SalesFollowUp::assignable($company), 'cal' => $tab === 'calendar' ? $this->calendars($company) : null]);
     }
 
@@ -195,8 +202,8 @@ class ComplianceController extends Controller
         $said = match (hub_str($r->input('do'))) {
             'file' => $this->proofFile($r, $module, $row),
             'link' => $this->proofLink($r, $module, $row),
-            'withdraw' => (function () use ($r, $u, $module, $id) {
-                Evidence::withdraw($u, $module, $id, hub_str($r->input('evidence')));
+            'withdraw' => (function () use ($r, $u, $module, $row) {
+                Proof::withdraw($u, $module, $row, hub_str($r->input('evidence')));
 
                 return 'سُحب الدليل';
             })(),
@@ -211,13 +218,15 @@ class ComplianceController extends Controller
         $in = $r->validate(['file' => ['required', 'file', 'max:' . hub_upload_cap()['kb']]] + self::PROOF, ['issued_at.before_or_equal' => 'تاريخُ الوثيقة لا يكون قادماً.'], self::NAMES);
         Proof::upload($r->user(), $module, $row, $r->file('file'), $in);
 
+        if ($module !== 'issues' && blank($in['issued_at'] ?? null) && blank($in['valid_until'] ?? null)) return 'حُفظ الملفّ، ولا يُعدّ دليلاً حتى يُسند بتاريخ الوثيقة أو تاريخ سريانها. اسحبه ثم ارفعه بتاريخه.';
+
         return 'أُسند الملفُّ دليلاً' . (filled($in['next_due'] ?? null) ? '، وصار الموعدُ القادم ' . $in['next_due'] : '');
     }
 
     private function proofLink(Request $r, string $module, $row): string
     {
         $in = $r->validate(['link' => ['required', 'string', 'max:500'], 'seen_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'valid_until' => self::DAY], ['link.required' => 'ألصق رابطَ السجلّ.'], self::NAMES);
-        Evidence::attach($r->user(), $module, $row, ['role' => 'supports', 'kind' => 'record'] + $in);
+        Proof::link($r->user(), $module, $row, $in);
 
         return 'أُسند السجلُّ دليلاً';
     }
