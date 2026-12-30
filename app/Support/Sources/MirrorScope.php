@@ -21,6 +21,16 @@ final class MirrorScope
 {
     public const FEATURE = 'sources.odoo_mirror';
 
+    /**
+     * ما فوق المبيعات: لكلِّ مجالٍ قدرتُه لكلِّ شركة، ووحداتُ Hub التي يلزم رؤيتُها فوق شرط المبيعات.
+     * الدفترُ يقول كلَّ شيءٍ عن الشركة، فلا يكفيه إذنُ المستندات الماليّة.
+     */
+    public const AREAS = [
+        'books' => ['feature' => 'sources.odoo_books', 'modules' => ['entries', 'accounts2'], 'no' => 'لا تملك رؤيةَ القيود ودليل الحسابات'],
+        'stock' => ['feature' => 'sources.odoo_supply', 'modules' => ['stock'], 'no' => 'لا تملك رؤيةَ المخزون'],
+        'purchases' => ['feature' => 'sources.odoo_supply', 'modules' => ['purchases'], 'no' => 'لا تملك رؤيةَ المشتريات'],
+    ];
+
     /** لماذا لا يقرأ هذا الحسابُ أرقامَ المبيعات المستوردة؟ null = يقرأ (في شركاته) */
     public static function denied(?User $u): ?string
     {
@@ -30,6 +40,38 @@ final class MirrorScope
         if (hub_client_ids($u) !== null || hub_scoped($u)) return 'حسابُك محدودٌ بعملاءَ أو مشاريع، وهذه الأرقامُ على مستوى الشركة';
 
         return null;
+    }
+
+    /** لماذا لا يقرأ هذا الحسابُ هذا المجال؟ null = يقرؤه (في شركاته) */
+    public static function deniedArea(string $area, ?User $u): ?string
+    {
+        $a = self::AREAS[$area] ?? throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$area}");
+        if (($no = self::denied($u)) !== null) return $no;
+        foreach ($a['modules'] as $m) if (! hub_can($u, $m, 'v')) return $a['no'];
+
+        return null;
+    }
+
+    /** شركاتُ Hub التي يُقرأ فيها هذا المجالُ الآن @param list<string>|null $only @return list<string> */
+    public static function areaCompanies(string $area, ?User $u, ?array $only = null): array
+    {
+        if (self::deniedArea($area, $u) !== null) return [];
+
+        return CompanyFeatures::onlyEnabled(self::AREAS[$area]['feature'], self::hubCompanies($u, $only));
+    }
+
+    /** @param list<string>|null $only @return Collection<int, OdooCompany> */
+    public static function areaSources(string $area, ?User $u, ?array $only = null): Collection
+    {
+        $ids = self::areaCompanies($area, $u, $only);
+
+        return $ids === [] ? new Collection() : self::linkedTo($ids);
+    }
+
+    /** للعمل المجدول بلا مستخدم، كما في `forCompany` @return Collection<int, OdooCompany> */
+    public static function areaForCompany(string $area, string $companyId): Collection
+    {
+        return CompanyFeatures::on(self::AREAS[$area]['feature'], $companyId) ? self::forCompany($companyId) : new Collection();
     }
 
     /** أسماءُ العملاء بُعدٌ أضيق: يلزمه فوق ما سبق رؤيةُ وحدة العملاء واسمِ الطرف */
