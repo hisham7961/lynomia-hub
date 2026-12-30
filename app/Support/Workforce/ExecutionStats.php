@@ -867,7 +867,9 @@ class ExecutionStats
     protected static function stalledTasks(): array
     {
         $thr = now()->subDays(self::STALL_DAYS);
+        // مهمّةٌ بيد موظفٍ رقميّ ليست ركوداً على أحد: حالُها في شاشة «الموظفون الرقميون»
         $q = fn () => hub_open_scope(DB::table('tasks')->whereNull('deleted_at'))
+            ->when(hub_has_col('tasks', 'assignee_deployment_id'), fn ($w) => $w->whereNull('assignee_deployment_id'))
             ->where(fn ($w) => $w->whereNull('status')->orWhere('status', '<>', self::PAUSED_STATUS))
             ->where('updated_at', '<', $thr);
 

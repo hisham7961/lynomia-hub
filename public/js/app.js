@@ -750,6 +750,13 @@
   }, { passive: true });
 })();
 
+/* قسمُ مركز الذكاء المفتوحُ يُرى في شريطه ولو طال */
+(function () {
+  var on = document.querySelector('.ai-rail .on');
+  function show() { on.parentNode.scrollLeft += on.getBoundingClientRect().left - on.parentNode.getBoundingClientRect().left - 8; }
+  if (on) { show(); window.addEventListener('load', show); }
+})();
+
 /* ═ التأكيد داخل الصفحة: ضغطتان على الزر نفسه — لا منبثقة متصفح بعد اليوم ═
    الضغطة الأولى تحوّل الزر لسؤال تحذيري ٦ ثوانٍ، والثانية خلالها تنفّذ. */
 (function () {

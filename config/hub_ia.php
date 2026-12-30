@@ -567,7 +567,7 @@ return [
                             'ai.providers.index', 'ai.models.all', 'ai.models.index',
                             'ai.models.browse', 'ai.models.reconcile', 'ai.profiles.index',
                             // (المرحلة ٤) قسما الحوكمة — يُعلَنان كي تعرفهما الفتاتُ والبحثُ ولوحةُ الأوامر
-                            'ai.policies.index', 'ai.budgets.index'],
+                            'ai.policies.index', 'ai.budgets.index', 'ai.workforce', 'ai.workforce.show'],
                         'synonyms' => ['ai', 'الذكاء الاصطناعي', 'litellm', 'نماذج', 'مساعد', 'gpt', 'llm',
                             'بوابة النماذج', 'مزودون', 'اعتمادات', 'توجيه', 'أغراض', 'ملفات سياسة',
                             'احتياط', 'استهلاك', 'تكلفة الذكاء', 'تشخيص', 'قدرات النماذج',
@@ -575,7 +575,8 @@ return [
                             'مطابقة النماذج', 'reconcile', 'حذف نموذج', 'إزالة نموذج',
                             'سياسات الذكاء', 'حوكمة الذكاء', 'ai policy', 'policies', 'governance',
                             'ميزانية الذكاء', 'ميزانيات', 'budget', 'budgets', 'quota', 'حصة',
-                            'سقف الإنفاق', 'تكلفة', 'كلفة', 'usage ledger', 'سجل الاستهلاك']],
+                            'سقف الإنفاق', 'تكلفة', 'كلفة', 'usage ledger', 'سجل الاستهلاك',
+                            'موظف رقمي', 'الموظفون الرقميون', 'digital workforce']],
                     ['type' => 'admin', 'admin' => 'integrations', 'importance' => 'primary', 'route_prefix' => 'integrations',
                         'routes' => ['integrations.index', 'integrations.guide', 'hooks.index', 'integrations.messaging',
                             'integrations.n8n', 'integrations.odoo', 'webhooks.index', 'webhooks.log']],

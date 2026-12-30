@@ -42,8 +42,12 @@ final class StockWatch extends CaseWatch
         $short = array_filter($rows, fn (array $r) => in_array($r['state'], ['out', 'short'], true));
         // الأكثرُ أثراً في المبيعات أوّلاً، ثم الأعجل. وبلا تصنيفٍ معلومٍ يبقى ترتيبُ الأعجل
         $rank = array_map(fn (array $e) => $e['rank'] ?? PHP_INT_MAX, ProductClasses::forCompany($companyId)['entries']);
-        uksort($short, fn ($a, $b) => ($rank[$a] ?? PHP_INT_MAX) <=> ($rank[$b] ?? PHP_INT_MAX) ?: ($short[$a]['cover'] ?? 0) <=> ($short[$b]['cover'] ?? 0) ?: strcmp((string) $a, (string) $b));
-        $short = array_slice($short, 0, 2 * self::MAX_OPEN + count($this->open($companyId)), true);
+        $first = fn ($a, $b) => ($rank[$a] ?? PHP_INT_MAX) <=> ($rank[$b] ?? PHP_INT_MAX) ?: ($rows[$a]['cover'] ?? 0) <=> ($rows[$b]['cover'] ?? 0) ?: strcmp((string) $a, (string) $b);
+        uksort($short, $first);
+        $short = array_slice($short, 0, self::MAX_OPEN, true);
+        // ما صار مجهولاً لا يُقال إنه تعافى
+        $still = array_keys(array_filter($rows, fn (array $r) => in_array($r['state'], ['out', 'short', 'unknown'], true)));
+        usort($still, $first);
 
         $names = $book->labels(array_keys($short));
         $raise = [];
@@ -52,12 +56,12 @@ final class StockWatch extends CaseWatch
                 'link' => route('companystock.item', ['company' => $companyId, 'item' => $key], false)];
         }
 
-        return ['raise' => $raise, 'hold' => array_keys(array_filter($rows, fn (array $r) => in_array($r['state'], ['out', 'short', 'unknown'], true)))];
+        return ['raise' => $raise, 'hold' => $still, 'still' => $still];
     }
 
     /** ممّا يراه قارئُ المخزون وحدَه: ما طُلب من المورّد له إذنُه، فلا يُذكر هنا @param array<string, mixed> $r */
     private static function sentence(array $r): string
     {
-        return 'المتاحُ ' . $r['free'] . '، والبيعُ نحو ' . $r['rate'] . ' كلَّ يوم' . ($r['state'] === 'out' ? '، ولا رصيدَ متاحاً الآن.' : '، فيكفي ' . $r['cover'] . ' يوماً.');
+        return 'المتاحُ ' . $r['free'] . '، والبيعُ نحو ' . $r['rate'] . ' كلَّ يوم' . ($r['state'] === 'out' ? '، ولا رصيدَ متاحاً الآن.' : '، فيكفي ' . \App\Support\Platform\Counted::of((int) $r['cover'], 'day') . '.');
     }
 }

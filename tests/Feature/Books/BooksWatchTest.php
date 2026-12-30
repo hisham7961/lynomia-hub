@@ -22,10 +22,11 @@ class BooksWatchTest extends BooksCase
         $this->chart();
         $this->account(15, '1500', 'حساب وسيط للبنك', 'asset_current');
         $this->account(16, '1600', 'ضريبة مدفوعة', 'asset_current');
+        DB::table('odoo_accounts')->where('odoo_id', 16)->update(['reconcile' => false]);   // كما يقول أودو عن حساب ضريبة
         DB::table('odoo_journals')->insert(['id' => (string) \Str::uuid(), 'connection_id' => $this->src->connection_id, 'odoo_company_id' => $this->src->id, 'odoo_id' => 5, 'name' => 'البنك', 'type' => 'bank']);
         CompanyFeatures::set($this->owner, BooksWatch::FEATURE, $this->co->id, true, 'تجربة');
         $this->entry('2026-01-02', [[10, '1000', '0'], [30, '0', '1000']]);
-        $this->u = $this->reader([$this->co->id], $this->booksMatrix());
+        $this->u = $this->reader([$this->co->id], $this->booksMatrix(cash: true));
     }
 
     /** @return array<string, string> */
@@ -151,9 +152,9 @@ class BooksWatchTest extends BooksCase
     public function test_the_alert_reaches_and_stays_with_readers_of_these_books_only(): void
     {
         $other = $this->company('شركة باء');
-        $stranger = $this->reader([$other->id], $this->booksMatrix());
-        $noEntries = $this->reader([$this->co->id], ['entries' => []] + $this->booksMatrix());
-        $noChart = $this->reader([$this->co->id], ['accounts2' => []] + $this->booksMatrix());
+        $stranger = $this->reader([$other->id], $this->booksMatrix(cash: true));
+        $noEntries = $this->reader([$this->co->id], ['entries' => []] + $this->booksMatrix(cash: true));
+        $noChart = $this->reader([$this->co->id], ['accounts2' => []] + $this->booksMatrix(cash: true));
         $this->entry('2026-05-02', [[60, '1500', '0'], [10, '0', '1500']]);
         $this->check();
         $told = HubNotification::pluck('user_id')->map('strval')->all();
@@ -169,7 +170,7 @@ class BooksWatchTest extends BooksCase
         $this->assertFalse(NotificationLink::withheld($this->u, $n));
         $this->actingAs($this->u)->get($n->link)->assertOk()->assertSee('البنك');
         // نُزع حقُّه أو أُطفئ العرض: النصُّ يُحجب والتنبيهُ يختفي
-        $this->u->role->update(['matrix' => ['accounts2' => []] + $this->booksMatrix()]);
+        $this->u->role->update(['matrix' => ['accounts2' => []] + $this->booksMatrix(cash: true)]);
         $u = User::find($this->u->id);
         $this->assertTrue(NotificationLink::withheld($u, $n));
         $this->assertSame(0, $this->visible($u));

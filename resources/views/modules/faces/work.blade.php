@@ -16,7 +16,7 @@
             <article class="fx {{ 'h-' . $x->hue() }}">
                 <span class="wk-ring" style="--p:{{ $pc === null ? 0 : min(100, $pc) }}" role="img" aria-label="الإنجاز {{ $pc === null ? 'غير مسجَّل' : round($pc) . '٪' }}"><b>{{ $pc === null ? '—' : round($pc) }}</b></span>
                 <h4><a hx-boost="false" href="{{ $x->url() }}">{{ $x->name() }}</a></h4>
-                <p>@if ($x->text('ref'))<span>{{ $x->text('ref') }}</span>@endif @if ($x->text('who'))<span class="wk-who"><i aria-hidden="true">{{ $x->initials($x->text('who')) }}</i>{{ $x->text('who') }}</span>@endif</p>
+                <p>@if ($x->text('ref'))<span>{{ $x->text('ref') }}</span>@endif @if ($x->text('who'))<span class="wk-who"><i aria-hidden="true">{{ $x->initials($x->text('who')) }}</i>{{ $x->text('who') }}</span>@elseif ($x->digital())<span class="wk-who"><i aria-hidden="true">🤖</i>{{ $x->digital() }}، موظف رقمي</span>@endif</p>
                 <footer>@include('modules.faces._status')@if ($pri)<span class="wk-pri {{ in_array($pri, ['عاجلة', 'عالية', 'عاجل']) ? 'hot' : '' }}">{{ $pri }}</span>@endif @if ($x->text('kind'))<span class="wk-pri">{{ $x->text('kind') }}</span>@endif
                     @if ($x->text('to'))<time title="{{ $x->text('to') }}">{{ $x->left('to') }}</time>@endif</footer>
                 @include('modules.faces._rest')@include('modules.faces._acts')

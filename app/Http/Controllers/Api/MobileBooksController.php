@@ -30,7 +30,7 @@ class MobileBooksController extends MobileWorkflowController
             unset($o['profit']['lines'], $o['profit']['columns']);   // سطورُها في `statement/profit`
 
             return ['companies' => $list($p['companies']), 'periods' => $list(SalesScreen::PERIODS), 'comparisons' => $list(DateRange::MODES),
-                'statements' => array_map(fn ($k, $s) => ['key' => $k, 'label' => $s[0], 'about' => $s[1]], array_keys(BooksScreen::STATEMENTS), BooksScreen::STATEMENTS)] + $o;
+                'statements' => array_map(fn ($k, $s) => ['key' => $k, 'label' => $s[0], 'about' => $s[1]], array_keys(BooksScreen::statements($b)), array_values(BooksScreen::statements($b)))] + $o;
         });
     }
 
@@ -66,7 +66,7 @@ class MobileBooksController extends MobileWorkflowController
             if (! isset($open['to']) || ! Ledger::isDay($open['to']) || (isset($open['from']) && ! Ledger::isDay($open['from']))) return null;
             $e = LedgerEvidence::page($b, $open, self::page($r));
 
-            return $e === null ? null : ['label' => $e['label'], 'debit' => $e['debit'], 'credit' => $e['credit'], 'total' => $e['total']] + self::rows($e['rows']);
+            return $e === null ? null : array_diff_key($e, ['rows' => 1]) + self::rows($e['rows']);
         });
     }
 
@@ -93,7 +93,7 @@ class MobileBooksController extends MobileWorkflowController
         }
 
         return $data === null ? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا شيءَ بهذه الاختيارات')
-            : $this->ok($data + ['filters' => $pick['f'], 'filter_error' => $pick['bad'], 'currency_label' => $b->stop === null ? CurrencyCode::label($b->currency) : null, 'names_visible' => $b->names]);
+            : $this->ok($data + ['filters' => $pick['f'], 'filter_error' => $pick['bad'], 'currency_label' => $b->stop === null ? CurrencyCode::label($b->currency) : null, 'names_visible' => $b->names, 'cash_visible' => $b->cash]);
     }
 
     private static function page(Request $r): int

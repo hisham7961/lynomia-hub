@@ -95,7 +95,7 @@ class BooksScreenTest extends BooksCase
         $this->get($this->url('export', ['what' => 'trial']))->assertForbidden();
         $this->get($this->url('statement', ['kind' => 'trial']))->assertOk()->assertDontSee('تنزيل CSV');
 
-        $u = $this->reader([$this->co->id], ['entries' => ['v' => 1, 'export' => 1]] + $this->booksMatrix());
+        $u = $this->reader([$this->co->id], ['entries' => ['v' => 1, 'export' => 1]] + $this->booksMatrix(cash: true));
         $this->actingAs($u);
         $this->get($this->url('statement', ['kind' => 'trial']))->assertOk()->assertSee('تنزيل CSV');
         $csv = $this->get($this->url('export', ['what' => 'trial']))->assertOk()->streamedContent();
@@ -120,9 +120,9 @@ class BooksScreenTest extends BooksCase
         Cache::forget('settings:all');
         $this->travelTo('2026-06-16 03:00:00');
         if (! hub_after_hours()) $this->markTestSkipped('الإعدادُ الافتراضيّ لا يعدّ الثالثةَ فجراً خارجَ الدوام');
-        $this->actingAs($this->reader([$this->co->id], ['entries' => ['v' => 1, 'export' => 1]] + $this->booksMatrix()));
+        $this->actingAs($this->reader([$this->co->id], ['entries' => ['v' => 1, 'export' => 1]] + $this->booksMatrix(cash: true)));
         $this->get($this->url('export', ['what' => 'trial']))->assertForbidden();
-        $this->actingAs($this->reader([$this->co->id], ['entries' => ['v' => 1, 'export' => 1, 'exportNight' => 1]] + $this->booksMatrix()));
+        $this->actingAs($this->reader([$this->co->id], ['entries' => ['v' => 1, 'export' => 1, 'exportNight' => 1]] + $this->booksMatrix(cash: true)));
         $this->get($this->url('export', ['what' => 'trial']))->assertOk();
     }
 }

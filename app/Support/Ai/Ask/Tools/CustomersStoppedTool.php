@@ -4,6 +4,7 @@ namespace App\Support\Ai\Ask\Tools;
 
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Metrics\Commerce\Coverage;
 use App\Support\Metrics\Commerce\CustomerBook;
 use App\Support\Sources\MirrorScope;
 
@@ -11,7 +12,7 @@ use App\Support\Sources\MirrorScope;
 final class CustomersStoppedTool implements AskTool
 {
     private const NOTE = 'التوقّفُ مقيسٌ بإيقاع كلِّ عميلٍ نفسِه: `silent_days` ما مضى على آخر أمرٍ مؤكّد، و`usual_gap_days` فجوتُه المعتادة. '
-        . 'لم يُقَس السبب، ولا يعني التوقّفُ أن العميل رحل: إن ذكرت سبباً فتحت عنوان «فرضيّاتٌ لم تُثبَت» وبلا أرقام. و`sales` مبيعاتُ سنتين قبل الضريبة لا «إيراد».';
+        . 'لم يُقَس السبب، ولا يعني التوقّفُ أن العميل رحل: إن ذكرت سبباً فتحت عنوان «فرضيّاتٌ لم تُثبَت» وبلا أرقام. و`sales` مبيعاتُ سنتين قبل الضريبة لا «إيراد». ' . Coverage::RETURNS;
 
     public function key(): string
     {
@@ -62,7 +63,7 @@ final class CustomersStoppedTool implements AskTool
         $n = fn (string $label, int $v, string $means) => new MeasuredValue($label, (string) $v, 'count', null, $link, $means, $period, $asOf);
         $more = count($all) - count($some);
         $note = implode(' ', array_filter(['الشركة: ' . $c->name . '.', $rows === [] ? 'لم يتوقّف أحدٌ بهذا التعريف.' : null, $more > 0 ? "وبقي {$more} غيرُ معروضين: قل إن القائمةَ جزءٌ." : null,
-            ...$book->coverage->toArray()['notes'], self::NOTE]));
+            $l['subscribed'] > 0 ? "ومن طال صمتُه وله اشتراكٌ جارٍ في أودو ({$l['subscribed']}) خارجَ القائمة." : null, ...$book->coverage->toArray()['notes'], self::NOTE]));
 
         return AskToolResult::ok($rows, [
             $n('عملاءُ توقّفوا عن الشراء', count($l['rows']), 'مضى على آخر أمرٍ ثلاثةُ أضعاف فجوته المعتادة وأسبوعان على الأقلّ، وأكثرُ من أطول انقطاعٍ سابق'),

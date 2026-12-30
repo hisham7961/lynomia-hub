@@ -1,4 +1,4 @@
-{{-- بطاقةُ اقتراحٍ واحد — تُستعمل في الصندوق وفي صفحة السجلّ. المتغيّرات: $p، $ev (الدليلُ بعين القارئ)، $title (اختياريّ) --}}
+{{-- بطاقةُ اقتراحٍ واحد — تُستعمل في الصندوق وفي صفحة السجلّ. المتغيّرات: $p، $ev (الدليلُ بعين القارئ)، $title (اختياريّ)، $second (قرارٌ آخرُ يسبقه في الصفحة، اختياريّ) --}}
 @php $act = \App\Support\Ai\Proposals\ProposalService::action($p->kind); @endphp
 <article class="pp-swap">
     <header><span class="bdg i">🤖 اقتراح</span> <b>{{ \App\Support\Ai\Proposals\ProposalService::label($p->kind) }}</b>
@@ -25,7 +25,7 @@
         <a class="btn p" href="{{ $act->url($p) }}#followup">اقرأ البنود واختر</a>
         @else
         <form method="POST" action="{{ route('ai.proposals.apply', $p->id) }}">@csrf
-            <button class="btn p">✓ اعتماد</button>
+            <button class="btn {{ ($second ?? false) ? '' : 'p' }}">✓ {{ ($second ?? false) ? 'افتح مهمة المتابعة' : 'اعتماد' }}</button>
         </form>
         @endif
         @if ($pick)
@@ -40,7 +40,7 @@
         @endif
         <details><summary class="btn ghost">✗ رفض</summary>
             <form method="POST" action="{{ route('ai.proposals.reject', $p->id) }}">@csrf
-                <input class="inp" name="reason" aria-label="سبب الرفض (اختياريّ)" placeholder="سبب الرفض (اختياريّ)">
+                @if ($act)<label>سبب الرفض <input class="inp" name="reason" maxlength="290" required></label>@else<input class="inp" name="reason" aria-label="سبب الرفض (اختياريّ)" placeholder="سبب الرفض (اختياريّ)">@endif
                 <button class="btn sm">✗ أكّد الرفض</button>
             </form></details>
     </footer>

@@ -3,13 +3,13 @@
 @section('content')
 @php $m = fn (?string $v) => $v === null ? '—' : \App\Support\Money\Money::group($v); $back = route('companycustomers.index', ['company' => $company]);
     $cur = $currency === null ? '' : \App\Support\Money\CurrencyCode::label($currency);
-    $ev = fn (string $k) => route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $window['from'], 'to' => $window['to'], 'by' => 'customer', 'group' => $k]); @endphp
+    $ev = fn (string $k) => $window === null ? $back : route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $window['from'], 'to' => $window['to'], 'by' => 'customer', 'group' => $k]); @endphp
 <div class="lx-head" style="--mh:var(--azure)">
     <span class="lx-ico" aria-hidden="true">👥</span><div><h2>{{ $title }}</h2><p>{{ $companyName }}، {{ $rows->total() }}@if ($window)، من {{ $window['from'] }} إلى {{ $window['to'] }}@endif</p></div>
     <div class="spacer"></div><a class="btn ghost sm" href="{{ $back }}">العودة إلى العملاء</a>
 </div>
 @if ($rows->isEmpty())
-    @include('partials.empty', ['text' => 'لا شيءَ في هذه القائمة الآن.', 'art' => 'search', 'cta' => $back, 'ctaLabel' => 'العودة إلى العملاء'])
+    @include('partials.empty', ['text' => $reason ?? 'لا شيءَ في هذه القائمة الآن.', 'art' => 'search', 'cta' => $back, 'ctaLabel' => 'العودة إلى العملاء'])
 @else
 <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">{{ $title }}</caption>
 @if ($kind === 'subscriptions')

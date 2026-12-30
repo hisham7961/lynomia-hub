@@ -65,7 +65,7 @@
     @foreach ($s['gaps'] as $g)<p class="sl-note bad">{{ $g['text'] }}</p>@endforeach
     @if ($s['top'])
     <h4 class="dfr-h4">{{ $who }}</h4>
-    <ol class="dfr-top">@foreach ($s['top'] as $t)<li><a href="{{ $age($side, ['party' => $t['key']]) }}">{{ $t['name'] }}</a><small>@if ($t['days_late'])متأخّرٌ منذ {{ \App\Support\Metrics\DateRange::daysInWords($t['days_late']) }}@else لم يستحقّ بعد @endif</small><bdi dir="ltr">{{ $money($t['total']) }}</bdi></li>@endforeach</ol>
+    <ol class="dfr-top">@foreach ($s['top'] as $t)<li><a href="{{ $age($side, ['party' => $t['key']]) }}">{{ $t['name'] }}</a><small>{{ $t['standing'] }}</small><bdi dir="ltr">{{ $money($t['total']) }}</bdi></li>@endforeach</ol>
     @if ($s['parties'] > count($s['top']))<a class="btn ghost sm" href="{{ $age($side) }}">كلُّ الأطراف ({{ number_format($s['parties']) }})</a>@endif
     @elseif (! $s['names'] && $s['documents'])<p class="dfr-key">أسماءُ الأطراف لا تظهر لحسابك. <a href="{{ $age($side) }}">افتح المستندات</a></p>
     @endif
@@ -79,7 +79,8 @@
 <div class="dfr-pair wide">
 <section class="sl-change" aria-labelledby="dfr-cash">
     <h3 id="dfr-cash">النقد في الدفتر <small class="dfr-when">في {{ $on($c['as_of']) }}</small></h3>
-    @if ($c['state'] !== 'ok')<p class="sl-note bad">{{ $c['reason'] }}.</p>
+    @if (! $books->cash)<p class="sl-fig"><span class="nil">محجوب</span></p><p class="dfr-was">رصيدُ البنوك لا يظهر لحسابك، ومعه الميزانيةُ وميزانُ المراجعة وحركةُ النقد: منها يُستخرج. يفتحه مديرُ الأدوار من وحدة «البنوك».</p>
+    @elseif ($c['state'] !== 'ok')<p class="sl-note bad">{{ $c['reason'] }}.</p>
     @else
     <p class="sl-fig"><bdi dir="ltr">{{ $money($c['total']) }}</bdi> <small>{{ $cur }}</small></p>
     @if (count($c['weeks']) > 1)
@@ -105,7 +106,7 @@
 </div>
 
 {{-- ٤: القوائم --}}
-<nav class="dfr-books" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::STATEMENTS as $k => [$n, $ask])<a href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}"><b>{{ $n }}</b><small>{{ $ask }}</small></a>@endforeach</nav>
+<nav class="dfr-books" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::statements($books) as $k => [$n, $ask])<a href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}"><b>{{ $n }}</b><small>{{ $ask }}</small></a>@endforeach</nav>
 
 @include('companybooks._source', ['of' => [$p, $a['receivable'], $rc, $c]])
 @endif

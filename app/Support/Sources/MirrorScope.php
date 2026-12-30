@@ -27,7 +27,7 @@ final class MirrorScope
      */
     public const AREAS = [
         'books' => ['feature' => 'sources.odoo_books', 'modules' => ['entries', 'accounts2'], 'no' => 'لا تملك رؤيةَ القيود ودليل الحسابات'],
-        'stock' => ['feature' => 'sources.odoo_supply', 'modules' => ['stock'], 'no' => 'لا تملك رؤيةَ المخزون'],
+        'stock' => ['feature' => 'sources.odoo_supply', 'modules' => ['stock'], 'no' => 'لا تملك رؤيةَ المخزون', 'field' => ['stock', 'qty', 'الكميّاتُ محجوبةٌ عن دورك']],
         'purchases' => ['feature' => 'sources.odoo_supply', 'modules' => ['purchases'], 'no' => 'لا تملك رؤيةَ المشتريات'],
     ];
 
@@ -48,6 +48,7 @@ final class MirrorScope
         $a = self::AREAS[$area] ?? throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$area}");
         if (($no = self::denied($u)) !== null) return $no;
         foreach ($a['modules'] as $m) if (! hub_can($u, $m, 'v')) return $a['no'];
+        if (isset($a['field']) && hub_field_mode($u, $a['field'][0], $a['field'][1]) === 'hide') return $a['field'][2];
 
         return null;
     }
@@ -74,10 +75,16 @@ final class MirrorScope
         return CompanyFeatures::on(self::AREAS[$area]['feature'], $companyId) ? self::forCompany($companyId) : new Collection();
     }
 
-    /** أسماءُ العملاء بُعدٌ أضيق: يلزمه فوق ما سبق رؤيةُ وحدة العملاء واسمِ الطرف */
+    /** أسماءُ العملاء بُعدٌ أضيق: يلزمه فوق ما سبق رؤيةُ وحدة العملاء واسمِ العميل فيها واسمِ الطرف في المستند */
     public static function seesCustomers(?User $u): bool
     {
-        return self::denied($u) === null && hub_can($u, 'clients', 'v') && hub_field_mode($u, 'fin', 'partner') !== 'hide';
+        return self::denied($u) === null && hub_can($u, 'clients', 'v') && hub_field_mode($u, 'clients', 'name') !== 'hide' && hub_field_mode($u, 'fin', 'partner') !== 'hide';
+    }
+
+    /** اسمُ المورّد في المشتريات: يتبع وحدةَ الموردين واسمَهم فيها وحقلَ المورّد في المشتريات، لا حقَّ أسماء العملاء */
+    public static function seesVendors(?User $u): bool
+    {
+        return self::deniedArea('purchases', $u) === null && hub_can($u, 'suppliers', 'v') && hub_field_mode($u, 'suppliers', 'name') !== 'hide' && hub_field_mode($u, 'purchases', 'supplierId') !== 'hide';
     }
 
     /**

@@ -34,7 +34,7 @@ final class SourceStatus
         foreach ($ids as $id) {
             $mine = $companies->where('connection_id', $id)->values();
             $entities = [];
-            $lanes = array_map(fn (string $e) => [$e, ReadModels::spec($e)['label']], array_values(array_diff(array_keys(ReadModels::SPECS), ReadModels::ofAreas())));
+            $lanes = array_map(fn (string $e) => [$e, ReadModels::spec($e)['label']], MirrorSync::shared($id));
             foreach (['books', 'stock', 'purchases'] as $area) {
                 foreach (MirrorSync::companiesOf($id, $area) as $co) foreach (ReadModels::ofAreas($area) as $e) $lanes[] = [$e . '@' . $co->odoo_id, ReadModels::spec($e)['label'] . ' — ' . $co->name];
             }

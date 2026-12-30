@@ -102,6 +102,8 @@ class NotificationLink
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
+        // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
+        if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 
         return \App\Support\Sources\MirrorAudience::companies(self::AUDIENCE[$s['name']], $u, $company === null ? null : [$company]) === [];
     }

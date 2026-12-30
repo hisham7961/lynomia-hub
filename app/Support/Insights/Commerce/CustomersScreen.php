@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Metrics\Commerce\CustomerBook;
 use App\Support\Metrics\Commerce\RfmRules;
 use App\Support\Metrics\Commerce\Subscriptions;
+use App\Support\Metrics\Commerce\Warm;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 /** «من عملاؤنا ومن نخسره» — قراءةٌ واحدةٌ للويب والجوال. الحسابُ في `CustomerBook` و`Subscriptions` */
@@ -19,7 +20,7 @@ final class CustomersScreen
     /** @return array<string, string> القوائمُ خلف أعداد الشاشة: الشرائح، ومن توقّف، والاشتراكات */
     public static function lists(): array
     {
-        $out = array_map(fn (array $s) => $s['label'], RfmRules::SEGMENTS) + [self::LAPSED => 'توقّفوا عن الشراء بعد انتظام'];
+        $out = array_map(fn (array $s) => $s['label'], RfmRules::SEGMENTS) + [CustomerBook::SUBSCRIBED => CustomerBook::SUBSCRIBED_SAYS['label'], self::LAPSED => 'توقّفوا عن الشراء بعد انتظام'];
         foreach (Subscriptions::LISTS as $k => $n) $out[self::SUBS . $k] = 'اشتراكات أودو: ' . $n;
 
         return $out;
@@ -28,6 +29,7 @@ final class CustomersScreen
     /** @return array{names: bool, as_of: ?string, notes: list<string>, complete_through: ?string, segments: array<string, mixed>, lapsed: array<string, mixed>, subscriptions: array<string, mixed>} */
     public static function read(User $u, string $companyId): array
     {
+        Warm::opened('customers', $companyId);
         $book = CustomerBook::forReader($u, $companyId);
         $seg = $book->segments();
         unset($seg['members']);
@@ -45,7 +47,7 @@ final class CustomersScreen
     /**
      * صفحةٌ من قائمة. null = قائمةٌ بأسماء العملاء لمن لا يراها، أو رقمٌ غيرُ متاحٍ اليوم.
      *
-     * @return array{kind: string, title: string, names: bool, currency: ?string, window: ?array<string, mixed>, rows: LengthAwarePaginator}|null
+     * @return array{kind: string, title: string, names: bool, currency: ?string, window: ?array<string, mixed>, state: string, reason: ?string, rows: LengthAwarePaginator}|null
      *
      * @throws \InvalidArgumentException لقائمةٍ غير معروفة
      */
@@ -56,15 +58,15 @@ final class CustomersScreen
             $s = Subscriptions::forReader($u, $companyId);
             $rows = $s->page(substr($list, strlen(self::SUBS)), $page);
 
-            return $rows === null ? null : ['kind' => 'subscriptions', 'title' => $title, 'names' => $s->names(), 'currency' => null, 'window' => null, 'rows' => $rows];
+            return $rows === null ? null : ['kind' => 'subscriptions', 'title' => $title, 'names' => $s->names(), 'currency' => null, 'window' => null, 'state' => 'ok', 'reason' => null, 'rows' => $rows];
         }
         $book = CustomerBook::forReader($u, $companyId);
         if (! $book->names) return null;
         $of = $list === self::LAPSED ? $book->lapsed() : $book->segments();
-        if ($of['state'] !== 'ok') return null;
-        $all = $list === self::LAPSED ? $of['rows'] : array_filter($of['members'], fn (array $m) => $m['segment'] === $list);
+        // ما لم يكتمل استيرادُه يُقال سببُه: القائمةُ لصاحبها، والناقصُ هو المصدر
+        $all = $of['state'] !== 'ok' ? [] : ($list === self::LAPSED ? $of['rows'] : array_filter($of['members'], fn (array $m) => $m['segment'] === $list));
 
-        return ['kind' => $list === self::LAPSED ? 'lapsed' : 'segment', 'title' => $title, 'names' => true, 'currency' => $of['currency'], 'window' => $of['window'],
+        return ['kind' => $list === self::LAPSED ? 'lapsed' : 'segment', 'title' => $title, 'names' => true, 'currency' => $of['currency'], 'window' => $of['window'], 'state' => $of['state'], 'reason' => $of['reason'],
             'rows' => new LengthAwarePaginator(self::named($book, array_slice($all, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true)), count($all), self::PER_PAGE, $page)];
     }
 

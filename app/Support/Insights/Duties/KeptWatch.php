@@ -33,7 +33,7 @@ abstract class KeptWatch extends CaseWatch
                 'link' => route('compliance.board', ['company' => $companyId], false)];
         }
 
-        return ['raise' => $one, 'hold' => []];
+        return ['raise' => $one, 'hold' => array_keys($one), 'still' => array_keys($all)];
     }
 
     protected function readers(string $companyId): array

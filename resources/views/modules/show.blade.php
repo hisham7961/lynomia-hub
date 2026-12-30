@@ -83,6 +83,15 @@
         {{-- عقدٌ له وثيقة: الوثيقةُ ومراحلُها أولاً، وبياناتُه تحتها --}}
         @php $ctDoc = $module === 'contracts' && hub_can(auth()->user(), 'contracts', 'v') && \App\Models\SignRequest::where('contract_id', $row->id)->exists(); @endphp
         @if ($ctDoc)@include('partials.esign_card')@endif
+        {{-- اقتراحاتُ الذكاء المفتوحة على هذا السجلّ — لمن يملك قرارَها وحدَه (ProposalService::openFor) --}}
+        @php $aiProps = \App\Support\Ai\Proposals\ProposalService::openFor(auth()->user(), $module, (string) $row->id, 5); $wfPanel = null; @endphp
+        {{-- مسودةُ موظفٍ رقميٍّ تنتظر قرارَ القارئ تسبق حقولَ المهمّة، واقتراحُها تحتها --}}
+        @if ($module === 'tasks')
+            @php $wfPanel = \App\Support\Ai\Workforce\Board::panel(auth()->user(), $row);
+                [$wfFollow, $aiProps] = $aiProps->partition(fn ($p) => $p->kind === \App\Support\Ai\Workforce\FollowUp::KIND);
+                $wfPanel['first'] = $wfPanel['first'] || $wfFollow->isNotEmpty(); @endphp
+            @includeWhen($wfPanel['first'], 'ai.workforce._task', ['w' => $wfPanel, 'follow' => $wfFollow])
+        @endif
         {{-- القطعةُ وبياناتُها أولاً، ثم بطاقاتُ الوحدة. والقشراتُ الثلاثُ تعرض بياناتها داخل تبويباتها --}}
         @unless (in_array($module, ['projects', 'stations', 'assets'], true))
         <div class="recbody {{ $heroShow && ! $heroWide ? 'obj' : '' }}">
@@ -105,8 +114,6 @@
         @endif
         {{-- الإقرار الموثَّق — يظهر للوحدات المسجَّلة في config/hub_acks.php وحدها --}}
         @include('partials.acks')
-        {{-- اقتراحاتُ الذكاء المفتوحة على هذا السجلّ — لمن يملك قرارَها وحدَه (ProposalService::openFor) --}}
-        @php $aiProps = \App\Support\Ai\Proposals\ProposalService::openFor(auth()->user(), $module, (string) $row->id, 5); @endphp
         @foreach ($aiProps as $p)
             @include('ai.proposals._item', ['p' => $p, 'ev' => \App\Support\Ai\Proposals\ProposalService::evidenceFor(auth()->user(), $p)])
         @endforeach

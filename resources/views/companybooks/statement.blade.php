@@ -3,7 +3,7 @@
 @section('title', $name)
 @section('content')
 @include('companybooks._head', ['title' => $name, 'sub' => $asks, 'back' => route('companybooks.index', $keep), 'compare' => $kind === 'profit'])
-<nav class="tabs" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::STATEMENTS as $k => [$n])<a class="tab {{ $k === $kind ? 'on' : '' }}" @if ($k === $kind) aria-current="page" @endif href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}">{{ $n }}</a>@endforeach</nav>
+<nav class="tabs" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::statements($books) as $k => [$n])<a class="tab {{ $k === $kind ? 'on' : '' }}" @if ($k === $kind) aria-current="page" @endif href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}">{{ $n }}</a>@endforeach</nav>
 <section class="sl-change dfr-doc" aria-labelledby="dfr-h1">
     <header><h3 id="dfr-h1">{{ $companies[$f['company']] }} <small class="dfr-when">{{ $atDay ? 'في نهاية' : 'من' }} @unless ($atDay)<bdi dir="ltr">{{ $s['period']['from'] }}</bdi> إلى @endunless<bdi dir="ltr">{{ $s['period']['to'] }}</bdi>@if ($cur)، بـ{{ $cur }}@endif</small></h3>
         @if ($export && $s['state'] === 'ok')<a class="btn ghost sm" href="{{ route('companybooks.export', ['what' => $kind] + $keep) }}">تنزيل CSV</a>@endif</header>

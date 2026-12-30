@@ -51,6 +51,7 @@ class MobileOperationsController extends MobileWorkflowController
             'activity'     => true,
             'sales'        => MirrorScope::hubCompanies($u) !== [],
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
+            'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
         ] + MobileCommerceController::access($u) + MobileDutiesController::access($u);
     }
 

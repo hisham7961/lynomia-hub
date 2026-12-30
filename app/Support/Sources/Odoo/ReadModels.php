@@ -11,7 +11,7 @@ namespace App\Support\Sources\Odoo;
  * و`area` مجالٌ في `MirrorScope::AREAS`: كيانُه يُقرأ لكلِّ شركةٍ مفعَّلةٍ فيه وحدَها وبمؤشّرٍ لها (`ledger@3`).
  * والكيانُ بلا مجالٍ من المبيعات، ويُقرأ لشركات الحساب معاً.
  *
- * الأصل: premier-dash bcbd06372 backend/app/Domain/Odoo/ModelRegistry.php (أربعةَ عشرَ نموذجاً من ٣٣)
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Odoo/ModelRegistry.php (خمسةَ عشرَ نموذجاً من ٣٣)
  */
 final class ReadModels
 {
@@ -24,9 +24,10 @@ final class ReadModels
             'required' => ['id', 'name', 'company_id', 'partner_id', 'date_order', 'state', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'write_date'],
             // حقولُ الاشتراك تأتي مع تطبيقه (أودو ١٧ فما فوق). بلا التطبيق لا يعلنها أودو فتبقى null
             'optional' => ['currency_rate', 'team_id', 'website_id', 'is_subscription', 'subscription_state', 'recurring_monthly', 'start_date', 'end_date', 'next_invoice_date']],
-        'order_lines' => ['model' => 'sale.order.line', 'table' => 'odoo_sales_order_lines', 'label' => 'بنود الأوامر', 'parent' => 'orders',
+        'order_lines' => ['model' => 'sale.order.line', 'table' => 'odoo_sales_order_lines', 'label' => 'بنود الأوامر', 'parent' => 'orders', 'version' => 2,
             'required' => ['id', 'order_id', 'product_id', 'product_uom_qty', 'price_subtotal', 'price_tax', 'price_total', 'write_date'],
-            'optional' => ['display_type']],
+            // الكميّةُ بوحدة البند لا بوحدة الصنف: `product_uom` حتى ١٨، ثم `product_uom_id`
+            'optional' => ['display_type', 'product_uom_id', 'product_uom']],
         'invoices' => ['model' => 'account.move', 'table' => 'odoo_invoices', 'label' => 'الفواتير والمرتجعات',
             'required' => ['id', 'name', 'company_id', 'partner_id', 'move_type', 'state', 'date', 'invoice_date', 'invoice_date_due', 'currency_id',
                 'amount_untaxed', 'amount_tax', 'amount_total', 'amount_residual', 'write_date'],
@@ -34,20 +35,26 @@ final class ReadModels
         'invoice_lines' => ['model' => 'account.move.line', 'table' => 'odoo_invoice_lines', 'label' => 'بنود الفواتير', 'parent' => 'invoices',
             'required' => ['id', 'move_id', 'product_id', 'quantity', 'price_subtotal', 'price_total', 'write_date'],
             'optional' => ['display_type', 'exclude_from_invoice_tab']],
-        'products' => ['model' => 'product.product', 'table' => 'odoo_products', 'label' => 'الأصناف', 'version' => 2,
+        'products' => ['model' => 'product.product', 'table' => 'odoo_products', 'label' => 'الأصناف', 'version' => 3,
             'required' => ['id', 'name', 'write_date'],
-            'optional' => ['default_code', 'categ_id', 'active', 'is_storable', 'detailed_type', 'type']],
+            'optional' => ['default_code', 'categ_id', 'active', 'is_storable', 'detailed_type', 'type', 'uom_id']],
+        // قائمةٌ قصيرةٌ تُقرأ كلُّها كلَّ مرّة: حجمُ الوحدة يتبدّل بتبدّل ما عُرّفت به. ولا تُقرأ إلا لمن فُعّل مخزونُه
+        'uoms' => ['model' => 'uom.uom', 'table' => 'odoo_uoms', 'label' => 'وحدات القياس', 'for' => 'stock', 'whole' => true,
+            'required' => ['id', 'name', 'write_date'],
+            // الفئةُ ومعاملُها حتى ١٨، ثم شجرةٌ من وحدةٍ إلى وحدة
+            'optional' => ['category_id', 'factor', 'factor_inv', 'relative_uom_id', 'parent_path']],
         'partners' => ['model' => 'res.partner', 'table' => 'odoo_partners', 'label' => 'أسماء العملاء',
             'required' => ['id', 'name', 'write_date'],
             'optional' => ['country_code', 'country_id', 'commercial_partner_id']],
 
-        'accounts' => ['model' => 'account.account', 'table' => 'odoo_accounts', 'label' => 'دليل الحسابات', 'area' => 'books',
+        'accounts' => ['model' => 'account.account', 'table' => 'odoo_accounts', 'label' => 'دليل الحسابات', 'area' => 'books', 'version' => 2,
             'required' => ['id', 'name', 'code', 'write_date'],
             // نوعُ الحساب `account_type` منذ ١٦، وقبلها ثلاثةُ حقول. والشركةُ `company_ids` منذ ١٨. و`active` منذ ١٩
-            'optional' => ['account_type', 'user_type_id', 'internal_type', 'internal_group', 'company_id', 'company_ids', 'deprecated', 'active']],
-        'journals' => ['model' => 'account.journal', 'table' => 'odoo_journals', 'label' => 'دفاتر اليوميّة', 'area' => 'books',
+            'optional' => ['account_type', 'user_type_id', 'internal_type', 'internal_group', 'company_id', 'company_ids', 'deprecated', 'active', 'reconcile']],
+        'journals' => ['model' => 'account.journal', 'table' => 'odoo_journals', 'label' => 'دفاتر اليوميّة', 'area' => 'books', 'version' => 2,
             'required' => ['id', 'name', 'type', 'company_id', 'write_date'],
-            'optional' => ['currency_id', 'default_account_id', 'active']],
+            // حسابُ التعليق في دفتر البنك منذ ١٤
+            'optional' => ['currency_id', 'default_account_id', 'suspense_account_id', 'active']],
         'payments' => ['model' => 'account.payment', 'table' => 'odoo_payments', 'label' => 'الدفعات', 'area' => 'books',
             'required' => ['id', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'date', 'write_date'],
             // التحويلُ الداخليّ حقلٌ صريحٌ حتى ١٧، ثم يُعرف من الدفعة المقابلة
@@ -58,9 +65,9 @@ final class ReadModels
         'purchases' => ['model' => 'purchase.order', 'table' => 'odoo_purchase_orders', 'label' => 'أوامر الشراء', 'area' => 'purchases',
             'required' => ['id', 'name', 'company_id', 'partner_id', 'date_order', 'state', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'write_date'],
             'optional' => ['date_planned']],
-        'purchase_lines' => ['model' => 'purchase.order.line', 'table' => 'odoo_purchase_order_lines', 'label' => 'بنود أوامر الشراء', 'area' => 'purchases', 'parent' => 'purchases',
+        'purchase_lines' => ['model' => 'purchase.order.line', 'table' => 'odoo_purchase_order_lines', 'label' => 'بنود أوامر الشراء', 'area' => 'purchases', 'parent' => 'purchases', 'version' => 2,
             'required' => ['id', 'order_id', 'company_id', 'product_id', 'product_qty', 'price_subtotal', 'write_date'],
-            'optional' => ['qty_received', 'date_planned', 'display_type']],
+            'optional' => ['qty_received', 'date_planned', 'display_type', 'product_uom_id', 'product_uom']],
         'ledger' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'سطور الدفتر', 'area' => 'books', 'page' => 1000, 'index' => 5000,
             'required' => ['id', 'move_id', 'company_id', 'account_id', 'date', 'debit', 'credit', 'parent_state', 'write_date'],
             // نوعُ القيد على السطر منذ ١٦، وقبلها يُقرأ من القيد نفسِه (`MirrorSync::kindsOfMoves`)
@@ -85,7 +92,7 @@ final class ReadModels
     /** كياناتُ أرقام المبيعات: عمودُ شركةٍ فيها، وتُطابَق أرقامُها دوريّاً لكشف المحذوف */
     public const FIGURES = ['orders', 'order_lines', 'invoices', 'invoice_lines'];
 
-    /** @return array{model: string, table: string, label: string, required: list<string>, optional: list<string>, parent?: string, area?: string, page?: int, index?: int, version?: int} */
+    /** @return array{model: string, table: string, label: string, required: list<string>, optional: list<string>, parent?: string, area?: string, page?: int, index?: int, version?: int, for?: string, whole?: bool} */
     public static function spec(string $entity): array
     {
         return self::SPECS[$entity] ?? self::ASIDE[$entity] ?? throw new \InvalidArgumentException("كيانٌ غيرُ معروف: {$entity}");
