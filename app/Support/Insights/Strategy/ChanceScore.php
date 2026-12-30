@@ -62,6 +62,7 @@ final class ChanceScore
         if ($p->gain_low === null || $p->cost_high === null) return [null, 'لم يُقدَّر ما يدرّه وما يكلّفه'];
         [$gain, $cost] = [BigDecimal::of($p->gain_low), BigDecimal::of($p->cost_high)];
         [$v, $why] = match (true) {
+            $gain->isZero() => ['0', 'لا يدرّ شيئاً في أقلِّ تقدير'],
             $gain->isLessThan($cost) => ['0', 'لا يغطي كلفتَه في أقلِّ تقدير'],
             $gain->isGreaterThanOrEqualTo($cost->multipliedBy(3)) => ['100', 'يغطي كلفتَه ثلاث مرات على الأقل'],
             $gain->isGreaterThanOrEqualTo($cost->multipliedBy(2)) => ['80', 'يغطي كلفتَه مرتين على الأقل'],

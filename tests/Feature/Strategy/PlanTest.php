@@ -41,10 +41,13 @@ class PlanTest extends TestCase
         $this->fail('مرّ ما كان يجب أن يُرفض');
     }
 
-    public function test_وزنٌ_صفرٌ_في_سجل_الأهداف_صفرٌ_لا_واحد(): void
+    public function test_وزنٌ_صفرٌ_أو_غائبٌ_واحدٌ_في_السجل_وفي_الخطة(): void
     {
-        $this->kr($this->goal, 'نتيجةٌ للمتابعة فقط', '0', '100', '100', ['weight' => 0]);
-        $this->assertSame(20, hub_okr_progress((string) $this->goal->id)['pct']);
+        $this->kr($this->goal, 'رضا العملاء', '0', '100', '100', ['weight' => 0]);
+        $this->kr($this->goal, 'عدد الفروع', '0', '7', '3', ['weight' => 2.5]);
+        $p = $this->approved();
+        $line = self::line(PlanPage::now($this->writer, $p)['lines'], 'goal');
+        $this->assertSame([51, 51], [hub_okr_progress((string) $this->goal->id)['pct'], $line['pct']]);   // (20 + 100 + 43×2.5) ÷ 4.5
     }
 
     public function test_لا_تُرسل_ناقصةً_ولا_يعتمدها_من_كتبها(): void

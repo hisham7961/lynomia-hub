@@ -47,7 +47,10 @@ class StrategyScreensTest extends TestCase
         $this->send($p, ['do' => 'return', 'note' => 'أضف هدفاً للجودة'], $this->approver)->assertSessionHasNoErrors();
         $this->actingAs($this->writer)->get(route('strategy.show', $p->id))->assertSee('أضف هدفاً للجودة');
         $this->send($p, ['do' => 'submit']);
-        $this->send($p, ['do' => 'approve'], $this->approver)->assertSessionHasNoErrors();
+        // بلا بصمة ما عُرض لا يُعتمد شيء، ومعها يُعتمد ما عُرض
+        $this->send($p, ['do' => 'approve'], $this->approver)->assertSessionHasErrors('plan');
+        $this->assertSame(1, preg_match('/name="seen" value="([0-9a-f]{64})"/', (string) $this->get(route('strategy.show', $p->id))->getContent(), $m));
+        $this->send($p, ['do' => 'approve', 'seen' => $m[1]], $this->approver)->assertSessionHasNoErrors();
 
         // القراءةُ تبدأ بأين نحن، قبل التحليل والنماذج
         $this->actingAs($this->writer)->get(route('strategy.show', $p->id))->assertOk()->assertSeeInOrder(['أين نحن منها اليوم', 'تأخر 2 من 3', 'ما الذي تأخر', 'الوصول إلى مئة عميل', 'راجع الخطة', 'على ماذا بُنيت', 'بدليل', 'النسخ'])->assertDontSee('أسند دليلاً');

@@ -47,12 +47,14 @@ final class ChanceDesk
         $by = Weights::inForce(ChanceScore::MODEL);
         $papers = self::papers($u, $ideas);
         $planned = self::planned(array_filter(array_map(fn ($p) => $p->objective_id, $papers)));
-        $links = EvidenceLink::where('module', 'ideas')->whereIn('record_id', $ideas->pluck('id'))->whereNull('withdrawn_at')->orderBy('created_at')->orderBy('id')->get()->groupBy('record_id');
+        $links = EvidenceLink::where('module', 'ideas')->whereIn('record_id', $ideas->pluck('id'))->whereNull('withdrawn_at')->orderBy('created_at')->orderBy('id')->get();
+        $strength = Evidence::strengths($links);
+        $none = Evidence::strength(new Collection(), new Collection());
         $not = self::elsewhere($u, $ideas);
         $out = [];
         foreach ($ideas as $i) {
             $p = $papers[$i->id] ?? null;
-            $out[$i->id] = ChanceScore::of($u, $i, $p, Evidence::strengthOf(isset($not[$i->id]) ? new Collection() : $links[$i->id] ?? new Collection()), $by, isset($planned[$p?->company_id . ':' . $p?->objective_id]));
+            $out[$i->id] = ChanceScore::of($u, $i, $p, isset($not[$i->id]) ? $none : $strength[$i->id] ?? $none, $by, isset($planned[$p?->company_id . ':' . $p?->objective_id]));
         }
 
         return $out;
@@ -80,7 +82,7 @@ final class ChanceDesk
         return ['companies' => $companies, 'paper' => $p, 'money' => $money, 'score' => self::scores($u, collect([$i]))[$i->id], 'gaps' => $p === null ? [] : self::gaps($p, $i),
             'evidence' => $p === null ? null : Evidence::read($u, 'ideas', (string) $i->id), 'mayWrite' => self::mayWrite($u, $i, $p),
             'goal' => $p?->objective_id === null || hub_field_mode($u, 'okrs', 'title') === 'hide' ? null : hub_read('okrs', $u)?->where('id', $p->objective_id)->value('title'),
-            'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'project' => $i->project_id !== null, 'versions' => $p->version ?? 0];
+            'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'project' => $i->project_id !== null, 'mayDecide' => ! isset($links['decision']) && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a'), 'was' => self::was($u, $links), 'versions' => $p->version ?? 0];
     }
 
     /** ما لا نعرفه بعد @return list<string> */
@@ -143,23 +145,29 @@ final class ChanceDesk
         });
     }
 
-    /** مبادرةٌ في مسودة الخطة */
+    /** مبادرةٌ في مسودة الخطة. الخطةُ تُقفل قبل أيِّ قراءة، فلا تدخل مبادرةٌ في نسخةٍ اعتُمدت للتوّ */
     public static function toInitiative(User $u, string $ideaId, string $planId): Plan
     {
-        $plan = PlanAccess::plan($u, $planId);
-
-        return DB::transaction(function () use ($u, $ideaId, $plan) {
+        return PlanDesk::locked(PlanAccess::plan($u, $planId), function (Plan $plan) use ($u, $ideaId) {
             [$i, $p] = self::ready($u, $ideaId);
             if ((string) $plan->company_id !== (string) $p->company_id) throw ValidationException::withMessages(['plan_id' => 'اختر خطةً لشركة الورقة.']);
-            if (OpportunityLink::query()->where('idea_id', $i->id)->where('kind', 'initiative')->exists()) throw ValidationException::withMessages(['plan_id' => 'صارت هذه الفرصةُ مبادرةً من قبل.']);
+            if (self::isInitiative((string) $i->id)) throw ValidationException::withMessages(['plan_id' => 'صارت هذه الفرصةُ مبادرةً من قبل.']);
             $goals = $p->objective_id === null ? [] : PlanDesk::latest($plan)->goals()->where('objective_id', $p->objective_id)->pluck('key')->all();
             $one = PlanDesk::save($u, $plan, 'initiatives', null, ['name' => Str::limit((string) $i->title, 200, ''), 'what' => $i->idea, 'goals' => $goals, 'budget' => $p->cost_high, 'currency' => $p->cost_high === null ? null : $p->currency]);
-            OpportunityLink::query()->create(['idea_id' => $i->id, 'kind' => 'initiative', 'plan_id' => $plan->id, 'target_id' => $one->key, 'made_by' => $u->id]);
+            OpportunityLink::query()->create(['idea_id' => $i->id, 'kind' => 'initiative', 'plan_id' => $plan->id, 'target_id' => $one->key, 'made_by' => $u->id, 'score' => self::kept($i, $p)]);
             if ($i->project_id !== null && hub_read('projects', $u)?->where('company_id', $plan->company_id)->where('id', $i->project_id)->exists()) PlanDesk::link($u, $plan, $one->key, (string) $i->project_id);
             self::log($i, 'صارت مبادرة', (string) $p->company_id);
 
             return $plan;
         });
+    }
+
+    /** الدرجةُ يومَ رُقّيت، كاملةً لا كما يراها من رقّاها: ورقةٌ أو أوزانٌ تتغيّر بعدها لا تبدّل ما بُني عليه القرار @return array<string, mixed> */
+    private static function kept(Idea $i, OpportunityPaper $p): array
+    {
+        $s = self::scores(PlanReader::user((string) $p->company_id), collect([$i]))[$i->id];
+
+        return ['paper' => $p->version, 'on' => today()->toDateString(), 'parts' => array_map(fn ($x) => array_intersect_key($x, ['weight' => 1, 'value' => 1, 'adds' => 1]), $s['parts'])] + array_intersect_key($s, ['score' => 1, 'coverage' => 1, 'version' => 1]);
     }
 
     public static function toDecision(User $u, string $ideaId): Decision
@@ -170,7 +178,7 @@ final class ChanceDesk
             [$i, $p] = self::ready($u, $ideaId);
             if (OpportunityLink::query()->where('idea_id', $i->id)->where('kind', 'decision')->exists()) throw ValidationException::withMessages(['idea' => 'لهذه الفرصة قرارٌ مسجّل.']);
             $d = Decision::create(['title' => Str::limit((string) $i->title, 300, ''), 'reason' => $i->problem, 'owner_id' => $u->id, 'date' => today()->toDateString(), 'company_id' => $p->company_id, 'project_id' => $i->project_id, 'status' => 'لم يبدأ']);
-            OpportunityLink::query()->create(['idea_id' => $i->id, 'kind' => 'decision', 'target_id' => $d->id, 'made_by' => $u->id]);
+            OpportunityLink::query()->create(['idea_id' => $i->id, 'kind' => 'decision', 'target_id' => $d->id, 'made_by' => $u->id, 'score' => self::kept($i, $p)]);
             self::log($i, 'صارت قراراً', (string) $p->company_id);
 
             return $d;
@@ -203,6 +211,14 @@ final class ChanceDesk
         return $i->project_id === null ? null : (DB::table('projects')->where('id', $i->project_id)->value('company_id') ?: null);
     }
 
+    /** الدرجاتُ يومَ رُقّيت، لمن يقرأ خططَ الشركة ولم يُحجب عنه شيءٌ ممّا فيها @param Collection<string, OpportunityLink> $links @return array<string, array<string, mixed>> بنوع ما صارت إليه */
+    private static function was(User $u, Collection $links): array
+    {
+        foreach (['impact', 'confidence', 'ease'] as $f) if (hub_field_mode($u, 'ideas', $f) === 'hide') return [];
+
+        return $links->map(fn (OpportunityLink $l) => $l->score)->filter()->all();
+    }
+
     /** @return array{name: string, url: string}|null */
     private static function initiative(User $u, ?OpportunityLink $l): ?array
     {
@@ -227,6 +243,7 @@ final class ChanceDesk
 
     private static function log(Idea $i, string $what, string $companyId): void
     {
-        hub_audit(self::AUDIT_ACTION, 'ideas', (string) $i->id, "{$what}: {$i->title}", ['company_id' => $companyId]);
+        // عند الشركة لا على الفكرة: الفكرةُ يقرؤها الجميع، ووجودُ ورقةٍ لها عند شركةٍ لا يعرفه غيرُ أهلها
+        hub_audit(self::AUDIT_ACTION, 'okrs', null, "{$what}: {$i->title}", ['company_id' => $companyId]);
     }
 }

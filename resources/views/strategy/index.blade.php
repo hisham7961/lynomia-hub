@@ -13,7 +13,10 @@
 @forelse ($plans as $p)@php $n = $now[$p->id] ?? null; @endphp
 <section class="sl-why"><header><h3><a href="{{ route('strategy.show', $p->id) }}">{{ $p->name }}</a></h3></header>
     <p class="sub">{{ $companies[$p->company_id] ?? '' }}، {{ PlanPage::PLAN[$p->state] }}@if ($n)، <bdi>{{ $n['version']->starts_on->toDateString() }}</bdi> إلى <bdi>{{ $n['version']->ends_on->toDateString() }}</bdi>@endif</p>
-    @if ($n)<p>{{ $n['sentence'] }}</p>@elseif (filled($p->ended_why))<p>{{ $p->ended_why }}</p>@endif
+    @if ($n)<p>{{ $n['sentence'] }}</p>
+        @if ($n['late'])<p><b>تأخر:</b> {{ implode('، ', array_slice($n['late'], 0, 5)) }}{{ count($n['late']) > 5 ? '، و' . (count($n['late']) - 5) . ' غيرها' : '' }}.</p>@endif
+        @if ($p->state === 'in_force')<p class="wq-nil">@if ($n['due']['late'])<b>حان موعد المراجعة</b> (<bdi>{{ $n['due']['on'] }}</bdi>).@elseif ($n['due']['on'])المراجعة القادمة <bdi>{{ $n['due']['on'] }}</bdi>.@elseلم يُحدَّد موعدٌ للمراجعة القادمة.@endif</p>@endif
+    @elseif (filled($p->ended_why))<p>{{ $p->ended_why }}</p>@endif
 </section>
 @empty
     @if (! $writable)@include('partials.empty', ['text' => 'لا خطةَ لهذه الشركة بعد.'])@endif

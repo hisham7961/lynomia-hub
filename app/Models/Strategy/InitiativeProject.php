@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?string $decided_by
  * @property ?\Illuminate\Support\Carbon $decided_at
  * @property ?string $note
+ * @property ?string $idea_was حالُ الفكرة قبل أن يكتب فيها هذا الربطُ مشروعَها
  */
 class InitiativeProject extends Model
 {

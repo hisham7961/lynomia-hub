@@ -29,6 +29,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?\Illuminate\Support\Carbon $decided_at
  * @property ?string $decided_note
  * @property-read Plan $plan
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Point> $points
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Goal> $goals
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Measure> $measures
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Initiative> $initiatives
  * @property-read ?User $owner
  */
 class PlanVersion extends Model
@@ -51,8 +55,8 @@ class PlanVersion extends Model
             if ($m->getOriginal('state') !== 'draft' && array_diff(array_keys($m->getDirty()), self::AFTER)) {
                 throw new \LogicException('نسخةٌ مرسلةٌ أو معتمدة لا تُعدَّل');
             }
-            if (in_array($m->getOriginal('state'), ['in_force', 'replaced'], true) && $m->state === 'draft') {
-                throw new \LogicException('نسخةٌ معتمدة لا تعود مسودة');
+            if (in_array($m->getOriginal('state'), ['in_force', 'replaced', 'cancelled'], true) && $m->state === 'draft') {
+                throw new \LogicException('نسخةٌ معتمدة أو ملغاة لا تعود مسودة');
             }
         });
         static::deleting(fn () => throw new \LogicException('نسخةُ الخطة لا تُحذف'));

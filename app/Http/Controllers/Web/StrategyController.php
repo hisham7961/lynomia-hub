@@ -45,7 +45,7 @@ class StrategyController extends Controller
         $plans = PlanPage::plans($u, isset($companies[$company]) ? $company : null);
         if ($plans->count() === 1 && ! $r->has('all') && $company === '') return redirect()->route('strategy.show', $plans[0]->id);
 
-        return view('strategy.index', ['companies' => $companies, 'company' => $company, 'plans' => $plans, 'now' => $plans->where('state', '!=', 'ended')->take(10)->mapWithKeys(fn (Plan $p) => [$p->id => PlanPage::now($u, $p)])->all(),
+        return view('strategy.index', ['companies' => $companies, 'company' => $company, 'plans' => $plans, 'now' => $plans->where('state', '!=', 'ended')->take(10)->mapWithKeys(fn (Plan $p) => [$p->id => ($n = PlanPage::now($u, $p)) + ['due' => PlanPage::due($p, $p->reviews()->limit(1)->get()->get(0)), 'late' => $p->state === 'in_force' ? array_values(PlanReviewing::asks($n['lines'])) : []]])->all(),
             'writable' => array_filter($companies, fn ($_, $id) => PlanAccess::mayWrite($u, (string) $id), ARRAY_FILTER_USE_BOTH)]);
     }
 
@@ -61,13 +61,27 @@ class StrategyController extends Controller
     public function show(Request $r, string $id)
     {
         [$u, $p] = $this->open($r, $id);
-        $now = PlanPage::now($u, $p);
+        if ($r->has('version')) return $this->version($r, $u, $p);
         $reviews = $p->reviews()->limit(12)->get();
-        $latest = PlanDesk::latest($p);
+        $now = PlanPage::now($u, $p, $reviews);
+        $versions = $p->versions()->get();
+        $latest = $versions->where('state', '!=', 'cancelled')->last() ?? $versions->last();
+        // نموذجُ الاعتماد حيث تُعرض النسخةُ كاملة، وبصمتُه بصمةُ ما عُرض
+        if ($latest->id === $now['version']->id) $latest = $now['version'];
 
-        return view('strategy.show', ['p' => $p, 'now' => $now, 'latest' => $latest, 'analysis' => PlanPage::analysis($u, $now['version']), 'projects' => PlanPage::projects($u, $p), 'budgets' => PlanPage::budgets($u, $now['version']),
-            'reviews' => $reviews, 'due' => PlanPage::due($p, $reviews->get(0)), 'mayWrite' => PlanAccess::mayWrite($u, (string) $p->company_id), 'mayDecide' => PlanAccess::mayDecide($u, $p, $latest),
+        return view('strategy.show', ['whole' => $latest->state === 'waiting' && $latest === $now['version'] ? PlanDifference::whole($u, $latest) : null, 'versions' => $versions,'p' => $p, 'now' => $now, 'latest' => $latest, 'analysis' => PlanPage::analysis($u, $now['version']), 'projects' => PlanPage::projects($u, $p), 'budgets' => PlanPage::budgets($u, $now['version']),
+            'reviews' => $reviews, 'due' => PlanPage::due($p, $reviews->get(0)), 'mayWrite' => hub_can($u, 'okrs', 'e'), 'mayDecide' => $latest->state === 'waiting' && PlanAccess::mayDecide($u, $p, $latest),
             'linkable' => $this->mine($u, $p, 'projects', 'name'), 'reviewed' => (bool) $reviews->get(0)?->on_day->isToday()]);
+    }
+
+    /** نسخةٌ واحدة كاملةً، بكلِّ حقولها: يقرؤها المعتمِدُ قبل أن يعتمد، ويقرؤها غيرُه بعد أن تُطوى */
+    private function version(Request $r, User $u, Plan $p)
+    {
+        /** @var \App\Models\Strategy\PlanVersion $v */
+        $v = $p->versions()->where('version', $r->integer('version'))->firstOrFail();
+        $v->setRelation('plan', $p)->load(array_keys(PlanDesk::PARTS));
+
+        return view('strategy.version', ['p' => $p, 'v' => $v, 'whole' => PlanDifference::whole($u, $v), 'analysis' => PlanPage::analysis($u, $v), 'mayDecide' => $v->state === 'waiting' && PlanDesk::latest($p)->id === $v->id && PlanAccess::mayDecide($u, $p, $v)]);
     }
 
     public function edit(Request $r, string $id)
@@ -80,15 +94,15 @@ class StrategyController extends Controller
 
         return view('strategy.edit', ['p' => $p, 'v' => $v, 'lacks' => PlanDesk::lacks($v), 'analysis' => PlanPage::analysis($u, $v), 'objectives' => $names, 'goals' => $v->goals()->get(), 'measures' => $v->measures()->get(),
             'initiatives' => $v->initiatives()->get(), 'metrics' => array_filter(PlanStanding::METRICS, fn ($m) => \App\Support\Insights\Strategy\PlanView::area($u, $m[1], (string) $p->company_id)), 'people' => hub_ref_options_scoped('users'),
-            'ai' => AnalysisDraft::enabled(), 'money' => PlanAccess::seesMoney($u)]);
+            'ai' => AnalysisDraft::enabled(), 'money' => PlanAccess::seesMoney($u), 'mayCancel' => PlanAccess::wrote($u, $v) || hub_flag($u, 'approve')]);
     }
 
     public function difference(Request $r, string $id)
     {
         [$u, $p] = $this->open($r, $id);
-        $all = $p->versions()->get()->keyBy('version');
+        $all = $p->versions()->where('state', '!=', 'cancelled')->get()->keyBy('version');
         $to = $all[$r->integer('to', (int) $all->keys()->max())] ?? abort(404);
-        $from = $all[$r->integer('from', max(1, $to->version - 1))] ?? abort(404);
+        $from = $all[$r->integer('from', (int) $to->base_version)] ?? abort(404);
         abort_if($from->version >= $to->version, 404);
 
         return view('strategy.difference', ['p' => $p, 'from' => $from, 'to' => $to, 'all' => $all, 'd' => PlanDifference::between($u, $from, $to)]);
@@ -127,10 +141,12 @@ class StrategyController extends Controller
             'suggest' => ['edit', $this->suggest($u, $p)],
             'submit' => ['show', $this->tell('أُرسلت الخطة، ويعتمدها شخصٌ لم يكتب فيها', fn () => PlanDesk::submit($u, $p))],
             'withdraw' => ['edit', $this->tell('عادت النسخةُ مسودة', fn () => PlanDesk::withdraw($u, $p))],
-            'approve' => ['show', $this->tell('اعتُمدت الخطة، وصارت نافذة', fn () => PlanDesk::decide($u, $p, true, $this->read($r, ['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null))],
+            'approve' => ['show', $this->tell('اعتُمدت الخطة، وصارت نافذة', fn () => PlanDesk::decide($u, $p, true, $this->read($r, ['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null, hub_str($r->input('seen'))))],
             'return' => ['show', $this->tell('أُعيدت للتعديل', fn () => PlanDesk::decide($u, $p, false, $this->read($r, ['note' => ['required', 'string', 'max:2000']])['note']))],
             'next' => ['edit', $this->tell('فُتحت نسخةٌ جديدة. والنافذةُ تبقى حتى تُعتمد هذه.', fn () => PlanDesk::next($u, $p))],
             'end' => ['show', $this->tell('أُنهيت الخطة، وبقي ما فيها للقراءة', fn () => PlanDesk::end($u, $p, $this->read($r, ['why' => ['required', 'string', 'max:2000']])['why']))],
+            'cancel' => ['show', $this->tell('أُلغيت المسودة', fn () => PlanDesk::cancel($u, $p, $this->read($r, ['why' => ['required', 'string', 'max:2000']])['why']))],
+            'unlink' => ['show', $this->tell('فُكّ الربط، والمشروعُ باقٍ كما هو', fn () => PlanDesk::unlink($u, $p, (string) $key, $this->read($r, ['key' => $uuid, 'note' => ['required', 'string', 'max:1000']])['note']))],
             'link' => ['show', $this->tell('رُبطت المبادرةُ بمشروعها', fn () => PlanDesk::link($u, $p, (string) $key, $this->read($r, ['key' => $uuid, 'project_id' => $uuid])['project_id']))],
             'ask' => ['show', $this->tell('طُلب المشروع، ويُنشأ حين يعتمده آخر', fn () => PlanDesk::ask($u, $p, (string) $key))],
             'project_yes' => ['show', $this->tell('أُنشئ المشروعُ وارتبط بالمبادرة', fn () => PlanDesk::answer($u, $p, (string) $key, true))],

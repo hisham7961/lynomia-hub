@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 /** قارئُ الخطة الواحد: الشاشةُ والجوالُ و«اسأل Hub» يقرؤون منه، فلا يختلف جوابٌ عن جواب */
 final class PlanPage
 {
-    public const VERSION = ['draft' => 'مسودة', 'waiting' => 'تنتظر الاعتماد', 'in_force' => 'نافذة', 'replaced' => 'حلّت محلها نسخة أحدث'];
+    public const VERSION = ['draft' => 'مسودة', 'waiting' => 'تنتظر الاعتماد', 'in_force' => 'نافذة', 'replaced' => 'حلّت محلها نسخة أحدث', 'cancelled' => 'أُلغيت'];
 
     public const PLAN = ['draft' => 'لم تُعتمد بعد', 'in_force' => 'نافذة', 'ended' => 'انتهت'];
 
@@ -28,14 +28,18 @@ final class PlanPage
     /**
      * أين نحن من الخطة الآن. النافذةُ إن وُجدت، وإلا فآخرُ مسودة ويُقال إنها مسودة.
      *
-     * @return array{version: PlanVersion, lines: list<array<string, mixed>>, sentence: string, counts: array<string, int>, gone: int, as_of: string}
+     * @param  ?Collection<int, PlanReview>  $reviews  مراجعاتٌ تُقرأ جملُها معها، فالحقوقُ تُقرأ مرةً لها كلِّها
+     * @return array{version: PlanVersion, lines: list<array<string, mixed>>, sentence: string, counts: array<string, int>, gone: int, as_of: string, said: array<string, string>}
      */
-    public static function now(User $u, Plan $p): array
+    public static function now(User $u, Plan $p, ?Collection $reviews = null): array
     {
         $v = PlanDesk::inForce($p) ?? PlanDesk::latest($p);
-        $lines = PlanView::lines($u, (string) $p->company_id, PlanStanding::of($v));
+        $v->setRelation('plan', $p)->load(array_keys(PlanDesk::PARTS));
+        $was = $reviews?->mapWithKeys(fn (PlanReview $r) => [(string) $r->id => $r->lines])->all() ?? [];
+        $sets = PlanView::many($u, (string) $p->company_id, [PlanStanding::of($v), ...array_values($was)]);
+        $lines = array_shift($sets);
 
-        return ['version' => $v, 'lines' => $lines, 'sentence' => PlanView::sentence($lines), 'counts' => PlanView::counts($lines), 'gone' => PlanStanding::gone($v->starts_on, $v->ends_on, today()), 'as_of' => today()->toDateString()];
+        return ['said' => array_combine(array_keys($was), array_map(PlanView::sentence(...), $sets)), 'version' => $v, 'lines' => $lines, 'sentence' => PlanView::sentence($lines), 'counts' => PlanView::counts($lines), 'gone' => PlanStanding::gone($v->starts_on, $v->ends_on, today()), 'as_of' => today()->toDateString()];
     }
 
     /** متى تُراجَع؟ @return array{on: ?string, late: bool} */
@@ -46,13 +50,29 @@ final class PlanPage
         return ['on' => $on, 'late' => $on !== null && $on <= today()->toDateString()];
     }
 
+    /** خططٌ هو صاحبُها ويكتبها، وموعدُ مراجعتها حتى هذا اليوم @return list<array{id: string, name: string, on: string}> */
+    public static function toReview(User $u, string $until): array
+    {
+        if (! hub_can($u, 'okrs', 'e') || ($companies = PlanAccess::companyIds($u)) === []) return [];
+        $q = Plan::query()->where('state', 'in_force');
+        $q->whereIn('company_id', $companies)->whereIn('id', PlanVersion::query()->where('state', 'in_force')->where('owner_id', $u->id)->select('plan_id'))->orderBy('id');
+        $mine = $q->get();
+        $reviews = PlanReview::query();
+        $reviews->whereIn('plan_id', $mine->pluck('id'))->orderBy('on_day');
+        $last = $reviews->get(['id', 'plan_id', 'on_day', 'next_on'])->keyBy('plan_id');
+        $out = [];
+        foreach ($mine as $p) if (($on = self::due($p, $last->get($p->id))['on']) !== null && $on <= $until) $out[] = ['id' => (string) $p->id, 'name' => $p->name, 'on' => $on];
+
+        return $out;
+    }
+
     /** مراجعةٌ كما كانت، بحقِّ من يقرؤها الآن @return array{lines: list<array<string, mixed>>, sentence: string, moved: array<string, array<string, mixed>>} */
     public static function review(User $u, Plan $p, PlanReview $r): array
     {
-        $lines = PlanView::lines($u, (string) $p->company_id, $r->lines);
         $was = PlanReview::query()->where('plan_id', $p->id)->whereDate('on_day', '<', $r->on_day->toDateString())->latest('on_day')->first();
+        [$lines, $before] = PlanView::many($u, (string) $p->company_id, [$r->lines, $was->lines ?? []]);
 
-        return ['lines' => $lines, 'sentence' => PlanView::sentence($lines), 'moved' => $was === null ? [] : PlanReviewing::moved($lines, PlanView::lines($u, (string) $p->company_id, $was->lines))];
+        return ['lines' => $lines, 'sentence' => PlanView::sentence($lines), 'moved' => PlanReviewing::moved($lines, $before)];
     }
 
     /** قرارُ المراجعة لمن يقرؤه @return array{id: string, title: string, status: ?string, url: string}|null */
@@ -71,13 +91,13 @@ final class PlanPage
      */
     public static function analysis(User $u, PlanVersion $v): array
     {
-        $points = $v->points()->get();
-        $at = PointEvidence::standing($points);
+        $points = $v->points;
+        $at = PointEvidence::all($u, $points->toBase());
         $out = ['groups' => [], 'suggested' => [], 'proven' => 0, 'all' => 0];
         foreach (PlanDesk::PLACES as $kind => $places) foreach (array_keys($places) as $place) $out['groups'][$kind][$place] = [];
         /** @var Point $p */
         foreach ($points as $p) {
-            $one = ['key' => $p->key, 'kind' => $p->kind, 'place' => $p->place, 'text' => $p->text, 'by_ai' => $p->by_ai, 'evidence' => PointEvidence::read($u, $p->key)] + $at[$p->key];
+            $one = ['key' => $p->key, 'kind' => $p->kind, 'place' => $p->place, 'text' => $p->text, 'by_ai' => $p->by_ai] + $at[$p->key];
             if ($p->suggested) {
                 $out['suggested'][] = $one;
                 continue;
@@ -97,8 +117,11 @@ final class PlanPage
      */
     public static function projects(User $u, Plan $p): array
     {
-        return InitiativeProject::query()->where('plan_id', $p->id)->get()->mapWithKeys(fn (InitiativeProject $x) => [$x->initiative_key => [
-            'state' => $x->state === 'linked' && ! Project::whereKey($x->project_id)->exists() ? 'gone' : $x->state, 'may' => $x->state === 'asked' && PlanDesk::mayCreateProject($u, $p, $x), 'note' => $x->note]])->all();
+        $all = InitiativeProject::query()->where('plan_id', $p->id)->get();
+        $there = array_flip(Project::whereIn('id', $all->where('state', 'linked')->pluck('project_id'))->pluck('id')->all());
+
+        return $all->mapWithKeys(fn (InitiativeProject $x) => [$x->initiative_key => ['state' => $x->state === 'linked' && ! isset($there[$x->project_id]) ? 'gone' : $x->state,
+            'may' => $x->state === 'asked' && $p->state === 'in_force' && PlanDesk::mayCreateProject($u, $p, $x), 'note' => $x->note]])->all();
     }
 
     /** ميزانيةُ المبادرة لمن يرى ميزانيات المشاريع @return array<string, string> بمفتاح المبادرة */
@@ -106,6 +129,6 @@ final class PlanPage
     {
         if (! PlanAccess::seesMoney($u)) return [];
 
-        return $v->initiatives()->get()->whereNotNull('budget')->mapWithKeys(fn (Initiative $i) => [$i->key => \App\Support\Money\Money::group((string) PlanStanding::plain($i->budget)) . ' ' . (PlanDesk::CURRENCIES[$i->currency] ?? '')])->all();
+        return $v->initiatives->whereNotNull('budget')->mapWithKeys(fn (Initiative $i) => [$i->key => \App\Support\Money\Money::group((string) PlanStanding::plain($i->budget)) . ' ' . (PlanDesk::CURRENCIES[$i->currency] ?? '')])->all();
     }
 }

@@ -3,7 +3,7 @@
 @foreach ($analysis['groups'] as $kind => $places)
 @continue($kind === 'pestle' && ! array_filter($places))
 @if ($kind === 'pestle')<h4 class="dfr-h4">ما حولنا</h4>@endif
-<div class="wq-ws">@foreach ($places as $place => $items)
+<div class="wq-ws {{ $kind === 'swot' ? 'two' : '' }}">@foreach ($places as $place => $items)
     @continue($kind === 'pestle' && ! $items)
     <section class="wq-box"><h4>{{ PlanDesk::PLACES[$kind][$place] }}</h4><div class="wq-proof">
     @if (! $items)<p class="wq-nil">لم يُكتب شيء.</p>@else<div>@foreach ($items as $x)<article>

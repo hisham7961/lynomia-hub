@@ -11,10 +11,11 @@ namespace App\Models\Strategy;
  * @property bool $suggested
  * @property ?string $accepted_by
  * @property bool $by_ai
+ * @property ?array<mixed> $pinned
  */
 class Point extends PlanPart
 {
     protected $table = 'strategic_points';
 
-    protected $casts = ['suggested' => 'boolean', 'by_ai' => 'boolean'];
+    protected $casts = ['suggested' => 'boolean', 'by_ai' => 'boolean', 'pinned' => 'array'];
 }

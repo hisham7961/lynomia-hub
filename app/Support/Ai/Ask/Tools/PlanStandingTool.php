@@ -13,7 +13,7 @@ use App\Support\Money\CurrencyCode;
 /** **«أين نحن من الخطة؟»** — حسابُ صفحة الخطة نفسُه، بحقِّ السائل. و`PlanLateTool` تقرأ منه ما تأخر وحدَه */
 class PlanStandingTool implements AskTool
 {
-    private const NOTE = '`progress` نسبةُ ما تحقق من هدفه، و`expected_today` ما كان يُنتظر حتى اليوم لو مضى العمل بالتساوي. `null` يعني لا نعرف لسببه في `why`: لا تكتب مكانَه رقماً ولا صفراً. '
+    private const NOTE = '`progress` نسبةُ ما تحقق من هدفه، و`expected_today` ما كان يُنتظر حتى اليوم لو مضى العمل بالتساوي. `null` يعني لا نعرف لسببه في `why`، وما يُقيّده في `notes`: لا تكتب مكانَه رقماً ولا صفراً. '
         . '`source` = «كُتب باليد» يعني أن أحداً كتبه ولم يُقس، فقل ذلك. لا رقمَ للخطة كلِّها فلا تحسب متوسطاً. ولا تذكر سبباً للتأخر غيرَ المكتوب في `reason_given`.';
 
     public function key(): string
@@ -61,7 +61,7 @@ class PlanStandingTool implements AskTool
         $all = $this->pick(array_values(array_filter($now['lines'], fn ($l) => $l['state'] !== 'withheld')));
         $rows = array_map(fn (array $l) => ['what' => $l['name'], 'kind' => PlanStanding::KINDS[$l['kind']], 'state' => PlanStanding::STATES[$l['state']], 'progress' => $l['pct'], 'expected_today' => $l['expected'], 'due' => $l['due'],
             'value' => $l['value'] === null ? null : PlanStanding::plain($l['value']), 'target' => $l['kind'] === 'measure' ? $l['target'] : null, 'currency' => $l['kind'] === 'measure' ? CurrencyCode::label((string) $l['unit']) : null,
-            'source' => ['measured' => 'مقيس', 'by_hand' => 'كُتب باليد', 'mixed' => 'بعضه كُتب باليد'][$l['source']] ?? null, 'why' => $l['why'], 'reason_given' => $said[$l['key']] ?? null, 'responsible' => $l['person']], array_slice($all, 0, AskPolicy::MAX_ROWS_PER_TOOL));
+            'source' => ['measured' => 'مقيس', 'by_hand' => 'كُتب باليد', 'mixed' => 'بعضه كُتب باليد'][$l['source']] ?? null, 'as_of' => $l['as_of'], 'why' => $l['why'], 'notes' => $l['notes'], 'reason_given' => $said[$l['key']] ?? null, 'responsible' => $l['person']], array_slice($all, 0, AskPolicy::MAX_ROWS_PER_TOOL));
         $link = route('strategy.show', $p->id);
         $counts = PlanView::counts($now['lines']);
         $measured = [new MeasuredValue('ما مضى من مدة الخطة', (string) $now['gone'], 'percent', null, $link, 'أيامٌ مضت على أيام الخطة كلِّها', null, $now['as_of'])];
@@ -83,8 +83,10 @@ class PlanStandingTool implements AskTool
         $ids = array_map('strval', (array) ($seen['companies'] ?? []));
 
         if ($ids === [] || array_diff($ids, PlanAccess::companyIds($u)) !== []) return false;
-        if (hub_field_mode($u, 'okrs', 'title') === 'hide' || hub_field_mode($u, 'okrs', 'progress') === 'hide') return false;
-        if (($seen['projects'] ?? false) && (! hub_can($u, 'projects', 'v') || hub_field_mode($u, 'projects', 'progress') === 'hide' || hub_field_mode($u, 'projects', 'status') === 'hide')) return false;
+        if (($seen['projects'] ?? false) && ! hub_can($u, 'projects', 'v')) return false;
+        foreach (['okrs' => ['title', 'progress', 'status', 'start', 'due'], 'projects' => ($seen['projects'] ?? false) ? ['progress', 'status', 'launchExp'] : []] as $module => $fields) {
+            foreach ($fields as $f) if (hub_field_mode($u, $module, $f) === 'hide') return false;
+        }
         foreach ((array) ($seen['areas'] ?? []) as $area) {
             if (! PlanView::area($u, (string) $area, $ids[0])) return false;
         }

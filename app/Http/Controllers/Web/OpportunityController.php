@@ -47,8 +47,7 @@ class OpportunityController extends Controller
 
                 return $back->with('ok', 'أُسند الدليل');
             case 'withdraw_evidence':
-                ChanceDesk::mustWrite($u, $i);
-                Evidence::withdraw($u, 'ideas', (string) $i->id, hub_str($r->input('evidence')));
+                Evidence::withdraw($u, 'ideas', (string) $i->id, hub_str($r->input('evidence')), (string) ChanceDesk::mustWrite($u, $i)->company_id);
 
                 return $back->with('ok', 'سُحب الدليل');
             case 'initiative':

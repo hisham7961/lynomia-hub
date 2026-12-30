@@ -6,6 +6,7 @@ use App\Models\Decision;
 use App\Models\Strategy\Plan;
 use App\Models\Strategy\PlanReview;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -40,6 +41,7 @@ final class PlanReviewing
 
             $one = PlanReview::query()->create(['plan_id' => $p->id, 'version_id' => $v->id, 'on_day' => today()->toDateString(), 'lines' => $lines, 'note' => $note, 'next_on' => $nextOn, 'reviewed_by' => $u->id]);
             PlanDesk::log($p, 'مراجعة ' . today()->toDateString());
+            DB::afterCommit(fn () => rescue(fn () => PlanWatch::check($p)));   // المراجعةُ سُجّلت، وعطلُ التنبيه لا يردّها
 
             return $one;
         });
