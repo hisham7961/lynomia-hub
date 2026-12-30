@@ -28,7 +28,7 @@ final readonly class Moves
     /** في هذه يحمل الحسابُ حقّاً أعطاه شخص، ويجوز سؤالُه */
     private const ASKED_IN = [ConnectAccount::AUTHORISED, ConnectAccount::TESTED, ConnectAccount::ACTIVE];
 
-    public function __construct(private AccountDesk $desk, private Proof $proof, private EndOfARight $rights, private Budgets $budgets, private SourceDesk $sources) {}
+    public function __construct(private AccountDesk $desk, private Proof $proof, private EndOfARight $rights, private Budgets $budgets, private SourceDesk $sources, private HookDesk $hooks) {}
 
     /**
      * صفحةٌ واحدةٌ من الحساب الآن. ما جاء يُعرض ولا يُحفظ.
@@ -216,6 +216,7 @@ final readonly class Moves
         ConnectRunKeys::query()->whereIn('connect_run_id', ConnectRun::query()->where('connect_account_id', $now->id)->select('id'))->delete();
         // ومعها ما وُجد ولم يُسنَد إلى أحد
         $this->desk->sourcesOf($now)->toBase()->update(['state' => ConnectSource::ENDED, 'live_key' => null, 'ended_at' => now(), 'ended_by' => (string) $by->id, 'ended_why' => $state, 'updated_at' => now()]);
+        $this->hooks->endWith($ids, $by);
         foreach ($given as $one) {
             if ((string) $one->company_id !== (string) $now->company_id) $this->sources->told(SourceDesk::AUDIT_ENDED, $one->refresh(), [(string) $one->company_id], $by);
         }

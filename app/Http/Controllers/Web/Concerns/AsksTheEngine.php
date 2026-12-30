@@ -45,20 +45,23 @@ trait AsksTheEngine
      * يُفعل، ثمّ يعود الشخصُ إلى حيث كان ومعه ما وقع.
      *
      * @param  Closure(): mixed  $do  يعيد جملةَ ما وقع، أو جواباً كاملاً
+     * @param  ?string  $to  إلى أين بعد أن يقع
+     * @param  ?string  $from  أين كان، حيث لا تُفتح صفحتُه مرّةً أخرى: ما يُعرض فيه السرُّ جوابٌ لطلبٍ لا عنوانَ له
      */
-    protected function tell(Closure $do, ?string $to = null): mixed
+    protected function tell(Closure $do, ?string $to = null, ?string $from = null): mixed
     {
         try {
             $said = $do();
         } catch (NotSo|RunRefused|Refused $not) {
-            return $this->refused($not);
+            return $this->refused($not, $from);
         }
+        $to ??= $from;
 
         return is_string($said) ? ($to === null ? back() : redirect()->to($to))->with('ok', $said) : $said;
     }
 
     /** ما يخصّ حقلاً يُكتب عنده، وما يخصّ الفعلَ كلَّه جملةً فوق الصفحة */
-    private function refused(NotSo|RunRefused|Refused $not): RedirectResponse
+    private function refused(NotSo|RunRefused|Refused $not, ?string $from): RedirectResponse
     {
         $of = $said = [];
         foreach ($not instanceof NotSo ? $not->problems : [] as $one) {
@@ -68,7 +71,7 @@ trait AsksTheEngine
             else $said[] = Said::problem($one);
         }
         if (! $not instanceof NotSo) $said[] = $not instanceof RunRefused ? $not->getMessage() : Said::why($not->why, $not->detail);
-        $back = back()->withInput(request()->except('secrets'))->withErrors($of);
+        $back = ($from === null ? back() : redirect()->to($from))->withInput(request()->except('secrets'))->withErrors($of);
         if ($said !== []) $back->with('err', implode(' ', array_unique($said)));
 
         return $not instanceof NotSo && $not->sources !== [] ? $back->with('like', ['why' => $not->problems[0], 'ids' => $not->sources]) : $back;

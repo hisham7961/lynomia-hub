@@ -4,7 +4,10 @@ namespace Tests\Unit\Connect;
 
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectBudget;
+use App\Models\Connect\ConnectDelivery;
 use App\Models\Connect\ConnectEvidence;
+use App\Models\Connect\ConnectHook;
+use App\Models\Connect\ConnectHookRefusal;
 use App\Models\Connect\ConnectHost;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
@@ -42,7 +45,7 @@ class EveryWordIsSaidInArabicTest extends TestCase
     public function whatever_stops_a_step_is_said(): void
     {
         $codes = [];
-        foreach (['Life', 'Runs'] as $folder) {
+        foreach (['Life', 'Runs', 'Hooks'] as $folder) {
             foreach (glob(app_path("Support/Connect/{$folder}/*.php")) ?: [] as $file) $codes = [...$codes, ...self::toldBy($file, ['because', 'unless'])];
         }
         $codes = array_values(array_unique($codes));
@@ -76,6 +79,8 @@ class EveryWordIsSaidInArabicTest extends TestCase
             'mode' => [Taking::FULL, Taking::INCREMENTAL, Taking::BACKFILL, Taking::RECONCILE, Taking::REPLAY],
             'refused' => [ConnectRefused::OPEN, ConnectRefused::PLAYED, ConnectRefused::GIVEN_UP],
             'scope' => [ConnectStop::COMPANY, ConnectStop::ACCOUNT, ConnectStop::PROVIDER, ConnectStop::AREA, 'everywhere'],
+            'door' => [ConnectHook::WAITS, ConnectHook::OPEN, ConnectHook::PAUSED, ConnectHook::CLOSED],
+            'message' => [...ConnectDelivery::LIVE, ConnectDelivery::DONE, ConnectDelivery::NOT_FOR_US, ConnectDelivery::SET_ASIDE, ConnectDelivery::DROPPED],
         ] as $group => $codes) {
             foreach ($codes as $code) self::assertSaid($group, $code);
         }
@@ -119,6 +124,21 @@ class EveryWordIsSaidInArabicTest extends TestCase
         // والأدقُّ يتكلّم قبل الأعمّ
         self::assertSame(Said::why('page_repeats'), Said::why(Refused::NOT_AN_ANSWER, 'page_repeats'));
         self::assertSame(Said::why(Refused::NOT_AN_ANSWER), Said::why(Refused::NOT_AN_ANSWER, 'a_code_nobody_wrote'));
+    }
+
+    /** ما يصير من رسالة: لماذا رُدّت عند الباب، ولماذا لم يُعمل بها أو تُركت، وما جاءت به */
+    #[Test]
+    public function whatever_becomes_of_a_message_is_said(): void
+    {
+        $written = implode('', array_map(static fn (string $file): string => (string) file_get_contents($file), [...self::files('Hooks'), app_path('Support/Connect/Life/HookDesk.php')]));
+        preg_match_all("/(?:'why' => |tryAgain\\(\\\$one, |shut\\(\\\$\\w+, |Refused::NOT_\\w+, |=> )'([a-z]+_[a-z_]+)'/", $written, $found);
+        $codes = array_values(array_unique($found[1]));
+        foreach (['kind_not_read', 'of_another_source', 'key_missing', 'source_taken_away', 'door_is_closed', 'waited_too_long', 'turned_off', 'broke_off_again', 'it_failed', 'another_row', 'message_reads_otherwise', 'not_there'] as $code) self::assertContains($code, $codes, 'يُقرأ من الشيفرة');
+        foreach ([...$codes, ...ConnectHookRefusal::WHY] as $code) if (Said::why($code) === Said::why('a_code_nobody_wrote')) $without[] = $code;
+        self::assertSame([], $without ?? [], 'أسبابٌ بلا جملة');
+
+        preg_match_all("/'([a-z_]+)' => (?:\\\$taken->|count\\(\\\$aside|\\\$page->rows|1\\])/", $written, $came);
+        self::assertEqualsCanonicalizing(array_keys(Said::all()['came']), array_unique($came[1]), 'ولا كلمةَ بلا من يقولها');
     }
 
     /** كيف حالُ حساب، ولماذا، والخطوةُ التالية: تُقرأ من حيث تُستنتج */

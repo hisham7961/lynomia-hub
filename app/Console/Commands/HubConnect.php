@@ -10,7 +10,7 @@ use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
-/** كلَّ دقيقة: يُطلب ما حان من مصادر الشركات، ويُحمل شريحةً شريحة. وما انقطع يُستأنف من مؤشّره. وكلَّ عشرٍ يُنبَّه عمّا يلزمه شخص */
+/** كلَّ دقيقة: يُعمل بما وصل من رسائل المزوّدين، ويُطلب ما حان من مصادر الشركات ويُحمل شريحةً شريحة. وما انقطع يُستأنف من مؤشّره. وكلَّ عشرٍ يُنبَّه عمّا يلزمه شخص */
 class HubConnect extends Command
 {
     protected $signature = 'hub:connect {--seconds='.Shift::SECONDS.' : أقصى ما تبدأ فيه شريحةٌ جديدة}';
@@ -29,7 +29,7 @@ class HubConnect extends Command
 
         try {
             $did = $shift->work(max(1, min(600, (int) $this->option('seconds')) - (microtime(true) - $t0)));
-            $this->line($did['companies'] === 0 ? 'لا قراءة: لا شركةَ مفعَّلة.' : "طُلب {$did['asked']}، وحُملت {$did['slices']} شريحة، وانكسر {$did['broke']}");
+            $this->line($did['companies'] === 0 ? 'لا قراءة: لا شركةَ مفعَّلة.' : "طُلب {$did['asked']}، وحُملت {$did['slices']} شريحة، وانكسر {$did['broke']}، وعُمل بالرسائل {$did['messages']} مرّة");
             $note = $did['companies'] === 0 ? 'لا شركةَ مفعَّلة' : ($did['broke'] > 0 ? "انكسرت {$did['broke']} شريحة، وتُحمل ثانيةً بعد حين" : null);
             $isWell = $did['broke'] === 0;
         } catch (\Throwable $e) {

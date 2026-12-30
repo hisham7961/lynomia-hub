@@ -29,7 +29,7 @@ final readonly class SourceDesk
 
     public const AUDIT_ENDED = 'إنهاء إسناد مصدر';
 
-    public function __construct(private Manifests $manifests) {}
+    public function __construct(private Manifests $manifests, private HookDesk $hooks) {}
 
     /**
      * @param  string  $company  الشركةُ التي يُسند إليها
@@ -234,6 +234,7 @@ final readonly class SourceDesk
     private function end(ConnectSource $source, string $why, User $by): void
     {
         $source->update(['state' => ConnectSource::ENDED, 'live_key' => null, 'ended_at' => now(), 'ended_by' => (string) $by->id, 'ended_why' => $why]);
+        $this->hooks->endWith([(string) $source->id], $by);
     }
 
     /** @return array<string, mixed> ما هو نفسُه أينما وقف. وسجلُّ Hub الذي يمثّله يخصّ شركتَه فلا ينتقل */

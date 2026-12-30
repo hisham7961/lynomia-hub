@@ -9,6 +9,7 @@ use App\Support\Connect\Contracts\KnowsTheNumbers;
 use App\Support\Connect\Contracts\ReadsASource;
 use App\Support\Connect\Contracts\SaysWhetherItMayCost;
 use App\Support\Connect\Contracts\SaysWhetherToRead;
+use App\Support\Connect\Hooks\Door;
 use App\Support\Connect\Life\Spending;
 use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Manifest\ShippedManifests;
@@ -18,7 +19,10 @@ use App\Support\Connect\Runs\Coverage;
 use App\Support\Connect\Runs\MayRead;
 use App\Support\Connect\Way\Gate;
 use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -42,5 +46,20 @@ class ConnectServiceProvider extends ServiceProvider
         $this->app->scoped(Manifests::class, static fn (Application $app): Manifests => new Manifests($app->tagged(Manifests::TAG)));
 
         Known::bind($this->app);
+    }
+
+    /**
+     * خانقُ باب الرسائل الواردة. خادمُ المزوّد الواحدُ يرسل رسائلَ كلِّ عملائه، فيُعدّ لكلِّ عنوانٍ على حدة، وفوقه سقفٌ لمن
+     * يجرّب أسماءً. وما سوى ذلك كما كان: ١٢٠ بالدقيقة لكلِّ عنوان إنترنت.
+     */
+    public function boot(): void
+    {
+        RateLimiter::for('hook', static function (Request $r): array {
+            $token = (string) $r->route('token');
+
+            return Door::isAName($token)
+                ? [Limit::perMinute(Door::OF_A_DOOR)->by('door:'.hash('sha256', $token)), Limit::perMinute(Door::OF_AN_ADDRESS)->by('doors:'.$r->ip())]
+                : [Limit::perMinute(120)->by('hook:'.$r->ip())];
+        });
     }
 }

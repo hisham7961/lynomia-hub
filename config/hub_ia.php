@@ -412,7 +412,9 @@ return [
                     // المتجر والإعلان والدفع والشحن كما يقرؤها الهَب لشركاته. وأودو في «جودة المصادر»
                     ['type' => 'center', 'route' => 'connect.index', 'guard' => 'connect', 'importance' => 'secondary',
                         'key' => 'connect', 'label' => 'الموصلات', 'icon' => '🔌',
-                        'route_prefix' => 'connect', 'routes' => ['connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source', 'connect.back'],
+                        // والثلاثةُ الأخيرةُ صفحاتٌ يعيدها فعل: ما جُرّب، وعنوانُ رسائلَ أو سرُّه يُعرض مرّة
+                        'route_prefix' => 'connect', 'routes' => ['connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source', 'connect.back',
+                            'connect.account.test', 'connect.source.door', 'connect.source.door.secret'],
                         'synonyms' => ['موصل', 'موصلات', 'ربط متجر', 'مصادر الشركة', 'connect', 'connectors', 'shopify', 'متجر', 'بوابة دفع', 'حساب إعلاني']],
                     // incidents بيتُه الأساسيّ هنا؛ يظهر منظوراً ثانويّاً في كتالوج الإدارة (center_relation)
                     ['type' => 'module', 'module' => 'incidents', 'importance' => 'secondary', 'center_relation' => ['administration']],

@@ -34,12 +34,14 @@
 @endif
 </section>
 
+@if ($p['messages'])@include('connect._messages', ['m' => $p['messages']])@endif
+
 @if ($p['refused'])
 <section class="tc-form" id="refused" aria-labelledby="h-refused"><h3 id="h-refused">صفوف لم تُدخل <span class="bdg wn">{{ number_format($p['refused_all']) }}</span> <small>وصلت من المزود ولم تُفهم كاملة، فوُضعت جانباً بسببها</small></h3>
     @if ($p['may_manage'])<form method="POST" action="{{ $door('again') }}" id="aside-form">@csrf</form>@endif
     <ul class="wf-runs">@foreach ($p['refused'] as $one)
         <li><span>@if ($p['may_manage'])<label class="chk"><input type="checkbox" form="aside-form" name="ids[]" value="{{ $one['id'] }}"> {{ $one['dataset'] }}</label>@else{{ $one['dataset'] }}@endif @if ($one['key'])<small><bdi dir="ltr">{{ $one['key'] }}</bdi></small>@endif</span>
-            <span>{{ $one['why'] }}@if ($one['field']) ({{ $one['field'] }})@endif<small>آخر مرة {{ Clock::at($one['last_at']) }}@if ($one['times'] > 1)، تكرر {{ Counted::of($one['times'], 'round') }}@endif @unless ($one['may_ask'] || ! $p['may_manage'])، بلا رقم يُسأل عنه @endunless</small></span></li>
+            <span>{{ $one['why'] }}@if ($one['field']) ({{ $one['field'] }})@endif<small>آخر مرة {{ Clock::at($one['last_at']) }}@if ($one['times'] > 1)، تكرر {{ Counted::of($one['times'], 'time') }}@endif @unless ($one['may_ask'] || ! $p['may_manage'])، بلا رقم يُسأل عنه @endunless</small></span></li>
     @endforeach</ul>
     @if ($p['refused_all'] > count($p['refused']))<p class="tc-none">يُعرض أحدث {{ count($p['refused']) }}. البقية تظهر بعد أن يُنظر في هذه.</p>@endif
     @if ($p['may_manage'])<div class="wq-invite">

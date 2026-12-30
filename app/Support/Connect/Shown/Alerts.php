@@ -2,11 +2,15 @@
 
 namespace App\Support\Connect\Shown;
 
+use App\Casts\Moment;
 use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectHook;
+use App\Models\Connect\ConnectHookRefusal;
 use App\Models\Connect\ConnectSecret;
 use App\Models\Connect\ConnectSource;
 use App\Models\Connect\ConnectStream;
 use App\Models\User;
+use App\Support\Connect\Hooks\Silence;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Runs\Its;
 use App\Support\Connect\Said;
@@ -16,11 +20,12 @@ use App\Support\Ops\AlertEngine;
 use App\Support\Platform\BusinessDate;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Counted;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **ما يُنبَّه عنه من يدير الموصلات**: حقٌّ تنتهي مدّتُه أو انتهى، ومصدرٌ تأخّر جديدُه. تنبيهٌ واحدٌ لكلٍّ منها على محرّك
- * التنبيه القائم، يُقال مرّةً ويُغلق حين يعود.
+ * **ما يُنبَّه عنه من يدير الموصلات**: حقٌّ تنتهي مدّتُه أو انتهى، ومصدرٌ تأخّر جديدُه، ورسائلُ مصدرٍ سكتت. تنبيهٌ واحدٌ
+ * لكلٍّ منها على محرّك التنبيه القائم، يُقال مرّةً ويُغلق حين يعود.
  *
  * ولا يُنبَّه عمّا أوقفه شخص، ولا عن مصدرٍ وقف لانتهاء حقِّه: الحقُّ وحدَه يُقال.
  *
@@ -37,14 +42,14 @@ final readonly class Alerts
     /** وقفت لأنّ ما أُعطي أوسعُ ممّا ينبغي، ولم تنتهِ مدّتُها */
     private const TOO_WIDE = ['right_beyond', 'right_too_wide'];
 
-    public function __construct(private Its $its, private WhatIsConnected $connected) {}
+    public function __construct(private Its $its, private WhatIsConnected $connected, private Silence $silence) {}
 
     /** @return int كم تنبيهاً قائماً */
     public function tell(): int
     {
         $companies = CompanyFeatures::onlyEnabled(FactScope::FEATURE);
         $open = DB::table('alert_instances')->where('domain', self::DOMAIN)->whereNull('rule_id')->where('status', '<>', 'resolved')->orderBy('id')->pluck('dedup_key')->all();
-        $due = $companies === [] ? [] : $this->rights($companies) + $this->late($companies);
+        $due = $companies === [] ? [] : $this->rights($companies) + $this->late($companies) + $this->quiet($companies);
         $keepers = $due === [] ? [] : self::keepers($companies);
 
         foreach ($due as $key => $one) AlertEngine::raise($key, $one + ['module' => Keepers::MODULE, 'domain' => self::DOMAIN, 'recipients' => $keepers[$one['company_id']] ?? []]);
@@ -123,6 +128,32 @@ final readonly class Alerts
                 'company_id' => (string) $source->company_id, 'title' => "تأخرت قراءة «{$source->name}»", 'subject' => $source->name, 'severity' => 'medium', 'link' => route('connect.source', $source->id, false).'#streams',
                 // السببُ والخطوةُ كما تقولهما صفحةُ الحساب
                 'body' => implode(' ', array_filter([$kinds->take(3)->implode('، ').($more > 0 ? ' ومعها '.Counted::of($more, 'kind') : '').'.', Said::why($how->why ?? 'late'), Said::of('next', $how?->next)])),
+            ];
+        }
+
+        return $due;
+    }
+
+    /**
+     * سكت المزوّدُ ووقع عنده جديد: القراءةُ في موعدها تجده، فلا يضيع شيءٌ ولا يصل فوراً.
+     *
+     * @param  list<string>  $companies
+     * @return array<string, array{company_id: string, title: string, body: string, subject: string, severity: string, link: string}>
+     */
+    private function quiet(array $companies): array
+    {
+        // نسخةٌ لم تُرحَّل قاعدتُها بعد
+        if (! SchemaCache::hasTable('connect_hooks')) return [];
+        $hooks = ConnectHook::whereIn('company_id', $companies)->where('state', ConnectHook::OPEN)->orderBy('id')->get();
+        $due = [];
+
+        foreach ($this->silence->among($hooks) as $id => $quiet) {
+            $source = ConnectSource::query()->findOrFail($hooks->firstWhere('id', $id)?->connect_source_id);
+            // طرق ورُدّ: عندنا السبب، لا عند المزوّد
+            $refused = ConnectHookRefusal::query()->where('connect_hook_id', $id)->where('last_at', '>=', Moment::of($quiet['since']))->orderByDesc('last_at')->orderByDesc('id')->value('why');
+            $due["connect.quiet:{$id}"] = [
+                'company_id' => (string) $source->company_id, 'title' => "توقفت رسائل «{$source->name}»", 'subject' => $source->name, 'severity' => 'low', 'link' => route('connect.source', $source->id, false).'#messages',
+                'body' => 'ظهر جديد في موعد القراءة ولم تصل عنه رسالة. '.($refused === null ? 'تأكد أن العنوان ما زال مضافاً عند المزود.' : 'وصلت رسائل ورُدّت: '.Said::why((string) $refused)).' القراءة مستمرة في مواعيدها.',
             ];
         }
 

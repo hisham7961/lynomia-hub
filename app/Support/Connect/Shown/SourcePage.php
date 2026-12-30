@@ -32,7 +32,7 @@ final readonly class SourcePage
 
     public const REFUSED = 50;
 
-    public function __construct(private Its $its, private Coverage $coverage) {}
+    public function __construct(private Its $its, private Coverage $coverage, private MessagesPart $messages) {}
 
     /** @return array<string, mixed> */
     public function of(ConnectSource $source, User $reader): array
@@ -64,6 +64,7 @@ final readonly class SourcePage
             'account' => Keepers::readers($reader, [(string) $account->company_id]) === [] ? null : $account, 'held_back' => $source->held_back_at === null ? null : Said::of('held_back', $source->held_back_why),
             'why_not' => $whyNot === null ? null : Said::why($whyNot), 'may_manage' => $mayManage, 'is_given' => $isGiven, 'given_by' => $people[(string) $source->given_by] ?? null,
             'streams' => array_map(fn (string $dataset): array => $this->stream($source, $account, $dataset, $byDataset->get($dataset), $covered, $mayManage, $whyNot === null), $datasets),
+            'messages' => $this->messages->of($source, $mayManage),
             'runs' => array_values($runs->map(fn (ConnectRun $run): array => $this->run($run, $streams, $people, $mayManage))->all()),
             'refused' => array_values($open->map(static fn (ConnectRefused $one): array => ['id' => $one->id, 'dataset' => Words::dataset($one->dataset), 'key' => $one->key, 'field' => $one->field === null ? null : Words::field($one->field), 'why' => Said::why($one->why), 'times' => $one->times, 'first_at' => $one->first_at, 'last_at' => $one->last_at, 'may_ask' => $mayManage && $one->key !== null])->all()),
             'refused_all' => $open->count() < self::REFUSED ? $open->count() : $aside->clone()->count(),

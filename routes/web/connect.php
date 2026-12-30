@@ -10,6 +10,7 @@
 
 use App\Http\Controllers\Web\ConnectAccountController as Account;
 use App\Http\Controllers\Web\ConnectController as Connect;
+use App\Http\Controllers\Web\ConnectDoorController as Door;
 use App\Http\Controllers\Web\ConnectSourceController as Source;
 use App\Http\Controllers\Web\ConnectStopController as Stop;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +52,11 @@ use Illuminate\Support\Facades\Route;
                 Route::post('read', [Source::class, 'read'])->name('source.read');
                 Route::post('refused/again', [Source::class, 'again'])->name('source.again');
                 Route::post('refused/give-up', [Source::class, 'giveUp'])->name('source.give_up');
+                // رسائلُ المزوّد: العنوانُ الذي يطرقه هو `hook.receive` في routes/web.php
+                Route::post('door', [Door::class, 'store'])->name('source.door');
+                Route::post('door/secret', [Door::class, 'secret'])->name('source.door.secret');
+                Route::post('door/act', [Door::class, 'act'])->name('source.door.act');
+                Route::post('messages/{message}/again', [Door::class, 'again'])->name('source.message.again');
             });
         });
         Route::post('runs/{id}', [Source::class, 'run'])->whereUuid('id')->middleware('throttle:30,1')->name('run');

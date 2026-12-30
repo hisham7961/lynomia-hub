@@ -3,6 +3,8 @@
 namespace App\Support\Connect\Shown;
 
 use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectDelivery;
+use App\Models\Connect\ConnectHook;
 use App\Models\Connect\ConnectRun;
 use App\Models\Connect\ConnectStream;
 use App\Support\Connect\Registry\Connector;
@@ -43,6 +45,20 @@ final class Tone
     {
         return match ($state) {
             ConnectStream::WELL => 'ok', ConnectStream::STANDS => 'bad', ConnectStream::PARTIAL, ConnectStream::FAILING => 'wn', default => '',
+        };
+    }
+
+    public static function ofDoor(string $state): string
+    {
+        return match ($state) {
+            ConnectHook::OPEN => 'ok', ConnectHook::WAITS, ConnectHook::PAUSED => 'wn', default => '',
+        };
+    }
+
+    public static function ofMessage(string $state): string
+    {
+        return match ($state) {
+            ConnectDelivery::DONE => 'ok', ConnectDelivery::SET_ASIDE => 'bad', ConnectDelivery::HELD_BACK => 'wn', default => '',
         };
     }
 

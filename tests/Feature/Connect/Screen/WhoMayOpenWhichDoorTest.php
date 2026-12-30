@@ -4,6 +4,8 @@ namespace Tests\Feature\Connect\Screen;
 
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectBudget;
+use App\Models\Connect\ConnectDelivery;
+use App\Models\Connect\ConnectHook;
 use App\Models\Connect\ConnectHost;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
@@ -14,6 +16,7 @@ use App\Models\Connect\ConnectStorage;
 use App\Models\Connect\ConnectStream;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Connect\Life\HookDesk;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Runs\RunDesk;
 use App\Support\Connect\Runs\Stops;
@@ -40,7 +43,7 @@ class WhoMayOpenWhichDoorTest extends TestCase
     use RefreshDatabase;
 
     /** ما يمسّ حقّاً أو يفصل أو يعتمد أو يعيد ما قُرئ */
-    private const ASKS_WHO = ['account.right', 'account.consent', 'account.act#disconnect', 'account.act#retire', 'account.act#allow', 'account.budget#approve', 'account.storage#approve', 'source.read#days', 'source.read#compare', 'host#approve', 'host#take_back', 'stop.everywhere', 'stop.lift#everywhere'];
+    private const ASKS_WHO = ['account.right', 'account.consent', 'account.act#disconnect', 'account.act#retire', 'account.act#allow', 'account.budget#approve', 'account.storage#approve', 'source.read#days', 'source.read#compare', 'source.door', 'source.door.secret', 'host#approve', 'host#take_back', 'stop.everywhere', 'stop.lift#everywhere'];
 
     private ConnectAccount $account;
 
@@ -204,6 +207,12 @@ class WhoMayOpenWhichDoorTest extends TestCase
             'source.read#compare' => [$at('source.read', $s), ['dataset' => 'orders', 'do' => 'compare', 'from' => '2026-12-01', 'to' => '2026-12-05']],
             'source.again' => [$at('source.again', $s), ['ids' => [$its['refused']]]],
             'source.give_up' => [$at('source.give_up', $s), ['ids' => [$its['refused']], 'why' => 'لا تلزم']],
+            'source.door' => [$at('source.door', $s), []],
+            'source.door.secret' => [$at('source.door.secret', $s), ['door' => $its['door'], 'seen' => 1]],
+            'source.door.act#pause' => [$at('source.door.act', $s), ['door' => $its['door'], 'seen' => 1, 'do' => 'pause']],
+            'source.door.act#open' => [$at('source.door.act', $s), ['door' => $its['door'], 'seen' => 1, 'do' => 'open']],
+            'source.door.act#close' => [$at('source.door.act', $s), ['door' => $its['door'], 'seen' => 1, 'do' => 'close']],
+            'source.message.again' => [$at('source.message.again', [$s, $its['message']]), ['why' => 'عاد المتجر']],
             'run' => [$at('run', $its['run']), ['do' => 'stop']],
             'stop' => [$at('stop'), ['company' => $ours, 'what' => 'company', 'why' => 'جرد']],
             'stop.everywhere' => [$at('stop.everywhere'), ['why' => 'صيانة']],
@@ -226,8 +235,11 @@ class WhoMayOpenWhichDoorTest extends TestCase
         $stop = app(Stops::class)->stop($ours, null, 'جرد', now()->addMinute()->toImmutable(), $this->owner);
         $everywhere = app(Stops::class)->stop(null, null, 'صيانة', now()->addMinute()->toImmutable(), $this->owner);
         ConnectStop::query()->update(['until' => now()->subMinute()]);
+        $door = app(HookDesk::class)->make($this->source, $this->owner)->hook->id;
+        $message = ConnectDelivery::query()->create(['company_id' => $ours, 'connect_hook_id' => $door, 'connect_source_id' => (string) $this->source->id, 'once' => str_repeat('a', 64), 'digest' => str_repeat('b', 64), 'kind' => 'orders/updated', 'bytes' => 2, 'dataset' => 'orders', 'key' => '7', 'state' => ConnectDelivery::SET_ASIDE, 'received_at' => now()])->id;
 
         return [
+            'door' => $door, 'message' => $message,
             'budget' => ConnectBudget::query()->create(['company_id' => $ours, 'connect_account_id' => $account, 'version' => 1, 'amount' => '5', 'currency' => 'USD', 'why' => 'x', 'proposed_by' => (string) $this->insider->id, 'proposed_at' => now()])->id,
             'storage' => ConnectStorage::query()->create(['company_id' => $ours, 'connect_account_id' => $account, 'host' => 'reports.example.com', 'state' => ConnectStorage::ASKED, 'seen_at' => now()])->id,
             'refused' => ConnectRefused::query()->create(['company_id' => $ours, 'connect_account_id' => $account, 'connect_source_id' => (string) $this->source->id, 'dataset' => 'orders', 'key' => '7', 'why' => 'field_missing', 'field' => 'total', 'first_at' => now(), 'last_at' => now()])->id,
@@ -256,7 +268,7 @@ class WhoMayOpenWhichDoorTest extends TestCase
     {
         $this->doors();
         $of = [];
-        foreach ([ConnectAccount::class, ConnectSecret::class, ConnectSource::class, ConnectStream::class, ConnectRun::class, ConnectHost::class, ConnectStorage::class, ConnectBudget::class, ConnectStop::class, ConnectRefused::class] as $model) {
+        foreach ([ConnectAccount::class, ConnectSecret::class, ConnectSource::class, ConnectStream::class, ConnectRun::class, ConnectHost::class, ConnectStorage::class, ConnectBudget::class, ConnectStop::class, ConnectRefused::class, ConnectHook::class, ConnectDelivery::class] as $model) {
             $of[class_basename($model)] = md5((string) json_encode(DB::table((new $model)->getTable())->orderBy('id')->get()));
         }
 
