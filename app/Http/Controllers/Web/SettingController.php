@@ -562,28 +562,31 @@ class SettingController extends Controller
         // والخطّةُ تبقى في الجلسة كي يمضي التطبيقُ بعد التأكيد بلا رفعٍ ثانٍ.
         if (! empty($plan['risky']) && ($resp = hub_require_stepup())) return $resp;
 
-        $allowed = array_flip(Settings::exportableKeys());
+        // الخطّةُ من أوّلها على ما في القاعدة **الآن**، ومعها ما لم يتبدّل من بيانات أودو: قد يكون تبدّل هنا منذ قُرئ الملفّ
+        $now = Settings::importPlan(array_column($rows, 'after', 'key') + (array) ($plan['with'] ?? []));
         $applied = [];
-        $refused = [];
+        $refused = array_column($now['bad'], 'why', 'key');
+        // ورابطُ أودو أوّلاً: إن رُدّ ساعةَ الكتابة لم تُكتب قاعدتُه ومستخدمُه على خادم اليوم
+        usort($now['ok'], fn (array $a, array $b) => ($b['key'] === 'odoo.url') <=> ($a['key'] === 'odoo.url'));
 
-        Settings::batch('import', function () use ($rows, $allowed, &$applied, &$refused) {
-            foreach ($rows as $row) {
-                $key = trim((string) ($row['key'] ?? ''));
-                $val = (string) ($row['after'] ?? '');
-
-                if ($key === '' || ! isset($allowed[$key]) || Settings::isSecret($key)
-                    || Settings::isState($key) || Settings::validate($key, $val) !== null) {
-                    $refused[] = $key;
+        Settings::batch('import', function () use ($now, &$applied, &$refused) {
+            foreach ($now['ok'] as $row) {
+                if (isset($refused['odoo.url']) && in_array($row['key'], Settings::DEPENDS['odoo']['keys'], true)) {
+                    $refused[$row['key']] = 'رُدّ رابطُ أودو، وبياناتُه تُكتب معاً أو لا يُكتب منها شيء';
                     continue;
                 }
-                if (Settings::put($key, $val, 'import', 'استيراد ملفّ إعدادات')) $applied[] = $key;
+                try {
+                    if (Settings::put($row['key'], $row['after'], 'import', 'استيراد ملفّ إعدادات')) $applied[] = $row['key'];
+                } catch (\InvalidArgumentException $e) {
+                    $refused[$row['key']] = $e->getMessage();
+                }
             }
-        }, ['name' => 'استيراد إعدادات · ' . implode(' · ', array_column($rows, 'key'))]);
+        }, ['name' => 'استيراد إعدادات · ' . implode(' · ', array_column($now['ok'], 'key'))]);
 
         $r->session()->forget(self::IMPORT_SESSION);
 
         return back()->with($refused ? 'warn' : 'ok',
             'طُبّق الاستيراد: ' . count($applied) . ' مفتاحاً'
-            . ($refused ? ' — ورُدَّ ' . count($refused) . ' عند الكتابة (تغيّر الكتالوج بعد قراءة الملف)' : ''));
+            . ($refused ? ' — ورُدَّ ' . count($refused) . ' عند الكتابة: ' . implode('؛ ', array_map(fn ($k, $why) => $k . ' — ' . $why, array_keys($refused), $refused)) : ''));
     }
 }

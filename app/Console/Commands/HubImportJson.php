@@ -162,16 +162,7 @@ class HubImportJson extends Command
             // يقلب سياسةَ أمنٍ في الاستعادة و**لا يعرف أحدٌ أن شيئاً تغيّر**.
             // الآن على الكاتب الواحد: تحقّقٌ، وتشفيرٌ للحسّاس، وإبطالُ خبيئة،
             // وقيدُ تدقيقٍ واحد، وصفُّ تاريخٍ لكل مفتاح.
-            \App\Support\Platform\Settings::batch('import', function () use ($db, &$rejected) {
-                foreach ((array) ($db['settings'] ?? []) as $k => $v) {
-                    try {
-                        \App\Support\Platform\Settings::put((string) $k, $v, 'import', 'استعادة نسخة (hub:import)');
-                    } catch (\InvalidArgumentException $e) {
-                        // قيمةٌ لا تسري لا تُخزَّن بصمت: تُذكر في المخرَج ويُكمَل
-                        $rejected[] = $k . ' — ' . $e->getMessage();
-                    }
-                }
-            }, ['name' => 'استعادة الإعدادات من نسخة (hub:import)']);
+            $rejected = \App\Support\Platform\Settings::returning((array) ($db['settings'] ?? []));
         });
 
         // ولا `Cache::forget('settings:all')` هنا: الكاتبُ الواحد يُبطلها عند كل كتابة

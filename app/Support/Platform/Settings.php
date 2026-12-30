@@ -494,6 +494,42 @@ class Settings
     }
 
     /**
+     * **إعداداتُ نسخةٍ كاملة تُستعاد**: ما كان يعمل يومَها يعود كما كان. فلا يُسأل عنه ما يلزمه شبكةٌ أو يخصّ كتابةً
+     * جديدة (رابطُ أودو)، ويبقى ما يقوله الكتالوج عن صيغة كلِّ قيمة.
+     *
+     * وبياناتُ الاتصال الافتراضي بأودو لخادمٍ واحد: تُكتب الأربعةُ أو لا يُكتب منها شيء. وما غاب عن النسخة منها كان
+     * فارغاً يومَها، فلا يُكمَل ما فيها بمفتاحٍ يخصّ خادماً آخر.
+     *
+     * @param  array<string, mixed>  $rows  كما حفظتها النسخة
+     * @return list<string> ما لم يُستعَد، وسببُه
+     */
+    public static function returning(array $rows): array
+    {
+        $refused = [];
+        self::batch('import', function () use ($rows, &$refused) {
+            self::$open['returning'] = true;
+            $four = array_fill_keys(self::DEPENDS['odoo']['keys'], '');
+            $odoo = array_intersect_key($rows, $four);
+            foreach ($odoo as $k => $v) {
+                if (($why = self::validate($k, $v)) === null) continue;
+                $refused[] = 'odoo.* — لم يُكتب شيءٌ من بيانات الاتصال الافتراضي بأودو: ' . $why;
+                [$rows, $odoo] = [array_diff_key($rows, $four), []];
+                break;
+            }
+            foreach ($odoo === [] ? $rows : $rows + $four as $k => $v) {
+                try {
+                    self::put((string) $k, $v, 'import', 'استعادة نسخة (hub:import)');
+                } catch (\InvalidArgumentException $e) {
+                    // قيمةٌ لا تسري لا تُخزَّن بصمت: تُذكر في المخرَج ويُكمَل
+                    $refused[] = $k . ' — ' . $e->getMessage();
+                }
+            }
+        }, ['name' => 'استعادة الإعدادات من نسخة (hub:import)']);
+
+        return $refused;
+    }
+
+    /**
      * قاعدةُ الرفض من الكتالوج — **المصدرُ الواحد** لكل الأبواب. القيمةُ
      * الفارغة مسموحةٌ دوماً (تعني «عُد للافتراضي»)، والخريطةُ لا صيغةَ لها.
      *
@@ -504,8 +540,9 @@ class Settings
         if ($value === null || is_array($value) || is_bool($value)) return null;
 
         $v = trim((string) $value);
-        // رابطُ أودو يحكم عليه حارسُ الوجهات من أيِّ بابٍ كُتب (الشاشةُ والملفُّ والطرفيّة)، وما لم يتبدّل لا يُعاد حكمُه
-        if ($key === 'odoo.url' && $v !== '' && ($why = \App\Support\Sources\Odoo\DefaultConnection::refuses($v)) !== null) return $why;
+        // رابطُ أودو يحكم عليه حارسُ الوجهات من أيِّ بابٍ كُتب (الشاشةُ والملفُّ والطرفيّة)، وما لم يتبدّل لا يُعاد حكمُه.
+        // والنسخةُ تعيد ما كان يعمل ({@see returning()}): يحكم عليه حارسُه ساعةَ النداء
+        if ($key === 'odoo.url' && $v !== '' && empty(self::$open['returning']) && ($why = \App\Support\Sources\Odoo\DefaultConnection::refuses($v)) !== null) return $why;
 
         $meta = self::entry($key);
         $re = $meta['validation']['re'] ?? null;
@@ -698,8 +735,9 @@ class Settings
         }
         DB::table('setting_changes')->insert($insert);
 
-        // وللاتصال الافتراضيّ في المرآة صفٌّ يتبع الإعدادات من أيِّ بابٍ كُتبت. والاستيرادُ يعيد المقابلةَ قبل أن يكتب
-        if (($odoo = array_values(array_intersect($b['keys'], self::DEPENDS['odoo']['keys']))) !== []) rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::follow($odoo));
+        // وللاتصال الافتراضيّ في المرآة صفٌّ يتبع الإعدادات من أيِّ بابٍ كُتبت. والاستيرادُ يعيد المقابلةَ قبل أن يكتب.
+        // ومفتاحٌ عاد من نسخةٍ ليس مفتاحاً جديداً: عاد معه صفُّه وتاريخُ انتهائه
+        if (($odoo = array_values(array_intersect($b['keys'], self::DEPENDS['odoo']['keys']))) !== []) rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::follow(empty($b['returning']) ? $odoo : []));
     }
 
     /**
@@ -819,8 +857,11 @@ class Settings
      * **خطّةُ الاستيراد** — الخطواتُ ٢ إلى ٤ (تحقّقُ المفاتيح · الفرق · وسمُ
      * الخطر) في دالّةٍ واحدة **لا تكتب شيئاً**. التطبيقُ خطوةٌ لاحقةٌ بتأكيد.
      *
+     * وبياناتُ اتصال أودو لخادمٍ واحد: تُكتب معاً أو لا يُكتب منها شيء. رابطٌ رُدّ وقاعدةٌ كُتبت يصيران خادمَ اليوم
+     * بقاعدةِ خادمٍ آخر. وما لم يتبدّل منها يُذكر في `with` ليُعاد حكمُها معاً عند التطبيق.
+     *
      * @param  array $incoming  خريطةُ `مفتاح => قيمة` كما جاءت من الملف
-     * @return array{ok:array, bad:array, same:array, risky:bool, count:int}
+     * @return array{ok:array, bad:array, same:array, with:array<string, string>, risky:bool, count:int}
      */
     public static function importPlan(array $incoming): array
     {
@@ -829,7 +870,8 @@ class Settings
         $ok = [];
         $bad = [];
         $same = [];
-        $risky = false;
+        $with = [];
+        $odoo = self::DEPENDS['odoo']['keys'];
         $n = 0;
 
         foreach ($incoming as $rawKey => $value) {
@@ -884,12 +926,28 @@ class Settings
             }
 
             $before = array_key_exists($key, $rows) ? (string) self::flat($rows[$key]) : '';
-            if ($before === $after) { $same[] = $key; continue; }
+            if ($before === $after) {
+                $same[] = $key;
+                if (in_array($key, $odoo, true)) $with[$key] = $after;
+                continue;
+            }
 
-            $isRisky = self::isHighRisk($key);
-            $risky = $risky || $isRisky;
             $ok[] = ['key' => $key, 'label' => (string) (self::entry($key)['label'] ?? $key),
-                     'before' => $before, 'after' => $after, 'risky' => $isRisky];
+                     'before' => $before, 'after' => $after, 'risky' => self::isHighRisk($key)];
+        }
+
+        if (($mine = array_intersect(array_column($ok, 'key'), $odoo)) !== []) {
+            $no = array_intersect(array_column($bad, 'key'), $odoo);
+            $lacks = array_filter(array_diff($odoo, $mine, $no, array_keys($with)), fn ($k) => ! self::isSecret($k) && (string) self::flat($rows[$k] ?? null) !== '');
+            $why = match (true) {
+                $no !== []    => 'ورُدّ منها ' . implode('، ', $no),
+                $lacks !== [] => 'وليس في الملفّ ' . implode('، ', $lacks) . ' وله هنا قيمة',
+                default       => null,
+            };
+            if ($why !== null) {
+                foreach ($mine as $k) $bad[] = ['key' => $k, 'why' => 'بياناتُ اتصال أودو تُكتب معاً أو لا يُكتب منها شيء، ' . $why];
+                $ok = array_values(array_filter($ok, fn ($x) => ! in_array($x['key'], $mine, true)));
+            }
         }
 
         // ترتيبٌ حتميّ بالمفتاح — الشاشةُ والاختبارُ يريان القائمةَ نفسَها دائماً
@@ -897,7 +955,7 @@ class Settings
         usort($bad, fn ($a, $b) => strcmp($a['key'], $b['key']));
         sort($same);
 
-        return ['ok' => $ok, 'bad' => $bad, 'same' => $same, 'risky' => $risky,
+        return ['ok' => $ok, 'bad' => $bad, 'same' => $same, 'with' => $with, 'risky' => in_array(true, array_column($ok, 'risky'), true),
                 'count' => count($ok) + count($bad) + count($same)];
     }
 
