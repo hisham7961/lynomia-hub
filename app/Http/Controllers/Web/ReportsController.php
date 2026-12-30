@@ -193,7 +193,7 @@ class ReportsController extends Controller
         if (! $noDay && ($to = $this->validDate($r->query('to')))) $q->whereDate('work_date', '<=', $to);
 
         $items = $q->with(['project:id,name', 'task:id,title'])
-            ->orderByDesc($noDay ? 'submitted_at' : 'work_date')->orderByDesc('id')->paginate(30)->withQueryString();
+            ->orderByDesc($noDay ? 'created_at' : 'work_date')->orderByDesc('id')->paginate(30)->withQueryString();
 
         // كاتبو البنود (لأسماء الموظّفين) دفعةً — لا N+1
         $names = User::whereIn('id', $items->pluck('created_by')->filter()->unique())

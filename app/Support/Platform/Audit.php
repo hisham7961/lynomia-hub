@@ -159,13 +159,13 @@ class Audit
         foreach (self::SAID[(string) $module] ?? [] as $word => $key) {
             if (FieldMask::hidden((string) $module, $key, $u)) $locked[$word] = 1;
         }
-        // وعمودٌ لا يعلنه السجلُّ ويقول محجوباً (ختمُ القبول من الحالة، `tcv` من الإجماليّ)
-        foreach (UndeclaredColumns::hidden((string) $module, $u) as $col) $locked[$col] = 1;
-        if (isset($locked['compliance_outcome'])) $locked += ['outcome' => 1, 'note' => 1];
+        // وعمودٌ لا يعلنه السجلُّ ويقول محجوباً لا يُذكر: أصلُه مذكورٌ قبله، واسمُه وحدَه يقول (`accepted_at` ⇒ قُبل)
+        $mute = array_flip(UndeclaredColumns::hidden((string) $module, $u));
+        if (isset($mute['compliance_outcome'])) $locked += ['outcome' => 1, 'note' => 1];
 
         $out = [];
         foreach (array_keys($a + $b) as $col) {
-            if (in_array($col, self::NOISE, true)) continue;
+            if (in_array($col, self::NOISE, true) || isset($mute[$col])) continue;
             $from = $b[$col] ?? null;
             $to   = array_key_exists($col, $a) ? $a[$col] : null;
             // الإضافة والحذف يحملان صورةً كاملة لا فرقاً: الحقول الفارغة ضجيج

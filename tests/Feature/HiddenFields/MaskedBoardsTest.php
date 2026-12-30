@@ -95,6 +95,36 @@ class MaskedBoardsTest extends TestCase
         $this->assertShows($this->seenBy($u, "/m/projects/{$p->id}"), ['648,231', '430,800'], [], 'صفحة المشروع:');
     }
 
+    /** لصيقةُ العملة ووسمُ الاختلاط من الأرقام الظاهرة وحدَها: عملةُ المشروع المحجوبةُ لا يقولها إيرادٌ مفوترٌ بغيرها */
+    public function test_the_currency_label_names_only_what_the_reader_sees(): void
+    {
+        $p = Project::create(['name' => 'مشروع العملتين', 'status' => 'قيد التنفيذ', 'cost' => 700, 'budget' => 900, 'currency' => 'يورو']);
+        FinDocument::create(['doc_no' => 'INV-2', 'kind' => 'فاتورة مبيعات', 'project_id' => $p->id, 'total' => 5000, 'paid' => 0, 'currency' => 'دولار', 'date' => now()->toDateString(), 'state' => 'مرسلة']);
+        foreach (['/costs', "/costs?p={$p->id}"] as $url) {
+            $this->assertShows($this->seenBy($this->reader([], ['finAnalytics']), $url), [], ['قد تختلط العملات', '5,000.00', '700.00'], $url);
+            $this->assertShows($this->seenBy($this->reader(['projects' => ['currency']], ['finAnalytics']), $url), ['قد تختلط العملات', 'يورو', '700.00'], ['5,000.00', '(دولار)', 'محجوب عن دورك'], $url);
+        }
+        $this->assertShows($this->seenBy($this->reader(), "/m/projects/{$p->id}"), [], ['عملاتٌ مختلطة']);
+        $this->assertShows($this->seenBy($this->reader(['projects' => ['currency']]), "/m/projects/{$p->id}"), ['عملاتٌ مختلطة'], ['5,000']);
+    }
+
+    /** قائمةُ «ما هو قائم» تقول أيُّها أُغلق، والإيرادُ الشهريُّ يقول دورةَ الباقة */
+    public function test_service_costs_tell_neither_a_hidden_status_nor_a_hidden_cycle(): void
+    {
+        foreach ([['خدمة قائمة', 'نشطة', 52413], ['خدمة مغلقة', 'ملغاة', 31019]] as [$n, $st, $price]) {
+            $s[$n] = Service::create(['name' => $n, 'price' => $price, 'cost' => 5, 'cycle' => 'شهري', 'currency' => 'د.ك', 'status' => $st]);
+            PricingPlan::create(['name' => str_replace('خدمة', 'باقة', $n), 'price' => 1, 'unit_cost' => 2, 'currency' => 'د.ك', 'cycle' => 'شهري', 'status' => $st]);
+        }
+        Contract::create(['title' => 'عقد', 'type' => 'عقد عميل', 'status' => 'ساري', 'value' => 913427, 'currency' => 'د.ك', 'service_id' => $s['خدمة قائمة']->id]);
+        $see = fn (array $hide) => $this->seenBy($this->reader($hide, ['finAnalytics']), '/service-costs');
+
+        $this->assertShows($see([]), ['خدمة مغلقة'], ['خدمة قائمة', '52,413.0 د.ك</b>إيراد شهري مكافئ', '913,427.0']);
+        $this->assertShows($see(['services' => ['status']]), ['52,413.0 د.ك</b>إيراد شهري مكافئ', '83,432'], ['خدمة قائمة', 'خدمة مغلقة', 'محجوب عن دورك</b>إيراد شهري مكافئ'], 'الحالة:');
+        $this->assertShows($see([]), ['باقة مغلقة'], ['باقة قائمة', '1 تبيع بأقل من كلفتها']);
+        $this->assertShows($see(['plans' => ['status']]), ['تبيع بأقل من كلفتها'], ['باقة قائمة', 'باقة مغلقة'], 'حالةُ الباقة:');
+        $this->assertShows($see(['services' => ['cycle']]), ['913,427', '52,413.0 د.ك</b>'], ['الإيراد الشهري المتكرر محجوب عن دورك'], 'الدورة:');
+    }
+
     public function test_a_recommendation_built_on_a_hidden_field_is_named_not_told(): void
     {
         $this->scene();

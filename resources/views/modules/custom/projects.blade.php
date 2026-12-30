@@ -35,7 +35,7 @@
     // ── القرّاءُ القائمون، كلٌّ مرّةً واحدة (مخبّأون فلا يتكرّر عبر التبويبات) ──
     // 07.5 — الصحّةُ بعينِ القارئ: من حُجبت عنه الميزانيّةُ لا يستلم عاملَها ولا نسبةَ استهلاكِها
     $pcHealth = $isCli ? [] : hub_project_health_for($u, $row->id);
-    $pcPl = $pcFin ? hub_project_pl($row->id) : null;
+    $pcPl = $pcFin ? \App\Support\Insights\ProjectEconomics::plFor($row->id, $pcSees) : null;
     $pcNext = $isCli ? [] : \App\Support\Insights\NextAction::for('projects', $row);
     $pcBaseline = ((array) $row->meta)['baseline'] ?? null;
     $pcExternal = $full->isExternal();

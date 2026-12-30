@@ -105,10 +105,11 @@ final class Recommendations
             // ١) خدمات تبيع بأقل من كلفتها
             try {
                 $svc = hub_service_costs();
-                if ((! $svc['sees']['price'] || ! $svc['sees']['cost']) && hub_can(auth()->user(), 'services', 'v')) $masked[] = 'خدمة تبيع بخسارة';
+                $sure = $svc['sees']['price'] && $svc['sees']['cost'] && $svc['sees']['live'];
+                if (! $sure && hub_can(auth()->user(), 'services', 'v')) $masked[] = 'خدمة تبيع بخسارة';
                 // ترتيبٌ حتميّ قبل القصّ: الأسوأ هامشاً أولاً ثم `id` فاصلاً — كان القصُّ
                 // يأخذ أوائلَ الصفوف بترتيب القاعدة (قرعةٌ بين المحرّكين عند تساوي الهامش).
-                $losers = array_filter($svc['rows'], fn ($r) => $r['margin'] !== null && $r['margin'] < 0);
+                $losers = array_filter($svc['rows'], fn ($r) => $sure && $r['margin'] !== null && $r['margin'] < 0);
                 usort($losers, fn ($a, $b) => [$a['margin'], $a['id'] ?? 0] <=> [$b['margin'], $b['id'] ?? 0]);
                 foreach (array_slice($losers, 0, 5) as $s) {
                     $add('حرج', '🌊', 'خدمة تبيع بخسارة: ' . FieldMask::text('services', 'name', $s['name']),

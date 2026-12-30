@@ -108,6 +108,10 @@ class MaskedPeopleScreensTest extends TestCase
         foreach (["/reports/daily/day?emp={$this->emp->id}", '/reports/review?scope=all', '/reports/daily'] as $url) {
             $this->assertShows($this->seenBy($u, $url), ['نص التقرير المكتوم', 'عائق مكتوم', 'مشروع مكتوم', '6.4'], ['محجوب'], $url);
         }
+        // ووقتُ التقديم يومُه هو يومُ التقرير
+        $sent = $this->report->fresh()->submitted_at->format('m-d H:i');
+        $this->assertShows($this->seenBy($this->manager([]), '/reports/review?scope=all'), [], [$sent]);
+        $this->assertShows($this->seenBy($this->manager(['updates' => ['workDate']]), '/reports/review?scope=all'), [$sent], ['نص التقرير المكتوم', 'اليوم محجوب عن دورك']);
         // «حوّله إلى بلاغ» ينقل نصَّ العائق إلى سجلٍّ يراه غيرُه
         $this->actingAs($u)->post(route('reports.blocker.issue', $this->report->id))->assertForbidden();
         $this->assertSame(0, \App\Models\Issue::count());

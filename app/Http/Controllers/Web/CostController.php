@@ -58,17 +58,17 @@ class CostController extends Controller
         if ($one) {
             $p = hub_scope(Project::query(), 'projects')->findOrFail($one);
 
-            return view('costs.project', ['p' => $p, 'pl' => hub_project_pl($p->id, (bool) $r->query('fresh')),
-                'sees' => ProjectEconomics::sees()]);
+            return view('costs.project', ['p' => $p, 'sees' => $sees = ProjectEconomics::sees(),
+                'pl' => ProjectEconomics::plFor($p->id, $sees, (bool) $r->query('fresh'))]);
         }
 
         $projects = hub_scope(Project::query(), 'projects')
             ->whereNull('deleted_at')->orderByDesc('created_at')->limit(60)->get(['id', 'name', 'status']);
 
-        $rows = $projects->map(fn ($p) => ['p' => $p, 'pl' => hub_project_pl($p->id)])
+        $sees = ProjectEconomics::sees();
+        $rows = $projects->map(fn ($p) => ['p' => $p, 'pl' => ProjectEconomics::plFor($p->id, $sees)])
             ->filter(fn ($x) => ! empty($x['pl']))->values();
 
-        $sees = ProjectEconomics::sees();
         $tot = ['revenue' => 0.0, 'cost' => 0.0, 'profit' => 0.0, 'hours' => 0.0, 'delay' => 0.0];
         foreach ($rows as $x) {
             $tot['revenue'] += $x['pl']['revenue']['invoiced'];

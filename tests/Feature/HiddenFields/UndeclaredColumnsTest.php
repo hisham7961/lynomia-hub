@@ -194,7 +194,9 @@ class UndeclaredColumnsTest extends TestCase
                 return array_column(Audit::diff($module, [], $gone + $there), 'to', 'col');
             };
             $this->assertSame(array_map('strval', $gone + $there), $said([]), $module);
-            foreach ($said($hide) as $col => $to) $this->assertSame(isset($gone[$col]) ? '••• محجوب' : (string) $there[$col], $to, "{$module}.{$col}");
+            // وعمودٌ لا يعلنه السجلُّ لا يُذكر أصلاً: اسمُه وحدَه يقول المحجوب (`accepted_at` ⇒ قُبل)
+            $folded = array_diff_key($gone, UndeclaredColumns::FROM[$module] ?? []);
+            $this->assertSame(array_map(fn () => '••• محجوب', $folded) + array_map('strval', $there), $said($hide), $module);
         }
     }
 

@@ -289,6 +289,10 @@ final class ProjectEconomics
                 'mixed'    => $plLabel['mixed'],
                 // **المحوَّلُ يُعلَن لا يُقدَّم أصليّاً** (v2.542)
                 'converted' => $plConv,
+                // عملاتُ كلِّ طرفٍ ومكوّنٍ كما سُجِّلت، والفارغُ بعملةِ المشروع: منها لصيقةُ من لا يرى بعضَها (`plFor`)
+                'curs' => array_map(fn ($rows) => array_values(array_unique(array_map(fn ($r) => (string) ($r['currency'] ?? ''), $rows))),
+                    ['revenue' => $revRows, 'direct' => $directRows, 'hours' => $hourRows, 'servers' => $serverRows, 'tools' => $toolRows, 'external' => $externalRows]),
+                'own' => $defCur,
                 'byCurrency' => $byCurrency, 'ledger' => $ledger,
                 'months'   => $months, 'days' => $days,
                 'revenue'  => ['invoiced' => round($revenue, 2), 'collected' => round($collected, 2),
@@ -342,6 +346,26 @@ final class ProjectEconomics
         $s['delay'] = $s['burn'] && $s['late'];
 
         return $s;
+    }
+
+    /**
+     * دفترُ المشروع بلصيقةِ القارئ: العملةُ ووسمُ الاختلاط من مكوّناته الظاهرةِ وحدَها، فلا يقولان
+     * عملةَ ما حُجب عنه. ومن يرى الطرفين يقرأ ما كان يقرؤه.
+     *
+     * @param array<string, bool> $sees ناتجُ `sees` @return array<string, mixed>
+     */
+    public static function plFor(string $projectId, array $sees, bool $fresh = false): array
+    {
+        $pl = hub_project_pl($projectId, $fresh);
+        if ($pl === [] || $sees['profit']) return $pl;
+
+        $curs = array_merge(...array_values(array_intersect_key($pl['curs'] ?? [], array_filter($sees))) ?: [[]]);
+        $l = hub_cur_label($curs, $sees['direct'] ? ($pl['own'] ?? null) : null);
+        if (! empty($pl['converted'])) {
+            return ['converted' => $l['mixed'] || $l['cur'] !== Currency::canon(Currency::base())] + $pl;   // أرقامُه كلُّها بعملةِ الأساس
+        }
+
+        return ['currency' => $l['cur'], 'mixed' => $l['mixed']] + $pl;
     }
 
     /**
@@ -810,10 +834,12 @@ final class ProjectEconomics
                 'planPrice' => $may(['plans' => ['price', 'currency']]),
                 'planCost' => $may(['plans' => ['unitCost', 'currency']]),
                 'reviewed' => $may(['plans' => ['priceChangedAt', 'effectiveFrom']]),
+                // القائمةُ لما هو قائم: ومن حُجبت عنه الحالةُ يراها كلَّها، بلا مجاميعَ تقول أيُّها أُغلق
+                'live' => $may(['services' => ['status']]), 'planLive' => $may(['plans' => ['status']]),
             ];
 
             // خدماتُ القارئ في نطاقه: ومنها تُبنى توصيةُ «تبيع بخسارة» لمن هو معزولٌ على شركته
-            $live = fn () => $db::table('services')->whereNull('deleted_at')->whereNotIn('status', hub_closed_states());
+            $live = fn () => $db::table('services')->whereNull('deleted_at')->when($sees['live'], fn ($q) => $q->whereNotIn('status', hub_closed_states()));
             $services = hub_scope($live(), 'services')->orderBy('name')->orderBy('id')->get();
             $servers = $db::table('servers')->whereNull('deleted_at')->get(['id', 'cost', 'cycle', 'currency'])->keyBy('id');
             $domains = $db::table('domains')->whereNull('deleted_at')->get(['id', 'cost', 'currency'])->keyBy('id');
@@ -883,7 +909,7 @@ final class ProjectEconomics
 
             // الباقات: الهامش من التكلفة التقديرية وعمر السعر
             $plans = FieldMask::rows('plans', hub_scope($db::table('pricing_plans')->whereNull('deleted_at'), 'plans')
-                ->whereNotIn('status', hub_closed_states())->orderBy('name')->orderBy('id')->get());
+                ->when($sees['planLive'], fn ($q) => $q->whereNotIn('status', hub_closed_states()))->orderBy('name')->orderBy('id')->get());
             $svcNames = $services->pluck('name', 'id');
             $planRows = [];
             foreach ($plans as $p) {
@@ -899,7 +925,6 @@ final class ProjectEconomics
                 ];
             }
 
-            $withM = collect($rows)->filter(fn ($r) => $r['margin'] !== null);
             // مجموعُ عمودٍ: رقمٌ واحدٌ بعملتِه (أو محوَّلاً بأسعار الصرف)، وإلا كلُّ عملةٍ وحدَها
             $by = function (string $col) use ($rows): array {
                 $x = [];
@@ -917,12 +942,12 @@ final class ProjectEconomics
                 'rows' => collect($rows)->sortBy([['margin', 'asc']])->values()->all(),
                 'plans' => collect($planRows)->sortBy([['margin', 'asc']])->values()->all(),
                 'totals' => [
-                    'revenueM' => $sees['price'] ? $by('priceM') : null,
-                    'costM' => $sees['cost'] ? $by('costM') : null,
-                    'underwater' => $withM->where('margin', '<', 0)->count(),
-                    'unpriced' => $sees['price'] ? collect($rows)->whereNull('priceM')->count() : null,
-                    'uncosted' => $sees['cost'] ? collect($rows)->filter(fn ($r) => $r['costM'] === null && ! $r['other'])->count() : null,
-                    'plansUnder' => collect($planRows)->filter(fn ($p) => $p['margin'] !== null && $p['margin'] < 0 && ! $p['free'])->count(),
+                    'revenueM' => $sees['live'] && $sees['price'] ? $by('priceM') : null,
+                    'costM' => $sees['live'] && $sees['cost'] ? $by('costM') : null,
+                    'underwater' => $sees['live'] && $sees['price'] && $sees['cost'] ? collect($rows)->filter(fn ($r) => $r['margin'] !== null && $r['margin'] < 0)->count() : null,
+                    'unpriced' => $sees['live'] && $sees['price'] ? collect($rows)->whereNull('priceM')->count() : null,
+                    'uncosted' => $sees['live'] && $sees['cost'] ? collect($rows)->filter(fn ($r) => $r['costM'] === null && ! $r['other'])->count() : null,
+                    'plansUnder' => $sees['planLive'] ? collect($planRows)->filter(fn ($p) => $p['margin'] !== null && $p['margin'] < 0 && ! $p['free'])->count() : null,
                 ],
             ];
         });
@@ -960,8 +985,9 @@ final class ProjectEconomics
 
             $q = hub_read('contracts');
             if (! $q) return $empty;
-            // من حُجبت عنه قيمةُ العقد لا يُقال له «صفر»: الشاشةُ تكتب أنها محجوبة
-            if (FieldMask::hidden('contracts', ['value', 'currency', 'type', 'status'])) return ['hidden' => true] + $empty;
+            // من حُجبت عنه قيمةُ العقد لا يُقال له «صفر»: الشاشةُ تكتب أنها محجوبة. والشهريُّ من القيمةِ ودورةِ باقتها أو خدمتها
+            if (FieldMask::hidden('contracts', ['value', 'currency', 'type', 'status', 'serviceId', 'planId'])
+                || FieldMask::hidden('plans', ['cycle', 'serviceId']) || FieldMask::hidden('services', 'cycle')) return ['hidden' => true] + $empty;
             $contracts = $q->where('status', 'ساري')->where('type', 'عقد عميل')
                 ->get(['id', 'title', 'value', 'currency', 'service_id', 'plan_id', 'client_id', 'date_end']);
             if ($contracts->isEmpty()) return $empty;

@@ -20,7 +20,7 @@
     @include('partials._mixedcur', ['currency' => setting('app.currency', 'د.ك'),
         'what' => 'الإيرادُ المتكرر (MRR/ARR) وحصصُ الخدمات أدناه'])
 @endif
-@if ($mrr['hidden'] ?? false)<p class="wq-nil">الإيراد الشهري المتكرر {{ $hid }}: قيمُ العقود لا تظهر لك.</p>@else
+@if ($mrr['hidden'] ?? false)<p class="wq-nil">الإيراد الشهري المتكرر {{ $hid }}: ما يُحسب منه لا يظهر لك كلُّه.</p>@else
 <section class="wq-mrr">
     <div class="wq-big"><small>إيرادٌ شهري متكرر MRR</small><b>{{ number_format($mrr['mrr'], 1) }}</b><span>@unless ($mrr['mixed'] ?? false){{ $mrr['byCurrency'][0]['currency'] ?? setting('app.currency', 'د.ك') }}، @endunless{{ number_format($mrr['arr'], 1) }} سنوياً ARR، من {{ $mrr['contracts'] }} عقد عميل سارٍ</span></div>
     <div>
@@ -37,7 +37,7 @@
 @endif
 <ul class="wq-facts2">
     <li><b>{{ $sum($t['revenueM']) }}</b>إيراد شهري مكافئ (المسعَّر فقط)</li><li><b>{{ $sum($t['costM']) }}</b>كلفة شهرية مرصودة</li>
-    <li class="{{ $t['underwater'] ? 'late' : '' }}"><b>{{ $noMargin ? $hid : $t['underwater'] }}</b>خدمة تحت الماء</li><li class="{{ $t['unpriced'] ? 'soon' : '' }}"><b>{{ $t['unpriced'] ?? $hid }}</b>بلا سعر شهري</li><li><b>{{ $t['uncosted'] ?? $hid }}</b>بلا أي كلفة مرصودة</li>
+    <li class="{{ $t['underwater'] ? 'late' : '' }}"><b>{{ $t['underwater'] ?? $hid }}</b>خدمة تحت الماء</li><li class="{{ $t['unpriced'] ? 'soon' : '' }}"><b>{{ $t['unpriced'] ?? $hid }}</b>بلا سعر شهري</li><li><b>{{ $t['uncosted'] ?? $hid }}</b>بلا أي كلفة مرصودة</li>
 </ul>
 <ul class="wq-water">
 @forelse ($d['rows'] as $r)

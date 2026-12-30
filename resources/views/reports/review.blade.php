@@ -28,7 +28,7 @@
         @forelse ($items as $w)
             <article>
                 <header><i aria-hidden="true">{{ mb_substr($names[$w->created_by] ?? '؟', 0, 1) }}</i><div><b>{{ $names[$w->created_by] ?? '—' }}</b>
-                    <small>@unless ($wHid('workDate')) عن {{ optional($w->work_date)->format('Y-m-d') }}، @endunless قُدِّم {{ optional($w->submitted_at)->format('m-d H:i') }}</small></div>
+                    <small>@if ($wHid('workDate'))اليوم {{ FieldMask::TEXT }}@else عن {{ optional($w->work_date)->format('Y-m-d') }}، قُدِّم {{ optional($w->submitted_at)->format('m-d H:i') }}@endif</small></div>
                     <span class="mono">{{ $wHid('hours') ? 'الساعات محجوبة' : ($w->hours ? number_format((float)$w->hours,1) . ' س' : '—') }}</span></header>
                 <p>{{ $wHid('done') ? 'نص الإنجاز ' . FieldMask::TEXT : \Illuminate\Support\Str::limit($w->done, 220) }}</p>
                 <small>{{ $wHid('projectId') ? 'المشروع محجوب' : ($w->project ? FieldMask::title('projects', $w->project) : 'داخليّ') }}@if ($w->task)، {{ FieldMask::title('tasks', $w->task) }}@endif</small>
