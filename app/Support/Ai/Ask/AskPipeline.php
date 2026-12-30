@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Ask;
 
 use App\Support\Ai\Verify\AnswerFigures;
+use App\Support\Ai\Ask\Specialists\AskSpecialists;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
@@ -152,6 +153,10 @@ final class AskPipeline
         $gov['limits'] = (array) $verdict['limits'];
         $gov['tools']  = (bool) $verdict['tools'];
 
+        // ── المختصّون: كلماتُ السؤال تضيّق أدواتِه وسقفَ خطواته، ولا تزيد فيهما ──
+        $spec = AskSpecialists::for($q, $earlier, $opening?->about?->module);
+        $gov['without'] = $spec['without'];
+
         // **والمولِّدُ يُسلَّم السياقَ قبل أوّلِ خطوة** — فلا نداءَ خارجَ الحوكمة
         $gen->govern($gov);
 
@@ -176,7 +181,7 @@ final class AskPipeline
         $ctx = AskContext::open();
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
-        $ctx->trust('tools_offered', [...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))]);
+        $ctx->trust('tools_offered', array_values(array_diff([...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))], $spec['without'])));
         $ctx->trust('read_only', true);
         $ctx->trust('scope', 'كلُّ قراءةٍ مُنطَّقةٌ بصلاحيّةِ صاحبِ الجلسةِ وشركتِه');
 
@@ -200,7 +205,7 @@ final class AskPipeline
          * يستنفد ميزانيّةَ القراءةِ **بلا قراءةٍ واحدة** — فيُحرَم السائلُ
          * جوابَه بعقوبةِ خطأٍ لم يرتكبه.
          */
-        $maxSteps = AskPolicy::maxModelSteps();
+        $maxSteps = $spec['steps'];
         $maxTools = AskPolicy::maxToolCalls();
 
         // ── ما فُتح عليه السؤالُ يقرؤه الخادمُ قبل أوّلِ نداء، وقراءتُه لا تُحسب من سقفِ النموذج ──
@@ -426,6 +431,7 @@ final class AskPipeline
             'requested'   => $requested,
             'denied'      => $denied,
             'offered'     => count($catalog),
+            'domains'     => $spec['domains'],
             'modules'     => array_values(array_filter(array_map(
                 static fn (array $s) => $s['module'], $ctx->sources()))),
             'sources'     => count($ctx->sources()),

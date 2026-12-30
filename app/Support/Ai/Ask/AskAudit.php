@@ -81,6 +81,8 @@ final class AskAudit
             // ── زيدت مع المنسّق (P3-W5/W6): يكفي للتحقيقِ ولا يحمل سرّاً ──
             'correlation' => isset($shape['correlation']) ? (string) $shape['correlation'] : null,
             'offered'     => (int) ($shape['offered'] ?? 0),
+            // المجالاتُ التي ضُيّقت إليها الأدوات؛ وفارغةٌ: عُرضت كلُّها
+            'domains'     => $list($shape['domains'] ?? []),
             'requested'   => $list($shape['requested'] ?? []),
             'denied'      => $list($shape['denied'] ?? []),
             'sources'     => (int) ($shape['sources'] ?? 0),
