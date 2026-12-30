@@ -32,7 +32,14 @@ final class WaitingTool implements AskTool
     /** مصدرُ كلِّ نوعٍ في الصندوق، لمن قُصر سؤالُه عليه */
     private const SOURCE = ['task' => 'tasks', 'approval' => 'approvals', 'request' => 'requests', 'leave' => 'leaves', 'meeting' => 'meetings'];
 
-    private const MEANS = ['فات موعدُه أو طال انتظارُه', 'موعدُه اليوم، أو إقرارٌ معلّق', 'موعدُه خلال سبعة أيام', 'موعدُه بعد سبعة أيام', 'لا موعدَ له'];
+    /** حقلُ الموعد لكلِّ نوعٍ له موعد */
+    public const DUE = ['approval' => ['approvals', 'due'], 'policy' => ['policies', 'effDate'], 'request' => ['requests', 'needBy'], 'leave' => ['leaves', 'from'], 'task' => ['tasks', 'due'],
+        'decision' => ['decisions', 'due'], 'meeting' => ['meetings', 'dt'], 'obligation' => ['obligations', 'due'], 'compliance' => ['compliance', 'due']];
+
+    /** بعد حاويات الصندوق: ما حُجب حقلُ موعده عن دور صاحبه */
+    public const HIDDEN = 5;
+
+    private const MEANS = ['فات موعدُه أو طال انتظارُه', 'موعدُه اليوم، أو إقرارٌ معلّق', 'موعدُه خلال سبعة أيام', 'موعدُه بعد سبعة أيام', 'لا موعدَ له', 'حقلُ الموعد محجوبٌ عن دوره'];
 
     public function key(): string
     {
@@ -61,14 +68,19 @@ final class WaitingTool implements AskTool
         return self::told(self::of($u, $args));
     }
 
-    /** @param array{items: list<array<string, mixed>>, by: array<int, int>, refs: list<string>, later: int, outside: int, failed: list<string>, full: array<string, int>} $w */
+    public static function state(int $bucket): string
+    {
+        return $bucket === self::HIDDEN ? 'موعدُه محجوبٌ عن دورك' : Inbox::BUCKETS[$bucket]['label'];
+    }
+
+    /** @param array{items: list<array<string, mixed>>, by: array<int, int>, refs: list<string>, later: int, undated: int, outside: int, failed: list<string>, full: array<string, int>} $w */
     public static function told(array $w): AskToolResult
     {
-        $rows = array_map(fn (array $i) => array_filter(['what' => $i['label'], 'title' => $i['title'], 'state' => Inbox::BUCKETS[$i['bucket']]['label'], 'due' => $i['due'], 'days_left' => $i['days'],
+        $rows = array_map(fn (array $i) => array_filter(['what' => $i['label'], 'title' => $i['title'], 'state' => self::state($i['bucket']), 'due' => $i['due'], 'days_left' => $i['days'],
             'module' => $i['module'], 'id' => $i['id']], fn ($v) => $v !== null), array_slice($w['items'], 0, AskPolicy::MAX_ROWS_PER_TOOL));
         $measured = [new MeasuredValue('ما ينتظرني', (string) count($w['items']), 'count', null, route('portal.me'), 'من «صندوقي»: موافقاتٌ ومهامُّ وإقراراتٌ واجتماعاتٌ والتزاماتٌ تنتظر صاحبَها', null, null)];
         foreach ($w['by'] as $bucket => $n) {
-            $measured[] = new MeasuredValue('ينتظرني: ' . Inbox::BUCKETS[$bucket]['label'], (string) $n, 'count', null, route('portal.me'), 'من «صندوقي»: ' . self::MEANS[$bucket], null, null);
+            $measured[] = new MeasuredValue('ينتظرني: ' . ($bucket === self::HIDDEN ? 'موعدُه محجوب' : self::state($bucket)), (string) $n, 'count', null, route('portal.me'), 'من «صندوقي»: ' . self::MEANS[$bucket], null, null);
         }
         $more = count($w['items']) - count($rows);
         $note = implode(' ', array_filter([$w['items'] === [] ? 'لا شيءَ من المطلوب في صندوقه الآن.' : null, $w['later'] > 0 ? "وفي صندوقه {$w['later']} ممّا لم يُطلب (بعد هذا الموعد أو بلا موعد): اذكر ذلك." : null,
@@ -87,7 +99,7 @@ final class WaitingTool implements AskTool
      * الصندوقُ كما طُلب، بعناوينَ يراها صاحبُه الآن.
      *
      * @param  array{what?: string, when?: string}  $args
-     * @return array{items: list<array{kind: string, label: string, title: ?string, due: ?string, days: ?int, bucket: int, module: ?string, id: ?string, url: string}>, by: array<int, int>, refs: list<string>, later: int, outside: int, failed: list<string>, full: array<string, int>}
+     * @return array{items: list<array{kind: string, label: string, title: ?string, due: ?string, days: ?int, bucket: int, module: ?string, id: ?string, url: string}>, by: array<int, int>, refs: list<string>, later: int, undated: int, outside: int, failed: list<string>, full: array<string, int>}
      */
     public static function of(User $u, array $args): array
     {
@@ -95,7 +107,9 @@ final class WaitingTool implements AskTool
         $until = self::WHEN[$args['when'] ?? ''] ?? null;
         $box = Inbox::read($u);
         $hit = $kinds === null ? $box['items'] : array_values(array_filter($box['items'], fn (array $i) => in_array($i['kind'], $kinds, true)));
+        $hit = self::undated($u, $hit);
         $all = count($hit);
+        $undated = $until === null ? 0 : count(array_filter($hit, fn (array $i) => $i['bucket'] === self::HIDDEN));
         if ($until !== null) $hit = array_values(array_filter($hit, fn (array $i) => $i['bucket'] <= $until));
 
         $ids = $titles = [];
@@ -126,14 +140,29 @@ final class WaitingTool implements AskTool
         $full = [];
         foreach ($box['full'] as $source => $read) if ($asked($source)) $full[Inbox::SOURCES[$source][0]] = $read;
 
-        return ['items' => $items, 'by' => $by, 'refs' => array_values(array_unique($refs)), 'later' => $all - count($hit), 'outside' => $outside,
+        return ['items' => $items, 'by' => $by, 'refs' => array_values(array_unique($refs)), 'later' => $all - count($hit) - $undated, 'undated' => $undated, 'outside' => $outside,
             'failed' => array_map(fn (string $s) => Inbox::SOURCES[$s][0], array_values(array_filter($box['failed'], $asked))), 'full' => $full];
+    }
+
+    /**
+     * حقلُ الموعد المحجوبُ عن دوره لا يصله: يُعدّ العنصرُ ويُقال إن موعدَه محجوب، بلا حاويةٍ ولا موضعٍ في القائمة يدلّان عليه.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private static function undated(User $u, array $items): array
+    {
+        $hidden = array_filter(self::DUE, fn (array $f) => hub_field_mode($u, ...$f) === 'hide');
+        $blind = array_map(fn (array $i) => ['due' => null, 'days' => null, 'bucket' => self::HIDDEN] + $i, array_values(array_filter($items, fn (array $i) => isset($hidden[$i['kind']]))));
+        usort($blind, fn (array $a, array $b) => [$a['label'], $a['url']] <=> [$b['label'], $b['url']]);
+
+        return [...array_values(array_filter($items, fn (array $i) => ! isset($hidden[$i['kind']]))), ...$blind];
     }
 
     /**
      * ما لم يُقرأ أو لم يُسرد، بأسمائه
      *
-     * @param  array{outside: int, failed: list<string>, full: array<string, int>, ...}  $w
+     * @param  array{undated: int, outside: int, failed: list<string>, full: array<string, int>, ...}  $w
      * @return list<string>
      */
     public static function gaps(array $w): array
@@ -141,6 +170,7 @@ final class WaitingTool implements AskTool
         return array_values(array_filter([
             $w['failed'] === [] ? null : 'وتعذّرت الآن قراءةُ: ' . implode('، ', $w['failed']) . '.',
             $w['full'] === [] ? null : 'و' . implode('، و', array_map(fn (string $s, int $n) => "قُرئ من {$s} {$n} وقد يكون غيرُها", array_keys($w['full']), $w['full'])) . '.',
+            $w['undated'] === 0 ? null : 'وما حُجب عن دورك موعدُه: ' . Counted::of($w['undated'], 'matter') . '.',
             $w['outside'] === 0 ? null : 'وغيرُه ' . Counted::of($w['outside'], 'matter') . ' خارجَ الشركة أو العميل المختار.',
         ]));
     }

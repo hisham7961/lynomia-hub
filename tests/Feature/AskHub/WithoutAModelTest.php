@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Ask\Tools\WaitingTool;
 use App\Support\Ai\Ask\WithoutAModel;
 use App\Support\Collaboration\Inbox;
 use App\Support\Platform\FeatureRegistry;
@@ -158,6 +159,49 @@ class WithoutAModelTest extends AskReadyCase
         $this->assertStringContainsString('QWXZ-MINE', $this->ask('ماذا ينتظرني؟')['answer']);
         $this->asker->role->update(['field_rules' => ['tasks' => ['title' => 'hide']]]);
         $this->assertStringNotContainsString('QWXZ', json_encode($this->ask('ماذا ينتظرني؟'), JSON_UNESCAPED_UNICODE), 'عنوانٌ محجوبٌ عن دوره');
+    }
+
+    /** والموعدُ حقلٌ كغيره: من حُجب عن دوره لا يُقال له، ولا يستنتجه من حاويةٍ ولا من ترتيب القائمة */
+    public function test_والموعدُ_المحجوبُ_لا_يُقال_ولا_يُستنتج(): void
+    {
+        $late = today()->subDays(3)->toDateString();
+        $one = $this->task('الأولى QWXZ-ONE', $late);
+        $two = $this->task('الثانية QWXZ-TWO', null);
+        $this->actingAs($this->asker)->post(route('ask.run'), ['q' => 'ماذا ينتظرني؟'])->assertOk()->assertSee('فات الموعدُ منذ 3 أيّام');
+        $t = AskThread::query()->sole();
+
+        $this->asker->role->update(['field_rules' => ['tasks' => ['due' => 'hide']]]);
+        $this->actingAs($this->asker->fresh())->get(route('ask.index', ['thread' => $t->id]))->assertOk()->assertDontSee('فات الموعدُ')->assertSee('أُخفي الجواب');
+        $gen = new ScriptedGenerator([['kind' => 'tool', 'tool' => 'hub_waiting', 'args' => []], ['kind' => 'answer', 'answer' => 'عليك مهمّتان [#1].', 'sources' => [1]]]);
+        $this->ask('رتّب لي مهامي بحسب أثرها', null, $gen);
+        $order = function () use ($late, $gen): array {
+            $r = $this->ask('ماذا ينتظرني؟');
+            $this->assertStringContainsString('ينتظرك الآن أمران (موعدُه محجوبٌ عن دورك: 2).', $r['answer']);
+            foreach ([$gen->everythingSeen(), json_encode([$r['answer'], $r['waiting'], $r['sources']], JSON_UNESCAPED_UNICODE)] as $told) {
+                $this->assertStringContainsString('QWXZ-ONE', $told);
+                foreach ([$late, 'فات الموعد', 'متأخر"', 'متأخر:', 'بلا موعد"', 'بلا موعد:', '"days_left"'] as $hidden) $this->assertStringNotContainsString($hidden, $told);
+            }
+
+            return array_column($r['waiting']['items'], 'title');
+        };
+        $was = $order();
+        $one->update(['due' => null]);
+        $two->update(['due' => $late]);
+        $this->assertSame($was, $order(), 'ترتيبُ القائمة دلّ على الأعجل');
+
+        $this->assertSame('لم أجد فيما قُرئ متأخّراً ممّا ينتظرك. وما حُجب عن دورك موعدُه: أمران.', $this->ask('ما المتأخّر لديّ؟')['answer']);
+        $this->assertStringNotContainsString('بلا موعد', $this->ask('ما مهامي اليوم؟')['answer']);
+    }
+
+    /** ونوعٌ له موعدٌ في الصندوق معلنٌ حقلُه */
+    public function test_وحقولُ_المواعيد_قائمةٌ_في_وحداتها(): void
+    {
+        foreach (WaitingTool::DUE as $kind => [$module, $field]) {
+            $this->assertContains($field, array_column((array) (hub_mod($module)['fields'] ?? []), 'key'), $kind);
+        }
+        preg_match_all("/'kind' => '(\w+)'[^\]]*?'due' => (?!null)/su", Source::read(Inbox::class), $m);
+        $this->assertSame([], array_diff(array_unique($m[1]), array_keys(WaitingTool::DUE)), 'نوعٌ له موعدٌ ولم يُعلن حقلُه في WaitingTool::DUE');
+        $this->assertGreaterThan(6, count(array_unique($m[1])));
     }
 
     public function test_والوحدةُ_المسحوبةُ_لا_تُقرأ_وبلا_حقِّ_السؤال_لا_جواب(): void

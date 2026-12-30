@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Support\Ai\Ask\Tools\WaitingTool;
 use App\Support\Ai\Verify\Text;
-use App\Support\Collaboration\Inbox;
 use App\Support\Platform\Counted;
 use Illuminate\Support\Str;
 
@@ -156,12 +155,13 @@ final class WithoutAModel
         $of = $what === null ? '' : ' من ' . WaitingTool::WHAT[$what][0];
         $then = ['today' => 'اليوم', 'week' => 'خلال سبعة أيام'][$when] ?? 'الآن';
         $by = [];
-        foreach ($w['by'] as $bucket => $k) $by[] = Inbox::BUCKETS[$bucket]['label'] . ': ' . $k;
+        foreach ($w['by'] as $bucket => $k) $by[] = WaitingTool::state($bucket) . ': ' . $k;
         $head = match (true) {
             $n > 0 && $when === 'overdue' => "المتأخّرُ ممّا ينتظرك: {$counted}.",
             $n > 0 => "ينتظرك {$then} {$counted} (" . implode('، ', $by) . ').',
-            // مصدرٌ لم يُقرأ لا يُقال عنه «لا شيء»
-            $w['failed'] !== [] => "لم أجد فيما قُرئ شيئاً{$of} ينتظرك.",
+            // مصدرٌ لم يُقرأ، أو موعدٌ محجوب، لا يُقال معه «لا شيء»
+            ($w['failed'] !== [] || $w['undated'] > 0) && $when === 'overdue' => "لم أجد فيما قُرئ متأخّراً{$of} ممّا ينتظرك.",
+            $w['failed'] !== [] || $w['undated'] > 0 => "لم أجد فيما قُرئ شيئاً{$of} ينتظرك" . ($when === null ? '.' : " {$then}."),
             $when === 'overdue' => "لا شيءَ{$of} متأخّرٌ ممّا ينتظرك.",
             default => "لا شيءَ{$of} ينتظرك {$then}.",
         };
@@ -180,6 +180,7 @@ final class WithoutAModel
     /** @param array<string, mixed> $i */
     private static function when(array $i): string
     {
+        if ($i['bucket'] === WaitingTool::HIDDEN) return WaitingTool::state(WaitingTool::HIDDEN);
         if ($i['days'] === null) return $i['bucket'] === 0 ? 'طال انتظارُه' : '';
         $at = $i['kind'] === 'meeting' && strlen((string) $i['due']) >= 16 ? ' ' . substr((string) $i['due'], 11, 5) : '';
 
