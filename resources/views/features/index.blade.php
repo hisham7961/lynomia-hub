@@ -35,6 +35,7 @@
     <select class="inp" id="fflag" name="flag" aria-label="مرشّح">
         <option value="">بلا مرشّح</option>
         <option value="toggleable" @selected($flag === 'toggleable')>قابلٌ للتبديل</option>
+        <option value="company" @selected($flag === 'company')>يُفعَّل لكلّ شركة</option>
         <option value="invariant" @selected($flag === 'invariant')>ثابتٌ نظاميّ</option>
         <option value="external" @selected($flag === 'external')>اعتمادٌ خارجيّ</option>
         <option value="mobile" @selected($flag === 'mobile')>خلفيّةُ جوالٍ جاهزة</option>
@@ -55,7 +56,7 @@
             @foreach ($g['features'] as $key => $f)
                 <li class="{{ FeatureStatus::tone($f['status']) }}"><a href="{{ route('features.show', $key) }}" title="{{ $f['title_en'] }} · {{ $key }}">
                     <i aria-hidden="true"></i><b>{{ $f['title_ar'] }}</b>
-                    <span>{{ FeatureStatus::labelAr($f['status']) }}@if ($f['toggleable_now'])، قابلٌ للتبديل@endif</span>
+                    <span>{{ FeatureStatus::labelAr($f['status']) }}@if ($f['toggleable_now'])، قابلٌ للتبديل@endif{{ $f['per_company'] ? '، يُفعَّل لكلّ شركة' : '' }}</span>
                     @if (! $f['available'] && ($f['reason'] ?? '') !== '')<small>{{ \Illuminate\Support\Str::limit($f['reason'], 70) }}</small>@endif
                     <bdi class="mono ltr">{{ $key }}</bdi></a></li>
             @endforeach

@@ -170,9 +170,10 @@ class ActionCenter
 
             $sevWord = ['critical' => 'حرج', 'high' => 'مهم', 'medium' => 'مهم', 'low' => 'اطّلاع', 'info' => 'اطّلاع'];
             $out = [];
-            $rows = DB::table('alert_instances')->where('status', '!=', 'resolved')
+            $rows = \App\Support\Ops\AlertFindings::visible(DB::table('alert_instances'))->where('status', '!=', 'resolved')
                 ->orderByDesc('last_at')->orderByDesc('id')->limit(20)->get();
             foreach ($rows as $a) {
+                \App\Support\Ops\AlertFindings::redact($a);
                 $lvl = Severity::normalize($a->severity);
                 $out[] = [
                     'key' => (string) $a->dedup_key,

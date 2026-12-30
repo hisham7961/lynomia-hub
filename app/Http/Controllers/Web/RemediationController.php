@@ -33,7 +33,8 @@ class RemediationController extends Controller
         $this->gate();
 
         $kind = hub_str($r->input('kind'));
-        abort_unless(isset(Remediation::KINDS[$kind]), 422, 'صنفُ معالجةٍ غير معروف');
+        abort_unless(in_array($kind, ['kpi', 'okr', 'sla', 'quality'], true), 422,
+            isset(Remediation::KINDS[$kind]) ? 'هذه النتيجة تُعالَج من شاشتها' : 'صنفُ معالجةٍ غير معروف');
 
         $input = $r->validate([
             'assignee_id' => ['nullable', 'uuid', \Illuminate\Validation\Rule::exists('users', 'id')],

@@ -52,6 +52,46 @@
             </section>
         @endif
 
+        {{-- الشركات: مغلقةٌ حتى يفتحها المالكُ لكلٍّ منها --}}
+        @if ($f['per_company'])
+            <section class="se-sec" id="companies">
+                <header><h3>الشركات <small>مغلقةٌ في كلّ شركةٍ حتى تفتحها لها. والإيقافُ يحجب الأرقام ولا يحذف شيئاً.</small></h3></header>
+                @if ($errors->any())<div class="note wn" role="alert">{{ $errors->first() }}</div>@endif
+                @if (! $f['available'])<div class="note wn">القدرةُ نفسُها غيرُ متاحةٍ الآن، فلا تعمل في أيّ شركة ولو كانت مفعَّلةً لها.</div>@endif
+                @if (! $companies)
+                    <p class="sub">لا شركات بعد. <a href="{{ route('m.create', 'companies') }}">أضف شركة</a></p>
+                @else
+                    <div class="tblwrap"><table class="tbl">
+                        <thead><tr><th scope="col">الشركة</th><th scope="col">الحالة</th><th scope="col">آخرُ قرار</th></tr></thead>
+                        <tbody>
+                        @foreach ($companies as $co)
+                            <tr>
+                                <td>{{ $co['name'] }}</td>
+                                <td><span class="bdg {{ $co['enabled'] ? 'ok' : 'g' }}">{{ $co['enabled'] ? 'مفعَّلة' : 'مغلقة' }}</span></td>
+                                <td>@if ($co['at']){{ $co['reason'] }}<br><small class="sub">{{ $co['by'] ?? 'مستخدمٌ محذوف' }}، <span class="mono">{{ $co['at']->format('Y-m-d H:i') }}</span></small>@else<span class="sub">لم يُتَّخذ قرار</span>@endif</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table></div>
+                    <form method="POST" action="{{ route('features.company', $f['key']) }}" class="au-tg">
+                        @csrf
+                        <div>
+                            <label class="lbl" for="fco">الشركة</label>
+                            <select class="inp" id="fco" name="company_id" required>
+                                @foreach ($companies as $co)<option value="{{ $co['id'] }}" @selected(old('company_id') === $co['id'])>{{ $co['name'] }} ({{ $co['enabled'] ? 'مفعَّلة' : 'مغلقة' }})</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="lbl" for="fcoreason">سببُ القرار</label>
+                            <input class="inp" id="fcoreason" name="reason" maxlength="300" required value="{{ old('reason') }}">
+                        </div>
+                        <button class="btn p sm" type="submit" name="on" value="1">فعّل للشركة</button>
+                        <button class="btn sm" type="submit" name="on" value="0">أوقف للشركة</button>
+                    </form>
+                @endif
+            </section>
+        @endif
+
         {{-- الاعتماديّاتُ والحواجز --}}
         @if ($f['depends'] || $f['optional_depends'] || $blockers['blocking'] || $blockers['external'])
             <section class="se-sec"><header><h3>الاعتماديّات</h3></header>

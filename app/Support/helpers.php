@@ -1260,7 +1260,7 @@ if (! function_exists('hub_approval_waits_on')) {
     function hub_approval_waits_on($user, $row): bool
     {
         $user = $user ?? auth()->user();
-        if (! $user || ! hub_approver($user)) return false;
+        if (! $user || ! hub_approver($user) || \App\Support\Platform\TwoPeople::blocks($user, $row)) return false;
         if (hub_is_owner($user)) return true;
         if ((string) ($row->approver_id ?? '') === (string) $user->id) return true;
 
@@ -1287,7 +1287,7 @@ if (! function_exists('hub_approvals_awaiting')) {
 
         if ($user && hub_is_owner($user)) return $q;
 
-        return $q->where(function ($w) use ($user) {
+        return \App\Support\Platform\TwoPeople::exclude($q, $user)->where(function ($w) use ($user) {
             $w->where('approver_id', $user?->id)
               ->orWhere('chain', 'LIKE', '%"' . ($user?->id ?? '-') . '"%');
         });
@@ -1341,8 +1341,7 @@ if (! function_exists('hub_assignable_roles')) {
     {
         $user = $user ?? auth()->user();
 
-        return \App\Models\Role::when(! hub_is_owner($user), fn ($q) => $q->where('is_owner', false))
-            ->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name', 'is_owner']);
+        return \App\Support\Security\Escalation::assignable($user);
     }
 }
 

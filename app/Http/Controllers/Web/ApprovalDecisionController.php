@@ -20,15 +20,16 @@ use Illuminate\Http\Request;
  */
 class ApprovalDecisionController extends ModuleController
 {
-    public function approve(string $id)
+    public function approve(Request $r, string $id)
     {
-        return $this->renderDecision(ApprovalService::decide($id, 'approve', auth()->user()));
+        return $this->renderDecision(
+            ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen')]));
     }
 
     public function reject(Request $r, string $id)
     {
         return $this->renderDecision(
-            ApprovalService::decide($id, 'reject', auth()->user(), ['note' => $r->input('note')])
+            ApprovalService::decide($id, 'reject', auth()->user(), ['note' => $r->input('note'), 'seen' => $r->input('seen')])
         );
     }
 

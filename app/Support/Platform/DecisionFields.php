@@ -38,6 +38,8 @@ final class DecisionFields
      */
     public const MAP = [
         'leaves' => ['status' => 'مقدّم'],
+        'purchases' => ['status' => 'مسودة'],
+        'payroll' => ['status' => 'مسودة'],
     ];
 
     /**
@@ -49,6 +51,9 @@ final class DecisionFields
      */
     public const DECIDED = [
         'leaves' => ['status' => ['معتمد', 'مرفوض', 'موافقة المدير', 'موافقة الموارد البشرية']],
+        // الاعتمادُ وما لا يُبلَغ إلا بعده — والحركةُ من «معتمد» إلى ما بعده ليست قراراً (TwoPeople)
+        'purchases' => ['status' => TwoPeople::PAST_DECISION['purchases']],
+        'payroll' => ['status' => TwoPeople::PAST_DECISION['payroll']],
     ];
 
     /** أهذه قيمةُ قرارٍ في هذا الحقل؟ */
@@ -119,8 +124,9 @@ final class DecisionFields
         $u = auth()->user();
         if (! $u || self::mayDecide($module, $u, $m)) return;
 
-        abort(403, 'الحالةُ «' . $to . '» قرارٌ لا إدخال — يقرّرها مديرُ الموظّف '
-            . 'أو الموارد البشريّة من أزرارِ القرار على الطلب');
+        abort(403, 'الحالةُ «' . $to . '» قرارٌ لا إدخال — ' . ($module === 'leaves'
+            ? 'يقرّرها مديرُ الموظّف أو الموارد البشريّة من أزرارِ القرار على الطلب'
+            : 'يعتمدها من يملك الاعتماد، ولا يعتمد أحدٌ ما طلبه بنفسه'));
     }
 
     /**
@@ -134,6 +140,7 @@ final class DecisionFields
         return match ($module) {
             'leaves' => $m instanceof \App\Models\LeaveRequest
                 && \App\Http\Controllers\Web\LeaveDecisionController::mayDecideOn($u, $m),
+            'purchases', 'payroll' => $u instanceof \App\Models\User && TwoPeople::mayWriteDecided($module, $u, $m),
             default => false,
         };
     }

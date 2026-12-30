@@ -46,6 +46,8 @@ class PayrollRun extends Model
      */
     protected static function booted(): void
     {
+        \App\Support\Platform\TwoPeople::watch(static::class, self::MODULE);
+
         static::saving(function (self $m) {
             /*
              * **نصٌّ `Y-m-d` لا تاريخٌ مصبوب.** كان العمودُ مصبوباً `date`، فيكتب

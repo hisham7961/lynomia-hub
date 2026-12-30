@@ -60,6 +60,9 @@ class NotificationLink
         if ((string) $n->kind === 'followup_team') return route('followups.team');
         if ((string) $n->kind === 'exec_brief') return route('ai.brief');
 
+        // رابطٌ داخليٌّ كتبه المُرسل (تنبيهُ شركةٍ أو فترةٍ لا سجلَّ وراءه) — مسارٌ لا نطاق
+        if (preg_match('#^/(?![/\\\\])#', (string) $n->link)) return url((string) $n->link);
+
         return ($n->module && $n->record_id && hub_mod((string) $n->module))
             ? route('m.show', [$n->module, $n->record_id])
             : route('notifications.index');

@@ -88,6 +88,29 @@ class AlertEngine
         if ($this->logger) ($this->logger)($msg);
     }
 
+    /* ═════════ ٠) بابُ المحرّكات — تنبيهٌ يرفعه محرّكٌ لا قاعدة (التنفيذ في AlertFindings) ═════════ */
+
+    /**
+     * يرفع تنبيهاً أو يحدّثه بمفتاحه: `<محرّك>:<قاعدة>:<company_id>:<module>:<record_id>:<نافذة>`.
+     * الحقول والنتيجة موصوفةٌ في `AlertFindings::raise`.
+     */
+    public static function raise(string $key, array $finding): array
+    {
+        return AlertFindings::raise($key, $finding);
+    }
+
+    /** زال الشرط: يُغلق التنبيهَ بلا إشعار — true إن كان مفتوحاً */
+    public static function settle(string $key): bool
+    {
+        return AlertFindings::settle($key);
+    }
+
+    /** قيدُ «تعافت» في خطّ الحادثة المرتبطة بتنبيه محرّك */
+    public static function noteRecovery(string $incidentId, string $note): void
+    {
+        (new self())->appendIncidentNote($incidentId, $note);
+    }
+
     /* ═════════ ١) السكّة اليومية — منقولةٌ حرفياً من HubAutomation::alertRules ═════════ */
 
     public function daily(): array
@@ -581,7 +604,7 @@ class AlertEngine
                 'subject' => isset($f['subject']) ? mb_substr((string) $f['subject'], 0, 120) : null,
                 'severity' => $sev, 'title' => $title, 'status' => 'triggered',
                 'first_at' => $now, 'last_at' => $now, 'count' => max(1, (int) ($f['count'] ?? 1)),
-                'company_id' => null,
+                'company_id' => $f['company_id'] ?? null,
                 'request_id' => mb_substr((string) Api::requestId(), 0, 40) ?: null,
                 'created_at' => $now, 'updated_at' => $now,
             ]);

@@ -246,6 +246,36 @@ class FlowRunner
         return [(string) $uid];
     }
 
+    /**
+     * مهمّةُ المسار بشركة سجلّها ورابطِه. كانت بلا شركة، والمهمّةُ بلا شركةٍ يقرؤها كلُّ معزول —
+     * فيبلغ اسمُ السجلّ موظفي شركةٍ أخرى. وسجلٌّ لا تُعرف شركتُه وهو محجوبٌ عن المعزولين
+     * لا يُذكر اسمُه في المهمّة: من يملك فتحَه يبلغه من الرابط (`TaskOrigin`).
+     */
+    protected static function openTask(array $a, string $text, array $def, string $module, Model $m): void
+    {
+        $company = RecordCompany::of($module, $m);
+        $named = $company !== null || hub_company_null_is_unowned($module) || hub_tenancy_exempt($module);
+        if (! $named && str_contains((string) ($a['text'] ?? ''), '{')) $text = '';
+        $what = $named ? self::display($def, $module, $m) : 'سجلٌّ بلا شركة — افتحه من الرابط';
+
+        // مُكلَّفٌ لا يرى شركةَ السجلّ لا تُسنَد إليه مهمّةٌ لن يراها ولا يُشعَر باسمها
+        $to = User::whereNull('deleted_at')->find((string) ($a['assignee'] ?? ''));
+        $cos = $to ? hub_company_ids($to) : null;
+        $barred = $to && $company !== null && $cos !== null && ! in_array($company, $cos, true);
+
+        Task::create([
+            'title' => mb_substr($text ?: ('متابعة: ' . $what), 0, 290),
+            'project_id' => $m->project_id ?? null,
+            'company_id' => $company,
+            'assignee_id' => $barred ? null : ($to?->id),
+            'status' => 'جديدة',
+            'description' => 'أُنشئت آلياً بمسار عمل من ' . $def['label'] . ': ' . $what
+                . ($barred ? "\nبلا مسؤول: المكلَّفُ في المسار لا يرى شركةَ هذا السجلّ." : ''),
+            'meta' => ['origin' => ['kind' => 'flow', 'module' => $module, 'record' => (string) $m->getKey(),
+                'at' => now()->toDateTimeString()]],
+        ]);
+    }
+
     /* ── الإجراءات ── */
     protected static function act(array $a, array $def, string $module, Model $m): void
     {
@@ -292,13 +322,7 @@ class FlowRunner
                 break;
 
             case 'task':
-                Task::create([
-                    'title' => mb_substr($text ?: ('متابعة: ' . self::display($def, $module, $m)), 0, 290),
-                    'project_id' => $m->project_id ?? null,
-                    'assignee_id' => $a['assignee'] ?? null,
-                    'status' => 'جديدة',
-                    'description' => 'أُنشئت آلياً بمسار عمل من ' . $def['label'] . ': ' . self::display($def, $module, $m),
-                ]);
+                self::openTask($a, $text, $def, $module, $m);
                 break;
 
             case 'set':

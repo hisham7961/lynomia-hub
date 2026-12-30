@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Security\Escalation;
 use App\Support\Workforce\Staff;
 use Illuminate\Http\Request;
 
@@ -28,8 +29,7 @@ class StaffController extends Controller
         $this->gate('v');
 
         return view('staff', Staff::gaps() + [
-            'roles' => Role::when(! hub_is_owner(), fn ($q) => $q->where('is_owner', false))
-                ->orderByDesc('is_owner')->orderBy('name')->get(),
+            'roles' => Escalation::assignable(auth()->user()),
             // بوّابةُ فتحِ الحسابات واحدةٌ في Staff (G15): المالك، أو رايةُ إدارةِ
             // المستخدمين كما كان، أو مفتاحُ `hr:staffAccounts` الممنوحُ صراحةً —
             // فلا يفترق ما تعرضه الشاشةُ عمّا يقبله الرافد.
@@ -84,6 +84,12 @@ class StaffController extends Controller
             return back()->withErrors(['email' => 'لا بريد في الملف — البريد هو هوية الحساب']);
         }
 
+        // دورٌ يحمل رايةً حسّاسة يُؤكَّد له كما في شاشة المستخدمين — بعد الحارس لا قبله
+        if (($role = Role::find(hub_str($r->input('role_id')))) && Staff::mayOpenAccounts()) {
+            Escalation::guardAssign(auth()->user(), $role);
+            if (Escalation::sensitive($role) && ($resp = hub_require_stepup())) return $resp;
+        }
+
         // **المآلُ يُقرأ لا يُخمَّن**: كان `null` يُترجَم دائماً «وُجد حسابٌ فرُبط»
         // — وهي كذبةٌ حين يكون الحساب مربوطاً بملفٍّ آخر، فلا رَبطَ وقع والملفُّ
         // باقٍ بلا حساب، وصاحبُ النظام مطمئنٌّ إلى ربطٍ لم يحدث.
@@ -135,6 +141,10 @@ class StaffController extends Controller
         if (filled($emp->email) && ! User::whereNull('deleted_at')
             ->where('email', $emp->email)->where('id', '!=', $u->id)->exists()) {
             $patch['email'] = hub_fit((string) $emp->email, hub_col_max('users', 'email') ?? 190);
+        }
+        // البريدُ هويّةُ الدخول: تبديلُه على حسابٍ أقوى استيلاءٌ عليه من بابٍ جانبيّ
+        if (($patch['email'] ?? $u->email) !== $u->email && ($lack = Escalation::beyondAccount(auth()->user(), $u))) {
+            abort(403, 'في هذا الحساب ما لا تملكه: ' . $lack . ' — بريدُه يبدّله مالكُ النظام');
         }
         $u->update($patch);
         hub_audit('توحيد بيانات الحساب مع الملف', 'users', $u->id, $emp->name);

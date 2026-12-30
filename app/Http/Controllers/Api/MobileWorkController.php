@@ -6,6 +6,7 @@ use App\Models\Approval;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\ApprovalService;
+use App\Support\Platform\TwoPeople;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -62,7 +63,7 @@ class MobileWorkController extends V1Controller
             return Api::list(new \Illuminate\Pagination\LengthAwarePaginator([], 0, $per), [], ['status' => 'معلّق']);
         }
 
-        $page = hub_scope(Approval::query(), 'approvals')
+        $page = TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)   // من طلب لا يحسم
             ->where('status', 'معلّق')->whereNull('decided_at')
             ->orderBy('due')->orderBy('id')->paginate($per);
 
@@ -96,7 +97,7 @@ class MobileWorkController extends V1Controller
         }
 
         $card = $this->approvalCard($ap) + [
-            'can_decide' => $isApprover && $ap->decided_at === null
+            'can_decide' => $isApprover && ! TwoPeople::blocks($u, $ap) && $ap->decided_at === null
                 && in_array($ap->status, [null, '', 'معلّق'], true),
             'decided_by' => $ap->decided_by ? (string) $ap->decided_by : null,
             'decided_at' => $ap->decided_at?->toIso8601String(),
@@ -110,7 +111,7 @@ class MobileWorkController extends V1Controller
     {
         $this->tagMobile($r);
 
-        return $this->decideIdempotent($r, $id, 'approve', []);
+        return $this->decideIdempotent($r, $id, 'approve', ['seen' => $r->input('seen')]);
     }
 
     /** `POST approvals/{id}/reject` — رفضٌ عبر `ApprovalService::decide` (F2) + Idempotency (F1) (D.4) */
@@ -118,7 +119,7 @@ class MobileWorkController extends V1Controller
     {
         $this->tagMobile($r);
 
-        return $this->decideIdempotent($r, $id, 'reject', ['note' => $r->input('note')]);
+        return $this->decideIdempotent($r, $id, 'reject', ['note' => $r->input('note'), 'seen' => $r->input('seen')]);
     }
 
     // ── D.5 · اللوحة ────────────────────────────────────────────────────────
@@ -437,7 +438,7 @@ class MobileWorkController extends V1Controller
     {
         if (! (hub_is_owner($u) || hub_approver($u))) return 0;
 
-        return hub_scope(Approval::query(), 'approvals')
+        return TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)
             ->where('status', 'معلّق')->whereNull('decided_at')->count();
     }
 

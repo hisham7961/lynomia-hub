@@ -31,6 +31,8 @@ use Illuminate\Support\Facades\Route;
         ->where('key', '[A-Za-z0-9_.\-]+')->name('features.show');
     Route::post('admin/features/{key}/toggle', [\App\Http\Controllers\Web\FeatureController::class, 'toggle'])
         ->where('key', '[A-Za-z0-9_.\-]+')->middleware('throttle:30,1')->name('features.toggle');
+    Route::post('admin/features/{key}/company', [\App\Http\Controllers\Web\FeatureController::class, 'company'])
+        ->where('key', '[A-Za-z0-9_.\-]+')->middleware('throttle:30,1')->name('features.company');
     Route::post('admin/settings/odoo-test', [SettingController::class, 'odooTest'])->name('settings.odoo.test')->middleware('throttle:10,1');   // (WP-9.4 · §7.10)
     Route::get('admin/flows', [FlowController::class, 'index'])->name('flows.index');
     Route::post('admin/flows', [FlowController::class, 'store'])->name('flows.store');
