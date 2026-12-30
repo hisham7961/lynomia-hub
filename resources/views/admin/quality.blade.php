@@ -467,8 +467,8 @@
                             @foreach ($k['dead'] as $dead)<p class="t-wn"><span class="tc-lamp">فلترٌ لا يطابق السجل: «{{ $dead['status'] }}» في {{ $dead['label'] }} — {{ $dead['why'] }}</span></p>@endforeach</div>
                         <div class="aim">
                             @if ($k['value'] !== null && $k['target'] !== null)<i aria-hidden="true" style="--w:{{ round(abs((float) $k['value']) * 100 / $kMax) }}%;--at:{{ round(abs((float) $k['target']) * 100 / $kMax) }}%"></i>@endif
-                            <span>القيمة <b>{{ $qcNum($k['value'], 1) }}</b></span><span>الهدف <b>{{ $qcNum($k['target'], 1) }}</b></span>
-                            <span>الانحراف <b class="ltr">{{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $qcNum($k['variance'], 1) }}</b>@if ($k['variance_pct'] !== null) ({{ $k['variance_pct'] }}٪)@endif</span>
+                            <span>القيمة <b>{{ $k['shown'] }}</b></span><span>الهدف <b>{{ $k['target_shown'] }}</b></span>
+                            <span>الانحراف <b class="ltr">{{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . \App\Support\Insights\KpiCentre::format($k['variance'], $k['kind'], '', $k['money']) }}</b>@if ($k['variance_pct'] !== null) ({{ $k['variance_pct'] }}٪)@endif</span>
                         </div>
                         <div><span class="tc-lamp">{{ $H[$k['health']] }}</span>
                             <small>@if ($k['trend']['delta'] === null)<span title="نقطةٌ واحدة أو لا لقطة">لا اتّجاه بعد</span>@else{{ $k['trend']['dir'] === 'up' ? '↑' : ($k['trend']['dir'] === 'down' ? '↓' : '→') }} {{ $qcNum($k['trend']['delta'], 1) }} · {{ $k['trend']['points'] }} نقطة@endif</small></div>

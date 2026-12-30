@@ -125,12 +125,15 @@ class KpiCentre
     /**
      * عرضُ قيمةٍ بنوعها — رقمٌ واحدٌ بمنازلَ واحدةٍ ووحدةٍ واحدة في كلِّ شاشة.
      * كان كلُّ سطحٍ يقصّ أصفارَه بطريقته فاختلف الرقمُ نفسُه بين بطاقةٍ وجدول.
+     *
+     * **والمبلغُ حتى ثلاثِ خانات** حين يحملها (١٢٫٣٤٥ لا ١٢)، والأصفارُ تُقصّ. و`decimals` النوعِ
+     * يبقى لتقريبِ خطِّ الأساس وحدَه: عمودُ الهدف بمنزلتين.
      */
-    public static function format($value, string $kind, ?string $unit = null): string
+    public static function format($value, string $kind, ?string $unit = null, bool $money = false): string
     {
         if ($value === null) return '—';
 
-        $d = self::kindDefaults($kind)['decimals'];
+        $d = $money || $kind === self::KIND_MONEY ? 3 : self::kindDefaults($kind)['decimals'];
         $txt = number_format((float) $value, $d);
         if ($d > 0) $txt = rtrim(rtrim($txt, '0'), '.');      // ٨٠٫٠ ⇒ ٨٠
 
@@ -157,7 +160,7 @@ class KpiCentre
             // يجعل القائمةَ تطلب ما لا يُمكن فعلُه، فتُهمَل كلُّها.
             $v = $row['value'] ?? null;
             $gaps[] = ($v === null || abs((float) $v) < 0.000001)
-                ? 'بلا هدف — ولا بياناتٍ بعدُ لقياس خطِّ أساس'
+                ? 'بلا هدف — ' . (($row['why'] ?? null) ? 'ولا قيمةَ تُقاس: ' . $row['why'] : 'ولا بياناتٍ بعدُ لقياس خطِّ أساس')
                 : 'بلا هدف — يُضبط بخطِّ أساسٍ مقيس';
         }
         if (trim((string) ($row['unit'] ?? '')) === '' && ($row['kind'] ?? '') !== self::KIND_COUNT) {
@@ -258,6 +261,7 @@ class KpiCentre
             $formula = (array) $k->formula;
             $c = (array) ($computed[$k->id] ?? []);
             $value = $c['value'] ?? null;
+            $money = (bool) ($c['money'] ?? false);
             $target = $k->target === null ? null : (float) $k->target;
             $good = ($k->good ?? 'up') === 'down' ? 'down' : 'up';
 
@@ -275,6 +279,9 @@ class KpiCentre
                 'name' => $k->name,
                 'unit' => $k->unit,
                 'value' => $value,
+                // لِمَ لا قيمة (عملاتٌ مختلطة · حقلٌ فارغ) — يُقال حيث يظهر المؤشّر، وnull حين لا سببَ معلوم
+                'why' => $c['why'] ?? null,
+                'money' => $money,
                 'target' => $target,
                 'good' => $good,
                 'active' => $hasActive ? (bool) $k->active : true,
@@ -288,8 +295,8 @@ class KpiCentre
                 'formula' => $formula,          // يقرؤها مقترِحُ المالك (Ownership)
                 'kind' => $kind = self::kind($formula, $k->unit),
                 'kind_label' => self::KIND_LABEL[$kind] ?? '',
-                'shown' => self::format($value, $kind, $k->unit),
-                'target_shown' => self::format($target, $kind, $k->unit),
+                'shown' => self::format($value, $kind, $k->unit, $money),
+                'target_shown' => self::format($target, $kind, $k->unit, $money),
                 'target_basis' => $hasBasis ? $k->target_basis : null,
                 'target_note' => $hasBasis ? $k->target_note : null,
                 'baseline_at' => $hasBasis ? $k->baseline_at : null,

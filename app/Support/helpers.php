@@ -4355,68 +4355,18 @@ if (! function_exists('hub_supplier_score_calc')) {
 }
 
 if (! function_exists('hub_kpi_metric')) {
-    /**
-     * قيمة مقياس واحد بأمان: count/sum/avg فوق جدول وحدة مسجّلة مع فلتر حالة
-     * اختياري — كل المدخلات محقّقة ضد سجل الوحدة، لا نص حر يُقيَّم.
-     */
+    /** قيمة مقياس واحد (count/sum/avg) أو null — غلافٌ، والمنطقُ والسببُ في `KpiMath::metric` */
     function hub_kpi_metric(array $m, $user = null): ?float
     {
-        $mk = hub_str($m['module'] ?? '');
-        $def = hub_mod($mk);
-        if (! $def) return null;
-        if ($user && ! hub_can($user, $mk, 'v')) return null;   // احترام الصلاحية
-
-        $aggIn = hub_str($m['agg'] ?? '');
-        $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
-        $q = \Illuminate\Support\Facades\DB::table($def['table'])->whereNull('deleted_at');
-        if ($user) $q = hub_scope($q, $mk, $user);
-
-        // فلتر الحالة: عمود الحالة **الفيزيائي** لا مفتاحه — في وحدة الوثائق
-        // المفتاح docStatus والعمود doc_status، فالفحص بالمفتاح كان يُسقط الفلتر بصمت
-        if (($st = trim(hub_str($m['st'] ?? ''))) !== '' && ($skey = $def['status'] ?? null)) {
-            $sfield = collect($def['fields'])->firstWhere('key', $skey);
-            $scol = $sfield['col'] ?? $skey;
-            if (\App\Support\Platform\SchemaCache::hasColumn($def['table'], $scol)) $q->where($scol, $st);
-        }
-
-        if ($agg === 'count') return (float) $q->count();
-
-        // sum/avg يتطلبان عموداً رقمياً من حقول الوحدة
-        $col = collect($def['fields'])->firstWhere('key', hub_str($m['col'] ?? ''));
-        if (! $col || ! in_array($col['type'], ['num', 'big'], true)) return null;
-
-        // متوسط بلا صفوف = لا بيانات (null)، لا صفر مضلِّل
-        if ($agg === 'avg') {
-            $avg = $q->avg($col['col']);
-            return $avg === null ? null : round((float) $avg, 4);
-        }
-
-        return (float) $q->sum($col['col']);
+        return \App\Support\Insights\KpiMath::metric($m, $user)['value'];
     }
 }
 
 if (! function_exists('hub_kpi_value')) {
-    /** قيمة مؤشر مركّب من معادلته المُهيكَلة — يعيد null إن تعذّر الحساب */
+    /** قيمة مؤشر مركّب من معادلته المُهيكَلة أو null — غلافٌ، والسببُ في `KpiMath::value` */
     function hub_kpi_value(array $formula, $user = null): ?float
     {
-        $a = isset($formula['a']) && is_array($formula['a']) ? hub_kpi_metric($formula['a'], $user) : null;
-        if ($a === null) return null;
-
-        $combine = $formula['combine'] ?? 'none';
-        if ($combine === 'none') return round($a, 2);
-
-        // المقياس الثاني تعذّر (عمود غير رقمي مثلاً): لا نُظهر المقياس الأول
-        // خام تحت وحدة العملية — «—» أصدق من رقمٍ ليس ما وعدت به المعادلة
-        $b = isset($formula['b']) && is_array($formula['b']) ? hub_kpi_metric($formula['b'], $user) : null;
-        if ($b === null) return null;
-
-        return match ($combine) {
-            'ratio_pct' => $b != 0.0 ? round($a / $b * 100, 1) : null,
-            'ratio'     => $b != 0.0 ? round($a / $b, 2) : null,
-            'diff'      => round($a - $b, 2),
-            'sum'       => round($a + $b, 2),
-            default     => round($a, 2),
-        };
+        return \App\Support\Insights\KpiMath::value($formula, $user)['value'];
     }
 }
 
@@ -4475,7 +4425,7 @@ if (! function_exists('hub_kpis')) {
 
         return \App\Models\KpiDef::when($hasActive && ! $withHidden, fn ($q) => $q->where('active', true))
             ->orderBy('sort')->orderBy('created_at')->get()->map(function ($k) use ($user, $hasActive) {
-                $val = hub_kpi_value((array) $k->formula, $user);
+                ['value' => $val, 'why' => $why] = \App\Support\Insights\KpiMath::value((array) $k->formula, $user);
                 $tone = '';
                 if ($val !== null && $k->target !== null) {
                     $hit = ($k->good ?? 'up') === 'up' ? $val >= $k->target : $val <= $k->target;
@@ -4484,7 +4434,8 @@ if (! function_exists('hub_kpis')) {
                 }
 
                 return ['id' => $k->id, 'name' => $k->name, 'unit' => $k->unit,
-                        'value' => $val, 'target' => $k->target, 'tone' => $tone,
+                        'value' => $val, 'why' => $why, 'target' => $k->target, 'tone' => $tone,
+                        'money' => \App\Support\Insights\KpiMath::isMoney((array) $k->formula),
                         'good' => $k->good, 'formula' => (array) $k->formula,
                         'active' => $hasActive ? (bool) $k->active : true,
                         'explain' => hub_kpi_explain((array) $k->formula)];

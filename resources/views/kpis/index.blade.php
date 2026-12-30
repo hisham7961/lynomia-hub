@@ -6,7 +6,7 @@
     $selA = (array) ($f['a'] ?? []);
     $selB = (array) ($f['b'] ?? []);
     $combine = hub_str($f['combine'] ?? 'none', 'none');
-    $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 1), '0'), '.');
+    $num = fn ($v, $money = false) => rtrim(rtrim(number_format((float) $v, $money ? 3 : 1), '0'), '.');
 @endphp
 
 <div class="hero">
@@ -54,11 +54,11 @@
                 {{-- العدّاد: القوسُ الداخليُّ القيمةُ، والخارجيُّ منطقةُ الهدف --}}
                 <div class="dial {{ $gOk ? '' : 'nil' }} {{ $k['good'] === 'up' ? 'up' : 'down' }}" style="--v:{{ $gOk ? round($k['value'] / $gMax * 100, 1) : 0 }};--t:{{ $gOk ? round($k['target'] / $gMax * 100, 1) : 0 }}">
                     <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'])) }}
+                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'], $k['money'])) }}
                     </b>
                     @if ($k['target'] !== null)
                         <span class="bdg {{ $k['tone'] ?: 'g' }}">
-                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
+                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target'], $k['money']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
                         </span>
                     @endif
                 </div>
@@ -66,22 +66,22 @@
                     <h3>{{ $k['name'] }}</h3>
                     @unless ($k['active'])<span class="bdg" title="لا يظهر في اللوحات ولا الملخّص">⏸ موقوف</span>@endunless
                     @if ($k['value'] === null)
-                        <span class="bdg wn" title="وحدةٌ خارج نطاقك، أو عمودٌ غير رقمي، أو قسمةٌ على صفر">لا تُحسب</span>
+                        <span class="bdg wn" title="وحدةٌ خارج نطاقك، أو عمودٌ غير رقمي، أو قسمةٌ على صفر">لا تُحسب{{ $k['why'] !== null ? ': ' . $k['why'] : '' }}</span>
                     @endif
                     @if ($x)
                         <span class="bdg {{ $healthTone[$x['health']] ?? '' }}">{{ $H[$x['health']] }}</span>
                         @if ($x['variance'] !== null)
                             <span class="bdg g mono" title="القيمة − الهدف، بإشارة الاتجاه">
-                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance']) }}</span>
+                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance'], $k['money']) }}</span>
                         @endif
                         @if ($x['trend']['delta'] !== null)
                             <span class="bdg g mono" title="من أوّل نقطةٍ إلى آخرها في اللقطة اليومية">
                                 {{ $x['trend']['dir'] === 'up' ? '↑' : ($x['trend']['dir'] === 'down' ? '↓' : '→') }}
-                                {{ $num($x['trend']['delta']) }} · {{ $x['trend']['points'] }} نقطة</span>
+                                {{ $num($x['trend']['delta'], $k['money']) }} · {{ $x['trend']['points'] }} نقطة</span>
                         @endif
                     @endif
                     @if ($pts->count() > 1)
-                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first()) }} إلى {{ $num($pts->last()) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
+                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first(), $k['money']) }} إلى {{ $num($pts->last(), $k['money']) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
                     @endif
                     {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
                     <div class="sub">🧮 {{ $k['explain'] }}</div>
@@ -215,10 +215,10 @@
                     </td>
                     <td class="sub">{{ $k['owner'] ?: '—' }}</td>
                     <td class="sub">{{ $k['period'] ?: '—' }}</td>
-                    <td class="mono">{{ $k['value'] === null ? '—' : $num($k['value']) }}
-                        / {{ $k['target'] === null ? '—' : $num($k['target']) }}</td>
+                    <td class="mono">{{ $k['value'] === null ? '—' : $num($k['value'], $k['money']) }}
+                        / {{ $k['target'] === null ? '—' : $num($k['target'], $k['money']) }}</td>
                     <td class="mono {{ ($k['variance'] ?? 0) < 0 ? 'txt-bad' : '' }}">
-                        {{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $num($k['variance']) }}
+                        {{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $num($k['variance'], $k['money']) }}
                         @if ($k['variance_pct'] !== null)<span class="sub">({{ $k['variance_pct'] }}٪)</span>@endif
                     </td>
                     <td><span class="bdg {{ $healthTone[$k['health']] ?? '' }}">{{ $H[$k['health']] }}</span></td>

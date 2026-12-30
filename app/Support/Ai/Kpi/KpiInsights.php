@@ -77,6 +77,7 @@ final class KpiInsights
             $payload = ['name' => FollowUp::clip($r['name'], 150), 'formula' => FollowUp::clip($r['explain'], 300),
                 'unit' => $r['unit'], 'kind' => $r['kind_label'], 'period' => $r['period'], 'good' => $r['good'],
                 'value' => $r['value'], 'target' => $r['target'], 'variance_pct' => $r['variance_pct'], 'health' => $r['health'],
+                'no_value_because' => $r['why'],
                 'dead_filters' => array_map(fn ($d) => ($d['label'] ?? '') . ': ' . ($d['status'] ?? ''), (array) $r['dead']),
                 'weekly' => $weekly];
             $hash = hash('sha256', (string) json_encode([$payload['formula'], $r['target'], $r['health'], array_slice($weekly, 0, -1)]));

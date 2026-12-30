@@ -65,7 +65,7 @@ class RemediationController extends Controller
         abort_unless($row && in_array($row['health'], ['off', 'dead'], true), 422,
             'هذا المؤشّر ليس خارج هدفه — لا شيء يُعالَج');
 
-        $num = fn ($v) => $v === null ? '—' : rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
+        $num = fn ($v) => $v === null ? '—' : rtrim(rtrim(number_format((float) $v, $row['money'] ? 3 : 2), '0'), '.');
         $body = "مؤشّرٌ خارج الهدف من مركز المؤشّرات.\n\n"
             . "المؤشّر: {$k->name}\n"
             . 'القيمة: ' . $num($row['value']) . ' · الهدف: ' . $num($row['target'])

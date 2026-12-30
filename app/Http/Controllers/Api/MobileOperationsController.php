@@ -163,7 +163,7 @@ class MobileOperationsController extends MobileWorkflowController
             'items' => array_map(fn ($k) => [
                 'id' => $k['id'], 'name' => $k['name'], 'value' => $k['value'], 'shown' => $k['shown'],
                 'target' => $k['target'], 'target_shown' => $k['target_shown'], 'good' => $k['good'],
-                'health' => $k['health'], 'health_label' => self::healthLabel($k['health']),
+                'health' => $k['health'], 'health_label' => self::healthLabel($k['health']) . ($k['why'] !== null && $k['health'] === 'nodata' ? ' — ' . $k['why'] : ''),
                 'explain' => $k['explain'], 'owner' => $k['owner'], 'variance_pct' => $k['variance_pct'],
                 'trend' => array_map(fn ($p) => ['at' => self::iso($p['at']), 'value' => (float) $p['value']], $k['trend']['series']),
             ], $rows),
