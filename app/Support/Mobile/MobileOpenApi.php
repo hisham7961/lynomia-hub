@@ -273,6 +273,8 @@ class MobileOpenApi
             : ['type' => 'object', 'properties' => $p];
         $str = ['type' => 'string'];
         $strN = ['type' => 'string', 'nullable' => true];
+        // ما رآه الحاسم: نسخةُ الطلب وبصمةُ محتواه (`content_digest`) — اختياريّتان، والتطبيقُ الأقدمُ بلاهما كما كان
+        $seenBody = ['seen' => ['type' => 'integer', 'nullable' => true], 'seen_digest' => $strN];
         $bool = ['type' => 'boolean'];
         $int = ['type' => 'integer'];
 
@@ -368,15 +370,21 @@ class MobileOpenApi
 
             // ── D · الأعمال ──
             'mobile.approvals.index' => ['tag' => 'approvals', 'summary' => 'طابورُ اعتماداتي المعلّقة (المعتمِدون فقط) — كلٌّ بوجهةِ رابطٍ عميق',
-                'params' => ['per'], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
-            'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه)',
-                'ok' => $env($obj(['approval' => $ref('ApprovalCard')])), 'errors' => ['403', '404']],
-            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency',
-                'params' => ['Idempotency-Key'], 'body' => $obj([]), 'bodyRequired' => false,
+                'params' => ['per', ['name' => 'mine', 'in' => 'query', 'schema' => ['type' => 'boolean'], 'description' => 'ما قدّمتُه أنا ولم يُحسم — لأيِّ مستخدم']], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
+            'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه) — وما سيتغيّر بحقّي، وبصمةُ ما عُرض',
+                'ok' => $env($obj(['approval' => $ref('ApprovalDetail')])), 'errors' => ['403', '404']],
+            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason)',
+                'params' => ['Idempotency-Key'], 'body' => $obj($seenBody), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
             'mobile.approvals.reject' => ['tag' => 'approvals', 'summary' => 'رفضُ طلبٍ (بسببٍ اختياريّ) — Idempotency',
-                'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN]), 'bodyRequired' => false,
+                'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN] + $seenBody), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
+            'mobile.approvals.withdraw' => ['tag' => 'approvals', 'summary' => 'سحبُ طلبي قبل أن يُحسم — Idempotency',
+                'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN]), 'bodyRequired' => false,
+                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '404', '422']],
+            'mobile.approvals.takeback' => ['tag' => 'approvals', 'summary' => 'استرجاعُ قرارٍ لم يُنفَّذ به شيء ولم يُبنَ عليه، بسبب — Idempotency',
+                'params' => ['Idempotency-Key'], 'body' => $obj(['reason' => $str], ['reason']),
+                'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '404', '422']],
             'mobile.home' => ['tag' => 'home', 'summary' => 'مساحةُ العمل (عملي/تقترب/اعتمادات/انتباه/أخيرة/مشاريع/إشعارات)',
                 'ok' => $env($ref('Home')), 'errors' => []],
             'mobile.search' => ['tag' => 'search', 'summary' => 'بحثٌ مُنطَّق — كلُّ نتيجةٍ {module,id} وجهةُ رابطٍ عميق',
@@ -685,8 +693,20 @@ class MobileOpenApi
                 'id' => $s, 'title' => $s, 'type' => $sN, 'status' => $s, 'op' => $sN, 'amount' => $sN, 'currency' => $sN,
                 'due' => $sN, 'reason' => $sN, 'requested_by' => $sN,
                 'target' => ['type' => ['object', 'null'], 'properties' => ['module' => $s, 'id' => $s]],
-                'record_version' => ['nullable' => true], 'created_at' => $dt,
+                'record_version' => ['nullable' => true], 'created_at' => $dt, 'expires_at' => $dt,
             ]],
+            // التفصيل: البطاقةُ وما يلزم للقرار. `changes` بحقِّ القارئ، و`hidden_changes` عددُ ما لا يراه
+            'ApprovalDetail' => ['allOf' => [['$ref' => '#/components/schemas/ApprovalCard'], ['type' => 'object', 'properties' => [
+                'can_decide' => $b, 'can_withdraw' => $b, 'can_take_back' => $b, 'take_back_blocked' => $sN,
+                'decided_by' => $sN, 'decided_at' => $dt, 'decision_note' => $sN, 'version' => $i,
+                'content_digest' => ['type' => 'string', 'description' => 'أعِده في `seen_digest` مع القرار: يُردّ ٤٠٩ إن تغيّر ما عُرض'],
+                'changes' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'key' => $s, 'label' => $s, 'current' => $s, 'requested' => $s, 'applies' => $b]]],
+                'hidden_changes' => $i,
+                'closed' => ['type' => ['object', 'null'], 'properties' => ['as' => $s, 'label' => $s, 'at' => $dt, 'note' => $sN, 'superseded_by' => $sN]],
+                'history' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'action' => $s, 'label' => $s, 'by' => $sN, 'at' => $dt, 'note' => $sN]]],
+            ]]]],
             'ApprovalDecision' => ['type' => 'object', 'properties' => [
                 'code' => $s, 'message' => $s, 'did' => $sN,
                 'approval' => ['type' => ['object', 'null'], 'properties' => ['id' => $s, 'status' => $s]],
@@ -1111,6 +1131,7 @@ class MobileOpenApi
             'mobile.schema' => 'schema', 'mobile.schema.modules' => 'schema',
             'mobile.approvals.index' => 'approvals', 'mobile.approvals.show' => 'approvals',
             'mobile.approvals.approve' => 'approvals', 'mobile.approvals.reject' => 'approvals',
+            'mobile.approvals.withdraw' => 'approvals', 'mobile.approvals.takeback' => 'approvals',
             'mobile.home' => 'home', 'mobile.search' => 'search',
             'mobile.ask.run' => 'ask', 'mobile.ask.threads.index' => 'ask', 'mobile.ask.threads.show' => 'ask',
             'mobile.ask.threads.destroy' => 'ask', 'mobile.ask.threads.destroy_all' => 'ask',

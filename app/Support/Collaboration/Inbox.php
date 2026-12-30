@@ -116,18 +116,22 @@ class Inbox
         return \App\Support\Platform\TwoPeople::exclude(hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals', $u), $u)
             ->where(fn ($w) => $w->where('approver_id', $u->id)->orWhere('chain', 'LIKE', '%"' . $u->id . '"%'))
             ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
+            ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalLife::alive($q))
             ->orderByRaw('due IS NULL, due')->limit(40)
-            ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id', 'version'])
+            ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id', 'version']
+                + (\App\Support\Platform\SchemaCache::hasColumn('approvals', 'payload_digest') ? [9 => 'payload_digest'] : []))
             ->map(fn ($a) => [
                 'kind' => 'approval', 'icon' => '🔏', 'label' => 'موافقة',
                 'title' => $a->title, 'due' => $a->due,
                 'why' => trim(($a->type ?: 'طلب اعتماد')
-                    . ($a->amount ? ' · ' . number_format((float) $a->amount, 0) . ' ' . $a->currency : '')),
+                    . ($a->amount ? ' · ' . number_format((float) $a->amount, 0) . ' ' . $a->currency : '')
+                    . ($a->mod ? ' · افتحه لترى ما سيتغيّر' : '')),
                 'url' => route('m.show', ['approvals', $a->id]),
-                // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات
-                'act' => hub_flag($u, 'approve') || hub_is_owner($u)
+                // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات —
+                // إلا العمليةَ المحمية: تُنفَّذ باعتمادها، والصندوقُ لا يعرض ما ستغيّره (كما في مركز الإشعارات)
+                'act' => ! $a->mod && (hub_flag($u, 'approve') || hub_is_owner($u))
                     ? ['ok' => route('approvals.approve', $a->id), 'no' => route('approvals.reject', $a->id),
-                       'seen' => $a->version]
+                       'seen' => $a->version, 'digest' => $a->payload_digest ?? null]
                     : null,
             ])->all();
     }

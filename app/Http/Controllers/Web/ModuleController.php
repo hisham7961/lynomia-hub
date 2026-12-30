@@ -612,7 +612,8 @@ class ModuleController extends Controller
      */
     public function performRestoreVersion(string $module, Model $row, int $version, bool &$restored): ?string
     {
-        if ($why = $this->snapshotScopeError($module, $row, $version)) {
+        $why = method_exists($row, 'restoreRefusal') ? $row->restoreRefusal() : null;   // طلبٌ حُسم لا تُستعاد نسخُه
+        if ($why ??= $this->snapshotScopeError($module, $row, $version)) {
             $restored = false;
 
             return $why;
@@ -1110,10 +1111,11 @@ class ModuleController extends Controller
      */
     protected function queueApproval(array $def, string $module, string $op, Model $m, Request $r)
     {
-        \App\Support\Platform\ApprovalService::submit($def, $module, $op, $m, $r);
+        $ap = \App\Support\Platform\ApprovalService::submit($def, $module, $op, $m, $r);
 
         return redirect()->route('m.index', $module)
-            ->with('ok', 'هذه العملية محمية — أُرسل طلب الموافقة للمعتمدين وسيصلك إشعار بالقرار');
+            ->with('ok', 'هذه العملية محمية — أُرسل طلب الموافقة للمعتمدين وسيصلك إشعار بالقرار'
+                . \App\Support\Platform\ApprovalService::replacedLine($ap));
     }
 
     /**
@@ -1437,7 +1439,8 @@ class ModuleController extends Controller
         }
 
         // الحقول المخصصة → عمود custom (مع إبقاء المفاتيح غير المعرفة كما هي)
-        $cfs = hub_custom_fields($def['key'] ?? null);
+        // ولا تُمسّ حين يُعبَّأ ما ذُكر وحدَه (تنفيذُ موافقةٍ على الحالة مثلاً) ولم تُذكر — كانت تُمحى
+        $cfs = $only === null || in_array('custom', $only, true) ? hub_custom_fields($def['key'] ?? null) : [];
         if ($cfs) {
             $custom = (array) ($m->custom ?? []);
             foreach ($cfs as $cf) {

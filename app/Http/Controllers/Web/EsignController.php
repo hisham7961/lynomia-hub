@@ -406,7 +406,9 @@ class EsignController extends Controller
                 'selfie'  => (bool) ($d['opt_selfie'] ?? false),
                 'idno'    => (bool) ($d['opt_idno'] ?? false),
                 'decline' => (bool) ($d['opt_decline'] ?? true),
-            ],
+            ] + ($linkModule === 'approvals' && ($ap = \App\Models\Approval::find($linkId))
+                // ما يُوقَّع عليه هو الطلبُ كما كان ساعةَ أُرسل: إن تغيّر بعدها لم يعتمده التوقيع
+                ? ['approval_digest' => \App\Support\Platform\Approvals\ApprovalContent::digest($ap)] : []),
             'expires_at' => ! empty($d['expire_days']) ? now()->addDays((int) $d['expire_days']) : null,
             'created_by' => auth()->id(),
         ]);
@@ -827,11 +829,8 @@ class EsignController extends Controller
         // موافقة موجهة رفض صاحبها التوقيع → «مرفوض» بسبب موثق (الملزِمة تُحسم من شاشتها)
         if ($req->link_module === 'approvals' && $req->link_id) {
             try {
-                $ap = \App\Models\Approval::find($req->link_id);
-                if ($ap && ! $ap->mod && in_array($ap->status, [null, '', 'معلّق'], true)) {
-                    $ap->forceFill(['status' => 'مرفوض', 'decided_at' => now()])->save();
-                    hub_audit('رفض موافقة عبر التوقيع الإلكتروني', 'approvals', $ap->id, $ap->title . ' — ' . $d['reason']);
-                }
+                $ap = \App\Support\Platform\ApprovalService::bySignature($req, 'reject', $d['reason'], $signer)?->approval;
+                if ($ap) hub_audit('رفض موافقة عبر التوقيع الإلكتروني', 'approvals', $ap->id, $ap->title . ' — ' . $d['reason']);
             } catch (\Throwable $e) {
                 report($e);
             }

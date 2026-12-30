@@ -188,6 +188,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     Route::get('approvals/{id}', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalShow'])->name('mobile.approvals.show');
     Route::post('approvals/{id}/approve', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalApprove'])->name('mobile.approvals.approve');
     Route::post('approvals/{id}/reject', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalReject'])->name('mobile.approvals.reject');
+    Route::post('approvals/{id}/withdraw', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalWithdraw'])->name('mobile.approvals.withdraw');
+    Route::post('approvals/{id}/take-back', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalTakeBack'])->name('mobile.approvals.takeback');
 
     // D.5 — اللوحة · D.6 — البحث · D.7 — التفضيلات (حرفيّةٌ أُحاديّةُ المقطع قبل `{module}`)
     Route::get('home', [\App\Http\Controllers\Api\MobileWorkController::class, 'home'])->name('mobile.home');

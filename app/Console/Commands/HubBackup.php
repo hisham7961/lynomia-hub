@@ -29,6 +29,8 @@ class HubBackup extends Command
         'document_access_rules',
         'journal_lines', 'payroll_lines', 'attachments',
         'contract_signers', 'contract_events', 'contract_approval_steps',
+        // سيرةُ كلِّ طلب: من قدّمه وحسمه وما رُفض من المحاولات — تاريخٌ لا يُشتَقّ
+        'approval_events',
         'sign_template_versions', 'record_versions', 'record_acks',
         'comments', 'audits', 'dm_messages', 'share_links', 'odoo_connections',
         // **طبقةُ الأتمتة والاعتماد وبنودُ العروض** (v2.399): كانت خارج النسخة فتُستعاد المنشأة

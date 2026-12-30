@@ -75,6 +75,13 @@ trait HasVersions
         if (! $v) return false;
 
         $data = collect($v->snapshot)->except(['id', 'version', 'created_at', 'updated_at', 'deleted_at']);
+        // نموذجٌ يُعلن ما يُستعاد منه (الموافقات): لا تُكتب من اللقطة أعمدةُ محرّكه، ولا نصٌّ قصّته اللقطةُ
+        // عند ٣٠٠ محرف، وعمودُ JSON يعود قائمةً لا نصّاً (وإلا سقط من طابور من في السلسلة)
+        if (defined('static::RESTORABLE')) {
+            $data = $data->only(static::RESTORABLE)
+                ->reject(fn ($v) => is_string($v) && mb_strlen($v) > 300 && str_ends_with($v, '…'))
+                ->map(fn ($v, $k) => is_string($v) && $this->hasCast((string) $k, 'array') ? json_decode($v, true) : $v);
+        }
 
         $module = static::MODULE;
         $user = $user ?? Auth::user();
