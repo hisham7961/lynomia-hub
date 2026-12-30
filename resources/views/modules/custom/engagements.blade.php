@@ -13,7 +13,9 @@
 
 @if ($egSeesMoney)
 @php
-    $egT = fn ($v, $c = null) => \App\Support\Finance\Currency::text((float) $v, $c);
+    $egT = fn ($v, $c) => \App\Support\Finance\Currency::text((float) $v, $c);
+    // المبلغُ بلا اسم عملته (مكتوبٌ قربَه) بمنازل عملته هو، لا عملة الأساس
+    $egN = fn ($v, $c = null) => \App\Support\Finance\Currency::format((float) $v, $c ?? $egPl['currency']);
     // القيمةُ التعاقديّةُ تُقارَن بالمفوتَر حين تتّحد عملتُهما فقط
     $egSame = $egPl['currency'] === $egPl['contractCurrency'];
     $egTop = max(1, $egSame ? $egPl['contract'] : 0, (float) $egPl['revenue'], (float) $egPl['cost']); $egW = fn ($v) => round(max(0, $v) / $egTop * 100);
@@ -21,16 +23,16 @@
 @endphp
 <section class="wq-pl"><h3>ربحية الارتباط @if ($egPl['mixed'])<span class="bdg wn" title="مبالغُ بأكثرَ من عملة — كلُّ عملةٍ وحدَها بلا جمع">عملات مختلطة</span>@endif</h3>
     @if ($egPl['currency'] !== null)
-    <div class="wq-net {{ $egPl['profit'] < 0 ? 'late' : '' }}"><b class="mono">{{ $egT($egPl['profit']) }}</b><span>{{ $egPl['currency'] }} ربحاً@if ($egPl['margin'] !== null)، هامش {{ $egPl['margin'] }}٪@endif</span></div>
+    <div class="wq-net {{ $egPl['profit'] < 0 ? 'late' : '' }}"><b class="mono">{{ $egN($egPl['profit']) }}</b><span>{{ $egPl['currency'] }} ربحاً@if ($egPl['margin'] !== null)، هامش {{ $egPl['margin'] }}٪@endif</span></div>
     <ul class="wq-lanes3">
-        @if ($egPl['contract'] > 0)<li><span>القيمة التعاقدية</span><i style="--w:{{ $egSame ? $egW($egPl['contract']) : 0 }}%"></i><b class="mono">{{ $egT($egPl['contract'], $egSame ? null : $egPl['contractCurrency']) }}</b>@if ($egSame && $egPl['revenue'] < $egPl['contract'])<small>بقي {{ $egT($egPl['contract'] - $egPl['revenue']) }} غير مفوتَر</small>@endif</li>@endif
-        <li><span>المفوتَر</span><i class="r" style="--w:{{ $egW($egPl['revenue']) }}%"></i><b class="mono">{{ $egT($egPl['revenue']) }}</b><small>حُصّل {{ $egT($egPl['collected']) }}</small></li>
-        <li><span>التكلفة</span><i class="c" style="--w:{{ $egW($egPl['cost']) }}%"></i><b class="mono">{{ $egT($egPl['cost']) }}</b><small>ساعات وبنية ومشتريات، {{ number_format($egPl['hours'], 1) }} ساعة فريق</small></li>
+        @if ($egPl['contract'] > 0)<li><span>القيمة التعاقدية</span><i style="--w:{{ $egSame ? $egW($egPl['contract']) : 0 }}%"></i><b class="mono">{{ $egSame ? $egN($egPl['contract']) : $egT($egPl['contract'], $egPl['contractCurrency']) }}</b>@if ($egSame && $egPl['revenue'] < $egPl['contract'])<small>بقي {{ $egN($egPl['contract'] - $egPl['revenue']) }} غير مفوتَر</small>@endif</li>@endif
+        <li><span>المفوتَر</span><i class="r" style="--w:{{ $egW($egPl['revenue']) }}%"></i><b class="mono">{{ $egN($egPl['revenue']) }}</b><small>حُصّل {{ $egN($egPl['collected']) }}</small></li>
+        <li><span>التكلفة</span><i class="c" style="--w:{{ $egW($egPl['cost']) }}%"></i><b class="mono">{{ $egN($egPl['cost']) }}</b><small>ساعات وبنية ومشتريات، {{ number_format($egPl['hours'], 1) }} ساعة فريق</small></li>
     </ul>
     @else
     <p class="wq-say wn">المشاريعُ ومشترياتُها بأكثرَ من عملة ولا أسعارَ صرفٍ تكفي لتوحيدها، فلا ربحَ ولا هامشَ مجموعَين: كلُّ عملةٍ وحدَها.</p>
     <table class="mini"><thead><tr><th>العملة</th><th>المفوتَر</th><th>حُصّل</th><th>التكلفة</th><th>الفرق</th></tr></thead>
-        @foreach ($egPl['byCurrency'] as $c => $b)<tr><td>{{ $c }}</td><td class="mono">{{ $egT($b['revenue']) }}</td><td class="mono">{{ $egT($b['collected']) }}</td><td class="mono">{{ $egT($b['cost']) }}</td><td class="mono {{ $b['net'] < 0 ? 'txt-bad' : '' }}">{{ $egT($b['net']) }}</td></tr>@endforeach
+        @foreach ($egPl['byCurrency'] as $c => $b)<tr><td>{{ $c }}</td><td class="mono">{{ $egN($b['revenue'], $c) }}</td><td class="mono">{{ $egN($b['collected'], $c) }}</td><td class="mono">{{ $egN($b['cost'], $c) }}</td><td class="mono {{ $b['net'] < 0 ? 'txt-bad' : '' }}">{{ $egN($b['net'], $c) }}</td></tr>@endforeach
     </table>
     <p class="wq-nil">@if ($egPl['contract'] > 0)القيمة التعاقدية {{ $egT($egPl['contract'], $egPl['contractCurrency']) }}، و@endif{{ number_format($egPl['hours'], 1) }} ساعة فريق.</p>
     @endif

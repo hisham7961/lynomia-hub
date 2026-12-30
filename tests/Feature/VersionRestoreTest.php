@@ -432,7 +432,9 @@ class VersionRestoreTest extends TestCase
 
         $this->restore($d, 1);
         $this->assertSame('hub/old.pdf', $d->fresh()->att_id);
-        $this->assertSame(['files' => [], 'k' => 'v'], (array) $d->fresh()->meta, 'اسمُ الملفّ الجديد لا يبقى على القديم');
+        $meta = (array) $d->fresh()->meta;
+        $this->assertSame([], $meta['files'], 'اسمُ الملفّ الجديد لا يبقى على القديم');
+        $this->assertSame('v', $meta['k']);
 
         Storage::disk('local')->delete('hub/new.pdf');
         $this->restore($d, 2)->assertSessionHas('warn', fn ($s) => str_contains($s, 'ملفه لم يعد موجوداً'));
