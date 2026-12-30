@@ -5,6 +5,7 @@ namespace Tests\Feature\Review14;
 use App\Models\Approval;
 use App\Models\Attachment;
 use App\Models\ContractSigner;
+use App\Models\HubNotification;
 use App\Models\Purchase;
 use App\Models\SignRequest;
 use App\Models\Supplier;
@@ -192,5 +193,16 @@ class ApprovalReviewTest extends TestCase
 
         $this->actingAs($boss);
         $this->assertSame(ApprovalService::APPROVED, ApprovalService::decide($a->id, 'approve', $boss)->code, 'المهلةُ مطفأةٌ منذ خمسة أيام والطلبُ يسقط بها، ولا تقول الشاشةُ ذلك');
+    }
+
+    public function test_طلب_كتب_من_النموذج_يعتمد_ويقال_ابلغ_الطالب_ولم_يبلغه_شيء(): void
+    {
+        $by = $this->approver('writer@test.local', ['flags' => []]);
+        $a = $this->fromTheForm($by);
+        $this->actingAs($this->owner)->post(route('approvals.approve', $a->id))->assertRedirect()->assertSessionHas('ok', 'اعتُمد الطلب وأُبلغ الطالب');
+
+        $this->assertSame('معتمد', $a->fresh()->status);
+        $this->assertNotSame(0, HubNotification::where('user_id', $by->id)->where('record_id', $a->id)->where('text', 'like', '%اعتُمد%')->count(),
+            'صاحبُه في created_by وحدَه، فلم يبلغه القرار');
     }
 }
