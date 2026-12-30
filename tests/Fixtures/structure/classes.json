@@ -626,6 +626,7 @@
     "App\\Support\\Platform\\Api",
     "App\\Support\\Platform\\ApprovalResult",
     "App\\Support\\Platform\\ApprovalService",
+    "App\\Support\\Platform\\Approvals\\HeldSecrets",
     "App\\Support\\Platform\\Audit",
     "App\\Support\\Platform\\BusinessDate",
     "App\\Support\\Platform\\DayRange",

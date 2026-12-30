@@ -5,6 +5,7 @@ namespace App\Support\Platform;
 use App\Http\Controllers\Web\ModuleController;
 use App\Models\Approval;
 use App\Models\User;
+use App\Support\Platform\Approvals\HeldSecrets;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -181,7 +182,12 @@ class ApprovalService
                 if ($did) $m->delete();
             } else {
                 // إعادةُ الحمولة الملتقطة بمحرّك fill نفسِه — لا نسخَ لمنطق التعبئة
-                $payload = (array) $ap->payload;
+                $payload = HeldSecrets::open((string) $ap->mod, (array) $ap->payload);
+                if ($payload === null) {
+                    return ApprovalResult::fail(self::NOT_EXECUTABLE, 422,
+                        'في هذا الطلب سرٌّ شُفِّر بمفتاح تطبيقٍ ليس على هذا الخادم. اذكر المفتاح السابق في APP_PREVIOUS_KEYS ثم اعتمده، '
+                        . 'أو ارفضه ليُقدَّم من جديد. لم يُنفَّذ شيء.');
+                }
                 $did = app(ModuleController::class)->applyApprovedPayload($def, (string) $ap->mod, $m, $payload);
             }
 
@@ -221,7 +227,7 @@ class ApprovalService
             // أخرى أرسلها العميلُ على قرارِ الحالة خفيةً عن المعتمِد (يعتمد ما يراه لا
             // ما دُسّ معه). null = الحمولةُ الكاملة (تعديلٌ محميّ عبر PUT/PATCH).
             if ($onlyKeys !== null) $keys = array_values(array_intersect($keys, $onlyKeys));
-            $payload = collect($r->only($keys))->filter(fn ($v) => $v !== null)->all();
+            $payload = HeldSecrets::seal($module, collect($r->only($keys))->filter(fn ($v) => $v !== null)->all());
         }
 
         $name = \Illuminate\Support\Str::limit((string) ($m->{hub_display_col($module)} ?? $m->id), 60);

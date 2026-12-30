@@ -6,13 +6,17 @@
         $tc = '\\App\\Models\\' . $tdef['model'];
         $target = class_exists($tc) ? $tc::withTrashed()->find($row->record_id) : null;
         if ($target && $row->op === 'e') {
+            $held = \App\Support\Platform\Approvals\HeldSecrets::open((string) $row->mod, (array) $row->payload);
             foreach ($tdef['fields'] as $f) {
                 if (! array_key_exists($f['key'], (array) $row->payload)) continue;
                 $new = $row->payload[$f['key']];
                 $cur = $target->{$f['col']} ?? null;
                 if (is_array($cur)) $cur = implode('، ', $cur);
                 if (is_array($new)) $new = implode('، ', $new);
-                if (($f['type'] ?? '') === 'sec') { $cur = $cur ? '••••' : '—'; $new = '••••'; }
+                if (($f['type'] ?? '') === 'sec') {
+                    if ($held !== null && (string) $cur === (string) $held[$f['key']]) continue;
+                    [$cur, $new] = [$cur ? '••••' : '—', 'قيمة جديدة'];
+                }
                 if ((string) $cur === (string) $new) continue;
                 $diff[] = ['label' => $f['label'], 'cur' => $cur, 'new' => $new];
             }
