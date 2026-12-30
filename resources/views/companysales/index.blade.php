@@ -42,7 +42,7 @@
         @case('down'){{ $def->label }} نقصت @break
         @default{{ $def->label }} لم تتغيّر @endswitch</h3>
     <p class="sl-fig"><bdi dir="ltr">{{ $money($a['delta'], true) }}</bdi> <small>{{ $cur }}</small>
-        @if ($a['pct'] !== null)<span><i aria-hidden="true">{{ $a['direction'] === 'down' ? '▼' : ($a['direction'] === 'up' ? '▲' : '=') }}</i> <bdi dir="ltr">{{ $money($a['pct'], true) }}%</bdi></span>
+        @if ($a['pct'] !== null)@include('partials.change', ['dir' => $a['direction'], 'pct' => $money($a['pct'], true)])
         @else<span class="nil">بلا نسبة: {{ $a['pct_reason']['text'] }}</span>@endif</p>
 @else
     <h3 id="sl-h1">{{ $def->label }}: {{ $a['current'] === null ? 'غير متاحة' : 'لا مقارنة' }}</h3>

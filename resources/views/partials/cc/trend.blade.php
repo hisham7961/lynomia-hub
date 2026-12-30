@@ -6,9 +6,12 @@
     @include('partials.empty', ['text' => $empty ?? 'سيبدأ القياس من الآن', 'icon' => '📈'])
 @else
     {{-- نقاطٌ يومية: الساعةُ فيها 00:00 كلُّها، فلا تُكتب --}}
-    @php $ccDaily = collect($ccSpark)->every(fn ($p) => $p['at'] instanceof \Carbon\CarbonInterface && $p['at']->format('Hi') === '0000'); @endphp
+    @php
+        $ccDaily = collect($ccSpark)->every(fn ($p) => $p['at'] instanceof \Carbon\CarbonInterface && $p['at']->format('Hi') === '0000');
+        $ccPoints = \App\Support\Reports\Charts\Gaps::fill($ccSpark);
+    @endphp
     @include('lds.chart', ['type' => 'area', 'height' => 150, 'unit' => $unit ?? '',
         'title' => 'اتجاه ' . count($ccSpark) . ' نقطة قياس' . (! empty($unit) ? ' بوحدة ' . $unit : ''),
-        'labels' => array_map(fn ($p) => $p['at'] instanceof \Carbon\CarbonInterface ? $p['at']->format($ccDaily ? 'm-d' : 'm-d H:i') : (string) $p['at'], $ccSpark),
-        'series' => [['name' => $label ?? 'القيمة', 'data' => array_column($ccSpark, 'value')]]])
+        'labels' => array_map(fn ($p) => $p['at'] instanceof \Carbon\CarbonInterface ? $p['at']->format($ccDaily ? 'm-d' : 'm-d H:i') : (string) $p['at'], $ccPoints),
+        'series' => [['name' => $label ?? 'القيمة', 'data' => array_column($ccPoints, 'value')]]])
 @endif

@@ -77,6 +77,10 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Blade::directive('cspNonce',
             fn () => '<?php echo \'nonce="\' . e(\App\Support\Security\ContentSecurity::nonce()) . \'"\'; ?>');
 
+        // `@money($مبلغ, $عملة, $لماذا؟)` ⇐ الرقمُ بمنازل عملته معزولَ الاتجاه، والمجهولُ بسببه لا صفراً (`Money\Figure`)
+        \Illuminate\Support\Facades\Blade::directive('money',
+            fn (string $e) => "<?php echo \\App\\Support\\Money\\Figure::amount({$e})->toHtml(); ?>");
+
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
