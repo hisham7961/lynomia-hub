@@ -38,7 +38,7 @@ final class Staff
     {
         if (! Door::open($u)) return collect();
 
-        return AiDeployment::query()->with(['version.responsible', 'responsible', 'company'])->orderBy('created_at')->orderBy('id')->get()
+        return AiDeployment::query()->with(['version.responsible', 'responsible', 'company'])->oldest('created_at')->oldest('id')->get()
             ->filter(fn (AiDeployment $d) => Door::sees($u, $d))->sortBy(fn (AiDeployment $d) => $d->state === 'retired' ? 1 : 0)->values();
     }
 
@@ -54,14 +54,14 @@ final class Staff
     {
         $on = CompanyFeatures::onlyEnabled(Judge::FEATURE, hub_company_ids($u));
 
-        return \App\Models\Company::query()->whereIn('id', $on)->orderBy('name_ar')->orderBy('id')->get()->filter(fn ($c) => Door::manages($u, (string) $c->id))
+        return \App\Models\Company::query()->tap(fn ($q) => $q->whereIn('id', $on))->oldest('name_ar')->oldest('id')->get()->filter(fn ($c) => Door::manages($u, (string) $c->id))
             ->mapWithKeys(fn ($c) => [(string) $c->id => (string) ($c->name_ar ?: $c->name_en)])->all();
     }
 
     /** من يصلح مسؤولاً في هذه الشركة @return array<string, string> */
     public static function people(string $companyId): array
     {
-        return User::query()->where('status', User::STATUS_ACTIVE)->with('role')->orderBy('name')->orderBy('id')->get()
+        return User::query()->where('status', User::STATUS_ACTIVE)->with('role')->oldest('name')->oldest('id')->get()
             ->filter(fn (User $p) => Acting::unfit($p, $companyId) === null)->mapWithKeys(fn (User $p) => [(string) $p->id => (string) $p->name])->all();
     }
 
@@ -135,8 +135,8 @@ final class Staff
     /** @param array<string, mixed> $t */
     private static function write(User $u, AiDeployment $d, array $t): void
     {
-        AiDeployment::query()->whereKey($d->id)->lockForUpdate()->first(['id']);
-        $open = AiDeploymentVersion::query()->where('deployment_id', $d->id)->where('state', 'draft')->orderByDesc('number')->first();
+        AiDeployment::query()->whereKey($d->id)->tap(fn ($q) => $q->lockForUpdate())->first(['id']);
+        $open = AiDeploymentVersion::query()->where('deployment_id', $d->id)->where('state', 'draft')->latest('number')->first();
         // من حرّر المسودةَ صار كاتبَها: لا يعتمد أحدٌ ما كتبه بتحريرِ ما كتبه غيرُه
         $v = $open ?? new AiDeploymentVersion(['deployment_id' => $d->id, 'state' => 'draft', 'number' => 1 + (int) AiDeploymentVersion::query()->where('deployment_id', $d->id)->max('number')]);
         $v->fill($t + ['created_by' => $u->id])->save();
@@ -170,8 +170,8 @@ final class Staff
     public static function approve(User $u, AiDeployment $d, AiDeploymentVersion $v): array
     {
         return DB::transaction(function () use ($u, $d, $v) {
-            $d = AiDeployment::query()->whereKey($d->id)->lockForUpdate()->firstOrFail();
-            $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->lockForUpdate()->firstOrFail();
+            $d = AiDeployment::query()->whereKey($d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
+            $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (($no = self::cannotDecide($u, $d, $v)) !== null) return ['ok' => false, 'why' => $no];
             // ما صلح يوم كُتب قد لا يصلح اليوم
             if (($no = self::badPerson(User::query()->find($v->responsible_user_id), $d->company_id, (array) $v->skills)) !== null) return ['ok' => false, 'why' => $no];
@@ -192,7 +192,7 @@ final class Staff
         if ($why === '') return ['ok' => false, 'why' => 'اكتب سبب الرفض'];
 
         return DB::transaction(function () use ($u, $d, $v, $why) {
-            $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->lockForUpdate()->firstOrFail();
+            $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (($no = self::cannotDecide($u, $d, $v)) !== null) return ['ok' => false, 'why' => $no];
             $v->forceFill(['state' => 'rejected', 'decided_by' => $u->id, 'decided_at' => now(), 'decision_note' => $why])->save();
             hub_audit(self::AUDIT_REJECT, self::MODULE, $d->id, $d->name, ['reason' => $why, 'after' => ['version' => $v->number]]);
@@ -208,11 +208,11 @@ final class Staff
         $why = mb_substr(trim(Redactor::text($why)), 0, 300);
         if ($why === '') return ['ok' => false, 'why' => 'اكتب السبب'];
 
-        return DB::transaction(function () use ($u, $d, $why) {
-            $d = AiDeployment::query()->whereKey($d->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($d, $why) {
+            $d = AiDeployment::query()->whereKey($d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if ($d->state === 'retired') return ['ok' => false, 'why' => 'انتهى عمله من قبل'];
             $d->forceFill(['state' => 'retired'])->save();
-            foreach (AiRun::query()->where('deployment_id', $d->id)->whereIn('state', ['queued', 'running', 'held', 'blocked'])->orderBy('id')->lockForUpdate()->get() as $r) Orders::close($r, 'انتهى عمل الموظف الرقمي');
+            foreach (AiRun::query()->where('deployment_id', $d->id)->tap(fn ($q) => $q->whereIn('state', ['queued', 'running', 'held', 'blocked']))->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->get() as $r) Orders::close($r, 'انتهى عمل الموظف الرقمي');
             hub_audit(self::AUDIT_RETIRE, self::MODULE, $d->id, $d->name, ['reason' => $why]);
 
             return ['ok' => true];

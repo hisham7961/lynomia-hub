@@ -40,9 +40,10 @@ final class FollowUp implements ActionProposal
         return 'تُفتح مهمة: ' . $d['title'] . ($d['why'] === '' ? '' : ' — ' . $d['why']);
     }
 
-    public function url(AiProposal $p): string
+    /** لا صفحةَ تُعدَّل فيها قبل الاعتماد: تُعتمد أو تُرفض، والمسودةُ تحتها في صفحة المهمّة نفسِها */
+    public function url(AiProposal $p): ?string
     {
-        return route('m.show', ['tasks', $p->record_id]);
+        return null;
     }
 
     public function stale(AiProposal $p): ?string

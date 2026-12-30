@@ -56,13 +56,22 @@ final class Orders
         });
     }
 
+    /** من يأخذ هذه المهمّةَ الآن بيد هذا القارئ @return array<string, string> */
+    public static function whoCanTake(User $u, Task $t): array
+    {
+        if (filled($t->assignee_id) || filled($t->assignee_deployment_id) || $t->private || blank($t->company_id) || hub_is_closed($t->status)) return [];
+
+        return AiDeployment::query()->where('company_id', $t->company_id)->where('state', 'active')->oldest('created_at')->oldest('id')->get()
+            ->filter(fn (AiDeployment $d) => self::cannotGive($u, $d, false) === null)->mapWithKeys(fn (AiDeployment $d) => [$d->id => $d->name . '، ' . Roles::title($d->role_key)])->all();
+    }
+
     /** مهمّةٌ قائمةٌ على اللوحة بلا مسؤول @return array{ok:bool, why?:string} */
     public static function hand(User $u, AiDeployment $d, string $taskId): array
     {
         if (($no = self::cannotGive($u, $d, false)) !== null) return ['ok' => false, 'why' => $no];
 
         return DB::transaction(function () use ($u, $d, $taskId) {
-            $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->lockForUpdate()->first();
+            $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->tap(fn ($q) => $q->lockForUpdate())->first();
             $no = match (true) {
                 $t === null => 'هذه المهمة خارج ما تراه',
                 (string) $t->company_id !== $d->company_id => 'المهمة ليست لشركة هذا الموظف الرقمي',
@@ -92,12 +101,12 @@ final class Orders
     public static function take(User $u, string $taskId): array
     {
         return DB::transaction(function () use ($u, $taskId) {
-            $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->lockForUpdate()->first();
+            $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->tap(fn ($q) => $q->lockForUpdate())->first();
             $d = $t?->assignee_deployment_id === null ? null : AiDeployment::query()->find($t->assignee_deployment_id);
             if ($t === null || $d === null) return ['ok' => false, 'why' => 'المهمة ليست بيد موظف رقمي'];
             if (! TwoPeople::isPerson($u) || ! hub_can($u, 'tasks', 'e') || hub_needs_approval($u, 'tasks', 'e')) return ['ok' => false, 'why' => 'لا تملك تعديل المهام مباشرة'];
             $t->forceFill(['assignee_deployment_id' => null])->save();
-            foreach (AiRun::query()->where('task_id', $t->id)->whereIn('state', AiRun::OPEN)->orderBy('id')->lockForUpdate()->get() as $r) self::close($r, 'سُحبت المهمة منه');
+            foreach (AiRun::query()->where('task_id', $t->id)->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN))->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->get() as $r) self::close($r, 'سُحبت المهمة منه');
             hub_audit(self::AUDIT_TAKE, 'tasks', $taskId, $t->title, ['before' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
 
             return ['ok' => true];
@@ -160,10 +169,10 @@ final class Orders
     private static function decide(User $u, AiRun $r, \Closure $do): array
     {
         return DB::transaction(function () use ($u, $r, $do) {
-            $r = AiRun::query()->whereKey($r->id)->lockForUpdate()->firstOrFail();
+            $r = AiRun::query()->whereKey($r->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if ($r->state !== 'review') return ['ok' => false, 'why' => 'حُسمت هذه المسودة من قبل'];
             if (($no = Drafts::cannotDecide($u, $r)) !== null) return ['ok' => false, 'why' => $no];
-            $t = Task::query()->whereKey($r->task_id)->lockForUpdate()->firstOrFail();
+            $t = Task::query()->whereKey($r->task_id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (hub_is_closed($t->status) || (string) $t->assignee_deployment_id !== $r->deployment_id) return ['ok' => false, 'why' => 'أُغلقت المهمة أو لم تعد مسندة إليه'];
             $do($r, $t);
 

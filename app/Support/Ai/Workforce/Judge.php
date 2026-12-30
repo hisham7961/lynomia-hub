@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Workforce;
 
 use App\Models\AiDeployment;
+use App\Models\AiDeploymentVersion;
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Platform\CompanyFeatures;
@@ -27,7 +28,7 @@ final class Judge
         if (! CompanyFeatures::on(self::FEATURE, $company)) return Verdict::no('off', 'قدرة «الموظفون الرقميون» مطفأة لهذه الشركة');
         if (($h = HoldBook::over($d)) !== null) return Verdict::no('held', 'موقوف (' . HoldBook::SCOPES[$h->scope] . '): ' . $h->why);
 
-        $v = $d->version_id === null ? null : $d->version()->first();
+        $v = $d->version_id === null ? null : AiDeploymentVersion::query()->find($d->version_id);
         if ($d->state !== 'active' || $v === null || $v->state !== 'approved') return Verdict::no('not_employed', 'لا نسخة شروط معتمدة سارية');
         if (! hash_equals((string) $v->digest, $v->seal())) return Verdict::no('not_employed', 'شروط النسخة تغيّرت بعد اعتمادها — اعتمد نسخة جديدة');
 

@@ -36,9 +36,13 @@ class AiDeployment extends Model
         return $this->belongsTo(AiDeploymentVersion::class, 'version_id');
     }
 
+    /** الأحدثُ أوّلاً @return HasMany<AiDeploymentVersion, $this> */
     public function versions(): HasMany
     {
-        return $this->hasMany(AiDeploymentVersion::class, 'deployment_id')->orderByDesc('number');
+        $of = $this->hasMany(AiDeploymentVersion::class, 'deployment_id');
+        $of->orderByDesc('number');
+
+        return $of;
     }
 
     public function responsible(): BelongsTo

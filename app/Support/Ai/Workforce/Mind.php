@@ -38,7 +38,7 @@ final class Mind
 
     public static function profile(): ?AiProfile
     {
-        $p = AiProfile::query()->where('key', AskPolicy::profileKey())->where('enabled', true)->orderBy('id')->first();
+        $p = AiProfile::query()->where('key', AskPolicy::profileKey())->where('enabled', true)->oldest('id')->first();
 
         return $p !== null && AiProfiles::chain($p, AiPurposes::WORKFORCE)->isNotEmpty() ? $p : null;
     }

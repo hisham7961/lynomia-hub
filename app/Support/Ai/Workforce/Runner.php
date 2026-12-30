@@ -14,7 +14,6 @@ use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Platform\BusinessDate;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -61,7 +60,7 @@ final class Runner
     }
 
     /** أطولُ من أطول نداءٍ ممكنٍ في خطوةٍ واحدة */
-    private static function until(): Carbon
+    private static function until(): \Carbon\CarbonInterface
     {
         $t = AiGateway::timeouts();
 
@@ -74,11 +73,11 @@ final class Runner
     public static function claim(): ?array
     {
         $ready = AiRun::query()->where('state', 'queued')->where(fn ($q) => $q->whereNull('not_before')->orWhere('not_before', '<=', now()))
-            ->orderBy('created_at')->orderBy('id')->limit(50)->get(['id', 'deployment_id']);
+            ->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(50))->get(['id', 'deployment_id']);
         foreach ($ready as $r) {
             $lease = (string) Str::uuid();
             $won = DB::transaction(function () use ($r, $lease): bool {
-                AiDeployment::query()->whereKey($r->deployment_id)->lockForUpdate()->first(['id']);
+                AiDeployment::query()->whereKey($r->deployment_id)->tap(fn ($q) => $q->lockForUpdate())->first(['id']);
                 if (AiRun::query()->where('deployment_id', $r->deployment_id)->where('state', 'running')->exists()) return false;
 
                 return AiRun::query()->whereKey($r->id)->where('state', 'queued')->update(['state' => 'running', 'why' => null, 'lease' => $lease, 'lease_until' => self::until(), 'updated_at' => now()]) === 1;
@@ -105,7 +104,7 @@ final class Runner
     public static function resumeHeld(): int
     {
         $n = 0;
-        foreach (AiRun::query()->where('state', 'held')->orderBy('created_at')->orderBy('id')->limit(200)->get(['id', 'deployment_id']) as $r) {
+        foreach (AiRun::query()->where('state', 'held')->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(200))->get(['id', 'deployment_id']) as $r) {
             if (Judge::of((string) $r->deployment_id, Acts::DRAFT)->pauses()) continue;
             $n += AiRun::query()->whereKey($r->id)->where('state', 'held')->update(['state' => 'queued', 'why' => null, 'updated_at' => now()]);
         }
@@ -119,14 +118,14 @@ final class Runner
     {
         if (BusinessDate::now()->hour < self::OWN_ROUND_HOUR) return 0;
         $n = 0;
-        foreach (AiDeployment::query()->where('state', 'active')->orderBy('id')->with('version')->get() as $d) {
+        foreach (AiDeployment::query()->where('state', 'active')->oldest('id')->with('version')->get() as $d) {
             $cadence = $d->version?->cadence;
             $role = Roles::get($d->role_key);
             if ($cadence === null || $role === null || ! Judge::of($d->id, Acts::OWN_ROUND)->ok()) continue;
             $day = $cadence === 'weekly' ? BusinessDate::now()->startOfWeek(\Carbon\CarbonInterface::SUNDAY)->toDateString() : BusinessDate::today();
             $key = $cadence . ':' . $day;
             // دورةٌ سابقةٌ ما زالت مفتوحة: لا تتراكم مسوداتٌ لم يقرأها أحد
-            if (AiRun::query()->where('deployment_id', $d->id)->where(fn ($q) => $q->where('period_key', $key)->orWhere(fn ($w) => $w->where('came_from', 'self')->whereIn('state', AiRun::OPEN)))->exists()) continue;
+            if (AiRun::query()->where('deployment_id', $d->id)->where(fn ($q) => $q->where('period_key', $key)->orWhere(fn ($w) => $w->where('came_from', 'self')->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN))))->exists()) continue;
             try {
                 DB::transaction(function () use ($d, $role, $key, $day) {
                     $t = new Task(['title' => $role['round'] . ' — ' . $day, 'status' => 'جديدة', 'priority' => 'متوسطة', 'company_id' => $d->company_id,
@@ -188,7 +187,7 @@ final class Runner
 
     private static function mine(string $runId, string $lease): ?AiRun
     {
-        $r = AiRun::query()->whereKey($runId)->lockForUpdate()->first();
+        $r = AiRun::query()->whereKey($runId)->tap(fn ($q) => $q->lockForUpdate())->first();
 
         return $r !== null && $r->state === 'running' && $r->lease === $lease ? $r : null;
     }

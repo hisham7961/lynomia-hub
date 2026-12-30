@@ -20,7 +20,7 @@ final class Money
     private static function events(string $deploymentId): Builder
     {
         return AiUsageEvent::query()->where('feature', \App\Support\Ai\Routing\AiPurposes::WORKFORCE)
-            ->whereIn('correlation', fn ($q) => $q->select('id')->from('ai_runs')->where('deployment_id', $deploymentId));
+            ->tap(fn ($q) => $q->whereIn('correlation', fn ($q) => $q->select('id')->from('ai_runs')->where('deployment_id', $deploymentId)));
     }
 
     private static function monthStart(): \Illuminate\Support\Carbon

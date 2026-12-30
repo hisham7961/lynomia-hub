@@ -44,7 +44,7 @@ class AiRun extends Model
     /** ما زال للجولة شأن: لا جولةَ ثانيةً على المهمّة معها */
     public const OPEN = ['queued', 'running', 'held', 'blocked', 'review'];
 
-    public const STATES = ['queued' => 'ينتظر دوره', 'running' => 'يعمل الآن', 'held' => 'موقوف', 'blocked' => 'تعذّر ويحتاج إنساناً', 'review' => 'مسودة تنتظر قرارك',
+    public const STATES = ['queued' => 'ينتظر دوره', 'running' => 'يعمل الآن', 'held' => 'موقوف', 'blocked' => 'تعذّر ويحتاج إنساناً', 'review' => 'مسودة تنتظر قرار إنسان',
         'accepted' => 'قُبلت', 'returned' => 'أُعيدت', 'stopped' => 'أُنهيت'];
 
     protected $table = 'ai_runs';
@@ -66,8 +66,12 @@ class AiRun extends Model
         return $this->belongsTo(Task::class, 'task_id');
     }
 
+    /** بترتيب وقوعها @return HasMany<AiRunStep, $this> */
     public function steps(): HasMany
     {
-        return $this->hasMany(AiRunStep::class, 'run_id')->orderBy('position');
+        $of = $this->hasMany(AiRunStep::class, 'run_id');
+        $of->orderBy('position');
+
+        return $of;
     }
 }

@@ -165,3 +165,17 @@ use Illuminate\Support\Facades\Route;
     Route::delete('admin/ai/budgets/{budget}', [\App\Http\Controllers\Web\AiGovernanceController::class, 'destroyBudget'])
         ->name('ai.budgets.destroy')->middleware('throttle:20,1');
 
+    /* ── الموظفون الرقميون (Premier E-001…E-006) — البابُ والقرارُ في `App\Support\Ai\Workforce` ── */
+    Route::get('ai/workforce', [\App\Http\Controllers\Web\AiWorkforceController::class, 'index'])->name('ai.workforce');
+    Route::post('ai/workforce', [\App\Http\Controllers\Web\AiWorkforceController::class, 'store'])->name('ai.workforce.store')->middleware('throttle:20,1');
+    Route::post('ai/workforce/holds', [\App\Http\Controllers\Web\AiWorkforceController::class, 'hold'])->name('ai.workforce.hold')->middleware('throttle:30,1');
+    Route::post('ai/workforce/holds/{hold}/lift', [\App\Http\Controllers\Web\AiWorkforceController::class, 'lift'])->name('ai.workforce.lift')->middleware('throttle:30,1');
+    Route::post('ai/workforce/runs/{run}/accept', [\App\Http\Controllers\Web\AiWorkforceController::class, 'accept'])->name('ai.workforce.accept')->middleware('throttle:30,1');
+    Route::post('ai/workforce/runs/{run}/return', [\App\Http\Controllers\Web\AiWorkforceController::class, 'giveBack'])->name('ai.workforce.return')->middleware('throttle:30,1');
+    Route::post('ai/workforce/runs/{run}/again', [\App\Http\Controllers\Web\AiWorkforceController::class, 'again'])->name('ai.workforce.again')->middleware('throttle:20,1');
+    Route::post('ai/workforce/tasks/{task}/take', [\App\Http\Controllers\Web\AiWorkforceController::class, 'take'])->name('ai.workforce.take')->middleware('throttle:30,1');
+    Route::get('ai/workforce/{deployment}', [\App\Http\Controllers\Web\AiWorkforceController::class, 'show'])->name('ai.workforce.show');
+    Route::post('ai/workforce/{deployment}/terms', [\App\Http\Controllers\Web\AiWorkforceController::class, 'terms'])->name('ai.workforce.terms')->middleware('throttle:20,1');
+    Route::post('ai/workforce/{deployment}/terms/{version}', [\App\Http\Controllers\Web\AiWorkforceController::class, 'decide'])->name('ai.workforce.decide')->middleware('throttle:20,1');
+    Route::post('ai/workforce/{deployment}/tasks', [\App\Http\Controllers\Web\AiWorkforceController::class, 'give'])->name('ai.workforce.give')->middleware('throttle:20,1');
+    Route::post('ai/workforce/{deployment}/retire', [\App\Http\Controllers\Web\AiWorkforceController::class, 'retire'])->name('ai.workforce.retire')->middleware('throttle:20,1');

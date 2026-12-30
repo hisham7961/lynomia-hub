@@ -3,3 +3,4 @@
 @if ($tkO)
     <p class="sub">فُتحت من: <a href="{{ hub_safe_url($tkO['url']) }}">{{ $tkO['label'] }}</a></p>
 @endif
+@include('ai.workforce._task')

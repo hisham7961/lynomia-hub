@@ -26,10 +26,10 @@ final class HoldBook
     {
         $rank = array_flip(['everything', 'company', 'deployment']);
 
-        return AiHold::query()->whereNull('lifted_at')->where(fn ($q) => $q->where('scope', 'everything')
+        return AiHold::query()->where('lifted_at', null)->where(fn ($q) => $q->where('scope', 'everything')
             ->orWhere(fn ($w) => $w->where('scope', 'company')->where('company_id', $d->company_id))
             ->orWhere(fn ($w) => $w->where('scope', 'deployment')->where('deployment_id', $d->id)))
-            ->orderBy('placed_at')->orderBy('id')->get()->sortBy(fn (AiHold $h) => $rank[$h->scope])->first();
+            ->oldest('placed_at')->oldest('id')->get()->sortBy(fn (AiHold $h) => $rank[$h->scope])->first();
     }
 
     public static function mayPlace(User $u, string $scope, ?string $companyId = null, ?AiDeployment $d = null): bool
@@ -60,7 +60,7 @@ final class HoldBook
         $why = mb_substr(trim(Redactor::text($why)), 0, 300);
         if ($why === '') return ['ok' => false, 'why' => 'اكتب سبب الإيقاف'];
         $company = $scope === 'everything' ? null : ($d !== null ? (string) $d->company_id : $companyId);
-        $same = AiHold::query()->whereNull('lifted_at')->where('scope', $scope)->where('company_id', $company)->where('deployment_id', $d?->id)->orderBy('id')->first();
+        $same = AiHold::query()->where('lifted_at', null)->where('scope', $scope)->where('company_id', $company)->where('deployment_id', $d?->id)->oldest('id')->first();
         if ($same) return ['ok' => true, 'hold' => $same];
 
         $h = AiHold::create(['scope' => $scope, 'company_id' => $company, 'deployment_id' => $scope === 'deployment' ? $d?->id : null, 'why' => $why, 'placed_by' => $u->id, 'placed_at' => now()]);
@@ -85,7 +85,7 @@ final class HoldBook
     /** القائمُ ممّا يعني هذا القارئ @param list<string> $companies @return Collection<int, AiHold> */
     public static function standing(array $companies): Collection
     {
-        return AiHold::query()->whereNull('lifted_at')->where(fn ($q) => $q->where('scope', 'everything')->orWhereIn('company_id', $companies))
-            ->orderByDesc('placed_at')->orderByDesc('id')->get();
+        return AiHold::query()->where('lifted_at', null)->where(fn ($q) => $q->where('scope', 'everything')->orWhereIn('company_id', $companies))
+            ->latest('placed_at')->latest('id')->get();
     }
 }
