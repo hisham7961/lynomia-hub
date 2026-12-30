@@ -15,7 +15,7 @@
 @if ($s['state'] !== 'ok')<p class="sl-note bad">{{ $s['reason'] }}.</p>
 @else
 <section class="sl-change dfr-doc" aria-labelledby="dfr-h1">
-    <header><h3 id="dfr-h1">المجموع <bdi dir="ltr">{{ $money($s['total']) }}</bdi> <small class="dfr-when">{{ $cur }}، منها متأخّرٌ <bdi dir="ltr">{{ $money($s['overdue']) }}</bdi></small></h3>
+    <header><h3 id="dfr-h1">المجموع <bdi dir="ltr">{{ $money($s['total']) }}</bdi> <small class="dfr-when">{{ $cur }}، والمتأخّرُ <bdi dir="ltr">{{ $money($s['overdue']) }}</bdi>@if ($s['unapplied'] !== null && ! \Brick\Math\BigDecimal::of($s['unapplied'])->isZero()) قبل خصم ما لم يُطابَق <bdi dir="ltr">{{ $money($s['unapplied']) }}</bdi>@endif</small></h3>
         @if ($export)<a class="btn ghost sm" href="{{ route('companybooks.export', ['what' => $side, 'day' => $day] + $keep) }}">تنزيل CSV</a>@endif</header>
     <nav class="dfr-cut" aria-label="بحسب التأخّر"><a href="{{ $q() }}" @if (! $bucket) aria-current="true" @endif><span>الكلّ</span><bdi dir="ltr">{{ $money($s['total']) }}</bdi></a>
         @foreach ($s['buckets'] as $x)<a href="{{ $q(['bucket' => $x['key']]) }}" @if ($bucket === $x['key']) aria-current="true" @endif><span>{{ $x['label'] }}</span><bdi dir="ltr">{{ $money($x['amount']) }}</bdi></a>@endforeach</nav>
@@ -29,7 +29,7 @@
 <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">الأطراف، الأكبر رصيداً أوّلاً</caption>
     <thead><tr><th scope="col">الطرف</th><th scope="col">الرصيد</th><th scope="col">أقدم استحقاق</th>@foreach (\App\Support\Metrics\Books\Aging::BUCKETS as [$n])<th scope="col">{{ $n }}</th>@endforeach</tr></thead>
     <tbody>@foreach ($rows as $x)<tr><th scope="row"><a href="{{ $q(['party' => $x['key']]) }}">{{ $x['name'] }}</a></th><td class="mono"><b><bdi dir="ltr">{{ $money($x['total']) }}</bdi></b></td>
-        <td>@if ($x['oldest_due']){{ $x['oldest_due'] }}@if ($x['days_late'])<br><small>منذ {{ \App\Support\Metrics\DateRange::daysInWords($x['days_late']) }}</small>@endif @else — @endif</td>
+        <td>{{ $x['oldest_due'] ?? '—' }}<br><small>{{ $x['standing'] }}</small></td>
         @foreach ($x['buckets'] as $v)<td class="mono"><bdi dir="ltr">{{ \Brick\Math\BigDecimal::of($v)->isZero() ? '—' : $money($v) }}</bdi></td>@endforeach</tr>@endforeach</tbody></table></div>
 @include('partials.pagination', ['paginator' => $rows])
 @else

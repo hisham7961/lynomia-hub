@@ -3,6 +3,7 @@
 namespace App\Support\Metrics\Books;
 
 use App\Models\Mirror\OdooCompany;
+use App\Support\Metrics\DateRange;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -27,7 +28,8 @@ final class Aging
     public const PER_PAGE = 50;
 
     /**
-     * المجموعُ وشرائحُه. و`overdue` ما تأخّر صافياً، و`unapplied` ما لم يُطابَق من دفعاتٍ وإشعارات (سالبٌ، وداخلٌ في شرائحه).
+     * المجموعُ وشرائحُه. و`overdue` ما تأخّر من الموجب وحدَه: دفعةُ طرفٍ لم تُطابَق لا تُنقص تأخّرَ غيره. و`unapplied` ما لم
+     * يُطابَق من دفعاتٍ وإشعارات (سالبٌ، وداخلٌ في الشرائح والمجموع).
      *
      * @return array<string, mixed>
      */
@@ -39,10 +41,11 @@ final class Aging
 
         $n = array_fill_keys(array_keys(self::BUCKETS), 0);
         $sum = array_fill_keys(array_keys(self::BUCKETS), BigDecimal::zero());
-        $unapplied = $account = BigDecimal::zero();
+        $unapplied = $overdue = $account = BigDecimal::zero();
         $grid = self::grid($b, $side, $w->day());
         foreach ($grid as $p) {
             $unapplied = $unapplied->plus($p['unapplied']);
+            $overdue = $overdue->plus($p['late']);
             foreach ($p['buckets'] as $k => [$rest, $count]) {
                 $n[$k] += $count;
                 $sum[$k] = $sum[$k]->plus($rest);
@@ -59,8 +62,36 @@ final class Aging
         $undated = self::undated($b);
         if ($undated > 0) $gaps[] = ['code' => 'undated_reconciles', 'amount' => null, 'open' => null, 'text' => "تسوياتٌ بلا تاريخٍ لم تُحسب، عددُها {$undated}."];
 
-        return ['total' => $b->text($total), 'overdue' => $b->text($total->minus($sum['current'])), 'unapplied' => $b->text($unapplied), 'documents' => array_sum($n), 'parties' => count($grid), 'gaps' => $gaps,
+        return ['total' => $b->text($total), 'overdue' => $b->text($overdue), 'unapplied' => $b->text($unapplied), 'documents' => array_sum($n), 'parties' => count($grid), 'gaps' => $gaps,
             'buckets' => array_map(fn (string $k) => ['key' => $k, 'label' => self::BUCKETS[$k][0], 'amount' => $b->text($sum[$k]), 'documents' => $n[$k]], array_keys(self::BUCKETS))] + $out;
+    }
+
+    /**
+     * ما على الأطراف (أو لهم) بعد المقاصّة داخل كلِّ طرفٍ وحدَه، وما تأخّر منه أكثرَ من ٦٠ يوماً. رصيدُ طرفٍ لا يُسقط دَينَ
+     * غيره، ودفعاتُه غيرُ المطابَقة تُحسب من أقدم ما عليه.
+     *
+     * @return array{owed: BigDecimal, late60: BigDecimal}
+     */
+    public static function owed(Books $b, string $side, string $day): array
+    {
+        $owed = $late = BigDecimal::zero();
+        foreach (self::grid($b, $side, $day) as $p) {
+            if ($p['total']->isPositive()) $owed = $owed->plus($p['total']);
+            $rest = $p['late60']->plus($p['unapplied']);
+            if ($rest->isPositive()) $late = $late->plus($rest);
+        }
+
+        return ['owed' => $owed, 'late60' => $late];
+    }
+
+    /** حالُ الطرف بكلمة: من له رصيدٌ لا يُقال عنه «لم يستحقّ بعد» */
+    private static function standing(string $side, BigDecimal $total, int $late): string
+    {
+        return match (true) {
+            $total->isNegative() => $side === 'receivable' ? 'له رصيدٌ لم يُطابَق' : 'لنا عنده رصيدٌ لم يُطابَق',
+            $late > 0 => 'متأخّرٌ منذ ' . DateRange::daysInWords($late),
+            default => 'لم يستحقّ بعد',
+        };
     }
 
     /**
@@ -79,8 +110,8 @@ final class Aging
         $names = self::partners($b, array_map(fn ($p) => [$p['source'], $p['partner']], $got));
 
         return self::paginate(array_map(fn ($p) => ['key' => $p['key'], 'name' => $names[$p['key']] ?? ($p['partner'] === null ? 'بلا طرف' : "طرفٌ غيرُ مستورد ({$p['partner']})"),
-            'documents' => array_sum(array_column($p['buckets'], 1)), 'total' => $b->text($p['total']), 'oldest_due' => $p['oldest'], 'days_late' => self::late($p['oldest'], $w->day()),
-            'buckets' => array_map(fn ($k) => $b->text($p['buckets'][$k][0]), array_combine(array_keys(self::BUCKETS), array_keys(self::BUCKETS)))], $got), count($grid), $page, $per);
+            'documents' => array_sum(array_column($p['buckets'], 1)), 'total' => $b->text($p['total']), 'oldest_due' => $p['oldest'], 'days_late' => $late = self::late($p['oldest'], $w->day()),
+            'standing' => self::standing($side, $p['total'], $late), 'buckets' => array_map(fn ($k) => $b->text($p['buckets'][$k][0]), array_combine(array_keys(self::BUCKETS), array_keys(self::BUCKETS)))], $got), count($grid), $page, $per);
     }
 
     /**
@@ -157,7 +188,7 @@ final class Aging
     /**
      * كلُّ طرفٍ وشرائحُه — استعلامٌ واحدٌ يُبنى منه المجموعُ والأطرافُ وعددُ السطور.
      *
-     * @return array<string, array{key: string, source: string, partner: ?int, total: BigDecimal, unapplied: BigDecimal, oldest: ?string, buckets: array<string, array{0: BigDecimal, 1: int}>}>
+     * @return array<string, array{key: string, source: string, partner: ?int, total: BigDecimal, unapplied: BigDecimal, late: BigDecimal, late60: BigDecimal, oldest: ?string, buckets: array<string, array{0: BigDecimal, 1: int}>}>
      */
     private static function grid(Books $b, string $side, string $day): array
     {
@@ -165,14 +196,16 @@ final class Aging
             $out = [];
             foreach ($b->ledger->sources as $s) {
                 foreach (self::query($b, $s, $side, $day)->groupBy('r.partner', 'bucket')
-                    ->selectRaw('r.partner as partner, ' . self::bucket($day) . ' as bucket, count(*) as n, sum(r.rest) as rest, sum(case when r.rest < 0 then r.rest end) as minus, min(case when r.rest > 0 then r.due end) as oldest')->get() as $x) {
+                    ->selectRaw('r.partner as partner, ' . self::bucket($day) . ' as bucket, count(*) as n, sum(r.rest) as rest, sum(case when r.rest < 0 then r.rest end) as minus, sum(case when r.rest > 0 then r.rest end) as plus, min(case when r.rest > 0 then r.due end) as oldest')->get() as $x) {
                     $key = $s->id . ':' . (int) $x->partner;
-                    $p = $out[$key] ?? ['key' => $key, 'source' => (string) $s->id, 'partner' => $x->partner === null ? null : (int) $x->partner, 'total' => BigDecimal::zero(), 'unapplied' => BigDecimal::zero(),
+                    $p = $out[$key] ?? ['key' => $key, 'source' => (string) $s->id, 'partner' => $x->partner === null ? null : (int) $x->partner, 'total' => BigDecimal::zero(), 'unapplied' => BigDecimal::zero(), 'late' => BigDecimal::zero(), 'late60' => BigDecimal::zero(),
                         'oldest' => null, 'buckets' => array_fill_keys(array_keys(self::BUCKETS), [BigDecimal::zero(), 0])];
                     $rest = Ledger::decimal($x->rest);
                     $p['total'] = $p['total']->plus($rest);
                     $p['unapplied'] = $p['unapplied']->plus(Ledger::decimal($x->minus));
                     $p['buckets'][$x->bucket] = [$rest, (int) $x->n];
+                    if ($x->bucket !== 'current') $p['late'] = $p['late']->plus(Ledger::decimal($x->plus));
+                    if (in_array($x->bucket, ['d90', 'older'], true)) $p['late60'] = $p['late60']->plus(Ledger::decimal($x->plus));
                     $oldest = self::date($x->oldest);
                     if ($oldest !== null && ($p['oldest'] === null || $oldest < $p['oldest'])) $p['oldest'] = $oldest;
                     $out[$key] = $p;

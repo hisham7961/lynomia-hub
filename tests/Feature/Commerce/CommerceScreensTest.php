@@ -16,7 +16,7 @@ class CommerceScreensTest extends TestCase
 {
     use MirrorFixture;
 
-    private const ALL = ['fin' => ['v' => 1], 'clients' => ['v' => 1], 'stock' => ['v' => 1], 'purchases' => ['v' => 1]];
+    private const ALL = ['fin' => ['v' => 1], 'clients' => ['v' => 1], 'stock' => ['v' => 1], 'purchases' => ['v' => 1], 'suppliers' => ['v' => 1]];
 
     protected function setUp(): void
     {
@@ -58,7 +58,13 @@ class CommerceScreensTest extends TestCase
     public function test_المورّدُ_والعميلُ_لمن_يرى_الأسماء(): void
     {
         $u = $this->reader([$this->co->id], array_diff_key(self::ALL, ['clients' => 1]));
-        $this->actingAs($u)->get(route('companystock.item', ['item' => $this->key(11)]))->assertOk()->assertSee('PO-نموذج')->assertDontSee('مورّدُ الخليج');
+        // اسمُ المورّد يتبع الموردين لا العملاء: يراه هذا الحسابُ، ولا يراه من بلا الوحدة أو حُجب عنه حقلُها أو حقلُ المورّد
+        $item = route('companystock.item', ['item' => $this->key(11)]);
+        $this->actingAs($u)->get($item)->assertOk()->assertSee('PO-نموذج')->assertSee('مورّدُ الخليج');
+        foreach ([[array_diff_key(self::ALL, ['suppliers' => 1]), []], [self::ALL, ['suppliers' => ['name' => 'hide']]], [self::ALL, ['purchases' => ['supplierId' => 'hide']]]] as [$can, $hide]) {
+            $this->actingAs($this->reader([$this->co->id], $can, ['field_rules' => $hide]))->get($item)->assertOk()->assertSee('PO-نموذج')->assertDontSee('مورّدُ الخليج');
+        }
+        $this->actingAs($u);
         $this->get(route('companycustomers.index'))->assertOk()->assertSee('1 توقّفوا عن الشراء بعد انتظام')->assertDontSee('الواحة')->assertSee('أسماءُ العملاء محجوبة');
         $this->get(route('companycustomers.records', ['list' => 'lapsed']))->assertNotFound();
         $this->get(route('companycustomers.records', ['list' => 'champions']))->assertNotFound();

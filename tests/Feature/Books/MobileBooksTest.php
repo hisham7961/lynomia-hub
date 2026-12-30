@@ -28,7 +28,7 @@ class MobileBooksTest extends BooksCase
         $this->story();
         $this->partner(7, 'شركة النور');
         $this->payment('2026-05-15', '300');
-        $h = $this->as($this->reader([$this->co->id], $this->booksMatrix()));
+        $h = $this->as($this->reader([$this->co->id], $this->booksMatrix(cash: true)));
         $h->getJson('/api/mobile/v1/ops/overview')->assertOk()->assertJsonPath('data.access.books', true);
         $d = $h->getJson(self::B . $this->mq())->assertOk()->json('data');
         $this->assertSame(['450.150', '700.250', '400.100', '1850.000', '300.000'], [$d['profit']['figures']['net'], $d['receivable']['total'], $d['payable']['total'], $d['cash']['total'], $d['receipts']['current']]);

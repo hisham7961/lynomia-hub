@@ -6,15 +6,20 @@ use App\Models\Mirror\OdooCompany;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\SourceFreshness;
 use App\Support\Metrics\Unavailable;
+use App\Support\Sources\MirrorFreshness;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * **إلى أيِّ يومٍ نعرف؟** يُسأل مرّةً قبل كلِّ رقمٍ في هذا المجلّد. القياسُ ينتهي عند آخر يومٍ اكتمل استيرادُه لا عند
- * اليوم: عميلٌ صامتٌ منذ توقّف الاستيراد لم يتوقّف عن الشراء. وما لم يكتمل أوّلُ استيراده مجهولٌ لا صفر.
+ * اليوم: عميلٌ صامتٌ منذ توقّف الاستيراد لم يتوقّف عن الشراء. وما لم يكتمل أوّلُ استيراده مجهولٌ لا صفر. وما رُفضت
+ * مطابقتُه بأودو يُعرض بسببه ولا يُحكم به.
  */
 final readonly class Coverage
 {
+    /** ما لا تراه هذه الأرقام، بنصٍّ واحدٍ في كلِّ شاشةٍ وواجهة */
+    public const RETURNS = 'المرتجعُ لا يُطرح: ما رُدّ بعد البيع يبقى محسوباً بكميّته ومبلغه، لأن الأرقامَ من أوامر البيع لا من فواتيرها.';
+
     /** @param list<string> $notes */
     private function __construct(
         public string $state,
@@ -24,21 +29,25 @@ final readonly class Coverage
         public ?CarbonImmutable $through,
         public int $held,
         public array $notes,
+        private bool $matched = true,
     ) {
     }
 
-    /** @param Collection<int, OdooCompany> $sources @param list<string> $groups */
-    public static function of(Collection $sources, array $groups = ['orders'], string $none = Unavailable::NO_SOURCE): self
+    /** @param Collection<int, OdooCompany> $sources @param list<string> $groups @param list<string> $once ما يكفي أن يكتمل أوّلُ استيراده */
+    public static function of(Collection $sources, array $groups = ['orders'], string $none = Unavailable::NO_SOURCE, array $once = []): self
     {
         if ($sources->isEmpty()) return self::unknown($none);
         $tz = (string) config('app.timezone');
         $through = $since = null;
         $held = 0;
-        foreach ($groups as $g) {
+        $unmatched = null;
+        foreach ([...$groups, ...$once] as $g) {
             $f = app(SourceFreshness::class)->for($sources, $g);
             // نموذجٌ لا وجودَ له في المصدر ليس استيراداً متأخّراً ولا صفراً
             if (($f['absent'] ?? []) !== []) return self::unknown(Unavailable::NOT_INSTALLED, 'الناقص: ' . implode('، ', $f['absent']));
-            if (($f['complete_through'] ?? null) === null || ($f['first_completed_at'] ?? null) === null) return self::unknown(Unavailable::NEVER_SYNCED);
+            if (($f['complete_through'] ?? null) === null || ($f['first_completed_at'] ?? null) === null) return self::unknown(Unavailable::NEVER_SYNCED, in_array($g, $once, true) ? 'الناقص: أسماءُ العملاء وفروعُهم، فلا يُعرف أيُّهم فرعٌ لأيِّهم' : null);
+            if (in_array($g, $once, true)) continue;
+            $unmatched ??= $f['unmatched'] ?? null;
             $at = CarbonImmutable::parse($f['complete_through'], 'UTC')->setTimezone($tz);
             $through = $through === null || $at->lessThan($through) ? $at : $through;
             if (($f['since_day'] ?? null) !== null) $since = max($since ?? '', substr((string) $f['since_day'], 0, 10));
@@ -50,7 +59,7 @@ final readonly class Coverage
         $notes = $held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : [];
         if ($asOf < $yesterday) $notes[] = "المستوردُ كاملاً حتى {$asOf}، فالقياسُ حتى ذلك اليوم لا حتى أمس.";
 
-        return new self('ok', null, $asOf, $since, $through, $held, $notes);
+        return new self('ok', null, $asOf, $since, $through, $held, [...$notes, ...MirrorFreshness::unmatchedNote($unmatched)], $unmatched === null);
     }
 
     private static function unknown(string $code, ?string $what = null): self
@@ -63,10 +72,10 @@ final readonly class Coverage
         return $this->state === 'ok';
     }
 
-    /** أيُحكم به اليوم؟ الراصدُ لا يرفع ولا يُغلق على مصدرٍ متوقّف */
+    /** أيُحكم به اليوم؟ الراصدُ لا يرفع ولا يُغلق على مصدرٍ متوقّفٍ أو رُفضت مطابقتُه */
     public function isWhole(): bool
     {
-        return $this->isOk() && $this->asOf === CarbonImmutable::now((string) config('app.timezone'))->subDay()->toDateString();
+        return $this->isOk() && $this->matched && $this->asOf === CarbonImmutable::now((string) config('app.timezone'))->subDay()->toDateString();
     }
 
     /** آخرُ `$days` يوماً مكتملاً، مقصوصةً عند أوّل يومٍ مستورد. null = لا مستندَ قطّ */

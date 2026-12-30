@@ -28,10 +28,12 @@ use Illuminate\Support\Facades\DB;
  * هو رقمُ المبيعات في المدّة ذاتها.
  *
  * العميلُ هو **العميلُ التجاريّ**: فروعُه وجهاتُ اتصاله واحد (`SalesFacts::CUSTOMER`)، داخل حساب أودو الواحد.
+ * ولا يُعدّ عميلٌ قبل أن يكتمل استيرادُ الأطراف: الفرعُ قبلها عميلٌ مستقلّ في العين.
  * والعددُ والمجموعُ لمن يقرأ المبيعات، والأسماءُ لمن يجتاز `MirrorScope::seesCustomers` وحدَه.
  *
  * **المتوقّف** بإيقاعه هو لا بعددِ أيّامٍ واحدٍ للجميع: اشترى في `RHYTHM_MIN` أيّامٍ متفرّقةٍ على الأقلّ، ثم مضى على
- * آخر أمرٍ ثلاثةُ أضعاف فجوته المعتادة، وأسبوعان، وأكثرُ من أطول انقطاعٍ سابقٍ له. ولا يقول أكثرَ من ذلك: أمرٌ
+ * آخر أمرٍ ثلاثةُ أضعاف فجوته المعتادة، وأسبوعان، وأكثرُ من أطول انقطاعٍ سابقٍ له. وصاحبُ اشتراكٍ جارٍ في أودو يُفوتر
+ * بلا أمرٍ جديد، فلا يُعدّ متوقّفاً ولا خاملاً ولا مفقوداً. ولا يقول أكثرَ من ذلك: أمرٌ
  * مسوَّدٌ أو شراءٌ عبر شركةٍ أخرى يبدو هنا صمتاً.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Segmentation/RfmSegmentation.php
@@ -44,6 +46,11 @@ final class CustomerBook
     public const RHYTHM_MIN = 4;
     public const GAPS = 3;
     public const FLOOR_DAYS = 14;
+
+    /** شرائحُ من ابتعد: صاحبُ الاشتراك الجاري لا يُسمّى بأيٍّ منها */
+    private const AWAY = ['cannot_lose', 'at_risk', 'lost', 'hibernating'];
+    public const SUBSCRIBED = 'subscribed';
+    public const SUBSCRIBED_SAYS = ['label' => 'مشتركون', 'says' => 'آخرُ أمرٍ لهم قديم، ولهم اشتراكٌ جارٍ في أودو يُفوتر بلا أمرٍ جديد', 'condition' => 'اشتراكٌ حالُه «جارٍ»، وآخرُ أمرٍ خارجَ حدود القريب'];
 
     public readonly Coverage $coverage;
 
@@ -58,7 +65,7 @@ final class CustomerBook
     /** @param Collection<int, OdooCompany> $sources */
     private function __construct(private readonly Collection $sources, public readonly bool $names, ?string $denied = null)
     {
-        $this->coverage = Coverage::of($sources, ['orders'], $denied ?? Unavailable::NO_SOURCE);
+        $this->coverage = Coverage::of($sources, ['orders'], $denied ?? Unavailable::NO_SOURCE, ['customers']);
         $this->currency = $sources->isEmpty() ? null : SalesMetrics::currencyOf($sources);
         $this->converter = new CurrencyConverter(new HubExchangeRates());
         $this->facts = $this->currency === null ? null : new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, $this->currency, $this->converter);
@@ -67,7 +74,7 @@ final class CustomerBook
 
     public static function forReader(?User $u, string $companyId): self
     {
-        return new self(MirrorScope::sources($u, [$companyId]), MirrorScope::seesCustomers($u), MirrorScope::denied($u) === null ? null : Unavailable::NOT_PERMITTED);
+        return PerRequest::once("customers:{$u?->id}:{$companyId}", fn () => new self(MirrorScope::sources($u, [$companyId]), MirrorScope::seesCustomers($u), MirrorScope::denied($u) === null ? null : Unavailable::NOT_PERMITTED));
     }
 
     /** للعمل المجدول: الناتجُ لا يُعرض إلا على من يجتاز `seesCustomers` لهذه الشركة */
@@ -91,11 +98,19 @@ final class CustomerBook
      */
     public function segments(): array
     {
+        return $this->memo['segments'] ??= $this->measureSegments();
+    }
+
+    /** @var array<string, mixed> */
+    private array $memo = [];
+
+    private function measureSegments(): array
+    {
         $base = CurrencyCode::iso(Currency::base());
         $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => $this->currency, 'customers' => 0, 'total' => null, 'segments' => [],
             'unnamed' => null, 'cuts' => null, 'cuts_currency' => $base, 'members' => []];
         $no = fn (string $code, ?string $more = null) => ['state' => $code, 'reason' => Unavailable::text($code, $more)] + $empty;
-        if (! $this->coverage->isOk()) return $no($this->coverage->state);
+        if (! $this->coverage->isOk()) return ['state' => $this->coverage->state, 'reason' => $this->coverage->reason] + $empty;
         if ($this->facts === null || $base === null) return $no(Unavailable::CURRENCY_UNKNOWN);
         if (($range = $this->coverage->window(self::YEAR)) === null) return ['total' => Money::zero($this->currency)->toString()] + $empty;
 
@@ -109,25 +124,28 @@ final class CustomerBook
         if (is_string($amounts)) return $no(Unavailable::MISSING_EXCHANGE_RATE, $amounts);
 
         $members = [];
-        $total = $zero = Money::zero($this->currency)->rounded();
-        $sums = array_fill_keys(array_keys(RfmRules::SEGMENTS), [0, $zero]);
+        // الجمعُ بالمبالغ التامّة والتقريبُ مرّةً عند الكتابة: فالمجموعُ هو رقمُ المبيعات
+        $total = $zero = Money::zero($this->currency);
+        $sums = array_fill_keys([...array_keys(RfmRules::SEGMENTS), self::SUBSCRIBED], [0, $zero]);
+        $subscribed = $this->subscribed();
         foreach ($this->activity($range) as $key => $a) {
-            $m = ($amounts[$key] ?? $zero)->rounded();
+            $m = $amounts[$key] ?? $zero;
             $days = self::between($a['last'], $range->to());
             $score = [RfmRules::recency($days, $cuts['days']), RfmRules::ascending($a['orders'], $cuts['orders']), RfmRules::ascending($m->amount, $limits)];
             $in = RfmRules::match(...$score);
+            if (isset($subscribed[$key]) && in_array($in, self::AWAY, true)) $in = self::SUBSCRIBED;
             $sums[$in] = [$sums[$in][0] + 1, $sums[$in][1]->plus($m)];
             $total = $total->plus($m);
             $members[$key] = ['segment' => $in, 'orders' => $a['orders'], 'last' => $a['last'], 'days' => $days, 'amount' => $m->toString(), 'scores' => implode('', $score)];
         }
         uksort($members, fn ($x, $y) => BigDecimal::of($members[$y]['amount'])->compareTo($members[$x]['amount']) ?: strcmp((string) $x, (string) $y));
         $none = $amounts[SalesFacts::NONE] ?? null;
-        $total = $none === null ? $total : $total->plus($none->rounded());
+        $total = $none === null ? $total : $total->plus($none);
 
         $segments = [];
         foreach ($sums as $id => [$n, $m]) {
-            $segments[] = ['key' => $id, 'label' => RfmRules::SEGMENTS[$id]['label'], 'says' => RfmRules::SEGMENTS[$id]['says'],
-                'condition' => RfmRules::condition($id, array_map(fn ($c) => array_map(fn ($v) => Money::group($v), $c), $cuts), CurrencyCode::label($base)),
+            $segments[] = ($id === self::SUBSCRIBED ? ['key' => $id] + self::SUBSCRIBED_SAYS : ['key' => $id, 'label' => RfmRules::SEGMENTS[$id]['label'], 'says' => RfmRules::SEGMENTS[$id]['says'],
+                'condition' => RfmRules::condition($id, array_map(fn ($c) => array_map(fn ($v) => Money::group($v), $c), $cuts), CurrencyCode::label($base))]) + [
                 'customers' => $n, 'amount' => $m->toString(), 'share' => Delta::percentOf($m->amount, $total->amount, 1)];
         }
 
@@ -138,15 +156,21 @@ final class CustomerBook
     // ── من توقّف ──
 
     /**
-     * @return array{state: string, reason: ?string, window: ?array<string, mixed>, currency: ?string, regular: int, irregular: int,
+     * @return array{state: string, reason: ?string, window: ?array<string, mixed>, currency: ?string, regular: int, irregular: int, subscribed: int,
      *     rows: array<string, array{orders: int, visits: int, first: string, last: string, silent: int, every: string, longest: int, missed: string, amount: string, important: bool}>}
-     *     الصفوفُ بمفتاح العميل، والأكبرُ قيمةً أوّلاً. و`irregular` من لا إيقاعَ له بعد: لا يُحكم عليه
+     *     الصفوفُ بمفتاح العميل، والأكبرُ قيمةً أوّلاً. و`irregular` من لا إيقاعَ له بعد: لا يُحكم عليه.
+     *     و`subscribed` من طال صمتُه وله اشتراكٌ جارٍ: خارجَ القائمة
      */
     public function lapsed(): array
     {
-        $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => $this->currency, 'regular' => 0, 'irregular' => 0, 'rows' => []];
+        return $this->memo['lapsed'] ??= $this->measureLapsed();
+    }
+
+    private function measureLapsed(): array
+    {
+        $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => $this->currency, 'regular' => 0, 'irregular' => 0, 'subscribed' => 0, 'rows' => []];
         $no = fn (string $code, ?string $more = null) => ['state' => $code, 'reason' => Unavailable::text($code, $more)] + $empty;
-        if (! $this->coverage->isOk()) return $no($this->coverage->state);
+        if (! $this->coverage->isOk()) return ['state' => $this->coverage->state, 'reason' => $this->coverage->reason] + $empty;
         if ($this->facts === null) return $no(Unavailable::CURRENCY_UNKNOWN);
         if (($range = $this->coverage->window(self::RHYTHM_DAYS)) === null) return $empty;
 
@@ -165,7 +189,9 @@ final class CustomerBook
         $empty = ['window' => $range->toArray(), 'regular' => $regular, 'irregular' => $irregular] + $empty;
         $longest = $this->longestGaps($range, array_keys($quiet));
         $quiet = array_filter($quiet, fn (array $a, string $k) => $a['silent'] > $longest[$k], ARRAY_FILTER_USE_BOTH);
-        if ($quiet === []) return $empty;
+        $here = array_diff_key($quiet, $this->subscribed());
+        $empty['subscribed'] = count($quiet) - count($here);
+        if (($quiet = $here) === []) return $empty;
 
         $amounts = $this->amounts($range);
         if (is_string($amounts)) return $no(Unavailable::MISSING_EXCHANGE_RATE, $amounts);
@@ -183,15 +209,6 @@ final class CustomerBook
         return ['rows' => $rows] + $empty;
     }
 
-    /** آخرُ يومِ شراءٍ لعميلٍ بعينه حتى آخر يومٍ مكتمل، أو null */
-    public function lastOrder(string $key): ?string
-    {
-        if ($this->facts === null || ($range = $this->coverage->window(3650)) === null) return null;
-        $q = $this->facts->narrow($this->facts->joinCustomer($this->facts->documents($range)), 'customer', $key);
-
-        return ($d = $q->max('d.order_day')) === null ? null : substr((string) $d, 0, 10);
-    }
-
     /** أسماءُ مفاتيحَ خرجت من هذا الكتاب نفسِه. ومن لا يراها يأخذ رقماً لا اسماً @param list<string> $keys @return array<string, string> */
     public function labels(array $keys): array
     {
@@ -202,19 +219,22 @@ final class CustomerBook
 
     // ── القراءة ──
 
+    /** من لهم اشتراكٌ جارٍ في أودو @return array<string, true> */
+    private function subscribed(): array
+    {
+        return $this->memo['subscribed'] ??= $this->facts?->joinCustomer(DB::table('odoo_sales_orders as d')->whereIn('d.odoo_company_id', $this->sources->pluck('id')->all())->whereNull('d.removed_at')
+            ->whereIn('d.state', ['sale', 'done'])->where('d.is_subscription', true)->where('d.subscription_state', Subscriptions::RUNNING)->whereNotNull('d.partner_odoo_id'))
+            ->selectRaw('distinct d.connection_id as c, ' . SalesFacts::CUSTOMER . ' as i')->get()->mapWithKeys(fn ($r) => ["c:{$r->c}:{$r->i}" => true])->all() ?? [];
+    }
+
     /** @return array<string, array{orders: int, visits: int, first: string, last: string}> `visits` أيّامُ شراءٍ متفرّقة: ثلاثةُ أوامرَ في يومٍ زيارةٌ واحدة */
     private function activity(DateRange $range): array
     {
         $out = [];
-        foreach ($this->kept->rows('activity', $range, function () use ($range) {
-            // من الفهرس لكلِّ طرفٍ ويوم، ثم يُضمّ الفرعُ إلى أصله: يومٌ اشترى فيه فرعان زيارةٌ واحدة
-            $days = $this->facts->documents($range)->whereNotNull('d.partner_odoo_id')->groupBy('d.connection_id', 'd.partner_odoo_id', 'd.order_day')
-                ->selectRaw('d.connection_id, d.partner_odoo_id, d.order_day, count(*) as n');
-
-            return $this->facts->joinCustomer(DB::query()->fromSub($days, 'd'))
-                ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, sum(d.n) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
-                ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get();
-        }) as $r) {
+        // الفرعُ يُضمّ إلى أصله قبل العدّ: يومٌ اشترى فيه فرعان زيارةٌ واحدة. والأوامرُ من الفهرس وحدَه
+        foreach ($this->kept->rows('activity', $range, fn () => $this->facts->joinCustomer($this->facts->documents($range)->whereNotNull('d.partner_odoo_id'))
+            ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, count(*) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
+            ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get()) as $r) {
             $out["c:{$r->g_connection}:{$r->g_id}"] = ['orders' => (int) $r->n, 'visits' => (int) $r->v, 'first' => substr((string) $r->a, 0, 10), 'last' => substr((string) $r->z, 0, 10)];
         }
 
@@ -226,7 +246,7 @@ final class CustomerBook
     {
         $out = array_fill_keys($keys, 0);
         $prev = [];
-        foreach (array_chunk($keys, 500) as $some) {
+        foreach (array_chunk($keys, 2000) as $some) {
             $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $some);
             $rows = $this->kept->rows('gaps:' . implode(',', $ids), $range, fn () => $this->facts->joinCustomer($this->facts->documents($range))->whereIn(DB::raw(SalesFacts::CUSTOMER), $ids)
                 ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, d.order_day as g_day')

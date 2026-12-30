@@ -24,7 +24,7 @@
 <section class="sl-why" id="lapsed" aria-labelledby="ck-h1"><h3 id="ck-h1">@if ($l['state'] !== 'ok') من توقّف عن الشراء: غيرُ معلوم @elseif ($l['count'] === 0) لم يتوقّف أحدٌ ممّن يشترون بانتظام @else {{ $l['count'] }} توقّفوا عن الشراء بعد انتظام@if ($l['important'])، منهم {{ $l['important'] }} من الأكبر شراءً@endif @endif</h3>
 @if ($l['state'] !== 'ok')<p class="sl-note bad">{{ $l['reason'] }}.</p>
 @else
-    <p class="sub">يُقاس كلُّ عميلٍ بإيقاعه هو: مضى على آخر أمرٍ ثلاثةُ أضعاف فجوته المعتادة، وأسبوعان على الأقلّ، وأكثرُ من أطول انقطاعٍ سابقٍ له. من {{ $l['regular'] }} يشترون بانتظام في آخر سنتين. و{{ $l['irregular'] }} اشتروا في أقلَّ من {{ \App\Support\Metrics\Commerce\CustomerBook::RHYTHM_MIN }} أيّام، فلا إيقاعَ لهم يُحكم به.</p>
+    <p class="sub">يُقاس كلُّ عميلٍ بإيقاعه هو: مضى على آخر أمرٍ ثلاثةُ أضعاف فجوته المعتادة، وأسبوعان على الأقلّ، وأكثرُ من أطول انقطاعٍ سابقٍ له. من {{ $l['regular'] }} يشترون بانتظام في آخر سنتين. و{{ $l['irregular'] }} اشتروا في أقلَّ من {{ \App\Support\Metrics\Commerce\CustomerBook::RHYTHM_MIN }} أيّام، فلا إيقاعَ لهم يُحكم به.@if ($l['subscribed']) و{{ $l['subscribed'] }} طال صمتُهم ولهم اشتراكٌ جارٍ في أودو، فلم يُعدّوا.@endif</p>
     @if ($l['rows'])
     <ol class="sl-bars one">@foreach ($l['rows'] as $r)
         <li class="dn"><div class="who"><b><a href="{{ route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $l['window']['from'], 'to' => $l['window']['to'], 'by' => 'customer', 'group' => $r['key']]) }}">{{ $r['name'] }}</a></b>
@@ -69,7 +69,7 @@
 </section>
 
 <section class="sl-src" aria-labelledby="ck-h4"><h3 id="ck-h4">من أين هذه الأرقام</h3>
-    <dl><div><dt>المصدر</dt><dd>أوامرُ البيع المؤكّدة كما استُوردت من أودو للقراءة، بلا ضريبة. لا يدخل فيها مستندٌ مسجَّلٌ في Hub.</dd></div>
+    <dl><div><dt>المصدر</dt><dd>أوامرُ البيع المؤكّدة كما استُوردت من أودو للقراءة، بلا ضريبة. لا يدخل فيها مستندٌ مسجَّلٌ في Hub. {{ \App\Support\Metrics\Commerce\Coverage::RETURNS }}</dd></div>
         <div><dt>آخرُ يومٍ مكتمل</dt><dd>{{ $s['as_of'] ?? 'لم يكتمل بعد' }}</dd></div></dl></section>
 @endif
 @endsection

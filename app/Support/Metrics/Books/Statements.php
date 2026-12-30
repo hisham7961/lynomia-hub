@@ -51,15 +51,18 @@ final class Statements
         $open = ['from' => $w->range->from(), 'to' => $w->range->to()];
 
         $lines = $sum = $was = [];
-        $costed = false;
+        $costed = $costedWas = false;   // كلُّ فترةٍ من تكلفتها هي: تكلفةُ إحداهما لا تجعل مجملَ الأخرى معلوماً
         foreach (AccountKinds::RESULT as $section => [$heading, $total]) {
             $sum[$section] = $was[$section] = BigDecimal::zero();
             $any = false;
             $lines[] = self::line("heading:{$section}", 'heading', $heading);
             foreach ($all as $key => $a) {
                 if (AccountKinds::place($a->kind) !== $section) continue;
-                $costed = $costed || $section === 'cost_of_sales';
                 $any = $any || isset($now[$key]);
+                if ($section === 'cost_of_sales') {
+                    $costed = $any;
+                    $costedWas = $costedWas || isset($then[$key]);
+                }
                 $of = fn (?AccountBalance $x) => $x === null ? BigDecimal::zero() : ($section === 'income' ? $x->movement()->negated() : $x->movement());
                 [$n, $p] = [$of($now[$key] ?? null), $of($then[$key] ?? null)];
                 $sum[$section] = $sum[$section]->plus($n);
@@ -68,8 +71,13 @@ final class Statements
             }
             $lines[] = self::line("total:{$section}", 'total', $total, ['amount' => $b->text($sum[$section]), 'previous' => $known ? $b->text($was[$section]) : null], open: $any ? ['section' => $section] + $open : null);
             if ($section === 'cost_of_sales') {
-                $lines[] = $costed ? self::line('gross', 'total', 'الربح الإجماليّ', ['amount' => $b->text($sum['income']->minus($sum[$section])), 'previous' => $known ? $b->text($was['income']->minus($was[$section])) : null])
-                    : self::line('gross', 'total', 'الربح الإجماليّ', ['amount' => null, 'previous' => null], note: Unavailable::text(Unavailable::NO_COST));
+                $gross = $costed ? $b->text($sum['income']->minus($sum[$section])) : null;
+                $grossWas = $costedWas ? $b->text($was['income']->minus($was[$section])) : null;
+                $lines[] = self::line('gross', 'total', 'الربح الإجماليّ', ['amount' => $gross, 'previous' => $grossWas], note: match (true) {
+                    ! $costed => Unavailable::text(Unavailable::NO_COST),
+                    $known && ! $costedWas => 'لا تكلفةَ مبيعاتٍ مرحّلةً في فترة المقارنة، فلا ربحَ إجماليّاً لها',
+                    default => null,
+                });
             }
         }
         $net = $sum['income']->minus($sum['cost_of_sales'])->minus($sum['operating_expenses']);
@@ -82,22 +90,24 @@ final class Statements
             $lines[] = self::line('heading:unplaced', 'heading', 'حساباتٌ بلا موضع، لم تدخل الربح');
             foreach ($loose as $key => $a) {
                 $lines[] = self::account($a, ['amount' => $b->text(($now[$key] ?? null)?->movement() ?? BigDecimal::zero()), 'previous' => $known ? $b->text(($then[$key] ?? null)?->movement() ?? BigDecimal::zero()) : null],
-                    isset($now[$key]) ? $open : null, AccountKinds::label($a->kind));
+                    isset($now[$key]) && $b->cash ? $open : null, AccountKinds::label($a->kind));
             }
             $gaps[] = self::unplaced($b, array_intersect_key($now, $loose), fn ($a) => $a->movement(), 'فإن كانت إيراداً أو مصروفاً تغيّر الربحُ بقدرها');
         }
         $gaps[] = self::unbalanced($b, $now);
+        $gaps[] = self::closing($b, $w->range, $net, 'هذه الفترة');
+        if ($netWas !== null) $gaps[] = self::closing($b, $w->before, $netWas, 'فترة المقارنة');
 
         return ['figures' => ['income' => $b->text($sum['income']), 'cost_of_sales' => $costed ? $b->text($sum['cost_of_sales']) : null, 'expenses' => $b->text($sum['operating_expenses']),
-            'gross' => $costed ? $b->text($sum['income']->minus($sum['cost_of_sales'])) : null, 'net' => $b->text($net),
-            'previous' => $netWas === null ? null : ['income' => $b->text($was['income']), 'cost_of_sales' => $costed ? $b->text($was['cost_of_sales']) : null, 'expenses' => $b->text($was['operating_expenses']), 'net' => $b->text($netWas)]]
+            'gross' => $gross ?? null, 'net' => $b->text($net),
+            'previous' => $netWas === null ? null : ['income' => $b->text($was['income']), 'cost_of_sales' => $costedWas ? $b->text($was['cost_of_sales']) : null, 'expenses' => $b->text($was['operating_expenses']), 'gross' => $grossWas ?? null, 'net' => $b->text($netWas)]]
             + $b->change($net, $netWas), 'gaps' => array_values(array_filter($gaps)), 'lines' => $lines] + $out;
     }
 
     /** ما للشركة وما عليها في نهاية يوم @return array<string, mixed> */
     public static function balance(Books $b, string $day): array
     {
-        $w = $b->at('books', $day);
+        $w = $b->withCash($b->at('books', $day));
         $out = $b->frame('balance', $w) + ['columns' => ['amount' => 'الرصيد'], 'year_start' => Books::yearStart($w->day()), 'figures' => null, 'gaps' => [], 'lines' => []];
         if ($w->stop !== null) return $out;
 
@@ -158,7 +168,7 @@ final class Statements
     /** @return array<string, mixed> */
     public static function trial(Books $b, DateRange $range): array
     {
-        $w = $b->during('books', $range);
+        $w = $b->withCash($b->during('books', $range));
         $out = $b->frame('trial', $w) + ['columns' => ['opening' => 'رصيد أوّل الفترة', 'debit' => 'مدين', 'credit' => 'دائن', 'closing' => 'رصيد آخر الفترة'], 'figures' => null, 'gaps' => [], 'lines' => []];
         if ($w->stop !== null) return $out;
 
@@ -184,7 +194,7 @@ final class Statements
     /** ما الذي زاد النقدَ وما الذي نقّصه: الأطرافُ الأخرى لقيود النقد، دائنٌ ناقص مدين كي يُقرأ الداخلُ موجباً @return array<string, mixed> */
     public static function cashFlow(Books $b, DateRange $range): array
     {
-        $w = $b->during('books', $range);
+        $w = $b->withCash($b->during('books', $range));
         $out = $b->frame('cashflow', $w) + ['columns' => ['amount' => 'المبلغ'], 'figures' => null, 'gaps' => [], 'lines' => []];
         if ($w->stop !== null) return $out;
 
@@ -280,6 +290,38 @@ final class Statements
 
         return ['code' => 'unplaced', 'amount' => $b->text($sum), 'open' => null,
             'text' => ($n === 1 ? 'حسابٌ واحدٌ بلا موضعٍ في القوائم' : "حساباتٌ بلا موضعٍ في القوائم، عددُها {$n}") . '، ومجموعُها ' . $b->said($sum) . ' (مدين − دائن)، ' . $so . '.'];
+    }
+
+    /**
+     * قيدٌ نقل الأرباحَ إلى حقوق الملكيّة داخل الفترة يجعل إيرادَها ومصروفَها صفراً. لا يُستبعد (هو في الدفتر)، بل يُقال
+     * ويُقال الربحُ قبله. ويُعرف بأنه يعكس: إيرادٌ مدينٌ أو مصروفٌ دائن مقابلَ حقوق الملكيّة. فمصروفٌ دفعه المالكُ ليس إقفالاً.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function closing(Books $b, DateRange $r, BigDecimal $net, string $when): ?array
+    {
+        $moved = BigDecimal::zero();
+        $names = [];
+        foreach ($b->ledger->sources as $s) {
+            $equity = $b->ledger->idsOf($s, AccountKinds::in('equity'));
+            $income = $b->ledger->idsOf($s, AccountKinds::in('income'));
+            $spent = $b->ledger->idsOf($s, [...AccountKinds::in('cost_of_sales'), ...AccountKinds::in('operating_expenses')]);
+            if ($equity === [] || [...$income, ...$spent] === []) continue;
+            $one = Ledger::exactly('l.credit - l.debit');
+            $in = fn (array $ids) => 'l.account_odoo_id in (' . (implode(',', $ids) ?: '0') . ')';   // أرقامٌ صحيحةٌ من الدليل
+            foreach (Ledger::posted($s)->joinSub(self::touching($s, $equity, $r->from(), $r->to()), 't', 't.move', '=', 'l.move_odoo_id')->where('l.connection_id', $s->connection_id)   // يفتح فهرسَ القيد، فلا يُمسح الدفتر
+                ->whereIn('l.account_odoo_id', [...$income, ...$spent])->groupBy('l.move_odoo_id')->orderBy('l.move_odoo_id')->selectRaw("max(l.move_name) as name, sum({$one}) as net, sum(case when {$in($income)} then {$one} end) as income, sum(case when {$in($spent)} then {$one} end) as spent")->get() as $x) {
+                if (! Ledger::decimal($x->income)->isNegative() && ! Ledger::decimal($x->spent)->isPositive()) continue;
+                $moved = $moved->plus(Ledger::decimal($x->net));
+                $names[] = (string) ($x->name ?: '—');
+            }
+        }
+        if ($names === []) return null;
+        $n = count($names);
+
+        return ['code' => 'closing_entry', 'amount' => $b->text($moved->negated()), 'open' => null,
+            'text' => "في {$when} " . ($n === 1 ? 'قيدٌ نقل' : "قيودٌ عددُها {$n} نقلت") . ' الإيراداتِ والمصروفاتِ إلى حقوق الملكيّة: ' . implode('، ', array_slice($names, 0, 3)) . ($n > 3 ? ' وغيرُها' : '')
+                . '. الربحُ قبل هذا الإقفال ' . $b->said($net->minus($moved)) . '.'];
     }
 
     /** @param iterable<AccountBalance> $accounts @return array<string, mixed>|null */

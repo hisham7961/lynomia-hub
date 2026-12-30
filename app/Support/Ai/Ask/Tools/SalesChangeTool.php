@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Ask\Tools;
 
 use App\Models\User;
+use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\SalesQuestion;
 use App\Support\Platform\BusinessDate;
 use App\Support\Sources\MirrorScope;
@@ -70,7 +71,10 @@ final class SalesChangeTool implements AskTool
         }
         if ($args['from'] > $args['to']) return '`from` بعد `to`';
 
-        return $args['to'] > BusinessDate::today() ? '`to` في المستقبل' : null;
+        if ($args['to'] > BusinessDate::today()) return '`to` في المستقبل';
+
+        // فترةٌ ترفضها الشاشةُ لا يفتحها رابطُ المصدر، فيفتح شهراً غيرَ المسؤول عنه
+        return SalesScreen::filters(['period' => 'custom', 'from' => $args['from'], 'to' => $args['to']], ['' => ''])['bad'] ?? null;
     }
 
     public function run(User $u, array $args): AskToolResult
@@ -80,8 +84,10 @@ final class SalesChangeTool implements AskTool
         $company = $c->id;
         $metric = $args['metric'] ?? self::METRICS[0];
         [$from, $to] = isset($args['from']) ? [$args['from'], $args['to']] : self::period($args['period'] ?? 'last_30_days');
+        // «آخر ٧ أيام» تُقابَل بالسبعة التي قبلها ولو بدأت أوّلَ الشهر
+        $span = ! isset($args['from']) && in_array($args['period'] ?? 'last_30_days', ['last_7_days', 'last_30_days'], true) ? 'days' : null;
         $ask = fn (string $by) => app(SalesComparison::class)->compare($u, ['metric' => $metric, 'companyId' => $company, 'from' => $from, 'to' => $to,
-            'comparison' => $args['comparison'] ?? 'previous', 'by' => $by, 'limit' => self::GROUPS]);
+            'comparison' => $args['comparison'] ?? 'previous', 'by' => $by, 'limit' => self::GROUPS, 'span' => $span]);
 
         $by = $args['by'] ?? null;
         $a = $ask($by ?? 'product');

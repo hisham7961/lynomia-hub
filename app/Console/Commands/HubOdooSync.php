@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Mirror\OdooSyncRun;
 use App\Models\OdooConnection;
+use App\Support\Metrics\Commerce\Warm;
 use App\Support\Ops\Health;
 use App\Support\Sources\Odoo\MirrorSync;
 use App\Support\Sources\Odoo\ReadModels;
@@ -61,6 +62,7 @@ class HubOdooSync extends Command
             if ($r['status'] === 'failed') $failed[] = $c->name;
             else $worked = true;
         }
+        if ($worked && $entity === null) Warm::books(120);
         Health::beat('odoo-sync', $this->ms($t0), $failed ? 'fail' : 'ok', $failed ? 'تعثّر: ' . implode('، ', $failed) : null);
 
         // حسابٌ متعثّرٌ بين سليمةٍ يظهر في النبضة وصحّة التكاملات. وفشلُ الجميع فشلُ المهمّة

@@ -20,13 +20,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * **راصدُ الدفاتر** — أربعُ قواعدَ معلنةٍ على دفتر أمس، ولكلٍّ تنبيهٌ واحدٌ للشركة يُغلق حين تزول.
  *
- *  - `overdue`: ما تأخّر على العملاء أكثرَ من ٦٠ يوماً بلغ العتبةَ من المستحقّ لنا.
+ *  - `overdue`: ما تأخّر على العملاء أكثرَ من ٦٠ يوماً بلغ العتبةَ من المستحقّ لنا، والمقاصّةُ داخل كلِّ عميلٍ وحدَه.
  *  - `unbalanced`: قيدٌ مرحّلٌ مدينُه غيرُ دائنه.
  *  - `suspense`: بندٌ بنكيٌّ بقي مفتوحاً في حسابٍ وسيطٍ أكثرَ من ٣٠ يوماً.
  *  - `cash_negative`: حسابُ نقدٍ رصيدُه الدفتريّ سالب.
  *
- * والمجهولُ لا يُنبّه ولا يُشفي: دفترٌ لم يكتمل استيرادُ أمسِه، أو أعمارٌ لا تطابق حساباتِها، يُبقي التنبيهَ على حاله.
- * والنصُّ بلا مبالغ ولا أسماء أطراف: يبلغ من قد لا يملك رؤيتَها.
+ * والمجهولُ لا يُنبّه ولا يُشفي: دفترٌ لم يكتمل استيرادُ أمسِه أو فيه صفوفٌ وصلت ولم تُحفظ، أو أعمارٌ لا تطابق حساباتِها، يُبقي التنبيهَ على حاله.
+ * والنصُّ بلا مبالغ ولا أسماء أطراف: يبلغ من قد لا يملك رؤيتَها. و`cash_negative` عن رصيد بنك، فهو تنبيهٌ في وحدة
+ * «البنوك» بحقلها `balance`: لا يبلغ ولا يُقرأ لمن حُجب عنه.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Audit/Checks/{EntriesBalance,UnreconciledItems}.php
  */
@@ -67,9 +68,9 @@ final class BooksWatch
         $out = [];
         foreach (self::KINDS as $k) {
             $w = $b->at($k === 'overdue' || $k === 'suspense' ? 'aging' : 'books', $day);
-            $found = $w->stop !== null || ! $w->whole ? null : match ($k) {
+            $found = $w->stop !== null || ! $w->whole || $w->held > 0 ? null : match ($k) {
                 'overdue' => self::overdue($b, $day),
-                'unbalanced' => $w->held > 0 ? null : self::unbalanced($b, $day),   // قيدٌ حُجز بعضُه ليس مختلّاً
+                'unbalanced' => self::unbalanced($b, $day),
                 'suspense' => self::suspense($b, $day),
                 'cash_negative' => self::cashNegative($b, $day),
             };
@@ -79,7 +80,7 @@ final class BooksWatch
                 AlertEngine::settle(self::key($k, $companyId));
                 $out[$k] = 'fine';
             } else {
-                $out[$k] = AlertEngine::raise(self::key($k, $companyId), ['title' => str_replace('{name}', $name, $found['title']), 'body' => $found['body'], 'module' => 'entries', 'company_id' => $companyId,
+                $out[$k] = AlertEngine::raise(self::key($k, $companyId), ['title' => str_replace('{name}', $name, $found['title']), 'body' => $found['body'], 'module' => $found['module'] ?? 'entries', 'company_id' => $companyId,
                     'severity' => $found['severity'], 'domain' => self::DOMAIN, 'subject' => $name, 'fields' => $found['fields'] ?? [], 'link' => $found['link'],
                     'recipients' => self::readers($companyId), 'reopen_after_min' => self::REOPEN_MINUTES])['outcome'];
             }
@@ -107,15 +108,13 @@ final class BooksWatch
     {
         $s = Aging::summary($b, 'receivable', $day);
         if ($s['state'] !== 'ok' || $s['gaps'] !== []) return null;
-        $total = BigDecimal::of($s['total']);
-        if (! $total->isPositive()) return false;
-        $late = array_column($s['buckets'], 'amount', 'key');
-        $pct = BigDecimal::of($late['d90'])->plus($late['older'])->multipliedBy(100)->dividedBy($total, 1, RoundingMode::HalfUp);
+        ['owed' => $owed, 'late60' => $late] = Aging::owed($b, 'receivable', $day);
+        if (! $owed->isPositive()) return false;
+        $pct = $late->multipliedBy(100)->dividedBy($owed, 1, RoundingMode::HalfUp);
         if ($pct->isLessThan(self::threshold())) return false;
 
-        // دفعاتٌ غيرُ مطابَقةٍ تُنقص المجموعَ فقط، فقد تتجاوز النسبةُ المئة
         return ['title' => 'ذممٌ متأخّرة في دفاتر {name}: ' . $pct . '% من المستحقّ لنا', 'severity' => 'high', 'fields' => ['total'],
-            'body' => "ما تأخّر أكثرَ من ٦٠ يوماً بلغ {$pct}% من المستحقّ لنا في نهاية {$day}، والعتبةُ " . self::threshold() . '%. افتح الأعمارَ لترى على من ومنذ متى.',
+            'body' => "ما تأخّر أكثرَ من ٦٠ يوماً بلغ {$pct}% من المستحقّ لنا في نهاية {$day}، بعد خصم دفعات كلِّ عميلٍ من دَينه هو، والعتبةُ " . self::threshold() . '%. افتح الأعمارَ لترى على من ومنذ متى.',
             'link' => route('companybooks.aging', ['company' => $b->companyId, 'side' => 'receivable', 'day' => $day], false)];
     }
 
@@ -140,8 +139,13 @@ final class BooksWatch
     }
 
     /**
-     * بنودٌ رحّلتها دفاترُ البنك والصندوق إلى حسابٍ متداولٍ وسيط وبقيت مفتوحة. والحسابُ يُعرف وسيطاً بأن فيه
-     * ما طوبق فعلاً: المرآةُ لا تحمل علامةَ المطابقة من أودو، وحسابُ ضريبةٍ لا يُطابَق أبداً ليس معلَّقاً.
+     * بنودٌ رحّلتها دفاترُ البنك والصندوق إلى حسابٍ وسيطٍ وبقيت مفتوحة. والوسيطُ كما يقول أودو:
+     *
+     *  - حسابُ التعليق في دفتر البنك (`suspense_account_id`): لا يُطابَق فيه سطر، بل يُستبدل عند تسوية الكشف. فما بقي فيه
+     *    معلَّقٌ ما دام له رصيد.
+     *  - وحسابٌ متداولٌ يقبل المطابقة (`reconcile`).
+     *
+     * وحسابٌ لم تُقرأ علامتُه بعد يُستدلّ عليه بأن فيه ما طوبق فعلاً، ويُقال إنه استدلال؛ وما لا دليلَ عليه مجهولٌ لا سليم.
      *
      * @return array<string, mixed>|false|null
      */
@@ -151,20 +155,27 @@ final class BooksWatch
         $n = $unknown = 0;
         $names = [];
         $first = null;
+        $guessed = false;
         foreach ($b->sources as $s) {
-            $rows = Aging::open($s, $b->ledger->idsOf($s, ['asset_current', 'liability_current']), $day)->where('r.entry', '<', $before)
+            $declared = self::suspenseAccounts($b, $s, $day);
+            $rows = Aging::open($s, array_values(array_unique([...$b->ledger->idsOf($s, ['asset_current', 'liability_current']), ...array_keys($declared)])), $day)->where('r.entry', '<', $before)
                 ->join('odoo_ledger_lines as x', fn ($j) => $j->on('x.odoo_id', '=', 'r.line')->where('x.connection_id', $s->connection_id))
                 ->leftJoin('odoo_journals as j', fn ($j) => $j->on('j.odoo_id', '=', 'x.journal_odoo_id')->where('j.connection_id', $s->connection_id))
                 ->where(fn ($q) => $q->whereNull('j.type')->orWhereIn('j.type', ['bank', 'cash']))
                 ->groupBy('r.account', 'j.type')->orderBy('r.account')->orderBy('j.type')->selectRaw('r.account as account, j.type as type, count(*) as n')->get();
-            $clearing = self::matchedAccounts($s, $rows->pluck('account')->map(fn ($v) => (int) $v)->unique()->values()->all());
+            $ids = $rows->pluck('account')->map(fn ($v) => (int) $v)->unique()->values()->all();
+            $flag = DB::table('odoo_accounts')->where('odoo_company_id', $s->id)->whereIn('odoo_id', $ids)->pluck('reconcile', 'odoo_id')->all();
+            $matched = self::matchedAccounts($s, array_values(array_filter($ids, fn (int $id) => ! isset($declared[$id]) && ($flag[$id] ?? null) === null)));
             foreach ($rows as $r) {
-                if (! in_array((int) $r->account, $clearing, true)) continue;
-                if ($r->type === null) {   // دفترُ يوميةٍ عند الشركة الأمّ لا يصل فرعَها: لا يُعرف أبنكيٌّ هو
-                    $unknown += (int) $r->n;
+                $id = (int) $r->account;
+                $told = $declared[$id] ?? (($flag[$id] ?? null) === null ? null : (bool) $flag[$id]);
+                if ($told === false) continue;
+                if ($r->type === null || ($told === null && ! in_array($id, $matched, true))) {   // دفترُ يوميةٍ عند الشركة الأمّ لا يصل فرعَها: لا يُعرف أبنكيٌّ هو
+                    $unknown += (int) $r->n;   // أو حسابٌ لا نعرف أوسيطٌ هو
                     continue;
                 }
                 $n += (int) $r->n;
+                $guessed = $guessed || $told === null;
                 $a = $b->ledger->account((string) $s->id, (int) $r->account);
                 $names[$s->id . ':' . $r->account] = '«' . trim(($a['code'] ?? '') . ' ' . $a['name']) . '»';
                 $first ??= $s->id . ':' . $r->account;
@@ -173,8 +184,29 @@ final class BooksWatch
         if ($n === 0) return $unknown > 0 ? null : false;
 
         return ['title' => 'بنودٌ بنكيّةٌ معلَّقةٌ في دفاتر {name}، عددُها ' . $n, 'severity' => 'medium',
-            'body' => 'مضى عليها أكثرُ من ' . self::OPEN_AFTER_DAYS . ' يوماً بلا مطابقةٍ في حسابٍ وسيط: ' . implode('، ', array_slice($names, 0, 3)) . '. طابِقها في أودو مع كشف البنك، أو ألغِ الدفعةَ إن لم تتمّ.',
+            'body' => 'مضى عليها أكثرُ من ' . self::OPEN_AFTER_DAYS . ' يوماً بلا مطابقةٍ في حسابٍ وسيط: ' . implode('، ', array_slice($names, 0, 3)) . '. طابِقها في أودو مع كشف البنك، أو ألغِ الدفعةَ إن لم تتمّ.'
+                . ($guessed ? ' عُرف الحسابُ وسيطاً استدلالاً بأن فيه ما طوبق، لا من إعداده في أودو.' : ''),
             'link' => route('companybooks.lines', ['company' => $b->companyId, 'account' => $first, 'to' => $day], false)];
+    }
+
+    /**
+     * حساباتُ التعليق كما سمّتها دفاترُ البنك والصندوق: رقمُه ⇒ أله رصيدٌ يومَها؟ ورصيدُه صفرٌ يعني أن ما فيه عُكس بقيدٍ
+     * ولم يبقَ معلَّق، وسطورُه لا تُطابَق أبداً فتبقى «مفتوحة».
+     *
+     * @return array<int, bool>
+     */
+    private static function suspenseAccounts(Books $b, OdooCompany $s, string $day): array
+    {
+        $out = [];
+        foreach (DB::table('odoo_journals')->where('connection_id', $s->connection_id)->whereIn('type', ['bank', 'cash'])->whereNull('removed_at')->whereNotNull('suspense_account_odoo_id')
+            ->distinct()->orderBy('suspense_account_odoo_id')->pluck('suspense_account_odoo_id') as $id) $out[(int) $id] = false;
+        if ($out === []) return [];
+        foreach ($b->ledger->accounts($day, $day) as $a) {
+            [$source, $id] = explode(':', $a->key, 2);
+            if ($source === (string) $s->id && isset($out[(int) $id])) $out[(int) $id] = ! $a->closing()->isZero();
+        }
+
+        return $out;
     }
 
     /** ما طوبق سطرٌ واحدٌ منه على الأقلّ. و`leftJoin` تُلزم البدءَ من التسويات: السؤالُ لكلِّ حسابٍ يمسح الدفترَ مرّاتٍ @param list<int> $accounts @return list<int> */
@@ -206,7 +238,7 @@ final class BooksWatch
         if (! $known) return null;
         if ($names === []) return false;
 
-        return ['title' => 'رصيدُ نقدٍ سالبٌ في دفاتر {name}', 'severity' => 'medium',
+        return ['title' => 'رصيدُ نقدٍ سالبٌ في دفاتر {name}', 'severity' => 'medium', 'module' => 'banks', 'fields' => ['balance'],
             'body' => 'في نهاية ' . $day . ' كان الرصيدُ الدفتريُّ سالباً في ' . implode('، ', array_slice($names, 0, 3)) . (count($names) > 3 ? ' وغيرِها' : '') . '. إمّا سحبٌ على المكشوف، وإمّا قبضٌ لم يُقيَّد بعد.',
             'link' => route('companybooks.lines', ['company' => $b->companyId, 'account' => $first, 'to' => $day], false)];
     }

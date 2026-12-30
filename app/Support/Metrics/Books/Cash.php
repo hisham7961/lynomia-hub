@@ -13,7 +13,7 @@ final class Cash
     /** @return array<string, mixed> */
     public static function at(Books $b, string $day, int $weeks = self::WEEKS): array
     {
-        $w = $b->at('books', $day);
+        $w = $b->withCash($b->at('books', $day));
         $out = $b->frame('cash', $w) + ['as_of' => $w->day(), 'total' => null, 'accounts' => [], 'weeks' => []];
         if ($w->stop !== null) return $out;
 
