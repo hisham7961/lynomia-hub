@@ -124,7 +124,7 @@ class OdooProtocolsTest extends TestCase
             $this->assertNotContains('failed', array_column($r['entities'], 'status'), json_encode($r, JSON_UNESCAPED_UNICODE));
             $out = [];
             foreach (array_keys(ConnectionData::TABLES) as $t) {
-                if (in_array($t, ['odoo_sync_runs', 'odoo_sync_cursors'], true)) continue;
+                if (in_array($t, ['odoo_sync_runs', 'odoo_sync_cursors', 'odoo_checks'], true)) continue;   // أثرُ تشغيلٍ لا صفوفُ مصدر
                 // المعرّفُ المحلّيُّ يتبدّل مع كلِّ استيراد، وما عداه لا
                 $out[$t] = DB::table($t)->orderBy('odoo_id')->get()->map(fn ($row) => array_diff_key((array) $row, array_flip(['id', 'order_id', 'invoice_id', 'purchase_id'])))->all();
             }

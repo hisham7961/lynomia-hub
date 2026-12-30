@@ -101,7 +101,7 @@ class OdooConnectionController extends Controller
             'purge' => $gone === null ? null : ['id' => $purge, 'c' => $gone, 'counts' => ConnectionData::counts($gone->id), 'busy' => MirrorSync::running($gone->id),
                 'companies' => self::named(ConnectionPurge::companies($gone->id)), 'projects' => $uses[$gone->id] ?? 0],
             'leftovers' => ConnectionPurge::leftovers(),
-            'removed' => self::named(RemovedSource::companies()),
+            'removed' => self::named(RemovedSource::companies($r->user())),
         ]);
     }
 

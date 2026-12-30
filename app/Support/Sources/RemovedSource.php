@@ -7,7 +7,6 @@ use App\Models\OdooConnection;
 use App\Models\User;
 use App\Support\Metrics\Commerce\PerRequest;
 use App\Support\Metrics\Unavailable;
-use App\Support\Platform\CompanyFeatures;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -37,10 +36,12 @@ final class RemovedSource
         });
     }
 
-    /** شركاتٌ مفعَّلةٌ حُذف مصدرُها ولم تُربط بغيره، للمالك @return list<string> */
-    public static function companies(): array
+    /** شركاتٌ يقرأ أرقامَها هذا القارئ، حُذف مصدرُها ولم تُربط بغيره @return list<string> */
+    public static function companies(?User $u): array
     {
-        return array_values(array_filter(CompanyFeatures::onlyEnabled(MirrorScope::FEATURE), fn (string $id) => self::at($id) !== null));
+        $left = array_diff(MirrorScope::hubCompanies($u), MirrorScope::sources($u)->pluck('company_id')->all());
+
+        return array_values(array_filter($left, fn (string $id) => self::at($id) !== null));
     }
 
     /** نصُّ إغلاق ما بُني على مصدرٍ حُذف، أو null حيث لم يُحذف شيء */

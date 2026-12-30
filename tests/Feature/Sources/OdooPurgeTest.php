@@ -304,6 +304,9 @@ class OdooPurgeTest extends TestCase
     public function test_ما_حُذف_قديماً_وبقيت_بياناتُه_يُعرض_ليُمسح_ولا_يُمسح_من_نفسه(): void
     {
         DB::table('odoo_connections')->where('id', $this->c->id)->update(['deleted_at' => '2026-05-01 00:00:00']);
+        // وما حُذف ولا شيءَ فيه لا يُعرض
+        OdooConnection::query()->create(['name' => 'خادمٌ فارغ', 'url' => 'https://empty.example.test', 'db' => 'd', 'username' => 'u', 'key_cipher' => 'k'])->delete();
+        $this->assertSame([$this->c->id], array_map(fn (array $x) => $x['c']->id, ConnectionPurge::leftovers()));
         $before = $this->rowsOf($this->c->id);
         $this->artisan('hub:odoo-sync');
         $this->assertSame($before, $this->rowsOf($this->c->id));
@@ -467,8 +470,11 @@ class OdooPurgeTest extends TestCase
         $this->assertSame([Unavailable::NO_SOURCE, Unavailable::NO_BOOKS, Unavailable::NO_SUPPLY, Unavailable::NO_SOURCE, Unavailable::NO_SOURCE], array_slice($answers($theirs), 0, 5));
         $this->assertSame([$no, $no, $no, $no, $no], array_slice($answers($noModule), 0, 5));
         $this->assertSame([Unavailable::SOURCE_REMOVED, $no, $no], array_slice($answers($noBooks), 0, 3));
+        $this->anew();
+        $this->assertSame([[$this->co->id], []], [RemovedSource::companies($this->owner), RemovedSource::companies(null)]);
         foreach ([$theirs, $noModule] as $u) {
             $this->assertStringNotContainsString(RemovedSource::NOTE, json_encode($answers($u), JSON_UNESCAPED_UNICODE));
+            $this->assertSame([], RemovedSource::companies($u));
             $this->anew();
             $this->assertFalse(RemovedSource::toldTo($u, $this->co->id));
             $this->actingAs($u);
@@ -482,7 +488,7 @@ class OdooPurgeTest extends TestCase
             $this->assertSame(Unavailable::NO_SOURCE, $this->sales($u, $q)->state);
             $this->assertFalse(RemovedSource::toldTo($u, $this->co->id));
         }
-        $this->assertSame([], RemovedSource::companies());
+        $this->assertSame([], RemovedSource::companies($this->owner));
     }
 
     /** ما سُجّل على الشركة من عمل أصحابها لا يُمسّ: القدراتُ، والمهامّ، وأسعارُ الصرف، والشركةُ نفسُها */

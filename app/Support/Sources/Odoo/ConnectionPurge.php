@@ -53,10 +53,11 @@ final class ConnectionPurge
     public static function leftovers(): array
     {
         if (! OdooConnection::extended()) return [];
+        // الشركاتُ أوّلُ ما يُستورد وآخرُ ما يُمحى: وجودُها يغني عن سؤال كلِّ جدولٍ عن كلِّ اتصالٍ محذوف
+        $rows = OdooConnection::onlyTrashed()->whereNull('purged_at')->where(fn ($q) => $q->whereNotNull('purge_at')->orWhereIn('id', OdooCompany::query()->select('connection_id')))
+            ->orderBy('name')->orderBy('id')->get();
         $out = [];
-        foreach (OdooConnection::onlyTrashed()->whereNull('purged_at')->orderBy('name')->orderBy('id')->get() as $c) {
-            if ($c->purge_at !== null || ConnectionData::any($c->id)) $out[] = ['c' => $c, 'left' => ConnectionData::counts($c->id)];
-        }
+        foreach ($rows as $c) $out[] = ['c' => $c, 'left' => ConnectionData::counts($c->id)];
 
         return $out;
     }
