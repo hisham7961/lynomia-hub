@@ -219,6 +219,8 @@ class HubBackup extends Command
         'fabric_service_checks', 'fabric_incidents', 'fabric_resources', 'fabric_work_items', 'fabric_case_events',
         'fabric_order_lines', 'fabric_return_lines', 'fabric_payout_items', 'fabric_ledger_lines', 'fabric_parcel_events', 'fabric_supply_lines',
         'fabric_freight_lines', 'fabric_freight_costs', 'fabric_ad_claims',
+        // ما قرّره الناسُ في أيِّ الأشياء واحد: لا تعيده قاعدة
+        'fabric_entities', 'fabric_entity_links', 'fabric_entity_changes',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */

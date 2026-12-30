@@ -169,3 +169,10 @@ Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(
 Schedule::command('hub:fabric-clear')->dailyAt('03:52')->withoutOverlapping(60)
     ->when(fn () => \App\Support\Fabric\Keep\Clearing::due() !== [])
     ->onFailure(fn () => hub_schedule_failed('hub:fabric-clear', 'QUEUE', 'ERROR'));
+// ما هو شيءٌ واحدٌ بين المتاجر وأودو: ما جدّ من الطلبات كلَّ ساعة، والكلُّ ليلاً بعد استيراد الليل. ولا يعمل بلا مصدرٍ مفعَّل
+Schedule::command('hub:fabric-match --new')->hourlyAt(17)->withoutOverlapping(20)
+    ->when(fn () => \App\Support\Fabric\Identity\Matcher::due() !== [])
+    ->onFailure(fn () => hub_schedule_failed('hub:fabric-match', 'QUEUE', 'ERROR'));
+Schedule::command('hub:fabric-match')->dailyAt('04:24')->withoutOverlapping(60)
+    ->when(fn () => \App\Support\Fabric\Identity\Matcher::due() !== [])
+    ->onFailure(fn () => hub_schedule_failed('hub:fabric-match', 'QUEUE', 'ERROR'));

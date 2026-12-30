@@ -8,6 +8,7 @@ use App\Support\Fabric\Contracts\TakesFactsIn;
 use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
 use App\Support\Fabric\Contracts\TellsWhatHappened;
 use App\Support\Fabric\Figures\Ordered;
+use App\Support\Fabric\Identity\LinksForget;
 use App\Support\Fabric\Intake\Intake;
 use App\Support\Fabric\Intake\Persons;
 use App\Support\Fabric\Keep\Clearing;
@@ -34,6 +35,7 @@ class FabricServiceProvider extends ServiceProvider
         $this->app->when(Retention::class)->needs('$others')->giveTagged('fabric.keeps');
         $this->app->when(Clearing::class)->needs('$holders')->giveTagged('fabric.holds');
         $this->app->when(Forget::class)->needs('$others')->giveTagged('fabric.forgets');
+        $this->app->tag([LinksForget::class], 'fabric.forgets');
     }
 
     public function boot(): void

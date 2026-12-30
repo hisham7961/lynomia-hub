@@ -2,6 +2,7 @@
 
 namespace App\Support\Sources\Odoo;
 
+use App\Support\Fabric\Identity\Plain;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 
@@ -39,6 +40,7 @@ final class MirrorMapper
             'products' => [
                 'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
                 'default_code' => OdooValue::string($r['default_code'] ?? null, 120),
+                'barcode' => OdooValue::string($r['barcode'] ?? null, 64),
                 'category_name' => OdooValue::string($r['categ_id'] ?? null),
                 'active' => (bool) ($r['active'] ?? true),
                 'stockable' => self::stockable($r),
@@ -95,6 +97,7 @@ final class MirrorMapper
         return [
             'odoo_company_id' => $company['id'],
             'name' => OdooValue::string($r['name'] ?? null, 64) ?? '#' . $r['id'],
+            'client_ref' => Plain::reference(OdooValue::string($r['client_order_ref'] ?? null)),
             'partner_odoo_id' => OdooValue::id($r['partner_id'] ?? null),
             'state' => $state,
             'ordered_at_utc' => $at?->format('Y-m-d H:i:s'),
