@@ -129,7 +129,7 @@ final class SourceCheck
     {
         $key = isset(ReadModels::spec($measure)['area']) ? $measure . '@' . $c->odoo_id : $measure;
 
-        return OdooSyncCursor::query()->where('connection_id', $c->connection_id)->where('entity', $key . $part)->orderBy('id')->first();
+        return OdooSyncCursor::query()->where('connection_id', $c->connection_id)->where('entity', $key . $part)->oldest('id')->first();
     }
 
     /** @return ?string الحالُ، وnull إن نفد الوقتُ قبل أن يُعرف سببُ الفرق فلا يُحفظ شيء */

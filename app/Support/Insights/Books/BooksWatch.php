@@ -152,14 +152,14 @@ final class BooksWatch
         $names = [];
         $first = null;
         foreach ($b->sources as $s) {
-            $clearing = self::matchedAccounts($s, $b->ledger->idsOf($s, ['asset_current', 'liability_current']));
-            if ($clearing === []) continue;
-            $rows = Aging::open($s, $clearing, $day)->where('r.entry', '<', $before)
+            $rows = Aging::open($s, $b->ledger->idsOf($s, ['asset_current', 'liability_current']), $day)->where('r.entry', '<', $before)
                 ->join('odoo_ledger_lines as x', fn ($j) => $j->on('x.odoo_id', '=', 'r.line')->where('x.connection_id', $s->connection_id))
                 ->leftJoin('odoo_journals as j', fn ($j) => $j->on('j.odoo_id', '=', 'x.journal_odoo_id')->where('j.connection_id', $s->connection_id))
                 ->where(fn ($q) => $q->whereNull('j.type')->orWhereIn('j.type', ['bank', 'cash']))
                 ->groupBy('r.account', 'j.type')->orderBy('r.account')->orderBy('j.type')->selectRaw('r.account as account, j.type as type, count(*) as n')->get();
+            $clearing = self::matchedAccounts($s, $rows->pluck('account')->map(fn ($v) => (int) $v)->unique()->values()->all());
             foreach ($rows as $r) {
+                if (! in_array((int) $r->account, $clearing, true)) continue;
                 if ($r->type === null) {   // دفترُ يوميةٍ عند الشركة الأمّ لا يصل فرعَها: لا يُعرف أبنكيٌّ هو
                     $unknown += (int) $r->n;
                     continue;
@@ -177,21 +177,17 @@ final class BooksWatch
             'link' => route('companybooks.lines', ['company' => $b->companyId, 'account' => $first, 'to' => $day], false)];
     }
 
-    /** @param list<int> $accounts @return list<int> */
+    /** ما طوبق سطرٌ واحدٌ منه على الأقلّ. و`leftJoin` تُلزم البدءَ من التسويات: السؤالُ لكلِّ حسابٍ يمسح الدفترَ مرّاتٍ @param list<int> $accounts @return list<int> */
     private static function matchedAccounts(OdooCompany $s, array $accounts): array
     {
-        $out = [];
-        foreach ($accounts as $id) {
-            foreach (['debit_line_odoo_id', 'credit_line_odoo_id'] as $end) {
-                if (DB::table('odoo_reconciles as r')->join('odoo_ledger_lines as l', fn ($j) => $j->on('l.odoo_id', '=', "r.{$end}")->on('l.connection_id', '=', 'r.connection_id'))
-                    ->where('l.odoo_company_id', $s->id)->where('l.account_odoo_id', $id)->whereNull('r.removed_at')->exists()) {
-                    $out[] = $id;
-                    break;
-                }
-            }
+        if ($accounts === []) return [];
+        $found = [];
+        foreach (['debit_line_odoo_id', 'credit_line_odoo_id'] as $end) {
+            array_push($found, ...DB::table('odoo_reconciles as r')->leftJoin('odoo_ledger_lines as l', fn ($j) => $j->on('l.connection_id', '=', 'r.connection_id')->on('l.odoo_id', '=', "r.{$end}"))
+                ->where('r.odoo_company_id', $s->id)->whereNull('r.removed_at')->groupBy('l.account_odoo_id')->orderBy('l.account_odoo_id')->pluck('l.account_odoo_id')->all());
         }
 
-        return $out;
+        return array_values(array_intersect($accounts, array_map('intval', $found)));
     }
 
     /** @return array<string, mixed>|false|null */

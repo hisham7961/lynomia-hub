@@ -141,6 +141,9 @@ class AskBooksTest extends AskReadyCase
         $this->asker->forceFill(['companies' => [$this->beta->id]])->save();
         $this->assertSame(self::TOOLS, $this->offered($this->asker->fresh()));
         $this->assertSame([false, false], [$visible($debts), $visible($profit)]);
+        $tool = app(\App\Support\Ai\Ask\Tools\BooksProfitTool::class);   // والأداةُ نفسُها ترفض، ولو لم يرفض غيرُها
+        $seen = fn (array $ids) => $tool->stillVisible($this->asker->fresh(), ['companies' => $ids, 'names' => false]);
+        $this->assertSame([false, true, false], [$seen([(string) $this->alpha->id]), $seen([(string) $this->beta->id]), $seen([])]);
         $this->asker->forceFill(['companies' => [$this->alpha->id]])->save();
         $this->assertTrue($visible($profit));
         CompanyFeatures::set($this->owner, MirrorScope::AREAS['books']['feature'], (string) $this->alpha->id, false, 'إيقاف');
