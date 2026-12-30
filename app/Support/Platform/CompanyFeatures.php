@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Support\Platform;
+
+use App\Models\CompanyFeature;
+use App\Models\User;
+
+/**
+ * **القدرةُ لكلِّ شركة** — التفعيلُ التدريجيّ لما يُدمج من Premier.
+ *
+ * السقفُ العامّ في `config/hub_features.php` (`FeatureRegistry`)، وفوقه صفٌّ لكلِّ شركة.
+ * **غيابُ الصفّ = مغلق**، والمفتاحُ غيرُ المسجَّل مغلقٌ أيضاً (بخلاف `hub_capability` التي
+ * تعيد `true` له كي لا تكسر القديم). والإطفاءُ يوقف القراءةَ والعملَ ولا يمحو سجلّاً.
+ */
+final class CompanyFeatures
+{
+    public const AUDIT_ACTION = 'تفعيل قدرة لشركة';
+
+    public static function on(string $key, ?string $companyId): bool
+    {
+        return $companyId !== null && self::onlyEnabled($key, [$companyId]) !== [];
+    }
+
+    /** الشركاتُ المفعَّلةُ من القائمة — وnull = كلُّ المفعَّل @param list<string>|null $companyIds @return list<string> */
+    public static function onlyEnabled(string $key, ?array $companyIds = null): array
+    {
+        if (! in_array($key, FeatureRegistry::keys(), true) || ! FeatureRegistry::available($key)) return [];
+
+        return CompanyFeature::query()->where('feature_key', $key)->where('enabled', true)
+            ->when($companyIds !== null, fn ($q) => $q->whereIn('company_id', $companyIds))
+            ->orderBy('company_id')->pluck('company_id')->map('strval')->all();
+    }
+
+    /** للمالك وحده، بسببٍ مكتوبٍ وأثرِ تدقيق */
+    public static function set(User $by, string $key, string $companyId, bool $enabled, string $reason): CompanyFeature
+    {
+        abort_unless((bool) $by->role?->is_owner, 403);
+        abort_unless(in_array($key, FeatureRegistry::keys(), true), 404);
+        abort_if(trim($reason) === '', 422, 'السببُ مطلوب');
+
+        $row = CompanyFeature::updateOrCreate(['company_id' => $companyId, 'feature_key' => $key],
+            ['enabled' => $enabled, 'reason' => mb_substr(trim($reason), 0, 300), 'decided_by' => $by->id, 'decided_at' => now()]);
+        hub_audit(self::AUDIT_ACTION, 'companies', $companyId, $key, ['after' => ['enabled' => $enabled, 'reason' => $row->reason]]);
+
+        return $row;
+    }
+}

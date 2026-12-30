@@ -35,6 +35,8 @@ class HubBackup extends Command
         // بلا مساراتٍ ولا ويبهوك ولا مفاتيح ولا بنودِ عرضٍ ولا رأسِ سلسلةِ التدقيق — «نجاحٌ» ناقص
         'flows', 'kpi_defs', 'webhooks', 'inbound_hooks', 'api_tokens', 'sign_templates', 'sign_requests',
         'quote_lines', 'quote_milestones', 'dashboards', 'dashboard_widgets', 'saved_views', 'work_hours',
+        // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة
+        'odoo_companies', 'company_features',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم
@@ -234,6 +236,9 @@ class HubBackup extends Command
         'notifications_hub', 'outbox', 'webhook_deliveries', 'inbound_hook_events', 'sessions_log', 'user_ips',
         'download_log', 'imports_log', 'automation_log', 'kb_reads', 'track_points', 'track_sessions', 'api_usage',
         'reactions', 'comment_reads', 'sideapp_stores', 'settings', 'roles', 'users',
+        // مرآةُ أودو تُستورد من مصدرها من جديد
+        'odoo_partners', 'odoo_products', 'odoo_sales_orders', 'odoo_sales_order_lines', 'odoo_invoices', 'odoo_invoice_lines',
+        'odoo_sync_cursors', 'odoo_sync_runs',
         'record_locks', 'share_views',   // أقفالُ تحريرٍ تنتهي بدقائق، وسجلُّ مشاهداتِ روابط المشاركة
         // (الطور ٢ · WP-2.2) دلاءُ قياس طلبات HTTP — تليمتريا لا سجلُّ أعمال:
         // تُعاد تعبئتُها من الطلبات الحيّة خلال دقائق ولا تُستعاد من نسخة.

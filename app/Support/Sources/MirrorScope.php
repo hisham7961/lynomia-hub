@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Support\Sources;
+
+use App\Models\Mirror\OdooCompany;
+use App\Models\User;
+use App\Support\Platform\CompanyFeatures;
+use Illuminate\Support\Collection;
+
+/**
+ * **البابُ الوحيد إلى مرآة أودو** — كلُّ شاشةٍ ومؤشّرٍ وأداةِ ذكاءٍ وتنبيهٍ يأخذ شركاتِه من هنا.
+ *
+ * شركةُ المصدر تُقرأ متى اجتمع:
+ *  ١) رؤيةُ المستندات الماليّة (`fin`) وحقلِ الإجماليّ فيها — سياسةُ Hub القائمة، بلا صلاحيّةٍ موازية؛
+ *  ٢) حسابٌ غيرُ مقيَّدٍ بعملاءَ أو مشاريع: المرآةُ على مستوى الشركة فلا تُجزَّأ له؛
+ *  ٣) ربطُها بشركةِ Hub مسموحةٍ له (`hub_company_ids`)؛
+ *  ٤) تفعيلُ القدرة لتلك الشركة.
+ * وغيرُ المربوط لا يراه في الأرقام أحد، والمالكُ يربطه من شاشة المصادر.
+ */
+final class MirrorScope
+{
+    public const FEATURE = 'sources.odoo_mirror';
+
+    /** لماذا لا يقرأ هذا الحسابُ أرقامَ المبيعات المستوردة؟ null = يقرأ (في شركاته) */
+    public static function denied(?User $u): ?string
+    {
+        if ($u === null || hub_is_client($u)) return 'هذه الأرقامُ لفريق المنشأة';
+        if (! hub_can($u, 'fin', 'v')) return 'لا تملك رؤيةَ المستندات الماليّة';
+        if (hub_field_mode($u, 'fin', 'total') === 'hide' || hub_field_mode($u, 'fin', 'amount') === 'hide') return 'المبالغُ محجوبةٌ عن دورك';
+        if (hub_client_ids($u) !== null || hub_scoped($u)) return 'حسابُك محدودٌ بعملاءَ أو مشاريع، وهذه الأرقامُ على مستوى الشركة';
+
+        return null;
+    }
+
+    /** أسماءُ العملاء بُعدٌ أضيق: يلزمه فوق ما سبق رؤيةُ وحدة العملاء واسمِ الطرف */
+    public static function seesCustomers(?User $u): bool
+    {
+        return self::denied($u) === null && hub_can($u, 'clients', 'v') && hub_field_mode($u, 'fin', 'partner') !== 'hide';
+    }
+
+    /**
+     * شركاتُ Hub التي تُقرأ أرقامُها الآن.
+     *
+     * @param  list<string>|null  $only  تضييقٌ (الشركةُ المختارة) — لا يوسّع أبداً
+     * @return list<string>
+     */
+    public static function hubCompanies(?User $u, ?array $only = null): array
+    {
+        if (self::denied($u) !== null) return [];
+        $allowed = hub_company_ids($u);
+        if ($only !== null) $allowed = $allowed === null ? array_values($only) : array_values(array_intersect($allowed, $only));
+
+        return CompanyFeatures::onlyEnabled(self::FEATURE, $allowed);
+    }
+
+    /** شركاتُ المصدر المربوطةُ بها @param list<string>|null $only @return Collection<int, OdooCompany> */
+    public static function sources(?User $u, ?array $only = null): Collection
+    {
+        $ids = self::hubCompanies($u, $only);
+
+        return $ids === [] ? new Collection() : self::linkedTo($ids);
+    }
+
+    /**
+     * للعمل المجدول بلا مستخدم: شركاتُ المصدر لشركةٍ واحدةٍ مفعَّلة. والناتجُ لا يُعرض على أحدٍ
+     * إلا بعد `denied`/`hubCompanies` على قارئه.
+     *
+     * @return Collection<int, OdooCompany>
+     */
+    public static function forCompany(string $companyId): Collection
+    {
+        return CompanyFeatures::on(self::FEATURE, $companyId) ? self::linkedTo([$companyId]) : new Collection();
+    }
+
+    /** @param list<string> $companyIds @return Collection<int, OdooCompany> */
+    private static function linkedTo(array $companyIds): Collection
+    {
+        return OdooCompany::query()->whereIn('company_id', $companyIds)->whereNull('removed_at')
+            ->whereIn('connection_id', \App\Models\OdooConnection::query()->select('id'))
+            ->orderBy('company_id')->orderBy('connection_id')->orderBy('odoo_id')->get();
+    }
+}

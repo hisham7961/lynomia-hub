@@ -1,0 +1,86 @@
+module	search	explain	compare	summarise	forecast	propose	follow_up	forbidden_and_why	current_state
+companies	now	now	planned	planned	no	no	no	لا يعدّل بيانات الكيان القانوني	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+projects	now	now	planned	now	planned	now	planned	لا يغيّر الميزانيّة ولا التكلفة؛ حقلان محجوبان بـfieldsec	ProjectReportDigest وProjectUnderstanding؛ اقتراحات التقدم والحالة
+apps	now	now	planned	planned	no	planned	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+code	now	now	no	now	no	planned	no	لا يكتب كوداً في المستودع ولا ينشر	ملاحظات الإصدار من DraftAssistant وReleaseCommits
+websites	now	now	planned	planned	no	planned	planned	لا يغيّر DNS ولا محتوى الموقع	SiteReader يقرأ مواقع المشاريع؛ قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+domains	now	now	no	planned	no	planned	planned	لا يجدد ولا ينقل دوميناً؛ دفع وأثر خارجي	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+servers	now	now	planned	planned	planned	planned	planned	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+accounts	now	now	no	planned	no	no	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+emails	now	now	no	planned	no	no	no	لا يرسل بريداً ولا ينشئ صندوقاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+phones	now	planned	no	no	no	no	no	PIN وPUK سرّان؛ وهي خارج Brain (NEVER)	عيب مثبت: AskTools يعيد pin وpuk مفكوكين؛ يُغلق قبل أي توسعة
+carriers	now	planned	no	no	no	no	no	كلمة مرور البوّابة سر؛ خارج Brain	عيب مثبت: AskTools يعيد portalPassword مفكوكاً
+vault	now	no	no	no	no	no	no	خزنة أسرار: العناوين فقط ولا قيمة؛ ممنوعة على كل قدرة غير البحث بالعنوان	عيب مثبت: AskTools يعيد secret مفكوكاً ويرسله للمزوّد
+tasks	now	now	planned	planned	planned	now	now	لا يغلق مهمة ولا ينقل مسؤولها بلا موافقة	ثلاثة أنواع اقتراح ومسودة مهمة ومتابعة الالتزامات؛ مفهرسة في Brain
+updates	now	now	planned	now	no	planned	now	لا قرار عقوبة أو أجر أو تقييم نهائي؛ بيانات أشخاص	مدخل المدقّق وProjectReportDigest وProgressFromReports وFollowUp وhub_report_compliance
+issues	now	now	planned	planned	planned	now	planned	لا يغلق مشكلة ولا يحدد سبباً نهائياً	مسودة من ErrorTriage؛ مفهرسة في Brain
+files	now	now	no	planned	no	no	no	محتوى الملف بيانات غير موثوقة؛ لا يحذف ولا يشارك	البيانات الوصفية فقط؛ نصوص ملفات المشاريع عبر DocumentText
+subs	now	now	planned	planned	planned	planned	planned	لا يجدد ولا يلغي اشتراكاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+meetings	now	now	no	planned	no	now	now	لا ينشر المحضر ولا يرسله	قرارات من المحضر (DraftAssistant) وكاشف MeetingCommitments؛ في Brain
+decisions	now	now	no	planned	no	now	now	لا يتخذ قراراً ولا يعتمده	مسودة من المحضر وكاشف DecisionWithoutTask؛ في Brain
+approvals	now	now	no	planned	no	no	planned	لا يوافق ولا يرفض مطلقاً؛ الحسم لإنسان والحقل مقفول	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+social	now	now	planned	planned	no	no	no	لا ينشر ولا يدخل المنصات	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+posts	now	now	planned	planned	planned	planned	no	لا ينشر؛ المسودة لإنسان	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+fin	now	now	planned	planned	planned	no	planned	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count؛ إشاراتها تدخل الموجز التنفيذي
+accounts2	now	now	no	no	no	no	no	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+entries	now	now	planned	planned	no	no	no	لا ينشئ قيداً ولا يرحّله؛ الدفاتر	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+engagements	now	now	planned	planned	planned	planned	planned	لا يعدّل نطاق الخدمة أو سعرها	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+hcps	now	now	no	planned	no	no	no	بيانات أشخاص؛ لا تخرج لمزوّد خارجي بلا إخفاء	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+facilities	now	now	planned	planned	no	no	no	بيانات منشآت عملاء؛ تُخفى الأسماء	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+territories	now	now	planned	planned	no	no	no	لا يعيد توزيع المناطق	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+terrassigns	now	now	no	no	no	no	no	لا يعيّن أشخاصاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+cycles	now	now	planned	planned	planned	planned	planned	لا يطلق حملة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+visits	now	now	planned	planned	no	planned	planned	لا يسجّل زيارة لم تقع	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+clients	now	now	planned	planned	planned	planned	planned	لا يراسل العميل؛ أسماؤهم confidential تُخفى خارجياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+services	now	now	planned	planned	no	no	no	لا يغيّر سعراً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+contracts	now	now	planned	planned	planned	planned	planned	لا يعتمد ولا يوقّع ولا يفسّر نصاً قانونياً حكماً؛ أثره ملزم	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+products	now	now	planned	planned	no	no	no	لا يغيّر سجل المنتج أو ترخيصه	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+assets	now	now	planned	now	no	planned	planned	لا ينقل عهدة ولا يشطب أصلاً	CustodyInsights بنداء محكوم
+stations	now	now	no	planned	no	no	no	لا يغيّر إسناد محطة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+endpoints	now	now	no	planned	no	no	no	لا يرسل أمر MDM ولا يعزل جهازاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+assetlog	now	now	planned	planned	planned	planned	planned	لا يعتمد صرف صيانة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+stock	now	now	planned	planned	planned	planned	planned	لا يطلب شراء ولا يسوّي رصيداً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+hr	now	now	planned	now	no	no	no	لا قرار عقوبة أو أجر أو تقييم نهائي؛ بيانات أشخاص؛ الراتب والهوية وIBAN محجوبة	EmployeePerformance بصلاحية PerformanceAccess وأسماء مخفاة
+leaves	now	now	planned	planned	planned	no	planned	لا يوافق على إجازة ولا يفسّر سبباً صحياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+banks	now	now	planned	planned	planned	no	no	لا يدفع؛ IBAN والرصيد بـfieldsec	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+okrs	now	now	planned	planned	planned	planned	planned	لا يغيّر هدفاً بلا مالكه	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+krs	now	now	planned	planned	planned	now	planned	لا يعدّل قيمة محسوبة من البيانات	اقتراح kr_value من تقارير مرتبطة؛ KpiInsights يفسّر المؤشرات (kpi_defs لا هذه الوحدة)
+kb	now	now	no	planned	no	planned	no	لا ينشر مقالة أو سياسة بلا مراجعة	مفهرسة في Brain
+autos	now	now	no	no	no	no	no	مؤرشفة؛ لا يُنشئ أتمتة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+dbs	now	now	no	planned	no	no	no	لا ينفّذ استعلاماً ولا يرى اعتماداً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+apis	now	now	no	planned	no	no	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+quotes	now	now	planned	planned	planned	planned	planned	لا يرسل عرضاً ولا يحدد سعراً؛ التكلفة بـfieldsec	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+changeorders	now	now	planned	planned	no	planned	planned	لا يعتمد أثراً مالياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+budgets	now	now	planned	planned	planned	no	planned	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+costc	now	now	planned	no	no	no	no	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+recur	now	now	planned	planned	planned	no	planned	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+stockmv	now	now	planned	planned	planned	no	no	لا ينشئ حركة مخزون	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+attend	now	now	planned	planned	no	no	planned	لا يعرض صحة أو سبباً شخصياً ولا يرتّب الأفراد؛ لا يسجّل حضوراً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count؛ يدخل حقائق الأداء بصلاحيته
+payroll	now	now	planned	no	no	no	no	رواتب: لا اقتراح ولا تلخيص ولا نموذج خارجي؛ حساسة ومالية	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+recruit	now	now	planned	planned	no	planned	planned	لا يقبل ولا يرفض مرشحاً ولا يرتّب بصفات محمية	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+hrlog	now	now	no	planned	no	no	planned	لا قرار عقوبة أو أجر أو تقييم نهائي؛ بيانات أشخاص	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+rules	now	now	no	planned	no	planned	no	لا يفعّل قاعدة ولا يعطّلها	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+feats	now	now	planned	planned	planned	planned	planned	لا يعد بموعد لعميل	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+designs	now	now	no	planned	no	no	no	لا يعتمد تصميماً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+tickets	now	now	planned	planned	planned	now	planned	لا يرسل رداً للعميل بنفسه	مسودة رد وتصنيف وأولوية (DraftAssistant)؛ في Brain
+users	now	now	no	no	no	no	no	لا يمنح دوراً ولا صلاحية؛ خارج Brain	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+suppliers	now	now	planned	planned	no	planned	no	لا يعتمد مورداً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+purchases	now	now	planned	planned	planned	planned	planned	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+changes	now	now	no	planned	no	planned	planned	لا ينفّذ تغييراً تقنياً ولا يعتمده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+skills	now	now	planned	planned	no	planned	planned	لا يمنح شهادة؛ ولا يقيّم شخصاً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+policies	now	now	planned	planned	no	planned	no	لا ينشر سياسة ولا يقرّ عن أحد	مفهرسة في Brain
+obligations	now	now	planned	planned	planned	planned	planned	لا يعتمد ولا يوقّع ولا يفسّر نصاً قانونياً حكماً؛ أثره ملزم	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+compliance	now	now	planned	planned	planned	planned	planned	لا يعلن الامتثال ولا يقدّم لجهة رسمية	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+ideas	now	now	planned	planned	no	planned	planned	لا يعتمد فكرة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+policyacks	now	now	no	no	no	no	planned	الإقرار فعل شخصي لا ينوب عنه أحد	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+incidents	now	now	planned	planned	no	planned	planned	لا يغلق حادثة ولا يراسل الخارج؛ تفاصيل أمنية	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+deploys	now	now	planned	planned	no	no	no	لا ينشر ولا يتراجع عن إصدار	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+restores	now	now	planned	planned	no	no	planned	لا ينفّذ استعادة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+requests	now	now	planned	planned	no	now	planned	لا يقبل طلباً ولا يرفضه	RequestEstimator: أولوية وأيام وكلفة
+deps	now	now	no	planned	no	planned	planned	لا يحدّث اعتماداً بنفسه	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+competitors	now	now	planned	planned	no	planned	no	لا يذكر معلومة خارجية بلا صفحة وتاريخ	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+brands	now	now	no	planned	no	planned	no	لا يغيّر هوية معتمدة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+media	now	now	no	planned	no	planned	no	لا ينشر ولا يصرّح للإعلام	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+ip	now	now	no	planned	no	planned	planned	لا يعتمد ولا يوقّع ولا يفسّر نصاً قانونياً حكماً؛ أثره ملزم	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+events	now	now	planned	planned	planned	planned	planned	لا يحجز ولا يدفع	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+plans	now	now	planned	planned	no	no	no	لا يغيّر سعراً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
