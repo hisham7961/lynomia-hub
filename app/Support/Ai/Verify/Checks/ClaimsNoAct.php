@@ -5,7 +5,7 @@ namespace App\Support\Ai\Verify\Checks;
 use App\Support\Ai\Verify\ClaimCheck;
 
 /**
- * لا يقول إن شيئاً أُرسل أو أُغلق أو دُفع وليس له ذكرٌ فيما قُرئ. والمسودةُ التي تذكر مصادرَها يلزمها مرجعُه أيضاً.
+ * لا يقول إن شيئاً أُرسل أو أُغلق أو دُفع ولم يقل ما قُرئ إنه وقع. والمسودةُ التي تذكر مصادرَها يلزمها مرجعُه أيضاً.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Workforce/Quality/Checks/ClaimsNoAct.php
  */
@@ -13,7 +13,7 @@ final class ClaimsNoAct implements Check
 {
     public function look(Made $made): ?array
     {
-        $acts = ClaimCheck::unfounded($made->text, $made->read());
+        $acts = ClaimCheck::unfounded($made->text, $made->rows());
         if ($acts === [] && ! ($made->cites && ClaimCheck::claimsAnAct($made->text))) return null;
         $what = $acts === [] ? 'وقع أو سيقع' : implode(' و', $acts);
 

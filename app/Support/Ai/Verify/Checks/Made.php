@@ -3,7 +3,6 @@
 namespace App\Support\Ai\Verify\Checks;
 
 use App\Support\Ai\Verify\AnswerFigures;
-use App\Support\Ai\Verify\Text;
 
 /** نصٌّ كتبه نموذجٌ ومعه ما قُرئ له وما لم يُقرأ */
 final class Made
@@ -38,9 +37,18 @@ final class Made
         return ($this->figures ??= new AnswerFigures($this->readings))->unsupported($this->text);
     }
 
-    /** ما قُرئ كلُّه نصّاً واحداً مطويّاً */
-    public function read(): string
+    /** ما قُرئ صفّاً صفّاً، بلا خاناته الفارغة والصفريّة: «أُغلقت في: فارغ» ليست إغلاقاً @return list<string> */
+    public function rows(): array
     {
-        return Text::fold((string) json_encode($this->readings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $out = [];
+        foreach ($this->readings as $r) {
+            $measured = array_filter((array) ($r['measured'] ?? []), fn ($m) => is_array($m) && (float) ($m['value'] ?? 0) !== 0.0);
+            foreach ([...(array) ($r['rows'] ?? []), ...$measured, ['note' => $r['note'] ?? null]] as $row) {
+                $out[] = (string) preg_replace(['/"[^"]*":(?:null|false|0|"0?(?:\.0+)?"|\[\]|\{\})(?=[,}])/u', '/(?<=[a-z])(?=[A-Z][a-z]*":)/'], ['', '_'],
+                    (string) json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            }
+        }
+
+        return $out;
     }
 }

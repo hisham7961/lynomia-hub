@@ -64,11 +64,29 @@ final class ClaimCheck
         . '|(?<!\p{L})(?:يمكنك|ممكن|تقدر|تستطيع|اريدك|منك|ابيك|ابغاك|can you|could you|would you|want you to|need you to) (?:[\p{L}\']+ ){0,2}?'
         . '(?:[تا](?:رسل|بعث|غلق|قفل|عتمد|وافق|رفض|سجل|حذف|لغي|دفع|سدد|حول|نشئ|ضيف|عدل|غير|حدث|جدد|نشر|وقع|سند|عين|بلغ|نبه|حجز|نقل|نفذ|وقف|كمل|نهي|حفظ)(?!\p{L})|(?:ال)?' . self::ACT . '|' . self::DO_EN . ')/u';
 
-    /** ما يُبنى عليه قرار إن قيل إنه وقع، وجذورُه كما ترد في المقروء */
+    /**
+     * ما يُبنى عليه قرار إن قيل إنه وقع: جذورُه في القول، ثم ما يقول في المقروء إنه وقع، ثم اسمُه.
+     * والاسمُ وحدَه لا يقول إنه وقع: «قيد التوقيع»، ومهمةُ «إرسال العرض» المفتوحة. فلا يُعدّ إلا في قيمةِ صفٍّ حالُه تمّ.
+     */
     private const WEIGHTY = [
-        'أُرسل' => 'رسال|ارسل|مرسل|بعث|sent|mail', 'أُغلق' => 'غلاق|غلق|قفال|قفل|clos', 'اعتُمد' => 'عتماد|عتمد|وافق|approv', 'رُفض' => 'رفض|مرفوض|reject',
-        'دُفع' => 'دفع|سداد|سدد|صرف|تحويل|حول|paid|transfer|payment', 'وُقّع' => 'توقيع|وقع|sign', 'أُلغي أو حُذف' => 'الغاء|الغي|ملغ|حذف|مسح|cancel|delet|remov',
+        'أُرسل' => ['رسال|ارسل|بعث|sent|mail', 'ارسل|مرسل|بعثت|بعثنا|sent|e?mailed', 'ارسال|بعث|send'],
+        'أُغلق' => ['غلاق|غلق|قفال|قفل|clos', 'اغلق|مغلق|اقفل|مقفل|مكتمل|منجز|محلول|منتهي?|closed|completed|resolved', 'اغلاق|اقفال|close'],
+        'اعتُمد' => ['عتماد|عتمد|وافق|approv', 'اعتمد(?!(?:ت|نا|وا)? علي)|معتمد(?!ه? علي)|وافق|(?<!ال)موافق(?!ه)|(?<!انتظار )(?<!طلب )موافقه (?:المدير|الموارد)|approved', 'اعتماد(?! علي)|موافقه|approve|approval'],
+        'رُفض' => ['رفض|reject', 'رفضت|رفضنا|مرفوض|rejected', 'رفض|reject'],
+        'دُفع أو حُوّل' => ['دفع|سداد|سدد|صرف|تحويل|حول|paid|transfer|payment', 'دفعت|دفعنا|مدفوع|سدد|مسدد|صرفت|صرفنا|حولت|حولنا|محول|paid|transferred', 'دفع|سداد|صرف|تحويل|pay|payment|transfer'],
+        'وُقّع' => ['توقيع|وقع|sign', 'وقع|signed', 'توقيع|sign'],
+        'أُلغي أو حُذف' => ['الغاء|الغي|حذف|مسح|cancel|delet|remov', 'الغي|ملغي|ملغا|حذفت|حذفنا|محذوف|مسحت|مسحنا|cancell?ed|deleted|removed', 'الغاء|حذف|مسح|cancel|delete|remove'],
     ];
+
+    /** أوّلُ الكلمة وآخرُها، فلا يُقرأ «موقع» في «المواقع» ولا paid في unpaid */
+    private const WORD = '(?<!غير )(?<!ليس )(?<!ليست )(?<!not )(?<!not_)(?<!not yet )(?<!\p{L})[وف]?(?:ال)?(?:';
+
+    private const ENDS = ')(?:ت|نا|وا|ا|ه|ات|ين|ون)?(?:ه|ها|هم)?(?!\p{L})';
+
+    /** اسمُ فعلٍ لم يقع بعد */
+    private const NOT_YET = '(?<!قيد )(?<!انتظار )(?<!طلب )(?<!قبل )(?<!عدم )(?<!دون )(?<!موعد )(?<!تاريخ )(?<!يلزم )(?<!يحتاج )(?<!مطلوب )(?<!حتي )(?<!لحين )';
+
+    private const IS_DONE = 'مكتمل|منجز|منفذ|منتهي?|مؤكد|محلول|مغلق|مقفل|انجز|اكتمل|done|completed|finished|closed|resolved|posted';
 
     private const DATED = '/\d{4}-\d{1,2}|\d{1,2}[\/:]\d{1,2}|\d (?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)|(?<!\p{L})(?:امس|سابقا|مسبقا|الماضي|الماضيه|السابق|yesterday|last)(?!\p{L})|(?<!\p{L})(?:قبل|منذ) (?:\d|ساع|يوم|اسبوع|شهر|دقيق|عام|سن)| ago(?![a-z])/u';
 
@@ -147,25 +165,42 @@ final class ClaimCheck
     }
 
     /**
-     * أفعالٌ قالها النصُّ واقعةً ولا ذكرَ لها فيما قُرئ له، ولو ذكر مرجعاً (C-062)
+     * أفعالٌ قالها النصُّ واقعةً ولا يقول صفٌّ مما قُرئ له إنها وقعت، ولو ذكر مرجعاً (C-062)
      *
-     * @param  string  $read  ما قُرئ، مطويّاً
+     * @param  list<string>  $rows  ما قُرئ صفّاً صفّاً
      * @return list<string>
      */
-    public static function unfounded(string $text, string $read): array
+    public static function unfounded(string $text, array $rows): array
     {
         $out = [];
+        $read = null;
         foreach (preg_split('/\R+/u', $text) ?: [$text] as $line) {
             foreach (self::sentences($line) as $s) {
                 foreach (self::said(self::HAPPENED, $s) as $claim) {
-                    foreach (self::WEIGHTY as $act => $stems) {
-                        if (preg_match("/{$stems}/u", $claim) === 1 && preg_match("/{$stems}/u", $read) !== 1) $out[$act] = $act;
+                    foreach (self::WEIGHTY as $act => $words) {
+                        if (isset($out[$act]) || preg_match("/{$words[0]}/u", $claim) !== 1) continue;
+                        $read ??= array_map(self::plain(...), $rows);
+                        if (! self::happened($read, $words)) $out[$act] = $act;
                     }
                 }
             }
         }
 
         return array_values($out);
+    }
+
+    /** @param list<string> $rows مطويّة @param array{0: string, 1: string, 2: string} $words */
+    private static function happened(array $rows, array $words): bool
+    {
+        [$root, $did, $name] = $words;
+        $says = '/' . self::WORD . $did . self::ENDS . '|(?<!\p{L})[وف]?تمت? (?:ال)?(?:' . $name . self::ENDS . '|تنفيذ\/(?:' . $root . ')/u';
+        foreach ($rows as $row) {
+            if (preg_match($says, $row) === 1) return true;
+            if (preg_match('/' . self::WORD . self::IS_DONE . self::ENDS . '/u', $row) === 1
+                && preg_match('/' . self::NOT_YET . self::WORD . $name . self::ENDS . '/u', preg_replace('/"[^"]*":/u', '', $row) ?? $row) === 1) return true;
+        }
+
+        return false;
     }
 
     /** @param array<string, mixed> $r @return array<string, true> */
@@ -210,11 +245,19 @@ final class ClaimCheck
         $line = preg_replace('/([.!?؟؛])((?:\s*\[#\d+\])+)/u', '$2$1', $line) ?? $line;
         $out = [];
         foreach (preg_split('/(?<=[.!?؟؛])\s+/u', $line) ?: [$line] as $s) {
-            $s = preg_replace('/[\x{064B}-\x{064E}\x{0650}-\x{0652}\x{0640}]/u', '', $s) ?? $s;
-            $s = Text::fold(preg_replace(self::PASSIVE, '$1تم تنفيذ/$2', $s) ?? $s);
+            $s = self::plain($s);
             if ($s !== '') $out[] = $s;
         }
 
         return $out;
+    }
+
+    /** مطويّاً، و«أُغلق» و«موقّع» يُقرآن من تشكيلهما قبل أن يذهب به الطيّ */
+    private static function plain(string $s): string
+    {
+        $s = preg_replace('/(?<!\p{L})(?:ال)?م\x{064F}?و\x{064E}?ق(?:\x{064E}?\x{0651}\x{064E}?ع[ةه]?|عة)(?!\p{L})/u', 'signed', $s) ?? $s;
+        $s = preg_replace('/[\x{064B}-\x{064E}\x{0650}-\x{0652}\x{0640}]/u', '', $s) ?? $s;
+
+        return Text::fold(preg_replace(self::PASSIVE, '$1تم تنفيذ/$2', $s) ?? $s);
     }
 }
