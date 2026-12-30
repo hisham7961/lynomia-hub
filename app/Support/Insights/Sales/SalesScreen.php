@@ -71,9 +71,10 @@ final class SalesScreen
         return is_string($v = $in[$key] ?? null) ? trim($v) : '';
     }
 
-    public static function preset(string $key): DateRange
+    /** @param ?CarbonImmutable $today اليومُ الذي تُحسب منه الفترة: اليومُ، أو يومُ استحقاق تقريرٍ مجدول */
+    public static function preset(string $key, ?CarbonImmutable $today = null): DateRange
     {
-        $end = CarbonImmutable::now(config('app.timezone'))->startOfDay()->subDay();
+        $end = ($today ?? CarbonImmutable::now(config('app.timezone')))->startOfDay()->subDay();
         $start = match ($key) {
             'last_month' => $end->addDay()->startOfMonth()->subMonthNoOverflow(),
             'days30' => $end->subDays(29),

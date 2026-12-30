@@ -35,6 +35,8 @@ class HubBackup extends Command
         // بلا مساراتٍ ولا ويبهوك ولا مفاتيح ولا بنودِ عرضٍ ولا رأسِ سلسلةِ التدقيق — «نجاحٌ» ناقص
         'flows', 'kpi_defs', 'webhooks', 'inbound_hooks', 'api_tokens', 'sign_templates', 'sign_requests',
         'quote_lines', 'quote_milestones', 'dashboards', 'dashboard_widgets', 'saved_views', 'work_hours',
+        // مواعيدُ التقارير المحفوظة ومستلموها وما أُرسل: بلا الأخير يُعاد إرسالُ دورٍ أُنجز
+        'report_schedules', 'report_schedule_people', 'report_deliveries',
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة
         'odoo_companies', 'company_features',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ

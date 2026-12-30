@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Support\Reports;
+
+use App\Models\User;
+use App\Support\Insights\Books\BooksScreen;
+use App\Support\Insights\Commerce\StockScreen;
+use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Books\Books;
+use App\Support\Sources\MirrorScope;
+
+/**
+ * **كلُّ تقارير Hub في كتالوجٍ واحد** — القائمُ بمساره وحارسه، وما يُقرأ من أودو بمحرّكه.
+ *
+ * لا صلاحيةَ جديدةَ هنا: التقريرُ يظهر لمن تفتح له شاشتُه، وغيرُه لا يُذكر له اسمُه (`find` تعيد null للمجهول والمحجوب سواءً).
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Reporting/Definition/ReportCatalogue.php
+ */
+final class ReportCatalogue
+{
+    public const GROUPS = ['money' => 'المال والدفاتر', 'sales' => 'المبيعات والعملاء', 'stock' => 'المخزون والموردون', 'work' => 'العمل والفريق'];
+
+    /** شاشاتٌ قائمة، بمفتاحها في `hub_top_links`: الاسمُ والمسارُ والحارسُ من هناك ⇒ [القسم، السؤال، المصدر، كلماتُ البحث] */
+    private const SCREENS = [
+        'finrep' => ['money', 'كم دخل وكم صُرف وكم الصافي من مستندات Hub؟', 'مستنداتُ Hub الماليّة', ['إيرادات', 'مصروفات', 'صافي', 'فواتير', 'ملخص شهري', 'finance']],
+        'costs' => ['money', 'أيُّ مشروعٍ يربح وأيُّها يخسر؟', 'المشاريع وساعاتها ومصروفاتها', ['ربحية المشاريع', 'هامش', 'تكلفة', 'profitability']],
+        'svccosts' => ['money', 'كم تكلّفنا كلُّ خدمة؟', 'الاشتراكات والخدمات', ['خدمات', 'اشتراكات', 'استضافة']],
+        'sales' => ['sales', 'أين تقف فرصُ البيع وعروضُه؟', 'العروض والفرص في Hub', ['فرص', 'عروض', 'pipeline']],
+        'supscores' => ['stock', 'أيُّ الموردين أفضل؟', 'أوامرُ الشراء في Hub', ['موردون', 'تقييم', 'suppliers']],
+        'kpis' => ['work', 'هل بلغنا أهدافَ المؤشّرات؟', 'باني المؤشّرات', ['هدف', 'مؤشرات', 'targets', 'kpi']],
+        'okrb' => ['work', 'كم أنجزنا من أهداف الربع؟', 'الأهداف ونتائجها', ['أهداف', 'نتائج', 'okr']],
+        'perf' => ['work', 'كيف يسير العملُ في الفريق كلِّه؟', 'المهام والمشاريع', ['أداء', 'إنجاز', 'performance']],
+        'capacity' => ['work', 'من فوق طاقته ومن له متّسع؟', 'المهام والحضور', ['قدرات', 'طاقة', 'موارد', 'capacity']],
+        'delivery' => ['work', 'ماذا سُلّم وما الذي يتأخّر؟', 'الميزات والنشر والطلبات', ['تسليم', 'نشر', 'delivery']],
+        'attmonth' => ['work', 'كم حضر كلُّ موظّفٍ هذا الشهر؟', 'سجلُّ الحضور', ['حضور', 'غياب', 'رواتب', 'attendance']],
+        'reportsc' => ['work', 'من كتب تقريرَه اليوميّ ومن لم يكتب؟', 'التقاريرُ اليوميّة', ['تقارير يومية', 'التزام']],
+        'reportsp' => ['work', 'ماذا جرى في كلِّ مشروعٍ بحسب تقارير أهله؟', 'التقاريرُ اليوميّة', ['مشاريع', 'ملخص مشروع']],
+        'perfai' => ['work', 'كيف كان أداءُ كلِّ موظّف؟', 'التقاريرُ والمهام', ['أداء الموظفين', 'تقييم']],
+        'support' => ['work', 'كم تذكرةً تنتظر، وكم تأخّر الردّ؟', 'تذاكرُ الدعم', ['تذاكر', 'دعم', 'support']],
+    ];
+
+    /** @return array<string, ReportDefinition> ما يُشغَّل من هنا */
+    private static function runnable(): array
+    {
+        static $all = null;
+        if ($all !== null) return $all;
+        $money = ['company', 'period', 'compare'];
+        $list = [
+            new ReportDefinition('profit', 'قائمة الدخل', 'كم ربحنا في الدفاتر، وما الذي أكل الإيراد؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', $money, 'entries', ['ربح', 'خسارة', 'دخل', 'أرباح وخسائر', 'إيراد', 'مصروفات', 'profit', 'income statement', 'p&l']),
+            new ReportDefinition('balance', 'الميزانية العموميّة', 'ما للشركة وما عليها في نهاية يوم؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ميزانية', 'أصول', 'التزامات', 'حقوق الملكية', 'balance sheet'], cash: true, atDay: true),
+            new ReportDefinition('trial', 'ميزان المراجعة', 'ما رصيدُ كلِّ حسابٍ وما تحرّك فيه؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ميزان', 'حسابات', 'مدين', 'دائن', 'trial balance'], cash: true),
+            new ReportDefinition('cashflow', 'حركة النقد', 'ما الذي زاد النقدَ وما الذي نقّصه؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['تدفقات نقدية', 'سيولة', 'نقد', 'cash flow'], cash: true),
+            new ReportDefinition('receivable', 'أعمار ما لنا', 'من لم يسدّد لنا، ومنذ متى؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.aging', 'books', ['company', 'period'], 'entries', ['ذمم', 'أعمار', 'أعمار الديون', 'مديونية', 'متأخرات', 'ديون', 'مدين', 'aging', 'receivables'], atDay: true),
+            new ReportDefinition('payable', 'أعمار ما علينا', 'لمن ندفع، وما الذي تأخّر؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.aging', 'books', ['company', 'period'], 'entries', ['ذمم', 'أعمار', 'موردون', 'مستحقات', 'ندين', 'payables'], atDay: true),
+            new ReportDefinition('receipts', 'التحصيل من العملاء', 'كم قبضنا، ومتى؟', 'دفعاتُ أودو', 'money', 'companybooks.receipts', 'books', $money, 'entries', ['تحصيل', 'مقبوضات', 'دفعات', 'قبض', 'collections', 'receipts']),
+            new ReportDefinition('cash', 'النقد في الدفتر', 'كم في الصندوق والبنوك دفتريّاً؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.index', 'books', ['company', 'period'], 'entries', ['بنوك', 'صندوق', 'رصيد', 'سيولة', 'cash'], cash: true, atDay: true),
+            new ReportDefinition('sales_confirmed', 'المبيعات المؤكدة', 'كم بعنا، وما الذي صنع الفرق؟', 'أوامرُ البيع في أودو', 'sales', 'companysales.index', 'sales', [...$money, 'by'], 'fin', ['مبيعات', 'بيع', 'أوامر', 'منتجات', 'قناة', 'sales']),
+            new ReportDefinition('sales_invoiced', 'صافي المبيعات المفوترة', 'كم فوترنا بعد المرتجعات؟', 'فواتيرُ أودو', 'sales', 'companysales.index', 'sales', [...$money, 'by'], 'fin', ['مبيعات', 'فواتير', 'مرتجعات', 'invoiced']),
+            new ReportDefinition('classes', 'الأصناف بحصّتها من المبيعات', 'أيُّ الأصناف يصنع المبيعات؟', 'أوامرُ البيع في أودو', 'sales', 'companysales.classes', 'sales', ['company'], 'fin', ['أصناف', 'منتجات', 'الأكثر مبيعا', 'abc']),
+            new ReportDefinition('customers', 'شرائح العملاء', 'من عملاؤنا، وكم يشتري كلُّ نوعٍ منهم؟', 'أوامرُ البيع في أودو', 'sales', 'companycustomers.index', 'sales', ['company'], 'fin', ['عملاء', 'شرائح', 'rfm', 'customers']),
+            new ReportDefinition('lapsed', 'عملاء توقّفوا عن الشراء', 'من نخسره من العملاء المنتظمين؟', 'أوامرُ البيع في أودو', 'sales', 'companycustomers.index', 'sales', ['company'], 'fin', ['عملاء', 'توقفوا', 'خسارة العملاء', 'churn'], names: true),
+            new ReportDefinition('stock', 'تغطية المخزون', 'ماذا سينفد، ومتى؟', 'مخزونُ أودو ومشترياته', 'stock', 'companystock.index', 'stock', ['company', 'state'], 'stock', ['مخزون', 'نفاد', 'كميات', 'إعادة طلب', 'stock']),
+        ];
+
+        return $all = array_combine(array_map(fn (ReportDefinition $d) => $d->key, $list), $list);
+    }
+
+    /** ما يفتحه هذا القارئ الآن @return array<string, ReportDefinition> */
+    public static function visible(User $u): array
+    {
+        $out = array_filter(self::runnable(), fn (ReportDefinition $d) => self::opens($u, $d));
+        foreach (hub_top_links($u) as $l) {
+            if (! isset(self::SCREENS[$l['key']])) continue;
+            [$group, $question, $source, $words] = self::SCREENS[$l['key']];
+            $out[$l['key']] = new ReportDefinition($l['key'], trim((string) preg_replace('/^[^\p{L}]+/u', '', $l['label'])), $question, $source, $group, $l['route'], words: $words);
+        }
+
+        return $out;
+    }
+
+    /** تقريرٌ يُشغَّل، أو null: مجهولٌ أو محجوبٌ — لا يُقال أيُّهما */
+    public static function find(User $u, string $key): ?ReportDefinition
+    {
+        $d = self::runnable()[$key] ?? null;
+
+        return $d !== null && self::opens($u, $d) ? $d : null;
+    }
+
+    /** ما يطابق كلامَه، الأقربُ أوّلاً. وبلا كلامٍ الكلّ @return list<ReportDefinition> */
+    public static function search(User $u, string $text): array
+    {
+        $all = self::visible($u);
+        $words = self::words($text);
+        if ($words === []) return trim($text) === '' ? array_values($all) : [];
+        $score = [];
+        foreach ($all as $k => $d) {
+            $n = 0;
+            foreach ($words as $w) {
+                foreach ([[$d->title, 4], [implode(' ', $d->words), 3], [$d->question, 2], [$d->source, 1]] as [$in, $weight]) {
+                    if (! str_contains(self::fold($in), $w)) continue;
+                    $n += $weight;
+                    break;
+                }
+            }
+            if ($n > 0) $score[$k] = $n;
+        }
+        arsort($score);   // الفرزُ مستقرّ: المتساويان بترتيب الكتالوج
+
+        return array_map(fn (string $k) => $all[$k], array_keys($score));
+    }
+
+    /** الشركاتُ التي يُقرأ لها هذا التقرير @return array<string, string> */
+    public static function companies(User $u, ReportDefinition $d): array
+    {
+        return match ($d->area) {
+            'books' => BooksScreen::companies($u),
+            'stock' => StockScreen::companies($u),
+            'sales' => SalesScreen::companies($u),
+            default => [],
+        };
+    }
+
+    private static function opens(User $u, ReportDefinition $d): bool
+    {
+        if (($d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u)) === []) return false;
+
+        return (! $d->cash || Books::seesCash($u)) && (! $d->names || MirrorScope::seesCustomers($u));
+    }
+
+    private static function fold(string $s): string
+    {
+        return mb_strtolower(hub_ar_norm($s));
+    }
+
+    /** كلماتُ السؤال بلا أدواته ولا «ال» التعريف @return list<string> */
+    private static function words(string $text): array
+    {
+        static $noise = null;
+        $noise ??= array_map([self::class, 'fold'], ['تقرير', 'تقارير', 'أريد', 'اريد', 'اعرض', 'شغل', 'افتح', 'الذي', 'التي', 'ماذا', 'كيف', 'متى', 'أين', 'على', 'إلى', 'الى', 'عن', 'من', 'في', 'هذا', 'هذه', 'أي', 'كم', 'هل', 'يجيبني', 'شركة', 'الشركة', 'للشركة', 'الشهر', 'الماضي', 'report', 'the', 'for']);
+        $out = [];
+        foreach (preg_split('/[^\p{L}\p{N}&]+/u', self::fold($text)) ?: [] as $w) {
+            if (mb_strlen($w) < 2 || in_array($w, $noise, true)) continue;
+            $w = (string) preg_replace('/^(?:وال|بال|لل|ال)(?=\p{L}{3})/u', '', $w);
+            $out[] = $w;
+        }
+
+        return array_values(array_unique($out));
+    }
+}

@@ -148,3 +148,6 @@ Schedule::command('hub:books-watch')->dailyAt('08:20')->withoutOverlapping(60)
 // بعد رصد المبيعات: يقرأ المخزونَ والمشتريات التي اكتمل استيرادُها حتى أمس
 Schedule::command('hub:commerce-watch')->dailyAt('08:25')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:commerce-watch', 'QUEUE', 'ERROR'));
+// التقاريرُ المجدولة وملفّاتُها: الدورُ يحين بساعته، وصفُّ الإرسال فريدٌ فتشغيلان إرسالٌ واحد
+Schedule::command('hub:reports')->everyMinute()->withoutOverlapping(10)
+    ->onFailure(fn () => hub_schedule_failed('hub:reports', 'QUEUE', 'ERROR'));

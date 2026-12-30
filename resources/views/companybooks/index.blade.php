@@ -46,6 +46,8 @@
 @if ($p['notes'])<ul class="sl-notes">@foreach ($p['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
 </section>
 
+@foreach ($falls as $c)@include('partials.charts.walk', ['company' => $f['company']])@endforeach
+
 {{-- ٢: كم لنا وكم علينا، ومنذ متى --}}
 <div class="dfr-pair">
 @foreach (['receivable' => ['لنا', 'من لنا عليه'], 'payable' => ['علينا', 'لمن علينا']] as $side => [$name, $who])

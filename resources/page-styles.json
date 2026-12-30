@@ -57,8 +57,11 @@
  },
  "rest": {
   "pre": [
+   "ch",
    "dfr",
    "is",
+   "on",
+   "rc",
    "rz",
    "sl",
    "tc"

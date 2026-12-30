@@ -9,6 +9,9 @@ class SavedView extends Model
 {
     use HasUuid;
 
+    /** تقريرٌ محفوظٌ من كتالوج التقارير، ومفتاحُه في الاستعلام (`report`) — `App\Support\Reports\SavedReports` */
+    public const REPORT = 'report';
+
     protected $guarded = ['id'];
     protected $casts = ['is_default' => 'boolean'];
 
@@ -23,9 +26,23 @@ class SavedView extends Model
         $base = match ($this->module) {
             'audit' => route('audit.index'),
             'graph' => route('graph.explore'),
+            self::REPORT => route('reportcenter.index'),
             default => route('m.index', $this->module),
         };
 
         return $base . '?' . ($this->query ? $this->query . '&' : '') . 'view=' . $this->id;
+    }
+
+    /** تقريرٌ حُذف لا يبقى موعدُه */
+    protected static function booted(): void
+    {
+        static::deleted(function (self $v) {
+            if ($v->module !== self::REPORT) return;
+            foreach (ReportSchedule::query()->where('saved_view_id', $v->id)->pluck('id') as $id) {
+                ReportScheduleUser::query()->where('schedule_id', $id)->delete();
+                ReportDelivery::query()->where('schedule_id', $id)->delete();
+                ReportSchedule::query()->whereKey($id)->delete();
+            }
+        });
     }
 }

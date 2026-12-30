@@ -29,6 +29,9 @@ class NotificationLink
         'companycustomers.index' => ['customers', ['company', 'segment']],
     ];
 
+    /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
+    private const REPORT = 'report';
+
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
     private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books'];
 
@@ -67,6 +70,9 @@ class NotificationLink
         if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))) return null;
         parse_str($url['query'] ?? '', $q);
         if (($books = self::booksScreen((string) ($url['path'] ?? ''), $q)) !== null) return $books;
+        if (preg_match('#^' . preg_quote((string) parse_url(route('reportcenter.index'), PHP_URL_PATH), '#') . '/([a-z_]+)$#', (string) ($url['path'] ?? ''), $m) === 1) {
+            return ['name' => self::REPORT, 'params' => ['report' => $m[1]] + array_filter(array_intersect_key($q, array_flip(['company', 'period', 'from', 'to', 'span', 'compare', 'by', 'state'])), 'is_string')];
+        }
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -99,6 +105,12 @@ class NotificationLink
         }
         $s = self::screenOf($link);
         if ($s === null) return false;
+        // تقريرٌ أُرسل يومَ كان يفتحه: يُسأل الكتالوجُ عنه الآن
+        if ($s['name'] === self::REPORT) {
+            $d = $u === null ? null : \App\Support\Reports\ReportCatalogue::find($u, (string) ($s['params']['report'] ?? ''));
+
+            return $d === null || \App\Support\Reports\ReportFilters::of($u, $d, $s['params']) === null;
+        }
         $company = $s['params']['company'] ?? null;
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;

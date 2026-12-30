@@ -97,6 +97,9 @@ class InformationArchitecture
             'company_stock'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('stock', $u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('stock', $u) !== []),
 
+            // reportcenter.* → ReportCenterController: لا شاشةَ لمن لا يفتح تقريراً
+            'report_center'      => fn ($u) => $u instanceof \App\Models\User && ! hub_is_client($u) && \App\Support\Reports\ReportCatalogue::visible($u) !== [],
+
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\SourceQuality::companies($u) !== []),
