@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AskThread;
 use App\Models\User;
 use App\Support\Ai\Ask\AskFigures;
+use App\Support\Ai\Ask\AskFile;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\AskOpening;
 use App\Support\Ai\Ask\AskPipeline;
@@ -14,6 +15,7 @@ use App\Support\Ai\Ask\AskSubject;
 use App\Support\Collaboration\NotificationLink;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -55,17 +57,22 @@ class MobileAskController extends Controller
     }
 
     /**
-     * ما فُتح عليه السؤال: خيطُه، والسجلُّ الذي أمامه بوحدته ومعرّفِه وحدَهما (ولا عنوانَ يُؤخذ من التطبيق).
-     * خيطُ غيرِه وسجلٌّ ليس له ٤٠٤ كغيرِ الموجود. و`q` تُترك لمن فتح سجلّاً، فيصوغ الخادمُ السؤال.
+     * ما فُتح عليه السؤال: خيطُه، والسجلُّ الذي أمامه بوحدته ومعرّفِه وحدَهما (ولا عنوانَ يُؤخذ من التطبيق)، وملفٌّ
+     * يُقرأ نصُّه ولا يُحفظ أصلُه. خيطُ غيرِه وسجلٌّ ليس له ٤٠٤ كغيرِ الموجود. و`q` تُترك لمن فتح سجلّاً أو أرفق ملفّاً، فيصوغ
+     * الخادمُ السؤال. وما لا يُقرأ من الملفّات يعود إخفاقاً برمزِه (`FILE_*`) كأيِّ سؤالٍ لم يُجَب.
      */
     private function opening(Request $r): AskOpening|Response
     {
         $data = $r->validate([
-            'q' => ['nullable', 'required_without:module', 'string', 'max:' . AskPolicy::MAX_QUESTION_CHARS],
+            'q' => ['nullable', 'required_without_all:module,file', 'string', 'max:' . AskPolicy::MAX_QUESTION_CHARS],
             'thread' => ['nullable', 'string', 'max:64'],
             'module' => ['nullable', 'required_with:id', 'string', 'max:40'],
             'id' => ['nullable', 'required_with:module', 'string', 'max:64'],
-        ], [], ['q' => 'السؤال', 'module' => 'وحدة السجل', 'id' => 'معرّف السجل']);
+            // لا قاعدةَ `file`: ملفٌّ قطعه الخادمُ لحجمه يصل برمزِه (`FILE_TOO_BIG`) لا «فشل الرفع»
+            'file' => ['nullable', function (string $name, mixed $file, \Closure $fail) {
+                if (! $file instanceof UploadedFile) $fail('أرسل الملفَّ نفسَه في الحقل file (multipart/form-data).');
+            }],
+        ], [], ['q' => 'السؤال', 'module' => 'وحدة السجل', 'id' => 'معرّف السجل', 'file' => 'الملف']);
 
         return AskOpening::of($r->user(), $data) ?? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
     }
@@ -141,6 +148,7 @@ class MobileAskController extends Controller
             // السؤالُ كما أُجيب: يعرضه التطبيقُ حين يصوغه الخادمُ عن السجل
             'question' => (string) AskPolicy::sanitizeQuestion($open->question),
             'about' => $open->about?->card($u),
+            'file' => AskFile::ofThread($thread)?->card() ?? $open->fileCard(),
             'ok' => (bool) $result['ok'],
             'answer' => $result['ok'] ? (string) $result['answer'] : null,
             'partial' => (bool) ($result['partial'] ?? false),
@@ -187,6 +195,8 @@ class MobileAskController extends Controller
         return $this->ok([
             'memory' => AskMemory::enabled(),
             'retention_days' => AskMemory::days(),
+            // ما يُقبل من ملفٍّ مع السؤال الآن
+            'file_limits' => ['types' => AskFile::TYPES, 'max_kb' => AskFile::maxKb(), 'max_pages' => AskFile::MAX_PAGES, 'max_chars' => AskFile::MAX_CHARS],
             'threads' => $threads->map(fn (AskThread $t) => [
                 'id' => $t->id, 'title' => (string) $t->title, 'last_at' => $t->last_at?->toIso8601String(), 'about' => $about[(string) $t->id] ?? null,
             ])->values()->all(),
@@ -205,6 +215,7 @@ class MobileAskController extends Controller
             'id' => $t->id,
             'title' => (string) $t->title,
             'about' => AskSubject::ofThread($t)?->card($r->user()),
+            'file' => AskFile::ofThread($t)?->card(),
             'turns' => array_map(fn ($x) => [
                 'question' => $x['question'], 'answer' => $x['answer'], 'ok' => $x['ok'],
                 'hidden' => $x['hidden'], 'failure' => $x['failure'],

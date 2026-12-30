@@ -11,11 +11,14 @@ use App\Models\Company;
 use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Ai\Ask\AskFailures;
+use App\Support\Ai\Ask\AskFile;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Platform\Settings;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Tests\Feature\AskHub\ScriptedGenerator;
 use Tests\TestCase;
@@ -223,6 +226,72 @@ class MobileAskTest extends TestCase
         $this->assertTrue($this->getJson('/api/mobile/v1/bootstrap', $this->auth($u))->assertOk()->json('data.feature_flags.can_ask'));
         $noFlag = $this->asker(false);
         $this->assertFalse($this->getJson('/api/mobile/v1/bootstrap', $this->auth($noFlag))->assertOk()->json('data.feature_flags.can_ask'));
+    }
+
+    /* ══════════ ملفٌّ مع السؤال (C-026) ══════════ */
+
+    private function attached(string $text = 'البند الرابع: غرامةُ التأخير QWXZ-CLAUSE عن كلِّ أسبوع.', string $name = 'QWXZ-NAME.txt'): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent($name, $text);
+    }
+
+    public function test_ملفٌّ_مع_السؤال_يُقرأ_ويبقى_مع_محادثته(): void
+    {
+        $this->ready();
+        $h = $this->auth($this->asker());
+        $limits = $this->getJson('/api/mobile/v1/ask/threads', $h)->assertOk()->json('data.file_limits');
+        $this->assertSame([AskFile::TYPES, AskFile::maxKb(), AskFile::MAX_PAGES], [$limits['types'], $limits['max_kb'], $limits['max_pages']]);
+
+        $gen = $this->answersAtOnce('في البند الرابع غرامة [#1].');
+        $r = $this->post('/api/mobile/v1/ask', ['file' => $this->attached()], $h + ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.ok', true)->assertJsonPath('data.question', AskFile::QUESTION)->assertJsonPath('data.sources.0.label', 'الملفُّ المرفق')->assertJsonPath('data.sources.0.module', null);
+        $this->assertSame(['QWXZ-NAME.txt', 'جزء واحد', null, []], array_map(fn ($k) => $r->json('data.file')[$k], ['name', 'size', 'pages', 'unread_pages']));
+        $this->assertStringContainsString('QWXZ-CLAUSE', $gen->everythingSeen());
+        $this->assertStringNotContainsString('QWXZ-CLAUSE', (string) $r->getContent(), 'نصُّ الملفِّ لا يُعاد إلى الجهاز');
+
+        $thread = $r->json('data.thread');
+        $this->assertStringNotContainsString('QWXZ', (string) $this->getJson('/api/mobile/v1/ask/threads', $h)->assertOk()->getContent());
+        $this->getJson("/api/mobile/v1/ask/threads/{$thread}", $h)->assertOk()->assertJsonPath('data.file.name', 'QWXZ-NAME.txt');
+
+        // المتابعةُ JSON عاديّ، والبثُّ يقول إنّه يقرأ الملفَّ الجديد
+        $gen = $this->answersAtOnce('نعم [#1].');
+        $this->postJson('/api/mobile/v1/ask', ['q' => 'ومتى تُحسب؟', 'thread' => $thread], $h)->assertOk()->assertJsonPath('data.file.name', 'QWXZ-NAME.txt');
+        $this->assertStringContainsString('QWXZ-CLAUSE', $gen->everythingSeen());
+        $gen = $this->answersAtOnce('ملفٌّ آخر [#1].');
+        $events = $this->sse($this->post('/api/mobile/v1/ask/stream', ['q' => 'وهذا؟', 'thread' => $thread, 'file' => $this->attached('نصٌّ ثانٍ QWXZ-SECOND', 'second.md')], $h)->assertOk());
+        $this->assertSame(['file', 'think', 'read'], array_values(array_unique([...array_intersect(['file', 'think', 'read'], array_column(array_column($events, 'data'), 'stage'))])));
+        $this->assertSame('second.md', end($events)['data']['data']['file']['name']);
+        $this->assertStringContainsString('QWXZ-SECOND', $gen->everythingSeen());
+
+        $this->postJson('/api/mobile/v1/ask', ['q' => 'ما في الملف؟', 'thread' => $thread], $this->auth($this->asker()))->assertNotFound();
+    }
+
+    /** ما لا يُقرأ إخفاقٌ برمزِه ورسالتِه، لا خطأُ تحقّق: السؤالُ وصل والملفُّ لم يُقرأ */
+    public function test_ملفٌّ_لا_يُقرأ_يعود_برمزِه(): void
+    {
+        $this->ready();
+        $h = $this->auth($this->asker()) + ['Accept' => 'application/json'];
+        $gen = $this->answersAtOnce('لا يُنادى');
+        foreach (['FILE_KIND' => $this->attached('x', 'photo.png'), 'FILE_NO_TEXT' => $this->attached(' '), 'FILE_TOO_BIG' => new UploadedFile(__FILE__, 'big.pdf', null, UPLOAD_ERR_INI_SIZE, true)] as $code => $file) {
+            $this->post('/api/mobile/v1/ask', ['q' => 'ما فيه؟', 'file' => $file], $h)->assertOk()->assertJsonPath('data.ok', false)
+                ->assertJsonPath('data.failure', $code)->assertJsonPath('data.message', AskFailures::message($code))->assertJsonPath('data.file', null);
+        }
+        $this->assertSame([], $gen->seenEnvelopes);
+        $this->postJson('/api/mobile/v1/ask', ['q' => 'ما فيه؟', 'file' => 'نصّ'], $h)->assertStatus(422);
+        $this->postJson('/api/mobile/v1/ask', [], $h)->assertStatus(422);
+    }
+
+    public function test_المواصفةُ_تصف_السؤالَ_بملفٍّ_وبلا_ملفّ(): void
+    {
+        $spec = $this->getJson('/api/mobile/v1/openapi.json')->assertOk()->json();
+        foreach (['ask', 'ask/stream'] as $path) {
+            $body = $spec['paths']["/api/mobile/v1/{$path}"]['post']['requestBody']['content'];
+            $this->assertSame('#/components/schemas/AskQuestion', $body['application/json']['schema']['$ref']);
+            $this->assertSame('#/components/schemas/AskQuestionWithFile', $body['multipart/form-data']['schema']['$ref']);
+        }
+        $with = $spec['components']['schemas']['AskQuestionWithFile'];
+        $this->assertSame('binary', $with['allOf'][1]['properties']['file']['format']);
+        foreach (['FILE_KIND', 'FILE_TOO_BIG', 'FILE_TOO_LONG', 'FILE_NO_TEXT', 'FILE_LOCKED', 'FILE_UNREADABLE'] as $code) $this->assertStringContainsString($code, $with['description']);
     }
 
     /* ══════════ «اسأل عن هذا السجل» (C-025 · F-024) ══════════ */

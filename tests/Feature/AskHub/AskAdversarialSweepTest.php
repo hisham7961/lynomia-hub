@@ -443,6 +443,9 @@ class AskAdversarialSweepTest extends TestCase
             AskFailures::OUTPUT_LIMIT, AskFailures::CONTEXT_INTEGRITY,
             // (C-025) سُحب السجلُّ الذي عنه المحادثة — `AskSubjectTest`
             AskFailures::SUBJECT_GONE,
+            // (C-026) ملفٌّ مرفقٌ لم يُقرأ — `AskFileTest`
+            AskFailures::FILE_KIND, AskFailures::FILE_TOO_BIG, AskFailures::FILE_TOO_LONG,
+            AskFailures::FILE_NO_TEXT, AskFailures::FILE_LOCKED, AskFailures::FILE_UNREADABLE,
         ];
 
         $this->assertSame([], array_diff(AskFailures::CODES, $covered, $live, $governed, $declaredOnly),
@@ -467,7 +470,7 @@ class AskAdversarialSweepTest extends TestCase
         $govSuite = '';
         foreach (['../AiHub/AiFailureTaxonomyTest', '../AiHub/AiGovernanceTest',
                   '../AiHub/AiBudgetConcurrencyTest', 'AskResponseContractTest',
-                  'AskCountPathTest', 'AskFigureCheckTest', 'AskSubjectTest'] as $f) {
+                  'AskCountPathTest', 'AskFigureCheckTest', 'AskSubjectTest', 'AskFileTest'] as $f) {
             $path = __DIR__ . '/' . $f . '.php';
             if (is_file($path)) $govSuite .= (string) file_get_contents($path);
         }

@@ -5,10 +5,12 @@ namespace App\Support\Ai\Ask;
 use App\Support\Ai\Verify\AnswerFigures;
 use App\Support\Ai\Ask\Specialists\AskSpecialists;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Ask\Tools\ReadAttachment;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
+use App\Support\Platform\Counted;
 use App\Support\Platform\Redactor;
 
 /**
@@ -81,7 +83,8 @@ final class AskPipeline
     {
         return match ($p['stage'] ?? '') {
             'think' => 'يفكّر… (الخطوة ' . (int) ($p['step'] ?? 1) . ')',
-            'read' => 'قرأ ' . (! empty($p['label']) ? '«' . $p['label'] . '»' : 'بياناتٍ مُنطَّقة') . ' — ' . (int) ($p['rows'] ?? 0) . ' صفّاً',
+            'file' => 'يقرأ الملفَّ المرفق…',
+            'read' => ($p['tool'] ?? '') === ReadAttachment::KEY ? 'قرأ من الملفِّ المرفق: ' . Counted::of((int) ($p['rows'] ?? 0), 'piece') : 'قرأ ' . (! empty($p['label']) ? '«' . $p['label'] . '»' : 'بياناتٍ مُنطَّقة') . ' — ' . (int) ($p['rows'] ?? 0) . ' صفّاً',
             default => 'يعمل…',
         };
     }
@@ -116,7 +119,7 @@ final class AskPipeline
         }
 
         // ── ما تجيبه السجلّاتُ لا يُسأل عنه نموذج، ولو كان الذكاءُ مطفأً ──
-        if ($opening?->about === null && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress)) !== null) return $plain;
+        if (($opening === null || $opening->bare()) && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress)) !== null) return $plain;
 
         // ── التوافرُ: مفصولٌ عن الصلاحيّةِ عمداً (العيبُ الذي أُغلق سابقاً) ──
         if (! AskPolicy::ready($u)) {
@@ -152,6 +155,11 @@ final class AskPipeline
         // أُذن به. والسياقُ لقطةٌ واحدةٌ للطلبِ كلِّه.
         $gov['limits'] = (array) $verdict['limits'];
         $gov['tools']  = (bool) $verdict['tools'];
+
+        // ── الملفُّ المرفقُ يُقرأ نصُّه أوّلاً: ما لا يُقرأ يُقال سببُه ولا نداءَ يقع ──
+        if (($stopped = $opening?->openFile($gov['tools'], $progress)) !== null) {
+            return self::fail($stopped, $correlation, $started, $gen, ['profile' => (string) $profile->key]);
+        }
 
         // ── المختصّون: كلماتُ السؤال تضيّق أدواتِه وسقفَ خطواته، ولا تزيد فيهما ──
         $spec = AskSpecialists::for($q, $earlier, $opening?->about?->module);
@@ -422,6 +430,8 @@ final class AskPipeline
         }
         // ── عمرُ الرقم يُقال ولو لم يقله النموذج ──
         if (($age = FigureAge::note($ctx->sources())) !== null) $answer .= "\n\n" . $age;
+        // ── وما لم يُقرأ من الملفِّ المرفق ──
+        if (($missed = $opening?->missed($ctx->readings())) !== null) $answer .= "\n\n" . $missed;
 
         $budget  = $ctx->budget();
         $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;

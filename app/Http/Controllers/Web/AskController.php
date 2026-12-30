@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Ai\Ask\AskFailures;
+use App\Support\Ai\Ask\AskFile;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\AskOpening;
 use App\Support\Ai\Ask\AskPipeline;
@@ -55,7 +56,7 @@ class AskController extends Controller
     /** خيطُ غيرِه وسجلٌّ ليس له ٤٠٤ كغيرِ الموجود (لا «ممنوع» تُفشي الوجود) */
     private function opening(Request $r): AskOpening
     {
-        return AskOpening::of($r->user(), $r->only(['q', 'thread', 'module', 'id'])) ?? abort(404);
+        return AskOpening::of($r->user(), $r->only(['q', 'thread', 'module', 'id', 'file'])) ?? abort(404);
     }
 
     /** يسأل ويعرض — ويحفظ في خيطِ صاحبه إن كانت الذاكرةُ مفعَّلة (`AskMemory`) */
@@ -126,7 +127,7 @@ class AskController extends Controller
             'asked'  => $asked,
             // وما صاغه الخادمُ لا يُعاد إلى مربّع الكتابة كأنّ صاحبَه كتبه
             'typed'  => $open->typed && $asked !== null,
-        ]);
+        ] + ($thread === null ? ['file' => $open->fileCard()] : []));
     }
 
     /** محوُ خيطٍ واحدٍ أو كلِّ خيوط صاحب الجلسة — لا يمسّ خيطَ غيره أبداً */
@@ -199,6 +200,10 @@ class AskController extends Controller
             'thread'   => $thread,
             'turns'    => $turns,
             'about'    => $about?->card($u),
+            // ملفُّ المحادثة، وما يُقبل منه الآن
+            'file'     => AskFile::ofThread($thread)?->card(),
+            'fileTakes' => ['kb' => AskFile::maxKb(), 'size' => hub_bytes(AskFile::maxKb() * 1024), 'pages' => AskFile::MAX_PAGES,
+                'types' => '.' . implode(',.', AskFile::TYPES)],
         ];
     }
 }

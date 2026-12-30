@@ -62,8 +62,9 @@ final class AskMemory
     {
         if (! self::enabled()) return collect();
 
+        // بلا نصِّ الملفِّ المرفق: ثقيلٌ، ولا يُعرض في القائمة
         return AskThread::query()->where('user_id', $u->id)
-            ->orderByDesc('last_at')->orderByDesc('id')->limit(self::LIST)->get();
+            ->orderByDesc('last_at')->orderByDesc('id')->limit(self::LIST)->get(['id', 'user_id', 'title', 'last_at', 'about_module', 'about_id']);
     }
 
     /** أسئلةُ الخيط السابقة (الأقدمُ أوّلاً) — **لا أجوبتُها** @return list<string> */
@@ -87,7 +88,7 @@ final class AskMemory
      * يحفظ السؤالَ ونتيجتَه — وينشئ الخيطَ إن لم يكن. والمصادرُ تُحفظ **بلا قيم**: الوحدة والمعرّفات
      * وحقولُ الوحدة المرئيّةُ للسائل حينها (ليُعرَف لاحقاً أنّ حقلاً حُجب بعدها).
      */
-    public static function record(User $u, ?AskThread $t, string $question, array $result, ?AskSubject $about = null): ?AskThread
+    public static function record(User $u, ?AskThread $t, string $question, array $result, ?AskSubject $about = null, ?AskFile $file = null): ?AskThread
     {
         if (! self::enabled()) return null;
         $q = AskPolicy::sanitizeQuestion($question);
@@ -96,7 +97,7 @@ final class AskMemory
         $sources = self::sourcesOf($u, (array) ($result['sources'] ?? []));
         $ok = (bool) ($result['ok'] ?? false);
 
-        return DB::transaction(function () use ($u, $t, $q, $result, $sources, $ok, $about) {
+        return DB::transaction(function () use ($u, $t, $q, $result, $sources, $ok, $about, $file) {
             // محادثةٌ محاها صاحبُها والجوابُ في الطريق لا يُكتب فيها دورٌ بلا محادثة
             if ($t !== null && ! AskThread::query()->whereKey($t->id)->lockForUpdate()->exists()) return null;
             if ($t === null) {
@@ -109,7 +110,8 @@ final class AskMemory
                 'ok' => $ok, 'failure' => $ok ? null : Str::limit((string) ($result['failure'] ?? ''), 40, ''),
                 'sources' => $sources,
             ]);
-            $t->forceFill(['last_at' => now()])->save();
+            // ملفٌّ جديدٌ يحلّ محلَّ سابقه، وملفُّ محادثةٍ امتلأت ينتقل مع سؤالها إلى التالية
+            $t->forceFill(['last_at' => now()] + ($file !== null && ($file->fresh || blank($t->file)) ? ['file' => $file->kept()] : []))->save();
 
             return $t;
         });
@@ -143,7 +145,7 @@ final class AskMemory
                 'refs' => $refs, 'fields' => $fields,
                 'findings' => array_values(array_filter((array) ($s['findings'] ?? []), 'is_string')),
                 // جوابٌ بلا معرّفاتٍ (عدٌّ · قائمةٌ فارغة) يُتحقَّق من أنّ النطاقَ لم يضِق بعده
-                'scope' => ($ids === [] && $refs === []) ? $scope : null]
+                'scope' => $ids === [] && $refs === [] && ! AskToolRegistry::current()->readsOwnInput((string) ($s['tool'] ?? '')) ? $scope : null]
                 + (isset($s['seen']) ? ['seen' => (array) $s['seen']] : [])
                 // `sources` غيرُ مشفَّر: يُحفظ ما الرقمُ ومن أين، لا قيمتُه (وهي في الجواب المشفَّر)
                 + (($s['measured'] ?? []) === [] ? [] : ['measured' => array_map(fn ($m) => array_diff_key((array) $m, ['value' => 1]), (array) $s['measured'])]);

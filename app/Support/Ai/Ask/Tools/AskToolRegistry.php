@@ -21,7 +21,7 @@ final class AskToolRegistry
     /** @var list<class-string<AskTool>> */
     public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class,
         PlanStandingTool::class, PlanLateTool::class, DutiesLateTool::class, TopRisksTool::class, RecoveryPlansTool::class,
-        WaitingTool::class, DataQualityTool::class];
+        WaitingTool::class, DataQualityTool::class, ReadAttachment::class];
 
     public const MAX_ARG_CHARS = 120;
 
@@ -90,7 +90,19 @@ final class AskToolRegistry
         $t = $this->tools[$key] ?? null;
         $res = $why !== null || $t === null || ! $u instanceof User ? AskToolResult::unavailable((string) $why) : $t->run($u, $args);
 
-        return $res->toArray($key, $t?->modules()[0] ?? null);
+        return $t === null ? $res->toArray($key, null) : self::shape($t, $res);
+    }
+
+    /** ناتجُ الأداةِ كما يدخل السياق، ولو قرأها الخادمُ بنفسِه قبل أن تُطلب @return array<string, mixed> */
+    public static function shape(AskTool $t, AskToolResult $res): array
+    {
+        return ($t instanceof AskOwnInput ? ['label' => $t->label(), 'whole' => true] : []) + $res->toArray($t->key(), $t->modules()[0] ?? null);
+    }
+
+    /** أمدخلُ السائلِ نفسِه تقرأ هذه الأداة؟ فلا نطاقَ يُحفظ لجوابِها */
+    public function readsOwnInput(string $key): bool
+    {
+        return ($this->tools[$key] ?? null) instanceof AskOwnInput;
     }
 
     /** حقولُ وحداتِ الأداةِ كما يراها القارئُ الآن — تُحفظ مع الجوابِ ليُعرَف ما حُجب بعده @return array<string, list<string>> */
@@ -107,6 +119,7 @@ final class AskToolRegistry
     {
         $t = $this->tools[$key] ?? null;
         if ($t === null) return false;
+        if ($t instanceof AskOwnInput) return $t->stillVisible($u, $seen);
         $catalog = AskTools::catalog($u);
         if ($this->schemaFor($t, $u, $catalog) === null) return false;
         foreach ($t->modules() as $m) {

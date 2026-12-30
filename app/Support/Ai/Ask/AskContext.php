@@ -246,7 +246,7 @@ final class AskContext
             'n'        => $n,
             'tool'     => $tool,
             'module'   => $result['module'] === null ? null : (string) $result['module'],
-            'label'    => $this->moduleLabel($result['module'] ?? null),
+            'label'    => $this->moduleLabel($result['module'] ?? null) ?? (isset($result['label']) ? (string) $result['label'] : null),
             'rows'     => count($kept),
             'ids'      => $registered ? [] : $this->ids($kept),
             // **ونتيجةٌ عابرةٌ للوحدات** (البحث · ملاحظاتُ المدقّق) تحمل وحدةَ كلِّ صفّ: `module:id` —

@@ -147,7 +147,7 @@ class MobileOpenApi
                 $ct = ($meta['bodyType'][$verb] ?? $meta['bodyType'] ?? 'application/json');
                 $op['requestBody'] = [
                     'required' => (bool) ($meta['bodyRequired'] ?? true),
-                    'content' => [$ct => ['schema' => $body]],
+                    'content' => [$ct => ['schema' => $body]] + array_map(fn (array $also) => ['schema' => $also], (array) ($meta['bodyAlso'] ?? [])),
                 ];
             }
 
@@ -382,18 +382,19 @@ class MobileOpenApi
             'mobile.search' => ['tag' => 'search', 'summary' => 'بحثٌ مُنطَّق — كلُّ نتيجةٍ {module,id} وجهةُ رابطٍ عميق',
                 'params' => ['q', 'per_module', 'limit'],
                 'ok' => $env($obj(['q' => $str, 'results' => ['type' => 'array', 'items' => $ref('SearchHit')], 'count' => $int])), 'errors' => []],
-            'mobile.ask.run' => ['tag' => 'ask', 'summary' => '«اسأل Hub»: سؤالٌ بلغتك يُجاب من بياناتك المُنطَّقة وحدَها، ومتابعةٌ في خيطٍ بـthread، أو عن سجلٍّ مفتوحٍ بـmodule وid (وq تُترك فارغةً فيصوغ الخادمُ السؤال)',
-                'body' => $ref('AskQuestion'),
-                'ok' => $env($obj(['question' => $str, 'about' => $ref('AskAbout'), 'ok' => $bool, 'answer' => $strN, 'partial' => $bool, 'failure' => $strN, 'message' => $str,
+            'mobile.ask.run' => ['tag' => 'ask', 'summary' => '«اسأل Hub»: سؤالٌ بلغتك يُجاب من بياناتك المُنطَّقة وحدَها، ومتابعةٌ في خيطٍ بـthread، أو عن سجلٍّ مفتوحٍ بـmodule وid، أو عن ملفٍّ مرفقٍ بـfile (وq تُترك فارغةً معهما فيصوغ الخادمُ السؤال)',
+                'body' => $ref('AskQuestion'), 'bodyAlso' => ['multipart/form-data' => $ref('AskQuestionWithFile')],
+                'ok' => $env($obj(['question' => $str, 'about' => $ref('AskAbout'), 'file' => $ref('AskFile'), 'ok' => $bool, 'answer' => $strN, 'partial' => $bool, 'failure' => $strN, 'message' => $str,
                     'sources' => ['type' => 'array', 'items' => $obj(['n' => $int, 'module' => $strN, 'label' => $strN, 'rows' => $int,
                         'ids' => ['type' => 'array', 'items' => $str], 'complete' => $bool])],
                     'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')],
                     'thread' => $strN, 'request' => $str, 'waiting' => $ref('AskWaiting')])), 'errors' => ['403', '404', '422']],
             'mobile.ask.threads.index' => ['tag' => 'ask', 'summary' => 'خيوطُ محادثاتي (لي وحدي · مشفَّرة · تُمحى بعد مدّة الاحتفاظ)',
                 'ok' => $env($obj(['memory' => $bool, 'retention_days' => $int,
+                    'file_limits' => $obj(['types' => ['type' => 'array', 'items' => $str], 'max_kb' => $int, 'max_pages' => $int, 'max_chars' => $int]),
                     'threads' => ['type' => 'array', 'items' => $obj(['id' => $str, 'title' => $str, 'last_at' => $strN, 'about' => $ref('AskAbout')])]])), 'errors' => ['403']],
             'mobile.ask.threads.show' => ['tag' => 'ask', 'summary' => 'أدوارُ خيطي — والجوابُ المحفوظُ يُعاد تحقّقُه (hidden حين خرجت مصادرُه من نطاقي)',
-                'ok' => $env($obj(['id' => $str, 'title' => $str, 'about' => $ref('AskAbout'), 'turns' => ['type' => 'array', 'items' => $obj([
+                'ok' => $env($obj(['id' => $str, 'title' => $str, 'about' => $ref('AskAbout'), 'file' => $ref('AskFile'), 'turns' => ['type' => 'array', 'items' => $obj([
                     'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'failure' => $strN, 'at' => $strN, 'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')]])]])),
                 'errors' => ['403', '404']],
             'mobile.ask.threads.destroy' => ['tag' => 'ask', 'summary' => 'محوُ خيطي نهائيّاً',
@@ -718,6 +719,11 @@ class MobileOpenApi
             'AskQuestion' => ['type' => 'object', 'description' => 'سؤالٌ مكتوب (`q`)، أو سجلٌّ مفتوح (`module` و`id` معاً) يصوغ الخادمُ السؤالَ عنه حين تُترك `q`. و`thread` متابعة. وسجلٌّ ليس لك أو لا وجودَ له ٤٠٤',
                 'properties' => ['q' => ['type' => 'string', 'nullable' => true, 'maxLength' => \App\Support\Ai\Ask\AskPolicy::MAX_QUESTION_CHARS], 'thread' => $sN,
                     'module' => ['type' => 'string', 'nullable' => true, 'maxLength' => 40], 'id' => ['type' => 'string', 'nullable' => true, 'maxLength' => 64]]],
+            'AskQuestionWithFile' => ['description' => 'السؤالُ نفسُه ومعه ملفّ: PDF بنصٍّ مضمَّن أو نصّ، ضمن `file_limits` من `GET ask/threads`. يُقرأ نصُّه ولا يُحفظ أصلُه، ويبقى مع محادثته حتى تُمحى أو يُرفَق غيرُه. وما لا يُقرأ يعود `ok=false` و`failure`: '
+                . implode(' · ', array_filter(\App\Support\Ai\Ask\AskFailures::CODES, fn (string $c) => str_starts_with($c, 'FILE_'))),
+                'allOf' => [['$ref' => '#/components/schemas/AskQuestion'], ['type' => 'object', 'required' => ['file'], 'properties' => ['file' => ['type' => 'string', 'format' => 'binary']]]]],
+            'AskFile' => ['type' => 'object', 'nullable' => true, 'description' => 'الملفُّ الذي عنه المحادثة. و`unread_pages` صفحاتٌ لم يُقرأ نصُّها، وتُقال في `answer` أيضاً',
+                'properties' => ['name' => $s, 'size' => ['type' => 'string', 'description' => 'بالكلام: «12 صفحةً»'], 'pages' => ['type' => 'integer', 'nullable' => true, 'description' => 'فارغةٌ لملفٍّ لا صفحاتَ له'], 'unread_pages' => ['type' => 'array', 'items' => $i]]],
             'AskAbout' => ['type' => 'object', 'nullable' => true, 'description' => 'السجلُّ الذي عنه السؤالُ أو المحادثة، بعنوانه الآن. و`available=false`: ليس متاحاً لك الآن (سُحب، أو خارجَ الشركةِ المختارة في التطبيق)، فلا تُكمَل محادثتُه',
                 'properties' => ['module' => $s, 'id' => $sN, 'label' => $s, 'noun' => ['type' => 'string', 'description' => 'كيف يُسمّى في الجملة: «هذا العقد»'], 'title' => $sN, 'available' => $b]],
             'AskWaiting' => ['type' => 'object', 'nullable' => true, 'description' => '«ماذا ينتظرني؟» يُجاب من «صندوقي» بلا نموذج ولو كان الذكاءُ مطفأً (`feature_flags.can_ask_waiting`). و`answer` نصُّه كاملاً، وهذه عناصرُه بوجهاتها، الأعجلُ أوّلاً. وعنصرٌ بلا `title` لا يُسمّى لقارئه',

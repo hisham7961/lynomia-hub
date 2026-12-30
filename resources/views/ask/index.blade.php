@@ -34,6 +34,10 @@
 @elseif ($about && ($result || $thread))
     @include('ask._about')
 @endif
+@if ($file)
+    <div class="aq-about" data-ask-has-file><p><small>الملفُّ المرفق، {{ $file['size'] }}</small><b>{{ $file['name'] }}</b></p>
+        <small>{{ $thread ? 'يُحفظ نصُّه مشفَّراً مع هذه المحادثة ويُمحى معها' : 'المحادثاتُ لا تُحفظ الآن: أرفِقه من جديدٍ مع السؤالِ التالي عنه' }}</small></div>
+@endif
 
 @if ($memory && $thread)
     <section class="aq-said" data-ask-history>
@@ -70,7 +74,7 @@
         <ol class="aq-steps" aria-label="المصادر">
             @forelse ($result['sources'] as $s)
                 <li class="{{ $s['complete'] ? '' : 'cut' }}"><i aria-hidden="true">{{ $s['n'] }}</i><span>قرأ <b>{{ $s['label'] ?? $s['module'] ?? 'قراءةٌ عامّة' }}</b>
-                    <small>{{ $s['rows'] }} صفّاً، {{ $s['complete'] ? 'كامل' : 'مقصوص' }} · <span class="mono ltr">{{ $s['tool'] }}</span></small></span></li>
+                    <small>{{ $s['tool'] === \App\Support\Ai\Ask\Tools\ReadAttachment::KEY ? \App\Support\Platform\Counted::of($s['rows'], 'piece') : $s['rows'] . ' صفّاً' }}، {{ $s['complete'] ? 'كامل' : 'مقصوص' }} · <span class="mono ltr">{{ $s['tool'] }}</span></small></span></li>
             @empty
                 <li class="none"><span><b>لا مصدرَ بياناتٍ لهذا الجواب.</b> <small>أُجيب من التعليماتِ وحدَها — ولم تُقرأ سجلّاتٌ.</small></span></li>
             @endforelse
@@ -109,7 +113,7 @@
         <input type="hidden" name="module" value="{{ $about['module'] }}"><input type="hidden" name="id" value="{{ $about['id'] }}">
     </form>
 @endif
-<form method="POST" action="{{ route('ask.run') }}" class="aq-box" id="askform" data-ask-form>@csrf
+<form method="POST" action="{{ route('ask.run') }}" class="aq-box" id="askform" enctype="multipart/form-data" data-noxhr data-ask-form>@csrf
     @if ($memory && $thread)<input type="hidden" name="thread" value="{{ $thread->id }}">
     @elseif ($about)<input type="hidden" name="module" value="{{ $about['module'] }}"><input type="hidden" name="id" value="{{ $about['id'] }}">@endif
     <h2><label for="ask-q">{{ $result || ($thread ?? null) ? 'تابِع السؤال' : ($about ? 'اسأل عن ' . $about['noun'] : 'اسأل Hub عن عملك') }}</label></h2>
@@ -121,6 +125,13 @@
                   @disabled(! $ready)>{{ old('q', $typed ? $asked : \Illuminate\Support\Str::limit(hub_str(request()->query('q')), $limits['question'], '')) }}</textarea>
         <button class="btn p" @disabled(! $ready) data-ask-submit>اسأل</button>
     </div>
+    @if ($ready)
+        <div class="aq-att">
+            <label class="btn ghost sm pointer">📎 {{ $file && $thread ? 'أرفِق ملفّاً بدلَه' : 'أرفِق ملفّاً' }}<input type="file" name="file" class="vh" accept="{{ $fileTakes['types'] }}" aria-describedby="askfile-takes" data-ask-file="{{ $fileTakes['kb'] * 1024 }}"></label>
+            <span data-ask-picked role="status"></span><button type="button" class="btn ghost sm" data-ask-unpick hidden>أزِله</button>
+            <small id="askfile-takes">PDF أو نصّ (TXT وMD وCSV وJSON)، حتى {{ $fileTakes['size'] }} و{{ $fileTakes['pages'] }} صفحة</small>
+        </div>
+    @endif
     <p class="askwait" hidden aria-live="polite">⏳ يقرأ ويجيب…</p>
     <p class="tk-hint"><b>والجوابُ لا يتجاوز صلاحيّتَك:</b> {{ $modules }} وحدةً متاحةً لك ·
         @if ($profile)غرضُ التوجيه: <b>{{ $profile }}</b>@else لا غرضَ توجيهٍ مُهيَّأ @endif</p>
@@ -177,7 +188,7 @@
         <details class="tk-more"><summary>من يقرؤها ومتى تُمحى؟</summary>
             <p>تُحفظ مشفّرةً لك وحدَك وتُمحى بعد {{ $memoryDays }} يوماً بلا نشاط. والجوابُ المحفوظُ يُعرَض فقط
             <b>ما دامت صلاحيّتُك تشمل ما بُني عليه</b> — وسؤالُ المتابعةِ يُرسل أسئلتَك السابقةَ لا أجوبتَها،
-            فيقرأ المساعدُ البياناتِ من جديد.</p>
+            فيقرأ المساعدُ البياناتِ من جديد. والملفُّ الذي ترفقه لا يُحفظ، ويُحفظ نصُّه مع محادثته بالشروط نفسِها.</p>
         @if ($threads->isNotEmpty())
             <form method="POST" action="{{ route('ask.forget') }}" data-confirm-native="تُمحى كلُّ محادثاتك نهائيّاً — متابعة؟">@csrf
                 <button class="btn ghost sm">🗑️ امحُ كلَّ محادثاتي</button>
@@ -204,9 +215,24 @@
     // «لخّص هذا» والسؤالُ المكتوبُ نموذجان يتقاسمان حالةً واحدة: سؤالٌ واحدٌ في الوقت الواحد
     var w = document.querySelector('.askwait'), all = document.querySelectorAll('[data-ask-submit]:not(:disabled)');
     var busy = function (on) { all.forEach(function (x) { x.disabled = on; }); };
+    // الملفُّ المختار يُعرض اسمُه، وما جاوز الحدَّ يُقال هنا ولا يُرفع
+    var pick = document.querySelector('[data-ask-file]'), picked = document.querySelector('[data-ask-picked]'), unpick = document.querySelector('[data-ask-unpick]');
+    var tooBig = function () { return !!(pick && pick.files[0] && pick.files[0].size > +pick.dataset.askFile); };
+    if (pick) {
+        var show = function () {
+            var f = pick.files[0];
+            picked.textContent = f ? f.name + (tooBig() ? ' أكبرُ من الحدّ، فلا يُرسَل معه السؤال' : '') : '';
+            picked.classList.toggle('over', tooBig());
+            unpick.hidden = !f;
+        };
+        pick.addEventListener('change', show);
+        unpick.addEventListener('click', function () { pick.value = ''; show(); pick.focus(); });
+        show();
+    }
     forms.forEach(function (form) { form.addEventListener('submit', function (e) {
         // بثٌّ انقطع بعد أن بدأ: لا يُعاد السؤالُ صامتاً (قد يكون دُفع ثمنُه) — والزرُّ الحيُّ يُعيد تحميل الصفحة
         if (inflight) { e.preventDefault(); if (dead) location.reload(); return; }
+        if (form.contains(pick) && tooBig()) { e.preventDefault(); pick.focus(); return; }
         busy(true);
         if (w) { w.hidden = false; }
         if (plain || !window.fetch || !window.TextDecoder || !window.ReadableStream) return;
