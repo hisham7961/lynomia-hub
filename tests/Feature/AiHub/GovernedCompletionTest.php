@@ -138,6 +138,67 @@ class GovernedCompletionTest extends TestCase
         $this->assertNotSame('reserved', $rows[0]->status, 'الحجزُ سُوِّي بعد النداء');
     }
 
+    private function rule(array $over): \App\Models\AiPolicyRule
+    {
+        return \App\Models\AiPolicyRule::create($over + ['key' => 'r-' . \Illuminate\Support\Str::random(6), 'label' => 'سياسةُ اختبار',
+            'scope_type' => 'global', 'effect' => 'allow', 'enabled' => true, 'priority' => 100]);
+    }
+
+    /** D-07: `max_calls_per_request` كان يُحسَب ويُعرَض ولا يُفرَض */
+    public function test_حدُّ_نداءاتِ_الطلبِ_من_السياسةِ_يُوقف_النداءَ_الثالث(): void
+    {
+        $this->rule(['max_calls_per_request' => 2]);
+        $gc  = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov'], 5);
+        $msg = ['messages' => [['role' => 'user', 'content' => 'أ']]];
+        $this->assertTrue($gc->call($msg, 5)['ok']);
+        $this->assertTrue($gc->call($msg, 5)['ok']);
+
+        $this->assertSame(['ok' => false, 'code' => AskFailures::POLICY_DENIED], $gc->call($msg, 5));
+        $this->assertCount(2, $this->sent);
+    }
+
+    /** D-16: أوّلُ نموذجٍ تمنعه السياسةُ كان يُسقط الطلبَ والثاني مسموح */
+    public function test_نموذجٌ_أوّلُ_ممنوعٌ_يُتخطّى_إلى_المسموح(): void
+    {
+        $first = AiModel::query()->where('litellm_model_name', 'hub-general')->sole();
+        $second = $first->replicate(['id'])->forceFill(['litellm_model_name' => 'hub-second', 'upstream_model' => 'fake/second', 'display_name' => 'hub-second']);
+        $second->save();
+        AiProfiles::attach($this->profile, $second);
+        $this->rule(['effect' => 'deny', 'model_id' => (string) $first->id]);
+
+        $gc = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov']);
+        $r  = $gc->call(['messages' => [['role' => 'user', 'content' => 'أ']]], 5);
+
+        $this->assertTrue($r['ok'], (string) ($r['code'] ?? ''));
+        $this->assertSame(['hub-second'], array_column($this->sent, 'model'));
+        $this->assertSame([['hub-general', 'policy_denied']], array_map(fn ($h) => [$h['model'], $h['cause']], $gc->trail()), 'وسببُ التخطّي محفوظ');
+    }
+
+    public function test_سلسلةٌ_كلُّها_ممنوعةٌ_تقول_السياسةَ_لا_عطلَ_المزوّد(): void
+    {
+        $this->rule(['effect' => 'deny', 'model_id' => (string) AiModel::query()->sole()->id]);
+        $gc = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov']);
+
+        $this->assertTrue($gc->closed());
+        $this->assertSame(AskFailures::POLICY_DENIED, $gc->call(['messages' => []], 5)['code']);
+        $this->assertSame([], $this->sent);
+    }
+
+    /** اتّصالٌ لم يُفتَح أصلاً لا يُنزل تقديراً، ومهلةٌ بعد الإرسالِ تُنزله */
+    public function test_انقطاعٌ_قبل_الاتّصالِ_بلا_كلفةٍ_ومهلةٌ_بعدَه_بالتقدير(): void
+    {
+        foreach (['cURL error 7: Failed to connect' => ['released', null], 'cURL error 28: Operation timed out' => ['failed', 'estimated']] as $why => [$status, $source]) {
+            Http::swap(new \Illuminate\Http\Client\Factory());
+            Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException($why));
+            \Illuminate\Support\Facades\Cache::flush();
+            $gc = $this->open(GovernedCompletion::authorize($this->owner, $this->profile, 'audit')['gov'], 1);
+            $this->assertFalse($gc->call(['messages' => []], 400)['ok']);
+            $row = \App\Models\AiUsageEvent::findOrFail($gc->lastEventId());
+            $this->assertSame($status, (string) $row->status);
+            $source === null ? $this->assertNull($row->cost_micro) : $this->assertSame($source, $row->cost_source);
+        }
+    }
+
     /**
      * **لا بابَ آخر إلى البوّابة** — في كلِّ ملفٍّ تحت `app/`، بأيِّ صيغةِ نداء.
      *

@@ -154,7 +154,7 @@ final class LiteLlmAskGenerator implements AskGenerator
          * بُني `AskFailures` كلُّه لمنعِه**، فالصوابُ `PROVIDER_FAILURE`.
          */
         if ($this->gc->closed()) {
-            return $this->error($this->gc->lastFailure() ?? AskFailures::PROVIDER_FAILURE);
+            return $this->error($this->gc->closedCode());
         }
 
         // نتيجةُ الأداةِ المعلَّقةِ تُقفَل الآن — فالتسلسلُ `assistant`→`tool` تامّ

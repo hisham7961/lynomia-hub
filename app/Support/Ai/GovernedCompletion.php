@@ -159,7 +159,8 @@ final class GovernedCompletion
             'in_tokens'  => (int) ($opts['in_tokens'] ?? 0),
             'out_tokens' => (int) $opts['max_output'],
             'feature'    => (string) $opts['feature'],
-        ])->governBy($gov === [] ? null : AiGovernance::gateFor($gov));
+            'gate'       => $gov === [] ? null : AiGovernance::gateFor($gov),
+        ]);
 
         return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output']);
     }
@@ -170,6 +171,12 @@ final class GovernedCompletion
     public function closed(): bool
     {
         return $this->run->closed();
+    }
+
+    /** لماذا أُغلقت؟ منعُ سياسةٍ لكلِّ نموذجٍ لا يُقال «عطلُ مزوّد» */
+    public function closedCode(): string
+    {
+        return $this->lastFailure ?? ($this->run->denied() ? AskFailures::POLICY_DENIED : AskFailures::PROVIDER_FAILURE);
     }
 
     /**
@@ -208,9 +215,15 @@ final class GovernedCompletion
                 return $this->fail($stepFailure ?? AskFailures::TOOL_BUDGET);
             }
 
+            // وحدُّ السياسةِ لنداءاتِ الطلبِ يُفرَض هنا — كان يُحسَب ويُعرَض ولا يقرؤه أحد
+            $cap = (int) ($this->gov['limits']['max_calls_per_request'] ?? 0);
+            if ($cap > 0 && $this->calls >= $cap) {
+                return $this->fail($stepFailure ?? AskFailures::POLICY_DENIED);
+            }
+
             $model = $this->run->model();
             if ($model === null) {
-                return $this->fail($this->lastFailure ?? AskFailures::PROVIDER_FAILURE);
+                return $this->fail($this->closedCode());
             }
 
             // التضمينُ لا مخرَجَ رمزيَّ له — يُقدَّر بمدخله وحدَه
