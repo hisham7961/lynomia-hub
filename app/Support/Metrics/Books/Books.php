@@ -54,29 +54,44 @@ final class Books
         public readonly ?string $stop,
         public readonly ?string $detail,
         public readonly bool $names,
+        public readonly bool $cash,
+        public readonly bool $people,
     ) {
     }
 
-    /** أسماءُ الأطراف (`names`) لمن يراها وحدَه، ومن لا يراها يقرأ المجاميعَ بلا أسماء */
+    /**
+     * ثلاثةُ حقوقٍ فوق حقِّ القراءة، ومن نقصه واحدٌ يقرأ ما عداه:
+     *
+     *  - `names` أسماءُ الأطراف.
+     *  - `cash` رصيدُ البنوك (`banks.balance`). الأرصدةُ كلُّها مجموعُها صفر، فمن رأى سائرَها جمعها فعرف النقد: فلا يرى
+     *    الميزانيةَ ولا الميزانَ ولا حركةَ النقد، ويبقى له الربحُ والذممُ والتحصيل.
+     *  - `people` الرواتب (`hr.salary`). بلا هذا الحقّ لا اسمَ على سطرٍ إلا في حسابات الذمم: سطرُ الراتب باسم صاحبه.
+     */
     public static function for(?User $u, string $companyId): self
     {
         $why = MirrorScope::deniedArea(self::AREA, $u);
-        if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false);
+        if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false, false, false);
 
-        return self::over($companyId, MirrorScope::areaSources(self::AREA, $u, [$companyId]), MirrorScope::seesCustomers($u));
+        return self::over($companyId, MirrorScope::areaSources(self::AREA, $u, [$companyId]), MirrorScope::seesCustomers($u), self::seesCash($u), $u !== null && hub_field_mode($u, 'hr', 'salary') !== 'hide');
+    }
+
+    /** أيرى رصيدَ البنوك؟ الحقلُ نفسُه في وحدة «البنوك» */
+    public static function seesCash(?User $u): bool
+    {
+        return $u !== null && hub_field_mode($u, 'banks', 'balance') !== 'hide';
     }
 
     /** للعمل المجدول بلا مستخدم، وبلا أسماء. الناتجُ لا يُعرض إلا على من يجتاز `MirrorScope` لهذه الشركة. */
     public static function forCompany(string $companyId): self
     {
-        return self::over($companyId, MirrorScope::areaForCompany(self::AREA, $companyId), false);
+        return self::over($companyId, MirrorScope::areaForCompany(self::AREA, $companyId), false, true, false);
     }
 
     /** @param Collection<int, OdooCompany> $sources */
-    private static function over(string $companyId, Collection $sources, bool $names): self
+    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people): self
     {
         $ledger = new Ledger($sources);
-        $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names);
+        $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names, $cash, $people);
         if ($sources->isEmpty()) return $make(null, Unavailable::NO_BOOKS);
 
         $codes = array_map(fn (string $c) => CurrencyCode::iso($c), $ledger->currencies() ?: $sources->pluck('currency_code')->map('strval')->unique()->values()->all());
@@ -117,9 +132,7 @@ final class Books
         $before = $mode === null ? null : self::comparable($r, $mode);
         $no = $before === null || $since === null || $since <= $before->from() ? null
             : "المقارنةُ تبدأ {$before->from()} وأوّلُ يومٍ مستورد {$since}";
-        if ($before !== null && $no === null && $before->days() !== $r->days()) {
-            $notes[] = 'فترةُ المقارنة ' . DateRange::daysInWords($before->days()) . ' مقابل ' . DateRange::daysInWords($r->days()) . '، لأن شهرَها أقصر.';
-        }
+        if ($before !== null && $no === null && ($length = $r->lengthNote($before)) !== null) $notes[] = $length;
 
         return $make(null, null, $r, $before, $no, $notes, $whole);
     }
@@ -143,6 +156,12 @@ final class Books
         if ($f['since_day'] !== null && $f['since_day'] > $at) return $make(Unavailable::BEFORE_COVERAGE, "أوّلُ يومٍ مستورد {$f['since_day']}", $at);
 
         return $make(null, null, $at, $notes, $whole);
+    }
+
+    /** نافذةُ رقمٍ يُستخرج منه رصيدُ البنوك: تُحجب عمّن حُجب عنه */
+    public function withCash(Window $w): Window
+    {
+        return $this->cash || $w->stop !== null ? $w : new Window(Unavailable::CASH_HIDDEN, null, $w->range, $w->before, null, [], $w->through, $w->whole, $w->held);
     }
 
     /** استعلامٌ ثقيلٌ تحتاجه أجزاءٌ عدّةٌ من الشاشة يُجرى مرّةً في عمر هذا الكائن @template T @param callable(): T $read @return T */

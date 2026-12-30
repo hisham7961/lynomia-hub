@@ -8,7 +8,8 @@ use Carbon\CarbonImmutable;
  * أيّامُ عملٍ كاملةٌ بتوقيت المنشأة، شاملةُ الطرفين، ومعها الفترةُ المماثلة.
  *
  * النوعُ يُستنتج من السؤال: فترةٌ تبدأ أوّلَ شهرٍ (أو ربعٍ أو سنة) ولا تخرج منه تُقارن **بالأيّام نفسِها**
- * من الشهر (الربع، السنة) السابق مقصوصةً عند نهايته؛ وغيرُها بالطول نفسِه قبلها مباشرة. والنوعُ من
+ * من الشهر (الربع، السنة) السابق مقصوصةً عند نهايته؛ والكاملةُ بسابقتها كاملةً ولو كانت أطول، فآخرُ يومٍ فيها
+ * يومُ رواتبٍ أو إقفال؛ وغيرُها بالطول نفسِه قبلها مباشرة. والنوعُ من
  * المطلوب لا من المقصوص: «هذا الربع» في أسبوعه الأوّل يبقى ربعاً. ومن يعرف النوعَ يقوله (`$kind`):
  * أربعةُ أسابيعَ من ١ إلى ٢٨ ليست شهراً، و«السنة حتى أمس» في فبراير ليست ربعاً.
  *
@@ -66,7 +67,11 @@ final readonly class DateRange
     public function comparable(string $mode): self
     {
         if ($mode === self::LAST_YEAR) {
-            return new self($this->start->subYearNoOverflow(), $this->end->subYearNoOverflow(), 'days');
+            $end = $this->end->subYearNoOverflow();
+            // أشهرٌ كاملةٌ آخرُها فبراير تُقابَل بفبراير كاملاً. وأربعةُ أسابيعَ («أيّام») تبقى أربعةَ أسابيع
+            $months = $this->start->day === 1 && self::endsMonth($this->end) && ($this->kind !== 'days' || ! $this->end->isSameMonth($this->start));
+
+            return new self($this->start->subYearNoOverflow(), $months ? $end->endOfMonth()->startOfDay() : $end, 'days');
         }
         [$start, $limit] = match ($this->kind) {
             'month' => [$this->start->subMonthNoOverflow(), $this->start->subDay()],
@@ -76,7 +81,30 @@ final readonly class DateRange
         };
         $end = $start->addDays($this->days() - 1);
 
-        return new self($start, $end->greaterThan($limit) ? $limit : $end, 'days');
+        return new self($start, $this->isWhole() || $end->greaterThan($limit) ? $limit : $end, 'days');
+    }
+
+    /** شهرٌ أو ربعٌ أو سنةٌ بلغت آخرَ يومٍ فيها */
+    public function isWhole(): bool
+    {
+        return match ($this->kind) {
+            'month' => self::endsMonth($this->end),
+            'quarter' => self::endsMonth($this->end) && $this->end->month % 3 === 0,
+            'year' => self::endsMonth($this->end) && $this->end->month === 12,
+            default => false,
+        };
+    }
+
+    private static function endsMonth(CarbonImmutable $d): bool
+    {
+        return $d->day === $d->daysInMonth;
+    }
+
+    /** ما يُقال حين يختلف طولُ الفترتين، أو null */
+    public function lengthNote(self $before): ?string
+    {
+        return $before->days() === $this->days() ? null
+            : 'فترةُ المقارنة ' . self::daysInWords($before->days()) . ' مقابل ' . self::daysInWords($this->days()) . '، لاختلاف طول الشهور.';
     }
 
     public function days(): int

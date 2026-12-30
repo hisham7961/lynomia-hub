@@ -20,7 +20,7 @@ use App\Models\User;
 interface SalesComparison
 {
     /**
-     * @param  array{metric:string, companyId:string, from:string, to:string, comparison:string, by:?string, limit:int}  $question  وسائطُ `SalesQuestion` بأسمائها
+     * @param  array{metric:string, companyId:string, from:string, to:string, comparison:string, by:?string, limit:int, span?:?string}  $question  وسائطُ `SalesQuestion` بأسمائها
      * @return array<string, mixed>  شكلُ `SalesAnswer::toArray()`
      */
     public function compare(User $u, array $question): array;

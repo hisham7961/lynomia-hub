@@ -188,7 +188,8 @@ final class OdooReader
 
     private function fieldsKey(string $entity): string
     {
-        return $this->cli->cacheKey('fields:' . $entity);
+        // ونسخةُ القراءة في المفتاح: حقلٌ جديدٌ يُطلب بعد النشر فوراً. وبقائمةِ أمس يُعاد الجلبُ بلا الحقل ولا يُعاد بعدها
+        return $this->cli->cacheKey('fields:' . $entity . ':' . ReadModels::version($entity));
     }
 
     /** @param list<array{0: string, 1: string, 2: mixed}> $where @param list<string> $fields @return list<array<string, mixed>> */

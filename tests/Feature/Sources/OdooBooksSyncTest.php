@@ -250,6 +250,38 @@ class OdooBooksSyncTest extends TestCase
         $this->assertSame(OdooLedgerLine::count(), OdooLedgerLine::distinct()->count('odoo_id'));
     }
 
+    /** علامتا حساب التعليق: تُقرآن متى أعلنهما أودو، ويُعاد لهما ما استُورد قبلهما، وبلاهما `null` لا «لا» */
+    public function test_the_suspense_account_and_the_reconcile_flag_are_read_when_odoo_has_them(): void
+    {
+        $a = $this->odooHost(self::A);
+        $this->books();
+        $this->odooPut(self::A, 'account.journal', 7, ['name' => 'البنك', 'type' => 'bank', 'company_id' => [1, 'x'], 'currency_id' => false, 'default_account_id' => [3, 'x'], 'suspense_account_id' => [9, 'معلّق'], 'active' => true]);
+        $this->odooLacks[self::A . '|account.account'] = ['reconcile'];
+        $this->odooLacks[self::A . '|account.journal'] = ['suspense_account_id'];
+        $read = fn () => [OdooAccount::orderBy('odoo_id')->pluck('reconcile')->map(fn ($v) => $v === null ? null : (int) $v)->all(), OdooJournal::orderBy('odoo_id')->pluck('suspense_account_odoo_id')->map(fn ($v) => $v === null ? null : (int) $v)->all()];
+        $this->openOdoo($a, areas: [self::BOOKS]);
+        $this->assertSame([null, 'done'], [($r = MirrorSync::run($a, 30))['error'], $r['status']]);
+        $this->assertSame([[null, null, null], [null, null]], $read());
+
+        $this->odooLacks = [];
+        foreach ([OdooAccount::class, OdooJournal::class, OdooSyncCursor::class] as $m) $m::query()->update(['transform_version' => 1]);   // كما استُورد قبل هذه النسخة
+        $this->travel(25)->hours();   // قائمةُ الحقول تُسأل كلَّ يوم
+        MirrorSync::run($a, 30);
+        $this->assertSame([[1, 0, 0], [null, 9]], $read());
+    }
+
+    /** قائمةُ الحقول محفوظةٌ يوماً: لو حُفظت بلا نسخة القراءة لأُعيد الجلبُ بعد النشر بقائمة أمس، ثم لم يُعَد أبداً */
+    public function test_a_field_added_by_a_new_version_is_asked_for_despite_yesterdays_list(): void
+    {
+        $a = $this->odooHost(self::A);
+        $this->books();
+        // ما حفظته النسخةُ السابقةُ قبل النشر بساعة
+        foreach (['accounts', 'accounts:1'] as $k) \Illuminate\Support\Facades\Cache::put(\App\Support\Ops\Odoo::for($a)->cacheKey('fields:' . $k), ['id', 'name', 'code', 'write_date', 'account_type', 'company_ids', 'active'], 86400);
+        $this->openOdoo($a, areas: [self::BOOKS]);
+        MirrorSync::run($a, 30);
+        $this->assertSame([1, 0, 0], OdooAccount::orderBy('odoo_id')->pluck('reconcile')->map(fn ($v) => $v === null ? null : (int) $v)->all());
+    }
+
     public function test_odoo_fifteen_says_it_in_older_words(): void
     {
         $a = $this->odooHost(self::A);

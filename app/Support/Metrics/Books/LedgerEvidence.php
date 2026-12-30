@@ -3,6 +3,8 @@
 namespace App\Support\Metrics\Books;
 
 use App\Models\Mirror\OdooCompany;
+use App\Support\Metrics\DateRange;
+use App\Support\Metrics\Unavailable;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -12,21 +14,32 @@ use Illuminate\Support\Facades\DB;
  * سطورُ الدفتر خلف رقم، بالشروط نفسِها التي جمعته. مفتاحُ الفتح هو `open` في سطر القائمة:
  * `account` (شركةُ المصدر:رقمُ الحساب) أو `section` (قسمٌ أو `kind:<نوع>`)، و`from` (غيابُه = من أوّل قيد)، و`to`،
  * و`cash` = الأطرافُ الأخرى لقيود النقد وحدها.
+ *
+ * وما لم يكتمل استيرادُه لا يُجمع هنا كما لا يُجمع في القائمة: `state` وسببُه، بلا مبالغ ولا سطور.
  */
 final class LedgerEvidence
 {
     /**
      * @param  array{account?: ?string, section?: ?string, from?: ?string, to: string, cash?: mixed}  $open
-     * @return array{rows: LengthAwarePaginator<int, array<string, mixed>>, label: string, debit: string, credit: string, total: string}|null null = لا مصدرَ ضمن ما يراه
+     * @return array{state: string, reason: ?string, notes: list<string>, complete_through: ?string, rows: LengthAwarePaginator<int, array<string, mixed>>, label: string, debit: ?string, credit: ?string, total: ?string}|null null = لا مصدرَ ضمن ما يراه
      *
-     * @throws \InvalidArgumentException لمفتاحٍ غيرِ صحيح
+     * @throws \InvalidArgumentException لمفتاحٍ غيرِ صحيح، أو فترةٍ آخرُها قبل أوّلها
      */
     public static function page(Books $b, array $open, int $page = 1, int $per = Aging::PER_PAGE): ?array
     {
-        if ($b->stop !== null) return null;
+        if ($b->sources->isEmpty()) return null;
         [$account, $section] = [$open['account'] ?? null, $open['section'] ?? null];
         if (($account === null) === ($section === null)) throw new \InvalidArgumentException('حدّد حساباً أو قسماً');
         if ($account !== null && preg_match('/^([0-9a-f-]{36}):(\d{1,18})$/', $account, $m) !== 1) throw new \InvalidArgumentException('حسابٌ غيرُ معروف');
+        if ($section !== null && $section !== AccountKinds::UNPLACED) self::kinds($section);
+
+        // نافذةُ القائمة نفسُها: من يومٍ إلى يوم، أو الرصيدُ في نهاية يوم
+        $w = ($open['from'] ?? null) === null ? $b->at('books', $open['to']) : $b->during('books', DateRange::of($open['from'], $open['to'], 'days'));
+        if (! $b->cash && ! self::besideCash($b, $account, $section, $open)) $w = $b->withCash($w);
+        $out = ['state' => $w->stop ?? 'ok', 'reason' => $w->stop === null ? null : Unavailable::text($w->stop, $w->detail), 'notes' => $w->notes, 'complete_through' => $w->through,
+            'label' => self::label($b, $account, $section), 'debit' => null, 'credit' => null, 'total' => null, 'rows' => new LengthAwarePaginator([], 0, $per, $page)];
+        if ($w->stop !== null) return $out;
+        $open['to'] = $w->day();   // يومٌ لم يصله الاستيرادُ كاملاً خارجَ المجموع هنا كما هو خارجَه في القائمة
 
         $all = null;
         $n = 0;
@@ -49,15 +62,19 @@ final class LedgerEvidence
             $all = $all === null ? $q : $all->unionAll($q);
         }
         $rows = $all === null ? collect() : DB::query()->fromSub($all, 'u')->orderByDesc('day')->orderByDesc('line')->orderBy('source')->forPage($page, $per)->get();
-        $names = $b->names ? Aging::partners($b, $rows->map(fn ($r) => [(string) $r->source, $r->partner])->all()) : [];
+        $kind = fn (object $r) => $b->ledger->account((string) $r->source, $r->account === null ? null : (int) $r->account)['kind'];
+        // اسمُ الطرف على سطر راتبٍ اسمُ موظّف: فمن حُجبت عنه الرواتبُ يرى الاسمَ على سطور الذمم وحدها
+        $may = fn (object $r) => $b->people || in_array($kind($r), Aging::SIDES, true);
+        $names = $b->names ? Aging::partners($b, $rows->filter($may)->map(fn ($r) => [(string) $r->source, $r->partner])->values()->all()) : [];
+        if ($b->names && ! $b->people && $rows->contains(fn ($r) => $r->partner !== null && ! $may($r))) $out['notes'][] = 'اسمُ الطرف يظهر على سطور الذمم وحدها: ما عداها قد يكون راتباً، والرواتبُ محجوبةٌ عن حسابك.';
 
-        return ['label' => self::label($b, $account, $section), 'debit' => $b->text($debit), 'credit' => $b->text($credit), 'total' => $b->text($debit->minus($credit)),
-            'rows' => new LengthAwarePaginator($rows->map(function ($r) use ($b, $names) {
+        return ['debit' => $b->text($debit), 'credit' => $b->text($credit), 'total' => $b->text($debit->minus($credit)),
+            'rows' => new LengthAwarePaginator($rows->map(function ($r) use ($b, $names, $may) {
                 $a = $b->ledger->account((string) $r->source, $r->account === null ? null : (int) $r->account);
 
                 return ['name' => (string) ($r->move ?: '—'), 'type' => (string) $r->type, 'day' => substr((string) $r->day, 0, 10), 'account' => trim(($a['code'] ?? '') . ' ' . $a['name']),
-                    'debit' => $b->text(Ledger::decimal((string) $r->debit)), 'credit' => $b->text(Ledger::decimal((string) $r->credit)), 'party' => $names["{$r->source}:{$r->partner}"] ?? null];
-            })->all(), $n, $per, $page)];
+                    'debit' => $b->text(Ledger::decimal((string) $r->debit)), 'credit' => $b->text(Ledger::decimal((string) $r->credit)), 'party' => $may($r) ? $names["{$r->source}:{$r->partner}"] ?? null : null];
+            })->all(), $n, $per, $page)] + $out;
     }
 
     private static function section(Books $b, OdooCompany $s, Builder $q, string $section): void
@@ -67,9 +84,35 @@ final class LedgerEvidence
 
             return;
         }
+        $q->whereIn('l.account_odoo_id', $b->ledger->idsOf($s, self::kinds($section)));
+    }
+
+    /** @return non-empty-list<string> @throws \InvalidArgumentException */
+    private static function kinds(string $section): array
+    {
         $kinds = str_starts_with($section, 'kind:') ? [substr($section, 5)] : AccountKinds::in($section);
         if ($kinds === [] || ! AccountKinds::known($kinds[0])) throw new \InvalidArgumentException('قسمٌ غيرُ معروف');
-        $q->whereIn('l.account_odoo_id', $b->ledger->idsOf($s, $kinds));
+
+        return $kinds;
+    }
+
+    /** أسطورُ هذا الرقم ممّا لا يكشف رصيدَ البنوك؟ @param array<string, mixed> $open */
+    private static function besideCash(Books $b, ?string $account, ?string $section, array $open): bool
+    {
+        if ((string) ($open['cash'] ?? '') === '1' || $section === AccountKinds::UNPLACED) return false;
+        if ($account === null) return array_diff(self::kinds((string) $section), AccountKinds::besideCash()) === [];
+        [$source, $id] = explode(':', $account, 2);
+
+        return ! $b->sources->contains('id', $source) || in_array($b->ledger->account($source, (int) $id ?: null)['kind'], AccountKinds::besideCash(), true);
+    }
+
+    /** أيفتح هذا الرابطُ حسابَ نقد؟ نصُّ ما كُتب عنه لا يقرؤه من حُجب عنه رصيدُ البنوك @param array<string, string> $open */
+    public static function onCash(array $open): bool
+    {
+        if (($open['cash'] ?? '') === '1' || in_array($open['section'] ?? '', ['assets', 'kind:' . AccountKinds::CASH], true)) return true;
+        [$source, $id] = explode(':', $open['account'] ?? '', 2) + [1 => '0'];
+
+        return $source !== '' && DB::table('odoo_accounts')->where('odoo_company_id', $source)->where('odoo_id', (int) $id)->where('kind', AccountKinds::CASH)->exists();
     }
 
     private static function againstCash(Books $b, OdooCompany $s, Builder $q, ?string $from, string $to): void
