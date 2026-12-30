@@ -1318,11 +1318,11 @@ class ModuleController extends Controller
         $items = [];
         foreach ($show('status') && $show('title') ? $rows : [] as $a) {
             $wait = in_array($a->status, [null, '', 'معلّق'], true);
-            $no = hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
+            $no = $a->closed_as || hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
             $days = (int) $a->created_at?->diffInDays(now());
             $say = array_filter([$names[$a->requested_by ?: $a->created_by] ?? null,
                 $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($a->currency ?: setting('app.currency', 'د.ك')) : null,
-                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (string) $a->status]);
+                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$a->closed_as] ?? (string) $a->status)]);
             $items[] = ['id' => (string) $a->id, 'name' => (string) $a->title, 'say' => implode('، ', $say), 'days' => $days,
                 'at' => $wait ? 1 : 2, 'hue' => $wait ? ($days > 7 ? 'coral' : 'violet') : ($no ? 'graphite' : 'teal')];
         }

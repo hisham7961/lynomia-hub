@@ -26,6 +26,7 @@ return new class extends Migration
                 $t->text('closed_note')->nullable();
                 $t->uuid('superseded_by')->nullable();
                 $t->index(['status', 'expires_at'], 'approvals_open_expiry_idx');
+                $t->index(['record_id', 'mod'], 'approvals_target_idx');      // المعلّقُ على السجل نفسه
             });
         }
 
@@ -53,7 +54,10 @@ return new class extends Migration
     {
         Schema::dropIfExists('approval_events');
         if (! Schema::hasColumn('approvals', 'payload_digest')) return;
-        Schema::table('approvals', fn (Blueprint $t) => $t->dropIndex('approvals_open_expiry_idx'));
+        Schema::table('approvals', function (Blueprint $t) {
+            $t->dropIndex('approvals_open_expiry_idx');
+            $t->dropIndex('approvals_target_idx');
+        });
         Schema::table('approvals', fn (Blueprint $t) => $t->dropColumn(self::COLUMNS));
     }
 };

@@ -223,7 +223,7 @@ class ApprovalService
             request()->merge(['_reason' => trim('تنفيذ موافقة معتمدة' . ($ap->reason ? ' — ' . $ap->reason : ''))]);
 
             if ($ap->op === 'd') {
-                $did = ! $m->trashed();
+                $did = $m->getAttribute('deleted_at') === null;
                 if ($did) $m->delete();
             } else {
                 // إعادةُ الحمولة الملتقطة بمحرّك fill نفسِه — لا نسخَ لمنطق التعبئة
@@ -303,7 +303,7 @@ class ApprovalService
 
             return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
         });
-        if ($res && ! $res->decided()) ApprovalEvents::refused((string) $req->link_id, $signers->filter()->first(), $res->reason, ['surface' => 'esign', 'note' => $decision]);
+        if ($res && ! $res->decided()) ApprovalEvents::refused((string) $req->link_id, $signers->filter()->values()->get(0), $res->reason, ['surface' => 'esign', 'note' => $decision]);
 
         return $res;
     }

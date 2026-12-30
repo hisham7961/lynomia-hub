@@ -46,7 +46,7 @@ final class ApprovalContent
     public static function shown(Approval $a, ?Model $target = null): string
     {
         $files = Attachment::query()->where('module', 'approvals')->where('record_id', $a->id)->orderBy('id')
-            ->get(['id', 'checksum'])->map(fn (Attachment $f) => [(string) $f->id, (string) $f->checksum])->all();
+            ->get(['id', 'checksum'])->map(fn ($f) => [(string) $f->id, (string) $f->checksum])->all();
 
         return self::hash(['content' => self::of($a), 'files' => $files,
             'target' => ($target ?? self::target($a))?->getAttribute('version')]);

@@ -81,7 +81,7 @@ final class ApprovalEvents
             ->orderByDesc('id')->limit(40)->get()->reverse()->values();
         $names = User::withTrashed()->whereIn('id', $rows->pluck('actor_id')->filter()->unique()->values())->pluck('name', 'id');
 
-        return $rows->map(fn (ApprovalEvent $e) => [
+        return $rows->map(fn ($e) => [
             'action' => (string) $e->action,
             'label' => self::WORDS[$e->action] ?? (string) $e->action,
             'by' => $names[$e->actor_id] ?? null,

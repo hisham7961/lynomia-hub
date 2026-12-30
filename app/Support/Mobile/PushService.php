@@ -49,7 +49,6 @@ class PushService
     public const KIND_TITLES = [
         'assign'             => 'إسنادٌ جديد',
         'approval'           => 'طلبُ موافقة',
-        'approval_due'       => 'موافقةٌ تنتهي اليوم',
         'sign'               => 'توقيعٌ إلكترونيّ',
         'sec'                => 'تنبيهٌ أمنيّ',
         'dm'                 => 'رسالةٌ جديدة',
@@ -63,6 +62,7 @@ class PushService
         'account_activation' => 'تفعيلُ الحساب',
         'rule'               => 'تنبيه',
         'test'               => 'إشعارٌ تجريبيّ',
+        'approval_due'       => 'موافقةٌ تنتهي اليوم',
     ];
 
     /** قناةُ إشعاراتِ Android الافتراضيّة (يُنشئها التطبيقُ بالمعرّف نفسِه) */

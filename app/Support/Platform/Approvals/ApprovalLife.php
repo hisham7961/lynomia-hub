@@ -90,7 +90,11 @@ final class ApprovalLife
         }
     }
 
-    /** ما قدّمه هذا الشخصُ ولم يُحسم — الأحدثُ أوّلاً @return Builder<Approval> */
+    /**
+     * ما قدّمه هذا الشخصُ ولم يُحسم — الأحدثُ أوّلاً.
+     *
+     * @return Builder<Approval>
+     */
     public static function mine(User $u): Builder
     {
         return Approval::query()->pending()->where(fn (Builder $w) => $w->where('requested_by', $u->id)
@@ -130,7 +134,7 @@ final class ApprovalLife
         $n = 0;
         foreach ($ids as $id) {
             DB::transaction(function () use ($id, &$n) {
-                $a = Approval::query()->lockForUpdate()->find($id);
+                $a = Approval::lockForUpdate()->find($id);
                 if ($a && self::expired($a)) { self::expire($a); $n++; }
             });
         }
@@ -143,8 +147,9 @@ final class ApprovalLife
     {
         if (! SchemaCache::hasColumn('approvals', 'expires_at')) return 0;
         $n = 0;
-        foreach (Approval::query()->pending()->whereBetween('expires_at', [now(), BusinessDate::now()->endOfDay()])->orderBy('id')->get() as $a) {
-            if (HubNotification::query()->where('kind', self::LAST_DAY)->where('record_id', $a->id)->exists()) continue;
+        foreach (Approval::query()->pending()->whereBetween('expires_at', [now(), BusinessDate::now()->endOfDay()])->orderBy('id')->pluck('id') as $id) {
+            if (HubNotification::query()->where('kind', self::LAST_DAY)->where('record_id', $id)->exists()) continue;
+            if (! $a = Approval::query()->find($id)) continue;
             $n++;
             foreach ($dry ? [] : self::waitedOn($a) as $uid) {
                 hub_notify($uid, self::LAST_DAY, 'طلبٌ ينتظر قرارك تنتهي مهلتُه اليوم: ' . $a->title, 'approvals', $a->id);
@@ -157,9 +162,9 @@ final class ApprovalLife
     /** من يُنتظر قرارُهم في هذا الطلب — من الأشخاص الذين يبلغونه فعلاً @return list<string> */
     private static function waitedOn(Approval $a): array
     {
-        return User::query()->whereIn('id', $a->mod ? hub_approvers_for((string) $a->mod, $a->record_id) : hub_approvers())->orderBy('id')->get()
-            ->filter(fn (User $u) => ! TwoPeople::isOwn($u, $a) && ($a->mod || in_array((string) $u->id, self::named($a), true)))
-            ->map(fn (User $u) => (string) $u->id)->values()->all();
+        $ids = array_map('strval', $a->mod ? hub_approvers_for((string) $a->mod, $a->record_id) : array_intersect(hub_approvers(), self::named($a)));
+
+        return array_values(array_filter($ids, fn (string $id) => ! TwoPeople::isOwn(User::query()->find($id), $a)));
     }
 
     /** @return list<string> */
@@ -188,15 +193,19 @@ final class ApprovalLife
     public static function supersede(Approval $new, User $by): ?Approval
     {
         if (! SchemaCache::hasColumn('approvals', 'payload_digest')) return null;
-        $old = Approval::query()->pending()->where('mod', $new->mod)->where('record_id', $new->record_id)->where('op', $new->op)
-            ->where('requested_by', $by->id)->whereNotNull('payload_digest')->whereKeyNot($new->id)
-            ->orderByDesc('created_at')->orderByDesc('id')->lockForUpdate()->get();
-        foreach ($old as $a) {
+        // المعرّفاتُ أوّلاً ثم القفلُ بالمفتاح: قفلُ نتيجةِ بحثٍ يقفل ما مرّ به، فيتعطّل تقديمان على سجلّين مختلفين
+        $ids = Approval::query()->pending()->where('mod', $new->mod)->where('record_id', $new->record_id)->where('op', $new->op)
+            ->where('requested_by', $by->id)->whereNotNull('payload_digest')->whereKeyNot($new->id)->orderBy('created_at')->orderBy('id')->pluck('id');
+        $last = null;
+        foreach ($ids as $id) {
+            $a = Approval::lockForUpdate()->find($id);
+            if (! $a?->isPending()) continue;
             $a->superseded_by = $new->id;
             self::close($a, self::SUPERSEDED, $by, null);
+            $last = $a;
         }
 
-        return $old->first();
+        return $last;
     }
 
     // ── استرجاعُ القرار ──
@@ -249,7 +258,7 @@ final class ApprovalLife
     /** تحت القفل، والمرفوضُ يُكتب في سيرة الطلب */
     private static function attempt(string $id, User $by, \Closure $do): ApprovalResult
     {
-        $r = DB::transaction(fn () => $do(Approval::query()->lockForUpdate()->findOrFail($id)));
+        $r = DB::transaction(fn () => $do(Approval::lockForUpdate()->findOrFail($id)));
         if ($r->status >= 400) ApprovalEvents::refused($id, $by, $r->reason);
 
         return $r;

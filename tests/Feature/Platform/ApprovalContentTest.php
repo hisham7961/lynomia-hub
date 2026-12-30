@@ -3,12 +3,18 @@
 namespace Tests\Feature\Platform;
 
 use App\Models\Approval;
+use App\Models\ApprovalEvent;
+use App\Models\Attachment;
 use App\Models\ContractSigner;
+use App\Models\HubNotification;
 use App\Models\SignRequest;
 use App\Models\User;
 use App\Support\Documents\Esign\EsignFinalizer;
+use App\Support\Platform\Approvals\ApprovalContent;
+use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\ApprovalService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\MakesApprovals;
 use Tests\TestCase;
@@ -33,6 +39,10 @@ class ApprovalContentTest extends TestCase
         $this->assertSame('معتمد', $after->status, 'استعادةُ نسخةٍ أعادت طلباً نُفّذ إلى الانتظار، فيُنفَّذ مرّتين');
         $this->assertNotNull($after->decided_at);
         $this->assertSame((string) $this->owner->id, (string) $after->decided_by);
+
+        // ولا يُعرض زرٌّ يردّه الخادم
+        $page = (string) $this->get("/m/approvals/{$ap->id}")->assertOk()->getContent();
+        $this->assertStringNotContainsString(route('m.version.restore', ['approvals', $ap->id, 1]), $page);
 
         // ومن يملك التعديلَ دون الملكيّة لا يمحو أثرَ القرار ولا الحمولة
         $this->actingAs($this->employee)->post(route('m.version.restore', ['approvals', $ap->id, 1]));
@@ -78,6 +88,140 @@ class ApprovalContentTest extends TestCase
         $this->assertStringContainsString('PO-990022', $html);
     }
 
+    // ── البصمة ──
+
+    private function digestOnPage(User $u, Approval $ap): string
+    {
+        $html = (string) $this->actingAs($u)->get("/m/approvals/{$ap->id}")->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/name="seen_digest" value="([0-9a-f]{64})"/', $html, $m), 'الصفحةُ لا تحمل بصمةَ ما عرضته');
+
+        return $m[1];
+    }
+
+    public function test_a_request_that_changed_after_it_was_shown_is_not_decided(): void
+    {
+        $this->seedCore();
+        $boss = $this->approver('boss@test.local');
+        $ap = $this->workRequest($this->employee, $boss);
+        $this->assertSame(ApprovalContent::digest($ap), $ap->payload_digest);
+        $read = $this->digestOnPage($boss, $ap);
+
+        // عدّل صاحبُه المبلغَ بعد أن فُتح
+        $this->actingAs($this->employee);
+        $ap->fresh()->forceFill(['amount' => 9000])->save();
+        $this->actingAs($boss)->post("/approvals/{$ap->id}/approve", ['seen_digest' => $read])->assertSessionHasErrors('approval');
+        $this->assertSame('معلّق', $ap->fresh()->status, 'اعتُمد مبلغٌ لم يره المعتمِد');
+        $this->post("/approvals/{$ap->id}/reject", ['seen_digest' => $read])->assertSessionHasErrors('approval');
+        $this->assertSame('معلّق', $ap->fresh()->status);
+        $no = ApprovalEvent::where('approval_id', $ap->id)->where('action', 'refused')->orderBy('id')->get();
+        $this->assertSame(['digest_mismatch', 'digest_mismatch'], $no->pluck('reason')->all());
+        $this->assertSame([$read, $read], $no->pluck('seen_digest')->all());
+        $this->assertSame([(string) $boss->id], $no->pluck('actor_id')->unique()->values()->all());
+
+        // ومرفقٌ أُضيف بعد القراءة تغيُّرٌ أيضاً
+        $read = $this->digestOnPage($boss, $ap);
+        Attachment::create(['module' => 'approvals', 'record_id' => $ap->id, 'disk' => 'local', 'path' => 'x/quote.pdf', 'original_name' => 'quote.pdf', 'size' => 10]);
+        $this->post("/approvals/{$ap->id}/approve", ['seen_digest' => $read])->assertSessionHasErrors('approval');
+
+        // وبعد أن يقرأه من جديد يعتمده، ويُحفظ على أيِّ محتوى وافق
+        $this->post("/approvals/{$ap->id}/approve", ['seen_digest' => $this->digestOnPage($boss, $ap)])->assertSessionHasNoErrors();
+        $done = $ap->fresh();
+        $this->assertSame('معتمد', $done->status);
+        $this->assertSame(ApprovalContent::digest($done), $done->decided_digest);
+
+        // وتغيّرُه بعد القرار يُقال على صفحته، والقرارُ يبقى (الافتراض)
+        $this->actingAs($this->employee);
+        $done->forceFill(['amount' => 12000])->save();
+        $this->assertSame('معتمد', $done->fresh()->status);
+        $this->assertStringContainsString('تغيّر محتوى هذا الطلب بعد قراره', (string) $this->actingAs($boss)->get("/m/approvals/{$ap->id}")->getContent());
+    }
+
+    public function test_content_written_behind_the_model_is_not_decided_blindly(): void
+    {
+        $this->seedCore();
+        $boss = $this->approver('boss@test.local');
+        $ap = $this->workRequest($this->employee, $boss);
+        DB::table('approvals')->where('id', $ap->id)->update(['amount' => 77000]);
+
+        // تطبيقٌ قديمٌ لا يرسل بصمة: كان يعتمد ما تغيّر من وراء بابه
+        $this->actingAs($boss);
+        $r = ApprovalService::decide((string) $ap->id, 'approve', $boss);
+        $this->assertSame('digest_missing', $r->reason);
+        $this->assertSame('معلّق', $ap->fresh()->status);
+        // ومن قرأه الآن وأرسل بصمةَ ما قرأ يحسمه
+        $this->post("/approvals/{$ap->id}/approve", ['seen_digest' => $this->digestOnPage($boss, $ap)])->assertSessionHasNoErrors();
+        $this->assertSame('معتمد', $ap->fresh()->status);
+    }
+
+    public function test_an_older_app_and_older_requests_work_as_before(): void
+    {
+        $this->seedCore();
+        $boss = $this->approver('boss@test.local');
+        // تطبيقٌ لا يعرف البصمة، وطلبٌ جديد
+        $ap = $this->workRequest($this->employee, $boss);
+        $this->actingAs($boss)->post("/approvals/{$ap->id}/approve")->assertSessionHasNoErrors();
+        $this->assertSame('معتمد', $ap->fresh()->status);
+
+        // وطلبٌ سبق الهجرة: بلا بصمة ولا موعد، ويُحسم كما كان يُحسم — وإن تغيّر محتواه من قبل
+        $this->hubSetting('approval.expire_days', '1');
+        $id = (string) Str::uuid();
+        DB::table('approvals')->insert(['id' => $id, 'title' => 'قديم', 'type' => 'مصروف', 'amount' => 10, 'approver_id' => $boss->id,
+            'requested_by' => $this->employee->id, 'status' => 'معلّق', 'created_at' => now()->subYear(), 'updated_at' => now()->subYear()]);
+        DB::table('approvals')->where('id', $id)->update(['amount' => 20]);
+        $this->assertSame(0, ApprovalLife::expireDue());
+        $old = Approval::findOrFail($id);
+        $this->actingAs($this->employee);
+        $old->forceFill(['amount' => 30])->save();
+        $this->assertNull($old->fresh()->payload_digest, 'خُتمت بصمةٌ على طلبٍ سبق الهجرة');
+        $this->assertNull($old->fresh()->expires_at);
+        $this->actingAs($boss)->post("/approvals/{$id}/approve")->assertSessionHasNoErrors();
+        $this->assertSame('معتمد', $old->fresh()->status);
+    }
+
+    /** المبلغُ نفسُه بصمةٌ واحدة، وترتيبُ مفاتيح الحمولة لا يغيّرها (MySQL 8 يعيد ترتيبها) */
+    public function test_the_digest_follows_the_content_and_nothing_else(): void
+    {
+        $this->seedCore();
+        $ap = $this->workRequest($this->employee, null, ['payload' => ['b' => 1, 'a' => ['y' => 'س', 'x' => null]]]);
+        $was = $ap->payload_digest;
+        $same = fn (array $set) => ApprovalContent::digest(tap(Approval::findOrFail($ap->id))->forceFill($set));
+        $this->assertSame($was, $same(['amount' => '1500.000']));
+        $this->assertSame($was, $same(['payload' => ['a' => ['x' => null, 'y' => 'س'], 'b' => 1]]));
+        $this->assertSame($was, $same(['approver_id' => (string) $this->owner->id, 'chain' => ['x'], 'status' => 'معتمد']), 'نقلُ الطلب لمعتمِدٍ آخر ليس تغييراً في محتواه');
+        foreach ([['amount' => '1500.001'], ['reason' => 'غيرُه'], ['title' => 'غيرُه'], ['payload' => ['b' => 2, 'a' => ['y' => 'س', 'x' => null]]],
+            ['due' => '2027-01-01'], ['custom' => ['k' => 'v']], ['currency' => 'USD'], ['details' => 'تفصيل']] as $change) {
+            $this->assertNotSame($was, $same($change), (string) json_encode($change, JSON_UNESCAPED_UNICODE));
+        }
+    }
+
+    public function test_a_reader_without_the_module_does_not_read_its_values_from_the_request(): void
+    {
+        $this->seedCore();
+        $t = $this->aTask(['title' => 'مهمةٌ سرّية', 'description' => 'التفصيلُ الحاليّ 918273']);
+        $ap = $this->protectedEdit($this->employee, $t, ['desc' => 'تفصيلٌ مطلوب 645546'], ['desc']);
+        $none = $this->approver('none@test.local', ['matrix' => ['approvals' => ['v' => 1]], 'flags' => []]);
+        $html = (string) $this->actingAs($none)->get("/m/approvals/{$ap->id}")->assertOk()->getContent();
+        $this->assertMaskedValueAbsent($html, '918273');
+        $this->assertMaskedValueAbsent($html, '645546');
+        $this->assertStringContainsString('خارجَ ما تراه', $html);
+    }
+
+    /** ما لا يملك المعتمِدُ كتابتَه لا يُكتب باعتماده — ويُقال، لا «نُفّذ طلبك» مطلقة */
+    public function test_what_the_approver_cannot_write_is_said_not_claimed(): void
+    {
+        $this->seedCore();
+        $t = $this->aTask(['description' => 'قديم']);
+        $ap = $this->protectedEdit($this->employee, $t, ['title' => 'عنوانٌ جديد', 'desc' => 'جديد'], ['title', 'desc']);
+        $half = $this->approver('half@test.local', ['field_rules' => ['tasks' => ['desc' => 'ro']]]);
+        $this->actingAs($half);
+        $r = ApprovalService::decide((string) $ap->id, 'approve', $half);
+        $this->assertTrue($r->decided());
+        $this->assertSame('عنوانٌ جديد', $t->fresh()->title);
+        $this->assertSame('قديم', $t->fresh()->description);
+        $this->assertStringContainsString('لم يُكتب ما لا يملك المعتمِدُ كتابتَه (حقل واحد)', $r->message);
+        $this->assertStringContainsString('حقل واحد', (string) HubNotification::where('user_id', $this->employee->id)->where('kind', 'approval')->orderByDesc('created_at')->value('text'));
+    }
+
     // ── بابُ التوقيع ──
 
     private function signFor(Approval $ap, User $by, ?string $email = null): SignRequest
@@ -110,5 +254,24 @@ class ApprovalContentTest extends TestCase
         EsignFinalizer::completeLinked($this->signFor($ap, $me, 'boss@test.local'), 'المدير', Request::create('/'));
         $this->assertSame('معتمد', $ap->fresh()->status);
         $this->assertSame((string) $boss->id, (string) $ap->fresh()->decided_by);
+        $this->assertSame(['signer_is_author', 'signer_unknown'], ApprovalEvent::where('approval_id', $ap->id)->where('action', 'refused')->orderBy('id')->pluck('reason')->all());
+    }
+
+    /** والوثيقةُ التي أُرسلت على محتوى لا تعتمد غيرَه، وما سبق الدفعةَ بلا بصمةٍ يعتمد كما كان */
+    public function test_a_signature_approves_what_was_signed(): void
+    {
+        $this->seedCore();
+        $boss = $this->approver('boss@test.local');
+        $ap = $this->workRequest($this->employee, $boss);
+        $req = $this->signFor($ap, $this->employee, 'boss@test.local');
+        $req->forceFill(['opts' => ['approval_digest' => ApprovalContent::digest($ap)]])->save();
+        $this->actingAs($this->employee);
+        $ap->fresh()->forceFill(['amount' => 9000])->save();
+        EsignFinalizer::completeLinked($req->fresh(), 'المدير', Request::create('/'));
+        $this->assertSame('معلّق', $ap->fresh()->status, 'اعتمد التوقيعُ محتوى تغيّر بعد إرساله');
+
+        $old = $this->signFor($ap->fresh(), $this->employee, 'boss@test.local');       // بلا بصمة: كما كان قبل الدفعة
+        EsignFinalizer::completeLinked($old, 'المدير', Request::create('/'));
+        $this->assertSame('معتمد', $ap->fresh()->status);
     }
 }
