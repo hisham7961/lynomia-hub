@@ -12,6 +12,7 @@ use App\Support\Ai\Workforce\Orders;
 use App\Support\Ai\Workforce\Runner;
 use App\Support\Ai\Workforce\Staff;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\Feature\Mobile\MatchesMobileSpec;
@@ -203,6 +204,37 @@ class MobileActionsTest extends DigitalCase
         // ومن يُسأل عن هذا الموظف يعرف عملَه، فيسحبها ولو كان الحقلُ محجوباً في دوره
         $this->setRole($this->lead, ['field_rules' => ['tasks' => ['assigneeId' => 'hide']]]);
         $this->phone($this->lead->fresh())->postJson(self::M . '/tasks/' . $r->task_id . '/take')->assertOk();
+    }
+
+    /** والإسنادُ كتابةٌ للمسؤول، جديدةً كانت المهمّةُ أو قائمة: ردٌّ واحدٌ لا يتبدّل بحالها، قبل أن تُقرأ. من الجوال والويب */
+    public function test_ومن_ليس_له_حقلُ_المسؤول_لا_يُسند_إلى_موظفٍ_رقميّ(): void
+    {
+        $d = $this->hired();
+        $new = fn (array $x = []) => Task::create(['title' => 'قائمة', 'status' => 'جديدة', 'company_id' => $this->alpha->id] + $x);
+        $busy = $new();
+        $busy->forceFill(['assignee_deployment_id' => $this->hired(['name' => 'سَعدان الرقميّ'])->id])->save();
+        $free = $new();
+        $bodies = [['task' => $free->id], ['task' => $new(['assignee_id' => $this->boss->id])->id], ['task' => $busy->id], ['task' => $new(['status' => 'مكتملة'])->id], ['task' => (string) Str::uuid()], ['task' => 'لا'], ['title' => 'جديدة'], []];
+        foreach (['ro', 'hide'] as $mode) {
+            $this->setRole($this->lead, ['field_rules' => ['tasks' => ['assigneeId' => $mode]]]);
+            $h = $this->phone($this->lead->fresh());
+            $said = array_map(fn (array $b) => ($r = $h->postJson(self::M . '/' . $d->id . '/tasks', $b))->getStatusCode() . ' ' . $r->json('code') . ' ' . $r->json('message'), $bodies);
+            $this->assertSame(['403 FORBIDDEN مسؤول المهمة ليس لك أن تغيّره'], array_values(array_unique($said)), $mode);
+            $h->getJson(self::M . '/' . $d->id)->assertOk()->assertJsonPath('data.employee.can.give', false)->assertJsonPath('data.give', null);
+            $h->getJson(self::M . '/tasks/' . $free->id)->assertOk()->assertJsonPath('data.give_to', []);
+            $this->flushHeaders();
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($this->lead->fresh());
+            foreach ($bodies as $b) $this->post(route('ai.workforce.give', $d->id), $b)->assertForbidden()->assertSee('مسؤول المهمة ليس لك أن تغيّره');
+            $this->get(route('m.show', ['tasks', $free->id]))->assertOk()->assertDontSee('أسندها إلى موظف رقمي');
+            $this->assertFalse(Orders::hand($this->lead->fresh(), $d, $free->id)['ok']);
+            $this->app['auth']->forgetGuards();
+        }
+        $this->assertSame([null, 4, 0], [$free->fresh()->assignee_deployment_id, Task::query()->where('company_id', $this->alpha->id)->count(), DB::table('audits')->where('action', Orders::AUDIT_GIVE)->count()]);
+
+        // ومن له الحقلُ يُسند كما كان
+        $this->setRole($this->lead, ['field_rules' => []]);
+        $this->phone($this->lead->fresh())->postJson(self::M . '/' . $d->id . '/tasks', ['task' => $free->id])->assertCreated();
     }
 
     public function test_العملُ_المتوقّفُ_يُعاد_من_الجوال(): void

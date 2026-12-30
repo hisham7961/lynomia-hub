@@ -108,6 +108,7 @@ class AiWorkforceController extends Controller
     {
         $u = $this->user();
         $d = $this->one($u, $deployment);
+        abort_if(($no = Orders::mayNotAssign($u)) !== null, 403, (string) $no);
         $res = Orders::place($u, $d, $r->validate(Orders::rules($u, $d, ! $r->filled('task')), Orders::SAYS, Orders::NAMES));
 
         return $this->said($res, 'أُسندت إليه المهمة، ويبدأ خلال دقيقة أو دقيقتين.', isset($res['task']) ? route('m.show', ['tasks', $res['task']->id]) : null);

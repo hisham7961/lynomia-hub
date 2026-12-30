@@ -33,6 +33,8 @@ final class Orders
 
     public const WHY_DELETED = 'حُذفت المهمة';
 
+    private const NOT_YOURS = 'مسؤول المهمة ليس لك أن تغيّره';
+
     /** بعدها يُنجزها إنسان: إعادةٌ سادسةٌ كلفةٌ بلا فائدة */
     public const MAX_ROUNDS = 5;
 
@@ -74,8 +76,18 @@ final class Orders
     public static function mayNotGive(User $u, AiDeployment $d, bool $new = true): ?string
     {
         if (! TwoPeople::isPerson($u) || ! Door::runs($u, $d)) return 'يُسند إليه الشخص المسؤول عنه أو من يدير مركز الذكاء';
+        if (! hub_can($u, 'tasks', $new ? 'a' : 'e') || hub_needs_approval($u, 'tasks', $new ? 'a' : 'e')) return 'لا تملك ' . ($new ? 'إنشاء' : 'تعديل') . ' المهام مباشرة';
 
-        return ! hub_can($u, 'tasks', $new ? 'a' : 'e') || hub_needs_approval($u, 'tasks', $new ? 'a' : 'e') ? 'لا تملك ' . ($new ? 'إنشاء' : 'تعديل') . ' المهام مباشرة' : null;
+        return self::mayNotAssign($u);
+    }
+
+    /**
+     * الإسنادُ كتابةٌ لحقل «المسؤول» في المهمّة: من حُجب عنه أو له قراءتُه فقط لا يُسند. ويُقال له الشيءُ نفسُه أيّاً كانت
+     * المهمّةُ وقبل أن تُقرأ، فلا يعرف من الردّ بيد من هي. null = له ذلك. والسحبُ إيقافٌ لا إسناد (`mayNotTake`)
+     */
+    public static function mayNotAssign(User $u): ?string
+    {
+        return hub_field_mode($u, 'tasks', 'assigneeId') === '' ? null : self::NOT_YOURS;
     }
 
     /** لماذا لا يُسند إليه هذا الشخصُ عملاً الآن؟ null = يُسند */
@@ -108,7 +120,7 @@ final class Orders
     /** من يأخذ هذه المهمّةَ الآن بيد هذا القارئ @return array<string, string> */
     public static function whoCanTake(User $u, Task $t): array
     {
-        if (filled($t->assignee_id) || filled($t->assignee_deployment_id) || $t->private || blank($t->company_id) || hub_is_closed($t->status)) return [];
+        if (self::mayNotAssign($u) !== null || filled($t->assignee_id) || filled($t->assignee_deployment_id) || $t->private || blank($t->company_id) || hub_is_closed($t->status)) return [];
 
         return AiDeployment::query()->where('company_id', $t->company_id)->where('state', 'active')->oldest('created_at')->oldest('id')->get()
             ->filter(fn (AiDeployment $d) => self::cannotGive($u, $d, false) === null)->mapWithKeys(fn (AiDeployment $d) => [$d->id => $d->name . '، ' . Roles::title($d->role_key)])->all();
@@ -155,7 +167,7 @@ final class Orders
         if (! TwoPeople::isPerson($u) || ! hub_can($u, 'tasks', 'e') || hub_needs_approval($u, 'tasks', 'e')) return 'لا تملك تعديل المهام مباشرة';
         $d = self::holder($t);
 
-        return hub_field_mode($u, 'tasks', 'assigneeId') === '' || ($d !== null && Door::runs($u, $d)) ? null : 'مسؤول المهمة ليس لك أن تغيّره';
+        return $d !== null && Door::runs($u, $d) ? null : self::mayNotAssign($u);
     }
 
     /** الموظفُ الرقميُّ الذي بيده المهمّةُ الآن */
