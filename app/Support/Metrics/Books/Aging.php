@@ -40,15 +40,15 @@ final class Aging
         $n = array_fill_keys(array_keys(self::BUCKETS), 0);
         $sum = array_fill_keys(array_keys(self::BUCKETS), BigDecimal::zero());
         $unapplied = $account = BigDecimal::zero();
-        $parties = 0;
-        foreach ($b->ledger->sources as $s) {
-            $r = self::query($b, $s, $side, $w->day());
-            foreach ((clone $r)->groupBy('bucket')->selectRaw(self::bucket($w->day()) . ' as bucket, count(*) as n, sum(r.rest) as rest, sum(case when r.rest < 0 then r.rest end) as minus')->get() as $x) {
-                $n[$x->bucket] += (int) $x->n;
-                $sum[$x->bucket] = $sum[$x->bucket]->plus(Ledger::decimal($x->rest));
-                $unapplied = $unapplied->plus(Ledger::decimal($x->minus));
+        $grid = self::grid($b, $side, $w->day());
+        foreach ($grid as $p) {
+            $unapplied = $unapplied->plus($p['unapplied']);
+            foreach ($p['buckets'] as $k => [$rest, $count]) {
+                $n[$k] += $count;
+                $sum[$k] = $sum[$k]->plus($rest);
             }
-            $parties += (int) (clone $r)->selectRaw('count(distinct coalesce(r.partner, 0)) as n')->value('n');
+        }
+        foreach ($b->ledger->sources as $s) {
             $account = $account->plus(Ledger::decimal(Ledger::posted($s)->whereIn('l.account_odoo_id', $b->ledger->idsOf($s, [self::SIDES[$side]]))
                 ->where('l.entry_day', '<', Ledger::after($w->day()))->selectRaw('sum(' . Ledger::exactly(self::signed($side)) . ') as v')->value('v')));
         }
@@ -59,7 +59,7 @@ final class Aging
         $undated = self::undated($b);
         if ($undated > 0) $gaps[] = ['code' => 'undated_reconciles', 'amount' => null, 'open' => null, 'text' => "تسوياتٌ بلا تاريخٍ لم تُحسب، عددُها {$undated}."];
 
-        return ['total' => $b->text($total), 'overdue' => $b->text($total->minus($sum['current'])), 'unapplied' => $b->text($unapplied), 'documents' => array_sum($n), 'parties' => $parties, 'gaps' => $gaps,
+        return ['total' => $b->text($total), 'overdue' => $b->text($total->minus($sum['current'])), 'unapplied' => $b->text($unapplied), 'documents' => array_sum($n), 'parties' => count($grid), 'gaps' => $gaps,
             'buckets' => array_map(fn (string $k) => ['key' => $k, 'label' => self::BUCKETS[$k][0], 'amount' => $b->text($sum[$k]), 'documents' => $n[$k]], array_keys(self::BUCKETS))] + $out;
     }
 
@@ -73,17 +73,14 @@ final class Aging
         $w = $b->at('aging', $day);
         if ($w->stop !== null || ! $b->names) return null;
 
-        $rows = self::union($b, $side, $w->day(), fn (Builder $r, OdooCompany $s) => $r->groupBy('r.partner')
-            ->selectRaw('? as source, r.partner as partner, count(*) as n, sum(r.rest) as rest, min(case when r.rest > 0 then r.due end) as oldest, '
-                . implode(', ', array_map(fn ($k) => 'sum(case when ' . self::bucket($w->day()) . " = '{$k}' then r.rest else 0 end) as {$k}", array_keys(self::BUCKETS))), [$s->id]));
-        if ($rows === null) return self::paginate([], 0, $page, $per);
-        $total = DB::query()->fromSub(clone $rows, 'x')->count();
-        $got = $rows->orderByDesc('rest')->orderBy('source')->orderBy('partner')->forPage($page, $per)->get();
-        $names = self::partners($b, $got->map(fn ($r) => [$r->source, $r->partner])->all());
+        $grid = self::grid($b, $side, $w->day());
+        uasort($grid, fn ($x, $y) => $y['total']->compareTo($x['total']) ?: $x['key'] <=> $y['key']);
+        $got = array_values(array_slice($grid, ($page - 1) * $per, $per));
+        $names = self::partners($b, array_map(fn ($p) => [$p['source'], $p['partner']], $got));
 
-        return self::paginate($got->map(fn ($r) => ['key' => $r->source . ':' . (int) $r->partner, 'name' => $names["{$r->source}:{$r->partner}"] ?? ($r->partner === null ? 'بلا طرف' : "طرفٌ غيرُ مستورد ({$r->partner})"),
-            'documents' => (int) $r->n, 'total' => $b->text(Ledger::decimal($r->rest)), 'oldest_due' => self::date($r->oldest), 'days_late' => self::late(self::date($r->oldest), $w->day()),
-            'buckets' => array_combine(array_keys(self::BUCKETS), array_map(fn ($k) => $b->text(Ledger::decimal($r->{$k})), array_keys(self::BUCKETS)))])->all(), $total, $page, $per);
+        return self::paginate(array_map(fn ($p) => ['key' => $p['key'], 'name' => $names[$p['key']] ?? ($p['partner'] === null ? 'بلا طرف' : "طرفٌ غيرُ مستورد ({$p['partner']})"),
+            'documents' => array_sum(array_column($p['buckets'], 1)), 'total' => $b->text($p['total']), 'oldest_due' => $p['oldest'], 'days_late' => self::late($p['oldest'], $w->day()),
+            'buckets' => array_map(fn ($k) => $b->text($p['buckets'][$k][0]), array_combine(array_keys(self::BUCKETS), array_keys(self::BUCKETS)))], $got), count($grid), $page, $per);
     }
 
     /**
@@ -99,27 +96,40 @@ final class Aging
         if ($bucket !== null && ! isset(self::BUCKETS[$bucket])) throw new \InvalidArgumentException('شريحةٌ غيرُ معروفة');
         [$of, $partner] = $party === null ? [null, null] : (explode(':', $party, 2) + [1 => '0']);
 
-        $rows = self::union($b, $side, $w->day(), function (Builder $r, OdooCompany $s) use ($of, $partner, $bucket, $w) {
-            if ($of !== null && $of !== (string) $s->id) return null;
+        // العددُ من الجمع نفسِه: عدُّ الصفوف ثانيةً يعيد حسابَ كلِّ المتبقّيات
+        $total = 0;
+        foreach (self::grid($b, $side, $w->day()) as $p) {
+            if ($party !== null && ($p['source'] !== $of || (int) $p['partner'] !== (int) $partner)) continue;
+            $total += $bucket === null ? array_sum(array_column($p['buckets'], 1)) : $p['buckets'][$bucket][1];
+        }
+        if ($total === 0) return self::paginate([], 0, $page, $per);
+
+        $all = null;
+        foreach ($b->ledger->sources as $s) {
+            if ($of !== null && $of !== (string) $s->id) continue;
+            $r = self::query($b, $s, $side, $w->day())->selectRaw('? as source, r.line, r.partner, r.entry, r.due, r.rest, r.amount', [$s->id]);
             if ($of !== null) (int) $partner === 0 ? $r->whereNull('r.partner') : $r->where('r.partner', (int) $partner);
             if ($bucket !== null) $r->whereRaw(self::bucket($w->day()) . ' = ?', [$bucket]);
-
-            return $r->selectRaw('? as source, r.line, r.move, r.partner, r.entry, r.due, r.rest, r.amount', [$s->id]);
-        });
-        if ($rows === null) return self::paginate([], 0, $page, $per);
-        $total = DB::query()->fromSub(clone $rows, 'x')->count();
-        $got = $rows->orderBy('due')->orderBy('source')->orderBy('line')->forPage($page, $per)->get();
+            $all = $all === null ? $r : $all->unionAll($r);
+        }
+        $got = $all === null ? collect() : DB::query()->fromSub($all, 'u')->orderBy('due')->orderBy('source')->orderBy('line')->forPage($page, $per)->get();
         $names = $b->names ? self::partners($b, $got->map(fn ($r) => [$r->source, $r->partner])->all()) : [];
 
-        return self::paginate($got->map(function ($r) use ($b, $names, $w) {
+        // أسماءُ القيود للصفحة وحدها: حملُها في الجمع يُخرجه من الفهرس
+        $moves = [];
+        foreach ($b->sources as $s) {
+            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->whereIn('odoo_id', $got->where('source', (string) $s->id)->pluck('line')->all())->pluck('move_name', 'odoo_id') as $id => $n) $moves["{$s->id}:{$id}"] = $n;
+        }
+
+        return self::paginate($got->map(function ($r) use ($b, $names, $moves, $w) {
             $late = self::late(self::date($r->due), $w->day());
 
-            return ['name' => (string) ($r->move ?: '—'), 'party' => $names["{$r->source}:{$r->partner}"] ?? null, 'entry_day' => self::date($r->entry), 'due_day' => self::date($r->due), 'days_late' => $late,
+            return ['name' => (string) (($moves["{$r->source}:{$r->line}"] ?? null) ?: '—'), 'party' => $names["{$r->source}:{$r->partner}"] ?? null, 'entry_day' => self::date($r->entry), 'due_day' => self::date($r->due), 'days_late' => $late,
                 'amount' => $b->text(Ledger::decimal($r->amount)), 'residual' => $b->text(Ledger::decimal($r->rest)), 'source' => (string) ($b->sources->firstWhere('id', $r->source)->name ?? '')];
         })->all(), $total, $page, $per);
     }
 
-    /** سطورُ الذمم المفتوحةُ في نهاية اليوم: r(line, move, partner, entry, due, amount, rest) */
+    /** سطورُ الذمم المفتوحةُ في نهاية اليوم: r(line, partner, entry, due, amount, rest) */
     private static function query(Books $b, OdooCompany $s, string $side, string $day): Builder
     {
         $after = Ledger::after($day);
@@ -129,22 +139,39 @@ final class Aging
         $rest = Ledger::exactly(self::signed($side)) . " {$sign[0]} coalesce(d.amount, 0) {$sign[1]} coalesce(c.amount, 0)";
         $lines = Ledger::posted($s)->whereIn('l.account_odoo_id', $b->ledger->idsOf($s, [self::SIDES[$side]]))->where('l.entry_day', '<', $after)
             ->leftJoinSub($matched('debit_line_odoo_id'), 'd', 'd.line', '=', 'l.odoo_id')->leftJoinSub($matched('credit_line_odoo_id'), 'c', 'c.line', '=', 'l.odoo_id')
-            ->selectRaw('l.odoo_id as line, l.move_name as move, l.partner_odoo_id as partner, l.entry_day as entry, coalesce(l.due_day, l.entry_day) as due, '
+            ->selectRaw('l.odoo_id as line, l.partner_odoo_id as partner, l.entry_day as entry, coalesce(l.due_day, l.entry_day) as due, '
                 . Ledger::exactly(self::signed($side)) . " as amount, {$rest} as rest");
 
         return DB::query()->fromSub($lines, 'r')->where('r.rest', '<>', 0);
     }
 
-    /** @param callable(Builder, OdooCompany): ?Builder $shape */
-    private static function union(Books $b, string $side, string $day, callable $shape): ?Builder
+    /**
+     * كلُّ طرفٍ وشرائحُه — استعلامٌ واحدٌ يُبنى منه المجموعُ والأطرافُ وعددُ السطور.
+     *
+     * @return array<string, array{key: string, source: string, partner: ?int, total: BigDecimal, unapplied: BigDecimal, oldest: ?string, buckets: array<string, array{0: BigDecimal, 1: int}>}>
+     */
+    private static function grid(Books $b, string $side, string $day): array
     {
-        $all = null;
-        foreach ($b->ledger->sources as $s) {
-            $q = $shape(self::query($b, $s, $side, $day), $s);
-            if ($q !== null) $all = $all === null ? $q : $all->unionAll($q);
-        }
+        return $b->once("aging|{$side}|{$day}", function () use ($b, $side, $day) {
+            $out = [];
+            foreach ($b->ledger->sources as $s) {
+                foreach (self::query($b, $s, $side, $day)->groupBy('r.partner', 'bucket')
+                    ->selectRaw('r.partner as partner, ' . self::bucket($day) . ' as bucket, count(*) as n, sum(r.rest) as rest, sum(case when r.rest < 0 then r.rest end) as minus, min(case when r.rest > 0 then r.due end) as oldest')->get() as $x) {
+                    $key = $s->id . ':' . (int) $x->partner;
+                    $p = $out[$key] ?? ['key' => $key, 'source' => (string) $s->id, 'partner' => $x->partner === null ? null : (int) $x->partner, 'total' => BigDecimal::zero(), 'unapplied' => BigDecimal::zero(),
+                        'oldest' => null, 'buckets' => array_fill_keys(array_keys(self::BUCKETS), [BigDecimal::zero(), 0])];
+                    $rest = Ledger::decimal($x->rest);
+                    $p['total'] = $p['total']->plus($rest);
+                    $p['unapplied'] = $p['unapplied']->plus(Ledger::decimal($x->minus));
+                    $p['buckets'][$x->bucket] = [$rest, (int) $x->n];
+                    $oldest = self::date($x->oldest);
+                    if ($oldest !== null && ($p['oldest'] === null || $oldest < $p['oldest'])) $p['oldest'] = $oldest;
+                    $out[$key] = $p;
+                }
+            }
 
-        return $all === null ? null : DB::query()->fromSub($all, 'u');
+            return $out;
+        });
     }
 
     private static function signed(string $side): string

@@ -112,7 +112,7 @@ final class Ledger
     }
 
     /**
-     * عملاتُ الدفتر. الشائعُ واحدةٌ تُعرف من رأس الفهرس؛ وما زاد يُسأل عن كلٍّ منها: ألها سطرٌ يدخل رقماً؟
+     * عملاتُ الدفتر. الشائعُ واحدةٌ تُعرف من طرفَي الفهرس؛ وما زاد يُسأل عن كلٍّ منها: ألها سطرٌ يدخل رقماً؟
      *
      * @return list<string>
      */
@@ -120,7 +120,10 @@ final class Ledger
     {
         $found = [];
         foreach ($this->sources as $s) {
-            $codes = DB::table('odoo_ledger_lines')->where('odoo_company_id', $s->id)->distinct()->orderBy('currency_code')->pluck('currency_code')->all();
+            $edge = fn (string $dir) => DB::table('odoo_ledger_lines')->where('odoo_company_id', $s->id)->orderBy('currency_code', $dir)->limit(1)->value('currency_code');
+            $codes = [$edge('asc')];
+            if ($codes[0] === null) continue;
+            if ($edge('desc') !== $codes[0]) $codes = DB::table('odoo_ledger_lines')->where('odoo_company_id', $s->id)->distinct()->orderBy('currency_code')->pluck('currency_code')->all();
             foreach ($codes as $c) {
                 if (count($codes) === 1 || self::posted($s)->where('l.currency_code', $c)->exists()) $found[strtoupper((string) $c)] = true;
             }

@@ -42,6 +42,9 @@ final class Books
     /** @var array<string, array<string, mixed>> */
     private array $fresh = [];
 
+    /** @var array<string, mixed> */
+    private array $once = [];
+
     /** @param Collection<int, OdooCompany> $sources */
     private function __construct(
         public readonly string $companyId,
@@ -138,6 +141,12 @@ final class Books
         if ($f['since_day'] !== null && $f['since_day'] > $at) return $make(Unavailable::BEFORE_COVERAGE, "أوّلُ يومٍ مستورد {$f['since_day']}", $at);
 
         return $make(null, null, $at, $notes, $whole);
+    }
+
+    /** استعلامٌ ثقيلٌ تحتاجه أجزاءٌ عدّةٌ من الشاشة يُجرى مرّةً في عمر هذا الكائن @template T @param callable(): T $read @return T */
+    public function once(string $key, callable $read): mixed
+    {
+        return $this->once[$key] ??= $read();
     }
 
     /** أوّلُ يومٍ مستوردٍ في المجموعة */
