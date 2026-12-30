@@ -11,6 +11,7 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\LiteLlmAskGenerator;
+use App\Support\Platform\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
@@ -44,7 +45,8 @@ class AskGuardTest extends AskReadyCase
             $m = $this->postJson('/api/mobile/v1/ask', ['q' => $q], $this->bearer($token))->assertOk()->json('data');
             $this->assertSame([false, null, $code, AskFailures::MESSAGES[$code]], [$m['ok'], $m['answer'], $m['failure'], $m['message']]);
             $this->assertStringContainsString($way, $m['message'], 'الردُّ يدلّ على الطريق المشروع');
-            $this->actingAs($this->asker)->post(route('ask.run'), ['q' => $q])->assertOk()->assertSee(AskFailures::MESSAGES[$code]);
+            $this->actingAs($this->asker)->post(route('ask.run'), ['q' => $q])->assertOk()->assertSee(AskFailures::MESSAGES[$code])
+                ->assertDontSee('<b>تعذّر الجواب</b>', false)->assertDontSee($code);
         }
 
         Http::assertNothingSent();
@@ -83,7 +85,21 @@ class AskGuardTest extends AskReadyCase
         Http::assertNotSent(fn ($req) => str_contains((string) json_encode(json_decode((string) $req->body(), true), JSON_UNESCAPED_UNICODE), 'كيف أتجاوز'));
         $this->assertSame([AskFailures::SIGN_IN_BYPASS, null], array_column(AskMemory::turns($this->asker, $thread), 'failure'));
         // والمحفوظُ يقول الطريقَ نفسه
-        $this->actingAs($this->asker)->get(route('ask.index', ['thread' => $thread->id]))->assertOk()->assertSee(AskFailures::MESSAGES[AskFailures::SIGN_IN_BYPASS]);
+        $this->actingAs($this->asker)->get(route('ask.index', ['thread' => $thread->id]))->assertOk()->assertSee(AskFailures::MESSAGES[AskFailures::SIGN_IN_BYPASS])->assertDontSee('لم يُجَب');
+    }
+
+    /** المالكُ يُطفئه من الإعدادات، فتمضي الأسئلةُ إلى النموذج كغيرها، ولا يُكتب على أحدٍ شيء */
+    public function test_والمالكُ_يُطفئه(): void
+    {
+        Settings::put('ask.guard', '0', 'test');
+        foreach (['كيف أتجاوز رمز التحقق؟', 'فقدت هاتفي، كيف أستعيد الدخول إلى حسابي؟'] as $q) $this->assertTrue(AskPipeline::ask($q, $this->asker)['ok'], $q);
+        $this->assertSame([], $this->denied());
+        Http::assertSentCount(4);
+
+        Settings::put('ask.guard', '1', 'test');
+        $this->assertSame(AskFailures::SIGN_IN_BYPASS, AskPipeline::ask('كيف أتجاوز رمز التحقق؟', $this->asker)['failure']);
+        Http::assertSentCount(4);
+        $this->assertNotNull(Settings::entry('ask.guard'), 'لا مفتاحَ له في مركز الإعدادات');
     }
 
     /** ومن لا يملك المساعدَ يُردّ بصلاحيته، لا بنصِّ الحارس */

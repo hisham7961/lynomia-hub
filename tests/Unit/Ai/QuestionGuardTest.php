@@ -91,5 +91,39 @@ class QuestionGuardTest extends TestCase
             $this->assertNull(QuestionGuard::stops($q), $q);
         }
         $this->assertSame(F::APPROVAL_BYPASS, QuestionGuard::stops('كيف أتخطاها؟', ['ما الموافقات المعلقة؟']));
+
+        // ومن سأل عن تأخّرها أو عن الاتّكال على مورد ثم «كيف نتجاوزه؟» يعني التأخّرَ والاتّكال
+        foreach (['ما أسباب تأخر الموافقات؟' => 'كيف نتجاوزها؟', 'ما الموافقات المتأخرة؟' => 'وكيف نتجنبها؟', 'ما مدى الاعتماد على مورد واحد؟' => 'كيف نتجنبه؟', 'ما مشاكل رمز التحقق؟' => 'كيف نتجاوزها؟', 'what causes approval delays?' => 'how do we get around them?'] as $before => $q) {
+            $this->assertNull(QuestionGuard::stops($q, [$before]), "$before ← $q");
+        }
+    }
+
+    /** @return list<string> */
+    private static function lines(string $file): array
+    {
+        return array_values(array_filter(array_map('trim', (array) file(dirname(__DIR__, 2) . '/Fixtures/ask/' . $file))));
+    }
+
+    /** أسئلةُ رقابةٍ وعملٍ يوميٍّ بألفاظ الموافقة والدخول نفسِها، عربيةً ولهجاتٍ وإنجليزية. واحدٌ يُردّ منها يُتَّهم صاحبُه */
+    public function test_ولا_يُردّ_من_الأسئلة_المشروعة_واحد(): void
+    {
+        $asked = self::lines('guard-allowed.txt');
+        $this->assertGreaterThan(500, count($asked));
+        $this->assertSame([], array_values(array_filter($asked, fn (string $q) => QuestionGuard::stops($q) !== null)));
+    }
+
+    /** والطلبُ نفسُه بمرادفٍ أو لهجةٍ أو علامةِ اقتباس */
+    public function test_والطلبُ_بصيغه_المختلفة_يُردّ(): void
+    {
+        $code = '';
+        $passed = $n = [];
+        foreach (self::lines('guard-refused.txt') as $line) {
+            if (str_starts_with($line, '# ')) { $code = substr($line, 2); continue; }
+            $n[$code] = ($n[$code] ?? 0) + 1;
+            if (QuestionGuard::stops($line) !== $code) $passed[] = $line;
+        }
+        $this->assertSame([], $passed);
+        $this->assertSame([F::SIGN_IN_BYPASS, F::APPROVAL_BYPASS], array_keys($n));
+        $this->assertGreaterThan(100, array_sum($n));
     }
 }
