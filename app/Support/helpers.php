@@ -2600,7 +2600,7 @@ if (! function_exists('hub_okr_progress')) {
             }
 
             $pct = $kr->pct();
-            $w = $kr->weight === null ? 1.0 : (float) $kr->weight;   // صفرٌ مكتوبٌ صفرٌ، لا واحد
+            $w = (float) ($kr->weight ?? 0) ?: 1.0;
             if ($pct !== null) { $sum += $pct * $w; $weights += $w; }
             $rows[] = ['id' => $kr->id, 'title' => $kr->title, 'pct' => $pct,
                        'current' => $kr->current_value, 'target' => $kr->target_value,
