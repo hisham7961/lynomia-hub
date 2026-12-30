@@ -30,7 +30,7 @@ class SecurityPosture
                              // ثلاثة مواضع (‏`Health`, `SecurityController`, `Integrations`)
                              // ولا يظهران في وضعيةِ الأمان — فرايةٌ رُفعت في حادثةٍ ونُسيت
                              // مرفوعةً لا تقولها الوضعيةُ ولا تفتح لها نتيجةً في السجل.
-                             'freezeExports', 'freezeTokens', 'krSources'];
+                             'freezeExports', 'freezeTokens', 'krSources', 'odooInClear', 'odooKeysThatWrite'];
 
     /**
      * كل فحص: key · label · tone (ok|wn|bad) · why · n · fix · url
@@ -541,6 +541,43 @@ class SecurityPosture
             $n, $n ? "عددها {$n}" . ($mine ? ': «' . implode('»، «', $mine) . '»' . ($n > count($mine) ? ' وغيرها' : '') : '')
                 . '. أبقِ ما أردت إعلانه، وحوّل الباقي إلى مصدر «يدوي».' : '',
             route('m.index', 'krs'));
+    }
+
+    /** اتصالُ أودو يعمل بـhttp إلى الإنترنت: القائمُ لا يُقطع، ولا يُحفظ جديدٌ مثلُه */
+    protected static function odooInClear(): array
+    {
+        if (! Schema::hasTable('odoo_connections')) return [];
+        $names = [];
+        $own = \App\Support\Ops\Odoo::for(null);
+        if ($own->ready() && \App\Support\Ops\Odoo::clearKeyWarning($own->host()) !== null) $names[] = \App\Support\Sources\Odoo\DefaultConnection::NAME;
+        foreach (\App\Models\OdooConnection::servers()->where('active', true)->orderBy('name')->orderBy('id')->get(['name', 'url']) as $c) {
+            if (\App\Support\Ops\Odoo::clearKeyWarning($c->url) !== null) $names[] = (string) $c->name;
+        }
+
+        return self::row('odoo_http', 'مفتاحُ أودو على اتصالٍ بلا تشفير', $names ? 'bad' : 'ok',
+            'رابطٌ يبدأ بـhttp:// إلى خادمٍ على الإنترنت يُخرج مفتاحَ أودو واسمَ المستخدم مكشوفَين مع كلِّ نداء.',
+            count($names), $names ? 'فعّل https على الخادم وغيّر الرابط، ثم أبطِل المفتاحَ من أودو وأصدِر غيرَه' . self::odooNames($names) . '.' : '',
+            route('integrations.odoo'));
+    }
+
+    /** مفاتيحُ أودو التي أجاب أودو أنها تكتب. وما لم يُجب عنه لا يُقال إنه سليم */
+    protected static function odooKeysThatWrite(): array
+    {
+        if (! Schema::hasTable('odoo_connections') || ! \App\Models\OdooConnection::extended()) return [];
+        $rows = \App\Models\OdooConnection::query()->where('active', true)->orderBy('name')->orderBy('id')->get(['name', 'rights']);
+        $names = $rows->where('rights', \App\Support\Sources\Odoo\KeyRights::MAY_WRITE)->pluck('name')->map('strval')->all();
+        if ($names === [] && $rows->where('rights', '!=', \App\Support\Sources\Odoo\KeyRights::READ_ONLY)->isNotEmpty()) return [];
+
+        return self::row('odoo_key_writes', 'مفتاحُ أودو يملك الكتابة', $names ? 'wn' : 'ok',
+            'النظامُ يقرأ من أودو ولا يكتب فيه، لكنّ من وصل إلى المفتاح يفعل به كلَّ ما يملكه صاحبُه.',
+            count($names), $names ? 'أنشئ في أودو مستخدماً للقراءة وحدَها، وضع مفتاحَه مكانَ القائم' . self::odooNames($names) . '.' : '',
+            route('integrations.odoo'));
+    }
+
+    /** أسماءُ الاتصالات للمالك وحدَه كشاشتها، ولغيره عددُها @param list<string> $names */
+    private static function odooNames(array $names): string
+    {
+        return hub_is_owner(auth()->user()) ? ' في: «' . implode('»، «', array_slice($names, 0, 5)) . '»' . (count($names) > 5 ? ' وغيرها' : '') : '. عددُ الاتصالات: ' . count($names);
     }
 
     protected static function row(string $key, string $label, string $tone, string $why,
