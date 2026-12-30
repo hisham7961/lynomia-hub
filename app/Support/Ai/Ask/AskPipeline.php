@@ -468,7 +468,10 @@ final class AskPipeline
         // **الشكلُ يُفحَص قبل القيمة.** وسيطٌ يصل مصفوفةً حيث يُنتظَر عددٌ كان
         // يُحوَّل إلى نصٍّ فيرفع تحذيراً — أي أنّ **حمولةً فاسدةً تُسقط الحارسَ
         // نفسَه** بدل أن يردَّها. فيُفحَص النوعُ أوّلاً ويُرَدُّ ما ليس قياسيّاً.
-        foreach (['id', 'limit', 'page'] as $numeric) {
+        // والمعرّفُ نصٌّ لا عدد: كلُّ وحدةٍ مفتاحُها UUID، وعدُّه عدداً كان يردّ كلَّ `hub_record`
+        if (array_key_exists('id', $args) && ! (is_int($args['id']) || (is_string($args['id']) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $args['id'])))) return 'معرّفٌ غيرُ صالح';
+
+        foreach (['limit', 'page'] as $numeric) {
             if (! array_key_exists($numeric, $args)) continue;
 
             $v = $args[$numeric];
