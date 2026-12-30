@@ -319,8 +319,12 @@ class ApprovalService
             if (is_string($was) && ! hash_equals($was, ApprovalContent::digest($ap))) return self::no(self::VERSION_CONFLICT, 409, 'signed_other');
             if ($turns) return self::signedInTurn($ap, $signers->filter()->keyBy('id'), $decision, $note);
 
-            return self::signed($ap, $signer, $decision, $note,
+            self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $signer,
+                filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign',
                 how: $signer ? null : 'وقّع من لا حسابَ له، من رابطٍ أنشأه ' . User::withTrashed()->whereKey($req->created_by)->value('name'));
+            self::tellSigned($ap, $signer, $decision, $note);
+
+            return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
         });
         if ($res && $res->status >= 400) ApprovalEvents::refused((string) $req->link_id, $signers->filter()->values()->get(0), $res->reason, ['surface' => 'esign', 'note' => $decision]);
 
@@ -339,23 +343,18 @@ class ApprovalService
         while (($turn = ApprovalChain::turn($ap)) !== null && ($u = $signers->get($turn)) !== null && SignedDecision::may($u, $ap)) {
             $step = ApprovalChain::step($ap);
             if ($decision !== 'reject') ApprovalChain::take($ap, $u);
-            if ($decision === 'reject' || ApprovalChain::turn($ap) === null) return self::signed($ap, $u, $decision, $note, $step);
+            if ($decision === 'reject' || ApprovalChain::turn($ap) === null) {
+                self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $u,
+                    filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign', $step);
+                self::tellSigned($ap, $u, $decision, $note);
+
+                return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
+            }
             $res = ApprovalChain::passOn($ap, $u, surface: 'esign', call: false);
         }
         if ($res) ApprovalChain::call($ap);
 
         return $res ?? self::no(self::FORBIDDEN, 403, $signers->has((string) ApprovalChain::turn($ap)) ? 'signer_no_right' : 'signed_out_of_turn');
-    }
-
-    /** ختمُ ما حسمه توقيع — ويبلغ صاحبَ الطلب كما يبلغه القرارُ من الشاشة */
-    private static function signed(Approval $ap, ?User $by, string $decision, ?string $note, int $step = 0, ?string $how = null): ApprovalResult
-    {
-        $no = $decision === 'reject';
-        self::seal($ap, $no ? 'مرفوض' : 'معتمد', $by, filled($note) && hub_has_col('approvals', 'decision_note')
-            ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign', $step, $how);
-        self::tellRequester($ap, $by, ($no ? 'رُفض طلبك: ' : 'اعتُمد طلبك: ') . $ap->title . (filled($note) ? " — السبب: {$note}" : ''));
-
-        return ApprovalResult::ok($no ? self::REJECTED : self::APPROVED, $ap, false, '');
     }
 
     /**
@@ -445,5 +444,11 @@ class ApprovalService
         hub_notify($to, 'approval', $text . ($approver ? ' — بقرار من ' . $approver->name : ' — بتوقيع وثيقته'), 'approvals', $ap->id);
 
         return true;
+    }
+
+    /** والقرارُ بتوقيع الوثيقة يبلغ صاحبَ الطلب كما يبلغه القرارُ من الشاشة */
+    private static function tellSigned(Approval $ap, ?User $signer, string $decision, ?string $note): void
+    {
+        self::tellRequester($ap, $signer, ($decision === 'reject' ? 'رُفض طلبك: ' : 'اعتُمد طلبك: ') . $ap->title . (filled($note) ? " — السبب: {$note}" : ''));
     }
 }

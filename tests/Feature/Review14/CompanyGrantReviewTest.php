@@ -93,10 +93,10 @@ class CompanyGrantReviewTest extends TestCase
         $u = $this->person('dated@test.local');
         $this->assertNull(CompanyGrantDesk::give($this->person('admin@test.local', ['users' => 1]), $u, [$this->b->id], now()->addDays(3), now()->addDays(9), 'يغطّي زميلاً في إجازته', true));
         CompanyGrants::forget();
-        $this->assertSame([], hub_company_ids($u), 'المقدّمة: كان يرى الكلّ، ولا يرى شيئاً من الآن إلى أن تبدأ');
+        $this->assertNull(hub_company_ids($u), 'كان يرى الكلّ، ويبقى كذلك إلى أن تبدأ منحتُه');
 
         $page = strip_tags((string) $this->actingAs($u)->get(route('portal.me'))->assertOk()->getContent());
-        $this->assertTrue(str_contains($page, 'لا شركة في نطاقك الآن'));
+        $this->assertFalse(str_contains($page, 'لا شركة في نطاقك الآن'));
         $this->assertFalse(str_contains($page, 'انتهت مدةُ ما مُنح لك'), 'منحتُه تبدأ بعد ثلاثة أيام، والشاشةُ تقول إنها انتهت وتطلب تجديدها');
     }
 }
