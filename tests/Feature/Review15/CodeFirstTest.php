@@ -4,6 +4,7 @@ namespace Tests\Feature\Review15;
 
 use App\Models\AiUsageEvent;
 use App\Support\Platform\SchemaCache;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\AiHub\AiGuardCase;
@@ -20,9 +21,22 @@ class CodeFirstTest extends AiGuardCase
         }
         SchemaCache::flush();
         Cache::flush();
+        self::forgetColumns();
     }
 
-    /** LiteLLM يعيد `x-litellm-call-id` مع كلِّ جواب */
+    protected function tearDown(): void
+    {
+        self::forgetColumns();
+        parent::tearDown();
+    }
+
+    /** كلُّ طلبٍ في الإنتاج يسأل عن أعمدة الجدول من جديد، وهنا تبقى من اختبارٍ إلى الذي بعده */
+    private static function forgetColumns(): void
+    {
+        (new \ReflectionProperty(Model::class, 'guardableColumns'))->setValue(null, []);
+    }
+
+    /** LiteLLM يعيد `x-litellm-call-id` مع كلِّ جواب. وعلى MariaDB تُنهي `down()` معاملةَ الاختبار، فيظهر الخطأُ نفسُه «SAVEPOINT trans2 does not exist» */
     public function test_قبل_الهجرة_يسقط_كلُّ_نداءِ_ذكاءٍ_بخطأ_قاعدةٍ_بعد_أن_دُفع_ثمنُه(): void
     {
         $this->answers(fn () => Http::response(LiteLlmFixtures::answer('جوابٌ عاديّ.', LiteLlmFixtures::usage()), 200, ['x-litellm-call-id' => 'abc-123']));
