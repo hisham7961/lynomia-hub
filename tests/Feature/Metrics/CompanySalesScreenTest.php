@@ -122,7 +122,7 @@ class CompanySalesScreenTest extends TestCase
 
     public function test_presets_end_yesterday(): void
     {
-        $p = fn ($k) => array_slice(\App\Http\Controllers\Web\CompanySalesController::preset($k)->toArray(), 0, 2);
+        $p = fn ($k) => array_slice(\App\Support\Insights\Sales\SalesScreen::preset($k)->toArray(), 0, 2);
         $this->assertSame(['from' => '2026-06-01', 'to' => '2026-06-20'], $p('month'));
         $this->assertSame(['from' => '2026-05-01', 'to' => '2026-05-31'], $p('last_month'));
         $this->assertSame(['from' => '2026-04-01', 'to' => '2026-06-20'], $p('quarter'));

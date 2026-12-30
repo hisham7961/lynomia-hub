@@ -24,6 +24,12 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/flows/{id}', [Ops::class, 'flow'])->name('mobile.ops.flows.show');
     Route::put('ops/flows/{id}', [Ops::class, 'flowEnabled'])->name('mobile.ops.flows.enabled');
 
+    // مبيعاتُ الشركة: الرقمُ وتفسيرُه ومستنداتُه، والمتابعةُ بقرار إنسان
+    Route::get('ops/sales', [Ops::class, 'sales'])->name('mobile.ops.sales');
+    Route::get('ops/sales/evidence', [Ops::class, 'salesEvidence'])->name('mobile.ops.sales.evidence');
+    Route::post('ops/sales/followup', [Ops::class, 'salesFollowUp'])->name('mobile.ops.sales.followup');
+    Route::post('ops/sales/followup/reject', [Ops::class, 'salesFollowUpReject'])->name('mobile.ops.sales.followup_reject');
+
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 
     // مركزُ الأمان — للمالك؛ رفعُ الفرملة خلف تصعيد الهويّة كنظيره الويبيّ

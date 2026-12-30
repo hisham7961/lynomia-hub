@@ -4,9 +4,11 @@ namespace App\Support\Ops;
 
 use App\Models\HubNotification;
 use App\Models\User;
+use App\Support\Insights\Sales\SalesWatch;
 use App\Support\Platform\Api;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\Severity;
+use App\Support\Sources\MirrorScope;
 use App\Support\Workforce\TaskOrigin;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -137,6 +139,9 @@ final class AlertFindings
         if (! $user) return $q->whereRaw('1 = 0');
         if (hub_is_owner($user)) return $q;
 
+        // أرقامُ المبيعات على مستوى الشركة: من لا يقرأ شاشتَها (محدودٌ بمشاريع مثلاً) لا يقرأ تنبيهَها
+        if (MirrorScope::denied($user) !== null) $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SalesWatch::DOMAIN));
+
         if (($cos = hub_company_ids($user)) !== null) {
             $q->where(fn ($w) => $w->whereIn('company_id', $cos)->orWhere(fn ($n) => $n->whereNull('company_id')
                 ->where(fn ($r) => $r->whereNotNull('rule_id')->orWhereNotNull('record_id'))));
@@ -206,6 +211,7 @@ final class AlertFindings
         if ($u->status !== User::STATUS_ACTIVE || hub_is_client($u)) return false;
         if ($row['module'] !== null && (! hub_mod($row['module']) || ! hub_can($u, $row['module'], 'v'))) return false;
         if (self::hidden($u, $row['module'], (string) $row['shown_fields'])) return false;
+        if ($row['domain'] === SalesWatch::DOMAIN && MirrorScope::denied($u) !== null) return false;
         $cos = hub_company_ids($u);
         if ($cos !== null && $row['company_id'] !== null && ! in_array($row['company_id'], $cos, true)) return false;
         if ($cos !== null && $row['company_id'] === null && $row['record_id'] === null) return false;

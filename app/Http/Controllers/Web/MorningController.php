@@ -81,8 +81,9 @@ class MorningController extends Controller
             $add('💡', 'اقتراحات الذكاء بانتظارك', 'تغييراتٌ مقترحةٌ بدليلها — لا يتغيّر شيءٌ حتى تعتمدها',
                 $props->take(8)->map(fn ($p) => [
                     't' => \App\Support\Ai\Proposals\ProposalService::label($p->kind) . ' · ' . ($pt[$p->module . ':' . $p->record_id] ?? ''),
-                    's' => ($p->current_value !== '' && $p->current_value !== null ? $p->current_value : '—') . ' ← ' . $p->proposed_value,
-                    'u' => route('m.show', [$p->module, $p->record_id]), 'tone' => 'wn']),
+                    's' => ($act = \App\Support\Ai\Proposals\ProposalService::action($p->kind))?->summary($p)
+                        ?? (($p->current_value !== '' && $p->current_value !== null ? $p->current_value : '—') . ' ← ' . $p->proposed_value),
+                    'u' => $act?->url($p) ?? route('m.show', [$p->module, $p->record_id]), 'tone' => 'wn']),
                 route('ai.proposals'), $props->count());
         }
 

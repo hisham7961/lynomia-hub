@@ -121,6 +121,7 @@ class MobileCommController extends V1Controller
             'read'   => true,
             'unread' => $this->unread($uid),
             'target' => NotificationLink::target($n),
+            'screen' => NotificationLink::screen($n),
         ]);
     }
 
@@ -149,6 +150,7 @@ class MobileCommController extends V1Controller
         return $this->ok([
             'id'        => (string) $n->id,
             'target'    => NotificationLink::target($n),   // {module,id,action} أو null (يعود للقائمة)
+            'screen'   => NotificationLink::screen($n),
             'module'    => $n->module !== null ? (string) $n->module : null,
             'record_id' => $n->record_id !== null ? (string) $n->record_id : null,
         ]);
@@ -485,6 +487,7 @@ class MobileCommController extends V1Controller
             'module'     => $n->module !== null ? (string) $n->module : null,
             'record_id'  => $n->record_id !== null ? (string) $n->record_id : null,
             'target'     => NotificationLink::target($n),   // {module,id,action} أو null
+            'screen'    => NotificationLink::screen($n),
             'created_at' => optional($n->created_at)->toIso8601String(),
         ];
     }

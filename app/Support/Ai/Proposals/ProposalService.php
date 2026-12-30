@@ -5,6 +5,7 @@ namespace App\Support\Ai\Proposals;
 use App\Models\AiProposal;
 use App\Models\User;
 use App\Support\Ai\Assist\DraftAssistant;
+use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -39,6 +40,8 @@ final class ProposalService
         'request_priority' => ['module' => 'requests', 'field' => 'prioFinal',    'label' => 'أولوية الطلب'],
         'request_days'     => ['module' => 'requests', 'field' => 'estDays',      'label' => 'تقدير أيام الطلب'],
         'request_cost'     => ['module' => 'requests', 'field' => 'estCost',      'label' => 'تقدير تكلفة الطلب'],
+        // أفعالٌ لا حقول: يصدرها محرّكُها بـ`proposeAction` وينفّذها صنفُها بعد الاعتماد
+        'sales_followup'   => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لانخفاض المبيعات', 'action' => SalesFollowUp::class],
     ];
 
     public const STATUSES = ['open', 'applied', 'rejected', 'expired', 'superseded'];
@@ -91,6 +94,14 @@ final class ProposalService
         return null;
     }
 
+    /** منفّذُ النوع إن كان فعلاً لا حقلاً */
+    public static function action(string $kind): ?ActionProposal
+    {
+        $class = self::KINDS[$kind]['action'] ?? null;
+
+        return $class === null ? null : app($class);
+    }
+
     // ── الإنتاج ───────────────────────────────────────────────────────────
 
     /**
@@ -103,7 +114,7 @@ final class ProposalService
         array $evidence, ?int $confidence = null, string $source = 'ai'): array
     {
         if (! self::enabled()) return ['ok' => false, 'why' => 'طابورُ الاقتراحات مطفأ'];
-        if (! isset(self::KINDS[$kind])) return ['ok' => false, 'why' => 'نوعُ اقتراحٍ غيرُ معروف'];
+        if (! isset(self::KINDS[$kind]) || isset(self::KINDS[$kind]['action'])) return ['ok' => false, 'why' => 'نوعُ اقتراحٍ غيرُ معروف'];
         if (self::disabled($kind)) return ['ok' => false, 'why' => 'هذا النوعُ موقوفٌ آلياً لكثرة رفضه'];
 
         $def = self::fieldDef($kind);
@@ -150,6 +161,52 @@ final class ProposalService
     }
 
     /**
+     * **اقتراحُ فعل** — من محرّكٍ حتميٍّ قاس شرطَه (لا من نصِّ نموذج). `$state` بصمةُ الوقوع الذي بُني عليه:
+     * وقوعٌ واحدٌ له اقتراحٌ واحد، وما رُفض أو اعتُمد فيه لا يُعاد حتى يقع من جديد.
+     *
+     * @param  array<string, scalar|null>  $draft
+     * @return array{ok:bool, why?:string, proposal?:AiProposal}
+     */
+    public static function proposeAction(string $kind, string $recordId, string $state, array $draft, string $rationale, string $source): array
+    {
+        if (! self::enabled()) return ['ok' => false, 'why' => 'طابورُ الاقتراحات مطفأ'];
+        if (self::action($kind) === null) return ['ok' => false, 'why' => 'نوعُ اقتراحٍ غيرُ معروف'];
+        if (self::disabled($kind)) return ['ok' => false, 'why' => 'هذا النوعُ موقوفٌ آلياً لكثرة رفضه'];
+        $module = self::KINDS[$kind]['module'];
+        if (self::row($module, $recordId) === null) return ['ok' => false, 'why' => 'السجلُّ غيرُ موجود'];
+
+        return DB::transaction(function () use ($kind, $module, $recordId, $state, $draft, $rationale, $source) {
+            // قفلُ السجلّ يُسلسل مُنتِجَين متزامنَين قبل أن يوجد صفٌّ يُقفل
+            DB::table((string) hub_mod($module)['table'])->where('id', $recordId)->lockForUpdate()->value('id');
+            $mine = fn () => AiProposal::query()->where('kind', $kind)->where('module', $module)->where('record_id', $recordId);
+            if ($mine()->where('current_value', $state)->whereIn('status', ['applied', 'rejected'])->exists()) {
+                return ['ok' => false, 'why' => 'حُسم في هذا الوقوع من قبل'];
+            }
+            $open = self::models($mine()->where('status', 'open')->orderBy('created_at')->orderBy('id')->lockForUpdate()->get());
+            $new = ['proposed_value' => json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                'rationale' => Str::limit(\App\Support\Platform\Redactor::text(trim($rationale)), 1000, '…'),
+                'expires_at' => now()->addDays(self::ttlDays())];
+
+            if ($same = $open->first(fn (AiProposal $p) => $p->current_value === $state)) {
+                $same->forceFill($new)->save();
+
+                return ['ok' => true, 'proposal' => $same];
+            }
+            foreach ($open as $old) $old->forceFill(['status' => 'superseded', 'decided_at' => now()])->save();
+
+            return ['ok' => true, 'proposal' => AiProposal::create($new + ['kind' => $kind, 'module' => $module, 'record_id' => $recordId,
+                'field' => '', 'current_value' => $state, 'evidence' => [], 'source' => Str::limit($source, 40, ''), 'status' => 'open'])];
+        });
+    }
+
+    /** زال شرطُ الفعل: يُطوى اقتراحُه المفتوح ولا يُحسب رفضاً */
+    public static function withdrawAction(string $kind, string $recordId): int
+    {
+        return ! self::ready() ? 0 : AiProposal::query()->where('kind', $kind)->where('record_id', $recordId)->where('status', 'open')
+            ->update(['status' => 'superseded', 'decided_at' => now(), 'updated_at' => now()]);
+    }
+
+    /**
      * **الدليلُ الحرفيّ:** كلُّ بندٍ سجلٌّ موجودٌ في وحدةٍ معروفة، واقتباسُه (بعد توحيد المسافات)
      * جزءٌ من نصوص ذلك السجلّ. بندٌ واحدٌ كاذبٌ يُسقط الاقتراحَ كلَّه — لا انتقاءَ لما صدق.
      *
@@ -185,20 +242,22 @@ final class ProposalService
     public static function canAct(User $u, AiProposal $p): bool
     {
         // القرارُ لإنسانٍ بحسابٍ نشط — لا باسم هويّةِ خدمةِ الذكاء نفسِها (لا تُحفظ في القاعدة)
-        if (! TwoPeople::isPerson($u) || hub_is_client($u) || ! hub_can($u, $p->module, 'e')) return false;
+        if (! TwoPeople::isPerson($u) || hub_is_client($u)) return false;
+        if ($act = self::action($p->kind)) return $act->canAct($u, $p);
+        if (! hub_can($u, $p->module, 'e')) return false;
         if (hub_field_mode($u, $p->module, (string) $p->field) !== '') return false;
 
         return self::scoped($u, $p->module)->where('id', $p->record_id)->exists();
     }
 
     /**
-     * **الاعتماد** — بقيمة الاقتراح أو بقيمةٍ عدّلها المعتمِد (`$override`)، والتحقّقُ كلُّه يُعاد هنا.
+     * **الاعتماد** — بقيمة الاقتراح أو بقيمةٍ عدّلها المعتمِد (`$override`، و`$input` للأفعال)، والتحقّقُ كلُّه يُعاد هنا.
      *
      * @return array{ok:bool, why?:string, status?:string}
      */
-    public static function apply(User $u, AiProposal $p, mixed $override = null): array
+    public static function apply(User $u, AiProposal $p, mixed $override = null, array $input = []): array
     {
-        return DB::transaction(function () use ($u, $p, $override) {
+        return DB::transaction(function () use ($u, $p, $override, $input) {
             $p = self::models(AiProposal::query()->whereKey($p->id)->lockForUpdate()->get())->first();
             if ($p === null || $p->status !== 'open') return ['ok' => false, 'why' => 'الاقتراحُ لم يعد مفتوحاً'];
             if ($p->expires_at && $p->expires_at->isPast()) {
@@ -207,6 +266,7 @@ final class ProposalService
                 return ['ok' => false, 'why' => 'انتهت صلاحيّةُ الاقتراح', 'status' => 'expired'];
             }
             if (! self::canAct($u, $p)) return ['ok' => false, 'why' => 'لا تملك تعديلَ هذا الحقل في هذا السجلّ'];
+            if ($act = self::action($p->kind)) return self::perform($act, $u, $p, $input);
             // ما يُعدَّل بطلب موافقةٍ من نموذجه لا يُعدَّل مباشرةً من زرّ الاقتراح
             if (hub_needs_approval($u, $p->module, 'e')) {
                 return ['ok' => false, 'why' => 'تعديلُ هذه الوحدة يمرّ بالموافقات — عدّل السجلَّ من شاشته ليُرفع طلب'];
@@ -243,6 +303,25 @@ final class ProposalService
 
             return ['ok' => true, 'status' => 'applied'];
         });
+    }
+
+    /** @return array{ok:bool, why?:string, status?:string, value?:string} */
+    private static function perform(ActionProposal $act, User $u, AiProposal $p, array $input): array
+    {
+        if (($why = $act->stale($p)) !== null) {
+            $p->forceFill(['status' => 'superseded', 'decided_at' => now()])->save();
+
+            return ['ok' => false, 'why' => $why, 'status' => 'superseded'];
+        }
+        $res = $act->apply($u, $p, $input);
+        if (! $res['ok']) return ['ok' => false, 'why' => (string) ($res['why'] ?? 'تعذّر التنفيذ')];
+
+        $value = (string) ($res['value'] ?? '');
+        $p->forceFill(['status' => 'applied', 'applied_value' => $value, 'decided_by' => (string) $u->id, 'decided_at' => now()])->save();
+        hub_audit(self::AUDIT_APPLY, $p->module, (string) $p->record_id, self::label($p->kind),
+            ['after' => ['result' => $value, 'proposal' => (string) $p->id, 'via' => 'ai']]);
+
+        return ['ok' => true, 'status' => 'applied', 'value' => $value];
     }
 
     /** @return array{ok:bool, why?:string} */
@@ -291,15 +370,15 @@ final class ProposalService
 
         // النطاقُ لكلِّ وحدةٍ باستعلامٍ واحد — لا استعلامَ لكلِّ اقتراح
         $ok = [];
-        foreach ($rows->groupBy('module') as $mod => $group) {
+        foreach ($rows->reject(fn (AiProposal $p) => isset(self::KINDS[$p->kind]['action']))->groupBy('module') as $mod => $group) {
             if (! hub_can($u, (string) $mod, 'e')) continue;
             $ids = self::scoped($u, (string) $mod)->whereIn('id', $group->pluck('record_id')->unique()->values())
                 ->pluck('id')->map(fn ($x) => (string) $x)->all();
             foreach ($ids as $id) $ok[$mod . ':' . $id] = true;
         }
 
-        return $rows->filter(fn ($p) => isset($ok[$p->module . ':' . $p->record_id])
-                && hub_field_mode($u, $p->module, (string) $p->field) === '')
+        return $rows->filter(fn (AiProposal $p) => ($act = self::action($p->kind)) !== null ? $act->canAct($u, $p) && $act->stale($p) === null
+                : isset($ok[$p->module . ':' . $p->record_id]) && hub_field_mode($u, $p->module, (string) $p->field) === '')
             ->take($limit)->values();
     }
 

@@ -7,6 +7,14 @@ use App\Models\FlowRun;
 use App\Support\Collaboration\Inbox;
 use App\Support\Insights\ActivityFeed;
 use App\Support\Insights\KpiCentre;
+use App\Support\Insights\Sales\SalesFollowUp;
+use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\DateRange;
+use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesEvidence;
+use App\Support\Metrics\SalesMetrics;
+use App\Support\Metrics\SalesQuestion;
+use App\Support\Money\CurrencyCode;
 use App\Support\Ops\Integrations;
 use App\Support\Platform\Api;
 use App\Support\Platform\FlowMonitor;
@@ -16,6 +24,7 @@ use App\Support\Platform\WidgetRegistry;
 use App\Support\Security\SecurityActions;
 use App\Support\Security\SecurityPosture;
 use App\Support\Security\Sessions;
+use App\Support\Sources\MirrorScope;
 use App\Support\Workforce\TeamDirectory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +49,7 @@ class MobileOperationsController extends MobileWorkflowController
             'kpis'         => hub_monitor_group('opsAnalytics', $u),
             'team'         => TeamDirectory::mode($u) !== null,
             'activity'     => true,
+            'sales'        => MirrorScope::hubCompanies($u) !== [],
         ];
     }
 
@@ -308,6 +318,87 @@ class MobileOperationsController extends MobileWorkflowController
 
         return SecurityActions::revokeSession($id) ? $this->ok(['id' => $id, 'revoked' => true])
             : Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الجلسة غير موجودة');
+    }
+
+    /** `GET ops/sales` — أرقامُ شاشة المبيعات نفسُها باختياراتها، وما يُتابَع منها */
+    public function sales(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'sales')) return $deny;
+        $u = $r->user();
+        $companies = SalesScreen::companies($u);
+        $pick = SalesScreen::filters($r->query(), $companies);
+        $a = $pick === null ? null : SalesScreen::answer($u, $pick['f']);
+        if ($pick === null || $a === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'هذه الشركة خارج ما يظهر لحسابك');
+        $list = fn (array $of) => array_map(fn ($k, $n) => ['key' => (string) $k, 'label' => (string) $n], array_keys($of), $of);
+
+        return $this->ok([
+            'companies' => $list($companies),
+            'metrics' => array_values(array_map(fn ($m) => ['key' => $m->key, 'label' => $m->label, 'definition' => $m->definition, 'by' => $m->dimensions], MetricRegistry::all())),
+            'periods' => $list(SalesScreen::PERIODS), 'comparisons' => $list(DateRange::MODES), 'dimensions' => $list(SalesQuestion::BY),
+            'filters' => $pick['f'], 'filter_error' => $pick['bad'],
+            'currency_label' => $a->currency === null ? null : CurrencyCode::label($a->currency),
+            'answer' => array_diff_key($a->toArray(), ['source_link' => 1]),
+            'followup' => self::followUpShape(SalesFollowUp::state($u, $a), $pick['f']['company']),
+        ]);
+    }
+
+    /** `GET ops/sales/evidence` — المستنداتُ خلف الرقم، ٥٠ للصفحة */
+    public function salesEvidence(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'sales')) return $deny;
+        $w = fn (string $k) => SalesScreen::word($r->query(), $k);
+        $gone = Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا مستنداتَ بهذه الاختيارات');
+        if (! isset(SalesScreen::companies($r->user())[$w('company')]) || ! MetricRegistry::has($w('metric'))) return $gone;
+        try {
+            $e = SalesEvidence::page($r->user(), $w('metric'), $w('company'), DateRange::of($w('from'), $w('to')),
+                $w('group') !== '' ? $w('by') : null, $w('group') !== '' ? $w('group') : null, max(1, $r->integer('page', 1)));
+        } catch (\InvalidArgumentException) {
+            return $gone;
+        }
+        if ($e === null) return $gone;
+
+        return $this->ok(['label' => $e['label'], 'total' => $e['total'], 'currency_label' => $e['currency'], 'customers_visible' => $e['customers'],
+            'items' => array_values($e['rows']->items()), 'count' => $e['rows']->total(), 'page' => $e['rows']->currentPage(), 'pages' => $e['rows']->lastPage()]);
+    }
+
+    /** `POST ops/sales/followup` — مهمّةٌ واحدةٌ بقرار إنسان؛ الإعادةُ تعيد المهمّةَ نفسَها */
+    public function salesFollowUp(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'sales')) return $deny;
+
+        return $this->idempotent($r, function () use ($r): Response {
+            $d = $r->validate(SalesScreen::followUpRules());
+            if (! isset(SalesScreen::companies($r->user())[$d['company']]) || ($q = SalesScreen::question($d)) === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'هذه الشركة خارج ما يظهر لحسابك');
+            $res = SalesFollowUp::open($r->user(), $q, $d);
+            if (! $res['ok']) {
+                return SalesFollowUp::mayDecide($r->user(), $d['company']) ? Api::error(Api::VALIDATION_FAILED, 422, 'لم تُنشأ المهمّة: ' . $res['why'])
+                    : Api::error(Api::FORBIDDEN, 403, $res['why']);
+            }
+
+            return $this->ok(['created' => $res['created']] + self::followUpShape(SalesFollowUp::state($r->user(), SalesMetrics::compare($r->user(), $q)), $d['company']), $res['created'] ? 201 : 200);
+        });
+    }
+
+    /** `POST ops/sales/followup/reject` — رفضٌ بسبب؛ لا يعود الاقتراحُ للانخفاض نفسِه */
+    public function salesFollowUpReject(Request $r): Response
+    {
+        if ($deny = $this->gate($r, 'sales')) return $deny;
+
+        return $this->idempotent($r, function () use ($r): Response {
+            $d = $r->validate(['company' => ['required', 'string'], 'reason' => ['required', 'string', 'max:290']]);
+            if (! isset(SalesScreen::companies($r->user())[$d['company']])) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'هذه الشركة خارج ما يظهر لحسابك');
+            $res = SalesFollowUp::reject($r->user(), $d['company'], $d['reason']);
+
+            return $res['ok'] ? $this->ok(['rejected' => true]) : Api::error(Api::VALIDATION_FAILED, 422, 'لم يُرفض: ' . $res['why']);
+        });
+    }
+
+    private static function followUpShape(array $s, string $company): array
+    {
+        $people = $s['can_decide'] ? SalesFollowUp::assignable($company) : [];
+
+        return ['task' => $s['task'], 'taken' => $s['taken'], 'proposed' => $s['proposal'] !== null, 'can_decide' => $s['can_decide'], 'draft' => $s['draft'],
+            'assignees' => array_map(fn ($id, $n) => ['id' => (string) $id, 'name' => $n], array_keys($people), $people)];
     }
 
     private const ACTION_LABELS = ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'إنشاء مهمة', 'set' => 'تعيين حقل'];

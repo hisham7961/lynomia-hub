@@ -3,18 +3,16 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Models\Company;
+use App\Support\Insights\Sales\SalesFollowUp;
+use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesEvidence;
-use App\Support\Metrics\SalesMetrics;
-use App\Support\Metrics\SalesQuestion;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /**
@@ -23,65 +21,60 @@ use Illuminate\Http\Request;
  */
 class CompanySalesController extends Controller
 {
-    /** كلُّها تنتهي أمس: يومٌ ناقصٌ يُقارن بيومٍ كاملٍ هبوطٌ كاذب */
-    public const PERIODS = ['month' => 'الشهر حتى أمس', 'last_month' => 'الشهر الماضي كاملاً', 'days30' => 'آخر ٣٠ يوماً',
-        'quarter' => 'الربع حتى أمس', 'year' => 'السنة حتى أمس', 'custom' => 'فترة أحدّدها'];
-
     public function index(Request $r)
     {
         $companies = $this->companies();
-        $company = self::word($r, 'company');
-        abort_if($company !== '' && ! isset($companies[$company]), 404);
-        if ($company === '') $company = isset($companies[session('hub.company')]) ? (string) session('hub.company') : (string) array_key_first($companies);
+        $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null);
+        abort_if($pick === null, 404);
+        ['f' => $f, 'bad' => $bad] = $pick;
+        $a = SalesScreen::answer($r->user(), $f);
+        $next = $a === null ? null : SalesFollowUp::state($r->user(), $a);
 
-        $pick = fn (string $k, array $in, string $default) => in_array($v = $r->query($k), $in, true) ? $v : $default;
-        $f = [
-            'company' => $company,
-            'metric' => $pick('metric', array_keys(MetricRegistry::all()), MetricRegistry::CONFIRMED),
-            'period' => $pick('period', array_keys(self::PERIODS), 'month'),
-            'compare' => $pick('compare', array_keys(DateRange::MODES), DateRange::PREVIOUS),
-            'by' => $pick('by', array_keys(SalesQuestion::BY), 'product'),
-        ];
-        if (! in_array($f['by'], MetricRegistry::get($f['metric'])->dimensions, true)) $f['by'] = 'product';
-
-        $bad = null;
-        try {
-            $range = $f['period'] === 'custom' ? DateRange::of(self::word($r, 'from'), self::word($r, 'to')) : self::preset($f['period']);
-            if ($range->days() > 1100) throw new \InvalidArgumentException('الفترةُ أطولُ من ثلاث سنوات');
-        } catch (\InvalidArgumentException $e) {
-            $bad = $e->getMessage();
-            $range = self::preset('month');
-        }
-        $a = $company === '' ? null : SalesMetrics::compare($r->user(), new SalesQuestion($f['metric'], $company, $range->from(), $range->to(), $f['compare'], $f['by'], 8));
-
-        return view('companysales.index', ['companies' => $companies, 'f' => $f + ['from' => $range->from(), 'to' => $range->to()], 'bad' => $bad,
+        return view('companysales.index', ['next' => $next, 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
+            'companies' => $companies, 'f' => $f, 'bad' => $bad,
             'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
             'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => MetricRegistry::get($f['metric'])]);
+    }
+
+    /** المهمّةُ بقرار إنسان — اعتماداً لاقتراح الراصد أو من رقمٍ منخفضٍ يراه */
+    public function followUp(Request $r)
+    {
+        $d = $r->validate(SalesScreen::followUpRules());
+        abort_unless(isset($this->companies()[$d['company']]), 404);
+        abort_if(($q = SalesScreen::question($d)) === null, 404);
+        $res = SalesFollowUp::open($r->user(), $q, $d);
+        if (! $res['ok']) return back()->withInput()->with('err', 'لم تُنشأ المهمّة: ' . $res['why']);
+        if (! hub_scope(\App\Models\Task::query(), 'tasks')->whereKey($res['task']->id)->exists()) return back()->with('ok', 'لهذا الانخفاض مهمّةٌ عند زميلٍ لك');
+
+        return redirect()->route('m.show', ['tasks', $res['task']->id])->with('ok', $res['created'] ? 'أُنشئت مهمّةُ المتابعة' : 'لهذا الانخفاض مهمّةٌ مفتوحة، وهذه هي');
+    }
+
+    public function rejectFollowUp(Request $r)
+    {
+        $d = $r->validate(['company' => ['required', 'string'], 'reason' => ['required', 'string', 'max:290']], ['reason.required' => 'اكتب سببَ الرفض']);
+        abort_unless(isset($this->companies()[$d['company']]), 404);
+        $res = SalesFollowUp::reject($r->user(), $d['company'], $d['reason']);
+
+        return back()->with($res['ok'] ? 'ok' : 'err', $res['ok'] ? 'رُفض الاقتراح، ولن يعود لهذا الانخفاض نفسِه' : 'لم يُرفض: ' . $res['why']);
     }
 
     public function evidence(Request $r)
     {
         $companies = $this->companies();
-        $company = self::word($r, 'company');
-        abort_unless(isset($companies[$company]) && MetricRegistry::has(self::word($r, 'metric')), 404);
+        $company = SalesScreen::word($r->query(), 'company');
+        abort_unless(isset($companies[$company]) && MetricRegistry::has(SalesScreen::word($r->query(), 'metric')), 404);
         try {
-            $range = DateRange::of(self::word($r, 'from'), self::word($r, 'to'));
-            $e = SalesEvidence::page($r->user(), self::word($r, 'metric'), $company, $range,
-                self::word($r, 'group') !== '' ? self::word($r, 'by') : null, self::word($r, 'group') !== '' ? self::word($r, 'group') : null, max(1, $r->integer('page', 1)));
+            $range = DateRange::of(SalesScreen::word($r->query(), 'from'), SalesScreen::word($r->query(), 'to'));
+            $e = SalesEvidence::page($r->user(), SalesScreen::word($r->query(), 'metric'), $company, $range,
+                SalesScreen::word($r->query(), 'group') !== '' ? SalesScreen::word($r->query(), 'by') : null, SalesScreen::word($r->query(), 'group') !== '' ? SalesScreen::word($r->query(), 'group') : null, max(1, $r->integer('page', 1)));
         } catch (\InvalidArgumentException) {
             abort(404);
         }
         abort_if($e === null, 404);
         $e['rows']->withPath(route('companysales.evidence'))->appends($r->except('page'));
 
-        return view('companysales.evidence', $e + ['company' => $companies[$company], 'range' => $range, 'def' => MetricRegistry::get(self::word($r, 'metric')),
-            'back' => route('companysales.index', ['company' => $company, 'metric' => self::word($r, 'metric'), 'period' => 'custom', 'from' => $range->from(), 'to' => $range->to(), 'by' => self::word($r, 'by') ?: null])]);
-    }
-
-    /** قيمةُ الرابط نصّاً: مصفوفةٌ محشورةٌ (`company[]=`) فراغٌ لا عطل */
-    private static function word(Request $r, string $key): string
-    {
-        return is_string($v = $r->query($key)) ? trim($v) : '';
+        return view('companysales.evidence', $e + ['company' => $companies[$company], 'range' => $range, 'def' => MetricRegistry::get(SalesScreen::word($r->query(), 'metric')),
+            'back' => route('companysales.index', ['company' => $company, 'metric' => SalesScreen::word($r->query(), 'metric'), 'period' => 'custom', 'from' => $range->from(), 'to' => $range->to(), 'by' => SalesScreen::word($r->query(), 'by') ?: null])]);
     }
 
     /** @return array<string, string> معرّفُ الشركة ⇒ اسمُها، ممّا تُقرأ أرقامُه لهذا القارئ */
@@ -90,21 +83,7 @@ class CompanySalesController extends Controller
         $why = MirrorScope::denied(auth()->user());
         abort_if($why !== null, 403, (string) $why);
 
-        return Company::query()->whereIn('id', MirrorScope::hubCompanies(auth()->user()))->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->map('strval')->all();
-    }
-
-    public static function preset(string $key): DateRange
-    {
-        $end = CarbonImmutable::now(config('app.timezone'))->startOfDay()->subDay();
-        $start = match ($key) {
-            'last_month' => $end->addDay()->startOfMonth()->subMonthNoOverflow(),
-            'days30' => $end->subDays(29),
-            'quarter' => $end->firstOfQuarter(),
-            'year' => $end->startOfYear(),
-            default => $end->startOfMonth(),
-        };
-
-        return DateRange::of($start, $key === 'last_month' ? $start->endOfMonth() : $end);
+        return SalesScreen::companies(auth()->user());
     }
 
     /**

@@ -39,6 +39,21 @@ class NotificationLink
     }
 
     /**
+     * شاشةُ الجوال لإشعارٍ لا سجلَّ وراءه (تنبيهُ شركةٍ وفترة): اسمٌ وقيمُه، أو `null`.
+     * حقلٌ مستقلٌّ عن `target` كي لا يفتح تطبيقٌ أقدمُ سجلّاً غيرَ المقصود.
+     *
+     * @return array{name: string, params: array<string, string>}|null
+     */
+    public static function screen(HubNotification $n): ?array
+    {
+        $url = parse_url((string) $n->link);
+        if (! is_array($url) || isset($url['host']) || ($url['path'] ?? '') !== route('companysales.index', [], false)) return null;
+        parse_str($url['query'] ?? '', $q);
+
+        return ['name' => 'sales', 'params' => array_filter(array_intersect_key($q, array_flip(['company', 'metric', 'period', 'from', 'to', 'compare', 'by'])), 'is_string')];
+    }
+
+    /**
      * رابطُ الويب — **الخريطةُ نفسُها التي كان `NotificationController::go` يطبّقها**
      * (سلوكٌ غيرُ متغيّر): وجهةٌ ⇒ `route('m.show', …)`؛ لا وجهةَ ⇒ مركزُ الإشعارات.
      */

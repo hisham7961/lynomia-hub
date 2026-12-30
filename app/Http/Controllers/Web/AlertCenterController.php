@@ -113,7 +113,7 @@ class AlertCenterController extends Controller
             return back()->with('ok', 'للتنبيه حادثةٌ مرتبطةٌ أصلاً');
         }
 
-        $kind = in_array((string) $i->domain, ['system', 'error', 'quality', 'execution'], true) ? 'ops' : 'security';
+        $kind = in_array((string) $i->domain, ['system', 'error', 'quality', 'execution', 'business', 'sales'], true) ? 'ops' : 'security';
         $sevAr = ['critical' => 'حرج', 'high' => 'عالي', 'medium' => 'متوسط', 'low' => 'منخفض', 'info' => 'منخفض'][Severity::normalize($i->severity)];
         $inc = hub_open_incident((string) $i->title, $sevAr, $kind, 'alert:' . $i->dedup_key,
             ['dedup_key' => $i->dedup_key, 'subject' => $i->subject, 'count' => (int) $i->count, 'by' => (string) auth()->id()], 24);

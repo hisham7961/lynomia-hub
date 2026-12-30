@@ -103,6 +103,8 @@ use Illuminate\Support\Facades\Route;
     // مبيعاتُ الشركة من مرآة أودو: التغيّرُ وسببُه ومصدرُه، والمستنداتُ خلف كلِّ رقم. الحارسُ `MirrorScope`
     Route::get('company-sales', [\App\Http\Controllers\Web\CompanySalesController::class, 'index'])->name('companysales.index');
     Route::get('company-sales/evidence', [\App\Http\Controllers\Web\CompanySalesController::class, 'evidence'])->name('companysales.evidence');
+    Route::post('company-sales/followup', [\App\Http\Controllers\Web\CompanySalesController::class, 'followUp'])->middleware('throttle:30,1')->name('companysales.followup');
+    Route::post('company-sales/followup/reject', [\App\Http\Controllers\Web\CompanySalesController::class, 'rejectFollowUp'])->middleware('throttle:30,1')->name('companysales.followup.reject');
     // CTO م2 (v2.134): صفحات مساحات العمل المركزية
     // (الطور H · WP-H.3 · §37–38) مساحةُ العمل التقنية — توسيعٌ لمساحة /w/digital:
     // تبويباتٌ تجمع وحداتِ البنية القائمة + تحليلاتِ DigitalAssets. داخليّةٌ حصراً:
