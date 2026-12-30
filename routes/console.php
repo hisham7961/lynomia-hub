@@ -165,3 +165,7 @@ Schedule::command('hub:plan-watch')->dailyAt('08:35')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:plan-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:compliance-watch', 'QUEUE', 'ERROR'));
+// حقائقُ المصادر التي انتهت مدّةُ حفظها: لا يعمل إلا حيث اختار المالكُ مدّة
+Schedule::command('hub:fabric-clear')->dailyAt('03:52')->withoutOverlapping(60)
+    ->when(fn () => \App\Support\Fabric\Keep\Clearing::due() !== [])
+    ->onFailure(fn () => hub_schedule_failed('hub:fabric-clear', 'QUEUE', 'ERROR'));
