@@ -230,25 +230,7 @@ if (! function_exists('hub_scope')) {
          * صريحٌ بسببٍ مكتوب · **وما عداها `1 = 0`**. فالصمتُ إغلاقٌ لا فتح،
          * ويسقط `ScopeFailsClosedTest` على أوّلِ وحدةٍ لا تُعلن.
          */
-        if (($cids = hub_company_ids($user)) !== null) {
-            if ($ccol = hub_company_col($module)) {
-                hub_company_null_is_unowned($module)
-                    ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                    : $q->whereIn($ccol, $cids);
-            } elseif ($via = hub_company_via($module)) {
-                // الأبُ يحمل الشركة: يُرشَّح بمفتاحِه الأجنبيّ عبر استعلامٍ فرعيٍّ
-                // محدود — لا join يضاعف الصفوفَ ولا قراءةَ جدولٍ كامل.
-                $nullOk = (bool) config("hub_tenancy.null_is_unowned.{$module}", false);
-                $q->where(function ($w) use ($via, $cids, $nullOk) {
-                    $w->whereIn($via['col'], function ($sub) use ($via, $cids) {
-                        $sub->select('id')->from($via['table'])->whereIn($via['ref'], $cids);
-                    });
-                    if ($nullOk) $w->orWhereNull($via['col']);
-                });
-            } elseif (! hub_tenancy_exempt($module)) {
-                $q->whereRaw('1 = 0');   // لم تُعلِن انتماءَها ⇒ تُغلَق، ولا تُفتَح صمتاً
-            }
-        }
+        if (($cids = hub_company_ids($user)) !== null) \App\Support\Platform\Modules\ModuleTenancy::within($q, $module, $cids);
 
         // عزلُ العملاء الصارم — نظيرُ عزل الشركات حرفياً: من له قائمةُ عملاء
         // مسموحين لا يرى سجلات غيرهم في أي وحدةٍ لها عمودُ عميل. (وحدةٌ بلا
@@ -608,7 +590,7 @@ if (! function_exists('hub_top_links')) {
             ['key' => 'attmonth',  'label' => '🗓️ الحضور الشهري',     'route' => 'reports.monthly', 'group' => 'centers',   'ok' => hub_can($user, 'attend', 'v') || hub_can($user, 'hr', 'v')],
             ['key' => 'codehub',   'label' => '🌿 مركز الكود',        'route' => 'code.center',     'group' => 'centers',   'ok' => hub_can($user, 'code', 'v')],
             ['key' => 'assetlife', 'label' => '💼 العهدة ودورة الحياة', 'route' => 'assets.life',  'group' => 'centers',   'ok' => hub_can($user, 'assets', 'v')],
-            ['key' => 'compb',     'label' => '⚖️ الامتثال وأثره',   'route' => 'compliance.board', 'group' => 'centers', 'ok' => hub_can($user, 'compliance', 'v')],
+            ['key' => 'compb',     'label' => '⚖️ الامتثال والالتزامات', 'route' => 'compliance.board', 'group' => 'centers', 'ok' => hub_can($user, 'compliance', 'v')],
             ['key' => 'appsproj',  'label' => '🔗 التطبيقات والمشاريع', 'route' => 'appsprojects', 'group' => 'centers', 'ok' => hub_can($user, 'apps', 'v') || hub_can($user, 'projects', 'v')],
             ['key' => 'dassets',   'label' => '🔐 الأصول الرقمية',   'route' => 'digital.assets',  'group' => 'analytics', 'ok' => $secOrg],
             ['key' => 'pricing',   'label' => '💳 الباقات والتسعير', 'route' => 'pricing',         'group' => 'centers',   'ok' => hub_can($user, 'plans', 'v')],
@@ -2401,6 +2383,8 @@ if (! function_exists('hub_company_from_parent')) {
             return count($cos) === 1 ? (string) $cos[0] : null;
         }
 
+        if ($module === 'krs' && ($c = $own('objectives', $get('objective_id')))) return $c;
+
         return $own('projects', $get('project_id'))
             ?? $own('clients', $get('client_id'));
     }
@@ -2577,7 +2561,7 @@ if (! function_exists('hub_okr_progress')) {
         $krs = \App\Models\KeyResult::whereNull('deleted_at')
             ->where('objective_id', $objectiveId)
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'ملغاة'))
-            ->get();
+            ->get()->load('objective:id,company_id');
         if ($krs->isEmpty()) return null;
 
         $sum = 0.0; $weights = 0.0; $rows = [];
@@ -2596,6 +2580,10 @@ if (! function_exists('hub_okr_progress')) {
                 } elseif ($val !== null && $persist) {
                     $kr->read_at = now();
                     $kr->saveQuietly();
+                } elseif ($val === null && \App\Support\Insights\KrSource::mixed($kr)) {
+                    // «لا يُحسب لاختلاط عملاته»: ما خُزِّن قبلُ هو الرقمُ المخلوطُ نفسُه — لا يبقى قيمةً حيّة
+                    $kr->current_value = null;
+                    if ($persist) $kr->saveQuietly();
                 }
             }
 
@@ -2719,11 +2707,11 @@ if (! function_exists('hub_cur_label')) {
     function hub_cur_label($currencies, ?string $default = null): array
     {
         $default = $default ?? (string) setting('app.currency', 'د.ك');
-        $set = collect($currencies)->map(fn ($c) => \App\Support\Finance\Currency::label((string) $c, $default))
-            ->unique()->values();
+        $raw = collect($currencies)->map(fn ($c) => filled($c) ? (string) $c : $default)->unique()->values();
+        $set = $raw->map(fn ($c) => \App\Support\Finance\Currency::canon($c))->unique()->values();   // `KWD` و«د.ك» عملةٌ واحدة
 
-        return ['cur' => $set->count() === 1 ? (string) $set->first() : $default,
-                'mixed' => $set->count() > 1, 'set' => $set->all()];
+        return ['cur' => $set->count() === 1 ? (string) ($raw->count() === 1 ? $raw : $set)->first() : $default,
+                'mixed' => $set->count() > 1, 'set' => ($set->count() === $raw->count() ? $raw : $set)->all()];
     }
 }
 
@@ -2993,31 +2981,13 @@ if (! function_exists('hub_stock_sync')) {
 
 if (! function_exists('hub_budget_actual')) {
     /**
-     * المصروف الفعلي مقابل ميزانية: يجمع مستندات المصروف غير الملغاة المطابقة
-     * لأبعاد الميزانية (شركة، مشروع، مركز تكلفة، بند، فترة) — الأبعاد الفارغة
-     * لا تُقيّد، وبند «الكل» يشمل كل البنود. كانت الوحدة سجلَّ نوايا: كل
-     * الأبعاد جاهزة ومطابقة لبنود المالية حرفياً ولا استعلامَ واحد يقارنها.
+     * المصروف الفعلي مقابل ميزانية: مستندات المصروف غير الملغاة المطابقة لأبعادها
+     * (شركة، مشروع، مركز تكلفة، بند، فترة)، والبعد الفارغ لا يقيّد وبند «الكل» يشملها.
+     * غلافٌ — المنطقُ والعملاتُ في `BudgetActual::of`.
      */
     function hub_budget_actual($b): array
     {
-        $q = hub_fin_not_dead(\Illuminate\Support\Facades\DB::table('fin_documents')->whereNull('deleted_at')
-            ->whereIn('kind', config('hub.fin.expense')));
-        foreach (['company_id', 'project_id', 'cc_id'] as $col) {
-            if (! empty($b->{$col})) $q->where($col, $b->{$col});
-        }
-        if (! empty($b->cat) && $b->cat !== 'الكل') $q->where('cat', $b->cat);
-        if (! empty($b->date_from)) $q->whereDate('date', '>=', substr((string) $b->date_from, 0, 10));
-        if (! empty($b->date_to)) $q->whereDate('date', '<=', substr((string) $b->date_to, 0, 10));
-
-        $spent  = (float) $q->sum('total');
-        $amount = (float) ($b->amount ?? 0);
-
-        return [
-            'spent'  => $spent,
-            'amount' => $amount,
-            'remain' => $amount - $spent,
-            'pct'    => $amount > 0 ? (int) round($spent / $amount * 100) : null,
-        ];
+        return \App\Support\Finance\BudgetActual::of($b);
     }
 }
 
@@ -4372,68 +4342,18 @@ if (! function_exists('hub_supplier_score_calc')) {
 }
 
 if (! function_exists('hub_kpi_metric')) {
-    /**
-     * قيمة مقياس واحد بأمان: count/sum/avg فوق جدول وحدة مسجّلة مع فلتر حالة
-     * اختياري — كل المدخلات محقّقة ضد سجل الوحدة، لا نص حر يُقيَّم.
-     */
-    function hub_kpi_metric(array $m, $user = null): ?float
+    /** قيمة مقياس واحد (count/sum/avg) أو null — غلافٌ، والمنطقُ والسببُ في `KpiMath::metric` */
+    function hub_kpi_metric(array $m, $user = null, ?string $company = null): ?float
     {
-        $mk = hub_str($m['module'] ?? '');
-        $def = hub_mod($mk);
-        if (! $def) return null;
-        if ($user && ! hub_can($user, $mk, 'v')) return null;   // احترام الصلاحية
-
-        $aggIn = hub_str($m['agg'] ?? '');
-        $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
-        $q = \Illuminate\Support\Facades\DB::table($def['table'])->whereNull('deleted_at');
-        if ($user) $q = hub_scope($q, $mk, $user);
-
-        // فلتر الحالة: عمود الحالة **الفيزيائي** لا مفتاحه — في وحدة الوثائق
-        // المفتاح docStatus والعمود doc_status، فالفحص بالمفتاح كان يُسقط الفلتر بصمت
-        if (($st = trim(hub_str($m['st'] ?? ''))) !== '' && ($skey = $def['status'] ?? null)) {
-            $sfield = collect($def['fields'])->firstWhere('key', $skey);
-            $scol = $sfield['col'] ?? $skey;
-            if (\App\Support\Platform\SchemaCache::hasColumn($def['table'], $scol)) $q->where($scol, $st);
-        }
-
-        if ($agg === 'count') return (float) $q->count();
-
-        // sum/avg يتطلبان عموداً رقمياً من حقول الوحدة
-        $col = collect($def['fields'])->firstWhere('key', hub_str($m['col'] ?? ''));
-        if (! $col || ! in_array($col['type'], ['num', 'big'], true)) return null;
-
-        // متوسط بلا صفوف = لا بيانات (null)، لا صفر مضلِّل
-        if ($agg === 'avg') {
-            $avg = $q->avg($col['col']);
-            return $avg === null ? null : round((float) $avg, 4);
-        }
-
-        return (float) $q->sum($col['col']);
+        return \App\Support\Insights\KpiMath::metric($m, $user, $company)['value'];
     }
 }
 
 if (! function_exists('hub_kpi_value')) {
-    /** قيمة مؤشر مركّب من معادلته المُهيكَلة — يعيد null إن تعذّر الحساب */
-    function hub_kpi_value(array $formula, $user = null): ?float
+    /** قيمة مؤشر مركّب من معادلته المُهيكَلة أو null — غلافٌ، والسببُ في `KpiMath::value` */
+    function hub_kpi_value(array $formula, $user = null, ?string $company = null): ?float
     {
-        $a = isset($formula['a']) && is_array($formula['a']) ? hub_kpi_metric($formula['a'], $user) : null;
-        if ($a === null) return null;
-
-        $combine = $formula['combine'] ?? 'none';
-        if ($combine === 'none') return round($a, 2);
-
-        // المقياس الثاني تعذّر (عمود غير رقمي مثلاً): لا نُظهر المقياس الأول
-        // خام تحت وحدة العملية — «—» أصدق من رقمٍ ليس ما وعدت به المعادلة
-        $b = isset($formula['b']) && is_array($formula['b']) ? hub_kpi_metric($formula['b'], $user) : null;
-        if ($b === null) return null;
-
-        return match ($combine) {
-            'ratio_pct' => $b != 0.0 ? round($a / $b * 100, 1) : null,
-            'ratio'     => $b != 0.0 ? round($a / $b, 2) : null,
-            'diff'      => round($a - $b, 2),
-            'sum'       => round($a + $b, 2),
-            default     => round($a, 2),
-        };
+        return \App\Support\Insights\KpiMath::value($formula, $user, $company)['value'];
     }
 }
 
@@ -4492,16 +4412,18 @@ if (! function_exists('hub_kpis')) {
 
         return \App\Models\KpiDef::when($hasActive && ! $withHidden, fn ($q) => $q->where('active', true))
             ->orderBy('sort')->orderBy('created_at')->get()->map(function ($k) use ($user, $hasActive) {
-                $val = hub_kpi_value((array) $k->formula, $user);
+                ['value' => $val, 'why' => $why, 'cur' => $cur] = \App\Support\Insights\KpiMath::value((array) $k->formula, $user);
                 $tone = '';
-                if ($val !== null && $k->target !== null) {
-                    $hit = ($k->good ?? 'up') === 'up' ? $val >= $k->target : $val <= $k->target;
-                    $near = ($k->good ?? 'up') === 'up' ? $val >= $k->target * 0.8 : $val <= $k->target * 1.2;
+                $target = \App\Support\Insights\KpiCentre::target($k, $user);
+                if ($val !== null && $target !== null && ! \App\Support\Insights\KpiCentre::foreign($k->unit, $cur)) {
+                    $hit = ($k->good ?? 'up') === 'up' ? $val >= $target : $val <= $target;
+                    $near = ($k->good ?? 'up') === 'up' ? $val >= $target * 0.8 : $val <= $target * 1.2;
                     $tone = $hit ? 'ok' : ($near ? 'wn' : 'bad');
                 }
 
-                return ['id' => $k->id, 'name' => $k->name, 'unit' => $k->unit,
-                        'value' => $val, 'target' => $k->target, 'tone' => $tone,
+                return ['id' => $k->id, 'name' => $k->name, 'unit' => \App\Support\Insights\KpiMath::unit($k->unit, $cur),
+                        'value' => $val, 'why' => $why, 'cur' => $cur, 'target' => $target, 'tone' => $tone,
+                        'money' => \App\Support\Insights\KpiMath::isMoney((array) $k->formula),
                         'good' => $k->good, 'formula' => (array) $k->formula,
                         'active' => $hasActive ? (bool) $k->active : true,
                         'explain' => hub_kpi_explain((array) $k->formula)];
@@ -5072,8 +4994,8 @@ if (! function_exists('hub_expiry_bust')) {
 if (! function_exists('hub_outbound_ok')) {
     /**
      * حارس الطلبات الصادرة (SSRF): لا يصير النظام مِجَسّاً على شبكته الداخلية.
-     * يُرفض غير http/https، والمضيف الذي يُحَلّ إلى عنوانٍ خاص أو محلي أو
-     * link-local (169.254.169.254 بوابة بيانات السحابة) أو محجوز.
+     * يُرفض غير http/https، والمضيف الذي يُحَلّ إلى ما ليس من الإنترنت المفتوح
+     * (`PublicAddress`: خاصٌّ ومحليٌّ وبياناتُ سحابةٍ ومحجوز، وIPv6 وما يحمله من IPv4).
      * الإعداد `monitor.allow_private` يفتحها عمداً لتنصيبٍ داخلي مغلق.
      */
     function hub_outbound_ok(string $url): array
@@ -5099,15 +5021,13 @@ if (! function_exists('hub_outbound_ok')) {
         // المُحلِّل قابلٌ للاستبدال (app('hub.dns')) كي تكون الاختبارات قاطعةً
         // بلا اعتمادٍ على DNS حيّ — والسلوك في الإنتاج كما هو.
         $resolve = app()->bound('hub.dns') ? app('hub.dns') : fn ($h) => @gethostbynamel($h);
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : ($resolve($host) ?: []);
+        $bare = trim($host, '[]');      // `http://[::1]/` يصل بقوسيه
+        $ips = filter_var($bare, FILTER_VALIDATE_IP) ? [$bare] : ($resolve($host) ?: []);
         if (! $ips) return $no('تعذّر تحليل اسم المضيف: ' . $host);
 
         foreach ($ips as $ip) {
-            $public = filter_var($ip, FILTER_VALIDATE_IP,
-                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-            if ($public === false) return $no('عنوان داخلي أو محجوز: ' . $ip);
-            // 169.254.0.0/16 بوابة بيانات السحابة — يمر أحياناً من فلتر PHP
-            if (str_starts_with($ip, '169.254.')) return $no('عنوان link-local: ' . $ip);
+            $why = \App\Support\Security\PublicAddress::whyNot((string) $ip);
+            if ($why !== null) return $no('عنوان داخلي أو محجوز: ' . $ip . ' (' . $why . '). إن كان خادمك فيُسمح به من الإعدادات: «السماح بمراقبة عناوين داخلية»');
         }
 
         return ['ok' => true, 'why' => '', 'ip' => $ips[0]];
@@ -5132,7 +5052,7 @@ if (! function_exists('hub_resolve_pin')) {
 
         $p = @parse_url(trim($url));
         $host = $p['host'] ?? null;
-        if (! $host) return [];
+        if (! $host || str_starts_with($host, '[')) return [];   // عنوانُ IPv6 حرفيٌّ لا يُحَلّ فلا يُثبَّت
 
         $port = $p['port'] ?? (strtolower($p['scheme'] ?? 'http') === 'https' ? 443 : 80);
 
@@ -5206,7 +5126,8 @@ if (! function_exists('hub_kr_read')) {
     /**
      * قراءة القيمة الحالية لنتيجةٍ رئيسية من مصدرها.
      * تُعيد `null` للمصدر اليدوي أو لتعذّر القراءة — و«لا قراءة» ليست صفراً.
-     * القراءة تمر بنطاق المستخدم وصلاحيته عبر hub_kpi_metric.
+     * القراءة تمر بنطاق المستخدم وصلاحيته عبر hub_kpi_metric. **ونتيجةُ شركةٍ تقيس سجلّاتِ
+     * شركتها وحدَها** — فالمجدولُ يقرأ بلا مستخدمٍ ويكتب ما يقرؤه المعزولُ عليها.
      */
     function hub_kr_read($kr, $user = null): ?float
     {
@@ -5216,6 +5137,7 @@ if (! function_exists('hub_kr_read')) {
         $user = $user ?? auth()->user();
         $src = hub_kr_source($kr);
         if ($src === 'manual') return null;
+        $company = \App\Support\Insights\KrSource::companyOf($kr);
 
         try {
             if ($src === 'kpi') {
@@ -5224,7 +5146,7 @@ if (! function_exists('hub_kr_read')) {
                 if (! $def) return null;
                 $f = is_array($def->formula) ? $def->formula : (json_decode((string) $def->formula, true) ?: []);
 
-                return hub_kpi_value($f, $user);
+                return hub_kpi_value($f, $user, $company);
             }
 
             if ($src === 'metric') {
@@ -5236,10 +5158,7 @@ if (! function_exists('hub_kr_read')) {
             if (in_array($src, ['count', 'sum', 'avg'], true)) {
                 if (! $kr->src_module) return null;
 
-                return hub_kpi_metric([
-                    'agg' => $src, 'module' => $kr->src_module,
-                    'col' => $kr->src_col, 'st' => $kr->src_status,
-                ], $user);
+                return hub_kpi_metric(\App\Support\Insights\KrSource::metric($kr), $user, $company);
             }
         } catch (\Throwable $e) {
             return null;

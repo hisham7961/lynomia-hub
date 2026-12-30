@@ -41,6 +41,9 @@ Schedule::command('hub:followup')->dailyAt('14:05')->withoutOverlapping(60)
 Schedule::command('hub:exec-brief')->weeklyOn(0, '07:40')->withoutOverlapping(60)
     ->when(fn () => \App\Support\Ai\Brief\ExecBrief::enabled())
     ->onFailure(fn () => hub_schedule_failed('hub:exec-brief', 'QUEUE', 'ERROR'));
+// ما حُفظ قبل وصل فاحص الملفات، وما مضى على فحصه شهر. بلا فاحصٍ لا يفعل شيئاً
+Schedule::command('hub:scan-files')->dailyAt('02:20')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:scan-files', 'QUEUE', 'ERROR'));
 Schedule::command('hub:backup')->dailyAt('03:30')->withoutOverlapping(240)
     ->onFailure(fn () => hub_schedule_failed('hub:backup', 'QUEUE', 'HIGH'));
 Schedule::command('hub:digest')->weeklyOn(6, '07:00')->withoutOverlapping(240)   // تقرير تنفيذي أسبوعي (السبت ٧ صباحاً)
@@ -151,3 +154,7 @@ Schedule::command('hub:commerce-watch')->dailyAt('08:25')->withoutOverlapping(60
 // التقاريرُ المجدولة وملفّاتُها: الدورُ يحين بساعته، وصفُّ الإرسال فريدٌ فتشغيلان إرسالٌ واحد
 Schedule::command('hub:reports')->everyMinute()->withoutOverlapping(10)
     ->onFailure(fn () => hub_schedule_failed('hub:reports', 'QUEUE', 'ERROR'));
+Schedule::command('hub:plan-watch')->dailyAt('08:35')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:plan-watch', 'QUEUE', 'ERROR'));
+Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:compliance-watch', 'QUEUE', 'ERROR'));

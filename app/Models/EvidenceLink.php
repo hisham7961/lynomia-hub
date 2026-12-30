@@ -12,5 +12,5 @@ class EvidenceLink extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['seen_on' => 'date', 'valid_until' => 'date', 'withdrawn_at' => 'datetime'];
+    protected $casts = ['seen_on' => 'date', 'valid_until' => 'date', 'withdrawn_at' => 'datetime', 'file_found' => 'boolean', 'file_checked_on' => 'date'];
 }

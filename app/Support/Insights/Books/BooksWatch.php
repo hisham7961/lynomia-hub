@@ -129,7 +129,7 @@ final class BooksWatch
                 ->selectRaw('l.move_odoo_id as move, max(l.odoo_id) as line');
             $bad = $q->orderByDesc('move')->limit(200)->get();
             $n += $bad->count();
-            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->whereIn('odoo_id', $bad->take(3)->pluck('line')->all())->orderByDesc('move_odoo_id')->pluck('move_name') as $x) $names[] = (string) ($x ?: '—');
+            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereIn('odoo_id', $bad->take(3)->pluck('line')->all())->orderByDesc('move_odoo_id')->pluck('move_name') as $x) $names[] = (string) ($x ?: '—');
         }
         if ($n === 0) return false;
 

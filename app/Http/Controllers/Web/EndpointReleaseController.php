@@ -207,6 +207,7 @@ class EndpointReleaseController extends Controller
         $rel = EndpointRelease::findOrFail($id);
         $abs = Storage::disk('local')->path($rel->path);
         abort_unless(is_file($abs), 404, 'الأرتيفاكت غير موجود على القرص');
+        \App\Support\Security\Scanning\FileScans::refuse($rel->path);
 
         // سكّةُ download_log الواحدة (انضباطُ المرفقات) — كلُّ تقديمٍ ناجحٍ صفٌّ
         DB::table('download_log')->insert([

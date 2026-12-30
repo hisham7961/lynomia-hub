@@ -131,7 +131,8 @@ return [
                 'account' => ['label' => 'حسابي', 'order' => 5, 'destinations' => [
                     ['type' => 'center', 'center' => 'me', 'importance' => 'secondary'],
                     ['type' => 'personal', 'route' => 'profile.edit', 'guard' => 'authed', 'importance' => 'secondary',
-                        'label' => 'ملفّي الشخصي', 'synonyms' => ['profile', 'الملف الشخصي', 'حسابي']],
+                        'label' => 'ملفّي الشخصي', 'route_prefix' => 'profile', 'routes' => ['profile.edit', 'profile.2fa.codes.show'],
+                        'synonyms' => ['profile', 'الملف الشخصي', 'حسابي', 'رموز الاسترداد', 'recovery codes']],
                     ['type' => 'personal', 'route' => 'prefs.edit', 'guard' => 'authed', 'importance' => 'secondary',
                         'label' => 'التخصيص', 'route_prefix' => 'prefs', 'synonyms' => ['preferences', 'التخصيص', 'تفضيلاتي', 'settings']],
                     ['type' => 'personal', 'route' => 'mysec.index', 'guard' => 'authed', 'importance' => 'secondary',
@@ -228,6 +229,10 @@ return [
                     ['type' => 'module', 'module' => 'approvals', 'importance' => 'secondary'],
                 ]],
                 'goals' => ['label' => 'الأهداف والخطة', 'order' => 4, 'destinations' => [
+                    ['type' => 'center', 'route' => 'strategy.index', 'guard' => 'strategy', 'importance' => 'secondary',
+                        'key' => 'strategy', 'label' => 'الخطة الاستراتيجية', 'icon' => '🧭',
+                        'route_prefix' => 'strategy', 'routes' => ['strategy.index', 'strategy.show', 'strategy.edit', 'strategy.difference', 'strategy.review'],
+                        'synonyms' => ['strategy', 'خطة', 'استراتيجية', 'مبادرات', 'swot', 'مراجعة الخطة']],
                     ['type' => 'module', 'module' => 'okrs', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'krs', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'okrb', 'importance' => 'primary'],

@@ -163,6 +163,12 @@ class HubImportJson extends Command
         $this->info("تم الاستيراد: $total سجل.");
         foreach ($rejected as $why) $this->warn('⚠️ إعدادٌ مرفوض ولم يُستعَد: ' . $why);
 
+        // الاستعادةُ تكتب الجداولَ مباشرةً فلا يمرّ بها حارسا الخطر والنصّ: يُسمّى ما خالفهما ولا يُغيَّر
+        foreach (\App\Support\Insights\Duties\Written::drifted() as $t) $this->warn('⚠️ نصُّه غيرُ نسخته المعتمدة: ' . $t);
+        foreach (\App\Support\Platform\CompanyFeatures::onlyEnabled(\App\Support\Insights\Duties\DutyBook::FEATURE) as $c) {
+            if (($n = count(\App\Support\Insights\Duties\RiskBook::closedBare(null, $c))) > 0) $this->warn('⚠️ مخاطرُ مغلقةٌ بلا دليلٍ قائم: ' . $n . '، تُراجَع في شاشة الامتثال');
+        }
+
         // **سلسلةُ التدقيق بعد الاستعادة**: سجلاتُ `audits` تُستعاد ببصماتها القديمة
         // (`hash`/`prev_hash` من القاعدة المصدر) بينما رأسُ السلسلة (`audit_chain`)
         // لا يُستعاد — فتلتقي لينتان لا تتّصلان، ويُبلّغ مركزُ الأمان «انقطاعاً» بلا

@@ -46,6 +46,9 @@ final class ProposalService
         'sales_followup'   => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لانخفاض المبيعات', 'action' => SalesFollowUp::class],
         'stockout_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لأصناف تنفد', 'action' => StockFollowUp::class],
         'customer_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لعملاء توقّفوا', 'action' => CustomerFollowUp::class],
+        'duty_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لالتزامات ومخاطر', 'action' => \App\Support\Insights\Duties\DutyFollowUp::class],
+        'continuity_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لخطط الاستمرارية', 'action' => \App\Support\Insights\Duties\PlanFollowUp::class],
+        'contract_duties' => ['module' => 'contracts', 'field' => '', 'label' => 'التزامات مستخرجة من عقد', 'action' => \App\Support\Insights\Duties\ContractDuties::class, 'pick' => true],
         'workforce_followup' => ['module' => 'tasks', 'field' => '', 'label' => 'مهمة متابعة من موظف رقمي', 'action' => \App\Support\Ai\Workforce\FollowUp::class],
     ];
 
@@ -169,7 +172,7 @@ final class ProposalService
      * **اقتراحُ فعل** — من محرّكٍ حتميٍّ قاس شرطَه (لا من نصِّ نموذج). `$state` بصمةُ الوقوع الذي بُني عليه:
      * وقوعٌ واحدٌ له اقتراحٌ واحد، وما رُفض أو اعتُمد فيه لا يُعاد حتى يقع من جديد.
      *
-     * @param  array<string, scalar|null>  $draft
+     * @param  array<string, mixed>  $draft
      * @return array{ok:bool, why?:string, proposal?:AiProposal}
      */
     public static function proposeAction(string $kind, string $recordId, string $state, array $draft, string $rationale, string $source): array

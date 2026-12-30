@@ -249,6 +249,8 @@ class MobileActionEligibilityTest extends TestCase
         $this->assertSame('74.500', $r->json('data.remaining'));
         $this->assertSame('KWD', $r->json('data.currency'));
         $this->assertSame((string) $bankA2->id, $r->json('data.default_bank_id'));
+        $this->assertFalse($r->json('data.document_bank_unlisted'));
+        $this->assertSame('none', $r->json('data.no_bank_id'));
         $this->assertSame('action:fin:pay', $r->json('data.step_up_purpose'));
         // بنوكُ نطاقي وحدَها، بترتيب الاسم كنموذج الويب — لا بنكُ الشركة الأخرى ولا المحذوف
         $banks = $r->json('data.banks');
@@ -264,7 +266,18 @@ class MobileActionEligibilityTest extends TestCase
         $nb = $this->payOptions($noBanks, $doc->id)->assertOk();
         $this->assertSame([], $nb->json('data.banks'));
         $this->assertNull($nb->json('data.default_bank_id'));
+        $this->assertTrue($nb->json('data.document_bank_unlisted'), 'على المستند حسابٌ لا يراه — وتركُ الاختيار يعنيه');
         $this->assertTrue($nb->json('data.can_pay'));
+
+        // ولا حسابَ على المستند ⇒ لا شيء مخفيّ؛ وحقلٌ محجوبٌ لا يُقال أعليه حسابٌ أم لا
+        $bare = $this->invoice(['doc_no' => 'INV-P2', 'company_id' => $coA->id]);
+        $this->assertFalse($this->payOptions($noBanks, $bare->id)->assertOk()->json('data.document_bank_unlisted'));
+        $masked = $this->person('محاسبٌ حُجب عنه البنك', ['fin' => ['v' => 1, 'e' => 1], 'banks' => ['v' => 1]], [], 'all', ['fin' => ['bankId' => 'hide']]);
+        foreach ([$doc, $bare] as $one) {
+            $m = $this->payOptions($masked, $one->id)->assertOk();
+            $this->assertNull($m->json('data.default_bank_id'));
+            $this->assertTrue($m->json('data.document_bank_unlisted'));
+        }
     }
 
     public function test_pay_options_report_dead_and_settled_documents(): void

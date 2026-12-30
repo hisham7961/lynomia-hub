@@ -58,9 +58,9 @@ class HubKpisBaseline extends Command
                 continue;
             }
 
-            $value = hub_kpi_value($formula);
+            ['value' => $value, 'why' => $why] = \App\Support\Insights\KpiMath::value($formula);
             if ($value === null) {
-                $skipped[] = [$k->name, 'لا تُحسب قيمتُه'];
+                $skipped[] = [$k->name, 'لا تُحسب قيمتُه' . ($why !== null ? ': ' . $why : '')];
                 continue;
             }
 

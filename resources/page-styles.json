@@ -32,6 +32,8 @@
  },
  "papers": {
   "pre": [
+   "cb",
+   "sl",
    "wq"
   ],
   "names": []
@@ -169,6 +171,7 @@
    "lg-code",
    "lg-logo",
    "lg-or",
+   "lg-spare",
    "lg-steps",
    "lnkbtn",
    "msgdel",

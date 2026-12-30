@@ -22,6 +22,7 @@
     // خرائطُ الأسماءِ لعرضِ القواعدِ بالاسمِ لا بالمعرِّف
     $aRoleNames = $aRoles->pluck('name', 'id');
     $aPeopleNames = $aPeople->pluck('name', 'id');
+    $aScan = \App\Support\Security\Scanning\FileScans::on();
 @endphp
 <section class="wq-att" id="attachments">
     <header class="wq-h"><h3>المرفقات <small>{{ $attachments->count() }}</small></h3>
@@ -37,19 +38,23 @@
             $isImg = in_array($a->mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'], true);
             $isPdf = $a->mime === 'application/pdf';
             $aNote = $a->note ?: $a->field; $aGone = $a->expires_at && $a->expires_at->isPast();
+            $aBad = $a->av_status === 'infected';   // لا يُفتح ولا يُنزَّل، ويبقى حذفُه
+            $aUnseen = $aScan && in_array($a->av_status, ['pending', 'error'], true) ? '، لم يُفحص' : '';
         @endphp
         <li id="att-{{ $a->id }}">
             {{-- الصورُ تُرى قبل أي ضغطة، وغيرُها ورقةٌ باسم صيغتها --}}
-            @if ($isImg)<a class="wq-th" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener" title="فتح المعاينة في تبويب"><img src="{{ route('att.view', $a->id) }}" alt="{{ $a->original_name }}" loading="lazy"></a>
+            @if ($aBad)<span class="wq-th"><b>محجوب</b></span>
+            @elseif ($isImg)<a class="wq-th" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener" title="فتح المعاينة في تبويب"><img src="{{ route('att.view', $a->id) }}" alt="{{ $a->original_name }}" loading="lazy"></a>
             @elseif ($isPdf)<a class="wq-th pdf" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener" title="فتح المعاينة في تبويب"><b>PDF</b></a>
             @else<span class="wq-th"><b class="ltr">{{ \Illuminate\Support\Str::limit(strtoupper(pathinfo((string) $a->original_name, PATHINFO_EXTENSION)) ?: 'ملف', 5, '') }}</b></span>@endif
             <div class="wq-fi">
-                <a href="{{ route('att.dl', $a->id) }}" title="تنزيل بصيغته الأصلية"><b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b></a>
+                @if ($aBad)<b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b><p><span class="late">وجد فيه فحص الملفات برنامجاً خبيثاً، فلا يُفتح.</span></p>
+                @else<a href="{{ route('att.dl', $a->id) }}" title="تنزيل بصيغته الأصلية"><b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b></a>@endif
                 @if ($a->kind)<p>{{ hub_doc_label($aModule, $a->kind) }}@if (hub_doc_sensitive($aModule, $a->kind)) <em title="بياناتٌ شخصيّة أو ماليّة — يُنصَح بضبطِ وصولٍ صريح">حسّاس</em>@endif</p>@endif
-                <p>{{ hub_bytes($a->size) }}، {{ $aUsers[$a->uploaded_by] ?? '—' }}، <bdi>{{ optional($a->created_at)->format('Y-m-d H:i') }}</bdi>@if ($a->downloads)، نُزّل {{ $a->downloads }}@endif</p>
+                <p>{{ hub_bytes($a->size) }}، {{ $aUsers[$a->uploaded_by] ?? '—' }}، <bdi>{{ optional($a->created_at)->format('Y-m-d H:i') }}</bdi>@if ($a->downloads)، نُزّل {{ $a->downloads }}@endif{{ $aUnseen }}</p>
                 @if ($a->doc_no || $a->expires_at)<p>@if ($a->doc_no)رقم {{ $a->doc_no }} @endif @if ($a->expires_at)<span class="{{ $aGone ? 'late' : '' }}">ينتهي {{ $a->expires_at->toDateString() }}</span>@endif</p>@endif
                 @if ($aNote)<p>«{{ \Illuminate\Support\Str::limit($aNote, 60) }}»</p>@endif
-                <div class="wq-fa"><a href="{{ route('att.dl', $a->id) }}">تحميل</a>
+                <div class="wq-fa">@unless ($aBad)<a href="{{ route('att.dl', $a->id) }}">تحميل</a>@endunless
                 @if ($a->uploaded_by === auth()->id() || hub_is_owner() || hub_can(auth()->user(), $aModule, 'e'))
                     <form method="POST" action="{{ route('att.destroy', $a->id) }}" data-confirm="حذف المرفق «{{ \Illuminate\Support\Str::limit($a->original_name, 40) }}»؟">
                         @csrf @method('DELETE')<button aria-label="حذف المرفق {{ $a->original_name }}">حذف</button>

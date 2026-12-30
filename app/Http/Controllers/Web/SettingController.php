@@ -206,7 +206,10 @@ class SettingController extends Controller
         // فيُقال ذلك بدل شارةِ نجاحٍ توحي بأنّ شيئاً تبدّل.
         return back()->with('ok', $changed === []
             ? 'لا تغيير — كلُّ ما أُرسل يطابق القيمةَ السارية، فلم يُكتب شيء'
-            : 'حُفظت الإعدادات وطُبّقت فوراً — ' . count($changed) . ' مفتاحاً');
+            : 'حُفظت الإعدادات وطُبّقت فوراً — ' . count($changed) . ' مفتاحاً')
+            // البابُ الثاني لرابطِ أودو الافتراضيّ — والتحذيرُ تحذيرُه نفسُه في مركز التكاملات
+            ->with('warn', array_intersect(['odoo.url', 'odoo.key'], $changed)
+                ? \App\Support\Ops\Odoo::clearKeyWarning(\App\Support\Ops\Odoo::for(null)->host()) : null);
     }
 
     /**

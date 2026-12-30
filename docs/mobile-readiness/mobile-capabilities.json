@@ -3,7 +3,7 @@
     "_note": "بيانٌ آليّ — لا يُحرَّر يدويّاً؛ يُعاد توليدُه من المسارات فلا يصف قدرةً غيرَ مبنيّة",
     "namespace": "/api/mobile/v1",
     "mobile_api_version": "1",
-    "schema_version": "26277bdbdcae",
+    "schema_version": "c4b44955649c",
     "openapi": {
         "live": "/api/mobile/v1/openapi.json",
         "generator": "App\\Support\\Mobile\\MobileOpenApi::spec()"
@@ -29,9 +29,10 @@
         ],
         "mfa": {
             "methods": [
-                "totp"
+                "totp",
+                "recovery"
             ],
-            "note": "webauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)",
+            "note": "recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)",
             "code": "MFA_REQUIRED"
         },
         "step_up": {
@@ -1172,6 +1173,42 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/compliance",
+                    "name": "mobile.ops.compliance",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/compliance/{module}/{id}",
+                    "name": "mobile.ops.compliance.record",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/compliance/{module}/{id}/evidence",
+                    "name": "mobile.ops.compliance.evidence",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/continuity",
+                    "name": "mobile.ops.continuity",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/continuity/{id}",
+                    "name": "mobile.ops.continuity.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/continuity/{id}/exercises",
+                    "name": "mobile.ops.continuity.exercise",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/customers",
                     "name": "mobile.ops.customers",
                     "auth": "mobile.session"
@@ -1234,6 +1271,48 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/overview",
                     "name": "mobile.ops.overview",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/plans",
+                    "name": "mobile.ops.plans.index",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/plans/{id}",
+                    "name": "mobile.ops.plans.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/plans/{id}/reviews",
+                    "name": "mobile.ops.plans.take",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/plans/{id}/reviews/{rid}",
+                    "name": "mobile.ops.plans.review",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/reports",
+                    "name": "mobile.ops.reports",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/reports/run/{key}",
+                    "name": "mobile.ops.reports.run",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/reports/saved",
+                    "name": "mobile.ops.reports.saved",
                     "auth": "mobile.session"
                 },
                 {
@@ -1307,9 +1386,63 @@
                     "path": "/api/mobile/v1/ops/team",
                     "name": "mobile.ops.team",
                     "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce",
+                    "name": "mobile.ops.workforce",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/holds",
+                    "name": "mobile.ops.workforce.hold",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/holds/{hold}/lift",
+                    "name": "mobile.ops.workforce.lift",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/runs/{run}/accept",
+                    "name": "mobile.ops.workforce.accept",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/runs/{run}/return",
+                    "name": "mobile.ops.workforce.return",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/tasks/{task}",
+                    "name": "mobile.ops.workforce.task",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/{deployment}",
+                    "name": "mobile.ops.workforce.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/{what}/followup",
+                    "name": "mobile.ops.duties.followup",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/{what}/followup/reject",
+                    "name": "mobile.ops.duties.followup_reject",
+                    "auth": "mobile.session"
                 }
             ],
-            "count": 29
+            "count": 51
         },
         "portal": {
             "endpoints": [

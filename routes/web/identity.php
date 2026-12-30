@@ -25,6 +25,15 @@ use Illuminate\Support\Facades\Route;
         Route::get('labels', [\App\Http\Controllers\Web\IdentityController::class, 'labels'])->name('labels');
     });
     Route::get('compliance-board', [\App\Http\Controllers\Web\ComplianceController::class, 'index'])->name('compliance.board');
+    // الالتزامُ بدليله والتقويمُ والنسخُ المعتمدة (`compliance.evidence` · `continuity.plans` لكلِّ شركة)
+    Route::controller(\App\Http\Controllers\Web\ComplianceController::class)->middleware('throttle:60,1')->group(function () {
+        Route::post('compliance-board/followup', 'followUp')->name('compliance.followup');
+        Route::post('compliance-board/followup/reject', 'rejectFollowUp')->name('compliance.followup.reject');
+        Route::post('compliance-board/calendar', 'calendar')->name('compliance.calendar');
+        Route::post('compliance-board/proof/{module}/{id}', 'proof')->whereIn('module', \App\Support\Insights\Duties\Proof::MODULES)->name('compliance.proof');
+        Route::post('compliance-board/written/{id}', 'written')->name('compliance.written');
+        Route::post('compliance-board/contract/{id}', 'contract')->name('compliance.contract');
+    });
     Route::get('apps-projects', [\App\Http\Controllers\Web\AppsProjectsController::class, 'index'])->name('appsprojects');
     Route::post('apps-projects/fix', [\App\Http\Controllers\Web\AppsProjectsController::class, 'fix'])->name('appsprojects.fix');
 

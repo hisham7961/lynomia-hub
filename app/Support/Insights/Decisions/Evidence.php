@@ -2,8 +2,10 @@
 
 namespace App\Support\Insights\Decisions;
 
+use App\Models\Attachment;
 use App\Models\EvidenceLink;
 use App\Models\User;
+use App\Support\Documents\DocumentPolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -29,22 +31,30 @@ final class Evidence
 
     public const KINDS = ['record' => 'سجل في النظام', 'public' => 'صفحة عامة', 'statement' => 'قول', 'estimate' => 'تقدير'];
 
+    /** ملفٌّ مرفقٌ بالسجلّ نفسِه، يُسند من بابه (`attachFile`) لا من قائمة الأنواع */
+    public const FILE = 'file';
+
+    public const AUDIT_ACTION = 'دليل';
+
     public const ROLES = ['supports' => 'يؤيّد', 'contradicts' => 'يعارض', 'context' => 'للسياق'];
 
     /** ما يُتحقَّق منه بفتحه، بخلاف قولٍ أو تقدير */
-    private const CHECKABLE = ['record', 'public'];
+    public const CHECKABLE = ['record', 'public', self::FILE];
 
     /** حقولٌ يصلح أن تُحفظ قيمتُها يومَ الإسناد */
     private const FIGURES = ['num', 'date', 'sel'];
 
-    /** @param  array<string, mixed>  $in  role, kind, option_id, link, field, statement, url, seen_on, valid_until (بعد التحقق) */
-    public static function attach(User $user, string $module, Model $record, array $in): EvidenceLink
+    /**
+     * @param  array<string, mixed>  $in  role, kind, option_id, link, field, statement, url, seen_on, valid_until (بعد التحقق)
+     * @param  string|null  $company  شركةُ السجلّ إن كان خارجَ سجل الوحدات (بندُ تحليلٍ في خطة)
+     */
+    public static function attach(User $user, string $module, Model $record, array $in, ?string $company = null): EvidenceLink
     {
         $row = ['module' => $module, 'record_id' => (string) $record->getKey(), 'option_id' => $in['option_id'] ?? null,
             'role' => $in['role'], 'kind' => $in['kind'], 'statement' => filled($in['statement'] ?? null) ? trim($in['statement']) : null,
             'valid_until' => $in['valid_until'] ?? null];
         $row += match ($in['kind']) {
-            'record' => self::source($user, $module, $record, (string) ($in['link'] ?? ''), $in['field'] ?? null),
+            'record' => self::source($user, $module, $record, (string) ($in['link'] ?? ''), $in['field'] ?? null, $company),
             'public' => ['url' => self::must($in, 'url', 'اكتب رابط الصفحة.'), 'seen_on' => self::must($in, 'seen_on', 'اكتب اليوم الذي رأيت فيه الصفحة.')],
             default => [],
         };
@@ -52,26 +62,61 @@ final class Evidence
             self::must($in, 'statement', $in['kind'] === 'estimate' ? 'اكتب التقدير وكيف حُسب.' : 'اكتب القول ومن قاله.');
         }
 
+        return self::keep($user, $module, $row, $company);
+    }
+
+    /**
+     * ملفٌّ رُفع على السجلّ يصير دليلاً عليه ببصمته، فتبديلُ الملفّ يُسقط الدليل.
+     *
+     * @param  array{valid_until?: ?string, seen_on?: ?string, statement?: ?string}  $in
+     */
+    public static function attachFile(User $user, string $module, Model $record, Attachment $file, array $in = []): EvidenceLink
+    {
+        abort_unless($file->module === $module && (string) $file->record_id === (string) $record->getKey(), 404);
+
+        return self::keep($user, $module, ['module' => $module, 'record_id' => (string) $record->getKey(), 'option_id' => null, 'role' => 'supports', 'kind' => self::FILE,
+            'source_module' => 'attachments', 'source_id' => (string) $file->id, 'source_value' => (string) $file->checksum,
+            'statement' => filled($in['statement'] ?? null) ? trim((string) $in['statement']) : null, 'valid_until' => $in['valid_until'] ?? null, 'seen_on' => $in['seen_on'] ?? null]);
+    }
+
+    public static function kindLabel(string $kind): string
+    {
+        return $kind === self::FILE ? 'ملف مرفق' : self::KINDS[$kind];
+    }
+
+    /** قضيةُ القرار تكتب بفعلها، وغيرُها بفعل الدليل */
+    private static function auditAs(string $module): string
+    {
+        return $module === 'decisions' ? DecisionCase::AUDIT_ACTION : self::AUDIT_ACTION;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private static function keep(User $user, string $module, array $row, ?string $company = null): EvidenceLink
+    {
         $digest = self::digest($row);
 
-        return DB::transaction(function () use ($user, $module, $row, $digest) {
+        return DB::transaction(function () use ($user, $module, $row, $digest, $company) {
+            $back = false;
             $one = EvidenceLink::createOrFirst(['module' => $module, 'record_id' => $row['record_id'], 'digest' => $digest], $row + ['added_by' => $user->id]);
             if ($one->withdrawn_at || ! $one->wasRecentlyCreated) {
-                $one->update(['withdrawn_at' => null, 'withdrawn_by' => null, 'valid_until' => $row['valid_until'], 'seen_on' => $row['seen_on'] ?? null]);
+                // ما سُحب ثم أُعيد إسنادُه إسنادٌ جديد: يومُه ومن أسنده الآن
+                $back = $one->withdrawn_at !== null;
+                $one->update(['withdrawn_at' => null, 'withdrawn_by' => null, 'valid_until' => $row['valid_until'], 'seen_on' => $row['seen_on'] ?? null] + ($back ? ['created_at' => now(), 'added_by' => $user->id] : []));
             }
-            if ($one->wasRecentlyCreated) hub_audit(DecisionCase::AUDIT_ACTION, $module, $row['record_id'], 'إسناد دليل: ' . self::ROLES[$row['role']] . '، ' . self::KINDS[$row['kind']]);
+            if ($one->wasRecentlyCreated || $back) self::log($module, $row['record_id'], 'إسناد دليل: ' . self::ROLES[$row['role']] . '، ' . self::kindLabel($row['kind']), $company);
 
             return $one;
         });
     }
 
-    public static function withdraw(User $user, string $module, string $recordId, string $id): void
+    public static function withdraw(User $user, string $module, string $recordId, string $id, ?string $company = null): void
     {
         $one = EvidenceLink::where('module', $module)->where('record_id', $recordId)->whereNull('withdrawn_at')->findOrFail($id);
         // ما لا يُرى لا يُسحب
-        abort_if(self::shown($user, $one) === null, 404);
+        $it = collect([$one]);
+        abort_if(self::shown($user, $one, self::sources($it), self::opened($it, $user)) === null, 404);
         $one->update(['withdrawn_at' => now(), 'withdrawn_by' => $user->id]);
-        hub_audit(DecisionCase::AUDIT_ACTION, $module, $recordId, 'سحب دليل: ' . self::ROLES[$one->role] . '، ' . self::KINDS[$one->kind]);
+        self::log($module, $recordId, 'سحب دليل: ' . self::ROLES[$one->role] . '، ' . self::kindLabel($one->kind), $company);
     }
 
     /**
@@ -82,14 +127,36 @@ final class Evidence
     {
         $all = EvidenceLink::where('module', $module)->where('record_id', $recordId)->whereNull('withdrawn_at')
             ->orderBy('created_at')->orderBy('id')->get();
-        $stale = $all->mapWithKeys(fn ($e) => [$e->id => self::stale($e)]);
-        $rows = $all->map(fn ($e) => ($s = self::shown($user, $e)) === null ? null : $s + [
+
+        return self::sift($user, $all, self::sources($all), self::opened($all, $user), $words);
+    }
+
+    /** أدلّةُ سجلّاتٍ كثيرة بقراءةٍ واحدة لكلِّ وحدة @param Collection<int, EvidenceLink> $links @return array<string, array{rows: Collection<int, array>, withheld: bool, strength: array<string, array>}> بمعرّف السجل */
+    public static function readMany($user, Collection $links, bool $words = true): array
+    {
+        [$src, $open] = [self::sources($links), self::opened($links, $user)];
+
+        return $links->groupBy('record_id')->map(fn ($g) => self::sift($user, $g, $src, $open, $words))->all();
+    }
+
+    /** @param Collection<int, EvidenceLink> $all @param array<string, Collection<string, object>> $src @param array<string, Collection<string, object>> $open */
+    private static function sift($user, Collection $all, array $src, array $open, bool $words): array
+    {
+        // ما سُحب لا يصل إلى هنا إلا من نسخةٍ ثُبِّت معها
+        $stale = $all->mapWithKeys(fn ($e) => [$e->id => $e->withdrawn_at ? 'سُحب بعد اعتماد النسخة' : self::stale($e, $src[$e->source_module][$e->source_id] ?? null)]);
+        $rows = $all->map(fn ($e) => ($s = self::shown($user, $e, $src, $open)) === null ? null : $s + [
             'id' => $e->id, 'option' => $e->option_id, 'role' => $e->role, 'kind' => $e->kind, 'url' => $e->url,
             'statement' => $words ? $e->statement : ($e->statement === null ? null : '•••'),
-            'seen_on' => $e->seen_on, 'added_at' => $e->created_at, 'stale' => $stale[$e->id]])->filter()->values();
+            'seen_on' => $e->seen_on, 'valid_until' => $e->valid_until, 'added_at' => $e->created_at, 'stale' => $stale[$e->id]])->filter()->values();
 
         return ['rows' => $rows, 'withheld' => $rows->count() < $all->count(),
             'strength' => $all->groupBy(fn ($e) => (string) $e->option_id)->map(fn ($g) => self::strength($g, $stale))->all()];
+    }
+
+    /** دليلٌ كُتب لشركةٍ على سجلٍّ مشترك (ورقةُ فرصة) يُقيَّد عندها، فلا يظهر في أثر السجل لمن لا يقرؤها */
+    private static function log(string $module, string $recordId, string $what, ?string $company): void
+    {
+        $company === null ? hub_audit(self::auditAs($module), $module, $recordId, $what) : hub_audit(self::auditAs($module), 'okrs', null, $what, ['company_id' => $company]);
     }
 
     /** بصمةُ الدليل: الدليلُ نفسُه على الخيار نفسِه صفٌّ واحد، كُتب أو نُسخ مع جولةٍ جديدة @param array<string, mixed> $row */
@@ -126,16 +193,39 @@ final class Evidence
         return ['level' => array_keys(self::LEVELS)[$for->isEmpty() ? 3 : min(2, $at)], 'because' => implode(' ', $because)];
     }
 
-    /** ما يُعرض من المصدر، أو null إن لم يكن لهذا القارئ أن يعرفه */
-    private static function shown($user, EvidenceLink $e): ?array
+    /** قوّةُ كلِّ سجلٍّ من أدلّته (قائمةُ فرصٍ أو بنودُ تحليل) @param Collection<int, EvidenceLink> $links @return array<string, array{level: string, because: string}> بمعرّف السجل */
+    public static function strengths(Collection $links): array
     {
+        $stale = self::staleMany($links);
+
+        return $links->groupBy('record_id')->map(fn ($g) => self::strength($g, $stale))->all();
+    }
+
+    /**
+     * اسمُ ملفٍّ مرفقٍ لمن تُجيزه له قواعدُ الوثائق وحقلُه، وإلا null (يُقال إن شيئاً حُجب ولا يُسمّى).
+     *
+     * @return array{label: ?string, link: ?string, figure: null}|null
+     */
+    public static function shownFile($user, string $id): ?array
+    {
+        $a = Attachment::withTrashed()->find($id);
+        if (! $a || ! DocumentPolicy::listable($user, $a)) return null;
+        if ($a->field && hub_field_mode($user, (string) $a->module, (string) $a->field) === 'hide') return null;
+        if (! hub_read((string) $a->module, $user)?->where('id', $a->record_id)->exists()) return null;
+
+        return ['label' => (string) $a->original_name, 'link' => $a->trashed() ? null : route('att.view', $a->id), 'figure' => null];
+    }
+
+    /** ما يُعرض من المصدر، أو null إن لم يكن لهذا القارئ أن يعرفه @param array<string, Collection<string, object>> $src @param array<string, Collection<string, object>> $open */
+    private static function shown($user, EvidenceLink $e, array $src, array $open): ?array
+    {
+        if ($e->kind === self::FILE) return self::shownFile($user, (string) $e->source_id);
         if ($e->kind !== 'record') return ['label' => null, 'link' => null, 'figure' => null];
         $def = hub_mod($e->source_module);
         // المحذوفُ يبقى دليلاً زال أصلُه: يُقال لمن كان له أن يقرأ الوحدة، بلا اسمه
-        $q = self::open($e->source_module, $user);
-        if (! $q) return null;
-        if (! $row = $q->where('id', $e->source_id)->first()) {
-            return self::gone($e) && hub_company_ids($user) === null && ! hub_scoped($user)
+        if (! self::open($e->source_module, $user)) return null;
+        if (! $row = $open[$e->source_module][$e->source_id] ?? null) {
+            return ! isset($src[$e->source_module][$e->source_id]) && hub_company_ids($user) === null && ! hub_scoped($user)
                 ? ['label' => $def['label'] . ': سجلٌّ لم يعد موجوداً', 'link' => null, 'figure' => null] : null;
         }
         $field = self::field($e->source_module, $e->source_field);
@@ -147,18 +237,61 @@ final class Evidence
                 'value' => hub_field_mode($user, $e->source_module, $field['key']) === 'hide' ? '•••' : (string) $e->source_value]];
     }
 
-    /** لماذا لم يعد هذا الدليلُ كما كان، أو null */
-    private static function stale(EvidenceLink $e): ?string
+    /**
+     * لماذا لم يعد كلُّ دليلٍ كما كان، أو null. بقراءةٍ واحدةٍ لكلِّ وحدةِ مصدرٍ مهما كثرت الأدلّة.
+     *
+     * @param  Collection<int, EvidenceLink>  $links
+     * @param  array<string, Collection<string, object>>|null  $src  ما قُرئ من `sources`
+     * @return Collection<string, ?string>
+     */
+    public static function staleMany(Collection $links, ?array $src = null): Collection
     {
-        if ($e->valid_until && $e->valid_until->lt(today())) return 'انتهت صلاحيته في ' . $e->valid_until->toDateString();
-        if ($e->kind !== 'record') return null;
-        if (self::gone($e)) return 'السجل لم يعد موجوداً';
-        $field = self::field($e->source_module, $e->source_field);
-        if ($field && self::plain($field, DB::table(hub_mod($e->source_module)['table'])->where('id', $e->source_id)->value($field['col'])) !== (string) $e->source_value) {
-            return 'تغيّر «' . $field['label'] . '» في السجل بعد إسناده';
+        $src ??= self::sources($links);
+
+        return $links->mapWithKeys(fn ($e) => [$e->id => self::stale($e, $src[$e->source_module][$e->source_id] ?? null)]);
+    }
+
+    /** صفوفُ المصادر ممّا لم يُحذف، بقراءةٍ واحدةٍ لكلِّ وحدة @param Collection<int, EvidenceLink> $links @return array<string, Collection<string, object>> */
+    public static function sources(Collection $links): array
+    {
+        $src = [];
+        foreach ($links->whereIn('kind', ['record', self::FILE])->groupBy('source_module') as $module => $g) {
+            $table = $module === 'attachments' ? 'attachments' : (hub_mod((string) $module)['table'] ?? null);
+            $src[$module] = $table === null ? collect() : DB::table($table)->whereIn('id', $g->pluck('source_id')->unique()->values())
+                ->when(hub_has_col($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->get()->keyBy('id');
         }
 
-        return null;
+        return $src;
+    }
+
+    /** ومنها ما يفتحه هذا القارئ وحده. والملفُّ له بابُه (`shownFile`) @param Collection<int, EvidenceLink> $links @return array<string, Collection<string, object>> */
+    private static function opened(Collection $links, $user): array
+    {
+        $open = [];
+        foreach ($links->where('kind', 'record')->groupBy('source_module') as $module => $g) {
+            $open[$module] = self::open((string) $module, $user)?->whereIn('id', $g->pluck('source_id')->unique()->values())->get()->keyBy('id') ?? collect();
+        }
+
+        return $open;
+    }
+
+    private static function stale(EvidenceLink $e, ?object $row): ?string
+    {
+        if ($e->valid_until && $e->valid_until->lt(today())) return 'انتهت صلاحيته في ' . $e->valid_until->toDateString();
+        if ($e->kind === self::FILE) {
+            return match (true) {
+                $row === null => 'حُذف الملف',
+                ($row->av_status ?? null) === 'infected' => 'الملف مصاب',
+                (string) $row->checksum !== (string) $e->source_value => 'تغيّر الملف بعد إسناده',
+                default => null,
+            };
+        }
+        if ($e->kind !== 'record') return null;
+        if ($row === null) return 'السجل لم يعد موجوداً';
+        $field = self::field($e->source_module, $e->source_field);
+
+        return $field && self::plain($field, $row->{$field['col']} ?? null) !== (string) $e->source_value
+            ? 'تغيّر «' . $field['label'] . '» في السجل بعد إسناده' : null;
     }
 
     /** أسطولُ النقاط الطرفية بابُه أضيقُ من مصفوفة الصلاحيات */
@@ -167,16 +300,8 @@ final class Evidence
         return $module === 'endpoints' && ! hub_fleet_ok($user) ? null : hub_read($module, $user);
     }
 
-    private static function gone(EvidenceLink $e): bool
-    {
-        $def = hub_mod($e->source_module);
-
-        return ! $def || ! DB::table($def['table'])->where('id', $e->source_id)
-            ->when(hub_has_col($def['table'], 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->exists();
-    }
-
     /** @return array<string, mixed> */
-    private static function source(User $user, string $module, Model $record, string $link, ?string $fieldKey): array
+    private static function source(User $user, string $module, Model $record, string $link, ?string $fieldKey, ?string $company): array
     {
         if (! preg_match('~(?:^|/)m/([a-z0-9_]+)/([0-9a-f-]{36})(?:$|[/?#])~i', trim($link), $m) || ! hub_mod($m[1])) {
             throw ValidationException::withMessages(['link' => 'ألصق رابط صفحة السجل كما يظهر في المتصفح.']);
@@ -187,9 +312,9 @@ final class Evidence
         if (! $row || ($from === $module && $id === (string) $record->getKey())) {
             throw ValidationException::withMessages(['link' => 'لا يوجد سجل يمكنك فتحه بهذا الرابط.']);
         }
-        [$mine, $theirs] = [self::companyOf($module, $record), self::companyOf($from, $row)];
+        [$mine, $theirs] = [$company ?? self::companyOf($module, $record), self::companyOf($from, $row)];
         if ($mine && $theirs && $mine !== $theirs) {
-            throw ValidationException::withMessages(['link' => 'هذا السجل لشركة أخرى، فلا يكون دليلاً على قرار هذه الشركة.']);
+            throw ValidationException::withMessages(['link' => 'هذا السجل لشركة أخرى، فلا يكون دليلاً لهذه الشركة.']);
         }
 
         $field = self::field($from, $fieldKey);

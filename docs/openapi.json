@@ -2,9 +2,9 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Lynomia Business Hub — REST API",
-        "version": "2.637.0",
+        "version": "2.641.0",
         "description": "واجهة `/api/v1`: كل وحدات النظام بنفس صلاحيات صاحب المفتاح ونطاقه.\nمفتاح Bearer من «حسابي ← مفاتيح API». حدّ المعدل ١٢٠/دقيقة لكل مفتاح و٣٠٠/دقيقة لكل عنوان.\nكل ردٍّ يحمل `X-Request-Id` و`X-API-Version`، وكل خطأٍ يحمل `code` آلياً و`request_id`.",
-        "x-hub-version": "2.637.0"
+        "x-hub-version": "2.641.0"
     },
     "servers": [
         {
@@ -41418,6 +41418,45 @@
                         "x-ref": "users",
                         "title": "المسؤول"
                     },
+                    "exposure": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "التعرّض المالي (للخطر)"
+                    },
+                    "exposureCur": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "د.ك",
+                            "دولار",
+                            "ريال",
+                            "درهم",
+                            "يورو"
+                        ],
+                        "title": "عملة التعرّض"
+                    },
+                    "exposureBasis": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مفروض بقرار",
+                            "منصوص في عقد",
+                            "تقدير محسوب",
+                            "افتراض"
+                        ],
+                        "title": "من أين جاء المبلغ"
+                    },
+                    "controls": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "الضوابط القائمة (للخطر)"
+                    },
+                    "reviewOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "موعد مراجعة الخطر"
+                    },
                     "found": {
                         "nullable": true,
                         "type": "string",
@@ -41583,6 +41622,45 @@
                         "format": "uuid",
                         "x-ref": "users",
                         "title": "المسؤول"
+                    },
+                    "exposure": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "التعرّض المالي (للخطر)"
+                    },
+                    "exposureCur": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "د.ك",
+                            "دولار",
+                            "ريال",
+                            "درهم",
+                            "يورو"
+                        ],
+                        "title": "عملة التعرّض"
+                    },
+                    "exposureBasis": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "مفروض بقرار",
+                            "منصوص في عقد",
+                            "تقدير محسوب",
+                            "افتراض"
+                        ],
+                        "title": "من أين جاء المبلغ"
+                    },
+                    "controls": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "الضوابط القائمة (للخطر)"
+                    },
+                    "reviewOn": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "date",
+                        "title": "موعد مراجعة الخطر"
                     },
                     "found": {
                         "nullable": true,
@@ -55364,6 +55442,8 @@
                             "كلمات المرور",
                             "بيانات العملاء",
                             "سلوك مهني",
+                            "إجراء عمل",
+                            "خطة استمرارية",
                             "أخرى"
                         ],
                         "title": "تصنيف السياسة"
@@ -55476,6 +55556,8 @@
                             "كلمات المرور",
                             "بيانات العملاء",
                             "سلوك مهني",
+                            "إجراء عمل",
+                            "خطة استمرارية",
                             "أخرى"
                         ],
                         "title": "تصنيف السياسة"
@@ -55580,6 +55662,16 @@
                         "format": "date",
                         "title": "تاريخ الاستحقاق"
                     },
+                    "everyMonths": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "يتكرّر كلَّ كم شهر"
+                    },
+                    "source": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "نصُّ البند في العقد"
+                    },
                     "amount": {
                         "nullable": true,
                         "type": "number",
@@ -55675,6 +55767,16 @@
                         "type": "string",
                         "format": "date",
                         "title": "تاريخ الاستحقاق"
+                    },
+                    "everyMonths": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "يتكرّر كلَّ كم شهر"
+                    },
+                    "source": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "نصُّ البند في العقد"
                     },
                     "amount": {
                         "nullable": true,
@@ -55799,6 +55901,11 @@
                         "format": "date",
                         "title": "الاستحقاق / التجديد القادم"
                     },
+                    "everyMonths": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "يتكرّر كلَّ كم شهر"
+                    },
                     "renewedAt": {
                         "nullable": true,
                         "type": "string",
@@ -55816,6 +55923,11 @@
                         "format": "uuid",
                         "x-ref": "users",
                         "title": "المسؤول عن الالتزام"
+                    },
+                    "source": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "المصدر الذي يلزمنا"
                     },
                     "req": {
                         "nullable": true,
@@ -55912,6 +56024,11 @@
                         "format": "date",
                         "title": "الاستحقاق / التجديد القادم"
                     },
+                    "everyMonths": {
+                        "nullable": true,
+                        "type": "number",
+                        "title": "يتكرّر كلَّ كم شهر"
+                    },
                     "renewedAt": {
                         "nullable": true,
                         "type": "string",
@@ -55929,6 +56046,11 @@
                         "format": "uuid",
                         "x-ref": "users",
                         "title": "المسؤول عن الالتزام"
+                    },
+                    "source": {
+                        "nullable": true,
+                        "type": "string",
+                        "title": "المصدر الذي يلزمنا"
                     },
                     "req": {
                         "nullable": true,

@@ -48,6 +48,7 @@ class FileController extends Controller
             ->where(fn ($w) => $w->where('path', $path)->orWhere('thumb_path', $path))
             ->where('av_status', 'infected')->exists(),
             423, 'حُجب هذا الملف — وُسم مصاباً بفحص الفيروسات');
+        \App\Support\Security\Scanning\FileScans::refuse($path);
 
         // **لا التفافَ على قاعدةِ الوثيقة عبر مسارِ الملف.** طبقةُ الوصولِ للوثيقة
         // (Permissions 360 · وثائق) تُفرَض على att.dl/att.view؛ وهذا مسارٌ بديلٌ يبثّ

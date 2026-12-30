@@ -46,11 +46,20 @@ class Policy extends Model
      */
     protected static function booted(): void
     {
+        static::deleting(fn (self $m) => \App\Support\Insights\Duties\Written::guardDelete($m));
         static::updated(function (self $m) {
             if (! $m->wasChanged('ver')) return;
             if (! (bool) ($m->{static::ACK_FLAG} ?? false)) return;
 
             hub_ack_reset(static::MODULE, $m->id, (string) ($m->ver ?: '1.0'));
         });
+    }
+
+    /** إجراءُ العمل وخطّةُ الاستمرارية يسريان باعتماد نسخةٍ من شخصٍ ثانٍ، من أيّ بابٍ كُتبا ولو حُفظا بلا أحداث */
+    public function save(array $options = []): bool
+    {
+        \App\Support\Insights\Duties\Written::guard($this);
+
+        return parent::save($options);
     }
 }

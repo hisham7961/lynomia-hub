@@ -2,6 +2,8 @@
 
 namespace App\Support\Platform;
 
+use App\Support\Metrics\Commerce\PerRequest;
+
 /**
  * خدمة الهندسة المعلوماتية — تقرأ سجلَّ `config/hub_ia.php` وتُجيب أسئلةَ التنقّل:
  * أيُّ مجالاتٍ يراها المستخدم، أين بيتُ وحدةٍ أو مركز، أينَ يقعُ مسارٌ، ما مسارُ
@@ -99,6 +101,9 @@ class InformationArchitecture
 
             // reportcenter.* → ReportCenterController: لا شاشةَ لمن لا يفتح تقريراً
             'report_center'      => fn ($u) => $u instanceof \App\Models\User && ! hub_is_client($u) && \App\Support\Reports\ReportCatalogue::any($u),
+            // strategy.* → StrategyController: `PlanAccess::denied`، ومن لا شركةَ مفعَّلةً له لا تُعرض عليه
+            'strategy'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\PlanAccess::denied($u) === null
+                && (hub_is_owner($u) || \App\Support\Insights\Strategy\PlanAccess::companyIds($u) !== []),
 
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
@@ -169,11 +174,10 @@ class InformationArchitecture
     /** هل يرى المستخدمُ مركزَ كتالوجٍ بمفتاحه — الحضورُ في hub_top_links($user) = ok */
     protected function catalogVisible($user, string $key): bool
     {
-        foreach (hub_top_links($user) as $l) {
-            if ($l['key'] === $key) return true;
-        }
+        // القائمةُ نفسُها لكلِّ وجهة: تُبنى مرّةً في الطلب، ولا تُحمل على دورٍ تغيّر
+        $links = PerRequest::once('links:' . ($user->id ?? '-') . ':' . md5((string) json_encode([$user->role ?? null, $user->companies ?? null])), fn () => array_column(hub_top_links($user), 'key', 'key'));
 
-        return false;
+        return isset($links[$key]);
     }
 
     /** خريطةُ مفاتيح الإدارة → ok للمستخدم (من hub_admin_links) */

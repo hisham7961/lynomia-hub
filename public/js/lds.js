@@ -8,7 +8,9 @@
   var NS = 'http://www.w3.org/2000/svg';
   function el(n, a, p) { var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
   function h(n, c, t) { var e = document.createElement(n); if (c) e.className = c; if (t != null) e.textContent = t; return e; }
-  var fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  // ثلاثُ خاناتٍ حين يحملها الرقم (الدينارُ ألفُ فلس: 12.345 لا 12.35)، والنسبةُ خانتان
+  var fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }), fmt2 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  function num(v, unit) { return (unit === '٪' || unit === '%' ? fmt2 : fmt).format(v); }
   function nice(m) { if (m <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
   function short(v) { var a = Math.abs(v); return a >= 1e6 ? fmt.format(+(v / 1e6).toFixed(1)) + 'M' : a >= 1e4 ? fmt.format(+(v / 1e3).toFixed(1)) + 'K' : fmt.format(v); }
 
@@ -61,7 +63,7 @@
       tip.textContent = ''; tip.appendChild(h('div', '', d.labels[i]));
       d.series.forEach(function (s, si) {
         var r = h('div'), dot = h('i'); dot.style.background = s.color || 'var(--c' + (si % 6 + 1) + ')';
-        r.appendChild(dot); r.appendChild(document.createTextNode(s.name)); r.appendChild(h('b', '', s.data[i] == null ? '—' : fmt.format(s.data[i]) + (d.unit ? ' ' + d.unit : ''))); tip.appendChild(r);
+        r.appendChild(dot); r.appendChild(document.createTextNode(s.name)); r.appendChild(h('b', '', s.data[i] == null ? '—' : num(s.data[i], d.unit) + (d.unit ? ' ' + d.unit : ''))); tip.appendChild(r);
       });
       var k = svg.clientWidth / W, w = tip.offsetWidth, px = x(i) * k; cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.style.opacity = 1;
       tip.style.transform = 'translate(' + Math.max(0, Math.min(svg.clientWidth - w, px + (px > svg.clientWidth / 2 ? -w - 12 : 12))) + 'px,6px)'; tip.classList.add('on');
@@ -69,7 +71,7 @@
     function hide() { tip.classList.remove('on'); cur.style.opacity = 0; }
     d.labels.forEach(function (l, i) {
       var c = el('rect', { 'class': 'hit', x: x(i) - cw / 2, y: pad.t, width: cw, height: ih, tabindex: i === n - 1 ? 0 : -1, role: 'img',
-        'aria-label': l + ': ' + d.series.map(function (s) { return s.name + ' ' + (s.data[i] == null ? 'بلا قياس' : fmt.format(s.data[i])) + (d.unit ? ' ' + d.unit : ''); }).join('، ') }, svg);
+        'aria-label': l + ': ' + d.series.map(function (s) { return s.name + ' ' + (s.data[i] == null ? 'بلا قياس' : num(s.data[i], d.unit)) + (d.unit ? ' ' + d.unit : ''); }).join('، ') }, svg);
       c.addEventListener('pointerenter', function () { show(i); }); c.addEventListener('focus', function () { show(i); }); c.addEventListener('blur', hide);
     });
     svg.addEventListener('pointerleave', hide);

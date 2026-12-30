@@ -76,6 +76,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // سياجُ حساب العميل على سطح الجوال (نظيرُ PortalGuard الويبيّ) — بعد
             // الجلسة (يحتاج الهويّةَ) وقبل المتحكّمات: قائمةٌ بيضاءُ فوق المصفوفة
             'mobile.portal'      => \App\Http\Middleware\MobilePortalGuard::class,
+            // فحصُ الملفات المرفوعة: آخرَ كلِّ مجموعةٍ مصادَقة، فلا يشغل غريبٌ الفاحصَ
+            'files.scan'         => \App\Http\Middleware\ScanUploads::class,
         ]);
         // الويبهوك الوارد سطحٌ آليّ لا نموذج له: يُصادَق بالرمز في الرابط + توقيع
         // HMAC، فلا CSRF عليه (المُرسِل خدمةٌ خارجية لا متصفّح يحمل الرمز).

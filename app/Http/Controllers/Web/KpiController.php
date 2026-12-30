@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\KpiDef;
+use App\Support\Insights\KpiMath;
 use Illuminate\Http\Request;
 
 /**
@@ -33,9 +34,11 @@ class KpiController extends Controller
         $mods = [];
         foreach (hub_modules() as $mk => $md) {
             if (! hub_can(auth()->user(), $mk, 'v')) continue;
-            $nums = collect($md['fields'])->whereIn('type', ['num', 'big'])
+            // حقلٌ محجوبٌ عن الدور لا يُعرض للبناء — ولا يُحسب ولا يُحفظ (`KpiMath::bars`)
+            $seen = fn ($f) => hub_field_mode(auth()->user(), $mk, (string) $f['key']) !== 'hide';
+            $nums = collect($md['fields'])->whereIn('type', ['num', 'big'])->filter($seen)
                 ->map(fn ($f) => ['key' => $f['key'], 'label' => $f['label']])->values()->all();
-            $status = collect($md['fields'])->firstWhere('key', $md['status'] ?? '');
+            $status = collect($md['fields'])->where('key', $md['status'] ?? '')->filter($seen)->first();
             $mods[$mk] = [
                 'label'  => $md['label'],
                 'nums'   => $nums,
@@ -73,6 +76,12 @@ class KpiController extends Controller
         // المالكُ والدورةُ والانحرافُ والاتّجاهُ والحالةُ الصحّية — قراءةٌ واحدة
         $rows = \App\Support\Insights\KpiCentre::rows(auth()->user());
 
+        // والنموذجُ بما في الصفّ: هدفٌ وملاحظةٌ لا يُقالان لهذا القارئ لا يُكتبان في خانتيه
+        if ($editing && ($x = collect($rows)->firstWhere('id', $editing->id))) {
+            $editing->target = $x['target'];
+            $editing->target_note = $x['target_note'];
+        }
+
         return view('kpis.index', [
             'kpis'    => hub_kpis(null, true),
             'rows'    => $rows,
@@ -83,7 +92,10 @@ class KpiController extends Controller
             'summary' => \App\Support\Insights\KpiCentre::summary($rows),
             'off'     => \App\Support\Insights\KpiCentre::offTarget($rows),
             // مؤشّراتٌ ذكيّة (المرحلة ٦): تفسيرٌ وإجراءاتٌ وهدفٌ مقترح لكلِّ مؤشّر، ومؤشّراتٌ ناقصة
-            'insights' => \App\Support\Ai\Kpi\KpiInsights::byKpi(),
+            // والتحليلُ يذكر أرقامَ المنشأة كلِّها — فلا يُعرض إلا لمن يراها كلَّها لذلك المؤشّر
+            'insights' => array_intersect_key(\App\Support\Ai\Kpi\KpiInsights::byKpi(),
+                array_flip(array_column(array_filter($rows, fn ($x) => $x['org']), 'id'))),
+            'org'      => \App\Support\Insights\KpiCentre::seesOrg(),
             'ideas'    => \App\Support\Ai\Kpi\KpiInsights::ideas(),
             'aiKpi'    => \App\Support\Ai\Kpi\KpiInsights::ready(),
             'catalog' => $this->catalog(),
@@ -118,11 +130,24 @@ class KpiController extends Controller
     {
         $this->gate();
         $k = KpiDef::findOrFail($id);
+        // النموذجُ لا يعرض له الحقلَ المحجوب، فحفظُه كان سيُسقطه من معادلةٍ يقرؤها غيرُه
+        abort_if(in_array(KpiMath::HIDDEN, KpiMath::bars((array) $k->formula, auth()->user()), true), 422,
+            'هذا المؤشر محسوب من حقل محجوب عن دورك، فلا يُعدَّل من حسابك');
         $d = $this->validated($r);
+        // هدفٌ لم يُعرض عليه لا يمحوه حفظُه فارغاً
+        if (blank($d['target'] ?? null) && $k->target !== null && \App\Support\Insights\KpiCentre::target($k) === null) {
+            $d['target'] = $k->target;
+            $d['target_note'] = $k->target_note;
+        }
+        $attrs = $this->attrs($d, $k);
+        // ومعادلةٌ تقيس بها نتيجةٌ رئيسيةٌ مدىً أوسعَ من نطاقه لا يبدّلها هو — واسمُها وهدفُها له
+        abort_if(! self::sameFormula($attrs['formula'], (array) $k->formula)
+            && \App\Support\Insights\KrSource::wider($k, auth()->user()), 422,
+            'تقيس نتيجةٌ رئيسية بهذا المؤشر أكثر مما في نطاقك، فلا تُبدَّل معادلته من حسابك');
 
         $before = ['name' => $k->name, 'target' => $k->target,
                    'formula' => hub_kpi_explain((array) $k->formula)];
-        $k->update($this->attrs($d, $k));
+        $k->update($attrs);
         $after = ['name' => $k->name, 'target' => $k->target,
                   'formula' => hub_kpi_explain((array) $k->formula)];
 
@@ -289,6 +314,25 @@ class KpiController extends Controller
         ]);
     }
 
+    /** أهي المعادلةُ نفسُها؟ — الخانةُ الفارغةُ والغائبةُ سواء، والمقياسُ الثاني لا يُنظَر حين لا يُجمَع به */
+    private static function sameFormula(array $x, array $y): bool
+    {
+        $flat = function (array $f): array {
+            $op = hub_str($f['combine'] ?? 'none', 'none');
+            $out = [$op];
+            foreach ($op === 'none' ? ['a'] : ['a', 'b'] as $side) {
+                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => ''] as $key => $empty) {
+                    $v = trim(hub_str($f[$side][$key] ?? ''));
+                    $out[] = $v === '' ? $empty : $v;
+                }
+            }
+
+            return $out;
+        };
+
+        return $flat($x) === $flat($y);
+    }
+
     /** الحقول المحفوظة من مدخلاتٍ محقّقة — واحدةٌ للإضافة والتعديل فلا يفترقان */
     protected function attrs(array $d, ?KpiDef $existing = null): array
     {
@@ -312,6 +356,8 @@ class KpiController extends Controller
             $formula['b'] = ['agg' => $d['b_agg'] ?: 'count', 'module' => $d['b_module'],
                              'col' => $d['b_col'] ?? null, 'st' => $d['b_st'] ?? ''];
         }
+
+        abort_unless(KpiMath::bars($formula, auth()->user()) === [], 422, 'الحقل المختار محجوب عن دورك — اختر حقلاً تراه');
 
         $out = ['name' => $d['name'], 'unit' => $d['unit'] ?? null,
                 'target' => hub_num($d['target'] ?? null), 'good' => $d['good'], 'formula' => $formula];

@@ -10,9 +10,11 @@
 
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
+use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
+use App\Http\Controllers\Api\MobileStrategyController as Strategy;
 use Illuminate\Support\Facades\Route;
 
     Route::get('ops/overview', [Ops::class, 'overview'])->name('mobile.ops.overview');
@@ -54,6 +56,15 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/customers/followup', [Commerce::class, 'customersFollowUp'])->name('mobile.ops.customers.followup');
     Route::post('ops/customers/followup/reject', [Commerce::class, 'customersFollowUpReject'])->name('mobile.ops.customers.followup_reject');
 
+    // الامتثالُ بدليله والاستمرارية: قراءةٌ وإرفاقُ دليلٍ ونتيجةُ تمرين
+    Route::get('ops/compliance', [Duties::class, 'compliance'])->name('mobile.ops.compliance');
+    Route::get('ops/compliance/{module}/{id}', [Duties::class, 'record'])->name('mobile.ops.compliance.record');
+    Route::post('ops/compliance/{module}/{id}/evidence', [Duties::class, 'evidence'])->name('mobile.ops.compliance.evidence');
+    Route::get('ops/continuity', [Duties::class, 'continuity'])->name('mobile.ops.continuity');
+    Route::get('ops/continuity/{id}', [Duties::class, 'planShow'])->name('mobile.ops.continuity.show');
+    Route::post('ops/continuity/{id}/exercises', [Duties::class, 'exercise'])->name('mobile.ops.continuity.exercise');
+    Route::post('ops/{what}/followup', [Duties::class, 'followUp'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup');
+    Route::post('ops/{what}/followup/reject', [Duties::class, 'followUpReject'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup_reject');
     // الموظفون الرقميون: قراءةٌ وإيقافٌ، وقبولُ الناتج أو إعادتُه
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
     Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');
@@ -62,6 +73,11 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/workforce/runs/{run}/accept', [Workforce::class, 'accept'])->name('mobile.ops.workforce.accept');
     Route::post('ops/workforce/runs/{run}/return', [Workforce::class, 'giveBack'])->name('mobile.ops.workforce.return');
     Route::get('ops/workforce/{deployment}', [Workforce::class, 'employee'])->name('mobile.ops.workforce.show');
+    // الخطةُ الاستراتيجية: أين نحن منها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
+    Route::get('ops/plans', [Strategy::class, 'plans'])->name('mobile.ops.plans.index');
+    Route::get('ops/plans/{id}', [Strategy::class, 'plan'])->name('mobile.ops.plans.show');
+    Route::get('ops/plans/{id}/reviews/{rid}', [Strategy::class, 'review'])->name('mobile.ops.plans.review');
+    Route::post('ops/plans/{id}/reviews', [Strategy::class, 'take'])->name('mobile.ops.plans.take');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 

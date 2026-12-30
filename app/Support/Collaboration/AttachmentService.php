@@ -115,6 +115,7 @@ class AttachmentService
             abort_if(\App\Support\Security\UploadPolicy::blocked($f), 422,
                 'هذا النوع من الملفات غير مسموح: ' . Str::limit((string) $f->getClientOriginalName(), 40));
 
+            $seen = \App\Support\Security\Scanning\FileScans::of($f);   // قبل النقل: يُعرف بمساره المؤقت
             $path = $f->store('hub/att', 'local');
 
             $made[] = Attachment::create([
@@ -133,7 +134,7 @@ class AttachmentService
                 'checksum'      => hash_file('sha256', $f->getRealPath()) ?: null,
                 'sort'          => ++$sort,
                 'uploaded_by'   => auth()->id(),
-            ]);
+            ] + ($seen === null ? [] : ['av_status' => $seen->state, 'av_engine' => $seen->engine, 'scanned_at' => now()]));
         }
 
         // وثيقةٌ لها مدّة تدخل رادار «ينتهي قريباً» فوراً لا بعد انقضاء المخبأ
@@ -171,6 +172,7 @@ class AttachmentService
         abort_if($a->av_status === 'infected', 423, 'حُجب هذا الملف — وُسم مصاباً بفحص الفيروسات');
 
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
+        if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
 
         $a->increment('downloads');
@@ -218,6 +220,7 @@ class AttachmentService
         abort_unless(in_array($a->mime, self::INLINE_MIMES, true), 415, 'هذا النوع يُنزَّل ولا يُعاين');
 
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
+        if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
 
         DB::table('download_log')->insert([

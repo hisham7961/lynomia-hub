@@ -41,12 +41,18 @@ class InnovationController extends Controller
                 return $i;
             })
             ->sortByDesc(fn ($i) => $i->ice ?? -1)->values();
+        // بأوراق الجدوى لمن فُعّلت لشركته، والناقصةُ آخراً بلا درجة
+        $canChances = \App\Support\Insights\Strategy\PlanAccess::companyIds(auth()->user()) !== [];
+        $chances = $canChances && request()->query('by') !== 'ice' ? \App\Support\Insights\Strategy\ChanceDesk::scores(auth()->user(), $ideas) : null;
+        if ($chances !== null) $ideas = $ideas->sortByDesc(fn ($i) => (float) ($chances[$i->id]['score'] ?? -1))->values();
 
         $byUsers = \Illuminate\Support\Facades\DB::table('users')
             ->whereIn('id', $ideas->pluck('by_id')->filter())->pluck('name', 'id');
 
         return view('innovation', [
             'ideas' => $ideas,
+            'chances' => $chances,
+            'canChances' => $canChances,
             'byUsers' => $byUsers,
             'contributors' => \App\Support\Insights\Innovation::contributors(),
             'pulse' => \App\Support\Insights\Innovation::pulse(),
@@ -92,6 +98,7 @@ class InnovationController extends Controller
         $project = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $cid) {
             $idea = hub_scope(Idea::query(), 'ideas')->whereKey($id)->lockForUpdate()->firstOrFail();
             abort_if($idea->project_id, 422, 'رُقّيت هذه الفكرة لمشروع من قبل');
+            abort_if(\App\Support\Insights\Strategy\ChanceDesk::isInitiative((string) $idea->id), 422, 'صارت هذه الفكرةُ مبادرةً في خطة، ومشروعُها يُنشأ منها');
 
             $project = Project::create([
                 'name' => \Illuminate\Support\Str::limit((string) $idea->title, 120, ''),
