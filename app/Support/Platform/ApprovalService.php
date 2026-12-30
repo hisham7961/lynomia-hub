@@ -53,7 +53,8 @@ class ApprovalService
      *
      * @param  Approval|string $approval  الطلبُ أو معرّفُه
      * @param  string          $decision  'approve' | 'reject'
-     * @param  array           $input     مدخلاتُ القرار (reject: `note`)
+     * @param  array           $input     مدخلاتُ القرار: `note` سببُ الرفض، و`seen` نسخةُ الطلب التي
+     *                                    عُرضت على الحاسم (اختيارية) — إن تغيّر بعدها رُدّ بتعارض
      */
     public static function decide($approval, string $decision, User $approver, array $input = []): ApprovalResult
     {
@@ -69,6 +70,9 @@ class ApprovalService
         // ومع تطابقِهما في الويبِ والجوال لا يظهر الفرق — ويظهر أوّلَ ما يُنادى
         // المحرّكُ من أمرٍ أو مهمّةٍ مجدولةٍ بهويّةٍ صريحة: تُفحَص رايةُ واحدٍ
         // ويُنسَب القرارُ لآخر (المراجعةُ الشاملة · الطبقة ٢).
+        if (! TwoPeople::isPerson($approver)) {
+            return ApprovalResult::fail(self::FORBIDDEN, 403, 'الحسمُ لإنسانٍ بحسابٍ نشط');
+        }
         if (! hub_approver($approver) && ! ($apMod !== '' && hub_can($approver, $apMod, 'approve'))) {
             return ApprovalResult::fail(self::FORBIDDEN, 403, 'الحسم للمعتمدين فقط');
         }
@@ -91,7 +95,7 @@ class ApprovalService
             if ($ap->mod && $ap->record_id && ($md = hub_mod((string) $ap->mod))) {
                 $inScope = hub_scope(
                     DB::table($md['table'])->where('id', $ap->record_id),
-                    (string) $ap->mod)->exists();
+                    (string) $ap->mod, $approver)->exists();
                 if (! $inScope) {
                     return ApprovalResult::fail(self::FORBIDDEN, 403, 'هذا الطلب على سجلٍ خارج نطاقك');
                 }
@@ -117,9 +121,12 @@ class ApprovalService
             if (! $ap->mod) {
                 $inScope = hub_scope(
                     DB::table('approvals')->whereNull('deleted_at')->where('id', $ap->id),
-                    'approvals')->exists();
+                    'approvals', $approver)->exists();
                 if (! $inScope) {
                     return ApprovalResult::fail(self::FORBIDDEN, 403, 'هذا الطلب خارج نطاقك');
+                }
+                if (TwoPeople::blocks($approver, $ap)) {
+                    return ApprovalResult::fail(self::FORBIDDEN, 403, TwoPeople::WHY);
                 }
                 if (! hub_approval_waits_on($approver, $ap)) {
                     return ApprovalResult::fail(self::FORBIDDEN, 403,
@@ -132,10 +139,25 @@ class ApprovalService
                 return ApprovalResult::fail(self::ALREADY_DECIDED, 422, 'حُسم هذا الطلب من قبل');
             }
 
+            // (٤) من طلب لا يحسم — اعتماداً ولا رفضاً؛ والمالكُ يحسم ويُسجَّل استثناءً
+            if (TwoPeople::blocks($approver, $ap)) {
+                return ApprovalResult::fail(self::FORBIDDEN, 403, TwoPeople::WHY);
+            }
+
+            // (٥) يُحسم ما رآه الحاسم: طلبٌ عُدّل (مبلغُه أو حمولتُه) بعد فتحه لا يُعتمد بنسخته القديمة
+            $seen = $input['seen'] ?? null;
+            if (is_numeric($seen) && (int) $seen !== (int) ($ap->version ?? 0)) {
+                return ApprovalResult::fail(self::VERSION_CONFLICT, 409,
+                    'تغيّر هذا الطلب بعد أن فتحته — راجعه بصورته الحالية ثم احسمه. لم يُحسم شيء.');
+            }
+
             // ── الرفض ──
             if ($decision === 'reject') {
                 $note = trim(hub_str($input['note'] ?? ''));
-                $ap->forceFill(['status' => 'مرفوض', 'decided_by' => $approver->id, 'decided_at' => now()])->save();
+                $ap->forceFill(['status' => 'مرفوض', 'decided_by' => $approver->id, 'decided_at' => now()]
+                    + ($note !== '' && hub_has_col('approvals', 'decision_note')
+                        ? ['decision_note' => mb_substr($note, 0, 2000)] : []))->save();
+                TwoPeople::recordOwner($approver, 'approvals', $ap, 'مرفوض');
                 self::tellRequester($ap, $approver,
                     'رُفض طلبك: ' . $ap->title . ($note !== '' ? " — السبب: {$note}" : ''));
 
@@ -152,6 +174,7 @@ class ApprovalService
             if (! $ap->mod) {
                 $ap->forceFill(['status' => 'معتمد', 'decided_by' => $approver->id,
                                 'decided_at' => now()])->save();
+                TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
                 self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
 
                 return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب وأُبلغ الطالب');
@@ -186,6 +209,7 @@ class ApprovalService
             }
 
             $ap->forceFill(['status' => 'معتمد', 'decided_by' => $approver->id, 'decided_at' => now()])->save();
+            TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
             self::tellRequester($ap, $approver, $did
                 ? 'اعتُمد ونُفّذ طلبك: ' . $ap->title
                 : 'اعتُمد طلبك ولم يتغيّر شيء — السجل يطابق المطلوب أصلاً: ' . $ap->title);
@@ -234,7 +258,8 @@ class ApprovalService
             'reason'       => $r->input('_reason'),
             'due'          => now()->addDays(3)->toDateString(),
             'project_id'   => $m->project_id ?? null,
-            'approver_id'  => $approvers[0] ?? null,
+            // لا يُسنَد الطلبُ إلى صاحبه ما دام سواه معتمِد — لن يستطيع حسمَه
+            'approver_id'  => collect($approvers)->first(fn ($id) => $id !== auth()->id()) ?? $approvers[0] ?? null,
             'mod'          => $module,
             'record_id'    => $m->id,
             'op'           => $op,

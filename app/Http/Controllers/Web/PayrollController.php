@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Support\Finance\JournalPosting;
+use App\Support\Platform\TwoPeople;
 use Illuminate\Http\Request;
 
 /**
@@ -76,6 +77,7 @@ class PayrollController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($lines, $dirty, $run) {
             foreach ($lines as $l) $l->update($dirty[$l->id]);
             $run->total = array_sum(array_column($dirty, 'net'));
+            TwoPeople::stamp($run, 'prepared_by', auth()->user(), add: true);   // من أعدّ الأرقام لا يعتمدها
             $run->save();
         });
         hub_audit('تعديل مسيّر', 'payroll', $run->id,
@@ -131,6 +133,7 @@ class PayrollController extends Controller
         }
 
         $run->total = $total;
+        TwoPeople::stamp($run, 'prepared_by', auth()->user(), add: true);
         $run->save();
         hub_audit('توليد مسيّر', 'payroll', $run->id, $run->name . ' — ' . $emps->count() . ' موظفاً');
 
@@ -153,6 +156,7 @@ class PayrollController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use (&$run) {
             $run = PayrollRun::whereKey($run->getKey())->lockForUpdate()->firstOrFail();
             abort_unless($run->status === 'مسودة' || blank($run->status), 422, 'المسيّر ' . $run->status . ' أصلاً');
+            abort_if(TwoPeople::blocks(auth()->user(), $run), 403, TwoPeople::WHY);
             abort_if((float) $run->total <= 0 || ! PayrollLine::where('run_id', $run->id)->exists(), 422,
                 'ولّد سطور المسيّر أولاً — لا يُعتمد مسيّر فارغ');
 

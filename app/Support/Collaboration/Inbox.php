@@ -110,11 +110,11 @@ class Inbox
     {
         if (! Schema::hasTable('approvals') || ! hub_can($u, 'approvals', 'v')) return [];
 
-        return hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals', $u)
+        return \App\Support\Platform\TwoPeople::exclude(hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals', $u), $u)
             ->where(fn ($w) => $w->where('approver_id', $u->id)->orWhere('chain', 'LIKE', '%"' . $u->id . '"%'))
             ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
             ->orderByRaw('due IS NULL, due')->limit(40)
-            ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id'])
+            ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'mod', 'record_id', 'version'])
             ->map(fn ($a) => [
                 'kind' => 'approval', 'icon' => '🔏', 'label' => 'موافقة',
                 'title' => $a->title, 'due' => $a->due,
@@ -123,7 +123,8 @@ class Inbox
                 'url' => route('m.show', ['approvals', $a->id]),
                 // الحسم بضغطة: مَن ينتظر منه قرارٌ لا يُفترض أن يتنقّل بين ثلاث شاشات
                 'act' => hub_flag($u, 'approve') || hub_is_owner($u)
-                    ? ['ok' => route('approvals.approve', $a->id), 'no' => route('approvals.reject', $a->id)]
+                    ? ['ok' => route('approvals.approve', $a->id), 'no' => route('approvals.reject', $a->id),
+                       'seen' => $a->version]
                     : null,
             ])->all();
     }

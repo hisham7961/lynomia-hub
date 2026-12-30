@@ -5,6 +5,7 @@ namespace App\Support\Ai\Proposals;
 use App\Models\AiProposal;
 use App\Models\User;
 use App\Support\Ai\Assist\DraftAssistant;
+use App\Support\Platform\TwoPeople;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -183,7 +184,8 @@ final class ProposalService
      */
     public static function canAct(User $u, AiProposal $p): bool
     {
-        if (hub_is_client($u) || ! hub_can($u, $p->module, 'e')) return false;
+        // القرارُ لإنسانٍ بحسابٍ نشط — لا باسم هويّةِ خدمةِ الذكاء نفسِها (لا تُحفظ في القاعدة)
+        if (! TwoPeople::isPerson($u) || hub_is_client($u) || ! hub_can($u, $p->module, 'e')) return false;
         if (hub_field_mode($u, $p->module, (string) $p->field) !== '') return false;
 
         return self::scoped($u, $p->module)->where('id', $p->record_id)->exists();
@@ -205,6 +207,10 @@ final class ProposalService
                 return ['ok' => false, 'why' => 'انتهت صلاحيّةُ الاقتراح', 'status' => 'expired'];
             }
             if (! self::canAct($u, $p)) return ['ok' => false, 'why' => 'لا تملك تعديلَ هذا الحقل في هذا السجلّ'];
+            // ما يُعدَّل بطلب موافقةٍ من نموذجه لا يُعدَّل مباشرةً من زرّ الاقتراح
+            if (hub_needs_approval($u, $p->module, 'e')) {
+                return ['ok' => false, 'why' => 'تعديلُ هذه الوحدة يمرّ بالموافقات — عدّل السجلَّ من شاشته ليُرفع طلب'];
+            }
 
             $def = self::fieldDef($p->kind);
             if ($def === null) return ['ok' => false, 'why' => 'الحقلُ لم يعد موجوداً'];
@@ -242,15 +248,19 @@ final class ProposalService
     /** @return array{ok:bool, why?:string} */
     public static function reject(User $u, AiProposal $p, ?string $reason = null): array
     {
-        if ($p->status !== 'open') return ['ok' => false, 'why' => 'الاقتراحُ لم يعد مفتوحاً'];
-        if (! self::canAct($u, $p)) return ['ok' => false, 'why' => 'لا تملك تعديلَ هذا الحقل في هذا السجلّ'];
+        // قفلُ الصفّ كما في apply: رفضٌ متأخّرٌ لا يمحو أنّ الاقتراح طُبِّق
+        return DB::transaction(function () use ($u, $p, $reason) {
+            $p = self::models(AiProposal::query()->whereKey($p->id)->lockForUpdate()->get())->first();
+            if ($p === null || $p->status !== 'open') return ['ok' => false, 'why' => 'الاقتراحُ لم يعد مفتوحاً'];
+            if (! self::canAct($u, $p)) return ['ok' => false, 'why' => 'لا تملك تعديلَ هذا الحقل في هذا السجلّ'];
 
-        $p->forceFill(['status' => 'rejected', 'decided_by' => (string) $u->id, 'decided_at' => now(),
-            'reject_reason' => $reason === null ? null : Str::limit(trim($reason), 290, '…')])->save();
-        hub_audit(self::AUDIT_REJECT, $p->module, (string) $p->record_id, self::label($p->kind),
-            ['reason' => $p->reject_reason, 'after' => ['field' => $p->field, 'proposal' => (string) $p->id, 'via' => 'ai']]);
+            $p->forceFill(['status' => 'rejected', 'decided_by' => (string) $u->id, 'decided_at' => now(),
+                'reject_reason' => $reason === null ? null : Str::limit(trim($reason), 290, '…')])->save();
+            hub_audit(self::AUDIT_REJECT, $p->module, (string) $p->record_id, self::label($p->kind),
+                ['reason' => $p->reject_reason, 'after' => ['field' => $p->field, 'proposal' => (string) $p->id, 'via' => 'ai']]);
 
-        return ['ok' => true];
+            return ['ok' => true];
+        });
     }
 
     /** ما انتهى عمرُه يُغلق — خطوةٌ في الدورة اليوميّة */

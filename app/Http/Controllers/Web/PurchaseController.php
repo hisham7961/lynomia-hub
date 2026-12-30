@@ -7,6 +7,7 @@ use App\Models\FinDocument;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Support\Assets\PurchaseFlow;
+use App\Support\Platform\TwoPeople;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -70,7 +71,7 @@ class PurchaseController extends Controller
         PurchaseFlow::guardTransition($p, $do);
 
         return match ($do) {
-            'submit'  => $this->setStatus($p, 'بانتظار الاعتماد', '📨 أُرسل الطلب للاعتماد'),
+            'submit'  => $this->submit($p),
             'approve' => $this->approve($p),
             'send'    => $this->setStatus($p, 'أُرسل للمورد', '📤 حُدّد كمُرسل للمورد — اطبع أمر الشراء وأرسله'),
             'receive' => $this->receive($p),
@@ -97,7 +98,22 @@ class PurchaseController extends Controller
         abort_unless(hub_can(auth()->user(), 'purchases', 'approve') || hub_approver(), 403,
             'اعتماد المشتريات للمالكين وحاملي صلاحية اعتماد المشتريات');
 
-        return $this->setStatus($p, 'معتمد', '✅ اعتُمد أمر الشراء');
+        // قفلٌ وإعادةُ فحص: اعتمادان متزامنان، أو اعتمادٌ وإلغاء، لا يكتبان معاً — ومن طلب لا يعتمد
+        return DB::transaction(function () use ($p) {
+            $p = Purchase::whereKey($p->getKey())->lockForUpdate()->firstOrFail();
+            PurchaseFlow::guardTransition($p, 'approve');
+            abort_if(TwoPeople::blocks(auth()->user(), $p), 403, TwoPeople::WHY);
+
+            return $this->setStatus($p, 'معتمد', '✅ اعتُمد أمر الشراء');
+        });
+    }
+
+    /** الإرسالُ للاعتماد يُثبت من أرسله: هو من طلب، فلا يعتمده بعد ذلك */
+    protected function submit(Purchase $p)
+    {
+        TwoPeople::stamp($p, 'submitted_by', auth()->user());
+
+        return $this->setStatus($p, 'بانتظار الاعتماد', '📨 أُرسل الطلب للاعتماد');
     }
 
     /**

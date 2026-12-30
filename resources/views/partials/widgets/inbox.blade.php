@@ -16,8 +16,8 @@
             @endif
             @if ($it['act'])
                 <div class="turn-act">
-                    <form method="POST" action="{{ $it['act']['ok'] }}" data-confirm="اعتماد «{{ $it['title'] }}» وتنفيذه؟">@csrf<button class="btn ok xs">اعتماد</button></form>
-                    <form method="POST" action="{{ $it['act']['no'] }}" data-confirm="رفض «{{ $it['title'] }}»؟">@csrf<button class="btn ghost xs">رفض</button></form>
+                    <form method="POST" action="{{ $it['act']['ok'] }}" data-confirm="اعتماد «{{ $it['title'] }}» وتنفيذه؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><button class="btn ok xs">اعتماد</button></form>
+                    <form method="POST" action="{{ $it['act']['no'] }}" data-confirm="رفض «{{ $it['title'] }}»؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><button class="btn ghost xs">رفض</button></form>
                 </div>
             @endif
         </div>

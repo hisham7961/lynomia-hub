@@ -32,6 +32,11 @@ class Purchase extends Model
         'archived' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        \App\Support\Platform\TwoPeople::watch(static::class, self::MODULE);
+    }
+
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class, 'supplier_id');

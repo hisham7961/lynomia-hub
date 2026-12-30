@@ -64,8 +64,8 @@
                 @if ($it['act'])
                     {{-- الحسم من هنا: القرار الذي ينتظرك لا يستحق ثلاث شاشات --}}
                     <footer>
-                        <form method="POST" action="{{ $it['act']['ok'] }}" data-confirm="اعتماد «{{ $it['title'] }}» وتنفيذه؟">@csrf<button class="btn ok sm">✔ اعتماد</button></form>
-                        <form method="POST" action="{{ $it['act']['no'] }}" data-confirm="رفض «{{ $it['title'] }}»؟">@csrf<button class="btn ghost sm">✕ رفض</button></form>
+                        <form method="POST" action="{{ $it['act']['ok'] }}" data-confirm="اعتماد «{{ $it['title'] }}» وتنفيذه؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><button class="btn ok sm">✔ اعتماد</button></form>
+                        <form method="POST" action="{{ $it['act']['no'] }}" data-confirm="رفض «{{ $it['title'] }}»؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><button class="btn ghost sm">✕ رفض</button></form>
                     </footer>
                 @endif
             </article>
