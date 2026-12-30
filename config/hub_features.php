@@ -295,7 +295,7 @@ return [
         'sources.odoo_mirror' => ['domain' => 'platform', 'category' => 'integration',
             'title_ar' => 'مبيعات أودو المستوردة', 'title_en' => 'Imported Odoo Sales', 'status' => 'ENABLED', 'per_company' => true,
             'desc_ar' => 'استيرادٌ للقراءة فقط من حسابات أودو، وأرقامُ المبيعات المبنيّة عليه. يُفعَّل لكلِّ شركةٍ على حدة، وهو مغلقٌ حتى يفتحه المالك.',
-            'limitations' => 'لا يكتب في أودو، ولا يُجمع مع مستندات Hub الماليّة.', 'web_routes' => ['sources.quality'], 'docs' => 'docs/integration/premier/CONTRACT.md'],
+            'limitations' => 'لا يكتب في أودو، ولا يُجمع مع مستندات Hub الماليّة.', 'web_routes' => ['sources.quality', 'sources.months'], 'docs' => 'docs/integration/premier/CONTRACT.md'],
         'sources.odoo_books' => ['domain' => 'platform', 'category' => 'integration',
             'title_ar' => 'دفاتر أودو المستوردة', 'title_en' => 'Imported Odoo Books', 'status' => 'ENABLED', 'per_company' => true, 'depends' => ['sources.odoo_mirror'],
             'desc_ar' => 'استيرادٌ للقراءة فقط لسطور الدفتر والتسويات والدفعات، والقوائمُ والذممُ المبنيّةُ عليها. يراها من يرى القيودَ ودليلَ الحسابات. يحتاج «مبيعات أودو المستوردة» مفعَّلةً للشركة نفسِها.',

@@ -29,6 +29,7 @@ class NotificationLink
         'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
+        'sources.quality' => ['sources', ['company']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
@@ -105,7 +106,9 @@ class NotificationLink
             parse_str((string) parse_url($link, PHP_URL_QUERY), $q);
             $only = is_string($q['company'] ?? null) ? [$q['company']] : null;
 
-            return ($q['area'] ?? '') === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) === [] : \App\Support\Sources\MirrorScope::hubCompanies($u, $only) === [];
+            $area = is_string($q['area'] ?? null) && isset(\App\Support\Sources\MirrorScope::AREAS[$q['area']]) ? $q['area'] : null;
+
+            return ($area === null ? \App\Support\Sources\MirrorScope::hubCompanies($u, $only) : \App\Support\Sources\MirrorScope::areaCompanies($area, $u, $only)) === [];
         }
         $s = self::screenOf($link);
         // تقريرٌ أُرسل يومَ كان يفتحه، وما قيل لصاحب الجدولة عنه: يُسأل الكتالوجُ عنهما الآن، مرّةً لكلِّ إشعارات الصفحة

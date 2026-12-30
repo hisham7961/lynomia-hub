@@ -11,6 +11,7 @@
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
+use App\Http\Controllers\Api\MobileFinanceController as Finance;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileOutlookController as Outlook;
@@ -43,6 +44,9 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/aging', [Books::class, 'aging'])->name('mobile.ops.books.aging');
     Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
     Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
+    // جودةُ المصادر والمطابقةُ مع أودو
+    Route::get('ops/sources', [Finance::class, 'sources'])->name('mobile.ops.sources');
+    Route::get('ops/sources/months', [Finance::class, 'sourceMonths'])->name('mobile.ops.sources.months');
     // مركزُ التقارير: الكتالوجُ والمحفوظُ والتقريرُ ببيانات رسمه
     Route::get('ops/reports', [Reports::class, 'catalogue'])->name('mobile.ops.reports');
     Route::get('ops/reports/saved', [Reports::class, 'saved'])->name('mobile.ops.reports.saved');

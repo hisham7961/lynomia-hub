@@ -19,13 +19,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * **هل يساوي المستوردُ ما يقوله أودو؟** لكلِّ شهرٍ مغلقٍ عددُ السجلات ومجموعُها من الجانبين، يجمعها أودو نفسُه.
+ * وما لا تاريخَ له في أودو (المتبقّي لنا وعلينا، والمخزون) يُقابَل كما هو الآن (`StandingCheck`).
  *
  * وإن اختلفا قورنت المعرّفاتُ سجلّاً سجلّاً، ففُصل ما تبدّل في أودو بعد آخر استيراد (وتلحقه التشغيلةُ القادمة)
- * عن الفرق الحقيقيّ. والحقيقيُّ وحدَه يُنبّه: تنبيهٌ واحدٌ للشركة في المبيعات وآخرُ في الدفتر.
+ * عن الفرق الحقيقيّ. والحقيقيُّ وحدَه يُنبّه: تنبيهٌ واحدٌ للشركة في كلِّ مجال (`PARTS`).
  * ولا يقول أيُّ الجانبين الصحيح، ولا يغيّر شيئاً في أودو ولا في المستورد.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Reconciliation/{FinancialReconciler,FinancialMeasure}.php
- *        و Sync/CompletenessVerifier.php (ثلاثةُ مقاييسَ من ثمانية، وتشخيصُ الفرق بالمعرّفات جديد)
+ *        و Sync/CompletenessVerifier.php (سبعةُ مقاييسَ من ثمانية: قيمةُ المخزون لا يحملها المستورد. وتشخيصُ الفرق بالمعرّفات جديد)
  */
 final class SourceCheck
 {
@@ -37,10 +38,33 @@ final class SourceCheck
     public const MEASURES = [
         'orders' => ['label' => 'أوامر البيع المؤكّدة', 'day' => 'order_day', 'sums' => ['amount_untaxed' => 'amount_untaxed'],
             'by' => ['currency_id' => 'currency_code'], 'states' => ['state', ['sale', 'done']]],
-        'invoices' => ['label' => 'الفواتير والمرتجعات المرحّلة', 'day' => 'invoice_day', 'sums' => ['amount_untaxed' => 'amount_untaxed'],
+        'invoices' => ['label' => 'الفواتير والمرتجعات المرحّلة', 'day' => 'invoice_day', 'sums' => ['amount_untaxed' => 'amount_untaxed', 'amount_tax' => 'amount_tax'],
             'by' => ['currency_id' => 'currency_code', 'move_type' => 'move_type'], 'states' => ['state', ['posted']]],
         'ledger' => ['label' => 'سطور الدفتر المرحّلة', 'day' => 'entry_day', 'sums' => ['debit' => 'debit', 'credit' => 'credit'],
             'by' => ['company_id' => 'currency_code'], 'states' => ['parent_state', ['posted']]],
+        // أسماءُ حال الدفعة تبدّلت بين الإصدارات: `posted` حتى ١٧، ثم `in_process` و`paid`
+        'payments' => ['label' => 'الدفعات', 'day' => 'paid_day', 'sums' => ['amount' => 'amount'],
+            'by' => ['currency_id' => 'currency_code', 'payment_type' => 'direction'], 'states' => ['state', ['posted', 'in_process', 'paid']]],
+        'purchases' => ['label' => 'أوامر الشراء المؤكّدة', 'day' => 'order_day', 'sums' => ['amount_untaxed' => 'amount_untaxed'],
+            'by' => ['currency_id' => 'currency_code'], 'states' => ['state', ['purchase', 'done']]],
+    ];
+
+    /** أوّلُ يومِ ما يُقابَل كما هو الآن: من أوّل قيدٍ إلى يوم المقارنة (`to_day`) */
+    private const EVER = '1970-01-01';
+
+    /** ما يُقابَل كما هو الآن، ومجالُه، وما يلزم اكتمالُ استيراده قبله */
+    public const AS_NOW = [
+        'receivable' => ['label' => 'المتبقّي لنا على العملاء', 'area' => 'books', 'needs' => ['ledger', 'accounts', 'reconciles']],
+        'payable' => ['label' => 'المتبقّي علينا للمورّدين', 'area' => 'books', 'needs' => ['ledger', 'accounts', 'reconciles']],
+        'stock' => ['label' => 'كميّات المخزون', 'area' => 'stock', 'needs' => ['stock']],
+    ];
+
+    /** تنبيهٌ لكلِّ مجالٍ يقرؤه أهلُه: قارئُ المبيعات قد لا يرى الدفتر. والمجالُ null بابُه بابُ المبيعات */
+    public const PARTS = [
+        'sales' => ['area' => null, 'module' => 'fin', 'of' => 'مبيعاتُ', 'measures' => ['orders', 'invoices']],
+        'books' => ['area' => 'books', 'module' => 'entries', 'of' => 'دفاترُ', 'measures' => ['ledger', 'payments', 'receivable', 'payable']],
+        'stock' => ['area' => 'stock', 'module' => 'stock', 'of' => 'كميّاتُ مخزون', 'measures' => ['stock']],
+        'purchases' => ['area' => 'purchases', 'module' => 'purchases', 'of' => 'مشترياتُ', 'measures' => ['purchases']],
     ];
 
     /** فرقٌ دونه أثرُ الأعداد العائمة في ردّ أودو لا فرق */
@@ -70,13 +94,13 @@ final class SourceCheck
             try {
                 $status = $me->check($company, $measure, $month);
             } catch (OdooFailure $e) {
-                $r['error'] ??= $company->name . ' — ' . self::MEASURES[$measure]['label'] . ': ' . $e->getMessage();
+                $r['error'] ??= $company->name . ' — ' . self::label($measure) . ': ' . $e->getMessage();
                 if ($e->stopsTheConnection()) break;
                 $me->refused($company, $measure, $month, $e->getMessage());
                 $r['left']--;
                 continue;
             }
-            if ($status === null) break;
+            if ($status === null) continue;   // ضاق وقتُه: ما بقي من الوقت لغيره
             $r['checked']++;
             $r['left']--;
             if (isset($r[$status])) $r[$status]++;
@@ -91,7 +115,16 @@ final class SourceCheck
     private function due(bool $all): array
     {
         $end = CarbonImmutable::now((string) config('app.timezone'))->startOfMonth()->subMonth();
+        $ever = CarbonImmutable::parse(self::EVER, $end->timezone);
+        $rested = fn (?string $at) => ! $all && $at !== null && CarbonImmutable::parse($at)->gt(now()->subHours(self::AGAIN_HOURS));
         $out = [];
+        foreach (array_keys(self::AS_NOW) as $measure) {
+            foreach (self::companies($this->conn->id, $measure) as $company) {
+                if ($this->through($company, $measure) === null) continue;
+                $at = OdooCheck::query()->where('odoo_company_id', $company->id)->where('measure', $measure)->where('from_day', self::EVER)->value('checked_at');
+                if (! $rested($at === null ? null : (string) $at)) $out[] = [$company, $measure, $ever, (string) $at];
+            }
+        }
         foreach (array_keys(self::MEASURES) as $measure) {
             foreach (self::companies($this->conn->id, $measure) as $company) {
                 if ($this->cursor($company, $measure)?->first_completed_at === null) continue;   // لم يكتمل أوّلُ استيراد: الفرقُ معلومٌ سلفاً
@@ -106,7 +139,7 @@ final class SourceCheck
                 foreach ($rows as $day => $row) if ($row->status === 'differs') $months[$day] ??= CarbonImmutable::parse($day, $end->timezone);
                 foreach ($months as $day => $m) {
                     $at = $rows[$day]->checked_at ?? null;
-                    if (! $all && $at !== null && CarbonImmutable::parse((string) $at)->gt(now()->subHours(self::AGAIN_HOURS))) continue;
+                    if ($rested($at === null ? null : (string) $at)) continue;
                     $out[] = [$company, $measure, $m, (string) $at];
                 }
             }
@@ -119,7 +152,7 @@ final class SourceCheck
     /** شركاتُ الحساب التي يُستورد لها هذا المقياسُ وتُقرأ أرقامُه @return Collection<int, OdooCompany> */
     public static function companies(string $connectionId, string $measure): Collection
     {
-        $area = ReadModels::spec($measure)['area'] ?? null;
+        $area = self::AS_NOW[$measure]['area'] ?? ReadModels::spec($measure)['area'] ?? null;
 
         return $area !== null ? MirrorSync::companiesOf($connectionId, $area) : OdooCompany::query()->where('connection_id', $connectionId)->whereNull('removed_at')
             ->whereIn('company_id', CompanyFeatures::onlyEnabled(MirrorScope::FEATURE))->orderBy('odoo_id')->get();
@@ -132,9 +165,38 @@ final class SourceCheck
         return OdooSyncCursor::query()->where('connection_id', $c->connection_id)->where('entity', $key . $part)->oldest('id')->first();
     }
 
+    /** إلى متى اكتمل ما يقوم عليه هذا المقياس؟ أقدمُ مؤشّراته، وnull إن لم يكتمل أحدُها أوّلَ مرّة */
+    private function through(OdooCompany $c, string $measure): ?string
+    {
+        $ends = [];
+        foreach (self::AS_NOW[$measure]['needs'] as $entity) {
+            $cur = $this->cursor($c, $entity);
+            if ($cur?->first_completed_at === null || $cur->complete_through_utc === null) return null;
+            $ends[] = (string) $cur->complete_through_utc;
+        }
+
+        return min($ends);
+    }
+
+    /** ما يُقابَل كما هو الآن: صفٌّ واحدٌ للمقياس يُكتب فوقه. ولا يأخذ من الوقت الباقي أكثرَ من نصفه */
+    private function checkNow(OdooCompany $c, string $measure, CarbonImmutable $ever): ?string
+    {
+        $through = (string) $this->through($c, $measure);
+        $this->reader->forCompanies([(int) $c->odoo_id]);
+        $unswept = array_values(array_filter(self::AS_NOW[$measure]['needs'], fn (string $e) => (int) ($this->cursor($c, $e, '#ids')->failures ?? 0) > 0));
+        $now = microtime(true);
+        $row = (new StandingCheck($this->reader, $c, $through, $unswept, $now + max(0, $this->deadline - $now) / 2))->of($measure);
+        // ضاق الوقتُ قبل أن يُعرف السبب: ما عُرف قبله يبقى بتاريخه، فلا يُغلق تنبيهٌ بمجهول
+        if ($row['status'] === 'unavailable' && OdooCheck::query()->where('odoo_company_id', $c->id)->where('measure', $measure)->exists()) return null;
+        $this->save($c, $measure, $ever, $row + ['reason' => null, 'missing' => 0, 'extra' => 0, 'changed' => 0, 'complete_through_utc' => $through, 'to_day' => now()->toDateString()]);
+
+        return $row['status'];
+    }
+
     /** @return ?string الحالُ، وnull إن نفد الوقتُ قبل أن يُعرف سببُ الفرق فلا يُحفظ شيء */
     private function check(OdooCompany $company, string $measure, CarbonImmutable $month): ?string
     {
+        if (isset(self::AS_NOW[$measure])) return $this->checkNow($company, $measure, $month);
         $m = self::MEASURES[$measure];
         $from = $month->toDateString();
         $to = $month->endOfMonth()->toDateString();
@@ -180,7 +242,7 @@ final class SourceCheck
         $utc = fn (CarbonImmutable $d) => $d->startOfDay()->utc()->format('Y-m-d H:i:s');
 
         return [[$state, 'in', $in], ...match ($measure) {
-            'orders' => [['date_order', '>=', $utc($month)], ['date_order', '<', $utc($month->addMonth())]],
+            'orders', 'purchases' => [['date_order', '>=', $utc($month)], ['date_order', '<', $utc($month->addMonth())]],
             'invoices' => [['invoice_date', '>=', $month->toDateString()], ['invoice_date', '<=', $month->endOfMonth()->toDateString()]],
             default => [['date', '>=', $month->toDateString()], ['date', '<=', $month->endOfMonth()->toDateString()]],
         }];
@@ -205,7 +267,7 @@ final class SourceCheck
         return implode('|', count($m['sums']) > 1 ? [...$key, $col] : $key);
     }
 
-    private static function close(string $a, string $b): bool
+    public static function close(string $a, string $b): bool
     {
         return BigDecimal::of($a)->minus($b)->abs()->isLessThanOrEqualTo(self::TOLERANCE);
     }
@@ -218,7 +280,8 @@ final class SourceCheck
     private function explain(OdooCompany $c, string $measure, array $where, string $from, string $to, string $through): ?array
     {
         $m = self::MEASURES[$measure];
-        $line = $measure === 'ledger';
+        $line = in_array($measure, ['ledger', 'payments'], true);   // حالُه حالُ قيده، وتبدُّلُ القيد لا يمسّ وقتَ تعديله هو
+        $several = count($m['sums']) > 1 ? [''] : [];
         // معاملةٌ طويلةٌ في أودو تُحفظ بعد وقت كتابتها: هامشُ الاستيراد نفسُه
         $since = CarbonImmutable::parse($through ?: 'now', 'UTC')->subMinutes(MirrorSync::OVERLAP_MINUTES)->format('Y-m-d H:i:s');
         $there = [];
@@ -237,7 +300,7 @@ final class SourceCheck
         foreach ($this->ours($c, $measure, $from, $to)->orderBy('odoo_id')->get(['odoo_id', ...array_values($m['sums']), ...array_values($m['by']), ...($line ? ['move_odoo_id'] : [])]) as $r) {
             $r = (array) $r;
             $here[(int) $r['odoo_id']] = ['move' => $line ? (int) $r['move_odoo_id'] : null, 'v' => array_map(fn (string $col) => OdooValue::decimal($r[$col]) ?? '0', array_values($m['sums'])),
-                'g' => implode('|', [...array_map(fn (string $col) => (string) $r[$col], array_values($m['by'])), ...($line ? [''] : [])])];
+                'g' => implode('|', [...array_map(fn (string $col) => (string) $r[$col], array_values($m['by'])), ...$several])];
         }
         $missing = array_diff_key($there, $here);
         $extra = array_diff_key($here, $there);
@@ -277,7 +340,7 @@ final class SourceCheck
     private function refused(OdooCompany $c, string $measure, CarbonImmutable $month, string $why): void
     {
         if (OdooCheck::query()->where('odoo_company_id', $c->id)->where('measure', $measure)->where('from_day', $month->toDateString())->exists()) return;
-        $this->save($c, $measure, $month, ['status' => 'unavailable', 'reason' => mb_substr($why, 0, 300)]);
+        $this->save($c, $measure, $month, ['status' => 'unavailable', 'reason' => mb_substr($why, 0, 300)] + (isset(self::AS_NOW[$measure]) ? ['to_day' => now()->toDateString()] : []));
     }
 
     private function save(OdooCompany $c, string $measure, CarbonImmutable $month, array $row): void
@@ -293,15 +356,26 @@ final class SourceCheck
         return "sources.check:{$part}:{$companyId}";
     }
 
-    /** يرفع لكلِّ شركةٍ ما بقي من فرقٍ حقيقيّ، ويُغلق ما زال. للمبيعات تنبيهٌ وللدفتر آخر: قارئُ الأوّل قد لا يرى الثاني */
+    public static function label(string $measure): string
+    {
+        return self::MEASURES[$measure]['label'] ?? self::AS_NOW[$measure]['label'];
+    }
+
+    /** مجالُ تنبيهٍ من وحدته، وnull لتنبيه المبيعات */
+    public static function areaOf(?string $module): ?string
+    {
+        return array_column(self::PARTS, 'area', 'module')[(string) $module] ?? null;
+    }
+
+    /** يرفع لكلِّ شركةٍ ما بقي من فرقٍ حقيقيّ، ويُغلق ما زال */
     public static function tell(): int
     {
         $raised = 0;
         $open = DB::table('alert_instances')->whereNull('rule_id')->where('domain', self::DOMAIN)->where('status', '!=', 'resolved')->pluck('dedup_key')->all();
-        foreach (['sales' => ['orders', 'invoices'], 'books' => ['ledger']] as $part => $measures) {
+        foreach (self::PARTS as $part => $p) {
             $bad = [];
-            foreach (OdooCheck::query()->whereIn('measure', $measures)->where('status', 'differs')->orderByDesc('from_day')->orderBy('measure')->orderBy('id')->get()->groupBy('connection_id') as $conn => $rows) {
-                foreach ($measures as $measure) {
+            foreach (OdooCheck::query()->whereIn('measure', $p['measures'])->where('status', 'differs')->orderByDesc('from_day')->orderBy('measure')->orderBy('id')->get()->groupBy('connection_id') as $conn => $rows) {
+                foreach ($p['measures'] as $measure) {
                     foreach (self::companies((string) $conn, $measure) as $c) {
                         foreach ($rows->where('measure', $measure)->where('odoo_company_id', $c->id) as $r) $bad[(string) $c->company_id][] = $r;
                     }
@@ -310,9 +384,9 @@ final class SourceCheck
             foreach ($bad as $companyId => $rows) {
                 $name = trim((string) (($hub = Company::query()->find($companyId))?->name_ar ?: $hub?->name_en));
                 AlertEngine::raise(self::key($part, $companyId), [
-                    'title' => ($part === 'books' ? 'دفاترُ «' : 'مبيعاتُ «') . $name . '» المستوردةُ لا تطابق أودو',
-                    'body' => self::sentence($rows), 'module' => $part === 'books' ? 'entries' : 'fin', 'company_id' => $companyId, 'severity' => 'medium',
-                    'domain' => self::DOMAIN, 'subject' => $name, 'link' => route('sources.quality', ['company' => $companyId] + ($part === 'books' ? ['area' => 'books'] : []), false),
+                    'title' => $p['of'] . ' «' . $name . '» المستوردةُ لا تطابق أودو',
+                    'body' => self::sentence($rows), 'module' => $p['module'], 'company_id' => $companyId, 'severity' => 'medium',
+                    'domain' => self::DOMAIN, 'subject' => $name, 'link' => route('sources.quality', ['company' => $companyId] + ($p['area'] === null ? [] : ['area' => $p['area']]), false),
                     'recipients' => self::readers($part, $companyId), 'reopen_after_min' => 7 * 1440,
                 ]);
                 $raised++;
@@ -328,7 +402,7 @@ final class SourceCheck
     /** أعدادٌ لا مبالغ @param non-empty-list<OdooCheck> $rows */
     private static function sentence(array $rows): string
     {
-        $say = array_map(fn (OdooCheck $r) => self::MEASURES[$r->measure]['label'] . ' ' . substr((string) $r->from_day, 0, 7) . ': ' . self::words($r->missing, $r->extra, $r->changed), array_slice($rows, 0, 3));
+        $say = array_map(fn (OdooCheck $r) => self::label($r->measure) . (isset(self::AS_NOW[$r->measure]) ? '' : ' ' . substr((string) $r->from_day, 0, 7)) . ': ' . self::words($r->missing, $r->extra, $r->changed), array_slice($rows, 0, 3));
 
         return implode('. ', $say) . '.' . (count($rows) > 3 ? ' ومعها ' . (count($rows) - 3) . ' غيرُها.' : '');
     }
@@ -342,9 +416,10 @@ final class SourceCheck
     private static function readers(string $part, string $companyId): array
     {
         $ids = [];
+        $area = self::PARTS[$part]['area'];
         foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {
             /** @var User $u */
-            if (($part === 'books' ? MirrorScope::areaCompanies('books', $u, [$companyId]) : MirrorScope::hubCompanies($u, [$companyId])) !== []) $ids[] = (string) $u->id;
+            if (($area === null ? MirrorScope::hubCompanies($u, [$companyId]) : MirrorScope::areaCompanies($area, $u, [$companyId])) !== []) $ids[] = (string) $u->id;
         }
 
         return $ids;

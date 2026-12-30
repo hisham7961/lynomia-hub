@@ -22,7 +22,8 @@ final class AskToolRegistry
     public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class,
         FindReportTool::class, RunReportTool::class,
         PlanStandingTool::class, PlanLateTool::class, DutiesLateTool::class, TopRisksTool::class, RecoveryPlansTool::class,
-        SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class];
+        SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class,
+        SourceCheckTool::class];
 
     public const MAX_ARG_CHARS = 120;
 
