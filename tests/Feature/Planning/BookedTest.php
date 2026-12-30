@@ -321,4 +321,80 @@ class BookedTest extends PlanningCase
         $r = $this->cash();
         $this->assertSame(['9925.000', []], [$r['recorded']['end'], $r['same']]);
     }
+
+    /** بضاعةٌ بمبلغ الراتب، صدرت قبله بأسبوع: فاتورةُ مورّدٍ ليست راتباً ولو قرُبت */
+    public function test_a_suppliers_bill_near_payday_is_not_the_payroll(): void
+    {
+        $this->capital();
+        $this->payrollRun('2026-09', '2026-09-12', '500');
+        $this->entry('2026-09-05', [[3, '0', '500', ['due_day' => '2026-10-05']], [5, '500', '0']], ['partner_odoo_id' => 501, 'move_type' => 'in_invoice']);
+        $r = $this->cash();
+        $this->assertSame(['8000.000', []], [$r['recorded']['end'], $r['same']], '10000 − 500 للبضاعة − رواتبُ سبتمبر وأكتوبر ونوفمبر');
+    }
+
+    /** اشتراكٌ يبدأ هذا الشهر: لا موعدَ له قبله يأخذ فاتورةَ الشهر الماضي، وليست له */
+    public function test_last_months_bill_is_not_the_first_date_of_a_new_subscription(): void
+    {
+        $this->capital();
+        $this->subscriptionRow('بريد', '2026-09-12', '75');
+        DB::table('subscriptions')->update(['date_start' => '2026-09-12']);
+        $this->entry('2026-08-13', [[3, '0', '75', ['due_day' => '2026-09-12']], [5, '75', '0']], ['partner_odoo_id' => 501, 'move_type' => 'in_invoice']);
+        $this->assertSame('9700.000', $this->cash()['recorded']['end'], '10000 − 75 فاتورةُ أغسطس − سبتمبر وأكتوبر ونوفمبر');
+    }
+
+    /** ما كُتب في Hub بلا ضريبةٍ وجاءت فاتورتُه بها هو نفسُه. وما ساوى القيدَ كلَّه أولى به */
+    public function test_a_bill_with_tax_answers_for_an_amount_written_without_it(): void
+    {
+        $this->capital();
+        $this->recurringRow('إيجار المخزن', '2026-09-08', '400');
+        $bill = ['partner_odoo_id' => 501, 'move_type' => 'in_invoice'];
+        $taxed = [[6, '400', '0'], [9, '20', '0']];
+        $try = function (array $lines, array $x = []): array {
+            DB::beginTransaction();
+            $this->entry('2026-09-05', $lines, $x);
+            $r = $this->cash();
+            DB::rollBack();
+
+            return [$r['recorded']['end'], array_column($r['same'], 'name')];
+        };
+        $this->assertSame(['8380.000', ['إيجار المخزن']], $try([[3, '0', '420'], ...$taxed], $bill), '10000 − 420 − 3 × 400');
+        $this->assertSame(['8380.000', ['إيجار المخزن']], $try([...$taxed, [1, '0', '420']]), 'خرج من البنك بلا فاتورة');
+        $this->assertSame(['7980.000', []], $try([[3, '0', '420'], [6, '420', '0']], $bill), 'لا ضريبةَ فيها، فليست له');
+        $this->assertSame(['7980.000', []], $try([[3, '0', '420'], [6, '20', '0'], [9, '400', '0']], $bill), 'ما على حسابٍ متداولٍ لا يُعدّ ثمناً');
+
+        $this->subscriptionRow('تأمين', '2026-09-12', '420', 'سنوي');
+        $this->assertSame(['7980.000', ['تأمين']], $try([[3, '0', '420'], ...$taxed], $bill), '10000 − 420 − 4 × 400');
+        DB::table('subscriptions')->delete();
+        DB::table('recurring_docs')->delete();
+
+        $this->rate('USD', 'KWD', '0.300', '2026-09-01');
+        $this->subscriptionRow('AWS', '2026-09-12', '100', 'سنوي', true, null, 'دولار');
+        $usd = fn (string $v) => ['document_currency' => 'USD', 'document_amount' => $v];
+        $this->assertSame(['9965.500', ['AWS']], $try([[3, '0', '34.500', $usd('-115')], [6, '30', '0', $usd('100')], [9, '4.500', '0', $usd('15')]], $bill), 'فاتورةٌ بالدولار بضريبة 15٪');
+    }
+
+    /** ما سُجّل في Hub مدفوعاً ولا قيدَ له في الدفاتر لا يُحسب، ويُقال: فقد لا يكون قُيّد بعد */
+    public function test_what_hub_calls_paid_but_the_books_do_not_show_is_said(): void
+    {
+        $this->capital();
+        $this->payrollRun('2026-08', '2026-09-05', '500', 'مدفوع');
+        $this->obligation('قسط السيارة', '2026-09-03', '90', ['status' => 'مكتمل']);
+        $this->obligation('قسطٌ أقدم', '2026-08-20', '90', ['status' => 'مكتمل']);
+        $r = $this->cash();
+        $this->assertSame('8500.000', $r['recorded']['end'], 'رواتبُ سبتمبر وأكتوبر ونوفمبر وحدَها');
+        $this->assertStringContainsString('مسجَّلةٌ في Hub مدفوعةً أو مكتملة، ولا قيدَ بمبلغها في الدفاتر، فلم تُحسب: «قسط السيارة» (2026-09-03)، «رواتب 2026-08» (2026-09-05). إن', self::said($r));
+        $this->entry('2026-09-06', [[9, '500', '0'], [1, '0', '500']]);
+        $this->entry('2026-09-02', [[6, '90', '0'], [1, '0', '90']]);
+        $this->assertStringNotContainsString('مسجَّلةٌ في Hub مدفوعةً', self::said($this->cash()));
+    }
+
+    /** ما دُفع لالتزامٍ اكتمل ليس أثراً لغيره بمبلغه */
+    public function test_a_finished_obligation_keeps_its_own_entry(): void
+    {
+        $this->capital();
+        $this->obligation('قسط السيارة', '2026-09-03', '90', ['status' => 'مكتمل']);
+        $this->entry('2026-09-03', [[6, '90', '0'], [1, '0', '90']]);
+        $this->subscriptionRow('رخصة', '2026-09-12', '90', 'سنوي');
+        $this->assertSame('9820.000', $this->cash()['recorded']['end'], '10000 − 90 خرجت − 90 للرخصة');
+    }
 }
