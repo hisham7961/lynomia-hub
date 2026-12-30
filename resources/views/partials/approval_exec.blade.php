@@ -69,8 +69,9 @@
             <tbody>
                 @foreach ($diff['rows'] as $d)
                     <tr><td><b>{{ $d['label'] }}</b>@if ($pending && ! $d['applies'])<div class="sub">لا تملك كتابتَه، فلا يُكتب باعتمادك</div>@endif</td>
-                        <td class="sub" title="{{ \Illuminate\Support\Str::limit($d['current'], 600) }}">{{ \Illuminate\Support\Str::limit($d['current'], 60) }}</td>
-                        <td title="{{ \Illuminate\Support\Str::limit($d['requested'], 600) }}">{{ \Illuminate\Support\Str::limit($d['requested'], 60) }}</td></tr>
+                        <td class="sub">{{ \Illuminate\Support\Str::limit($d['current'], 60) }}</td>
+                        <td>{{ \Illuminate\Support\Str::limit($d['requested'], 60) }}</td></tr>
+                    @include('partials._approval_whole', ['label' => $d['label'], 'cur' => $d['current'], 'new' => $d['requested'], 'open' => $pending && $canJudge])
                 @endforeach
             </tbody>
         </table></div>
