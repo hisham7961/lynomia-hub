@@ -125,7 +125,7 @@ final class AiBreaker
     /** بصمةُ الإعداد مفتاحُ الصفّ: تغييرُ العنوان أو المفتاح بوّابةٌ أخرى تبدأ سليمة */
     private static function row(): ?object
     {
-        return self::ready() ? DB::table(self::TABLE)->where('id', AiGateway::fingerprint())->first() : null;
+        return self::ready() ? DB::table(self::TABLE)->find(AiGateway::fingerprint()) : null;
     }
 
     private static function ready(): bool

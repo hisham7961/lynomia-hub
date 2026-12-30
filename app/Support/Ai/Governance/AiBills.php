@@ -44,7 +44,7 @@ final class AiBills
         if (! AiGateway::enabled()) return ['why' => AiGateway::whyNotReady()] + $out;
         if (AiBreaker::nextAt()?->isFuture()) return ['why' => 'البوّابةُ متوقّفةٌ الآن'] + $out;
 
-        $read = self::read($rows->first()->started_at->copy()->subMinutes(self::SKEW_MINUTES),
+        $read = self::read($rows[0]->started_at->copy()->subMinutes(self::SKEW_MINUTES),
             $rows->last()->started_at->copy()->addMinutes(self::SKEW_MINUTES), $rows->pluck('id', 'call_id')->all());
         foreach ($rows as $row) {
             $bill = $read['bills'][$row->id] ?? null;

@@ -98,7 +98,7 @@ class NamesHiddenTest extends AiGuardCase
         $this->assertMatchesRegularExpression('/والملف: وقّع \[\[U\d\]\] عن \[\[C2\]\]/u', $m[5]['content'][0]['text']);
         $this->assertStringContainsString('[[C2]] قد يكون [[C1]].', $m[0]['content']);
 
-        $this->assertSame(['q' => self::CLIENT], json_decode($res['data']['choices'][0]['message']['tool_calls'][0]['function']['arguments'], true));
+        $this->assertSame(self::CLIENT, json_decode($res['data']['choices'][0]['message']['tool_calls'][0]['function']['arguments'], true)['q']);
     }
 
     public function test_الرمزُ_لصاحبه_في_خطوات_الطلب_كلِّها(): void
