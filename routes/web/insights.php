@@ -105,6 +105,15 @@ use Illuminate\Support\Facades\Route;
     Route::get('company-sales/evidence', [\App\Http\Controllers\Web\CompanySalesController::class, 'evidence'])->name('companysales.evidence');
     Route::post('company-sales/followup', [\App\Http\Controllers\Web\CompanySalesController::class, 'followUp'])->middleware('throttle:30,1')->name('companysales.followup');
     Route::post('company-sales/followup/reject', [\App\Http\Controllers\Web\CompanySalesController::class, 'rejectFollowUp'])->middleware('throttle:30,1')->name('companysales.followup.reject');
+    // دفاترُ الشركة المستوردة من أودو: القوائمُ والذممُ والنقد، والسطورُ خلف كلِّ رقم. الحارسُ `MirrorScope` بمجال `books`
+    Route::controller(\App\Http\Controllers\Web\CompanyBooksController::class)->prefix('company-books')->name('companybooks.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('statement/{kind}', 'statement')->name('statement');
+        Route::get('aging', 'aging')->name('aging');
+        Route::get('lines', 'lines')->name('lines');
+        Route::get('receipts', 'receipts')->name('receipts');
+        Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
+    });
     // جودةُ المصادر: ما اكتمل من أودو وما ينقص وهل يطابقه. الحارسُ `MirrorScope`
     Route::get('source-quality', [\App\Http\Controllers\Web\SourceQualityController::class, 'index'])->name('sources.quality');
     // CTO م2 (v2.134): صفحات مساحات العمل المركزية

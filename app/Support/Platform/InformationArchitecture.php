@@ -90,8 +90,12 @@ class InformationArchitecture
             'company_sales'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::hubCompanies($u) !== []),
 
+            // companybooks.* → CompanyBooksController@pick: `MirrorScope::deniedArea('books')`
+            'company_books'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('books', $u) === null
+                && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('books', $u) !== []),
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
-            'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\SourceQuality::companies($u) !== [],
+            'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
+                && (hub_is_owner($u) || \App\Support\Sources\SourceQuality::companies($u) !== []),
 
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),

@@ -98,6 +98,71 @@ trait MirrorFixture
         Currency::flush();
     }
 
+    /** @return array<string, array<string, int>> أدنى ما يُقرأ به الدفتر، ومعه أسماءُ الأطراف */
+    protected static function booksMatrix(bool $names = true): array
+    {
+        return ['fin' => ['v' => 1], 'entries' => ['v' => 1], 'accounts2' => ['v' => 1]] + ($names ? ['clients' => ['v' => 1]] : []);
+    }
+
+    /** الدفترُ مفعَّلٌ للشركة ومستوردٌ حتى اللحظة */
+    protected function booksOn(?Company $c = null, ?OdooCompany $s = null, string $throughUtc = '2026-12-31 20:59:59'): void
+    {
+        CompanyFeatures::set($this->owner, MirrorScope::AREAS['books']['feature'], ($c ?? $this->co)->id, true, 'تجربة');
+        foreach (['accounts', 'journals', 'ledger', 'reconciles', 'payments'] as $e) {
+            $key = ['connection_id' => ($s ?? $this->src)->connection_id, 'entity' => $e . '@' . ($s ?? $this->src)->odoo_id];   // مؤشّرٌ لكلِّ شركة
+            DB::table('odoo_sync_cursors')->where($key)->delete();
+            DB::table('odoo_sync_cursors')->insert($key + ['id' => (string) Str::uuid(), 'complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    protected function account(int $id, string $code, string $name, ?string $kind, ?OdooCompany $s = null): int
+    {
+        $s ??= $this->src;
+        DB::table('odoo_accounts')->insert(['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'odoo_company_id' => $s->id, 'odoo_id' => $id, 'code' => $code, 'name' => $name, 'kind' => $kind]);
+
+        return $id;
+    }
+
+    /**
+     * قيدٌ بسطوره: [حساب، مدين، دائن، زيادات]. لا يُفحص توازنُه: الاختلالُ مقصودٌ أحياناً.
+     *
+     * @param  list<array{0: ?int, 1: string, 2: string, 3?: array<string, mixed>}>  $lines
+     * @return list<int> أرقامُ السطور
+     */
+    protected function entry(string $day, array $lines, array $x = [], ?OdooCompany $s = null): array
+    {
+        $s ??= $this->src;
+        $move = $x['move_odoo_id'] ?? $this->seq++;
+        $ids = [];
+        foreach ($lines as $l) {
+            $row = ($l[3] ?? []) + $x + ['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'odoo_company_id' => $s->id, 'odoo_id' => $this->seq++, 'move_odoo_id' => $move, 'move_name' => "MOV{$move}",
+                'move_type' => 'entry', 'state' => 'posted', 'account_odoo_id' => $l[0], 'entry_day' => $day, 'currency_code' => 'KWD', 'debit' => $l[1], 'credit' => $l[2]];
+            DB::table('odoo_ledger_lines')->insert($row);
+            $ids[] = (int) $row['odoo_id'];
+        }
+
+        return $ids;
+    }
+
+    protected function reconcile(int $debitLine, int $creditLine, string $amount, ?string $day, array $x = [], ?OdooCompany $s = null): void
+    {
+        $s ??= $this->src;
+        DB::table('odoo_reconciles')->insert($x + ['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'odoo_company_id' => $s->id, 'odoo_id' => $this->seq++,
+            'debit_line_odoo_id' => $debitLine, 'credit_line_odoo_id' => $creditLine, 'amount' => $amount, 'day' => $day]);
+    }
+
+    protected function payment(string $day, string $amount, array $x = [], ?OdooCompany $s = null): void
+    {
+        $s ??= $this->src;
+        DB::table('odoo_payments')->insert($x + ['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'odoo_company_id' => $s->id, 'odoo_id' => $n = $this->seq++, 'name' => "PAY{$n}",
+            'direction' => 'inbound', 'party' => 'customer', 'partner_odoo_id' => 7, 'state' => 'paid', 'internal_transfer' => false, 'paid_day' => $day, 'currency_code' => 'KWD', 'amount' => $amount]);
+    }
+
+    protected function partner(int $id, string $name, ?OdooCompany $s = null): void
+    {
+        DB::table('odoo_partners')->insert(['id' => (string) Str::uuid(), 'connection_id' => ($s ?? $this->src)->connection_id, 'odoo_id' => $id, 'name' => $name]);
+    }
+
     protected function reader(array $companies = [], array $matrix = ['fin' => ['v' => 1]], array $role = []): User
     {
         $r = Role::create($role + ['name' => 'دور ' . Str::random(6), 'scope' => 'all', 'flags' => [], 'matrix' => $matrix]);

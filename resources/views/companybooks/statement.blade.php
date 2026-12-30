@@ -1,0 +1,33 @@
+@extends('layouts.app')
+@php [$name, $asks] = \App\Support\Insights\Books\BooksScreen::STATEMENTS[$kind]; $atDay = $kind === 'balance'; @endphp
+@section('title', $name)
+@section('content')
+@include('companybooks._head', ['title' => $name, 'sub' => $asks, 'back' => route('companybooks.index', $keep), 'compare' => $kind === 'profit'])
+<nav class="tabs" aria-label="القوائم">@foreach (\App\Support\Insights\Books\BooksScreen::STATEMENTS as $k => [$n])<a class="tab {{ $k === $kind ? 'on' : '' }}" @if ($k === $kind) aria-current="page" @endif href="{{ route('companybooks.statement', ['kind' => $k] + $keep) }}">{{ $n }}</a>@endforeach</nav>
+<section class="sl-change dfr-doc" aria-labelledby="dfr-h1">
+    <header><h3 id="dfr-h1">{{ $companies[$f['company']] }} <small class="dfr-when">{{ $atDay ? 'في نهاية' : 'من' }} @unless ($atDay)<bdi dir="ltr">{{ $s['period']['from'] }}</bdi> إلى @endunless<bdi dir="ltr">{{ $s['period']['to'] }}</bdi>@if ($cur)، بـ{{ $cur }}@endif</small></h3>
+        @if ($export && $s['state'] === 'ok')<a class="btn ghost sm" href="{{ route('companybooks.export', ['what' => $kind] + $keep) }}">تنزيل CSV</a>@endif</header>
+    @if ($s['state'] !== 'ok')<p class="sl-note bad">{{ $s['reason'] }}.</p>
+    @else
+    @foreach ($s['gaps'] as $g)<p class="sl-note bad">{{ $g['text'] }}</p>@endforeach
+    @if ($kind === 'profit' && $s['comparison_reason'])<p class="sl-note">بلا مقارنة: {{ $s['comparison_reason'] }}.</p>@endif
+    @if ($kind === 'trial' && count($s['lines']) === 1)
+        @include('partials.empty', ['text' => 'لا حسابَ عليه رصيدٌ أو حركةٌ حتى هذا اليوم.'])
+    @else
+    <div class="tblwrap"><table class="tbl dfr-t c{{ count($s['columns']) }}"><caption class="vh">{{ $name }}</caption>
+        <thead><tr><th scope="col">البند</th>@foreach ($s['columns'] as $c)<th scope="col">{{ $c }}</th>@endforeach</tr></thead>
+        <tbody>@foreach ($s['lines'] as $l)
+            @if ($l['level'] === 'heading')<tr class="heading"><th scope="colgroup" colspan="{{ count($s['columns']) + 1 }}">{{ $l['label'] }}</th></tr>
+            @else
+            @php $u = \App\Support\Insights\Books\BooksScreen::linesUrl($f['company'], $l['open']); @endphp
+            <tr class="{{ $l['level'] }} {{ in_array($l['key'], ['net', 'total:claims', 'closing'], true) ? 'grand' : '' }}"><th scope="row">@if ($l['code'])<span class="mono">{{ $l['code'] }}</span> @endif @if ($u)<a href="{{ $u }}">{{ $l['label'] }}</a>@else{{ $l['label'] }}@endif
+                @if ($l['note'])<small>{{ $l['note'] }}</small>@endif</th>
+                @foreach (array_keys($s['columns']) as $c)<td class="mono"><bdi dir="ltr">{{ $money($l['amounts'][$c] ?? null) }}</bdi></td>@endforeach</tr>
+            @endif
+        @endforeach</tbody></table></div>
+    @endif
+    @endif
+    @if ($s['notes'])<ul class="sl-notes">@foreach ($s['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
+</section>
+@include('companybooks._source', ['of' => [$s]])
+@endsection

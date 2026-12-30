@@ -53,11 +53,22 @@ class NotificationLink
     public static function screenOf(string $link): ?array
     {
         $url = parse_url($link);
-        if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))
-            || ($url['path'] ?? '') !== parse_url(route('companysales.index'), PHP_URL_PATH)) return null;
+        if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))) return null;
         parse_str($url['query'] ?? '', $q);
+        if (($books = self::booksScreen((string) ($url['path'] ?? ''), $q)) !== null) return $books;
+        if (($url['path'] ?? '') !== parse_url(route('companysales.index'), PHP_URL_PATH)) return null;
 
         return ['name' => 'sales', 'params' => array_filter(array_intersect_key($q, array_flip(['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by'])), 'is_string')];
+    }
+
+    /** شاشاتُ الدفاتر: الاسمُ `books`، و`view` أيُّها @param array<string, mixed> $q @return array{name: string, params: array<string, string>}|null */
+    private static function booksScreen(string $path, array $q): ?array
+    {
+        $root = (string) parse_url(route('companybooks.index'), PHP_URL_PATH);
+        if ($path !== $root && ! str_starts_with($path, $root . '/')) return null;
+        $view = trim(substr($path, strlen($root)), '/') ?: 'index';
+
+        return ['name' => 'books', 'params' => ['view' => $view] + array_filter(array_intersect_key($q, array_flip(['company', 'side', 'day', 'bucket', 'account', 'section', 'cash', 'period', 'from', 'to', 'span', 'compare'])), 'is_string')];
     }
 
     /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها */
@@ -75,7 +86,9 @@ class NotificationLink
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
 
-        return \App\Support\Sources\MirrorScope::hubCompanies($u, $company === null ? null : [$company]) === [];
+        $only = $company === null ? null : [$company];
+
+        return ($s['name'] === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) : \App\Support\Sources\MirrorScope::hubCompanies($u, $only)) === [];
     }
 
     /**

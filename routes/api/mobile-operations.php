@@ -8,6 +8,7 @@
 | كلُّ بوّابةٍ هنا بوّابةُ نظيرتِها الويبيّة نفسُها، والقارئُ قارئُها (لا محرّكَ ثانٍ).
 */
 
+use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,13 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/sales/evidence', [Ops::class, 'salesEvidence'])->name('mobile.ops.sales.evidence');
     Route::post('ops/sales/followup', [Ops::class, 'salesFollowUp'])->name('mobile.ops.sales.followup');
     Route::post('ops/sales/followup/reject', [Ops::class, 'salesFollowUpReject'])->name('mobile.ops.sales.followup_reject');
+
+    // دفاترُ الشركة: قراءةٌ بباب شاشتها
+    Route::get('ops/books', [Books::class, 'overview'])->name('mobile.ops.books');
+    Route::get('ops/books/statement/{kind}', [Books::class, 'statement'])->name('mobile.ops.books.statement');
+    Route::get('ops/books/aging', [Books::class, 'aging'])->name('mobile.ops.books.aging');
+    Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
+    Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 
