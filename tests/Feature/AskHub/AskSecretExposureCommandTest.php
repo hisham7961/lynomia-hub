@@ -68,4 +68,27 @@ class AskSecretExposureCommandTest extends TestCase
         $this->assertSame([], $writes);
         $this->assertSame($before, [DB::table('ask_turns')->orderBy('id')->get()->toJson(), DB::table('vault_secrets')->orderBy('id')->get()->toJson(), DB::table('audits')->count()]);
     }
+
+    public function test_سجلُّ_البوّابة_يُفحص_نصّاً_ومضغوطاً_وبصيغة_JSON_بلا_قيمةٍ_تُطبع(): void
+    {
+        $this->seedCore();
+        $secret = 'سرّ/الخادم"Vq7#mZ';
+        VaultSecret::create(['title' => 'خادم', 'secret_cipher' => $secret]);
+        PhoneNumber::create(['number' => '55512345', 'pin' => '7391']);
+        $lines = json_encode(['messages' => 'لا شيء 7391']) . "\n" . json_encode(['messages' => 'هو ' . $secret]) . "\n" . $secret . "\nانتهى";
+        [$plain, $gz] = [tempnam(sys_get_temp_dir(), 'log'), tempnam(sys_get_temp_dir(), 'log')];
+        file_put_contents($plain, $lines);
+        file_put_contents($gz, gzencode($lines));
+        try {
+            $this->assertSame(0, Artisan::call('hub:ask-secret-exposure', ['--log' => [$plain, $gz, '/لا/يوجد.log']]));
+        } finally {
+            unlink($plain);
+            unlink($gz);
+        }
+        $out = Artisan::output();
+        $this->assertSame(2, substr_count($out, 'أسطرٌ فُحصت: 4، وأسطرٌ فيها قيمةٌ سرّيّةٌ حاليّة: 2'));
+        $this->assertSame(2, substr_count($out, 'أرقامُ الأسطر: 2 3'));
+        $this->assertStringContainsString('لا يُقرأ ملفُّ السجلّ: يوجد.log', $out);
+        $this->assertStringNotContainsString('Vq7#mZ', $out);
+    }
 }

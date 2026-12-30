@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class HubAskSecretExposure extends Command
 {
-    protected $signature = 'hub:ask-secret-exposure';
+    protected $signature = 'hub:ask-secret-exposure {--log=* : ملفُّ سجلِّ بوّابةِ النماذج (نصّيٌّ أو .gz) يُفحص سطراً سطراً}';
     protected $description = 'يعدّ أدوارَ «اسأل Hub» المحفوظةَ التي فيها قيمةٌ سرّيّةٌ حاليّةٌ من الخزنة أو الهواتف أو المزوّدين — أعدادٌ ومعرّفاتٌ فقط، بلا كتابة';
 
     /** دونها مطابقةٌ محتملة، ودون الثانية لا تُفحص أصلاً */
@@ -34,21 +34,17 @@ class HubAskSecretExposure extends Command
 
     public function handle(): int
     {
-        if (! Schema::hasTable('ask_turns')) {
-            $this->info('لا محادثاتٍ محفوظةً في هذه النسخة.');
-
-            return self::SUCCESS;
-        }
-
         $needles = ['certain' => [], 'possible' => []];
         foreach (self::MODELS as $label => $class) {
+            if (! class_exists($class)) continue;   // نسخةٌ أقدمُ لا تعرف الوحدة
             [$n, $unread, $short] = $this->collect($class, $needles);
             $this->line("{$label}: {$n} قيمةً تُقرأ الآن" . ($unread ? "، {$unread} لا تُفكّ" : '') . ($short ? "، {$short} أقصرُ من أن تُفحص" : ''));
         }
 
         $hits = ['certain' => [], 'possible' => []];
         $turns = $broken = 0;
-        DB::table('ask_turns')->select(['id', 'question', 'answer'])->chunkById(200, function ($rows) use ($needles, &$hits, &$turns, &$broken) {
+        if (! Schema::hasTable('ask_turns')) $this->line('لا محادثاتٍ محفوظةً في هذه النسخة.');
+        else DB::table('ask_turns')->select(['id', 'question', 'answer'])->chunkById(200, function ($rows) use ($needles, &$hits, &$turns, &$broken) {
             foreach ($rows as $row) {
                 $turns++;
                 $text = '';
@@ -73,9 +69,41 @@ class HubAskSecretExposure extends Command
             $this->line('أدوارٌ ' . $says . ': ' . count($hits[$kind]));
             if ($hits[$kind] !== []) $this->line('  المعرّفات: ' . implode(' ', $hits[$kind]));
         }
-        if ($hits['certain'] !== []) $this->warn('بدّل هذه الأسرارَ أوّلاً، ثمّ امحُ محادثاتِها — والمحوُ وحدَه لا يكفي.');
+        $logged = 0;
+        foreach ((array) $this->option('log') as $file) $logged += $this->scanLog((string) $file, $needles);
+        if ($hits['certain'] !== [] || $logged > 0) $this->warn('بدّل هذه الأسرارَ أوّلاً، ثمّ امحُ ما حفظها — والمحوُ وحدَه لا يكفي.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * أرقامُ أسطرٍ لا نصوصُها. والسطرُ في السجلّ JSON غالباً، فتُطابَق القيمةُ كما هي وكما تُكتب داخلَه.
+     *
+     * @param  array{certain: array<string, true>, possible: array<string, true>}  $needles
+     */
+    private function scanLog(string $file, array $needles): int
+    {
+        $in = is_file($file) && is_readable($file) ? @fopen('compress.zlib://' . $file, 'rb') : false;
+        if ($in === false) {
+            $this->error('لا يُقرأ ملفُّ السجلّ: ' . basename($file));
+
+            return 0;
+        }
+        $certain = $needles['certain'];
+        foreach (array_keys($certain) as $v) {
+            foreach ([JSON_UNESCAPED_UNICODE, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 0] as $flags) $certain[substr((string) json_encode((string) $v, $flags), 1, -1)] = true;
+        }
+        unset($certain['']);
+        [$n, $found] = [0, []];
+        while (($line = fgets($in)) !== false) {
+            $n++;
+            if (self::holds($line, $certain, false)) $found[] = $n;
+        }
+        fclose($in);
+        $this->line('سجلُّ ' . basename($file) . ": أسطرٌ فُحصت: {$n}، وأسطرٌ فيها قيمةٌ سرّيّةٌ حاليّة: " . count($found));
+        if ($found !== []) $this->line('  أرقامُ الأسطر: ' . implode(' ', array_slice($found, 0, 200)) . (count($found) > 200 ? ' …' : ''));
+
+        return count($found);
     }
 
     /**

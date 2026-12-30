@@ -5,6 +5,7 @@ namespace App\Support\Finance;
 use App\Models\BankAccount;
 use App\Models\FinDocument;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -155,7 +156,7 @@ final class FinPayment
             . (! empty($d['payDate']) ? ' — بتاريخ ' . $d['payDate'] : '')
             . (! empty($d['payRef']) ? ' — مرجع: ' . $d['payRef'] : ''));
 
-        self::autoJournal($doc, $amount);
+        self::autoJournal($doc, $amount, on: $d['payDate'] ?? null);
 
         return $amount;
     }
@@ -212,8 +213,9 @@ final class FinPayment
     /**
      * قيد يومية آلي للدفعة عبر المحرّك الواحد `JournalPosting::postBalanced` — خلف
      * `finance.auto_journal`؛ رابطُ المصدر `(fin, id, payment:ن|reversal:ن)` يمنع الازدواج.
+     * والقيدُ بتاريخ الدفعة `$on` لا بيوم إدخالها، ولا يسبق يومَه: المؤرَّخةُ لاحقاً قيدُها اليوم.
      */
-    public static function autoJournal(FinDocument $doc, float $amount, bool $reverse = false): void
+    public static function autoJournal(FinDocument $doc, float $amount, bool $reverse = false, ?string $on = null): void
     {
         if (! JournalPosting::enabled()) return;
 
@@ -231,7 +233,7 @@ final class FinPayment
 
             JournalPosting::postBalanced([
                 'doc_no' => 'JE-' . ($doc->doc_no ?: substr($doc->id, 0, 8)) . '-' . now()->format('His'),
-                'date' => now()->toDateString(),
+                'date' => min($on ? Carbon::parse($on)->toDateString() : now()->toDateString(), now()->toDateString()),
                 'description' => ($reverse ? 'عكس ' : '') . ($income ? 'قبض' : 'صرف') . ' دفعة على ' . ($doc->doc_no ?: $doc->id),
                 'reference' => (string) $doc->doc_no,
                 'state' => 'مرحّل',

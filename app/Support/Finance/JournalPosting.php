@@ -6,6 +6,7 @@ use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
 use App\Support\Platform\SchemaCache;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,8 +35,8 @@ use Illuminate\Validation\ValidationException;
  *  - **قيدُ تدقيقٍ واحد** بفعل `ترحيل قيد` لكلّ ترحيل — آلياً كان أو يدوياً.
  *  - **ختمُ الترحيل** `meta.posted_at` (و`posted_by` لليدويّ).
  *
- * **وقفلُ الفترة؟** لا مفهومَ لفترةٍ محاسبيّةٍ مقفلة في النظام (لا إعدادَ ولا جدول) —
- * فلا يُخترع هنا؛ ومتى وُجد يُضاف حارسُه في `guard()` مرّةً فيسري على الأبواب كلّها.
+ * **وقفلُ الفترة** تاريخٌ واحد (`finance.closed_through`): الآليُّ المؤرَّخُ داخله ينتقل إلى أوّل يومٍ
+ * مفتوح ويقول تاريخَه الأصليّ (`openDate`)، واليدويُّ يُرفض (`guard`).
  */
 final class JournalPosting
 {
@@ -86,6 +87,22 @@ final class JournalPosting
             })
             ->orderByRaw('company_id IS NULL')   // الخاصّ بالشركة أولاً، العامّ احتياطاً
             ->orderBy('id')->value('id');
+    }
+
+    /** آخرُ يومٍ مقفل، أو null */
+    public static function closedThrough(): ?string
+    {
+        $d = trim((string) setting('finance.closed_through', ''));
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1 ? $d : null;
+    }
+
+    /** تاريخُ القيد الآليّ: كما هو، أو أوّلُ يومٍ مفتوحٍ إن وقع في فترةٍ مقفلة */
+    public static function openDate(string $day): string
+    {
+        $closed = self::closedThrough();
+
+        return $closed !== null && $day <= $closed ? CarbonImmutable::parse($closed)->addDay()->toDateString() : $day;
     }
 
     /* ─────────────────────── الحسابُ العشريّ ─────────────────────── */
@@ -172,13 +189,17 @@ final class JournalPosting
         }
 
         $src = self::sourceAttrs($source);
+        $day = CarbonImmutable::parse($entryAttrs['date'] ?? now())->toDateString();
+        if (($open = self::openDate($day)) !== $day) {
+            $entryAttrs['description'] = trim(($entryAttrs['description'] ?? '') . " (تاريخُه {$day} في فترةٍ مقفلة)");
+        }
 
         JournalEntry::$posting = true;   // الحارسُ في النموذج يُخلي لهذه الكتلة — الفحصُ أعلاه بديلُه
         try {
             // محاولاتٌ قليلة: سباقُ رقم القيد بين معاملتين يُسقطه الفهرسُ الفريد فيُعاد التخصيصُ بلاحقة
             for ($attempt = 1; ; $attempt++) {
                 try {
-                    return DB::transaction(function () use ($entryAttrs, $lines, $src, $d) {
+                    return DB::transaction(function () use ($entryAttrs, $lines, $src, $d, $open) {
                         // بلا `lockForUpdate`: قفلُ فجوةٍ على مفتاحٍ غائبٍ في فهرسٍ فريد يُعاطل ترحيلين
                         // لمصدرين مختلفين في InnoDB — والفهرسُ الفريدُ على المصدر هو الحاجزُ الحقيقيّ
                         if ($src && ($existing = self::existing($src))) return self::sameAmount($existing, $d);
@@ -188,7 +209,7 @@ final class JournalPosting
 
                         $entry = JournalEntry::create(array_merge($entryAttrs, $src, [
                             'doc_no' => self::allocateNumber($entryAttrs['doc_no'] ?? null),
-                            'date' => $entryAttrs['date'] ?? now()->toDateString(),
+                            'date' => $open,
                             'state' => self::STATE,
                             'meta' => $meta,
                         ]));
@@ -258,6 +279,11 @@ final class JournalPosting
             throw ValidationException::withMessages(['state' =>
                 'لا يُرحَّل قيدٌ لا يوازن: مدين ' . self::fmt($d)
                 . ' ≠ دائن ' . self::fmt($c) . ' — أضف سطورَه أولاً']);
+        }
+
+        $closed = self::closedThrough();
+        if ($closed !== null && $m->date !== null && $m->date->toDateString() <= $closed) {
+            throw ValidationException::withMessages(['date' => "الدفاتر مقفلة حتى {$closed}. اختر تاريخاً بعده للقيد"]);
         }
 
         $meta = (array) $m->meta;
