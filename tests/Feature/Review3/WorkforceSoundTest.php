@@ -101,7 +101,9 @@ class WorkforceSoundTest extends DigitalCase
         $t = Task::query()->findOrFail($r->task_id);
         $t->update(['due' => '2026-12-01']);
         $this->actingAs($this->owner);
-        foreach (['/', '/m/tasks', '/m/tasks/board', '/morning', '/team', '/me'] as $url) $this->get($url)->assertOk()->assertDontSee('سَعدان')->assertDontSee($d->id);
+        foreach (['/', '/morning', '/team', '/me'] as $url) $this->get($url)->assertOk()->assertDontSee('سَعدان')->assertDontSee($d->id);
+        // قائمةُ المهام ولوحتُها تذكرانه بوسمه (قرارُ القائد): مهمّةٌ بيده لا تبدو بلا مسؤول، ولا يُعرض كأنه إنسان
+        foreach (['/m/tasks', '/m/tasks/board'] as $url) $this->get($url)->assertOk()->assertSeeInOrder(['سَعدان', 'موظف رقمي'])->assertDontSee($d->id);
         $csv = $this->get('/m/tasks/export')->baseResponse;
         $this->assertSame(200, $csv->getStatusCode());
         $p = \App\Models\Project::query()->where('company_id', $this->alpha->id)->firstOrFail();
