@@ -293,7 +293,7 @@ class UserController extends Controller
         // إطفاءُ تحقّق غيرِك بابٌ لاختطاف حساب — يتطلب تأكيدَ هويتك أولاً
         if ($resp = hub_require_stepup(route('users.index', absolute: false))) return $resp;
 
-        $user->forceFill(['totp_enabled' => false, 'totp_secret_cipher' => null])->save();
+        $user->forceFill(['totp_enabled' => false, 'totp_secret_cipher' => null, 'recovery_codes' => null])->save();
         hub_audit('إطفاء التحقق بخطوتين', 'users', $user->id, $user->name,
             ['after' => ['totp_enabled' => false, 'by' => auth()->user()?->name]]);
 

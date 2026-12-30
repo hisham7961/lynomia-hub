@@ -916,7 +916,7 @@ class MobileOpenApi
             'access_token' => ['transport' => 'Authorization: Bearer', 'storage' => 'sha256 خادميّاً', 'lifetime' => 'قصير (setting mobile.access_ttl_min)', 'device_bound' => true, 'never_logged' => true],
             'refresh_token' => ['single_use' => true, 'rotation' => true, 'reuse_defense' => 'إعادةُ استعمالِ رمزٍ مُدوَّرٍ ⇒ إبطالُ العائلة + SecurityRadar + تنبيهٌ أمنيّ', 'error' => Api::REFRESH_TOKEN_INVALID],
             'account_gates' => ['نظيرُ ApiAuth/الويب: موقوف/منتهٍ/مقفول/حصرُ عناوين/قفلُ طوارئ — بعد إثبات الاعتماد وحدَه (لا أوراكل تعداد)'],
-            'mfa' => ['methods' => ['totp'], 'note' => 'webauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)', 'code' => Api::MFA_REQUIRED],
+            'mfa' => ['methods' => ['totp', 'recovery'], 'note' => 'recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)', 'code' => Api::MFA_REQUIRED],
             'step_up' => ['bound_to' => 'user+mobile_session+purpose+expiry', 'methods' => ['totp', 'password'], 'code' => Api::STEP_UP_REQUIRED],
             'biometrics' => 'جانبُ التطبيق فقط — الخادمُ لا يستقبل قوالبَ حيويّة قط',
         ];

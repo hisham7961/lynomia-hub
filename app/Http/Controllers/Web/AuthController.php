@@ -103,7 +103,9 @@ class AuthController extends Controller
     {
         abort_unless($r->session()->has('2fa:uid'), 404);
 
-        return view('auth.otp');
+        $u = User::find($r->session()->get('2fa:uid'));
+
+        return view('auth.otp', ['spare' => $u !== null && \App\Support\Security\RecoveryCodes::left($u) > 0]);
     }
 
     public function otpVerify(Request $r)
@@ -119,19 +121,26 @@ class AuthController extends Controller
             return back()->withErrors(['code' => "الحساب مقفل مؤقتاً بعد محاولات فاشلة — أعد المحاولة بعد {$m} دقيقة"]);
         }
 
-        if (! \App\Support\Security\Totp::verifyOnce((string) $u->totp_secret_cipher, hub_str($r->input('code')), 'login:' . $u->id)) {
+        // من فقد هاتفَه يدخل برمزٍ حفظه: بالقفل نفسِه والأثر نفسِه
+        $spare = hub_str($r->input('recovery'));
+        $ok = $spare !== '' ? \App\Support\Security\RecoveryCodes::spend($u, $spare)
+            : \App\Support\Security\Totp::verifyOnce((string) $u->totp_secret_cipher, hub_str($r->input('code')), 'login:' . $u->id);
+        if (! $ok) {
             $this->bumpFailedAttempts($u);
             // فشلُ الرمز الثاني حدثٌ أمنيّ يستحق أثراً كفشل كلمة المرور — كان
             // يزيد العدّاد بصمتٍ فلا يظهر «كلمةٌ صحيحةٌ ورمزٌ يُخمَّن» في التدقيق
             hub_audit('فشل رمز التحقق', null, null, $u->name, ['user_id' => $u->id]);
 
-            return back()->withErrors(['code' => 'الرمز غير صحيح أو انتهى — جرّب الرمز الحالي في التطبيق']);
+            return back()->withErrors($spare !== '' ? ['recovery' => 'هذا الرمز غير صحيح أو استُعمل من قبل. جرّب رمزاً آخر من قائمتك.']
+                : ['code' => 'الرمز غير صحيح أو انتهى — جرّب الرمز الحالي في التطبيق']);
         }
 
         $r->session()->forget('2fa:uid');
         Auth::login($u, remember: false);   // لا كعكةَ «تذكّرني» — الدخول بالبريد وكلمة المرور فقط
+        if ($spare === '') return $this->finishLogin($u, $r);
 
-        return $this->finishLogin($u, $r);
+        return $this->finishLogin($u, $r, 'رمز استرداد')->with('warn', 'دخلت برمز استرداد. ' . \App\Support\Security\RecoveryCodes::leftSays($u)
+            . '. إن تغيّر هاتفك فأطفئ التحقق بخطوتين من ملفك برمز آخر، ثم فعّله على الجديد.');
     }
 
     /** إتمام الدخول الموحد: تصفير العدادات + سجل الجلسة + تدوير المعرف */

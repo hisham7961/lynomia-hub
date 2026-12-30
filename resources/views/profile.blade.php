@@ -33,11 +33,12 @@
             <form method="POST" action="{{ route('profile.2fa.disable') }}">
                 @csrf
                 <div class="pf-row">
-                    <input class="inp ltr @error('code') err @enderror" name="code" placeholder="رمز التطبيق الحالي" maxlength="6" inputmode="numeric" required>
+                    <input class="inp ltr @error('code') err @enderror" name="code" aria-label="رمز التطبيق أو رمز استرداد" placeholder="رمز التطبيق أو رمز استرداد" maxlength="16" autocomplete="off" required>
                     <button class="btn ghost sm" type="submit" data-confirm="تعطيل المصادقة الثنائية؟">تعطيل</button>
                 </div>
                 @error('code')<span class="ferr">{{ $message }}</span>@enderror
             </form>
+            @include('profile._spare')
         @elseif ($pending2fa)
             <p class="sub">١) افتح تطبيق المصادقة (Google Authenticator أو مشابه) ← إضافة حساب ← <b>إدخال مفتاح يدوياً</b>:</p>
             <div class="mono ltr pf-code">{{ $pending2fa }}</div>

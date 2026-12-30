@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Ops\Health;
@@ -21,7 +22,7 @@ class SecurityPosture
 {
     /** ترتيب الفحوص — الأسماء وحدها كي تُنفَّذ كلٌّ منها معزولةً عن أخواتها */
     protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged',
-                             'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
+                             'recoveryCodes', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
                              'vaultRotation', 'apiStale', 'shareOpen', 'auditChain', 'demoMode', 'ownerCount',
                              'defaultPassword', 'debugMode', 'backupFresh',   // v2.399
                              // (WP-9.4 · §7.13) مفتاحا الطوارئ المفصولان: كانا يُقرآن في
@@ -204,6 +205,20 @@ class SecurityPosture
             'من يملك إدارة المستخدمين أو الأسرار أو التصدير أو التدقيق — وكل مالك — يفتح النظام كله بحسابٍ واحد. كلمةُ مرورٍ وحدها لا تكفي هنا.',
             $n, $n ? "{$n} حساباً بصلاحيةٍ خطرة بلا تحقّقٍ بخطوتين — فعّله لهم من ملفاتهم قبل أي شيءٍ آخر." : '',
             route('users.index'));
+    }
+
+    /** أصحابُ الصلاحيات الخطرة ممّن فعّلوا التحقّقَ ولا رمزَ استردادٍ لهم: هاتفٌ يضيع يقفل البابَ على صاحبه */
+    protected static function recoveryCodes(): array
+    {
+        /** @var \Illuminate\Support\Collection<int, User> $held */
+        $held = User::query()->with('role')->where('status', '!=', 'موقوف')->whereIn('role_id', ApiTokens::privilegedRoleIds())->where('totp_enabled', true)->orderBy('id')->get();
+        $without = $held->filter(fn (User $u) => RecoveryCodes::left($u) === 0);
+        [$n, $owners] = [$without->count(), $without->filter(fn (User $u) => hub_is_owner($u))->count()];
+
+        return self::row('recovery_codes', 'رموز الاسترداد لأصحاب الصلاحيات الخطرة', $n ? 'wn' : 'ok',
+            'من فقد هاتفَه ولا رمزَ استردادٍ له لا يدخل حتى يُطفئ له غيرُه تحقّقَه. ومالكٌ وحيدٌ لا أحدَ يعلوه ليفعل.',
+            $n, $n ? "حساباتٌ بلا رموز: {$n}" . ($owners ? "، منها حساباتُ مالك: {$owners}" : '') . '. يُصدرها كلُّ واحدٍ من ملفّه الشخصيّ.' : '',
+            route('users.index', ['twofa' => 'on']));
     }
 
     protected static function twofaCoverage(): array

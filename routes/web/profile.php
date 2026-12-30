@@ -24,7 +24,9 @@ use Illuminate\Support\Facades\Route;
     Route::post('profile/token/{id}/rotate', [ProfileController::class, 'tokenRotate'])->name('profile.token.rotate');
     Route::post('profile/2fa/start', [ProfileController::class, 'twofaStart'])->name('profile.2fa.start');
     Route::post('profile/2fa/confirm', [ProfileController::class, 'twofaConfirm'])->name('profile.2fa.confirm');
-    Route::post('profile/2fa/disable', [ProfileController::class, 'twofaDisable'])->name('profile.2fa.disable');
+    Route::post('profile/2fa/disable', [ProfileController::class, 'twofaDisable'])->name('profile.2fa.disable')->middleware('throttle:10,1');
+    Route::post('profile/2fa/codes', [ProfileController::class, 'twofaCodes'])->name('profile.2fa.codes')->middleware('throttle:10,1');
+    Route::get('profile/2fa/codes', [ProfileController::class, 'twofaCodesShow'])->name('profile.2fa.codes.show');
 
     // تصعيد المصادقة (Step-Up): إعادةُ تحقّقٍ قبل الأفعال الحسّاسة
     Route::get('stepup', [StepUpController::class, 'show'])->name('stepup.show');
