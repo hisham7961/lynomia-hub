@@ -38,7 +38,7 @@ final class Money
     }
 
     /** المحسوبُ على السقف: المعروفُ، وما جُهلت كلفتُه بتقديره */
-    private static function counted(Builder $q): int
+    public static function counted(Builder $q): int
     {
         return (int) $q->whereNotIn('status', ['released'])->toBase()->selectRaw('COALESCE(SUM(COALESCE(cost_micro, estimate_micro, reserved_micro, 0)),0) c')->value('c');
     }
