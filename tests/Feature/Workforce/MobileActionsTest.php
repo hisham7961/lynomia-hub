@@ -323,9 +323,13 @@ class MobileActionsTest extends DigitalCase
     public function test_رسائلُ_القسم_عربيةٌ_كلُّها(): void
     {
         $r = $this->reviewed($d = $this->hired());
+        $terms = self::M . '/' . ($w = $this->draft(['name' => 'ثانٍ']))->id . '/terms/' . $w->versions()->sole()->id;
         $h = $this->phone($this->lead);
         $long = str_repeat('س', 5000);
+        $hold = $h->postJson(self::M . '/holds', ['scope' => 'deployment', 'deployment' => $d->id, 'why' => 'مراجعة'])->assertCreated()->json('data.hold.id');
         foreach ([
+            [$terms, []], [$terms, ['decision' => 'x', 'seal' => ['x'], 'why' => $long]], [$terms, ['decision' => 'approve']], [$terms, ['decision' => 'approve', 'seal' => $long]], [$terms, ['decision' => 'reject']],
+            [self::M . '/holds/' . $hold . '/lift', []], [self::M . '/holds/' . $hold . '/lift', ['why' => $long]],
             [self::M . '/holds', []], [self::M . '/holds', ['scope' => 'x', 'why' => $long]], [self::M . '/holds', ['scope' => 'deployment', 'why' => 'x']], [self::M . '/holds', ['scope' => 'company', 'why' => 'x']],
             [self::M . '/runs/' . $r->id . '/return', []], [self::M . '/runs/' . $r->id . '/return', ['why' => $long]],
             [self::M . '/' . $d->id . '/tasks', ['title' => $long, 'what' => $long, 'due' => 'غداً', 'task' => 'x']],
