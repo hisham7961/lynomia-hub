@@ -307,6 +307,7 @@ final class Recommendations
                 if (! $projectId && hub_can(auth()->user(), 'hr', 'v')
                     && \Illuminate\Support\Facades\Schema::hasTable('attendance')) {
                     $team = \App\Support\Workforce\Workday::teamToday();
+                    if ($team['n'] && $team['n']['noreport'] === null) $masked[] = 'تقارير يومية ناقصة';
                     $missing = (int) ($team['n']['noreport'] ?? 0);
                     if ($missing > 0) {
                         $add($missing >= 5 ? 'مهم' : 'اطّلاع', '📝', $missing . ' تقريرٌ يوميٌّ ناقصٌ اليوم',

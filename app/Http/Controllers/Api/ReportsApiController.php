@@ -72,12 +72,13 @@ class ReportsApiController extends Controller
         $emps = hub_company_scope(hub_scope(Employee::query(), 'hr'), 'hr')
             ->whereNull('deleted_at')->where('status', 'نشط')
             ->orderBy('name')->limit(500)->get(['id', 'name', 'dept', 'user_id']);
-        $comp = DailyWorkCompliance::resolveMany($emps, $date);
+        $comp = (new \App\Support\Workforce\DayMask($r->user()))->cells(DailyWorkCompliance::resolveMany($emps, $date));
+        [$noName, $noDept] = [hub_field_mode($r->user(), 'hr', 'name') === 'hide', hub_field_mode($r->user(), 'hr', 'dept') === 'hide'];
 
         return response()->json([
             'date' => $date,
             'employees' => $emps->map(fn ($e) => [
-                'employee_id' => $e->id, 'name' => $e->name, 'dept' => $e->dept,
+                'employee_id' => $e->id, 'name' => $noName ? null : $e->name, 'dept' => $noDept ? null : $e->dept,
                 'compliance' => DailyWorkCompliance::apiShape($comp[$e->id]),
             ])->values(),
         ]);

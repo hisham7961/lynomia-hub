@@ -565,6 +565,10 @@ final class ProjectEconomics
         $noState = FieldMask::hidden('projects', 'status', $user);      // «متوقف» حالةُ المشروع نفسُها
         if ($noState) $f = array_values(array_filter($f, fn ($x) => ($x['k'] ?? '') !== 'الحالة التشغيلية'));
         if (count($f) === count($h['factors'] ?? [])) return $h;
+        // لم يبقَ عاملٌ يُقاس: لا درجةَ تُقال، والصفرُ كان يُقرأ «متعثر» بلا دليل
+        if (! array_filter($f, fn ($x) => (int) $x['w'] > 0)) {
+            return ['score' => null, 'factors' => [], 'paused' => false, 'cap' => null, 'tone' => '', 'label' => FieldMask::TEXT];
+        }
 
         $wsum = array_sum(array_map(fn ($x) => (int) $x['w'], $f)) ?: 1;
         $score = (int) round(array_sum(array_map(fn ($x) => $x['s'] * $x['w'], $f)) / $wsum);

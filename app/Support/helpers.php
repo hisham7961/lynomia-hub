@@ -2619,7 +2619,7 @@ if (! function_exists('hub_okr_progress')) {
             }
         }
 
-        return $out;
+        return \App\Support\Insights\OkrCentre::masked($out);
     }
 }
 
@@ -5116,9 +5116,10 @@ if (! function_exists('hub_okr_board')) {
     function hub_okr_board($user = null): array
     {
         $user = $user ?? auth()->user();
+        $hid = \App\Support\Insights\OkrCentre::hides($user);   // والترتيبُ بمحجوبٍ يكشفه
         $objs = hub_scope(\App\Models\Objective::query(), 'okrs')->whereNull('deleted_at')
-            ->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END")
-            ->orderBy('due')->limit(120)->get();
+            ->when(! $hid['status'], fn ($q) => $q->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END"))
+            ->when($hid['due'], fn ($q) => $q->orderBy('title')->orderBy('id'), fn ($q) => $q->orderBy('due'))->limit(120)->get();
 
         $rows = [];
         foreach ($objs as $o) {
@@ -5131,11 +5132,12 @@ if (! function_exists('hub_okr_board')) {
         return [
             'rows' => $rows,
             'n' => count($rows),
-            'measured' => count($measured),
-            'unmeasured' => count($rows) - count($measured),
+            'hid' => $hid,
+            'measured' => $hid['pct'] ? null : count($measured),
+            'unmeasured' => $hid['pct'] ? null : count($rows) - count($measured),
             'avg' => $measured ? (int) round(array_sum(array_map(fn ($r) => $r['p']['pct'], $measured)) / count($measured)) : null,
-            'behind' => count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متأخر')),
-            'ahead' => count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متقدّم')),
+            'behind' => $hid['pct'] || $hid['pace'] ? null : count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متأخر')),
+            'ahead' => $hid['pct'] || $hid['pace'] ? null : count(array_filter($measured, fn ($r) => ($r['p']['pace'] ?? '') === 'متقدّم')),
             'auto' => count(array_filter($rows, fn ($r) => collect($r['p']['krs'] ?? [])->contains('auto', true))),
         ];
     }

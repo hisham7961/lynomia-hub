@@ -37,6 +37,8 @@ trait World
     /** صاحبا الصفِّ الرابع، واحدٌ لكلِّ نسخة @var array{0: User, 1: User} */
     private array $others;
     private int $dates = 0;
+    /** @var array<string, true> */
+    private array $sown = [];
     /** @var list<int> */
     private array $primes = [];
 
@@ -50,6 +52,15 @@ trait World
     /** مضاعفاتٌ تجعل الصفَّ واقعيّاً حيث تشترط الشاشةُ ذلك (المدفوعُ دون الإجماليّ…) */
     private const TIMES = ['fin' => ['amount' => 7, 'tax' => 2, 'total' => 11, 'paid' => 3], 'stock' => ['qty' => 2, 'reorder' => 5], 'quotes' => ['total' => 13, 'cost' => 3]];
     private const Q = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
+    /** يومُ اليوم في الشاشات اليوميّة: بصمةُ حضورٍ وتقريرٌ لليوم، وإجازةٌ تغطّيه. [صفّ ⇒ البُعدُ بالأيّام في كلِّ نسخة] */
+    private const TODAY = ['attend.date' => [3 => [0, 0]], 'updates.workDate' => [3 => [0, 0]], 'leaves.from' => [0 => [-2, -3]], 'leaves.to' => [0 => [3, 4]]];
+    /** ما يخصّ القارئَ نفسَه (صفُّه الثاني): ملفُّه وحضورُه وإجازتُه وتقريرُه. يراه في شاشاته وإن حُجب الحقلُ عن دوره، فلا يتبدّل ولا يُوسَم */
+    private const OWN = ['hr', 'attend', 'leaves', 'updates', 'hrlog'];
+    /**
+     * ما لا يتبدّل بين النسختين لأنّه يقرّر **ما للقارئ** لا ما يُعرض عليه: مهمّةٌ خاصّةٌ بغيره لا يراها أصلاً،
+     * وسياسةٌ أو مقالٌ مطلوبٌ منه إقرارُه أو قراءتُه يُطلب منه وإن حُجب الحقلُ عن دوره (`ExemptionsTest` يثبتها).
+     */
+    private const DECIDES = ['tasks.private', 'policies.ackRequired', 'kb.mustRead'];
     /** حالاتٌ وأنواعٌ تفتح الشاشاتِ التي تعرض الصفّ */
     private const KINDS = [
         'fin.kind' => ['فاتورة مبيعات', 'فاتورة مبيعات', 'مصروف'],
@@ -137,10 +148,14 @@ trait World
             $free = array_values(array_diff(self::Q, $times));
             foreach ($nums as $f) if (! isset($times[$f['key']])) $times[$f['key']] = array_shift($free);
             // وفي الثانية مضاعفاتٌ أخرى: فلو بقيت لثبتت النسبةُ بين الحقلين ولم يُرَ تسرّبُها
+            $first = $times;
             if ($side) $times = array_map(fn ($q) => self::Q[(int) array_search($q, self::Q, true) + 1], $times);
             $primes = array_map(fn ($r) => $this->prime($side * 400 + ($side ? 399 - ($mi * 4 + $r) : $mi * 4 + $r)), [0, 1, 2, 3]);
-            for ($r = 0; $r < 4; $r++) $this->sow($m, $def, $r, $side, $times, $primes[$r]);
-            $this->markNumbers($m, $times, $primes);
+            // صفُّ القارئ نفسِه بقيم النسخة الأولى دائماً
+            $own = in_array($m, self::OWN, true);
+            if ($own && $side) { $primes[1] = $this->prime($mi * 4 + 1); }
+            for ($r = 0; $r < 4; $r++) $this->sow($m, $def, $r, $own && $r === 1 ? 0 : $side, $own && $r === 1 ? $first : $times, $primes[$r]);
+            $this->markNumbers($m, $times, $primes, $own);
         }
         $this->usersRow($side);
         $this->extras($side);
@@ -172,8 +187,9 @@ trait World
         foreach (['created_at', 'updated_at'] as $ts) if (\App\Support\Platform\SchemaCache::hasColumn($table, $ts)) $row[$ts] = now()->subDay()->setTime(12 - $r, 0);   // أمس: ليس تاريخَ أيِّ حقلٍ مزروع
         if (\App\Support\Platform\SchemaCache::hasColumn($table, 'created_by')) $row['created_by'] = $this->ids['users'][$r];
         try {
-            if ($side) DB::table($table)->where('id', $row['id'])->update(array_diff_key($row, ['id' => 1]));
+            if (isset($this->sown[$row['id']])) DB::table($table)->where('id', $row['id'])->update(array_diff_key($row, ['id' => 1]));
             else DB::table($table)->insert($row);
+            $this->sown[$row['id']] = true;
         } catch (\Throwable $e) {
             $this->seedErrors[] = "$m#$r " . Str::limit($e->getMessage(), 260);
         }
@@ -188,7 +204,8 @@ trait World
         $word = 'z' . 'qw'[$side] . base_convert((string) (crc32($name) % 1679616 + 1679616), 10, 36) . 'z';
         // الأكوادُ تُبحَث بحروفٍ كبيرة
         if (in_array($key, ['code', 'sku', 'serial', 'barcode'], true)) $word = strtoupper($word);
-        $mark = function (string $token) use ($name, $title) { if (! $title) $this->marks[strtolower($token)][] = $name; };
+        $plain = $title || ($r === 1 && in_array($m, self::OWN, true));
+        $mark = function (string $token) use ($name, $plain) { if (! $plain) $this->marks[strtolower($token)][] = $name; };
         if ($r < 3 && isset(self::KINDS["$m.$key"])) return self::KINDS["$m.$key"][$r];
         switch ((string) $f['type']) {
             case 'ref':
@@ -205,11 +222,12 @@ trait World
                 return $prime * $times[$key];
             case 'date': case 'dt':
                 $d = $this->day($r, $side);
+                if (isset(self::TODAY["$m.$key"][$r])) return now()->addDays(self::TODAY["$m.$key"][$r][$side])->toDateString();
                 if ($f['type'] === 'dt') $d->setTime(9 + ($i + $side) % 9, ($i * 7 + $side) % 60);
                 $mark($d->toDateString());
 
                 return $f['type'] === 'dt' ? $d->toDateTimeString() : $d->toDateString();
-            case 'bool': return $r === 3 ? $side : 1;
+            case 'bool': return in_array("$m.$key", self::DECIDES, true) ? (int) ($r < 2) : ($r === 3 ? $side : 1);
             case 'sel':
                 $opts = array_values(array_filter((array) ($f['options'] ?? []), 'is_string'));
                 if (! $opts || $r === 3) { $mark($word); return $word; }
@@ -229,6 +247,9 @@ trait World
         return $word . ' نص';
     }
 
+    /** «الآن» في المسح: آخرُ يومٍ من شهرٍ وهو يومُ عمل، فما مضى خلاله يقع في «هذا الشهر» كلُّه وما يأتي في الذي بعده */
+    protected const NOW = '2026-08-31 10:30:00';
+
     /** يومٌ من صنفِ صفِّه: قادمٌ خلال شهر، أو ماضٍ خلال شهر، أو قديم — والنسختان في الصنف نفسِه */
     private function day(int $r, int $side): Carbon
     {
@@ -239,10 +260,11 @@ trait World
     }
 
     /** علاماتُ الأرقام: القيمةُ، ومجموعُ كلِّ حقلين وفرقُهما، وكلُّ ذلك مجموعاً عبر أيِّ صفوفٍ من الأربعة */
-    private function markNumbers(string $m, array $times, array $primes): void
+    private function markNumbers(string $m, array $times, array $primes, bool $own): void
     {
         $keys = array_keys($times);
         for ($set = 1; $set < 16; $set++) {
+            if ($own && $set === 2) continue;   // رقمُه وحدَه له أن يراه، ومجموعٌ يدخله غيرُه لا
             $p = 0; $rows = [];
             for ($r = 0; $r < 4; $r++) if ($set >> $r & 1) { $p += $primes[$r]; $rows[] = $r; }
             $at = '#' . implode('+', $rows);
@@ -270,9 +292,11 @@ trait World
     private function usersRow(int $side): void
     {
         $x = 'qw'[$side];
-        foreach (['email' => "z{$x}mail1@t.local", 'phone' => '+9659991717' . $side, 'title' => "z{$x}title1z نص", 'allowed_ip' => "10.77.88.9$side"] as $c => $v) {
-            DB::table('users')->where('id', $this->mate->id)->update([$c => $v]);
-            $this->marks[$c === 'title' ? "z{$x}title1z" : $v][] = 'users.' . ($c === 'allowed_ip' ? 'allowedIp' : $c) . '#0';
+        // والحسابُ يُقرأ في شاشاته من أعمدةٍ غيرِ أعمدة سجلِّ الوحدات (`job_title` لا `title`)، فتُزرع القيمةُ في الاثنين
+        foreach (['email' => ['email'], 'phone' => ['phone'], 'title' => ['title', 'job_title'], 'allowedIp' => ['allowed_ip', 'allowed_ips'], 'expiry' => ['expiry', 'expires_at']] as $key => $cols) {
+            $v = ['email' => "z{$x}mail1@t.local", 'phone' => '+9659991717' . $side, 'title' => "z{$x}title1z نص", 'allowedIp' => "10.77.88.9$side", 'expiry' => '2031-03-1' . $side][$key];
+            DB::table('users')->where('id', $this->mate->id)->update(array_fill_keys($cols, $v));
+            $this->marks[$key === 'title' ? "z{$x}title1z" : $v][] = "users.$key#0";
         }
     }
 

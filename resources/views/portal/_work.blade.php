@@ -8,38 +8,40 @@
 
 @if ($work === null)
     @include('partials.empty', ['icon' => '🔗',
-        'text' => 'لا حساب نظامٍ مرتبطٌ بهذا الملف — أرقامُ العمل تُقاس على حساب الموظف، فلا رقم قبل الربط'])
+        'text' => $noLink ? 'حسابُ الموظف محجوب عن دورك، فلا تُجمع أرقامُ عمله.' : 'لا حساب نظامٍ مرتبطٌ بهذا الملف — أرقامُ العمل تُقاس على حساب الموظف، فلا رقم قبل الربط'])
 @else
     @php
         $wOt = $work['on_time'];
         $wRes = $work['resolution'];
-        $wDash = fn ($v) => $v === null ? '—' : $v;   // «لا أرى» لا «صفر»
+        $wHid = $work['hid'];
+        // «لا أرى» لا «صفر»: الوحدةُ غيرُ المرئية «—»، والحقلُ المحجوب «محجوب»
+        $wDash = fn ($v, string $of) => $v ?? ($wHid[$of] ? 'محجوب' : '—');
     @endphp
     @include('partials.cc.kpis', ['items' => [
-        ['label' => 'أُنجز في النافذة', 'value' => $wDash($work['completed']),
+        ['label' => 'أُنجز في النافذة', 'value' => $wDash($work['completed'], 'tasks'),
          'tone' => $work['completed'] === null ? 'g' : 'ok',
          'hint' => $work['may']['tasks']
             ? 'من ختم الإنجاز على المهمة — تعديلٌ لاحقٌ عليها لا يغيّر تاريخَها'
-            : 'وحدةُ المهام غيرُ مرئيةٍ لحسابك، فلا رقمَ يُعرض'],
-        ['label' => 'مهام مفتوحة', 'value' => $wDash($work['open']), 'tone' => 'g'],
-        ['label' => 'متأخّرة الآن', 'value' => $wDash($work['overdue']),
-         'tone' => $work['overdue'] ? 'bad' : 'ok',
+            : ($wHid['tasks'] ? 'حالةُ المهام أو مسؤولُها محجوبٌ عن دورك' : 'وحدةُ المهام غيرُ مرئيةٍ لحسابك، فلا رقمَ يُعرض')],
+        ['label' => 'مهام مفتوحة', 'value' => $wDash($work['open'], 'tasks'), 'tone' => 'g'],
+        ['label' => 'متأخّرة الآن', 'value' => $wDash($work['overdue'], 'due'),
+         'tone' => $work['overdue'] === null ? 'g' : ($work['overdue'] ? 'bad' : 'ok'),
          'hint' => 'مفتوحةٌ فات موعدُها — لقطةُ اللحظة لا النافذة'],
-        ['label' => 'الالتزام بالموعد', 'value' => $wOt['pct'] === null ? '—' : $wOt['pct'] . '٪',
+        ['label' => 'الالتزام بالموعد', 'value' => $wOt['pct'] === null ? ($wHid['due'] ? 'محجوب' : '—') : $wOt['pct'] . '٪',
          'tone' => $wOt['pct'] === null ? 'g' : ($wOt['pct'] >= 80 ? 'ok' : ($wOt['pct'] >= 50 ? 'wn' : 'bad')),
          'sub' => $wOt['with_due'] ? $wOt['on_time'] . ' في الموعد من ' . $wOt['with_due'] . ' منجزةٍ لها موعد'
-                : 'لا منجزاتٍ لها موعدٌ في النافذة'],
-        ['label' => 'تذاكر حُلّت', 'value' => $wDash($work['tickets_resolved']),
+                : ($wHid['due'] ? null : 'لا منجزاتٍ لها موعدٌ في النافذة')],
+        ['label' => 'تذاكر حُلّت', 'value' => $wDash($work['tickets_resolved'], 'tickets'),
          'tone' => 'g', 'sub' => $work['tickets_open'] === null ? null : $work['tickets_open'] . ' مفتوحةٌ الآن'],
-        ['label' => 'متوسط الحل', 'value' => $wRes['avg_h'] === null ? '—' : $wRes['avg_h'] . ' س',
+        ['label' => 'متوسط الحل', 'value' => $wRes['avg_h'] === null ? ($wHid['tickets'] ? 'محجوب' : '—') : $wRes['avg_h'] . ' س',
          'tone' => 'g',
          'sub' => $wRes['of'] ? 'من ' . $wRes['of'] . ' تذكرة' . ($wRes['capped'] ? ' (عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::PEOPLE_SAMPLE_CAP . ')' : '')
-                : 'لا تذاكرَ حُلّت في النافذة',
+                : ($wHid['tickets'] ? null : 'لا تذاكرَ حُلّت في النافذة'),
          'hint' => 'من ختم حلّ التذكرة إن وُجد، وإلا من آخر تعديلٍ عليها'],
-        ['label' => 'مشاريع', 'value' => $wDash($work['projects_open']), 'tone' => 'g',
+        ['label' => 'مشاريع', 'value' => $work['projects_open'] ?? ($work['may']['tasks'] && $work['may']['projects'] ? 'محجوب' : $wDash(null, $work['may']['projects'] ? 'tasks' : 'projects')), 'tone' => 'g',
          'sub' => $work['projects_managed'] === null ? null : 'يدير ' . $work['projects_managed'],
          'hint' => 'مشاريعُ مختلفةٌ في مهامه المفتوحة'],
-        ['label' => 'اعتمادات حُسمت', 'value' => $wDash($work['approvals_decided']), 'tone' => 'g',
+        ['label' => 'اعتمادات حُسمت', 'value' => $wDash($work['approvals_decided'], 'approvals'), 'tone' => 'g',
          'sub' => $work['approvals_waiting'] === null ? null : $work['approvals_waiting'] . ' تنتظر حسمَه',
          'hint' => 'من ختم الحسم على الاعتماد (decided_by/decided_at) لا من حالته'],
     ]])

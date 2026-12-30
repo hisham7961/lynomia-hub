@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Ai\Reports\EmployeePerformance;
 use App\Support\Ai\Reports\PerformanceAccess;
 use App\Support\Ai\Reports\PerformancePeriod;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -39,7 +40,7 @@ class PerformanceReportController extends Controller
 
         $emps = PerformanceAccess::employees($u)->whereNotNull('user_id')
             ->where(fn ($w) => $w->whereNull('status')->orWhere('status', '!=', EmployeePerformance::ENDED))
-            ->when($q !== '', fn ($w) => $w->where('name', 'like', '%' . $q . '%'))
+            ->when($q !== '' && ! FieldMask::hidden('hr', 'name', $u), fn ($w) => $w->where('name', 'like', '%' . $q . '%'))
             ->orderBy('name')->orderBy('id')->limit(self::LIST_LIMIT)->get(['id', 'name', 'title', 'dept', 'manager_id']);
 
         // أحدثُ فترةٍ لكلِّ موظّف — ترتيبٌ صريحٌ ثمّ أوّلُ صفٍّ لكلِّ مفتاح
@@ -49,7 +50,7 @@ class PerformanceReportController extends Controller
             ->unique('employee_id')->keyBy('employee_id');
 
         return view('reports.performance_index', [
-            'emps' => $emps, 'latest' => $latest, 'q' => $q, 'me' => (string) $u->id,
+            'emps' => FieldMask::rows('hr', $emps, $u), 'latest' => $latest, 'q' => $q, 'me' => (string) $u->id,
             'masked' => PerformanceAccess::masked($u), 'why' => EmployeePerformance::whyNot(),
         ]);
     }

@@ -5,6 +5,7 @@ namespace App\Support\Workforce;
 use Illuminate\Support\Facades\DB;
 use App\Support\Insights\ActionCenter;
 use App\Support\Platform\Audit;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Severity;
 use App\Support\Platform\TimeRange;
 
@@ -130,6 +131,23 @@ class ExecutionStats
     }
 
     /**
+     * ما حُجب عن القارئ ممّا تُعَدّ منه أرقامُ التنفيذ: مفتاحٌ لكل عائلة أرقام، ورقمُها عندئذٍ `null` لا صفر.
+     * و`null` قارئاً هو صاحبُ الطلب الجاري. ولقطةُ الأمر المجدول بلا قارئٍ فتبقى كاملة.
+     *
+     * @return array{tasks: bool, due: bool, tickets: bool, sla: bool, approvals: bool, projects: bool, issues: bool}
+     */
+    public static function hides($user = null): array
+    {
+        $h = fn (string $m, $keys) => FieldMask::hidden($m, $keys, $user);
+
+        return [
+            'tasks' => $h('tasks', 'status'), 'due' => $h('tasks', ['status', 'due']),
+            'tickets' => $h('tickets', 'status'), 'sla' => $h('tickets', ['status', 'priority']),
+            'approvals' => $h('approvals', 'status'), 'projects' => $h('projects', 'status'), 'issues' => $h('issues', 'status'),
+        ];
+    }
+
+    /**
      * إسقاطُ المنشأة: عدّاداتُ التنفيذ كلُّها بتجميعٍ في القاعدة.
      * تُستدعى خلف `hub_monitor()` + `hub_org_analytics_guard()` — أرقامُها تجمع
      * عبر كل الشركات، فالحسابُ المعزول يُصَدّ في المتحكم قبل الوصول هنا.
@@ -138,6 +156,7 @@ class ExecutionStats
     {
         $prev = $r->prev();
         $today = now()->toDateString();
+        $hid = self::hides($user);
 
         // ١) نشِطٌ اليوم — نبضةُ الجلسة (sessions_log.last_seen_at تُحدَّث مع كل
         //    طلب عبر SessionSentry) لا زياراتُ الصفحات: النبضةُ حضورٌ، والزياراتُ لا.
@@ -180,11 +199,14 @@ class ExecutionStats
         //    نفسُها — لا عتبةَ ثانية). اختيارُ الأربعين حتميٌّ بـorderBy('id').
         $projects = hub_open_scope(DB::table('projects')->whereNull('deleted_at'))
             ->orderBy('id')->limit(self::HEALTH_SAMPLE_CAP)->get(['id', 'name']);
+        //    وبعين القارئ: عاملٌ حُجب أصلُه لا يدخل الدرجة، ومن لا درجةَ له لا يُقال «ليس في خطر».
         $atRisk = [];
-        foreach ($projects as $p) {
-            $h = hub_project_health($p->id);
+        $scored = $projects->isEmpty();
+        foreach ($hid['projects'] ? [] : $projects as $p) {
+            $h = hub_project_health_for($user, $p->id);
+            $scored = $scored || ($h['score'] ?? null) !== null;
             if (($h['score'] ?? 100) < 55) {
-                $atRisk[] = ['id' => $p->id, 'name' => $p->name, 'score' => (int) $h['score']];
+                $atRisk[] = ['id' => $p->id, 'name' => FieldMask::title('projects', $p, $user), 'score' => (int) $h['score']];
             }
         }
         usort($atRisk, fn ($a, $b) => [$a['score'], $a['id']] <=> [$b['score'], $b['id']]);
@@ -196,21 +218,21 @@ class ExecutionStats
         return [
             'range' => $r,
             'active_today' => $activeToday,
-            'completed' => hub_compare((float) $dCur->n, (float) $dPrev->n),
-            'on_time' => [
+            'completed' => $hid['tasks'] ? null : hub_compare((float) $dCur->n, (float) $dPrev->n),
+            'on_time' => $hid['due'] ? null : [
                 'pct' => self::onTimePct($dCur), 'prev_pct' => self::onTimePct($dPrev),
                 'on_time' => (int) $dCur->on_time, 'with_due' => (int) $dCur->with_due,
             ],
-            'overdue' => $overdue,
-            'open_tickets' => $openTickets,
-            'sla_breaches' => ['n' => $slaBreaches, 'of' => $tk->count(),
+            'overdue' => $hid['due'] ? null : $overdue,
+            'open_tickets' => $hid['tickets'] ? null : $openTickets,
+            'sla_breaches' => $hid['sla'] ? null : ['n' => $slaBreaches, 'of' => $tk->count(),
                 'capped' => $tk->count() >= self::SLA_SAMPLE_CAP],
-            'projects_at_risk' => ['rows' => $atRisk, 'n' => count($atRisk),
+            'projects_at_risk' => ! $scored ? null : ['rows' => $atRisk, 'n' => count($atRisk),
                 'of' => $projects->count(), 'capped' => $projects->count() >= self::HEALTH_SAMPLE_CAP],
-            'pending_approvals' => $pendingApprovals,
-            'trend' => self::completionTrend($r),
-            'departments' => self::departments($r, $today),
-            'load' => self::loadBalance($r, $today),
+            'pending_approvals' => $hid['approvals'] ? null : $pendingApprovals,
+            'trend' => $hid['tasks'] ? null : self::completionTrend($r),
+            'departments' => self::departments($r, $today, $user),
+            'load' => self::loadBalance($r, $today, $user),
         ];
     }
 
@@ -242,14 +264,13 @@ class ExecutionStats
         $ids = array_values(array_unique(array_filter(array_map('strval', $userIds), fn ($v) => $v !== '')));
         if (! $ids) return [];
 
-        $may = fn (string $m) => $reader === null || hub_can($reader, $m, 'v');
         $scope = fn ($q, string $m) => $reader === null ? $q : hub_scope($q, $m, $reader);
         $today = now()->toDateString();
 
-        $mayTasks = $may('tasks');
-        $mayTickets = $may('tickets');
-        $mayAppr = $may('approvals');
-        $mayProj = $may('projects');
+        ['tasks' => $mayTasks, 'tickets' => $mayTickets, 'approvals' => $mayAppr, 'projects' => $mayProj] = self::mayCount($reader);
+        // المتأخّرُ والالتزامُ من الموعد، و«مشاريعُ يعمل عليها» من مشروع المهمة
+        $noDue = FieldMask::hidden('tasks', 'due', $reader);
+        $noProj = FieldMask::hidden('tasks', 'projectId', $reader);
 
         $out = [];
         foreach ($ids as $id) $out[$id] = self::blankPerson($r, $reader);
@@ -267,7 +288,7 @@ class ExecutionStats
                 $k = (string) $x->assignee_id;
                 if (! isset($out[$k])) continue;
                 $out[$k]['completed'] = (int) $x->n;
-                $out[$k]['on_time'] = [
+                if (! $noDue) $out[$k]['on_time'] = [
                     'pct' => (int) $x->with_due > 0
                         ? (int) round((int) $x->on_time * 100 / (int) $x->with_due) : null,
                     'on_time' => (int) $x->on_time, 'with_due' => (int) $x->with_due,
@@ -286,8 +307,8 @@ class ExecutionStats
                 $k = (string) $x->assignee_id;
                 if (! isset($out[$k])) continue;
                 $out[$k]['open'] = (int) $x->open_n;
-                $out[$k]['overdue'] = (int) $x->late_n;
-                if ($mayProj) $out[$k]['projects_open'] = (int) $x->proj_n;
+                if (! $noDue) $out[$k]['overdue'] = (int) $x->late_n;
+                if ($mayProj && ! $noProj) $out[$k]['projects_open'] = (int) $x->proj_n;
             }
         }
 
@@ -378,23 +399,49 @@ class ExecutionStats
         return $out;
     }
 
+    /** أيفتح القارئُ الوحدةَ؟ وبلا قارئٍ إسقاطُ المنشأة خلف حارسها */
+    private static function mayOpen($reader, string $m): bool
+    {
+        return $reader === null || hub_can($reader, $m, 'v');
+    }
+
+    /**
+     * أيُعَدّ للشخص من هذه الوحدة؟ تُفتح للقارئ، ويرى ما يقوم عليه العدّ: الحالةَ ومن السجلُّ له.
+     *
+     * @return array{tasks: bool, tickets: bool, approvals: bool, projects: bool}
+     */
+    private static function mayCount($reader): array
+    {
+        $out = [];
+        foreach (['tasks' => 'assigneeId', 'tickets' => 'assigneeId', 'approvals' => 'approverId', 'projects' => 'managerId'] as $m => $who) {
+            $out[$m] = self::mayOpen($reader, $m) && ! FieldMask::hidden($m, ['status', $who], $reader);
+        }
+
+        return $out;
+    }
+
     /**
      * الشكلُ الصفريّ لإسقاط الشخص — **الحالةُ الفارغةُ الصادقة**: وحدةٌ لا يراها
      * القارئ تُعيد `null` لا صفراً (صفرٌ يقول «لا عمل»، وnull تقول «لا أرى»).
      */
     protected static function blankPerson(TimeRange $r, $reader = null): array
     {
-        $may = fn (string $m) => $reader === null || hub_can($reader, $m, 'v');
-        $t = $may('tasks'); $k = $may('tickets'); $a = $may('approvals'); $p = $may('projects');
+        $may = self::mayCount($reader);
+        ['tasks' => $t, 'tickets' => $k, 'approvals' => $a, 'projects' => $p] = $may;
+        $noDue = self::hides($reader)['due'];
 
         return [
             'range' => $r,
-            'may' => ['tasks' => $t, 'tickets' => $k, 'approvals' => $a, 'projects' => $p],
+            'may' => $may,
+            // محجوبٌ حقلُها لا صلاحيتُها: فتقول البطاقةُ «محجوب» لا «لا ترى الوحدة»
+            'hid' => ['tasks' => ! $t && self::mayOpen($reader, 'tasks'), 'due' => $noDue,
+                'tickets' => ! $k && self::mayOpen($reader, 'tickets'), 'approvals' => ! $a && self::mayOpen($reader, 'approvals'),
+                'projects' => ! $p && self::mayOpen($reader, 'projects')],
             'open' => $t ? 0 : null,
-            'overdue' => $t ? 0 : null,
+            'overdue' => $t && ! $noDue ? 0 : null,
             'completed' => $t ? 0 : null,
             'on_time' => ['pct' => null, 'on_time' => 0, 'with_due' => 0],
-            'projects_open' => $t && $p ? 0 : null,
+            'projects_open' => $t && $p && ! FieldMask::hidden('tasks', 'projectId', $reader) ? 0 : null,
             'projects_managed' => $p ? 0 : null,
             'tickets_open' => $k ? 0 : null,
             'tickets_resolved' => $k ? 0 : null,
@@ -472,7 +519,9 @@ class ExecutionStats
     public static function personTimeline(string $userId, TimeRange $r, $reader = null, int $limit = 20): array
     {
         $reader = $reader ?? auth()->user();
-        $may = fn (string $m) => $reader === null || hub_can($reader, $m, 'v');
+        // «أُنجزت» و«حُلّت» و«حُسم» حالاتٌ: من حُجبت عنه حالةُ الوحدة أو صاحبُ السجلّ لا يُروى له حدثُها
+        $counts = self::mayCount($reader);
+        $may = fn (string $m) => $counts[$m];
         $scope = fn ($q, string $m) => $reader === null ? $q : hub_scope($q, $m, $reader);
 
         $ev = [];
@@ -488,7 +537,7 @@ class ExecutionStats
                         ->tap(fn ($q) => $r->apply($q, 'completed_at'))
                         ->orderByDesc('completed_at')->orderByDesc('id')->limit($limit)
                         ->get(['id', 'title', 'completed_at']) as $t) {
-                $add($t->completed_at, '✅', 'مهمة أُنجزت', $t->title, route('m.show', ['tasks', $t->id]));
+                $add($t->completed_at, '✅', 'مهمة أُنجزت', FieldMask::title('tasks', $t, $reader), route('m.show', ['tasks', $t->id]));
             }
         }
 
@@ -498,7 +547,7 @@ class ExecutionStats
                         ->tap(fn ($q) => $r->apply($q, 'updated_at'))
                         ->orderByDesc('updated_at')->orderByDesc('id')->limit($limit)
                         ->get(['id', 'subject', 'updated_at']) as $t) {
-                $add($t->updated_at, '🎫', 'تذكرة حُلّت', $t->subject, route('m.show', ['tickets', $t->id]));
+                $add($t->updated_at, '🎫', 'تذكرة حُلّت', FieldMask::title('tickets', $t, $reader), route('m.show', ['tickets', $t->id]));
             }
         }
 
@@ -509,7 +558,7 @@ class ExecutionStats
                         ->orderByDesc('decided_at')->orderByDesc('id')->limit($limit)
                         ->get(['id', 'title', 'status', 'decided_at']) as $a) {
                 $add($a->decided_at, '🔏', 'اعتماد حُسم',
-                    trim($a->title . ($a->status ? ' — ' . $a->status : '')),
+                    trim(FieldMask::title('approvals', $a, $reader) . ($a->status ? ' — ' . $a->status : '')),
                     route('m.show', ['approvals', $a->id]));
             }
         }
@@ -583,8 +632,13 @@ class ExecutionStats
      * `employees.user_id`) لا من `tasks.dept`: قائمتاهما مختلفتان، وعمودُ المهمة
      * إدخالٌ حرٌّ لا يُطابق الهيكل. تجميعان اثنان في القاعدة + عدُّ الرؤوس.
      */
-    protected static function departments(TimeRange $r, string $today): array
+    protected static function departments(TimeRange $r, string $today, $user = null): ?array
     {
+        if (FieldMask::hidden('hr', 'dept', $user)) return null;   // اللوحُ كلُّه بالقسم
+        $noHeads = FieldMask::hidden('hr', 'status', $user);
+        $noTasks = FieldMask::hidden('tasks', ['status', 'assigneeId'], $user);
+        $noDue = $noTasks || FieldMask::hidden('tasks', 'due', $user);
+
         $join = fn () => DB::table('tasks')
             ->join('employees', 'employees.user_id', '=', 'tasks.assignee_id')
             ->whereNull('tasks.deleted_at')->whereNull('employees.deleted_at');
@@ -613,11 +667,11 @@ class ExecutionStats
             $dn = $done[$d] ?? null;
             $rows[] = [
                 'dept' => (string) $d,
-                'heads' => (int) ($heads[$d] ?? 0),
-                'open' => (int) ($open[$d]->open_n ?? 0),
-                'overdue' => (int) ($open[$d]->late_n ?? 0),
-                'done' => (int) ($dn->done_n ?? 0),
-                'on_time_pct' => $dn && (int) $dn->with_due > 0
+                'heads' => $noHeads ? null : (int) ($heads[$d] ?? 0),
+                'open' => $noTasks ? null : (int) ($open[$d]->open_n ?? 0),
+                'overdue' => $noDue ? null : (int) ($open[$d]->late_n ?? 0),
+                'done' => $noTasks ? null : (int) ($dn->done_n ?? 0),
+                'on_time_pct' => ! $noDue && $dn && (int) $dn->with_due > 0
                     ? (int) round((int) $dn->on_time * 100 / (int) $dn->with_due) : null,
             ];
         }
@@ -632,13 +686,15 @@ class ExecutionStats
      * فوق الطاقة، وبلا تكليف، وتأخّرٌ كثيف، وتشتّتُ التوزيع — إشاراتُ اختلالٍ
      * لا ترتيبَ جدارة. ولا أثرَ لعدد الزيارات هنا إطلاقاً (spec §5.5).
      */
-    protected static function loadBalance(TimeRange $r, string $today): array
+    protected static function loadBalance(TimeRange $r, string $today, $user = null): array
     {
         $cap = hub_capacity($r->from->toDateString(), $r->to->toDateString());
         $rows = collect($cap['rows']);
+        $noLate = FieldMask::hidden('tasks', ['status', 'due', 'assigneeId'], $user);
+        $noName = FieldMask::hidden('hr', 'name', $user);
 
         // تأخّرٌ كثيف: مهامٌ مفتوحةٌ فائتةُ الموعد لكل مكلَّف — تجميعٌ واحد
-        $lateBy = hub_open_scope(DB::table('tasks')->whereNull('deleted_at'))
+        $lateBy = $noLate ? collect() : hub_open_scope(DB::table('tasks')->whereNull('deleted_at'))
             ->whereNotNull('assignee_id')->whereNotNull('due')->where('due', '<', $today)
             ->selectRaw('assignee_id, COUNT(*) n')->groupBy('assignee_id')
             ->orderByRaw('COUNT(*) DESC')->orderBy('assignee_id')->get();
@@ -647,19 +703,19 @@ class ExecutionStats
             ->whereIn('user_id', $lateBy->pluck('assignee_id'))
             ->orderBy('id')->get(['user_id', 'name'])->keyBy('user_id');
         $heavy = $lateBy->filter(fn ($x) => (int) $x->n >= self::HEAVY_OVERDUE_MIN)
-            ->map(fn ($x) => ['name' => $emp->get($x->assignee_id)->name ?? 'حسابٌ بلا ملفّ موظف',
+            ->map(fn ($x) => ['name' => $noName ? FieldMask::TEXT : ($emp->get($x->assignee_id)->name ?? 'حسابٌ بلا ملفّ موظف'),
                 'n' => (int) $x->n])->values()->all();
 
         $loads = $rows->pluck('load')->filter(fn ($v) => $v !== null)->map(fn ($v) => (int) $v);
 
         return [
             'from' => $cap['from'], 'to' => $cap['to'],
-            'over' => $rows->filter(fn ($x) => ($x['load'] ?? 0) > 100)
+            'over' => ! $cap['sees']['load'] ? null : $rows->filter(fn ($x) => ($x['load'] ?? 0) > 100)
                 ->map(fn ($x) => ['id' => $x['id'], 'name' => $x['name'], 'load' => (int) $x['load']])
                 ->values()->all(),
-            'idle' => $rows->filter(fn ($x) => ($x['linked'] ?? false) && ($x['tasks'] ?? 0) === 0)
+            'idle' => ! $cap['sees']['tasks'] ? null : $rows->filter(fn ($x) => ($x['linked'] ?? false) && ($x['tasks'] ?? 0) === 0)
                 ->map(fn ($x) => ['id' => $x['id'], 'name' => $x['name']])->values()->all(),
-            'heavy_overdue' => $heavy,
+            'heavy_overdue' => $noLate ? null : $heavy,
             'unlinked' => (int) ($cap['totals']['unlinked'] ?? 0),
             'spread' => $loads->isEmpty() ? null
                 : ['max' => $loads->max(), 'min' => $loads->min(), 'gap' => $loads->max() - $loads->min()],
@@ -687,6 +743,7 @@ class ExecutionStats
             'stalled'  => self::stalledTasks(),
             'reopened' => self::reopenedTickets(),
             'signals'  => self::actionSignals(),
+            'hid'      => self::hides(),
         ];
     }
 
@@ -725,9 +782,10 @@ class ExecutionStats
         // في سجل الوحدات (config/hub.php) لا قائمةٌ حرّةٌ جديدة
         $tw = DB::table('tickets')->whereNull('deleted_at')->where('status', 'بانتظار العميل');
         $tp = DB::table('tasks')->whereNull('deleted_at')->where('status', self::PAUSED_STATUS);
+        $hid = self::hides();
 
         return [
-            'approvals' => [
+            'approvals' => $hid['approvals'] ? null : [
                 'decided_n' => $decided->count(),
                 'avg_h' => $decided->isEmpty() ? null : round($sum / $decided->count(), 1),
                 'max_h' => $decided->isEmpty() ? null : round($max, 1),
@@ -735,9 +793,9 @@ class ExecutionStats
                 'pending' => $pending,
                 'oldest_days' => $ageDays($oldestAt),
             ],
-            'tickets_waiting' => ['n' => (int) (clone $tw)->count(),
+            'tickets_waiting' => $hid['tickets'] ? null : ['n' => (int) (clone $tw)->count(),
                 'oldest_days' => $ageDays((clone $tw)->min('updated_at'))],
-            'tasks_paused' => ['n' => (int) (clone $tp)->count(),
+            'tasks_paused' => $hid['tasks'] ? null : ['n' => (int) (clone $tp)->count(),
                 'oldest_days' => $ageDays((clone $tp)->min('updated_at'))],
         ];
     }
@@ -763,7 +821,8 @@ class ExecutionStats
     {
         $rows = collect();
         $capped = false;
-        foreach (['tasks', 'tickets'] as $mod) {
+        $hid = self::hides();
+        foreach (array_filter(['tasks', 'tickets'], fn ($m) => ! $hid[$m]) as $mod) {
             $part = DB::table('audits')
                 ->where('module', $mod)
                 ->whereNotNull('after->status')
@@ -832,7 +891,8 @@ class ExecutionStats
         };
 
         $capped = false;
-        if (\Illuminate\Support\Facades\Schema::hasTable('work_updates')) {
+        // نصٌّ يُنقَل حرفيّاً: مصدرٌ حُجب عن القارئ لا يُقرأ له أصلاً
+        if (! FieldMask::hidden('updates', 'problems') && \Illuminate\Support\Facades\Schema::hasTable('work_updates')) {
             $wu = DB::table('work_updates')->whereNull('deleted_at')
                 ->whereNotNull('problems')->whereRaw("TRIM(problems) <> ''")
                 ->tap(fn ($q) => $r->apply($q))
@@ -844,7 +904,7 @@ class ExecutionStats
 
         // أسبابُ تأخيرٍ دُوِّنت أو حُدِّثت في النافذة (العمودُ بلا ختمِ وقتٍ خاص —
         // updated_at أصدقُ المتاح، ويُصرَّح بذلك في نص المنهجية)
-        $lr = DB::table('tasks')->whereNull('deleted_at')
+        $lr = FieldMask::hidden('tasks', 'lateReason') ? collect() : DB::table('tasks')->whereNull('deleted_at')
             ->whereNotNull('late_reason')->whereRaw("TRIM(late_reason) <> ''")
             ->tap(fn ($q) => $r->apply($q, 'updated_at'))
             ->orderByDesc('updated_at')->orderByDesc('id')->limit(self::WAIT_SAMPLE_CAP)
@@ -856,7 +916,9 @@ class ExecutionStats
         // الأكثرُ تكراراً أولاً ثم النصُّ فالمصدرُ فاصلَين حتميَّين
         usort($rows, fn ($a, $b) => [$b['n'], $a['text'], $a['source']] <=> [$a['n'], $b['text'], $b['source']]);
 
-        return ['rows' => array_slice($rows, 0, 8), 'total' => count($rows), 'capped' => $capped];
+        return ['rows' => array_slice($rows, 0, 8), 'total' => count($rows), 'capped' => $capped,
+            'hid' => array_keys(array_filter(['تقارير العمل' => FieldMask::hidden('updates', 'problems'),
+                'أسباب تأخير المهام' => FieldMask::hidden('tasks', 'lateReason')]))];
     }
 
     /**
@@ -866,6 +928,8 @@ class ExecutionStats
      */
     protected static function stalledTasks(): array
     {
+        if (self::hides()['tasks']) return ['n' => null, 'threshold_days' => self::STALL_DAYS, 'rows' => []];
+
         $thr = now()->subDays(self::STALL_DAYS);
         $q = fn () => hub_open_scope(DB::table('tasks')->whereNull('deleted_at'))
             ->where(fn ($w) => $w->whereNull('status')->orWhere('status', '<>', self::PAUSED_STATUS))
@@ -874,14 +938,15 @@ class ExecutionStats
         $n = (int) $q()->count();
         $rows = $q()->orderBy('updated_at')->orderBy('id')->limit(8)
             ->get(['id', 'title', 'assignee_id', 'updated_at']);
-        $names = hub_ref_labels('users', $rows->pluck('assignee_id')->filter()->all());
+        $noWho = FieldMask::hidden('tasks', 'assigneeId');
+        $names = hub_ref_labels('users', $noWho ? [] : $rows->pluck('assignee_id')->filter()->all());
 
         return [
             'n' => $n,
             'threshold_days' => self::STALL_DAYS,
             'rows' => $rows->map(fn ($t) => [
-                'id' => $t->id, 'title' => (string) $t->title,
-                'assignee' => $t->assignee_id ? ($names[$t->assignee_id] ?? '—') : null,
+                'id' => $t->id, 'title' => FieldMask::title('tasks', $t),
+                'assignee' => $noWho ? null : ($t->assignee_id ? ($names[$t->assignee_id] ?? '—') : null),
                 'days' => (int) \Illuminate\Support\Carbon::parse($t->updated_at)->diffInDays(now()),
             ])->values()->all(),
         ];
@@ -899,6 +964,8 @@ class ExecutionStats
      */
     protected static function reopenedTickets(): array
     {
+        if (self::hides()['tickets']) return ['n' => null, 'total' => null, 'rows' => [], 'capped' => false];
+
         $rows = DB::table('tickets')->whereNull('deleted_at')
             ->whereNotNull('meta->reopened')
             ->orderByDesc('updated_at')->orderByDesc('id')->limit(self::REOPEN_SAMPLE_CAP)
@@ -910,7 +977,7 @@ class ExecutionStats
             $c = (int) ((json_decode((string) $t->meta, true) ?: [])['reopened'] ?? 0);
             if ($c < 1) continue;
             $total += $c;
-            $list[] = ['id' => $t->id, 'subject' => (string) $t->subject, 'n' => $c];
+            $list[] = ['id' => $t->id, 'subject' => FieldMask::title('tickets', $t), 'n' => $c];
         }
         usort($list, fn ($a, $b) => [$b['n'], $a['id']] <=> [$a['n'], $b['id']]);
 
@@ -959,6 +1026,7 @@ class ExecutionStats
     {
         return [
             'range' => $r,
+            'hid' => self::hides(),
             'summary' => self::executionSummary($r),
             'projects' => self::projectExecution($r),
             'flow' => self::taskFlow($r),
@@ -997,20 +1065,23 @@ class ExecutionStats
 
         $d = self::doneAgg($r);
         $completed = (int) $d->n;
+        $hid = self::hides();
+        $none = $hid['tasks'];
 
         return [
             'range' => $r,
+            'hid' => $hid,
             // بلا خطّةٍ لا نسبةَ إنجاز: `null` تقول «لا قياس»، والصفرُ يقول «فشلٌ تامّ»
-            'planned' => ['n' => $planN, 'done' => $planDone,
+            'planned' => $hid['due'] ? ['n' => null, 'done' => null, 'pct' => null] : ['n' => $planN, 'done' => $planDone,
                 'pct' => $planN > 0 ? (int) round($planDone * 100 / $planN) : null],
-            'completed' => $completed,
-            'open' => (int) self::openTasks()->count(),
-            'overdue' => self::overdueNow($today),
-            'blocked' => (int) DB::table('tasks')->whereNull('deleted_at')
+            'completed' => $none ? null : $completed,
+            'open' => $none ? null : (int) self::openTasks()->count(),
+            'overdue' => $hid['due'] ? null : self::overdueNow($today),
+            'blocked' => $none ? null : (int) DB::table('tasks')->whereNull('deleted_at')
                 ->where('status', self::PAUSED_STATUS)->count(),
-            'on_time' => ['pct' => self::onTimePct($d),
+            'on_time' => $hid['due'] ? ['pct' => null, 'on_time' => null, 'with_due' => null] : ['pct' => self::onTimePct($d),
                 'on_time' => (int) $d->on_time, 'with_due' => (int) $d->with_due],
-            'throughput' => self::throughput($completed, $r),
+            'throughput' => $none ? ['n' => null, 'days' => null, 'per_day' => null, 'per_week' => null] : self::throughput($completed, $r),
         ];
     }
 
@@ -1029,6 +1100,14 @@ class ExecutionStats
         $today = now()->toDateString();
         $empty = ['rows' => [], 'n' => 0, 'of' => 0, 'capped' => false,
                   'cap' => self::PROJECTS_TABLE_CAP, 'risk_rule' => self::RISK_RULE];
+        $hid = self::hides();
+        if ($hid['projects']) return $empty;   // «مفتوحٌ» هو الحالةُ نفسُها
+        // المحجوبُ لا يُرفع علَماً: وإلا قال الخطرُ ما حُجب عن قارئه
+        $noTask = $hid['tasks'] || FieldMask::hidden('tasks', 'projectId');
+        $noLate = $noTask || $hid['due'];
+        $noBlock = FieldMask::hidden('updates', ['problems', 'projectId']);
+        $noWho = FieldMask::hidden('projects', 'managerId');
+        $noPct = FieldMask::hidden('projects', 'progress');
 
         // ١) المشاريعُ المفتوحة — عيّنةٌ **معلَنةُ المعنى** (أحدثُها) بترتيبٍ حتميّ
         $projects = hub_open_scope(DB::table('projects')->whereNull('deleted_at'))
@@ -1063,14 +1142,14 @@ class ExecutionStats
         }
 
         // ٤) أسماءُ المديرين دفعةً واحدة (لا استعلامَ لكل صف)
-        $owners = hub_ref_labels('users', $projects->pluck('manager_id')->filter()->all());
+        $owners = hub_ref_labels('users', $noWho ? [] : $projects->pluck('manager_id')->filter()->all());
 
         $rows = [];
         foreach ($projects as $p) {
             $t = $tasks[$p->id] ?? null;
-            $late = (int) ($t->late_n ?? 0);
-            $paused = (int) ($t->paused_n ?? 0);
-            $blk = (int) ($blockers[$p->id] ?? 0);
+            $late = $noLate ? null : (int) ($t->late_n ?? 0);
+            $paused = $noTask ? null : (int) ($t->paused_n ?? 0);
+            $blk = $noBlock ? null : (int) ($blockers[$p->id] ?? 0);
 
             $flags = [];
             if ($late > 0) $flags[] = 'مهامُّ متأخّرة';
@@ -1079,12 +1158,12 @@ class ExecutionStats
 
             $rows[] = [
                 'id' => $p->id,
-                'name' => (string) $p->name,
-                'owner' => $p->manager_id ? ($owners[$p->manager_id] ?? null) : null,
+                'name' => FieldMask::title('projects', $p),
+                'owner' => $noWho ? 'المدير محجوب' : ($p->manager_id ? ($owners[$p->manager_id] ?? null) : null),
                 'status' => $p->status !== null ? (string) $p->status : null,
-                'progress' => $p->progress !== null ? (float) $p->progress : null,
-                'tasks' => (int) ($t->n ?? 0),
-                'completed' => (int) ($t->done_n ?? 0),
+                'progress' => ! $noPct && $p->progress !== null ? (float) $p->progress : null,
+                'tasks' => FieldMask::hidden('tasks', 'projectId') ? null : (int) ($t->n ?? 0),
+                'completed' => $noTask ? null : (int) ($t->done_n ?? 0),
                 'overdue' => $late,
                 'blocked' => $paused,
                 'blockers' => $blk,
@@ -1101,6 +1180,7 @@ class ExecutionStats
         ]);
 
         return ['rows' => $rows, 'n' => count($rows), 'of' => $projects->count(),
+                'blind' => $noLate || $noBlock,   // علَمٌ لم يُفحَص لا يُقال عنه «معلومة» بلا خطر
                 'capped' => $projects->count() >= self::PROJECTS_TABLE_CAP,
                 'cap' => self::PROJECTS_TABLE_CAP, 'risk_rule' => self::RISK_RULE];
     }
@@ -1115,18 +1195,19 @@ class ExecutionStats
     {
         $d = self::doneAgg($r);
         $completed = (int) $d->n;
+        ['tasks' => $none, 'due' => $noDue] = self::hides();
 
         return [
             'range' => $r,
             'created' => (int) DB::table('tasks')->whereNull('deleted_at')
                 ->tap(fn ($q) => $r->apply($q))->count(),
-            'completed' => $completed,
-            'reopened' => self::reopenedTasks($r),
-            'overdue' => self::overdueNow(now()->toDateString()),
-            'cycle' => self::cycleTime($r),
-            'on_time' => ['pct' => self::onTimePct($d),
+            'completed' => $none ? null : $completed,
+            'reopened' => $none ? ['n' => null, 'source' => 'audits'] : self::reopenedTasks($r),
+            'overdue' => $noDue ? null : self::overdueNow(now()->toDateString()),
+            'cycle' => $none ? null : self::cycleTime($r),
+            'on_time' => $noDue ? ['pct' => null, 'on_time' => null, 'with_due' => null] : ['pct' => self::onTimePct($d),
                 'on_time' => (int) $d->on_time, 'with_due' => (int) $d->with_due],
-            'throughput' => self::throughput($completed, $r),
+            'throughput' => $none ? ['n' => null, 'days' => null, 'per_day' => null, 'per_week' => null] : self::throughput($completed, $r),
         ];
     }
 
@@ -1171,16 +1252,18 @@ class ExecutionStats
             }
         }
 
+        ['tickets' => $none, 'sla' => $noSla] = self::hides();
+
         return [
             'range' => $r,
             'opened' => (int) DB::table('tickets')->whereNull('deleted_at')
                 ->tap(fn ($q) => $r->apply($q))->count(),
-            'resolved' => (int) $closedQ()->count(),
+            'resolved' => $none ? null : (int) $closedQ()->count(),
             // الالتزام يُقاس على ما له لحظةُ حلٍّ فعلية — لا على ما لم يُقَس بعد
-            'sla' => ['pct' => $res ? (int) round($met * 100 / count($res)) : null,
+            'sla' => $noSla ? null : ['pct' => $res ? (int) round($met * 100 / count($res)) : null,
                 'met' => $met, 'of' => count($res)],
-            'response' => self::hoursStat($resp),
-            'resolution' => self::hoursStat($res),
+            'response' => $none ? null : self::hoursStat($resp),
+            'resolution' => $none ? null : self::hoursStat($res),
             'reopened' => self::reopenedTickets(),
             'sample' => $rows->count(),
             'capped' => $rows->count() >= self::SLA_SAMPLE_CAP,
@@ -1215,7 +1298,7 @@ class ExecutionStats
 
         $put('completion_pct', $x['planned']['pct'] === null ? null : (float) $x['planned']['pct']);
         $put('ontime_pct', $x['on_time']['pct'] === null ? null : (float) $x['on_time']['pct']);
-        $put('overdue', (float) $x['overdue']);
+        $put('overdue', $x['overdue'] === null ? null : (float) $x['overdue']);
         $put('open_issues', (float) self::openIssues());
 
         return $x;
@@ -1235,8 +1318,11 @@ class ExecutionStats
         }
         if (! \Illuminate\Support\Facades\Schema::hasTable('metric_points')) return $out;
 
+        // السلسلةُ نسخةُ الرقم اليوميّة: من حُجب عنه أصلُ الرقم لا يقرأ تاريخَه
+        $hid = self::hides();
+        $see = array_values(array_filter(self::SNAPSHOT_METRICS, fn ($m) => ! $hid[$m === 'open_issues' ? 'issues' : 'due']));
         $rows = DB::table('metric_points')->where('module', 'execution')->where('record_id', 'org')
-            ->whereIn('metric', self::SNAPSHOT_METRICS)
+            ->whereIn('metric', $see)
             ->where('at', '>=', now()->subDays($days))
             ->orderBy('metric')->orderBy('at')->orderBy('id')
             ->get(['metric', 'value', 'at']);

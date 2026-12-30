@@ -1,7 +1,8 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'مركز الابتكار')
 @section('content')
-<div class="tk-top"><h2>مركز الابتكار</h2><p>الأعلى درجةً أولاً: الأثر × الثقة × سهولة التنفيذ</p>
+<div class="tk-top"><h2>مركز الابتكار</h2><p>{{ $noIce ? 'الأحدث أولاً. درجة ICE محجوبة عن دورك.' : 'الأعلى درجةً أولاً: الأثر × الثقة × سهولة التنفيذ' }}</p>
     <a class="btn ghost sm" href="{{ route('m.index', 'ideas') }}">📋 كل الأفكار</a>
     @if (hub_can(auth()->user(), 'ideas', 'a'))
         <a class="btn p sm" href="{{ route('m.create', 'ideas') }}">＋ فكرة جديدة</a>
@@ -13,19 +14,21 @@
 {{-- القمع: من فكرةٍ إلى مشروع --}}
 <ol class="in-path">
     <li><b>{{ $pulse['n'] }}</b><span>💡 الأفكار</span><small>{{ $pulse['q90'] }} خلال ٩٠ يوماً</small></li>
-    <li><b>{{ $pulse['scored'] }}/{{ $pulse['n'] }}</b><span>📐 مقيَّمة</span><small>غير المقيَّمة لا تترتّب</small></li>
-    <li class="end"><b>{{ $pulse['promoted'] }}</b><span>🚀 صارت مشاريع</span><small>{{ $pulse['n'] ? (int) round($pulse['promoted'] / $pulse['n'] * 100) : 0 }}٪ من الأفكار</small></li>
+    <li><b>{{ $pulse['scored'] === null ? 'محجوب' : $pulse['scored'] . '/' . $pulse['n'] }}</b><span>📐 مقيَّمة</span><small>غير المقيَّمة لا تترتّب</small></li>
+    <li class="end"><b>{{ $pulse['promoted'] ?? 'محجوب' }}</b><span>🚀 صارت مشاريع</span><small>{{ $pulse['promoted'] === null ? FieldMask::TEXT : ($pulse['n'] ? (int) round($pulse['promoted'] / $pulse['n'] * 100) : 0) . '٪ من الأفكار' }}</small></li>
 </ol>
 
 <div class="in-garden">
 @forelse ($ideas as $i)
-    <article class="in-idea {{ $i->ice === null ? 'raw' : '' }} {{ $loop->first && $i->ice !== null ? 'top' : '' }}">
+    <article class="in-idea {{ $i->ice === null && ! $noIce ? 'raw' : '' }} {{ $loop->first && $i->ice !== null ? 'top' : '' }}">
         <div class="in-score" title="الأثر × الثقة × السهولة"><b>{{ $i->ice ?? '—' }}</b><span>ICE</span></div>
-        <h3><a href="{{ route('m.show', ['ideas', $i->id]) }}">{{ \Illuminate\Support\Str::limit($i->title, 60) }}</a></h3>
+        <h3><a href="{{ route('m.show', ['ideas', $i->id]) }}">{{ \Illuminate\Support\Str::limit(FieldMask::title('ideas', $i), 60) }}</a></h3>
         @if ($i->problem)<p>{{ \Illuminate\Support\Str::limit($i->problem, 110) }}</p>@endif
         @if ($i->ice !== null)
             {{-- ثلاثُ أوراقٍ بطول درجاتها --}}
             <div class="in-leaf"><span style="--v:{{ (int) $i->impact }}">الأثر {{ $i->impact }}</span><span style="--v:{{ (int) $i->confidence }}">الثقة {{ $i->confidence }}</span><span style="--v:{{ (int) $i->ease }}">السهولة {{ $i->ease }}</span></div>
+        @elseif ($noIce)
+            <p class="tk-hint">درجة التقييم محجوبة عن دورك</p>
         @else
             <p class="tk-hint">⚠️ غير مقيَّمة — أضف الأثر والثقة والسهولة لتترتّب</p>
         @endif
@@ -37,7 +40,7 @@
         </div>
         <footer>
             @if ($i->by_id && isset($byUsers[$i->by_id]))<span>اقترحها <b>{{ $byUsers[$i->by_id] }}</b></span>@endif
-            @if (! $i->project_id && in_array($i->status, ['معتمدة', 'قيد التقييم'], true) && hub_can(auth()->user(), 'projects', 'a') && hub_can(auth()->user(), 'ideas', 'e'))
+            @if (! $i->project_id && in_array($i->status, ['معتمدة', 'قيد التقييم'], true) && ! FieldMask::hidden('ideas', [...\App\Http\Controllers\Web\InnovationController::CARRIED, 'projectId']) && hub_can(auth()->user(), 'projects', 'a') && hub_can(auth()->user(), 'ideas', 'e'))
                 <form method="POST" action="{{ route('ideas.promote', $i->id) }}"
                       data-confirm="ترقية «{{ \Illuminate\Support\Str::limit($i->title, 40) }}» إلى مشروع؟">
                     @csrf<button class="btn p sm">🚀 رقِّ لمشروع</button>
@@ -58,7 +61,7 @@
         <ol>
         @foreach ($contributors as $c)
             <li><span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::hue($c['name']) }}"><span>{{ mb_substr($c['name'], 0, 1) }}</span></span>
-                <b>{{ $c['name'] }}</b><em title="درجة الإسهام">{{ $c['score'] }}</em>
+                <b>{{ $c['name'] }}</b>@if ($c['score'] !== null)<em title="درجة الإسهام">{{ $c['score'] }}</em>@endif
                 <small>{{ $c['n'] }} فكرة @if ($c['promoted'])، {{ $c['promoted'] }} صارت مشاريع @endif @if ($c['ice'])، متوسط ICE {{ $c['ice'] }} @endif @if ($c['recent'])، {{ $c['recent'] }} حديثة@endif</small></li>
         @endforeach
         </ol>
@@ -67,7 +70,7 @@
 
 @if ($ideas->count())
     <details class="tk-more"><summary>كيف تُحسب الدرجات؟</summary>
-        <p><b>ICE = الأثر × الثقة × سهولة التنفيذ</b>، كلٌّ من ١ إلى ١٠. {{ $scored }} من {{ $ideasN }} فكرة مقيَّمة، و<b>غير المقيَّمة تنزل للأسفل</b>.</p>
+        <p><b>ICE = الأثر × الثقة × سهولة التنفيذ</b>، كلٌّ من ١ إلى ١٠. @unless ($noIce) {{ $scored }} من {{ $ideasN }} فكرة مقيَّمة، و<b>غير المقيَّمة تنزل للأسفل</b>. @endunless</p>
         <p>الإسهام = عددُ الأفكار + <b>ما وصل منها إلى التنفيذ (بثلاثة أضعاف)</b> + متوسط جودتها، ويظهر في <b>ملف</b> كل موظف.</p>
         <p>الترقيةُ إلى مشروع ترث العنوان والمشكلة والوصف وتربطهما. والصور والملفات تُرفع من صفحة الفكرة.</p>
     </details>

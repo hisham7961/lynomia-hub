@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'تقارير للمراجعة')
 @section('content')
 <div class="hero">
@@ -23,23 +24,22 @@
 </div>
 
 <div class="pe-desk">
+        @php $wHid = fn (string $k) => FieldMask::hidden('updates', $k); @endphp
         @forelse ($items as $w)
             <article>
                 <header><i aria-hidden="true">{{ mb_substr($names[$w->created_by] ?? '؟', 0, 1) }}</i><div><b>{{ $names[$w->created_by] ?? '—' }}</b>
-                    <small>عن {{ optional($w->work_date)->format('Y-m-d') }}، قُدِّم {{ optional($w->submitted_at)->format('m-d H:i') }}</small></div>
-                    <span class="mono">{{ $w->hours ? number_format((float)$w->hours,1) . ' س' : '—' }}</span></header>
-                <p>{{ \Illuminate\Support\Str::limit($w->done, 220) }}</p>
-                <small>{{ $w->project?->name ?: 'داخليّ' }}@if ($w->task)، {{ $w->task->title }}@endif</small>
+                    <small>@unless ($wHid('workDate')) عن {{ optional($w->work_date)->format('Y-m-d') }}، @endunless قُدِّم {{ optional($w->submitted_at)->format('m-d H:i') }}</small></div>
+                    <span class="mono">{{ $wHid('hours') ? 'الساعات محجوبة' : ($w->hours ? number_format((float)$w->hours,1) . ' س' : '—') }}</span></header>
+                <p>{{ $wHid('done') ? 'نص الإنجاز ' . FieldMask::TEXT : \Illuminate\Support\Str::limit($w->done, 220) }}</p>
+                <small>{{ $wHid('projectId') ? 'المشروع محجوب' : ($w->project ? FieldMask::title('projects', $w->project) : 'داخليّ') }}@if ($w->task)، {{ FieldMask::title('tasks', $w->task) }}@endif</small>
                 @if ($w->progress !== null)<div class="prog" style="--v:{{ min(100, max(0, (float) $w->progress)) }}%"><i></i>{{ (float)$w->progress }}٪</div>@endif
                 <footer>
                     @php
-                        $emp = \App\Support\Workforce\ReportReview::employeeOf($w);
-                        $canAct = \App\Support\Workforce\ReportReview::canReview(auth()->user(), $w);
                         $isPending = $w->review_status === null || $w->review_status === \App\Support\Workforce\ReportReview::PENDING;
                     @endphp
                     {{-- القرارُ من الطابور نفسِه (الجولة 1 · F7): مديرُ المشروع بلا hr:v كان
                          بلا أيّ سبيلِ فعلٍ — الرابطُ الوحيدُ «مراجعة ↗» خلفَ بوّابةِ HR فيعطيه 403 --}}
-                    @if ($canAct && $isPending)
+                    @if (($canAct[(string) $w->id] ?? false) && $isPending)
                         <form method="post" action="{{ route('reports.review.act', $w->id) }}" style="display:inline-flex;gap:4px">
                             @csrf
                             <button class="btn xs" name="action" value="accept">✅ قبول</button>
@@ -48,8 +48,8 @@
                             <input type="hidden" name="feedback" value="">
                         </form>
                     @endif
-                    @if ($emp && hub_can(auth()->user(), 'hr', 'v'))
-                        <a class="btn ghost xs" href="{{ route('reports.day', ['emp'=>$emp->id,'date'=>optional($w->work_date)->format('Y-m-d')]) }}">اليوم كاملاً ↗</a>
+                    @if (($days[(string) $w->id] ?? null) && hub_can(auth()->user(), 'hr', 'v'))
+                        <a class="btn ghost xs" href="{{ route('reports.day', $days[(string) $w->id]) }}">اليوم كاملاً ↗</a>
                     @endif
                 </footer>
             </article>

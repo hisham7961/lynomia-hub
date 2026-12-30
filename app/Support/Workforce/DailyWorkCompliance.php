@@ -851,6 +851,7 @@ class DailyWorkCompliance
     /**
      * صياغةٌ آمنةٌ للـJSON (الواجهة/الجوال §93/§94) — نفسُ المُحلِّل، بلا نموذجِ
      * الموظّفِ وبتواريخَ نصّيّة. مصدرٌ واحدٌ للويبِ والواجهة (§101).
+     * ومن يقرأ يومَ غيره يمرّ قبلها بـ`DayMask`: المحجوبُ عن دوره `null`، واسمُه «محجوب عن دورك».
      */
     public static function apiShape(array $c): array
     {
@@ -860,7 +861,7 @@ class DailyWorkCompliance
             'open_shift'      => $c['open_shift'] ?? null,
             // ومعه «أحانَ وقتُ الحكمِ أصلاً؟» — فلا يقرأ عميلُ الـAPI «غائباً» في الفجر
             'verdict_pending' => (bool) ($c['verdict_pending'] ?? false),
-            'late_arrival'    => (bool) ($c['late_arrival'] ?? false),
+            'late_arrival'    => isset($c['hid']['late']) ? null : (bool) ($c['late_arrival'] ?? false),
             'checked_in'      => $c['checked_in'],
             'checked_out'     => $c['checked_out'],
             'time_in'         => $c['time_in'],

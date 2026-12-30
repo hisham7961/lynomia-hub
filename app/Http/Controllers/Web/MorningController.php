@@ -333,7 +333,7 @@ class MorningController extends Controller
                         ->whereNotIn('status', ['مكتمل', 'ملغى'])->limit(25)->get(['id', 'name']) as $p) {
                 $h = hub_project_health_for($u, $p->id);
                 if (($h['score'] ?? 100) < 55) {
-                    $bad->push(['t' => $p->name, 's' => 'صحة ' . $h['score'] . '٪ — ' . $h['label'],
+                    $bad->push(['t' => FieldMask::title('projects', $p), 's' => 'صحة ' . $h['score'] . '٪ — ' . $h['label'],
                                 'u' => $toCosts ? route('costs.index', ['p' => $p->id])
                                                 : route('m.show', ['projects', $p->id]),
                                 'tone' => 'bad']);

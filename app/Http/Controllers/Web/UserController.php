@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -45,12 +46,14 @@ class UserController extends Controller
         // تبويبُ السلّة: حساباتٌ محذوفةٌ ناعماً تُستعاد — رسائلُ النظام تُحيل إليها
         // (StaffController)، فوجودُها ليس ترفاً بل إتمامُ وعدٍ قائم.
         $trash = $r->input('trash') === '1';
+        $hid = self::hiddenColumns();   // والتصفيةُ بالمحجوب تكشفه صفّاً صفّاً، فلا تُقرأ
 
         $users = User::with('role')
             ->when($trash, fn ($q) => $q->onlyTrashed())
-            ->when($r->input('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('name', 'LIKE', "%$t%")->orWhere('email', 'LIKE', "%$t%")))
-            ->when($r->input('role'), fn ($q, $v) => $q->where('role_id', $v))
-            ->when($r->input('status'), fn ($q, $v) => $q->where('status', $v))
+            ->when($r->input('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('name', 'LIKE', "%$t%")
+                ->when(! isset($hid['email']), fn ($x) => $x->orWhere('email', 'LIKE', "%$t%"))))
+            ->when(isset($hid['role_id']) ? null : $r->input('role'), fn ($q, $v) => $q->where('role_id', $v))
+            ->when(isset($hid['status']) ? null : $r->input('status'), fn ($q, $v) => $q->where('status', $v))
             ->when($r->input('twofa') === 'off', fn ($q) => $q->where('totp_enabled', 0))
             ->when($r->input('twofa') === 'on', fn ($q) => $q->where('totp_enabled', 1))
             ->when($r->input('idle'), fn ($q) => $q->where(fn ($w) => $w->whereNull('last_login_at')
@@ -63,9 +66,22 @@ class UserController extends Controller
             ->whereIn('user_id', $users->pluck('id'))
             ->groupBy('user_id')->pluck(DB::raw('COUNT(*)'), 'user_id');
 
-        return view('users.index', ['users' => $users, 'live' => $live, 'trash' => $trash,
+        return view('users.index', ['users' => $users, 'live' => $live, 'trash' => $trash, 'hid' => $hid,
             'trashCount' => User::onlyTrashed()->count(),
             'roles' => Role::orderBy('name')->pluck('name', 'id')]);
+    }
+
+    /**
+     * أعمدةُ الحساب المحجوبةُ عن القارئ في هذه الشاشة. وعمودُ المسمّى والانتهاء والعناوين هنا
+     * غيرُ عمودها في سجل الوحدات، فالحجبُ بمفتاح الحقل والقيمةُ من عمودها.
+     *
+     * @return array<string, true>
+     */
+    private static function hiddenColumns(): array
+    {
+        $of = ['email' => 'email', 'phone' => 'phone', 'job_title' => 'title', 'role_id' => 'roleId', 'status' => 'status', 'expires_at' => 'expiry', 'allowed_ips' => 'allowedIp'];
+
+        return array_map(fn () => true, array_filter($of, fn ($key) => FieldMask::hidden('users', $key)));
     }
 
     /** شركات النظام لخانات العزل في النموذج */
@@ -85,7 +101,7 @@ class UserController extends Controller
     {
         $this->gate();
 
-        return view('users.form', ['u' => null, 'roles' => $this->assignableRoles(),
+        return view('users.form', ['u' => null, 'hid' => [], 'roles' => $this->assignableRoles(),
             'companies' => $this->companies(), 'reach' => null]);
     }
 
@@ -146,7 +162,7 @@ class UserController extends Controller
         $this->gate();
         $this->guardEscalation(null, $user);
 
-        return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles(),
+        return view('users.form', ['u' => $user, 'hid' => self::hiddenColumns(), 'roles' => $this->assignableRoles(),
             'companies' => $this->companies(),
             'reach' => $user->role ? RoleController::reach($user->role) : null]);
     }
@@ -154,6 +170,8 @@ class UserController extends Controller
     public function update(Request $r, User $user)
     {
         $this->gate();
+        // ما حُجب عن المحرّر لم يُعرض له فلا يُقرأ منه: تبقى قيمتُه المحفوظة كما هي
+        $r->merge(array_intersect_key($user->only(['email', 'phone', 'job_title', 'role_id', 'status', 'expires_at', 'allowed_ips']), self::hiddenColumns()));
         $this->guardEscalation(hub_str($r->input('role_id')), $user);
 
         $data = $r->validate([

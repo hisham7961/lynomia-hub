@@ -5,6 +5,7 @@ namespace App\Support\Workforce;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Str;
 
 /**
@@ -492,9 +493,15 @@ class Staff
 
     /* ────────── شاشة الفجوات ────────── */
 
-    /** من بلا حساب، ومن بلا ملف، ومن اختلف اسمُه بين الطرفين */
+    /**
+     * من بلا حساب، ومن بلا ملف، ومن اختلف اسمُه بين الطرفين.
+     * و`null` موضعَ القائمة يعني أنّ ما تُبنى منه محجوبٌ عن القارئ، لا أنها خالية.
+     */
     public static function gaps(): array
     {
+        // كلُّ فجوةٍ هنا تُقرأ من وصلة الملف بحسابه: من حُجبت عنه لا تُبنى له منها قائمة
+        if (FieldMask::hidden('hr', 'userId')) return ['noAccount' => null, 'noFile' => null, 'drift' => null, 'ghosts' => null];
+
         $emps = hub_scope(Employee::query(), 'hr')->with('user')->orderBy('name')->get();
         $linked = $emps->pluck('user_id')->filter()->all();
 
@@ -518,17 +525,21 @@ class Staff
                 ->orderBy('name')->orderBy('id')->get()
             : collect();
 
-        // اختلافُ الاسم بين الطرفين: أحدُهما عُدّل ولم يُعدَّل الآخر
+        // اختلافُ الاسم بين الطرفين: أحدُهما عُدّل ولم يُعدَّل الآخر. وما حُجب لا يُقارَن: فالظهورُ في القائمة يقول إنه اختلف
+        $noName = FieldMask::hidden('hr', 'name');
+        $noMail = FieldMask::hidden('hr', 'email');
         $drift = $emps->filter(fn ($e) => $e->user && (
-            trim((string) $e->name) !== trim((string) $e->user->name)
-            || (filled($e->email) && trim((string) $e->email) !== trim((string) $e->user->email))
+            (! $noName && trim((string) $e->name) !== trim((string) $e->user->name))
+            || (! $noMail && filled($e->email) && trim((string) $e->email) !== trim((string) $e->user->email))
         ))->values();
 
         // خدمةٌ انتهت وحسابٌ حيّ — لا ينبغي أن يقع بعد اليوم، ويُعرض إن وقع تاريخياً.
         // الحكمُ بـisActive الموحّد (F31): حالةٌ مجهولةٌ لا تُحسب حيّةً هنا كما لا يقبلها الدخول
-        $ghosts = $emps->filter(fn ($e) => $e->user
+        $ghosts = FieldMask::hidden('hr', 'status') ? null : $emps->filter(fn ($e) => $e->user
             && ! in_array((string) $e->status, self::OPEN, true)
             && $e->user->isActive())->values();
+        FieldMask::rows('hr', $emps);
+        FieldMask::rows('users', $noFile);
 
         return ['noAccount' => $noAccount, 'noFile' => $noFile, 'drift' => $drift, 'ghosts' => $ghosts];
     }

@@ -1,14 +1,15 @@
 @extends('layouts.app')
-@section('title', 'تفصيل يوم — ' . $emp->name)
+@use('App\Support\Platform\Modules\FieldMask')
+@section('title', 'تفصيل يوم — ' . FieldMask::title('hr', $emp))
 @section('content')
 @php
     $effTone = $c['tones']['effective'];   // النغمةُ من الكاتب (N-29)
-    $canReview = \App\Support\Workforce\ReportReview::canReviewAny(auth()->user());
+    $hid = $c['hid'];   // ما حُجب من هذا اليوم عن القارئ
     $canFinalize = hub_can(auth()->user(), 'hr', 'e') || auth()->user()->role?->is_owner;
 @endphp
 <div class="hero">
     <div>
-        <h2>👤 {{ $emp->name }} <span class="sub mono">{{ $date }}</span></h2>
+        <h2>👤 {{ FieldMask::title('hr', $emp) }} <span class="sub mono">{{ $date }}</span></h2>
         <div class="sub">ما ثبت، وما كُتب، وما احتُسب.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -22,13 +23,13 @@
          رأسِ عملِه — وشاشةُ المدير وبطاقتُه تقولانها. --}}
     @if (! $c['physical'] && ! empty($c['open_shift']))
         <li class="st ok"><b>على رأس العمل</b>
-            <span>منذ {{ $c['open_shift']['since'] }} (أمس)</span></li>
+            <span>@if ($c['open_shift']['since']) منذ {{ $c['open_shift']['since'] }} (أمس) @else منذ أمس @endif</span></li>
     @else
         <li class="st"><b>{{ $c['labels']['physical'] }}</b><span>الحضور الفعليّ</span></li>
     @endif
-    <li class="st"><b class="mono">{{ $c['time_in'] ?: '—' }}@if($c['time_out']) – {{ $c['time_out'] }}@endif</b><span>حضور — انصراف
+    <li class="st"><b class="mono">@if (isset($hid['in']) && isset($hid['out'])){{ FieldMask::TEXT }}@else{{ isset($hid['in']) ? 'محجوب' : ($c['time_in'] ?: '—') }}@if (isset($hid['out'])) – محجوب @elseif ($c['time_out']) – {{ $c['time_out'] }}@endif @endif</b><span>حضور — انصراف
         {{-- F11: دخولٌ بلا انصرافٍ في يومٍ ماضٍ — شارةٌ صريحةٌ ورابطُ التصحيح --}}
-        @if ($c['checked_in'] && ! $c['checked_out'] && $date < \App\Support\Platform\BusinessDate::today())
+        @if (! isset($hid['out']) && $c['checked_in'] && ! $c['checked_out'] && $date < \App\Support\Platform\BusinessDate::today())
             @if ($c['attendance'] && hub_can(auth()->user(), 'attend', 'e'))
                 <a class="bdg wn" href="{{ route('m.edit', ['attend', $c['attendance']->id]) }}" title="صحّح صفَّ الحضور — الساعاتُ لا تُختلق">انصراف مفقود ✎</a>
             @else
@@ -42,7 +43,8 @@
     @else
         <li class="{{ 'st ' . $effTone }}"><b>{{ $c['labels']['effective'] }}</b><span>الحالة المحتسَبة</span></li>
     @endif
-    @if ($c['deadline_at'])<li class="st"><b class="mono">{{ $c['deadline_at']->format('Y-m-d H:i') }}</b><span>مهلة التقرير</span></li>@endif
+    @if (isset($hid['out']))<li class="st"><b>{{ FieldMask::TEXT }}</b><span>مهلة التقرير</span></li>
+    @elseif ($c['deadline_at'])<li class="st"><b class="mono">{{ $c['deadline_at']->format('Y-m-d H:i') }}</b><span>مهلة التقرير</span></li>@endif
 </ol>
 
 <div class="pe-why">
@@ -67,20 +69,27 @@
 </div>
 
 <section class="pe-log">
-    <h3>بنود اليوم ({{ $entries->count() }})</h3>
+    @php
+        // قيمةُ الحقل، أو `null` ومعها «محجوب»: الفراغُ والمحجوبُ لا يُكتبان سواءً
+        $wHid = fn (string $k) => ! $mine && FieldMask::hidden('updates', $k);
+        $wGone = array_keys(array_filter(['المشروع' => $wHid('projectId'), 'المهمة' => $wHid('taskId'), 'الإنجاز' => $wHid('done'), 'الجاري' => $wHid('doing'),
+            'العوائق' => $wHid('problems'), 'التالي' => $wHid('next'), 'التقدم' => $wHid('progress'), 'الساعات' => $wHid('hours')]));
+    @endphp
+    <h3>بنود اليوم @unless (isset($hid['report'])) ({{ $entries->count() }}) @endunless</h3>
+    @if ($wGone && $entries->isNotEmpty())<div class="sub">{{ FieldMask::TEXT }} في كل بند: {{ implode('، ', $wGone) }}.</div>@endif
     @forelse ($entries as $w)
         @php $rs = $w->review_status ?: 'pending_review'; @endphp
         <article class="{{ $rs === 'accepted' ? 'ok' : ($rs === 'needs_revision' ? 'wn' : '') }}">
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <div>
-                    <b>{{ $w->project?->name ?: 'عمل داخليّ/غير مرتبط بمشروع' }}</b>
-                    @if ($w->task)<span class="sub">· مهمّة: {{ $w->task->title }}</span>@endif
+                    <b>{{ $wHid('projectId') ? 'مشروعٌ محجوب' : ($w->project ? FieldMask::title('projects', $w->project) : 'عمل داخليّ/غير مرتبط بمشروع') }}</b>
+                    @if ($w->task)<span class="sub">· مهمّة: {{ FieldMask::title('tasks', $w->task) }}</span>@endif
                     <span class="bdg {{ $rs==='accepted'?'ok':($rs==='needs_revision'?'wn':'') }}">
                         {{ ['pending_review'=>'بانتظار المراجعة','accepted'=>'مقبول','needs_revision'=>'يحتاج تنقيحاً'][$rs] ?? 'بانتظار' }}</span>
                 </div>
                 <div class="sub mono">{{ optional($w->submitted_at)->format('H:i') }} · {{ $w->hours ? number_format((float)$w->hours,1).' س' : '' }}</div>
             </div>
-            <div class="did">✅ {{ $w->done }}</div>
+            <div class="did">✅ {{ $wHid('done') ? FieldMask::TEXT : $w->done }}</div>
             @if ($w->doing)<div class="sub">🔧 جارٍ: {{ $w->doing }}</div>@endif
             @if ($w->problems)
                 <div class="sub" style="color:var(--coral-ink)">🚧 عوائق: {{ $w->problems }}</div>
@@ -89,7 +98,7 @@
                 @php $wIssue = data_get($w->meta, 'issue_id'); @endphp
                 @if ($wIssue)
                     <div class="sub">🔗 <a href="{{ route('m.show', ['issues', $wIssue]) }}">حُوّل إلى بلاغ — افتحه</a></div>
-                @elseif (hub_can(auth()->user(), 'issues', 'a'))
+                @elseif (hub_can(auth()->user(), 'issues', 'a') && ! FieldMask::hidden('updates', \App\Http\Controllers\Web\ReportsController::BLOCKER))
                     <form method="POST" action="{{ route('reports.blocker.issue', $w->id) }}" style="margin-top:4px">
                         @csrf
                         <button class="btn ghost xs" type="submit">🚩 حوّله إلى بلاغ</button>
@@ -98,10 +107,10 @@
             @endif
             @if ($w->next)<div class="sub">➡️ التالي: {{ $w->next }}</div>@endif
             @if ($w->progress !== null && $w->task)
-                <div class="sub">📈 تقدّمٌ مقترح: {{ (float)$w->progress }}٪ (المهمّة الآن {{ (float)($w->task->progress ?? 0) }}٪)</div>@endif
+                <div class="sub">📈 تقدّمٌ مقترح: {{ (float)$w->progress }}٪ @unless (FieldMask::hidden('tasks', 'progress')) (المهمّة الآن {{ (float)($w->task->progress ?? 0) }}٪) @endunless</div>@endif
             @if ($w->review_feedback)<div class="sub" style="border-inline-start:3px solid var(--amber);padding-inline-start:8px;margin-top:4px">💬 ملاحظة المراجع: {{ $w->review_feedback }}</div>@endif
 
-            @if ($canReview && \App\Support\Workforce\ReportReview::canReview(auth()->user(), $w))
+            @if ($canReview[(string) $w->id] ?? false)
                 {{-- ═══ المدقّق (§٣.٤ · A3): ملاحظتُه للمراجع وحدَه، ومسودتُه تُعبّأ ولا تُرسَل —
                      الموظّفُ لا يرى إلّا ما حرّره المراجعُ وأرسله بـ«طلب تنقيح» (قرارُ المالك §٣.٦) ═══ --}}
                 @php $notes = $auditNotes[(string) $w->id] ?? []; $draftNote = collect($notes)->pluck('note')->filter()->first(); @endphp
@@ -131,7 +140,7 @@
             @endif
         </article>
     @empty
-        <div class="sub">لا بنودَ تقريرٍ لهذا اليوم. {{ $c['report_required'] ? 'التقريرُ مطلوب.' : 'التقريرُ غيرُ مطلوبٍ اليوم.' }}</div>
+        <div class="sub">@if (isset($hid['report']))بنود التقرير {{ FieldMask::TEXT }}.@else لا بنودَ تقريرٍ لهذا اليوم. {{ isset($hid['leave']) ? '' : ($c['report_required'] ? 'التقريرُ مطلوب.' : 'التقريرُ غيرُ مطلوبٍ اليوم.') }}@endif</div>
     @endforelse
 </section>
 @endsection

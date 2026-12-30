@@ -46,6 +46,14 @@ final class FieldMask
         return in_array($col, self::columns($module, $user), true) ? self::TEXT : (string) ($row->{$col} ?? '');
     }
 
+    /** اسمُ سجلٍّ محفوظٌ خارجَ جدوله (قيدُ تدقيقٍ، تنبيهٌ، مدخلُ سجلّ): يُحجب بحجبِ حقلِ العنوان نفسِه */
+    public static function named(?string $module, ?string $text, $user = null): string
+    {
+        $def = $module ? hub_mod($module) : null;
+
+        return $def ? (string) self::text($module, (string) ($def['display'] ?? 'name'), (string) $text, $user) : (string) $text;
+    }
+
     /** أعمدةُ الوحدة المحجوبةُ عن القارئ @return list<string> */
     public static function columns(string $module, $user = null): array
     {

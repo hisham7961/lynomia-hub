@@ -44,7 +44,7 @@ class MobileLeavesController extends V1Controller
 
         return $this->okData([
             'id' => (string) $m->id,
-            'status' => (string) $m->status,
+            'status' => \App\Support\Platform\Modules\FieldMask::hidden('leaves', 'status', $u) ? null : (string) $m->status,
             'can_decide' => $reason === null,
             'reason' => $reason,
             'can_approve' => $canApprove,
@@ -88,7 +88,7 @@ class MobileLeavesController extends V1Controller
             return $this->okData([
                 'id' => (string) $m->id,
                 'status' => $res['status'],
-                'previous_status' => $res['was'],
+                'previous_status' => \App\Support\Platform\Modules\FieldMask::hidden('leaves', 'status', $u) ? null : $res['was'],
                 'decision' => $d['decision'],
                 'message' => $res['msg'],
             ]);
