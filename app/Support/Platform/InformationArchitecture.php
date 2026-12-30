@@ -86,6 +86,10 @@ class InformationArchitecture
             'workforce_overview' => fn ($u) => hub_monitor_group('opsAnalytics', $u)
                 && hub_can_org_analytics($u),
 
+            // companysales.* → CompanySalesController@companies: `MirrorScope::denied` هو الباب، ومن لا شركةَ مفعَّلةً له لا يُعرض عليه
+            'company_sales'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
+                && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::hubCompanies($u) !== []),
+
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),
 

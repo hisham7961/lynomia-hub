@@ -12,6 +12,7 @@
 @endphp
 <div class="lx-head" style="--mh:{{ hub_mod_look('quotes')['color'] }}">
     <span class="lx-ico">💼</span><div><h2>لوحة المبيعات</h2><p>كل عملةٍ على حدة، بلا تحويل</p></div><div class="spacer"></div>
+    @if (app(\App\Support\Platform\InformationArchitecture::class)->guard('company_sales', auth()->user()))<a class="btn ghost sm" href="{{ route('companysales.index') }}">مبيعات الشركة من أودو</a>@endif
     <a class="btn ghost sm" href="{{ route('m.index', 'quotes') }}">كل العروض</a>
 </div>
 <div class="wq-sale">
