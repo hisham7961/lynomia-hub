@@ -26,7 +26,7 @@ use Tests\TestCase;
  */
 class MobileFinanceActionsTest extends TestCase
 {
-    use InteractsWithMobileAuth;
+    use InteractsWithMobileAuth, MatchesMobileSpec;
 
     private function h(User $u): array
     {
@@ -160,6 +160,30 @@ class MobileFinanceActionsTest extends TestCase
         $E = $this->h($this->owner);
         $this->stepUp($E);
         $this->withHeaders($E)->postJson($url, ['amount' => '1'])->assertOk()->assertJsonPath('data.payment.bank_id', (string) $mine->id);
+    }
+
+    public function test_pay_and_its_options_match_their_spec_and_refuse_in_arabic(): void
+    {
+        $this->seedCore();
+        $bank = BankAccount::create(['name' => 'بنكي', 'currency' => 'KWD', 'balance' => 500]);
+        $bare = $this->invoice();
+        $doc = $this->invoice(['doc_no' => 'INV-M2', 'bank_id' => $bank->id]);
+        $dead = $this->invoice(['doc_no' => 'INV-X', 'state' => 'ملغاة']);
+        $E = $this->h($this->owner);
+        foreach ([$bare, $doc, $dead] as $d) $this->assertMatchesSpec('mobile.fin.pay_options', $this->withHeaders($E)->getJson("/api/mobile/v1/fin/{$d->id}/pay-options")->assertOk());
+        $this->stepUp($E);
+        $url = '/api/mobile/v1/fin/' . $doc->id . '/pay';
+        $this->assertMatchesSpec('mobile.fin.pay', $this->withHeaders($E)->postJson($url, ['amount' => '10'])->assertOk());
+        $this->assertMatchesSpec('mobile.fin.pay', $this->withHeaders($E)->postJson('/api/mobile/v1/fin/' . $bare->id . '/pay', ['amount' => '10', 'payRef' => 'TRX', 'payDate' => '2027-01-05'])->assertOk());
+
+        $long = str_repeat('س', 600);
+        $says = [];
+        foreach ([[], ['amount' => '2,50.00'], ['amount' => '0', 'bankId' => 'x', 'payDate' => 'x', 'payRef' => $long, 'payNote' => $long], ['amount' => '1', 'bankId' => ['x'], 'payRef' => ['x'], 'payNote' => ['x']]] as $bad) {
+            $r = $this->withHeaders($E)->postJson($url, $bad)->assertStatus(422);
+            $says = [...$says, $r->json('message'), ...collect($r->json('details'))->flatten()->all()];
+        }
+        $this->assertSame([], array_values(preg_grep('/[A-Za-z]{2,}/', $says)), implode("\n", $says));
+        $this->assertGreaterThan(10, count($says));
     }
 
     public function test_quote_send_and_accept_follow_the_web_act_gates(): void
