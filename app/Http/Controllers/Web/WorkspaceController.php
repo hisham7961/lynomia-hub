@@ -103,6 +103,7 @@ class WorkspaceController extends Controller
         return view('workspaces.show', [
             'ws' => $ws, 'cards' => $cards, 'activity' => $activity, 'expiryN' => $expiryN,
             'actors' => $actors, 'expiry' => $expiry, 'attention' => $attention,
+            'withheld' => \App\Support\Insights\ExpiryRadar::withheld($u, $wsModules),
             'all' => Workspaces::for($u), 'layout' => $layout,
         ]);
     }

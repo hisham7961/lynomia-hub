@@ -172,13 +172,13 @@ final class ExpiryRadar
             || (empty(hub_mod($module)['expiryIgnoresStatus']) && FieldMask::column($module, hub_status_col($module), $user));
     }
 
-    /** مواعيدُ وحداتٍ يراها القارئ ولا تدخل رادارَه، بأسمائها: تقولها الشاشةُ ولا تترك الغيابَ يُفهم «لا شيء» @return list<string> */
-    public static function withheld($user = null): array
+    /** مواعيدُ وحداتٍ يراها القارئ ولا تدخل رادارَه، بأسمائها: تقولها الشاشةُ ولا تترك الغيابَ يُفهم «لا شيء» @param ?list<string> $modules هذه وحدَها @return list<string> */
+    public static function withheld($user = null, ?array $modules = null): array
     {
         $user ??= auth()->user();
         $out = [];
         foreach ($user ? hub_expiry_fields() : [] as [$mk, $f]) {
-            if (hub_can($user, $mk, 'v') && self::blind($mk, $f, $user)) $out[hub_mod($mk)['label']][] = $f['label'];
+            if (in_array($mk, $modules ?? [$mk], true) && hub_can($user, $mk, 'v') && self::blind($mk, $f, $user)) $out[hub_mod($mk)['label']][] = $f['label'];
         }
 
         return array_map(fn ($m, $names) => $m . ' (' . implode('، ', $names) . ')', array_keys($out), $out);

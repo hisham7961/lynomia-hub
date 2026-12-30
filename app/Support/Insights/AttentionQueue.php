@@ -429,6 +429,15 @@ final class AttentionQueue
 
     /* ────────── ⑦ الأهدافُ الحرجة المتأخّرة ────────── */
 
+    /** والغائبُ عنه بحجب حقوله يُسمّى له، فلا يُقرأ غيابُه «لا هدفَ متأخّر» @return list<string> */
+    public static function masked($user = null): array
+    {
+        $user = $user ?: auth()->user();
+
+        return (hub_is_owner($user) || hub_monitor($user)) && hub_can($user, 'okrs', 'v')
+            && FieldMask::hidden('okrs', ['due', 'status', 'level'], $user) ? ['أهداف فات موعدها'] : [];
+    }
+
     /**
      * القاعدةُ في `OKR_RULE` أعلاه — مكتوبةٌ لا مخترَعة، ومن وصفَي السجل نفسِه
      * (حالةُ «متعثر» ومستوى «الشركة»). ولا يُستدعى `hub_okr_progress` هنا:
@@ -440,7 +449,7 @@ final class AttentionQueue
         if (! Schema::hasTable('objectives')) return [];
         if (! hub_can($user, 'okrs', 'v')) return [];
         // القاعدةُ كلُّها من هذه الثلاثة: من حُجب عنه واحدٌ منها لا يقرؤه من ظهور البند
-        if (FieldMask::hidden('okrs', ['due', 'status', 'level'], $user)) return [];
+        if (self::masked($user)) return [];
 
         $rows = hub_open_scope(
             hub_scope(DB::table('objectives')->whereNull('deleted_at'), 'okrs', $user)

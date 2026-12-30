@@ -77,7 +77,7 @@ class Inbox
             try {
                 $blind = isset(self::DUE[$src]) && FieldMask::hidden(self::DUE[$src][0], self::DUE[$src][1], $user);
                 foreach (self::{$src}($user) as $one) {
-                    if ($blind) $one['why'] = ltrim($one['why'] . ' · موعدُه ' . FieldMask::TEXT, ' ·');
+                    if ($blind) $one = ['veil' => true, 'why' => ltrim($one['why'] . ' · موعدُه ' . FieldMask::TEXT, ' ·')] + $one;
                     $out[] = self::stamp($one);
                 }
             } catch (\Throwable $e) {

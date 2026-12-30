@@ -12,7 +12,7 @@
 
 <div class="wq-duty">
 <section>
-    <header class="wq-h"><h3>ما بدأ وقتُ العمل عليه <small>{{ count($radar) }}</small></h3><small>من مهلة إجراء النوع، لا من يوم الاستحقاق</small></header>
+    <header class="wq-h"><h3>ما بدأ وقتُ العمل عليه <small>{{ $pulse && $pulse['late'] === null ? 'محجوب' : count($radar) }}</small></h3><small>من مهلة إجراء النوع، لا من يوم الاستحقاق</small></header>
     <ol class="wq-notes">
     @forelse ($radar as $r)
         <li class="{{ $r['days'] < 0 ? 'late' : 'soon' }}">

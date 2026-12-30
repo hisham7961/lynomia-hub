@@ -114,6 +114,7 @@ class ControlController extends Controller
             'ttl'   => self::TTL,
             'range' => $range,
             'queue' => AttentionQueue::forControl($sig['visible']),
+            'masked' => ActionCenter::masked(),
         ]);
     }
 
