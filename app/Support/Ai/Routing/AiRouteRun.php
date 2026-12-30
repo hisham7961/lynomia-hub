@@ -85,12 +85,13 @@ final class AiRouteRun
      * يُوصَل إليه بالاحتياطِ بعد أن مرّ الأوّلُ بالفحص. **فالسلسلةُ نفسُها
      * تُبنى مُصفّاةً** — ومَن لم يُمرّر `feature` يحصل على السلوكِ القديمِ حرفاً.
      *
-     * @param  array{ceiling?: float, in_tokens?: int, out_tokens?: int, feature?: string, gate?: ?\Closure}  $opts
+     * @param  array{ceiling?: float, in_tokens?: int, out_tokens?: int, feature?: string, gate?: ?\Closure, only?: ?AiModel}  $opts
+     *   `only`: نموذجٌ بعينِه بدل السلسلةِ وبلا احتياط (قياسُ النماذج)
      */
     public static function for(AiProfile $profile, array $opts = []): self
     {
         $run = new self(
-            AiProfiles::chain($profile, (string) ($opts['feature'] ?? ''))->all(),
+            isset($opts['only']) ? [$opts['only']] : AiProfiles::chain($profile, (string) ($opts['feature'] ?? ''))->all(),
             $profile,
             (float) ($opts['ceiling'] ?? 0.0),
             (int) ($opts['in_tokens'] ?? 0),

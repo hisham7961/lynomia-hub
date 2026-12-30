@@ -6,6 +6,7 @@ use App\Support\Ai\Verify\AnswerFigures;
 use App\Support\Ai\Ask\Specialists\AskSpecialists;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Support\Ai\Ask\Tools\ReadAttachment;
+use App\Support\Ai\Benchmark\SampleCompany;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
@@ -96,9 +97,10 @@ final class AskPipeline
      *   **تقدّمُ القراءة لا نصُّ الجواب** (المرحلة ٢): يُبلَّغ بكلِّ خطوةِ تفكيرٍ وكلِّ قراءةٍ مُنطَّقةٍ تمّت
      *   (أداتُها ووسمُ وحدتها وعددُ صفوفها) — والجوابُ لا يُبثّ قبل مصادقة مراجعه، فلا يرى السائلُ نصّاً قد يُحجب.
      * @param  ?AskOpening  $opening  ما فُتح عليه السؤالُ (سجلٌّ أمام السائل)
+     * @param  ?SampleCompany  $sample  قياسُ النماذج: يُقرأ من شركةٍ مصنوعةٍ بدل السجلّات، فلا يخرج من بياناتِ العمل شيء
      */
     public static function ask(string $question, mixed $user = null, ?AskGenerator $generator = null, array $earlier = [],
-                               ?\Closure $progress = null, ?AskOpening $opening = null): array
+                               ?\Closure $progress = null, ?AskOpening $opening = null, ?SampleCompany $sample = null): array
     {
         $started     = microtime(true);
         $correlation = (string) Str::uuid();
@@ -119,7 +121,7 @@ final class AskPipeline
         }
 
         // ── ما تجيبه السجلّاتُ لا يُسأل عنه نموذج، ولو كان الذكاءُ مطفأً ──
-        if (($opening === null || $opening->bare()) && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress)) !== null) return $plain;
+        if ($sample === null && ($opening === null || $opening->bare()) && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress)) !== null) return $plain;
 
         // ── التوافرُ: مفصولٌ عن الصلاحيّةِ عمداً (العيبُ الذي أُغلق سابقاً) ──
         if (! AskPolicy::ready($u)) {
@@ -163,6 +165,11 @@ final class AskPipeline
 
         // ── المختصّون: كلماتُ السؤال تضيّق أدواتِه وسقفَ خطواته، ولا تزيد فيهما ──
         $spec = AskSpecialists::for($q, $earlier, $opening?->about?->module);
+        if ($sample !== null) {
+            // بلا أدواتٍ لا يُقاس شيء: منعٌ حول النموذجِ لا خطأٌ منه
+            if (! $verdict['tools']) return self::fail(AskFailures::POLICY_DENIED, $correlation, $started, $gen, ['profile' => (string) $profile->key]);
+            $spec['without'] = $sample->without();
+        }
         $gov['without'] = $spec['without'];
 
         // **والمولِّدُ يُسلَّم السياقَ قبل أوّلِ خطوة** — فلا نداءَ خارجَ الحوكمة
@@ -184,7 +191,7 @@ final class AskPipeline
         // **والسياسةُ تضيّق فوقَه ولا توسّع**: `allow_tools = false` تُفرغ
         // الكتالوجَ فلا يرى النموذجُ أداةً أصلاً — وهذا أقوى من رفضِ التنفيذِ
         // لاحقاً لأنّه **لا يُغري بطلبِ ما لا يُنفَّذ** فتُهدَر خطوةُ توليد.
-        $catalog = $verdict['tools'] ? AskTools::catalog($u) : [];
+        $catalog = $verdict['tools'] ? ($sample?->catalog() ?? AskTools::catalog($u)) : [];
 
         $ctx = AskContext::open();
         $ctx->trust('limits', $ctx->budget());
@@ -300,7 +307,7 @@ final class AskPipeline
             $requested[] = $tool;
 
             // **ومنعُ السياسةِ للأدواتِ منعٌ للتنفيذِ أيضاً** — لا لإعلانِها وحدَه
-            $why = $verdict['tools'] ? self::authorize($tool, $args, $u) : 'سياسةُ الذكاءِ لا تسمح بالأدواتِ في هذا الطلب';
+            $why = $verdict['tools'] ? ($sample === null ? self::authorize($tool, $args, $u) : $sample->refuses($tool, $args)) : 'سياسةُ الذكاءِ لا تسمح بالأدواتِ في هذا الطلب';
 
             /*
              * **وطلبٌ مكرَّرٌ حرفيّاً لا يُنفَّذ مرّتين.**
@@ -328,7 +335,7 @@ final class AskPipeline
 
             $seen[$print] = true;
             $executed++;
-            $result = AskTools::run($tool, $args, $u);
+            $result = $sample === null ? AskTools::run($tool, $args, $u) : $sample->read($tool, $args);
             $added  = $ctx->addResult($result);
             if ($added['accepted']) $read++;
             if ($progress) {
