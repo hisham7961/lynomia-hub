@@ -7,11 +7,11 @@
     {{-- قبل ← بعد --}}
     <div class="pp-ba"><div><span>الحاليّ</span><b>{{ $p->current_value !== '' && $p->current_value !== null ? $p->current_value : '—' }}</b></div>
         <i aria-hidden="true">←</i><div class="new"><span>المقترح</span><b>{{ $p->proposed_value }}</b></div></div>
-    @if ($p->rationale)<p class="pp-why">{{ $p->rationale }}</p>@endif
+    @if ($p->rationale)<p class="pp-why">{{ \App\Support\Ai\Proposals\ProposalService::rationaleFor(auth()->user(), $p) }}</p>@endif
     @if (! empty($ev))
         <ul class="pp-ev">
             @foreach ($ev as $e)
-                <li>@if ($e['quote'] !== null)«{{ $e['quote'] }}» — <a href="{{ $e['url'] }}">المصدر</a>@else دليلٌ من سجلٍّ لا تملك عرضه @endif</li>
+                <li>@if ($e['quote'] !== null)«{{ $e['quote'] }}» — <a href="{{ $e['url'] }}">المصدر</a>@elseif ($e['url']) دليلٌ من حقلٍ محجوبٍ عن دورك — <a href="{{ $e['url'] }}">المصدر</a>@else دليلٌ من سجلٍّ لا تملك عرضه @endif</li>
             @endforeach
         </ul>
     @endif

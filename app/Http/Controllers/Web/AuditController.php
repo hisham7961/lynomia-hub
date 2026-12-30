@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Platform\Audit;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Security\SecurityEvents;
 use App\Support\Platform\TimeRange;
 use Illuminate\Http\Request;
@@ -61,11 +62,15 @@ class AuditController extends Controller
             ->orderBy($sort, $dir)->orderBy('audits.id', $dir)
             // بلا COUNT(*) إجمالي — أسرع الجداول نمواً والعدّ مع join يثقل كل صفحة
             ->simplePaginate(40)->withQueryString();
+        \App\Support\Insights\ActivityFeed::named($rows->getCollection(), $u);
 
         // مصادرُ المنسدلات منطَّقةٌ كالقائمة نفسِها: المحصورُ لا تُسمّى له شركةٌ
         // أو عميلٌ خارج نطاقه ولو في مرشِّح
         $cids = hub_company_ids($u);
-        $kids = hub_client_ids($u);
+        // المشاريعُ والعملاءُ بنطاق وحدتيهما كلِّه: كان المعزولُ بشركةٍ يقرأ هنا أسماءَ مشاريع الشركات الأخرى وعملائها
+        $names = fn (string $mk) => hub_can($u, $mk, 'v')
+            ? hub_scope(DB::table($mk)->whereNull('deleted_at'), $mk, $u)->orderBy('name')->orderBy('id')->pluck('name', 'id')
+            : collect();
 
         return view('audit.index', [
             'rows'    => $rows,
@@ -81,14 +86,8 @@ class AuditController extends Controller
                 ->when(\App\Support\Platform\SchemaCache::hasColumn('companies', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
                 ->when($cids !== null, fn ($w) => $w->whereIn('id', $cids))
                 ->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id'),
-            'projects' => DB::table('projects')
-                ->when(\App\Support\Platform\SchemaCache::hasColumn('projects', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
-                ->when(hub_scoped($u), fn ($w) => $w->whereIn('id', $u->visibleProjectIds()))
-                ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
-            'clients' => DB::table('clients')
-                ->when(\App\Support\Platform\SchemaCache::hasColumn('clients', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
-                ->when($kids !== null, fn ($w) => $w->whereIn('id', $kids))
-                ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
+            'projects' => $names('projects'),
+            'clients' => $names('clients'),
             'categories' => $this->categories(),
             // التحقيقاتُ المحفوظة: saved_views نفسُه بوحدةٍ خاصة 'audit' (لا جدولَ ثانٍ)
             'views'      => \App\Models\SavedView::where('user_id', $u->id)
@@ -127,6 +126,9 @@ class AuditController extends Controller
         $scopedId = Audit::scopedQuery($u)->where('audits.id', (int) $id)->value('audits.id');
         abort_unless($scopedId, 404);
         $a = \App\Models\AuditEntry::findOrFail($scopedId);
+
+        // الاسمُ في القيد عنوانُ سجلٍّ وقد يحمل قيمةً كتبها الفعل: يُقال بحقول القارئ
+        $shownName = FieldMask::entry($a->module, $a->action, $a->name, $u);
 
         // من فعل: المستخدم ودوره — والقيدُ النظاميّ (بلا user_id) يُسمّى «النظام»
         $actor = $a->user_id
@@ -199,6 +201,7 @@ class AuditController extends Controller
                     ->where('request_id', $rid), 'incidents', $u)
                     ->orderBy('created_at')->orderBy('id')->limit(10)
                     ->get(['id', 'title', 'severity', 'status']);
+                FieldMask::rows('incidents', $relIncidents, $u);
             }
             // «أو الرابط»: مهمةُ الإصلاح المولَّدة من الخطأ (error_events.meta.task_id)
             if ($taskIds && hub_can($u, 'tasks', 'v')) {
@@ -206,11 +209,13 @@ class AuditController extends Controller
                     ->whereIn('id', array_values(array_unique($taskIds))), 'tasks', $u)
                     ->orderBy('created_at')->orderBy('id')->limit(10)
                     ->get(['id', 'title', 'status']);
+                FieldMask::rows('tasks', $relTasks, $u);
             }
         }
 
         return view('audit.show', [
             'a'          => $a,
+            'aName'      => $shownName,
             'actor'      => $actor,
             'company'    => $company,
             'diff'       => $diff,

@@ -510,7 +510,7 @@
                 @foreach ($okr['attention'] as $o)
                     <li class="{{ $o['overdue'] || $o['blocked'] ? 't-bad' : 't-wn' }}">
                         <div><a href="{{ route('m.show', ['okrs', $o['o']->id]) }}">{{ \App\Support\Platform\Modules\FieldMask::title('okrs', $o['o']) }}</a><small>{{ $o['level'] }} · {{ $okr['hid']['owner'] ? 'المالك محجوب' : ($o['owner'] ?: 'بلا مالك') }}@if ($o['project']) · {{ $o['project'] }}@endif</small></div>
-                        <div class="run"><i aria-hidden="true" style="--w:{{ (int) $o['pct'] }}%"></i><span>{{ $o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪' }}</span><span>الاستحقاق <bdi class="mono ltr">{{ $o['o']->due ? substr((string) $o['o']->due, 0, 10) : '—' }}</bdi></span></div>
+                        <div class="run"><i aria-hidden="true" style="--w:{{ (int) $o['pct'] }}%"></i><span>{{ $okr['hid']['pct'] ? 'محجوب' : ($o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪') }}</span><span>الاستحقاق <bdi class="mono ltr">{{ $okr['hid']['due'] ? 'محجوب' : ($o['o']->due ? substr((string) $o['o']->due, 0, 10) : '—') }}</bdi></span></div>
                         <p>@if ($o['overdue'])<span class="bdg bad">فات موعده</span>@endif
                             @if ($o['blocked'])<span class="bdg bad">متعثّر</span>@endif
                             @if ($o['stalled'])<span class="bdg wn">راكد</span>@endif</p>
@@ -648,14 +648,14 @@
     <section class="tc-queue">
         <h3>🎯 أهدافٌ عليها علَم</h3>
         @include('partials.cc.findings', [
-            'empty' => 'لا هدفَ عليه علَم',
+            'empty' => $actOkrHid['status'] || $actOkrHid['pct'] ? 'أعلامُ الأهداف محجوبة عن دورك.' : 'لا هدفَ عليه علَم',
             'rows' => collect($actOkr)->map(fn ($o) => [
                 'sev' => ($o['overdue'] || $o['blocked']) ? 'high' : 'medium',
-                'title' => $o['o']->title,
+                'title' => \App\Support\Platform\Modules\FieldMask::title('okrs', $o['o']),
                 'why' => collect(['overdue' => 'فات موعدَه', 'blocked' => 'متعثّر', 'stalled' => 'راكد'])
                     ->filter(fn ($l, $k) => $o[$k])->values()->implode(' · ')
-                    . ' · التقدّم ' . ($o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪'),
-                'fix' => $o['owner'] ? 'المالك: ' . $o['owner'] : 'بلا مالكٍ معيَّن',
+                    . ' · التقدّم ' . ($actOkrHid['pct'] ? 'محجوب' : ($o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪')),
+                'fix' => $actOkrHid['owner'] ? 'المالك محجوب عن دورك' : ($o['owner'] ? 'المالك: ' . $o['owner'] : 'بلا مالكٍ معيَّن'),
                 'url' => route('m.show', ['okrs', $o['o']->id]),
                 'actions' => $qcRemediate(['kind' => 'okr', 'ref' => $o['o']->id], 'تفتح مهمّةً واحدةً لهذا الهدف'),
             ])->all(),
@@ -670,10 +670,10 @@
             لا عتبةَ ثانيةٌ تُكتب هنا.
         </div>
         @include('partials.cc.findings', [
-            'empty' => 'لا خرقَ SLA في الطابور المعروض',
+            'empty' => $actSla === null ? 'خرقُ المهلة من أولوية التذكرة وحالتها، وأحدهما محجوب عن دورك.' : 'لا خرقَ SLA في الطابور المعروض',
             'rows' => collect($actSla)->map(fn ($s) => [
                 'sev' => $s['sla']['resLate'] ? 'high' : 'medium',
-                'title' => $s['t']->subject ?? $s['t']->id,
+                'title' => \App\Support\Platform\Modules\FieldMask::title('tickets', $s['t']) ?: $s['t']->id,
                 'why' => collect(['respLate' => 'تأخّرُ الاستجابة', 'resLate' => 'تأخّرُ الحل'])
                     ->filter(fn ($l, $k) => $s['sla'][$k])->values()->implode(' · ')
                     . ' · السياسة ' . $s['sla']['policy'],

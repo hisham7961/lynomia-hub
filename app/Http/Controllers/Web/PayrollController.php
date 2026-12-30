@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Support\Finance\JournalPosting;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 
 /**
@@ -81,7 +82,7 @@ class PayrollController extends Controller
         hub_audit('تعديل مسيّر', 'payroll', $run->id,
             $run->name . ' — إجمالي ' . number_format((float) $run->total, 2));
 
-        return back()->with('ok', '💾 حُفظت التعديلات — الإجمالي الجديد ' . number_format((float) $run->total, 2));
+        return back()->with('ok', '💾 حُفظت التعديلات — الإجمالي الجديد ' . FieldMask::text('payroll', 'total', number_format((float) $run->total, 2)));
     }
 
     /** التوليد على المسودة فقط — يعاد بأمان: يمسح السطور ويبنيها من جديد */
@@ -134,7 +135,7 @@ class PayrollController extends Controller
         $run->save();
         hub_audit('توليد مسيّر', 'payroll', $run->id, $run->name . ' — ' . $emps->count() . ' موظفاً');
 
-        return back()->with('ok', '🧾 وُلّد المسيّر: ' . $emps->count() . ' موظفاً بإجمالي ' . number_format($total, 2)
+        return back()->with('ok', '🧾 وُلّد المسيّر: ' . $emps->count() . ' موظفاً بإجمالي ' . FieldMask::text('payroll', 'total', number_format($total, 2))
             . ' — عدّل السطور إن لزم ثم اعتمده');
     }
 
@@ -161,8 +162,8 @@ class PayrollController extends Controller
             // مختلَق — أعِد التوليد. والقيدُ يبني على المجموع لا على الحقل.
             $sum = (float) PayrollLine::where('run_id', $run->id)->sum('net');
             abort_if(abs($sum - (float) $run->total) > 0.005, 422,
-                'إجمالي المسيّر (' . number_format((float) $run->total, 3) . ') يخالف مجموع سطوره ('
-                . number_format($sum, 3) . ') — أعِد توليد المسيّر قبل اعتماده');
+                'إجمالي المسيّر (' . FieldMask::text('payroll', 'total', number_format((float) $run->total, 3)) . ') يخالف مجموع سطوره ('
+                . FieldMask::text('payroll', 'total', number_format($sum, 3)) . ') — أعِد توليد المسيّر قبل اعتماده');
             $run->total = $sum;
 
             $run->status = 'معتمد';

@@ -2,6 +2,7 @@
 
 namespace App\Support\Ops;
 
+use App\Support\Insights\ActivityFeed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Platform\Redactor;
@@ -78,7 +79,7 @@ final class Correlation
                     else $q->where('audits.user_id', $viewer->id);   // درعُ ما قبل الترحيل — تحفّظٌ لا انهيار
                 }
             }
-            foreach ($q->get() as $a) {
+            foreach (ActivityFeed::named($q->get(), $viewer) as $a) {
                 $mod = $a->module ? (hub_mod($a->module)['label'] ?? $a->module) : null;
                 $rows[] = ['at' => (string) $a->created_at, 'kind' => 'audit', 'severity' => 'info',
                     'title' => trim($a->action . ($a->name !== null && $a->name !== '' ? ' — ' . $a->name : '')),

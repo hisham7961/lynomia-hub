@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -82,15 +83,16 @@ class CapacityController extends Controller
         // العدسة تدخل **قبل** limit(500): ترشيحٌ بعده يُخفي اعتماديات المشروع
         // الواقعة خارج أول ٥٠٠ صف. والطريق ثلاثي: مباشرةً، أو عبر تطبيقها، أو سيرفرها.
         $lens = hub_lens();
+        // من حُجبت عنه حالةُ الاعتماديّة لا تقول له القائمةُ أيُّها ملغى
         $q = DB::table('dependencies')->whereNull('deleted_at')
-            ->whereNotIn('status', ['ملغاة', 'مُستبدَلة']);
+            ->when(! FieldMask::hidden('deps', 'status'), fn ($w) => $w->whereNotIn('status', ['ملغاة', 'مُستبدَلة']));
         if ($lens['on']) {
             $pid = $lens['id'];
             $q->where(fn ($w) => $w->where('project_id', $pid)
                 ->orWhereIn('app_id', fn ($sub) => $sub->select('id')->from('applications')->where('project_id', $pid))
                 ->orWhereIn('server_id', fn ($sub) => $sub->select('id')->from('servers')->where('project_id', $pid)));
         }
-        $deps = $q->limit(500)->get();
+        $deps = FieldMask::rows('deps', $q->limit(500)->get());
 
         /*
          * **صلاحيّةُ الوحدةِ قبل تسميةِ سجلّها** (L5-03 · v2.557) — نظيرُ ما فُرض
@@ -122,7 +124,9 @@ class CapacityController extends Controller
         $rank = ['حرجة' => 4, 'عالية' => 3, 'متوسطة' => 2, 'منخفضة' => 1];
         $nodes = [];
 
-        foreach ($deps as $d) {
+        // الخريطةُ مجموعةٌ باسم العنصر: من حُجب عنه الاسمُ لا خريطةَ له
+        $blind = FieldMask::hidden('deps', 'depName');
+        foreach ($blind ? [] : $deps as $d) {
             // العنصر المعتمَد عليه: اسمه الصريح أو اسم المورد/الموظف المرتبط
             $target = trim((string) ($d->dep_name ?: ($sups[$d->supplier_id] ?? '') ?: ($emps[$d->emp_id] ?? '')));
             if ($target === '') continue;
@@ -157,8 +161,11 @@ class CapacityController extends Controller
 
         return view('impact', [
             'lens'  => $lens,
-            'nodes' => $nodes,
-            'spof'  => $nodes->filter(fn ($n) => $n['crit'] >= 4 || count($n['dependents']) > 1)->count(),
+            'nodes' => $nodes, 'blind' => $blind,
+            'noDeps' => $noDeps = FieldMask::hidden('deps', ['projectId', 'appId', 'serverId']),
+            // نقطةُ الفشل من الأهمية وعددِ المعتمدين: من حُجب عنه أحدُهما لا يُعطى عدداً ناقصاً
+            'spof'  => $noDeps || FieldMask::hidden('deps', 'criticality') ? null
+                : $nodes->filter(fn ($n) => $n['crit'] >= 4 || count($n['dependents']) > 1)->count(),
         ]);
     }
 }

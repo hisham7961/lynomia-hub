@@ -16,6 +16,12 @@
     @endif
 </div>
 
+@if ($d['blind'])
+    @include('partials.empty', ['icon' => '🔒', 'text' => 'ربط التطبيق بمشروعه محجوب عن دورك، وهذه الصفحة كلها عنه.'])
+@elseif ($d['unseen'])
+    <p class="sub">لم تُفحَص وحداتٌ ربطُها محجوب عن دورك: {{ implode('، ', $d['unseen']) }}.</p>
+@endif
+
 {{-- التناقض أولاً: أحدهما خطأ ولا أحد يعلم أيّهما --}}
 @if (count($d['conflict']))
 <section class="tc-knots t-bad">
@@ -74,7 +80,7 @@
 </section>
 @endif
 
-@if (! count($d['conflict']) && ! count($d['noProject']) && ! count($d['orphanApps']) && ! count($d['appless']))
+@if (! $d['blind'] && ! $d['unseen'] && ! count($d['conflict']) && ! count($d['noProject']) && ! count($d['orphanApps']) && ! count($d['appless']))
     @include('partials.empty', ['icon' => '✅', 'text' => 'لا التباس: كل تطبيقٍ تحت مشروعه، وكل سجلٍّ مربوطٍ بتطبيقٍ يحمل مشروعه نفسه.'])
 @endif
 @endsection

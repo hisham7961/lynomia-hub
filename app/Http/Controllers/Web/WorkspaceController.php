@@ -66,6 +66,7 @@ class WorkspaceController extends Controller
             ->when((string) session('hub.company', ''), fn ($q, $c) => $q->where(
                 fn ($w) => $w->where('company_id', $c)->orWhereNull('company_id')))
             ->orderByDesc('created_at')->limit(8)->get();
+        \App\Support\Insights\ActivityFeed::named($activity);
         $actors = \App\Models\User::whereIn('id', $activity->pluck('user_id')->filter())->pluck('name', 'id');
 
         // تنبيهات الانتهاء الخاصة بوحدات هذه المساحة — من الرادار القائم بصلاحيات المستخدم

@@ -1,12 +1,19 @@
-{{-- الإقرار الموثَّق على السجل — يتوقع: $module $row. لا يظهر لوحدةٍ غير مسجَّلة --}}
-@php $ack = \App\Support\Collaboration\Acks::state($module, $row); @endphp
-@if ($ack && ($ack['total'] || $ack['extra']))
+@use('App\Support\Platform\Modules\FieldMask')
+{{-- الإقرار الموثَّق على السجل — يتوقع: $module $row. لا يظهر لوحدةٍ غير مسجَّلة.
+     ومن يُطلَب إقرارُه مقروءٌ من حقلٍ في السجل (حائز، قائد، حاضرون): من حُجب عنه الحقلُ يرى إقرارَه هو وحدَه --}}
+@php
+    $ack = \App\Support\Collaboration\Acks::state($module, $row);
+    $ackBlind = $ack && in_array($ack['def']['who']['col'], FieldMask::columns($module), true);
+@endphp
+@if ($ack && ($ackBlind || $ack['total'] || $ack['extra']))
     @php
         $me = collect($ack['people'])->firstWhere('id', (string) auth()->id());
-        $late = collect($ack['people'])->where('acked', false);
+        if ($ackBlind) $ack = ['people' => $me ? [$me] : [], 'extra' => 0] + $ack;
+        $late = $ackBlind ? collect() : collect($ack['people'])->where('acked', false);
     @endphp
     <section class="wq-names solo"><h3>{{ $ack['def']['label'] }}</h3>
-        <p class="wq-count"><b>{{ $ack['done'] }}/{{ $ack['total'] }}</b> {{ $ack['def']['why'] }}</p>
+        @if ($ackBlind)<p class="wq-count">المطلوبُ إقرارُهم {{ FieldMask::TEXT }}. {{ $ack['def']['why'] }}</p>
+        @else<p class="wq-count"><b>{{ $ack['done'] }}/{{ $ack['total'] }}</b> {{ $ack['def']['why'] }}</p>@endif
         {{-- الزرّ لمن طُلب منه هو وحده — والإقرار عن الغير ممنوع في الخادم أيضاً --}}
         @if ($me && ! $me['acked'])
             <form method="POST" action="{{ route('acks.store', [$module, $row->id]) }}" class="wq-swear">

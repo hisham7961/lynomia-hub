@@ -41,6 +41,10 @@
     </div>
 @endif
 
+@if ($p['unseen'])
+    <div class="note" role="status">🔒 روابطُ حقولٍ محجوبةٍ عن دورك لا تُرسم ولا تُعدّ هنا ({{ $p['unseen'] }}).</div>
+@endif
+
 <div class="gx-canvas">
     <div class="gbar">
         <button class="btn sm p" type="button" id="gmode-tree">🌳 الشجرة</button>

@@ -155,7 +155,8 @@ class AppStudio
             'done'  => $done,
             'missing' => array_values(array_filter($items, fn ($i) => ! $i['ok'] && $i['req'])),
             'tone'  => $pct === null ? '' : ($pct === 100 ? 'ok' : ($pct >= 60 ? 'wn' : 'bad')),
-            'shotsNeeded' => $needShots,
+            // الحدُّ يقول المنصّة: من حُجبت عنه يقرأ الحدّين معاً
+            'shotsNeeded' => isset($blind[1]) ? self::SHOTS_APPLE . ' (آبل) أو ' . self::SHOTS_PLAY . ' (جوجل)' : $needShots,
         ];
     }
 }

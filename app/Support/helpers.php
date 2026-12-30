@@ -1048,12 +1048,10 @@ if (! function_exists('hub_ref_options_scoped')) {
         if ($ref === 'projects' && hub_scoped($user)) {
             $opts = array_intersect_key($opts, array_flip(array_map('strval', $user->visibleProjectIds())));
         }
-        if (($cids = hub_company_ids($user)) !== null && ($ccol = hub_company_col($ref))) {
-            $q = \Illuminate\Support\Facades\DB::table(hub_ref_table($ref));
-            hub_company_null_is_unowned($ref)
-                ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                : $q->whereIn($ccol, $cids);
-            $allowed = $q->pluck('id')->map(fn ($v) => (string) $v)->all();
+        // بعمود الشركة، أو بشركة الأب لما لا عمودَ له (`hub_tenancy.via`): كانت أسماءُ أفكار شركةٍ أخرى وخططها وحوادثها تظهر للمعزول
+        if (($cids = hub_company_ids($user)) !== null && (hub_company_col($ref) || hub_company_via($ref))) {
+            $allowed = \App\Support\Platform\Modules\ModuleTenancy::within(\Illuminate\Support\Facades\DB::table(hub_ref_table($ref)), $ref, $cids)
+                ->pluck('id')->map(fn ($v) => (string) $v)->all();
             $opts = array_intersect_key($opts, array_flip($allowed));
         }
         if (($kids = hub_client_ids($user)) !== null && ($kcol = hub_client_col($ref))) {
@@ -3354,7 +3352,7 @@ if (! function_exists('hub_notification_text')) {
             return '🔒 إشعارٌ عن سجلٍّ في وحدةٍ لم تعد تملك رؤيتَها';
         }
 
-        return $text;
+        return \App\Support\Platform\Modules\FieldMask::note($module, is_array($n) ? ($n['kind'] ?? null) : ($n->kind ?? null), $text, $user);
     }
 }
 
@@ -3962,100 +3960,10 @@ if (! function_exists('hub_capacity')) {
 }
 
 if (! function_exists('hub_app_quality')) {
-    /**
-     * جودة البرمجيات لكل تطبيق — تجميع فوق ما يُسجَّل أصلاً:
-     * الأخطاء المفتوحة والحرجة وزمن حلها، نجاح الاختبارات من خطة العمل،
-     * الأعطال بعد النشر من سجل الحوادث، ومعدل التراجع من سجل النشر.
-     */
+    /** غلافٌ — المنطقُ في `AppQuality::perApp` (docs/REORG_PLAN.md §R5) */
     function hub_app_quality(bool $fresh = false, ?string $projectId = null): array
     {
-        // صلاحية الوحدة أولاً: hub_scope يُنطّق بالمشاريع ولا يقرأ مصفوفة
-        // الصلاحيات، فمن يحمل عَلَم «المتابعة» بلا صلاحية رؤية التطبيقات كان
-        // يرى أسماءها وأرقامها كاملةً في هذه اللوحة.
-        $u = auth()->user();
-        if ($u && ! hub_can($u, 'apps', 'v')) return [];
-
-        // ومفتاحٌ عامّ فوق استعلامٍ مُنطَّق بـhub_scope كان يُقدّم أرقام مستخدمٍ
-        // لآخر. المفتاح يفصل بالدور، وبالمستخدم نفسه حين يكون نطاقه مقيّداً.
-        $key = 'quality:apps:' . (hub_scoped($u) || hub_company_ids($u) !== null
-            ? 'u:' . ($u?->id ?? '0') : 'r:' . ($u?->role_id ?? '0')) . hub_lens_key($projectId);
-        if ($fresh) \Illuminate\Support\Facades\Cache::forget($key);
-
-        return \Illuminate\Support\Facades\Cache::remember($key, 300, function () use ($projectId) {
-            $DB = \Illuminate\Support\Facades\DB::class;
-            $closed = hub_closed_states();
-            // الترشيح **داخل** الاستعلام قبل القصّ: ترشيحٌ بعده يُخفي تطبيقات
-            // المشروع الواقعة خارج أول ٨٠ اسماً أبجدياً بلا أثر
-            $apps = hub_scope(\Illuminate\Support\Facades\DB::table('applications')->whereNull('deleted_at'), 'apps')
-                ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
-                ->orderBy('name')->limit(80)->get(['id', 'name', 'ver', 'status', 'project_id',
-                    'downloads', 'rating', 'reviews', 'auto_store']);
-            if ($apps->isEmpty()) return [];
-
-            $ids = $apps->pluck('id')->all();
-            $pids = $apps->pluck('project_id')->filter()->all();
-
-            $iss = \Illuminate\Support\Facades\DB::table('issues')->whereNull('deleted_at')
-                ->whereIn('app_id', $ids)->get(['app_id', 'severity', 'status', 'found', 'closed']);
-
-            // الحوادث ٩٠ يوماً: عدّها ومتوسط زمن تعافيها (MTTR) — كان زمن التعطل
-            // المسجَّل لا يُحوَّل إلى مؤشرٍ واحد رغم توفره في كل حادثة
-            $inc = \Illuminate\Support\Facades\Schema::hasTable('incidents')
-                ? \Illuminate\Support\Facades\DB::table('incidents')->whereNull('deleted_at')
-                    ->whereIn('app_id', $ids)->where('created_at', '>=', now()->subDays(90))
-                    ->selectRaw('app_id, COUNT(*) n, AVG(downtime_min) mttr')
-                    ->groupBy('app_id')->get()->keyBy('app_id')
-                : collect();
-
-            $dep = \Illuminate\Support\Facades\Schema::hasTable('deployments')
-                ? \Illuminate\Support\Facades\DB::table('deployments')->whereNull('deleted_at')
-                    ->whereIn('app_id', $ids)->get(['app_id', 'status', 'deployed_at'])
-                : collect();
-
-            $feats = $pids ? \Illuminate\Support\Facades\DB::table('plan_items')->whereNull('deleted_at')
-                ->whereIn('project_id', $pids)->whereNotNull('test')->where('test', '!=', '')
-                ->get(['project_id', 'test']) : collect();
-
-            // كل سلاسل المتاجر باستعلامٍ واحد بدل ~١٠ لكل تطبيق
-            $preMetrics = hub_metric_bulk_series('apps', $ids, ['downloads', 'rating', 'reviews'], 30);
-
-            $out = [];
-            foreach ($apps as $a) {
-                $mine = $iss->where('app_id', $a->id);
-                $open = $mine->filter(fn ($i) => ! in_array((string) $i->status, $closed, true));
-
-                // متوسط زمن الحل بالأيام للأخطاء المغلقة بتاريخين
-                $days = $mine->filter(fn ($i) => $i->found && $i->closed && (string) $i->closed >= (string) $i->found)
-                    ->map(fn ($i) => \Illuminate\Support\Carbon::parse($i->found)
-                        ->diffInDays(\Illuminate\Support\Carbon::parse($i->closed)));
-
-                $ft = $a->project_id ? $feats->where('project_id', $a->project_id) : collect();
-                $pass = $ft->filter(fn ($f) => in_array((string) $f->test, ['نجح', 'ناجح', 'مرّ'], true))->count();
-
-                $dp = $dep->where('app_id', $a->id);
-                $rolled = $dp->filter(fn ($d) => in_array((string) $d->status, ['متراجع عنه', 'فشل'], true))->count();
-
-                $out[] = [
-                    'id' => $a->id, 'name' => $a->name, 'ver' => $a->ver, 'status' => $a->status,
-                    'openBugs' => $open->count(),
-                    'critBugs' => $open->filter(fn ($i) => in_array((string) $i->severity, ['حرجة', 'حرج', 'عالية'], true))->count(),
-                    'fixDays'  => $days->count() ? round($days->avg(), 1) : null,
-                    'tested'   => $ft->count(),
-                    'passRate' => $ft->count() ? (int) round($pass / $ft->count() * 100) : null,
-                    'incidents' => (int) ($inc[$a->id]->n ?? 0),
-                    'mttr' => isset($inc[$a->id]->mttr) && $inc[$a->id]->mttr !== null
-                        ? (int) round((float) $inc[$a->id]->mttr) : null,
-                    'deploys'  => $dp->count(),
-                    'rollback' => $dp->count() ? (int) round($rolled / $dp->count() * 100) : null,
-                    'lastDeploy' => $dp->max('deployed_at'),
-                    // واقع المتاجر: جودةٌ داخلية بلا تحميلٍ ولا تقييمٍ نصفُ صورة.
-                    // السلاسل مُجهَّزة دفعةً واحدة أعلاه — لا استعلام لكل صف.
-                    'store' => hub_app_store($a, 30, $preMetrics[$a->id] ?? []),
-                ];
-            }
-
-            return $out;
-        });
+        return \App\Support\Apps\AppQuality::perApp($fresh, $projectId);
     }
 }
 
@@ -5494,7 +5402,7 @@ if (! function_exists('hub_lens_projects')) {
 
         return hub_scope(\App\Models\Project::query(), 'projects', $user)
             ->whereNull('deleted_at')
-            ->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END")
+            ->when(! \App\Support\Platform\Modules\FieldMask::hidden('projects', 'status', $user), fn ($q) => $q->orderByRaw("CASE WHEN status IN ('مكتمل','ملغى') THEN 1 ELSE 0 END"))
             ->orderBy('name')->limit(300)->pluck('name', 'id')->all();
     }
 }

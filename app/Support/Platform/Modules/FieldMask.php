@@ -2,6 +2,8 @@
 
 namespace App\Support\Platform\Modules;
 
+use App\Models\User;
+use App\Support\Ops\AlertEngine;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -52,6 +54,72 @@ final class FieldMask
         $def = $module ? hub_mod($module) : null;
 
         return $def ? (string) self::text($module, (string) ($def['display'] ?? 'name'), (string) $text, $user) : (string) $text;
+    }
+
+    /** أفعالٌ يكتب قيدُها أكثرَ من عنوان السجلّ (مبلغَ الدفعة، نوعَ الإجازة): الفعلُ ⇒ الحقولُ التي يقولها */
+    private const ENTRY_SAYS = [
+        'دفعة' => ['fin' => ['paid', 'total', 'currency']],
+        'عكس دفعة' => ['fin' => ['paid', 'total', 'currency']],
+        'سكّ فاتورة معلم' => ['quotes' => ['total'], 'fin' => ['total']],
+        'تعديل مسيّر' => ['payroll' => ['total']],
+        'قرار إجازة' => ['leaves' => ['type']],
+        'تسجيل حضور' => ['attend' => ['empId']],
+        'تسجيل انصراف' => ['attend' => ['empId']],
+        'سكُّ رمزِ تسجيلِ جهازٍ طرفيّ' => ['assets' => ['code']],
+        'إعادة تفعيل حساب تبعاً للملف الوظيفي' => ['hr' => ['status']],
+    ];
+
+    /** اسمُ قيد التدقيق كما يُعرض: يُحجب بحجب عنوان السجلّ، وبحجب ما كتبه الفعلُ فيه */
+    public static function entry(?string $module, ?string $action, ?string $name, $user = null): string
+    {
+        foreach (self::ENTRY_SAYS[(string) $action] ?? [] as $m => $keys) {
+            if (self::hidden($m, $keys, $user)) return self::TEXT;
+        }
+        // وإجراءُ الجوال يكتب الحالةَ التي انتقل إليها السجلّ
+        if ($module && str_starts_with((string) $name, 'status → ')) {
+            return in_array(hub_mod($module)['status'] ?? null, self::columns($module, $user), true) ? self::TEXT : (string) $name;
+        }
+
+        return self::named($module, $name, $user);
+    }
+
+    /** أيُحجَب واحدٌ منها عن صاحب هذا الحساب؟ يُسأل عند كتابة إشعارٍ له: النصُّ يُخزَّن ويُدفع إلى جواله @param string|list<string> $keys */
+    public static function hiddenFrom(?string $userId, string $module, string|array $keys): bool
+    {
+        $u = $userId ? User::with('role')->find($userId) : null;
+
+        return $u !== null && self::hidden($module, $keys, $u);
+    }
+
+    private const MONEY = '/\d[\d,]*\.\d{2,3}(?: [^\s():]+)?/u';
+
+    /**
+     * إشعارٌ يكتب نصُّه قيمةَ حقل: نوعُه في وحدته ⇒ [الحقولُ التي يقولها، موضعُ القيمة في نصّه].
+     * وما لا موضعَ له فالإشعارُ كلُّه قولٌ عن المحجوب («بلغت الميزانيةُ حدَّها»).
+     */
+    private const NOTE_SAYS = [
+        'quotes' => ['quote.won' => [['quotes' => ['total', 'currency']], self::MONEY], 'approval' => [['quotes' => ['total', 'currency']], self::MONEY]],
+        'fin' => ['recur' => [['fin' => ['total', 'amount', 'currency'], 'recur' => ['amount', 'currency']], self::MONEY]],
+        'recur' => ['recur-manual' => [['recur' => 'next'], '/\d{4}-\d{2}-\d{2}/']],
+        'budgets' => ['budget' => [['budgets' => ['amount', 'alertPct', 'currency'], 'fin' => ['total', 'currency']], null]],
+        'contracts' => ['contract-exp' => [['contracts' => ['end', 'status']], null]],
+    ];
+
+    /** نصُّ إشعارٍ مخزونٍ كما يُعرض: كُتب يومَ كان صاحبُه يرى الحقل، وقد يُحجب عنه بعدها */
+    public static function note(?string $module, ?string $kind, string $text, $user = null): string
+    {
+        $kind = (string) $kind;
+        if (! $module || $kind === '') return $text;
+        $veil = '🔒 إشعارٌ فيه ما حُجب عن دورك';
+        if (str_starts_with($kind, 'rule:')) {
+            return array_intersect(AlertEngine::ruleColumns(substr($kind, 5)), self::columns($module, $user)) ? $veil : $text;
+        }
+        [$says, $at] = self::NOTE_SAYS[$module][strtok($kind, ':')] ?? [[], null];
+        foreach ($says as $m => $keys) {
+            if (self::hidden($m, $keys, $user)) return $at ? (string) preg_replace($at, self::TEXT, $text) : $veil;
+        }
+
+        return $text;
     }
 
     /** أعمدةُ الوحدة المحجوبةُ عن القارئ @return list<string> */

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * مركز السياسات والإقرارات: **من قرأ ومن لم يقرأ** بالأسماء لا بالعدد.
@@ -14,7 +15,25 @@ class PolicyController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'policies', 'v'), 403, 'لا تملك عرض السياسات');
 
-        return view('policies.index', ['board' => hub_ack_board()]);
+        // من أقرّ ومن لم يقرّ من سجلّ الإقرارات، والنسخةُ والتواريخُ من السياسة: كلٌّ بحقول القارئ
+        $me = (string) auth()->user()->name;
+        $noAcks = FieldMask::hidden('policyacks', ['policyId', 'status', 'ver']);
+        $duty = [];   // وحدةٌ حُجب عنه «يلزمه إقرار» فيها: يرى ما ينتظر إقرارَه هو وحدَه
+        foreach (hub_ack_modules() as $mk => $spec) {
+            if (in_array($spec['col'], FieldMask::columns($mk), true)) $duty[$mk] = $spec['label'];
+        }
+        $board = [];
+        foreach (hub_ack_board() as $b) {
+            $b['mine'] = collect($b['state']['pendingRows'])->contains('user', $me);
+            if (isset($duty[$b['module']]) && ! $b['mine']) continue;
+            FieldMask::rows($b['module'], $b['row']);
+            $board[] = $b;
+        }
+        // والترتيبُ بنسبة الإقرار قولٌ عنها
+        if ($noAcks) usort($board, fn ($a, $b) => (string) $a['row']->id <=> (string) $b['row']->id);
+
+        return view('policies.index', ['board' => $board, 'noAcks' => $noAcks, 'duty' => $duty,
+            'noNames' => FieldMask::hidden('policyacks', 'userId'), 'noAt' => FieldMask::hidden('policyacks', 'ackAt')]);
     }
 
     /** إعلان السجل على من يعنيهم — إشعارٌ وإقرارٌ معلّق لكل مُخاطَب */

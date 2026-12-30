@@ -1,5 +1,6 @@
 {{-- درجة المخاطرة على السجل — يتوقع $row. تظهر للخطر المُقيَّم باحتمالٍ وأثر --}}
-@php $rs = hub_risk_score($row->likelihood ?? null, $row->severity ?? null); @endphp
+@use('App\Support\Platform\Modules\FieldMask')
+@php $rs = hub_risk_score($row->likelihood ?? null, $row->severity ?? null); $rsBlind = FieldMask::hidden('issues', ['likelihood', 'severity']); @endphp
 @if ($rs || (string) ($row->kind ?? '') === 'خطر')
     <section class="pe-risk">
         <h3>تقييم المخاطرة</h3>
@@ -10,7 +11,7 @@
                 <div><dt>الاحتمال</dt><dd>{{ $row->likelihood }} <small>({{ $rs['l'] }}/٤)</small></dd></div>
                 <div><dt>الأثر</dt><dd>{{ $row->severity }} <small>({{ $rs['s'] }}/٤)</small></dd></div></dl>
         @else
-            <div class="sub">سجّل «احتمال الوقوع» و«الخطورة» لتُحتسب درجة المخاطرة — الأثر وحده لا يصنع تقييماً.</div>
+            <div class="sub">{{ $rsBlind ? 'درجة المخاطرة ' . FieldMask::TEXT . '.' : 'سجّل «احتمال الوقوع» و«الخطورة» لتُحتسب درجة المخاطرة — الأثر وحده لا يصنع تقييماً.' }}</div>
         @endif
     </section>
 @endif

@@ -27,7 +27,7 @@
 <section class="au-main">
     <p class="au-say"><b>@if ($a->user_id){{ $actor->name ?? 'مستخدم محذوف' }}@else النظام@endif</b>
         <span class="bdg {{ $a->action === 'حذف' ? 'bad' : ($a->action === 'إضافة' ? 'ok' : '') }}">{{ $a->action }}</span>
-        @if ($modDef && $a->record_id)<a href="{{ route('m.show', [$a->module, $a->record_id]) }}">{{ $a->name ?: 'سجل' }}</a>@else<b>{{ $a->name ?: '—' }}</b>@endif
+        @if ($modDef && $a->record_id)<a href="{{ route('m.show', [$a->module, $a->record_id]) }}">{{ $aName ?: 'سجل' }}</a>@else<b>{{ $aName ?: '—' }}</b>@endif
         <small>@if ($modDef)في <a href="{{ route('m.index', $a->module) }}">{{ $modDef['label'] }}</a>@elseif ($a->module){{ $a->module }} (وحدة نظامية)@else قيدٌ نظاميّ بلا وحدة@endif</small></p>
     @if ($a->reason)<p class="au-rs">السبب: {{ \App\Support\Platform\Redactor::text($a->reason) }}</p>@endif
     @if (count($diff))
@@ -113,7 +113,7 @@
     'ilRef' => 'audit#' . $a->id,
     'ilSummary' => 'قيد تدقيق #' . $a->id . ': ' . $a->action
         . ($a->module ? ' — ' . ($modDef['label'] ?? $a->module) : '')
-        . ($a->name ? ' — ' . \Illuminate\Support\Str::limit($a->name, 80) : ''),
+        . ($aName ? ' — ' . \Illuminate\Support\Str::limit($aName, 80) : ''),
 ])
 
 @endsection

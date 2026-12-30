@@ -84,10 +84,13 @@ class UserController extends Controller
         return array_map(fn () => true, array_filter($of, fn ($key) => FieldMask::hidden('users', $key)));
     }
 
-    /** شركات النظام لخانات العزل في النموذج */
+    /** شركاتُ النظام لخانات العزل في النموذج — والمعزولُ شركاتُه وحدَها: لا يمنح غيرَها (`store`) فلا يُسمّى له غيرُها */
     protected function companies()
     {
-        return \App\Models\Company::whereNull('deleted_at')->orderBy('name_ar')->pluck('name_ar', 'id');
+        $mine = hub_company_ids();
+
+        return \App\Models\Company::whereNull('deleted_at')->when($mine !== null, fn ($q) => $q->whereIn('id', $mine))
+            ->orderBy('name_ar')->pluck('name_ar', 'id');
     }
 
     /** الأدوار القابلة للمنح — غير المالك لا يمنح ملكيةً فلا تُعرض له */

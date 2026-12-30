@@ -1,9 +1,10 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'الامتثال وأثره')
 @section('content')
 <div class="lx-head" style="--mh:{{ hub_mod_look('compliance')['color'] }}">
     <span class="lx-ico">⚖️</span>
-    <div><h2>الامتثال وأثره</h2>@if ($pulse)<p><b>{{ number_format($pulse['n']) }}</b> بند التزام، <b class="{{ $pulse['late'] ? 'txt-bad' : '' }}">{{ $pulse['late'] }}</b> متأخر، <b>{{ $pulse['soon'] }}</b> خلال ٩٠ يوماً</p>@endif</div>
+    <div><h2>الامتثال وأثره</h2>@if ($pulse)<p><b>{{ number_format($pulse['n']) }}</b> بند التزام@if ($pulse['late'] === null)، ومواعيد الاستحقاق {{ FieldMask::TEXT }}@else، <b class="{{ $pulse['late'] ? 'txt-bad' : '' }}">{{ $pulse['late'] }}</b> متأخر، <b>{{ $pulse['soon'] }}</b> خلال ٩٠ يوماً@endif</p>@endif</div>
     <div class="spacer"></div>
     <a class="btn ghost sm" href="{{ route('compliance.board', ['fresh' => 1]) }}">تحديث</a>
     @if (hub_can(auth()->user(), 'compliance', 'a'))<a class="btn p sm" href="{{ route('m.create', 'compliance') }}">＋ بند التزام</a>@endif
@@ -23,7 +24,7 @@
             <p class="wq-if"><small>إن تُرك</small>{{ $r['impact'] }}</p>
         </li>
     @empty
-        <li class="z">لا بندَ دخل مهلة إجرائه — والرادار يبدأ قبل الموعد بمهلة كل نوع.</li>
+        <li class="z">{{ $pulse && $pulse['late'] === null ? 'الرادار من تاريخ الاستحقاق والحالة، وأحدهما محجوب عن دورك.' : 'لا بندَ دخل مهلة إجرائه — والرادار يبدأ قبل الموعد بمهلة كل نوع.' }}</li>
     @endforelse
     </ol>
 </section>

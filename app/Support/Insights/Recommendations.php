@@ -163,7 +163,10 @@ final class Recommendations
 
             // ٤) تطبيقات كثيرة الأخطاء الحرجة أو التراجع عن النشر
             try {
-                foreach (hub_app_quality() as $a) {
+                $apps = hub_app_quality();
+                if (in_array('critBugs', $apps[0]['hidden'] ?? [], true)) $masked[] = 'أخطاء حرجة مفتوحة';
+                if (in_array('rollback', $apps[0]['hidden'] ?? [], true)) $masked[] = 'نشر غير مستقر';
+                foreach ($apps as $a) {
                     if (($a['critBugs'] ?? 0) >= 1) {
                         $add('حرج', '🐞', 'أخطاء حرجة مفتوحة: ' . $a['name'],
                             $a['critBugs'] . ' خطأ حرج مفتوح' . (($a['openBugs'] ?? 0) ? ' من ' . $a['openBugs'] . ' مفتوح' : '') . '. عالجها قبل النشر القادم.',

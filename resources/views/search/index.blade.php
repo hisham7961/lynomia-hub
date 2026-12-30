@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'نتائج البحث')
 @section('content')
 @php $dests = $dests ?? []; $few = mb_strlen($q) < 2; @endphp
@@ -35,8 +36,8 @@
                 <h3><i aria-hidden="true">{{ $look['icon'] }}</i>{{ $g['label'] }}
                     <a href="{{ route('m.index', [$g['module'], 'q' => $q]) }}">{{ $g['count'] > count($g['rows']) ? 'كل الـ' . number_format($g['count']) : 'داخل الوحدة' }} ←</a></h3>
                 @foreach ($g['rows'] as $row)
-                    <a class="sx-hit" title="{{ \Illuminate\Support\Str::limit((string) $row->{$g['display']}, 70) }}" href="{{ route('m.show', [$g['module'], $row->id]) }}">
-                        <span>{!! preg_replace('/(' . preg_quote(e($q), '/') . ')/iu', '<mark>$1</mark>', e(\Illuminate\Support\Str::limit((string) $row->{$g['display']}, 70))) !!}</span>
+                    <a class="sx-hit" title="{{ \Illuminate\Support\Str::limit(FieldMask::title($g['module'], $row), 70) }}" href="{{ route('m.show', [$g['module'], $row->id]) }}">
+                        <span>{!! preg_replace('/(' . preg_quote(e($q), '/') . ')/iu', '<mark>$1</mark>', e(\Illuminate\Support\Str::limit(FieldMask::title($g['module'], $row), 70))) !!}</span>
                         @if ($g['status'] && $row->{$g['status']})<span class="bdg {{ hub_tone($row->{$g['status']}) }}">{{ $row->{$g['status']} }}</span>@endif
                     </a>
                 @endforeach

@@ -241,8 +241,8 @@ class WidgetRegistry
                 'size'  => ['w' => 6, 'h' => 2],
                 'gate'  => fn ($u) => true,
                 // القارئُ الواحد `ActivityFeed` (تقرؤه شاشةُ النشاط على الجوال أيضاً) — `audits.id` فاصلٌ دلاليّ
-                'resolver' => fn ($u) => \App\Support\Insights\ActivityFeed::query($u)
-                    ->orderByDesc('audits.created_at')->orderByDesc('audits.id')->limit(10)->get(),
+                'resolver' => fn ($u) => \App\Support\Insights\ActivityFeed::named(\App\Support\Insights\ActivityFeed::query($u)
+                    ->orderByDesc('audits.created_at')->orderByDesc('audits.id')->limit(10)->get(), $u),
             ],
 
             'links' => [

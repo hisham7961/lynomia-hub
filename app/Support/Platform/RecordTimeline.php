@@ -2,6 +2,8 @@
 
 namespace App\Support\Platform;
 
+use App\Support\Platform\Modules\FieldMask;
+
 /**
  * محرّكاتٌ نُقلت من `helpers.php` بلا تغيير (docs/REORG_PLAN.md §R5) — والدوالُّ العامّةُ بأسمائها
  * باقيةٌ هناك أغلفةً من سطرٍ واحد، فلا Blade ولا متحكّمَ يتغيّر.
@@ -179,12 +181,13 @@ final class RecordTimeline
             }
 
             // ٣) النشرُ المرتبط بعمود المرجع القائم
-            if (\Illuminate\Support\Facades\Schema::hasTable('deployments')) {
+            // والربطُ نفسُه حقلٌ في النشر (`deploys.incidentId`): من حُجب عنه لا يُسرَد له
+            if (\Illuminate\Support\Facades\Schema::hasTable('deployments') && ! FieldMask::hidden('deploys', 'incidentId')) {
                 $canDep = hub_can(auth()->user(), 'deploys', 'v');
-                foreach (\Illuminate\Support\Facades\DB::table('deployments')->whereNull('deleted_at')
+                foreach (FieldMask::rows('deploys', \Illuminate\Support\Facades\DB::table('deployments')->whereNull('deleted_at')
                             ->where('incident_id', $recordId)
                             ->orderByDesc('deployed_at')->orderByDesc('id')->limit($limit)
-                            ->get(['id', 'ver', 'env', 'status', 'deployed_at', 'created_at', 'by_id']) as $d) {
+                            ->get(['id', 'ver', 'env', 'status', 'deployed_at', 'created_at', 'by_id'])) as $d) {
                     $add($at($d->deployed_at ?: $d->created_at), '🚀', 'نشر مرتبط',
                         $canDep
                             ? trim((string) $d->ver . ($d->env ? ' — ' . $d->env : '') . ($d->status ? ' · ' . $d->status : ''))
@@ -196,7 +199,8 @@ final class RecordTimeline
             // ٤+٥) فرقا الحالة والقائد — حقلان **بقائمةٍ بيضاء** لا فرقٌ عام: هما
             // ما تعرضه بطاقةُ الرأس أصلاً، فلا قيمةَ قديمة تتسرّب خارجَ ما يُرى
             // (قاعدةُ «لا before/after في الخط الزمني» تبقى قائمةً لكل ما عداهما)
-            $dLbl = ['status' => ['تغيّر الحالة', '🔁'], 'lead_id' => ['تغيّر القائد', '👤']];
+            $dLbl = array_filter(['status' => ['تغيّر الحالة', '🔁'], 'lead_id' => ['تغيّر القائد', '👤']],
+                fn ($col) => ! FieldMask::hidden('incidents', $col === 'lead_id' ? 'leadId' : $col), ARRAY_FILTER_USE_KEY);
             foreach (\Illuminate\Support\Facades\DB::table('audits')
                         ->where('module', 'incidents')->where('record_id', $recordId)
                         ->where('action', 'تعديل')

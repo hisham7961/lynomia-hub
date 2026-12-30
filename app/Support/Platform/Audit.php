@@ -139,7 +139,8 @@ class Audit
             $col = (string) ($f['col'] ?? '');
             if ($col === '') continue;
             $labels[$col] = (string) ($f['label'] ?? $col);
-            if (hub_field_mode($u, (string) $module, (string) ($f['key'] ?? $col)) !== '') $locked[$col] = 1;
+            // «للقراءة فقط» مقروء: المحجوبُ وحدَه تُطوى قيمتاه
+            if (hub_field_mode($u, (string) $module, (string) ($f['key'] ?? $col)) === 'hide') $locked[$col] = 1;
         }
 
         $out = [];

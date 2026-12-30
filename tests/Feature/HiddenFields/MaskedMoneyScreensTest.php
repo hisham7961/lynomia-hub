@@ -2,32 +2,35 @@
 
 namespace Tests\Feature\HiddenFields;
 
+use App\Models\Approval;
+use App\Models\Budget;
+use App\Models\ChangeOrder;
 use App\Models\Client;
+use App\Models\Company;
+use App\Models\Contract;
 use App\Models\FinDocument;
+use App\Models\Project;
+use App\Models\Purchase;
 use App\Models\Quote;
-use App\Models\Role;
+use App\Models\Service;
+use App\Models\Supplier;
 use App\Models\User;
+use App\Support\Documents\ChangeOrderDoc;
+use App\Support\Documents\Proposal;
+use App\Support\Insights\SupplierScores;
 use App\Support\Platform\Modules\FieldMask;
+use Tests\Support\HiddenFields\MasksReader;
 use Tests\TestCase;
 
 /** شاشاتُ المال: المحجوبُ يُقال إنّه محجوب، ولا تُجمَع عملتان، ولا يُحسَب في «فواتيره» ما ليس فاتورة */
 class MaskedMoneyScreensTest extends TestCase
 {
+    use MasksReader;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seedCore();
-    }
-
-    /** قارئٌ يرى كلَّ الوحدات وحُجبت عنه هذه الحقول @param array<string, list<string>> $hide */
-    private function reader(array $hide, array $flags = []): User
-    {
-        $all = ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 0];
-        $role = Role::create(['name' => 'قارئ', 'scope' => 'all', 'flags' => $flags,
-            'matrix' => collect(array_keys(hub_modules()))->mapWithKeys(fn ($m) => [$m => $all + ['fieldsec' => 1]])->all(),
-            'field_rules' => array_map(fn ($keys) => array_fill_keys($keys, 'hide'), $hide)]);
-
-        return User::create(['name' => 'قارئ', 'email' => uniqid() . '@t.local', 'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط', 'password_changed_at' => now()]);
     }
 
     private function invoice(Client $c, float $total, float $paid, array $more = []): FinDocument
@@ -105,5 +108,160 @@ class MaskedMoneyScreensTest extends TestCase
         $r = $see([]);
         foreach (['48,123.5', '12,321.5', '35,802.0', '77,123', 'إغلاق 63٪', 'عميل VIP'] as $v) $r->assertSee($v);
         $r->assertDontSee(FieldMask::TEXT);
+    }
+
+    /* ───────── الموردون والمشتريات ───────── */
+
+    public function test_supplier_scores_follow_the_reader_and_never_add_two_currencies(): void
+    {
+        [$a, $b] = [Company::create(['name_ar' => 'أ']), Company::create(['name_ar' => 'ب'])];
+        $s1 = Supplier::create(['name' => 'مورد أول', 'company_id' => $a->id]);
+        $s2 = Supplier::create(['name' => 'مورد ثانٍ', 'company_id' => $b->id]);
+        $buy = fn ($s, $co, $amount, $cur) => Purchase::create(['doc_no' => 'PO-' . $amount, 'supplier_id' => $s->id, 'company_id' => $co->id, 'amount' => $amount, 'currency' => $cur, 'status' => 'مستلم', 'date' => now()->toDateString()]);
+        $buy($s1, $a, 711003, 'د.ك');
+        $buy($s1, $a, 122007, 'دولار');
+        $buy($s2, $b, 533009, 'د.ك');
+
+        $html = $this->seenBy($this->owner, '/supplier-scores');
+        $this->assertShows($html, ['833,010', '1,366,019'], ['711,003.0 د.ك', '122,007.0 دولار', '533,009.0'], 'عملتان بلا سعر:');
+
+        // المالكُ ملأ الخبيئةَ للتوّ: المحجوبُ عنه لا يقرؤها
+        $this->actingAs($this->owner)->get('/supplier-scores');
+        $html = self::withoutOpaqueIds((string) $this->actingAs($this->reader(['purchases' => ['amount']]))->get('/supplier-scores')->assertOk()->getContent());
+        $this->assertShows($html, ['711,003', '122,007', '533,009', '1,244,012', 'أنفقنا معهم <b>0'], [FieldMask::TEXT, 'مورد أول'], 'مبلغٌ محجوب:');
+
+        // بلا صلاحية المشتريات لا رقمَ منها، والسببُ مقول
+        $html = $this->seenBy($this->reader([], [], ['matrix' => ['purchases' => ['v' => 0]]]), '/supplier-scores');
+        $this->assertShows($html, ['711,003', '533,009', 'أنفقنا معهم'], ['ليست رؤيتُه من صلاحيات دورك', 'مورد ثانٍ'], 'بلا صلاحية:');
+
+        // والمعزولُ على شركةٍ لا يرى موردَ غيرها ولا إنفاقَه
+        $this->actingAs($this->reader([], [], ['companies' => [$a->id]]));
+        $this->assertSame(['مورد أول'], array_column(SupplierScores::all(true)['rows'], 'name'));
+    }
+
+    public function test_printed_documents_say_masked_and_the_customer_copy_stays_complete(): void
+    {
+        $sup = Supplier::create(['name' => 'مورد الطباعة', 'phone' => '55512345', 'email' => 'sup@x.test']);
+        $po = Purchase::create(['doc_no' => 'PO-1', 'supplier_id' => $sup->id, 'amount' => 622013, 'items' => 'طابعات عددها 311', 'currency' => 'د.ك', 'status' => 'معتمد']);
+        $c = Client::create(['name' => 'عميل العرض', 'phone' => '55598765']);
+        $q = Quote::create(['doc_no' => 'Q-1', 'title' => 'عرض', 'client_id' => $c->id, 'status' => 'مُرسل', 'items' => 'تطوير | 1 | 844021', 'amount' => 844021, 'total' => 844021, 'cost' => 233017, 'currency' => 'د.ك']);
+        $co = ChangeOrder::create(['doc_no' => 'CO-1', 'title' => 'توسعة', 'status' => 'مسودة', 'value_delta' => 355019, 'timeline_days' => 27, 'currency' => 'د.ك', 'reason' => 'طلب إضافي']);
+
+        $u = $this->reader(['purchases' => ['amount', 'items'], 'suppliers' => ['phone', 'email'], 'quotes' => ['total', 'amount', 'items'], 'clients' => ['phone'], 'changeorders' => ['valueDelta', 'timelineDays']]);
+        $this->assertShows($this->seenBy($u, "/purchase/{$po->id}/doc"), ['622,013', '311', '55512345', 'sup@x.test'], [FieldMask::TEXT, 'PO-1', 'مورد الطباعة']);
+        $this->assertShows($this->seenBy($u, "/quote/{$q->id}/doc"), ['844,021', '844021', '55598765'], [FieldMask::TEXT, 'Q-1']);
+        $this->assertShows(Proposal::html($q, masked: true), ['844,021'], [FieldMask::TEXT], 'الـPDF للقارئ:');
+        $this->assertShows(ChangeOrderDoc::html($co), ['355,019', '27 يوماً', 'لا تغيير'], [FieldMask::TEXT, 'طلب إضافي']);
+        // ما يُرسَل للعميل ويُؤرشَف ليس بعين الموظّف الذي ضغط الزرّ
+        $this->assertShows(Proposal::html($q), [FieldMask::TEXT, '233,017'], ['844,021'], 'نسخةُ العميل:');
+
+        $this->assertShows($this->seenBy($this->owner, "/purchase/{$po->id}/doc"), [FieldMask::TEXT], ['622,013', '55512345']);
+    }
+
+    /* ───────── العروض والمبيعات ───────── */
+
+    public function test_a_quote_comparison_names_what_it_does_not_compare(): void
+    {
+        $q = Quote::create(['doc_no' => 'Q-2', 'title' => 'عرض', 'status' => 'مسودة', 'total' => 411023, 'cost' => 122029, 'currency' => 'د.ك']);
+        $q->update(['total' => 455029, 'title' => 'عرض معدّل']);
+
+        $html = $this->seenBy($this->reader(['quotes' => ['total']]), "/quote/{$q->id}/diff");
+        $this->assertShows($html, ['411023', '455029', '411,023'], ['عرض معدّل', 'لا تُقارَن هنا حقولٌ محجوبة', 'الإجمالي', 'MRR']);
+        $this->assertShows($this->seenBy($this->owner, "/quote/{$q->id}/diff"), ['محجوبة عن دورك'], ['455029']);
+    }
+
+    public function test_the_sales_board_distinguishes_masked_from_not_measured(): void
+    {
+        Quote::create(['doc_no' => 'Q-3', 'title' => 'أول', 'status' => 'مقبول', 'total' => 711031, 'cost' => 355517, 'discount' => 71101, 'currency' => 'د.ك', 'owner_id' => $this->employee->id]);
+        Client::create(['name' => 'فرصة', 'stage' => 'تفاوض', 'value' => 622037, 'prob' => 50]);
+        $say = fn (array $hide) => $this->seenBy($this->reader($hide, ['finAnalytics']), '/sales');
+
+        $this->assertShows($say([]), [FieldMask::TEXT], ['711,031.000', '622,037.000', '311,018.500', '50٪']);
+        $this->assertShows($say(['quotes' => ['cost'], 'clients' => ['prob']]), ['311,018', '50٪'], ['711,031.000', '622,037.000', FieldMask::TEXT], 'الهامشُ والمرجَّح:');
+        $this->assertShows($say(['quotes' => ['total'], 'clients' => ['value']]), ['711,031', '622,037', '>0.000'], [FieldMask::TEXT, 'مقبولة'], 'القيم:');
+        $this->assertShows($say(['quotes' => ['status'], 'clients' => ['stage']]), ['711,031', '622,037', 'لا خسائر'], ['حالاتُ العروض محجوبة عن دورك', 'مراحلُ العملاء محجوبة عن دورك'], 'الحالات:');
+    }
+
+    /* ───────── القوائم والواجهات ───────── */
+
+    /** «?status=» و«?overdue=1» و«?qc=» تُجيب عمّا حُجب ولو لم يُطبع: من يرشّح بها يقرؤها بالقائمة */
+    public function test_a_hidden_status_cannot_be_read_through_a_filter(): void
+    {
+        $this->invoice(Client::create(['name' => 'أ']), 100, 0, ['doc_no' => 'INV-PAID', 'state' => 'مدفوعة', 'due' => now()->subDays(9)->toDateString()]);
+        $this->invoice(Client::create(['name' => 'ب']), 200, 0, ['doc_no' => 'INV-SENT', 'state' => 'مرسلة', 'due' => now()->subDays(9)->toDateString()]);
+        $paid = rawurlencode('مدفوعة');
+
+        $u = $this->reader(['fin' => ['state']], ['exp']);
+        foreach (["/m/fin?status=$paid", '/m/fin?overdue=1', "/m/fin/export?status=$paid"] as $url) $this->assertShows($this->seenBy($u, $url), [], ['INV-PAID', 'INV-SENT'], $url);
+        $api = ['Authorization' => 'Bearer ' . $this->apiToken($u)];
+        auth()->forgetGuards();
+        $this->assertCount(2, $this->getJson("/api/v1/fin?status=$paid", $api)->assertOk()->json('data'));
+        $this->assertShows($this->seenBy($u, '/m/fin'), ['تجاوز تاريخَ استحقاقه'], [], 'واللافتةُ عددٌ مشتقٌّ من الحالة:');
+        $this->actingAs($u)->get('/m/fin/board')->assertForbidden();
+
+        // ومن يراها تعمل له كما كانت
+        $this->assertShows($this->seenBy($this->owner, "/m/fin?status=$paid"), ['INV-SENT'], ['INV-PAID']);
+        $this->assertShows($this->seenBy($this->owner, '/m/fin?overdue=1'), ['INV-PAID'], ['INV-SENT']);
+        $this->assertShows($this->seenBy($this->owner, '/m/fin'), [], ['تجاوز تاريخَ استحقاقه']);
+    }
+
+    public function test_board_columns_total_each_currency_alone(): void
+    {
+        Contract::create(['type' => 'عقد عميل', 'title' => 'عقد أ', 'status' => 'ساري', 'value' => 311041, 'currency' => 'د.ك']);
+        Contract::create(['type' => 'عقد عميل', 'title' => 'عقد ب', 'status' => 'ساري', 'value' => 122043, 'currency' => 'دولار']);
+
+        $this->assertShows($this->seenBy($this->owner, '/m/contracts/board'), ['433,084'], ['311,041', '122,043']);
+        $this->assertShows($this->seenBy($this->reader(['contracts' => ['value']]), '/m/contracts/board'), ['311,041', '122,043'], ['عقد أ']);
+    }
+
+    public function test_the_metric_series_of_a_hidden_field_is_not_served(): void
+    {
+        $s = \App\Models\SocialAccount::create(['name' => 'حساب', 'handle' => '@x', 'platform' => 'انستغرام', 'followers' => 711047]);
+        \App\Support\Ops\Metrics::capture('social', $s, 'manual');
+        $get = function (User $u) use ($s) {
+            auth()->forgetGuards();
+
+            return (string) $this->getJson("/api/v1/metrics/social/{$s->id}?metric=followers", ['Authorization' => 'Bearer ' . $this->apiToken($u)])->getContent();
+        };
+        $this->assertStringContainsString('711047', $get($this->owner));
+        $this->assertStringNotContainsString('711047', $get($this->reader(['social' => ['followers']])));
+    }
+
+    /* ───────── الموافقة ───────── */
+
+    public function test_nobody_approves_an_amount_blindly_without_being_told(): void
+    {
+        $u = $this->reader(['approvals' => ['amount', 'currency']], ['approve']);
+        $a = Approval::create(['title' => 'شراء خادم', 'type' => 'مالية', 'amount' => 822049, 'currency' => 'د.ك', 'status' => 'معلّق', 'approver_id' => $u->id]);
+
+        $this->assertShows($this->seenBy($u, "/m/approvals/{$a->id}"), ['822,049', '822049'], [FieldMask::TEXT, 'شراء خادم']);
+        $a->update(['approver_id' => $this->owner->id]);
+        $this->assertShows($this->seenBy($this->owner, "/m/approvals/{$a->id}"), [FieldMask::TEXT], ['822,049']);
+    }
+
+    /* ───────── بطاقاتُ السجلّات ───────── */
+
+    /** بطاقةُ السجلّ الخاصّة: المشتقُّ من محجوبٍ يُحجب معه، وما بقي ظاهرٌ يبقى */
+    public function test_record_cards_hide_what_is_derived(): void
+    {
+        $c = Client::create(['name' => 'عميل البطاقة', 'value' => 511053, 'prob' => 60, 'stage' => 'تفاوض']);
+        $this->invoice($c, 322057, 0);
+        $p = Project::create(['name' => 'مشروع البطاقة', 'status' => 'قيد التنفيذ', 'client_id' => $c->id, 'budget' => 733061, 'cost' => 244067, 'currency' => 'د.ك']);
+        $ct = Contract::create(['type' => 'عقد عميل', 'title' => 'عقد البطاقة', 'status' => 'ساري', 'client_id' => $c->id, 'value' => 644071, 'currency' => 'د.ك', 'date_start' => now()->subDays(100)->toDateString(), 'date_end' => now()->addDays(17)->toDateString()]);
+        $b = Budget::create(['name' => 'ميزانية البطاقة', 'scope' => 'شركة', 'cat' => 'تشغيل', 'amount' => 155073, 'alert_pct' => 80, 'currency' => 'د.ك', 'status' => 'نشطة', 'date_from' => now()->startOfYear()->toDateString(), 'date_to' => now()->endOfYear()->toDateString()]);
+        $sv = Service::create(['name' => 'خدمة البطاقة', 'price' => 866079, 'cost' => 277083, 'currency' => 'د.ك', 'cycle' => 'شهري', 'status' => 'نشطة']);
+
+        $T = FieldMask::TEXT;
+        foreach ([
+            ["/m/clients/{$c->id}", ['clients' => ['value']], ['511,053', '306,631'], []],
+            ["/m/clients/{$c->id}", ['fin' => ['state']], [], [$T]],
+            ["/m/projects/{$p->id}", ['projects' => ['cost']], ['244,067', '488,994'], []],
+            ["/m/contracts/{$ct->id}", ['contracts' => ['value', 'end']], ['644,071', now()->addDays(17)->toDateString(), '17 يوم'], []],
+            ["/m/budgets/{$b->id}", ['budgets' => ['amount']], ['155,073'], [$T]],
+            ["/m/services/{$sv->id}", ['services' => ['price']], ['866,079', '588,996'], [$T]],
+        ] as [$url, $hide, $gone, $there]) {
+            $this->assertShows($this->seenBy($this->reader($hide), $url), $gone, $there, $url . ' ' . json_encode($hide));
+            $this->assertShows($this->seenBy($this->owner, $url), [$T], array_slice($gone, 0, 1), "$url للمالك");
+        }
     }
 }

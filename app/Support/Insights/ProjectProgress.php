@@ -14,8 +14,8 @@ final class ProjectProgress
     /** أيُحجَب عن القارئ شيءٌ ممّا تُحسب منه النسبة؟ */
     public static function hidden($user = null): bool
     {
-        return FieldMask::hidden('feats', ['weight', 'progress', 'status', 'test'], $user)
-            || FieldMask::hidden('tasks', ['status', 'progress'], $user);
+        return FieldMask::hidden('feats', ['projectId', 'weight', 'progress', 'status', 'test'], $user)
+            || FieldMask::hidden('tasks', ['projectId', 'status', 'progress'], $user);
     }
 
     /** ما تعيده `hub_progress` نفسُه، وما حُجب أصلُه `null` @return array<string, mixed> */
@@ -25,9 +25,11 @@ final class ProjectProgress
         if (! self::hidden($user)) return $p;
 
         $p['pct'] = null;
-        if (FieldMask::hidden('feats', ['weight', 'progress', 'status'], $user)) $p['feats']['pct'] = null;
-        if (FieldMask::hidden('feats', ['status', 'test'], $user)) $p['tests'] = ['pct' => null, 'pass' => null, 'n' => null];
-        if (FieldMask::hidden('tasks', ['status', 'progress'], $user)) $p['tasks'] = ['pct' => null, 'done' => null, 'total' => null];
+        if (FieldMask::hidden('feats', ['projectId', 'weight', 'progress', 'status'], $user)) $p['feats']['pct'] = null;
+        // والعددُ من ربط البند بمشروعه ومن حالته: الملغى لا يُعدّ
+        if (FieldMask::hidden('feats', ['projectId', 'status'], $user)) $p['feats']['n'] = null;
+        if (FieldMask::hidden('feats', ['projectId', 'status', 'test'], $user)) $p['tests'] = ['pct' => null, 'pass' => null, 'n' => null];
+        if (FieldMask::hidden('tasks', ['projectId', 'status', 'progress'], $user)) $p['tasks'] = ['pct' => null, 'done' => null, 'total' => null];
 
         return $p;
     }
