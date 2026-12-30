@@ -312,6 +312,17 @@ final class AskContext
         ];
     }
 
+    /**
+     * ما رآه النموذجُ من قراءاتٍ — لفحصِ أرقامِ الجواب (`AnswerFigures`)
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function readings(): array
+    {
+        return array_map(fn (array $b) => ['tool' => $this->sources[$b['source']]['tool'],
+            'complete' => $this->sources[$b['source']]['complete']] + $b, $this->blocks);
+    }
+
     /** @return list<array> المصادرُ كما سجّلها الخادم — لا كما قال النموذج */
     public function sources(): array
     {

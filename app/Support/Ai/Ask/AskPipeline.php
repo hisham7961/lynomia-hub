@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Verify\AnswerFigures;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
@@ -59,6 +60,9 @@ final class AskPipeline
 
     /** **الأدواتُ الكاتبةُ: لا شيء.** ثابتٌ يُقرأ ويُختبَر لا تعليقٌ يُنسى */
     public const WRITE_TOOLS = [];
+
+    /** يلحق بالجوابِ نفسِه لا بالشاشةِ وحدَها — فيبقى في المحادثةِ المحفوظة */
+    public const REMOVED = '(حُذف من هذا الجواب رقمٌ لم يُقرأ من Hub.)';
 
     /**
      * **يُجيب عن سؤالٍ واحد** — أو يقول لماذا لا، بتصنيفٍ لا برسالةٍ عامّة.
@@ -154,7 +158,8 @@ final class AskPipeline
          * مرجعانِ اثنان في الملفّ كلِّه: إسنادٌ وفحصُ فراغ. فيصل النموذجَ
          * مظروفُ بياناتٍ بلا سؤال، فيجيب بالحقيقة: «لم يرد سؤالٌ محدّد».
          */
-        $gen->asking(self::withEarlier($q, $earlier));
+        $asked = self::withEarlier($q, $earlier);
+        $gen->asking($asked);
 
         // ── الكتالوج: الحارسُ الأوّل — النموذجُ لا يرى ما لا يملكه صاحبُ الجلسة ──
         //
@@ -180,6 +185,7 @@ final class AskPipeline
         $read      = 0;   // قراءاتٌ نجحت ودخلت السياق — لا محاولات
         $seen      = [];
         $truncatedAnswer = false;
+        $draft     = null;    // الجوابُ الأوّلُ حين طُلب تصحيحُ أرقامِه — والتصحيحُ مرّةٌ واحدة
 
         /*
          * ── **سقفانِ مستقلّان: خطواتُ النموذجِ وتنفيذاتُ الأدوات** ──
@@ -212,6 +218,9 @@ final class AskPipeline
             $usage = is_array($out['usage'] ?? null) ? $out['usage'] : $usage;
             $kind  = (string) ($out['kind'] ?? 'error');
 
+            // تعذّر التصحيح ⇒ الجوابُ الأوّلُ يُنقّى أدناه، لا يضيع
+            if ($kind === 'error' && $draft !== null) break;
+
             if ($kind === 'error') {
                 $code = (string) ($out['code'] ?? AskFailures::MODEL_FAILURE);
 
@@ -235,7 +244,17 @@ final class AskPipeline
                 // **جوابٌ بلغ سقفَ رموزِ المخرَجِ مبتورٌ** — ويُعلَن جزئيّاً كما
                 // يُعلَن قصُّ السياق، فلا يُقرأ الناقصُ تامّاً
                 $truncatedAnswer = (bool) ($out['partial'] ?? false);
-                break;
+
+                // ── **رقمٌ لم يُقرأ ⇒ جولةُ تصحيحٍ واحدة** (C-019) — يُسمّى له، فيقرأ أو يُصحّح أو يحذف ──
+                $wrong = $draft === null && $read > 0 && $step + 1 < $maxSteps && is_string($answer)
+                    && array_filter($cited, fn (int $n) => ! $ctx->isKnownSource($n)) === []   // المرجعُ المختلَقُ يُسمّى باسمِه أدناه
+                    ? (new AnswerFigures($ctx->readings(), $asked))->unsupported(Redactor::text($answer)) : [];
+                if ($wrong === []) break;
+                $draft = [$answer, $cited, $truncatedAnswer];
+                $history[] = ['tool' => '', 'ok' => false, 'answer' => $answer, 'figures' => array_slice($wrong, 0, 10),
+                    'why' => 'أرقامٌ في الجواب لم تَرِد في ما قُرئ'];
+                $answer = null;
+                continue;
             }
 
             if ($kind !== 'tool') {
@@ -291,6 +310,8 @@ final class AskPipeline
             $history[] = ['tool' => $tool, 'ok' => (bool) $added['accepted'],
                           'rows' => $added['rows'], 'source' => $added['source'], 'why' => $added['why']];
         }
+
+        if ($draft !== null && trim((string) $answer) === '') [$answer, $cited, $truncatedAnswer] = $draft;
 
         if ($answer === null) {
             return self::fail(AskFailures::TOOL_BUDGET, $correlation, $started, $gen,
@@ -365,8 +386,22 @@ final class AskPipeline
         }
 
 
+        // ── **وما بقي بلا سندٍ لا يُعرَض**: تُحذف جملتُه ويُقال ذلك، أو يُرَدّ الجوابُ إن لم يبقَ منه شيء ──
+        $figures = new AnswerFigures($ctx->readings(), $asked);
+        $removed = $figures->unsupported($answer) !== [];
+        if ($removed) {
+            $clean = $figures->without($answer);
+            if ($clean === null) {
+                return self::fail(AskFailures::UNSUPPORTED_FIGURE, $correlation, $started, $gen,
+                    ['requested' => $requested, 'denied' => $denied, 'usage' => $usage,
+                     'profile' => (string) $profile->key, 'executed' => $executed, 'ctx' => $ctx]);
+            }
+            $answer = $clean . "\n\n" . self::REMOVED;
+        }
+
         $budget  = $ctx->budget();
-        $partial = (bool) $budget['truncated'] || $truncatedAnswer;
+        $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;
+        $code    = $removed ? AskFailures::UNSUPPORTED_FIGURE : AskFailures::PARTIAL_RESULT;
 
         AskAudit::asked([
             'correlation' => $correlation,
@@ -391,14 +426,15 @@ final class AskPipeline
             'depth'       => count($requested),
             'ms'          => (int) round((microtime(true) - $started) * 1000),
             'outcome'     => $partial ? 'partial' : 'ok',
+            'why'         => $removed ? AskFailures::UNSUPPORTED_FIGURE : null,
         ]);
 
         return [
             'ok'      => true,
             'answer'  => $answer,
             'sources' => $ctx->sources(),
-            'failure' => $partial ? AskFailures::PARTIAL_RESULT : null,
-            'message' => $partial ? AskFailures::message(AskFailures::PARTIAL_RESULT) : null,
+            'failure' => $partial ? $code : null,
+            'message' => $partial ? AskFailures::message($code) : null,
             'partial' => $partial,
             'budget'  => $budget,
             'meta'    => self::requestMeta($correlation, $started, $gen, (string) $profile->key, $usage),
