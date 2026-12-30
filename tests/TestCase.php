@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;
+    use Concerns\MirrorReadsKeepTheirCompany;
 
     protected User $owner;
     protected User $employee;
@@ -49,6 +50,8 @@ abstract class TestCase extends BaseTestCase
         if (! $this->app->bound('hub.dns')) {
             $this->app->instance('hub.dns', fn (string $h) => ['93.184.216.34']);
         }
+
+        $this->watchMirrorReads();
     }
 
     /**
