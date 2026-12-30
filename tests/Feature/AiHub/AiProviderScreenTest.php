@@ -88,6 +88,7 @@ class AiProviderScreenTest extends TestCase
             ['post', "/admin/ai/providers/{$p->id}/rotate", ['f' => ['api_key' => self::PLANTED]]],
             ['post', "/admin/ai/providers/{$p->id}/revoke", []],
             ['post', "/admin/ai/providers/{$p->id}/toggle", ['enabled' => 1]],
+            ['post', "/admin/ai/providers/{$p->id}/ceiling", ['max_classification' => 'public']],
             ['delete', "/admin/ai/providers/{$p->id}", []],
         ];
 
@@ -109,7 +110,7 @@ class AiProviderScreenTest extends TestCase
 
         // إضافة
         $this->actingAs($this->owner)->stepped()->post('/admin/ai/providers', [
-            'catalog_key' => 'openai', 'label' => 'مزوّدُ الجولة',
+            'catalog_key' => 'openai', 'label' => 'مزوّدُ الجولة', 'max_classification' => 'internal',
             'f' => ['api_key' => self::PLANTED],
         ])->assertRedirect(route('ai.providers.index'));
 
@@ -188,7 +189,7 @@ class AiProviderScreenTest extends TestCase
         Http::fake(['*' => Http::response(['detail' => 'invalid key: ' . self::PLANTED], 401)]);
 
         $this->actingAs($this->owner)->stepped()->post('/admin/ai/providers', [
-            'catalog_key' => 'openai', 'f' => ['api_key' => self::PLANTED],
+            'catalog_key' => 'openai', 'f' => ['api_key' => self::PLANTED], 'max_classification' => 'internal',
         ])->assertRedirect();
 
         $html = $this->actingAs($this->owner)->get('/admin/ai/providers')->getContent();

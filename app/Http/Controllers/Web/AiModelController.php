@@ -260,7 +260,8 @@ class AiModelController extends Controller
             'family'       => ['nullable', 'string', 'max:120'],
             'version'      => ['nullable', 'string', 'max:80'],
             'tags'         => ['nullable', 'string', 'max:300'],
-        ], [], ['display_name' => 'الاسم المعروض', 'priority' => 'الأولوية', 'tags' => 'الوسوم']);
+            'max_classification' => ['nullable', 'string', 'in:provider,' . implode(',', \App\Support\Ai\Privacy\Classification::levels())],
+        ], [], ['display_name' => 'الاسم المعروض', 'priority' => 'الأولوية', 'tags' => 'الوسوم', 'max_classification' => 'أعلى درجة تُرسَل إليه']);
 
         $res = AiModels::configure($model, array_filter($d, static fn ($v) => $v !== null));
 

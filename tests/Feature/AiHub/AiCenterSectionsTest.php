@@ -123,6 +123,7 @@ class AiCenterSectionsTest extends TestCase
             ['post',   route('ai.test'),                     []],
             ['post',   route('ai.providers.store'),          ['catalog_key' => 'openai']],
             ['post',   route('ai.providers.toggle', $p),     ['enabled' => 0]],
+            ['post',   route('ai.providers.ceiling', $p),    ['max_classification' => 'public']],
             ['post',   route('ai.providers.revoke', $p),     []],
             ['delete', route('ai.providers.destroy', $p),    []],
             ['post',   route('ai.providers.probe', $p),      ['mode' => 'chat', 'ack' => 1]],

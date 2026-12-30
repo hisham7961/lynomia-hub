@@ -4,6 +4,7 @@ namespace App\Support\Ai\Center;
 
 use App\Models\AiModel;
 use App\Models\AiProvider;
+use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiGateway;
 
 /**
@@ -70,16 +71,22 @@ final class AiDiagnostics
         // ② البوّابة — أتردّ وتقبل مفتاحَ الإدارة؟
         $configured = AiGateway::configured();
         $probed     = AiGateway::probePassed();
+        $paused     = $configured && AiBreaker::nextAt() !== null;
 
         $out[] = [
             'key' => 'gateway', 'label' => 'بوّابةُ النماذج',
-            'state' => ! $configured ? 'unknown' : ($probed ? 'ok' : 'broken'),
-            'why' => ! $configured
-                ? (string) (AiGateway::whyNotReady() ?? 'الإعدادُ ناقص')
-                : ($probed
-                    ? 'آخرُ فحصٍ نجح — والبوّابةُ تردّ وتقبل مفتاحَ الإدارة'
-                    : 'الإعدادُ مكتملٌ **ولم يُختبر الاتصالُ بعد** — لا دليلَ أنّها تردّ'),
-            'fix' => $probed ? null : 'اضبط العنوانَ والمفتاحَ ثمّ افحص الاتصال',
+            'state' => ! $configured ? 'unknown' : ($probed && ! $paused ? 'ok' : 'broken'),
+            'why' => match (true) {
+                ! $configured => (string) (AiGateway::whyNotReady() ?? 'الإعدادُ ناقص'),
+                $paused => AiBreaker::cause() . ' ' . AiBreaker::said(),
+                $probed => 'آخرُ فحصٍ نجح — والبوّابةُ تردّ وتقبل مفتاحَ الإدارة',
+                default => 'الإعدادُ مكتملٌ **ولم يُختبر الاتصالُ بعد** — لا دليلَ أنّها تردّ',
+            },
+            'fix' => match (true) {
+                $paused => 'راجِع خدمةَ البوّابةِ على خادمها ثمّ افحص الاتصال: نجاحُه يعيد الإرسالَ فوراً',
+                $probed => null,
+                default => 'اضبط العنوانَ والمفتاحَ ثمّ افحص الاتصال',
+            },
             'route' => 'ai.settings',
         ];
 

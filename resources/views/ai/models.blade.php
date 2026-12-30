@@ -122,6 +122,7 @@
                 <div class="sub">
                     <span class="bdg {{ $m->enabled ? 'ok' : '' }}">{{ $m->enabled ? 'مُفعَّل' : 'مُعطَّل' }}</span>
                     <span class="bdg">أولويّة {{ $m->priority }}</span>
+                    @if ($m->max_classification)<span class="bdg">{{ \App\Support\Ai\Privacy\OutboundPolicy::said($m->max_classification) }}</span>@endif
                     @foreach ((array) $m->tags as $t)<span class="bdg">{{ $t }}</span>@endforeach
                 </div>
 
@@ -207,6 +208,14 @@
                     <label><span>وسوم</span>
                         <input type="text" name="tags" maxlength="300" value="{{ implode(',', (array) $m->tags) }}">
                         <small class="mut">مفصولةٌ بفاصلة.</small></label>
+                    <label><span>أعلى درجة تُرسَل إليه</span>
+                        <select name="max_classification">
+                            <option value="provider">كسقف المزوّد</option>
+                            @foreach (\App\Support\Ai\Privacy\Classification::LABELS as $k => $l)
+                                <option value="{{ $k }}" @selected($m->max_classification === $k)>{{ $l }}</option>
+                            @endforeach
+                        </select>
+                        <small class="mut">الأدنى من سقفه وسقف المزوّد هو الذي يسري. <a href="{{ route('ai.levels') }}">ما في كل درجة</a></small></label>
                     <div><button class="btn sm">💾 احفظ التهيئة</button></div>
                 </form>
             </details>

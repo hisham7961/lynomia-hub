@@ -7,6 +7,8 @@ use App\Models\AiProvider;
 use App\Support\Ai\Catalog\AiCatalog;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Catalog\AiProviders;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Http\Request;
 
 /**
@@ -121,11 +123,14 @@ class AiProviderController extends Controller
         [$rules, $names] = $this->rulesFor($key, $fields);
         $rules['label'] = ['nullable', 'string', 'max:191'];
         $names['label'] = 'الاسم المعروض';
+        // المزوّدُ الجديد لا يُضاف بلا سقف (عقد الدفعة 5، بند 2). والقائمُ «لم يُحدَّد» حتى يُكتب
+        $rules['max_classification'] = ['required', 'string', 'in:' . implode(',', Classification::levels())];
+        $names['max_classification'] = 'أعلى درجة تُرسَل إليه';
 
         $v = validator($r->all(), $rules, [], $names);
         if ($v->fails()) return $this->backSafely($r, $key)->withErrors($v);
 
-        $res = AiProviders::add($key, trim((string) $r->input('label', '')), $fields);
+        $res = AiProviders::add($key, trim((string) $r->input('label', '')), $fields, (string) $r->input('max_classification'), $r->boolean('is_local'));
         if (! $res['ok']) return $this->backSafely($r, $key)->withErrors(['catalog_key' => (string) $res['error']]);
 
         return redirect()->route('ai.providers.index')
@@ -188,6 +193,39 @@ class AiProviderController extends Controller
         return $res['ok']
             ? back()->with('ok', $provider->fresh()->enabled ? 'شُغِّل المزوّد' : 'أُطفئ المزوّد')
             : back()->withErrors(['enabled' => (string) $res['error']]);
+    }
+
+    /** ما يستقبله هذا المزوّد (C-013). والفارغُ «لم يُحدَّد» */
+    public function ceiling(Request $r, AiProvider $provider)
+    {
+        $this->gate();
+        if ($resp = hub_require_stepup()) return $resp;
+
+        $d = $r->validate(['max_classification' => ['nullable', 'string', 'in:' . implode(',', Classification::levels())]], [], ['max_classification' => 'أعلى درجة تُرسَل إليه']);
+        $res = AiProviders::setCeiling($provider, $d['max_classification'] ?? null, $r->boolean('is_local'));
+
+        return $res['ok']
+            ? back()->with('ok', 'حُفظ. يسري من النداء التالي')
+            : back()->withErrors(['max_classification' => (string) $res['error']]);
+    }
+
+    /** ما في كلِّ درجة: الميزاتُ والوحداتُ وحقولُها كما في `config/ai_sensitivity.php`. قراءةٌ لا غير */
+    public function levels()
+    {
+        \App\Support\Ai\Center\AiAccess::gateView();
+
+        $modules = [];
+        foreach (hub_modules() as $m => $def) {
+            $in = array_fill_keys(Classification::levels(), []);
+            foreach ($def['fields'] as $f) $in[Sensitivity::field($m, (string) $f['key'])][] = (string) $f['label'];
+            $modules[] = ['label' => (string) $def['label'], 'in' => $in];
+        }
+
+        return view('ai.levels', [
+            'sections' => \App\Support\Ai\Center\AiAccess::sections(),
+            'section' => 'providers',
+            'modules' => $modules,
+        ]);
     }
 
     /**

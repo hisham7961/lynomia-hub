@@ -8,9 +8,11 @@ use App\Models\AiProfileModel;
 use App\Models\AiProvider;
 use App\Support\Ai\Ask\AskGeneratorFactory;
 use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Platform\FeatureRegistry;
+use App\Support\Platform\SchemaCache;
 
 /**
  * **نظرةٌ تقول أينَ الخلل — لا لوحةَ أرقامٍ تُزيّن** (المرحلة ٢ · W8 · §١١).
@@ -140,11 +142,23 @@ final class AiOverview
                 'الفحصُ ناجحٌ والتكاملُ مطفأٌ من الإعدادات', 'ai.settings');
         }
 
+        if (AiBreaker::nextAt() !== null) {
+            $add('blocker', 'توقّف الإرسالُ إلى البوّابة', AiBreaker::cause() . ' ' . AiBreaker::said(), 'ai.settings');
+        }
+
         // مزوّدٌ مُشغَّلٌ بلا اعتماد — وعدٌ لا يُنفَّذ
         foreach (AiProvider::query()->where('enabled', true)
                      ->where('credential_state', 'missing')->orderBy('label')->get() as $p) {
             $add('blocker', 'مزوّدٌ مُشغَّلٌ بلا اعتماد: ' . $p->label,
                 'لا اعتمادَ في خزنةِ البوّابة — فلا طلبَ يصل المزوّد', 'ai.providers.index');
+        }
+
+        // مزوّدٌ يعمل ولم يُكتب ما يستقبله (C-013): يستقبل كلَّ شيء، وهو قرارٌ ينتظر صاحبَه لا عطل
+        $open = SchemaCache::hasColumn('ai_providers', 'max_classification')
+            ? AiProvider::query()->where('enabled', true)->whereNull('max_classification')->orderBy('label')->orderBy('id')->pluck('label') : collect();
+        if ($open->isNotEmpty()) {
+            $add('info', 'سقف الحساسية لم يُحدَّد: ' . $open->implode('، '),
+                'يستقبل كل ما يراه السائل، ومنه الرواتب والهواتف. حدّد أعلى درجة تُرسَل إليه', 'ai.providers.index');
         }
 
         // نموذجٌ لا يُوجَّه إليه — أُزيل من المنبعِ أو لا تُعلنه البوّابة
