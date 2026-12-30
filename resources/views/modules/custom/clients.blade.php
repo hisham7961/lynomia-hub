@@ -53,7 +53,8 @@
     @if ($cmMembers->isEmpty())<p class="wq-nil">لا أعضاءَ بعد — ادعُ أوّلَ زميلٍ لمساحة هذا العميل.</p>@else
     <ul class="wq-pass">@foreach ($cmMembers as $mb)
         @php [$stLabel, $stTone] = $cmStatus[$mb->status] ?? [$mb->status, 'wn']; @endphp
-        <li class="{{ $stTone }}"><b>{{ $mb->user?->name ?? '—' }}</b><bdi class="mono">{{ $mb->user?->email }}</bdi>
+        <li class="{{ $stTone }}"><b>{{ $mb->user?->name ?? '—' }}</b>@if (FieldMask::hidden('users', 'email'))<small>البريد محجوب عن دورك</small>@else<bdi class="mono">{{ $mb->user?->email }}</bdi>@endif
+
             <span>{{ $stLabel }}، @if ($mb->user && $mb->user->password_changed_at === null)<i title="أُرسلت دعوةُ تفعيلٍ ولم يضع كلمتَه بعد">لم يُفعّل بعد</i>@else مُفعَّل@endif</span>
             <div class="wq-do">
                             @if ($cmCanManage)

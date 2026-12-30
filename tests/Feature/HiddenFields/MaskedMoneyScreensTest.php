@@ -33,9 +33,9 @@ class MaskedMoneyScreensTest extends TestCase
         $this->seedCore();
     }
 
-    private function invoice(Client $c, float $total, float $paid, array $more = []): FinDocument
+    private function invoice(?Client $c, float $total, float $paid, array $more = []): FinDocument
     {
-        return FinDocument::create($more + ['doc_no' => 'INV-' . $total, 'kind' => 'فاتورة مبيعات', 'client_id' => $c->id, 'partner' => $c->name,
+        return FinDocument::create($more + ['doc_no' => 'INV-' . $total, 'kind' => 'فاتورة مبيعات', 'client_id' => $c?->id, 'partner' => $c?->name,
             'total' => $total, 'paid' => $paid, 'currency' => 'د.ك', 'date' => now()->toDateString(), 'state' => 'مرسلة']);
     }
 
@@ -203,6 +203,19 @@ class MaskedMoneyScreensTest extends TestCase
         $this->assertShows($this->seenBy($this->owner, "/m/fin?status=$paid"), ['INV-SENT'], ['INV-PAID']);
         $this->assertShows($this->seenBy($this->owner, '/m/fin?overdue=1'), ['INV-PAID'], ['INV-SENT']);
         $this->assertShows($this->seenBy($this->owner, '/m/fin'), [], ['تجاوز تاريخَ استحقاقه']);
+    }
+
+    /** والمرشِّحُ بعمود الربط نفسِه، وفحصُ الجودة المبنيُّ على حقلين: القائمةُ تقول المحجوبَ منهما */
+    public function test_a_hidden_link_or_kind_cannot_be_read_through_a_filter(): void
+    {
+        [$mine, $other] = [Company::create(['name_ar' => 'الأولى']), Company::create(['name_ar' => 'الثانية'])];
+        $this->invoice(null, 100, 0, ['doc_no' => 'INV-MINE', 'company_id' => $mine->id]);
+        $this->invoice(null, 200, 0, ['doc_no' => 'TR-OTHER', 'company_id' => $other->id, 'kind' => 'تحويل']);
+        $company = '/m/fin?f[company_id]=' . $mine->id;
+        $this->assertShows($this->seenBy($this->reader(['fin' => ['companyId']]), $company), [], ['INV-MINE', 'TR-OTHER'], 'بالشركة المحجوبة:');
+        $this->assertShows($this->seenBy($this->reader(['fin' => ['kind']]), '/m/fin?qc=partner'), [], ['INV-MINE', 'TR-OTHER'], 'بالنوع المحجوب:');
+
+        foreach ([$company, '/m/fin?qc=partner'] as $url) $this->assertShows($this->seenBy($this->reader(), $url), ['TR-OTHER'], ['INV-MINE'], 'ومن يراهما:');
     }
 
     public function test_board_columns_total_each_currency_alone(): void

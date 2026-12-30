@@ -473,9 +473,9 @@ class PortalController extends Controller
         // مقالاتٌ «يجب قراءتها» — خلف وحدة المعرفة ونطاقها
         try {
             if ($out['may']['kb']) {
-                $out['mustRead'] = hub_scope(DB::table('kb_articles')->whereNull('deleted_at'), 'kb')
+                $out['mustRead'] = FieldMask::rows('kb', hub_scope(DB::table('kb_articles')->whereNull('deleted_at'), 'kb')
                     ->where('must_read', 1)->orderByDesc('created_at')
-                    ->limit(5)->get(['id', 'title', 'cat']);
+                    ->limit(5)->get(['id', 'title', 'cat']));
             }
         } catch (\Throwable $e) {
         }

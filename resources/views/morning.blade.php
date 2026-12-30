@@ -10,7 +10,7 @@
 
 @if (empty($cards))
     <div class="card"><div class="empty"><span class="big">🎉</span>
-        لا شيء يحتاج تدخلك الآن — لا قرارات معلقة ولا تجاوزات ولا مستحقات قريبة
+        @if ($masked) لا شيء يحتاج تدخلك الآن فيما يظهر لك @else لا شيء يحتاج تدخلك الآن — لا قرارات معلقة ولا تجاوزات ولا مستحقات قريبة @endif
     </div></div>
 @else
     @php $urgent = collect($cards)->sum(fn ($c) => collect($c['rows'])->where('tone', 'bad')->count()); @endphp
@@ -33,4 +33,5 @@
         @endforeach
     </div>
 @endif
+@if ($masked)<p class="sub">لا تظهر لك لأن أصلها محجوب عن دورك: {{ implode('، ', $masked) }}.</p>@endif
 @endsection

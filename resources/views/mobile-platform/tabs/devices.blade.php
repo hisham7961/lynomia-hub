@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- المستخدمون والأجهزة (§12–15): جلساتٌ وتنصيباتٌ بأعمدةٍ آمنة (لا تجزئةَ رمزٍ ولا رمزَ دفع)،
      تفتيشٌ وإبطالٌ عبر السكّة القائمة، وجهاز 360. مُصفَّحٌ ومُرشَّحٌ محترِمٌ للصلاحية. --}}
 @php
@@ -58,7 +59,7 @@
         @php $st = $ssBadge($session); @endphp
         <section class="tc-pass">
             <h3>جلسةُ جوال <span class="bdg {{ $st['tone'] }}">{{ $st['label'] }}</span></h3>
-            <p><b>{{ $session->user?->name ?? '—' }}</b> <span>{{ $session->user?->email }}</span></p>
+            <p><b>{{ $session->user?->name ?? '—' }}</b> <span>{{ FieldMask::text('users', 'email', $session->user?->email) }}</span></p>
             <p>{{ $session->platform ?: '—' }} · إصدار {{ $session->app_version ?: '—' }} · آخر عنوان <span class="mono">{{ $session->last_ip ?: '—' }}</span></p>
             {{-- عمرُ الجلسة: وُلدت، استُعملت، ثم متى يموت كلُّ رمز --}}
             <ol class="tc-way">

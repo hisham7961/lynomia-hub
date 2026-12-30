@@ -812,16 +812,17 @@ final class ProjectEconomics
                 'reviewed' => $may(['plans' => ['priceChangedAt', 'effectiveFrom']]),
             ];
 
-            $services = $db::table('services')->whereNull('deleted_at')
-                ->whereNotIn('status', hub_closed_states())->orderBy('name')->orderBy('id')->get();
+            // خدماتُ القارئ في نطاقه: ومنها تُبنى توصيةُ «تبيع بخسارة» لمن هو معزولٌ على شركته
+            $live = fn () => $db::table('services')->whereNull('deleted_at')->whereNotIn('status', hub_closed_states());
+            $services = hub_scope($live(), 'services')->orderBy('name')->orderBy('id')->get();
             $servers = $db::table('servers')->whereNull('deleted_at')->get(['id', 'cost', 'cycle', 'currency'])->keyBy('id');
             $domains = $db::table('domains')->whereNull('deleted_at')->get(['id', 'cost', 'currency'])->keyBy('id');
             $subs = $db::table('subscriptions')->whereNull('deleted_at')
                 ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', ['ملغي', 'منتهي']))
                 ->orderBy('id')->get(['service', 'amount', 'cycle', 'currency']);
 
-            // كم خدمة تتشارك السيرفر نفسه؟ حصة كلٍّ = كلفته ÷ عددها
-            $sharing = $services->whereNotNull('server_id')->countBy('server_id');
+            // كم خدمة تتشارك السيرفر نفسه؟ حصة كلٍّ = كلفته ÷ عددها، ومنها ما هو خارج نطاق القارئ
+            $sharing = $live()->whereNotNull('server_id')->pluck('server_id')->countBy();
 
             $rows = [];
             foreach (FieldMask::rows('services', $services) as $s) {
@@ -881,7 +882,7 @@ final class ProjectEconomics
             }
 
             // الباقات: الهامش من التكلفة التقديرية وعمر السعر
-            $plans = FieldMask::rows('plans', $db::table('pricing_plans')->whereNull('deleted_at')
+            $plans = FieldMask::rows('plans', hub_scope($db::table('pricing_plans')->whereNull('deleted_at'), 'plans')
                 ->whereNotIn('status', hub_closed_states())->orderBy('name')->orderBy('id')->get());
             $svcNames = $services->pluck('name', 'id');
             $planRows = [];

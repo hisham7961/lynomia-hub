@@ -20,8 +20,17 @@ class MorningController extends Controller
         $u = auth()->user();
         $cards = [];
         // المحجوبُ عن القارئ: قيمتُه تسقط من الصفّ، وبطاقةٌ أساسُها حقلٌ محجوبٌ («تجاوزت موعدها»)
-        // لا تُعرَض — ظهورُ السجلّ فيها يقول القيمة. ولا يُرتَّب بها ما يُسرَد.
+        // لا تُعرَض — ظهورُ السجلّ فيها يقول القيمة — ويُذكر اسمُها. ولا يُرتَّب بها ما يُسرَد.
+        // وما أُسند إلى القارئ أو ينتظر حسمَه هو يبقى: عملُه لا يضيع لأنّ الحالةَ محجوبةٌ عن دوره.
         $hid = fn (string $m, string|array $k) => FieldMask::hidden($m, $k, $u);
+        $masked = [];
+        $may = function (string $title, string $m, array $keys) use (&$masked, $hid, $u): bool {
+            if (! hub_can($u, $m, 'v')) return false;
+            if (! $hid($m, $keys)) return true;
+            $masked[] = $title;
+
+            return false;
+        };
         $when = fn (string $m, string $k, $v, string $pre = 'الموعد ') => $hid($m, $k) ? $pre . FieldMask::TEXT : ($v ? $pre . substr((string) $v, 0, 10) : '');
         $line = fn (...$bits) => implode(' · ', array_filter($bits, fn ($x) => trim((string) $x) !== ''));
 
@@ -108,7 +117,7 @@ class MorningController extends Controller
         }
 
         // ── طلبات داخلية بانتظار تقييم ──
-        if (Schema::hasTable('internal_requests') && hub_can($u, 'requests', 'v')) {
+        if (Schema::hasTable('internal_requests') && $may('طلبات داخلية بلا قرار', 'requests', ['status'])) {
             $rqQ = hub_scope(DB::table('internal_requests')->whereNull('deleted_at'), 'requests')
                 ->whereIn('status', ['جديد', 'قيد التقييم', 'بانتظار الاعتماد'])
                 ;
@@ -121,7 +130,7 @@ class MorningController extends Controller
         }
 
         // ── حوادث تقنية مفتوحة ──
-        if (Schema::hasTable('incidents') && hub_can($u, 'incidents', 'v')) {
+        if (Schema::hasTable('incidents') && $may('حوادث تقنية مفتوحة', 'incidents', ['status'])) {
             $incQ = hub_scope(DB::table('incidents')->whereNull('deleted_at'), 'incidents')
                 ->whereNotIn('status', ['مغلق بتقرير', 'مُستعاد']);
             $incN = (clone $incQ)->count();
@@ -134,7 +143,7 @@ class MorningController extends Controller
         }
 
         // ── تذاكر تجاوزت الـ SLA ──
-        if (hub_can($u, 'tickets', 'v')) {
+        if ($may('تذاكر تجاوزت الاتفاقية', 'tickets', ['status', 'priority'])) {
             $late = collect();
             $open = hub_scope(\App\Models\Ticket::query(), 'tickets')
                         ->whereNull('deleted_at')
@@ -161,7 +170,7 @@ class MorningController extends Controller
                 $miss = array_filter(['أول رد' => ! empty($sla['respLate']), 'الحل' => ! empty($sla['resLate'])]);
                 if ($miss) {
                     $late->push(['t' => $t->subject,
-                                 's' => $line('تجاوزت ' . implode(' و', array_keys($miss)), $hid('tickets', 'priority') ? '' : ($sla['policy'] ?? '')),
+                                 's' => 'تجاوزت ' . implode(' و', array_keys($miss)) . ' · ' . ($sla['policy'] ?? ''),
                                  'u' => route('m.show', ['tickets', $t->id]), 'tone' => 'bad']);
                 }
             }
@@ -181,7 +190,7 @@ class MorningController extends Controller
          *
          * وشرطُ العرضِ هو شرطُ الباب: من يملك `tickets:v` في نطاقه لا غير.
          */
-        if (hub_can($u, 'tickets', 'v')) {
+        if ($may('تذاكر جديدة بلا مسؤول', 'tickets', ['status', 'assigneeId'])) {
             $newQ = hub_scope(DB::table('tickets')->whereNull('deleted_at'), 'tickets')
                 ->whereNull('assignee_id')
                 ->whereIn('status', (array) config('hub.tickets.fresh', ['جديدة', 'جديد', 'مفتوحة']));
@@ -198,7 +207,7 @@ class MorningController extends Controller
         // ── مهام متأخرة ──
         // كل بندٍ في هذه الصفحة يفحص صلاحية وحدته، وهذا وحده كان يكتفي بالنطاق:
         // فمن لا يرى المهام أصلاً كان يقرأ عناوينها في ملخّص صباحه
-        $tkQ = hub_can($u, 'tasks', 'v') && ! $hid('tasks', 'due')
+        $tkQ = $may('مهام تجاوزت موعدها', 'tasks', ['due', 'status'])
             ? hub_scope(DB::table('tasks')->whereNull('deleted_at'), 'tasks')
             ->whereNotNull('due')->whereDate('due', '<', today())
             ->whereNotIn('status', ['منجزة', 'مكتملة', 'ملغاة'])
@@ -211,7 +220,8 @@ class MorningController extends Controller
             route('m.index', 'tasks'), $tkN);
 
         // ── مستحقات مالية ──
-        if (hub_can($u, 'fin', 'v') && ! $hid('fin', 'due')) {
+        // «لم تُسدَّد بالكامل» تقولها الحالةُ أو المبلغان: لمن يرى أحدَهما
+        if ($may('مستحقات خلال أسبوع', 'fin', $hid('fin', 'state') ? ['due', 'total', 'paid'] : ['due'])) {
             $noSum = $hid('fin', ['total', 'paid', 'currency']);
             $dueQ = hub_scope(DB::table('fin_documents')->whereNull('deleted_at'), 'fin')
                 ->whereNotNull('due')->whereDate('due', '<=', today()->addDays(7))
@@ -261,7 +271,7 @@ class MorningController extends Controller
             $exp, route('alerts'), $expAll->count());
 
         // ── غياب اليوم ──
-        if (hub_can($u, 'leaves', 'v') && ! $hid('leaves', ['from', 'to', 'empId'])) {
+        if ($may('غائبون اليوم', 'leaves', ['from', 'to', 'empId', 'status'])) {
             $lvQ = hub_scope(DB::table('leave_requests')->whereNull('deleted_at'), 'leaves')->where('status', 'معتمد')
                 // مدىً لا دالّةً على العمود (#33/§٥). **ولا `orWhereNull` هنا عمداً**:
                 // هذا القارئُ يعدّ من لهم تاريخُ عودةٍ معلوم، والمفتوحُ بلا نهايةٍ
@@ -326,7 +336,7 @@ class MorningController extends Controller
         // كما كان، ومن لا يحملها يُقاد إلى **سجلِّ المشروعِ نفسِه** — وفيه صحّتُه
         // التي استدعت البطاقةَ لأجلها. لا وجهةَ تُحذف؛ وجهةٌ تُصحَّح.
         $bad = collect();
-        if (hub_can($u, 'projects', 'v')) {
+        if ($may('مشاريع متعثرة', 'projects', ['status'])) {
             $toCosts = hub_can_org_analytics($u) && hub_monitor_group('finAnalytics', $u)
                 && hub_can_project_finance($u);
             foreach (hub_scope(DB::table('projects')->whereNull('deleted_at'), 'projects')
@@ -343,6 +353,6 @@ class MorningController extends Controller
         $add('📉', 'مشاريع متعثرة', 'صحتها دون ٥٥٪ حسب التأخير والميزانية والمهام والمخاطر',
             $bad->take(6), ($toCosts ?? false) ? route('costs.index') : route('m.index', 'projects'));
 
-        return view('morning', ['cards' => $cards, 'when' => now()]);
+        return view('morning', ['cards' => $cards, 'masked' => $masked, 'when' => now()]);
     }
 }

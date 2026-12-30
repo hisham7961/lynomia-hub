@@ -57,7 +57,7 @@
         </div>
     </article>
 @empty
-    <div class="wq-first"><span class="wq-env" aria-hidden="true"></span><p><b>لا سياسة ولا مقالٍ عليه «إقرار إلزامي»</b>فعّل الخانة على السياسة أو المقال ليظهر هنا.</p></div>
+    <div class="wq-first"><span class="wq-env" aria-hidden="true"></span><p>@if ($duty)<b>لا شيء ينتظر إقرارك</b>@else<b>لا سياسة ولا مقالٍ عليه «إقرار إلزامي»</b>فعّل الخانة على السياسة أو المقال ليظهر هنا.@endif</p></div>
 @endforelse
 <details class="wq-panel"><summary>كيف تعمل حلقة الإقرار؟</summary>
     <ol class="wq-pb wq-way">
