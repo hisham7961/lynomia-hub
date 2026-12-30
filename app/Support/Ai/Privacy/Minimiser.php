@@ -2,10 +2,12 @@
 
 namespace App\Support\Ai\Privacy;
 
+use App\Support\Ai\Verify\Text;
+
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Privacy/Minimiser.php
  *
- * رمزٌ يقوم مقام الاسم حين يخرج الطلب، ويعود الاسمُ في الجواب من خريطةٍ لا تغادر العملية. والرمزُ `[[C1]]` لا يشبه
+ * رمزٌ يقوم مقام الاسم حين يخرج الطلب، ويعود الاسمُ في الجواب من خريطةٍ لا تغادر العملية. والرمزُ `[[N1]]` لا يشبه
  * كلاماً، فإعادتُه مطابقةٌ لا تخمين، وما اخترعه النموذجُ منها يُرى.
  *
  * وثلاثةُ فروقٍ عن الأصل: تُسأل القاعدةُ عن الأسماء (`NameBook`) فلا يلزم أن تعلنها أداة؛ والهاتفُ والبريدُ رمزٌ
@@ -34,9 +36,14 @@ final class Minimiser
     /** ما يُكتب مكان رمزٍ لم نعطه */
     public const INVENTED = '[اسم اختلقه النموذج]';
 
-    private const MEANS = ['C' => 'عميل', 'S' => 'مورّد', 'U' => 'شخص', 'N' => 'جهة', 'T' => 'هاتف أو بريد أو رقم شخصي'];
+    private const MEANS = ['U' => 'شخص', 'N' => 'جهة', 'T' => 'هاتف أو بريد أو رقم شخصي'];
 
-    private const TOKEN = '/\[\[\s*([A-Z]\d+)\s*\]\]/u';
+    private const TOKEN = '/\[\[([A-Z]\d+)\]\]/u';
+
+    /** الرمزُ كما قد يكتبه النموذج: `[u1]`، و`[[U١]]`، و`[[U1, U2]]`، ومقطوعاً في آخر جوابه */
+    private const ID = '[A-Za-z][\d٠-٩۰-۹]{1,4}';
+
+    private const SAID = '/(ل)?(ـ?)(\[{1,3})\s*(' . self::ID . '(?:\s*[,،و\/]\s*' . self::ID . ')*)\s*(\]{1,3}|$)/u';
 
     /** مفاتيحُ في الطلب قيمتُها اسمُ دورٍ أو أداةٍ أو معرّفُ نداء، لا كلام */
     public const NOT_TEXT = ['role', 'type', 'id', 'tool_call_id', 'name', 'finish_reason'];
@@ -60,6 +67,9 @@ final class Minimiser
 
     /** @var array<string, true> رموزُ هذا الطلب، ومنها يُكتب شرحُها */
     private array $sent = [];
+
+    /** @var array<string, true> ما كُتب في النصّ نفسِه على شكل رمز، فلا يُعطى لأحد */
+    private array $typed = [];
 
     /** @var array<string, array{0: string, 1: list<string>}> نصٌّ مرّ من قبل: المحادثةُ تُعاد كاملةً في كلِّ خطوة */
     private array $done = [];
@@ -95,6 +105,12 @@ final class Minimiser
     public function leaving(array $payload): array
     {
         $this->sent = [];
+        $this->each($payload['messages'] ?? [], function (string $s): string {
+            preg_match_all('/\[\s*(' . self::ID . ')/u', $s, $m);
+            foreach ($m[1] as $id) $this->typed[self::id($id)] = true;
+
+            return $s;
+        });
         $messages = (array) $this->each($payload['messages'] ?? [], fn (string $s) => $this->hide($s));
         if ($this->sent !== []) {
             $at = array_search('system', array_column($messages, 'role'), true);
@@ -119,6 +135,17 @@ final class Minimiser
         return array_map(fn (string $s) => (string) preg_replace_callback(self::TOKEN, fn (array $m) => self::MEANS[$m[1][0]] ?? 'اسم', $this->hide($s)), $texts);
     }
 
+    /** أهذا المقطعُ من هذا النصّ حرفاً؟ والاسمُ المخفيُّ يعود بكتابته أوّلَ مرّة، وقد يكون هنا «احمد» أو «عبد الله»: فيُقابَل الاسمُ بالاسم وما سواه حرفاً */
+    public static function holds(string $text, string $quote): bool
+    {
+        $norm = fn (string $s) => trim((string) preg_replace('/\s+/u', ' ', $s));
+        [$text, $quote] = [$norm($text), $norm($quote)];
+        if (str_contains($text, $quote) || self::level() !== self::NAMES) return str_contains($text, $quote);
+        $names = new self(self::NAMES);
+
+        return str_contains($names->swap($text), $names->swap($quote));
+    }
+
     private function hide(string $text): string
     {
         $key = md5($text);
@@ -137,8 +164,8 @@ final class Minimiser
     private function swap(string $text): string
     {
         $text = self::plain($text);
-        // ما يشبه رموزَنا في نصٍّ مكتوبٍ ليس منها، فلا يعود اسماً لأحد
-        $text = (string) preg_replace(self::TOKEN, '[$1]', $text);
+        // ما يشبه رموزَنا في نصٍّ مكتوبٍ ليس منها، فلا يعود اسماً لأحد. وإن كان رمزُه قد أُعطي من قبلُ كُتب بقوسين آخرين
+        $text = (string) preg_replace_callback('/\[+\s*(' . self::ID . ')\s*\]+/u', fn (array $m) => isset($this->shown['[[' . self::id($m[1]) . ']]']) ? '(' . $m[1] . ')' : '[' . $m[1] . ']', $text);
 
         $keys = self::PERSONAL . ($this->book === null ? '' : '|' . self::NAMED);
         $text = (string) preg_replace_callback('/"(?:' . $keys . ')"\s*:\s*"\K(?:[^"\\\\]|\\\\.)+(?=")/i', fn (array $m) => $this->token('T', $m[0], (string) (json_decode('"' . $m[0] . '"') ?? $m[0])), $text);
@@ -162,31 +189,35 @@ final class Minimiser
         return (string) preg_replace_callback('/\\\\\\\\(*SKIP)(*F)|(?:\\\\u(?!00[0-7])[0-9a-f]{4})+/i', fn (array $m) => json_decode('"' . $m[0] . '"') ?? $m[0], mb_scrub($text, 'UTF-8'));
     }
 
-    /** رمزُ هذا الاسم. وإن حمله سجلّان فلكلٍّ رمزُه حين يقول صفُّه أيُّهما هو */
+    /** رمزُ هذا الاسم. وإن حمله سجلّان فلكلٍّ رمزُه حين يقول صفُّه أيُّهما هو. ويعود كما كُتب أوّلَ مرّة */
     private function named(string $form, string $text, int $from, int $to): ?string
     {
         $f = $this->book->form($form);
-        // في الجدول نفسِه: الموظفُ وحسابُه باسمٍ واحد شخصٌ واحد
-        if ($f['common'] || max([0, ...array_map('count', $f['ids'])]) > 1) {
+        // في الجدول نفسِه، أو شخصٌ وجهة: الموظفُ وحسابُه باسمٍ واحد شخصٌ واحد
+        if ($f['common'] || max([0, ...array_map('count', $f['ids'])]) > 1 || count(array_unique(array_intersect_key(NameBook::RECORDS, $f['ids']))) > 1) {
             // صفُّه ما بقي مفتوحاً حوله؛ وصفٌّ أُغلق قبله ليس له
             $open = strrpos(substr($text, 0, $from), '{');
             $row = $open === false || strpos(substr($text, $open, $from - $open), '}') !== false ? '' : substr($text, $open, (strpos($text, '}', $to) ?: strlen($text)) - $open);
             preg_match_all('/"\w*id"\s*:\s*"?([\w\-]+)"?\s*(?:,|$)/i', $row, $m);
             // مفاتيحُ المصفوفة أعدادٌ إن كانت أرقاماً، فتُقابَل نصّاً
             $here = [];
-            foreach ($f['ids'] as $known) foreach ($known as $id => $as) if (in_array((string) $id, $m[1], true)) $here[(string) $id] = $as;
-            if (count($here) === 1) return $this->token($f['kind'], $form . '#' . array_key_first($here), (string) reset($here));
+            foreach ($f['ids'] as $table => $known) foreach ($known as $id => $as) if (in_array((string) $id, $m[1], true)) $here[(string) $id] = [NameBook::RECORDS[$table], $as];
+            if (count($here) === 1) return $this->token(reset($here)[0], $form . '#' . array_key_first($here), reset($here)[1]);
             if ($f['common']) return null;
         }
+        $said = substr($text, $from, $to - $from);
+        $said = (string) (json_decode('"' . $said . '"') ?? $said);
 
-        return $this->token($f['kind'], $form, $f['show']);
+        // «للنخيل» قُطع أوّلُها، فيعود الاسمُ كما في سجلّه
+        return $this->token($f['kind'], $form, str_starts_with(Text::fold((string) preg_replace('/^[^\p{L}\p{N}]+/u', '', $said)), mb_substr($f['words'][0], 0, 2)) ? $said : $f['show']);
     }
 
     private function token(string $letter, string $for, string $show): string
     {
         $key = $letter . ':' . $for;
         if (! isset($this->tokens[$key])) {
-            $this->tokens[$key] = '[[' . $letter . ($this->counts[$letter] = ($this->counts[$letter] ?? 0) + 1) . ']]';
+            do $id = $letter . ($this->counts[$letter] = ($this->counts[$letter] ?? 0) + 1); while (isset($this->typed[$id]));
+            $this->tokens[$key] = '[[' . $id . ']]';
             $this->shown[$this->tokens[$key]] = $show;
         }
         $this->sent[$this->tokens[$key]] = true;
@@ -199,7 +230,7 @@ final class Minimiser
     {
         $letters = array_intersect_key(self::MEANS, array_flip(array_map(fn (string $t) => $t[2], array_map('strval', array_keys($this->sent)))));
         $said = 'رموزٌ مثل ' . array_key_first($this->sent) . ' تقوم مقام ما أخفاه Hub: ' . implode('، ', array_map(fn (string $l, string $m) => $l . ' ' . $m, array_keys($letters), $letters))
-            . '. اكتب الرمزَ كما هو حيث تكتب الاسم، وفي وسائط الأدوات أيضاً. لا تخمّن صاحبَه، ولا تكتب رمزاً لم يَرِد.';
+            . '. اكتب الرمزَ كما هو حيث تكتب الاسم، وفي وسائط الأدوات أيضاً. لا تخمّن صاحبَه، ولا تقل إنه عميل أو موظف أو مسجَّل إلا إن قاله ما قُرئ، ولا تكتب رمزاً لم يَرِد.';
 
         foreach ($this->tokens as $key => $token) {
             if (! isset($this->sent[$token]) || $this->book === null || $key[0] === 'T' || str_contains($key, '#')) continue;
@@ -216,13 +247,30 @@ final class Minimiser
 
     private function restore(string $text, bool $json): string
     {
-        return (string) preg_replace_callback('/(ل)?(ـ?)' . substr(self::TOKEN, 1, -2) . '/u', function (array $m) use ($json): string {
-            $name = $this->shown['[[' . $m[3] . ']]'] ?? self::INVENTED;
+        $text = (string) preg_replace_callback(self::SAID, function (array $m) use ($json): string {
+            $ids = array_map(self::id(...), preg_split('/\s*[,،و\/]\s*/u', $m[4]) ?: []);
+            // قوسٌ واحدٌ يُقرأ رمزاً إن كان من رموزنا وحدَها
+            if ($m[3] === '[' && array_filter($ids, fn (string $id) => ! isset($this->shown['[[' . $id . ']]'])) !== []) return $m[0];
+            $names = array_map(fn (string $id) => $this->shown['[[' . $id . ']]'] ?? (isset($this->typed[$id]) ? '[' . $id . ']' : self::INVENTED), $ids);
+            // ومقطوعٌ في آخره: `[[U1` قد يكون أوّلَ `[[U12]]`
+            if ($m[5] === '') {
+                $may = array_filter($this->shown, fn (string $token) => str_starts_with($token, '[[' . end($ids)), ARRAY_FILTER_USE_KEY);
+                $names[count($names) - 1] = count($may) === 1 ? reset($may) : '…';
+            }
+            $name = implode('، ', $names);
             // «ل» و«النور» تُكتبان «للنور»
             if ($m[1] !== '' && str_starts_with($name, 'ال')) [$m[1], $m[2], $name] = ['لل', '', mb_substr($name, 2)];
 
             return $m[1] . $m[2] . ($json ? substr((string) json_encode($name, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1) : $name);
         }, $text);
+
+        return $this->shown === [] ? $text : (string) preg_replace('/\[{1,2}\s*[A-Za-z]?$/u', '…', $text);
+    }
+
+    /** بحرفٍ كبيرٍ وأرقامٍ لاتينية */
+    private static function id(string $written): string
+    {
+        return strtoupper(Text::fold($written));
     }
 
     /** جوابٌ مهيكلٌ يُفكّ بعدنا، فعلامةُ اقتباسٍ في اسمٍ لا تكسره */

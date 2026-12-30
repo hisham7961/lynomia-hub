@@ -9,6 +9,7 @@ use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Platform\SchemaCache;
@@ -132,11 +133,7 @@ final class FollowUp
     /** الاقتباسُ جزءٌ من النصّ الخامّ بعد توحيد المسافات؟ — ولا يقلّ عن ثمانية أحرف */
     public static function quoted(string $quote, string ...$texts): bool
     {
-        $norm = fn (string $s) => trim((string) preg_replace('/\s+/u', ' ', $s));
-        $q = $norm($quote);
-        if (mb_strlen($q) < 8) return false;
-
-        return str_contains($norm(implode("\n", $texts)), $q);
+        return mb_strlen(trim((string) preg_replace('/\s+/u', ' ', $quote))) >= 8 && Minimiser::holds(implode("\n", $texts), $quote);
     }
 
     // ── الإجابة ────────────────────────────────────────────────────────────

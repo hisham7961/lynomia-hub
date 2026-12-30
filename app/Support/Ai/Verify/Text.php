@@ -20,4 +20,10 @@ final class Text
 
         return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
     }
+
+    /** وأشدُّ طيّاً، لما يكتبه الناسُ على وجهين: «رائد» و«رايد»، و«مؤمن» و«مومن» */
+    public static function loose(string $text): string
+    {
+        return strtr(self::fold($text), ['ئ' => 'ي', 'ؤ' => 'و']);
+    }
 }

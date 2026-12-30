@@ -10,12 +10,16 @@ use Illuminate\Support\Facades\DB;
  *
  * أيُّ اسمٍ مسجّلٍ في Hub مكتوبٌ في هذا النص؟ الأصلُ يتعلّم الاسمَ حين تعيده أداة، فاسمٌ كتبه السائلُ قبلها يخرج
  * كما هو. وهنا تُسأل القاعدة. والمقارنةُ بالكلمة بعد الطيّ: «احمد» هو «أحمد»، و«للنور» هو «النور»، ولا يُقتطَع اسمٌ
- * من وسط كلمة. ويُعرَف معه القصير: «النور للتجارة» من «شركة النور للتجارة العامة»، وأوّلُ اسم الشخص وآخرُه.
+ * من وسط كلمة. ويُعرَف معه القصير: «النور للتجارة» من «شركة النور للتجارة العامة»، وأوّلُ اسم الشخص مع أيِّ ما بعده منه:
+ * «سالم خالد» و«سالم المطيري» من «سالم خالد فهد المطيري». و«عبد الله» و«عبدالله» و«بن عبدالله» واحد.
  */
 final class NameBook
 {
-    /** سجلٌّ عن شخصٍ أو جهة، واسمُه في `name`. فصفّان باسمٍ واحد اثنان لا واحد */
-    public const RECORDS = ['clients' => 'C', 'suppliers' => 'S', 'employees' => 'U', 'users' => 'U', 'candidates' => 'U', 'hcps' => 'U', 'facilities' => 'N', 'odoo_partners' => 'N'];
+    /**
+     * سجلٌّ عن شخصٍ أو جهة، واسمُه في `name`. فصفّان باسمٍ واحد اثنان لا واحد.
+     * والصفةُ شخصٌ (U) أو جهةٌ (N) لا «عميل» ولا «مورّد»: تُكتب للنموذج، وقد يكون السائلُ لا يرى هذا السجل.
+     */
+    public const RECORDS = ['clients' => 'N', 'suppliers' => 'N', 'employees' => 'U', 'users' => 'U', 'candidates' => 'U', 'hcps' => 'U', 'facilities' => 'N', 'odoo_partners' => 'N'];
 
     /** أسماءٌ مكتوبةٌ في سجلٍّ عن غيرها. وما لم يُذكر هنا ولا أعلاه يسمّيه `NameBookTest` */
     public const MENTIONS = [
@@ -29,14 +33,19 @@ final class NameBook
         'fin_documents' => ['partner' => 'N'],
         'recurring_docs' => ['partner' => 'N'],
         'stock_moves' => ['partner' => 'N'],
-        'tickets' => ['customer' => 'C'],
-        'assets' => ['vendor' => 'S'],
-        'asset_maintenance' => ['vendor' => 'S'],
+        'tickets' => ['customer' => 'N'],
+        'assets' => ['vendor' => 'N'],
+        'asset_maintenance' => ['vendor' => 'N'],
     ];
 
     private const TITLES = ['د', 'دكتور', 'الدكتور', 'دكتوره', 'الدكتوره', 'م', 'مهندس', 'المهندس', 'المهندسه', 'ا', 'استاذ', 'الاستاذ', 'الاستاذه', 'السيد', 'السيده', 'الشيخ', 'mr', 'mrs', 'ms', 'dr', 'eng'];
 
-    private const FORMS = ['شركه', 'الشركه', 'موسسه', 'مؤسسه', 'المؤسسه', 'مجموعه', 'the', 'company', 'group'];
+    /** كلمةٌ تُكتب ملتصقةً بما بعدها ومنفصلةً عنه، ومعها حرفُ عطفٍ أو جرّ */
+    private const JOINED = '/^(?:[وفبلك]?عبد|al|el|abd|abd[ue]l|abdal)$/u';
+
+    private const SON = ['بن', 'ابن', 'بنت', 'bin', 'ibn', 'bint'];
+
+    private const FORMS = ['شركه', 'الشركه', 'موسسه', 'الموسسه', 'مجموعه', 'the', 'company', 'group'];
 
     private const TRADES = ['للتجاره', 'التجاريه', 'والتجاره', 'العامه', 'المحدوده', 'القابضه', 'الدوليه', 'العالميه', 'والمقاولات', 'للمقاولات', 'والخدمات', 'للخدمات', 'ذ', 'م', 'ش', 'ك',
         'w', 'l', 'c', 'co', 'company', 'ltd', 'limited', 'llc', 'wll', 'inc', 'corp', 'group', 'holding', 'trading', 'general', 'international', 'intl', 'est', 'for', 'and'];
@@ -90,9 +99,11 @@ final class NameBook
         foreach (self::heads($word) as [$head, $letters]) {
             foreach ($this->first[$head] ?? [] as $form) {
                 $f = $this->forms[$form];
-                $last = $i + count($f['words']) - 1;
-                if (! isset($words[$last])) continue;
-                for ($k = 1; $i + $k <= $last; $k++) if ($words[$i + $k][0] !== $f['words'][$k]) continue 2;
+                $last = $i;
+                foreach (array_slice($f['words'], 1) as $w) {
+                    do $next = $words[++$last][0] ?? null; while (in_array($next, self::SON, true));
+                    if ($next !== $w) continue 2;
+                }
                 $end = $words[$last][2];
                 if (self::breaks(substr($text, $from, $end - $from)) !== $f['gaps']) continue;
                 if ($f['common'] && preg_match('/\G"\s*:/', $text, $m, 0, $end) === 1) continue;   // مفتاحُ حقلٍ في JSON
@@ -101,7 +112,7 @@ final class NameBook
                 foreach (self::marks($f['tail']) as $mark) if ($mark !== '' && substr($text, $end, strlen($mark)) === $mark) { $end += strlen($mark); break; }
                 foreach ($skip > 0 ? [] : self::marks($f['lead']) as $mark) if ($mark !== '' && substr($text, max(0, $from - strlen($mark)), min($from, strlen($mark))) === $mark) { $skip = -strlen($mark); break; }
 
-                return [['form' => $form, 'from' => $from + $skip, 'to' => $end], count($f['words'])];
+                return [['form' => $form, 'from' => $from + $skip, 'to' => $end], $last - $i + 1];
             }
         }
 
@@ -140,7 +151,19 @@ final class NameBook
     {
         preg_match_all('/[\p{L}\p{M}\p{N}]+/u', $text, $m, PREG_OFFSET_CAPTURE);
 
-        return array_map(fn (array $w) => [$this->folded[$w[0]] ??= Text::fold($w[0]), $w[1], $w[1] + strlen($w[0])], $m[0]);
+        $out = [];
+        foreach ($m[0] as [$word, $from]) {
+            $folded = $this->folded[$word] ??= Text::loose($word);
+            $prev = end($out);
+            if ($prev !== false && preg_match(self::JOINED, $prev[0]) === 1 && (! str_ends_with($prev[0], 'عبد') || str_starts_with($folded, 'ال'))
+                && preg_match('/^(?:[^\S\r\n]{1,2}|-)$/u', substr($text, $prev[2], $from - $prev[2])) === 1) {
+                $out[count($out) - 1] = [$prev[0] . $folded, $prev[1], $from + strlen($word)];
+            } else {
+                $out[] = [$folded, $from, $from + strlen($word)];
+            }
+        }
+
+        return $out;
     }
 
     /** يسأل القاعدةَ عن كلماتٍ لم يُسأل عنها. ولا يبقى في الذاكرة إلا اسمٌ كلماتُه كلُّها في النصّ */
@@ -172,7 +195,8 @@ final class NameBook
     {
         $words = $this->words($name);
         while (count($words) > 1 && in_array($words[0][0], self::TITLES, true)) array_shift($words);
-        if ($words === []) return;
+        $words = array_values(array_filter($words, fn (array $w, int $i) => $i === 0 || ! in_array($w[0], self::SON, true), ARRAY_FILTER_USE_BOTH));
+        if ($words === [] || ($kind === 'U' && ! isset($this->asked[$words[0][0]]))) return;
         $cut = fn (array $from, array $to) => substr($name, $from[1], $to[2] - $from[1]);
 
         // علامةٌ ملتصقةٌ بأوّله أو آخره منه: «شركة "الصقر"»
@@ -181,10 +205,22 @@ final class NameBook
         $full = $this->written($words, $kind, $cut($words[0], end($words)), $lead, $tail);
         if ($full !== null && $id !== '') $this->forms[$full]['ids'][$table][$id] = $lead . $cut($words[0], end($words)) . $tail;
 
-        $short = $kind === 'U' ? [$words[0], end($words)] : self::core($words);
-        if (count($short) >= count($words)) return;
-        $alias = $this->written($short, $kind, $kind === 'U' ? implode(' ', array_map(fn (array $w) => $cut($w, $w), $short)) : $cut($short[0], end($short)));
-        if ($alias !== null) $this->forms[$alias]['of'][implode(' ', array_column($words, 0))] = true;
+        foreach ($kind === 'U' ? $this->shorter($words) : [self::core($words)] as $short) {
+            if (count($short) >= count($words)) continue;
+            $alias = $this->written($short, $kind, $kind === 'U' ? implode(' ', array_map(fn (array $w) => $cut($w, $w), $short)) : $cut($short[0], end($short)));
+            if ($alias !== null) $this->forms[$alias]['of'][implode(' ', array_column($words, 0))] = true;
+        }
+    }
+
+    /** أوّلُ الاسم مع كلِّ اختيارٍ ممّا بعده بترتيبه، ممّا كُتب في النصّ @param list<array{0: string, 1: int, 2: int}> $words @return list<list<array{0: string, 1: int, 2: int}>> */
+    private function shorter(array $words): array
+    {
+        $out = [[array_shift($words)]];
+        foreach (array_slice(array_filter($words, fn (array $w) => isset($this->asked[$w[0]])), -6) as $w) {
+            foreach ($out as $some) $out[] = [...$some, $w];
+        }
+
+        return array_slice($out, 1);
     }
 
     /** يحفظ الصيغةَ إن كانت كلماتُها كلُّها في النصّ، ويعيد مفتاحَها */
@@ -195,6 +231,7 @@ final class NameBook
         $key = implode(' ', $folded);
         if (preg_match('/\p{L}/u', $key) !== 1) return null;
 
+        if ($kind === 'U' && isset($this->forms[$key])) $this->forms[$key]['kind'] = 'U';
         $this->forms[$key] ??= ['words' => $folded, 'show' => $lead . $as . $tail, 'gaps' => self::breaks($as), 'lead' => $lead, 'tail' => $tail, 'kind' => $kind, 'ids' => [], 'of' => [],
             'common' => count($folded) === 1 && (mb_strlen($key) < 3 || isset($this->ordinary()[$key]))];
 

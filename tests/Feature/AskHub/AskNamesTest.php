@@ -28,7 +28,7 @@ class AskNamesTest extends AskReadyCase
         Client::create(['name' => 'مؤسسة الغدير', 'company_id' => $this->beta->id]);
         Settings::put('ai.hide_names', Minimiser::NAMES, 'test');
         $this->app->bind(AskGenerator::class, LiteLlmAskGenerator::class);
-        $this->model('مسؤول [[C1]] هو [[U1]] وهاتفه [[T1]] [#1].');
+        $this->model('مسؤول [[N1]] هو [[U1]] وهاتفه [[T1]] [#1].');
     }
 
     /** نموذجٌ لا يعرف إلا الرموز: يبحث بما في السؤال، ثم يجيب بما قيل له */
@@ -39,7 +39,7 @@ class AskNamesTest extends AskReadyCase
         Http::fake(function ($req) use ($answer) {
             $body = (array) json_decode((string) $req->body(), true);
             $this->left[] = (string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            preg_match('/\[\[C\d+\]\]/', (string) $body['messages'][1]['content'], $m);
+            preg_match('/\[\[N\d+\]\]/', (string) $body['messages'][1]['content'], $m);
 
             return Http::response(count($body['messages']) <= 3
                 ? LiteLlmFixtures::toolCall([['name' => 'hub_list', 'args' => ['module' => 'clients', 'filters' => [['field' => 'name', 'op' => 'contains', 'value' => $m[0] ?? '؟']]]]])
@@ -73,13 +73,13 @@ class AskNamesTest extends AskReadyCase
         $this->actingAs($this->asker)->post(route('ask.run'), ['q' => 'ومن مسؤول مؤسسة الغدير؟', 'thread' => $thread->id])->assertOk();
         $this->assertCount(6, $this->left);
         $this->assertNobodyLeft();
-        $this->assertStringContainsString('من مسؤول [[C', $this->left[4]);
+        $this->assertStringContainsString('من مسؤول [[N', $this->left[4]);
     }
 
     /** اسمُ عميلٍ لا يراه السائل يُخفى مثلَ غيره، ولا يعود منه إلا ما كتبه هو */
     public function test_رمزٌ_مخترعٌ_لا_يصير_عميلاً(): void
     {
-        $this->model('الأكبر [[C1]] ثم [[C2]] [#1].');
+        $this->model('الأكبر [[N1]] ثم [[N2]] [#1].');
         $this->actingAs($this->asker)->post(route('ask.run'), ['q' => 'هل شركة النخيل للتجارة أكبر عميل؟'])->assertOk()
             ->assertSee('الأكبر شركة النخيل للتجارة ثم ' . Minimiser::INVENTED)->assertDontSee('الغدير');
     }
