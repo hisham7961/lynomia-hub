@@ -79,7 +79,7 @@ class StockBookTest extends TestCase
         $r = $this->row();
         $this->assertSame(['80', '2027-01-05', false], [$r['incoming'], $r['arrives'], $r['late']]);
         $this->assertSame('ok', $r['state'], 'يصل في الخامس قبل أن ينفد في السابع، ومعه ما يكفي');
-        $this->assertSame('يكفي مع ما طُلب من المورّد إن وصل', $r['suggest_why']);
+        $this->assertSame('ما في الطريق يكفي إن وصل', $r['suggest_why']);
     }
 
     public function test_نفد_والقادمُ_المتأخّرُ_والميّت(): void

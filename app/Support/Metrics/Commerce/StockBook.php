@@ -163,7 +163,7 @@ final class StockBook
         if ($gap) return [null, 'أمرُ شراءٍ قائمٌ لم يقل المصدرُ ما وصل منه', false];
         $have = $free->plus($incoming);
         $need = fn (int $days) => $rate->multipliedBy($days);
-        if ($have->isGreaterThan($need($lead + $this->policy['safety']))) return [null, $incoming->isPositive() ? 'يكفي مع ما طُلب من المورّد إن وصل' : 'لا حاجةَ بعد', false];
+        if ($have->isGreaterThan($need($lead + $this->policy['safety']))) return [null, $incoming->isPositive() ? 'ما في الطريق يكفي إن وصل' : 'لا حاجةَ بعد', false];
 
         return [$need($lead + $this->policy['safety'] + $this->policy['order'])->minus($have)->toScale(0, RoundingMode::Up), null, true];
     }

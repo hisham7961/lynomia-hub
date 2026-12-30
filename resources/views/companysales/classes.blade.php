@@ -15,7 +15,7 @@
     @foreach ($c['classes'] as $k => $x)<a class="tab {{ $class === $k ? 'on' : '' }}" @if ($class === $k) aria-current="true" @endif href="{{ $url($k) }}">{{ $k === '-' ? $names[$k] : 'الفئة ' . $names[$k] }} {{ $x['count'] }}</a>@endforeach</nav>
 <section class="sl-why" aria-labelledby="sl-c1"><h3 id="sl-c1">{{ $class === '' ? 'الأصناف، الأعلى مبيعاً أوّلاً' : ($class === '-' ? 'أصنافٌ صافي مبيعاتها صفرٌ أو سالب' : 'الفئة ' . $names[$class]) }}</h3>
     <p class="sub">أصنافُ الفئة أ تصنع أوّلَ {{ $c['limits'][0] }}% من المبيعات المؤكّدة قبل الضريبة، والفئةُ ب ما يليها حتى {{ $c['limits'][0] + $c['limits'][1] }}%، والبقيّةُ ج. والصنفُ الذي يعبر الحدَّ داخلٌ في الفئة الأعلى.</p>
-    <div class="tblwrap"><table class="tbl"><caption class="vh">الأصناف بحصّتها من المبيعات</caption>
+    <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">الأصناف بحصّتها من المبيعات</caption>
         <thead><tr><th scope="col">الصنف</th><th scope="col">الفئة</th><th scope="col">المبيعات ({{ $cur }})</th><th scope="col">الحصّة</th><th scope="col">التراكميّ</th>@if ($stock)<th scope="col">المخزون</th>@endif</tr></thead>
         <tbody>@foreach ($rows as $r)<tr><th scope="row"><a href="{{ route('companysales.evidence', ['company' => $company, 'metric' => 'sales.confirmed', 'from' => $c['window']['from'], 'to' => $c['window']['to'], 'by' => 'product', 'group' => $r['key']]) }}">{{ $r['name'] }}</a></th><td>{{ $names[$r['class']] }}</td>
             <td class="mono"><bdi dir="ltr">{{ $m($r['amount']) }}</bdi></td><td class="mono">{{ $r['share'] === null ? '—' : $r['share'] . '%' }}</td><td class="mono">{{ $r['cumulative'] === null ? '—' : $r['cumulative'] . '%' }}</td>

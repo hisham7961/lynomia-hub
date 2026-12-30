@@ -10,7 +10,7 @@
 </div>
 <section class="sl-change" aria-labelledby="sk-h1">
     <h3 id="sk-h1">@if ($i['cover'] === null) متى ينفد: غيرُ معلوم @elseif ($i['cover'] === 0) لا رصيدَ متاحاً الآن @else ينفد نحو {{ $i['runs_out'] }} @endif</h3>
-    <p class="sl-fig">@if ($i['cover'] !== null)<bdi>{{ $i['cover'] }}</bdi> <small>يوماً يكفيها المتاح</small>@else<span class="nil">{{ $i['why'] ?? 'لا بيعَ في آخر ٩٠ يوماً' }}</span>@endif</p>
+    <p class="sl-fig">@if ($i['cover'] !== null)<bdi>{{ $i['cover'] }}</bdi> <small>يوماً يكفيها المتاح</small>@else<span class="nil">{{ $i['why'] ?? 'لا بيعَ في آخر 90 يوماً' }}</span>@endif</p>
     <p class="sl-note">@if ($i['suggest'] !== null)اطلب نحو <b>{{ $n($i['suggest']) }}</b>: تكفي مهلةَ التوريد ({{ $i['lead'] }} يوماً) و{{ $i['policy']['safety'] }} يوماً احتياطاً و{{ $i['policy']['order'] }} يوماً بعدها، بعد طرح المتاح وما في الطريق.@else لا كميّةَ مقترحة: {{ $i['suggest_why'] }}.@endif</p>
     <dl class="sl-counts">
         <div><dt>في المواقع الداخلية</dt><dd>{{ $n($i['on_hand']) }}</dd></div>
@@ -26,13 +26,13 @@
 @elseif (! $i['records']['purchases'])<p class="sub">لا أمرَ شراءٍ مؤكّداً ينتظر الوصول.</p>
 @else
     @if ($i['dead'])<p class="sub">منها {{ $n($i['dead']) }} فات موعدُها بأكثرَ من {{ \App\Support\Metrics\Commerce\StockBook::DEAD_DAYS }} يوماً: لا يُعوَّل عليها في الحساب، ويحسن إغلاقُها في أودو أو متابعتُها.</p>@endif
-    <div class="tblwrap"><table class="tbl"><caption class="vh">أوامر شراء لم تصل كاملة</caption><thead><tr><th scope="col">الأمر</th>@if ($i['records']['vendors'])<th scope="col">المورّد</th>@endif<th scope="col">يومُ الطلب</th><th scope="col">الموعد المخطَّط</th><th scope="col">المطلوب</th><th scope="col">وصل منه</th></tr></thead>
+    <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">أوامر شراء لم تصل كاملة</caption><thead><tr><th scope="col">الأمر</th>@if ($i['records']['vendors'])<th scope="col">المورّد</th>@endif<th scope="col">يومُ الطلب</th><th scope="col">الموعد المخطَّط</th><th scope="col">المطلوب</th><th scope="col">وصل منه</th></tr></thead>
         <tbody>@foreach ($i['records']['purchases'] as $p)<tr><th scope="row"><bdi>{{ $p['name'] }}</bdi></th>@if ($i['records']['vendors'])<td>{{ $p['vendor'] ?? '—' }}</td>@endif<td class="mono">{{ $p['day'] }}</td><td class="mono">{{ $p['planned'] ?? '—' }}</td><td class="mono">{{ $n($p['quantity']) }}</td><td class="mono">{{ $n($p['received']) }}</td></tr>@endforeach</tbody></table></div>
 @endif
 </section>
 <section class="sl-why" aria-labelledby="sk-h3"><h3 id="sk-h3">أين هو</h3>
 @if (! $i['records']['levels'])<p class="sub">لا صفَّ رصيدٍ له في المصدر، وهو صنفٌ مخزنيّ: رصيدُه صفر.</p>
-@else<div class="tblwrap"><table class="tbl"><caption class="vh">الرصيد في كلِّ موقع</caption><thead><tr><th scope="col">الموقع</th><th scope="col">الكميّة</th><th scope="col">المحجوز</th></tr></thead>
+@else<div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">الرصيد في كلِّ موقع</caption><thead><tr><th scope="col">الموقع</th><th scope="col">الكميّة</th><th scope="col">المحجوز</th></tr></thead>
     <tbody>@foreach ($i['records']['levels'] as $l)<tr><th scope="row">{{ $l['location'] ?? 'موقعٌ بلا اسم' }}</th><td class="mono">{{ $n($l['quantity']) }}</td><td class="mono">{{ $n($l['reserved']) }}</td></tr>@endforeach</tbody></table></div>@endif
 </section>
 @endsection

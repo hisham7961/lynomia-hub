@@ -26,14 +26,14 @@
 @if ($s['rows']->isEmpty())
     <p class="sub">{{ $s['counts']['all'] === 0 ? 'لا أصنافَ مخزنيّةٌ في المصدر لهذه الشركة.' : 'لا صنفَ في هذه الحال.' }}@if ($s['counts']['unknown']) و<a href="{{ route('companystock.index', ['company' => $company, 'state' => 'unknown']) }}">{{ $s['counts']['unknown'] }} غيرُ معلومة</a>: لم يُحكم عليها.@endif</p>
 @else
-    <p class="sub">الشريطُ أيّامٌ يكفيها المتاحُ بمعدّل بيعه، والعلامةُ موعدُ وصول التوريد القادم أو مهلةُ طلبٍ جديد. المقياسُ ٦٠ يوماً.</p>
+    <p class="sub">الشريطُ أيّامٌ يكفيها المتاحُ بمعدّل بيعه، والعلامةُ موعدُ وصول التوريد القادم أو مهلةُ طلبٍ جديد. المقياسُ 60 يوماً.</p>
     <ol class="sl-bars one">@foreach ($s['rows'] as $r)
         @php $reach = $r['arrives'] !== null ? max(0, (int) now()->startOfDay()->diffInDays($r['arrives'], false)) : $r['lead']; @endphp
         <li class="{{ in_array($r['state'], ['out', 'short'], true) ? 'dn' : 'up' }}">
             <div class="who"><b><a href="{{ route('companystock.item', ['company' => $company, 'item' => $r['key']]) }}">{{ $r['name'] }}</a></b>
-                <small><em>{{ \App\Support\Metrics\Commerce\StockBook::STATES[$r['state']] }}</em>@if (($r['class'] ?? '-') !== '-')، فئة {{ $abc[$r['class']] }}@endif<br>المتاح {{ $n($r['free']) }}@if ($r['rate'] !== null)، يُباع {{ $n($r['rate']) }} كلَّ يوم@endif @if ($r['incoming'] !== null && $r['incoming'] !== '0')، وفي الطريق {{ $n($r['incoming']) }}@if ($r['late']) فات موعدُها@elseif ($r['arrives']) تصل {{ $r['arrives'] }}@endif @endif</small></div>
+                <small><em>{{ \App\Support\Metrics\Commerce\StockBook::STATES[$r['state']] }}</em>@if (($r['class'] ?? '-') !== '-')، فئة {{ $abc[$r['class']] }}@endif<br>المتاح {{ $n($r['free']) }}@if ($r['rate'] !== null)، يُباع {{ $n($r['rate']) }} كلَّ يوم@endif{{ '' }}@if ($r['incoming'] !== null && $r['incoming'] !== '0')، وفي الطريق {{ $n($r['incoming']) }}@if ($r['late']) فات موعدُها@elseif ($r['arrives']) تصل <bdi>{{ $r['arrives'] }}</bdi>@endif{{ '' }}@endif</small></div>
             <div class="track" aria-hidden="true">@if ($r['cover'] !== null)<i style="--w:{{ min(100, (int) round($r['cover'] * 100 / 60)) }}%"></i>@endif @if ($reach !== null)<s style="--w:{{ min(100, (int) round($reach * 100 / 60)) }}%"></s>@endif</div>
-            <div class="val">@if ($r['cover'] === null)<small>{{ $r['why'] ?? 'لا بيعَ في ٩٠ يوماً' }}</small>@else{{ $r['cover'] === 0 ? 'لا رصيد' : $r['cover'] . ' يوماً' }} @endif
+            <div class="val">@if ($r['cover'] === null)<small>{{ $r['why'] ?? 'لا بيعَ في 90 يوماً' }}</small>@else{{ $r['cover'] === 0 ? 'لا رصيد' : $r['cover'] . ' يوماً' }} @endif
                 <small>@if ($r['suggest'] !== null)اطلب نحو {{ $n($r['suggest']) }}@elseif ($r['cover'] !== null){{ $r['suggest_why'] }}@endif</small></div></li>@endforeach</ol>
     @include('partials.pagination', ['paginator' => $s['rows']])
 @endif
@@ -47,7 +47,7 @@
         <div><dt>مهلةُ التوريد</dt><dd>من يوم الطلب إلى الموعد المخطَّط، في {{ \App\Support\Metrics\Commerce\StockBook::LEAD_MIN }} أوامرَ وصلت كاملةً للصنف أو لمورّده الأخير. وإلا فمن الإعدادات: {{ $s['policy']['lead'] === null ? 'لم تُدخَل، فمن لا مهلةَ له بلا اقتراح' : $s['policy']['lead'] . ' يوماً' }}. يومُ الوصول الفعليّ لا يحمله المصدرُ المستورد.</dd></div>
         <div><dt>الاقتراح</dt><dd>ما يكفي المهلةَ و{{ $s['policy']['safety'] }} يوماً احتياطاً و{{ $s['policy']['order'] }} يوماً بعدها، ناقصَ المتاح وما في الطريق. وما فات موعدُه بأكثرَ من {{ \App\Support\Metrics\Commerce\StockBook::DEAD_DAYS }} يوماً لا يُعوَّل عليه.</dd></div>
         @if ($s['unclassified'])<div><dt>خارجَ القائمة</dt><dd>{{ $s['unclassified'] }} صنفاً بيع ولم يقل المصدرُ أهو مخزون، ولا رصيدَ له فيه.</dd></div>@endif
-        <div><dt>آخرُ يومٍ مكتمل</dt><dd>الكميّات {{ $s['stock']['as_of'] }}@if ($s['sales']['as_of'])، المبيعات {{ $s['sales']['as_of'] }}@endif @if ($s['purchases']['as_of'])، المشتريات {{ $s['purchases']['as_of'] }}@endif</dd></div></dl></section>
+        <div><dt>آخرُ يومٍ مكتمل</dt><dd>الكميّات {{ $s['stock']['as_of'] }}@if ($s['sales']['as_of'])، المبيعات {{ $s['sales']['as_of'] }}@endif{{ '' }}@if ($s['purchases']['as_of'])، المشتريات {{ $s['purchases']['as_of'] }}@endif</dd></div></dl></section>
 @endif
 @endif
 @endsection
