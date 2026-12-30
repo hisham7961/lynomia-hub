@@ -917,6 +917,7 @@
     "App\\Support\\Platform\\Approvals\\ApprovalEvents",
     "App\\Support\\Platform\\Approvals\\ApprovalLife",
     "App\\Support\\Platform\\Approvals\\ApprovalWords",
+    "App\\Support\\Platform\\Approvals\\HeldSecrets",
     "App\\Support\\Platform\\Audit",
     "App\\Support\\Platform\\BusinessDate",
     "App\\Support\\Platform\\CompanyFeatures",

@@ -643,9 +643,10 @@ class V1Controller extends ModuleController
         // **لا تسريبَ لعمودٍ غيرِ مُعلَن** (Permissions 360 · 11.1): shape يُسقط الحقولَ
         // المُعلَنةَ المخفيّة/السرّية، لكنّ عمودَ `meta` (يحمل تكلفةً وبياناتٍ غيرَ مُشكَّلة —
         // يُكتَب من QuoteController/ChangeOrderController) كان يُعاد خاماً حين لا `?fields`.
-        // يُسقَط ما لم تُعلِنه الوحدةُ حقلاً باسمِه.
-        if (! in_array('meta', array_map(fn ($f) => (string) ($f['col'] ?? ''), $def['fields']), true)) {
-            unset($arr['meta']);
+        // يُسقَط ما لم تُعلِنه الوحدةُ حقلاً باسمِه. ومثلُه `payload` في الموافقات: ما كتبه
+        // الطالبُ لحقولٍ قد لا يراها قارئُ الطلب.
+        foreach (['meta', 'payload'] as $raw) {
+            if (! in_array($raw, array_map(fn ($f) => (string) ($f['col'] ?? ''), $def['fields']), true)) unset($arr[$raw]);
         }
 
         $want = preg_split('/[،,\s]+/u', (string) $fields, -1, PREG_SPLIT_NO_EMPTY);

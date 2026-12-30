@@ -3438,10 +3438,12 @@ if (! function_exists('hub_audit')) {
         if ($companyId !== null && $allowed !== null && ! in_array($companyId, $allowed, true)) {
             $companyId = null;
         }
+        // وقيدٌ عن سجلٍّ يحمل شركةَ السجلّ: وإلا قرأ مدقّقُ الشركةِ المفتوحةِ اسمَ سجلٍّ في غيرها
+        if ($recordId !== null && $module !== null && hub_mod($module)) $companyId = \App\Support\Platform\RecordCompany::of($module, $recordId);
 
         return \App\Models\AuditEntry::create($extra + [
             'user_id'   => auth()->id(),
-            // الشركة النشطة من الشريط العلوي، إن كانت ضمن المسموح لهذا المستخدم
+            // شركةُ السجلّ، أو الشركة النشطة من الشريط العلوي إن كانت ضمن المسموح لهذا المستخدم
             'company_id' => $companyId,
             // الفعلُ بعرض عموده (WP-5.2): SQLite تخزّن الفائضَ صامتةً وMySQL ترمي
             // فيسقط القيدُ كلُّه — القصُّ عند الكاتب قبل الختم (فالبصمةُ تُحسب على

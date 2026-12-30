@@ -13,6 +13,7 @@ use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalEvents;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\Approvals\HeldSecrets;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -249,7 +250,12 @@ class ApprovalService
                 if ($did) $m->delete();
             } else {
                 // إعادةُ الحمولة الملتقطة بمحرّك fill نفسِه — لا نسخَ لمنطق التعبئة
-                $payload = (array) $ap->payload;
+                $payload = HeldSecrets::open((string) $ap->mod, (array) $ap->payload);
+                if ($payload === null) {
+                    return ApprovalResult::fail(self::NOT_EXECUTABLE, 422,
+                        'في هذا الطلب سرٌّ شُفِّر بمفتاح تطبيقٍ ليس على هذا الخادم. اذكر المفتاح السابق في APP_PREVIOUS_KEYS ثم اعتمده، '
+                        . 'أو ارفضه ليُقدَّم من جديد. لم يُنفَّذ شيء.');
+                }
                 $did = app(ModuleController::class)->applyApprovedPayload($def, (string) $ap->mod, $m, $payload);
             }
 
@@ -387,6 +393,7 @@ class ApprovalService
             $payload = collect($r->only($keys))->filter(fn ($v) => $v !== null)->all();
             // ما يرفضه حارسُ السجلّ عند الحفظ لا يُصفّ: يُعتمد فلا يُنفَّذ، ويبقى معلّقاً أبداً
             if ($m instanceof \App\Models\Budget) \App\Support\Metrics\Planning\BudgetPlan::guard(app(ModuleController::class)->payloadPreview($def, $m, $payload));
+            $payload = HeldSecrets::seal($module, $payload);
         }
 
         $name = \Illuminate\Support\Str::limit((string) ($m->{hub_display_col($module)} ?? $m->id), 60);

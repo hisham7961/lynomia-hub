@@ -20,6 +20,8 @@ final class ApprovalChanges
 {
     private const EMPTY = '—';
 
+    private const NEW_SECRET = 'قيمة جديدة';
+
     /** @return array{rows: list<array{key:string,label:string,current:string,requested:string,applies:bool}>, hidden:int, held:int} */
     public static function for(Approval $ap, User $viewer, ?Model $target = null): array
     {
@@ -35,7 +37,8 @@ final class ApprovalChanges
             if (! $sees || $mode === 'hide') { $out['hidden']++; continue; }
             $names ??= self::names($changed, $viewer);
             $out['rows'][] = ['key' => (string) $f['key'], 'label' => (string) $f['label'],
-                'current' => self::text($f, $cur, $names), 'requested' => self::text($f, $new, $names), 'applies' => $mode === ''];
+                'current' => self::text($f, $cur, $names), 'requested' => $f['type'] === 'sec' ? self::NEW_SECRET : self::text($f, $new, $names),
+                'applies' => $mode === ''];
         }
         // الفرقُ يحمل قيمَ السجل الحاضرة، فقراءتُه من صفحة الطلب قراءةٌ له
         if ($out['rows']) RecordReads::saw((string) $ap->mod, (string) $target->getKey(), 'approval', array_column($out['rows'], 'key'), $viewer);
@@ -73,12 +76,17 @@ final class ApprovalChanges
     private static function changed(Approval $ap, Model $target): array
     {
         $payload = (array) $ap->payload;
+        $typed = HeldSecrets::open((string) $ap->mod, $payload);       // وسرٌّ لا يفتحه مفتاحٌ هنا يُعدّ تغييراً
         $out = [];
         foreach ((array) (hub_mod((string) $ap->mod)['fields'] ?? []) as $f) {
             if (! array_key_exists($f['key'], $payload)) continue;
-            if ($f['type'] === 'sec' && blank($payload[$f['key']])) continue;   // الفراغُ يُبقي السرَّ القديم
             $cur = $target->getAttribute($f['col']);
-            if (self::same($f, $cur, $payload[$f['key']])) continue;
+            if ($f['type'] === 'sec') {
+                if (blank($payload[$f['key']])) continue;                       // الفراغُ يُبقي السرَّ القديم
+                if ($typed !== null && (string) $cur === (string) $typed[$f['key']]) continue;
+            } elseif (self::same($f, $cur, $payload[$f['key']])) {
+                continue;
+            }
             $out[] = [$f, $cur, $payload[$f['key']]];
         }
         if (array_key_exists('custom', $payload)) {
