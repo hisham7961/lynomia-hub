@@ -610,8 +610,10 @@ class SecurityPosture
     protected static function odooKeysThatWrite(): array
     {
         if (! Schema::hasTable('odoo_connections') || ! \App\Models\OdooConnection::extended()) return [];
-        $rows = \App\Models\OdooConnection::query()->where('active', true)->orderBy('name')->orderBy('id')->get(['name', 'rights', 'adopted_from'])
-            ->reject(fn ($c) => $c->rights === null && \App\Support\Sources\Odoo\DefaultConnection::stopped($c));
+        // اتصالُ الإعدادات بعد أن فُرّغت لا يُسأل عنه شيء، فلا يحجب جهلُ حقوقه الجوابَ عن غيره
+        $adopted = \App\Models\OdooConnection::adopted();
+        $idle = $adopted !== null && $adopted->rights === null && \App\Support\Sources\Odoo\DefaultConnection::stopped($adopted) ? [$adopted->id] : [];
+        $rows = \App\Models\OdooConnection::query()->where('active', true)->whereNotIn('id', $idle)->orderBy('name')->orderBy('id')->get(['name', 'rights']);
         $names = $rows->where('rights', \App\Support\Sources\Odoo\KeyRights::MAY_WRITE)->pluck('name')->map('strval')->all();
         if ($names === [] && $rows->where('rights', '!=', \App\Support\Sources\Odoo\KeyRights::READ_ONLY)->isNotEmpty()) return [];
 
