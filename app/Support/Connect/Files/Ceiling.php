@@ -2,6 +2,8 @@
 
 namespace App\Support\Connect\Files;
 
+use Closure;
+
 /**
  * كم يُقرأ من ملفٍّ على الأكثر وكم يطول ذلك. ما زاد يُرفض كلُّه ولا يُقصّ.
  *
@@ -23,13 +25,41 @@ final class Ceiling
 
     public const MOST_SECONDS = 240;
 
+    /** متى ينتهي وقتُ العمل الجاري كلِّه، بساعة العمليّة */
+    private static ?int $ends = null;
+
     private int $rows = 0;
 
     private readonly int $until;
 
     public function __construct()
     {
-        $this->until = hrtime(true) + self::MOST_SECONDS * 1_000_000_000;
+        $this->until = min(hrtime(true) + self::MOST_SECONDS * 1_000_000_000, self::$ends ?? PHP_INT_MAX);
+    }
+
+    /**
+     * عملٌ له وقتُه كلُّه، مهما قُرئ الملفُّ فيه من مرّة: طلبُ شخصٍ ينتظر، أو دقيقةٌ من الأمر المجدول.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public static function within(float $seconds, Closure $work): mixed
+    {
+        [$before, self::$ends] = [self::$ends, hrtime(true) + (int) ($seconds * 1_000_000_000)];
+
+        try {
+            return $work();
+        } finally {
+            self::$ends = $before;
+        }
+    }
+
+    /** أانقضى وقتُ العمل الجاري؟ يُسأل بين صفحةٍ وصفحة */
+    public static function isOver(): bool
+    {
+        return self::$ends !== null && hrtime(true) > self::$ends;
     }
 
     /** صفٌّ آخر */

@@ -165,7 +165,7 @@ final class Section
     public function told(): array
     {
         return [
-            'account' => $this->digest, 'hint' => $this->hint, 'currency' => $this->currency, 'statement' => $this->statement, 'from' => $this->from, 'to' => $this->to, 'made_at' => $this->madeAt,
+            'account' => $this->digest, 'hint' => $this->hint, 'currency' => $this->currency, 'statement' => $this->statement, 'from' => $this->from, 'to' => $this->to, 'made_at' => $this->madeAt, 'all_of' => $this->saysAllOf(),
             'opening' => $this->opening, 'closing' => $this->closing, 'booked' => $this->booked, 'pending' => $this->pending, 'reversals' => $this->reversals, 'refused' => $this->refused,
             'parts_off' => $this->partsOff, 'is_whole' => $this->isWhole, 'fits' => $this->fits(), 'difference' => $this->fits() === false ? (string) $this->difference() : null,
         ];

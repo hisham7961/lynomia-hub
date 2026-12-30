@@ -223,6 +223,8 @@ class HubBackup extends Command
         'fabric_freight_lines', 'fabric_freight_costs', 'fabric_ad_claims',
         // ما قرّره الناسُ في أيِّ الأشياء واحد: لا تعيده قاعدة
         'fabric_entities', 'fabric_entity_links', 'fabric_entity_changes',
+        // ملفّاتُ المصادر: معنى الأعمدة، وما أُحضر، وأيَّ صفوفٍ جاء بها — بدونها لا يُسترجع ملفٌّ بعد استعادة
+        'connect_mappings', 'connect_imports', 'connect_import_rows',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */
