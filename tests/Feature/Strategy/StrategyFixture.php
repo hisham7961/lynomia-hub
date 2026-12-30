@@ -37,6 +37,7 @@ trait StrategyFixture
         $this->approver = $this->reader([$this->co->id], $all, ['flags' => ['approve' => 1]]);
         $this->goal = $this->objective('الوصول إلى مئة عميل');
         $this->kr = $this->kr($this->goal, 'عدد العملاء', '0', '100', '20');
+        $this->identityConfirmed();
     }
 
     protected function on(Company $c, bool $on = true): void

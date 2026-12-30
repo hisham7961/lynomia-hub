@@ -29,14 +29,18 @@ final class AlertFindings
      */
     public const REOPEN_AFTER_MIN = 1440;
 
+    /** فعلُ الإقرار في التدقيق، من مركز التنبيهات ومن صفحة الإشعار */
+    public const ACKNOWLEDGED = 'إقرار تنبيه';
+
     /**
      * @param array{title:string, module?:?string, record_id?:?string, company_id?:?string, severity?:?string,
      *     body?:?string, link?:?string, recipients?:array<int,string>, domain?:?string, subject?:?string,
      *     reopen_after_min?:int, fields?:list<string>} $finding
      *     `fields`: مفاتيحُ حقول الوحدة التي كُتبت قيمُها في العنوان أو النصّ (مثل `amount`) — من حُجب عنه
      *     أحدُها لا يُشعَر، ويقرأ في المركز سطراً عامّاً بلا قيمة. لا تُسقطها إن ذكرتَ مبلغاً أو راتباً.
-     * @return array{id:?int, outcome:string, status:?string, notified:list<string>}
+     * @return array{id:?int, outcome:string, status:?string, notified:list<string>, escalated:list<string>}
      *     outcome: raised (وقوعٌ جديد) · updated (قائمٌ حُدّث) · reopened (عاد ضمن نافذته) · unavailable (قبل الهجرة)
+     *     escalated: من فوق المُبلَّغين، حين يُؤكَّد السببُ بعد مهلة الإقرار (`AlertEscalation`)
      */
     public static function raise(string $key, array $finding): array
     {
@@ -44,7 +48,7 @@ final class AlertFindings
         $title = mb_substr(trim((string) ($finding['title'] ?? '')), 0, 300);
         if ($title === '') throw new \InvalidArgumentException('تنبيهٌ بلا عنوان');
         if (! hub_has_col('alert_instances', 'episode')) {
-            return ['id' => null, 'outcome' => 'unavailable', 'status' => null, 'notified' => []];
+            return ['id' => null, 'outcome' => 'unavailable', 'status' => null, 'notified' => [], 'escalated' => []];
         }
 
         $module = filled($finding['module'] ?? null) ? (string) $finding['module'] : null;
@@ -89,20 +93,22 @@ final class AlertFindings
                 $status = 'triggered';
                 $told = [];
                 $upd = ['episode' => (int) $cur->episode + 1, 'status' => $status, 'count' => 1, 'first_at' => $now,
-                    'resolved_at' => null, 'acknowledged_by' => null, 'acknowledged_at' => null, 'incident_id' => null] + $upd;
+                    'resolved_at' => null, 'acknowledged_by' => null, 'acknowledged_at' => null, 'incident_id' => null] + AlertEscalation::opened() + $upd;
             } elseif ($back) {
                 $outcome = 'reopened';
                 $status = $cur->acknowledged_at ? 'acknowledged' : 'triggered';
-                $upd = ['status' => $status, 'resolved_at' => null] + $upd;
+                $upd = ['status' => $status, 'resolved_at' => null] + AlertEscalation::returned() + $upd;
             }
 
             $new = $status === 'acknowledged' ? []   // الإقرارُ يُسكت الجرس والعدّادُ يستمرّ
-                : self::tell((array) ($finding['recipients'] ?? []), $told, $row);
+                : self::tell((array) ($finding['recipients'] ?? []), $told, $row + ['id' => (int) $cur->id]);
             if ($new) $upd['notified_at'] = $now;
             $upd['notified_to'] = json_encode([...$told, ...$new]);
+            $up = self::climb($cur, $row + ['id' => (int) $cur->id], array_values([...$told, ...$new]));
+            if ($up) $upd += ['escalated_at' => $now, 'escalated_to' => json_encode($up)];
             DB::table('alert_instances')->where('id', $cur->id)->update($upd);
 
-            return ['id' => (int) $cur->id, 'outcome' => $outcome, 'status' => $status, 'notified' => $new];
+            return ['id' => (int) $cur->id, 'outcome' => $outcome, 'status' => $status, 'notified' => $new, 'escalated' => $up];
         }, 3);
     }
 
@@ -125,6 +131,61 @@ final class AlertFindings
         }
 
         return true;
+    }
+
+    /**
+     * إقرارٌ واحدٌ لكلّ بابٍ: يُسكت الجرسَ ويمنع التصعيد، ويبقى التنبيهُ مفتوحاً حتى يزول سببُه.
+     *
+     * @return 'done'|'already'|'resolved'|'denied'
+     */
+    public static function acknowledge(string $id, User $by): string
+    {
+        return DB::transaction(function () use ($id, $by) {
+            $a = DB::table('alert_instances')->where('id', $id)->lockForUpdate()->orderBy('id')->first();
+            if (! $a || ! self::mayAcknowledge($a, $by)) return 'denied';
+            if ($a->status !== 'triggered') return $a->status === 'resolved' ? 'resolved' : 'already';
+            DB::table('alert_instances')->where('id', $a->id)->update([
+                'status' => 'acknowledged', 'acknowledged_by' => $by->id, 'acknowledged_at' => now(), 'updated_at' => now(),
+            ]);
+            // سجلُّ النشاط يقرؤه كلُّ الفريق بلا وحدة: وعنوانُ تنبيهِ شركةٍ قد يسمّي عميلاً أو صنفاً
+            hub_audit(self::ACKNOWLEDGED, null, null, $a->rule_id === null && $a->company_id !== null ? 'تنبيهٌ يخصّ شركةً واحدة' : mb_substr((string) $a->title, 0, 290));
+
+            return 'done';
+        }, 3);
+    }
+
+    /** المالكُ دائماً. ومن أُبلغ بتنبيهِ محرّكٍ إن كان عدمُ الإقرار يصعد به، وما دام يحقّ له أن يراه */
+    private static function mayAcknowledge(object $a, User $u): bool
+    {
+        if (hub_is_owner($u)) return true;
+        if (AlertEscalation::hours() === 0 || $a->rule_id !== null) return false;
+        $told = [...(array) json_decode((string) $a->notified_to, true), ...(array) json_decode((string) ($a->escalated_to ?? ''), true)];
+
+        return in_array((string) $u->id, array_map('strval', $told), true) && self::mayKnow($u, (array) $a);
+    }
+
+    /**
+     * حالُ التنبيه وراء كلِّ إشعارٍ من إشعارات صاحبها، بمعرّف الإشعار. لا شيءَ والتصعيدُ مطفأ: فالإقرارُ عندها للمالك
+     * من مركزه، ولا يُعرض هنا ما لا يُفعل.
+     *
+     * @param iterable<HubNotification> $list
+     * @return array<string, array{status: string, acknowledged_by: ?string, acknowledged_at: ?string, can_acknowledge: bool}>
+     */
+    public static function standing(iterable $list, ?User $u): array
+    {
+        $of = [];
+        foreach ($list as $n) if ($n->alert_id !== null) $of[(string) $n->id] = (int) $n->alert_id;
+        if ($u === null || $of === [] || AlertEscalation::hours() === 0) return [];
+        $alerts = DB::table('alert_instances')->whereNull('rule_id')->whereIn('id', array_unique($of))->orderBy('id')->get()->keyBy('id');
+        $names = User::withTrashed()->whereIn('id', $alerts->pluck('acknowledged_by')->filter()->unique()->all())->pluck('name', 'id');
+        $state = $alerts->map(fn (object $a) => [
+            'status' => (string) $a->status,
+            'acknowledged_by' => $a->acknowledged_by === null ? null : (string) ($names[$a->acknowledged_by] ?? ''),
+            'acknowledged_at' => $a->acknowledged_at === null ? null : Carbon::parse($a->acknowledged_at)->toIso8601String(),
+            'can_acknowledge' => $a->status === 'triggered' && self::mayAcknowledge($a, $u),
+        ])->all();
+
+        return array_filter(array_map(fn (int $id) => $state[$id] ?? null, $of));
     }
 
     /**
@@ -203,15 +264,43 @@ final class AlertFindings
         $out = [];
         foreach (User::with('role')->findMany($ids)->sortBy('id') as $u) {
             if (! self::mayKnow($u, $row)) continue;
-            HubNotification::create([
-                'user_id' => $u->id, 'kind' => 'alert', 'module' => $row['module'], 'record_id' => $row['record_id'],
-                'text' => '🔔 ' . $row['title'] . ($row['body'] === null ? '' : ' — ' . $row['body']),
-                'read' => false, 'created_at' => now(),
-            ] + (hub_has_col('notifications_hub', 'link') ? ['link' => $row['link']] : []));
+            self::bell($u, $row, '🔔 ' . self::said($row));
             $out[] = (string) $u->id;
         }
 
         return $out;
+    }
+
+    /**
+     * مضت مهلةُ الإقرار والسببُ مؤكَّدٌ الآن: يُبلَّغ من فوق المُبلَّغين ممّن يحقّ له أن يرى هذا التنبيهَ نفسَه.
+     * والصفُّ مقفولٌ عند مناديه، فلا تصعد نوبةٌ مرّتين. وما لم يبلغ أحداً لا يُختم.
+     *
+     * @param list<string> $told
+     * @return list<string>
+     */
+    private static function climb(object $cur, array $row, array $told): array
+    {
+        if (! AlertEscalation::due($cur)) return [];
+        $out = [];
+        foreach (AlertEscalation::above($told, fn (User $u) => self::mayKnow($u, $row)) as $u) {
+            self::bell($u, $row, AlertEscalation::line((string) $cur->unanswered_since, self::said($row)), true);
+            $out[] = (string) $u->id;
+        }
+
+        return $out;
+    }
+
+    private static function said(array $row): string
+    {
+        return $row['title'] . ($row['body'] === null ? '' : ' — ' . $row['body']);
+    }
+
+    private static function bell(User $u, array $row, string $text, bool $escalated = false): void
+    {
+        HubNotification::create([
+            'user_id' => $u->id, 'kind' => 'alert', 'module' => $row['module'], 'record_id' => $row['record_id'], 'text' => $text,
+            'read' => false, 'created_at' => now(), 'severity' => $row['severity'], 'alert_id' => $row['id'], 'escalated' => $escalated,
+        ] + (hub_has_col('notifications_hub', 'link') ? ['link' => $row['link']] : []));
     }
 
     /** حسابٌ نشطٌ داخليّ، يرى الوحدة، والشركةَ، والسجلَّ إن كان وراء التنبيه سجلّ */

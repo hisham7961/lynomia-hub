@@ -4,7 +4,7 @@
 @php
     // مركزُ الأولويات: المسارُ أولاً (ماذا يُطلب منك)، ثم القائمة، ثم ما اخترتَه بسجلّه وأفعاله
     $L = \App\Support\Collaboration\NotificationInbox::LANES; $nU = auth()->user();
-    $glyph = ['approval' => '✋', 'leave' => '🗓️', 'ack' => '📝', 'policy' => '📜', 'mention' => '💬', 'reply' => '↩️', 'dm' => '✉️', 'assign' => '✅', 'task' => '✅', 'ticket' => '🎫', 'followup' => '🔁', 'custody' => '📦', 'error' => '⚠️', 'sec' => '🛡️', 'security' => '🛡️', 'sla' => '⏱️', 'flow' => '🔀'];
+    $glyph = ['approval' => '✋', 'approval_due' => '✋', 'approval_turn' => '✋', 'leave' => '🗓️', 'ack' => '📝', 'policy' => '📜', 'mention' => '💬', 'reply' => '↩️', 'dm' => '✉️', 'assign' => '✅', 'task' => '✅', 'ticket' => '🎫', 'followup' => '🔁', 'custody' => '📦', 'error' => '⚠️', 'sec' => '🛡️', 'security' => '🛡️', 'sla' => '⏱️', 'flow' => '🔀'];
     $laneOf = fn ($n) => \App\Support\Collaboration\NotificationInbox::lane($n);
     $here = fn (array $x) => route('notifications.index', array_filter(['p' => $lane, 'unread' => $unread ? 1 : null] + ['page' => $items->currentPage() > 1 ? $items->currentPage() : null]) + $x);
     $newAll = array_sum(array_column($counts, 'new'));
@@ -52,8 +52,8 @@
     </div>
 
     @if ($open)
-        @php $n = $open; $nl = $laneOf($n); $url = \App\Support\Collaboration\NotificationLink::webUrl($n); $url = $url === route('notifications.index') ? null : route('notifications.go', $n->id);
-            $nPend = $record && $n->module === 'approvals' && in_array($record->status, [null, '', 'معلّق'], true); @endphp
+        @php $n = $open; $nl = $laneOf($n); $url = \App\Support\Collaboration\NotificationLink::webUrl($n); $url = str_starts_with($url, route('notifications.index')) ? null : route('notifications.go', $n->id);
+            $nPend = $record && $n->module === 'approvals' && $record->isPending() && ! \App\Support\Platform\Approvals\ApprovalLife::expired($record); @endphp
         <article class="tk-open {{ 'h-' . $L[$nl]['hue'] }}" id="nt" aria-label="تفصيل الإشعار">
             <header><i aria-hidden="true">{{ $glyph[$n->kind] ?? '🔔' }}</i><span>{{ $L[$nl]['name'] }}</span><time datetime="{{ $n->created_at?->toIso8601String() }}">{{ $n->created_at?->format('Y-m-d H:i') }}</time>
                 <a class="tk-back" href="{{ $here([]) }}">رجوع للقائمة</a></header>
@@ -70,7 +70,17 @@
             @elseif ($nPend)
                 <p class="tk-hint">ينتظر قرارَ معتمِد.</p>
             @elseif ($record && $n->module === 'approvals')
-                <p class="tk-hint">حُسم: {{ $record->status }}</p>
+                <p class="tk-hint">{{ $record->isPending() ? 'انتهت مهلتُه ولم يُحسم' : ($record->closed_as ? 'أُغلق: ' . (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$record->closed_as] ?? $record->status) : 'حُسم: ' . $record->status) }}</p>
+            @endif
+            @if ($alert && $alert['status'] === 'resolved')
+                <p class="tk-hint">زال سببُ هذا التنبيه.</p>
+            @elseif ($alert && $alert['acknowledged_at'])
+                <p class="tk-hint">يتابعه {{ $alert['acknowledged_by'] ?: 'حسابٌ لم يعد موجوداً' }} {{ \Illuminate\Support\Carbon::parse($alert['acknowledged_at'])->diffForHumans() }}.</p>
+            @elseif ($alert && $alert['can_acknowledge'])
+                <form method="POST" action="{{ route('notifications.acknowledge', $n->id) }}">@csrf
+                    <p class="tk-hint">لم يُقرّ به أحدٌ بعد. إن تابعتَه لم يُصعَّد إلى من فوقك.</p>
+                    <button class="btn" type="submit">أتابعه</button>
+                </form>
             @endif
             @if ($url)<footer><a class="btn {{ $nPend && hub_approver() && ! $record->mod ? '' : 'p' }}" href="{{ hub_safe_url($url) }}">{{ $n->read ? 'افتح السجل' : 'افتح السجل واعتبره مقروءاً' }}</a></footer>@endif
         </article>

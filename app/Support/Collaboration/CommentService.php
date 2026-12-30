@@ -130,8 +130,8 @@ class CommentService
 
         // منشورُ القناةِ يُوسَم بشركة ناشره المقيَّد فينعزل عنها القارئُ من شركةٍ أخرى
         if ($module === 'feed' && hub_has_col('comments', 'company_id')
-            && ($cids = hub_company_ids($actor)) !== null) {
-            $attrs['company_id'] = $cids[0];
+            && ($home = \App\Support\Access\CompanyGrants::home($actor)) !== null) {
+            $attrs['company_id'] = $home;
         }
 
         $c = Comment::create($attrs);
@@ -224,7 +224,8 @@ class CommentService
         }
 
         // feed: شركةُ المنشورِ من ناشره المقيَّد (فارغٌ = منشورٌ عامّ يراه الكلّ)
-        $postCompany = (($cids = hub_company_ids($actor)) !== null && $cids) ? $cids[0] : null;
+        if (($cids = hub_company_ids($actor)) === []) return [];     // لا شركةَ له الآن فلا ينشر ولا يُشير
+        $postCompany = $cids[0] ?? null;
         if ($postCompany === null) return self::userNames();
 
         return User::whereNull('deleted_at')->with('role:id,is_owner')

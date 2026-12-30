@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\HubNotification;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Support\Collaboration\NotificationChannels;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 
@@ -43,7 +44,9 @@ class HubDigest extends Command
         $recs = function_exists('hub_recommendations') ? hub_recommendations(true) : ['items' => [], 'counts' => []];
         $lines = ['📊 تقريرك التنفيذي — ' . now()->translatedFormat('j F Y')];
 
-        $c = $recs['counts'] ?? [];
+        // الفاتورةُ المتأخّرة تقولها المستحقّاتُ ويقولها رادارُ المواعيد: سطرٌ واحد
+        $recs['items'] = \App\Support\Insights\OneCause::together($recs['items'] ?? []);
+        $c = \App\Support\Insights\ActionCenter::counts($recs['items']);
         if (array_sum($c ?: [0]) > 0) {
             $lines[] = "التوصيات: {$c['حرج']} حرجة · {$c['مهم']} مهمة · {$c['اطّلاع']} للاطّلاع.";
             foreach (array_slice(array_filter($recs['items'], fn ($i) => $i['sev'] === 'حرج'), 0, 5) as $i) {
@@ -94,7 +97,7 @@ class HubDigest extends Command
         if (Schema::hasTable('kpi_defs') && function_exists('hub_kpis')) {
             $kpis = collect(hub_kpis($owner))->filter(fn ($k) => $k['value'] !== null)->take(5);
             foreach ($kpis as $k) {
-                $v = rtrim(rtrim(number_format((float) $k['value'], $k['money'] ? 3 : 1), '0'), '.');
+                $v = \App\Support\Insights\KpiCentre::figure($k['value'], (bool) $k['money'], $k['unit']);
                 $lines[] = '📈 ' . $k['name'] . ': ' . $v . ($k['unit'] ? ' ' . $k['unit'] : '');
             }
         }
@@ -110,9 +113,9 @@ class HubDigest extends Command
         $owners = User::whereNull('deleted_at')->where('status', 'نشط')
             ->whereHas('role', fn ($q) => $q->where('is_owner', true))->get();
         foreach ($owners as $u) {
-            HubNotification::create(['user_id' => $u->id, 'kind' => 'digest',
+            $bell = HubNotification::create(['user_id' => $u->id, 'kind' => 'digest',
                 'text' => \Illuminate\Support\Str::limit($text, 590), 'read' => false, 'created_at' => now()]);
-            OutboxMessage::create(['user_id' => $u->id, 'kind' => 'digest', 'channel' => 'tg',
+            if (NotificationChannels::wants($u, 'digest', 'tg')) OutboxMessage::create(['user_id' => $u->id, 'kind' => 'digest', 'channel' => 'tg', 'notification_id' => $bell->id,
                 'text' => hub_fit($text, hub_col_max('outbox', 'text') ?? 790), 'state' => 'queued', 'created_at' => now()]);
         }
 

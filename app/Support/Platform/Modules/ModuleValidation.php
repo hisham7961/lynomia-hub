@@ -14,6 +14,10 @@ final class ModuleValidation
     public static function rules(array $def, bool $creating = true): array
     {
         $rules = [];
+        // مسارُ طلبٍ متتابعٍ يُعرض على من ليس له قراءةً، فلا يُلزَم بإرساله (`ApprovalChain::fixed`). نظرةٌ للتحقّق وحدَه،
+        // والنسخةُ التي يُحفظ عليها يقرؤها المتحكّمُ بعدها
+        $asked = ! $creating && ($def['key'] ?? '') === 'approvals'
+            ? \App\Models\Approval::withoutEvents(fn () => \App\Models\Approval::find(request()->route('id'))) : null;
         foreach ($def['fields'] as $f) {
             // حقل ممنوع على الدور لا يُتحقق منه (وإلا استحال الحفظ بحقل إلزامي مخفي)
             if (hub_field_mode(auth()->user(), (string) ($def['key'] ?? ''), $f['key']) !== '') continue;
@@ -22,7 +26,8 @@ final class ModuleValidation
             // لهذا القارئِ طريقٌ مسدود، و`hub_field_required` هي الحكمُ الواحدُ
             // الذي يقرؤه القالبُ أيضاً — فلا نجمةٌ ترسمها شاشةٌ ويكذّبها متحقّق.
             $required = hub_field_required((string) ($def['key'] ?? ''), $f)
-                && ($creating || ($f['type'] ?? '') !== 'sec');
+                && ($creating || ($f['type'] ?? '') !== 'sec')
+                && ! ($asked && \App\Support\Platform\Approvals\ApprovalChain::fixed('approvals', $f, $asked));
             $r = [$required ? 'required' : 'nullable'];
             $r[] = match ($f['type']) {
                 'num', 'big' => 'numeric',

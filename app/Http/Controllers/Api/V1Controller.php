@@ -314,6 +314,7 @@ class V1Controller extends ModuleController
     {
         [$def, $class] = $this->resolveApi($module, 'v');
         hub_scope($class::query(), $module)->findOrFail($id);
+        \App\Support\Access\RecordReads::saw($module, $id, 'api');
 
         $metric = trim(hub_str($r->query('metric')));
         $days = min(730, max(1, (int) $r->query('days', 90)));
@@ -645,13 +646,18 @@ class V1Controller extends ModuleController
         // **لا تسريبَ لعمودٍ غيرِ مُعلَن** (Permissions 360 · 11.1): shape يُسقط الحقولَ
         // المُعلَنةَ المخفيّة/السرّية، لكنّ عمودَ `meta` (يحمل تكلفةً وبياناتٍ غيرَ مُشكَّلة —
         // يُكتَب من QuoteController/ChangeOrderController) كان يُعاد خاماً حين لا `?fields`.
-        // يُسقَط ما لم تُعلِنه الوحدةُ حقلاً باسمِه.
-        if (! in_array('meta', array_map(fn ($f) => (string) ($f['col'] ?? ''), $def['fields']), true)) {
-            unset($arr['meta']);
+        // يُسقَط ما لم تُعلِنه الوحدةُ حقلاً باسمِه. ومثلُه `payload` في الموافقات: ما كتبه
+        // الطالبُ لحقولٍ قد لا يراها قارئُ الطلب.
+        foreach (['meta', 'payload'] as $raw) {
+            if (! in_array($raw, array_map(fn ($f) => (string) ($f['col'] ?? ''), $def['fields']), true)) unset($arr[$raw]);
         }
 
         $want = preg_split('/[،,\s]+/u', (string) $fields, -1, PREG_SPLIT_NO_EMPTY);
-        if (! $want) return $arr;
+        if (! $want) {
+            \App\Support\Access\RecordReads::handed($def, $arr, false);
+
+            return $arr;
+        }
 
         $out = ['id' => $arr['id'] ?? null];
         foreach ($def['fields'] as $f) {
@@ -659,6 +665,7 @@ class V1Controller extends ModuleController
                 $out[$f['key']] = $arr[$f['col']];
             }
         }
+        \App\Support\Access\RecordReads::handed($def, $out, true);
 
         return $out;
     }

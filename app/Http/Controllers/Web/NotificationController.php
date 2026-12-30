@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\HubNotification;
 use App\Support\Collaboration\NotificationInbox;
+use App\Support\Ops\AlertFindings;
 
 /** جرس التنبيهات الداخلية */
 class NotificationController extends Controller
@@ -35,7 +36,23 @@ class NotificationController extends Controller
             'open'   => $open,
             'asked'  => $asked !== '' && $open && $open->id === $asked,
             'record' => $open ? NotificationInbox::record($open, auth()->user()) : null,
+            'alert'  => $open ? (AlertFindings::standing([$open], auth()->user())[(string) $open->id] ?? null) : null,
         ]);
+    }
+
+    /** «أتابعه»: من أُبلغ بتنبيهٍ يُقرّ به فلا يصعد إلى من فوقه */
+    public function acknowledge(string $id)
+    {
+        $n = HubNotification::where('user_id', auth()->id())->whereNotNull('alert_id')->findOrFail($id);
+        $done = AlertFindings::acknowledge((string) $n->alert_id, auth()->user());
+        abort_if($done === 'denied', 403, 'الإقرارُ لمن أُبلغ بالتنبيه وما زال يحقّ له أن يراه');
+        if (! $n->read) $n->forceFill(['read' => true])->save();
+
+        return back()->with('ok', match ($done) {
+            'done' => 'سُجّل أنك تتابعه، ولن يُصعَّد. ويبقى التنبيهُ مفتوحاً حتى يزول سببُه.',
+            'resolved' => 'زال سببُ التنبيه، فلا إقرارَ يلزم.',
+            default => 'سبقك غيرُك إلى متابعته.',
+        });
     }
 
     /**

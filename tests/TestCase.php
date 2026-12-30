@@ -42,6 +42,10 @@ abstract class TestCase extends BaseTestCase
         // وعزلُ أسعارِ الصرف: ذاكرتُها ساكنةٌ كذلك، وسعرُ «USD» من اختبارٍ سابقٍ يحوّل «دولار» في التالي.
         \App\Support\Finance\Currency::flush();
 
+        // وميزانيّةُ وقت البحث السريع: جهازٌ مزدحمٌ يجاوزها فتأتي النتائجُ جزئيّة، فيسقط اختبارٌ ليس عن
+        // الوقت (٥٩ استعلاماً بدل ٩٤). يضبطها `SearchBudgetTest` وحدَه.
+        \App\Http\Controllers\Web\SearchController::$miniBudgetMs = PHP_INT_MAX;
+
         // وعزلُ مهلةِ التنفيذ: متحكّماتٌ تطلب `set_time_limit(300)` (النسخُ والهجرةُ من
         // الواجهة) فتبقى سقفاً على **بقيّة العمليّة** — فكانت الحزمةُ في عمليّةٍ واحدة تموت
         // «Maximum execution time» قربَ ذيلها على جهازٍ مشغول. كلُّ اختبارٍ يبدأ بلا سقف.
@@ -117,6 +121,12 @@ abstract class TestCase extends BaseTestCase
         \Illuminate\Support\Facades\Cache::forget('settings:all');
     }
 
+    /** أكّد صاحبُ الجلسة هويّتَه قبل قليل: ما يعتمد رسمياً يطلب ذلك */
+    protected function identityConfirmed(): static
+    {
+        return $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
+    }
+
     protected function seedCore(): void
     {
         // نظام ساعات العمل يُطفأ افتراضياً في الاختبارات — الحزمة تعمل بأي توقيت
@@ -126,6 +136,9 @@ abstract class TestCase extends BaseTestCase
         $this->hubSetting('security.stepup_credentials', '0');
         $this->hubSetting('security.stepup_ops', '0');       // v2.399 — اختباراتُه تفعّله صراحةً
         $this->hubSetting('ops.watchdog', '0');              // مفتاحُ الرجل الميّت — اختباراتُه تفعّله صراحةً
+        // و«طلبٌ بطيء»: جهازٌ مزدحمٌ يجاوز الثانيةَ فيُكتب عطلٌ ويُشعَر المالكُ ويزيد الاستعلام، فيسقط اختبارٌ ليس عن
+        // الوقت. اختباراتُه تضبط عتبتَها.
+        $this->hubSetting('ops.slow_ms', '600000');
         $modules = array_keys(config('hub.modules'));
         $full = collect($modules)->mapWithKeys(fn ($m) => [$m => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1]])->all();
         $edit = collect($modules)->mapWithKeys(fn ($m) => [$m => ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 0]])->all();

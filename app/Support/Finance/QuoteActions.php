@@ -52,7 +52,7 @@ final class QuoteActions
             foreach (array_unique(hub_approvers_for('quotes', $q->id)) as $oid) {
                 if ($oid && $oid !== $actor->getKey()) {
                     hub_notify($oid, 'approval', 'عرضٌ ينتظر اعتمادَ الإرسال: ' . ($q->title ?: $q->doc_no)
-                        . ' — ' . number_format((float) $q->total, 3) . ' ' . $q->currency, 'quotes', $q->id);
+                        . ' — ' . Currency::text($q->total, $q->currency), 'quotes', $q->id);
                 }
             }
             $q->status = 'مراجعة داخلية';

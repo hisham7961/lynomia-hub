@@ -77,18 +77,18 @@ class ActionCenter
             try { SignalState::whereIn('skey', $keys)->update(['last_seen_at' => now()]); } catch (\Throwable $e) {}
         }
 
-        $visible = []; $hidden = []; $snoozed = 0; $dismissed = 0;
-        foreach ($items as $s) {
+        foreach ($items as $i => $s) {
             $k = $s['key'] ?? null;
             $st = $k ? ($states[$k] ?? null) : null;
-            $s['state'] = $st?->state ?? 'open';
-            $s['snoozed_until'] = $st?->snoozed_until ? substr((string) $st->snoozed_until, 0, 10) : null;
-            $s['can_act'] = (bool) $k;   // بلا مفتاحٍ لا تصرّف (توصيةٌ عامّة)
-            // الحرجُ لا يُرفَض رفضاً دائماً — يبقى الزرُّ للتأجيل/الإقرار لا الإخفاء
-            $s['can_dismiss'] = $s['can_act'] && ($s['sev'] ?? '') !== 'حرج';
-            if ($st && $st->state === 'dismissed') { $dismissed++; $hidden[] = $s; continue; }
-            if ($st && $st->state === 'snoozed' && $st->snoozed_until && $st->snoozed_until->isFuture()) { $snoozed++; $hidden[] = $s; continue; }
-            $visible[] = $s;
+            $items[$i]['state'] = match (true) {
+                $st?->state === 'ack' => 'ack',
+                // ما أُخفي وهو «مهم» ثم صار حرجاً يعود: الحرجُ لا يُخفى دائماً، يُؤجَّل فقط
+                $st?->state === 'dismissed' && ($s['sev'] ?? '') !== 'حرج' => 'dismissed',
+                $st?->state === 'snoozed' && $st->snoozed_until?->isFuture() => 'snoozed',
+                default => 'open',
+            };
+            $items[$i]['snoozed_until'] = $st?->snoozed_until ? substr((string) $st->snoozed_until, 0, 10) : null;
+            $items[$i]['can_act'] = (bool) $k;   // بلا مفتاحٍ لا تصرّف (توصيةٌ عامّة)
         }
 
         // ── Control Plane: Phase 6 (WP-6.3) ──
@@ -97,19 +97,73 @@ class ActionCenter
         // alert_instances.acknowledged_by/at وحدَه (مركز التنبيهات)، فالإشارةُ هنا
         // بلا تصرّفٍ محليّ (can_act=false ⇒ لا صفَّ في signal_states أبداً) ورابطُها
         // يودي إلى المركز. القراءةُ بحارس المركز نفسِه: مالكٌ أو monitor.
-        foreach (self::alertSignals() as $s) $visible[] = $s;
+        array_push($items, ...self::alertSignals());
+
+        // سطرٌ لكلِّ سبب، والأشدُّ أولاً. والتساوي بترتيب من قاله
+        $visible = $hidden = [];
+        foreach (OneCause::groups($items) as $its) {
+            $m = ['state' => self::standing($its)] + OneCause::matter($its);
+            // الحرجُ لا يُرفَض رفضاً دائماً — يبقى الزرُّ للتأجيل/الإقرار لا الإخفاء
+            $m['can_dismiss'] = $m['can_act'] && $m['sev'] !== 'حرج';
+            if (! in_array($m['state'], ['snoozed', 'dismissed'], true)) { $visible[] = $m; continue; }
+            $m['snoozed_until'] = $m['state'] === 'snoozed' ? self::returnsOn($its) : null;
+            $hidden[] = $m;
+        }
+        usort($visible, fn ($a, $b) => OneCause::rank($b) <=> OneCause::rank($a));
 
         return [
             'visible' => $visible,
             'hidden'  => $hidden,   // المؤجَّلُ والمرفوض — لعرضِ «أظهرها» (إعادةُ فتح)
-            'counts'  => [
-                'حرج'    => count(array_filter($visible, fn ($r) => $r['sev'] === 'حرج')),
-                'مهم'    => count(array_filter($visible, fn ($r) => $r['sev'] === 'مهم')),
-                'اطّلاع' => count(array_filter($visible, fn ($r) => $r['sev'] === 'اطّلاع')),
-            ],
-            'snoozed' => $snoozed,
-            'dismissed' => $dismissed,
+            'counts'  => self::counts($visible),
+            'snoozed' => count(array_filter($hidden, fn ($m) => $m['state'] === 'snoozed')),
+            'dismissed' => count(array_filter($hidden, fn ($m) => $m['state'] === 'dismissed')),
         ];
+    }
+
+    /** @param  list<array<string, mixed>>  $signals @return array{حرج: int, مهم: int, اطّلاع: int} */
+    public static function counts(array $signals): array
+    {
+        return array_replace(['حرج' => 0, 'مهم' => 0, 'اطّلاع' => 0], array_count_values(array_column($signals, 'sev')));
+    }
+
+    /**
+     * حالُ السبب كحال أشدِّ من يقوله: ما أُجِّل أو أُقِرَّ به لا يقول شيئاً عن أشدَّ منه ظهر بجانبه. والتنبيهُ لا يُتصرَّف
+     * فيه هنا وينقل عن غيره، فلا يُبقي سبباً أُجِّل إلا إن كان أشدَّ ممّا نقل عنه.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $its
+     */
+    private static function standing(array $its): string
+    {
+        $found = max([0, ...array_map(OneCause::rank(...), array_filter($its, fn ($s) => ! OneCause::passesOn($s)))]);
+        $worst = array_fill_keys(['open', 'ack', 'snoozed', 'dismissed'], 0);
+        foreach ($its as $s) {
+            if (OneCause::passesOn($s) && OneCause::rank($s) <= $found) continue;
+            $worst[$s['state']] = max($worst[$s['state']], OneCause::rank($s));
+        }
+        $off = max($worst['snoozed'], $worst['dismissed']);
+
+        return match (true) {
+            $worst['ack'] > 0 && $worst['ack'] >= max($worst['open'], $off) => 'ack',
+            $off > 0 && $off >= $worst['open'] && $worst['open'] < self::RANK['حرج'] => $worst['snoozed'] > 0 ? 'snoozed' : 'dismissed',
+            default => 'open',
+        };
+    }
+
+    /**
+     * يومَ يعود السببُ المؤجَّل: تنقضي آجالُ من يقولونه واحداً بعد واحد، ولا يعود بانقضاء أجل أخفِّهم وحدَه.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $its
+     */
+    private static function returnsOn(array $its): ?string
+    {
+        $days = array_unique(array_column(array_filter($its, fn ($s) => $s['state'] === 'snoozed'), 'snoozed_until'));
+        sort($days);
+        foreach ($days as $day) {
+            $then = array_map(fn ($s) => $s['state'] === 'snoozed' && $s['snoozed_until'] <= $day ? ['state' => 'open'] + $s : $s, $its);
+            if (! in_array(self::standing($then), ['snoozed', 'dismissed'], true)) return $day;
+        }
+
+        return null;
     }
 
     /**
@@ -189,7 +243,7 @@ class ActionCenter
                     // (WP-10.2) وسمُ النوع: به يفرز مستوى التحكّم إشارةَ النظام
                     // عن الإشارة التجارية — إضافةٌ متوافقةٌ خلفياً لا تغيّر سلوكاً.
                     'type' => 'alert',
-                ];
+                ] + self::aboutAlert($a);
             }
 
             return $out;
@@ -198,6 +252,25 @@ class ActionCenter
 
             return [];
         }
+    }
+
+    /**
+     * ما يقوله التنبيه: قاعدتان على المصدر نفسِه تقولان الشيءَ نفسَه، وتنبيهُ العدد يعدّ ما يقوله غيرُه مفصَّلاً.
+     *
+     * @return array{causes: list<string>, counts?: string}
+     */
+    private static function aboutAlert(object $a): array
+    {
+        $causes = $a->incident_id ? ['incidents:' . $a->incident_id] : [];
+        if ($a->rule_id === null) return ['causes' => $causes];
+
+        $source = explode(':', (string) $a->dedup_key, 3)[1] ?? '';
+        if ((string) $a->subject !== '') {
+            return ['causes' => [...$causes, ($source === 'health.scheduler' ? 'scheduler.job' : $source) . ':' . $a->subject]];
+        }
+        $counts = ['errors.critical_count' => 'error.critical:', 'security.failed_logins' => $source . ':', 'security.denials' => $source . ':'][$source] ?? null;
+
+        return ['causes' => [...$causes, $source]] + ($counts === null ? [] : ['counts' => $counts]);
     }
 
     /**
@@ -251,17 +324,15 @@ class ActionCenter
         // **خبيئةُ الصفّ نفسِه** (لا `fresh=true`): يكفي التحقّقُ من أنّ المفتاح في صفِّ
         // المستخدم كما رآه — لا إعادةُ بناءٍ قسريّةٌ لكلّ المحرّكات عند كلّ نقرة.
         // والعدسةُ تُمرَّر فيُطابَق الصفُّ المعروض تماماً (لا الصفَّ العامّ).
-        $live = self::liveByKey(false, $projectId);
-        if (! isset($live[$skey])) return false;   // ليست في صفّه → تُرفَض بصمت
+        $its = self::sameCause($skey, $projectId);
+        if ($its === []) return false;   // ليست في صفّه → تُرفَض بصمت
 
         // module/record_id/sev من الإشارة نفسها (موثوقٌ) لا من تخمينِ المفتاح
-        $sig = $live[$skey];
-        $module = $sig['module'] ?? null;
-        $recordId = $sig['record_id'] ?? null;
+        $recordId = array_column($its, null, 'key')[$skey]['record_id'] ?? null;
         $u = auth()->user();
 
         if ($do === 'reopen') {
-            SignalState::where('skey', $skey)->delete();
+            SignalState::whereIn('skey', array_column($its, 'key'))->delete();
             hub_audit('إعادةُ فتح إشارة', 'signals', $recordId, $skey);
 
             return true;
@@ -272,29 +343,46 @@ class ActionCenter
 
         // **لا إخفاءَ دائمٌ لإشارةٍ حرجة**: تُقَرّ أو تُؤجَّل تأجيلاً مؤقتاً فقط — فلا
         // يُسكَت خطرٌ حرجٌ متكرّرٌ إلى الأبد (كان الرفضُ الدائمُ يُخفي حرجاً عائداً).
-        if ($state === 'dismissed' && ($sig['sev'] ?? '') === 'حرج') return false;
+        if ($state === 'dismissed' && in_array('حرج', array_column($its, 'sev'), true)) return false;
 
-        $data = [
-            'module' => $module, 'record_id' => $recordId,
-            'state' => $state, 'by' => $u?->id, 'at' => now(), 'last_seen_at' => now(),
-            'company_id' => $u?->company_id,
-            'note' => $note ? mb_substr($note, 0, 300) : null,
-            'snoozed_until' => $state === 'snoozed'
-                ? \Illuminate\Support\Carbon::parse($until ?: now()->addDay()->toDateString())->endOfDay()
-                : null,
-        ];
+        foreach ($its as $sig) {
+            $data = [
+                'module' => $sig['module'] ?? null, 'record_id' => $sig['record_id'] ?? null,
+                'state' => $state, 'by' => $u?->id, 'at' => now(), 'last_seen_at' => now(),
+                'company_id' => $u?->company_id,
+                'note' => $note ? mb_substr($note, 0, 300) : null,
+                'snoozed_until' => $state === 'snoozed'
+                    ? \Illuminate\Support\Carbon::parse($until ?: now()->addDay()->toDateString())->endOfDay()
+                    : null,
+            ];
 
-        try {
-            SignalState::updateOrCreate(['skey' => $skey], $data);
-        } catch (\Illuminate\Database\QueryException $e) {
-            // سباقُ نقرتين على المفتاح الفريد نفسه: الأولى كتبت الحالةَ المقصودة،
-            // فالثانيةُ «نجاحٌ» لا ٥٠٠ (updateOrCreate ليست ذرّيّةً على unique).
-            if ((string) $e->getCode() !== '23000') throw $e;
-            SignalState::where('skey', $skey)->update($data);
+            try {
+                SignalState::updateOrCreate(['skey' => $sig['key']], $data);
+            } catch (\Illuminate\Database\QueryException $e) {
+                // سباقُ نقرتين على المفتاح الفريد نفسه: الأولى كتبت الحالةَ المقصودة،
+                // فالثانيةُ «نجاحٌ» لا ٥٠٠ (updateOrCreate ليست ذرّيّةً على unique).
+                if ((string) $e->getCode() !== '23000') throw $e;
+                SignalState::where('skey', $sig['key'])->update($data);
+            }
         }
         hub_audit('تصرّفٌ بإشارة: ' . $do, 'signals', $recordId, $skey);
 
         return true;
+    }
+
+    /**
+     * ما يُتصرَّف فيه ممّا يقول السببَ نفسَه: تأجيلُ السبب تأجيلُ كلِّ من يقوله، وإلا عاد في الحال من بابٍ آخر.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function sameCause(string $skey, ?string $projectId): array
+    {
+        foreach (OneCause::groups([...self::produced(false, $projectId), ...self::alertSignals()]) as $its) {
+            $its = array_values(array_filter($its, fn ($s) => ! empty($s['key']) && ! OneCause::passesOn($s)));
+            if (in_array($skey, array_column($its, 'key'), true)) return $its;
+        }
+
+        return [];
     }
 
     /**

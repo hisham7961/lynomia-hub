@@ -100,6 +100,7 @@ class MobileInventoryController extends V1Controller
 
         return $this->idempotently($r, function () use ($hdr) {
             $cids = hub_company_ids();
+            abort_if($cids === [], 403, \App\Support\Access\CompanyGrants::none(auth()->user()));
             $company = $hdr
                 ?? (($cids !== null && count($cids) === 1) ? $cids[0] : null);
             [$session, $n] = InventorySessions::freeze($company);

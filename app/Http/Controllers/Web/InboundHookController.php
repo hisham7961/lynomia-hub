@@ -179,7 +179,7 @@ class InboundHookController extends Controller
             'secret'     => $r->boolean('signed') ? Str::random(64) : null,
             'event'      => $d['event'] ?? null,
             'enabled'    => true,
-            'company_id' => (($cids = hub_company_ids()) && is_array($cids)) ? ($cids[0] ?? null) : null,
+            'company_id' => \App\Support\Access\CompanyGrants::home(auth()->user()),
             'created_by' => auth()->id(),
         ]);
         hub_audit('إنشاء ويبهوك وارد', 'integrations', $hook->id, $hook->name);

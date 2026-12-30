@@ -133,10 +133,8 @@ class MobileActivationController extends Controller
                 abort(Api::error(Api::RESOURCE_NOT_FOUND, 404, 'رابطُ التفعيل غير صالح'));
             }
 
-            // كلمةُ السرّ التي وضعها العميلُ (cast 'hashed' يُجزّئها) + «مُفعَّل»
-            $user->forceFill([
-                'password' => $data['password'],
-                'password_changed_at' => now(),
+            // كلمةُ السرّ التي وضعها العميلُ، وختمُها يعني «مُفعَّل»
+            $user->choosePassword($data['password'])->forceFill([
                 'failed_attempts' => 0, 'locked_until' => null,
             ])->save();
 

@@ -3,11 +3,13 @@
 namespace Tests\Feature\Sealing;
 
 use App\Casts\EncryptedOrPlain;
+use App\Models\Approval;
 use App\Models\Client;
 use App\Models\PhoneNumber;
 use App\Models\VaultSecret;
 use App\Models\Webhook;
 use App\Support\Documents\Sealing\SealedFile;
+use App\Support\Platform\ApprovalService;
 use App\Support\Platform\Settings;
 use App\Support\Security\KeyRotation;
 use App\Support\Security\SecurityPosture;
@@ -34,7 +36,7 @@ class KeyRotationTest extends SealingCase
     private function world(): array
     {
         // الصفوفُ للتعمية وحدَها: ما تشير إليه لا يلزم
-        DB::statement(DB::getDriverName() === 'sqlite' ? 'PRAGMA defer_foreign_keys = ON' : 'SET FOREIGN_KEY_CHECKS = 0');
+        Schema::disableForeignKeyConstraints();
         $ids = [];
         foreach (KeyRotation::COLUMNS as $table => $columns) {
             $row = [];
@@ -51,7 +53,7 @@ class KeyRotationTest extends SealingCase
             if (isset($row['id'])) DB::table($table)->insert($row);
             $ids[$table] = (string) ($row['id'] ?? DB::table($table)->insertGetId($row));
         }
-        if (DB::getDriverName() !== 'sqlite') DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+        Schema::enableForeignKeyConstraints();
 
         // من باب الإعدادات نفسِه: قيمتُه تُحفظ JSON لا نصاً
         Settings::put('mail.password', self::SECRET . '-mail', 'test');
@@ -120,6 +122,82 @@ class KeyRotationTest extends SealingCase
         $this->said('hub:rekey --write', 0);
         $this->keys(Crypt::getKey());
         $this->assertAllReadable($ids);
+    }
+
+    /** لم يُذكر المفتاحُ السابق بعد: حفظُ السجل لا يمسّ سرَّه ولا يقول إنه بُدّل، فمن ذكره وجد السرَّ كما كان */
+    public function test_saving_a_record_whose_secret_no_key_opens_leaves_the_secret(): void
+    {
+        $v = VaultSecret::create(['title' => 'خادم', 'secret_cipher' => self::SECRET]);
+        DB::table('vault_secrets')->update(['rotated_at' => '2026-01-01 00:00:00']);
+        $raw = DB::table('vault_secrets')->value('secret_cipher');
+        $old = $this->newKey(older: false);
+
+        VaultSecret::findOrFail($v->id)->update(['title' => 'خادم الإنتاج']);
+        $this->assertStringContainsString('لا يفتحها مفتاحٌ على هذا الخادم: 1', $this->said('hub:encrypt-vault', 0));
+        $now = DB::table('vault_secrets')->sole(['title', 'secret_cipher', 'rotated_at']);
+        $this->assertSame(['خادم الإنتاج', $raw, '2026-01-01 00:00:00'], [$now->title, $now->secret_cipher, (string) $now->rotated_at]);
+
+        $this->keys(Crypt::getKey(), [$old]);
+        $this->assertSame(self::SECRET, VaultSecret::findOrFail($v->id)->secret_cipher);
+    }
+
+    /** سرٌّ كُتب وينتظر القرار: يُنقل مع غيره في الطلب ولقطتِه، ولا يُقال للمعتمِد إن الطلبَ تغيّر */
+    public function test_a_secret_waiting_for_a_decision_moves_too_and_is_written_as_it_was_asked(): void
+    {
+        [$secret, $ap] = $this->asked(self::SECRET);
+        [$other, $changed] = $this->asked('INVENTED-OTHER');
+        DB::table('approvals')->where('id', $changed->id)->update(['payload_digest' => $strange = str_repeat('a', 64)]);
+        $this->newKey();
+        $this->assertStringContainsString('أسرار تنتظر الموافقة', $this->said('hub:rekey', 1));
+        $this->said('hub:rekey --write', 0);
+        $this->keys(Crypt::getKey());
+
+        $kept = json_decode((string) DB::table('record_versions')->where('module', 'approvals')->where('record_id', $ap->id)->sole()->snapshot, true);
+        $this->assertSame(self::SECRET, Crypt::decryptString(json_decode($kept['payload'], true)['secret']));
+        $said = ApprovalService::decide($ap->fresh(), 'approve', $this->owner);
+        $this->assertTrue($said->decided(), $said->message);
+        $this->assertSame(self::SECRET, $secret->fresh()->secret_cipher);
+
+        // وبصمةٌ لم تكن بصمةَ ما في الطلب لا تصير كذلك بتبديل المفتاح
+        $this->assertSame($strange, $changed->fresh()->payload_digest);
+        $this->assertFalse(ApprovalService::decide($changed->fresh(), 'approve', $this->owner)->decided());
+        $this->assertSame('القديم', $other->fresh()->secret_cipher);
+    }
+
+    /** بُدّل المفتاحُ ولم يُذكر السابق: الطلبُ المنتظرُ مما يُعدّ ويُسمّى، فلا يُقال «احذف السابق» */
+    public function test_a_waiting_secret_no_key_opens_is_counted_and_named(): void
+    {
+        [, $ap] = $this->asked(self::SECRET);
+        $this->newKey(older: false);
+        $said = $this->said('hub:rekey --write', 1);
+        $this->assertStringContainsString('approvals ' . $ap->id, $said);
+        $this->assertStringNotContainsString(self::SECRET, $said);
+    }
+
+    /** من لصق في السرّ نصّاً معمّى من قاعدة البيانات لا يفكّه له تبديلُ المفتاح: لا في الخزنة ولا في طلبٍ ينتظر */
+    public function test_a_ciphertext_somebody_typed_as_a_secret_stays_what_was_typed(): void
+    {
+        $stolen = (string) DB::table('vault_secrets')->where('id', VaultSecret::create(['title' => 'سر غيره', 'secret_cipher' => self::SECRET])->id)->value('secret_cipher');
+        $mine = VaultSecret::create(['title' => 'سري', 'secret_cipher' => $stolen]);
+        [$waiting, $ap] = $this->asked($stolen);
+        $this->newKey();
+        $this->said('hub:rekey --write', 0);
+        $this->keys(Crypt::getKey());
+        $this->assertSame($stolen, $mine->fresh()->secret_cipher);
+        $this->assertTrue(ApprovalService::decide($ap->fresh(), 'approve', $this->owner)->decided());
+        $this->assertSame($stolen, $waiting->fresh()->secret_cipher);
+    }
+
+    /** كلامُ الناس لا يُنظر إلى ما فيه: من ألصق في سؤاله نصّاً معمّى يبقى سؤالُه كما كتبه */
+    public function test_encrypted_text_somebody_pasted_into_a_question_is_not_unwrapped(): void
+    {
+        $ids = $this->world();
+        $pasted = Crypt::encryptString('INVENTED-PASTED');
+        DB::table('ask_turns')->where('id', $ids['ask_turns'])->update(['question' => Crypt::encryptString($pasted)]);
+        $this->newKey();
+        $this->said('hub:rekey --write', 0);
+        $this->keys(Crypt::getKey());
+        $this->assertSame($pasted, Crypt::decryptString(DB::table('ask_turns')->where('id', $ids['ask_turns'])->value('question')));
     }
 
     /** نصٌّ صريحٌ من قبل التعمية ليس من شأن المفتاح، وعمودٌ فارغٌ ليس عطلاً */
@@ -210,6 +288,7 @@ class KeyRotationTest extends SealingCase
             'Support/Push/FcmServiceAccount.php' => 'في الخبيئة ساعةً، وما لا يُفتح يُطلب من جديد',
             'Http/Controllers/Web/ProfileController.php' => 'في جلسة صاحبه حتى يرى رموزَه',
             'Console/Commands/HubEncryptVault.php' => 'أعمدةُ الخزنة، في COLUMNS',
+            'Support/Platform/Approvals/HeldSecrets.php' => 'سرٌّ ينتظر القرار، في حمولة طلبه ولقطاته',
         ];
         $seen = [];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS)) as $f) {
@@ -228,15 +307,16 @@ class KeyRotationTest extends SealingCase
         $row = fn () => collect(SecurityPosture::checks())->firstWhere('key', 'older_key');
         $job = collect($this->app->make(Schedule::class)->events())->sole(fn ($e) => str_contains((string) $e->command, 'hub:rekey --write'));
         $this->assertSame('ok', $row()['tone']);
-        $this->assertFalse($job->filtersPass($this->app));
+        // وبلا مفتاحٍ سابقٍ مذكور: يعدّ كلَّ ليلةٍ ما لا يفتحه القائم، ولا يكتب
+        $this->assertTrue($job->filtersPass($this->app));
 
         $this->world();
         $old = $this->newKey();
-        $this->assertTrue($job->filtersPass($this->app));
         $this->assertSame('wn', $row()['tone']);
         $this->assertStringContainsString('هذه الليلة', $row()['fix']);
         $this->said('hub:rekey --write', 0);
-        $this->assertStringContainsString('احذف APP_PREVIOUS_KEYS', $row()['fix']);
+        // عدُّ الأمس لا يكفي ليُقال «احذف»: يُشغَّل الأمرُ أوّلاً، وهو يقول
+        $this->assertStringContainsString('شغّل hub:rekey', $row()['fix']);
 
         // بُدّل مرّةً ثانية: ما قيل عن الأولى لا يُقال عن الثانية
         $this->keys(random_bytes(32), [Crypt::getKey(), $old]);
@@ -245,6 +325,28 @@ class KeyRotationTest extends SealingCase
         $this->said('hub:rekey --write', 1);
         $this->assertSame('1', (string) $row()['n']);
         $this->assertStringContainsString('لا تحذف السابق', $row()['fix']);
+    }
+
+    /** بُدّل المفتاحُ في ملفّ البيئة ولم يُكتب السابق: يُقال ساعتَها، لا بعد الليل، ولا يُقال «سليم» */
+    public function test_a_key_replaced_without_listing_the_old_one_is_told_at_once(): void
+    {
+        $row = fn () => collect(SecurityPosture::checks())->firstWhere('key', 'older_key');
+        $ids = $this->world();
+        $this->said('hub:rekey --write', 0);
+        $this->assertSame('ok', $row()['tone']);
+        $old = $this->newKey(older: false);
+        $this->assertSame('bad', $row()['tone']);
+        $this->assertStringContainsString('APP_PREVIOUS_KEYS', $row()['fix']);
+
+        // والأمرُ يقول أين ما لا يُفتح، بلا قيمتِه
+        $said = $this->said('hub:rekey --write', 1);
+        $this->assertStringContainsString('vault_secrets ' . $ids['vault_secrets'], $said);
+        $this->assertStringNotContainsString(self::SECRET, $said);
+        $this->assertSame('bad', $row()['tone']);
+        $this->keys(Crypt::getKey(), [$old]);
+        $this->said('hub:rekey --write', 0);
+        $this->keys(Crypt::getKey());
+        $this->assertSame('ok', $row()['tone']);
     }
 
     public function test_a_file_sealed_under_the_old_key_opens_only_while_it_is_listed(): void
@@ -256,6 +358,16 @@ class KeyRotationTest extends SealingCase
         $this->actingAs($this->owner)->get(route('att.dl', $a->id))->assertOk();
         $this->keys(Crypt::getKey());
         $this->get(route('att.dl', $a->id))->assertStatus(423);
+    }
+
+    /** موظفةٌ عدّلت سرّاً تحت قاعدة موافقة @return array{0: VaultSecret, 1: Approval} */
+    private function asked(string $typed): array
+    {
+        $this->hubSetting('approval.rules', 'vault:e');
+        $secret = VaultSecret::create(['title' => 'خادم', 'type' => 'كلمة مرور', 'secret_cipher' => 'القديم']);
+        $this->actingAs($this->employee)->put("/m/vault/{$secret->id}", ['title' => 'خادم', 'type' => 'كلمة مرور', 'secret' => $typed])->assertRedirect();
+
+        return [$secret, Approval::where('record_id', $secret->id)->sole()];
     }
 
     private function said(string $command, int $code): string

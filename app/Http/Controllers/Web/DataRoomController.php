@@ -148,7 +148,7 @@ class DataRoomController extends Controller
         $abs = storage_path('app/' . $link->path);
         abort_unless(file_exists($abs), 404);
         \App\Support\Security\Scanning\FileScans::refuse($link->path);
-        $kept = KeptFile::at($abs);
+        $kept = KeptFile::toServe($abs);
 
         /*
          * سياسة النوع قبل سياسة التنزيل: الصور النقطية وPDF وحدها تُعاين

@@ -640,6 +640,34 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "api/mobile/v1/approvals/{id}/withdraw",
+        "name": "mobile.approvals.withdraw",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkController@approvalWithdraw",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/approvals/{id}/take-back",
+        "name": "mobile.approvals.takeback",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkController@approvalTakeBack",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "api/mobile/v1/home",
         "name": "mobile.home",
@@ -1093,6 +1121,20 @@
         "uri": "api/mobile/v1/notifications/{id}/read",
         "name": "mobile.notifications.read",
         "action": "App\\Http\\Controllers\\Api\\MobileCommController@markRead",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/notifications/{id}/acknowledge",
+        "name": "mobile.notifications.acknowledge",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommController@acknowledgeAlert",
         "middleware": [
             "api",
             "throttle:api",
@@ -2328,6 +2370,48 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/outlook",
+        "name": "mobile.ops.outlook",
+        "action": "App\\Http\\Controllers\\Api\\MobileOutlookController@outlook",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/outlook/followup",
+        "name": "mobile.ops.outlook.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileOutlookController@followUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/outlook/followup/reject",
+        "name": "mobile.ops.outlook.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileOutlookController@followUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/stock",
         "name": "mobile.ops.stock",
         "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@stock",
@@ -3055,6 +3139,20 @@
         "uri": "api/mobile/v1/{module}/{id}/versions",
         "name": "mobile.versions.index",
         "action": "App\\Http\\Controllers\\Api\\MobileRecordExtrasController@versions",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/{module}/{id}/reads",
+        "name": "mobile.reads.index",
+        "action": "App\\Http\\Controllers\\Api\\MobileRecordExtrasController@reads",
         "middleware": [
             "api",
             "throttle:api",
@@ -5882,6 +5980,28 @@
     },
     {
         "methods": "POST",
+        "uri": "approvals/{id}/withdraw",
+        "name": "approvals.withdraw",
+        "action": "App\\Http\\Controllers\\Web\\ApprovalDecisionController@withdraw",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "approvals/{id}/take-back",
+        "name": "approvals.takeback",
+        "action": "App\\Http\\Controllers\\Web\\ApprovalDecisionController@takeBack",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "acks/{module}/{id}",
         "name": "acks.store",
         "action": "App\\Http\\Controllers\\Web\\AckController@store",
@@ -7270,6 +7390,124 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "company-outlook",
+        "name": "companyoutlook.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-outlook/budget",
+        "name": "companyoutlook.budget",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@budget",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/budget",
+        "name": "companyoutlook.budget.save",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@saveBudget",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/budget/submit",
+        "name": "companyoutlook.budget.submit",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@submitBudget",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/budget/decide",
+        "name": "companyoutlook.budget.decide",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@decideBudget",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/floor",
+        "name": "companyoutlook.floor",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@floor",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/trials",
+        "name": "companyoutlook.trials.save",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@saveTrial",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "company-outlook/trials/{id}",
+        "name": "companyoutlook.trials.delete",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@deleteTrial",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/followup",
+        "name": "companyoutlook.followup",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-outlook/followup/reject",
+        "name": "companyoutlook.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "company-sales/classes",
         "name": "companysales.classes",
         "action": "App\\Http\\Controllers\\Web\\CompanySalesController@classes",
@@ -7773,6 +8011,17 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "notifications/{id}/acknowledge",
+        "name": "notifications.acknowledge",
+        "action": "App\\Http\\Controllers\\Web\\NotificationController@acknowledge",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "reports/finance",
         "name": "reports.finance",
@@ -8155,6 +8404,39 @@
         "uri": "admin/users/{user}/unlock",
         "name": "users.unlock",
         "action": "App\\Http\\Controllers\\Web\\UserController@unlock",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/grants",
+        "name": "users.grants.store",
+        "action": "App\\Http\\Controllers\\Web\\UserGrantController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/grants/lift",
+        "name": "users.grants.lift",
+        "action": "App\\Http\\Controllers\\Web\\UserGrantController@lift",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/users/{user}/grants/{grant}/take-back",
+        "name": "users.grants.takeback",
+        "action": "App\\Http\\Controllers\\Web\\UserGrantController@takeBack",
         "middleware": [
             "web",
             "auth",
@@ -8663,6 +8945,17 @@
         "uri": "admin/integrations/messaging/telegram",
         "name": "integrations.messaging.telegram",
         "action": "App\\Http\\Controllers\\Web\\MessagingController@telegram",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/integrations/messaging/quiet",
+        "name": "integrations.messaging.quiet",
+        "action": "App\\Http\\Controllers\\Web\\MessagingController@quiet",
         "middleware": [
             "web",
             "auth",
@@ -10418,6 +10711,18 @@
             "web",
             "auth",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/audit/reads",
+        "name": "audit.reads",
+        "action": "App\\Http\\Controllers\\Web\\AuditController@trackReads",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
         ]
     },
     {

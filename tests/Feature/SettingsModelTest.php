@@ -250,14 +250,14 @@ class SettingsModelTest extends TestCase
 
     public function test_the_dashboard_counts_what_it_claims(): void
     {
-        $this->seedCore();                                  // يكتب sec.hours_on المعروض + ثلاثةً داخلية
+        $this->seedCore();                                  // يكتب sec.hours_on وops.slow_ms المعروضين + ثلاثةً داخلية
         $this->hubSetting('app.currency', 'ر.س');
         $this->hubSetting('files.max_kb', '1048576');       // مبذورٌ بافتراضيّه ⇒ لا يُعدّ تغييراً
 
         $d = Settings::dashboard();
 
         $this->assertSame(count(SettingController::exposedKeys()), $d['total']);
-        $this->assertSame(2, $d['changed'], 'المُغيَّر = صفٌّ لمفتاحٍ معروض، بعد استثناء ما يبذره المنصِّب بافتراضيّه');
+        $this->assertSame(3, $d['changed'], 'المُغيَّر = صفٌّ لمفتاحٍ معروض، بعد استثناء ما يبذره المنصِّب بافتراضيّه');
         $this->assertSame(0, $d['secrets'], 'لا سرَّ مضبوطاً بعد');
         $this->assertSame(0, $d['flags'], 'لا رايةَ تشغيلٍ نشطة');
         $this->assertGreaterThan(0, $d['risky']);

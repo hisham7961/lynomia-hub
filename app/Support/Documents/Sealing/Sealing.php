@@ -17,8 +17,20 @@ final class Sealing
      */
     public const FOLDERS = ['hub/', 'dataroom/'];
 
-    /** قطعُ الرفع تُلصق قطعةً بقطعة، وحزمُ التنزيل تُمحى بعد إرسالها */
-    private const NOT_YET = ['hub/chunks/', 'hub/tmp/'];
+    /** نسخٌ مفكوكةٌ وحزمُ تنزيل، تُمحى بعد استعمالها. وما تركه طلبٌ قُتل يمحوه {@see KeptFile::sweep} */
+    public const TEMPORARY = 'hub/tmp/';
+
+    /** قطعُ الرفع تُلصق قطعةً بقطعة */
+    private const NOT_YET = ['hub/chunks/', self::TEMPORARY];
+
+    /** ملفّاتُ التقارير تُكتب صفحةً صفحة، فلا يختمها القرصُ وهي تُكتب: تُختم حين تكتمل */
+    public const REPORTS = 'report-exports/';
+
+    /** مستنداتٌ رُفعت قبل القرص الخاصّ، وما زال `FileController` يقدّمها. ينقلها `hub:privatize-files` ثم تُختم */
+    public const PUBLIC_FOLDER = 'public/hub/';
+
+    /** يقدّمه خادمُ الويب لصفحة الدخول */
+    private const LOGO = 'public/hub/branding/';
 
     public const AUDIT_SEALED = 'ختم المستندات المحفوظة';
 
@@ -32,18 +44,31 @@ final class Sealing
         return (string) setting('files.sealed', '0') === '1';
     }
 
-    /** @param string $path من جذر القرص الخاص */
+    /** أيختمه القرصُ وهو يُكتب؟ @param string $path من جذر القرص الخاص */
     public static function covers(string $path): bool
     {
         return Str::startsWith($path, self::FOLDERS) && ! Str::startsWith($path, self::NOT_YET);
     }
 
-    public static function remember(int $plain, int $broken): void
+    /** أقد يكون مختوماً؟ وما عداه يُقرأ كما هو: قطعةُ رفعٍ أو ملفُّ استيرادٍ أوّلُه كأوّل المختوم لا يُفكّ لمن رفعه */
+    public static function mayHold(string $path): bool
     {
-        Cache::put(self::LAST, ['plain' => $plain, 'broken' => $broken], now()->addHours(26));
+        return self::covers($path) || Str::startsWith($path, self::REPORTS);
     }
 
-    /** @return array{plain: int, broken: int}|null لم يُعدّ في يومه */
+    /** مستندٌ في المجلّد العامّ، لا شعار */
+    public static function inPublicFolder(string $path): bool
+    {
+        return Str::startsWith($path, self::PUBLIC_FOLDER) && ! Str::startsWith($path, self::LOGO);
+    }
+
+    /** @param array{plain: int, broken: int, unread: int, public: int} $n */
+    public static function remember(array $n): void
+    {
+        Cache::put(self::LAST, $n, now()->addHours(26));
+    }
+
+    /** @return array{plain: int, broken: int, unread: int, public: int}|null لم يُعدّ في يومه */
     public static function last(): ?array
     {
         return Cache::get(self::LAST);

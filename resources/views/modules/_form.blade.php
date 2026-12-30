@@ -40,9 +40,9 @@
         <fieldset class="ff-s {{ 'ff-' . $gk }}" id="ff-{{ $gk }}">@if (count($ffG) > 1)<legend>{{ $ffT[$gk] }}</legend>@endif
         <div class="fg">
             @foreach ($gf as $f)
-                @php $fm = hub_field_mode(auth()->user(), $module, $f['key']); @endphp
+                @php $fm = hub_field_mode(auth()->user(), $module, $f['key']); $ffFixed = $fm === '' && \App\Support\Platform\Approvals\ApprovalChain::fixed($module, $f, $row); @endphp
                 @continue($fm === 'hide')
-                @if ($fm === 'ro')
+                @if ($fm === 'ro' || $ffFixed)
                     {{-- أسماء المراجع تُبنى من خيارات النموذج نفسها، وإلا عُرض معرّف خام بدل الاسم --}}
                     <div class="fld"><span class="lbl">{{ $f['label'] }} <span class="sub">· قراءة فقط</span></span>
                         <div class="ro" aria-readonly="true">
@@ -53,6 +53,7 @@
                                 <span class="sub">—</span>
                             @endif
                         </div>
+                        @if ($ffFixed)<span class="sub fhint">يغيّره صاحبُ الطلب أو مالكُ النظام</span>@endif
                     </div>
                 @else
                     @include('partials._field', ['f' => $f, 'row' => $row, 'refOptions' => $refOptions])

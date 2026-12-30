@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٠١ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٠٨ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -81,6 +81,8 @@ POST auth/refresh { refresh_token }
 | approvals | `GET approvals/{id}` | `mobile.approvals.show` | مُصادَقة |
 | approvals | `POST approvals/{id}/approve` | `mobile.approvals.approve` | مُصادَقة |
 | approvals | `POST approvals/{id}/reject` | `mobile.approvals.reject` | مُصادَقة |
+| approvals | `POST approvals/{id}/take-back` | `mobile.approvals.takeback` | مُصادَقة |
+| approvals | `POST approvals/{id}/withdraw` | `mobile.approvals.withdraw` | مُصادَقة |
 | ask | `POST ask` | `mobile.ask.run` | مُصادَقة |
 | ask | `POST ask/stream` | `mobile.ask.stream` | مُصادَقة |
 | ask | `DELETE ask/threads` | `mobile.ask.threads.destroy_all` | مُصادَقة |
@@ -139,6 +141,7 @@ POST auth/refresh { refresh_token }
 | crud | `GET {module}/{id}` | `mobile.resource.show` | مُصادَقة |
 | crud | `PATCH {module}/{id}` | `mobile.resource.patch` | مُصادَقة |
 | crud | `PUT {module}/{id}` | `mobile.resource.update` | مُصادَقة |
+| crud | `GET {module}/{id}/reads` | `mobile.reads.index` | مُصادَقة |
 | crud | `GET {module}/{id}/versions` | `mobile.versions.index` | مُصادَقة |
 | custody | `GET custody/{id}/abilities` | `mobile.custody.abilities` | مُصادَقة |
 | custody | `POST custody/{id}/handover` | `mobile.custody.handover` | مُصادَقة |
@@ -183,6 +186,7 @@ POST auth/refresh { refresh_token }
 | notifications | `GET notifications` | `mobile.notifications.index` | مُصادَقة |
 | notifications | `POST notifications/read-all` | `mobile.notifications.read_all` | مُصادَقة |
 | notifications | `GET notifications/unread-count` | `mobile.notifications.unread` | مُصادَقة |
+| notifications | `POST notifications/{id}/acknowledge` | `mobile.notifications.acknowledge` | مُصادَقة |
 | notifications | `POST notifications/{id}/read` | `mobile.notifications.read` | مُصادَقة |
 | notifications | `GET notifications/{id}/target` | `mobile.notifications.target` | مُصادَقة |
 | operations | `GET ops/activity` | `mobile.ops.activity` | مُصادَقة |
@@ -207,6 +211,9 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/integrations` | `mobile.ops.integrations` | مُصادَقة |
 | operations | `GET ops/kpis` | `mobile.ops.kpis` | مُصادَقة |
 | operations | `GET ops/options/{ref}` | `mobile.ops.options` | مُصادَقة |
+| operations | `GET ops/outlook` | `mobile.ops.outlook` | مُصادَقة |
+| operations | `POST ops/outlook/followup` | `mobile.ops.outlook.followup` | مُصادَقة |
+| operations | `POST ops/outlook/followup/reject` | `mobile.ops.outlook.followup_reject` | مُصادَقة |
 | operations | `GET ops/overview` | `mobile.ops.overview` | مُصادَقة |
 | operations | `GET ops/plans` | `mobile.ops.plans.index` | مُصادَقة |
 | operations | `GET ops/plans/{id}` | `mobile.ops.plans.show` | مُصادَقة |

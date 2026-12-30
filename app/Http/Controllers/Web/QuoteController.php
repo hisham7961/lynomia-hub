@@ -13,6 +13,7 @@ use App\Models\Quote;
 use App\Models\QuoteMilestone;
 use App\Models\User;
 use App\Support\Finance\QuoteActions;
+use App\Support\Platform\Modules\VersionRestore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,6 +30,7 @@ class QuoteController extends Controller
         abort_unless(hub_can(auth()->user(), 'quotes', 'v'), 403);
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
         $client = $q->client_id ? Client::find($q->client_id) : null;
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'print');
 
         // إثراء البنود بحساب الكراتين (تعبئة المنتجات) بعزل شركة المستند
         $items = \App\Support\Assets\Items::cartons(
@@ -61,6 +63,7 @@ class QuoteController extends Controller
         // العرضِ أعلاه كما هي — لا يُشترط `export` على طباعةِ عرضٍ لعميل.
         $belt = hub_doc_belt('quotes');
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'print');
 
         $html = \App\Support\Documents\Proposal::html($q);
         $bin = \App\Support\Documents\DocRenderer::pdf($html, 'عرض ' . $q->doc_no);
@@ -262,11 +265,11 @@ class QuoteController extends Controller
             }
             $ms->save();
             hub_audit('سكّ فاتورة معلم', 'quotes', $q->id, $q->doc_no . ' — ' . $ms->title . ' → ' . $inv->doc_no
-                . ($clamped ? ' (قُصّت إلى المتبقّي ' . number_format($total, 3) . ')' : ''));
+                . ($clamped ? ' (قُصّت إلى المتبقّي ' . \App\Support\Finance\Currency::format($total, $q->currency) . ')' : ''));
 
             return redirect()->route('m.show', ['fin', $inv->id])
                 ->with('ok', $clamped
-                    ? '🧾 سُكّت فاتورةُ الدفعة «' . $ms->title . '» بقيمة المتبقّي من إجماليّ العرض (' . number_format($total, 3) . ') لا بقيمتها المجدولة — استحقاقها بعد ١٤ يوماً'
+                    ? '🧾 سُكّت فاتورةُ الدفعة «' . $ms->title . '» بقيمة المتبقّي من إجماليّ العرض (' . \App\Support\Finance\Currency::format($total, $q->currency) . ') لا بقيمتها المجدولة — استحقاقها بعد ١٤ يوماً'
                     : '🧾 سُكّت فاتورةُ الدفعة «' . $ms->title . '» — استحقاقها بعد ١٤ يوماً');
         });
     }
@@ -597,6 +600,7 @@ class QuoteController extends Controller
         abort_unless(hub_can(auth()->user(), 'quotes', 'v'), 403);
         $q = hub_scope(Quote::query(), 'quotes')->findOrFail($id);
         $versions = $q->versions()->get(['version', 'snapshot', 'created_at']);
+        \App\Support\Access\RecordReads::saw('quotes', (string) $q->id, 'page');
 
         // النسخةُ المرجعُ: من ?v= أو الأسبق مباشرةً قبل الحاليّة
         $cur = (array) $q->getAttributes();
@@ -621,7 +625,7 @@ class QuoteController extends Controller
             if ($hideCost && in_array($col, ['cost', 'mrr', 'arr'], true)) continue;
             $old = (string) ($baseSnap[$col] ?? '');
             $new = (string) ($cur[$col] ?? '');
-            if ($old !== $new) $changes[] = ['label' => $label, 'old' => $old, 'new' => $new];
+            if (! VersionRestore::alike($old, $new)) $changes[] = ['label' => $label, 'old' => $old, 'new' => $new];
         }
 
         return view('quotes.diff', [

@@ -7,6 +7,6 @@
     @if ($h === null || $h['value'] === null)<p class="sub">غيرُ متاح: {{ $data['reason'] }}</p>
     @else<p class="sl-fig"><bdi dir="ltr">{{ $n($h['value']) }}{{ $h['type'] === 'percent' ? '%' : '' }}</bdi>@if ($h['type'] === 'money') <small>{{ $data['currency'] }}</small>@endif</p>
     @if ($h['label'] !== $data['title'])<small>{{ $h['label'] }}</small>@endif
-    @if ($h['previous'] !== null)<small><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$h['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $n($h['delta'], true) }}</bdi>، وكان <bdi dir="ltr">{{ $n($h['previous']) }}</bdi></small><small class="rc-ag">@include('reportcenter._against', ['against' => $data['against']])</small>@elseif ($data['comparison_reason'])<small>بلا مقارنة: {{ $data['comparison_reason'] }}</small>@endif
+    @if ($h['previous'] !== null)<small>@include('partials.change', ['dir' => $h['direction'], 'delta' => $n($h['delta'], true)])، وكان <bdi dir="ltr">{{ $n($h['previous']) }}</bdi></small><small class="rc-ag">@include('reportcenter._against', ['against' => $data['against']])</small>@elseif ($data['comparison_reason'])<small>بلا مقارنة: {{ $data['comparison_reason'] }}</small>@endif
     @unless ($data['complete'])<small class="bad">المصدرُ لم يكتمل لهذه الفترة</small>@endunless @endif</a>
 @endif

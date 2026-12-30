@@ -32,7 +32,7 @@
     @if ($wrOpen->changed)<p>ما تغيّر: {{ $wrOpen->changed }}</p>@endif
     @if ($wrOpen->returned_why && $wrOpen->state === 'draft')<p class="wq-say wn">أُعيدت: {{ $wrOpen->returned_why }}</p>@endif
     <div class="cb-body">{{ $wrOpen->body }}</div>
-    @if ($wrPlan)<p class="wq-nil">تغطّي {{ $wrF['covers'] ?? '—' }}، والتعافي خلال {{ isset($wrF['rto_hours']) ? Counted::of((int) $wrF['rto_hours'], 'hour') : '—' }}، وتُتمرَّن كلَّ {{ isset($wrF['every_days']) ? Counted::of((int) $wrF['every_days'], 'day') : '—' }}، وتعتمد على {{ count((array) ($wrF['deps'] ?? [])) }} من الاعتماديّات.</p>@endif
+    @if ($wrPlan)<p class="wq-nil">تغطّي {{ $wrF['covers'] ?? '—' }}، والتعافي خلال {{ isset($wrF['rto_hours']) ? Counted::after((int) $wrF['rto_hours'], 'hour') : '—' }}، وتُتمرَّن كلَّ {{ isset($wrF['every_days']) ? Counted::of((int) $wrF['every_days'], 'day') : '—' }}، وتعتمد على {{ count((array) ($wrF['deps'] ?? [])) }} من الاعتماديّات.</p>@endif
     @if ($wrOk)<div class="wq-do"><form method="POST" action="{{ $wrTo }}">@csrf<input type="hidden" name="do" value="approve"><input type="hidden" name="seen" value="{{ $wrOpen->seen() }}"><button class="btn p" data-confirm="{{ $wrOwn ? 'أنت كاتبُ هذه النسخة. اعتمادُها استثناءٌ للمالك يُسجَّل. تعتمدها؟' : 'اعتماد النسخة ' . $wrOpen->number . '؟ تصير نافذةً ولا تُعدَّل بعدها.' }}">اعتمد النسخة</button></form>
         <details class="wq-more"><summary>أعدها إلى كاتبها</summary><form method="POST" action="{{ $wrTo }}" class="wq-invite">@csrf<input type="hidden" name="do" value="return"><label>السبب<input class="inp" name="why" maxlength="500" required></label><button class="btn">أعدها</button></form></details></div>
     @elseif ($wrOpen->state === 'waiting')<p class="wq-nil">{{ $wrOwn ? 'كتبتَها أنت، فيعتمدها شخصٌ آخر.' : 'يعتمدها من يملك صلاحيةَ الاعتماد غيرُ كاتبها.' }}</p>
@@ -52,7 +52,7 @@
 <h4 class="cb-h">التمارين</h4>
 @forelse ($wrEx as $x)@php $x = PlanBook::shape($x, isset($wrLive->facts['rto_hours']) ? (int) $wrLive->facts['rto_hours'] : null, $wrSee); $t = $wrTasks ? PlanBook::task($x['id']) : null; $t = $t && hub_scope(\App\Models\Task::query(), 'tasks')->whereKey($t->id)->exists() ? $t : null; @endphp
 <div class="cb-ex"><b><span class="mono">{{ $x['day'] }}</span> {{ $x['kind_label'] }}</b> <span class="bdg {{ ['passed' => 'ok', 'partly' => 'wn', 'failed' => 'bad'][$x['outcome']] }}">{{ $x['outcome_label'] }}</span>
-    <small class="sub">على النسخة {{ $x['version'] }}@if ($x['took_minutes'] !== null)، عاد العملُ خلال {{ Counted::of($x['took_minutes'], 'minute') }}@if ($x['in_time'] !== null)، {{ $x['in_time'] ? 'ضمن المستهدف' : 'أبطأ من المستهدف' }}@endif @endif</small>
+    <small class="sub">على النسخة {{ $x['version'] }}@if ($x['took_minutes'] !== null)، عاد العملُ خلال {{ Counted::after($x['took_minutes'], 'minute') }}@if ($x['in_time'] !== null)، {{ $x['in_time'] ? 'ضمن المستهدف' : 'أبطأ من المستهدف' }}@endif @endif</small>
     @if ($x['found'])<p>{{ $x['found'] }}</p>@endif @if ($t)<a href="{{ route('m.show', ['tasks', $t->id]) }}">مهمّتُه: {{ $t->status }}</a>@endif</div>
 @empty<p class="wq-nil">لم تُتمرَّن بعد.</p>@endforelse
 @if (! $row->trashed() && PlanBook::mayRecord($wrU, $row))

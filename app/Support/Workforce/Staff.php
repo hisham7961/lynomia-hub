@@ -79,12 +79,12 @@ class Staff
      * والحكمُ هنا على **علمٍ صريح** (`users.must_change_password`) لا على تخمينِ
      * «`password_changed_at` فارغة»: تلك فارغةٌ كذلك لعضوِ بوّابةِ عميلٍ لم
      * يُفعَّل ولصفوفٍ تاريخيّةٍ سبقت العمود — فلو بُني عليها الحبسُ لحُبس من
-     * لم يُخطئ وانكسر دخولٌ قائم. والعلمُ يُطفأ من تلقائه بختمِ التجديد: من
-     * بدّل كلمتَه من ملفّه (أو أعادها له إداريّ) مرّ.
+     * لم يُخطئ وانكسر دخولٌ قائم. ويُطفأ العلمُ حين يبدّلها صاحبُها. وكلمةٌ وضعها له
+     * إداريٌّ وطلب تبديلَها (`password_set_by`) تُلزمه ولو كان له ختمُ تجديدٍ سابق.
      */
     public static function mustChangePassword($u): bool
     {
-        return (bool) $u && (bool) ($u->must_change_password ?? false) && $u->password_changed_at === null;
+        return (bool) $u && (bool) ($u->must_change_password ?? false) && ($u->password_changed_at === null || ($u->password_set_by ?? null) !== null);
     }
 
     /** هل يجوز لهذا الفاعل المساسُ بحساب هذا المستخدم؟ */
@@ -244,13 +244,18 @@ class Staff
             return ['temp' => null, 'outcome' => 'email_held_by_deleted', 'user' => null];
         }
 
+        // **والحسابُ الجديد يرث حصرَ فاتحه** كما في شاشة المستخدمين: بلا قائمةٍ يرى كلَّ الشركات
+        $within = \App\Support\Access\CompanyGrants::lasting($actor);
+        abort_if($within === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
+
         $temp = Str::password(14);
         // **معاملةٌ ذرّية**: إنشاءُ الحساب وربطُه بالملف معاً — فلا يبقى حسابُ
         // دخولٍ حيٌّ يتيمٌ بلا ملفٍ لو فشل الربطُ بعد إنشاء الصفّ (اعتمادُ حيٌّ معلَّق).
-        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($emp, $email, $role, $temp) {
+        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($emp, $email, $role, $temp, $within) {
             $u = User::create([
                 'name' => $emp->name, 'email' => $email, 'phone' => $emp->phone,
                 'job_title' => $emp->title, 'role_id' => $role->id, 'status' => User::STATUS_ACTIVE,
+                'companies' => $within,
                 'password' => $temp,
                 // بلا ختمِ تجديد: الحساب يبدأ بكلمةٍ مؤقتة يجب تبديلها عند أول دخول
                 'password_changed_at' => null,

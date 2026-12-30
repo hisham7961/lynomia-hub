@@ -175,7 +175,7 @@ class AttachmentService
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
         if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
-        $abs = KeptFile::at($abs);   // قبل العدّ والقيد: ما لا يُفتح لم يُنزَّل
+        $abs = KeptFile::toServe($abs, $a->checksum);   // قبل العدّ والقيد: ما لا يُفتح، أو ليس هو، لم يُنزَّل
 
         $a->increment('downloads');
         DB::table('download_log')->insert([
@@ -186,6 +186,7 @@ class AttachmentService
 
         // تنزيلُ مرفقٍ على سجلٍّ مصنَّفٍ «سري» حدثُ وصولٍ حسّاسٍ يدخل سلسلةَ التدقيق
         self::auditClassifiedAccess($a);
+        \App\Support\Access\RecordReads::saw((string) $a->module, (string) $a->record_id, 'file');
 
         return response()->download($abs, $a->original_name ?: basename($a->path));
     }
@@ -224,7 +225,7 @@ class AttachmentService
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
         if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
-        $abs = KeptFile::at($abs);
+        $abs = KeptFile::toServe($abs, $a->checksum);
 
         DB::table('download_log')->insert([
             'attachment_id' => $a->id, 'user_id' => auth()->id(),
@@ -232,6 +233,7 @@ class AttachmentService
             'created_at' => now(),
         ]);
         self::auditClassifiedAccess($a);   // المعاينةُ/البثُّ وصولٌ كالتنزيل (v2.399)
+        \App\Support\Access\RecordReads::saw((string) $a->module, (string) $a->record_id, 'file');
 
         return response()->file($abs, [
             'Content-Type'            => $a->mime,

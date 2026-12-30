@@ -70,6 +70,24 @@
             @foreach (\App\Models\HubNotification::MUTEABLE as $mk => $ml)<label><input type="checkbox" name="mute[]" value="{{ $mk }}" aria-label="كتم {{ $ml }}" @checked(in_array($mk, $muted, true))><span>{{ $ml }}</span></label>@endforeach
         </div></section>
 
+    @php $chan = \App\Support\Collaboration\NotificationChannels::sheet(auth()->user()); $shut = collect($chan['channels'])->whereNotNull('closed'); @endphp
+    <section id="channels"><h3>أين يصلك كلُّ نوع <small>الجرسُ داخل النظام يصله كلُّ ما لم تكتمه. والأعطالُ والتنبيهاتُ الحرجة والأمنُ وموافقةٌ تنتهي اليوم تصل جوالك أيّاً كان اختيارُك هنا</small></h3>
+        <table class="pf-ct">
+            <thead><tr><th scope="col">النوع</th>@foreach ($chan['channels'] as $c)<th scope="col">{{ $c['label'] }}</th>@endforeach</tr></thead>
+            <tbody>
+                @foreach ($chan['types'] as $t)
+                    <tr><th scope="row">{{ $t['label'] }}<input type="hidden" name="channels[{{ $t['key'] }}][]" value=""></th>
+                        @foreach ($chan['channels'] as $c)
+                            <td><label><input type="checkbox" name="channels[{{ $t['key'] }}][]" value="{{ $c['key'] }}" aria-label="{{ $t['label'] }}: {{ $c['label'] }}"
+                                @checked(in_array($c['key'], $t['on'], true)) @disabled(in_array($c['key'], $t['locked'], true) || ($c['closed'] && $c['key'] !== 'push'))></label></td>
+                        @endforeach</tr>
+                @endforeach
+            </tbody>
+        </table>
+        @foreach ($shut as $c)<p class="pf-cn"><b>{{ $c['label'] }}:</b> {{ $c['closed'] }}</p>@endforeach
+        @if ($chan['quiet']['on'])<p class="pf-cn">ساعاتُ الهدوء من {{ sprintf('%02d:00', $chan['quiet']['from']) }} إلى {{ sprintf('%02d:00', $chan['quiet']['to']) }}: ما ليس حرجاً ينتظر نهايتَها.</p>@endif
+    </section>
+
     <section class="pf-gr"><h3>مجموعات الوحدات <small>رتّبها بالأرقام (الأصغر أولاً)، وأخفِ ما لا يلزمك، وسمِّ الوحدات بلغتك: «العملاء» تصير «الزبائن»</small></h3>
         @foreach ($groups as $gi => $g)
             <details {{ $gi === 0 ? 'open' : '' }}>

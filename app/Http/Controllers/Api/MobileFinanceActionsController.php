@@ -80,6 +80,7 @@ class MobileFinanceActionsController extends MobileWorkflowController
         if ($deny = $this->denyClient()) return $deny;
         $u = $r->user();
         $doc = FinPayment::authorize($u, $id);
+        \App\Support\Access\RecordReads::saw('fin', (string) $doc->id, 'mobile', ['total', 'paid', 'currency', 'bankId']);
 
         $total = (float) ($doc->total ?? 0);
         $paid = (float) ($doc->paid ?? 0);

@@ -159,6 +159,7 @@
             @include('partials.assist_card', ['aModule' => $module, 'aRecordId' => $row->id])
         @endif
         @if ($versions->count() > 1)
+            @php $verShut = \App\Support\Platform\Modules\VersionRestore::refusal($row) !== null; @endphp
             <div class="card">
                 <h3 class="cardtitle">🕐 سجل الإصدارات</h3>
                 @foreach ($versions as $v)
@@ -167,7 +168,7 @@
                         <span class="mono sub">{{ optional($v->created_at)->format('Y-m-d H:i') }}</span>
                         <span class="sub">{{ $verUsers[$v->changed_by] ?? '—' }}</span>
                         <span class="spacer"></span>
-                        @if (! $loop->first && hub_can(auth()->user(), $module, 'e') && ! $row->trashed())
+                        @if (! $loop->first && ! $verShut && hub_can(auth()->user(), $module, 'e') && ! $row->trashed())
                             <form method="POST" action="{{ route('m.version.restore', [$module, $row->id, $v->version]) }}" class="inline" data-confirm="استعادة النسخة {{ $v->version }}؟ الحالية تُحفظ قبلها.">
                                 @csrf<button class="btn ghost xs">استعادة</button>
                             </form>
@@ -176,6 +177,7 @@
                 @endforeach
             </div>
         @endif
+        @include('partials._record_reads', ['reads' => \App\Support\Access\RecordReads::of(auth()->user(), $module, (string) $row->id)])
         {{-- بطاقة الأثر: من أين جاء السجل ومتى — كانت غارقة وسط الحقول --}}
         <div class="card meta">
             <div class="mrow"><span>أُنشئ</span><b class="mono">{{ optional($row->created_at)->format('Y-m-d H:i') }}</b></div>

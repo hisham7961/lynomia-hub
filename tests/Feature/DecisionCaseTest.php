@@ -32,7 +32,7 @@ class DecisionCaseTest extends TestCase
         $this->travelTo('2026-05-10 09:00:00');
         $this->seedCore();
         $this->d = Decision::create(['title' => 'افتتاح فرع', 'reason' => 'الطلب يزيد', 'exec_id' => $this->employee->id, 'owner_id' => $this->owner->id]);
-        $this->actingAs($this->owner);
+        $this->actingAs($this->owner)->identityConfirmed();
     }
 
     private function do(array $in, ?Decision $d = null)

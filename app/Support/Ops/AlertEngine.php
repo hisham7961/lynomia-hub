@@ -7,11 +7,15 @@ use App\Models\HubNotification;
 use App\Models\IpRule;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Support\Collaboration\NotificationChannels;
+use App\Support\Collaboration\NotificationUrgency;
+use App\Support\Collaboration\QuietHours;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use App\Support\Platform\Api;
+use App\Support\Platform\Counted;
 use App\Support\Platform\FlowRunner;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\Severity;
@@ -128,39 +132,11 @@ class AlertEngine
             $md = hub_mod($rule->mod);
             if (! $md) continue;
 
-            // الحقل: مفتاح من تعريف الوحدة أو اسم عمود مباشر
-            $fdef = collect($md['fields'])->firstWhere('key', $rule->field);
-            $col = $fdef['col']
-                ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], (string) $rule->field) ? $rule->field : null);
-            if (! $col) { $this->line("تخطٍ: {$rule->name} — حقل غير معروف"); continue; }
-            // نوعُ الحقل يحسم دلالة «فارغ»: على العدديّ والتاريخيّ = NULL وحده،
-            // فمقارنةُ '' على عمودٍ رقميّ تُطابق الصفرَ على MySQL (يحوّل '' إلى 0)
-            // ولا شيء على SQLite — انقسامٌ صامت. نظيرُ ModuleController:147.
-            $ftype = $fdef['type'] ?? null;
-
-            $q = DB::table($md['table'])->whereNull('deleted_at');
-            $v = (string) $rule->val;
-            // مقارنة عمود بعمود: القيمة اسم حقلٍ من الوحدة نفسها (قائمة بيضاء من سجلها)
-            // — بها يحيا «حد إعادة الطلب» لكل صنف و«حد التنبيه» لكل صندوق
-            $vcol = fn () => collect($md['fields'])->firstWhere('key', $v)['col']
-                ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], $v) ? $v : null);
-            match ($rule->op) {
-                'أكبر من'               => $q->where($col, '>', (float) $v),
-                'أصغر من'               => $q->where($col, '<', (float) $v),
-                'أكبر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '>', $c2) : $q->whereRaw('1=0'),
-                'أصغر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '<', $c2) : $q->whereRaw('1=0'),
-                'يساوي'                 => $q->where($col, $v),
-                'يحتوي'                 => $q->where($col, 'LIKE', "%{$v}%"),
-                'فارغ'                  => in_array($ftype, ['num', 'big', 'date', 'dt'], true)
-                                            ? $q->whereNull($col)
-                                            : $q->where(fn ($w) => $w->whereNull($col)->orWhere($col, '')),
-                'أيام متبقية أقل من'    => $q->whereNotNull($col)->whereDate($col, '<=', today()->addDays((int) $v)),
-                'أيام مضت أكثر من'      => $q->whereNotNull($col)->whereDate($col, '<=', today()->subDays((int) $v)),
-                default                 => $q->whereRaw('1=0'),
-            };
+            if (($q = $this->matching($rule, $md)) === null) continue;
 
             $disp = hub_display_col($rule->mod);
             $every = max(1, (int) ($rule->every ?: 7));
+            $touched = \App\Support\Platform\SchemaCache::hasColumn($md['table'], 'updated_at') ? ['updated_at as _t'] : [];
 
             // **مانعُ التكرار داخل SQL قبل الحدّ** (v2.316): كان `limit(50)` بلا
             // ترتيب، ثمّ يُطبَّق مانعُ التكرار والتنطيق في PHP **بعد** القصّ. فمتى
@@ -201,7 +177,7 @@ class AlertEngine
             $cursor = '';
             for ($page = 0; $page < 10 && $rows->count() < 50; $page++) {
                 $batch = (clone $q)->where('id', '>', $cursor)
-                    ->orderBy('id')->limit(50)->get(['id', $disp . ' as _n']);
+                    ->orderBy('id')->limit(50)->get(['id', $disp . ' as _n', ...$touched]);
                 if ($batch->isEmpty()) break;
                 $cursor = (string) $batch->last()->id;
 
@@ -245,40 +221,41 @@ class AlertEngine
                     ->exists();
                 if ($dup) continue;
 
-                // منذ متى ونحن نطلق على هذه المشكلة بعينها؟ أقدمُ إشعارٍ لنفس
-                // القاعدة والسجل هو ختمُ أوّل رصدٍ لها؛ تجاوزُه عتبةَ التصعيد يعني
-                // أنها لم تُحلّ رغم الإبلاغ — فيرتفع الإلحاح ويُدفَع عبر القنوات.
-                // بدايةُ السلسلة المتّصلة: نمشي الإشعارات من الأحدث، وأيُّ فجوةٍ أكبرَ
-                // من دورةٍ (every) تعني أنها حُلّت ثم عادت — فتبدأ سلسلةٌ جديدة. (كان
-                // min المطلق يجعل نوبةً قديمةً حُلّت تُصعّد النوبةَ الجديدةَ فور عودتها.)
-                $stamps = HubNotification::where('kind', 'rule:' . $rule->id)
-                    ->where('record_id', $row->id)->orderByDesc('created_at')
-                    ->pluck('created_at')->map(fn ($s) => Carbon::parse($s)->startOfDay())->values();
-                $chainStart = $stamps->first();
-                for ($i = 1; $i < $stamps->count(); $i++) {
-                    if ($chainStart->diffInDays($stamps[$i], true) > $every + 1) break;   // فجوةٌ ← انقطاع
-                    $chainStart = $stamps[$i];
-                }
-                $escalated = $chainStart && $chainStart->lte(today()->subDays($escalateAge));
+                // منذ متى ونحن نطلق على هذه المشكلة بعينها؟ تجاوزُ العتبة يعني أنها لم تُحلّ رغم
+                // الإبلاغ، فيرتفع الإلحاح ويُدفَع عبر القنوات **مرّةً في النوبة**، ثم تذكيرٌ بدوريّته.
+                [$since, $before] = $this->episode($rule, (string) $row->id, $every, $row->_t ?? null);
+                $late = $since !== null && $since->lte(today()->subDays($escalateAge));
+                $escalated = $late && ! $before;
                 // مطلقٌ لا موقّع — Carbon 3 يجعل diffInDays موقّعاً افتراضياً (أيامٌ سالبة)
-                $days      = $escalated ? (int) $chainStart->diffInDays(today(), true) : 0;
+                $days = $since === null ? 0 : (int) $since->diffInDays(today(), true);
 
                 $base = trim(($rule->msg ?: $rule->name) . ' — ' . Str::limit((string) $row->_n, 60));
-                $text = $escalated ? "🔺 مُتصاعد (لم يُعالَج منذ {$days} يوماً): {$base}" : $base;
+                $text = match (true) {
+                    $escalated => "🔺 مُتصاعد (لم يُعالَج منذ {$days} يوماً): {$base}",
+                    $before => 'ما زال قائماً منذ ' . Counted::of(max(1, $days), 'day') . "، وصُعّد من قبل: {$base}",
+                    default => $base,
+                };
+                // والتصعيدُ يبلغ من فوق المستلمين إن شُغّل ذلك (`AlertEscalation`) — ممّن يرى السجلَّ والحقل
+                $up = ! $escalated || AlertEscalation::hours() === 0 ? [] : array_filter(
+                    AlertEscalation::above($canSee->pluck('id')->map('strval')->all(), fn (User $u) => $this->reads($u, $rule, $md, (string) $row->id)),
+                    fn (User $u) => ! $canSee->contains('id', $u->id));
                 $hits++;
                 if ($escalated) $esc++;
 
-                foreach ($canSee as $ru) {
+                $bell = [];
+                foreach ([...$canSee, ...$up] as $ru) {
                     if ($this->dry) continue;
-                    HubNotification::create([
+                    $bell[$ru->id] = HubNotification::create([
                         'user_id'   => $ru->id,
                         'kind'      => 'rule:' . $rule->id,
                         'text'      => Str::limit($text, 590),
                         'module'    => $rule->mod,
                         'record_id' => $row->id,
                         'read'      => false,
+                        'severity'  => $rule->severity ?? null,
+                        'escalated' => $escalated || $before,
                         'created_at'=> now(),
-                    ]);
+                    ])->id;
                 }
 
                 // القناة المعتادة، ويفرضها التصعيد جميعاً — المشكلة المزمنة لا
@@ -286,9 +263,15 @@ class AlertEngine
                 $chan = (string) $rule->chan;
                 foreach (['تلجرام' => 'tg', 'بريد' => 'mail'] as $word => $ch) {
                     if ($escalated || str_contains($chan, $word) || str_contains($chan, 'الكل')) {
+                        // أوّلُ من يراه ولم يُطفئ هذه القناةَ عن القواعد في تفضيلاته، والحرجُ لا يُطفأ
+                        $urgent = NotificationUrgency::is('rule', $rule->severity ?? null);
+                        $ru = $canSee->first(fn ($x) => $urgent || NotificationChannels::wants($x, 'rule', $ch));
+                        if ($ru === null) continue;
                         $outbox++;
                         if (! $this->dry) OutboxMessage::create([
-                            'user_id'    => $canSee->first()?->id,
+                            'user_id'    => $ru->id,
+                            'notification_id' => $bell[$ru->id] ?? null,
+                            'urgent'     => $urgent,
                             'kind'       => 'rule:' . $rule->id,
                             'channel'    => $ch,
                             'target'     => null,               // يملؤها عامل التسليم (n8n)
@@ -302,6 +285,91 @@ class AlertEngine
         }
 
         return ['hits' => $hits, 'rules' => $rulesRun, 'outbox' => $outbox, 'esc' => $esc];
+    }
+
+    /**
+     * النوبةُ القائمة لقاعدةٍ على سجلّ: متى بدأت (null = الآن)، وهل صُعّدت من قبل. تُمشى الإشعاراتُ من الأحدث، وفجوةٌ
+     * أطولُ من دورةٍ عُدّل السجلُّ بعدها تعني أنها حُلّت ثم عادت. والسجلُّ الذي لم يُمسّ لم يزل شرطُه، وإن فات
+     * التذكيرُ لزحامٍ أو لتوقّف المجدول. وكلُّ تذكيرٍ يحمل خبرَ التصعيد قبله، فلا يُنسى بتقليم القديم.
+     *
+     * @return array{0: ?Carbon, 1: bool}
+     */
+    protected function episode(AlertRule $rule, string $recordId, int $every, ?string $touched): array
+    {
+        $marks = hub_has_col('notifications_hub', 'escalated');
+        $since = null;
+        $later = today();
+        $escalated = false;
+        foreach (HubNotification::where('kind', 'rule:' . $rule->id)->where('record_id', $recordId)
+            ->orderByDesc('created_at')->orderByDesc('id')->get($marks ? ['created_at', 'escalated'] : ['created_at']) as $n) {
+            $day = $n->created_at->copy()->startOfDay();
+            if ($later->diffInDays($day, true) > $every + 1 && ($touched === null || $n->created_at->lt($touched))) break;
+            $since = $later = $day;
+            $escalated = $escalated || $n->escalated;
+        }
+
+        return [$since, $escalated];
+    }
+
+    /** أيرى هذا السجلَّ والحقولَ التي تحكي عنها القاعدة؟ */
+    protected function reads(User $u, AlertRule $rule, array $md, string $recordId): bool
+    {
+        if (! $u->isActive() || hub_is_client($u) || ! hub_can($u, (string) $rule->mod, 'v')) return false;
+        $told = [(string) $rule->field, (string) $rule->val, hub_display_col((string) $rule->mod)];
+        foreach ($md['fields'] as $f) {
+            if ((in_array($f['key'], $told, true) || in_array($f['col'] ?? null, $told, true)) && hub_field_mode($u, (string) $rule->mod, $f['key']) === 'hide') return false;
+        }
+
+        return hub_scope(DB::table($md['table'])->whereNull('deleted_at')->where('id', $recordId), (string) $rule->mod, $u)->exists();
+    }
+
+    /** أما زال شرطُ قاعدةٍ حقليّةٍ قائماً على هذا السجل؟ */
+    public function stillTrue(AlertRule $rule, string $recordId): bool
+    {
+        $md = hub_mod((string) $rule->mod);
+
+        return $md !== null && $this->matching($rule, $md)?->where('id', $recordId)->exists() === true;
+    }
+
+    /** ما تطابقه قاعدةٌ حقليّةٌ الآن، أو null إن كان حقلُها غيرَ معروف */
+    protected function matching(AlertRule $rule, array $md): ?\Illuminate\Database\Query\Builder
+    {
+        // الحقل: مفتاح من تعريف الوحدة أو اسم عمود مباشر
+        $fdef = collect($md['fields'])->firstWhere('key', $rule->field);
+        $col = $fdef['col']
+            ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], (string) $rule->field) ? $rule->field : null);
+        if (! $col) {
+            $this->line("تخطٍ: {$rule->name} — حقل غير معروف");
+
+            return null;
+        }
+        // نوعُ الحقل يحسم دلالة «فارغ»: على العدديّ والتاريخيّ = NULL وحده،
+        // فمقارنةُ '' على عمودٍ رقميّ تُطابق الصفرَ على MySQL (يحوّل '' إلى 0)
+        // ولا شيء على SQLite — انقسامٌ صامت. نظيرُ ModuleController:147.
+        $ftype = $fdef['type'] ?? null;
+
+        $q = DB::table($md['table'])->whereNull('deleted_at');
+        $v = (string) $rule->val;
+        // مقارنة عمود بعمود: القيمة اسم حقلٍ من الوحدة نفسها (قائمة بيضاء من سجلها)
+        // — بها يحيا «حد إعادة الطلب» لكل صنف و«حد التنبيه» لكل صندوق
+        $vcol = fn () => collect($md['fields'])->firstWhere('key', $v)['col']
+            ?? (\App\Support\Platform\SchemaCache::hasColumn($md['table'], $v) ? $v : null);
+        match ($rule->op) {
+            'أكبر من'               => $q->where($col, '>', (float) $v),
+            'أصغر من'               => $q->where($col, '<', (float) $v),
+            'أكبر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '>', $c2) : $q->whereRaw('1=0'),
+            'أصغر من عمود'          => ($c2 = $vcol()) ? $q->whereNotNull($c2)->whereColumn($col, '<', $c2) : $q->whereRaw('1=0'),
+            'يساوي'                 => $q->where($col, $v),
+            'يحتوي'                 => $q->where($col, 'LIKE', "%{$v}%"),
+            'فارغ'                  => in_array($ftype, ['num', 'big', 'date', 'dt'], true)
+                                        ? $q->whereNull($col)
+                                        : $q->where(fn ($w) => $w->whereNull($col)->orWhere($col, '')),
+            'أيام متبقية أقل من'    => $q->whereNotNull($col)->whereDate($col, '<=', today()->addDays((int) $v)),
+            'أيام مضت أكثر من'      => $q->whereNotNull($col)->whereDate($col, '<=', today()->subDays((int) $v)),
+            default                 => $q->whereRaw('1=0'),
+        };
+
+        return $q;
     }
 
     /** المستلمون كنماذج مستخدمين: المحدد في القاعدة، وإلا المالكون + حاملو monitor */
@@ -607,7 +675,7 @@ class AlertEngine
                 'company_id' => $f['company_id'] ?? null,
                 'request_id' => mb_substr((string) Api::requestId(), 0, 40) ?: null,
                 'created_at' => $now, 'updated_at' => $now,
-            ]);
+            ] + AlertEscalation::opened());
         } else {
             $upd = ['count' => (int) $row->count + 1, 'last_at' => $now, 'severity' => $sev,
                     'title' => $title, 'updated_at' => $now];
@@ -615,20 +683,22 @@ class AlertEngine
                 // عودةُ الشرط بعد الشفاء: نوبةٌ جديدة على الصفّ نفسِه (الفريدُ ذاكرةٌ
                 // دائمة) — إقرارُ النوبة الماضية لا يُسكِت الجديدة
                 $upd += ['status' => 'triggered', 'resolved_at' => null,
-                         'acknowledged_by' => null, 'acknowledged_at' => null];
+                         'acknowledged_by' => null, 'acknowledged_at' => null] + AlertEscalation::opened();
             }
             DB::table('alert_instances')->where('id', $row->id)->update($upd);
         }
 
         // الإقرارُ يوقف تكرارَ الإشعار — العدّادُ فوق ينمو والجرسُ صامت (§9.3)
         if (! $isNew && ! $reopened && $row->status === 'acknowledged') return;
+        if (! $isNew && ! $reopened) $this->climb($rule, $row, trim(($rule->msg ?: $rule->name) . ' — ' . $title), $sev, $out);
 
         // التبريد: قاعدةٌ ضبطت cooldown_min وإلا المفتاحُ العام
         $cool = max(1, (int) ($rule->cooldown_min ?: 0) ?: (int) setting('security.alert_cooldown_min', 60));
         if (! $isNew && ! $reopened && $row->notified_at
             && Carbon::parse($row->notified_at)->gt($now->copy()->subMinutes($cool))) return;
 
-        $this->notifyRule($rule, trim(($rule->msg ?: $rule->name) . ' — ' . $title), $out);
+        $this->notifyRule($rule, trim(($rule->msg ?: $rule->name) . ' — ' . $title), $out, severity: $sev,
+            alert: (int) DB::table('alert_instances')->where('dedup_key', $key)->value('id'));
         DB::table('alert_instances')->where('dedup_key', $key)->update(['notified_at' => $now]);
 
         // حادثةٌ آليّة عند أول إطلاق النوبة (auto_incident) — تمرّ بالناقل فتعمل
@@ -642,6 +712,27 @@ class AlertEngine
                 $out['incidents']++;
             }
         }
+    }
+
+    /** قاعدةٌ نافذيةٌ ما زالت تُطلق ولم يُقرّ بها أحد: يُبلَّغ من فوق مستلميها ممّن يفتح مركزَ التنبيهات */
+    protected function climb(AlertRule $rule, object $seen, string $text, string $sev, array &$out): void
+    {
+        if (! AlertEscalation::due($seen)) return;
+        DB::transaction(function () use ($rule, $seen, $text, $sev, &$out) {
+            $row = DB::table('alert_instances')->where('id', $seen->id)->lockForUpdate()->orderBy('id')->first();
+            if (! $row || ! AlertEscalation::due($row)) return;
+            $up = AlertEscalation::above($this->recipientUsers($rule->to_id)->pluck('id')->map('strval')->all(),
+                fn (User $u) => $u->isActive() && ! hub_is_client($u) && hub_monitor_group('secOps', $u) && (blank($rule->mod) || hub_can($u, (string) $rule->mod, 'v')));
+            foreach ($up as $u) {
+                hub_notify($u->id, 'rule:' . $rule->id, AlertEscalation::line((string) $row->unanswered_since, $text), $rule->mod ?: null, null,
+                    ['severity' => $sev, 'alert_id' => (int) $row->id, 'escalated' => true]);
+                $out['notifs']++;
+            }
+            if ($up) {
+                DB::table('alert_instances')->where('id', $row->id)
+                    ->update(['escalated_at' => now(), 'escalated_to' => json_encode(array_map(fn (User $u) => (string) $u->id, $up))]);
+            }
+        });
     }
 
     /**
@@ -659,9 +750,12 @@ class AlertEngine
             DB::table('alert_instances')->where('id', $row->id)
                 ->update(['status' => 'resolved', 'resolved_at' => now(), 'updated_at' => now()]);
             $out['resolved']++;
+            // تنبيهٌ ما زال مؤجَّلاً إلى نهاية الهدوء لا يُدفع تعافيه: لم يبلغ صاحبَه خبرُه أصلاً
+            $unsent = QuietHours::until() !== null && OutboxMessage::query()->where('state', 'queued')
+                ->whereIn('notification_id', DB::table('notifications_hub')->where('alert_id', $row->id)->select('id'))->exists();
             $this->notifyRule($rule,
                 '✅ تعافت: زال شرطُ «' . mb_substr((string) $row->title, 0, 120) . '» في التقييم التالي',
-                $out, channels: false);
+                $out, channels: false, alert: $unsent ? (int) $row->id : null);
             if ($row->incident_id) {
                 $this->appendIncidentNote((string) $row->incident_id,
                     'تعافت الخدمة — زال شرطُ التنبيه: ' . mb_substr((string) $row->title, 0, 180));
@@ -798,22 +892,26 @@ class AlertEngine
     }
 
     /** إشعارُ مستلمي القاعدة (الجرسُ دائماً، والقنواتُ الخارجية بحسب chan) */
-    protected function notifyRule(AlertRule $rule, string $text, array &$out, bool $channels = true): void
+    protected function notifyRule(AlertRule $rule, string $text, array &$out, bool $channels = true, ?string $severity = null, ?int $alert = null): void
     {
         $to = $this->recipientUsers($rule->to_id);
         if (filled($rule->mod)) {
             $to = $to->filter(fn ($ru) => $ru->role?->is_owner || hub_can($ru, $rule->mod, 'v'))->values();
         }
+        $bell = [];
         foreach ($to as $ru) {
-            hub_notify($ru->id, 'rule:' . $rule->id, $text, $rule->mod ?: null);
+            $bell[$ru->id] = hub_notify($ru->id, 'rule:' . $rule->id, $text, $rule->mod ?: null, null, ['severity' => $severity, 'alert_id' => $alert])?->id;
             $out['notifs']++;
         }
         if (! $channels || $to->isEmpty()) return;
         $chan = (string) $rule->chan;
+        $urgent = NotificationUrgency::is('rule', $severity);
         foreach (['تلجرام' => 'tg', 'بريد' => 'mail'] as $word => $ch) {
             if (str_contains($chan, $word) || str_contains($chan, 'الكل')) {
-                OutboxMessage::create([
-                    'user_id' => $to->first()?->id, 'kind' => 'rule:' . $rule->id, 'channel' => $ch,
+                $ru = $to->first(fn ($x) => $urgent || NotificationChannels::wants($x, 'rule', $ch));
+                if ($ru !== null) OutboxMessage::create([
+                    'user_id' => $ru->id, 'kind' => 'rule:' . $rule->id, 'channel' => $ch,
+                    'notification_id' => $bell[$ru->id] ?? null, 'urgent' => $urgent,
                     'target' => null, 'text' => Str::limit($text, 790), 'state' => 'queued', 'created_at' => now(),
                 ]);
             }

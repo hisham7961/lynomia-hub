@@ -78,7 +78,7 @@ class InnovationController extends Controller
         $cid = (string) session('hub.company', '');
         $allowed = hub_company_ids();
         if ($cid === '' || ($allowed !== null && ! in_array($cid, $allowed, true))) {
-            $cid = $allowed[0] ?? null;
+            $cid = \App\Support\Access\CompanyGrants::home(auth()->user());
         }
         /*
          * **معاملةٌ على الفكرةِ مقفولةً — كتابتان واقعةٌ واحدة** (البند #3 · DI-07).

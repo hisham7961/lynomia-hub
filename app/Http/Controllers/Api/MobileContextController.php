@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\MobileContext;
 use App\Models\HubNotification;
+use App\Support\Access\CompanyGrants;
 use App\Support\Platform\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,8 @@ class MobileContextController extends Controller
             'user'      => ['id' => $u->id, 'is_owner' => hub_is_owner($u)],
             'companies' => $this->contextDimension('companies', MobileContext::company($r), self::CONTEXT_CAP),
             'clients'   => $this->contextDimension('clients',   MobileContext::client($r),  self::CONTEXT_CAP),
+            // من لا شركةَ له الآن: القوائمُ كلُّها فارغة، وهذه جملةُ السبب ومتى تُفتح
+            'company_notice' => hub_company_ids($u) === [] ? CompanyGrants::none($u) : null,
         ]);
     }
 
@@ -343,6 +346,7 @@ class MobileContextController extends Controller
         // mobile.portal) — دورٌ مُساءُ الضبط يمنح `servers:v` لا يُسرّب حتى
         // **شكلَ** الوحدة الداخلية (تسمياتٍ وحقولاً) في المخطّط.
         $isClient = hub_is_client($user);
+        $reads = hub_flag($user, 'audit') ? \App\Support\Access\RecordReads::modules() : [];
         foreach (hub_modules() as $key => $def) {
             if ($isClient && ! \App\Http\Middleware\MobilePortalGuard::clientModuleAllowed($key)) continue;
             if (! hub_can($user, $key, 'v')) continue;
@@ -357,7 +361,9 @@ class MobileContextController extends Controller
                     'ref'      => $f['ref'] ?? null,                  // الوحدةُ المرجعُ (مفتاحٌ منطقيّ لا جدول)
                     'multi'    => (bool) ($f['multi'] ?? false),
                     'options'  => $f['options'] ?? null,             // خياراتُ sel — تحقّقٌ مشتقّ
-                    'hint'     => (isset($f['hint']) && $f['hint'] !== '') ? $f['hint'] : null,
+                    'hint'     => ($ordered = \App\Support\Platform\Approvals\ApprovalChain::asks($key, $f)) ? \App\Support\Platform\Approvals\ApprovalChain::HINT
+                        : ((isset($f['hint']) && $f['hint'] !== '') ? $f['hint'] : null),
+                    'ordered'  => $ordered,                           // متعدّدٌ يُكتب بترتيبه، فيُختار بترتيب
                     // locked (كلُّ الأدوار) ∪ field_rules[ro] لدور المستخدم — قراءةٌ فقط
                     'readonly' => hub_field_mode($user, $key, (string) $f['key']) === 'ro',
                 ];
@@ -373,6 +379,7 @@ class MobileContextController extends Controller
                     'e' => hub_can($user, $key, 'e'),
                     'd' => hub_can($user, $key, 'd'),
                 ],
+                'reads'  => isset($reads[$key]),        // تُعرض «من قرأ السجل» لهذا المستخدم على سجلّات الوحدة
                 'fields' => $fields,
             ];
         }

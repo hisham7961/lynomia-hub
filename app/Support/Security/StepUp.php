@@ -50,6 +50,15 @@ class StepUp
         return $until > 0 && $until >= now()->timestamp;
     }
 
+    /**
+     * أيؤكّد المعتمِدُ هويّتَه قبل اعتماد الطلبات والمشتريات والمسيّرات؟ إعدادٌ مُطفأ.
+     * أمّا اعتمادُ الخطة والموازنة والقرار وأوزانه ونسخة الإجراء وشروط الموظف الرقميّ فيطلبه دائماً.
+     */
+    public static function forApprovals(): bool
+    {
+        return (string) setting('approval.stepup', '0') === '1';
+    }
+
     /** يختم نافذةً جديدة بعد نجاح التحقّق */
     public static function stamp(): void
     {

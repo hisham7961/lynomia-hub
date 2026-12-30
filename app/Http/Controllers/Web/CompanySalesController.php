@@ -9,9 +9,11 @@ use App\Support\Metrics\Commerce\ProductClasses;
 use App\Support\Metrics\Commerce\Warm;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesDays;
 use App\Support\Metrics\SalesEvidence;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
+use App\Support\Reports\Charts\DayGrid;
 use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -32,8 +34,9 @@ class CompanySalesController extends Controller
         ['f' => $f, 'bad' => $bad] = $pick;
         $a = SalesScreen::answer($r->user(), $f);
         $next = $a === null ? null : SalesFollowUp::state($r->user(), $a);
+        $byDay = $a?->current === null ? null : SalesDays::for($r->user(), $f['company'], MetricRegistry::get($f['metric']));
 
-        return view('companysales.index', ['next' => $next, 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
+        return view('companysales.index', ['next' => $next, 'byDay' => $byDay === null ? null : $byDay + ['grid' => DayGrid::of($byDay['days'], $byDay['from'], $byDay['to'])], 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
             'companies' => $companies, 'f' => $f, 'bad' => $bad,
             'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
             'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => $def->dimensionsFor($names),

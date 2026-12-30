@@ -111,7 +111,7 @@ final class CommentActions
                 }
             }
         }
-        if (empty($inherit['company_id']) && hub_has_col('tasks', 'company_id') && ($cids = hub_company_ids($actor)) !== null && $cids) $inherit['company_id'] = $cids[0];
+        if (empty($inherit['company_id']) && hub_has_col('tasks', 'company_id')) $inherit['company_id'] = \App\Support\Access\CompanyGrants::home($actor);
         if (empty($inherit['client_id']) && hub_has_col('tasks', 'client_id') && ($kids = hub_client_ids($actor)) !== null && $kids) $inherit['client_id'] = $kids[0];
 
         $task = Task::create(array_filter($inherit) + [

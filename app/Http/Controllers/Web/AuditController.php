@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\RecordReads;
 use App\Support\Platform\Audit;
 use App\Support\Security\SecurityEvents;
 use App\Support\Platform\TimeRange;
@@ -65,7 +66,6 @@ class AuditController extends Controller
         // مصادرُ المنسدلات منطَّقةٌ كالقائمة نفسِها: المحصورُ لا تُسمّى له شركةٌ
         // أو عميلٌ خارج نطاقه ولو في مرشِّح
         $cids = hub_company_ids($u);
-        $kids = hub_client_ids($u);
 
         return view('audit.index', [
             'rows'    => $rows,
@@ -81,13 +81,10 @@ class AuditController extends Controller
                 ->when(\App\Support\Platform\SchemaCache::hasColumn('companies', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
                 ->when($cids !== null, fn ($w) => $w->whereIn('id', $cids))
                 ->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id'),
-            'projects' => DB::table('projects')
-                ->when(\App\Support\Platform\SchemaCache::hasColumn('projects', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
-                ->when(hub_scoped($u), fn ($w) => $w->whereIn('id', $u->visibleProjectIds()))
+            // بنطاق وحدتَيهما كاملاً: كان المحصورُ بشركةٍ يقرأ هنا أسماءَ مشاريع غيرها وعملائها
+            'projects' => ! hub_can($u, 'projects', 'v') ? collect() : hub_scope(\App\Models\Project::query(), 'projects', $u)
                 ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
-            'clients' => DB::table('clients')
-                ->when(\App\Support\Platform\SchemaCache::hasColumn('clients', 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))
-                ->when($kids !== null, fn ($w) => $w->whereIn('id', $kids))
+            'clients' => ! hub_can($u, 'clients', 'v') ? collect() : hub_scope(\App\Models\Client::query(), 'clients', $u)
                 ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
             'categories' => $this->categories(),
             // التحقيقاتُ المحفوظة: saved_views نفسُه بوحدةٍ خاصة 'audit' (لا جدولَ ثانٍ)
@@ -148,6 +145,7 @@ class AuditController extends Controller
             'from' => \App\Support\Platform\Redactor::text($d['from']),
             'to'   => \App\Support\Platform\Redactor::text($d['to']),
         ] + $d, Audit::diff($a->module, $rawB, $rawA));
+        if ($diff) RecordReads::saw((string) $a->module, (string) $a->record_id, 'audit');   // «قبل ← بعد» يحمل قيمَ السجل
 
         // التصنيف: المخزّنُ للجديد (WP-5.2)، ومُترجِمُ القراءة للصفوف الأقدم
         $class = ($a->severity ?? null)
@@ -248,7 +246,26 @@ class AuditController extends Controller
                 'days'   => (int) setting('audit.retention_days', 0),
                 'policy' => (string) setting('audit.retention_policy', ''),
             ],
+            'reads' => ['on' => RecordReads::modules(), 'choices' => RecordReads::choices(), 'keep' => RecordReads::keepDays()],
         ]);
+    }
+
+    /** (D-032) أيُّ الوحدات يُسجَّل من قرأ سجلّاتِها، وكم يبقى القيد. للمالك وحده كالصفحة التي تحمله */
+    public function trackReads(Request $r)
+    {
+        abort_unless(hub_is_owner(auth()->user()), 403, 'تتبّعُ القراءة لمالك النظام');
+        $all = array_merge(...array_values(RecordReads::choices()));
+        $d = $r->validate([
+            'modules' => ['array'],
+            'modules.*' => ['string', \Illuminate\Validation\Rule::in(array_keys($all))],
+            'keep_days' => ['required', 'integer', 'min:' . RecordReads::KEEP_MIN, 'max:3650'],
+        ], ['modules.*.in' => 'وحدةٌ غير معروفة.'], ['keep_days' => 'مدّة الحفظ']);
+        $on = array_values(array_unique($d['modules'] ?? []));
+        RecordReads::track($on, (int) $d['keep_days']);
+
+        return redirect()->to(route('audit.coverage') . '#reads')->with('ok', $on
+            ? 'يُسجَّل الآن من قرأ سجلّات: ' . implode('، ', array_map(fn ($k) => $all[$k], $on)) . '.'
+            : 'توقّف تسجيلُ القراءة. ما سُجّل يبقى ظاهراً حتى ينتهي عمرُه.');
     }
 
     /**

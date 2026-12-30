@@ -133,12 +133,6 @@ parameters:
 			path: app/Http/Controllers/Web/AiProfileController.php
 
 		-
-			message: '#^Parameter \#1 \$boolean of function abort_unless expects bool, stdClass\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Http/Controllers/Web/AlertCenterController.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,mixed\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
 			count: 1
@@ -259,19 +253,7 @@ parameters:
 			path: app/Http/Controllers/Web/ImportController.php
 
 		-
-			message: '#^Call to function is_array\(\) with non\-empty\-array will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Http/Controllers/Web/InboundHookController.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:restore\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Controllers/Web/ModuleController.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:restoreVersion\(\)\.$#'
 			identifier: method.notFound
 			count: 1
 			path: app/Http/Controllers/Web/ModuleController.php
@@ -287,12 +269,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Web/ModuleController.php
-
-		-
-			message: '#^Parameter \#1 \$boolean of function abort_unless expects bool, stdClass\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Web/MySecurityController.php
 
 		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,stdClass\>\:\:map\(\) contains unresolvable type\.$#'
@@ -1130,12 +1106,6 @@ parameters:
 			path: app/Support/Insights/ActionCenter.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>state" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Support/Insights/ActionCenter.php
-
-		-
 			message: '#^Dead catch \- Throwable is never thrown in the try block\.$#'
 			identifier: catch.neverThrown
 			count: 1
@@ -1212,12 +1182,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Support/Mobile/MobileSessionService.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type mixed\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: app/Support/Ops/AlertEngine.php
 
 		-
 			message: '#^Method App\\Support\\Platform\\InformationArchitecture\:\:visibleDomains\(\) has invalid return type App\\Support\\Platform\\icon\.$#'

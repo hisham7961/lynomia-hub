@@ -4,12 +4,18 @@ namespace App\Support\Platform;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 /**
  * **من طلب لا يحسم** — قاعدةُ الشخصين لكلّ اعتماد: طلباتُ الموافقة، وأوامرُ الشراء، والمسيّرات.
  *
  * صاحبُ الطلب من طلبه أو أدخله أو أرسله للاعتماد أو أعدّ أرقامَه. والمالكُ وحدَه يحسم طلبَ نفسه
  * (منشأةٌ بشخصٍ واحدٍ لا تتوقّف)، ويُسجَّل ذلك في التدقيق استثناءً باسمه لا اعتماداً عاديّاً.
+ *
+ * **وحسابان يدخل بهما شخصٌ واحدٌ ليسا شخصين** (`oneOf`): من وضع كلمةَ مرور غيره يعرفها حتى يبدّلها صاحبُها. ومن فتح الحساب، حيث تطلب المنشأةُ ذلك.
+ * وهذا يمنع الاعتمادَ وحدَه: الرفضُ لا يُجيز شيئاً.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Access/TwoPeople.php
  */
 final class TwoPeople
 {
@@ -26,17 +32,57 @@ final class TwoPeople
     /** ما يُعتمَد في أمر الشراء: من يكتب واحداً منها بعد إنشائه صار ممّن أعدّوه، فلا يعتمده */
     public const SUBSTANCE = ['purchases' => ['amount', 'currency', 'supplier_id', 'items']];
 
+    /** من طلبه أو أدخله أو أرسله أو أعدّ أرقامَه @return list<string> */
+    private static function authors(object $row): array
+    {
+        $meta = $row->meta ?? null;
+        $meta = is_string($meta) ? (json_decode($meta, true) ?: []) : (array) $meta;
+
+        return array_values(array_unique(array_map('strval', array_filter([$row->requested_by ?? null, $row->created_by ?? null, $meta['submitted_by'] ?? null,
+            ...(array) ($meta['prepared_by'] ?? [])]))));
+    }
+
     /** أهو صاحبُ هذا الطلب؟ */
     public static function isOwn(?User $u, object $row): bool
     {
-        if (! $u) return false;
-        $meta = $row->meta ?? null;
-        $meta = is_string($meta) ? (json_decode($meta, true) ?: []) : (array) $meta;
-        $authors = [$row->requested_by ?? null, $row->created_by ?? null, $meta['submitted_by'] ?? null,
-            ...(array) ($meta['prepared_by'] ?? [])];
-
-        return in_array((string) $u->id, array_map('strval', array_filter($authors)), true);
+        return $u !== null && in_array((string) $u->id, self::authors($row), true);
     }
+
+    /** ما يمنعه من **اعتماد** هذا: أنه صاحبُه، أو أن حسابَه وحسابَ صاحبه لشخصٍ واحد. والجملةُ تقول من يعتمده */
+    public static function whyNot(?User $u, object $row): ?string
+    {
+        return self::blocks($u, $row) ? self::WHY : (($k = self::oneOf($u, $row)) === null ? null : Approvals\ApprovalWords::of($k));
+    }
+
+    /**
+     * أحسابُه وحسابُ صاحب الطلب لشخصٍ واحد؟ مفتاحُ السبب من `ApprovalWords`، أو null. والمالكُ مستثنى.
+     * ومن فتح مالكُ النظام حسابَه شخصٌ ثانٍ: المالكُ يفتح أكثرَ الحسابات.
+     *
+     * @param  object|list<string>  $row  صفُّ الطلب، أو أصحابُه
+     */
+    public static function oneOf(?User $u, object|array $row): ?string
+    {
+        if ($u === null || hub_is_owner($u) || ! hub_has_col('users', 'password_set_by')) return null;
+        $me = (string) $u->id;
+        $others = array_diff(is_array($row) ? $row : self::authors($row), [$me]);
+        if ($others === []) return null;
+        // من القاعدة لا من النسخة التي في اليد: قد بدّلها قبل قليل
+        $people = User::query()->withoutGlobalScope(SoftDeletingScope::class)->findMany([...$others, $me], ['id', 'role_id', 'made_by', 'password_set_by'])->load('role:id,is_owner')->keyBy('id');
+        $made = (string) setting('approval.makers_apart', '0') === '1';
+        $mine = $people->pull($me);
+        $found = [];
+        foreach ($people as $o) {
+            if ($mine?->password_set_by === $o->id) $found['they_set_your_password'] = true;
+            if ($o->password_set_by === $me) $found['you_set_their_password'] = true;
+            if ($made && ! $o->role?->is_owner && $mine?->made_by === $o->id) $found['they_made_your_account'] = true;
+            if ($made && $o->made_by === $me) $found['you_made_their_account'] = true;
+        }
+
+        return array_values(array_intersect(self::ONE, array_keys($found)))[0] ?? null;
+    }
+
+    /** بترتيب ما يُقال: ما لا يتغيّر قبل ما يتغيّر */
+    private const ONE = ['they_made_your_account', 'you_made_their_account', 'they_set_your_password', 'you_set_their_password'];
 
     /** أيُمنع من الحسم لأنّه صاحبُه؟ — المالكُ مستثنى */
     public static function blocks(?User $u, object $row): bool
@@ -79,7 +125,7 @@ final class TwoPeople
         if (in_array((string) $row->getOriginal('status'), self::PAST_DECISION[$module] ?? [], true)) return true;
         if (hub_is_owner($u)) return true;
 
-        return (hub_can($u, $module, 'approve') || hub_approver($u)) && $row->exists && ! self::isOwn($u, $row)
+        return (hub_can($u, $module, 'approve') || hub_approver($u)) && $row->exists && self::whyNot($u, $row) === null
             && ! $row->isDirty(self::SUBSTANCE[$module] ?? ['id']);   // ولا يكتب المبلغَ ويعتمده في حفظةٍ واحدة
     }
 

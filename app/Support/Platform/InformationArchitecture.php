@@ -95,6 +95,9 @@ class InformationArchitecture
             // companybooks.* → CompanyBooksController@pick: `MirrorScope::deniedArea('books')`
             'company_books'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('books', $u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('books', $u) !== []),
+            // companyoutlook.* → CompanyOutlookController@pick: `Outlook::denied` ثم `Outlook::companies`
+            'company_outlook'    => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Planning\Outlook::denied($u) === null
+                && (hub_is_owner($u) || \App\Support\Insights\Planning\Outlook::companies($u) !== []),
             // companystock.* → CompanyStockController@pick: `MirrorScope::deniedArea('stock')`، ومن لا شركةَ مفعَّلةً له لا يُعرض عليه
             'company_stock'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('stock', $u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('stock', $u) !== []),

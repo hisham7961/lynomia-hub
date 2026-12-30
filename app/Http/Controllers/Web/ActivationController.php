@@ -115,10 +115,8 @@ class ActivationController extends Controller
             $user = User::find($fresh->user_id);
             abort_if($user === null || ! $user->isClientAccount(), 404);
 
-            // كلمةُ السرّ التي وضعها العميلُ — تُكتب على users.password وحدَها (cast 'hashed' يُجزّئها)
-            $user->forceFill([
-                'password' => $data['password'],
-                'password_changed_at' => now(),        // «مُفعَّل» — العميلُ وضع كلمتَه
+            // كلمةُ السرّ التي وضعها العميلُ — تُكتب على users.password وحدَها، وختمُها يعني «مُفعَّل»
+            $user->choosePassword($data['password'])->forceFill([
                 'failed_attempts' => 0, 'locked_until' => null,
             ])->save();
 
