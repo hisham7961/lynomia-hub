@@ -341,7 +341,7 @@ class AReportThatIsMadeFirstTest extends TestCase
         $read = $this->readOut($source, 'ad_days');
         self::assertNull($read['refused']);
         self::assertSame([[]], array_map(static fn (Page $page): array => $page->rows, $read['pages']));
-        self::assertSame(['of' => 'days', 'from' => ['y' => 2026, 'm' => 12, 'd' => 20], 'to' => '2026-12-23'], json_decode($this->sent[0]->body(), true));
+        self::assertSame('{"of":"days","from":{"y":2026,"m":12,"d":20},"to":"2026-12-23"}', $this->sent[0]->body());
 
         $source = $this->sourceOf('campaigns');
 
