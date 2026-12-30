@@ -6,7 +6,9 @@
 <section id="grants" aria-labelledby="grants-h">
     <h2 class="us-gh" id="grants-h">شركاتٌ بموعد</h2>
     @if ($grants['shut'])
-        <p class="us-gn wn">لا يرى هذا الحساب أيَّ شركة الآن: انتهت منحُه ولا قائمةَ دائمةً له.</p>
+        <p class="us-gn wn">لا يرى هذا الحساب أيَّ شركة الآن، ولا قائمةَ دائمةً له{!! $grants['opens'] ? '. تبدأ منحتُه القادمة يوم <bdi class="ltr">' . e($grants['opens']) . '</bdi>' : ': انتهت منحُه أو سُحبت' !!}.</p>
+    @elseif ($grants['narrows'])
+        <p class="us-gn wn">يرى هذا الحساب كلَّ الشركات إلى أن تبدأ منحتُه يوم <bdi class="ltr">{{ $grants['narrows'] }}</bdi>. ومن ذلك اليوم لا يرى إلا ما مُنح له، ولا شيءَ بعد نهايته.</p>
     @endif
     @error('grant', 'grants')<p class="us-gn wn">{{ $message }}</p>@enderror
     @if ($grants['rows'])
@@ -51,7 +53,7 @@
                     @error('reason', 'grants')<span class="ferr">{{ $message }}</span>@enderror</label>
                 @if ($grants['unlimited'])
                     <label class="us-wide us-nar"><input type="checkbox" name="narrow" value="1" @checked(old('narrow')) required>
-                        <span>هذا الحساب يرى كلَّ الشركات الآن. بعد المنحة لا يرى إلا ما مُنح له، ولا شيء بعد انتهائه.</span></label>
+                        <span>هذا الحساب يرى كلَّ الشركات. من بداية المنحة (اليومُ المكتوب في «من يوم»، أو الآن إن تُرك فارغاً) لا يرى إلا ما مُنح له، وبعد نهايتها لا يرى أيَّ شركة حتى يُمنح غيرَها أو يُرفع عنه القيد.</span></label>
                     @error('narrow', 'grants')<span class="ferr">{{ $message }}</span>@enderror
                 @endif
             </fieldset>

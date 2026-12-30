@@ -59,8 +59,8 @@ class MobileContextController extends Controller
             'user'      => ['id' => $u->id, 'is_owner' => hub_is_owner($u)],
             'companies' => $this->contextDimension('companies', MobileContext::company($r), self::CONTEXT_CAP),
             'clients'   => $this->contextDimension('clients',   MobileContext::client($r),  self::CONTEXT_CAP),
-            // من انتهت منحُه ولا شركةَ له الآن: القوائمُ كلُّها فارغة، وهذه جملةُ السبب
-            'company_notice' => hub_company_ids($u) === [] ? CompanyGrants::NONE : null,
+            // من لا شركةَ له الآن: القوائمُ كلُّها فارغة، وهذه جملةُ السبب ومتى تُفتح
+            'company_notice' => hub_company_ids($u) === [] ? CompanyGrants::none($u) : null,
         ]);
     }
 

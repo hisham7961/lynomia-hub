@@ -235,8 +235,10 @@ class UserController extends Controller
             if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
                 // وما يراه بمنحةٍ مؤرَّخة: لا يمنحه على الدوام ولا يُسقطه عمّن هو له
                 $seen = array_intersect(array_map('strval', $prev), hub_company_ids() ?? []);
+                // وقائمةٌ دائمةٌ فارغةٌ لمن تحدّه منحُه ليست «بلا قيد»: تبقى فارغةً، ولا تُملأ على الدوام بشركات محرِّره
+                $none = ! $prev && CompanyGrants::listed($user) !== null ? [] : array_values($mine);
                 $sent = $mine === [] ? $prev
-                    : (array_values(array_intersect($sent ?: [], [...$mine, ...$seen])) ?: array_values($mine));
+                    : (array_values(array_intersect($sent ?: [], [...$mine, ...$seen])) ?: $none);
             }
             $data['companies'] = $sent;
         }

@@ -102,7 +102,7 @@ class AccessController extends Controller
             'account_type' => $u->isClientAccount() ? 'عميل (client)' : 'داخليّ (internal)',
             'role'         => $u->role?->name ?? '— بلا دور —',
             'is_owner'     => (bool) $u->role?->is_owner,
-            'companies'    => $co === null ? 'كلُّ الشركات (لا قيد)' : ($co === [] ? 'لا شركة الآن: انتهت منحُه' : count($co) . ' شركةً محدَّدة'),
+            'companies'    => $co === null ? 'كلُّ الشركات (لا قيد)' : ($co === [] ? 'لا شركة الآن: انتهت منحُه أو لم تبدأ' : count($co) . ' شركةً محدَّدة'),
             'clients'      => $cl === null ? 'كلُّ العملاء (لا قيد)' : (count($cl) . ' عميلاً محدَّداً'),
             'project_scope' => hub_scoped($u) ? 'مشاريعُ الدورِ المُسنَدةُ فقط' : 'كلُّ المشاريع (ضمن الصلاحيّة)',
             'status'       => (string) $u->status,

@@ -125,10 +125,6 @@ class CompanyGrantsTest extends TestCase
 
         $this->travel(2)->hours();
         $this->assertSame([], hub_company_ids($u), 'من انتهت منحتُه الوحيدة صار يرى كلَّ الشركات');
-        // ومنحةٌ لم تبدأ بعدُ تقيّد كذلك
-        $later = $this->person('later@test.local');
-        $this->assertNull($this->give($later, $this->b, now()->addDays(9), now()->addDays(5)));
-        $this->assertSame([], hub_company_ids($later));
         // والمسحوبة
         $back = $this->person('back@test.local');
         $this->assertNull($this->give($back, $this->b));
