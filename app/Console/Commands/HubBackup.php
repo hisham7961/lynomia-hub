@@ -50,6 +50,8 @@ class HubBackup extends Command
         'competitor_items', 'competitor_prices',
         // صفحاتٌ كتبها إنسانٌ لتُراقَب وما تغيّر فيها: التغيُّرُ لا يُعاد استخراجُه
         'watched_pages', 'watched_page_changes',
+        // أسواقٌ ندرس دخولها، وما نعرفه عنها بمصدره، وأوراقُ دخولها وما قُرّر فيها
+        'markets', 'market_facts', 'market_papers',
         // متى توقّف كلُّ موقعٍ ومتى عاد: قراءاتُ المراقب تُقلَّم بعد حين وهذا يبقى
         'presence_checks',
         // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ

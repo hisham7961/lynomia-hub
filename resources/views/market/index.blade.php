@@ -7,7 +7,7 @@
     $to = fn (array $r) => route('market.rival', ['id' => $r['rival_id'], 'company' => $company]) . '#i-' . $r['id'];
     $by = collect($rows)->groupBy('rival_id');
 @endphp
-<div class="lx-head" style="--mh:var(--azure)"><span class="lx-ico" aria-hidden="true">🔭</span><div><h2>السوق والمنافسون</h2><p>أسعارُ من ينافسنا بيومها ورابطها ومن رآها، بجانب أسعارنا</p></div>@if ($companies)<div class="spacer"></div><a class="btn" href="{{ route('market.pages', ['company' => $company]) }}">صفحاتٌ نراقبها</a>@endif</div>
+<div class="lx-head" style="--mh:var(--azure)"><span class="lx-ico" aria-hidden="true">🔭</span><div><h2>السوق والمنافسون</h2><p>أسعارُ من ينافسنا بيومها ورابطها ومن رآها، بجانب أسعارنا</p></div>@if ($companies)<div class="spacer"></div><a class="btn" href="{{ route('markets.index', ['company' => $company]) }}">أسواقٌ ندرسها</a><a class="btn" href="{{ route('market.pages', ['company' => $company]) }}">صفحاتٌ نراقبها</a>@endif</div>
 @if (! $companies)
     @include('partials.empty', ['art' => 'locked', 'text' => hub_is_owner() ? 'لا شركةَ مفعَّلٌ لها «السوق والمنافسون» بعد. يُفعَّل لكلِّ شركةٍ من مركز القدرات.' : 'لم تُفعَّل متابعةُ السوق لأيٍّ من شركاتك بعد. التفعيلُ للمالك.'])
 @else

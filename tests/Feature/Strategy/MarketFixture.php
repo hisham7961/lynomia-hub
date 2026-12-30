@@ -78,4 +78,10 @@ trait MarketFixture
     {
         return OurOffer::one((string) $this->co->id, 'services', (string) $this->service->id);
     }
+
+    private static function plainText(string $html): string
+    {
+        // بلا معرّفات الصفحة ورموزها: لا يُقرع على أرقامها
+        return (string) preg_replace('/\s+/u', ' ', strip_tags((string) preg_replace(['#<(script|style)\b.*?</\1>#su', '/[0-9a-f]{8}-[0-9a-f-]{27}/'], '', $html)));
+    }
 }

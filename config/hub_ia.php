@@ -173,8 +173,8 @@ return [
                     ['type' => 'module', 'module' => 'competitors', 'importance' => 'secondary'],
                     ['type' => 'center', 'route' => 'market.index', 'guard' => 'market', 'importance' => 'secondary',
                         'key' => 'market', 'label' => 'السوق والمنافسون', 'icon' => '🔭',
-                        'route_prefix' => 'market', 'routes' => ['market.index', 'market.rival', 'market.pages'],
-                        'synonyms' => ['market', 'منافس', 'أسعار المنافسين', 'السوق', 'مقارنة الأسعار', 'competitor prices', 'مراقبة صفحة', 'watched pages']],
+                        'route_prefix' => 'market', 'routes' => ['market.index', 'market.rival', 'market.pages', 'markets.index', 'markets.show'],
+                        'synonyms' => ['market', 'منافس', 'أسعار المنافسين', 'السوق', 'مقارنة الأسعار', 'competitor prices', 'مراقبة صفحة', 'watched pages', 'دخول سوق جديد', 'ورقة دخول', 'market entry']],
                 ]],
                 'relationships' => ['label' => 'الأثر والعلاقات', 'order' => 4, 'destinations' => [
                     ['type' => 'center', 'center' => 'impact', 'importance' => 'advanced', 'center_relation' => ['digital']],

@@ -30,6 +30,7 @@ class NotificationLink
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'market.index' => ['market', ['company']],
         'market.pages' => ['market_pages', ['company']],
+        'markets.index' => ['markets', ['company']],
         'presence.index' => ['presence', ['company']],
     ];
 
@@ -37,7 +38,7 @@ class NotificationLink
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'presence' => 'presence'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'markets' => 'market', 'market_entry' => 'market', 'presence' => 'presence'];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
@@ -79,8 +80,10 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
-        // صفحةُ منافس: معرّفُه في المسار، والشركةُ في الرابط
-        if (preg_match('#^' . preg_quote((string) parse_url(route('market.index'), PHP_URL_PATH), '#') . '/rivals/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'rival', 'params' => ['id' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
+        // صفحةُ منافسٍ أو سوق: معرّفُه في المسار، والشركةُ في الرابط
+        foreach (['rival' => ['market.index', '/rivals'], 'market_entry' => ['markets.index', '']] as $name => [$route, $under]) {
+            if (preg_match('#^' . preg_quote(parse_url(route($route), PHP_URL_PATH) . $under, '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => $name, 'params' => ['id' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
+        }
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 

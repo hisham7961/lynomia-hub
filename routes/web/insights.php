@@ -59,6 +59,11 @@ use Illuminate\Support\Facades\Route;
         Route::get('/', 'index');
         Route::post('/', 'act')->middleware('throttle:30,1')->name('.act');
     });
+    Route::controller(\App\Http\Controllers\Web\MarketEntryController::class)->prefix('markets')->name('markets.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('{id}', 'show')->whereUuid('id')->name('show');
+    });
 
     // ── مركز السياسات والإقرارات (والمعرفة الإلزامية) ──
     Route::get('policies', [\App\Http\Controllers\Web\PolicyController::class, 'index'])->name('policies.board');

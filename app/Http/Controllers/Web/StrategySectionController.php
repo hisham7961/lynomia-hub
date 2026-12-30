@@ -17,9 +17,9 @@ abstract class StrategySectionController extends Controller
     protected const NAMES = [];
 
     /** أرقامٌ يكتبها الناس بالعربية أو بفواصل: تُقرأ قبل الفحص */
-    private const NUMBERS = ['amount', 'our_qty', 'their_qty', 'number', 'expected', 'days'];
+    private const NUMBERS = ['amount', 'our_qty', 'their_qty', 'number', 'number_to', 'year', 'expected', 'cost'];
 
-    private const WORDS = ['*.regex' => 'اكتب «:attribute» رقماً موجباً بلا فواصل آلاف، مثل 2500.000', '*.required' => 'اكتب «:attribute».', '*.required_with' => 'اكتب «:attribute».', '*.url' => 'اكتب «:attribute» كاملاً، يبدأ بـ https.',
+    private const WORDS = ['number.regex' => 'اكتب «:attribute» بلا فواصل آلاف ولا رموز، مثل 2500 أو -3.5', '*.regex' => 'اكتب «:attribute» رقماً موجباً بلا فواصل آلاف، مثل 2500.000', '*.required' => 'اكتب «:attribute».', '*.required_with' => 'اكتب «:attribute».', '*.url' => 'اكتب «:attribute» كاملاً، يبدأ بـ https.',
         '*.before_or_equal' => 'اختر لـ«:attribute» اليومَ أو يوماً قبله.', '*.after_or_equal' => 'اختر نهايةً بعد البداية.', '*.after' => 'اختر لـ«:attribute» يوماً قادماً.', '*.in' => 'اختر «:attribute» من القائمة.', '*.max' => 'اختصر «:attribute».'];
 
     protected function reader(Request $r): User
@@ -45,7 +45,7 @@ abstract class StrategySectionController extends Controller
     /** @param array<string, mixed> $rules @return array<string, mixed> */
     protected function read(Request $r, array $rules): array
     {
-        foreach (self::NUMBERS as $f) if (is_string($v = $r->input($f))) $r->merge([$f => str_replace(['٫', '٬', ' '], ['.', '', ''], Digits::latin($v))]);
+        foreach (self::NUMBERS as $f) if (is_string($v = $r->input($f))) $r->merge([$f => str_replace(['٫', '٬', ' ', '−'], ['.', '', '', '-'], Digits::latin($v))]);
 
         return $r->validate($rules, self::WORDS, static::NAMES);
     }
