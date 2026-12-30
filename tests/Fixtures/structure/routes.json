@@ -6046,6 +6046,16 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "source-quality",
+        "name": "sources.quality",
+        "action": "App\\Http\\Controllers\\Web\\SourceQualityController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "w/digital/tech",
         "name": "tech.workspace",
         "action": "App\\Http\\Controllers\\Web\\TechWorkspaceController@index",
