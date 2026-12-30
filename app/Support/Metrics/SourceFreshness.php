@@ -12,11 +12,12 @@ use Illuminate\Support\Collection;
 interface SourceFreshness
 {
     /**
-     * الأسوأُ عبر المصادر: ما لم يكتمل في واحدٍ لم يكتمل. الأوقاتُ عالميّة (UTC)، و`since_day` أوّلُ يومٍ مستورد
-     * (null = التاريخُ كلُّه).
+     * الأسوأُ عبر المصادر: ما لم يكتمل في واحدٍ لم يكتمل. الوقتُ لحظةٌ بمنطقتها، والنصُّ العاري عالميّ (UTC). و`since_day`
+     * أوّلُ يومٍ له مستندٌ يدخل المؤشّر (null = لا مستندَ قطّ). و`held` اختياريّ: صفوفٌ وصلت ولم تُحفظ.
      *
      * @param  Collection<int, OdooCompany>  $sources
-     * @return array{state: string, complete_through: mixed, first_completed_at: mixed, since_day: ?string}
+     * @param  string  $entityGroup  `orders` أو `invoices`
+     * @return array{state: string, complete_through: mixed, first_completed_at: mixed, since_day: ?string, held?: int}
      */
     public function for(Collection $sources, string $entityGroup): array;
 }

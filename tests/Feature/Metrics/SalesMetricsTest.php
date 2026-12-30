@@ -143,7 +143,7 @@ class SalesMetricsTest extends TestCase
         $this->rate('USD', 'KWD', '0.3100000000', '2026-06-10');
         $a = $this->ask($this->q('2026-06-01', '2026-06-30', 'product'));
         $this->assertSame(['ok', '71.700', 'KWD'], [$a['state'], $a['current'], $a['currency']]);
-        $this->assertStringContainsString('10 يوماً', implode(' ', $a['notes']));
+        $this->assertStringContainsString('10 أيام', implode(' ', $a['notes']));
         $this->assertAddsUp($a);
 
         // سعرٌ أقدمُ من ٣١ يوماً ليس سعراً
@@ -206,19 +206,43 @@ class SalesMetricsTest extends TestCase
     public function test_unknown_is_never_zero(): void
     {
         $q = $this->q('2026-06-01', '2026-06-30');
-        DB::table('odoo_sync_cursors')->where('entity', 'sales_order_lines')->update(['first_completed_at' => null]);
+        DB::table('odoo_sync_cursors')->where('entity', 'order_lines')->update(['first_completed_at' => null]);
         $this->assertSame(['never_synced', null], [$this->ask($q)['state'], $this->ask($q)['current']]);
         DB::table('odoo_sync_cursors')->delete();
         $this->assertSame('never_synced', $this->ask($q)['state']);
 
-        $this->order('2026-06-20', [[1, '4']]);
-        // ١٠ يونيو ١٢:٠٠ عالميّاً: أوّلُ يومٍ كامل ١١ يونيو
-        $this->synced($this->src, sinceUtc: '2026-06-10 12:00:00');
+        $this->order('2026-06-10', [[1, '4']]);
+        $this->synced($this->src, firstDay: null);   // أوّلُ مستندٍ إذن ١٠ يونيو
         $this->assertSame('before_coverage', $this->ask($q)['state']);
-        $a = $this->ask($this->q('2026-06-15', '2026-06-25'));
+        $a = $this->ask($this->q('2026-06-10', '2026-06-25'));
         $this->assertSame(['before_coverage', '4.000', null], [$a['state'], $a['current'], $a['previous']], 'الفترةُ معلومةٌ وما قبلها مجهول');
-        $this->synced($this->src, sinceUtc: '2026-04-30 21:00:00');
-        $this->assertSame(['ok', '0.000'], [$this->ask($q)['state'], $this->ask($q)['previous']], 'أوّلُ مايو بتوقيت المنشأة مغطّى');
+        $this->synced($this->src, firstDay: '2026-05-01');
+        $this->assertSame(['ok', '4.000', '0.000'], [$this->ask($q)['state'], $this->ask($q)['current'], $this->ask($q)['previous']]);
+    }
+
+    /** نافذةُ الدورة الجارية ليست بدايةَ التغطية: الرقمُ لا يختفي أثناء الاستيراد */
+    public function test_a_running_sync_window_does_not_hide_the_figure(): void
+    {
+        $this->order('2026-06-10', [[1, '4']]);
+        DB::table('odoo_sync_cursors')->update(['window_from_utc' => '2026-12-31 20:49:59', 'cursor_write_utc' => '2026-12-31 20:59:59', 'cursor_odoo_id' => 5]);
+        $this->assertSame(['ok', '4.000'], [$this->ask($this->q('2026-06-01', '2026-06-30'))['state'], $this->ask($this->q('2026-06-01', '2026-06-30'))['current']]);
+    }
+
+    public function test_held_rows_are_declared(): void
+    {
+        $real = app(\App\Support\Metrics\SourceFreshness::class);
+        $this->app->bind(\App\Support\Metrics\SourceFreshness::class, fn () => new class($real) implements \App\Support\Metrics\SourceFreshness
+        {
+            public function __construct(private \App\Support\Metrics\SourceFreshness $real) {}
+
+            public function for(\Illuminate\Support\Collection $sources, string $entityGroup): array
+            {
+                return ['held' => 3] + $this->real->for($sources, $entityGroup);
+            }
+        });
+        $a = $this->ask($this->q('2026-06-01', '2026-06-30'));
+        $this->assertSame('ok', $a['state']);
+        $this->assertStringContainsString('(3)', $a['notes'][0]);
     }
 
     /** توقّف الاستيرادُ يوم ١١: تُقارن عشرةُ أيّامٍ بعشرة، لا ثلاثون بثلاثين */

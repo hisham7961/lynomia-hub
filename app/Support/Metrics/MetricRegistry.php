@@ -21,7 +21,7 @@ final class MetricRegistry
         return $all ??= [
             self::CONFIRMED => new MetricDefinition(self::CONFIRMED, 'المبيعات المؤكدة',
                 'مجموعُ بنود أوامر البيع المؤكّدة قبل الضريبة، بيوم الأمر. لا تُطرح منه المرتجعات.',
-                'money', true, ['sales'], 'fin', ['product', 'channel'], 'أوامر البيع'),
+                'money', true, ['orders'], 'fin', ['product', 'channel'], 'أوامر البيع'),
             self::INVOICED => new MetricDefinition(self::INVOICED, 'صافي المبيعات المفوترة',
                 'الفواتيرُ المرحّلة ناقصَ المرتجعات قبل الضريبة، بتاريخ الفاتورة، بلا إيصالات البيع.',
                 'money', true, ['invoices'], 'fin', ['product'], 'الفواتير والمرتجعات'),

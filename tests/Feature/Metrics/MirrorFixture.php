@@ -47,12 +47,19 @@ trait MirrorFixture
         return OdooCompany::create(['connection_id' => $connection, 'odoo_id' => $odooId, 'name' => 'مصدر ' . $c->name_ar, 'currency_code' => $currency, 'company_id' => $c->id]);
     }
 
-    protected function synced(OdooCompany $s, string $throughUtc = '2026-12-31 20:59:59', ?string $sinceUtc = null): void
+    /** اكتمل استيرادُه حتى اللحظة. و`$firstDay` أوّلُ مستندٍ فيه، قديمٌ خارجَ كلِّ فترةٍ مسؤولٍ عنها */
+    protected function synced(OdooCompany $s, string $throughUtc = '2026-12-31 20:59:59', ?string $firstDay = '2020-01-01'): void
     {
-        foreach (['sales_orders', 'sales_order_lines', 'invoices', 'invoice_lines'] as $e) {
-            DB::table('odoo_sync_cursors')->updateOrInsert(['connection_id' => $s->connection_id, 'entity' => $e],
-                ['id' => (string) Str::uuid(), 'complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'window_from_utc' => $sinceUtc, 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['orders', 'order_lines', 'invoices', 'invoice_lines'] as $e) {
+            $row = ['complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'updated_at' => now()];
+            if (! DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e])->update($row)) {
+                DB::table('odoo_sync_cursors')->insert($row + ['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'entity' => $e, 'created_at' => now()]);
+            }
         }
+        foreach (['odoo_sales_orders' => 'order_day', 'odoo_invoices' => 'invoice_day'] as $t => $col) DB::table($t)->where('odoo_company_id', $s->id)->where('name', 'أوّلُ مستند')->delete();
+        if ($firstDay === null) return;
+        $this->order($firstDay, [], ['name' => 'أوّلُ مستند', 'odoo_id' => 1], $s);
+        $this->invoice($firstDay, '1', [], ['name' => 'أوّلُ مستند', 'odoo_id' => 1], $s);
     }
 
     /** @param array<int, array{0: ?int, 1: string}|array{0: ?int, 1: string, 2: array<string, mixed>}> $lines [منتج، مبلغ، زيادات] */

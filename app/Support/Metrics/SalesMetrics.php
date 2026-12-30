@@ -127,8 +127,10 @@ final class SalesMetrics
         $through = null;
         $since = null;
         $complete = true;
+        $held = 0;
         foreach ($def->entityGroups as $group) {
             $f = app(SourceFreshness::class)->for($sources, $group);
+            $held += (int) ($f['held'] ?? 0);
             if (($f['first_completed_at'] ?? null) === null || ($f['complete_through'] ?? null) === null) {
                 $complete = false;
                 continue;
@@ -146,7 +148,7 @@ final class SalesMetrics
         };
         if (! $complete || $through === null) return $out(Unavailable::NEVER_SYNCED);
 
-        $notes = [];
+        $notes = $held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : [];
         $day = $through->toDateString();
         $partial = $period->to() === $day && $through->lessThan($through->endOfDay()->subMinutes(5));
         if ($period->to() > $day) {
@@ -158,12 +160,12 @@ final class SalesMetrics
             $notes[] = "يومُ {$day} غيرُ مكتمل: المستوردُ منه حتى {$through->format('H:i')}، واليومُ المقابلُ له كامل.";
         }
 
-        if ($since !== null && $since > $period->from()) return $out(Unavailable::BEFORE_COVERAGE, "أوّلُ يومٍ مستورد: {$since}");
+        if ($since !== null && $since > $period->from()) return $out(Unavailable::BEFORE_COVERAGE, "أوّلُ مستندٍ مستورد يومُه {$since}");
         $before = $period->comparable($q->comparison);
-        if ($before->days() !== $period->days()) $notes[] = "فترةُ المقارنة {$before->days()} يوماً مقابل {$period->days()}، لأن شهرَها أقصر.";
+        if ($before->days() !== $period->days()) $notes[] = 'فترةُ المقارنة ' . DateRange::daysInWords($before->days()) . ' مقابل ' . DateRange::daysInWords($period->days()) . '، لأن شهرَها أقصر.';
         $known = $since === null || $since <= $before->from();
 
-        return $out(null, $known ? null : "فترةُ المقارنة تبدأ {$before->from()} وأوّلُ يومٍ مستورد {$since}", $known, $notes, $partial);
+        return $out(null, $known ? null : "فترةُ المقارنة تبدأ {$before->from()} وأوّلُ مستندٍ مستورد يومُه {$since}", $known, $notes, $partial);
     }
 
     /** @param Collection<int, OdooCompany> $sources */
@@ -182,6 +184,6 @@ final class SalesMetrics
         if ($ages === []) return [];
         $age = max($ages);
 
-        return ["مستنداتٌ بعملةٍ أخرى حُوّلت إلى {$currency} بسعر يومها من أسعار الصرف في Hub" . ($age > 0 ? "، وأقدمُ سعرٍ استُعمل عمرُه {$age} يوماً يومَ المستند." : '.')];
+        return ["مستنداتٌ بعملةٍ أخرى حُوّلت إلى {$currency} بسعر يومها من أسعار الصرف في Hub" . ($age > 0 ? '، وأقدمُ سعرٍ استُعمل عمرُه يومَ المستند ' . DateRange::daysInWords($age) . '.' : '.')];
     }
 }

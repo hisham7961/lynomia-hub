@@ -90,4 +90,15 @@ final readonly class DateRange
     {
         return ['from' => $this->from(), 'to' => $this->to(), 'days' => $this->days()];
     }
+
+    /** «يومٌ واحد» و«يومان» و«٥ أيام» و«٣٠ يوماً» و«١٠٠ يوم» */
+    public static function daysInWords(int $n): string
+    {
+        $r = $n % 100;
+
+        return match (true) {
+            $n === 1 => 'يومٌ واحد', $n === 2 => 'يومان',
+            $r >= 3 && $r <= 10 => "{$n} أيام", $r >= 11 => "{$n} يوماً", default => "{$n} يوم",
+        };
+    }
 }
