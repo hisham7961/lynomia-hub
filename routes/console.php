@@ -80,9 +80,6 @@ Schedule::command('hub:ai-holds')->everyFiveMinutes()->withoutOverlapping(20)
 // عملُ الموظفين الرقميين: خطوةً خطوةً بعقد إيجار (`Ai\Workforce\Runner`) — لا عمل بلا قدرةٍ مفعَّلةٍ وشروطٍ معتمدة
 Schedule::command('hub:workforce')->everyMinute()->withoutOverlapping(20)
     ->onFailure(fn () => hub_schedule_failed('hub:workforce', 'QUEUE', 'ERROR'));
-// قياسُ النماذج: دفعةُ أسئلةٍ من الجولةِ التي بدأها المالك، ولا شيءَ بلا جولة
-Schedule::command('hub:ai-benchmark')->everyFiveMinutes()->withoutOverlapping(20)
-    ->onFailure(fn () => hub_schedule_failed('hub:ai-benchmark', 'QUEUE', 'ERROR'));
 Schedule::command('hub:ops-snapshot')->everyFiveMinutes()->withoutOverlapping(20)
     ->onFailure(function () {
         hub_schedule_failed('hub:ops-snapshot', 'QUEUE', 'ERROR');
@@ -155,3 +152,6 @@ Schedule::command('hub:plan-watch')->dailyAt('08:35')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:plan-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:compliance-watch', 'QUEUE', 'ERROR'));
+// قياسُ النماذج: دفعةُ أسئلةٍ من الجولةِ التي بدأها المالك، ولا شيءَ بلا جولة. آخرَ القائمة لأنّ دفعتَه تأخذ دقائق فلا تؤخّر ما سواها
+Schedule::command('hub:ai-benchmark')->everyFiveMinutes()->withoutOverlapping(20)
+    ->onFailure(fn () => hub_schedule_failed('hub:ai-benchmark', 'QUEUE', 'ERROR'));
