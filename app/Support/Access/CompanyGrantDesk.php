@@ -45,7 +45,7 @@ final class CompanyGrantDesk
         'start_passed' => ['starts_on', 'البداية في الماضي'],
         'longer_than_yours' => ['ends_on', 'هذه الشركة لك أنت بموعد، فلا تمنحها إلى ما بعده'],
         'given_then' => ['starts_on', 'له منحةٌ قائمة على هذه الشركة في هذه المدة. اسحبها أولاً أو ابدأ الجديدة الآن.'],
-        'would_narrow' => ['narrow', 'هذا الحساب يرى كلَّ الشركات. بعد المنحة لا يرى إلا ما مُنح له. أكّد ذلك.'],
+        'would_narrow' => ['narrow', 'هذا الحساب يرى كلَّ الشركات. من بداية المنحة لا يرى إلا ما مُنح له، وبعد نهايتها لا يرى أيَّ شركة. أكّد ذلك.'],
         'reason_missing' => ['take_back_reason', 'اكتب سببَ السحب'],
         'ended' => ['grant', 'انتهت هذه المنحة من قبل'],
         'still_open' => ['grant', 'له منحٌ قائمة. اسحبها أولاً.'],
@@ -69,12 +69,12 @@ final class CompanyGrantDesk
         $no = self::barred($by, $to) ?? self::badGrant($companies, $from, $begins, $until, $reason) ?? self::notToGive($by, $companies, $until);
         if ($no !== null) return $no;
 
-        $no = DB::transaction(function () use ($by, $to, $companies, $begins, $now, $until, $reason, $narrow): ?string {
+        $narrows = false;
+        $no = DB::transaction(function () use ($by, $to, $companies, $begins, $now, $until, $reason, $narrow, &$narrows): ?string {
             // مانحان في اللحظة نفسها يلتقيان هنا
             $to = User::lockForUpdate()->findOrFail($to->id);
             CompanyGrants::forget();
-            $has = hub_company_ids($to);
-            if ($has === null && ! $narrow) return 'would_narrow';
+            if (($narrows = hub_company_ids($to) === null) && ! $narrow) return 'would_narrow';
             if (array_intersect($companies, CompanyGrants::lasting($to) ?? []) !== []) return 'has_it';
 
             $before = UserCompanyGrant::query()->open()->where('user_id', $to->id)->whereIn('company_id', $companies)
@@ -93,10 +93,11 @@ final class CompanyGrantDesk
         if ($no !== null) return $no;
 
         $names = self::names($companies);
-        $till = $until->format('Y-m-d');
+        $later = $begins->greaterThan($now);
         hub_audit(self::GIVEN, 'users', $to->id, $to->name, ['after' => ['companies' => $companies, 'names' => $names,
-            'from' => $begins->toDateTimeString(), 'until' => $until->toDateTimeString(), 'reason' => $reason, 'narrowed' => $narrow]]);
-        hub_notify($to->id, 'security', 'فُتحت لك ' . $names . ($begins->greaterThan($now) ? ' من ' . $begins->format('Y-m-d') : '') . ' حتى ' . $till . '.');
+            'from' => $begins->toDateTimeString(), 'until' => $until->toDateTimeString(), 'reason' => $reason, 'narrowed' => $narrows]]);
+        hub_notify($to->id, 'security', ($later ? 'تُفتح لك ' . $names . ' من ' . $begins->format('Y-m-d') : 'فُتحت لك ' . $names) . ' حتى ' . $until->format('Y-m-d') . '.'
+            . ($narrows ? ($later ? ' ومن ذلك اليوم' : ' ومن الآن') . ' لا ترى إلا ما مُنح لك.' : ''));
 
         return null;
     }
@@ -118,7 +119,7 @@ final class CompanyGrantDesk
 
         $name = self::names([(string) $grant->company_id]);
         hub_audit(self::TAKEN_BACK, 'users', $of->id, $of->name, ['after' => ['company' => (string) $grant->company_id, 'names' => $name, 'reason' => $reason]]);
-        hub_notify($of->id, 'security', 'أُغلقت عنك ' . $name . ' قبل موعدها.');
+        hub_notify($of->id, 'security', now()->lessThan($grant->starts_at) ? 'أُلغي فتحُ ' . $name . ' لك، وكان من ' . $grant->starts_at->format('Y-m-d') . '.' : 'أُغلقت عنك ' . $name . ' قبل موعدها.');
 
         return null;
     }
@@ -132,10 +133,9 @@ final class CompanyGrantDesk
 
         $no = DB::transaction(function () use ($by, $of): ?string {
             User::lockForUpdate()->findOrFail($of->id);
-            $past = UserCompanyGrant::query()->where('user_id', $of->id)->whereNull('lifted_at');
-            if (! (clone $past)->exists()) return 'not_limited';
+            if (! CompanyGrants::begun()->where('user_id', $of->id)->exists()) return 'not_limited';
             if (UserCompanyGrant::query()->open()->where('user_id', $of->id)->exists()) return 'still_open';
-            $past->update(['lifted_at' => now(), 'lifted_by' => $by->id]);
+            UserCompanyGrant::query()->where('user_id', $of->id)->whereNull('lifted_at')->update(['lifted_at' => now(), 'lifted_by' => $by->id]);
             CompanyGrants::forget();
 
             return null;
@@ -149,7 +149,9 @@ final class CompanyGrantDesk
     /**
      * ما تعرضه صفحةُ الحساب: منحُه في الشركات التي يراها القارئ، وعددُ ما سواها بلا اسم.
      *
-     * @return array{rows: list<array{grant: UserCompanyGrant, name: string, by: string, state: string}>, others: int, companies: array<string, string>, unlimited: bool, shut: bool}|null
+     * و`narrows`: يومٌ يصير فيه من يرى الكلَّ مقيَّداً بمنحةٍ لم تبدأ بعد.
+     *
+     * @return array{rows: list<array{grant: UserCompanyGrant, name: string, by: string, state: string}>, others: int, companies: array<string, string>, unlimited: bool, narrows: ?string, shut: bool, opens: ?string}|null
      */
     public static function sheet(User $by, User $of): ?array
     {
@@ -171,8 +173,10 @@ final class CompanyGrantDesk
         }
         $lasting = CompanyGrants::lasting($of) ?? [];
         $has = CompanyGrants::listed($of);
+        $next = CompanyGrants::next($of)?->format('Y-m-d');
 
-        return ['rows' => $rows, 'others' => $all->count() - $seen->count(), 'unlimited' => $has === null, 'shut' => $has === [],
+        return ['rows' => $rows, 'others' => $all->count() - $seen->count(), 'unlimited' => $has === null, 'narrows' => $has === null ? $next : null,
+            'shut' => $has === [], 'opens' => $has === [] ? $next : null,
             'companies' => Company::query()->whereNull('deleted_at')->when($mine !== null, fn ($q) => $q->whereIn('id', $mine))
                 ->whereNotIn('id', $lasting)->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->all()];
     }

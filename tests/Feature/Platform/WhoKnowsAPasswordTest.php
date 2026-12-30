@@ -5,16 +5,20 @@ namespace Tests\Feature\Platform;
 use App\Http\Controllers\Web\PasswordResetController;
 use App\Models\AccountActivation;
 use App\Models\Approval;
+use App\Models\ContractSigner;
 use App\Models\Employee;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Models\Purchase;
 use App\Models\Role;
+use App\Models\SignRequest;
 use App\Models\User;
+use App\Support\Platform\ApprovalService;
 use App\Support\Platform\TwoPeople;
 use App\Support\Workforce\Staff;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\TestCase;
 
@@ -288,6 +292,59 @@ class WhoKnowsAPasswordTest extends TestCase
             $this->post(route("{$module}.act", $row->id), ['do' => 'approve'])->assertRedirect();
             $this->assertSame('معتمد', $row->refresh()->status);
         }
+    }
+
+    /** وتوقيعُ وثيقة الطلب قرارٌ فيه: لا يعتمد به من لا تقبله الشاشة، ولا برابطٍ يرسله إلى من لا حسابَ له */
+    public function test_signing_the_papers_of_a_request_takes_two_people_as_well(): void
+    {
+        [$b, $c] = [$this->with(['approve' => 1], 'b@test.local'), $this->with(['approve' => 1], 'c@test.local')];
+        $this->gives($b, $this->admin, ask: false);
+        $say = fn (Approval $ap, User $maker, ?string $mail, string $what = 'approve') => ApprovalService::bySignature($this->paper($ap, $maker, $mail), $what);
+
+        $ap = $this->request($b);
+        foreach ([[$this->owner, $this->admin->email], [$this->admin, 'cfo@outside.example'], [$this->admin, null]] as [$maker, $mail]) {
+            $r = $say($ap, $maker, $mail);
+            $this->assertSame([403, 'signer_one_person'], [$r->status, $r->reason]);
+        }
+        $this->assertTrue($ap->refresh()->isPending());
+        // ومن سواهما كما كان، وإن وقّعاها معاً
+        $both = $this->paper($ap, $this->owner, $this->admin->email);
+        ContractSigner::create(['request_id' => $both->id, 'name' => 'ثانٍ', 'email' => $c->email, 'role' => 'موقّع', 'order' => 2, 'status' => 'وُقّع', 'token' => Str::random(48)]);
+        $this->assertSame(200, ApprovalService::bySignature($both, 'approve')->status);
+        $this->assertSame($c->id, $ap->refresh()->decided_by);
+
+        // ورفضُه يُحسب، وبعد أن يبدّلها هما شخصان
+        $this->assertSame(['مرفوض', $this->admin->id], [$say($no = $this->request($b), $this->owner, $this->admin->email, 'reject')->approval->status, $no->refresh()->decided_by]);
+        $this->choosesOwn($b);
+        $this->assertSame(200, $say($yes = $this->request($b), $this->owner, $this->admin->email)->status);
+        $this->assertSame($this->admin->id, $yes->refresh()->decided_by);
+    }
+
+    /** في السلسلة المتتابعة: خطوةٌ لمن يعرف كلمةَ مرور الطالب لا يأخذها توقيعُه */
+    public function test_a_signature_in_turn_takes_two_people_as_well(): void
+    {
+        $this->hubSetting('approval.chain_ordered', '1');
+        [$b, $c] = [$this->with(['approve' => 1], 'b@test.local'), $this->with(['approve' => 1], 'c@test.local')];
+        $this->actingAs($b);
+        $ap = Approval::create(['title' => 'شراءُ طابعة', 'type' => 'مصروف', 'status' => 'معلّق', 'requested_by' => $b->id, 'chain' => [$this->admin->id, $c->id]]);
+        $this->assertSame($this->admin->id, $ap->refresh()->turn_id);
+        $this->gives($b, $this->admin, ask: false);
+
+        $r = ApprovalService::bySignature($this->paper($ap, $this->owner, $this->admin->email), 'approve');
+        $this->assertSame([403, 'signer_one_person', $this->admin->id], [$r->status, $r->reason, $ap->refresh()->turn_id]);
+        $this->choosesOwn($b);
+        ApprovalService::bySignature($this->paper($ap, $this->owner, $this->admin->email), 'approve');
+        $this->assertSame($c->id, $ap->refresh()->turn_id);
+    }
+
+    private function paper(Approval $ap, User $maker, ?string $mail): SignRequest
+    {
+        $req = SignRequest::create(['title' => 'وثيقةُ الطلب', 'link_module' => 'approvals', 'link_id' => $ap->id, 'mode' => 'متوازٍ', 'body' => 'نص', 'pass' => 'x',
+            'token' => Str::random(48), 'verify_code' => Str::random(10), 'doc_hash' => hash('sha256', 'نص'), 'status' => 'وُقّع']);
+        $req->forceFill(['created_by' => $maker->id])->saveQuietly();
+        ContractSigner::create(['request_id' => $req->id, 'name' => 'الموقّع', 'email' => $mail, 'role' => 'موقّع', 'order' => 1, 'status' => 'وُقّع', 'token' => Str::random(48)]);
+
+        return $req;
     }
 
     public function test_who_opened_an_account_is_no_second_person_where_the_business_asks_for_that(): void

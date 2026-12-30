@@ -310,6 +310,45 @@ class QuietHoursTest extends TestCase
         $this->assertNull(OutboxMessage::where('notification_id', $mine->id)->value('state'), 'بلا جهازٍ وقتَها فلا دفعَ مؤجَّل');
     }
 
+    /**
+     * المؤجَّلُ يخرج بالشرط الذي يخرج به نهاراً: ما يحمل عنوانَ نوعه ورابطَه وحدهما لا يُسأل عن حقٍّ في نصٍّ لا يحمله،
+     * بل عن قناةٍ أطفأها صاحبُها. وما يحمل نصَّه يُسأل عن حقِّه (`test_a_rule_message_…`).
+     */
+    public function test_a_held_message_leaves_by_the_rule_it_would_have_left_by_in_the_day(): void
+    {
+        $u = $this->employee;
+        $this->device($u);
+        $u->role->update(['matrix' => ['banks' => []] + $u->role->matrix]);
+        $u->update(['notify_prefs' => ['tg' => '4242'], 'prefs' => ['channels' => ['work' => ['push', 'tg'], 'approval' => ['push', 'tg']]]]);
+        $bank = BankAccount::create(['name' => 'صندوق', 'balance' => 1]);
+        $tell = fn (string $kind) => hub_notify($u->id, $kind, 'حُدّث رصيدُ صندوقٍ لا يفتحه', 'banks', $bank->id);
+
+        // نهاراً: الجرسُ يقنّع النصَّ، والدفعُ وتلجرامُه يخرجان بعنوان النوع ورابطه
+        Carbon::setTestNow('2027-01-10 12:00:00');
+        $n = $tell('assign');
+        $this->assertNotSame((string) $n->text, hub_notification_text($u->fresh(), $n), 'المقدّمة: لا يرى الوحدة');
+        $this->deliver();
+        $this->assertSame([1, 1], [count($this->phone->sent), count($this->telegram())]);
+
+        // وليلاً: يؤجَّلان ثم يخرجان كما خرجا، ولا نصَّ فيهما
+        $this->quiet();
+        Carbon::setTestNow('2027-01-10 23:30:00');
+        $night = $tell('assign');
+        $off = $tell('approval');
+        $this->deliver();
+        $this->assertSame([1, 1], [count($this->phone->sent), count($this->telegram())]);
+        // وأطفأ في الليل قناتَي نوعٍ منهما
+        $u->fresh()->update(['prefs' => ['channels' => ['work' => ['push', 'tg'], 'approval' => []]]]);
+        $this->morning();
+        $this->deliver();
+        $this->assertSame([2, 2], [count($this->phone->sent), count($this->telegram())], 'ما يصله نهاراً يضيع ليلاً');
+        $this->assertStringNotContainsString('رصيد', implode(' ', $this->telegram()));
+        $rows = OutboxMessage::whereIn('notification_id', [$night->id, $off->id])->orderBy('channel')->get()->groupBy('notification_id');
+        $this->assertSame([['push', 'sent', null], ['tg', 'sent', null]], $rows[$night->id]->map(fn ($m) => [$m->channel, $m->state, $m->error])->all());
+        $why = 'أطفأ صاحبُها هذه القناة لهذا النوع';
+        $this->assertSame([['push', 'skipped', $why], ['tg', 'skipped', $why]], $rows[$off->id]->map(fn ($m) => [$m->channel, $m->state, $m->error])->all());
+    }
+
     public function test_a_rule_message_checks_its_condition_its_switch_and_the_readers_scope(): void
     {
         $this->quiet();
@@ -335,6 +374,25 @@ class QuietHoursTest extends TestCase
         $this->assertStringContainsString('باقٍ', $this->telegram()[0]);
         $this->assertSame(['أُوقفت قاعدتُها' => 3, 'زال سببُها' => 1, 'لم يعد لصاحبها أن يراها' => 1],
             OutboxMessage::where('state', 'skipped')->orderBy('error')->pluck('error')->countBy()->sortKeys()->all());
+    }
+
+    /** نصُّ التنبيه يحمل ما في السجل: من سُحبت عنه الوحدةُ ليلاً لا يصله صباحاً، ولو بقي السجلُّ في شركاته */
+    public function test_a_rule_message_does_not_reach_who_lost_the_module_overnight(): void
+    {
+        $this->quiet();
+        $this->employee->update(['notify_prefs' => ['tg' => '4242']]);
+        BankAccount::create(['name' => 'صندوق', 'balance' => 1, 'min_bal' => 5]);
+        $this->lowBankRule(['to_id' => $this->employee->id]);
+        (new AlertEngine())->daily();
+        $this->deliver();
+        $this->assertSame(1, OutboxMessage::where('channel', 'tg')->where('state', 'queued')->count(), 'المقدّمة: مؤجَّلةٌ له');
+
+        $role = $this->employee->role;
+        $role->update(['matrix' => ['banks' => []] + $role->matrix]);
+        $this->morning();
+        $this->deliver();
+        $this->assertSame([], $this->telegram());
+        $this->assertSame(['لم يعد لصاحبها أن يراها'], OutboxMessage::where('channel', 'tg')->pluck('error')->all());
     }
 
     /** تنبيهُ نافذةٍ انفتح ليلاً وتعافى قبل الصباح: لا يُدفع هو ولا خبرُ تعافيه. وما دُفع قبل الهدوء يُدفع تعافيه */

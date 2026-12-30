@@ -30,7 +30,8 @@ class PortalController extends Controller
             // **وثائقي** (N-5): الرادارُ يسوق صاحبَ الشأنِ إلى هنا بوثيقتِه — فلتكن هنا
             'myDocs' => $this->myDocs(),
             // ما قدّمه ولم يُحسم — يتابعه هنا ويسحبه، وإن لم يكن له وصولٌ إلى وحدة الموافقات
-            'mine' => $mine = \App\Support\Platform\Approvals\ApprovalLife::mine(auth()->user())->limit(12)->get(['id', 'title', 'created_at', 'expires_at', 'mod', 'status', 'decided_at']),
+            'mine' => $mine = \App\Support\Platform\Approvals\ApprovalLife::mine(auth()->user(), 12)->get(['id', 'title', 'created_at', 'expires_at', 'mod', 'status', 'decided_at', 'meta']),
+            'mineAt' => \App\Support\Platform\Approvals\ApprovalChain::standings($mine),
             'mineOpen' => \App\Support\Platform\Approvals\ApprovalLife::opens(auth()->user(), $mine->pluck('id')->map('strval')->all()),
         ] + $this->bundle($emp, auth()->id()));
     }
@@ -395,6 +396,7 @@ class PortalController extends Controller
             $out['approvals'] = ! hub_can($u, 'approvals', 'v') ? collect()
                 : hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals')
                 ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $userId))
+                ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalLife::alive($q))
                 ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
                 ->orderByRaw('due IS NULL, due')->limit(8)
                 ->get(['id', 'title', 'type', 'amount', 'currency', 'due', 'status']);

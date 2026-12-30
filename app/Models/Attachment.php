@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Platform\Approvals\ApprovalLife;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -13,6 +14,15 @@ class Attachment extends Model
     protected $guarded = ['id'];
     protected $casts = ['scanned_at' => 'datetime', 'size' => 'integer', 'version' => 'integer',
                         'issued_at' => 'date', 'expires_at' => 'date'];
+
+    /** مرفقُ طلب الموافقة من محتواه: إضافتُه وحذفُه واستعادتُه تعديلٌ في الطلب (`ApprovalLife::papers`) */
+    protected static function booted(): void
+    {
+        static::saved(function (self $f): void {
+            if ($f->wasRecentlyCreated || $f->wasChanged(['checksum', 'deleted_at'])) ApprovalLife::papers($f);
+        });
+        static::deleted(function (self $f): void { ApprovalLife::papers($f, true); });
+    }
 
     /** لا تُسمِّها isClean — تتصادم مع Model::isClean($attributes) وتُفجّر التحميل */
     public function avClean(): bool

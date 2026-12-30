@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Model;
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Approvals/ApprovalDigest.php وSupport/CanonicalJson.php
  *
  * **بصمةُ ما يُعتمد.** تُختم عند التقديم، ويعود بها الحاسمُ مع قراره، فلا يُحسم غيرُ ما قرأه.
- * وهي اثنتان: بصمةُ المحتوى وحدَه (تكفي قائمةً لا تعرض غيرَه)، وبصمةُ ما تعرضه صفحةُ الطلب كلُّها،
- * وفيها مرفقاتُه ونسخةُ السجل الذي سيتغيّر.
+ * وهي اثنتان: بصمةُ المحتوى ومرفقاتِه (فاتورةٌ بدل فاتورةٍ محتوىً آخر)، وبصمةُ ما تعرضه صفحةُ الطلب كلُّها،
+ * وفيها نسخةُ السجل الذي سيتغيّر.
+ *
+ * والمخزونةُ لا تخرج من الخادم: من عرف المحتوى إلا حقلاً محجوباً عنه يجرّب قيمَه حتى تطابقها. وما يُرسل `sent`.
  */
 final class ApprovalContent
 {
@@ -32,30 +34,42 @@ final class ApprovalContent
         $out['custom'] = self::asStored($a->custom) ?: null;
         $out['payload'] = self::asStored($a->payload);
         $out['ver'] = data_get($a->meta, 'ver');
+        $out['files'] = self::files($a);
 
         return $out;
     }
 
-    /** بصمةُ المحتوى وحدَه — ما يُختم على الطلب */
+    /** مرفقاتُ الطلب: معرّفُ كلٍّ وبصمةُ ملفِّه @return list<array{string,string}> */
+    private static function files(Approval $a): array
+    {
+        if ($a->getKey() === null) return [];
+
+        return Attachment::query()->where('module', 'approvals')->where('record_id', (string) $a->getKey())->orderBy('id')
+            ->get(['id', 'checksum'])->map(fn ($f) => [(string) $f->id, (string) $f->checksum])->all();
+    }
+
+    /** بصمةُ المحتوى ومرفقاتِه — ما يُختم على الطلب، ولا يُرسل */
     public static function digest(Approval $a): string
     {
         return self::hash(self::of($a));
     }
 
-    /** بصمةُ ما تعرضه صفحةُ الطلب: المحتوى ومرفقاتُه ونسخةُ السجل الهدف */
+    /** بصمةُ ما تعرضه صفحةُ الطلب: المحتوى ومرفقاتُه ونسخةُ السجل الهدف — كما تُرسل */
     public static function shown(Approval $a, ?Model $target = null): string
     {
-        $files = Attachment::query()->where('module', 'approvals')->where('record_id', $a->id)->orderBy('id')
-            ->get(['id', 'checksum'])->map(fn ($f) => [(string) $f->id, (string) $f->checksum])->all();
+        return self::sent(self::hash(['content' => self::of($a), 'target' => ($target ?? self::target($a))?->getAttribute('version')]));
+    }
 
-        return self::hash(['content' => self::of($a), 'files' => $files,
-            'target' => ($target ?? self::target($a))?->getAttribute('version')]);
+    /** البصمةُ كما تُرسل وتعود مع القرار: بمفتاح الخادم، فلا يُجرَّب عليها شيء */
+    public static function sent(string $digest): string
+    {
+        return hash_hmac('sha256', 'approval.seen|' . $digest, (string) config('app.key'));
     }
 
     /** أهذه بصمةُ الطلب كما هو الآن؟ — تُقبل أيٌّ من البصمتين: كلٌّ تقول ما عُرض في موضعها */
     public static function matches(Approval $a, string $seen): bool
     {
-        return hash_equals(self::digest($a), $seen) || hash_equals(self::shown($a), $seen);
+        return hash_equals(self::sent(self::digest($a)), $seen) || hash_equals(self::shown($a), $seen);
     }
 
     /** السجلُّ الذي تقع عليه العملية — وإن كان في السلة */

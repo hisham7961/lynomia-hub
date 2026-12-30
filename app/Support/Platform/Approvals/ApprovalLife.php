@@ -48,6 +48,12 @@ final class ApprovalLife
         return max(0, (int) setting('approval.expire_days', 0));
     }
 
+    /** موعدُ الطلب إن كانت المهلةُ مفعَّلة. وإطفاؤها يوقف ما خُتم بها من قبل، فلا يسقط بها ولا يُعرض موعدُه */
+    public static function deadline(Approval $a): ?Carbon
+    {
+        return self::days() ? $a->expires_at : null;
+    }
+
     private static function due(): ?Carbon
     {
         return self::days() ? BusinessDate::now()->addDays(self::days())->endOfDay()->startOfSecond() : null;
@@ -70,15 +76,42 @@ final class ApprovalLife
         if (! $route && ! $a->isDirty(ApprovalContent::COLUMNS) || ! SchemaCache::hasColumn('approvals', 'payload_digest')) return;
         $was = (new Approval)->setRawAttributes($a->getRawOriginal());
         $changed = ApprovalContent::digest($was) !== ($now = ApprovalContent::digest($a));
+        if ($was->isPending() && $route) ApprovalChain::guardRoute($a, $was);
         if ($was->isPending() && ($route || $changed)) ApprovalChain::restart($a, $changed);
         if (! $changed) return;
 
         $a->contentWas = (string) $was->status;
         if ($was->isPending() && $a->payload_digest !== null) $a->payload_digest = $now;
-        if ($was->decided_at !== null && $was->decided_digest !== null && ! $a->mod && ! $a->isDirty('decided_at') && (string) setting('approval.reopen_on_change', '0') === '1') {
+        if (self::reopens($was) && ! $a->isDirty('decided_at')) {
             self::toPending($a);
             ApprovalChain::restart($a, true);
         }
+    }
+
+    /** أيعيده تغيُّرُ محتواه إلى الانتظار؟ طلبُ عملٍ محسومٌ ببصمته، وبإعداد */
+    private static function reopens(Approval $a): bool
+    {
+        return $a->decided_at !== null && $a->decided_digest !== null && ! $a->mod && (string) setting('approval.reopen_on_change', '0') === '1';
+    }
+
+    /**
+     * مرفقٌ أُضيف إلى طلبٍ معلّقٍ أو حُذف منه أو استُعيد: تغيّر ما يُعتمد، فتُعاد بصمتُه وتبدأ سلسلتُه من أوّلها.
+     * والمحسومُ يبقى على قراره وتقول صفحتُه إنّ محتواه تغيّر، إلا أن يُحذف ما قرأه من حسمه والمنشأةُ تعيد ما تغيّر
+     * (وما يُضاف بعد القرار، كإيصال الصرف، لا يعيده). وما سبق الهجرةَ بلا بصمةٍ كما كان.
+     */
+    public static function papers(Attachment $f, bool $gone = false): void
+    {
+        if ($f->module !== 'approvals' || ! SchemaCache::hasColumn('approvals', 'payload_digest')) return;
+        DB::transaction(function () use ($f, $gone) {
+            if (! $a = Approval::lockForUpdate()->find($f->record_id)) return;
+            $was = (string) $a->status;
+            if ($gone && self::reopens($a) && $f->created_at !== null && $f->created_at->lessThanOrEqualTo($a->decided_at)) self::toPending($a);
+            elseif ($a->isPending() && $a->payload_digest !== null) $a->payload_digest = ApprovalContent::digest($a);
+            if (! $a->isDirty()) return;
+            ApprovalChain::restart($a, true);
+            $a->save();
+            self::told($a, $was, $gone ? 'حُذف منه مرفق' : 'أُضيف إليه مرفق');
+        });
     }
 
     public static function watched(Approval $a): void
@@ -91,10 +124,16 @@ final class ApprovalLife
     {
         if ($a->contentWas === null) return;
         [$was, $a->contentWas] = [$a->contentWas, null];
-        ApprovalEvents::log($a, ApprovalEvents::AMENDED, self::whoever(), ['from' => $was]);
+        self::told($a, $was);
+    }
+
+    /** سطرُ التغيير في السيرة، ومن عاد طلبُه إلى الانتظار يُقال له ولمن كان يحسمه */
+    private static function told(Approval $a, string $was, ?string $what = null): void
+    {
+        ApprovalEvents::log($a, ApprovalEvents::AMENDED, self::whoever(), ['from' => $was, 'note' => $what]);
         if ($a->isPending() && $was !== (string) $a->status) {
             ApprovalEvents::log($a, ApprovalEvents::REOPENED, self::whoever(), ['from' => $was]);
-            foreach (array_unique(array_filter([$a->requested_by ?: $a->created_by, ApprovalChain::ordered($a) ? null : $a->approver_id])) as $uid) {
+            foreach (array_unique(array_filter([$a->requester(), ApprovalChain::ordered($a) ? null : $a->approver_id])) as $uid) {
                 if ($uid !== auth()->id()) hub_notify($uid, 'approval', 'عاد إلى الانتظار لتغيّر محتواه بعد حسمه: ' . $a->title, 'approvals', $a->id);
             }
         }
@@ -105,11 +144,10 @@ final class ApprovalLife
      *
      * @return Builder<Approval>
      */
-    public static function mine(User $u): Builder
+    public static function mine(User $u, ?int $limit = null): Builder
     {
-        return Approval::query()->pending()->where(fn (Builder $w) => $w->where('requested_by', $u->id)
-            ->orWhere(fn (Builder $o) => $o->whereNull('requested_by')->where('created_by', $u->id)))
-            ->orderByDesc('created_at')->orderByDesc('id');
+        return Approval::query()->pending()->requestedBy((string) $u->id)->orderByDesc('created_at')->orderByDesc('id')
+            ->when($limit, fn (Builder $q, int $n) => $q->limit($n));
     }
 
     // ── الانتهاء ──
@@ -130,19 +168,19 @@ final class ApprovalLife
     /** يُسقط من قوائم «ينتظر قرارك» ما فات موعدُه ولم تُغلقه الجولةُ بعد */
     public static function alive(mixed $q): void
     {
-        if (SchemaCache::hasColumn('approvals', 'expires_at')) $q->where(fn ($w) => $w->whereNull('expires_at')->orWhere('expires_at', '>=', now()));
+        if (self::days() && SchemaCache::hasColumn('approvals', 'expires_at')) $q->where(fn ($w) => $w->whereNull('expires_at')->orWhere('expires_at', '>=', now()));
     }
 
     public static function expired(Approval $a): bool
     {
-        return $a->isPending() && $a->expires_at !== null && now()->greaterThan($a->expires_at);
+        return $a->isPending() && ($at = self::deadline($a)) !== null && now()->greaterThan($at);
     }
 
     /** يُغلق المنتهيَ ويُخبر صاحبَه مرّةً — يُنادى والصفُّ مقفول */
     public static function expire(Approval $a): void
     {
         self::close($a, self::EXPIRED, null, null);
-        if ($to = $a->requested_by ?: $a->created_by) {
+        if ($to = $a->requester()) {
             hub_notify($to, 'approval', 'انتهت مهلةُ طلبك ولم يُحسم: ' . $a->title . ' — قدّمه من جديد إن بقي مطلوباً', 'approvals', $a->id);
         }
     }
@@ -151,6 +189,12 @@ final class ApprovalLife
     public static function expireDue(bool $dry = false): int
     {
         if (! SchemaCache::hasColumn('approvals', 'expires_at')) return 0;
+        if (! self::days()) {
+            // مطفأة: يُرفع الموعدُ عمّا خُتم به، وإلا أسقطت عودتُها دفعةً واحدةً كلَّ ما فات موعدُه وهي مطفأة
+            if (! $dry) Approval::withTrashed()->pending()->whereNotNull('expires_at')->toBase()->update(['expires_at' => null]);
+
+            return 0;
+        }
         $ids = Approval::query()->pending()->whereNotNull('expires_at')->where('expires_at', '<', now())->orderBy('id')->pluck('id');
         if ($dry) return $ids->count();
 
@@ -168,7 +212,7 @@ final class ApprovalLife
     /** يومُه الأخير: يُذكَّر من ينتظر قرارَهم مرّةً واحدة */
     public static function lastDay(bool $dry = false): int
     {
-        if (! SchemaCache::hasColumn('approvals', 'expires_at')) return 0;
+        if (! self::days() || ! SchemaCache::hasColumn('approvals', 'expires_at')) return 0;
         $n = 0;
         foreach (Approval::query()->pending()->whereBetween('expires_at', [now(), BusinessDate::now()->endOfDay()])->orderBy('id')->pluck('id') as $id) {
             if (HubNotification::query()->where('kind', self::LAST_DAY)->where('record_id', $id)->exists()) continue;
@@ -219,7 +263,7 @@ final class ApprovalLife
         if (! SchemaCache::hasColumn('approvals', 'payload_digest')) return null;
         // المعرّفاتُ أوّلاً ثم القفلُ بالمفتاح: قفلُ نتيجةِ بحثٍ يقفل ما مرّ به، فيتعطّل تقديمان على سجلّين مختلفين
         $ids = Approval::query()->pending()->where('mod', $new->mod)->where('record_id', $new->record_id)->where('op', $new->op)
-            ->where('requested_by', $by->id)->whereNotNull('payload_digest')->whereKeyNot($new->id)->orderBy('created_at')->orderBy('id')->pluck('id');
+            ->requestedBy((string) $by->id)->whereNotNull('payload_digest')->whereKeyNot($new->id)->orderBy('created_at')->orderBy('id')->pluck('id');
         $last = null;
         foreach ($ids as $id) {
             $a = Approval::lockForUpdate()->find($id);
@@ -247,13 +291,13 @@ final class ApprovalLife
             $a->save();
             ApprovalEvents::log($a, ApprovalEvents::TAKEN_BACK, $by, ['from' => $was, 'note' => $why] + (ApprovalChain::ordered($a) ? ['step' => ApprovalChain::step($a)] : []));
             // خطوةٌ: يُقال لمن كان الدورُ عنده. وقرارٌ: لصاحب الطلب
-            $to = $step ? $turn : ($a->requested_by ?: $a->created_by);
-            if ($to && $to !== $by->id) {
+            $to = $step ? $turn : $a->requester();
+            if ($told = $to && $to !== (string) $by->id) {
                 hub_notify($to, 'approval', ($step ? 'استُرجعت الموافقةُ السابقةُ لدورك، فعاد الدورُ إلى صاحبها: ' : 'استُرجع القرارُ في طلبك وعاد إلى الانتظار: ') . $a->title . ' — السبب: ' . $why, 'approvals', $a->id);
             }
             if (ApprovalChain::turn($a) !== (string) $by->id) ApprovalChain::call($a, $by);
 
-            return ApprovalResult::ok(ApprovalService::TAKEN_BACK, $a, false, $step ? 'استُرجعت الموافقة وعاد الدورُ إلى صاحب خطوتها' : 'استُرجع القرار وعاد الطلبُ إلى الانتظار، وأُبلغ صاحبُه');
+            return ApprovalResult::ok(ApprovalService::TAKEN_BACK, $a, false, $step ? 'استُرجعت الموافقة وعاد الدورُ إلى صاحب خطوتها' : 'استُرجع القرار وعاد الطلبُ إلى الانتظار' . ($told ? '، وأُبلغ صاحبُه' : ''));
         });
     }
 

@@ -91,6 +91,7 @@ class ProjectDigestController extends Controller
             $see[$f] = hub_field_mode($u, 'updates', $f) !== 'hide';
         }
         $authors = hub_ref_labels('users', $reports->pluck('created_by')->filter()->unique()->values()->all());
+        \App\Support\Access\RecordReads::saw('updates', $reports->pluck('id'), 'reports', ['workDate', 'projectId', ...array_keys(array_filter($see))]);
 
         return view('reports.project', [
             'project' => $project, 'digest' => $digest, 'reports' => $reports, 'see' => $see, 'authors' => $authors,

@@ -5,6 +5,7 @@
     // أسماءَ موظفي شركةٍ أخرى في بنود المسيّر (v2.321)
     $plNames = hub_scope(\App\Models\Employee::query(), 'hr')
         ->whereIn('id', $plLines->pluck('emp_id'))->pluck('name', 'id');
+    \App\Support\Access\RecordReads::saw('hr', $plNames->keys(), 'payroll', ['name', 'salary', 'allow']);   // راتبُ كلٍّ منهم في بنده
     $plDraft = $row->status === 'مسودة' || blank($row->status);
     $plCanE = hub_can(auth()->user(), 'payroll', 'e');
     $plCur = $row->currency ?: setting('app.currency', 'د.ك');

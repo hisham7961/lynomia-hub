@@ -5,9 +5,10 @@
     // ما سيتغيّر بحقِّ القارئ حقلاً حقلاً — من الحساب الذي يقرؤه الجوال
     $diff     = \App\Support\Platform\Approvals\ApprovalChanges::for($row, auth()->user(), $target);
     $gone     = \App\Support\Platform\Approvals\ApprovalLife::expired($row);
+    $dueAt    = \App\Support\Platform\Approvals\ApprovalLife::deadline($row);
     $pending  = $row->isPending();
     $canJudge = hub_approver() && ! $gone;
-    $reqName  = $row->requested_by ? (\App\Models\User::find($row->requested_by)?->name ?? '—') : null;
+    $reqName  = ($by = $row->requester()) ? (\App\Models\User::find($by)?->name ?? '—') : null;
     $digest   = $pending ? \App\Support\Platform\Approvals\ApprovalContent::shown($row, $target) : null;
 @endphp
 @php
@@ -60,7 +61,7 @@
         @if ($target)<a class="chip" href="{{ route('m.show', [$row->mod, $row->record_id]) }}">فتح السجل الهدف ←</a>@endif
         @if ($reqName)<span class="chip">طلبها: {{ $reqName }}</span>@endif
         @if ($row->decided_at)<span class="chip">حُسمت {{ $row->decided_at->diffForHumans() }}</span>@endif
-        @if ($pending && $row->expires_at)<span class="chip">{{ $gone ? 'انتهت مهلتُه' : 'تنتهي مهلتُه' }} {{ $row->expires_at->format('Y-m-d') }}</span>@endif
+        @if ($pending && $dueAt)<span class="chip">{{ $gone ? 'انتهت مهلتُه' : 'تنتهي مهلتُه' }} {{ $dueAt->format('Y-m-d') }}</span>@endif
     </div>
 
     @if ($diff['rows'])
@@ -68,12 +69,16 @@
             <thead><tr><th>الحقل</th><th>القيمة الحالية</th><th>القيمة المطلوبة</th></tr></thead>
             <tbody>
                 @foreach ($diff['rows'] as $d)
-                    <tr><td><b>{{ $d['label'] }}</b>@if ($pending && ! $d['applies'])<div class="sub">لا تملك كتابتَه، فلا يُكتب باعتمادك</div>@endif</td>
-                        <td class="sub" title="{{ \Illuminate\Support\Str::limit($d['current'], 600) }}">{{ \Illuminate\Support\Str::limit($d['current'], 60) }}</td>
-                        <td title="{{ \Illuminate\Support\Str::limit($d['requested'], 600) }}">{{ \Illuminate\Support\Str::limit($d['requested'], 60) }}</td></tr>
+                    <tr><td><div><b>{{ $d['label'] }}</b>@if ($pending && ! $d['applies'])<div class="sub">{{ $d['why'] }}</div>@endif</div></td>
+                        <td class="sub">{{ \Illuminate\Support\Str::limit($d['current'], 60) }}</td>
+                        <td>{{ \Illuminate\Support\Str::limit($d['requested'], 60) }}</td></tr>
+                    @include('partials._approval_whole', ['label' => $d['label'], 'cur' => $d['current'], 'new' => $d['requested'], 'open' => $pending && $canJudge])
                 @endforeach
             </tbody>
         </table></div>
+        @if ($pending && $canJudge && ! $diff['hidden'] && ! in_array(true, array_column($diff['rows'], 'applies'), true))
+            <p class="sub"><b>لن يُكتب شيءٌ من هذا الطلب باعتمادك.</b> اتركه لمعتمِدٍ يملك كتابتَه.</p>
+        @endif
     @elseif ($row->op === 'e' && $target && ! $diff['hidden'])
         <div class="sub">لا فروقات عن القيم الحالية</div>
     @elseif ($row->op === 'd' && $target)
@@ -122,7 +127,7 @@
         @if ($reqName)<span class="chip">طلبها: {{ $reqName }}</span>@endif
         @if ($row->due)<span class="chip">الاستحقاق: {{ $row->due->format('Y-m-d') }}</span>@endif
         @if ($row->decided_at)<span class="chip">حُسمت {{ $row->decided_at->diffForHumans() }}</span>@endif
-        @if ($pending && $row->expires_at)<span class="chip">{{ $gone ? 'انتهت مهلتُه' : 'تنتهي مهلتُه' }} {{ $row->expires_at->format('Y-m-d') }}</span>@endif
+        @if ($pending && $dueAt)<span class="chip">{{ $gone ? 'انتهت مهلتُه' : 'تنتهي مهلتُه' }} {{ $dueAt->format('Y-m-d') }}</span>@endif
     </div>
     @if ($row->reason)<div class="sub" style="margin-bottom:10px">{{ $row->reason }}</div>@endif
 

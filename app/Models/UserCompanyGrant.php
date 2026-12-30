@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 /**
  * **شركةٌ بموعد** لشخص: بدايةٌ ونهايةٌ وسببٌ ومانح، وسحبٌ بسبب. فوق `users.companies` لا بدلها.
  *
- * الصفُّ لا يُحذف: من مُنح يوماً يبقى مقيَّداً بما له الآن (`CompanyGrants`).
+ * الصفُّ لا يُحذف: من بدأت له منحةٌ يوماً يبقى مقيَّداً بما له الآن (`CompanyGrants`).
  *
  * @property string $id
  * @property string $user_id

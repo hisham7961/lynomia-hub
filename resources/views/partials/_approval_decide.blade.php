@@ -2,7 +2,7 @@
      `seen_digest` بصمةُ ما عُرض هنا: صفحةُ الطلب تمرّر بصمةَ ما عرضته كلِّه، وغيرُها بصمةَ المحتوى.
      وفي السلسلة المتتابعة: الأزرارُ لصاحب الدور، ولمالك النظام بدلاً منه بعد أن يُقال له لمن هو --}}
 @php
-    $apSeen = $digest ?? \App\Support\Platform\Approvals\ApprovalContent::digest($row);
+    $apSeen = $digest ?? \App\Support\Platform\Approvals\ApprovalContent::sent(\App\Support\Platform\Approvals\ApprovalContent::digest($row));
     $apMe   = auth()->user();
     $apCh   = $chain ?? \App\Support\Platform\Approvals\ApprovalChain::sheet($row);
     $apNo   = \App\Support\Platform\TwoPeople::oneOf($apMe, $row) ?? ($apCh ? \App\Support\Platform\Approvals\ApprovalChain::refusal($row, $apMe, 'approve', $apCh['step']) : null);

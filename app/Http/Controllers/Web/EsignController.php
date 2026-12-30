@@ -829,14 +829,15 @@ class EsignController extends Controller
         // موافقة موجهة رفض صاحبها التوقيع → «مرفوض» بسبب موثق (الملزِمة تُحسم من شاشتها)
         if ($req->link_module === 'approvals' && $req->link_id) {
             try {
-                $ap = \App\Support\Platform\ApprovalService::bySignature($req, 'reject', $d['reason'], $signer)?->approval;
-                if ($ap) hub_audit('رفض موافقة عبر التوقيع الإلكتروني', 'approvals', $ap->id, $ap->title . ' — ' . $d['reason']);
+                $res = \App\Support\Platform\ApprovalService::bySignature($req, 'reject', $d['reason'], $signer);
+                if ($ap = $res?->approval) hub_audit('رفض موافقة عبر التوقيع الإلكتروني', 'approvals', $ap->id, $ap->title . ' — ' . $d['reason']);
+                elseif ($res) $stays = ' — والطلبُ باقٍ كما هو: ' . $res->message;
             } catch (\Throwable $e) {
                 report($e);
             }
         }
 
-        $this->notifyOwners('🚫 رُفض توقيع «' . $req->title . '» [' . $req->verify_code . '] — السبب: ' . $d['reason']);
+        $this->notifyOwners('🚫 رُفض توقيع «' . $req->title . '» [' . $req->verify_code . '] — السبب: ' . $d['reason'] . ($stays ?? ''));
         hub_audit('رفض توقيع', 'contracts', $req->contract_id, $req->title);
 
         return view('sign.declined', ['req' => $req]);

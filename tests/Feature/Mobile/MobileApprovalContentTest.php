@@ -34,7 +34,7 @@ class MobileApprovalContentTest extends TestCase
 
         $r = $this->as($boss)->getJson(self::URL . $ap->id)->assertOk();
         $card = $r->json('data.approval');
-        $this->assertSame([['key' => 'title', 'label' => 'عنوان المهمة', 'current' => 'مهمة', 'requested' => 'عنوانٌ جديد', 'applies' => true]], $card['changes']);
+        $this->assertSame([['key' => 'title', 'label' => 'عنوان المهمة', 'current' => 'مهمة', 'requested' => 'عنوانٌ جديد', 'applies' => true, 'why' => null]], $card['changes']);
         $this->assertSame(1, $card['hidden_changes']);
         $this->assertStringNotContainsString('918273', $r->getContent());
         $this->assertStringNotContainsString('645546', $r->getContent());
@@ -57,6 +57,31 @@ class MobileApprovalContentTest extends TestCase
         $after = $this->getJson(self::URL . $ap->id)->json('data.approval');
         $this->assertFalse($after['can_take_back']);
         $this->assertStringContainsString('نُفّذ هذا الطلب', (string) $after['take_back_blocked']);
+    }
+
+    /** ما لن يُكتب باعتماده يُقال له قبل القرار ولماذا، وموعدٌ أُطفئت مهلتُه لا يُرسل */
+    public function test_the_app_is_told_what_the_approval_will_not_write(): void
+    {
+        $this->seedCore();
+        $this->hubSetting('approval.expire_days', '5');
+        $buyer = $this->approver('buyer@test.local', ['field_rules' => ['purchases' => ['notes' => 'ro']]]);
+        $this->actingAs($buyer);
+        $po = \App\Models\Purchase::create(['doc_no' => 'PO-1', 'amount' => 90, 'status' => 'مسودة', 'supplier_id' => \App\Models\Supplier::create(['name' => 'مورّد'])->id]);
+        $po->forceFill(['created_by' => $buyer->id])->saveQuietly();
+        $this->actingAs($this->employee);
+        $ap = \App\Support\Platform\ApprovalService::submit(hub_mod('purchases'), 'purchases', 'e', $po->fresh(),
+            \Illuminate\Http\Request::create('/', 'POST', ['no' => 'PO-2', 'status' => 'معتمد', 'notes' => 'عاجل']));
+
+        $rows = fn (User $u) => collect($this->as($u)->getJson(self::URL . $ap->id)->assertOk()->json('data.approval.changes'))->mapWithKeys(fn ($c) => [$c['key'] => [$c['applies'], $c['why']]])->all();
+        $his = $rows($buyer);
+        $this->assertSame([true, null], $his['no']);
+        $this->assertSame([false, 'قرارٌ ليس لك في هذا السجل، فلا يُكتب باعتمادك'], $his['status']);
+        $this->assertSame([false, 'لا تملك كتابتَه، فلا يُكتب باعتمادك'], $his['notes']);
+        foreach ($rows($this->owner) as $key => $c) $this->assertSame([true, null], $c, $key);
+
+        $this->assertNotNull($this->as($buyer)->getJson(self::URL . $ap->id)->json('data.approval.expires_at'));
+        $this->hubSetting('approval.expire_days', '0');
+        $this->assertNull($this->as($buyer)->getJson(self::URL . $ap->id)->json('data.approval.expires_at'));
     }
 
     public function test_an_older_app_without_the_digest_still_decides(): void

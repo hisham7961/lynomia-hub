@@ -120,6 +120,7 @@ class MobileOperationsController extends MobileWorkflowController
     {
         if ($deny = $this->gate($r, 'team')) return $deny;
         $t = TeamDirectory::all();
+        TeamDirectory::seen($t, true);
         $full = $t['mode'] === 'full';
 
         return $this->ok([

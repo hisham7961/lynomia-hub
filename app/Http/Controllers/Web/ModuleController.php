@@ -1354,13 +1354,13 @@ class ModuleController extends Controller
         $u = auth()->user();
         $show = fn (string $k) => hub_field_mode($u, 'approvals', $k) !== 'hide';
         $rows = array_slice($rows, 0, 8);
-        $names = \App\Models\User::whereIn('id', array_filter(array_map(fn ($a) => $a->requested_by ?: $a->created_by, $rows)))->pluck('name', 'id');
+        $names = \App\Models\User::whereIn('id', array_filter(array_map(fn ($a) => $a->requester(), $rows)))->pluck('name', 'id');
         $items = [];
         foreach ($show('status') && $show('title') ? $rows : [] as $a) {
             $wait = in_array($a->status, [null, '', 'معلّق'], true);
             $no = $a->closed_as || hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
             $days = (int) $a->created_at?->diffInDays(now());
-            $say = array_filter([$names[$a->requested_by ?: $a->created_by] ?? null,
+            $say = array_filter([$names[(string) $a->requester()] ?? null,
                 $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($a->currency ?: setting('app.currency', 'د.ك')) : null,
                 $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (\App\Support\Platform\Approvals\ApprovalLife::CLOSED[$a->closed_as] ?? (string) $a->status)]);
             $items[] = ['id' => (string) $a->id, 'name' => (string) $a->title, 'say' => implode('، ', $say), 'days' => $days,
@@ -1432,6 +1432,8 @@ class ModuleController extends Controller
 
             // حقل مخفي أو قراءة فقط لدور المستخدم: لا يُكتب أبداً (حتى لو حُقن في الطلب)
             if (hub_field_mode(auth()->user(), (string) ($def['key'] ?? ''), $k) !== '') continue;
+            // ومسارُ طلبٍ متتابعٍ ليس له: ما لم يُرسله يبقى، وما أرسله مخالفاً يردّه النموذجُ بسببه
+            if (! $r->has($k) && \App\Support\Platform\Approvals\ApprovalChain::fixed((string) ($def['key'] ?? ''), $f, $m)) continue;
 
             if (in_array($t, ['file', 'img'], true)) {
                 if ($r->hasFile($k)) {

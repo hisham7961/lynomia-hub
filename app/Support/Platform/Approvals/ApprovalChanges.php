@@ -5,6 +5,7 @@ namespace App\Support\Platform\Approvals;
 use App\Models\Approval;
 use App\Models\User;
 use App\Support\Access\RecordReads;
+use App\Support\Platform\DecisionFields;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  * **ما سيتغيّر إن اعتُمد** — للويب والجوال من حسابٍ واحد، وبحقِّ القارئ حقلاً حقلاً.
  *
  * المحجوبُ عنه لا يُعرض اسمُه ولا قيمتُه، بل يُقال إنّ في الطلب ما لا يراه. وما لا يملك كتابتَه
- * (محجوبٌ أو للقراءة) لا يكتبه محرّكُ التنفيذ باعتماده، فيُقال ذلك قبل الحسم لا بعده.
+ * (محجوبٌ أو للقراءة، أو قرارٌ ليس له كاعتماد أمر شراءٍ أعدّه) لا يكتبه محرّكُ التنفيذ باعتماده، فيُقال ذلك
+ * قبل الحسم لا بعده.
  */
 final class ApprovalChanges
 {
@@ -22,7 +24,10 @@ final class ApprovalChanges
 
     private const NEW_SECRET = 'قيمة جديدة';
 
-    /** @return array{rows: list<array{key:string,label:string,current:string,requested:string,applies:bool}>, hidden:int, held:int} */
+    /** لماذا لا يُكتب باعتماد هذا الشخص؟ */
+    private const HELD = ['field' => 'لا تملك كتابتَه، فلا يُكتب باعتمادك', 'decision' => 'قرارٌ ليس لك في هذا السجل، فلا يُكتب باعتمادك'];
+
+    /** @return array{rows: list<array{key:string,label:string,current:string,requested:string,applies:bool,why:?string}>, hidden:int, held:int} */
     public static function for(Approval $ap, User $viewer, ?Model $target = null): array
     {
         $target ??= ApprovalContent::target($ap);
@@ -31,14 +36,16 @@ final class ApprovalChanges
 
         $names = null;
         $sees = self::sees($ap, $viewer, $target);          // من لا يرى السجلَّ لا يقرأ قيمَه من صفحة الطلب
-        foreach ($changed = self::changed($ap, $target) as [$f, $cur, $new]) {
-            $mode = ! empty($f['custom']) ? '' : hub_field_mode($viewer, (string) $ap->mod, (string) $f['key']);
-            if ($mode !== '') $out['held']++;
-            if (! $sees || $mode === 'hide') { $out['hidden']++; continue; }
+        $changed = self::changed($ap, $target);
+        $barred = self::barred($ap, $viewer, $target, $changed);
+        foreach ($changed as [$f, $cur, $new]) {
+            $why = $barred[$f['key']] ?? null;
+            if ($why !== null) $out['held']++;
+            if (! $sees || $why === 'hide') { $out['hidden']++; continue; }
             $names ??= self::names($changed, $viewer);
             $out['rows'][] = ['key' => (string) $f['key'], 'label' => (string) $f['label'],
                 'current' => self::text($f, $cur, $names), 'requested' => $f['type'] === 'sec' ? self::NEW_SECRET : self::text($f, $new, $names),
-                'applies' => $mode === ''];
+                'applies' => $why === null, 'why' => $why === null ? null : self::HELD[$why]];
         }
         // الفرقُ يحمل قيمَ السجل الحاضرة، فقراءتُه من صفحة الطلب قراءةٌ له
         if ($out['rows']) RecordReads::saw((string) $ap->mod, (string) $target->getKey(), 'approval', array_column($out['rows'], 'key'), $viewer);
@@ -55,8 +62,29 @@ final class ApprovalChanges
     /** كم حقلاً في الطلب لن يكتبه اعتمادُ هذا الشخص */
     public static function held(Approval $ap, User $approver, Model $target): int
     {
-        return count(array_filter($ap->op === 'e' ? self::changed($ap, $target) : [],
-            fn (array $c) => empty($c[0]['custom']) && hub_field_mode($approver, (string) $ap->mod, (string) $c[0]['key']) !== ''));
+        return $ap->op === 'e' ? count(self::barred($ap, $approver, $target, self::changed($ap, $target))) : 0;
+    }
+
+    /**
+     * ما يردّه محرّكُ التعبئة عند التنفيذ بيد هذا الشخص: حقلٌ لا يملكه، أو قيمةُ قرارٍ («معتمد») لا يملكها على هذا
+     * السجل (`DecisionFields::enforce`). وتُسأل على السجل وقد كُتب فيه ما سواها، كما تُسأل هناك.
+     *
+     * @param  list<array{0:array<string,mixed>,1:mixed,2:mixed}>  $changed
+     * @return array<string, 'hide'|'field'|'decision'>
+     */
+    private static function barred(Approval $ap, User $who, Model $target, array $changed): array
+    {
+        [$module, $out, $after, $asks] = [(string) $ap->mod, [], clone $target, []];
+        foreach ($changed as [$f, , $new]) {
+            if (! empty($f['custom'])) continue;
+            $k = (string) $f['key'];
+            if (($mode = hub_field_mode($who, $module, $k)) !== '') { $out[$k] = $mode === 'hide' ? 'hide' : 'field'; continue; }
+            $after->setAttribute($f['col'], $new === '' ? null : $new);
+            if (DecisionFields::isDecidedValue($module, $k, $new)) $asks[] = $k;
+        }
+        if ($asks && ! DecisionFields::mayDecide($module, $who, $after)) foreach ($asks as $k) $out[$k] = 'decision';
+
+        return $out;
     }
 
     /** أسماءُ ما في القديم وليس في الجديد — لمن حلّ طلبُه محلَّ طلبٍ له سابق @return list<string> */

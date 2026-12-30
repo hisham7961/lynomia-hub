@@ -197,7 +197,8 @@ final class MobileOpenApiFieldOps
                     'tracked' => ['type' => 'boolean', 'description' => 'التسجيلُ يعمل الآن. false مع قيودٍ: توقّف وبقي ما سُجّل'],
                     'since' => ['type' => ['string', 'null'], 'format' => 'date-time', 'description' => 'بدأ التسجيل: خلوُّ القائمة لا يقول شيئاً عمّا قبله'],
                     'until' => ['type' => ['string', 'null'], 'format' => 'date-time'], 'keep_days' => ['type' => ['integer', 'null']],
-                    'more' => $bool, 'reads' => ['type' => 'array', 'items' => $ref('RecordRead')]])),
+                    'more' => $bool, 'reads' => ['type' => 'array', 'items' => $ref('RecordRead')],
+                    'not_recorded' => ['type' => ['string', 'null'], 'description' => 'ما لا يشمله السجلّ، يُكتب تحت القائمة كما هو. وحين تخلو يُقال «لم تُسجَّل له قراءةٌ قبل قراءتك هذه»: لا أحدَ يعلم أنه لم يره أحد']])),
                 'errors' => ['403', '404']],
         ];
     }

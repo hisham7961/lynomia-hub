@@ -6,12 +6,13 @@
         @forelse ($reads['rows'] as $r)
             <div class="vrow"><div>
                 <b>{{ $r['name'] }}</b>
-                <div class="sub">{{ implode('، ', $r['doors']) }} · <bdi class="ltr">{{ substr($r['at'], 0, 16) }}</bdi></div>
+                <div class="sub">{{ implode('، ', $r['doors']) }} · <bdi class="ltr" style="white-space:nowrap">{{ substr($r['at'], 0, 16) }}</bdi></div>
                 @if ($r['fields'])<details class="sub"><summary>{{ \App\Support\Platform\Counted::of(count($r['fields']), 'field') }}</summary>{{ implode('، ', $r['fields']) }}</details>@endif
             </div></div>
         @empty
-            <p class="sub">لم يقرأه أحدٌ قبلك منذ بدأ التسجيل.</p>
+            <p class="sub">لم تُسجَّل له قراءةٌ قبل قراءتك هذه.</p>
         @endforelse
         @if ($reads['more'])<p class="sub">المعروضُ أحدثُ {{ count($reads['rows']) }} قيداً.</p>@endif
+        <p class="sub">ولا يُسجَّل {{ \App\Support\Access\RecordReads::GAPS }}.</p>
     </div>
 @endif

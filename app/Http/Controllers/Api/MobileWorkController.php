@@ -75,8 +75,9 @@ class MobileWorkController extends V1Controller
 
         if ($r->boolean('mine')) {
             $page = ApprovalLife::mine($u)->paginate($per);
+            $at = ApprovalChain::standings($page->items());
 
-            return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a))->all(), ['status' => 'معلّق', 'mine' => true]);
+            return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a) + ['waiting_on' => $at[(string) $a->id] ?? null])->all(), ['status' => 'معلّق', 'mine' => true]);
         }
 
         // غيرُ المعتمِد: طابورٌ فارغٌ **بنفس مغلَّف القائمة** (`data` مصفوفةٌ دائماً) —
@@ -107,7 +108,7 @@ class MobileWorkController extends V1Controller
         $ap = Approval::find($id);
         if (! $ap) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الطلب غير موجود أو خارج نطاقك');
 
-        $isRequester = (string) $ap->requested_by === (string) $u->id;
+        $isRequester = $ap->requester() === (string) $u->id;
         $isApprover  = hub_is_owner($u) || hub_approver($u);
         if (! $isRequester && ! $isApprover) {
             return Api::error(Api::FORBIDDEN, 403, 'لا صلاحية لك على هذا الطلب');
@@ -663,13 +664,13 @@ class MobileWorkController extends V1Controller
             'currency'       => $a->currency ?? null,
             'due'            => $a->due?->toDateString(),
             'reason'         => $a->reason ?? null,
-            'requested_by'   => $a->requested_by ? (string) $a->requested_by : null,
+            'requested_by'   => $a->requester(),
             'target'         => ($a->mod && $a->record_id)
                 ? ['module' => (string) $a->mod, 'id' => (string) $a->record_id]
                 : null,
             'record_version' => data_get($a->meta, 'ver'),
             'created_at'     => $a->created_at?->toIso8601String(),
-            'expires_at'     => $a->expires_at?->toIso8601String(),
+            'expires_at'     => ApprovalLife::deadline($a)?->toIso8601String(),
         ];
     }
 

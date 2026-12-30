@@ -28,9 +28,10 @@ class UserGrantController extends Controller
 
         $day = fn (string $on) => Carbon::parse($on, BusinessDate::tz())->startOfDay();
 
-        return $this->back($user, CompanyGrantDesk::give($r->user(), $user, $d['company_ids'] ?? [],
-            filled($d['starts_on'] ?? null) ? $day($d['starts_on']) : null, $day($d['ends_on'])->endOfDay()->startOfSecond(),
-            $d['reason'], (bool) ($d['narrow'] ?? false)), 'فُتحت الشركة إلى موعدها');
+        $from = filled($d['starts_on'] ?? null) ? $day($d['starts_on']) : null;
+
+        return $this->back($user, CompanyGrantDesk::give($r->user(), $user, $d['company_ids'] ?? [], $from, $day($d['ends_on'])->endOfDay()->startOfSecond(),
+            $d['reason'], (bool) ($d['narrow'] ?? false)), $from?->isFuture() ? 'حُفظت المنحة، وتُفتح الشركة يوم ' . $d['starts_on'] : 'فُتحت الشركة إلى موعدها');
     }
 
     public function takeBack(Request $r, User $user, string $grant): RedirectResponse
@@ -39,7 +40,8 @@ class UserGrantController extends Controller
         $mine = hub_company_ids($r->user());
         $g = UserCompanyGrant::query()->where('user_id', $user->id)->when($mine !== null, fn ($q) => $q->whereIn('company_id', $mine))->findOrFail($grant);
 
-        return $this->back($user, CompanyGrantDesk::takeBack($r->user(), $g, hub_str($r->input('take_back_reason'))), 'سُحبت المنحة، ولا يصل صاحبُها إلى الشركة من الآن');
+        return $this->back($user, CompanyGrantDesk::takeBack($r->user(), $g, hub_str($r->input('take_back_reason'))),
+            $g->starts_at->isFuture() ? 'أُلغيت المنحة قبل أن تبدأ' : 'سُحبت المنحة، ولا يصل صاحبُها إلى الشركة من الآن');
     }
 
     public function lift(Request $r, User $user): RedirectResponse

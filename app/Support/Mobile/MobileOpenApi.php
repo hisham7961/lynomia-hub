@@ -348,7 +348,7 @@ class MobileOpenApi
             'mobile.context' => ['tag' => 'context', 'summary' => 'شركاتي وعملائي المسموحون + التضييقُ النشط (لا يُذكَر ما لا يُرى)',
                 'ok' => $env($obj(['user' => $obj(['id' => $str, 'is_owner' => $bool]),
                     'companies' => $ref('ContextDimension'), 'clients' => $ref('ContextDimension'),
-                    'company_notice' => $strN + ['description' => 'سببُ خلوِّ القوائم لمن انتهت منحُه ولا شركةَ له الآن — تُعرض له كما هي']])), 'errors' => []],
+                    'company_notice' => $strN + ['description' => 'سببُ خلوِّ القوائم لمن لا شركةَ له الآن (انتهت منحُه أو سُحبت أو لم تبدأ) — تُعرض له كما هي']])), 'errors' => []],
             'mobile.bootstrap' => ['tag' => 'context', 'etag' => true, 'okHeaders' => ['ETag'],
                 'params' => ['If-None-Match'],
                 'summary' => 'لقطةُ إقلاعٍ باردة (مستخدم/سياق/أعلام/إصدارات/غير مقروء/تنقّل) — ETag/304',
@@ -703,6 +703,7 @@ class MobileOpenApi
                 'due' => $sN, 'reason' => $sN, 'requested_by' => $sN,
                 'target' => ['type' => ['object', 'null'], 'properties' => ['module' => $s, 'id' => $s]],
                 'record_version' => ['nullable' => true], 'created_at' => $dt, 'expires_at' => $dt,
+                'waiting_on' => ['type' => 'string', 'nullable' => true, 'description' => 'في `?mine=1` وحدَها: عند من الدورُ الآن في طلبٍ متتابع. null حيث يحسم أيُّ عضوٍ وحدَه'],
             ]],
             // التفصيل: البطاقةُ وما يلزم للقرار. `changes` بحقِّ القارئ، و`hidden_changes` عددُ ما لا يراه
             'ApprovalDetail' => ['allOf' => [['$ref' => '#/components/schemas/ApprovalCard'], ['type' => 'object', 'properties' => [
@@ -719,7 +720,8 @@ class MobileOpenApi
                 'decided_by' => $sN, 'decided_at' => $dt, 'decision_note' => $sN, 'version' => $i,
                 'content_digest' => ['type' => 'string', 'description' => 'أعِده في `seen_digest` مع القرار: يُردّ ٤٠٩ إن تغيّر ما عُرض'],
                 'changes' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-                    'key' => $s, 'label' => $s, 'current' => $s, 'requested' => $s, 'applies' => $b]]],
+                    'key' => $s, 'label' => $s, 'current' => $s, 'requested' => $s, 'applies' => $b,
+                    'why' => ['type' => 'string', 'nullable' => true, 'description' => 'لماذا لا يُكتب باعتماد القارئ حين تكون `applies` كاذبة']]]],
                 'hidden_changes' => $i,
                 'closed' => ['type' => ['object', 'null'], 'properties' => ['as' => $s, 'label' => $s, 'at' => $dt, 'note' => $sN, 'superseded_by' => $sN]],
                 'history' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
@@ -840,7 +842,9 @@ class MobileOpenApi
                 'conflict_token' => ['type' => 'boolean', 'description' => 'INCREMENTAL: السجلّ يحمل version، والكتابةُ If-Match'],
                 'records' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Record']],
                 'tombstones' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['id' => $s, 'deleted_at' => $dt]]],
-                'has_tombstones' => $b, 'next_cursor' => $sN, 'has_more' => $b, 'sync_version' => $s, 'server_time' => $s,
+                'has_tombstones' => $b, 'next_cursor' => $sN, 'has_more' => $b,
+                'sync_version' => $s + ['description' => 'تغيّرُها عمّا حُفظ يوجب مزامنةً كاملةً من الصفر: تبدّل العقد، أو تغيّرت شركاتُ من تحدّه منحٌ بموعد'],
+                'server_time' => $s,
             ]],
             'ActionList' => ['type' => 'object', 'properties' => [
                 'module' => $s, 'id' => $s, 'status' => $sN, 'trashed' => $b, 'version' => ['type' => 'integer', 'nullable' => true],
