@@ -192,7 +192,10 @@ final class CashAhead
     private function undated(string $day): BigDecimal
     {
         $sum = BigDecimal::zero();
-        foreach ($this->b->ledger->accounts($day, $day) as $a) if (in_array($a->kind, ['liability_current', 'liability_credit_card'], true)) $sum = $sum->minus($a->closing());
+        foreach ($this->b->ledger->sources as $s) {
+            $ids = $this->b->ledger->idsOf($s, ['liability_current', 'liability_credit_card']);
+            if ($ids !== []) $sum = $sum->minus(Ledger::decimal(Ledger::posted($s)->whereIn('l.account_odoo_id', $ids)->where('l.entry_day', '<', Ledger::after($day))->selectRaw('sum(' . Ledger::exactly('l.debit - l.credit') . ') as v')->value('v')));
+        }
 
         return $sum;
     }
