@@ -231,7 +231,7 @@ if (! function_exists('hub_scope')) {
          * ويسقط `ScopeFailsClosedTest` على أوّلِ وحدةٍ لا تُعلن.
          */
         if (($cids = hub_company_ids($user)) !== null) \App\Support\Platform\Modules\ModuleTenancy::within($q, $module, $cids);
-
+        \App\Support\Platform\Modules\ModuleGate::within($q, $module);   // وحدةٌ وراء قدرة: شركاتُها المفعَّلةُ وحدَها، وللمالك أيضاً
         // عزلُ العملاء الصارم — نظيرُ عزل الشركات حرفياً: من له قائمةُ عملاء
         // مسموحين لا يرى سجلات غيرهم في أي وحدةٍ لها عمودُ عميل. (وحدةٌ بلا
         // عمودِ عميلٍ تبقى محكومةً بمصفوفة الصلاحيات — فدورُ «مستخدم عميل»
@@ -443,7 +443,7 @@ if (! function_exists('hub_nav')) {
             $items = [];
             foreach ($g['items'] as $k) {
                 if (! hub_mod($k) || ! hub_can($user, $k, 'v')) continue;
-                if (in_array($k, $hidden, true) || ! \App\Support\Platform\Modules\ModuleDependencies::met($user, $k)) continue;
+                if (in_array($k, $hidden, true) || ! \App\Support\Platform\Modules\ModuleDependencies::met($user, $k) || ! \App\Support\Platform\Modules\ModuleGate::isOn($user, $k)) continue;
                 $alias = trim((string) ($names[$k] ?? ''));
                 $items[] = ['key' => $k, 'label' => $alias !== '' ? $alias : hub_mod($k)['label']];
             }
@@ -628,7 +628,7 @@ if (! function_exists('hub_pin_targets')) {
             $out[$l['key']] = ['token' => $l['key'], 'label' => $l['label'], 'route' => $l['route'], 'args' => []];
         }
         foreach (hub_modules() as $mk => $md) {
-            if (! hub_can($user, $mk, 'v') || $mk === 'users') continue;
+            if (! hub_can($user, $mk, 'v') || $mk === 'users' || ! \App\Support\Platform\Modules\ModuleGate::isOn($user, $mk)) continue;
             $look = hub_mod_look($mk);
             $out['m:' . $mk] = ['token' => 'm:' . $mk,
                 'label' => ($look['icon'] ?? '📄') . ' ' . ($md['label'] ?? $mk),
@@ -1515,7 +1515,7 @@ if (! function_exists('hub_mod_look')) {
             'leaves' => '🗓️', 'apps' => '📱', 'domains' => '🌐', 'servers' => '🖥️',
             'vault' => '🔐', 'kb' => '📚', 'meetings' => '🪑', 'assets' => '📦',
             'hcps' => '🩺', 'facilities' => '🏥', 'territories' => '🗺️',
-            'cycles' => '🔄', 'visits' => '📋',
+            'cycles' => '🔄', 'visits' => '📋', 'cases' => '⚖️',
         ];
 
         $icon = $icons[$module] ?? '📁';
@@ -3271,7 +3271,7 @@ if (! function_exists('hub_closed_states')) {
                  'مرتجع',                    // أمر شراء: أُغلق بالإرجاع
                  'متوقفة عن البيع',          // باقة: انتهى بيعها
                  'مُقرّة',                   // إقرار سياسة: وقّعه صاحبه
-                 'منتهية بتحديث النسخة'];    // إقرار سياسة: نسخته تجاوزتها
+                 'منتهية بتحديث النسخة', ...\App\Models\LegalCase::ENDED];    // إقرار سياسة: نسخته تجاوزتها؛ وقضيةٌ انتهت
 
     /*
      * وحالاتٌ **لم** تُدرج عمداً رغم أن حدثها انتهى:

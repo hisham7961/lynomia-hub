@@ -42,7 +42,7 @@ return [
                 'assetlog', 'stock', 'hr', 'leaves', 'banks', 'okrs', 'kb', 'autos', 'dbs',
                 'apis', 'quotes', 'budgets', 'costc', 'recur', 'stockmv', 'attend', 'payroll',
                 'recruit', 'hrlog', 'rules', 'feats', 'designs', 'tickets', 'suppliers',
-                'purchases', 'changes', 'skills', 'policies', 'obligations', 'compliance',
+                'purchases', 'changes', 'skills', 'policies', 'obligations', 'compliance', 'cases',
                 'ideas', 'policyacks', 'incidents', 'deploys', 'restores', 'requests', 'deps',
                 'competitors', 'brands', 'media', 'ip', 'events', 'plans',
                 // `krs` سقطت من القائمة فلم تُنشأ قاعدةُ تنبيهٍ واحدة على

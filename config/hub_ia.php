@@ -456,6 +456,7 @@ return [
                 'compliance' => ['label' => 'الملكية والامتثال', 'order' => 4, 'destinations' => [
                     ['type' => 'module', 'module' => 'ip', 'importance' => 'primary'],
                     ['type' => 'module', 'module' => 'compliance', 'importance' => 'primary'],
+                    ['type' => 'module', 'module' => 'cases', 'importance' => 'primary', 'synonyms' => ['cases', 'قضية', 'دعوى', 'نزاع', 'محكمة', 'جلسة', 'مخالفة', 'محام']],
                     ['type' => 'center', 'center' => 'compb', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
                         'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact'],

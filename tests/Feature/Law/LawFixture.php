@@ -3,6 +3,7 @@
 namespace Tests\Feature\Law;
 
 use App\Models\Company;
+use App\Models\LegalCase;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\Role;
@@ -52,6 +53,12 @@ trait LawFixture
     protected function entity(array $a = []): LegalEntity
     {
         return LegalEntity::query()->create($a + ['name_ar' => 'شركة الواحة للتجارة ذ.م.م', 'country' => 'KW', 'form' => 'ذ.م.م', 'registration_no' => '448812', 'currency' => 'KWD', 'formed_on' => '2019-05-01', 'status' => 'active']);
+    }
+
+    /** @param array<string, mixed> $a */
+    protected function lawsuit(array $a = []): LegalCase
+    {
+        return LegalCase::query()->create($a + ['title' => 'نزاعُ توريدٍ مع المورّد', 'company_id' => $this->co->id, 'kind' => 'نزاع', 'opponent' => 'شركة التوريد', 'status' => 'قيد النظر']);
     }
 
     /** ربطٌ تُحقِّق منه */

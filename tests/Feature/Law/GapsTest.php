@@ -97,7 +97,7 @@ class GapsTest extends TestCase
         $no = $this->person(self::WRITE);
         $this->assertArrayNotHasKey('licence', $this->gaps($no));
         $this->e->facts()->toBase()->delete();
-        $this->actingAs($no)->get(route('law.entity', $this->e->id))->assertOk()->assertSee('وهو لا يظهر لحسابك')->assertDontSee('إقرارُ الضريبة');
+        $this->actingAs($no)->get(route('law.entity', $this->e->id))->assertOk()->assertSee('ولا تظهر لحسابك مواعيدُ السجلات والرخص')->assertDontSee('إقرارُ الضريبة');
     }
 
     public function test_where_duties_are_judged_by_proof_the_file_says_the_same(): void

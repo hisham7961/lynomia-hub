@@ -3,6 +3,7 @@
 namespace App\Support\Law;
 
 use App\Models\Company;
+use App\Models\LegalCase;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityFact;
 use App\Models\User;
@@ -18,7 +19,12 @@ use Illuminate\Support\Collection;
 final class LawDates
 {
     /** قبل كم يوماً يُقال إنه يقترب */
-    public const LEAD = ['director' => 60];
+    public const LEAD = ['director' => 60, 'step' => 14, 'hearing' => 14];
+
+    public const UNNAMED = 'قضيةٌ عنوانُها محجوبٌ عنك';
+
+    /** موعدُ القضية ⇒ حقلُه وعمودُه، وما يُقال إن فات */
+    private const CASE_DAYS = ['step' => ['stepBy', 'step_by', 'فاتت المهلةُ ولم يُكتب ما جرى'], 'hearing' => ['nextHearing', 'next_hearing', 'مضى يومُ الجلسة ولم يُكتب ما بعدها']];
 
     /** النوعُ في سجل الامتثال الذي تُعرف منه الرخصُ التجارية */
     public const LICENCE = 'ترخيص تجاري';
@@ -27,11 +33,12 @@ final class LawDates
      * ما فات أو اقترب، والأقدمُ أولاً.
      *
      * @param  ?list<array<string, mixed>>  $kept  ما في سجل الامتثال لشركاته (`registrations`)
+     * @param  list<array<string, mixed>>  $cases  مواعيدُ قضاياها المفتوحة (`ofCase`)
      * @return list<array<string, mixed>>
      */
-    public static function near(LegalEntity $e, bool $private, ?array $kept): array
+    public static function near(LegalEntity $e, bool $private, ?array $kept, array $cases = []): array
     {
-        $out = array_values(array_filter([...self::terms($e, $private), ...$kept ?? []], fn (array $d) => in_array($d['state'], [DutyJudge::LATE, DutyJudge::SOON], true) || ($d['near'] ?? false)));
+        $out = array_values(array_filter([...self::terms($e, $private), ...$kept ?? [], ...$cases], fn (array $d) => in_array($d['state'], [DutyJudge::LATE, DutyJudge::SOON], true) || ($d['near'] ?? false)));
         usort($out, fn (array $a, array $b) => [$a['deadline'] ?? '9999', $a['key']] <=> [$b['deadline'] ?? '9999', $b['key']]);
 
         return $out;
@@ -53,6 +60,28 @@ final class LawDates
 
         return ['key' => 'law:' . $f->id, 'title' => 'ولاية ' . ($f->said()['name'] ?? ''), 'kind' => 'نهاية ولاية', 'authority' => null, 'url' => route('law.entity', $e->id) . '#director',
             'why' => $j['state'] === DutyJudge::LATE ? 'انتهت الولاية ولم يُكتب ما بعدها' : ''] + $j;
+    }
+
+    /**
+     * مواعيدُ قضيةٍ مفتوحةٍ كما كُتبت، والأقدمُ أولاً. والمهلةُ ممّا بلّغته الجهة، لا من حسابٍ هنا.
+     *
+     * @param  object  $c  سجلُّها أو صفُّها
+     * @return list<array<string, mixed>>
+     */
+    public static function ofCase(?User $u, object $c): array
+    {
+        if (in_array((string) $c->status, LegalCase::ENDED, true)) return [];
+        $hide = fn (string $f) => hub_field_mode($u, 'cases', $f) === 'hide';
+        $out = [];
+        foreach (self::CASE_DAYS as $what => [$field, $col, $late]) {
+            if ($hide($field) || blank($c->{$col})) continue;
+            $j = DutyJudge::date(substr((string) $c->{$col}, 0, 10), self::LEAD[$what]);
+            $out[] = ['key' => "case:{$c->id}:{$what}", 'title' => $hide('title') ? self::UNNAMED : (string) $c->title, 'kind' => (string) (collect(hub_mod('cases')['fields'])->firstWhere('key', $field)['label'] ?? ''),
+                'authority' => $hide('authority') ? null : $c->authority, 'url' => route('m.show', ['cases', $c->id]), 'why' => $j['state'] === DutyJudge::LATE ? $late : ''] + $j;
+        }
+        usort($out, fn (array $a, array $b) => [$a['deadline'], $a['key']] <=> [$b['deadline'], $b['key']]);
+
+        return $out;
     }
 
     /**

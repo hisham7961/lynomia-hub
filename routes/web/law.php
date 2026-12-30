@@ -8,6 +8,7 @@
 | وعدّادُ الكتابة باسمه (`,law`)، فلا يستهلكه ما يكتبه الشخصُ في غير هذه الشاشات.
 */
 
+use App\Http\Controllers\Web\LawCaseController;
 use App\Http\Controllers\Web\LawController;
 use App\Http\Controllers\Web\LawFactController;
 use Illuminate\Support\Facades\Route;
@@ -23,4 +24,6 @@ use Illuminate\Support\Facades\Route;
         Route::get('companies/{id}', [LawFactController::class, 'company'])->whereUuid('id')->name('company');
         Route::get('{of}/{id}/fact', [LawFactController::class, 'form'])->whereIn('of', ['entity', 'company'])->whereUuid('id')->name('fact');
         Route::post('{of}/{id}/fact', [LawFactController::class, 'save'])->whereIn('of', ['entity', 'company'])->whereUuid('id')->middleware('throttle:60,1,law')->name('fact.save');
+        // كلفةُ القضية من صفحة سجلِّها
+        Route::post('cases/{id}/cost', [LawCaseController::class, 'cost'])->whereUuid('id')->middleware('throttle:60,1,law')->name('case.cost');
     });

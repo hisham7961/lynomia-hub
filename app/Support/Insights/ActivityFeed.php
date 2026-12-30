@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,10 @@ final class ActivityFeed
 
         // وحدة لا يراها المستخدم لا يظهر نشاطها: اسم السجل وحده تسريب
         $visible = array_values(array_filter(array_keys(hub_modules()), fn ($m) => hub_can($u, $m, 'v') && ($m !== 'endpoints' || hub_fleet_ok($u))));
+        // ووحدةٌ وراء قدرة: ما جرى في شركاتها المفعَّلة وحدَها
+        foreach ($visible as $m) {
+            if (($on = ModuleGate::companies($m)) !== null) $q->where(fn ($w) => $w->whereNull('audits.module')->orWhere('audits.module', '!=', $m)->orWhereIn('audits.company_id', $on));
+        }
         // وقيدٌ بلا وحدةٍ حدثُ نظامٍ (دخولٌ فاشلٌ باسمه وعنوانه): لحامل علم التدقيق، ولغيره ما فعله هو
         $q->where(fn ($w) => $w->whereIn('audits.module', $visible)
             ->orWhere(fn ($s) => $s->whereNull('audits.module')->when(! hub_flag($u, 'audit'), fn ($o) => $o->where('audits.user_id', $u->id))));

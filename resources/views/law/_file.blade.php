@@ -14,6 +14,7 @@
     $bad = array_filter($gaps, fn ($g) => $g['state'] !== 'ok'); $good = array_filter($gaps, fn ($g) => $g['state'] === 'ok');
     // ما لا يُسأل عنه ولم يُكتب بعد، ليُكتب إن وُجد
     $also = $may ? array_values(array_filter(FactKey::of('entity'), fn ($k) => ! isset($rows[$k]) && ! in_array($k, [...$owned, ...FactKey::NONE], true) && ($private || ! FactKey::isPrivate($k)) && ! in_array($k, array_column($bad, 'key'), true))) : [];
+    $blind = array_filter([$kept === null ? 'السجلات والرخص' : null, $cases === null ? 'القضايا' : null]);
     $first = $companies['rows']->first(); $off = array_diff(array_merge(...array_map('array_keys', array_values($differences))), ['name_ar', 'name_en']);
 @endphp
 @if ($isPast)<p class="wq-say wn"><b>هكذا كان الملفُّ في <bdi>{{ $day }}</bdi></b> بما هو مكتوبٌ فيه اليوم. <a href="{{ route('law.entity', $e->id) }}">عُد إلى اليوم</a></p>@endif
@@ -32,7 +33,8 @@
 @if (! $isPast)
 <section class="sl-why" aria-labelledby="lw-near"><h3 id="lw-near">ما يقترب موعدُه</h3>
     @if ($near)@include('law._near')
-    @else<p class="sub">{{ $kept === null ? 'لا ولايةَ مديرٍ تقترب ممّا يظهر لك. ومواعيدُ السجلات والرخص في سجل الامتثال، وهو لا يظهر لحسابك.' : 'لا موعدَ فات ولا يقترب، ممّا في سجل الامتثال وفي هذا الملفّ.' }}</p>@endif</section>
+    @else<p class="sub">لا موعدَ فات ولا يقترب ممّا يظهر لك.</p>@endif
+    @if ($blind)<p class="wq-nil">ولا تظهر لحسابك مواعيدُ {{ implode(' و', $blind) }}.</p>@endif</section>
 @endif
 <section class="sl-src" aria-labelledby="lw-who"><h3 id="lw-who">من هو</h3>
     <dl>@foreach ($see as $f => $x)@if ($x !== null)<div><dt>{{ EntityDesk::SAYS[$f] }}</dt><dd><bdi>{{ EntityDesk::say($f, $x) }}</bdi>
@@ -48,6 +50,12 @@
         @foreach ($companies['rows'] as $c)@if (isset($links[$c->id]))<details class="wq-more" @if (old('do') === 'unlink' && old('link') === $links[$c->id]) open @endif><summary>أنهِ ربطَ «{{ $names[$c->id] ?? 'الشركة' }}»</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="unlink"><input type="hidden" name="link" value="{{ $links[$c->id] }}">
             <label>لماذا؟<input class="inp" name="reason" maxlength="300" value="{{ old('do') === 'unlink' ? old('reason') : '' }}" required></label><button class="btn" data-confirm="إنهاء الربط يغلق الملفَّ عن أهل هذه الشركة. متابعة؟">أنهِ الربط</button></form></details>@endif @endforeach</div>@endif</section>
 </div>
+
+@if ($cases && $cases['open'] + $cases['closed'])
+<section class="sl-src" id="cases" aria-labelledby="lw-cases"><h3 id="lw-cases">القضايا والنزاعات</h3>
+    @if ($cases['rows'])<ul class="lw-l">@foreach (array_slice($cases['rows'], 0, 6) as $x)<li class="lw-f"><div><a href="{{ $x['url'] }}">{{ $x['title'] }}</a>@if ($x['about'])<small>{{ $x['about'] }}</small>@endif</div>@if ($x['status'])<small><span class="bdg {{ hub_tone($x['status']) }}">{{ $x['status'] }}</span></small>@endif</li>@endforeach</ul>@endif
+    <p class="wq-nil">{{ $cases['open'] ? '' : 'لا قضيةَ مفتوحة. ' }}@if ($cases['open'] > 6)والمفتوحةُ {{ Counted::of($cases['open'], 'suit') }}. @endif @if ($cases['closed'])وانتهت {{ Counted::of($cases['closed'], 'suit') }}. @endif<a href="{{ route('m.index', 'cases') }}">افتح سجلَّ القضايا</a></p></section>
+@endif
 
 <section class="sl-src" id="shareholder" aria-labelledby="lw-own"><h3 id="lw-own">من يملكه</h3>
 @if (! $private)<p class="wq-nil">الملاكُ ورأسُ المال والأشخاصُ والحساباتُ تظهر لمن يحمل إذنَ الخاصّ.</p>

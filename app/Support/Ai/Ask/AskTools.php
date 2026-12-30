@@ -4,6 +4,7 @@ namespace App\Support\Ai\Ask;
 
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use Illuminate\Support\Str;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Redactor;
 
 /**
@@ -96,7 +97,7 @@ final class AskTools
         $out = [];
 
         foreach (hub_modules() as $key => $def) {
-            if (! is_array($def) || ! hub_can($u, $key, 'v')) continue;
+            if (! is_array($def) || ! hub_can($u, $key, 'v') || ! ModuleGate::isOn($u, $key)) continue;
             if (! self::modelOf($key)) continue;
 
             $fields = array_values(array_unique(array_map(

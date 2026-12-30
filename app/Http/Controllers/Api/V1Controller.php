@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\ModuleController;
+use App\Support\Platform\Modules\ModuleGate;
 use Illuminate\Http\Request;
 
 /**
@@ -27,7 +28,7 @@ class V1Controller extends ModuleController
     {
         $out = [];
         foreach (hub_modules() as $key => $def) {
-            if (! hub_can(auth()->user(), $key, 'v')) continue;
+            if (! hub_can(auth()->user(), $key, 'v') || ! ModuleGate::isOn(auth()->user(), $key)) continue;
             if (! $this->tokenAllows($key, 'v')) continue;   // الفهرس يصدق عمّا يستطيعه هذا المفتاح
             $out[] = [
                 'key' => $key, 'label' => $def['label'], 'table' => $def['table'],
@@ -382,6 +383,9 @@ class V1Controller extends ModuleController
         if (! hub_can(auth()->user(), $module, $op)) {
             \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403, 'لا تملك هذه الصلاحية على الوحدة', ['module' => $module, 'op' => $op]);
         }
+        if (! ModuleGate::isOn(auth()->user(), $module)) {
+            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::RESOURCE_NOT_FOUND, 404, 'هذه الوحدة غير مفعَّلة لأي من شركاتك', ['kind' => 'module', 'module' => $module]);
+        }
 
         // نطاقات المفتاح: مفتاح مقيد لا يتجاوز قيده حتى لو كان صاحبه يستطيع
         $token = request()->attributes->get('api_token');
@@ -715,7 +719,7 @@ class V1Controller extends ModuleController
         $u = auth()->user();
         $mods = [];
         foreach (hub_modules() as $key => $def) {
-            if ($key === 'users' || ! hub_can($u, $key, 'v') || ! $this->tokenAllows($key, 'v')) continue;
+            if ($key === 'users' || ! hub_can($u, $key, 'v') || ! ModuleGate::isOn($u, $key) || ! $this->tokenAllows($key, 'v')) continue;
             $mods[] = $key;
         }
 

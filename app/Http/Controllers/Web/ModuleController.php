@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Support\Platform\Modules\Face;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ class ModuleController extends Controller
         $def = hub_mod($module);
         abort_if(! $def || $module === 'users', 404);           // users لها صفحتها الإدارية الخاصة
         abort_unless(hub_can(auth()->user(), $module, $op), 403, 'لا تملك صلاحية على هذه الوحدة');
+        abort_unless(ModuleGate::isOn(auth()->user(), $module), 404, 'هذه الوحدة غير مفعَّلة لأي من شركاتك');
 
         // Permissions 360 · 12.1 — أسطولُ النقاطِ الطرفيّة بوّابتُه واحدة: بابُ الوحدةِ
         // العامُّ يشترط ما يشترطه المركزُ نفسُه (مالك/secOps)، فلا يلتفُّ `endpoints:v`

@@ -178,6 +178,8 @@ return [
 
             'compliance',
 
+            'cases',
+
             'ideas',
 
             'policyacks',
@@ -528,6 +530,7 @@ return [
             'policies'      => 'CACHEABLE_INCREMENTAL',
             'obligations'   => 'CACHEABLE_INCREMENTAL',
             'compliance'    => 'CACHEABLE_INCREMENTAL',
+            'cases'         => 'ONLINE_ONLY',   // نصٌّ قانونيّ، ووراء قدرةٍ تُطفأ: لا نسخةَ منه على الجهاز
             'ideas'         => 'CACHEABLE_INCREMENTAL',
             'policyacks'    => 'CACHEABLE_INCREMENTAL',
             'incidents'     => 'CACHEABLE_INCREMENTAL',
