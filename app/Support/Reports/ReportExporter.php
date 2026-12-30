@@ -5,6 +5,8 @@ namespace App\Support\Reports;
 use App\Models\ReportExport;
 use App\Models\User;
 use App\Support\Access\AuthorityMark;
+use App\Support\Documents\Sealing\Resealing;
+use App\Support\Documents\Sealing\Sealing;
 use App\Support\Insights\Books\BooksExport;
 use App\Support\Platform\Modules\ModuleExport;
 use App\Support\Sources\MirrorScope;
@@ -90,6 +92,8 @@ final class ReportExporter
                 if ($e->rows >= $e->total && ! self::whole($e)) {
                     $why = self::LOST;
                 } elseif ($e->rows >= $e->total || microtime(true) >= $until) {
+                    // يُكتب مقروءاً صفحةً في موضعها، ويُختم حين يكتمل
+                    if ($e->rows >= $e->total && Sealing::on() && ! Resealing::seal(self::disk()->path(self::path($e)))) throw new \RuntimeException('تعذّر ختمُ ملفّ التقرير');
                     self::mark($e, ['held_until' => null] + ($e->rows >= $e->total ? ['status' => ReportExport::READY] : []));
 
                     return;

@@ -63,6 +63,8 @@ class SecurityFindings
         'freeze_exports' => 'medium',
         'freeze_tokens'  => 'medium',
         'file_scanner'   => 'medium',     // الملفاتُ المرفوعة لا يفحصها أحد، أو الفاحصُ صامت
+        'files_sealed'   => 'medium',     // المستنداتُ على القرص تُقرأ بلا مفتاح، أو مختومٌ لا يفتحه مفتاحٌ هنا
+        'older_key'      => 'medium',     // مفتاحُ تطبيقٍ بُدّل وما زال يفتح ما عُمّي به
         'kr_source'      => 'medium',     // نتيجةٌ آليّةٌ تعلن لكاتبها ما ليس في صلاحيته — قرارٌ للمالك
     ];
 

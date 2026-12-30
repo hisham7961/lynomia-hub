@@ -4,6 +4,9 @@ namespace App\Support\Security\Scanning;
 
 use App\Models\Attachment;
 use App\Models\User;
+use App\Support\Documents\Sealing\KeptFile;
+use App\Support\Documents\Sealing\Resealing;
+use App\Support\Documents\Sealing\SealBroken;
 use App\Support\Platform\Counted;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -124,7 +127,13 @@ final class FileScans
 
         foreach (self::due() as [$path, $row, $above]) {
             if (microtime(true) >= $until) return ['left' => true] + $out;
-            $v = $scanner->scan(Storage::disk('local')->path($above . $path));
+            try {
+                $v = $scanner->scan(KeptFile::at(Storage::disk('local')->path($above . $path)));
+            } catch (SealBroken) {
+                self::settle($path, $row, ScanVerdict::unreadable());   // لا يقف به ما بعده
+
+                continue;
+            }
             self::heard($v->state !== ScanVerdict::SILENT);
             if ($v->state === ScanVerdict::SILENT) return ['silent' => true, 'left' => true] + $out;
             $out['looked']++;
@@ -203,7 +212,7 @@ final class FileScans
         if (! is_dir($root . $folder)) return;
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . $folder, \FilesystemIterator::SKIP_DOTS)) as $f) {
             $path = substr((string) $f, strlen($root));
-            if ($f->isFile() && ! $f->isLink() && ! \Illuminate\Support\Str::startsWith($path, self::SKIPPED)) yield $path;
+            if ($f->isFile() && ! $f->isLink() && ! \Illuminate\Support\Str::startsWith($path, self::SKIPPED) && ! str_ends_with($path, Resealing::BESIDE)) yield $path;
         }
     }
 

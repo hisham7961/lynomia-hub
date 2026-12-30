@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -76,6 +77,7 @@ class FileController extends Controller
 
         foreach ([storage_path('app/' . $path), storage_path('app/public/' . $path)] as $abs) {
             if (is_file($abs)) {
+                $abs = KeptFile::at($abs);
                 /*
                  * **لا تنفيذَ لمرفوع.** كانت البوابة تبثّ بترويسة noindex وحدها
                  * والنوعُ يُخمَّن من الملف — فـSVG/HTML مرفوعٌ في حقل وحدةٍ يعمل

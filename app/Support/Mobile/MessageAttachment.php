@@ -2,6 +2,7 @@
 
 namespace App\Support\Mobile;
 
+use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -26,8 +27,8 @@ final class MessageAttachment
         return [
             'id' => $ownerId,
             'name' => basename((string) $path),
-            'size' => (int) (@filesize($abs) ?: 0),
-            'mime' => (string) (@mime_content_type($abs) ?: 'application/octet-stream'),
+            'size' => KeptFile::size($abs),
+            'mime' => KeptFile::mime($abs) ?: 'application/octet-stream',
             'download' => route($routeName, ['id' => $ownerId], false),
         ];
     }
@@ -53,7 +54,7 @@ final class MessageAttachment
         abort_if($abs === null, 404, 'المرفق غير موجود');
         \App\Support\Security\Scanning\FileScans::refuse($path);
 
-        return response()->download($abs, basename((string) $path), [
+        return response()->download(KeptFile::at($abs), basename((string) $path), [
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

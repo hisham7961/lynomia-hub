@@ -36,6 +36,9 @@ class AppServiceProvider extends ServiceProvider
                 : \App\Support\Ai\Ask\AskGeneratorFactory::make();
         });
 
+        // القرصُ الخاصّ: يختم المستندات على القرص إن شُغّل الختم، ويقرأ المختومَ والمقروء
+        $this->callAfterResolving('filesystem', fn ($files) => $files->extend('sealed', \App\Support\Documents\Sealing\SealedDisk::build(...)));
+
         // حداثةُ مرآة المصادر للمؤشّرات
         $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\MirrorSourceFreshness::class);
 
