@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\ProjectLens;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -86,7 +87,7 @@ class CapacityController extends Controller
         // من حُجبت عنه حالةُ الاعتماديّة لا تقول له القائمةُ أيُّها ملغى
         $q = DB::table('dependencies')->whereNull('deleted_at')
             ->when(! FieldMask::hidden('deps', 'status'), fn ($w) => $w->whereNotIn('status', ['ملغاة', 'مُستبدَلة']));
-        if ($lens['on']) {
+        if ($lens['on'] && ! ProjectLens::blind('deps')) {
             $pid = $lens['id'];
             $q->where(fn ($w) => $w->where('project_id', $pid)
                 ->orWhereIn('app_id', fn ($sub) => $sub->select('id')->from('applications')->where('project_id', $pid))

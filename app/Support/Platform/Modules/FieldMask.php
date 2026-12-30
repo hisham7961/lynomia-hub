@@ -122,6 +122,16 @@ final class FieldMask
         return $text;
     }
 
+    /** أمحجوبٌ عن القارئ الحقلُ الذي عمودُه هذا؟ (حالةُ الوحدة وربطُها يُعرفان بالعمود لا بالمفتاح) */
+    public static function column(string $module, ?string $col, $user = null): bool
+    {
+        foreach ($col ? hub_mod($module)['fields'] ?? [] : [] as $f) {
+            if (($f['col'] ?? $f['key']) === $col) return self::hidden($module, (string) $f['key'], $user);
+        }
+
+        return false;
+    }
+
     /** أعمدةُ الوحدة المحجوبةُ عن القارئ @return list<string> */
     public static function columns(string $module, $user = null): array
     {

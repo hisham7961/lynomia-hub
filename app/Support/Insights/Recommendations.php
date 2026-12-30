@@ -89,8 +89,10 @@ final class Recommendations
             /*
              * **والتنبيهُ لا يقول ما حُجب**: كتلةٌ يقوم عددُها أو نصُّها على حقلٍ محجوبٍ عن القارئ لا تُبثّ
              * له، ويُحفظ اسمُها في `masked` فتقول الشاشةُ «محجوبٌ عن دورك» لا «لا تنبيهات».
+             * وكتلةٌ تُسقط ما أُغلق تقوم على الحالة، والمضيَّقةُ بعدسةِ مشروعٍ (`$in`) تقوم على ربط السجلّ به.
              */
             $masked = [];
+            $in = $projectId ? ['projectId'] : [];
             $may = function (string $label, array $need) use (&$masked): bool {
                 foreach ($need as $m => $keys) {
                     if (! FieldMask::hidden($m, $keys)) continue;
@@ -144,7 +146,7 @@ final class Recommendations
             // يَسرد كلَّ مشاريع المنشأة (اسماً ودرجةَ صحّة) لمستخدمٍ محصورٍ بمشاريعه،
             // بينما كتلتا الركود والحواجب على الجدول نفسِه تحصرانه — تسريبٌ ثابتُ التناقض.
             try {
-                $projects = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
+                $projects = ! $may('مشروع متعثر', ['projects' => ['status']]) ? [] : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                     ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', hub_closed_states()))
                     ->when($projectId, fn ($q) => $q->where('id', $projectId))
                     ->orderBy('id')->limit(40)->get(['id', 'name']);   // حتميّةُ اختيار الأربعين بين المحرّكين
@@ -185,7 +187,7 @@ final class Recommendations
                 // صلاحيّةُ `fin:v` تُفرَض عند مُصدِرِ البطاقة (`$add`) لا هنا —
                 // قاعدةٌ واحدةٌ لكلِّ الكُتل، وتحترم السياقَ النظاميَّ بلا جلسة (L5-03).
                 if (\Illuminate\Support\Facades\Schema::hasTable('fin_documents')
-                    && $may('مستحق متأخر', ['fin' => ['kind', 'state', 'due', 'total', 'paid']])) {
+                    && $may('مستحق متأخر', ['fin' => ['kind', 'state', 'due', 'total', 'paid', ...$in]])) {
                     // التعريفُ الموحَّد `hub_fin_outstanding` (أنواعُ الدخل الحقيقية لا
                     // «فاتورة» المجرّدة)، منطَّقٌ بـhub_scope كبقيّة كُتل المركز.
                     $base = hub_scope(\Illuminate\Support\Facades\DB::table('fin_documents')->whereNull('deleted_at'), 'fin')
@@ -209,6 +211,7 @@ final class Recommendations
 
             // ٦) انتهاءات وشيكة (٧ أيام)
             try {
+                if (ExpiryRadar::withheld()) $masked[] = 'بعض المواعيد القريبة';
                 $soon = collect(hub_expiry())->filter(fn ($i) => ($i['days'] ?? 99) <= 7)->take(6);
                 foreach ($soon as $i) {
                     $add($i['days'] < 0 ? 'حرج' : 'مهم', '⏳', 'ينتهي قريباً: ' . $i['name'],
@@ -267,7 +270,7 @@ final class Recommendations
             // (تدقيقُ المشروع + آخرُ تحديثِ مهمّة)، منطَّقةٌ بـhub_scope كالبقية.
             try {
                 $paused = hub_paused_states();   // السلطةُ نفسُها التي يسألها الحاسب — F-05
-                $projs = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
+                $projs = ! $may('مشروع راكد', ['projects' => ['status']]) ? collect() : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                     ->where(fn ($w) => $w->whereNull('status')
                         ->orWhere(fn ($q) => $q->whereNotIn('status', hub_closed_states())->whereNotIn('status', $paused)))
                     ->when($projectId, fn ($q) => $q->where('id', $projectId))
@@ -359,7 +362,7 @@ final class Recommendations
             // تُحَلّ تلقائياً بحلِّ التذكرة (لا تعود resLate). لا مؤقّتاتٍ جديدة: تُشتقّ من القائم.
             try {
                 if (\Illuminate\Support\Facades\Schema::hasTable('tickets') && hub_can(auth()->user(), 'tickets', 'v')
-                    && $may('خرق SLA', ['tickets' => ['status', 'priority']])) {
+                    && $may('خرق SLA', ['tickets' => ['status', 'priority', ...$in]])) {
                     $open = hub_scope(\Illuminate\Support\Facades\DB::table('tickets')->whereNull('deleted_at'), 'tickets')
                         ->whereNotIn('status', ['تم الحل', 'مغلقة'])
                         ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
@@ -398,7 +401,7 @@ final class Recommendations
             // نسبةٌ لا مبلغَ كلفةٍ داخليّ؛ القيمةُ التعاقدية إيرادٌ تراه لوحاتُ الرصد.
             // والنسبةُ قسمةُ فرقِ أوامر التغيير على إجمالي العرض: تُحجب بحجب أيِّهما.
             try {
-                $rows = ! $may('انحراف نطاق', ['quotes' => ['total'], 'changeorders' => ['valueDelta'], 'projects' => ['revExp']]) ? [] : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
+                $rows = ! $may('انحراف نطاق', ['quotes' => ['total'], 'changeorders' => ['valueDelta'], 'projects' => ['revExp', 'status']]) ? [] : hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
                     ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', hub_closed_states()))
                     ->when($projectId, fn ($q) => $q->where('id', $projectId))
                     ->orderBy('id')->limit(80)->get(['id', 'name', 'meta']);
@@ -433,7 +436,7 @@ final class Recommendations
             // «مهم»، و≥ ٢٠ نقطةً أو انقلابُ الهامش إلى الخسارة «حرج». هامشٌ داخليٌّ
             // بحت: يبقى خلف `hub_org_analytics_guard` وصلاحيةِ المالية كسائر الكلفة.
             try {
-                $seesProfit = ProjectEconomics::sees()['profit'];
+                $seesProfit = ProjectEconomics::sees()['profit'] && ! FieldMask::hidden('projects', 'status');
                 if (! $seesProfit && hub_can(auth()->user(), 'fin', 'v')) $masked[] = 'تدهور هامش';
                 if ($seesProfit && \Illuminate\Support\Facades\Schema::hasTable('metric_points') && hub_can(auth()->user(), 'fin', 'v')) {
                     $rows = hub_scope(\Illuminate\Support\Facades\DB::table('projects')->whereNull('deleted_at'), 'projects')
@@ -494,7 +497,7 @@ final class Recommendations
             try {
                 if (\App\Support\Platform\SchemaCache::hasColumn('quote_milestones', 'reached_at')
                     && hub_can(auth()->user(), 'quotes', 'v')
-                    && $may('معلم دفع بلا فاتورة', ['quotes' => ['status', 'total', 'amount'], 'fin' => ['state']])) {
+                    && $may('معلم دفع بلا فاتورة', ['quotes' => ['status', 'total', 'amount', ...$in], 'fin' => ['state']])) {
                     $cur = fn ($q) => FieldMask::hidden('quotes', 'currency') ? '' : ' ' . Currency::canon($q->currency);
                     $dead = (array) config('hub.fin.dead', []);
                     $qSub = hub_scope(\App\Models\Quote::query(), 'quotes')

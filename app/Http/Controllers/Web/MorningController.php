@@ -265,6 +265,7 @@ class MorningController extends Controller
                                                               : ' (بعد ' . $e['days'] . ' يوماً)') : ''), ' ·'),
                 'u' => isset($e['module'], $e['id']) ? hub_expiry_url($e) : null,
                 'tone' => (($e['days'] ?? 99) < 0) ? 'bad' : 'wn']);
+        if (\App\Support\Insights\ExpiryRadar::withheld($u)) $masked[] = 'بعض المواعيد القريبة';
         $add('⏳', 'ينتهي خلال ' . hub_radar_window() . ' يوماً',
             'رخص ودومينات وشهادات على وشك الانتهاء — منها ' . $expWeek
             . ' متأخّرٌ أو ينتهي خلال ٧ أيام، وهو ما تعدّه شارةُ الشريط الجانبيّ',

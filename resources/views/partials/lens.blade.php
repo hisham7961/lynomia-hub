@@ -4,9 +4,10 @@
     $lensList = hub_lens_projects();
     $lensQs = collect(request()->query())->except(['p', 'page'])->all();
     // الوحدات التي لا طريق لها إلى مشروع — تُقال صراحةً بدل أن تبدو مُرشَّحة
-    $lensBlind = collect($lensModules ?? [])
-        ->filter(fn ($m) => hub_lens_path($m)['mode'] === 'none')
-        ->map(fn ($m) => hub_mod($m)['label'] ?? $m)->values();
+    $lensNames = fn (callable $which) => collect($lensModules ?? [])->filter($which)->map(fn ($m) => hub_mod($m)['label'] ?? $m)->values();
+    $lensBlind = $lensNames(fn ($m) => hub_lens_path($m)['mode'] === 'none');
+    // ومن حُجب عنه الربطُ لا تُضيَّق له به القائمة، ويُقال له ذلك
+    $lensHid = $lensNames(fn ($m) => \App\Support\Platform\Modules\ProjectLens::blind($m));
 @endphp
 <div class="card" style="padding:10px 12px;margin-bottom:12px">
     <form method="GET" class="filters" style="margin:0">
@@ -33,6 +34,11 @@
         <div class="sub" style="margin-top:8px">
             ⚠️ هذه الأجزاء لا ترتبط بمشروع فتبقى على مستوى المنشأة:
             <b>{{ $lensBlind->implode(' · ') }}</b> — لا تُقرأ كأنها مُرشَّحة.
+        </div>
+    @endif
+    @if (($lens['on'] ?? false) && $lensHid->isNotEmpty())
+        <div class="sub" style="margin-top:8px">
+            🔒 ربطُ هذه الأجزاء بالمشروع محجوب عن دورك، فتبقى على مستوى المنشأة: <b>{{ $lensHid->implode(' · ') }}</b>
         </div>
     @endif
 </div>

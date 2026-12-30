@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\ProjectLens;
 use Illuminate\Support\Facades\DB;
 
 /** المركز القانوني — نظرة واحدة على العقود والرخص والالتزامات وتجديداتها */
@@ -21,14 +22,16 @@ class LegalController extends Controller
 
         // الالتزامات وطلبات التوقيع: عمود المشروع فيها شبه فارغ (يُملأ وقت
         // الترحيل فقط) — فالطريق الأمتن: العمود **أو** عقدُها في المشروع.
-        $viaContract = fn ($q) => $pid ? $q->where(fn ($w) => $w->where('project_id', $pid)
+        // ومن حُجب عنه ربطُ العقد بمشروعه لا يُضيَّق له به: ما بقي يقول أيُّ العقود للمشروع
+        $noLink = ProjectLens::blind('contracts');
+        $viaContract = fn ($q, bool $blind) => $pid && ! $blind ? $q->where(fn ($w) => $w->where('project_id', $pid)
             ->orWhereIn('contract_id', DB::table('contracts')->select('id')->where('project_id', $pid))) : $q;
         $today = now()->toDateString();
         $soon = now()->addDays(60)->toDateString();
         $activeish = fn ($q) => hub_open_scope($q);
         // ما حُجب حقلُه لا يُسرد به ولا يُعدّ، وتقول الشاشةُ إنّه محجوب
         $see = [
-            'end' => ! FieldMask::hidden('contracts', 'end'),
+            'end' => ! FieldMask::hidden('contracts', ['end', 'status']),
             'active' => ! FieldMask::hidden('contracts', 'status'),
             'value' => ! FieldMask::hidden('contracts', ['value', 'currency', 'status']),
             'types' => ! FieldMask::hidden('contracts', 'type'),
@@ -72,7 +75,7 @@ class LegalController extends Controller
         // v2.124: التزامات متتبعة تستحق (وحدة م7) بدل قصاصات النص القديمة
         // والعدُّ قبل القصّ هنا كذلك (W-5)
         $obligationsQ = \Illuminate\Support\Facades\Schema::hasTable('contract_obligations')
-            ? $viaContract(hub_scope(\App\Models\ContractObligation::query(), 'obligations'))
+            ? $viaContract(hub_scope(\App\Models\ContractObligation::query(), 'obligations'), ProjectLens::blind('obligations'))
                 ->whereNotIn('status', ['مكتمل', 'ملغي'])->whereNotNull('due')
                 ->whereDate('due', '<=', now()->addDays(31))->when(! $see['due'], fn ($q) => $q->whereRaw('1 = 0'))
             : null;
@@ -97,7 +100,7 @@ class LegalController extends Controller
          * أقدمَ إرسالاً، وهو سقفٌ يُقال ولا يُدَّعى غيرُه.
          */
         $stuckAll = app(EsignController::class)->filterVisible(
-            $viaContract(\App\Models\SignRequest::where('status', 'بانتظار التوقيع'))->whereNull('cancelled_at')
+            $viaContract(\App\Models\SignRequest::where('status', 'بانتظار التوقيع'), $noLink)->whereNull('cancelled_at')
                 ->whereNotNull('sent_at')->where('sent_at', '<=', now()->subDays(7))
                 ->orderBy('sent_at')->limit(50)->get()
         );
@@ -108,7 +111,7 @@ class LegalController extends Controller
         $pendingSteps = \Illuminate\Support\Facades\Schema::hasTable('contract_approval_steps')
             ? \App\Models\ContractApprovalStep::where('status', 'بانتظار')
                 // لا عمود مشروع على المرحلة — الطريق عبر طلب التوقيع أو عقده
-                ->when($pid, fn ($q) => $q->whereIn('request_id',
+                ->when($pid && ! $noLink, fn ($q) => $q->whereIn('request_id',
                     DB::table('sign_requests')->select('id')->where('project_id', $pid)
                         ->orWhereIn('contract_id', DB::table('contracts')->select('id')->where('project_id', $pid))))
                 // **القصُّ للعرضِ أُخِّر إلى ما بعد الترشيح** (W-5): كان `take(8)`
@@ -138,8 +141,8 @@ class LegalController extends Controller
             ->where(fn ($q) => $q->where('status', 'قيد التجديد')
                 ->orWhere(fn ($w) => $w->where('kind', 'تجديد')->where('status', 'مسودة')));
         $renewalsN = (clone $renewalsQ)->count();
-        $renewals = $renewalsQ
-            ->orderByDesc('created_at')->limit(8)->get(['id', 'title', 'doc_no', 'status', 'kind', 'date_end']);
+        $renewals = FieldMask::rows('contracts', $renewalsQ
+            ->orderByDesc('created_at')->limit(8)->get(['id', 'title', 'doc_no', 'status', 'kind', 'date_end']));
 
         // v2.124: التوزيع بالمسؤول (الساري فقط) — أسماء حقيقية لا معرفات
         $byOwnerRaw = ! $see['owners'] ? collect() : $activeish($base())->whereNotNull('owner_id')

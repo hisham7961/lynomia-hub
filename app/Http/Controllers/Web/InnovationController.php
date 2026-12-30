@@ -7,6 +7,7 @@ use App\Models\Idea;
 use App\Models\Project;
 use App\Support\Insights\Innovation;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\ProjectLens;
 
 /**
  * مركز الابتكار: لوحة الأفكار مرتّبة بدرجة ICE (الأثر × الثقة × السهولة)،
@@ -33,7 +34,7 @@ class InnovationController extends Controller
          * أثرٌ وثقةٌ وسهولةٌ لا شيءَ منها فارغ — وهو شرطٌ يُكتب استعلاماً.
          */
         $ideasQ = fn () => hub_scope(Idea::query(), 'ideas')
-            ->when($lens['id'], fn ($q) => $q->where(fn ($w) => $w->where('project_id', $lens['id'])
+            ->when($lens['id'] && ! ProjectLens::blind('ideas'), fn ($q) => $q->where(fn ($w) => $w->where('project_id', $lens['id'])
                 ->orWhereIn('service_id', \Illuminate\Support\Facades\DB::table('services')
                     ->select('id')->where('project_id', $lens['id']))));
         $ideasN = $ideasQ()->count();

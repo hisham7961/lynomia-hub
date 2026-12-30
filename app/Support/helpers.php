@@ -5322,36 +5322,10 @@ if (! function_exists('hub_feed_state_of')) {
 // ─────────────────────────────────────────────────────────────────────────
 
 if (! function_exists('hub_lens_path')) {
-    /**
-     * كيف يُوصَل من وحدةٍ إلى مشروعها: مباشرةً بعمود، أو بقفزةٍ واحدة، أو لا طريق.
-     * ٦٤ وحدة من ٧٣ مباشرة، واثنتان بقفزة، وسبعٌ لا علاقة لها بمشروع أصلاً —
-     * وهذه الأخيرة **تُقال صراحةً** بدل أن تعرض كل شيء وكأن المُرشِّح طُبّق.
-     */
+    /** كيف يُوصَل من وحدةٍ إلى مشروعها — المنطقُ في `ProjectLens::path` */
     function hub_lens_path(string $module): array
     {
-        static $memo = [];
-        if (isset($memo[$module])) return $memo[$module];
-
-        $def = hub_mod($module);
-        $t = $def['table'] ?? null;
-        if (! $t || ! \Illuminate\Support\Facades\Schema::hasTable($t)) {
-            return $memo[$module] = ['mode' => 'none'];
-        }
-        if (\App\Support\Platform\SchemaCache::hasColumn($t, 'project_id')) {
-            return $memo[$module] = ['mode' => 'direct', 'col' => 'project_id'];
-        }
-
-        // قفزةٌ واحدة عبر مرجعٍ يحمل المشروع
-        foreach (['app_id' => 'applications', 'emp_id' => 'employees', 'client_id' => 'clients',
-                  'contract_id' => 'contracts', 'asset_id' => 'assets', 'objective_id' => 'objectives',
-                  'social_id' => 'social_accounts', 'policy_id' => 'policies'] as $c => $tt) {
-            if (\App\Support\Platform\SchemaCache::hasColumn($t, $c)
-                && \App\Support\Platform\SchemaCache::hasColumn($tt, 'project_id')) {
-                return $memo[$module] = ['mode' => 'via', 'col' => $c, 'table' => $tt];
-            }
-        }
-
-        return $memo[$module] = ['mode' => 'none'];
+        return \App\Support\Platform\Modules\ProjectLens::path($module);
     }
 }
 
@@ -5377,20 +5351,10 @@ if (! function_exists('hub_lens')) {
 }
 
 if (! function_exists('hub_lens_apply')) {
-    /** تطبيق العدسة على استعلام وحدةٍ ما — بلا عدسةٍ يعود الاستعلام كما هو */
+    /** تطبيق العدسة على استعلام وحدةٍ ما — المنطقُ في `ProjectLens::apply` */
     function hub_lens_apply($q, string $module, ?string $projectId)
     {
-        if (! $projectId) return $q;
-        $path = hub_lens_path($module);
-
-        if ($path['mode'] === 'direct') return $q->where($path['col'], $projectId);
-        if ($path['mode'] === 'via') {
-            return $q->whereIn($path['col'], function ($sub) use ($path, $projectId) {
-                $sub->select('id')->from($path['table'])->where('project_id', $projectId);
-            });
-        }
-
-        return $q;   // لا طريق — المسؤولية على الشاشة أن تقول ذلك لا أن تُخفي
+        return \App\Support\Platform\Modules\ProjectLens::apply($q, $module, $projectId);
     }
 }
 

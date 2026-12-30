@@ -3,6 +3,7 @@
 namespace App\Support\Apps;
 
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\ProjectLens;
 
 /**
  * محرّكاتٌ نُقلت من `helpers.php` (docs/REORG_PLAN.md §R5) — والدوالُّ العامّةُ بأسمائها
@@ -58,7 +59,7 @@ final class AppQuality
             // الترشيح **داخل** الاستعلام قبل القصّ: ترشيحٌ بعده يُخفي تطبيقات
             // المشروع الواقعة خارج أول ٨٠ اسماً أبجدياً بلا أثر
             $apps = hub_scope(\Illuminate\Support\Facades\DB::table('applications')->whereNull('deleted_at'), 'apps')
-                ->when($projectId, fn ($q) => $q->where('project_id', $projectId))
+                ->when($projectId && ! ProjectLens::blind('apps'), fn ($q) => $q->where('project_id', $projectId))
                 ->orderBy('name')->limit(80)->get(['id', 'name', 'ver', 'status', 'project_id',
                     'downloads', 'rating', 'reviews', 'auto_store']);
             if ($apps->isEmpty()) return [];
