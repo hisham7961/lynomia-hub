@@ -26,7 +26,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class ConnectionPurge
 {
+    /** قيدٌ لكلِّ شركةٍ بأعدادها وحدَها: قارئُ سجلِّها لا يقرأ أعدادَ غيرها */
     public const AUDIT_ORDER = 'مسح بيانات اتصال أودو';
+    /** والمجموعُ بلا شركة: يقرؤه من لا تقيّده شركة */
+    public const AUDIT_TOTAL = 'مسح بيانات اتصال أودو بكاملها';
     public const AUDIT_DONE = 'اكتمل مسح بيانات اتصال أودو';
 
     /** أقصى زمنٍ يُنتظر في الشاشة */
@@ -85,6 +88,8 @@ final class ConnectionPurge
         foreach (OdooConnection::onlyTrashed()->whereNotNull('purge_at')->whereNull('purged_at')->orderBy('purge_at')->orderBy('id')->get() as $c) {
             if (microtime(true) >= $until) break;
             $out[(string) $c->name] = MirrorSync::locked($c->id, $seconds + 120, fn () => ['status' => self::sweep($c->id, $until) ? 'done' : 'partial'])['status'];
+            // قد يكون الأمرُ انقطع قبل أن يُغلق ما بُني على أرقامها
+            foreach ($c->purged_companies ?? [] as $id) self::tell($id);
         }
 
         return $out;
@@ -96,7 +101,8 @@ final class ConnectionPurge
         return DB::transaction(function () use ($id) {
             $c = OdooConnection::withTrashed()->lockForUpdate()->findOrFail($id);
             $companies = self::companies($id);
-            $before = ConnectionData::counts($id);
+            [$all, $of] = [ConnectionData::counts($id), []];
+            foreach ($companies as $hub) $of[$hub] = ConnectionData::counts($id, OdooCompany::query()->where('connection_id', $id)->where('company_id', $hub)->orderBy('id')->pluck('id')->all());
             $twin = $c->fromSettings() ? $c->replicate(['purge_at', 'purged_at', 'purged_companies', 'deleted_at']) : null;
 
             $c->forceFill(['purge_at' => $c->purge_at ?? now(), 'purged_companies' => array_values(array_unique([...($c->purged_companies ?? []), ...$companies])),
@@ -106,7 +112,11 @@ final class ConnectionPurge
             else PrivateRoute::drop($id);
             // الربطُ يُلغى معها: شركةٌ مربوطةٌ بمصدرٍ محذوف ليست مربوطة
             OdooCompany::query()->where('connection_id', $id)->update(['company_id' => null, 'mapped_by' => null, 'mapped_at' => null, 'removed_at' => now(), 'updated_at' => now()]);
-            hub_audit(self::AUDIT_ORDER, 'settings', null, $c->name, ['before' => ['rows' => $before, 'companies' => $companies]]);
+            foreach ($of as $hub => $rows) hub_audit(self::AUDIT_ORDER, 'settings', null, $c->name, ['company_id' => $hub, 'before' => ['rows' => $rows]]);
+            // وفوق ما يخصّها: ما تشترك فيه، وما لشركةٍ لم تُربط
+            if (array_sum($all) !== array_sum(array_map('array_sum', $of))) {
+                hub_audit($of === [] ? self::AUDIT_ORDER : self::AUDIT_TOTAL, 'settings', null, $c->name, ['company_id' => null, 'before' => ['rows' => $all, 'companies' => $companies]]);
+            }
 
             return $companies;
         });
@@ -123,7 +133,7 @@ final class ConnectionPurge
         }
         $c = OdooConnection::withTrashed()->findOrFail($id);
         $c->forceFill(['purged_at' => now()])->save();
-        hub_audit(self::AUDIT_DONE, 'settings', null, $c->name);
+        hub_audit(self::AUDIT_DONE, 'settings', null, $c->name, ['company_id' => null]);
 
         return true;
     }

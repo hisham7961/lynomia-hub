@@ -14,6 +14,7 @@ use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ops\Odoo;
 use App\Support\Ops\Uptime;
 use App\Support\Ops\WebhookDispatcher;
+use App\Support\Platform\Redactor;
 use App\Support\Platform\Settings;
 use App\Support\Security\SecurityPosture;
 use App\Support\Sources\Odoo\ConnectionCard;
@@ -146,8 +147,42 @@ class OdooPrivateRouteTest extends TestCase
         $audit = DB::table('audits')->where('action', OdooAccessController::AUDIT_ALLOW)->sole();
         $this->assertSame($this->owner->id, $audit->user_id);
         $after = json_decode((string) $audit->after, true);
-        $this->assertSame(['https://erp.company.example:443', [self::AT], 'خادمُ الشركة على Tailscale'], [$after['to'], $after['addresses'], $after['reason']]);
+        $this->assertSame([$route->id, 'خادمُ الشركة على Tailscale', null], [$after['route'], $after['reason'], $audit->company_id]);
         $this->assertSame('INTEGRATION_CHANGED', $audit->category);
+        // والعنوانُ في بطاقته، برقم الإذن الذي في السجلّ
+        $this->get(route('integrations.odoo'))->assertSeeInOrder([self::AT, $route->id]);
+    }
+
+    /** يقرأ السجلَّ من ليس مالكاً: لا العنوانُ الداخليّ ولا بصمتُه (تُخمَّن)، ولا قاعدةُ أودو ومستخدمُه إلا بصمةً. والعامُّ يُقرأ */
+    public function test_السجلُّ_لا_يحمل_العنوانَ_الداخليّ_ولا_القاعدةَ_ولا_المستخدم_من_أيِّ_باب(): void
+    {
+        $other = '10.20.30.77';
+        $this->names[$other] = [$other];
+        $body = ['name' => 'أودو الداخل', 'url' => self::INSIDE, 'db' => 'prod-db-440917', 'username' => 'reader-440917@example.test', 'key' => 'k', 'private' => 1];
+        $this->sure()->post(route('integrations.odoo.store'), $body)->assertSessionHasNoErrors();
+        $id = (string) OdooConnection::query()->sole()->id;
+        $this->post(route('integrations.odoo.route', $id), ['reason' => 'خادمُنا', 'seen' => PrivateRoute::seen(PrivateRoute::of($id))])->assertSessionHasNoErrors();
+        $this->delete(route('integrations.odoo.route.close', $id))->assertSessionHasNoErrors();
+        $this->put(route('integrations.odoo.update', $id), ['url' => 'https://odoo.example.com', 'db' => 'prod-db-551028', 'private' => 0] + $body)->assertSessionHasNoErrors();
+        $this->put(route('integrations.odoo.update', $id), ['url' => 'https://' . $other, 'username' => 'reader-551028@example.test'] + $body)->assertSessionHasNoErrors();
+        $this->post(route('integrations.odoo.defaults'), $body)->assertSessionHasNoErrors();
+        $this->post(route('settings.update'), ['odoo_url' => 'https://main.example.com', 'odoo_db' => 'prod-db-662139', 'odoo_user' => 'reader-662139@example.test', 'odoo_key' => 'k2'])->assertSessionHasNoErrors();
+        // واسمٌ لا يُحلّ لا يُعرف أداخليٌّ هو
+        $this->names['gone.example.com'] = [];
+        DB::table('odoo_connections')->where('id', $id)->update(['url' => 'https://gone.example.com']);
+        $this->put(route('integrations.odoo.update', $id), ['url' => 'https://odoo.example.com', 'private' => 0] + $body)->assertSessionHasNoErrors();
+
+        $said = DB::table('audits')->where('module', 'settings')->orderBy('id')->get()
+            ->map(fn (object $a) => json_encode([$a->name, $a->reason, json_decode((string) $a->before, true), json_decode((string) $a->after, true)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))->implode("\n");
+        foreach ([self::HOST, self::AT, $other, 'gone.example.com', 'prod-db-', 'reader-'] as $leak) {
+            $this->assertStringNotContainsString($leak, $said);
+            $this->assertStringNotContainsString(Redactor::fingerprint($leak), $said);
+        }
+        $this->assertStringNotContainsString(Redactor::fingerprint(self::INSIDE), $said);
+        foreach (['https://odoo.example.com', 'https://main.example.com', Redactor::fingerprint('prod-db-440917'), Redactor::fingerprint('prod-db-551028'), Redactor::fingerprint('prod-db-662139'),
+            Redactor::fingerprint('reader-440917@example.test'), Redactor::fingerprint('reader-551028@example.test'), Redactor::fingerprint('reader-662139@example.test')] as $told) $this->assertStringContainsString($told, $said);
+        // وتاريخُ الإعدادات يقرؤه المالكُ وحدَه، وتُستعاد منه القيمة
+        $this->assertSame(['prod-db-440917', 'prod-db-662139'], DB::table('setting_changes')->where('key', 'odoo.db')->orderBy('id')->pluck('after')->map(fn ($v) => json_decode((string) $v))->all());
     }
 
     /** وإلا عاد النموذجُ بلا علامته، ورُدّ الحفظُ التالي بأن العنوانَ داخليّ */

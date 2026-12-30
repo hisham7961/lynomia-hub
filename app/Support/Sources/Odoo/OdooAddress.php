@@ -170,6 +170,14 @@ final class OdooAddress
         return (string) preg_replace('#^(\s*[a-z][a-z0-9+.\-]*://)[^/@?\#]*@#i', '$1…@', (string) $url);
     }
 
+    /** الرابطُ في سجلّ التدقيق، وقارئُه قد لا يكون المالك: ما ليس عامّاً لا يُكتب، ولا بصمتُه (عناوينُ الشبكة الخاصة تُخمَّن) */
+    public static function audited(string $url): string
+    {
+        $ips = (string) config('hub.outbound', 'on') === 'off' ? [] : self::resolve((string) parse_url(trim($url), PHP_URL_HOST));
+
+        return $ips !== [] && array_filter($ips, fn (string $ip) => ! PublicAddress::is($ip)) === [] ? self::shown($url) : 'عنوانٌ غيرُ عامّ، يُقرأ في شاشة خوادم أودو';
+    }
+
     /** كلُّ ما يؤدّي إليه المضيف بالكتابة الواحدة، وبالمُحلِّل نفسِه الذي يسأله الحارس. واسمٌ بلا IPv4 يُسأل عن IPv6: يبلغه الاتصال @return list<string> */
     public static function resolve(string $host): array
     {

@@ -16,7 +16,7 @@
     <div class="say">
     @foreach ($card['lines'] as $l)<p @class(['txt-bad' => $l['tone'] === 'bad'])>@if (in_array($l['tone'], ['bad', 'wn'], true))⚠️ @endif{{ $l['text'] }}</p>@endforeach
     @if ($route?->allowed_at)
-        <p>يبلغ <bdi class="mono ltr">{{ $dest }}</bdi> داخل شبكةٍ خاصة (<bdi class="mono ltr">{{ implode(', ', $route->addressList()) }}</bdi>) بإذن {{ $route->allower?->name ?? 'مالكٍ سابق' }} في <bdi dir="ltr">{{ $route->allowed_at->format('Y-m-d') }}</bdi>، والسبب: {{ $route->reason }}@if ($route->fingerprint)<br>بصمةُ شهادته الخاصة (SHA-256): <bdi class="mono ltr">{{ strtoupper(implode(':', str_split($route->fingerprint, 2))) }}</bdi>@endif</p>
+        <p>يبلغ <bdi class="mono ltr">{{ $dest }}</bdi> داخل شبكةٍ خاصة (<bdi class="mono ltr">{{ implode(', ', $route->addressList()) }}</bdi>) بإذن {{ $route->allower?->name ?? 'مالكٍ سابق' }} في <bdi dir="ltr">{{ $route->allowed_at->format('Y-m-d') }}</bdi>، والسبب: {{ $route->reason }}<br>رقمُ الإذن في سجلّ التدقيق: <bdi class="mono ltr">{{ $route->id }}</bdi>@if ($route->fingerprint)<br>بصمةُ شهادته الخاصة (SHA-256): <bdi class="mono ltr">{{ strtoupper(implode(':', str_split($route->fingerprint, 2))) }}</bdi>@endif</p>
     @elseif ($route && $allow !== $id)
         <p>⚠️ خادمُه داخل شبكةٍ خاصة: <bdi class="mono ltr">{{ $dest }}</bdi>. {{ $route->reason }} راجع وجهتَه وائذن بها لهذا الاتصال وحدَه.</p>
     @endif

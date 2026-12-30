@@ -95,7 +95,7 @@ final class DefaultConnection
 
     public static function noteMoved(): void
     {
-        hub_audit(self::AUDIT_MOVED, 'settings', null, self::NAME, ['after' => ['mirror' => 'retired']]);
+        hub_audit(self::AUDIT_MOVED, 'settings', null, self::NAME, ['company_id' => null, 'after' => ['mirror' => 'retired']]);
     }
 
     /** لماذا لا يُحفظ هذا الرابطُ في الإعدادات؟ (يسأله الكاتبُ الواحد `Settings` عن كلِّ باب) */

@@ -53,7 +53,7 @@ class OdooSourceController extends Controller
         $r = MirrorSync::discover($c);
         if ($r['status'] !== 'done') return $this->back()->withErrors(['sources' => '«' . $c->name . '» — ' . $r['error']]);
         $n = OdooCompany::query()->where('connection_id', $c->id)->whereNull('removed_at')->count();
-        hub_audit(self::AUDIT_DISCOVER, 'settings', null, $c->name, ['after' => ['companies' => $n]]);
+        hub_audit(self::AUDIT_DISCOVER, 'settings', null, $c->name, ['company_id' => null, 'after' => ['companies' => $n]]);
 
         return $this->back()->with('ok', 'في «' . $c->name . '» ' . $n . ' شركة — اربط كلَّ واحدةٍ بشركتها في Hub');
     }
@@ -125,7 +125,7 @@ class OdooSourceController extends Controller
         $this->gate();
         if (($c = $this->source($id)) === null) return $this->noDefault();
         $r = MirrorSync::run($c, self::NOW_SECONDS);
-        hub_audit(self::AUDIT_IMPORT, 'settings', null, $c->name, ['after' => ['status' => $r['status'], 'read' => array_sum(array_column($r['entities'], 'read'))]]);
+        hub_audit(self::AUDIT_IMPORT, 'settings', null, $c->name, ['company_id' => null, 'after' => ['status' => $r['status'], 'read' => array_sum(array_column($r['entities'], 'read'))]]);
 
         return match ($r['status']) {
             'done' => $this->back()->with('ok', 'اكتمل استيرادُ «' . $c->name . '»'),

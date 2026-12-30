@@ -39,12 +39,19 @@ final class ConnectionData
         return false;
     }
 
-    /** @return array<string, int> ما فيه من كلِّ نوع، بلا الفارغ */
-    public static function counts(string $connectionId): array
+    /**
+     * ما فيه من كلِّ نوع، بلا الفارغ.
+     *
+     * @param  list<string>|null  $of  صفوفُ شركاتٍ من أودو: ما يخصّها وحدَها، بلا ما تشترك فيه شركاتُ الحساب (الأسماءُ ووحداتُ القياس)
+     * @return array<string, int>
+     */
+    public static function counts(string $connectionId, ?array $of = null): array
     {
         $out = [];
         foreach (self::TABLES as $table => $label) {
-            $n = in_array($table, self::TRACES, true) ? 0 : DB::table($table)->where('connection_id', $connectionId)->count();
+            $whose = $table === 'odoo_companies' ? 'id' : 'odoo_company_id';
+            if (in_array($table, self::TRACES, true) || $of !== null && ! hub_has_col($table, $whose)) continue;
+            $n = DB::table($table)->where('connection_id', $connectionId)->when($of !== null, fn ($q) => $q->whereIn($whose, $of))->count();
             if ($n > 0) $out[$label] = $n;
         }
 

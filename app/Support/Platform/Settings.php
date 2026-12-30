@@ -687,8 +687,8 @@ class Settings
         else self::$open['snapshot'][$key] = $store;
 
         self::$open['keys'][] = $key;
-        self::$open['before'][$key] = self::mask($key, $old);
-        self::$open['after'][$key] = $delete ? '' : self::mask($key, $new);
+        self::$open['before'][$key] = self::audited($key, $old);
+        self::$open['after'][$key] = $delete ? '' : self::audited($key, $new);
         self::$open['rows'][] = ['key' => $key, 'reason' => $reason,
             'before' => $had ? self::mask($key, $old) : null,
             'after'  => $delete ? null : self::mask($key, $new)];
@@ -771,6 +771,16 @@ class Settings
         if (self::isSecret($key) || str_starts_with($v, 'enc:')) return Redactor::fingerprint($v);
 
         return (string) hub_fit($v, 200);
+    }
+
+    /** وفي التدقيق وحدَه، وقد يقرؤه من ليس مالكاً: قاعدةُ أودو ومستخدمُه بصمةٌ كالسرّ، وخادمُه يُكتب إن كان عامّاً */
+    protected static function audited(string $key, string $v): string
+    {
+        return $v === '' ? '' : match ($key) {
+            'odoo.db', 'odoo.user' => Redactor::fingerprint($v),
+            'odoo.url' => \App\Support\Sources\Odoo\OdooAddress::audited($v),
+            default => self::mask($key, $v),
+        };
     }
 
     /* ═════════ (WP-9.4) التصدير والاستيراد الآمنان · spec §7.11 · §7.12 ═════════ */

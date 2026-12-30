@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Sources;
 
+use App\Http\Controllers\Web\OdooConnectionController;
 use App\Models\AiProposal;
 use App\Models\Company;
 use App\Models\Mirror\OdooCompany;
 use App\Models\OdooConnection;
 use App\Models\Project;
+use App\Models\Role;
 use App\Models\Setting;
 use App\Models\Task;
 use App\Models\User;
@@ -22,7 +24,9 @@ use App\Support\Metrics\SalesAnswer;
 use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
 use App\Support\Metrics\Unavailable;
+use App\Support\Ops\AlertEngine;
 use App\Support\Ops\Odoo;
+use App\Support\Platform\Audit;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
 use App\Support\Sources\Odoo\ConnectionData;
@@ -123,7 +127,7 @@ class OdooPurgeTest extends TestCase
         $this->assertStringNotContainsString('مواضعُ الاستيراد', $why, 'أثرُ التشغيل ليس بياناتِ مصدر');
         $this->assertNull($this->c->fresh()->deleted_at);
         $this->assertSame($before, $this->rowsOf($this->c->id));
-        $this->assertSame(0, DB::table('audits')->where('action', \App\Http\Controllers\Web\OdooConnectionController::AUDIT_DELETE)->count());
+        $this->assertSame(0, DB::table('audits')->where('action', OdooConnectionController::AUDIT_DELETE)->count());
 
         // ومن أيِّ بابٍ آخر في الشيفرة
         foreach ([fn () => $this->c->delete(), fn () => $this->c->forceDelete(), fn () => OdooConnection::query()->whereKey($this->c->id)->get()->each->delete()] as $try) {
@@ -190,12 +194,58 @@ class OdooPurgeTest extends TestCase
 
         $order = DB::table('audits')->where('action', ConnectionPurge::AUDIT_ORDER)->sole();
         $said = json_decode((string) $order->before, true);
-        $this->assertSame([$this->owner->id, 'أودو المتجر', 3, [$this->co->id]], [$order->user_id, $order->name, $said['rows']['أوامر البيع'], $said['companies']]);
+        $this->assertSame([$this->owner->id, 'أودو المتجر', $this->co->id, 3], [$order->user_id, $order->name, $order->company_id, $said['rows']['أوامر البيع']]);
         $this->assertSame(1, DB::table('audits')->where('action', ConnectionPurge::AUDIT_DONE)->count());
         // مرّةً ثانية: لا شيءَ يُمسح ولا خطأ
         $this->purge()->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => str_contains($v, 'لا بياناتَ'));
         $this->assertSame(1, DB::table('audits')->where('action', ConnectionPurge::AUDIT_ORDER)->count());
         $this->get(route('integrations.odoo'))->assertOk()->assertDontSee('أودو المتجر')->assertSee('المصدرُ حُذف لـ«شركة ألف»');
+    }
+
+    /** خادمٌ لشركتين: قيدُ كلِّ واحدةٍ بأعدادها، ومدقّقُ إحداهما لا يقرأ عددَ الأخرى ولا يستنتجه من المجموع */
+    public function test_قيدُ_المسح_لكلِّ_شركةٍ_بأعدادها_والمجموعُ_بلا_شركة(): void
+    {
+        $two = $this->company('شركة باء', false);
+        $s = $this->source($two, 'KWD', 2, $this->c->id);
+        $this->order('2026-09-01', [[11, '70']], [], $s);
+        OdooCompany::query()->create(['connection_id' => $this->c->id, 'odoo_id' => 3, 'name' => 'لم تُربط']);
+        $third = $this->company('شركة جيم', false);
+        $role = Role::create(['name' => 'مدقّق', 'is_owner' => false, 'scope' => 'all', 'flags' => ['audit' => 1], 'matrix' => []]);
+        $auditor = fn (array $of) => User::create(['name' => 'مدقّق', 'email' => Str::random(8) . '@example.test', 'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط', 'password_changed_at' => now(), 'companies' => $of]);
+        $this->withSession(['hub.company' => $third->id])->purge()->assertSessionHasNoErrors();
+
+        $each = DB::table('audits')->where('action', ConnectionPurge::AUDIT_ORDER)->orderBy('id')->get()->keyBy('company_id');
+        $this->assertEqualsCanonicalizing([$this->co->id, $two->id], $each->keys()->all());
+        $rows = fn (object $a) => json_decode((string) $a->before, true)['rows'];
+        $this->assertSame([3, 1, 1], [$rows($each[$this->co->id])['أوامر البيع'], $rows($each[$two->id])['أوامر البيع'], $rows($each[$two->id])['الشركات']]);
+        $this->assertArrayNotHasKey('الأصناف', $rows($each[$two->id]), 'الأصنافُ مشتركة، فلا تُنسب إلى واحدة');
+        $all = DB::table('audits')->where('action', ConnectionPurge::AUDIT_TOTAL)->sole();
+        $this->assertSame([null, 4, 3], [$all->company_id, $rows($all)['أوامر البيع'], $rows($all)['الشركات']]);
+        $this->assertEqualsCanonicalizing([$this->co->id, $two->id], json_decode((string) $all->before, true)['companies']);
+        $this->assertSame('INTEGRATION_CHANGED', $all->category);
+
+        $reads = fn (User $u) => Audit::scopedQuery($u)->whereIn('action', [ConnectionPurge::AUDIT_ORDER, ConnectionPurge::AUDIT_TOTAL, ConnectionPurge::AUDIT_DONE])->orderBy('id')->pluck('company_id')->all();
+        $this->assertSame([[$this->co->id], [$two->id], []], [$reads($auditor([$this->co->id])), $reads($auditor([$two->id])), $reads($auditor([$third->id]))]);
+        $this->assertCount(4, $reads($auditor([])), 'ومن لا تقيّده شركةٌ يقرأ الكلّ');
+    }
+
+    /** لم تُربط به شركة: قيدٌ واحدٌ بلا شركة، ولا يُنسب إلى المختارة في أعلى الشاشة */
+    public function test_مسحُ_ما_لا_شركةَ_له_وقيودُ_الاتصال_نفسِه_بلا_شركة(): void
+    {
+        OdooCompany::query()->where('connection_id', $this->c->id)->update(['company_id' => null]);
+        $this->withSession(['hub.company' => $this->co->id])->purge()->assertSessionHasNoErrors();
+        $order = DB::table('audits')->where('action', ConnectionPurge::AUDIT_ORDER)->sole();
+        $this->assertSame([null, 3], [$order->company_id, json_decode((string) $order->before, true)['rows']['أوامر البيع']]);
+        $this->assertSame(0, DB::table('audits')->where('action', ConnectionPurge::AUDIT_TOTAL)->count());
+
+        $body = ['name' => 'خادمٌ جديد', 'url' => 'https://new.example.com', 'db' => 'd', 'username' => 'r@example.com', 'key' => 'k'];
+        $this->post(route('integrations.odoo.store'), $body)->assertSessionHasNoErrors();
+        $id = (string) OdooConnection::query()->where('name', 'خادمٌ جديد')->sole()->id;
+        $this->put(route('integrations.odoo.update', $id), ['db' => 'd2'] + $body)->assertSessionHasNoErrors();
+        $this->post(route('integrations.odoo.toggle', $id))->assertSessionHasNoErrors();
+        $this->delete(route('integrations.odoo.destroy', $id))->assertSessionHasNoErrors();
+        $at = OdooConnectionController::class;
+        foreach ([$at::AUDIT_ADD, $at::AUDIT_EDIT, $at::AUDIT_OFF, $at::AUDIT_DELETE, ConnectionPurge::AUDIT_DONE] as $action) $this->assertNull(DB::table('audits')->where('action', $action)->sole()->company_id, $action);
     }
 
     public function test_مسحُ_اتصالٍ_لا_يمسّ_غيرَه(): void
@@ -419,7 +469,7 @@ class OdooPurgeTest extends TestCase
         $u = $this->reader([$this->co->id], self::ALL);
         $this->assertSame('raised', SalesWatch::check($this->co->id)['outcome']);
         $this->assertSame(1, (new StockWatch())->check($this->co->id)['raised']);
-        \App\Support\Ops\AlertEngine::raise(SourceCheck::key('sales', $this->co->id), ['title' => 'اختلف رقمُ المبيعات عن أودو', 'domain' => SourceCheck::DOMAIN, 'company_id' => $this->co->id, 'recipients' => [$u->id]]);
+        AlertEngine::raise(SourceCheck::key('sales', $this->co->id), ['title' => 'اختلف رقمُ المبيعات عن أودو', 'domain' => SourceCheck::DOMAIN, 'company_id' => $this->co->id, 'recipients' => [$u->id]]);
         $this->actingAs($u)->post(route('companysales.followup'), ['company' => $this->co->id, 'metric' => 'sales.confirmed', 'from' => '2026-08-18', 'to' => '2026-09-14', 'compare' => 'previous', 'title' => 'اتصل بالموزّع', 'assignee_id' => $u->id])->assertRedirect();
         $task = Task::query()->sole();
         $this->assertStringNotContainsString(RemovedSource::NOTE, (string) TaskOrigin::of($task, $u)['label']);
@@ -450,6 +500,40 @@ class OdooPurgeTest extends TestCase
         foreach (['hub:sales-watch', 'hub:commerce-watch', 'hub:books-watch', 'hub:odoo-check'] as $cmd) $this->artisan($cmd);
         $this->assertSame(0, DB::table('alert_instances')->whereNull('rule_id')->where('company_id', $this->co->id)->where('status', '!=', 'resolved')->count());
         $this->assertSame(3, DB::table('alert_instances')->whereNull('rule_id')->where('body', 'like', 'أُغلق بلا تعافٍ: المصدرُ حُذف%')->count());
+    }
+
+    /** العمليّةُ قُتلت بين المسح والإغلاق: ما كان مفتوحاً يُغلقه الإكمالُ بسببه، والمطابقةُ وحدَها كذلك، ولا يُقال «تعافى» */
+    public function test_مسحٌ_انقطع_قبل_الإغلاق_تُغلق_تنبيهاتُه_بسببها(): void
+    {
+        $this->everythingOn();
+        $this->item(12, 'شامبو');
+        $this->order('2026-07-01', [[12, '1', ['quantity' => '180']]]);
+        $this->stock(12, '4');
+        $cut = null;
+        DB::listen(function ($q) use (&$cut) {
+            if ($cut !== null && preg_match($cut, $q->sql) === 1) throw new \RuntimeException('انقطع');
+        });
+        $closed = fn () => DB::table('alert_instances')->whereNull('rule_id')->where('company_id', $this->co->id)->orderBy('id')->get()
+            ->map(fn (object $a) => [$a->status, str_starts_with((string) $a->body, 'أُغلق بلا تعافٍ: المصدرُ حُذف')])->all();
+        $this->assertSame('raised', SalesWatch::check($this->co->id)['outcome']);
+        $this->assertSame(1, (new StockWatch())->check($this->co->id)['raised']);
+        AlertEngine::raise(SourceCheck::key('books', $this->co->id), ['title' => 'اختلف الدفتر', 'domain' => SourceCheck::DOMAIN, 'company_id' => $this->co->id, 'recipients' => []]);
+
+        // أثناء المحو: المهمّةُ تُكمله وتُغلق الثلاثة
+        $cut = '/^delete from .odoo_(?!private_routes)/i';
+        rescue(fn () => ConnectionPurge::order($this->c), null, false);
+        $cut = null;
+        $this->assertTrue($this->c->fresh()->trashed());
+        $this->assertSame(['triggered', 'triggered', 'triggered'], array_column($closed(), 0));
+        $this->artisan('hub:odoo-sync')->assertSuccessful();
+        $this->assertNotNull($this->c->fresh()->purged_at);
+        $this->assertSame([['resolved', true], ['resolved', true], ['resolved', true]], $closed());
+        $this->assertSame(0, AiProposal::query()->where('status', 'open')->count());
+
+        // وبعده: لا إكمالَ يجري، فتُغلقه المطابقةُ اليوميّة بالسبب نفسِه
+        AlertEngine::raise(SourceCheck::key('sales', $this->co->id), ['title' => 'اختلفت المبيعات', 'domain' => SourceCheck::DOMAIN, 'company_id' => $this->co->id, 'recipients' => []]);
+        $this->artisan('hub:odoo-check');
+        $this->assertSame(['resolved', true], $closed()[3]);
     }
 
     /** من لا يقرأ أرقامَ الشركة لا يُقال له شيءٌ عن مصدرها: لا من شركةٍ أخرى، ولا بدورٍ بلا الوحدة، ولا وقد أُطفئت القدرة */

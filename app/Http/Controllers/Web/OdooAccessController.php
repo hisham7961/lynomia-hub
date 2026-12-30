@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Validator;
  * **ما يلزمه تأكيدُ الهوية على اتصال أودو**: الإذنُ بوجهةٍ داخل شبكةٍ خاصة، ومسحُ ما استُورد منه.
  *
  * والمعرّفُ معرّفُ خادم، أو `default` لاتصال الإعدادات. والإغلاقُ بلا تأكيد: يمنع ولا يفتح.
+ *
+ * والقيدُ يحمل رقمَ الإذن لا عنوانَه: يقرأ السجلَّ من ليس مالكاً، والعنوانُ في بطاقة الاتصال برقمه.
  */
 class OdooAccessController extends Controller
 {
@@ -48,7 +50,7 @@ class OdooAccessController extends Controller
             return $again->withErrors(['route' => $why])->withInput($r->only('reason'));
         }
         $route->refresh();
-        hub_audit(self::AUDIT_ALLOW, 'settings', null, $name, ['after' => array_filter(['to' => $route->origin(), 'addresses' => $route->addressList(), 'reason' => $route->reason, 'certificate' => $route->fingerprint])]);
+        hub_audit(self::AUDIT_ALLOW, 'settings', null, $name, ['company_id' => null, 'after' => array_filter(['route' => $route->id, 'reason' => $route->reason, 'certificate' => $route->fingerprint])]);
 
         return redirect()->route('integrations.odoo')->with('ok', 'أُذن لاتصال «' . $name . '» وحدَه أن يبلغ ' . $route->origin() . ' — اختبره الآن');
     }
@@ -58,7 +60,7 @@ class OdooAccessController extends Controller
         $this->gate();
         $name = $this->name($id);
         $route = PrivateRoute::of($id);
-        if (PrivateRoute::drop($id)) hub_audit(self::AUDIT_CLOSE, 'settings', null, $name, ['before' => ['to' => $route?->origin(), 'allowed' => $route?->allowed_at !== null]]);
+        if (PrivateRoute::drop($id)) hub_audit(self::AUDIT_CLOSE, 'settings', null, $name, ['company_id' => null, 'before' => ['route' => $route?->id, 'allowed' => $route?->allowed_at !== null]]);
 
         return redirect()->route('integrations.odoo')->with('ok', $route !== null && $route->allowed_at === null ? 'أُلغي طلبُ الإذن لاتصال «' . $name . '»'
             : 'أُغلقت الوجهةُ الخاصة لاتصال «' . $name . '»، ويُرفض النداءُ التالي إليها');

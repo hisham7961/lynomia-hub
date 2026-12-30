@@ -8,6 +8,7 @@ use App\Models\OdooConnection;
 use App\Support\Ops\ConnectionProbe;
 use App\Support\Ops\Integrations;
 use App\Support\Ops\Odoo;
+use App\Support\Platform\Redactor;
 use App\Support\Platform\Settings;
 use App\Support\Sources\Odoo\ConnectionData;
 use App\Support\Sources\Odoo\ConnectionHealth;
@@ -49,6 +50,9 @@ class OdooConnectionController extends Controller
 
     /** تفاصيلُ الاتصال: على صفّه، وللافتراضيّ على صفّه المُتبنّى */
     private const DETAILS = ['protocol', 'key_ends_on', 'page_size', 'timeout_seconds'];
+
+    /** الاتصالُ لا يخصّ شركة: قيدُه بلا شركة، لا بالمختارة في أعلى الشاشة فيقرأه مدقّقُها */
+    private const NO_COMPANY = ['company_id' => null];
 
     protected function gate(): void
     {
@@ -125,7 +129,7 @@ class OdooConnectionController extends Controller
             'username' => $d['username'], 'key_cipher' => $d['key'],
             'notes' => $d['notes'] ?? null, 'active' => true,
         ] + $this->details($d));
-        hub_audit(self::AUDIT_ADD, 'settings', null, $c->name . ' — ' . OdooAddress::shown($c->url));
+        hub_audit(self::AUDIT_ADD, 'settings', null, $c->name . ' — ' . OdooAddress::audited($c->url), self::NO_COMPANY);
         if ($ask) return $this->asked($c->id, $c->url, 'أُضيف اتصال «' . $c->name . '»');
 
         return back()->with('ok', 'أُضيف اتصال «' . $c->name . '» — اختبره الآن قبل ربط أي مشروع به')
@@ -160,7 +164,7 @@ class OdooConnectionController extends Controller
         $closed = PrivateRoute::dropUnless($c->id, $c->url);
         if ($retired) $told['after']['mirror'] = 'retired';
         if ($closed) $told['after']['route'] = 'أُغلق إذنُ الوجهة الخاصة';
-        hub_audit(self::AUDIT_EDIT, 'settings', null, $c->name, $told);
+        hub_audit(self::AUDIT_EDIT, 'settings', null, $c->name, self::NO_COMPANY + $told);
         KeyLife::settle($c);
 
         $say = 'حُفظ اتصال «' . $c->name . '»'
@@ -179,7 +183,7 @@ class OdooConnectionController extends Controller
         $c = OdooConnection::servers()->findOrFail($id);
         $c->active = ! $c->active;
         $c->save();
-        hub_audit($c->active ? self::AUDIT_ON : self::AUDIT_OFF, 'settings', null, $c->name);
+        hub_audit($c->active ? self::AUDIT_ON : self::AUDIT_OFF, 'settings', null, $c->name, self::NO_COMPANY);
 
         return back()->with('ok', ($c->active ? 'فُعّل' : 'عُطّل') . ' اتصال «' . $c->name . '»'
             . ($c->active ? '' : ' — المشاريع المرتبطة به سترى سببَ التعطّل لا أرقاماً، ولا يُستورد منه شيءٌ حتى يُفعّل'));
@@ -211,7 +215,7 @@ class OdooConnectionController extends Controller
             if (ConnectionData::any($c->id)) return ['status' => 'data'];
             $c->delete();
             PrivateRoute::drop($c->id);
-            hub_audit(self::AUDIT_DELETE, 'settings', null, $c->name);
+            hub_audit(self::AUDIT_DELETE, 'settings', null, $c->name, self::NO_COMPANY);
 
             return ['status' => 'done'];
         });
@@ -271,7 +275,7 @@ class OdooConnectionController extends Controller
             $told = self::changes($row, false);
             if ($row->isDirty('protocol')) $row->fill(['last_ok_at' => null, 'last_version' => null] + ConnectionHealth::BLANK);
             if ($row->isDirty()) $row->save();
-            if ($told !== []) hub_audit(self::AUDIT_EDIT, 'settings', null, $row->name, $told);
+            if ($told !== []) hub_audit(self::AUDIT_EDIT, 'settings', null, $row->name, self::NO_COMPANY + $told);
             KeyLife::settle($row);
         }
         $say = 'حُفظ الاتصال الافتراضي'
@@ -371,13 +375,19 @@ class OdooConnectionController extends Controller
         return redirect()->route('integrations.odoo', ['allow' => $id])->with('ok', $say . '. ولا يُنادى خادمُه حتى تأذن بوجهته');
     }
 
-    /** ما تبدّل بلا سرّ: الرابطُ بلا كلمة مرورٍ قد تكون فيه، والمفتاحُ يُقال إنه بُدّل ولا يُكتب @return array<string, array<string, mixed>> */
+    /** ما تبدّل، لمن يقرأ السجلَّ وليس مالكاً: القاعدةُ والمستخدمُ بصمةٌ كالأسرار، والمفتاحُ يُقال إنه بُدّل @return array<string, array<string, mixed>> */
     private static function changes(OdooConnection $c, bool $newKey): array
     {
         $before = $after = [];
         foreach (['name', 'url', 'db', 'username', ...self::DETAILS] as $f) {
             if (! $c->isDirty($f)) continue;
-            $say = fn (mixed $v) => match (true) { $v === null => null, $f === 'url' => OdooAddress::shown((string) $v), $f === 'key_ends_on' => substr((string) $v, 0, 10), default => (string) $v };
+            $say = fn (mixed $v) => match (true) {
+                $v === null => null,
+                $f === 'url' => OdooAddress::audited((string) $v),
+                $f === 'db' || $f === 'username' => Redactor::fingerprint((string) $v),
+                $f === 'key_ends_on' => substr((string) $v, 0, 10),
+                default => (string) $v,
+            };
             [$before[$f], $after[$f]] = [$say($c->getRawOriginal($f)), $say($c->getAttributes()[$f] ?? null)];
         }
         if ($newKey) $after['key'] = 'بُدّل';
