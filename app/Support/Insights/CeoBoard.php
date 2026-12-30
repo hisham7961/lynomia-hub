@@ -29,8 +29,9 @@ class CeoBoard
 {
     public const TTL = 300;
 
-    /** اللوحةُ تُقرأ في دقيقة: ما زاد على هذا من الشركات يُفتح من شاشته، ويُقال كم بقي */
+    /** اللوحةُ تُقرأ في دقيقة: ما زاد على هذا يُفتح من شاشته، ويُقال كم بقي */
     public const SALES_COMPANIES = 4;
+    public const URGENT = 5;
 
     /** ما لا يمضي دون قرار المالك */
     public static function awaiting($user): array
@@ -81,6 +82,20 @@ class CeoBoard
         }
 
         return $out;
+    }
+
+    /**
+     * الحرجُ من «مركز التوصيات»: الصفُّ نفسُه لا نسخةٌ منه، فما أُجِّل هناك لا يظهر هنا، وما تقوله اللوحةُ في موضعٍ
+     * آخر منها لا يُعاد.
+     *
+     * @param  list<string>  $told  أسبابٌ قالتها اللوحة (`OneCause`)
+     * @return array{list: list<array<string, mixed>>, more: int}
+     */
+    public static function urgent(array $told, bool $fresh = false): array
+    {
+        $its = OneCause::besides(array_filter(ActionCenter::signals($fresh)['visible'], fn ($m) => $m['sev'] === 'حرج'), $told);
+
+        return ['list' => array_slice($its, 0, self::URGENT), 'more' => max(0, count($its) - self::URGENT)];
     }
 
     /**

@@ -17,8 +17,23 @@
 @endphp
 @include('partials._groupnums', ['gnCo' => $activeCo,
     'what' => 'بطاقاتُ طبقة القرار وصحّةُ الشركة والإيرادُ المتكرر',
-    'parts' => 'ينتظر قرارك · أين ينزف المال · تركّز الإيراد · المخاطر المفتوحة · تقرير صحة الشركة · الإيراد المتكرر (MRR/ARR)'])
+    'parts' => 'حرج الآن · ينتظر قرارك · أين ينزف المال · تركّز الإيراد · المخاطر المفتوحة · تقرير صحة الشركة · الإيراد المتكرر (MRR/ARR)'])
 
+
+{{-- ═ الحرجُ: كلُّ سببٍ مرّةً، وما قيل في قسمٍ أدناه لا يُعاد هنا ═ --}}
+@if ($urgent['list'])
+<section class="dz h-coral">
+    <h3>حرج الآن {!! $gnTag !!}</h3>
+    <ul class="dz-now">
+        @foreach ($urgent['list'] as $m)
+            <li><a href="{{ $m['url'] }}"><i aria-hidden="true">{{ $m['ico'] ?? '🔔' }}</i> {{ $m['title'] }}</a>
+                <p>{{ $m['fix'] ?? $m['why'] }}</p>
+                @include('partials._also', ['also' => $m['also']])</li>
+        @endforeach
+    </ul>
+    @if ($urgent['more'])<p class="tk-hint">وفي <a href="{{ route('recs') }}">مركز التوصيات</a> من الحرج أيضاً: {{ $urgent['more'] }}.</p>@endif
+</section>
+@endif
 
 {{-- ═ ① ما ينتظرني ═ --}}
 @if (count($awaiting) || count($gov))

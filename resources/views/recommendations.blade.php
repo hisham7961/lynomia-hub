@@ -10,7 +10,7 @@
     $lensQ = request('p') ? ['p' => request('p')] : [];
     // (WP-10.2) إشاراتُ النظام في الصفّ نفسِه بمنتِجٍ ثانٍ — تُوسَم بنوعها فيُعرَف
     // مصدرُها، وتتصرّف بها السكّةُ نفسُها (recs.act) بلا مسارٍ ولا مخزنٍ ثانٍ.
-    $ccSystem = count(array_filter($ac['signals'], fn ($s) => in_array($s['type'] ?? '', AttentionQueue::TYPES, true)));
+    $ccSystem = count(array_filter($ac['signals'], AttentionQueue::ofSystem(...)));
 @endphp
 <div class="tk-top">
     <h2>مركز التوصيات</h2><p>ماذا يستحق تدخّلك الآن؟</p>
@@ -47,6 +47,7 @@
                 @if (! empty($it['fix']))
                     <div class="rc-fix"><b>التوصية:</b> {{ $it['fix'] }}</div>
                 @endif
+                @include('partials._also', ['also' => $it['also'] ?? []])
                 {{-- «رُصد» و«المسؤول» يُكتبان **إن وُجدا فقط**: نموذجُ الصحّة لقطةٌ
                      بلا ذاكرةِ «منذ متى»، والتنبيهُ لا يُسنَد إلى شخص — فمسؤولٌ
                      مفترَضٌ أسوأُ من لا مسؤول. --}}

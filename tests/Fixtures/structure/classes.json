@@ -772,6 +772,7 @@
     "App\\Support\\Insights\\MediaCenter",
     "App\\Support\\Insights\\NextAction",
     "App\\Support\\Insights\\OkrCentre",
+    "App\\Support\\Insights\\OneCause",
     "App\\Support\\Insights\\Ownership",
     "App\\Support\\Insights\\Planning\\BudgetFollowUp",
     "App\\Support\\Insights\\Planning\\BudgetWatch",

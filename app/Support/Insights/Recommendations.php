@@ -80,7 +80,8 @@ final class Recommendations
                 $who = auth()->user();
                 if ($module !== null && ! $selfRow && $who !== null
                     && ! hub_can($who, (string) $module, 'v')) return;
-                $out[] = compact('sev', 'ico', 'title', 'why', 'url', 'action', 'key', 'module', 'recordId');
+                // `record_id` ما يقرؤه مركزُ الفعل: بلا هذا لا تُجمع إشاراتُ السجلّ الواحد ولا يُحفظ لها سجلّ
+                $out[] = compact('sev', 'ico', 'title', 'why', 'url', 'action', 'key', 'module', 'recordId') + ['record_id' => $recordId];
             };
 
             // ١) خدمات تبيع بأقل من كلفتها
@@ -181,7 +182,7 @@ final class Recommendations
             try {
                 $soon = collect(hub_expiry())->filter(fn ($i) => ($i['days'] ?? 99) <= 7)->take(6);
                 foreach ($soon as $i) {
-                    $add($i['days'] < 0 ? 'حرج' : 'مهم', '⏳', 'ينتهي قريباً: ' . $i['name'],
+                    $add($i['days'] < 0 ? 'حرج' : 'مهم', '⏳', ($i['days'] < 0 ? 'فات موعدُه: ' : 'ينتهي قريباً: ') . $i['name'],
                         $i['mlabel'] . ' · ' . $i['flabel'] . ' — ' . ($i['days'] < 0 ? 'متأخر' : ($i['days'] === 0 ? 'اليوم' : 'خلال ' . $i['days'] . ' يوم')) . '.',
                         hub_expiry_url($i), 'افتح السجل',
                         // المفتاح يحمل مميّزَ الحقل/الوثيقة (fkey) فلا تتصادم إشارتا انتهاءٍ
