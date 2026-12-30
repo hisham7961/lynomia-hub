@@ -5006,8 +5006,8 @@ if (! function_exists('hub_expiry_bust')) {
 if (! function_exists('hub_outbound_ok')) {
     /**
      * حارس الطلبات الصادرة (SSRF): لا يصير النظام مِجَسّاً على شبكته الداخلية.
-     * يُرفض غير http/https، والمضيف الذي يُحَلّ إلى عنوانٍ خاص أو محلي أو
-     * link-local (169.254.169.254 بوابة بيانات السحابة) أو محجوز.
+     * يُرفض غير http/https، والمضيف الذي يُحَلّ إلى ما ليس من الإنترنت المفتوح
+     * (`PublicAddress`: خاصٌّ ومحليٌّ وبياناتُ سحابةٍ ومحجوز، وIPv6 وما يحمله من IPv4).
      * الإعداد `monitor.allow_private` يفتحها عمداً لتنصيبٍ داخلي مغلق.
      */
     function hub_outbound_ok(string $url): array
@@ -5033,15 +5033,13 @@ if (! function_exists('hub_outbound_ok')) {
         // المُحلِّل قابلٌ للاستبدال (app('hub.dns')) كي تكون الاختبارات قاطعةً
         // بلا اعتمادٍ على DNS حيّ — والسلوك في الإنتاج كما هو.
         $resolve = app()->bound('hub.dns') ? app('hub.dns') : fn ($h) => @gethostbynamel($h);
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : ($resolve($host) ?: []);
+        $bare = trim($host, '[]');      // `http://[::1]/` يصل بقوسيه
+        $ips = filter_var($bare, FILTER_VALIDATE_IP) ? [$bare] : ($resolve($host) ?: []);
         if (! $ips) return $no('تعذّر تحليل اسم المضيف: ' . $host);
 
         foreach ($ips as $ip) {
-            $public = filter_var($ip, FILTER_VALIDATE_IP,
-                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-            if ($public === false) return $no('عنوان داخلي أو محجوز: ' . $ip);
-            // 169.254.0.0/16 بوابة بيانات السحابة — يمر أحياناً من فلتر PHP
-            if (str_starts_with($ip, '169.254.')) return $no('عنوان link-local: ' . $ip);
+            $why = \App\Support\Security\PublicAddress::whyNot((string) $ip);
+            if ($why !== null) return $no('عنوان داخلي أو محجوز: ' . $ip . ' (' . $why . ')');
         }
 
         return ['ok' => true, 'why' => '', 'ip' => $ips[0]];
@@ -5066,7 +5064,7 @@ if (! function_exists('hub_resolve_pin')) {
 
         $p = @parse_url(trim($url));
         $host = $p['host'] ?? null;
-        if (! $host) return [];
+        if (! $host || str_starts_with($host, '[')) return [];   // عنوانُ IPv6 حرفيٌّ لا يُحَلّ فلا يُثبَّت
 
         $port = $p['port'] ?? (strtolower($p['scheme'] ?? 'http') === 'https' ? 443 : 80);
 

@@ -112,6 +112,31 @@ class Odoo
 
     public function account(): string { return $this->user; }
 
+    /** ما يُقال حين يُخاطَب أودو بلا تشفيرٍ عبر الإنترنت */
+    public const KEY_IN_CLEAR = 'الرابطُ http:// بلا تشفير إلى خادمٍ على الإنترنت: مفتاحُ API واسمُ المستخدم يسافران مكشوفَين '
+        . 'مع كلِّ نداء. فعّل https على الخادم وغيّر الرابط، ثم أبطِل المفتاحَ من أودو وأصدِر غيرَه.';
+
+    /**
+     * **تحذيرُ المفتاح المكشوف** — نصُّه، أو `null` لرابطٍ مشفَّرٍ أو داخليّ. تحذيرٌ لا قطع:
+     * الاتصالُ القائمُ يبقى يعمل حتى يُصلحه صاحبُه.
+     *
+     * ولا يُحَلّ اسمٌ هنا (الشاشةُ تسأل عن كلِّ صفّ): الداخليُّ ما كُتب عنواناً غيرَ عامّ أو اسماً
+     * محليّاً، وما عداه إنترنت — والاسمُ الذي يُحَلّ إلى الداخل لا يُحفَظ أصلاً بلا `monitor.allow_private`.
+     */
+    public static function clearKeyWarning(?string $url): ?string
+    {
+        $p = parse_url(trim((string) $url));
+        if (! is_array($p) || strtolower((string) ($p['scheme'] ?? '')) !== 'http') return null;
+        $host = strtolower(trim((string) ($p['host'] ?? ''), '[].'));
+        if ($host === '') return null;
+
+        $inside = filter_var($host, FILTER_VALIDATE_IP) !== false
+            ? ! \App\Support\Security\PublicAddress::is($host)
+            : ! str_contains($host, '.') || preg_match('/\.(localhost|internal|local|lan)$/', $host) === 1;
+
+        return $inside ? null : self::KEY_IN_CLEAR;
+    }
+
     /** جاهزة للنداء؟ الحقول الأربعة مكتملة ولا خطأ */
     public function ready(): bool
     {

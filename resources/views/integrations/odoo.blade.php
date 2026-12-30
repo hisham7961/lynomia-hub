@@ -21,6 +21,7 @@
         <div class="cable"><span>@if ($defaultReady)<span class="bdg ok">مكتمل</span>@else<span class="bdg wn">ناقص</span>@endif</span></div>
         <div class="to"><b>كل ما لم يختر خادماً</b><small>من مشاريع النظام</small></div>
         <p>يُختبَر من زره أدناه.</p>
+        @if ($clear = \App\Support\Ops\Odoo::clearKeyWarning($dflt->host()))<p class="txt-bad">⚠️ {{ $clear }}</p>@endif
         <div class="crow"><a class="btn ghost xs" href="#dflt">⚙️ إدارته أدناه</a></div>
     </article>
     @forelse ($rows as $c)
@@ -32,6 +33,7 @@
                 @else<span class="bdg wn">لم يُختبر</span>@endif</span></div>
             <div class="to"><b>{{ $uses[$c->id] ?? 0 }} مشاريع</b>@if ($c->notes)<small>{{ \Illuminate\Support\Str::limit($c->notes, 60) }}</small>@endif</div>
             <p>آخر اختبار ناجح: {{ $c->last_ok_at?->diffForHumans() ?? '—' }}</p>
+            @if ($clear = \App\Support\Ops\Odoo::clearKeyWarning($c->url))<p class="txt-bad">⚠️ {{ $clear }}</p>@endif
             <div class="crow">
                 <form method="POST" action="{{ route('integrations.odoo.test', $c->id) }}" class="inline">@csrf
                     <button class="btn ghost xs">🔌 اختبار</button></form>

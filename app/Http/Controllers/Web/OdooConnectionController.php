@@ -72,7 +72,8 @@ class OdooConnectionController extends Controller
         ]);
         hub_audit('إضافة اتصال أودو', 'settings', null, $c->name . ' — ' . $c->url);
 
-        return back()->with('ok', 'أُضيف اتصال «' . $c->name . '» — اختبره الآن قبل ربط أي مشروع به');
+        return back()->with('ok', 'أُضيف اتصال «' . $c->name . '» — اختبره الآن قبل ربط أي مشروع به')
+            ->with('warn', Odoo::clearKeyWarning($c->url));
     }
 
     public function update(Request $r, string $id): RedirectResponse
@@ -97,7 +98,8 @@ class OdooConnectionController extends Controller
         hub_audit('تعديل اتصال أودو', 'settings', null, $c->name);
 
         return back()->with('ok', 'حُفظ اتصال «' . $c->name . '»'
-            . ($credChanged ? ' — تغيّرت بياناتُ الدخول فأعد اختباره' : ''));
+            . ($credChanged ? ' — تغيّرت بياناتُ الدخول فأعد اختباره' : ''))
+            ->with('warn', Odoo::clearKeyWarning($c->url));
     }
 
     public function toggle(string $id): RedirectResponse
@@ -183,7 +185,8 @@ class OdooConnectionController extends Controller
             if (filled($d['key'] ?? null)) \App\Support\Platform\Settings::put('odoo.key', $d['key'], 'odoo');
         }, ['name' => 'odoo.* — من مركز التكاملات']);
 
-        return back()->with('ok', 'حُفظ الاتصال الافتراضي — اختبره الآن');
+        return back()->with('ok', 'حُفظ الاتصال الافتراضي — اختبره الآن')
+            ->with('warn', Odoo::clearKeyWarning($d['url']));
     }
 
     /** المشاريع التي تختار هذا الاتصال في meta['odoo']['conn'] */
