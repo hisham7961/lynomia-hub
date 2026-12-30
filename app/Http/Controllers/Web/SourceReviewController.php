@@ -38,7 +38,7 @@ class SourceReviewController extends Controller
         $company = SalesScreen::word($r->query(), 'company');
         abort_if($company !== '' && ! isset($companies[$company]), 404);
         $u = $r->user();
-        if ($company === '') $company = is_string($c = session('hub.company')) && isset($companies[$c]) ? $c : self::whereItWaits($u, array_keys($companies));
+        if ($company === '') $company = is_string($c = session('hub.company')) && isset($companies[$c]) ? $c : CaseDesk::whereItWaits($u, array_keys($companies));
         if ($company === '') return view('sourcereview.index', ['companies' => [], 'company' => '']);
 
         [$asked, $counts, $kinds, $caseKinds] = [Desk::counts($u, $company), CaseDesk::counts($u, $company), Desk::kinds($u, $company), CaseDesk::kinds($u, $company)];
@@ -176,14 +176,6 @@ class SourceReviewController extends Controller
         usort($by, static fn (array $a, array $b): int => count($b) <=> count($a));
 
         return count($by[0] ?? []) > 1 ? $by[0] : [];
-    }
-
-    /** أوّلُ شركةٍ فيها ما ينتظر، وإلا فالأولى @param list<string> $companies */
-    private static function whereItWaits(User $u, array $companies): string
-    {
-        foreach (count($companies) > 1 ? $companies : [] as $one) if (array_sum(Desk::counts($u, $one)) + CaseDesk::counts($u, $one)['waiting'] > 0) return $one;
-
-        return $companies[0] ?? '';
     }
 
     /** @return array<string, string> معرّفُ الشركة ⇒ اسمُها، ممّا يراجعه هذا الحساب */

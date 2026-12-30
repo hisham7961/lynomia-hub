@@ -61,6 +61,14 @@ final class CaseDesk
         return Desk::mayDecide($u, $company);
     }
 
+    /** أوّلُ شركةٍ فيها سؤالٌ أو حالةٌ لهذا القارئ، وإلا فالأولى @param list<string> $companies */
+    public static function whereItWaits(User $u, array $companies): string
+    {
+        foreach (count($companies) > 1 ? $companies : [] as $one) if (array_sum(Desk::counts($u, $one)) + self::counts($u, $one)['waiting'] > 0) return $one;
+
+        return $companies[0] ?? '';
+    }
+
     /** @return array{waiting: int, unsure: int, explained: int, by: array<string, int>} كم حالةً لم تُغلق، و`by` ما ينتظر قراراً بنوعه */
     public static function counts(?User $reader, string $company): array
     {

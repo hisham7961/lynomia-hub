@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
+use App\Http\Controllers\Api\MobileSourcesController as Sources;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
 use App\Http\Controllers\Api\MobileStrategyController as Strategy;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +56,13 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/customers/list', [Commerce::class, 'customerList'])->name('mobile.ops.customers.list');
     Route::post('ops/customers/followup', [Commerce::class, 'customersFollowUp'])->name('mobile.ops.customers.followup');
     Route::post('ops/customers/followup/reject', [Commerce::class, 'customersFollowUpReject'])->name('mobile.ops.customers.followup_reject');
+
+    // ما قالته المصادرُ الخارجيّة: المطلوبُ في المتاجر، وما ينتظر قراراً بينها. قراءةٌ، والقرارُ على الويب
+    Route::get('ops/store-sales', [Sources::class, 'storeSales'])->name('mobile.ops.store_sales');
+    Route::get('ops/source-review/questions', [Sources::class, 'questions'])->name('mobile.ops.source_review.questions');
+    Route::get('ops/source-review/cases', [Sources::class, 'cases'])->name('mobile.ops.source_review.cases');
+    Route::get('ops/source-review/cases/{id}', [Sources::class, 'case'])->name('mobile.ops.source_review.case');
+    Route::get('ops/source-review/record', [Sources::class, 'record'])->name('mobile.ops.source_review.record');
 
     // الامتثالُ بدليله والاستمرارية: قراءةٌ وإرفاقُ دليلٍ ونتيجةُ تمرين
     Route::get('ops/compliance', [Duties::class, 'compliance'])->name('mobile.ops.compliance');

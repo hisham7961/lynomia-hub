@@ -3,6 +3,7 @@
 namespace App\Support\Fabric\Figures;
 
 use App\Models\User;
+use App\Support\Connect\Said;
 use App\Support\Fabric\Contracts\Reference;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\Datasets\Words;
@@ -52,7 +53,7 @@ final class OneRecord
             'company' => $company, 'source' => $source, 'source_name' => (string) (DB::table('connect_sources')->where('id', $source)->value('name') ?? 'مصدر محذوف'), 'dataset' => $dataset, 'dataset_label' => Words::dataset($dataset), 'key' => $key,
             'number' => (string) ($number ?? $key), 'asked' => $kind === null ? 0 : Desk::asksAbout($reader, $company, $kind, "source:{$source}|{$before}{$key}"), 'asked_kind' => $kind, 'sale' => $dataset === 'orders' ? $this->sale->of($company, $its, $reader) : null, 'cases' => in_array($dataset, self::JUDGED, true) ? $this->cases->about($reader, $company, $dataset, $source, $key) : [],
             'states' => array_map(static fn (State $one): array => ['revision' => $one->revision, 'seen_at' => $one->seenAt, 'taken_at' => $one->takenAt, 'is_ours' => $one->isOurs, 'is_gone' => $one->isGone, 'holds' => $one->holds,
-                'read_by' => $one->readBy, 'version' => $one->version, 'mode' => $one->mode, 'run' => $one->run, 'differences' => $one->differences], $story->states),
+                'read_by' => $one->readBy, 'version' => $one->version, 'mode' => $one->mode, 'mode_label' => Said::of('mode', $one->mode), 'run' => $one->run, 'differences' => $one->differences], $story->states),
             'page' => $story->page, 'pages' => $story->pages, 'all' => $story->all,
         ];
     }
