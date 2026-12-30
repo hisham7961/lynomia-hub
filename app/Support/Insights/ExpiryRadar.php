@@ -140,7 +140,11 @@ final class ExpiryRadar
             }
             // وثائق ملفات الكيانات: شهادةٌ منتهية أخطر من حقلٍ منتهٍ — بها
             // يتوقف تعاملٌ أو يسقط ترخيص. تُضَمّ للرادار نفسه بنطاقها.
-            foreach (hub_doc_expiry($user) as $doc) $items[] = $doc;
+            foreach (hub_doc_expiry($user) as $doc) {
+                // دليلُ التزامٍ ينتهي: وثيقتُه تكفي عن موعده المحسوب منها
+                $items = array_filter($items, fn ($i) => ! isset(DutyBook::SOURCES[$i['module']]) || [$i['module'], $i['id'], $i['date'], $i['doc'] ?? false] !== [$doc['module'], $doc['id'], $doc['date'], false]);
+                $items[] = $doc;
+            }
 
             usort($items, fn ($a, $b) => $a['days'] <=> $b['days']);
             return array_slice($items, 0, 200);
