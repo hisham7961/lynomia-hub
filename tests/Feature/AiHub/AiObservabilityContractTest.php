@@ -46,6 +46,7 @@ class AiObservabilityContractTest extends TestCase
         // ① هويّةُ الطلبِ وربطُه — معرّفاتٌ لا تحمل بياناتِ أحد
         'id', 'request_id', 'correlation', 'parent_id', 'attempt', 'relation',
         'company_id', 'user_id', 'purpose', 'feature',
+        'call_id',   // معرّفُ النداء عند البوّابة: به وحدَه تُقرأ كلفتُه بعد التسوية (C-006)
 
         // ② القرارُ والنتيجة — تصنيفاتٌ من مفرداتٍ مغلقة
         'provider_id', 'model_id', 'model_name', 'status', 'failure', 'cause',
@@ -58,6 +59,7 @@ class AiObservabilityContractTest extends TestCase
         'estimate_micro', 'holds',   // أرقامُ حجزٍ ومعرّفاتُ ميزانيّات
         'budget_id', 'period_key', 'latency_ms',
         'started_at', 'settled_at', 'created_at', 'updated_at',
+        'billed_at',   // متى وصلت الكلفةُ المتأخرة
     ];
 
     protected function setUp(): void
