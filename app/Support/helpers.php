@@ -4996,26 +4996,26 @@ if (! function_exists('hub_outbound_ok')) {
      * حارس الطلبات الصادرة (SSRF): لا يصير النظام مِجَسّاً على شبكته الداخلية.
      * يُرفض غير http/https، والمضيف الذي يُحَلّ إلى ما ليس من الإنترنت المفتوح
      * (`PublicAddress`: خاصٌّ ومحليٌّ وبياناتُ سحابةٍ ومحجوز، وIPv6 وما يحمله من IPv4).
-     * الإعداد `monitor.allow_private` يفتحها عمداً لتنصيبٍ داخلي مغلق.
+     * الإعداد `monitor.allow_private` يفتحها عمداً لتنصيبٍ داخلي مغلق، إلا لمن يطلب `$publicOnly`. و`code` سببُ الرفض لمن يتفرّع عليه.
      */
-    function hub_outbound_ok(string $url): array
+    function hub_outbound_ok(string $url, bool $publicOnly = false): array
     {
-        $no = fn (string $why) => ['ok' => false, 'why' => $why, 'ip' => null];
-        if ((string) config('hub.outbound', 'on') === 'off') return $no('الاتصالُ الخارجي مُطفأ في هذه البيئة (HUB_OUTBOUND=off)');
+        $no = fn (string $why, string $code) => ['ok' => false, 'why' => $why, 'ip' => null, 'code' => $code];
+        if ((string) config('hub.outbound', 'on') === 'off') return $no('الاتصالُ الخارجي مُطفأ في هذه البيئة (HUB_OUTBOUND=off)', 'outbound_off');
 
         $url = trim($url);
         $p = @parse_url($url);
-        if (! $p || empty($p['scheme']) || empty($p['host'])) return $no('رابط غير صالح');
+        if (! $p || empty($p['scheme']) || empty($p['host'])) return $no('رابط غير صالح', 'bad_address');
         if (! in_array(strtolower($p['scheme']), ['http', 'https'], true)) {
-            return $no('يُسمح بـ http/https فقط — لا ' . $p['scheme']);
+            return $no('يُسمح بـ http/https فقط — لا ' . $p['scheme'], 'bad_address');
         }
 
         $host = $p['host'];
-        if (setting('monitor.allow_private')) return ['ok' => true, 'why' => '', 'ip' => null];
+        if (! $publicOnly && setting('monitor.allow_private')) return ['ok' => true, 'why' => '', 'ip' => null, 'code' => ''];
 
         // أسماءٌ محلية تُرفض قبل أي استعلام DNS
         if (preg_match('/^(localhost|.*\.localhost|.*\.internal|.*\.local)$/i', $host)) {
-            return $no('مضيف داخلي: ' . $host);
+            return $no('مضيف داخلي: ' . $host, 'address_is_not_public');
         }
 
         // المُحلِّل قابلٌ للاستبدال (app('hub.dns')) كي تكون الاختبارات قاطعةً
@@ -5023,14 +5023,14 @@ if (! function_exists('hub_outbound_ok')) {
         $resolve = app()->bound('hub.dns') ? app('hub.dns') : fn ($h) => @gethostbynamel($h);
         $bare = trim($host, '[]');      // `http://[::1]/` يصل بقوسيه
         $ips = filter_var($bare, FILTER_VALIDATE_IP) ? [$bare] : ($resolve($host) ?: []);
-        if (! $ips) return $no('تعذّر تحليل اسم المضيف: ' . $host);
+        if (! $ips) return $no('تعذّر تحليل اسم المضيف: ' . $host, 'host_does_not_resolve');
 
         foreach ($ips as $ip) {
             $why = \App\Support\Security\PublicAddress::whyNot((string) $ip);
-            if ($why !== null) return $no('عنوان داخلي أو محجوز: ' . $ip . ' (' . $why . '). إن كان خادمك فيُسمح به من الإعدادات: «السماح بمراقبة عناوين داخلية»');
+            if ($why !== null) return $no('عنوان داخلي أو محجوز: ' . $ip . ' (' . $why . '). إن كان خادمك فيُسمح به من الإعدادات: «السماح بمراقبة عناوين داخلية»', 'address_is_not_public');
         }
 
-        return ['ok' => true, 'why' => '', 'ip' => $ips[0]];
+        return ['ok' => true, 'why' => '', 'ip' => $ips[0], 'code' => ''];
     }
 }
 

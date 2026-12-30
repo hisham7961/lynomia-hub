@@ -11,6 +11,7 @@ use App\Support\Fabric\FactScope;
 use App\Support\Fabric\Figures\Ordered;
 use App\Support\Fabric\Lineage\FigureReference;
 use App\Support\Fabric\Lineage\Lineage;
+use App\Support\Fabric\Lineage\NobodySaysHowFar;
 use App\Support\Fabric\Lineage\Story;
 use App\Support\Fabric\Lineage\Trace;
 use App\Support\Fabric\Lineage\Voice;
@@ -99,6 +100,8 @@ class WhereAFigureComesFromTest extends TestCase
     /** لا أحدَ يقول إلى أين قُرئ فلا يُدّعى الكمال، ومن يقوله يُسأل عن مصادر هذه الشركة وحدها */
     public function test_how_far_a_source_was_read_is_told_by_whoever_reads_it_or_by_nobody(): void
     {
+        // حيث لا أحدَ يقرأ. ومحرّكُ الموصلات يقول ما قرأه هو، واختبارُه في Feature/Connect/Runs
+        $this->app->instance(TellsHowFarASourceGoes::class, new NobodySaysHowFar);
         $covered = $this->trace()->figure->voices[0]->covered;
         $this->assertSame([Covered::UNTOLD, null], [$covered->state, $covered->has(CarbonImmutable::parse('2026-05-01'), CarbonImmutable::parse('2026-05-31'))]);
 

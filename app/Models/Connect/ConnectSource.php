@@ -24,6 +24,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $module
  * @property ?string $record_id
  * @property string $state
+ * @property ?\Illuminate\Support\Carbon $seen_at
+ * @property ?\Illuminate\Support\Carbon $given_at
+ * @property ?string $given_by
+ * @property ?\Illuminate\Support\Carbon $ended_at
+ * @property ?string $ended_by
+ * @property ?string $ended_why
+ * @property ?\Illuminate\Support\Carbon $held_back_at
+ * @property ?string $held_back_why
+ * @property ?list<array{from: string, until: string}> $held_before
  */
 class ConnectSource extends Model
 {
@@ -35,6 +44,18 @@ class ConnectSource extends Model
 
     public const ENDED = 'ended';
 
+    /** لماذا لا يُقرأ منه الآن وهو مُسنَد: تغيّر الحسابُ ولم يُرَ المصدرُ بعد ذلك، */
+    public const NOT_SEEN_AGAIN = 'not_seen_again';
+
+    /** أو نُظر في الحساب ولم يكن فيه، */
+    public const NOT_THERE = 'not_there';
+
+    /** أو مبالغُه بعملةٍ غير عملة ما قُرئ، */
+    public const IN_ANOTHER_CURRENCY = 'in_another_currency';
+
+    /** أو عاد الحسابُ يجيب والمزوّدُ لا يقول لمن هو: يُسنده شخصٌ إلى شركته من جديد */
+    public const WHOSE_NOT_TOLD = 'whose_not_told';
+
     /** ما يمكن أن يكونه المصدر */
     public const KINDS = ['store', 'marketplace', 'ad_account', 'web_property', 'payment_account', 'bank_account', 'carrier', 'warehouse', 'project', 'app', 'system', 'table'];
 
@@ -42,7 +63,12 @@ class ConnectSource extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['is_tax_inside' => 'boolean', 'seen_at' => 'datetime', 'given_at' => 'datetime', 'ended_at' => 'datetime'];
+    protected $attributes = ['state' => self::FOUND, 'zone' => 'UTC'];
+
+    protected $casts = [
+        'is_tax_inside' => 'boolean', 'seen_at' => 'datetime', 'given_at' => 'datetime', 'ended_at' => 'datetime',
+        'held_back_at' => 'datetime', 'held_before' => 'array',
+    ];
 
     /** @return BelongsTo<ConnectAccount, $this> */
     public function account(): BelongsTo
