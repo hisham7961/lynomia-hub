@@ -196,7 +196,7 @@ final class AskPipeline
         $ctx = AskContext::open();
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
-        $ctx->trust('tools_offered', array_values(array_diff([...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))], $spec['without'])));
+        $ctx->trust('tools_offered', array_values(array_diff([...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog, $spec['without'])))], $spec['without'])));
         $ctx->trust('read_only', true);
         $ctx->trust('scope', 'كلُّ قراءةٍ مُنطَّقةٌ بصلاحيّةِ صاحبِ الجلسةِ وشركتِه');
 

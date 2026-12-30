@@ -112,15 +112,17 @@ class AskSpecialistsTest extends AskReadyCase
         return ['tools' => array_map(fn ($t) => $t['function']['name'], $sent['tools'] ?? []), 'offered' => json_decode($m[1], true)];
     }
 
-    public function test_سؤالٌ_ماليٌّ_يُرسَل_معه_أدواتُ_المال_والعامّةُ_وحدَها(): void
+    /** ما سقط بالاسم، وما سواه بقي: أداةٌ يضيفها فريقٌ آخرُ بلا مجالٍ لا تُسقط هذا الاختبار */
+    public function test_سؤالٌ_ماليٌّ_لا_يُرسَل_معه_أدواتُ_المجالات_الأخرى(): void
     {
         $this->everything();
-        $money = AskSpecialists::DOMAINS['money']['tools'];
+        $others = ['hub_stock_cover', 'hub_plan_standing', 'hub_plan_late', 'hub_duties_late', 'hub_top_risks', 'hub_recovery_plans', 'hub_report_compliance'];
         $full = $this->names($this->asker);
-        $this->assertSame([], array_diff([...$money, 'hub_stock_cover', 'hub_plan_standing', 'hub_plan_late', 'hub_duties_late', 'hub_top_risks', 'hub_recovery_plans', 'hub_report_compliance'], $full), 'التجربةُ لا تعرض كلَّ الأدوات');
+        $this->assertSame([], array_diff([...AskSpecialists::DOMAINS['money']['tools'], ...$others], $full), 'التجربةُ لا تعرض كلَّ الأدوات');
 
         $r = $this->sent($this->asker, 'هل ربحنا في الشهر الماضي؟');
-        $this->assertEqualsCanonicalizing(['hub_modules', 'hub_search', 'hub_list', 'hub_record', 'hub_count', 'hub_findings', 'hub_waiting', ...$money], $r['tools']);
+        $this->assertEqualsCanonicalizing($others, array_values(array_diff($full, $r['tools'])));
+        $this->assertSame([], array_diff($r['tools'], $full), 'التضييقُ زاد أداة');
         // و`hub_semantic` يذكره المظروفُ دائماً، ويُعلَن حين يُفعَّل
         $this->assertEqualsCanonicalizing($r['tools'], array_values(array_diff($r['offered'], ['hub_semantic'])), 'المظروفُ يذكر أدواتٍ أُسقطت');
     }
@@ -142,6 +144,16 @@ class AskSpecialistsTest extends AskReadyCase
             $this->assertNotSame([], AskSpecialists::for($q)['without'], $q);
             $this->assertContains('hub_test_balance', $this->sent($this->asker, $q)['tools'], $q);
         }
+    }
+
+    /** سؤالُ الأداةِ أهي متاحةٌ قد يقرأ القاعدة: لا يُدفع ثمنُه لأداةٍ لن تُعرض */
+    public function test_وما_أُسقط_لا_يُسأل_أهو_متاح(): void
+    {
+        $this->app->instance(AskToolRegistry::class, new AskToolRegistry([$tool = new FakeBalanceTool()]));
+        $this->assertNotContains('hub_test_balance', $this->names($this->asker, ['hub_test_balance']));
+        $this->assertSame(0, $tool->asked);
+        $this->assertContains('hub_test_balance', $this->names($this->asker));
+        $this->assertGreaterThan(0, $tool->asked);
     }
 
     public function test_وما_لم_يُعرف_مجالُه_تبقى_له_الأدواتُ_كلُّها(): void

@@ -12,14 +12,22 @@ final class FakeBalanceTool implements AskTool
 {
     public int $ran = 0;
 
+    /** كم مرّةً سُئلت أهي متاحةٌ لصاحب السؤال */
+    public int $asked = 0;
+
     public bool $offered = true;
 
     public function key(): string { return 'hub_test_balance'; }
 
-    public function modules(): array { return ['fin', 'companies']; }
+    /** @var list<string> */
+    public array $needs = ['fin', 'companies'];
+
+    public function modules(): array { return $this->needs; }
 
     public function schema(User $u, array $catalog): ?array
     {
+        $this->asked++;
+
         return $this->offered ? ['description' => 'رصيدٌ للاختبار', 'properties' => [
             'company' => ['type' => 'string'], 'mode' => ['type' => 'string', 'enum' => ['net', 'gross']], 'top' => ['type' => 'integer'],
         ], 'required' => ['company']] : null;

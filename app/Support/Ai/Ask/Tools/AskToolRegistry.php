@@ -56,12 +56,17 @@ final class AskToolRegistry
         return isset($this->tools[$key]);
     }
 
-    /** وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة @return array<string, array<string, mixed>> بمفتاحِ الأداة */
-    public function offered(mixed $u, array $catalog): array
+    /**
+     * وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة. وما في `$without` لا يُسأل أهو متاح: سؤالُه قد يقرأ القاعدة.
+     *
+     * @param  list<string>  $without
+     * @return array<string, array<string, mixed>> بمفتاحِ الأداة
+     */
+    public function offered(mixed $u, array $catalog, array $without = []): array
     {
         $out = [];
         foreach ($this->tools as $key => $t) {
-            $s = $u instanceof User ? $this->schemaFor($t, $u, $catalog) : null;
+            $s = $u instanceof User && ! in_array($key, $without, true) ? $this->schemaFor($t, $u, $catalog) : null;
             if ($s === null) continue;
             $params = ['type' => 'object', 'properties' => $s['properties'] === [] ? new \stdClass() : $s['properties']];
             if (($s['required'] ?? []) !== []) $params['required'] = array_values($s['required'] ?? []);

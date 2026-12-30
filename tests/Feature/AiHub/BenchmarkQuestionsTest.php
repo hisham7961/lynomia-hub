@@ -17,6 +17,7 @@ use App\Support\Ai\Benchmark\Score;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\AskHub\AskReadyCase;
+use Tests\Feature\AskHub\FakeBalanceTool;
 use Tests\Feature\AskHub\ScriptedGenerator;
 
 /** أسئلةُ القياس (C-054): جوابُ كلٍّ منها في العيّنة، ولا يُقرأ معها ولا يخرج من بياناتِ العمل شيء */
@@ -97,12 +98,16 @@ class BenchmarkQuestionsTest extends AskReadyCase
     {
         $tables = [];
         DB::listen(function ($e) use (&$tables) { if (preg_match('/from [`"](\w+)[`"]/', $e->sql, $m)) $tables[$m[1]] = true; });
+        // وأداةٌ خارجَ العيّنة قد تقرأ قاعدةَ العمل لتقول أهي متاحةٌ لصاحبها: لا تُسأل
+        $this->app->instance(AskToolRegistry::class, new AskToolRegistry([$theirs = new FakeBalanceTool()]));
+        $theirs->needs = [];
         $before = DB::table('audits')->count();
 
         [$said] = $this->ask('projects_active', [['kind' => 'tool', 'tool' => 'hub_list', 'args' => ['module' => 'projects']], ['kind' => 'answer', 'answer' => 'مشروعان [#1].', 'sources' => [1]]]);
 
         $this->assertTrue($said['ok']);
         $this->assertSame([], array_intersect(array_keys($tables), ['projects', 'tasks', 'clients', 'contracts', 'tickets', 'fin_docs', 'employees', 'daily_reports', 'ask_threads', 'ask_messages']));
+        $this->assertSame(0, $theirs->asked, 'سُئلت أداةٌ من خارج العيّنة');
         $this->assertSame($before, DB::table('audits')->count());
         $this->assertGreaterThan(0, Project::query()->count());
     }

@@ -216,7 +216,7 @@ final class AskTools
                 . '`date`: `today` أو `yesterday` أو تاريخٌ بصيغة YYYY-MM-DD.',
                 ['date' => ['type' => 'string', 'description' => 'today | yesterday | YYYY-MM-DD']])] : []),
             // **والمسجَّلةُ بعقدِ `AskTool`** — لصاحبِ الجلسةِ وحدَه، وبلا كتالوجٍ لا أداة
-            ...($catalog === [] ? [] : array_values(AskToolRegistry::current()->offered($user ?? auth()->user(), $catalog))),
+            ...($catalog === [] ? [] : array_values(AskToolRegistry::current()->offered($user ?? auth()->user(), $catalog, $without))),
         ];
 
         // ما أسقطه `AskSpecialists` لهذا السؤال: يُنقص من المتاح ولا يزيد فيه
