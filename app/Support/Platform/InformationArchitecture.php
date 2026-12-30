@@ -119,6 +119,8 @@ class InformationArchitecture
             // connect.* → ConnectController: وحدةُ `apis`، ومن لا شركةَ مفعَّلةً له لا تُعرض عليه. والمالكُ يفعّلها من هنا
             'connect'            => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::sees($u)
                 && (hub_is_owner($u) || \App\Support\Connect\Life\Keepers::readers($u) !== []),
+            // sources.files.* → ConnectFilesController@companies: المفتاحُ الدقيق `connect` في شركةٍ مفعَّلة
+            'source_files'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::companies($u) !== [],
 
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),

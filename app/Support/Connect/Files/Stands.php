@@ -1,0 +1,255 @@
+<?php
+
+namespace App\Support\Connect\Files;
+
+use App\Models\Connect\ConnectImport;
+use App\Models\Connect\ConnectImportRow;
+use App\Models\Connect\ConnectMapping;
+use App\Models\Connect\ConnectSource;
+use App\Support\Fabric\Datasets\Datasets;
+use App\Support\Fabric\Intake\Reads;
+use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
+use Generator;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * ما دخل من المصدر قبل هذا الملفّ. يُسأل عنه بالأرقام التي يأتي بها الملفّ، ودائماً صفحةً صفحةً لا لكلِّ صفٍّ سؤالُه.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Files/Stands.php
+ */
+final class Stands
+{
+    /** كم رقماً يُسأل عنه معاً */
+    private const AT_ONCE = 500;
+
+    /**
+     * أيُّ هذه الأرقام يقوم.
+     *
+     * @param  list<string>  $keys
+     * @return array<array-key, array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string}> وآخرُ أربعةٍ لحركة
+     */
+    public function among(ConnectSource $source, string $dataset, array $keys): array
+    {
+        $stands = [];
+        $fields = ['key', 'gone_at', 'revision', 'seen_at', ...($dataset === 'movements' ? ['state', 'booked_on', 'amount', 'currency'] : [])];
+        foreach (array_chunk($keys, self::AT_ONCE) as $some) {
+            foreach ($this->of($source, $dataset)->whereIn('key', $some)->get($fields) as $one) {
+                $stands[(string) $one->key] = [
+                    'gone' => $one->gone_at !== null, 'revision' => (int) $one->revision, 'seen' => (string) $one->seen_at,
+                    'state' => $one->state ?? null, 'day' => isset($one->booked_on) ? substr((string) $one->booked_on, 0, 10) : null, 'amount' => self::figure($one->amount ?? null), 'currency' => $one->currency ?? null,
+                ];
+            }
+        }
+
+        return $stands;
+    }
+
+    /**
+     * ما قاله من هذه الأرقام ملفٌّ استُرجع بعدها، مع آخر لحظةٍ قالها عنه ملفٌّ باقٍ. ما قيل لتلك اللحظة أو بعدها يصحّ ثانيةً
+     * متى أُحضر من جديد، ولو كان أقدمَ من الاسترجاع.
+     *
+     * @param  list<string>  $keys
+     * @return array<array-key, ?CarbonImmutable> null حيث لم يبقَ ملفٌّ قال عنه
+     */
+    public function takenBack(ConnectSource $source, string $dataset, array $keys): array
+    {
+        // أكثرُ المصادر لم يُسترجع منها ملفّ
+        if ($keys === [] || ! ConnectImport::query()->where('connect_source_id', $source->id)->where('state', ConnectImport::UNDONE)->exists()) return [];
+
+        $told = [];
+        [$marks, $states] = [implode(', ', array_fill(0, count(ConnectImport::HOLDS), '?')), ConnectImport::HOLDS];
+        foreach (array_chunk($keys, self::AT_ONCE) as $some) {
+            $rows = $this->toldOf($source, $dataset, $some)->groupBy('told.key')->select('told.key')
+                ->selectRaw("max(case when its.state in ({$marks}) then told.said_at end) as said_at", $states)
+                ->havingRaw('max(case when its.state = ? then 1 else 0 end) = 1', [ConnectImport::UNDONE])->get();
+            foreach ($rows as $one) $told[(string) $one->key] = $one->said_at === null ? null : CarbonImmutable::parse((string) $one->said_at, 'UTC');
+        }
+
+        return $told;
+    }
+
+    /**
+     * الحركاتُ التي تحمل رقماً أو مرجعاً ومبلغاً. يُسأل عنها كلُّها معاً.
+     *
+     * @param  list<array{by: string, name: string, amount: string}>  $asked  `by` هو `number` أو `reference`
+     * @return array<int, list<string>> بترتيب ما سُئل، واثنتان على الأكثر لكلِّ سؤال
+     */
+    public function movementsOf(ConnectSource $source, array $asked): array
+    {
+        $there = ['number' => [], 'reference' => []];
+        foreach (['number' => 'key', 'reference' => 'reference'] as $by => $column) {
+            $names = array_values(array_unique(array_map(self::asked(...), array_filter($asked, static fn (array $one): bool => $one['by'] === $by))));
+            foreach (array_chunk($names, self::AT_ONCE) as $some) {
+                foreach ($this->of($source, 'movements')->whereNull('gone_at')->whereIn($column, $some)->orderBy('id')->get(['key', 'reference', 'amount']) as $one) {
+                    $there[$by][(string) $one->{$column}][self::plain(self::figure($one->amount))][] = (string) $one->key;
+                }
+            }
+        }
+
+        return array_map(static fn (array $one): array => array_slice($there[$one['by']][self::asked($one)][self::plain($one['amount'])] ?? [], 0, 2), $asked);
+    }
+
+    /**
+     * كم حركةً تقوم في كلِّ يومٍ من هذه بالمبلغ نفسِه.
+     *
+     * @return Generator<int, array{day: string, amount: string, currency: string, rows: int}>
+     */
+    public function movementsByDay(ConnectSource $source, string $from, string $to): Generator
+    {
+        $rows = $this->of($source, 'movements')->whereNull('gone_at')->whereBetween('booked_on', [$from, $to])->groupBy('booked_on', 'amount', 'currency')->select(['booked_on', 'amount', 'currency'])->selectRaw('count(*) as n');
+        foreach ($rows->cursor() as $one) yield ['day' => substr((string) $one->booked_on, 0, 10), 'amount' => (string) self::figure($one->amount), 'currency' => (string) $one->currency, 'rows' => (int) $one->n];
+    }
+
+    /**
+     * ما يُقال الآن عن هذه الأرقام، بالحقل.
+     *
+     * @param  list<string>  $keys
+     * @return array<array-key, array<string, mixed>>
+     */
+    public function said(ConnectSource $source, string $dataset, array $keys): array
+    {
+        $said = [];
+        foreach (array_chunk($keys, self::AT_ONCE) as $some) {
+            $said += DB::table('fabric_records')->where('connect_source_id', $source->id)->where('company_id', $source->company_id)->where('dataset', $dataset)->whereIn('live_key', $some)->where('is_gone', false)
+                ->pluck('body', 'key')->map(static fn (string $body): array => (array) json_decode($body, true))->all();
+        }
+
+        return $said;
+    }
+
+    /**
+     * ما قالته ملفّاتٌ أخرى عن هذه الأيّام وما زال يقوم، بالجدول الذي قُرئ به كلٌّ منها.
+     *
+     * @param  list<string>  $days
+     * @return list<array{body: array<string, mixed>, rows: int}>
+     */
+    public function byShape(ConnectSource $source, ConnectImport $but, string $dataset, array $days): array
+    {
+        $rows = [];
+        // الحقيقةُ ليومٍ واحد، فجمعُ أجزاء الأيّام لا يعدّ شيئاً مرّتين
+        foreach (array_chunk($days, self::AT_ONCE) as $some) {
+            $told = DB::table(Datasets::get($dataset)->table() . ' as fact')
+                ->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', $dataset)->where('told.was', '<>', ConnectImportRow::REFUSED))
+                ->join('connect_imports as its', 'its.id', '=', 'told.connect_import_id')
+                ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->whereIn('fact.on_day', $some)
+                ->where('its.id', '<>', $but->id)->whereIn('its.state', ConnectImport::HOLDS)->whereNotNull('its.connect_mapping_id')
+                ->groupBy('its.connect_mapping_id')->select('its.connect_mapping_id')->selectRaw('count(distinct fact.id) as n')->get();
+            foreach ($told as $one) $rows[(int) $one->connect_mapping_id] = ($rows[(int) $one->connect_mapping_id] ?? 0) + (int) $one->n;
+        }
+
+        return $rows === [] ? [] : array_values(ConnectMapping::where('company_id', $source->company_id)->whereKey(array_keys($rows))->orderBy('id')->get()
+            ->map(static fn (ConnectMapping $one): array => ['body' => $one->body, 'rows' => $rows[$one->id]])->all());
+    }
+
+    /** بها يُعرف أأُدخل من المصدر ملفٌّ آخر أو انقطع أو استُرجع منذ نُظر في هذا */
+    public function markOf(ConnectSource $source, ConnectImport $but): string
+    {
+        return hash('xxh128', DB::table('connect_imports')->where('connect_source_id', $source->id)->where('id', '<>', $but->id)->whereIn('state', [...ConnectImport::HOLDS, ConnectImport::UNDOING, ConnectImport::UNDONE])
+            ->orderBy('id')->get(['id', 'state'])->map(static fn (object $one): string => $one->id . $one->state)->implode(' '));
+    }
+
+    /**
+     * ما كان سيأتي في هذه الأيّام، وقيل قبل تلك اللحظة، وليس في ملفّ هذا الاستيراد.
+     *
+     * @return list<string>
+     */
+    public function pendingWithout(ConnectSource $source, ConnectImport $import, string $from, string $to, CarbonImmutable $before): array
+    {
+        $row = static fn (Builder $its): Builder => $its->from('connect_import_rows as told')->whereColumn('told.connect_source_id', 'fabric_movements.connect_source_id')->whereColumn('told.key', 'fabric_movements.key')->where('told.dataset', 'movements');
+
+        return array_values($this->of($source, 'movements')->whereNull('gone_at')->where('state', 'pending')->whereBetween('on_day', [$from, $to])
+            ->whereNotExists(static fn (Builder $its) => $row($its)->join('connect_imports as its', 'its.id', '=', 'told.connect_import_id')->where('told.was', '<>', ConnectImportRow::REFUSED)
+                ->whereIn('its.state', ConnectImport::HOLDS)->where('told.said_at', '>=', $before->utc()->format(Reads::MOMENT)))
+            ->whereNotExists(static fn (Builder $its) => $row($its)->where('told.connect_import_id', $import->id))
+            ->orderBy('id')->pluck('key')->map(strval(...))->all());
+    }
+
+    /**
+     * ما يبقى ممّا قاله استيرادٌ متى استُرجع: الحالةُ الأخيرةُ التي قالها ملفٌّ آخر، أو لا شيء. وما كان ليبقى كما هو الآن لا
+     * يُذكر. صفحةً صفحة، ومع كلٍّ منها السطرُ الذي بلغته.
+     *
+     * @param  int  $after  من بعد هذا السطر
+     * @return Generator<int, list<array{id: int, source: string, key: string, day: string, state: ?int}>>
+     *
+     * @throws ImportRefused حيث لم تعد تلك الحالةُ محفوظة
+     */
+    public function without(ConnectSource $source, ConnectImport $import, string $dataset, int $after = 0): Generator
+    {
+        do {
+            $its = DB::table('connect_import_rows')->where('connect_import_id', $import->id)->where('dataset', $dataset)->whereNotNull('met_key')->where('id', '>', $after)->orderBy('id')->limit(self::AT_ONCE)->pluck('met_key', 'id')->all();
+            if ($its === []) return;
+            $after = (int) array_key_last($its);
+
+            yield $after => $this->otherwise($source, $import, $dataset, array_values(array_map(strval(...), $its)));
+        } while (count($its) === self::AT_ONCE);
+    }
+
+    /** المبلغُ نصّاً. وSQLite تعيده كسراً: أقصرُ ما يعود إليه، لا ما تطبعه PHP بأربع عشرة خانة */
+    public static function figure(mixed $value): ?string
+    {
+        return $value === null ? null : (is_float($value) ? (string) BigDecimal::of((string) json_encode($value)) : (string) $value);
+    }
+
+    /**
+     * @param  list<string>  $keys
+     * @return list<array{id: int, source: string, key: string, day: string, state: ?int}>
+     */
+    private function otherwise(ConnectSource $source, ConnectImport $import, string $dataset, array $keys): array
+    {
+        $facts = $this->of($source, $dataset)->whereIn('key', $keys)->orderBy('id')->get(['id', 'key', 'on_day', 'gone_at', 'fabric_record_id']);
+        if ($facts->isEmpty()) return [];
+
+        // آخرُ ما قاله ملفٌّ آخرُ باقٍ عن كلٍّ منها
+        $others = [];
+        $rows = $this->toldOf($source, $dataset, $keys)->where('told.connect_import_id', '<>', $import->id)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.id', 'told.key', 'told.revision', 'told.said_at']);
+        foreach ($rows as $one) {
+            $rank = [$one->said_at === null ? '' : CarbonImmutable::parse((string) $one->said_at, 'UTC')->format(Reads::MOMENT), (int) $one->id];
+            if (! isset($others[(string) $one->key]) || $others[(string) $one->key]['rank'] < $rank) $others[(string) $one->key] = ['rank' => $rank, 'state' => $one->revision === null ? null : (int) $one->revision];
+        }
+
+        $records = static fn (): Builder => DB::table('fabric_records')->where('connect_source_id', $source->id)->where('company_id', $source->company_id)->where('dataset', $dataset);
+        $now = $records()->whereIn('id', $facts->pluck('fabric_record_id')->all())->pluck('digest', 'id')->all();
+        $wanted = array_values(array_unique(array_filter(array_column($others, 'state'), is_int(...))));
+        $then = [];
+        if ($wanted !== []) foreach ($records()->whereIn('key', array_map(strval(...), array_keys($others)))->whereIn('revision', $wanted)->get(['key', 'revision', 'digest']) as $one) $then[$one->key . '#' . $one->revision] = $one->digest;
+
+        $page = [];
+        foreach ($facts as $fact) {
+            $state = $others[(string) $fact->key]['state'] ?? null;
+            if ($state !== null && ! isset($then[$fact->key . '#' . $state])) throw new ImportRefused('earlier_state_not_kept');
+            if ($state === null ? $fact->gone_at !== null : $then[$fact->key . '#' . $state] === ($now[$fact->fabric_record_id] ?? null)) continue;
+            $page[] = ['id' => (int) $fact->id, 'source' => (string) $source->id, 'key' => (string) $fact->key, 'day' => substr((string) $fact->on_day, 0, 10), 'state' => $state];
+        }
+
+        return $page;
+    }
+
+    /**
+     * أسطرُ ملفّات المصدر التي قالت شيئاً عن هذه الأرقام، ومعها ملفُّ كلٍّ منها.
+     *
+     * @param  list<string>  $keys
+     */
+    private function toldOf(ConnectSource $source, string $dataset, array $keys): Builder
+    {
+        return DB::table('connect_import_rows as told')->join('connect_imports as its', 'its.id', '=', 'told.connect_import_id')
+            ->where('told.connect_source_id', $source->id)->where('told.company_id', $source->company_id)->where('told.dataset', $dataset)->whereIn('told.key', $keys)->where('told.was', '<>', ConnectImportRow::REFUSED);
+    }
+
+    private function of(ConnectSource $source, string $dataset): Builder
+    {
+        return DB::table(Datasets::get($dataset)->table())->where('company_id', $source->company_id)->where('connect_source_id', $source->id);
+    }
+
+    /** @param  array{by: string, name: string, amount: string}  $one */
+    private static function asked(array $one): string
+    {
+        return $one['by'] === 'number' ? mb_substr($one['name'], 0, 150) : $one['name'];
+    }
+
+    private static function plain(?string $amount): string
+    {
+        return (string) BigDecimal::of($amount ?? '0')->strippedOfTrailingZeros();
+    }
+}

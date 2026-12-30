@@ -227,6 +227,8 @@ class HubBackup extends Command
         'fabric_entities', 'fabric_entity_links', 'fabric_entity_changes',
         // ومن يُعتمد قولُه، وما لم يتّفق ومن قبله ولماذا
         'fabric_authorities', 'fabric_authority_voices', 'reconciliation_cases', 'reconciliation_steps',
+        // ملفّاتُ المصادر: معنى الأعمدة، وما أُحضر، وأيَّ صفوفٍ جاء بها — بدونها لا يُسترجع ملفٌّ بعد استعادة
+        'connect_mappings', 'connect_imports', 'connect_import_rows',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */

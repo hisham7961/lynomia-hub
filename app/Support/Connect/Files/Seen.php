@@ -1,0 +1,278 @@
+<?php
+
+namespace App\Support\Connect\Files;
+
+use App\Models\Connect\ConnectSource;
+use App\Support\Fabric\Contracts\Row;
+use App\Support\Fabric\Contracts\SourceScope;
+use App\Support\Fabric\Datasets\Dataset;
+use App\Support\Fabric\Datasets\Datasets;
+use App\Support\Fabric\Datasets\Field;
+use App\Support\Fabric\Intake\Broken;
+use App\Support\Fabric\Intake\Reads;
+use App\Support\Fabric\Intake\Told;
+use App\Support\Fabric\Keep\Retention;
+use App\Support\Platform\BusinessDate;
+use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
+
+/**
+ * يعدّ ما في ملفٍّ وصفوفُه تمرّ: كم هي، وفي أيِّ أيّامٍ وعملات، وكم منها قائم، وأيُّ أسطرٍ لا تُقرأ، وهل الرصيدُ المكتوبُ بجانب كلِّ
+ * سطرٍ يوافق المبالغ.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Files/Seen.php
+ */
+final class Seen
+{
+    private const PAGE = 500;
+
+    /** كذا سطراً تُسمّى واحداً واحداً، والباقي يُعدّ بسببه */
+    private const NAMED = 50;
+
+    /** @var array<string, array{rows: int, there: int}> */
+    private array $datasets = [];
+
+    /** @var array<string, true> */
+    private array $days = [];
+
+    /** @var array<string, int> */
+    private array $currencies = [];
+
+    /** @var array<string, int> */
+    private array $reasons = [];
+
+    /** @var list<array{line: int, why: string, field: ?string}> */
+    private array $lines = [];
+
+    /** @var array<string, array<array-key, array<string, mixed>>> ما قيل، بالرقم */
+    private array $page = [];
+
+    /** @var array<string, array<array-key, array{int, Told}>> أقدمُ ممّا تحفظه الشركة: يدخل منه ما هو قائمٌ وحدَه */
+    private array $past = [];
+
+    /** @var array<string, ?string> أوّلُ يومٍ ما زال يُحفظ، بالنوع */
+    private array $keptFrom = [];
+
+    private ?string $from = null;
+
+    private ?string $to = null;
+
+    /** @var array{amount: BigDecimal, balance: BigDecimal, currency: ?string}|null السطرُ الذي قبله */
+    private ?array $before = null;
+
+    /** @var array{down: int, up: int, down_at: ?int, up_at: ?int} أسطرٌ لا يوافق رصيدُها ما قبلها، مقروءةً نزولاً وصعوداً */
+    private array $breaks = ['down' => 0, 'up' => 0, 'down_at' => null, 'up_at' => null];
+
+    private int $read = 0;
+
+    /** @var array<string, array{fresh: int, there: int}> الحركاتُ باليوم والمبلغ والعملة */
+    private array $alike = [];
+
+    /** أسطرُ حوالةٍ لا يبلغ مبلغُها بعد رسمه ما تقول إنه جاء منه */
+    private int $offs = 0;
+
+    /** أشياءُ يقوم عنها غيرُ ما يقوله الملفّ */
+    private int $changes = 0;
+
+    private readonly SourceScope $scope;
+
+    private readonly CarbonImmutable $now;
+
+    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands, private readonly Reads $reads, private readonly Retention $retention)
+    {
+        [$this->scope, $this->now] = [SourceScope::of($source), CarbonImmutable::now('UTC')];
+    }
+
+    public function hear(Found $found): void
+    {
+        $this->read++;
+        if ($found->row === null) {
+            $this->refuse($found->line, (string) $found->why, $found->field);
+
+            return;
+        }
+        if ($found->row->isGone) return;
+
+        $dataset = Datasets::get($found->dataset);
+        try {
+            // نصُّ البنك كان سيُختم هنا بلا فائدة
+            $open = array_filter($dataset->fields, static fn (Field $field): bool => $field->type !== 'private');
+            $told = $this->reads->row($dataset, new Row($found->row->key, $found->row->seenAt, array_intersect_key($found->row->values, $open), $found->row->children), $this->scope, $this->now);
+        } catch (Broken $broken) {
+            $this->refuse($found->line, $broken->why, $broken->field);
+
+            return;
+        }
+
+        if ($dataset->key === 'movements' && isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body);
+
+        if (! $this->isPast($dataset, $told)) {
+            $this->count($dataset, $told);
+
+            return;
+        }
+        $this->past[$dataset->key][$told->key] = [$found->line, $told];
+        if (count($this->past[$dataset->key]) >= self::PAGE) $this->settlePast($dataset->key);
+    }
+
+    /** @return array<string, mixed> */
+    public function told(): array
+    {
+        foreach (array_keys($this->past) as $dataset) $this->settlePast($dataset);
+        foreach (array_keys($this->page) as $dataset) $this->ask($dataset);
+        ksort($this->currencies);
+        arsort($this->reasons);
+        usort($this->lines, static fn (array $one, array $other): int => $one['line'] <=> $other['line']);
+
+        return ['read' => $this->read, 'datasets' => $this->datasets, 'currencies' => $this->currencies, 'refused' => array_sum($this->reasons), 'reasons' => $this->reasons, 'lines' => $this->lines, 'from' => $this->from, 'to' => $this->to];
+    }
+
+    /** @return list<string> */
+    public function days(): array
+    {
+        return array_map(strval(...), array_keys($this->days));
+    }
+
+    /** كم من أشياء الملفّ قائمٌ الآن */
+    public function there(string $dataset): int
+    {
+        return $this->datasets[$dataset]['there'] ?? 0;
+    }
+
+    /** كم شيئاً يُقال عنه الآن غيرُ ما يقوله الملفّ. والحركاتُ يُسأل عمّا يهمّ فيها في مكانٍ آخر */
+    public function changes(): int
+    {
+        return $this->changes;
+    }
+
+    /** كم حركةً جديدةً دخلت من قبل باليوم والمبلغ نفسيهما، بأرقامٍ ليست في هذا الملفّ */
+    public function underOtherNumbers(): int
+    {
+        if ($this->from === null || $this->to === null || array_sum(array_column($this->alike, 'fresh')) === 0) return 0;
+
+        $found = 0;
+        foreach ($this->stands->movementsByDay($this->source, $this->from, $this->to) as $one) {
+            $its = $this->alike[self::alike($one['day'], $one['amount'], $one['currency'])] ?? null;
+            if ($its !== null) $found += max(0, min($its['fresh'], $one['rows'] - $its['there']));
+        }
+
+        return $found;
+    }
+
+    /** @return array{lines: int, at: ?int}|null حيث لا توافق الأرصدةُ المكتوبةُ في الجدول مبالغَه، في أيِّ اتّجاهٍ سار */
+    public function balancesBreak(): ?array
+    {
+        [$way, $at] = $this->breaks['down'] <= $this->breaks['up'] ? ['down', 'down_at'] : ['up', 'up_at'];
+
+        return $this->breaks[$way] === 0 ? null : ['lines' => $this->breaks[$way], 'at' => $this->breaks[$at]];
+    }
+
+    public function linesOff(): int
+    {
+        return $this->offs;
+    }
+
+    private function count(Dataset $dataset, Told $told): void
+    {
+        $this->datasets[$dataset->key] ??= ['rows' => 0, 'there' => 0];
+        $this->datasets[$dataset->key]['rows']++;
+        if (isset($told->body['currency'])) $this->currencies[$told->body['currency']] = ($this->currencies[$told->body['currency']] ?? 0) + 1;
+        $this->offs += count(array_filter($told->body['payout_items'] ?? [], self::isOff(...)));
+
+        $day = substr((string) ($told->body[$dataset->moment] ?? ''), 0, 10);
+        if ($day !== '') {
+            $this->days[$day] = true;
+            $this->from = $this->from === null || $day < $this->from ? $day : $this->from;
+            $this->to = $this->to === null || $day > $this->to ? $day : $this->to;
+        }
+
+        $this->page[$dataset->key][$told->key] = [...$told->body, ...array_map(static fn (): null => null, array_diff_key($told->emptied, $dataset->children))];
+        if (count($this->page[$dataset->key]) >= self::PAGE) $this->ask($dataset->key);
+    }
+
+    /**
+     * أأقدمُ ممّا تحفظه الشركة؟ كما يسأل بابُ الإدخال، فيُقال قبل القبول ما كان ليُردّ بعده.
+     *
+     * @see \App\Support\Fabric\Intake\Intake
+     */
+    private function isPast(Dataset $dataset, Told $told): bool
+    {
+        if (! array_key_exists($dataset->key, $this->keptFrom)) $this->keptFrom[$dataset->key] = $this->retention->keptFrom((string) $this->source->company_id, $dataset->key);
+        $from = $this->keptFrom[$dataset->key];
+        if ($from === null || $dataset->goesOn?->isOn($told->body) === true) return false;
+
+        $dayOf = static fn (string $moment): string => strlen($moment) === 10 ? $moment : CarbonImmutable::parse($moment, 'UTC')->setTimezone(BusinessDate::tz())->toDateString();
+        $ended = $dataset->goesOn === null ? null : $dataset->goesOn->endOf($told->body) ?? $told->at;
+
+        return $dayOf($told->body['on_day'] ?? $told->body[$dataset->moment] ?? $told->at ?? $this->now->format(Reads::MOMENT)) < $from && ($ended === null || $dayOf($ended) < $from);
+    }
+
+    /** ما يقوم هنا يُسمع خبرُه إلى آخره مهما قدُم، والباقي لا يدخل */
+    private function settlePast(string $dataset): void
+    {
+        $past = $this->past[$dataset];
+        $this->past[$dataset] = [];
+        $there = $this->stands->among($this->source, $dataset, array_map(strval(...), array_keys($past)));
+        foreach ($past as $key => [$line, $told]) {
+            if (isset($there[$key])) $this->count(Datasets::get($dataset), $told);
+            else $this->refuse($line, 'past_keeping', Datasets::get($dataset)->moment);
+        }
+    }
+
+    /** @param  array<string, mixed>  $line */
+    private static function isOff(array $line): bool
+    {
+        return isset($line['amount'], $line['fee'], $line['net']) && ! BigDecimal::of($line['amount'])->minus($line['fee'])->isEqualTo($line['net']);
+    }
+
+    private function refuse(int $line, string $why, ?string $field): void
+    {
+        $this->reasons[$why] = ($this->reasons[$why] ?? 0) + 1;
+        if (count($this->lines) < self::NAMED) $this->lines[] = ['line' => $line, 'why' => $why, 'field' => $field];
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function goesOn(int $line, array $body): void
+    {
+        $now = ['amount' => BigDecimal::of($body['amount']), 'balance' => BigDecimal::of($body['balance_after']), 'currency' => $body['currency'] ?? null];
+        [$before, $this->before] = [$this->before, $now];
+        if ($before === null || $before['currency'] !== $now['currency']) return;
+
+        foreach (['down' => $before['balance']->plus($now['amount'])->isEqualTo($now['balance']), 'up' => $now['balance']->plus($before['amount'])->isEqualTo($before['balance'])] as $way => $fits) {
+            if ($fits) continue;
+            $this->breaks[$way]++;
+            $this->breaks[$way . '_at'] ??= $line;
+        }
+    }
+
+    private static function alike(string $day, string $amount, string $currency): string
+    {
+        return hash('xxh128', $day . '|' . BigDecimal::of($amount)->strippedOfTrailingZeros() . '|' . $currency, true);
+    }
+
+    private function ask(string $dataset): void
+    {
+        $page = $this->page[$dataset];
+        $this->page[$dataset] = [];
+        $there = array_filter($this->stands->among($this->source, $dataset, array_map(strval(...), array_keys($page))), static fn (array $one): bool => ! $one['gone']);
+        if ($page !== []) $this->datasets[$dataset]['there'] += count($there);
+
+        if ($dataset === 'movements') {
+            foreach ($page as $key => $body) {
+                $alike = self::alike(substr((string) ($body['booked_on'] ?? ''), 0, 10), (string) $body['amount'], (string) ($body['currency'] ?? ''));
+                $this->alike[$alike] ??= ['fresh' => 0, 'there' => 0];
+                $this->alike[$alike][isset($there[$key]) ? 'there' : 'fresh']++;
+            }
+
+            return;
+        }
+
+        foreach ($this->stands->said($this->source, $dataset, array_map(strval(...), array_keys($there))) as $key => $was) {
+            foreach ($page[$key] as $field => $is) {
+                if (($was[$field] ?? null) == $is) continue;
+                $this->changes++;
+                break;
+            }
+        }
+    }
+}

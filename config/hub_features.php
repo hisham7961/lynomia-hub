@@ -307,7 +307,7 @@ return [
         'connect.sources' => ['domain' => 'platform', 'category' => 'integration',
             'title_ar' => 'المصادر الخارجية', 'title_en' => 'External Sources', 'status' => 'ENABLED', 'per_company' => true,
             'desc_ar' => 'قراءةُ المتاجر وبوّابات الدفع والبنوك والشحن والإعلان وغيرها، بموصلٍ أو بملفّ، وحفظُ ما قالته بكلِّ حالاته. يُفعَّل لكلِّ شركةٍ على حدة، وهو مغلقٌ حتى يفتحه المالك.',
-            'limitations' => 'لا يكتب عند مزوّد، ولا يُنشئ قيداً ولا مستنداً في Hub، ولا يُجمع مع مستنداته الماليّة. ولا يُقرأ مصدرٌ قبل أن يُسنده شخصٌ إلى شركة.', 'web_routes' => ['storesales.index', 'sourcereview.index', 'sourcereview.case', 'sourcereview.record'],
+            'limitations' => 'لا يكتب عند مزوّد، ولا يُنشئ قيداً ولا مستنداً في Hub، ولا يُجمع مع مستنداته الماليّة. ولا يُقرأ مصدرٌ قبل أن يُسنده شخصٌ إلى شركة.', 'web_routes' => ['storesales.index', 'sourcereview.index', 'sourcereview.case', 'sourcereview.record', 'sources.files.index', 'sources.files.show'],
             'api_routes' => ['mobile.ops.store_sales', 'mobile.ops.source_review.questions', 'mobile.ops.source_review.cases', 'mobile.ops.source_review.case', 'mobile.ops.source_review.record'], 'mobile_backend' => 'ready', 'openapi' => 'documented', 'docs' => 'docs/integration/premier/CONTRACT.md'],
         'sales.decline_watch' => ['domain' => 'platform', 'category' => 'alerts',
             'title_ar' => 'رصد انخفاض المبيعات', 'title_en' => 'Sales Decline Watch', 'status' => 'ENABLED', 'per_company' => true,
