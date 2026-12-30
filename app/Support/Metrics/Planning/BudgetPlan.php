@@ -1,0 +1,356 @@
+<?php
+
+namespace App\Support\Metrics\Planning;
+
+use App\Models\Budget;
+use App\Models\BudgetMonth;
+use App\Models\BudgetVersion;
+use App\Models\User;
+use App\Support\Metrics\Books\Books;
+use App\Support\Money\CurrencyCode;
+use App\Support\Money\Money;
+use App\Support\Platform\TwoPeople;
+use Brick\Math\BigDecimal;
+use Brick\Math\Exception\MathException;
+use Brick\Math\RoundingMode;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * **موازنةُ مؤشّرٍ لشركةٍ وسنة، بنسخ.** تُكتب مسودةً، وتُرسَل، ويعتمدها غيرُ من كتبها على ما رآه بعينه.
+ *
+ * والمعتمدةُ لا تُعدَّل: من أراد غيرَها كتب نسخةً بعدها، فتسري من الشهر الذي اعتُمدت فيه، وما قبله يُقاس بما كان نافذاً يومَه.
+ * والنسخةُ الأولى تسري على السنة كلِّها.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Budgeting/Versions/{PlansInForce,Spread}.php
+ */
+final class BudgetPlan
+{
+    public const AUDIT_WRITE = 'كتابة موازنة';
+    public const AUDIT_SUBMIT = 'إرسال موازنة للاعتماد';
+    public const AUDIT_APPROVE = 'اعتماد موازنة';
+    public const AUDIT_RETURN = 'إعادة موازنة إلى كاتبها';
+
+    /** ما لا يُكتب في موازنة أساسٍ إلا من هنا */
+    private const OURS = ['amount', 'currency', 'company_id', 'date_from', 'date_to', 'basis', 'basis_key', 'scope', 'project_id', 'cc_id', 'dept', 'cat', 'period'];
+
+    private static bool $writing = false;
+
+    // ── الحقوق ──
+
+    /** لماذا لا يقرأ هذا الحسابُ موازنات المؤشّرات؟ والرقمُ الفعليُّ له بابُه هو */
+    public static function denied(?User $u): ?string
+    {
+        return match (true) {
+            ! hub_can($u, 'budgets', 'v') => 'لا تملك رؤيةَ الميزانيات',
+            hub_field_mode($u, 'budgets', 'amount') === 'hide' => 'مبلغُ الميزانية محجوبٌ عن دورك',
+            default => null,
+        };
+    }
+
+    public static function mayWrite(?User $u): bool
+    {
+        return self::denied($u) === null && hub_can($u, 'budgets', 'a') && hub_can($u, 'budgets', 'e') && hub_field_mode($u, 'budgets', 'amount') === '';
+    }
+
+    /** المعتمِدُ من يملك الاعتمادَ وليس ممّن كتبها. والمالكُ مستثنى ويُدوَّن استثناؤه */
+    public static function mayDecide(?User $u, BudgetVersion $v): bool
+    {
+        return $u !== null && TwoPeople::isPerson($u) && self::denied($u) === null && (hub_is_owner($u) || ((hub_can($u, 'budgets', 'approve') || hub_approver($u)) && ! self::wrote($u, $v)))
+            && ! hub_needs_approval($u, 'budgets', 'e');
+    }
+
+    private static function wrote(User $u, BudgetVersion $v): bool
+    {
+        return in_array((string) $u->id, array_map('strval', array_filter([$v->created_by, $v->submitted_by, ...(array) $v->authors])), true);
+    }
+
+    // ── القراءة ──
+
+    /** شهورُ السنة الماليّة التي تبدأ في هذا الشهر @return list<string> */
+    public static function months(string $year): array
+    {
+        return array_map(fn (int $i) => History::shift($year, $i), range(0, 11));
+    }
+
+    /** أوّلُ شهرٍ في السنة الماليّة التي يقع فيها هذا اليوم */
+    public static function yearOf(string $day): string
+    {
+        return substr(Books::yearStart($day), 0, 7);
+    }
+
+    /** أهو أوّلُ سنةٍ ماليّة، قريبةٍ من اليوم؟ */
+    public static function isYear(string $year): bool
+    {
+        if (preg_match('/^\d{4}-\d{2}$/', $year) !== 1 || ! checkdate((int) substr($year, 5), 1, (int) substr($year, 0, 4))) return false;
+        $now = self::yearOf(now()->toDateString());
+
+        return in_array($year, [History::shift($now, -24), History::shift($now, -12), $now, History::shift($now, 12)], true);
+    }
+
+    public static function find(string $companyId, string $basis, string $year): ?Budget
+    {
+        return Budget::query()->where('basis_key', self::key($companyId, $basis, $year))->first();
+    }
+
+    private static function key(string $companyId, string $basis, string $year): string
+    {
+        return "{$companyId}|{$basis}|{$year}";
+    }
+
+    /** ما يُكتب الآن: مسودةٌ أو ما ينتظر الاعتماد */
+    public static function open(Budget $b): ?BudgetVersion
+    {
+        return BudgetVersion::where('budget_id', $b->id)->where('state', '<>', BudgetVersion::APPROVED)->orderByDesc('number')->first();
+    }
+
+    /**
+     * النافذُ في كلِّ شهر: آخرُ نسخةٍ معتمدةٍ تسري عليه.
+     *
+     * @return array<string, array{amount: BigDecimal, quantity: ?BigDecimal, version: int, approved_on: string}> الشهرُ ⇒ ما وُوزن له
+     */
+    public static function inForce(?Budget $b): array
+    {
+        if ($b === null) return [];
+        $out = [];
+        foreach (BudgetVersion::where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->orderBy('number')->get() as $v) {
+            foreach (self::rows($v) as $month => $m) {
+                if ($month >= $v->holds_from->format('Y-m')) $out[$month] = $m + ['version' => $v->number, 'approved_on' => $v->decided_at->toDateString()];
+            }
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /** @return array<string, array{amount: BigDecimal, quantity: ?BigDecimal}> الشهرُ ⇒ ما كُتب له في هذه النسخة */
+    public static function rows(BudgetVersion $v): array
+    {
+        $out = [];
+        foreach (DB::table('budget_months')->where('version_id', $v->id)->orderBy('month')->get(['month', 'amount', 'quantity']) as $m) {
+            $out[substr((string) $m->month, 0, 7)] = ['amount' => BigDecimal::of((string) $m->amount), 'quantity' => $m->quantity === null ? null : BigDecimal::of((string) $m->quantity)];
+        }
+
+        return $out;
+    }
+
+    /** بصمةُ ما يُعرض: يحملها زرُّ الاعتماد، فلا يُعتمد غيرُ ما رُئي */
+    public static function fingerprint(Budget $b, BudgetVersion $v): string
+    {
+        $rows = array_map(fn (string $month, array $m) => $month . '=' . $m['amount']->toScale(3) . '/' . $m['quantity']?->toScale(3), array_keys($rows = self::rows($v)), $rows);
+
+        return hash('sha256', implode('|', [$b->id, $b->basis, $b->currency, $v->number, (string) $v->note, ...$rows]));
+    }
+
+    // ── الكتابة ──
+
+    /**
+     * يكتب المسودة، ويبدأها إن لم تكن. وما أُرسل للاعتماد ثم عُدِّل يعود مسودة: لا يُعتمد ما تبدّل بعد إرساله.
+     *
+     * @param  array<string, array{amount?: mixed, quantity?: mixed}>  $rows  الشهرُ ⇒ ما كُتب له
+     */
+    public static function save(User $u, string $companyId, string $basis, string $year, string $currency, array $rows, ?string $note): BudgetVersion
+    {
+        abort_unless(self::mayWrite($u), 403, 'كتابةُ الموازنة تحتاج إضافةَ الميزانيات وتعديلَها');
+        abort_unless(Basis::known($basis) && self::isYear($year), 404);
+        $clean = self::clean($basis, $year, $currency, $rows);
+
+        return self::writing(function () use ($u, $companyId, $basis, $year, $currency, $clean, $note) {
+            $b = self::locked($companyId, $basis, $year) ?? self::start($companyId, $basis, $year, $currency);
+            if (CurrencyCode::iso($b->currency) !== $currency) throw ValidationException::withMessages(['months' => 'الموازنةُ مكتوبةٌ بعملةٍ غير عملة هذا الرقم اليوم. احذفها من «الميزانيات» واكتبها من جديد.']);
+            $v = self::open($b);
+            if ($v === null) $v = BudgetVersion::create(['budget_id' => $b->id, 'number' => 1 + (int) BudgetVersion::query()->where('budget_id', $b->id)->max('number'), 'state' => BudgetVersion::DRAFT, 'created_by' => $u->id, 'authors' => []]);
+            $v->update(['state' => BudgetVersion::DRAFT, 'note' => mb_substr(trim((string) $note), 0, 300) ?: null, 'authors' => array_values(array_unique([...(array) $v->authors, (string) $u->id])), 'submitted_by' => null, 'submitted_at' => null]);
+            BudgetMonth::query()->where('version_id', $v->id)->delete();
+            foreach ($clean as $month => $m) BudgetMonth::create(['version_id' => $v->id, 'month' => $month . '-01'] + $m);
+            hub_audit(self::AUDIT_WRITE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['after' => ['total' => self::total($clean)]]);
+
+            return $v;
+        });
+    }
+
+    public static function submit(User $u, Budget $b): void
+    {
+        abort_unless(self::mayWrite($u), 403);
+        self::writing(function () use ($u, $b) {
+            $v = self::lockedOpen($b, BudgetVersion::DRAFT, 'لا مسودةَ تُرسَل');
+            $v->update(['state' => BudgetVersion::SUBMITTED, 'submitted_by' => $u->id, 'submitted_at' => now(), 'returned_why' => null]);
+            hub_audit(self::AUDIT_SUBMIT, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}");
+        });
+    }
+
+    /** @param string $seen بصمةُ ما عُرض على المعتمِد */
+    public static function approve(User $u, Budget $b, string $seen): void
+    {
+        self::writing(function () use ($u, $b, $seen) {
+            $v = self::lockedOpen($b, BudgetVersion::SUBMITTED, 'لا نسخةَ تنتظر الاعتماد. لعلَّ غيرَك حسمها.');
+            abort_unless(self::mayDecide($u, $v), 403, TwoPeople::WHY);
+            $b->refresh();
+            if (! hash_equals(self::fingerprint($b, $v), $seen)) throw ValidationException::withMessages(['seen' => 'تبدّلت الموازنةُ بعد أن فتحتَ الصفحة. راجعها ثم اعتمد.']);
+
+            $year = $b->date_from->format('Y-m');
+            $first = ! BudgetVersion::query()->where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->exists();
+            $from = $first ? $year : max($year, now()->format('Y-m'));
+            if ($from > History::shift($year, 11)) throw ValidationException::withMessages(['seen' => 'انتهت السنة، ونسختُها النافذةُ تبقى كما كانت. لا يُعدَّل ما مضى.']);
+            $v->update(['state' => BudgetVersion::APPROVED, 'holds_from' => $from . '-01', 'decided_by' => $u->id, 'decided_at' => now(), 'fingerprint' => $seen]);
+            $total = self::total(self::inForce($b));
+            $b->update(['amount' => $total, 'status' => 'نشطة']);
+            hub_audit(self::AUDIT_APPROVE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['after' => ['total' => $total, 'holds_from' => $from]]);
+            if (self::wrote($u, $v)) hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'budgets', (string) $b->id, $b->name, ['reason' => 'كاتبُ الموازنة هو من اعتمدها، وذلك للمالك وحدَه', 'after' => ['version' => $v->number]]);
+        });
+    }
+
+    public static function giveBack(User $u, Budget $b, string $why): void
+    {
+        $why = trim($why);
+        if ($why === '') throw ValidationException::withMessages(['why' => 'اكتب ما يُصلَح قبل أن تُعاد']);
+        self::writing(function () use ($u, $b, $why) {
+            $v = self::lockedOpen($b, BudgetVersion::SUBMITTED, 'لا نسخةَ تنتظر الاعتماد. لعلَّ غيرَك حسمها.');
+            abort_unless(self::mayDecide($u, $v), 403, TwoPeople::WHY);
+            $v->update(['state' => BudgetVersion::DRAFT, 'returned_why' => mb_substr($why, 0, 300), 'submitted_by' => null, 'submitted_at' => null]);
+            hub_audit(self::AUDIT_RETURN, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['reason' => mb_substr($why, 0, 300)]);
+        });
+    }
+
+    /**
+     * يوزّع مجموعَ السنة على شهورها: بالتساوي، أو كما توزّع العامُ الماضي. والباقي من القسمة في الشهر الأخير، فالمجموعُ ما كُتب.
+     *
+     * @return array<string, array{amount: string}>
+     */
+    public static function spread(string $year, mixed $total, string $how, Track $t): array
+    {
+        $total = self::number($total, 'المجموع') ?? throw ValidationException::withMessages(['total' => 'اكتب مجموعَ السنة']);
+        $scale = CurrencyCode::decimals((string) $t->currency);
+        $months = self::months($year);
+        $shares = array_fill(0, 12, BigDecimal::one());
+        if ($how === 'last_year') {
+            $shares = array_map(fn (string $m) => $t->isOver(History::shift($m, -12)) ? $t->actual(History::shift($m, -12)) : null, $months);
+            foreach ($shares as $i => $s) if ($s === null || $s->isNegative()) throw ValidationException::withMessages(['total' => 'لا يُوزَّع كالعام الماضي: شهرُ ' . History::shift($months[$i], -12) . ($s === null ? ' غيرُ معلومٍ كاملاً' : ' سالب') . '. وزّع بالتساوي.']);
+        }
+        $whole = array_reduce($shares, fn (BigDecimal $c, BigDecimal $v) => $c->plus($v), BigDecimal::zero());
+        if (! $whole->isPositive()) throw ValidationException::withMessages(['total' => 'العامُ الماضي صفر، فلا توزيعَ يُحتذى. وزّع بالتساوي.']);
+        $left = $total;
+        $out = [];
+        foreach ($months as $i => $m) {
+            $v = $i === 11 ? $left : $total->multipliedBy($shares[$i])->dividedBy($whole, $scale, RoundingMode::Down);
+            $left = $left->minus($v);
+            $out[$m] = ['amount' => (string) $v];
+        }
+
+        return $out;
+    }
+
+    // ── الحرّاس ──
+
+    public static function guard(Budget $b): void
+    {
+        if (self::$writing || ($b->getOriginal('basis') === null && $b->basis === null)) return;
+        if ($b->isDirty(self::OURS)) {
+            throw ValidationException::withMessages(['amount' => 'هذه موازنةُ مؤشّر: مبلغُها وشركتُها وفترتُها من نسختها المعتمدة. عدّلها من «إلى أين نتجه».']);
+        }
+        if ($b->isDirty('status') && ($b->status === 'مسودة') === BudgetVersion::query()->where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->exists()) {
+            throw ValidationException::withMessages(['status' => 'حالُ هذه الموازنة من اعتماد نسختها. ولك أن تغلقها.']);
+        }
+    }
+
+    /** المستعادُ من الحذف يستردّ مفتاحَه إن لم تُكتب غيرُه مكانَه */
+    public static function reclaim(Budget $b): void
+    {
+        if ($b->basis === null || $b->company_id === null) return;
+        $key = self::key((string) $b->company_id, (string) $b->basis, $b->date_from->format('Y-m'));
+        if (Budget::query()->where('basis_key', $key)->exists()) throw ValidationException::withMessages(['name' => 'كُتبت موازنةٌ أخرى لهذا المؤشّر والسنة بعد حذف هذه، فلا تُستعاد']);
+        $b->forceFill(['basis_key' => $key])->saveQuietly();
+    }
+
+    /**
+     * @template T
+     *
+     * @param  \Closure(): T  $do
+     * @return T
+     */
+    private static function writing(\Closure $do): mixed
+    {
+        return DB::transaction(function () use ($do) {
+            self::$writing = true;
+            try {
+                return $do();
+            } finally {
+                self::$writing = false;
+            }
+        });
+    }
+
+    private static function locked(string $companyId, string $basis, string $year): ?Budget
+    {
+        return Budget::where('basis_key', self::key($companyId, $basis, $year))->lockForUpdate()->first();
+    }
+
+    private static function start(string $companyId, string $basis, string $year, string $currency): Budget
+    {
+        $end = History::shift($year, 11);
+        try {
+            return DB::transaction(fn () => Budget::create(['name' => Basis::ALL[$basis][2] . ' ' . (substr($year, 5) === '01' ? substr($year, 0, 4) : "{$year} إلى {$end}"), 'scope' => 'شركة', 'company_id' => $companyId, 'period' => 'سنوي',
+                'date_from' => $year . '-01', 'date_to' => $end . '-' . History::daysIn($end), 'amount' => '0', 'currency' => CurrencyCode::label($currency), 'status' => 'مسودة', 'basis' => $basis, 'basis_key' => self::key($companyId, $basis, $year)]));
+        } catch (UniqueConstraintViolationException) {   // سبقنا آخرُ في اللحظة نفسِها
+            return self::locked($companyId, $basis, $year) ?? throw ValidationException::withMessages(['months' => 'تعذّر الحفظ. أعد المحاولة.']);
+        }
+    }
+
+    /** القفلُ قبل القراءة: قراران في لحظةٍ واحدة لا يحسمان نسخةً واحدة */
+    private static function lockedOpen(Budget $b, string $state, string $else): BudgetVersion
+    {
+        Budget::query()->whereKey($b->id)->lockForUpdate()->first(['id']);
+        $v = self::open($b);
+        if ($v === null || $v->state !== $state) throw ValidationException::withMessages(['seen' => $else]);
+
+        return $v;
+    }
+
+    /** @param array<string, array{amount?: mixed, quantity?: mixed}> $rows @return array<string, array{amount: string, quantity: ?string}> */
+    private static function clean(string $basis, string $year, string $currency, array $rows): array
+    {
+        $out = $bad = [];
+        $scale = CurrencyCode::decimals($currency);
+        $counted = 0;
+        foreach (self::months($year) as $m) {
+            try {
+                $amount = self::number($rows[$m]['amount'] ?? null, "مبلغ {$m}") ?? throw ValidationException::withMessages(["months.{$m}.amount" => "اكتب مبلغَ {$m}، ولو صفراً"]);
+                if ($basis !== Basis::PROFIT && $amount->isNegative()) throw ValidationException::withMessages(["months.{$m}.amount" => "مبلغُ {$m} سالب، ولا يكون كذلك إلا الربح"]);
+                if (! $amount->isEqualTo($amount->toScale($scale, RoundingMode::Down))) throw ValidationException::withMessages(["months.{$m}.amount" => "منازلُ {$m} أكثرُ من منازل العملة ({$scale})"]);
+                $quantity = $basis === Basis::SALES ? self::number($rows[$m]['quantity'] ?? null, "قطع {$m}") : null;
+                if ($quantity !== null && $quantity->isNegative()) throw ValidationException::withMessages(["months.{$m}.quantity" => "عددُ القطع في {$m} سالب"]);
+                $counted += $quantity === null ? 0 : 1;
+                $out[$m] = ['amount' => (string) $amount, 'quantity' => $quantity === null ? null : (string) $quantity];
+            } catch (ValidationException $e) {
+                $bad += $e->errors();
+            }
+        }
+        if ($bad === [] && $counted > 0 && $counted < 12) $bad = ['months' => 'اكتب القطعَ لكلِّ الشهور أو اتركها كلَّها: بعضُها لا يُفصل به السعرُ عن الكميّة'];
+        if ($bad !== []) throw ValidationException::withMessages($bad);
+
+        return $out;
+    }
+
+    private static function number(mixed $v, string $what): ?BigDecimal
+    {
+        $v = is_scalar($v) ? str_replace([',', '٬', ' '], '', strtr(trim((string) $v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '−' => '-'])) : '';
+        if ($v === '') return null;
+        try {
+            if (preg_match('/^-?\d{1,12}(\.\d{1,3})?$/', $v) === 1) return BigDecimal::of($v);
+        } catch (MathException) {
+        }
+        throw ValidationException::withMessages(['months' => "{$what} ليس رقماً صالحاً"]);
+    }
+
+    /** @param array<string, array{amount: BigDecimal|string}> $months */
+    public static function total(array $months): string
+    {
+        return (string) array_reduce($months, fn (BigDecimal $c, array $m) => $c->plus($m['amount']), BigDecimal::zero())->toScale(3, RoundingMode::HalfUp);
+    }
+
+    public static function text(BigDecimal $v, string $currency): string
+    {
+        return Money::of($v, $currency)->toString();
+    }
+}

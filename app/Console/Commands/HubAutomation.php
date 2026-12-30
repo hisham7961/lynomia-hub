@@ -464,7 +464,7 @@ class HubAutomation extends Command
         try {
             $budgets = DB::table('budgets')->whereNull('deleted_at')
                 ->where('status', 'نشطة')->whereNotNull('alert_pct')->where('alert_pct', '>', 0)
-                ->where('amount', '>', 0)->limit(300)->get();
+                ->where('amount', '>', 0)->whereNull('basis')->limit(300)->get();   // موازنةُ المؤشّر لها راصدُها
             foreach ($budgets as $b) {
                 $ba = hub_budget_actual($b);
                 if ($ba['pct'] === null || $ba['pct'] < (int) $b->alert_pct) continue;
