@@ -239,6 +239,28 @@ class MaskedMoneyScreensTest extends TestCase
         $this->assertShows($this->seenBy($this->owner, "/m/approvals/{$a->id}"), [FieldMask::TEXT], ['822,049']);
     }
 
+    /* ───────── نصُّ العقد من قالبه ───────── */
+
+    public function test_a_contract_template_is_not_filled_with_what_its_writer_cannot_see(): void
+    {
+        $c = Client::create(['name' => 'عميل العقد', 'phone' => '+96555512377']);
+        $ct = Contract::create(['type' => 'عقد عميل', 'title' => 'عقد', 'status' => 'مسودة', 'client_id' => $c->id, 'value' => 644071, 'currency' => 'د.ك']);
+        $tpl = \App\Models\SignTemplate::create(['name' => 'قالب', 'body' => 'قيمة العقد {المبلغ} مع {اسم_الطرف_الثاني}، هاتفه {هاتف_الطرف_الثاني}']);
+        $data = ['template_id' => $tpl->id, 'contract_id' => $ct->id, 'title' => 'طلب', 'pass' => '4321'];
+        $u = $this->reader(['contracts' => ['value'], 'clients' => ['phone']]);
+
+        $this->actingAs($this->owner)->post(route('esign.preview'), $data)->assertOk()->assertSee('644,071')->assertSee('+96555512377');
+        $seen = (string) $this->actingAs($u)->post(route('esign.preview'), $data)->assertOk()->getContent();
+        $this->assertShows($seen, ['644,071', '55512377'], ['قيمة العقد ⟦محجوب عن دورك⟧', 'عميل العقد']);
+
+        // والطلبُ وثيقةٌ يقرؤها منشئها: لا تُملأ له بالمحجوب، ويُنشئها إن كتب القيمة أو رآها
+        $this->actingAs($u)->post(route('esign.store'), $data)->assertSessionHas('err', fn ($m) => str_contains($m, 'قيمة العقد') && str_contains($m, 'محجوب عن دورك'));
+        $this->assertSame(0, \App\Models\SignRequest::count());
+        $this->actingAs($u)->post(route('esign.store'), $data + ['vars' => ['المبلغ' => '5', 'هاتف_الطرف_الثاني' => '6']])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('esign.store'), $data)->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing(['قيمة العقد 5 مع عميل العقد، هاتفه 6', 'قيمة العقد 644,071 مع عميل العقد، هاتفه +96555512377'], \App\Models\SignRequest::pluck('body')->all());
+    }
+
     /* ───────── بطاقاتُ السجلّات ───────── */
 
     /** بطاقةُ السجلّ الخاصّة: المشتقُّ من محجوبٍ يُحجب معه، وما بقي ظاهرٌ يبقى */

@@ -382,6 +382,9 @@ class EsignController extends Controller
             if ($missing = \App\Support\Documents\ContractVars::missing($tpl->body, $vals)) {
                 return back()->with('err', 'متغيرات إلزامية لم تُملأ: ' . implode('، ', $missing))->withInput();
             }
+            if ($hid = \App\Support\Documents\ContractVars::withheld($tpl->body, $vals)) {
+                return back()->with('err', 'محجوب عن دورك: ' . implode('، ', $hid) . '. اكتب القيمة بنفسك، أو ينشئ الطلبَ من يراها')->withInput();
+            }
             $body = \App\Support\Documents\ContractVars::apply($tpl->body, $vals);
         } else {
             $body = trim((string) ($d['free_body'] ?? ''));
