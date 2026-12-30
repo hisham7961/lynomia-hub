@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Support\Connect\Adapters\Shapes;
+
+use App\Support\Connect\Contracts\ShapesARow;
+use Brick\Math\BigDecimal;
+use Brick\Math\Exception\MathException;
+use Illuminate\Support\Arr;
+
+/**
+ * اشتراكُ سترايب يحمل بنداً أو أكثر، لكلٍّ سعرٌ وعدد، وتجربةً وخصوماً وما يقع في نهايته. وهنا يُقال واحداً: ما يُدفع
+ * كلَّ مرّةٍ قبل ما يُخصم.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Adapters/Shapes/StripeBilling.php
+ */
+final class StripeBilling implements ShapesARow
+{
+    private const PLACES = ['isk' => 2, 'ugx' => 2, 'mga' => 0];
+
+    public function shape(string $dataset, array $told): array
+    {
+        return [match ($dataset) {
+            'subscriptions' => $this->subscription($told),
+            'plans' => ['@price' => $this->whole($told, 1), '@inside' => self::isInside($told)] + $told,
+            default => $this->bill($told),
+        }];
+    }
+
+    /**
+     * @param  array<string, mixed>  $told
+     * @return array<string, mixed>
+     */
+    private function subscription(array $told): array
+    {
+        $items = array_values(array_filter((array) ($told['items']['data'] ?? []), is_array(...)));
+        $told['@state'] = match (true) {
+            ($told['status'] ?? null) !== 'canceled' && is_array($told['pause_collection'] ?? null) => 'paused',
+            in_array($told['status'] ?? null, ['active', 'trialing'], true) && (($told['cancel_at_period_end'] ?? false) === true || ($told['cancel_at'] ?? null) !== null) => 'ending',
+            default => $told['status'] ?? null,
+        };
+        $told['@from'] = min(array_column($items, 'current_period_start') ?: [null]);
+        $told['@to'] = max(array_column($items, 'current_period_end') ?: [null]);
+        $told['@ends'] = $told['cancel_at'] ?? (($told['cancel_at_period_end'] ?? false) === true ? $told['@to'] : null);
+        $counted = array_column($items, 'quantity');
+        $told['@seats'] = $counted === [] ? null : array_sum($counted);
+        $first = $items[0]['price'] ?? [];
+        $told['@every'] = $first['recurring'] ?? null;
+        $told['@inside'] = self::isInside($first);
+        [$sum, $most, $told['@plan'], $told['@product']] = [BigDecimal::zero(), null, null, null];
+
+        foreach ($items as $item) {
+            $price = (array) ($item['price'] ?? []);
+            $each = $this->whole($price, $item['quantity'] ?? null);
+
+            // يُقال بالاستعمال أو بدرجاتٍ أو بإيقاعٍ آخر: فلا مبلغَ واحدَ لكلِّ مرّة، ولا يُختلق.
+            if ($each === null || ($told['items']['has_more'] ?? false) === true || self::rhythm($price) !== self::rhythm($first)) {
+                $sum = null;
+            }
+
+            $sum = $sum?->plus($each ?? 0);
+
+            // الخطّةُ خطّةُ البند الأغلى.
+            if ($most === null || ($each !== null && $most->isLessThan($each))) {
+                [$most, $told['@plan'], $told['@product']] = [Amounts::number($each ?? 0), $price['id'] ?? null, $price['product'] ?? null];
+            }
+        }
+
+        $told['@price'] = $items === [] ? null : $sum?->__toString();
+
+        return $this->reduced($told, $sum) + $told;
+    }
+
+    /**
+     * ما يُخصم: صفرٌ حيث لا خصم، ومجهولٌ حيث لا يُحسب.
+     *
+     * @param  array<string, mixed>  $told
+     * @return array<string, mixed>
+     */
+    private function reduced(array $told, ?BigDecimal $price): array
+    {
+        $unknown = ['@reduction' => null, '@reduction_ends' => null];
+        $discounts = $told['discounts'] ?? null;
+        $isOfAnItem = Arr::some((array) ($told['items']['data'] ?? []), static fn (mixed $item): bool => ($item['discounts'] ?? []) !== []);
+
+        // ما يُخصم من بندٍ وحده لا يُقال منه إلا رقمُه.
+        if (! is_array($discounts) || $isOfAnItem || Arr::some($discounts, static fn (mixed $one): bool => ! is_array($one))) {
+            return $unknown;
+        }
+
+        if ($discounts === []) {
+            return ['@reduction' => '0', '@reduction_ends' => null];
+        }
+
+        if ($price === null) {
+            return $unknown;
+        }
+
+        [$left, $ends] = [$price, []];
+
+        foreach ($discounts as $discount) {
+            $coupon = $discount['source']['coupon'] ?? null;
+            $off = is_array($coupon) ? $this->of($coupon['amount_off'] ?? null, $coupon['currency'] ?? $told['currency'] ?? null) : null;
+
+            // واحداً بعد واحدٍ كما تقف: الثاني يأخذ حصّتَه ممّا أبقاه الأوّل.
+            $left = match (true) {
+                $off !== null => $left->minus($off),
+                Amounts::sign($coupon['percent_off'] ?? null) !== null => $left->multipliedBy(Amounts::number(100)->minus(Amounts::number($coupon['percent_off'])))->dividedByExact(100),
+                default => null,
+            };
+
+            if ($left === null) {
+                return $unknown;
+            }
+
+            // ما يُعطى مرّةً ينتهي مع المدّة القائمة، وسترايب لا تقول له نهاية.
+            $ends[] = $discount['end'] ?? (($coupon['duration'] ?? null) === 'once' ? $told['@to'] : null);
+        }
+
+        $off = $price->minus($left->isNegative() ? 0 : $left)->strippedOfTrailingZeros();
+
+        // ينتهي مع أوّل ما ينتهي. وما لا ينتهي أبداً لا يقول شيئاً.
+        return ['@reduction' => (string) $off->toScale(max(0, $off->getScale())), '@reduction_ends' => min(array_filter($ends) ?: [null])];
+    }
+
+    /**
+     * @param  array<string, mixed>  $told
+     * @return array<string, mixed>
+     */
+    private function bill(array $told): array
+    {
+        $currency = $told['currency'] ?? null;
+        $taxes = $told['total_taxes'] ?? null;
+        $given = array_sum(array_filter([$told['pre_payment_credit_notes_amount'] ?? 0, $told['post_payment_credit_notes_amount'] ?? 0], is_int(...)));
+
+        return [
+            '@total' => $this->of($told['total'] ?? null, $currency), '@paid' => $this->of($told['amount_paid'] ?? null, $currency), '@credit' => $given === 0 ? null : $this->of($given, $currency),
+            '@tax' => is_array($taxes) ? $this->of(array_sum(array_column($taxes, 'amount')), $currency) : null,
+            '@issued' => $told['status_transitions']['finalized_at'] ?? $told['created'] ?? null,
+        ] + $told;
+    }
+
+    /** @param  array<array-key, mixed>  $price */
+    private function whole(array $price, mixed $times): ?string
+    {
+        if (($price['billing_scheme'] ?? null) !== 'per_unit' || ($price['recurring']['usage_type'] ?? null) !== 'licensed' || ! is_int($times) || is_array($price['transform_quantity'] ?? null)) {
+            return null;
+        }
+
+        try {
+            // قد يكون السعرُ جزءاً من أصغر وحدة.
+            $all = Amounts::number($price['unit_amount_decimal'] ?? $price['unit_amount'] ?? null)->multipliedBy($times);
+        } catch (MathException) {
+            return null;
+        }
+
+        $one = $this->of(1, $price['currency'] ?? null);
+
+        return $one === null ? null : (string) $all->multipliedBy($one);
+    }
+
+    /** @param  array<array-key, mixed>  $price */
+    private static function rhythm(array $price): string
+    {
+        return ($price['currency'] ?? '').' '.($price['recurring']['interval'] ?? '').' '.($price['recurring']['interval_count'] ?? '');
+    }
+
+    /** @param  array<array-key, mixed>  $price */
+    private static function isInside(array $price): ?bool
+    {
+        return ['inclusive' => true, 'exclusive' => false][$price['tax_behavior'] ?? ''] ?? null;
+    }
+
+    private function of(mixed $given, mixed $currency): ?string
+    {
+        return Amounts::ofSmallest($given, $currency, self::PLACES[is_string($currency) ? $currency : ''] ?? null);
+    }
+}

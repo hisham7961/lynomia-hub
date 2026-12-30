@@ -27,6 +27,7 @@ final class KeyRotation
         'ask_threads' => ['title'],
         'ask_turns' => ['question', 'answer'],
         'carriers' => ['portal_password'],
+        'connect_secrets' => ['sealed'],
         'fabric_ledger_entries' => ['about'],
         'fabric_movements' => ['about'],
         'fabric_person_keys' => ['secret'],

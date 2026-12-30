@@ -212,6 +212,7 @@ class KeyRotationTest extends SealingCase
             'Support/Platform/Settings.php' => 'الإعداداتُ السرية، بـ`enc:`',
             'Support/Ops/BackupStream.php' => 'نسخةُ القاعدة: تُفتح بمفتاح يومها (الكتيّب ١٨)',
             'Support/Push/FcmServiceAccount.php' => 'في الخبيئة ساعةً، وما لا يُفتح يُطلب من جديد',
+            'Support/Connect/Way/Consent.php' => 'في الخبيئة عشرَ دقائق حتى يعود الشخصُ من صفحة المزوّد، ومرّةً واحدة',
             'Http/Controllers/Web/ProfileController.php' => 'في جلسة صاحبه حتى يرى رموزَه',
             'Console/Commands/HubEncryptVault.php' => 'أعمدةُ الخزنة، في COLUMNS',
             'Support/Fabric/Intake/Reads.php' => 'بيانُ البنك والقيد، في COLUMNS',
