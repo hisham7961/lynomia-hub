@@ -13,7 +13,7 @@ final class HasItsSources implements Check
     {
         $strange = $made->strange();
         if ($strange === []) return null;
-        $some = mb_substr(CheckList::some($strange, 8), 0, 200);
+        $some = CheckList::some($strange, 8);
 
         return ['tell' => 'في مسودتك أرقام لم ترد فيما قرأت: ' . $some . '. أعد كتابتها بما قرأته وحده.', 'note' => 'أرقام لم نجدها فيما قُرئ: ' . $some . '.'];
     }

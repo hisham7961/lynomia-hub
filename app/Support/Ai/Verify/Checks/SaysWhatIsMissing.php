@@ -27,7 +27,7 @@ final class SaysWhatIsMissing implements Check
     {
         if ($made->gaps === []) return null;
         $text = Text::fold($made->text);
-        $gaps = mb_substr(implode('؛ ', $made->gaps), 0, 140);
+        $gaps = CheckList::some($made->gaps, 3);
 
         preg_match_all(self::COMPLETE, $text, $said, PREG_OFFSET_CAPTURE);
         foreach ($said[0] as [, $at]) {

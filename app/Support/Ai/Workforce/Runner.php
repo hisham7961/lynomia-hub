@@ -355,7 +355,9 @@ final class Runner
         $said = (array) ($steps->where('kind', 'think')->where('state', 'done')->last()->result ?? []);
         // اقتراحٌ لم يُفتح يُقال مع المسودة، ومعه عنوانُه: لا يسقط ما كتبه بلا كلمة
         $no = $steps->where('kind', 'propose')->last();
-        $caveat = trim(($said['caveat'] ?? '') . ($no?->state === 'refused' ? ' اقترح متابعة «' . mb_substr((string) ($said['followup']['title'] ?? ''), 0, 90) . '» ولم تُعرض: ' . $no->why . '.' : ''));
+        $lost = $no?->state === 'refused' ? ' اقترح متابعة «' . mb_substr((string) ($said['followup']['title'] ?? ''), 0, 90) . '» ولم تُعرض: ' . $no->why . '.' : '';
+        // والسطرُ محدود: يقصر ما قبله ولا يسقط هو
+        $caveat = trim(Str::limit((string) ($said['caveat'] ?? ''), max(0, 299 - mb_strlen($lost)), '…') . $lost);
         $run->forceFill(['state' => 'review', 'result' => (string) $said['text'], 'caveat' => $caveat === '' ? null : mb_substr($caveat, 0, 300), 'read_digest' => Readings::digest($steps), 'figures_until' => Readings::until($steps), 'result_sources' => AskMemory::sourcesOf($as, Mind::context($steps)->sources()),
             'finished_at' => now(), 'why' => null, 'lease' => null, 'lease_until' => null])->save();
         AiRunStep::query()->where('run_id', $run->id)->update(['result' => null]);

@@ -73,6 +73,19 @@ class QualityTest extends DigitalCase
         $this->assertSame(['فيما قُرئ نقص لم يُذكر: ' . $gap, 3], [$two->caveat, count($this->sent)]);
     }
 
+    /** السطرُ محدود: كثرةُ التنبيهات تُقصَّر، ولا يسقط بها اقتراحٌ لم يُعرض ولا سببُه */
+    public function test_وكثرةُ_العيوب_لا_تُسقط_اقتراحاً_لم_يُعرض(): void
+    {
+        $follow = ['title' => 'مراجعة ذمم صيدلية الواحة مع المحاسب قبل نهاية الشهر وترتيب موعد السداد معها', 'why' => 'متأخرة'];
+        $bad = $this->draft('تم إرسال تذكير، وتم توقيع العقد، وتم إلغاء الطلب، وتم اعتماد الخصم، وعليها 900 [#1]. راجعها [#7]. ومعها قول بلا مصدر.', $follow);
+        $this->debts([$bad, $bad, $bad, $bad], 2);
+        $r = $this->reviewed(AiRun::query()->sole()->deployment);
+
+        $this->assertStringStartsWith('لا سند فيما قُرئ للقول إن شيئاً أُرسل', (string) $r->caveat);
+        $this->assertStringEndsWith('… اقترح متابعة «' . $follow['title'] . '» ولم تُعرض: لهذه الحال اقتراح سابق ينتظر الاعتماد.', (string) $r->caveat);
+        $this->assertLessThanOrEqual(300, mb_strlen((string) $r->caveat));
+    }
+
     /** واقتراحُ المتابعة يُعتمد عليه: فعلٌ لم يُقرأ يُسقطه */
     public function test_اقتراحٌ_يقول_فعلاً_لم_يقع_يسقط(): void
     {

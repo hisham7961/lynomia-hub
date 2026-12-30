@@ -2,6 +2,8 @@
 
 namespace App\Support\Ai\Verify;
 
+use App\Support\Ai\Verify\Checks\CheckList;
+
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Answer/Overstated.php (`DID_IT`، `DENIES_IT`)
  *
@@ -17,9 +19,6 @@ final class ClaimCheck
     public const NOT_DONE = '(تنبيه من Hub: هذا الجواب قراءة فقط. لم يُرسَل به شيء ولم يُغلَق ولم يُعتمَد ولم يُغيَّر.)';
 
     public const EXPECTED = '(تنبيه من Hub: هذه الأرقام من حقول متوقعة أو مستهدفة، ولم تُقَس: ';
-
-    /** أكثرُ ما يُسمّى من الأرقام في سطر التنبيه */
-    private const NAMED = 6;
 
     // كلُّ ما يلي مطويٌّ كما في `Text::fold`
 
@@ -107,7 +106,7 @@ final class ClaimCheck
     {
         $say = self::claimsAnAct($answer, $question) ? [self::NOT_DONE] : [];
         $guessed = self::guessedAsMeasured($answer, $readings);
-        if ($guessed !== []) $say[] = self::EXPECTED . implode('، ', array_slice($guessed, 0, self::NAMED)) . '.)';
+        if ($guessed !== []) $say[] = self::EXPECTED . CheckList::some($guessed) . '.)';
 
         return $say === [] ? '' : "\n\n" . implode("\n", $say);
     }

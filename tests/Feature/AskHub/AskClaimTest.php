@@ -92,5 +92,9 @@ class AskClaimTest extends AskReadyCase
         $few = [['rows' => [['item' => 'حبر', 'available' => 310, 'suggested_quantity' => 3]]] + $read[0]];
         $this->assertSame([], ClaimCheck::guessedAsMeasured("1. راجع المخزون\n2. اطلب الحبر\n3. سجّل الاستلام", $few));
         $this->assertSame(['3'], ClaimCheck::guessedAsMeasured('المتاح 310 والمطلوب 3.', $few));
+        // وما زاد على المسمّى يُعدّ: لا يُظنّ الباقي مقيساً
+        $many = [['rows' => array_map(fn (int $n) => ['item' => 'صنف', 'suggested_quantity' => $n], [401, 402, 403, 404, 405, 406, 407, 408])] + $read[0]];
+        $this->assertSame("\n\n" . ClaimCheck::EXPECTED . '401، 402، 403، 404، 405، 406 و2 غيرها.)',
+            ClaimCheck::under('المطلوب 401 و402 و403 و404 و405 و406 و407 و408 [#1].', '', $many));
     }
 }

@@ -91,6 +91,13 @@ class QualityChecksTest extends TestCase
         $this->assertArrayNotHasKey('SaysWhatIsMissing', self::notes($text), 'وما لا نقصَ فيه لا يُقال عنه شيء');
     }
 
+    /** وما لا يتّسع له السطرُ يُعدّ ولا يُقطع في وسط كلمة */
+    public function test_ونقصٌ_كثيرٌ_يُسمّى_أوّلُه_ويُعدّ_باقيه(): void
+    {
+        $gaps = array_map(fn (string $n) => '«قائمة ' . $n . ' المفتوحة في آخر تسعين يوماً» قُرئ بعضها', ['الذمم', 'الفواتير', 'الطلبات', 'المشتريات', 'المهام']);
+        $this->assertSame('فيما قُرئ نقص لم يُذكر: ' . implode('، ', array_slice($gaps, 0, 3)) . ' و2 غيرها.', self::notes('المتأخر 5000 د.ك [#1].', $gaps)['SaysWhatIsMissing']);
+    }
+
     /** النقصُ المسكوتُ عنه يكتبه الخادم، فلا يُدفع لنداءٍ ثانٍ من أجله. وما سواه يُعاد */
     public function test_متى_يُعاد(): void
     {
