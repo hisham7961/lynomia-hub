@@ -587,8 +587,9 @@ class ExecutionStats
                     ->get(['audits.action', 'audits.module', 'audits.record_id',
                            'audits.name', 'audits.created_at']) as $a) {
             $verb = explode(' ', trim((string) $a->action))[0];
+            // واسمُ القيد قد يحمل مبلغاً كتبه الفعل («مسيّر — 1,200.000»)
             $add($a->created_at, $icons[$verb] ?? '📌', (string) $a->action,
-                (string) ($a->name ?: hub_mod($a->module)['label'] ?? ''),
+                FieldMask::entry($a->module, $a->action, (string) ($a->name ?: hub_mod($a->module)['label'] ?? ''), $reader),
                 $a->record_id && hub_mod($a->module) ? route('m.show', [$a->module, $a->record_id]) : null);
         }
 
@@ -636,7 +637,8 @@ class ExecutionStats
     {
         if (FieldMask::hidden('hr', 'dept', $user)) return null;   // اللوحُ كلُّه بالقسم
         $noHeads = FieldMask::hidden('hr', 'status', $user);
-        $noTasks = FieldMask::hidden('tasks', ['status', 'assigneeId'], $user);
+        // والمهمةُ تُنسب إلى القسم بحساب المكلَّف بها
+        $noTasks = FieldMask::hidden('tasks', ['status', 'assigneeId'], $user) || FieldMask::hidden('hr', 'userId', $user);
         $noDue = $noTasks || FieldMask::hidden('tasks', 'due', $user);
 
         $join = fn () => DB::table('tasks')
@@ -657,13 +659,13 @@ class ExecutionStats
                 COALESCE(SUM(CASE WHEN tasks.due IS NOT NULL AND DATE(tasks.completed_at) <= tasks.due THEN 1 ELSE 0 END), 0) on_time")
             ->groupBy('d')->get()->keyBy('d');
 
-        // رؤوسُ القسم — الموظفون على رأس العمل (مرشِّحُ hub_capacity نفسُه)
+        // رؤوسُ القسم — الموظفون على رأس العمل (مرشِّحُ hub_capacity نفسُه). ومن حُجبت عنه حالتُهم يرى الأقسامَ كلَّها بلا رؤوس
         $heads = DB::table('employees')->whereNull('deleted_at')
-            ->whereNotIn('status', ['منتهية خدمته', 'مستقيل', 'موقوف'])
+            ->when(! $noHeads, fn ($q) => $q->whereNotIn('status', ['منتهية خدمته', 'مستقيل', 'موقوف']))
             ->selectRaw("COALESCE(dept, '') d, COUNT(*) n")->groupBy('d')->pluck('n', 'd');
 
         $rows = [];
-        foreach (collect($heads->keys())->merge($open->keys())->merge($done->keys())->unique() as $d) {
+        foreach (collect($heads->keys())->merge($noTasks ? [] : $open->keys()->merge($done->keys()))->unique() as $d) {
             $dn = $done[$d] ?? null;
             $rows[] = [
                 'dept' => (string) $d,
@@ -690,7 +692,7 @@ class ExecutionStats
     {
         $cap = hub_capacity($r->from->toDateString(), $r->to->toDateString());
         $rows = collect($cap['rows']);
-        $noLate = FieldMask::hidden('tasks', ['status', 'due', 'assigneeId'], $user);
+        $noLate = FieldMask::hidden('tasks', ['status', 'due', 'assigneeId'], $user) || FieldMask::hidden('hr', 'userId', $user);
         $noName = FieldMask::hidden('hr', 'name', $user);
 
         // تأخّرٌ كثيف: مهامٌ مفتوحةٌ فائتةُ الموعد لكل مكلَّف — تجميعٌ واحد
@@ -743,6 +745,7 @@ class ExecutionStats
             'stalled'  => self::stalledTasks(),
             'reopened' => self::reopenedTickets(),
             'signals'  => self::actionSignals(),
+            'signals_masked' => array_values(array_intersect(hub_recommendations()['masked'] ?? [], ['مشروع راكد', 'حواجب مبلَّغة', 'خرق SLA'])),
             'hid'      => self::hides(),
         ];
     }

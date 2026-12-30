@@ -186,7 +186,7 @@ class WidgetRegistry
                 'label' => '📱 تقدم التطبيقات',
                 'size'  => ['w' => 6, 'h' => 2],
                 // التقدّمُ هو البطاقة: من حُجب عنه ما يُحسب منه، أو ربطُ التطبيق بمشروعه، لا بطاقةَ له
-                'gate'  => fn ($u) => hub_can($u, 'apps', 'v') && ! ProjectProgress::hidden($u) && ! FieldMask::hidden('apps', 'projectId', $u),
+                'gate'  => fn ($u) => hub_can($u, 'apps', 'v') && ! ProjectProgress::hidden($u) && ! FieldMask::hidden('apps', ['projectId', 'status'], $u),
                 'resolver' => fn ($u) => FieldMask::rows('apps', hub_scope(DB::table('applications')->whereNull('deleted_at'), 'apps')
                     ->whereNotNull('project_id')
                     ->tap(fn ($q) => hub_open_scope($q, 'status', ['موقوف']))   // «موقوف» دلالة التطبيقات وحدها

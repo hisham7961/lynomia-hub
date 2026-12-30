@@ -198,9 +198,10 @@ class ReportsController extends Controller
         // كاتبو البنود (لأسماء الموظّفين) دفعةً — لا N+1
         $names = User::whereIn('id', $items->pluck('created_by')->filter()->unique())
             ->pluck('name', 'id');
-        // القدرةُ والموظّفُ من البند كاملاً، ثم يُعرض بلا محجوبه
+        // القدرةُ والموظّفُ من البند كاملاً، ثم يُعرض بلا محجوبه. ورابطُ «اليوم كاملاً» يقول إنّ لكاتبه ملفّاً مربوطاً بحسابه
+        $noLink = $noDay || FieldMask::hidden('hr', 'userId');
         $canAct = $items->mapWithKeys(fn ($w) => [(string) $w->id => ReportReview::canReview($uu, $w)])->all();
-        $days = $items->mapWithKeys(fn ($w) => [(string) $w->id => ($e = ReportReview::employeeOf($w)) && ! $noDay
+        $days = $items->mapWithKeys(fn ($w) => [(string) $w->id => ! $noLink && ($e = ReportReview::employeeOf($w))
             ? ['emp' => $e->id, 'date' => optional($w->work_date)->format('Y-m-d')] : null])->all();
         self::veil($items);
 

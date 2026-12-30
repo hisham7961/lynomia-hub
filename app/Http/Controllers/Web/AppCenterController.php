@@ -31,7 +31,12 @@ class AppCenterController extends Controller
         // فيكفي `apps:v` لقراءة عناوينِ أربع وحداتٍ لا رايةَ للمستخدم عليها —
         // ورؤيةُ التطبيق ليست رؤيةَ إصداراته وأعطاله وتذاكره وبنود خطته.
         // العدّادُ يُحجب كذلك: الرقمُ وحده يفضح المحجوب.
-        $may = fn (string $mk) => hub_can(auth()->user(), $mk, 'v') && ! FieldMask::hidden($mk, $mk === 'feats' ? 'projectId' : 'appId');
+        // والمفتوحُ منها وحدَه يُسرد، فمن حُجبت عنه الحالةُ لا يُقال له أيُّها أُغلق (والإصداراتُ تُسرد كلُّها)
+        $may = fn (string $mk) => hub_can(auth()->user(), $mk, 'v')
+            && ! FieldMask::hidden($mk, ['code' => ['appId'], 'feats' => ['projectId', 'status', 'weight']][$mk] ?? ['appId', 'status']);
+        // ومن يملك الوحدةَ يُسمّى له ما حُجب، فلا يُقرأ غيابُ القائمة «لا شيء مفتوح»
+        $veiled = array_values(array_filter(['feats' => 'بنود الخطة', 'issues' => 'الأعطال المفتوحة', 'tickets' => 'التذاكر المفتوحة'],
+            fn (string $mk) => hub_can(auth()->user(), $mk, 'v') && ! $may($mk), ARRAY_FILTER_USE_KEY));
 
         // **والعدُّ منفصلٌ عن العرضِ هنا كما لجارَيه** (W-5): كان `$issuesN`
         // و`$ticketsN` أدناه يفعلانها، و`$releases` تُطبع شارتُها من طولِ
@@ -62,7 +67,7 @@ class AppCenterController extends Controller
         $ticketsN = $may('tickets') ? $scoped('tickets', 'tickets')->count() : null;
 
         // أثقل بنود الخطة — مصدر النسبة أمام الفريق
-        $feats = ($linked && $may('feats') && ! FieldMask::hidden('feats', 'weight'))
+        $feats = ($linked && $may('feats'))
             ? FieldMask::rows('feats', hub_scope(DB::table('plan_items')->whereNull('deleted_at'), 'feats')
                 ->where('project_id', $app->project_id)
                 ->tap(fn ($q) => hub_open_scope($q))
@@ -77,6 +82,6 @@ class AppCenterController extends Controller
         $app = FieldMask::rows('apps', $app);
 
         return view('app-center.show', compact('app', 'progress', 'project', 'releases', 'releasesN',
-            'issues', 'issuesN', 'tickets', 'ticketsN', 'feats', 'shots', 'desc', 'ready'));
+            'issues', 'issuesN', 'tickets', 'ticketsN', 'feats', 'shots', 'desc', 'ready', 'veiled'));
     }
 }

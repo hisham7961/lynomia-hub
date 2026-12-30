@@ -6,6 +6,9 @@
     $k = $st['kpi'];
     $num = fn ($v) => $v === null ? FieldMask::TEXT : number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1);
     $see = $st['seen'];
+    $rated = $see['inter'] && $see['pub'];
+    // لم يظهر من التفاعل شيء: أمحجوبٌ أم لا يوجد؟
+    $veil = $see['inter'] ? 'حالة المنشورات محجوبة عن دورك.' : 'أرقام التفاعل محجوبة عن دورك.';
     $ico = ['Instagram' => '📸', 'TikTok' => '🎵', 'X (Twitter)' => '𝕏', 'Snapchat' => '👻', 'YouTube' => '▶️',
             'Facebook' => '👍', 'LinkedIn' => '💼', 'Telegram' => '✈️', 'قناة WhatsApp' => '💬'];
 @endphp
@@ -26,7 +29,7 @@
     <div><b>{{ $num($k['followers']) }}</b><span>إجمالي المتابعين · {{ $k['accounts'] }} حساباً</span></div>
     @if ($see['followers'])<p class="{{ $k['delta'] < 0 ? 'down' : '' }}"><b>{{ $k['delta'] >= 0 ? '↗ +' : '↘ ' }}{{ $num($k['delta']) }}</b> نمو {{ $days }} يوماً{{ $k['pct'] !== null ? ' · ' . ($k['pct'] >= 0 ? '+' : '') . $k['pct'] . '٪' : '' }}</p>@endif
     <dl>
-        <div><dt>متوسط معدّل التفاعل</dt><dd>{{ $see['inter'] ? ($k['rate'] !== null ? $k['rate'] . '٪' : '—') : FieldMask::TEXT }}</dd></div>
+        <div><dt>متوسط معدّل التفاعل</dt><dd>{{ $rated ? ($k['rate'] !== null ? $k['rate'] . '٪' : '—') : FieldMask::TEXT }}</dd></div>
         <div><dt>منشوراً خلال المدة</dt><dd>{{ $k['posts'] ?? FieldMask::TEXT }}</dd></div>
         <div><dt>وصول</dt><dd>{{ $num($k['reach']) }}</dd></div>
         @if ($k['spend'] > 0)<div><dt>إنفاق إعلاني مسجَّل</dt><dd>{{ $num($k['spend']) }}</dd></div>@endif
@@ -38,7 +41,7 @@
 <div class="so-acc">
 @forelse ($st['accounts'] as $a)
     <article class="{{ 'h-' . (\App\Support\Platform\Modules\Face::hue($a['platform'])) }}">
-        <h3><i aria-hidden="true">{{ $ico[$a['platform']] ?? '🌐' }}</i><a href="{{ route('m.show', ['social', $a['id']]) }}">{{ $a['handle'] }}</a><small>{{ FieldMask::text('social', 'platform', $a['platform']) }}@if ($see['link']) · {{ $a['published'] }} منشوراً@endif</small></h3>
+        <h3><i aria-hidden="true">{{ $ico[$a['platform']] ?? '🌐' }}</i><a href="{{ route('m.show', ['social', $a['id']]) }}">{{ $a['handle'] }}</a><small>{{ FieldMask::text('social', 'platform', $a['platform']) }}@if ($see['link'] && $see['pub']) · {{ $a['published'] }} منشوراً@endif</small></h3>
         <p class="so-n"><b>{{ $num($a['followers']) }}</b> <span>المتابعون</span>
             @if (! $see['followers'])
             @elseif ($a['growth']['delta'] === null)<em>لا سلسلة بعد</em>
@@ -88,7 +91,7 @@
                 @endforeach
             </ol>
         @else
-            <p class="tk-hint">{{ $see['inter'] ? 'لا منشورات منشورة بعد.' : 'أرقام التفاعل محجوبة عن دورك.' }}</p>
+            <p class="tk-hint">{{ $rated ? 'لا منشورات منشورة بعد.' : $veil }}</p>
         @endif
     </section>
     <section>
@@ -101,7 +104,7 @@
                 @endforeach
             </ul>
         @else
-            <p class="tk-hint">{{ $see['inter'] && $see['type'] ? 'لا بيانات كافية.' : 'محجوب عن دورك.' }}</p>
+            <p class="tk-hint">{{ $rated && $see['type'] ? 'لا بيانات كافية.' : 'محجوب عن دورك.' }}</p>
         @endif
         <h3>أفضل وقت للنشر</h3>
         @if (count($st['byHour']))
@@ -110,7 +113,7 @@
             <div class="so-day" aria-hidden="true">@for ($x = 0; $x < 24; $x++)<i class="{{ isset($hrs[$x]) ? 'on' : '' }}" style="--v:{{ isset($hrs[$x]) ? max(14, round($hrs[$x]['inter'] / $hMax * 100)) : 6 }}%"></i>@endfor</div>
             <ul class="so-hr">@foreach ($st['byHour'] as $h)<li>الساعة {{ sprintf('%02d:00', $h['hour']) }} <b>{{ $num($h['inter']) }}</b><small>متوسط التفاعل، {{ $h['n'] }} منشوراً</small></li>@endforeach</ul>
         @else
-            <p class="tk-hint">{{ $see['inter'] && $see['pubAt'] ? 'لا منشورات بتواريخ نشرٍ مسجّلة.' : 'محجوب عن دورك.' }}</p>
+            <p class="tk-hint">{{ $rated && $see['pubAt'] ? 'لا منشورات بتواريخ نشرٍ مسجّلة.' : 'محجوب عن دورك.' }}</p>
         @endif
     </section>
 </div>

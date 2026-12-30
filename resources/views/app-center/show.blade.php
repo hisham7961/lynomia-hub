@@ -208,6 +208,7 @@
         </table>
     </section>
     @endif
+    @if ($veiled)<p class="tc-none">محجوب عن دورك: {{ implode('، ', $veiled) }}.</p>@endif
 </div>
 </div>
 @endsection

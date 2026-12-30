@@ -4491,7 +4491,8 @@ if (! function_exists('hub_social_stats')) {
         $mask = \App\Support\Platform\Modules\FieldMask::class;
         $seen = ['followers' => ! $mask::hidden('social', 'followers'), 'goal' => ! $mask::hidden('social', ['followers', 'goal']),
             'inter' => ! $mask::hidden('posts', ['likes', 'comments2', 'shares', 'saves']), 'reach' => ! $mask::hidden('posts', 'reach'),
-            'pubAt' => ! $mask::hidden('posts', 'pubAt'), 'type' => ! $mask::hidden('posts', 'type'), 'link' => ! $mask::hidden('posts', 'socialId')];
+            'pubAt' => ! $mask::hidden('posts', 'pubAt'), 'type' => ! $mask::hidden('posts', 'type'), 'link' => ! $mask::hidden('posts', 'socialId'),
+            'pub' => ! $mask::hidden('posts', 'status')];   // أيُّها «منشور»؟
         $accounts = $mask::rows('social', $accounts);
 
         // ── الحسابات: المتابعون الآن ونموّهم من السلسلة ──
@@ -4522,7 +4523,7 @@ if (! function_exists('hub_social_stats')) {
             return ['id' => $p->id, 'title' => $p->title, 'type' => $seen['type'] ? $p->type : null, 'pub_at' => $seen['pubAt'] ? $p->pub_at : null,
                     'account' => $seen['link'] ? $accounts->firstWhere('id', $p->social_id)?->handle : null,
                     'reach' => $seen['reach'] ? (float) ($p->reach ?? 0) : null] + $e;
-        })->pipe(fn ($c) => $seen['inter'] ? $c->sortByDesc('interactions') : collect())->values();
+        })->pipe(fn ($c) => $seen['inter'] && $seen['pub'] ? $c->sortByDesc('interactions') : collect())->values();
 
         // ── أداء أنواع المحتوى: أين يستحق الجهد ──
         $byType = $scored->filter(fn ($p) => $p['type'])->groupBy('type')
@@ -4537,7 +4538,7 @@ if (! function_exists('hub_social_stats')) {
             ->map(fn ($g, $h) => ['hour' => (int) $h, 'n' => $g->count(), 'inter' => round($g->avg('interactions'))])
             ->sortByDesc('inter')->values()->all();
 
-        $recent = $pub->filter(fn ($p) => $seen['pubAt'] && $p->pub_at && $p->pub_at->gte(now()->subDays($days)));
+        $recent = $pub->filter(fn ($p) => $seen['pub'] && $seen['pubAt'] && $p->pub_at && $p->pub_at->gte(now()->subDays($days)));
         $rates = $scored->pluck('rate')->filter(fn ($r) => $r !== null);
         $totalNow = collect($rows)->sum('followers');
         $delta = collect($rows)->sum(fn ($r) => $r['growth']['delta'] ?? 0);
@@ -4554,10 +4555,10 @@ if (! function_exists('hub_social_stats')) {
                 'followers' => $seen['followers'] ? $totalNow : null,
                 'delta' => $seen['followers'] ? $delta : null,
                 'pct' => $seen['followers'] && ($totalNow - $delta) > 0 ? round($delta * 100 / ($totalNow - $delta), 1) : null,
-                'posts' => $seen['pubAt'] ? $recent->count() : null,
-                'reach' => $seen['pubAt'] && $seen['reach'] ? (float) $recent->sum('reach') : null,
+                'posts' => $seen['pubAt'] && $seen['pub'] ? $recent->count() : null,
+                'reach' => $seen['pubAt'] && $seen['pub'] && $seen['reach'] ? (float) $recent->sum('reach') : null,
                 'rate' => $rates->count() ? round($rates->avg(), 2) : null,
-                'spend' => $mask::hidden('posts', 'spend') ? 0.0 : (float) $pub->sum('spend'),
+                'spend' => $mask::hidden('posts', ['spend', 'status']) ? 0.0 : (float) $pub->sum('spend'),
                 'unlinked' => collect($rows)->where('feed.mode', 'none')->count(),
                 'stalled' => collect($rows)->where('feed.mode', 'stale')->count(),
             ],

@@ -130,6 +130,8 @@ final class DayMask
     {
         $d += ['hid' => []];
         if ($this->untouched($emp)) return $d;
+        // ختمُ يومِ إجازةٍ محجوبةٍ عنه حضورٌ كغيره: لا يقول «محجوب» في يوم الإجازة وحدَه فيفضحها
+        if ($d['kind'] === 'leave' && $d['time_in'] && $this->hides('leave')) [$d['kind'], $d['tone'], $d['label']] = ['present', 'ok', $d['physical'] ?? Workday::PRESENT];
         foreach (['in' => 'time_in', 'out' => 'time_out', 'hours' => 'hours', 'row' => 'att_id'] as $part => $k) if ($this->hides($part)) $d[$k] = null;
         foreach (['out' => 'missing_out', 'span' => 'invalid_span', 'late' => 'late'] as $part => $k) if ($this->hides($part)) $d[$k] = false;
         if ($this->hides('verdict')) {

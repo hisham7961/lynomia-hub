@@ -220,8 +220,9 @@
             @endforeach
         </div>
     @else
-        @include('partials.empty', ['icon' => '📡', 'text' => 'لا إشاراتِ ركودٍ أو حواجبَ أو خرقِ SLA حيّةً الآن في مركز الفعل'])
+        @include('partials.empty', ['icon' => '📡', 'text' => $bn['signals_masked'] ? 'لا إشاراتِ حيّةً الآن فيما يظهر لك' : 'لا إشاراتِ ركودٍ أو حواجبَ أو خرقِ SLA حيّةً الآن في مركز الفعل'])
     @endif
+    @if ($bn['signals_masked'])<p class="sub">محجوب عن دورك: {{ implode('، ', $bn['signals_masked']) }}.</p>@endif
 </section>
 </div>
 
