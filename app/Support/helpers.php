@@ -1341,8 +1341,7 @@ if (! function_exists('hub_assignable_roles')) {
     {
         $user = $user ?? auth()->user();
 
-        return \App\Models\Role::when(! hub_is_owner($user), fn ($q) => $q->where('is_owner', false))
-            ->orderByDesc('is_owner')->orderBy('name')->get(['id', 'name', 'is_owner']);
+        return \App\Support\Security\Escalation::assignable($user);
     }
 }
 

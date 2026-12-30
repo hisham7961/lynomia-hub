@@ -94,7 +94,8 @@ class RolesAndUsersTest extends TestCase
     {
         $this->seedCore();
 
-        $this->actingAs($this->owner)->post('/admin/users', [
+        // منحُ دورٍ حسّاس يطلب تأكيدَ الهويّة أوّلاً (Escalation::sensitive)
+        $this->actingAs($this->owner)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->post('/admin/users', [
             'name' => 'مالكٌ ثانٍ', 'email' => 'own2@test.local', 'password' => 'Secret!2026x',
             'role_id' => $this->ownerRole()->id, 'status' => 'نشط',
         ])->assertRedirect();

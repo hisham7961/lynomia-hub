@@ -225,6 +225,8 @@ class Staff
         // كلِّه بحسابٍ يُفتح بيده. من يملك الرايةَ (أو الملكية) يبقى يمنحها كما كان.
         abort_if(self::roleIsPrivileged($role) && ! (hub_is_owner($actor) || hub_flag($actor, 'users')), 403,
             'منحُ دورٍ يملك إدارةَ المستخدمين لا يكون إلا ممن يملكها');
+        // وما دون الملكية وإدارةِ المستخدمين بالقاعدة نفسها: لا يُمنح ما لا يملكه المانح
+        \App\Support\Security\Escalation::guardAssign($actor, $role);
 
         $email = trim((string) $emp->email);
         if ($email === '') return ['temp' => null, 'outcome' => 'no_email', 'user' => null];
