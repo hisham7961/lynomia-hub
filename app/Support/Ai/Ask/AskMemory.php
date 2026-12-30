@@ -6,6 +6,7 @@ use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Models\AskThread;
 use App\Models\AskTurn;
 use App\Models\User;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -64,7 +65,8 @@ final class AskMemory
 
         // بلا نصِّ الملفِّ المرفق: ثقيلٌ، ولا يُعرض في القائمة
         return AskThread::query()->where('user_id', $u->id)
-            ->orderByDesc('last_at')->orderByDesc('id')->limit(self::LIST)->get(['id', 'user_id', 'title', 'last_at', 'about_module', 'about_id']);
+            ->orderByDesc('last_at')->orderByDesc('id')->limit(self::LIST)
+            ->get(['id', 'user_id', 'title', 'last_at', ...(SchemaCache::hasColumn('ask_threads', 'about_module') ? ['about_module', 'about_id'] : [])]);
     }
 
     /** أسئلةُ الخيط السابقة (الأقدمُ أوّلاً) — **لا أجوبتُها** @return list<string> */
@@ -93,6 +95,9 @@ final class AskMemory
         if (! self::enabled()) return null;
         $q = AskPolicy::sanitizeQuestion($question);
         if ($q === null) return $t;
+        // شيفرةٌ وصلت قبل هجرتها: يُجاب، ولا تُحفظ محادثةٌ تنسى سجلَّها أو ملفَّها
+        if ($about !== null && ! SchemaCache::hasColumn('ask_threads', 'about_module')) return null;
+        if ($file !== null && ! SchemaCache::hasColumn('ask_threads', 'file')) return null;
 
         $sources = self::sourcesOf($u, (array) ($result['sources'] ?? []));
         $ok = (bool) ($result['ok'] ?? false);

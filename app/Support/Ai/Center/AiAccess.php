@@ -2,6 +2,8 @@
 
 namespace App\Support\Ai\Center;
 
+use App\Support\Platform\SchemaCache;
+
 /**
  * **بابُ مركزِ الذكاء — موضعٌ واحدٌ لا خمسةٌ متفرّقة** (المرحلة ٢ · W8 · §١٠).
  *
@@ -125,7 +127,7 @@ final class AiAccess
             ['key' => 'budgets',     'label' => 'الميزانيّات', 'icon' => '🧾', 'route' => 'ai.budgets.index',  'ok' => $cost],
             ['key' => 'usage',       'label' => 'الاستهلاك', 'icon' => '💰', 'route' => 'ai.usage',            'ok' => $cost],
             // القياسُ نتائجُه كلفةٌ أيضاً، والبدءُ والقبولُ فيه للمالك وحدَه (`AiBenchmarkController`)
-            ['key' => 'benchmark',   'label' => 'قياس النماذج', 'icon' => '⚖️', 'route' => 'ai.benchmark',      'ok' => $cost],
+            ['key' => 'benchmark',   'label' => 'قياس النماذج', 'icon' => '⚖️', 'route' => 'ai.benchmark',      'ok' => $cost && SchemaCache::hasTable('ai_benchmark_runs')],
             ['key' => 'settings',    'label' => 'الإعدادات', 'icon' => '⚙️', 'route' => 'ai.settings',         'ok' => $manage],
             ['key' => 'diagnostics', 'label' => 'التشخيص',   'icon' => '🩺', 'route' => 'ai.diagnostics',      'ok' => $view],
             // المدقّق (A4): دقّةُ كواشفه — أعدادٌ لا محتوى، فلقارئِ المركز

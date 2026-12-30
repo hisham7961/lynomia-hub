@@ -11,6 +11,7 @@ use App\Support\Ai\Benchmark\Score;
 use App\Support\Ai\Benchmark\Tally;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Ai\Workforce\Money;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -20,6 +21,7 @@ class AiBenchmarkController extends Controller
     public function index(Request $r)
     {
         AiAccess::gateCost();
+        abort_unless(SchemaCache::hasTable('ai_benchmark_runs'), 404);
         $runs = AiBenchmarkRun::recent(6);
         $latest = $runs->get(0);
         $asked = hub_str($r->query('run', ''));
