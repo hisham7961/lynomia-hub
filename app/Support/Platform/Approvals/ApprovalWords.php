@@ -43,7 +43,8 @@ final class ApprovalWords
         'decided_versions' => 'حُسم هذا الطلب، فلا تُستعاد نسخةٌ أقدمُ منه',
         'closed_versions' => 'أُغلق هذا الطلب، فلا تُستعاد نسخةٌ أقدمُ منه',
         'signer_is_author' => 'وقّع الطلبَ صاحبُه، ولا يعتمد أحدٌ طلبَه',
-        'signer_unknown' => 'أنشأ صاحبُ الطلب رابطَ توقيعه، ولا يُعرف من وقّعه',
+        'signer_no_right' => SignedDecision::SAY['signer_no_right'],
+        'signer_unknown' => SignedDecision::SAY['signer_unknown'],
         'signed_out_of_turn' => 'وقّع الوثيقةَ من ليس الدورُ له في سلسلة الموافقة، فلم يُحتسب توقيعُه',
         'signed_other' => 'تغيّر محتوى الطلب بعد أن أُرسلت وثيقتُه للتوقيع',
     ];

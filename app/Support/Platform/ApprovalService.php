@@ -13,6 +13,7 @@ use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalEvents;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\Approvals\SignedDecision;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -279,30 +280,28 @@ class ApprovalService
     }
 
     /** ختمُ القرار: من ومتى وعلى أيِّ محتوى — وسطرُه في السيرة في المعاملة نفسِها */
-    private static function seal(Approval $ap, string $status, ?User $by, array $more, array $input = [], ?string $surface = null, int $step = 0): void
+    private static function seal(Approval $ap, string $status, ?User $by, array $more, array $input = [], ?string $surface = null, int $step = 0, ?string $how = null): void
     {
         $was = (string) $ap->status;
         if (hub_has_col('approvals', 'decided_digest')) $more['decided_digest'] = ApprovalContent::digest($ap);
         $ap->forceFill(['status' => $status, 'decided_by' => $by?->id, 'decided_at' => now()] + $more)->save();
         $x = $step && $by ? ApprovalChain::said($ap, $by, $step) : [];
         ApprovalEvents::log($ap, $status === 'معتمد' ? ApprovalEvents::APPROVED : ApprovalEvents::REJECTED, $by,
-            ['from' => $was, 'seen' => $input['seen_digest'] ?? null, 'note' => implode(' — ', array_filter([$x['note'] ?? null, $more['decision_note'] ?? null]))]
+            ['from' => $was, 'seen' => $input['seen_digest'] ?? null, 'note' => implode(' — ', array_filter([$how, $x['note'] ?? null, $more['decision_note'] ?? null]))]
             + $x + ($surface ? ['surface' => $surface] : []));
         if ($step && $by) ApprovalChain::recordInstead($ap, $by, $status, $step);
     }
 
     /**
      * **توقيعُ وثيقة الطلب قرارٌ فيه** — بحرّاس الحسم نفسِها: معلّقٌ لم ينتهِ، ومحتواه ما وُقّع عليه، ومن وقّع
-     * غيرُ صاحبِه. يُعرف الموقّعُ من بريده؛ فإن لم يُعرف وكان صاحبُ الطلب هو من أنشأ الرابط لم يُحتسب توقيعُه.
+     * يحقّ له حسمُه وليس صاحبَه (`SignedDecision`).
      *
      * @param  ?ContractSigner $by  من رفض التوقيع — وعند الاكتمال كلُّ الموقّعين
      * @return ?ApprovalResult null: الوثيقةُ لا تحسم طلباً (عمليةٌ محمية تُحسم من شاشتها، أو حُسم من قبل)
      */
     public static function bySignature(SignRequest $req, string $decision, ?string $note = null, ?ContractSigner $by = null): ?ApprovalResult
     {
-        $mails = ($by ? collect([$by]) : ContractSigner::where('request_id', $req->id)->where('role', 'موقّع')->orderByDesc('order')->get())->pluck('email');
-        $people = User::query()->whereIn('email', $mails->filter()->values())->orderBy('id')->get()->keyBy('email');
-        $signers = $mails->map(fn ($m) => $m ? $people->get($m) : null);
+        $signers = SignedDecision::signers($req, $by);
 
         $res = DB::transaction(function () use ($req, $decision, $note, $signers) {
             $ap = Approval::lockForUpdate()->find($req->link_id);
@@ -312,19 +311,17 @@ class ApprovalService
 
                 return self::no(self::EXPIRED, 422, 'expired');
             }
-            $signer = $signers->filter()->first(fn (User $u) => ! TwoPeople::blocks($u, $ap));
-            if (! $signer) {
-                $stranger = $signers->isEmpty() || $signers->contains(null);
-                if (! $stranger) return self::no(self::FORBIDDEN, 403, 'signer_is_author');
-                $maker = User::query()->find($req->created_by);
-                if ($maker && TwoPeople::blocks($maker, $ap)) return self::no(self::FORBIDDEN, 403, 'signer_unknown');
-            }
+            if ($signers->isNotEmpty() && $signers->every(fn (?User $u) => $u !== null && TwoPeople::blocks($u, $ap))) return self::no(self::FORBIDDEN, 403, 'signer_is_author');
+            $turns = ApprovalChain::ordered($ap);      // وفي المتتابع يُسأل عند كلِّ خطوةٍ عن صاحبها
+            [$signer, $why] = $turns ? [null, null] : SignedDecision::by($req, $ap, $signers);
+            if ($why) return self::no(self::FORBIDDEN, 403, $why);
             $was = $req->opts['approval_digest'] ?? null;
             if (is_string($was) && ! hash_equals($was, ApprovalContent::digest($ap))) return self::no(self::VERSION_CONFLICT, 409, 'signed_other');
-            if (ApprovalChain::ordered($ap)) return self::signedInTurn($ap, $signers->filter()->keyBy('id'), $decision, $note);
+            if ($turns) return self::signedInTurn($ap, $signers->filter()->keyBy('id'), $decision, $note);
 
             self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $signer,
-                filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign');
+                filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign',
+                how: $signer ? null : 'وقّع من لا حسابَ له، من رابطٍ أنشأه ' . User::withTrashed()->whereKey($req->created_by)->value('name'));
 
             return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
         });
@@ -342,7 +339,7 @@ class ApprovalService
     private static function signedInTurn(Approval $ap, \Illuminate\Support\Collection $signers, string $decision, ?string $note): ApprovalResult
     {
         $res = null;
-        while (($turn = ApprovalChain::turn($ap)) !== null && ($u = $signers->get($turn)) !== null && TwoPeople::isPerson($u)) {
+        while (($turn = ApprovalChain::turn($ap)) !== null && ($u = $signers->get($turn)) !== null && SignedDecision::may($u, $ap)) {
             $step = ApprovalChain::step($ap);
             if ($decision !== 'reject') ApprovalChain::take($ap, $u);
             if ($decision === 'reject' || ApprovalChain::turn($ap) === null) {
@@ -355,7 +352,7 @@ class ApprovalService
         }
         if ($res) ApprovalChain::call($ap);
 
-        return $res ?? self::no(self::FORBIDDEN, 403, 'signed_out_of_turn');
+        return $res ?? self::no(self::FORBIDDEN, 403, $signers->has((string) ApprovalChain::turn($ap)) ? 'signer_no_right' : 'signed_out_of_turn');
     }
 
     /**

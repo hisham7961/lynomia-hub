@@ -316,6 +316,11 @@ class ApprovalChainTest extends TestCase
         $r = ApprovalService::bySignature($this->signed($ap, $this->last), 'approve');
         $this->assertSame([403, 'signed_out_of_turn'], [$r->status, $r->reason]);
         $this->assertSame($this->first->id, $ap->fresh()->turn_id, 'توقيعُ الأخير لا يتخطّى من قبله');
+        // وصاحبُ دورٍ سُحبت منه صلاحيةُ الاعتماد: توقيعُه لا يأخذ خطوةً تردّه عنها الشاشة
+        $this->first->role->forceFill(['flags' => []])->save();
+        $this->assertSame([403, 'signer_no_right'], [($r = ApprovalService::bySignature($this->signed($ap, $this->first), 'approve'))->status, $r->reason]);
+        $this->assertSame($this->first->id, $ap->fresh()->turn_id);
+        $this->first->role->forceFill(['flags' => ['approve' => 1]])->save();
 
         // وثيقةٌ وقّعها الأولُ والثاني تأخذ خطوتيهما، ويُنادى الثالثُ وحدَه
         $r = ApprovalService::bySignature($this->signed($ap, $this->second, $this->first), 'approve');

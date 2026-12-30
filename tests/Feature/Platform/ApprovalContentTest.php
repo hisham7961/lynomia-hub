@@ -241,8 +241,8 @@ class ApprovalContentTest extends TestCase
     public function test_the_author_cannot_approve_their_own_request_by_signing_it(): void
     {
         $this->seedCore();
-        $me = $this->approver('me@test.local');
-        $ap = $this->workRequest($me);
+        [$me, $boss] = [$this->approver('me@test.local'), $this->approver('boss@test.local')];
+        $ap = $this->workRequest($me, $boss);
         // أنشأ طلبَ التوقيع لنفسه ووقّعه ببريده
         EsignFinalizer::completeLinked($this->signFor($ap, $me, 'me@test.local'), 'أنا', Request::create('/'));
         $this->assertSame('معلّق', $ap->fresh()->status, 'اعتمد صاحبُ الطلب طلبَه من باب التوقيع');
@@ -251,12 +251,16 @@ class ApprovalContentTest extends TestCase
         EsignFinalizer::completeLinked($this->signFor($ap, $me), 'فلان', Request::create('/'));
         $this->assertSame('معلّق', $ap->fresh()->status, 'اعتمد طلبَه بتوقيعٍ لا يُعرف صاحبُه من رابطٍ أنشأه هو');
 
-        // وتوقيعُ غيره يعتمده كما كان، ويُعرف من حسمه
-        $boss = $this->approver('boss@test.local');
+        // ولا معتمِدٌ لا ينتظره الطلب: تردّه الشاشة، فلا يفتح له التوقيعُ باباً
+        $this->approver('other@test.local');
+        EsignFinalizer::completeLinked($this->signFor($ap, $me, 'other@test.local'), 'غيرُه', Request::create('/'));
+        $this->assertSame('معلّق', $ap->fresh()->status);
+
+        // وتوقيعُ من ينتظره يعتمده كما كان، ويُعرف من حسمه
         EsignFinalizer::completeLinked($this->signFor($ap, $me, 'boss@test.local'), 'المدير', Request::create('/'));
         $this->assertSame('معتمد', $ap->fresh()->status);
         $this->assertSame((string) $boss->id, (string) $ap->fresh()->decided_by);
-        $this->assertSame(['signer_is_author', 'signer_unknown'], ApprovalEvent::where('approval_id', $ap->id)->where('action', 'refused')->orderBy('id')->pluck('reason')->all());
+        $this->assertSame(['signer_is_author', 'signer_unknown', 'signer_no_right'], ApprovalEvent::where('approval_id', $ap->id)->where('action', 'refused')->orderBy('id')->pluck('reason')->all());
     }
 
     /** والوثيقةُ التي أُرسلت على محتوى لا تعتمد غيرَه، وما سبق الدفعةَ بلا بصمةٍ يعتمد كما كان */
