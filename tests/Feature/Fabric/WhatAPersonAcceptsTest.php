@@ -73,6 +73,11 @@ class WhatAPersonAcceptsTest extends TestCase
         $this->assertSame($facts, DB::table('fabric_records')->count());
         $this->reconciled('2026-05-01', '2026-05-25');
         $this->assertSame(['payout_bank po-1 | 294 - 291 | accepted: discrepancy'], $this->cases());
+        // ولا حين يتغيّر ما يُقال عنها والمبالغُ هي هي: لم يُقرأ البنكُ بعدُ إلى موعده
+        $this->allWasRead('2026-05-16 09:00:00', 'movements');
+        $this->reconciled('2026-05-14', '2026-05-14');
+        $this->assertSame([['payout_bank po-1 | 294 - 291 | accepted: discrepancy'], ['opened', 'accepted']], [$this->cases(), $this->steps($case)]);
+        $this->allWasRead();
 
         $this->moves($this->bank, 'm-1', '2026-05-18', '290', ['reference' => 'PAY2026'], '2026-05-24T08:00:00Z');
         $this->reconciled('2026-05-14', '2026-05-14');

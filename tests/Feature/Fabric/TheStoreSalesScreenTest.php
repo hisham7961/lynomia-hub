@@ -148,6 +148,8 @@ class TheStoreSalesScreenTest extends TestCase
         $empty = \App\Models\Company::create(['name_ar' => 'بلا متجر']);
         CompanyFeatures::set($this->owner, FactScope::FEATURE, (string) $empty->id, true, 'تجربة');
         $this->assertSame([true, true, false, false, false], array_map($may, [$this->owner, $this->reader(['fin'], [$this->ours]), $this->reader(['fin'], [$empty]), $this->reader(['tasks'], [$this->ours]), null]));
+        // ولا قسمَ لها بجانب المفوتر: «لم يُعتمد متكلم» تُقال حيث يوجد من يُعتمد
+        $this->assertNull($this->app->make(StoreSales::class)->beside($this->owner, (string) $empty->id, '2026-05-01', '2026-05-24'));
     }
 
     /** أيّامٌ مقلوبةٌ تُقال، وما لا معنى له في الرابط لا يُسقط الصفحة */

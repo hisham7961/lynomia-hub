@@ -19,12 +19,6 @@ final class Places
 
     public function __construct(private readonly Authorities $authorities) {}
 
-    /** ما قُرّر بين تشغيلٍ وآخر: يُسأل عنه من جديد */
-    public function afresh(): void
-    {
-        $this->known = [];
-    }
-
     public function of(string $company, string $fact, string $source, string $day): int
     {
         ['parts' => $parts, 'kinds' => $kinds] = $this->known["{$company} {$fact}"] ??= [

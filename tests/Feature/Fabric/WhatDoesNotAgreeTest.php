@@ -8,6 +8,7 @@ use App\Support\Fabric\Authority\Facts;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Fabric\FactScope;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\FabricWorld;
 use Tests\Concerns\MoneyOnItsWay;
@@ -223,6 +224,17 @@ class WhatDoesNotAgreeTest extends TestCase
         $this->assertSame('order_payment 1003 | - - none | settled: gone', $this->cases()[1]);
     }
 
+    /** تُترك أصغرُ قطعةٍ في العملة، وما فوقها فرق: فلسٌ في الدينار وهللةٌ في الريال */
+    public function test_the_smallest_coin_is_let_go_and_no_more(): void
+    {
+        foreach ([['2001', 'KWD', '9.999'], ['2002', 'KWD', '9.998'], ['2003', 'SAR', '9.99'], ['2004', 'SAR', '9.98']] as [$key, $currency, $captured]) {
+            $this->ordered($this->shop, $key, '10', '2026-05-10', ['currency' => $currency]);
+            $this->charged($this->gate, "p-{$key}", '2026-05-10', $captured, ['order_number' => $key, 'currency' => $currency]);
+        }
+        $this->reconciled('2026-05-10', '2026-05-10');
+        $this->assertSame(['order_payment 2002 | 10 - 9.998 | open: discrepancy', 'order_payment 2004 | 10 - 9.98 | open: discrepancy'], $this->cases());
+    }
+
     /** أُلغي وبقي مالُه عندنا، ورُدّ كلُّه، ورُدّ بعضُه وأُنقص الطلبُ بقدره */
     public function test_what_was_taken_for_an_order_that_no_longer_stands_is_a_difference_until_it_is_given_back(): void
     {
@@ -327,19 +339,43 @@ class WhatDoesNotAgreeTest extends TestCase
         // له في أودو ما يشبهه وينتظر جواباً: لا يُقال إنه ناقص
         $this->ordered($this->shop, '304', '40', '2026-05-12');
         $this->booked($books, '304', '38', ['order_day' => '2026-05-12']);
+        $this->ordered($this->shop, '305', '15', '2026-05-11');
+        $this->ordered($this->shop, '306', '16', '2026-05-11');
+        $this->booked($books, '306', '16', ['order_day' => '2026-05-11']);
         $this->reconciled('2026-05-01', '2026-05-15');
-        $this->assertSame(['order_books day:2026-05-12 | 50 - none | open: discrepancy'], $this->cases('order_books'));
+        $this->assertSame(['order_books day:2026-05-11 | 15 - none | open: discrepancy', 'order_books day:2026-05-12 | 50 - none | open: discrepancy'], $this->cases('order_books'));
         $case = $this->caseOf('order_books', 'day:2026-05-12');
         $this->assertSame([2, 0, 1, true], [$case->counted, $case->evidence['usual_days'], $case->evidence['asked'], $case->isOfADay()]);
 
         // قُيّد أحدُهما، ثم الآخر
         $this->booked($books, '301', '20', ['order_day' => '2026-05-13']);
         $this->reconciled('2026-05-12', '2026-05-12');
-        $this->assertSame([['order_books day:2026-05-12 | 30 - none | open: discrepancy'], 1], [$this->cases('order_books'), $this->caseOf('order_books', 'day:2026-05-12')->counted]);
+        $this->assertSame(['order_books day:2026-05-12 | 30 - none | open: discrepancy', 1], [$this->cases('order_books')[1], $this->caseOf('order_books', 'day:2026-05-12')->counted]);
         $this->booked($books, '302', '30', ['order_day' => '2026-05-13']);
-        $this->reconciled('2026-05-12', '2026-05-12');
-        $this->assertSame(['order_books day:2026-05-12 | - - none | settled: agreed'], $this->cases('order_books'));
+        $this->booked($books, '305', '15', ['order_day' => '2026-05-13']);
+        $this->reconciled('2026-05-11', '2026-05-12');
+        // يومٌ اتّفق كلُّه، ويومٌ بقي منه سؤال: لم يبقَ ما يُقارن، ولا يُقال إنهما متطابقان
+        $this->assertSame(['order_books day:2026-05-11 | - - none | settled: agreed', 'order_books day:2026-05-12 | - - none | settled: gone'], $this->cases('order_books'));
         $this->assertSame(['opened', 'moved', 'settled'], $this->steps($case));
+    }
+
+    /** مرآةٌ لم يكتمل أوّلُ استيرادها لا يُحكم بها، ويُسأل عنها مرّةً لا لكلِّ حالة */
+    public function test_books_that_were_never_read_whole_say_nothing_and_are_asked_once(): void
+    {
+        $books = $this->booksOf($this->ours);
+        foreach (range(1, 6) as $at) {
+            $this->ordered($this->shop, "20{$at}", '10', "2026-05-0{$at}");
+            $this->booked($books, "20{$at}", '10', ['order_day' => "2026-05-0{$at}"]);
+            $this->ordered($this->shop, "30{$at}", '20', "2026-05-0{$at}");
+        }
+        $asked = 0;
+        DB::listen(static function (QueryExecuted $q) use (&$asked): void {
+            if (str_contains($q->sql, 'odoo_sync_cursors')) $asked++;
+        });
+        $this->reconciled('2026-05-01', '2026-05-06');
+        $this->assertSame(array_map(static fn (int $at): string => "order_books day:2026-05-0{$at} | 20 - none | open: not_enough_evidence", range(1, 6)), $this->cases('order_books'));
+        $this->assertSame(['not_read_that_far'], $this->caseOf('order_books', 'day:2026-05-03')->evidence['limits']);
+        $this->assertLessThanOrEqual(2, $asked);
     }
 
     /** غيّر المصدرُ يومَ طلبٍ له حالة: الحالةُ تتبعه */

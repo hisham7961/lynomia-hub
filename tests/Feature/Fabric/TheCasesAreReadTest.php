@@ -137,6 +137,9 @@ class TheCasesAreReadTest extends TestCase
         $this->assertSame([['order_books'], 1, ['waiting' => 1, 'by' => ['order_books' => 1]]], [CaseDesk::kinds($sells, $company), $this->desk->list($sells, $company)['all'], array_intersect_key(CaseDesk::counts($sells, $company), ['waiting' => 1, 'by' => 1])]);
         $this->assertNotNull($this->desk->one($sells, $company, $books->id));
         $this->assertNull($this->desk->one($sells, $company, $case->id));
+        // وكذلك ما يُذكر من حالاتٍ في صفحة السجلّ
+        $beside = fn (\App\Models\User $u, string $about, string $source, string $key): array => array_column($this->desk->about($u, $company, $about, $source, $key), 'kind');
+        $this->assertSame([['payout_bank'], [], ['order_books']], [$beside($this->owner, 'payouts', (string) $this->gate->id, 'po-1'), $beside($sells, 'payouts', (string) $this->gate->id, 'po-1'), $beside($sells, 'orders', (string) $this->shop->id, '1001')]);
 
         foreach ([$this->reader(['tasks']), $this->reader(['fin', 'banks'], [$this->theirs]), $this->reader(['fin', 'banks'], role: ['field_rules' => ['fin' => ['total' => 'hide']]])] as $nobody) {
             $this->assertSame([[], 0, 0], [CaseDesk::kinds($nobody, $company), $this->desk->list($nobody, $company)['all'], CaseDesk::counts($nobody, $company)['waiting']]);

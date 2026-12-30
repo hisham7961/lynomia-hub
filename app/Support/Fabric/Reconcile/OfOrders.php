@@ -17,6 +17,9 @@ abstract class OfOrders implements Compares
     /** @var array<string, true> أيّامُ مصادرَ وُجد فيها الطرفُ الآخر لبيع */
     private array $met = [];
 
+    /** @var array<string, true> أيّامُ مصادرَ فيها بيعٌ ينتظر جوابَ شخص */
+    private array $aside = [];
+
     /** @var array<string, Usual> */
     private array $usual = [];
 
@@ -52,11 +55,14 @@ abstract class OfOrders implements Compares
 
     public function found(string $company, Span $days): array
     {
-        $this->met = $found = $waiting = $asked = [];
+        $this->met = $this->aside = $found = $waiting = $asked = [];
         foreach ($this->sales->on($company, $days) as $some) {
             [$told, $missed, $aside] = $this->sorted($company, $some);
             array_push($found, ...$told);
-            foreach ($aside as $sale) $asked[$at = "{$sale->first->connect_source_id}|{$sale->day()}|{$sale->first->currency}"] = ($asked[$at] ?? 0) + 1;
+            foreach ($aside as $sale) {
+                $this->aside["{$sale->first->connect_source_id}|{$sale->day()}"] = true;
+                $asked[$at = "{$sale->first->connect_source_id}|{$sale->day()}|{$sale->first->currency}"] = ($asked[$at] ?? 0) + 1;
+            }
             foreach ($missed as $sale) {
                 $at = "{$sale->first->connect_source_id}|{$sale->day()}|{$sale->first->currency}";
                 $waiting[$at] = [($waiting[$at][0] ?? BigDecimal::zero())->plus((string) $sale->first->total), ($waiting[$at][1] ?? 0) + 1];
@@ -78,7 +84,9 @@ abstract class OfOrders implements Compares
     {
         $said = $by = [];
         foreach ($cases as $case) {
-            if ($case->isOfADay()) $said[$case->id] = isset($this->met["{$case->connect_source_id}|" . substr($case->about_key, strlen(ReconciliationCase::OF_A_DAY))]) ? 'agreed' : 'gone';
+            $at = $case->isOfADay() ? "{$case->connect_source_id}|" . substr($case->about_key, strlen(ReconciliationCase::OF_A_DAY)) : null;
+            // وما بقي منه سؤالٌ لم يتّفق بعد
+            if ($at !== null) $said[$case->id] = isset($this->met[$at]) && ! isset($this->aside[$at]) ? 'agreed' : 'gone';
             else $by[$case->connect_source_id][$case->about_key][] = $case->id;
         }
         foreach ($by as $source => $keys) foreach (array_chunk(array_map('strval', array_keys($keys)), 500) as $some) {

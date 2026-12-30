@@ -19,6 +19,7 @@ use App\Support\Fabric\Lineage\Together;
 use App\Support\Fabric\Lineage\Voice;
 use App\Support\Money\Money;
 use App\Support\Platform\CompanyFeatures;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\FabricWorld;
 use Tests\Concerns\ThingsOfTheWorld;
@@ -299,6 +300,16 @@ class WhoSpeaksTest extends TestCase
         $its = $would->of($this->owner, $company, Facts::ORDERED, '2026-05-01', null, [(string) $this->shop->id]);
         $this->sells($this->sourceOf($this->ours, 'third'), 't1');
         $this->assertRefused('changed_meanwhile', fn () => $this->app->make(Authorities::class)->decide($this->owner, $company, Facts::ORDERED, '2026-05-01', null, [(string) $this->shop->id], 'سبب', $its['seen']));
+
+        // وقرارٌ سبق بعد أن قُورن ما عُرض (ثاني سؤالٍ عمّن يتكلم)، وقبل أن يأخذ هذا دورَه
+        $its = $would->of($this->owner, $company, Facts::ORDERED, '2026-05-01', null, [(string) $this->shop->id]);
+        $asked = 0;
+        DB::listen(function (QueryExecuted $q) use (&$asked): void {
+            if (str_contains($q->sql, 'connect_accounts') && ++$asked === 2) $this->decided('2026-05-06', '2026-05-07', [$this->market]);
+        });
+        $this->assertRefused('changed_meanwhile', fn () => $this->app->make(Authorities::class)->decide($this->owner, $company, Facts::ORDERED, '2026-05-01', null, [(string) $this->shop->id], 'سبب', $its['seen']));
+        $this->assertGreaterThan(2, $asked);
+        $this->assertSame([1, 2], DB::table('fabric_authorities')->where('company_id', $company)->orderBy('version')->pluck('version')->map('intval')->all());
     }
 
     /** شركةٌ لا تتكلم لأخرى، ومن لا يقرأ مبيعاتِها لا يُقال له من يتكلم فيها */

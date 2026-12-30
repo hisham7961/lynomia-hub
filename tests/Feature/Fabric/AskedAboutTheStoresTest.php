@@ -13,6 +13,7 @@ use App\Support\Fabric\Authority\Facts;
 use App\Support\Fabric\Authority\WhatItWouldChange;
 use App\Support\Fabric\FactScope;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Sources\MirrorScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\FabricWorld;
 use Tests\Concerns\MoneyOnItsWay;
@@ -171,6 +172,10 @@ class AskedAboutTheStoresTest extends AskReadyCase
             $role->forceFill(['matrix' => $had])->save();
             $this->asker = $this->asker->fresh();
         }
+        // وأُطفئت مرآةُ أودو وحدَها: ذهب نوعُها، وأسئلةُ الربط كلُّها ما زالت له
+        CompanyFeatures::set($this->owner, MirrorScope::FEATURE, (string) $this->ours->id, false, 'إيقاف');
+        $still = fn (string $kind): bool => AskToolRegistry::current()->stillVisible($this->asker, 'hub_source_cases', [], ['companies' => [(string) $this->ours->id], 'kinds' => [$kind], 'asked' => ['order']]);
+        $this->assertSame([true, false], [$still('payout_bank'), $still('order_books')]);
     }
 
     public function test_the_door_is_the_screens(): void

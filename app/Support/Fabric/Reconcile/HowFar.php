@@ -35,17 +35,13 @@ final class HowFar
 
     public function __construct(private readonly TellsHowFarASourceGoes $runs) {}
 
-    /** ما قُرئ بين تشغيلٍ وآخر: يُسأل عنه من جديد */
-    public function afresh(): void
-    {
-        $this->read = $this->books = [];
-    }
-
     /** لماذا لا يُعرف أنه لم يصل؟ null = قُرئ حتى ذلك اليوم */
     public function limit(string $company, string $waitsFor, string $from, string $due): ?string
     {
         if ($waitsFor === self::BOOKS) {
-            $through = $this->books[$company] ??= MirrorFreshness::for(MirrorScope::forCompany($company), 'orders')['complete_through'];
+            // ومرآةٌ لم تكتمل يُسأل عنها مرّةً لا لكلِّ حالة
+            if (! array_key_exists($company, $this->books)) $this->books[$company] = MirrorFreshness::for(MirrorScope::forCompany($company), 'orders')['complete_through'];
+            $through = $this->books[$company];
 
             return $through !== null && $through->greaterThanOrEqualTo(self::end($due)) ? null : 'not_read_that_far';
         }

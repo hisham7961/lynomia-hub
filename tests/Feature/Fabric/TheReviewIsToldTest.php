@@ -140,9 +140,11 @@ class TheReviewIsToldTest extends TestCase
     /** ما لا يُحكم عليه بعدُ لا ينتظر أحداً، وسؤالُ ربطٍ وحدَه ينتظر */
     public function test_what_cannot_be_judged_yet_tells_nobody_and_an_open_question_does(): void
     {
-        $this->ordered($this->shop, '1001', '40', '2026-05-20');
+        // حُجز المبلغُ ولم يُقبض، ولا يُعرف بعدُ كم يأخذ هذا المتجرُ عادةً
+        $this->ordered($this->shop, '1001', '40', '2026-05-20', ['payment_state' => 'authorised']);
+        $this->charged($this->gate, 'p-1', '2026-05-20', '40', ['order_number' => '1001', 'state' => 'authorised', 'captured' => '0']);
         $this->reconciled('2026-05-20', '2026-05-20');
-        DB::table('reconciliation_cases')->update(['reason' => 'not_enough_evidence']);
+        $this->assertSame(['order_payment 1001 | 40 - none | open: not_enough_evidence'], $this->cases());
         $this->assertSame([0, null], [ReviewWatch::tell(), $this->alert()]);
 
         $this->offers($this->shop, 'p-1', ['name' => 'عسل سدر طبيعي ٢٥٠ جم', 'sku' => 'W-1']);
