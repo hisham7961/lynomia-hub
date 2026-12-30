@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Commerce\ProductClasses;
+use App\Support\Metrics\Commerce\Warm;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesEvidence;
@@ -44,6 +45,7 @@ class CompanySalesController extends Controller
     {
         [$companies, $company] = CompanyCustomersController::choose($r, $this->companies());
         abort_if($company === '', 404);
+        Warm::opened('classes', $company);
         $c = ProductClasses::forReader($r->user(), $company);
         $class = isset($c['classes'][$k = SalesScreen::word($r->query(), 'class')]) ? $k : '';
         $of = $class === '' ? $c['entries'] : array_filter($c['entries'], fn (array $e) => $e['class'] === $class);

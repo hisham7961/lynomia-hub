@@ -20,6 +20,7 @@ return new class extends Migration
     private const INDEXES = [
         ['odoo_sales_orders', 'odoo_so_customer_sums', ['odoo_company_id', 'state', 'order_day', 'removed_at', 'currency_code', 'connection_id', 'partner_odoo_id', 'lines_subtotal'], 'odoo_so_customers'],
         ['odoo_sales_order_lines', 'odoo_sol_units', ['order_id', 'removed_at', 'display_type', 'product_odoo_id', 'uom_odoo_id', 'quantity'], 'odoo_sol_quantity'],
+        ['odoo_sales_order_lines', 'odoo_sol_product', ['product_odoo_id', 'connection_id', 'removed_at', 'display_type', 'order_id'], null],   // أبيع الصنفُ قبل يومٍ بعينه؟
     ];
 
     public function up(): void
@@ -52,7 +53,7 @@ return new class extends Migration
         }
         foreach (self::INDEXES as [$table, $name, $columns, $old]) {
             if (! Schema::hasIndex($table, $name)) Schema::table($table, fn (Blueprint $t) => $t->index($columns, $name));
-            if (Schema::hasIndex($table, $old)) Schema::table($table, fn (Blueprint $t) => $t->dropIndex($old));
+            if ($old !== null && Schema::hasIndex($table, $old)) Schema::table($table, fn (Blueprint $t) => $t->dropIndex($old));
         }
         DB::table('odoo_sales_orders')->whereNull('lines_subtotal')->update(['lines_subtotal' => DB::raw(\App\Support\Sources\Odoo\OrderTotals::sum())]);
     }
@@ -60,7 +61,7 @@ return new class extends Migration
     public function down(): void
     {
         foreach (self::INDEXES as [$table, $name, $columns, $old]) {
-            if (! Schema::hasIndex($table, $old)) Schema::table($table, fn (Blueprint $t) => $t->index(array_values(array_diff($columns, ['lines_subtotal', 'uom_odoo_id'])), $old));
+            if ($old !== null && ! Schema::hasIndex($table, $old)) Schema::table($table, fn (Blueprint $t) => $t->index(array_values(array_diff($columns, ['lines_subtotal', 'uom_odoo_id'])), $old));
             if (Schema::hasIndex($table, $name)) Schema::table($table, fn (Blueprint $t) => $t->dropIndex($name));
         }
         foreach (self::COLUMNS as $table => $columns) {

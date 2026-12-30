@@ -177,6 +177,38 @@ class CommerceFromOdooTest extends TestCase
         $this->assertSame([$fast, true], [$total(), (float) $fast > 100]);
     }
 
+    public function test_ما_فُتح_يُحسب_بعد_الاستيراد_لا_عند_فتحه_ثانيةً(): void
+    {
+        $a = $this->odooHost(self::H);
+        $this->odooOrder(self::H, 1, '2025-10-01 10:00:00', '9');
+        $this->odooLine(self::H, 10, 1, '9', ['product_uom_qty' => 9.0]);
+        $this->odooOrder(self::H, 2, '2026-02-10 10:00:00', '90');
+        $this->odooLine(self::H, 20, 2, '90', ['product_uom_qty' => 90.0]);
+        $this->odooQuant(self::H, 1, 40, '12');
+        $hub = $this->openOdoo($a, areas: ['sources.odoo_supply']);
+        MirrorSync::run($a, 30);
+        $heavy = function (\Closure $do): int {
+            $n = 0;
+            DB::listen(function ($q) use (&$n) {
+                if (preg_match('/count\(distinct|join .?odoo_sales_order_lines/i', $q->sql)) $n++;
+            });
+            $do();
+            $was = $n;
+            $n = PHP_INT_MIN;   // مستمعٌ قديمٌ لا يُزال
+
+            return $was;
+        };
+        $this->assertSame(0, $heavy(fn () => $this->artisan('hub:odoo-sync')->assertSuccessful()), 'لم يفتحها أحد');
+        $open = fn () => $this->actingAs($this->owner)->get(route('companystock.index', ['company' => $hub->id]))->assertOk() && $this->get(route('companycustomers.index', ['company' => $hub->id]))->assertOk();
+        $this->assertGreaterThan(0, $heavy($open));
+
+        $this->travel(16)->minutes();
+        $this->odooLine(self::H, 21, 2, '50', ['product_uom_qty' => 90.0], '2026-03-10 12:10:00');
+        $this->assertGreaterThan(0, $heavy(fn () => $this->artisan('hub:odoo-sync')->assertSuccessful()));
+        $this->assertSame(0, $heavy($open), 'يُقرأ المحفوظُ بعد الاستيراد');
+        $this->assertSame('2', array_values(StockBook::forCompany($hub->id)->rows())[0]['rate'], 'وفيه ما استُورد الآن');
+    }
+
     private function totalsMatch(string $when): void
     {
         $want = array_fill_keys(array_keys($this->odoo[self::H]['sale.order']), 0.0);

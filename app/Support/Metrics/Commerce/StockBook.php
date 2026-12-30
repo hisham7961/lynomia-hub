@@ -236,13 +236,14 @@ final class StockBook
             $by = $out = [];
             $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $this->sources, '', new CurrencyConverter(new HubExchangeRates()));
             // بنودُ الأوامر المؤكّدة بالشروط التي يجمع بها رقمُ المبيعات نفسُه
-            foreach ((new Kept($this->sources, $this->sales, $facts))->rows('sold', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')->groupBy('d.connection_id', 'l.product_odoo_id', 'l.uom_odoo_id')
+            $kept = new Kept($this->sources, $this->sales, $facts);
+            foreach ($kept->rows('sold', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')->groupBy('d.connection_id', 'l.product_odoo_id', 'l.uom_odoo_id')
                 ->selectRaw("d.connection_id as c, l.product_odoo_id as p, l.uom_odoo_id as u, min(d.order_day) as first_day, sum({$one}) as q, sum(case when l.quantity is null then 1 else 0 end) as untold")->get()) as $r) {
                 $a = $by[$key = "p:{$r->c}:{$r->p}"] ?? ['q' => BigDecimal::zero(), 'first' => '9999', 'untold' => 0, 'mixed' => false];
                 $q = $this->inItsUnit($key, SalesFacts::exact($r->q), $r->u);
                 $by[$key] = ['q' => $q === null ? $a['q'] : $a['q']->plus($q), 'first' => min($a['first'], substr((string) $r->first_day, 0, 10)), 'untold' => $a['untold'] + (int) $r->untold, 'mixed' => $a['mixed'] || $q === null];
             }
-            $old = $this->soldBefore($facts, $range, array_keys(array_filter($by, fn (array $a) => $a['first'] > $range->from())));
+            $old = $this->soldBefore($facts, $kept, $range, array_keys(array_filter($by, fn (array $a) => $a['first'] > $range->from())));
             foreach ($by as $key => $a) {
                 $q = $a['q'];
                 $first = isset($old[$key]) ? $range->from() : $a['first'];
@@ -268,14 +269,23 @@ final class StockBook
      * @param  list<string>  $keys
      * @return array<string, true>
      */
-    private function soldBefore(SalesFacts $facts, DateRange $range, array $keys): array
+    private function soldBefore(SalesFacts $facts, Kept $kept, DateRange $range, array $keys): array
     {
         if ($keys === [] || $this->sales->since === null || $this->sales->since >= $range->from()) return [];
-        $before = DateRange::of($this->sales->since, CarbonImmutable::parse($range->from(), 'UTC')->subDay()->toDateString(), 'days');
+        $eve = CarbonImmutable::parse($range->from(), 'UTC')->subDay();
         $out = [];
+        // أكثرُها بيع في الأشهر الثلاثة السابقة: قراءةٌ واحدة. ومن بقي يُسأل عنه وحدَه، وأوّلُ بندٍ في فهرسه يكفي
+        $lately = DateRange::of(max($this->sales->since, $eve->subDays(self::RATE_DAYS - 1)->toDateString()), $eve->toDateString(), 'days');
+        foreach ($kept->rows('sold-lately', $lately, fn () => $facts->joinLines($facts->documents($lately))->whereNotNull('l.product_odoo_id')->distinct()->get(['d.connection_id as c', 'l.product_odoo_id as p'])) as $r) $out["p:{$r->c}:{$r->p}"] = true;
+        if ($lately->from() === $this->sales->since) return $out;
+        $keys = array_values(array_filter($keys, fn (string $k) => ! isset($out[$k])));
+        $before = DateRange::of($this->sales->since, CarbonImmutable::parse($lately->from(), 'UTC')->subDay()->toDateString(), 'days');
+        $one = $facts->joinLines($facts->documents($before))->whereColumn('l.connection_id', 'i.connection_id')->whereColumn('l.product_odoo_id', 'i.odoo_id')->selectRaw('1')->limit(1);
         foreach (array_chunk($keys, 500) as $some) {
             $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $some);
-            foreach ($facts->joinLines($facts->documents($before))->whereIn('l.product_odoo_id', $ids)->distinct()->get(['d.connection_id as c', 'l.product_odoo_id as p']) as $r) $out["p:{$r->c}:{$r->p}"] = true;
+            foreach (DB::table('odoo_products as i')->whereIn('i.connection_id', $this->connections())->whereIn('i.odoo_id', $ids)->select(['i.connection_id as c', 'i.odoo_id as p'])->selectSub($one, 'old')->get() as $r) {
+                if ($r->old !== null) $out["p:{$r->c}:{$r->p}"] = true;
+            }
         }
 
         return $out;

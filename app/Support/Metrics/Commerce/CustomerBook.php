@@ -231,15 +231,10 @@ final class CustomerBook
     private function activity(DateRange $range): array
     {
         $out = [];
-        foreach ($this->kept->rows('activity', $range, function () use ($range) {
-            // من الفهرس لكلِّ طرفٍ ويوم، ثم يُضمّ الفرعُ إلى أصله: يومٌ اشترى فيه فرعان زيارةٌ واحدة
-            $days = $this->facts->documents($range)->whereNotNull('d.partner_odoo_id')->groupBy('d.connection_id', 'd.partner_odoo_id', 'd.order_day')
-                ->selectRaw('d.connection_id, d.partner_odoo_id, d.order_day, count(*) as n');
-
-            return $this->facts->joinCustomer(DB::query()->fromSub($days, 'd'))
-                ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, sum(d.n) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
-                ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get();
-        }) as $r) {
+        // الفرعُ يُضمّ إلى أصله قبل العدّ: يومٌ اشترى فيه فرعان زيارةٌ واحدة. والأوامرُ من الفهرس وحدَه
+        foreach ($this->kept->rows('activity', $range, fn () => $this->facts->joinCustomer($this->facts->documents($range)->whereNotNull('d.partner_odoo_id'))
+            ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, count(*) as n, count(distinct d.order_day) as v, min(d.order_day) as a, max(d.order_day) as z')
+            ->groupBy('g_connection', 'g_id')->orderBy('g_connection')->orderBy('g_id')->get()) as $r) {
             $out["c:{$r->g_connection}:{$r->g_id}"] = ['orders' => (int) $r->n, 'visits' => (int) $r->v, 'first' => substr((string) $r->a, 0, 10), 'last' => substr((string) $r->z, 0, 10)];
         }
 
@@ -251,7 +246,7 @@ final class CustomerBook
     {
         $out = array_fill_keys($keys, 0);
         $prev = [];
-        foreach (array_chunk($keys, 500) as $some) {
+        foreach (array_chunk($keys, 2000) as $some) {
             $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $some);
             $rows = $this->kept->rows('gaps:' . implode(',', $ids), $range, fn () => $this->facts->joinCustomer($this->facts->documents($range))->whereIn(DB::raw(SalesFacts::CUSTOMER), $ids)
                 ->selectRaw('d.connection_id as g_connection, ' . SalesFacts::CUSTOMER . ' as g_id, d.order_day as g_day')

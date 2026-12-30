@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\Metrics\Commerce\ProductClasses;
 use App\Support\Metrics\Commerce\StockBook;
+use App\Support\Metrics\Commerce\Warm;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -32,6 +33,7 @@ final class StockScreen
     /** @return array{state: string, reason: ?string, stock: array<string, mixed>, sales: array<string, mixed>, purchases: array<string, mixed>, policy: array<string, ?int>, unclassified: int, counts: array<string, int>, filter: string, rows: LengthAwarePaginator} */
     public static function read(User $u, string $companyId, string $filter, int $page, string $find = '', int $per = self::PER_PAGE): array
     {
+        foreach (['stock', 'classes'] as $what) Warm::opened($what, $companyId);
         $book = StockBook::forReader($u, $companyId);
         $all = $book->rows();
         $counts = array_fill_keys(array_keys(StockBook::STATES), 0);
