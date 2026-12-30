@@ -84,3 +84,7 @@ media	now	now	no	planned	no	planned	no	لا ينشر ولا يصرّح للإع�
 ip	now	now	no	planned	no	planned	planned	لا يعتمد ولا يوقّع ولا يفسّر نصاً قانونياً حكماً؛ أثره ملزم	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 events	now	now	planned	planned	planned	planned	planned	لا يحجز ولا يدفع	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 plans	now	now	planned	planned	no	no	no	لا يغيّر سعراً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+odoo_sales	now	now	now	planned	planned	now	now	لا يرسل ولا يغيّر في أودو	قدرةٌ للشركة لا وحدة. hub_sales_change وSalesWatch وSalesFollowUp
+odoo_books	now	now	now	planned	no	no	planned	لا يرحّل ولا يدفع؛ والنقد لا يصل المساعد	قدرةٌ للشركة لا وحدة. hub_books_profit وhub_books_debts وBooksWatch (تنبيه بلا اقتراح)
+odoo_stock	now	now	no	planned	now	now	now	لا ينشئ أمر شراء	قدرةٌ للشركة لا وحدة. أداة تغطية المخزون وStockWatch؛ التوقع يوم النفاد بالمعدل لا بنموذج
+odoo_customers	now	now	no	planned	no	now	now	لا يراسل العميل	قدرةٌ للشركة لا وحدة. أداة من توقف وCustomerWatch
