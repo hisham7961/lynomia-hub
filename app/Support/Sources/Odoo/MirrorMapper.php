@@ -8,17 +8,25 @@ use Brick\Math\RoundingMode;
 /**
  * سجلُّ أودو ⇒ صفُّ المرآة. لا يقرأ شبكةً ولا قاعدة: ما يلزمه من شركاتٍ وآباءٍ يُمرَّر إليه.
  *
- * الأصل: premier-dash bcbd06372 backend/app/Domain/Sync/Mappers/{Partner,Product,SalesOrder,SalesOrderLine,Invoice,InvoiceLine}Mapper.php
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Sync/Mappers/{Partner,Product,SalesOrder,SalesOrderLine,Invoice,InvoiceLine,
+ *        Account,Journal,Payment,Quant,Reconciliation,AccountingEntryLine,PurchaseOrder,PurchaseOrderLine}Mapper.php
  */
 final class MirrorMapper
 {
-    public const VERSION = 1;
-
     /** @var array<int, array{id: string, currency: ?string}> */
     public array $companies = [];
 
+    /** @var ?array{id: string, currency: ?string} الشركةُ التي تُقرأ لها كياناتُ المجالات */
+    public ?array $lane = null;
+
     /** @var array<int, array{id: string, company: string, currency: string}> آباءُ البنود بمعرّف أودو */
     public array $parents = [];
+
+    /** @var array<int, ?string> القيدُ ⇒ نوعُه، حيث لا يقوله السطر (أودو ١٥) */
+    public array $moveTypes = [];
+
+    /** @var array<int, string> سطرُ الدفتر ⇒ يومُه، لتسويةٍ بلا تاريخ */
+    public array $lineDays = [];
 
     /** @return array<string, mixed> @throws RowRejected */
     public function map(string $entity, array $r): array
@@ -33,7 +41,30 @@ final class MirrorMapper
                 'default_code' => OdooValue::string($r['default_code'] ?? null, 120),
                 'category_name' => OdooValue::string($r['categ_id'] ?? null),
                 'active' => (bool) ($r['active'] ?? true),
+                'stockable' => self::stockable($r),
             ],
+            'accounts' => $this->account($r),
+            'journals' => [
+                'odoo_company_id' => $this->own()['id'],
+                'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
+                'type' => OdooValue::string($r['type'] ?? null, 24) ?? throw new RowRejected('bad_shape'),
+                'default_account_odoo_id' => OdooValue::id($r['default_account_id'] ?? null),
+                'currency_code' => OdooValue::currency($r['currency_id'] ?? null),
+                'active' => (bool) ($r['active'] ?? true),
+            ],
+            'ledger' => $this->ledgerLine($r),
+            'reconciles' => $this->reconcile($r),
+            'payments' => $this->payment($r),
+            'stock' => [
+                'odoo_company_id' => $this->own()['id'],
+                'product_odoo_id' => OdooValue::id($r['product_id'] ?? null) ?? throw new RowRejected('bad_shape'),
+                'location_odoo_id' => OdooValue::id($r['location_id'] ?? null) ?? throw new RowRejected('bad_shape'),
+                'location_name' => OdooValue::string($r['location_id'] ?? null),
+                'quantity' => OdooValue::decimal($r['quantity'] ?? null) ?? throw new RowRejected('bad_amount'),
+                'reserved' => OdooValue::decimal($r['reserved_quantity'] ?? null),
+            ],
+            'purchases' => $this->purchase($r),
+            'purchase_lines' => $this->purchaseLine($r),
             'partners' => [
                 'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
                 'country_code' => preg_match('/^[A-Z]{2}$/', (string) OdooValue::string($r['country_code'] ?? null, 9), $m) === 1
@@ -73,7 +104,154 @@ final class MirrorMapper
             'team_name' => OdooValue::string($r['team_id'] ?? null),
             'website_odoo_id' => OdooValue::id($r['website_id'] ?? null),
             'website_name' => OdooValue::string($r['website_id'] ?? null),
+            // null = لا يقوله هذا الأودو (لا تطبيقَ اشتراكات)، وfalse = أمرٌ عاديّ
+            'is_subscription' => array_key_exists('is_subscription', $r) ? (bool) $r['is_subscription'] : null,
+            'subscription_state' => OdooValue::string($r['subscription_state'] ?? null, 24),
+            'recurring_monthly' => OdooValue::decimal($r['recurring_monthly'] ?? null),
+            'starts_day' => OdooValue::day($r['start_date'] ?? null),
+            'ends_day' => OdooValue::day($r['end_date'] ?? null),
+            'next_invoice_day' => OdooValue::day($r['next_invoice_date'] ?? null),
         ];
+    }
+
+    /** ‏`is_storable` منذ ١٨، وقبلها نوعُ الصنف `product` في `detailed_type` ثم في `type` */
+    private static function stockable(array $r): ?bool
+    {
+        if (array_key_exists('is_storable', $r)) return (bool) $r['is_storable'];
+        $type = OdooValue::string($r['detailed_type'] ?? null) ?? OdooValue::string($r['type'] ?? null);
+
+        return $type === null ? null : $type === 'product';
+    }
+
+    private function account(array $r): array
+    {
+        return [
+            'odoo_company_id' => $this->own()['id'],
+            // رقمُ الحساب لهذه الشركة: أودو ١٨ يحسبه للشركة الأولى في السياق، ولذلك تُقرأ كلُّ شركةٍ وحدَها
+            'code' => OdooValue::string($r['code'] ?? null, 64),
+            'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
+            'kind' => AccountKind::of($r),
+            'active' => array_key_exists('active', $r) ? (bool) $r['active'] : ! ($r['deprecated'] ?? false),
+        ];
+    }
+
+    private function ledgerLine(array $r): array
+    {
+        $company = $this->own();
+        $move = OdooValue::id($r['move_id'] ?? null) ?? throw new RowRejected('bad_shape');
+        $state = OdooValue::string($r['parent_state'] ?? null, 16) ?? throw new RowRejected('bad_shape');
+        $day = OdooValue::day($r['date'] ?? null);
+        if ($day === null && $state === 'posted') throw new RowRejected('no_date');
+        $name = OdooValue::string($r['move_name'] ?? null, 64) ?? OdooValue::string($r['move_id'], 64);
+
+        return [
+            'odoo_company_id' => $company['id'],
+            'move_odoo_id' => $move,
+            'move_name' => $name === '/' ? null : $name,
+            'move_type' => OdooValue::string($r['move_type'] ?? null, 24) ?? $this->moveTypes[$move] ?? null,
+            'state' => $state,
+            'account_odoo_id' => OdooValue::id($r['account_id'] ?? null),
+            'journal_odoo_id' => OdooValue::id($r['journal_id'] ?? null),
+            'partner_odoo_id' => OdooValue::id($r['partner_id'] ?? null),
+            'entry_day' => $day,
+            'due_day' => OdooValue::day($r['date_maturity'] ?? null),
+            'currency_code' => $company['currency'] ?? throw new RowRejected('no_currency'),
+            ...$this->amounts($r, ['debit', 'credit']),
+            'document_currency' => OdooValue::currency($r['currency_id'] ?? null),
+            'document_amount' => OdooValue::decimal($r['amount_currency'] ?? null),
+        ];
+    }
+
+    private function reconcile(array $r): array
+    {
+        $debit = OdooValue::id($r['debit_move_id'] ?? null) ?? throw new RowRejected('bad_shape');
+        $credit = OdooValue::id($r['credit_move_id'] ?? null) ?? throw new RowRejected('bad_shape');
+        // بلا تاريخٍ من أودو: أحدثُ يومَي السطرين. واليومُ الحاليُّ تخمينٌ يُضخّم كلَّ ذمّةٍ ماضية
+        $day = OdooValue::day($r['max_date'] ?? null);
+        if ($day === null && isset($this->lineDays[$debit], $this->lineDays[$credit])) $day = max($this->lineDays[$debit], $this->lineDays[$credit]);
+
+        return [
+            'odoo_company_id' => $this->own()['id'], 'debit_line_odoo_id' => $debit, 'credit_line_odoo_id' => $credit,
+            'day' => $day ?? throw new RowRejected('no_date'),
+            ...$this->amounts($r, ['amount']),
+        ];
+    }
+
+    private function payment(array $r): array
+    {
+        [$company, $currency] = $this->place($r);
+        $state = OdooValue::string($r['state'] ?? null, 24) ?? throw new RowRejected('bad_shape');
+        $day = OdooValue::day($r['date'] ?? null);
+        if ($day === null && $state !== 'draft') throw new RowRejected('no_date');
+        $name = OdooValue::string($r['name'] ?? null, 64);
+
+        return [
+            'odoo_company_id' => $company['id'],
+            'name' => $name === '/' ? null : $name,
+            'direction' => OdooValue::string($r['payment_type'] ?? null, 12) ?? throw new RowRejected('bad_shape'),
+            'party' => OdooValue::string($r['partner_type'] ?? null, 12),
+            'partner_odoo_id' => OdooValue::id($r['partner_id'] ?? null),
+            'journal_odoo_id' => OdooValue::id($r['journal_id'] ?? null),
+            'move_odoo_id' => OdooValue::id($r['move_id'] ?? null),
+            'state' => $state === 'canceled' ? 'cancel' : $state,   // كلمةٌ واحدةٌ لما سمّاه ١٨ اسماً آخر
+            'internal_transfer' => self::internalTransfer($r),
+            'paid_day' => $day,
+            'currency_code' => $currency,
+            ...$this->amounts($r, ['amount']),
+        ];
+    }
+
+    /** غيابُ الحقلين معاً مجهولٌ لا «ليس تحويلاً»: تحويلٌ بين حسابَي الشركة يُعدّ تحصيلاً */
+    private static function internalTransfer(array $r): ?bool
+    {
+        if (array_key_exists('is_internal_transfer', $r)) return (bool) $r['is_internal_transfer'];
+
+        return array_key_exists('paired_internal_transfer_payment_id', $r) ? OdooValue::id($r['paired_internal_transfer_payment_id']) !== null : null;
+    }
+
+    private function purchase(array $r): array
+    {
+        [$company, $currency] = $this->place($r);
+        $state = OdooValue::string($r['state'] ?? null, 24) ?? throw new RowRejected('bad_shape');
+        $day = self::officeDay($r['date_order'] ?? null);
+        if ($day === null && in_array($state, ['purchase', 'done'], true)) throw new RowRejected('no_date');
+
+        return [
+            'odoo_company_id' => $company['id'],
+            'name' => OdooValue::string($r['name'] ?? null, 64) ?? '#' . $r['id'],
+            'partner_odoo_id' => OdooValue::id($r['partner_id'] ?? null),
+            'state' => $state, 'order_day' => $day, 'planned_day' => self::officeDay($r['date_planned'] ?? null),
+            'currency_code' => $currency,
+            ...$this->amounts($r, ['amount_untaxed', 'amount_tax', 'amount_total']),
+        ];
+    }
+
+    private function purchaseLine(array $r): array
+    {
+        $parent = $this->parent($r['order_id'] ?? null);
+
+        return [
+            'odoo_company_id' => $parent['company'], 'purchase_id' => $parent['id'], 'purchase_odoo_id' => OdooValue::id($r['order_id']),
+            'product_odoo_id' => OdooValue::id($r['product_id'] ?? null),
+            'name' => OdooValue::string(OdooValue::label($r['product_id'] ?? null), 500),   // لا وصفَ البند: نصٌّ حرّ
+            'planned_day' => self::officeDay($r['date_planned'] ?? null),
+            'quantity' => OdooValue::decimal($r['product_qty'] ?? null) ?? throw new RowRejected('bad_amount'),
+            'received' => OdooValue::decimal($r['qty_received'] ?? null),
+            'currency_code' => $parent['currency'],
+            ...$this->amounts($r, ['price_subtotal']),
+        ];
+    }
+
+    /** يومُ لحظةٍ عالميّةٍ بتوقيت المنشأة */
+    private static function officeDay(mixed $utc): ?string
+    {
+        return OdooValue::utc($utc)?->setTimezone((string) config('app.timezone'))->format('Y-m-d');
+    }
+
+    /** @return array{id: string, currency: ?string} */
+    private function own(): array
+    {
+        return $this->lane ?? throw new RowRejected('no_company');
     }
 
     private function invoice(array $r): array

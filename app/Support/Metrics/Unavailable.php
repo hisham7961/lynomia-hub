@@ -20,6 +20,7 @@ final class Unavailable
     // الدفاتر (`Metrics\Books`)
     public const NO_BOOKS = 'no_books';
     public const MIXED_BOOKS = 'mixed_books';
+    public const NOT_INSTALLED = 'not_installed';
     public const NO_COST = 'no_cost_posted';
     // أسبابُ حجب النسبة وحدها (الرقمان معلومان)
     public const NO_ACTIVITY = 'no_activity';
@@ -37,6 +38,7 @@ final class Unavailable
         self::DIMENSION_NOT_AVAILABLE => 'القناةُ مسجَّلةٌ على الأوامر لا على الفواتير',
         self::NO_BOOKS => 'لا دفاترَ مستوردةً ومفعَّلةً لهذه الشركة ضمن ما تراه',
         self::MIXED_BOOKS => 'دفاترُ هذه الشركة ممسوكةٌ بأكثرَ من عملة، فلا تُجمع',
+        self::NOT_INSTALLED => 'غيرُ مثبّتٍ في المصدر، فالرقمُ مجهولٌ لا صفر',
         self::NO_COST => 'لا تكلفةَ مبيعاتٍ مرحّلةً في هذه الفترة، فلا يُحسب ربحٌ إجماليّ',
         self::NO_ACTIVITY => 'لا مبيعاتَ في الفترتين',
         self::NEW_ACTIVITY => 'لا مبيعاتَ في الفترة السابقة، فلا نسبة',

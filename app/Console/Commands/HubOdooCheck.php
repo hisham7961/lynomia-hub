@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\OdooConnection;
+use App\Support\Ops\Health;
+use App\Support\Sources\Odoo\MirrorSync;
+use App\Support\Sources\Odoo\SourceCheck;
+use Illuminate\Console\Command;
+
+/**
+ * **مطابقةُ المستورد مع أودو** — قراءةٌ فقط: عددُ كلِّ شهرٍ مغلقٍ ومجموعُه من الجانبين، للأوامر والفواتير والدفتر.
+ *
+ *     php artisan hub:odoo-check
+ *     php artisan hub:odoo-check --connection=<id> --all   # ولو قورن اليوم
+ */
+class HubOdooCheck extends Command
+{
+    protected $signature = 'hub:odoo-check {--connection= : معرّفُ اتصالٍ واحد} {--seconds=180 : الزمنُ الأقصى للتشغيلة كلِّها} {--all : كلُّ الشهور ولو قورنت قريباً}';
+
+    protected $description = 'يقارن المستورد من أودو بما يقوله أودو لشهورٍ مغلقة، وينبّه عند فرقٍ حقيقيّ';
+
+    public function handle(): int
+    {
+        $t0 = microtime(true);
+        $only = trim((string) $this->option('connection'));
+        $seconds = min(3600, max(1, (int) $this->option('seconds')));
+        $conns = OdooConnection::query()->where('active', true)->when($only !== '', fn ($q) => $q->whereKey($only))->get()->sortBy([['name', 'asc'], ['id', 'asc']])
+            ->filter(fn (OdooConnection $c) => MirrorSync::wanted($c))->values();
+        $failed = [];
+        $checked = $differs = 0;
+        foreach ($conns as $i => $c) {
+            $left = $seconds - (int) (microtime(true) - $t0);
+            if ($left <= 0) break;
+            $r = SourceCheck::run($c, max(1, intdiv($left, $conns->count() - $i)), (bool) $this->option('all'));
+            $checked += $r['checked'];
+            $differs += $r['differs'];
+            $this->line(sprintf('%s %s — قورن %d · اختلف %d · تبدّل بعد الاستيراد %d · بقي %d%s', $r['error'] ? '✗' : '✓', $c->name, $r['checked'], $r['differs'], $r['moved'], $r['left'], $r['error'] ? ': ' . $r['error'] : ''));
+            if ($r['error']) $failed[] = $c->name;
+        }
+        SourceCheck::tell();
+        Health::beat('odoo-check', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : 'ok', $failed ? 'تعذّرت المطابقة: ' . implode('، ', $failed) : ($conns->isEmpty() ? 'لا شركةَ مفعَّلة' : null));
+
+        return $failed && $checked === 0 ? self::FAILURE : self::SUCCESS;
+    }
+}

@@ -107,6 +107,10 @@ class BooksWatchTest extends BooksCase
         [$fix] = $this->entry('2026-06-12', [[15, '0', '30'], [10, '30', '0']], $bank);
         $this->reconcile($old, $fix, '30', '2026-06-12');
         $this->assertSame('fine', $this->check()['suspense']);
+
+        // دفترُ يوميةٍ لا نعرفه: لا يُنبّه ولا يُشفي
+        $this->entry('2026-04-02', [[15, '8', '0'], [12, '0', '8']], ['journal_odoo_id' => 99]);
+        $this->assertSame('unknown', $this->check()['suspense']);
     }
 
     public function test_negative_cash_is_said_and_a_stopped_source_neither_raises_nor_settles(): void

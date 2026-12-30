@@ -244,7 +244,7 @@ class HubBackup extends Command
         'odoo_partners', 'odoo_products', 'odoo_sales_orders', 'odoo_sales_order_lines', 'odoo_invoices', 'odoo_invoice_lines',
         'odoo_accounts', 'odoo_ledger_lines', 'odoo_reconciles', 'odoo_journals', 'odoo_payments',
         'odoo_stock_levels', 'odoo_purchase_orders', 'odoo_purchase_order_lines',
-        'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects',
+        'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects', 'odoo_checks',
         'record_locks', 'share_views',   // أقفالُ تحريرٍ تنتهي بدقائق، وسجلُّ مشاهداتِ روابط المشاركة
         // (الطور ٢ · WP-2.2) دلاءُ قياس طلبات HTTP — تليمتريا لا سجلُّ أعمال:
         // تُعاد تعبئتُها من الطلبات الحيّة خلال دقائق ولا تُستعاد من نسخة.

@@ -285,6 +285,10 @@ return [
                         'key' => 'companybooks', 'label' => 'دفاتر الشركة', 'icon' => '📒',
                         'route_prefix' => 'companybooks', 'routes' => ['companybooks.index', 'companybooks.statement', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts'],
                         'synonyms' => ['books', 'دفاتر', 'دفاتر الشركة', 'قائمة الدخل', 'الميزانية العمومية', 'ميزان المراجعة', 'أعمار الذمم', 'التحصيل', 'company books', 'balance sheet', 'aged receivables']],
+                    ['type' => 'center', 'route' => 'sources.quality', 'guard' => 'source_quality', 'importance' => 'secondary',
+                        'key' => 'sourcequality', 'label' => 'جودة المصادر', 'icon' => '🔎',
+                        'route_prefix' => 'sources', 'routes' => ['sources.quality'],
+                        'synonyms' => ['جودة البيانات', 'مطابقة أودو', 'اكتمال الاستيراد', 'data quality', 'reconciliation', 'odoo check']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],

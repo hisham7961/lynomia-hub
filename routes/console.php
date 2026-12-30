@@ -134,6 +134,9 @@ Schedule::command('hub:alerts-evaluate')->everyFiveMinutes()->withoutOverlapping
 */
 Schedule::command('hub:odoo-sync')->everyFifteenMinutes()->withoutOverlapping(20)
     ->onFailure(fn () => hub_schedule_failed('hub:odoo-sync', 'QUEUE', 'ERROR'));
+// مقارنةُ شهورٍ مغلقةٍ بما يقوله أودو: قبل دوام القارئ، وثلاثُ دقائقَ على الأكثر، وما بقي في الغد
+Schedule::command('hub:odoo-check')->dailyAt('05:40')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:odoo-check', 'QUEUE', 'ERROR'));
 // بعد أن يكتمل استيرادُ أمسِ كلِّه (`SalesWatch`)
 Schedule::command('hub:sales-watch')->dailyAt('08:10')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:sales-watch', 'QUEUE', 'ERROR'));

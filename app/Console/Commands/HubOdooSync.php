@@ -10,18 +10,19 @@ use App\Support\Sources\Odoo\ReadModels;
 use Illuminate\Console\Command;
 
 /**
- * **استيرادُ مبيعات أودو** — قراءةٌ فقط، محدودةُ الزمن، تستأنف من حيث وقفت.
+ * **استيرادُ أودو** — قراءةٌ فقط، محدودةُ الزمن، تستأنف من حيث وقفت. المبيعاتُ أوّلاً في كلِّ تشغيلة،
+ * ثم الدفاترُ والمخزونُ والمشتريات لكلِّ شركةٍ فُعّلت لها.
  *
  *     php artisan hub:odoo-sync                                 # كلُّ الحسابات التي لها شركةٌ مفعَّلة
  *     php artisan hub:odoo-sync --connection=<id> --seconds=600 # حسابٌ واحد بزمنٍ أطول (أوّلُ استيراد)
- *     php artisan hub:odoo-sync --entity=order_lines
+ *     php artisan hub:odoo-sync --entity=ledger
  */
 class HubOdooSync extends Command
 {
-    protected $signature = 'hub:odoo-sync {--connection= : معرّفُ اتصالٍ واحد} {--entity= : كيانٌ واحد (orders · order_lines · invoices · invoice_lines · products · partners)}
+    protected $signature = 'hub:odoo-sync {--connection= : معرّفُ اتصالٍ واحد} {--entity= : كيانٌ واحد، مثل orders أو ledger (الاسمُ الخاطئ يعرض القائمة)}
         {--seconds=240 : الزمنُ الأقصى للتشغيلة كلِّها} {--allow-removal : قبولُ حذفٍ جماعيٍّ وقع في أودو فعلاً}';
 
-    protected $description = 'استيراد أوامر البيع والفواتير من أودو للقراءة فقط، للشركات المفعَّلة وحدها';
+    protected $description = 'استيراد المبيعات والدفاتر والمخزون والمشتريات من أودو للقراءة فقط، للشركات المفعَّلة وحدها';
 
     public function handle(): int
     {
@@ -56,7 +57,7 @@ class HubOdooSync extends Command
             // نصيبٌ عادلٌ ممّا بقي، وما يوفّره السريعُ ينتقل إلى من بعده
             $r = MirrorSync::run($c, max(1, intdiv($left, $conns->count() - $i)), $entity, (bool) $this->option('allow-removal'));
             $this->line(sprintf('%s %s — %s%s', $r['status'] === 'failed' ? '✗' : '✓', $c->name, self::STATUS[$r['status']], $r['error'] ? ': ' . $r['error'] : ''));
-            foreach ($r['entities'] as $e => $x) $this->line(sprintf('    %-18s %s · قُرئ %d', $e, self::STATUS[$x['status']], $x['read']));
+            foreach ($r['entities'] as $e => $x) $this->line(sprintf('    %-22s %s · قُرئ %d', $e, self::STATUS[$x['status']], $x['read']));
             if ($r['status'] === 'failed') $failed[] = $c->name;
             else $worked = true;
         }
@@ -66,7 +67,7 @@ class HubOdooSync extends Command
         return $failed && ! $worked ? self::FAILURE : self::SUCCESS;
     }
 
-    public const STATUS = ['done' => 'اكتمل', 'partial' => 'يُستكمل في التشغيلة التالية', 'failed' => 'تعثّر', 'busy' => 'تشغيلةٌ أخرى جارية', 'off' => 'غيرُ مفعَّل', 'running' => 'جارٍ'];
+    public const STATUS = ['done' => 'اكتمل', 'partial' => 'يُستكمل في التشغيلة التالية', 'failed' => 'تعثّر', 'absent' => 'غيرُ مثبّتٍ في المصدر', 'busy' => 'تشغيلةٌ أخرى جارية', 'off' => 'غيرُ مفعَّل', 'running' => 'جارٍ'];
 
     private function ms(float $t0): int
     {

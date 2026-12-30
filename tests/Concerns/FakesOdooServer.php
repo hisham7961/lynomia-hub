@@ -11,8 +11,11 @@ use App\Support\Sources\Odoo\MirrorSync;
 use Illuminate\Support\Facades\Http;
 
 /**
- * خادمُ أودو في الذاكرة: سجلاتٌ لكلِّ مضيف تُسأل بمرشِّحاتٍ حقيقية (`=`، `in`، `>`، `>=`)، فالتقليبُ والنافذةُ
+ * خادمُ أودو في الذاكرة: سجلاتٌ لكلِّ مضيف تُسأل بمرشِّحاتٍ حقيقية (`=`، `!=`، `in`، `>`، `>=`، `|`)، فالتقليبُ والنافذةُ
  * والتعديلُ أثناء القراءة تُختبر كما تقع. وما لا يعرفه الخادمُ يعيده خطأً كأودو، لا فراغاً.
+ *
+ * وما يشتقّه أودو يُشتقّ هنا: حالُ السطر ويومُه ونوعُه من قيده، وحالُ الدفعة من قيدها حتى ١٧، ورقمُ الحساب للشركة
+ * الأولى في السياق (`codes`)، ولا يُرى سجلُّ شركةٍ ليست في `allowed_company_ids`.
  */
 trait FakesOdooServer
 {
@@ -27,6 +30,9 @@ trait FakesOdooServer
 
     /** @var array<string, list<string>> `host|model` ⇒ حقولٌ غيرُ موجودة في تلك القاعدة */
     protected array $odooLacks = [];
+
+    /** @var array<string, list<string>> النموذج ⇒ حقولُ إصدارٍ أقدم */
+    protected array $odooExtra = [];
 
     /** @var null|callable(array): void يُستدعى قبل كلِّ جواب */
     protected $odooBefore = null;
@@ -52,34 +58,106 @@ trait FakesOdooServer
     private function odooAnswer(string $host, string $model, string $method, array $args, array $kw): mixed
     {
         if ($model === 'res.users') return [['id' => 7, 'company_ids' => array_keys($this->odoo[$host]['res.company'] ?? []), 'lang' => 'ar_001']];
-        $all = $this->odoo[$host][$model];
         $lacks = $this->odooLacks[$host . '|' . $model] ?? [];
-        if ($method === 'fields_get') return array_fill_keys(array_values(array_diff(self::ODOO_FIELDS[$model], $lacks)), ['type' => 'char']);
-        $hit = array_filter($all, function (array $r) use ($args, $host) {
-            foreach ($args[0] ?? [] as [$f, $op, $v]) {
-                $x = str_starts_with($f, 'move_id.') ? $this->odoo[$host]['account.move'][$r['move_id'][0]][substr($f, 8)] ?? null : ($r[$f] ?? false);
-                if (is_array($x)) $x = $x[0];
-                $ok = match ($op) { '=' => $x === $v, 'in' => in_array($x, $v, true), '>' => $x > $v, '>=' => $x >= $v };
-                if (! $ok) return false;
-            }
-
-            return true;
-        });
+        if ($method === 'fields_get') return array_fill_keys(array_values(array_diff([...self::ODOO_FIELDS[$model], ...($this->odooExtra[$model] ?? [])], $lacks)), ['type' => 'char']);
+        $allowed = $kw['context']['allowed_company_ids'] ?? null;
+        $hit = [];
+        foreach ($this->odoo[$host][$model] as $id => $r) {
+            $r = $this->odooView($host, $model, $r, $allowed);
+            if ($allowed !== null && is_array($r['company_id'] ?? null) && ! in_array($r['company_id'][0], $allowed, true)) continue;
+            if ($this->odooMatches($host, $r, $args[0] ?? [])) $hit[$id] = $r;
+        }
         ksort($hit);
         if ($method === 'search_count') return count($hit);
+        if (in_array($method, ['read_group', 'formatted_read_group'], true)) return $this->odooGroups($hit, $method, $args);
         foreach ($kw['fields'] ?? [] as $f) if (in_array($f, $lacks, true)) throw new \LogicException("طُلب حقلٌ لا تعرفه القاعدة: {$f}");
 
         return array_values(array_map(fn (array $r) => array_intersect_key($r, array_flip([...($kw['fields'] ?? []), 'id'])), array_slice($hit, 0, $kw['limit'] ?? 1000, true)));
     }
 
+    /** الحقولُ التي يشتقّها أودو من سجلٍّ آخر */
+    private function odooView(string $host, string $model, array $r, ?array $allowed): array
+    {
+        $move = isset($r['move_id'][0]) ? $this->odoo[$host]['account.move'][$r['move_id'][0]] ?? [] : [];
+        if ($model === 'account.move.line') $r += ['parent_state' => $move['state'] ?? 'draft', 'date' => $move['date'] ?? false, 'move_type' => $move['move_type'] ?? 'entry', 'move_name' => $move['name'] ?? '/'];
+        if ($model === 'account.payment') $r += ['state' => $move['state'] ?? 'draft'];
+        if (isset($r['codes'])) $r['code'] = $r['codes'][$allowed[0] ?? 0] ?? false;
+
+        return $r;
+    }
+
+    private function odooMatches(string $host, array $r, array $domain): bool
+    {
+        $or = 0;
+        $any = false;
+        foreach ($domain as $c) {
+            if ($c === '|') {
+                [$or, $any] = [2, false];   // «أو» بين الشرطين التاليين: لا يُرسل سواها
+                continue;
+            }
+            $ok = $this->odooIs($host, $r, $c);
+            if ($or > 0) {
+                $any = $any || $ok;
+                if (--$or > 0) continue;
+                $ok = $any;
+            }
+            if (! $ok) return false;
+        }
+
+        return true;
+    }
+
+    private function odooIs(string $host, array $r, array $c): bool
+    {
+        [$f, $op, $v] = $c;
+        $x = match (true) {
+            str_starts_with($f, 'move_id.') => $this->odoo[$host]['account.move'][$r['move_id'][0] ?? 0][substr($f, 8)] ?? false,
+            $f === 'location_id.usage' => $r['usage'] ?? 'internal',
+            default => $r[$f] ?? false,
+        };
+        if ($f === 'company_ids') return array_intersect((array) $x, $v) !== [];
+        if (is_array($x)) $x = $x[0];
+
+        return match ($op) { '=' => $x === $v, '!=' => $x !== $v, 'in' => in_array($x, $v, true), '>' => $x > $v, '>=' => $x >= $v, '<' => $x < $v, '<=' => $x <= $v };
+    }
+
+    /** ‏`read_group(domain, fields, groupby)` و`formatted_read_group(domain, groupby, aggregates)` */
+    private function odooGroups(array $hit, string $method, array $args): array
+    {
+        $new = $method === 'formatted_read_group';
+        [$by, $sums] = $new ? [$args[1], array_values(array_diff($args[2], ['__count']))] : [$args[2], $args[1]];
+        $out = [];
+        foreach ($hit as $r) {
+            $key = json_encode(array_map(fn ($f) => $r[$f] ?? false, $by));
+            $out[$key] ??= array_combine($by, array_map(fn ($f) => $r[$f] ?? false, $by)) + ['__count' => 0];
+            $out[$key]['__count']++;
+            foreach ($sums as $s) {
+                $name = $new ? $s : explode(':', $s)[0];
+                $out[$key][$name] = ($out[$key][$name] ?? 0.0) + (float) ($r[explode(':', $s)[0]] ?? 0);
+            }
+        }
+
+        return array_values($out);
+    }
+
     private const ODOO_FIELDS = [
         'res.company' => ['id', 'name', 'currency_id', 'write_date'],
-        'sale.order' => ['id', 'name', 'company_id', 'partner_id', 'date_order', 'state', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'write_date', 'currency_rate', 'team_id', 'website_id', 'note'],
+        'sale.order' => ['id', 'name', 'company_id', 'partner_id', 'date_order', 'state', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'write_date', 'currency_rate', 'team_id', 'website_id', 'note',
+            'is_subscription', 'subscription_state', 'recurring_monthly', 'start_date', 'end_date', 'next_invoice_date'],
         'sale.order.line' => ['id', 'order_id', 'company_id', 'product_id', 'name', 'product_uom_qty', 'price_subtotal', 'price_tax', 'price_total', 'display_type', 'write_date'],
         'account.move' => ['id', 'name', 'company_id', 'partner_id', 'move_type', 'state', 'date', 'invoice_date', 'invoice_date_due', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total',
             'amount_residual', 'amount_total_signed', 'amount_untaxed_signed', 'payment_state', 'team_id', 'reversed_entry_id', 'write_date'],
-        'account.move.line' => ['id', 'move_id', 'company_id', 'product_id', 'name', 'quantity', 'price_subtotal', 'price_total', 'display_type', 'write_date'],
-        'product.product' => ['id', 'name', 'default_code', 'categ_id', 'active', 'write_date'],
+        'account.move.line' => ['id', 'move_id', 'company_id', 'product_id', 'name', 'quantity', 'price_subtotal', 'price_total', 'display_type', 'write_date',
+            'account_id', 'journal_id', 'partner_id', 'date', 'date_maturity', 'debit', 'credit', 'currency_id', 'amount_currency', 'parent_state', 'move_name', 'move_type'],
+        'product.product' => ['id', 'name', 'default_code', 'categ_id', 'active', 'type', 'is_storable', 'write_date'],
+        'account.account' => ['id', 'name', 'code', 'account_type', 'company_ids', 'active', 'write_date'],
+        'account.journal' => ['id', 'name', 'type', 'company_id', 'currency_id', 'default_account_id', 'active', 'write_date'],
+        'account.payment' => ['id', 'name', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'partner_type', 'partner_id', 'date', 'journal_id', 'move_id',
+            'paired_internal_transfer_payment_id', 'memo', 'write_date'],
+        'account.partial.reconcile' => ['id', 'debit_move_id', 'credit_move_id', 'amount', 'company_id', 'max_date', 'write_date'],
+        'stock.quant' => ['id', 'product_id', 'location_id', 'company_id', 'quantity', 'reserved_quantity', 'value', 'write_date'],
+        'purchase.order' => ['id', 'name', 'company_id', 'partner_id', 'date_order', 'date_planned', 'state', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total', 'notes', 'write_date'],
+        'purchase.order.line' => ['id', 'order_id', 'company_id', 'product_id', 'name', 'product_qty', 'qty_received', 'price_subtotal', 'date_planned', 'display_type', 'write_date'],
         'res.partner' => ['id', 'name', 'email', 'phone', 'country_id', 'country_code', 'commercial_partner_id', 'write_date'],
     ];
 
@@ -122,13 +200,60 @@ trait FakesOdooServer
             'price_subtotal' => 0.0, 'price_total' => 0.0, 'display_type' => 'payment_term'], $write);
     }
 
+    protected function odooAccount(string $host, int $id, string $code, string $kind, array $over = [], string $write = '2026-01-01 00:00:00'): void
+    {
+        $this->odooPut($host, 'account.account', $id, $over + ['name' => 'حساب ' . $code, 'code' => $code, 'account_type' => $kind, 'company_ids' => [1], 'active' => true], $write);
+    }
+
+    /**
+     * قيدٌ مرحَّلٌ وسطورُه.
+     *
+     * @param array<int, array{0: int, 1: string, 2: string, 3?: array<string, mixed>}> $lines رقمُ السطر ⇒ [الحساب، مدين، دائن، زيادات]
+     */
+    protected function odooEntry(string $host, int $id, string $day, array $lines, array $over = [], string $write = '2026-01-01 00:00:00'): void
+    {
+        $this->odooPut($host, 'account.move', $id, $over + ['name' => 'MISC/' . $id, 'company_id' => [1, 'x'], 'partner_id' => false, 'move_type' => 'entry', 'state' => 'posted', 'date' => $day,
+            'invoice_date' => false, 'invoice_date_due' => false, 'currency_id' => [1, 'KWD'], 'amount_untaxed' => 0.0, 'amount_tax' => 0.0, 'amount_total' => 0.0, 'amount_residual' => 0.0], $write);
+        foreach ($lines as $line => $l) {
+            $this->odooPut($host, 'account.move.line', $line, ($l[3] ?? []) + ['move_id' => [$id, 'MISC/' . $id], 'company_id' => $over['company_id'] ?? [1, 'x'], 'account_id' => [$l[0], 'حساب'],
+                'journal_id' => [1, 'يوميّة'], 'partner_id' => false, 'date_maturity' => false, 'debit' => (float) $l[1], 'credit' => (float) $l[2], 'currency_id' => [1, 'KWD'],
+                'amount_currency' => (float) $l[1] - (float) $l[2], 'display_type' => 'product', 'product_id' => false, 'quantity' => 0.0, 'price_subtotal' => 0.0, 'price_total' => 0.0, 'name' => 'بيانٌ حرّ لفلان'], $write);
+        }
+    }
+
+    protected function odooPayment(string $host, int $id, string $day, string $amount, array $over = [], string $write = '2026-01-01 00:00:00'): void
+    {
+        $this->odooPut($host, 'account.payment', $id, $over + ['name' => 'PAY' . $id, 'company_id' => [1, 'x'], 'amount' => (float) $amount, 'currency_id' => [1, 'KWD'], 'state' => 'paid',
+            'payment_type' => 'inbound', 'partner_type' => 'customer', 'partner_id' => [5, 'عميل خمسة'], 'date' => $day, 'journal_id' => [1, 'x'], 'move_id' => false,
+            'paired_internal_transfer_payment_id' => false, 'memo' => 'مذكّرةٌ خاصّة'], $write);
+    }
+
+    protected function odooReconcile(string $host, int $id, int $debit, int $credit, string $amount, string|false $day, string $write = '2026-01-01 00:00:00', array $over = []): void
+    {
+        $this->odooPut($host, 'account.partial.reconcile', $id, $over + ['debit_move_id' => [$debit, 'x'], 'credit_move_id' => [$credit, 'x'], 'amount' => (float) $amount, 'company_id' => [1, 'x'], 'max_date' => $day], $write);
+    }
+
+    protected function odooQuant(string $host, int $id, int $product, string $quantity, array $over = [], string $write = '2026-01-01 00:00:00'): void
+    {
+        $this->odooPut($host, 'stock.quant', $id, $over + ['product_id' => [$product, 'صنف'], 'location_id' => [8, 'WH/Stock'], 'company_id' => [1, 'x'], 'quantity' => (float) $quantity, 'reserved_quantity' => 0.0,
+            'usage' => 'internal'], $write);
+    }
+
+    protected function odooPurchase(string $host, int $id, string $atUtc, string $total, array $over = [], string $write = '2026-01-01 00:00:00'): void
+    {
+        $this->odooPut($host, 'purchase.order', $id, $over + ['name' => 'P' . $id, 'company_id' => [1, 'x'], 'partner_id' => [6, 'مورّد ستّة'], 'date_order' => $atUtc, 'date_planned' => $atUtc, 'state' => 'purchase',
+            'currency_id' => [1, 'KWD'], 'amount_untaxed' => (float) $total, 'amount_tax' => 0.0, 'amount_total' => (float) $total, 'notes' => 'ملاحظةٌ خاصّة'], $write);
+        $this->odooPut($host, 'purchase.order.line', $id * 10, ['order_id' => [$id, 'P' . $id], 'company_id' => $over['company_id'] ?? [1, 'x'], 'product_id' => [40, 'صنف أربعون'], 'name' => 'وصفٌ حرّ',
+            'product_qty' => 4.0, 'qty_received' => 1.0, 'price_subtotal' => (float) $total, 'date_planned' => $atUtc, 'display_type' => false], $write);
+    }
+
     /** يكتشف شركاتِ الحساب ويربط إحداها بشركةٍ في Hub ويفعّلها */
-    protected function openOdoo(OdooConnection $c, int $odooCompany = 1, ?Company $hub = null): Company
+    protected function openOdoo(OdooConnection $c, int $odooCompany = 1, ?Company $hub = null, array $areas = []): Company
     {
         MirrorSync::discover($c);
         $hub ??= Company::create(['name_ar' => 'شركة ' . $c->name . $odooCompany]);
         OdooCompany::where('connection_id', $c->id)->where('odoo_id', $odooCompany)->firstOrFail()->update(['company_id' => $hub->id, 'mapped_at' => now()]);
-        CompanyFeatures::set($this->owner, MirrorScope::FEATURE, $hub->id, true, 'تجربة');
+        foreach ([MirrorScope::FEATURE, ...$areas] as $f) CompanyFeatures::set($this->owner, $f, $hub->id, true, 'تجربة');
 
         return $hub;
     }

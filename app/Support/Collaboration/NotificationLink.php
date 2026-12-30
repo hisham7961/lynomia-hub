@@ -74,7 +74,15 @@ class NotificationLink
     /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها */
     public static function withheld(?\App\Models\User $u, mixed $n): bool
     {
-        $s = self::screenOf((string) (is_array($n) ? ($n['link'] ?? '') : ($n->link ?? '')));
+        $link = (string) (is_array($n) ? ($n['link'] ?? '') : ($n->link ?? ''));
+        // ومطابقةُ المصدر: تسمّي الشركةَ وما اختلف من دفاترها
+        if (($path = parse_url($link, PHP_URL_PATH)) && $path === parse_url(route('sources.quality'), PHP_URL_PATH)) {
+            parse_str((string) parse_url($link, PHP_URL_QUERY), $q);
+            $only = is_string($q['company'] ?? null) ? [$q['company']] : null;
+
+            return ($q['area'] ?? '') === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) === [] : \App\Support\Sources\MirrorScope::hubCompanies($u, $only) === [];
+        }
+        $s = self::screenOf($link);
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Books;
 
 use App\Models\Setting;
+use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\Cash;
 use App\Support\Metrics\Books\LedgerEvidence;
@@ -164,8 +165,25 @@ class BooksStatementsTest extends BooksCase
         $s = Statements::profit($this->books(), $r('2026-05-01', '2026-05-31'));
         $this->assertSame('2026-05-19', $s['period']['to']);
         $this->assertStringContainsString('2026-05-19', $s['notes'][0]);
-        DB::table('odoo_sync_cursors')->where('entity', 'accounts')->delete();
+        DB::table('odoo_sync_cursors')->where('entity', 'accounts@' . $this->src->odoo_id)->delete();
         $this->assertSame(Unavailable::NEVER_SYNCED, Statements::balance($this->books(), '2026-05-31')['state']);
+    }
+
+    public function test_the_cursor_is_of_this_company_and_an_uninstalled_model_is_said(): void
+    {
+        $this->story();
+        $day = '2026-05-31';
+        // شركةٌ ثانيةٌ في الحساب نفسِه لم يكتمل استيرادُها: لا تمسّ الأولى
+        $sister = \App\Models\Mirror\OdooCompany::create(['connection_id' => $this->src->connection_id, 'odoo_id' => 2, 'name' => 'أخت', 'currency_code' => 'KWD', 'company_id' => $this->company('شركة باء')->id]);
+        $this->booksOn($sister->company, $sister);
+        DB::table('odoo_sync_cursors')->where('entity', 'like', '%@2')->update(['first_completed_at' => null, 'complete_through_utc' => null]);
+        $this->assertSame('ok', Statements::balance($this->books(), $day)['state']);
+
+        DB::table('odoo_sync_cursors')->where('entity', 'reconciles@' . $this->src->odoo_id)->update(['absent_at' => now()]);
+        $a = Aging::summary($this->books(), 'receivable', $day);
+        $this->assertSame([Unavailable::NOT_INSTALLED, null], [$a['state'], $a['total']]);
+        $this->assertStringContainsString('غيرُ مثبّتٍ في المصدر', $a['reason']);
+        $this->assertSame('ok', Statements::balance($this->books(), $day)['state'], 'وما لا يحتاجه يبقى');
     }
 
     public function test_cash_across_weeks_ends_at_the_balance_of_the_day(): void

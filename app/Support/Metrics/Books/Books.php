@@ -96,6 +96,7 @@ final class Books
         $make = fn (?string $stop, ?string $detail = null, ?DateRange $r = null, ?DateRange $before = null, ?string $beforeStop = null, array $notes = [], bool $whole = true) => new Window($stop, $detail, $r ?? $range,
             $before ?? ($mode === null ? null : self::comparable($r ?? $range, $mode)), $beforeStop, $notes, $through?->toIso8601String(), $whole, $f['held']);
         if ($this->stop !== null) return $make($this->stop, $this->detail);
+        if ($f['absent'] !== []) return $make(Unavailable::NOT_INSTALLED, implode('، ', $f['absent']));
         if ($through === null) return $make(Unavailable::NEVER_SYNCED);
 
         [$notes, $day, $since, $whole] = [self::held($f['held']), $through->toDateString(), $f['since_day'], true];
@@ -131,6 +132,7 @@ final class Books
         $on = fn (string $d) => DateRange::of($d, $d, 'days');
         $make = fn (?string $stop, ?string $detail = null, ?string $d = null, array $notes = [], bool $whole = true) => new Window($stop, $detail, $on($d ?? $day), null, null, $notes, $through?->toIso8601String(), $whole, $f['held']);
         if ($this->stop !== null) return $make($this->stop, $this->detail);
+        if ($f['absent'] !== []) return $make(Unavailable::NOT_INSTALLED, implode('، ', $f['absent']));
         if ($through === null) return $make(Unavailable::NEVER_SYNCED);
 
         $notes = self::held($f['held']);
@@ -206,10 +208,10 @@ final class Books
             'period' => $w->range->toArray(), 'complete_through' => $w->through, 'notes' => $w->notes];
     }
 
-    /** @return array{state: string, complete_through: ?CarbonImmutable, since_day: ?string, held: int} */
+    /** @return array{state: string, complete_through: ?CarbonImmutable, since_day: ?string, held: int, absent: list<string>} */
     private function freshness(string $group): array
     {
-        if ($this->sources->isEmpty()) return ['state' => 'none', 'complete_through' => null, 'since_day' => null, 'held' => 0];
+        if ($this->sources->isEmpty()) return ['state' => 'none', 'complete_through' => null, 'since_day' => null, 'held' => 0, 'absent' => []];
 
         return $this->fresh[$group] ??= MirrorFreshness::for($this->sources, $group);
     }

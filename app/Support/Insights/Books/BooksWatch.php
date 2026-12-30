@@ -148,25 +148,29 @@ final class BooksWatch
     private static function suspense(Books $b, string $day): array|false|null
     {
         $before = CarbonImmutable::parse($day, 'UTC')->subDays(self::OPEN_AFTER_DAYS - 1)->toDateString();
-        $n = 0;
+        $n = $unknown = 0;
         $names = [];
         $first = null;
         foreach ($b->sources as $s) {
-            $journals = DB::table('odoo_journals')->where('odoo_company_id', $s->id)->whereIn('type', ['bank', 'cash'])->orderBy('odoo_id')->pluck('odoo_id')->all();
-            if ($journals === []) return null;
             $clearing = self::matchedAccounts($s, $b->ledger->idsOf($s, ['asset_current', 'liability_current']));
             if ($clearing === []) continue;
             $rows = Aging::open($s, $clearing, $day)->where('r.entry', '<', $before)
-                ->join('odoo_ledger_lines as x', fn ($j) => $j->on('x.odoo_id', '=', 'r.line')->where('x.connection_id', $s->connection_id))->whereIn('x.journal_odoo_id', $journals)
-                ->groupBy('r.account')->orderBy('r.account')->selectRaw('r.account as account, count(*) as n')->get();
+                ->join('odoo_ledger_lines as x', fn ($j) => $j->on('x.odoo_id', '=', 'r.line')->where('x.connection_id', $s->connection_id))
+                ->leftJoin('odoo_journals as j', fn ($j) => $j->on('j.odoo_id', '=', 'x.journal_odoo_id')->where('j.connection_id', $s->connection_id))
+                ->where(fn ($q) => $q->whereNull('j.type')->orWhereIn('j.type', ['bank', 'cash']))
+                ->groupBy('r.account', 'j.type')->orderBy('r.account')->orderBy('j.type')->selectRaw('r.account as account, j.type as type, count(*) as n')->get();
             foreach ($rows as $r) {
+                if ($r->type === null) {   // دفترُ يوميةٍ عند الشركة الأمّ لا يصل فرعَها: لا يُعرف أبنكيٌّ هو
+                    $unknown += (int) $r->n;
+                    continue;
+                }
                 $n += (int) $r->n;
                 $a = $b->ledger->account((string) $s->id, (int) $r->account);
-                $names[] = '«' . trim(($a['code'] ?? '') . ' ' . $a['name']) . '» (' . $r->n . ')';
+                $names[$s->id . ':' . $r->account] = '«' . trim(($a['code'] ?? '') . ' ' . $a['name']) . '»';
                 $first ??= $s->id . ':' . $r->account;
             }
         }
-        if ($n === 0) return false;
+        if ($n === 0) return $unknown > 0 ? null : false;
 
         return ['title' => 'بنودٌ بنكيّةٌ معلَّقةٌ في دفاتر {name}، عددُها ' . $n, 'severity' => 'medium',
             'body' => 'مضى عليها أكثرُ من ' . self::OPEN_AFTER_DAYS . ' يوماً بلا مطابقةٍ في حسابٍ وسيط: ' . implode('، ', array_slice($names, 0, 3)) . '. طابِقها في أودو مع كشف البنك، أو ألغِ الدفعةَ إن لم تتمّ.',

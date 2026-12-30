@@ -137,6 +137,12 @@ class AskBooksTest extends AskReadyCase
         $this->assertSame([false, false], [$visible($debts), $visible($profit)]);
         $this->asker->role->update(['matrix' => $matrix]);
         $this->assertTrue($visible($profit));
+        // صار في شركةٍ أخرى وله أدواتُها: جوابُ الأولى يُغلق
+        $this->asker->forceFill(['companies' => [$this->beta->id]])->save();
+        $this->assertSame(self::TOOLS, $this->offered($this->asker->fresh()));
+        $this->assertSame([false, false], [$visible($debts), $visible($profit)]);
+        $this->asker->forceFill(['companies' => [$this->alpha->id]])->save();
+        $this->assertTrue($visible($profit));
         CompanyFeatures::set($this->owner, MirrorScope::AREAS['books']['feature'], (string) $this->alpha->id, false, 'إيقاف');
         $this->assertSame([false, false], [$visible($debts), $visible($profit)]);
     }
