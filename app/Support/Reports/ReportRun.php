@@ -30,7 +30,9 @@ final class ReportRun
     /** @var array<string, mixed>|null */
     private ?array $answer = null;
 
-    private function __construct(public readonly ReportDefinition $def, public readonly ReportFilters $filters, private readonly ReportReader $reader)
+    private ?ReportReader $reader = null;
+
+    private function __construct(private readonly User $u, public readonly ReportDefinition $def, public readonly ReportFilters $filters)
     {
     }
 
@@ -41,18 +43,26 @@ final class ReportRun
         $f = $d === null ? null : ReportFilters::of($u, $d, $in, $default, $today);
         if ($d === null || $f === null) return null;
 
-        return new self($d, $f, match ($d->area) {
+        return new self($u, $d, $f);
+    }
+
+    /** يُبنى حين يُسأل عن رقم: فحصُ الحقِّ وحدَه (عند كلِّ صفحةٍ من ملفّ) لا يقرأ الدفتر */
+    private function reader(): ReportReader
+    {
+        [$u, $d, $f] = [$this->u, $this->def, $this->filters];
+
+        return $this->reader ??= match ($d->area) {
             'books' => new BooksReader($u, $d, $f),
             'stock' => new CommerceReader($u, $d, $f),
             default => isset(ReportFilters::METRICS[$d->key]) ? new SalesReader($u, $d, $f) : new CommerceReader($u, $d, $f),
-        });
+        };
     }
 
     /** @return array<string, mixed> */
     public function answer(): array
     {
         if ($this->answer !== null) return $this->answer;
-        $a = $this->reader->answer() + self::BLANK;
+        $a = $this->reader()->answer() + self::BLANK;
 
         return $this->answer = ['report' => $this->def->key, 'title' => $this->def->title, 'question' => $this->def->question, 'source' => $this->def->source,
             'company' => ['id' => $this->filters->company, 'name' => $this->filters->name()], 'currency_label' => $a['currency'] === null ? null : CurrencyCode::label($a['currency'])] + $a;
@@ -71,12 +81,12 @@ final class ReportRun
     /** @return array{0: list<array{level: string, cells: array<string, ?string>, url: ?string}>, 1: int} */
     public function rows(int $page = 1, int $per = 50): array
     {
-        return $this->ok() ? [$this->reader->rows($page, $per), $this->reader->count()] : [[], 0];
+        return $this->ok() ? [$this->reader()->rows($page, $per), $this->reader()->count()] : [[], 0];
     }
 
     public function count(): int
     {
-        return $this->ok() ? $this->reader->count() : 0;
+        return $this->ok() ? $this->reader()->count() : 0;
     }
 
     /**
@@ -88,15 +98,15 @@ final class ReportRun
     public function hold(int $limit): ?string
     {
         return DB::transaction(function () use ($limit) {
-            $read = $this->reader->hold($limit);
+            $read = $this->reader()->hold($limit);
 
-            return $this->ok() ? sha1(implode('|', [$this->answer()['headline']['value'] ?? '', $this->reader->count(), $read])) : null;
+            return $this->ok() ? sha1(implode('|', [$this->answer()['headline']['value'] ?? '', $this->reader()->count(), $read])) : null;
         });
     }
 
     public function awaits(): ?string
     {
-        return $this->reader->awaits();
+        return $this->reader()->awaits();
     }
 
     /** الفترةُ المقابلة بكلمات: «الفترة السابقة، من … إلى …» */

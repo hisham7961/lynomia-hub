@@ -33,6 +33,7 @@ final class ReportExporter
     public const PAGE = 500;
     public const HOURS = 24;
     public const LIMIT = 100000;
+    public const AT_ONCE = 5000;   // سطراً: ما زاد عليها لا ينتظره المتصفّح، فيُكتب كلُّه في `hub:reports`
     private const HOLD = 120;   // ثانية: من انقطع وهو يكتب يُستأنف بعده
     public const AUDIT_DOWNLOAD = 'تنزيل ملفّ تقرير';
 
@@ -60,10 +61,12 @@ final class ReportExporter
             'sources' => implode(',', MirrorScope::linkedIds($company)), 'status' => ReportExport::PREPARING, 'through' => $run->answer()['complete_through'], 'total' => $total, 'expires_at' => now()->addHours(self::HOURS)]);
     }
 
-    /** يُكمل التجهيزَ حتى يتمَّ أو يتوقّف أو ينفد الوقت، وصفحةً واحدةً على الأقلّ */
+    /**
+     * يُكمل التجهيزَ حتى يتمَّ أو يتوقّف أو ينفد الوقت، وصفحةً واحدةً على الأقلّ. والوقتُ للكتابة لا للقراءة: القراءةُ مرّةٌ في
+     * كلِّ دور، وتطول في دفترٍ كبير، فلو حُسبت منه لذهب الدورُ كلُّه فيها وكُتبت صفحةٌ واحدة.
+     */
     public static function advance(ReportExport $e, int $seconds): void
     {
-        $until = microtime(true) + $seconds;
         $won = ReportExport::query()->whereKey($e->id)->where('status', ReportExport::PREPARING)->where(fn ($q) => $q->whereNull('held_until')->orWhere('held_until', '<', now()))
             ->update(['claim' => (string) Str::uuid(), 'held_until' => now()->addSeconds(self::HOLD)]);
         if ($won !== 1) return;
@@ -77,6 +80,7 @@ final class ReportExporter
                 self::size($e) < $e->bytes => self::LOST,   // قرصُ خادمٍ آخر، أو تنظيفٌ بين دورَين
                 default => null,
             };
+            $until = microtime(true) + $seconds;
             while ($why === null && ! is_string($run)) {
                 if (($e->page === 0 || $e->rows < $e->total) && ! self::page($e, $run, (string) $digest)) return;
                 // بعد كلِّ صفحةٍ وبعد آخرها: ما سُحب أثناء كتابتها لا يُكمَل ولا يُسلَّم

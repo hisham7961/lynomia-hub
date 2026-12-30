@@ -111,7 +111,7 @@ class ReportCenterController extends Controller
         if ($e instanceof Response) return $e;
         if ($e === null) return back()->with('err', 'لا أرقامَ متاحةً لتصديرها في هذه الاختيارات');
         try {
-            ReportExporter::advance($e, 8);
+            if ($e->total <= ReportExporter::AT_ONCE) ReportExporter::advance($e, 8);
         } catch (\Throwable $x) {
             report($x);   // وسببُه بلغته في صفِّ الملفّ
         }

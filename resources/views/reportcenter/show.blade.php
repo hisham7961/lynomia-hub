@@ -27,8 +27,9 @@
 @else
     <h3 id="rc-h1">{{ $h['label'] }} <small class="dfr-when"><bdi>{{ $run->when() }}</bdi></small></h3>
     <p class="sl-fig"><bdi dir="ltr">{{ $v($h['value'], $h['type']) }}</bdi>@if ($h['type'] === 'money') <small>{{ $cur }}</small>@endif
-        @if ($h['previous'] !== null)<span><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$h['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $money($h['delta'], true) }}</bdi>@if ($h['pct'] !== null) <bdi dir="ltr">({{ $money($h['pct'], true) }}%)</bdi>@endif، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi> <small>({{ $run->against() }})</small></span>
+        @if ($h['previous'] !== null)<span><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$h['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $money($h['delta'], true) }}</bdi>@if ($h['pct'] !== null) <bdi dir="ltr">({{ $money($h['pct'], true) }}%)</bdi>@endif، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi></span>
         @elseif ($a['comparison_reason'])<span class="nil">بلا مقارنة: {{ $a['comparison_reason'] }}</span>@endif</p>
+    @if ($h['previous'] !== null)<p class="rc-ag">المقابلة: @include('reportcenter._against', ['against' => $run->against()])</p>@endif
     @unless ($a['complete'])<p class="sl-note bad">مصدرُ هذه الفترة لم يصل كاملاً بعد، فلا تعتمد الرقمَ نهائيّاً.</p>@endunless
     @foreach ($a['gaps'] as $g)<p class="sl-note bad">{{ $g }}</p>@endforeach
     @if ($a['measures'])<dl class="sl-counts">@foreach ($a['measures'] as $m)<div><dt>{{ $m['label'] }}</dt><dd><bdi dir="ltr">{{ $v($m['value'], $m['type']) }}</bdi></dd></div>@endforeach</dl>@endif
@@ -40,8 +41,8 @@
 
 @if ($h !== null)
 <section class="sl-change dfr-doc" aria-labelledby="rc-h2"><header><h3 id="rc-h2">التفصيل</h3>
-    <a class="btn ghost sm" href="{{ $a['source_url'] }}">افتح شاشتَه</a>
-    @if ($export)<form method="POST" action="{{ route('reportcenter.export', $d->key) }}">@csrf @foreach ($keep as $k => $x)<input type="hidden" name="{{ $k }}" value="{{ $x }}">@endforeach<button class="btn ghost sm">نزّل CSV</button></form>@endif</header>
+    <div class="rc-acts"><a class="btn ghost sm" href="{{ $a['source_url'] }}">افتح شاشتَه</a>
+    @if ($export)<form method="POST" action="{{ route('reportcenter.export', $d->key) }}">@csrf @foreach ($keep as $k => $x)<input type="hidden" name="{{ $k }}" value="{{ $x }}">@endforeach<button class="btn ghost sm">نزّل CSV</button></form>@endif</div></header>
     @if ($rows->isEmpty())@include('partials.empty', ['text' => 'لا صفوفَ في هذه الاختيارات. هذا فراغٌ مقروءٌ من المصدر.'])
     @else
     <div class="tblwrap"><table class="tbl dfr-t rc-t"><caption class="vh">{{ $d->title }}</caption>

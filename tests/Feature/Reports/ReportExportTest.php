@@ -11,8 +11,10 @@ use App\Support\Reports\ReportExporter;
 use App\Support\Reports\ReportRun;
 use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** الملفُّ يُجهَّز بحقٍّ قائمٍ ويُسلَّم بحقٍّ قائم */
 class ReportExportTest extends ReportsCase
@@ -63,6 +65,41 @@ class ReportExportTest extends ReportsCase
         $this->assertCount(ReportExporter::PAGE + 40, array_filter($lines, fn ($l) => str_contains($l, 'حساب ')), 'سطرٌ سقط أو تكرّر بين صفحتين');
     }
 
+    /** دفترٌ كبيرٌ تطول قراءتُه: الوقتُ المعطى للكتابة، فلا تذهب به القراءةُ وتبقى صفحةٌ لكلِّ دور */
+    public function test_a_slow_reading_does_not_eat_the_time_to_write(): void
+    {
+        $e = $this->long($this->manager());
+        $slow = false;
+        DB::listen(function (QueryExecuted $q) use (&$slow) {
+            if ($slow || ! str_contains($q->sql, 'odoo_ledger_lines')) return;
+            $slow = true;
+            usleep(1_100_000);
+        });
+        ReportExporter::advance($e, 1);
+        $this->assertSame([true, 'ready', 2], [$slow, $e->fresh()->status, $e->fresh()->page]);
+    }
+
+    /** والطويلُ جدّاً لا ينتظره المتصفّح: يُطلب فيعود صاحبُه إلى «ملفّاتي»، ويُكتب كلُّه في الأمر المجدول */
+    public function test_a_very_long_file_is_not_written_while_the_browser_waits(): void
+    {
+        $this->payment('2026-05-10', '1.500');
+        $row = (array) DB::table('odoo_payments')->orderByDesc('odoo_id')->first();
+        foreach (array_chunk(range(1, ReportExporter::AT_ONCE), 250) as $part) {
+            DB::table('odoo_payments')->insert(array_map(fn (int $i) => ['id' => (string) Str::uuid(), 'odoo_id' => $row['odoo_id'] + $i] + $row, $part));
+        }
+        $u = $this->manager();
+        $f = ['company' => $this->co->id, 'period' => 'custom', 'from' => '2026-05-01', 'to' => '2026-05-31'];
+        $total = ReportRun::open($u, 'receipts', $f)->count();
+        $this->assertGreaterThan(ReportExporter::AT_ONCE, $total);
+        $this->actingAs($u)->post(route('reportcenter.export', 'receipts'), $f)->assertRedirect(route('reportcenter.index'))->assertSessionHas('ok');
+        $e = ReportExport::query()->where('user_id', $u->id)->sole();
+        $this->assertSame(['preparing', 0, $total], [$e->status, $e->page, $e->total]);
+        $this->actingAs($u)->get(route('reportcenter.index'))->assertOk()->assertSee('يُجهَّز: 0 من ' . number_format($total));
+        $this->artisan('hub:reports')->assertSuccessful();
+        $this->assertSame(['ready', $total], [$e->fresh()->status, $e->fresh()->rows]);
+        $this->assertSame($total, substr_count((string) $this->actingAs($u)->get(route('reportcenter.file', $e->id))->assertOk()->streamedContent(), ',2026-05-'), 'سطرٌ سقط أو تكرّر');
+    }
+
     /** كاتبٌ انقطع بعد أن كتب وقبل أن يسجّل: لا سطرَ يتكرّر */
     public function test_a_writer_that_was_cut_off_does_not_repeat_a_line(): void
     {
@@ -99,6 +136,56 @@ class ReportExportTest extends ReportsCase
         $this->artisan('hub:reports')->assertSuccessful();
         $this->assertSame(['stopped', ReportExporter::RIGHTS_CHANGED, 1], [$e->fresh()->status, $e->fresh()->reason, $e->fresh()->page]);
         Storage::disk('local')->assertMissing(ReportExporter::path($e));
+    }
+
+    /** والسحبُ بين صفحتين من التشغيل نفسه، وبعد الصفحة الأخيرة قبل أن يُقال «جاهز» @return iterable<string, array{0: int}> */
+    public static function pages(): iterable
+    {
+        yield 'بعد الأولى' => [1];
+        yield 'بعد الأخيرة' => [2];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('pages')]
+    public function test_a_right_withdrawn_between_two_pages_of_one_run_stops_it(int $after): void
+    {
+        $u = $this->manager();
+        $e = $this->long($u);
+        $n = 0;
+        DB::listen(function (QueryExecuted $q) use (&$n, $u, $after) {
+            if (str_contains($q->sql, 'report_exports') && str_contains($q->sql, 'bytes') && str_starts_with($q->sql, 'update') && ++$n === $after) $u->update(['companies' => [$this->company('شركة أخرى')->id]]);
+        });
+        ReportExporter::advance($e, 60);
+        $this->assertSame([$after, 'stopped', ReportExporter::RIGHTS_CHANGED, $after], [$n, $e->fresh()->status, $e->fresh()->reason, $e->fresh()->page]);
+        Storage::disk('local')->assertMissing(ReportExporter::path($e));
+    }
+
+    /** @return iterable<string, array{0: int, 1: int}> */
+    public static function takers(): iterable
+    {
+        yield 'كتب صفحةً ولم يُتمّ' => [0, 1];
+        yield 'أتمّه' => [60, 2];
+    }
+
+    /** طالت قراءةُ الأوّل فأخذ الثاني دورَه: يعود الأوّلُ فلا يكتب ولا يقصّ ولا يسجّل، ثم يُتمّه غيرُه بلا سطرٍ مكرّر */
+    #[\PHPUnit\Framework\Attributes\DataProvider('takers')]
+    public function test_a_writer_whose_turn_was_taken_leaves_the_file_to_the_other(int $seconds, int $pages): void
+    {
+        $e = $this->long($this->manager());
+        $slow = $e->fresh();
+        $seen = null;
+        DB::listen(function (QueryExecuted $q) use (&$seen, $e, $seconds) {
+            if ($seen !== null || ! str_contains($q->sql, 'odoo_ledger_lines')) return;
+            $seen = [];
+            $this->travel(5)->minutes();
+            ReportExporter::advance($e->fresh(), $seconds);
+            $seen = [$e->fresh()->only(['page', 'rows', 'bytes', 'claim', 'status']), Storage::disk('local')->get(ReportExporter::path($e))];
+        });
+        ReportExporter::advance($slow, 60);
+        $this->assertSame($pages, $seen[0]['page'] ?? null);
+        $this->assertSame($seen, [$e->fresh()->only(['page', 'rows', 'bytes', 'claim', 'status']), Storage::disk('local')->get(ReportExporter::path($e))], 'كتب من فقد دورَه أو سجّل');
+        ReportExporter::advance($e->fresh(), 60);
+        $lines = explode("\n", trim(Storage::disk('local')->get(ReportExporter::path($e))));
+        $this->assertSame(['ready', ReportExporter::PAGE + 40], [$e->fresh()->status, count(array_filter($lines, fn ($l) => str_contains($l, 'حساب ')))]);
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('withdrawals')]
