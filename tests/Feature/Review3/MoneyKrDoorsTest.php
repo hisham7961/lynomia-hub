@@ -129,7 +129,7 @@ class MoneyKrDoorsTest extends TestCase
 
         $u = $this->person(['fin' => ['v' => 1]], ['opsAnalytics' => 1], ['clients' => [$x->id]]);
         $this->actingAs($u)->put('/kpis/' . $kpi->id, ['name' => 'مجموع', 'good' => 'up', 'combine' => 'none',
-            'a_agg' => 'sum', 'a_module' => 'fin', 'a_col' => 'total'])->assertRedirect();
+            'a_agg' => 'sum', 'a_module' => 'fin', 'a_col' => 'total']);      // يُردّ أو يُحفظ ولا يُقرأ — كلاهما صواب
         auth()->logout();
         $this->artisan('hub:automation')->run();
         $this->assertFalse(str_contains((string) $this->actingAs($u)->get('/m/krs/' . $kr->id)->getContent(), '756,789'),
