@@ -26,9 +26,9 @@ final class CommerceSettings
     /** حصّةُ الفئة أ ثم ب من المساهمة، بالمئة @return array{0: int, 1: int} */
     public static function abc(): array
     {
-        $a = self::whole('commerce.abc_a', 80, 1, 99);
+        $a = self::whole(setting('commerce.abc_a', '80'), 80, 1, 99);
 
-        return [$a, self::whole('commerce.abc_b', 15, 0, 100 - $a)];
+        return [$a, self::whole(setting('commerce.abc_b', '15'), 15, 0, 100 - $a)];
     }
 
     /** مهلةُ التوريد المُدخَلة لمن لا تكفي أوامرُ شرائه. null = لم تُدخَل، فلا كميّةَ تُقترح */
@@ -41,18 +41,18 @@ final class CommerceSettings
 
     public static function safetyDays(): int
     {
-        return self::whole('commerce.safety_days', 7, 0, 180);
+        return self::whole(setting('commerce.safety_days', '7'), 7, 0, 180);
     }
 
     public static function orderDays(): int
     {
-        return self::whole('commerce.order_days', 30, 1, 365);
+        return self::whole(setting('commerce.order_days', '30'), 30, 1, 365);
     }
 
     /** ما ليس عدداً يعود إلى الافتراض المعلن لا إلى الصفر؛ والعددُ خارجَ المدى يُردّ إلى طرفه */
-    private static function whole(string $key, int $default, int $min, int $max): int
+    private static function whole(mixed $written, int $default, int $min, int $max): int
     {
-        $v = strtr(trim((string) setting($key, (string) $default)), array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9)));
+        $v = strtr(trim((string) $written), array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9)));
 
         return max($min, min($max, preg_match('/^\d{1,6}$/', $v) === 1 ? (int) $v : $default));
     }
