@@ -91,6 +91,14 @@ class ContractDutiesTest extends AskReadyCase
         $this->post($to, ['do' => 'apply', 'items' => [0]])->assertNotFound();
         $this->actingAs($this->person(['contracts' => ['v' => 1], 'obligations' => ['v' => 1, 'a' => 1]], [$this->other->id]))->post($to, ['do' => 'apply', 'items' => [0]])->assertNotFound();
 
+        // ومن حُجب عنه ملفُّ العقد لا يقرأ مقاطعَه ولو ملك الإضافة
+        $barred = $this->writer();
+        \Illuminate\Support\Facades\DB::table('document_access_rules')->insert(['resource_type' => 'attachment', 'resource_id' => $a->id, 'principal_type' => 'user', 'principal_id' => $barred->id, 'action' => '*', 'effect' => 'deny',
+            'created_by' => $this->owner->id, 'created_at' => now(), 'updated_at' => now()]);
+        \App\Support\Documents\DocumentPolicy::forget((string) $a->id);
+        $this->actingAs($barred)->get(route('m.show', ['contracts', $c->id]))->assertOk()->assertDontSee('شهادةُ الصيانة');
+        $this->post($to, ['do' => 'apply', 'items' => [0]])->assertNotFound();
+
         $this->actingAs($u)->post($to, ['do' => 'apply'])->assertSessionHas('err');
         $this->post($to, ['do' => 'apply', 'items' => [0]])->assertSessionHas('ok');
         $o = ContractObligation::sole();

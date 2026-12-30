@@ -115,6 +115,16 @@ class DutyProofTest extends TestCase
         // شركةٌ أخرى، ودورٌ بلا الوحدة، والعميل
         $far = $this->person(self::M, [$this->other->id]);
         $this->assertSame([[], [], []], [DutyBook::forReader($far, $this->co->id), RiskBook::forReader($far, $this->co->id), DutyScreen::companies($far)]);
+        $this->assertSame([[], [], []], [DutyBook::companies($far, [$this->co->id]), RiskBook::companies($far, [$this->co->id]), \App\Support\Insights\Duties\PlanBook::companies($this->person(['policies' => ['v' => 1]], [$this->other->id]), [$this->co->id])]);
+        // قارئُ الالتزامات النظاميّة لا يرى تعهّداتِ العقود، ومحدودُ المشاريع لا يرى خطرَ مشروعٍ ليس له
+        $c = \App\Models\Contract::create(['title' => 'عقد', 'type' => 'توريد', 'company_id' => $this->co->id]);
+        \App\Models\ContractObligation::create(['title' => 'تعهّدٌ في عقد', 'contract_id' => $c->id, 'company_id' => $this->co->id, 'due' => '2027-03-01']);
+        $this->assertSame(['رخصةُ الواحة'], array_column(DutyBook::forReader($this->person(['compliance' => ['v' => 1]]), $this->co->id), 'title'));
+        $this->assertCount(2, DutyBook::forReader($u, $this->co->id));
+        $far2 = \App\Models\Project::create(['name' => 'مشروعٌ ليس له', 'company_id' => $this->co->id]);
+        $this->risk(['title' => 'خطرُ مشروعٍ آخر', 'project_id' => $far2->id]);
+        $this->assertContains('خطرُ مشروعٍ آخر', array_column(RiskBook::forReader($u, $this->co->id), 'title'));
+        $this->assertNotContains('خطرُ مشروعٍ آخر', array_column(RiskBook::forReader($this->person(self::M, [], ['scope' => 'proj']), $this->co->id), 'title'));
         $none = $this->person(['tasks' => ['v' => 1]]);
         $this->assertSame([], DutyScreen::companies($none));
         $this->actingAs($none)->get($board)->assertForbidden();
