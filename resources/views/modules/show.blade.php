@@ -175,6 +175,7 @@
                 @endforeach
             </div>
         @endif
+        @include('partials._record_reads', ['reads' => \App\Support\Access\RecordReads::of(auth()->user(), $module, (string) $row->id)])
         {{-- بطاقة الأثر: من أين جاء السجل ومتى — كانت غارقة وسط الحقول --}}
         <div class="card meta">
             <div class="mrow"><span>أُنشئ</span><b class="mono">{{ optional($row->created_at)->format('Y-m-d H:i') }}</b></div>

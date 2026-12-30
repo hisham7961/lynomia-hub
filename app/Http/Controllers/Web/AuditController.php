@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\RecordReads;
 use App\Support\Platform\Audit;
 use App\Support\Security\SecurityEvents;
 use App\Support\Platform\TimeRange;
@@ -144,6 +145,7 @@ class AuditController extends Controller
             'from' => \App\Support\Platform\Redactor::text($d['from']),
             'to'   => \App\Support\Platform\Redactor::text($d['to']),
         ] + $d, Audit::diff($a->module, $rawB, $rawA));
+        if ($diff) RecordReads::saw((string) $a->module, (string) $a->record_id, 'audit');   // «قبل ← بعد» يحمل قيمَ السجل
 
         // التصنيف: المخزّنُ للجديد (WP-5.2)، ومُترجِمُ القراءة للصفوف الأقدم
         $class = ($a->severity ?? null)
@@ -244,7 +246,26 @@ class AuditController extends Controller
                 'days'   => (int) setting('audit.retention_days', 0),
                 'policy' => (string) setting('audit.retention_policy', ''),
             ],
+            'reads' => ['on' => RecordReads::modules(), 'choices' => RecordReads::choices(), 'keep' => RecordReads::keepDays()],
         ]);
+    }
+
+    /** (D-032) أيُّ الوحدات يُسجَّل من قرأ سجلّاتِها، وكم يبقى القيد. للمالك وحده كالصفحة التي تحمله */
+    public function trackReads(Request $r)
+    {
+        abort_unless(hub_is_owner(auth()->user()), 403, 'تتبّعُ القراءة لمالك النظام');
+        $all = array_merge(...array_values(RecordReads::choices()));
+        $d = $r->validate([
+            'modules' => ['array'],
+            'modules.*' => ['string', \Illuminate\Validation\Rule::in(array_keys($all))],
+            'keep_days' => ['required', 'integer', 'min:' . RecordReads::KEEP_MIN, 'max:3650'],
+        ], ['modules.*.in' => 'وحدةٌ غير معروفة.'], ['keep_days' => 'مدّة الحفظ']);
+        $on = array_values(array_unique($d['modules'] ?? []));
+        RecordReads::track($on, (int) $d['keep_days']);
+
+        return redirect()->to(route('audit.coverage') . '#reads')->with('ok', $on
+            ? 'يُسجَّل الآن من قرأ سجلّات: ' . implode('، ', array_map(fn ($k) => $all[$k], $on)) . '.'
+            : 'توقّف تسجيلُ القراءة. ما سُجّل يبقى ظاهراً حتى ينتهي عمرُه.');
     }
 
     /**

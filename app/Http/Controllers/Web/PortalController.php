@@ -145,6 +145,8 @@ class PortalController extends Controller
         // تبويبٌ معروفٌ لكنّ القارئَ لا يملك وحدتَه → ٤٠٣ (الحرسُ فوق الشريط)
         abort_unless(collect($tabs)->contains('key', $tab), 403, 'لا تملك عرضَ هذا التبويب');
 
+        \App\Support\Access\RecordReads::saw('hr', (string) $emp->id, 'page');
+
         // (الكيان 360 · §6/§17) نموذجُ الموظف 360: شريطُ نظرةٍ يُجمّع العلاقاتِ المصرَّحة،
         // وتاريخُ محطةٍ/عهدةٍ ونشاطٌ منطَّق — تكميلٌ للملفّ القائم لا محرّكٌ ثانٍ.
         $e360 = new \App\Support\Workforce\Employee360;

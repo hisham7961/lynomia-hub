@@ -111,6 +111,7 @@ class MobileWorkController extends V1Controller
             return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الطلب غير موجود أو خارج نطاقك');
         }
 
+        \App\Support\Access\RecordReads::saw('approvals', (string) $ap->id, 'mobile');
         $target = ApprovalContent::target($ap);
         $what = ApprovalChanges::for($ap, $u, $target);
         $open = $ap->isPending() && ! ApprovalLife::expired($ap);

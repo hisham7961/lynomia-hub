@@ -4,6 +4,7 @@ namespace App\Support\Platform\Approvals;
 
 use App\Models\Approval;
 use App\Models\User;
+use App\Support\Access\RecordReads;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -36,6 +37,8 @@ final class ApprovalChanges
             $out['rows'][] = ['key' => (string) $f['key'], 'label' => (string) $f['label'],
                 'current' => self::text($f, $cur, $names), 'requested' => self::text($f, $new, $names), 'applies' => $mode === ''];
         }
+        // الفرقُ يحمل قيمَ السجل الحاضرة، فقراءتُه من صفحة الطلب قراءةٌ له
+        if ($out['rows']) RecordReads::saw((string) $ap->mod, (string) $target->getKey(), 'approval', array_column($out['rows'], 'key'), $viewer);
 
         return $out;
     }

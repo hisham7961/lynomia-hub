@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Access\RecordReads;
 use App\Support\Platform\Modules\Face;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
@@ -107,6 +108,9 @@ class ModuleController extends Controller
 
         // العرض المطبَّق الآن (القائمة جُلبت أعلاه بلا استعلام ثانٍ)
         $activeView = ($vid = $r->query('view')) ? $views->firstWhere('id', $vid) : null;
+        $face = Face::current($module, $r->query('shape'));
+        RecordReads::saw($module, $rows->pluck('id'), 'list', [...array_column($columns, 'key'), ...$face ? array_values(Face::MAP[$module][1]) : [],
+            (string) ($def['display'] ?? ''), (string) (hub_status_field($module)['key'] ?? '')]);
 
         return view('modules.index', [
             'module' => $module, 'def' => $def, 'rows' => $rows,
@@ -117,7 +121,7 @@ class ModuleController extends Controller
             'filters' => $filters, 'sortKey' => $sortKey, 'sortDir' => $dir,
             'views' => $views, 'activeView' => $activeView,
             'allFields' => hub_visible_fields(auth()->user(), $module, $def),
-            'face' => Face::current($module, $r->query('shape')),
+            'face' => $face,
             'faceName' => Face::NAMES[Face::MAP[$module][0] ?? ''] ?? null,
         ]);
     }
@@ -237,6 +241,7 @@ class ModuleController extends Controller
                     ? $v->format(($f['type'] ?? '') === 'date' ? 'Y-m-d' : 'Y-m-d H:i:s')
                     : (string) $v;
             }
+            RecordReads::saw($module, $from, 'form', array_keys($prefill));
         }
 
         return view('modules.form', [
@@ -386,6 +391,7 @@ class ModuleController extends Controller
             $cUsers      = [];
             $timeline    = [];
         }
+        RecordReads::saw($module, (string) $row->id, 'page', array_column($def['fields'], 'key'));
 
         return view('modules.show', compact('module', 'def', 'row', 'labels', 'children', 'versions', 'verUsers', 'comments', 'cUsers', 'attachments', 'aUsers', 'timeline'));
     }
@@ -430,6 +436,7 @@ class ModuleController extends Controller
         // تعمل عليه التدفقات. يُطلق بالوحدة الفعلية فلا يُصدر إلا لـvault
         // (config('hub.events') لا يعرّف الحدثَ لغيرها)، وفشلُه لا يُفشل الكشف.
         try { \App\Support\Platform\FlowRunner::fire('revealed', $module, $row); } catch (\Throwable $e) { report($e); }
+        RecordReads::saw($module, (string) $row->id, 'reveal', [$field]);
 
         return response()->json(['v' => (string) ($row->{$f['col']} ?? '')]);
     }
@@ -449,6 +456,7 @@ class ModuleController extends Controller
         } catch (\Throwable $e) {
             report($e);
         }
+        RecordReads::saw($module, (string) $row->id, 'form', array_column($def['fields'], 'key'));
 
         return view('modules.form', [
             'module' => $module, 'def' => $def, 'row' => $row,
@@ -683,6 +691,8 @@ class ModuleController extends Controller
         $refNames = $refF ? hub_ref_labels($refF['ref'], $rows->pluck($refF['col'])->all()) : [];
 
         $digital = $module === 'tasks' && $assigneeF ? \App\Support\Ai\Workforce\Board::names($rows) : [];
+        RecordReads::saw($module, $rows->pluck('id'), 'list', array_column(array_filter([$assigneeF, $dueF, $prioF, $refF, hub_status_field($module),
+            ['key' => (string) ($def['display'] ?? '')]]), 'key'));
 
         return view('modules.board', compact(
             'module', 'def', 'cols', 'disp', 'statusCol',

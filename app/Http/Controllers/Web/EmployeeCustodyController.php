@@ -111,6 +111,7 @@ class EmployeeCustodyController extends Controller
     {
         $this->can('v');
         $emp = $this->employeeScoped($id);
+        \App\Support\Access\RecordReads::saw('hr', (string) $emp->id, 'page');
 
         // كلُّ حركاتِ الموظف بترتيبٍ حتميّ (الأحدثُ أولاً ثمّ id) — الكشفُ يمرّ على الكلّ
         $moves = EmployeeCustodyMove::where('employee_id', $emp->id)

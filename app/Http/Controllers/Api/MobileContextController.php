@@ -346,6 +346,7 @@ class MobileContextController extends Controller
         // mobile.portal) — دورٌ مُساءُ الضبط يمنح `servers:v` لا يُسرّب حتى
         // **شكلَ** الوحدة الداخلية (تسمياتٍ وحقولاً) في المخطّط.
         $isClient = hub_is_client($user);
+        $reads = hub_flag($user, 'audit') ? \App\Support\Access\RecordReads::modules() : [];
         foreach (hub_modules() as $key => $def) {
             if ($isClient && ! \App\Http\Middleware\MobilePortalGuard::clientModuleAllowed($key)) continue;
             if (! hub_can($user, $key, 'v')) continue;
@@ -378,6 +379,7 @@ class MobileContextController extends Controller
                     'e' => hub_can($user, $key, 'e'),
                     'd' => hub_can($user, $key, 'd'),
                 ],
+                'reads'  => isset($reads[$key]),        // تُعرض «من قرأ السجل» لهذا المستخدم على سجلّات الوحدة
                 'fields' => $fields,
             ];
         }

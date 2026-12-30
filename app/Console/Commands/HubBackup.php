@@ -33,6 +33,8 @@ class HubBackup extends Command
         'approval_events',
         // شركاتٌ بموعد: بفقدها يصير صاحبُها بلا قيدٍ فيرى الكلّ
         'user_company_grants',
+        // من قرأ السجلَّ الحساس ومتى: أثرٌ لا يُعاد بناؤه
+        'record_reads',
         'sign_template_versions', 'record_versions', 'record_acks',
         'comments', 'audits', 'dm_messages', 'share_links', 'odoo_connections',
         // **طبقةُ الأتمتة والاعتماد وبنودُ العروض** (v2.399): كانت خارج النسخة فتُستعاد المنشأة

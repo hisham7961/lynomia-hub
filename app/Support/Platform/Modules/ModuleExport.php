@@ -123,6 +123,7 @@ final class ModuleExport
     public static function streamCsv(string $module, array $def, $rows, bool $truncated = false)
     {
         [$columns, $labels] = \App\Support\Platform\Modules\ModuleExport::columnsAndLabels($def, $rows->all());
+        \App\Support\Access\RecordReads::saw($module, $rows->pluck('id'), 'export', array_column($columns, 'key'));
 
         return response()->streamDownload(function () use ($rows, $columns, $labels, $truncated) {
             $out = fopen('php://output', 'w');

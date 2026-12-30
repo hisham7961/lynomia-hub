@@ -406,6 +406,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     Route::get('dm/messages/{id}/attachment', [\App\Http\Controllers\Api\MobileRecordExtrasController::class, 'dmAttachment'])->name('mobile.dm.attachment');
     // نسخُ السجلّ (رقم/متى/من) — ثلاثيّةُ المقطع، قبل `{module}/{id}` انضباطاً (F9)
     Route::get('{module}/{id}/versions', [\App\Http\Controllers\Api\MobileRecordExtrasController::class, 'versions'])->name('mobile.versions.index');
+    // من قرأ السجل (D-032) — لمن له رايةُ التدقيق
+    Route::get('{module}/{id}/reads', [\App\Http\Controllers\Api\MobileRecordExtrasController::class, 'reads'])->name('mobile.reads.index');
 
     // D.2/D.3 — إجراءاتُ المورد: لاحقةُ `/actions` **قبل** `{module}/{id}` (المقطعُ
     // الحرفيّ `actions` يميّزها، ومع ذلك تُسجَّل أوّلاً انضباطاً · F9)

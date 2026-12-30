@@ -690,6 +690,7 @@ class MobileOpenApi
                 'key' => $s, 'label' => $s,
                 'sync_class' => ['type' => 'string', 'enum' => (array) config('hub.mobile_sync.classes', [])],
                 'can' => ['type' => 'object', 'properties' => ['v' => $b, 'a' => $b, 'e' => $b, 'd' => $b]],
+                'reads' => ['type' => 'boolean', 'description' => 'لهذا المستخدم أن يرى من قرأ سجلّاتِ الوحدة (`GET {module}/{id}/reads`)'],
                 'fields' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'key' => $s, 'label' => $s, 'type' => $s, 'required' => $b, 'ref' => $sN,
                     'multi' => $b, 'options' => ['type' => 'array', 'items' => $s, 'nullable' => true],

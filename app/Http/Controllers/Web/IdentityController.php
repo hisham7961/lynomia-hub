@@ -321,6 +321,7 @@ class IdentityController extends Controller
             ->findOrFail($id);
 
         $copies = max(1, min(60, (int) $r->input('copies', 1)));
+        \App\Support\Access\RecordReads::saw('products', (string) $p->id, 'print');
         hub_audit('طباعة ملصق منتج', 'products', $p->id, (string) $p->name, ['after' => ['copies' => $copies]]);
 
         return view('identity.label', [
