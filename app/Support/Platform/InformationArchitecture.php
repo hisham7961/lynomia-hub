@@ -109,6 +109,9 @@ class InformationArchitecture
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\SourceQuality::companies($u) !== []),
 
+            // sources.files.* → ConnectFilesController@companies: المفتاحُ الدقيق `connect` في شركةٍ مفعَّلة
+            'source_files'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::companies($u) !== [],
+
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),
 

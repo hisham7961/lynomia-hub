@@ -55,6 +55,7 @@ final readonly class Shape
      * @param  array<string, array<string, mixed>>  $columns  بالحقل
      * @param  list<array{dataset: string, columns: array<string, array<string, mixed>>}>  $children
      * @param  ?array<string, mixed>  $key  الأعمدةُ التي ترقّم الصفَّ (`from`، كلُّها معاً)، أو `asked`
+     * @param  ?int  $sheet  الورقةُ حيث اختارها شخصٌ من بين أوراق المصنَّف
      */
     public function __construct(
         public string $dataset,
@@ -66,7 +67,6 @@ final readonly class Shape
         public ?string $amounts = null,
         public ?string $currency = null,
         public ?string $zone = null,
-        public ?int $headingsAt = null,
         public ?int $sheet = null,
         public ?string $letters = null,
     ) {}
@@ -84,7 +84,7 @@ final readonly class Shape
             children: array_values(array_map(static fn (array $one): array => ['dataset' => is_string($one['dataset'] ?? null) ? $one['dataset'] : '', 'columns' => $columns($one['columns'] ?? null)], $columns($body['children'] ?? null))),
             key: is_array($body['key'] ?? null) && $body['key'] !== [] ? $body['key'] : null,
             days: $text('days'), amounts: $text('amounts'), currency: $text('currency'), zone: $text('zone'),
-            headingsAt: is_int($body['headings_at'] ?? null) ? $body['headings_at'] : null, sheet: is_int($body['sheet'] ?? null) ? $body['sheet'] : null, letters: $text('letters'),
+            sheet: is_int($body['sheet'] ?? null) ? $body['sheet'] : null, letters: $text('letters'),
         );
     }
 
@@ -93,7 +93,7 @@ final readonly class Shape
     {
         return [
             'version' => self::VERSION, 'dataset' => $this->dataset, 'headings' => $this->headings, 'columns' => $this->columns, 'children' => $this->children, 'key' => $this->key,
-            'days' => $this->days, 'amounts' => $this->amounts, 'currency' => $this->currency, 'zone' => $this->zone, 'headings_at' => $this->headingsAt, 'sheet' => $this->sheet, 'letters' => $this->letters,
+            'days' => $this->days, 'amounts' => $this->amounts, 'currency' => $this->currency, 'zone' => $this->zone, 'sheet' => $this->sheet, 'letters' => $this->letters,
         ];
     }
 

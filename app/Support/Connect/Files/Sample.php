@@ -20,6 +20,13 @@ final readonly class Sample
 
     private const CELL = 80;
 
+    /** في كذا سطرٍ تُجمع كلماتُ كلِّ عمود، وكذا منها، وما تحمله الكلمة */
+    private const LOOKED_AT = 500;
+
+    private const WORDS = 60;
+
+    private const WORD = 120;
+
     public function __construct(private ForAWhile $files, private Readings $readings) {}
 
     /**
@@ -58,9 +65,10 @@ final readonly class Sample
     }
 
     /**
-     * الجدولُ كما هو لمن يقول ما تعنيه أعمدتُه. وعمودٌ لا يُقرأ منه شيءٌ أبداً فارغٌ هنا أيضاً.
+     * الجدولُ كما هو لمن يقول ما تعنيه أعمدتُه: أوّلُ أسطره، وما يقف في كلِّ عمودٍ من كلماتٍ ليُقال معناها. وعمودٌ لا يُقرأ منه شيءٌ
+     * أبداً فارغٌ هنا أيضاً.
      *
-     * @return array{headings: list<string>, rows: list<list<string>>}|null
+     * @return array{headings: list<string>, rows: list<list<string>>, words: array<string, list<string>>}|null
      */
     public function raw(ConnectImport $import): ?array
     {
@@ -68,14 +76,20 @@ final readonly class Sample
 
         return $this->opened($import, static function (string $path) use ($import): array {
             $headings = $import->found['headings'] ?? [];
-            $never = array_flip($import->found['left_out'] ?? []);
-            $rows = [];
-            foreach (Format::reader($import->format, ['headings_at' => $import->found['headings_at'] ?? null, 'sheet' => $import->found['sheet'] ?? null])->rows($path) as $cells) {
-                $rows[] = array_map(static fn (string $heading): string => isset($never[$heading]) ? '' : mb_substr(Unwelcome::without((string) ($cells[$heading] ?? '')), 0, self::CELL), $headings);
-                if (count($rows) === self::RAW) break;
+            $open = array_diff($headings, $import->found['left_out'] ?? []);
+            $rows = $words = [];
+            $many = 0;
+            foreach (Format::reader($import->format, $import->found)->rows($path) as $cells) {
+                $its = array_fill_keys($headings, '');
+                foreach ($open as $heading) {
+                    $its[$heading] = Unwelcome::without((string) ($cells[$heading] ?? ''));
+                    if ($its[$heading] !== '' && count($words[$heading] ?? []) < self::WORDS) $words[$heading][mb_substr($its[$heading], 0, self::WORD)] = true;
+                }
+                if ($many < self::RAW) $rows[] = array_map(static fn (string $cell): string => mb_substr($cell, 0, self::CELL), array_values($its));
+                if (++$many === self::LOOKED_AT) break;
             }
 
-            return ['headings' => $headings, 'rows' => $rows];
+            return ['headings' => $headings, 'rows' => $rows, 'words' => array_map(static fn (array $one): array => array_map(strval(...), array_keys($one)), $words)];
         });
     }
 

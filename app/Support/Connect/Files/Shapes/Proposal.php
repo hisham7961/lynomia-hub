@@ -68,7 +68,7 @@ final class Proposal
         return $best;
     }
 
-    public function for(Kind $kind, ?int $headingsAt = null, ?int $sheet = null): Shape
+    public function for(Kind $kind, ?int $sheet = null): Shape
     {
         $dataset = Datasets::get($kind->dataset);
         $used = $columns = [];
@@ -95,12 +95,38 @@ final class Proposal
         }
         foreach ($kind->fixed as $name => $is) $columns[$name] ??= ['is' => $is];
 
-        if ($kind->number === Kind::TOGETHER) {
-            $said = array_filter(array_map(static fn (string $name): ?string => $columns[$name]['from'][0] ?? null, Shape::NATURAL[$kind->dataset]));
-            $key = $said === [] ? null : ['from' => array_values($said)];
-        }
+        if ($kind->number === Kind::TOGETHER) $key = self::together($kind, $columns);
 
         $children = $this->children($kind, $dataset);
+        $columns = self::summed($kind, $columns, $children);
+
+        $shape = new Shape($kind->dataset, $this->headings, $columns, $children, $key, sheet: $sheet);
+
+        return new Shape($kind->dataset, $this->headings, $columns, $children, $key, $this->waysOf($shape, true), $this->waysOf($shape, false), sheet: $sheet);
+    }
+
+    /**
+     * ما يرقّم سطراً لا رقمَ له: ما يقوله عن نفسه مجتمعاً.
+     *
+     * @param  array<string, array<string, mixed>>  $columns
+     * @return array{from: list<string>}|null
+     */
+    public static function together(Kind $kind, array $columns): ?array
+    {
+        $said = array_filter(array_map(static fn (string $name): ?string => $columns[$name]['from'][0] ?? null, Shape::NATURAL[$kind->dataset]));
+
+        return $said === [] ? null : ['from' => array_values($said)];
+    }
+
+    /**
+     * ومبلغٌ للمستند كلِّه لا يقوله عمودٌ هو جمعُ أسطره، حيث توجد الأسطرُ التي يُجمع منها.
+     *
+     * @param  array<string, array<string, mixed>>  $columns
+     * @param  list<array{dataset: string, columns: array<string, array<string, mixed>>}>  $children
+     * @return array<string, array<string, mixed>>
+     */
+    public static function summed(Kind $kind, array $columns, array $children): array
+    {
         foreach ($kind->sums as $name => $of) {
             $of = is_array($of) ? $of : ['sum' => $of];
             [$part, $field] = explode('.', $of['sum']);
@@ -108,9 +134,7 @@ final class Proposal
             if (! isset($columns[$name]) && Arr::some($children, $isThere)) $columns[$name] = $of;
         }
 
-        $shape = new Shape($kind->dataset, $this->headings, $columns, $children, $key, headingsAt: $headingsAt, sheet: $sheet);
-
-        return new Shape($kind->dataset, $this->headings, $columns, $children, $key, $this->waysOf($shape, true), $this->waysOf($shape, false), headingsAt: $headingsAt, sheet: $sheet);
+        return $columns;
     }
 
     /** @return list<array{dataset: string, columns: array<string, array<string, mixed>>}> */
@@ -190,7 +214,7 @@ final class Proposal
         $heading = $this->named($names, $used);
         if ($heading === null) return null;
 
-        return ['from' => [$heading]] + ($field->type === 'one_of' ? $this->words($field, $dataset, $heading) : []);
+        return ['from' => [$heading]] + ($field->type === 'one_of' ? self::explained($field, $dataset, array_column($this->sample, $heading)) : []);
     }
 
     /**
@@ -228,8 +252,13 @@ final class Proposal
         return null;
     }
 
-    /** @return array{words?: array<string, string>, else?: string} أيُّ كلمةٍ في الجدول أيُّ كلماتنا */
-    private function words(Field $field, Dataset $dataset, string $heading): array
+    /**
+     * أيُّ كلمةٍ في الجدول أيُّ كلماتنا، في الأرجح.
+     *
+     * @param  array<int, string>  $there  ما يقف في العمود
+     * @return array{words?: array<string, string>, else?: string}
+     */
+    public static function explained(Field $field, Dataset $dataset, array $there): array
     {
         $ours = Kinds::wordsOf($dataset->key, $field->key);
         foreach ($field->words as $word) {
@@ -238,7 +267,7 @@ final class Proposal
         }
 
         $words = [];
-        foreach (array_unique(array_filter(array_column($this->sample, $heading), static fn (string $said): bool => trim($said) !== '')) as $said) {
+        foreach (array_unique(array_filter($there, static fn (string $said): bool => trim($said) !== '')) as $said) {
             $plain = TableFile::plain($said);
             if (isset($ours[$plain]) && count($words) < self::MOST_WORDS) $words[mb_substr(trim($said), 0, 120)] = $ours[$plain];
         }

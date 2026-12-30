@@ -308,6 +308,11 @@ return [
                         'key' => 'sourcequality', 'label' => 'جودة المصادر', 'icon' => '🔎',
                         'route_prefix' => 'sources', 'routes' => ['sources.quality'],
                         'synonyms' => ['جودة البيانات', 'مطابقة أودو', 'اكتمال الاستيراد', 'data quality', 'reconciliation', 'odoo check']],
+                    // كشوفُ البنوك والجداولُ التي يحضرها الناس: لمن يحمل مفتاحَ `connect` على وحدة apis في شركةٍ مفعَّلة
+                    ['type' => 'center', 'route' => 'sources.files.index', 'guard' => 'source_files', 'importance' => 'secondary',
+                        'key' => 'sourcefiles', 'label' => 'الكشوف والجداول', 'icon' => '📥',
+                        'route_prefix' => 'sources.files', 'routes' => ['sources.files.index', 'sources.files.show', 'sources.files.template'],
+                        'synonyms' => ['كشف بنكي', 'كشف حساب', 'استيراد كشف', 'ملفات المصادر', 'جدول من مورّد', 'كشف تحصيلات', 'ofx', 'mt940', 'camt', 'bank statement', 'statement import', 'csv import']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],

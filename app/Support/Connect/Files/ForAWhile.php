@@ -64,6 +64,8 @@ final class ForAWhile
     {
         if ($import->file_path === null || $import->kept_until?->isPast() === true || ! self::disk()->exists($import->file_path)) throw new FileRefused('no_longer_there');
         $kept = self::disk()->path($import->file_path);
+        // ما ليس مختوماً هنا ليس ممّا وُضع هنا
+        if (! SealedFile::is($kept)) throw new FileRefused('no_longer_there');
 
         return TemporaryFolder::during(static function (string $folder) use ($import, $kept, $work): mixed {
             $path = $folder . '/file';

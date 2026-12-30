@@ -96,7 +96,7 @@ final readonly class Imports
     /**
      * يُنظر فيه ثانيةً بما قيل منذ ذلك: نوعٌ آخر، أو سطرٌ آخرُ للعناوين، أو الحسابُ المقصود.
      *
-     * @param  array<string, mixed>  $told
+     * @param  array<string, mixed>  $told  يحلّ محلَّ ما قيل من قبل، وما ذُكر فارغاً (null) يُنسى
      */
     public function lookAgain(ConnectImport $import, User $by, array $told, ?ConnectMapping $mapping = null): ConnectImport
     {
@@ -105,9 +105,9 @@ final readonly class Imports
         return $this->changing($import, [ConnectImport::LOOKED], static function (ConnectImport $now) use ($by, $told, $mapping): void {
             if ($now->file_path === null || $now->kept_until?->isPast() === true) throw new ImportRefused('no_longer_there');
 
-            $isReadOtherwise = isset($told['kind']) || isset($told['headings_at']) || isset($told['sheet']);
+            $isReadOtherwise = array_intersect_key($told, ['kind' => true, 'headings_at' => true, 'sheet' => true]) !== [];
             $now->update([
-                'told' => [...$now->told, ...self::said($told)], 'connect_mapping_id' => $mapping->id ?? ($isReadOtherwise ? null : $now->connect_mapping_id), 'looked_digest' => null, 'state' => ConnectImport::LOOKING, 'state_why' => null,
+                'told' => [...array_diff_key($now->told, $told), ...self::said($told)], 'connect_mapping_id' => $mapping->id ?? ($isReadOtherwise ? null : $now->connect_mapping_id), 'looked_digest' => null, 'state' => ConnectImport::LOOKING, 'state_why' => null,
                 'looked_by' => $by->id, 'looked_at' => now(), 'kept_until' => now()->addMinutes(ForAWhile::MINUTES),
             ]);
             // شكلٌ أُكّد له سطرُه في السجلّ

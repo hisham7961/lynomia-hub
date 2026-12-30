@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $confirmed_at
  * @property ?string $ended_by
  * @property ?\Illuminate\Support\Carbon $ended_at
+ * @property-read ?User $confirmedBy
+ * @property-read ?User $endedBy
  */
 class ConnectMapping extends Model
 {

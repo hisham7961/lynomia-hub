@@ -179,3 +179,6 @@ Schedule::command('hub:fabric-match')->dailyAt('04:24')->withoutOverlapping(60)
 // قراءةُ مصادر الشركات (`Connect\Runs\Shift`): شرائحُ بإيجارٍ ومؤشّر، ولا شريحةَ بعد الثانية ٣٥. وبلا شركةٍ مفعَّلةٍ ينبض فقط
 Schedule::command('hub:connect')->everyMinute()->withoutOverlapping(10)
     ->onFailure(fn () => hub_schedule_failed('hub:connect', 'QUEUE', 'ERROR'));
+// ملفّاتُ المصادر التي لم يتّسع لها طلبُ صاحبها (`Connect\Files\Takes`): تُكمَل من حيث بلغت، ويُمحى ما انتهى وقتُه منها
+Schedule::command('hub:connect-files')->everyMinute()->withoutOverlapping(10)
+    ->onFailure(fn () => hub_schedule_failed('hub:connect-files', 'QUEUE', 'ERROR'));

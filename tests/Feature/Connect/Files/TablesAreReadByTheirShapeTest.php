@@ -298,6 +298,18 @@ class TablesAreReadByTheirShapeTest extends TestCase
             DB::table('fabric_payout_items')->where('company_id', $this->ours->id)->orderBy('kind')->orderBy('for_key')->get(['kind', 'for_key'])->groupBy('kind')->map->pluck('for_key')->toArray());
     }
 
+    /** ما لا يقول عملتَه عملتُه عملةُ ما هو منه: كشفٌ بالدرهم في مصدرٍ بالدينار تُجمع سطورُه بالدرهم */
+    #[Test]
+    public function the_parts_of_a_payout_are_in_its_currency_and_not_in_that_of_the_source(): void
+    {
+        $source = $this->fileSource($this->ours, 'marketplace', 'Invented marketplace', 'KWD');
+        $this->takeFile($this->readAsProposed($this->bring($source, 'settlement.csv', "Settlement ID,Payout Date,Order ID,Sales,Commission,Currency\nS-1,2026-01-31,M-1,200.00,-30.00,AED\nS-2,2026-01-31,M-2,20.00,-3.00,\n"), ['amounts' => 'point']));
+
+        self::assertEqualsCanonicalizing([['S-1', '170.000000', 'AED'], ['S-2', '17.000000', 'KWD']], array_map(static fn (object $one): array => [$one->key, $one->amount, $one->currency], $this->standing($source, 'payouts')));
+        self::assertEquals(['M-1' => ['AED'], 'M-2' => ['KWD']], DB::table('fabric_payout_items')->where('company_id', $this->ours->id)->orderBy('for_key')->orderBy('id')->get(['for_key', 'currency'])
+            ->groupBy('for_key')->map(static fn ($its): array => $its->pluck('currency')->unique()->values()->all())->all());
+    }
+
     #[Test]
     public function the_books_of_another_program_come_in_as_balances_and_entries(): void
     {

@@ -49,6 +49,9 @@ final readonly class Looks
     /** كذا من أوّل الأسطر تحسم معنى الأعمدة */
     private const SAMPLE = 500;
 
+    /** في كذا ممّا أُدخل آخراً يُنظر أين وقف الجدول */
+    private const PLACES = 3;
+
     public function __construct(private Readings $readings, private Stands $stands, private ShapeDesk $shapes, private Reads $reads, private Retention $retention) {}
 
     /**
@@ -96,22 +99,20 @@ final readonly class Looks
     private function atATable(ConnectImport $import, ConnectSource $source, string $path): array
     {
         $company = (string) $source->company_id;
-        $mapping = $import->connect_mapping_id === null ? null : $this->shapes->find($company, $import->connect_mapping_id);
         $told = ['headings_at' => $import->told['headings_at'] ?? null, 'sheet' => $import->told['sheet'] ?? null];
-        if ($mapping !== null) {
-            $kept = Shape::of($mapping->body);
-            $told = ['headings_at' => $kept->headingsAt ?? $told['headings_at'], 'sheet' => $kept->sheet ?? $told['sheet']];
-        }
-        $head = Format::head($import->format, $path, $told);
-        $headings = $head['headings'];
+        $kind = Kinds::find($import->told['kind'] ?? null);
+        $mapping = $import->connect_mapping_id === null ? null : $this->shapes->find($company, $import->connect_mapping_id);
+        // شكلٌ قيل لهذا الملفّ يُقرأ به من حيث رآه من قاله
+        $head = $mapping === null ? $this->head($import, $source, $path, $told, $kind?->key) : Format::head($import->format, $path, $import->found);
+        ['headings' => $headings, 'line' => $line, 'sheet' => $sheet] = $head;
+        $at = ['headings_at' => $line, 'sheet' => $sheet];
         $sample = [];
-        foreach (Format::reader($import->format, $told)->rows($path) as $cells) {
+        foreach (Format::reader($import->format, $at)->rows($path) as $cells) {
             $sample[] = $cells;
             if (count($sample) === self::SAMPLE) break;
         }
 
         $proposal = new Proposal($headings, $sample);
-        $kind = Kinds::find($import->told['kind'] ?? null);
         $mapping ??= $this->shapes->knownBy($import, $headings, $kind?->key);
         $changed = null;
         if ($mapping === null && $kind === null) {
@@ -121,24 +122,25 @@ final readonly class Looks
             [$changed, $mapping] = [$mapping, null];
         }
 
-        $about = ['headings' => $headings, 'headings_at' => $head['line'], 'sheet' => $head['sheet'], 'left_out' => $proposal->leftOut()];
+        $about = ['headings' => $headings, ...$at, 'left_out' => $proposal->leftOut()];
         if ($mapping === null) {
             $like = $changed === null ? $this->shapes->like($company, $headings, $kind?->key) : null;
             $kind ??= Kinds::find($changed->kind ?? $like->kind ?? null) ?? $proposal->likeliest();
 
-            return $this->told($import, $kind?->dataset, $kind?->key, null, [...$about, ...$this->proposed($proposal, $kind, $changed ?? $like, $told, $source, $changed === null)], [$changed === null ? self::finding('shape_needed') : self::finding('headings_changed', self::changes($changed, $headings))]);
+            return $this->told($import, $kind?->dataset, $kind?->key, null, [...$about, ...$this->proposed($proposal, $kind, $changed ?? $like, $told['sheet'], $source, $changed === null)], [$changed === null ? self::finding('shape_needed') : self::finding('headings_changed', self::changes($changed, $headings))]);
         }
 
         $shape = Shape::of($mapping->body);
         $missing = array_values(array_diff($shape->asked(), array_keys(array_filter($import->told['given'] ?? [], static fn (mixed $one): bool => is_string($one) && trim($one) !== ''))));
         if ($missing !== []) return $this->told($import, $shape->dataset, $mapping->kind, $mapping, [...$about, 'asked' => $shape->asked()], [self::finding('told_missing', ['fields' => $missing])]);
 
-        $reading = $this->readings->of($import, $source, $path, $shape);
+        $reading = $this->readings->of($import, $source, $path, $shape, $at);
         $heard = new Heard(Proposal::columnsOf($shape, true), Proposal::columnsOf($shape, false));
         $seen = $this->seen($reading, $source, $heard->hear(...));
         $rows = $seen->told();
         $break = $seen->balancesBreak();
-        $others = Format::otherSheets($import->format, $path, $told, $head['sheet']);
+        // ورقةٌ اختارها شخصٌ مع معنى الأعمدة لا يُسأل عنها كلَّ شهر
+        $others = $shape->sheet !== null && $shape->sheet === $sheet ? [] : Format::otherSheets($import->format, $path, $told, $sheet);
         $unread = array_values(array_diff($headings, $shape->used(), $proposal->leftOut()));
         $findings = [
             ...$this->ofTheRows($rows, $source),
@@ -152,6 +154,34 @@ final readonly class Looks
         ];
 
         return [...$this->told($import, $shape->dataset, $mapping->kind, $mapping, [...$about, 'asked' => $shape->asked(), 'seen' => $rows], $findings), 'covers_from' => $rows['from'], 'covers_to' => $rows['to']];
+    }
+
+    /**
+     * أين يقف الجدول: حيث قال شخصٌ عن هذا الملفّ. وإن لم يقل فحيث وقف فيما أُدخل قبله من هذا المصدر، ما دامت عناوينُه تقف هناك.
+     * وإلا فأوّلُ ما يبدو عناوين. فلا يُقال المكانُ كلَّ شهر، ولا يُقرأ ملفٌّ طالت مقدّمتُه من سطرٍ غيرِ سطره.
+     *
+     * @param  array{headings_at: ?int, sheet: ?int}  $told
+     * @return array{line: ?int, sheet: ?int, headings: list<string>}
+     */
+    private function head(ConnectImport $import, ConnectSource $source, string $path, array $told, ?string $kind): array
+    {
+        $places = [];
+        if (array_filter($told) === []) {
+            foreach (ConnectImport::query()->where('connect_source_id', $source->id)->where('format', $import->format)->where('state', ConnectImport::TAKEN)->orderByDesc('taken_at')->orderByDesc('id')->limit(self::PLACES)->get() as $before) {
+                ['headings_at' => $line, 'sheet' => $sheet] = $before->found + ['headings_at' => null, 'sheet' => null];
+                if ($line !== null) $places += ["{$sheet}:{$line}" => ['headings_at' => $line, 'sheet' => $sheet], "{$sheet}:" => ['headings_at' => null, 'sheet' => $sheet]];
+            }
+        }
+        foreach ($places as $place) {
+            try {
+                $head = Format::head($import->format, $path, $place);
+            } catch (FileRefused) {
+                continue;
+            }
+            if ($this->shapes->knownBy($import, $head['headings'], $kind) !== null) return $head;
+        }
+
+        return Format::head($import->format, $path, $told);
     }
 
     private function seen(Reading $reading, ConnectSource $source, ?Closure $hears = null): Seen
@@ -228,18 +258,18 @@ final readonly class Looks
      * ما تبدو الأعمدةُ أنها تعنيه. وحيث كان الجدولُ مختلفاً من قبل فما قُرئ به هو البداية. وما قُرئ به مصدرٌ آخرُ يقول ما
      * الأعمدة، ولا يقول بأيِّ عملةٍ ولا كيف تُكتب أيّامُه.
      *
-     * @param  array{headings_at: ?int, sheet: ?int}  $told
+     * @param  ?int  $sheet  كما قالها شخص
      * @return array<string, mixed>
      */
-    private function proposed(Proposal $proposal, ?Kind $kind, ?ConnectMapping $changed, array $told, ConnectSource $source, bool $isElsewhere): array
+    private function proposed(Proposal $proposal, ?Kind $kind, ?ConnectMapping $changed, ?int $sheet, ConnectSource $source, bool $isElsewhere): array
     {
         if ($kind === null) return ['proposal' => null];
 
-        $shape = $proposal->for($kind, $told['headings_at'], $told['sheet']);
+        $shape = $proposal->for($kind, $sheet);
         $body = $shape->body();
 
         if ($changed !== null && $isElsewhere) {
-            $its = Shape::of([...Shape::of($changed->body)->body(), 'days' => null, 'amounts' => null, 'zone' => null, 'headings_at' => $told['headings_at'], 'sheet' => $told['sheet'], ...($source->currency === null ? [] : ['currency' => null])]);
+            $its = Shape::of([...Shape::of($changed->body)->body(), 'days' => null, 'amounts' => null, 'zone' => null, 'sheet' => $sheet, ...($source->currency === null ? [] : ['currency' => null])]);
             [$days, $amounts] = [$proposal->possible($its, true), $proposal->possible($its, false)];
             $shape = $its;
             $body = [...$its->body(), 'days' => count($days) === 1 ? $days[0] : null, 'amounts' => count($amounts) === 1 ? $amounts[0] : null];

@@ -56,12 +56,13 @@ class EveryReasonIsSaidInArabicTest extends TestCase
         foreach ($problems as $code) self::assertTrue(Sentences::has('problems', $code) || Sentences::has('refused', $code), "لا جملةَ للرمز problems.{$code}");
 
         preg_match_all("/\\\$problems\\[\\] = '([a-z_]+)|return \\['([a-z_]+)'\\]|'([a-z_]+):' \\. /", (string) file_get_contents(app_path('Support/Connect/Files/Shapes/Shape.php')), $found);
-        $shape = array_values(array_unique(array_filter([...$found[1], ...$found[2], ...$found[3]])));
+        // وما يمنعه من الاستمارة نفسِها يُقال باسمه كاملاً: `shape.amount_told_twice`
+        $shape = array_values(array_unique(array_filter([...$found[1], ...$found[2], ...$found[3], ...self::toldBy(['ImportRefused'], 'shape\\.')])));
         self::assertSame([], array_diff($shape, array_keys(Sentences::group('shape'))));
         self::assertSame([], array_diff(array_keys(Sentences::group('shape')), $shape));
 
         // وما كُتب ولا يقوله شيءٌ يُحذف
-        $all = [...$refused, ...$problems, 'shape_without_a_name', 'no_permission_for_it', 'not_theirs_to_explain', 'source_unknown'];
+        $all = [...$refused, ...$problems, 'shape_without_a_name'];
         self::assertSame([], array_values(array_diff([...array_keys(Sentences::group('refused')), ...array_keys(Sentences::group('problems'))], $all)));
     }
 
@@ -92,15 +93,16 @@ class EveryReasonIsSaidInArabicTest extends TestCase
     }
 
     /**
-     * الكلماتُ المكتوبةُ بين قوسي نداءٍ أو إنشاء، في ملفّات هذا الجزء كلِّها.
+     * الكلماتُ المكتوبةُ بين قوسي نداءٍ أو إنشاء، في ملفّات هذا الجزء كلِّها وفي بابه.
      *
      * @param  list<string>  $calls
+     * @param  string  $before  نمطُ ما يسبق الرمزَ في كلمته، ولا يعود معه
      * @return list<string>
      */
-    private static function toldBy(array $calls): array
+    private static function toldBy(array $calls, string $before = ''): array
     {
         $codes = [];
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path('Support/Connect/Files'), RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+        foreach ([app_path('Http/Controllers/Web/ConnectFilesController.php'), ...new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path('Support/Connect/Files'), RecursiveDirectoryIterator::SKIP_DOTS))] as $file) {
             $tokens = array_values(array_filter(token_get_all((string) file_get_contents((string) $file)), static fn (mixed $one): bool => ! is_array($one) || ! in_array($one[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
             foreach ($tokens as $at => $token) {
                 if (! is_array($token) || $token[0] !== T_STRING || ! in_array($token[1], $calls, true) || ($tokens[$at + 1] ?? null) !== '(') continue;
@@ -111,7 +113,7 @@ class EveryReasonIsSaidInArabicTest extends TestCase
                     if ($depth === 0) break;
                     // `$one['why']` موضعٌ لا رمز
                     $code = is_array($tokens[$i]) && $tokens[$i][0] === T_CONSTANT_ENCAPSED_STRING && ($tokens[$i - 1] !== '[' || $tokens[$i + 1] !== ']') ? trim($tokens[$i][1], '\'"') : '';
-                    if (preg_match('/^[a-z][a-z_]+$/D', $code) === 1) $codes[] = $code;
+                    if (preg_match("/^{$before}([a-z][a-z_]+)$/D", $code, $said) === 1) $codes[] = $said[1];
                 }
             }
         }

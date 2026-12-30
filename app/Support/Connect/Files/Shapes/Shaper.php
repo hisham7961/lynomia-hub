@@ -254,7 +254,8 @@ final class Shaper
         }
 
         if (isset($dataset->fields['currency'])) {
-            $currency = $values['currency'] ?? ($beside === null || Amounts::isOpen($beside) ? null : $beside) ?? $this->shape->currency ?? $this->currency;
+            // جزءٌ لا يقول عملتَه عملتُه عملةُ ما هو منه، لا عملةُ المصدر
+            $currency = $values['currency'] ?? ($beside === null || Amounts::isOpen($beside) ? null : $beside) ?? ($before === '' ? null : $this->above) ?? $this->shape->currency ?? $this->currency;
             if ($currency !== null && $beside !== null && ! Amounts::goesWith($beside, $currency)) throw new Unreadable('two_currencies', $before . 'currency');
             if ($currency !== null) $values['currency'] = $currency;
             elseif ($dataset->fields['currency']->isRequired) throw new Unreadable('currency_unknown', $before . 'currency');

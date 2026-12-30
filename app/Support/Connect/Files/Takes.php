@@ -17,6 +17,7 @@ use App\Support\Fabric\Contracts\Taking;
 use App\Support\Fabric\Intake\Reads;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -62,12 +63,24 @@ final readonly class Takes
     /**
      * ما ينتظره الاستيراد، في هذا الوقت. ومن سأل ثانيةً لم يجد ما يفعله، وما لم يتمّ يبقى لمن يلي.
      *
-     * @param  bool  $isLast  لا وقتَ أطولَ من هذا: ما لم يُنظر فيه كلِّه فيه لا يُنظر فيه بعده
+     * @param  bool  $isLast  لا وقتَ أطولَ من هذا: ما لم يُنظر فيه كلِّه فيه لا يُنظر فيه بعده. وما أُعطي أقلَّ منه يعود دورُه
      */
     public function carryOn(int $import, float $seconds, bool $isLast = true): void
     {
         $its = $this->claimed($import);
         if ($its !== null) Ceiling::within($seconds, fn () => $this->carry($its, $isLast));
+    }
+
+    /**
+     * من ينتظر من يحمله الآن: أطولُهم انتظاراً. ومن تُرك ولم يتمّ يقف خلف من لم يُنظر فيه.
+     *
+     * @param  list<int>  $but  ما حُمل في هذا التشغيل
+     */
+    public function next(array $but = []): ?int
+    {
+        $id = ConnectImport::query()->whereIn('state', ConnectImport::AT_WORK)->where(self::isFree(...))->whereKeyNot($but)->orderBy('updated_at')->orderBy('id')->value('id');
+
+        return $id === null ? null : (int) $id;
     }
 
     /** @return list<string> لماذا لا يُسترجع ما جاء به استيراد: ما يقوم عليه @throws ImportRefused */
@@ -96,7 +109,7 @@ final readonly class Takes
             return;
         } catch (FileRefused $why) {
             // انتهى الوقتُ لا العمل: يمضي من حيث بلغ
-            if ($why->why === FileRefused::TOO_LONG && ! ($isLast && $import->state === ConnectImport::LOOKING)) $this->leave($import);
+            if ($why->why === FileRefused::TOO_LONG && ! ($isLast && $import->state === ConnectImport::LOOKING)) $this->leave($import, $isLast);
             else $this->brokeOff($import, $why->why, $why->place);
         } catch (ImportRefused $why) {
             $this->brokeOff($import, $why->problems[0]);
@@ -380,15 +393,22 @@ final readonly class Takes
     /** يأخذه واحدٌ وحدَه. ومن أخذه ولم يعد يأخذه غيرُه بعد حين */
     private function claimed(int $import): ?ConnectImport
     {
-        $isOurs = ConnectImport::query()->whereKey($import)->whereIn('state', ConnectImport::AT_WORK)->where(static fn ($free) => $free->whereNull('busy_until')->orWhere('busy_until', '<', now()))
+        $isOurs = ConnectImport::query()->whereKey($import)->whereIn('state', ConnectImport::AT_WORK)->where(self::isFree(...))
             ->update(['turn' => DB::raw('turn + 1'), 'tries' => DB::raw('tries + 1'), 'busy_until' => now()->addMinutes(self::MINUTES_HELD)]);
 
         return $isOurs === 1 ? ConnectImport::whereIn('state', ConnectImport::AT_WORK)->with(['source', 'mapping'])->find($import) : null;
     }
 
-    private function leave(ConnectImport $import): void
+    /** @param  Builder<ConnectImport>  $its */
+    private static function isFree(Builder $its): void
     {
-        ConnectImport::query()->whereKey($import->id)->where('turn', $import->turn)->update(['busy_until' => null]);
+        $its->whereNull('busy_until')->orWhere('busy_until', '<', now());
+    }
+
+    /** يُترك لمن يلي. ومن لم يُعطَ وقتَه كلَّه لا يُعدّ عليه أنه لم يتقدّم */
+    private function leave(ConnectImport $import, bool $hadItsTime): void
+    {
+        ConnectImport::query()->whereKey($import->id)->where('turn', $import->turn)->update(['busy_until' => null, ...($hadItsTime ? [] : ['tries' => DB::raw('case when tries > 0 then tries - 1 else 0 end')])]);
     }
 
     private function reached(ConnectImport $import, string $mark, int $at): void

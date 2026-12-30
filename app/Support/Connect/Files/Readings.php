@@ -21,7 +21,10 @@ final readonly class Readings
 {
     public function __construct(private Persons $persons, private Stands $stands) {}
 
-    public function of(ConnectImport $import, ConnectSource $source, string $path, ?Shape $shape): Reading
+    /**
+     * @param  ?array{headings_at: ?int, sheet: ?int}  $at  أين يقف الجدول. وحيث لا يُقال فحيث وُجد حين نُظر في الملفّ
+     */
+    public function of(ConnectImport $import, ConnectSource $source, string $path, ?Shape $shape, ?array $at = null): Reading
     {
         $company = (string) $source->company_id;
         $zone = $source->zone ?: 'UTC';
@@ -40,7 +43,7 @@ final readonly class Readings
         $cells = new Cells($shape->days, $shape->amounts, $shape->zone ?? $zone, $person);
         $madeAt = $this->madeAt($import, $zone, $shape);
 
-        return Reading::ofTable(new Numbered($source, $this->stands), static fn (): iterable => Format::reader($import->format, ['headings_at' => $shape->headingsAt, 'sheet' => $shape->sheet])->rows($path),
+        return Reading::ofTable(new Numbered($source, $this->stands), static fn (): iterable => Format::reader($import->format, $at ?? $import->found)->rows($path),
             static fn (): Shaper => new Shaper($shape, $cells, $given, $source->currency, $madeAt));
     }
 

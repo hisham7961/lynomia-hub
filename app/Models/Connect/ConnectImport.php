@@ -57,6 +57,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?\Illuminate\Support\Carbon $undone_at
  * @property ?string $undone_because
  * @property ?string $undone_from
+ * @property ?\Illuminate\Support\Carbon $created_at
  * @property-read ?ConnectSource $source
  * @property-read ?ConnectMapping $mapping
  * @property-read ?User $broughtBy
