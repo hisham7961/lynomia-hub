@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Carrier;
+use App\Models\PhoneNumber;
+use App\Models\VaultSecret;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * **أفي محادثاتِ «اسأل Hub» المحفوظةِ سرٌّ ما زال صالحاً؟** (أثرُ D-01 قبل إصلاحِه) — يشغّله المالك.
+ *
+ * يقرأ ولا يكتب، ويطبع **أعداداً ومعرّفاتِ أدوارٍ لا غير**: لا قيمةَ ولا اسمَ سجلٍّ ولا نصَّ سؤال.
+ * والقيمُ القصيرة (رمزُ شريحةٍ من أربعِ خانات) تُعدّ وحدَها: مطابقتُها احتمالٌ لا يقين.
+ */
+class HubAskSecretExposure extends Command
+{
+    protected $signature = 'hub:ask-secret-exposure';
+    protected $description = 'يعدّ أدوارَ «اسأل Hub» المحفوظةَ التي فيها قيمةٌ سرّيّةٌ حاليّةٌ من الخزنة أو الهواتف أو المزوّدين — أعدادٌ ومعرّفاتٌ فقط، بلا كتابة';
+
+    /** دونها مطابقةٌ محتملة، ودون الثانية لا تُفحص أصلاً */
+    private const CERTAIN = 8;
+
+    private const SHORTEST = 4;
+
+    /** سطرٌ من سرٍّ متعدّدِ الأسطر (مفتاحٌ خاصّ) يكفي وحدَه من هذا الطول */
+    private const LINE = 24;
+
+    /** @var array<string, class-string> */
+    private const MODELS = ['الخزنة' => VaultSecret::class, 'الهواتف' => PhoneNumber::class, 'المزوّدون' => Carrier::class];
+
+    public function handle(): int
+    {
+        if (! Schema::hasTable('ask_turns')) {
+            $this->info('لا محادثاتٍ محفوظةً في هذه النسخة.');
+
+            return self::SUCCESS;
+        }
+
+        $needles = ['certain' => [], 'possible' => []];
+        foreach (self::MODELS as $label => $class) {
+            [$n, $unread, $short] = $this->collect($class, $needles);
+            $this->line("{$label}: {$n} قيمةً تُقرأ الآن" . ($unread ? "، {$unread} لا تُفكّ" : '') . ($short ? "، {$short} أقصرُ من أن تُفحص" : ''));
+        }
+
+        $hits = ['certain' => [], 'possible' => []];
+        $turns = $broken = 0;
+        DB::table('ask_turns')->select(['id', 'question', 'answer'])->chunkById(200, function ($rows) use ($needles, &$hits, &$turns, &$broken) {
+            foreach ($rows as $row) {
+                $turns++;
+                $text = '';
+                foreach ([$row->question, $row->answer] as $cipher) {
+                    if ($cipher === null) continue;
+                    try {
+                        $text .= "\n" . Crypt::decryptString($cipher);
+                    } catch (\Throwable) {
+                        $broken++;
+                    }
+                }
+                foreach (['certain', 'possible'] as $kind) {
+                    if (! self::holds($text, $needles[$kind], $kind === 'possible')) continue;
+                    $hits[$kind][] = (string) $row->id;
+                    break;
+                }
+            }
+        });
+
+        $this->line("أدوارٌ فُحصت: {$turns}" . ($broken ? "، ونصوصٌ لا تُفكّ: {$broken}" : ''));
+        foreach (['certain' => 'فيها قيمةٌ سرّيّةٌ حاليّة', 'possible' => 'فيها ما يساوي قيمةً قصيرة (احتمال)'] as $kind => $says) {
+            $this->line('أدوارٌ ' . $says . ': ' . count($hits[$kind]));
+            if ($hits[$kind] !== []) $this->line('  المعرّفات: ' . implode(' ', $hits[$kind]));
+        }
+        if ($hits['certain'] !== []) $this->warn('بدّل هذه الأسرارَ أوّلاً، ثمّ امحُ محادثاتِها — والمحوُ وحدَه لا يكفي.');
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  class-string  $class
+     * @param  array{certain: array<string, true>, possible: array<string, true>}  $needles
+     * @return array{0:int, 1:int, 2:int} مقروءةٌ · لا تُفكّ · أقصرُ من أن تُفحص
+     */
+    private function collect(string $class, array &$needles): array
+    {
+        [$n, $unread, $short] = [0, 0, 0];
+        $table = (new $class())->getTable();
+        $columns = array_values(array_filter($class::AUDIT_SECRET, fn (string $c) => Schema::hasColumn($table, $c)));
+        if ($columns === []) return [0, 0, 0];
+
+        // المحذوفُ ناعماً داخلٌ: سرُّه قد يبقى صالحاً عند صاحبِه
+        DB::table($table)->select(['id', ...$columns])->chunkById(200, function ($rows) use ($columns, &$needles, &$n, &$unread, &$short) {
+            foreach ($rows as $row) foreach ($columns as $c) {
+                $raw = (string) ($row->{$c} ?? '');
+                if ($raw === '') continue;
+                try {
+                    $value = Crypt::decryptString($raw);
+                } catch (\Throwable) {
+                    // قديمٌ كُتب بلا تشفير يُقرأ كما هو، وحمولةٌ مشفّرةٌ بمفتاحٍ آخر لا تُقرأ
+                    if (str_starts_with($raw, 'eyJpdiI')) {
+                        $unread++;
+                        continue;
+                    }
+                    $value = $raw;
+                }
+                $value = self::latin(trim($value));
+                if (mb_strlen($value) < self::SHORTEST) {
+                    $short++;
+                    continue;
+                }
+                $n++;
+                $needles[mb_strlen($value) >= self::CERTAIN ? 'certain' : 'possible'][$value] = true;
+                foreach (preg_split('/\R/u', $value) ?: [] as $line) {
+                    $line = trim($line);
+                    if ($line !== $value && mb_strlen($line) >= self::LINE && ! str_starts_with($line, '-----')) $needles['certain'][$line] = true;
+                }
+            }
+        });
+
+        return [$n, $unread, $short];
+    }
+
+    /** @param array<string, true> $needles */
+    private static function holds(string $text, array $needles, bool $whole): bool
+    {
+        $text = self::latin($text);
+        foreach (array_keys($needles) as $needle) {
+            $needle = (string) $needle;
+            if ($whole ? preg_match('/(?<![\p{L}\p{N}])' . preg_quote($needle, '/') . '(?![\p{L}\p{N}])/u', $text) === 1 : str_contains($text, $needle)) return true;
+        }
+
+        return false;
+    }
+
+    private static function latin(string $s): string
+    {
+        return strtr($s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
+    }
+}
