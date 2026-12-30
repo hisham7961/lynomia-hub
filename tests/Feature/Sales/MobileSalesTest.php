@@ -91,8 +91,8 @@ class MobileSalesTest extends TestCase
         $url = self::B . '?company=' . $this->co->id . '&by=customer';
         $blind = $this->as($this->reader([$this->co->id]))->getJson($url)->assertOk();
         $blind->assertJsonPath('data.filters.by', 'product');
-        $this->assertStringNotContainsString('customer"', json_encode($blind->json('data.options')));
-        $this->assertStringNotContainsString('الواحة', $blind->getContent());
+        $this->assertStringNotContainsString('customer"', json_encode($blind->json('data.dimensions')));
+        $this->assertStringNotContainsString('الواحة', self::text($blind));
         $this->as($this->reader([$this->co->id], ['fin' => ['v' => 1], 'clients' => ['v' => 1]]))->getJson($url)->assertOk()
             ->assertJsonPath('data.filters.by', 'customer')->assertJsonPath('data.answer.groups.0.label', 'صيدليةُ الواحة');
     }
@@ -126,5 +126,11 @@ class MobileSalesTest extends TestCase
         $h->getJson(self::B . '?company=' . $this->co->id)->assertOk()->assertJsonPath('data.followup.can_decide', false);
         $h->postJson(self::B . '/followup', $this->body())->assertForbidden();
         $this->assertSame(0, Task::count());
+    }
+
+    /** الجوابُ بحروفه: الجسمُ الخامُ يهرّب العربيةَ (`\u0635`) فلا يُبحث فيه عن اسم */
+    private static function text(\Illuminate\Testing\TestResponse $r): string
+    {
+        return (string) json_encode($r->json(), JSON_UNESCAPED_UNICODE);
     }
 }

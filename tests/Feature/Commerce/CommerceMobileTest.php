@@ -95,7 +95,7 @@ class CommerceMobileTest extends TestCase
         $h->getJson(self::B . 'stock')->assertForbidden();
         $h->getJson(self::B . 'overview')->assertOk()->assertJsonPath('data.access.stock', false)->assertJsonPath('data.access.customers', true);
         $blind = $h->getJson(self::B . 'customers')->assertOk()->assertJsonPath('data.names_visible', false)->assertJsonPath('data.lapsed.rows', []);
-        $this->assertStringNotContainsString('الواحة', $blind->getContent());
+        $this->assertStringNotContainsString('الواحة', self::text($blind));
         $h->getJson(self::B . 'customers/list?list=lapsed')->assertNotFound();
         $h->postJson(self::B . 'customers/followup', ['company' => $this->co->id])->assertForbidden();
 
@@ -109,9 +109,9 @@ class CommerceMobileTest extends TestCase
         $u = $this->reader([$this->co->id], self::ALL);
         (new CustomerWatch())->check($this->co->id);
         $h = $this->as($u);
-        $this->assertStringContainsString('الواحة', $h->getJson('/api/mobile/v1/notifications')->assertOk()->getContent());
+        $this->assertStringContainsString('الواحة', self::text($h->getJson('/api/mobile/v1/notifications')->assertOk()));
         $u->role->forceFill(['matrix' => ['clients' => ['v' => 0]] + $u->role->matrix])->save();
-        $this->assertStringNotContainsString('الواحة', $h->getJson('/api/mobile/v1/notifications')->assertOk()->getContent());
+        $this->assertStringNotContainsString('الواحة', self::text($h->getJson('/api/mobile/v1/notifications')->assertOk()));
     }
 
     public function test_موافقةٌ_مسبقةٌ_على_المهامّ_لا_تُتجاوز(): void
@@ -123,5 +123,11 @@ class CommerceMobileTest extends TestCase
         $h->getJson(self::B . 'stock')->assertOk()->assertJsonPath('data.followup.can_decide', false);
         $h->postJson(self::B . 'stock/followup', ['company' => $this->co->id])->assertForbidden();
         $this->assertSame(0, Task::count());
+    }
+
+    /** الجوابُ بحروفه: الجسمُ الخامُ يهرّب العربيةَ (`\u0635`) فلا يُبحث فيه عن اسم */
+    private static function text(\Illuminate\Testing\TestResponse $r): string
+    {
+        return (string) json_encode($r->json(), JSON_UNESCAPED_UNICODE);
     }
 }
