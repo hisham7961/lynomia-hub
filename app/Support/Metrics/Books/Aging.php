@@ -129,18 +129,27 @@ final class Aging
         })->all(), $total, $page, $per);
     }
 
-    /** سطورُ الذمم المفتوحةُ في نهاية اليوم: r(line, partner, entry, due, amount, rest) */
     private static function query(Books $b, OdooCompany $s, string $side, string $day): Builder
+    {
+        return self::open($s, $b->ledger->idsOf($s, [self::SIDES[$side]]), $day, $side === 'receivable');
+    }
+
+    /**
+     * السطورُ المفتوحةُ في هذه الحسابات نهايةَ اليوم: r(line, account, partner, entry, due, amount, rest).
+     *
+     * @param  list<int>  $accounts
+     * @param  bool  $debitUp  المدينُ موجب
+     */
+    public static function open(OdooCompany $s, array $accounts, string $day, bool $debitUp = true): Builder
     {
         $after = Ledger::after($day);
         $matched = fn (string $end) => DB::table('odoo_reconciles')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereNull('removed_at')->where('day', '<', $after)
-            ->whereNotNull($end)->groupBy($end)->selectRaw("{$end} as line, sum(" . Ledger::exactly('amount') . ') as amount');
-        $sign = $side === 'receivable' ? ['-', '+'] : ['+', '-'];
-        $rest = Ledger::exactly(self::signed($side)) . " {$sign[0]} coalesce(d.amount, 0) {$sign[1]} coalesce(c.amount, 0)";
-        $lines = Ledger::posted($s)->whereIn('l.account_odoo_id', $b->ledger->idsOf($s, [self::SIDES[$side]]))->where('l.entry_day', '<', $after)
+            ->groupBy($end)->selectRaw("{$end} as line, sum(" . Ledger::exactly('amount') . ') as amount');
+        [$amount, $d, $c] = $debitUp ? ['l.debit - l.credit', '-', '+'] : ['l.credit - l.debit', '+', '-'];
+        $lines = Ledger::posted($s)->whereIn('l.account_odoo_id', $accounts)->where('l.entry_day', '<', $after)
             ->leftJoinSub($matched('debit_line_odoo_id'), 'd', 'd.line', '=', 'l.odoo_id')->leftJoinSub($matched('credit_line_odoo_id'), 'c', 'c.line', '=', 'l.odoo_id')
-            ->selectRaw('l.odoo_id as line, l.partner_odoo_id as partner, l.entry_day as entry, coalesce(l.due_day, l.entry_day) as due, '
-                . Ledger::exactly(self::signed($side)) . " as amount, {$rest} as rest");
+            ->selectRaw('l.odoo_id as line, l.account_odoo_id as account, l.partner_odoo_id as partner, l.entry_day as entry, coalesce(l.due_day, l.entry_day) as due, '
+                . Ledger::exactly($amount) . ' as amount, ' . Ledger::exactly($amount) . " {$d} coalesce(d.amount, 0) {$c} coalesce(c.amount, 0) as rest");
 
         return DB::query()->fromSub($lines, 'r')->where('r.rest', '<>', 0);
     }
@@ -208,6 +217,14 @@ final class Aging
         }
 
         return $out;
+    }
+
+    /** اسمُ طرفٍ من مفتاحه في `parties`، ولمن يرى الأسماءَ وحدَه */
+    public static function partnerName(Books $b, string $key): string
+    {
+        [$source, $id] = explode(':', $key, 2) + [1 => '0'];
+
+        return self::partners($b, [[$source, (int) $id]])[$key] ?? ((int) $id === 0 ? 'بلا طرف' : "طرفٌ غيرُ مستورد ({$id})");
     }
 
     private static function date(mixed $v): ?string

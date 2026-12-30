@@ -4,6 +4,7 @@ namespace App\Support\Ops;
 
 use App\Models\HubNotification;
 use App\Models\User;
+use App\Support\Insights\Books\BooksWatch;
 use App\Support\Insights\Sales\SalesWatch;
 use App\Support\Platform\Api;
 use App\Support\Platform\RecordCompany;
@@ -143,6 +144,10 @@ final class AlertFindings
         $sales = MirrorScope::hubCompanies($user);
         $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SalesWatch::DOMAIN)->orWhereNotNull('rule_id')->orWhereIn('company_id', $sales));
 
+        // والدفاترُ مثلُها، بمن يقرأ الدفاتر
+        $books = MirrorScope::areaCompanies('books', $user);
+        $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', BooksWatch::DOMAIN)->orWhereNotNull('rule_id')->orWhereIn('company_id', $books));
+
         if (($cos = hub_company_ids($user)) !== null) {
             $q->where(fn ($w) => $w->whereIn('company_id', $cos)->orWhere(fn ($n) => $n->whereNull('company_id')
                 ->where(fn ($r) => $r->whereNotNull('rule_id')->orWhereNotNull('record_id'))));
@@ -213,6 +218,7 @@ final class AlertFindings
         if ($row['module'] !== null && (! hub_mod($row['module']) || ! hub_can($u, $row['module'], 'v'))) return false;
         if (self::hidden($u, $row['module'], (string) $row['shown_fields'])) return false;
         if ($row['domain'] === SalesWatch::DOMAIN && MirrorScope::denied($u) !== null) return false;
+        if ($row['domain'] === BooksWatch::DOMAIN && MirrorScope::deniedArea('books', $u) !== null) return false;
         $cos = hub_company_ids($u);
         if ($cos !== null && $row['company_id'] !== null && ! in_array($row['company_id'], $cos, true)) return false;
         if ($cos !== null && $row['company_id'] === null && $row['record_id'] === null) return false;

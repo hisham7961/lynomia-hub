@@ -51,7 +51,7 @@ class CompanyBooksController extends Controller
         $by = $party !== null || $bucket !== null || ! $p['books']->names || SalesScreen::word($r->query(), 'by') === 'documents' ? 'documents' : 'parties';
         $page = max(1, min(1_000_000, $r->integer('page', 1)));
         $rows = $by === 'parties' ? Aging::parties($p['books'], $side, $day, $page) : Aging::documents($p['books'], $side, $day, $party, $bucket, $page);
-        $name = $party === null ? null : (Aging::partners($p['books'], [explode(':', $party, 2)])[$party] ?? 'بلا طرف');
+        $name = $party === null ? null : (Aging::partnerName($p['books'], $party));
 
         return view('companybooks.aging', $p + ['side' => $side, 'day' => $day, 'by' => $by, 'party' => $party, 'partyName' => $name, 'bucket' => $bucket, 's' => Aging::summary($p['books'], $side, $day),
             'rows' => $this->paged($rows, $r), 'export' => BooksExport::allowed()]);
@@ -127,7 +127,7 @@ class CompanyBooksController extends Controller
         return $p;
     }
 
-    /** @template T of LengthAwarePaginator|null @param T $rows @return T */
+    /** @param LengthAwarePaginator<int, array<string, mixed>>|null $rows @return LengthAwarePaginator<int, array<string, mixed>>|null */
     private function paged(?LengthAwarePaginator $rows, Request $r): ?LengthAwarePaginator
     {
         return $rows?->withPath($r->url())->appends($r->except('page'));
