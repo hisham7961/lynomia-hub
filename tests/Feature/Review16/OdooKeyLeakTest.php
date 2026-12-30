@@ -47,7 +47,7 @@ class OdooKeyLeakTest extends TestCase
         return ['JSON-RPC' => [null], 'JSON-2' => [Odoo::JSON2]];
     }
 
-    /** `$` في النمط يقبل سطراً جديداً في الآخر (`hub:set` أو ملفُّ إعدادات): يُقال «خطأٌ داخليّ» بدل السبب، والمفتاحُ في نصّ الاستثناء. و`error_events` يطمسه (`Bearer`) */
+    /** `$` في النمط يقبل سطراً جديداً في الآخر (بابُه `hub:set` وحدَه، فالشاشاتُ تقصّ الفراغ): يُقال «خطأٌ داخليّ» بدل السبب، والمفتاحُ في نصّ الاستثناء. و`error_events` يطمسه (`Bearer`) */
     public function test_مفتاحٌ_آخرُه_سطرٌ_جديد_يصل_رسالةَ_الخطأ_كاملاً(): void
     {
         $c = $this->odooHost('a.example.com');
