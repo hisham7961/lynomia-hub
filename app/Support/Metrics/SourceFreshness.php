@@ -6,7 +6,7 @@ use App\Models\Mirror\OdooCompany;
 use Illuminate\Support\Collection;
 
 /**
- * حداثةُ المصدر كما يعرّفها العقد. الربطُ في `AppServiceProvider`، ويُبدَّل بـ`Sources\MirrorFreshness` عند الجمع.
+ * حداثةُ المصدر كما يعرّفها العقد. الربطُ في `AppServiceProvider` إلى `MirrorSourceFreshness`.
  * المؤشّراتُ تقرأ التواريخَ لا `state`، فلا تتوقّف على مفرداته.
  */
 interface SourceFreshness

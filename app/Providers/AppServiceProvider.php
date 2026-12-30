@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // حداثةُ مرآة المصادر للمؤشّرات — تُبدَّل ببابِ فريق المصادر حين يُجمع
-        $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\CursorFreshness::class);
+        $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\MirrorSourceFreshness::class);
     }
 
     public function boot(): void
