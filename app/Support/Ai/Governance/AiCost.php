@@ -104,6 +104,27 @@ final class AiCost
     }
 
     /**
+     * **المجهولُ يُسوّى بتقديرِه موسوماً `estimated`** — لا بصفرٍ يُبطل السقفَ في صمت.
+     * وبلا تقديرٍ (نموذجٌ بلا سعر) يبقى مجهولاً معدوداً: لا رقمَ يُخترع.
+     */
+    public static function orEstimate(array $settled, ?int $estimateMicro): array
+    {
+        return ($settled['micro'] ?? null) !== null || $estimateMicro === null ? $settled
+            : ['micro' => max(0, $estimateMicro), 'source' => self::ESTIMATED] + $settled;
+    }
+
+    /**
+     * **أرُدَّ الطلبُ قبل أن يراه نموذج؟** — رفضُ اعتمادٍ أو رصيدٍ أو حدُّ معدّلٍ أو شكلٌ مردود.
+     * لا كلفةَ توليدٍ فيه، فلا يُقيَّد تقديرُه. وحجبُ المحتوى و5xx والمهلةُ ليست منه: قد عُولج فيها المدخل.
+     */
+    public static function turnedAway(?int $status, ?string $failure = null): bool
+    {
+        if ($failure === \App\Support\Ai\Ask\AskFailures::CONTENT_FILTERED) return false;
+
+        return in_array($status, [400, 401, 402, 403, 404, 405, 413, 422, 429], true);
+    }
+
+    /**
      * **تقديرٌ قبل النداء** — لِما يُحجَز به. و`null` تعني «لا يُقدَّر».
      *
      * ويُعاد استعمالُ `AiRouting::estimateHop` نفسِها لا نسخةٍ منها: تقديرانِ

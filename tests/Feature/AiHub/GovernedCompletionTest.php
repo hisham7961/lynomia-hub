@@ -139,12 +139,37 @@ class GovernedCompletionTest extends TestCase
     }
 
     /**
-     * **لا بابَ آخر إلى البوّابة.** نداءُ `AiChat::complete` خارج `GovernedCompletion`
-     * ميزةٌ تتجاوز السياسةَ والميزانيّةَ والسجلّ — فتُسقط الحزمة.
+     * **لا بابَ آخر إلى البوّابة** — في كلِّ ملفٍّ تحت `app/`، بأيِّ صيغةِ نداء.
+     *
+     * النداءُ المدفوعُ بابُه `GovernedCompletion` وحدَه، والمسارُ المدفوعُ (`/v1/chat` وأخواتُه و
+     * `/health/test_connection`) لا يُكتب إلّا في طبقتَي النقل المُسمّاتين أدناه. وفحصُ الاعتمادِ
+     * ونداءُ الفاحصِ المباشرُ كانا خارجَ الحارسِ القديم لأنّه يبحث عن `AiChat::complete` وحدَها.
      */
     public function test_لا_نداءَ_للبوّابةِ_إلّا_عبر_النداءِ_المحكوم(): void
     {
-        $offenders = [];
+        // القائمةُ الصريحةُ: ملفّان لا ثالثَ لهما
+        $transports = ['app/Support/Ai/Gateway/AiChat.php', 'app/Support/Ai/Gateway/LiteLlmAdmin.php'];
+        $door = 'app/Support/Ai/GovernedCompletion.php';
+
+        $callers = $paths = [];
+        foreach ($this->appSources() as $file => $code) {
+            if (! in_array($file, $transports, true)
+                && preg_match('/\b(AiChat\s*::\s*(complete|embed)\b|LiteLlmAdmin\s*::\s*testConnection\b)/', $code)) $callers[] = $file;
+            // نداءٌ بصيغةِ المصفوفة: [AiChat::class, 'complete'] أو اسمُ الصنفِ نصّاً
+            if (preg_match('/(AiChat|LiteLlmAdmin)(::class)?[\'"]?\s*,\s*[\'"](complete|embed|testConnection)[\'"]/', $code)) $callers[] = $file;
+            if (preg_match('#(?<!mobile)(?<!api)/v1/(chat|completions|embeddings|audio|images|responses|messages|rerank)\b|/health/test_connection|AiChat\s*::\s*(EMBED_)?PATH#', $code)) $paths[] = $file;
+        }
+
+        $this->assertSame([$door], array_values(array_unique($callers)),
+            'نداءٌ للبوّابةِ يتجاوز الحوكمة: ' . implode(' · ', $callers));
+        sort($paths);
+        $this->assertSame($transports, $paths, 'مسارٌ مدفوعٌ مكتوبٌ خارجَ طبقتَي النقل: ' . implode(' · ', $paths));
+    }
+
+    /** @return array<string,string> المسار → الشيفرةُ بلا تعليقات */
+    private function appSources(): array
+    {
+        $out = [];
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
         foreach ($it as $f) {
             if ($f->getExtension() !== 'php') continue;
@@ -152,12 +177,10 @@ class GovernedCompletionTest extends TestCase
             foreach (\PhpToken::tokenize((string) file_get_contents($f->getPathname())) as $t) {
                 if (! in_array($t->id, [T_COMMENT, T_DOC_COMMENT], true)) $code .= $t->text;
             }
-            if (preg_match('/AiChat\s*::\s*complete\s*\(/', $code)) {
-                $offenders[] = str_replace(base_path() . '/', '', $f->getPathname());
-            }
+            $out[str_replace(base_path() . '/', '', $f->getPathname())] = $code;
         }
+        ksort($out);
 
-        $this->assertSame(['app/Support/Ai/GovernedCompletion.php'], $offenders,
-            'نداءٌ للبوّابةِ يتجاوز الحوكمة: ' . implode(' · ', $offenders));
+        return $out;
     }
 }

@@ -7,6 +7,8 @@ use App\Models\AiProfile;
 use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Gateway\AiChat;
+use App\Support\Ai\Gateway\AiGateway;
+use App\Support\Ai\Gateway\LiteLlmAdmin;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
@@ -14,7 +16,7 @@ use App\Support\Ai\Routing\AiRouteRun;
 use App\Support\Ai\Routing\AiRouting;
 
 /**
- * **النداءُ المحكومُ الواحد — البابُ الوحيدُ إلى `AiChat::complete`.**
+ * **النداءُ المحكومُ الواحد — البابُ الوحيدُ إلى كلِّ نداءٍ مدفوع** (`AiChat` وفحصُ الاعتماد).
  * (`docs/ai-hub/46-ai-roadmap.md` §٢ — الخطوةُ صفر)
  *
  * كانت حلقةُ «اقبل ← نادِ ← سوِّ ← قرِّر» محبوسةً داخل مولِّدِ «اسأل Hub»، فكلُّ
@@ -81,6 +83,67 @@ final class GovernedCompletion
         $gov['tools']  = (bool) $verdict['tools'];
 
         return ['ok' => true, 'code' => null, 'gov' => $gov];
+    }
+
+    /**
+     * **توليدُ فحصٍ واحدٌ على نموذجٍ بعينِه** (المستويان D وE) — بلا سلسلةٍ ولا احتياط، وبالبابِ نفسِه:
+     * مفتاحُ الإيقاف، فالسياسة، فالحجز، فصفُّ الدفتر، فالتسوية. والتفعيلُ وحدَه لا يُشترَط:
+     * وظيفةُ الفاحصِ تجربةُ ما لم يُفعَّل بعد.
+     *
+     * @param  \Closure(array): ?string  $judge  يقرأ متنَ الردّ ويعيد رمزَ الإخفاق، أو null لدليلٍ قائم
+     * @return array{blocked: ?string, res: ?array}
+     */
+    public static function probe(AiModel $model, array $body, int $maxOutput, \Closure $judge): array
+    {
+        $inTok = (int) ceil(mb_strlen(json_encode($body, JSON_UNESCAPED_UNICODE) ?: '') / AskContext::CHARS_PER_TOKEN);
+        $admit = self::admitProbe($model, $inTok, $maxOutput);
+        if (! $admit['ok']) return ['blocked' => (string) $admit['why'], 'res' => null];
+
+        $res   = AiChat::complete(['model' => (string) $model->litellm_model_name] + $body, $maxOutput);
+        $price = (array) ($model->pricing ?? []);
+        if (! $res['sent']) {
+            AiGovernance::abandon($admit['event'], $admit['holds'], (string) $res['failure']);
+        } elseif ($res['ok'] && ($bad = $judge((array) $res['data'])) === null) {
+            AiGovernance::settleOk($admit['event'], $admit['holds'], (array) $res['usage'], $price, (int) $res['ms'], $res['status']);
+        } else {
+            // الكلفةُ تُلتزَم مهما كان الحكم: النداءُ وقع وأُنفق
+            AiGovernance::settleFailed($admit['event'], $admit['holds'], $res['ok'] ? $bad : (string) $res['failure'],
+                $res['cause'], $res['status'], (int) $res['ms'], (array) $res['usage'], $price);
+        }
+
+        return ['blocked' => null, 'res' => $res];
+    }
+
+    /**
+     * **فحصُ اعتمادٍ مدفوع** (المستوى B) — البوّابةُ تُنفّذه توليداً صغيراً ولا تُبلِّغ كلفتَه،
+     * فيُسوّى بتقديرِه. ووضعٌ لا يُقاس بالرموز (صورةٌ أو صوت) كلفتُه مجهولةٌ فلا يمرّ تحت سقفِ مالٍ مفروض.
+     *
+     * @return array{blocked: ?string, res: ?array}
+     */
+    public static function testCredential(AiModel $model, array $params, string $mode): array
+    {
+        $admit = self::admitProbe($model, 20, match ($mode) { 'embedding' => 1, default => 16 },
+            in_array($mode, ['chat', 'completion', 'embedding'], true));
+        if (! $admit['ok']) return ['blocked' => (string) $admit['why'], 'res' => null];
+
+        $t0  = microtime(true);
+        $res = LiteLlmAdmin::testConnection($params, $mode, true);
+        $ms  = (int) round((microtime(true) - $t0) * 1000);
+
+        if ($res['ok']) AiGovernance::settleOk($admit['event'], $admit['holds'], [], [], $ms, $res['code']);
+        else AiGovernance::settleFailed($admit['event'], $admit['holds'], AskFailures::PROVIDER_FAILURE, null, $res['code'], $ms);
+
+        return ['blocked' => null, 'res' => $res];
+    }
+
+    private static function admitProbe(AiModel $model, int $inTok, int $outTok, bool $priced = true): array
+    {
+        if (! AiGateway::enabled()) return ['ok' => false, 'why' => AiGateway::whyNotReady()];
+
+        $gov = ['hub_allowed' => true] + AiGovernance::context(auth()->user(), 'probe', 'probe');
+
+        return AiGovernance::admit($gov, $model, $priced ? AiCost::estimate((array) ($model->pricing ?? []), $inTok, $outTok) : null,
+            $inTok + $outTok, [], false);
     }
 
     /**

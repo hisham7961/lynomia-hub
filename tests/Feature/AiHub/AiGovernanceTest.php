@@ -308,7 +308,7 @@ class AiGovernanceTest extends TestCase
         $this->assertSame(1, $s['requests']);
         $this->assertSame(1, $s['unknown_cost_events'],
             '**المجهولُ يُعَدّ ولا يُطوى في الصفر**');
-        $this->assertSame(0, $s['spent_micro']);
+        $this->assertSame([400_000, 0], [$s['spent_micro'], $s['reserved_micro']], 'ويُنزَل تقديرُه لا الصفر');
     }
 
     public function test_تجاوزُ_سقفِ_المالِ_يُرَدّ_بتصنيفِ_ميزانيّة(): void

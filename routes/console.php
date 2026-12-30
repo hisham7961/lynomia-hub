@@ -74,6 +74,9 @@ Schedule::command('hub:audit-verify')->weeklyOn(0, '04:30')->withoutOverlapping(
 | مفتاحُ نبضتها 'ops' وقائمةُ اشتقاق hub_schedule_failed (طور ١، لا تُحرَّر هنا)
 | لا تعرفه — فتُكتب نتيجةُ الفشل تحت المفتاح الصحيح صراحةً كي يراها نموذجُ الصحّة.
 */
+// حجوزاتُ ميزانيّةِ الذكاء التي مات مسارُها: يُفرَج عنها بعد مهلتها بدقائق لا عند فجر الغد
+Schedule::command('hub:ai-holds')->everyFiveMinutes()->withoutOverlapping(20)
+    ->onFailure(fn () => hub_schedule_failed('hub:ai-holds', 'QUEUE', 'ERROR'));
 Schedule::command('hub:ops-snapshot')->everyFiveMinutes()->withoutOverlapping(20)
     ->onFailure(function () {
         hub_schedule_failed('hub:ops-snapshot', 'QUEUE', 'ERROR');

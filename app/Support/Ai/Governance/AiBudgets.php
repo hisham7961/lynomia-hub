@@ -177,6 +177,11 @@ final class AiBudgets
 
             [$won, $blocked] = self::tryReserve($b, $row, $micro, $estTokens);
 
+            // حجزٌ مات مسارُه لا يمنع طلباً حيّاً: يُفرَج عنه الآن ويُعاد الحكمُ مرّةً واحدة
+            if (! $won && AiLedger::expireStale() > 0) {
+                [$won, $blocked] = self::tryReserve($b, $row, $micro, $estTokens);
+            }
+
             if (! $won) {
                 self::releaseAll($holds);
 
@@ -199,25 +204,31 @@ final class AiBudgets
      * وقعت، وحصّةٌ تتجاهل المحاولاتِ الفاشلةَ تُشجّع على إغراقِ المزوّدِ بطلباتٍ
      * ساقطةٍ بلا حساب.
      *
+     * **و`null` لا تُنزل صفراً:** يُنفَق ما حُجز (التقدير) ويُعَدّ الحدثُ «بلا كلفةٍ مُقاسة».
+     *
      * @param  list<array{budget_id:string, period_key:string, micro:int}>  $holds
+     * @param  bool  $measured  أكلفةٌ أبلغتها البوّابةُ أو حُسبت من رموزٍ حقيقيّة؟
+     * @param  bool  $held      أما زال الحجزُ قائماً؟ `false` = أُفرج عنه لتأخّرِ الردّ، فيُعاد عدُّ طلبِه ولا يُخصم حجز
      */
-    public static function commit(array $holds, ?int $actualMicro, int $tokens = 0): void
+    public static function commit(array $holds, ?int $actualMicro, int $tokens = 0,
+                                  bool $measured = true, bool $held = true): void
     {
-        $unknown = $actualMicro === null ? 1 : 0;
-        $spent   = max(0, (int) ($actualMicro ?? 0));
+        $unknown = $actualMicro === null || ! $measured ? 1 : 0;
 
         foreach ($holds as $h) {
-            $micro = max(0, (int) ($h['micro'] ?? 0));
+            $spent = max(0, (int) ($actualMicro ?? $h['micro'] ?? 0));
+            $micro = $held ? max(0, (int) ($h['micro'] ?? 0)) : 0;
 
             DB::update(
                 'UPDATE ai_budget_periods
                     SET reserved_micro = CASE WHEN reserved_micro >= ? THEN reserved_micro - ? ELSE 0 END,
                         spent_micro = spent_micro + ?,
                         tokens = tokens + ?,
+                        requests = requests + ?,
                         unknown_cost_events = unknown_cost_events + ?,
                         updated_at = ?
                   WHERE budget_id = ? AND period_key = ?',
-                [$micro, $micro, $spent, max(0, $tokens), $unknown, now(),
+                [$micro, $micro, $spent, max(0, $tokens), $held ? 0 : 1, $unknown, now(),
                  (string) $h['budget_id'], (string) $h['period_key']]);
         }
     }

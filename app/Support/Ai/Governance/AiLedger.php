@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Governance;
 
 use App\Models\AiUsageEvent;
+use Illuminate\Support\Facades\DB;
 
 /**
  * **سجلُّ الاستهلاك — صفٌّ لكلِّ محاولة** (المرحلة ٤ · P4-W2).
@@ -67,6 +68,8 @@ final class AiLedger
             'cost_source'    => AiCost::UNKNOWN,
             'currency'       => (string) ($ctx['currency'] ?? AiCost::CURRENCY),
             'reserved_micro' => max(0, (int) ($ctx['reserved_micro'] ?? 0)),
+            'estimate_micro' => isset($ctx['estimate_micro']) ? max(0, (int) $ctx['estimate_micro']) : null,
+            'holds'          => ($ctx['holds'] ?? []) === [] ? null : array_values((array) $ctx['holds']),
             'budget_id'      => $ctx['budget_id'] ?? null,
             'period_key'     => self::clip($ctx['period_key'] ?? null, 24),
             'started_at'     => now(),
@@ -195,24 +198,47 @@ final class AiLedger
         $ttl  = $minutes ?? max(1, (int) setting('ai.reservation_ttl_min', 15));
         $cut  = now()->subMinutes($ttl);
         $rows = AiUsageEvent::query()
-            ->where('status', 'reserved')
+            ->where('status', 'reserved')->whereNull('settled_at')
             ->where('started_at', '<', $cut)
             ->orderBy('started_at')->orderBy('id')
             ->limit(500)->get();
 
+        $n = 0;
         foreach ($rows as $e) {
-            if ($e->budget_id !== null && $e->period_key !== null) {
-                AiBudgets::releaseAll([[
-                    'budget_id'  => (string) $e->budget_id,
-                    'period_key' => (string) $e->period_key,
-                    'micro'      => (int) $e->reserved_micro,
-                ]]);
-            }
+            $n += (int) DB::transaction(function () use ($e): bool {
+                // تسويةٌ سبقتنا بين القراءةِ والإفراج؟ الصفُّ لها، ولا يُفرَج عن حجزٍ التُزم
+                $won = AiUsageEvent::query()->whereKey($e->id)->where('status', 'reserved')->whereNull('settled_at')
+                    ->update(['status' => 'expired', 'settled_at' => now()]) === 1;
+                if ($won) AiBudgets::releaseAll(self::holdsOf($e));
 
-            $e->forceFill(['status' => 'expired', 'settled_at' => now()])->save();
+                return $won;
+            });
         }
 
-        return $rows->count();
+        return $n;
+    }
+
+    /** حجوزاتُ المحاولة كلُّها — والصفُّ الأقدمُ من عمودِ `holds` يُقرأ من أعمدةِ أوّلِ ميزانيّة @return list<array> */
+    public static function holdsOf(AiUsageEvent $e): array
+    {
+        if (is_array($e->holds)) return array_values($e->holds);
+        if ($e->budget_id === null || $e->period_key === null) return [];
+
+        return [['budget_id' => (string) $e->budget_id, 'period_key' => (string) $e->period_key, 'micro' => (int) $e->reserved_micro]];
+    }
+
+    /**
+     * **من يُغلق المحاولةَ؟ واحدٌ لا غير.** تحديثٌ شرطيٌّ على صفِّ الدفتر:
+     * `held` والحجزُ قائم · `late` وقد أُفرج عنه لطولِ الردّ · `null` سُوِّيت من قبل فلا يُحاسَب ثانية.
+     */
+    public static function claim(AiUsageEvent $e): ?string
+    {
+        $row = fn (string $status) => AiUsageEvent::query()->whereKey($e->id)->where('status', $status);
+
+        if ($row('reserved')->whereNull('settled_at')->update(['settled_at' => now()]) === 1) return 'held';
+        if ($row('expired')->update(['status' => 'reserved']) === 1) return 'late';
+
+        return null;
     }
 
     /**

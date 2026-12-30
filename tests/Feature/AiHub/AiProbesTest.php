@@ -45,6 +45,7 @@ class AiProbesTest extends TestCase
         parent::setUp();
         Settings::put('ai.gateway_url', 'http://127.0.0.1:4000', 'test');
         Settings::put('ai.gateway_key', 'sk-admin-test-key-000111222333', 'test');
+        Settings::put('ai.enabled', '1', 'test');
 
         /*
          * **لقطةٌ مطابقةٌ للعقدِ المقيس** (تصحيحُ قبولِ الإنتاج · D/E).

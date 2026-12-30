@@ -4,13 +4,10 @@ namespace App\Support\Ai\Catalog;
 
 use App\Models\AiModel;
 use App\Models\AiProvider;
-use Illuminate\Support\Facades\Http;
-use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Gateway\AiChat;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
-use App\Support\Ai\Governance\AiCost;
-use App\Support\Ai\Governance\AiGovernance;
+use App\Support\Ai\GovernedCompletion;
 use App\Support\Ops\ConnectionProbe;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\Settings;
@@ -189,11 +186,14 @@ final class AiProbes extends ConnectionProbe
                 . '(اعتماداً × نموذجاً) لا اعتماداً وحدَه. اضبط الاسمَ ثمّ أعِد الفحص');
         }
 
+        // الحجزُ وصفُّ الدفترِ ومفتاحُ الإيقافِ في البابِ المحكوم — ولا نداءَ مدفوعٌ من هنا
         $t0  = microtime(true);
-        $res = LiteLlmAdmin::testConnection([
+        $out = GovernedCompletion::testCredential($model, [
             'model'                   => $upstream,
             'litellm_credential_name' => (string) $provider->credential_name,
-        ], $mode, true);
+        ], $mode);
+        if ($out['blocked'] !== null) return self::row(null, null, null, $out['blocked']);
+        $res = $out['res'];
 
         /*
          * **ونجاحٌ مدفوعٌ يترك أثراً.**
@@ -316,7 +316,7 @@ final class AiProbes extends ConnectionProbe
     /** أَجاهزٌ للتوليد؟ — ولا يُنفَّذ على نموذجٍ لا يقبل التشغيلَ أصلاً */
     private static function notReady(AiModel $model): ?string
     {
-        if (! AiGateway::configured()) return AiGateway::whyNotReady() ?? 'البوّابةُ غيرُ مهيّأة';
+        if (! AiGateway::enabled()) return AiGateway::whyNotReady() ?? 'البوّابةُ غيرُ مهيّأة';
 
         $p = $model->provider;
         if ($p === null) return 'النموذجُ بلا مزوّد';
@@ -326,81 +326,26 @@ final class AiProbes extends ConnectionProbe
     }
 
     /**
-     * **النداءُ المُنفِق الوحيدُ في المرحلة ٢** — ويمرّ بما يمرّ به كلُّ نداء:
-     * حارسُ الصادرِ الخماسيّ، وتثبيتُ العنوان، ولا اتّباعَ تحويل، ومهلةٌ من
-     * الإعدادات. **والسقفُ يُفرَض هنا لا يُستقبَل.**
+     * **توليدُ الفحص — عبر البابِ المحكوم وحدَه** (`GovernedCompletion::probe`): مفتاحُ الإيقافِ
+     * والسياسةُ والحجزُ وصفُّ الدفترِ هناك، والحكمُ على الدليلِ هنا. **والسقفُ يُفرَض ولا يُستقبَل.**
      */
     private static function generate(AiModel $model, array $payload, ?string $capability = null): array
     {
-        $url  = AiGateway::url('/v1/chat/completions');
-        $gate = AiGateway::outboundGate($url);
-        if (! $gate['ok']) return self::row(null, null, null, $gate['why']);
+        $v   = null;
+        $out = GovernedCompletion::probe($model, $payload, self::MAX_OUTPUT_TOKENS,
+            function (array $json) use (&$v, $model, $capability): ?string {
+                $v = self::verdict($json, $capability, (string) $model->litellm_model_name, (string) $model->upstream_model);
 
-        $to = AiGateway::timeouts();
+                return $v['verdict'] === self::PROVEN ? null : (string) $v['verdict'];
+            });
 
-        // **السقفُ يُعاد فرضُه بعد الدمجِ** — فلا حمولةٌ تُمرّر سقفاً أعلى
-        $body = $payload + ['model' => (string) $model->litellm_model_name];
-        $body['max_tokens'] = min((int) ($body['max_tokens'] ?? self::MAX_OUTPUT_TOKENS), self::MAX_OUTPUT_TOKENS);
-
-        /*
-         * ── **الفاحصُ المُنفِقُ يدخل سجلَّ الحوكمة** (المرحلة ٤) ──
-         *
-         * **وهذه فجوةٌ كشفها قبولُ الإنتاجِ نفسُه:** جرى D وE على المزوّد،
-         * **وأُنفق ثمنُهما**، ولم يبقَ في Hub رقمٌ واحدٌ يقول ذلك — لا صفَّ
-         * استهلاكٍ ولا أثرَ تدقيق (الأثرُ كان يُكتَب عند النجاحِ وحدَه، وهما
-         * لم يُسجَّلا نجاحاً). فنداءٌ مدفوعٌ خارجَ السجلِّ **إنفاقٌ لا يُرى**.
-         *
-         * والميزانيّةُ تسري عليه كما تسري على أيِّ توليد: فاحصٌ يتجاوز السقفَ
-         * **لا يُنفَّذ**، ويُقال سببُه — ولا نداءَ يُنفَق قبل ذلك.
-         */
-        $gov   = AiGovernance::context(auth()->user(), 'probe', 'probe');
-        $gov['hub_allowed'] = true;
-        $inTok = (int) ceil(mb_strlen(json_encode($body, JSON_UNESCAPED_UNICODE) ?: '') / 4);
-        $est   = AiCost::estimate((array) ($model->pricing ?? []), $inTok, (int) $body['max_tokens']);
-
-        // **ولا يُشترَط التفعيلُ هنا** — الفاحصُ يُجرِّب ما لم يُوثَق به بعد
-        $admit = AiGovernance::admit($gov, $model, $est, $inTok + (int) $body['max_tokens'], [
-            'attempt' => 1, 'relation' => 'initial',
-        ], false);
-
-        if (! $admit['ok']) {
-            // **لا نداءَ ولا كلفة** — والسببُ يُقال كما هو
-            return self::row(null, null, null, (string) $admit['why']);
+        if ($out['blocked'] !== null) return self::row(null, null, null, $out['blocked']);
+        $res = $out['res'];
+        if (! $res['sent']) return self::row(null, null, null, (string) $res['error']);
+        if ($v === null) {
+            return self::row(false, $res['status'], $res['ms'],
+                ($res['status'] === null ? '' : 'ردَّت البوّابةُ ') . (string) $res['error']);
         }
-
-        $t0 = microtime(true);
-        try {
-            $res = Http::withOptions(AiGateway::requestOptions($gate['ip'], $url))
-                ->connectTimeout($to['connect'])->timeout($to['read'])
-                ->withHeaders([
-                    'User-Agent'    => 'LynomiaHub-Probe/1.0',
-                    'Authorization' => 'Bearer ' . AiGateway::key(),
-                    'Accept'        => 'application/json',
-                ])
-                ->post($url, $body);
-        } catch (\Throwable $e) {
-            $ms = self::since($t0);
-            self::settle($admit, null, $ms, AskFailures::GATEWAY_FAILURE, null, $model);
-
-            return self::row(false, null, $ms, $e->getMessage());
-        }
-
-        $ms   = self::since($t0);
-        $code = $res->status();
-        $ok   = $code >= 200 && $code < 300;
-
-        if (! $ok) {
-            self::settle($admit, null, $ms,
-                AiChat::classify($code, (string) $res->body()),
-                $code, $model);
-
-            return self::row(false, $code, $ms, 'ردَّت البوّابةُ HTTP ' . $code . ' · '
-                . mb_substr((string) $res->body(), 0, 180));
-        }
-
-        $json = is_array($res->json()) ? $res->json() : [];
-        $v    = self::verdict($json, $capability, (string) $model->litellm_model_name,
-            (string) $model->upstream_model);
 
         /*
          * **ثلاثُ حالاتٍ لا اثنتان** — وهي لبُّ إصلاحِ هذا العيب:
@@ -419,38 +364,7 @@ final class AiProbes extends ConnectionProbe
             default         => null,
         };
 
-        /*
-         * **والكلفةُ تُلتزَم مهما كان الحكم** — فالنداءُ وقع وأُنفق.
-         *
-         * وربطُ التسجيلِ بالنجاحِ وحدَه هو ما جعل محاولتَي القبولِ الحقيقيّتين
-         * تختفيان من دفاترِنا: أُنفقتا وقُرئتا «فشلاً» فلم يُكتَب لهما شيء.
-         */
-        self::settle($admit, $json, $ms, $up === true ? null : (string) $v['verdict'], $code, $model);
-
-        return self::row($up, $code, $ms, $v['why'], $v['info'], $v['detail']);
-    }
-
-    /**
-     * **يُغلق صفَّ السجلِّ بما جرى فعلاً** — ولا يخترع رقماً لا دليلَ عليه.
-     *
-     * فما أبلغته البوّابةُ من كلفةٍ يُسجَّل بمصدرِه، وما لم تُبلِغه يبقى
-     * **مجهولاً لا صفراً**.
-     */
-    private static function settle(array $admit, ?array $json, int $ms,
-                                   ?string $failure, ?int $code, AiModel $model): void
-    {
-        if (($admit['event'] ?? null) === null) return;
-
-        if ($failure === null && is_array($json)) {
-            AiGovernance::settleOk($admit['event'], (array) $admit['holds'],
-                AiChat::usage($json), (array) ($model->pricing ?? []), $ms, $code);
-
-            return;
-        }
-
-        AiGovernance::settleFailed($admit['event'], (array) $admit['holds'],
-            $failure, null, $code, $ms,
-            is_array($json) ? AiChat::usage($json) : [], (array) ($model->pricing ?? []));
+        return self::row($up, $res['status'], $res['ms'], $v['why'], $v['info'], $v['detail']);
     }
 
     /**
