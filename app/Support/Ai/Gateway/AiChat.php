@@ -388,10 +388,13 @@ final class AiChat
         return false;
     }
 
-    /** لم يُفتَح اتّصالٌ أصلاً (اسمٌ لا يُحلّ أو اتّصالٌ مرفوض) — لم يغادرنا شيء، فلا كلفة */
+    /**
+     * لم يُفتَح اتّصالٌ أصلاً (اسمٌ لا يُحلّ، أو اتّصالٌ مرفوض، أو مهلةُ الوصلِ نفسِها) — لم يغادرنا شيء، فلا كلفة.
+     * ومهلةُ الجواب رسالتُها «Operation timed out»: أُرسل الطلبُ وقد يكون عُولج.
+     */
     private static function neverConnected(string $why): bool
     {
-        return preg_match('/cURL error [5-7]\b/', $why) === 1;
+        return preg_match('/cURL error (?:[5-7]\b|28: (?:Resolving|Connection|Failed to connect)\b)/', $why) === 1;
     }
 
     private static function looksTimeout(string $why): bool

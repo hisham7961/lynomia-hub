@@ -2,6 +2,8 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Gateway\AiBreaker;
+
 /**
  * **تصنيفُ الإخفاق** — لماذا لم يُجَب السؤال. (المرحلة ٣ · P3-W5)
  *
@@ -25,6 +27,9 @@ final class AskFailures
 
     /** البوّابةُ لم تُجِب أو ردّت خطأً بنيويّاً */
     public const GATEWAY_FAILURE = 'GATEWAY_FAILURE';
+
+    /** تكرّر إخفاقُ الاتصال بالبوّابة فأُوقف الإرسالُ إليها مؤقّتاً (C-010) — لا نداءَ ولا انتظار */
+    public const GATEWAY_PAUSED = 'GATEWAY_PAUSED';
 
     /** المزوّدُ خلفَ البوّابةِ رفض أو سقط */
     public const PROVIDER_FAILURE = 'PROVIDER_FAILURE';
@@ -93,6 +98,9 @@ final class AskFailures
 
     /** منعته سياسةُ الحوكمةِ — **والصلاحيّةُ قائمةٌ** فلا يُقال «لا صلاحيّةَ لك» */
     public const POLICY_DENIED = 'POLICY_DENIED';
+
+    /** درجةُ ما يُرسَل فوق سقفِ كلِّ مزوّدٍ مهيّأ (C-013) — **وحقُّ الرؤيةِ قائم**: إذنُ الرؤية ليس إذنَ الإرسال */
+    public const ABOVE_CEILING = 'ABOVE_CEILING';
 
     /** بلغت الميزانيّةُ سقفَها في هذه الفترة — مالٌ لا صلاحيّة */
     public const BUDGET_EXCEEDED = 'BUDGET_EXCEEDED';
@@ -173,13 +181,13 @@ final class AskFailures
     public const CONTENT_FILTERED = 'CONTENT_FILTERED';
 
     public const CODES = [
-        self::UNAUTHORIZED, self::UNAVAILABLE, self::GATEWAY_FAILURE, self::PROVIDER_FAILURE,
+        self::UNAUTHORIZED, self::UNAVAILABLE, self::GATEWAY_FAILURE, self::GATEWAY_PAUSED, self::PROVIDER_FAILURE,
         self::MODEL_FAILURE, self::TIMEOUT, self::RATE_LIMITED, self::CONTEXT_LIMIT,
         self::OUTPUT_LIMIT, self::CONTEXT_INTEGRITY,
         self::PROVIDER_CREDITS, self::MODEL_UNAVAILABLE,
         self::MALFORMED_MODEL_RESPONSE, self::MODEL_NO_OUTPUT, self::MODEL_REASONED_ONLY,
         self::TOOL_PROTOCOL_ERROR, self::UNSOURCED_NUMBER, self::UNSUPPORTED_FIGURE, self::NO_SERVER_READ,
-        self::POLICY_DENIED, self::BUDGET_EXCEEDED, self::QUOTA_EXCEEDED,
+        self::POLICY_DENIED, self::ABOVE_CEILING, self::BUDGET_EXCEEDED, self::QUOTA_EXCEEDED,
         self::MALFORMED_TOOL_REQUEST, self::UNSAFE_TOOL_ARGUMENTS, self::NO_ACCESSIBLE_DATA,
         self::PARTIAL_RESULT, self::FORGED_SOURCE, self::TOOL_BUDGET, self::MALFORMED_QUESTION,
         self::CONTENT_FILTERED,
@@ -198,6 +206,7 @@ final class AskFailures
         self::UNAUTHORIZED           => 'لا صلاحيّةَ لديك لاستعمالِ مساعدِ Hub.',
         self::UNAVAILABLE            => 'المساعدُ غيرُ متاحٍ الآن — الإعدادُ لم يكتمل بعد. وهذه ليست مسألةَ صلاحيّة.',
         self::GATEWAY_FAILURE        => 'تعذّر الوصولُ إلى بوّابةِ الذكاء. أعِد المحاولةَ بعد قليل.',
+        self::GATEWAY_PAUSED         => 'بوّابةُ الذكاء لم تردّ عدّةَ مرّات، فتوقّف الإرسالُ إليها مؤقّتاً.',
         self::PROVIDER_FAILURE       => 'المزوّدُ لم يستجب. جرّب مرّةً أخرى أو اختر غرضاً آخرَ للتوجيه.',
         self::MODEL_FAILURE          => 'وصل ردٌّ غيرُ مفهومٍ من النموذج — ولم يُعرَض شيءٌ منه.',
         self::MALFORMED_MODEL_RESPONSE => 'وصل ردٌّ لا يُطابق عقدَ البوّابة — ولم يُعرَض شيءٌ منه.',
@@ -214,6 +223,8 @@ final class AskFailures
         self::PROVIDER_CREDITS       => 'نفد رصيدُ الحسابِ عند المزوّد — ولا يُصلحه الانتظار. راجِع الإدارةَ لشحنِ الرصيد.',
         self::MODEL_UNAVAILABLE      => 'النموذجُ المختارُ غيرُ صالحٍ الآن. جرّب غرضاً آخرَ للتوجيه.',
         self::POLICY_DENIED          => 'منعت سياسةُ الذكاءِ هذه العمليّة. راجِع الإدارةَ لتعديلِ السياسة.',
+        self::ABOVE_CEILING          => 'بياناتُ هذا الطلب أعلى درجةً ممّا يُسمح بإرساله إلى أيِّ مزوّدٍ مهيّأٍ لهذا الغرض، فلم تُرسَل. '
+            . 'وحقُّك في رؤيتها في Hub كما هو. والسقفُ يحدّده المديرُ في مركز الذكاء.',
         self::BUDGET_EXCEEDED        => 'بلغت ميزانيّةُ الذكاءِ سقفَها لهذه الفترة.',
         self::QUOTA_EXCEEDED         => 'بلغت حصّةُ الاستعمالِ سقفَها لهذه الفترة.',
         self::CONTEXT_LIMIT          => 'السؤالُ يحتاج بياناتٍ أكثرَ ممّا يتّسع له السياق. ضيِّق السؤالَ.',
@@ -232,6 +243,9 @@ final class AskFailures
 
     public static function message(string $code): string
     {
+        // متى تعود يُقرأ الآن: الجملةُ تصل كلَّ شاشةٍ تقول سببَ الإخفاق، ويباً وجوالاً
+        if ($code === self::GATEWAY_PAUSED) return self::MESSAGES[$code] . ' ' . AiBreaker::said();
+
         return self::MESSAGES[$code] ?? 'تعذّر إكمالُ الطلب.';
     }
 

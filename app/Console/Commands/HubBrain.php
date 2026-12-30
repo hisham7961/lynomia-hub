@@ -46,6 +46,7 @@ class HubBrain extends Command
 
         $s = Brain::index($dry);
         $this->info(($dry ? 'سيُضمَّن' : 'ضُمِّن') . " {$s['embedded']} مقطعاً · بلا تغيير {$s['skipped']} · مُحي {$s['removed']} · سجلّات {$s['records']}");
+        if ($s['withheld'] !== []) $this->warn('لم يُفهرَس ما درجتُه فوق سقف مزوّد التضمين: ' . implode('، ', $s['withheld']));
         if ($s['stopped'] !== null) $this->warn('⚠ الجولةُ ناقصة: ' . $s['stopped']);
 
         return self::SUCCESS;

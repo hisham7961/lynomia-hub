@@ -7,6 +7,7 @@ use App\Models\AiProfile;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Catalog\AiProbes;
 use App\Support\Ai\Gateway\AiChat;
+use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Routing\AiPurposes;
 
 /**
@@ -149,6 +150,8 @@ final class LiteLlmAskGenerator implements AskGenerator
             'max_calls'  => AskPolicy::MAX_GENERATION_CALLS,
             'feature'    => AiPurposes::ASK,
         ]);
+        // مُنادٍ لم يعلن درجةَ ما قرأه يُعامَل «مقيداً»
+        $this->gc->carrying((string) ($this->gov['sensitivity'] ?? Classification::RESTRICTED));
 
         /*
          * **رحلةٌ مُغلَقةٌ عند فتحِها ليست «إعداداً ناقصاً».**

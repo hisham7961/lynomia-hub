@@ -9,6 +9,8 @@ use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Kpi\KpiInsights;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
@@ -104,7 +106,9 @@ final class ExecBrief
         if (! $auth['ok']) return self::fail($u, (string) ($auth['code'] ?: AskFailures::POLICY_DENIED));
         $gov = $auth['gov'];
         $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
-        $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000]);
+        // إشارةٌ عن شخصٍ (إجازة، إقامة، عقد عمل) ترفع درجةَ الموجز كلِّه
+        $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000])
+            ->carrying(Classification::highest(...array_map(fn ($s) => Sensitivity::about((string) ($s['module'] ?? '')), array_slice($signals, 0, self::MAX_SIGNALS))));
 
         $res = FollowUp::call($gc, self::SYSTEM, ['signals' => $items, 'ai' => $ai]);
         if (! $res['ok']) return self::fail($u, (string) $res['code']);

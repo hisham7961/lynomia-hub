@@ -4,6 +4,7 @@ namespace App\Support\Ai\Routing;
 
 use App\Models\AiModel;
 use App\Models\AiProfile;
+use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Platform\Redactor;
 
 /**
@@ -39,6 +40,9 @@ final class AiRouteRun
 {
     public const ACTIONS = ['retry', 'fallback', 'stop', 'done'];
 
+    /** سببُ تخطٍّ: درجةُ ما يُرسَل فوق سقف هذا المزوّد (C-013) */
+    public const ABOVE_CEILING = 'above_ceiling';
+
     /** @var list<AiModel> */
     private array $chain;
 
@@ -63,6 +67,12 @@ final class AiRouteRun
 
     /** أُغلقت لأنّ السياسةَ منعت كلَّ نموذج — لا لعطلٍ عند مزوّد */
     private bool $deniedAll = false;
+
+    /** أتخطّى المسحُ الأخيرُ نموذجاً لسقفه؟ — فيُعاد إليه حين يحمل البندُ التالي ما هو أدنى */
+    private bool $above = false;
+
+    /** @var array<string, true> ما قُيّد من تخطّي السقف في هذه الرحلة: قيدٌ لكلِّ نموذجٍ وسببٍ لا لكلِّ بند */
+    private array $saidAbove = [];
 
     private function __construct(
         array $chain,
@@ -138,6 +148,12 @@ final class AiRouteRun
         return $this->deniedAll;
     }
 
+    /** أكان السقفُ سببَ الإغلاق، ولو منعت السياسةُ بعضَ السلسلة؟ */
+    public function aboveCeiling(): bool
+    {
+        return $this->deniedAll && $this->above;
+    }
+
     public function why(): ?string
     {
         return $this->closedWhy;
@@ -160,7 +176,7 @@ final class AiRouteRun
     /**
      * **إخفاقٌ وقع — فماذا يُفعَل؟**
      *
-     * @param  array{code?: ?int, body?: ?string, streamed?: bool, retry_after?: ?int}  $signal
+     * @param  array{code?: ?int, body?: ?string, streamed?: bool, retry_after?: ?int, gateway?: bool}  $signal
      * @return array{action: string, cause: string, why: string, delay: ?int,
      *               model: ?string, depth: int, estimated_spend: float}
      */
@@ -177,7 +193,8 @@ final class AiRouteRun
         // ④ الحارسُ الرابع — كلُّ قفزةٍ تُسجَّل عند وقوعِها لا عند الإغلاق
         $this->record($model, $cause, $decision['why']);
 
-        if ($model !== null && in_array($cause, AiRouting::FAULTS, true)) {
+        // بوّابةٌ لم تردّ ليست ذنبَ المزوّد خلفها: يحسبها `AiBreaker`، وإلا هُدّئ مزوّدٌ سليمٌ عشرَ دقائق
+        if ($model !== null && ! ($signal['gateway'] ?? false) && in_array($cause, AiRouting::FAULTS, true)) {
             AiRouting::noteFailure((string) $model->provider_id);
         }
 
@@ -269,13 +286,16 @@ final class AiRouteRun
         }
 
         $denied = 0;
+        $this->above = false;
         for ($i = 0; isset($this->chain[$i]); $i++) {
             if (AiRouting::inCooldown((string) $this->chain[$i]->provider_id)) {
                 $this->record($this->chain[$i], 'provider_cooldown',
                     (string) AiRouting::TABLE['provider_cooldown']['why']);
-            } elseif (! $this->governed($this->chain[$i])) {
+            } elseif (($no = $this->refusal($this->chain[$i])) !== null) {
                 $denied++;
-                $this->record($this->chain[$i], 'policy_denied', 'السياسةُ لا تسمح بهذا النموذجِ لهذا الطلب');
+                $this->above = $this->above || $no !== '';
+                if ($no === '') $this->record($this->chain[$i], 'policy_denied', 'السياسةُ لا تسمح بهذا النموذجِ لهذا الطلب');
+                else $this->recordAbove($this->chain[$i], $no);
             } else {
                 break;
             }
@@ -285,7 +305,7 @@ final class AiRouteRun
             $this->closed = true;
             if ($denied === count($this->chain)) {
                 $this->deniedAll = true;
-                $this->closedWhy = 'السياسةُ لا تسمح بأيِّ نموذجٍ في هذه السلسلة';
+                $this->closedWhy = $this->above ? 'درجةُ ما يُرسَل فوق سقفِ كلِّ نموذجٍ مسموحٍ في هذه السلسلة' : 'السياسةُ لا تسمح بأيِّ نموذجٍ في هذه السلسلة';
 
                 return;
             }
@@ -359,7 +379,10 @@ final class AiRouteRun
              * التفافٍ عليها**: يُمنَع نموذجٌ غالٍ في السياسة، ثمّ يُبلَغ
              * بإسقاطِ الأرخصِ منه قصداً أو صدفة.
              */
-            if (! $this->governed($m)) continue;
+            if (($no = $this->refusal($m)) !== null) {
+                if ($no !== '') $this->recordAbove($m, $no);
+                continue;
+            }
 
             return $i;
         }
@@ -373,10 +396,14 @@ final class AiRouteRun
      * `AiRouteRun` محرّكُ قرارٍ خالصٌ يُستعمَل في اختباراتٍ بلا مستخدمٍ ولا
      * سياق، **فحقنُ الحاكمِ اختياريٌّ عمداً**: من لم يحقنه يحصل على السلوكِ
      * القديمِ حرفاً، ومن حقنه تُعاد سياستُه عند كلِّ قفزة.
+     *
+     * @return ?string  null يمرّ، والفراغُ منعُ سياسة، والنصُّ سببُ السقف (C-013) كما قاله الحاكم
      */
-    private function governed(AiModel $m): bool
+    private function refusal(AiModel $m): ?string
     {
-        return $this->gate === null || (bool) ($this->gate)($m);
+        $say = $this->gate === null ? true : ($this->gate)($m);
+
+        return is_string($say) ? $say : ($say ? null : '');
     }
 
     /** يُحقَن من `AiGovernance` — لا يُبنى هنا فلا يعرف هذا الصنفُ مستخدماً */
@@ -387,11 +414,11 @@ final class AiRouteRun
         return $this;
     }
 
-    /** **حاكمٌ لبندٍ جديد** (شركةٌ أخرى): يعيد الفتحَ إن مُنع النموذجُ الحاليّ أو كان المنعُ هو ما أغلقها */
+    /** **حاكمٌ لبندٍ جديد** (شركةٌ أخرى أو درجةٌ أخرى): يعيد الفتحَ إن مُنع النموذجُ الحاليّ، أو كان المنعُ هو ما أغلقها أو أبعدها عن الأوّل */
     public function regate(?\Closure $gate): self
     {
         $this->gate = $gate;
-        if ($this->deniedAll || (! $this->closed && ($m = $this->model()) !== null && ! $this->governed($m))) {
+        if ($this->deniedAll || (! $this->closed && ($this->above || (($m = $this->model()) !== null && $this->refusal($m) !== null)))) {
             $this->closed = $this->deniedAll = false;
             $this->closedWhy = null;
             $this->index = $this->attempt = 0;
@@ -404,7 +431,7 @@ final class AiRouteRun
     /** أفي السلسلةِ نموذجٌ يقبله هذا الحاكم؟ */
     public function anyGoverned(\Closure $gate): bool
     {
-        foreach ($this->chain as $m) if ($gate($m)) return true;
+        foreach ($this->chain as $m) if ($gate($m) === true) return true;
 
         return false;
     }
@@ -419,6 +446,13 @@ final class AiRouteRun
         if ((string) ($fact['src'] ?? 'unknown') === 'unknown') return null;
 
         return is_numeric($fact['v'] ?? null) ? (int) $fact['v'] : null;
+    }
+
+    private function recordAbove(AiModel $m, string $why): void
+    {
+        if (isset($this->saidAbove[$m->getKey() . $why])) return;
+        $this->saidAbove[$m->getKey() . $why] = true;
+        $this->record($m, self::ABOVE_CEILING, $why);
     }
 
     /** الحارسُ ④ — بالنموذجِ والسببِ والكلفةِ المقدَّرة، وبلا سرٍّ ولا متنِ ردّ */
@@ -436,7 +470,7 @@ final class AiRouteRun
 
         $this->trail[] = $hop;
 
-        hub_audit('قفزةُ توجيهٍ بعد إخفاق',
+        hub_audit($cause === self::ABOVE_CEILING ? OutboundPolicy::REFUSED : 'قفزةُ توجيهٍ بعد إخفاق',
             $this->profile === null ? \App\Models\AiProfileModel::MODULE : AiProfile::MODULE,
             (string) ($this->profile?->id ?? ($model?->id ?? '')),
             (string) ($this->profile?->label ?? ($model?->display_name ?? '—')),

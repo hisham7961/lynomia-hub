@@ -86,7 +86,7 @@ final class Mind
         $auth = GovernedCompletion::authorize($as, $profile, AiPurposes::WORKFORCE, $run->id);
         if (! $auth['ok']) return ['ok' => false, 'rest' => false, 'why' => self::word((string) $auth['code'])];
         $gc = GovernedCompletion::open($profile, ['request_id' => $step->id, 'company_id' => (string) $d->company_id] + $auth['gov'],
-            ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in])->forCompany((string) $d->company_id);
+            ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in])->forCompany((string) $d->company_id)->carrying($ctx->level());
         $res = $gc->call(['messages' => $messages, 'temperature' => 0], $chars);
 
         if (! $res['ok']) {
@@ -94,7 +94,7 @@ final class Mind
             // ما يخصّ هذا الردَّ وحدَه يُعاد بجملةٍ تقول ما نقص، ولا يُوقف الجولة
             if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return ['ok' => true, 'said' => ['act' => 'bad', 'tell' => 'ردك السابق لم يُقرأ. أعد كائن JSON واحداً قصيراً.']];
 
-            return ['ok' => false, 'rest' => ! in_array($code, [AskFailures::POLICY_DENIED, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED, AskFailures::CONTEXT_LIMIT, AskFailures::PROVIDER_CREDITS], true), 'why' => self::word($code)];
+            return ['ok' => false, 'rest' => ! in_array($code, [AskFailures::POLICY_DENIED, AskFailures::ABOVE_CEILING, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED, AskFailures::CONTEXT_LIMIT, AskFailures::PROVIDER_CREDITS], true), 'why' => self::word($code)];
         }
         $content = $res['data']['choices'][0]['message']['content'] ?? '';
 
@@ -211,6 +211,8 @@ final class Mind
         return match ($code) {
             AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED => 'بلغت ميزانية الذكاء حدّها',
             AskFailures::POLICY_DENIED => 'سياسة الذكاء لا تسمح بهذا الطلب',
+            AskFailures::ABOVE_CEILING => 'ما قرأه أعلى درجةً من سقف كل مزود مهيأ له، فلم يُرسل',
+            AskFailures::GATEWAY_PAUSED => 'بوابة الذكاء لا ترد، فتوقف الإرسال إليها مؤقتاً',
             AskFailures::CONTEXT_LIMIT => 'ما قُرئ أكبر مما يتسع له النموذج',
             AskFailures::PROVIDER_CREDITS => 'نفد رصيد مزوّد النماذج',
             default => 'لم يردّ مزوّد النماذج',

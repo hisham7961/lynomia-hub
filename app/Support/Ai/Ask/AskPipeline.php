@@ -8,6 +8,7 @@ use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Platform\Redactor;
 
 /**
@@ -169,6 +170,7 @@ final class AskPipeline
         $catalog = $verdict['tools'] ? AskTools::catalog($u) : [];
 
         $ctx = AskContext::open();
+        $ctx->carry(Sensitivity::said($asked));
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
         $ctx->trust('tools_offered', [...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))]);
@@ -214,6 +216,7 @@ final class AskPipeline
                      'profile' => (string) $profile->key]);
             }
 
+            $gen->govern(['sensitivity' => $ctx->level()] + $gov);   // ما قُرئ حتى الآن يحدّد أيُّ مزوّدٍ يستقبله (C-013)
             $out = $gen->step($envelope, $catalog, $history);
             $usage = is_array($out['usage'] ?? null) ? $out['usage'] : $usage;
             $kind  = (string) ($out['kind'] ?? 'error');

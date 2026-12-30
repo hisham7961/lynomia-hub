@@ -2,6 +2,8 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Platform\Redactor;
 
 /**
@@ -103,6 +105,9 @@ final class AskContext
     private array $drops   = [];
     private int $chars     = 0;
     private int $rows      = 0;
+
+    /** أعلى درجةٍ ممّا دخل السياق (C-013) */
+    private string $level  = Classification::PUBLIC;
 
     private function __construct(string $nonce)
     {
@@ -268,6 +273,7 @@ final class AskContext
             + ($registered ? ['measured' => $measured, 'note' => $note] : []);
         $this->chars += mb_strlen((string) $note);
         $this->rows += count($kept);
+        $this->carry(Sensitivity::result(['rows' => $kept] + $result));
 
         if ($dropped > 0 || ($result['truncated'] ?? false)) {
             $this->drops[] = ['tool' => $tool, 'source' => $n, 'dropped' => $dropped,
@@ -276,6 +282,17 @@ final class AskContext
 
         return ['accepted' => true, 'source' => $n, 'rows' => count($kept),
                 'dropped' => $dropped, 'why' => $why];
+    }
+
+    /** ما يُضاف إلى الطلب من غير أداة (سؤالُ السائل، ملفٌّ مرفق) يعلن درجتَه هنا، ونتائجُ الأدوات تعلنها `addResult` */
+    public function carry(string $level): void
+    {
+        $this->level = Classification::highest($this->level, $level);
+    }
+
+    public function level(): string
+    {
+        return $this->level;
     }
 
     // ── الإخراج ───────────────────────────────────────────────────────

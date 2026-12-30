@@ -9,6 +9,9 @@ use App\Support\Ai\Ask\AskTools;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Platform\Redactor;
@@ -107,7 +110,12 @@ final class Brain
         }
         if (! AiGateway::enabled()) return (string) (AiGateway::whyNotReady() ?? 'بوّابةُ النماذجِ غيرُ مهيّأة');
         if (! AiGateway::probePassed()) return 'لم يُفحَص الاتصالُ بالبوّابةِ على الإعدادِ الحاليّ';
-        if (self::profile() === null) return 'غرضُ «' . self::profileKey() . '» بلا نموذجِ تضمينٍ صالح';
+        $profile = self::profile();
+        if ($profile === null) return 'غرضُ «' . self::profileKey() . '» بلا نموذجِ تضمينٍ صالح';
+        // السؤالُ نفسُه يُضمَّن عند البحث، فمزوّدٌ لا يحمله لا نفع من فهرسةٍ عنده (C-013)
+        if (! OutboundPolicy::carried(AiProfiles::chain($profile, AiPurposes::BRAIN), Sensitivity::feature(AiPurposes::BRAIN))) {
+            return 'سقفُ الحساسية لكلِّ نموذجِ تضمينٍ أدنى من «' . Classification::label(Sensitivity::feature(AiPurposes::BRAIN)) . '»، فلا يُفهرَس شيءٌ ولا يُبحث';
+        }
 
         return null;
     }
@@ -132,11 +140,11 @@ final class Brain
     /**
      * جولةُ فهرسة: تُضمَّن المقاطعُ الجديدةُ أو المتغيّرةُ حتى `maxPerRun`، وتُمحى مقاطعُ سجلٍّ حُذف أو فرغ حقلُه.
      *
-     * @return array{records:int, embedded:int, skipped:int, removed:int, stopped:?string}
+     * @return array{records:int, embedded:int, skipped:int, removed:int, withheld:list<string>, stopped:?string}
      */
     public static function index(bool $dry = false): array
     {
-        $stats = ['records' => 0, 'embedded' => 0, 'skipped' => 0, 'removed' => 0, 'stopped' => null];
+        $stats = ['records' => 0, 'embedded' => 0, 'skipped' => 0, 'removed' => 0, 'withheld' => [], 'stopped' => null];
         if (($why = self::whyNot()) !== null) return ['stopped' => $why] + $stats;
 
         $store = self::store();
@@ -156,7 +164,8 @@ final class Brain
             }
             $texts = array_column($pending, 'text');
             // دفعةٌ كلُّها لشركةٍ واحدةٍ تُقيَّد عليها، والمختلطةُ بلا نسبةٍ مخترَعة
-            $res = $gc->forCompany(AiGovernance::soleCompany(array_map(fn ($p) => $p['row']['company_id'], $pending)))->embed($texts, array_sum(array_map('mb_strlen', $texts)));
+            $res = $gc->forCompany(AiGovernance::soleCompany(array_map(fn ($p) => $p['row']['company_id'], $pending)))
+                ->carrying(Classification::highest(...array_map(fn ($p) => Sensitivity::field($p['row']['module'], $p['row']['field']), $pending)))->embed($texts, array_sum(array_map('mb_strlen', $texts)));
             if (! $res['ok']) {
                 if ($gc->stopsBatch((string) $res['code'])) return (string) $res['code'];
                 // سقفُ هذه الشركةِ وحدَها: مقاطعُها تنتظر الجولةَ التالية، ولا تأكل نصيبَ غيرِها من هذه
@@ -186,6 +195,9 @@ final class Brain
         // وتُرقّى إلى الأساسيّ **بعد** أن يُفهرَس الجديدُ، بما بقي من سقف الجولة
         $chainNames = self::chainNames();
         $upgrade = [];
+        $chain = AiProfiles::chain(self::profile(), AiPurposes::BRAIN);
+        $carried = [];   // درجةٌ ⇒ أيحملها نموذجٌ في السلسلة؟
+        $first = [];     // درجةٌ ⇒ أيحملها الأساسيُّ نفسُه؟
 
         foreach (self::sources() as $module => $keys) {
             $def = hub_mod($module);
@@ -194,6 +206,13 @@ final class Brain
             if ($class === null || ! class_exists($class)) continue;
             $cols = [];
             foreach ((array) $def['fields'] as $f) if (in_array($f['key'] ?? '', $keys, true)) $cols[$f['key']] = (string) ($f['col'] ?? $f['key']);
+            // (C-013) حقلٌ فوق سقف كلِّ نموذجٍ لا يُفهرَس ويُسمّى في نتيجة الجولة، ولا يحبس ما معه في الدفعة
+            foreach (array_keys($cols) as $key) {
+                $level = Sensitivity::field($module, $key);
+                if ($carried[$level] ??= OutboundPolicy::carried($chain, $level)) continue;
+                unset($cols[$key]);
+                $stats['withheld'][] = $module . '.' . $key;
+            }
             $ccol = hub_company_col($module);
             $model = self::modelName();
 
@@ -214,7 +233,10 @@ final class Brain
                         $stored = $have[$k]['hash'] ?? null;
                         if ($stored !== null && in_array($stored, array_map(fn ($n) => sha1($n . '|' . $chunk), $chainNames), true)) {
                             $stats['skipped']++;
-                            if (count($upgrade) < self::maxPerRun()) {
+                            // ما لا يحمله الأساسيُّ يبقى بمتّجه الاحتياطيّ، وإلا أُعيد تضمينُه كلَّ جولة
+                            $level = Sensitivity::field($module, $key);
+                            $first[$level] ??= OutboundPolicy::carried($chain->take(1), $level);
+                            if ($first[$level] && count($upgrade) < self::maxPerRun()) {
                                 $upgrade[] = ['text' => $chunk, 'row' => ['module' => $module, 'record_id' => (string) $rec->id,
                                     'field' => $key, 'chunk' => $n, 'company_id' => $cid]];
                             }
@@ -252,6 +274,10 @@ final class Brain
             if (count($pending) >= self::BATCH && ($stop = $flush()) !== null) $stats['stopped'] = $stop;
         }
         if ($stats['stopped'] === null && ($stop = $flush()) !== null) $stats['stopped'] = $stop;
+        if (! $dry && $stats['withheld'] !== []) {
+            hub_audit(OutboundPolicy::REFUSED, AiProfile::MODULE, (string) self::profile()?->id, (string) self::profile()?->label,
+                ['after' => ['feature' => AiPurposes::BRAIN, 'why' => 'حقولٌ درجتُها فوق سقف كلِّ نموذج تضمين، فلم تُفهرَس', 'fields' => $stats['withheld']]]);
+        }
 
         return $stats;
     }
@@ -306,7 +332,7 @@ final class Brain
         if (! $auth['ok']) return ['code' => (string) $auth['code']] + $out;
         $gc = GovernedCompletion::open(self::profile(), $auth['gov'], ['feature' => AiPurposes::BRAIN,
             'max_calls' => 1, 'max_output' => 1, 'in_tokens' => 200]);
-        $res = $gc->embed([$q], mb_strlen($q));
+        $res = $gc->carrying(Sensitivity::said($q))->embed([$q], mb_strlen($q));
         $vec = $res['ok'] ? ($res['data']['data'][0]['embedding'] ?? null) : null;
         if (! is_array($vec)) return ['code' => (string) ($res['code'] ?? AskFailures::MODEL_NO_OUTPUT)] + $out;
         $served = (string) ($res['model'] ?? '');
