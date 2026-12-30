@@ -2,6 +2,7 @@
 
 namespace App\Support\Collaboration;
 
+use App\Support\Insights\Strategy\PlanPage;
 use App\Support\Ops\ErrorLog;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -34,7 +35,9 @@ class Inbox
         'employees', 'tickets', 'meetings', 'contract_obligations', 'compliance_items',
         // assets: مصدرُ الإقرارات (Acks::pending) يقرأ عهدَ الأصول عبر holder_id،
         // وكان غائباً عن الختم — فعهدةٌ جديدة تنتظر إقراري لا تُبطل الصندوق
-        'assets'];
+        'assets',
+        // الخططُ ومراجعاتُها: تسجيلُ مراجعةٍ يُنهي انتظارَها
+        'strategic_plans', 'strategic_plan_versions', 'strategic_plan_reviews', 'company_features'];
 
     /** الحاويات مرتّبةً — الرقم هو الترتيب */
     public const BUCKETS = [
@@ -66,7 +69,7 @@ class Inbox
     {
         $out = [];
         foreach (['approvals', 'acks', 'signatures', 'policies', 'mustRead', 'requests',
-                  'leaves', 'tasks', 'decisions', 'tickets', 'meetings', 'obligations', 'compliance'] as $src) {
+                  'leaves', 'tasks', 'decisions', 'tickets', 'meetings', 'obligations', 'compliance', 'plans'] as $src) {
             try {
                 foreach (self::{$src}($user) as $one) $out[] = self::stamp($one);
             } catch (\Throwable $e) {
@@ -380,6 +383,15 @@ class Inbox
                 'why' => trim(($c->kind ?: '') . ($c->authority ? ' · ' . $c->authority : '')),
                 'url' => route('m.show', ['compliance', $c->id]),
             ])->all();
+    }
+
+    /** خطةٌ أنا صاحبُها حان موعدُ مراجعتها أو يحين خلال أسبوع */
+    protected static function plans($u): array
+    {
+        return collect(PlanPage::toReview($u, today()->addDays(7)->toDateString()))->map(fn ($x) => [
+            'kind' => 'plan', 'icon' => '🧭', 'label' => 'مراجعة خطة', 'title' => $x['name'], 'due' => $x['on'],
+            'why' => 'سجّل أين نحن منها', 'url' => route('strategy.show', $x['id']) . '#review',
+        ])->all();
     }
 
     /* ────────── داخلي ────────── */
