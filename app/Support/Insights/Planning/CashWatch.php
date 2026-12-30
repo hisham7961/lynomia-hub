@@ -19,6 +19,9 @@ final class CashWatch extends CaseWatch
 {
     public const CASE = 'floor';
 
+    /** ما حُسب في هذا الفحص، فتكتب منه المتابعةُ اقتراحَها @var array<string, array<string, mixed>|null> */
+    private array $known = [];
+
     public function feature(): string
     {
         return Outlook::FORECAST;
@@ -41,7 +44,7 @@ final class CashWatch extends CaseWatch
 
     public function followUp(): CaseFollowUp
     {
-        return new CashFollowUp();
+        return new CashFollowUp($this->known);
     }
 
     protected function linked(string $companyId): bool
@@ -53,6 +56,7 @@ final class CashWatch extends CaseWatch
     {
         $c = CashAhead::forCompany($companyId);
         $r = $c->isWhole() ? $c->run() : null;
+        $this->known = [$companyId => $r];
         if (($r['expected'] ?? null) === null) return null;
         $below = $r['expected']['below'];
         if ($below === null) {

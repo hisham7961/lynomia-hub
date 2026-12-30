@@ -29,7 +29,7 @@ class MobileOutlookController extends MobileWorkflowController
         $follow = fn (CashFollowUp|BudgetFollowUp $f) => MobileOperationsController::followUpShape($f->state($u, $company), $company);
 
         return $this->ok(['companies' => $list($companies), 'bases' => $list($o['bases']), 'cash_trial' => $trial,
-            'followup' => ['cash' => $o['forecast_on'] ? $follow(new CashFollowUp()) : null, 'budget' => $o['budgets_on'] && $o['basis'] === Basis::EXPENSE ? $follow(new BudgetFollowUp()) : null]] + $o);
+            'followup' => ['cash' => $o['forecast_on'] ? $follow(new CashFollowUp([$company => $o['cash']])) : null, 'budget' => $o['budgets_on'] && $o['basis'] === Basis::EXPENSE ? $follow(new BudgetFollowUp()) : null]] + $o);
     }
 
     public function followUp(Request $r): Response

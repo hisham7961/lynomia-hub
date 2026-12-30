@@ -176,7 +176,7 @@ final class BudgetPlan
             $b = self::locked($companyId, $basis, $year) ?? self::start($companyId, $basis, $year, $currency);
             if (CurrencyCode::iso($b->currency) !== $currency) throw ValidationException::withMessages(['months' => 'الموازنةُ مكتوبةٌ بعملةٍ غير عملة هذا الرقم اليوم. احذفها من «الميزانيات» واكتبها من جديد.']);
             $v = self::open($b);
-            self::asSeen($b, $v, $seen, 'حفظ غيرُك هذه الموازنةَ بعد أن فتحتَ الصفحة. ما كتبتَه ما زال في الجدول: راجعه ثم احفظ.');
+            self::asSeen($b, $v, $seen, 'تبدّلت هذه الموازنةُ بعد أن فتحتَ الصفحة، فلم يُحفظ ما كتبتَه وهو باقٍ في الجدول. افتح الصفحةَ من جديدٍ لترى ما حُفظ قبلك، أو احفظ ثانيةً ليحلَّ ما كتبتَه محلَّه.');
             if ($v === null) $v = BudgetVersion::create(['budget_id' => $b->id, 'number' => 1 + (int) BudgetVersion::query()->where('budget_id', $b->id)->max('number'), 'state' => BudgetVersion::DRAFT, 'created_by' => $u->id, 'authors' => []]);
             $v->update(['state' => BudgetVersion::DRAFT, 'note' => mb_substr(trim((string) $note), 0, 300) ?: null, 'authors' => array_values(array_unique([...(array) $v->authors, (string) $u->id])), 'submitted_by' => null, 'submitted_at' => null]);
             BudgetMonth::query()->where('version_id', $v->id)->delete();
@@ -297,7 +297,7 @@ final class BudgetPlan
             } finally {
                 self::$writing = false;
             }
-        });
+        }, 3);   // كاتبان لأوّل نسخةٍ في لحظةٍ يتعانقان على المفتاح، فيُعاد لأحدهما
     }
 
     private static function locked(string $companyId, string $basis, string $year): ?Budget

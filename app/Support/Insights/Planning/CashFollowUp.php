@@ -10,6 +10,11 @@ use App\Support\Metrics\Planning\CashAhead;
 /** مهمّةُ تدبير نقدٍ يضيق. نصُّها لا يقول إن النقدَ يضيق ولا متى: قد تُسند إلى من حُجب عنه رصيدُ البنوك، والسببُ في الشاشة لمن يفتحها */
 final class CashFollowUp extends CaseFollowUp
 {
+    /** @param array<string, array<string, mixed>|null> $known الشركةُ ⇒ ما حسبه `CashAhead::run` لها في هذا الطلب، فلا يُقرأ الدفترُ ثانيةً */
+    public function __construct(private readonly array $known = [])
+    {
+    }
+
     public function watch(): CaseWatch
     {
         return new CashWatch();
@@ -27,7 +32,7 @@ final class CashFollowUp extends CaseFollowUp
 
     protected function words(string $companyId, array $cases): ?array
     {
-        $r = CashAhead::forCompany($companyId)->run();
+        $r = $this->known[$companyId] ?? CashAhead::forCompany($companyId)->run();
         $below = $r['expected']['below'] ?? null;
 
         return $below === null ? null : ['title' => 'مراجعة تحصيل ' . self::company($companyId) . ' ودفعاتها القادمة',
@@ -36,7 +41,9 @@ final class CashFollowUp extends CaseFollowUp
 
     protected function seen(User $u, string $companyId): array
     {
-        return (CashAhead::for($u, $companyId)->run()['expected']['below'] ?? null) === null ? [] : [CashWatch::CASE];
+        $r = $this->known[$companyId] ?? CashAhead::for($u, $companyId)->run();
+
+        return ($r['expected']['below'] ?? null) === null ? [] : [CashWatch::CASE];
     }
 
     protected function screen(string $companyId, bool $absolute = true): string

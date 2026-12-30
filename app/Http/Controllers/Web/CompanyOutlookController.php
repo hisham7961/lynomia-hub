@@ -35,7 +35,7 @@ class CompanyOutlookController extends Controller
         $follow = [];
         if ($o !== null) {
             // الراصدُ يقترح للمصروف، والمهمّةُ تُعرض حيث تُقرأ أرقامُها
-            if ($o['forecast_on']) $follow['cash'] = (new CashFollowUp())->state($u, $company);
+            if ($o['forecast_on']) $follow['cash'] = (new CashFollowUp([$company => $o['cash']]))->state($u, $company);
             if ($o['budgets_on'] && $o['basis'] === Basis::EXPENSE) $follow['budget'] = (new BudgetFollowUp())->state($u, $company);
         }
 

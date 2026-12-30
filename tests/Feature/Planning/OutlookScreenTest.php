@@ -37,6 +37,20 @@ class OutlookScreenTest extends PlanningCase
         $this->actingAs($u)->get($url . '&basis=nothing')->assertNotFound();
     }
 
+    /** الدفترُ يُقرأ مرّةً في الصفحة: لا القراءةُ ولا التجربةُ ولا المتابعةُ تعيد استعلاماً على سطوره */
+    public function test_the_page_does_not_read_the_same_ledger_rows_twice(): void
+    {
+        $this->story('5000');
+        PlanningCashFloor::create(['company_id' => $this->co->id, 'amount' => '900000', 'currency' => 'KWD', 'set_by' => $this->owner->id]);
+        $u = $this->planner();
+        DB::enableQueryLog();
+        $this->actingAs($u)->get(route('companyoutlook.index', ['company' => $this->co->id, 'delay' => 30]))->assertOk()->assertSee('تابِع تدبيرَ');
+        // «أوّلُ يومٍ في الدفتر» صفٌّ واحدٌ من الفهرس، لا قراءةٌ للسطور
+        $read = array_filter(array_map(fn (array $q) => str_contains($q['query'], 'odoo_ledger_lines') && ! str_ends_with($q['query'], 'asc limit 1') ? $q['query'] . json_encode($q['bindings']) : null, DB::getQueryLog()));
+        $this->assertNotSame([], $read);
+        $this->assertSame([], array_keys(array_filter(array_count_values($read), fn (int $n) => $n > 1)));
+    }
+
     /** التجربةُ الصفريّةُ هي الواقعُ، وتجربةُ المبيعات تحرّك ما بقي وحدَه: 4 شهورٍ × 1000 */
     public function test_the_year_end_of_a_trial_moves_only_what_is_left(): void
     {
