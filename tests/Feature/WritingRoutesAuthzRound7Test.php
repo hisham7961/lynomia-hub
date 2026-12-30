@@ -2,6 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Models\Client;
+use App\Models\Comment;
+use App\Models\Company;
+use App\Models\ComplianceItem;
+use App\Models\Decision;
+use App\Models\Idea;
+use App\Models\Policy;
+use App\Support\Insights\Duties\DutyBook;
+use App\Support\Insights\Duties\PlanBook;
+use App\Support\Insights\Duties\Written;
+use App\Support\Insights\Strategy\ChanceScore;
+use App\Support\Insights\Strategy\PlanAccess;
+use App\Support\Insights\Strategy\PlanDesk;
+use App\Support\Platform\CompanyFeatures;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -70,12 +84,39 @@ class WritingRoutesAuthzRound7Test extends TestCase
         'sign.', 'dataroom.', 'quoteflow.', 'hook.', 'api.', 'portal.',
     ];
 
+    /**
+     * سجلٌّ قائمٌ وطلبٌ صالحٌ لأبوابٍ يردّ غيابُ سجلّها 404: بهما يُسأل حارسُ الصلاحية نفسُه لا حارسُ الوجود.
+     *
+     * @return array<string, array{0: string, 1: array<string, mixed>}>
+     */
+    private function real(): array
+    {
+        $co = Company::create(['name_ar' => 'شركةُ الواحة', 'country' => 'الكويت', 'status' => 'نشطة'])->id;
+        foreach ([DutyBook::FEATURE, PlanBook::FEATURE, PlanAccess::FEATURE] as $f) CompanyFeatures::set($this->owner, $f, $co, true, 'تجربة');
+        $at = fn (string $model, array $a) => $model::create($a + ['company_id' => $co]);
+        $plan = PlanDesk::start($this->owner, $co, 'خطةُ النمو', '2026-01-01', '2026-12-31');
+        $said = Comment::create(['module' => 'clients', 'record_id' => $c = Client::create(['name' => 'عميلُ الواحة'])->id, 'user_id' => $this->owner->id, 'body' => 'قولُ المالك', 'created_at' => now()]);
+
+        return [
+            'compliance.proof' => [route('compliance.proof', ['compliance', $at(ComplianceItem::class, ['title' => 'رخصة', 'kind' => 'ضريبة', 'status' => 'مطلوب إجراء'])->id]), ['do' => 'link', 'link' => route('m.show', ['clients', $c])]],
+            'compliance.written' => [route('compliance.written', $at(Policy::class, ['title' => 'خطّةُ المتجر', 'cat' => Written::PLAN, 'status' => 'مسودة'])->id), ['do' => 'write', 'body' => 'نصّ', 'covers' => 'المتجر']],
+            'strategy.act' => [route('strategy.act', $plan->id), ['do' => 'cancel', 'why' => 'لا يحقّ له']],
+            'opportunities.act' => [route('opportunities.act', $at(Idea::class, ['title' => 'فكرة', 'status' => 'جديدة'])->id), ['do' => 'paper', 'company_id' => $co]],
+            'opportunities.weights' => [route('opportunities.weights'), ['weights' => ChanceScore::WEIGHTS, 'why' => 'سبب']],
+            'decisions.case' => [route('decisions.case', $at(Decision::class, ['title' => 'قرار', 'status' => 'مقترح'])->id), ['do' => 'reopen', 'why' => 'سبب']],
+            'comments.edit' => [route('comments.edit', $said->id), ['body' => 'غيرُ ما قاله']],
+            'comments.destroy' => [route('comments.destroy', $said->id), []],
+        ];
+    }
+
     public function test_no_writing_route_accepts_a_view_only_account(): void
     {
         $this->seedCore();
+        $real = $this->real();
 
         $allowed = [];     // قُبل — عيبٌ محتمل
         $unproven = [];    // لم يُثبت (404 لعدم وجود سجل) — يُعرض للشفافية
+        $seen = [];        // أبوابٌ سُئلت بسجلٍّ قائم
 
         foreach (Route::getRoutes() as $r) {
             $methods = array_intersect($r->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -98,8 +139,10 @@ class WritingRoutesAuthzRound7Test extends TestCase
             }, $r->uri());
 
             $verb = strtolower(reset($methods));
-            $res = $this->actingAs($this->viewer)->{$verb}($uri, []);
+            [$uri, $in] = $real[$name] ?? [$uri, []];
+            $res = $this->actingAs($this->viewer)->{$verb}($uri, $in);
             $code = $res->getStatusCode();
+            if (isset($real[$name])) $seen[$name] = $code;
 
             if (in_array($code, [403, 419, 429], true)) continue;                 // رُفض صراحةً
             if ($code === 404) { $unproven[] = $name . ' (' . $uri . ')'; continue; }
@@ -118,6 +161,9 @@ class WritingRoutesAuthzRound7Test extends TestCase
 
         $this->assertSame([], $allowed,
             'مساراتٌ كاتبةٌ قبلت من حسابٍ «عرضٌ فقط»: ' . implode(' · ', $allowed));
+
+        // ما سُئل بسجلٍّ قائمٍ وطلبٍ صالحٍ يُردّ بالصلاحية نفسِها، لا بغياب السجلّ ولا بنقص المدخلات
+        $this->assertEquals(array_fill_keys(array_keys($real), 403), $seen);
 
         // الشفافيةُ شرط: ما لم يُثبَت لا يُدّعى أنه محروس
         $this->assertLessThan(60, count($unproven),
