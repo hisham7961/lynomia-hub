@@ -222,4 +222,14 @@ class StockBookTest extends TestCase
         $this->assertEquals([$this->key(11) => 'كريم الشمس', $two => 'صنفُ الحساب الثاني'], $b->labels([$this->key(11), $two]));
         $this->assertSame(['3'], array_column($b->records($two, true)['levels'], 'quantity'));
     }
+
+    public function test_اكتمالُ_شركةٍ_في_المصدر_لا_يُحسب_لأختها_في_الحساب_نفسه(): void
+    {
+        $this->stock(11, '40');
+        $this->assertSame('ok', StockBook::forCompany($this->co->id)->stock->state);
+        // شركةُ Hub نفسُها يغذّيها الآن مصدران من حسابٍ واحد، ولم يكتمل مخزونُ الثاني قطّ
+        $this->source($this->co, 'KWD', 2, $this->src->connection_id);
+        $b = StockBook::forCompany($this->co->id);
+        $this->assertSame(['never_synced', []], [$b->stock->state, $b->rows()], 'نصفُ المخزون عُرض كأنه كلُّه');
+    }
 }
