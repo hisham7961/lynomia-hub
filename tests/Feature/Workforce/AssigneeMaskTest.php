@@ -3,8 +3,11 @@
 namespace Tests\Feature\Workforce;
 
 use App\Models\AiDeployment;
+use App\Models\AiRun;
+use App\Models\AuditEntry;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Ai\Workforce\Orders;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
 
 /**
@@ -59,7 +62,7 @@ class AssigneeMaskTest extends DigitalCase
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
         $this->actingAs($u);
-        $audit = \App\Models\AuditEntry::query()->where('module', 'tasks')->where('record_id', $id)->where('action', \App\Support\Ai\Workforce\Orders::AUDIT_GIVE)->sole();
+        $audit = AuditEntry::query()->where('module', 'tasks')->where('record_id', $id)->where('action', Orders::AUDIT_GIVE)->sole();
 
         return $out + [
             'تصديرُ CSV' => $this->get(route('m.export', 'tasks'))->assertOk()->streamedContent(),
@@ -144,6 +147,24 @@ class AssigneeMaskTest extends DigitalCase
         $this->withHeaders($mate)->postJson(self::M . 'ops/workforce/runs/' . $run . '/accept')->assertOk()->assertJsonPath('data.round.state', 'accepted');
         $this->withHeaders($mate)->getJson($url)->assertOk()->assertJsonPath('data.rounds', []);
         $this->withHeaders($h)->getJson($url)->assertOk()->assertJsonPath('data.rounds.0.state', 'accepted');
+    }
+
+    /** «أعد تشغيله» كانت تكتب اسمَ الموظف الرقميّ مكانَ عنوان المهمّة في سجلّ التدقيق، فيقرؤه من حُجب عنه المسؤول */
+    public function test_وإعادةُ_تشغيله_تُقيَّد_بعنوان_المهمّة_لا_باسمه(): void
+    {
+        $r = $this->run1($this->t);
+        AiRun::query()->whereKey($r->id)->update(['state' => 'blocked']);
+        $this->assertTrue(Orders::again($this->lead->fresh(), $r->fresh(['deployment']))['ok']);
+        $this->travel(1)->minutes();
+        $a = AuditEntry::query()->where('action', Orders::AUDIT_AGAIN)->sole();
+        $this->assertSame([$this->t->id, $this->t->title], [$a->record_id, $a->name]);
+        foreach (['hide' => false, 'ro' => true] as $mode => $sees) {
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($this->seer($mode));
+            foreach ([route('audit.index', ['module' => 'tasks']), route('audit.show', $a->id)] as $url) {
+                $this->assertSame($sees, str_contains((string) $this->get($url)->assertOk()->getContent(), self::NAME), $mode . ': ' . $url);
+            }
+        }
     }
 
     /** نصٌّ يُقارَن: JSON يكتب العربيةَ بترميز `\u` */

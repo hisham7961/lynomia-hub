@@ -246,7 +246,7 @@ final class Orders
             return true;
         });
         if (! $won) return ['ok' => false, 'why' => 'هذا العمل ليس متوقفاً'];
-        hub_audit(self::AUDIT_AGAIN, 'tasks', $r->task_id, $d->name, ['after' => ['run' => $r->id]]);
+        hub_audit(self::AUDIT_AGAIN, 'tasks', $r->task_id, Task::withTrashed()->whereKey($r->task_id)->value('title'), ['after' => ['run' => $r->id, 'name' => $d->name]]);
 
         return ['ok' => true];
     }
