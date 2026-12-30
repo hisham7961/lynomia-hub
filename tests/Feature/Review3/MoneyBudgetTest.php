@@ -123,6 +123,21 @@ class MoneyBudgetTest extends TestCase
         $this->assertSame(310.0, Currency::convert(1000, 'دولار', 'د.ك', '2026-07-31'));
     }
 
+    /** «ريال» قد يكون سعودياً أو قطرياً: لا يُجمَع مع `SAR` حتى يقول أحدٌ إنّهما واحد، بسعرٍ يسجّله */
+    public function test_الريالُ_لا_يُجمَع_مع_ريالٍ_سعوديٍّ_تخميناً(): void
+    {
+        $this->seedCore();
+        $b = $this->budget(['currency' => 'ريال']);
+        $this->expense(300, 'ريال', now()->toDateString());
+        $this->expense(200, 'SAR', now()->toDateString());
+        $ba = hub_budget_actual($b);
+        $this->assertSame([300.0, ['SAR' => 200.0]], [$ba['spent'], $ba['other']]);
+        $this->assertTrue(Currency::known('ريال') && Currency::known('SAR'));
+
+        $this->rate('SAR', 'ريال', 1, now()->subMonth()->toDateString());
+        $this->assertSame([500.0, []], [hub_budget_actual($b)['spent'], hub_budget_actual($b)['other']]);
+    }
+
     /** مراقبُ شركةٍ لا يصله تنبيهُ ميزانيةِ غيرها، ولا يصله في نصِّها ما ليس لها */
     public function test_التنبيهُ_بنطاق_مستلمِه(): void
     {

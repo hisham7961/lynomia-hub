@@ -156,8 +156,9 @@ class Currency
      * رمزُ العملةِ العالميُّ واسمُها في قوائم الوحدات — **عملةٌ واحدةٌ باسمين**. المشترياتُ تكتب
      * `KWD` والمشاريعُ والميزانياتُ تكتب `د.ك`، والماليةُ تعرض الاثنين؛ فمن يفصل بالعملةِ
      * بلا هذا يُخرج فاتورةَ المورد من ميزانيةٍ هي بعملتِها ويسمّيها «عملةً أخرى».
+     * و«ريال» لا يقول أيَّ ريالٍ هو، فلا يُجمَع مع `SAR` تخميناً: من أرادهما واحداً سجّل سعرَهما ١.
      */
-    private const SAME = ['KWD' => 'د.ك', 'USD' => 'دولار', 'EUR' => 'يورو', 'SAR' => 'ريال', 'AED' => 'درهم'];
+    private const SAME = ['KWD' => 'د.ك', 'USD' => 'دولار', 'EUR' => 'يورو', 'AED' => 'درهم'];
 
     /** اسمُ العملةِ الواحد — والفارغُ عملةُ النظام (كما في `hub_cur_label`) */
     public static function canon(?string $cur, ?string $default = null): string
@@ -173,7 +174,7 @@ class Currency
     {
         $c = self::canon($text);
 
-        return trim($text) !== '' && (in_array($c, self::SAME, true) || $c === self::canon(null));
+        return trim($text) !== '' && (in_array($c, [...self::SAME, 'ريال', 'SAR'], true) || $c === self::canon(null));
     }
 
     /**
