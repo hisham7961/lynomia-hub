@@ -259,6 +259,13 @@ class ApprovalContentTest extends TestCase
         $this->assertStringContainsString('لم يُكتب ما لا يملك المعتمِدُ كتابتَه (حقل واحد)', $r->message);
         $this->assertStringContainsString('حقل واحد', (string) HubNotification::where('user_id', $this->employee->id)->where('record_id', $ap->id)->value('text'));
 
+        // ومن يحقّ له الاعتمادُ لا يكتب المبلغَ ويعتمده في حفظةٍ واحدة: يُسأل على السجل وقد كُتب فيه ما سوى القرار
+        $other = User::where('email', 'other@test.local')->firstOrFail();
+        $ap = $ask(['status' => 'معتمد', 'amount' => 500]);
+        $this->assertStringContainsString('قرارٌ ليس لك في هذا السجل', $page($other, $ap));
+        $this->assertTrue(ApprovalService::decide((string) $ap->id, 'approve', $other)->decided());
+        $this->assertSame([500.0, 'مسودة'], [(float) $po->fresh()->amount, $po->fresh()->status], 'وما قيل قبل الحسم هو ما وقع');
+
         // ومن يحقّ له يكتبها
         $ap = $ask(['status' => 'معتمد']);
         $this->actingAs($this->owner);

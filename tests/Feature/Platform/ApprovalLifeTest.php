@@ -96,6 +96,9 @@ class ApprovalLifeTest extends TestCase
         $this->actingAs($this->boss);
         $this->assertEqualsCanonicalizing([$before->id, $fresh->id], hub_approvals_awaiting($this->boss)->pluck('id')->all());
         $this->assertEqualsCanonicalizing(['شراءُ طابعة', 'حديث'], array_column(\App\Support\Collaboration\Inbox::items($this->boss), 'title'));
+        $file = \App\Models\Employee::create(['name' => 'ملفُّ المعتمِد', 'status' => 'نشط', 'user_id' => $this->boss->id]);
+        $waits = $this->actingAs($this->owner)->get(route('portal.employee', $file->id))->assertOk()->viewData('approvals');
+        $this->assertEqualsCanonicalizing(['شراءُ طابعة', 'حديث'], $waits->pluck('title')->all(), 'وصفحةُ الموظف كذلك');
         $this->artisan('hub:automation')->assertSuccessful();
         $this->assertSame('expired', $late->fresh()->closed_as);
         $this->assertSame('معلّق', $before->fresh()->status);
@@ -171,6 +174,20 @@ class ApprovalLifeTest extends TestCase
         $this->assertSame('withdrawn', $ap->fresh()->closed_as);
         $this->get('/me')->assertOk()->assertDontSee('طلباتي المعلّقة');
         $this->actingAs($this->employee)->get('/me')->assertDontSee(route('approvals.withdraw', $ap->id));
+    }
+
+    /** ما كُتب من نموذج «الموافقات» (`created_by` وحدَه) طلبُ كاتبه، وما كُتب باسم زميلٍ طلبُ زميله لا طلبُ كاتبه */
+    public function test_requests_written_from_the_form_are_among_their_writers_own(): void
+    {
+        $written = $this->workRequest($this->employee, null, ['title' => 'كُتب من النموذج', 'requested_by' => null]);
+        $named = $this->workRequest($this->employee, null, ['title' => 'كُتب باسم زميل', 'requested_by' => $this->boss->id]);
+
+        $this->assertSame([$written->id], ApprovalLife::mine($this->employee)->pluck('id')->all());
+        $this->assertSame([$named->id], ApprovalLife::mine($this->boss)->pluck('id')->all());
+        $this->actingAs($this->employee)->get('/me')->assertOk()->assertSee('كُتب من النموذج')->assertDontSee('كُتب باسم زميل')
+            ->assertSee(route('approvals.withdraw', $written->id));
+        $this->post(route('approvals.withdraw', $written->id))->assertSessionHasNoErrors();
+        $this->assertSame('withdrawn', $written->fresh()->closed_as);
     }
 
     // ── الاستبدال ──
@@ -366,6 +383,47 @@ class ApprovalLifeTest extends TestCase
         $this->travel(1)->minutes();
         $f->delete();
         $this->assertSame('معتمد', $run->fresh()->status);
+    }
+
+    /** ومعلّقٌ سبق الهجرة لا بصمةَ له: مرفقٌ يُضاف إليه لا يختمها ولا يمسّه، ويُحسم كما كان */
+    public function test_a_paper_does_not_stamp_a_request_older_than_the_fingerprint(): void
+    {
+        $old = $this->workRequest($this->employee, $this->boss);
+        \Illuminate\Support\Facades\DB::table('approvals')->where('id', $old->id)->update(['payload_digest' => null]);
+        $was = [null, (int) $old->fresh()->version, $this->actions($old)];
+        Attachment::create(['module' => 'approvals', 'record_id' => $old->id, 'disk' => 'local', 'path' => 'x/late.pdf',
+            'original_name' => 'late.pdf', 'size' => 10, 'checksum' => hash('sha256', 'late')]);
+        $this->assertSame($was, [$old->fresh()->payload_digest, (int) $old->fresh()->version, $this->actions($old)]);
+        $this->assertTrue($this->decide($old, $this->boss)->decided());
+    }
+
+    /** استُرجع قرارُه فعاد معلّقاً: نسختُه من يوم كان معتمداً تعيد ما كتبه صاحبُه، لا القرار */
+    public function test_restoring_a_version_from_when_it_was_approved_does_not_approve_it(): void
+    {
+        $ap = $this->workRequest($this->employee, $this->boss);
+        $this->assertTrue($this->decide($ap, $this->boss)->decided());
+        $was = (int) $ap->fresh()->version;
+        $this->assertSame('معتمد', \App\Models\RecordVersion::where('module', 'approvals')->where('record_id', $ap->id)->where('version', $was)->orderBy('id')->firstOrFail()->snapshot['status'], 'المقدّمة');
+        $this->assertSame('taken_back', ApprovalLife::takeBack($ap->id, $this->boss, 'قرأتُ غيرَ المرفق')->code);
+
+        $this->actingAs($this->owner)->post(route('m.version.restore', ['approvals', $ap->id, $was]));
+        $this->assertSame(['معلّق', null, true], [$ap->fresh()->status, $ap->fresh()->decided_at, $ap->fresh()->isPending()]);
+    }
+
+    /** وما اعتُمد يبقى كما اعتُمد: النسخةُ الأقدمُ لا تضع مبلغَها تحت القرار */
+    public function test_restoring_an_old_version_does_not_change_what_was_approved(): void
+    {
+        $ap = $this->workRequest($this->employee, $this->boss, ['amount' => 100]);
+        $was = (int) $ap->version;
+        $ap->update(['amount' => 250]);
+        $restore = fn () => $this->actingAs($this->owner)->post(route('m.version.restore', ['approvals', $ap->id, $was]));
+        $restore();
+        $this->assertEquals(100, $ap->fresh()->amount, 'المقدّمة: المعلّقُ تُستعاد نسخُه');
+
+        $ap->fresh()->update(['amount' => 250]);
+        $this->assertTrue($this->decide($ap, $this->boss)->decided());
+        $restore();
+        $this->assertSame([250.0, 'معتمد'], [(float) $ap->fresh()->amount, $ap->fresh()->status]);
     }
 
     /** ما حُسم قبل الهجرة لا سطرَ له في السيرة: لو أُعيد إلى الانتظار لضاع من حسمه ومتى */

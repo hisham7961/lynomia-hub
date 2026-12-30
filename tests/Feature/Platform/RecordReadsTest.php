@@ -27,6 +27,7 @@ use App\Support\Access\RecordReads;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Platform\SchemaCache;
 use App\Support\Platform\Settings;
+use App\Support\Workforce\TeamDirectory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
@@ -222,11 +223,11 @@ class RecordReadsTest extends TestCase
         }
     }
 
-    /** المحاسبُ بلا وحدة الموظفين يرى الرواتبَ في المسيّر، وحاملُ راية المالية يرى التكلفةَ بلا وحدة المشاريع: يُكتب ما رآه كلٌّ منهما */
+    /** المحاسبُ بلا وحدة الموظفين يرى الرواتبَ في المسيّر، وحاملُ راية المالية يرى التكلفةَ بلا وحدة المشاريع: يُكتب ما عرضته الصفحة، لا أكثرَ ولا أقلّ */
     public function test_a_screen_with_its_own_gate_names_what_it_showed(): void
     {
         $e = $this->staff();
-        $p = Project::create(['name' => 'منصّة', 'status' => 'قيد التنفيذ', 'budget' => 5000, 'cost' => 1200]);
+        $p = Project::create(['name' => 'منصّة', 'status' => 'قيد التنفيذ', 'budget' => 51379, 'cost' => 12431]);
         $pay = PayrollRun::create(['name' => 'مسيّر', 'month' => now()->format('Y-m'), 'status' => 'مسودة']);
         PayrollLine::create(['run_id' => $pay->id, 'emp_id' => $e->id, 'base' => self::SALARY, 'net' => self::SALARY]);
         RecordReads::track(['hr', 'projects'], 365);
@@ -234,18 +235,23 @@ class RecordReadsTest extends TestCase
         unset($m['projects'], $m['hr']['fieldsec']);
         $this->viewer->role->forceFill(['matrix' => $m, 'flags' => ['monitor' => 1]])->save();
         $this->assertSame('hide', hub_field_mode($this->viewer->fresh(), 'hr', 'salary'), 'المقدّمة: الراتبُ محجوبٌ عنه في وحدته');
-        $fields = fn (string $id) => json_decode((string) $this->entries()->firstWhere('record_id', $id)?->fields, true);
+        $said = function (string $url, string $id, array $values): array {
+            DB::table('record_reads')->delete();
+            $page = (string) $this->actingAs($this->viewer->fresh())->get($url)->assertOk()->getContent();
+            $fields = json_decode((string) $this->entries()->firstWhere('record_id', $id)?->fields, true);
+            foreach ($values as $field => $n) $this->assertSame(str_contains($page, number_format($n)), in_array($field, $fields, true), "$url $field");
 
-        $this->actingAs($this->viewer->fresh())->get(route('m.show', ['payroll', $pay->id]))->assertOk()->assertSee(number_format(self::SALARY));
-        $this->assertContains('salary', $fields($e->id));
-        $this->get(route('costs.index', ['p' => $p->id]))->assertOk();
-        $this->assertSame(['budget', 'cost', 'name'], $fields($p->id));
+            return $fields;
+        };
+        $sheet = route('m.show', ['payroll', $pay->id]);
 
-        // ومن حُجب عنه مبلغُ المسيّر: ما تعرضه الصفحةُ هو ما يُكتب، لا أكثرَ ولا أقلّ
-        DB::table('record_reads')->delete();
+        $this->assertContains('salary', $said($sheet, $e->id, ['salary' => self::SALARY]));
+        $said(route('costs.index', ['p' => $p->id]), $p->id, ['budget' => 51379, 'cost' => 12431]);
+        $said(route('costs.index'), $p->id, ['cost' => 12431]);
+
+        // ومن حُجب عنه مبلغُ المسيّر كذلك
         $this->viewer->role->update(['field_rules' => ['payroll' => ['total' => 'hide', 'currency' => 'hide']]]);
-        $page = (string) $this->actingAs($this->viewer->fresh())->get(route('m.show', ['payroll', $pay->id]))->assertOk()->getContent();
-        $this->assertSame(str_contains($page, number_format(self::SALARY)), in_array('salary', (array) $fields($e->id), true));
+        $said($sheet, $e->id, ['salary' => self::SALARY]);
     }
 
     /** دليلُ الفريق: القيدُ لمن عُرض من ملفّه ما يُحجب، لا لكلِّ من ذُكر اسمُه. والصفحةُ المحفوظة قراءةٌ كذلك */
@@ -280,6 +286,13 @@ class RecordReadsTest extends TestCase
         DB::table('record_reads')->delete();
         $this->actingAs($this->viewer->fresh())->get(route('team', ['fresh' => 1]))->assertOk()->assertSee('سارة');
         $this->assertEquals([$id->id => $all[$id->id]], $got());
+
+        // وقربُ الإقامة على بطاقة صاحبها ولو لم يسعه شريطُ «ما يستحق التفاتاً»
+        $many = [$id->id];
+        foreach (range(1, TeamDirectory::ALERTS_SHOWN + 1) as $i) $many[] = $this->staff(['name' => 'موظف ' . $i, 'salary' => null, 'iqama_exp' => now()->addDays(10)])->id;
+        DB::table('record_reads')->delete();
+        $this->get(route('team', ['fresh' => 1]))->assertOk();
+        $this->assertEqualsCanonicalizing($many, array_keys($got()));
     }
 
     /** خلوُّ السجلّ ليس نفياً: يُقال ما سُجّل وما لا يُسجَّل، في كلِّ موضعٍ يُقرأ منه */

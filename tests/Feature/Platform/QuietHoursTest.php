@@ -376,6 +376,25 @@ class QuietHoursTest extends TestCase
             OutboxMessage::where('state', 'skipped')->orderBy('error')->pluck('error')->countBy()->sortKeys()->all());
     }
 
+    /** نصُّ التنبيه يحمل ما في السجل: من سُحبت عنه الوحدةُ ليلاً لا يصله صباحاً، ولو بقي السجلُّ في شركاته */
+    public function test_a_rule_message_does_not_reach_who_lost_the_module_overnight(): void
+    {
+        $this->quiet();
+        $this->employee->update(['notify_prefs' => ['tg' => '4242']]);
+        BankAccount::create(['name' => 'صندوق', 'balance' => 1, 'min_bal' => 5]);
+        $this->lowBankRule(['to_id' => $this->employee->id]);
+        (new AlertEngine())->daily();
+        $this->deliver();
+        $this->assertSame(1, OutboxMessage::where('channel', 'tg')->where('state', 'queued')->count(), 'المقدّمة: مؤجَّلةٌ له');
+
+        $role = $this->employee->role;
+        $role->update(['matrix' => ['banks' => []] + $role->matrix]);
+        $this->morning();
+        $this->deliver();
+        $this->assertSame([], $this->telegram());
+        $this->assertSame(['لم يعد لصاحبها أن يراها'], OutboxMessage::where('channel', 'tg')->pluck('error')->all());
+    }
+
     /** تنبيهُ نافذةٍ انفتح ليلاً وتعافى قبل الصباح: لا يُدفع هو ولا خبرُ تعافيه. وما دُفع قبل الهدوء يُدفع تعافيه */
     public function test_a_window_alert_that_recovered_overnight_sends_nothing_unless_it_had_been_sent(): void
     {

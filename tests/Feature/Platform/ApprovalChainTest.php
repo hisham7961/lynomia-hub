@@ -18,6 +18,7 @@ use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\ApprovalService;
 use App\Support\Workforce\ExecutionStats;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\Support\MakesApprovals;
@@ -348,8 +349,9 @@ class ApprovalChainTest extends TestCase
         $first = fn () => [$ap->fresh()->turn_id === $this->first->id, ApprovalChain::step($ap->fresh())];
         foreach ([
             'أُضيف إليه مرفق' => fn () => $this->paper($ap, 'ثانية'),
-            'حُذف منه مرفق' => fn () => $file->delete(),
-            'أُضيف إليه مرفق ' => fn () => $file->restore(),
+            // كلٌّ من نسخةٍ مقروءةٍ من جديد كما يقع في الطلب: ما أُنشئ في العمليّة نفسِها يبقى «جديداً» في ذاكرتها
+            'حُذف منه مرفق' => fn () => Attachment::findOrFail($file->id)->delete(),
+            'أُضيف إليه مرفق ' => fn () => Attachment::withTrashed()->findOrFail($file->id)->restore(),
         ] as $note => $do) {
             $this->assertSame('step_approved', $this->decide($ap, $this->first)->code, $note);
             $this->travel(1)->minutes();
@@ -524,7 +526,7 @@ class ApprovalChainTest extends TestCase
         $ask = function (): int {
             $n = 0;
             $on = true;
-            \Illuminate\Support\Facades\DB::listen(function () use (&$n, &$on) { if ($on) $n++; });
+            DB::listen(function () use (&$n, &$on) { if ($on) $n++; });
             hub_approvals_awaiting($this->owner)->count();
             $on = false;
 
@@ -551,6 +553,15 @@ class ApprovalChainTest extends TestCase
         $rows = collect($this->withHeaders($this->bearer($this->mobileLogin($this->employee, (string) Str::uuid())['access_token']))->getJson('/api/mobile/v1/approvals?mine=1')->assertOk()->json('data'))->keyBy('id');
         $this->assertSame('second@test.local (الخطوة 2 من 3)', $rows[$ap->id]['waiting_on']);
         $this->assertNull($rows[$plain->id]['waiting_on']);
+
+        // والأسماءُ في استعلامٍ واحدٍ مهما كثرت الطلبات
+        $this->ordered();
+        $many = [$ap->fresh(), $plain->fresh(), $this->chained(['title' => 'ثانٍ']), $this->chained(['title' => 'ثالث'])];
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->assertCount(3, ApprovalChain::standings($many));
+        $this->assertCount(1, DB::getQueryLog());
+        DB::disableQueryLog();
     }
 
     public function test_the_last_day_reminder_goes_to_whose_turn_it_is(): void
