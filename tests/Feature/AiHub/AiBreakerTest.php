@@ -270,7 +270,11 @@ class AiBreakerTest extends AiGuardCase
         $this->assertSame(['blocker', 'لم تردّ 4 مرّات في 120 ثانية. نجرّبها ثانيةً بعد 60 ثانية.'], [$item['severity'], $item['why']]);
         $link = collect(AiDiagnostics::chain())->firstWhere('key', 'gateway');
         $this->assertSame(['broken', $item['why']], [$link['state'], $link['why']]);
-        $this->actingAs($this->owner)->get(route('ai.index'))->assertOk()->assertSee('توقّف الإرسالُ إلى البوّابة');
+        // ولا يقول رأسُ الصفحة «يعمل» والطلباتُ تُرَدّ
+        $this->assertSame('PAUSED', AiOverview::snapshot()['status']);
+        $this->assertSame('ai.settings', AiOverview::snapshot()['next']['route']);
+        $this->actingAs($this->owner)->get(route('ai.index'))->assertOk()->assertSee('توقّف الإرسالُ إلى البوّابة')
+            ->assertSee('<h3>توقّف الإرسالُ مؤقّتاً</h3>', false)->assertDontSee('كلُّ شيءٍ جاهز');
     }
 
     /** عطلٌ في العدّ نفسِه لا يُسقط تسويةَ نداءٍ وقع */

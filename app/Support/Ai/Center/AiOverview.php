@@ -53,6 +53,8 @@ final class AiOverview
     {
         $feature = self::readiness();
         $counts  = self::counts();
+        // السلّمُ عن الإعداد، والقاطعُ عن هذه اللحظة: لا يُقال «يعمل» والطلباتُ تُرَدّ (C-010)
+        if (AiBreaker::nextAt() !== null) $feature = ['status' => 'PAUSED', 'reason' => AiBreaker::cause() . ' ' . AiBreaker::said()];
 
         return [
             'status'    => (string) $feature['status'],
@@ -225,6 +227,9 @@ final class AiOverview
         }
         if (! AiGateway::probePassed()) {
             return ['title' => 'الإعدادُ مكتملٌ — اختبر الاتصالَ الآن', 'route' => 'ai.settings', 'param' => null];
+        }
+        if (AiBreaker::nextAt() !== null) {
+            return ['title' => 'البوّابةُ لا تردّ — راجِع خدمتَها ثمّ افحص الاتصال', 'route' => 'ai.settings', 'param' => null];
         }
         if ($c['providers'] === 0) {
             return ['title' => 'البوّابةُ تعمل ولا مزوّدَ مربوط — ابدأ بإضافةِ مزوّد', 'route' => 'ai.providers.index', 'param' => null];

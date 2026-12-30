@@ -14,12 +14,15 @@
 <div class="tk-note">لكل مزوّد سقف. ما درجته فوق السقف لا يُرسَل إليه، ويُستعمل مزوّد آخر في السلسلة إن وُجد، وإلا قيل السبب لمن طلب.
     ورؤية الناس للبيانات في Hub لا تتغير بهذا.</div>
 
+<div class="ai-form">
+<h3>ما في كل درجة</h3>
 <div class="tblwrap"><table class="tbl"><thead><tr><th>الدرجة</th><th>ما فيها</th><th>ميزات أدنى ما تحمله هذه الدرجة</th></tr></thead><tbody>
 @foreach ($LV::LABELS as $k => $l)
     <tr><td><b>{{ $l }}</b></td><td>{{ $LV::MEANS[$k] }}</td>
         <td>{{ implode('، ', array_filter($S::FEATURES, fn ($f) => $S::feature($f) === $k, ARRAY_FILTER_USE_KEY)) ?: 'لا شيء' }}</td></tr>
 @endforeach
 </tbody></table></div>
+</div>
 
 {{-- الرموزُ بدل الأسماء (C-014) --}}
 @php($M = \App\Support\Ai\Privacy\Minimiser::class)
@@ -46,7 +49,8 @@
     <h3>حقول كل وحدة</h3>
     <p class="tk-hint">حقل يضيفه المدير بنفسه مقيد دائماً. وما يقرؤه «اسأل Hub» تُحسب درجته من الحقول التي حملها فعلاً، لا من الوحدة.</p>
     @foreach ($modules as $m)
-        <details class="tk-more"><summary>{{ $m['label'] }}</summary>
+        <details class="tk-more"><summary><span>{{ $m['label'] }}
+            <small class="mut">@foreach (array_reverse($LV::LABELS) as $k => $l)@if ($m['in'][$k] !== []) {{ $l }}: {{ count($m['in'][$k]) }}.@endif @endforeach</small></span></summary>
             @foreach ($LV::LABELS as $k => $l)
                 @if ($m['in'][$k] !== [])<p><b>{{ $l }}:</b> {{ implode('، ', $m['in'][$k]) }}</p>@endif
             @endforeach

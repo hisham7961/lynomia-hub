@@ -141,7 +141,7 @@
 
             {{-- ما يستقبله (C-013). ويُقال ما لا يخدمه السقفُ الآن، فلا يُظنّ عطلاً --}}
             @if ($out = \App\Support\Ai\Privacy\OutboundPolicy::leavesOut($p->max_classification))
-                <div class="sub mut">بهذا السقف لا يخدم: {{ implode('، ', $out) }}.</div>
+                <div class="sub mut us-wide">بهذا السقف لا يخدم: {{ implode('، ', $out) }}.</div>
             @endif
             @if ($manage ?? true)
                 <details>

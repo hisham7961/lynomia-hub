@@ -7,6 +7,7 @@ use App\Models\AiProvider;
 use App\Support\Ai\Catalog\AiProviders;
 use App\Support\Ai\Center\AiOverview;
 use App\Support\Ai\Privacy\Classification as C;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -98,7 +99,12 @@ class AiCeilingScreenTest extends AiGuardCase
     {
         $html = $this->page('ai.levels');
         foreach (C::MEANS as $means) $this->assertStringContainsString($means, $html);
-        foreach (hub_modules() as $m => $def) $this->assertStringContainsString('<summary>' . e($def['label']) . '</summary>', $html, $m);
+        // كلُّ وحدةٍ باسمها، وعددُ حقولِها في كلِّ درجةٍ يُقال قبل فتحها
+        foreach (hub_modules() as $m => $def) {
+            $count = array_count_values(array_map(fn (array $f) => Sensitivity::field($m, (string) $f['key']), $def['fields']));
+            $said = implode(' ', array_map(fn (string $k) => C::LABELS[$k] . ': ' . $count[$k] . '.', array_filter(array_reverse(C::levels()), fn (string $k) => isset($count[$k]))));
+            $this->assertMatchesRegularExpression('~<summary><span>' . preg_quote(e($def['label']), '~') . '\s*<small class="mut">\s*' . str_replace(' ', '\s*', preg_quote($said, '~')) . '\s*</small></span></summary>~u', $html, $m);
+        }
         $this->actingAs($this->employee)->get(route('ai.levels'))->assertForbidden();
     }
 }
