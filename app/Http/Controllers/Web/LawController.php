@@ -74,8 +74,7 @@ class LawController extends Controller
         [$u, $e] = $this->open($r, $id);
         $s = fn (string $f) => hub_str($r->input($f));
         $do = $s('do');
-        // ما يفتح الملفَّ لغيره يسبقه تأكيدُ الهوية
-        if (in_array($do, ['verify', 'give'], true) && ($resp = hub_require_stepup(route('law.entity', [$e->id] + ($do === 'give' ? ['tab' => 'access'] : []), false)))) return $resp;
+        if ($stop = $this->confirms($u, $e, $do, $s('link'), $s('company'))) return $stop;
         [$tab, $said] = match ($do) {
             'save' => ['file', $this->tell('حُفظ', fn () => EntityDesk::update($u, $e, $r->only($this->fields()), $s('how') === 'change' ? $s('from') : null, $s('reason')))],
             'propose' => ['file', $this->tell('اقتُرح الربط. لا يفتح الملفَّ لأحدٍ حتى يتحقّق منه غيرُك.', fn () => LinkDesk::propose($u, $e, $s('company'), $s('basis')))],
@@ -90,6 +89,30 @@ class LawController extends Controller
         if ($tab === 'gone' || ! EntityScope::reaches($u, $id)) return redirect()->route('law.index')->with('ok', $said);
 
         return redirect()->route('law.entity', [$id] + ($tab === 'file' ? [] : ['tab' => $tab]))->with('ok', $said);
+    }
+
+    /**
+     * ما يفتح الملفَّ لغيره أو يغلقه عنه يسبقه تأكيدُ الهوية: بعد الحقّ، وقبل الكتابة. ومن سيُردّ لا يُطلب منه رمز، وردُّ اقتراحٍ لا يسأل.
+     *
+     * @return \Symfony\Component\HttpFoundation\Response|null
+     */
+    private function confirms(User $u, LegalEntity $e, string $do, string $link, string $company)
+    {
+        if (in_array($do, ['give', 'take'], true)) {
+            abort_unless(EntityScope::mayGrant($u, $e), 403, 'منحُ الوصول وسحبُه لحامل إذنه');
+
+            return hub_require_stepup(route('law.entity', [$e->id, 'tab' => 'access'], false));
+        }
+        if (! in_array($do, ['propose', 'verify', 'unlink'], true)) return null;
+        abort_unless(EntityScope::mayWrite($u, $e), 403, 'كتابةُ الملفِّ القانونيّ لحامل إذنها');
+        $l = $do === 'propose' ? null : $e->links()->whereKey($link)->firstOrFail();
+        $refused = match ($do) {
+            'propose' => ! EntityScope::onCompany($u, $company, EntityScope::WRITE),
+            'verify' => LinkDesk::unverifiable($u, $l) !== null,
+            default => $l->state !== 'verified',
+        };
+
+        return $refused ? null : hub_require_stepup(route('law.entity', $e->id, false));
     }
 
     /** @param list<string> $left */

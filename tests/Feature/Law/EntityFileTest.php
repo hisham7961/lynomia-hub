@@ -108,7 +108,7 @@ class EntityFileTest extends TestCase
         $proposer = $this->person(self::WRITE);
         $second = $this->person(self::WRITE);
         foreach ([$proposer, $second] as $u) LegalEntityGrant::query()->create(['legal_entity_id' => $e->id, 'user_id' => $u->id, 'areas' => ['private', 'write'], 'purpose' => 'كتابةُ الملفّ', 'starts_on' => '2027-01-01']);
-        $this->actingAs($proposer)->post(route('law.act', $e->id), ['do' => 'propose', 'company' => $this->co->id, 'basis' => 'الرقمُ واحد'])->assertSessionHasNoErrors();
+        $this->confirmed($proposer)->post(route('law.act', $e->id), ['do' => 'propose', 'company' => $this->co->id, 'basis' => 'الرقمُ واحد'])->assertSessionHasNoErrors();
         $l = $e->links()->sole();
         $verify = ['do' => 'verify', 'link' => $l->id, 'seen' => $this->seen($l)];
 
@@ -130,7 +130,7 @@ class EntityFileTest extends TestCase
     public function test_the_owner_may_verify_their_own_link_and_it_is_written_as_an_exception(): void
     {
         $e = $this->entity();
-        $this->actingAs($this->owner)->post(route('law.act', $e->id), ['do' => 'propose', 'company' => $this->co->id])->assertSessionHasNoErrors();
+        $this->confirmed($this->owner)->post(route('law.act', $e->id), ['do' => 'propose', 'company' => $this->co->id])->assertSessionHasNoErrors();
         $l = $e->links()->sole();
         $this->confirmed($this->owner)->post(route('law.act', $e->id), ['do' => 'verify', 'link' => $l->id, 'seen' => $this->seen($l)])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('audits')->where('action', TwoPeople::AUDIT_OWNER_SELF)->count());
@@ -140,10 +140,10 @@ class EntityFileTest extends TestCase
     {
         [$a, $b] = [$this->entity(), $this->entity(['name_ar' => 'كيانٌ ثانٍ', 'registration_no' => '5'])];
         $l = $this->linked($a, $this->co);
-        $this->actingAs($this->owner)->post(route('law.act', $b->id), ['do' => 'propose', 'company' => $this->co->id])->assertSessionHasErrors('company');
-        $this->actingAs($this->owner)->post(route('law.act', $a->id), ['do' => 'unlink', 'link' => $l->id, 'reason' => 'انتقلت الشركةُ إلى كيانٍ آخر'])->assertSessionHasNoErrors();
+        $this->confirmed($this->owner)->post(route('law.act', $b->id), ['do' => 'propose', 'company' => $this->co->id])->assertSessionHasErrors('company');
+        $this->confirmed($this->owner)->post(route('law.act', $a->id), ['do' => 'unlink', 'link' => $l->id, 'reason' => 'انتقلت الشركةُ إلى كيانٍ آخر'])->assertSessionHasNoErrors();
         $this->assertSame(['ended', null], [$l->fresh()->state, $l->fresh()->live_key]);
-        $this->actingAs($this->owner)->post(route('law.act', $b->id), ['do' => 'propose', 'company' => $this->co->id])->assertSessionHasNoErrors();
+        $this->confirmed($this->owner)->post(route('law.act', $b->id), ['do' => 'propose', 'company' => $this->co->id])->assertSessionHasNoErrors();
         // والقاعدةُ نفسُها تمنع ربطَين حيَّين ولو تسابق اثنان
         $this->expectException(\Illuminate\Database\QueryException::class);
         $this->linked($a, $this->co);
@@ -184,7 +184,7 @@ class EntityFileTest extends TestCase
         $this->actingAs($u)->get(route('law.entity', $e->id))->assertOk()->assertSee('سالم المالك');
 
         $g = $e->grants()->whereNull('revoked_at')->sole();
-        $this->actingAs($granter)->post(route('law.act', $e->id), ['do' => 'take', 'grant' => $g->id, 'reason' => 'انتهت المراجعة'])->assertSessionHasNoErrors();
+        $this->confirmed($granter)->post(route('law.act', $e->id), ['do' => 'take', 'grant' => $g->id, 'reason' => 'انتهت المراجعة'])->assertSessionHasNoErrors();
         $this->actingAs($u)->get(route('law.entity', $e->id))->assertStatus(403);
         $this->assertSame([], EntityScope::ids($u));
         $this->assertSame(['PERMISSION_CHANGED', 'PERMISSION_CHANGED', 'PERMISSION_CHANGED'], DB::table('audits')->whereIn('action', [GrantDesk::GIVEN, GrantDesk::TAKEN])->orderBy('id')->pluck('category')->all());
@@ -229,6 +229,33 @@ class EntityFileTest extends TestCase
         $this->assertTrue(EntityScope::reaches($u, (string) $e->id));
         $this->travelTo('2027-04-02 08:00');
         $this->assertFalse(EntityScope::reaches($u, (string) $e->id));
+    }
+
+    public function test_what_opens_or_closes_the_file_asks_who_is_there_after_the_right_and_before_the_write(): void
+    {
+        $e = $this->entity();
+        $verified = $this->linked($e, $this->co);
+        $proposed = LinkDesk::propose($this->owner, $e, (string) $this->sister->id);
+        $grant = GrantDesk::give($this->owner, $e, ['user' => (string) $this->person(self::READ, [$this->off->id])->id, 'purpose' => 'مراجعةُ عقد التأسيس']);
+        $company = \App\Models\Company::create(['name_ar' => 'شركةٌ ثالثة', 'country' => 'الكويت', 'status' => 'نشطة']);
+        \App\Support\Platform\CompanyFeatures::set($this->owner, EntityScope::FEATURE, (string) $company->id, true, 'تجربة');
+        $doors = ['propose' => ['company' => (string) $company->id], 'verify' => ['link' => (string) $proposed->id, 'seen' => $this->seen($proposed)], 'unlink' => ['link' => (string) $verified->id, 'reason' => 'انتقلت الشركة'],
+            'give' => ['user' => (string) $this->person(self::READ, [$this->off->id])->id, 'purpose' => 'مراجعةُ عقد التأسيس'], 'take' => ['grant' => (string) $grant->id, 'reason' => 'انتهت المراجعة']];
+        $state = fn () => [$e->links()->orderBy('id')->pluck('state', 'id')->all(), $e->grants()->whereNull('revoked_at')->count()];
+        $was = $state();
+        $writer = $this->person(self::WRITE + ['lawGrant' => 1], [$this->co->id, $this->sister->id, $company->id]);
+        foreach ($doors as $do => $in) {
+            $this->flushSession();
+            // من لا يحقّ له يُردّ، ولا يُسأل عن رمز
+            $this->actingAs($this->person())->post(route('law.act', $e->id), ['do' => $do] + $in)->assertForbidden();
+            $this->actingAs($writer)->post(route('law.act', $e->id), ['do' => $do] + $in)->assertRedirectContains(route('stepup.show'));
+            $this->assertSame($was, $state(), $do);
+        }
+        // وردُّ الاقتراح لا يسأل، ولا ما لن يُقبل: من اقترح لا يتحقّق
+        $mine = LinkDesk::propose($writer, $e, (string) $company->id);
+        $this->actingAs($writer)->post(route('law.act', $e->id), ['do' => 'verify', 'link' => $mine->id, 'seen' => $this->seen($mine)])->assertSessionHasErrors('link');
+        $this->actingAs($writer)->post(route('law.act', $e->id), ['do' => 'unlink', 'link' => $proposed->id, 'reason' => 'ليستا واحدة'])->assertSessionHasNoErrors();
+        $this->assertSame('refused', $proposed->fresh()->state);
     }
 
     public function test_the_access_page_is_for_who_grants(): void
