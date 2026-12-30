@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Security\RecoveryCodes;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 
 /** الملف الشخصي: بيانات المستخدم نفسه + تغيير كلمة مروره بنفسه */
 class ProfileController extends Controller
@@ -181,7 +183,7 @@ class ProfileController extends Controller
         // حدثٌ أمنيّ قانونيّ (MFA_ENABLED) — كان يمرّ بلا أثر (v2.399)
         hub_audit('تفعيل التحقق بخطوتين', 'users', $u->id, $u->name, ['after' => ['totp_enabled' => true, 'by' => 'صاحب الحساب']]);
 
-        return redirect()->route('profile.edit')->with('ok', '✅ فُعّلت المصادقة الثنائية — ستُطلب عند كل دخول');
+        return $this->handCodes($r, $u, true);
     }
 
     /** تعطيل — يتطلب رمزاً صحيحاً */
@@ -189,16 +191,50 @@ class ProfileController extends Controller
     {
         $u = auth()->user();
         abort_unless($u->totp_enabled, 422);
-        if (! \App\Support\Security\Totp::verifyOnce((string) $u->totp_secret_cipher, hub_str($r->input('code')), '2fa-disable:' . $u->id)) {
-            return back()->withErrors(['code' => 'الرمز غير صحيح']);
+        $code = hub_str($r->input('code'));
+        if (! \App\Support\Security\Totp::verifyOnce((string) $u->totp_secret_cipher, $code, '2fa-disable:' . $u->id)
+            && ! RecoveryCodes::spend($u, $code, 'إطفاء التحقق بخطوتين')) {
+            return back()->withErrors(['code' => 'الرمز غير صحيح. اكتب رمز التطبيق أو رمز استرداد لم يُستعمل.']);
         }
 
         $u->totp_secret_cipher = null;
         $u->totp_enabled = false;
+        $u->recovery_codes = null;   // قائمةُ جهازٍ أُطفئ لا تفتح ما يُفعَّل بعده
+        $r->session()->forget('2fa:codes');
         $u->saveQuietly();
         hub_audit('إطفاء التحقق بخطوتين', 'users', $u->id, $u->name, ['after' => ['totp_enabled' => false, 'by' => 'صاحب الحساب']]);
 
         return redirect()->route('profile.edit')->with('ok', 'عُطّلت المصادقة الثنائية');
+    }
+
+    /** قائمةٌ جديدةٌ تُبطل القديمة — برمز التطبيق وحده: من لا هاتفَ معه يُطفئ ثم يُفعّل */
+    public function twofaCodes(Request $r)
+    {
+        $u = auth()->user();
+        abort_unless($u->totp_enabled, 422);
+        if (! \App\Support\Security\Totp::verifyOnce((string) $u->totp_secret_cipher, hub_str($r->input('code')), '2fa-codes:' . $u->id)) {
+            return back()->withErrors(['codes_code' => 'الرمز غير صحيح أو انتهى. اكتب الرمز الظاهر الآن في التطبيق.']);
+        }
+
+        return $this->handCodes($r, $u, false);
+    }
+
+    /** تنتظر في الجلسة مُعمّاةً حتى تُعرض مرّةً واحدة */
+    private function handCodes(Request $r, \App\Models\User $u, bool $first)
+    {
+        $r->session()->put('2fa:codes', Crypt::encrypt(['codes' => RecoveryCodes::issue($u), 'first' => $first]));
+
+        return redirect()->route('profile.2fa.codes.show');
+    }
+
+    /** تُسحب من الجلسة وهي تُعرض: تحديثُ الصفحة لا يعيدها */
+    public function twofaCodesShow(Request $r)
+    {
+        $sealed = $r->session()->pull('2fa:codes');
+        if (! is_string($sealed)) return redirect()->route('profile.edit');
+
+        return response()->view('profile.codes', Crypt::decrypt($sealed) + ['client' => hub_is_client(auth()->user())])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function update(Request $r)

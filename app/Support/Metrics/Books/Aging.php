@@ -149,7 +149,7 @@ final class Aging
         // أسماءُ القيود للصفحة وحدها: حملُها في الجمع يُخرجه من الفهرس
         $moves = [];
         foreach ($b->sources as $s) {
-            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->whereIn('odoo_id', $got->where('source', (string) $s->id)->pluck('line')->all())->pluck('move_name', 'odoo_id') as $id => $n) $moves["{$s->id}:{$id}"] = $n;
+            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereIn('odoo_id', $got->where('source', (string) $s->id)->pluck('line')->all())->pluck('move_name', 'odoo_id') as $id => $n) $moves["{$s->id}:{$id}"] = $n;
         }
 
         return self::paginate($got->map(function ($r) use ($b, $names, $moves, $w) {

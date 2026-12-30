@@ -54,7 +54,8 @@ trait Auditable
             $v = $data[$col];
             if ($v === null || $v === '') continue;
 
-            $plain = (string) $v;
+            // عمودٌ يُقرأ مصفوفةً (رموزُ الاسترداد) يُبصَم بنصّه المخزون
+            $plain = is_array($v) ? (string) json_encode($v) : (string) $v;
             try { $plain = \Illuminate\Support\Facades\Crypt::decryptString($plain); }
             catch (\Throwable $e) { /* نصٌّ صريحٌ قديم — يُبصَم كما هو ولا يُكتب */ }
 

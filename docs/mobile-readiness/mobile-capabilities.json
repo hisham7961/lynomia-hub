@@ -29,9 +29,10 @@
         ],
         "mfa": {
             "methods": [
-                "totp"
+                "totp",
+                "recovery"
             ],
-            "note": "webauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)",
+            "note": "recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)",
             "code": "MFA_REQUIRED"
         },
         "step_up": {

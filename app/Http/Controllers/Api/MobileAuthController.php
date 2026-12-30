@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Security\AccountLockout;
 use App\Support\Platform\Api;
 use App\Support\Security\LoginSentry;
+use App\Support\Security\RecoveryCodes;
 use App\Support\Mobile\MobileSessionService;
 use App\Support\Security\SecurityRadar;
 use App\Support\Security\StepUp;
@@ -104,7 +105,7 @@ class MobileAuthController extends Controller
 
         $installation = $this->registerInstallation($user, $data, $r);
 
-        // ── MFA صادقة (F10): يُعلَن `totp` حصراً — ما يستطيع الخادمُ التحقّقَ منه ──
+        // ── MFA صادقة (F10): يُعلَن ما يستطيع الخادمُ التحقّقَ منه — `totp`، و`recovery` لمن بقي له رمز ──
         if ($user->totp_enabled) {
             $ttl         = max(1, (int) setting('mobile.mfa_challenge_min', 5));
             $challengeId = (string) Str::uuid();
@@ -121,7 +122,7 @@ class MobileAuthController extends Controller
             return Api::error(Api::MFA_REQUIRED, 401,
                 'تسجيلُ الدخول يتطلّب رمزَ التحقق بخطوتين', [
                     'challenge_id' => $challengeId,
-                    'methods'      => ['totp'],   // لا webauthn (F10: دورانُه للجوال غيرُ مبنيٍّ بعد)
+                    'methods'      => $this->mfaMethods($user),   // لا webauthn (F10: دورانُه للجوال غيرُ مبنيٍّ بعد)
                     'expires_at'   => now()->addMinutes($ttl)->toIso8601String(),
                 ]);
         }
@@ -170,14 +171,16 @@ class MobileAuthController extends Controller
             return $this->lockedResponse($user);
         }
 
-        if (! Totp::verifyOnce((string) $user->totp_secret_cipher, hub_str($data['code']), 'login:' . $user->id)) {
+        // رمزُ التطبيق ستّةُ أرقام ورمزُ الاسترداد عشرُ خانات، فالخانةُ واحدة
+        if (! Totp::verifyOnce((string) $user->totp_secret_cipher, hub_str($data['code']), 'login:' . $user->id)
+            && ! RecoveryCodes::spend($user, hub_str($data['code']))) {
             AccountLockout::bump($user);
             Auth::setUser($user);
             hub_audit('فشل رمز التحقق', null, null, $user->name, ['user_id' => $user->id]);
 
             // التحدّي يبقى صالحاً لإعادة المحاولة (خنق 6,1 + قفلُ الحساب يحدّان التخمين)
             return Api::error(Api::MFA_REQUIRED, 401,
-                'الرمز غير صحيح أو انتهى — جرّب الرمز الحالي في التطبيق', ['methods' => ['totp']]);
+                'الرمز غير صحيح أو انتهى — جرّب الرمز الحالي في التطبيق', ['methods' => $this->mfaMethods($user)]);
         }
 
         // نجاحٌ ⇒ التحدّي يُستهلك لمرّةٍ واحدة (لا يُعاد سكُّ جلسةٍ ثانيةٍ منه)
@@ -207,6 +210,12 @@ class MobileAuthController extends Controller
             'app_version' => $payload['app_version'] ?? ($data['app_version'] ?? null),
             'platform'    => $payload['platform'] ?? null,
         ], $r);
+    }
+
+    /** @return list<string> */
+    private function mfaMethods(\Illuminate\Contracts\Auth\Authenticatable $user): array
+    {
+        return $user instanceof User && RecoveryCodes::left($user) > 0 ? ['totp', 'recovery'] : ['totp'];
     }
 
     /**

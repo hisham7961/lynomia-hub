@@ -7152,6 +7152,28 @@
         "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaDisable",
         "middleware": [
             "web",
+            "auth",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "profile/2fa/codes",
+        "name": "profile.2fa.codes",
+        "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaCodes",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "profile/2fa/codes",
+        "name": "profile.2fa.codes.show",
+        "action": "App\\Http\\Controllers\\Web\\ProfileController@twofaCodesShow",
+        "middleware": [
+            "web",
             "auth"
         ]
     },

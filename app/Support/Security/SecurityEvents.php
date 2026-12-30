@@ -31,6 +31,8 @@ final class SecurityEvents
         'MFA_FAILURE'             => ['فشل رمز التحقق', 'warning', ['فشل رمز التحقق']],
         'MFA_ENABLED'             => ['تفعيل التحقق بخطوتين', 'notice', ['تفعيل التحقق بخطوتين']],
         'MFA_DISABLED'            => ['إطفاء التحقق بخطوتين', 'high', ['إطفاء التحقق بخطوتين']],
+        'MFA_RECOVERY_ISSUED'     => ['إصدار رموز استرداد', 'notice', [RecoveryCodes::AUDIT_ISSUED]],
+        'MFA_RECOVERY_USED'       => ['استعمال رمز استرداد', 'high', [RecoveryCodes::AUDIT_USED]],
         'SUSPICIOUS_ACTIVITY'     => ['نشاط مريب', 'high', ['دخول مريب']],
         'LOGOUT'                  => ['خروج', 'info', ['خروج']],
         'PASSWORD_CHANGE'         => ['تغيير كلمة المرور', 'notice', ['تغيير كلمة المرور', 'إعادة تعيين كلمة مرور']],
