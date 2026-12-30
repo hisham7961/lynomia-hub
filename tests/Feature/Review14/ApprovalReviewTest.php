@@ -158,4 +158,39 @@ class ApprovalReviewTest extends TestCase
         $this->assertTrue($done);
         $this->assertNotSame(['معتمد', '9000.000'], [$now->status, (string) $now->amount], 'معتمدٌ بتسعة آلافٍ ومن اعتمده رأى مئة');
     }
+
+    public function test_صاحب_طلب_متتابع_لا_تقول_له_بوابته_عند_من_الدور(): void
+    {
+        $this->hubSetting('approval.chain_ordered', '1');
+        $first = $this->approver('first@test.local', [], ['name' => 'صاحبةُ الدور']);
+        $a = $this->workRequest($this->employee, $second = $this->approver('second@test.local'), ['chain' => [$first->id, $second->id]]);
+        $this->assertSame((string) $first->id, ApprovalChain::turn($a), 'المقدّمة: الدورُ للأولى');
+
+        $page = strip_tags((string) $this->actingAs($this->employee)->get(route('portal.me'))->assertOk()->getContent());
+        $this->assertTrue(str_contains($page, 'طلباتي المعلّقة'), 'المقدّمة: الطلبُ في بوّابته');
+        $this->assertTrue(str_contains($page, 'الدورُ الآن: صاحبةُ الدور'), 'تقول له «ينتظر القرار» ولا تقول عند من: السطرُ مكتوبٌ والاستعلامُ لا يقرأ meta');
+    }
+
+    public function test_فرق_بعد_اول_الستمئة_حرف_لا_تعرضه_صفحة_القرار_ويعتمده_من_ضغط_فيها(): void
+    {
+        $same = str_repeat('بندُ العقد كما هو. ', 45);
+        $t = $this->aTask(['desc' => $same . 'والقيمةُ مئةُ دينار']);
+        $a = $this->protectedEdit($this->employee, $t, ['desc' => $same . 'والقيمةُ ألفُ دينار'], ['desc']);
+        $reader = $this->approver('reads@test.local');
+
+        $page = html_entity_decode((string) $this->actingAs($reader)->get(route('m.show', ['approvals', $a->id]))->assertOk()->getContent());
+        $this->assertTrue(str_contains($page, 'اعتماد وتنفيذ'), 'المقدّمة: له أن يعتمد من هذه الصفحة');
+        $this->assertTrue(str_contains($page, 'والقيمةُ ألفُ دينار'), 'الخانتان متطابقتان أمامه (٦٠ حرفاً، و٦٠٠ عند المرور بالفأرة) ولا سبيلَ في الصفحة إلى الباقي');
+    }
+
+    public function test_اطفاء_مهلة_الطلبات_لا_يوقف_سقوط_ما_ختم_بها(): void
+    {
+        $this->hubSetting('approval.expire_days', '3');
+        $a = $this->workRequest($this->employee, $boss = $this->approver('late@test.local'));
+        $this->hubSetting('approval.expire_days', '0');
+        $this->travel(5)->days();
+
+        $this->actingAs($boss);
+        $this->assertSame(ApprovalService::APPROVED, ApprovalService::decide($a->id, 'approve', $boss)->code, 'المهلةُ مطفأةٌ منذ خمسة أيام والطلبُ يسقط بها، ولا تقول الشاشةُ ذلك');
+    }
 }

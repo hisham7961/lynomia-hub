@@ -3,15 +3,20 @@
 namespace Tests\Feature\Review14;
 
 use App\Models\Company;
+use App\Models\Incident;
+use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Access\CompanyGrantDesk;
 use App\Support\Access\CompanyGrants;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\TestCase;
 
 /** مراجعةٌ مستقلّة للدفعة ١٤ — الشركةُ بموعد (D-013). كلُّ اختبارٍ هنا عيبٌ قائم، ويفشل حتى يُصلَح */
 class CompanyGrantReviewTest extends TestCase
 {
+    use InteractsWithMobileAuth;
+
     private Company $a;
 
     private Company $b;
@@ -46,5 +51,40 @@ class CompanyGrantReviewTest extends TestCase
         CompanyGrants::forget();
         $this->assertSame('55512345', $u->fresh()->phone);
         $this->assertSame([], hub_company_ids($u->fresh()), 'حفظُ الهاتف أعطاه شركةَ المدير بلا موعد');
+    }
+
+    public function test_من_انتهت_منحته_يقرا_في_قائمة_النموذج_عناوين_حوادث_الشركة_التي_اغلقت_عنه(): void
+    {
+        $u = $this->person('dated@test.local');
+        $this->assertNull(CompanyGrantDesk::give($this->person('admin@test.local', ['users' => 1]), $u, [$this->b->id], null, now()->addDays(2), 'يغطّي زميلاً في إجازته', true));
+        $p = Project::create(['name' => 'مشروعُ الصفصاف', 'status' => 'قيد التنفيذ', 'company_id' => $this->b->id]);
+        Incident::create(['title' => 'اختراقُ خادم الرواتب', 'severity' => 'حرج', 'status' => 'مفتوح', 'project_id' => $p->id]);
+        $this->travel(3)->days();
+        $this->actingAs($u);
+        CompanyGrants::forget();
+
+        $this->assertFalse(str_contains((string) $this->get(route('m.index', 'incidents'))->assertOk()->getContent(), 'اختراقُ خادم الرواتب'), 'المقدّمة: قائمةُ الحوادث مغلقةٌ عنه');
+        $this->assertFalse(str_contains((string) $this->get(route('m.create', 'deploys'))->assertOk()->getContent(), 'اختراقُ خادم الرواتب'),
+            'قائمةُ «الحادثة» في نموذج النشر تعرض عناوينَ كلِّ الشركات: ما تُعرف شركتُه من مشروعه لا يُصفّى');
+    }
+
+    public function test_جوال_من_انتهت_منحته_لا_يقال_له_ان_يمحو_ما_زامنه_من_الشركة_التي_اغلقت_عنه(): void
+    {
+        $u = $this->person('dated@test.local');
+        $this->assertNull(CompanyGrantDesk::give($this->person('admin@test.local', ['users' => 1]), $u, [$this->b->id], null, now()->addDays(2), 'يغطّي زميلاً في إجازته', true));
+        $p = Project::create(['name' => 'مشروعُ الصفصاف', 'status' => 'قيد التنفيذ', 'company_id' => $this->b->id]);
+        $sync = function (string $cursor = '') use ($u) {
+            CompanyGrants::forget();
+            $token = $this->mobileLogin($u, 'inst-dated-sync-01')['access_token'];
+
+            return $this->withHeaders($this->bearer($token))->getJson('/api/mobile/v1/sync/projects?cursor=' . urlencode($cursor))->assertOk()->json('data');
+        };
+        $before = $sync();
+        $this->assertContains($p->id, array_column($before['records'], 'id'), 'المقدّمة: زامنه وهو له');
+        $this->travel(3)->days();
+        $after = $sync($before['next_cursor']);
+
+        $this->assertTrue(in_array($p->id, array_column($after['tombstones'], 'id'), true) || $after['sync_version'] !== $before['sync_version'],
+            'لا شاهدَ حذفٍ ولا نسخةٌ جديدة: يبقى المشروعُ في خبيئة الجهاز ويُعرض بلا اتصال');
     }
 }
