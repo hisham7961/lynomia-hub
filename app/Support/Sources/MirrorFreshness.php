@@ -24,48 +24,66 @@ final class MirrorFreshness
 {
     public const STALE_HOURS = 6;
 
-    /** المجموعةُ ⇒ كياناتُها. ومفتاحا المؤشّرين مرادفان لها */
+    /** المجموعةُ ⇒ كياناتُها، وأوّلُها صاحبُ يوم البداية. ومفتاحا المؤشّرين مرادفان للمبيعات */
     private const GROUPS = [
         'orders' => ['orders', 'order_lines'], 'sales.confirmed' => ['orders', 'order_lines'],
         'invoices' => ['invoices', 'invoice_lines'], 'sales.invoiced' => ['invoices', 'invoice_lines'],
+        'books' => ['ledger', 'accounts'], 'aging' => ['ledger', 'accounts', 'reconciles'], 'payments' => ['payments'],
+        'stock' => ['stock'], 'purchases' => ['purchases', 'purchase_lines'],
+    ];
+
+    /** يومُ المستند وما يدخل رقماً من أحواله. والمخزونُ لقطةٌ بلا تاريخ: لا بدايةَ له */
+    private const DAYS = [
+        'orders' => ['order_day', [['state' => 'sale'], ['state' => 'done']]],
+        'invoices' => ['invoice_day', [['state' => 'posted', 'move_type' => 'out_invoice'], ['state' => 'posted', 'move_type' => 'out_refund']]],
+        'ledger' => ['entry_day', [['state' => 'posted']]],
+        'payments' => ['paid_day', [['state' => 'posted'], ['state' => 'in_process'], ['state' => 'paid']]],
+        'purchases' => ['order_day', [['state' => 'purchase'], ['state' => 'done']]],
     ];
 
     /**
      * @param  Collection<int, OdooCompany>  $sources  من `MirrorScope` حصراً
-     * @param  string  $entityGroup  `orders` أو `invoices` (أو `sales.confirmed` · `sales.invoiced`)
-     * @return array{state: string, complete_through: ?CarbonImmutable, first_completed_at: ?CarbonImmutable, since_day: ?string, held: int}
+     * @param  string  $entityGroup  `orders` · `invoices` · `books` · `aging` · `payments` · `stock` · `purchases` (أو `sales.confirmed` · `sales.invoiced`)
+     * @return array{state: string, complete_through: ?CarbonImmutable, first_completed_at: ?CarbonImmutable, since_day: ?string, held: int, absent: list<string>}
      *         الوقتان بتوقيت المنشأة. و`since_day` أوّلُ يومٍ له مستندٌ يدخل المؤشّر: ما قبله «غيرُ متاح».
-     *         و`held` صفوفٌ وصلت ولم تُحفظ بعد: الرقمُ ينقصها.
+     *         و`held` صفوفٌ وصلت ولم تُحفظ بعد: الرقمُ ينقصها. و`absent` أسماءُ ما ليس مثبّتاً في المصدر.
      */
     public static function for(Collection $sources, string $entityGroup): array
     {
         $entities = self::GROUPS[$entityGroup] ?? throw new \InvalidArgumentException("مجموعةٌ غيرُ معروفة: {$entityGroup}");
-        $none = ['state' => 'none', 'complete_through' => null, 'first_completed_at' => null, 'since_day' => null, 'held' => 0];
+        $none = ['state' => 'none', 'complete_through' => null, 'first_completed_at' => null, 'since_day' => null, 'held' => 0, 'absent' => []];
         if ($sources->isEmpty()) return $none;
 
         $conns = $sources->pluck('connection_id')->unique()->values()->all();
-        $held = OdooSyncReject::query()->whereIn('connection_id', $conns)->whereIn('entity', $entities)->count();
-        $cursors = OdooSyncCursor::query()->whereIn('connection_id', $conns)->whereIn('entity', $entities)
-            ->whereNotNull('first_completed_at')->whereNotNull('complete_through_utc')->get(['complete_through_utc', 'first_completed_at']);
-        if ($cursors->count() < count($conns) * count($entities)) return ['state' => 'never', 'held' => $held] + $none;
+        $held = OdooSyncReject::query()->whereIn('connection_id', $conns)->whereIn('entity', $entities)
+            ->where(fn ($q) => $q->whereNull('odoo_company_id')->orWhereIn('odoo_company_id', $sources->pluck('id')->all()))->count();
+        // للمجالات مؤشّرٌ لكلِّ شركة (`ledger@3`)، وللمبيعات مؤشّرٌ للحساب كلِّه
+        $keys = [];
+        foreach ($sources as $s) foreach ($entities as $e) $keys[] = [$s->connection_id, $e, $e . '@' . $s->odoo_id];
+        $rows = OdooSyncCursor::query()->whereIn('connection_id', $conns)->whereIn('entity', array_unique(array_merge(array_column($keys, 1), array_column($keys, 2))))
+            ->get(['connection_id', 'entity', 'complete_through_utc', 'first_completed_at', 'absent_at'])->keyBy(fn ($c) => $c->connection_id . '|' . $c->entity);
+        $cursors = array_map(fn (array $k) => $rows["{$k[0]}|{$k[2]}"] ?? $rows["{$k[0]}|{$k[1]}"] ?? null, $keys);
+        $absent = [];
+        foreach ($cursors as $i => $c) if ($c?->absent_at !== null) $absent[$keys[$i][1]] = ReadModels::spec($keys[$i][1])['label'];
+        $none = ['held' => $held, 'absent' => array_values($absent)] + $none;
+        foreach ($cursors as $c) if ($c === null || $c->first_completed_at === null || $c->complete_through_utc === null) return ['state' => 'never'] + $none;
 
         $tz = (string) config('app.timezone');
-        $through = CarbonImmutable::parse((string) $cursors->min('complete_through_utc'), 'UTC')->setTimezone($tz);
+        $through = CarbonImmutable::parse((string) min(array_map(fn ($c) => (string) $c->complete_through_utc, $cursors)), 'UTC')->setTimezone($tz);
 
         return [
             'state' => $through->lt(CarbonImmutable::now($tz)->subHours(self::STALE_HOURS)) ? 'stale' : 'ok',
             'complete_through' => $through,
-            'first_completed_at' => CarbonImmutable::parse((string) $cursors->max('first_completed_at'), $tz),
+            'first_completed_at' => CarbonImmutable::parse((string) max(array_map(fn ($c) => (string) $c->first_completed_at, $cursors)), $tz),
             'since_day' => self::since($sources->pluck('id')->all(), $entities[0]),
-            'held' => $held,
-        ];
+        ] + $none;
     }
 
     /** @param list<string> $companyIds */
     private static function since(array $companyIds, string $entity): ?string
     {
-        [$col, $kinds] = $entity === 'orders' ? ['order_day', [['state' => 'sale'], ['state' => 'done']]]
-            : ['invoice_day', [['state' => 'posted', 'move_type' => 'out_invoice'], ['state' => 'posted', 'move_type' => 'out_refund']]];
+        if (! isset(self::DAYS[$entity])) return null;
+        [$col, $kinds] = self::DAYS[$entity];
         $days = [];
         // قيمةٌ واحدةٌ لكلِّ (شركة، حالة) من رأس الفهرس، لا مسحٌ لكلِّ المستندات قبل كلِّ رقم
         foreach ($companyIds as $id) {
