@@ -204,18 +204,18 @@ class ReportScheduleTest extends ReportsCase
         $this->assertSame(['sent', 'sent'], $s->people()->orderBy('created_at')->orderBy('id')->pluck('last_status')->all());
     }
 
-    /** تعذّر على واحدٍ وغيرُه ينتظر المصدر: ثلاثُ محاولاتٍ لا واحدةٌ كلَّ دقيقةٍ ثلاثَ ساعات، ويُقال لصاحبها حين يُغلق الدور */
+    /** تعذّر على واحدٍ وغيرُه ينتظر المصدر: ثلاثُ محاولاتٍ لا واحدةٌ كلَّ دقيقةٍ ثلاثَ ساعات، ولمن انتظر محاولاتُه كاملةً بعدها */
     public function test_a_failure_is_not_retried_all_the_time_another_waits(): void
     {
         $this->world();
         [$u, $v] = $this->saved('profit', ['period' => 'month', 'compare' => 'previous'], 'الشهرُ حتى أمس');
-        $bad = $this->manager();
+        [$bad, $late] = [$this->manager(), $this->manager()];
         $bad->update(['name' => 'هدى']);
-        $s = $this->plan($u, $v, [$u, $bad], ['frequency' => 'daily', 'hour' => 0]);
+        $s = $this->plan($u, $v, [$late, $bad], ['frequency' => 'daily', 'hour' => 0]);
         $this->booksOn(throughUtc: '2026-06-15 20:45:00');
-        $down = true;
-        DB::listen(function (QueryExecuted $q) use (&$down, $bad) {
-            if ($down && preg_match('/^select \* from .users. where /', $q->sql) && in_array($bad->id, $q->bindings, true)) throw new \RuntimeException('انقطعت القاعدة');
+        $down = $bad->id;
+        DB::listen(function (QueryExecuted $q) use (&$down) {
+            if (preg_match('/^select \* from .users. where /', $q->sql) && in_array($down, $q->bindings, true)) throw new \RuntimeException('انقطعت القاعدة');
         });
         $failed = [];
         foreach (['00:00:05', '00:01:05', '00:02:05', '00:03:05', '01:00:05'] as $at) {
@@ -223,10 +223,13 @@ class ReportScheduleTest extends ReportsCase
             $failed[] = ReportDispatch::run()['failed'];
         }
         $this->assertSame([[1, 1, 1, 0, 0], ReportDispatch::WAITING, null], [$failed, $s->fresh()->last_status, $s->fresh()->last_slot]);
-        $down = false;
+        $down = $late->id;
         $this->travelTo('2026-06-16 03:00:05');
+        $this->assertSame([1, null], [ReportDispatch::run()['failed'], $s->fresh()->last_slot]);
+        $down = null;
+        $this->travelTo('2026-06-16 03:01:05');
         ReportDispatch::run();
-        $this->assertSame([[], ReportDispatch::FAILED, '2026-06-16'], [$this->bell($bad), $s->fresh()->last_status, $s->fresh()->last_slot]);
+        $this->assertSame([[], 1, ReportDispatch::FAILED, '2026-06-16'], [$this->bell($bad), count($this->bell($late)), $s->fresh()->last_status, $s->fresh()->last_slot]);
         $this->assertCount(1, array_filter(array_column($this->bell($u), 'text'), fn (string $t) => str_contains($t, 'تعذّر إرسالُه إلى هدى')));
     }
 

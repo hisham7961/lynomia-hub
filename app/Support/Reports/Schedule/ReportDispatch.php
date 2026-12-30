@@ -125,8 +125,9 @@ final class ReportDispatch
         }
         // انتهت محاولاتُه فيُسجَّل الآن: لا تُعاد كلَّ دقيقةٍ ما دام غيرُه ينتظر المصدر
         foreach ($failed as $id) self::record($s, $slot, $id, self::FAILED);
-        if ($waiting) {
-            if ($s->last_status !== self::WAITING) $s->update(['last_status' => self::WAITING]);
+        if ($waiting) {   // ولمن ينتظر محاولاتُه كاملةً حين يصل مصدرُه
+            $s->fill(['last_status' => self::WAITING, 'failures' => 0]);
+            if ($s->isDirty()) $s->save();
 
             return;
         }
