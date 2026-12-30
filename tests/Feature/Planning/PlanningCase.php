@@ -81,4 +81,13 @@ abstract class PlanningCase extends TestCase
         DB::table('subscriptions')->insert(['id' => (string) Str::uuid(), 'service' => $service, 'renew' => $renew, 'amount' => $amount, 'cycle' => $cycle, 'auto_renew' => $auto, 'currency' => $currency, 'status' => 'نشط', 'company_id' => ($c ?? $this->co)->id,
             'version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
     }
+
+    /** @param array<string, mixed> $x */
+    protected function recurringRow(string $name, string $next, string $amount, string $cycle = 'شهري', array $x = []): string
+    {
+        DB::table('recurring_docs')->insert($x + ['id' => $id = (string) Str::uuid(), 'name' => $name, 'kind' => 'مصروف', 'amount' => $amount, 'currency' => 'KWD', 'cycle' => $cycle, 'next' => $next, 'company_id' => $this->co->id, 'status' => 'مفعّل', 'auto_post' => false,
+            'version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
 }

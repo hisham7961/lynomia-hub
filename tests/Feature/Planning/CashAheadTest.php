@@ -119,7 +119,8 @@ class CashAheadTest extends PlanningCase
         $r = CashAhead::forCompany($this->co->id)->run();
         $by = array_map(fn ($w) => $w['parts']['receivable'], $r['weeks']);
         $this->assertSame(['100.000', '200.000'], [$by[2], $by[6]]);
-        $this->assertSame(['amount' => '999.000', 'documents' => 1], $r['stuck']);
+        // زيد `measured` بعد المراجعة: كانت الشاشةُ تقول «تأخّرت أكثرَ من كلِّ ما سُدّد من قبل» لشركةٍ لم تُقَس عادتُها أصلاً، فصار السببُ مع الرقم
+        $this->assertSame(['amount' => '999.000', 'documents' => 1, 'measured' => true], $r['stuck']);
         $this->assertStringContainsString('999.000', implode(' ', $r['notes']));
     }
 
@@ -149,12 +150,6 @@ class CashAheadTest extends PlanningCase
         $this->assertSame('895.000', $r['recorded']['end']);
         $this->assertSame(['استضافة الخوادم'], array_column($r['same'], 'name'));
         $this->assertSame(['اشتراك تصميم'], array_column($r['twice'], 'name'));
-    }
-
-    private function recurringRow(string $name, string $next, string $amount, string $cycle = 'شهري'): void
-    {
-        DB::table('recurring_docs')->insert(['id' => (string) Str::uuid(), 'name' => $name, 'kind' => 'مصروف', 'amount' => $amount, 'currency' => 'KWD', 'cycle' => $cycle, 'next' => $next, 'company_id' => $this->co->id, 'status' => 'مفعّل', 'auto_post' => false,
-            'version' => 1, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /** اسمٌ من حرفين داخلَ اسمٍ آخر ليس هو، ومتكرّرٌ واقفٌ منذ سنةٍ لا تُجمع كلُّ مواعيده في الغد */

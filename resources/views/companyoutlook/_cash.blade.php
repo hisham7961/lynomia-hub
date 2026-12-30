@@ -28,9 +28,11 @@
     <tbody>@foreach ($c['weeks'] as $w)<tr><th scope="row">{{ $w['week'] }}<small>حتى {{ $on($w['to']) }}</small></th>@foreach ($cols as $b)<td class="mono"><bdi dir="ltr">{{ $money($w['parts'][$b['key']]) }}</bdi></td>@endforeach</tr>@endforeach</tbody></table></div></details>
 <details class="sl-table"><summary>من أين كلُّ رقم</summary>
     <dl class="olk-from">@foreach ($c['basis'] as $b)<div><dt>{{ $b['label'] }}</dt><dd>{{ $b['from'] }}.</dd></div>@endforeach</dl>
-    @if ($c['items'])<div class="tblwrap"><table class="tbl olk-tbl"><thead><tr><th scope="col">التزامٌ في Hub</th><th scope="col">موعدُه</th><th scope="col">المبلغ</th></tr></thead><tbody>@foreach ($c['items'] as $x)<tr><th scope="row">{{ $x['name'] }}</th><td>{{ $on($x['day']) }}</td><td class="mono"><bdi dir="ltr">{{ $money($x['amount']) }}</bdi></td></tr>@endforeach</tbody></table></div>@endif
-    @if ($c['same'])<p class="dfr-was">له فاتورةٌ في الدفاتر فحُسب منها وحدَها: {{ implode('، ', array_column($c['same'], 'name')) }}.</p>@endif
-    @if ($c['twice'])<p class="dfr-was">مكتوبٌ في وحدتين فحُسب مرّة: {{ implode('، ', array_column($c['twice'], 'name')) }}.</p>@endif
+    @if ($c['items'])<div class="tblwrap"><table class="tbl olk-tbl"><thead><tr><th scope="col">التزامٌ في Hub</th><th scope="col">موعدُه</th><th scope="col">المبلغ</th></tr></thead><tbody>@foreach ($c['items'] as $x)<tr><th scope="row">{{ $x['name'] }}@if ($x['day'] !== $x['on'])<small>مضى موعدُه، فحُسب في أوّل يوم</small>@endif</th><td>{{ $on($x['on']) }}</td><td class="mono"><bdi dir="ltr">{{ $money($x['amount']) }}</bdi></td></tr>@endforeach</tbody></table></div>@endif
+    @if ($c['same'])<h4 class="dfr-h4">وصل إلى الدفاتر، فحُسب منها وحدَها</h4>
+    <p class="dfr-was">يُعرف بمبلغه وقربِ موعده، لا باسم المورّد. فإن كان القيدُ لشيءٍ آخر فالخارجُ أكبرُ ممّا هنا.</p>
+    <div class="tblwrap"><table class="tbl olk-tbl"><thead><tr><th scope="col">التزامٌ في Hub</th><th scope="col">موعدُه</th><th scope="col">المبلغ</th><th scope="col">قيدُه في الدفاتر</th></tr></thead><tbody>@foreach ($c['same'] as $x)<tr><th scope="row">{{ $x['name'] }}</th><td>{{ $on($x['day']) }}</td><td class="mono"><bdi dir="ltr">{{ $money($x['amount']) }}</bdi></td><td><bdi dir="ltr">{{ $x['document'] }}</bdi><small>{{ $on($x['document_day']) }}</small></td></tr>@endforeach</tbody></table></div>@endif
+    @if ($c['twice'])<p class="dfr-was">مكتوبٌ في وحدتين فحُسب مرّة: {{ implode('، ', array_unique(array_map(fn ($x) => $x['name'] === $x['with'] ? $x['name'] : "«{$x['name']}» و«{$x['with']}»", $c['twice']))) }}.</p>@endif
 </details>
 @if ($o['can']['floor'])
 <form method="POST" action="{{ route('companyoutlook.floor') }}" class="sl-ask olk-floor">@csrf<input type="hidden" name="company" value="{{ $company }}">

@@ -44,6 +44,25 @@ class OutlookMobileTest extends PlanningCase
         $this->assertSame([], array_values(array_diff(array_keys($d), array_keys($top))));
     }
 
+    /** وصفوفُ النقد كذلك: التزامٌ مضى موعدُه، وآخرُ في الدفاتر بقيده، وثالثٌ في وحدتين، ومتأخّرٌ لا تُعرف عادتُه */
+    public function test_every_key_in_the_cash_rows_is_described(): void
+    {
+        $this->chart();
+        $this->entry('2025-01-01', [[1, '10000', '0'], [8, '0', '10000']]);
+        $this->entry('2026-07-01', [[2, '500', '0', ['due_day' => '2026-07-31']], [4, '0', '500']], ['partner_odoo_id' => 7, 'move_type' => 'out_invoice']);
+        $this->entry('2026-09-05', [[3, '0', '75', ['due_day' => '2026-09-21']], [5, '75', '0']], ['partner_odoo_id' => 501, 'move_type' => 'in_invoice', 'move_name' => 'BILL/2026/0007']);
+        $this->subscriptionRow('بريد', '2026-09-20', '75', 'سنوي');
+        $this->subscriptionRow('تخزين', '2026-09-08', '40', 'سنوي');
+        $this->recurringRow('رخصة', '2026-10-01', '30', 'سنوي');
+        $this->subscriptionRow('رخصة', '2026-10-01', '30', 'سنوي');
+        $c = $this->as($this->planner())->getJson(self::B)->assertOk()->json('data.cash');
+        $this->assertSame([false, 'BILL/2026/0007', 'رخصة'], [$c['stuck']['measured'], $c['same'][0]['document'], $c['twice'][0]['with']]);
+        $this->assertSame([['تخزين', '2026-09-08', '2026-09-10']], array_values(array_map(fn (array $x) => [$x['name'], $x['on'], $x['day']], array_filter($c['items'], fn (array $x) => $x['on'] !== $x['day']))));
+        $is = MobileOpenApi::spec()['components']['schemas']['OpsOutlookCash']['properties'];
+        foreach (['items', 'same', 'twice', 'weeks', 'days', 'past', 'basis'] as $k) $this->assertSame([], array_values(array_diff(array_keys($c[$k][0]), array_keys($is[$k]['items']['properties']))), $k);
+        $this->assertSame([], array_values(array_diff(array_keys($c['stuck']), array_keys($is['stuck']['properties']))));
+    }
+
     public function test_one_task_by_a_person_and_a_refusal_with_its_reason(): void
     {
         $this->story('5000');

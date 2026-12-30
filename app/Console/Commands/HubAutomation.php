@@ -467,7 +467,7 @@ class HubAutomation extends Command
         try {
             $budgets = DB::table('budgets')->whereNull('deleted_at')
                 ->where('status', 'نشطة')->whereNotNull('alert_pct')->where('alert_pct', '>', 0)
-                ->where('amount', '>', 0)->whereNull('basis')->limit(300)->get();   // موازنةُ المؤشّر لها راصدُها
+                ->where('amount', '>', 0)->when(\App\Support\Platform\SchemaCache::hasColumn('budgets', 'basis'), fn ($q) => $q->whereNull('basis'))->limit(300)->get();   // موازنةُ المؤشّر لها راصدُها، والعمودُ قد يسبقه الكود
             foreach ($budgets as $b) {
                 // النسبةُ من عملةِ الميزانية وما حُوِّل إليها بسعرِه — فلا إنذارَ من مجموعٍ مخلوط
                 $ba = hub_budget_actual($b);
@@ -531,6 +531,9 @@ class HubAutomation extends Command
                 // NoOverflow: مرساةُ ٣١ يناير كانت تقفز فبراير (addMonths يفيض
                 // إلى ٣ مارس) وتنجرف للأبد — نفس صنف عيب التقارير المُصلَح
                 $after = Carbon::parse($rec->next)->addMonthsNoOverflow($months)->toDateString();
+
+                // تقدّمُ الموعدِ لا يقول إنه دُفع: يبقى يومُه مكتوباً، ويسأل عنه النقدُ القادمُ الدفاترَ
+                $rec->meta = [\App\Support\Metrics\Planning\Commitments::PASSED_ON => $onDate] + (array) $rec->meta;
 
                 if ($rec->auto_post) {
                     $doc = null;
