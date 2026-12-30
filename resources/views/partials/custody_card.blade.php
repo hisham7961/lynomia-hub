@@ -30,7 +30,7 @@
 <section class="wq-held {{ $cuHolder ? 'on' : '' }}">
     <div class="wq-qrb">{!! $cuQr ?: '' !!}</div>
     <div class="wq-heldb"><small>كود العهدة</small><b class="mono">{{ FieldMask::text('assets', 'code', $row->code ?: '—') }}</b>
-        <p>@unless ($cuHid('type'))<a href="{{ route('custody.category', $cuCat['code']) }}">{{ $cuCat['name'] }} <bdi class="mono">{{ $cuCat['code'] }}</bdi></a>@endunless @if ($row->serial)، <bdi class="mono">S/N {{ \Illuminate\Support\Str::limit($row->serial, 24) }}</bdi>@endif @if ($row->loc)، {{ \Illuminate\Support\Str::limit($row->loc, 30) }}@endif</p></div>
+        <p>{{ $cuHid('type') ? 'الصنف ' . FieldMask::TEXT : '' }}@unless ($cuHid('type'))<a href="{{ route('custody.category', $cuCat['code']) }}">{{ $cuCat['name'] }} <bdi class="mono">{{ $cuCat['code'] }}</bdi></a>@endunless{{ $row->serial ? '، ' : '' }}@if ($row->serial)<bdi class="mono">S/N {{ \Illuminate\Support\Str::limit($row->serial, 24) }}</bdi>@endif @if ($row->loc)، {{ \Illuminate\Support\Str::limit($row->loc, 30) }}@endif</p></div>
     <div class="wq-by"><small>الحيازة</small><strong>{{ $cuHid('holderId') ? 'الحائز ' . FieldMask::TEXT : ($cuHolder ? 'بيد ' . $cuHolder : 'في المخزن — بلا حائز') }}</strong><p>{{ $cuHid('status') ? 'الحالة ' . FieldMask::TEXT : ($cuStatus ?: 'غير مصنّف') }}@if ($cuStation)، {{ \Illuminate\Support\Str::limit($cuStation, 40) }}@endif</p></div>
     <div class="wq-fa">@unless ($cuHid('code'))<a href="{{ route('custody.label', $row->id) }}" target="_blank" rel="noopener">ملصق ٤٠×٣٠ مم</a>@endunless<a href="{{ route('custody.spec', $row->id) }}" target="_blank" rel="noopener">بطاقة A5</a><a href="{{ route('custody.catalog') }}">الكتالوج</a></div>
 </section>

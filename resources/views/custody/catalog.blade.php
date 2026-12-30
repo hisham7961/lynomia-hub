@@ -7,9 +7,10 @@
     $noType = ! \App\Support\Assets\Custody::byType();
     $tot = collect($cats);
     $val = $tot->pluck('value')->filter(fn ($v) => $v !== null)->sum();
+    $worth = $tot->contains(fn ($c) => $c['value'] !== null);
 @endphp
 <div class="lx-head" style="--mh:{{ hub_mod_look('assets')['color'] }}">
-    <span class="lx-ico">🏷️</span><div><h2>كتالوج العهد</h2><p>@if ($noType)الأصناف {{ FieldMask::TEXT }}، والعهدُ في الجدول الكامل @else<b>{{ number_format($tot->sum('n')) }}</b> عهدة في <b>{{ number_format($tot->count()) }}</b> صنفاً@if ($noHeld)، ومن يحملها محجوب عن دورك @else، <b>{{ number_format($tot->sum('held')) }}</b> بيد موظفين و<b>{{ number_format($tot->sum('free')) }}</b> متاحة@endif @endif @if ($tot->contains(fn ($c) => $c['value'] !== null))، بقيمة <b>{{ number_format($val, 0) }}</b> {{ $cur }}@endif</p></div>
+    <span class="lx-ico">🏷️</span><div><h2>كتالوج العهد</h2><p>@if ($noType)الأصناف {{ FieldMask::TEXT }}، والعهدُ في الجدول الكامل@elseif ($noHeld)<b>{{ number_format($tot->sum('n')) }}</b> عهدة في <b>{{ number_format($tot->count()) }}</b> صنفاً، ومن يحملها محجوب عن دورك@else<b>{{ number_format($tot->sum('n')) }}</b> عهدة في <b>{{ number_format($tot->count()) }}</b> صنفاً، <b>{{ number_format($tot->sum('held')) }}</b> بيد موظفين و<b>{{ number_format($tot->sum('free')) }}</b> متاحة@endif{{ $worth ? '، بقيمة ' : '' }}@if ($worth)<b>{{ number_format($val, 0) }}</b> {{ $cur }}@endif</p></div>
     <div class="spacer"></div>
     <a class="btn ghost sm" href="{{ route('assets.life') }}">دورة الحياة</a>
     <a class="btn ghost sm" href="{{ route('m.index', 'assets') }}">الجدول الكامل</a>

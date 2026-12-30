@@ -16,7 +16,7 @@
 @endphp
 <div class="lx-head" style="--mh:{{ hub_mod_look('contracts')['color'] }}">
     <span class="lx-ico">⚖️</span>
-    <div><h2>المركز القانوني</h2><p>@if ($see['active'])<b>{{ $kpi['active'] }}</b> مستنداً سارياً @else عدد الساري {{ FieldMask::TEXT }} @endif، قيمتها @if ($see['value'])<b>{{ number_format($kpi['value'], 0) }}</b> {{ $currency }} @else {{ FieldMask::TEXT }} @endif</p></div>
+    <div><h2>المركز القانوني</h2><p>@if ($see['active'])<b>{{ $kpi['active'] }}</b> مستنداً سارياً@else عدد الساري {{ FieldMask::TEXT }}@endif، قيمتها @if ($see['value'])<b>{{ number_format($kpi['value'], 0) }}</b> {{ $currency }}@else{{ FieldMask::TEXT }}@endif</p></div>
     <div class="spacer"></div>
     @if (hub_can($u, 'contracts', 'a'))<a class="btn p sm" href="{{ route('m.create', 'contracts') }}">＋ مستند قانوني</a>@endif
 </div>

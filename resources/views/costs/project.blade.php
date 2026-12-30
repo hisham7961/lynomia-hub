@@ -78,7 +78,7 @@
         @endif
 
         <div class="sub" style="margin-top:8px">
-            @if ($sees['logged']){{ $pl['hours']['logged'] }} ساعة مسجَّلة@if ($sees['hours']) من {{ $pl['hours']['people'] }} منفّذ@endif @else ساعات العمل {{ $hid }}@endif،
+            {{ ! $sees['logged'] ? 'ساعات العمل ' . $hid : $pl['hours']['logged'] . ' ساعة مسجَّلة' . ($sees['hours'] ? ' من ' . $pl['hours']['people'] . ' منفّذ' : '') }}،
             متوسط أجر الساعة {{ $sees['wage'] ? $pl['hours']['avg_rate'] . ' ' . $c : $hid }}
         </div>
     </div>

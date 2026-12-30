@@ -56,7 +56,7 @@
 <div class="wq-ledger">
     @foreach (['منابرُنا' => [$m['outlets'], FieldMask::text('media', 'outlet', 'لا منابر مسجَّلة')], 'أصواتُنا' => [$m['voices'], FieldMask::text('media', 'speakerId', 'لم يُسجَّل متحدثٌ في أي ظهور')]] as $h => [$rows, $none])
         @php $mx = max(1, collect($rows)->max('n')); @endphp
-        <div><h3>{{ $h }}</h3><ul class="wq-bars">@forelse ($rows as $o)<li><span>{{ $o['name'] }}<small>@if ($o['reach'] !== null)وصول {{ number_format($o['reach']) }}@endif @if (! empty($o['neg']))، {{ $o['neg'] }} سلبي@endif</small></span><i style="--w:{{ round($o['n'] / $mx * 100) }}%"></i><b>{{ $o['n'] }}</b></li>@empty<li class="z">{{ $none }}</li>@endforelse</ul></div>
+        <div><h3>{{ $h }}</h3><ul class="wq-bars">@forelse ($rows as $o)<li><span>{{ $o['name'] }}<small>{{ implode('، ', array_filter([$o['reach'] !== null ? 'وصول ' . number_format($o['reach']) : '', ! empty($o['neg']) ? $o['neg'] . ' سلبي' : ''])) }}</small></span><i style="--w:{{ round($o['n'] / $mx * 100) }}%"></i><b>{{ $o['n'] }}</b></li>@empty<li class="z">{{ $none }}</li>@endforelse</ul></div>
     @endforeach
 </div>
 <p class="wq-nil">آخر حساب {{ \Illuminate\Support\Carbon::parse($m['at'])->diffForHumans() }}، من حقول «مركز الإعلام» و«الأحداث والمعارض». ارفع صورة كل ظهورٍ في «المرفق» لتظهر هنا.</p>
