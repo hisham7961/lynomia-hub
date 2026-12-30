@@ -342,7 +342,7 @@ final class AskContext
      */
     public function readings(): array
     {
-        return array_map(fn (array $b) => ['tool' => $this->sources[$b['source']]['tool'],
+        return array_map(fn (array $b) => ['tool' => $this->sources[$b['source']]['tool'], 'module' => $this->sources[$b['source']]['module'],
             'complete' => $this->sources[$b['source']]['complete']] + $b, $this->blocks);
     }
 

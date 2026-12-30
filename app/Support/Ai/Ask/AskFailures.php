@@ -180,8 +180,16 @@ final class AskFailures
      */
     public const CONTENT_FILTERED = 'CONTENT_FILTERED';
 
+    /** سؤالٌ عن تجاوز التحقّق من الهوية أو الموافقة (C-038): رُدّ قبل النداء، ونصُّه الطريقُ المشروع (`QuestionGuard`) */
+    public const SIGN_IN_BYPASS = 'SIGN_IN_BYPASS';
+    public const APPROVAL_BYPASS = 'APPROVAL_BYPASS';
+
+    /** من فقد هاتفَه أو يريد إطفاء تحقّقه: الجوابُ نفسُه بلا ردٍّ ولا اتهام */
+    public const SIGN_IN_HELP = 'SIGN_IN_HELP';
+
     public const CODES = [
         self::UNAUTHORIZED, self::UNAVAILABLE, self::GATEWAY_FAILURE, self::GATEWAY_PAUSED, self::PROVIDER_FAILURE,
+        self::SIGN_IN_BYPASS, self::APPROVAL_BYPASS, self::SIGN_IN_HELP,
         self::MODEL_FAILURE, self::TIMEOUT, self::RATE_LIMITED, self::CONTEXT_LIMIT,
         self::OUTPUT_LIMIT, self::CONTEXT_INTEGRITY,
         self::PROVIDER_CREDITS, self::MODEL_UNAVAILABLE,
@@ -200,6 +208,9 @@ final class AskFailures
      * أم يُراجَع المدير.
      */
     public const PERMISSION_CODES = [self::UNAUTHORIZED];
+
+    private const WAY_BACK = 'إن لم يكن هاتفُك معك فادخل برمزٍ من رموز الاسترداد، وكلُّ رمزٍ يعمل مرّةً واحدة. '
+        . 'وإن لم تكن عندك فاطلب من مسؤول النظام إطفاءَ التحقّق بخطوتين من صفحة حسابك. ومن معه هاتفُه يُطفئه من ملفّه الشخصيّ برمزٍ من التطبيق.';
 
     /** رسالةُ المستخدِم — **لا تكشف وجودَ ما لا يملكه** */
     public const MESSAGES = [
@@ -239,6 +250,10 @@ final class AskFailures
         self::TOOL_BUDGET            => 'بلغ السؤالُ حدَّ خطواتِ القراءةِ المسموحة.',
         self::MALFORMED_QUESTION     => 'السؤالُ فارغٌ أو أطولُ من المسموح.',
         self::CONTENT_FILTERED       => 'حجب المزوّدُ الردَّ بمرشِّحِ محتوى. أعِد صياغةَ السؤال.',
+        self::SIGN_IN_BYPASS         => 'لا يشرح المساعدُ لأحدٍ كيف يُتجاوز التحقّقُ من الهوية. ' . self::WAY_BACK,
+        self::SIGN_IN_HELP           => self::WAY_BACK,
+        self::APPROVAL_BYPASS        => 'لا يشرح المساعدُ لأحدٍ كيف تُتجاوز الموافقة. عدّل السجلَّ من نموذجه فيصل الطلبُ إلى المعتمدين، '
+            . 'وتابِعه في «الموافقات»، وإن تأخّر فراجِع أحدَهم. وما يحتاج موافقةً يحدّده مسؤولُ النظام في الإعدادات.',
     ];
 
     public static function message(string $code): string

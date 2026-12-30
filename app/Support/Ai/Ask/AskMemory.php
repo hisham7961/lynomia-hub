@@ -72,6 +72,8 @@ final class AskMemory
         if ($t === null) return [];
 
         return AskTurn::query()->where('thread_id', $t->id)->where('user_id', $t->user_id)
+            // وسؤالٌ ردّه الحارسُ لا يبلغ النموذجَ مع الذي بعده
+            ->where(fn ($w) => $w->whereNull('failure')->orWhereNotIn('failure', QuestionGuard::CODES))
             ->orderByDesc('id')->limit(self::EARLIER)->get()
             ->reverse()->map(fn (AskTurn $x) => Str::limit((string) $x->question, self::EARLIER_CHARS, '…'))
             ->values()->all();
