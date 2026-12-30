@@ -51,7 +51,7 @@ final class DocumentText
             return self::out('failed', $kind, error: 'DISK');
         }
 
-        return self::read($abs, $name);
+        return self::read($abs, $name, elsewhere: true);
     }
 
     private static function kind(string $name): ?string
@@ -67,11 +67,12 @@ final class DocumentText
     }
 
     /**
-     * ملفٌّ من مساره واسمِه: نصُّه، ونصُّ كلِّ صفحةٍ وحدَها (`each`)، وأرقامُ صفحاتٍ لم يُقرأ ما فيها (`unread`)، وأفيه أكثرُ ممّا قُرئ (`more`).
+     * ملفٌّ من مساره واسمِه: نصُّه، ونصُّ كلِّ صفحةٍ وحدَها إن عُرفت صفحاتُه (`each`)، وأرقامُ صفحاتٍ لم يُقرأ ما فيها (`unread`)، وأفيه أكثرُ ممّا قُرئ (`more`).
      *
+     * @param  bool  $elsewhere  ما لم يفتحه قارئُنا يُجرَّب له غيرُه، ولا حدَّ لما قد يأخذه: للأوامر لا لمن ينتظر
      * @return array{status: string, kind: ?string, text: string, pages: ?int, error: ?string, each: list<string>, unread: list<int>, more: bool}
      */
-    public static function read(string $abs, string $name, int $mostPages = self::MAX_PAGES): array
+    public static function read(string $abs, string $name, int $mostPages = self::MAX_PAGES, bool $elsewhere = false): array
     {
         $kind = self::kind($name);
         if ($kind === null) return self::out('unsupported', null);
@@ -80,7 +81,7 @@ final class DocumentText
 
         try {
             return match ($kind) {
-                'pdf' => self::pdf($abs, $mostPages),
+                'pdf' => self::pdf($abs, $mostPages, $elsewhere),
                 'docx' => self::office($abs, 'docx', ['word/document.xml'], '/<\/w:p>/'),
                 'pptx' => self::office($abs, 'pptx', self::entries($abs, '#^ppt/slides/slide\d+\.xml$#'), '/<\/a:p>/'),
                 'xlsx' => self::office($abs, 'xlsx', ['xl/sharedStrings.xml'], '/<\/si>/'),
@@ -103,7 +104,7 @@ final class DocumentText
         return mb_substr(trim($s), 0, self::MAX_CHARS);
     }
 
-    private static function pdf(string $abs, int $mostPages): array
+    private static function pdf(string $abs, int $mostPages, bool $elsewhere): array
     {
         $r = PdfText::read((string) file_get_contents($abs, false, null, 0, self::MAX_BYTES), $mostPages, self::MAX_CHARS);
         if ($r['status'] === PdfText::OK) {
@@ -111,7 +112,7 @@ final class DocumentText
 
             return self::out('ok', 'pdf', self::clean($text), $r['pages'], each: array_map(self::clean(...), $r['said']), unread: $r['unread'], more: $r['more'] || mb_strlen($text) > self::MAX_CHARS);
         }
-        if ($r['status'] === PdfText::DAMAGED || ($r['status'] === PdfText::SCANNED && $r['unopened'])) return self::pdfElsewhere($abs) ?? self::out('failed', 'pdf', pages: $r['pages'] ?: null, error: 'UNOPENED');
+        if ($r['status'] === PdfText::DAMAGED || ($r['status'] === PdfText::SCANNED && $r['unopened'])) return ($elsewhere ? self::pdfElsewhere($abs) : null) ?? self::out('failed', 'pdf', pages: $r['pages'] ?: null, error: 'UNOPENED');
 
         return $r['status'] === PdfText::SCANNED ? self::out('scanned', 'pdf', pages: $r['pages']) : self::out('failed', 'pdf', pages: $r['pages'] ?: null, error: strtoupper($r['status']));
     }
@@ -137,7 +138,7 @@ final class DocumentText
             return null;
         }
 
-        return $text === '' || preg_match('/[\p{Arabic}\p{Hebrew}]/u', $text) === 1 ? null : self::out('ok', 'pdf', $text, $pages);
+        return $text === '' || preg_match('/[\p{Arabic}\p{Hebrew}]/u', $text) === 1 ? null : self::out('ok', 'pdf', $text, $pages, more: mb_strlen($text) >= self::MAX_CHARS);
     }
 
     /** مسارُ `pdftotext` إن وُجد — ولا تنفيذَ لشيءٍ آخر */

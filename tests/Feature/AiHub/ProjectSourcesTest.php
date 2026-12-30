@@ -141,6 +141,29 @@ class ProjectSourcesTest extends TestCase
         $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
     }
 
+    /** عمليةٌ ماتت وهي تقرأ ملفّاً: يُجرَّب مرّةً ثانية، ثمّ يُتجاوز فلا يحبس ما بعده كلَّ يوم */
+    public function test_a_file_that_stops_the_run_is_tried_once_more_then_passed_over(): void
+    {
+        $file = $this->attach('scope.txt', 'نطاقُ العمل');
+        $said = fn () => DB::table('attachment_texts')->where('attachment_id', $file->id)->first();
+        $during = [];
+        $disk = Storage::disk('local');
+        Storage::shouldReceive('disk')->andReturnUsing(function () use (&$during, $said, $disk) {
+            $during[] = [$said()?->status, $said()?->error];
+
+            return $disk;
+        });
+
+        $this->assertSame(1, ProjectSources::run($this->pid, sites: false)['files']);
+        DB::table('attachment_texts')->update(['status' => 'failed', 'error' => 'STOPPED']);
+        $this->assertSame(1, ProjectSources::run($this->pid, sites: false)['files']);
+        $this->assertSame([['failed', 'STOPPED'], ['failed', 'STOPPED_AGAIN']], $during);
+        $this->assertSame(['ok', null], [$said()->status, $said()->error]);
+
+        DB::table('attachment_texts')->update(['status' => 'failed', 'error' => 'STOPPED_AGAIN']);
+        $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
+    }
+
     // ═══ الموقع ═══
 
     private function site(array $pages): void

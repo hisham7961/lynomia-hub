@@ -38,7 +38,8 @@ final class PdfText
 
     /**
      * @return array{status: string, pages: int, said: list<string>, unread: list<int>, more: bool, unopened: bool}
-     *   `said` نصُّ كلِّ صفحة · `unread` أرقامُ صفحاتٍ لم يُقرأ ما فيها · `more` في الملفِّ أكثرُ ممّا قُرئ · `unopened` فيه ما لم يُفتح
+     *   `said` نصُّ كلِّ صفحة، أو نصُّ الملفِّ كلِّه واحداً حين لا تُعرف صفحاتُه · `unread` أرقامُ صفحاتٍ لم يُقرأ ما فيها ·
+     *   `more` في الملفِّ أكثرُ ممّا قُرئ · `unopened` فيه ما لم يُفتح
      */
     public static function read(string $raw, int $mostPages, int $mostChars): array
     {
@@ -49,19 +50,19 @@ final class PdfText
         try {
             $file = new PdfObjects($raw);
             $tree = $file->pages($mostPages);
-            [$said, $unopened, $short] = self::words($file, $tree['pages'] ?? null, $mostChars);
-            [$pictures, $asAPage] = self::pictures($file);
+            $pictures = self::pictures($file);
+            [$said, $unopened, $short] = self::words($file, $tree['pages'] ?? null, $mostChars, $pictures);
         } catch (Throwable) {
             return $out;
         }
 
         $text = trim(implode("\n", $said));
         $out = ['pages' => $tree === null ? max(1, min($mostPages, (int) preg_match_all('/\/Type\s*\/Page[^s]/', $raw))) : count($tree['pages']),
-            'said' => $said, 'more' => $short || ($tree['more'] ?? false), 'unopened' => $unopened !== []] + $out;
-        if ($text === '' || ($pictures > 0 && mb_strlen($text) < self::LEAST_ON_A_PAGE * $out['pages'])) return ['status' => self::SCANNED, 'said' => []] + $out;
+            'said' => $tree === null ? [implode("\n\n", $said)] : $said, 'more' => $short || ($tree['more'] ?? false), 'unopened' => $unopened !== []] + $out;
+        if ($text === '' || ($pictures !== [] && mb_strlen($text) < self::LEAST_ON_A_PAGE * $out['pages'])) return ['status' => self::SCANNED, 'said' => []] + $out;
         if (! self::readsAsWords($text)) return ['status' => self::NO_MAP, 'said' => []] + $out;
 
-        $bare = $asAPage ? array_keys(array_filter($said, fn (string $page) => mb_strlen($page) < self::BARE)) : [];
+        $bare = in_array(true, $pictures, true) ? array_keys(array_filter($said, fn (string $page) => mb_strlen($page) < self::BARE)) : [];
         $unread = $tree === null ? [] : array_values(array_unique([...$bare, ...$unopened]));
         sort($unread);
 
@@ -72,9 +73,10 @@ final class PdfText
      * ما في كلِّ صفحةٍ من شجرةِ الصفحات. وبلا شجرةٍ يُقرأ كلُّ مجرىً يكتب بترتيبِه في الملفّ، ولا يُدّعى له رقمُ صفحة.
      *
      * @param  list<array{contents: list<int>, resources: string}>|null  $pages
+     * @param  array<int, bool>  $pictures
      * @return array{0: list<string>, 1: list<int>, 2: bool} الصفحات، ومواضعُ ما لم يُفتح كلُّه، وأفي الملفِّ أكثرُ ممّا قُرئ
      */
-    private static function words(PdfObjects $file, ?array $pages, int $mostChars): array
+    private static function words(PdfObjects $file, ?array $pages, int $mostChars, array $pictures): array
     {
         $saysItsFonts = $pages !== null && array_filter($pages, fn (array $page) => $file->under($page['resources'], 'Font') === null) === [];
         $words = new PageWords($file, $saysItsFonts ? [] : self::fontsByName($file));
@@ -82,8 +84,15 @@ final class PdfText
         $length = 0;
         $short = false;
 
-        foreach ($pages ?? array_map(fn (int $one) => ['contents' => [$one], 'resources' => ''], $file->withAStream()) as $page) {
-            $given = array_map($file->stream(...), array_filter($page['contents'], fn (int $one) => ! self::isAPicture((string) $file->says($one))));
+        foreach ($pages ?? $file->withAStream() as $page) {
+            if (is_int($page)) $page = ['contents' => [$page], 'resources' => ''];
+            $given = [];
+            $size = 0;
+            foreach ($page['contents'] as $one) {
+                if (isset($pictures[$one])) continue;
+                $given[] = $opened = $size > PdfObjects::MOST_INFLATED ? null : $file->stream($one);
+                $size += strlen((string) $opened);
+            }
             $contents = array_filter($given, 'is_string');
             if ($pages === null && ! str_contains(implode('', $contents), 'BT')) {
                 $short = $short || (count($contents) < count($given) && self::mayBeAPage((string) $file->says($page['contents'][0])));
@@ -116,28 +125,24 @@ final class PdfText
     private static function fontsByName(PdfObjects $file): array
     {
         $fonts = [];
-        foreach ($file->all() as $says) {
-            preg_match_all('/\/([^\s()<>\[\]{}\/%]+)\s+(\d+)\s+\d+\s+R\b/', $says, $named, PREG_SET_ORDER);
-            foreach ($named as [, $name, $number]) {
-                $font = (string) $file->says((int) $number);
-                if (preg_match('/\/Type\s*\/Font\b/', $font) === 1) $fonts[$name] ??= $font;
-            }
+        $are = array_filter($file->all(), fn (string $says) => preg_match('/\/Type\s*\/Font\b/', $says) === 1);
+        foreach ($are === [] ? [] : $file->all() as $says) {
+            foreach (PdfObjects::named($says) as $name => $number) if (is_int($number) && isset($are[$number])) $fonts[$name] ??= $are[$number];
         }
 
         return $fonts;
     }
 
-    /** @return array{0: int, 1: bool} كم صورةً فيه، وأفيها واحدةٌ بحجم صفحة */
+    /** @return array<int, bool> أرقامُ ما في الملفِّ من صور، وأكلٌّ منها بحجم صفحة */
     private static function pictures(PdfObjects $file): array
     {
-        $pictures = array_filter(array_map(fn (int $one) => (string) $file->says($one), $file->withAStream()), self::isAPicture(...));
+        $pictures = [];
+        foreach ($file->withAStream() as $one) {
+            $says = (string) $file->says($one);
+            if (preg_match('/\/Subtype\s*\/Image\b/', $says) === 1) $pictures[$one] = self::isAsLargeAsAPage($says);
+        }
 
-        return [count($pictures), array_filter($pictures, self::isAsLargeAsAPage(...)) !== []];
-    }
-
-    private static function isAPicture(string $says): bool
-    {
-        return preg_match('/\/Subtype\s*\/Image\b/', $says) === 1;
+        return $pictures;
     }
 
     private static function isAsLargeAsAPage(string $picture): bool

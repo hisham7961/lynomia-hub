@@ -7,6 +7,8 @@ namespace App\Support\Ai\Sources\Pdf;
  *
  * كائناتُ ملفِّ PDF بأرقامها أينما وضعها الملفّ: البرامجُ الحديثة تضع الصغيرَ منها في مجاري مضغوطة. وما كُتب مرّتين
  * فالأخيرُ هو المعتمد (برنامجٌ حفظ ما تغيّر وحدَه).
+ *
+ * والملفُّ من غيرِنا: لكلِّ ما يُعاد أو يتضاعف حدٌّ هنا وفي `PageWords` و`PdfFont`، فلا يُطيل ملفٌّ صغيرٌ القراءةَ ولا يملأ الذاكرة.
  */
 final class PdfObjects
 {
@@ -19,6 +21,20 @@ final class PdfObjects
     /** وأكبرُ ما يُفكّ من ملفٍّ واحد، بخطوطه وكائناته: ألفُ مجرىً كلٌّ منها تحت الحدّ هو الهجومُ نفسُه */
     public const MOST_IN_ALL = 4 * self::MOST_INFLATED;
 
+    /** قاموسٌ أو قائمةٌ أطولُ من هذا ملفٌّ فاسد، والبحثُ فيه يُعاد لكلِّ صفحة */
+    public const MOST_SAID = 512 * 1024;
+
+    /** أكثرُ ما يُمشى من فروعِ الشجرة، وما تشير إليه صفحةٌ واحدةٌ من مجارٍ */
+    private const MOST_BRANCHES = 50_000;
+
+    private const CONTENTS_OF_A_PAGE = 1000;
+
+    /** أقلُّ ما يُحسب على فتحِ مجرىً ولو كان خالياً */
+    private const AN_OPENING_COSTS = 1000;
+
+    /** أكثرُ ما يضاعف به الضغطُ ما فيه */
+    private const DEFLATES_AT_MOST = 1032;
+
     /** قائمةٌ أو قاموسٌ بكلِّ ما فيه */
     private const WHOLE = '(?<whole><<(?&held)*+>>|\[(?&held)*+\])'
         . '(?(DEFINE)(?<held>[^<>\[\]()]++|<[0-9A-Fa-f\s]*+>|(?&whole)|(?<said>\((?:[^\\\\()]++|\\\\.|(?&said))*+\))))';
@@ -29,8 +45,10 @@ final class PdfObjects
     /** @var array<int, array{0: int, 1: int}> أين يبدأ مجرى الكائن في الملفّ وكم طولُه */
     private array $streams = [];
 
-    /** حجمُ ما فُكّ حتى الآن */
+    /** حجمُ ما فُكّ حتى الآن، وما كان منه كائنات */
     private int $inflated = 0;
+
+    private int $unpacked = 0;
 
     public function __construct(private readonly string $raw)
     {
@@ -80,15 +98,26 @@ final class PdfObjects
     /** ما تحت مفتاح: المرجعُ يُتبَع، والقائمةُ والقاموسُ كما كُتبا */
     public function under(string $dictionary, string $key): ?string
     {
-        if (preg_match('/\/' . $key . '(?![\w.+-])\s*(?:(?<number>\d+)\s+\d+\s+R\b|' . self::WHOLE . ')/s', $dictionary, $found) !== 1) return null;
+        if (strlen($dictionary) > self::MOST_SAID || preg_match('/\/' . $key . '(?![\w.+-])\s*(?:(?<number>\d+)\s+\d+\s+R\b|' . self::WHOLE . ')/s', $dictionary, $found) !== 1) return null;
 
         return $found['number'] !== '' ? $this->says((int) $found['number']) : $found['whole'];
+    }
+
+    /** @return array<string, int|string> ما في قاموسٍ باسمه: رقمُ كائنٍ، أو ما كُتب في مكانه */
+    public static function named(string $dictionary): array
+    {
+        if (strlen($dictionary) > self::MOST_SAID) return [];
+        preg_match_all('/\/([^\s()<>\[\]{}\/%]++)\s*(?:(?<number>\d+)\s+\d+\s+R\b|' . self::WHOLE . ')/s', $dictionary, $found, PREG_SET_ORDER);
+        $named = [];
+        foreach ($found as $one) $named[$one[1]] ??= $one['number'] !== '' ? (int) $one['number'] : $one['whole'];
+
+        return $named;
     }
 
     /** @return list<int> أرقامُ ما تشير إليه قائمة */
     public static function references(string $list): array
     {
-        preg_match_all('/(\d+)\s+\d+\s+R\b/', $list, $found);
+        preg_match_all('/(\d+)\s+\d+\s+R\b/', strlen($list) > self::MOST_SAID ? '' : $list, $found);
 
         return array_map(intval(...), $found[1]);
     }
@@ -107,40 +136,54 @@ final class PdfObjects
         if ($root === null) return null;
 
         $pages = $seen = [];
-        $queue = [[$root, '']];
-        while ($queue !== [] && count($pages) < $most) {
-            [$number, $inherited] = array_shift($queue);
+        // الفروعُ التي نحن داخلَها: ما تحت كلٍّ منها، وأين بلغنا فيه، وما ورّثه
+        $open = [[[$root], 0, '']];
+        while (count($pages) < $most && ($deep = array_key_last($open)) !== null) {
+            [$below, $at, $inherited] = $open[$deep];
+            if (! isset($below[$at])) {
+                array_pop($open);
+                continue;
+            }
+            $open[$deep][1]++;
+            $number = $below[$at];
             $body = $this->says($number);
             // غائبٌ أو شجرةٌ تشير إلى نفسها: لا يوثق بترقيمِ ما بعدها فلا يُعطى
-            if ($body === null || isset($seen[$number])) return null;
+            if ($body === null || isset($seen[$number]) || count($seen) >= self::MOST_BRANCHES) return null;
 
             $seen[$number] = true;
             $resources = $this->under($body, 'Resources') ?? $inherited;
-            $below = $this->under($body, 'Kids');
-            if ($below !== null) {
-                $queue = [...array_map(static fn (int $one): array => [$one, $resources], self::references($below)), ...$queue];
+            $kids = $this->under($body, 'Kids');
+            if ($kids !== null) {
+                $open[] = [self::references($kids), 0, $resources];
                 continue;
             }
-            $pages[] = ['contents' => $this->contentsOf($body), 'resources' => $resources];
+            $pages[] = ['contents' => array_slice($this->contentsOf($body), 0, self::CONTENTS_OF_A_PAGE), 'resources' => $resources];
         }
 
-        return $pages === [] ? null : ['pages' => $pages, 'more' => $queue !== []];
+        return $pages === [] ? null : ['pages' => $pages, 'more' => array_filter($open, static fn (array $one): bool => isset($one[0][$one[1]])) !== []];
     }
 
     /** ما في المجرى إن كان مرشّحُه مفهوماً هنا. ومرشّحُ الصورةِ يُترك: صفحةٌ ممسوحةٌ يُقال إنّها لم تُقرأ */
     public function stream(int $number): ?string
     {
-        if (! isset($this->streams[$number]) || $this->inflated > self::MOST_IN_ALL) return null;
+        if (! isset($this->streams[$number]) || $this->inflated > self::MOST_IN_ALL || strlen($this->says[$number]) > self::MOST_SAID) return null;
         $stream = substr($this->raw, ...$this->streams[$number]);
-        if (preg_match('/\/Filter\s*(\/\w+|\[[^\]]*\])/', $this->says[$number], $found) === 1) {
+        $this->inflated += self::AN_OPENING_COSTS + strlen($this->says[$number]);
+        if (preg_match('/\/Filter\s*(\/\w+|\[[\s\/\w]*+\])/', $this->says[$number], $found) === 1) {
             preg_match_all('/\w+/', $found[1], $filters);
-            foreach ($filters[0] as $filter) {
+            foreach (count($filters[0]) > 3 ? [''] : $filters[0] as $filter) {
+                $packed = strlen($stream);
                 $stream = match ($filter) {
                     'FlateDecode' => self::inflated($stream),
                     'ASCII85Decode' => self::fromLetters($stream),
                     default => null,
                 };
-                if ($stream === null) return null;
+                if ($stream === null) {
+                    // قد يكون فُكّ منه ما يبلغ الحدَّ قبل أن يُردّ، فيُحسب عليه
+                    $this->inflated += min($packed * self::DEFLATES_AT_MOST, self::MOST_INFLATED);
+
+                    return null;
+                }
             }
         }
         $this->inflated += strlen($stream);
@@ -157,15 +200,17 @@ final class PdfObjects
         return $inflated === false ? null : $inflated;
     }
 
-    /** بايتاتٌ كُتبت حروفاً، خمسةٌ لكلِّ أربعة */
-    private static function fromLetters(string $stream): string
+    /** بايتاتٌ كُتبت حروفاً، خمسةٌ لكلِّ أربعة، و`z` أربعةُ أصفار */
+    private static function fromLetters(string $stream): ?string
     {
-        $letters = str_replace('z', '!!!!!', (string) preg_replace('/\s+/', '', explode('~>', $stream, 2)[0]));
+        $letters = (string) preg_replace('/\s+/', '', explode('~>', $stream, 2)[0]);
+        if (strlen($letters) + 4 * substr_count($letters, 'z') > self::MOST_INFLATED) return null;
+        $letters = str_replace('z', '!!!!!', $letters);
         $bytes = '';
-        foreach (str_split($letters, 5) as $five) {
+        for ($at = 0, $length = strlen($letters); $at < $length; $at += 5) {
             $sum = 0;
-            foreach (str_split(str_pad($five, 5, 'u')) as $letter) $sum = $sum * 85 + ord($letter) - 33;
-            $bytes .= substr(pack('N', $sum & 0xFFFFFFFF), 0, strlen($five) - 1);
+            for ($one = 0; $one < 5; $one++) $sum = $sum * 85 + ord($letters[$at + $one] ?? 'u') - 33;
+            $bytes .= substr(pack('N', $sum & 0xFFFFFFFF), 0, min(5, $length - $at) - 1);
         }
 
         return $bytes;
@@ -174,7 +219,7 @@ final class PdfObjects
     /** @return list<int> */
     private function contentsOf(string $page): array
     {
-        if (preg_match('/\/Contents\s*(?:(\d+)\s+\d+\s+R\b|\[([^\]]*)\])/', $page, $found) !== 1) return [];
+        if (preg_match('/\/Contents\s*(?:(\d+)\s+\d+\s+R\b|\[([^\[\]]*+)\])/', $page, $found) !== 1) return [];
         if ($found[1] === '') return self::references($found[2] ?? '');
         $number = (int) $found[1];
 
@@ -194,15 +239,20 @@ final class PdfObjects
 
     private function unpack(int $number): void
     {
+        if ($this->unpacked > self::MOST_INFLATED) return;
         $held = $this->stream($number);
-        if ($held === null || preg_match('/\/First\s+(\d+)/', $this->says[$number], $first) !== 1) return;
+        if ($held === null || preg_match('/\/First\s+(\d+)/', $this->says[$number], $first) !== 1 || (int) $first[1] > self::MOST_SAID) return;
 
         $places = preg_split('/\s+/', trim(substr($held, 0, (int) $first[1]))) ?: [];
         $body = substr($held, (int) $first[1]);
-        for ($i = 0; $i + 1 < count($places); $i += 2) {
+        // كلُّ كائنٍ بعد الذي قبله: فهرسٌ يعطي المكانَ نفسَه لألفِ كائنٍ يُوقَف عند طولِ ما فيه
+        $left = strlen($body);
+        for ($i = 0; $i + 1 < count($places) && $left >= 0; $i += 2) {
             $from = (int) $places[$i + 1];
-            $this->says[(int) $places[$i]] = substr($body, $from, max(0, (int) ($places[$i + 3] ?? strlen($body)) - $from));
+            $this->says[(int) $places[$i]] = $says = substr($body, $from, max(0, (int) ($places[$i + 3] ?? strlen($body)) - $from));
             unset($this->streams[(int) $places[$i]]);
+            $left -= strlen($says);
         }
+        $this->unpacked += strlen($body);
     }
 }

@@ -100,19 +100,22 @@ final class ProjectSources
             foreach ($projects as $p) {
                 foreach (self::attachments((string) $p->id) as $a) {
                     if ($out['files'] >= self::FILES_PER_RUN) break 2;
-                    $prev = DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->first(['id', 'checksum', 'status']);
+                    $prev = DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->first(['id', 'checksum', 'status', 'error']);
                     $sum = (string) ($a->checksum ?: ($a->size . ':' . $a->updated_at));
-                    if ($prev && (string) $prev->checksum === $sum && $prev->status !== 'no_reader') continue;
+                    $stopped = $prev && (string) $prev->checksum === $sum && $prev->error === 'STOPPED';
+                    if ($prev && (string) $prev->checksum === $sum && $prev->status !== 'no_reader' && ! $stopped) continue;
                     $out['files']++;
                     if ($dry) continue;
 
+                    // «توقّف» تُكتب قبل القراءة: ملفٌّ يُسقط العمليةَ يُجرَّب مرّةً ثانيةً ثمّ يُتجاوز، ولا يحبس ما بعده كلَّ يوم
+                    $id = $prev->id ?? (string) Str::uuid();
+                    if (! $prev) DB::table('attachment_texts')->insert(['id' => $id, 'attachment_id' => $a->id, 'status' => 'failed', 'created_at' => now()]);
+                    DB::table('attachment_texts')->where('id', $id)->update(['checksum' => $sum, 'status' => 'failed', 'text' => null, 'chars' => 0, 'error' => $stopped ? 'STOPPED_AGAIN' : 'STOPPED', 'updated_at' => now()]);
+
                     $r = DocumentText::extract($a);
                     if (in_array($r['status'], ['failed'], true)) $out['errors']++;
-                    $row = ['checksum' => $sum, 'kind' => $r['kind'], 'status' => $r['status'], 'text' => $r['text'] !== '' ? $r['text'] : null,
-                        'chars' => mb_strlen($r['text']), 'pages' => $r['pages'], 'error' => $r['error'], 'extracted_at' => now(), 'updated_at' => now()];
-                    $prev
-                        ? DB::table('attachment_texts')->where('id', $prev->id)->update($row)
-                        : DB::table('attachment_texts')->insert($row + ['id' => (string) Str::uuid(), 'attachment_id' => $a->id, 'created_at' => now()]);
+                    DB::table('attachment_texts')->where('id', $id)->update(['kind' => $r['kind'], 'status' => $r['status'], 'text' => $r['text'] !== '' ? $r['text'] : null,
+                        'chars' => mb_strlen($r['text']), 'pages' => $r['pages'], 'error' => $r['error'], 'extracted_at' => now(), 'updated_at' => now()]);
                 }
             }
         }

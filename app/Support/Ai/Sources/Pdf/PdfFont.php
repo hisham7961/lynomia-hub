@@ -12,7 +12,7 @@ use Normalizer;
  */
 final class PdfFont
 {
-    /** جدولٌ أكثرُ من هذا ملفٌّ فاسد، وفكُّه هو الهجومُ كلُّه */
+    /** جدولٌ يكتب أكثرَ من هذا، ولو أعاد الرمزَ نفسَه، ملفٌّ فاسد، وفكُّه هو الهجومُ كلُّه */
     private const MOST_CODES = 70000;
 
     /** حروفٌ كما تُرسم، موصولةً أو مدمجةً بغيرها، وهي عند القارئ حروفٌ عاديّة */
@@ -74,6 +74,11 @@ final class PdfFont
             $says !== [] && preg_match('/(?:WinAnsi|MacRoman|Standard)Encoding\b/', $font) !== 1 ? null : $page);
     }
 
+    public function codes(): int
+    {
+        return count($this->says) + count($this->widths);
+    }
+
     /** @return list<array{0: string, 1: float, 2: bool}> ما يقوله كلُّ رمزٍ وعرضُه، وأهو المسافةُ التي تُوسَّع حين يُمدّ السطر */
     public function read(string $bytes): array
     {
@@ -110,29 +115,32 @@ final class PdfFont
     private static function map(string $map): array
     {
         $says = [];
+        $left = self::MOST_CODES;
         preg_match_all('/beginbfchar(.*?)endbfchar/s', $map, $single);
         preg_match_all('/beginbfrange(.*?)endbfrange/s', $map, $runs);
 
         foreach ($single[1] as $section) {
             preg_match_all('/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f\s]*)>/', $section, $pairs, PREG_SET_ORDER);
-            foreach ($pairs as [, $code, $letters]) $says[(int) hexdec($code)] = self::letters($letters);
+            foreach ($pairs as [, $code, $letters]) if ($left-- > 0) $says[(int) hexdec($code)] = self::letters($letters);
+            if ($left < 0) return $says;
         }
 
         foreach ($runs[1] as $section) {
-            preg_match_all('/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:\[(.*?)\]|<([0-9A-Fa-f\s]*)>)/s', $section, $found, PREG_SET_ORDER);
+            preg_match_all('/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:\[([^\[\]]*+)\]|<([0-9A-Fa-f\s]*)>)/', $section, $found, PREG_SET_ORDER);
             foreach ($found as $run) {
                 [$from, $to] = [(int) hexdec($run[1]), (int) hexdec($run[2])];
                 if (! isset($run[4])) {
                     preg_match_all('/<([0-9A-Fa-f\s]*)>/', $run[3] ?? '', $each);
-                    foreach ($each[1] as $at => $letters) $says[$from + $at] = self::letters($letters);
+                    foreach ($each[1] as $at => $letters) if ($left-- > 0) $says[$from + $at] = self::letters($letters);
                     continue;
                 }
                 $first = (string) preg_replace('/\s+/', '', $run[4]);
                 [$before, $last] = [substr($first, 0, -4), (int) hexdec(substr($first, -4))];
-                for ($code = $from; $code <= $to && count($says) < self::MOST_CODES; $code++) {
+                for ($code = $from; $code <= $to && $left-- > 0; $code++) {
                     $says[$code] = self::letters($before . sprintf('%04X', ($last + $code - $from) & 0xFFFF));
                 }
             }
+            if ($left < 0) return $says;
         }
 
         return $says;
@@ -163,10 +171,11 @@ final class PdfFont
     private static function ofLetters(string $list): array
     {
         $widths = [];
-        preg_match_all('/(\d+)\s*(?:\[([^\]]*)\]|\s(\d+)\s+([\d.]+))/', trim($list, "[] \r\n\t") . ']', $found, PREG_SET_ORDER);
+        $left = self::MOST_CODES;
+        preg_match_all('/(?<!\d)(\d++)\s*(?:\[([^\[\]]*+)\]|\s(\d++)\s+([\d.]++))/', trim($list, "[] \r\n\t") . ']', $found, PREG_SET_ORDER);
         foreach ($found as $run) {
             if (isset($run[4])) {
-                for ($code = (int) $run[1]; $code <= (int) $run[3] && count($widths) < self::MOST_CODES; $code++) $widths[$code] = (float) $run[4] / 1000;
+                for ($code = (int) $run[1]; $code <= (int) $run[3] && $left-- > 0; $code++) $widths[$code] = (float) $run[4] / 1000;
                 continue;
             }
             foreach (preg_split('/\s+/', trim($run[2] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $at => $width) $widths[(int) $run[1] + $at] = (float) $width / 1000;

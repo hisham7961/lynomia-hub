@@ -15,6 +15,8 @@ use Tests\TestCase;
  */
 class PdfTextTest extends TestCase
 {
+    use WritesPdf;
+
     /** @var list<string> */
     private array $made = [];
 
@@ -25,37 +27,12 @@ class PdfTextTest extends TestCase
     }
 
     /** @return array{status: string, kind: ?string, text: string, pages: ?int, error: ?string, each: list<string>, unread: list<int>, more: bool} */
-    private function readBytes(string $bytes, string $name = 'file.pdf', int $mostPages = DocumentText::MAX_PAGES): array
+    private function readBytes(string $bytes, string $name = 'file.pdf', int $mostPages = DocumentText::MAX_PAGES, bool $elsewhere = false): array
     {
         $this->made[] = $path = (string) tempnam(sys_get_temp_dir(), 'pdt');
         file_put_contents($path, $bytes);
 
-        return DocumentText::read($path, $name, $mostPages);
-    }
-
-    /** @param array<int, string> $objects */
-    private function pdf(array $objects, string $trailer = ''): string
-    {
-        $out = "%PDF-1.4\n";
-        $at = '';
-        foreach ($objects as $n => $body) {
-            $at .= sprintf("%d 1\n%010d 00000 n \n", $n, strlen($out));
-            $out .= "{$n} 0 obj\n{$body}\nendobj\n";
-        }
-
-        return $out . "xref\n{$at}trailer\n<< /Size " . (max(array_keys($objects)) + 1) . " {$trailer}/Root 1 0 R >>\nstartxref\n" . strlen($out) . "\n%%EOF";
-    }
-
-    private function stream(string $dictionary, string $content): string
-    {
-        return "<< {$dictionary} /Length " . strlen($content) . " >>\nstream\n{$content}\nendstream";
-    }
-
-    /** ملفٌّ من صفحةٍ واحدة */
-    private function page(string $content, string $filter = '', string $font = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', array $more = []): string
-    {
-        return $this->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            3 => '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', 4 => $this->stream($filter, $content), 5 => $font] + $more);
+        return DocumentText::read($path, $name, $mostPages, $elsewhere);
     }
 
     /** خطٌّ بجدولِ حروفه، كما تضمّنه برامجُ الكتابة @param list<string> $letters */
@@ -108,13 +85,7 @@ class PdfTextTest extends TestCase
 
     public function test_a_file_longer_than_the_page_limit_says_there_is_more(): void
     {
-        $kids = $objects = [];
-        foreach (range(1, 4) as $i) {
-            $kids[] = (10 + $i) . ' 0 R';
-            $objects[10 + $i] = '<< /Type /Page /Parent 2 0 R /Contents ' . (20 + $i) . ' 0 R /Resources << /Font << /F1 3 0 R >> >> >>';
-            $objects[20 + $i] = $this->stream('', "BT /F1 12 Tf (Page number {$i} of an invented file.) Tj ET");
-        }
-        $pdf = $this->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count 4 >>', 3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'] + $objects);
+        $pdf = $this->pages(array_map(fn (int $i) => "Page number {$i} of an invented file.", range(1, 4)));
 
         $this->assertSame([3, true], [$this->readBytes($pdf, mostPages: 3)['pages'], $this->readBytes($pdf, mostPages: 3)['more']]);
         $this->assertSame([4, false], [$this->readBytes($pdf, mostPages: 4)['pages'], $this->readBytes($pdf, mostPages: 4)['more']]);
@@ -165,28 +136,33 @@ class PdfTextTest extends TestCase
         $file = new PdfObjects($this->pdf(array_fill(1, 6, $one)));
         $opened = array_filter(range(1, 6), fn (int $n) => $file->stream($n) !== null);
 
-        $this->assertSame([1, 2, 3, 4, 5], array_values($opened));
+        $this->assertSame([1, 2, 3, 4], array_values($opened));
+    }
+
+    /** ما رُدّ لأنّه فوق الحدِّ كُلِّف فكُّه، فيُحسب: خمسةٌ منها يُغلق بعدها البابُ على السليم */
+    public function test_streams_refused_at_the_ceiling_are_counted_too(): void
+    {
+        $over = $this->stream('/Filter /FlateDecode', (string) gzcompress(str_repeat(' ', 2 * PdfObjects::MOST_INFLATED), 1));
+        $zeros = $this->stream('/Filter /ASCII85Decode', str_repeat('z', intdiv(PdfObjects::MOST_INFLATED, 4)) . '~>');
+        $sound = $this->stream('/Filter /ASCII85Decode', 'z87cURDZ~>');
+        $file = new PdfObjects($this->pdf([1 => $sound, 2 => $over, 3 => $zeros, 4 => $over, 5 => $zeros, 6 => $over, 7 => $sound]));
+
+        $this->assertSame("\0\0\0\0Hello", $file->stream(1));
+        foreach (range(2, 7) as $n) $this->assertTrue($file->stream($n) === null, "فُتح المجرى {$n}");
     }
 
     public function test_a_scanned_file_is_said_to_be_pictures_not_an_empty_document(): void
     {
-        $r = $this->readBytes($this->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            3 => '<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>', 4 => $this->stream('', 'q 612 0 0 792 0 0 cm /Im1 Do Q'),
-            5 => $this->stream('/Type /XObject /Subtype /Image /Width 1700 /Height 2200 /Filter /DCTDecode', "\xFF\xD8\xFF\xE0JFIF-image-bytes\xFF\xD9")]));
+        $r = $this->readBytes($this->pages([null]));
 
         $this->assertSame(['scanned', '', 1], [$r['status'], $r['text'], $r['pages']]);
     }
 
     public function test_a_scanned_page_among_written_ones_is_named(): void
     {
-        $font = '/Resources << /Font << /F1 9 0 R >> /XObject << /Im1 8 0 R >> >>';
-        $r = $this->readBytes($this->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
-            3 => "<< /Type /Page /Parent 2 0 R {$font} /Contents 5 0 R >>", 4 => "<< /Type /Page /Parent 2 0 R {$font} /Contents 6 0 R >>",
-            5 => $this->stream('', 'BT /F1 12 Tf 50 700 Td (The fee of this invented agreement is forty a month, and it is paid on the first day of each month.) Tj ET'),
-            6 => $this->stream('', 'q 612 0 0 792 0 0 cm /Im1 Do Q BT /F1 12 Tf 50 20 Td (Copy 2) Tj ET'),
-            8 => $this->stream('/Type /XObject /Subtype /Image /Width 1700 /Height 2200 /Filter /DCTDecode', 'JFIF'), 9 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']));
+        $r = $this->readBytes($this->pages(['The fee of this invented agreement is forty a month, and it is paid on the first day of each month.', null, 'The second party may end this agreement with a notice of sixty days, in writing, to the address above.']));
 
-        $this->assertSame(['ok', [2]], [$r['status'], $r['unread']]);
+        $this->assertSame(['ok', [2], 3], [$r['status'], $r['unread'], $r['pages']]);
     }
 
     public static function packings(): iterable
@@ -210,17 +186,81 @@ class PdfTextTest extends TestCase
         $this->assertSame([2], $r['unread']);
     }
 
-    /** ضغطٌ قديمٌ لا يفتحه قارئُنا: يُقرأ بالآخر، إلا العربيَّ فهو يعيده مقلوباً */
+    /** ضغطٌ قديمٌ لا يفتحه قارئُنا: تقرؤه الأوامرُ بالآخر، إلا العربيَّ فهو يعيده مقلوباً. ومن ينتظر لا يُجرَّب له */
     public function test_an_old_filter_is_read_elsewhere_and_never_arabic_backwards(): void
     {
         $hex = fn (string $content) => strtoupper(bin2hex($content)) . '>';
-        $r = $this->readBytes($this->page($hex('BT /F1 12 Tf 72 700 Td (Total due 4,120.750 KWD) Tj ET'), '/Filter /ASCIIHexDecode'));
+        $old = $this->page($hex('BT /F1 12 Tf 72 700 Td (Total due 4,120.750 KWD) Tj ET'), '/Filter /ASCIIHexDecode');
+        $r = $this->readBytes($old, elsewhere: true);
         $this->assertSame('ok', $r['status']);
         $this->assertStringContainsString('4,120.750', $r['text']);
+        $r = $this->readBytes($old);
+        $this->assertSame(['failed', 'UNOPENED', ''], [$r['status'], $r['error'], $r['text']]);
 
         [$font, $more] = $this->arabicFont(['د', 'ق', 'ع']);
-        $r = $this->readBytes($this->page($hex('BT /F1 12 Tf 72 700 Td <000100020003> Tj ET'), '/Filter /ASCIIHexDecode', $font, $more));
+        $r = $this->readBytes($this->page($hex('BT /F1 12 Tf 72 700 Td <000100020003> Tj ET'), '/Filter /ASCIIHexDecode', $font, $more), elsewhere: true);
         $this->assertSame(['failed', 'UNOPENED', ''], [$r['status'], $r['error'], $r['text']]);
+    }
+
+    /** ملفّاتٌ صغيرةٌ كلٌّ منها يضاعف العملَ أو الذاكرةَ من بابٍ آخر */
+    public static function hostile(): iterable
+    {
+        $mb = 1024 * 1024;
+        $flate = '/Filter /FlateDecode';
+        $gz = fn (string $s) => (string) gzcompress($s, 1);
+        yield 'سطرٌ من ملايين الحروف' => [fn (self $t) => $t->page($gz('BT /F1 9 Tf (' . str_repeat('a', 12 * $mb) . ') Tj ET'), $flate)];
+        yield 'ملايينُ السطور' => [fn (self $t) => $t->page($gz('BT /F1 9 Tf ' . str_repeat("T*(a)Tj ", $mb) . 'ET'), $flate)];
+        yield 'أوامرُ لا تقول شيئاً' => [fn (self $t) => str_replace('/Contents 4 0 R', '/Contents [4 0 R 4 0 R 4 0 R 4 0 R]', $t->page($gz('BT /F1 9 Tf ' . str_repeat('()Tj ', 3 * $mb) . 'ET'), $flate))];
+        yield 'نصٌّ لا يُغلق وفيه أقواس' => [fn (self $t) => $t->page($gz('BT (' . str_repeat('\\(', 4 * $mb)), $flate)];
+        yield 'سطرٌ من ملايين الأرقام' => [fn (self $t) => $t->page($gz('BT [' . str_repeat('1 ', 4 * $mb) . '] TJ ET'), $flate)];
+        yield 'أجزاءٌ معلَّمةٌ لا تُغلق' => [fn (self $t) => $t->page($gz('BT ' . str_repeat('/P BMC ', 20000) . str_repeat('(a)Tj ', 200000)), $flate)];
+        yield 'أجزاءٌ تقول كلاماً ولا تُغلق' => [fn (self $t) => $t->page($gz('BT ' . str_repeat('/P<</ActualText(a)>>BDC ', 600000)), $flate)];
+        yield 'حالاتٌ محفوظةٌ لا تُستعاد' => [fn (self $t) => $t->page($gz(str_repeat('q 1 0 0 1 0 0 cm ', 900000)), $flate)];
+        yield 'أصفارٌ كُتبت حروفاً' => [fn (self $t) => $t->page(str_repeat('z', 6 * $mb) . '~>', '/Filter /ASCII85Decode')];
+        yield 'خطٌّ يكتب المدى نفسَه' => [fn (self $t) => $t->page('BT /F1 9 Tf <0041> Tj ET', '', '<< /Type /Font /Subtype /Type0 /ToUnicode 6 0 R >>',
+            [6 => $t->stream('', 'beginbfrange ' . str_repeat("<0000> <EA60> <0000>\n", 20000) . 'endbfrange')])];
+        yield 'عروضٌ تُعاد' => [fn (self $t) => $t->page('BT /F1 9 Tf <0041> Tj ET', '', '<< /Type /Font /Subtype /Type0 /DescendantFonts [<< /W [' . str_repeat('0 60000 1 ', 40000) . '] >>] >>')];
+        yield 'خطوطٌ لكلٍّ منها الجدولُ نفسُه' => [function (self $t) use ($gz) {
+            $map = $gz('beginbfchar ' . implode("\n", array_map(fn ($i) => sprintf('<%04X> <0041>', $i), range(1, 60000))) . ' endbfchar');
+            $says = $fonts = '';
+            $more = [6 => $t->stream('/Filter /FlateDecode', $map)];
+            for ($i = 100; $i < 1100; $i++) {
+                $more[$i] = "<< /Type /Font /Subtype /Type0 /ToUnicode 6 0 R /N {$i} >>";
+                $fonts .= "/F{$i} {$i} 0 R ";
+                $says .= "/F{$i} 9 Tf <0041> Tj ";
+            }
+
+            return str_replace('/F1 5 0 R', $fonts, $t->page("BT {$says}ET", '', more: $more));
+        }];
+        yield 'مراجعُ كثيرةٌ إلى كائنٍ كبير' => [fn (self $t) => $t->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Kids [3 0 R] >>', 3 => '<< /Type /Page /Contents 4 0 R >>', 4 => $t->stream('', 'BT (hello) Tj ET'),
+            6 => '<< ' . str_repeat('a b c ', 600000) . '>>', 7 => '<< /Type /Font ' . str_repeat('/A 6 0 R ', 300000) . '>>'])];
+        yield 'شجرةٌ من فروعٍ خالية' => [fn (self $t) => $t->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Kids [' . implode(' ', array_map(fn ($i) => "{$i} 0 R", range(10, 60000))) . '] >>'] + array_fill(10, 59991, '<< /Kids [] >>'))];
+        yield 'نماذجُ لا وجودَ لها' => [fn (self $t) => str_replace('/F1 5 0 R >>', '/F1 5 0 R >> /XObject << ' . str_repeat('/Y 6 0 R ', 40000) . '>>', $t->page($gz(str_repeat('/X Do ', 2 * $mb)), $flate))];
+        yield 'فهرسٌ يعطي المكانَ نفسَه لألفِ كائن' => [function (self $t) use ($mb) {
+            $at = '';
+            for ($i = 0; $i < 400; $i++) $at .= (100 + 2 * $i) . ' 1 ' . (101 + 2 * $i) . ' ' . 8 * $mb . ' ';
+
+            return $t->pdf([1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Kids [] >>', 3 => $t->stream('/Type /ObjStm /First ' . strlen($at) . ' /Filter /FlateDecode', (string) gzcompress($at . str_repeat('x', 8 * $mb), 1))]);
+        }];
+    }
+
+    #[DataProvider('hostile')]
+    public function test_a_small_file_cannot_take_the_time_or_the_memory(\Closure $file): void
+    {
+        $bytes = $file($this);
+        $this->assertLessThan(DocumentText::MAX_BYTES, strlen($bytes));
+        $path = $this->made[] = (string) tempnam(sys_get_temp_dir(), 'pdt');
+        file_put_contents($path, $bytes);
+        unset($bytes);
+        gc_collect_cycles();
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $started = microtime(true);
+
+        $r = DocumentText::read($path, 'file.pdf');
+
+        $this->assertLessThan(100 * 1024 * 1024, memory_get_peak_usage() - $before, $r['status']);
+        $this->assertLessThan(12, microtime(true) - $started, $r['status']);
     }
 
     public function test_a_locked_file_a_font_without_its_table_and_a_false_pdf_are_told_apart(): void

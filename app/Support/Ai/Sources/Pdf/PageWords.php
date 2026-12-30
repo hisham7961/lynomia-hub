@@ -23,17 +23,34 @@ final class PageWords
     /** نموذجٌ داخلَ نموذج. وأكثرُ من هذا ملفٌّ يحوي نفسَه */
     private const FORMS_IN_FORMS = 6;
 
-    /** أكثرُ ما يُنظر فيه من ملفٍّ واحد، بعددِ المجاري الكاملة، وكلفةُ النموذجِ فوق طولِه: نموذجٌ يرسم نفسَه عشرين مرّةً لا ينتهي */
+    /**
+     * أكثرُ ما يُنظر فيه من ملفٍّ واحد، بعددِ المجاري الكاملة. ويُحسب فوق الطولِ على كلِّ نموذجٍ وخطٍّ ورسمةٍ وحرف: نموذجٌ يرسم نفسَه
+     * عشرين مرّةً لا ينتهي، وسطرٌ من ميغابايت يُضغط إلى ألفِ بايت.
+     */
     private const STREAMS_AT_MOST = 4;
 
     private const A_FORM_COSTS = 10_000;
+
+    private const A_PIECE_COSTS = 100;
+
+    private const A_LETTER_COSTS = 32;
+
+    /** حروفُ صفحةٍ واحدة، وطولُ ما يُرسم بأمرٍ واحد، وما يُحفظ من حالاتٍ فوق بعضها، ورموزُ خطوطِ الملفِّ كلِّها. وما فوقها ليس مستنداً */
+    private const LETTERS_ON_A_PAGE = 100_000;
+
+    private const LONGEST_PIECE = 128 * 1024;
+
+    private const DEEPEST = 1000;
+
+    private const CODES_IN_ALL = 1_000_000;
 
     private const NUMBER = '[+-]?(?:\d++\.?\d*+|\.\d++)';
 
     /** ما يُنظر إليه، كلُّ نوعٍ باسمه، وما عداه يُترك */
     private const PIECES = '~(?(DEFINE)(?<said>\((?:[^\\\\()]++|\\\\.|(?&said))*+\))'
         . '(?<held>[^<>()]++|<[0-9A-Fa-f\s]*+>|(?&said)|<<(?&held)*+>>))'
-        . '(?|((?&said)|<[0-9A-Fa-f\s]*+>)\s*(Tj|\'|")(*:shown)'
+        // قوسٌ بعد شرطةٍ مائلةٍ من نصٍّ لم يُغلق، لا أوّلُ نصّ
+        . '(?|((?<!\\\\)(?&said)|<[0-9A-Fa-f\s]*+>)\s*(Tj|\'|")(*:shown)'
         . '|\[((?:[^\[\]()]++|(?&said))*+)\]\s*TJ(*:spread)'
         . '|(?<![\w.+-])((?:' . self::NUMBER . '\s+){6})(Tm|cm)\b(*:placed)'
         . '|(?<![\w.+-])((?:' . self::NUMBER . '\s+){2})T([dD])\b(*:moved)'
@@ -44,7 +61,7 @@ final class PageWords
         . '|(?<![^\s\])>])(BT|BMC|BDC|EMC|q|Q)(?![^\s\[(</%])(*:word)'
         . '|/([^\s()<>\[\]{}/%]++)\s+Do\b(*:form)'
         . '|(?<!\S)BI\s(?:.*?)\sID\s.*?\sEI(?!\S)(*:picture)'
-        . '|(?&said)(*:aside)'
+        . '|(?<!\\\\)(?&said)(*:aside)'
         . ')~s';
 
     private int $left = self::STREAMS_AT_MOST * PdfObjects::MOST_INFLATED;
@@ -57,8 +74,18 @@ final class PageWords
     /** @var array<string, PdfFont> بالكائن الذي يصفه */
     private array $fonts = [];
 
+    private int $codes = 0;
+
+    private int $letters = 0;
+
+    /** @var array<int, ?string> ما يقوله كلُّ نموذجٍ برقمه، و`null` لما ليس نموذجاً */
+    private array $forms = [];
+
     /** @var list<array{says: string, from: float, to: float, at: ?array{float, float, float, float}}|null> ما يقوم مقامَ حروفٍ مرسومة، لكلِّ جزءٍ معلَّم */
     private array $instead = [];
+
+    /** @var list<int> مواضعُ ما يقول منها كلاماً */
+    private array $meant = [];
 
     /** @var array{turned: list<float>, font: PdfFont, size: float, apart: float, words: float, wide: float, down: float, raised: float} */
     private array $state;
@@ -85,8 +112,9 @@ final class PageWords
      */
     public function on(string $content, string $resources): array
     {
-        $this->lines = $this->instead = $this->kept = [];
+        $this->lines = $this->instead = $this->meant = $this->kept = [];
         $this->missed = false;
+        $this->letters = 0;
         $this->state = self::atFirst();
         $this->draw($content, $resources, 0);
 
@@ -107,13 +135,20 @@ final class PageWords
 
     private function draw(string $content, string $resources, int $deep): void
     {
-        $this->left -= strlen($content) + ($deep > 0 ? self::A_FORM_COSTS : 0);
-        if ($this->stoppedShort()) return;
-
         $fonts = $this->file->under($resources, 'Font') ?? '';
         $forms = $this->file->under($resources, 'XObject') ?? '';
+        $this->left -= strlen($content) + strlen($resources) + strlen($fonts) + strlen($forms) + ($deep > 0 ? self::A_FORM_COSTS : 0);
+        if ($this->stoppedShort()) return;
+        [$fonts, $forms] = [PdfObjects::named($fonts), PdfObjects::named($forms)];
 
         preg_replace_callback(self::PIECES, function (array $piece) use ($fonts, $forms, $resources, $deep): string {
+            $this->left -= self::A_PIECE_COSTS;
+            if ($this->stoppedShort()) return '';
+            if (strlen($piece[0]) > self::LONGEST_PIECE) {
+                $this->missed = $this->missed || $piece['MARK'] !== 'picture';
+
+                return '';
+            }
             match ($piece['MARK']) {
                 'shown' => $this->shown($piece[3], $piece[4]),
                 'spread' => $this->show(self::parts($piece[3])),
@@ -135,10 +170,10 @@ final class PageWords
     private function word(string $word): void
     {
         match ($word) {
-            'q' => $this->kept[] = $this->state,
+            'q' => $this->kept[] = count($this->kept) < self::DEEPEST ? $this->state : throw new RuntimeException('حالاتٌ محفوظةٌ بلا نهاية'),
             'Q' => $this->state = array_pop($this->kept) ?? $this->state,
             'EMC' => $this->unmark(),
-            'BMC', 'BDC' => $this->instead[] = null,
+            'BMC', 'BDC' => $this->instead(null),
             default => $this->pen = $this->margin = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
         };
     }
@@ -203,6 +238,11 @@ final class PageWords
         [$left, $base] = [$at[4] + $raised * $at[2], $at[5] + $raised * $at[3]];
         $start = $left * $x + $base * $y;
 
+        $count = array_sum(array_map(static fn (string|float $part): int => is_string($part) ? strlen($part) : 0, $parts));
+        $this->letters += $count;
+        $this->left = $this->letters > self::LETTERS_ON_A_PAGE ? -1 : $this->left - $count * self::A_LETTER_COSTS;
+        if ($this->stoppedShort()) return;
+
         foreach ($parts as $part) {
             if (is_float($part)) {
                 $gone -= $part / 1000 * $size * $wide;
@@ -229,10 +269,9 @@ final class PageWords
      */
     private function put(array $letters, float $from, float $to, array $at): void
     {
-        foreach (array_reverse(array_keys($this->instead)) as $one) {
-            $meant = $this->instead[$one];
-            if ($meant === null) continue;
-
+        $one = $this->meant === [] ? null : $this->meant[count($this->meant) - 1];
+        $meant = $one === null ? null : $this->instead[$one];
+        if ($meant !== null) {
             // الملفُّ يقول ما تعنيه هذه الرسومُ كلُّها معاً
             $meant['at'] ??= $at;
             if (abs($meant['at'][2] - $at[2]) <= $at[3]) {
@@ -257,22 +296,36 @@ final class PageWords
     private function mark(string $with): void
     {
         $says = preg_match('~/ActualText\s*(\((?:[^\\\\()]++|\\\\.)*+\)|<[0-9A-Fa-f\s]*+>)~s', $with, $found) === 1 ? self::said((string) (self::parts($found[1])[0] ?? '')) : null;
+        $this->instead($says);
+    }
+
+    private function instead(?string $says): void
+    {
+        if (count($this->instead) >= self::DEEPEST) throw new RuntimeException('أجزاءٌ معلَّمةٌ بلا نهاية');
+        if ($says !== null) $this->meant[] = count($this->instead);
         $this->instead[] = $says === null ? null : ['says' => $says, 'from' => INF, 'to' => -INF, 'at' => null];
     }
 
     private function unmark(): void
     {
         $meant = array_pop($this->instead);
+        if ($meant !== null) array_pop($this->meant);
         if ($meant !== null && $meant['at'] !== null && $meant['says'] !== '') {
             $this->put([[$meant['from'], $meant['to'], PdfFont::ordinary($meant['says'])]], $meant['from'], $meant['to'], $meant['at']);
         }
     }
 
-    private function form(string $forms, string $name, string $resources, int $deep): void
+    /** @param  array<string, int|string>  $forms */
+    private function form(array $forms, string $name, string $resources, int $deep): void
     {
-        $number = preg_match('/\/' . preg_quote($name, '/') . '\s+(\d+)\s+\d+\s+R\b/', $forms, $found) === 1 ? (int) $found[1] : null;
-        $says = $number === null ? null : $this->file->says($number);
-        if ($number === null || $says === null || preg_match('/\/Subtype\s*\/Form\b/', $says) !== 1) return;
+        $number = $forms[$name] ?? null;
+        if (! is_int($number)) return;
+        if (! array_key_exists($number, $this->forms)) {
+            $says = (string) $this->file->says($number);
+            $this->forms[$number] = preg_match('/\/Subtype\s*\/Form\b/', $says) === 1 ? $says : null;
+        }
+        $says = $this->forms[$number];
+        if ($says === null) return;
 
         $content = $deep >= self::FORMS_IN_FORMS ? null : $this->file->stream($number);
         if ($content === null) {
@@ -282,20 +335,25 @@ final class PageWords
         }
 
         $before = [$this->state, $this->kept, $this->pen, $this->margin];
-        if (preg_match('/\/Matrix\s*\[([^\]]*)\]/', $says, $found) === 1 && count($turned = self::numbers($found[1])) === 6) {
+        if (preg_match('/\/Matrix\s*\[([^\[\]]*+)\]/', $says, $found) === 1 && count($turned = self::numbers($found[1])) === 6) {
             $this->state['turned'] = self::times($turned, $this->state['turned']);
         }
         $this->draw($content, $this->file->under($says, 'Resources') ?? $resources, $deep + 1);
         [$this->state, $this->kept, $this->pen, $this->margin] = $before;
     }
 
-    private function font(string $fonts, string $name): PdfFont
+    /** @param  array<string, int|string>  $fonts */
+    private function font(array $fonts, string $name): PdfFont
     {
-        $says = preg_match('/\/' . preg_quote($name, '/') . '\s*(?:(\d+)\s+\d+\s+R\b|<<)/', $fonts, $found) === 1
-            ? (isset($found[1]) ? $this->file->says((int) $found[1]) : $this->file->under($fonts, preg_quote($name, '/')))
-            : $this->elsewhere[$name] ?? null;
+        $says = $fonts[$name] ?? $this->elsewhere[$name] ?? null;
+        if (is_int($says)) $says = $this->file->says($says);
+        if ($says === null) return PdfFont::plain();
+        if (isset($this->fonts[$says])) return $this->fonts[$says];
+        $this->fonts[$says] = $font = PdfFont::of($this->file, $says);
+        $this->codes += $font->codes();
+        $this->left = $this->codes > self::CODES_IN_ALL ? -1 : $this->left - self::A_FORM_COSTS;
 
-        return $says === null ? PdfFont::plain() : $this->fonts[$says] ??= PdfFont::of($this->file, $says);
+        return $font;
     }
 
     /** @return array{turned: list<float>, font: PdfFont, size: float, apart: float, words: float, wide: float, down: float, raised: float} */
