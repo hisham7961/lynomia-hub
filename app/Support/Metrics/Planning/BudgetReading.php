@@ -53,7 +53,7 @@ final class BudgetReading
 
         $h = $t->history();
         $steps = $h->next > $end ? 0 : count(array_filter($months, fn (string $m) => $m >= $h->next));
-        $f = $steps === 0 || ! $ahead ? null : $t->forecast($steps);
+        $f = $steps === 0 || ! $ahead || $h->next < $months[0] ? null : $t->forecast($steps);   // سنةٌ لم تبدأ: توقعُها يحمل ما قبلها، فلا يُجمع لها
         $next = [];
         foreach ($f['months'] ?? [] as $row) $next[$row['month']] = $row;
 

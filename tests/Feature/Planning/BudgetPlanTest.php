@@ -179,6 +179,17 @@ class BudgetPlanTest extends PlanningCase
         $this->assertSame(['better', 'yes', '12000.000'], $say('900'));
     }
 
+    /** التوقعُ يبدأ من الشهر الجاري: لا يُجمع لسنةٍ لم تبدأ، ولا لسنةٍ انتهت */
+    public function test_only_the_running_year_is_given_the_forecast(): void
+    {
+        $this->sales(array_fill(0, 30, 1000));
+        $t = Track::forCompany($this->co->id, Basis::SALES);
+        $of = fn (string $year) => BudgetReading::of($t, null, $year);
+        $this->assertSame('12000.000', $of('2026-01')['year_end']['expected']);
+        $this->assertSame([null, null, []], [$of('2027-01')['forecast'], $of('2027-01')['year_end'], array_filter(array_column($of('2027-01')['months'], 'expected'))]);
+        $this->assertSame([null, null, '12000.000'], [$of('2025-01')['forecast'], $of('2025-01')['year_end']['expected'], $of('2025-01')['year_end']['actual']]);
+    }
+
     public function test_spreading_keeps_the_total_and_follows_last_year(): void
     {
         $this->sales([...array_fill(0, 12, 100), ...array_fill(0, 11, 100), 300, ...array_fill(0, 8, 100)]);   // ديسمبر 2025 ثلاثةُ أمثال غيره
