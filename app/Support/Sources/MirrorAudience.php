@@ -3,6 +3,8 @@
 namespace App\Support\Sources;
 
 use App\Models\User;
+use App\Support\Insights\Strategy\PlanAccess;
+use App\Support\Insights\Strategy\PlanWatch;
 
 /**
  * **من يقرأ ما كُتب عن أرقام المرآة؟** التنبيهُ والإشعارُ يحملان نصّاً من شاشةٍ لها بابُها، فيُقرآن بالباب نفسِه الآن
@@ -10,7 +12,7 @@ use App\Models\User;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books'];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -20,6 +22,7 @@ final class MirrorAudience
             'supply' => MirrorScope::areaCompanies('stock', $u, $only),
             'books' => MirrorScope::areaCompanies('books', $u, $only),
             'customers' => MirrorScope::seesCustomers($u) ? MirrorScope::hubCompanies($u, $only) : [],
+            PlanWatch::DOMAIN => PlanAccess::companyIds($u, $only),   // لا مرآةَ وراءه: بابُه بابُ الخطة
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

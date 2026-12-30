@@ -17,6 +17,7 @@
                 @csrf<button class="btn ghost sm">🔄 حدّث القيم الآلية</button>
             </form>
         @endif
+        @if (app(\App\Support\Platform\InformationArchitecture::class)->guard('strategy', auth()->user()))<a class="btn sm" href="{{ route('strategy.index') }}">الخطة الاستراتيجية</a>@endif
         <a class="btn ghost sm" href="{{ route('m.index', 'okrs') }}">جدول الأهداف ←</a>
         <a class="btn ghost sm" href="{{ route('m.index', 'krs') }}">النتائج الرئيسية ←</a>
     </div>

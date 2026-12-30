@@ -41,6 +41,9 @@ class HubBackup extends Command
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
         'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds',
+        // الخطةُ الاستراتيجية ومراجعاتُها، وأوراقُ جدوى الفرص
+        'strategic_plans', 'strategic_plan_versions', 'strategic_points', 'strategic_goals', 'strategic_measures', 'strategic_initiatives',
+        'strategic_initiative_projects', 'strategic_reviews', 'opportunity_papers', 'opportunity_links',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم
