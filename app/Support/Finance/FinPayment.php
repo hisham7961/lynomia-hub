@@ -100,18 +100,18 @@ final class FinPayment
     /**
      * **حسابُ المستند في نموذج الدفعة** — للويب والجوال معاً: `own` هو إن كان بين المعروض فيُختار سلفاً،
      * و`unlisted` حين عليه حسابٌ لا يظهر للقارئ فيُسمّى له بلا اسمه (فتركُ الاختيار يعنيه). وحقلٌ محجوبٌ
-     * عن الدور لا يُختار ولا يُقال أعليه حسابٌ أم لا.
+     * عن الدور `hidden` وحدَها: لا يُختار ولا يُقال أعليه حسابٌ أم لا.
      *
      * @param  array<int, string>  $listed  معرّفاتُ الحسابات المعروضة
-     * @return array{own: ?string, unlisted: bool}
+     * @return array{own: ?string, unlisted: bool, hidden: bool}
      */
     public static function documentBank(User $actor, FinDocument $doc, array $listed): array
     {
-        if (hub_field_mode($actor, 'fin', 'bankId') === 'hide') return ['own' => null, 'unlisted' => true];
+        if (hub_field_mode($actor, 'fin', 'bankId') === 'hide') return ['own' => null, 'unlisted' => false, 'hidden' => true];
         $own = (string) $doc->bank_id;
         $shown = in_array($own, $listed, true);
 
-        return ['own' => $shown ? $own : null, 'unlisted' => ! $shown && $own !== ''];
+        return ['own' => $shown ? $own : null, 'unlisted' => ! $shown && $own !== '', 'hidden' => false];
     }
 
     /**

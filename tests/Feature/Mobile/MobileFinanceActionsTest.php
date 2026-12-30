@@ -139,6 +139,29 @@ class MobileFinanceActionsTest extends TestCase
         $this->assertSame(500.0, (float) $bank->fresh()->balance);
     }
 
+    /** من حُجب عنه حسابُ المستند يدفع به ولا يُقال له أيُّ حسابٍ هو. وما اختاره بنفسه يعود إليه */
+    public function test_pay_reply_does_not_name_the_masked_document_bank(): void
+    {
+        $this->seedCore();
+        $role = Role::create(['name' => 'محاسبٌ محجوبٌ عنه الحساب', 'scope' => 'all', 'flags' => [], 'field_rules' => ['fin' => ['bankId' => 'hide']],
+            'matrix' => ['fin' => ['v' => 1, 'e' => 1], 'banks' => ['v' => 1, 'e' => 1]]]);
+        $acc = User::create(['name' => 'محاسب', 'email' => 'veil@test.local', 'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط', 'password_changed_at' => now()]);
+        [$his, $mine] = [BankAccount::create(['name' => 'بنك المستند', 'currency' => 'KWD', 'balance' => 500]), BankAccount::create(['name' => 'بنكي', 'currency' => 'KWD', 'balance' => 500])];
+        $doc = $this->invoice(['bank_id' => $his->id]);
+        $url = '/api/mobile/v1/fin/' . $doc->id . '/pay';
+        $H = $this->h($acc);
+        $this->stepUp($H);
+
+        $res = $this->withHeaders($H)->postJson($url, ['amount' => '10'])->assertOk()->assertJsonPath('data.payment.bank_id', null);
+        $this->assertStringNotContainsString((string) $his->id, (string) $res->getContent());
+        $this->assertSame(510.0, (float) $his->fresh()->balance, 'والحسابُ تحرّك كما يجب');
+        $this->withHeaders($H)->postJson($url, ['amount' => '5', 'bankId' => (string) $mine->id])->assertOk()->assertJsonPath('data.payment.bank_id', (string) $mine->id);
+
+        $E = $this->h($this->owner);
+        $this->stepUp($E);
+        $this->withHeaders($E)->postJson($url, ['amount' => '1'])->assertOk()->assertJsonPath('data.payment.bank_id', (string) $mine->id);
+    }
+
     public function test_quote_send_and_accept_follow_the_web_act_gates(): void
     {
         $this->seedCore();

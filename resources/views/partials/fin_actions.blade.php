@@ -52,7 +52,7 @@
                 <input class="inp" name="payNote" maxlength="500" placeholder="اختياري">
             </label>
             {{-- «بلا حساب» قيمةٌ صريحة لا فراغ: الفراغُ عند المحرّك حسابُ المستند. وحسابٌ لا يراه القارئُ (أو حقلُه محجوبٌ عنه) يُسمّى ولا يُكشف --}}
-            @php ['own' => $finOwn, 'unlisted' => $finAsDoc] = \App\Support\Finance\FinPayment::documentBank(auth()->user(), $row, $finBanks->keys()->map(fn ($k) => (string) $k)->all()); @endphp
+            @php ['own' => $finOwn, 'unlisted' => $finAsDoc, 'hidden' => $finVeil] = \App\Support\Finance\FinPayment::documentBank(auth()->user(), $row, $finBanks->keys()->map(fn ($k) => (string) $k)->all()); $finAsDoc = $finAsDoc || $finVeil; @endphp
             @if ($finBanks->isNotEmpty() || $finAsDoc)
                 <label>
                     <span class="sub">الحساب البنكي / الصندوق</span>

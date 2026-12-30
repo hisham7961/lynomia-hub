@@ -57,7 +57,8 @@ class MobileFinanceActionsController extends MobileWorkflowController
                     'amount' => $this->money((float) ($last['amount'] ?? $amount)),
                     'at' => $last['at'] ?? null,
                     'ref' => ($last['ref'] ?? '') !== '' ? (string) $last['ref'] : null,
-                    'bank_id' => ($last['bank'] ?? '') !== '' ? (string) $last['bank'] : null,
+                    // حسابُ المستند المحجوبُ لا يعود في ردِّ دفعةٍ لم يختر لها صاحبُها حساباً
+                    'bank_id' => ($last['bank'] ?? '') !== '' && (! empty($d['bankId']) || hub_field_mode($r->user(), 'fin', 'bankId') !== 'hide') ? (string) $last['bank'] : null,
                     'seq' => count($payments),
                 ],
             ]);
@@ -70,7 +71,8 @@ class MobileFinanceActionsController extends MobileWorkflowController
      * و`can_pay` بشرطَي النموذج (لا ملغى/مسودة `hub.fin.dead` ⇒ `dead_state`، والمتبقّي > 0 ⇒ `settled`)،
      * والبنوكُ لمن يرى `banks:v` بنطاقه مرتّبةً بالاسم (سقفُ ٥٠ كالويب). حرّاسُ البنك الثلاثة تبقى
      * عند الفعل. و`no_bank_id` ما يُرسَل لـ«بلا حساب»، و`document_bank_unlisted` أنّ تركَ الاختيار يعني
-     * حساباً على المستند لا يظهر في القائمة. المتبقّي نصٌّ عشريّ، وnull إن حُجب الإجماليُّ أو المدفوعُ عن الدور.
+     * حساباً على المستند لا يظهر في القائمة، و`bank_hidden` أنّ حقلَ الحساب محجوبٌ عن الدور فلا يُقال أعلى
+     * المستند حسابٌ أم لا. المتبقّي نصٌّ عشريّ، وnull إن حُجب الإجماليُّ أو المدفوعُ عن الدور.
      */
     public function payOptions(Request $r, string $id): Response
     {
@@ -95,7 +97,7 @@ class MobileFinanceActionsController extends MobileWorkflowController
                     'currency' => $showBankCur && filled($b->currency) ? (string) $b->currency : null,
                 ])->values()->all()
             : [];
-        ['own' => $default, 'unlisted' => $unlisted] = FinPayment::documentBank($u, $doc, array_column($banks, 'id'));
+        ['own' => $default, 'unlisted' => $unlisted, 'hidden' => $bankHidden] = FinPayment::documentBank($u, $doc, array_column($banks, 'id'));
 
         return $this->ok([
             'id' => (string) $doc->id,
@@ -106,6 +108,7 @@ class MobileFinanceActionsController extends MobileWorkflowController
             'banks' => $banks,
             'default_bank_id' => $default,
             'document_bank_unlisted' => $unlisted,
+            'bank_hidden' => $bankHidden,
             'no_bank_id' => FinPayment::NO_BANK,
             'step_up_purpose' => self::STEPUP_PAY,
         ]);
