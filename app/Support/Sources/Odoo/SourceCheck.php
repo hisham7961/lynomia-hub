@@ -270,7 +270,7 @@ final class SourceCheck
         $held = 0;
         foreach (array_chunk(array_keys($missing), 500) as $ids) $held += OdooSyncReject::query()->where('connection_id', $this->conn->id)->where('entity', $measure)->whereIn('odoo_id', $ids)->count();
 
-        return ['status' => 'differs', 'reason' => $held > 0 ? $held . ' ممّا ينقص وصل ولم يُحفظ، وسببُه في «ما لم يُحفظ»' : null, 'missing' => count($missing), 'extra' => count($extra), 'changed' => count($changed)];
+        return ['status' => 'differs', 'reason' => $held > 0 ? $held . ' ممّا ينقص وصل ولم يُحفظ' : null, 'missing' => count($missing), 'extra' => count($extra), 'changed' => count($changed)];
     }
 
     /** رفضٌ من أودو ليس اتّفاقاً ولا فرقاً: ما عُرف قبله يبقى بتاريخه */
