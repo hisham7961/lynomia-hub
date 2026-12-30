@@ -229,6 +229,7 @@ class EnterpriseHardeningRound3Test extends TestCase
     /** F-10: زرُّ النسخة يقول «فشل» حين يفشل الأمر */
     public function test_backup_button_reports_failure_honestly(): void
     {
+        $this->freezeTime();   // الاسمُ بالدقيقة: دقيقةٌ تتبدّل بين الحجزِ والأمر تُنجحه
         $dir = storage_path('app/backups');
         is_dir($dir) || @mkdir($dir, 0700, true);
         $block = $dir . '/hub-' . now()->format('Y-m-d-Hi') . '.json.tmp';
