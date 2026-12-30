@@ -68,7 +68,7 @@ final class AnalysisDraft
             foreach ($v->points()->where('suggested', true)->get() as $old) $old->delete();   // مسودةٌ جديدة تحلّ محلَّ ما لم يُحسم
             $pos = (int) $v->points()->max('pos');
             foreach ($points as $one) {
-                $row = Point::create(['version_id' => $v->id, 'key' => (string) Str::uuid(), 'pos' => ++$pos, 'kind' => 'swot', 'place' => $one['place'], 'text' => $one['text'], 'suggested' => true, 'by_ai' => true]);
+                $row = Point::query()->create(['version_id' => $v->id, 'key' => (string) Str::uuid(), 'pos' => ++$pos, 'kind' => 'swot', 'place' => $one['place'], 'text' => $one['text'], 'suggested' => true, 'by_ai' => true]);
                 foreach ($one['refs'] as $r) Evidence::attach($u, PointEvidence::MODULE, PointEvidence::record((string) $row->key), ['role' => 'supports', 'kind' => 'record', 'link' => route('m.show', [$r['module'], $r['id']])], (string) $p->company_id);
             }
             PlanDesk::log($p, 'مسودة تحليل من الذكاء: ' . count($points));

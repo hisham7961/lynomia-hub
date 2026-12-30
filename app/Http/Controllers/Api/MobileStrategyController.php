@@ -129,7 +129,9 @@ class MobileStrategyController extends MobileWorkflowController
 
     private function found(User $u, string $id): ?Plan
     {
-        return Plan::whereIn('company_id', PlanAccess::companyIds($u))->find($id);
+        $p = Plan::query()->find($id);
+
+        return $p !== null && PlanAccess::mayRead($u, (string) $p->company_id) ? $p : null;
     }
 
     private function missing(): Response

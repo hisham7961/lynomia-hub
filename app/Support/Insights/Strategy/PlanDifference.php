@@ -2,8 +2,11 @@
 
 namespace App\Support\Insights\Strategy;
 
+use App\Models\Strategy\Initiative;
+use App\Models\Strategy\Measure;
 use App\Models\Strategy\PlanPart;
 use App\Models\Strategy\PlanVersion;
+use App\Models\Strategy\Point;
 use App\Models\User;
 use App\Support\Money\Money;
 use Brick\Math\BigDecimal;
@@ -72,10 +75,10 @@ final class PlanDifference
     /** @return list<string> */
     private static function easier(string $part, PlanPart $x, PlanPart $y, string $name): array
     {
-        if ($part === 'measures') {
+        if ($x instanceof Measure && $y instanceof Measure) {
             return $x->currency === $y->currency && BigDecimal::of($y->target)->isLessThan($x->target) ? ["خُفّض هدفُ «{$name}»."] : [];
         }
-        if ($part === 'initiatives') return $x->due_on !== null && $y->due_on !== null && $y->due_on->gt($x->due_on) ? ["أُجّل موعدُ «{$name}»."] : [];
+        if ($x instanceof Initiative && $y instanceof Initiative) return $x->due_on !== null && $y->due_on !== null && $y->due_on->gt($x->due_on) ? ["أُجّل موعدُ «{$name}»."] : [];
         if ($part !== 'goals') return [];
         [$was, $now] = [self::shape($x), self::shape($y)];
         $out = $was['due'] !== null && $now['due'] !== null && $now['due'] > $was['due'] ? ["أُجّل موعدُ «{$name}»."] : [];
@@ -109,8 +112,8 @@ final class PlanDifference
             return implode("\n", array_map(fn ($k) => $k['title'] . ': ' . ($k['start'] ?? '؟') . ' ← ' . ($k['target'] ?? '؟') . ' ' . $k['unit'] . ($k['weight'] === '1' ? '' : "، وزنها {$k['weight']}"), self::shape($row)['krs'])) ?: null;
         }
 
-        return $f === 'budget' ? ($row->budget === null ? null : (PlanAccess::seesMoney($u) ? Money::group((string) PlanStanding::plain($row->budget)) . ' ' . $row->currency : '•••'))
-            : self::say($u, $f, $f === 'place' ? PlanDesk::PLACES[$row->kind][$row->place] : $row->$f);
+        return $f === 'budget' && $row instanceof Initiative ? ($row->budget === null ? null : (PlanAccess::seesMoney($u) ? Money::group((string) PlanStanding::plain($row->budget)) . ' ' . $row->currency : '•••'))
+            : self::say($u, $f, $f === 'place' && $row instanceof Point ? PlanDesk::PLACES[$row->kind][$row->place] : $row->$f);
     }
 
     private static function say(User $u, string $f, mixed $v): ?string

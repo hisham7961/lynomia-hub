@@ -5,7 +5,19 @@ namespace App\Models\Strategy;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 
-/** مراجعةٌ ليوم: أرقامُها كما كانت فيه. لا يُكتب بعدها إلا القرارُ الذي خرج منها */
+/**
+ * مراجعةٌ ليوم: أرقامُها كما كانت فيه. لا يُكتب بعدها إلا القرارُ الذي خرج منها
+ *
+ * @property string $id
+ * @property string $plan_id
+ * @property string $version_id
+ * @property \Illuminate\Support\Carbon $on_day
+ * @property array<mixed> $lines
+ * @property ?string $note
+ * @property ?\Illuminate\Support\Carbon $next_on
+ * @property ?string $decision_id
+ * @property string $reviewed_by
+ */
 class PlanReview extends Model
 {
     use HasUuid;

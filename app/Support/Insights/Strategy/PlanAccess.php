@@ -68,8 +68,8 @@ final class PlanAccess
     /** الخطةُ لمن يقرؤها، أو ٤٠٤ بلا فرقٍ بين غيابها ومنعها */
     public static function plan(?User $u, string $id): Plan
     {
-        $p = Plan::whereIn('company_id', self::companyIds($u))->find($id);
-        abort_if($p === null, 404);
+        $p = Plan::query()->find($id);
+        abort_if($p === null || ! self::mayRead($u, (string) $p->company_id), 404);
 
         return $p;
     }

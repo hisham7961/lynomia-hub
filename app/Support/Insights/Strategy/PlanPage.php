@@ -22,7 +22,7 @@ final class PlanPage
     /** خططُ شركات هذا القارئ، النافذةُ أولاً @return Collection<int, Plan> */
     public static function plans(User $u, ?string $companyId = null): Collection
     {
-        return Plan::whereIn('company_id', PlanAccess::companyIds($u, $companyId === null ? null : [$companyId]))->orderByRaw("case state when 'in_force' then 0 when 'draft' then 1 else 2 end")->orderByDesc('created_at')->orderBy('id')->get();
+        return Plan::query()->whereIn('company_id', PlanAccess::companyIds($u, $companyId === null ? null : [$companyId]))->orderByRaw("case state when 'in_force' then 0 when 'draft' then 1 else 2 end")->orderByDesc('created_at')->orderBy('id')->get();
     }
 
     /**
@@ -50,7 +50,7 @@ final class PlanPage
     public static function review(User $u, Plan $p, PlanReview $r): array
     {
         $lines = PlanView::lines($u, (string) $p->company_id, $r->lines);
-        $was = PlanReview::where('plan_id', $p->id)->whereDate('on_day', '<', $r->on_day->toDateString())->orderByDesc('on_day')->first();
+        $was = PlanReview::query()->where('plan_id', $p->id)->whereDate('on_day', '<', $r->on_day->toDateString())->orderByDesc('on_day')->first();
 
         return ['lines' => $lines, 'sentence' => PlanView::sentence($lines), 'moved' => $was === null ? [] : PlanReviewing::moved($lines, PlanView::lines($u, (string) $p->company_id, $was->lines))];
     }
@@ -97,7 +97,7 @@ final class PlanPage
      */
     public static function projects(User $u, Plan $p): array
     {
-        return InitiativeProject::where('plan_id', $p->id)->get()->mapWithKeys(fn (InitiativeProject $x) => [$x->initiative_key => [
+        return InitiativeProject::query()->where('plan_id', $p->id)->get()->mapWithKeys(fn (InitiativeProject $x) => [$x->initiative_key => [
             'state' => $x->state === 'linked' && ! Project::whereKey($x->project_id)->exists() ? 'gone' : $x->state, 'may' => $x->state === 'asked' && PlanDesk::mayCreateProject($u, $p, $x), 'note' => $x->note]])->all();
     }
 
@@ -106,6 +106,6 @@ final class PlanPage
     {
         if (! PlanAccess::seesMoney($u)) return [];
 
-        return $v->initiatives()->whereNotNull('budget')->get()->mapWithKeys(fn (Initiative $i) => [$i->key => \App\Support\Money\Money::group((string) PlanStanding::plain($i->budget)) . ' ' . (PlanDesk::CURRENCIES[$i->currency] ?? '')])->all();
+        return $v->initiatives()->get()->whereNotNull('budget')->mapWithKeys(fn (Initiative $i) => [$i->key => \App\Support\Money\Money::group((string) PlanStanding::plain($i->budget)) . ' ' . (PlanDesk::CURRENCIES[$i->currency] ?? '')])->all();
     }
 }

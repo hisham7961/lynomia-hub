@@ -49,8 +49,8 @@ final class PlanDesk
         abort_unless(PlanAccess::mayWrite($u, $companyId), 403, 'كتابةُ الخطة لمن يعدّل الأهداف في هذه الشركة');
 
         return DB::transaction(function () use ($u, $companyId, $name, $from, $to) {
-            $p = Plan::create(['company_id' => $companyId, 'name' => $name, 'created_by' => $u->id]);
-            PlanVersion::create(['plan_id' => $p->id, 'starts_on' => $from, 'ends_on' => $to, 'owner_id' => $u->id, 'writers' => [(string) $u->id]]);
+            $p = Plan::query()->create(['company_id' => $companyId, 'name' => $name, 'created_by' => $u->id]);
+            PlanVersion::query()->create(['plan_id' => $p->id, 'starts_on' => $from, 'ends_on' => $to, 'owner_id' => $u->id, 'writers' => [(string) $u->id]]);
             self::log($p, 'بدء خطة');
 
             return $p;
@@ -59,7 +59,7 @@ final class PlanDesk
 
     public static function latest(Plan $p): PlanVersion
     {
-        return $p->versions()->reorder()->orderByDesc('version')->firstOrFail();
+        return PlanVersion::query()->where('plan_id', $p->id)->latest('version')->firstOrFail();
     }
 
     public static function inForce(Plan $p): ?PlanVersion
@@ -91,7 +91,7 @@ final class PlanDesk
             $was = self::latest($p);
             self::refuse($p->state === 'ended', 'الخطةُ انتهت. ابدأ خطةً جديدة.');
             self::refuse($was->state !== 'in_force', 'هناك نسخةٌ لم تُحسم بعد.');
-            $v = PlanVersion::create(['plan_id' => $p->id, 'version' => $was->version + 1, 'base_version' => $was->version, 'writers' => [(string) $u->id]]
+            $v = PlanVersion::query()->create(['plan_id' => $p->id, 'version' => $was->version + 1, 'base_version' => $was->version, 'writers' => [(string) $u->id]]
                 + $was->only(['starts_on', 'ends_on', 'owner_id', 'aim']));
             foreach (self::PARTS as $part => $class) {
                 foreach ($was->$part()->get() as $row) {
@@ -175,8 +175,8 @@ final class PlanDesk
                 return $v;
             }
             Company::whereKey($p->company_id)->lockForUpdate()->first(['id']);
-            $other = PlanVersion::where('state', 'in_force')->where('plan_id', '!=', $p->id)->whereDate('starts_on', '<=', $v->ends_on->toDateString())->whereDate('ends_on', '>=', $v->starts_on->toDateString())
-                ->whereIn('plan_id', Plan::where('company_id', $p->company_id)->where('state', 'in_force')->select('id'))->lockForUpdate()->exists();
+            $other = PlanVersion::query()->where('state', 'in_force')->where('plan_id', '!=', $p->id)->whereDate('starts_on', '<=', $v->ends_on->toDateString())->whereDate('ends_on', '>=', $v->starts_on->toDateString())
+                ->whereIn('plan_id', Plan::query()->where('company_id', $p->company_id)->where('state', 'in_force')->select('id'))->lockForUpdate()->exists();
             self::refuse($other, 'للشركة خطةٌ نافذة في هذه المدة. أنهِها أو غيّر المدة.');
             self::inForce($p)?->update(['state' => 'replaced']);
             $v->update(['state' => 'in_force'] + $said);
@@ -234,7 +234,7 @@ final class PlanDesk
             $row = $v->$part()->where('key', $key)->firstOrFail();
             $row->delete();
             // مبادرةٌ جاءت من فرصةٍ ثم حُذفت قبل أن تُعتمد: تعود الفرصةُ إلى صفّها
-            if ($part === 'initiatives' && ! Initiative::where('key', $key)->exists()) OpportunityLink::where('kind', 'initiative')->where('target_id', $key)->delete();
+            if ($part === 'initiatives' && ! Initiative::query()->where('key', $key)->exists()) OpportunityLink::query()->where('kind', 'initiative')->where('target_id', $key)->delete();
             self::log($p, 'حذف ' . self::WORDS[$part]);
         });
     }
@@ -294,7 +294,7 @@ final class PlanDesk
             }
             $i = self::initiative($p, $key);
             // فرصةٌ سبق أن صارت مشروعاً: هو مشروعُ المبادرة، ولا يُنشأ ثانٍ
-            $had = Idea::whereKey(OpportunityLink::where('kind', 'initiative')->where('target_id', $key)->value('idea_id'))->lockForUpdate()->value('project_id');
+            $had = Idea::whereKey(OpportunityLink::query()->where('kind', 'initiative')->where('target_id', $key)->value('idea_id'))->lockForUpdate()->value('project_id');
             $project = Project::whereKey($had)->where('company_id', $p->company_id)->first() ?? Project::create([
                 'name' => Str::limit($i->name, 120, ''), 'status' => 'تخطيط', 'company_id' => $p->company_id, 'manager_id' => $i->person_id, 'start_date' => $i->starts_on, 'launch_exp' => $i->due_on,
                 'budget' => $i->budget, 'currency' => self::CURRENCIES[$i->currency] ?? null, 'description' => trim("من الخطة «{$p->name}».\n\n" . (string) $i->what),
@@ -312,18 +312,19 @@ final class PlanDesk
 
     public static function projectOf(Plan $p, string $key): ?InitiativeProject
     {
-        return InitiativeProject::where('plan_id', $p->id)->where('initiative_key', $key)->first();
+        return InitiativeProject::query()->where('plan_id', $p->id)->where('initiative_key', $key)->first();
     }
 
     private static function initiative(Plan $p, string $key): Initiative
     {
-        return Initiative::whereIn('version_id', $p->versions()->reorder()->select('id'))->where('key', $key)->orderByDesc('created_at')->orderByDesc('id')->firstOrFail();
+        return PlanVersion::query()->where('plan_id', $p->id)->whereHas('initiatives', fn ($q) => $q->where('key', $key))->latest('version')->firstOrFail()
+            ->initiatives()->where('key', $key)->firstOrFail();
     }
 
     /** الفرصةُ التي صارت مبادرةً تحمل المشروعَ نفسَه */
     private static function idea(string $key, string $projectId): void
     {
-        $id = OpportunityLink::where('kind', 'initiative')->where('target_id', $key)->value('idea_id');
+        $id = OpportunityLink::query()->where('kind', 'initiative')->where('target_id', $key)->value('idea_id');
         if ($id !== null) Idea::whereKey($id)->whereNull('project_id')->first()?->update(['project_id' => $projectId, 'status' => 'قيد التنفيذ']);
     }
 
@@ -337,9 +338,9 @@ final class PlanDesk
                 'target' => PlanStanding::plain($k->target_value), 'weight' => $k->weight === null ? '1' : PlanStanding::plain($k->weight), 'unit' => $k->unit])->all()];
     }
 
-    private static function locked(Plan $p, callable $do): mixed
+    public static function locked(Plan $p, callable $do): mixed
     {
-        return DB::transaction(fn () => $do(Plan::whereKey($p->id)->lockForUpdate()->firstOrFail()));
+        return DB::transaction(fn () => $do(Plan::query()->whereKey($p->id)->lockForUpdate()->firstOrFail()));
     }
 
     private static function refuse(bool $when, string $why): void

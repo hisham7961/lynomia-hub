@@ -32,13 +32,13 @@ final class ChanceDesk
     /** @param Collection<int, Idea> $ideas @return array<string, OpportunityPaper> آخرُ ورقةٍ يقرؤها هذا الحساب لكلِّ فكرة */
     public static function papers(User $u, Collection $ideas): array
     {
-        return OpportunityPaper::whereIn('idea_id', $ideas->pluck('id'))->whereIn('company_id', PlanAccess::companyIds($u))->orderBy('version')->get()->keyBy('idea_id')->all();
+        return OpportunityPaper::query()->whereIn('idea_id', $ideas->pluck('id'))->whereIn('company_id', PlanAccess::companyIds($u))->orderBy('version')->get()->keyBy('idea_id')->all();
     }
 
     /** فرصٌ كتبت ورقتَها شركةٌ لا يقرؤها هذا الحساب: لا يُعرض له دليلُها ولا يُعدّ @param Collection<int, Idea> $ideas @return array<string, true> */
     private static function elsewhere(User $u, Collection $ideas): array
     {
-        return array_fill_keys(OpportunityPaper::whereIn('idea_id', $ideas->pluck('id'))->whereNotIn('company_id', PlanAccess::companyIds($u))->distinct()->pluck('idea_id')->all(), true);
+        return array_fill_keys(OpportunityPaper::query()->whereIn('idea_id', $ideas->pluck('id'))->whereNotIn('company_id', PlanAccess::companyIds($u))->distinct()->pluck('idea_id')->all(), true);
     }
 
     /** @param Collection<int, Idea> $ideas @return array<string, array<string, mixed>> الدرجاتُ بمعرّف الفكرة */
@@ -75,12 +75,12 @@ final class ChanceDesk
         if ($companies === [] || ! hub_can($u, 'ideas', 'v')) return null;
         $p = self::papers($u, collect([$i]))[$i->id] ?? null;
         $money = PlanAccess::seesMoney($u);
-        $links = OpportunityLink::where('idea_id', $i->id)->get()->keyBy('kind');
+        $links = OpportunityLink::query()->where('idea_id', $i->id)->get()->keyBy('kind');
 
         return ['companies' => $companies, 'paper' => $p, 'money' => $money, 'score' => self::scores($u, collect([$i]))[$i->id], 'gaps' => $p === null ? [] : self::gaps($p, $i),
             'evidence' => $p === null ? null : Evidence::read($u, 'ideas', (string) $i->id), 'mayWrite' => self::mayWrite($u, $i, $p),
             'goal' => $p?->objective_id === null || hub_field_mode($u, 'okrs', 'title') === 'hide' ? null : hub_read('okrs', $u)?->where('id', $p->objective_id)->value('title'),
-            'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'versions' => $p?->version ?? 0];
+            'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'versions' => $p->version ?? 0];
     }
 
     /** ما لا نعرفه بعد @return list<string> */
@@ -123,7 +123,7 @@ final class ChanceDesk
 
         return DB::transaction(function () use ($u, $ideaId, $companyId, $in) {
             $i = self::idea($u, $ideaId);
-            $last = OpportunityPaper::where('idea_id', $i->id)->orderByDesc('version')->first();
+            $last = OpportunityPaper::query()->where('idea_id', $i->id)->latest('version')->first();
             $home = self::home($i);
             // شركةٌ أخرى كتبت ورقتَها أو الفكرةُ في مشروعها: يُرفض بلا أن يُقال لماذا
             if (($last !== null && (string) $last->company_id !== $companyId) || ($home !== null && $home !== $companyId)) {
@@ -136,7 +136,7 @@ final class ChanceDesk
             }
             // من لا يرى الأرقامَ لا يمحوها بحفظ بقيّة الورقة
             if (! PlanAccess::seesMoney($u)) $in = ($last?->only(['gain_low', 'cost_high', 'currency', 'figures_from']) ?? []) + array_diff_key($in, array_flip(['gain_low', 'cost_high', 'currency', 'figures_from']));
-            $p = OpportunityPaper::create(['idea_id' => $i->id, 'company_id' => $companyId, 'version' => ($last->version ?? 0) + 1, 'written_by' => $u->id] + $in);
+            $p = OpportunityPaper::query()->create(['idea_id' => $i->id, 'company_id' => $companyId, 'version' => ($last->version ?? 0) + 1, 'written_by' => $u->id] + $in);
             self::log($i, "النسخة {$p->version}", $companyId);
 
             return $p;
@@ -151,10 +151,10 @@ final class ChanceDesk
         return DB::transaction(function () use ($u, $ideaId, $plan) {
             [$i, $p] = self::ready($u, $ideaId);
             if ((string) $plan->company_id !== (string) $p->company_id) throw ValidationException::withMessages(['plan_id' => 'اختر خطةً لشركة الورقة.']);
-            if (OpportunityLink::where('idea_id', $i->id)->where('kind', 'initiative')->exists()) throw ValidationException::withMessages(['plan_id' => 'صارت هذه الفرصةُ مبادرةً من قبل.']);
+            if (OpportunityLink::query()->where('idea_id', $i->id)->where('kind', 'initiative')->exists()) throw ValidationException::withMessages(['plan_id' => 'صارت هذه الفرصةُ مبادرةً من قبل.']);
             $goals = $p->objective_id === null ? [] : PlanDesk::latest($plan)->goals()->where('objective_id', $p->objective_id)->pluck('key')->all();
             $one = PlanDesk::save($u, $plan, 'initiatives', null, ['name' => Str::limit((string) $i->title, 200, ''), 'what' => $i->idea, 'goals' => $goals, 'budget' => $p->cost_high, 'currency' => $p->cost_high === null ? null : $p->currency]);
-            OpportunityLink::create(['idea_id' => $i->id, 'kind' => 'initiative', 'plan_id' => $plan->id, 'target_id' => $one->key, 'made_by' => $u->id]);
+            OpportunityLink::query()->create(['idea_id' => $i->id, 'kind' => 'initiative', 'plan_id' => $plan->id, 'target_id' => $one->key, 'made_by' => $u->id]);
             if ($i->project_id !== null && hub_read('projects', $u)?->where('company_id', $plan->company_id)->where('id', $i->project_id)->exists()) PlanDesk::link($u, $plan, $one->key, (string) $i->project_id);
             self::log($i, 'صارت مبادرة', (string) $p->company_id);
 
@@ -168,9 +168,9 @@ final class ChanceDesk
 
         return DB::transaction(function () use ($u, $ideaId) {
             [$i, $p] = self::ready($u, $ideaId);
-            if (OpportunityLink::where('idea_id', $i->id)->where('kind', 'decision')->exists()) throw ValidationException::withMessages(['idea' => 'لهذه الفرصة قرارٌ مسجّل.']);
+            if (OpportunityLink::query()->where('idea_id', $i->id)->where('kind', 'decision')->exists()) throw ValidationException::withMessages(['idea' => 'لهذه الفرصة قرارٌ مسجّل.']);
             $d = Decision::create(['title' => Str::limit((string) $i->title, 300, ''), 'reason' => $i->problem, 'owner_id' => $u->id, 'date' => today()->toDateString(), 'company_id' => $p->company_id, 'project_id' => $i->project_id, 'status' => 'لم يبدأ']);
-            OpportunityLink::create(['idea_id' => $i->id, 'kind' => 'decision', 'target_id' => $d->id, 'made_by' => $u->id]);
+            OpportunityLink::query()->create(['idea_id' => $i->id, 'kind' => 'decision', 'target_id' => $d->id, 'made_by' => $u->id]);
             self::log($i, 'صارت قراراً', (string) $p->company_id);
 
             return $d;
@@ -180,7 +180,7 @@ final class ChanceDesk
     /** أصارت مبادرةً؟ مشروعُها يُنشأ منها إذاً لا من صفحة الأفكار */
     public static function isInitiative(string $ideaId): bool
     {
-        return OpportunityLink::where('idea_id', $ideaId)->where('kind', 'initiative')->exists();
+        return OpportunityLink::query()->where('idea_id', $ideaId)->where('kind', 'initiative')->exists();
     }
 
     /** @return array{0: Idea, 1: OpportunityPaper} */
@@ -206,7 +206,7 @@ final class ChanceDesk
     /** @return array{name: string, url: string}|null */
     private static function initiative(User $u, ?OpportunityLink $l): ?array
     {
-        if ($l === null || ! ($plan = Plan::find($l->plan_id)) || ! PlanAccess::mayRead($u, (string) $plan->company_id)) return null;
+        if ($l === null || ! ($plan = Plan::query()->find($l->plan_id)) || ! PlanAccess::mayRead($u, (string) $plan->company_id)) return null;
 
         return ['name' => $plan->name, 'url' => route('strategy.show', $plan->id)];
     }
@@ -222,7 +222,7 @@ final class ChanceDesk
     /** خططٌ فيها مسودةٌ تُكتب @return array<string, string> */
     public static function drafts(User $u, string $companyId): array
     {
-        return ! PlanAccess::mayWrite($u, $companyId) ? [] : Plan::where('company_id', $companyId)->whereIn('id', PlanVersion::where('state', 'draft')->select('plan_id'))->orderBy('name')->orderBy('id')->pluck('name', 'id')->all();
+        return ! PlanAccess::mayWrite($u, $companyId) ? [] : Plan::query()->where('company_id', $companyId)->whereIn('id', PlanVersion::query()->where('state', 'draft')->select('plan_id'))->orderBy('name')->orderBy('id')->pluck('name', 'id')->all();
     }
 
     private static function log(Idea $i, string $what, string $companyId): void

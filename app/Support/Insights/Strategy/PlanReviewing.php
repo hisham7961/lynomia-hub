@@ -6,7 +6,6 @@ use App\Models\Decision;
 use App\Models\Strategy\Plan;
 use App\Models\Strategy\PlanReview;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,18 +28,17 @@ final class PlanReviewing
         $company = (string) $p->company_id;
         abort_unless(PlanAccess::mayWrite($u, $company), 403, 'المراجعةُ لمن يعدّل الأهداف في هذه الشركة');
 
-        return DB::transaction(function () use ($u, $p, $company, $why, $note, $nextOn) {
-            $p = Plan::whereKey($p->id)->lockForUpdate()->firstOrFail();
+        return PlanDesk::locked($p, function (Plan $p) use ($u, $company, $why, $note, $nextOn) {
             $v = PlanDesk::inForce($p);
             if ($v === null || $p->state !== 'in_force') throw ValidationException::withMessages(['plan' => 'تُراجَع الخطةُ المعتمدة.']);
-            if (PlanReview::where('plan_id', $p->id)->whereDate('on_day', today()->toDateString())->exists()) throw ValidationException::withMessages(['plan' => 'رُوجعت الخطةُ اليوم. المراجعةُ التالية من الغد.']);
+            if (PlanReview::query()->where('plan_id', $p->id)->whereDate('on_day', today()->toDateString())->exists()) throw ValidationException::withMessages(['plan' => 'رُوجعت الخطةُ اليوم. المراجعةُ التالية من الغد.']);
 
             $lines = PlanStanding::of($v);
             $lacks = array_filter(self::asks(PlanView::lines($u, $company, $lines)), fn ($_, $key) => blank($why[$key] ?? null), ARRAY_FILTER_USE_BOTH);
             if ($lacks) throw ValidationException::withMessages(array_map(fn ($name) => "اكتب لماذا تأخر «{$name}».", array_combine(array_map(fn ($k) => "why.{$k}", array_keys($lacks)), $lacks)));
             $lines = array_map(fn ($l) => $l + ['said' => filled($why[$l['key']] ?? null) ? trim((string) $why[$l['key']]) : null], $lines);
 
-            $one = PlanReview::create(['plan_id' => $p->id, 'version_id' => $v->id, 'on_day' => today()->toDateString(), 'lines' => $lines, 'note' => $note, 'next_on' => $nextOn, 'reviewed_by' => $u->id]);
+            $one = PlanReview::query()->create(['plan_id' => $p->id, 'version_id' => $v->id, 'on_day' => today()->toDateString(), 'lines' => $lines, 'note' => $note, 'next_on' => $nextOn, 'reviewed_by' => $u->id]);
             PlanDesk::log($p, 'مراجعة ' . today()->toDateString());
 
             return $one;
@@ -51,8 +49,8 @@ final class PlanReviewing
     {
         abort_unless(PlanAccess::mayRead($u, (string) $p->company_id) && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a'), 403, 'القرارُ لمن يضيف في سجل القرارات');
 
-        return DB::transaction(function () use ($u, $p, $reviewId, $title, $reason, $exec, $due) {
-            $r = PlanReview::where('plan_id', $p->id)->whereKey($reviewId)->lockForUpdate()->firstOrFail();
+        return PlanDesk::locked($p, function (Plan $p) use ($u, $reviewId, $title, $reason, $exec, $due) {
+            $r = PlanReview::query()->where('plan_id', $p->id)->whereKey($reviewId)->firstOrFail();
             if ($r->decision_id !== null) throw ValidationException::withMessages(['title' => 'لهذه المراجعة قرارٌ مسجّل.']);
             $d = Decision::create(['title' => $title, 'reason' => $reason, 'exec_id' => $exec, 'due' => $due, 'date' => today()->toDateString(), 'owner_id' => $u->id, 'company_id' => $p->company_id, 'status' => 'لم يبدأ']);
             $r->update(['decision_id' => $d->id]);

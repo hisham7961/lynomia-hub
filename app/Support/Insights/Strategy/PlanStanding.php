@@ -63,7 +63,7 @@ final class PlanStanding
         $objectives = Objective::whereIn('id', $goals->pluck('objective_id'))->get()->keyBy('id');
         $krs = KeyResult::whereIn('objective_id', $goals->pluck('objective_id'))->orderBy('created_at')->orderBy('id')->get()->groupBy('objective_id');
         $as = PlanReader::user($company);
-        $links = InitiativeProject::where('plan_id', $v->plan_id)->where('state', 'linked')->get()->keyBy('initiative_key');
+        $links = InitiativeProject::query()->where('plan_id', $v->plan_id)->where('state', 'linked')->get()->keyBy('initiative_key');
         $projects = Project::whereIn('id', $links->pluck('project_id'))->get()->keyBy('id');
 
         return [
