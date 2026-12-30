@@ -65,7 +65,8 @@ class KrSourceGuardTest extends TestCase
         // ومؤشّرٌ مبنيٌّ على ما لا يقرؤه
         $kpi = KpiDef::create(['name' => 'متوسط الراتب', 'good' => 'up', 'sort' => 1,
             'formula' => ['a' => ['agg' => 'avg', 'module' => 'hr', 'col' => 'salary', 'st' => ''], 'combine' => 'none']]);
-        $this->tryWrite($this->author(['hr' => ['v' => 1]]), $o, ['source' => 'kpi', 'kpiId' => $kpi->id])->assertSessionHasErrors('srcModule');
+        // والرسالةُ على الحقل الظاهر لهذا المصدر: «وحدة المصدر» لا تظهر لمن اختار مؤشّراً
+        $this->tryWrite($this->author(['hr' => ['v' => 1]]), $o, ['source' => 'kpi', 'kpiId' => $kpi->id])->assertSessionHasErrors('kpiId');
         $this->assertSame(0, KeyResult::count());
 
         // ومن يقرؤه يختاره
@@ -119,13 +120,17 @@ class KrSourceGuardTest extends TestCase
         $kr = fn (array $x) => KeyResult::create($x + ['title' => 'إيراد', 'objective_id' => $o->id, 'start_value' => 0, 'target_value' => 900000]);
         $mine = $kr(['source' => 'sum', 'src_module' => 'fin', 'src_col' => 'total', 'company_id' => $a->id]);
         $viaKpi = $kr(['source' => 'kpi', 'kpi_id' => $kpi->id, 'company_id' => $a->id]);
-        $whole = $kr(['source' => 'sum', 'src_module' => 'fin', 'src_col' => 'total']);
+        // المراجعةُ المستقلّة: نتيجةٌ بلا شركةٍ تحت هدفِ ألف كانت تقيس الشركتين، وأهلُ ألف يقرؤونها في هدفهم
+        $under = $kr(['source' => 'sum', 'src_module' => 'fin', 'src_col' => 'total']);
+        $under->forceFill(['company_id' => null])->saveQuietly();
+        $whole = $kr(['source' => 'sum', 'src_module' => 'fin', 'src_col' => 'total', 'objective_id' => $this->objective(['title' => 'المنشأة'])->id]);
 
         $this->artisan('hub:automation')->run();
 
         $this->assertSame(111000.0, (float) $mine->fresh()->current_value, 'نتيجةُ ألف جمعت فواتيرَ باء');
         $this->assertSame(111000.0, (float) $viaKpi->fresh()->current_value);
-        $this->assertSame(756789.0, (float) $whole->fresh()->current_value, 'وما لا شركةَ له يقيس المنشأةَ كما كان');
+        $this->assertSame(111000.0, (float) $under->fresh()->current_value, 'ونتيجةٌ بلا شركةٍ تقيس شركةَ هدفها');
+        $this->assertSame(756789.0, (float) $whole->fresh()->current_value, 'وما لا شركةَ له ولا لهدفه يقيس المنشأةَ كما كان');
 
         // والمعزولُ على ألف يقرؤها في صفحتها: لا أثرَ لمجموع الشركتين
         $u = $this->author(['fin' => ['v' => 1]], [], [$a->id]);

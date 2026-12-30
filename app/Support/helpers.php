@@ -2384,6 +2384,8 @@ if (! function_exists('hub_company_from_parent')) {
             return count($cos) === 1 ? (string) $cos[0] : null;
         }
 
+        if ($module === 'krs' && ($c = $own('objectives', $get('objective_id')))) return $c;
+
         return $own('projects', $get('project_id'))
             ?? $own('clients', $get('client_id'));
     }
@@ -2560,7 +2562,7 @@ if (! function_exists('hub_okr_progress')) {
         $krs = \App\Models\KeyResult::whereNull('deleted_at')
             ->where('objective_id', $objectiveId)
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'ملغاة'))
-            ->get();
+            ->get()->load('objective:id,company_id');
         if ($krs->isEmpty()) return null;
 
         $sum = 0.0; $weights = 0.0; $rows = [];
@@ -2579,6 +2581,10 @@ if (! function_exists('hub_okr_progress')) {
                 } elseif ($val !== null && $persist) {
                     $kr->read_at = now();
                     $kr->saveQuietly();
+                } elseif ($val === null && \App\Support\Insights\KrSource::mixed($kr)) {
+                    // «لا يُحسب لاختلاط عملاته»: ما خُزِّن قبلُ هو الرقمُ المخلوطُ نفسُه — لا يبقى قيمةً حيّة
+                    $kr->current_value = null;
+                    if ($persist) $kr->saveQuietly();
                 }
             }
 
@@ -2702,11 +2708,11 @@ if (! function_exists('hub_cur_label')) {
     function hub_cur_label($currencies, ?string $default = null): array
     {
         $default = $default ?? (string) setting('app.currency', 'د.ك');
-        $set = collect($currencies)->map(fn ($c) => filled($c) ? (string) $c : $default)
-            ->unique()->values();
+        $raw = collect($currencies)->map(fn ($c) => filled($c) ? (string) $c : $default)->unique()->values();
+        $set = $raw->map(fn ($c) => \App\Support\Finance\Currency::canon($c))->unique()->values();   // `KWD` و«د.ك» عملةٌ واحدة
 
-        return ['cur' => $set->count() === 1 ? (string) $set->first() : $default,
-                'mixed' => $set->count() > 1, 'set' => $set->all()];
+        return ['cur' => $set->count() === 1 ? (string) ($raw->count() === 1 ? $raw : $set)->first() : $default,
+                'mixed' => $set->count() > 1, 'set' => ($set->count() === $raw->count() ? $raw : $set)->all()];
     }
 }
 
@@ -4407,16 +4413,17 @@ if (! function_exists('hub_kpis')) {
 
         return \App\Models\KpiDef::when($hasActive && ! $withHidden, fn ($q) => $q->where('active', true))
             ->orderBy('sort')->orderBy('created_at')->get()->map(function ($k) use ($user, $hasActive) {
-                ['value' => $val, 'why' => $why] = \App\Support\Insights\KpiMath::value((array) $k->formula, $user);
+                ['value' => $val, 'why' => $why, 'cur' => $cur] = \App\Support\Insights\KpiMath::value((array) $k->formula, $user);
                 $tone = '';
-                if ($val !== null && $k->target !== null) {
-                    $hit = ($k->good ?? 'up') === 'up' ? $val >= $k->target : $val <= $k->target;
-                    $near = ($k->good ?? 'up') === 'up' ? $val >= $k->target * 0.8 : $val <= $k->target * 1.2;
+                $target = \App\Support\Insights\KpiCentre::target($k, $user);
+                if ($val !== null && $target !== null && ! \App\Support\Insights\KpiCentre::foreign($k->unit, $cur)) {
+                    $hit = ($k->good ?? 'up') === 'up' ? $val >= $target : $val <= $target;
+                    $near = ($k->good ?? 'up') === 'up' ? $val >= $target * 0.8 : $val <= $target * 1.2;
                     $tone = $hit ? 'ok' : ($near ? 'wn' : 'bad');
                 }
 
-                return ['id' => $k->id, 'name' => $k->name, 'unit' => $k->unit,
-                        'value' => $val, 'why' => $why, 'target' => $k->target, 'tone' => $tone,
+                return ['id' => $k->id, 'name' => $k->name, 'unit' => \App\Support\Insights\KpiMath::unit($k->unit, $cur),
+                        'value' => $val, 'why' => $why, 'cur' => $cur, 'target' => $target, 'tone' => $tone,
                         'money' => \App\Support\Insights\KpiMath::isMoney((array) $k->formula),
                         'good' => $k->good, 'formula' => (array) $k->formula,
                         'active' => $hasActive ? (bool) $k->active : true,
@@ -5021,7 +5028,7 @@ if (! function_exists('hub_outbound_ok')) {
 
         foreach ($ips as $ip) {
             $why = \App\Support\Security\PublicAddress::whyNot((string) $ip);
-            if ($why !== null) return $no('عنوان داخلي أو محجوز: ' . $ip . ' (' . $why . ')');
+            if ($why !== null) return $no('عنوان داخلي أو محجوز: ' . $ip . ' (' . $why . '). إن كان خادمك فيُسمح به من الإعدادات: «السماح بمراقبة عناوين داخلية»');
         }
 
         return ['ok' => true, 'why' => '', 'ip' => $ips[0]];
@@ -5131,7 +5138,7 @@ if (! function_exists('hub_kr_read')) {
         $user = $user ?? auth()->user();
         $src = hub_kr_source($kr);
         if ($src === 'manual') return null;
-        $company = filled($kr->company_id) ? (string) $kr->company_id : null;
+        $company = \App\Support\Insights\KrSource::companyOf($kr);
 
         try {
             if ($src === 'kpi') {

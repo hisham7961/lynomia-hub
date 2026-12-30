@@ -78,8 +78,9 @@ final class KpiInsights
 
             $payload = ['name' => FollowUp::clip($r['name'], 150), 'formula' => FollowUp::clip($r['explain'], 300),
                 'unit' => $r['unit'], 'kind' => $r['kind_label'], 'period' => $r['period'], 'good' => $r['good'],
-                'value' => $r['value'], 'target' => $r['target'], 'variance_pct' => $r['variance_pct'], 'health' => $r['health'],
-                'no_value_because' => $r['why'],
+                // هدفٌ بعملةٍ غيرِ عملةِ القيمة لا يُعطى رقماً يُقارَن به
+                'value' => $r['value'], 'target' => $r['foreign'] ? null : $r['target'], 'variance_pct' => $r['variance_pct'], 'health' => $r['health'],
+                'no_value_because' => $r['why'], 'not_judged_because' => $r['foreign'] ? 'عملةُ القيمة غيرُ عملةِ الهدف' : null,
                 'dead_filters' => array_map(fn ($d) => ($d['label'] ?? '') . ': ' . ($d['status'] ?? ''), (array) $r['dead']),
                 'weekly' => $weekly];
             $hash = hash('sha256', (string) json_encode([$payload['formula'], $r['target'], $r['health'], array_slice($weekly, 0, -1)]));
@@ -192,7 +193,7 @@ final class KpiInsights
 
         $target = null;
         $t = $json['target'] ?? null;
-        if (is_array($t) && is_numeric($t['value'] ?? null)) {
+        if (! ($row['foreign'] ?? false) && is_array($t) && is_numeric($t['value'] ?? null)) {
             $v = (float) $t['value'];
             $lim = KpiCentre::kindDefaults((string) ($row['kind'] ?? ''));
             $inRange = $v >= (float) ($lim['min'] ?? 0) && (! isset($lim['max']) || $v <= (float) $lim['max']);

@@ -87,24 +87,38 @@ class BudgetCurrencyTest extends TestCase
         $this->actingAs($this->owner)->get('/m/budgets')->assertOk()->assertSee('خارج الحساب 900.00 دولار');
     }
 
+    /**
+     * كان يؤكّد أنّ لا إشعارَ أصلاً حين يكون في الصرف ما لا سعرَ لعملته. والمراجعةُ المستقلّة أثبتت أنّ ذلك صمتٌ على
+     * ميزانيةٍ قد تكون تجاوزت: ٩٠٠ دولارٍ بلا سعر. فالآن إشعارٌ يقول «لا يُعرف كم بلغت»، بنوعٍ لا يحجب تنبيهَ الحدّ بعده.
+     */
     public function test_لا_تنبيهَ_على_مجموعٍ_مخلوط_وتنبيهٌ_حين_تبلغه_عملتُها(): void
     {
         $this->seedCore();
         $this->expense(100, 'د.ك');
         $this->expense(900, 'دولار');
-        $this->budget();
+        $b = $this->budget();
+        $hit = fn () => DB::table('notifications_hub')->where('kind', 'budget:' . $b->id);
+        $blind = fn () => DB::table('notifications_hub')->where('kind', 'budget:' . $b->id . ':rate');
         $this->artisan('hub:automation')->assertExitCode(0);
-        $this->assertSame(0, DB::table('notifications_hub')->where('kind', 'like', 'budget:%')->count(), 'أُطلق إنذارٌ على دينارٍ ودولارٍ مجموعَين');
+        $this->assertSame(0, $hit()->count(), 'أُطلق إنذارٌ على دينارٍ ودولارٍ مجموعَين');
+        $this->assertStringContainsString('لا يُعرف كم بلغت: المحسوب 10٪', (string) $blind()->orderBy('id')->value('text'));
+        $n = $blind()->count();
+        $this->artisan('hub:automation')->assertExitCode(0);
+        $this->assertSame($n, $blind()->count(), 'مرّةٌ في الشهر لا كلَّ ليلة');
 
         $this->expense(400, 'د.ك');
         $this->artisan('hub:automation')->assertExitCode(0);
-        $text = (string) DB::table('notifications_hub')->where('kind', 'like', 'budget:%')->orderBy('id')->value('text');
+        $text = (string) $hit()->orderBy('id')->value('text');
         $this->assertStringContainsString('50٪', $text);
         $this->assertStringContainsString('500.00 من 1,000.00 د.ك', $text);
         $this->assertStringContainsString('خارج الحساب 900.00 دولار', $text);
     }
 
-    public function test_بأسعارٍ_مسجَّلةٍ_لكلِّ_مبلغٍ_يُحوَّل_ويُعلَن_وبنقصِ_سعرٍ_لا_يُحوَّل_شيء(): void
+    /**
+     * كان آخرُه يؤكّد أنّ عشرةَ يوروهاتٍ بلا سعرٍ تُخرج من الحساب ألفَ دولارٍ لها سعر (من ٤٠٪ إلى ١٠٪). والمراجعةُ
+     * المستقلّة أثبتت أنّ ذلك يُسكت تنبيهاً بلغ حدَّه، فالآن يُحوَّل ما له سعر ويُعلَن الباقي خارج الحساب.
+     */
+    public function test_ما_له_سعرٌ_يُحوَّل_ويُعلَن_وما_لا_سعرَ_له_يبقى_خارج_الحساب_وحدَه(): void
     {
         $this->seedCore();
         $this->rate('USD', 'KWD', 0.3, now()->subYear()->toDateString());   // سُجِّل بالاسمين العالميَّين
@@ -115,9 +129,10 @@ class BudgetCurrencyTest extends TestCase
         $this->assertSame([400.0, 40, true], [$ba['spent'], $ba['pct'], $ba['converted']]);
         $this->actingAs($this->owner)->get('/m/budgets/' . $b->id)->assertOk()->assertSee('محوَّلٌ إلى د.ك');
 
-        $this->expense(10, 'يورو');          // بلا سعر ⇒ لا نصفَ تحويل
+        $this->expense(10, 'يورو');          // بلا سعر
         $ba = hub_budget_actual($b);
-        $this->assertSame([100.0, 10, false], [$ba['spent'], $ba['pct'], $ba['converted']]);
-        $this->assertSame(1000.0, $ba['other']['دولار']);
+        $this->assertSame([400.0, 40, true], [$ba['spent'], $ba['pct'], $ba['converted']]);
+        $this->assertSame([['دولار' => 1000.0], ['يورو' => 10.0]], [$ba['in'], $ba['other']]);
+        $this->actingAs($this->owner)->get('/m/budgets/' . $b->id)->assertOk()->assertSee('محوَّلٌ إلى د.ك')->assertSee('10.00 يورو');
     }
 }

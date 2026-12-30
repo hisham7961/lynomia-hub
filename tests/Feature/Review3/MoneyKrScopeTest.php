@@ -159,8 +159,13 @@ class MoneyKrScopeTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/2,000\s*<span>50٪/u', $html, 'ألفُ دينارٍ وألفُ دولارٍ ما زالت «٢٬٠٠٠ · ٥٠٪»');
     }
 
-    /** نتيجةٌ كتبها من لا يرى الماليّةَ قبل النسخة: المجدولُ يواصل تحديثَها كلَّ ليلة، ولا شيءَ يقول للمالك إنّها موجودة */
-    public function test_ما_رُبط_قبل_النسخة_بمصدرٍ_لا_يراه_كاتبُه_لا_يبقى_يُحدَّث(): void
+    /**
+     * نتيجةٌ كتبها من لا يرى الماليّةَ قبل النسخة: المجدولُ يواصل تحديثَها كلَّ ليلة، ولا شيءَ يقول للمالك إنّها موجودة.
+     *
+     * كان المراجِعُ يطلب أن يتوقّف تحديثُها. والقرارُ أن تُعرض على المالك ولا تتوقّف وحدَها: التوقّفُ بنقص حقِّ الكاتب
+     * يُجمّد هدفَ المنشأة يومَ يغادر موظّفٌ أو يضيق دورُه، وقد يكون المالكُ هو من أراد إعلانَ الرقم.
+     */
+    public function test_ما_رُبط_قبل_النسخة_بمصدرٍ_لا_يراه_كاتبُه_يُعرض_على_المالك(): void
     {
         $this->seedCore();
         $u = $this->person([]);
@@ -173,7 +178,20 @@ class MoneyKrScopeTest extends TestCase
 
             return $k;
         });
-        $this->artisan('hub:automation')->run();
-        $this->assertPageHides($u, $kr->fresh(), ['756,789', '756789']);
+        $check = fn () => collect(\App\Support\Security\SecurityPosture::checks())->firstWhere('key', 'kr_source');
+        $this->actingAs($this->owner);
+        $this->assertSame(['wn', 1], [$check()['tone'], $check()['n']]);
+        $this->assertStringContainsString('«قديمة»', $check()['fix']);
+        $this->get(route('security.index'))->assertOk()->assertSee('نتائج رئيسية تقيس ما لا يراه كاتبها');
+
+        // من يرى مركزَ الأمن ولا يرى النتائج يقرأ العددَ لا الاسم
+        $sec = $this->person(['krs' => []]);
+        $this->actingAs($sec);
+        $this->assertSame(1, $check()['n']);
+        $this->assertStringNotContainsString('قديمة', $check()['fix']);
+
+        // وكاتبُها وقد صار يراه لا يُعَدّ
+        $kr->forceFill(['created_by' => $this->owner->id])->saveQuietly();
+        $this->assertSame(['ok', 0], [$check()['tone'], $check()['n']]);
     }
 }

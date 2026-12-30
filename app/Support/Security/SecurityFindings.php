@@ -61,6 +61,7 @@ class SecurityFindings
         // مقصودةٌ نُسيت مرفوعةً تُعطّل التصديرَ أو سكَّ الرموز صمتاً — انتباهٌ لا إنذار
         'freeze_exports' => 'medium',
         'freeze_tokens'  => 'medium',
+        'kr_source'      => 'medium',   // نتيجةٌ آليّةٌ تعلن لكاتبها ما ليس في صلاحيته — قرارٌ للمالك
     ];
 
     /**

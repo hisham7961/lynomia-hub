@@ -44,8 +44,10 @@ class Engagements
         };
 
         $hours = 0.0;
+        $converted = false;
         foreach ($projects as $pid) {
             $pl = hub_project_pl($pid);
+            $converted = $converted || ! empty($pl['converted']);
             $hours += (float) ($pl['hours']['logged'] ?? 0);
             // نتيجةٌ مخبّأةٌ من قبل هذا الإصدار بلا دفتر (خمسُ دقائق بعد النشر): مجموعُها بعملتِها
             $ledger = $pl['ledger'] ?? [Currency::canon($pl['currency'] ?? null, $own) => [
@@ -93,6 +95,7 @@ class Engagements
             'extraBillable' => $extra('extraBillable'),
             'extraUnbilled' => $extra('extraUnbilled'),
             'mixed' => count($books) > 1,
+            'converted' => $converted,          // في السطر ما حُوِّل بسعرٍ مسجَّل — يُعلَن
             'byCurrency' => array_map(fn ($b) => $b + ['net' => round($b['revenue'] - $b['cost'], 3)], $books),
         ];
     }

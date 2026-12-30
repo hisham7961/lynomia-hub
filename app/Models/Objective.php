@@ -31,6 +31,11 @@ class Objective extends Model
         'archived' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(fn (self $o) => \App\Support\Insights\KrSource::guardObjective($o));
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Company::class, 'company_id');

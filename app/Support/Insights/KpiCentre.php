@@ -3,6 +3,7 @@
 namespace App\Support\Insights;
 
 use App\Models\KpiDef;
+use App\Support\Finance\Currency;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -154,7 +155,10 @@ class KpiCentre
     {
         $gaps = [];
 
-        if ($row['target'] === null) {
+        if ($row['foreign'] ?? false) $gaps[] = 'مبالغُه كلُّها بعملة ' . $row['unit'] . ' ووحدتُه بغيرها، فلا يُقارَن بهدفه';
+        if ($row['target_hidden'] ?? false) {
+            $gaps[] = 'هدفُه قياسُ المنشأة كلِّها، ولا يُعرض في نطاقك';
+        } elseif ($row['target'] === null) {
             // **والنقصُ يُقال بسببه**: «بلا هدف» على وحدةٍ لم يُسجَّل فيها شيءٌ بعدُ
             // ليس إهمالاً في الإعداد — لا شيءَ يُقاس منه خطُّ أساس. وخلطُهما
             // يجعل القائمةَ تطلب ما لا يُمكن فعلُه، فتُهمَل كلُّها.
@@ -263,7 +267,7 @@ class KpiCentre
             $c = (array) ($computed[$k->id] ?? []);
             $value = $c['value'] ?? null;
             $money = (bool) ($c['money'] ?? false);
-            $target = $k->target === null ? null : (float) $k->target;
+            $target = self::target($k, $user);
             $good = ($k->good ?? 'up') === 'down' ? 'down' : 'up';
 
             $dead = self::deadFilters($formula);
@@ -271,7 +275,8 @@ class KpiCentre
 
             // الفرقُ الخام ثم **الانحرافُ بإشارة الاتجاه**: تحت الهدف سيّئٌ
             // صعوداً وحسنٌ نزولاً — والطرحُ وحده يقول العكسَ في نصف الحالات
-            $delta = ($value !== null && $target !== null) ? round((float) $value - $target, 4) : null;
+            $foreign = self::foreign($k->unit, $c['cur'] ?? null);      // دولارٌ لا يُطرح من هدفٍ بالدينار
+            $delta = ($value !== null && $target !== null && ! $foreign) ? round((float) $value - $target, 4) : null;
             $variance = $delta === null ? null : ($good === 'up' ? $delta : -$delta);
             $variancePct = ($variance !== null && $target !== null && abs($target) > 0.000001)
                 ? round($variance * 100 / abs($target), 1) : null;
@@ -279,12 +284,15 @@ class KpiCentre
             $out[] = [
                 'id' => $k->id,
                 'name' => $k->name,
-                'unit' => $k->unit,
+                'unit' => $unit = $c['unit'] ?? $k->unit,      // عملةُ المال الحقيقية حين تخالف المكتوبة
                 'value' => $value,
                 // لِمَ لا قيمة (عملاتٌ مختلطة · حقلٌ فارغ) — يُقال حيث يظهر المؤشّر، وnull حين لا سببَ معلوم
                 'why' => $c['why'] ?? null,
                 'money' => $money,
                 'target' => $target,
+                // له هدفٌ هو قياسُ المنشأة كلِّها فلا يُقال لهذا القارئ — غيرُ «بلا هدف»
+                'target_hidden' => $target === null && $k->target !== null,
+                'foreign' => $foreign,
                 'good' => $good,
                 'active' => $hasActive ? (bool) $k->active : true,
                 'tone' => (string) ($c['tone'] ?? ''),
@@ -297,19 +305,26 @@ class KpiCentre
                 'formula' => $formula,          // يقرؤها مقترِحُ المالك (Ownership)
                 'kind' => $kind = self::kind($formula, $k->unit),
                 'kind_label' => self::KIND_LABEL[$kind] ?? '',
-                'shown' => self::format($value, $kind, $k->unit, $money),
+                'shown' => self::format($value, $kind, $unit, $money),
                 'target_shown' => self::format($target, $kind, $k->unit, $money),
                 'target_basis' => $hasBasis ? $k->target_basis : null,
-                'target_note' => $hasBasis ? $k->target_note : null,
+                'target_note' => $hasBasis && $whole ? $k->target_note : null,
                 'baseline_at' => $hasBasis ? $k->baseline_at : null,
                 'delta' => $delta,
                 'variance' => $variance,
                 'variance_pct' => $variancePct,
                 'dead' => $dead,
-                'health' => self::health($value, $target, $dead, (string) ($c['tone'] ?? '')),
+                'health' => $health = self::health($value, $target, $dead, (string) ($c['tone'] ?? '')),
+                // «بلا هدف» لا تُقال لما له هدفٌ لا يُقارَن به أو لا يُعرض لهذا القارئ
+                'health_label' => match (true) {
+                    $health === 'notarget' && $foreign => 'لا يُقارَن بهدفه',
+                    $health === 'notarget' && $target === null && $k->target !== null => 'هدفُه خارج نطاقك',
+                    default => self::HEALTH[$health],
+                },
                 // الاتّجاهُ من لقطةٍ حُسبت على المنشأة كلِّها — لا يُقال لمن يرى بعضَها أو حُجب عنه حقلُها
                 'org' => $whole,
-                'trend' => self::trend($whole ? ($series[$k->id][self::METRIC] ?? []) : []),
+                // ولا اتّجاهَ تحت مؤشّرٍ «لا يُحسب»: ما في لقطاته السابقةِ هو الرقمُ الذي رُفض اليوم
+                'trend' => self::trend($whole && ($c['why'] ?? null) === null ? ($series[$k->id][self::METRIC] ?? []) : []),
             ];
             // «لا مؤشّرَ بلا إعداد»: النواقصُ تُحسب بعد اكتمال الصفّ فتقرأ حقولَه كلَّها
             $out[count($out) - 1]['missing'] = self::missingConfig($out[count($out) - 1]);
@@ -330,6 +345,26 @@ class KpiCentre
         $user = $user ?? auth()->user();
 
         return ! $user || (! hub_scoped($user) && hub_company_ids($user) === null && hub_client_ids($user) === null);
+    }
+
+    /** أيقرأ هذا القارئُ المؤشّرَ على المنشأة كلِّها — نطاقاً وحقولاً؟ */
+    public static function seesWhole(KpiDef $k, $user = null): bool
+    {
+        return self::seesOrg($user) && KpiMath::bars((array) $k->formula, $user ?? auth()->user()) === [];
+    }
+
+    /** أوحدةُ المؤشّر عملةٌ غيرُ عملةِ مالِه؟ — فهدفُه المكتوبُ بها لا يُطرح منه ولا يُحكم به */
+    public static function foreign(?string $unit, ?string $cur): bool
+    {
+        return ($cur ?? '') !== '' && Currency::known((string) $unit) && Currency::canon($unit) !== $cur;
+    }
+
+    /** الهدفُ لهذا القارئ: خطُّ الأساسِ **قياسُ المنشأة** (`hub:kpis-baseline`) فلا يُقال لمن حُجب عنه بعضُه */
+    public static function target(KpiDef $k, $user = null): ?float
+    {
+        if ($k->target === null || (($k->target_basis ?? null) === 'baseline' && ! self::seesWhole($k, $user))) return null;
+
+        return (float) $k->target;
     }
 
     /**

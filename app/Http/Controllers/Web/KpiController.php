@@ -76,6 +76,12 @@ class KpiController extends Controller
         // المالكُ والدورةُ والانحرافُ والاتّجاهُ والحالةُ الصحّية — قراءةٌ واحدة
         $rows = \App\Support\Insights\KpiCentre::rows(auth()->user());
 
+        // والنموذجُ بما في الصفّ: هدفٌ وملاحظةٌ لا يُقالان لهذا القارئ لا يُكتبان في خانتيه
+        if ($editing && ($x = collect($rows)->firstWhere('id', $editing->id))) {
+            $editing->target = $x['target'];
+            $editing->target_note = $x['target_note'];
+        }
+
         return view('kpis.index', [
             'kpis'    => hub_kpis(null, true),
             'rows'    => $rows,
@@ -128,10 +134,20 @@ class KpiController extends Controller
         abort_if(in_array(KpiMath::HIDDEN, KpiMath::bars((array) $k->formula, auth()->user()), true), 422,
             'هذا المؤشر محسوب من حقل محجوب عن دورك، فلا يُعدَّل من حسابك');
         $d = $this->validated($r);
+        // هدفٌ لم يُعرض عليه لا يمحوه حفظُه فارغاً
+        if (blank($d['target'] ?? null) && $k->target !== null && \App\Support\Insights\KpiCentre::target($k) === null) {
+            $d['target'] = $k->target;
+            $d['target_note'] = $k->target_note;
+        }
+        $attrs = $this->attrs($d, $k);
+        // ومعادلةٌ تقيس بها نتيجةٌ رئيسيةٌ مدىً أوسعَ من نطاقه لا يبدّلها هو — واسمُها وهدفُها له
+        abort_if(! self::sameFormula($attrs['formula'], (array) $k->formula)
+            && \App\Support\Insights\KrSource::wider($k, auth()->user()), 422,
+            'تقيس نتيجةٌ رئيسية بهذا المؤشر أكثر مما في نطاقك، فلا تُبدَّل معادلته من حسابك');
 
         $before = ['name' => $k->name, 'target' => $k->target,
                    'formula' => hub_kpi_explain((array) $k->formula)];
-        $k->update($this->attrs($d, $k));
+        $k->update($attrs);
         $after = ['name' => $k->name, 'target' => $k->target,
                   'formula' => hub_kpi_explain((array) $k->formula)];
 
@@ -296,6 +312,25 @@ class KpiController extends Controller
             'b_col'    => ['nullable', 'string', 'max:60'],
             'b_st'     => ['nullable', 'string', 'max:120'],
         ]);
+    }
+
+    /** أهي المعادلةُ نفسُها؟ — الخانةُ الفارغةُ والغائبةُ سواء، والمقياسُ الثاني لا يُنظَر حين لا يُجمَع به */
+    private static function sameFormula(array $x, array $y): bool
+    {
+        $flat = function (array $f): array {
+            $op = hub_str($f['combine'] ?? 'none', 'none');
+            $out = [$op];
+            foreach ($op === 'none' ? ['a'] : ['a', 'b'] as $side) {
+                foreach (['agg' => 'count', 'module' => '', 'col' => '', 'st' => ''] as $key => $empty) {
+                    $v = trim(hub_str($f[$side][$key] ?? ''));
+                    $out[] = $v === '' ? $empty : $v;
+                }
+            }
+
+            return $out;
+        };
+
+        return $flat($x) === $flat($y);
     }
 
     /** الحقول المحفوظة من مدخلاتٍ محقّقة — واحدةٌ للإضافة والتعديل فلا يفترقان */

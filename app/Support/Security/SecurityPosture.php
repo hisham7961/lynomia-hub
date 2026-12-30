@@ -28,7 +28,7 @@ class SecurityPosture
                              // ثلاثة مواضع (‏`Health`, `SecurityController`, `Integrations`)
                              // ولا يظهران في وضعيةِ الأمان — فرايةٌ رُفعت في حادثةٍ ونُسيت
                              // مرفوعةً لا تقولها الوضعيةُ ولا تفتح لها نتيجةً في السجل.
-                             'freezeExports', 'freezeTokens'];
+                             'freezeExports', 'freezeTokens', 'krSources'];
 
     /**
      * كل فحص: key · label · tone (ok|wn|bad) · why · n · fix · url
@@ -489,6 +489,27 @@ class SecurityPosture
         return self::row('backup_fresh', 'حداثةُ النسخة الاحتياطية', $tone,
             'نسخةٌ يوميةٌ حيّة هي كلُّ ما يفصل بين عطلٍ في القرص وفقدِ المنشأة — وتحتفظ محلياً فقط؛ انسخها خارج الخادم (كتيّب التشغيل).',
             $tone === 'ok' ? 0 : 1, $fix, route('ops.index'), $value);
+    }
+
+    /**
+     * نتائجُ رئيسيةٌ تُقاس آليّاً من مصدرٍ لا يراه كاتبُها. منذ v2.635.3 لا يربطها إلا من يراه، وما رُبط قبلها
+     * باقٍ يُحدَّث كلَّ ليلة: يُعرض هنا ليُقرَّر، ولا يُوقَف وحدَه. والأسماءُ لمن يرى النتائج، والعددُ لغيره.
+     */
+    protected static function krSources(): array
+    {
+        if (! Schema::hasTable('key_results') || ! Schema::hasColumn('key_results', 'source')) return [];
+        $rows = \App\Support\Insights\KrSource::unseenByAuthor();
+        $n = $rows->count();
+        $u = auth()->user();
+        $mine = $n && $u && hub_can($u, 'krs', 'v')
+            ? hub_scope(\App\Models\KeyResult::query(), 'krs', $u)->whereKey($rows->pluck('id')->all())->orderBy('title')->orderBy('id')->limit(5)->pluck('title')->all()
+            : [];
+
+        return self::row('kr_source', 'نتائج رئيسية تقيس ما لا يراه كاتبها', $n ? 'wn' : 'ok',
+            'قيمة النتيجة الآلية تُعرض لكل من يرى النتيجة. فمن ربطها بوحدة أو حقل ليس في صلاحيته يقرأ فيها ما حُجب عنه.',
+            $n, $n ? "عددها {$n}" . ($mine ? ': «' . implode('»، «', $mine) . '»' . ($n > count($mine) ? ' وغيرها' : '') : '')
+                . '. أبقِ ما أردت إعلانه، وحوّل الباقي إلى مصدر «يدوي».' : '',
+            route('m.index', 'krs'));
     }
 
     protected static function row(string $key, string $label, string $tone, string $why,

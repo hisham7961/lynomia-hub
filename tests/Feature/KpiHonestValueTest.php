@@ -62,23 +62,37 @@ class KpiHonestValueTest extends TestCase
         Purchase::create(['doc_no' => 'P-1', 'amount' => 400, 'currency' => 'KWD', 'status' => 'معتمد']);
         $b = ['agg' => 'sum', 'module' => 'purchases', 'col' => 'amount', 'st' => ''];
         foreach (['diff', 'sum', 'ratio', 'ratio_pct'] as $op) {
-            $this->assertSame(['value' => null, 'why' => KpiMath::MIXED], KpiMath::value($this->total('sum', $op, $b)), $op);
+            $this->assertSame(['value' => null, 'why' => KpiMath::MIXED, 'cur' => null], KpiMath::value($this->total('sum', $op, $b)), $op);
         }
         // مالٌ على عددٍ مبلغٌ بعملةٍ واحدة — لا يُمَسّ
         $this->assertSame(1000.0, hub_kpi_value($this->total('sum', 'ratio', ['agg' => 'count', 'module' => 'purchases'])));
     }
 
+    /**
+     * كان مثالُه «المدفوع»، والمراجعةُ المستقلّة أثبتت أنّه أسوأُ مثال: النظامُ لا يكتب «المدفوع» إلا بدفعة، فثلاثُ
+     * فواتيرَ لم يُحصَّل منها شيءٌ نسبةُ تحصيلها صفرٌ لا «لا تُحسب». فصار المثالُ مبلغَ الشراء، وللمدفوع اختبارُه أدناه.
+     */
     public function test_حقلٌ_فارغٌ_في_كلِّ_الصفوف_لا_قيمة_ولا_صفوفَ_أصلاً_صفر(): void
     {
         $this->seedCore();
-        $this->assertSame(0.0, hub_kpi_value($this->total()), 'لا صفوفَ أصلاً: صفرٌ كما كان');
-        $paid = ['a' => ['agg' => 'sum', 'module' => 'fin', 'col' => 'paid'], 'combine' => 'none'];
-        $this->assertSame(0.0, hub_kpi_value($paid));
+        $amount = ['a' => ['agg' => 'sum', 'module' => 'purchases', 'col' => 'amount'], 'combine' => 'none'];
+        $this->assertSame(0.0, hub_kpi_value($amount), 'لا صفوفَ أصلاً: صفرٌ كما كان');
+        Purchase::create(['doc_no' => 'P-1', 'amount' => null, 'currency' => 'د.ك', 'status' => 'معتمد']);
+        Purchase::create(['doc_no' => 'P-2', 'amount' => null, 'currency' => 'د.ك', 'status' => 'معتمد']);
+        $this->assertSame(['value' => null, 'why' => KpiMath::BLANK, 'cur' => null], KpiMath::value($amount));
+        Purchase::create(['doc_no' => 'P-3', 'amount' => 0, 'currency' => 'د.ك', 'status' => 'معتمد']);
+        $this->assertSame(0.0, hub_kpi_value($amount), 'صفرٌ مسجَّلٌ بيان');
+    }
+
+    public function test_المدفوعُ_الفارغُ_صفرٌ_في_المجموع_وفي_المتوسّط(): void
+    {
+        $this->seedCore();
+        $of = fn (string $agg) => hub_kpi_value(['a' => ['agg' => $agg, 'module' => 'fin', 'col' => 'paid'], 'combine' => 'none']);
         $this->doc(5, 'د.ك');
         $this->doc(6, 'د.ك');
-        $this->assertSame(['value' => null, 'why' => KpiMath::BLANK], KpiMath::value($paid));
-        $this->doc(7, 'د.ك', ['paid' => 0]);
-        $this->assertSame(0.0, hub_kpi_value($paid), 'صفرٌ مسجَّلٌ بيان');
+        $this->assertSame([0.0, 0.0], [$of('sum'), $of('avg')]);
+        $this->doc(9, 'د.ك', ['paid' => 9]);
+        $this->assertSame([9.0, 3.0], [$of('sum'), $of('avg')], 'فاتورتان لم يُدفع منهما شيء تدخلان المتوسّط');
     }
 
     public function test_المالُ_بثلاث_خاناتٍ_في_القيمة_وفي_العرض(): void

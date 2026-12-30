@@ -457,6 +457,9 @@ class HubAutomation extends Command
     /**
      * تنبيه «حد الميزانية»: alert_pct كان حقلاً ميتاً — ميزانية نشطة بلغ
      * استهلاكها الفعلي حدَّها تُنبّه المراقبين (مرة كل ٧ أيام لكل ميزانية).
+     *
+     * وميزانيةٌ عليها صرفٌ بعملةٍ لا سعرَ لها لا يُعرف كم بلغت، فلا يُقال «لم تبلغ» ولا يُسكَت: إشعارٌ
+     * بنوعِه (`budget:ID:rate`، مرّةً في ثلاثين يوماً) — فلا يشغل مكانَ تنبيهِ الحدّ إن بلغته غداً.
      */
     protected function budgetsAuto(): int
     {
@@ -466,12 +469,14 @@ class HubAutomation extends Command
                 ->where('status', 'نشطة')->whereNotNull('alert_pct')->where('alert_pct', '>', 0)
                 ->where('amount', '>', 0)->limit(300)->get();
             foreach ($budgets as $b) {
-                // النسبةُ من عملةِ الميزانية (أو ممّا حُوِّل إليها كلُّه) — فلا إنذارَ من مجموعٍ مخلوط
+                // النسبةُ من عملةِ الميزانية وما حُوِّل إليها بسعرِه — فلا إنذارَ من مجموعٍ مخلوط
                 $ba = hub_budget_actual($b);
                 $note = \App\Support\Finance\BudgetActual::note($ba);
-                if ($ba['pct'] === null || $ba['pct'] < (int) $b->alert_pct) continue;
-                $dup = HubNotification::where('kind', 'budget:' . $b->id)
-                    ->where('created_at', '>=', now()->subDays(7))->exists();
+                $hit = $ba['pct'] !== null && $ba['pct'] >= (int) $b->alert_pct;
+                if ($ba['pct'] === null || (! $hit && $ba['other'] === [])) continue;
+                $kind = 'budget:' . $b->id . ($hit ? '' : ':rate');
+                $dup = HubNotification::where('kind', $kind)
+                    ->where('created_at', '>=', now()->subDays($hit ? 7 : 30))->exists();
                 if ($dup) continue;
                 $hits++;
                 if (! $this->dry) {
@@ -485,8 +490,8 @@ class HubAutomation extends Command
                             ->where('id', $b->id), 'budgets', $ru)->exists()) continue;
 
                         HubNotification::create([
-                            'user_id' => $ru->id, 'kind' => 'budget:' . $b->id,
-                            'text' => Str::limit("📊 الميزانية «{$b->name}» بلغت {$ba['pct']}٪ من مخصصها"
+                            'user_id' => $ru->id, 'kind' => $kind,
+                            'text' => Str::limit("📊 الميزانية «{$b->name}»" . ($hit ? " بلغت {$ba['pct']}٪ من مخصصها" : " لا يُعرف كم بلغت: المحسوب {$ba['pct']}٪")
                                 . ' (' . number_format($ba['spent'], 2) . ' من ' . number_format($ba['amount'], 2) . ' ' . $ba['currency'] . ')'
                                 . ($note !== '' ? ' — ' . $note : ''), 590),
                             'module' => 'budgets', 'record_id' => $b->id,

@@ -34,6 +34,7 @@
     </table>
     <p class="wq-nil">@if ($egPl['contract'] > 0)القيمة التعاقدية {{ $egT($egPl['contract'], $egPl['contractCurrency']) }}، و@endif{{ number_format($egPl['hours'], 1) }} ساعة فريق.</p>
     @endif
+    @if ($egPl['converted'])<p class="wq-say">بعض مشاريعه محوَّلة إلى {{ \App\Support\Finance\Currency::base() }} بأسعار الصرف المسجَّلة.</p>@endif
     @if ($egUnbilled)<p class="wq-say wn">مشترياتٌ للعميل لم تُفوتر: <b class="mono">{{ implode(' و', array_map(fn ($c, $v) => $egT($v, $c), array_keys($egUnbilled), $egUnbilled)) }}</b></p>@endif
     <p class="wq-nil">محسوبةٌ من الفواتير والساعات والمشتريات، وداخليّةٌ لا تصل عميلاً.</p></section>
 @endif

@@ -82,11 +82,11 @@ class MoneyKpiMathTest extends TestCase
                 $mod === 'fin' ? DB::table('fin_documents')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'doc_no' => "R$round-$i", 'kind' => 'فاتورة مبيعات', 'total' => 0, 'paid' => $v, 'currency' => $cur])
                     : DB::table('purchases')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'doc_no' => "R$round-$i", 'amount' => $v, 'currency' => $cur, 'status' => 'معتمد']);
             }
-            // «المدفوعُ» فارغٌ في كلِّ السجلات: حكمُه في الاختبار الأوّل وحدَه، لا هنا
-            if ($rows['fin'] !== [] && array_filter($rows['fin'], fn ($r) => $r[1] !== null) === []) continue;
             foreach (['sum', 'avg'] as $agg) {
                 $side = function (string $mod) use ($rows, $agg): array {
-                    $set = $rows[$mod];
+                    // «المدفوعُ» فراغُه صفرٌ في المجموع وفي المتوسّط معاً (الاختبارُ الأوّل أعلاه): كان النموذجُ
+                    // يجعله صفراً في المجموع ويُسقط صفَّه من المتوسّط، وهما قاعدتان لحقلٍ واحد
+                    $set = $mod === 'fin' ? array_map(fn ($r) => [$r[0], $r[1] ?? 0], $rows[$mod]) : $rows[$mod];
                     $filled = array_values(array_filter($set, fn ($r) => $r[1] !== null));
                     $curs = array_values(array_unique(array_map(fn ($r) => $r[0], array_filter($filled, fn ($r) => $r[1] !== 0))));
                     if (count($curs) > 1) return [null, null];

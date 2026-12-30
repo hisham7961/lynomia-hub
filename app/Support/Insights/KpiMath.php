@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * في صفٍّ واحدٍ «صفر» كأنّ أحداً قاسه؛ و١٢٫٣٤٥ ديناراً «١٢٫٣٥». فالآن:
  *
  *  · **مالٌ بأكثرَ من عملة ⇒ لا قيمة**، وسببُه يُقال حيث يظهر المؤشّر.
- *  · **صفوفٌ موجودةٌ وحقلُها فارغٌ كلُّها ⇒ لا قيمة** — ولا صفوفَ أصلاً ⇒ صفرٌ كما كان.
+ *  · **صفوفٌ موجودةٌ وحقلُها فارغٌ كلُّها ⇒ لا قيمة** — ولا صفوفَ أصلاً ⇒ صفرٌ كما كان. إلّا حقلاً
+ *    يعلن السجلُّ أنّ فراغَه صفر: «المدفوع» فارغٌ حتى أوّلِ دفعة، فنسبةُ التحصيل صفرٌ لا «لا تُحسب».
  *  · **والمالُ بثلاثِ خانات** — الدينارُ ألفُ فلس.
  *  · **وحقلٌ محجوبٌ عن القارئ لا يُحسب له** — المجموعُ والمتوسّطُ يقولان ما حُجب.
  *
@@ -114,6 +115,8 @@ final class KpiMath
         }
 
         if (count($curs) > 1) return ['why' => self::MIXED] + $none;
+        // حقلٌ فراغُه صفرٌ معلَنٌ في السجلّ (`'empty' => 0`: المدفوعُ لا يكتبه إلّا إجراءُ الدفعة) تُعَدّ صفوفُه كلُّها
+        if (array_key_exists('empty', $f)) $filled = $n;
         if ($n > 0 && $filled === 0) return ['why' => self::BLANK] + $none;
         // متوسط بلا صفوف = لا بيانات (null)، لا صفر مضلِّل
         if ($agg === 'avg' && $filled === 0) return $none;
@@ -123,38 +126,51 @@ final class KpiMath
     }
 
     /**
-     * مؤشّرٌ مركّبٌ من معادلته المُهيكَلة.
+     * مؤشّرٌ مركّبٌ من معادلته المُهيكَلة. و`cur` عملةُ الناتجِ حين يكون مبلغاً (`isMoney`)، و`null` لغيره.
      *
-     * @return array{value: ?float, why: ?string}
+     * @return array{value: ?float, why: ?string, cur: ?string}
      */
     public static function value(array $formula, $user = null, ?string $company = null): array
     {
+        $no = fn (?string $why) => ['value' => null, 'why' => $why, 'cur' => null];
         $a = isset($formula['a']) && is_array($formula['a']) ? self::metric($formula['a'], $user, $company) : null;
-        if (($a['value'] ?? null) === null) return ['value' => null, 'why' => $a['why'] ?? null];
+        if (($a['value'] ?? null) === null) return $no($a['why'] ?? null);
 
-        $places = self::isMoney($formula) ? 3 : 2;
+        $money = self::isMoney($formula);
+        $places = $money ? 3 : 2;
         $combine = $formula['combine'] ?? 'none';
-        if ($combine === 'none') return ['value' => round($a['value'], $places), 'why' => null];
+        if ($combine === 'none') return ['value' => round($a['value'], $places), 'why' => null, 'cur' => $money ? $a['cur'] : null];
 
         // المقياس الثاني تعذّر (عمود غير رقمي مثلاً): لا نُظهر المقياس الأول
         // خام تحت وحدة العملية — «—» أصدق من رقمٍ ليس ما وعدت به المعادلة
         $b = isset($formula['b']) && is_array($formula['b']) ? self::metric($formula['b'], $user, $company) : null;
-        if (($b['value'] ?? null) === null) return ['value' => null, 'why' => $b['why'] ?? null];
+        if (($b['value'] ?? null) === null) return $no($b['why'] ?? null);
 
         // ومقياسان كلٌّ بعملةٍ واحدةٍ والعملتان مختلفتان: مخلوطٌ كذلك — طرحاً وجمعاً ونسبة
-        if (($a['cur'] ?? '') !== '' && ($b['cur'] ?? '') !== '' && $a['cur'] !== $b['cur']) {
-            return ['value' => null, 'why' => self::MIXED];
-        }
+        if (($a['cur'] ?? '') !== '' && ($b['cur'] ?? '') !== '' && $a['cur'] !== $b['cur']) return $no(self::MIXED);
 
         [$x, $y] = [$a['value'], $b['value']];
 
-        return ['why' => null, 'value' => match ($combine) {
+        return ['why' => null, 'cur' => $money ? ($a['cur'] ?: $b['cur']) : null, 'value' => match ($combine) {
             'ratio_pct' => $y != 0.0 ? round($x / $y * 100, 1) : null,
             'ratio'     => $y != 0.0 ? round($x / $y, $places) : null,
             'diff'      => round($x - $y, $places),
             'sum'       => round($x + $y, $places),
             default     => round($x, $places),
         }];
+    }
+
+    /**
+     * **الوحدةُ التي يُقرأ بها الرقم**: وحدةُ المؤشّر نصٌّ كتبه إنسان، والمبالغُ قد تكون كلُّها بعملةٍ أخرى —
+     * ألفُ دولارٍ كانت تُطبع «١٬٠٠٠ د.ك». فعملةٌ كُتبت غيرَ عملةِ المال تُبدَّل بها، وغيرُ العملةِ تُذكر معه.
+     */
+    public static function unit(?string $unit, ?string $cur): ?string
+    {
+        $u = trim((string) $unit);
+        if (($cur ?? '') === '' || Currency::canon($u) === $cur || str_contains($u, (string) $cur)) return $unit;
+        if ($u === '' || Currency::known($u)) return $cur;
+
+        return $cur === Currency::canon(null) ? $unit : $u . ' (' . $cur . ')';
     }
 
     /** أناتجُ هذه المعادلةِ **مبلغ**؟ — مالٌ وحدَه أو يُجمَع ويُطرَح أو يُقسَم على عدد، لا نسبةٌ بين مالَين */

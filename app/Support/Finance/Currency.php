@@ -60,7 +60,7 @@ class Currency
 
         $map = [];
         foreach ($rows as $r) {
-            $map[$r->from_cur . '→' . $r->to_cur][] = [
+            $map[self::canon($r->from_cur) . '→' . self::canon($r->to_cur)][] = [
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
             ];
@@ -77,8 +77,8 @@ class Currency
      */
     public static function rate(?string $from, ?string $to = null, ?string $date = null): ?float
     {
-        $to = $to ?: self::base();
-        $from = trim((string) $from) ?: $to;
+        $to = self::canon($to ?: self::base());
+        $from = self::canon($from, $to);
         if ($from === $to) return 1.0;
 
         $date = substr((string) ($date ?: now()->toDateString()), 0, 10);
@@ -120,15 +120,16 @@ class Currency
     public static function sum(iterable $rows): array
     {
         $base = self::base();
-        $seen = [];      // العملاتُ الظاهرة
+        $seen = [];      // العملاتُ الظاهرة، كلٌّ كما كُتبت؛ وما كُتب باسمين (`KWD` و«د.ك») عملةٌ واحدةٌ باسمها
         $missing = [];   // ما لا سعرَ له
         $rawTotal = 0.0; // المجموعُ بلا تحويل (سلوكُ ما قبلَ المحرّك)
         $conv = 0.0;     // المجموعُ محوَّلاً
 
         foreach ($rows as $row) {
             $amount = (float) ($row['amount'] ?? 0);
-            $cur = trim((string) ($row['currency'] ?? '')) ?: $base;
-            $seen[$cur] = true;
+            $raw = trim((string) ($row['currency'] ?? '')) ?: $base;
+            $cur = self::canon($raw);
+            $seen[$cur] = ($seen[$cur] ?? $raw) === $raw ? $raw : $cur;
             $rawTotal += $amount;
 
             $c = self::toBase($amount, $cur, $row['date'] ?? null);
@@ -137,14 +138,14 @@ class Currency
         }
 
         $mixed = count($seen) > 1;
-        $missing = array_keys($missing);
+        $missing = array_values(array_intersect_key($seen, $missing));
         // يُحوَّل **فقط** حين يكون مخلوطاً فعلاً ولا زوجَ ناقصاً — ومجموعُ عملةٍ
         // واحدةٍ لا يُوسَم «محوَّلاً» لأنّه لم يُحوَّل
         $converted = $mixed && ! $missing;
 
         return [
             'total' => $converted ? round($conv, 3) : round($rawTotal, 3),
-            'cur' => $converted ? $base : ($mixed ? $base : (array_key_first($seen) ?: $base)),
+            'cur' => $converted ? $base : ($mixed ? $base : (reset($seen) ?: $base)),
             'mixed' => $mixed && ! $converted,
             'converted' => $converted,
             'missing' => $missing,
@@ -167,6 +168,14 @@ class Currency
         return self::SAME[strtoupper($c)] ?? $c;
     }
 
+    /** أهذا النصُّ اسمُ عملةٍ يعرفها النظام؟ — رمزُها أو اسمُها، أو عملةُ النظام نفسُها */
+    public static function known(string $text): bool
+    {
+        $c = self::canon($text);
+
+        return trim($text) !== '' && (in_array($c, self::SAME, true) || $c === self::canon(null));
+    }
+
     /**
      * المبلغُ من عملةٍ إلى أخرى بسعرِ تاريخه، أو `null` بلا سعر — بعقدِ `rate()` نفسِه (أحدثُ سعرٍ
      * لا يتجاوز التاريخ، والمقلوبُ مقبول، ولا عملةَ ثالثة)، والسعرُ يُقبَل بأيِّ الاسمين سُجِّل.
@@ -176,14 +185,7 @@ class Currency
         [$f, $t] = [self::canon($from), self::canon($to)];
         if ($f === $t) return round($amount, 3);
 
-        $names = fn (string $c) => array_values(array_filter([$c, array_search($c, self::SAME, true) ?: null]));
-        foreach ($names($f) as $a) {
-            foreach ($names($t) as $b) {
-                if (($r = self::rate($a, $b, $date)) !== null) return round($amount * $r, 3);
-            }
-        }
-
-        return null;
+        return ($r = self::rate($f, $t, $date)) === null ? null : round($amount * $r, 3);
     }
 
     /** مبلغٌ بعملتِه نصّاً: منزلتان، وثلاثٌ حين تحملها القيمة (الدينارُ ألفُ فلس) */
