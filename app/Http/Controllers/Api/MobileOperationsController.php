@@ -85,7 +85,7 @@ class MobileOperationsController extends MobileWorkflowController
         if ($deny = $this->gate($r, 'activity')) return $deny;
         $per = 30;
         $q = ActivityFeed::query($r->user());
-        if (($b = (int) $r->query('before', 0)) > 0) $q->where('audits.id', '<', $b);
+        if (($b = (int) $r->query('before', '0')) > 0) $q->where('audits.id', '<', $b);
         if (($m = hub_str($r->query('module'))) !== '') $q->where('audits.module', $m);
         $rows = $q->orderByDesc('audits.id')->limit($per + 1)->get();
         $page = $rows->take($per);
@@ -174,7 +174,8 @@ class MobileOperationsController extends MobileWorkflowController
     public function flows(Request $r): Response
     {
         if ($deny = $this->gate($r, 'flows')) return $deny;
-        $q = Flow::query()->orderByDesc('enabled')->orderByDesc('last_run_at')->orderBy('name')->orderBy('id');
+        $q = Flow::query();
+        $q->orderByDesc('enabled')->orderByDesc('last_run_at')->orderBy('name')->orderBy('id');
         if (($t = trim(hub_str($r->query('q')))) !== '') $q->where('name', 'like', '%' . addcslashes($t, '%_\\') . '%');
         if (in_array($en = hub_str($r->query('enabled')), ['0', '1'], true)) $q->where('enabled', $en === '1');
         $flows = $q->get();
@@ -198,7 +199,7 @@ class MobileOperationsController extends MobileWorkflowController
         $per = 20; $rows = collect();
         if (FlowMonitor::ready()) {
             $q = FlowRun::where('flow_id', $f->id);
-            if (($b = (int) $r->query('before', 0)) > 0) $q->where('id', '<', $b);
+            if (($b = (int) $r->query('before', '0')) > 0) $q->where('id', '<', $b);
             $rows = $q->orderByDesc('id')->limit($per + 1)->get();
         }
         $page = $rows->take($per);
@@ -240,15 +241,22 @@ class MobileOperationsController extends MobileWorkflowController
     {
         if ($deny = $this->gate($r, 'integrations')) return $deny;
 
-        return $this->ok(['items' => collect(Integrations::installed())->map(fn ($i, $k) => [
-            'key' => (string) $k, 'name' => $i['name'], 'direction' => $i['dir'], 'about' => $i['desc'],
-            'health' => $h = $i['health'] ?? Integrations::UNKNOWN,
-            'health_label' => Integrations::HEALTH_LABELS[$h] ?? $h, 'tone' => Integrations::HEALTH_TONE[$h] ?? 'g',
-            'state' => $i['state'],
-            'last_ok_at' => self::iso($i['last_ok_at'] ?? null), 'last_fail_at' => self::iso($i['last_fail_at'] ?? null),
-            'last_error' => ! empty($i['last_error']) ? Redactor::text((string) $i['last_error']) : null,
-            'stats' => collect($i['stats'])->map(fn ($v, $l) => ['label' => (string) $l, 'value' => (string) $v])->values()->all(),
-        ])->values()->all()]);
+        $items = [];
+        foreach (Integrations::installed() as $k => $i) {
+            $h = $i['health'] ?? Integrations::UNKNOWN;
+            $stats = [];
+            foreach ($i['stats'] as $label => $v) $stats[] = ['label' => (string) $label, 'value' => (string) $v];
+            $items[] = [
+                'key' => (string) $k, 'name' => $i['name'], 'direction' => $i['dir'], 'about' => $i['desc'],
+                'health' => $h, 'health_label' => Integrations::HEALTH_LABELS[$h] ?? $h,
+                'tone' => Integrations::HEALTH_TONE[$h] ?? 'g', 'state' => $i['state'],
+                'last_ok_at' => self::iso($i['last_ok_at'] ?? null), 'last_fail_at' => self::iso($i['last_fail_at'] ?? null),
+                'last_error' => ! empty($i['last_error']) ? Redactor::text((string) $i['last_error']) : null,
+                'stats' => $stats,
+            ];
+        }
+
+        return $this->ok(['items' => $items]);
     }
 
     /** `GET ops/security` — الوضعيّةُ وفحوصُها والفراملُ وأحدثُ جلسات الويب */
@@ -326,9 +334,7 @@ class MobileOperationsController extends MobileWorkflowController
 
     private static function healthLabel(string $h): string
     {
-        $l = KpiCentre::HEALTH[$h] ?? $h;
-
-        return is_array($l) ? (string) (reset($l)) : (string) $l;
+        return KpiCentre::HEALTH[$h] ?? $h;
     }
 
     /** وجهةُ العنصر `{module,id}` من رابطه الداخليّ `/m/{module}/{id}` — وما سواه بلا وجهةٍ أصيلة */

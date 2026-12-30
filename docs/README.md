@@ -38,6 +38,7 @@
 | [`entity360/`](entity360/) · [`project360/`](project360/) | صفحاتُ الكيان 360 (الموظّف · المحطّة · الأصل) · المشروع 360 وربطُ الأصل |
 | [`endpoint/`](endpoint/) | وكيلُ النقاط الطرفية والأجهزة المُدارة |
 | [`features/`](features/) | سجلُّ القدرات (`config/hub_features.php`) وإدارتُها |
+| [`ux-transformation/`](ux-transformation/) | تطويرُ الواجهة: الفجوات، التغطية، النتائج، المتبقي والمقترحات |
 | [`information-architecture/`](information-architecture/) · [`discoverability/`](discoverability/) | خريطةُ التنقّل وقواعدُه · مبادئُ الاكتشاف |
 
 ## ٤) الأرشيف — [`archive/`](archive/)

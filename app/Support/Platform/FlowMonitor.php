@@ -44,7 +44,7 @@ class FlowMonitor
      * آخرُ التشغيلات لكلِّ مسار — الأقدمُ أوّلاً (تُقرأ شريطاً زمنيّاً).
      *
      * @param list<string> $flowIds
-     * @return Collection<string, Collection<int, FlowRun>>
+     * @return Collection<int|string, Collection<int, FlowRun>>
      */
     public static function recent(array $flowIds, int $per = 20): Collection
     {
@@ -55,7 +55,10 @@ class FlowMonitor
             ->select(['id', 'flow_id', 'status', 'created_at'])
             ->selectRaw('ROW_NUMBER() OVER (PARTITION BY flow_id ORDER BY id DESC) AS rn');
 
-        return FlowRun::query()->fromSub($ranked, 'r')->where('rn', '<=', $per)->orderBy('id')->get()->groupBy('flow_id');
+        $q = FlowRun::query();
+        $q->fromSub($ranked, 'r')->where('rn', '<=', $per)->orderBy('id');
+
+        return $q->get()->groupBy('flow_id');
     }
 
     /** أعدادُ الأيّام السبعة الأخيرة بأنواعها — سلسلةٌ كاملةٌ (اليومُ بلا تشغيلٍ صفرٌ مقيسٌ لا فراغ) */
