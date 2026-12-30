@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\OdooConnection;
 use App\Support\Ops\Odoo;
+use App\Support\Sources\Odoo\MirrorSync;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
@@ -57,6 +58,7 @@ class OdooConnectionController extends Controller
             'rows' => $rows, 'uses' => $uses, 'linked' => $linked,
             'defaultReady' => Odoo::configured(),
             'odooMods' => \App\Support\Ops\Integrations::odooModules(),
+            'sources' => \App\Support\Sources\Odoo\SourceStatus::forConnections($rows),
         ]);
     }
 
@@ -83,6 +85,7 @@ class OdooConnectionController extends Controller
 
         $credChanged = $c->url !== $d['url'] || $c->db !== $d['db']
             || $c->username !== $d['username'] || filled($d['key'] ?? null);
+        $moved = rtrim((string) $c->url, '/') !== rtrim($d['url'], '/') || $c->db !== $d['db'];
 
         $c->fill(['name' => $d['name'], 'url' => $d['url'], 'db' => $d['db'],
             'username' => $d['username'], 'notes' => $d['notes'] ?? null]);
@@ -93,11 +96,17 @@ class OdooConnectionController extends Controller
             $c->last_version = null;
             // لا نسفَ يدوياً: بصمةُ الاعتماد في مفاتيح الكاش تُدوّرها كلَّها تلقائياً
         }
-        $c->save();
-        hub_audit('تعديل اتصال أودو', 'settings', null, $c->name);
+        // خادمٌ أو قاعدةٌ أخرى: معرّفاتُها لسجلاتٍ أخرى، فما استُورد من القديم يخرج من الأرقام
+        $retired = $moved && MirrorSync::hasData($c->id);
+        if (! $retired) $c->save();
+        elseif (! MirrorSync::moveSource($c)) {
+            return back()->withErrors(['conn' => 'استيرادٌ جارٍ من «' . $c->getOriginal('name') . '» — أعد الحفظ بعد انتهائه (دقائق)']);
+        }
+        hub_audit('تعديل اتصال أودو', 'settings', null, $c->name, $retired ? ['after' => ['mirror' => 'retired']] : []);
 
         return back()->with('ok', 'حُفظ اتصال «' . $c->name . '»'
-            . ($credChanged ? ' — تغيّرت بياناتُ الدخول فأعد اختباره' : ''));
+            . ($credChanged ? ' — تغيّرت بياناتُ الدخول فأعد اختباره' : '')
+            . ($retired ? '. وتبدّل الخادمُ أو القاعدة، فخرج ما استُورد من الأرقام وأُلغي ربطُ شركاته — أعد اكتشافها' : ''));
     }
 
     public function toggle(string $id): RedirectResponse

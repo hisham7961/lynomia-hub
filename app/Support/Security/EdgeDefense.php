@@ -55,7 +55,8 @@ class EdgeDefense
 
             $secret = VaultSecret::query()->find($ref);   // SoftDeletes: المحذوفُ لا يُعاد
 
-            return $secret !== null && trim((string) $secret->secret_cipher) !== '';
+            return $secret !== null && trim((string) $secret->secret_cipher) !== ''
+                && ! \App\Casts\EncryptedOrPlain::locked($secret->secret_cipher);
         } catch (\Throwable $e) {
             return false;
         }

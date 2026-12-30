@@ -76,6 +76,7 @@ class MdmService
             if ($vs) {
                 try {
                     $secret = (string) $vs->secret_cipher;   // الكاستُ يفكّ التشفير — لا يُسجَّل
+                    if (\App\Casts\EncryptedOrPlain::locked($secret)) $secret = '';   // لم يُفكّ: كأنّه غائب، ولا يُرسل نصُّه المشفّر
                 } catch (\Throwable $e) {
                     $secret = '';
                 }

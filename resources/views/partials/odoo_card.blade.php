@@ -5,7 +5,7 @@
     $ocli = \App\Support\Ops\Odoo::forRow($row);
     $odooOk = $ocli->ready();
     $meta = (array) $row->meta;
-    $opid = (int) ($meta['odoo_partner_id'] ?? 0);
+    ['id' => $opid, 'elsewhere' => $oelse] = \App\Support\Ops\Odoo::partnerOf($row);
     $canE = hub_can(auth()->user(), $module, 'e');
     $stats = $err = $results = null;
     if ($ocli->error()) {
@@ -33,10 +33,10 @@
         @if ($err)<div class="wq-say bad">{{ $err }}</div>@endif
 
         @if ($stats)
-            @php $odTop = max(1, $stats['sales'], $stats['invoiced'], $stats['residual'], $stats['bills']); @endphp
+            @php $odBars = \App\Support\Ops\Odoo::bars(array_intersect_key($stats, array_flip(['sales', 'invoiced', 'residual', 'bills']))); @endphp
             <ul class="wq-lanes3">
-                @foreach ([['sales', 'مبيعات مؤكدة', $stats['salesN'] . ' أمر', 'k'], ['invoiced', 'فواتير صادرة', $stats['invoicedN'], 'r'], ['residual', 'غير محصل', null, 'c'], ['bills', 'فواتير موردين', $stats['billsN'], 'k']] as [$k, $t, $n, $c])
-                    <li><span>{{ $t }}</span><i class="{{ $c }}" style="--w:{{ round(max(0, $stats[$k]) / $odTop * 100) }}%"></i><b class="mono">{{ number_format($stats[$k], 0) }}</b>@if ($n !== null)<small>{{ $n }}</small>@endif</li>
+                @foreach ([['sales', 'مبيعات مؤكدة', $stats['sales'] === null ? $stats['salesWhy'] : $stats['salesN'] . ' أمر', 'k'], ['invoiced', 'فواتير صادرة بعد المرتجعات', $stats['invoicedN'], 'r'], ['residual', 'غير محصل', null, 'c'], ['bills', 'فواتير موردين', $stats['billsN'], 'k']] as [$k, $t, $n, $c])
+                    <li><span>{{ $t }}</span><i class="{{ $c }}" style="--w:{{ $odBars[$k] }}%"></i><b class="mono">{{ \App\Support\Ops\Odoo::show($stats[$k]) }}</b>@if ($n !== null)<small>{{ $n }}</small>@endif</li>
                 @endforeach
             </ul>
             <div class="wq-do"><span class="wq-nil">آخر جلب {{ $stats['at'] }}، تُخبأ ١٠ دقائق{{ ($stats['approx'] ?? false) ? '، الأرقام تقريبية (تجاوز حد الجلب)' : '' }}</span>
@@ -46,6 +46,7 @@
                 @endif
             </div>
         @elseif (! $opid)
+            @if ($oelse)<div class="wq-say bad">الشريك «{{ $meta['odoo_partner_name'] ?: '#' . $meta['odoo_partner_id'] }}» مقرونٌ على خادمٍ آخر، ورقمُه لا يصحّ على هذا الخادم. اربطه من جديد أو أعد الخادمَ السابق.</div>@endif
             @if ($canE)
                 <p class="wq-nil">اربط هذا السجل بشريكه في أودو لعرض مبيعاته وفواتيره هنا:</p>
                 <form method="GET" action="{{ url()->current() }}#odoo" class="wq-do">

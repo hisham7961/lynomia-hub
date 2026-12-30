@@ -55,7 +55,7 @@ class MiscCorrectnessLowRound4Test extends TestCase
             'نتائج البحث تحمل مفتاح الحالة (docStatus) لا عمودها (doc_status) — الشارة تختفي');
     }
 
-    /** (١٤) بطاقة قنوات أودو تُنبّه لاختلاط العملات عند تعدّد القنوات */
+    /** (١٤) بطاقة قنوات أودو لا تجمع أوامرَ البيع مع الفواتير (كانت تجمعها وتُنبّه)، والعملاتُ مفصولةٌ في `totals` */
     public function test_odoo_channels_card_warns_on_currency_mixing(): void
     {
         $this->seedCore();
@@ -81,7 +81,7 @@ class MiscCorrectnessLowRound4Test extends TestCase
         ]);
 
         $this->actingAs($this->owner)->get("/m/projects/{$p->id}")->assertOk()
-            ->assertSee('قد تختلط', false);
+            ->assertSee('لا مجموعَ عامّاً', false)->assertDontSee('1,700');
     }
 
     /** (٦) قارئ الجداول يبوّئ عدد الصفوف مبكّراً فلا يُحمَّل الملف الضخم كاملاً */

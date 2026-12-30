@@ -122,3 +122,12 @@ Schedule::command('hub:alerts-evaluate')->everyFiveMinutes()->withoutOverlapping
         } catch (\Throwable $e) {
         }
     });
+
+// ── دمج Premier: المصادر ──
+/*
+| استيرادُ مبيعات أودو: أربعُ دقائقَ على الأكثر كلَّ ربع ساعة، ويستأنف من مؤشّره المحفوظ. بلا شركةٍ مفعَّلة
+| (`CompanyFeatures`) لا ينادي أودو أصلاً، ويبقى ينبض كي تُعرف حالُ الجدولة. ومفتاحُ نبضته `odoo-sync` هو ما
+| تشتقّه `hub_schedule_failed` من اسم الأمر.
+*/
+Schedule::command('hub:odoo-sync')->everyFifteenMinutes()->withoutOverlapping(20)
+    ->onFailure(fn () => hub_schedule_failed('hub:odoo-sync', 'QUEUE', 'ERROR'));
