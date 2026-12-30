@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Http;
  *
  * وما يشتقّه أودو يُشتقّ هنا: حالُ السطر ويومُه ونوعُه من قيده، وحالُ الدفعة من قيدها حتى ١٧، ورقمُ الحساب للشركة
  * الأولى في السياق (`codes`)، ولا يُرى سجلُّ شركةٍ ليست في `allowed_company_ids`.
+ *
+ * ويجيب بالبروتوكولين: `/jsonrpc` بوسائطَ بمواضعها، و`/json/2/…` بأسمائها كما يعرّفها أودو ١٩ (مكتوبةً هنا من جديد لا
+ * منقولةً عن العميل) وبأخطائه وحالاتِه. وما لا اسمَ له في الطريقة يُردّ ٤٢٢.
  */
 trait FakesOdooServer
 {
@@ -37,11 +40,24 @@ trait FakesOdooServer
     /** @var null|callable(array): void يُستدعى قبل كلِّ جواب */
     protected $odooBefore = null;
 
+    /** @var array<string, bool|null> `host|model|عمليّة` ⇒ جوابُ `has_access` و`check_access_rights`. وnull = الخادمُ لا يعرف السؤال */
+    protected array $odooRights = [];
+
+    /** @var array<string, list<string>> المضيف ⇒ طرقٌ لا يعرفها إصدارُه */
+    protected array $odooNoMethod = [];
+
+    /** مفتاحُ القراءة ومستخدمُه في كلِّ مضيف */
+    protected string $odooKey = 'k';
+    protected string $odooLogin = 'r@example.test';
+
     protected function bootOdooServer(): void
     {
         $this->app->instance('hub.dns', fn (string $h) => ['93.184.216.34']);
         Http::fake(function ($req) {
             $host = (string) parse_url($req->url(), PHP_URL_HOST);
+            $path = (string) parse_url($req->url(), PHP_URL_PATH);
+            if ($path === '/web/version') return Http::response(json_encode(['version_info' => [19, 0, 0, 'final', 0, ''], 'version' => '19.0']), 200, ['Content-Type' => 'application/json']);
+            if (preg_match('#^/json/2/([a-z0-9_.]+)/([a-z_]+)$#', $path, $m) === 1) return $this->odooJson2($req, $host, $m[1], $m[2]);
             $p = $req->data()['params'];
             if ($p['service'] === 'common') return Http::response(['jsonrpc' => '2.0', 'result' => $p['method'] === 'version' ? ['server_version' => '19.0'] : 7]);
             [, , , $model, $method, $args, $kw] = $p['args'] + [6 => []];
@@ -49,10 +65,76 @@ trait FakesOdooServer
             if ($this->odooBefore) ($this->odooBefore)($call);
             $this->odooCalls[] = $call;
             $why = $this->odooDeny[$host . '|' . $model] ?? (isset($this->odoo[$host][$model]) || $model === 'res.users' ? null : "Object {$model} doesn't exist");
+            if ($why === null && in_array($method, $this->odooNoMethod[$host] ?? [], true)) $why = "The method '{$model}.{$method}' does not exist";
             if ($why !== null) return Http::response(['jsonrpc' => '2.0', 'error' => ['message' => 'Odoo Server Error', 'data' => ['message' => $why]]]);
+            if (in_array($method, ['has_access', 'check_access_rights'], true)) {
+                $may = $this->odooMay($host, $model, (string) $args[$method === 'has_access' ? 1 : 0]);
+
+                return Http::response(['jsonrpc' => '2.0'] + ($may === null ? ['error' => ['message' => 'Odoo Server Error', 'data' => ['message' => 'unknown']]] : ['result' => $may]));
+            }
 
             return Http::response(['jsonrpc' => '2.0', 'result' => $this->odooAnswer($host, $model, $method, $args, $kw)]);
         });
+    }
+
+    /** وسائطُ كلِّ طريقةٍ كما يعرّفها أودو ١٩. والسجلاتُ في `ids`، والسياقُ في `context` لكلِّ طريقة */
+    private const ODOO_SIGNATURES = [
+        'search_read' => ['domain', 'fields', 'offset', 'limit', 'order'], 'search' => ['domain', 'offset', 'limit', 'order'], 'search_count' => ['domain', 'limit'],
+        'read' => ['fields', 'load'], 'fields_get' => ['allfields', 'attributes'], 'name_search' => ['name', 'domain', 'operator', 'limit'],
+        'read_group' => ['domain', 'fields', 'groupby', 'offset', 'limit', 'orderby', 'lazy'],
+        'formatted_read_group' => ['domain', 'groupby', 'aggregates', 'having', 'offset', 'limit', 'order'],
+        'has_access' => ['operation'], 'check_access_rights' => ['operation', 'raise_exception'], 'context_get' => [],
+    ];
+
+    /** ما تعمل على سجلاتٍ بعينها: غيرُها يُردّ إن أُرسلت معه `ids` */
+    private const ODOO_ON_RECORDS = ['read', 'has_access'];
+
+    private function odooJson2($req, string $host, string $model, string $method)
+    {
+        $say = fn (mixed $body, int $status = 200) => Http::response((string) json_encode($body), $status, ['Content-Type' => 'application/json; charset=utf-8']);
+        $no = fn (int $status, string $name, string $message) => $say(['name' => $name, 'message' => $message, 'arguments' => [$message], 'context' => new \stdClass(), 'debug' => "Traceback: عميل خمسة 55555555\n{$name}: {$message}"], $status);
+        if ($req->method() !== 'POST') return $no(405, 'werkzeug.exceptions.MethodNotAllowed', 'The method is not allowed for the requested URL.');
+        if (($req->header('X-Odoo-Database')[0] ?? '') !== 'd') return Http::response('<!doctype html><title>404 Not Found</title>', 404);
+        if (($req->header('Authorization')[0] ?? '') !== 'Bearer ' . $this->odooKey) return $no(401, 'werkzeug.exceptions.Unauthorized', 'Invalid apikey');
+        $body = json_decode($req->body(), true);
+        if (! str_starts_with($req->body(), '{') || ! is_array($body)) return $no(400, 'werkzeug.exceptions.BadRequest', 'Invalid JSON data');
+
+        $call = ['host' => $host, 'model' => $model, 'method' => $method, 'args' => [], 'kw' => $body];
+        if ($this->odooBefore) ($this->odooBefore)($call);
+        $this->odooCalls[] = $call;
+        $why = $this->odooDeny[$host . '|' . $model] ?? null;
+        if ($why !== null) {
+            return preg_match('/access|not allowed/i', $why) === 1 ? $no(403, 'odoo.exceptions.AccessError', $why)
+                : (preg_match("/exist/i", $why) === 1 ? $no(404, 'werkzeug.exceptions.NotFound', $why) : $no(422, 'odoo.exceptions.UserError', $why));
+        }
+        if ($model !== 'res.users' && ! isset($this->odoo[$host][$model])) return $no(404, 'werkzeug.exceptions.NotFound', "the model '{$model}' does not exist");
+        $takes = in_array($method, $this->odooNoMethod[$host] ?? [], true) ? null : self::ODOO_SIGNATURES[$method] ?? null;
+        if ($takes === null) return $no(404, 'werkzeug.exceptions.NotFound', "The method '{$model}.{$method}' does not exist");
+        if (isset($body['ids']) && ! in_array($method, self::ODOO_ON_RECORDS, true)) return $no(422, 'werkzeug.exceptions.UnprocessableEntity', "cannot call {$model}.{$method} with ids");
+        if (($odd = array_diff(array_keys($body), ['ids', 'context', ...$takes])) !== []) return $no(422, 'werkzeug.exceptions.UnprocessableEntity', "got an unexpected keyword argument '" . reset($odd) . "'");
+
+        if ($method === 'context_get') return $say(['lang' => 'ar_001', 'tz' => 'Asia/Kuwait', 'uid' => 7]);
+        if ($model === 'res.users' && $method === 'search_read') return $say(($body['domain'] ?? []) === [['id', '=', 7]] || ($body['domain'] ?? []) === [['login', '=', $this->odooLogin]] ? [['id' => 7, 'login' => $this->odooLogin]] : []);
+        if (in_array($method, ['has_access', 'check_access_rights'], true)) {
+            $may = $this->odooMay($host, $model, (string) ($body['operation'] ?? ''));
+
+            return $may === null ? $no(500, 'builtins.ValueError', 'unknown') : $say($may);
+        }
+        // ثم السؤالُ نفسُه بمواضعه التي يفهمها الجوابُ أدناه
+        $args = match ($method) {
+            'read_group' => [$body['domain'], $body['fields'], $body['groupby']],
+            'formatted_read_group' => [$body['domain'], $body['groupby'], $body['aggregates']],
+            default => [$body['domain'] ?? []],
+        };
+
+        return $say($this->odooAnswer($host, $model, $method, $args, $body));
+    }
+
+    private function odooMay(string $host, string $model, string $operation): ?bool
+    {
+        $key = $host . '|' . $model . '|' . $operation;
+
+        return array_key_exists($key, $this->odooRights) ? $this->odooRights[$key] : $operation === 'read';
     }
 
     private function odooAnswer(string $host, string $model, string $method, array $args, array $kw): mixed
@@ -118,7 +200,7 @@ trait FakesOdooServer
         if ($f === 'company_ids') return array_intersect((array) $x, $v) !== [];
         if (is_array($x)) $x = $x[0];
 
-        return match ($op) { '=' => $x === $v, '!=' => $x !== $v, 'in' => in_array($x, $v, true), '>' => $x > $v, '>=' => $x >= $v, '<' => $x < $v, '<=' => $x <= $v };
+        return match ($op) { '=' => $x === $v, '!=' => $x !== $v, 'in' => in_array($x, $v, true), '>' => $x > $v, '>=' => $x >= $v, '<' => $x < $v, '<=' => $x <= $v, 'ilike' => mb_stripos((string) $x, (string) $v) !== false };
     }
 
     /** ‏`read_group(domain, fields, groupby)` و`formatted_read_group(domain, groupby, aggregates)` */
