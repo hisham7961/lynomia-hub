@@ -509,6 +509,8 @@ class MobileCommController extends V1Controller
             'internal'    => (bool) $c->internal,
             'pinned'      => (bool) $c->pinned,
             'resolved'    => $c->resolved_at !== null,
+            'edited'      => $c->edited_at !== null,
+            'task_id'     => $c->task_id && ! hub_is_client($me) ? (string) $c->task_id : null,
             'has_attachment' => ! empty($c->att),
             // (إضافيّ · طلب الجوال #2) مقبضُ تنزيلِ المرفق {id,name,size,mime,download} — للداخليّ
             'attachment'  => ! empty($c->att) && ! hub_is_client($me)

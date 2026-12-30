@@ -1427,6 +1427,10 @@ class ModuleController extends Controller
             if ($t === 'date' && is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $v)) {
                 try { $v = \Illuminate\Support\Carbon::parse($v)->setTimezone(config('app.timezone'))->toDateString(); } catch (\Throwable $e) {}
             }
+            // ولحظةٌ بمنطقتها (`…Z` كما نبثّها، أو `+03:00`) تُكتب بساعة النظام — كانت تُخزَّن بحروفها فيتأخّر الموعدُ مع كلِّ حفظ
+            if ($t === 'dt' && is_string($v) && preg_match('/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i', $v)) {
+                try { $v = \Illuminate\Support\Carbon::parse($v)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'); } catch (\Throwable $e) {}
+            }
             $m->{$c} = ($v === '' ? null : $v);
         }
 

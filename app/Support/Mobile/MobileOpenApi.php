@@ -717,7 +717,7 @@ class MobileOpenApi
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,
-                'resolved' => $b, 'has_attachment' => $b,
+                'resolved' => $b, 'edited' => $b, 'task_id' => $sN, 'has_attachment' => $b,
                 'attachment' => ['$ref' => '#/components/schemas/MessageAttachment'],
                 'reactions' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['emoji' => $s, 'count' => $i, 'mine' => $b]]],
                 'created_at' => $dt, 'replies' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
