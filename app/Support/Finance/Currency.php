@@ -2,6 +2,7 @@
 
 namespace App\Support\Finance;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -53,13 +54,8 @@ class Currency
         if (self::$memo !== null) return self::$memo;
         if (! Schema::hasTable('currency_rates')) return self::$memo = [];
 
-        $rows = DB::table('currency_rates')->whereNull('deleted_at')
-            // تصاعديٌّ بالتاريخ ثمّ بالمعرّف — فاختيارُ «أحدثِ ما لا يتجاوز» حتميّ
-            ->orderBy('as_of')->orderBy('id')
-            ->get(['from_cur', 'to_cur', 'rate', 'as_of']);
-
         $map = [];
-        foreach ($rows as $r) {
+        foreach (self::rows() as $r) {
             $map[self::canon($r->from_cur) . '→' . self::canon($r->to_cur)][] = [
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
@@ -67,6 +63,25 @@ class Currency
         }
 
         return self::$memo = $map;
+    }
+
+    /**
+     * الأسعارُ تصاعديّاً بالتاريخ ثمّ بالمعرّف — فاختيارُ «أحدثِ ما لا يتجاوز» حتميّ. ويومٌ واحدٌ
+     * سُجّل للزوجِ باسميه (`USD` و«دولار»): المكتوبُ بالرمز أخيراً فيغلب، لا قرعةَ معرّفات.
+     */
+    private static function rows(?string $on = null): Collection
+    {
+        $coded = fn ($c) => (int) isset(self::SAME[trim((string) $c)]);
+
+        return DB::table('currency_rates')->whereNull('deleted_at')->when($on, fn ($q) => $q->whereDate('as_of', $on))
+            ->orderBy('as_of')->orderBy('id')->get()
+            ->sortBy(fn ($r) => substr((string) $r->as_of, 0, 10) . ($coded($r->from_cur) + $coded($r->to_cur)), SORT_STRING);
+    }
+
+    /** السطرُ الذي يحكم الزوجَ في ذلك اليوم، وإن سُجّل باسمه الآخر — هو ما يُصحَّح */
+    public static function ruling(string $from, string $to, string $on): ?object
+    {
+        return self::rows($on)->last(fn ($r) => self::canon($r->from_cur) === self::canon($from) && self::canon($r->to_cur) === self::canon($to));
     }
 
     /**

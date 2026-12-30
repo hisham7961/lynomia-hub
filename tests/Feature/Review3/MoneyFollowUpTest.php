@@ -14,6 +14,7 @@ use App\Models\Project;
 use App\Models\Role;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Finance\Currency;
 use App\Support\Finance\FinPayment;
 use App\Support\Insights\KpiCentre;
 use Illuminate\Support\Facades\DB;
@@ -264,5 +265,42 @@ class MoneyFollowUpTest extends TestCase
         $this->assertStringContainsString('السماح بمراقبة عناوين داخلية', $why);
         $this->hubSetting('monitor.allow_private', '1');
         $this->assertTrue(hub_outbound_ok('http://100.101.102.103/')['ok']);
+    }
+
+    /* ────────── أسعارُ الصرف ────────── */
+
+    public function test_تصحيحُ_السعر_باسمِ_العملة_الآخر_يحكم_ولا_يبقى_سطران(): void
+    {
+        $this->seedCore();
+        $enter = fn (string $f, string $t, float $r) => $this->actingAs($this->owner)
+            ->post(route('currency.rates.store'), ['from_cur' => $f, 'to_cur' => $t, 'rate' => $r, 'as_of' => '2026-06-01'])->assertRedirect()->assertSessionHasNoErrors();
+
+        $enter('USD', 'KWD', 0.31);
+        $enter('دولار', 'د.ك', 0.30);
+        $this->assertSame([0.3, 1], [Currency::rate('USD', 'KWD', '2026-06-02'), DB::table('currency_rates')->count()]);
+        $enter('د.ك', 'KWD', 2);
+        $this->assertSame(1, DB::table('currency_rates')->count(), 'عملةٌ بنفسها لا سعرَ لها وإن كُتبت باسمين');
+
+        // سطران من قبلُ لليوم نفسِه: الرمزُ يغلب، وهو الذي يُصحَّح مهما كُتب الاسم
+        DB::table('currency_rates')->insert(['id' => '00000000-0000-4000-8000-000000000001', 'from_cur' => 'دولار', 'to_cur' => 'د.ك', 'rate' => 0.9,
+            'as_of' => '2026-06-01', 'source' => 'قديم', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('currency_rates')->insert(['id' => 'ffffffff-ffff-4fff-8fff-ffffffffffff', 'from_cur' => 'دولار', 'to_cur' => 'KWD', 'rate' => 0.8,
+            'as_of' => '2026-06-01', 'source' => 'قديم', 'created_at' => now(), 'updated_at' => now()]);
+        Currency::flush();
+        $this->assertSame(0.3, Currency::rate('دولار', 'د.ك', '2026-06-02'));
+        $enter('دولار', 'د.ك', 0.32);
+        $this->assertSame(0.32, Currency::rate('دولار', 'د.ك', '2026-06-02'));
+    }
+
+    public function test_سعرٌ_حُذف_يُدخَل_ثانيةً_ليومه(): void
+    {
+        $this->seedCore();
+        $enter = fn (float $r) => $this->actingAs($this->owner)
+            ->post(route('currency.rates.store'), ['from_cur' => 'دولار', 'to_cur' => 'د.ك', 'rate' => $r, 'as_of' => '2026-06-01']);
+        $enter(0.31)->assertRedirect();
+        $this->delete(route('currency.rates.destroy', DB::table('currency_rates')->value('id')))->assertRedirect();
+        $this->assertNull(Currency::rate('دولار', 'د.ك', '2026-06-02'));
+        $enter(0.29)->assertRedirect()->assertSessionHas('ok');
+        $this->assertSame([0.29, 1], [Currency::rate('دولار', 'د.ك', '2026-06-02'), DB::table('currency_rates')->whereNull('deleted_at')->count()]);
     }
 }
