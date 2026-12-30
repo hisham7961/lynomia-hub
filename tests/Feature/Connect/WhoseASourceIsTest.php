@@ -9,7 +9,6 @@ use App\Models\Connect\ConnectSource;
 use App\Models\Connect\ConnectStream;
 use App\Models\User;
 use App\Support\Connect\Life\Keepers;
-use App\Support\Connect\Life\NotSo;
 use App\Support\Connect\Life\SourceDesk;
 use App\Support\Fabric\Contracts\SourceScope;
 use Illuminate\Database\QueryException;
@@ -144,7 +143,7 @@ class WhoseASourceIsTest extends TestCase
     public function what_was_read_through_an_account_that_is_over_goes_on_where_it_stopped(): void
     {
         $was = $this->giveSource($this->accountOf($this->ours), $this->ours, key: 'store', as: ['name' => 'متجرنا', 'zone' => 'Asia/Kuwait']);
-        $stream = ConnectStream::query()->create(['company_id' => $this->ours->id, 'connect_source_id' => $was->id, 'dataset' => 'orders', 'is_on' => true, 'every_minutes' => 60, 'mark_at' => now()->subHour(), 'covers' => [[null, '2026-12-22']], 'whole_at' => now()->subHour()]);
+        $stream = ConnectStream::query()->create(['company_id' => $this->ours->id, 'connect_source_id' => $was->id, 'dataset' => 'orders', 'is_on' => true, 'every_minutes' => 60, 'mark_at' => now()->subHour(), 'covers' => [[null, '2026-12-22']], 'asked_at' => now()->subHour(), 'whole_at' => now()->subHour()]);
         $this->desk->takeBack($was, $this->owner);
         ConnectSource::query()->where('state', ConnectSource::FOUND)->update(['state' => ConnectSource::ENDED, 'live_key' => null]);
 
@@ -164,6 +163,35 @@ class WhoseASourceIsTest extends TestCase
         $again = $this->give($free, $this->ours, zone: 'Asia/Dubai');
         self::assertSame([$was->id, 'Asia/Dubai', false, null, null, null], [$again->id, $again->zone, $stream->fresh()->is_on, $stream->fresh()->mark_at, $stream->fresh()->covers, $stream->fresh()->whole_at]);
         self::assertCount(2, $again->held_before);
+    }
+
+    /** صفٌّ أُسند ولم يُقرأ لا يسبق الذي قُرئ: لو استمرّ هو لبقي ما في ذاك وقُرئ كلُّه ثانيةً، والمتجرُ نفسُه مرّتين مالٌ يُعدّ مرّتين */
+    #[Test]
+    public function the_row_it_was_read_in_goes_on_and_not_one_that_was_given_and_never_read(): void
+    {
+        [$idle, $read, $free] = $this->givenThenReadThroughAnother('shopify', '9001');
+        self::assertSame($read->id, $this->give($free, $this->ours)->id);
+        self::assertSame([ConnectSource::ENDED, (string) $free->connect_account_id], [$idle->fresh()->state, $read->fresh()->connect_account_id]);
+
+        // وحيث لا يسمّيه المفتاحُ يُسأل عنه شخص، ولو كان لهذا الحساب صفٌّ لم يُقرأ
+        [$idle, $read, $free] = $this->givenThenReadThroughAnother('shape_shop', 'a');
+        self::assertSame([$read->id], $this->assertNotSo('was_read_before', fn () => $this->give($free, $this->ours))->sources);
+        self::assertSame($idle->id, $this->give($free, $this->ours, isAnother: true)->id);
+        $this->desk->takeBack($idle->fresh(), $this->owner);
+        $free = ConnectSource::query()->where('state', ConnectSource::FOUND)->where('connect_account_id', $idle->connect_account_id)->sole();
+        self::assertSame($read->id, $this->give($free, $this->ours, goesOnFrom: $read->id)->id);
+    }
+
+    /** @return array{ConnectSource, ConnectSource, ConnectSource} ما أُسند من حسابٍ ولم يُقرأ، والذي قُرئ من آخر، وهو نفسُه ينتظر في الأوّل. وكلُّه في ثانيةٍ واحدة */
+    private function givenThenReadThroughAnother(string $provider, string $key): array
+    {
+        $idle = $this->giveSource($this->accountOf($this->ours, $provider), $this->ours, key: $key);
+        $this->desk->takeBack($idle, $this->owner);
+        $read = $this->giveSource($this->accountOf($this->ours, $provider), $this->ours, key: $key);
+        ConnectStream::query()->create(['company_id' => $this->ours->id, 'connect_source_id' => $read->id, 'dataset' => 'orders', 'is_on' => true, 'every_minutes' => 60, 'asked_at' => now()]);
+        $this->desk->takeBack($read, $this->owner);
+
+        return [$idle, $read, ConnectSource::query()->where('state', ConnectSource::FOUND)->where('connect_account_id', $idle->connect_account_id)->sole()];
     }
 
     /** لكلِّ شركةٍ يمسّها الإسنادُ قيدٌ في سجلّها، ولا يسمّي قيدٌ منها غيرَها */

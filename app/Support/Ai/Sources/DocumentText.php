@@ -57,7 +57,7 @@ final class DocumentText
                 'pptx' => self::office($abs, 'pptx', self::entries($abs, '#^ppt/slides/slide\d+\.xml$#'), '/<\/a:p>/'),
                 'xlsx' => self::office($abs, 'xlsx', ['xl/sharedStrings.xml'], '/<\/si>/'),
                 default => self::plain($abs),
-            });
+            }, $a->checksum);
         } catch (\Throwable $e) {
             return self::out('failed', $kind, error: mb_substr(class_basename($e), 0, 60));
         }

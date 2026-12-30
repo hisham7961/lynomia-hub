@@ -54,7 +54,7 @@ final class MessageAttachment
         abort_if($abs === null, 404, 'المرفق غير موجود');
         \App\Support\Security\Scanning\FileScans::refuse($path);
 
-        return response()->download(KeptFile::at($abs), basename((string) $path), [
+        return response()->download(KeptFile::toServe($abs), basename((string) $path), [
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

@@ -222,7 +222,7 @@ final class Reader implements ReadsASource
     private function span(ReadingOfOne $one, ConnectSource $source, Reads $reads, OneSpan $span, Wanted $wanted, Spans $spans): Generator
     {
         $pages = new Pages($reads->pages, $reads->size);
-        [$at, $number, $soFar, $before, $of, $left] = [$span->at ?? $pages->first(), $span->pages, $span->rows, $span->before, $span->of, $span->after];
+        [$at, $number, $soFar, $before, $of, $left] = [$span->at ?? $pages->begins(), $span->pages, $span->rows, $span->before, $span->of, $span->after];
         $isByNumber = in_array($reads->pages['kind'], ['number', 'offset'], true);
         $isSorted = $isByNumber && isset($reads->pages['sorted_by']);
         [$again, $known] = [0, []];
@@ -249,7 +249,7 @@ final class Reader implements ReadsASource
                     throw new Refused(Refused::NOT_AN_ANSWER, 'list_moves');
                 }
 
-                [$at, $soFar, $before, $of, $left] = [$pages->first(), 0, null, null, null];
+                [$at, $soFar, $before, $of, $left] = [$pages->begins(), 0, null, null, null];
 
                 continue;
             }
@@ -292,7 +292,7 @@ final class Reader implements ReadsASource
             }
 
             if ($onward !== null) {
-                [$span, $next, $soFar, $of] = [$onward, $pages->first(), 0, null];
+                [$span, $next, $soFar, $of] = [$onward, $pages->begins(), 0, null];
             }
 
             [$at, $before] = [$next, $these];

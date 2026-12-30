@@ -3,6 +3,7 @@
 namespace App\Support\Connect\Runs;
 
 use App\Models\Connect\ConnectRun;
+use App\Support\Connect\Hooks\MessageWork;
 use App\Support\Connect\Life\EndingRights;
 use App\Support\Fabric\FactScope;
 use App\Support\Platform\CompanyFeatures;
@@ -10,8 +11,8 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * **دقيقةٌ من القراءة**: يُطلب ما حان، ثم تُحمل القراءاتُ شريحةً شريحةً حتى ينقضي الوقتُ أو لا يبقى ما حان دورُه. وما لم
- * ينتهِ تحمله الدقيقةُ التالية من مؤشّره.
+ * **دقيقةٌ من القراءة**: يُعمل بما وصل من رسائل، ويُطلب ما حان، ثم تُحمل القراءاتُ شريحةً شريحةً حتى ينقضي الوقتُ أو لا
+ * يبقى ما حان دورُه. وما لم ينتهِ تحمله الدقيقةُ التالية من مؤشّره.
  *
  * لكلِّ شركةٍ دور: سجلُّ عشر سنينَ لواحدةٍ لا يقف أمام صباح الأخرى.
  */
@@ -20,22 +21,26 @@ final readonly class Shift
     /** لا تبدأ شريحةٌ بعد هذه الثانية. وآخرُها قد تطول بقدر جوابٍ واحد (`Line::SECONDS`) */
     public const SECONDS = 35;
 
+    /** أكثرُ ما تأخذه الرسائلُ قبل القراءات، من كلِّ ثلاثة: من أرسل إلينا ينتظر، وسيلٌ من رسائله لا يوقف القراءة */
+    private const FOR_MESSAGES = 3;
+
     /** ما انتظر أطولَ من هذا يُحمل كما يُحمل الجديد، ولو كان ممّا مضى */
     private const PATIENCE_MINUTES = 15;
 
     private const AT_ONCE = 300;
 
-    public function __construct(private Due $due, private Runner $runner, private EndingRights $rights) {}
+    public function __construct(private Due $due, private Runner $runner, private EndingRights $rights, private MessageWork $messages) {}
 
-    /** @return array{companies: int, asked: int, slices: int, broke: int} */
+    /** @return array{companies: int, asked: int, slices: int, broke: int, messages: int} */
     public function work(float $seconds = self::SECONDS): array
     {
         $companies = CompanyFeatures::onlyEnabled(FactScope::FEATURE);
-        $told = ['companies' => count($companies), 'asked' => 0, 'slices' => 0, 'broke' => 0];
+        $told = ['companies' => count($companies), 'asked' => 0, 'slices' => 0, 'broke' => 0, 'messages' => 0];
         if ($companies === []) return $told;
 
         $until = microtime(true) + $seconds;
         $this->rights->work();
+        $told['messages'] = $this->messages->work($companies, $seconds / self::FOR_MESSAGES);
         $told['asked'] = $this->due->work($companies)['asked'];
         [$had, $broke] = [[], []];
 
@@ -58,6 +63,8 @@ final readonly class Shift
                 }
             }
         }
+        // ما وصل ونحن نقرأ لا ينتظر دقيقةً أخرى ما دام في هذه وقت
+        $told['messages'] += $this->messages->work($companies, $until - microtime(true));
 
         return $told;
     }

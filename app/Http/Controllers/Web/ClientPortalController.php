@@ -162,7 +162,7 @@ class ClientPortalController extends Controller
             preg_replace('#[\\\\/:*?"<>|\x00-\x1F]#u', '-', (string) $doc->name))) ?: 'وثيقة';
         if ($ext !== '' && ! str_ends_with(mb_strtolower($name), '.' . mb_strtolower($ext))) $name .= '.' . $ext;
 
-        return response()->download(KeptFile::at($abs), $name, [
+        return response()->download(KeptFile::toServe($abs), $name, [
             'X-Content-Type-Options' => 'nosniff',
             'X-Robots-Tag' => 'noindex',
         ]);

@@ -5,6 +5,7 @@ namespace App\Support\Connect\Life;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectHost;
 use App\Models\User;
+use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Manifest\Manifest;
 use App\Support\Connect\Manifest\ManifestCheck;
 use App\Support\Connect\Way\Destinations;
@@ -72,10 +73,32 @@ final readonly class HostDesk
         };
     }
 
-    /** @return array<string, string> ما كتبه شخصٌ منها، بحسب ما يكتبه البيان */
+    /** @return list<ConnectHost> ما كُتب لهذا الحساب وينتظر أو اعتُمد */
+    public function of(ConnectAccount $account, Manifest $manifest): array
+    {
+        $hosts = array_values(array_unique($this->typed($account, $manifest)));
+
+        return $hosts === [] ? [] : array_values(ConnectHost::where('company_id', $account->company_id)->whereIn('host', $hosts)->whereIn('state', self::STANDING)->oldest('id')->get()->all());
+    }
+
+    /** @return list<string> ما كُتب لهذا الحساب ورُفض أو سُحب، ولم يُطلب بعدها */
+    public function notAsked(ConnectAccount $account, Manifest $manifest): array
+    {
+        $hosts = array_values(array_filter(array_unique($this->typed($account, $manifest)), ManifestCheck::isAName(...)));
+
+        return $hosts === [] ? [] : array_values(array_diff($hosts, ConnectHost::query()->where('company_id', $account->company_id)->whereIn('host', $hosts)->whereIn('state', self::STANDING)->pluck('host')->all()));
+    }
+
+    /** @return array<string, string> ما كتبه شخصٌ منها، بحسب ما يكتبه البيان. وما لم تُملأ حقولُه لا خادمَ له بعد */
     private function typed(ConnectAccount $account, Manifest $manifest): array
     {
-        return array_filter($manifest->hostsFor(Destinations::settings($account, $manifest)), fn (string $written): bool => $this->destinations->needsApproval($account, $written), ARRAY_FILTER_USE_KEY);
+        try {
+            $named = $manifest->hostsFor(Destinations::settings($account, $manifest));
+        } catch (Refused) {
+            return [];
+        }
+
+        return array_filter($named, fn (string $written): bool => $this->destinations->needsApproval($account, $written), ARRAY_FILTER_USE_KEY);
     }
 
     /** null = قائمٌ من قبل. واثنان في اللحظة نفسِها يفصل بينهما الفريدُ في القاعدة */

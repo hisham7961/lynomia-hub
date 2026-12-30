@@ -5,8 +5,12 @@ namespace App\Support\Connect\Runs;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
 use App\Models\User;
+use App\Support\Connect\Contracts\Page;
+use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Life\Reason;
+use App\Support\Fabric\Contracts\Taken;
+use App\Support\Fabric\Intake\Intake;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,8 +23,28 @@ final readonly class Refusals
 {
     public const AUDIT_GIVEN_UP = 'ترك صفٍّ لم يُدخَل من مصدر';
 
+    /** أقدمُ ممّا تحفظه الشركة: قرارُها، فلا ينتظر أحداً لينظر فيه */
+    public const PAST_KEEPING = 'past_keeping';
+
+    /** بابُ الحقائق مغلقٌ لا الصفّ: يُقال لماذا، ولا يُعدّ عيباً في الموصل */
+    private const SHUT = ['not_open' => MayRead::OFF, 'source_not_given' => 'source_of_no_company'];
+
     /** كذا مختلفاً يُحفظ من صفحة: صفحةٌ كلُّها خطأ تقول ذلك بهذه كما تقوله بها كلِّها */
     private const OF_A_PAGE = 200;
+
+    /**
+     * ما رُدّ من صفحة، منّا ومن باب الحقائق. ولا يُكتب إلا ما يصلح رقماً لشيء: عنوانُ شخصٍ أو هاتفُه ليس كذلك.
+     *
+     * @return list<array{key: ?string, why: string, field: ?string, given?: ?string}>
+     *
+     * @throws Refused حيث البابُ نفسُه مغلق
+     */
+    public static function of(Page $page, Taken $taken): array
+    {
+        foreach ($taken->refused as $one) if (isset(self::SHUT[$one['why']])) throw new Refused(Refused::NOT_ASKED, self::SHUT[$one['why']]);
+
+        return array_map(static fn (array $one): array => ['key' => $one['key'] === null ? null : Intake::keyOf($one['key'])] + $one, [...$page->refused, ...$taken->refused]);
+    }
 
     /**
      * في معاملة الصفحة التي جاءت بها.

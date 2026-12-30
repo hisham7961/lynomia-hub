@@ -179,6 +179,33 @@ class SealedFilesTest extends SealingCase
         }
     }
 
+    /** لا يُختم هناك شيء، فلا يُفكّ منه شيء: من سرق ملفّاً مختوماً ورفعه ملفَّ استيرادٍ أو قطعةَ رفعٍ لا يقرؤه له الخادم */
+    public function test_a_stolen_sealed_file_is_not_opened_through_a_folder_where_nothing_is_sealed(): void
+    {
+        $this->sealing();
+        Storage::disk('local')->put('hub/att/secret.pdf', self::pdf());
+        $stolen = (string) file_get_contents($this->at('hub/att/secret.pdf'));
+        foreach (['imports/a.csv', 'hub/chunks/u/0.part', 'hub/tmp/x.zip', 'agent-releases/agent.exe'] as $path) {
+            Storage::disk('local')->put($path, $stolen);
+            $this->assertSame($stolen, Storage::disk('local')->get($path), $path);
+        }
+    }
+
+    /** مستندٌ أوّلُه كأوّل المختوم يُختم ولو أُطفئ الختم، وإلا قُرئ على أنه مختومٌ تلف. ويصل كما رُفع، ولو من أنبوب */
+    public function test_a_document_that_begins_like_a_sealed_one_comes_back_as_it_was_sent(): void
+    {
+        $sent = "LHSEAL1\n" . self::LINE;
+        Storage::disk('local')->put('hub/att/note.txt', $sent);
+        $pipe = popen("printf 'LHSEAL1\\n" . self::LINE . "'", 'r');
+        Storage::disk('local')->put('hub/att/piped.txt', $pipe);
+        pclose($pipe);
+        foreach (['note', 'piped'] as $name) $this->assertSealed("hub/att/{$name}.txt", $sent);
+
+        // ومن فتح ما خُتم لا يكتبه مقروءاً، ويقول له الأمرُ لماذا
+        $this->artisan('hub:seal-files --open')->expectsOutputToContain('بقي مختوماً: 2.')->assertSuccessful();
+        foreach (['note', 'piped'] as $name) $this->assertSealed("hub/att/{$name}.txt", $sent);
+    }
+
     public static function spoiled(): array
     {
         return ['تغيّر بايتٌ منه' => ['spoil'], 'قُصّ آخرُه' => ['cut'], 'خُتم بمفتاحٍ ليس هنا' => ['otherKey']];

@@ -3,7 +3,6 @@
 namespace Tests\Feature\Connect;
 
 use App\Models\Connect\ConnectRun;
-use App\Models\Connect\ConnectSource;
 use App\Models\Connect\ConnectStream;
 use App\Support\Connect\Manifest\Manifest;
 use App\Support\Connect\Manifest\ManifestCheck;

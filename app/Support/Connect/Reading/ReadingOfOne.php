@@ -171,7 +171,7 @@ final class ReadingOfOne
         }
 
         $pages = new Pages($then['pages'], $size);
-        [$at, $all, $before] = [$pages->first(), [], []];
+        [$at, $all, $before] = [$pages->begins(), [], []];
 
         for ($number = 1; $number <= Reader::MOST_THEN_PAGES; $number++) {
             $put = $pages->put($at);

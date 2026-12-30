@@ -3,7 +3,6 @@
 namespace Tests\Feature\Connect;
 
 use App\Models\Connect\ConnectAccount;
-use App\Models\Connect\ConnectSource;
 use App\Support\Connect\Contracts\GivesManifests;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Contracts\Wanted;

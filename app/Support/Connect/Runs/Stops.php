@@ -8,6 +8,8 @@ use App\Models\Connect\ConnectStop;
 use App\Models\User;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Life\Keepers;
+use App\Support\Connect\Life\NotSo;
+use App\Support\Connect\Life\Reason;
 use App\Support\Connect\Manifest\Manifests;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -58,6 +60,12 @@ final readonly class Stops
             || Arr::some([(string) $account->company_id, $company], fn (string $one): bool => $this->isAmong($account, $its[$one] ?? new Collection));
     }
 
+    /** هل يبلغ إيقافٌ من شركةٍ حساباً تملكه، أو إيقافُ التنصيب كلِّه أيَّ حساب */
+    public function reaches(ConnectStop $stop, ConnectAccount $account): bool
+    {
+        return ($stop->company_id === null || $stop->company_id === (string) $account->company_id) && $this->isAmong($account, new Collection([$stop]));
+    }
+
     /** @param  Collection<array-key, ConnectStop>  $stops */
     private function isAmong(ConnectAccount $account, Collection $stops): bool
     {
@@ -104,9 +112,13 @@ final readonly class Stops
      * يوقف كلَّ ما في شركة، أو حساباً منها، أو مزوّداً، أو مجالاً فيها. والمطلوبُ مرّتين إيقافٌ واحدٌ بالكلمات الأخيرة.
      *
      * @param  ?string  $company  null للتنصيب كلِّه
+     *
+     * @throws NotSo
      */
     public function stop(?string $company, ConnectAccount|string|null $what, string $why, ?CarbonImmutable $until, User $by, ?string $area = null): ConnectStop
     {
+        $why = Reason::of($why);
+        if ($until?->isPast() === true) throw NotSo::because('until_is_past');
         $about = [
             'company_id' => $company,
             'scope' => match (true) {

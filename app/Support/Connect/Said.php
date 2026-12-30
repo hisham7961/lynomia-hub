@@ -42,6 +42,14 @@ final class Said
         return $all['why']['other'];
     }
 
+    /** كلمةٌ قالها المزوّدُ ولا يعرفها الموصل، كما تأتي مع القراءة: «state:HELD» تصير «الحالة: HELD» */
+    public static function theirWord(string $told): string
+    {
+        [$field, $its] = explode(':', $told, 2) + [1 => ''];
+
+        return $its === '' ? $told : Words::field($field).': '.($its === 'other' ? 'كلمة أخرى' : $its);
+    }
+
     public static function has(string $group, string $code): bool
     {
         return isset(self::all()[$group][$code]);

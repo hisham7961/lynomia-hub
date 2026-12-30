@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Crypt;
  * - القراءة: يفك التشفير؛ وإن كانت القيمة نصاً قديماً غير مشفّر يعيدها كما هي.
  * - الكتابة: لا يعيد تشفير قيمة مشفّرة أصلاً (استرجاع الإصدارات آمن)،
  *   ويُشفّر النص الصريح — فالسجلات القديمة تترقّى تلقائياً عند أول حفظ.
+ *   وما عُمّي بمفتاحٍ ليس هنا مشفّرٌ كذلك: يبقى كما هو، فلو عُمّي ثانيةً لقُرئت طبقتُه الخارجية وضاع ما في داخلها.
  */
 class EncryptedOrPlain implements CastsAttributes
 {
@@ -33,6 +34,19 @@ class EncryptedOrPlain implements CastsAttributes
         }
     }
 
+    /** أهو نصٌّ صريحٌ من قبل التشفير؟ وما عُمّي بمفتاحٍ ليس هنا ليس كذلك */
+    public static function plain(string $value): bool
+    {
+        if (self::locked($value)) return false;
+        try {
+            Crypt::decryptString($value);
+
+            return false;
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
     public function get($model, string $key, mixed $value, array $attributes): mixed
     {
         if ($value === null || $value === '') return $value;
@@ -46,11 +60,7 @@ class EncryptedOrPlain implements CastsAttributes
     public function set($model, string $key, mixed $value, array $attributes): mixed
     {
         if ($value === null || $value === '') return $value;
-        try {
-            Crypt::decryptString($value);        // مشفّرة أصلاً؟ خزّنها كما هي
-            return $value;
-        } catch (\Throwable $e) {
-            return Crypt::encryptString($value);
-        }
+
+        return self::plain((string) $value) ? Crypt::encryptString($value) : $value;
     }
 }

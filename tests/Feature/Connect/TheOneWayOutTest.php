@@ -202,7 +202,10 @@ class TheOneWayOutTest extends TestCase
         // إيقافُ شركةٍ أخرى أو مزوّدٍ آخرَ ليس إيقافاً لهذا
         $stops->stop((string) $this->theirs->id, null, 'تجربة', null, $this->owner);
         $stops->stop($ours, 'shape_ads', 'تجربة', null, $this->owner);
-        $stops->stop($ours, null, 'انتهى وقتُه', now()->subMinute()->toImmutable(), $this->owner);
+        $stops->stop($ours, null, 'حتى دقيقة', now()->addMinute()->toImmutable(), $this->owner);
+        $this->assertRefused(Refused::NOT_ASKED, 'stopped', fn (): Reply => $this->ask($this->orders()));
+        // وما انتهى وقتُه لا يمنع
+        $this->travel(2)->minutes();
         $this->ask($this->orders());
         self::assertCount(1, $this->sent);
     }

@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Unit\Enterprise\Connect;
+namespace Tests\Unit\Connect;
 
 use App\Support\Connect\Adapters\OneOfEach;
 use App\Support\Connect\Manifest\FieldTold;
