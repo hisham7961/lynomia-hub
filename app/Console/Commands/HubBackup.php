@@ -257,6 +257,7 @@ class HubBackup extends Command
         'odoo_stock_levels', 'odoo_purchase_orders', 'odoo_purchase_order_lines',
         'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects', 'odoo_checks',
         'record_locks', 'share_views',   // أقفالُ تحريرٍ تنتهي بدقائق، وسجلُّ مشاهداتِ روابط المشاركة
+        'report_exports',   // ملفُّ تقريرٍ يُحذف بعد يومٍ من طلبه، ومحتواه ليس في النسخة
         // (الطور ٢ · WP-2.2) دلاءُ قياس طلبات HTTP — تليمتريا لا سجلُّ أعمال:
         // تُعاد تعبئتُها من الطلبات الحيّة خلال دقائق ولا تُستعاد من نسخة.
         'http_metric_buckets',
