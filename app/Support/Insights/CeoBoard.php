@@ -26,7 +26,7 @@ class CeoBoard
     public static function awaiting($user): array
     {
         return hub_screen('ceo:await', self::TTL, fn () => self::awaitingCalc($user),
-            ['approvals', 'decisions', 'internal_requests']);
+            ['approvals', 'decisions', 'decision_rounds', 'internal_requests']);
     }
 
     protected static function awaitingCalc($user): array
@@ -58,6 +58,9 @@ class CeoBoard
                 'why' => ($late ? "{$late} تجاوزت موعدها" : '') . ($late && $stuck ? ' و' : '')
                     . ($stuck ? "{$stuck} متعثّرة" : '') . ' — قرارٌ لا يُنفَّذ يُعلّم الفريق أن القرارات اختيارية.',
                 'url' => route('m.index', 'decisions'), 'tone' => 'bad'];
+            if ($n = Decisions\DecisionCase::toReview($user)) $out[] = ['icon' => '🎯', 'n' => $n, 'label' => 'قرارات حان يوم مراجعتها',
+                'why' => 'سجّل ما حدث وقارنه بما كان متوقعاً، ليُعرف أي القرارات تُصيب.',
+                'url' => route('m.index', 'decisions'), 'tone' => 'wn'];
         }
 
         if ($rq = hub_read('requests', $user)) {

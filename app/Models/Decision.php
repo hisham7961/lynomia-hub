@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Insights\Decisions\DecisionCase;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 /** سجل القرارات */
 class Decision extends Model
@@ -30,6 +32,18 @@ class Decision extends Model
         'meta' => 'array',
         'archived' => 'boolean',
     ];
+
+    /** القرارُ النافذ لا يُعدَّل نصُّه بل تُفتح له جولةٌ جديدة. والموعدُ والمسؤولُ والحالةُ متابعةٌ فتبقى مفتوحة */
+    protected static function booted(): void
+    {
+        static::updating(function (self $m) {
+            foreach (['title', 'reason'] as $col) {
+                if (trim((string) $m->$col) !== trim((string) $m->getOriginal($col)) && DecisionCase::inForce((string) $m->id)) {
+                    throw ValidationException::withMessages([$col => 'هذا القرار نافذ، فلا يُعدَّل نصُّه ولا سببه. أعد فتحه من صفحته أولاً.']);
+                }
+            }
+        });
+    }
 
     public function project(): BelongsTo
     {
