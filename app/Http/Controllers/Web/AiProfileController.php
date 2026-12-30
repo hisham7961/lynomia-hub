@@ -7,7 +7,6 @@ use App\Models\AiModel;
 use App\Models\AiProfile;
 use App\Models\AiProfileModel;
 use App\Support\Ai\Privacy\OutboundPolicy;
-use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiRouting;
 use Illuminate\Http\Request;
@@ -76,7 +75,7 @@ class AiProfileController extends Controller
                 // سقفُ كلِّ نموذجٍ كما يسري (C-013)، وهل في السلسلة من يحمل درجةَ السؤال
                 'ceilings' => $links->filter(fn ($l) => $l->model?->provider !== null)
                     ->mapWithKeys(fn ($l) => [(string) $l->model_id => OutboundPolicy::ceiling($l->model->provider, $l->model)])->all(),
-                'carries'  => (string) $p->key !== $askKey || ($chain = AiProfiles::chain($p))->isEmpty() || OutboundPolicy::carried($chain, Sensitivity::feature('ask')),
+                'carries'  => (string) $p->key !== $askKey || \App\Support\Ai\Ask\AskPolicy::aboveCeiling() === null,
             ];
         }
 

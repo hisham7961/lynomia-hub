@@ -53,8 +53,9 @@ final class AiOverview
     {
         $feature = self::readiness();
         $counts  = self::counts();
-        // السلّمُ عن الإعداد، والقاطعُ عن هذه اللحظة: لا يُقال «يعمل» والطلباتُ تُرَدّ (C-010)
+        // السلّمُ عن الإعداد، والقاطعُ والسقفُ عن هذه اللحظة: لا يُقال «يعمل» والأسئلةُ تُرَدّ (C-010، C-013)
         if (AiBreaker::nextAt() !== null) $feature = ['status' => 'PAUSED', 'reason' => AiBreaker::cause() . ' ' . AiBreaker::said()];
+        elseif ($feature['status'] === 'ENABLED' && ($why = AskPolicy::aboveCeiling()) !== null) $feature = ['status' => 'CEILING', 'reason' => $why];
 
         return [
             'status'    => (string) $feature['status'],
@@ -147,6 +148,8 @@ final class AiOverview
         if (AiBreaker::nextAt() !== null) {
             $add('blocker', 'توقّف الإرسالُ إلى البوّابة', AiBreaker::cause() . ' ' . AiBreaker::said(), 'ai.settings');
         }
+
+        if (($why = AskPolicy::aboveCeiling()) !== null) $add('blocker', 'سقفُ الحساسية يردّ كلَّ سؤالٍ في «اسأل Hub»', $why, 'ai.providers.index');
 
         // مزوّدٌ مُشغَّلٌ بلا اعتماد — وعدٌ لا يُنفَّذ
         foreach (AiProvider::query()->where('enabled', true)
@@ -265,6 +268,10 @@ final class AiOverview
             return ['title' => (string) (AskGeneratorFactory::why() ?? 'التهيئةُ لم تكتمل بعد'),
                     'route' => 'ai.profiles.index', 'param' => null];
         }
+        if (AskPolicy::aboveCeiling() !== null) {
+            return ['title' => 'سقفُ الحساسية يردّ كلَّ سؤال. ارفع سقفَ مزوّد، أو أضِف إلى السلسلة من سقفُه أعلى',
+                    'route' => 'ai.providers.index', 'param' => null];
+        }
 
         return ['title' => 'كلُّ شيءٍ جاهز — اسأل أوّلَ سؤالٍ حقيقيّ في «اسأل Hub»',
                 'route' => 'ask.index', 'param' => null];
@@ -309,7 +316,7 @@ final class AiOverview
             ['key' => 'D', 'title' => 'توليدٌ حقيقيٌّ تحقّق (يُنفق بإقرارِك)',
              'done' => AiGateway::generationVerified(), 'route' => 'ai.models.all'],
             ['key' => 'Ask', 'title' => 'مساعدُ «اسأل Hub» حيٌّ ويُجيب',
-             'done' => AskGeneratorFactory::which() === AskGeneratorFactory::LIVE && AiBreaker::nextAt() === null, 'route' => 'ask.index'],
+             'done' => AskGeneratorFactory::which() === AskGeneratorFactory::LIVE && AiBreaker::nextAt() === null && AskPolicy::aboveCeiling() === null, 'route' => 'ask.index'],
         ];
     }
 }

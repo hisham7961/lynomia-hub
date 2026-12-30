@@ -5,6 +5,7 @@ namespace Tests\Feature\AiHub;
 use App\Models\AiModel;
 use App\Models\AiProvider;
 use App\Support\Ai\Catalog\AiProviders;
+use App\Support\Ai\Center\AiDiagnostics;
 use App\Support\Ai\Center\AiOverview;
 use App\Support\Ai\Privacy\Classification as C;
 use App\Support\Ai\Privacy\Sensitivity;
@@ -93,6 +94,39 @@ class AiCeilingScreenTest extends AiGuardCase
         $this->assertStringNotContainsString('متوقف على هذه السلسلة', $html, 'والثاني يحملها');
         $this->ceiling($this->second, C::PUBLIC);
         $this->assertStringContainsString('متوقف على هذه السلسلة', $this->page('ai.profiles.index'));
+    }
+
+    /** وتقوله نظرةُ المركز والتشخيص، لا «يعمل» و«سليم» وكلُّ سؤالٍ يُردّ */
+    public function test_المركزُ_والتشخيصُ_يقولان_إن_السقف_يردّ_كلَّ_سؤال(): void
+    {
+        $said = fn () => [AiOverview::snapshot()['status'], AiOverview::nextStep()['route'], collect(AiOverview::acceptancePath())->firstWhere('key', 'Ask')['done'],
+            in_array('سقفُ الحساسية يردّ كلَّ سؤالٍ في «اسأل Hub»', array_column(AiOverview::attention(), 'title'), true),
+            collect(AiDiagnostics::chain())->firstWhere('key', 'ceiling')['state']];
+        $fine = ['ENABLED', 'ask.index', true, false, 'ok'];
+        $this->assertSame($fine, $said(), 'لم يُحدَّد');
+        $this->ceiling($this->first, C::INTERNAL);
+        $this->assertSame($fine, $said(), 'والثاني يحمله');
+        $this->ceiling($this->second, C::INTERNAL);
+        $this->assertSame(['CEILING', 'ai.providers.index', false, true, 'broken'], $said());
+
+        $page = $this->page('ai.index');
+        $this->assertStringContainsString('<h3>البوّابةُ تعمل، والسقفُ يردّ الأسئلة</h3>', $page);
+        $this->assertStringContainsString('كلُّ سؤالٍ درجتُه «سري» على الأقل، ولا مزوّدَ في سلسلة', $page);
+        $this->assertStringNotContainsString('كلُّ شيءٍ جاهز', $page);
+        $this->assertStringContainsString('ارفع سقفَ مزوّدٍ في السلسلة', $this->page('ai.diagnostics'));
+
+        $this->ceiling($this->second, C::CONFIDENTIAL);
+        $this->assertSame($fine, $said(), 'رُفع سقفُ أحدهما');
+    }
+
+    /** ولا سلسلةَ بعدُ: السقفُ ليس هو السبب، فلا يُقال */
+    public function test_بلا_سلسلة_لا_يُتّهم_السقف(): void
+    {
+        $this->ceiling($this->first, C::INTERNAL);
+        $this->ceiling($this->second, C::INTERNAL);
+        AiProvider::query()->update(['enabled' => false]);
+        $this->assertSame('unknown', collect(AiDiagnostics::chain())->firstWhere('key', 'ceiling')['state']);
+        $this->assertStringNotContainsString('يردّ كلَّ سؤال', (string) json_encode(AiOverview::snapshot(), JSON_UNESCAPED_UNICODE));
     }
 
     public function test_صفحةُ_الدرجات_تعرض_ما_في_الملف(): void
