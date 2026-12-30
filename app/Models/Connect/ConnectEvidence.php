@@ -2,6 +2,7 @@
 
 namespace App\Models\Connect;
 
+use App\Casts\Moment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -33,7 +34,7 @@ class ConnectEvidence extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['manifest_version' => 'integer', 'rows' => 'integer', 'seen_at' => 'immutable_datetime', 'confirmed_at' => 'immutable_datetime'];
+    protected $casts = ['manifest_version' => 'integer', 'rows' => 'integer', 'seen_at' => Moment::class, 'confirmed_at' => Moment::class];
 
     /** @return BelongsTo<ConnectAccount, $this> */
     public function account(): BelongsTo

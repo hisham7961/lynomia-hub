@@ -2,10 +2,12 @@
 
 namespace App\Support\Connect\Runs;
 
+use App\Casts\Moment;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectStop;
 use App\Models\User;
 use App\Support\Connect\Contracts\Refused;
+use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Manifest\Manifests;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -121,7 +123,7 @@ final readonly class Stops
 
         return DB::transaction(function () use ($about, $live, $why, $until, $by): ConnectStop {
             // الصفُّ يُكتب أوّلاً ثم يُقفل: اثنان معاً يجدان الواحدَ نفسَه
-            $said = ['why' => hub_fit($why, 500), 'until' => $until, 'stopped_by' => (string) $by->id, 'stopped_at' => now()];
+            $said = ['why' => hub_fit($why, 500), 'until' => $until === null ? null : Moment::of($until), 'stopped_by' => (string) $by->id, 'stopped_at' => now()];
             ConnectStop::query()->insertOrIgnore([$about + $said + ['live_key' => $live, 'created_at' => now(), 'updated_at' => now()]]);
             $stop = ConnectStop::where('live_key', $live)->lockForUpdate()->firstOrFail();
             $stop->update($said);
@@ -149,9 +151,9 @@ final readonly class Stops
     /** ما كتبه الشخصُ يقف مع الإيقاف نفسِه، والسجلُّ يقول ماذا أُوقف وإلى متى. */
     private function audit(string $action, ConnectStop $stop, User $by): void
     {
-        hub_audit($action, 'apis', $stop->connect_account_id, $stop->provider ?? $stop->area, [
+        hub_audit($action, Keepers::MODULE, null, $stop->provider ?? $stop->area, [
             'user_id' => (string) $by->id, 'company_id' => $stop->company_id,
-            'after' => array_filter(['scope' => $stop->scope, 'provider' => $stop->provider, 'area' => $stop->area, 'until' => $stop->until?->toIso8601String(), 'everywhere' => $stop->company_id === null], static fn (mixed $one): bool => $one !== null),
+            'after' => array_filter(['scope' => $stop->scope, 'account' => $stop->connect_account_id, 'provider' => $stop->provider, 'area' => $stop->area, 'until' => $stop->until?->toIso8601String(), 'everywhere' => $stop->company_id === null], static fn (mixed $one): bool => $one !== null),
         ]);
     }
 }

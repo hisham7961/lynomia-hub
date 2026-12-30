@@ -7,6 +7,7 @@ use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectSource;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Connect\Life\NotSo;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Contracts\SourceScope;
 use App\Support\Fabric\Contracts\Taken;
@@ -17,6 +18,7 @@ use App\Support\Platform\CompanyFeatures;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -106,6 +108,19 @@ trait ConnectWorld
             children: $row['children'] ?? [],
             isGone: $row['is_gone'] ?? false,
         ), $rows), $how ?? new Taking(Taking::INCREMENTAL, 'invented', 1));
+    }
+
+    /** ما مُنع بهذا الرمز وحده */
+    protected function assertNotSo(string $problem, Closure $does): NotSo
+    {
+        try {
+            $does();
+        } catch (NotSo $not) {
+            self::assertSame([$problem], $not->problems);
+
+            return $not;
+        }
+        self::fail("لم يُقل: {$problem}");
     }
 
     /** المبلغُ كما يُقرأ من المحرّكين سواءً: SQLite تعيده كسراً */

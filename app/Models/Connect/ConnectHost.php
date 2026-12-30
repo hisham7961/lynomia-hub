@@ -2,8 +2,8 @@
 
 namespace App\Models\Connect;
 
+use App\Casts\Moment;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * مضيفٌ كتبه شخصٌ باليد لنظامٍ يشغّلونه هم. لا يُسأل قبل أن يعتمده شخصٌ آخر، وكلاهما في الشركة نفسِها.
@@ -38,7 +38,7 @@ class ConnectHost extends Model
 
     protected $attributes = ['state' => self::ASKED];
 
-    protected $casts = ['asked_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime'];
+    protected $casts = ['asked_at' => Moment::class, 'decided_at' => Moment::class];
 
     protected static function booted(): void
     {

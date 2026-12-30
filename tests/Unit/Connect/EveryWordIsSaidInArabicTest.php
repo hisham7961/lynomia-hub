@@ -1,0 +1,122 @@
+<?php
+
+namespace Tests\Unit\Connect;
+
+use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectEvidence;
+use App\Models\Connect\ConnectHost;
+use App\Models\Connect\ConnectRefused;
+use App\Models\Connect\ConnectRun;
+use App\Models\Connect\ConnectSource;
+use App\Models\Connect\ConnectStop;
+use App\Models\Connect\ConnectStorage;
+use App\Models\Connect\ConnectStream;
+use App\Support\Connect\Contracts\Refused;
+use App\Support\Connect\Registry\Connector;
+use App\Support\Connect\Said;
+use App\Support\Fabric\Contracts\Taking;
+use PHPUnit\Framework\Attributes\Test;
+use ReflectionClass;
+use Tests\TestCase;
+
+/**
+ * كلُّ رمزٍ يقوله المحرّكُ لشخصٍ له جملةٌ عربيّة، فلا يظهر رمزٌ على شاشة.
+ *
+ * الأصل: premier-dash bcbd06372 backend/tests/Feature/Enterprise/Life/WhoeverHelpsTest.php (the_words_of_every_refusal)
+ */
+class EveryWordIsSaidInArabicTest extends TestCase
+{
+    #[Test]
+    public function whatever_stops_a_step_is_said(): void
+    {
+        $codes = [];
+        foreach (['Life', 'Runs'] as $folder) {
+            foreach (glob(app_path("Support/Connect/{$folder}/*.php")) ?: [] as $file) $codes = [...$codes, ...self::toldBy($file, ['because', 'unless'])];
+        }
+        $codes = array_values(array_unique($codes));
+        self::assertGreaterThan(40, count($codes), 'يُقرأ من الشيفرة لا من قائمة');
+        foreach ([...$codes, ...self::constantsOf(Refused::class)] as $code) self::assertSaid('problems', $code);
+    }
+
+    #[Test]
+    public function whatever_changes_in_an_account_is_said(): void
+    {
+        $codes = [];
+        foreach (glob(app_path('Support/Connect/Life/*.php')) ?: [] as $file) {
+            preg_match_all("/(?:written|goesOn)\\(\\\$\\w+, (?:[^';,]*\\? )?'([a-z_]+)'(?: : '([a-z_]+)')?/", (string) file_get_contents($file), $found);
+            $codes = [...$codes, ...$found[1], ...array_filter($found[2])];
+        }
+        self::assertGreaterThan(20, count(array_unique($codes)));
+        foreach ([...$codes, 'storage_approved', 'storage_refused', 'storage_taken_back', ConnectAccount::DISCONNECTED, ConnectAccount::RETIRED] as $code) self::assertSaid('changes', $code);
+    }
+
+    #[Test]
+    public function whatever_something_can_be_is_said(): void
+    {
+        foreach ([
+            'account' => ConnectAccount::STATES, 'source' => [ConnectSource::FOUND, ConnectSource::GIVEN, ConnectSource::ENDED], 'kind' => ConnectSource::KINDS,
+            'held_back' => [ConnectSource::NOT_SEEN_AGAIN, ConnectSource::NOT_THERE, ConnectSource::IN_ANOTHER_CURRENCY, ConnectSource::WHOSE_NOT_TOLD],
+            'proof' => Connector::STATES, 'evidence' => [ConnectEvidence::SANDBOX, ConnectEvidence::LIVE],
+            'host' => [ConnectHost::ASKED, ConnectHost::APPROVED, ConnectHost::REFUSED, ConnectHost::TAKEN_BACK],
+            'storage' => [ConnectStorage::ASKED, ConnectStorage::APPROVED, ConnectStorage::REFUSED, ConnectStorage::TAKEN_BACK],
+            'stream' => [ConnectStream::NEVER, ConnectStream::WELL, ConnectStream::PARTIAL, ConnectStream::FAILING, ConnectStream::STANDS],
+            'run' => [ConnectRun::QUEUED, ConnectRun::RUNNING, ConnectRun::WHOLE, ConnectRun::PARTIAL, ConnectRun::FAILED, ConnectRun::STOPPED],
+            'mode' => [Taking::FULL, Taking::INCREMENTAL, Taking::BACKFILL, Taking::RECONCILE, Taking::REPLAY],
+            'refused' => [ConnectRefused::OPEN, ConnectRefused::PLAYED, ConnectRefused::GIVEN_UP],
+            'scope' => [ConnectStop::COMPANY, ConnectStop::ACCOUNT, ConnectStop::PROVIDER, ConnectStop::AREA, 'everywhere'],
+        ] as $group => $codes) {
+            foreach ($codes as $code) self::assertSaid($group, $code);
+        }
+    }
+
+    #[Test]
+    public function every_sentence_is_arabic_and_stands_in_one_place(): void
+    {
+        foreach (Said::all() as $group => $words) {
+            foreach ($words as $code => $said) {
+                self::assertMatchesRegularExpression('/\p{Arabic}/u', $said, "{$group}.{$code}");
+                self::assertDoesNotMatchRegularExpression('/[a-z]{3,}_[a-z]+/', $said, "{$group}.{$code}");
+            }
+        }
+        // ما في الاثنين معاً يقول الشيءَ نفسَه أو يُقال بحسب مكانه؛ وما ليس فيهما يُقال إنّ لا جملةَ له، لا رمزُه
+        self::assertSame(Said::all()['why']['other'], Said::why('a_code_nobody_wrote'));
+        self::assertSame(['', 'shop'], [Said::why(null), Said::field('setting_unfit:shop')]);
+        self::assertSame(Said::all()['problems']['setting_unfit'], Said::problem('setting_unfit:shop'));
+    }
+
+    private static function assertSaid(string $group, string $code): void
+    {
+        self::assertTrue(Said::has($group, $code), "لا جملةَ للرمز {$group}.{$code} في resources/data/connect_words.php");
+    }
+
+    /** @return list<string> */
+    private static function constantsOf(string $class): array
+    {
+        return array_values(array_filter((new ReflectionClass($class))->getConstants(), static fn (mixed $one): bool => is_string($one) && preg_match('/^[a-z_]+$/', $one) === 1));
+    }
+
+    /**
+     * الكلماتُ المكتوبةُ بين قوسي نداء، أيّاً كان ما يُختار به بينها.
+     *
+     * @param  list<string>  $calls
+     * @return list<string>
+     */
+    private static function toldBy(string $file, array $calls): array
+    {
+        $tokens = array_values(array_filter(token_get_all((string) file_get_contents($file)), static fn (mixed $one): bool => ! is_array($one) || ! in_array($one[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        $codes = [];
+        foreach ($tokens as $at => $token) {
+            if (! is_array($token) || $token[0] !== T_STRING || ! in_array($token[1], $calls, true) || ($tokens[$at + 1] ?? null) !== '(') continue;
+            for ($depth = 0, $i = $at + 1; isset($tokens[$i]); $i++) {
+                $depth += match ($tokens[$i]) {
+                    '(' => 1, ')' => -1, default => 0,
+                };
+                if ($depth === 0) break;
+                $code = is_array($tokens[$i]) && in_array($tokens[$i][0], [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true) ? explode(':', trim($tokens[$i][1], '\'"'))[0] : '';
+                if (preg_match('/^[a-z][a-z_]+$/D', $code) === 1) $codes[] = $code;
+            }
+        }
+
+        return $codes;
+    }
+}

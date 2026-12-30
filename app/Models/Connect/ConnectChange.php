@@ -2,6 +2,7 @@
 
 namespace App\Models\Connect;
 
+use App\Casts\Moment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -28,7 +29,7 @@ class ConnectChange extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['facts' => 'array', 'at' => 'immutable_datetime'];
+    protected $casts = ['facts' => 'array', 'at' => Moment::class];
 
     /** @return BelongsTo<ConnectAccount, $this> */
     public function account(): BelongsTo

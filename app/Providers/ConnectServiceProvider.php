@@ -12,13 +12,13 @@ use App\Support\Connect\Contracts\KnowsTheNumbers;
 use App\Support\Connect\Contracts\ReadsASource;
 use App\Support\Connect\Contracts\SaysWhetherItMayCost;
 use App\Support\Connect\Contracts\SaysWhetherToRead;
+use App\Support\Connect\Life\Spending;
 use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Manifest\ShippedManifests;
 use App\Support\Connect\Reading\NumbersOfParcels;
 use App\Support\Connect\Reading\Reader;
 use App\Support\Connect\Runs\MayRead;
 use App\Support\Connect\Way\Gate;
-use App\Support\Connect\Way\NobodySaysSo;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -91,7 +91,7 @@ class ConnectServiceProvider extends ServiceProvider
         $this->app->bind(ReadsASource::class, Reader::class);
         $this->app->bind(KnowsTheNumbers::class, NumbersOfParcels::class);
         $this->app->bind(SaysWhetherToRead::class, MayRead::class);
-        $this->app->bind(SaysWhetherItMayCost::class, NobodySaysSo::class);
+        $this->app->bind(SaysWhetherItMayCost::class, Spending::class);
         $this->app->bind(ShippedManifests::class, static fn (): ShippedManifests => new ShippedManifests(resource_path('connect')));
         $this->app->tag(ShippedManifests::class, Manifests::TAG);
         $this->app->scoped(Manifests::class, static fn (Application $app): Manifests => new Manifests($app->tagged(Manifests::TAG)));

@@ -41,6 +41,8 @@ class HubBackup extends Command
         'odoo_companies', 'company_features',
         // المصادرُ الخارجية: الحسابُ وسرُّه المختوم ولمن كلُّ مصدر، ومن وافق على مضيفٍ ومن أوقف وما أُكِّد من قراءة
         'connect_accounts', 'connect_sources', 'connect_secrets', 'connect_hosts', 'connect_storages', 'connect_changes', 'connect_evidence', 'connect_stops',
+        // وما يُقرأ منها وإلى أين قُرئ كاملاً (بجانب الحقائق التي قُرئت)، وما رُدّ وينتظر شخصاً، وما اعتُمد لكلفتها وصُرف
+        'connect_streams', 'connect_refused', 'connect_budgets', 'connect_spendings',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
@@ -288,6 +290,8 @@ class HubBackup extends Command
         'flow_runs',
         // دورُ الكتابة لكلِّ مصدر: عدّادٌ يبدأ من جديد
         'fabric_turns',
+        // قراءاتُ المصادر ومفاتيحُ ما جاء فيها: تشغيلٌ يُعاد، وما بلغته محفوظٌ في `connect_streams`
+        'connect_runs', 'connect_run_keys',
     ];
 
     /** الجداولُ التي تنسخها النسخة: وحداتُ السجل + الخام + (users/roles/settings بصيغتها) */

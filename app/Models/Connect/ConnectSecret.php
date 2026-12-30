@@ -2,6 +2,7 @@
 
 namespace App\Models\Connect;
 
+use App\Casts\Moment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -37,7 +38,7 @@ class ConnectSecret extends Model
     protected $hidden = ['sealed'];
 
     protected $casts = [
-        'sealed' => 'encrypted', 'scopes' => 'array', 'ends_at' => 'immutable_datetime', 'given_at' => 'immutable_datetime', 'ended_at' => 'immutable_datetime',
+        'sealed' => 'encrypted', 'scopes' => 'array', 'ends_at' => Moment::class, 'given_at' => Moment::class, 'ended_at' => Moment::class,
     ];
 
     protected static function booted(): void

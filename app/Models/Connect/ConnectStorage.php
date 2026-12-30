@@ -2,6 +2,7 @@
 
 namespace App\Models\Connect;
 
+use App\Casts\Moment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -37,7 +38,7 @@ class ConnectStorage extends Model
 
     protected $attributes = ['state' => self::ASKED];
 
-    protected $casts = ['seen_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime'];
+    protected $casts = ['seen_at' => Moment::class, 'decided_at' => Moment::class];
 
     protected static function booted(): void
     {

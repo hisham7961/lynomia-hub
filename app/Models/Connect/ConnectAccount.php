@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $state_why
  * @property ?string $failing_why
  * @property int $lock_version
- * @property ?array<string, array<string, mixed>> $rights_allowed
+ * @property ?list<string> $rights_allowed
  * @property ?int $version_before
  * @property ?\Illuminate\Support\Carbon $proven_at
  * @property ?\Illuminate\Support\Carbon $asked_at

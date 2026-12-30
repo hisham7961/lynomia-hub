@@ -2,6 +2,7 @@
 
 namespace App\Models\Connect;
 
+use App\Casts\Moment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -43,7 +44,7 @@ class ConnectStop extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['until' => 'immutable_datetime', 'stopped_at' => 'immutable_datetime', 'lifted_at' => 'immutable_datetime'];
+    protected $casts = ['until' => Moment::class, 'stopped_at' => Moment::class, 'lifted_at' => Moment::class];
 
     /** @return Builder<static> ما هو قائمٌ الآن */
     public static function standing(): Builder
