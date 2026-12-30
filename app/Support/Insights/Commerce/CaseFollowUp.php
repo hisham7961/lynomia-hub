@@ -37,11 +37,6 @@ abstract class CaseFollowUp implements ActionProposal
     /** صنفُ المعالجة في `Remediation::KINDS` */
     abstract protected function remedy(): string;
 
-    public static function of(CaseWatch $w): self
-    {
-        return $w instanceof StockWatch ? new StockFollowUp() : new CustomerFollowUp();
-    }
-
     public function propose(string $companyId): void
     {
         $kind = $this->watch()->kind();

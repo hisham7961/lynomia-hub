@@ -11,6 +11,7 @@
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
+use App\Http\Controllers\Api\MobileOutlookController as Outlook;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,11 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/aging', [Books::class, 'aging'])->name('mobile.ops.books.aging');
     Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
     Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
+
+    // إلى أين نتجه: التوقعُ والموازنةُ والنقدُ القادم والتجربة، والمتابعةُ بقرار إنسان
+    Route::get('ops/outlook', [Outlook::class, 'outlook'])->name('mobile.ops.outlook');
+    Route::post('ops/outlook/followup', [Outlook::class, 'followUp'])->name('mobile.ops.outlook.followup');
+    Route::post('ops/outlook/followup/reject', [Outlook::class, 'followUpReject'])->name('mobile.ops.outlook.followup_reject');
     // المخزونُ والعملاء: من مرآة أودو نفسِها، والمتابعةُ بقرار إنسان
     Route::get('ops/stock', [Commerce::class, 'stock'])->name('mobile.ops.stock');
     Route::get('ops/stock/item', [Commerce::class, 'stockItem'])->name('mobile.ops.stock.item');

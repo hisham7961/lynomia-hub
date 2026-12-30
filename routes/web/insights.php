@@ -114,6 +114,21 @@ use Illuminate\Support\Facades\Route;
         Route::get('receipts', 'receipts')->name('receipts');
         Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
     });
+    // إلى أين نتجه: الموازنةُ والتوقعُ والنقدُ القادم و«ماذا لو». الحارسُ `Outlook::companies`، وكلُّ قسمٍ بباب مصدره
+    Route::controller(\App\Http\Controllers\Web\CompanyOutlookController::class)->prefix('company-outlook')->name('companyoutlook.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('budget', 'budget')->name('budget');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('budget', 'saveBudget')->name('budget.save');
+            Route::post('budget/submit', 'submitBudget')->name('budget.submit');
+            Route::post('budget/decide', 'decideBudget')->name('budget.decide');
+            Route::post('floor', 'floor')->name('floor');
+            Route::post('trials', 'saveTrial')->name('trials.save');
+            Route::delete('trials/{id}', 'deleteTrial')->name('trials.delete');
+            Route::post('followup', 'followUp')->name('followup');
+            Route::post('followup/reject', 'rejectFollowUp')->name('followup.reject');
+        });
+    });
     Route::get('company-sales/classes', [\App\Http\Controllers\Web\CompanySalesController::class, 'classes'])->name('companysales.classes');
     // من عملاؤنا ومن نخسره، وماذا سينفد ومتى: من المرآة نفسِها. الحارسُ `MirrorScope`
     Route::get('company-customers', [\App\Http\Controllers\Web\CompanyCustomersController::class, 'index'])->name('companycustomers.index');

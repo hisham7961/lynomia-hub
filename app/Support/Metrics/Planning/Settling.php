@@ -150,4 +150,13 @@ final class Settling
     {
         return (int) round((strtotime(substr($to, 0, 10) . ' UTC') - strtotime(substr($from, 0, 10) . ' UTC')) / 86400);
     }
+
+    /** كم مرّةً يخرج مصروفٌ شهريٌّ يبدأ من الغد حتى نهاية هذا الشهر؟ */
+    public static function monthsUntil(string $day, string $lastMonth): int
+    {
+        $first = CarbonImmutable::parse($day, 'UTC')->addDay();
+        for ($n = 0; $first->addMonthsNoOverflow($n)->format('Y-m') <= $lastMonth; $n++);
+
+        return $n;
+    }
 }

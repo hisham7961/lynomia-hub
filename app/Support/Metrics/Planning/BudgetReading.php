@@ -26,21 +26,21 @@ final class BudgetReading
      * @param  bool  $ahead  أمفعَّلٌ التوقعُ للشركة؟
      * @return array<string, mixed>
      */
-    public static function for(?User $u, Track $t, ?Budget $b, string $year, bool $ahead = true): array
+    public static function for(?User $u, Track $t, ?Budget $b, string $year, bool $ahead = true, ?Levers $x = null): array
     {
         $why = BudgetPlan::denied($u);
 
-        return self::of($t, $why === null ? $b : null, $year, $ahead, $why);
+        return self::of($t, $why === null ? $b : null, $year, $ahead, $why, $x);
     }
 
     /** @return array<string, mixed> */
-    public static function of(Track $t, ?Budget $b, string $year, bool $ahead = true, ?string $hidden = null): array
+    public static function of(Track $t, ?Budget $b, string $year, bool $ahead = true, ?string $hidden = null, ?Levers $x = null): array
     {
         $plan = $hidden === null ? BudgetPlan::inForce($b) : [];
         $months = BudgetPlan::months($year);
         $end = end($months);
         $out = ['state' => $t->state, 'reason' => $t->reason, 'basis' => $t->basis, 'label' => Basis::label($t->basis), 'definition' => Basis::ALL[$t->basis][1], 'company_id' => $t->companyId, 'currency' => $t->currency, 'year' => $year, 'as_of' => $t->asOf,
-            'complete_through' => $t->through, 'notes' => $t->notes, 'budget' => $plan !== [], 'budget_reason' => $hidden, 'budget_id' => $hidden === null ? $b?->id : null, 'plan' => null, 'so_far' => null, 'left' => null, 'year_end' => null, 'year_reason' => null, 'parts' => null, 'parts_reason' => null,
+            'complete_through' => $t->through, 'notes' => $t->notes, 'budget' => $plan !== [], 'budget_reason' => $hidden, 'budget_id' => $hidden === null ? $b?->id : null, 'plan' => null, 'so_far' => null, 'left' => null, 'year_end' => null, 'year_reason' => null, 'trial' => null, 'parts' => null, 'parts_reason' => null,
             'forecast' => null, 'months' => []];
         if (! $t->isOk()) return $out;
         $cur = (string) $t->currency;
@@ -55,10 +55,10 @@ final class BudgetReading
         $steps = $h->next > $end ? 0 : count(array_filter($months, fn (string $m) => $m >= $h->next));
         $f = $steps === 0 || ! $ahead ? null : $t->forecast($steps);
         $next = [];
-        foreach ($f['months'] ?? [] as $x) $next[$x['month']] = $x;
+        foreach ($f['months'] ?? [] as $row) $next[$row['month']] = $row;
 
         $zero = BigDecimal::zero();
-        $done = $was = $known = $zero;
+        $done = $was = $known = $planned = $zero;
         $judged = [];
         $unknown = null;
         foreach ($months as $m) {
@@ -74,15 +74,20 @@ final class BudgetReading
                     $judged[] = $m;
                 }
             }
-            $x = $next[$m] ?? null;
+            $n = $next[$m] ?? null;
+            $planned = $planned->plus($p['amount'] ?? 0);
+            $sum = fn (string $k) => $unknown !== null || ($n[$k] ?? null) === null ? null : $text($known->plus($n[$k]));
             $out['months'][] = ['month' => $m, 'state' => $over ? 'over' : ($actual !== null ? 'current' : 'ahead'), 'plan' => $text($p['amount'] ?? null), 'version' => $p['version'] ?? null, 'actual' => $text($actual),
-                'difference' => $over && $p !== null && $actual !== null ? $text($actual->minus($p['amount'])) : null, 'expected' => $text($x['value'] ?? null), 'low' => $text($x['low'] ?? null), 'high' => $text($x['high'] ?? null)];
+                'difference' => $over && $p !== null && $actual !== null ? $text($actual->minus($p['amount'])) : null, 'expected' => $text($n['value'] ?? null), 'low' => $text($n['low'] ?? null), 'high' => $text($n['high'] ?? null),
+                // والمجموعُ منذ أوّل السنة: منه يُرى الوصول
+                'total' => ['plan' => $plan === [] ? null : $text($planned), 'actual' => $over && $unknown === null ? $text($known) : null, 'expected' => $sum('sum'), 'low' => $sum('sum_low'), 'high' => $sum('sum_high')]];
         }
         $better = Basis::moreIsBetter($t->basis);
         $whole = $plan === [] ? null : array_reduce($plan, fn (BigDecimal $c, array $p) => $c->plus($p['amount']), $zero);
         $out['plan'] = $text($whole);
         $out['forecast'] = $f === null ? null : ['state' => $f['state'], 'reason' => $f['reason'], 'method' => $f['method'], 'method_label' => $f['method'] === null ? null : Methods::label($f['method']), 'method_text' => $f['method'] === null ? null : Methods::ALL[$f['method']][1],
-            'error' => $f['error'], 'basis' => $f['method'] === null ? null : self::says($f, $h)];
+            'error' => $f['error'], 'tried' => array_map(fn (array $r) => ['month' => $r['month'], 'said' => $text($r['said']), 'was' => $text($r['was'])], array_slice(array_values(array_filter($f['trials'], fn (array $r) => $r['step'] === 1)), -6)),
+            'basis' => $f['method'] === null ? null : self::says($f, $h)];
         if ($f !== null && $f['state'] === 'ok' && ($ram = Ramadan::note(array_keys($next))) !== null) $out['notes'][] = $ram;
         array_push($out['notes'], ...$h->notes);
 
@@ -108,22 +113,39 @@ final class BudgetReading
             $out['left'] = ['amount' => $text($rest), 'months' => $n, 'monthly' => $n === 0 || ! $rest->isPositive() ? null : $text($rest->dividedBy($n, 6, RoundingMode::HalfUp)), 'done' => $text($soFar)];
         }
         if ($unknown === null && ($last = $next[$end] ?? null) !== null) {
-            [$v, $low, $high] = [$known->plus($last['sum']), $last['sum_low'] === null ? null : $known->plus($last['sum_low']), $last['sum_high'] === null ? null : $known->plus($last['sum_high'])];
-            $reach = null;
-            if ($whole !== null) {
-                $reach = match (true) {
-                    $low === null || $high === null => $v->isGreaterThanOrEqualTo($whole) === $better || $v->isEqualTo($whole) ? 'likely' : 'unlikely',
-                    ($better ? $low : $whole)->isGreaterThanOrEqualTo($better ? $whole : $high) => 'yes',
-                    ($better ? $whole : $low)->isGreaterThan($better ? $high : $whole) => 'no',
-                    default => 'maybe',
-                };
-            }
-            $out['year_end'] = ['expected' => $text($v), 'low' => $text($low), 'high' => $text($high), 'tries' => $last['tries'], 'reach' => $reach, 'difference' => $whole === null ? null : $text($v->minus($whole))];
+            $reach = fn (Levers $x) => self::yearEnd($t, $x, $known, $h->soFar(), $last, $whole, $better, $end) + ['tries' => $last['tries']];
+            $out['year_end'] = $reach(Levers::none());
+            // الربحُ من ثلاثة أرقام، وتوقعُه هنا من تاريخه وحدَه: لا يُقال كم تحرّكه المقابض
+            if ($x !== null && ! $x->isZero() && $t->basis !== Basis::PROFIT) $out['trial'] = $reach($x);
         } elseif ($steps === 0 && $unknown === null) {
             $out['year_end'] = ['expected' => null, 'low' => null, 'high' => null, 'tries' => 0, 'reach' => $whole === null ? null : ($known->isEqualTo($whole) || $known->isGreaterThan($whole) === $better ? 'done' : 'missed'), 'difference' => $whole === null ? null : $text($known->minus($whole)), 'actual' => $text($known)];
         }
 
         return $out;
+    }
+
+    /**
+     * نهايةُ السنة: ما عُلم، وما بقي من التوقع مضروباً في المقابض. فالتجربةُ الصفريّةُ هي الأصلُ نفسُه.
+     *
+     * @param  array<string, mixed>  $last  آخرُ شهرٍ في التوقع، بمجموعه حتى نهاية السنة
+     * @return array<string, ?string>
+     */
+    private static function yearEnd(Track $t, Levers $x, BigDecimal $known, BigDecimal $soFar, array $last, ?BigDecimal $whole, bool $better, string $end): array
+    {
+        $times = in_array($t->basis, [Basis::SALES, Basis::INCOME], true) ? $x->onSales() : BigDecimal::one();
+        $more = $t->basis === Basis::EXPENSE ? $x->expense->multipliedBy($x->monthly ? Settling::monthsUntil((string) $t->asOf, $end) : 1) : BigDecimal::zero();
+        $at = fn (?BigDecimal $sum) => $sum === null ? null : $known->plus($soFar)->plus($sum->minus($soFar)->multipliedBy($times))->plus($more);
+        [$v, $low, $high] = [$at($last['sum']), $at($last['sum_low']), $at($last['sum_high'])];
+        $reach = match (true) {
+            $whole === null => null,
+            $low === null || $high === null => $v->isGreaterThanOrEqualTo($whole) === $better || $v->isEqualTo($whole) ? 'likely' : 'unlikely',
+            ($better ? $low : $whole)->isGreaterThanOrEqualTo($better ? $whole : $high) => 'yes',
+            ($better ? $whole : $low)->isGreaterThan($better ? $high : $whole) => 'no',
+            default => 'maybe',
+        };
+        $text = fn (?BigDecimal $v) => $v === null ? null : BudgetPlan::text($v, (string) $t->currency);
+
+        return ['expected' => $text($v), 'low' => $text($low), 'high' => $text($high), 'reach' => $reach, 'difference' => $whole === null ? null : $text($v->minus($whole))];
     }
 
     /**

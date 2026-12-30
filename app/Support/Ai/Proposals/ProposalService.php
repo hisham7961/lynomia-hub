@@ -46,6 +46,8 @@ final class ProposalService
         'sales_followup'   => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لانخفاض المبيعات', 'action' => SalesFollowUp::class],
         'stockout_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لأصناف تنفد', 'action' => StockFollowUp::class],
         'customer_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لعملاء توقّفوا', 'action' => CustomerFollowUp::class],
+        'cash_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لنقد يضيق', 'action' => \App\Support\Insights\Planning\CashFollowUp::class],
+        'budget_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة لموازنة تُتجاوز', 'action' => \App\Support\Insights\Planning\BudgetFollowUp::class],
         'workforce_followup' => ['module' => 'tasks', 'field' => '', 'label' => 'مهمة متابعة من موظف رقمي', 'action' => \App\Support\Ai\Workforce\FollowUp::class],
     ];
 

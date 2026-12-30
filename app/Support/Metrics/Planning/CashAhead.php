@@ -226,7 +226,7 @@ final class CashAhead
     public function run(?Levers $x = null): array
     {
         $x ??= Levers::none();
-        $out = ['state' => $this->state, 'reason' => $this->reason, 'currency' => $this->isOk() ? $this->b->currency : null, 'as_of' => $this->day, 'opening' => null, 'floor' => null, 'past' => [], 'weeks' => [],
+        $out = ['state' => $this->state, 'reason' => $this->reason, 'currency' => $this->isOk() ? $this->b->currency : null, 'as_of' => $this->day, 'opening' => null, 'floor' => null, 'past' => [], 'weeks' => [], 'days' => [],
             'recorded' => null, 'expected' => null, 'expected_reason' => null, 'stuck' => null, 'gaps' => [], 'notes' => [], 'same' => [], 'twice' => [], 'items' => [], 'basis' => []];
         if (! $this->isOk()) return $out;
 
@@ -249,6 +249,13 @@ final class CashAhead
         $recorded = [$line('base', true), $line('slow', true), $line('fast', true)];
         $expected = $second ? [$line('base', false), $ranged ? $line('slow', false) : null, $ranged ? $line('fast', false) : null] : [null, null, null];
 
+        // تحصيلٌ أسرعُ لا يرفع الرصيدَ كلَّ يوم: ما جاء مبكّراً لا يجيء بعده. فالمدى غلافُ الثلاثة، ولا يخرج الرقمُ منه
+        foreach ([&$recorded, &$expected] as &$three) {
+            if (($three[1] ?? null) === null) continue;
+            foreach ($three[0] as $d => $v) [$three[1][$d], $three[2][$d]] = [BigDecimal::min($v, $three[1][$d], $three[2][$d]), BigDecimal::max($v, $three[1][$d], $three[2][$d])];
+        }
+        unset($three);
+
         $start = CarbonImmutable::parse((string) $this->day, 'UTC');
         $on = fn (int $d) => $start->addDays($d)->toDateString();
         $floor = $f['floor'] ?? BigDecimal::zero();
@@ -261,7 +268,7 @@ final class CashAhead
             $when = fn (?int $d) => $d === null ? null : ['day' => $on($d), 'week' => intdiv($d - 1, 7) + 1];
             $first = $under($line);
 
-            return ['end' => $text($line[self::DAYS]), 'lowest' => ['day' => $on($day), 'amount' => $text($line[$day])], 'below' => $when($first), 'below_even_at_best' => $first !== null && $under($high) !== null, 'may_below' => $first === null ? $when($under($low)) : null];
+            return ['end' => $text($line[self::DAYS]), 'lowest' => ['day' => $on($day), 'amount' => $text($line[$day])], 'short' => $line[$day]->isLessThan($floor) ? $text($floor->minus($line[$day])) : null, 'below' => $when($first), 'below_even_at_best' => $first !== null && $under($high) !== null, 'may_below' => $first === null ? $when($under($low)) : null];
         };
 
         $weeks = [];
@@ -277,10 +284,13 @@ final class CashAhead
             $weeks[] = ['week' => $i, 'from' => $on($end - 6), 'to' => $on($end), 'recorded' => $text($recorded[0][$end]), 'recorded_low' => $text($recorded[1][$end]), 'recorded_high' => $text($recorded[2][$end]),
                 'expected' => $text($expected[0][$end] ?? null), 'low' => $text($expected[1][$end] ?? null), 'high' => $text($expected[2][$end] ?? null), 'parts' => $parts];
         }
+        // الخطُّ يوماً بيوم للرسم: أدنى نقطةٍ قد تقع وسطَ أسبوع
+        [$v, $low, $high] = $second ? $expected : $recorded;
+        $days = array_map(fn (int $d) => ['day' => $on($d), 'value' => $text($v[$d]), 'low' => $text($low[$d] ?? null), 'high' => $text($high[$d] ?? null)], range(1, self::DAYS));
         $money = fn (array $rows) => array_map(fn (array $r) => ['amount' => $text($r['amount'])] + $r, $rows);
         $base = $flows['base'];
 
-        return ['opening' => $text($f['opening']), 'floor' => $text($f['floor']), 'past' => $f['past'], 'weeks' => $weeks, 'recorded' => $judge(...$recorded), 'expected' => $judge(...$expected), 'expected_reason' => $why,
+        return ['opening' => $text($f['opening']), 'floor' => $text($f['floor']), 'past' => $f['past'], 'weeks' => $weeks, 'days' => $days, 'recorded' => $judge(...$recorded), 'expected' => $judge(...$expected), 'expected_reason' => $why,
             'stuck' => $base['stuck']->isZero() ? null : ['amount' => $text($base['stuck']), 'documents' => $base['stuck_n']], 'gaps' => $f['gaps'], 'notes' => $this->notes($base, $x, $second),
             'same' => $money($f['same']), 'twice' => $money($f['twice']), 'items' => $money($f['items']),
             'basis' => array_map(fn (string $k) => ['key' => $k, 'label' => self::PARTS[$k][0], 'recorded' => self::PARTS[$k][1], 'from' => self::PARTS[$k][2]], array_keys($weeks[0]['parts']))] + $out;

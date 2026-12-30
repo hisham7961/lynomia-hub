@@ -36,6 +36,8 @@ abstract class CaseWatch
     /** وحدةُ Hub التي يتبعها التنبيه */
     abstract public function module(): string;
 
+    abstract public function followUp(): CaseFollowUp;
+
     /** ما يلزمه غيرُ القدرة: مصدرٌ مربوطٌ ومجالٌ مفعَّل */
     abstract protected function linked(string $companyId): bool;
 
@@ -81,7 +83,7 @@ abstract class CaseWatch
             if ($told['outcome'] !== 'updated') $raised++;
             $open[$key] = true;
         }
-        $follow = CaseFollowUp::of($this);
+        $follow = $this->followUp();
         $follow->recovered($companyId, $c['still']);
         $follow->propose($companyId);
 

@@ -58,7 +58,7 @@ class BudgetPlanTest extends PlanningCase
         $this->refused(fn () => $this->approve($other, $b), 'لا نسخةَ تنتظر');
         BudgetPlan::submit($writer, $b);
         $this->refused(fn () => $this->approve($writer, $b), TwoPeople::WHY);
-        $this->refused(fn () => $this->approve($this->planner(), $b), TwoPeople::WHY);   // لا يملك الاعتماد
+        $this->refused(fn () => $this->approve($this->planner(), $b), 'لا تملك اعتماد');
 
         $seen = BudgetPlan::fingerprint($b, BudgetPlan::open($b));
         $this->write($writer, self::twelve('1000', null, ['2026-12' => ['amount' => '9000']]));

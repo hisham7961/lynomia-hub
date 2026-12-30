@@ -54,11 +54,18 @@ final class BudgetPlan
         return self::denied($u) === null && hub_can($u, 'budgets', 'a') && hub_can($u, 'budgets', 'e') && hub_field_mode($u, 'budgets', 'amount') === '';
     }
 
-    /** المعتمِدُ من يملك الاعتمادَ وليس ممّن كتبها. والمالكُ مستثنى ويُدوَّن استثناؤه */
-    public static function mayDecide(?User $u, BudgetVersion $v): bool
+    /** لماذا لا يعتمدها هذا الحساب؟ المعتمِدُ من يملك الاعتمادَ وليس ممّن كتبها. والمالكُ مستثنى ويُدوَّن استثناؤه */
+    public static function mayNotDecide(?User $u, BudgetVersion $v): ?string
     {
-        return $u !== null && TwoPeople::isPerson($u) && self::denied($u) === null && (hub_is_owner($u) || ((hub_can($u, 'budgets', 'approve') || hub_approver($u)) && ! self::wrote($u, $v)))
-            && ! hub_needs_approval($u, 'budgets', 'e');
+        return match (true) {
+            $u === null || ! TwoPeople::isPerson($u) => 'الاعتمادُ لإنسان',
+            self::denied($u) !== null => self::denied($u),
+            hub_needs_approval($u, 'budgets', 'e') => 'تعديلُك للميزانيات يمرّ بالموافقات، فلا تعتمد من هنا',
+            hub_is_owner($u) => null,
+            ! hub_can($u, 'budgets', 'approve') && ! hub_approver($u) => 'لا تملك اعتمادَ الميزانيات',
+            self::wrote($u, $v) => TwoPeople::WHY,
+            default => null,
+        };
     }
 
     private static function wrote(User $u, BudgetVersion $v): bool
@@ -185,7 +192,7 @@ final class BudgetPlan
     {
         self::writing(function () use ($u, $b, $seen) {
             $v = self::lockedOpen($b, BudgetVersion::SUBMITTED, 'لا نسخةَ تنتظر الاعتماد. لعلَّ غيرَك حسمها.');
-            abort_unless(self::mayDecide($u, $v), 403, TwoPeople::WHY);
+            abort_if(($no = self::mayNotDecide($u, $v)) !== null, 403, (string) $no);
             $b->refresh();
             if (! hash_equals(self::fingerprint($b, $v), $seen)) throw ValidationException::withMessages(['seen' => 'تبدّلت الموازنةُ بعد أن فتحتَ الصفحة. راجعها ثم اعتمد.']);
 
@@ -207,7 +214,7 @@ final class BudgetPlan
         if ($why === '') throw ValidationException::withMessages(['why' => 'اكتب ما يُصلَح قبل أن تُعاد']);
         self::writing(function () use ($u, $b, $why) {
             $v = self::lockedOpen($b, BudgetVersion::SUBMITTED, 'لا نسخةَ تنتظر الاعتماد. لعلَّ غيرَك حسمها.');
-            abort_unless(self::mayDecide($u, $v), 403, TwoPeople::WHY);
+            abort_if(($no = self::mayNotDecide($u, $v)) !== null, 403, (string) $no);
             $v->update(['state' => BudgetVersion::DRAFT, 'returned_why' => mb_substr($why, 0, 300), 'submitted_by' => null, 'submitted_at' => null]);
             hub_audit(self::AUDIT_RETURN, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['reason' => mb_substr($why, 0, 300)]);
         });
@@ -332,7 +339,8 @@ final class BudgetPlan
         return $out;
     }
 
-    private static function number(mixed $v, string $what): ?BigDecimal
+    /** @throws ValidationException */
+    public static function number(mixed $v, string $what, string $key = 'months'): ?BigDecimal
     {
         $v = is_scalar($v) ? str_replace([',', '٬', ' '], '', strtr(trim((string) $v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '−' => '-'])) : '';
         if ($v === '') return null;
@@ -340,7 +348,7 @@ final class BudgetPlan
             if (preg_match('/^-?\d{1,12}(\.\d{1,3})?$/', $v) === 1) return BigDecimal::of($v);
         } catch (MathException) {
         }
-        throw ValidationException::withMessages(['months' => "{$what} ليس رقماً صالحاً"]);
+        throw ValidationException::withMessages([$key => "{$what} ليس رقماً صالحاً"]);
     }
 
     /** @param array<string, array{amount: BigDecimal|string}> $months */

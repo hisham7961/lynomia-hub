@@ -3,6 +3,9 @@
 namespace App\Support\Sources;
 
 use App\Models\User;
+use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Planning\BudgetPlan;
+use App\Support\Metrics\Planning\Commitments;
 
 /**
  * **من يقرأ ما كُتب عن أرقام المرآة؟** التنبيهُ والإشعارُ يحملان نصّاً من شاشةٍ لها بابُها، فيُقرآن بالباب نفسِه الآن
@@ -10,7 +13,7 @@ use App\Models\User;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books'];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', 'cash_ahead', 'budget_ahead'];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -20,6 +23,9 @@ final class MirrorAudience
             'supply' => MirrorScope::areaCompanies('stock', $u, $only),
             'books' => MirrorScope::areaCompanies('books', $u, $only),
             'customers' => MirrorScope::seesCustomers($u) ? MirrorScope::hubCompanies($u, $only) : [],
+            // النقدُ القادم يجمع رصيدَ البنوك والرواتبَ والتزاماتٍ في Hub: من نقصه واحدٌ منها لا يُقال له إنه يضيق
+            'cash_ahead' => Books::seesCash($u) && Commitments::missingRights($u) === [] ? MirrorScope::areaCompanies('books', $u, $only) : [],
+            'budget_ahead' => BudgetPlan::denied($u) === null ? MirrorScope::areaCompanies('books', $u, $only) : [],
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }
