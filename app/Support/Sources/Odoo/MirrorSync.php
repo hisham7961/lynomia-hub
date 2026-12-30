@@ -193,13 +193,19 @@ final class MirrorSync
      */
     public static function locked(string $connectionId, int $seconds, callable $work): array
     {
-        $lock = Cache::lock('odoo-sync:' . $connectionId, $seconds);
+        $lock = self::lock($connectionId, $seconds);
         if (! $lock->get()) return ['status' => 'busy', 'error' => 'تشغيلةٌ أخرى جاريةٌ لهذا الحساب', 'entities' => []];
         try {
             return $work();
         } finally {
             $lock->release();
         }
+    }
+
+    /** قفلُ الحساب نفسُه لمن يُبقيه حول عملٍ أطول ({@see ConnectionRestore::alone()}) */
+    public static function lock(string $connectionId, int $seconds): \Illuminate\Contracts\Cache\Lock
+    {
+        return Cache::lock('odoo-sync:' . $connectionId, $seconds);
     }
 
     private function all(?string $only): array

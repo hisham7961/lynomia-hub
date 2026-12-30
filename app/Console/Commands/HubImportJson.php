@@ -43,7 +43,8 @@ class HubImportJson extends Command
         // بالمستعادة، فتتضاعف الفواتير ويعود عميلٌ حُذف عمداً.
         $truncate = (bool) $this->option('truncate');
 
-        DB::transaction(function () use ($db, $modules, &$total, $truncate, &$rejected, &$accounts) {
+        $odoo = new \App\Support\Sources\Odoo\ConnectionRestore((array) ($db['_tables'] ?? []), (array) ($db['settings'] ?? []));
+        $write = function () use ($db, $modules, &$total, $truncate, &$rejected, &$accounts, $odoo) {
             if ($truncate) {
                 foreach ($modules as $key => $def) {
                     if ($key === 'users') continue;
@@ -149,7 +150,7 @@ class HubImportJson extends Command
             }
 
             // الجداول التشغيلية الخام (قيود اليومية، المرفقات، سلسلة التواقيع...)
-            foreach ((array) ($db['_tables'] ?? []) as $t => $rows) {
+            foreach ($odoo->rows() as $t => $rows) {
                 if (! Schema::hasTable($t) || ! $rows) continue;
                 $cols = array_flip(Schema::getColumnListing($t));
                 $clean = array_map(fn ($r) => array_intersect_key((array) $r, $cols), (array) $rows);
@@ -163,13 +164,20 @@ class HubImportJson extends Command
             // الآن على الكاتب الواحد: تحقّقٌ، وتشفيرٌ للحسّاس، وإبطالُ خبيئة،
             // وقيدُ تدقيقٍ واحد، وصفُّ تاريخٍ لكل مفتاح.
             $rejected = \App\Support\Platform\Settings::returning((array) ($db['settings'] ?? []));
-        });
+            $odoo->finish();
+        };
+        if (! \App\Support\Sources\Odoo\ConnectionRestore::alone(fn () => DB::transaction($write), fn (string $name) => $this->warn("استيرادٌ جارٍ من أودو («{$name}»): يُنتظر انتهاؤه قبل الاستعادة"))) {
+            $this->error('لم تبدأ الاستعادة ولم يُكتب شيء: لم ينتهِ الاستيرادُ الجاري من أودو. أعد الأمرَ بعد دقائق');
+
+            return 1;
+        }
 
         // ولا `Cache::forget('settings:all')` هنا: الكاتبُ الواحد يُبطلها عند كل كتابة
 
         $this->info("تم الاستيراد: $total سجل.");
         foreach ($rejected as $why) $this->warn('⚠️ إعدادٌ مرفوض ولم يُستعَد: ' . $why);
         foreach ($accounts as $why) $this->warn('⚠️ راجِع الحساب: ' . $why);
+        foreach ($odoo->notes as $why) $this->warn('⚠️ أودو: ' . $why);
         if (empty($db['_meta']['columns'])) $this->warn('⚠️ نسخةٌ أُخذت قبل v2.635.4 لا تحمل أعمدةً خارج النماذج (عمليّةُ طلب الموافقة، ومفتاحُ القيد المرحَّل، وأوقاتُ الحضور): بقي منها ما في القاعدة، وما لم يكن فيها عاد فارغاً');
 
         // الاستعادةُ تكتب الجداولَ مباشرةً فلا يمرّ بها حارسا الخطر والنصّ: يُسمّى ما خالفهما ولا يُغيَّر

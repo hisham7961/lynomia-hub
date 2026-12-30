@@ -18,7 +18,7 @@
     @if ($route?->allowed_at)
         <p>يبلغ <bdi class="mono ltr">{{ $dest }}</bdi> داخل شبكةٍ خاصة (<bdi class="mono ltr">{{ implode(', ', $route->addressList()) }}</bdi>) بإذن {{ $route->allower?->name ?? 'مالكٍ سابق' }} في <bdi dir="ltr">{{ $route->allowed_at->format('Y-m-d') }}</bdi>، والسبب: {{ $route->reason }}@if ($route->fingerprint)<br>بصمةُ شهادته الخاصة (SHA-256): <bdi class="mono ltr">{{ strtoupper(implode(':', str_split($route->fingerprint, 2))) }}</bdi>@endif</p>
     @elseif ($route && $allow !== $id)
-        <p>⚠️ خادمُه داخل شبكةٍ خاصة: <bdi class="mono ltr">{{ $dest }}</bdi>. راجع وجهتَه وائذن بها لهذا الاتصال وحدَه.</p>
+        <p>⚠️ خادمُه داخل شبكةٍ خاصة: <bdi class="mono ltr">{{ $dest }}</bdi>. {{ $route->reason }} راجع وجهتَه وائذن بها لهذا الاتصال وحدَه.</p>
     @endif
     </div>
     <div class="crow">

@@ -35,6 +35,9 @@ final class PrivateRoute
 
     public const WAITING = 'الخادمُ داخل شبكةٍ خاصة، وينتظر إذنَ المالك لهذه الوجهة من شاشة خوادم أودو';
 
+    /** سببُ إغلاق ما كان مأذوناً به في نسخةٍ استُعيدت. يُعرض في البطاقة */
+    public const FROM_BACKUP = 'كان مأذوناً به في نسخةٍ استُعيدت، ولم يكن مفتوحاً على هذا الخادم قبلها، فلم تفتحه الاستعادة.';
+
     /** داخل شبكةٍ خاصة ولم يُسأل عنه بعد */
     public const MAY_ASK = 'الخادمُ داخل شبكةٍ خاصة. يأذن المالكُ بوجهته لهذا الاتصال وحدَه من شاشة خوادم أودو: يعدّل الاتصالَ ويعلّم «الخادمُ داخل شبكةٍ خاصة»';
 
@@ -131,7 +134,7 @@ final class PrivateRoute
         $now = OdooAddress::resolve($route->host);
         if (($why = self::whyNotThese($now, $route->host, $route->port)) !== null) return $why;
         if (self::pack($now) !== $route->addresses) {
-            $route->forceFill(['addresses' => self::pack($now), 'allowed_at' => null, 'allowed_by' => null])->save();
+            $route->forceFill(['addresses' => self::pack($now), 'allowed_at' => null, 'allowed_by' => null, 'reason' => null])->save();
 
             return 'صار ' . $route->host . ' يؤدّي إلى ' . implode('، ', $now) . ' — راجع الوجهةَ ثم أعد الإذن';
         }
@@ -157,6 +160,32 @@ final class PrivateRoute
     public static function drop(string $connectionId): bool
     {
         return hub_has_col('odoo_private_routes', 'connection_id') && OdooPrivateRoute::query()->where('connection_id', $connectionId)->delete() > 0;
+    }
+
+    /**
+     * صفوفٌ تعود من نسخةٍ احتياطية. ما هو مفتوحٌ على هذا الخادم للوجهة نفسِها يبقى كما أُذن به هنا، وما سواه يعود
+     * طلباً ينتظر المالك: فلا تفتحه نسخةٌ أقدمُ من إغلاقه، ولا ينتقل إلى شبكةٍ أخرى.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>> ما يُكتب منها
+     */
+    public static function returning(array $rows): array
+    {
+        $here = self::all();
+        $write = [];
+        foreach ($rows as $r) {
+            $id = (string) $r['connection_id'];
+            $mine = $here->get($id);
+            if ($mine?->allowed_at !== null && [$mine->scheme, $mine->host, $mine->port] === [$r['scheme'], $r['host'], (int) $r['port']]) continue;
+            self::drop($id);
+            if (($r['allowed_at'] ?? null) !== null) {
+                $why = self::FROM_BACKUP . (($r['certificate'] ?? null) === null ? '' : ' وكانت له شهادةٌ خاصة: الصقها من جديد.');
+                $r = ['allowed_at' => null, 'allowed_by' => null, 'certificate' => null, 'fingerprint' => null, 'reason' => $why] + $r;
+            }
+            $write[] = $r;
+        }
+
+        return $write;
     }
 
     /** ما لا يفتحه إذنٌ، أيّاً كان من أعطاه */
