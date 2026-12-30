@@ -105,6 +105,55 @@ class MobileRecordKeysTest extends TestCase
         $this->assertNotContains('عميلٌ خارجيّ', $names);
     }
 
+    public function test_list_names_its_references_in_one_query_per_table(): void
+    {
+        $this->seedCore();
+        $this->withHeaders($this->headers($this->owner));
+        $c = Company::create(['name_ar' => 'شركةُ الاسم', 'status' => 'نشطة']);
+        $make = fn (int $i) => Project::create(['name' => "مشروع $i", 'status' => 'تخطيط', 'company_id' => $c->id, 'manager_id' => $this->owner->id]);
+        $count = function (): int {
+            \Illuminate\Support\Facades\DB::flushQueryLog();
+            \Illuminate\Support\Facades\DB::enableQueryLog();
+            $this->getJson(self::B . 'projects')->assertOk();
+            \Illuminate\Support\Facades\DB::disableQueryLog();
+
+            return count(\Illuminate\Support\Facades\DB::getQueryLog());
+        };
+        $make(1);
+        $count();   // إحماء
+        $one = $count();
+        foreach (range(2, 9) as $i) $make($i);
+        $this->assertSame($one, $count(), 'عددُ الاستعلامات ينمو مع الصفوف');
+
+        $res = $this->getJson(self::B . 'projects')->assertOk();
+        $this->assertSame($this->owner->name, $res->json("refs.managerId.{$this->owner->id}"));
+        $this->assertSame('شركةُ الاسم', $res->json("refs.companyId.{$c->id}"));
+        $this->assertArrayHasKey('total', $res->json());
+    }
+
+    /** المعزولُ لا يصله اسمُ مرجعٍ من صفٍّ خارج نطاقه، ولا من حقلٍ محجوبٍ في صفٍّ يراه */
+    public function test_list_reference_names_respect_scope_and_field_mask(): void
+    {
+        $this->seedCore();
+        $role = Role::create(['name' => 'معزول', 'scope' => 'proj', 'flags' => [], 'matrix' => ['projects' => ['v' => 1]],
+            'field_rules' => ['projects' => ['companyId' => 'hide']]]);
+        $u = User::create(['name' => 'معزول', 'email' => 'iso@test.local', 'password' => 'Secret!2026x', 'role_id' => $role->id,
+            'status' => 'نشط', 'password_changed_at' => now()]);
+        $far = User::create(['name' => 'مديرٌ بعيدٌ جدّاً', 'email' => 'far@test.local', 'password' => 'Secret!2026x',
+            'role_id' => $this->owner->role_id, 'status' => 'نشط', 'password_changed_at' => now()]);
+        $c = Company::create(['name_ar' => 'شركةٌ محجوبةُ الاسم', 'status' => 'نشطة']);
+        Project::create(['name' => 'يراه', 'status' => 'تخطيط', 'manager_id' => $u->id, 'company_id' => $c->id]);
+        Project::create(['name' => 'لا يراه', 'status' => 'تخطيط', 'manager_id' => $far->id]);
+
+        $res = $this->withHeaders($this->headers($u))->getJson(self::B . 'projects')->assertOk();
+        $this->assertSame(['يراه'], array_column($res->json('data'), 'name'));
+        $this->assertSame([$u->id => 'معزول'], $res->json('refs.managerId'));
+        $this->assertNull($res->json('refs.companyId'));
+        $body = json_encode($res->json(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('مديرٌ بعيدٌ جدّاً', $body);
+        $this->assertStringNotContainsString('شركةٌ محجوبةُ الاسم', $body);
+    }
+
     public function test_options_need_a_writable_field_pointing_there(): void
     {
         $this->seedCore();

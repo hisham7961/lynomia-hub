@@ -237,6 +237,16 @@ class MobileOpenApi
         ]];
     }
 
+    /** يضيف `refs` إلى غلاف القائمة: أسماءُ السجلّات المرتبطة `{حقل: {معرّف: اسم}}` للحقول الظاهرة وحدها */
+    private static function withRefs(array $envelope): array
+    {
+        $envelope['properties']['refs'] = ['type' => 'object',
+            'description' => 'أسماءُ السجلّات المرتبطة: {مفتاح الحقل: {المعرّف: الاسم}} — للحقول الظاهرة لدور المستخدم وحدها',
+            'additionalProperties' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']]];
+
+        return $envelope;
+    }
+
     /** غلافُ قائمةٍ مرقَّمة (نمطُ `Api::list`) */
     private static function listEnvelope(array $itemSchema): array
     {
@@ -560,7 +570,7 @@ class MobileOpenApi
                 'errors' => ['403', '404', '409', '422', '428']],
             'mobile.resource.index' => ['tag' => 'crud', 'summary' => 'قائمةُ سجلّاتِ وحدةٍ مُنطَّقة (hub_scope + تضييقُ السياق)',
                 'params' => ['q', 'status', 'page', 'per', 'sort', 'dir', 'fields', 'updated_since', 'trash'],
-                'ok' => self::listEnvelope($ref('Record')), 'errors' => ['403', '404']],
+                'ok' => self::withRefs(self::listEnvelope($ref('Record'))), 'errors' => ['403', '404']],
             'mobile.resource.store' => ['tag' => 'crud', 'bodyRequired' => true, 'created' => true,
                 'summary' => 'إنشاءُ سجلٍّ (Idempotency-Key · مالكُ الجوال)',
                 'params' => ['Idempotency-Key'], 'body' => $ref('RecordWrite'),

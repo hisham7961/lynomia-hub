@@ -60,14 +60,40 @@ class MobileResourceController extends V1Controller
     {
         $res = parent::one($def, $row, $fields, $status);
         if (! $res instanceof JsonResponse || ! is_array($data = $res->getData(true)) || ! isset($data['data'])) return $res;
-        $refs = [];
+
+        return $res->setData($data + ['refs' => (object) $this->refNames($def, [$data['data']])]);
+    }
+
+    /**
+     * أسماءُ مراجعِ صفوفٍ **مُشكَّلة** (بعد النطاق وقناع الحقل): استعلامٌ واحدٌ لكلِّ جدولٍ مرجعيٍّ
+     * مهما كثرت الصفوفُ والحقول — فالمحجوبُ غائبٌ عن الصفّ فلا يُسأل عن اسمه أصلاً.
+     *
+     * @param  list<array<string,mixed>>  $rows
+     * @return array<string, array<string, string>>
+     */
+    private function refNames(array $def, array $rows): array
+    {
+        $wanted = $tables = [];
         foreach ($def['fields'] as $f) {
             if (($f['type'] ?? '') !== 'ref' || empty($f['ref'])) continue;
-            $ids = array_filter(array_map(fn ($x) => is_scalar($x) ? (string) $x : '', (array) ($data['data'][$f['key']] ?? [])));
-            if ($ids) $refs[$f['key']] = hub_ref_labels((string) $f['ref'], $ids);
+            foreach ($rows as $row) {
+                foreach ((array) ($row[$f['key']] ?? []) as $id) {
+                    if (is_scalar($id) && (string) $id !== '') $wanted[$f['key']][(string) $id] = (string) $f['ref'];
+                }
+            }
+            foreach ($wanted[$f['key']] ?? [] as $id => $ref) $tables[$ref][] = (string) $id;
+        }
+        $names = [];
+        foreach ($tables as $ref => $ids) $names[$ref] = hub_ref_labels((string) $ref, $ids);
+
+        $refs = [];
+        foreach ($wanted as $key => $ids) {
+            foreach ($ids as $id => $ref) {
+                if (isset($names[$ref][$id])) $refs[$key][(string) $id] = (string) $names[$ref][$id];
+            }
         }
 
-        return $res->setData($data + ['refs' => (object) $refs]);
+        return $refs;
     }
 
     // ═════════════════════════════ D.1 · CRUD ═════════════════════════════
@@ -79,7 +105,11 @@ class MobileResourceController extends V1Controller
     {
         $this->tagMobile($r);
 
-        return parent::apiIndex($r, $module);   // buildQuery المُعادُ تعريفُه يضيف تضييقَ السياق
+        $res = parent::apiIndex($r, $module);   // buildQuery المُعادُ تعريفُه يضيف تضييقَ السياق
+        if (! $res instanceof JsonResponse || ! is_array($data = $res->getData(true)) || ! is_array($data['data'] ?? null)) return $res;
+
+        // أسماءُ المراجع كما في السجل المفرد — كانت القوائمُ تعود بمعرّفاتٍ بلا أسماء
+        return $res->setData($data + ['refs' => (object) $this->refNames((array) hub_mod($module), array_values($data['data']))]);
     }
 
     /** `POST {module}` — إنشاءٌ (Idempotency-Key · مالكُ الجوال · F1) (D.1) */
