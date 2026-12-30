@@ -13,9 +13,10 @@ class PayrollRunFactory extends Factory
     public function definition(): array
     {
         return [
-            // شهرٌ لا يتكرّر للشركة نفسِها (`PayrollRun::booted`) — فالفريدُ من `unique()`
+            // شهرٌ لا يتكرّر للشركة نفسِها (`PayrollRun::booted`) — و`unique()` على
+            // رقمِ الشهر لا على لحظةٍ: لحظتان فريدتان قد تقعان في الشهر نفسِه
             'name' => 'مسيّر ' . fake()->words(2, true),
-            'month' => fake()->unique()->dateTimeBetween('-15 years', '-1 month')->format('Y-m'),
+            'month' => now()->startOfMonth()->subMonths(fake()->unique()->numberBetween(1, 180))->format('Y-m'),
             'status' => 'مسودة',
             'currency' => 'د.ك',
         ];
