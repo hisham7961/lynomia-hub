@@ -19,7 +19,7 @@ final readonly class Pages
     public function __construct(private array $told, private int $size) {}
 
     /** أين تبدأ الصفحةُ الأولى. */
-    public function first(): ?int
+    public function begins(): ?int
     {
         return match ($this->told['kind']) {
             'number' => (int) ($this->told['from'] ?? 1),

@@ -57,12 +57,12 @@ final readonly class Spending implements CountsWhatAskingCosts
 
     public function thisMonth(ConnectAccount $account, string $currency): ?ConnectSpending
     {
-        return ConnectSpending::query()->where('connect_account_id', $account->id)->where('month', self::month()->toDateString())->where('currency', $currency)->first();
+        return ConnectSpending::query()->where('connect_account_id', $account->id)->where('month', self::month()->toDateString())->firstWhere('currency', $currency);
     }
 
     public function inForce(ConnectAccount $account): ?ConnectBudget
     {
-        return ConnectBudget::query()->where('connect_account_id', $account->id)->where('state', ConnectBudget::APPROVED)->first();
+        return ConnectBudget::query()->where('connect_account_id', $account->id)->firstWhere('live_state', ConnectBudget::APPROVED);
     }
 
     /**

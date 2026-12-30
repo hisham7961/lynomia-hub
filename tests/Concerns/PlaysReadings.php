@@ -15,7 +15,7 @@ use App\Support\Connect\Contracts\Wanted;
 use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Runs\AccountState;
 use App\Support\Connect\Runs\Due;
-use App\Support\Connect\Runs\Health;
+use App\Support\Connect\Runs\AccountHealth;
 use App\Support\Connect\Runs\Runner;
 use App\Support\Fabric\Contracts\Covered;
 use App\Support\Fabric\Contracts\Row;
@@ -145,7 +145,7 @@ trait PlaysReadings
     {
         $account = ConnectAccount::query()->findOrFail($of instanceof ConnectSource ? $of->connect_account_id : $of->id);
 
-        return app(Health::class)->of($account, [(string) ($company->id ?? $of->company_id)]);
+        return app(AccountHealth::class)->of($account, [(string) ($company->id ?? $of->company_id)]);
     }
 
     /** البياناتُ من الاختبار نفسِه، بنسخها @param  array<int, array<string, mixed>>  $versions */

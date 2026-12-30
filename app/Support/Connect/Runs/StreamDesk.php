@@ -43,7 +43,7 @@ final readonly class StreamDesk
             $reads = $this->its->reads($account, $dataset);
         } catch (Refused $refused) {
             // ما لم يعد موصلُه يقوله يُطفأ، ولا يُختار منه غيرُ ذلك
-            $stands = ConnectStream::where('connect_source_id', $source->id)->where('dataset', $dataset)->first();
+            $stands = ConnectStream::where('connect_source_id', $source->id)->firstWhere('dataset', $dataset);
 
             return $isOn || $stands === null ? throw new RunRefused('not_now', ['why' => $refused->detail ?? $refused->why]) : $this->turnOff($stands, $by);
         }
@@ -84,6 +84,34 @@ final readonly class StreamDesk
         if ($begins && $this->its->whyNot($source, $account) === null) $this->desk->ask($stream, ($reads->by['kind'] ?? 'none') === 'none' ? Taking::INCREMENTAL : Taking::FULL, null, $by);
 
         return $stream->refresh();
+    }
+
+    /**
+     * ما يُختار دفعةً واحدة: كلٌّ بإيقاعه المعتاد، ومن اليوم المطلوب، أو من أقدم يومٍ يعطيه المزوّدُ منه.
+     * يُنظر فيها كلِّها أوّلاً: ما لا يصحّ منها يردّ الاختيارَ كلَّه.
+     *
+     * @param  list<string>  $datasets
+     *
+     * @throws RunRefused
+     */
+    public function chooseThese(ConnectSource $source, array $datasets, ?CarbonImmutable $from, User $by): void
+    {
+        $account = $this->its->account($source);
+        $firsts = [];
+
+        foreach ($datasets as $dataset) {
+            try {
+                $reads = $this->its->reads($account, $dataset);
+            } catch (Refused $refused) {
+                throw new RunRefused('not_now', ['why' => $refused->detail ?? $refused->why]);
+            }
+            $first = $from === null || ! Rhythm::goesByTime($reads) ? null : $from;
+            if ($first !== null && $first->toDateString() > now()->setTimezone(Rhythm::zone($reads, $source))->toDateString()) throw new RunRefused('days_to_come');
+            $oldest = Rhythm::oldest($reads, $source);
+            $firsts[$dataset] = $first !== null && $first->toDateString() < $oldest->toDateString() ? $oldest : $first;
+        }
+
+        foreach ($firsts as $dataset => $first) $this->choose($source, $dataset, true, null, $first, $by);
     }
 
     /** كما يقف، بلا كلمةٍ عن إيقاعه وأوّل يومه: لا أحدَ يستطيع أن يقولها الآن */

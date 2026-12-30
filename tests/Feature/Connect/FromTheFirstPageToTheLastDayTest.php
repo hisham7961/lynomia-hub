@@ -11,7 +11,6 @@ use App\Models\Connect\ConnectStream;
 use App\Models\User;
 use App\Support\Connect\Contracts\Page;
 use App\Support\Connect\Contracts\ReadsASource;
-use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Contracts\Wanted;
 use App\Support\Connect\Life\AccountDesk;
 use App\Support\Connect\Life\Proof;

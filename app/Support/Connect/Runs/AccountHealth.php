@@ -14,7 +14,9 @@ use App\Support\Connect\Way\Breakers;
 use App\Support\Connect\Way\Pace;
 use App\Support\Fabric\Contracts\Covered;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 
 /**
  * كيف حالُ حساب. أنّه أدخل أحداً أو أجاب ليس سبباً ليُقال إنّه بخير: لا يقول ذلك إلا قراءةٌ بلغت آخرَها، ومن كلِّ نوعٍ
@@ -24,7 +26,7 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Runs/Health.php
  */
-final readonly class Health
+final readonly class AccountHealth
 {
     /** ما تقف له قراءةٌ حتى يفعل شخصٌ شيئاً، وما هو. ولا تنفعها قراءةٌ أخرى */
     private const FOR_A_PERSON = ['storage_not_approved' => 'decide_storage', 'costs_without_a_budget' => 'set_budget', 'costs_used_up' => 'set_budget', 'costs_without_a_price' => 'look_at_the_run'];
@@ -47,6 +49,29 @@ final readonly class Health
      */
     public function ofAll(Collection $accounts, array $companies): array
     {
+        return array_map(static fn (array $its): AccountState => $its[''], $this->states($accounts, $companies, static fn (string $company): string => ''));
+    }
+
+    /**
+     * لكلِّ شركةٍ حالُها وحدَها: حسابٌ واحدٌ قد يكون بخيرٍ لشركةٍ وينقص لأخرى. وعددُ الأسئلة لا يزيد بعدد الشركات.
+     *
+     * @param  Collection<int, ConnectAccount>  $accounts
+     * @param  list<string>  $companies  التي يراها القارئ
+     * @return array<string, array<string, AccountState>> بمعرّف الحساب ثمّ الشركة، حيث يملكه أو له مصدرٌ منه
+     */
+    public function ofEach(Collection $accounts, array $companies): array
+    {
+        return $this->states($accounts, $companies, static fn (string $company): string => $company);
+    }
+
+    /**
+     * @param  Collection<int, ConnectAccount>  $accounts
+     * @param  list<string>  $companies
+     * @param  Closure(string): string  $at  أيُّ خانةٍ تُقال فيها شركة
+     * @return array<string, array<string, AccountState>>
+     */
+    private function states(Collection $accounts, array $companies, Closure $at): array
+    {
         /** @var Collection<string, ConnectAccount> $accounts */
         $accounts = $accounts->keyBy('id');
         $given = ConnectSource::query()->where(static fn ($its) => $its->whereIn('connect_account_id', $accounts->keys()))->where('state', ConnectSource::GIVEN)->get()->keyBy('id');
@@ -57,14 +82,20 @@ final readonly class Health
         $covered = $this->coverage->ofStreams($accounts, $sources, $streams, $halts);
         $ends = self::rightsEndAt($accounts->filter(static fn (ConnectAccount $one): bool => in_array((string) $one->company_id, $companies, true)));
         $waits = self::forAPerson($streams);
-        $its = $streams->groupBy(static fn (ConnectStream $one): string => (string) $sources[$one->connect_source_id]->connect_account_id);
-        $here = $sources->pluck('connect_account_id')->unique()->all();
-        $elsewhere = array_diff($given->pluck('connect_account_id')->unique()->all(), $here);
+        $its = $streams->groupBy(static fn (ConnectStream $one): string => $sources[$one->connect_source_id]->connect_account_id.'|'.$at((string) $sources[$one->connect_source_id]->company_id));
+        $here = $sources->groupBy('connect_account_id')->map(static fn (Collection $of): array => $of->map(static fn (ConnectSource $one): string => $at((string) $one->company_id))->unique()->values()->all())->all();
+        $isGiven = array_flip($given->pluck('connect_account_id')->all());
         $told = [];
 
         foreach ($accounts as $id => $account) {
-            $streamsOfIt = $its->get($id) ?? new Collection;
-            $told[$id] = $this->told($account, $streamsOfIt, array_intersect_key($covered, array_flip($streamsOfIt->modelKeys())), $ends[$id] ?? null, $halts($account, (string) $account->company_id), in_array($id, $elsewhere, true), $waits[$id] ?? null);
+            $own = in_array((string) $account->company_id, $companies, true) ? [$at((string) $account->company_id)] : [];
+            foreach (array_unique([...$own, ...($here[$id] ?? ($own === [] ? [$at((string) $account->company_id)] : []))]) as $where) {
+                $streamsOfIt = $its->get("{$id}|{$where}") ?? new Collection;
+                $told[$id][$where] = $this->told(
+                    $account, $streamsOfIt, array_intersect_key($covered, array_flip($streamsOfIt->modelKeys())), in_array($where, $own, true) ? $ends[$id] ?? null : null, $halts($account, (string) $account->company_id),
+                    isset($isGiven[$id]) && ! in_array($where, $here[$id] ?? [], true), Arr::first($streamsOfIt->map(static fn (ConnectStream $one): ?string => $waits[$one->id] ?? null), static fn (?string $why): bool => $why !== null),
+                );
+            }
         }
 
         return $told;
@@ -132,7 +163,8 @@ final readonly class Health
             $its['whole_at'] === null => [AccountState::UNKNOWN, 'never', 'wait'],
             $its['late'] > 0 => [AccountState::DEGRADED, 'late', 'read_now'],
             $its['with_holes'] > 0 => [AccountState::DEGRADED, 'holes', 'read_the_days'],
-            $its['never'] > 0 => [AccountState::UNKNOWN, 'never', 'wait'],
+            // قُرئ بعضُه كاملاً، وبعضُه لم يأتِ دورُه بعد
+            $its['never'] > 0 => [AccountState::UNKNOWN, 'not_all_yet', 'wait'],
             $its['kept_aside'] > 0 => [AccountState::DEGRADED, 'kept_aside', 'look_at_what_was_refused'],
             self::endsSoon($its) => [AccountState::HEALTHY, 'right_ends_soon', 'renew_the_right'],
             default => [AccountState::HEALTHY, null, null],
@@ -143,14 +175,14 @@ final readonly class Health
      * لماذا تنتظر قراءةٌ من حسابٍ شخصاً. ومتى قال أحدُهم «نعم» لمخزنٍ لا تنتظر إلا الساعة، كما في {@see Due}.
      *
      * @param  Collection<int, ConnectStream>  $streams
-     * @return array<string, string> بمعرّف الحساب
+     * @return array<int, string> برقم النوع
      */
     private static function forAPerson(Collection $streams): array
     {
         return ConnectRun::query()->whereIn('connect_stream_id', $streams->modelKeys())->where('state', ConnectRun::STOPPED)->whereIn('why', array_keys(self::FOR_A_PERSON))
             ->where(static fn ($either) => $either->where('why', '<>', 'storage_not_approved')->orWhereNotExists(static fn ($yes) => $yes->from('connect_storages')
                 ->whereColumn('connect_storages.connect_account_id', 'connect_runs.connect_account_id')->where('connect_storages.state', ConnectStorage::APPROVED)->whereColumn('connect_storages.decided_at', '>=', 'connect_runs.updated_at')))
-            ->orderByDesc('id')->pluck('why', 'connect_account_id')->all();
+            ->orderByDesc('id')->pluck('why', 'connect_stream_id')->all();
     }
 
     /** @param  array<string, mixed>  $its */

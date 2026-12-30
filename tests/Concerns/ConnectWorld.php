@@ -90,7 +90,9 @@ trait ConnectWorld
 
         return ConnectSource::query()->create($as + [
             'connect_account_id' => $account->id, 'held_by' => $account->company_id, 'company_id' => $to->id, 'kind' => $kind, 'source_key' => $key, 'live_key' => $state === ConnectSource::ENDED ? null : $key,
-            'name' => 'مصدر مخترع '.$key, 'currency' => 'KWD', 'zone' => 'Asia/Kuwait', 'is_tax_inside' => false, 'state' => $state, 'given_at' => now(), 'given_by' => $this->owner->id,
+            'name' => 'مصدر مخترع '.$key, 'currency' => 'KWD', 'zone' => 'Asia/Kuwait', 'is_tax_inside' => false, 'state' => $state,
+            // ما وُجد ولم يُسند لم يُعطه أحدٌ بعد
+            'given_at' => $state === ConnectSource::FOUND ? null : now(), 'given_by' => $state === ConnectSource::FOUND ? null : $this->owner->id,
         ])->refresh();
     }
 

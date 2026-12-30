@@ -3,6 +3,7 @@
 namespace Tests\Unit\Connect;
 
 use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectBudget;
 use App\Models\Connect\ConnectEvidence;
 use App\Models\Connect\ConnectHost;
 use App\Models\Connect\ConnectRefused;
@@ -12,14 +13,16 @@ use App\Models\Connect\ConnectStop;
 use App\Models\Connect\ConnectStorage;
 use App\Models\Connect\ConnectStream;
 use App\Support\Connect\Contracts\Refused;
+use App\Support\Connect\Manifest\ManifestCheck;
 use App\Support\Connect\Registry\Connector;
 use App\Support\Connect\Runs\AccountState;
 use App\Support\Connect\Runs\Gone;
-use App\Support\Connect\Runs\Health;
+use App\Support\Connect\Runs\AccountHealth;
 use App\Support\Connect\Runs\MayRead;
 use App\Support\Connect\Runs\RunDesk;
 use App\Support\Connect\Runs\RunRefused;
 use App\Support\Connect\Said;
+use App\Support\Connect\Shown\Connected;
 use App\Support\Fabric\Contracts\Covered;
 use App\Support\Fabric\Contracts\Taking;
 use App\Support\Security\AddressRefused;
@@ -126,12 +129,38 @@ class EveryWordIsSaidInArabicTest extends TestCase
         foreach (Covered::STATES as $code) self::assertSaid('covered', $code);
         foreach (AccountState::OF_THE_ACCOUNT as $code) self::assertSaid('next', $code);
 
-        $concluded = new ReflectionMethod(Health::class, 'concluded');
+        $concluded = new ReflectionMethod(AccountHealth::class, 'concluded');
         $its = implode('', array_slice(file((string) $concluded->getFileName()) ?: [], $concluded->getStartLine() - 1, $concluded->getEndLine() - $concluded->getStartLine() + 1));
         preg_match_all("/'([a-z][a-z_]+[a-z])'(?!\])/", $its, $found);
         $codes = array_values(array_unique($found[1]));
         self::assertGreaterThan(15, count($codes));
         foreach ($codes as $code) self::assertTrue(Said::has('why', $code) || Said::has('next', $code), "لا جملةَ للرمز {$code}");
+    }
+
+    /** ما تقوله الشاشاتُ فوق ذلك: المجالات، والخطوات، وما ينقص، وزرُّ كلِّ خطوةٍ تالية */
+    #[Test]
+    public function whatever_the_screens_name_is_said(): void
+    {
+        $keysIn = static function (string $file): array {
+            preg_match_all("/^\\s+'([a-z_]+)' => (?:\\\$server === null \\? null : )?\\[/m", (string) file_get_contents(app_path("Support/Connect/Shown/{$file}.php")), $found);
+
+            return $found[1];
+        };
+        self::assertCount(8, $keysIn('Steps'));
+        self::assertCount(5, $keysIn('BeforeItGoesOn'));
+
+        foreach ([
+            'area' => [...ManifestCheck::AREAS, 'file', 'other'], 'new_by' => ManifestCheck::BY, 'budget' => [ConnectBudget::PROPOSED, ConnectBudget::APPROVED, ConnectBudget::REFUSED, ConnectBudget::ENDED],
+            'connected' => [Connected::NOT_HERE, Connected::BY_FILE, Connected::ENDED], 'missing' => [Covered::NEVER, Covered::HOLES, Covered::LATE, Covered::HALTED, 'kept_aside'], 'before' => $keysIn('BeforeItGoesOn'),
+            'steps' => [...$keysIn('Steps'), ...array_map(static fn (string $one): string => "{$one}_open", $keysIn('Steps')), ...array_map(static fn (string $one): string => "{$one}_done", $keysIn('Steps')), 'whose_done_in_part', 'chosen_done_in_part', 'chosen_done_elsewhere'],
+            'go' => array_values(array_diff(array_keys(Said::all()['next']), ['wait'])),
+        ] as $group => $codes) {
+            self::assertNotEmpty($codes, $group);
+            foreach ($codes as $code) self::assertSaid($group, $code);
+        }
+        // وما كُتب ولا يقوله أحدٌ يُحذف
+        self::assertSame([], array_diff(array_keys(Said::all()['go']), array_keys(Said::all()['next'])));
+        self::assertSame([], array_diff(array_keys(Said::all()['before']), $keysIn('BeforeItGoesOn')));
     }
 
     #[Test]

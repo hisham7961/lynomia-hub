@@ -168,15 +168,19 @@ final readonly class SourceDesk
         elseif (! $isAnother) self::unless($others->filter($isAlike), 'looks_like_one');
 
         $before = $this->before($source, $account, $company);
-        $its = $before->first(static fn (ConnectSource $one): bool => (string) $one->connect_account_id === (string) $account->id && $isTheSame($one)) ?? ($isOneEverywhere ? $before->first($isTheSame) : null);
-        if ($its !== null || $isAnother || $isOneEverywhere) return $its;
+        // حيث يسمّيه المفتاحُ أينما سُئل: صفُّه الذي قُرئ، ولو من حسابٍ آخر، وإلا فصفُّه من هذا الحساب
+        if ($isOneEverywhere) return $before->first($isTheSame);
 
-        // هل هو الذي قُرئ من حسابٍ انتهى؟ لا يعرفه إلا شخص
-        $was = $before->filter(static fn (ConnectSource $one): bool => (string) $one->connect_account_id !== (string) $account->id && ($isTheSame($one) || $isAlike($one)));
+        $isOfThis = static fn (ConnectSource $one): bool => (string) $one->connect_account_id === (string) $account->id;
+        $its = $before->first(static fn (ConnectSource $one): bool => $isOfThis($one) && $isTheSame($one));
+        if ($isAnother || $its?->getAttribute('read_at') !== null) return $its;
+
+        // لم يُقرأ منه شيءٌ من هذا الحساب. فهل هو الذي قُرئ من حسابٍ آخر؟ لا يعرفه إلا شخص
+        $was = $before->filter(static fn (ConnectSource $one): bool => ! $isOfThis($one) && ($isTheSame($one) || $isAlike($one)));
         $chosen = $goesOnFrom === null ? null : $was->first(static fn (ConnectSource $one): bool => (string) $one->id === $goesOnFrom);
         if ($chosen === null) self::unless($was, 'was_read_before');
 
-        return $chosen;
+        return $chosen ?? $its;
     }
 
     /** @param  Collection<int, ConnectSource>  $those */
@@ -186,17 +190,23 @@ final readonly class SourceDesk
     }
 
     /**
-     * ما كان عند هذه الشركة من هذا المزوّد ولم يعد، والأخيرُ أوّلاً: من الحساب نفسِه كلُّه، ومن غيره ما قُرئ منه شيء.
+     * ما كان عند هذه الشركة من هذا المزوّد ولم يعد: من الحساب نفسِه كلُّه، ومن غيره ما قُرئ منه شيء.
+     *
+     * والذي قُرئ آخراً أوّلاً، ثمّ الذي أُسند آخراً. ولا قرعةَ بين صفّين قُرئا للشيء الواحد: الذي قُرئ هو الذي يستمرّ
+     * دائماً فلا يصيران اثنين، والمعرّفُ في آخر الترتيب ليثبت ما يُعرض على شخصٍ لا ليختار.
      *
      * @return Collection<int, ConnectSource>
      */
     private function before(ConnectSource $now, ConnectAccount $account, string $company): Collection
     {
+        $read = ConnectStream::query()->selectRaw('max(asked_at)')->whereColumn('connect_streams.connect_source_id', 'connect_sources.id');
+
         return ConnectSource::where('company_id', $company)->where('kind', $now->kind)->where('state', ConnectSource::ENDED)->where('given_at', '<>', null)
             ->whereIn('connect_account_id', ConnectAccount::query()->select('id')->where('provider', $account->provider)->where('origin', $account->origin))
             ->where(static fn ($either) => $either->where('connect_account_id', $account->id)
-                ->orWhereExists(static fn ($read) => $read->from('connect_streams')->whereColumn('connect_streams.connect_source_id', 'connect_sources.id')))
-            ->orderByDesc('given_at')->orderByDesc('id')->lockForUpdate()->get();
+                ->orWhereExists(static fn ($asked) => $asked->from('connect_streams')->whereColumn('connect_streams.connect_source_id', 'connect_sources.id')->where('asked_at', '<>', null)))
+            ->select('connect_sources.*')->selectSub($read, 'read_at')
+            ->orderByDesc('read_at')->orderByDesc('given_at')->orderByDesc('id')->lockForUpdate()->get();
     }
 
     /**

@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Unit\Enterprise;
+namespace Tests\Unit\Connect;
 
 use App\Support\Connect\Adapters\AmazonSeller;
 use App\Support\Connect\Adapters\MagentoOrder;

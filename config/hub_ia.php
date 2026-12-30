@@ -409,6 +409,11 @@ return [
                 ]],
                 'integrations' => ['label' => 'التكاملات والحوادث', 'order' => 4, 'destinations' => [
                     ['type' => 'module', 'module' => 'apis', 'importance' => 'secondary'],
+                    // المتجر والإعلان والدفع والشحن كما يقرؤها الهَب لشركاته. وأودو في «جودة المصادر»
+                    ['type' => 'center', 'route' => 'connect.index', 'guard' => 'connect', 'importance' => 'secondary',
+                        'key' => 'connect', 'label' => 'الموصلات', 'icon' => '🔌',
+                        'route_prefix' => 'connect', 'routes' => ['connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source', 'connect.back'],
+                        'synonyms' => ['موصل', 'موصلات', 'ربط متجر', 'مصادر الشركة', 'connect', 'connectors', 'shopify', 'متجر', 'بوابة دفع', 'حساب إعلاني']],
                     // incidents بيتُه الأساسيّ هنا؛ يظهر منظوراً ثانويّاً في كتالوج الإدارة (center_relation)
                     ['type' => 'module', 'module' => 'incidents', 'importance' => 'secondary', 'center_relation' => ['administration']],
                 ]],

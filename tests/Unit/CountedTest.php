@@ -15,5 +15,10 @@ class CountedTest extends TestCase
         }
         $this->assertSame('5 عملاء', Counted::of(5, 'customer'));
         $this->assertSame('صنفان', Counted::of(2, 'item'));
+        foreach (['source' => ['مصدر واحد', 'مصدران', '4 مصادر', '12 مصدراً'], 'kind' => ['نوع واحد', 'نوعان', '4 أنواع', '12 نوعاً'], 'span' => ['فترة واحدة', 'فترتان', '4 فترات', '12 فترةً'],
+            'row' => ['صف واحد', 'صفّان', '4 صفوف', '12 صفاً'], 'page' => ['صفحة واحدة', 'صفحتان', '4 صفحات', '12 صفحةً'], 'question' => ['سؤال واحد', 'سؤالان', '4 أسئلة', '12 سؤالاً'],
+            'account' => ['حساب واحد', 'حسابان', '4 حسابات', '12 حساباً'], 'year' => ['سنة واحدة', 'سنتان', '4 سنوات', '12 سنةً']] as $what => $texts) {
+            $this->assertSame($texts, [Counted::of(1, $what), Counted::of(2, $what), Counted::of(4, $what), Counted::of(12, $what)]);
+        }
     }
 }

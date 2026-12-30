@@ -81,7 +81,7 @@ final readonly class FirstLook
 
         [$asked, $size, $found, $before] = [$manifest->ask('sources'), (int) ($told['list']['ask']['size'] ?? 100), [], null];
         $pages = new Pages((array) ($told['list']['pages'] ?? ['kind' => 'none']), $size);
-        [$at, $soFar, $asks] = [$pages->first(), 0, 0];
+        [$at, $soFar, $asks] = [$pages->begins(), 0, 0];
 
         do {
             // شخصٌ ينتظر أمامه. قائمةٌ لا تنتهي تُقال كذلك ولا تُتبع.

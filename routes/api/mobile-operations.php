@@ -10,6 +10,7 @@
 
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
+use App\Http\Controllers\Api\MobileConnectController as Connect;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
@@ -80,6 +81,11 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/plans/{id}/reviews', [Strategy::class, 'take'])->name('mobile.ops.plans.take');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
+    // الموصلات: حالُ ما يُقرأ من مصادر الشركات، قراءةً. ربطُ حسابٍ ومفتاحُه وإسنادُه على الويب
+    Route::get('ops/connect', [Connect::class, 'connected'])->name('mobile.ops.connect');
+    Route::get('ops/connect/catalogue', [Connect::class, 'catalogue'])->name('mobile.ops.connect.catalogue');
+    Route::get('ops/connect/accounts/{id}', [Connect::class, 'account'])->name('mobile.ops.connect.account');
+    Route::get('ops/connect/sources/{id}', [Connect::class, 'source'])->name('mobile.ops.connect.source');
 
     // مركزُ الأمان — للمالك؛ رفعُ الفرملة خلف تصعيد الهويّة كنظيره الويبيّ
     Route::get('ops/security', [Ops::class, 'security'])->name('mobile.ops.security');

@@ -28,13 +28,14 @@ class NotificationLink
         'companystock.item' => ['stock_item', ['company', 'item']],
         'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
+        'connect.index' => ['connect', ['company']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'connect' => 'connect'];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
@@ -76,6 +77,8 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
+        // وحسابٌ في «الموصلات» أو مصدرٌ منه
+        if (preg_match('#^' . preg_quote((string) parse_url(route('connect.index'), PHP_URL_PATH), '#') . '/(account|source)s/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => "connect_{$m[1]}", 'params' => ['id' => $m[2]]];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -120,6 +123,7 @@ class NotificationLink
 
             return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
         }
+        if (str_starts_with($s['name'], 'connect_')) return ! \App\Support\Connect\Life\Keepers::mayRead($u, substr($s['name'], 8), $s['params']['id']);
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
