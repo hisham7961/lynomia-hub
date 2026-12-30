@@ -6,14 +6,18 @@
         ? hub_scope(\App\Models\BankAccount::query()->whereNull('deleted_at'), 'banks')->orderBy('name')->limit(50)->pluck('name', 'id')
         : collect();
     $finCur = $row->currency ?: setting('app.currency', 'د.ك');
-    $finPayments = collect((array) ((((array) $row->meta)['payments']) ?? []));
+    // ما حُجب عن القارئ في الحقول لا تقوله البطاقة: المدفوعُ يحجب سجلَّ دفعاته، وأيُّهما حُجب حجب المتبقّي والنسبة
+    [$finHideT, $finHideP] = [hub_field_mode(auth()->user(), 'fin', 'total') === 'hide', hub_field_mode(auth()->user(), 'fin', 'paid') === 'hide'];
+    $finHide = $finHideT || $finHideP;
+    $finPayments = $finHideP ? collect() : collect((array) ((((array) $row->meta)['payments']) ?? []));
 @endphp
 
 @php $finTotal = (float) ($row->total ?? 0); $finPaid = (float) ($row->paid ?? 0); $finW = $finTotal > 0 ? min(100, max(0, round($finPaid / $finTotal * 100))) : 0; @endphp
 @if (($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v')) || (! $finDead && hub_can(auth()->user(), 'fin', 'e') && ($finRemain > 0 || $finPaid > 0)))
 <section class="wq-till"><h3>التحصيل</h3>
-    <div class="wq-run" role="img" aria-label="سُدِّد {{ $finW }}٪"><i style="--w:{{ $finW }}%"></i></div>
+    @unless ($finHide)<div class="wq-run" role="img" aria-label="سُدِّد {{ $finW }}٪"><i style="--w:{{ $finW }}%"></i></div>
     <p class="wq-ends"><span>سُدِّد <b class="mono">{{ \App\Support\Finance\Currency::format($finPaid, $finCur) }}</b></span><span>المتبقي <b class="mono">{{ \App\Support\Finance\Currency::format($finRemain, $finCur) }} {{ $finCur }}</b> من <span class="mono">{{ \App\Support\Finance\Currency::format($finTotal, $finCur) }}</span></span></p>
+    @else @if (! $finHideP)<p class="wq-ends"><span>سُدِّد <b class="mono">{{ \App\Support\Finance\Currency::format($finPaid, $finCur) }}</b> {{ $finCur }}</span></p>@endif @endunless
     {{-- (الجولة 1 · F15) الدفعةُ سجلٌّ محترم: ما سُجّل يُعرَض بتاريخه ومرجعه — والعكسُ بسالبٍ وسببه --}}
     @if ($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v'))
     <h4>سجل الدفعات <small>{{ $finPayments->count() }}</small></h4>
@@ -32,8 +36,8 @@
             <input type="hidden" name="do" value="pay">
             <label>
                 <span class="sub">المبلغ</span>
-                <input class="inp mono" type="number" step="any" min="0.001" max="{{ $finRemain }}"
-                       name="amount" value="{{ $finRemain }}" required>
+                <input class="inp mono" type="number" step="any" min="0.001" @unless ($finHide) max="{{ $finRemain }}" value="{{ $finRemain }}" @endunless
+                       name="amount" required>
             </label>
             <label>
                 <span class="sub">تاريخ الدفعة</span>
@@ -71,9 +75,9 @@
             @csrf
             <input type="hidden" name="do" value="reverse">
             <label>
-                <span class="sub">مبلغ العكس (حتى {{ number_format((float) $row->paid, 3) }})</span>
-                <input class="inp mono" type="number" step="any" min="0.001" max="{{ (float) $row->paid }}"
-                       name="amount" value="{{ (float) $row->paid }}" required>
+                <span class="sub">مبلغ العكس{{ $finHideP ? '' : ' (حتى ' . number_format($finPaid, 3) . ')' }}</span>
+                <input class="inp mono" type="number" step="any" min="0.001" @unless ($finHideP) max="{{ $finPaid }}" value="{{ $finPaid }}" @endunless
+                       name="amount" required>
             </label>
             <label>
                 <span class="sub">سبب العكس (إلزامي)</span>

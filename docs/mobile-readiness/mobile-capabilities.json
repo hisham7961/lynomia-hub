@@ -1142,6 +1142,60 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/books",
+                    "name": "mobile.ops.books",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/aging",
+                    "name": "mobile.ops.books.aging",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/lines",
+                    "name": "mobile.ops.books.lines",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/receipts",
+                    "name": "mobile.ops.books.receipts",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/statement/{kind}",
+                    "name": "mobile.ops.books.statement",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/customers",
+                    "name": "mobile.ops.customers",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/customers/followup",
+                    "name": "mobile.ops.customers.followup",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/customers/followup/reject",
+                    "name": "mobile.ops.customers.followup_reject",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/customers/list",
+                    "name": "mobile.ops.customers.list",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/flows",
                     "name": "mobile.ops.flows.index",
                     "auth": "mobile.session"
@@ -1226,12 +1280,36 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/stock",
+                    "name": "mobile.ops.stock",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/stock/followup",
+                    "name": "mobile.ops.stock.followup",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/stock/followup/reject",
+                    "name": "mobile.ops.stock.followup_reject",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/stock/item",
+                    "name": "mobile.ops.stock.item",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/team",
                     "name": "mobile.ops.team",
                     "auth": "mobile.session"
                 }
             ],
-            "count": 16
+            "count": 29
         },
         "portal": {
             "endpoints": [

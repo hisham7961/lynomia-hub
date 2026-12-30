@@ -16,14 +16,14 @@ class NotificationController extends Controller
         // فاصل id: الكُتّاب الدفعيون (قواعد التنبيه، الموجز) يُنشئون عشرات الصفوف
         // في الثانية نفسها — ترقيمُ صفحاتٍ عليها وحدها يكرّر صفوفاً ويُسقط أخرى
         $me = (string) auth()->id();
-        $lane = isset(NotificationInbox::LANES[(string) request('p')]) ? (string) request('p') : null;
+        $lane = isset(NotificationInbox::LANES[$p = hub_str(request('p'))]) ? $p : null;
         $q = NotificationInbox::query($me, $lane)
             ->orderByDesc('created_at')->orderByDesc('id');
         if ($unread) $q->where('read', false);
         $items = $q->paginate(30)->withQueryString();
 
         // التفصيل: المطلوبُ من إشعارات القارئ وحده، وإلا فأوّلُ ما لم يُقرأ
-        $asked = (string) request('n');
+        $asked = hub_str(request('n'));
         $open = $asked !== '' ? HubNotification::where('user_id', $me)->whereKey($asked)->first() : null;
         $open ??= $items->first(fn ($x) => ! $x->read) ?? $items->first();
 

@@ -2067,6 +2067,175 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books",
+        "name": "mobile.ops.books",
+        "action": "App\\Http\\Controllers\\Api\\MobileBooksController@overview",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/statement/{kind}",
+        "name": "mobile.ops.books.statement",
+        "action": "App\\Http\\Controllers\\Api\\MobileBooksController@statement",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/aging",
+        "name": "mobile.ops.books.aging",
+        "action": "App\\Http\\Controllers\\Api\\MobileBooksController@aging",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/lines",
+        "name": "mobile.ops.books.lines",
+        "action": "App\\Http\\Controllers\\Api\\MobileBooksController@lines",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/receipts",
+        "name": "mobile.ops.books.receipts",
+        "action": "App\\Http\\Controllers\\Api\\MobileBooksController@receipts",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/stock",
+        "name": "mobile.ops.stock",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@stock",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/stock/item",
+        "name": "mobile.ops.stock.item",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@stockItem",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/stock/followup",
+        "name": "mobile.ops.stock.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@stockFollowUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/stock/followup/reject",
+        "name": "mobile.ops.stock.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@stockFollowUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/customers",
+        "name": "mobile.ops.customers",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@customers",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/customers/list",
+        "name": "mobile.ops.customers.list",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@customerList",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/customers/followup",
+        "name": "mobile.ops.customers.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@customersFollowUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/customers/followup/reject",
+        "name": "mobile.ops.customers.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@customersFollowUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/integrations",
         "name": "mobile.ops.integrations",
         "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@integrations",
@@ -6038,6 +6207,161 @@
         "uri": "company-sales/followup/reject",
         "name": "companysales.followup.reject",
         "action": "App\\Http\\Controllers\\Web\\CompanySalesController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books",
+        "name": "companybooks.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/statement/{kind}",
+        "name": "companybooks.statement",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@statement",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/aging",
+        "name": "companybooks.aging",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@aging",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/lines",
+        "name": "companybooks.lines",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@lines",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/receipts",
+        "name": "companybooks.receipts",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@receipts",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/export/{what}",
+        "name": "companybooks.export",
+        "action": "App\\Http\\Controllers\\Web\\CompanyBooksController@export",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-sales/classes",
+        "name": "companysales.classes",
+        "action": "App\\Http\\Controllers\\Web\\CompanySalesController@classes",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-customers",
+        "name": "companycustomers.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanyCustomersController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-customers/list",
+        "name": "companycustomers.records",
+        "action": "App\\Http\\Controllers\\Web\\CompanyCustomersController@records",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-customers/followup",
+        "name": "companycustomers.followup",
+        "action": "App\\Http\\Controllers\\Web\\CompanyCustomersController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-customers/followup/reject",
+        "name": "companycustomers.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\CompanyCustomersController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-stock",
+        "name": "companystock.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanyStockController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-stock/item",
+        "name": "companystock.item",
+        "action": "App\\Http\\Controllers\\Web\\CompanyStockController@item",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-stock/followup",
+        "name": "companystock.followup",
+        "action": "App\\Http\\Controllers\\Web\\CompanyStockController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-stock/followup/reject",
+        "name": "companystock.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\CompanyStockController@rejectFollowUp",
         "middleware": [
             "web",
             "auth",

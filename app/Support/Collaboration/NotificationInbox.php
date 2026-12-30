@@ -64,6 +64,7 @@ class NotificationInbox
     {
         $def = $n->module ? hub_mod((string) $n->module) : null;
         if (! $def || ! $n->record_id || ! hub_can($user, (string) $n->module, 'v')) return null;
+        if ($n->module === 'endpoints' && ! hub_fleet_ok($user)) return null;   // بوّابةُ الأسطول كصفحة الجهاز نفسِها
         $class = '\\App\\Models\\' . $def['model'];
 
         return hub_scope($class::query(), (string) $n->module, $user)->whereKey($n->record_id)->first();

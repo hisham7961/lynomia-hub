@@ -76,6 +76,7 @@ class MobileResourceController extends V1Controller
         $wanted = $tables = [];
         foreach ($def['fields'] as $f) {
             if (($f['type'] ?? '') !== 'ref' || empty($f['ref'])) continue;
+            if (! empty($f['edge']) && ! hub_can(auth()->user(), (string) $f['ref'], 'v')) continue;   // حافّةُ بنيةٍ لا يرى وحدتَها: «—» كشاشة الويب وتصديرها
             foreach ($rows as $row) {
                 foreach ((array) ($row[$f['key']] ?? []) as $id) {
                     if (is_scalar($id) && (string) $id !== '') $wanted[$f['key']][(string) $id] = (string) $f['ref'];
