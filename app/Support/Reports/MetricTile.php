@@ -5,6 +5,7 @@ namespace App\Support\Reports;
 use App\Models\Dashboard;
 use App\Models\DashboardWidget;
 use App\Models\User;
+use App\Support\Platform\WidgetRegistry;
 
 /**
  * **مؤشرٌ من تقريرٍ على لوحة** — الرقمُ الأوّلُ ومقارنتُه ورابطُه، من المحرّك نفسه.
@@ -22,6 +23,7 @@ final class MetricTile
     /** @return string|null سببُ ألّا يُضاف */
     public static function pin(Dashboard $board, ReportRun $run): ?string
     {
+        if (in_array(self::KEY, WidgetRegistry::hiddenFor(), true)) return 'أخفيت بطاقةَ «مؤشرٌ من تقرير» في «التخصيص»، فلن يظهر المؤشر. أظهرها ثم أضفه';
         $config = ['report' => $run->def->key] + $run->filters->link();
         $mine = $board->widgets->where('widget_key', self::KEY);
         foreach ($mine as $w) if ((array) $w->config == $config) return 'هذا المؤشرُ في اللوحة من قبل';
@@ -45,7 +47,7 @@ final class MetricTile
         $a = $run->answer();
 
         return ['title' => $a['title'], 'company' => $a['company']['name'], 'when' => $run->when(), 'headline' => $a['headline'], 'currency' => $a['currency_label'], 'reason' => $a['reason'],
-            'comparison_reason' => $a['comparison_reason'], 'complete' => $a['complete'], 'url' => $run->def->url($run->filters->link(), false)];
+            'against' => $run->against(), 'comparison_reason' => $a['comparison_reason'], 'complete' => $a['complete'], 'url' => $run->def->url($run->filters->link(), false)];
     }
 
     /** اسمُه في باني اللوحة لمن يفتحه @param array<string, mixed> $config */

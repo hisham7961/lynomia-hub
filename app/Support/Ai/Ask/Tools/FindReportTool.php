@@ -45,8 +45,10 @@ final class FindReportTool implements AskTool
             return AskToolResult::ok([], [], [], 'لا تقريرَ يطابق هذه الكلمات ممّا يفتح للسائل. جرّب كلمةً أخرى مرّةً، ثم قل له ذلك.', false, ['reports' => []]);
         }
 
+        $asks = ReportCatalogue::asks((string) $args['about']);
+
         return AskToolResult::ok(array_map(fn (ReportDefinition $d) => ['report' => $d->title, 'answers' => $d->question, 'source' => $d->source, 'key' => $d->runs() ? $d->key : null], $found), [], [],
-            'الصفوفُ الأقربُ أوّلاً. سمِّ التقريرَ وما يجيب عنه، ولا تكتب رابطاً: روابطُها تظهر تحت جوابك.', false,
+            ($asks ? 'الصفوفُ الأقربُ أوّلاً. سمِّ التقريرَ وما يجيب عنه، ' : 'لم يقل عمَّ يسأل، فهذه بعضُ ما يفتح له لا الأقربُ إلى سؤاله: سمِّها واسأله عمَّ يريد، ') . 'ولا تكتب رابطاً: روابطُها تظهر تحت جوابك.', false,
             ['reports' => array_map(fn (ReportDefinition $d) => $d->key, $found), 'links' => array_map(fn (ReportDefinition $d) => ['title' => $d->title, 'url' => $d->url([], false)], $found)]);
     }
 

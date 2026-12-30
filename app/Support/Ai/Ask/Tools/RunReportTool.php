@@ -65,19 +65,23 @@ final class RunReportTool implements AskTool
         if (! $run->ok() || $a['headline'] === null) return AskToolResult::unavailable((string) ($a['reason'] ?? 'الرقمُ غيرُ متاح'));
 
         $source = $d->url($run->filters->link(), false);
-        $period = $a['as_of'] !== null ? ['from' => (string) $a['as_of'], 'to' => (string) $a['as_of']] : ($a['period'] === null ? null : ['from' => (string) $a['period']['from'], 'to' => (string) $a['period']['to']]);
-        $m = fn (string $label, ?string $v, string $type) => $v === null || ! isset(self::UNITS[$type]) ? null : new MeasuredValue($label, $v, self::UNITS[$type], $type === 'money' ? (string) $a['currency'] : null, $source,
-            (string) ($a['definition'] ?? $d->question), $period, (string) ($a['complete_through'] ?? 'غيرُ معلوم'));
+        $days = fn (?array $p) => $p === null ? null : ['from' => (string) $p['from'], 'to' => (string) $p['to']];
+        $period = $a['as_of'] !== null ? ['from' => (string) $a['as_of'], 'to' => (string) $a['as_of']] : $days($a['period']);
+        // كلُّ رقمٍ بفترته هو: رقمُ المقارنة لأيّامها لا لأيّام السؤال
+        $m = fn (string $label, ?string $v, string $type, ?array $of = null) => $v === null || ! isset(self::UNITS[$type]) ? null : new MeasuredValue($label, $v, self::UNITS[$type], $type === 'money' ? (string) $a['currency'] : null, $source,
+            (string) ($a['definition'] ?? $d->question), $of ?? $period, (string) ($a['complete_through'] ?? 'غيرُ معلوم'));
         $h = $a['headline'];
-        $measured = [$m($h['label'], $h['value'], $h['type']), $m($h['label'] . '، الفترةُ المقابلة', $h['previous'], $h['type']), $m('الفرقُ في ' . $h['label'], $h['delta'], $h['type']), $m('نسبةُ التغيّر في ' . $h['label'], $h['pct'], 'percent'),
+        $measured = [$m($h['label'], $h['value'], $h['type']), $m($h['label'] . '، الفترةُ المقابلة', $h['previous'], $h['type'], $days($a['comparison'])), $m('الفرقُ في ' . $h['label'], $h['delta'], $h['type']), $m('نسبةُ التغيّر في ' . $h['label'], $h['pct'], 'percent'),
             ...array_map(fn (array $x) => $m($x['label'], $x['value'], $x['type']), $a['measures'])];
-        [$rows, $total] = $run->rows(1, self::ROWS);
-        $rows = array_map(fn (array $r) => array_filter($r['cells'], fn (?string $v) => $v !== null), array_values(array_filter($rows, fn (array $r) => $r['level'] !== 'heading')));
-        $more = $total > self::ROWS;
+        [$lines, $total] = $run->rows(1, self::ROWS);
+        $rows = array_map(fn (array $r) => array_filter($r['cells'], fn (?string $v) => $v !== null), array_values(array_filter($lines, fn (array $r) => $r['level'] !== 'heading')));
+        $more = $total > count($lines);
+        $part = 'الصفوفُ هنا ' . count($rows) . "، وسطورُ التقرير {$total}" . (count($rows) < count($lines) ? ' بعناوين أقسامه' : '') . ': قل إنها جزءٌ منه.';
 
         return AskToolResult::ok($rows, array_values(array_filter($measured)), [], implode(' ', array_filter(["التقرير: {$d->title}. الشركة: {$pick->name}. {$run->when()}.",
             'الأعمدة: ' . implode('، ', array_map(fn (array $c) => "{$c['key']} = {$c['label']}", $a['columns'])) . '.', $a['complete'] ? null : 'المصدرُ لم يصل كاملاً لهذه الفترة: قل ذلك مع الرقم.',
-            $a['comparison_reason'] === null ? null : "بلا مقارنة: {$a['comparison_reason']}.", ...$a['gaps'], ...$a['notes'], $more ? "الصفوفُ أوّلُ {$total}، وليست كلَّها." : null])),
+            $h['previous'] === null || $run->against() === null ? null : "المقابلة: {$run->against()}.", $a['comparison_reason'] === null ? null : "بلا مقارنة: {$a['comparison_reason']}.",
+            ...$a['gaps'], ...$a['notes'], $more ? $part : null])),
             $more, ['report' => $d->key, 'company' => $pick->id, 'names' => MirrorScope::seesCustomers($u)]);
     }
 

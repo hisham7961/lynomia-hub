@@ -17,6 +17,7 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskTools;
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Support\Platform\FeatureRegistry;
 use App\Support\Ai\Ask\LiteLlmAskGenerator;
 use App\Support\Platform\Settings;
@@ -52,6 +53,12 @@ use Tests\TestCase;
 class AskReleaseInvariantsTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * ما راجعناه ممّا يُعلَن لهذا السائل. **يُكتب حرفاً ولا يُشتقُّ من السجلّ**: قائمةٌ تُقرأ من السجلِّ توافق كلَّ ما يُسجَّل
+     * فيه، فلا يحرس الحارسُ شيئاً. ومن أضاف أداةً زادها هنا بعد أن راجعها.
+     */
+    private const REVIEWED = [...AskTools::TOOLS, 'hub_find_report', 'hub_run_report'];
 
     private User $asker;
 
@@ -114,7 +121,7 @@ class AskReleaseInvariantsTest extends TestCase
         // ── ② كتالوجُ الأدواتِ مُعلَنٌ في النداءِ نفسِه
         $declared = $this->toolNames($this->sent[0]);
         $this->assertNotEmpty($declared, '**الحلقةُ ②: لا كتالوجَ أدواتٍ في الحمولة**');
-        $this->assertSame([], array_diff($declared, AskTools::names()),
+        $this->assertSame([], array_diff($declared, self::REVIEWED),
             '**أداةٌ مُعلَنةٌ خارجَ المفرداتِ المغلقة**');
 
         // ── ③ + ④ + ⑤ طلبُ الأداةِ أُذن له وتُفِّذ — والدورةُ الثانيةُ تحمل نتيجتَه
@@ -210,12 +217,24 @@ class AskReleaseInvariantsTest extends TestCase
 
         foreach ($this->sent as $i => $payload) {
             foreach ($this->toolNames($payload) as $name) {
-                $this->assertContains($name, AskTools::names(),
+                $this->assertContains($name, self::REVIEWED,
                     "أداةٌ غيرُ معروفةٍ في النداءِ {$i}: {$name}");
                 $this->assertNotContains($name, AskTools::WRITE_TOOLS,
                     "**أداةُ كتابةٍ خرجت إلى البوّابة: {$name}**");
             }
         }
+    }
+
+    /** أداةٌ سُجّلت ولم تُراجَع تصل الحمولةَ كغيرها، فتُسقط الحارسين فوق: برهانُ أنّ `REVIEWED` ليست صدى السجلّ */
+    public function test_أداةٌ_سُجّلت_بلا_مراجعةٍ_تُسقط_الحارس(): void
+    {
+        $this->app->instance(AskToolRegistry::class, new AskToolRegistry([new FakeBalanceTool()]));
+        $this->script([[LiteLlmFixtures::answer('لديكم مشروعٌ واحد.', LiteLlmFixtures::usage()), 200]]);
+
+        AskPipeline::ask('كم مشروعاً لدينا؟', $this->asker, new LiteLlmAskGenerator());
+
+        $this->assertContains('hub_test_balance', AskTools::names());
+        $this->assertSame(['hub_test_balance'], array_values(array_diff($this->toolNames($this->sent[0]), self::REVIEWED)));
     }
 
     // ═══════════════════════════════════════════════════════════════════

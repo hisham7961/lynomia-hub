@@ -41,10 +41,11 @@ final class River
             $out = [];
             foreach ($rows as $x) {
                 $flow = $size($x) * $k;
-                $thick = $x['value'] === null ? self::UNKNOWN : max($flow, 1.5);
+                // أقلُّ السُمك لمبلغٍ قليل، والصفرُ لا ماءَ له
+                $thick = $x['value'] === null ? self::UNKNOWN : ($flow > 0 ? max($flow, 1.5) : 0.0);
                 $room = max($flow + self::GAP, self::PITCH);
                 $at = $y + ($room - $thick) / 2;
-                $onTrunk = $x['value'] === null ? self::UNKNOWN : max($flow, 1.0);
+                $onTrunk = $x['value'] === null ? self::UNKNOWN : ($flow > 0 ? max($flow, 1.0) : 0.0);
                 $from = $x['value'] === null ? $port - self::UNKNOWN : $port;
                 $out[] = ['mid' => round($y + $room / 2, 1), 'd' => $in ? self::ribbon(0, $at, $thick, self::JOIN, $from, $onTrunk) : self::ribbon(self::PART, $from, $onTrunk, 100, $at, $thick)] + $x;
                 $y += $room;

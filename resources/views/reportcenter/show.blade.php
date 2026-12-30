@@ -27,7 +27,7 @@
 @else
     <h3 id="rc-h1">{{ $h['label'] }} <small class="dfr-when"><bdi>{{ $run->when() }}</bdi></small></h3>
     <p class="sl-fig"><bdi dir="ltr">{{ $v($h['value'], $h['type']) }}</bdi>@if ($h['type'] === 'money') <small>{{ $cur }}</small>@endif
-        @if ($h['previous'] !== null)<span><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$h['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $money($h['delta'], true) }}</bdi>@if ($h['pct'] !== null) <bdi dir="ltr">({{ $money($h['pct'], true) }}%)</bdi>@endif، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi></span>
+        @if ($h['previous'] !== null)<span><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$h['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $money($h['delta'], true) }}</bdi>@if ($h['pct'] !== null) <bdi dir="ltr">({{ $money($h['pct'], true) }}%)</bdi>@endif، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi> <small>({{ $run->against() }})</small></span>
         @elseif ($a['comparison_reason'])<span class="nil">بلا مقارنة: {{ $a['comparison_reason'] }}</span>@endif</p>
     @unless ($a['complete'])<p class="sl-note bad">مصدرُ هذه الفترة لم يصل كاملاً بعد، فلا تعتمد الرقمَ نهائيّاً.</p>@endunless
     @foreach ($a['gaps'] as $g)<p class="sl-note bad">{{ $g }}</p>@endforeach
@@ -48,7 +48,7 @@
         <thead><tr>@foreach ($a['columns'] as $c)<th scope="col">{{ $c['label'] }}</th>@endforeach</tr></thead>
         <tbody>@foreach ($rows as $r)
             @if ($r['level'] === 'heading')<tr class="heading"><th scope="colgroup" colspan="{{ count($a['columns']) }}">{{ $r['cells']['label'] }}</th></tr>
-            @else<tr class="{{ $r['level'] }}">@foreach ($a['columns'] as $i => $c)@php $x = $r['cells'][$c['key']] ?? null; @endphp
+            @else<tr @if ($r['level'] !== 'row') class="{{ $r['level'] }}"@endif>@foreach ($a['columns'] as $i => $c)@php $x = $r['cells'][$c['key']] ?? null; @endphp
                 <td class="{{ $ltr($c['type']) ? 'mono' : '' }}">@if ($r['url'] && in_array($c['key'], ['label', 'name'], true))<a href="{{ $r['url'] }}">{{ $x }}</a>@elseif ($ltr($c['type']))<bdi dir="ltr">{{ $v($x, $c['type']) }}</bdi>@else{{ $x ?? '' }}@endif</td>@endforeach</tr>@endif
         @endforeach</tbody></table></div>
     @include('partials.pagination', ['paginator' => $rows])
@@ -57,7 +57,7 @@
 @endif
 
 <section class="sl-next" aria-labelledby="rc-h3"><h3 id="rc-h3">احفظه باسم</h3>
-    <p class="sub">يُحفظ السؤالُ لا الأرقام: {{ $run->filters->words() }}. ثم اختر متى يصل، ولمن.</p>
+    <p class="sub">يُحفظ السؤالُ لا الأرقام: {{ $run->filters->words() }}. {{ ($f['period'] ?? '') === 'custom' ? 'وفترتُه بتاريخين ثابتين، فلا يُجدول.' : 'ثم اختر متى يصل، ولمن.' }}</p>
     <form method="POST" action="{{ route('reportcenter.save', $d->key) }}" class="sl-task">@csrf @foreach ($keep as $k => $x)<input type="hidden" name="{{ $k }}" value="{{ $x }}">@endforeach
         <label class="wide">الاسم <input class="inp" name="name" maxlength="60" required value="{{ old('name', mb_substr($d->title . '، ' . $run->filters->name(), 0, 60)) }}"></label>
         @error('name')<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror
