@@ -2,6 +2,8 @@
 
 namespace App\Support\Platform;
 
+use App\Support\Metrics\Commerce\PerRequest;
+
 /**
  * خدمة الهندسة المعلوماتية — تقرأ سجلَّ `config/hub_ia.php` وتُجيب أسئلةَ التنقّل:
  * أيُّ مجالاتٍ يراها المستخدم، أين بيتُ وحدةٍ أو مركز، أينَ يقعُ مسارٌ، ما مسارُ
@@ -170,11 +172,10 @@ class InformationArchitecture
     /** هل يرى المستخدمُ مركزَ كتالوجٍ بمفتاحه — الحضورُ في hub_top_links($user) = ok */
     protected function catalogVisible($user, string $key): bool
     {
-        foreach (hub_top_links($user) as $l) {
-            if ($l['key'] === $key) return true;
-        }
+        // القائمةُ نفسُها لكلِّ وجهة: تُبنى مرّةً في الطلب، ولا تُحمل على دورٍ تغيّر
+        $links = PerRequest::once('links:' . ($user->id ?? '-') . ':' . md5((string) json_encode($user->role ?? null)), fn () => array_column(hub_top_links($user), 'key', 'key'));
 
-        return false;
+        return isset($links[$key]);
     }
 
     /** خريطةُ مفاتيح الإدارة → ok للمستخدم (من hub_admin_links) */
