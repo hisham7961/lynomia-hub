@@ -134,6 +134,7 @@ use Illuminate\Support\Facades\Route;
         Route::delete('received/{id}', 'leave')->name('received.leave');
         Route::get('{key}', 'show')->where('key', '[a-z_]+')->name('show');
         Route::post('{key}/save', 'store')->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('save');
+        Route::post('{key}/pin', 'pin')->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('pin');
         Route::post('{key}/export', 'export')->where('key', '[a-z_]+')->middleware('throttle:20,1')->name('export');
     });
     // جودةُ المصادر: ما اكتمل من أودو وما ينقص وهل يطابقه. الحارسُ `MirrorScope`

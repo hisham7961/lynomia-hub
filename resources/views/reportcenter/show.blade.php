@@ -62,6 +62,12 @@
         <label class="wide">الاسم <input class="inp" name="name" maxlength="60" required value="{{ old('name', mb_substr($d->title . '، ' . $run->filters->name(), 0, 60)) }}"></label>
         @error('name')<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror
         <button class="btn p">احفظ التقرير</button></form>
+    @if ($boards)
+    <p class="sub">أو ضع رقمَه الأوّل ومقارنتَه على لوحةٍ من لوحاتك. ومن يفتحها يراه بحقوقه هو.</p>
+    <form method="POST" action="{{ route('reportcenter.pin', $d->key) }}" class="sl-task">@csrf @foreach ($keep as $k => $x)<input type="hidden" name="{{ $k }}" value="{{ $x }}">@endforeach
+        <label>اللوحة <select class="inp" name="board">@foreach ($boards as $id => $n)<option value="{{ $id }}">{{ $n }}</option>@endforeach</select></label>
+        <button class="btn">أضفه إلى لوحة</button></form>
+    @endif
 </section>
 
 <section class="sl-src" aria-labelledby="rc-h4"><h3 id="rc-h4">من أين هذه الأرقام</h3>

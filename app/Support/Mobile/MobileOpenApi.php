@@ -716,7 +716,7 @@ class MobileOpenApi
                 'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen'], 'created_at' => $dt,
             ]],
             'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
-                'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'title' => $sN + ['description' => 'تقريرٌ دلّ عليه الجوابُ بلا أرقام (و`items` فارغة)'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
             'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها، أو تقريرٌ من الكتالوج مفتاحُه في `params.report`) — وغيرُ المعروف منها يُعامَل كغيابها',
                 'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'report']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],

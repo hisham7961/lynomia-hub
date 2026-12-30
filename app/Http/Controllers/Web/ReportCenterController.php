@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Dashboard;
 use App\Models\ReportExport;
 use App\Models\SavedView;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Money\Money;
+use App\Support\Reports\MetricTile;
 use App\Support\Reports\ReportCatalogue;
 use App\Support\Reports\ReportExporter;
 use App\Support\Reports\ReportRun;
@@ -45,7 +47,7 @@ class ReportCenterController extends Controller
 
         return view('reportcenter.show', ['run' => $run, 'd' => $run->def, 'a' => $run->answer(), 'f' => $run->filters->f, 'keep' => $run->filters->link(),
             'rows' => (new LengthAwarePaginator($rows, $total, self::PER_PAGE, $page))->withPath($run->def->url())->appends($run->filters->link()),
-            'export' => ReportExporter::allowed($r->user(), $run->def), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)]);
+            'boards' => $run->answer()['headline'] === null ? [] : MetricTile::boards($r->user()), 'export' => ReportExporter::allowed($r->user(), $run->def), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)]);
     }
 
     public function store(Request $r, string $key): RedirectResponse
@@ -55,6 +57,17 @@ class ReportCenterController extends Controller
         $v = SavedReports::save($r->user(), $run, trim($d['name']));
 
         return redirect()->route('reportcenter.index', ($run->filters->f['period'] ?? '') === 'custom' ? [] : ['plan' => $v->id])->with('ok', "حُفظ «{$v->name}»");
+    }
+
+    /** رقمُه الأوّل على لوحةٍ من لوحاته */
+    public function pin(Request $r, string $key): RedirectResponse
+    {
+        $run = $this->run($r, $key, $r->post());
+        $board = Dashboard::query()->find($r->string('board')->toString());
+        abort_unless($board !== null && $board->editableBy($r->user()), 404);
+        $why = MetricTile::pin($board, $run);
+
+        return $why === null ? redirect()->route('dashboard', ['d' => $board->id])->with('ok', "أُضيف «{$run->def->title}» إلى «{$board->name}»") : back()->with('err', $why);
     }
 
     public function schedule(Request $r, string $id): RedirectResponse

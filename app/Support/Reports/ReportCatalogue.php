@@ -68,7 +68,7 @@ final class ReportCatalogue
     /** ما يفتحه هذا القارئ الآن @return array<string, ReportDefinition> */
     public static function visible(User $u): array
     {
-        $out = array_filter(self::runnable(), fn (ReportDefinition $d) => self::opens($u, $d));
+        $out = self::runnableFor($u);
         foreach (hub_top_links($u) as $l) {
             if (! isset(self::SCREENS[$l['key']])) continue;
             [$group, $question, $source, $words] = self::SCREENS[$l['key']];
@@ -76,6 +76,12 @@ final class ReportCatalogue
         }
 
         return $out;
+    }
+
+    /** ما يُشغَّل لهذا القارئ وحدَه، بلا الشاشات @return array<string, ReportDefinition> */
+    public static function runnableFor(User $u): array
+    {
+        return array_filter(self::runnable(), fn (ReportDefinition $d) => self::opens($u, $d));
     }
 
     /** تقريرٌ يُشغَّل، أو null: مجهولٌ أو محجوبٌ — لا يُقال أيُّهما */

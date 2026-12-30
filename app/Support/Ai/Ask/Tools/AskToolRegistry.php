@@ -19,7 +19,8 @@ use App\Support\Platform\Redactor;
 final class AskToolRegistry
 {
     /** @var list<class-string<AskTool>> */
-    public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class];
+    public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class,
+        FindReportTool::class, RunReportTool::class];
 
     public const MAX_ARG_CHARS = 120;
 

@@ -73,15 +73,15 @@ class WidgetRegistry
         return $gate ? (bool) $gate($user) : true;
     }
 
-    /** بيانات ودجة، أو `null` إن كانت مخفيّة أو ممنوعة */
-    public static function resolve(string $key, $user = null)
+    /** بيانات ودجة، أو `null` إن كانت مخفيّة أو ممنوعة. و`$config` إعدادُ نسختها في لوحةٍ بعينها */
+    public static function resolve(string $key, $user = null, array $config = [])
     {
         $user = $user ?? auth()->user();
         if (! static::isVisible($key, $user)) return null;
 
         $def = static::get($key);
 
-        return isset($def['resolver']) ? ($def['resolver'])($user) : null;
+        return isset($def['resolver']) ? ($def['resolver'])($user, $config) : null;
     }
 
     /** الودجات المرئية لهذا المستخدم: `مفتاح => تعريف` */
@@ -104,6 +104,14 @@ class WidgetRegistry
                 'size' => ['w' => 12, 'h' => 1],
                 'gate' => fn ($u) => \App\Support\Workforce\Workday::emp($u) !== null,
                 'resolver' => fn ($u) => \App\Support\Workforce\Workday::mine($u),
+            ],
+            // رقمُ تقريرٍ من الكتالوج: يُضاف من صفحته باختياراته، ويُقرأ بحقِّ من ينظر لا من أضاف
+            \App\Support\Reports\MetricTile::KEY => [
+                'label' => '📊 مؤشرٌ من تقرير',
+                'size'  => ['w' => 4, 'h' => 1],
+                'gate'  => fn ($u) => $u !== null,
+                'configured' => true,
+                'resolver' => fn ($u, array $config = []) => \App\Support\Reports\MetricTile::read($u, $config),
             ],
             // صفُّ القرار: أولُ ما ينتظرني فعلاً من الصندوق الموحّد نفسِه (بنطاقه وبوّاباته) — ومنه يُحسم
             'inbox' => [

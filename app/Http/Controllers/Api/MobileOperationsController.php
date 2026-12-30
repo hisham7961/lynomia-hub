@@ -50,6 +50,7 @@ class MobileOperationsController extends MobileWorkflowController
             'team'         => TeamDirectory::mode($u) !== null,
             'activity'     => true,
             'sales'        => MirrorScope::hubCompanies($u) !== [],
+            'reports'      => ! hub_is_client($u) && \App\Support\Reports\ReportCatalogue::visible($u) !== [],
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
         ] + MobileCommerceController::access($u);

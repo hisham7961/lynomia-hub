@@ -16,7 +16,7 @@ final class AskFigures
 {
     /**
      * @param  list<array<string, mixed>>  $sources  من `AskContext::sources` أو من جوابٍ محفوظ (بلا قيم)
-     * @return list<array{url: string, screen: ?array{name: string, params: array<string, string>}, can_follow_up: bool, items: list<array<string, ?string>>}>
+     * @return list<array{url: string, screen: ?array{name: string, params: array<string, string>}, can_follow_up: bool, items: list<array<string, ?string>>, title?: string}>
      */
     public static function shape(User $u, array $sources): array
     {
@@ -35,6 +35,10 @@ final class AskFigures
                     'currency' => $m['currency'] ?? null, 'definition' => (string) $m['definition'],
                     'from' => $m['period']['from'] ?? null, 'to' => $m['period']['to'] ?? null, 'as_of' => $m['as_of'] ?? null];
                 if (! in_array($item, $out[$url]['items'], true)) $out[$url]['items'][] = $item;
+            }
+            // تقاريرُ دلّ عليها الجواب بلا أرقام: رابطُها من الأداة لا من النموذج
+            foreach ((array) ($s['seen']['links'] ?? []) as $l) {
+                if (is_array($l) && is_string($l['url'] ?? null)) $out[$l['url']] ??= ['url' => $l['url'], 'screen' => NotificationLink::screenOf($l['url']), 'can_follow_up' => false, 'items' => [], 'title' => (string) ($l['title'] ?? '')];
             }
         }
 
