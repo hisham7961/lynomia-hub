@@ -25,15 +25,22 @@ class Audit
     /** أعمدةٌ تقنية لا معنى لعرضها في فرقٍ يقرؤه إنسان */
     protected const NOISE = ['updated_at', 'search_vec', 'version', 'updated_by', 'hash', 'prev_hash'];
 
-    /** ما كتبه الفعلُ في قيده بكلمته لا باسم العمود: الكلمةُ ⇒ الحقلُ الذي تقوله */
+    /** ما كتبه الفعلُ في قيده بكلمته لا باسم العمود: الكلمةُ ⇒ الحقولُ التي تقولها، من وحدته أو وحدةٍ أخرى ⇒ حقولُها */
     private const SAID = [
-        'leaves' => ['الحالة' => 'status', 'ملاحظة' => 'note'],
-        'assets' => ['المستلم' => 'holderId', 'الحائز' => 'holderId', 'holder' => 'holderId', 'codes' => 'code'],
-        'products' => ['dupe' => 'code', 'into' => 'code'],
-        'stations' => ['user_id' => 'currentEmployeeId'],
-        'attend' => ['project' => 'projectId'],
-        'policies' => ['نسخة السجل' => 'ver'],
-        'kb' => ['نسخة السجل' => 'ver'],
+        'leaves' => ['الحالة' => ['status'], 'ملاحظة' => ['note']],
+        'assets' => [
+            'المستلم' => ['holderId'], 'الحائز' => ['holderId'], 'holder' => ['holderId'], 'codes' => ['code'],
+            'الحالة' => ['status'], 'المحطة' => ['stationId'], 'product' => ['products' => ['code'], 'assets' => ['productId']],
+        ],
+        'products' => ['dupe' => ['code'], 'into' => ['code']],
+        'stations' => ['user_id' => ['currentEmployeeId']],
+        'attend' => ['project' => ['projectId']],
+        'policies' => ['نسخة السجل' => ['ver']],
+        'kb' => ['نسخة السجل' => ['ver']],
+        'policyacks' => ['نسخة السجل' => ['ver'], 'رمز التحقق' => ['notes'], 'الموقّع' => ['notes']],
+        'endpoints' => ['reason' => ['assets' => ['status']]],
+        'entries' => ['المصدر' => ['finId']],
+        'clients' => ['names' => ['name'], 'match' => ['email', 'phone'], 'project_id' => ['projects' => ['clientId']], 'quote_id' => ['quotes' => ['clientId']]],
     ];
 
     /**
@@ -156,8 +163,8 @@ class Audit
             $key = (string) ($f['key'] ?? $col);
             if (hub_field_mode($u, (string) $module, $key) === 'hide') $locked += [$col => 1, $key => 1];
         }
-        foreach (self::SAID[(string) $module] ?? [] as $word => $key) {
-            if (FieldMask::hidden((string) $module, $key, $u)) $locked[$word] = 1;
+        foreach (self::SAID[(string) $module] ?? [] as $word => $from) {
+            if (FieldMask::says((string) $module, $from, $u)) $locked[$word] = 1;
         }
         // وعمودٌ لا يعلنه السجلُّ ويقول محجوباً لا يُذكر: أصلُه مذكورٌ قبله، واسمُه وحدَه يقول (`accepted_at` ⇒ قُبل)
         $mute = array_flip(UndeclaredColumns::hidden((string) $module, $u));
@@ -166,6 +173,7 @@ class Audit
         $out = [];
         foreach (array_keys($a + $b) as $col) {
             if (in_array($col, self::NOISE, true) || isset($mute[$col])) continue;
+            if (UndeclaredColumns::folds((string) $module, (string) $col, $a + $b, $u)) $locked[$col] = 1;
             $from = $b[$col] ?? null;
             $to   = array_key_exists($col, $a) ? $a[$col] : null;
             // الإضافة والحذف يحملان صورةً كاملة لا فرقاً: الحقول الفارغة ضجيج
@@ -411,6 +419,7 @@ class Audit
         return ['status' => 'الحالة', 'title' => 'العنوان', 'name' => 'الاسم', 'name_ar' => 'الاسم',
                 'notes' => 'ملاحظات', 'amount' => 'المبلغ', 'total' => 'الإجمالي', 'progress' => 'التقدم',
                 'priority' => 'الأولوية', 'due' => 'الاستحقاق', 'archived' => 'مؤرشف',
-                'deleted_at' => 'الحذف', 'created_at' => 'الإنشاء'][$col] ?? $col;
+                'deleted_at' => 'الحذف', 'created_at' => 'الإنشاء',
+                'payload' => 'محتوى الطلب', 'meta' => 'تفاصيل العملية'][$col] ?? $col;
     }
 }

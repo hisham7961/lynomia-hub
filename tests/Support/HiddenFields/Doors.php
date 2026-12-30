@@ -226,7 +226,7 @@ trait Doors
             'mobile.dm.messages' => ["/api/mobile/v1/dm/threads/$mate/messages"], 'mobile.dm.since' => ["/api/mobile/v1/dm/threads/$mate/since"],
             'features.show' => ['/admin/features/' . FeatureRegistry::keys()[0]],
             'workspace' => array_map(fn ($k) => "/w/$k", array_keys(Workspaces::for($this->reader))),
-            'security.event' => ['/admin/security/event/audit/' . DB::table('audits')->min('id')],
+            'security.event' => ['/admin/security/event/audit/' . DB::table('audits')->where(['module' => 'users', 'action' => 'إضافة'])->min('id')],
             'security.ip' => ['/admin/security/ips/127.0.0.1'],
             'system.trace' => ['/system/trace/trace-0'],
             'audit.index' => ['/admin/audit', '/admin/audit?module=fin', '/admin/audit?module=hr'],

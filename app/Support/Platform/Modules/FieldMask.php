@@ -34,6 +34,16 @@ final class FieldMask
         return false;
     }
 
+    /** أيقول هذا محجوباً؟ مفاتيحُ من وحدته، أو وحداتٌ أخرى ⇒ مفاتيحُها @param array<int|string, string|list<string>> $from */
+    public static function says(string $module, array $from, $user = null): bool
+    {
+        foreach (array_is_list($from) ? [$module => $from] : $from as $m => $keys) {
+            if (self::hidden((string) $m, $keys, $user)) return true;
+        }
+
+        return false;
+    }
+
     /** ما يُكتب موضعَ القيمة: القيمةُ نفسُها، أو «محجوب عن دورك» @param string|list<string> $keys */
     public static function text(string $module, string|array $keys, mixed $shown, $user = null): mixed
     {
@@ -67,14 +77,23 @@ final class FieldMask
         'تسجيل انصراف' => ['attend' => ['empId']],
         'سكُّ رمزِ تسجيلِ جهازٍ طرفيّ' => ['assets' => ['code']],
         'إعادة تفعيل حساب تبعاً للملف الوظيفي' => ['hr' => ['status']],
+        'إيقاف حساب تبعاً للملف الوظيفي' => ['hr' => ['status']],
+        'إنشاء حساب لموظف جديد' => ['users' => ['roleId']],
+        'ربط ملف وظيفي بحساب' => ['hr' => ['userId']],
+        'تطبيق أمر تغيير' => ['changeorders' => ['projectId']],
+        'إنشاء ملحق عقد' => ['contracts' => ['doc_no']],
+        'بدء تجديد عقد' => ['contracts' => ['doc_no']],
+        'إضافة بند عرض' => ['quotes' => ['items']],
+        'زيادة كمية بند عرض' => ['quotes' => ['items']],
+        'تحويل عرض إلى مشروع' => ['quotes' => ['projectId']],
+        'قبول عرض سعر' => ['quotes' => ['status']],
+        'تسجيل بالمسح' => ['assets' => ['productId']],
     ];
 
     /** اسمُ قيد التدقيق كما يُعرض: يُحجب بحجب عنوان السجلّ، وبحجب ما كتبه الفعلُ فيه */
     public static function entry(?string $module, ?string $action, ?string $name, $user = null): string
     {
-        foreach (self::ENTRY_SAYS[(string) $action] ?? [] as $m => $keys) {
-            if (self::hidden($m, $keys, $user)) return self::TEXT;
-        }
+        if (self::says((string) $module, self::ENTRY_SAYS[(string) $action] ?? [], $user)) return self::TEXT;
         // وإجراءُ الجوال يكتب الحالةَ التي انتقل إليها السجلّ
         if ($module && str_starts_with((string) $name, 'status → ')) {
             return in_array(hub_mod($module)['status'] ?? null, self::columns($module, $user), true) ? self::TEXT : (string) $name;

@@ -55,7 +55,7 @@ final class UndeclaredColumns
         'approvals' => [
             'mod' => 'تعرضه صفحةُ الموافقة لكلِّ قارئها', 'record_id' => 'كسابقه', 'op' => 'كسابقه', 'requested_by' => 'كسابقه',
             'decided_by' => 'تقول الصفحةُ من حسم ومتى، والقرارُ نفسُه في الحالة', 'decided_at' => 'كسابقه',
-            'payload' => 'يحجبه بابُه نفسُه بحقول السجلّ الذي يعدّله',
+            'payload' => 'صفحةُ الموافقة تعرضه بحقول السجلّ الذي يعدّله، وسجلُّ التدقيق بـ`folds`',
         ],
         'contracts' => ['parent_id' => 'سلسلةُ العقد تعرضها صفحتُه', 'kind' => 'كسابقه'],
         'products' => ['specs' => 'لا تكتبه شاشةٌ بعد'],
@@ -72,17 +72,44 @@ final class UndeclaredColumns
         'attend' => ['compliance_outcome' => 'بـ`DayMask`', 'compliance_finalized_at' => 'بـ`DayMask`', 'compliance_finalized_by' => 'بـ`DayMask`', 'compliance_note' => 'بـ`DayMask`'],
     ];
 
+    /** الوحدةُ ⇒ وحداتٌ تُنسخ قيمُها إلى `meta` سجلّاتها: العرضُ المقبولُ في المشروع، وتقريرُ العمل في المهمّة… */
+    private const COPIED = ['projects' => ['quotes', 'changeorders'], 'tasks' => ['updates'], 'purchases' => ['stockmv']];
+
     /** الأعمدةُ التي تقول محجوباً عن هذا القارئ @return list<string> */
     public static function hidden(string $module, $user = null): array
     {
         $out = [];
         foreach (self::FROM[$module] ?? [] as $col => $from) {
-            foreach (array_is_list($from) ? [$module => $from] : $from as $m => $keys) {
-                if (FieldMask::hidden($m, $keys, $user)) { $out[] = $col; break; }
-            }
+            if (FieldMask::says($module, $from, $user)) $out[] = $col;
         }
 
         return $module === 'attend' && (new DayMask($user))->hides('verdict') ? [...$out, ...self::VERDICT] : $out;
+    }
+
+    /**
+     * أفي نصِّ هذا العمود ما حُجب عن القارئ؟ سجلُّ التدقيق يطبعه كما كُتب، وفيه قيمٌ بلا حقلٍ في وحدته يُسأل عن حجبه:
+     * طلبُ التعديل يحمل حقولَ سجلِّه بمفاتيحها، و`meta` تفاصيلَ العمليات (مبلغَ الدفعة، وقتَ البصمة، إجماليَّ العرض).
+     *
+     * @param  array<string, mixed>  $entry  ما في القيد
+     */
+    public static function folds(string $module, string $col, array $entry, $user = null): bool
+    {
+        if ($col === 'meta') {
+            foreach ([$module, ...self::COPIED[$module] ?? []] as $m) {
+                if (hub_mod($m) && (! hub_can($user, $m, 'v') || FieldMask::columns($m, $user))) return true;
+            }
+        }
+        if ($module !== 'approvals' || $col !== 'payload') return false;
+
+        $target = (string) ($entry['mod'] ?? '');
+        if (! hub_mod($target)) return ! hub_is_owner($user);
+        $text = is_string($entry[$col] ?? null) ? $entry[$col] : (string) json_encode($entry[$col] ?? null);
+        foreach (hub_mod($target)['fields'] as $f) {
+            // والسرُّ لا يُطبع لأحد: بصمتُه في قيد سجلِّه، وكشفُه من بابه
+            if (str_contains($text, '"' . $f['key'] . '":') && ($f['type'] === 'sec' || FieldMask::hidden($target, $f['key'], $user))) return true;
+        }
+
+        return ! hub_can($user, $target, 'v');
     }
 
     /**
