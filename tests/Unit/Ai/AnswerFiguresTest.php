@@ -139,4 +139,20 @@ class AnswerFiguresTest extends TestCase
         $same = "٣٧ مهمة\n\n- أ\n- ب  \nفي ١٥ ديسمبر.";
         $this->assertSame("٣٧ مهمة\n\n- أ\n- ب\nفي ١٥ ديسمبر.", $f->without($same));
     }
+
+    /** متوقَّعٌ يُقال كأنه حصل يُسمّى. وما قيس، أو قيلت معه كلمتُه، أو سبقها سطرُ القائمة، لا يُسمّى */
+    public function test_رقمٌ_متوقَّعٌ_بلا_كلمتِه_يُسمّى(): void
+    {
+        $m = fn (string $v, bool $ahead) => ['value' => $v, 'currency' => 'KWD'] + ($ahead ? ['expected' => true] : []);
+        $row = ['month' => '2026-10', 'expected' => '910.000', 'low' => '870.500', 'high' => '955.000', 'budget' => '900.000', 'currency' => 'KWD'];
+        $f = new AnswerFigures([self::reading(['tool' => 'hub_sales_forecast', 'rows' => [$row], 'measured' => [$m('4200.000', false), $m('12500.000', true), $m('12000.000', true), $m('12000.000', false)]])]);
+        foreach (['حصل 4,200 د.ك حتى الآن [#1].', 'نتوقع 12,500 د.ك في نهاية السنة [#1].', 'المتوقَّعُ ١٢٥٠٠ د.ك.', 'We expect 12,500 KWD.', 'الموازنة 12,000 د.ك.', 'موازنةُ أكتوبر 900 د.ك.',
+            "نتوقع للشهور:\n- أكتوبر 910 د.ك\n- نهاية السنة 12,500 د.ك"] as $a) $this->assertSame([], $f->expectedAsMeasured($a), $a);
+        $this->assertSame(['12,500'], $f->expectedAsMeasured('حصل 4,200 د.ك، ونهايةُ السنة 12,500 د.ك [#1].'));
+        $this->assertSame(['12.5'], $f->expectedAsMeasured('سنصل إلى 12.5 ألف د.ك.'));
+        $this->assertSame(['910', '870.5'], $f->expectedAsMeasured("المبيعات:\n- أكتوبر 910 د.ك\n- أدناها 870.5 د.ك"));
+        $this->assertSame(['12,500'], $f->expectedAsMeasured('نتوقع خيراً. نهايةُ السنة 12,500 د.ك.'), 'الكلمةُ في جملةٍ أخرى لا تكفي');
+        $this->assertSame([], $f->unsupported('نهايةُ السنة 12,500 د.ك.'));
+        $this->assertSame([], (new AnswerFigures([self::reading(['tool' => 'x', 'measured' => [$m('4200.000', false)]])]))->expectedAsMeasured('حصل 4,200 د.ك.'));
+    }
 }

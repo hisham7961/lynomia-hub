@@ -17,7 +17,7 @@ final class AskFigures
 {
     /**
      * @param  list<array<string, mixed>>  $sources  من `AskContext::sources` أو من جوابٍ محفوظ (بلا قيم)
-     * @return list<array{url: string, screen: ?array{name: string, params: array<string, string>}, can_follow_up: bool, items: list<array<string, ?string>>}>
+     * @return list<array{url: string, screen: ?array{name: string, params: array<string, string>}, can_follow_up: bool, items: list<array<string, string|bool|null>>}>
      */
     public static function shape(User $u, array $sources): array
     {
@@ -35,7 +35,7 @@ final class AskFigures
                 }, 'items' => []];
                 $item = ['label' => (string) $m['label'], 'value' => isset($m['value']) ? (string) $m['value'] : null, 'unit' => (string) $m['unit'],
                     'currency' => $m['currency'] ?? null, 'definition' => (string) $m['definition'],
-                    'from' => $m['period']['from'] ?? null, 'to' => $m['period']['to'] ?? null, 'as_of' => $m['as_of'] ?? null];
+                    'from' => $m['period']['from'] ?? null, 'to' => $m['period']['to'] ?? null, 'as_of' => $m['as_of'] ?? null] + (empty($m['expected']) ? [] : ['expected' => true]);
                 if (! in_array($item, $out[$url]['items'], true)) $out[$url]['items'][] = $item;
             }
         }

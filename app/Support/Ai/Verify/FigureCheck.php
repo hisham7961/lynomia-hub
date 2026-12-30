@@ -12,7 +12,7 @@ namespace App\Support\Ai\Verify;
  * صغيرة («٣٧ مهمة متأخرة»). فهنا تُفحص كلُّها، ولا يُعفى إلّا ما يدلّ سياقُه أنّه ليس عدّاً: ترتيبٌ أو نافذةٌ
  * أو رتبة ({@see self::isOrdinary()}). والتواريخُ وترقيمُ القوائمِ والمراجعُ يحجبها {@see AnswerFigures} قبله.
  *
- * ولم يُنقل من الأصل فصلُ التقديراتِ عن المقيس: المتوقَّعُ تعيده أداتُه رقماً في `measured` باسمٍ يبدأ بـ«متوقَّع» وتعريفٍ يقول أساسَه.
+ * وفصلُ المتوقَّعِ عن المقيس في {@see AnswerFigures::expectedAsMeasured()}: يعيده صاحبُه في `measured` ومعه `expected`.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Answer/FigureCheck.php
  */

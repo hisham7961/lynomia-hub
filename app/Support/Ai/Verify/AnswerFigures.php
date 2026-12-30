@@ -44,7 +44,15 @@ final class AnswerFigures
     /** جملةٌ تقول إنّها عمّا ظهر لا عن الكلّ — فيُقبل فيها عددُ صفوفِ قراءةٍ مقصوصة */
     private const SAYS_PART = '/معروض|يظهر|ظهر|اظهر|مقصوص|جزئي|جزء|من اصل|علي الاقل|اكثر من|عينه|قرات|قرئ|shown|at least|more than/u';
 
+    /** ما يقول إن الرقمَ لم يحصل بعد */
+    private const SAYS_EXPECTED = '/توقع|متوقع|تقدير|مقدر|لم يحصل|تجربه|(?<![a-z])(?:estimat|forecast|project(?:ed|ion)|predict|expect)/u';
+
     private FigureCheck $check;
+
+    /** ما توقّعته أداةٌ، وما قيس وقُرئ: رقمٌ في الأوّل وليس في الثاني متوقَّعٌ لا مقيس */
+    private FigureCheck $expected;
+
+    private FigureCheck $known;
 
     /** @var array<string, true> صفوفُ قراءاتٍ مقصوصة */
     private array $shown = [];
@@ -67,6 +75,8 @@ final class AnswerFigures
     public function __construct(array $readings, string $question = '')
     {
         $this->check = new FigureCheck();
+        $this->expected = new FigureCheck();
+        $this->known = new FigureCheck();
         foreach ($readings as $r) $this->read($r);
         usort($this->phrases, fn (string $a, string $b) => strlen($b) <=> strlen($a));
         foreach (FigureCheck::numbersIn(self::latin($question)) as $n) $this->asked[ltrim((string) FigureCheck::normalise($n), '-')] = true;
@@ -86,15 +96,49 @@ final class AnswerFigures
         return preg_match('/\p{L}/u', (string) preg_replace('/\[#\d+\]/u', '', $kept)) === 1 ? $kept : null;
     }
 
+    /**
+     * أرقامٌ متوقَّعةٌ قالها الجوابُ بلا كلمةٍ تقول إنها كذلك. جملةً جملة، وبنودُ القائمة يكفيها سطرٌ قبلها. ورقمٌ قيس وتُوقّع معاً لا يُسمّى.
+     *
+     * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Answer/FigureCheck.php (estimatesGivenAsMeasured)
+     *
+     * @return list<string> كما كُتبت
+     */
+    public function expectedAsMeasured(string $answer): array
+    {
+        if ($this->expected->isEmpty()) return [];
+        $slots = $out = [];
+        $announced = false;
+        foreach (preg_split('/\R+/u', $this->mask($answer, $slots)) ?: [] as $line) {
+            $listed = preg_match('/^[ \t]*(?:[-*•▪–]|\x{E7FF}.)[ \t]/u', $line) === 1;
+            foreach (preg_split('/(?<=[.!?؟؛])\s+/u', $line) ?: [] as $sentence) {
+                $said = preg_match(self::SAYS_EXPECTED, Text::fold(strtr($sentence, $slots))) === 1;
+                if (! $listed) $announced = $said;
+                if ($said || ($listed && $announced)) continue;
+                $text = AmountsInWords::inDigits(self::latin($sentence), true);
+                $other = array_column($this->expected->unmatchedIn($text), 'start');
+                foreach ($this->known->unmatchedIn($text) as $f) {
+                    if (in_array($f['start'], $other, true) || ($f['bare'] && abs((float) $f['key']) < 1000 && ! str_contains($f['key'], '.'))) continue;
+                    $out[] = $f['as'];
+                }
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
     // ── ما قُرئ ──
 
     private function read(array $r): void
     {
+        $ahead = false;
         if (isset($r['count'])) $this->check->measured((int) $r['count']);
         foreach ((array) ($r['measured'] ?? []) as $m) {
-            $this->check->measured((string) ($m['value'] ?? ''), is_string($m['currency'] ?? null) ? $m['currency'] : null);
+            $code = is_string($m['currency'] ?? null) ? $m['currency'] : null;
+            $this->check->measured((string) ($m['value'] ?? ''), $code);
+            $ahead = $ahead || ! empty($m['expected']);
+            (empty($m['expected']) ? $this->known : $this->expected)->measured((string) ($m['value'] ?? ''), $code);
         }
-        if (is_string($r['note'] ?? null)) $this->text($r['note']);
+        if (is_string($r['note'] ?? null)) $this->text($r['note'], $ahead);
 
         $rows = $r['rows'];
         foreach ($rows as $row) {
@@ -103,7 +147,12 @@ final class AnswerFigures
             foreach ($row as $k => $v) {
                 if ($k === 'id' || str_ends_with((string) $k, '_id') || is_bool($v) || $v === null || is_array($v)) continue;
                 $v = self::latin((string) $v);
-                preg_match('/^-?\d[\d,]*(?:\.\d+)?$/', $v) === 1 ? $this->check->measured($v, $code) : $this->text($v);
+                if (preg_match('/^-?\d[\d,]*(?:\.\d+)?$/', $v) !== 1) {
+                    $this->text($v, $ahead);
+                    continue;
+                }
+                $this->check->measured($v, $code);
+                ($ahead && in_array($k, ['expected', 'low', 'high'], true) ? $this->expected : $this->known)->measured($v, $code);
             }
         }
 
@@ -141,7 +190,7 @@ final class AnswerFigures
     }
 
     /** نصٌّ مقروء: الكبيرُ والعشريُّ وما له وحدةٌ يُسند بقيمتِه، والصغيرُ المجرَّدُ بجوارِه */
-    private function text(string $v): void
+    private function text(string $v, bool $ahead = false): void
     {
         $v = AmountsInWords::inDigits(self::latin($v), true);
         foreach (SpelledNumbers::large($v) as $large) $this->spelled[$large] = true;
@@ -153,6 +202,7 @@ final class AnswerFigures
                 foreach (self::neighbours($v, $f['start'], $f['end']) as $w) $this->near[ltrim($f['key'], '-')][$w] = true;
             } else {
                 $this->check->measuredIn(mb_scrub($f['said']));
+                if (! $ahead) $this->known->measuredIn(mb_scrub($f['said']));
             }
         }
     }

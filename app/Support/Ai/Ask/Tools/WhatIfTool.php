@@ -38,9 +38,9 @@ final class WhatIfTool extends OutlookTool
         $pair = function (string $label, ?string $was, ?string $then, string $means, string $from, string $until, string $asOf, string $cur) use (&$m, $to, $if) {
             if ($was === null || $then === null) return;
             $p = ['from' => $from, 'to' => $until];
-            $m[] = new MeasuredValue("متوقَّع بلا تجربة: {$label}", $was, 'currency', $cur, $to, $means, $p, $asOf);
-            $m[] = new MeasuredValue("متوقَّع بعد التجربة: {$label}", $then, 'currency', $cur, $to, "{$if}. {$means}", $p, $asOf);
-            $m[] = new MeasuredValue("فرقُ التجربة: {$label}", (string) \Brick\Math\BigDecimal::of($then)->minus($was), 'currency', $cur, $to, 'بعد التجربة ناقص بلا تجربة', $p, $asOf);
+            $m[] = new MeasuredValue("متوقَّع بلا تجربة: {$label}", $was, 'currency', $cur, $to, $means, $p, $asOf, true);
+            $m[] = new MeasuredValue("متوقَّع بعد التجربة: {$label}", $then, 'currency', $cur, $to, "{$if}. {$means}", $p, $asOf, true);
+            $m[] = new MeasuredValue("فرقُ التجربة: {$label}", (string) \Brick\Math\BigDecimal::of($then)->minus($was), 'currency', $cur, $to, 'بعد التجربة ناقص بلا تجربة', $p, $asOf, true);
         };
         if ($r['trial']) {
             $end = $r['months'][11]['month'];

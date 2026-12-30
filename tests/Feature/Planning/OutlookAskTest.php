@@ -75,6 +75,7 @@ class OutlookAskTest extends AskReadyCase
         $this->assertSame($o['cash']['expected']['end'], $v['متوقَّع بلا تجربة: النقدُ بعد 13 أسبوعاً']);
         foreach ([[], ['delay' => '-1'], ['sales' => 'كثير']] as $bad) $this->assertFalse(AskTools::run('hub_what_if', $bad, $this->asker)['ok']);
         $this->assertSame(0, PlanningTrial::count());
+        $this->assertSame('30', \App\Support\Collaboration\NotificationLink::screenOf($w['measured'][0]['source'])['params']['delay'], 'والهاتفُ يفتح التجربةَ نفسَها');
         foreach ([$f, $c, $w] as $r) $this->actingAs($this->asker)->get($r['measured'][0]['source'])->assertOk();
     }
 
@@ -88,6 +89,9 @@ class OutlookAskTest extends AskReadyCase
         $ok = $ask('نتوقع 1,000.000 د.ك هذا الشهر [#1].');
         $this->assertTrue($ok['ok'], (string) $ok['message']);
         $this->assertStringContainsString('1,000', (string) $ok['answer']);
+        $this->assertStringNotContainsString(AskPipeline::EXPECTED, (string) $ok['answer'], 'قال «نتوقع»، فلا يُكرَّر');
+        $flat = $ask('مبيعاتُ هذا الشهر 1,000.000 د.ك [#1].');
+        $this->assertStringEndsWith(AskPipeline::EXPECTED . '1,000.000.', (string) $flat['answer']);
         $this->assertStringNotContainsString('8,765', (string) $ask('نتوقع 8,765.000 د.ك هذا الشهر [#1].')['answer']);
     }
 

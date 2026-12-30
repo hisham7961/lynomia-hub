@@ -27,7 +27,7 @@ class NotificationLink
         'companystock.index' => ['stock', ['company', 'state']],
         'companystock.item' => ['stock_item', ['company', 'item']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
-        'companyoutlook.index' => ['outlook', ['company', 'basis', 'part']],
+        'companyoutlook.index' => ['outlook', ['company', 'basis', 'part', 'sales', 'price', 'delay', 'expense', 'once']],
     ];
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
