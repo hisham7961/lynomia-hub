@@ -10,8 +10,6 @@ namespace App\Support\Ai\Verify;
  */
 final class SpelledNumbers
 {
-    private const EN = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|fou?rty|fifty|sixty|seventy|eighty|ninety|dozen';
-
     private const EN_UNITS = 'dinars?|fils|dollars?|euros?|pounds?|riyals?|rials?|dirhams?|cents?|kwd|bhd|omr|sar|aed|qar|usd|eur|gbp|per ?cent|percentage|units?|pieces?|%';
 
     /** Folded as `Text::fold()` does: without marks, and each letter in one form. */

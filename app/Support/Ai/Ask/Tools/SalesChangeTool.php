@@ -73,18 +73,19 @@ final class SalesChangeTool implements AskTool
 
     public function run(User $u, array $args): AskToolResult
     {
-        $companies = Company::query()->whereIn('id', MirrorScope::hubCompanies($u))->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar']);
+        $companies = Company::query()->whereIn('id', MirrorScope::hubCompanies($u))->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')
+            ->mapWithKeys(fn ($name, $id) => [(string) $id => trim((string) $name)])->all();
         $asked = trim((string) ($args['company'] ?? ''));
-        $picked = $asked === '' ? $companies : $companies->filter(fn (Company $c) => $asked === (string) $c->id || mb_strtolower($asked) === mb_strtolower(trim((string) $c->name_ar)));
-        if ($picked->count() !== 1) {
-            return AskToolResult::ok($companies->map(fn (Company $c) => ['company' => (string) $c->name_ar, 'company_id' => (string) $c->id])->values()->all(), [], [],
+        $picked = $asked === '' ? $companies : array_filter($companies, fn (string $name, int|string $id) => $asked === (string) $id || mb_strtolower($asked) === mb_strtolower($name), ARRAY_FILTER_USE_BOTH);
+        if (count($picked) !== 1) {
+            return AskToolResult::ok(array_map(fn (string $name, int|string $id) => ['company' => $name, 'company_id' => (string) $id], $companies, array_keys($companies)), [], [],
                 'لم تُقرأ أرقام: ' . ($asked === '' ? 'للقارئ أكثرُ من شركة' : 'لا شركةَ واحدةً بهذا الاسم في نطاقِه') . '. أعِد النداءَ بـ`company` من القائمة، أو اسأله أيَّها يريد.',
-                false, ['companies' => $companies->modelKeys()]);
+                false, ['companies' => array_map('strval', array_keys($companies))]);
         }
-        $company = $picked->first();
+        $company = (string) array_key_first($picked);
         $metric = $args['metric'] ?? self::METRICS[0];
         [$from, $to] = isset($args['from']) ? [$args['from'], $args['to']] : self::period($args['period'] ?? 'last_30_days');
-        $ask = fn (string $by) => app(SalesComparison::class)->compare($u, ['metric' => $metric, 'companyId' => (string) $company->id, 'from' => $from, 'to' => $to,
+        $ask = fn (string $by) => app(SalesComparison::class)->compare($u, ['metric' => $metric, 'companyId' => $company, 'from' => $from, 'to' => $to,
             'comparison' => $args['comparison'] ?? 'previous', 'by' => $by, 'limit' => self::GROUPS]);
 
         $a = $ask('product');
@@ -101,7 +102,7 @@ final class SalesChangeTool implements AskTool
         }
 
         $note = implode(' ', array_filter([
-            'الشركة: ' . $company->name_ar . '.',
+            'الشركة: ' . $picked[$company] . '.',
             'التعريف: ' . $a['definition'] . '.',
             ($a['state'] ?? '') === 'ok' ? null : 'المقارنةُ غيرُ متاحة: ' . $a['reason'] . '. فلا تقل ارتفع ولا انخفض.',
             isset($a['pct_reason']['text']) ? 'لا نسبة: ' . $a['pct_reason']['text'] . '.' : null,
@@ -111,7 +112,7 @@ final class SalesChangeTool implements AskTool
             self::NOTE,
         ]));
 
-        return AskToolResult::ok($rows, self::measured($a), [], $note, false, ['companies' => [(string) $company->id]]);
+        return AskToolResult::ok($rows, self::measured($a), [], $note, false, ['companies' => [$company]]);
     }
 
     public function stillVisible(User $u, array $seen): bool
