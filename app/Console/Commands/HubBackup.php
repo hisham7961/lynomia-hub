@@ -51,6 +51,8 @@ class HubBackup extends Command
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم
         // إدراجُه خاماً وإلا استُعيدت المحطاتُ بلا تاريخِ من جلس عليها ومتى أُخلي.
         'stations', 'station_assignments',
+        // المصابُ منها محجوبٌ به، فلا يُفتح بعد استعادةٍ على خادمٍ بلا فاحص
+        'file_scans',
         'inbox_documents', 'metric_points', 'audit_chain', 'signal_states', 'change_orders', 'screenshots',
         // (الطور ٤ · WP-4.1) نتائجُ الأمن: حالةُ حَوكمةٍ لا تليمتري — أعمارُ المشكلات
         // (first_seen/resolved) وإقراراتُها لا تُعاد تعبئتُها من الفحوص، فتُنسخ خاماً.

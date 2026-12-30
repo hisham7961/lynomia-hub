@@ -115,6 +115,7 @@ class AttachmentService
             abort_if(\App\Support\Security\UploadPolicy::blocked($f), 422,
                 'هذا النوع من الملفات غير مسموح: ' . Str::limit((string) $f->getClientOriginalName(), 40));
 
+            $seen = \App\Support\Security\Scanning\FileScans::of($f);   // قبل النقل: يُعرف بمساره المؤقت
             $path = $f->store('hub/att', 'local');
 
             $made[] = Attachment::create([
@@ -133,7 +134,7 @@ class AttachmentService
                 'checksum'      => hash_file('sha256', $f->getRealPath()) ?: null,
                 'sort'          => ++$sort,
                 'uploaded_by'   => auth()->id(),
-            ]);
+            ] + ($seen === null ? [] : ['av_status' => $seen->state, 'av_engine' => $seen->engine, 'scanned_at' => now()]));
         }
 
         // وثيقةٌ لها مدّة تدخل رادار «ينتهي قريباً» فوراً لا بعد انقضاء المخبأ

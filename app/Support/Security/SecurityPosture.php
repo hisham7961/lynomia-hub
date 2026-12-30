@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Ops\Health;
 use App\Support\Platform\Audit;
+use App\Support\Security\Scanning\FileScans;
 
 /**
  * وضعية الأمان — **ما المكسور الآن ومن يصلحه**، لا كم مستخدماً وكم مقفلاً.
@@ -22,7 +23,7 @@ class SecurityPosture
 {
     /** ترتيب الفحوص — الأسماء وحدها كي تُنفَّذ كلٌّ منها معزولةً عن أخواتها */
     protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged',
-                             'recoveryCodes', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
+                             'recoveryCodes', 'fileScanner', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
                              'vaultRotation', 'apiStale', 'shareOpen', 'auditChain', 'demoMode', 'ownerCount',
                              'defaultPassword', 'debugMode', 'backupFresh',   // v2.399
                              // (WP-9.4 · §7.13) مفتاحا الطوارئ المفصولان: كانا يُقرآن في
@@ -219,6 +220,21 @@ class SecurityPosture
             'من فقد هاتفَه ولا رمزَ استردادٍ له لا يدخل حتى يُطفئ له غيرُه تحقّقَه. ومالكٌ وحيدٌ لا أحدَ يعلوه ليفعل.',
             $n, $n ? "حساباتٌ بلا رموز: {$n}" . ($owners ? "، منها حساباتُ مالك: {$owners}" : '') . '. يُصدرها كلُّ واحدٍ من ملفّه الشخصيّ.' : '',
             route('users.index', ['twofa' => 'on']));
+    }
+
+    /** بلا فاحصٍ يُقال إن الملفات لا تُفحص، ولا يُدّعى غيرُه */
+    protected static function fileScanner(): array
+    {
+        $s = FileScans::standing();
+        $fix = match (true) {
+            $s === null => 'لا تُفحص الملفات اليوم. ثبّت ClamAV على الخادم واكتب عنوانه في الإعدادات.',
+            ! $s['answers'], $s['old'] => 'الفاحص ' . FileScans::says($s) . '.',
+            default => '',
+        };
+
+        return self::row('file_scanner', 'فحص الملفات المرفوعة', $s === null ? 'wn' : (! $s['answers'] ? 'bad' : ($s['old'] ? 'wn' : 'ok')),
+            'ملف مرفوع قد يحمل برنامجاً خبيثاً يفتحه زميل. منع الامتدادات التنفيذية لا يكشف ما في داخل مستند.',
+            $s === null || $fix !== '' ? 1 : 0, $fix, route('settings.edit'), $s === null ? 'غير موصول' : null);
     }
 
     protected static function twofaCoverage(): array

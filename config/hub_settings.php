@@ -949,6 +949,17 @@ return [
                 'where'  => 'helpers.php::hub_upload_cap ← AttachmentController::store · CommentController::store · DmController::send · InboxDocController::store · ModuleController (قواعد الحقول)',
                 'risk'   => 'سقفُ الخادم يعلو على هذا الرقم دائماً: رفعُه هنا وحده لا يرفع شيئاً إن كان upload_max_filesize/post_max_size أصغر — وPHP يقطع الطلب قبل أن يصل التطبيقَ أصلاً فلا رسالةَ تحقّقٍ تُقال. القيمُ مرفوعةٌ في public/.user.ini و.htaccess، وبطاقةُ الرفع تعرض الحدَّ الفعليّ وتقول متى كان الخادمُ هو القاطع.',
             ],
+            'files.scanner' => [
+                'label'  => 'عنوان فاحص الملفات (ClamAV)',
+                'type'   => 'text',
+                'def'    => 'فارغ: لا تُفحص الملفات',
+                'default'     => '',
+                'validation'  => ['re' => \App\Support\Security\Scanning\ClamAv::ADDRESS_RE, 'msg' => 'مقبس على الخادم نفسه مثل /run/clamav/clamd.ctl، أو عنوان على الشبكة الداخلية مثل 127.0.0.1:3310. لا تعمية في الطريق إليه، فلا يُقبل عنوان عام'],
+                'doc'         => 'على خادم أوبونتو: apt install clamav-daemon، ثم اكتب /run/clamav/clamd.ctl، وأضف مستخدم الموقع إلى مجموعة clamav. وارفع StreamMaxLength في إعداد clamd إلى أقصى حجم ملف عندك.',
+                'effect' => 'مع عنوانٍ هنا يُفحص كل ملف قبل حفظه: ما وُجد فيه برنامج خبيث يُرفض ويُقيَّد في سجل الأمن، وما لم يجب عنه الفاحص لا يُرفع. وما حُفظ قبل ذلك يُفحص كل ليلة، والمصاب منه يُحجب ولا يُحذف. وفارغاً لا يُفحص شيء، ويقول ذلك مركز الأمن.',
+                'where'  => 'Http/Middleware/ScanUploads وSupport/Security/Scanning/FileScans، والأمر hub:scan-files كل ليلة',
+                'risk'   => 'إن توقف الفاحص توقف رفع الملفات كلها حتى يعود، ويصل تنبيه بذلك إلى المالك. وملف أكبر من حد الفاحص يُرفض.',
+            ],
             // ── Control Plane: Phase 2 (WP-2.1) — عتباتُ التشغيل، بافتراضيّاتٍ تساوي ثوابتَ الأمس حرفياً ──
             'ops.cpu_warn' => [
                 'label'  => 'عتبة تحذير المعالج (٪)',

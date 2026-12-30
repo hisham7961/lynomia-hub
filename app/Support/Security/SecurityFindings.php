@@ -61,6 +61,7 @@ class SecurityFindings
         // مقصودةٌ نُسيت مرفوعةً تُعطّل التصديرَ أو سكَّ الرموز صمتاً — انتباهٌ لا إنذار
         'freeze_exports' => 'medium',
         'freeze_tokens'  => 'medium',
+        'file_scanner'   => 'medium',     // الملفاتُ المرفوعة لا يفحصها أحد، أو الفاحصُ صامت
     ];
 
     /**

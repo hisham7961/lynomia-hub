@@ -130,7 +130,7 @@ Route::match(['get', 'post'], 'verify', [\App\Http\Controllers\Web\EsignControll
 Route::get('verify/{code}/doc', [\App\Http\Controllers\Web\EsignController::class, 'verifyDoc'])
     ->name('sign.verify.doc')->middleware('throttle:20,1');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'files.scan'])->group(function () {
     // التوقيع الإلكتروني — الجهة الداخلية (بصلاحية العقود)
     Route::get('esign', [\App\Http\Controllers\Web\EsignController::class, 'index'])->name('esign.index');
     Route::post('esign', [\App\Http\Controllers\Web\EsignController::class, 'store'])->name('esign.store');
