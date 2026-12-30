@@ -33,6 +33,13 @@ class Approval extends Model
         'decided_at' => 'datetime',
     ];
 
+    /** لماذا لا تُستعاد نسخُه؟ — ما حُسم لا يتغيّر محتواه بعد القرار، ولا يعود معلّقاً فيُنفَّذ مرّتين */
+    public function restoreRefusal(): ?string
+    {
+        return $this->decided_at === null && in_array($this->status, [null, '', 'معلّق'], true)
+            ? null : 'هذا الطلب حُسم، فلا تُستعاد نسخُه.';
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Project::class, 'project_id');

@@ -64,7 +64,7 @@ class AuditRemainderTest extends TestCase
         $v = DB::table('record_versions')->where('record_id', $e->id)->orderBy('version')->first();
         $this->assertNotNull($v);
 
-        $this->actingAs($clerk)->post("/m/hr/{$e->id}/restore/{$v->version}");
+        $this->actingAs($clerk)->from('/')->post("/m/hr/{$e->id}/versions/{$v->version}")->assertRedirect('/');
 
         $this->assertSame('الاسم الثاني', Employee::find($e->id)->name,
             'الاستعادة كتبت فوراً بينما التعديل المباشر يمرّ بالموافقات — بابٌ حول الحماية');
