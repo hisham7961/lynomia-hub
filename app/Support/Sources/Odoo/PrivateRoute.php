@@ -96,7 +96,7 @@ final class PrivateRoute
     private static function whyNotThese(array $ips, string $host, int $port): ?string
     {
         if ($ips === []) return 'تعذّر تحليل اسم المضيف: ' . $host;
-        if (count($ips) > self::MOST_ADDRESSES) return $host . ' يؤدّي إلى ' . count($ips) . ' عنواناً، ولا يُؤذن بأكثر من ' . self::MOST_ADDRESSES;
+        if (count($ips) > self::MOST_ADDRESSES) return $host . ' يؤدّي إلى عناوينَ كثيرة (' . count($ips) . ')، ولا يُؤذن بأكثر من ' . self::MOST_ADDRESSES;
         foreach ($ips as $ip) if (($why = self::whyNever($ip, $port)) !== null) return $why;
 
         return null;
