@@ -144,9 +144,10 @@ final class ApprovalLife
      *
      * @return Builder<Approval>
      */
-    public static function mine(User $u): Builder
+    public static function mine(User $u, ?int $limit = null): Builder
     {
-        return Approval::query()->pending()->requestedBy((string) $u->id)->orderByDesc('created_at')->orderByDesc('id');
+        return Approval::query()->pending()->requestedBy((string) $u->id)->orderByDesc('created_at')->orderByDesc('id')
+            ->when($limit, fn (Builder $q, int $n) => $q->limit($n));
     }
 
     // ── الانتهاء ──

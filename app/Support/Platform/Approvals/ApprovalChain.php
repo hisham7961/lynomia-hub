@@ -354,15 +354,17 @@ final class ApprovalChain
     public static function waitingOn(mixed $q, string $uid, bool $instead = false): void
     {
         $named = fn ($w) => $w->where('approver_id', $uid)->orWhere('chain', 'LIKE', '%"' . $uid . '"%');
+        $stuck = $instead && self::ready() ? self::stuck() : [];
         $q->where(self::ready() ? fn ($w) => $w->where('turn_id', $uid)->orWhere(fn ($o) => $o->whereNull('turn_id')->where($named))
-            ->when($instead && $stuck = self::stuck(), fn ($o) => $o->orWhereIn('id', $stuck)) : $named);
+            ->when($stuck, fn ($o) => $o->orWhereIn('id', $stuck)) : $named);
     }
 
     /** يُسقط من القائمة متتابعاً لم يبلغ دورُه هذا الشخص؛ وغيرُ المتتابع كما هو. و`$instead` كما في `waitingOn` */
     public static function reached(mixed $q, ?string $uid, bool $instead = false): void
     {
-        if (self::ready()) $q->where(fn ($w) => $w->whereNull('turn_id')->orWhere('turn_id', $uid)
-            ->when($instead && $stuck = self::stuck(), fn ($o) => $o->orWhereIn('id', $stuck)));
+        if (! self::ready()) return;
+        $stuck = $instead ? self::stuck() : [];
+        $q->where(fn ($w) => $w->whereNull('turn_id')->orWhere('turn_id', $uid)->when($stuck, fn ($o) => $o->orWhereIn('id', $stuck)));
     }
 
     // ── العرض ──

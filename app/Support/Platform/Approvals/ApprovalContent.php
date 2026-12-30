@@ -45,7 +45,7 @@ final class ApprovalContent
         if ($a->getKey() === null) return [];
 
         return Attachment::query()->where('module', 'approvals')->where('record_id', (string) $a->getKey())->orderBy('id')
-            ->get(['id', 'checksum'])->map(fn (Attachment $f) => [(string) $f->id, (string) $f->checksum])->all();
+            ->get(['id', 'checksum'])->map(fn ($f) => [(string) $f->id, (string) $f->checksum])->all();
     }
 
     /** بصمةُ المحتوى ومرفقاتِه — ما يُختم على الطلب، ولا يُرسل */
