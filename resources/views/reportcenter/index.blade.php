@@ -14,7 +14,7 @@
         <label>التكرار <select class="inp" name="frequency">@foreach ($R::ALL as $k => $n)<option value="{{ $k }}" @selected($k === $fr)>{{ $n }}</option>@endforeach</select></label>
         <label class="on-weekly">اليوم <select class="inp" name="weekday">@foreach ($R::DAYS as $k => $n)<option value="{{ $k }}" @selected((int) old('weekday', ($s['frequency'] ?? '') === 'weekly' ? $s['day'] : 7) === $k)>{{ $n }}</option>@endforeach</select></label>
         <label class="on-monthly">يوم الشهر <input class="inp" type="number" name="monthday" min="1" max="{{ $R::LAST_SAFE_DAY }}" value="{{ old('monthday', ($s['frequency'] ?? '') === 'monthly' ? $s['day'] : 3) }}"></label>
-        <label>الساعة <select class="inp" name="hour">@for ($i = 0; $i < 24; $i++)<option value="{{ $i }}" @selected((int) old('hour', $s['hour'] ?? 9) === $i)>{{ sprintf('%02d:00', $i) }}</option>@endfor</select></label>
+        <label>الساعة <select class="inp" name="hour" data-cf>@for ($i = 0; $i < 24; $i++)<option value="{{ $i }}" @selected((int) old('hour', $s['hour'] ?? 9) === $i)>{{ sprintf('%02d:00', $i) }}</option>@endfor</select></label>
         <fieldset class="wide rc-people"><legend>المستلمون، ممّن يفتح هذا التقريرَ اليوم</legend>@foreach ($people as $id => $n)<label class="chk"><input type="checkbox" name="people[]" value="{{ $id }}" @checked(in_array($id, (array) $chosen, true))> {{ $n }}</label>@endforeach</fieldset>
         @foreach (['frequency', 'day', 'monthday', 'hour', 'people', 'people.*'] as $k)@error($k)<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror @endforeach
         <button class="btn p">ابدأ الإرسال</button><a class="btn ghost" href="{{ route('reportcenter.index') }}">لاحقاً</a></form>
@@ -29,19 +29,19 @@
             <small>@if ($s['active']){{ $s['words'] }}. القادم <bdi dir="ltr">{{ $s['next'] }}</bdi>@else{{ $says[$s['status']] ?? 'الإرسالُ متوقّف' }}@endif</small>
             @if ($s['active'])<small>{{ implode('، ', array_map(fn ($p) => $p['name'] . ($p['last'] && $p['last'] !== 'sent' ? ' (' . $says[$p['last']] . ')' : ''), $s['people'])) ?: 'لا مستلمَ باقٍ' }}</small>@endif
             @endif</div>
-        <div class="acts">@if ($x['open'])@if ($x['fixed'])<small>فترتُه ثابتةٌ فلا يُجدول</small>@else<a class="btn ghost sm" href="{{ route('reportcenter.index', ['plan' => $x['id']]) }}#plan">{{ $x['schedule'] ? 'عدّل الموعد' : 'جدوله' }}</a>@endif @endif
+        <div class="rc-acts">@if ($x['open'])@if ($x['fixed'])<small>فترتُه ثابتةٌ فلا يُجدول</small>@else<a class="btn ghost sm" href="{{ route('reportcenter.index', ['plan' => $x['id']]) }}#plan">{{ $x['schedule'] ? 'عدّل الموعد' : 'جدوله' }}</a>@endif @endif
             @if ($x['schedule'] && $x['schedule']['active'])<form method="POST" action="{{ route('reportcenter.schedule.stop', $x['id']) }}">@csrf @method('DELETE')<button class="btn ghost sm">أوقف الإرسال</button></form>@endif
             <form method="POST" action="{{ route('reportcenter.saved.destroy', $x['id']) }}" data-confirm="حذف «{{ $x['name'] }}»{{ $x['schedule'] ? ' وموعده' : '' }}؟">@csrf @method('DELETE')<button class="btn ghost sm">احذف</button></form></div></li>@endforeach</ul>
 </section>
 @endif
 @if ($find === '' && $received)
 <section class="sl-why" aria-labelledby="rc-r"><h3 id="rc-r">يصلني من زملائي</h3>
-    <ul class="rc-list">@foreach ($received as $x)<li><div><b>{{ $x['name'] }}</b><small>من {{ $x['from'] }}، {{ $x['words'] }}</small></div><div class="acts"><form method="POST" action="{{ route('reportcenter.received.leave', $x['id']) }}">@csrf @method('DELETE')<button class="btn ghost sm">لا ترسله إليّ</button></form></div></li>@endforeach</ul></section>
+    <ul class="rc-list">@foreach ($received as $x)<li><div><b>{{ $x['name'] }}</b><small>من {{ $x['from'] }}، {{ $x['words'] }}</small></div><div class="rc-acts"><form method="POST" action="{{ route('reportcenter.received.leave', $x['id']) }}">@csrf @method('DELETE')<button class="btn ghost sm">لا ترسله إليّ</button></form></div></li>@endforeach</ul></section>
 @endif
 @if ($find === '' && count($files))
 <section class="sl-why" id="files" aria-labelledby="rc-f"><h3 id="rc-f">ملفّاتي</h3><p class="sub">تبقى يوماً، والحقُّ يُفحص عند كلِّ تنزيل.</p>
     <ul class="rc-list">@foreach ($files as $x)<li><div><b>{{ $x->title }}</b><small>@if ($x->status === 'ready')جاهز، {{ number_format($x->rows) }} سطراً@elseif ($x->status === 'stopped'){{ $x->reason }}@else يُجهَّز: {{ number_format($x->rows) }} من {{ number_format($x->total) }}@endif، <bdi dir="ltr">{{ $x->created_at->format('Y-m-d H:i') }}</bdi></small></div>
-        @if ($x->status === 'ready')<div class="acts"><a class="btn ghost sm" href="{{ route('reportcenter.file', $x->id) }}">نزّل</a></div>@endif</li>@endforeach</ul></section>
+        @if ($x->status === 'ready')<div class="rc-acts"><a class="btn ghost sm" href="{{ route('reportcenter.file', $x->id) }}">نزّل</a></div>@endif</li>@endforeach</ul></section>
 @endif
 
 @if (! $reports)@include('partials.empty', ['text' => $find === '' ? 'لا تقاريرَ تفتح لحسابك بعد. تظهر هنا بقدر ما تراه من وحدات Hub.' : 'لا تقريرَ يجيب «' . $find . '» ممّا يفتح لحسابك. جرّب كلمةً أخرى: ربح، ذمم، مبيعات، مخزون.'])@endif

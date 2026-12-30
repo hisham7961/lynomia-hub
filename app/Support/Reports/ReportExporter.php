@@ -53,9 +53,12 @@ final class ReportExporter
     public static function advance(ReportExport $e, int $seconds): void
     {
         $until = microtime(true) + $seconds;
+        $was = $e->fresh()?->held_until;
         $mine = ReportExport::query()->whereKey($e->id)->where('status', ReportExport::PREPARING)->where(fn ($q) => $q->whereNull('held_until')->orWhere('held_until', '<', now()))
             ->update(['held_until' => now()->addSeconds(self::HOLD)]);
         if ($mine !== 1) return;
+        // انقطع كاتبُه وهو يكتب: قد تكون صفحتُه في الملفّ ولم تُسجَّل، فيُعاد من أوّله كي لا يتكرّر سطر
+        if ($was !== null) $e->update(['page' => 0, 'rows' => 0]);
         $e->refresh();
         try {
             do {

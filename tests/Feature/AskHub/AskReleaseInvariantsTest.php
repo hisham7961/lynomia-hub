@@ -114,7 +114,7 @@ class AskReleaseInvariantsTest extends TestCase
         // ── ② كتالوجُ الأدواتِ مُعلَنٌ في النداءِ نفسِه
         $declared = $this->toolNames($this->sent[0]);
         $this->assertNotEmpty($declared, '**الحلقةُ ②: لا كتالوجَ أدواتٍ في الحمولة**');
-        $this->assertSame([], array_diff($declared, AskTools::TOOLS),
+        $this->assertSame([], array_diff($declared, AskTools::names()),
             '**أداةٌ مُعلَنةٌ خارجَ المفرداتِ المغلقة**');
 
         // ── ③ + ④ + ⑤ طلبُ الأداةِ أُذن له وتُفِّذ — والدورةُ الثانيةُ تحمل نتيجتَه
@@ -210,7 +210,7 @@ class AskReleaseInvariantsTest extends TestCase
 
         foreach ($this->sent as $i => $payload) {
             foreach ($this->toolNames($payload) as $name) {
-                $this->assertContains($name, AskTools::TOOLS,
+                $this->assertContains($name, AskTools::names(),
                     "أداةٌ غيرُ معروفةٍ في النداءِ {$i}: {$name}");
                 $this->assertNotContains($name, AskTools::WRITE_TOOLS,
                     "**أداةُ كتابةٍ خرجت إلى البوّابة: {$name}**");

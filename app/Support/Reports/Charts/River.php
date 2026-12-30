@@ -11,7 +11,7 @@ namespace App\Support\Reports\Charts;
 final class River
 {
     private const GAP = 8.0;
-    private const PITCH = 48.0;   // أقلُّ ما يسع اسماً ومبلغَه
+    private const PITCH = 58.0;   // أقلُّ ما يسع اسماً في سطرين ومبلغَه
     private const JOIN = 38.0;
     private const PART = 52.0;
     private const UNKNOWN = 9.0;  // سُمكُ المتقطّع: ليس مقداراً

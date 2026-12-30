@@ -23,7 +23,7 @@ final class FindReportTool implements AskTool
 
     public function schema(User $u, array $catalog): ?array
     {
-        if (ReportCatalogue::visible($u) === []) return null;
+        if (! ReportCatalogue::any($u)) return null;
 
         return [
             'description' => 'يدلّ على التقرير أو الشاشة التي تجيب سؤالاً: «أيُّ تقريرٍ يجيبني عن…؟» و«أين أرى…؟». يعيد أسماءً لا أرقاماً، والرابطُ يظهر تحت الجواب. '

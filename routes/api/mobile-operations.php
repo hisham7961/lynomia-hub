@@ -11,7 +11,7 @@
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
-use App\Http\Controllers\Api\MobileReportsController as Reports;
+use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
 use Illuminate\Support\Facades\Route;
 

@@ -60,6 +60,18 @@ class ReportExportTest extends ReportsCase
         $this->assertCount(ReportExporter::PAGE + 40, array_filter($lines, fn ($l) => str_contains($l, 'حساب ')), 'سطرٌ سقط أو تكرّر بين صفحتين');
     }
 
+    /** كاتبٌ انقطع بعد أن كتب وقبل أن يسجّل: لا سطرَ يتكرّر */
+    public function test_a_writer_that_was_cut_off_does_not_repeat_a_line(): void
+    {
+        $e = $this->long($this->manager());
+        ReportExporter::advance($e, 0);
+        file_put_contents(Storage::disk('local')->path(ReportExporter::path($e)), "سطرٌ حساب مقطوع\n", FILE_APPEND);
+        $e->fresh()->update(['held_until' => now()->subSecond()]);
+        ReportExporter::advance($e->fresh(), 60);
+        $this->assertSame(['ready', $e->total], [$e->fresh()->status, $e->fresh()->rows]);
+        $this->assertStringNotContainsString('مقطوع', Storage::disk('local')->get(ReportExporter::path($e)));
+    }
+
     /** @return iterable<string, array{0: callable}> */
     public static function withdrawals(): iterable
     {

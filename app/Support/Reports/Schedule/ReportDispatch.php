@@ -37,6 +37,12 @@ final class ReportDispatch
 
     private const TRIES = 3;
 
+    /** سجلُّ ما أُرسل يبقى سنةً وأكثر: يكفي لكلِّ تعويضٍ ولكلِّ سؤال */
+    public static function prune(): void
+    {
+        ReportDelivery::query()->where('created_at', '<', now()->subDays(400))->delete();
+    }
+
     /** @return array{sent: int, incomplete: int, withheld: int, failed: int, stopped: int} */
     public static function run(?CarbonImmutable $now = null, int $seconds = 40): array
     {

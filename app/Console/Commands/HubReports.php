@@ -30,6 +30,7 @@ class HubReports extends Command
             }
         }
         $n = ReportDispatch::run();
+        ReportDispatch::prune();
         $old = ReportExporter::purge();
         $this->line("أُرسل {$n['sent']}، لم يكتمل مصدرُه {$n['incomplete']}، بلا حقّ {$n['withheld']}، توقّف {$n['stopped']}، تعذّر {$n['failed']}، ملفّاتٌ حُذفت {$old}");
         $bad = $broken + $n['failed'];

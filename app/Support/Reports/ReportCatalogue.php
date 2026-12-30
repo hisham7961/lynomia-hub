@@ -78,10 +78,25 @@ final class ReportCatalogue
         return $out;
     }
 
+    /** أيفتح له شيءٌ منه؟ لشريط التنقّل في كلِّ صفحة: الشاشاتُ أوّلاً لأنها بلا قراءةِ شركات */
+    public static function any(User $u): bool
+    {
+        foreach (hub_top_links($u) as $l) if (isset(self::SCREENS[$l['key']])) return true;
+
+        return self::runnableFor($u) !== [];
+    }
+
     /** ما يُشغَّل لهذا القارئ وحدَه، بلا الشاشات @return array<string, ReportDefinition> */
     public static function runnableFor(User $u): array
     {
-        return array_filter(self::runnable(), fn (ReportDefinition $d) => self::opens($u, $d));
+        // شركاتُ كلِّ مجالٍ مرّةً لا لكلِّ تقرير
+        $has = $out = [];
+        foreach (self::runnable() as $k => $d) {
+            $has[(string) $d->area] ??= self::hasCompany($u, $d);
+            if ($has[(string) $d->area] && self::shows($u, $d)) $out[$k] = $d;
+        }
+
+        return $out;
     }
 
     /** تقريرٌ يُشغَّل، أو null: مجهولٌ أو محجوبٌ — لا يُقال أيُّهما */
@@ -128,8 +143,17 @@ final class ReportCatalogue
 
     private static function opens(User $u, ReportDefinition $d): bool
     {
-        if (($d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u)) === []) return false;
+        return self::shows($u, $d) && self::hasCompany($u, $d);
+    }
 
+    private static function hasCompany(User $u, ReportDefinition $d): bool
+    {
+        return ($d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u)) !== [];
+    }
+
+    /** ما يكشف رصيدَ البنوك أو أسماءَ العملاء لا يُعرض على من حُجبا عنه */
+    private static function shows(User $u, ReportDefinition $d): bool
+    {
         return (! $d->cash || Books::seesCash($u)) && (! $d->names || MirrorScope::seesCustomers($u));
     }
 
