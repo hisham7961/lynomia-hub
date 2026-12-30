@@ -25,6 +25,7 @@ final class AiBills
 
     private const ROWS = 500;
 
+    /** عشرون صفحةً من هذه عشرةُ آلافِ صفّ: حدُّ ما تعدّه البوّابة */
     private const PAGE = 500;
 
     private const PAGES = 20;
@@ -56,13 +57,14 @@ final class AiBills
     /**
      * سجلُّ المدّة صفحةً صفحة، ولا يبقى منه إلا ما يخصّ نداءاتِنا. ونداءٌ أعادته البوّابةُ على نشرةٍ أخرى له أكثرُ من صفّ، فكلفتُه مجموعُها.
      * والكلفةُ تُكتب مرّةً واحدة: فإن انقطعت القراءةُ تُرك ما في آخر صفحةٍ قُرئت للجولة التالية، فقد تكون له بقيّة.
+     * وصفٌّ يُكتب عندها أثناء القراءة يزيح ما بعده، فيعود في صفحتين ويُعدّ مرّة.
      *
      * @param  array<string, string>  $ours  معرّفُ النداء ⇒ معرّفُ صفِّه
      * @return array{bills: array<string, array{cost: float, tokens: ?int}>, why: ?string}
      */
     private static function read(\DateTimeInterface $from, \DateTimeInterface $to, array $ours): array
     {
-        $bills = $last = [];
+        $bills = $last = $counted = [];
         for ($page = 1; $page <= self::PAGES; $page++) {
             $res = LiteLlmAdmin::spendBetween($from, $to, $page, self::PAGE);
             if (! $res['ok']) return ['bills' => array_diff_key($bills, $last), 'why' => (string) $res['error']];
@@ -74,13 +76,18 @@ final class AiBills
                 $id = $ours[(string) ($meta['litellm_call_id'] ?? '')] ?? $ours[(string) ($line['request_id'] ?? '')] ?? null;
                 $cost = is_numeric($line['spend'] ?? null) ? (float) $line['spend'] : 0.0;
                 if ($id === null || $cost <= 0) continue;
+                $last[$id] = true;
+                $row = (string) ($line['request_id'] ?? '');
+                if ($row !== '' && isset($counted[$row])) continue;
+                $counted[$row] = true;
 
                 $tokens = is_numeric($line['total_tokens'] ?? null) ? (int) $line['total_tokens'] : null;
                 $bills[$id] = ['cost' => ($bills[$id]['cost'] ?? 0.0) + $cost,
                     'tokens' => $tokens === null ? ($bills[$id]['tokens'] ?? null) : ($bills[$id]['tokens'] ?? 0) + $tokens];
-                $last[$id] = true;
             }
-            if ($log === [] || $page >= (int) ($res['data']['total_pages'] ?? 1)) return ['bills' => $bills, 'why' => null];
+            // البوّابةُ لا تعدّ بعد هذا الحدّ، فصفحةٌ ممتلئةٌ عنده ليست آخرَ السجلّ
+            $more = $page < (int) ($res['data']['total_pages'] ?? 1) || ($page === self::PAGES && count($log) >= self::PAGE);
+            if ($log === [] || ! $more) return ['bills' => $bills, 'why' => null];
         }
 
         return ['bills' => array_diff_key($bills, $last), 'why' => 'قُرئ أوّلُ ' . self::PAGES * self::PAGE . ' صفٍّ من السجلِّ وفيه أكثر'];

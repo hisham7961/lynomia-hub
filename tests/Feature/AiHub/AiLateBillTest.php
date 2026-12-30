@@ -19,6 +19,7 @@ use App\Support\Platform\Settings;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\Feature\AskHub\LiteLlmFixtures;
 
 /**
@@ -177,9 +178,10 @@ class AiLateBillTest extends AiGuardCase
         });
     }
 
+    /** صفٌّ في سجلِّ البوّابة، ومعرّفُه `request_id` لا يتكرّر فيها ولو كان النداءُ واحداً */
     private function line(string $call, mixed $spend, array $more = []): array
     {
-        return $more + ['request_id' => 'chatcmpl-' . substr($call, 0, 8), 'spend' => $spend, 'total_tokens' => 70, 'metadata' => ['litellm_call_id' => $call]];
+        return $more + ['request_id' => 'chatcmpl-' . Str::random(8), 'spend' => $spend, 'total_tokens' => 70, 'metadata' => ['litellm_call_id' => $call]];
     }
 
     private function lookups(): int
@@ -263,7 +265,8 @@ class AiLateBillTest extends AiGuardCase
     {
         $whole = $this->timedOut();
         $split = $this->timedOut();
-        $pages = [1 => [$this->line($whole->id, 0.05)], 2 => [$this->line($split->id, 0.03)], 3 => [$this->line($split->id, 0.02)]];
+        $first = $this->line($split->id, 0.03);   // وعاد في الثانية، فلا يُظنّ أنّ نداءَه اكتمل في الأولى
+        $pages = [1 => [$this->line($whole->id, 0.05), $first], 2 => [$first], 3 => [$this->line($split->id, 0.02)]];
         $broken = true;
         Http::swap(new Factory());
         Http::fake(function ($req) use (&$broken, $pages) {
@@ -280,6 +283,46 @@ class AiLateBillTest extends AiGuardCase
         $broken = false;
         $this->assertSame(['why' => null, 'waiting' => 1, 'billed' => 1], AiBills::collect());
         $this->assertSame(50_000, $split->fresh()->cost_micro);
+    }
+
+    /** صفٌّ كُتب بين قراءة صفحتين يزيح ما بعده، فيعود آخرُ الأولى في أوّل الثانية */
+    public function test_صفٌّ_عاد_في_الصفحة_التالية_لا_يُحسب_مرّتين(): void
+    {
+        $e = $this->timedOut();
+        $row = $this->line($e->id, 0.05);
+        $nameless = $this->line($e->id, 0.01, ['request_id' => null]);   // بلا معرّفٍ لا يُعرف أهو المعاد، فيُعدّ
+        Http::swap(new Factory());
+        Http::fake(function ($req) use ($row, $nameless) {
+            parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $q);
+
+            return Http::response(['data' => $q['page'] === '1' ? [$row] : [$row, $nameless, $nameless], 'total_pages' => 2]);
+        });
+        $this->travel(5)->minutes();
+
+        $this->assertSame(1, AiBills::collect()['billed']);
+        $this->assertSame([70_000, 210], [$e->fresh()->cost_micro, $e->fresh()->total_tokens]);
+    }
+
+    /** البوّابةُ لا تعدّ بعد عشرة آلاف صفّ وتقول إن الصفحةَ العشرين آخرُها */
+    public function test_سجلٌّ_بلغ_سقفَ_عدِّ_البوّابة_لا_يُقال_إنه_قُرئ_كلُّه(): void
+    {
+        $e = $this->timedOut();
+        $others = array_fill(0, 499, $this->line('x', 1.0));
+        $busy = true;
+        Http::swap(new Factory());
+        Http::fake(function ($req) use (&$busy, $others, $e) {
+            parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $q);
+            if (! $busy) return Http::response(['data' => [$this->line($e->id, 0.03), $this->line($e->id, 0.02)], 'total_pages' => 1]);
+
+            return Http::response(['data' => [...$others, $this->line($q['page'] === '20' ? $e->id : 'x', 0.03)], 'total_pages' => 20]);
+        });
+        $this->travel(5)->minutes();
+
+        $r = AiBills::collect();
+        $this->assertSame([0, true], [$r['billed'], str_contains((string) $r['why'], 'وفيه أكثر')]);
+        $busy = false;
+        $this->assertSame(1, AiBills::collect()['billed']);
+        $this->assertSame(50_000, $e->fresh()->cost_micro);
     }
 
     public function test_لا_اتّصال_حيث_لا_ينفع(): void
