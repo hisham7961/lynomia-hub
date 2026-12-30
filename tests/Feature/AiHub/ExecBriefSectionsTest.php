@@ -2,26 +2,37 @@
 
 namespace Tests\Feature\AiHub;
 
+use App\Models\AiCommitment;
 use App\Models\AiModel;
 use App\Models\AiProfile;
 use App\Models\AiProvider;
 use App\Models\Company;
+use App\Models\ComplianceItem;
 use App\Models\HubNotification;
+use App\Models\KpiDef;
+use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
+use App\Models\WorkUpdate;
 use App\Support\Ai\Brief\BriefSections;
 use App\Support\Ai\Brief\ExecBrief;
 use App\Support\Ai\Gateway\AiGateway;
+use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Collaboration\Inbox;
 use App\Support\Insights\ActionCenter;
+use App\Support\Insights\Duties\DutyBook;
+use App\Support\Insights\Duties\Proof;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\FeatureRegistry;
 use App\Support\Platform\Settings;
 use App\Support\Sources\MirrorScope;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Feature\AskHub\LiteLlmFixtures;
 use Tests\Feature\Metrics\MirrorFixture;
@@ -313,5 +324,58 @@ class ExecBriefSectionsTest extends TestCase
         $down = false;
         $this->assertContains(Inbox::SOURCES['requests'][0], $r['missing']);
         $this->assertSame('partial', $this->sections()['waiting']['state']);
+    }
+
+    /** لكلِّ عددٍ صيغتُه، والنصُّ كما يُقرأ: حرفٌ يُقصّ نصفُه يُسقط الأقسامَ كلَّها من الحفظ */
+    public function test_وقسمُ_الالتزامات_يقول_ما_فات_وما_اقترب_وما_لا_يُعرف_حالُه(): void
+    {
+        Storage::fake('local');
+        [$a, $b] = [Company::create(['name_ar' => 'ألِف']), Company::create(['name_ar' => 'باء'])];
+        foreach ([$a, $b] as $c) CompanyFeatures::set($this->owner, DutyBook::FEATURE, (string) $c->id, true, 'تجربة');
+        ExecBrief::build($this->owner);
+        $this->assertSame(['لا موعدَ فات ولا اقترب', []], [$this->sections()['duties']['says'], $this->sections()['duties']['lines']]);
+
+        $add = fn (Company $c, ?string $due) => ComplianceItem::create(['title' => 'رخصة', 'kind' => 'ضريبة', 'company_id' => $c->id, 'status' => 'مطلوب إجراء', 'due' => $due]);
+        foreach (['2026-10-01', '2026-11-01', '2026-12-01'] as $due) $add($a, $due);
+        $add($b, null);
+        ExecBrief::build($this->owner);
+        $this->assertSame(['المتأخّر: 3 التزامات، وما لا نعرف حالَه: التزام واحد', ['ألِف: المتأخّر: 3 التزامات']], [$this->sections()['duties']['says'], array_column($this->sections()['duties']['lines'], 'text')]);
+
+        // ودليلٌ ينتهي بعد أسبوعين يقترب موعدُه، ولا شيءَ متأخّراً في شركته
+        foreach ([1, 2] as $i) Proof::upload($this->owner, 'compliance', $add($b, '2027-12-01'), UploadedFile::fake()->createWithContent("د{$i}.pdf", "%PDF-1.4\n{$i}"), ['valid_until' => '2027-01-14']);
+        ExecBrief::build($this->owner);
+        $this->assertSame(['المتأخّر: 3 التزامات، وما يقترب موعدُه: التزامان، وما لا نعرف حالَه: التزام واحد',
+            ['ألِف: المتأخّر: 3 التزامات', 'باء: ما يقترب موعدُه: التزامان، وما لا نعرف حالَه: التزام واحد']],
+            [$this->sections()['duties']['says'], array_column($this->sections()['duties']['lines'], 'text')]);
+        $this->actingAs($this->owner)->get(route('ai.brief'))->assertOk()->assertSee('المتأخّر: 3 التزامات');
+    }
+
+    public function test_وأقسامُ_المؤشّرات_والمخاطر_وما_ينتظر_من_المساعد_بنصِّها(): void
+    {
+        KpiDef::create(['name' => 'مشاريعُ جارية', 'unit' => 'مشروع', 'target' => 500, 'good' => 'up', 'formula' => ['a' => ['agg' => 'count', 'module' => 'projects', 'col' => null, 'st' => 'قيد التنفيذ'], 'combine' => 'none'], 'sort' => 0]);
+        $project = Project::create(['name' => 'بوابة الدفع', 'status' => 'قيد التنفيذ']);
+        DB::table('project_understanding')->insert(['id' => (string) Str::uuid(), 'project_id' => $project->id, 'sections' => json_encode(['risks' => ['المورّدُ لم يُسلّم', 'خطرٌ ثانٍ']], JSON_UNESCAPED_UNICODE), 'status' => 'ok', 'created_at' => now(), 'updated_at' => now()]);
+        $task = Task::create(['title' => 'ربط بوابة الدفع', 'status' => 'قيد التنفيذ', 'progress' => 40, 'project_id' => $project->id, 'assignee_id' => $this->employee->id]);
+        $report = WorkUpdate::create(['project_id' => $project->id, 'task_id' => $task->id, 'work_date' => now()->toDateString(), 'done' => 'أنهيتُ ربطَ واجهة الدفع مع البنك واختبرتُ ثلاث عمليات ناجحة']);
+        $this->assertTrue(ProposalService::propose('task_progress', (string) $task->id, 80, 'التقريرُ يذكر إنهاءَ الربط', [['module' => 'updates', 'record_id' => (string) $report->id, 'quote' => 'أنهيتُ ربطَ واجهة الدفع مع البنك']], 85, 'test')['ok']);
+        AiCommitment::create(['user_id' => $this->employee->id, 'what' => 'إنهاء الربط', 'source_id' => $report->id, 'said_on' => '2026-12-20', 'due_on' => '2026-12-21', 'status' => 'escalated', 'dedupe' => Str::random(40)]);
+        ExecBrief::build($this->owner);
+        $s = array_map(fn (array $x) => [$x['state'], $x['says'], array_column($x['lines'], 'text')], $this->sections());
+        $this->assertSame(['ok', 'مؤشّر واحد خارجَ الهدف', ['مشاريعُ جارية']], $s['kpis']);
+        $this->assertSame(['ok', 'ما في ملفّه خطر: مشروع واحد', ['بوابة الدفع: المورّدُ لم يُسلّم']], $s['risks']);
+        $this->assertSame(['ok', null, ['اقتراح واحد بانتظار قرارك', 'وعودٌ لم يُجب عنها أصحابُها ووصلت إلى مديريهم: 1']], $s['assistant']);
+    }
+
+    public function test_وحرفٌ_معطوبٌ_في_قسمٍ_لا_يُسقط_الأقسامَ_كلَّها(): void
+    {
+        $this->app->bind(BriefSections::class, fn () => new class extends BriefSections {
+            protected function section(string $key, User $u): ?array
+            {
+                return $key === 'kpis' ? ['says' => "\xD9 معطوب"] : parent::section($key, $u);
+            }
+        });
+        ExecBrief::build($this->owner);
+        $this->assertStringContainsString('معطوب', $this->sections()['kpis']['says']);
+        $this->assertSame('ok', $this->sections()['waiting']['state']);
     }
 }

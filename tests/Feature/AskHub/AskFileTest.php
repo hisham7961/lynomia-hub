@@ -295,7 +295,7 @@ class AskFileTest extends AskReadyCase
             ['kind' => 'tool', 'tool' => 'hub_file', 'args' => ['find' => 'كلمةٌ لا توجد هنا']],
             ['kind' => 'answer', 'answer' => 'مدّتُه 45 يوماً [#2].', 'sources' => [2]],
         ]);
-        $this->ask(['file' => $this->txt($this->long())])->assertOk()->assertSee('45 يوماً')->assertSee('لهذا الجواب: الأجزاء 1 إلى 6 و9 و15، من أصل 20 جزءاً.');
+        $this->ask(['file' => $this->txt($this->long())])->assertOk()->assertSee('45 يوماً')->assertSee('لهذا الجواب: الأجزاء 1 إلى 6 و9 و15. والملفُّ كلُّه 20 جزءاً.');
 
         $sent = $this->payload($gen, 5);
         $this->assertStringContainsString('QWXZ-END', $sent['data'][1]['rows'][0]['text']);

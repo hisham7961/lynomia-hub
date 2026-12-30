@@ -39,6 +39,9 @@ final class ExecBrief
 
     private const TOP = 5;
 
+    /** حرفٌ معطوبٌ في سطرٍ لا يُسقط الموجزَ كلَّه من الحفظ */
+    private const JSON = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+
     /** صاغه النموذج */
     public const PHRASED = 'ok';
 
@@ -109,9 +112,9 @@ final class ExecBrief
 
         DB::table('exec_briefs')->updateOrInsert(['user_id' => (string) $u->id, 'week' => self::week()], [
             'id' => DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->value('id') ?? (string) Str::uuid(),
-            'items' => json_encode($items, JSON_UNESCAPED_UNICODE), 'signals' => count($r['signals']), 'status' => $code === null ? self::PHRASED : self::COUNTED,
+            'items' => json_encode($items, self::JSON), 'signals' => count($r['signals']), 'status' => $code === null ? self::PHRASED : self::COUNTED,
             'error_code' => $code === null ? null : Str::limit($code, 60, ''), 'generated_at' => now(), 'updated_at' => now(), 'created_at' => now(),
-        ] + (SchemaCache::hasColumn('exec_briefs', 'sections') ? ['sections' => json_encode($r['sections'], JSON_UNESCAPED_UNICODE)] : []));
+        ] + (SchemaCache::hasColumn('exec_briefs', 'sections') ? ['sections' => json_encode($r['sections'], self::JSON)] : []));
 
         return ['count' => count($items), 'code' => $code, 'missing' => self::missing($r['sections'])];
     }

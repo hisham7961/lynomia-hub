@@ -154,6 +154,7 @@ final class AskFile
             $at[] = $one;
         }
         $added = $ctx->addResult(AskToolRegistry::shape(new ReadAttachment, $this->told($at, count($at) < count($pieces))));
+        // هنا درجةُ الملف حين يُضمّ سقفُ الحساسية: $ctx->carry(Classification::CONFIDENTIAL)
         $ctx->trust('file', array_filter(['source' => $added['source'], 'what' => 'ملفٌّ أرفقه صاحبُ الجلسة', 'size' => $this->size(), 'read' => $this->spans($at),
             'not_read_yet' => count($at) < count($pieces) ? 'ما سوى ذلك يُقرأ بـ`hub_file`' : null, 'no_text_in_pages' => $this->unread], fn ($v) => $v !== null && $v !== []));
 
@@ -194,7 +195,7 @@ final class AskFile
             foreach ((array) ($r['rows'] ?? []) as $row) if (isset($row['text'])) $labels[(string) $row['part']] = true;
         }
         $read = array_keys(array_filter($this->pieces(), fn (array $p) => isset($labels[$p['label']])));
-        $say = count($read) === count($this->pieces()) ? [] : ['قُرئ من الملفِّ لهذا الجواب: ' . $this->spans($read) . '، من أصل ' . $this->size() . '.'];
+        $say = count($read) === count($this->pieces()) ? [] : ['قُرئ من الملفِّ لهذا الجواب: ' . $this->spans($read) . '. والملفُّ كلُّه ' . $this->size() . '.'];
         if ($this->unread !== []) $say[] = 'ولم يُقرأ نصُّ ' . self::numbered('الصفحة', 'الصفحات', $this->unread) . '، فقد تكون صوراً.';
 
         return $say === [] ? null : '(' . implode(' ', $say) . ')';

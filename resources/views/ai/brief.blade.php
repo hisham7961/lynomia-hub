@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'موجز الأسبوع')
 @section('content')
-<div class="tk-top"><h2>موجز الأسبوع</h2><p>@if ($brief)أسبوع <bdi>{{ $brief['week'] }}</bdi>، من {{ \App\Support\Platform\Counted::of($brief['signals'], 'alert') }}، بُني <bdi>{{ $brief['built_at']?->format('Y-m-d H:i') }}</bdi>@else خمسةُ أمورٍ على الأكثر تحتاج قرارَك@endif</p>
+<div class="tk-top"><h2>موجز الأسبوع</h2><p>@if ($brief)أسبوع <bdi>{{ $brief['week'] }}</bdi>، وفيه {{ \App\Support\Platform\Counted::of($brief['signals'], 'alert') }}، بُني <bdi>{{ $brief['built_at']?->format('Y-m-d H:i') }}</bdi>@else خمسةُ أمورٍ على الأكثر تحتاج قرارَك@endif</p>
     @if ($brief && $brief['phrased'])<span class="bdg i">🤖 صياغةُ النموذج</span>@endif
     <form method="POST" action="{{ route('ai.brief.refresh') }}">@csrf
         <button class="btn ghost sm">🔄 أعد بناءه الآن</button>

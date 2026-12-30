@@ -207,10 +207,10 @@ class BriefSections
     /** @param array<string, int> $n */
     private static function due(array $n): string
     {
-        $say = [$n[DutyJudge::LATE] > 0 ? 'فات موعدُ ' . Counted::of($n[DutyJudge::LATE], 'duty') : null, $n[DutyJudge::SOON] > 0 ? 'ويقترب موعدُ ' . Counted::of($n[DutyJudge::SOON], 'duty') : null];
-        $say = ltrim(implode('، ', array_filter($say)), 'و') ?: 'لا موعدَ فات ولا اقترب';
+        $say = fn (string $state, string $what) => $n[$state] > 0 ? "{$what}: " . Counted::of($n[$state], 'duty') : null;
+        $due = array_filter([$say(DutyJudge::LATE, 'المتأخّر'), $say(DutyJudge::SOON, 'ما يقترب موعدُه')]) ?: ['لا موعدَ فات ولا اقترب'];
 
-        return $say . ($n[DutyJudge::UNKNOWN] > 0 ? '، و' . Counted::of($n[DutyJudge::UNKNOWN], 'duty') . ' بلا موعدٍ أو تاريخٍ فلم يُحكم فيها' : '');
+        return implode('، و', array_filter([...$due, $say(DutyJudge::UNKNOWN, 'ما لا نعرف حالَه')]));
     }
 
     /** @return ?array<string, mixed> */
@@ -239,7 +239,7 @@ class BriefSections
         }
         if ($sent !== []) $this->ai['project_risks'] = array_slice($sent, 0, 10);
 
-        return ['says' => $lines === [] ? 'لا خطرَ مذكوراً فيها' : Counted::of(count($lines), 'project') . ' في ملفّها خطر', 'lines' => $lines];
+        return ['says' => $lines === [] ? 'لا خطرَ مذكوراً فيها' : 'ما في ملفّه خطر: ' . Counted::of(count($lines), 'project'), 'lines' => $lines];
     }
 
     /** @return ?array<string, mixed> */
