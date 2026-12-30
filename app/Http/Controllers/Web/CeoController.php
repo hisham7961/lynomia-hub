@@ -150,9 +150,10 @@ class CeoController extends Controller
         $risks = \App\Support\Insights\CeoBoard::risks();
         $trend = \App\Support\Insights\CeoBoard::trend($months, $toDate);
         $gov = \App\Support\Insights\CeoBoard::governance();
+        $sales = \App\Support\Insights\CeoBoard::sales(auth()->user(), $activeCo['id'] ?? null);
 
         return view('ceo.index', compact('kpi', 'health', 'months', 'max', 'projects',
             'onLeave', 'attToday', 'teamRoll', 'unpaidTop', 'taskSlices', 'pipe', 'mrr', 'currency', 'money',
-            'awaiting', 'leaks', 'conc', 'risks', 'trend', 'gov', 'activeCo'));
+            'awaiting', 'leaks', 'conc', 'risks', 'trend', 'gov', 'activeCo', 'sales'));
     }
 }

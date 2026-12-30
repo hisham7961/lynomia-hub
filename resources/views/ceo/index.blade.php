@@ -82,6 +82,34 @@
 {{-- ═ ③ الإيراد: من أين يأتي وما القادم ═ --}}
 <section class="dz h-teal">
     <h3>الإيراد</h3>
+    {{-- من السجلِّ الذي تقرؤه شاشةُ «مبيعات الشركة»، فالرقمُ هنا هو رقمُها. وكلُّ شركةٍ وحدَها: لا تُجمع عملتان --}}
+    @if ($sales['rows'])
+        <h4>المبيعات في أودو، من أول الشهر إلى أمس</h4>
+        <ul class="dz-sales">
+            @foreach ($sales['rows'] as $co)
+                {{-- ما يقال عن الرقمين معاً يقال مرّةً تحتهما --}}
+                @php $both = array_values(array_intersect(...array_column($co['cards'], 'notes'))); @endphp
+                <li><h5>{{ $co['name'] }}</h5>
+                @foreach ($co['cards'] as $c)
+                    @php $top = max(0.0, (float) $c['current'], (float) $c['previous']); $unit = $c['currency'] === null ? null : \App\Support\Money\CurrencyCode::label($c['currency']); @endphp
+                    <a href="{{ $c['source_link'] }}">
+                        <span>{{ $c['label'] }}</span>
+                        <b>@money($c['current'], $unit, $c['reason'])</b>
+                        @if ($c['state'] === 'ok')
+                            @if ($top > 0)<span class="pair" aria-hidden="true">@foreach (['current', 'previous'] as $k)<i style="--w:{{ max(0, round((float) $c[$k] / $top * 100, 1)) }}%"></i>@endforeach</span>@endif
+                            <small>@if ($c['pct'] !== null)@include('partials.change', ['dir' => $c['direction'], 'pct' => $c['pct'], 'good' => 'up'])@endif
+                                الشهر السابق للأيام نفسها: @money($c['previous'], $unit)</small>
+                        @elseif ($c['current'] !== null)
+                            <small>{{ $c['reason'] }}</small>
+                        @endif
+                        @foreach (array_diff($c['notes'], $both) as $n)<small>{{ $n }}</small>@endforeach
+                    </a>
+                @endforeach
+                @foreach ($both as $n)<p>{{ $n }}</p>@endforeach</li>
+            @endforeach
+        </ul>
+        @if ($sales['more'])<p class="tk-hint">وفي <a href="{{ route('companysales.index') }}">مبيعات الشركة</a> أيضاً: {{ \App\Support\Platform\Counted::of($sales['more'], 'company') }}.</p>@endif
+    @endif
     @if ($conc)
         <h4>تركّز الإيراد <span class="bdg {{ $conc['tone'] }}">{{ $conc['firstPct'] }}٪</span> {!! $gnTag !!}</h4>
         <p class="tk-hint">{{ $conc['verdict'] }}
