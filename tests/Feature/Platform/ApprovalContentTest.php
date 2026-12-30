@@ -17,13 +17,14 @@ use App\Support\Platform\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\Support\MakesApprovals;
 use Tests\TestCase;
 
 /** E-080: معدُّ الطلب لا يعتمده، ولا يُعتمد غيرُ ما عُرض، والتغيّرُ يُسقط الحسم. */
 class ApprovalContentTest extends TestCase
 {
-    use MakesApprovals;
+    use InteractsWithMobileAuth, MakesApprovals;
 
     // ── عيوبٌ كانت قائمة ──
 
@@ -137,6 +138,49 @@ class ApprovalContentTest extends TestCase
         $done->forceFill(['amount' => 12000])->save();
         $this->assertSame('معتمد', $done->fresh()->status);
         $this->assertStringContainsString('تغيّر محتوى هذا الطلب بعد قراره', (string) $this->actingAs($boss)->get("/m/approvals/{$ap->id}")->getContent());
+    }
+
+    /**
+     * من يعرف المحتوى كلَّه إلا حقلاً محجوباً عنه يجرّب قيمَه حتى تطابق البصمة. فما يُرسل منها بمفتاح الخادم،
+     * والمخزونةُ لا تخرج: لا في الواجهات ولا في التدقيق ولا في نسخ الطلب.
+     */
+    public function test_a_fingerprint_does_not_give_away_a_masked_value(): void
+    {
+        $this->seedCore();
+        $boss = $this->approver('boss@test.local');
+        $ap = $this->workRequest($this->employee, $boss);
+        $raw = fn () => array_unique(array_map(fn (array $c) => ApprovalContent::hash($c), [ApprovalContent::of($ap->fresh()),
+            ['content' => ApprovalContent::of($ap->fresh()), 'target' => null]]));
+        $bell = HubNotification::create(['user_id' => $boss->id, 'kind' => 'approval', 'text' => 'طلبٌ ينتظرك', 'module' => 'approvals', 'record_id' => $ap->id, 'created_at' => now()]);
+        $doors = function () use ($ap, $boss, $bell) {
+            $out = ['صفحةُ الطلب' => (string) $this->actingAs($boss)->get("/m/approvals/{$ap->id}")->assertOk()->getContent(),
+                'الإشعارات' => (string) $this->get(route('notifications.index', ['n' => $bell->id]))->assertOk()->getContent(),
+                'بوابتي' => (string) $this->get(route('portal.me'))->assertOk()->getContent()];
+            $this->app['auth']->forgetGuards();
+            $out['واجهةُ التكامل'] = (string) $this->getJson("/api/v1/approvals/{$ap->id}", ['Authorization' => 'Bearer ' . $this->apiToken($boss)])->assertOk()->getContent();
+            $this->app['auth']->forgetGuards();
+            $phone = $this->bearer($this->mobileLogin($boss)['access_token']);
+            foreach (["approvals/{$ap->id}", 'sync/approvals'] as $url) $out[$url] = (string) $this->getJson("/api/mobile/v1/{$url}", $phone)->assertOk()->getContent();
+            $this->flushHeaders();
+            $out['التدقيق'] = DB::table('audits')->where('module', 'approvals')->where('record_id', $ap->id)->orderBy('id')->get(['before', 'after'])->toJson();
+            $out['النسخ'] = DB::table('record_versions')->where('module', 'approvals')->where('record_id', $ap->id)->orderBy('id')->pluck('snapshot')->toJson();
+
+            return $out;
+        };
+        $mine = null;
+        foreach ([false, true] as $decided) {
+            if ($decided) $this->assertTrue(ApprovalService::decide((string) $ap->id, 'approve', $boss, ['seen_digest' => $mine])->decided());
+            $pages = $doors();
+            if (! $decided) {
+                // وما يُرسل من القائمة ومن صفحة الإشعار يُقبل مع القرار
+                foreach (['بوابتي', 'الإشعارات'] as $door) $this->assertSame(1, preg_match('/name="seen_digest" value="([0-9a-f]{64})"/', $pages[$door], $m), $door);
+                $this->assertTrue(ApprovalContent::matches($ap->fresh(), $mine = $m[1]));
+            }
+            foreach ($pages as $door => $text) {
+                foreach ($raw() as $hash) $this->assertFalse(str_contains($text, $hash), $door . ($decided ? ' بعد القرار' : ''));
+                $this->assertFalse(str_contains($text, 'payload_digest') || str_contains($text, 'decided_digest'), $door);
+            }
+        }
     }
 
     public function test_content_written_behind_the_model_is_not_decided_blindly(): void

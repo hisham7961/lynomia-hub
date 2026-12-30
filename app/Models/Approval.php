@@ -54,6 +54,9 @@ class Approval extends Model
 
     protected $guarded = ['id', 'version', 'created_by'];
 
+    /** بصمتا المحتوى للخادم وحدَه (`ApprovalContent`): لا في الواجهات، ولا في التدقيق ولا في النسخ */
+    protected $hidden = ['payload_digest', 'decided_digest'];
+
     protected $casts = [
         'amount' => 'decimal:3',
         'chain' => 'array',
@@ -97,6 +100,11 @@ class Approval extends Model
 
             return parent::save($options);
         });
+    }
+
+    public function auditRedact(array $data): array
+    {
+        return array_diff_key($data, array_flip($this->hidden));
     }
 
     /** أينتظر قراراً؟ — الفيصلُ `decided_at` قبل نصِّ الحالة */

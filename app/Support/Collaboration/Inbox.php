@@ -133,7 +133,7 @@ class Inbox
                 // وإلا خطوةَ غيره: يأخذها المالكُ من صفحتها بعد أن يرى لمن هي
                 'act' => ! $a->mod && ! self::anothers($a, $u) && (hub_flag($u, 'approve') || hub_is_owner($u))
                     ? ['ok' => route('approvals.approve', $a->id), 'no' => route('approvals.reject', $a->id),
-                       'seen' => $a->version, 'digest' => $a->payload_digest ?? null]
+                       'seen' => $a->version, 'digest' => ($a->payload_digest ?? null) === null ? null : \App\Support\Platform\Approvals\ApprovalContent::sent($a->payload_digest)]
                     : null,
             ])->all();
     }
