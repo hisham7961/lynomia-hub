@@ -2,15 +2,7 @@
 @php
     use App\Support\Insights\Duties\{DutyJudge, PlanBook};
     use App\Support\Platform\Counted;
-    // العددُ كبيراً ومعدودُه تحته: «3» ثم «أيّام تأخير»، و«يومين» كلمةً واحدة
-    $late = function (?int $d) {
-        if ($d === null) return null;
-        if ($d === 0) return ['اليوم', ''];
-        $x = explode(' ', Counted::of(abs($d), 'day'), 2);
-        $w = $d < 0 ? ' تأخير' : ' حتى الموعد';
-
-        return is_numeric($x[0]) ? [$x[0], $x[1] . $w] : ($d === 2 || $d === -2 ? ['2', 'يومان' . $w] : ['1', 'يوم' . $w]);
-    };
+    $late = DutyJudge::when(...);
     $who = fn (array $x) => $x['owner_id'] ? ($s['people'][$x['owner_id']] ?? '—') : null;
     $go = fn (string $t, array $q = []) => route('compliance.board', ['company' => $company, 'tab' => $t] + $q);
     $money = fn (string $v, string $c) => \App\Support\Money\Money::group($v) . ' ' . $c;

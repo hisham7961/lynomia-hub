@@ -51,7 +51,7 @@ final class SecurityEvents
         // تختلف بحركةٍ واحدةٍ فلا يطابقها `whereIn` — فلا يصير الفشلُ حدثاً أمنيّاً.
         'STEP_UP_FAILURE'         => [\App\Support\Security\StepUp::AUDIT_FAILURE, 'warning', [\App\Support\Security\StepUp::AUDIT_FAILURE]],
         'ROLE_CHANGED'            => ['تغيير دور', 'high', ['@module:roles']],
-        'PERMISSION_CHANGED'      => ['تغيير صلاحيات مستخدم', 'high', ['@module:users:تعديل', 'استعادة مستخدم', 'إيقاف حساب تبعاً للملف الوظيفي']],
+        'PERMISSION_CHANGED'      => ['تغيير صلاحيات مستخدم', 'high', ['@module:users:تعديل', 'استعادة مستخدم', 'إيقاف حساب تبعاً للملف الوظيفي', \App\Support\Law\GrantDesk::GIVEN, \App\Support\Law\GrantDesk::TAKEN]],
         'USER_CREATED'            => ['إنشاء حساب', 'notice', ['@module:users:إضافة', 'إنشاء حساب لموظف جديد', 'إنشاء ملف وظيفي مع حساب']],
         'USER_DELETED'            => ['حذف حساب', 'high', ['@module:users:حذف']],
         'SENSITIVE_EXPORT'        => ['تصدير كبير', 'high', ['تصدير كبير']],
