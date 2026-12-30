@@ -260,7 +260,7 @@ final class MirrorSync
                 'complete_through_utc' => $cur->cursor_write_utc, 'cursor_write_utc' => null, 'cursor_odoo_id' => null, 'window_from_utc' => null,
                 'first_completed_at' => $cur->first_completed_at ?? now()->format('Y-m-d H:i:s'),
             ] + ($total === null ? [] : ['source_count' => $total]) : ['cursor_odoo_id' => $records[array_key_last($records)]['id']];
-            $this->store($entity, $keep ? $keep($records) : $records, $run, fn () => $cur->forceFill($next + ['failures' => 0, 'last_error' => null])->save());
+            $this->ingest($entity, $keep ? $keep($records) : $records, $run, fn () => $cur->forceFill($next + ['failures' => 0, 'last_error' => null])->save());
         } while (! $last && ! $this->late());
 
         return $last;
@@ -274,7 +274,7 @@ final class MirrorSync
         if ($ids === []) return;
         $records = $this->reader->byIds($entity, $ids);
         $run->read_count += count($records);
-        $this->store($entity, $records, $run);
+        $this->ingest($entity, $records, $run);
         OdooSyncReject::query()->where('connection_id', $this->conn->id)->where('entity', $entity)
             ->whereIn('odoo_id', array_diff($ids, array_column($records, 'id')))->delete();
     }
@@ -284,7 +284,7 @@ final class MirrorSync
      *
      * @param  list<array<string, mixed>>  $records
      */
-    private function store(string $entity, array $records, ?OdooSyncRun $run = null, ?callable $advance = null): void
+    private function ingest(string $entity, array $records, ?OdooSyncRun $run = null, ?callable $advance = null): void
     {
         $spec = ReadModels::spec($entity);
         if (isset($spec['parent'])) $this->bringParents($spec['parent'], $records, $entity === 'order_lines' ? 'order_id' : 'move_id', $run);
@@ -321,7 +321,7 @@ final class MirrorSync
         $found = $this->reader->byIds($parent, $missing);
         if ($found === []) return;
         if ($run) $run->read_count += count($found);
-        $this->store($parent, $found);
+        $this->ingest($parent, $found);
         $this->mapper->parents += $this->parents($parent, $missing);
     }
 
@@ -342,7 +342,7 @@ final class MirrorSync
             if ($this->late()) return false;
             $records = $this->reader->byIds('partners', $ids);
             $run->read_count += count($records);
-            $this->store('partners', $records, $run);
+            $this->ingest('partners', $records, $run);
             // محذوفٌ أو محجوبٌ عن مستخدم القراءة: أثرٌ بلا اسم كي لا يُسأل عنه كلَّ مرّة
             $now = now()->format('Y-m-d H:i:s');
             $this->upsert('odoo_partners', array_map(fn ($id) => ['removed_at' => $now, 'name' => '#' . $id] + $this->envelope($id, $now),
@@ -416,7 +416,7 @@ final class MirrorSync
             }
             $again = array_keys(array_filter($there, fn ($w, $id) => ! ($h = $here->get($id)) || $h->removed_at !== null || $h->source_write_utc !== MirrorMapper::at($w), ARRAY_FILTER_USE_BOTH));
             $run->read_count += count($there);
-            foreach (array_chunk($again, self::PAGE) as $chunk) $this->store($entity, $this->reader->byIds($entity, $chunk), $run);
+            foreach (array_chunk($again, self::PAGE) as $chunk) $this->ingest($entity, $this->reader->byIds($entity, $chunk), $run);
 
             DB::transaction(function () use ($table, $gone, $cur, $last, $upto) {
                 foreach (array_chunk($gone, 500) as $chunk) {
@@ -481,7 +481,7 @@ final class MirrorSync
         $mine = fn () => OdooSyncReject::query()->where('connection_id', $this->conn->id)->where('entity', $entity);
         if ($written !== []) $mine()->whereIn('odoo_id', $written)->delete();
         foreach ($held as $id => $code) {
-            $r = $mine()->where('odoo_id', $id)->first() ?? new OdooSyncReject(['connection_id' => $this->conn->id, 'entity' => $entity, 'odoo_id' => $id, 'attempts' => 0]);
+            $r = $mine()->where('odoo_id', $id)->orderBy('id')->first() ?? new OdooSyncReject(['connection_id' => $this->conn->id, 'entity' => $entity, 'odoo_id' => $id, 'attempts' => 0]);
             $r->forceFill(['code' => $code, 'attempts' => $r->attempts + 1, 'last_tried_at' => $now])->save();
         }
     }

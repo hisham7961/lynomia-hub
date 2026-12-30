@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AskThread;
+use App\Support\Ai\Ask\AskFigures;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
@@ -145,9 +146,16 @@ class MobileAskController extends Controller
                 'ids' => array_values((array) ($s['ids'] ?? [])),
                 'complete' => (bool) ($s['complete'] ?? false),
             ], (array) ($result['sources'] ?? [])),
+            'figures' => array_map(self::figure(...), AskFigures::shape(auth()->user(), (array) ($result['sources'] ?? []))),
             'thread' => $thread?->id,
             'request' => (string) ($result['meta']['correlation'] ?? ''),
         ];
+    }
+
+    /** رابطُ الويب لا يخرج إلى الجوال: وجهتُه `screen` @param array<string, mixed> $f @return array<string, mixed> */
+    private static function figure(array $f): array
+    {
+        return array_diff_key($f, ['url' => 1]);
     }
 
     /** `GET ask/threads` — خيوطي (الأحدثُ أوّلاً) */
@@ -178,7 +186,7 @@ class MobileAskController extends Controller
             'turns' => array_map(fn ($x) => [
                 'question' => $x['question'], 'answer' => $x['answer'], 'ok' => $x['ok'],
                 'hidden' => $x['hidden'], 'failure' => $x['failure'],
-                'at' => $x['at']?->toIso8601String(),
+                'at' => $x['at']?->toIso8601String(), 'figures' => array_map(self::figure(...), $x['figures']),
             ], AskMemory::turns($r->user(), $t)),
         ]);
     }

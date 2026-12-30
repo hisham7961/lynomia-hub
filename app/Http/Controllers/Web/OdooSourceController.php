@@ -21,6 +21,10 @@ class OdooSourceController extends Controller
     /** أقصى زمنٍ يُنتظر في الشاشة. وما بقي تُكمله المهمّةُ المجدولة من موضعه */
     private const NOW_SECONDS = 20;
 
+    public const AUDIT_DISCOVER = 'اكتشاف شركات أودو';
+    public const AUDIT_LINK = 'ربط شركة أودو';
+    public const AUDIT_IMPORT = 'استيراد أودو الآن';
+
     private function gate(): void
     {
         abort_unless(hub_is_owner(), 403, 'مصادرُ المبيعات للمالكين فقط');
@@ -34,7 +38,7 @@ class OdooSourceController extends Controller
         $r = MirrorSync::discover($c);
         if ($r['status'] !== 'done') return $this->back()->withErrors(['sources' => '«' . $c->name . '» — ' . $r['error']]);
         $n = OdooCompany::query()->where('connection_id', $c->id)->whereNull('removed_at')->count();
-        hub_audit('اكتشاف شركات أودو', 'settings', null, $c->name, ['after' => ['companies' => $n]]);
+        hub_audit(self::AUDIT_DISCOVER, 'settings', null, $c->name, ['after' => ['companies' => $n]]);
 
         return $this->back()->with('ok', 'في «' . $c->name . '» ' . $n . ' شركة — اربط كلَّ واحدةٍ بشركتها في Hub');
     }
@@ -51,7 +55,7 @@ class OdooSourceController extends Controller
         $was = $s->company_id;
         if ($was === $to) return $this->back();
         $s->forceFill(['company_id' => $to, 'mapped_by' => $to ? $r->user()->id : null, 'mapped_at' => $to ? now() : null])->save();
-        hub_audit('ربط شركة أودو', 'companies', $to ?? $was, $s->name, ['before' => ['company_id' => $was], 'after' => ['company_id' => $to]]);
+        hub_audit(self::AUDIT_LINK, 'companies', $to ?? $was, $s->name, ['before' => ['company_id' => $was], 'after' => ['company_id' => $to]]);
 
         return $this->back()->with('ok', $hub ? 'رُبطت «' . $s->name . '» بشركة «' . $hub->name_ar . '»' : 'أُلغي ربطُ «' . $s->name . '» — خرجت من الأرقام');
     }
@@ -78,7 +82,7 @@ class OdooSourceController extends Controller
         $this->gate();
         $c = OdooConnection::findOrFail($id);
         $r = MirrorSync::run($c, self::NOW_SECONDS);
-        hub_audit('استيراد أودو الآن', 'settings', null, $c->name, ['after' => ['status' => $r['status'], 'read' => array_sum(array_column($r['entities'], 'read'))]]);
+        hub_audit(self::AUDIT_IMPORT, 'settings', null, $c->name, ['after' => ['status' => $r['status'], 'read' => array_sum(array_column($r['entities'], 'read'))]]);
 
         return match ($r['status']) {
             'done' => $this->back()->with('ok', 'اكتمل استيرادُ «' . $c->name . '»'),

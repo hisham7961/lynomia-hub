@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (١٦٢ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (١٦٦ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -193,6 +193,10 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/kpis` | `mobile.ops.kpis` | مُصادَقة |
 | operations | `GET ops/options/{ref}` | `mobile.ops.options` | مُصادَقة |
 | operations | `GET ops/overview` | `mobile.ops.overview` | مُصادَقة |
+| operations | `GET ops/sales` | `mobile.ops.sales` | مُصادَقة |
+| operations | `GET ops/sales/evidence` | `mobile.ops.sales.evidence` | مُصادَقة |
+| operations | `POST ops/sales/followup` | `mobile.ops.sales.followup` | مُصادَقة |
+| operations | `POST ops/sales/followup/reject` | `mobile.ops.sales.followup_reject` | مُصادَقة |
 | operations | `GET ops/security` | `mobile.ops.security` | مُصادَقة |
 | operations | `PUT ops/security/freeze/{key}` | `mobile.ops.security.freeze` | مُصادَقة |
 | operations | `DELETE ops/security/sessions/{id}` | `mobile.ops.security.revoke_session` | مُصادَقة |

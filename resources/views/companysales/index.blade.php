@@ -5,7 +5,7 @@
     $q = fn (array $x = []) => route('companysales.index', array_filter($x + ['company' => $f['company'], 'metric' => $f['metric'], 'period' => $f['period'], 'compare' => $f['compare'], 'by' => $f['by']]
         + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to']] : [])));
     $ev = fn (array $p, ?string $group = null) => route('companysales.evidence', array_filter(['company' => $f['company'], 'metric' => $f['metric'], 'from' => $p['from'], 'to' => $p['to'], 'by' => $group ? $f['by'] : null, 'group' => $group]));
-    $days = fn (array $p) => $p['from'] === $p['to'] ? $p['from'] : $p['from'] . ' ← ' . $p['to'];
+    $days = fn (array $p) => $p['from'] === $p['to'] ? $p['from'] : 'من ' . $p['from'] . ' إلى ' . $p['to'];
 @endphp
 <div class="lx-head" style="--mh:var(--azure)">
     <span class="lx-ico" aria-hidden="true">🧾</span><div><h2>مبيعات الشركة</h2><p>من نظام المحاسبة المربوط، مقابل فترةٍ مماثلة</p></div>
@@ -50,7 +50,7 @@
 @if ($a['current'] !== null)
     <dl class="sl-two">
         @foreach ([['current', 'period', 'هذه الفترة'], ['previous', 'comparison', \App\Support\Metrics\DateRange::MODES[$f['compare']]]] as [$k, $p, $name])
-        <div class="{{ $k }}"><dt>{{ $name }} <small><bdi>{{ $days($a[$p]) }}</bdi>، {{ \App\Support\Metrics\DateRange::daysInWords($a[$p]['days']) }}</small></dt>
+        <div class="{{ $k }}"><dt>{{ $name }} <small>{{ $days($a[$p]) }}، {{ \App\Support\Metrics\DateRange::daysInWords($a[$p]['days']) }}</small></dt>
             <dd>@if ($a[$k] === null)<span class="nil">غير معلوم</span>@else<span aria-hidden="true"><i style="--w:{{ $bars[$k] }}%"></i></span>
                 <a href="{{ $ev($a[$p]) }}" title="المستندات خلف هذا الرقم"><bdi dir="ltr">{{ $money($a[$k]) }}</bdi> <small>{{ $cur }}</small></a>@endif</dd></div>
         @endforeach

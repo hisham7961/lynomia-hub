@@ -103,7 +103,8 @@ class Currency
 
         $rows = DB::table('currency_rates')->whereNull('deleted_at')
             // تصاعديٌّ بالتاريخ ثمّ بالمعرّف — فاختيارُ «أحدثِ ما لا يتجاوز» حتميّ
-            ->orderBy('as_of')->orderBy('id')
+            // واليومُ الواحدُ بكتابتَي الدينار: المكتوبُ KWD أخيراً فيغلب، لا قرعةَ معرّفات
+            ->orderBy('as_of')->orderByRaw("CASE WHEN from_cur = 'KWD' OR to_cur = 'KWD' THEN 1 ELSE 0 END")->orderBy('id')
             ->get(['from_cur', 'to_cur', 'rate', 'as_of']);
 
         $map = [];
@@ -111,6 +112,7 @@ class Currency
             $map[self::key($r->from_cur) . '→' . self::key($r->to_cur)][] = [
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
+                'pair' => [trim((string) $r->from_cur), trim((string) $r->to_cur)],   // كما كُتبا
                 'raw' => (string) $r->rate,   // نصُّ القاعدة لمن يحسب بالعشريّ (`Money\HubExchangeRates`)
             ];
         }
@@ -208,9 +210,8 @@ class Currency
     public static function quotes(): array
     {
         $out = [];
-        foreach (self::all() as $pair => $rows) {
-            [$from, $to] = explode('→', $pair, 2);
-            foreach ($rows as $r) $out[] = ['from' => $from, 'to' => $to, 'as_of' => $r['as_of'], 'rate' => $r['raw']];
+        foreach (self::all() as $rows) {
+            foreach ($rows as $r) $out[] = ['from' => $r['pair'][0], 'to' => $r['pair'][1], 'as_of' => $r['as_of'], 'rate' => $r['raw']];
         }
 
         return $out;

@@ -43,7 +43,7 @@ class CompanySalesScreenTest extends TestCase
         $this->order('2026-05-05', [[1, '1000.001'], [2, '500']]);
         $html = $this->actingAs($this->owner)->get($this->url())->assertOk()
             ->assertSeeInOrder(['المبيعات المؤكدة نقصت', '−265.434', '1,234.567', '1,500.001', 'ما الذي صنع الفرق', 'قفازات', 'توقّف', '−500.000', 'أجهزة قياس', '+234.566', 'من أين هذا الرقم', '2026-06-21 09:00'])
-            ->assertSee('2026-06-01 ← 2026-06-20')->assertSee('2026-05-01 ← 2026-05-20')->getContent();
+            ->assertSee('من 2026-06-01 إلى 2026-06-20')->assertSee('من 2026-05-01 إلى 2026-05-20')->getContent();
         $main = substr($html, (int) strpos($html, 'class="sl-ask"'));
         $this->assertDoesNotMatchRegularExpression('/\son[a-z]+=/', substr($main, 0, (int) strpos($main, 'sl-src')), 'لا معالجَ مضمَّناً');
         $this->assertStringContainsString('group=' . urlencode('p:' . $this->src->connection_id . ':1'), html_entity_decode($html));

@@ -114,9 +114,14 @@ final class SalesFollowUp implements ActionProposal
     /** من تُسند إليهم: داخليٌّ نشطٌ يرى المهامّ وهذه الشركة @return array<string, string> */
     public static function assignable(string $companyId): array
     {
-        return User::query()->with('role')->where('status', User::STATUS_ACTIVE)->orderBy('name')->orderBy('id')->get()
-            ->filter(fn (User $x) => ! hub_is_client($x) && hub_can($x, 'tasks', 'v') && (($c = hub_company_ids($x)) === null || in_array($companyId, $c, true)))
-            ->mapWithKeys(fn (User $x) => [(string) $x->id => (string) $x->name])->all();
+        $out = [];
+        foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('name')->orderBy('id')->get() as $x) {
+            /** @var User $x */
+            if (hub_is_client($x) || ! hub_can($x, 'tasks', 'v')) continue;
+            if (($c = hub_company_ids($x)) === null || in_array($companyId, $c, true)) $out[(string) $x->id] = (string) $x->name;
+        }
+
+        return $out;
     }
 
     // ── عقدُ الاقتراح ──
@@ -131,7 +136,7 @@ final class SalesFollowUp implements ActionProposal
         return 'إنشاء مهمّة: ' . (self::stored($p)['title'] ?? '');
     }
 
-    public function url(AiProposal $p): ?string
+    public function url(AiProposal $p): string
     {
         $d = self::stored($p);
 

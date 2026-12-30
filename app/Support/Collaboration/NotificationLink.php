@@ -46,8 +46,15 @@ class NotificationLink
      */
     public static function screen(HubNotification $n): ?array
     {
-        $url = parse_url((string) $n->link);
-        if (! is_array($url) || isset($url['host']) || ($url['path'] ?? '') !== route('companysales.index', [], false)) return null;
+        return self::screenOf((string) $n->link);
+    }
+
+    /** الشاشةُ من رابطٍ داخليّ — مسارٌ أو رابطٌ كاملٌ على نطاقنا @return array{name: string, params: array<string, string>}|null */
+    public static function screenOf(string $link): ?array
+    {
+        $url = parse_url($link);
+        if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))
+            || ($url['path'] ?? '') !== parse_url(route('companysales.index'), PHP_URL_PATH)) return null;
         parse_str($url['query'] ?? '', $q);
 
         return ['name' => 'sales', 'params' => array_filter(array_intersect_key($q, array_flip(['company', 'metric', 'period', 'from', 'to', 'compare', 'by'])), 'is_string')];

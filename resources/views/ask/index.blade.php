@@ -39,6 +39,7 @@
                 <p class="aq-q"><span class="vh">سألتَ: </span>{{ $turn['question'] }}</p>
                 @if ($turn['answer'] !== null)
                     <div class="askanswer">{{ $turn['answer'] }}</div>
+                    @include('ask._figures', ['sets' => $turn['figures']])
                 @elseif ($turn['hidden'])
                     <div class="tk-hint" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span>
                         صلاحيّتُك لم تعد تشمل بعضَ ما بُني عليه — اسأل من جديد فيجيبك المساعدُ بما تراه الآن.</div>
@@ -67,6 +68,7 @@
         {{-- نصٌّ مهروبٌ كاملاً: ردُّ النموذجِ **بياناتٌ غيرُ موثوقة** حتّى
              في العرض — فلا `{!! !!}` هنا ولا Markdown يُصيَّر. --}}
         <div class="askanswer lead-a">{{ $result['answer'] }}</div>
+        @include('ask._figures', ['sets' => \App\Support\Ai\Ask\AskFigures::shape(auth()->user(), $result['sources'])])
         @if ($result['partial'])
             <p><span class="bdg wn">جوابٌ جزئيّ</span> {{ $result['message'] }}</p>
         @endif

@@ -109,7 +109,9 @@ final class AskMemory
                 'findings' => array_values(array_filter((array) ($s['findings'] ?? []), 'is_string')),
                 // جوابٌ بلا معرّفاتٍ (عدٌّ · قائمةٌ فارغة) يُتحقَّق من أنّ النطاقَ لم يضِق بعده
                 'scope' => ($ids === [] && $refs === []) ? $scope : null]
-                + (isset($s['seen']) ? ['seen' => (array) $s['seen']] : []);
+                + (isset($s['seen']) ? ['seen' => (array) $s['seen']] : [])
+                // `sources` غيرُ مشفَّر: يُحفظ ما الرقمُ ومن أين، لا قيمتُه (وهي في الجواب المشفَّر)
+                + (($s['measured'] ?? []) === [] ? [] : ['measured' => array_map(fn ($m) => array_diff_key((array) $m, ['value' => 1]), (array) $s['measured'])]);
         }
         $ok = (bool) ($result['ok'] ?? false);
 
@@ -132,7 +134,7 @@ final class AskMemory
     /**
      * أدوارُ الخيط للعرض — **والجوابُ مُعادُ التحقّق**: `answer` فارغٌ و`hidden` صادقٌ متى سقطت مصادرُه.
      *
-     * @return list<array{question:string, answer:?string, ok:bool, failure:?string, hidden:bool, at:\DateTimeInterface}>
+     * @return list<array{question:string, answer:?string, ok:bool, failure:?string, hidden:bool, at:\DateTimeInterface, figures:list<array<string, mixed>>}>
      */
     public static function turns(User $u, AskThread $t): array
     {
@@ -141,7 +143,8 @@ final class AskMemory
         foreach (AskTurn::query()->where('thread_id', $t->id)->where('user_id', $u->id)->orderBy('id')->get() as $x) {
             $visible = $x->ok && self::answerVisible($u, $x);
             $out[] = ['question' => (string) $x->question, 'answer' => $visible ? (string) $x->answer : null,
-                'ok' => (bool) $x->ok, 'failure' => $x->failure, 'hidden' => $x->ok && ! $visible, 'at' => $x->created_at];
+                'ok' => (bool) $x->ok, 'failure' => $x->failure, 'hidden' => $x->ok && ! $visible, 'at' => $x->created_at,
+                'figures' => $visible ? AskFigures::shape($u, (array) $x->sources) : []];
         }
 
         return $out;

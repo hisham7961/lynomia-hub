@@ -27,14 +27,13 @@ final class SalesWatch
     public const FEATURE = 'sales.decline_watch';
     public const DAYS = 28;
     public const DOMAIN = 'sales';
-    public const DEFAULT_DROP = 15;
 
     /** تذبذبٌ حول العتبة خلال أسبوعٍ وقوعٌ واحدٌ لا جرسٌ كلَّ يومين */
     private const REOPEN_MINUTES = 7 * 1440;
 
     public static function threshold(): int
     {
-        return max(1, min(90, (int) setting('sales.watch_drop_pct', (string) self::DEFAULT_DROP)));
+        return max(1, min(90, (int) setting('sales.watch_drop_pct', '15')));
     }
 
     public static function key(string $companyId): string
@@ -123,7 +122,12 @@ final class SalesWatch
     /** من يقرأ هذه الأرقامَ من شاشتها، لا أكثر @return list<string> */
     private static function readers(string $companyId): array
     {
-        return User::query()->with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get()
-            ->filter(fn (User $u) => MirrorScope::hubCompanies($u, [$companyId]) !== [])->map(fn (User $u) => (string) $u->id)->values()->all();
+        $ids = [];
+        foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {
+            /** @var User $u */
+            if (MirrorScope::hubCompanies($u, [$companyId]) !== []) $ids[] = (string) $u->id;
+        }
+
+        return $ids;
     }
 }

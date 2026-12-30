@@ -387,13 +387,14 @@ class MobileOpenApi
                 'ok' => $env($obj(['ok' => $bool, 'answer' => $strN, 'partial' => $bool, 'failure' => $strN, 'message' => $str,
                     'sources' => ['type' => 'array', 'items' => $obj(['n' => $int, 'module' => $strN, 'label' => $strN, 'rows' => $int,
                         'ids' => ['type' => 'array', 'items' => $str], 'complete' => $bool])],
+                    'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')],
                     'thread' => $strN, 'request' => $str])), 'errors' => ['403', '404', '422']],
             'mobile.ask.threads.index' => ['tag' => 'ask', 'summary' => 'خيوطُ محادثاتي (لي وحدي · مشفَّرة · تُمحى بعد مدّة الاحتفاظ)',
                 'ok' => $env($obj(['memory' => $bool, 'retention_days' => $int,
                     'threads' => ['type' => 'array', 'items' => $obj(['id' => $str, 'title' => $str, 'last_at' => $strN])]])), 'errors' => ['403']],
             'mobile.ask.threads.show' => ['tag' => 'ask', 'summary' => 'أدوارُ خيطي — والجوابُ المحفوظُ يُعاد تحقّقُه (hidden حين خرجت مصادرُه من نطاقي)',
                 'ok' => $env($obj(['id' => $str, 'title' => $str, 'turns' => ['type' => 'array', 'items' => $obj([
-                    'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'failure' => $strN, 'at' => $strN])]])),
+                    'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'failure' => $strN, 'at' => $strN, 'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')]])]])),
                 'errors' => ['403', '404']],
             'mobile.ask.threads.destroy' => ['tag' => 'ask', 'summary' => 'محوُ خيطي نهائيّاً',
                 'ok' => $env($obj(['deleted' => $int])), 'errors' => ['403', '404']],
@@ -714,6 +715,9 @@ class MobileOpenApi
                 'id' => $s, 'kind' => $s, 'text' => $sN, 'read' => $b, 'module' => $sN, 'record_id' => $sN,
                 'target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen'], 'created_at' => $dt,
             ]],
+            'AskFigureSet' => ['type' => 'object', 'description' => 'ما قاسته أداةٌ وبُني عليه الجواب: تعريفُه وفترتُه وشاشتُه. و`value` فارغةٌ في الجواب المحفوظ',
+                'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
             'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة) — وغيرُ المعروف منها يُعامَل كغيابها',
                 'properties' => ['name' => ['type' => 'string', 'enum' => ['sales']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [

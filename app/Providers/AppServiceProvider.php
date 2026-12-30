@@ -36,8 +36,16 @@ class AppServiceProvider extends ServiceProvider
                 : \App\Support\Ai\Ask\AskGeneratorFactory::make();
         });
 
-        // حداثةُ مرآة المصادر للمؤشّرات — تُبدَّل ببابِ فريق المصادر حين يُجمع
+        // حداثةُ مرآة المصادر للمؤشّرات
         $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\MirrorSourceFreshness::class);
+
+        // «ليش انخفضت المبيعات؟» يجيب من الحساب نفسِه الذي تعرضه الشاشةُ ويقيس به الراصد
+        $this->app->bind(\App\Support\Ai\Ask\Tools\SalesComparison::class, fn () => new class implements \App\Support\Ai\Ask\Tools\SalesComparison {
+            public function compare(\App\Models\User $u, array $question): array
+            {
+                return \App\Support\Metrics\SalesMetrics::compare($u, new \App\Support\Metrics\SalesQuestion(...$question))->toArray();
+            }
+        });
     }
 
     public function boot(): void

@@ -17,9 +17,9 @@ use Tests\TestCase;
 /** الأرقامُ المتوقَّعة من اختبارات premier-dash bcbd06372: tests/Unit/Money/{MoneyTest,CurrencyConverterTest}.php */
 class MoneyTest extends TestCase
 {
-    private function rate(string $from, string $to, string $rate, string $day): void
+    private function rate(string $from, string $to, string $rate, string $day, ?string $id = null): void
     {
-        DB::table('currency_rates')->insert(['id' => (string) Str::uuid(), 'from_cur' => $from, 'to_cur' => $to, 'rate' => $rate, 'as_of' => $day, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('currency_rates')->insert(['id' => $id ?? (string) Str::uuid(), 'from_cur' => $from, 'to_cur' => $to, 'rate' => $rate, 'as_of' => $day, 'created_at' => now(), 'updated_at' => now()]);
         Currency::flush();
     }
 
@@ -107,11 +107,16 @@ class MoneyTest extends TestCase
 
     public function test_iso_spelling_wins_when_one_day_has_two_and_no_third_currency_is_bridged(): void
     {
-        $this->rate('دولار', 'د.ك', '0.9', '2026-06-01');
-        $this->rate('USD', 'KWD', '0.3', '2026-06-01');
         $this->rate('EUR', 'USD', '1.1', '2026-06-01');
-        $c = $this->converter();
-        $this->assertSame('30.000', $c->convert(Money::of('100', 'USD'), 'KWD', '2026-06-01')->toString());
+        // المعرّفُ عشوائيّ، فالحكمُ لا يتبعه: الترتيبان معاً
+        [$low, $high] = ['00000000-0000-4000-8000-000000000001', 'ffffffff-0000-4000-8000-000000000001'];
+        foreach ([[$low, $high], [$high, $low]] as [$plain, $iso]) {
+            DB::table('currency_rates')->whereIn('id', [$low, $high])->delete();
+            $this->rate('دولار', 'د.ك', '0.9', '2026-06-01', $plain);
+            $this->rate('USD', 'KWD', '0.3', '2026-06-01', $iso);
+            $c = $this->converter();
+            $this->assertSame('30.000', $c->convert(Money::of('100', 'USD'), 'KWD', '2026-06-01')->toString());
+        }
         $this->assertNull($c->ageDays('EUR', 'KWD', '2026-06-01'));
     }
 

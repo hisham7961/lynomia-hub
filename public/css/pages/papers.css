@@ -150,7 +150,6 @@
 .wq-steps li{padding:2px 0 20px;padding-inline-start:36px}
 .wq-steps li:not(:last-child)::after{top:22px;bottom:-6px;height:auto;inset-inline:8px auto;width:6px}
 }
-/* قضيةُ القرار: مصفوفةُ الخيارات حول خطّ «كما هي»، وخطُّ المتوقع والنتيجة، والدليلُ بموقفه */
 .wq-case{margin-bottom:26px}
 .wq-case>.wq-ws{margin:18px 0 12px}
 .wq-case>.wq-next{margin-bottom:14px}

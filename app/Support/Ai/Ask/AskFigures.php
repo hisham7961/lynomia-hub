@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Support\Ai\Ask;
+
+use App\Models\User;
+use App\Support\Collaboration\NotificationLink;
+use App\Support\Insights\Sales\SalesFollowUp;
+
+/**
+ * الأرقامُ التي قاستها الأدواتُ خلف جواب — تعريفُها وفترتُها وشاشتُها، للويب والجوال.
+ * والمساعدُ لا ينفّذ: من أراد المتابعةَ يُحال إلى الشاشة التي يقرّر فيها.
+ */
+final class AskFigures
+{
+    /**
+     * @param  list<array<string, mixed>>  $sources  من `AskContext::sources` أو من جوابٍ محفوظ (بلا قيم)
+     * @return list<array{url: string, screen: ?array{name: string, params: array<string, string>}, can_follow_up: bool, items: list<array<string, ?string>>}>
+     */
+    public static function shape(User $u, array $sources): array
+    {
+        $out = [];
+        foreach ($sources as $s) {
+            foreach ((array) ($s['measured'] ?? []) as $m) {
+                if (! is_array($m) || ! is_string($url = $m['source'] ?? null)) continue;
+                $screen = NotificationLink::screenOf($url);
+                $out[$url] ??= ['url' => $url, 'screen' => $screen, 'can_follow_up' => ($screen['name'] ?? '') === 'sales'
+                    && SalesFollowUp::mayDecide($u, (string) ($screen['params']['company'] ?? '')), 'items' => []];
+                $item = ['label' => (string) $m['label'], 'value' => isset($m['value']) ? (string) $m['value'] : null, 'unit' => (string) $m['unit'],
+                    'currency' => $m['currency'] ?? null, 'definition' => (string) $m['definition'],
+                    'from' => $m['period']['from'] ?? null, 'to' => $m['period']['to'] ?? null, 'as_of' => $m['as_of'] ?? null];
+                if (! in_array($item, $out[$url]['items'], true)) $out[$url]['items'][] = $item;
+            }
+        }
+
+        return array_values($out);
+    }
+}

@@ -2015,6 +2015,58 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/sales",
+        "name": "mobile.ops.sales",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@sales",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/sales/evidence",
+        "name": "mobile.ops.sales.evidence",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@salesEvidence",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/sales/followup",
+        "name": "mobile.ops.sales.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@salesFollowUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/sales/followup/reject",
+        "name": "mobile.ops.sales.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@salesFollowUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/integrations",
         "name": "mobile.ops.integrations",
         "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@integrations",
@@ -5802,6 +5854,26 @@
     },
     {
         "methods": "POST",
+        "uri": "decision/{id}/case",
+        "name": "decisions.case",
+        "action": "App\\Http\\Controllers\\Web\\DecisionCaseController@act",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "decision-weights",
+        "name": "decisions.weights",
+        "action": "App\\Http\\Controllers\\Web\\DecisionCaseController@weights",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "quote/{id}/milestone",
         "name": "quotes.ms.store",
         "action": "App\\Http\\Controllers\\Web\\QuoteBuilderController@storeMilestone",
@@ -5928,6 +6000,48 @@
         "middleware": [
             "web",
             "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-sales",
+        "name": "companysales.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanySalesController@index",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-sales/evidence",
+        "name": "companysales.evidence",
+        "action": "App\\Http\\Controllers\\Web\\CompanySalesController@evidence",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-sales/followup",
+        "name": "companysales.followup",
+        "action": "App\\Http\\Controllers\\Web\\CompanySalesController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-sales/followup/reject",
+        "name": "companysales.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\CompanySalesController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
         ]
     },
     {
@@ -7046,6 +7160,48 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "admin/integrations/odoo/feature",
+        "name": "integrations.odoo.feature",
+        "action": "App\\Http\\Controllers\\Web\\OdooSourceController@feature",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/integrations/odoo/companies/{id}/map",
+        "name": "integrations.odoo.map",
+        "action": "App\\Http\\Controllers\\Web\\OdooSourceController@map",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/integrations/odoo/{id}/discover",
+        "name": "integrations.odoo.discover",
+        "action": "App\\Http\\Controllers\\Web\\OdooSourceController@discover",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/integrations/odoo/{id}/sync",
+        "name": "integrations.odoo.sync",
+        "action": "App\\Http\\Controllers\\Web\\OdooSourceController@sync",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:6,1"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "admin/webhooks",
         "name": "webhooks.index",
@@ -7796,6 +7952,17 @@
         "uri": "admin/features/{key}/toggle",
         "name": "features.toggle",
         "action": "App\\Http\\Controllers\\Web\\FeatureController@toggle",
+        "middleware": [
+            "web",
+            "auth",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/features/{key}/company",
+        "name": "features.company",
+        "action": "App\\Http\\Controllers\\Web\\FeatureController@company",
         "middleware": [
             "web",
             "auth",
