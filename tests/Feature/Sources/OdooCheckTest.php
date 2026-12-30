@@ -94,6 +94,7 @@ class OdooCheckTest extends TestCase
         OdooLedgerLine::where('odoo_id', 311)->update(['state' => 'posted']);                  // زائدٌ عندنا
         $reader = $this->role('seller', ['fin'], [$hub->id]);
         $books = $this->role('booker', ['fin', 'entries', 'accounts2'], [$hub->id]);
+        $half = $this->role('half', ['fin', 'entries'], [$hub->id]);   // يرى القيودَ ولا يرى دليلَ الحسابات
         $other = $this->role('other', ['fin', 'entries', 'accounts2'], [Company::create(['name_ar' => 'غيرها'])->id]);
         $none = $this->role('none', ['projects', 'entries', 'accounts2']);
 
@@ -109,9 +110,9 @@ class OdooCheckTest extends TestCase
         $this->assertSame([SourceCheck::key('books', $hub->id), SourceCheck::key('sales', $hub->id)], $alerts->pluck('dedup_key')->all());
         foreach ($alerts as $x) foreach (['100.125', '51', '5.5'] as $amount) $this->assertStringNotContainsString($amount, $x->title . $x->body, 'مبلغٌ في نصِّ تنبيه');
         $got = fn (User $u) => HubNotification::where('user_id', $u->id)->where('link', 'like', '%source-quality%')->count();
-        $this->assertSame([1, 2, 0, 0], [$got($reader), $got($books), $got($other), $got($none)]);
+        $this->assertSame([1, 2, 1, 0, 0], [$got($reader), $got($books), $got($half), $got($other), $got($none)]);
         $sees = fn (User $u) => AlertFindings::visible(DB::table('alert_instances'), $u)->where('domain', 'sources')->count();
-        $this->assertSame([1, 2, 0, 0], [$sees($reader), $sees($books), $sees($other), $sees($none)]);
+        $this->assertSame([1, 2, 1, 0, 0], [$sees($reader), $sees($books), $sees($half), $sees($other), $sees($none)]);
 
         // يومٌ آخر والفرقُ نفسُه: لا إشعارَ ثانياً
         $this->travel(1)->days();
