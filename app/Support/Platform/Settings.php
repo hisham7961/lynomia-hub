@@ -503,11 +503,14 @@ class Settings
     {
         if ($value === null || is_array($value) || is_bool($value)) return null;
 
+        $v = trim((string) $value);
+        // رابطُ أودو يحكم عليه حارسُ الوجهات من أيِّ بابٍ كُتب (الشاشةُ والملفُّ والطرفيّة)، وما لم يتبدّل لا يُعاد حكمُه
+        if ($key === 'odoo.url' && $v !== '' && ($why = \App\Support\Sources\Odoo\DefaultConnection::refuses($v)) !== null) return $why;
+
         $meta = self::entry($key);
         $re = $meta['validation']['re'] ?? null;
         if (! is_string($re) || $re === '') return null;
 
-        $v = trim((string) $value);
         if ($v === '' || preg_match($re, $v)) return null;
 
         return (string) ($meta['label'] ?? $key) . ' — '
@@ -692,6 +695,9 @@ class Settings
             ];
         }
         DB::table('setting_changes')->insert($insert);
+
+        // وللاتصال الافتراضيّ في المرآة صفٌّ يتبع الإعدادات من أيِّ بابٍ كُتبت. والاستيرادُ يعيد المقابلةَ قبل أن يكتب
+        if (array_intersect($b['keys'], self::DEPENDS['odoo']['keys']) !== []) rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::follow());
     }
 
     /**
@@ -1030,12 +1036,8 @@ class Settings
                 $out['odoo'] = 'تكامل أودو: الحقولُ الأربعة تُشترط مجتمعةً وينقصها ('
                     . implode(' · ', $miss) . ') — وبنقصان واحدٍ تختفي بطاقةُ أودو تماماً بلا رسالة.';
             } elseif ($any) {
-                $gate = rescue(fn () => hub_outbound_ok($val('odoo.url')),
-                    ['ok' => false, 'why' => 'تعذّر فحصُ الوجهة'], false);
-                if (! ($gate['ok'] ?? false)) {
-                    $out['odoo'] = 'تكامل أودو: الوجهةُ مرفوضةٌ من حارس الطلبات الصادرة — '
-                        . (string) ($gate['why'] ?? '') . '. مركزُ التكامل يفرض الحارسَ نفسَه على الروابط.';
-                }
+                $why = rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::refuses($val('odoo.url')), 'تعذّر فحصُ الوجهة', false);
+                if ($why !== null) $out['odoo'] = 'تكامل أودو: ' . $why . '. والحكمُ نفسُه في شاشة خوادم أودو.';
             }
         }
 

@@ -91,7 +91,11 @@ class OdooConnection extends Model
         return hub_has_col('odoo_connections', 'adopted_from');
     }
 
-    /** الخوادمُ التي أضافها المالك — بلا الصفّ الذي يمثّل اتصالَ الإعدادات @return Builder<self> */
+    /**
+     * الخوادمُ التي أضافها المالك — بلا الصفّ الذي يمثّل اتصالَ الإعدادات.
+     *
+     * @return Builder<self>
+     */
     public static function servers(): Builder
     {
         return self::query()->when(self::extended(), fn (Builder $q) => $q->whereNull('adopted_from'));
@@ -101,6 +105,12 @@ class OdooConnection extends Model
     public static function adopted(): ?self
     {
         return self::extended() ? self::query()->where('adopted_from', self::FROM_SETTINGS)->first() : null;
+    }
+
+    /** الاتصالُ بمعرّفه في الروابط: خادمٌ، أو `default` لصفّ اتصال الإعدادات إن أُنشئ */
+    public static function byRoute(string $id): ?self
+    {
+        return $id === 'default' ? self::adopted() : self::servers()->find($id);
     }
 
     public function fromSettings(): bool

@@ -39,6 +39,11 @@ final class MirrorSync
 {
     public const PAGE = 300;
     public const INDEX_PAGE = 1000;
+
+    /** ما يختاره المالكُ لاتصالٍ بعينه: صفحةُ السجلات ومهلةُ النداء، وحدودُهما */
+    public const PAGE_RANGE = [50, 1000];
+    public const TIMEOUT_RANGE = [10, 60];
+
     public const OVERLAP_MINUTES = 10;
     public const SWEEP_HOURS = 20;
     public const KEEP_RUNS_DAYS = 14;
@@ -66,9 +71,20 @@ final class MirrorSync
 
     private function __construct(private readonly OdooConnection $conn, int $seconds, private readonly bool $allowRemoval)
     {
-        $this->reader = new OdooReader($conn, min(30, max(10, $seconds)));
+        $this->reader = new OdooReader($conn, min(self::timeout($conn), max(self::TIMEOUT_RANGE[0], $seconds)));
         $this->mapper = new MirrorMapper();
         $this->deadline = microtime(true) + $seconds;
+    }
+
+    /** مهلةُ النداء الواحد في الاستيراد. والشاشاتُ على مهلتها القصيرة */
+    private static function timeout(OdooConnection $c): int
+    {
+        return $c->timeout_seconds === null ? 30 : min(self::TIMEOUT_RANGE[1], max(self::TIMEOUT_RANGE[0], $c->timeout_seconds));
+    }
+
+    private function pageOf(string $entity): int
+    {
+        return $this->conn->page_size === null ? (ReadModels::spec($entity)['page'] ?? self::PAGE) : min(self::PAGE_RANGE[1], max(self::PAGE_RANGE[0], $this->conn->page_size));
     }
 
     /** هل لهذا الحساب شركةٌ مربوطةٌ مفعَّلة؟ وإلا فلا نداءَ ولا استيراد */
@@ -85,15 +101,36 @@ final class MirrorSync
     public static function run(OdooConnection $c, int $seconds, ?string $entity = null, bool $allowRemoval = false): array
     {
         if ($entity !== null) ReadModels::spec($entity);
-        if (! self::wanted($c)) return ['status' => 'off', 'error' => null, 'entities' => []];
+        $off = ['status' => 'off', 'error' => null, 'entities' => []];
+        if (! self::wanted($c)) return $off;
 
-        return self::locked($c, $seconds, fn () => (new self($c, $seconds, $allowRemoval))->all($entity));
+        return self::locked($c->id, $seconds + max(180, 6 * self::timeout($c)), function () use ($c, $seconds, $entity, $allowRemoval, $off) {
+            $c = self::current($c);
+
+            return $c !== null && self::wanted($c) ? (new self($c, $seconds, $allowRemoval))->all($entity) : $off;
+        });
+    }
+
+    /**
+     * الصفُّ كما هو **تحت القفل**: قد عُطّل أو مُسح أو بُدّل مفتاحُه بين قراءته وأخذ القفل. واتصالُ الإعدادات قد
+     * تبدّل خادمُه من شاشتها، فيخرج ما استُورد من القديم قبل أن يُكتب عليه من الجديد.
+     */
+    private static function current(OdooConnection $c): ?OdooConnection
+    {
+        $c = OdooConnection::query()->where('active', true)->find($c->id);
+        if ($c === null || ! $c->fromSettings() || ! DefaultConnection::moved($c)) return $c;
+        self::retireSource(DefaultConnection::fresh($c));
+        DefaultConnection::noteMoved();
+
+        return $c;
     }
 
     /** يكتشف شركاتِ الحساب دون استيراد — للمالك قبل الربط. لا يحتاج تفعيلاً @return array{status: string, error: ?string, entities: array} */
     public static function discover(OdooConnection $c): array
     {
-        return self::locked($c, 30, function () use ($c) {
+        return self::locked($c->id, 210, function () use ($c) {
+            $c = self::current($c);
+            if ($c === null) return ['status' => 'failed', 'error' => 'لم يعد الاتصالُ موجوداً، أو عُطّل', 'entities' => []];
             try {
                 (new self($c, 30, false))->companies();
             } catch (OdooFailure $e) {
@@ -117,28 +154,46 @@ final class MirrorSync
      */
     public static function moveSource(OdooConnection $c): bool
     {
-        return self::locked($c, 60, function () use ($c) {
-            DB::transaction(function () use ($c) {
-                $c->save();
-                $gone = ['removed_at' => now(), 'updated_at' => now()];
-                foreach (ReadModels::FIGURES as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
-                foreach (ReadModels::ofAreas() as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
-                // والأسماءُ تُمحى: ليست أثراً لرقم، وبقاؤها يُلبس عميلَ الخادم الجديد اسمَ القديم
-                foreach (['products', 'uoms', 'partners'] as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->delete();
-                OdooCompany::query()->where('connection_id', $c->id)->update($gone + ['company_id' => null, 'mapped_by' => null, 'mapped_at' => null]);
-                OdooSyncCursor::query()->where('connection_id', $c->id)->delete();
-                OdooSyncReject::query()->where('connection_id', $c->id)->delete();
-                OdooCheck::query()->where('connection_id', $c->id)->delete();
-            });
+        return self::locked($c->id, 240, function () use ($c) {
+            self::retireSource($c);
 
             return ['status' => 'done', 'error' => null, 'entities' => []];
         })['status'] === 'done';
     }
 
-    private static function locked(OdooConnection $c, int $seconds, callable $work): array
+    /** يُستدعى تحت القفل وحدَه */
+    private static function retireSource(OdooConnection $c): void
     {
-        // المهلةُ تتجاوز الزمنَ المحدود بما يكفي أطولَ صفحة: قفلُ تشغيلةٍ قُتلت يزول وحدَه
-        $lock = Cache::lock('odoo-sync:' . $c->id, $seconds + 180);
+        DB::transaction(function () use ($c) {
+            $c->save();
+            $gone = ['removed_at' => now(), 'updated_at' => now()];
+            foreach (ReadModels::FIGURES as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
+            foreach (ReadModels::ofAreas() as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->whereNull('removed_at')->update($gone);
+            // والأسماءُ تُمحى: ليست أثراً لرقم، وبقاؤها يُلبس عميلَ الخادم الجديد اسمَ القديم
+            foreach (['products', 'uoms', 'partners'] as $e) DB::table(ReadModels::spec($e)['table'])->where('connection_id', $c->id)->delete();
+            OdooCompany::query()->where('connection_id', $c->id)->update($gone + ['company_id' => null, 'mapped_by' => null, 'mapped_at' => null]);
+            OdooSyncCursor::query()->where('connection_id', $c->id)->delete();
+            OdooSyncReject::query()->where('connection_id', $c->id)->delete();
+            OdooCheck::query()->where('connection_id', $c->id)->delete();
+        });
+    }
+
+    /** أيجري استيرادٌ لهذا الحساب الآن؟ يُسأل قبل ما لا يصحّ معه، والقفلُ نفسُه يحكم عند التنفيذ */
+    public static function running(string $connectionId): bool
+    {
+        return self::locked($connectionId, 5, fn () => ['status' => 'done'])['status'] === 'busy';
+    }
+
+    /**
+     * ينفّذ العملَ والحسابُ له وحدَه: لا استيرادَ ولا تبديلَ خادمٍ ولا مسحَ معه.
+     *
+     * @param  int  $seconds  أطولُ ما قد يبقى القفل: يتجاوز زمنَ العمل بما يكفي أطولَ خطوةٍ فيه، فقفلُ تشغيلةٍ قُتلت يزول وحدَه
+     * @param  callable(): array  $work
+     * @return array ما أعاده العمل، أو `status: busy`
+     */
+    public static function locked(string $connectionId, int $seconds, callable $work): array
+    {
+        $lock = Cache::lock('odoo-sync:' . $connectionId, $seconds);
         if (! $lock->get()) return ['status' => 'busy', 'error' => 'تشغيلةٌ أخرى جاريةٌ لهذا الحساب', 'entities' => []];
         try {
             return $work();
@@ -365,7 +420,7 @@ final class MirrorSync
     {
         $cur = $this->cursor($this->key($entity));
         $moves = $entity === 'ledger' ? $this->cursor($this->key($entity) . '#moves') : null;
-        $size = ReadModels::spec($entity)['page'] ?? self::PAGE;
+        $size = $this->pageOf($entity);
         if ($cur->cursor_write_utc === null) {
             // قراءةٌ أقدمُ من حقولها الحاليّة تُعاد من أوّلها، ويبقى المكتملُ مكتملاً حتى تنتهي
             $again = $cur->complete_through_utc === null || (ReadModels::spec($entity)['whole'] ?? false) || (int) $cur->transform_version < ReadModels::version($entity);
@@ -510,7 +565,7 @@ final class MirrorSync
     /** ما أُمسك في تشغيلاتٍ سابقة: يُسأل عنه برقمه. وما لم يعد في أودو يسقط من القائمة */
     private function retryHeld(string $entity, OdooSyncRun $run): void
     {
-        $ids = $this->rejects($entity)->orderBy('last_tried_at')->orderBy('odoo_id')->limit(self::PAGE)->pluck('odoo_id')->map('intval')->all();
+        $ids = $this->rejects($entity)->orderBy('last_tried_at')->orderBy('odoo_id')->limit(min(self::PAGE, $this->pageOf($entity)))->pluck('odoo_id')->map('intval')->all();
         if ($ids === []) return;
         $records = $this->reader->byIds($entity, $ids);
         $run->read_count += count($records);
@@ -650,17 +705,18 @@ final class MirrorSync
     /** @return list<int> */
     private function unknownPartners(): array
     {
+        $page = min(self::PAGE, $this->pageOf('partners'));
         $of = fn (string $table, string $col) => DB::table($table . ' as d')->where('d.connection_id', $this->conn->id)->whereNotNull('d.' . $col)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('odoo_partners as p')->whereColumn('p.connection_id', 'd.connection_id')->whereColumn('p.odoo_id', 'd.' . $col))
-            ->distinct()->orderBy('d.' . $col)->limit(self::PAGE)->pluck('d.' . $col)->map('intval')->all();
+            ->distinct()->orderBy('d.' . $col)->limit($page)->pluck('d.' . $col)->map('intval')->all();
         // للدفتر ملايينُ السطور وأطرافٌ قليلة: الأطرافُ المختلفةُ أوّلاً من رؤوس الفهرس، ثم السؤالُ عمّن نجهله منهم
         $among = fn (string $table) => DB::query()->fromSub(DB::table($table)->where('connection_id', $this->conn->id)->whereNotNull('partner_odoo_id')->select('partner_odoo_id')->distinct(), 'd')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('odoo_partners as p')->where('p.connection_id', $this->conn->id)->whereColumn('p.odoo_id', 'd.partner_odoo_id'))
-            ->orderBy('d.partner_odoo_id')->limit(self::PAGE)->pluck('d.partner_odoo_id')->map('intval')->all();
+            ->orderBy('d.partner_odoo_id')->limit($page)->pluck('d.partner_odoo_id')->map('intval')->all();
         $ids = array_unique([...$of('odoo_sales_orders', 'partner_odoo_id'), ...$of('odoo_invoices', 'partner_odoo_id'), ...$of('odoo_partners', 'commercial_odoo_id'),
             ...$among('odoo_ledger_lines'), ...$among('odoo_payments'), ...$among('odoo_purchase_orders')]);
 
-        return array_slice(array_values($ids), 0, self::PAGE);
+        return array_slice(array_values($ids), 0, $page);
     }
 
     /* ───────────── التطابقُ الدوريّ ───────────── */
@@ -719,7 +775,7 @@ final class MirrorSync
             }
             $again = array_keys(array_filter($there, fn ($w, $id) => ! ($h = $here->get($id)) || $h->removed_at !== null || $h->source_write_utc !== MirrorMapper::at($w), ARRAY_FILTER_USE_BOTH));
             $run->read_count += count($there);
-            foreach (array_chunk($again, self::PAGE) as $chunk) $this->ingest($entity, $this->reader->byIds($entity, $chunk), $run);
+            foreach (array_chunk($again, min(self::PAGE, $this->pageOf($entity))) as $chunk) $this->ingest($entity, $this->reader->byIds($entity, $chunk), $run);
 
             DB::transaction(function () use ($mine, $entity, $gone, $cur, $last, $upto) {
                 foreach (array_chunk($gone, 500) as $chunk) $mine()->whereIn('odoo_id', $chunk)->update(['removed_at' => now(), 'updated_at' => now()]);

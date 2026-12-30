@@ -6,6 +6,7 @@ use App\Models\Mirror\OdooSyncRun;
 use App\Models\OdooConnection;
 use App\Support\Metrics\Commerce\Warm;
 use App\Support\Ops\Health;
+use App\Support\Sources\Odoo\ConnectionPurge;
 use App\Support\Sources\Odoo\MirrorSync;
 use App\Support\Sources\Odoo\ReadModels;
 use Illuminate\Console\Command;
@@ -20,7 +21,7 @@ use Illuminate\Console\Command;
  */
 class HubOdooSync extends Command
 {
-    protected $signature = 'hub:odoo-sync {--connection= : معرّفُ اتصالٍ واحد} {--entity= : كيانٌ واحد، مثل orders أو ledger (الاسمُ الخاطئ يعرض القائمة)}
+    protected $signature = 'hub:odoo-sync {--connection= : معرّفُ اتصالٍ واحد، أو default لاتصال الإعدادات} {--entity= : كيانٌ واحد، مثل orders أو ledger (الاسمُ الخاطئ يعرض القائمة)}
         {--seconds=240 : الزمنُ الأقصى للتشغيلة كلِّها} {--allow-removal : قبولُ حذفٍ جماعيٍّ وقع في أودو فعلاً}';
 
     protected $description = 'استيراد المبيعات والدفاتر والمخزون والمشتريات من أودو للقراءة فقط، للشركات المفعَّلة وحدها';
@@ -36,6 +37,10 @@ class HubOdooSync extends Command
         }
         $seconds = min(3600, max(1, (int) $this->option('seconds')));
         $only = trim((string) $this->option('connection'));
+        if ($only === 'default') $only = (string) (OdooConnection::adopted()->id ?? $only);
+
+        // مسحٌ أمر به المالكُ ولم يكتمل في شاشته: يُكمل قبل الاستيراد، وربعُ الوقت له
+        foreach ($only === '' ? ConnectionPurge::resume(max(1, intdiv($seconds, 4))) : [] as $name => $status) $this->line("مسحُ «{$name}» — " . self::STATUS[$status]);
 
         // الأقدمُ تشغيلاً أولاً: حسابٌ كبيرٌ في أوّل استيراده لا يحجب بقيّةَ الحسابات
         $last = OdooSyncRun::query()->selectRaw('connection_id, max(started_at) as at')->groupBy('connection_id')->pluck('at', 'connection_id');

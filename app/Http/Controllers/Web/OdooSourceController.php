@@ -8,6 +8,7 @@ use App\Models\Mirror\OdooCompany;
 use App\Models\OdooConnection;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\Odoo\DefaultConnection;
 use App\Support\Sources\Odoo\MirrorSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,10 +34,21 @@ class OdooSourceController extends Controller
         abort_unless(hub_is_owner(), 403, 'مصادرُ المبيعات للمالكين فقط');
     }
 
+    /** خادمٌ بمعرّفه، أو `default`: صفُّه يُنشأ هنا قبل أوّل استيرادٍ منه. وnull = لم تكتمل بياناتُ الافتراضي */
+    private function source(string $id): ?OdooConnection
+    {
+        return $id === 'default' ? DefaultConnection::adopt() : OdooConnection::servers()->findOrFail($id);
+    }
+
+    private function noDefault(): RedirectResponse
+    {
+        return $this->back()->withErrors(['sources' => OdooConnection::extended() ? 'أكمل بياناتِ الاتصال الافتراضي أوّلاً: الرابطَ والقاعدةَ والمستخدم والمفتاح' : 'الاستيرادُ من الاتصال الافتراضي متاحٌ بعد تشغيل هجرات القاعدة']);
+    }
+
     public function discover(string $id): RedirectResponse
     {
         $this->gate();
-        $c = OdooConnection::findOrFail($id);
+        if (($c = $this->source($id)) === null) return $this->noDefault();
         if (! $c->active) return $this->back()->withErrors(['sources' => 'الاتصالُ «' . $c->name . '» معطّل — فعّله أولاً']);
         $r = MirrorSync::discover($c);
         if ($r['status'] !== 'done') return $this->back()->withErrors(['sources' => '«' . $c->name . '» — ' . $r['error']]);
@@ -49,7 +61,7 @@ class OdooSourceController extends Controller
     public function map(Request $r, string $id): RedirectResponse
     {
         $this->gate();
-        if ($stop = hub_require_stepup(route('integrations.odoo'))) return $stop;   // ينقل مبيعاتِ شركةٍ إلى أخرى
+        if ($stop = hub_require_stepup(route('integrations.odoo', absolute: false))) return $stop;   // ينقل مبيعاتِ شركةٍ إلى أخرى
         $s = OdooCompany::query()->whereIn('connection_id', OdooConnection::query()->select('id'))->findOrFail($id);
         $to = hub_str($r->input('company_id')) ?: null;
         $hub = $to === null ? null : Company::query()->find($to);
@@ -86,14 +98,14 @@ class OdooSourceController extends Controller
     public function feature(Request $r): RedirectResponse
     {
         $this->gate();
-        if ($stop = hub_require_stepup(route('integrations.odoo'))) return $stop;
+        if ($stop = hub_require_stepup(route('integrations.odoo', absolute: false))) return $stop;
         // زرٌّ لكلِّ قدرةٍ بسببٍ واحدٍ مكتوب: «القدرة:١» تفعيلٌ و«القدرة:٠» إيقاف
         if (preg_match('/^([a-z._]+):([01])$/', hub_str($r->input('switch')), $m)) $r->merge(['feature' => $m[1], 'enabled' => $m[2]]);
         $d = $r->validate(['feature' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(self::CAPABILITIES))], 'company_id' => ['required', 'string', 'max:36'], 'enabled' => ['required', 'boolean'], 'reason' => ['required', 'string', 'max:300']],
             [], ['feature' => 'القدرة', 'company_id' => 'الشركة', 'enabled' => 'الحالة', 'reason' => 'السبب']);
         $hub = Company::query()->findOrFail($d['company_id']);
         $on = (bool) $d['enabled'];
-        if ($on && ! OdooCompany::query()->where('company_id', $hub->id)->whereNull('removed_at')->exists()) {
+        if ($on && MirrorScope::linkedIds((string) $hub->id) === []) {
             return $this->back()->withErrors(['sources' => 'اربط بشركة «' . $hub->name_ar . '» شركةً من أودو أولاً']);
         }
         if (trim($d['reason']) === '') return $this->back()->withErrors(['sources' => 'اكتب سببَ القرار']);
@@ -111,7 +123,7 @@ class OdooSourceController extends Controller
     public function sync(string $id): RedirectResponse
     {
         $this->gate();
-        $c = OdooConnection::findOrFail($id);
+        if (($c = $this->source($id)) === null) return $this->noDefault();
         $r = MirrorSync::run($c, self::NOW_SECONDS);
         hub_audit(self::AUDIT_IMPORT, 'settings', null, $c->name, ['after' => ['status' => $r['status'], 'read' => array_sum(array_column($r['entities'], 'read'))]]);
 
