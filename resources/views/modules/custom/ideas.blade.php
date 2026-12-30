@@ -23,7 +23,7 @@
 @if ($pp)
 <div class="wq-ws">
 <section class="wq-box"><h4>ما نعرف</h4>
-    <dl class="wq-facts"><div><dt>تدرّ على الأقل</dt><dd class="mono">{{ $fig($pp->gain_low) }}</dd></div><div><dt>تكلّف على الأكثر</dt><dd class="mono">{{ $fig($pp->cost_high) }}</dd></div>@if ($pp->months)<div><dt>خلال</dt><dd>{{ $pp->months }} شهراً</dd></div>@endif
+    <dl class="wq-facts"><div><dt>تدرّ على الأقل</dt><dd class="mono">{{ $fig($pp->gain_low) }}</dd></div><div><dt>تكلّف على الأكثر</dt><dd class="mono">{{ $fig($pp->cost_high) }}</dd></div>@if ($pp->months)<div><dt>خلال</dt><dd>{{ \App\Support\Platform\Counted::of((int) $pp->months, 'month') }}</dd></div>@endif
         <div><dt>تخدم</dt><dd>{{ $pp->serves === 'none' ? 'لا هدفَ بعينه' : ($pp->serves === null ? 'لا نعرف' : ($op['goal'] ?? 'هدفاً لا يظهر لحسابك')) }}</dd></div></dl>
     @if (filled($pp->figures_from) && $op['money'])<p class="wq-nil">الرقمان تقديرٌ لا قياس. مصدرُهما: {{ $pp->figures_from }}</p>@endif
     @if (filled($pp->known))<p>{{ $pp->known }}</p>@endif</section>
@@ -40,7 +40,8 @@
 <section class="wq-box"><h4>ما صارت إليه</h4>
     @if ($op['initiative'])<p>مبادرةٌ في <a href="{{ $op['initiative']['url'] }}">{{ $op['initiative']['name'] }}</a>.</p>@endif
     @if ($op['decision'])<p>قرار: <a href="{{ $op['decision']['url'] }}">{{ $op['decision']['name'] }}</a>.</p>@endif
-    @if (! $op['initiative'] && ! $op['decision'])<p class="wq-nil">لا شيء بعد.{{ $op['gaps'] ? ' أكمل ما ينقص الورقةَ أولاً.' : '' }}</p>@endif
+    @if ($op['project'])<p>لها مشروعٌ قائم، وتدخل الخطةَ به.</p>@endif
+    @if (! $op['initiative'] && ! $op['decision'] && ! $op['project'])<p class="wq-nil">لا شيء بعد.{{ $op['gaps'] ? ' أكمل ما ينقص الورقةَ أولاً.' : '' }}</p>@endif
     @if ($op['mayWrite'] && ! $op['gaps'])<div class="wq-do">
         @if (! $op['initiative'] && $drafts)<form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="initiative"><label>في مسودة<select class="inp" name="plan_id">@foreach ($drafts as $id => $n)<option value="{{ $id }}">{{ $n }}</option>@endforeach</select></label><button class="btn p">اجعلها مبادرة</button></form>@endif
         @if (! $op['decision'] && hub_can(auth()->user(), 'decisions', 'a'))<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="decision"><button class="btn">اعرضها للقرار</button></form>@endif</div>

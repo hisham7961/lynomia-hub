@@ -80,7 +80,7 @@ final class ChanceDesk
         return ['companies' => $companies, 'paper' => $p, 'money' => $money, 'score' => self::scores($u, collect([$i]))[$i->id], 'gaps' => $p === null ? [] : self::gaps($p, $i),
             'evidence' => $p === null ? null : Evidence::read($u, 'ideas', (string) $i->id), 'mayWrite' => self::mayWrite($u, $i, $p),
             'goal' => $p?->objective_id === null || hub_field_mode($u, 'okrs', 'title') === 'hide' ? null : hub_read('okrs', $u)?->where('id', $p->objective_id)->value('title'),
-            'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'versions' => $p->version ?? 0];
+            'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'project' => $i->project_id !== null, 'versions' => $p->version ?? 0];
     }
 
     /** ما لا نعرفه بعد @return list<string> */

@@ -79,10 +79,10 @@ final class PlanView
         if ($seen === 0) return $lines === [] ? 'لا هدفَ في الخطة ولا مؤشرَ ولا مبادرة، فلا يُقال أين نحن منها.' : 'لا يظهر لحسابك ما يقيس هذه الخطة.';
         $late = array_sum(array_intersect_key($n, array_flip(PlanStanding::LATE)));
         $good = ($n['on_track'] ?? 0) + ($n['done'] ?? 0);
-        $say = [$late ? "تأخر {$late} من {$seen}" : ($good ? 'لا شيءَ متأخر' : null), $good ? "{$good} على المسار أو تحقق" : null,
-            isset($n['unknown']) ? "{$n['unknown']} لا نعرف حالَه" : null, isset($n['not_started']) ? "{$n['not_started']} لم يبدأ موعدُه" : null];
+        $say = [$late ? "تأخر {$late} من {$seen}" : ($good ? 'لا شيءَ متأخر' : null), $good ? "على المسار أو تحقق {$good}" : null,
+            isset($n['unknown']) ? "لا نعرف حالَ {$n['unknown']}" : null, isset($n['not_started']) ? "لم يبدأ موعدُ {$n['not_started']}" : null];
 
-        return implode('، ', array_filter($say)) . '.' . (isset($n['withheld']) ? ' وفي الخطة ما لا يظهر لحسابك.' : '');
+        return implode('، و', array_filter($say)) . '.' . (isset($n['withheld']) ? ' وفي الخطة ما لا يظهر لحسابك.' : '');
     }
 
     /** @return array<string, mixed> */

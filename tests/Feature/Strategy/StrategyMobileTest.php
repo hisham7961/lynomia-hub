@@ -35,7 +35,7 @@ class StrategyMobileTest extends TestCase
     {
         $h = $this->as($this->writer);
         $h->getJson('/api/mobile/v1/ops/overview')->assertOk()->assertJsonPath('data.access.plans', true);
-        $h->getJson(self::B)->assertOk()->assertJsonPath('data.items.0.sentence', 'تأخر 1 من 2، 1 على المسار أو تحقق.')->assertJsonPath('data.items.0.gone_pct', 50);
+        $h->getJson(self::B)->assertOk()->assertJsonPath('data.items.0.sentence', 'تأخر 1 من 2، وعلى المسار أو تحقق 1.')->assertJsonPath('data.items.0.gone_pct', 50);
         $x = $h->getJson(self::B . '/' . $this->p->id)->assertOk()->assertJsonPath('data.lines.0.state', 'behind')->assertJsonPath('data.lines.0.pct', 20)->assertJsonPath('data.lines.0.source', 'by_hand')
             ->assertJsonPath('data.lines.1.record_name', 'مشروعٌ سريّ')->assertJsonPath('data.analysis.0.standing', 'بلا دليل')->assertJsonPath('data.review.may', true)->json('data');
         $url = self::B . '/' . $this->p->id . '/reviews';

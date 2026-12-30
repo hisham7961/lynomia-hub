@@ -110,7 +110,7 @@ class PlanTest extends TestCase
         $this->assertSame([20, 50, 'behind', 'by_hand'], [$g['pct'], $g['expected'], $g['state'], $g['source']]);
         $i = self::line($now['lines'], 'initiative');
         $this->assertSame(['unknown', null, 'بلا مشروعٍ يقيس تقدمها'], [$i['state'], $i['pct'], $i['why']], 'بلا مشروعٍ لا يُخترع تقدم');
-        $this->assertSame('تأخر 1 من 2، 1 لا نعرف حالَه.', $now['sentence']);
+        $this->assertSame('تأخر 1 من 2، ولا نعرف حالَ 1.', $now['sentence']);
 
         // تخفيضُ الهدف بعد الاعتماد لا يحسّن الخطة، ويُقال
         $this->kr->update(['target_value' => 20]);
