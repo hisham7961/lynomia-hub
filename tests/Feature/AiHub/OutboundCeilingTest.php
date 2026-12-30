@@ -170,4 +170,17 @@ class OutboundCeilingTest extends AiGuardCase
         $this->assertSame([], $this->sent);
         $this->assertSame($before, AiUsageEvent::query()->count());
     }
+
+    /** وبابٌ خامسٌ يُكتب غداً يسقط هنا باسمه حتى يُثبَت أعلاه (`loop` خلف `call` و`embed`) */
+    public function test_ولا_بابَ_غيرُ_المُثبَت(): void
+    {
+        $doors = [];
+        foreach ((new \ReflectionClass(GovernedCompletion::class))->getMethods() as $m) {
+            $code = implode('', array_slice((array) file((string) $m->getFileName()), $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));
+            if (preg_match('/AiChat::(complete|embed)\(|LiteLlmAdmin::testConnection\(/', $code)) $doors[] = $m->getName();
+        }
+        sort($doors);
+
+        $this->assertSame(['loop', 'probe', 'testCredential'], $doors);
+    }
 }
