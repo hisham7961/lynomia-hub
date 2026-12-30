@@ -65,6 +65,9 @@ class SecurityDashboardTest extends TestCase
     /** كلُّ بطاقةٍ من الخمس عشرة تساوي استعلامَها المرجعيّ */
     public function test_the_fifteen_cards_match_their_reference_queries(): void
     {
+        // الساعةُ ثابتةٌ بين الصفحة والمراجع: القيدُ المزروعُ قبل دقيقتين عمرُه مهلةُ الختم بعينها (`AuditEntry::SEAL_GRACE_SECONDS`)،
+        // فثانيةٌ بينهما كانت تقلبه من «ينتظر الختم» إلى «بلا ختم» فتختلف الدرجتان
+        $this->travelTo(now()->startOfSecond());
         $this->seedCore();
         $this->seedSignals();
         SecurityFindings::reconcile();   // تُملأ بطاقتا النتائج من الجدول الحقيقي
