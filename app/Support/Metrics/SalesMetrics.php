@@ -168,7 +168,7 @@ final class SalesMetrics
 
         if ($since !== null && $since > $period->from()) return $out(Unavailable::BEFORE_COVERAGE, "أوّلُ مستندٍ مستورد يومُه {$since}");
         $before = $period->comparable($q->comparison);
-        if ($before->days() !== $period->days()) $notes[] = 'فترةُ المقارنة ' . DateRange::daysInWords($before->days()) . ' مقابل ' . DateRange::daysInWords($period->days()) . '، لأن شهرَها أقصر.';
+        if (($length = $period->lengthNote($before)) !== null) $notes[] = $length;
         $known = $since === null || $since <= $before->from();
 
         return $out(null, $known ? null : "فترةُ المقارنة تبدأ {$before->from()} وأوّلُ مستندٍ مستورد يومُه {$since}", $known, $notes, $partial);

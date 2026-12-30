@@ -273,10 +273,31 @@ class SalesMetricsTest extends TestCase
         $this->assertSame('2027-02-28..2027-02-28', $prev('2028-02-29', '2028-02-29', 'last_year'));
         $this->assertSame('2027-02-01..2027-02-28', $prev('2028-02-01', '2028-02-29', 'last_year'));
         $this->assertSame('2026-07-01..2026-07-05', implode('..', array_slice(DateRange::of('2026-10-01', '2026-12-31')->until('2026-10-05')->comparable('previous')->toArray(), 0, 2)), 'الربعُ المقصوصُ يبقى ربعاً');
+        // الشهرُ والربعُ والسنةُ الكاملةُ بسابقتها كاملةً ولو كانت أطول؛ والمقصوصُ بأيّامه
+        $this->assertSame('2026-03-01..2026-03-31', $prev('2026-04-01', '2026-04-30'));
+        $this->assertSame('2026-03-01..2026-03-29', $prev('2026-04-01', '2026-04-29'));
+        $this->assertSame('2026-07-01..2026-09-30', $prev('2026-10-01', '2026-12-31'));
+        $this->assertSame('2025-10-01..2025-12-31', $prev('2026-01-01', '2026-03-31'));
+        $this->assertSame('2028-01-01..2028-12-31', $prev('2029-01-01', '2029-12-31'));
+        $this->assertSame('2028-02-01..2028-02-29', $prev('2029-02-01', '2029-02-28', 'last_year'));
+        $this->assertSame('2027-03-01..2028-02-29', $prev('2028-03-01', '2029-02-28', 'last_year'), 'سنةٌ ماليّةٌ آخرُها فبراير');
+        $weeks = DateRange::of('2029-02-01', '2029-02-28', 'days');
+        $this->assertSame(['2029-01-04', '2029-01-31', '2028-02-28'], [$weeks->comparable('previous')->from(), $weeks->comparable('previous')->to(), $weeks->comparable('last_year')->to()], 'أربعةُ أسابيعَ لا شهر');
         foreach (range(1, 12) as $m) {
             $r = DateRange::of(sprintf('2028-%02d-01', $m), \Carbon\CarbonImmutable::create(2028, $m, 1)->endOfMonth()->toDateString());
             $this->assertTrue($r->comparable('previous')->end->lessThan($r->start), "شهرُ {$m} يُقارن بجزءٍ من نفسه");
         }
+    }
+
+    /** مبيعاتُ آخرِ يومٍ من شهرٍ أطولَ تدخل المقارنة: ١٠٠ مقابل ١٠٠، لا ١٠٠ مقابل ٤٠ */
+    public function test_a_whole_month_of_sales_is_compared_with_the_whole_month_before_it(): void
+    {
+        $this->order('2026-03-10', [[11, '40']]);
+        $this->order('2026-03-31', [[11, '60']]);
+        $this->order('2026-04-10', [[11, '100']]);
+        $a = $this->ask($this->q('2026-04-01', '2026-04-30'));
+        $this->assertSame(['100.000', '100.000', '0.000', '2026-03-31'], [$a['current'], $a['previous'], $a['delta'], $a['comparison']['to']]);
+        $this->assertStringContainsString('٣١ يوماً', strtr(implode(' ', $a['notes']), array_combine(range(0, 9), mb_str_split('٠١٢٣٤٥٦٧٨٩'))));
     }
 
     public function test_a_malformed_question_is_refused(): void

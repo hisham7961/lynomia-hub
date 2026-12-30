@@ -63,6 +63,12 @@ final class AccountKinds
         return isset(self::RESULT[self::place($kind)]);
     }
 
+    /** أنواعٌ لا يُستخرج منها رصيدُ البنوك: ما عداها يُجمع مع الربح والذمم فيبقى النقد @return list<string> */
+    public static function besideCash(): array
+    {
+        return array_keys(array_filter(self::KINDS, fn (array $k, string $kind) => isset(self::RESULT[$k[0]]) || in_array($kind, [self::RECEIVABLE, self::PAYABLE], true), ARRAY_FILTER_USE_BOTH));
+    }
+
     public static function label(?string $kind): string
     {
         return self::KINDS[$kind ?? ''][1] ?? (($kind ?? '') === '' ? 'بلا نوعٍ في أودو' : "نوعٌ لا موضعَ له: {$kind}");

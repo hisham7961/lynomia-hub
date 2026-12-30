@@ -98,10 +98,10 @@ trait MirrorFixture
         Currency::flush();
     }
 
-    /** @return array<string, array<string, int>> أدنى ما يُقرأ به الدفتر، ومعه أسماءُ الأطراف */
-    protected static function booksMatrix(bool $names = true): array
+    /** @return array<string, array<string, int>> أدنى ما يُقرأ به الدفتر، ومعه أسماءُ الأطراف، ورصيدُ البنوك (`$cash`) لمن له مفتاحُه */
+    protected static function booksMatrix(bool $names = true, bool $cash = false): array
     {
-        return ['fin' => ['v' => 1], 'entries' => ['v' => 1], 'accounts2' => ['v' => 1]] + ($names ? ['clients' => ['v' => 1]] : []);
+        return ['fin' => ['v' => 1], 'entries' => ['v' => 1], 'accounts2' => ['v' => 1]] + ($names ? ['clients' => ['v' => 1]] : []) + ($cash ? ['banks' => ['v' => 1, 'fieldsec' => 1]] : []);
     }
 
     /** الدفترُ مفعَّلٌ للشركة ومستوردٌ حتى اللحظة */

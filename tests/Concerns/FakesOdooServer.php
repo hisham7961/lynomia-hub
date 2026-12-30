@@ -150,8 +150,8 @@ trait FakesOdooServer
         'account.move.line' => ['id', 'move_id', 'company_id', 'product_id', 'name', 'quantity', 'price_subtotal', 'price_total', 'display_type', 'write_date',
             'account_id', 'journal_id', 'partner_id', 'date', 'date_maturity', 'debit', 'credit', 'currency_id', 'amount_currency', 'parent_state', 'move_name', 'move_type'],
         'product.product' => ['id', 'name', 'default_code', 'categ_id', 'active', 'type', 'is_storable', 'write_date'],
-        'account.account' => ['id', 'name', 'code', 'account_type', 'company_ids', 'active', 'write_date'],
-        'account.journal' => ['id', 'name', 'type', 'company_id', 'currency_id', 'default_account_id', 'active', 'write_date'],
+        'account.account' => ['id', 'name', 'code', 'account_type', 'company_ids', 'active', 'reconcile', 'write_date'],
+        'account.journal' => ['id', 'name', 'type', 'company_id', 'currency_id', 'default_account_id', 'suspense_account_id', 'active', 'write_date'],
         'account.payment' => ['id', 'name', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'partner_type', 'partner_id', 'date', 'journal_id', 'move_id',
             'paired_internal_transfer_payment_id', 'memo', 'write_date'],
         'account.partial.reconcile' => ['id', 'debit_move_id', 'credit_move_id', 'amount', 'company_id', 'max_date', 'write_date'],
@@ -202,7 +202,7 @@ trait FakesOdooServer
 
     protected function odooAccount(string $host, int $id, string $code, string $kind, array $over = [], string $write = '2026-01-01 00:00:00'): void
     {
-        $this->odooPut($host, 'account.account', $id, $over + ['name' => 'حساب ' . $code, 'code' => $code, 'account_type' => $kind, 'company_ids' => [1], 'active' => true], $write);
+        $this->odooPut($host, 'account.account', $id, $over + ['name' => 'حساب ' . $code, 'code' => $code, 'account_type' => $kind, 'company_ids' => [1], 'active' => true, 'reconcile' => in_array($kind, ['asset_receivable', 'liability_payable'], true)], $write);
     }
 
     /**

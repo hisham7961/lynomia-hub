@@ -41,7 +41,13 @@ final class BooksProfitTool extends BooksTool
         if (isset($args['period'])) return 'إمّا `period` وإمّا `from` و`to`';
         if (($bad = self::badDay($args['from'], 'from') ?? self::badDay($args['to'], 'to')) !== null) return $bad;
 
-        return $args['from'] > $args['to'] ? '`from` بعد `to`' : BooksScreen::filters(['period' => 'custom'] + $args, ['' => ''])['bad'] ?? null;
+        return $args['from'] > $args['to'] ? '`from` بعد `to`' : self::refused($args['from'], $args['to']);
+    }
+
+    /** ما ترفضه الشاشةُ من فترةٍ ترفضه الأداة، ولا تجيب عن فترةٍ غيرِها. والشركةُ لا تدخل هذا الفحص */
+    private static function refused(string $from, string $to): ?string
+    {
+        return BooksScreen::filters(['period' => 'custom', 'from' => $from, 'to' => $to], ['' => ''])['bad'] ?? null;
     }
 
     protected function read(Books $b, string $company, array $args): AskToolResult
@@ -49,6 +55,7 @@ final class BooksProfitTool extends BooksTool
         $pick = BooksScreen::filters(['company' => $b->companyId, 'compare' => $args['comparison'] ?? DateRange::PREVIOUS, 'period' => isset($args['from']) ? 'custom' : ($args['period'] ?? 'last_month'),
             'from' => $args['from'] ?? '', 'to' => $args['to'] ?? ''], [$b->companyId => $company]);
         if ($pick === null) return AskToolResult::unavailable('الرقمُ غيرُ متاح');
+        if ($pick['bad'] !== null) return AskToolResult::unavailable('لم تُقرأ أرقام: ' . $pick['bad']);
         $p = Statements::profit($b, $pick['range'], $pick['f']['compare']);
         if (! isset($p['figures'])) return AskToolResult::unavailable((string) ($p['reason'] ?? 'الرقمُ غيرُ متاح'));
 
@@ -61,7 +68,10 @@ final class BooksProfitTool extends BooksTool
         $size = fn (array $r) => BigDecimal::of($r['delta'] ?? $r['current'] ?? '0')->abs();
         usort($rows, fn ($x, $y) => $size($y)->compareTo($size($x)) ?: $x['account'] <=> $y['account']);
 
-        return AskToolResult::ok(array_slice($rows, 0, self::ACCOUNTS), $this->measured($p, route('companybooks.index', $pick['f'], false)), [],
+        // بتاريخَيها لا باسمها: «الشهر الماضي» يفتح شهراً آخرَ حين يُفتح الجوابُ المحفوظُ بعد شهرين
+        $source = route('companybooks.index', ['company' => $b->companyId, 'period' => 'custom', 'from' => $p['period']['from'], 'to' => $p['period']['to'], 'span' => $pick['range']->kind, 'compare' => $pick['f']['compare']], false);
+
+        return AskToolResult::ok(array_slice($rows, 0, self::ACCOUNTS), $this->measured($p, $source), [],
             self::note($company, $p, $p['comparison_reason'] === null ? '' : 'المقارنةُ غيرُ متاحة: ' . $p['comparison_reason'] . '. فلا تقل زاد ولا نقص.', (string) ($p['figures']['pct_reason'] ?? ''), self::NOTE),
             count($rows) > self::ACCOUNTS, ['companies' => [$b->companyId], 'names' => false]);
     }

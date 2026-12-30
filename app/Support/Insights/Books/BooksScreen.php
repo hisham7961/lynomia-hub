@@ -95,6 +95,12 @@ final class BooksScreen
         return $out;
     }
 
+    /** القوائمُ التي تُفتح لهذا القارئ: ما يكشف رصيدَ البنوك لا يُعرض رابطُه على من حُجب عنه @return array<string, array{0: string, 1: string}> */
+    public static function statements(Books $b): array
+    {
+        return $b->cash ? self::STATEMENTS : array_intersect_key(self::STATEMENTS, ['profit' => 1]);
+    }
+
     /** رابطُ السطور خلف سطرٍ من قائمة @param array<string, string>|null $open */
     public static function linesUrl(string $company, ?array $open): ?string
     {

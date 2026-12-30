@@ -41,13 +41,14 @@ final class ReadModels
             'required' => ['id', 'name', 'write_date'],
             'optional' => ['country_code', 'country_id', 'commercial_partner_id']],
 
-        'accounts' => ['model' => 'account.account', 'table' => 'odoo_accounts', 'label' => 'دليل الحسابات', 'area' => 'books',
+        'accounts' => ['model' => 'account.account', 'table' => 'odoo_accounts', 'label' => 'دليل الحسابات', 'area' => 'books', 'version' => 2,
             'required' => ['id', 'name', 'code', 'write_date'],
             // نوعُ الحساب `account_type` منذ ١٦، وقبلها ثلاثةُ حقول. والشركةُ `company_ids` منذ ١٨. و`active` منذ ١٩
-            'optional' => ['account_type', 'user_type_id', 'internal_type', 'internal_group', 'company_id', 'company_ids', 'deprecated', 'active']],
-        'journals' => ['model' => 'account.journal', 'table' => 'odoo_journals', 'label' => 'دفاتر اليوميّة', 'area' => 'books',
+            'optional' => ['account_type', 'user_type_id', 'internal_type', 'internal_group', 'company_id', 'company_ids', 'deprecated', 'active', 'reconcile']],
+        'journals' => ['model' => 'account.journal', 'table' => 'odoo_journals', 'label' => 'دفاتر اليوميّة', 'area' => 'books', 'version' => 2,
             'required' => ['id', 'name', 'type', 'company_id', 'write_date'],
-            'optional' => ['currency_id', 'default_account_id', 'active']],
+            // حسابُ التعليق في دفتر البنك منذ ١٤
+            'optional' => ['currency_id', 'default_account_id', 'suspense_account_id', 'active']],
         'payments' => ['model' => 'account.payment', 'table' => 'odoo_payments', 'label' => 'الدفعات', 'area' => 'books',
             'required' => ['id', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'date', 'write_date'],
             // التحويلُ الداخليّ حقلٌ صريحٌ حتى ١٧، ثم يُعرف من الدفعة المقابلة

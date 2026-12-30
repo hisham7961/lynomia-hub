@@ -42,12 +42,12 @@ final class BooksDebtTool extends BooksTool
         $asOf = (string) ($s['complete_through'] ?? 'غيرُ معلوم');
         $day = ['from' => (string) $s['as_of'], 'to' => (string) $s['as_of']];
         $m = fn (string $label, string $v, string $means, string $unit = 'currency') => new MeasuredValue($s['label'] . ' — ' . $label, $v, $unit, $unit === 'currency' ? (string) $s['currency'] : null, $source, $means, $day, $asOf);
-        $measured = [$m('المجموع', $s['total'], (string) $s['definition']), $m('المتأخّر', $s['overdue'], 'ما مضى يومُ استحقاقه'),
+        $measured = [$m('المجموع', $s['total'], (string) $s['definition']), $m('المتأخّر', $s['overdue'], 'المتبقّي ممّا مضى يومُ استحقاقه، قبل خصم دفعاتٍ لم تُطابَق'),
             $m('عددُ الأطراف', (string) $s['parties'], 'من له رصيدٌ مفتوح', 'count'), $m('عددُ السطور المفتوحة', (string) $s['documents'], 'فواتيرُ ودفعاتٌ غيرُ مطابَقة', 'count')];
         foreach ($s['buckets'] as $k) $measured[] = $m($k['label'], $k['amount'], 'المتبقّي بحسب أيّام التأخّر');
 
         $parties = Aging::parties($b, $side, $s['as_of'], 1, self::PARTIES);
-        $rows = array_map(fn (array $p) => ['party' => $p['name'], 'total' => $p['total'], 'currency' => $s['currency'], 'oldest_due' => $p['oldest_due'], 'days_late' => $p['days_late'], 'open_lines' => $p['documents']], $parties?->items() ?? []);
+        $rows = array_map(fn (array $p) => ['party' => $p['name'], 'total' => $p['total'], 'currency' => $s['currency'], 'oldest_due' => $p['oldest_due'], 'days_late' => $p['days_late'], 'standing' => $p['standing'], 'open_lines' => $p['documents']], $parties?->items() ?? []);
 
         return AskToolResult::ok($rows, $measured, [], self::note($company, $s,
             $b->names ? 'الصفوفُ هي الأكبرُ رصيداً' . ($s['parties'] > count($rows) ? '، وليست كلَّ الأطراف' : '') . '. و`oldest_due` أقدمُ استحقاقٍ مفتوح.' : 'لا أسماءَ أطرافٍ لهذا القارئ: قل له ذلك إن سأل مَن، وأعطِه المجاميعَ وأعمارَها.',

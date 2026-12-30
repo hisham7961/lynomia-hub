@@ -49,6 +49,7 @@ final class MirrorMapper
                 'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
                 'type' => OdooValue::string($r['type'] ?? null, 24) ?? throw new RowRejected('bad_shape'),
                 'default_account_odoo_id' => OdooValue::id($r['default_account_id'] ?? null),
+                'suspense_account_odoo_id' => OdooValue::id($r['suspense_account_id'] ?? null),
                 'currency_code' => OdooValue::currency($r['currency_id'] ?? null),
                 'active' => (bool) ($r['active'] ?? true),
             ],
@@ -131,6 +132,7 @@ final class MirrorMapper
             'code' => OdooValue::string($r['code'] ?? null, 64),
             'name' => OdooValue::string($r['name'] ?? null) ?? '#' . $r['id'],
             'kind' => AccountKind::of($r),
+            'reconcile' => array_key_exists('reconcile', $r) ? (bool) $r['reconcile'] : null,   // أيقبل المطابقة؟ وبلا الحقل مجهول
             'active' => array_key_exists('active', $r) ? (bool) $r['active'] : ! ($r['deprecated'] ?? false),
         ];
     }
