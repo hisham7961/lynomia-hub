@@ -76,6 +76,16 @@ class CommerceMobileTest extends TestCase
         $this->assertSame(0, Task::count());
     }
 
+    public function test_القائمةُ_قبل_اكتمال_الاستيراد_تقول_سببَها_لا_منعَ_الصلاحية(): void
+    {
+        \DB::table('odoo_sync_cursors')->where('entity', 'partners')->update(['first_completed_at' => null]);
+        $u = $this->reader([$this->co->id], self::ALL);
+        $res = $this->as($u)->getJson(self::B . 'customers/list?list=lapsed')->assertOk()->assertJsonPath('data.items', [])->assertJsonPath('data.count', 0);
+        $this->assertNotSame('ok', $res->json('data.state'));
+        $this->assertNotEmpty($res->json('data.reason'));
+        $this->actingAs($u)->get(route('companycustomers.records', ['company' => $this->co->id, 'list' => 'lapsed']))->assertOk()->assertSee($res->json('data.reason'))->assertDontSee('لا شيءَ في هذه القائمة الآن');
+    }
+
     public function test_العزل_شركةٌ_أخرى_ودورٌ_بلا_الوحدة_وحسابان_وقدرةٌ_مطفأة(): void
     {
         $other = $this->company('شركة باء');

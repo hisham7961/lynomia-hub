@@ -47,7 +47,7 @@ final class CustomersScreen
     /**
      * صفحةٌ من قائمة. null = قائمةٌ بأسماء العملاء لمن لا يراها، أو رقمٌ غيرُ متاحٍ اليوم.
      *
-     * @return array{kind: string, title: string, names: bool, currency: ?string, window: ?array<string, mixed>, rows: LengthAwarePaginator}|null
+     * @return array{kind: string, title: string, names: bool, currency: ?string, window: ?array<string, mixed>, state: string, reason: ?string, rows: LengthAwarePaginator}|null
      *
      * @throws \InvalidArgumentException لقائمةٍ غير معروفة
      */
@@ -58,15 +58,15 @@ final class CustomersScreen
             $s = Subscriptions::forReader($u, $companyId);
             $rows = $s->page(substr($list, strlen(self::SUBS)), $page);
 
-            return $rows === null ? null : ['kind' => 'subscriptions', 'title' => $title, 'names' => $s->names(), 'currency' => null, 'window' => null, 'rows' => $rows];
+            return $rows === null ? null : ['kind' => 'subscriptions', 'title' => $title, 'names' => $s->names(), 'currency' => null, 'window' => null, 'state' => 'ok', 'reason' => null, 'rows' => $rows];
         }
         $book = CustomerBook::forReader($u, $companyId);
         if (! $book->names) return null;
         $of = $list === self::LAPSED ? $book->lapsed() : $book->segments();
-        if ($of['state'] !== 'ok') return null;
-        $all = $list === self::LAPSED ? $of['rows'] : array_filter($of['members'], fn (array $m) => $m['segment'] === $list);
+        // ما لم يكتمل استيرادُه يُقال سببُه: القائمةُ لصاحبها، والناقصُ هو المصدر
+        $all = $of['state'] !== 'ok' ? [] : ($list === self::LAPSED ? $of['rows'] : array_filter($of['members'], fn (array $m) => $m['segment'] === $list));
 
-        return ['kind' => $list === self::LAPSED ? 'lapsed' : 'segment', 'title' => $title, 'names' => true, 'currency' => $of['currency'], 'window' => $of['window'],
+        return ['kind' => $list === self::LAPSED ? 'lapsed' : 'segment', 'title' => $title, 'names' => true, 'currency' => $of['currency'], 'window' => $of['window'], 'state' => $of['state'], 'reason' => $of['reason'],
             'rows' => new LengthAwarePaginator(self::named($book, array_slice($all, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true)), count($all), self::PER_PAGE, $page)];
     }
 
