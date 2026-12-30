@@ -5,7 +5,6 @@ namespace App\Support\Sources;
 use App\Models\Mirror\OdooCompany;
 use App\Models\Mirror\OdooSyncCursor;
 use App\Models\Mirror\OdooSyncReject;
-use App\Support\Sources\Odoo\ReadModels;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -28,11 +27,19 @@ final class MirrorFreshness
     private const GROUPS = [
         'orders' => ['orders', 'order_lines'], 'sales.confirmed' => ['orders', 'order_lines'],
         'invoices' => ['invoices', 'invoice_lines'], 'sales.invoiced' => ['invoices', 'invoice_lines'],
+        'stock' => ['stock'], 'purchases' => ['purchases', 'purchase_lines'],
+    ];
+
+    /** أوّلُ كيانٍ في المجموعة ⇒ جدولُه وعمودُ يومه وما يدخل الرقمَ من صفوفه. والمخزونُ صورةُ لحظةٍ بلا يوم */
+    private const FIRST_DAY = [
+        'orders' => ['odoo_sales_orders', 'order_day', [['state' => 'sale'], ['state' => 'done']]],
+        'invoices' => ['odoo_invoices', 'invoice_day', [['state' => 'posted', 'move_type' => 'out_invoice'], ['state' => 'posted', 'move_type' => 'out_refund']]],
+        'purchases' => ['odoo_purchase_orders', 'order_day', [['state' => 'purchase'], ['state' => 'done']]],
     ];
 
     /**
      * @param  Collection<int, OdooCompany>  $sources  من `MirrorScope` حصراً
-     * @param  string  $entityGroup  `orders` أو `invoices` (أو `sales.confirmed` · `sales.invoiced`)
+     * @param  string  $entityGroup  مفتاحٌ من `GROUPS`
      * @return array{state: string, complete_through: ?CarbonImmutable, first_completed_at: ?CarbonImmutable, since_day: ?string, held: int}
      *         الوقتان بتوقيت المنشأة. و`since_day` أوّلُ يومٍ له مستندٌ يدخل المؤشّر: ما قبله «غيرُ متاح».
      *         و`held` صفوفٌ وصلت ولم تُحفظ بعد: الرقمُ ينقصها.
@@ -64,13 +71,13 @@ final class MirrorFreshness
     /** @param list<string> $companyIds */
     private static function since(array $companyIds, string $entity): ?string
     {
-        [$col, $kinds] = $entity === 'orders' ? ['order_day', [['state' => 'sale'], ['state' => 'done']]]
-            : ['invoice_day', [['state' => 'posted', 'move_type' => 'out_invoice'], ['state' => 'posted', 'move_type' => 'out_refund']]];
+        if (! isset(self::FIRST_DAY[$entity])) return null;
+        [$table, $col, $kinds] = self::FIRST_DAY[$entity];
         $days = [];
         // قيمةٌ واحدةٌ لكلِّ (شركة، حالة) من رأس الفهرس، لا مسحٌ لكلِّ المستندات قبل كلِّ رقم
         foreach ($companyIds as $id) {
             foreach ($kinds as $is) {
-                $days[] = DB::table(ReadModels::spec($entity)['table'])->where('odoo_company_id', $id)->where($is)->whereNull('removed_at')
+                $days[] = DB::table($table)->where('odoo_company_id', $id)->where($is)->whereNull('removed_at')
                     ->whereNotNull($col)->orderBy($col)->limit(1)->value($col);
             }
         }
