@@ -3,12 +3,14 @@
 namespace App\Support\Reports;
 
 use App\Models\User;
+use App\Support\Metrics\DateRange;
 use App\Support\Metrics\Unavailable;
 use App\Support\Money\CurrencyCode;
 use App\Support\Reports\Readers\BooksReader;
 use App\Support\Reports\Readers\CommerceReader;
 use App\Support\Reports\Readers\SalesReader;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * **تقريرٌ شُغّل لقارئٍ بعينه** — جوابٌ بشكلٍ واحدٍ للشاشة والملفّ والمجدول والجوال و«اسأل Hub».
@@ -69,7 +71,40 @@ final class ReportRun
     /** @return array{0: list<array{level: string, cells: array<string, ?string>, url: ?string}>, 1: int} */
     public function rows(int $page = 1, int $per = 50): array
     {
-        return $this->ok() ? $this->reader->rows($page, $per) : [[], 0];
+        return $this->ok() ? [$this->reader->rows($page, $per), $this->reader->count()] : [[], 0];
+    }
+
+    public function count(): int
+    {
+        return $this->ok() ? $this->reader->count() : 0;
+    }
+
+    /**
+     * الجوابُ وصفوفُه كلُّها في لحظةٍ واحدةٍ من القاعدة، ثم تُقلَّب الصفحاتُ من الذاكرة. والبصمةُ (الرقمُ الأوّلُ وعددُ الصفوف
+     * وكلُّ صفّ) تقول لمن يقرأ ثانيةً أهي هي.
+     *
+     * @return string|null null = لا رقم
+     */
+    public function hold(int $limit): ?string
+    {
+        return DB::transaction(function () use ($limit) {
+            $read = $this->reader->hold($limit);
+
+            return $this->ok() ? sha1(implode('|', [$this->answer()['headline']['value'] ?? '', $this->reader->count(), $read])) : null;
+        });
+    }
+
+    public function awaits(): ?string
+    {
+        return $this->reader->awaits();
+    }
+
+    /** الفترةُ المقابلة بكلمات: «الفترة السابقة، من … إلى …» */
+    public function against(): ?string
+    {
+        $c = $this->answer()['comparison'];
+
+        return $c === null ? null : (DateRange::MODES[$c['mode'] ?? ''] ?? 'المقابلة') . "، من {$c['from']} إلى {$c['to']}";
     }
 
     /** الفترةُ أو اليومُ المقروء بكلمات */

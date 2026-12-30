@@ -16,5 +16,5 @@ class ReportExport extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['page' => 'integer', 'rows' => 'integer', 'total' => 'integer', 'held_until' => 'datetime', 'expires_at' => 'datetime'];
+    protected $casts = ['page' => 'integer', 'rows' => 'integer', 'total' => 'integer', 'bytes' => 'integer', 'held_until' => 'datetime', 'expires_at' => 'datetime'];
 }

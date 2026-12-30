@@ -3,6 +3,8 @@
 namespace App\Support\Reports\Readers;
 
 use App\Models\User;
+use App\Support\Metrics\Commerce\Coverage;
+use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesAnswer;
 use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
@@ -10,11 +12,14 @@ use App\Support\Reports\ReportDefinition;
 use App\Support\Reports\ReportFilters;
 use App\Support\Reports\ReportReader;
 use App\Support\Reports\ReportRun;
+use App\Support\Sources\MirrorScope;
 
 /** المبيعاتُ المؤكّدة والمفوترة من `SalesMetrics`: الصفوفُ مجموعاتُ التفصيل ومعها «غير ذلك» وفرقُ التقريب، فمجموعُها هو الرقم */
 final class SalesReader implements ReportReader
 {
     private ?SalesAnswer $a = null;
+
+    private ?Coverage $arrived = null;
 
     public function __construct(private readonly User $u, private readonly ReportDefinition $d, private readonly ReportFilters $f)
     {
@@ -29,15 +34,13 @@ final class SalesReader implements ReportReader
 
     public function answer(): array
     {
-        $o = $this->read();
-        $a = $o->toArray();
-        $asked = $this->f->range;
+        $a = $this->read()->toArray();
         // رقمُ الفترة معلومٌ وإن غابت المقارنةُ وحدَها: يُعرض ويُقال سببُ غيابها
         $known = $a['current'] !== null;
 
         return ['state' => $known ? 'ok' : $a['state'], 'reason' => $known ? null : $a['reason'], 'definition' => $a['definition'], 'currency' => $a['currency'], 'period' => $a['period'], 'comparison' => $a['comparison'],
             'comparison_reason' => $known && $a['previous'] === null ? $a['reason'] : null, 'complete_through' => $a['complete_through'],
-            'complete' => $known && ! $o->partialDay && $o->held === 0 && $asked !== null && $a['period']['to'] === $asked->to(),
+            'complete' => $known && $this->awaits() === null,
             'headline' => $known ? ReportRun::measure($a['label'], $a['current'], 'money', $a['previous'], $a) : null,
             'columns' => [ReportRun::column('label', SalesQuestion::BY[$this->f->f['by']]), ReportRun::column('current', 'هذه الفترة', 'money'), ReportRun::column('previous', 'المقابلة', 'money'),
                 ReportRun::column('delta', 'الفرق', 'money'), ReportRun::column('share', 'حصّتُه من الفرق', 'percent')],
@@ -47,8 +50,23 @@ final class SalesReader implements ReportReader
 
     public function rows(int $page, int $per): array
     {
-        $g = $this->read()->groups;
+        return array_map(fn (array $r) => ReportRun::row(['label' => $r['label'], 'current' => $r['current'], 'previous' => $r['previous'], 'delta' => $r['delta'], 'share' => $r['share']]), array_slice($this->read()->groups, ($page - 1) * $per, $per));
+    }
 
-        return [array_map(fn (array $r) => ReportRun::row(['label' => $r['label'], 'current' => $r['current'], 'previous' => $r['previous'], 'delta' => $r['delta'], 'share' => $r['share']]), array_slice($g, ($page - 1) * $per, $per)), count($g)];
+    public function count(): int
+    {
+        return count($this->read()->groups);
+    }
+
+    public function hold(int $limit): string
+    {
+        return sha1(serialize($this->read()->groups));
+    }
+
+    public function awaits(): ?string
+    {
+        $c = $this->arrived ??= Coverage::of(MirrorScope::sources($this->u, [$this->f->company]), MetricRegistry::get(ReportFilters::METRICS[$this->d->key])->entityGroups);
+
+        return $c->isOk() && ($c->held > 0 || $c->asOf < $this->f->range?->to()) ? $c->through?->toIso8601String() : null;
     }
 }

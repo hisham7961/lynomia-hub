@@ -47,7 +47,7 @@ final class BooksExport
      */
     private static function send(Books $b, string $title, string $name, string $company, array $s, array $head, array $rows, int $total): Response
     {
-        if ($stepUp = ModuleExport::exportBelt(self::MODULE, count($rows), "سطر من «{$title}» في دفاتر {$company} (CSV)")) return $stepUp;
+        if ($stepUp = ModuleExport::exportBelt(self::MODULE, count($rows), "سطر من «{$title}» في دفاتر {$company} (CSV)", [], $b->companyId)) return $stepUp;
 
         $top = [[$title, $company, $b->currency], [isset($s['as_of']) || $s['kind'] === 'balance' ? 'في ' . $s['period']['to'] : "من {$s['period']['from']} إلى {$s['period']['to']}"], ...array_map(fn ($g) => ['تنبيه', $g['text']], $s['gaps']), ...array_map(fn ($n) => ['ملاحظة', $n], $s['notes'])];
         if ($total > count($rows)) $top[] = ['تنبيه', 'صُدّر أوّلُ ' . count($rows) . " من {$total}، الأقدمُ استحقاقاً أوّلاً"];

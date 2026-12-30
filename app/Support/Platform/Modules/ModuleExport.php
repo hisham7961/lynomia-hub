@@ -26,8 +26,11 @@ final class ModuleExport
      *
      * يعيد استجابةَ التصعيد إن لزمت، وإلا `null` بعد كتابة بصمة التدقيق —
      * فلا بايتَ CSV قبل اجتياز الحزام كلِّه.
+     *
+     * و`$companyId` شركةُ ما صُدّر حين تُعرف: القيدُ يُنسب إليها لا إلى الشركة النشطة في الشريط، وإلا قرأ مدقّقُ
+     * هذه أن أرقامَ تلك نُقلت.
      */
-    public static function exportBelt(string $module, int $count, string $unitLabel, array $def = [])
+    public static function exportBelt(string $module, int $count, string $unitLabel, array $def = [], ?string $companyId = null)
     {
         // تصديرُ هذه الوحدةِ الدقيق (<module>.export) أو رايةُ التصديرِ الجامعة (توافقٌ خلفيّ)
         abort_unless(hub_can(auth()->user(), $module, 'export') || hub_exporter(), 403, 'التصدير يتطلب صلاحية');
@@ -83,7 +86,7 @@ final class ModuleExport
             // و`at` المسطَّحان لم يصلا الجدولَ قطّ — **إصلاحٌ لا يُنفَّذ وهو مكتوب**.
             // فيُوضعان في `after` (عمودُ JSON مُعمَّد): للتصديرِ لا «حالةَ بعدُ»
             // فالعمودُ شاغرٌ له، وهو الاصطلاحُ نفسُه في سائرِ المواضع.
-            hub_after_hours() ? ['after' => ['after_hours' => true, 'at' => now()->format('H:i')]] : []);
+            (hub_after_hours() ? ['after' => ['after_hours' => true, 'at' => now()->format('H:i')]] : []) + ($companyId === null ? [] : ['company_id' => $companyId]));
 
         return null;
     }

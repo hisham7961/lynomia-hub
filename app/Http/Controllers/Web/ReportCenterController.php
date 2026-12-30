@@ -107,7 +107,11 @@ class ReportCenterController extends Controller
         $e = ReportExporter::start($r->user(), $run);
         if ($e instanceof Response) return $e;
         if ($e === null) return back()->with('err', 'لا أرقامَ متاحةً لتصديرها في هذه الاختيارات');
-        ReportExporter::advance($e, 8);
+        try {
+            ReportExporter::advance($e, 8);
+        } catch (\Throwable $x) {
+            report($x);   // وسببُه بلغته في صفِّ الملفّ
+        }
         $e->refresh();
 
         return match ($e->status) {

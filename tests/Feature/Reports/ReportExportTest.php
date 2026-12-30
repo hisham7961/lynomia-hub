@@ -6,9 +6,12 @@ use App\Models\AuditEntry;
 use App\Models\ReportExport;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Reports\ReportExporter;
 use App\Support\Reports\ReportRun;
+use App\Support\Sources\MirrorScope;
 use Brick\Math\BigDecimal;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /** الملفُّ يُجهَّز بحقٍّ قائمٍ ويُسلَّم بحقٍّ قائم */
@@ -81,7 +84,7 @@ class ReportExportTest extends ReportsCase
             $c = $t->company('شركة ثانية');
             $u->update(['companies' => [$c->id]]);
         }];
-        yield 'أُطفئت القدرة' => [fn (self $t, User $u) => \App\Support\Platform\CompanyFeatures::set($t->owner, \App\Support\Sources\MirrorScope::AREAS['books']['feature'], $t->co->id, false, 'إيقاف')];
+        yield 'أُطفئت القدرة' => [fn (self $t, User $u) => CompanyFeatures::set($t->owner, MirrorScope::AREAS['books']['feature'], $t->co->id, false, 'إيقاف')];
         yield 'أُوقف الحساب' => [fn (self $t, User $u) => $u->update(['status' => 'موقوف'])];
     }
 
@@ -131,6 +134,57 @@ class ReportExportTest extends ReportsCase
         $this->booksOn(throughUtc: '2026-06-15 09:00:00');
         ReportExporter::advance($e->fresh(), 5);
         $this->assertSame(ReportExporter::SOURCE_MOVED, $e->fresh()->reason);
+    }
+
+    /** مبلغان تبادلا بعضَهما بين صفحتين: المجموعُ والعددُ والاكتمالُ كما كانت، والصفوفُ ليست هي */
+    public function test_rows_that_changed_under_the_same_total_stop_it(): void
+    {
+        $e = $this->long($this->manager());
+        ReportExporter::advance($e, 0);
+        DB::table('odoo_ledger_lines')->where('account_odoo_id', 100)->update(['debit' => '1.000']);
+        DB::table('odoo_ledger_lines')->where('account_odoo_id', 101)->update(['debit' => '1.002']);
+        ReportExporter::advance($e->fresh(), 5);
+        $this->assertSame(ReportExporter::SOURCE_MOVED, $e->fresh()->reason);
+        Storage::disk('local')->assertMissing(ReportExporter::path($e));
+    }
+
+    /** رُبطت بالشركة شركةُ أودو ثانيةٌ والملفُّ في منتصفه، ولا سطرَ لها بعد: لا يراه الحقُّ ولا البصمة */
+    public function test_a_link_that_changed_midway_stops_it(): void
+    {
+        $e = $this->long($this->manager());
+        ReportExporter::advance($e, 0);
+        $second = $this->source($this->co, 'KWD', 2);
+        $this->booksOn($this->co, $second);
+        ReportExporter::advance($e->fresh(), 5);
+        $this->assertSame(ReportExporter::LINK_CHANGED, $e->fresh()->reason);
+    }
+
+    /** ملفٌّ قُصّ بعد أن تمّ لا يُسلَّم */
+    public function test_a_file_cut_short_on_the_disk_is_not_delivered(): void
+    {
+        $e = $this->long($this->manager());
+        ReportExporter::advance($e, 60);
+        $this->assertNotNull(ReportExporter::deliver($e->fresh())[0]);
+        $f = Storage::disk('local')->path(ReportExporter::path($e));
+        file_put_contents($f, substr((string) file_get_contents($f), 0, -20));
+        $this->assertNull(ReportExporter::deliver($e->fresh())[0]);
+    }
+
+    /** ما قُرئ مرّةً وقُلّب من الذاكرة هو ما يُقرأ صفحةً صفحة، في كلِّ تقرير، وبصمتُه لا تتغيّر بلا تغيُّر */
+    public function test_rows_held_once_are_the_rows_read_page_by_page(): void
+    {
+        foreach (['2026-05-03', '2026-05-15', '2026-05-15'] as $i => $day) $this->payment($day, "10{$i}.250");
+        $u = $this->manager();
+        $this->actingAs($u);
+        foreach (self::KEYS as $k) {
+            $f = ['company' => $this->co->id] + ($k === 'stock' ? ['state' => 'all'] : ['period' => 'custom', 'from' => '2026-05-01', 'to' => '2026-05-31']);
+            [$plain, $held] = [ReportRun::open($u, $k, $f), ReportRun::open($u, $k, $f)];
+            $digest = $held->hold(ReportExporter::LIMIT);
+            $this->assertNotNull($digest, $k);
+            $this->assertSame([$digest, $plain->count()], [ReportRun::open($u, $k, $f)->hold(ReportExporter::LIMIT), $held->count()], $k);
+            $this->assertGreaterThan(0, $plain->count(), $k);
+            for ($p = 1; $p <= intdiv($plain->count() + 1, 2); $p++) $this->assertSame($plain->rows($p, 2), $held->rows($p, 2), "{$k}، الصفحة {$p}");
+        }
     }
 
     public function test_the_freeze_holds_the_file_and_the_right_to_export_is_asked(): void

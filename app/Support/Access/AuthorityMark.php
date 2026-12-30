@@ -16,19 +16,21 @@ final class AuthorityMark
     public static function of(User $u): string
     {
         $role = $u->role;
-        $what = [(string) $u->id, (string) $u->status, $role === null ? null : [(string) $role->id, (bool) $role->is_owner, (string) ($role->scope ?? 'all'), self::sorted($role->matrix), self::sorted($role->flags), self::sorted($role->field_rules)],
-            self::list(hub_company_ids($u)), self::list(hub_client_ids($u)), hub_scoped($u) ? self::list($u->visibleProjectIds()) : null,
-            CompanyFeature::query()->where('enabled', true)->orderBy('company_id')->orderBy('feature_key')->get(['company_id', 'feature_key'])->map(fn ($f) => $f->company_id . ':' . $f->feature_key)->all()];
+        $mine = hub_company_ids($u);
+        $what = [(string) $u->id, $role === null ? null : [(string) $role->id, (bool) $role->is_owner, (string) ($role->scope ?? 'all'), self::sorted($role->matrix), self::sorted($role->flags), self::sorted($role->field_rules)],
+            self::list($mine), self::list(hub_client_ids($u)), hub_scoped($u) ? self::list($u->visibleProjectIds()) : null,
+            // قدراتُ شركاته وحدَها: ما يُفعَّل لشركةٍ لا يراها لا يغيّر حقَّه
+            CompanyFeature::query()->where('enabled', true)->when($mine !== null, fn ($q) => $q->whereIn('company_id', $mine))->orderBy('company_id')->orderBy('feature_key')->get(['company_id', 'feature_key'])->map(fn ($f) => $f->company_id . ':' . $f->feature_key)->all()];
 
         return substr(hash_hmac('sha256', (string) json_encode($what), (string) config('app.key')), 0, 40);
     }
 
-    /** القارئُ كما هو في القاعدة الآن إن بقي حقُّه كما كان، وإلا null */
+    /** القارئُ كما هو في القاعدة الآن إن بقي حسابُه قائماً وحقُّه كما كان، وإلا null */
     public static function standing(string $mark, string $userId): ?User
     {
         $u = User::query()->with('role')->find($userId);
 
-        return $u !== null && $u->status === User::STATUS_ACTIVE && hash_equals($mark, self::of($u)) ? $u : null;
+        return $u !== null && $u->isActive() && hash_equals($mark, self::of($u)) ? $u : null;
     }
 
     /** @param array<array-key, mixed>|null $ids @return list<string>|null */
