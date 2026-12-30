@@ -30,7 +30,8 @@ class PortalController extends Controller
             // **وثائقي** (N-5): الرادارُ يسوق صاحبَ الشأنِ إلى هنا بوثيقتِه — فلتكن هنا
             'myDocs' => $this->myDocs(),
             // ما قدّمه ولم يُحسم — يتابعه هنا ويسحبه، وإن لم يكن له وصولٌ إلى وحدة الموافقات
-            'mine' => \App\Support\Platform\Approvals\ApprovalLife::mine(auth()->user())->limit(12)->get(['id', 'title', 'created_at', 'expires_at', 'mod', 'status', 'decided_at']),
+            'mine' => $mine = \App\Support\Platform\Approvals\ApprovalLife::mine(auth()->user())->limit(12)->get(['id', 'title', 'created_at', 'expires_at', 'mod', 'status', 'decided_at']),
+            'mineOpen' => \App\Support\Platform\Approvals\ApprovalLife::opens(auth()->user(), $mine->pluck('id')->map('strval')->all()),
         ] + $this->bundle($emp, auth()->id()));
     }
 

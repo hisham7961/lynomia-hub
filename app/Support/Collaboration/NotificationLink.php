@@ -138,6 +138,12 @@ class NotificationLink
         // رابطٌ داخليٌّ كتبه المُرسل (تنبيهُ شركةٍ أو فترةٍ لا سجلَّ وراءه) — مسارٌ لا نطاق
         if (preg_match('#^/(?![/\\\\])#', (string) $n->link)) return url((string) $n->link);
 
+        // طلبُ موافقةٍ لا تُفتح صفحتُه لقارئه (صاحبُه المقيَّدُ بشركة): يُقرأ نصُّه هنا ولا يُساق إلى «غير موجود»
+        if ((string) $n->module === 'approvals' && $n->record_id && ($u = auth()->user())
+            && \App\Support\Platform\Approvals\ApprovalLife::opens($u, [(string) $n->record_id]) === []) {
+            return route('notifications.index', ['n' => $n->id]);
+        }
+
         return ($n->module && $n->record_id && hub_mod((string) $n->module))
             ? route('m.show', [$n->module, $n->record_id])
             : route('notifications.index');

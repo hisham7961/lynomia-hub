@@ -114,6 +114,19 @@ final class ApprovalLife
 
     // ── الانتهاء ──
 
+    /**
+     * ما تُفتح لهذا الشخص صفحتُه: صاحبُ الطلب المقيَّدُ بشركةٍ يتابعه من بوّابته ولا تُفتح له صفحةُ طلبٍ بلا شركة.
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public static function opens(User $u, array $ids): array
+    {
+        if ($ids === [] || ! hub_can($u, 'approvals', 'v')) return [];
+
+        return array_map('strval', hub_scope(Approval::query(), 'approvals', $u)->whereKey($ids)->pluck('id')->all());
+    }
+
     /** يُسقط من قوائم «ينتظر قرارك» ما فات موعدُه ولم تُغلقه الجولةُ بعد */
     public static function alive(mixed $q): void
     {

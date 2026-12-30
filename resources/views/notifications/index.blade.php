@@ -52,7 +52,7 @@
     </div>
 
     @if ($open)
-        @php $n = $open; $nl = $laneOf($n); $url = \App\Support\Collaboration\NotificationLink::webUrl($n); $url = $url === route('notifications.index') ? null : route('notifications.go', $n->id);
+        @php $n = $open; $nl = $laneOf($n); $url = \App\Support\Collaboration\NotificationLink::webUrl($n); $url = str_starts_with($url, route('notifications.index')) ? null : route('notifications.go', $n->id);
             $nPend = $record && $n->module === 'approvals' && $record->isPending() && ! \App\Support\Platform\Approvals\ApprovalLife::expired($record); @endphp
         <article class="tk-open {{ 'h-' . $L[$nl]['hue'] }}" id="nt" aria-label="تفصيل الإشعار">
             <header><i aria-hidden="true">{{ $glyph[$n->kind] ?? '🔔' }}</i><span>{{ $L[$nl]['name'] }}</span><time datetime="{{ $n->created_at?->toIso8601String() }}">{{ $n->created_at?->format('Y-m-d H:i') }}</time>

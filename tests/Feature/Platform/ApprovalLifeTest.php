@@ -139,6 +139,29 @@ class ApprovalLifeTest extends TestCase
 
     // ── الاستبدال ──
 
+    /** المقيَّدُ بشركةٍ لا تُفتح له صفحةُ طلبٍ بلا شركة: يتابعه ويسحبه من بوّابته، ولا يُساق إلى «غير موجود» */
+    public function test_an_author_held_to_a_company_is_not_sent_to_a_page_that_will_not_open(): void
+    {
+        $co = \App\Models\Company::create(['name_ar' => 'ألف']);
+        $this->employee->forceFill(['companies' => [$co->id]])->save();
+        $mine = $this->workRequest($this->employee->fresh());
+        $page = route('m.show', ['approvals', $mine->id]);
+        $this->actingAs($this->employee->fresh())->get($page)->assertNotFound();
+
+        $this->get(route('portal.me'))->assertOk()->assertSee($mine->title)->assertDontSee($page)
+            ->assertSee(route('approvals.withdraw', $mine->id));
+
+        hub_notify($this->employee->id, 'approval', 'انتهت مهلةُ طلبك', 'approvals', $mine->id);
+        $n = \App\Models\HubNotification::where('user_id', $this->employee->id)->orderByDesc('id')->firstOrFail();
+        $this->get(route('notifications.go', $n->id))->assertRedirect(route('notifications.index', ['n' => $n->id]));
+        $this->get(route('notifications.index', ['n' => $n->id]))->assertOk()->assertSee('انتهت مهلةُ طلبك')->assertDontSee('class="tk-say" href', false);
+
+        // ومن تُفتح له الصفحةُ يبقى على طريقه
+        hub_notify($this->owner->id, 'approval', 'طلبُ موافقة', 'approvals', $mine->id);
+        $o = \App\Models\HubNotification::where('user_id', $this->owner->id)->where('record_id', $mine->id)->orderByDesc('id')->firstOrFail();
+        $this->actingAs($this->owner)->get(route('notifications.go', $o->id))->assertRedirect($page);
+    }
+
     public function test_a_newer_request_on_the_same_thing_replaces_the_older(): void
     {
         $t = $this->aTask();
