@@ -309,8 +309,8 @@ final class Statements
             if ($equity === [] || [...$income, ...$spent] === []) continue;
             $one = Ledger::exactly('l.credit - l.debit');
             $in = fn (array $ids) => 'l.account_odoo_id in (' . (implode(',', $ids) ?: '0') . ')';   // أرقامٌ صحيحةٌ من الدليل
-            foreach (Ledger::posted($s)->joinSub(self::touching($s, $equity, $r->from(), $r->to()), 't', 't.move', '=', 'l.move_odoo_id')->whereIn('l.account_odoo_id', [...$income, ...$spent])
-                ->groupBy('l.move_odoo_id')->orderBy('l.move_odoo_id')->selectRaw("max(l.move_name) as name, sum({$one}) as net, sum(case when {$in($income)} then {$one} end) as income, sum(case when {$in($spent)} then {$one} end) as spent")->get() as $x) {
+            foreach (Ledger::posted($s)->joinSub(self::touching($s, $equity, $r->from(), $r->to()), 't', 't.move', '=', 'l.move_odoo_id')->where('l.connection_id', $s->connection_id)   // يفتح فهرسَ القيد، فلا يُمسح الدفتر
+                ->whereIn('l.account_odoo_id', [...$income, ...$spent])->groupBy('l.move_odoo_id')->orderBy('l.move_odoo_id')->selectRaw("max(l.move_name) as name, sum({$one}) as net, sum(case when {$in($income)} then {$one} end) as income, sum(case when {$in($spent)} then {$one} end) as spent")->get() as $x) {
                 if (! Ledger::decimal($x->income)->isNegative() && ! Ledger::decimal($x->spent)->isPositive()) continue;
                 $moved = $moved->plus(Ledger::decimal($x->net));
                 $names[] = (string) ($x->name ?: '—');

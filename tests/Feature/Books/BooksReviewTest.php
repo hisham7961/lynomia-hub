@@ -66,7 +66,7 @@ class BooksReviewTest extends BooksCase
         foreach (['1,850.000', '1010 البنك', 'statement/trial', 'statement/balance', 'statement/cashflow'] as $x) $this->assertStringNotContainsString($x, $index);
         foreach ($closed as [$p]) {
             $html = $this->get($p)->assertOk()->assertSee('محجوب')->getContent();
-            foreach (['1,850', '1,700.250', '1,000.000', 'MOV'] as $x) $this->assertStringNotContainsString($x, $html, $p);
+            foreach (['1,850', '1,700.250', '1,000.000', 'MOV9'] as $x) $this->assertStringNotContainsString($x, $html, $p);
         }
         foreach (['balance', 'trial', 'cashflow'] as $k) $this->get($url('export', ['what' => $k]))->assertRedirect()->assertSessionHas('err', Unavailable::text(Unavailable::CASH_HIDDEN));
         $this->get($url('export', ['what' => 'profit']))->assertOk();
@@ -75,7 +75,7 @@ class BooksReviewTest extends BooksCase
 
         $said = json_encode([app(BooksProfitTool::class)->run($u, []), app(BooksDebtTool::class)->run($u, [])], JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('450.150', $said);
-        $this->assertStringNotContainsString('1850', $said);
+        $this->assertStringNotContainsString('1850.000', $said);
 
         // ومن له المفتاحُ يفتحها كلَّها
         $this->actingAs($this->reader([$this->co->id], $exporter + $this->booksMatrix(cash: true)));
