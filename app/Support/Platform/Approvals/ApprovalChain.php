@@ -310,6 +310,7 @@ final class ApprovalChain
     {
         $out = [];
         $rows = Approval::query()->pending()->whereNotNull('turn_id')->orderBy('id')->get(['id', 'turn_id', 'requested_by', 'created_by', 'meta'])->groupBy('turn_id');
+        if ($rows->isEmpty()) return [];
         $people = User::whereIn('id', $rows->keys())->with('role')->get()->keyBy('id');
         foreach ($rows as $uid => $held) {
             $u = $people->get($uid);
