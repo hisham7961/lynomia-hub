@@ -3,7 +3,8 @@
      لا رقمَ ربحٍ يُكتب باليد. تتوقع $row (الارتباط). --}}
 @php
     $egU = auth()->user(); $egHid = FieldMask::TEXT;
-    $egPl = \App\Support\Finance\Engagements::pl($full);
+    // وكلُّ رقمٍ من حقوله: المفوتَرُ من المستندات، والتكلفةُ من مصادرها، والربحُ من طرفَيه
+    $egS = \App\Support\Finance\Engagements::sees(); $egPl = \App\Support\Finance\Engagements::pl($full, $egS);
     // المشاريعُ والعقودُ لمن يملك وحدتَيهما وفي نطاقه، والرابطُ المحجوبُ لا يُسرَد به
     $egSeesProjects = hub_can($egU, 'projects', 'v') && ! FieldMask::hidden('projects', 'engagementId');
     $egProjects = ! $egSeesProjects ? collect() : FieldMask::rows('projects', hub_scope(\App\Models\Project::query(), 'projects')
@@ -23,14 +24,11 @@
     $egT = fn ($v, $c = null) => \App\Support\Finance\Currency::text((float) $v, $c);
     // القيمةُ التعاقديّةُ تُقارَن بالمفوتَر حين تتّحد عملتُهما فقط
     $egSame = $egPl['currency'] === $egPl['contractCurrency'];
-    // وكلُّ رقمٍ من حقوله: المفوتَرُ من المستندات، والتكلفةُ من مصادرها، والربحُ من طرفَيه
-    $egS = \App\Support\Insights\ProjectEconomics::sees(); $egS['contract'] = ! FieldMask::hidden('engagements', ['revenue', 'currency']);
     $egIf = fn (string $k, $v, $c = null) => $egS[$k] ? $egT($v, $c) : $egHid;
     $egTop = max(1, $egSame && $egS['contract'] ? $egPl['contract'] : 0, $egS['revenue'] ? (float) $egPl['revenue'] : 0, $egS['cost'] ? (float) $egPl['cost'] : 0);
     $egW = fn (string $k, $v) => $egS[$k] ? round(max(0, $v) / $egTop * 100) : 0;
-    $egUnbilled = FieldMask::hidden('purchases', ['amount', 'currency', 'billable', 'clientId']) ? []
-        : array_filter(array_map(fn ($b) => $b['extraUnbilled'], $egPl['byCurrency']), fn ($v) => $v > 0);
-    $egHours = $egS['hours'] ? number_format($egPl['hours'], 1) . ' ساعة فريق' : 'ساعات الفريق ' . $egHid;
+    $egUnbilled = array_filter(array_map(fn ($b) => $b['extraUnbilled'], $egPl['byCurrency']), fn ($v) => $v > 0);
+    $egHours = $egS['logged'] ? number_format($egPl['hours'], 1) . ' ساعة فريق' : 'ساعات الفريق ' . $egHid;
 @endphp
 <section class="wq-pl"><h3>ربحية الارتباط @if ($egPl['mixed'])<span class="bdg wn" title="مبالغُ بأكثرَ من عملة — كلُّ عملةٍ وحدَها بلا جمع">عملات مختلطة</span>@endif</h3>
     @if ($egPl['currency'] !== null)

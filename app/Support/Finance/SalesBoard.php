@@ -82,7 +82,7 @@ class SalesBoard
                 'valueByCur' => $see['total'] ? [
                     'draft' => self::byCur($draft), 'sent' => self::byCur($sent), 'accepted' => self::byCur($accepted),
                 ] : ['draft' => null, 'sent' => null, 'accepted' => null],
-                'recurringByCur' => $see['total'] ? [
+                'recurringByCur' => $see['recurring'] ? [
                     'mrr' => self::byCur($accepted, 'mrr'), 'arr' => self::byCur($accepted, 'arr'),
                 ] : ['mrr' => null, 'arr' => null],
                 'winRate' => $winRate, 'convRate' => $convRate, 'converted' => $converted,
@@ -102,6 +102,8 @@ class SalesBoard
 
         return [
             'stage' => $q('status'), 'expiring' => $q('status', 'valid'), 'total' => $q('status', 'total', 'currency'),
+            // والمتكرّرُ يُحسب من بنود العرض
+            'recurring' => $q('status', 'total', 'amount', 'items', 'currency'),
             'margin' => $q('status', 'total', 'cost'), 'discount' => $q('status', 'total', 'discount'), 'owners' => $q('status', 'ownerId'),
             'pipeline' => $c('stage'), 'value' => $c('stage', 'value'), 'weighted' => $c('stage', 'value', 'prob'), 'reasons' => $c('stage', 'lostReason'),
         ];

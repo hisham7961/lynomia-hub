@@ -309,7 +309,7 @@
                         @if (! empty($pcPl['delay']['days']) && $pcSees['delay'])
                             <div><div class="sub">تكلفةُ التأخير ({{ $pcPl['delay']['days'] }} يوماً)</div><b class="mono txt-bad">{{ $pcMoney($pcPl['delay']['cost'] ?? 0) }}</b></div>
                         @endif
-                        <div><div class="sub">ساعاتٌ مسجَّلة</div><b class="mono">{{ $pcSees['hours'] ? number_format((float) ($pcPl['hours']['logged'] ?? 0), 1) : FieldMask::TEXT }}</b></div>
+                        <div><div class="sub">ساعاتٌ مسجَّلة</div><b class="mono">{{ $pcSees['logged'] ? number_format((float) ($pcPl['hours']['logged'] ?? 0), 1) : FieldMask::TEXT }}</b></div>
                     </div>
                     <div class="sub" style="margin-top:8px">دلاءُ التكلفة الأربع (ساعاتٌ · خوادمُ · أدواتٌ · خدماتٌ خارجية) مقابلَ الإيراد المفوتر — كلٌّ من مصدره لا رقمٌ مركّب.</div>
                 </div>

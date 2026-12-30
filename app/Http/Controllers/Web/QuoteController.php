@@ -615,7 +615,7 @@ class QuoteController extends Controller
             'exec_summary' => 'الملخّص التنفيذي', 'valid' => 'صالح حتى', 'currency' => 'العملة',
         ];
         // الإيرادُ المتكرّرُ ليس حقلاً في السجلّ، وهو محسوبٌ من المال المحجوب
-        $keys = ['mrr' => ['cost', 'total'], 'arr' => ['cost', 'total'], 'exec_summary' => 'execSummary'];
+        $keys = ['mrr' => $sum = ['cost', 'total', 'amount', 'items'], 'arr' => $sum, 'exec_summary' => 'execSummary'];
         $masked = array_filter($watch, fn ($col) => FieldMask::hidden('quotes', $keys[$col] ?? $col), ARRAY_FILTER_USE_KEY);
         $changes = [];
         foreach (array_diff_key($watch, $masked) as $col => $label) {

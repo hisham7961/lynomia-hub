@@ -4,6 +4,7 @@ namespace App\Support\Finance;
 
 use App\Models\Client;
 use App\Models\Engagement;
+use App\Support\Insights\ProjectEconomics;
 use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -29,17 +30,20 @@ class Engagements
      * ولا ربحَ ولا هامشَ مجموعاً (`null`)، بل `byCurrency`. و`mixed` ترتفع كذلك حين تكون مشترياتُ
      * العميل خارج مشاريعه بعملةٍ غير عملتِها.
      *
+     * **وما حُجب عن القارئ لا يدخل** (`$sees` من `sees()`): كان وحدَه يقول إنّ في المشاريع عملةً ثانية.
+     *
+     * @param array<string, bool> $sees الفارغُ: كلُّ شيء
      * @return array<string, mixed>
      */
-    public static function pl(Engagement $e): array
+    public static function pl(Engagement $e, array $sees = []): array
     {
         $projects = $e->projects()->whereNull('deleted_at')->pluck('id');
         $own = Currency::canon($e->currency);
 
         $books = [];
         $row = ['revenue' => 0.0, 'collected' => 0.0, 'cost' => 0.0, 'extraBillable' => 0.0, 'extraUnbilled' => 0.0];
-        $add = function (string $cur, string $side, float $v) use (&$books, $row): void {
-            if ($v == 0.0) return;                          // صفرٌ بعملةٍ أخرى لا يُخالط
+        $add = function (string $cur, string $side, float $v) use (&$books, $row, $sees): void {
+            if ($v == 0.0 || ! ($sees[str_starts_with($side, 'extra') ? 'extra' : $side] ?? true)) return;     // صفرٌ بعملةٍ أخرى لا يُخالط
             $books[$cur] ??= $row;
             $books[$cur][$side] = round($books[$cur][$side] + $v, 3);
         };
@@ -47,7 +51,7 @@ class Engagements
         $hours = 0.0;
         $converted = false;
         foreach ($projects as $pid) {
-            $pl = hub_project_pl($pid);
+            $pl = $sees ? ProjectEconomics::plFor((string) $pid, $sees) : hub_project_pl($pid);
             $converted = $converted || ! empty($pl['converted']);
             $hours += (float) ($pl['hours']['logged'] ?? 0);
             // نتيجةٌ مخبّأةٌ من قبل هذا الإصدار بلا دفتر (خمسُ دقائق بعد النشر): مجموعُها بعملتِها
@@ -101,6 +105,17 @@ class Engagements
         ];
     }
 
+    /** ما يراه القارئُ من ربحيّة ارتباط: `ProjectEconomics::sees`، ومعها رابطُ المشاريع به وقيمتُه ومشترياتُ عميله @return array<string, bool> */
+    public static function sees($user = null): array
+    {
+        $s = ProjectEconomics::sees($user);
+        if (FieldMask::hidden('projects', 'engagementId', $user)) $s = array_map(fn () => false, $s);
+
+        return $s + ['contract' => ! FieldMask::hidden('engagements', ['revenue', 'currency'], $user),
+            'extra' => ! FieldMask::hidden('engagements', 'clientId', $user) && ! FieldMask::hidden('projects', 'engagementId', $user)
+                && ! FieldMask::hidden('purchases', ['amount', 'currency', 'billable', 'clientId', 'projectId', 'status'], $user)];
+    }
+
     /** مبلغُ فوترة الشراء: اليدويُّ يغلب، وإلا الإجمالي مضروباً بالهامش */
     public static function charge(object $p): float
     {
@@ -114,7 +129,7 @@ class Engagements
     /** ما تُحسب منه صحةُ العميل: إشارةٌ حُجب أصلُها تُسقَط، ولا يُقال للقارئ «أخضر» وهو لا يرى */
     private const HEALTH_FROM = [
         'tickets' => ['priority', 'status', 'clientId'],
-        'fin' => ['state', 'due', 'total', 'paid', 'clientId'],
+        'fin' => ['kind', 'state', 'due', 'total', 'paid', 'clientId'],
         'projects' => ['status', 'launchExp', 'clientId'],
         'engagements' => ['status', 'renewal', 'clientId'],
     ];

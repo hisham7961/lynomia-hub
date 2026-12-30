@@ -98,15 +98,22 @@ class ReportController extends Controller
             })->sortByDesc('s')->values();
         };
 
-        $byState = $fold($base(), 'state', null, true);
+        // **حجبُ الحقل يسري على التقرير كما يسري على القائمة** (v2.321): مبلغٌ
+        // محجوبٌ عن قارئٍ في شاشة المالية كان يُطبع هنا كاملاً. ومجاميعُ التقرير
+        // مشتقّةٌ من النوع والتاريخ والعملة أيضاً. وقائمةٌ مرتَّبةٌ بمبلغٍ محجوبٍ تفضحه:
+        // «أعلى مصادر الدخل» لا تُعرض، وما يبقى له معنًى بلا مبلغه يُرتَّب بعدده ثم باسمه.
+        $seesTotals = ! $hid(['total', 'currency', 'kind', 'date']);
+        $by = fn ($rows, string $key) => $seesTotals ? $rows : $rows->sortBy([['c', 'desc'], [$key, 'asc']])->values();
+
+        $byState = $hid('state') ? null : $by($fold($base(), 'state', null, true), 'state');
 
         $topPartners = $fold($base()->whereIn('kind', $this->income)
             ->whereNotNull('partner')->where('partner', '!=', ''), 'partner', 7, false)->take(7)->values();
 
         // المصروف حسب مركز التكلفة (سنة جارية): cc_id كان يُملأ ولا يُقرأ في أي تقرير
-        $byCC = $fold($base()->whereIn('kind', $this->expense)
-            ->where('date', '>=', now()->startOfYear()->toDateString()), 'cc_id', 12, true)->take(12)->values();
-        $ccNames = DB::table('cost_centers')->whereIn('id', $byCC->pluck('cc_id')->filter())->pluck('name', 'id');
+        $byCC = $hid(['ccId', 'kind', 'date']) ? null : $by($fold($base()->whereIn('kind', $this->expense)
+            ->where('date', '>=', now()->startOfYear()->toDateString()), 'cc_id', $seesTotals ? 12 : null, true), 'cc_id')->take(12)->values();
+        $ccNames = DB::table('cost_centers')->whereIn('id', collect($byCC)->pluck('cc_id')->filter())->pluck('name', 'id');
 
         // صدقُ العملة: التقرير يجمع `total` بلا تحويل (لا محرّك في النظام). إن حملت
         // المستنداتُ أكثرَ من عملةٍ فالأرقامُ المجمّعة تُخلط تحت لصيقةٍ واحدة — يُرفع
@@ -122,14 +129,7 @@ class ReportController extends Controller
         $converted = $label['converted'];
         $curMissing = $label['missing'];
 
-        // **حجبُ الحقل يسري على التقرير كما يسري على القائمة** (v2.321): مبلغٌ
-        // محجوبٌ عن قارئٍ في شاشة المالية كان يُطبع هنا كاملاً. ومجاميعُ التقرير
-        // مشتقّةٌ من النوع والتاريخ والعملة أيضاً. وقائمةٌ مرتَّبةٌ بمبلغٍ محجوبٍ تفضحه:
-        // «أعلى مصادر الدخل» لا تُعرض، وما يبقى له معنًى بلا مبلغه يُرتَّب بعدده.
-        $seesTotals = ! $hid(['total', 'currency', 'kind', 'date']);
         $topPartners = $seesTotals && ! $hid('partner') ? $topPartners : null;
-        $byState = $hid('state') ? null : ($seesTotals ? $byState : $byState->sortByDesc('c')->values());
-        $byCC = $hid(['ccId', 'kind', 'date']) ? null : ($seesTotals ? $byCC : $byCC->sortByDesc('c')->values());
         if (! $seesTotals) [$cards, $months, $mixed, $converted] = [null, [], false, false];
 
         return view('reports.finance', compact('cards', 'months', 'max', 'unpaid', 'byState', 'topPartners', 'byCC', 'ccNames', 'currency', 'mixed', 'converted', 'curMissing', 'seesTotals'));

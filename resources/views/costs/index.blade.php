@@ -24,7 +24,7 @@
     <div class="end {{ $sees['profit'] && $tot['profit'] < 0 ? 'neg' : '' }}"><span>الربح الإجمالي</span><b>{{ $if('profit', $tot['profit']) }}</b><small>هامش الربح <b>{{ ! $sees['profit'] ? $hid : ($tot['margin'] !== null ? $tot['margin'] . '٪' : '—') }}</b></small></div>
     <div class="bars"><p><span>الإيراد المفوتر ({{ $currency }})</span><b>{{ $if('revenue', $tot['revenue']) }}</b></p><i class="rv" style="--w:{{ $bar('revenue', $tot['revenue']) }}%"></i>
         <p><span>إجمالي التكلفة</span><b>{{ $if('cost', $tot['cost']) }}</b></p><i class="cs" style="--w:{{ $bar('cost', $tot['cost']) }}%"></i>
-        <small>{{ $sees['hours'] ? number_format($tot['hours'], 0) . ' ساعة عمل مسجَّلة' : 'ساعات العمل ' . $hid }}، وتكلفة التأخير التقديرية <b class="{{ $sees['delay'] && $tot['delay'] > 0 ? 'txt-bad' : '' }}">{{ $if('delay', $tot['delay']) }}</b></small></div>
+        <small>{{ $sees['logged'] ? number_format($tot['hours'], 0) . ' ساعة عمل مسجَّلة' : 'ساعات العمل ' . $hid }}، وتكلفة التأخير التقديرية <b class="{{ $sees['delay'] && $tot['delay'] > 0 ? 'txt-bad' : '' }}">{{ $if('delay', $tot['delay']) }}</b></small></div>
 </section>
 
 @php $pMax = max(1, collect($rows)->max(fn ($x) => max($sees['revenue'] ? abs((float) $x['pl']['revenue']['invoiced']) : 0, $sees['cost'] ? (float) $x['pl']['cost']['total'] : 0))); $kin = ['direct' => 'مسجَّلة', 'hours' => 'ساعات', 'servers' => 'سيرفرات', 'tools' => 'أدوات', 'external' => 'خارجية']; @endphp
@@ -45,7 +45,7 @@
                         @if (! $sees['cost'])
                         @elseif (! ($pl['cost']['known'] ?? true))<span class="bdg bad" title="لا مكوّنَ واحدٌ مسجَّل — الصفرُ جهلٌ لا ربح">لا بيان</span>
                         @elseif ($pl['cost']['overlap'] ?? false)<span class="bdg wn" title="مسجَّلةٌ يدويّاً + مشتقّة — احتمالُ احتساب العمالة مرّتين">تقاطع</span>@endif</span></div>
-                    <p>@foreach ($kin as $kk => $kl)<span title="{{ $kk === 'direct' ? 'حقلُ «التكلفة الفعلية» المسجَّل على المشروع' : $kl }}">{{ $kl }} <b>{{ $cell($kk) }}</b>@if ($kk === 'hours' && $sees['hours']) ({{ $pl['hours']['logged'] }} س)@endif</span>@endforeach</p>
+                    <p>@foreach ($kin as $kk => $kl)<span title="{{ $kk === 'direct' ? 'حقلُ «التكلفة الفعلية» المسجَّل على المشروع' : $kl }}">{{ $kl }} <b>{{ $cell($kk) }}</b>@if ($kk === 'hours' && $sees['logged']) ({{ $pl['hours']['logged'] }} س)@endif</span>@endforeach</p>
                 </div>
                 <div class="res"><b>{{ $if('profit', $pl['profit']) }}</b>@if ($sees['profit'])<span class="bdg {{ $pl['margin'] === null ? '' : ($pl['margin'] < 0 ? 'bad' : ($pl['margin'] < 20 ? 'wn' : 'ok')) }}">{{ $pl['margin'] !== null ? $pl['margin'] . '٪' : '—' }}</span>@endif
                     @if ($pl['delay']['days'] && $sees['late'])<span class="bdg bad">تأخير {{ $pl['delay']['days'] }} يوم@if ($sees['delay'])، {{ $m($pl['delay']['cost']) }}@endif</span>@endif</div>
