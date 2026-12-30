@@ -214,7 +214,7 @@ class WorkTest extends DigitalCase
         $r = $this->reviewed($this->hired(['level' => 2]));
         $before = Task::query()->count();
         $p = AiProposal::query()->where('kind', FollowUp::KIND)->sole();
-        $this->assertSame([$r->task_id, 'open', $r->id], [$p->record_id, $p->status, $p->current_value]);
+        $this->assertSame([$r->task_id, 'open', true], [$p->record_id, $p->status, str_starts_with((string) $p->current_value, $r->deployment_id . ':')]);   // بصمتُه الموظفُ مع الحال لا الجولة
         $this->assertSame($before, Task::query()->count());   // لم يُكتب شيء
 
         $reader = $this->person('زميل', [$this->alpha->id], ['tasks' => ['v' => 1, 'a' => 1, 'e' => 1]]);
@@ -222,7 +222,10 @@ class WorkTest extends DigitalCase
         $this->assertTrue(ProposalService::apply($this->lead->fresh(), $p)['ok']);
         $new = Task::query()->findOrFail($p->fresh()->applied_value);
         $this->assertSame([(string) $this->alpha->id, null, null], [(string) $new->company_id, $new->assignee_id, $new->assignee_deployment_id]);
-        $this->assertStringContainsString('مراجعة طلب كريم الشمس', $new->title);
+        // المهمّةُ الجديدةُ يراها من لا يرى المخزون: لا اسمَ صنفٍ فيها ولا رقمَه، والتفصيلُ في المهمّة الأصل
+        $this->assertStringNotContainsString('كريم الشمس', $new->title . $new->description);
+        $this->assertStringContainsString($r->task_id, (string) data_get($new->meta, 'origin.link'));
+        $this->actingAs($this->lead->fresh())->get(route('m.show', ['tasks', $r->task_id]))->assertOk()->assertSee('اقترح متابعة: مراجعة طلب كريم الشمس — يكفي 3 أيام');
     }
 
     public function test_المستوى_الأوّل_لا_يقترح_والإعادةُ_تطوي_الاقتراح(): void

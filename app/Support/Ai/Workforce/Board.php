@@ -7,8 +7,10 @@ use App\Models\AiDeploymentVersion;
 use App\Models\AiHold;
 use App\Models\AiRun;
 use App\Models\Company;
+use App\Models\Task;
 use App\Models\User;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 
 /** **ما تعرضه الشاشةُ والجوالُ معاً** — بعين القارئ: ما لا يراه لا اسمَ له هنا ولا عدد */
 final class Board
@@ -51,23 +53,58 @@ final class Board
     /** الجولةُ كاملةً: المسودةُ ومصادرُها إن كان يرى مصادرَها، وإلا سببُ غيابها @return array<string, mixed> */
     public static function run(User $u, AiRun $r): array
     {
+        return self::ofTask($u, $r->task_id, $r->id)[0] ?? self::one($u, $r, [], null);
+    }
+
+    /** @param array<string, array<string, mixed>> $follow @return array<string, mixed> */
+    private static function one(User $u, AiRun $r, array $follow, ?AiRun $before): array
+    {
         $open = $r->result !== null && Drafts::readable($u, $r);
         $no = $r->state === 'review' ? Drafts::cannotDecide($u, $r) : 'حُسمت أو لم تكتمل بعد';
         $d = $r->deployment;
+        // سببُ الإعادة يُكتب عن مسودةٍ فيها أرقام: يقرؤه من تُفتح له تلك المسودةُ وحدَه
+        $note = $r->note !== null && $before !== null && Drafts::readable($u, $before) ? $r->note : null;
 
-        return self::brief($u, $r) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $r->note,
+        return self::brief($u, $r) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
+            'figures_until' => $open ? $r->figures_until?->toDateString() : null, 'followup' => $open ? $follow[$r->id] ?? null : null,
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
-            'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $r->decision_note,
+            'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
             'cost' => $d !== null && Door::seesCost($u, $d) ? Money::ofRun($r->id) : null,
-            'can_decide' => $no === null, 'can_return' => $no === null && $r->number < Orders::MAX_ROUNDS, 'can_restart' => $r->state === 'blocked' && $d !== null && Door::runs($u, $d)];
+            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && $d !== null && Door::runs($u, $d)];
     }
 
     /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً @return list<array<string, mixed>> */
-    public static function ofTask(User $u, string $taskId): array
+    public static function ofTask(User $u, string $taskId, ?string $only = null): array
     {
         if (Drafts::task($u, $taskId) === null) return [];
+        $runs = AiRun::query()->with('deployment')->where('task_id', $taskId)->latest('number')->get();
+        if ($runs->isEmpty()) return [];
+        $follow = FollowUp::ofTask($u, $taskId);
 
-        return AiRun::query()->with('deployment')->where('task_id', $taskId)->latest('number')->get()->map(fn (AiRun $r) => self::run($u, $r))->values()->all();
+        return $runs->when($only !== null, fn ($c) => $c->where('id', $only))->map(fn (AiRun $r) => self::one($u, $r, $follow, $runs->firstWhere('number', $r->number - 1)))->values()->all();
+    }
+
+    /**
+     * ما تعرضه صفحةُ المهمّة: جولاتُه عليها، ومن يأخذها. و`first`: ينتظر قراراً يملكه القارئ، فيسبق حقولَ المهمّة.
+     *
+     * @return array{runs:list<array<string, mixed>>, his:bool, who:array<string, string>, first:bool, take:bool}
+     */
+    public static function panel(?User $u, Task $t): array
+    {
+        if ($u === null || hub_is_client($u) || ! SchemaCache::hasTable('ai_deployments')) return ['runs' => [], 'his' => false, 'who' => [], 'first' => false, 'take' => false];
+        $runs = self::ofTask($u, (string) $t->id);
+        $his = filled($t->getAttribute('assignee_deployment_id'));
+
+        return ['runs' => $runs, 'his' => $his, 'who' => $his ? [] : Orders::whoCanTake($u, $t), 'first' => collect($runs)->contains(fn (array $r) => $r['can_decide'] || $r['can_return'] || $r['can_restart']),
+            'take' => $his && ! hub_is_closed($t->status) && hub_can($u, 'tasks', 'e') && ! hub_needs_approval($u, 'tasks', 'e')];
+    }
+
+    /** أسماءُ من بيده كلُّ مهمّةٍ في صفحةٍ واحدة، باستعلامٍ واحد، ولا استعلامَ إن لم تكن فيها واحدة @param iterable<object> $rows @return array<string, string> بمعرّف الموظف الرقمي */
+    public static function names(iterable $rows): array
+    {
+        $ids = collect($rows)->map(fn ($r) => $r->assignee_deployment_id ?? null)->filter()->unique()->values();
+
+        return $ids->isEmpty() ? [] : AiDeployment::query()->tap(fn ($q) => $q->whereIn('id', $ids))->pluck('name', 'id')->all();
     }
 
     /**
@@ -131,6 +168,6 @@ final class Board
     {
         return ['id' => $v->id, 'number' => $v->number, 'state' => $v->state, 'responsible' => ['id' => $v->responsible_user_id, 'name' => (string) $v->responsible?->name], 'skills' => array_map(fn (string $s) => ['key' => $s, 'label' => Roles::skill($s)], array_values((array) $v->skills)),
             'level' => $v->level, 'level_label' => Acts::LEVEL_WORDS[$v->level] ?? '', 'cadence' => $v->cadence, 'cadence_label' => Staff::CADENCES[(string) $v->cadence] ?? null, 'run_cap' => Money::usd($v->run_cap_micro), 'month_cap' => Money::usd($v->month_cap_micro),
-            'instructions' => $v->instructions, 'written_by' => User::withTrashed()->whereKey($v->created_by)->value('name'), 'decided_by' => $v->decided_by === null ? null : User::withTrashed()->whereKey($v->decided_by)->value('name'), 'decided_at' => $v->decided_at?->toIso8601String(), 'note' => $v->decision_note];
+            'instructions' => $v->instructions, 'seal' => $v->state === 'draft' ? $v->seal() : null, 'written_by' => User::withTrashed()->whereKey($v->created_by)->value('name'), 'decided_by' => $v->decided_by === null ? null : User::withTrashed()->whereKey($v->decided_by)->value('name'), 'decided_at' => $v->decided_at?->toIso8601String(), 'note' => $v->decision_note];
     }
 }

@@ -51,6 +51,6 @@
 </section>
 @endif
 
-<details class="tk-more"><summary>ما لا يفعله موظف رقمي أبداً</summary><p>{{ implode('، ', \App\Support\Ai\Workforce\Acts::NEVER) }}.</p>
+<details class="tk-more wf-more"><summary>ما لا يفعله موظف رقمي أبداً</summary><p>{{ implode('، ', \App\Support\Ai\Workforce\Acts::NEVER) }}.</p>
     <p>هذه القائمة ثابتة، ولا يغيّرها أن يملك الشخص المسؤول شيئاً منها. وتُفحص صلاحية المسؤول والشروط والإيقاف قبل كل خطوة.</p></details>
 @endsection

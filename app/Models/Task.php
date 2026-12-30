@@ -30,6 +30,18 @@ class Task extends Model
                 throw \Illuminate\Validation\ValidationException::withMessages(['assigneeId' => 'هذه المهمة بيد موظف رقمي. اسحبها منه أولاً ثم أسندها إلى زميل']);
             }
         });
+
+        // عملُ موظفٍ رقميٍّ عليها ينتهي بانتهائها من أيِّ بابٍ كُتبت، ويعود ما أنهاه حذفُها إن استُعيدت
+        $his = fn (self $t): bool => filled($t->getAttribute('assignee_deployment_id'));
+        static::updated(function (self $t) use ($his): void {
+            if ($his($t) && $t->wasChanged('status') && hub_is_closed($t->status)) \App\Support\Ai\Workforce\Orders::taskEnded((string) $t->id, \App\Support\Ai\Workforce\Orders::WHY_CLOSED);
+        });
+        static::deleted(function (self $t) use ($his): void {
+            if ($his($t)) \App\Support\Ai\Workforce\Orders::taskEnded((string) $t->id, \App\Support\Ai\Workforce\Orders::WHY_DELETED);
+        });
+        static::restored(function (self $t) use ($his): void {
+            if ($his($t)) \App\Support\Ai\Workforce\Orders::taskBack($t);
+        });
     }
 
     protected $casts = [

@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Workforce;
 
+use App\Http\Controllers\Web\ModuleController;
 use App\Models\AiDeployment;
 use App\Models\AiRun;
 use App\Models\AiRunStep;
@@ -11,6 +12,7 @@ use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** **العملُ مهمّةٌ على اللوحة نفسها:** تُسند إلى موظفٍ رقميّ، ويكتب مسودة، ويقبلها إنسانٌ أو يعيدها بسبب */
 final class Orders
@@ -24,6 +26,10 @@ final class Orders
     public const AUDIT_RETURN = 'إعادة ناتج موظف رقمي';
 
     public const AUDIT_AGAIN = 'إعادة تشغيل عمل موظف رقمي';
+
+    public const WHY_CLOSED = 'أُغلقت المهمة قبل أن تُحسم المسودة';
+
+    public const WHY_DELETED = 'حُذفت المهمة';
 
     /** بعدها يُنجزها إنسان: إعادةٌ سادسةٌ كلفةٌ بلا فائدة */
     public const MAX_ROUNDS = 5;
@@ -39,15 +45,15 @@ final class Orders
     }
 
     /** @return array{ok:bool, why?:string, task?:Task} */
-    public static function give(User $u, AiDeployment $d, string $title, string $what = '', ?string $due = null): array
+    public static function give(User $u, AiDeployment $d, string $title, string $what = '', ?string $due = null, ?string $project = null): array
     {
         if (($no = self::cannotGive($u, $d)) !== null) return ['ok' => false, 'why' => $no];
         $title = mb_substr(trim(Redactor::text($title)), 0, 300);
         if ($title === '') return ['ok' => false, 'why' => 'اكتب المطلوب'];
 
-        return DB::transaction(function () use ($u, $d, $title, $what, $due) {
+        return DB::transaction(function () use ($u, $d, $title, $what, $due, $project) {
             $t = new Task(['title' => $title, 'description' => mb_substr(trim(Redactor::text($what)), 0, 4000) ?: null, 'status' => 'جديدة', 'priority' => 'متوسطة', 'due' => $due,
-                'company_id' => $d->company_id]);
+                'company_id' => $d->company_id, 'project_id' => $project]);
             $t->forceFill(['created_by' => $u->id, 'assignee_deployment_id' => $d->id])->save();
             self::queue($t, $d, $u);
             hub_audit(self::AUDIT_GIVE, 'tasks', (string) $t->id, $title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
@@ -120,6 +126,32 @@ final class Orders
         ProposalService::withdrawAction(FollowUp::KIND, $r->task_id);
     }
 
+    /** انتهت المهمّةُ من أيِّ باب: لا جولةَ مفتوحةً عليها ولا مسودةَ تنتظر. وما حُسم لا يُمسّ */
+    public static function taskEnded(string $taskId, string $why): void
+    {
+        DB::transaction(function () use ($taskId, $why) {
+            foreach (AiRun::query()->where('task_id', $taskId)->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN))->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->get() as $r) self::close($r, $why);
+        });
+    }
+
+    /** استُعيدت مهمّةٌ محذوفة: المسودةُ التي أنهاها الحذفُ وحدَه تعود تنتظر */
+    public static function taskBack(Task $t): void
+    {
+        if (hub_is_closed($t->status)) return;
+        $r = AiRun::query()->where('task_id', $t->id)->latest('number')->first();
+        if ($r !== null && $r->state === 'stopped' && $r->why === self::WHY_DELETED && $r->result !== null) $r->forceFill(['state' => 'review', 'why' => null])->save();
+    }
+
+    /** ما كُتب إغلاقُ مهمّته خارج النموذج (استعلامٌ مباشر) يلحقه العاملُ في دورته */
+    public static function sweep(): int
+    {
+        $gone = AiRun::query()->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN)->whereNotExists(fn ($t) => hub_open_scope($t->select(DB::raw('1'))->from('tasks')->whereColumn('tasks.id', 'ai_runs.task_id')->whereNull('tasks.deleted_at'), 'tasks.status'))->limit(200))
+            ->oldest('id')->get(['id', 'task_id']);
+        foreach ($gone->pluck('task_id')->unique() as $id) self::taskEnded((string) $id, Task::query()->whereKey($id)->exists() ? self::WHY_CLOSED : self::WHY_DELETED);
+
+        return $gone->count();
+    }
+
     /** ما تعذّر يُعاد إلى الصفّ بقرار إنسان: يُكمل من حيث وقف، والنداءُ الذي لم يُعرف ردُّه يُنادى من جديد بكلفةٍ جديدة @return array{ok:bool, why?:string} */
     public static function again(User $u, AiRun $r): array
     {
@@ -143,11 +175,18 @@ final class Orders
     /** @return array{ok:bool, why?:string} */
     public static function accept(User $u, AiRun $r): array
     {
-        return self::decide($u, $r, function (AiRun $r, Task $t) use ($u): void {
-            $r->forceFill(['state' => 'accepted', 'decided_by' => $u->id, 'decided_at' => now()])->save();
-            $t->forceFill(['status' => 'مكتملة', 'progress' => 100, 'completed_at' => $t->getAttribute('completed_at') ?? now()])->save();
-            hub_audit(self::AUDIT_ACCEPT, 'tasks', (string) $t->id, $t->title, ['after' => ['run' => $r->id, 'round' => $r->number]]);
-        });
+        if (($no = Drafts::cannotFinish($u)) !== null) return ['ok' => false, 'why' => $no];
+        try {
+            return self::decide($u, $r, function (AiRun $r, Task $t) use ($u): void {
+                $r->forceFill(['state' => 'accepted', 'decided_by' => $u->id, 'decided_at' => now()])->save();
+                if (hub_field_mode($u, 'tasks', 'progress') === '') $t->setAttribute('progress', 100);
+                // بابُ الحالة نفسُه الذي يمرّ به السحبُ والجوال: قيودُه وختمُه وما يُطلقه
+                app(ModuleController::class)->applyStatusTransition((array) hub_mod('tasks'), 'tasks', $t, 'مكتملة');
+                hub_audit(self::AUDIT_ACCEPT, 'tasks', (string) $t->id, $t->title, ['after' => ['run' => $r->id, 'round' => $r->number]]);
+            });
+        } catch (HttpExceptionInterface $e) {
+            return ['ok' => false, 'why' => $e->getMessage() !== '' ? $e->getMessage() : 'لا تُكمل هذه المهمة الآن'];
+        }
     }
 
     /** @return array{ok:bool, why?:string} */
@@ -155,24 +194,34 @@ final class Orders
     {
         $why = mb_substr(trim(Redactor::text($why)), 0, 1000);
         if ($why === '') return ['ok' => false, 'why' => 'اكتب ما ينقصها ليُصلحه'];
-        if ($r->number >= self::MAX_ROUNDS) return ['ok' => false, 'why' => 'بلغت هذه المهمة حدّ جولاتها. اسحبها وأنجزها بنفسك'];
+        if (($no = self::cannotReturn($r)) !== null) return ['ok' => false, 'why' => $no];
 
         return self::decide($u, $r, function (AiRun $r, Task $t) use ($u, $why): void {
             $r->forceFill(['state' => 'returned', 'decided_by' => $u->id, 'decided_at' => now(), 'decision_note' => $why])->save();
             ProposalService::withdrawAction(FollowUp::KIND, $r->task_id);
             if ($r->deployment !== null) self::queue($t, $r->deployment, $u, $why);
-            hub_audit(self::AUDIT_RETURN, 'tasks', (string) $t->id, $t->title, ['reason' => $why, 'after' => ['run' => $r->id, 'round' => $r->number]]);
+            hub_audit(self::AUDIT_RETURN, 'tasks', (string) $t->id, $t->title, ['after' => ['run' => $r->id, 'round' => $r->number]]);
         });
+    }
+
+    /** لماذا لا تُعاد إلى كاتبها، أياً كان من يسأل؟ null = تُعاد */
+    public static function cannotReturn(AiRun $r): ?string
+    {
+        if ($r->deployment === null || $r->deployment->state !== 'active') return 'انتهى عمل هذا الموظف الرقمي. اقبل المسودة، أو اسحب المهمة وأنجزها بنفسك';
+
+        return $r->number >= self::MAX_ROUNDS ? 'بلغت هذه المهمة حدّ جولاتها. اسحبها وأنجزها بنفسك' : null;
     }
 
     /** @param \Closure(AiRun, Task): void $do @return array{ok:bool, why?:string} */
     private static function decide(User $u, AiRun $r, \Closure $do): array
     {
         return DB::transaction(function () use ($u, $r, $do) {
-            $r = AiRun::query()->whereKey($r->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
+            // المهمّةُ ثم جولاتُها، كترتيب الإغلاق والسحب
+            $t = Task::query()->whereKey($r->task_id)->tap(fn ($q) => $q->lockForUpdate())->first();
+            $r = AiRun::query()->with('deployment')->whereKey($r->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
+            if ($t === null || $r->state === 'stopped') return ['ok' => false, 'why' => $t === null ? 'المهمة محذوفة' : (string) ($r->why ?? 'أُنهيت هذه الجولة')];
             if ($r->state !== 'review') return ['ok' => false, 'why' => 'حُسمت هذه المسودة من قبل'];
             if (($no = Drafts::cannotDecide($u, $r)) !== null) return ['ok' => false, 'why' => $no];
-            $t = Task::query()->whereKey($r->task_id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (hub_is_closed($t->status) || (string) $t->assignee_deployment_id !== $r->deployment_id) return ['ok' => false, 'why' => 'أُغلقت المهمة أو لم تعد مسندة إليه'];
             $do($r, $t);
 

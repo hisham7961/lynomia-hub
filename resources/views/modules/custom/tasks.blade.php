@@ -3,4 +3,4 @@
 @if ($tkO)
     <p class="sub">فُتحت من: <a href="{{ hub_safe_url($tkO['url']) }}">{{ $tkO['label'] }}</a></p>
 @endif
-@include('ai.workforce._task')
+@includeWhen(! $wfPanel['first'], 'ai.workforce._task', ['w' => $wfPanel, 'follow' => collect()])

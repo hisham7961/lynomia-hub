@@ -80,6 +80,12 @@ final class Money
         return (string) BigDecimal::of($micro)->dividedBy(AiCost::SCALE, 6, RoundingMode::HALF_UP)->toScale(4, RoundingMode::HALF_UP);
     }
 
+    /** كما تُقرأ على الشاشة */
+    public static function say(string $usd): string
+    {
+        return BigDecimal::of($usd)->isZero() ? '0' : $usd . ' دولار';
+    }
+
     /** من نصٍّ عشريٍّ كتبه إنسان — null إن لم يكن مبلغاً موجباً معقولاً */
     public static function micro(string $usd): ?int
     {

@@ -36,6 +36,7 @@ final class Judge
         if ($p === null || ($no = Acting::unfit($p, $company)) !== null) return Verdict::no('person', $no ?? 'الشخص المسؤول غير موجود');
         // ما يقترحه أو يبدؤه مهمّةٌ جديدة: لا يقترح باسم من لا يملك إنشاءها
         if (in_array($act, [Acts::PROPOSE, Acts::OWN_ROUND], true) && ! hub_can($p, 'tasks', 'a')) return Verdict::no($act === Acts::PROPOSE ? 'level' : 'person', 'الشخص المسؤول لا ينشئ المهام');
+        if ($act === Acts::OWN_ROUND && hub_needs_approval($p, 'tasks', 'a')) return Verdict::no('person', 'إنشاء المهام في دور الشخص المسؤول يمرّ بالموافقات، فلا تبدأ دورة وحدها');
 
         $lent = Acting::lends($p, $company, (array) $v->skills);
         if ($lent === []) return Verdict::no('person', 'الشخص المسؤول لا يرى الآن ما تقرؤه مهاراته، أو أن مصدرها مطفأ');

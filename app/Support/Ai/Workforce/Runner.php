@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Workforce;
 
 use App\Models\AiDeployment;
+use App\Models\AiProposal;
 use App\Models\AiRun;
 use App\Models\AiRunStep;
 use App\Models\Task;
@@ -10,7 +11,6 @@ use App\Models\User;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Support\Ai\Gateway\AiGateway;
-use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Platform\BusinessDate;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -44,6 +44,7 @@ final class Runner
     public static function tick(int $seconds = 50): array
     {
         $end = microtime(true) + $seconds;
+        Orders::sweep();
         $started = self::startDue();
         self::recover();
         self::resumeHeld();
@@ -124,10 +125,15 @@ final class Runner
             if ($cadence === null || $role === null || ! Judge::of($d->id, Acts::OWN_ROUND)->ok()) continue;
             $day = $cadence === 'weekly' ? BusinessDate::now()->startOfWeek(\Carbon\CarbonInterface::SUNDAY)->toDateString() : BusinessDate::today();
             $key = $cadence . ':' . $day;
-            // دورةٌ سابقةٌ ما زالت مفتوحة: لا تتراكم مسوداتٌ لم يقرأها أحد
-            if (AiRun::query()->where('deployment_id', $d->id)->where(fn ($q) => $q->where('period_key', $key)->orWhere(fn ($w) => $w->where('came_from', 'self')->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN))))->exists()) continue;
+            if (AiRun::query()->where('deployment_id', $d->id)->where('period_key', $key)->exists()) continue;
+            // ما بدأه ولم يُغلق (ولو أُعيد إليه بجولةٍ جديدة): لا تتراكم فوقه أخرى. إلا دورةً تعذّرت في موعدٍ سابق، فتحلّ هذه محلّها
+            $mine = AiRun::query()->where('deployment_id', $d->id)->where('came_from', 'self')->select('task_id');
+            $open = AiRun::query()->where('deployment_id', $d->id)->tap(fn ($q) => $q->whereIn('task_id', $mine)->whereIn('state', AiRun::OPEN))->oldest('id')->get();
+            $failed = $open->where('state', 'blocked')->where('came_from', 'self');
+            if ($open->count() > $failed->count()) continue;
             try {
-                DB::transaction(function () use ($d, $role, $key, $day) {
+                DB::transaction(function () use ($d, $role, $key, $day, $failed) {
+                    foreach ($failed as $r) self::drop($r, 'حلّت محلها دورة ' . $day);
                     $t = new Task(['title' => $role['round'] . ' — ' . $day, 'status' => 'جديدة', 'priority' => 'متوسطة', 'company_id' => $d->company_id,
                         'description' => 'دورة بدأها «' . $d->name . '» (موظف رقمي) في موعدها.']);
                     $t->forceFill(['assignee_deployment_id' => $d->id])->save();
@@ -140,6 +146,14 @@ final class Runner
         }
 
         return $n;
+    }
+
+    /** دورةٌ لا مسودةَ لها: تُنهى هي ومهمّتُها التي أنشأها بنفسه، فلا تبقى على اللوحة بطاقةٌ لا عمل فيها */
+    private static function drop(AiRun $r, string $why): void
+    {
+        Orders::close($r, $why);
+        $t = Task::query()->find($r->task_id);
+        if ($t !== null && ! hub_is_closed($t->status)) $t->forceFill(['status' => 'ملغاة'])->save();
     }
 
     // ── الخطوة ──
@@ -161,7 +175,7 @@ final class Runner
             $r = AskToolRegistry::current()->run((string) $step->skill, (array) $step->args, $as);
             $done = ['state' => 'done', 'result' => $r, 'why' => $r['ok'] ? null : mb_substr((string) $r['error'], 0, 300)];
         } elseif ($step->kind === 'propose') {
-            $done = self::propose($step, $run, $task, $d);
+            $done = self::propose($run, $d);
         } else {
             $last = $steps->where('kind', 'think')->where('state', 'done')->count() >= self::MAX_THINKS - 1;
             $said = Mind::think($step, $run, $task, $d, $d->version ?? throw new \LogicException('بلا نسخة'), $as, $steps, $last);
@@ -224,8 +238,15 @@ final class Runner
 
         $role = $d === null ? null : Roles::get($d->role_key);
         $v = $d?->version;
+        $plan = $role === null || $v === null ? [] : array_values(array_filter($role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
         $next = $again !== null ? ['kind' => $again->kind, 'act' => $again->act, 'skill' => $again->skill, 'args' => (array) $again->args]
-            : self::next($steps, $role === null || $v === null ? [] : array_values(array_filter($role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true))));
+            : self::next($steps, $plan);
+        // أرقامُ يومٍ سابقٍ (إيقافٌ أو انتظارٌ طال) لا يُدفع لنموذجٍ ليكتب منها اليوم: تُقرأ من جديد
+        if (($next['kind'] ?? null) === 'think' && Readings::old($steps)) {
+            AiRunStep::query()->where('run_id', $run->id)->tap(fn ($q) => $q->whereNotIn('state', ['unclear', 'failed']))->update(['state' => 'failed', 'result' => null, 'why' => 'قُرئت في يوم سابق، فأُعيدت القراءة', 'updated_at' => now()]);
+            [$again, $steps] = [null, $steps->take(0)];
+            $next = self::next($steps, $plan);
+        }
         if (isset($next['stop'])) return self::end($run, 'blocked', $next['stop']);
 
         $j = Judge::of($run->deployment_id, $next['act'], $next['skill'] ?? null);
@@ -242,9 +263,17 @@ final class Runner
         }
         $as = $v === null ? null : Acting::of($v, $run->company_id);
         if ($as === null || $d === null) return self::end($run, 'blocked', 'لا نسخة شروط معتمدة سارية');
+        // مهارةٌ نُزعت بعد أن قرأ بها: ما قُرئ بها لا يُكمل به
+        $lost = $steps->where('kind', 'read')->where('state', 'done')->pluck('skill')->diff((array) $v->skills)->unique();
+        if ($next['kind'] !== 'read' && $lost->isNotEmpty()) return self::end($run, 'blocked', 'نُزعت من شروطه مهارة قرأ بها في هذه الجولة: ' . $lost->map(fn ($s) => Roles::skill((string) $s))->implode('، ') . '. أعد تشغيله ليبدأ بشروطه السارية');
         // ما قُرئ قبل دقائق لا يُبنى عليه إن لم يعد للمسؤول أن يراه
         if ($next['kind'] !== 'read' && ! Drafts::sourcesVisible($as, AskMemory::sourcesOf($as, Mind::context($steps)->sources()))) return self::end($run, 'blocked', 'الشخص المسؤول لم يعد يرى ما قُرئ في هذه الجولة');
         if ($next['kind'] === 'finish') return self::finish($run, $steps, $as);
+        if ($next['kind'] === 'think' && $run->came_from === 'self' && ! $steps->contains('kind', 'think') && self::saidBefore($run, $steps)) {
+            self::drop($run, 'لم يتغير ما يقرؤه منذ مسودته السابقة، وهي أو اقتراحها ينتظر قراراً، فلم يكتب أخرى');
+
+            return null;
+        }
 
         $run->forceFill(['version_id' => $v->id, 'lease_until' => self::until()])->save();
         if ($steps->isEmpty() && in_array($task->status, [null, '', 'جديدة'], true)) $task->forceFill(['status' => 'قيد التنفيذ'])->save();
@@ -256,7 +285,7 @@ final class Runner
     /** @param Collection<int, AiRunStep> $steps @param array<string, mixed> $next @param array<string, mixed> $row */
     private static function write(AiRun $run, Collection $steps, array $next, ?string $versionId, array $row = []): AiRunStep
     {
-        return AiRunStep::create($row + ['run_id' => $run->id, 'position' => ((int) $steps->max('position')) + 1, 'kind' => $next['kind'], 'act' => mb_substr((string) $next['act'], 0, 40),
+        return AiRunStep::create($row + ['run_id' => $run->id, 'position' => ((int) AiRunStep::query()->where('run_id', $run->id)->max('position')) + 1, 'kind' => $next['kind'], 'act' => mb_substr((string) $next['act'], 0, 40),
             'skill' => ($next['skill'] ?? '') === '' ? null : $next['skill'], 'args' => ($next['args'] ?? []) === [] ? null : $next['args'], 'state' => 'running', 'version_id' => $versionId, 'started_at' => now()]);
     }
 
@@ -296,13 +325,22 @@ final class Runner
         return $think;
     }
 
-    /** الاقتراحُ عبر الطابور القائم وحدَه: لا مهمّةَ تُنشأ هنا. وبصمتُه الجولة، فإعادةُ الخطوة لا تكرّره @return array<string, mixed> */
-    private static function propose(AiRunStep $step, AiRun $run, Task $task, AiDeployment $d): array
+    /** أكتب من هذه القراءات نفسِها مسودةً ما زال أمرُها معلّقاً؟ @param Collection<int, AiRunStep> $steps */
+    private static function saidBefore(AiRun $run, Collection $steps): bool
+    {
+        $last = AiRun::query()->where('deployment_id', $run->deployment_id)->tap(fn ($q) => $q->whereKeyNot($run->id)->whereNotNull('read_digest'))->latest('finished_at')->latest('id')->first();
+        if ($last === null || $last->read_digest !== Readings::digest($steps)) return false;
+
+        return $last->state === 'review' || ($last->state === 'accepted' && AiProposal::query()->where('kind', FollowUp::KIND)->where('record_id', $last->task_id)->where('status', 'open')
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>=', now()))->exists());
+    }
+
+    /** الاقتراحُ عبر الطابور القائم وحدَه: لا مهمّةَ تُنشأ هنا @return array<string, mixed> */
+    private static function propose(AiRun $run, AiDeployment $d): array
     {
         $draft = $run->steps()->where('kind', 'think')->where('state', 'done')->get()->last();
         $f = (array) ($draft?->result['followup'] ?? []);
-        $r = ProposalService::proposeAction(FollowUp::KIND, (string) $task->id, $run->id, ['title' => (string) ($f['title'] ?? ''), 'why' => (string) ($f['why'] ?? '')],
-            'اقترحها «' . $d->name . '» (موظف رقمي) مع مسودته على المهمة.', 'workforce');
+        $r = FollowUp::propose($run, (string) ($f['title'] ?? ''), (string) ($f['why'] ?? ''), $d->name);
 
         return $r['ok'] ? ['state' => 'done'] : ['state' => 'refused', 'why' => mb_substr((string) ($r['why'] ?? ''), 0, 300)];
     }
@@ -311,7 +349,10 @@ final class Runner
     private static function finish(AiRun $run, Collection $steps, User $as): null
     {
         $said = (array) ($steps->where('kind', 'think')->where('state', 'done')->last()->result ?? []);
-        $run->forceFill(['state' => 'review', 'result' => (string) $said['text'], 'caveat' => $said['caveat'] ?? null, 'result_sources' => AskMemory::sourcesOf($as, Mind::context($steps)->sources()),
+        // اقتراحٌ لم يُفتح يُقال مع المسودة، ومعه عنوانُه: لا يسقط ما كتبه بلا كلمة
+        $no = $steps->where('kind', 'propose')->last();
+        $caveat = trim(($said['caveat'] ?? '') . ($no?->state === 'refused' ? ' اقترح متابعة «' . mb_substr((string) ($said['followup']['title'] ?? ''), 0, 90) . '» ولم تُعرض: ' . $no->why . '.' : ''));
+        $run->forceFill(['state' => 'review', 'result' => (string) $said['text'], 'caveat' => $caveat === '' ? null : mb_substr($caveat, 0, 300), 'read_digest' => Readings::digest($steps), 'figures_until' => Readings::until($steps), 'result_sources' => AskMemory::sourcesOf($as, Mind::context($steps)->sources()),
             'finished_at' => now(), 'why' => null, 'lease' => null, 'lease_until' => null])->save();
         AiRunStep::query()->where('run_id', $run->id)->update(['result' => null]);
         self::$waits = $run->id;
@@ -335,7 +376,13 @@ final class Runner
         self::$waits = null;
         $run = $ours ? AiRun::query()->with('deployment')->find($runId) : null;
         if ($run === null || $run->deployment === null || ! in_array($run->state, ['review', 'blocked'], true)) return;
-        $text = $run->state === 'review' ? '📝 مسودة من «' . $run->deployment->name . '» (موظف رقمي) تنتظر قرارك' : '⚠️ توقف عمل «' . $run->deployment->name . '» (موظف رقمي) ويحتاجك';
-        foreach (array_unique(array_filter([$run->asked_by, $run->deployment->responsible_user_id])) as $uid) hub_notify($uid, 'workforce', $text, 'tasks', $run->task_id);
+        $who = '«' . $run->deployment->name . '» (موظف رقمي)';
+        foreach (User::query()->tap(fn ($q) => $q->whereIn('id', array_unique(array_filter([$run->asked_by, $run->deployment->responsible_user_id]))))->oldest('id')->get() as $u) {
+            // «قرارك» لمن يملكه وحدَه. وغيرُه يُقال له ما حدث لا ما ليس بيده
+            $text = $run->state === 'review'
+                ? (Drafts::cannotDecide($u, $run) === null ? '📝 مسودة من ' . $who . ' تنتظر قرارك' : '📝 كتب ' . $who . ' مسودة، ويقرر فيها من يرى مصادرها ويعدّل المهام')
+                : (Door::runs($u, $run->deployment) ? '⚠️ توقف عمل ' . $who . ' ويحتاجك' : '⚠️ توقف عمل ' . $who . '، ويعيد تشغيله المسؤول عنه');
+            hub_notify((string) $u->id, 'workforce', $text, 'tasks', $run->task_id);
+        }
     }
 }

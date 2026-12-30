@@ -30,6 +30,28 @@ final class Drafts
         return $r->result !== null && Acting::inCompany($u, $r->company_id) && self::task($u, $r->task_id) !== null && self::sourcesVisible($u, (array) $r->result_sources);
     }
 
+    /**
+     * `readable` لجولاتٍ كثيرةٍ معاً: المهامُّ باستعلامٍ واحد، والمصدرُ المكرَّرُ يُسأل عنه مرّة.
+     *
+     * @param  iterable<AiRun>  $runs
+     * @return array<string, true> معرّفاتُ ما يقرؤه
+     */
+    public static function readableAmong(User $u, iterable $runs): array
+    {
+        $runs = collect($runs)->filter(fn (AiRun $r) => $r->result !== null && Acting::inCompany($u, $r->company_id));
+        if ($runs->isEmpty() || hub_is_client($u) || ! hub_can($u, 'tasks', 'v')) return [];
+        $tasks = array_flip(hub_scope(Task::query()->tap(fn ($q) => $q->whereIn('id', $runs->pluck('task_id')->unique()->values())), 'tasks', $u)->pluck('id')->map(fn ($id) => (string) $id)->all());
+        $seen = $out = [];
+        foreach ($runs as $r) {
+            if (! isset($tasks[$r->task_id]) || (array) $r->result_sources === []) continue;
+            $ok = true;
+            foreach ((array) $r->result_sources as $s) $ok = $ok && ($seen[md5((string) json_encode($s))] ??= self::sourcesVisible($u, [$s]));
+            if ($ok) $out[$r->id] = true;
+        }
+
+        return $out;
+    }
+
     /** لماذا لا يحسمها؟ null = يحسمها */
     public static function cannotDecide(User $u, AiRun $r): ?string
     {
@@ -37,6 +59,12 @@ final class Drafts
         if (! hub_can($u, 'tasks', 'e')) return 'قبول الناتج أو إعادته يحتاج تعديل المهام';
 
         return hub_needs_approval($u, 'tasks', 'e') ? 'تعديل المهام في دورك يمرّ بالموافقات، فليحسمها غيرك' : null;
+    }
+
+    /** قبولُها يُكمل المهمّة، فلا يقبلها من حقلُ الحالة للقراءة في دوره. وله أن يعيدها */
+    public static function cannotFinish(User $u): ?string
+    {
+        return hub_field_mode($u, 'tasks', (string) (hub_status_field('tasks')['key'] ?? 'status')) === '' ? null : 'حقل الحالة للقراءة فقط في دورك، فلا تُكمل المهمة';
     }
 
     /** المهاراتُ التي بُنيت عليها، بأسمائها ورابطِ كلٍّ @return list<array{n:int, label:string, url:?string}> */

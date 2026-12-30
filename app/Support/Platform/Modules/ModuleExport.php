@@ -191,6 +191,8 @@ final class ModuleExport
             }
             $labels[$f['key']] = hub_ref_labels($f['ref'], $ids);
         }
+        // مهمّةٌ بيد موظفٍ رقميّ: مسؤولُها البشريُّ فارغ، فيُعرض هو بوسمه مكانه
+        if (($def['key'] ?? '') === 'tasks' && $fields->contains('key', 'assigneeId')) $labels['_digital'] = \App\Support\Ai\Workforce\Board::names($rows);
 
         return [$cols, $labels];
     }

@@ -5,7 +5,9 @@ namespace App\Support\Ai\Workforce;
 use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
 use App\Models\AiRun;
+use App\Models\HubNotification;
 use App\Models\User;
+use App\Support\Ai\Center\AiAccess;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
@@ -25,6 +27,8 @@ final class Staff
 
     public const AUDIT_APPROVE = 'اعتماد شروط موظف رقمي';
 
+    public const AUDIT_OWNER_FOR = 'استثناء المالك: اعتماد شروط موظف رقمي عن مسؤول لم يوافق';
+
     public const AUDIT_REJECT = 'رفض شروط موظف رقمي';
 
     public const AUDIT_RETIRE = 'إنهاء عمل موظف رقمي';
@@ -38,8 +42,10 @@ final class Staff
     {
         if (! Door::open($u)) return collect();
 
-        return AiDeployment::query()->with(['version.responsible', 'responsible', 'company'])->oldest('created_at')->oldest('id')->get()
-            ->filter(fn (AiDeployment $d) => Door::sees($u, $d))->sortBy(fn (AiDeployment $d) => $d->state === 'retired' ? 1 : 0)->values();
+        $q = AiAccess::canView($u) ? AiDeployment::query() : Door::his($u);
+
+        return $q->with(['version.responsible', 'responsible', 'company'])->oldest('created_at')->oldest('id')->get()
+            ->filter(fn (AiDeployment $d) => Acting::inCompany($u, (string) $d->company_id))->sortBy(fn (AiDeployment $d) => $d->state === 'retired' ? 1 : 0)->values();
     }
 
     public static function find(User $u, string $id): ?AiDeployment
@@ -139,9 +145,19 @@ final class Staff
         $open = AiDeploymentVersion::query()->where('deployment_id', $d->id)->where('state', 'draft')->latest('number')->first();
         // من حرّر المسودةَ صار كاتبَها: لا يعتمد أحدٌ ما كتبه بتحريرِ ما كتبه غيرُه
         $v = $open ?? new AiDeploymentVersion(['deployment_id' => $d->id, 'state' => 'draft', 'number' => 1 + (int) AiDeploymentVersion::query()->where('deployment_id', $d->id)->max('number')]);
-        $v->fill($t + ['created_by' => $u->id])->save();
+        $v->fill($t + ['created_by' => $u->id]);
+        $new = $v->isDirty();
+        $v->save();
         if ($d->version_id === null) $d->forceFill(['responsible_user_id' => $t['responsible_user_id']])->save();
         hub_audit(self::AUDIT_DRAFT, self::MODULE, $d->id, $d->name, ['after' => ['version' => $v->number] + self::shown($v)]);
+        // من سيُعمل باسمه يعلم أن شروطاً تنتظره. وكاتبُها هو نفسُه يعلم
+        if ($new && $t['responsible_user_id'] !== (string) $u->id) self::tell($t['responsible_user_id'], $d, '📋 شروط «' . $d->name . '» (موظف رقمي) تنتظر موافقتك: تجعلك مسؤولاً عنه، ويعمل بصلاحياتك');
+    }
+
+    /** إشعارٌ يفتح صفحتَه */
+    private static function tell(string $userId, AiDeployment $d, string $text): void
+    {
+        HubNotification::create(['user_id' => $userId, 'kind' => 'workforce', 'text' => $text, 'link' => route('ai.workforce.show', $d->id, false), 'read' => false, 'created_at' => now()]);
     }
 
     /** @return array<string, mixed> */
@@ -166,13 +182,17 @@ final class Staff
         return $answers || (string) $v->created_by === (string) $v->responsible_user_id ? null : 'يعتمدها الشخص المسؤول المذكور فيها، أو مالك النظام';
     }
 
-    /** @return array{ok:bool, why?:string} */
-    public static function approve(User $u, AiDeployment $d, AiDeploymentVersion $v): array
+    /**
+     * @param  ?string  $seen  بصمةُ ما عُرض على من يعتمد (`AiDeploymentVersion::seal`). الشاشةُ ترسلها دائماً، فلا يُعتمد ما تغيّر بعد فتحها
+     * @return array{ok:bool, why?:string}
+     */
+    public static function approve(User $u, AiDeployment $d, AiDeploymentVersion $v, ?string $seen = null): array
     {
-        return DB::transaction(function () use ($u, $d, $v) {
+        return DB::transaction(function () use ($u, $d, $v, $seen) {
             $d = AiDeployment::query()->whereKey($d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (($no = self::cannotDecide($u, $d, $v)) !== null) return ['ok' => false, 'why' => $no];
+            if ($seen !== null && ! hash_equals($v->seal(), $seen)) return ['ok' => false, 'why' => 'تغيّرت الشروط بعد أن فتحت الصفحة، فلم تُعتمد. راجعها كما هي الآن ثم اعتمدها'];
             // ما صلح يوم كُتب قد لا يصلح اليوم
             if (($no = self::badPerson(User::query()->find($v->responsible_user_id), $d->company_id, (array) $v->skills)) !== null) return ['ok' => false, 'why' => $no];
             $v->forceFill(['digest' => $v->seal(), 'state' => 'approved', 'decided_by' => $u->id, 'decided_at' => now()])->save();
@@ -180,6 +200,11 @@ final class Staff
             $d->forceFill(['version_id' => $v->id, 'state' => 'active', 'responsible_user_id' => $v->responsible_user_id])->save();
             hub_audit(self::AUDIT_APPROVE, self::MODULE, $d->id, $d->name, ['before' => ['version_id' => $before], 'after' => ['version' => $v->number, 'digest' => $v->digest] + self::shown($v)]);
             TwoPeople::recordOwner($u, self::MODULE, $v, 'approved');
+            // المالكُ يعتمد عمّن لم يوافق: استثناءٌ باسمه، ويعلم المسؤولُ في المعاملة نفسِها — فلا خطوةَ باسمه قبل إشعاره
+            if (! in_array((string) $v->responsible_user_id, [(string) $u->id, (string) $v->created_by], true)) {
+                hub_audit(self::AUDIT_OWNER_FOR, self::MODULE, $d->id, $d->name, ['reason' => 'لم يوافق الشخص المسؤول قبل الاعتماد', 'after' => ['version' => $v->number, 'responsible' => $v->responsible_user_id]]);
+                self::tell($v->responsible_user_id, $d, '🤖 اعتمد ' . $u->name . ' شروط «' . $d->name . '» (موظف رقمي) وأنت المسؤول عنه: يعمل بصلاحياتك من الآن. راجعها، ولك أن توقفه');
+            }
 
             return ['ok' => true];
         });
@@ -201,7 +226,7 @@ final class Staff
         });
     }
 
-    /** ينتهي عملُه: لا يُمحى هو ولا ما عمله، وما بيده من مهامّ يعود بلا مسؤول @return array{ok:bool, why?:string} */
+    /** ينتهي عملُه: لا يُمحى هو ولا ما عمله. ومسودتُه المنتظرةُ تُقبل ولا تُعاد إليه، ومهامُّه المفتوحةُ تُسحب من صفحاتها @return array{ok:bool, why?:string} */
     public static function retire(User $u, AiDeployment $d, string $why): array
     {
         if (! TwoPeople::isPerson($u) || ! Door::manages($u, $d->company_id)) return ['ok' => false, 'why' => 'لا تملك إنهاء عمله'];

@@ -681,9 +681,11 @@ class ModuleController extends Controller
         $assigneeNames = $assigneeF ? hub_ref_labels('users', $rows->pluck($assigneeF['col'])->all()) : [];
         $refNames = $refF ? hub_ref_labels($refF['ref'], $rows->pluck($refF['col'])->all()) : [];
 
+        $digital = $module === 'tasks' && $assigneeF ? \App\Support\Ai\Workforce\Board::names($rows) : [];
+
         return view('modules.board', compact(
             'module', 'def', 'cols', 'disp', 'statusCol',
-            'assigneeF', 'dueF', 'prioF', 'refF', 'assigneeNames', 'refNames'
+            'assigneeF', 'dueF', 'prioF', 'refF', 'assigneeNames', 'refNames', 'digital'
         ));
     }
 

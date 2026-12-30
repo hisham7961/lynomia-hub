@@ -1,7 +1,9 @@
 @php
     $t = $f['type']; $v = $row->{$f['col']} ?? null; $key = $f['key'];
 @endphp
-@if ($v === null || $v === '' || $v === [])
+@if ($key === 'assigneeId' && blank($v) && ($bot = $labels['_digital'][$row->assignee_deployment_id ?? ''] ?? null))
+    {{ $bot }} <span class="bdg i">🤖 موظف رقمي</span>
+@elseif ($v === null || $v === '' || $v === [])
     <span class="sub">—</span>
 @elseif ($t === 'sec')
     @php $canSec = hub_copy_secrets(); @endphp

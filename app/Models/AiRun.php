@@ -29,6 +29,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $result
  * @property ?array $result_sources
  * @property ?string $caveat
+ * @property ?string $read_digest
+ * @property ?\Illuminate\Support\Carbon $figures_until
  * @property ?\Illuminate\Support\Carbon $finished_at
  * @property ?string $decided_by
  * @property ?\Illuminate\Support\Carbon $decided_at
@@ -52,9 +54,9 @@ class AiRun extends Model
     protected $guarded = ['id'];
 
     protected $casts = ['number' => 'integer', 'rests' => 'integer', 'result' => 'encrypted', 'result_sources' => 'array',
-        'lease_until' => 'datetime', 'not_before' => 'datetime', 'finished_at' => 'datetime', 'decided_at' => 'datetime'];
+        'lease_until' => 'datetime', 'not_before' => 'datetime', 'finished_at' => 'datetime', 'decided_at' => 'datetime', 'figures_until' => 'date'];
 
-    protected $hidden = ['result', 'result_sources', 'lease'];
+    protected $hidden = ['result', 'result_sources', 'lease', 'read_digest'];
 
     public function deployment(): BelongsTo
     {

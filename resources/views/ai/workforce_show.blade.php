@@ -12,7 +12,7 @@
 <section class="ai-form" aria-labelledby="ws-h0"><h3 id="ws-h0">شروط تنتظر الاعتماد، النسخة {{ $draft['number'] }}</h3>
     @include('ai.workforce._version', ['v' => $draft])
     @if ($draft['no'] === null)<div class="wf-foot">
-        <form method="POST" action="{{ route('ai.workforce.decide', [$d->id, $draft['id']]) }}">@csrf<input type="hidden" name="decision" value="approve"><button class="btn p">✓ اعتمد الشروط</button></form>
+        <form method="POST" action="{{ route('ai.workforce.decide', [$d->id, $draft['id']]) }}">@csrf<input type="hidden" name="decision" value="approve"><input type="hidden" name="seal" value="{{ $draft['seal'] }}"><button class="btn p">✓ اعتمد الشروط</button></form>
         <details><summary class="btn ghost">ارفضها</summary><form method="POST" action="{{ route('ai.workforce.decide', [$d->id, $draft['id']]) }}">@csrf<input type="hidden" name="decision" value="reject"><input class="inp" name="why" required maxlength="300" aria-label="سبب الرفض" placeholder="سبب الرفض"><button class="btn sm">أكّد الرفض</button></form></details></div>
     @else<p class="tk-hint">{{ $draft['no'] }}</p>@endif
 </section>
@@ -23,7 +23,8 @@
     <form method="POST" action="{{ route('ai.workforce.give', $d->id) }}">@csrf
         <label>المطلوب<input class="inp" name="title" required maxlength="300" value="{{ old('title') }}" placeholder="{{ $role['round'] ?? '' }}"></label>
         <label>تفصيل (اختياري)<textarea class="inp" name="what" rows="2" maxlength="4000">{{ old('what') }}</textarea></label>
-        <div class="row"><label>الموعد (اختياري)<input class="inp" type="date" name="due" value="{{ old('due') }}"></label></div>
+        <div class="row">@if ($projects || $needsProject)<label>المشروع@unless ($needsProject) (اختياري)@endunless<select class="inp" name="project" @required($needsProject)><option value="">اختر</option>@foreach ($projects as $id => $n)<option value="{{ $id }}" @selected(old('project') === (string) $id)>{{ $n }}</option>@endforeach</select>@if (! $projects)<small>لا مشروع تراه في {{ $c['company']['name'] }}. أنشئ مشروعاً أو اطلب إضافتك إليه</small>@endif</label>@endif
+            <label>الموعد (اختياري)<input class="inp" type="date" name="due" value="{{ old('due') }}"></label></div>
         <div><button class="btn p">أسندها إليه</button></div></form></section>
 @endif
 
@@ -45,13 +46,13 @@
 @endif
 
 @if ($c['can']['manage'] && $role)
-<section class="ai-form"><details class="wf-role" @if (old('role') === $d->role_key) open @endif><summary><b>{{ $draft ? 'أعد كتابة المسودة' : 'غيّر شروطه' }}</b> <span>تُكتب نسخة جديدة، والسارية باقية حتى تُعتمد</span></summary>
+<section class="ai-form"><details class="wf-role" @if (old('role') === $d->role_key) open @endif><summary><b>{{ $draft ? 'أعد كتابة المسودة' : 'غيّر شروطه' }}</b> <span>{{ $draft ? 'تعدّل النسخة ' . $draft['number'] . ' التي تنتظر الاعتماد' : 'تُكتب نسخة جديدة تنتظر الاعتماد' }}{{ $inForce ? '، والسارية باقية حتى تُعتمد' : '' }}</span></summary>
     <form method="POST" action="{{ route('ai.workforce.terms', $d->id) }}">@csrf<input type="hidden" name="role" value="{{ $d->role_key }}">
         @include('ai.workforce._terms', ['key' => $d->role_key, 'role' => $role, 'people' => [$d->company_id => $people], 'names' => [$d->company_id => $c['company']['name']], 'was' => $draft ?? $inForce])
         <div><button class="btn p">احفظ النسخة</button></div></form></details></section>
 @endif
 
-@if ($past)<details class="tk-more"><summary>نسخ سابقة</summary>@foreach ($past as $v)<p><b>النسخة {{ $v['number'] }}</b> ({{ $v['state'] === 'approved' ? 'اعتُمدت' : 'رُفضت' }}): {{ implode('، ', array_column($v['skills'], 'label')) }}. المسؤول {{ $v['responsible']['name'] }}، المستوى {{ $v['level'] }}، سقف الشهر <span class="mono ltr">{{ $v['month_cap'] }}</span>.@if ($v['note']) {{ $v['note'] }}@endif</p>@endforeach</details>@endif
+@if ($past)<details class="tk-more wf-more"><summary>نسخ سابقة</summary>@foreach ($past as $v)<p><b>النسخة {{ $v['number'] }}</b> ({{ $v['state'] === 'approved' ? 'اعتُمدت' : 'رُفضت' }}): {{ implode('، ', array_column($v['skills'], 'label')) }}. المسؤول {{ $v['responsible']['name'] }}، المستوى {{ $v['level'] }}، سقف الشهر {{ \App\Support\Ai\Workforce\Money::say($v['month_cap']) }}.@if ($v['note']) {{ $v['note'] }}@endif</p>@endforeach</details>@endif
 
 <div class="wf-wide">@if ($c['can']['hold'])@include('ai.workforce._stop', ['scope' => 'deployment', 'id' => $d->id, 'label' => 'إيقاف'])@endif
     @if ($c['can']['manage'])<details class="wf-do"><summary class="btn ghost sm danger">أنهِ عمله نهائياً</summary><form method="POST" action="{{ route('ai.workforce.retire', $d->id) }}">@csrf<input class="inp" name="why" required maxlength="300" aria-label="سبب إنهاء العمل" placeholder="سبب إنهاء العمل"><button class="btn sm danger">أنهِ عمل {{ $c['name'] }}</button></form></details>@endif</div>

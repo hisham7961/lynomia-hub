@@ -22,7 +22,8 @@ final class MobileWorkforceSpec
         return [
             'OpsWorkforceHold' => $obj(['id' => $s, 'scope' => ['type' => 'string', 'enum' => array_keys(HoldBook::SCOPES)], 'scope_label' => $s, 'company_id' => $sN, 'company' => $sN, 'why' => $s, 'at' => $sN, 'by' => $sN, 'can_lift' => $b]),
             'OpsWorkforceRun' => $obj($brief),
-            'OpsWorkforceRound' => $obj($brief + ['deployment' => $obj(['id' => $s, 'name' => $s, 'role_label' => $s]) + $null, 'note' => $sN, 'draft' => $sN, 'caveat' => $sN + ['description' => 'يُعرض مع المسودة دائماً'],
+            'OpsWorkforceRound' => $obj($brief + ['deployment' => $obj(['id' => $s, 'name' => $s, 'role_label' => $s]) + $null, 'note' => $sN + ['description' => 'سببُ الإعادة لمن تُفتح له المسودةُ التي أُعيدت وحدَه'], 'figures_until' => $sN + ['description' => 'الأرقامُ حتى هذا اليوم'],
+                'followup' => $obj(['title' => $s, 'why' => $s, 'state' => $s, 'state_label' => $s, 'task_id' => $sN]) + $null, 'draft' => $sN, 'caveat' => $sN + ['description' => 'يُعرض مع المسودة دائماً'],
                 'hidden' => $b + ['description' => 'له مسودةٌ لا يرى القارئُ مصادرَها'], 'sources' => $arr($obj(['n' => $i, 'label' => $s])), 'decided_by' => $sN, 'decision_note' => $sN,
                 'cost' => $obj(['spent' => $s] + $cost) + $null, 'can_decide' => $b, 'can_return' => $b, 'can_restart' => $b]),
             'OpsWorkforceEmployee' => $obj(['id' => $s, 'name' => $s, 'role' => $s, 'role_label' => $s, 'about' => $s, 'company' => $who, 'responsible' => $who + $null, 'state' => ['type' => 'string', 'enum' => array_keys(Staff::STATES)], 'state_label' => $s,
@@ -30,7 +31,7 @@ final class MobileWorkforceSpec
                 'queued' => $i, 'waiting' => $i, 'draft_terms' => $obj(['id' => $s, 'number' => $i, 'can_decide' => $b]) + $null, 'cost' => $obj(['month' => $s, 'total' => $s, 'cap' => $sN] + $cost) + $null,
                 'can' => $obj(['give' => $b, 'hold' => $b, 'manage' => $b])]),
             'OpsWorkforceTerms' => $obj(['id' => $s, 'number' => $i, 'state' => $s, 'responsible' => $who, 'skills' => $arr($obj(['key' => $s, 'label' => $s])), 'level' => $i, 'level_label' => $s, 'cadence' => $sN, 'cadence_label' => $sN,
-                'run_cap' => $s, 'month_cap' => $s, 'instructions' => $sN, 'written_by' => $sN, 'decided_by' => $sN, 'decided_at' => $sN, 'note' => $sN]),
+                'run_cap' => $s, 'month_cap' => $s, 'instructions' => $sN, 'seal' => $sN + ['description' => 'بصمةُ مسودةٍ تنتظر، يرسلها من يعتمدها'], 'written_by' => $sN, 'decided_by' => $sN, 'decided_at' => $sN, 'note' => $sN]),
         ];
     }
 

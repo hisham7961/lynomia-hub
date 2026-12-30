@@ -48,12 +48,16 @@ class ScreensTest extends DigitalCase
         // من سيُسأل عنه يفتح القسم ليعتمد، وليس مديراً للذكاء
         $this->sure($this->lead)->actingAs($this->lead)->get(route('ai.workforce'))->assertOk()->assertSee('شروط سعد، النسخة 1');
         $this->get(route('ai.workforce.show', $d->id))->assertOk()->assertSee('✓ اعتمد الشروط');
-        $this->post(route('ai.workforce.decide', [$d->id, $v->id]), ['decision' => 'approve'])->assertSessionHas('ok');
-        $this->post(route('ai.workforce.give', $d->id), ['title' => 'ماذا سينفد؟'])->assertSessionHas('ok');
+        $this->post(route('ai.workforce.decide', [$d->id, $v->id]), ['decision' => 'approve'])->assertSessionHas('err', fn (string $why) => str_contains($why, 'تغيّرت الشروط'));   // بلا بصمةِ ما رآه
+        $this->post(route('ai.workforce.decide', [$d->id, $v->id]), ['decision' => 'approve', 'seal' => $v->seal()])->assertSessionHas('ok');
+        // المهمّةُ في سجلّ الوحدة تطلب مشروعاً، فيطلبه نموذجُ الإسناد
+        $project = \App\Models\Project::query()->where('company_id', $this->alpha->id)->firstOrFail();
+        $this->post(route('ai.workforce.give', $d->id), ['title' => 'ماذا سينفد؟'])->assertSessionHasErrors('project');
+        $this->post(route('ai.workforce.give', $d->id), ['title' => 'ماذا سينفد؟', 'project' => $project->id])->assertSessionHas('ok');
         $t = Task::query()->where('title', 'ماذا سينفد؟')->sole();
         Runner::tick();
 
-        $this->get(route('ai.workforce'))->assertOk()->assertSee('ينتظر قرارك')->assertSee('ماذا سينفد؟')->assertSee('0.0005');
+        $this->get(route('ai.workforce'))->assertOk()->assertSee('ينتظر قرارك')->assertSee('ماذا سينفد؟')->assertSee('0.0005 دولار')->assertDontSee('USD');
         $this->get(route('m.show', ['tasks', $t->id]))->assertOk()->assertSee('موظف رقمي')->assertSee('والمقترح طلب 88 وحدة')->assertSee('✓ اقبلها وأكمل المهمة');
         $r = $this->run1($t);
         $this->post(route('ai.workforce.return', $r->id), ['why' => 'اذكر التاريخ'])->assertSessionHas('ok');
