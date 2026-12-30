@@ -454,7 +454,7 @@ final class GovernedCompletion
                 'code'        => $res['status'],
                 'body'        => (string) $res['error'],
                 'retry_after' => $res['retry_after'],
-                'gateway'     => AiBreaker::itself($res),
+                'gateway'     => $answered === false,
             ]);
             // هذا الإخفاقُ أوقف الإرسالَ أو أخفقت به التجربة: لا إعادةَ ولا احتياطَ عبر البوّابة نفسِها
             if ($answered === false && AiBreaker::nextAt() !== null) return $this->fail($this->lastFailure = AskFailures::GATEWAY_PAUSED);
@@ -467,7 +467,7 @@ final class GovernedCompletion
                     // مزوّدٌ طلب أن نصبر عليه أخبرَنا أنّه لن يخدمنا الآن — فيُحسَب
                     // عليه إخفاقٌ ثانٍ فتُعجَّل تهدئتُه، ويُستأنَف القرارُ بلا انتظار
                     $decision = $this->run->fail([
-                        'code' => $res['status'], 'body' => (string) $res['error'], 'gateway' => AiBreaker::itself($res),
+                        'code' => $res['status'], 'body' => (string) $res['error'], 'gateway' => $answered === false,
                     ]);
 
                     // وإعادةٌ ثانيةٌ تُطلَب رغم ذلك تُعامَل توقّفاً — لا حلقةَ بلا نداء

@@ -58,21 +58,12 @@ final class AiBreaker
     {
         if ($res['ok'] ?? false) return true;
         $status = $res['status'] ?? null;
-        // لا رمز: انقطع النقل، أو لم يخرج النداءُ أصلاً لأنّ البوّابة غيرُ مهيّأة أو وجهتَها مرفوضة
-        if ($status === null) return ($res['cause'] ?? null) === 'transient' ? false : null;
+        // لا رمز: انقطع النقل، أو لم يخرج النداءُ أصلاً لأنّ البوّابة غيرُ مهيّأة أو وجهتَها مرفوضة. ومهلةُ الجواب لا تقول من
+        // أبطأ، البوّابةُ أم مزوّدٌ خلفها: فلا يقف لأجلها مزوّدٌ سليم، وتهدئةُ المزوّد تعدّها على صاحبها
+        if ($status === null) return ($res['cause'] ?? null) !== 'transient' || (($res['sent'] ?? true) && ($res['failure'] ?? null) === AskFailures::TIMEOUT) ? null : false;
 
         // خطأُ البوّابة نفسِها أو من يقف أمامها. وعطلُ مزوّدٍ خلفها يصل بوسمها، فهي حيّة
         return ! ($status >= 500 && ($res['failure'] ?? null) === AskFailures::GATEWAY_FAILURE);
-    }
-
-    /**
-     * أهي البوّابةُ يقيناً لا المزوّدُ خلفها؟ مهلةُ الجواب لا تقول من أبطأ منهما، فتُحسب على الاثنين كما كانت.
-     *
-     * @param  array<string, mixed>  $res
-     */
-    public static function itself(array $res): bool
-    {
-        return self::answered($res) === false && ! (($res['status'] ?? null) === null && ($res['sent'] ?? true) && ($res['failure'] ?? null) === AskFailures::TIMEOUT);
     }
 
     /**

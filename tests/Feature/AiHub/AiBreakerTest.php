@@ -218,6 +218,30 @@ class AiBreakerTest extends AiGuardCase
         $this->assertTrue(AiRouting::inCooldown((string) $this->first->id));
     }
 
+    /** لا يُعرف من أبطأ: البوّابةُ أم مزوّدٌ خلفها. فلا يقف لأجلها غيرُه، ولا تمحو ما قبلها، ولا تمدّ توقّفاً */
+    public function test_مهلةُ_الجواب_ليست_إخفاقَ_اتصال(): void
+    {
+        $slow = 'cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received';
+        for ($i = 0; $i < 6; $i++) {
+            $this->fall(1, $slow);
+            $this->assertCount(1, $this->sent);
+            \Illuminate\Support\Facades\Cache::flush();
+        }
+        $this->assertNull(AiBreaker::nextAt());
+
+        $this->fall(3);
+        $this->fall(1, $slow);
+        $this->fall(1);
+        $this->assertNotNull(AiBreaker::nextAt());
+
+        $this->travel(60)->seconds();
+        $this->fall(1, $slow);
+        $this->assertCount(1, $this->sent, 'تجربةٌ خرجت وأبطأ جوابُها');
+        $this->alive();
+        $this->assertTrue($this->oneCall()['ok'], 'والذي بعدها يجرّب فوراً');
+        $this->assertNull(AiBreaker::nextAt());
+    }
+
     public function test_الأبوابُ_الأربعة_تقف_كلُّها_وفحصُ_الاتصال_يعيدها(): void
     {
         $model = AiModel::query()->where('litellm_model_name', 'hub-first')->sole();
