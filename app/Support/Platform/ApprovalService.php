@@ -4,8 +4,11 @@ namespace App\Support\Platform;
 
 use App\Http\Controllers\Web\ModuleController;
 use App\Models\Approval;
+use App\Models\ContractSigner;
+use App\Models\SignRequest;
 use App\Models\User;
 use App\Support\Platform\Approvals\HeldSecrets;
+use App\Support\Platform\Approvals\SignedDecision;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -137,10 +140,10 @@ class ApprovalService
             if ($decision === 'reject') {
                 $note = trim(hub_str($input['note'] ?? ''));
                 $ap->forceFill(['status' => 'مرفوض', 'decided_by' => $approver->id, 'decided_at' => now()])->save();
-                self::tellRequester($ap, $approver,
+                $told = self::tellRequester($ap, $approver,
                     'رُفض طلبك: ' . $ap->title . ($note !== '' ? " — السبب: {$note}" : ''));
 
-                return ApprovalResult::ok(self::REJECTED, $ap, false, 'رُفضت العملية وأُبلغ الطالب');
+                return ApprovalResult::ok(self::REJECTED, $ap, false, 'رُفضت العملية' . ($told ? ' وأُبلغ الطالب' : ''));
             }
 
             // ── الاعتماد ──
@@ -153,9 +156,9 @@ class ApprovalService
             if (! $ap->mod) {
                 $ap->forceFill(['status' => 'معتمد', 'decided_by' => $approver->id,
                                 'decided_at' => now()])->save();
-                self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
+                $told = self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
 
-                return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب وأُبلغ الطالب');
+                return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب' . ($told ? ' وأُبلغ الطالب' : ''));
             }
 
             $def = hub_mod($ap->mod);
@@ -199,6 +202,30 @@ class ApprovalService
             return ApprovalResult::ok(self::APPROVED, $ap, $did, $did
                 ? 'اعتُمدت العملية ونُفّذت'
                 : 'اعتُمدت العملية — ولم يتغيّر شيء في السجل لأنه يطابق المطلوب أصلاً');
+        });
+    }
+
+    /**
+     * **توقيعُ وثيقة الطلب قرارٌ فيه** — ممّن يحقّ له حسمُه من الشاشة وحدَه (`SignedDecision`).
+     *
+     * @param  ?ContractSigner $by  من رفض التوقيع — وعند الاكتمال كلُّ الموقّعين
+     * @return ?ApprovalResult null: الوثيقةُ لا تحسم طلباً (عمليةٌ محمية تُحسم من شاشتها، أو حُسم من قبل)
+     */
+    public static function bySignature(SignRequest $req, string $decision, ?string $note = null, ?ContractSigner $by = null): ?ApprovalResult
+    {
+        $signers = SignedDecision::signers($req, $by);
+
+        return DB::transaction(function () use ($req, $decision, $note, $signers) {
+            $ap = Approval::lockForUpdate()->find($req->link_id);
+            if (! $ap || $ap->mod || $ap->decided_at !== null || ! in_array($ap->status, [null, '', 'معلّق'], true)) return null;
+            [$signer, $why] = SignedDecision::by($req, $ap, $signers);
+            if ($why) return ApprovalResult::fail(self::FORBIDDEN, 403, SignedDecision::SAY[$why]);
+
+            $ap->forceFill(['status' => $decision === 'reject' ? 'مرفوض' : 'معتمد', 'decided_by' => $signer?->id, 'decided_at' => now()])->save();
+            self::tellRequester($ap, $signer, ($decision === 'reject' ? 'رُفض طلبك: ' : 'اعتُمد طلبك: ') . $ap->title
+                . (filled($note) ? " — السبب: {$note}" : ''));
+
+            return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
         });
     }
 
@@ -260,11 +287,13 @@ class ApprovalService
         return $ap;
     }
 
-    /** إشعارُ طالبِ التنفيذ بقرار الحسم — لا يُشعَر الحاسمُ نفسَه (منقولٌ من ApprovalDecisionController) */
-    private static function tellRequester(Approval $ap, User $approver, string $text): void
+    /** إشعارُ صاحب الطلب بقرار الحسم — ولا يُشعَر الحاسمُ نفسَه. false: لم يُبلَّغ أحد، فلا يُقال إنّه أُبلغ */
+    private static function tellRequester(Approval $ap, ?User $approver, string $text): bool
     {
-        if (! $ap->requested_by || $ap->requested_by === $approver->id) return;
-        hub_notify($ap->requested_by, 'approval',
-            $text . ' — بقرار من ' . $approver->name, 'approvals', $ap->id);
+        $to = $ap->requester();
+        if ($to === null || $to === (string) $approver?->id) return false;
+        hub_notify($to, 'approval', $text . ($approver ? ' — بقرار من ' . $approver->name : ' — بتوقيع وثيقته'), 'approvals', $ap->id);
+
+        return true;
     }
 }

@@ -24,7 +24,7 @@
     }
     $pending  = in_array($row->status, [null, '', 'معلّق'], true);
     $canJudge = hub_approver();
-    $reqName  = $row->requested_by ? (\App\Models\User::find($row->requested_by)?->name ?? '—') : null;
+    $reqName  = ($by = $row->requester()) ? (\App\Models\User::find($by)?->name ?? '—') : null;
 @endphp
 @php
     $apOk   = hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
@@ -71,6 +71,7 @@
                     <tr><td><b>{{ $d['label'] }}</b></td>
                         <td class="sub">{{ \Illuminate\Support\Str::limit((string) ($d['cur'] ?? '—'), 60) ?: '—' }}</td>
                         <td>{{ \Illuminate\Support\Str::limit((string) $d['new'], 60) }}</td></tr>
+                    @include('partials._approval_whole', ['label' => $d['label'], 'cur' => (string) $d['cur'], 'new' => (string) $d['new'], 'open' => $pending && $canJudge])
                 @endforeach
             </tbody>
         </table></div>

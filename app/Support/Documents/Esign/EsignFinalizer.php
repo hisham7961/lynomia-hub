@@ -115,12 +115,15 @@ final class EsignFinalizer
 
         try {
             if ($req->link_module === 'approvals') {
-                $ap = \App\Models\Approval::find($req->link_id);
-                if ($ap && ! $ap->mod && in_array($ap->status, [null, '', 'معلّق'], true)) {
-                    $ap->forceFill(['status' => 'معتمد', 'decided_at' => now()])->save();
+                $res = \App\Support\Platform\ApprovalService::bySignature($req, 'approve');
+                if ($res && ($ap = $res->approval)) {
                     \App\Support\Documents\Esign\EsignFinalizer::notifyOwners('✅ الموافقة «' . $ap->title . '» اعتُمدت بتوقيع ' . $signer
                         . ' [' . $req->verify_code . ']');
                     hub_audit('اعتماد موافقة بالتوقيع الإلكتروني', 'approvals', $ap->id, $ap->title);
+                } elseif ($res) {
+                    // التوقيعُ محفوظٌ على وثيقته، والطلبُ يبقى على حاله — ويُقال لماذا
+                    \App\Support\Documents\Esign\EsignFinalizer::notifyOwners('⚠️ وُقّعت «' . $req->title . '» [' . $req->verify_code
+                        . '] ولم يُعتمد بها الطلب: ' . $res->message);
                 }
             } elseif ($req->link_module === 'policies') {
                 // **إقرارُ السياسة بالتوقيع من البابِ الواحد** (TECH_DEBT #29 · `Acknowledgement`):
