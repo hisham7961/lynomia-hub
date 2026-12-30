@@ -50,7 +50,7 @@ final class MirrorFreshness
      */
     public static function for(Collection $sources, string $entityGroup): array
     {
-        $entities = self::GROUPS[$entityGroup] ?? throw new \InvalidArgumentException("مجموعةٌ غيرُ معروفة: {$entityGroup}");
+        $entities = self::entities($entityGroup);
         $none = ['state' => 'none', 'complete_through' => null, 'first_completed_at' => null, 'since_day' => null, 'held' => 0, 'absent' => []];
         if ($sources->isEmpty()) return $none;
 
@@ -77,6 +77,12 @@ final class MirrorFreshness
             'first_completed_at' => CarbonImmutable::parse((string) max(array_map(fn ($c) => (string) $c->first_completed_at, $cursors)), $tz),
             'since_day' => self::since($sources->pluck('id')->all(), $entities[0]),
         ] + $none;
+    }
+
+    /** كياناتُ مجموعة @return list<string> */
+    public static function entities(string $group): array
+    {
+        return self::GROUPS[$group] ?? throw new \InvalidArgumentException("مجموعةٌ غيرُ معروفة: {$group}");
     }
 
     /** @param list<string> $companyIds */

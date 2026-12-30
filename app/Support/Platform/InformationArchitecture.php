@@ -90,6 +90,9 @@ class InformationArchitecture
             'company_sales'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::hubCompanies($u) !== []),
 
+            // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
+            'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\SourceQuality::companies($u) !== [],
+
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),
 

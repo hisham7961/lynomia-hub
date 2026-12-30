@@ -105,6 +105,8 @@ use Illuminate\Support\Facades\Route;
     Route::get('company-sales/evidence', [\App\Http\Controllers\Web\CompanySalesController::class, 'evidence'])->name('companysales.evidence');
     Route::post('company-sales/followup', [\App\Http\Controllers\Web\CompanySalesController::class, 'followUp'])->middleware('throttle:30,1')->name('companysales.followup');
     Route::post('company-sales/followup/reject', [\App\Http\Controllers\Web\CompanySalesController::class, 'rejectFollowUp'])->middleware('throttle:30,1')->name('companysales.followup.reject');
+    // جودةُ المصادر: ما اكتمل من أودو وما ينقص وهل يطابقه. الحارسُ `MirrorScope`
+    Route::get('source-quality', [\App\Http\Controllers\Web\SourceQualityController::class, 'index'])->name('sources.quality');
     // CTO م2 (v2.134): صفحات مساحات العمل المركزية
     // (الطور H · WP-H.3 · §37–38) مساحةُ العمل التقنية — توسيعٌ لمساحة /w/digital:
     // تبويباتٌ تجمع وحداتِ البنية القائمة + تحليلاتِ DigitalAssets. داخليّةٌ حصراً:

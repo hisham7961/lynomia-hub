@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Support\Sources;
+
+use App\Models\Company;
+use App\Models\Mirror\OdooCheck;
+use App\Models\Mirror\OdooCompany;
+use App\Models\Mirror\OdooSyncReject;
+use App\Models\User;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Sources\Odoo\RowRejected;
+use App\Support\Sources\Odoo\SourceCheck;
+use Illuminate\Support\Collection;
+
+/**
+ * **هل يُعتمد على ما استُورد؟** لكلِّ شركةٍ ومجال: مفعَّلٌ أم لا، وإلى متى اكتمل، ومن أيّ يومٍ يبدأ،
+ * وما رُفض وسببُه، وماذا قالت المطابقةُ مع أودو. ولا يُذكر مجالٌ لمن لا يقرؤه، ولا شركةٌ ليست له.
+ */
+final class SourceQuality
+{
+    /** الصفُّ ⇒ مجالُه (null = المبيعات)، ومجموعةُ حداثته، وما يُقارَن منه بأودو */
+    private const PARTS = [
+        'orders' => [null, 'orders', 'أوامر البيع', 'orders'],
+        'invoices' => [null, 'invoices', 'الفواتير', 'invoices'],
+        'ledger' => ['books', 'aging', 'الدفتر والتسويات', 'ledger'],
+        'payments' => ['books', 'payments', 'الدفعات', null],
+        'stock' => ['stock', 'stock', 'المخزون', null],
+        'purchases' => ['purchases', 'purchases', 'المشتريات', null],
+    ];
+
+    /** الشركاتُ التي يُعرض حالُها: للمالك كلُّ مربوطةٍ ولو لم تُفعَّل، ولغيره ما يقرأ أرقامَه @return array<string, string> */
+    public static function companies(?User $u): array
+    {
+        if (MirrorScope::denied($u) !== null) return [];
+        $ids = hub_is_owner($u) ? OdooCompany::query()->whereNull('removed_at')->whereNotNull('company_id')->whereIn('connection_id', \App\Models\OdooConnection::query()->select('id'))
+            ->distinct()->orderBy('company_id')->pluck('company_id')->all() : MirrorScope::hubCompanies($u);
+
+        return Company::query()->whereIn('id', $ids)->get(['id', 'name_ar', 'name_en'])->sortBy([['name_ar', 'asc'], ['id', 'asc']])
+            ->mapWithKeys(fn ($c) => [(string) $c->id => trim((string) ($c->name_ar ?: $c->name_en))])->all();
+    }
+
+    /**
+     * صفوفُ شركةٍ واحدةٍ من `companies()`.
+     *
+     * @return list<array{key: string, label: string, on: bool, tone: string, state: string, through: ?\Carbon\CarbonImmutable, since: ?string, gaps: list<string>, check: ?array<string, mixed>}>
+     */
+    public static function rows(User $u, string $companyId): array
+    {
+        $out = [];
+        $live = MirrorScope::hubCompanies($u, [$companyId]) !== [];
+        foreach (self::PARTS as $key => [$area, $group, $label, $measure]) {
+            if ($area !== null && MirrorScope::deniedArea($area, $u) !== null) continue;
+            $sources = $area === null ? MirrorScope::sources($u, [$companyId]) : MirrorScope::areaSources($area, $u, [$companyId]);
+            if ($sources->isEmpty()) {
+                $waits = $area !== null && ! $live && CompanyFeatures::on(MirrorScope::AREAS[$area]['feature'], $companyId);
+                $out[] = ['key' => $key, 'label' => $label, 'on' => false, 'tone' => 'g', 'state' => $waits ? 'متوقّفٌ مع المبيعات' : 'غيرُ مفعَّل', 'through' => null, 'since' => null, 'gaps' => [], 'check' => null];
+                continue;
+            }
+            $f = MirrorFreshness::for($sources, $group);
+            $check = $measure === null ? null : self::check($sources, $measure);
+            [$tone, $state] = match (true) {
+                $f['absent'] !== [] => ['g', 'غيرُ مثبّتٍ في المصدر'],
+                $f['state'] === 'never' => ['wn', 'أوّلُ استيرادٍ لم يكتمل'],
+                $f['state'] === 'stale' => ['bad', 'توقّف التحديث'],
+                ($check['differs'] ?? 0) > 0 => ['bad', 'لا يطابق أودو'],
+                $f['held'] > 0 => ['wn', 'ينقصه ما رُفض'],
+                default => ['ok', 'مكتمل'],
+            };
+            $out[] = ['key' => $key, 'label' => $label, 'on' => true, 'tone' => $tone, 'state' => $state, 'through' => $f['complete_through'], 'since' => $f['since_day'],
+                'gaps' => self::gaps($f, $sources, $group), 'check' => $check];
+        }
+
+        return $out;
+    }
+
+    /** @param Collection<int, OdooCompany> $sources @return list<string> */
+    private static function gaps(array $f, Collection $sources, string $group): array
+    {
+        $say = [];
+        if ($f['absent'] !== []) $say[] = 'ليس في أودو «' . implode('» ولا «', $f['absent']) . '»: التطبيقُ غيرُ مثبّت، والرقمُ مجهولٌ لا صفر';
+        elseif ($f['state'] === 'never') $say[] = 'لا يُعرض رقمٌ منه حتى يكتمل أوّلُ استيراد';
+        if ($f['state'] === 'stale') $say[] = 'ما حدث في أودو بعد هذا الوقت لم يصل';
+        $why = OdooSyncReject::query()->whereIn('connection_id', $sources->pluck('connection_id')->unique()->all())->whereIn('entity', MirrorFreshness::entities($group))
+            ->where(fn ($q) => $q->whereNull('odoo_company_id')->orWhereIn('odoo_company_id', $sources->pluck('id')->all()))
+            ->groupBy('code')->orderBy('code')->selectRaw('code, count(*) as n')->pluck('n', 'code');
+        foreach ($why as $code => $n) $say[] = "لم يُحفظ {$n}: " . (RowRejected::LABELS[$code] ?? $code) . '. تُعاد المحاولةُ مع كلِّ استيراد';
+
+        return $say;
+    }
+
+    /**
+     * @param  Collection<int, OdooCompany>  $sources
+     * @return ?array{differs: int, moved: int, agrees: int, failed: int, from: string, to: string, at: \Carbon\CarbonImmutable, months: list<array{month: string, words: string, reason: ?string, totals: array<int, array{key: string, source: string, mirror: string}>}>}
+     */
+    private static function check(Collection $sources, string $measure): ?array
+    {
+        $rows = OdooCheck::query()->whereIn('odoo_company_id', $sources->pluck('id')->all())->where('measure', $measure)->get()->sortBy([['from_day', 'desc'], ['id', 'asc']]);
+        if ($rows->isEmpty()) return null;
+        $n = $rows->countBy('status');
+
+        return ['differs' => (int) ($n['differs'] ?? 0), 'moved' => (int) ($n['moved'] ?? 0), 'agrees' => (int) ($n['agrees'] ?? 0), 'failed' => (int) ($n['unavailable'] ?? 0),
+            'from' => substr((string) $rows->min('from_day'), 0, 7), 'to' => substr((string) $rows->max('from_day'), 0, 7),
+            'at' => \Carbon\CarbonImmutable::parse((string) $rows->max('checked_at'), (string) config('app.timezone')),
+            'months' => $rows->where('status', 'differs')->take(12)->map(fn ($r) => ['month' => substr((string) $r->from_day, 0, 7), 'words' => SourceCheck::words((int) $r->missing, (int) $r->extra, (int) $r->changed), 'reason' => $r->reason,
+                'totals' => array_values(array_filter($r->totals ?? [], fn (array $t) => $t['source'] !== $t['mirror']))])->values()->all()];
+    }
+}

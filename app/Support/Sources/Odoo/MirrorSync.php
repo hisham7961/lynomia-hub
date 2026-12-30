@@ -2,6 +2,7 @@
 
 namespace App\Support\Sources\Odoo;
 
+use App\Models\Mirror\OdooCheck;
 use App\Models\Mirror\OdooCompany;
 use App\Models\Mirror\OdooSyncCursor;
 use App\Models\Mirror\OdooSyncReject;
@@ -127,6 +128,7 @@ final class MirrorSync
                 OdooCompany::query()->where('connection_id', $c->id)->update($gone + ['company_id' => null, 'mapped_by' => null, 'mapped_at' => null]);
                 OdooSyncCursor::query()->where('connection_id', $c->id)->delete();
                 OdooSyncReject::query()->where('connection_id', $c->id)->delete();
+                OdooCheck::query()->where('connection_id', $c->id)->delete();
             });
 
             return ['status' => 'done', 'error' => null, 'entities' => []];

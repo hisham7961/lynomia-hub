@@ -281,6 +281,10 @@ return [
                         'key' => 'companysales', 'label' => 'مبيعات الشركة', 'icon' => '🧾',
                         'route_prefix' => 'companysales', 'routes' => ['companysales.index', 'companysales.evidence'],
                         'synonyms' => ['sales', 'مبيعات', 'مبيعات الشركة', 'المبيعات المؤكدة', 'المفوتر', 'company sales', 'odoo sales']],
+                    ['type' => 'center', 'route' => 'sources.quality', 'guard' => 'source_quality', 'importance' => 'secondary',
+                        'key' => 'sourcequality', 'label' => 'جودة المصادر', 'icon' => '🔎',
+                        'route_prefix' => 'sources', 'routes' => ['sources.quality'],
+                        'synonyms' => ['جودة البيانات', 'مطابقة أودو', 'اكتمال الاستيراد', 'data quality', 'reconciliation', 'odoo check']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],
