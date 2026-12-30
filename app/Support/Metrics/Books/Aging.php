@@ -8,6 +8,7 @@ use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -122,42 +123,79 @@ final class Aging
      */
     public static function documents(Books $b, string $side, string $day, ?string $party = null, ?string $bucket = null, int $page = 1, int $per = self::PER_PAGE): ?LengthAwarePaginator
     {
+        $total = self::count($b, $side, $day, $party, $bucket);
+        if ($total === null) return null;
+        $lines = $total === 0 ? null : self::lines($b, $side, $day, $party, $bucket);
+
+        return self::paginate($lines === null ? [] : self::told($b, $day, $lines->forPage($page, $per)->get()), $total, $page, $per);
+    }
+
+    /** كم سطراً؟ من الجمع نفسِه: عدُّ الصفوف ثانيةً يعيد حسابَ كلِّ المتبقّيات. null = لا تُقرأ */
+    public static function count(Books $b, string $side, string $day, ?string $party = null, ?string $bucket = null): ?int
+    {
         $w = $b->at('aging', $day);
         if ($w->stop !== null || ($party !== null && ! $b->names)) return null;
         if ($bucket !== null && ! isset(self::BUCKETS[$bucket])) throw new \InvalidArgumentException('شريحةٌ غيرُ معروفة');
-        [$of, $partner] = $party === null ? [null, null] : (explode(':', $party, 2) + [1 => '0']);
-
-        // العددُ من الجمع نفسِه: عدُّ الصفوف ثانيةً يعيد حسابَ كلِّ المتبقّيات
+        [$of, $partner] = self::who($party);
         $total = 0;
         foreach (self::grid($b, $side, $w->day()) as $p) {
-            if ($party !== null && ($p['source'] !== $of || (int) $p['partner'] !== (int) $partner)) continue;
+            if ($of !== null && ($p['source'] !== $of || (int) $p['partner'] !== $partner)) continue;
             $total += $bucket === null ? array_sum(array_column($p['buckets'], 1)) : $p['buckets'][$bucket][1];
         }
-        if ($total === 0) return self::paginate([], 0, $page, $per);
 
+        return $total;
+    }
+
+    /** السطورُ مرتّبةً بأرقامها وبلا اسمٍ لصاحبها: يقرؤها من يقلّب صفحةً، ومن يقرؤها كلَّها مرّة. null = لا تُقرأ */
+    public static function lines(Books $b, string $side, string $day, ?string $party = null, ?string $bucket = null): ?Builder
+    {
+        $w = $b->at('aging', $day);
+        if ($w->stop !== null || ($party !== null && ! $b->names)) return null;
+        [$of, $partner] = self::who($party);
         $all = null;
         foreach ($b->ledger->sources as $s) {
             if ($of !== null && $of !== (string) $s->id) continue;
             $r = self::query($b, $s, $side, $w->day())->selectRaw('? as source, r.line, r.partner, r.entry, r.due, r.rest, r.amount', [$s->id]);
-            if ($of !== null) (int) $partner === 0 ? $r->whereNull('r.partner') : $r->where('r.partner', (int) $partner);
+            if ($of !== null) $partner === 0 ? $r->whereNull('r.partner') : $r->where('r.partner', $partner);
             if ($bucket !== null) $r->whereRaw(self::bucket($w->day()) . ' = ?', [$bucket]);
             $all = $all === null ? $r : $all->unionAll($r);
         }
-        $got = $all === null ? collect() : DB::query()->fromSub($all, 'u')->orderBy('due')->orderBy('source')->orderBy('line')->forPage($page, $per)->get();
-        $names = $b->names ? self::partners($b, $got->map(fn ($r) => [$r->source, $r->partner])->all()) : [];
 
-        // أسماءُ القيود للصفحة وحدها: حملُها في الجمع يُخرجه من الفهرس
+        return $all === null ? null : DB::query()->fromSub($all, 'u')->orderBy('due')->orderBy('source')->orderBy('line');
+    }
+
+    /**
+     * سطورٌ من `lines` بأسمائها وأيّامِ تأخّرها. الأسماءُ لهذه الصفوف وحدَها: حملُها في الجمع يُخرجه من الفهرس.
+     *
+     * @param  Collection<int, \stdClass>  $got
+     * @return list<array<string, mixed>>
+     */
+    public static function told(Books $b, string $day, Collection $got): array
+    {
+        $on = $b->at('aging', $day)->day();
+        $names = $b->names ? self::partners($b, $got->map(fn ($r) => [$r->source, $r->partner])->all()) : [];
         $moves = [];
         foreach ($b->sources as $s) {
-            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereIn('odoo_id', $got->where('source', (string) $s->id)->pluck('line')->all())->pluck('move_name', 'odoo_id') as $id => $n) $moves["{$s->id}:{$id}"] = $n;
+            $ids = $got->where('source', (string) $s->id)->pluck('line')->all();
+            if ($ids === []) continue;
+            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereIn('odoo_id', $ids)->pluck('move_name', 'odoo_id') as $id => $n) $moves["{$s->id}:{$id}"] = $n;
         }
 
-        return self::paginate($got->map(function ($r) use ($b, $names, $moves, $w) {
-            $late = self::late(self::date($r->due), $w->day());
+        return array_values($got->map(function ($r) use ($b, $names, $moves, $on) {
+            $late = self::late(self::date($r->due), $on);
 
             return ['name' => (string) (($moves["{$r->source}:{$r->line}"] ?? null) ?: '—'), 'party' => $names["{$r->source}:{$r->partner}"] ?? null, 'entry_day' => self::date($r->entry), 'due_day' => self::date($r->due), 'days_late' => $late,
                 'amount' => $b->text(Ledger::decimal($r->amount)), 'residual' => $b->text(Ledger::decimal($r->rest)), 'source' => (string) ($b->sources->firstWhere('id', $r->source)->name ?? '')];
-        })->all(), $total, $page, $per);
+        })->all());
+    }
+
+    /** @return array{0: ?string, 1: int} شركةُ المصدر ورقمُ الطرف من مفتاح `parties` */
+    private static function who(?string $party): array
+    {
+        if ($party === null) return [null, 0];
+        [$of, $partner] = explode(':', $party, 2) + [1 => '0'];
+
+        return [$of, (int) $partner];
     }
 
     private static function query(Books $b, OdooCompany $s, string $side, string $day): Builder

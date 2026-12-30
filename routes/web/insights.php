@@ -137,6 +137,19 @@ use Illuminate\Support\Facades\Route;
     Route::get('company-stock/item', [\App\Http\Controllers\Web\CompanyStockController::class, 'item'])->name('companystock.item');
     Route::post('company-stock/followup', [\App\Http\Controllers\Web\CompanyStockController::class, 'followUp'])->middleware('throttle:30,1')->name('companystock.followup');
     Route::post('company-stock/followup/reject', [\App\Http\Controllers\Web\CompanyStockController::class, 'rejectFollowUp'])->middleware('throttle:30,1')->name('companystock.followup.reject');
+    // كتالوجُ التقارير: تعريفاتٌ تقرأ محرّكاتِ الشاشات نفسَها. الحارسُ `ReportCatalogue::find` (404 للمحجوب والمجهول سواءً)
+    Route::controller(\App\Http\Controllers\Web\ReportCenterController::class)->prefix('report-center')->name('reportcenter.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('files/{id}', 'download')->middleware('throttle:60,1')->name('file');
+        Route::put('saved/{id}/schedule', 'schedule')->middleware('throttle:30,1')->name('schedule');
+        Route::delete('saved/{id}/schedule', 'stop')->name('schedule.stop');
+        Route::delete('saved/{id}', 'destroy')->name('saved.destroy');
+        Route::delete('received/{id}', 'leave')->name('received.leave');
+        Route::get('{key}', 'show')->where('key', '[a-z_]+')->name('show');
+        Route::post('{key}/save', 'store')->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('save');
+        Route::post('{key}/pin', 'pin')->where('key', '[a-z_]+')->middleware('throttle:30,1')->name('pin');
+        Route::post('{key}/export', 'export')->where('key', '[a-z_]+')->middleware('throttle:20,1')->name('export');
+    });
     // جودةُ المصادر: ما اكتمل من أودو وما ينقص وهل يطابقه. الحارسُ `MirrorScope`
     Route::get('source-quality', [\App\Http\Controllers\Web\SourceQualityController::class, 'index'])->name('sources.quality');
     // CTO م2 (v2.134): صفحات مساحات العمل المركزية

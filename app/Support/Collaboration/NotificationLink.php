@@ -30,6 +30,9 @@ class NotificationLink
         'companycustomers.index' => ['customers', ['company', 'segment']],
     ];
 
+    /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
+    private const REPORT = 'report';
+
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
     private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books'];
 
@@ -68,6 +71,9 @@ class NotificationLink
         if (! is_array($url) || (isset($url['host']) && $url['host'] !== parse_url(url('/'), PHP_URL_HOST))) return null;
         parse_str($url['query'] ?? '', $q);
         if (($books = self::booksScreen((string) ($url['path'] ?? ''), $q)) !== null) return $books;
+        if (preg_match('#^' . preg_quote((string) parse_url(route('reportcenter.index'), PHP_URL_PATH), '#') . '/([a-z_]+)$#', (string) ($url['path'] ?? ''), $m) === 1) {
+            return ['name' => self::REPORT, 'params' => ['report' => $m[1]] + array_filter(array_intersect_key($q, array_flip(['company', 'period', 'from', 'to', 'span', 'compare', 'by', 'state'])), 'is_string')];
+        }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
         foreach (self::SCREENS as $route => [$name, $keys]) {
@@ -101,6 +107,12 @@ class NotificationLink
             return ($q['area'] ?? '') === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) === [] : \App\Support\Sources\MirrorScope::hubCompanies($u, $only) === [];
         }
         $s = self::screenOf($link);
+        // تقريرٌ أُرسل يومَ كان يفتحه، وما قيل لصاحب الجدولة عنه: يُسأل الكتالوجُ عنهما الآن، مرّةً لكلِّ إشعارات الصفحة
+        $of = $s['params'] ?? [];
+        if ($s === null && $path === parse_url(route('reportcenter.index'), PHP_URL_PATH)) parse_str((string) parse_url($link, PHP_URL_QUERY), $of);
+        if (($s === null || $s['name'] === self::REPORT) && is_string($of['report'] ?? null)) {
+            return $u === null || ! isset(\App\Support\Reports\ReportCatalogue::readable($u)[$of['report']][is_string($of['company'] ?? null) ? $of['company'] : '']);
+        }
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
         if ($s['name'] === 'plan') {

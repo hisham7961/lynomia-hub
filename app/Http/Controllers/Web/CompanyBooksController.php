@@ -14,6 +14,7 @@ use App\Support\Metrics\Books\Statements;
 use App\Support\Metrics\Unavailable;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
+use App\Support\Reports\Charts\MoneyCharts;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,15 +29,19 @@ class CompanyBooksController extends Controller
     {
         $p = $this->pick($r);
 
-        return view('companybooks.index', $p + ['a' => $p['books'] === null ? null : BooksScreen::overview($p['books'], $p['range'], $p['f']['compare'])]);
+        $a = $p['books'] === null ? null : BooksScreen::overview($p['books'], $p['range'], $p['f']['compare']);
+
+        return view('companybooks.index', $p + ['a' => $a, 'falls' => array_filter(MoneyCharts::of($a['profit'] ?? []), fn (array $c) => $c['key'] === 'falls')]);
     }
 
     public function statement(Request $r, string $kind)
     {
         abort_unless(isset(BooksScreen::STATEMENTS[$kind]), 404);
         $p = $this->need($r);
+        $s = Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']);
 
-        return view('companybooks.statement', $p + ['kind' => $kind, 's' => Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']), 'export' => BooksExport::allowed()]);
+        // «ما الذي أكل الإيراد» في الشاشة الأولى تحت الربح
+        return view('companybooks.statement', $p + ['kind' => $kind, 's' => $s, 'charts' => array_filter(MoneyCharts::of($s), fn (array $c) => $c['key'] !== 'falls'), 'export' => BooksExport::allowed()]);
     }
 
     public function aging(Request $r)

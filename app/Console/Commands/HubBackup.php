@@ -35,6 +35,8 @@ class HubBackup extends Command
         // بلا مساراتٍ ولا ويبهوك ولا مفاتيح ولا بنودِ عرضٍ ولا رأسِ سلسلةِ التدقيق — «نجاحٌ» ناقص
         'flows', 'kpi_defs', 'webhooks', 'inbound_hooks', 'api_tokens', 'sign_templates', 'sign_requests',
         'quote_lines', 'quote_milestones', 'dashboards', 'dashboard_widgets', 'saved_views', 'work_hours',
+        // مواعيدُ التقارير المحفوظة ومستلموها وما أُرسل: بلا الأخير يُعاد إرسالُ دورٍ أُنجز
+        'report_schedules', 'report_schedule_people', 'report_deliveries',
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة
         'odoo_companies', 'company_features',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
@@ -255,6 +257,7 @@ class HubBackup extends Command
         'odoo_stock_levels', 'odoo_purchase_orders', 'odoo_purchase_order_lines',
         'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects', 'odoo_checks',
         'record_locks', 'share_views',   // أقفالُ تحريرٍ تنتهي بدقائق، وسجلُّ مشاهداتِ روابط المشاركة
+        'report_exports',   // ملفُّ تقريرٍ يُحذف بعد يومٍ من طلبه، ومحتواه ليس في النسخة
         // (الطور ٢ · WP-2.2) دلاءُ قياس طلبات HTTP — تليمتريا لا سجلُّ أعمال:
         // تُعاد تعبئتُها من الطلبات الحيّة خلال دقائق ولا تُستعاد من نسخة.
         'http_metric_buckets',

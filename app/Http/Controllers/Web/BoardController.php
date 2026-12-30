@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Dashboard;
 use App\Models\DashboardWidget;
 use App\Support\Platform\WidgetRegistry;
+use App\Support\Reports\MetricTile;
+use App\Support\Reports\ReportCatalogue;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -69,7 +71,10 @@ class BoardController extends Controller
             'board'     => $b,
             'used'      => $used,
             // ما يستطيع هذا المستخدم إضافته: المرئي له فقط
-            'available' => array_diff_key(WidgetRegistry::visibleFor(auth()->user()), array_flip($used)),
+            // وما يلزمه اختيارٌ (`configured`) يُضاف من صفحته لا من هنا
+            'available' => array_filter(array_diff_key(WidgetRegistry::visibleFor(auth()->user()), array_flip($used)), fn ($d) => empty($d['configured'])),
+            'tiles'     => $b->widgets->where('widget_key', MetricTile::KEY)->mapWithKeys(fn ($w) => [$w->id => MetricTile::name(auth()->user(), (array) $w->config)])->all(),
+            'reports'   => ReportCatalogue::runnableFor(auth()->user()) !== [],
         ]);
     }
 
@@ -113,6 +118,7 @@ class BoardController extends Controller
             'widget_key' => ['required', 'string', Rule::in(array_keys(WidgetRegistry::definitions()))],
         ]);
 
+        abort_if(! empty(WidgetRegistry::get($d['widget_key'])['configured']), 422, 'يُضاف هذا المؤشرُ من صفحة تقريره');
         // لا يُضاف ما لا يراه المستخدم أصلاً — الباني لا يمنح صلاحية
         abort_unless(WidgetRegistry::isVisible($d['widget_key'], auth()->user()), 403,
             'لا تملك صلاحية هذه الودجة');

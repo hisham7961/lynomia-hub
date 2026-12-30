@@ -58,9 +58,9 @@ final class BooksScreen
     }
 
     /** «السنة حتى أمس» هنا هي السنةُ الماليّة */
-    public static function preset(string $key): DateRange
+    public static function preset(string $key, ?\Carbon\CarbonImmutable $today = null): DateRange
     {
-        $r = SalesScreen::preset($key);
+        $r = SalesScreen::preset($key, $today);
         $start = $key === 'year' ? Books::yearStart($r->to()) : null;
 
         return $start === null || $start === $r->from() ? $r : DateRange::of($start, $r->to(), 'days');

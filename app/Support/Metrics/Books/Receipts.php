@@ -11,6 +11,7 @@ use App\Support\Money\Money;
 use App\Support\Money\MoneySum;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,20 +46,43 @@ final class Receipts
     /** @return LengthAwarePaginator<int, array<string, mixed>>|null */
     public static function documents(Books $b, DateRange $range, int $page = 1, int $per = Aging::PER_PAGE): ?LengthAwarePaginator
     {
-        $w = $b->during('payments', $range);
-        if ($w->stop !== null) return null;
-        $q = self::query($b, $w->range);
-        $total = (clone $q)->count();
-        $got = $q->orderByDesc('p.paid_day')->orderByDesc('p.odoo_id')->orderBy('p.id')->forPage($page, $per)
-            ->get(['p.odoo_company_id', 'p.connection_id', 'p.name', 'p.paid_day', 'p.partner_odoo_id', 'p.journal_odoo_id', 'p.currency_code', 'p.amount', 'p.internal_transfer']);
-        $names = $b->names ? Aging::partners($b, $got->map(fn ($r) => [(string) $r->odoo_company_id, $r->partner_odoo_id])->all()) : [];
-        $journals = [];
-        foreach (DB::table('odoo_journals')->whereIn('odoo_company_id', $b->sources->pluck('id')->all())->get(['odoo_company_id', 'odoo_id', 'name']) as $j) $journals["{$j->odoo_company_id}:{$j->odoo_id}"] = $j->name;
+        $lines = self::lines($b, $range);
 
-        return new LengthAwarePaginator($got->map(fn ($r) => ['name' => (string) ($r->name ?: '—'), 'day' => substr((string) $r->paid_day, 0, 10),
+        return $lines === null ? null : new LengthAwarePaginator(self::told($b, $lines->forPage($page, $per)->get()), self::count($b, $range), $per, $page);
+    }
+
+    /** كم دفعة؟ تُعدّ مرّةً في عمر هذا الكائن */
+    public static function count(Books $b, DateRange $range): int
+    {
+        $w = $b->during('payments', $range);
+
+        return $w->stop !== null ? 0 : $b->once("receipts|{$w->range->from()}|{$w->range->to()}", fn () => self::query($b, $w->range)->count());
+    }
+
+    /** الدفعاتُ مرتّبةً، الأحدثُ أوّلاً، وبلا اسمٍ لصاحبها. null = لا تُقرأ */
+    public static function lines(Books $b, DateRange $range): ?Builder
+    {
+        $w = $b->during('payments', $range);
+
+        return $w->stop !== null ? null : self::query($b, $w->range)->orderByDesc('p.paid_day')->orderByDesc('p.odoo_id')->orderBy('p.id')
+            ->select(['p.odoo_company_id', 'p.connection_id', 'p.name', 'p.paid_day', 'p.partner_odoo_id', 'p.journal_odoo_id', 'p.currency_code', 'p.amount', 'p.internal_transfer']);
+    }
+
+    /** دفعاتٌ من `lines` بأطرافها ودفاترها @param Collection<int, \stdClass> $got @return list<array<string, mixed>> */
+    public static function told(Books $b, Collection $got): array
+    {
+        $names = $b->names ? Aging::partners($b, $got->map(fn ($r) => [(string) $r->odoo_company_id, $r->partner_odoo_id])->all()) : [];
+        $journals = $b->once('journals', function () use ($b) {
+            $out = [];
+            foreach (DB::table('odoo_journals')->whereIn('odoo_company_id', $b->sources->pluck('id')->all())->get(['odoo_company_id', 'odoo_id', 'name']) as $j) $out["{$j->odoo_company_id}:{$j->odoo_id}"] = $j->name;
+
+            return $out;
+        });
+
+        return array_values($got->map(fn ($r) => ['name' => (string) ($r->name ?: '—'), 'day' => substr((string) $r->paid_day, 0, 10),
             'amount' => Money::of(Ledger::decimal((string) $r->amount), (string) $r->currency_code)->toString(), 'currency' => CurrencyCode::iso((string) $r->currency_code) ?? (string) $r->currency_code,
             'journal' => $journals["{$r->odoo_company_id}:{$r->journal_odoo_id}"] ?? null, 'unclassified' => $r->internal_transfer === null,
-            'party' => $names["{$r->odoo_company_id}:{$r->partner_odoo_id}"] ?? null])->all(), $total, $per, $page);
+            'party' => $names["{$r->odoo_company_id}:{$r->partner_odoo_id}"] ?? null])->all());
     }
 
     /** @return array{0: MoneySum, 1: int, 2: int} المجموعُ، وعددُ الدفعات، وما جُهل تصنيفُه منها */

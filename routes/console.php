@@ -44,6 +44,13 @@ Schedule::command('hub:exec-brief')->weeklyOn(0, '07:40')->withoutOverlapping(60
 // ما حُفظ قبل وصل فاحص الملفات، وما مضى على فحصه شهر. بلا فاحصٍ لا يفعل شيئاً
 Schedule::command('hub:scan-files')->dailyAt('02:20')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:scan-files', 'QUEUE', 'ERROR'));
+// ما حُفظ قبل تشغيل الختم، وما عُمّي بمفتاحٍ سابق: لمن لا طرفيةَ له على خادمه. ويفشل ما دام شيءٌ لم يُنقل
+Schedule::command('hub:seal-files --write')->dailyAt('02:52')->withoutOverlapping(240)
+    ->when(fn () => \App\Support\Documents\Sealing\Sealing::on())
+    ->onFailure(fn () => hub_schedule_failed('hub:seal-files', 'SECURITY', 'ERROR'));
+Schedule::command('hub:rekey --write')->dailyAt('03:12')->withoutOverlapping(240)
+    ->when(fn () => \App\Support\Security\KeyRotation::hasOlderKey())
+    ->onFailure(fn () => hub_schedule_failed('hub:rekey', 'SECURITY', 'ERROR'));
 Schedule::command('hub:backup')->dailyAt('03:30')->withoutOverlapping(240)
     ->onFailure(fn () => hub_schedule_failed('hub:backup', 'QUEUE', 'HIGH'));
 Schedule::command('hub:digest')->weeklyOn(6, '07:00')->withoutOverlapping(240)   // تقرير تنفيذي أسبوعي (السبت ٧ صباحاً)
@@ -151,6 +158,9 @@ Schedule::command('hub:books-watch')->dailyAt('08:20')->withoutOverlapping(60)
 // بعد رصد المبيعات: يقرأ المخزونَ والمشتريات التي اكتمل استيرادُها حتى أمس
 Schedule::command('hub:commerce-watch')->dailyAt('08:25')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:commerce-watch', 'QUEUE', 'ERROR'));
+// التقاريرُ المجدولة وملفّاتُها: الدورُ يحين بساعته، وصفُّ الإرسال فريدٌ فتشغيلان إرسالٌ واحد
+Schedule::command('hub:reports')->everyMinute()->withoutOverlapping(10)
+    ->onFailure(fn () => hub_schedule_failed('hub:reports', 'QUEUE', 'ERROR'));
 Schedule::command('hub:plan-watch')->dailyAt('08:35')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:plan-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)

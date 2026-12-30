@@ -180,6 +180,9 @@ class OperationalSearchTest extends TestCase
         $this->seedError();
         $this->actingAs($this->owner);
 
+        // تُقاس من ذاكرةٍ باردة: خريطةُ الأعمدة ساكنةٌ في العمليّة، فاختبارٌ سبق ففتح الشاشاتِ نفسَها
+        // يُنقص العددَ (٦١ بدل ٩٥) ولا يقول ذلك شيئاً عن البحث
+        \App\Support\Platform\SchemaCache::flush();
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->get('/search/mini?q=' . rawurlencode('زقزقةٌ لا تطابق شيئاً'))->assertOk();

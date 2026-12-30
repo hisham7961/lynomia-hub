@@ -2286,6 +2286,48 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/reports",
+        "name": "mobile.ops.reports",
+        "action": "App\\Http\\Controllers\\Api\\MobileReportCenterController@catalogue",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/reports/saved",
+        "name": "mobile.ops.reports.saved",
+        "action": "App\\Http\\Controllers\\Api\\MobileReportCenterController@saved",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/reports/run/{key}",
+        "name": "mobile.ops.reports.run",
+        "action": "App\\Http\\Controllers\\Api\\MobileReportCenterController@run",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/stock",
         "name": "mobile.ops.stock",
         "action": "App\\Http\\Controllers\\Api\\MobileCommerceController@stock",
@@ -7327,6 +7369,121 @@
             "auth",
             "files.scan",
             "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "report-center",
+        "name": "reportcenter.index",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "report-center/files/{id}",
+        "name": "reportcenter.file",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@download",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "PUT",
+        "uri": "report-center/saved/{id}/schedule",
+        "name": "reportcenter.schedule",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@schedule",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "report-center/saved/{id}/schedule",
+        "name": "reportcenter.schedule.stop",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@stop",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "report-center/saved/{id}",
+        "name": "reportcenter.saved.destroy",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@destroy",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "report-center/received/{id}",
+        "name": "reportcenter.received.leave",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@leave",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "report-center/{key}",
+        "name": "reportcenter.show",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "report-center/{key}/save",
+        "name": "reportcenter.save",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "report-center/{key}/pin",
+        "name": "reportcenter.pin",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@pin",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "report-center/{key}/export",
+        "name": "reportcenter.export",
+        "action": "App\\Http\\Controllers\\Web\\ReportCenterController@export",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
         ]
     },
     {

@@ -1299,6 +1299,24 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/reports",
+                    "name": "mobile.ops.reports",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/reports/run/{key}",
+                    "name": "mobile.ops.reports.run",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/reports/saved",
+                    "name": "mobile.ops.reports.saved",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/sales",
                     "name": "mobile.ops.sales",
                     "auth": "mobile.session"
@@ -1424,7 +1442,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 48
+            "count": 51
         },
         "portal": {
             "endpoints": [

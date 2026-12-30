@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Sealing\KeptFile;
 
 /**
  * **جوهرُ المرفقات المشترك** — Mobile Readiness · الطور F · F.2 (نمطُ الجواهرِ
@@ -174,6 +175,7 @@ class AttachmentService
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
         if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
+        $abs = KeptFile::at($abs);   // قبل العدّ والقيد: ما لا يُفتح لم يُنزَّل
 
         $a->increment('downloads');
         DB::table('download_log')->insert([
@@ -222,6 +224,7 @@ class AttachmentService
         $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
         if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
+        $abs = KeptFile::at($abs);
 
         DB::table('download_log')->insert([
             'attachment_id' => $a->id, 'user_id' => auth()->id(),

@@ -286,6 +286,11 @@ return [
                 ]],
                 'reports' => ['label' => 'التقارير والتسعير', 'order' => 5, 'destinations' => [
                     ['type' => 'center', 'center' => 'finrep', 'importance' => 'secondary'],
+                    // كتالوجُ التقارير: يظهر لمن يفتح تقريراً واحداً منه على الأقلّ
+                    ['type' => 'center', 'route' => 'reportcenter.index', 'guard' => 'report_center', 'importance' => 'secondary',
+                        'key' => 'reportcenter', 'label' => 'كلُّ التقارير', 'icon' => '📊',
+                        'route_prefix' => 'reportcenter', 'routes' => ['reportcenter.index', 'reportcenter.show'],
+                        'synonyms' => ['reports', 'تقارير', 'كتالوج التقارير', 'تقرير محفوظ', 'جدولة تقرير', 'report catalogue', 'scheduled report']],
                     // مبيعاتُ الشركة من مرآة أودو — يظهر لمن تُقرأ له شركةٌ مفعَّلة (وللمالك كي يعرف ما ينقص)
                     ['type' => 'center', 'route' => 'companysales.index', 'guard' => 'company_sales', 'importance' => 'secondary',
                         'key' => 'companysales', 'label' => 'مبيعات الشركة', 'icon' => '🧾',

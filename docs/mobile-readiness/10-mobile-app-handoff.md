@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (١٩٨ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٠١ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -212,6 +212,9 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/plans/{id}` | `mobile.ops.plans.show` | مُصادَقة |
 | operations | `POST ops/plans/{id}/reviews` | `mobile.ops.plans.take` | مُصادَقة |
 | operations | `GET ops/plans/{id}/reviews/{rid}` | `mobile.ops.plans.review` | مُصادَقة |
+| operations | `GET ops/reports` | `mobile.ops.reports` | مُصادَقة |
+| operations | `GET ops/reports/run/{key}` | `mobile.ops.reports.run` | مُصادَقة |
+| operations | `GET ops/reports/saved` | `mobile.ops.reports.saved` | مُصادَقة |
 | operations | `GET ops/sales` | `mobile.ops.sales` | مُصادَقة |
 | operations | `GET ops/sales/evidence` | `mobile.ops.sales.evidence` | مُصادَقة |
 | operations | `POST ops/sales/followup` | `mobile.ops.sales.followup` | مُصادَقة |

@@ -17,6 +17,8 @@ final readonly class ScanVerdict
 
     public const TOO_LARGE = 'too_large';
 
+    public const UNREADABLE = 'unreadable';
+
     private function __construct(public string $state, public ?string $engine = null, public ?string $version = null, public ?string $finding = null) {}
 
     public static function clean(string $engine, ?string $version = null): self
@@ -38,6 +40,12 @@ final readonly class ScanVerdict
     public static function tooLarge(string $engine, ?string $version = null): self
     {
         return new self(self::TOO_LARGE, $engine, $version);
+    }
+
+    /** مختومٌ لا يُفتح على هذا الخادم: لم يصل إلى الفاحص، ولا يصل إلى أحد */
+    public static function unreadable(): self
+    {
+        return new self(self::UNREADABLE);
     }
 
     /** نظر فيه وقال كلمةً تُحفظ */

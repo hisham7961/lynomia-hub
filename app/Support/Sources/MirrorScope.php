@@ -121,6 +121,12 @@ final class MirrorScope
         return CompanyFeatures::on(self::FEATURE, $companyId) ? self::linkedTo([$companyId]) : new Collection();
     }
 
+    /** معرّفاتُ شركات أودو المربوطة بهذه الشركة الآن، أيّاً كانت القدراتُ المفعَّلة: يُقابَل بها ما حُسب ثم تغيّر الربط @return list<string> */
+    public static function linkedIds(string $companyId): array
+    {
+        return self::linkedTo([$companyId])->pluck('id')->map('strval')->sort()->values()->all();
+    }
+
     /** @param list<string> $companyIds @return Collection<int, OdooCompany> */
     private static function linkedTo(array $companyIds): Collection
     {

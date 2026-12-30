@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
+use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
 use App\Http\Controllers\Api\MobileStrategyController as Strategy;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,10 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/aging', [Books::class, 'aging'])->name('mobile.ops.books.aging');
     Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
     Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
+    // مركزُ التقارير: الكتالوجُ والمحفوظُ والتقريرُ ببيانات رسمه
+    Route::get('ops/reports', [Reports::class, 'catalogue'])->name('mobile.ops.reports');
+    Route::get('ops/reports/saved', [Reports::class, 'saved'])->name('mobile.ops.reports.saved');
+    Route::get('ops/reports/run/{key}', [Reports::class, 'run'])->where('key', '[a-z_]+')->name('mobile.ops.reports.run');
     // المخزونُ والعملاء: من مرآة أودو نفسِها، والمتابعةُ بقرار إنسان
     Route::get('ops/stock', [Commerce::class, 'stock'])->name('mobile.ops.stock');
     Route::get('ops/stock/item', [Commerce::class, 'stockItem'])->name('mobile.ops.stock.item');

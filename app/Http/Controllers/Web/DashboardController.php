@@ -56,7 +56,7 @@ class DashboardController extends Controller
             if (! WidgetRegistry::isVisible($w->widget_key, $user)) continue;
             $out[] = [
                 'key'  => $w->widget_key,
-                'data' => WidgetRegistry::resolve($w->widget_key, $user),
+                'data' => WidgetRegistry::resolve($w->widget_key, $user, (array) $w->config),
                 'w'    => $w->w, 'h' => $w->h,
             ];
         }

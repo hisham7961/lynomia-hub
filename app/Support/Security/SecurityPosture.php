@@ -3,6 +3,7 @@
 namespace App\Support\Security;
 
 use App\Models\User;
+use App\Support\Documents\Sealing\Sealing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Ops\Health;
@@ -23,7 +24,7 @@ class SecurityPosture
 {
     /** ترتيب الفحوص — الأسماء وحدها كي تُنفَّذ كلٌّ منها معزولةً عن أخواتها */
     protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged',
-                             'recoveryCodes', 'fileScanner', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
+                             'recoveryCodes', 'fileScanner', 'filesSealed', 'olderKey', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
                              'vaultRotation', 'apiStale', 'shareOpen', 'auditChain', 'demoMode', 'ownerCount',
                              'defaultPassword', 'debugMode', 'backupFresh',   // v2.399
                              // (WP-9.4 · §7.13) مفتاحا الطوارئ المفصولان: كانا يُقرآن في
@@ -235,6 +236,39 @@ class SecurityPosture
         return self::row('file_scanner', 'فحص الملفات المرفوعة', $s === null ? 'wn' : (! $s['answers'] ? 'bad' : ($fix !== '' ? 'wn' : 'ok')),
             'ملف مرفوع قد يحمل برنامجاً خبيثاً يفتحه زميل. منع الامتدادات التنفيذية لا يكشف ما في داخل مستند.',
             $s === null || $fix !== '' ? 1 : 0, $fix, route('settings.edit'), $s === null ? 'غير موصول' : null);
+    }
+
+    protected static function filesSealed(): array
+    {
+        [$on, $last] = [Sealing::on(), Sealing::last()];
+        [$plain, $broken] = [$on ? $last['plain'] ?? 0 : 0, $last['broken'] ?? 0];
+        $fix = match (true) {
+            $broken > 0 => "ملفات لا تُفتح بمفتاح على هذا الخادم: {$broken}. إن بُدّل مفتاح التطبيق فاذكر السابق في APP_PREVIOUS_KEYS، وإلا فأعدها من نسخة.",
+            ! $on => 'من وصل إلى القرص أو إلى نسخة منه يقرأ كل مستند. احفظ مفتاح التطبيق خارج الخادم، ثم شغّل الختم من الإعدادات.',
+            $last === null => 'ما حُفظ قبل التشغيل يُختم هذه الليلة.',
+            $plain > 0 => "ملفات بلا ختم: {$plain}. تُختم كل ليلة حتى تكتمل. إن لم ينقص العدد فليست ملكاً لمستخدم خادم الويب.",
+            default => '',
+        };
+
+        return self::row('files_sealed', 'ختم الملفات على القرص', $broken > 0 ? 'bad' : ($fix === '' ? 'ok' : 'wn'),
+            'العقود والهويات والمرفقات ملفات على القرص. المختوم منها لا يُقرأ بلا مفتاح التطبيق، ولو سُرقت نسخة القرص.',
+            $broken + $plain ?: ($fix === '' ? 0 : 1), $fix, route('settings.edit'), $on ? null : 'مطفأ');
+    }
+
+    /** مفتاحٌ بُدّل يفتح كلَّ ما عُمّي به ما دام على الخادم: لم يُستفد من تبديله بعد */
+    protected static function olderKey(): array
+    {
+        $left = KeyRotation::hasOlderKey() ? KeyRotation::left() : null;
+        $fix = match (true) {
+            ! KeyRotation::hasOlderKey() => '',
+            $left === null => 'ما حُفظ بالمفتاح السابق تُعاد تعميته هذه الليلة. لا تحذف السابق قبل ذلك.',
+            $left > 0 => "ما لم يُنقل إلى المفتاح القائم: {$left}. لا تحذف السابق، والأمر hub:rekey على الخادم يقول أين هو.",
+            default => 'كل ما حُفظ صار بالمفتاح القائم. احذف APP_PREVIOUS_KEYS من ملف البيئة.',
+        };
+
+        return self::row('older_key', 'مفتاح تطبيق سابق على الخادم', $fix === '' ? 'ok' : 'wn',
+            'مفتاح التطبيق يفتح الأسرار المحفوظة والملفات المختومة. ومن بدّله لأنه تسرّب لا يأمن حتى يُنزع السابق.',
+            $fix === '' ? 0 : max(1, (int) $left), $fix, route('ops.runbooks'));
     }
 
     protected static function twofaCoverage(): array

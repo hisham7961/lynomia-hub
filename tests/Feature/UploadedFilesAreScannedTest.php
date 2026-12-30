@@ -293,7 +293,7 @@ class UploadedFilesAreScannedTest extends TestCase
             if ($f->getExtension() !== 'php') continue;
             $src = (string) file_get_contents((string) $f);
             foreach (preg_split('/\n    (?=(?:public|protected|private)[a-z ]* function )/', $src) as $body) {
-                if (! preg_match('/response\(\)->(?:download|file)\(\$abs\b/', $body)) continue;
+                if (! preg_match('/response\(\)->(?:download|file)\((?:KeptFile::at\(\$abs|\$abs|\$kept)\b/', $body)) continue;
                 $seen++;
                 $this->assertMatchesRegularExpression('/FileScans::refuse\(|av_status === \'infected\'/', $body, basename((string) $f) . ' يقدّم ملفاً بلا سؤال: ' . substr($body, 0, 90));
             }
