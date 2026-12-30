@@ -27,6 +27,7 @@ final class KeyRotation
         'ask_threads' => ['title'],
         'ask_turns' => ['question', 'answer'],
         'carriers' => ['portal_password'],
+        'connect_secrets' => ['sealed'],
         'inbound_hooks' => ['secret'],
         'odoo_connections' => ['key_cipher'],
         'phone_numbers' => ['pin', 'puk'],

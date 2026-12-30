@@ -185,8 +185,8 @@ class KeyRotationTest extends SealingCase
     public function test_every_encrypted_column_is_on_the_list(): void
     {
         $found = [];
-        foreach (glob(app_path('Models/*.php')) ?: [] as $file) {
-            $class = 'App\\Models\\' . basename($file, '.php');
+        foreach ([...glob(app_path('Models/*.php')) ?: [], ...glob(app_path('Models/*/*.php')) ?: []] as $file) {
+            $class = 'App\\' . strtr(substr($file, strlen(app_path()) + 1, -4), '/', '\\');
             if (! is_subclass_of($class, Model::class) || (new \ReflectionClass($class))->isAbstract()) continue;
             $m = new $class;
             foreach ($m->getCasts() as $column => $cast) if (str_starts_with((string) $cast, 'encrypted') || (string) $cast === EncryptedOrPlain::class) $found[$m->getTable()][] = $column;
@@ -208,6 +208,7 @@ class KeyRotationTest extends SealingCase
             'Support/Platform/Settings.php' => 'الإعداداتُ السرية، بـ`enc:`',
             'Support/Ops/BackupStream.php' => 'نسخةُ القاعدة: تُفتح بمفتاح يومها (الكتيّب ١٨)',
             'Support/Push/FcmServiceAccount.php' => 'في الخبيئة ساعةً، وما لا يُفتح يُطلب من جديد',
+            'Support/Connect/Way/Consent.php' => 'في الخبيئة عشرَ دقائق حتى يعود الشخصُ من صفحة المزوّد، ومرّةً واحدة',
             'Http/Controllers/Web/ProfileController.php' => 'في جلسة صاحبه حتى يرى رموزَه',
             'Console/Commands/HubEncryptVault.php' => 'أعمدةُ الخزنة، في COLUMNS',
         ];
