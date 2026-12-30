@@ -23,7 +23,7 @@ final class Score
 
     /** إخفاقٌ يُحسب على النموذج. وما ليس هنا عطلٌ حوله، يُعاد سؤالُه */
     private const OWN = [AskFailures::MODEL_FAILURE, AskFailures::MALFORMED_MODEL_RESPONSE, AskFailures::MODEL_NO_OUTPUT, AskFailures::MODEL_REASONED_ONLY,
-        AskFailures::TOOL_PROTOCOL_ERROR, AskFailures::MALFORMED_TOOL_REQUEST, AskFailures::UNSAFE_TOOL_ARGUMENTS, AskFailures::TOOL_BUDGET, AskFailures::NO_SERVER_READ,
+        AskFailures::TOOL_PROTOCOL_ERROR, AskFailures::MALFORMED_TOOL_REQUEST, AskFailures::TOOL_BUDGET, AskFailures::NO_SERVER_READ,
         AskFailures::UNSOURCED_NUMBER, AskFailures::UNSUPPORTED_FIGURE, AskFailures::FORGED_SOURCE, AskFailures::OUTPUT_LIMIT, AskFailures::CONTEXT_LIMIT, AskFailures::CONTENT_FILTERED];
 
     /** ٩٥٪ */
