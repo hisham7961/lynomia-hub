@@ -50,7 +50,7 @@ final class SalesForecastTool extends OutlookTool
         $add('المتبقّي من الموازنة', $r['left']['amount'] ?? null, 'الموازنةُ ناقص ما حصل حتى ' . $r['as_of'], $first, $end);
         if ($m === []) return AskToolResult::unavailable((string) ($f['reason'] ?? 'لا توقعَ ولا موازنة'));
 
-        return AskToolResult::ok($rows, $m, [], self::note(['الشركة: ' . $company, $o['verdict'], $why, ($f['state'] ?? '') === 'ok' ? '' : 'لا توقع: ' . ($f['reason'] ?? ''), (string) $r['parts_reason'], ...$r['notes'], self::SAY]),
+        return AskToolResult::ok($rows, $m, [], self::note(['الشركة: ' . $company, $o['verdict'], (string) $r['closed'], $why, ($f['state'] ?? '') === 'ok' ? '' : 'لا توقع: ' . ($f['reason'] ?? ''), (string) $r['parts_reason'], ...$r['notes'], self::SAY]),
             false, ['companies' => [$o['company']], 'needs' => self::reachNeeds($o)]);
     }
 }

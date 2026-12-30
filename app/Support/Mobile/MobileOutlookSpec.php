@@ -20,7 +20,7 @@ final class MobileOutlookSpec
 
         return [
             'OpsOutlookReach' => $obj(['state' => $s, 'reason' => $sN, 'basis' => $s, 'label' => $s, 'definition' => $s, 'company_id' => $s, 'currency' => $sN, 'year' => $s, 'as_of' => $sN, 'complete_through' => $sN, 'notes' => $arr($s),
-                'budget' => $b, 'budget_reason' => $sN, 'budget_id' => $sN, 'plan' => $sN,
+                'budget' => $b, 'budget_reason' => $sN, 'budget_id' => $sN, 'closed' => $sN + ['description' => 'أُغلقت هذه الموازنة: من أغلقها ومتى، وهل زاد المصروفُ عليها. يُعرض تحت الجواب'], 'plan' => $sN,
                 'so_far' => $or($obj(['from' => $s, 'to' => $s, 'actual' => $s, 'plan' => $s, 'difference' => $s, 'pct' => $sN, 'standing' => ['type' => 'string', 'enum' => ['on', 'better', 'worse']]])),
                 'left' => $or($obj(['amount' => $s, 'months' => $i, 'monthly' => $sN, 'done' => $s])), 'year_end' => $or($end), 'year_reason' => $sN, 'trial' => $or($end),
                 'parts' => $or($obj(['quantity' => $s, 'price' => $s, 'units' => $s, 'planned_units' => $s])), 'parts_reason' => $sN,

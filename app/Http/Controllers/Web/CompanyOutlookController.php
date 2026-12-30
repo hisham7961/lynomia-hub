@@ -37,6 +37,9 @@ class CompanyOutlookController extends Controller
             // الراصدُ يقترح للمصروف، والمهمّةُ تُعرض حيث تُقرأ أرقامُها
             if ($o['forecast_on']) $follow['cash'] = (new CashFollowUp([$company => $o['cash']]))->state($u, $company);
             if ($o['budgets_on'] && $o['basis'] === Basis::EXPENSE) $follow['budget'] = (new BudgetFollowUp())->state($u, $company);
+            // ما يُعرض منها وحدَه، والمقصودةُ من رابطها أوّلاً: إليها يشير `#followup`
+            $follow = array_filter($follow, fn (array $f) => $f['task'] !== null || $f['draft'] !== null || $f['taken']);
+            if ($r->query('part') === 'budget') $follow = array_reverse($follow);
         }
 
         return view('companyoutlook.index', ['companies' => $companies, 'company' => $company, 'o' => $o, 'follow' => $follow,

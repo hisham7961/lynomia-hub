@@ -40,7 +40,7 @@ final class BudgetReading
         $months = BudgetPlan::months($year);
         $end = end($months);
         $out = ['state' => $t->state, 'reason' => $t->reason, 'basis' => $t->basis, 'label' => Basis::label($t->basis), 'definition' => Basis::ALL[$t->basis][1], 'company_id' => $t->companyId, 'currency' => $t->currency, 'year' => $year, 'as_of' => $t->asOf,
-            'complete_through' => $t->through, 'notes' => $t->notes, 'budget' => $plan !== [], 'budget_reason' => $hidden, 'budget_id' => $hidden === null ? $b?->id : null, 'plan' => null, 'so_far' => null, 'left' => null, 'year_end' => null, 'year_reason' => null, 'trial' => null, 'parts' => null, 'parts_reason' => null,
+            'complete_through' => $t->through, 'notes' => $t->notes, 'budget' => $plan !== [], 'budget_reason' => $hidden, 'budget_id' => $hidden === null ? $b?->id : null, 'closed' => null, 'plan' => null, 'so_far' => null, 'left' => null, 'year_end' => null, 'year_reason' => null, 'trial' => null, 'parts' => null, 'parts_reason' => null,
             'forecast' => null, 'months' => []];
         if (! $t->isOk()) return $out;
         $cur = (string) $t->currency;
@@ -107,6 +107,7 @@ final class BudgetReading
 
         // ٢: ما بقي من السنة، وإلى أين نصل
         $soFar = $known->plus($steps > 0 ? $h->soFar() : $zero);
+        if ($whole !== null) $out['closed'] = self::closed($t, $b, $months, $whole);
         if ($whole !== null && $unknown === null) {
             $rest = $whole->minus($soFar);
             $n = count(array_filter($months, fn (string $m) => ! $t->isOver($m)));
@@ -146,6 +147,34 @@ final class BudgetReading
         $text = fn (?BigDecimal $v) => $v === null ? null : BudgetPlan::text($v, (string) $t->currency);
 
         return ['expected' => $text($v), 'low' => $text($low), 'high' => $text($high), 'reach' => $reach, 'difference' => $whole === null ? null : $text($v->minus($whole))];
+    }
+
+    /** المغلقةُ تبقى تُقرأ، ويُقال من أغلقها ومتى. وإن زاد المصروفُ عليها فقبل إغلاقها أم بعده @param list<string> $months */
+    private static function closed(Track $t, ?Budget $b, array $months, BigDecimal $whole): ?string
+    {
+        if (($c = BudgetPlan::closing($b)) === null) return null;
+        $say = 'هذه الموازنةُ مغلقة' . match (true) {
+            $c['on'] === null => '',
+            $c['by'] === null => "، أُغلقت في {$c['on']}",
+            default => "، أغلقها {$c['by']} في {$c['on']}",
+        };
+        if ($t->basis !== Basis::EXPENSE) return $say;
+        $over = null;
+        $run = BigDecimal::zero();
+        foreach ($months as $m) {
+            if ($m . '-01' > $t->asOf) break;
+            if (($v = $t->actual($m)) === null) return $say;
+            if (($run = $run->plus($v))->isGreaterThan($whole)) $over ??= $m;
+        }
+        $on = substr((string) $c['on'], 0, 7);
+
+        return $say . match (true) {
+            $over === null || ! $run->isGreaterThan($whole) => '',
+            $on === '' => '، وما صُرف زاد عليها',
+            $over < $on => '، وكان ما صُرف قد زاد عليها',
+            $over === $on => '، وما صُرف زاد عليها في الشهر نفسِه',
+            default => "، ثم زاد عليها ما صُرف في {$over}",
+        };
     }
 
     /**

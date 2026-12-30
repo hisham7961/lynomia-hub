@@ -2,6 +2,7 @@
 
 namespace App\Support\Metrics\Planning;
 
+use App\Models\Company;
 use App\Models\PlanningCashFloor;
 use App\Models\User;
 use App\Support\Metrics\Books\Books;
@@ -30,7 +31,10 @@ final class CashFloor
         if ($v === null || $v->isNegative()) throw ValidationException::withMessages(['floor' => 'اكتب الحدَّ رقماً، صفراً أو أكثر']);
         $scale = CurrencyCode::decimals($b->currency);
         if (! $v->isEqualTo($v->toScale($scale, RoundingMode::Down))) throw ValidationException::withMessages(['floor' => "منازلُه أكثرُ من منازل العملة ({$scale})"]);
+        $was = PlanningCashFloor::query()->where('company_id', $companyId)->orderBy('id')->first(['amount', 'currency']);
         PlanningCashFloor::query()->updateOrCreate(['company_id' => $companyId], ['amount' => (string) $v, 'currency' => $b->currency, 'set_by' => $u->id]);
-        hub_audit(self::AUDIT_SET, 'companies', $companyId, 'حدُّ النقد', ['after' => ['amount' => (string) $v, 'currency' => $b->currency]]);
+        // على «البنوك» وباسم حقل الرصيد: من حُجب عنه الرصيدُ لا يقرأ الحدَّ من التدقيق. وبلا رقم سجلّ: ليس حسابَ بنكٍ فيُفتح
+        hub_audit(self::AUDIT_SET, 'banks', null, 'الحدُّ الأدنى لنقد ' . Company::query()->whereKey($companyId)->value('name_ar'), ['company_id' => $companyId,
+            'before' => $was === null ? null : ['balance' => BudgetPlan::text(BigDecimal::of($was->amount), $was->currency), 'currency' => $was->currency], 'after' => ['balance' => BudgetPlan::text($v, $b->currency), 'currency' => $b->currency]]);
     }
 }

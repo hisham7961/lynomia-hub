@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Planning;
 
+use App\Models\Approval;
+use App\Models\Budget;
 use App\Models\PlanningCashFloor;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Insights\Planning\CashWatch;
 use App\Support\Insights\Planning\Outlook;
+use App\Support\Metrics\Planning\Basis;
+use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Mobile\MobileOpenApi;
 use App\Support\Platform\CompanyFeatures;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
@@ -77,6 +81,21 @@ class OutlookMobileTest extends PlanningCase
         $h->postJson(self::B . '/followup', $body)->assertOk()->assertJsonPath('data.created', false);
         $h->postJson(self::B . '/followup/reject', $body)->assertStatus(422);
         $this->assertSame(1, Task::count());
+    }
+
+    /** تعديلُ مبلغ موازنةِ مؤشّرٍ لا يُصفّ في الموافقات من الهاتف أيضاً: يُعتمد فلا يُنفَّذ */
+    public function test_a_change_the_budget_refuses_is_not_queued(): void
+    {
+        $this->story('5000');
+        $v = BudgetPlan::save($this->owner, $this->co->id, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '5']), null);
+        BudgetPlan::submit($this->owner, $b = Budget::findOrFail($v->budget_id));
+        BudgetPlan::approve($this->owner, $b, BudgetPlan::fingerprint($b, $v));
+        $this->hubSetting('approval.rules', 'budgets:e');
+        $h = $this->as($this->planner());
+        $h->patchJson('/api/mobile/v1/budgets/' . $v->budget_id, ['amount' => 99])->assertStatus(422);
+        $this->assertSame(0, Approval::count());
+        $h->patchJson('/api/mobile/v1/budgets/' . $v->budget_id, ['status' => 'مغلقة'])->assertStatus(202);
+        $this->assertSame(1, Approval::count());
     }
 
     public function test_the_same_doors_as_the_web(): void

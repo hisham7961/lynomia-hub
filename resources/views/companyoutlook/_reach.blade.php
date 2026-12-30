@@ -10,6 +10,7 @@
 @if ($r['state'] !== 'ok')<p class="sl-note bad">{{ $r['reason'] }}.</p>
 @else
 <p class="olk-say {{ $tone }}">{{ $o['verdict'] }}.</p>
+@if ($r['closed'])<p class="sl-note bad">{{ $dated($r['closed']) }}.</p>@endif
 @if ($r['plan'] !== null || ($y['expected'] ?? null) !== null)
 <dl class="olk-nums">
     @if (($y['expected'] ?? null) !== null)<div class="big"><dt>نتوقع نهايةَ السنة</dt><dd><bdi dir="ltr">{{ $money($y['expected']) }}</bdi> <small>{{ $cur }}</small></dd><dd class="sub">@if ($y['low'] !== null)بين <bdi dir="ltr">{{ $money($y['low']) }}</bdi> و<bdi dir="ltr">{{ $money($y['high']) }}</bdi>@else بلا مدى: المحاولاتُ على هذا البُعد {{ $y['tries'] }}، ويلزم {{ \App\Support\Metrics\Planning\Forecast::MIN_TRIES }}@endif</dd></div>
@@ -23,7 +24,7 @@
 @elseif ($r['parts_reason'])<p class="dfr-was">{{ $r['parts_reason'] }}.</p>@endif
 @include('companyoutlook._chart', ['points' => $points, 'say' => 'مجموعُ ' . $r['label'] . ' منذ أوّل السنة شهراً بشهر. ' . $o['verdict'], 'done' => 'ما حصل، مجموعاً منذ أوّل السنة', 'ahead' => 'ما نتوقعه', 'range' => 'المدى: يسع 8 من كلِّ 10 أخطاءٍ وقعنا فيها من قبل', 'line' => 'الموازنة'])
 @if ($f && $f['state'] === 'ok')<p class="dfr-was">{{ $f['basis'] }}.</p>@elseif ($f)<p class="sl-note">لا توقع: {{ $f['reason'] }}.</p>@endif
-@if ($r['notes'])<ul class="sl-notes">@foreach (array_unique($r['notes']) as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
+@if ($r['notes'])<ul class="sl-notes">@foreach (array_unique($r['notes']) as $n)<li>{{ $dated($n) }}</li>@endforeach</ul>@endif
 <details class="sl-table"><summary>الأرقامُ شهراً بشهر</summary><div class="tblwrap"><table class="tbl olk-tbl"><thead><tr><th scope="col">الشهر</th>@if ($r['plan'] !== null)<th scope="col">الموازنة</th>@endif<th scope="col">ما حصل</th><th scope="col">ما نتوقعه</th><th scope="col">مداه</th></tr></thead>
     <tbody>@foreach ($r['months'] as $m)<tr><th scope="row">{{ $on($m['month']) }}@if ($m['state'] === 'current') <small>لم يكتمل</small>@endif</th>@if ($r['plan'] !== null)<td class="mono"><bdi dir="ltr">{{ $money($m['plan']) }}</bdi></td>@endif
         <td class="mono"><bdi dir="ltr">{{ $m['state'] === 'ahead' ? '' : $money($m['actual']) }}</bdi></td><td class="mono"><bdi dir="ltr">{{ $m['expected'] === null ? '' : $money($m['expected']) }}</bdi></td><td class="mono">@if ($m['low'] !== null)<span class="olk-span"><bdi dir="ltr">{{ $money($m['low']) }}</bdi> إلى <bdi dir="ltr">{{ $money($m['high']) }}</bdi></span>@endif</td></tr>@endforeach</tbody></table></div></details>

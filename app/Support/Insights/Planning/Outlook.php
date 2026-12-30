@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Planning;
 
+use App\Models\Budget;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Metrics\Books\Books;
@@ -54,6 +55,15 @@ final class Outlook
         if (MirrorScope::areaCompanies(Books::AREA, $u, [$companyId]) !== []) foreach ([Basis::INCOME, Basis::EXPENSE, Basis::PROFIT] as $b) $out[$b] = Basis::label($b);
 
         return $out;
+    }
+
+    /** أيفتح هذا الحسابُ صفحةَ هذه الموازنة؟ بالشروط التي تسألها الصفحة */
+    public static function opens(User $u, Budget $b): bool
+    {
+        $company = (string) $b->company_id;
+
+        return $company !== '' && $b->basis !== null && $b->date_from !== null && isset(self::companies($u, $company)[$company]) && CompanyFeatures::on(self::BUDGETS, $company)
+            && BudgetPlan::denied($u) === null && isset(self::bases($u, $company)[(string) $b->basis]) && BudgetPlan::isYear($b->date_from->format('Y-m'));
     }
 
     /**

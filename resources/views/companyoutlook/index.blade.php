@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'إلى أين نتجه')
 @section('content')
-@php $on = fn (string $d) => new \Illuminate\Support\HtmlString('<bdi dir="ltr">' . e($d) . '</bdi>'); $money = fn (?string $v, bool $sign = false) => $v === null ? '—' : \App\Support\Money\Money::group($v, $sign); $cur = $o['currency_label'] ?? ''; @endphp
+@php $on = fn (string $d) => new \Illuminate\Support\HtmlString('<bdi dir="ltr">' . e($d) . '</bdi>'); $dated = fn (string $t) => new \Illuminate\Support\HtmlString(preg_replace('/\d{4}-\d{2}(-\d{2})?/', '<bdi dir="ltr">$0</bdi>', e($t))); $money = fn (?string $v, bool $sign = false) => $v === null ? '—' : \App\Support\Money\Money::group($v, $sign); $cur = $o['currency_label'] ?? ''; @endphp
 <div class="lx-head" style="--mh:var(--azure)">
     <span class="lx-ico" aria-hidden="true">🧭</span><div><h2>إلى أين نتجه</h2><p>هل نصل، ومتى يضيق النقد، وماذا أفعل. ما حصل من أودو، وما نتوقعه موسومٌ بأساسه</p></div>
 </div>
@@ -18,7 +18,7 @@
 @include('companyoutlook._do')
 @foreach ($follow as $of => $next)
     @include('companysales._followup', ['action' => route('companyoutlook.followup', ['of' => $of]), 'reject' => route('companyoutlook.followup.reject', ['of' => $of]), 'fresh' => 'تابِع تدبيرَ النقد بمهمّة',
-        'why' => $of === 'cash' ? 'اقترحها راصدُ النقد حين توقّع أن ينزل عن الحدّ. لا تُنشأ حتى تعتمدها.' : 'اقترحها راصدُ الموازنة حين تجاوزها المصروفُ أو توقّع تجاوزَها. لا تُنشأ حتى تعتمدها.'])
+        'fuNo' => $loop->index, 'why' => $of === 'cash' ? 'اقترحها راصدُ النقد حين توقّع أن ينزل عن الحدّ. لا تُنشأ حتى تعتمدها.' : 'اقترحها راصدُ الموازنة حين تجاوزها المصروفُ أو توقّع تجاوزَها. لا تُنشأ حتى تعتمدها.'])
 @endforeach
 <section class="sl-src" aria-labelledby="olk-h4"><h3 id="olk-h4">كيف تُحسب</h3>
     <dl><div><dt>{{ $o['reach']['label'] }}</dt><dd>{{ rtrim($o['reach']['definition'], '.') }}.</dd></div>

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Metrics\Planning\Basis;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Metrics\Planning\BudgetReading;
+use App\Support\Metrics\Planning\CashFloor;
 use App\Support\Metrics\Planning\Track;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
@@ -114,7 +115,7 @@ class BudgetPlanTest extends PlanningCase
         $writer = $this->planner();
         $b = $this->write($writer, self::twelve('1000'));
         foreach (['amount' => '9', 'company_id' => null, 'currency' => 'دولار', 'date_to' => '2027-01-31'] as $k => $v) $this->refused(fn () => Budget::findOrFail($b->id)->update([$k => $v]), 'موازنةُ مؤشّر');
-        $this->refused(fn () => Budget::findOrFail($b->id)->update(['status' => 'نشطة']), 'من اعتماد نسختها');
+        $this->refused(fn () => Budget::findOrFail($b->id)->update(['status' => 'نشطة']), 'لم تُعتمد لهذه الموازنة نسخةٌ بعد');
         Budget::findOrFail($b->id)->update(['notes' => 'ملاحظة', 'alert_pct' => 80]);
         $plain->update(['amount' => '600', 'status' => 'مسودة']);
         $this->assertSame($was['spent'], hub_budget_actual($plain->refresh())['spent']);
@@ -127,6 +128,61 @@ class BudgetPlanTest extends PlanningCase
         $again = $this->write($writer, self::twelve('7'));
         $this->assertNotSame($b->id, $again->id);
         $this->refused(fn () => Budget::withTrashed()->findOrFail($b->id)->restore(), 'كُتبت موازنةٌ أخرى');
+    }
+
+    /** نسخةُ الأمس على قاعدةٍ تبدّلت بعدها: مسودةٌ حُفظت ثانيةً، وموازنةٌ حُذفت وكُتبت غيرُها. تُستعاد كلُّها، والنافذةُ اليوم تبقى نافذة */
+    public function test_a_backup_comes_back_over_a_changed_database(): void
+    {
+        $u = $this->planner();
+        $approved = function (string $amount) use ($u): Budget {
+            $b = $this->write($u, self::twelve($amount));
+            BudgetPlan::submit($u, $b);
+            $this->approve($this->owner, $b);
+
+            return $b;
+        };
+        $old = $approved('1000');
+        $draft = $this->write($u, self::twelve('50'), Basis::EXPENSE);
+        $had = glob(storage_path('app/backups/hub-*')) ?: [];
+        $this->artisan('hub:backup')->assertExitCode(0);
+        $files = array_values(array_diff(glob(storage_path('app/backups/hub-*')) ?: [], $had));
+        try {
+            $this->write($u, self::twelve('60'), Basis::EXPENSE);
+            $old->delete();
+            $new = $approved('7');
+            $this->artisan('hub:import', ['file' => $files[0]])->expectsOutputToContain('عادت إلى المحذوفات')->assertExitCode(0);
+        } finally {
+            array_map('unlink', $files);
+        }
+        $this->assertSame('600.000', BudgetPlan::total(BudgetPlan::rows(BudgetPlan::open($draft))));
+        $find = fn () => BudgetPlan::find($this->co->id, Basis::SALES, '2026-01')?->id;
+        $this->assertSame([$new->id, true], [$find(), Budget::withTrashed()->findOrFail($old->id)->trashed()]);
+        $new->delete();
+        Budget::withTrashed()->findOrFail($old->id)->restore();
+        $this->assertSame($old->id, $find());
+    }
+
+    /** قيدُ التدقيق بشركة الموازنة لا بالمختارة في الشريط، وفي حدِّ النقد ما كان وما صار، وبلا رابطٍ إلى سجلٍّ ليس له */
+    public function test_audit_entries_carry_their_company_and_the_name_of_the_field(): void
+    {
+        $this->story('5000');
+        $other = $this->company('شركة باء');
+        $this->withSession(['hub.company' => $other->id])->actingAs($this->owner);
+        $k = ['company' => $this->co->id, 'basis' => Basis::SALES, 'year' => '2026-01'];
+        $seen = fn () => ['seen' => BudgetPlan::fingerprint($b = Budget::where('basis', Basis::SALES)->sole(), BudgetPlan::open($b))];
+        $this->post(route('companyoutlook.budget.save'), $k + ['months' => self::twelve('123456')])->assertSessionHasNoErrors();
+        $this->post(route('companyoutlook.budget.submit'), $k + $seen())->assertSessionHasNoErrors();
+        $this->post(route('companyoutlook.budget.decide'), $k + $seen() + ['do' => 'return', 'why' => 'راجع مارس'])->assertSessionHasNoErrors();
+        $this->post(route('companyoutlook.budget.submit'), $k + $seen())->assertSessionHasNoErrors();
+        $this->post(route('companyoutlook.budget.decide'), $k + $seen())->assertSessionHasNoErrors();
+        foreach (['700', '900'] as $v) $this->post(route('companyoutlook.floor'), ['company' => $this->co->id, 'floor' => $v])->assertSessionHasNoErrors();
+        $all = AuditEntry::whereIn('action', [BudgetPlan::AUDIT_WRITE, BudgetPlan::AUDIT_SUBMIT, BudgetPlan::AUDIT_RETURN, BudgetPlan::AUDIT_APPROVE, TwoPeople::AUDIT_OWNER_SELF, CashFloor::AUDIT_SET])->orderBy('id')->get();
+        $this->assertSame([$this->co->id], $all->pluck('company_id')->unique()->values()->all());
+        $this->assertCount(8, $all);
+        $floor = $all->last();
+        $this->assertSame(['banks', null, '700.000', '900.000'], [$floor->module, $floor->record_id, $floor->before['balance'], $floor->after['balance']]);
+        $html = (string) $this->get(route('audit.show', $floor->id))->assertOk()->assertSee('الحدُّ الأدنى لنقد')->getContent();
+        $this->assertStringNotContainsString(route('m.show', ['banks', $this->co->id]), $html);
     }
 
     public function test_the_general_automation_never_measures_a_metric_budget_by_hub_documents(): void

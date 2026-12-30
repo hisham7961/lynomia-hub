@@ -2,6 +2,7 @@
 
 namespace App\Support\Metrics\Planning;
 
+use App\Models\AuditEntry;
 use App\Models\Budget;
 use App\Models\BudgetMonth;
 use App\Models\BudgetVersion;
@@ -15,6 +16,7 @@ use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -31,6 +33,9 @@ final class BudgetPlan
     public const AUDIT_SUBMIT = 'إرسال موازنة للاعتماد';
     public const AUDIT_APPROVE = 'اعتماد موازنة';
     public const AUDIT_RETURN = 'إعادة موازنة إلى كاتبها';
+
+    /** حالُ السجلّ في «الميزانيات» بعد إغلاقه */
+    public const CLOSED = 'مغلقة';
 
     /** ما لا يُكتب في موازنة أساسٍ إلا من هنا */
     private const OURS = ['amount', 'currency', 'company_id', 'date_from', 'date_to', 'basis', 'basis_key', 'scope', 'project_id', 'cc_id', 'dept', 'cat', 'period'];
@@ -101,6 +106,17 @@ final class BudgetPlan
         return Budget::where('basis_key', self::key($companyId, $basis, $year))->orderBy('id')->first();
     }
 
+    /** من أغلقها ومتى، من سجلّ التدقيق. null = ليست مغلقة @return array{by: ?string, on: ?string}|null */
+    public static function closing(?Budget $b): ?array
+    {
+        if ($b?->status !== self::CLOSED) return null;
+        foreach (AuditEntry::query()->where('module', Budget::MODULE)->where('record_id', $b->id)->where('action', 'تعديل')->orderByDesc('id')->limit(50)->get(['id', 'user_id', 'after', 'created_at']) as $e) {
+            if (($e->after['status'] ?? null) === self::CLOSED) return ['by' => $e->user_id === null ? null : User::withTrashed()->whereKey($e->user_id)->value('name'), 'on' => substr((string) $e->created_at, 0, 10)];
+        }
+
+        return ['by' => null, 'on' => null];
+    }
+
     private static function key(string $companyId, string $basis, string $year): string
     {
         return "{$companyId}|{$basis}|{$year}";
@@ -159,6 +175,7 @@ final class BudgetPlan
     }
 
     // ── الكتابة ──
+    // وكلُّ قيدِ تدقيقٍ هنا بشركة الموازنة لا بالمختارة في الشريط، ومبلغُه باسم حقله `amount`: فيحجبه ما يحجب الحقل
 
     /**
      * يكتب المسودة، ويبدأها إن لم تكن. وما أُرسل للاعتماد ثم عُدِّل يعود مسودة: لا يُعتمد ما تبدّل بعد إرساله.
@@ -179,9 +196,9 @@ final class BudgetPlan
             self::asSeen($b, $v, $seen, 'تبدّلت هذه الموازنةُ بعد أن فتحتَ الصفحة، فلم يُحفظ ما كتبتَه وهو باقٍ في الجدول. افتح الصفحةَ من جديدٍ لترى ما حُفظ قبلك، أو احفظ ثانيةً ليحلَّ ما كتبتَه محلَّه.');
             if ($v === null) $v = BudgetVersion::create(['budget_id' => $b->id, 'number' => 1 + (int) BudgetVersion::query()->where('budget_id', $b->id)->max('number'), 'state' => BudgetVersion::DRAFT, 'created_by' => $u->id, 'authors' => []]);
             $v->update(['state' => BudgetVersion::DRAFT, 'note' => mb_substr(trim((string) $note), 0, 300) ?: null, 'authors' => array_values(array_unique([...(array) $v->authors, (string) $u->id])), 'submitted_by' => null, 'submitted_at' => null]);
-            BudgetMonth::query()->where('version_id', $v->id)->delete();
-            foreach ($clean as $month => $m) BudgetMonth::create(['version_id' => $v->id, 'month' => $month . '-01'] + $m);
-            hub_audit(self::AUDIT_WRITE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['after' => ['total' => self::total($clean)]]);
+            // الشهورُ الاثنا عشر كلُّها في كلِّ حفظ، وتُكتب في صفوفها: نسخةٌ احتياطيّةٌ تُستعاد لا تجد غيرَها مكانَها
+            BudgetMonth::query()->upsert(array_map(fn (string $month, array $m) => ['id' => (string) Str::uuid(), 'version_id' => $v->id, 'month' => $month . '-01'] + $m, array_keys($clean), $clean), ['version_id', 'month'], ['amount', 'quantity', 'updated_at']);
+            hub_audit(self::AUDIT_WRITE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['company_id' => $b->company_id, 'after' => ['amount' => self::total($clean)]]);
 
             return $v;
         });
@@ -194,7 +211,7 @@ final class BudgetPlan
             $v = self::lockedOpen($b, BudgetVersion::DRAFT, 'لا مسودةَ تُرسَل');
             self::asSeen($b, $v, $seen, 'تبدّلت المسودةُ بعد أن فتحتَ الصفحة. راجعها ثم أرسلها.');
             $v->update(['state' => BudgetVersion::SUBMITTED, 'submitted_by' => $u->id, 'submitted_at' => now(), 'returned_why' => null]);
-            hub_audit(self::AUDIT_SUBMIT, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}");
+            hub_audit(self::AUDIT_SUBMIT, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['company_id' => $b->company_id]);
         });
     }
 
@@ -214,8 +231,8 @@ final class BudgetPlan
             $v->update(['state' => BudgetVersion::APPROVED, 'holds_from' => $from . '-01', 'decided_by' => $u->id, 'decided_at' => now(), 'fingerprint' => $seen]);
             $total = self::total(self::inForce($b));
             $b->update(['amount' => $total, 'status' => 'نشطة']);
-            hub_audit(self::AUDIT_APPROVE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['after' => ['total' => $total, 'holds_from' => $from]]);
-            if (self::wrote($u, $v)) hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'budgets', (string) $b->id, $b->name, ['reason' => 'كاتبُ الموازنة هو من اعتمدها، وذلك للمالك وحدَه', 'after' => ['version' => $v->number]]);
+            hub_audit(self::AUDIT_APPROVE, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['company_id' => $b->company_id, 'after' => ['amount' => $total, 'holds_from' => $from]]);
+            if (self::wrote($u, $v)) hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'budgets', (string) $b->id, $b->name, ['company_id' => $b->company_id, 'reason' => 'كاتبُ الموازنة هو من اعتمدها، وذلك للمالك وحدَه', 'after' => ['version' => $v->number]]);
         });
     }
 
@@ -228,7 +245,7 @@ final class BudgetPlan
             abort_if(($no = self::mayNotDecide($u, $v)) !== null, 403, (string) $no);
             self::asSeen($b, $v, $seen, 'تبدّلت الموازنةُ بعد أن فتحتَ الصفحة. راجعها ثم أعِدها.');
             $v->update(['state' => BudgetVersion::DRAFT, 'returned_why' => mb_substr($why, 0, 300), 'submitted_by' => null, 'submitted_at' => null]);
-            hub_audit(self::AUDIT_RETURN, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['reason' => mb_substr($why, 0, 300)]);
+            hub_audit(self::AUDIT_RETURN, 'budgets', (string) $b->id, "{$b->name}، النسخة {$v->number}", ['company_id' => $b->company_id, 'reason' => mb_substr($why, 0, 300)]);
         });
     }
 
@@ -268,8 +285,8 @@ final class BudgetPlan
         if ($b->isDirty(self::OURS)) {
             throw ValidationException::withMessages(['amount' => 'هذه موازنةُ مؤشّر: مبلغُها وشركتُها وفترتُها من نسختها المعتمدة. عدّلها من «إلى أين نتجه».']);
         }
-        if ($b->isDirty('status') && ($b->status === 'مسودة') === BudgetVersion::query()->where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->exists()) {
-            throw ValidationException::withMessages(['status' => 'حالُ هذه الموازنة من اعتماد نسختها. ولك أن تغلقها.']);
+        if ($b->isDirty('status') && ($b->status === 'مسودة') === ($approved = BudgetVersion::query()->where('budget_id', $b->id)->where('state', BudgetVersion::APPROVED)->exists())) {
+            throw ValidationException::withMessages(['status' => $approved ? 'اعتُمدت لهذه الموازنة نسخة، فلا تعود مسودة. ولك أن تغلقها.' : 'لم تُعتمد لهذه الموازنة نسخةٌ بعد، فتبقى مسودةً حتى تُعتمد. ولك أن تحذفها.']);
         }
     }
 
@@ -280,6 +297,27 @@ final class BudgetPlan
         $key = self::key((string) $b->company_id, (string) $b->basis, $b->date_from->format('Y-m'));
         if (Budget::query()->where('basis_key', $key)->exists()) throw ValidationException::withMessages(['name' => 'كُتبت موازنةٌ أخرى لهذا المؤشّر والسنة بعد حذف هذه، فلا تُستعاد']);
         $b->forceFill(['basis_key' => $key])->saveQuietly();
+    }
+
+    /**
+     * صفوفُ نسخةٍ احتياطيّة قبل كتابتها. وما كُتبت بعدها موازنةٌ أخرى لمؤشّرها وسنتها يعود محذوفاً كما في `reclaim`، فلا تسقط الاستعادةُ كلُّها بمفتاحٍ مكرّر.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{0: list<array<string, mixed>>, 1: list<string>} الصفوفُ، وأسماءُ ما عاد محذوفاً
+     */
+    public static function returning(array $rows): array
+    {
+        $keys = array_filter(array_column($rows, 'basis_key'));
+        $now = $keys === [] ? [] : DB::table('budgets')->whereIn('basis_key', $keys)->pluck('id', 'basis_key')->all();
+        $late = [];
+        foreach ($rows as $i => $r) {
+            $key = $r['basis_key'] ?? null;
+            if ($key === null || ! isset($now[$key]) || $now[$key] === $r['id']) continue;
+            $rows[$i] = ['basis_key' => null, 'deleted_at' => now()] + $r;
+            $late[] = (string) ($r['name'] ?? '');
+        }
+
+        return [$rows, $late];
     }
 
     /**

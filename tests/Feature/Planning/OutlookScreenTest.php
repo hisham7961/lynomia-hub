@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Planning;
 
+use App\Models\Approval;
 use App\Models\AuditEntry;
 use App\Models\Budget;
 use App\Models\PlanningCashFloor;
@@ -129,6 +130,27 @@ class OutlookScreenTest extends PlanningCase
         $this->actingAs($this->owner)->post(route('companyoutlook.floor'), ['company' => $this->co->id, 'floor' => '1'])->assertNotFound();
     }
 
+    /** زرُّ «افتح الموازنة» في سجلّ الميزانية لا يظهر إلا لمن تُفتح له صفحتُها */
+    public function test_the_budget_record_links_only_to_a_page_that_opens(): void
+    {
+        $this->sales(array_fill(0, 24, 1000));
+        $make = function (string $basis): Budget {
+            return Budget::findOrFail(BudgetPlan::save($this->owner, $this->co->id, $basis, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '1000']), null)->budget_id);
+        };
+        $b = $make(Basis::SALES);
+        $url = route('companyoutlook.budget', ['company' => $this->co->id, 'basis' => Basis::SALES, 'year' => '2026-01']);
+        $has = function ($u) use ($b, $url): bool {
+            $html = html_entity_decode((string) $this->actingAs($u)->get(route('m.show', ['budgets', $b->id]))->assertOk()->getContent());
+            $open = $this->get($url)->status() === 200;
+            $this->assertSame($open, str_contains($html, $url), 'الزرُّ والصفحةُ سواء');
+
+            return $open;
+        };
+        $this->assertTrue($has($this->planner()));
+        $this->assertFalse($has($this->planner(matrix: ['budgets' => ['v' => 1]])), 'يرى الميزانيات ولا يرى المبيعات');
+        $this->assertFalse($has($this->reader([$this->co->id], self::fullMatrix(), ['field_rules' => ['budgets' => ['amount' => 'hide']]])));
+    }
+
     public function test_a_budget_goes_from_draft_to_in_force_through_the_screen(): void
     {
         $this->story('5000');
@@ -168,6 +190,16 @@ class OutlookScreenTest extends PlanningCase
         $u = $this->planner();
         $this->assertTrue(hub_needs_approval($u, 'budgets', 'e'));
         $this->assertStringContainsString("بالموافقات", (string) BudgetPlan::mayNotDecide($u, $v));
+
+        // وما يرفضه حارسُ الموازنة لا يُصفّ في الطابور، وإغلاقُها يُصفّ ويُنفَّذ
+        BudgetPlan::submit($this->owner, $b = Budget::findOrFail($v->budget_id));
+        BudgetPlan::approve($boss, $b, BudgetPlan::fingerprint($b, $v));
+        $now = ['name' => $b->name, 'scope' => 'شركة', 'companyId' => $this->co->id, 'period' => 'سنوي', 'from' => '2026-01-01', 'to' => '2026-12-31', 'amount' => '60', 'currency' => $b->currency, 'status' => 'نشطة'];
+        foreach (['amount' => '99', 'status' => 'مسودة'] as $k => $bad) $this->actingAs($u)->put(route('m.update', ['budgets', $b->id]), [$k => $bad] + $now)->assertSessionHasErrors($k);
+        $this->assertSame(0, Approval::count());
+        $this->put(route('m.update', ['budgets', $b->id]), ['status' => 'مغلقة'] + $now)->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('approvals.approve', Approval::sole()->id))->assertSessionHasNoErrors();
+        $this->assertSame(['مغلقة', '60.000', 'معتمد'], [$b->fresh()->status, (string) $b->fresh()->amount, Approval::sole()->status]);
     }
 
     public function test_the_mobile_link_and_a_withheld_notification(): void

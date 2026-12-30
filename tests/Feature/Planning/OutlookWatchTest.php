@@ -100,18 +100,70 @@ class OutlookWatchTest extends PlanningCase
         $this->assertStringContainsString('عن الصفر', $this->alerts('cash_ahead')[0]->title);
     }
 
+    private function spending(string $month): Budget
+    {
+        $v = BudgetPlan::save($this->owner, $this->co->id, Basis::EXPENSE, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => $month]), null);
+        $b = Budget::findOrFail($v->budget_id);
+        BudgetPlan::submit($this->owner, $b);
+        BudgetPlan::approve($this->owner, $b, BudgetPlan::fingerprint($b, BudgetPlan::open($b)));
+
+        return $b;
+    }
+
+    /** إغلاقُ موازنةٍ متجاوَزة لمن يملكه، ولا يُسكتها: يقول التنبيهُ والشاشةُ إنها أُغلقت ومن أغلقها ومتى */
+    public function test_a_passed_budget_that_was_closed_is_told_with_who_closed_it(): void
+    {
+        $this->story('5000');
+        $w = new BudgetWatch();
+        $e = $this->planner(matrix: ['budgets' => ['v' => 1, 'e' => 1]] + self::fullMatrix());
+        $e->forceFill(['name' => 'سالم المحاسب'])->save();
+        $to = fn (Budget $b, string $status) => $this->actingAs($e)->post(route('m.status', ['budgets', $b->id]), ['status' => $status])->assertSuccessful();
+        $open = fn () => $this->alerts('budget_ahead')->where('status', '<>', 'resolved')->values();
+        $b = $this->spending('60');   // 720، وصُرف 800 حتى أغسطس
+        $w->check($this->co->id);
+        $this->assertStringContainsString('تجاوز مصروفُ', $open()[0]->title);
+        $to($b, 'مغلقة');
+        $w->check($this->co->id);
+        $this->assertCount(1, $open());
+        $this->assertStringContainsString('مغلقة، وما صُرف زاد عليها', $open()[0]->title);
+        $say = 'أغلقها سالم المحاسب في 2026-09-10، وكان ما صُرف قد زاد عليها';
+        $this->assertStringContainsString($say, $open()[0]->body);
+        $this->assertDoesNotMatchRegularExpression('/720|800/', $open()[0]->title . $open()[0]->body, 'لا مبلغ');
+        $this->assertContains((string) $this->owner->id, (array) json_decode($open()[0]->notified_to, true), 'ويُبلَّغ به وإن عرف التجاوزَ من قبل');
+
+        $k = ['company' => $this->co->id, 'basis' => Basis::EXPENSE];
+        foreach ([route('companyoutlook.index', $k), route('companyoutlook.budget', $k + ['year' => '2026-01'])] as $url) {
+            $this->assertStringContainsString($say, strip_tags((string) $this->actingAs($this->owner)->get($url)->assertOk()->getContent()));
+        }
+        // أُغلقت قبل أن يتجاوزها المصروف، أو في شهر تجاوزها: لا يُقال إن من أغلقها أغلقها متجاوَزة
+        foreach (['2026-03-05' => 'ثم زاد عليها ما صُرف في 2026-08', '2026-08-25' => 'وما صُرف زاد عليها في الشهر نفسِه'] as $day => $then) {
+            DB::table('audits')->where('record_id', $b->id)->where('user_id', $e->id)->update(['created_at' => $day . ' 10:00:00']);
+            $w->check($this->co->id);
+            $this->assertStringContainsString("في {$day}، {$then}", $open()[0]->body);
+        }
+        $to($b, 'نشطة');
+        $w->check($this->co->id);
+        $this->assertSame([1, true], [$open()->count(), str_contains($open()[0]->title, 'تجاوز مصروفُ')]);
+        $b->delete();
+
+        // والمتوقَّعُ وحدَه: ما نُبّه عليه لا يُسكته الإغلاق، وما أُغلق قبل أيِّ تنبيهٍ لا يُنشئ تنبيهاً
+        $w->check($this->co->id);
+        $b = $this->spending('90');   // 1080، والمتوقَّعُ 1200
+        $to($b, 'مغلقة');
+        $w->check($this->co->id);
+        $this->assertCount(0, $open());
+        $to($b, 'نشطة');
+        $w->check($this->co->id);
+        $to($b, 'مغلقة');
+        $w->check($this->co->id);
+        $this->assertSame([1, true], [$open()->count(), str_contains($open()[0]->title, 'مغلقة، ويُتوقع أن يزيد عليها المصروف')]);
+    }
+
     public function test_an_expense_budget_is_alerted_when_it_will_be_passed_by_the_threshold(): void
     {
         $this->story('5000');   // 100 في الشهر، فالسنةُ 1200
         $w = new BudgetWatch();
-        $plan = function (string $month) {
-            $v = BudgetPlan::save($this->owner, $this->co->id, Basis::EXPENSE, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => $month]), null);
-            $b = Budget::findOrFail($v->budget_id);
-            BudgetPlan::submit($this->owner, $b);
-            BudgetPlan::approve($this->owner, $b, BudgetPlan::fingerprint($b, BudgetPlan::open($b)));
-
-            return $b;
-        };
+        $plan = $this->spending(...);
         $b = $plan('98');   // 1200 على 1176: 2% دون العتبة
         $this->assertSame(['ok', 0], [$w->check($this->co->id)['outcome'], $this->alerts('budget_ahead')->count()]);
         $b->delete();
