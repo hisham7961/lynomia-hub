@@ -47,7 +47,9 @@ class ApprovalContentTest extends TestCase
         // ومن يملك التعديلَ دون الملكيّة لا يمحو أثرَ القرار ولا الحمولة
         $this->actingAs($this->employee)->post(route('m.version.restore', ['approvals', $ap->id, 1]));
         $this->assertSame((string) $this->owner->id, (string) $ap->fresh()->decided_by);
-        $this->assertSame(['status' => 'قيد التنفيذ'], (array) $ap->fresh()->payload);
+        $kept = (array) $ap->fresh()->payload;
+        $this->assertSame(['status'], array_keys($kept));
+        $this->assertSame('قيد التنفيذ', $kept['status']);
     }
 
     public function test_a_field_hidden_from_the_approver_is_not_shown_to_them(): void

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * **تنبيهٌ لم يُقرّ به أحد**: يُقال مرّةً أخرى لمن فوق من أُبلغ به، مرّةً في النوبة، حين يؤكّد راصدُه أنّ سببَه باقٍ.
  *
- * الأصل: premier-dash bcbd06372 app/Domain/Notifications/NoticeEscalation.php. وزاد هنا أنّ التصعيدَ يقع لحظةَ
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Notifications/NoticeEscalation.php. وزاد هنا أنّ التصعيدَ يقع لحظةَ
  * تأكيد السبب لا في مرورٍ مستقلّ قد يسبق إغلاقَه.
  */
 final class AlertEscalation
