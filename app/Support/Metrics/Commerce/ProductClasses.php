@@ -14,16 +14,18 @@ use App\Support\Money\Money;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Support\Collection;
 
-/** **أيُّ الأصناف يصنع المبيعات؟** — ABC على `sales.confirmed` لآخر سنةٍ مكتملة، لمن يقرأ المبيعات. الحسابُ في `AbcRanking`. */
+/** **أيُّ الأصناف يصنع المبيعات؟** — ABC على `sales.confirmed` لآخر سنةٍ مكتملة، لمن يقرأ المبيعات. الحسابُ في `AbcRanking`.
+ * وما بيع بلا منتجٍ ليس صنفاً: يُذكر مبلغُه (`unnamed`) ولا يدخل فئةً ولا حصّة. */
 final class ProductClasses
 {
     /**
      * @return array{state: string, reason: ?string, window: ?array<string, mixed>, currency: ?string, limits: array{0: int, 1: int},
-     *     classes: array<string, array{count: int, amount: string, share: ?string}>, entries: array<string, array<string, mixed>>}
+     *     classes: array<string, array{count: int, amount: string, share: ?string}>, entries: array<string, array<string, mixed>>, total: ?string, unnamed: ?string}
+     *     `total` مجموعُ الأصناف وحدَها، ومع `unnamed` هو رقمُ المبيعات
      */
     public static function forReader(?User $u, string $companyId): array
     {
-        return self::of(MirrorScope::sources($u, [$companyId]), MirrorScope::denied($u) === null ? Unavailable::NO_SOURCE : Unavailable::NOT_PERMITTED);
+        return PerRequest::once("classes:{$u?->id}:{$companyId}", fn () => self::of(MirrorScope::sources($u, [$companyId]), MirrorScope::denied($u) === null ? Unavailable::NO_SOURCE : Unavailable::NOT_PERMITTED));
     }
 
     /** أسماءُ أصنافٍ خرجت من `entries` لهذا القارئ @param list<string> $keys @return array<string, string> */
@@ -43,7 +45,7 @@ final class ProductClasses
     /** @param Collection<int, OdooCompany> $sources */
     private static function of(Collection $sources, string $none): array
     {
-        $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => null, 'limits' => CommerceSettings::abc(), 'classes' => [], 'entries' => []];
+        $empty = ['state' => 'ok', 'reason' => null, 'window' => null, 'currency' => null, 'limits' => CommerceSettings::abc(), 'classes' => [], 'entries' => [], 'total' => null, 'unnamed' => null];
         $no = fn (string $code, ?string $more = null) => ['state' => $code, 'reason' => Unavailable::text($code, $more)] + $empty;
         $coverage = Coverage::of($sources, ['orders'], $none);
         if (! $coverage->isOk()) return $no($coverage->state);
@@ -59,8 +61,10 @@ final class ProductClasses
             if (! $sum->isComplete()) return $no(Unavailable::MISSING_EXCHANGE_RATE, $sum->missingInWords());
             $amounts[$key] = $sum->total();
         }
+        $none = $amounts[SalesFacts::NONE] ?? null;
+        unset($amounts[SalesFacts::NONE]);
         $r = AbcRanking::of($amounts, $currency, $empty['limits']);
 
-        return ['window' => $range->toArray(), 'classes' => $r->classes, 'entries' => $r->entries] + $empty;
+        return ['window' => $range->toArray(), 'classes' => $r->classes, 'entries' => $r->entries, 'total' => $r->total, 'unnamed' => $none === null || $none->isZero() ? null : $none->toString()] + $empty;
     }
 }

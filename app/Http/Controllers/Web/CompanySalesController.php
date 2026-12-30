@@ -50,10 +50,8 @@ class CompanySalesController extends Controller
         $page = max(1, $r->integer('page', 1));
         $rows = array_slice($of, ($page - 1) * 50, 50, true);
         $names = ProductClasses::labels($r->user(), $company, array_keys($rows));
-        $sum = BigDecimal::zero();
-        foreach ($of as $e) $sum = $sum->plus($e['amount']);
 
-        return view('companysales.classes', ['c' => $c, 'class' => $class, 'company' => $company, 'companyName' => $companies[$company], 'sum' => (string) $sum, 'cur' => $c['currency'] === null ? '' : CurrencyCode::label($c['currency']),
+        return view('companysales.classes', ['c' => $c, 'class' => $class, 'company' => $company, 'companyName' => $companies[$company], 'sum' => $class === '' ? $c['total'] : $c['classes'][$class]['amount'], 'cur' => $c['currency'] === null ? '' : CurrencyCode::label($c['currency']),
             'rows' => (new LengthAwarePaginator(array_map(fn (string $k, array $e) => ['key' => $k, 'name' => $names[$k]] + $e, array_keys($rows), array_values($rows)), count($of), 50, $page))->withPath(route('companysales.classes'))->appends(array_filter(['company' => $company, 'class' => $class])),
             'stock' => MirrorScope::areaCompanies('stock', $r->user(), [$company]) !== []]);
     }

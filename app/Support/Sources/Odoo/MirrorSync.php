@@ -549,9 +549,13 @@ final class MirrorSync
         foreach ($records as $r) $whose[$r['id']] = $rows[$r['id']]['odoo_company_id'] ?? $this->lane['id'] ?? $this->mapper->companies[OdooValue::id($r['company_id'] ?? null) ?? 0]['id'] ?? null;
         DB::transaction(function () use ($spec, $entity, $rows, $held, $whose, $now, $run, $advance) {
             $had = 0;
-            foreach (array_chunk(array_keys($rows), 500) as $ids) $had += $this->mine($spec['table'])->whereIn('odoo_id', $ids)->count();
+            $orders = [];   // أوامرُ هذه البنود قبل الكتابة وبعدها: البندُ قد ينتقل من أمرٍ إلى أمر
+            foreach (array_chunk(array_keys($rows), 500) as $ids) {
+                $had += $this->mine($spec['table'])->whereIn('odoo_id', $ids)->count();
+                if ($entity === 'order_lines') array_push($orders, ...$this->mine($spec['table'])->whereIn('odoo_id', $ids)->distinct()->pluck('order_id')->map('strval')->all());
+            }
             $held += $this->write($spec['table'], $rows);
-            if ($entity === 'order_lines') OrderTotals::of(array_column(array_diff_key($rows, $held), 'order_id'));
+            if ($entity === 'order_lines') OrderTotals::of([...$orders, ...array_column(array_diff_key($rows, $held), 'order_id')]);
             $this->hold($entity, $held, $whose, array_keys(array_diff_key($rows, $held)), $now);
             if ($run) {
                 $run->updated_count += $had;

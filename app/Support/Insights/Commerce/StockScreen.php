@@ -59,8 +59,7 @@ final class StockScreen
     public static function item(User $u, string $companyId, string $key): ?array
     {
         $book = StockBook::forReader($u, $companyId);
-        // اسمُ المورّد طرفٌ: يحكمه ما يحكم أسماءَ العملاء
-        $records = $book->records($key, MirrorScope::seesCustomers($u));
+        $records = $book->records($key, MirrorScope::seesVendors($u));
         if ($records === null) return null;
         $row = $book->rows()[$key];
 

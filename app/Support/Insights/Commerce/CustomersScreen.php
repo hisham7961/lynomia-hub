@@ -19,7 +19,7 @@ final class CustomersScreen
     /** @return array<string, string> القوائمُ خلف أعداد الشاشة: الشرائح، ومن توقّف، والاشتراكات */
     public static function lists(): array
     {
-        $out = array_map(fn (array $s) => $s['label'], RfmRules::SEGMENTS) + [self::LAPSED => 'توقّفوا عن الشراء بعد انتظام'];
+        $out = array_map(fn (array $s) => $s['label'], RfmRules::SEGMENTS) + [CustomerBook::SUBSCRIBED => CustomerBook::SUBSCRIBED_SAYS['label'], self::LAPSED => 'توقّفوا عن الشراء بعد انتظام'];
         foreach (Subscriptions::LISTS as $k => $n) $out[self::SUBS . $k] = 'اشتراكات أودو: ' . $n;
 
         return $out;

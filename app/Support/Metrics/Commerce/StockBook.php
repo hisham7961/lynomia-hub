@@ -22,11 +22,16 @@ use Illuminate\Support\Facades\DB;
  * **ماذا سينفد ومتى؟** — كميّاتٌ لا قيمَ لها: المصدرُ لا يعطي تكلفةَ المخزون فلا تُقدَّر.
  *
  * - **المتاح**: مجموعُ المواقع الداخلية ناقصُ المحجوز. وما لم يقل المصدرُ محجوزَه يُقال إنه قبل الحجز.
- * - **البيعُ اليوميّ**: كميّةُ الأوامر المؤكّدة في آخر ٩٠ يوماً مكتملاً ÷ أيّامها. ومن أوّلُ بيعه في المدّة قريبٌ يُقسم على
- *   أيّامه هو، ودون `RATE_MIN_DAYS` لا معدّلَ له.
+ * - **الوحدة**: الرصيدُ بوحدة الصنف، والبيعُ والشراءُ بوحدة البند، فتُحوَّل إليها (`Units`). وما لا يُحوَّل ⇒ الصنفُ «غيرُ
+ *   معلوم» بسببه: بلا معدّلٍ ولا تغطيةٍ ولا اقتراح.
+ * - **البيعُ اليوميّ**: كميّةُ الأوامر المؤكّدة في آخر ٩٠ يوماً مكتملاً ÷ أيّامها. ومن كان أوّلُ بيعه **في التاريخ كلِّه** داخلَ
+ *   المدّة يُقسم على أيّامه هو، ودون `RATE_MIN_DAYS` لا معدّلَ له.
+ * - **يومُ النفاد** يُعدّ من يوم الرصيد (`stock->through`) لا من اليوم.
  * - **ما طُلب ولم يصل**: أوامرُ الشراء المؤكّدة وحدَها. وما فات موعدُه بأكثرَ من `DEAD_DAYS` يُعرض ولا يُعوَّل عليه.
  * - **مهلةُ التوريد**: من يوم الطلب إلى **الموعد المخطَّط**، لأوامرَ وصلت كاملة: ثلاثةٌ للصنف، وإلا ثلاثةٌ لمورّده الأخير،
  *   وإلا إعدادُ المنشأة، وإلا مجهولة. يومُ الوصول الفعليّ لا تحمله المرآة، ولذلك تُسمّى مخطَّطة.
+ * - **ما في الطريق توريدٌ** إن وصل قبل أن ينفد الرصيدُ وكفى معه حتى نهاية المهلة. وإلا فالمقياسُ المهلة: طلبٌ جديدٌ لا يصل
+ *   قبلها، فحبّةٌ تصل غداً لا تُسكت نفاداً بعد أسبوع.
  * - **الاقتراح**: معدّلُ البيع × (المهلة + الاحتياط + مدّة الطلب) − (المتاح + القادم)، متى نزل المتاحُ والقادمُ عمّا يكفي
  *   المهلةَ والاحتياط. وبلا معدّلٍ أو مهلةٍ أو رصيدٍ معلومٍ لا رقمَ يُقترح. ولا أمرَ شراءٍ يُنشأ.
  *
@@ -37,11 +42,14 @@ final class StockBook
 {
     public const RATE_DAYS = 90;
     public const RATE_MIN_DAYS = 14;
-    /** يُنظر إلى ما قبل مدّة المعدّل بمثلها: أكان الصنفُ يُباع قبلها أم هو جديد؟ */
-    private const LOOK_DAYS = 180;
     public const LEAD_MIN = 3;
     private const LEAD_LOOK_DAYS = 730;
     public const DEAD_DAYS = 60;
+
+    /** بنصٍّ واحدٍ في الشاشة والجوال والأداة */
+    public const UNITS = 'الكميّاتُ بوحدة القياس المسجَّلة للصنف في أودو، وما بيع أو طُلب بوحدةٍ أخرى من فئتها حُوّل إليها بمعامل أودو. وما لا معاملَ له فصنفُه غيرُ معلوم: بلا معدّلٍ ولا اقتراح.';
+    private const MIXED_SALES = 'وحدةُ القياس في بيعه غيرُ وحدة الصنف، ولا معاملَ بينهما في المصدر';
+    private const MIXED_PURCHASES = 'وحدةُ القياس في أمر شرائه غيرُ وحدة الصنف، ولا معاملَ بينهما في المصدر';
 
     /** الأعجلُ أوّلاً */
     public const STATES = ['out' => 'نفد', 'short' => 'ينفد قبل وصول التوريد', 'reorder' => 'حان طلبُه', 'ok' => 'يكفي', 'idle' => 'لا بيعَ حديثاً', 'unknown' => 'غيرُ معلوم'];
@@ -71,7 +79,7 @@ final class StockBook
     {
         $why = fn (string $area) => MirrorScope::deniedArea($area, $u) === null ? Unavailable::NO_SUPPLY : Unavailable::NOT_PERMITTED;
 
-        return new self(MirrorScope::areaSources('stock', $u, [$companyId]), MirrorScope::areaSources('purchases', $u, [$companyId]), $why('stock'), $why('purchases'));
+        return PerRequest::once("stock:{$u?->id}:{$companyId}", fn () => new self(MirrorScope::areaSources('stock', $u, [$companyId]), MirrorScope::areaSources('purchases', $u, [$companyId]), $why('stock'), $why('purchases')));
     }
 
     /** للعمل المجدول: الناتجُ لا يُعرض إلا على من يقرأ المجالَ لهذه الشركة */
@@ -90,7 +98,7 @@ final class StockBook
      * كلُّ صنفٍ له رفّ، الأعجلُ أوّلاً.
      *
      * @return array<string, array{state: string, why: ?string, on_hand: ?string, reserved: ?string, free: ?string, rate: ?string, rate_days: ?int, sold: ?string, cover: ?int, runs_out: ?string,
-     *     incoming: ?string, dead: ?string, arrives: ?string, late: bool, lead: ?int, lead_from: ?string, lead_orders: int, suggest: ?string, suggest_why: ?string}>
+     *     incoming: ?string, dead: ?string, arrives: ?string, late: bool, lead: ?int, lead_from: ?string, lead_orders: int, suggest: ?string, suggest_why: ?string, unit: ?string}>
      */
     public function rows(): array
     {
@@ -103,7 +111,7 @@ final class StockBook
             $shelf = $kinds[$key] ?? null;
             // خدمةٌ أو مصروفٌ لا رفَّ له، أو صنفٌ لم يقل المصدرُ أهو مخزون ولا صفَّ رصيدٍ له: لا يُسأل متى ينفد
             if ($shelf === false || ($shelf === null && ! isset($levels[$key]))) continue;
-            $out[$key] = $this->judge($levels[$key] ?? ['on_hand' => BigDecimal::zero(), 'reserved' => BigDecimal::zero()], $sold[$key] ?? null, $coming[$key] ?? null, $leads($key));
+            $out[$key] = $this->judge($levels[$key] ?? ['on_hand' => BigDecimal::zero(), 'reserved' => BigDecimal::zero()], $sold[$key] ?? null, $coming[$key] ?? null, $leads($key)) + ['unit' => $this->units()[$key]['name'] ?? null];
         }
         $rank = array_flip(array_keys(self::STATES));
         uksort($out, fn ($a, $b) => [$rank[$out[$a]['state']], $out[$a]['cover'] ?? PHP_INT_MAX] <=> [$rank[$out[$b]['state']], $out[$b]['cover'] ?? PHP_INT_MAX]
@@ -123,26 +131,31 @@ final class StockBook
 
     private function judge(array $level, ?array $sold, ?array $coming, array $lead): array
     {
-        $today = CarbonImmutable::now((string) config('app.timezone'))->toDateString();
         $free = $level['on_hand']->minus($level['reserved'] ?? 0);
+        $known = $this->purchases->isOk();
+        $mixed = $sold['mixed'] ?? false ? self::MIXED_SALES : ($known && ($coming['mixed'] ?? false) ? self::MIXED_PURCHASES : null);
+        if ($mixed !== null) $sold = ['quantity' => null, 'rate' => null, 'positive' => true, 'why' => $mixed, 'days' => null];
         $rate = $sold['rate'] ?? null;
         $cover = null;
         if ($rate !== null) $cover = $free->isPositive() ? $free->dividedBy($rate, 0, RoundingMode::Down)->toInt() : 0;
-        $known = $this->purchases->isOk();
-        $incoming = $known ? ($coming['quantity'] ?? BigDecimal::zero()) : null;
+        $incoming = ! $known || ($coming['mixed'] ?? false) ? null : ($coming['quantity'] ?? BigDecimal::zero());
         $gap = $known && ($coming['unknown'] ?? false);   // بندٌ لم يقل المصدرُ ما وصل منه
         $next = $coming['next'] ?? null;
         $late = $next === null && $incoming !== null && $incoming->isPositive();
-        $supply = $next ?? ($lead['days'] === null ? null : CarbonImmutable::parse($today, 'UTC')->addDays($lead['days'])->toDateString());
-        $runsOut = $cover === null ? null : CarbonImmutable::parse($today, 'UTC')->addDays($cover)->toDateString();
+        $runsOut = $cover === null ? null : $this->countedOn()->addDays($cover)->toDateString();
+        // أيّامٌ من يوم الرصيد حتى أوّلِ نفادٍ، وفيها ما يصل قبله. والطلبُ الجديدُ يصل بعد المهلة من اليوم
+        $lasts = $rate === null ? null : $this->lasts($free, $rate, $coming['days'] ?? []);
+        $wait = $this->today()->diffInDays($this->countedOn(), true);
+        $until = $lead['days'] === null ? null : (int) $wait + $lead['days'];
 
-        [$suggest, $why, $due] = $this->suggest($free, $rate, $incoming, $gap, $lead['days'], $sold);
+        [$suggest, $why, $due] = $this->suggest($free, $rate, $incoming, $gap, $lead['days'], $sold, $until !== null && $lasts !== null && $lasts < $until + $this->policy['safety']);
         $state = match (true) {
             $rate === null => $sold === null || ! $sold['positive'] ? ($this->sales->isOk() ? 'idle' : 'unknown') : 'unknown',
             ! $free->isPositive() => 'out',
-            $supply === null => 'unknown',
-            ! $known => $cover > $lead['days'] + $this->policy['safety'] ? 'ok' : 'unknown',   // قد يكون في الطريق ما لا نراه
-            $runsOut < $supply => 'short',
+            // بلا مهلةٍ لا يُقال «يكفي»، لكنّ ما ينفد قبل أن يصل المطلوبُ نفادُه معلوم
+            $until === null => $next !== null && $runsOut < $next ? 'short' : 'unknown',
+            ! $known => $cover > $until + $this->policy['safety'] ? 'ok' : 'unknown',   // قد يكون في الطريق ما لا نراه
+            $lasts < $until => 'short',
             $due => 'reorder',
             default => 'ok',
         };
@@ -155,7 +168,7 @@ final class StockBook
     }
 
     /** @return array{0: ?BigDecimal, 1: ?string, 2: bool} الكميّة، أو لماذا لا كميّة، وأحان الطلب */
-    private function suggest(BigDecimal $free, ?BigDecimal $rate, ?BigDecimal $incoming, bool $gap, ?int $lead, ?array $sold): array
+    private function suggest(BigDecimal $free, ?BigDecimal $rate, ?BigDecimal $incoming, bool $gap, ?int $lead, ?array $sold, bool $dry): array
     {
         if ($rate === null) return [null, $sold['why'] ?? ($this->sales->isOk() ? 'لا بيعَ في المدّة' : (string) $this->sales->reason), false];
         if ($lead === null) return [null, 'مهلةُ التوريد غيرُ معلومة', false];
@@ -163,9 +176,36 @@ final class StockBook
         if ($gap) return [null, 'أمرُ شراءٍ قائمٌ لم يقل المصدرُ ما وصل منه', false];
         $have = $free->plus($incoming);
         $need = fn (int $days) => $rate->multipliedBy($days);
-        if ($have->isGreaterThan($need($lead + $this->policy['safety']))) return [null, $incoming->isPositive() ? 'ما في الطريق يكفي إن وصل' : 'لا حاجةَ بعد', false];
+        if ($have->isGreaterThan($need($lead + $this->policy['safety'])) && ! $dry) return [null, $incoming->isPositive() ? 'ما في الطريق يكفي إن وصل' : 'لا حاجةَ بعد', false];
+        $more = $need($lead + $this->policy['safety'] + $this->policy['order'])->minus($have);
 
-        return [$need($lead + $this->policy['safety'] + $this->policy['order'])->minus($have)->toScale(0, RoundingMode::Up), null, true];
+        return $more->isPositive() ? [$more->toScale(0, RoundingMode::Up), null, true] : [null, 'ما في الطريق يكفي، لكنه يصل بعد أن ينفد', true];
+    }
+
+    /** @param array<string, BigDecimal> $arrivals يومُ الوصول ⇒ كميّتُه */
+    private function lasts(BigDecimal $free, BigDecimal $rate, array $arrivals): int
+    {
+        ksort($arrivals);
+        $have = $free;
+        foreach ($arrivals as $day => $quantity) {
+            if ($have->isLessThan($rate->multipliedBy((int) $this->countedOn()->diffInDays(CarbonImmutable::parse($day, 'UTC'), true)))) break;
+            $have = $have->plus($quantity);
+        }
+
+        return $have->isPositive() ? $have->dividedBy($rate, 0, RoundingMode::Down)->toInt() : 0;
+    }
+
+    private function today(): CarbonImmutable
+    {
+        return CarbonImmutable::parse(CarbonImmutable::now((string) config('app.timezone'))->toDateString(), 'UTC');
+    }
+
+    /** اليومُ الذي قُرئ فيه الرصيد */
+    private function countedOn(): CarbonImmutable
+    {
+        $day = $this->stock->through === null ? $this->today() : CarbonImmutable::parse($this->stock->through->toDateString(), 'UTC');
+
+        return $day->min($this->today());
     }
 
     // ── القراءة ──
@@ -186,34 +226,75 @@ final class StockBook
         })();
     }
 
-    /** @return array<string, array{quantity: BigDecimal, positive: bool, days: ?int, rate: ?BigDecimal, why: ?string}> */
+    /** @return array<string, array{quantity: BigDecimal, positive: bool, days: ?int, rate: ?BigDecimal, why: ?string, mixed: bool}> */
     private function sold(): array
     {
         return $this->memo['sold'] ??= (function () {
-            $range = $this->sales->isOk() ? $this->sales->window(self::LOOK_DAYS) : null;
+            $range = $this->sales->isOk() ? $this->sales->window(self::RATE_DAYS) : null;
             if ($range === null) return [];
-            $from = max($range->from(), CarbonImmutable::parse($range->to(), 'UTC')->subDays(self::RATE_DAYS - 1)->toDateString());
             $one = SalesFacts::summable('l.quantity');
-            $out = [];
+            $by = $out = [];
             $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $this->sources, '', new CurrencyConverter(new HubExchangeRates()));
             // بنودُ الأوامر المؤكّدة بالشروط التي يجمع بها رقمُ المبيعات نفسُه
-            foreach ((new Kept($this->sources, $this->sales, $facts))->rows('quantity', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')->groupBy('d.connection_id', 'l.product_odoo_id')
-                ->selectRaw("d.connection_id as c, l.product_odoo_id as p, min(d.order_day) as first_day, sum(case when d.order_day >= ? then {$one} else 0 end) as q, sum(case when d.order_day >= ? and l.quantity is null then 1 else 0 end) as untold", [$from, $from])->get()) as $r) {
-                $q = SalesFacts::exact($r->q);
-                $first = max($from, substr((string) $r->first_day, 0, 10));
+            foreach ((new Kept($this->sources, $this->sales, $facts))->rows('sold', $range, fn () => $facts->joinLines($facts->documents($range))->whereNotNull('l.product_odoo_id')->groupBy('d.connection_id', 'l.product_odoo_id', 'l.uom_odoo_id')
+                ->selectRaw("d.connection_id as c, l.product_odoo_id as p, l.uom_odoo_id as u, min(d.order_day) as first_day, sum({$one}) as q, sum(case when l.quantity is null then 1 else 0 end) as untold")->get()) as $r) {
+                $a = $by[$key = "p:{$r->c}:{$r->p}"] ?? ['q' => BigDecimal::zero(), 'first' => '9999', 'untold' => 0, 'mixed' => false];
+                $q = $this->inItsUnit($key, SalesFacts::exact($r->q), $r->u);
+                $by[$key] = ['q' => $q === null ? $a['q'] : $a['q']->plus($q), 'first' => min($a['first'], substr((string) $r->first_day, 0, 10)), 'untold' => $a['untold'] + (int) $r->untold, 'mixed' => $a['mixed'] || $q === null];
+            }
+            $old = $this->soldBefore($facts, $range, array_keys(array_filter($by, fn (array $a) => $a['first'] > $range->from())));
+            foreach ($by as $key => $a) {
+                $q = $a['q'];
+                $first = isset($old[$key]) ? $range->from() : $a['first'];
                 $days = (int) CarbonImmutable::parse($first, 'UTC')->diffInDays(CarbonImmutable::parse($range->to(), 'UTC')) + 1;
                 $why = match (true) {
-                    (int) $r->untold > 0 => 'بنودُ بيعٍ بلا كميّةٍ في المصدر',
+                    $a['mixed'] => self::MIXED_SALES,
+                    $a['untold'] > 0 => 'بنودُ بيعٍ بلا كميّةٍ في المصدر',
                     ! $q->isPositive() => 'لا بيعَ في المدّة',
                     $days < self::RATE_MIN_DAYS => 'أوّلُ بيعه منذ أقلَّ من ' . self::RATE_MIN_DAYS . ' يوماً، فلا معدّلَ له بعد',
                     default => null,
                 };
-                $out["p:{$r->c}:{$r->p}"] = ['quantity' => $q, 'positive' => $q->isPositive() || (int) $r->untold > 0, 'days' => $days, 'why' => $why,
+                $out[$key] = ['quantity' => $q, 'positive' => $q->isPositive() || $a['untold'] > 0 || $a['mixed'], 'days' => $days, 'why' => $why, 'mixed' => $a['mixed'],
                     'rate' => $why === null ? $q->dividedBy($days, 8, RoundingMode::HalfUp) : null];
             }
 
             return $out;
         })();
+    }
+
+    /**
+     * أصنافٌ أوّلُ بيعها في المدّة بعد أوّلها: أبيعت قبلها قطّ؟ من بيع قبلها فقد انقطع ثم عاد، ومعدّلُه على المدّة كلِّها.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, true>
+     */
+    private function soldBefore(SalesFacts $facts, DateRange $range, array $keys): array
+    {
+        if ($keys === [] || $this->sales->since === null || $this->sales->since >= $range->from()) return [];
+        $before = DateRange::of($this->sales->since, CarbonImmutable::parse($range->from(), 'UTC')->subDay()->toDateString(), 'days');
+        $out = [];
+        foreach (array_chunk($keys, 500) as $some) {
+            $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $some);
+            foreach ($facts->joinLines($facts->documents($before))->whereIn('l.product_odoo_id', $ids)->distinct()->get(['d.connection_id as c', 'l.product_odoo_id as p']) as $r) $out["p:{$r->c}:{$r->p}"] = true;
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, array{id: ?int, name: ?string, shelf: ?bool}> */
+    private function units(): array
+    {
+        return $this->memo['units'] ??= DB::table('odoo_products')->whereIn('connection_id', $this->connections())
+            ->get(['connection_id', 'odoo_id', 'stockable', 'uom_odoo_id', 'uom_name'])->mapWithKeys(fn ($r) => ["p:{$r->connection_id}:{$r->odoo_id}" => [
+                'id' => $r->uom_odoo_id === null ? null : (int) $r->uom_odoo_id, 'name' => $r->uom_name, 'shelf' => $r->stockable === null ? null : (bool) $r->stockable]])->all();
+    }
+
+    /** null = لا تُحوَّل: كميّةُ البند بوحدةٍ غير وحدة صنفها */
+    private function inItsUnit(string $key, BigDecimal $quantity, mixed $unit): ?BigDecimal
+    {
+        $this->memo['uoms'] ??= new Units($this->connections());
+
+        return $this->memo['uoms']->convert(explode(':', $key)[1], $quantity, $unit === null ? null : (int) $unit, $this->units()[$key]['id'] ?? null);
     }
 
     /** بنودُ الشراء المؤكّد التي لم تصل كاملة (p أمرٌ، l بند) */
@@ -228,7 +309,7 @@ final class StockBook
             ->whereIn('p.odoo_company_id', $this->buying->pluck('id')->all())->whereNull('p.removed_at')->whereNull('l.removed_at')->whereIn('p.state', ['purchase', 'done'])->whereNotNull('l.product_odoo_id');
     }
 
-    /** @return array<string, array{quantity: BigDecimal, dead: BigDecimal, unknown: bool, next: ?string}> */
+    /** @return array<string, array{quantity: BigDecimal, dead: BigDecimal, unknown: bool, mixed: bool, next: ?string, days: array<string, BigDecimal>}> */
     private function coming(): array
     {
         return $this->memo['coming'] ??= (function () {
@@ -236,15 +317,20 @@ final class StockBook
             $today = CarbonImmutable::now((string) config('app.timezone'))->toDateString();
             $dead = CarbonImmutable::parse($today, 'UTC')->subDays(self::DEAD_DAYS)->toDateString();
             $out = [];
-            foreach ($this->open()->groupBy('p.connection_id', 'l.product_odoo_id', 'day')
-                ->selectRaw('p.connection_id as c, l.product_odoo_id as i, coalesce(l.planned_day, p.planned_day, p.order_day) as day, sum(' . SalesFacts::summable('l.quantity - coalesce(l.received, 0)') . ') as q, sum(case when l.received is null then 1 else 0 end) as untold')->get() as $r) {
+            foreach ($this->open()->groupBy('p.connection_id', 'l.product_odoo_id', 'l.uom_odoo_id', 'day')
+                ->selectRaw('p.connection_id as c, l.product_odoo_id as i, l.uom_odoo_id as u, coalesce(l.planned_day, p.planned_day, p.order_day) as day, sum(' . SalesFacts::summable('l.quantity - coalesce(l.received, 0)') . ') as q, sum(case when l.received is null then 1 else 0 end) as untold')->get() as $r) {
                 $day = $r->day === null ? null : substr((string) $r->day, 0, 10);
-                $a = $out[$key = "p:{$r->c}:{$r->i}"] ?? ['quantity' => BigDecimal::zero(), 'dead' => BigDecimal::zero(), 'unknown' => false, 'next' => null];
+                $a = $out[$key = "p:{$r->c}:{$r->i}"] ?? ['quantity' => BigDecimal::zero(), 'dead' => BigDecimal::zero(), 'unknown' => false, 'mixed' => false, 'next' => null, 'days' => []];
                 $in = $day !== null && $day < $dead ? 'dead' : 'quantity';
-                $a[$in] = $a[$in]->plus(SalesFacts::exact($r->q));
+                $q = $this->inItsUnit($key, SalesFacts::exact($r->q), $r->u);
+                if ($q !== null) $a[$in] = $a[$in]->plus($q);
                 if ($in === 'quantity') {
+                    $a['mixed'] = $a['mixed'] || $q === null;
                     $a['unknown'] = $a['unknown'] || (int) $r->untold > 0;
-                    if ($day !== null && $day >= $today) $a['next'] = $a['next'] === null ? $day : min($a['next'], $day);
+                    if ($day !== null && $day >= $today) {
+                        $a['next'] = $a['next'] === null ? $day : min($a['next'], $day);
+                        if ($q !== null) $a['days'][$day] = ($a['days'][$day] ?? BigDecimal::zero())->plus($q);
+                    }
                 }
                 $out[$key] = $a;
             }
@@ -287,8 +373,7 @@ final class StockBook
     /** @return array<string, ?bool> الصنفُ ⇒ أله رفّ؟ */
     private function kinds(): array
     {
-        return $this->memo['kinds'] ??= DB::table('odoo_products')->whereIn('connection_id', $this->sources->pluck('connection_id')->unique()->values()->all())->whereNotNull('stockable')
-            ->get(['connection_id', 'odoo_id', 'stockable'])->mapWithKeys(fn ($r) => ["p:{$r->connection_id}:{$r->odoo_id}" => (bool) $r->stockable])->all();
+        return array_map(fn (array $p) => $p['shelf'], $this->units());
     }
 
     /** أسماءُ أصنافٍ خرجت من هذا الكتاب نفسِه @param list<string> $keys @return array<string, string> */
@@ -297,7 +382,7 @@ final class StockBook
         $ids = array_map(fn (string $k) => (int) substr((string) strrchr($k, ':'), 1), $keys);
         $names = [];
         foreach (array_chunk($ids, 1000) as $some) {
-            foreach (DB::table('odoo_products')->whereIn('connection_id', $this->sources->pluck('connection_id')->unique()->values()->all())->whereIn('odoo_id', $some)->get(['connection_id', 'odoo_id', 'name', 'default_code']) as $r) {
+            foreach (DB::table('odoo_products')->whereIn('connection_id', $this->connections())->whereIn('odoo_id', $some)->get(['connection_id', 'odoo_id', 'name', 'default_code']) as $r) {
                 $names["p:{$r->connection_id}:{$r->odoo_id}"] = $r->name . ($r->default_code ? " ({$r->default_code})" : '');
             }
         }
@@ -320,13 +405,14 @@ final class StockBook
             ->orderByDesc('quantity')->orderBy('odoo_id')->limit(100)->get(['location_name', 'quantity', 'reserved']);
         $open = $this->purchases->isOk() ? $this->open()->where('p.connection_id', $connection)->where('l.product_odoo_id', (int) $id)
             ->when($vendors, fn (Builder $q) => $q->leftJoin('odoo_partners as v', fn ($j) => $j->on('v.connection_id', '=', 'p.connection_id')->on('v.odoo_id', '=', 'p.partner_odoo_id'))->addSelect('v.name as vendor'))
+            ->leftJoin('odoo_uoms as m', fn ($j) => $j->on('m.connection_id', '=', 'p.connection_id')->on('m.odoo_id', '=', 'l.uom_odoo_id'))
             ->orderBy(DB::raw('coalesce(l.planned_day, p.planned_day, p.order_day)'))->orderBy('p.odoo_id')->orderBy('l.odoo_id')->limit(100)
-            ->addSelect(['p.name', 'p.order_day', DB::raw('coalesce(l.planned_day, p.planned_day) as planned'), 'l.quantity', 'l.received'])->get() : collect();
+            ->addSelect(['m.name as unit', 'p.name', 'p.order_day', DB::raw('coalesce(l.planned_day, p.planned_day) as planned'), 'l.quantity', 'l.received'])->get() : collect();
         $n = fn (mixed $v) => $v === null ? null : self::plain(BigDecimal::of((string) $v));
 
         return ['levels' => $levels->map(fn ($r) => ['location' => $r->location_name, 'quantity' => $n($r->quantity), 'reserved' => $n($r->reserved)])->all(),
             'purchases' => $open->map(fn ($r) => ['name' => $r->name ?: '—', 'day' => substr((string) $r->order_day, 0, 10), 'planned' => $r->planned === null ? null : substr((string) $r->planned, 0, 10),
-                'quantity' => $n($r->quantity), 'received' => $n($r->received), 'vendor' => $vendors ? $r->vendor : null])->all(),
+                'quantity' => $n($r->quantity), 'received' => $n($r->received), 'unit' => $r->unit, 'vendor' => $vendors ? $r->vendor : null])->all(),
             'vendors' => $vendors];
     }
 
@@ -334,6 +420,12 @@ final class StockBook
     public function ratePeriod(?int $days): ?array
     {
         return $days === null || $this->sales->asOf === null ? null : ['from' => CarbonImmutable::parse($this->sales->asOf, 'UTC')->subDays($days - 1)->toDateString(), 'to' => $this->sales->asOf];
+    }
+
+    /** @return list<string> */
+    private function connections(): array
+    {
+        return $this->sources->pluck('connection_id')->unique()->values()->all();
     }
 
     /** @return list<string> */

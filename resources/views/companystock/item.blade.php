@@ -11,15 +11,16 @@
 <section class="sl-change" aria-labelledby="sk-h1">
     <h3 id="sk-h1">@if ($i['cover'] === null) متى ينفد: غيرُ معلوم @elseif ($i['cover'] === 0) لا رصيدَ متاحاً الآن @else ينفد نحو {{ $i['runs_out'] }} @endif</h3>
     <p class="sl-fig">@if ($i['cover'] !== null)<bdi>{{ \App\Support\Platform\Counted::of((int) $i['cover'], 'day') }}</bdi> <small>يكفيها المتاح</small>@else<span class="nil">{{ $i['why'] ?? 'لا بيعَ في آخر 90 يوماً' }}</span>@endif</p>
-    <p class="sl-note">@if ($i['suggest'] !== null)اطلب نحو <b>{{ $n($i['suggest']) }}</b>: تكفي مهلةَ التوريد ({{ \App\Support\Platform\Counted::of((int) $i['lead'], 'day') }}) و{{ \App\Support\Platform\Counted::of((int) $i['policy']['safety'], 'day') }} احتياطاً و{{ \App\Support\Platform\Counted::of((int) $i['policy']['order'], 'day') }} بعدها، بعد طرح المتاح وما في الطريق.@else لا كميّةَ مقترحة: {{ $i['suggest_why'] }}.@endif</p>
+    <p class="sl-note">@if ($i['suggest'] !== null)اطلب نحو <b>{{ $n($i['suggest']) }}@if ($i['unit']) {{ $i['unit'] }}@endif</b>: تكفي مهلةَ التوريد ({{ \App\Support\Platform\Counted::of((int) $i['lead'], 'day') }}) و{{ \App\Support\Platform\Counted::of((int) $i['policy']['safety'], 'day') }} احتياطاً و{{ \App\Support\Platform\Counted::of((int) $i['policy']['order'], 'day') }} بعدها، بعد طرح المتاح وما في الطريق.@else لا كميّةَ مقترحة: {{ $i['suggest_why'] }}.@endif</p>
     <dl class="sl-counts">
-        <div><dt>في المواقع الداخلية</dt><dd>{{ $n($i['on_hand']) }}</dd></div>
+        <div><dt>في المواقع الداخلية@if ($i['unit']) <small>{{ $i['unit'] }}</small>@endif</dt><dd>{{ $n($i['on_hand']) }}</dd></div>
         <div><dt>محجوزٌ منها</dt><dd>{{ $n($i['reserved']) }}</dd></div>
-        <div><dt>بيع في {{ $i['rate_days'] ?? \App\Support\Metrics\Commerce\StockBook::RATE_DAYS }} يوماً</dt><dd>@if ($sales && $i['sold'] !== null && $i['sold'] !== '0')<a href="{{ $sales }}" title="أوامرُ البيع خلف هذا الرقم">{{ $n($i['sold']) }}</a>@else{{ $i['sales']['state'] === 'ok' ? '0' : 'غيرُ معلوم' }}@endif</dd></div>
+        <div><dt>بيع في {{ $i['rate_days'] ?? \App\Support\Metrics\Commerce\StockBook::RATE_DAYS }} يوماً</dt><dd>@if ($sales && $i['sold'] !== null && $i['sold'] !== '0')<a href="{{ $sales }}" title="أوامرُ البيع خلف هذا الرقم">{{ $n($i['sold']) }}</a>@else{{ $i['sold'] ?? ($i['state'] === 'idle' ? '0' : 'غيرُ معلوم') }}@endif</dd></div>
         <div><dt>البيعُ اليوميّ</dt><dd>{{ $i['rate'] === null ? '—' : $n($i['rate']) }}</dd></div>
         <div><dt>طُلب ولم يصل</dt><dd>{{ $n($i['incoming']) }}</dd></div>
         <div><dt>مهلةُ التوريد المخطَّطة @if ($from)<small>{{ $from }}</small>@endif</dt><dd>{{ $i['lead'] === null ? 'غيرُ معلومة' : \App\Support\Platform\Counted::of((int) $i['lead'], 'day') }}</dd></div>
     </dl>
+    <p class="sub">{{ \App\Support\Metrics\Commerce\StockBook::UNITS }}@unless ($i['unit']) ووحدةُ هذا الصنف لم يذكرها المصدر.@endunless {{ \App\Support\Metrics\Commerce\Coverage::RETURNS }}</p>
 </section>
 <section class="sl-why" aria-labelledby="sk-h2"><h3 id="sk-h2">أوامرُ الشراء التي لم تصل كاملة</h3>
 @if ($i['purchases']['state'] !== 'ok')<p class="sl-note bad">{{ $i['purchases']['reason'] }}.</p>
@@ -27,7 +28,7 @@
 @else
     @if ($i['dead'])<p class="sub">منها {{ $n($i['dead']) }} فات موعدُها بأكثرَ من {{ \App\Support\Metrics\Commerce\StockBook::DEAD_DAYS }} يوماً: لا يُعوَّل عليها في الحساب، ويحسن إغلاقُها في أودو أو متابعتُها.</p>@endif
     <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">أوامر شراء لم تصل كاملة</caption><thead><tr><th scope="col">الأمر</th>@if ($i['records']['vendors'])<th scope="col">المورّد</th>@endif<th scope="col">يومُ الطلب</th><th scope="col">الموعد المخطَّط</th><th scope="col">المطلوب</th><th scope="col">وصل منه</th></tr></thead>
-        <tbody>@foreach ($i['records']['purchases'] as $p)<tr><th scope="row"><bdi>{{ $p['name'] }}</bdi></th>@if ($i['records']['vendors'])<td>{{ $p['vendor'] ?? '—' }}</td>@endif<td class="mono">{{ $p['day'] }}</td><td class="mono">{{ $p['planned'] ?? '—' }}</td><td class="mono">{{ $n($p['quantity']) }}</td><td class="mono">{{ $n($p['received']) }}</td></tr>@endforeach</tbody></table></div>
+        <tbody>@foreach ($i['records']['purchases'] as $p)<tr><th scope="row"><bdi>{{ $p['name'] }}</bdi></th>@if ($i['records']['vendors'])<td>{{ $p['vendor'] ?? '—' }}</td>@endif<td class="mono">{{ $p['day'] }}</td><td class="mono">{{ $p['planned'] ?? '—' }}</td><td class="mono">{{ $n($p['quantity']) }}@if ($p['unit']) <small>{{ $p['unit'] }}</small>@endif</td><td class="mono">{{ $n($p['received']) }}</td></tr>@endforeach</tbody></table></div>
 @endif
 </section>
 <section class="sl-why" aria-labelledby="sk-h3"><h3 id="sk-h3">أين هو</h3>

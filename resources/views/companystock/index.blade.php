@@ -26,12 +26,12 @@
 @if ($s['rows']->isEmpty())
     <p class="sub">{{ $s['counts']['all'] === 0 ? 'لا أصنافَ مخزنيّةٌ في المصدر لهذه الشركة.' : 'لا صنفَ في هذه الحال.' }}@if ($s['counts']['unknown']) و<a href="{{ route('companystock.index', ['company' => $company, 'state' => 'unknown']) }}">{{ $s['counts']['unknown'] }} غيرُ معلومة</a>: لم يُحكم عليها.@endif</p>
 @else
-    <p class="sub">الشريطُ أيّامٌ يكفيها المتاحُ بمعدّل بيعه، والعلامةُ موعدُ وصول التوريد القادم أو مهلةُ طلبٍ جديد. المقياسُ 60 يوماً.</p>
+    <p class="sub">الشريطُ أيّامٌ يكفيها المتاحُ بمعدّل بيعه، والعلامةُ مهلةُ طلبٍ جديد، أو موعدُ التوريد القادم إن لم تُعلم. المقياسُ 60 يوماً.</p>
     <ol class="sl-bars one">@foreach ($s['rows'] as $r)
-        @php $reach = $r['arrives'] !== null ? max(0, (int) now()->startOfDay()->diffInDays($r['arrives'], false)) : $r['lead']; @endphp
+        @php $reach = $r['lead'] ?? ($r['arrives'] === null ? null : max(0, (int) now()->startOfDay()->diffInDays($r['arrives'], false))); @endphp
         <li class="{{ in_array($r['state'], ['out', 'short'], true) ? 'dn' : 'up' }}">
             <div class="who"><b><a href="{{ route('companystock.item', ['company' => $company, 'item' => $r['key']]) }}">{{ $r['name'] }}</a></b>
-                <small><em>{{ \App\Support\Metrics\Commerce\StockBook::STATES[$r['state']] }}</em>@if (($r['class'] ?? '-') !== '-')، فئة {{ $abc[$r['class']] }}@endif<br>المتاح {{ $n($r['free']) }}@if ($r['rate'] !== null)، يُباع {{ $n($r['rate']) }} كلَّ يوم@endif{{ '' }}@if ($r['incoming'] !== null && $r['incoming'] !== '0')، وفي الطريق {{ $n($r['incoming']) }}@if ($r['late']) فات موعدُها@elseif ($r['arrives']) تصل <bdi>{{ $r['arrives'] }}</bdi>@endif{{ '' }}@endif</small></div>
+                <small><em>{{ \App\Support\Metrics\Commerce\StockBook::STATES[$r['state']] }}</em>@if (($r['class'] ?? '-') !== '-')، فئة {{ $abc[$r['class']] }}@endif<br>المتاح {{ $n($r['free']) }}@if ($r['unit']) {{ $r['unit'] }}@endif{{ '' }}@if ($r['rate'] !== null)، يُباع {{ $n($r['rate']) }} كلَّ يوم@endif{{ '' }}@if ($r['incoming'] !== null && $r['incoming'] !== '0')، وفي الطريق {{ $n($r['incoming']) }}@if ($r['late']) فات موعدُها@elseif ($r['arrives']) تصل <bdi>{{ $r['arrives'] }}</bdi>@endif{{ '' }}@endif</small></div>
             <div class="track" aria-hidden="true">@if ($r['cover'] !== null)<i style="--w:{{ min(100, (int) round($r['cover'] * 100 / 60)) }}%"></i>@endif @if ($reach !== null)<s style="--w:{{ min(100, (int) round($reach * 100 / 60)) }}%"></s>@endif</div>
             <div class="val">@if ($r['cover'] === null)<small>{{ $r['why'] ?? 'لا بيعَ في 90 يوماً' }}</small>@else{{ $r['cover'] === 0 ? 'لا رصيد' : \App\Support\Platform\Counted::of((int) $r['cover'], 'day') }} @endif
                 <small>@if ($r['suggest'] !== null)اطلب نحو {{ $n($r['suggest']) }}@elseif ($r['cover'] !== null){{ $r['suggest_why'] }}@endif</small></div></li>@endforeach</ol>
@@ -43,9 +43,10 @@
 
 <section class="sl-src" aria-labelledby="sk-h2"><h3 id="sk-h2">كيف تُحسب</h3>
     <dl><div><dt>المتاح</dt><dd>مجموعُ المواقع الداخلية ناقصُ المحجوز. بلا قيمةٍ ماليّة: المصدرُ لا يعطي تكلفةَ المخزون.</dd></div>
-        <div><dt>البيعُ اليوميّ</dt><dd>كميّةُ الأوامر المؤكّدة في آخر {{ \App\Support\Metrics\Commerce\StockBook::RATE_DAYS }} يوماً مكتملاً على أيّامها. وأيّامُ نفاد الصنف تُنزل معدّلَه عن طلبه الحقيقيّ. والكميّاتُ بوحدة كلِّ مستندٍ كما كُتبت.</dd></div>
+        <div><dt>البيعُ اليوميّ</dt><dd>كميّةُ الأوامر المؤكّدة في آخر {{ \App\Support\Metrics\Commerce\StockBook::RATE_DAYS }} يوماً مكتملاً على أيّامها. وأيّامُ نفاد الصنف تُنزل معدّلَه عن طلبه الحقيقيّ. {{ \App\Support\Metrics\Commerce\Coverage::RETURNS }}</dd></div>
+        <div><dt>الوحدة</dt><dd>{{ \App\Support\Metrics\Commerce\StockBook::UNITS }} وصنفٌ لم تُذكر وحدتُه بجانب رقمه لم يذكرها المصدر.</dd></div>
         <div><dt>مهلةُ التوريد</dt><dd>من يوم الطلب إلى الموعد المخطَّط، في {{ \App\Support\Metrics\Commerce\StockBook::LEAD_MIN }} أوامرَ وصلت كاملةً للصنف أو لمورّده الأخير. وإلا فمن الإعدادات: {{ $s['policy']['lead'] === null ? 'لم تُدخَل، فمن لا مهلةَ له بلا اقتراح' : \App\Support\Platform\Counted::of((int) $s['policy']['lead'], 'day') }}. يومُ الوصول الفعليّ لا يحمله المصدرُ المستورد.</dd></div>
-        <div><dt>الاقتراح</dt><dd>ما يكفي المهلةَ و{{ \App\Support\Platform\Counted::of((int) $s['policy']['safety'], 'day') }} احتياطاً و{{ \App\Support\Platform\Counted::of((int) $s['policy']['order'], 'day') }} بعدها، ناقصَ المتاح وما في الطريق. وما فات موعدُه بأكثرَ من {{ \App\Support\Metrics\Commerce\StockBook::DEAD_DAYS }} يوماً لا يُعوَّل عليه.</dd></div>
+        <div><dt>الاقتراح</dt><dd>ما يكفي المهلةَ و{{ \App\Support\Platform\Counted::of((int) $s['policy']['safety'], 'day') }} احتياطاً و{{ \App\Support\Platform\Counted::of((int) $s['policy']['order'], 'day') }} بعدها، ناقصَ المتاح وما في الطريق. وما في الطريق توريدٌ إن وصل قبل أن ينفد الصنفُ وكفى حتى نهاية المهلة. وما فات موعدُه بأكثرَ من {{ \App\Support\Metrics\Commerce\StockBook::DEAD_DAYS }} يوماً لا يُعوَّل عليه.</dd></div>
         @if ($s['unclassified'])<div><dt>خارجَ القائمة</dt><dd>{{ \App\Support\Platform\Counted::of($s['unclassified'], 'item') }} مبيعةٌ لم يقل المصدرُ أهي مخزون، ولا رصيدَ لها فيه.</dd></div>@endif
         <div><dt>آخرُ يومٍ مكتمل</dt><dd>الكميّات {{ $s['stock']['as_of'] }}@if ($s['sales']['as_of'])، المبيعات {{ $s['sales']['as_of'] }}@endif{{ '' }}@if ($s['purchases']['as_of'])، المشتريات {{ $s['purchases']['as_of'] }}@endif</dd></div></dl></section>
 @endif

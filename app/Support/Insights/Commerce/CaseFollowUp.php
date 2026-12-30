@@ -19,6 +19,7 @@ use Illuminate\Validation\ValidationException;
  * المهامّ، على مثال `SalesFollowUp` وبأدواته نفسِها (`ProposalService`، `Remediation`).
  *
  * والحالةُ التي حُسمت (اعتُمدت أو رُفضت أو سبقت آخرَ مهمّة) لا تُقترح ثانيةً في وقوعها نفسِه؛ والجديدةُ وحدَها تُقترح.
+ * والمرفوضةُ لا تعود ولو أُطفئ الرصدُ وعاد فصار لها وقوعٌ جديد، حتى يراها الراصدُ تعافت (`recovered`).
  * ونصُّ المهمّة بلا مبالغ ولا أسماءِ عملاء: قد تُسند إلى من لا يراها. ولا أمرَ شراءٍ ولا كتابةَ في أودو.
  */
 abstract class CaseFollowUp implements ActionProposal
@@ -62,12 +63,35 @@ abstract class CaseFollowUp implements ActionProposal
     private function undecided(string $companyId): array
     {
         $done = [];
-        foreach (AiProposal::query()->where('kind', $this->watch()->kind())->where('record_id', $companyId)->whereIn('status', ['applied', 'rejected'])->orderBy('created_at')->orderBy('id')->pluck('current_value') as $v) {
-            $done += array_flip(explode(',', (string) $v));
+        foreach ($this->decided($companyId, ['applied', 'rejected']) as $p) {
+            $done += array_flip(explode(',', (string) $p->current_value));
+            if ($p->status === 'rejected') $done += array_flip(self::standing($p));
         }
         $since = $this->task($companyId)?->created_at?->toDateTimeString();
 
-        return array_filter($this->watch()->open($companyId), fn (array $c) => ! isset($done[$c['episode']]) && ($since === null || $c['since'] > $since));
+        return array_filter($this->watch()->open($companyId), fn (array $c) => ! isset($done[$c['episode']]) && ! isset($done[strtok($c['episode'], ':')]) && ($since === null || $c['since'] > $since));
+    }
+
+    /** @param list<string> $status @return list<AiProposal> */
+    private function decided(string $companyId, array $status): array
+    {
+        return array_values(AiProposal::query()->where('kind', $this->watch()->kind())->where('record_id', $companyId)->whereIn('status', $status)->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /** أرقامُ تنبيهات الحالات المرفوضة التي لم تتعافَ منذ رُفضت @return list<string> */
+    private static function standing(AiProposal $p): array
+    {
+        return array_values(array_diff(array_map(fn (string $e) => (string) strtok($e, ':'), array_filter(explode(',', (string) $p->current_value))), array_map('strval', (array) ($p->evidence['recovered'] ?? []))));
+    }
+
+    /** بعد فحصٍ على أرقامٍ معلومة: ما رُفض ثم تعافى يصير خبراً جديداً إن عاد @param list<string> $still ما لم يتعافَ */
+    public function recovered(string $companyId, array $still): void
+    {
+        foreach ($this->decided($companyId, ['rejected']) as $p) {
+            if (($ids = self::standing($p)) === []) continue;
+            $well = array_diff($ids, $this->watch()->idsOf($companyId, $still));
+            if ($well !== []) $p->forceFill(['evidence' => ['recovered' => array_values(array_unique([...(array) ($p->evidence['recovered'] ?? []), ...$well]))]])->save();
+        }
     }
 
     /** @param list<string> $cases @return array{title: string, due: string, body: string}|null */

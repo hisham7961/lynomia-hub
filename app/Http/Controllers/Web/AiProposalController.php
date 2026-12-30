@@ -45,7 +45,8 @@ class AiProposalController extends Controller
     public function reject(Request $r, string $id)
     {
         [$u, $p] = $this->find($id);
-        $d = $r->validate(['reason' => ['nullable', 'string', 'max:300']]);
+        // رفضُ الفعل يُسكت حالتَه حتى تتعافى، فسببُه لازمٌ هنا كما في شاشته
+        $d = $r->validate(['reason' => [ProposalService::action($p->kind) === null ? 'nullable' : 'required', 'string', 'max:300']], ['reason.required' => 'اكتب سببَ الرفض']);
         $res = ProposalService::reject($u, $p, $d['reason'] ?? null);
 
         return back()->with($res['ok'] ? 'ok' : 'err', $res['ok'] ? 'رُفض الاقتراح' : 'تعذّر الرفض: ' . $res['why']);

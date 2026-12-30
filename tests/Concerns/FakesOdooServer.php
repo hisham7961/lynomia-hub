@@ -150,6 +150,7 @@ trait FakesOdooServer
         'account.move.line' => ['id', 'move_id', 'company_id', 'product_id', 'name', 'quantity', 'price_subtotal', 'price_total', 'display_type', 'write_date',
             'account_id', 'journal_id', 'partner_id', 'date', 'date_maturity', 'debit', 'credit', 'currency_id', 'amount_currency', 'parent_state', 'move_name', 'move_type'],
         'product.product' => ['id', 'name', 'default_code', 'categ_id', 'active', 'type', 'is_storable', 'write_date'],
+        'uom.uom' => ['id', 'name', 'category_id', 'factor', 'factor_inv', 'relative_uom_id', 'parent_path', 'write_date'],
         'account.account' => ['id', 'name', 'code', 'account_type', 'company_ids', 'active', 'write_date'],
         'account.journal' => ['id', 'name', 'type', 'company_id', 'currency_id', 'default_account_id', 'active', 'write_date'],
         'account.payment' => ['id', 'name', 'company_id', 'amount', 'currency_id', 'state', 'payment_type', 'partner_type', 'partner_id', 'date', 'journal_id', 'move_id',
