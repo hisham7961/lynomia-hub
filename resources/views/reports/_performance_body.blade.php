@@ -43,6 +43,7 @@
         @if (($pfN['summary'] ?? '') !== '')
             <p class="pe-lead"><b>الخلاصة:</b> {{ $pfText($pfN['summary']) }}</p>
         @endif
+        @foreach ((array) ($pfN['notes'] ?? []) as $pfNote)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $pfNote }}</div>@endforeach
         @foreach (\App\Support\Ai\Reports\EmployeePerformance::SECTIONS as $pfKey => $pfLabel)
             @php $pfItems = (array) ($pfN[$pfKey] ?? []); @endphp
             <div class="pe-para">

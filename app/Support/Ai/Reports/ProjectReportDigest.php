@@ -14,8 +14,10 @@ use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Platform\Redactor;
 use App\Support\Workforce\DailyWorkCompliance;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -499,6 +501,7 @@ final class ProjectReportDigest
     public static function ask(GovernedCompletion $gc, array $previous, array $items, array $project = []): array
     {
         $ctx = AskContext::open();
+        unset($previous['notes']);   // ما كتبه الخادمُ عن الملخّص السابق لا يعود إلى النموذج ليدمجه
         $payload = ['previous_summary' => $previous === [] ? null : $previous, 'reports' => array_values($items)];
         if ($project !== []) $payload['project'] = $project;
         $data = $ctx->openFence() . "\n"
@@ -525,6 +528,7 @@ final class ProjectReportDigest
         if ($sections['overview'] === '' && array_sum(array_map('count', array_intersect_key($sections, self::SECTIONS))) === 0) {
             return ['ok' => false, 'code' => AskFailures::MODEL_NO_OUTPUT];
         }
+        if (($notes = CheckList::notes(implode("\n", Arr::flatten($sections)), $payload)) !== []) $sections['notes'] = $notes;
 
         return ['ok' => true, 'sections' => $sections, 'model' => $res['model'] ?? null,
             'progress' => $project !== [] ? ProgressFromReports::parse($json) : null];

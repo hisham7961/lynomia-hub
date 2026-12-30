@@ -14,6 +14,7 @@ use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Insights\ActionCenter;
 use App\Support\Insights\KpiCentre;
 use App\Support\Platform\SchemaCache;
@@ -119,8 +120,9 @@ final class ExecBrief
             $sig = is_numeric($it['n'] ?? null) ? ($signals[(int) $it['n'] - 1] ?? null) : null;
             $title = AuditorAi::str($it['title'], 160);
             if ($title === '') continue;
-            $picked[] = ['title' => $title, 'why' => AuditorAi::str($it['why'] ?? '', 300), 'decision' => AuditorAi::str($it['decision'] ?? '', 300),
-                'sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig)];
+            $said = ['title' => $title, 'why' => AuditorAi::str($it['why'] ?? '', 300), 'decision' => AuditorAi::str($it['decision'] ?? '', 300)];
+            $picked[] = $said + ['sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig),
+                'notes' => [...($sig === null ? ['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.'] : []), ...CheckList::notes(implode("\n", $said), ['signals' => $items, 'ai' => $ai])]];
         }
         if ($picked === []) return self::fail($u, AskFailures::MALFORMED_MODEL_RESPONSE);
 

@@ -24,6 +24,7 @@
             @if (! empty($it['sev']))<span class="bdg {{ $it['sev'] === 'حرج' ? 'bad' : 'wn' }}">{{ $it['sev'] }}</span>@endif
             @if (! empty($it['why']))<p>لماذا الآن: {{ $it['why'] }}</p>@endif
             @if (! empty($it['decision']))<p class="br-do"><b>القرارُ المطلوب:</b> {{ $it['decision'] }}</p>@endif
+            @foreach ($it['notes'] ?? [] as $note)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $note }}</div>@endforeach
             @if (! empty($it['url']))<a class="btn p sm" href="{{ $it['url'] }}">افتح ↗</a>@endif
         </li>
     @endforeach

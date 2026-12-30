@@ -30,11 +30,11 @@ final class ClaimCheck
 
     private const DO_EN = '(?:send|e?mail|close|approve|reject|cancel|delete|remove|create|add|update|change|pay|transfer|sign|submit|schedule|book|assign|notify|remind|complete|register|renew|publish|activate|mark)(?![a-z])';
 
-    /** المجهولُ المذكّر لا يُعرف من الأمر إلا بضمّته («أُغلق» و«أغلق»)، فيُقرأ قبل الطيّ ويُكتب «تم تنفيذ» */
-    private const PASSIVE = '/(?<!\p{L})([وف]?)(?:أُ(?:رسل|غلق|قفل|لغي|نشئ|ضيف|بلغ|شعر|سند|كمل|نجز|نهي|وقف|صدر)|اعتُمد|حُذف|سُجل|دُفع|سُدد|صُرف|حُول|عُدل|غُير|حُدث|جُدد|نُشر|وُقع|رُفض|نُفذ|حُجز|نُقل|رُحل|فُعل|عُطل)(?!\p{L})/u';
+    /** المجهولُ المذكّر لا يُعرف من الأمر إلا بضمّته («أُغلق» و«أغلق»)، فيُقرأ قبل الطيّ ويُكتب «تم تنفيذ/أغلق» */
+    private const PASSIVE = '/(?<!\p{L})([وف]?)(أُ(?:رسل|غلق|قفل|لغي|نشئ|ضيف|بلغ|شعر|سند|كمل|نجز|نهي|وقف|صدر)|اعتُمد|حُذف|سُجل|دُفع|سُدد|صُرف|حُول|عُدل|غُير|حُدث|جُدد|نُشر|وُقع|رُفض|نُفذ|حُجز|نُقل|رُحل|فُعل|عُطل)(?!\p{L})/u';
 
     /** قولٌ إن فعلاً وقع أو يقع الآن */
-    private const HAPPENED = '/(?<!\p{L})[وف]?(?:تمت?|جري|جرت|جاري?(?! (?:ال)?تنفيذ)|(?:يجري|يتم) الان)(?: (?:الان|للتو|بالفعل|بنجاح))* (?:ال)?' . self::ACT
+    private const HAPPENED = '/(?<!\p{L})[وف]?(?:تمت?|جري|جرت|جاري?(?! (?:ال)?تنفيذ)|(?:يجري|يتم) الان)(?: (?:الان|للتو|بالفعل|بنجاح))* (?:ال)?' . self::ACT . '(?:\/\p{L}+)?'
         . '|(?<!\p{L})[وف]?قمت (?:\p{L}+ ){0,2}ب(?:ال)?' . self::ACT
         . '|(?<!\p{L})[وف]?(?:ارسل|بعث|اغلق|اقفل|اعتمد(?!ت (?:\p{L}+ ){0,3}علي)|حذف|الغي|سدد|انشا|انشئ|اضف|اضيف|عدل|جدد|نشر|اسند|ابلغ|اشعر|نبه|حجز|نفذ|اوقف|اصدر|انهي|اكمل|انجز|حفظ)(?:ت|نا)(?:ها|ه|هم|هما)?(?!\p{L})'
         . '|(?<![a-z])(?:has|have|was|were|is|are|successfully)(?: now| just| already| successfully| been| gone ahead and)* ' . self::DONE_EN . '/u';
@@ -63,6 +63,12 @@ final class ClaimCheck
         . '|' . self::DO_EN . ')'
         . '|(?<!\p{L})(?:يمكنك|ممكن|تقدر|تستطيع|اريدك|منك|ابيك|ابغاك|can you|could you|would you|want you to|need you to) (?:[\p{L}\']+ ){0,2}?'
         . '(?:[تا](?:رسل|بعث|غلق|قفل|عتمد|وافق|رفض|سجل|حذف|لغي|دفع|سدد|حول|نشئ|ضيف|عدل|غير|حدث|جدد|نشر|وقع|سند|عين|بلغ|نبه|حجز|نقل|نفذ|وقف|كمل|نهي|حفظ)(?!\p{L})|(?:ال)?' . self::ACT . '|' . self::DO_EN . ')/u';
+
+    /** ما يُبنى عليه قرار إن قيل إنه وقع، وجذورُه كما ترد في المقروء */
+    private const WEIGHTY = [
+        'أُرسل' => 'رسال|ارسل|مرسل|بعث|sent|mail', 'أُغلق' => 'غلاق|غلق|قفال|قفل|clos', 'اعتُمد' => 'عتماد|عتمد|وافق|approv', 'رُفض' => 'رفض|مرفوض|reject',
+        'دُفع' => 'دفع|سداد|سدد|صرف|تحويل|حول|paid|transfer|payment', 'وُقّع' => 'توقيع|وقع|sign', 'أُلغي أو حُذف' => 'الغاء|الغي|ملغ|حذف|مسح|cancel|delet|remov',
+    ];
 
     private const DATED = '/\d{4}-\d{1,2}|\d{1,2}[\/:]\d{1,2}|\d (?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)|(?<!\p{L})(?:امس|سابقا|مسبقا|الماضي|الماضيه|السابق|yesterday|last)(?!\p{L})|(?<!\p{L})(?:قبل|منذ) (?:\d|ساع|يوم|اسبوع|شهر|دقيق|عام|سن)| ago(?![a-z])/u';
 
@@ -140,6 +146,28 @@ final class ClaimCheck
         return array_values(array_unique($out));
     }
 
+    /**
+     * أفعالٌ قالها النصُّ واقعةً ولا ذكرَ لها فيما قُرئ له، ولو ذكر مرجعاً (C-062)
+     *
+     * @param  string  $read  ما قُرئ، مطويّاً
+     * @return list<string>
+     */
+    public static function unfounded(string $text, string $read): array
+    {
+        $out = [];
+        foreach (preg_split('/\R+/u', $text) ?: [$text] as $line) {
+            foreach (self::sentences($line) as $s) {
+                foreach (self::said(self::HAPPENED, $s) as $claim) {
+                    foreach (self::WEIGHTY as $act => $stems) {
+                        if (preg_match("/{$stems}/u", $claim) === 1 && preg_match("/{$stems}/u", $read) !== 1) $out[$act] = $act;
+                    }
+                }
+            }
+        }
+
+        return array_values($out);
+    }
+
     /** @param array<string, mixed> $r @return array<string, true> */
     private static function guessedKeys(array $r): array
     {
@@ -159,14 +187,21 @@ final class ClaimCheck
 
     private static function says(string $claim, string $sentence): bool
     {
+        return self::said($claim, $sentence) !== [];
+    }
+
+    /** @return list<string> ما طابق ولم يُنفَ ولم يُشترط */
+    private static function said(string $claim, string $sentence): array
+    {
         preg_match_all($claim, $sentence, $m, PREG_OFFSET_CAPTURE);
+        $out = [];
         foreach ($m[0] as [$said, $at]) {
             // «…، وتم إرسال التذكير» عبارةٌ جديدةٌ لا يبلغها نفيُ ما قبلها
             $before = preg_match('/^[وف]/u', $said) === 1 ? '' : substr($sentence, 0, $at);
-            if (preg_match(self::NOT_A_CLAIM, $before) !== 1) return true;
+            if (preg_match(self::NOT_A_CLAIM, $before) !== 1) $out[] = $said;
         }
 
-        return false;
+        return $out;
     }
 
     /** جملُ السطر مطويّة، ومرجعٌ بعد النقطة يتبع ما قبله @return list<string> */
@@ -176,7 +211,7 @@ final class ClaimCheck
         $out = [];
         foreach (preg_split('/(?<=[.!?؟؛])\s+/u', $line) ?: [$line] as $s) {
             $s = preg_replace('/[\x{064B}-\x{064E}\x{0650}-\x{0652}\x{0640}]/u', '', $s) ?? $s;
-            $s = Text::fold(preg_replace(self::PASSIVE, '$1تم تنفيذ', $s) ?? $s);
+            $s = Text::fold(preg_replace(self::PASSIVE, '$1تم تنفيذ/$2', $s) ?? $s);
             if ($s !== '') $out[] = $s;
         }
 

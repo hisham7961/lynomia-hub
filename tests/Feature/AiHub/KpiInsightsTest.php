@@ -100,6 +100,16 @@ class KpiInsightsTest extends TestCase
         $this->assertSame('tickets', KpiInsights::ideas()[0]['module']);
     }
 
+    /** (C-062) رقمٌ لم يرد في المؤشّر ولا تاريخه يُقال تحت التفسير نفسِه، والهدفُ المقترح ليس منه */
+    public function test_an_unmeasured_figure_is_named_under_the_explanation(): void
+    {
+        foreach (['العددُ 7741 والهدف 500' => ' (تنبيه من Hub: أرقام لم نجدها فيما قُرئ: 7741.)', 'الهدف 500 بعيد عن الواقع' => ''] as $said => $note) {
+            [$this->at, $this->replies[0]['explanation']] = [0, $said];
+            KpiInsights::run(false, true);
+            $this->assertSame($said . $note, KpiInsights::byKpi()[$this->kpi->id]->explanation);
+        }
+    }
+
     public function test_an_out_of_range_or_too_close_target_is_dropped(): void
     {
         $row = ['kind' => 'pct', 'target' => 80.0];
