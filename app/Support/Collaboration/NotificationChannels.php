@@ -77,7 +77,7 @@ final class NotificationChannels
         $t = now()->getTimestamp();
         $had = $memo->people[$id] ?? null;
         if ($had === null || $t < $had[1] || $t - $had[1] >= self::KEEP) {
-            $memo->people[$id] = $had = [User::select('id', 'prefs', 'notify_prefs')->find($id), $t];
+            $memo->people[$id] = $had = [User::select('id', 'prefs', 'notify_prefs', 'status', 'expires_at', 'deleted_at')->find($id), $t];
         }
 
         return $had[0];
@@ -114,9 +114,9 @@ final class NotificationChannels
     {
         if (! $n->user_id || in_array(self::root($n->kind), self::OWN_SENDER, true) || ! hub_has_col('outbox', 'notification_id')) return;
         $u = self::person($n->user_id);
-        $asked = $u === null ? [] : (self::chosen($u)[self::typeOf($n->kind)] ?? []);
-        foreach (array_intersect(['tg', 'mail'], $asked) as $ch) {
-            if ($u === null || self::closed($u, $ch) !== null) continue;
+        if ($u === null || ! $u->isOpen()) return;
+        foreach (array_intersect(['tg', 'mail'], self::chosen($u)[self::typeOf($n->kind)] ?? []) as $ch) {
+            if (self::closed($u, $ch) !== null) continue;
             self::enqueue($n, $ch, PushService::titleFor($n->kind) . "\n" . PublicUrl::route('notifications.go', ['id' => $n->id]));
         }
     }

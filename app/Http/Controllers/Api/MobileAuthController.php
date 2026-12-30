@@ -19,7 +19,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -259,6 +258,13 @@ class MobileAuthController extends Controller
                 'رمزُ التحديث أُعيد استعمالُه — أُبطلت الجلسةُ لأمانك، سجّل الدخول من جديد');
         }
 
+        if (($res['result'] ?? null) === 'ended') {
+            $was = User::whereNull('deleted_at')->find($res['user_id'] ?? null);
+
+            return ($was ? $this->accountGate($was, $r) : null)
+                ?? Api::error(Api::SESSION_REVOKED, 401, 'أُنهيت هذه الجلسة — سجّل الدخول من جديد');
+        }
+
         if (($res['result'] ?? null) !== 'rotated') {
             return Api::error(Api::REFRESH_TOKEN_INVALID, 401,
                 'رمزُ التحديث غير صالحٍ أو منتهٍ — سجّل الدخول من جديد');
@@ -370,7 +376,7 @@ class MobileAuthController extends Controller
         $session = $r->attributes->get('mobile_session');
         if ($session instanceof MobileSession) {
             MobileSessionService::revokeSession($session, 'خروجٌ من التطبيق');
-            $this->revokePushTokensForInstallation($session->installation_id);
+            \App\Support\Mobile\PushService::silence((string) $session->user_id, (string) $session->installation_id);   // هذا الهاتفُ خارجٌ بيده
             hub_audit('خروج', null, null, auth()->user()?->name, ['after' => ['mobile_session' => $session->id]]);
         }
 
@@ -385,7 +391,6 @@ class MobileAuthController extends Controller
         $count = MobileSession::where('user_id', $user->id)->whereNull('revoked_at')->count();
 
         MobileSessionService::revokeAllForUser($user, 'خروجٌ شاملٌ من كل الأجهزة');
-        $this->revokePushTokensForUser($user->id);
         hub_audit('خروجٌ شامل', null, null, $user->name, ['after' => ['revoked' => $count]]);
 
         return $this->ok(['revoked' => $count]);
@@ -750,21 +755,5 @@ class MobileAuthController extends Controller
             'refresh_expires_at' => optional($session->refresh_expires_at)->toIso8601String(),
             'access_expires_in'  => $accessExp ? max(0, $accessExp->timestamp - now()->timestamp) : null,
         ];
-    }
-
-    /** تعطيلُ رموزِ الدفع لتنصيبٍ — محروسٌ: الجدولُ يهبط في الطور E (لا يُنشَأ هنا) */
-    private function revokePushTokensForInstallation(string $installationId): void
-    {
-        if (! Schema::hasTable('push_tokens')) return;
-        DB::table('push_tokens')->where('installation_id', $installationId)->whereNull('revoked_at')
-            ->update(['revoked_at' => now(), 'updated_at' => now()]);
-    }
-
-    /** تعطيلُ كلِّ رموزِ دفعِ المستخدم — محروسٌ: الجدولُ يهبط في الطور E */
-    private function revokePushTokensForUser(string $userId): void
-    {
-        if (! Schema::hasTable('push_tokens')) return;
-        DB::table('push_tokens')->where('user_id', $userId)->whereNull('revoked_at')
-            ->update(['revoked_at' => now(), 'updated_at' => now()]);
     }
 }

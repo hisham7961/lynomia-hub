@@ -24,7 +24,7 @@
 <section class="se-sec">
     <header><h3>أين حسابك مفتوح</h3>
         <form method="POST" action="{{ route('mysec.session.others') }}">
-            @csrf<button class="btn ghost sm" data-confirm="إنهاء كل جلساتك الأخرى؟ جلستُك الحالية تبقى.">إنهاء الجلسات الأخرى</button>
+            @csrf<button class="btn ghost sm" data-confirm="إنهاء كل جلساتك الأخرى، ومنها التطبيق على هواتفك؟ جلستُك الحالية تبقى.">إنهاء الجلسات الأخرى</button>
         </form></header>
     <ul class="se-shelf big">
         @forelse ($sessions as $s)
@@ -40,8 +40,20 @@
                 @endunless
             </li>
         @empty
-            <li class="se-none">لا جلسات مسجّلة</li>
+            @if ($phones->isEmpty())<li class="se-none">لا جلسات مسجّلة</li>@endif
         @endforelse
+        @foreach ($phones as $s)
+            @php $day = $s->last_used_at && $s->last_used_at->gt(now()->subDay()); @endphp
+            <li>
+                @include('security.parts.dev', ['ua' => 'Mobile', 'st' => $day ? 'live' : 'idle'])
+                <b>التطبيق على {{ $s->installation?->device_model ?: (['ios' => 'iPhone', 'android' => 'أندرويد'][$s->platform] ?? 'هاتف') }}</b>
+                <span class="se-st">{{ $day ? 'استُعمل اليوم' : 'مفتوح' }}</span>
+                <p><bdi class="mono ltr">{{ $s->last_ip ?: '—' }}</bdi><br>إصدار {{ $s->app_version ?: '—' }}<br>آخر استعمال {{ $s->last_used_at ? $s->last_used_at->diffForHumans() : '—' }}</p>
+                <form method="POST" action="{{ route('mysec.session.revoke', $s->id) }}">
+                    @csrf<button class="btn ghost xs dn" data-confirm="إنهاء جلسة التطبيق على هذا الهاتف؟ يخرج، وتسكت إشعاراتُه.">إنهاء</button>
+                </form>
+            </li>
+        @endforeach
     </ul>
 </section>
 

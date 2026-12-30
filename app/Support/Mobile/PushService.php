@@ -163,6 +163,7 @@ class PushService
         $tokens = PushToken::active()->where('user_id', $n->user_id)
             ->orderBy('created_at')->orderBy('id')->get();
         if ($tokens->isEmpty()) return;   // لا محاولةَ ⇒ لا سجلّ
+        if (NotificationChannels::person($n->user_id)?->isOpen() !== true) return;   // من لا يدخل لا يُرسَل إليه: انتهت مدّتُه مثلاً، ولا حدثَ يُنهي جلساته حينها
         if (! NotificationChannels::pushNow($n)) return;   // أطفأه صاحبُه لهذا النوع، أو أُجّل إلى نهاية الهدوء
 
         self::deliver($n, $tokens);
@@ -322,6 +323,16 @@ class PushService
             ->where('token', $token)
             ->when($provider !== null && $provider !== '',
                 fn ($q) => $q->where('provider', hub_fit($provider, 20)))
+            ->update(['revoked_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** إسكاتُ هاتفٍ انتهت جلستُه، أو هواتفِ الشخص كلِّها. يعيد عددَ ما أُسكت */
+    public static function silence(string $userId, ?string $installationId = null): int
+    {
+        if (! self::tablesReady()) return 0;
+
+        return PushToken::active()->where('user_id', $userId)
+            ->when($installationId !== null, fn ($q) => $q->where('installation_id', $installationId))
             ->update(['revoked_at' => now(), 'updated_at' => now()]);
     }
 

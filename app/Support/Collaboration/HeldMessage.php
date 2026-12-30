@@ -26,7 +26,7 @@ final class HeldMessage
         if ($m->notification_id !== null && $n === null) return 'حُذف إشعارُها';
         $to = $n === null ? $m->user_id : $n->user_id;
         $u = $to === null ? null : User::with('role')->find($to);
-        if ($to !== null && ($u === null || ! $u->isActive())) return 'حسابُ صاحبها غيرُ نشط';
+        if ($to !== null && ($u === null || ! $u->isOpen())) return 'حسابُ صاحبها غيرُ نشط';
         if ($n !== null && $u !== null) {
             if ($m->channel !== 'push' && $m->isPersonal() && ($shut = NotificationChannels::closed($u, (string) $m->channel)) !== null) return $shut;
             if ($n->read) return 'قرأها صاحبُها في الجرس';
