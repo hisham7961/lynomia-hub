@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\RecordReads;
 use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\User;
@@ -106,6 +107,10 @@ class ReportsController extends Controller
 
     /* ═══════════ §68 التفصيلُ — يومٌ لموظّف ═══════════ */
 
+    /** ما تعرضه شاشاتُ التقارير من بند العمل ومن سجلّ الحضور — لقيد القراءة (D-032) */
+    private const ENTRY = ['workDate', 'projectId', 'taskId', 'hours', 'done', 'progress'];
+    private const STAMPS = ['empId', 'date', 'in', 'out', 'hours', 'status'];
+
     public function day(Request $r)
     {
         $this->guardTeam();
@@ -123,6 +128,9 @@ class ReportsController extends Controller
                 ->whereNull('deleted_at')->where('created_by', $emp->user_id)
                 ->whereDate('work_date', $date)->orderBy('submitted_at')->orderBy('id')->get()
             : collect();
+        // نصُّ التقرير وأوقاتُ الدوام على الصفحة قراءةٌ لسجلّاتها
+        RecordReads::saw('updates', $entries->pluck('id'), 'reports', [...self::ENTRY, 'doing', 'problems', 'next']);
+        RecordReads::saw('attend', $c['attendances']->pluck('id'), 'reports', self::STAMPS);
 
         // ملاحظاتُ المدقّق على بنود اليوم — لمن يراجعها وحدَه، بالشروطِ الخمسةِ نفسِها (§٣.٤)
         $auditNotes = \App\Support\Ai\Auditor\AuditorSignals::notesFor(auth()->user(), $entries);
@@ -162,6 +170,8 @@ class ReportsController extends Controller
 
         $items = $q->with(['project:id,name', 'task:id,title'])
             ->orderByDesc('work_date')->orderByDesc('id')->paginate(30)->withQueryString();
+
+        RecordReads::saw('updates', $items->pluck('id'), 'reports', self::ENTRY);
 
         // كاتبو البنود (لأسماء الموظّفين) دفعةً — لا N+1
         $names = User::whereIn('id', $items->pluck('created_by')->filter()->unique())
@@ -361,7 +371,10 @@ class ReportsController extends Controller
         abort_unless($this->monthlyEmployees()->whereKey($emp->id)->exists(), 404);
         $month = \App\Support\Workforce\MonthlyAttendance::normMonth($r->query('month'));
 
-        return view('reports.monthly-employee', \App\Support\Workforce\MonthlyAttendance::sheet($emp, $month));
+        $sheet = \App\Support\Workforce\MonthlyAttendance::sheet($emp, $month);
+        RecordReads::saw('attend', array_column($sheet['days'], 'att_id'), 'reports', self::STAMPS);
+
+        return view('reports.monthly-employee', $sheet);
     }
 
     /**
@@ -453,6 +466,10 @@ class ReportsController extends Controller
             // فيُوضعان في `after` (عمودُ JSON مُعمَّد): للتصديرِ لا «حالةَ بعدُ»
             // فالعمودُ شاغرٌ له، وهو الاصطلاحُ نفسُه في سائرِ المواضع.
             hub_after_hours() ? ['after' => ['after_hours' => true, 'at' => now()->format('H:i')]] : []);
+
+        // ما يخرج في الملف قراءةٌ لأصحابه: الراتبُ من ملفّ الموظف، والأيامُ من سجلّات حضوره
+        if ($payroll) RecordReads::saw('hr', $emps->pluck('id'), 'export', ['name', 'dept', 'salary']);
+        elseif (RecordReads::tracks('attend')) RecordReads::saw('attend', collect($range)->flatten(1)->pluck('attendances')->flatten(1)->pluck('id'), 'export', self::STAMPS);
 
         if ($payroll) {
             return $this->monthlyPayrollCsv($emps, $month, $nameHidden, $deptHidden, $salaryHidden);

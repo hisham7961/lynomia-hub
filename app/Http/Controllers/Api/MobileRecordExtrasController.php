@@ -103,6 +103,7 @@ class MobileRecordExtrasController extends V1Controller
             'until' => $at($of['until'] ?? null),
             'keep_days' => $of['keep_days'] ?? null,
             'more' => $of['more'] ?? false,
+            'not_recorded' => $of === null ? null : 'ولا يُسجَّل ' . RecordReads::GAPS . '.',
             'reads' => array_map(fn (array $e) => ['by' => ['id' => $e['user_id'], 'name' => $e['name']], 'at' => $at($e['at']),
                 'doors' => $list($e['doors']), 'fields' => $list($e['fields'])], $of['rows'] ?? []),
         ]);

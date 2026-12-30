@@ -12,11 +12,11 @@ use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * **من قرأ السجلَّ الحساس** (D-032): شخصٌ وسجلٌّ وساعةٌ في قيدٍ واحد، من كلِّ بابٍ تخرج منه حقولُ السجل.
+ * **من قرأ السجلَّ الحساس** (D-032): شخصٌ وسجلٌّ وساعةٌ في قيدٍ واحد، من الأبواب المذكورة في `DOORS`.
  *
  * الوحداتُ المتتبَّعة إعدادٌ (`audit.read_modules`) افتراضُه لا شيء، فلا كتابةَ ولا استعلامَ حتى تُختار وحدة. والقيدُ
- * يحمل أسماءَ ما عُرض لا قيمَه، ويراه على صفحة السجل من له رايةُ التدقيق والسجلُّ في نطاقه. واسمُ السجل حيث يُذكر في
- * البحث أو في صفحةِ سجلٍّ آخر ليس قراءةً له.
+ * يحمل أسماءَ ما عُرض لا قيمَه، ويراه على صفحة السجل من له رايةُ التدقيق والسجلُّ في نطاقه. وما لا يشمله (`GAPS`)
+ * يُقال حيث يُعرض السجلّ: خلوُّه ليس نفياً لكلِّ قراءة.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Access/TrailReaders.php (قيدُ سجلٍّ يقرؤه من له السجل)
  */
@@ -25,12 +25,19 @@ final class RecordReads
     /** الأبوابُ بأسمائها، وترتيبُها ترتيبُ العرض */
     public const DOORS = [
         'page' => 'صفحة السجل', 'form' => 'نموذج التعديل', 'list' => 'القائمة', 'export' => 'التصدير', 'print' => 'المستند المطبوع',
+        'team' => 'دليل الفريق', 'legal' => 'المركز القانوني', 'reports' => 'قسم التقارير', 'costs' => 'التكاليف والربحية', 'payroll' => 'مسيّر الرواتب',
         'file' => 'مرفق', 'reveal' => 'كشف السرّ', 'approval' => 'طلب الموافقة عليه', 'audit' => 'سجل التدقيق', 'mobile' => 'الجوال', 'api' => 'واجهة التكامل',
         'ask' => 'اسأل Hub', 'portal' => 'بوابة العميل',
     ];
 
+    /** ما لا يُسجَّل: شاشاتٌ تلخّص أو تجمع. يُكتب على السجلّ نفسِه وفي صفحة اختيار الوحدات وفي وصف الإعداد وفي ردِّ الجوال */
+    public const GAPS = 'ما يظهر من السجل في اللوحات والملخّصات والبحث والقوائم التي تجمع أكثر من وحدة، ولا اسمُه داخل سجلٍّ آخر';
+
     /** أبوابٌ ترسم السرَّ نقاطاً، فلا يُكتب أنّ قارئها رآه */
     private const MASKED = ['page', 'form', 'list', 'export', 'print', 'ask', 'approval', 'portal'];
+
+    /** شاشاتٌ لها بابُها (رايةُ المالية، ووحدةُ الرواتب): من دخلها رأى القيمةَ، فلا يُسقط اسمَها قيدُ حقلها في وحدتها */
+    private const OWN_GATE = ['costs', 'payroll'];
 
     /** أقلُّ ما يُحفظ القيد */
     public const KEEP_MIN = 30;
@@ -232,7 +239,8 @@ final class RecordReads
     private static function names(User $by, string $module, string $door, array $fields): array
     {
         if ($fields === []) return [];
-        $may = array_column(array_filter(hub_visible_fields($by, $module, hub_mod($module) ?? ['fields' => []]),
+        $def = hub_mod($module) ?? ['fields' => []];
+        $may = array_column(array_filter(in_array($door, self::OWN_GATE, true) ? $def['fields'] : hub_visible_fields($by, $module, $def),
             fn (array $f) => ($f['type'] ?? '') !== 'sec' || ! in_array($door, self::MASKED, true)), 'key');
         $names = array_values(array_unique(array_intersect($may, $fields)));
         sort($names);

@@ -144,6 +144,11 @@ class LegalController extends Controller
 
         $obUsers = \App\Models\User::whereIn('id', $obligations->pluck('owner_id')->filter())->pluck('name', 'id');
 
+        // العقدُ هنا بطرفه وقيمته وموعده: قراءةٌ له تُقيَّد لمن تتبّع العقود (D-032)
+        \App\Support\Access\RecordReads::saw('contracts', $expiring->pluck('id'), 'legal', ['title', 'type', 'party', 'value', 'currency', 'end', 'renewal']);
+        \App\Support\Access\RecordReads::saw('contracts', $renewals->pluck('id'), 'legal', ['title', 'doc_no', 'status']);
+        \App\Support\Access\RecordReads::saw('obligations', $obligations->pluck('id'), 'legal', ['title', 'due', 'amount', 'currency', 'ownerId', 'status']);
+
         // بطاقةُ «قيمة الساري» كانت تجمع العملات وتلصق عملةَ المنشأة، وتحتها في
         // الشاشة نفسِها جدولُ `$values` يفصلها بتعليقٍ صريح — تناقضٌ داخل شاشةٍ
         // واحدة. اللصيقةُ الآن حقيقيةٌ عند التوحّد، وموسومةٌ عند الاختلاط.

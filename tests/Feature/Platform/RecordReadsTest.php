@@ -4,18 +4,25 @@ namespace Tests\Feature\Platform;
 
 use App\Console\Commands\HubBackup;
 use App\Models\Attachment;
+use App\Models\Attendance;
 use App\Models\BankAccount;
 use App\Models\Client;
 use App\Models\ClientMembership;
 use App\Models\Company;
+use App\Models\Contract;
+use App\Models\ContractObligation;
 use App\Models\Employee;
 use App\Models\FinDocument;
+use App\Models\PayrollLine;
+use App\Models\PayrollRun;
+use App\Models\Project;
 use App\Models\Purchase;
 use App\Models\Quote;
 use App\Models\Role;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\VaultSecret;
+use App\Models\WorkUpdate;
 use App\Support\Access\RecordReads;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Platform\SchemaCache;
@@ -155,6 +162,149 @@ class RecordReadsTest extends TestCase
             $this->assertSame($door, $row->doors, (string) $i);
             $this->assertSame($this->owner->id, $row->user_id);
         }
+    }
+
+    /** شاشاتٌ خارج وحدتها تعرض الراتبَ وقيمةَ العقد ونصَّ التقرير: كانت تُقرأ منها ويُقال إن أحداً لم يقرأ السجل */
+    public function test_the_other_screens_that_show_the_values_are_doors_too(): void
+    {
+        $e = $this->staff(['status' => 'نشط', 'user_id' => $this->employee->id]);
+        $p = Project::create(['name' => 'منصّة', 'status' => 'قيد التنفيذ', 'budget' => 5000, 'cost' => 1200]);
+        // آخرُ يومٍ في الشهر يسقط من مدى SQLite (تاريخٌ محفوظٌ بساعته)، فيُختار ما قبله
+        $at = now()->isLastOfMonth() ? now()->subDay() : now();
+        [$day, $month] = [$at->toDateString(), $at->format('Y-m')];
+        $w = WorkUpdate::create(['work_date' => $day, 'done' => 'نقلُ الحساب', 'problems' => 'تأخّر المورّد', 'hours' => 3, 'project_id' => $p->id, 'submitted_at' => now()]);
+        $w->forceFill(['created_by' => $this->employee->id])->save();
+        $a = Attendance::create(['emp_id' => $e->id, 'date' => $day, 'time_in' => '08:00', 'time_out' => '15:00', 'hours' => 7, 'status' => 'حاضر']);
+        $c = Contract::create(['title' => 'عقدُ الصيانة', 'type' => 'عقد عميل', 'status' => 'ساري', 'party' => 'المورّد', 'value' => 9000, 'currency' => 'د.ك', 'date_end' => now()->addDays(20)]);
+        $r = Contract::create(['title' => 'عقدٌ يُجدَّد', 'type' => 'عقد عميل', 'status' => 'قيد التجديد', 'value' => 100, 'date_end' => now()->addYear()]);
+        $o = ContractObligation::create(['title' => 'تسليم', 'contract_id' => $c->id, 'due' => now()->addDays(5), 'amount' => 70, 'status' => 'قائم']);
+        $pay = PayrollRun::create(['name' => 'مسيّرُ الشهر', 'month' => $month, 'status' => 'مسودة']);
+        PayrollLine::create(['run_id' => $pay->id, 'emp_id' => $e->id, 'base' => self::SALARY, 'allow' => 50, 'net' => self::SALARY + 50]);
+        RecordReads::track(['hr', 'projects', 'updates', 'attend', 'contracts', 'obligations'], 365);
+        $this->actingAs($this->owner);
+        $stamps = ['date', 'empId', 'hours', 'in', 'out', 'status'];
+        $entry = ['done', 'hours', 'progress', 'projectId', 'taskId', 'workDate'];
+
+        foreach ([
+            [route('team'), 'team', ['hr' => [$e->id => ['dept', 'name', 'salary', 'title']]]],
+            [route('legal'), 'legal', ['contracts' => [$c->id => ['currency', 'end', 'party', 'renewal', 'title', 'type', 'value'], $r->id => ['doc_no', 'status', 'title']],
+                'obligations' => [$o->id => ['amount', 'currency', 'due', 'ownerId', 'status', 'title']]]],
+            [route('reports.review'), 'reports', ['updates' => [$w->id => $entry]]],
+            [route('reports.day', ['emp' => $e->id, 'date' => $day]), 'reports', ['attend' => [$a->id => $stamps],
+                'updates' => [$w->id => ['doing', 'done', 'hours', 'next', 'problems', 'progress', 'projectId', 'taskId', 'workDate']]]],
+            [route('reports.projects.show', $p->id), 'reports', ['updates' => [$w->id => ['doing', 'done', 'hours', 'needs', 'next', 'problems', 'progress', 'projectId', 'workDate']]]],
+            [route('reports.monthly.employee', ['emp' => $e->id, 'month' => $month]), 'reports', ['attend' => [$a->id => $stamps]]],
+            [route('reports.monthly.export', ['month' => $month]), 'export', ['attend' => [$a->id => $stamps]]],
+            [route('reports.monthly.export', ['month' => $month, 'mode' => 'payroll']), 'export', ['hr' => [$e->id => ['dept', 'name', 'salary']]]],
+            [route('m.show', ['payroll', $pay->id]), 'payroll', ['hr' => [$e->id => ['allow', 'name', 'salary']]]],
+            [route('costs.index'), 'costs', ['projects' => [$p->id => ['cost', 'name', 'status']]]],
+            [route('costs.index', ['p' => $p->id]), 'costs', ['projects' => [$p->id => ['budget', 'cost', 'name']]]],
+        ] as [$url, $door, $want]) {
+            DB::table('record_reads')->delete();
+            $res = $this->get($url)->assertOk();
+            if ($door === 'export') $res->streamedContent();
+            $got = [];
+            foreach ($this->entries() as $row) {
+                $this->assertSame([$door, $this->owner->id], [$row->doors, $row->user_id], $url);
+                $got[$row->module][$row->record_id] = json_decode($row->fields, true);
+            }
+            $this->assertEquals($want, $got, $url);
+        }
+
+        // والجوال: طابورُ المراجعة، وردُّ المراجعة نفسُه يعيد نصَّ التقرير
+        $h = $this->phone($this->owner);
+        foreach ([fn () => $this->withHeaders($h)->getJson('/api/mobile/v1/reports/daily?scope=team&date=' . $day),
+            fn () => $this->withHeaders($h)->postJson("/api/mobile/v1/reports/daily/{$w->id}/review", ['action' => 'accept'])] as $i => $ask) {
+            DB::table('record_reads')->delete();
+            $ask()->assertOk()->assertSee('نقلُ الحساب', false);
+            $this->assertSame([[$w->id, 'mobile']], $this->entries()->map(fn ($x) => [$x->record_id, $x->doors])->all(), (string) $i);
+            $this->assertContains('done', json_decode($this->entries()[0]->fields, true));
+        }
+    }
+
+    /** المحاسبُ بلا وحدة الموظفين يرى الرواتبَ في المسيّر، وحاملُ راية المالية يرى التكلفةَ بلا وحدة المشاريع: يُكتب ما رآه كلٌّ منهما */
+    public function test_a_screen_with_its_own_gate_names_what_it_showed(): void
+    {
+        $e = $this->staff();
+        $p = Project::create(['name' => 'منصّة', 'status' => 'قيد التنفيذ', 'budget' => 5000, 'cost' => 1200]);
+        $pay = PayrollRun::create(['name' => 'مسيّر', 'month' => now()->format('Y-m'), 'status' => 'مسودة']);
+        PayrollLine::create(['run_id' => $pay->id, 'emp_id' => $e->id, 'base' => self::SALARY, 'net' => self::SALARY]);
+        RecordReads::track(['hr', 'projects'], 365);
+        $m = $this->viewer->role->matrix;
+        unset($m['projects'], $m['hr']['fieldsec']);
+        $this->viewer->role->forceFill(['matrix' => $m, 'flags' => ['monitor' => 1]])->save();
+        $this->assertSame('hide', hub_field_mode($this->viewer->fresh(), 'hr', 'salary'), 'المقدّمة: الراتبُ محجوبٌ عنه في وحدته');
+        $fields = fn (string $id) => json_decode((string) $this->entries()->firstWhere('record_id', $id)?->fields, true);
+
+        $this->actingAs($this->viewer->fresh())->get(route('m.show', ['payroll', $pay->id]))->assertOk()->assertSee(number_format(self::SALARY));
+        $this->assertContains('salary', $fields($e->id));
+        $this->get(route('costs.index', ['p' => $p->id]))->assertOk();
+        $this->assertSame(['budget', 'cost', 'name'], $fields($p->id));
+
+        // ومن حُجب عنه مبلغُ المسيّر: ما تعرضه الصفحةُ هو ما يُكتب، لا أكثرَ ولا أقلّ
+        DB::table('record_reads')->delete();
+        $this->viewer->role->update(['field_rules' => ['payroll' => ['total' => 'hide', 'currency' => 'hide']]]);
+        $page = (string) $this->actingAs($this->viewer->fresh())->get(route('m.show', ['payroll', $pay->id]))->assertOk()->getContent();
+        $this->assertSame(str_contains($page, number_format(self::SALARY)), in_array('salary', (array) $fields($e->id), true));
+    }
+
+    /** دليلُ الفريق: القيدُ لمن عُرض من ملفّه ما يُحجب، لا لكلِّ من ذُكر اسمُه. والصفحةُ المحفوظة قراءةٌ كذلك */
+    public function test_the_directory_records_those_whose_file_it_shows(): void
+    {
+        $paid = $this->staff();
+        $soon = $this->staff(['name' => 'منى', 'salary' => null, 'pass_exp' => now()->addDays(20)]);
+        $id = $this->staff(['name' => 'هدى', 'salary' => null, 'iqama_exp' => now()->addDays(10)]);
+        $this->staff(['name' => 'علي', 'salary' => null, 'pass_exp' => now()->addYear()]);
+        RecordReads::track(['hr'], 365);
+        $got = fn () => $this->entries()->mapWithKeys(fn ($r) => [$r->record_id => json_decode($r->fields, true)])->all();
+        $all = [$paid->id => ['dept', 'name', 'salary', 'title'], $soon->id => ['dept', 'name', 'passExp', 'title'], $id->id => ['dept', 'iqamaExp', 'name', 'title']];
+
+        $this->actingAs($this->viewer)->get(route('team'))->assertOk()->assertSee('علي');
+        $this->assertEquals($all, $got());
+        DB::table('record_reads')->delete();
+        $n = 0;
+        DB::listen(function ($q) use (&$n) { if (str_contains($q->sql, 'from "employees"') || str_contains($q->sql, 'from `employees`')) $n++; });
+        $this->get(route('team'))->assertOk();
+        $this->assertSame(0, $n, 'المقدّمة: الصفحةُ من الخبيئة');
+        $this->assertEquals($all, $got());
+
+        // الجوالُ لا يعرض الراتب: قيدُه لأصحاب التنبيهات وحدهم
+        $h = $this->phone($this->viewer);
+        DB::table('record_reads')->delete();
+        $this->withHeaders($h)->getJson('/api/mobile/v1/ops/team')->assertOk();
+        $this->assertEquals([$soon->id => $all[$soon->id], $id->id => $all[$id->id]], $got());
+
+        // ومن حُجب عنه الراتبُ والجوازُ لا يُكتب أنه رآهما، ولا قيدَ لمن لم يُعرض منه إلا اسمُه
+        $this->flushHeaders();
+        $this->viewer->role->update(['field_rules' => ['hr' => ['salary' => 'hide', 'passExp' => 'hide']]]);
+        DB::table('record_reads')->delete();
+        $this->actingAs($this->viewer->fresh())->get(route('team', ['fresh' => 1]))->assertOk()->assertSee('سارة');
+        $this->assertEquals([$id->id => $all[$id->id]], $got());
+    }
+
+    /** خلوُّ السجلّ ليس نفياً: يُقال ما سُجّل وما لا يُسجَّل، في كلِّ موضعٍ يُقرأ منه */
+    public function test_an_empty_log_never_says_no_one_saw_the_record(): void
+    {
+        $e = $this->staff();
+        RecordReads::track(['hr'], 365);
+        $text = fn (string $url) => html_entity_decode(strip_tags((string) $this->actingAs($this->owner)->get($url)->assertOk()->getContent()));
+
+        $page = $text(route('m.show', ['hr', $e->id]));
+        $this->assertStringContainsString('لم تُسجَّل له قراءةٌ قبل قراءتك هذه', $page);
+        $this->assertStringNotContainsString('لم يقرأه أحد', $page);
+        $this->assertStringContainsString('ولا يُسجَّل ' . RecordReads::GAPS, $page);
+        $this->assertStringContainsString(RecordReads::GAPS, $text(route('m.show', ['hr', $e->id])), 'ويبقى القولُ حين يكون فيه قرّاء');
+
+        $this->assertLessThanOrEqual(120, strlen(implode(',', array_keys(RecordReads::DOORS))), 'الأبوابُ كلُّها في عمودٍ عرضُه 120');
+        $page = $text(route('audit.coverage'));
+        $this->assertStringContainsString(RecordReads::GAPS, $page);
+        foreach (RecordReads::DOORS as $door) $this->assertStringContainsString($door, $page);
+        $this->assertStringContainsString('ولا يشمل ما يظهر من السجل في اللوحات والملخّصات والبحث والقوائم التي تجمع أكثر من وحدة، ولا اسمَه داخل سجلٍّ آخر',
+            (string) config('hub_settings')['internal']['audit.read_modules']['why']);
+
+        $h = $this->phone($this->owner);
+        $this->withHeaders($h)->getJson('/api/mobile/v1/hr/' . $e->id . '/reads')->assertOk()
+            ->assertJsonPath('data.not_recorded', 'ولا يُسجَّل ' . RecordReads::GAPS . '.');
     }
 
     public function test_the_phone_the_api_and_ask_are_recorded(): void
