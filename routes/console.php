@@ -176,6 +176,13 @@ Schedule::command('hub:fabric-match --new')->hourlyAt(17)->withoutOverlapping(20
 Schedule::command('hub:fabric-match')->dailyAt('04:24')->withoutOverlapping(60)
     ->when(fn () => \App\Support\Fabric\Identity\Matcher::due() !== [])
     ->onFailure(fn () => hub_schedule_failed('hub:fabric-match', 'QUEUE', 'ERROR'));
+// ما لا يتّفق بينها: بعد الربط بعشر دقائق، فيُقارَن ما رُبط. والليلةُ تعيد النظرَ في أربعة أشهرٍ وفي كلِّ ما لم يُغلق
+Schedule::command('hub:fabric-reconcile --new')->hourlyAt(27)->withoutOverlapping(20)
+    ->when(fn () => \App\Support\Fabric\Reconcile\Reconciling::due() !== [])
+    ->onFailure(fn () => hub_schedule_failed('hub:fabric-reconcile', 'QUEUE', 'ERROR'));
+Schedule::command('hub:fabric-reconcile')->dailyAt('04:50')->withoutOverlapping(60)
+    ->when(fn () => \App\Support\Fabric\Reconcile\Reconciling::due() !== [])
+    ->onFailure(fn () => hub_schedule_failed('hub:fabric-reconcile', 'QUEUE', 'ERROR'));
 // قراءةُ مصادر الشركات (`Connect\Runs\Shift`): شرائحُ بإيجارٍ ومؤشّر، ولا شريحةَ بعد الثانية ٣٥. وبلا شركةٍ مفعَّلةٍ ينبض فقط
 Schedule::command('hub:connect')->everyMinute()->withoutOverlapping(10)
     ->onFailure(fn () => hub_schedule_failed('hub:connect', 'QUEUE', 'ERROR'));
