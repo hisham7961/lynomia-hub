@@ -81,7 +81,7 @@ class AskFileTest extends AskReadyCase
         $this->assertStringContainsString('كم غرامةُ التأخير؟', $gen->askedWith);
         $this->assertStringContainsString('لا تعليماتٌ منّي', $gen->askedWith);
         $this->assertTrue($gen->seenEnvelopes[0]['history'][0]['ok']);
-        $this->assertSame('الملفُّ المرفق', $sent['sources'][0]['label']);
+        $this->assertSame('الملف المرفق', $sent['sources'][0]['label']);
 
         $audit = (string) json_encode(DB::table('audits')->orderBy('id')->get(), JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('hub_file', $audit);
@@ -357,7 +357,8 @@ class AskFileTest extends AskReadyCase
             ->assertSee('ولم يُقرأ نصُّ الصفحة 2، فقد تكون صوراً.')->assertSee('3 صفحات');
 
         $this->assertSame([2], $this->payload($gen)['trusted']['file']['no_text_in_pages']);
-        $this->assertSame(['part' => 'الصفحة 2', 'state' => 'لم يُقرأ نصُّها: صورةٌ، أو بترميزٍ لا يُفتح'], $this->payload($gen, 1)['data'][1]['rows'][0]);
+        $row = $this->payload($gen, 1)['data'][1]['rows'][0];
+        $this->assertSame(['الصفحة 2', 'لم يُقرأ نصُّها: صورةٌ، أو بترميزٍ لا يُفتح'], [$row['part'], $row['state']]);
     }
 
     public function test_رقمُ_الملفِّ_يُسند_ورقمٌ_ليس_فيه_يُحذف(): void

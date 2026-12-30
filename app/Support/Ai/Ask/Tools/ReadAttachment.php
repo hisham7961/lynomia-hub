@@ -31,7 +31,7 @@ final class ReadAttachment implements AskOwnInput
 
     public function label(): string
     {
-        return 'الملفُّ المرفق';
+        return 'الملف المرفق';   // بلا حركةِ إعراب: يُعرض بعد «قرأ» ووحدَه
     }
 
     public function modules(): array

@@ -244,7 +244,7 @@ class MobileAskTest extends TestCase
 
         $gen = $this->answersAtOnce('في البند الرابع غرامة [#1].');
         $r = $this->post('/api/mobile/v1/ask', ['file' => $this->attached()], $h + ['Accept' => 'application/json'])->assertOk()
-            ->assertJsonPath('data.ok', true)->assertJsonPath('data.question', AskFile::QUESTION)->assertJsonPath('data.sources.0.label', 'الملفُّ المرفق')->assertJsonPath('data.sources.0.module', null);
+            ->assertJsonPath('data.ok', true)->assertJsonPath('data.question', AskFile::QUESTION)->assertJsonPath('data.sources.0.label', 'الملف المرفق')->assertJsonPath('data.sources.0.module', null);
         $this->assertSame(['QWXZ-NAME.txt', 'جزء واحد', null, []], array_map(fn ($k) => $r->json('data.file')[$k], ['name', 'size', 'pages', 'unread_pages']));
         $this->assertStringContainsString('QWXZ-CLAUSE', $gen->everythingSeen());
         $this->assertStringNotContainsString('QWXZ-CLAUSE', (string) $r->getContent(), 'نصُّ الملفِّ لا يُعاد إلى الجهاز');
