@@ -37,6 +37,7 @@
         <li class="dead" title="فلترٌ لا يطابق سجلّ وحدته، أو معادلةٌ لا تُحسب"><b>{{ $summary['dead'] + $summary['nodata'] }}</b><span>لا يُقاس</span></li>
         <li><b>{{ $summary['notarget'] }}</b><span>بلا هدف — لا يُحكم عليه</span></li>
     </ul>
+    @unless ($org)<p class="sub">القيم هنا ضمن نطاقك. الاتجاه وتحليل الذكاء محسوبان على المنشأة كلها، فيظهران لمن يراها كلها فقط.</p>@endunless
 @endif
 
 {{-- المؤشرات: كل واحد بمعادلته وأزراره — لا بطاقةٌ صمّاء لا يُعرف مِمَّ حُسبت --}}
@@ -176,9 +177,11 @@
         && ($insights[$x['id']]->target ?? null) && ! ($insights[$x['id']]->target_decision ?? null)); @endphp
     <div class="card" data-kpi-ai>
         <h3 class="cardtitle">🤖 تحليل الذكاء للمؤشّرات
+            @if ($org)
             <form method="POST" action="{{ route('kpis.aiRefresh') }}" style="display:inline">@csrf
                 <button class="btn ghost xs" title="يفسّر المؤشّراتِ خارج هدفها، ويقترح أهدافاً واقعيّةً ومؤشّراتٍ ناقصة">🔄 حلّل الآن</button>
             </form>
+            @endif
         </h3>
         <div class="sub">القيمةُ الفعليّة محسوبةٌ من البيانات ولا تُعدَّل — الذكاءُ يفسّرها ويقترح الهدفَ والإجراء.</div>
         @foreach ($onIns as $x)

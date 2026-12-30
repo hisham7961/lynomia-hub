@@ -253,8 +253,9 @@ class KpiCentre
             }
         }
 
-        $series = hub_metric_bulk_series(self::MODULE, $defs->pluck('id')->all(),
-            [self::METRIC], self::TREND_DAYS);
+        $org = self::seesOrg($user);
+        $series = $org ? hub_metric_bulk_series(self::MODULE, $defs->pluck('id')->all(),
+            [self::METRIC], self::TREND_DAYS) : [];
 
         $out = [];
         foreach ($defs as $k) {
@@ -266,6 +267,7 @@ class KpiCentre
             $good = ($k->good ?? 'up') === 'down' ? 'down' : 'up';
 
             $dead = self::deadFilters($formula);
+            $whole = $org && KpiMath::bars($formula, $user) === [];
 
             // الفرقُ الخام ثم **الانحرافُ بإشارة الاتجاه**: تحت الهدف سيّئٌ
             // صعوداً وحسنٌ نزولاً — والطرحُ وحده يقول العكسَ في نصف الحالات
@@ -305,7 +307,9 @@ class KpiCentre
                 'variance_pct' => $variancePct,
                 'dead' => $dead,
                 'health' => self::health($value, $target, $dead, (string) ($c['tone'] ?? '')),
-                'trend' => self::trend($series[$k->id][self::METRIC] ?? []),
+                // الاتّجاهُ من لقطةٍ حُسبت على المنشأة كلِّها — لا يُقال لمن يرى بعضَها أو حُجب عنه حقلُها
+                'org' => $whole,
+                'trend' => self::trend($whole ? ($series[$k->id][self::METRIC] ?? []) : []),
             ];
             // «لا مؤشّرَ بلا إعداد»: النواقصُ تُحسب بعد اكتمال الصفّ فتقرأ حقولَه كلَّها
             $out[count($out) - 1]['missing'] = self::missingConfig($out[count($out) - 1]);
@@ -315,6 +319,17 @@ class KpiCentre
         }
 
         return $out;
+    }
+
+    /**
+     * **أيرى هذا القارئُ المنشأةَ كلَّها؟** — اللقطةُ اليوميةُ وتحليلُ الذكاء محسوبان في سياق النظام، ومن
+     * حُصر في شركاتٍ أو مشاريعَ أو عملاءَ قيمتُه بعضُهما؛ فعرضُهما له يقول أرقامَ غيره.
+     */
+    public static function seesOrg($user = null): bool
+    {
+        $user = $user ?? auth()->user();
+
+        return ! $user || (! hub_scoped($user) && hub_company_ids($user) === null && hub_client_ids($user) === null);
     }
 
     /**

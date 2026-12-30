@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
  *  · **مالٌ بأكثرَ من عملة ⇒ لا قيمة**، وسببُه يُقال حيث يظهر المؤشّر.
  *  · **صفوفٌ موجودةٌ وحقلُها فارغٌ كلُّها ⇒ لا قيمة** — ولا صفوفَ أصلاً ⇒ صفرٌ كما كان.
  *  · **والمالُ بثلاثِ خانات** — الدينارُ ألفُ فلس.
+ *  · **وحقلٌ محجوبٌ عن القارئ لا يُحسب له** — المجموعُ والمتوسّطُ يقولان ما حُجب.
  *
  * والاستعلامُ واحدٌ لكلِّ مقياسٍ كما كان: التجميعُ بالعملةِ في SQL، لا صفٌّ صفّ.
  */
@@ -23,6 +24,40 @@ final class KpiMath
     public const MIXED = 'مبالغ بأكثر من عملة';
 
     public const BLANK = 'الحقل فارغ في كل السجلات';
+
+    public const HIDDEN = 'حقل محجوب عن دورك';
+
+    /**
+     * **ما يمنع هذا القارئَ من قراءة المعادلة** — لكلِّ مقياسٍ فيها، وفارغةٌ حين يقرؤها كلَّها.
+     *
+     * وحدةٌ لا يراها `''`، وحقلٌ محجوبٌ عن دوره `HIDDEN`: حقلُ المجموعِ والمتوسّط، وحقلُ الحالة حين
+     * يُرشَّح به (عددُ «المدفوع» يقول حالةً حُجبت). ومتوسّطُ راتبٍ هو الراتبُ حين يكون الموظفُ واحداً.
+     *
+     * @return array<int, string>
+     */
+    public static function bars(array $formula, $user): array
+    {
+        if (! $user) return [];                      // سياقُ النظام: لقطةُ المنشأة والمجدول
+        $metrics = [$formula['a'] ?? null, ($formula['combine'] ?? 'none') === 'none' ? null : ($formula['b'] ?? null)];
+
+        return array_values(array_filter(
+            array_map(fn ($m) => is_array($m) ? self::bar($m, $user) : null, $metrics), fn ($why) => $why !== null));
+    }
+
+    private static function bar(array $m, $user): ?string
+    {
+        $mk = hub_str($m['module'] ?? '');
+        if (! hub_can($user, $mk, 'v')) return '';
+
+        $keys = [];
+        if (in_array(hub_str($m['agg'] ?? ''), ['sum', 'avg'], true)) $keys[] = hub_str($m['col'] ?? '');
+        if (trim(hub_str($m['st'] ?? '')) !== '') $keys[] = hub_str(hub_mod($mk)['status'] ?? '');
+        foreach (array_filter($keys) as $key) {
+            if (hub_field_mode($user, $mk, $key) === 'hide') return self::HIDDEN;
+        }
+
+        return null;
+    }
 
     /**
      * مقياسٌ واحدٌ بأمان: count/sum/avg فوق جدول وحدةٍ مسجّلة مع فلترِ حالةٍ اختياريّ —
@@ -36,7 +71,8 @@ final class KpiMath
         $mk = hub_str($m['module'] ?? '');
         $def = hub_mod($mk);
         if (! $def) return $none;
-        if ($user && ! hub_can($user, $mk, 'v')) return $none;   // احترام الصلاحية
+        // احترام الصلاحية — على الوحدة وعلى الحقل
+        if ($user && ($bar = self::bar($m, $user)) !== null) return ['why' => $bar ?: null] + $none;
 
         $aggIn = hub_str($m['agg'] ?? '');
         $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
