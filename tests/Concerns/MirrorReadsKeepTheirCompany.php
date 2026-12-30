@@ -58,8 +58,8 @@ trait MirrorReadsKeepTheirCompany
         self::$facts ??= 'records|' . implode('|', array_merge(...array_values(array_map(static fn ($set): array => [$set->key, ...array_keys($set->children)], Datasets::all()))));
         if (! preg_match('/\b(from|join|into|update)\s+[`"]?fabric_(' . self::$facts . ')[`"]?(\s|$)/i', $sql)) return;
         $isWrite = ! preg_match('/^\s*(select|with)\b/i', $sql);
-        // في شرطها لا في أعمدتها. والإدراجُ يكتبها في الصفّ
-        $isTold = (bool) preg_match(preg_match('/^\s*insert\b/i', $sql) ? '/\bcompany_id\b/' : '/\b(where|on)\b.*\bcompany_id\b/is', $sql);
+        // في شرطها لا في أعمدتها، ومن لا شركةَ له يسأل عن لا شيء (`0 = 1`). والإدراجُ يكتبها في الصفّ
+        $isTold = (bool) preg_match(preg_match('/^\s*insert\b/i', $sql) ? '/\bcompany_id\b/' : '/\b(where|on)\b.*(\bcompany_id\b|\b0 = 1\b)/is', $sql);
         if (! $isWrite && $isTold) return;
         $by = null;
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $f) {

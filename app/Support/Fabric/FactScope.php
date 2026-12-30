@@ -35,6 +35,9 @@ final class FactScope
         'process' => ['modules' => ['projects', 'tasks'], 'no' => 'لا تملك رؤيةَ المشاريع والمهام'],
     ];
 
+    /** ما يحمل رقمَ دفعةٍ أو طلبٍ يتبعه */
+    private const FOLLOWS = ['charge_key' => 'charges', 'order_key' => 'orders'];
+
     /** لماذا لا يقرأ هذا الحسابُ هذا المجال؟ null = يقرؤه (في شركاته) */
     public static function denied(string $area, ?User $u): ?string
     {
@@ -75,10 +78,16 @@ final class FactScope
         return self::standing($set, self::companies($set->area, $u, $only));
     }
 
+    /** أهي مفعَّلةٌ لهذه الشركة؟ وما دخل قبل إطفائها يبقى ولا يُقرأ */
+    public static function isOn(string $companyId): bool
+    {
+        return CompanyFeatures::on(self::FEATURE, $companyId);
+    }
+
     /** للعمل المجدول بلا مستخدم. ناتجُه لا يُعرض على أحدٍ إلا بعد `denied`/`companies` على قارئه */
     public static function forCompany(string $dataset, string $companyId): Builder
     {
-        return self::standing(Datasets::get($dataset), CompanyFeatures::on(self::FEATURE, $companyId) ? [$companyId] : []);
+        return self::standing(Datasets::get($dataset), self::isOn($companyId) ? [$companyId] : []);
     }
 
     /** @param list<string> $companies */
@@ -86,7 +95,25 @@ final class FactScope
     {
         $table = $set->table();
 
-        return DB::table($table)->whereIn("{$table}.company_id", $companies)->whereNull("{$table}.gone_at")
-            ->when(isset($set->fields['is_test']), fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereNull("{$table}.is_test")->orWhere("{$table}.is_test", false)));
+        return self::withoutTrials($set, DB::table($table)->whereIn("{$table}.company_id", $companies)->whereNull("{$table}.gone_at"), $table);
+    }
+
+    /**
+     * بلا ما كان تجربة: ما قاله المصدرُ عن الشيء نفسه، وحيث سكت فما يتبع دفعةً أو طلباً من المصدر نفسه كان تجربة. مبلغٌ
+     * رُدّ عن دفعةٍ تجريبيةٍ ليس مالاً، ولا شيءَ فيه يقول ذلك.
+     *
+     * @param  string  $as  اسمُ جدول النوع في السؤال
+     */
+    public static function withoutTrials(Dataset $set, Builder $q, string $as): Builder
+    {
+        $silent = function (Builder $w) use ($set, $as): void {
+            foreach (array_intersect_key(self::FOLLOWS, $set->fields) as $field => $of) {
+                $w->whereNotExists(fn (Builder $x) => $x->selectRaw('1')->from(Datasets::get($of)->table(), 'tried')->whereColumn('tried.company_id', "{$as}.company_id")
+                    ->whereColumn('tried.connect_source_id', "{$as}.connect_source_id")->whereColumn('tried.key', "{$as}.{$field}")->where('tried.is_test', true));
+            }
+        };
+        if (! isset($set->fields['is_test'])) return tap($q, $silent);
+
+        return $q->where(fn (Builder $w) => $w->where("{$as}.is_test", false)->orWhere(fn (Builder $n) => tap($n->whereNull("{$as}.is_test"), $silent)));
     }
 }

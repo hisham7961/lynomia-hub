@@ -5,6 +5,8 @@ namespace Tests\Concerns;
 use App\Models\Company;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectSource;
+use App\Models\Role;
+use App\Models\User;
 use App\Support\Fabric\Contracts\Contradiction;
 use App\Support\Fabric\Contracts\FactChange;
 use App\Support\Fabric\Contracts\NotesAConflict;
@@ -24,6 +26,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * مصادرُ مخترعةٌ لشركتين وصفوفٌ لها: `$shop` لنا، و`$other` ثانٍ لنا، و`$strange` للشركة الأخرى.
@@ -84,6 +87,21 @@ trait FabricWorld
             'company_id' => $company->id, 'connect_account_id' => $account->id, 'held_by' => $company->id, 'kind' => 'store', 'name' => 'متجر مخترع',
             'source_key' => $key, 'live_key' => $key, 'currency' => 'KWD', 'state' => ConnectSource::GIVEN, 'given_at' => now(),
         ]);
+    }
+
+    /**
+     * حسابٌ بدورٍ يرى هذه الوحدات، في هذه الشركات (فارغةً = كلُّها).
+     *
+     * @param  list<string>  $modules
+     * @param  list<Company>  $companies
+     * @param  array<string, mixed>  $role
+     */
+    protected function reader(array $modules = ['fin'], array $companies = [], array $role = []): User
+    {
+        $its = Role::create($role + ['name' => 'دور ' . Str::random(6), 'scope' => 'all', 'flags' => [], 'matrix' => array_fill_keys($modules, ['v' => 1, 'fieldsec' => 1])]);
+
+        return User::create(['name' => 'قارئ', 'email' => Str::random(8) . '@example.test', 'password' => 'Secret!2026x', 'role_id' => $its->id, 'status' => 'نشط',
+            'password_changed_at' => now(), 'companies' => array_map(static fn (Company $one): string => (string) $one->id, $companies)]);
     }
 
     /** @param Row|list<Row> $rows */
