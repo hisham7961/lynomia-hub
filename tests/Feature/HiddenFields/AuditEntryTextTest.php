@@ -78,6 +78,45 @@ class AuditEntryTextTest extends TestCase
         $this->assertShows($this->seenBy($this->reader(['hr' => ['phone']], ['audit']), "/admin/audit/$entry"), ['55512377'], ['••• محجوب']);
     }
 
+    /** وسببُ الطلب حقلٌ منه، ويُكتب في قيده وفي خطِّه الزمنيّ */
+    public function test_the_reason_of_a_request_is_hidden_with_its_field(): void
+    {
+        $emp = Employee::create(['name' => 'موظف', 'status' => 'نشط']);
+        // القرّاءُ قبل الطلب: ما يُنشأ بعده في الاختبار يحمل سببَه في قيده هو
+        [$blind, $sees] = [$this->reader(['approvals' => ['reason']], ['audit']), $this->reader([], ['audit'])];
+        [$ap, $entry] = $this->request('hr', $emp->id, ['name' => 'موظف', 'status' => 'نشط', 'phone' => '55512377', '_reason' => 'سببٌ رقمُه 734521']);
+        $this->assertSame('سببٌ رقمُه 734521', $ap->reason);
+        foreach (['/admin/audit', "/admin/audit/$entry", "/m/approvals/{$ap->id}"] as $url) {
+            $this->assertShows($this->seenBy($blind, $url), ['734521'], [], $url);
+            $this->assertShows($this->seenBy($sees, $url), [], ['سببٌ رقمُه 734521'], $url);
+        }
+    }
+
+    /** والبحثُ لا يقع على نصٍّ محجوب: وجودُ النتيجة يقوله */
+    public function test_a_search_does_not_find_a_hidden_text(): void
+    {
+        $id = '0b1c2d3e-734f-4a5b-8c6d-7e8f90a1b2c3';
+        $cases = [
+            ['تعديل مسيّر', 'payroll', 'مسيّر — 734521', ['payroll' => ['total']]],
+            ['تعديل', 'tasks', 'status → قيد 734521', ['tasks' => ['status']]],
+            ['تعديل', 'tasks', 'مهمةُ 734521', ['tasks' => ['title']]],
+            ['إضافة', 'approvals', 'طلب', ['approvals' => ['reason']], 'سببُه 734521'],
+        ];
+        foreach ($cases as $case) {
+            [$action, $module, $name, $hide] = $case;
+            hub_audit($action, $module, $id, $name, isset($case[4]) ? ['reason' => $case[4]] : []);
+            $entry = '/admin/audit/' . DB::table('audits')->max('id') . '"';
+            $found = fn ($u, $q) => str_contains($this->seenBy($u, '/admin/audit?q=' . urlencode($q)), $entry);
+            $why = "$module $name";
+            $this->assertFalse($found($this->reader($hide, ['audit']), '734521'), $why);
+            foreach ([$this->owner, $this->reader([], ['audit'])] as $u) $this->assertTrue($found($u, '734521'), $why);
+            DB::table('audits')->where('record_id', $id)->update(['name' => 'قيدٌ سابق', 'reason' => null]);
+        }
+        // وما لم يُحجب يُعثر عليه كما كان
+        hub_audit('إضافة', 'tasks', $id, 'مهمةُ الزهرة');
+        $this->assertStringContainsString('/admin/audit/' . DB::table('audits')->max('id') . '"', $this->seenBy($this->reader(['payroll' => ['total'], 'tasks' => ['status']], ['audit']), '/admin/audit?q=' . urlencode('الزهرة')));
+    }
+
     /** `meta` بلا حقلٍ يُسأل عن حجبه، وفيها مبلغُ الدفعة ووقتُ البصمة وما نُسخ من سجلٍّ في وحدةٍ أخرى */
     public function test_the_details_of_an_operation_do_not_tell_a_hidden_field(): void
     {

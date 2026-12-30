@@ -102,6 +102,18 @@ final class FieldMask
         return self::named($module, $name, $user);
     }
 
+    /** بحثٌ في أسماء القيود يلزمه هذا: لا يقع على اسمٍ حجبه `entry`، فوجودُ النتيجة يقول النصَّ */
+    public static function whereNamed($q, $user = null)
+    {
+        $open = fn ($w, callable $shut) => $w->orWhereNull('audits.module')
+            ->orWhereNotIn('audits.module', array_values(array_filter(array_keys(hub_modules()), $shut)));
+
+        return $q->whereNotIn('audits.action', array_keys(array_filter(self::ENTRY_SAYS, fn ($from) => self::says('', $from, $user))))
+            ->where(fn ($w) => $open($w, fn ($m) => self::hidden($m, (string) (hub_mod($m)['display'] ?? 'name'), $user)))
+            ->where(fn ($w) => $open($w->where('audits.name', 'not like', 'status → %'),
+                fn ($m) => in_array(hub_mod($m)['status'] ?? null, self::columns($m, $user), true)));
+    }
+
     /** أيُحجَب واحدٌ منها عن صاحب هذا الحساب؟ يُسأل عند كتابة إشعارٍ له: النصُّ يُخزَّن ويُدفع إلى جواله @param string|list<string> $keys */
     public static function hiddenFrom(?string $userId, string $module, string|array $keys): bool
     {

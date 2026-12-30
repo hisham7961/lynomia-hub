@@ -129,6 +129,12 @@ class Audit
         return $q;
     }
 
+    /** سببُ القيد كما يُقرأ. وسببُ طلب الموافقة حقلٌ منه، فيُحجب بحجبه */
+    public static function reason(?string $module, ?string $reason, $user = null): string
+    {
+        return (string) ($module === 'approvals' && $reason ? FieldMask::text($module, 'reason', $reason, $user) : $reason);
+    }
+
     /**
      * الفرق المقروء: الحقول **المتغيّرة وحدها**، بأسمائها العربية من سجل الوحدات.
      *

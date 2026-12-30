@@ -447,10 +447,10 @@ trait World
             ['تعديل مسيّر', 'payroll', 'مسيّر — ' . number_format((float) $pay['total'], 3)]] as [$action, $m, $name]) {
             $insert('audits', ['id' => ++$n + 200000, 'action' => $action, 'module' => $m, 'record_id' => $this->ids[$m][0], 'name' => $name, 'user_id' => $this->mate->id, 'company_id' => $this->ids['companies'][0], 'request_id' => 'trace-0', 'ip' => '127.0.0.1']);
         }
-        // وقيدُ طلبِ تعديلٍ يحمل حقولَ سجلٍّ من وحدةٍ أخرى نصّاً، وقيدٌ فيه تفاصيلُ العملية
+        // وقيدُ طلبِ تعديلٍ يحمل سببَه وحقولَ سجلٍّ من وحدةٍ أخرى نصّاً، وقيدٌ فيه تفاصيلُ العملية
         $text = fn (array $v) => (string) json_encode($v, JSON_UNESCAPED_UNICODE);
         foreach (['approvals' => ['mod' => 'hr', 'payload' => $text(['salary' => $emp['salary'], 'iban' => $emp['iban']])], 'fin' => ['meta' => $text(['payments' => [['amount' => $row('fin')['paid']]]])]] as $m => $after) {
-            $insert('audits', ['id' => ++$n + 200000, 'action' => 'تعديل', 'module' => $m, 'record_id' => $this->ids[$m][0], 'name' => 'قيد', 'user_id' => $this->mate->id, 'company_id' => $this->ids['companies'][0], 'after' => $text($after)]);
+            $insert('audits', ['id' => ++$n + 200000, 'action' => 'تعديل', 'module' => $m, 'record_id' => $this->ids[$m][0], 'name' => 'قيد', 'reason' => $row($m)['reason'] ?? null, 'user_id' => $this->mate->id, 'company_id' => $this->ids['companies'][0], 'after' => $text($after)]);
         }
         $add('ai_commitments', ['user_id' => $this->mate->id, 'what' => $up['doing'], 'quote' => $up['next'], 'source_module' => 'updates', 'source_id' => $up['id'], 'said_on' => substr((string) $up['work_date'], 0, 10),
             'due_on' => now()->subDay()->toDateString(), 'status' => 'open', 'dedupe' => 'w1']);

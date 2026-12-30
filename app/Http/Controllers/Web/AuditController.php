@@ -421,7 +421,9 @@ class AuditController extends Controller
             ->when($r->input('action'), fn ($w, $a) => $w->where('audits.action', $a))
             ->when($r->input('ip'), fn ($w, $i) => $w->where('audits.ip', 'LIKE', "%$i%"))
             ->when($r->input('q'), fn ($w, $t) => $w->where(fn ($x) => $x
-                ->where('audits.name', 'LIKE', "%$t%")->orWhere('audits.reason', 'LIKE', "%$t%")))
+                ->where(fn ($n) => FieldMask::whereNamed($n->where('audits.name', 'LIKE', "%$t%")))
+                ->orWhere(fn ($n) => $n->where('audits.reason', 'LIKE', "%$t%")
+                    ->when(FieldMask::hidden('approvals', 'reason'), fn ($y) => $y->where(fn ($o) => $o->whereNull('audits.module')->orWhere('audits.module', '!=', 'approvals'))))))
             // ── (WP-5.3) مرشِّحاتُ التحقيق المتقدّم — على الأعمدة المطبَّعة (WP-5.2) ──
             ->when(in_array($r->input('severity'), ['info', 'notice', 'warning', 'high'], true),
                 fn ($w) => $w->where('audits.severity', $r->input('severity')))

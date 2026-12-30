@@ -29,7 +29,7 @@
         <span class="bdg {{ $a->action === 'حذف' ? 'bad' : ($a->action === 'إضافة' ? 'ok' : '') }}">{{ $a->action }}</span>
         @if ($modDef && $a->record_id)<a href="{{ route('m.show', [$a->module, $a->record_id]) }}">{{ $aName ?: 'سجل' }}</a>@else<b>{{ $aName ?: '—' }}</b>@endif
         <small>@if ($modDef)في <a href="{{ route('m.index', $a->module) }}">{{ $modDef['label'] }}</a>@elseif ($a->module){{ $a->module }} (وحدة نظامية)@else قيدٌ نظاميّ بلا وحدة@endif</small></p>
-    @if ($a->reason)<p class="au-rs">السبب: {{ \App\Support\Platform\Redactor::text($a->reason) }}</p>@endif
+    @if ($a->reason)<p class="au-rs">السبب: {{ \App\Support\Platform\Redactor::text(\App\Support\Platform\Audit::reason($a->module, $a->reason)) }}</p>@endif
     @if (count($diff))
         <div class="au-cmp"><div aria-hidden="true"><span></span><b>قبل</b><b>بعد</b></div>
             @foreach ($diff as $d)<dl><dt>{{ $d['label'] }}</dt><dd><span class="vh">قبل: </span><del>{{ $d['from'] }}</del></dd><dd><span class="vh">بعد: </span><ins>{{ $d['to'] }}</ins></dd></dl>@endforeach

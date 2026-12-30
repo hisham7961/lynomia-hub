@@ -59,7 +59,7 @@ final class RecordTimeline
                 if (array_key_exists('deleted_at', $af) && $af['deleted_at'] === null) $act = 'استعادة';
             }
             $add($a->created_at, $icons[$act] ?? '📌', $act,
-                (string) ($a->reason ?: ''), null, $name($a->user_id));
+                Audit::reason($module, $a->reason), null, $name($a->user_id));
         }
 
         // ٢) التعليقات
