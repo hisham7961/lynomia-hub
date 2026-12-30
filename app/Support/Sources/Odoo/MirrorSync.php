@@ -90,7 +90,7 @@ final class MirrorSync
     /** هل لهذا الحساب شركةٌ مربوطةٌ مفعَّلة؟ وإلا فلا نداءَ ولا استيراد */
     public static function wanted(OdooConnection $c): bool
     {
-        return $c->active && OdooCompany::query()->where('connection_id', $c->id)->whereNull('removed_at')
+        return $c->active && ! DefaultConnection::stopped($c) && OdooCompany::query()->where('connection_id', $c->id)->whereNull('removed_at')
             ->whereIn('company_id', CompanyFeatures::onlyEnabled(MirrorScope::FEATURE))->exists();
     }
 

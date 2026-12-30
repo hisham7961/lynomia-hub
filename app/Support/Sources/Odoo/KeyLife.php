@@ -66,12 +66,24 @@ final class KeyLife
                 'link' => route('integrations.odoo', absolute: false), 'recipients' => self::owners(),
             ]);
         }
-        $open = DB::table('alert_instances')->whereNull('rule_id')->where('domain', SourceCheck::DOMAIN)->where('status', '!=', 'resolved')->orderBy('id')->pluck('dedup_key')->all();
-        foreach ($open as $key) {
-            if (str_starts_with((string) $key, self::PREFIX) && ! in_array($key, $due, true)) AlertEngine::settle((string) $key);
-        }
+        self::close(self::PREFIX, $due);
 
         return count($due);
+    }
+
+    /** يُغلق ما فُتح لهذا الاتصال بتاريخٍ لم يعد تاريخَ مفتاحه، ساعةَ تبدّله لا في المهمّة التالية */
+    public static function settle(OdooConnection $c): void
+    {
+        self::close(self::PREFIX . $c->routeId() . ':', [self::PREFIX . $c->routeId() . ':' . $c->key_ends_on?->toDateString()]);
+    }
+
+    /** @param list<string> $but */
+    private static function close(string $prefix, array $but): void
+    {
+        $open = DB::table('alert_instances')->whereNull('rule_id')->where('domain', SourceCheck::DOMAIN)->where('status', '!=', 'resolved')->orderBy('id')->pluck('dedup_key')->all();
+        foreach ($open as $key) {
+            if (str_starts_with((string) $key, $prefix) && ! in_array($key, $but, true)) AlertEngine::settle((string) $key);
+        }
     }
 
     /** من يملك الاتصالات @return list<string> */

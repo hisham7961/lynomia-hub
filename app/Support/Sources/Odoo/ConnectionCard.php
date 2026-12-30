@@ -19,8 +19,10 @@ final class ConnectionCard
         $waits = $route !== null && $route->allowed_at === null && ! setting('monitor.allow_private');
         $failing = $c->health === ConnectionHealth::FAILING;
         $bad = $url === '' ? null : OdooAddress::malformed($url);
+        $stopped = DefaultConnection::stopped($c);
         [$tone, $state] = match (true) {
             ! $c->active => ['g', 'معطّل'],
+            $stopped => ['wn', 'ناقص'],
             $bad !== null => ['bad', 'رابطُه مرفوض'],
             $waits => ['wn', 'ينتظر إذنَ الوجهة'],
             $failing => ['bad', 'متعثّر'],
@@ -29,6 +31,8 @@ final class ConnectionCard
         };
 
         $lines = $bad === null ? [] : [['tone' => 'bad', 'text' => 'يُرفض كلُّ نداءٍ إليه حتى يُصحَّح رابطُه: ' . $bad]];
+        if ($stopped) $lines[] = ['tone' => 'wn', 'text' => 'إعداداتُه ناقصة، فلا يُنادى ولا يُستورد منه' . (ConnectionData::any($c->id)
+            ? '. وما استُورد محفوظ: أعِد القاعدةَ «' . $c->db . '» على ' . OdooAddress::shown((string) $c->url) . ' فيكمل من حيث وقف، وخادمٌ أو قاعدةٌ أخرى تُخرجه من الأرقام' : '')];
         if ($c->failed_at !== null && filled($c->failed_why)) {
             $lines[] = ['tone' => $failing ? 'bad' : 'g', 'text' => ($failing ? 'آخرُ عطل ' : 'عطلٌ سابق ') . $c->failed_at->diffForHumans() . ': ' . $c->failed_why];
         }

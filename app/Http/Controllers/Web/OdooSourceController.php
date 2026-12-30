@@ -130,7 +130,7 @@ class OdooSourceController extends Controller
         return match ($r['status']) {
             'done' => $this->back()->with('ok', 'اكتمل استيرادُ «' . $c->name . '»'),
             'partial' => $this->back()->with('ok', 'استُورد جزءٌ من «' . $c->name . '» وتُكمله المهمّةُ المجدولة من موضعه'),
-            'off' => $this->back()->withErrors(['sources' => 'لا شركةَ مربوطةً مفعَّلةً في «' . $c->name . '»، أو الاتصالُ معطّل']),
+            'off' => $this->back()->withErrors(['sources' => 'لا شركةَ مربوطةً مفعَّلةً في «' . $c->name . '»، أو الاتصالُ معطّلٌ أو ناقصُ الإعدادات']),
             default => $this->back()->withErrors(['sources' => '«' . $c->name . '» — ' . $r['error']]),
         };
     }

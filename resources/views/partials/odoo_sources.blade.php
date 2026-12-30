@@ -17,18 +17,18 @@
         <p class="tc-none">الاستيرادُ من الاتصال الافتراضي متاحٌ بعد تشغيل هجرات القاعدة.</p>
     @endif
     @foreach ($default === null ? $rows : $rows->toBase()->prepend($default) as $c)
-        @php $st = $sources['rows'][$c->id]; $id = $c->routeId(); @endphp
+        @php $st = $sources['rows'][$c->id]; $id = $c->routeId(); $off = ! $c->active ? 'الاتصال معطّل' : (\App\Support\Sources\Odoo\DefaultConnection::stopped($c) ? 'إعداداتُه ناقصة' : null); @endphp
         <div class="tc-form">
             <h3>{{ $c->name }} <small>{{ count($st['companies']) ? 'اربط كلَّ شركةٍ في أودو بشركتها في Hub، ثم فعّلها' : 'لم تُكتشف شركاتُه بعد' }}</small></h3>
             <div class="crow">
                 <form method="POST" action="{{ route('integrations.odoo.discover', $id) }}" class="inline">@csrf
-                    <button class="btn ghost xs" @disabled(! $c->active)>{{ count($st['companies']) ? 'حدّث قائمة الشركات' : 'اكتشف الشركات' }}</button></form>
-                @if ($st['ready'] && $c->active)
+                    <button class="btn ghost xs" @disabled($off)>{{ count($st['companies']) ? 'حدّث قائمة الشركات' : 'اكتشف الشركات' }}</button></form>
+                @if ($st['ready'] && ! $off)
                     <form method="POST" action="{{ route('integrations.odoo.sync', $id) }}" class="inline">@csrf
                         <button class="btn ghost xs">استورد الآن</button></form>
                 @endif
                 @if ($id === 'default' && count($st['companies']))<a class="btn ghost xs danger" href="{{ route('integrations.odoo', ['purge' => 'default']) }}">امسح ما استُورد منه</a>@endif
-                @if (! $c->active)<span class="bdg bad">الاتصال معطّل</span>@endif
+                @if ($off)<span class="bdg bad">{{ $off }}</span>@endif
             </div>
             @includeWhen(($purge['id'] ?? null) === $id && $id === 'default', 'integrations.odoo_purge')
             @if (count($st['companies']))

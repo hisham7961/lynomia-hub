@@ -45,6 +45,8 @@ class OdooConnectionController extends Controller
     public const AUDIT_OFF = 'تعطيل اتصال أودو';
     public const AUDIT_DELETE = 'حذف اتصال أودو';
 
+    private const DATE_FORGOTTEN = '. ومُحي تاريخُ انتهاء المفتاح السابق: اكتب تاريخَ الجديد إن عرفته';
+
     /** تفاصيلُ الاتصال: على صفّه، وللافتراضيّ على صفّه المُتبنّى */
     private const DETAILS = ['protocol', 'key_ends_on', 'page_size', 'timeout_seconds'];
 
@@ -137,6 +139,7 @@ class OdooConnectionController extends Controller
         $d = $this->validated($r, $c);
         $ask = $this->judged($c->id, $d['url'], (string) $c->url, $r->boolean('private'));
 
+        $ended = $c->key_ends_on;
         $newKey = filled($d['key'] ?? null);
         $moved = ! OdooAddress::same((string) $c->url, $d['url']) || $c->db !== $d['db'];
         $c->fill(['name' => $d['name'], 'url' => $d['url'], 'db' => $d['db'],
@@ -158,9 +161,11 @@ class OdooConnectionController extends Controller
         if ($retired) $told['after']['mirror'] = 'retired';
         if ($closed) $told['after']['route'] = 'أُغلق إذنُ الوجهة الخاصة';
         hub_audit(self::AUDIT_EDIT, 'settings', null, $c->name, $told);
+        KeyLife::settle($c);
 
         $say = 'حُفظ اتصال «' . $c->name . '»'
             . ($credChanged ? ' — تغيّرت بياناتُ الدخول فأعد اختباره' : '')
+            . ($newKey && $ended !== null && $c->key_ends_on === null ? self::DATE_FORGOTTEN : '')
             . ($retired ? '. وتبدّل الخادمُ أو القاعدة، فخرج ما استُورد من الأرقام وأُلغي ربطُ شركاته — أعد اكتشافها' : '')
             . ($closed ? '. وسقط إذنُ الوجهة الخاصة بتبدّل العنوان' : '');
         if ($ask) return $this->asked($c->id, $c->url, $say);
@@ -237,11 +242,10 @@ class OdooConnectionController extends Controller
         $this->gate();
         $row = DefaultConnection::adopt();
         $d = $this->validated($r, $row, false);
-        $was = Odoo::for(null);
-        $ask = $this->judged('default', $d['url'], $was->host(), $r->boolean('private'));
+        $ask = $this->judged('default', $d['url'], DefaultConnection::lastUrl(), $r->boolean('private'));
 
-        $moved = $was->host() !== '' && (! OdooAddress::same($was->host(), $d['url']) || $was->database() !== $d['db']);
-        $retired = $moved && $row !== null && ConnectionData::any($row->id);
+        $ended = $row?->key_ends_on;
+        $retired = $row !== null && DefaultConnection::moved($row, $d) && ConnectionData::any($row->id);
         if ($retired && MirrorSync::running($row->id)) {
             return back()->withErrors(['odoo' => 'استيرادٌ جارٍ من الاتصال الافتراضي — أعد الحفظ بعد انتهائه (دقائق)']);
         }
@@ -268,8 +272,10 @@ class OdooConnectionController extends Controller
             if ($row->isDirty('protocol')) $row->fill(['last_ok_at' => null, 'last_version' => null] + ConnectionHealth::BLANK);
             if ($row->isDirty()) $row->save();
             if ($told !== []) hub_audit(self::AUDIT_EDIT, 'settings', null, $row->name, $told);
+            KeyLife::settle($row);
         }
         $say = 'حُفظ الاتصال الافتراضي'
+            . (filled($d['key'] ?? null) && $ended !== null && $row?->key_ends_on === null ? self::DATE_FORGOTTEN : '')
             . ($retired ? '. وتبدّل الخادمُ أو القاعدة، فخرج ما استُورد من الأرقام وأُلغي ربطُ شركاته — أعد اكتشافها' : '')
             . ($route?->allowed_at !== null && PrivateRoute::about('default', $d['url'])?->allowed_at === null ? '. وسقط إذنُ الوجهة الخاصة بتبدّل العنوان' : '');
         if ($ask) return $this->asked('default', $d['url'], $say);
@@ -317,10 +323,12 @@ class OdooConnectionController extends Controller
                 'protocol' => 'البروتوكول', 'page_size' => 'حجم الصفحة', 'timeout_seconds' => 'المهلة', 'key_ends_on' => 'تاريخ انتهاء المفتاح'])->validate();
 
         // تاريخٌ مضى لمفتاحٍ جديدٍ أو لتاريخٍ جديدٍ خطأُ كتابة. والقائمُ الذي مضى لا يمنع حفظَ ما سواه
-        $ends = $d['key_ends_on'] ?? null;
-        if ($ends !== null && $ends <= now()->toDateString() && (filled($d['key'] ?? null) || $ends !== $c?->key_ends_on?->toDateString())) {
+        [$ends, $old] = [$d['key_ends_on'] ?? null, $c?->key_ends_on?->toDateString()];
+        if ($ends !== null && $ends <= now()->toDateString() && (filled($d['key'] ?? null) || $ends !== $old)) {
             throw ValidationException::withMessages(['key_ends_on' => 'تاريخُ انتهاء المفتاح مضى أو هو اليوم. اكتب تاريخَ المفتاح الذي تحفظه الآن، أو اتركه فارغاً']);
         }
+        // وتاريخٌ كُتب للمفتاح السابق لا يبقى للجديد، ولو أعاده النموذجُ كما عرضه
+        if (filled($d['key'] ?? null) && $old !== null && ($ends ?? $old) === $old) $d['key_ends_on'] = null;
 
         return $d;
     }

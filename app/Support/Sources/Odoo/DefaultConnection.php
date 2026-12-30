@@ -36,12 +36,28 @@ final class DefaultConnection
         return OdooConnection::unguarded(fn () => OdooConnection::query()->createOrFirst(['adopted_from' => OdooConnection::FROM_SETTINGS], ['name' => self::NAME, 'active' => true] + $now));
     }
 
-    /** صار في الإعدادات خادمٌ أو قاعدةٌ غيرُ ما استُورد منه؟ وإعداداتٌ فُرّغت ليست خادماً آخر */
-    public static function moved(OdooConnection $row): bool
+    /**
+     * صار في الإعدادات (أو سيصير) خادمٌ أو قاعدةٌ غيرُ ما استُورد منه؟ وإعداداتٌ فُرّغت ليست خادماً آخر.
+     *
+     * @param  array{url: string, db: string}|null  $to  ما سيُكتب، وnull = ما فيها الآن
+     */
+    public static function moved(OdooConnection $row, ?array $to = null): bool
     {
-        $now = self::now();
+        $to ??= self::now();
 
-        return $now['url'] !== '' && $now['db'] !== '' && (! OdooAddress::same($now['url'], (string) $row->url) || $now['db'] !== $row->db);
+        return $to['url'] !== '' && $to['db'] !== '' && (! OdooAddress::same($to['url'], (string) $row->url) || $to['db'] !== $row->db);
+    }
+
+    /** أهذا صفُّه، وإعداداتُه ناقصةٌ أو فُرّغت؟ كالمعطّل: لا يُنادى ولا يُستورد منه، وما استُورد محفوظ */
+    public static function stopped(OdooConnection $c): bool
+    {
+        return $c->fromSettings() && Odoo::for(null)->incomplete();
+    }
+
+    /** آخرُ رابطٍ عُرف له: ما في الإعدادات، فإن فُرّغت فما بقي على صفّه */
+    public static function lastUrl(): string
+    {
+        return Odoo::for(null)->host() ?: (string) OdooConnection::adopted()?->url;
     }
 
     /** الصفُّ ببيانات الإعدادات الآن، بلا حفظ: ما قيل عن القديم لا يقال عن الجديد */
@@ -53,11 +69,24 @@ final class DefaultConnection
     /**
      * يُستدعى بعد حفظ الإعدادات من أيِّ باب. وخادمٌ تبدّل يُخرج ما استُورد من القديم؛ فإن كان استيرادٌ جارياً
      * فأوّلُ ما تفعله التشغيلةُ التالية ({@see MirrorSync::run()}).
+     *
+     * وإعداداتٌ فُرّغت توقّفٌ لا خادمٌ آخر: يبقى على الصفّ آخرُ ما عُرف من هويّته، ويبقى إذنُ وجهته، فمن أعادها كما
+     * كانت عاد كلُّ شيءٍ كما كان.
+     *
+     * @param  list<string>  $changed  ما كُتب من `odoo.*`
      */
-    public static function follow(): void
+    public static function follow(array $changed = []): void
     {
-        PrivateRoute::dropUnless('default', Odoo::for(null)->host());
         $row = OdooConnection::adopted();
+        if ($row !== null && in_array('odoo.key', $changed, true)) {
+            // ما قيل عن المفتاح السابق لا يقال عن الجديد: تاريخُ انتهائه وتذكيرُه وما يملكه
+            $row->forceFill(['key_ends_on' => null] + ConnectionHealth::BLANK)->save();
+            KeyLife::settle($row);
+        }
+        $now = self::now();
+        if ($now['url'] === '' || $now['db'] === '') return;
+
+        PrivateRoute::dropUnless('default', Odoo::for(null)->host());
         if ($row === null) return;
         $had = self::moved($row) && ConnectionData::any($row->id);
         if (! $had) self::fresh($row)->save();
@@ -72,7 +101,7 @@ final class DefaultConnection
     /** لماذا لا يُحفظ هذا الرابطُ في الإعدادات؟ (يسأله الكاتبُ الواحد `Settings` عن كلِّ باب) */
     public static function refuses(string $url): ?string
     {
-        return OdooAddress::whyNotSave('default', $url, Odoo::for(null)->host());
+        return OdooAddress::whyNotSave('default', $url, self::lastUrl());
     }
 
     /** @return array{url: string, db: string, username: string} بعرض أعمدتها */

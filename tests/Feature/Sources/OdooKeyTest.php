@@ -262,6 +262,52 @@ class OdooKeyTest extends TestCase
         $this->assertNull($c->fresh()->key_ends_on);
     }
 
+    /**
+     * تاريخُ انتهاءٍ كُتب لمفتاحٍ لا يقال عن مفتاحٍ حلّ محلّه: يُمحى ويُغلق تنبيهُه ساعةَ التبديل، من كلِّ باب.
+     * ونموذجُ التعديل يعيد التاريخَ القديم كما عرضه، فهو ليس تاريخاً كُتب للجديد.
+     */
+    public function test_مفتاحٌ_بُدّل_لا_يبقى_له_تاريخُ_القديم_ولا_تنبيهُه(): void
+    {
+        $this->travelTo('2026-06-01 08:00:00');
+        $this->settings();
+        $this->actingAs($this->owner);
+        $c = $this->server();
+        $row = DefaultConnection::adopt();
+        $form = ['name' => 'أودو', 'url' => 'https://' . self::H, 'db' => 'd', 'username' => 'r@example.test'];
+        $doors = [
+            'الاتصال' => [$c, fn (array $over) => $this->put(route('integrations.odoo.update', $c->id), $over + $form)],
+            'الافتراضي' => [$row, fn (array $over) => $this->post(route('integrations.odoo.defaults'), $over + $form)],
+        ];
+        $state = fn (OdooConnection $x) => [$x->fresh()->key_ends_on?->toDateString(), DB::table('alert_instances')->where('dedup_key', 'like', 'odoo.key_ends:' . $x->routeId() . ':%')->where('status', '!=', 'resolved')->count()];
+        foreach ($doors as $name => [$x, $save]) {
+            $ends = function () use ($x) {
+                $x->fresh()->forceFill(['key_ends_on' => '2026-06-05'])->save();
+                KeyLife::remind();
+            };
+            $ends();
+            $this->assertSame(['2026-06-05', 1], $state($x), $name);
+            // حفظٌ بلا مفتاحٍ جديد لا يمسّهما
+            $save(['key' => '', 'key_ends_on' => '2026-06-05'])->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => ! str_contains($v, 'تاريخ'));
+            $this->assertSame(['2026-06-05', 1], $state($x), $name);
+            // والمفتاحُ الجديدُ مع التاريخ القديم كما عرضه النموذج
+            $save(['key' => 'sk-second-key-1', 'key_ends_on' => '2026-06-05'])->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => str_contains($v, 'مُحي تاريخُ انتهاء المفتاح السابق'));
+            $this->assertSame([null, 0], $state($x), $name);
+            // وتاريخٌ كُتب معه له: يبقى، ويُغلق ما فُتح للقديم
+            $ends();
+            $save(['key' => 'sk-third-key-22', 'key_ends_on' => '2027-06-05'])->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => ! str_contains($v, 'مُحي تاريخ'));
+            $this->assertSame(['2027-06-05', 0], $state($x), $name);
+            $x->fresh()->forceFill(['key_ends_on' => null])->save();
+        }
+
+        // ومن الطرفيّة وشاشة الإعدادات لا حقلَ للتاريخ. ولا يُغلق ما يخصّ اتصالاً آخر
+        foreach ([$c, $row] as $x) $x->fresh()->forceFill(['key_ends_on' => '2026-06-05'])->save();
+        KeyLife::remind();
+        $this->artisan('hub:set', ['key' => 'odoo.db', 'value' => 'd'])->assertSuccessful();
+        $this->assertSame([['2026-06-05', 1], ['2026-06-05', 1]], [$state($c), $state($row)]);
+        $this->artisan('hub:set', ['key' => 'odoo.key', 'value' => 'sk-fourth-key-3'])->assertSuccessful();
+        $this->assertSame([['2026-06-05', 1], [null, 0]], [$state($c), $state($row)]);
+    }
+
     /* ───────────── ما يملكه ───────────── */
 
     public static function protocols(): array

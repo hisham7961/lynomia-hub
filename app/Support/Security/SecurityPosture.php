@@ -610,7 +610,8 @@ class SecurityPosture
     protected static function odooKeysThatWrite(): array
     {
         if (! Schema::hasTable('odoo_connections') || ! \App\Models\OdooConnection::extended()) return [];
-        $rows = \App\Models\OdooConnection::query()->where('active', true)->orderBy('name')->orderBy('id')->get(['name', 'rights']);
+        $rows = \App\Models\OdooConnection::query()->where('active', true)->orderBy('name')->orderBy('id')->get(['name', 'rights', 'adopted_from'])
+            ->reject(fn ($c) => $c->rights === null && \App\Support\Sources\Odoo\DefaultConnection::stopped($c));
         $names = $rows->where('rights', \App\Support\Sources\Odoo\KeyRights::MAY_WRITE)->pluck('name')->map('strval')->all();
         if ($names === [] && $rows->where('rights', '!=', \App\Support\Sources\Odoo\KeyRights::READ_ONLY)->isNotEmpty()) return [];
 

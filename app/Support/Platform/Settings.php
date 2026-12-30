@@ -699,7 +699,7 @@ class Settings
         DB::table('setting_changes')->insert($insert);
 
         // وللاتصال الافتراضيّ في المرآة صفٌّ يتبع الإعدادات من أيِّ بابٍ كُتبت. والاستيرادُ يعيد المقابلةَ قبل أن يكتب
-        if (array_intersect($b['keys'], self::DEPENDS['odoo']['keys']) !== []) rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::follow());
+        if (($odoo = array_values(array_intersect($b['keys'], self::DEPENDS['odoo']['keys']))) !== []) rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::follow($odoo));
     }
 
     /**

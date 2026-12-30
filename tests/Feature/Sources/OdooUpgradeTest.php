@@ -278,6 +278,50 @@ class OdooUpgradeTest extends TestCase
         $this->assertSame(['https://b.example.com', null, null], [$c->url, $c->health, $c->last_ok_at]);
     }
 
+    /** إعداداتٌ فُرّغت توقّفٌ لا خادمٌ آخر: يبقى آخرُ ما عُرف. ومن أعادها كما كانت عاد كلُّ شيءٍ كما كان، ومن كتب غيرَها فغيرُها */
+    public function test_إعداداتٌ_فُرّغت_يبقى_آخرُ_ما_عُرف_من_هويّتها(): void
+    {
+        $this->app->instance('hub.dns', fn (string $h) => $h === 'erp.inside.example' ? ['10.20.30.5'] : ['93.184.216.34']);
+        $this->odooHost('erp.inside.example')->forceDelete();
+        $this->odooHost('b.example.com')->forceDelete();
+        $this->actingAs($this->owner)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
+        $form = ['url' => 'https://erp.inside.example', 'db' => 'd', 'username' => 'r@example.test', 'key' => 'k'];
+        $this->post(route('integrations.odoo.defaults'), $form + ['private' => 1])->assertSessionHasNoErrors();
+        $this->post(route('integrations.odoo.route', 'default'), ['reason' => 'خادمُنا', 'seen' => PrivateRoute::seen(PrivateRoute::of('default'))])->assertSessionHasNoErrors();
+        $c = DefaultConnection::adopt();
+        $this->openOdoo($c);
+        $this->odooOrder('erp.inside.example', 1, '2026-03-01 10:00:00', '10');
+        $this->assertSame('done', MirrorSync::run($c->fresh(), 20)['status']);
+        $kept = fn () => [(string) $c->fresh()->url, (string) $c->fresh()->db, OdooSalesOrder::query()->whereNull('removed_at')->count(), OdooCompany::query()->whereNotNull('company_id')->count(), PrivateRoute::of('default')?->allowed_at !== null];
+        $all = ['https://erp.inside.example', 'd', 1, 1, true];
+        $this->assertSame($all, $kept());
+
+        // تُفرَّغ واحداً واحداً، ولا يُنادى خادمٌ لا إعداداتَ له، ولا يخرج شيء
+        foreach (['odoo.url', 'odoo.db', 'odoo.user', 'odoo.key'] as $k) {
+            $this->artisan('hub:set', ['key' => $k, 'value' => ''])->assertSuccessful();
+            $this->assertSame($all, $kept(), $k);
+        }
+        $this->assertFalse(Odoo::configured());
+        $calls = count($this->odooCalls);
+        $this->artisan('hub:odoo-sync')->assertSuccessful();
+        $this->artisan('hub:odoo-check')->assertSuccessful();
+        $this->assertSame([$all, $calls], [$kept(), count($this->odooCalls)]);
+        $this->assertNull($c->fresh()->rights, 'لم يُسأل أودو عن مفتاحٍ لا وجودَ له، فلا يُقال إنه لم يُجب');
+        // والبطاقةُ لا تقول «يعمل» لأن آخرَ قراءةٍ نجحت، وتقول ما يعيدها، وإذنُ الوجهة المفتوحُ يُغلق منها
+        $this->get(route('integrations.odoo'))->assertOk()->assertSee('إعداداتُه ناقصة، فلا يُنادى')->assertSee('أعِد القاعدةَ «d» على https://erp.inside.example')->assertDontSee('يعمل · أودو')
+            ->assertDontSee('استورد الآن')->assertSee('أغلق الوجهةَ الخاصة');
+
+        // تعود كما كانت، بلا طلب إذنٍ جديد
+        $this->post(route('integrations.odoo.defaults'), $form)->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => ! str_contains($v, 'خرج'));
+        $this->assertSame($all, $kept());
+        $this->assertSame('done', MirrorSync::run($c->fresh(), 20)['status']);
+
+        // وتُفرَّغ ثم يُكتب خادمٌ آخر: يخرج ما استُورد من الأوّل ويُقال ذلك، ويسقط إذنُ وجهته
+        $this->artisan('hub:set', ['key' => 'odoo.url', 'value' => ''])->assertSuccessful();
+        $this->post(route('integrations.odoo.defaults'), ['url' => 'https://b.example.com'] + $form)->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => str_contains($v, 'خرج ما استُورد'));
+        $this->assertSame(['https://b.example.com', 'd', 0, 0, false], $kept());
+    }
+
     /** إعداداتٌ بُدّلت أثناء استيرادٍ جارٍ: التشغيلةُ التالية تُخرج القديمَ قبل أن تكتب من الجديد */
     public function test_تبديل_الإعدادات_أثناء_الاستيراد_لا_يخلط_خادمين(): void
     {

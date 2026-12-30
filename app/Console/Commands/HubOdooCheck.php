@@ -64,6 +64,7 @@ class HubOdooCheck extends Command
                 ->sortBy([fn ($a, $b) => (int) $a->rights_at?->timestamp <=> (int) $b->rights_at?->timestamp, ['id', 'asc']]);
             foreach ($rows as $c) {
                 if (($left = (int) ($until - microtime(true))) < 1) break;
+                if (DefaultConnection::stopped($c)) continue;
                 if (KeyRights::ask($c, min(20, $left)) === KeyRights::MAY_WRITE) $this->line('⚠ مفتاحُ «' . $c->name . '» يملك الكتابةَ في أودو');
             }
         } catch (\Throwable $e) {
