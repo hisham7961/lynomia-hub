@@ -375,7 +375,8 @@ class MobileOpenApi
             'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه) — وما سيتغيّر بحقّي، وبصمةُ ما عُرض',
                 'ok' => $env($obj(['approval' => $ref('ApprovalDetail')])), 'errors' => ['403', '404']],
             'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason)',
-                'params' => ['Idempotency-Key'], 'body' => $obj($seenBody), 'bodyRequired' => false,
+                'params' => ['Idempotency-Key'], 'body' => $obj($seenBody + ['seen_step' => ['type' => 'integer', 'nullable' => true,
+                    'description' => 'رقمُ الخطوة المعروضة (`chain.step`) — يلزم مالكَ النظام حين يأخذ خطوةَ غيره في سلسلةٍ متتابعة، وإلا رُدّ ٤٠٩']]), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422']],
             'mobile.approvals.reject' => ['tag' => 'approvals', 'summary' => 'رفضُ طلبٍ (بسببٍ اختياريّ) — Idempotency',
                 'params' => ['Idempotency-Key'], 'body' => $obj(['note' => $strN] + $seenBody), 'bodyRequired' => false,
@@ -693,6 +694,7 @@ class MobileOpenApi
                     'key' => $s, 'label' => $s, 'type' => $s, 'required' => $b, 'ref' => $sN,
                     'multi' => $b, 'options' => ['type' => 'array', 'items' => $s, 'nullable' => true],
                     'hint' => $sN, 'readonly' => $b,
+                    'ordered' => ['type' => 'boolean', 'description' => 'متعدّدٌ يُكتب بترتيبه: أرسل المعرّفاتِ بترتيب الاختيار'],
                 ]]],
             ]],
             'ApprovalCard' => ['type' => 'object', 'properties' => [
@@ -703,6 +705,14 @@ class MobileOpenApi
             ]],
             // التفصيل: البطاقةُ وما يلزم للقرار. `changes` بحقِّ القارئ، و`hidden_changes` عددُ ما لا يراه
             'ApprovalDetail' => ['allOf' => [['$ref' => '#/components/schemas/ApprovalCard'], ['type' => 'object', 'properties' => [
+                'chain' => ['type' => ['object', 'null'], 'description' => 'سلسلةٌ متتابعة: يوافق كلٌّ في دوره. null حيث يحسم أيُّ عضوٍ وحدَه', 'properties' => [
+                    'step' => $i, 'of' => $i, 'turn' => $sN, 'turn_name' => $sN,
+                    'instead_of' => ['type' => 'string', 'nullable' => true, 'description' => 'موافقةُ مالك النظام تأخذ خطوةَ هذا الشخص وتُسجَّل استثناءً: يُقال له قبل التأكيد'],
+                    'blocked' => ['type' => 'string', 'nullable' => true, 'description' => 'لماذا لا يوافق القارئُ الآن'],
+                    'can_reject' => ['type' => 'boolean', 'description' => 'مالكُ النظام يرفض ولو لم تجز له الموافقة'],
+                    'steps' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                        'n' => $i, 'user_id' => $s, 'name' => $s, 'state' => ['type' => 'string', 'enum' => ['done', 'now', 'wait', 'refused', 'closed']],
+                        'by' => ['type' => 'string', 'nullable' => true, 'description' => 'من أخذها إن لم يكن صاحبَها'], 'at' => $dt, 'able' => $b]]]]],
                 'can_decide' => $b, 'can_withdraw' => $b, 'can_take_back' => $b, 'take_back_blocked' => $sN,
                 'decided_by' => $sN, 'decided_at' => $dt, 'decision_note' => $sN, 'version' => $i,
                 'content_digest' => ['type' => 'string', 'description' => 'أعِده في `seen_digest` مع القرار: يُردّ ٤٠٩ إن تغيّر ما عُرض'],
@@ -714,7 +724,8 @@ class MobileOpenApi
                     'action' => $s, 'label' => $s, 'by' => $sN, 'at' => $dt, 'note' => $sN]]],
             ]]]],
             'ApprovalDecision' => ['type' => 'object', 'properties' => [
-                'code' => $s, 'message' => $s, 'did' => $sN,
+                'code' => ['type' => 'string', 'enum' => ['approved', 'step_approved', 'rejected', 'withdrawn', 'taken_back'],
+                    'description' => '`step_approved`: خطوةٌ في سلسلةٍ متتابعة، والطلبُ ما زال ينتظر من بعدها'], 'message' => $s, 'did' => $sN,
                 'approval' => ['type' => ['object', 'null'], 'properties' => ['id' => $s, 'status' => $s]],
             ]],
             'Home' => ['type' => 'object', 'properties' => [

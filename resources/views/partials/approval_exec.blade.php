@@ -13,7 +13,10 @@
 @php
     $apOk   = hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
     $apWho  = fn ($id) => $id ? (\App\Models\User::whereKey($id)->value('name') ?? '—') : null;
-    $apWait = collect((array) $row->chain)->map($apWho)->filter()->implode('، ') ?: $apWho($row->approver_id);
+    // المتتابعُ (`ApprovalChain`) خطواتُه مكانَ «بانتظار الحسم»؛ وغيرُه يحسمه أيُّ عضوٍ في مساره وحدَه
+    $apChain = \App\Support\Platform\Approvals\ApprovalChain::sheet($row);
+    $apNames = collect((array) $row->chain)->map($apWho)->filter();
+    $apWait = $apChain ? $apChain['turn_name'] : ($apNames->implode('، ') . ($apNames->count() > 1 ? '، يحسمه أيُّهم' : '') ?: $apWho($row->approver_id));
     $apPath = [
         ['label' => 'قُدّم الطلب', 'state' => 'done', 'sub' => trim(($reqName ?? $apWho($row->created_by) ?? '') . ' · ' . $row->created_at?->format('Y-m-d H:i'), ' ·')],
         ['label' => $pending ? 'بانتظار الحسم' : ($row->closed_as ? 'لم يُحسم' : 'رُوجع'), 'state' => $pending ? 'now' : 'done',
@@ -22,6 +25,17 @@
          'state' => $pending || $row->closed_as ? 'todo' : ($apOk ? 'done' : 'bad'),
          'sub' => $row->decided_at ? trim(($apWho($row->decided_by) ?? '') . ' · ' . $row->decided_at->format('Y-m-d H:i'), ' ·') : null],
     ];
+    if ($apChain) {
+        array_splice($apPath, 1, 1, array_map(fn ($s) => ['label' => $s['name'],
+            'state' => ['done' => 'done', 'now' => 'now', 'refused' => 'bad'][$s['state']] ?? 'todo',
+            'sub' => match ($s['state']) {
+                'done' => ($s['by'] ? 'وافق عنه ' . $s['by'] : 'وافق') . ($s['at'] ? ' · ' . \Illuminate\Support\Carbon::parse($s['at'])->setTimezone(config('app.timezone'))->format('Y-m-d H:i') : ''),
+                'now' => $s['able'] ? 'الدورُ عنده الآن' : 'الدورُ عنده ولا يستطيع الحسمَ الآن، فيأخذ خطوتَه مالكُ النظام',
+                'refused' => $s['by'] ? 'رفض عنه ' . $s['by'] : 'رفض',
+                'closed' => 'لم يُحسم',
+                default => 'لم يصل إليه الدور' . ($s['able'] ? '' : '، ولا يستطيع الحسمَ الآن'),
+            }], $apChain['steps']));
+    }
 @endphp
 @php
     // السابق والتالي بين ما ينتظر الحسم — بنطاق القارئ نفسِه
@@ -77,7 +91,7 @@
     </div>
     @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
     @if ($pending && $canJudge && $target)
-        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ', 'digest' => $digest,
+        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ', 'digest' => $digest, 'chain' => $apChain,
                                                'confirm' => 'اعتماد العملية وتنفيذها الآن؟'])
     @endif
     @include('partials._approval_life')
@@ -118,7 +132,7 @@
     </div>
     @if (filled($row->decision_note))<p class="sub"><b>سبب القرار:</b> {{ $row->decision_note }}</p>@endif
     @if ($pending && $canJudge)
-        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد', 'digest' => $digest,
+        @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد', 'digest' => $digest, 'chain' => $apChain,
                                                'confirm' => 'اعتماد هذا الطلب؟'])
     @elseif ($pending && ! $gone)
         <div class="sub">ينتظر قرارَ معتمِدٍ — ولستَ منهم.</div>

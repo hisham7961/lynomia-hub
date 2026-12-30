@@ -66,25 +66,35 @@ final class ApprovalLife
     public static function watch(Approval $a): void
     {
         $a->contentWas = null;
-        if (! $a->isDirty(ApprovalContent::COLUMNS) || ! SchemaCache::hasColumn('approvals', 'payload_digest')) return;
+        $route = $a->isDirty(['chain', 'approver_id']);
+        if (! $route && ! $a->isDirty(ApprovalContent::COLUMNS) || ! SchemaCache::hasColumn('approvals', 'payload_digest')) return;
         $was = (new Approval)->setRawAttributes($a->getRawOriginal());
-        if (ApprovalContent::digest($was) === ($now = ApprovalContent::digest($a))) return;
+        $changed = ApprovalContent::digest($was) !== ($now = ApprovalContent::digest($a));
+        if ($was->isPending() && ($route || $changed)) ApprovalChain::restart($a, $changed);
+        if (! $changed) return;
 
         $a->contentWas = (string) $was->status;
         if ($was->isPending() && $a->payload_digest !== null) $a->payload_digest = $now;
         if ($was->decided_at !== null && ! $a->mod && ! $a->isDirty('decided_at') && (string) setting('approval.reopen_on_change', '0') === '1') {
             self::toPending($a);
+            ApprovalChain::restart($a, true);
         }
     }
 
     public static function watched(Approval $a): void
+    {
+        self::amended($a);
+        ApprovalChain::restarted($a, self::whoever());
+    }
+
+    private static function amended(Approval $a): void
     {
         if ($a->contentWas === null) return;
         [$was, $a->contentWas] = [$a->contentWas, null];
         ApprovalEvents::log($a, ApprovalEvents::AMENDED, self::whoever(), ['from' => $was]);
         if ($a->isPending() && $was !== (string) $a->status) {
             ApprovalEvents::log($a, ApprovalEvents::REOPENED, self::whoever(), ['from' => $was]);
-            foreach (array_unique(array_filter([$a->requested_by ?: $a->created_by, $a->approver_id])) as $uid) {
+            foreach (array_unique(array_filter([$a->requested_by ?: $a->created_by, ApprovalChain::ordered($a) ? null : $a->approver_id])) as $uid) {
                 if ($uid !== auth()->id()) hub_notify($uid, 'approval', 'عاد إلى الانتظار لتغيّر محتواه بعد حسمه: ' . $a->title, 'approvals', $a->id);
             }
         }
@@ -162,6 +172,7 @@ final class ApprovalLife
     /** من يُنتظر قرارُهم في هذا الطلب — من الأشخاص الذين يبلغونه فعلاً @return list<string> */
     private static function waitedOn(Approval $a): array
     {
+        if (ApprovalChain::ordered($a)) return ApprovalChain::waited($a);
         $ids = array_map('strval', $a->mod ? hub_approvers_for((string) $a->mod, $a->record_id) : array_intersect(hub_approvers(), self::named($a)));
 
         return array_values(array_filter($ids, fn (string $id) => ! TwoPeople::isOwn(User::query()->find($id), $a)));
@@ -216,16 +227,20 @@ final class ApprovalLife
             if ($no = self::whyNotTakenBack($a, $by)) return self::no(ApprovalService::NOT_REVERSIBLE, in_array($no, ['not_yours_to_take_back', 'not_active'], true) ? 403 : 422, $no);
             if (mb_strlen($why = trim((string) $reason)) < 3) return self::no(ApprovalService::NOT_REVERSIBLE, 422, 'reason_required');
 
-            $was = (string) $a->status;
-            self::toPending($a);
+            // في المتتابع يُسترجع آخرُ ما أُخذ وحدَه: خطوةٌ لم يوافق من بعدها، أو القرارُ الأخير
+            [$was, $step, $turn] = [(string) $a->status, $a->isPending(), ApprovalChain::turn($a)];
+            if (! $step) self::toPending($a);
+            if ($step || $was === 'معتمد') ApprovalChain::giveBack($a);
             $a->save();
-            ApprovalEvents::log($a, ApprovalEvents::TAKEN_BACK, $by, ['from' => $was, 'note' => $why]);
-            $to = $a->requested_by ?: $a->created_by;
+            ApprovalEvents::log($a, ApprovalEvents::TAKEN_BACK, $by, ['from' => $was, 'note' => $why] + (ApprovalChain::ordered($a) ? ['step' => ApprovalChain::step($a)] : []));
+            // خطوةٌ: يُقال لمن كان الدورُ عنده. وقرارٌ: لصاحب الطلب
+            $to = $step ? $turn : ($a->requested_by ?: $a->created_by);
             if ($to && $to !== $by->id) {
-                hub_notify($to, 'approval', 'استُرجع القرارُ في طلبك وعاد إلى الانتظار: ' . $a->title . ' — السبب: ' . $why, 'approvals', $a->id);
+                hub_notify($to, 'approval', ($step ? 'استُرجعت الموافقةُ السابقةُ لدورك، فعاد الدورُ إلى صاحبها: ' : 'استُرجع القرارُ في طلبك وعاد إلى الانتظار: ') . $a->title . ' — السبب: ' . $why, 'approvals', $a->id);
             }
+            if (ApprovalChain::turn($a) !== (string) $by->id) ApprovalChain::call($a, $by);
 
-            return ApprovalResult::ok(ApprovalService::TAKEN_BACK, $a, false, 'استُرجع القرار وعاد الطلبُ إلى الانتظار، وأُبلغ صاحبُه');
+            return ApprovalResult::ok(ApprovalService::TAKEN_BACK, $a, false, $step ? 'استُرجعت الموافقة وعاد الدورُ إلى صاحب خطوتها' : 'استُرجع القرار وعاد الطلبُ إلى الانتظار، وأُبلغ صاحبُه');
         });
     }
 
@@ -233,9 +248,11 @@ final class ApprovalLife
     public static function whyNotTakenBack(Approval $a, User $by): ?string
     {
         if ($a->closed_as) return 'closed';
-        if ($a->isPending() || ! in_array($a->status, ['معتمد', 'مرفوض'], true)) return 'not_decided';
+        $step = $a->isPending() && ApprovalChain::ordered($a) ? ApprovalChain::lastBy($a) : null;     // خطوةٌ لم يوافق من بعدها أحد
+        if ($step === null && ($a->isPending() || ! in_array($a->status, ['معتمد', 'مرفوض'], true))) return 'not_decided';
+        if (self::expired($a)) return 'expired';
         if (! TwoPeople::isPerson($by)) return 'not_active';
-        $mine = (string) $a->decided_by === (string) $by->id && hub_approver($by) && ! TwoPeople::blocks($by, $a)
+        $mine = ($step ?? (string) $a->decided_by) === (string) $by->id && hub_approver($by) && ! TwoPeople::blocks($by, $a)
             && hub_scope(DB::table('approvals')->where('id', $a->id), 'approvals', $by)->exists();
         if (! $mine && ! hub_is_owner($by)) return 'not_yours_to_take_back';
         if ($a->mod) return $a->status === 'معتمد' ? 'was_executed' : 'was_refused';

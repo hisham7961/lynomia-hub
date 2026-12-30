@@ -4,7 +4,7 @@
 @php
     // مركزُ الأولويات: المسارُ أولاً (ماذا يُطلب منك)، ثم القائمة، ثم ما اخترتَه بسجلّه وأفعاله
     $L = \App\Support\Collaboration\NotificationInbox::LANES; $nU = auth()->user();
-    $glyph = ['approval' => '✋', 'approval_due' => '✋', 'leave' => '🗓️', 'ack' => '📝', 'policy' => '📜', 'mention' => '💬', 'reply' => '↩️', 'dm' => '✉️', 'assign' => '✅', 'task' => '✅', 'ticket' => '🎫', 'followup' => '🔁', 'custody' => '📦', 'error' => '⚠️', 'sec' => '🛡️', 'security' => '🛡️', 'sla' => '⏱️', 'flow' => '🔀'];
+    $glyph = ['approval' => '✋', 'approval_due' => '✋', 'approval_turn' => '✋', 'leave' => '🗓️', 'ack' => '📝', 'policy' => '📜', 'mention' => '💬', 'reply' => '↩️', 'dm' => '✉️', 'assign' => '✅', 'task' => '✅', 'ticket' => '🎫', 'followup' => '🔁', 'custody' => '📦', 'error' => '⚠️', 'sec' => '🛡️', 'security' => '🛡️', 'sla' => '⏱️', 'flow' => '🔀'];
     $laneOf = fn ($n) => \App\Support\Collaboration\NotificationInbox::lane($n);
     $here = fn (array $x) => route('notifications.index', array_filter(['p' => $lane, 'unread' => $unread ? 1 : null] + ['page' => $items->currentPage() > 1 ? $items->currentPage() : null]) + $x);
     $newAll = array_sum(array_column($counts, 'new'));

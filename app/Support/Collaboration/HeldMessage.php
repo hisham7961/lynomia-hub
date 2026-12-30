@@ -9,6 +9,7 @@ use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Support\Mobile\PushService;
 use App\Support\Ops\AlertEngine;
+use App\Support\Platform\Approvals\ApprovalChain;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
 
@@ -53,6 +54,7 @@ final class HeldMessage
         if ($n->module === 'approvals' && NotificationChannels::typeOf($n->kind) === 'approval') {
             $a = Approval::find($n->record_id);
             if ($a !== null && (string) $a->requested_by !== (string) $n->user_id && ! $a->isPending()) return 'حُسم الطلب';
+            if ($a !== null && $n->kind === ApprovalChain::TURN && $a->turn_id !== (string) $n->user_id) return 'انتقل الدورُ إلى غيره';
         }
         $row = DB::table($def['table'])->where('id', $n->record_id);
         if (SchemaCache::hasColumn($def['table'], 'deleted_at')) $row->whereNull('deleted_at');

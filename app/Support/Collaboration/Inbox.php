@@ -114,7 +114,7 @@ class Inbox
         if (! Schema::hasTable('approvals') || ! hub_can($u, 'approvals', 'v')) return [];
 
         return \App\Support\Platform\TwoPeople::exclude(hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals', $u), $u)
-            ->where(fn ($w) => $w->where('approver_id', $u->id)->orWhere('chain', 'LIKE', '%"' . $u->id . '"%'))
+            ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $u->id))
             ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
             ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalLife::alive($q))
             ->orderByRaw('due IS NULL, due')->limit(40)

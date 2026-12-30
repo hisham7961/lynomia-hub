@@ -11,7 +11,7 @@ use App\Models\HubNotification;
 class NotificationInbox
 {
     public const LANES = [
-        'decide' => ['name' => 'قرارات', 'hue' => 'violet', 'kinds' => ['approval', 'approval_due', 'leave', 'ack', 'policy', 'exec_brief', 'quote_approval']],
+        'decide' => ['name' => 'قرارات', 'hue' => 'violet', 'kinds' => ['approval', 'approval_due', 'approval_turn', 'leave', 'ack', 'policy', 'exec_brief', 'quote_approval']],
         'me'     => ['name' => 'موجّه إليك', 'hue' => 'aqua', 'kinds' => ['mention', 'reply', 'dm', 'assign', 'task', 'ticket', 'followup', 'followup_team', 'custody', 'daily_report_missing']],
         'alert'  => ['name' => 'تنبيهات', 'hue' => 'coral', 'kinds' => ['error', 'sec', 'security', 'sla', 'flow', 'alert', 'incident']],
         'info'   => ['name' => 'للعلم', 'hue' => 'graphite', 'kinds' => []],

@@ -36,12 +36,15 @@ final class ApprovalEvents
 
     public const REOPENED = 'reopened';
 
+    public const REROUTED = 'rerouted';
+
     public const REFUSED = 'refused';
 
     private const WORDS = [
         self::REQUESTED => 'قُدّم الطلب', self::AMENDED => 'تغيّر محتواه', self::APPROVED => 'اعتُمد', self::REJECTED => 'رُفض',
         self::STEP => 'وافق وانتقل الدور', self::WITHDRAWN => 'سحبه صاحبُه', self::SUPERSEDED => 'حلّ محلَّه طلبٌ أحدث',
         self::EXPIRED => 'انتهت مهلتُه', self::TAKEN_BACK => 'استُرجع القرار', self::REOPENED => 'عاد إلى الانتظار لتغيّر محتواه',
+        self::REROUTED => 'تغيّر مسارُ الموافقة فبدأ من أوّله',
         self::REFUSED => 'محاولةٌ رُفضت',
     ];
 

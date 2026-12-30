@@ -44,7 +44,7 @@ final class NotificationChannels
 
     /** جذرُ النوع ← نوعُه في الشاشة. وما لم يُذكر فمن العمل */
     private const OF = [
-        'approval' => 'approval', 'approval_due' => 'approval', 'sign' => 'approval', 'policy' => 'approval', 'ack' => 'approval',
+        'approval' => 'approval', 'approval_due' => 'approval', 'approval_turn' => 'approval', 'sign' => 'approval', 'policy' => 'approval', 'ack' => 'approval',
         'dm' => 'dm', 'mention' => 'mention', 'reply' => 'mention', 'react' => 'mention',
         'alert' => 'alert', 'budget' => 'alert', 'flow' => 'alert', 'error' => 'alert', 'auditor-off' => 'alert',
         'rule' => 'rule', 'digest' => 'digest', 'exec_brief' => 'brief', 'sec' => 'security', 'security' => 'security',

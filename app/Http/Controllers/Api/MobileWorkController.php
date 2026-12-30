@@ -6,6 +6,7 @@ use App\Models\Approval;
 use App\Support\Collaboration\NotificationChannels;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
+use App\Support\Platform\Approvals\ApprovalChain;
 use App\Support\Platform\Approvals\ApprovalChanges;
 use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalEvents;
@@ -77,9 +78,7 @@ class MobileWorkController extends V1Controller
             return Api::list(new \Illuminate\Pagination\LengthAwarePaginator([], 0, $per), [], ['status' => 'معلّق']);
         }
 
-        $page = TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)   // من طلب لا يحسم
-            ->where('status', 'معلّق')->whereNull('decided_at')->tap(fn ($q) => ApprovalLife::alive($q))
-            ->orderBy('due')->orderBy('id')->paginate($per);
+        $page = $this->queue($u)->orderBy('due')->orderBy('id')->paginate($per);
 
         return Api::list($page, collect($page->items())->map(fn ($a) => $this->approvalCard($a))->all(),
             ['status' => 'معلّق']);
@@ -116,8 +115,16 @@ class MobileWorkController extends V1Controller
         $what = ApprovalChanges::for($ap, $u, $target);
         $open = $ap->isPending() && ! ApprovalLife::expired($ap);
         $noBack = ApprovalLife::whyNotTakenBack($ap, $u);
+        $chain = ApprovalChain::sheet($ap);
+        $noStep = $chain && $open && $isApprover ? ApprovalChain::refusal($ap, $u, 'approve', $chain['step']) : null;
         $card = $this->approvalCard($ap) + [
-            'can_decide' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ($ap->mod || hub_approval_waits_on($u, $ap)),
+            'can_decide' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ($chain ? $noStep === null : ($ap->mod || hub_approval_waits_on($u, $ap))),
+            // السلسلةُ المتتابعة بخطواتها، أو null حيث يحسم أيُّ عضوٍ وحدَه. و`instead_of`: الموافقةُ تأخذ خطوةَ غيره
+            'chain' => $chain === null ? null : $chain + [
+                'instead_of' => $noStep === null && $open && hub_is_owner($u) && $chain['turn'] !== (string) $u->id ? $chain['turn_name'] : null,
+                'blocked' => $noStep === null ? null : ApprovalWords::of($noStep),
+                'can_reject' => $open && $isApprover && ! TwoPeople::blocks($u, $ap) && ApprovalChain::refusal($ap, $u, 'reject') === null,
+            ],
             'decided_by' => $ap->decided_by ? (string) $ap->decided_by : null,
             'decided_at' => $ap->decided_at?->toIso8601String(),
             'decision_note' => $ap->decision_note ?? null,
@@ -145,7 +152,7 @@ class MobileWorkController extends V1Controller
         $this->tagMobile($r);
 
         return $this->once($r, fn () => ApprovalService::decide($id, 'approve', auth()->user(),
-            ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest')]));
+            ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));
     }
 
     /** `POST approvals/{id}/reject` — رفضٌ عبر `ApprovalService::decide` (F2) + Idempotency (F1) (D.4) */
@@ -424,6 +431,7 @@ class MobileWorkController extends V1Controller
         return match ($res->code) {
             ApprovalService::APPROVED,
             ApprovalService::REJECTED,
+            ApprovalService::STEP,
             ApprovalService::WITHDRAWN,
             ApprovalService::TAKEN_BACK => $this->ok([
                 'code'     => $res->code,
@@ -498,8 +506,21 @@ class MobileWorkController extends V1Controller
     {
         if (! (hub_is_owner($u) || hub_approver($u))) return 0;
 
-        return TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)
-            ->where('status', 'معلّق')->whereNull('decided_at')->tap(fn ($q) => ApprovalLife::alive($q))->count();
+        return $this->queue($u)->count();
+    }
+
+    /**
+     * طابورُ المعتمِد: المعلّقُ الحيُّ في نطاقه، إلا ما طلبه هو، ومتتابعاً لم يبلغه دورُه بعد — والمالكُ يراه
+     * لأنه من يأخذ خطوةَ الغائب.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<Approval>
+     */
+    private function queue(\App\Models\User $u): \Illuminate\Database\Eloquent\Builder
+    {
+        $q = TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)
+            ->where('status', 'معلّق')->whereNull('decided_at')->tap(fn ($q) => ApprovalLife::alive($q));
+
+        return hub_is_owner($u) ? $q : $q->tap(fn ($q) => ApprovalChain::reached($q, (string) $u->id));
     }
 
     /** «ينتهي قريباً»: ودجةُ `expiry` القائمة (محروسةٌ بالوحدة والحقل) ⇒ عناصرُ `{module,id}` */

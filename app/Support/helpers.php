@@ -1255,19 +1255,14 @@ if (! function_exists('hub_approval_waits_on')) {
      * فصار السؤالُ يُجاب مرّةً واحدة: **معتمِدٌ**، و**مقصودٌ بعينِه** (المعتمِدُ
      * المُسنَد، أو ضمن السلسلة، أو المالك).
      *
-     * @param  object  $row  صفُّ موافقةٍ فيه `approver_id` و`chain`
+     * @param  object  $row  صفُّ موافقةٍ فيه `approver_id` و`chain` و`turn_id` (صاحبُ الدور في المتتابع وحدَه)
      */
     function hub_approval_waits_on($user, $row): bool
     {
         $user = $user ?? auth()->user();
         if (! $user || ! hub_approver($user) || \App\Support\Platform\TwoPeople::blocks($user, $row)) return false;
-        if (hub_is_owner($user)) return true;
-        if ((string) ($row->approver_id ?? '') === (string) $user->id) return true;
 
-        $chain = $row->chain ?? null;
-        if (is_string($chain)) return str_contains($chain, '"' . $user->id . '"');
-
-        return in_array((string) $user->id, array_map('strval', (array) $chain), true);
+        return hub_is_owner($user) || \App\Support\Platform\Approvals\ApprovalChain::awaits((string) $user->id, $row);
     }
 }
 
@@ -1285,12 +1280,11 @@ if (! function_exists('hub_approvals_awaiting')) {
             ->whereNull('decided_at')
             ->where(fn ($w) => $w->whereNull('status')->orWhereIn('status', ['', 'معلّق']));
 
-        if ($user && hub_is_owner($user)) return $q;
+        // المالكُ ينتظره كلُّ معلّق، إلا متتابعاً لم يبلغه دورُه
+        if ($user && hub_is_owner($user)) return $q->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::reached($w, (string) $user->id));
 
-        return \App\Support\Platform\TwoPeople::exclude($q, $user)->where(function ($w) use ($user) {
-            $w->where('approver_id', $user?->id)
-              ->orWhere('chain', 'LIKE', '%"' . ($user?->id ?? '-') . '"%');
-        });
+        return \App\Support\Platform\TwoPeople::exclude($q, $user)
+            ->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($w, (string) ($user?->id ?? '-')));
     }
 }
 

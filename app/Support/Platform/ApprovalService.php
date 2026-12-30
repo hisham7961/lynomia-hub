@@ -7,6 +7,7 @@ use App\Models\Approval;
 use App\Models\ContractSigner;
 use App\Models\SignRequest;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovalChain;
 use App\Support\Platform\Approvals\ApprovalChanges;
 use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalEvents;
@@ -48,6 +49,8 @@ class ApprovalService
     public const WITHDRAWN        = 'withdrawn';
     public const TAKEN_BACK       = 'taken_back';
     public const NOT_REVERSIBLE   = 'not_reversible';
+    /** خطوةٌ في سلسلةٍ متتابعة سُجّلت، والطلبُ ما زال ينتظر من بعدها */
+    public const STEP             = 'step_approved';
 
     /**
      * **حسمُ طلبِ موافقة** — الاعتمادُ يُنفّذ العمليةَ المؤجّلة (تعديلٌ بالحمولة
@@ -66,7 +69,9 @@ class ApprovalService
      * @param  string          $decision  'approve' | 'reject'
      * @param  array           $input     مدخلاتُ القرار: `note` سببُ الرفض، و`seen` نسخةُ الطلب التي
      *                                    عُرضت على الحاسم، و`seen_digest` بصمةُ ما عُرض (`ApprovalContent`)
-     *                                    — كلتاهما اختيارية، وما أُرسل منهما وخالف الحاضرَ رُدّ بتعارض
+     *                                    — كلتاهما اختيارية، وما أُرسل منهما وخالف الحاضرَ رُدّ بتعارض.
+     *                                    و`seen_step` رقمُ الخطوة التي عُرضت: يلزم المالكَ وحدَه حين يأخذ
+     *                                    خطوةَ غيره في سلسلةٍ متتابعة، فلا يأخذ خطوةً لم يرَ لمن هي
      */
     public static function decide($approval, string $decision, User $approver, array $input = []): ApprovalResult
     {
@@ -79,7 +84,7 @@ class ApprovalService
             ApprovalEvents::refused($id, $approver, 'failed', ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
             throw $e;
         }
-        if (! $res->decided()) ApprovalEvents::refused($id, $approver, $res->reason ?: $res->code, ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
+        if ($res->status >= 400) ApprovalEvents::refused($id, $approver, $res->reason ?: $res->code, ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
 
         return $res;
     }
@@ -152,7 +157,7 @@ class ApprovalService
                     'approvals', $approver)->exists();
                 if (! $inScope) return self::no(self::FORBIDDEN, 403, 'out_of_scope');
                 if (TwoPeople::blocks($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'own_request');
-                if (! hub_approval_waits_on($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'not_waiting');
+                if (! ApprovalChain::ordered($ap) && ! hub_approval_waits_on($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'not_waiting');
             }
 
             // (٣) لا حسمٌ مزدوج — الفيصلُ `decided_at` قبل عمود الحالة (لا يُنقض بقلبِ نصّ)
@@ -167,6 +172,16 @@ class ApprovalService
 
             // (٤) من طلب لا يحسم — اعتماداً ولا رفضاً؛ والمالكُ يحسم ويُسجَّل استثناءً
             if (TwoPeople::blocks($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'own_request');
+
+            // (٤·ب) السلسلةُ المتتابعة: الدورُ لصاحبه، ومن وافق في خطوةٍ لا يوافق في أخرى
+            $step = ApprovalChain::ordered($ap) ? ApprovalChain::step($ap) : 0;
+            if ($step && $why = ApprovalChain::refusal($ap, $approver, $decision, $input['seen_step'] ?? null)) {
+                return match ($why) {
+                    'step_taken' => self::no(self::ALREADY_DECIDED, 422, $why),
+                    'turn_unseen' => self::no(self::VERSION_CONFLICT, 409, $why),
+                    default => self::no(self::FORBIDDEN, 403, $why),
+                };
+            }
 
             // (٥) يُحسم ما رآه الحاسم: طلبٌ عُدّل (مبلغُه أو حمولتُه) بعد فتحه لا يُعتمد بنسخته القديمة
             $seen = $input['seen'] ?? null;
@@ -184,7 +199,7 @@ class ApprovalService
             if ($decision === 'reject') {
                 $note = trim(hub_str($input['note'] ?? ''));
                 self::seal($ap, 'مرفوض', $approver, $note !== '' && hub_has_col('approvals', 'decision_note')
-                    ? ['decision_note' => mb_substr($note, 0, 2000)] : [], $input);
+                    ? ['decision_note' => mb_substr($note, 0, 2000)] : [], $input, step: $step);
                 TwoPeople::recordOwner($approver, 'approvals', $ap, 'مرفوض');
                 self::tellRequester($ap, $approver,
                     'رُفض طلبك: ' . $ap->title . ($note !== '' ? " — السبب: {$note}" : ''));
@@ -193,6 +208,12 @@ class ApprovalService
             }
 
             // ── الاعتماد ──
+            // خطوةٌ بعدها غيرُها: تُسجَّل وينتقل الدور، ولا قرارَ ولا تنفيذَ قبل الأخيرة
+            if ($step) {
+                ApprovalChain::take($ap, $approver);
+                if (ApprovalChain::turn($ap) !== null) return ApprovalChain::passOn($ap, $approver, $input);
+            }
+
             /*
              * **اعتمادُ طلبِ العمل: قرارٌ لا تنفيذ.** لا سجلَّ يُعدَّل ولا حمولةَ
              * تُعاد — القيمةُ في أنّ القرارَ **وقع** وخُتم وبَلغ صاحبَه، فيرتفع
@@ -200,7 +221,7 @@ class ApprovalService
              * هو: في وحدتِه بمستنده.
              */
             if (! $ap->mod) {
-                self::seal($ap, 'معتمد', $approver, [], $input);
+                self::seal($ap, 'معتمد', $approver, [], $input, step: $step);
                 TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
                 self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
 
@@ -231,7 +252,7 @@ class ApprovalService
                 $did = app(ModuleController::class)->applyApprovedPayload($def, (string) $ap->mod, $m, $payload);
             }
 
-            self::seal($ap, 'معتمد', $approver, [], $input);
+            self::seal($ap, 'معتمد', $approver, [], $input, step: $step);
             TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
             $but = $held ? ' — ولم يُكتب ما لا يملك المعتمِدُ كتابتَه (' . Counted::of($held, 'field') . ')' : '';
             self::tellRequester($ap, $approver, match (true) {
@@ -258,13 +279,16 @@ class ApprovalService
     }
 
     /** ختمُ القرار: من ومتى وعلى أيِّ محتوى — وسطرُه في السيرة في المعاملة نفسِها */
-    private static function seal(Approval $ap, string $status, ?User $by, array $more, array $input = [], ?string $surface = null): void
+    private static function seal(Approval $ap, string $status, ?User $by, array $more, array $input = [], ?string $surface = null, int $step = 0): void
     {
         $was = (string) $ap->status;
         if (hub_has_col('approvals', 'decided_digest')) $more['decided_digest'] = ApprovalContent::digest($ap);
         $ap->forceFill(['status' => $status, 'decided_by' => $by?->id, 'decided_at' => now()] + $more)->save();
+        $x = $step && $by ? ApprovalChain::said($ap, $by, $step) : [];
         ApprovalEvents::log($ap, $status === 'معتمد' ? ApprovalEvents::APPROVED : ApprovalEvents::REJECTED, $by,
-            ['from' => $was, 'seen' => $input['seen_digest'] ?? null, 'note' => $more['decision_note'] ?? null] + ($surface ? ['surface' => $surface] : []));
+            ['from' => $was, 'seen' => $input['seen_digest'] ?? null, 'note' => implode(' — ', array_filter([$x['note'] ?? null, $more['decision_note'] ?? null]))]
+            + $x + ($surface ? ['surface' => $surface] : []));
+        if ($step && $by) ApprovalChain::recordInstead($ap, $by, $status, $step);
     }
 
     /**
@@ -297,15 +321,41 @@ class ApprovalService
             }
             $was = $req->opts['approval_digest'] ?? null;
             if (is_string($was) && ! hash_equals($was, ApprovalContent::digest($ap))) return self::no(self::VERSION_CONFLICT, 409, 'signed_other');
+            if (ApprovalChain::ordered($ap)) return self::signedInTurn($ap, $signers->filter()->keyBy('id'), $decision, $note);
 
             self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $signer,
                 filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign');
 
             return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
         });
-        if ($res && ! $res->decided()) ApprovalEvents::refused((string) $req->link_id, $signers->filter()->values()->get(0), $res->reason, ['surface' => 'esign', 'note' => $decision]);
+        if ($res && $res->status >= 400) ApprovalEvents::refused((string) $req->link_id, $signers->filter()->values()->get(0), $res->reason, ['surface' => 'esign', 'note' => $decision]);
 
         return $res;
+    }
+
+    /**
+     * في السلسلة المتتابعة: توقيعُ المرء موافقتُه في دوره وحدَه. وثيقةٌ وقّعها أصحابُ خطوتين متتاليتين تأخذهما،
+     * ومن وقّع قبل دوره لا يُحتسب له شيء.
+     *
+     * @param \Illuminate\Support\Collection<int|string, User> $signers
+     */
+    private static function signedInTurn(Approval $ap, \Illuminate\Support\Collection $signers, string $decision, ?string $note): ApprovalResult
+    {
+        $res = null;
+        while (($turn = ApprovalChain::turn($ap)) !== null && ($u = $signers->get($turn)) !== null && TwoPeople::isPerson($u)) {
+            $step = ApprovalChain::step($ap);
+            if ($decision !== 'reject') ApprovalChain::take($ap, $u);
+            if ($decision === 'reject' || ApprovalChain::turn($ap) === null) {
+                self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $u,
+                    filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign', $step);
+
+                return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
+            }
+            $res = ApprovalChain::passOn($ap, $u, surface: 'esign', call: false);
+        }
+        if ($res) ApprovalChain::call($ap);
+
+        return $res ?? self::no(self::FORBIDDEN, 403, 'signed_out_of_turn');
     }
 
     /**

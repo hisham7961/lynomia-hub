@@ -24,7 +24,7 @@ class ApprovalDecisionController extends ModuleController
     public function approve(Request $r, string $id)
     {
         return $this->renderDecision(
-            ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest')]));
+            ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));
     }
 
     public function reject(Request $r, string $id)
@@ -54,7 +54,7 @@ class ApprovalDecisionController extends ModuleController
     /**
      * ترجمةُ نتيجةِ الخدمة إلى عرضِ الويب — **حرفاً بحرف** كما كان المعالجُ الأصليّ:
      *  · تقادمٌ أو مهلةٌ انتهت ⇒ `back()->withErrors` (رسالةُ جلسة، لم يُنفَّذ شيء).
-     *  · اعتمادٌ/رفضٌ/سحبٌ/استرجاعٌ ⇒ `back()->with('ok', …)` برسالته.
+     *  · اعتمادٌ/خطوةٌ/رفضٌ/سحبٌ/استرجاعٌ ⇒ `back()->with('ok', …)` برسالته.
      *  · ممنوعٌ/محسومٌ سلفاً/غيرُ قابلٍ للتنفيذ ⇒ `abort($status, $message)` بالرمز نفسِه.
      */
     protected function renderDecision(ApprovalResult $res)
@@ -64,6 +64,7 @@ class ApprovalDecisionController extends ModuleController
             ApprovalService::EXPIRED          => back()->withErrors(['approval' => $res->message]),
             ApprovalService::APPROVED,
             ApprovalService::REJECTED,
+            ApprovalService::STEP,
             ApprovalService::WITHDRAWN,
             ApprovalService::TAKEN_BACK       => back()->with('ok', $res->message),
             default                           => abort($res->status, $res->message),

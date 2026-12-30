@@ -2,7 +2,7 @@
 @php
     $alMe    = auth()->user();
     $alMine  = \App\Support\Platform\TwoPeople::isOwn($alMe, $row);
-    $alWhy   = $pending ? 'not_decided' : \App\Support\Platform\Approvals\ApprovalLife::whyNotTakenBack($row, $alMe);
+    $alWhy   = \App\Support\Platform\Approvals\ApprovalLife::whyNotTakenBack($row, $alMe);
     $alTrail = \App\Support\Platform\Approvals\ApprovalEvents::trail($row, $alMe);
 @endphp
 @if ($gone)
@@ -18,10 +18,11 @@
         @csrf<button class="btn ghost sm" type="submit">سحب الطلب</button>
     </form>
 @elseif ($alWhy === null)
-    <details style="margin-top:14px"><summary>استرجاع القرار</summary>
-        <form method="POST" action="{{ route('approvals.takeback', $row->id) }}" class="apno" style="margin-top:8px" data-confirm="استرجاع القرار؟ يعود الطلب إلى الانتظار ويُبلَّغ صاحبُه.">
+    {{-- المعلّقُ لا يُسترجع منه إلا آخرُ موافقةٍ في سلسلةٍ متتابعة، ما لم يوافق من بعدها --}}
+    <details style="margin-top:14px"><summary>{{ $pending ? 'استرجاع آخر موافقة' : 'استرجاع القرار' }}</summary>
+        <form method="POST" action="{{ route('approvals.takeback', $row->id) }}" class="apno" style="margin-top:8px" data-confirm="{{ $pending ? 'استرجاع آخر موافقة؟ يعود الدورُ إلى صاحب خطوتها.' : 'استرجاع القرار؟ يعود الطلب إلى الانتظار ويُبلَّغ صاحبُه.' }}">
             @csrf<input class="inp" name="reason" required minlength="3" maxlength="500" placeholder="سبب الاسترجاع" aria-label="سبب الاسترجاع">
-            <button class="btn" type="submit">استرجاع القرار</button>
+            <button class="btn" type="submit">{{ $pending ? 'استرجاع الموافقة' : 'استرجاع القرار' }}</button>
         </form>
     </details>
 @elseif ((string) $row->decided_by === (string) $alMe->id && in_array($alWhy, ['was_executed', 'signed', 'papers_after'], true))

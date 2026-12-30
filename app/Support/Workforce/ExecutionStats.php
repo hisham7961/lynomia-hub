@@ -349,19 +349,21 @@ class ExecutionStats
 
             // المنتظِرُ حسمَه: معتمدٌ مباشرٌ **أو** ضمن سلسلة — والسلسلةُ نصُّ JSON
             // فلا تُجمَّع في القاعدة: عيّنةٌ مسقوفةٌ بترتيبٍ حتميّ ثم مطابقةٌ في PHP.
+            // والمتتابعُ (`turn_id`) ينتظر صاحبَ الدور وحدَه.
+            $turns = hub_has_col('approvals', 'turn_id');
             $pend = hub_open_scope($scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals'),
                     'status', self::APPROVAL_DECIDED)
-                ->where(function ($w) use ($ids) {
+                ->where(function ($w) use ($ids, $turns) {
                     $w->whereIn('approver_id', $ids);
+                    if ($turns) $w->orWhereIn('turn_id', $ids);
                     foreach ($ids as $i) $w->orWhere('chain', 'LIKE', '%"' . $i . '"%');
                 })
                 ->orderBy('created_at')->orderBy('id')->limit(self::PEOPLE_SAMPLE_CAP)
-                ->get(['approver_id', 'chain']);
+                ->get(['approver_id', 'chain', ...($turns ? ['turn_id'] : [])]);
             $apprCapped = $pend->count() >= self::PEOPLE_SAMPLE_CAP;
             foreach ($ids as $i) {
                 $out[$i]['approvals_capped'] = $apprCapped;
-                $out[$i]['approvals_waiting'] = $pend->filter(fn ($a) => (string) $a->approver_id === $i
-                    || str_contains((string) $a->chain, '"' . $i . '"'))->count();
+                $out[$i]['approvals_waiting'] = $pend->filter(fn ($a) => \App\Support\Platform\Approvals\ApprovalChain::awaits((string) $i, $a))->count();
             }
         }
 

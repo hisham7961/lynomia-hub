@@ -360,7 +360,9 @@ class MobileContextController extends Controller
                     'ref'      => $f['ref'] ?? null,                  // الوحدةُ المرجعُ (مفتاحٌ منطقيّ لا جدول)
                     'multi'    => (bool) ($f['multi'] ?? false),
                     'options'  => $f['options'] ?? null,             // خياراتُ sel — تحقّقٌ مشتقّ
-                    'hint'     => (isset($f['hint']) && $f['hint'] !== '') ? $f['hint'] : null,
+                    'hint'     => ($ordered = \App\Support\Platform\Approvals\ApprovalChain::asks($key, $f)) ? \App\Support\Platform\Approvals\ApprovalChain::HINT
+                        : ((isset($f['hint']) && $f['hint'] !== '') ? $f['hint'] : null),
+                    'ordered'  => $ordered,                           // متعدّدٌ يُكتب بترتيبه، فيُختار بترتيب
                     // locked (كلُّ الأدوار) ∪ field_rules[ro] لدور المستخدم — قراءةٌ فقط
                     'readonly' => hub_field_mode($user, $key, (string) $f['key']) === 'ro',
                 ];

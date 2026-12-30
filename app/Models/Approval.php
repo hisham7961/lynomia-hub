@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Platform\Approvals\ApprovalChain;
 use App\Support\Platform\Approvals\ApprovalEvents;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property ?string $closed_as
  * @property ?string $closed_note
  * @property ?string $superseded_by
+ * @property ?string $turn_id صاحبُ الدور في سلسلةٍ متتابعة (`ApprovalChain`) — فارغٌ حيث يحسم أيُّ عضوٍ وحدَه
  */
 class Approval extends Model
 {
@@ -36,6 +38,9 @@ class Approval extends Model
 
     /** ما كانت عليه حالتُه حين تغيّر محتواه في هذه الحفظة — يصل بين `updating` و`updated` */
     public ?string $contentWas = null;
+
+    /** @var array{turn:?string,by:list<string>,content:bool}|null ما كانت عليه السلسلةُ حين أعادتها هذه الحفظةُ إلى أوّلها */
+    public ?array $chainWas = null;
 
     /** @var array{id:string,dropped:list<string>}|null ما حلّ هذا الطلبُ محلَّه ساعةَ قُدّم */
     public ?array $replaced = null;
@@ -61,9 +66,12 @@ class Approval extends Model
 
     protected static function booted(): void
     {
-        static::creating(function (self $a): void { ApprovalLife::stamp($a); });
-        static::created(function (self $a): void { ApprovalEvents::log($a, ApprovalEvents::REQUESTED, ApprovalLife::whoever()); });
-        static::updating(function (self $a): void { ApprovalLife::watch($a); });
+        static::creating(function (self $a): void { ApprovalLife::stamp($a); ApprovalChain::begin($a); });
+        static::created(function (self $a): void {
+            ApprovalEvents::log($a, ApprovalEvents::REQUESTED, ApprovalLife::whoever());
+            ApprovalChain::call($a, ApprovalLife::whoever());
+        });
+        static::updating(function (self $a): void { ApprovalLife::watch($a); ApprovalChain::sync($a); });
         static::updated(function (self $a): void { ApprovalLife::watched($a); });
     }
 

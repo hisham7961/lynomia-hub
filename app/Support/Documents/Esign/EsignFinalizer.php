@@ -116,7 +116,10 @@ final class EsignFinalizer
         try {
             if ($req->link_module === 'approvals') {
                 $res = \App\Support\Platform\ApprovalService::bySignature($req, 'approve');
-                if ($res && ($ap = $res->approval)) {
+                if ($res?->code === \App\Support\Platform\ApprovalService::STEP && $res->approval) {
+                    \App\Support\Documents\Esign\EsignFinalizer::notifyOwners('✍️ وُقّعت «' . $req->title . '» [' . $req->verify_code . '] وسُجّلت موافقةً في سلسلة الطلب، والدورُ الآن: '
+                        . \App\Support\Platform\Approvals\ApprovalChain::standing($res->approval));
+                } elseif ($res && ($ap = $res->approval)) {
                     \App\Support\Documents\Esign\EsignFinalizer::notifyOwners('✅ الموافقة «' . $ap->title . '» اعتُمدت بتوقيع ' . $signer
                         . ' [' . $req->verify_code . ']');
                     hub_audit('اعتماد موافقة بالتوقيع الإلكتروني', 'approvals', $ap->id, $ap->title);
