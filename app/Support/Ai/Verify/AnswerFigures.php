@@ -34,8 +34,9 @@ final class AnswerFigures
         . '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
         . '|\d{4}[-\/]\d{1,2}[-\/]\d{1,2}(?:[T ]\d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}[-\/]\d{1,2}[-\/]\d{4}|\d{4}-\d{2}(?![-\d])'
         . '|\d{1,2}:\d{2}(?::\d{2})?'
-        . '|\d{1,2} ?(?:من )?(?:' . self::MONTHS . ')(?![\p{L}])(?: (?:ال)?(?:[أا]ول|ثاني|[آا]خر|قعدة|حجة))?(?:[ ،,]{1,2}\d{4}(?!\d))?'
-        . '|(?:' . self::MONTHS . ')(?![\p{L}]) \d{1,2}(?!\d)(?:,? \d{4}(?!\d))?'
+        // «67 ديسمبر» من «12,345.67 ديسمبر»، و«ديسمبر 12» من «ديسمبر 12,345» كسرُ رقمٍ لا يوم
+        . '|(?<!\d[.,])\d{1,2} ?(?:من )?(?:' . self::MONTHS . ')(?![\p{L}])(?: (?:ال)?(?:[أا]ول|ثاني|[آا]خر|قعدة|حجة))?(?:[ ،,]{1,2}\d{4}(?!\d))?'
+        . '|(?:' . self::MONTHS . ')(?![\p{L}]) \d{1,2}(?!\d|[.,]\d)(?:,? \d{4}(?!\d))?'
         . '|\d{1,2}(?:st|nd|rd|th|D)(?![\p{L}])|(?!KWD|USD|SAR|AED)[A-Za-z]{1,3}\d{1,2}[A-Za-z]?'
         . ')(?![\p{L}\p{N}])/u';
 
@@ -44,8 +45,21 @@ final class AnswerFigures
     /** جملةٌ تقول إنّها عمّا ظهر لا عن الكلّ — فيُقبل فيها عددُ صفوفِ قراءةٍ مقصوصة */
     private const SAYS_PART = '/معروض|يظهر|ظهر|اظهر|مقصوص|جزئي|جزء|من اصل|علي الاقل|اكثر من|عينه|قرات|قرئ|shown|at least|more than/u';
 
-    /** ما يقول إن الرقمَ لم يحصل بعد */
-    private const SAYS_EXPECTED = '/توقع|متوقع|تقدير|مقدر|لم يحصل|تجربه|(?<![a-z])(?:estimat|forecast|project(?:ed|ion)|predict|expect)/u';
+    /** ما يقول إن الرقمَ لم يحصل بعد، وما يقول إنه حصل. نصٌّ مطويٌّ بـ`Text::fold` */
+    private const SAYS_EXPECTED = 'توقع|تقدير|مقدر|لم يحصل|تجربه|(?<![a-z])(?:estimat|forecast|project(?:ed|ion)|predict|expect)';
+
+    private const SAYS_DONE = '(?<![\p{L}])[وف]?(?:(?:بع|حقق|بلغ|وصل|حصل|سجل|صرف|انفق|ربح|كسب|دفع)نا|(?:حصل|تحقق|باع|حقق|سجل|بيع)ت?)(?![\p{L}])|(?<![a-z])(?:sold|earned|recorded|spent|made|achieved|reached)(?![a-z])';
+
+    private const EXPECTED = '(?:ال)?[نمتي]?توقع[\p{L}]*';
+
+    /** «كما توقعنا» و«بلغنا المتوقَّع» تقولان إنه حصل */
+    private const CAME_TRUE = '/(?<![\p{L}])(?:كما|مثلما|حسبما|(?:مثل|حسب|وفق) ما)(?: (?:كنا|كانت?|هو|هي|قد))? ' . self::EXPECTED
+        . '|(?<![\p{L}])[وف]?(?:حققنا|بلغنا|وصلنا|اصبنا|تحققت?)(?: (?:الي|علي|كل))?(?: ما)? ' . self::EXPECTED
+        . '|(?<![a-z])as (?:(?:we|was|were|had) )*(?:expected|forecast(?:ed)?|predicted|projected)|(?<![a-z])(?:met|hit|reached|achieved) (?:(?:the|our|its) )?(?:expect|forecast|project)[a-z]*/u';
+
+    /** وبعد الرقم: «أقلُّ من المتوقَّع» و«وهو ما توقعناه» تقارنه بتوقعٍ ولا تسمّيه توقعاً */
+    private const COMPARED = '/(?<![\p{L}])(?:(?:(?:اعلي|اقل|اكثر|ادني|افضل|اسوا|اكبر|اصغر|احسن) (?:من|مما)|(?:زاد|زادت|قل|قلت|نقص|نقصت) (?:عن|علي)|فوق|دون|تحت)(?: ما)? ' . self::EXPECTED . '|توقعنا[\p{L}]*)'
+        . '|(?<![a-z])(?:than|above|below|over|under|beyond)(?: (?:the|our|we))* (?:expect|forecast|project|predict|estimat)[a-z]*/u';
 
     private FigureCheck $check;
 
@@ -97,7 +111,8 @@ final class AnswerFigures
     }
 
     /**
-     * أرقامٌ متوقَّعةٌ قالها الجوابُ بلا كلمةٍ تقول إنها كذلك. جملةً جملة، وبنودُ القائمة يكفيها سطرٌ قبلها. ورقمٌ قيس وتُوقّع معاً لا يُسمّى.
+     * أرقامٌ متوقَّعةٌ قالها الجوابُ كأنها حصلت. والحكمُ لكلِّ رقمٍ بما قيل عنه: آخرُ كلمةٍ قبله في جملته، فإن لم يسبقه شيءٌ فما بعده،
+     * فإن كان بندَ قائمةٍ فسطرُها. ورقمٌ قيس وتُوقّع معاً لا يُسمّى.
      *
      * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Answer/FigureCheck.php (estimatesGivenAsMeasured)
      *
@@ -111,19 +126,41 @@ final class AnswerFigures
         foreach (preg_split('/\R+/u', $this->mask($answer, $slots)) ?: [] as $line) {
             $listed = preg_match('/^[ \t]*(?:[-*•▪–]|\x{E7FF}.)[ \t]/u', $line) === 1;
             foreach (preg_split('/(?<=[.!?؟؛])\s+/u', $line) ?: [] as $sentence) {
-                $said = preg_match(self::SAYS_EXPECTED, Text::fold(strtr($sentence, $slots))) === 1;
-                if (! $listed) $announced = $said;
-                if ($said || ($listed && $announced)) continue;
+                if (! $listed) $announced = in_array(true, self::said(strtr($sentence, $slots)), true);
                 $text = AmountsInWords::inDigits(self::latin($sentence), true);
                 $other = array_column($this->expected->unmatchedIn($text), 'start');
                 foreach ($this->known->unmatchedIn($text) as $f) {
                     if (in_array($f['start'], $other, true) || ($f['bare'] && abs((float) $f['key']) < 1000 && ! str_contains($f['key'], '.'))) continue;
-                    $out[] = $f['as'];
+                    $before = self::said(strtr(substr($text, 0, $f['start']), $slots));
+                    if ($before !== [] ? ! end($before) : ! (self::saidAfter(substr($text, $f['end']), $slots) ?? ($listed && $announced))) $out[] = $f['as'];
                 }
             }
         }
 
         return array_values(array_unique($out));
+    }
+
+    /** ما في النصِّ من كلمات «متوقَّع» و«حصل» بترتيبها @return list<bool> */
+    private static function said(string $text): array
+    {
+        preg_match_all('/(' . self::SAYS_EXPECTED . ')|' . self::SAYS_DONE . '/u', (string) preg_replace(self::CAME_TRUE, ' ', Text::fold($text)), $m);
+
+        return array_map(fn (string $e) => $e !== '', $m[1]);
+    }
+
+    /**
+     * وما قيل عن رقمٍ بعده، إلى الرقم الذي يليه: «بين 870 و955 متوقَّعة» عن الطرفين، و«910، ونتوقع 955» عن الثاني وحدَه.
+     *
+     * @param array<string, string> $slots
+     */
+    private static function saidAfter(string $rest, array $slots): ?bool
+    {
+        $rest = (string) preg_replace('/^(?:[^\p{L}\d]*(?:(?:د\.ك|دينار|إلى|الى|حتى|و|to|and|[A-Z]{3})[^\p{L}\d]*)*\d[\d.,]*)+/u', '', $rest);
+        $parts = preg_split('/\d/', $rest, 2) ?: [''];
+        $clauses = preg_split('/[،,؛]|(?<![\p{L}])(?:لكن|بينما|فيما|اما|but|while|and|و(?=' . self::EXPECTED . '))/u', Text::fold(strtr($parts[0], $slots))) ?: [''];
+        if (isset($parts[1]) && count($clauses) > 1) array_pop($clauses);
+
+        return self::said((string) preg_replace(self::COMPARED, ' ', implode(' ، ', $clauses)))[0] ?? null;
     }
 
     // ── ما قُرئ ──

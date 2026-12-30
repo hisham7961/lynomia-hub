@@ -8,8 +8,11 @@ use App\Support\Insights\Commerce\CustomerFollowUp;
 use App\Support\Insights\Commerce\StockFollowUp;
 use App\Support\Insights\Duties\DutyFollowUp;
 use App\Support\Insights\Duties\PlanFollowUp;
+use App\Support\Insights\Planning\BudgetFollowUp;
 use App\Support\Insights\Planning\CashFollowUp;
+use App\Support\Insights\Planning\Outlook;
 use App\Support\Insights\Sales\SalesFollowUp;
+use App\Support\Metrics\Commerce\PerRequest;
 
 /**
  * الأرقامُ التي قاستها الأدواتُ خلف جواب — تعريفُها وفترتُها وشاشتُها، للويب والجوال.
@@ -33,7 +36,7 @@ final class AskFigures
                     'stock' => (new StockFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
                     'customers' => (new CustomerFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
                     'compliance' => (($screen['params']['tab'] ?? '') === 'plans' ? new PlanFollowUp() : new DutyFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
-                    'outlook' => (new CashFollowUp())->mayDecide($u, (string) ($screen['params']['company'] ?? '')),
+                    'outlook' => self::inOutlook($u, (string) ($screen['params']['company'] ?? ''), (string) ($screen['params']['basis'] ?? '')),
                     default => false,
                 }, 'items' => []];
                 $item = ['label' => (string) $m['label'], 'value' => isset($m['value']) ? (string) $m['value'] : null, 'unit' => (string) $m['unit'],
@@ -44,5 +47,13 @@ final class AskFigures
         }
 
         return array_values($out);
+    }
+
+    /** «إلى أين نتجه» لا تعرض متابعةً إلا لنقدٍ يضيق أو مصروفٍ تجاوز، فلا زرَّ يقود إلى قسمٍ ليس فيها. ويُحسب مرّةً لأجوبة الخيط كلِّها */
+    private static function inOutlook(User $u, string $company, string $basis): bool
+    {
+        if ($company === '' || (! (new CashFollowUp())->mayDecide($u, $company) && ! (new BudgetFollowUp())->mayDecide($u, $company))) return false;
+
+        return PerRequest::once("outlook-follow:{$u->id}:{$company}:{$basis}", fn () => Outlook::follows($u, $company, $basis)) !== [];
     }
 }
