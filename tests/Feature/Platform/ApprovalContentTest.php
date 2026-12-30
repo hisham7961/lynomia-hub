@@ -10,6 +10,7 @@ use App\Models\HubNotification;
 use App\Models\Purchase;
 use App\Models\SignRequest;
 use App\Models\User;
+use App\Models\VaultSecret;
 use App\Support\Documents\Esign\EsignFinalizer;
 use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalLife;
@@ -67,6 +68,28 @@ class ApprovalContentTest extends TestCase
         $this->assertStringContainsString('عنوانٌ جديد', $html);
         // ومن يراه يراه
         $this->assertStringContainsString('645546', (string) $this->actingAs($this->owner)->get("/m/approvals/{$ap->id}")->getContent());
+    }
+
+    /** نقاطٌ في الخانتين لا تقول للمعتمِد إنّ السرَّ يتغيّر: يُقال إنه جديد، ولا يُعرض لا هو ولا ما قبله */
+    public function test_a_secret_that_will_change_is_said_and_never_shown(): void
+    {
+        $this->seedCore();
+        $v = VaultSecret::create(['title' => 'لوحةُ الخادم', 'type' => 'كلمة مرور', 'secret_cipher' => 'OLD-VALUE-3131']);
+        $boss = $this->approver('boss@test.local');
+        $page = function (array $in) use ($v, $boss) {
+            $this->actingAs($this->owner);
+            $ap = ApprovalService::submit(hub_mod('vault'), 'vault', 'e', $v->fresh(), Request::create('/', 'POST', $in), array_keys($in));
+
+            return (string) $this->actingAs($boss)->get("/m/approvals/{$ap->id}")->assertOk()->getContent();
+        };
+
+        $said = $page(['title' => 'اسمٌ آخر', 'secret' => 'NEW-VALUE-7788']);
+        $this->assertStringContainsString('قيمة جديدة', $said);
+        foreach (['NEW-VALUE-7788', 'OLD-VALUE-3131'] as $secret) $this->assertStringNotContainsString($secret, $said);
+
+        $same = $page(['title' => 'اسمٌ ثالث', 'secret' => 'OLD-VALUE-3131']);
+        $this->assertStringContainsString('اسمٌ ثالث', $same);
+        $this->assertStringNotContainsString('قيمة جديدة', $same, 'السرُّ نفسُه ليس تغييراً');
     }
 
     public function test_custom_fields_survive_and_are_shown_when_a_request_touches_them(): void
