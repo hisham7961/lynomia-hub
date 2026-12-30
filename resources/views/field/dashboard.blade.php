@@ -10,50 +10,38 @@
     <a class="btn ghost sm" href="{{ route('field.sessions') }}">🗺️ جلسات التتبّع</a>
 </div>
 
-<div class="cards">
-    <div class="stat"><span class="ico">🗓️</span><b>{{ $data['planned'] }}</b><span>زيارات مخطّطة (الشهر)</span></div>
-    <div class="stat"><span class="ico">✅</span><b>{{ $data['done'] }}</b><span>تمّت</span></div>
-    <div class="stat"><span class="ico">⚠️</span><b class="{{ $data['missed'] ? 'txt-bad' : '' }}">{{ $data['missed'] }}</b><span>فائتة</span></div>
-    <div class="stat"><span class="ico">📊</span><b>{{ $data['pct'] !== null ? $data['pct'].'%' : '—' }}</b><span>نسبة الالتزام</span></div>
-</div>
+<section class="pe-road" style="--v:{{ min(100, (int) ($data['pct'] ?? 0)) }}%">
+    <div class="pc"><b>{{ $data['pct'] !== null ? $data['pct'].'%' : '—' }}</b><span>نسبة الالتزام</span></div>
+    <div class="track" aria-hidden="true"><i></i></div>
+    <dl><div><dd>{{ $data['planned'] }}</dd><dt>زيارات مخطّطة (الشهر)</dt></div><div><dd>{{ $data['done'] }}</dd><dt>تمّت</dt></div><div class="{{ $data['missed'] ? 'bad' : '' }}"><dd>{{ $data['missed'] }}</dd><dt>فائتة</dt></div></dl>
+</section>
 
-<div class="card">
-    <h3 class="cardtitle">🔄 تغطية الدورات النشطة</h3>
+<div class="pe-terr">
+<section>
+    <h3>تغطية الدورات النشطة</h3>
+    <div class="rings">
     @forelse ($data['cycles'] as $c)
-        <div style="margin-bottom:10px">
-            <div class="crow">
-                <a class="chip" href="{{ route('m.show', ['cycles', $c['id']]) }}">{{ \Illuminate\Support\Str::limit($c['name'], 40) }}</a>
-                <span class="sub">{{ $c['cov']['done'] }} / {{ $c['cov']['target'] ?: '—' }}
-                    @if ($c['cov']['pct'] !== null) — {{ $c['cov']['pct'] }}%@endif</span>
-            </div>
-            @if ($c['cov']['pct'] !== null)
-                <div style="height:8px;background:var(--ln);border-radius:99px;overflow:hidden;margin-top:4px">
-                    <div style="height:100%;width:{{ $c['cov']['pct'] }}%;background:var(--sb, #3E8FB0)"></div>
-                </div>
-            @endif
-        </div>
+        <a href="{{ route('m.show', ['cycles', $c['id']]) }}"><i class="{{ $c['cov']['pct'] === null ? 'nil' : '' }}" style="--v:{{ min(100, (int) ($c['cov']['pct'] ?? 0)) }}"><b>{{ $c['cov']['pct'] !== null ? $c['cov']['pct'] . '%' : '—' }}</b></i>
+            <span>{{ \Illuminate\Support\Str::limit($c['name'], 40) }}<small>{{ $c['cov']['done'] }} / {{ $c['cov']['target'] ?: '—' }}</small></span></a>
     @empty
-        <div class="empty">لا دورات نشطة الآن</div>
+        <p class="sub">لا دورات نشطة الآن</p>
     @endforelse
-</div>
-
-<div class="card">
-    <h3 class="cardtitle">🩺 نشاط المندوبين (الشهر)</h3>
-    <div class="tblwrap"><table>
-        <thead><tr><th>المندوب</th><th>مخطّط</th><th>تمّت</th><th>الالتزام</th></tr></thead>
-        <tbody>
+    </div>
+</section>
+<section>
+    <h3>نشاط المندوبين (الشهر)</h3>
+    @php $rMax = max(1, (int) collect($data['byRep'])->max('planned')); @endphp
+    <ul class="reps">
         @forelse ($data['byRep'] as $rep)
             @php $rp = (int) $rep->planned; $rd = (int) $rep->done; @endphp
-            <tr>
-                <td>{{ $repNames[$rep->emp_id] ?? '—' }}</td>
-                <td class="mono">{{ $rp }}</td>
-                <td class="mono">{{ $rd }}</td>
-                <td><span class="bdg {{ $rp && $rd/$rp >= 0.7 ? 'g' : ($rp && $rd/$rp >= 0.4 ? 'wn' : 'bad') }}">{{ $rp ? round($rd*100/$rp) : 0 }}%</span></td>
-            </tr>
+            <li><b>{{ $repNames[$rep->emp_id] ?? '—' }}</b>
+                <span class="lane" style="--m:{{ round($rp / $rMax * 100) }}%;--v:{{ round(min($rd, $rMax) / $rMax * 100) }}%" aria-hidden="true"><i></i></span>
+                <small>تمّت {{ $rd }} من {{ $rp }} مخطّط</small>
+                <span class="bdg {{ $rp && $rd/$rp >= 0.7 ? 'g' : ($rp && $rd/$rp >= 0.4 ? 'wn' : 'bad') }}">{{ $rp ? round($rd*100/$rp) : 0 }}%</span></li>
         @empty
-            <tr><td colspan="4" class="empty">لا زيارات مخطّطة هذا الشهر</td></tr>
+            <li class="sub">لا زيارات مخطّطة هذا الشهر</li>
         @endforelse
-        </tbody>
-    </table></div>
+    </ul>
+</section>
 </div>
 @endsection

@@ -2,30 +2,24 @@
 @section('title', 'دليلُ القنوات')
 @section('content')
 
-<div class="hero">
-    <div>
-        <h2>🧭 دليلُ القنوات</h2>
-        <div class="sub">قنواتٌ مفتوحةٌ يمكنك الانضمامُ إليها — الخاصّةُ لا تظهر (بالدعوة فقط)</div>
-    </div>
-    <a class="btn ghost sm" href="{{ route('conversations.index') }}">← قنواتي</a>
-</div>
+<div class="tk-top"><h2>دليلُ القنوات</h2><p>{{ $channels->count() }} قناة يمكنك الانضمامُ إليها، والمغلقةُ بالدعوة</p>
+    <a class="btn ghost sm" href="{{ route('conversations.index') }}">قنواتي</a></div>
 
 @if (session('ok'))<div class="note ok">{{ session('ok') }}</div>@endif
 
-<div class="card">
-    <h3>قنواتٌ للانضمام <span class="bdg g">{{ $channels->count() }}</span></h3>
+<div class="ch-dir">
     @forelse ($channels as $ch)
-        <div class="row" style="display:flex;gap:8px;align-items:center;padding:10px 6px;border-top:1px solid var(--brd)">
-            <span class="ava sm">#</span>
-            <b style="flex:1;min-width:0">{{ $ch->title ?: 'قناةٌ بلا اسم' }}</b>
-            <span class="sub">{{ $ch->members_count }} عضواً</span>
-            <span class="bdg" title="مدى الظهور">{{ $ch->visibility === 'public' ? '🌐 عامّة' : '🏢 الشركة' }}</span>
+        <article class="{{ 'h-' . \App\Support\Platform\Modules\Face::HUES[crc32((string) $ch->id) % 8] }}">
+            <h3># {{ $ch->title ?: 'قناةٌ بلا اسم' }}</h3>
+            {{-- الكراسي: أهلُ القناة الآن، والمقعدُ الخالي لك --}}
+            <div class="ch-seats" aria-hidden="true">@for ($i = 0; $i < min(7, (int) $ch->members_count); $i++)<i></i>@endfor<i class="you"></i></div>
+            <p>{{ $ch->members_count }} عضواً، {{ $ch->visibility === 'public' ? '🌐 عامّة' : '🏢 الشركة' }}</p>
             <form method="POST" action="{{ route('conversations.join', $ch->id) }}" class="inline">
-                @csrf<button class="btn sm p" type="submit">انضمام</button>
+                @csrf<button class="btn p" type="submit">انضمام</button>
             </form>
-        </div>
+        </article>
     @empty
-        <div class="sub" style="padding:10px 0">لا قنواتٍ مفتوحةً للانضمام الآن — القنواتُ الخاصّةُ بالدعوة.</div>
+        @include('partials.empty', ['icon' => '🧭', 'text' => 'لا قنواتٍ مفتوحةً للانضمام الآن — القنواتُ الخاصّةُ بالدعوة.'])
     @endforelse
 </div>
 

@@ -5,30 +5,12 @@
     $mvCanE = hub_can(auth()->user(), 'stockmv', 'e');
 @endphp
 @if ($mvCanE && $row->status !== 'ملغاة')
-    <div class="card">
-        <h3 class="cardtitle">📦 ترحيل الحركة</h3>
-        @if ($mvPosted)
-            <div class="sub" style="margin-bottom:8px">
-                مُرحَّلة ✓ — تحرّك الرصيد بمقدار <b class="mono">{{ $mvMeta['delta'] ?? '' }}</b>.
-                الإلغاء يعكس الأثر على رصيد الصنف.
-            </div>
-            <form method="POST" action="{{ route('stockmv.act', $row->id) }}" class="inline">
-                @csrf<input type="hidden" name="do" value="cancel">
-                <button class="btn ghost sm">↩️ ألغِ واعكس الأثر</button>
-            </form>
-        @else
-            <div class="sub" style="margin-bottom:8px">
-                الحركة مسودة — لا أثر لها على الرصيد حتى تُرحَّل.
-                الترحيل يحرّك رصيد الصنف بإشارة النوع ويشتق حالته (نفد/منخفض/متاح).
-            </div>
-            <form method="POST" action="{{ route('stockmv.act', $row->id) }}" class="inline">
-                @csrf<input type="hidden" name="do" value="confirm">
-                <button class="btn">📦 رحّل الحركة</button>
-            </form>
-            <form method="POST" action="{{ route('stockmv.act', $row->id) }}" class="inline">
-                @csrf<input type="hidden" name="do" value="cancel">
-                <button class="btn ghost sm">إلغاء الحركة</button>
-            </form>
-        @endif
-    </div>
+<section class="wq-box wq-valve {{ $mvPosted ? 'on' : '' }}"><h4>ترحيل الحركة</h4>
+        <p>@if ($mvPosted)مُرحَّلة، تحرّك الرصيد بمقدار <b class="mono">{{ $mvMeta['delta'] ?? '' }}</b>. الإلغاء يعكس الأثر.@else مسودة — لا أثر لها على الرصيد حتى تُرحَّل.@endif</p>
+        <div class="wq-do">
+        @unless ($mvPosted)
+            <form method="POST" action="{{ route('stockmv.act', $row->id) }}">@csrf<input type="hidden" name="do" value="confirm"><button class="btn p">رحّل الحركة</button></form>
+        @endunless
+            <form method="POST" action="{{ route('stockmv.act', $row->id) }}">@csrf<input type="hidden" name="do" value="cancel"><button class="btn ghost sm">{{ $mvPosted ? 'ألغِ واعكس الأثر' : 'إلغاء الحركة' }}</button></form>
+        </div></section>
 @endif

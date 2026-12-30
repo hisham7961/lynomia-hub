@@ -9,8 +9,9 @@
 <body class="loginbg">
 @include('lds.thread')
 <div class="logincard">
-    @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:52px;border-radius:10px;margin-bottom:8px">
+    @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" class="lg-logo">
     @else<div class="loginmark">🔐</div>@endif
+    <ol class="lg-steps" aria-label="الخطوات"><li class="done">التحقّق</li><li class="on" aria-current="step">كلمة السرّ</li><li class="">الدخول</li></ol>
     <h1>ضع كلمةَ سرّك</h1>
     <p class="sub">اختر كلمةَ سرٍّ قويّةً لحسابك — أنت وحدَك من يعرفها</p>
 
@@ -18,11 +19,11 @@
 
     <form method="POST" action="{{ route('activate.set', $token) }}">
         @csrf
-        <label>كلمة السرّ الجديدة</label>
-        <input class="inp" type="password" name="password" autocomplete="new-password" required autofocus>
-        <label>تأكيد كلمة السرّ</label>
-        <input class="inp" type="password" name="password_confirmation" autocomplete="new-password" required>
-        <p class="sub" style="margin:6px 0 10px">لا تقلّ عن {{ (int) setting('auth.pw_min', 10) }} خانات، وتحوي أحرفاً وأرقاماً وحالةً مختلطة.</p>
+        <label for="lg-0">كلمة السرّ الجديدة</label>
+        <input id="lg-0" class="inp" type="password" name="password" autocomplete="new-password" required autofocus>
+        <label for="lg-1">تأكيد كلمة السرّ</label>
+        <input id="lg-1" class="inp" type="password" name="password_confirmation" autocomplete="new-password" required>
+        <p class="sub">لا تقلّ عن {{ (int) setting('auth.pw_min', 10) }} خانات، وتحوي أحرفاً وأرقاماً وحالةً مختلطة.</p>
         <button class="btn p full" type="submit">تفعيل الحساب والدخول</button>
     </form>
 </div>

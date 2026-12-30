@@ -52,9 +52,9 @@ class OneDefinitionPerConceptTest extends TestCase
          * العطبِ خضراءَ: الحارسُ القائم (`SearchAndMapOffer…Test`) يطرق ٨٣ رابطاً
          * كلُّها من الشريطِ والترويسة، فيمرّ والخريطةُ صفرُ روابط. (سقطتُ في الفخِّ
          * نفسِه في أوّلِ صياغةٍ لهذا الاختبار: مرّ وهو لا يقيس شيئاً.)
-         * فالقياسُ هنا على **وسمِ الخريطةِ نفسِه**: `<a class="btn ghost xs" href=…>`.
+         * فالقياسُ هنا على **وسمِ الخريطةِ نفسِه**: `<span data-smrow…><a href=…>`.
          */
-        $this->assertMatchesRegularExpression('~<a class="btn ghost xs" href="[^"]+"~', $html,
+        $this->assertMatchesRegularExpression('~<span data-smrow="[^"]*"[^>]*>\s*<a href="[^"]+"~u', $html,
             'خريطةُ النظام تعرض شاراتٍ بلا رابطٍ حيٍّ واحد — `foreach ($x ?? [] as &$s)` '
             . 'يكتب في قيمةٍ مؤقّتةٍ فتضيع العناوين صامتةً (F-13)');
     }

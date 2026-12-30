@@ -4,8 +4,8 @@
      الفتحَ في المركزِ نفسِه (origin=collab). عربيٌّ أوّلاً بلا مصطلحاتٍ تقنيّة. --}}
 @php $new = $create['new'] ?? ''; @endphp
 
-<div class="card cc-panel">
-    <div class="cc-head">
+<div class="cv-thread cc-panel">
+    <div class="cc-head cv-head">
         <a class="btn ghost xs" href="{{ route('collab.center') }}" aria-label="رجوع">→ رجوع</a>
         <h2 class="cc-title">
             @switch($new)
@@ -17,7 +17,7 @@
         </h2>
     </div>
 
-    @if ($errors->any())<div class="note wn" style="margin:10px 0">{{ $errors->first() }}</div>@endif
+    @if ($errors->any())<div class="note wn">{{ $errors->first() }}</div>@endif
 
     @if ($new === 'dm')
         {{-- §18 بدءُ محادثةٍ مباشرة — منتقي شخصٍ بالبحث، ثم تُفتَح المحادثةُ في المركز --}}
@@ -26,7 +26,7 @@
         @if (! count($dmCands))
             <div class="sub cc-none">لا زملاءَ داخليّين متاحين للمحادثة ضمن نطاقك.</div>
         @else
-            <input type="search" class="inp cc-q" data-cc-q placeholder="🔎 ابحث عن زميل…" autocomplete="off" aria-label="ابحث عن زميل" style="margin-bottom:8px">
+            <input type="search" class="inp cc-q" data-cc-q placeholder="🔎 ابحث عن زميل…" autocomplete="off" aria-label="ابحث عن زميل">
             <ul class="cc-people" data-cc-list role="list">
                 @foreach ($dmCands as $uid => $c)
                     @php $nm = is_array($c) ? ($c['name'] ?? '') : $c; $sub = is_array($c) ? trim((string) ($c['sub'] ?? '')) : ''; @endphp
@@ -60,15 +60,15 @@
                 'label'      => 'المشاركون — اختر زملاءك',
                 'emptyHint'  => 'لا زملاءَ داخليّين متاحين للإضافة ضمن نطاقك.',
             ])
-            <div class="sub" style="margin-top:4px">من لا تختاره يبقى خارجَ المجموعة.</div>
+            <div class="sub">من لا تختاره يبقى خارجَ المجموعة.</div>
 
-            <label class="lbl" style="margin-top:10px">اسمٌ (اختياريّ)</label>
+            <label class="lbl">اسمٌ (اختياريّ)</label>
             <input class="inp" name="title" maxlength="200" placeholder="مثال: تنسيق الإطلاق">
 
-            <label class="lbl" style="margin-top:8px">رسالةُ افتتاحٍ (اختياريّة)</label>
+            <label class="lbl">رسالةُ افتتاحٍ (اختياريّة)</label>
             <textarea class="inp" name="body" rows="2" maxlength="4000" placeholder="ابدأ الحديث…"></textarea>
 
-            <button class="btn p" type="submit" style="margin-top:12px">إنشاءُ المجموعة</button>
+            <button class="btn p" type="submit">إنشاءُ المجموعة</button>
         </form>
 
     @elseif (in_array($new, ['channel', 'pchannel'], true))
@@ -83,44 +83,25 @@
 
             @if ($priv)
                 <input type="hidden" name="visibility" value="private">
-                <div class="sub" style="margin-top:6px">🔒 قناةٌ خاصّةٌ مغلقة — لا تظهر في الدليل، ويُنضَمُّ إليها بالدعوة فقط.</div>
+                <div class="sub">🔒 قناةٌ خاصّةٌ مغلقة — لا تظهر في الدليل، ويُنضَمُّ إليها بالدعوة فقط.</div>
             @else
-                <label class="lbl" style="margin-top:8px">مدى الظهور</label>
+                <label class="lbl">مدى الظهور</label>
                 <select class="inp" name="visibility">
                     <option value="company">🏢 الشركة (تظهر في الدليل لأهل الشركة)</option>
                     <option value="public">🌐 عامّة (تظهر في الدليل للجميع)</option>
                     <option value="private">🔒 مغلقة (بالدعوة فقط)</option>
                 </select>
-                <div class="sub" style="margin-top:4px">القناةُ داخليّةٌ للفريق — لا يبلغها عميل.</div>
+                <div class="sub">القناةُ داخليّةٌ للفريق — لا يبلغها عميل.</div>
             @endif
 
-            <label class="lbl" style="margin-top:8px">رسالةُ افتتاحٍ (اختياريّة)</label>
+            <label class="lbl">رسالةُ افتتاحٍ (اختياريّة)</label>
             <textarea class="inp" name="body" rows="2" maxlength="4000" placeholder="عرِّف بالقناة…"></textarea>
 
-            <button class="btn p" type="submit" style="margin-top:12px">إنشاءُ القناة</button>
+            <button class="btn p" type="submit">إنشاءُ القناة</button>
         </form>
     @endif
 </div>
 
-<style>
-.cc-panel { max-width:560px }
-.cc-head { display:flex; align-items:center; gap:10px; margin-bottom:6px }
-.cc-title { font-size:17px; margin:0 }
-.cc-none { padding:12px 2px }
-.cc-q { width:100% }
-.cc-people { list-style:none; margin:0; padding:0; max-height:60vh; overflow:auto; border:1px solid var(--ln); border-radius:10px }
-.cc-prow { border-top:1px solid var(--ln) }
-.cc-prow:first-child { border-top:0 }
-.cc-plink { display:flex; align-items:center; gap:10px; padding:9px 11px; color:inherit; text-decoration:none }
-.cc-plink:hover { background:var(--pss) }
-.cc-ava { flex:none; width:30px; height:30px; border-radius:50%; background:var(--pss); border:1px solid var(--ln);
-          display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:600 }
-.cc-meta { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.35 }
-.cc-nm { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.cc-sub { font-size:11px; color:var(--sb); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.cc-go { flex:none; color:var(--sb) }
-.cc-empty { padding:12px 2px; color:var(--sb); font-size:13px }
-</style>
 <script @cspNonce>
 /* بحثُ منتقي المحادثة — يُرشّح الصفوفَ على الاسم/المسمّى (تحسينٌ تدريجيّ) */
 (function () {

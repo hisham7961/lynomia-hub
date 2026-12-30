@@ -138,7 +138,7 @@ class AlertLifecycleTest extends TestCase
         $this->seedCore();
         $html = $this->actingAs($this->owner)->get('/admin/alerts')->assertOk()->getContent();
         $this->assertStringContainsString('لا تنبيهات نافذية بعد', $html);
-        $this->assertStringContainsString('tblwrap', $html);
+        $this->assertStringContainsString('class="au-bells"', $html);
 
         $rule = $this->windowedRule();
         $i = $this->fire($rule);

@@ -15,56 +15,31 @@
     $jlPosted = $row->state === 'مرحّل';
     $jlCanE = hub_can(auth()->user(), 'entries', 'e');
 @endphp
-<div class="card">
-    <h3 class="cardtitle">📓 سطور القيد
-        @if ($jlPosted)<span class="bdg ok">مُرحَّل ومقفل 🔏</span>@endif
-    </h3>
+<section class="wq-t"><h3>سطور القيد @if ($jlPosted)<span class="bdg ok">مُرحَّل ومقفل</span>@endif</h3>
     @if ($jlLines->isNotEmpty())
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>البيان</th>@if(!$jlPosted && $jlCanE)<th></th>@endif</tr></thead>
-            <tbody>
-            @foreach ($jlLines as $l)
-                <tr>
-                    <td>{{ $jlNames[$l->acc_id]->code ?? '' }} — {{ $jlNames[$l->acc_id]->name ?? '؟' }}</td>
-                    <td class="mono">{{ $l->debit > 0 ? number_format($l->debit, 3) : '—' }}</td>
-                    <td class="mono">{{ $l->credit > 0 ? number_format($l->credit, 3) : '—' }}</td>
-                    <td class="sub">{{ $l->memo ?: '—' }}</td>
-                    @if (! $jlPosted && $jlCanE)
-                        <td><form method="POST" action="{{ route('entries.line.drop', [$row->id, $l->id]) }}" class="inline">
-                            @csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف" title="حذف">🗑</button></form></td>
-                    @endif
-                </tr>
-            @endforeach
-            </tbody>
-            <tfoot><tr>
-                <th>الإجمالي</th>
-                <th class="mono">{{ number_format($jlDebit, 3) }}</th>
-                <th class="mono">{{ number_format($jlCredit, 3) }}</th>
-                <th colspan="2"><span class="bdg {{ $jlBalanced ? 'ok' : 'bad' }}">{{ $jlBalanced ? 'موزون ✓' : 'غير موزون' }}</span></th>
-            </tr></tfoot>
-        </table></div>
-    @else
-        <div class="sub">لا سطور بعد — القيد رأسٌ بلا جسم حتى تضيف مدينه ودائنه.</div>
-    @endif
-
+    <div class="wq-tee">
+        <div><h4>مدين</h4><ul>@forelse ($jlLines->filter(fn ($l) => $l->debit > 0) as $l)<li><span>{{ $jlNames[$l->acc_id]->code ?? '' }} — {{ $jlNames[$l->acc_id]->name ?? '؟' }}@if ($l->memo)<small>{{ $l->memo }}</small>@endif</span><b class="mono">{{ number_format($l->debit, 3) }}</b>@if (! $jlPosted && $jlCanE)<form method="POST" action="{{ route('entries.line.drop', [$row->id, $l->id]) }}">@csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف السطر">حذف</button></form>@endif</li>@empty<li class="z">—</li>@endforelse</ul></div>
+        <div><h4>دائن</h4><ul>@forelse ($jlLines->filter(fn ($l) => $l->credit > 0) as $l)<li><span>{{ $jlNames[$l->acc_id]->code ?? '' }} — {{ $jlNames[$l->acc_id]->name ?? '؟' }}@if ($l->memo)<small>{{ $l->memo }}</small>@endif</span><b class="mono">{{ number_format($l->credit, 3) }}</b>@if (! $jlPosted && $jlCanE)<form method="POST" action="{{ route('entries.line.drop', [$row->id, $l->id]) }}">@csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف السطر">حذف</button></form>@endif</li>@empty<li class="z">—</li>@endforelse</ul></div>
+    </div>
+    <div class="wq-level {{ $jlBalanced ? 'ok' : 'late' }}"><b class="mono">{{ number_format($jlDebit, 3) }}</b><span>{{ $jlBalanced ? 'موزون ✓' : 'غير موزون' }}</span><b class="mono">{{ number_format($jlCredit, 3) }}</b></div>
+    @else<p class="wq-nil">لا سطور بعد — القيد رأسٌ بلا جسم حتى تضيف مدينه ودائنه.</p>@endif
     @if (! $jlPosted && $jlCanE)
-        <form method="POST" action="{{ route('entries.line', $row->id) }}"
-              style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:10px">
+        <form method="POST" action="{{ route('entries.line', $row->id) }}" class="wq-invite">
             @csrf
             <label><span class="sub">الحساب</span>
-                <select class="inp" name="accId" required style="min-width:190px">
+                <select class="inp" name="accId" required>
                     <option value="">— اختر —</option>
                     @foreach ($jlAccounts as $a)<option value="{{ $a->id }}">{{ $a->code }} — {{ $a->name }}</option>@endforeach
                 </select></label>
-            <label><span class="sub">مدين</span><input class="inp mono" type="number" step="any" min="0" name="debit" style="width:110px"></label>
-            <label><span class="sub">دائن</span><input class="inp mono" type="number" step="any" min="0" name="credit" style="width:110px"></label>
-            <label><span class="sub">البيان</span><input class="inp" name="memo" style="width:180px"></label>
+            <label><span class="sub">مدين</span><input class="inp mono" type="number" step="any" min="0" name="debit"></label>
+            <label><span class="sub">دائن</span><input class="inp mono" type="number" step="any" min="0" name="credit"></label>
+            <label><span class="sub">البيان</span><input class="inp" name="memo"></label>
             <button class="btn ghost sm">＋ سطر</button>
         </form>
-        <form method="POST" action="{{ route('entries.post', $row->id) }}" style="margin-top:10px">
+        <form method="POST" action="{{ route('entries.post', $row->id) }}" class="wq-do">
             @csrf
-            <button class="btn" @disabled(! $jlBalanced)>🔏 رحّل القيد</button>
+            <button class="btn" @disabled(! $jlBalanced)>رحّل القيد</button>
             @unless ($jlBalanced)<span class="sub">الترحيل يتطلب توازن المدين والدائن فوق الصفر.</span>@endunless
         </form>
     @endif
-</div>
+</section>

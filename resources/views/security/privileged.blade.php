@@ -10,20 +10,15 @@
     <a class="btn ghost sm" href="{{ route('security.identity') }}">🪪 خطر الهويّة</a>
 </div>
 
-@include('partials.cc.kpis', ['items' => collect(\App\Support\Security\IdentityRisk::CATEGORIES)->map(fn ($c, $k) => [
-    'label' => $c[0] . ' ' . $c[1],
-    'value' => count($cats[$k] ?? []),
-    'tone'  => count($cats[$k] ?? []) ? (in_array($k, ['no_mfa'], true) ? 'bad' : '') : 'ok',
-    'url'   => route('security.privileged', ['cat' => $k]),
-])->values()->all()])
-
-@include('partials.cc.tabs', ['active' => $cat, 'tabs' => collect(\App\Support\Security\IdentityRisk::CATEGORIES)
-    ->map(fn ($c, $k) => ['key' => $k, 'label' => $c[1], 'url' => route('security.privileged', ['cat' => $k])])
-    ->values()->all()])
-
-<div class="card">
-    <h3>{{ \App\Support\Security\IdentityRisk::CATEGORIES[$cat][0] }} {{ \App\Support\Security\IdentityRisk::CATEGORIES[$cat][1] }}
-        <span class="sub">
+<div class="se-rev">
+<nav aria-label="فئات المراجعة">
+    @foreach (\App\Support\Security\IdentityRisk::CATEGORIES as $k => $c)
+        <a href="{{ route('security.privileged', ['cat' => $k]) }}" @if ($cat === $k) aria-current="page" @endif class="{{ $k === 'no_mfa' && count($cats[$k] ?? []) ? 'bad' : '' }}"><b>{{ count($cats[$k] ?? []) }}</b>{{ $c[1] }}</a>
+    @endforeach
+</nav>
+<section>
+    <h3>{{ \App\Support\Security\IdentityRisk::CATEGORIES[$cat][1] }}</h3>
+    <p class="se-foot">
             @switch($cat)
                 @case('owners') وصولٌ كامل يتخطى المصفوفةَ والأعلام — أقلُّهم أسلم @break
                 @case('risky') أدوارٌ تحمل رايةً حسّاسة (مستخدمون/أسرار/تصدير/تدقيق/نسخ) @break
@@ -34,13 +29,13 @@
                 @case('changed') قيودُ التدقيق على الأدوار والمستخدمين في ٣٠ يوماً @break
                 @case('unused') وحداتٌ ممنوحةٌ في المصفوفة لم يمسّها صاحبُها ٩٠ يوماً @break
             @endswitch
-        </span>
-    </h3>
+    </p>
     @if ($cat === 'changed')
         @include('security.parts.priv_changes')
     @else
         @include('security.parts.priv_users')
     @endif
     {{ $rows->links('partials.pagination') }}
+</section>
 </div>
 @endsection

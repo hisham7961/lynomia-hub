@@ -14,7 +14,7 @@
 <div class="hero">
     <div>
         <h2>💰 ربحية: {{ $p->name }}</h2>
-        <div class="sub">مدة التشغيل {{ $pl['months'] }} شهر · متوسط الحرق {{ $m($pl['burn_day']) }} {{ $c }}/يوم</div>
+        <div class="sub">مدة التشغيل {{ $pl['months'] }} شهر، ومتوسط الحرق {{ $m($pl['burn_day']) }} {{ $c }}/يوم</div>
     </div>
     <div style="display:flex;gap:6px">
         <a class="btn ghost sm" href="{{ route('costs.index', ['p' => $p->id, 'fresh' => 1]) }}">↻ إعادة الحساب</a>
@@ -30,61 +30,32 @@
 @elseif ($pl['mixed'] ?? false)
     @include('partials._mixedcur', ['currency' => $c, 'what' => 'أرقامُ الإيراد والتكلفة والربح هنا'])
     @if ($pl['byCurrency'] ?? [])
-        <div class="card"><div class="sub">تفصيلُ الإيراد بالعملة:
+        <div class="pe-say"><div>تفصيلُ الإيراد بالعملة:
             {{ collect($pl['byCurrency'])->map(fn ($b) => $m($b['revenue']) . ' ' . $b['currency'] . ' (' . $b['docs'] . ' مستند)')->implode(' · ') }}</div></div>
     @endif
 @endif
-<div class="cards">
-    <div class="stat"><span class="ico">📈</span><b>{{ $m($pl['revenue']['invoiced']) }}</b><span>مفوتر ({{ $c }})</span></div>
-    <div class="stat"><span class="ico">💵</span><b>{{ $m($pl['revenue']['collected']) }}</b>
-        <span>محصّل · متبقٍ {{ $m($pl['revenue']['uncollected']) }}</span></div>
-    <div class="stat"><span class="ico">📉</span><b>{{ $m($pl['cost']['total']) }}</b><span>إجمالي التكلفة</span></div>
-    <div class="stat"><span class="ico">{{ $pl['profit'] >= 0 ? '✅' : '⚠️' }}</span>
-        <b class="{{ $pl['profit'] < 0 ? 'txt-bad' : '' }}">{{ $m($pl['profit']) }}</b><span>الربح</span></div>
-    <div class="stat"><span class="ico">🎯</span>
-        <b class="{{ ($pl['margin'] ?? 0) < 20 ? 'txt-bad' : '' }}">{{ $pl['margin'] !== null ? $pl['margin'] . '٪' : '—' }}</b>
-        <span>هامش الربح</span></div>
-    @if ($pl['budget'])
-        <div class="stat"><span class="ico">🧾</span>
-            <b class="{{ $pl['over'] > 0 ? 'txt-bad' : '' }}">{{ $m(abs($pl['over'])) }}</b>
-            <span>{{ $pl['over'] > 0 ? 'تجاوز الميزانية' : 'متبقٍ من الميزانية' }} ({{ $m($pl['budget']) }})</span></div>
-    @endif
-</div>
+@php $inv = (float) $pl['revenue']['invoiced']; $top = max(0.01, $inv, (float) $pl['cost']['total']); $at = $inv; $pc = fn ($v) => round(max(0, $v) / $top * 100, 2); @endphp
+{{-- شلّال: المفوترُ أولاً، ثم ينزل بكلِّ مكوّنِ تكلفة حتى الربح. والمكوّنُ الغائبُ يُقال
+     «لا بيان» ولا يُعرض صفراً صامتاً: الصفرُ يُقرأ «لا تكلفة» وهو «لا تسجيل» (الجولة 3 · V1) --}}
+<section class="pe-fall">
+    <h3>توزيع التكلفة</h3>
+    <ol>
+        <li class="rv"><span>مفوتر ({{ $c }})<small>محصّل {{ $m($pl['revenue']['collected']) }}، متبقٍ {{ $m($pl['revenue']['uncollected']) }}</small></span><div><i style="--l:0%;--w:{{ $pc($inv) }}%"></i></div><b>{{ $m($inv) }}</b></li>
+        @foreach ($buckets as $b)
+            @php $v = (float) $b['v']; $lo = $at >= $v ? $at - $v : ($at > 0 ? 0 : -$at); if ($b['has']) $at -= $v; @endphp
+            <li class="{{ $b['has'] ? 'c-' . $b['k'] : 'nil' }}"><span>{{ $icons[$b['k']] ?? '•' }} {{ $b['label'] }}</span>
+                <div>@if ($b['has'])<i style="--l:{{ min(99, $pc($lo)) }}%;--w:{{ min(100 - min(99, $pc($lo)), $pc($v)) }}%"></i>@endif</div>
+                @if ($b['has'])<b>− {{ $m($v) }} <small>{{ round($v / $max * 100) }}٪ من التكلفة</small></b>@else<b><span class="bdg wn">لا بيان</span></b>@endif</li>
+        @endforeach
+        <li class="end {{ $pl['profit'] < 0 ? 'neg' : '' }}"><span>الربح<small>إجمالي التكلفة {{ $m($pl['cost']['total']) }}</small></span><div><i style="--l:0%;--w:{{ min(100, $pc(abs($pl['profit']))) }}%"></i></div><b>{{ $m($pl['profit']) }} <small>هامش الربح {{ $pl['margin'] !== null ? $pl['margin'] . '٪' : '—' }}</small></b></li>
+    </ol>
+</section>
 
-<div class="kids">
-    <div class="card kid">
-        <h3>🧮 توزيع التكلفة</h3>
-        {{-- المكوّنُ الغائبُ يُقال «لا بيان» ولا يُعرض صفراً صامتاً: الصفرُ يُقرأ
-             «لا تكلفة» وهو في الحقيقة «لا تسجيل» — والفرقُ بينهما فرقُ مشروعٍ
-             مربحٍ ومشروعٍ مجهول (عيبُ الجولة 3 · V1). --}}
-        <table class="mini">
-            @foreach ($buckets as $b)
-                <tr>
-                    <td style="width:38%">{{ $icons[$b['k']] ?? '•' }} {{ $b['label'] }}</td>
-                    <td>
-                        @if ($b['has'])
-                            <div style="background:var(--pss);border-radius:99px;height:9px;overflow:hidden">
-                                <div style="background:var(--p);height:100%;width:{{ round($b['v'] / $max * 100) }}%"></div>
-                            </div>
-                        @else
-                            <span class="sub">— لا بيان مسجَّل</span>
-                        @endif
-                    </td>
-                    <td class="acts">
-                        @if ($b['has'])
-                            <b>{{ $m($b['v']) }}</b><span class="sub">{{ round($b['v'] / $max * 100) }}٪</span>
-                        @else
-                            <span class="bdg wn">لا بيان</span>
-                        @endif
-                    </td>
-                </tr>
-            @endforeach
-            <tr>
-                <td><b>الإجمالي</b></td><td></td>
-                <td class="acts"><b>{{ $m($pl['cost']['total']) }}</b> <span class="sub">{{ $c }}</span></td>
-            </tr>
-        </table>
-
+<div class="pe-two">
+    <div class="pe-notes">
+        @if ($pl['budget'])
+            <p class="bud">{{ $pl['over'] > 0 ? 'تجاوز الميزانية' : 'متبقٍ من الميزانية' }} ({{ $m($pl['budget']) }}) <b class="{{ $pl['over'] > 0 ? 'txt-bad' : '' }}">{{ $m(abs($pl['over'])) }}</b></p>
+        @endif
         @if (! ($pl['cost']['known'] ?? true))
             <div class="bdg bad" style="margin-top:8px">⚠️ لا بيانَ تكلفةٍ على هذا المشروع إطلاقاً — الصفرُ هنا جهلٌ لا ربح</div>
         @elseif (! empty($pl['cost']['missing']))
@@ -102,15 +73,15 @@
         @endif
 
         <div class="sub" style="margin-top:8px">
-            {{ $pl['hours']['logged'] }} ساعة مسجَّلة من {{ $pl['hours']['people'] }} منفّذ ·
+            {{ $pl['hours']['logged'] }} ساعة مسجَّلة من {{ $pl['hours']['people'] }} منفّذ،
             متوسط أجر الساعة {{ $pl['hours']['avg_rate'] }} {{ $c }}
         </div>
     </div>
 
-    <div class="card kid">
+    <div class="pe-notes delay">
         <h3>🐌 تكلفة التأخير</h3>
         @if ($pl['delay']['days'])
-            <div><b class="txt-bad" style="font-size:26px">{{ $m($pl['delay']['cost']) }}</b> <span class="sub">{{ $c }}</span></div>
+            <div><b class="txt-bad">{{ $m($pl['delay']['cost']) }}</b> <span class="sub">{{ $c }}</span></div>
             <div class="sub" style="margin-top:6px">
                 تأخّر الإطلاق <b>{{ $pl['delay']['days'] }} يوماً</b> عن الموعد المتوقع، وكل يوم يكلّف
                 {{ $m($pl['burn_day']) }} {{ $c }} من الحرق الجاري — هذا ما دفعتَه ثمناً للتأخير وحده.

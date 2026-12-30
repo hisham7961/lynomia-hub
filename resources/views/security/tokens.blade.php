@@ -10,9 +10,9 @@
     <a class="btn ghost sm" href="{{ route('security.secrets') }}">🗝️ صحّة الأسرار</a>
 </div>
 
-@if ($frozen)<div class="flash wn" style="position:static;margin-bottom:12px">🧊 سكُّ الرموز مجمَّدٌ الآن بمفتاح طوارئ — الإبطالُ يعمل، والسكُّ والتدوير موقوفان حتى يُرفع من مركز الأمان</div>@endif
+@if ($frozen)<div class="se-warn">🧊 سكُّ الرموز مجمَّدٌ الآن بمفتاح طوارئ — الإبطالُ يعمل، والسكُّ والتدوير موقوفان حتى يُرفع من مركز الأمان</div>@endif
 
-@include('partials.cc.kpis', ['items' => [
+<div class="se-kp">@include('partials.cc.kpis', ['items' => [
     ['label' => 'كل المفاتيح', 'value' => $summary['total']],
     ['label' => 'سارية', 'value' => $summary['live'], 'tone' => 'ok'],
     ['label' => 'خطرة (خاملة أو بلا انتهاء)', 'value' => $summary['risky'],
@@ -21,21 +21,18 @@
     ['label' => $require2fa ? 'متوقّفةٌ الآن (بلا ثنائيّة)' : 'تتوقّف لو أُشترطت الثنائيّة',
      'value' => $hardening['tokens_break'], 'tone' => $hardening['tokens_break'] ? 'wn' : 'ok',
      'hint' => 'مفاتيحُ سارية صاحبُها لم يُفعّل المصادقة الثنائية'],
-]])
+]])</div>
 
 {{-- #14 · رافعةُ اشتراطِ الثنائيّة: القائمةُ تُقرأ قبل الإشعال لا بعده --}}
 @if ($require2fa)
-    <div class="flash wn" style="position:static;margin-bottom:12px">🔐 اشتراطُ المصادقة الثنائية على مفاتيح API <b>مشتعل</b> —
+    <div class="se-warn">🔐 اشتراطُ المصادقة الثنائية على مفاتيح API <b>مشتعل</b> —
         كلُّ مفتاحٍ صاحبُه بلا ثنائيّةٍ يُرَدُّ الآن بـ403. العمودُ أدناه يسمّيهم، والإطفاءُ من مركز الإعدادات يُعيد كلَّ شيءٍ لحظتَه.</div>
 @elseif ($hardening['tokens_break'])
-    <div class="flash" style="position:static;margin-bottom:12px">🔐 <b>{{ $hardening['tokens_break'] }}</b>
+    <div class="se-warn">🔐 <b>{{ $hardening['tokens_break'] }}</b>
         من {{ $hardening['tokens'] }} مفتاحاً سارياً صاحبُه بلا مصادقةٍ ثنائية — وهؤلاء وحدَهم مَن يتوقّف لو أُشعل
         <span class="mono ltr">security.api_require_2fa</span>. فعّل ثنائيّاتِهم أوّلاً، ثمّ أشعِل المفتاح.</div>
 @endif
 
-<div class="card">
-    <h3 style="margin:0 0 8px">🧾 المفاتيح <span class="sub">(بترتيبٍ ثابتٍ عبر الصفحات — والفرزُ من رؤوس الجدول)</span></h3>
     @include('security.parts.tokens_table')
     {{ $rows->links('partials.pagination') }}
-</div>
 @endsection

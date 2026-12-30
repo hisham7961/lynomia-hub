@@ -10,56 +10,36 @@
     ];
 @endphp
 
-<div class="hero">
-    <div>
-        <h2>📣 قناة الفريق</h2>
-        <div class="sub">إعلانات ونقاشات داخلية — المثبّت يعلو، و<code>@ الاسم</code> يصل صاحبَه إشعاراً</div>
-    </div>
-    {{-- نبض القناة: قناةٌ يهجرها الفريق تُقال بالأرقام لا تُخفى --}}
-    <div class="filters" style="gap:14px;align-items:center">
-        <span class="sub">🗓 هذا الأسبوع <b>{{ $pulse['week'] }}</b> منشوراً</span>
-        <span class="sub">👥 <b>{{ $pulse['people'] }}</b> مشاركاً</span>
-        <span class="sub">📌 <b>{{ $pulse['pinned'] }}</b> مثبّت</span>
-    </div>
-</div>
+<div class="tk-top"><h2>قناة الفريق</h2><p>ما يهمّ الجميع، و<code>@ الاسم</code> يصل صاحبَه إشعاراً</p></div>
 
-{{-- الناشر: صورةٌ ثم مربّعُ كتابةٍ يتمدّد — كما تُفتح المشاركة في مواقع التواصل --}}
-<div class="card fdcomp">
-    <span class="ava">{{ mb_substr(auth()->user()->name ?? '؟', 0, 1) }}</span>
-    <form method="POST" action="{{ route('comments.store') }}" enctype="multipart/form-data" style="flex:1;min-width:0">
+<div class="fd-page">
+<main class="fd-main">
+<div class="fd-comp">
+    <span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::hue((string) $me) }}"><span>{{ mb_substr(auth()->user()->name ?? '؟', 0, 1) }}</span></span>
+    <form method="POST" action="{{ route('comments.store') }}" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="module" value="feed">
         <label class="vh" for="fd-body">نص المنشور</label>
         <textarea class="inp" id="fd-body" name="body" rows="2" required maxlength="4000"
-                  style="resize:none;max-height:220px"
                   placeholder="بمَ تُخبر الفريق يا {{ \Illuminate\Support\Str::of(auth()->user()->name ?? '')->explode(' ')->first() }}؟"></textarea>
-        <div class="crow" style="margin-top:8px;align-items:center">
+        <div class="fd-tools">
             @include('partials.mention_pick')
             <label class="btn ghost sm pointer">📎 مرفق<input type="file" name="att" class="vh"></label>
-            <span class="spacer" style="flex:1"></span>
+            <span class="fd-sp"></span>
             <button class="btn p sm" type="submit">نشر</button>
         </div>
         @error('body')<div class="err">{{ $message }}</div>@enderror
     </form>
 </div>
 
-<div class="filters" style="margin:12px 0 2px">
-    @foreach ($tabs as $key => [$label, $n])
-        <a class="btn sm {{ $tab === $key ? 'p' : 'ghost' }}"
-           href="{{ route('feed') }}{{ $key === 'all' ? '' : '?t=' . $key }}">
-            {{ $label }}@if ($n)<span class="nbdg" style="margin-inline-start:5px">{{ $n }}</span>@endif
-        </a>
-    @endforeach
-</div>
-
 @php $reactions = \App\Http\Controllers\Web\CommentController::reactionsFor($posts->getCollection()); @endphp
 @forelse ($posts as $c)
-    <div class="card {{ $c->pinned ? 'fdpin' : '' }}" style="margin-top:12px">
+    <article class="fd-post tk-talk {{ $c->pinned ? 'pinned' : '' }}">
         @include('partials._comment', ['c' => $c, 'users' => $users, 'depth' => 0,
                                        'reactions' => $reactions, 'presence' => $presence])
-    </div>
+    </article>
 @empty
-    <div class="card"><div class="empty" style="padding:34px 12px"><span class="big">
+    <div class="fd-post"><div class="empty"><span class="big">
         @if ($tab === 'me') 🔔 @elseif ($tab === 'pin') 📌 @else 📣 @endif</span>
         @if ($tab === 'me')
             لم يذكرك أحدٌ بعد — من ذَكَرك في منشورٍ ظهر هنا وأتاك إشعار.
@@ -72,11 +52,19 @@
 @endforelse
 
 @include('partials.pagination', ['paginator' => $posts])
+</main>
 
-<style>
-.fdcomp { display:flex; gap:11px; align-items:flex-start }
-.fdpin { border-inline-start:3px solid var(--wn) }
-</style>
+{{-- نبض القناة: قناةٌ يهجرها الفريق تُقال بالأرقام لا تُخفى --}}
+<aside class="fd-side">
+    <nav class="fd-tabs" aria-label="ما يُعرض">
+    @foreach ($tabs as $key => [$label, $n])
+        <a class="{{ $tab === $key ? 'on' : '' }}" @if ($tab === $key) aria-current="page" @endif
+           href="{{ route('feed') }}{{ $key === 'all' ? '' : '?t=' . $key }}">{{ $label }}@if ($n)<span>{{ $n }}</span>@endif</a>
+    @endforeach
+    </nav>
+    <p class="fd-pulse">🗓 هذا الأسبوع <span><b>{{ $pulse['week'] }}</b> منشوراً</span> من <span><b>{{ $pulse['people'] }}</b> مشاركاً</span>، و<span><b>{{ $pulse['pinned'] }}</b> مثبّت</span></p>
+</aside>
+</div>
 <script @cspNonce>
 (function () {
     var ta = document.getElementById('fd-body');

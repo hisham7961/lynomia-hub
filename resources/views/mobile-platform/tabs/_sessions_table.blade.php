@@ -1,26 +1,23 @@
 {{-- جدولُ جلساتٍ آمن (لا تجزئةَ رمزٍ) — يُشارَك بين القائمة وجهاز 360. paged=true ⇒ مُصفَّح. --}}
 @php $dt = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('m-d H:i') : '—'; @endphp
-<table class="mini">
-    <tr><th>المستخدم</th><th>المنصّة</th><th>الإصدار</th><th>آخر استعمال</th><th>IP</th><th>الحالة</th><th></th></tr>
+<ul class="tc-sess">
     @forelse ($rows as $s)
         @php $st = \App\Support\Mobile\MobilePlatform::sessionStatus($s); @endphp
-        <tr>
-            <td>{{ $s->user?->name ?? '—' }}</td>
-            <td>{{ $s->platform ?: '—' }}</td>
-            <td class="sub">{{ $s->app_version ?: '—' }}</td>
-            <td class="sub">{{ $dt($s->last_used_at) }}</td>
-            <td class="mono sub">{{ $s->last_ip ?: '—' }}</td>
-            <td><span class="bdg {{ $st['tone'] }}">{{ $st['label'] }}</span></td>
-            <td class="acts">
+        <li class="{{ ['ok' => 't-ok', 'wn' => 't-wn', 'bad' => 't-bad'][$st['tone']] ?? 't-g' }}">
+            <i aria-hidden="true"></i>
+            <div><b>{{ $s->user?->name ?? '—' }}</b><small>{{ $s->platform ?: '—' }} · إصدار {{ $s->app_version ?: '—' }} · <span class="mono">{{ $s->last_ip ?: '—' }}</span></small></div>
+            <span>آخر استعمال <b class="mono">{{ $dt($s->last_used_at) }}</b></span>
+            <span class="tc-lamp">{{ $st['label'] }}</span>
+            <div class="crow">
                 <a class="btn ghost xs" href="{{ route('mobileplatform.index', ['tab' => 'devices', 'session' => $s->id]) }}">تفتيش</a>
                 @unless ($s->revoked_at)
-                    <form method="POST" action="{{ route('mobileplatform.session.revoke', $s->id) }}" style="display:inline"
+                    <form method="POST" action="{{ route('mobileplatform.session.revoke', $s->id) }}" class="inline"
                           data-confirm-native="إبطالُ الجلسة؟">@csrf<button class="btn ghost xs" type="submit">إبطال</button></form>
                 @endunless
-            </td>
-        </tr>
+            </div>
+        </li>
     @empty
-        <tr><td colspan="7" class="sub" style="text-align:center;padding:12px">لا جلساتٍ مطابقة</td></tr>
+        <li class="nil">لا جلساتٍ مطابقة</li>
     @endforelse
-</table>
+</ul>
 @if (! empty($paged)){{ $rows->links('partials.pagination_simple') }}@endif

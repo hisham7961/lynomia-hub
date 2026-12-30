@@ -8,17 +8,16 @@
     <div>
         <h2>🧪 تجربة المسار: {{ $flow->name }}</h2>
         <div class="sub">
-            جرّبه على سجل حقيقي وشاهد ما <b>سيحدث</b> قبل أن تثق به —
-            <b>لا إشعار يُرسل ولا مهمة تُنشأ ولا حقل يُكتب</b>. تجربةٌ جافة بالكامل.
+            شاهد ما <b>سيحدث</b> على سجل حقيقي. <b>لا إشعار يُرسل ولا مهمة تُنشأ ولا حقل يُكتب</b>.
         </div>
     </div>
     <span class="bdg {{ $flow->enabled ? 'ok' : 'g' }}">{{ $flow->enabled ? 'مفعّل' : 'معطّل' }}</span>
 </div>
 
-<div class="card">
+<div class="tc-probe">
     <form method="GET" action="{{ route('flows.sandbox', $flow->id) }}" class="filters">
         <label class="lbl" for="rid">اختر سجلاً من «{{ $def['label'] }}» (أحدث ٢٠)</label>
-        <select class="inp" id="rid" name="rid" data-submit-on-change style="min-width:280px">
+        <select class="inp" id="rid" name="rid" data-submit-on-change>
             <option value="">— اختر سجلاً للتجربة —</option>
             @foreach ($recent as $row)
                 <option value="{{ $row->id }}" @selected($record && $record->id === $row->id)>
@@ -33,59 +32,25 @@
     @endif
 </div>
 
-@if ($result)
-    <div class="card" style="margin-top:12px">
-        <h3>النتيجة على «{{ $result['record'] }}»</h3>
-
-        {{-- هل سيعمل المسار؟ --}}
-        <div class="flash {{ $result['ok'] ? 'ok' : 'wn' }}" style="margin:8px 0">
-            @if ($result['ok'])
-                ✅ <b>نعم، سيعمل هذا المسار على هذا السجل</b> — الإجراءات أدناه ستُنفَّذ فعلياً عند الحدث الحقيقي.
-            @else
-                ⏸️ <b>لن يعمل على هذا السجل</b> — لم تتحقق كل الشروط. راجع الأسباب أدناه.
-            @endif
-        </div>
-
-        {{-- تفصيل المطابقة --}}
-        <div class="tblwrap"><table class="tbl">
-            <tbody>
-                @if ($result['statusWhy'])
-                    <tr>
-                        <td class="acts">{{ $result['statusMatch'] ? '✅' : '❌' }}</td>
-                        <td>مطابقة الحالة</td>
-                        <td class="sub">{{ $result['statusWhy'] }}</td>
-                    </tr>
-                @endif
-                @if ($result['condWhy'])
-                    <tr>
-                        <td>{{ $result['condPass'] ? '✅' : '❌' }}</td>
-                        <td>الشرط</td>
-                        <td class="sub">{{ $result['condWhy'] }}</td>
-                    </tr>
-                @else
-                    <tr><td>✅</td><td>الشرط</td><td class="sub">بلا شرط — يعمل على كل سجل يطابق الحدث</td></tr>
-                @endif
-            </tbody>
-        </table></div>
-    </div>
-
-    <div class="card" style="margin-top:12px">
-        <h3>{{ $result['ok'] ? '⚡ ما سيحدث' : '⚡ ما كان سيحدث لو تحقق الشرط' }}</h3>
-        <div class="sub" style="margin-bottom:8px">القوالب محلولة بقيم هذا السجل الفعلية:</div>
+@if (! $result)
+    <section class="tc-last"><h3>محطات المسار</h3>@include('flows._track', ['flow' => $flow, 'mark' => []])</section>
+@else
+    <div class="tc-verdict {{ $result['ok'] ? 'go' : 'halt' }}"><i aria-hidden="true">{{ $result['ok'] ? '✓' : 'Ⅱ' }}</i>
+        <div><small>على «{{ $result['record'] }}»</small>
+        @if ($result['ok'])<b>نعم، سيعمل هذا المسار على هذا السجل</b><span>الإجراءات أدناه تُنفَّذ فعلياً عند الحدث الحقيقي.</span>
+        @else<b>لن يعمل على هذا السجل</b><span>لم تتحقق كل الشروط، والسبب عند البوابة المغلقة.</span>@endif</div></div>
+    {{-- بواباتٌ يمرّ منها السجل ثم ما يقع بعدها --}}
+    <ol class="tc-gates">
+        @if ($result['statusWhy'])<li class="{{ $result['statusMatch'] ? 'pass' : 'stop' }}"><i aria-hidden="true">{{ $result['statusMatch'] ? '✓' : '✕' }}</i><div><b>مطابقة الحالة: {{ $result['statusMatch'] ? 'مرّ' : 'توقّف' }}</b><span>{{ $result['statusWhy'] }}</span></div></li>@endif
+        <li class="{{ ! $result['condWhy'] || $result['condPass'] ? 'pass' : 'stop' }}"><i aria-hidden="true">{{ ! $result['condWhy'] || $result['condPass'] ? '✓' : '✕' }}</i><div><b>الشرط: {{ ! $result['condWhy'] || $result['condPass'] ? 'مرّ' : 'توقّف' }}</b><span>{{ $result['condWhy'] ?: 'بلا شرط — يعمل على كل سجل يطابق الحدث' }}</span></div></li>
+        <li class="head"><div><b>{{ $result['ok'] ? 'ما سيحدث' : 'ما كان سيحدث لو تحقق الشرط' }}</b><span>القوالب محلولة بقيم هذا السجل الفعلية.</span></div></li>
         @forelse ($result['actions'] as $a)
-            <div style="display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--brd)">
-                <span aria-hidden="true">{{ $a['icon'] }}</span>
-                <div style="min-width:0;flex:1">
-                    <b>{{ $a['label'] }}</b>
-                    <div class="sub" style="white-space:pre-wrap;word-break:break-word">{{ $a['detail'] }}</div>
-                </div>
-            </div>
+            <li class="{{ $result['ok'] ? 'act' : 'act ghosted' }}"><i aria-hidden="true">{{ $a['icon'] }}</i><div><b>{{ $a['label'] }}</b><span class="pre">{{ $a['detail'] }}</span></div></li>
         @empty
-            <div class="sub">لا إجراءات مُعرّفة على هذا المسار.</div>
+            <li class="head"><div><span>لا إجراءات مُعرّفة على هذا المسار.</span></div></li>
         @endforelse
-        @unless ($result['ok'])
-            <div class="sub" style="margin-top:10px">⚠️ لن تُنفَّذ هذه الإجراءات على السجل الحالي لأن الشرط لم يتحقق — جرّب سجلاً آخر.</div>
-        @endunless
-    </div>
+    </ol>
+    @unless ($result['ok'])<p class="sub">لن تُنفَّذ هذه الإجراءات على السجل الحالي لأن الشرط لم يتحقق. جرّب سجلاً آخر.</p>@endunless
 @endif
+<script src="{{ asset('js/pages-tech.js') }}?v={{ config('hub.version') }}" defer></script>
 @endsection

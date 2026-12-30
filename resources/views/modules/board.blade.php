@@ -28,6 +28,13 @@
         <a class="btn p sm" href="{{ route('m.create', $module) }}">＋ جديد</a>
     @endif
 @endcomponent
+@php $kTot = collect($cols)->sum(fn ($i) => count($i)); @endphp
+@if ($kTot)
+<div class="pe-flow" role="img" aria-label="{{ collect($cols)->map(fn ($i, $s) => $s . ' ' . count($i))->implode('، ') }}">
+    @foreach ($cols as $status => $items)@if (count($items))<span class="{{ 'h-' . \App\Support\Platform\Modules\StatusHue::of($status) }}" style="--n:{{ count($items) }}"><b>{{ count($items) }}</b> {{ $status }}</span>@endif
+    @endforeach
+</div>
+@endif
 <div class="kanban" data-kanban data-url="{{ route('m.status', [$module, '__ID__']) }}"
      data-can="{{ ! $statusLocked && hub_can(auth()->user(), $module, 'e') ? 1 : 0 }}"
      data-locked="{{ $statusLocked ? 1 : 0 }}">

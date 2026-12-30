@@ -8,65 +8,27 @@
                  'contracts' => 'ملف العقد', 'assets' => 'ملف الأصل', 'websites' => 'ملف الموقع'][$module] ?? 'ملف السجل';
 @endphp
 @if ($doc['rows'])
-<div class="card" id="dossier">
-    <h3>🗂️ {{ $docTitle }}
-        <span class="bdg {{ $doc['tone'] }}">{{ $doc['pct'] }}٪ مكتمل</span>
-        @if ($doc['requiredMissing'])<span class="bdg bad">{{ $doc['requiredMissing'] }} إلزامية ناقصة</span>@endif
-        @if ($doc['expired'])<span class="bdg bad">{{ $doc['expired'] }} منتهية</span>@endif
-        @if ($doc['expiring'])<span class="bdg wn">{{ $doc['expiring'] }} تنتهي قريباً</span>@endif
-    </h3>
-
-    <div class="pbar sm" style="margin-bottom:10px"><span style="width:{{ $doc['pct'] }}%"></span></div>
-    <div class="sub" style="margin-bottom:10px">
-        الاكتمال يُحسب على الوثائق <b>الإلزامية</b> وحدها ({{ $doc['need'] }} وثيقة) — والباقي مفيدٌ لا مطلوب.
-        كل وثيقةٍ لها تاريخ انتهاء تصل رادار <a href="{{ route('alerts') }}">«ينتهي قريباً»</a> تلقائياً.
-    </div>
-
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الوثيقة</th><th>الحالة</th><th>النسخ</th><th>ينتهي</th><th class="acts">إجراء</th></tr></thead>
-        <tbody>
+<section class="wq-doss" id="dossier">
+    <header class="wq-h"><h3>{{ $docTitle }}</h3>
+        <p>{{ $doc['pct'] }}٪ من الإلزامية @if ($doc['requiredMissing'])<b class="late">{{ $doc['requiredMissing'] }} إلزامية ناقصة</b>@endif @if ($doc['expired'])<b class="late">{{ $doc['expired'] }} منتهية</b>@endif @if ($doc['expiring'])<b class="soon">{{ $doc['expiring'] }} تنتهي قريباً</b>@endif</p></header>
+    {{-- الرفّ: لكلِّ وثيقةٍ متعارفٍ عليها موضعُها — مملوءٌ أو فارغٌ ينتظرها --}}
+    <ul class="wq-shelf">
         @foreach ($doc['rows'] as $d)
-            <tr>
-                <td>
-                    <b>{{ $d['label'] }}</b>
-                    @if ($d['req'])<span class="bdg bad" title="إلزامية">إلزامية</span>@endif
-                    @if (! empty($d['sec']))<span class="bdg bad" title="نوعٌ حسّاس: بياناتٌ شخصيّة/ماليّة — يُنصَح بضبطِ وصولٍ صريح">🔴 حسّاس</span>@endif
-                    @if ($d['multi'])<span class="bdg g" title="تُقبل نسخ متعددة">متعددة</span>@endif
-                    @if ($d['hint'])<div class="sub">{{ $d['hint'] }}</div>@endif
-                </td>
-                <td><span class="bdg {{ $d['tone'] }}">{{ $d['state'] }}</span></td>
-                <td class="mono">{{ $d['n'] ?: '—' }}</td>
-                <td class="sub">
-                    @if ($d['expires'])
-                        {{ $d['expires']->toDateString() }}
-                        <div class="{{ $d['days'] < 0 ? 'txt-bad' : '' }}">
-                            {{ $d['days'] < 0 ? 'انتهت منذ ' . abs($d['days']) . ' يوماً' : 'بعد ' . $d['days'] . ' يوماً' }}
-                        </div>
-                    @elseif ($d['expiry'])
-                        <span title="هذه الوثيقة لها مدّة — سجّل تاريخ انتهائها">بلا تاريخ ⚠️</span>
-                    @else
-                        —
-                    @endif
-                </td>
-                <td class="acts">
-                    @if ($d['n'])
-                        @foreach (array_slice($d['files'], 0, 3) as $f)
-                            <a class="btn ghost xs" href="{{ route('att.dl', $f->id) }}"
-                               title="{{ $f->original_name }}">⬇ {{ $f->doc_no ?: \Illuminate\Support\Str::limit($f->original_name, 16) }}</a>
-                        @endforeach
-                    @endif
-                    <a class="btn ghost xs" href="#attachments" data-set-value="#att-kind" data-value="{{ $d['key'] }}">
-                        {{ $d['n'] ? '＋ نسخة' : '＋ ارفع' }}</a>
-                </td>
-            </tr>
+            @php $late = $d['expires'] && $d['days'] < 0; $soon = $d['expires'] && ! $late && $d['tone'] !== 'ok'; @endphp
+            <li class="{{ $d['n'] ? ($late ? 'has late' : ($soon ? 'has soon' : 'has')) : ($d['req'] ? 'need' : '') }}">
+                <span class="wq-leaf" aria-hidden="true">{{ $d['n'] > 1 ? $d['n'] : ($d['n'] ? '✓' : '') }}</span>
+                <b>{{ $d['label'] }}</b>
+                <p>{{ $d['state'] }}@if ($d['req'])، إلزامية @endif @if ($d['multi'])، تُقبل نسخ متعددة @endif</p>
+                @if (! empty($d['sec']))<p class="sec" title="بياناتٌ شخصيّة أو ماليّة — يُنصَح بضبطِ وصولٍ صريح">نوعٌ حسّاس</p>@endif
+                @if ($d['expires'])<p class="{{ $late ? 'late' : ($soon ? 'soon' : '') }}">{{ $late ? 'انتهت منذ ' . abs($d['days']) . ' يوماً' : 'تنتهي بعد ' . $d['days'] . ' يوماً' }} <bdi class="mono">{{ $d['expires']->toDateString() }}</bdi></p>
+                @elseif ($d['expiry'])<p class="soon" title="سجّل تاريخ انتهائها">بلا تاريخ انتهاء</p>@endif
+                @if ($d['hint'])<p class="hint">{{ $d['hint'] }}</p>@endif
+                <div>@foreach (array_slice($d['files'], 0, 3) as $f)<a href="{{ route('att.dl', $f->id) }}" title="تنزيل {{ $f->original_name }}">{{ $f->doc_no ?: \Illuminate\Support\Str::limit($f->original_name, 16) }}</a>@endforeach
+                    <a class="add" href="#attachments" data-set-value="#att-kind" data-value="{{ $d['key'] }}">{{ $d['n'] ? '＋ نسخة' : '＋ ارفع' }}</a></div>
+            </li>
         @endforeach
-        </tbody>
-    </table></div>
-
-    @if ($doc['extra'])
-        <div class="sub" style="margin-top:8px">
-            و{{ $doc['extra'] }} ملفاً مرفوعاً بلا نوعٍ معلن — تراه في <a href="#attachments">المرفقات</a> أدناه.
-        </div>
-    @endif
-</div>
+    </ul>
+    <p class="wq-nil">الاكتمال على {{ $doc['need'] }} وثيقة إلزامية وحدها، وما له تاريخ انتهاء يصل <a href="{{ route('alerts') }}">«ينتهي قريباً»</a>.
+        @if ($doc['extra']) و{{ $doc['extra'] }} ملفاً مرفوعاً بلا نوعٍ معلن في <a href="#attachments">المرفقات</a>.@endif</p>
+</section>
 @endif

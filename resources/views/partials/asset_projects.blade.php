@@ -27,40 +27,14 @@
     }
 @endphp
 
-<div class="card">
-    <h3 class="cardtitle">📁 مشاريعُ الأصل
-        <span class="bdg g">{{ $apActive->count() }} نشط</span>
-    </h3>
-    <div class="sub" style="margin-bottom:8px">تخصيصٌ تشغيليٌّ للمشاريع — مستقلٌّ عن الحائزِ والمحطّةِ والعهدة.</div>
-
+<section class="wq-box"><h4>مشاريعُ الأصل <small>{{ $apActive->count() }} نشط، تخصيصٌ لا عهدة</small></h4>
     @if ($apActive->isNotEmpty())
-        <div class="tblwrap"><table>
-            <thead><tr><th>المشروع</th><th>الغرض</th><th>مُذ</th>@if ($apCanAssign)<th></th>@endif</tr></thead>
-            <tbody>
-            @foreach ($apActive as $ap)
-                <tr>
-                    <td><a href="{{ route('m.show', ['projects', $ap->project_id]) }}">{{ \Illuminate\Support\Str::limit($ap->project?->name ?? $ap->project_id, 40) }}</a></td>
-                    <td class="sub">{{ $ap->purpose ?: '—' }}</td>
-                    <td class="mono sub">{{ optional($ap->assigned_at)->format('Y-m-d') }}</td>
-                    @if ($apCanAssign)
-                        <td class="acts">
-                            <form method="POST" action="{{ route('assetproject.end', $ap->id) }}" data-confirm="إنهاءُ تخصيصِ الأصلِ لهذا المشروع؟">
-                                @csrf<button class="lnk sub" type="submit">✕ إنهاء</button>
-                            </form>
-                        </td>
-                    @endif
-                </tr>
-            @endforeach
-            </tbody>
-        </table></div>
-    @else
-        @include('partials.empty', ['text' => 'هذا الأصلُ غيرُ مخصَّصٍ لأيِّ مشروع', 'icon' => '📁'])
-    @endif
-
+    <ul class="wq-ppl">@foreach ($apActive as $ap)<li><a href="{{ route('m.show', ['projects', $ap->project_id]) }}">{{ \Illuminate\Support\Str::limit($ap->project?->name ?? $ap->project_id, 40) }}</a><small>{{ $ap->purpose ?: '—' }}، مُذ <bdi class="mono">{{ optional($ap->assigned_at)->format('Y-m-d') }}</bdi></small>
+        @if ($apCanAssign)<div class="wq-fa"><form method="POST" action="{{ route('assetproject.end', $ap->id) }}" data-confirm="إنهاءُ تخصيصِ الأصلِ لهذا المشروع؟">@csrf<button>إنهاء</button></form></div>@endif</li>@endforeach</ul>
+    @else<p class="wq-nil">هذا الأصلُ غيرُ مخصَّصٍ لأيِّ مشروع</p>@endif
     @if ($apCanAssign && count($apCandidates))
-        <details class="ap-assign" style="margin-top:10px">
-            <summary class="btn sm">➕ تخصيصُ الأصلِ لمشروع</summary>
-            <form method="POST" action="{{ route('assets.projects.assign', $row->id) }}" style="margin-top:10px">
+        <details class="wq-more"><summary>＋ تخصيصُ الأصلِ لمشروع</summary>
+            <form method="POST" action="{{ route('assets.projects.assign', $row->id) }}">
                 @csrf
                 @include('partials.participant_picker', [
                     'candidates' => $apCandidates,
@@ -69,31 +43,16 @@
                     'label'      => 'اختر مشاريعَ لتخصيصِ الأصلِ لها',
                     'emptyHint'  => 'لا مشاريعَ متاحةً ضمنَ النطاق.',
                 ])
-                <label class="lbl" style="margin-top:8px">الغرض (اختياريّ)</label>
-                <input class="inp" name="purpose" maxlength="120" placeholder="مثال: خادمُ مشروع · جهازُ اختبار">
-                <button class="btn p" type="submit" style="margin-top:10px">تخصيصُ الأصل</button>
+                <label class="wq-why">الغرض (اختياريّ)
+                <input class="inp" name="purpose" maxlength="120" placeholder="مثال: خادمُ مشروع · جهازُ اختبار"></label>
+                <button class="btn p" type="submit">تخصيصُ الأصل</button>
             </form>
         </details>
     @endif
-
     {{-- تاريخُ التخصيص (§67) — عمليٌّ لا عهدة: مُذ ومتى وانتهى --}}
     @php $apEnded = $apHistory->filter(fn ($h) => $h->ended_at !== null); @endphp
     @if ($apEnded->isNotEmpty())
-        <details style="margin-top:10px">
-            <summary class="sub" style="cursor:pointer">🗂️ تاريخُ التخصيصات <span class="bdg">{{ $apEnded->count() }}</span></summary>
-            <div class="tblwrap" style="margin-top:6px"><table>
-                <thead><tr><th>المشروع</th><th>مُذ</th><th>انتهى</th></tr></thead>
-                <tbody>
-                @foreach ($apEnded as $h)
-                    <tr>
-                        <td class="sub">{{ \Illuminate\Support\Str::limit($h->project?->name ?? $h->project_id, 36) }}</td>
-                        <td class="mono sub">{{ optional($h->assigned_at)->format('Y-m-d') }}</td>
-                        <td class="mono sub">{{ optional($h->ended_at)->format('Y-m-d') }}</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table></div>
-        </details>
+        <details class="wq-more"><summary>تاريخُ التخصيصات {{ $apEnded->count() }}</summary>
+            <ol class="wq-way">@foreach ($apEnded as $h)<li><b>{{ \Illuminate\Support\Str::limit($h->project?->name ?? $h->project_id, 36) }}</b><small class="mono">{{ optional($h->assigned_at)->format('Y-m-d') }} – {{ optional($h->ended_at)->format('Y-m-d') }}</small></li>@endforeach</ol></details>
     @endif
-</div>
-<style>.ap-assign summary { cursor:pointer; list-style:none } .ap-assign summary::-webkit-details-marker { display:none }</style>
+</section>

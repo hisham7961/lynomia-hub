@@ -155,6 +155,17 @@ class CodeCenterTest extends TestCase
             ->assertOk()->assertSee('مضى على آخر إصدارٍ أكثرُ من ستة أشهر');
     }
 
+    /** نسخةٌ أقدمُ رقماً وأحدثُ تاريخاً (ترقيعُ فرعٍ قديم): الفترةُ لا تصير سالبة، والأخيرُ هو الأحدث */
+    public function test_cadence_follows_dates_not_version_order(): void
+    {
+        $this->seedCore();
+        $this->rel(['ver' => 'v2.0.0', 'date' => now()->subDays(40)->toDateString()]);
+        $this->rel(['ver' => 'v1.9.1', 'date' => now()->subDays(10)->toDateString()]);
+        $this->actingAs($this->owner);
+        $c = CodeHub::cadence(CodeHub::releases());
+        $this->assertSame([30, 10], [$c['avg'], $c['age']]);
+    }
+
     /* ────────── ٤) الإنشاء والبوّابات ────────── */
 
     public function test_a_release_is_created_from_the_page_through_the_module_path(): void

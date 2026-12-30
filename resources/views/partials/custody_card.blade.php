@@ -14,45 +14,30 @@
     $cuToday = now()->toDateString();
 @endphp
 
-<div class="card">
-    <h3 class="cardtitle">🏷️ هويّة العهدة
-        <span class="sub">كودٌ يولّده النظام — غير سيريال المصنع</span>
-    </h3>
-    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-        <div style="flex:none;line-height:0">{!! $cuQr ?: '' !!}</div>
-        <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:7px">
-            <div>
-                <div class="sub">كود العهدة</div>
-                <b class="mono" style="font-size:21px;letter-spacing:-.02em">{{ $row->code ?: '—' }}</b>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <a class="bdg" href="{{ route('custody.category', $cuCat['code']) }}">
-                    {{ $cuCat['icon'] }} {{ $cuCat['name'] }} · <span class="mono">{{ $cuCat['code'] }}</span>
-                </a>
-                @if ($row->serial)<span class="bdg g mono" dir="ltr">S/N {{ \Illuminate\Support\Str::limit($row->serial, 24) }}</span>@endif
-                @if ($row->loc)<span class="bdg g">📍 {{ \Illuminate\Support\Str::limit($row->loc, 30) }}</span>@endif
-            </div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
-            <a class="btn ghost sm" href="{{ route('custody.label', $row->id) }}" target="_blank" rel="noopener">🏷️ ملصق ٤٠×٣٠ مم</a>
-            <a class="btn ghost sm" href="{{ route('custody.spec', $row->id) }}" target="_blank" rel="noopener">📄 بطاقة A5</a>
-            <a class="btn ghost sm" href="{{ route('custody.catalog') }}">🗂️ الكتالوج</a>
-        </div>
-    </div>
-</div>
+@php
+    $cuStatus  = (string) ($row->status ?? '');
+    $cuCanon   = \App\Support\Assets\Custody::canonicalStatus($cuStatus);
+    // الحالاتُ المشروعةُ بعد الحالة الحالية فقط — لا قائمةٌ كاملةٌ تُغري بقفزةٍ ممنوعة
+    $cuTargets = $cuCanon === null
+        ? \App\Support\Assets\Custody::ENTRY_STATES
+        : (\App\Support\Assets\Custody::TRANSITIONS[$cuCanon] ?? []);
+    $cuStation = $row->station_id ? (hub_ref_labels('stations', [$row->station_id])[$row->station_id] ?? '—') : null;
+@endphp
 
-{{-- ── الحيازة: من يحملها الآن، وتسليمُها واستردادُها ── --}}
-<div class="card">
-    <h3 class="cardtitle">🤲 الحيازة
-        @if ($cuHolder)<span class="bdg ok">بيد {{ $cuHolder }}</span>
-        @else<span class="bdg g">في المخزن — بلا حائز</span>@endif
-    </h3>
+{{-- بطاقةٌ معلّقة: رمزُها وكودُها ومَن يحملها — الشيءُ نفسُه لا جدولٌ عنه --}}
+<section class="wq-held {{ $cuHolder ? 'on' : '' }}">
+    <div class="wq-qrb">{!! $cuQr ?: '' !!}</div>
+    <div class="wq-heldb"><small>كود العهدة</small><b class="mono">{{ $row->code ?: '—' }}</b>
+        <p><a href="{{ route('custody.category', $cuCat['code']) }}">{{ $cuCat['name'] }} <bdi class="mono">{{ $cuCat['code'] }}</bdi></a>@if ($row->serial)، <bdi class="mono">S/N {{ \Illuminate\Support\Str::limit($row->serial, 24) }}</bdi>@endif @if ($row->loc)، {{ \Illuminate\Support\Str::limit($row->loc, 30) }}@endif</p></div>
+    <div class="wq-by"><small>الحيازة</small><strong>{{ $cuHolder ? 'بيد ' . $cuHolder : 'في المخزن — بلا حائز' }}</strong><p>{{ $cuStatus ?: 'غير مصنّف' }}@if ($cuStation)، {{ \Illuminate\Support\Str::limit($cuStation, 40) }}@endif</p></div>
+    <div class="wq-fa"><a href="{{ route('custody.label', $row->id) }}" target="_blank" rel="noopener">ملصق ٤٠×٣٠ مم</a><a href="{{ route('custody.spec', $row->id) }}" target="_blank" rel="noopener">بطاقة A5</a><a href="{{ route('custody.catalog') }}">الكتالوج</a></div>
+</section>
 
-    @if ($cuCan)
-        <div class="two-forms">
+@if ($cuCan)
+<section class="wq-acts" aria-label="حركة العهدة">
+    <details name="cu-act" @if (! $cuHolder) open @endif><summary>تسليمُ العهدة لمستخدم</summary>
             <form method="POST" action="{{ route('custody.handover', $row->id) }}">
                 @csrf
-                <div class="sub" style="margin-bottom:7px">🤲 <b>تسليمُ العهدة لمستخدم</b> — يُسجَّل في سجل الحيازة ويُشعَر المستلم.</div>
                 <div class="fg">
                     <div class="fld">
                         <label for="cu-user">المستلم</label>
@@ -83,14 +68,14 @@
                         <input class="inp" id="cu-note" name="note" maxlength="500" placeholder="مثال: مع الشاحن والحقيبة">
                     </div>
                 </div>
-                <button class="btn p sm" style="margin-top:10px">🤲 تسجيل التسليم</button>
+                <button class="btn p sm">تسجيل التسليم</button>
             </form>
-
-            @if ($row->holder_id)
+        <p class="wq-nil">يُسجَّل في سجل الحيازة ويُشعَر المستلم، والإثباتُ الموقّع من بطاقة «استلام العهدة» بعد التسليم.</p></details>
+    @if ($row->holder_id)
+    <details name="cu-act"><summary>استردادُ العهدة للمخزن</summary>
                 <form method="POST" action="{{ route('custody.recover', $row->id) }}"
                       data-confirm="استرداد العهدة من {{ $cuHolder }}؟ تعود «متاحة» بلا حائز.">
                     @csrf
-                    <div class="sub" style="margin-bottom:7px">📦 <b>استردادُ العهدة للمخزن</b> — عند انتهاء الخدمة أو تغيير الجهاز.</div>
                     <div class="fg">
                         <div class="fld">
                             <label for="cu-rat">تاريخ الاسترداد</label>
@@ -101,43 +86,15 @@
                             <input class="inp" id="cu-rnote" name="note" maxlength="500" placeholder="مثال: أُعيدت بحالة سليمة">
                         </div>
                     </div>
-                    <button class="btn sm" style="margin-top:10px">📦 تسجيل الاسترداد</button>
-                </form>
-            @endif
-        </div>
-        <div class="sub" style="margin-top:10px">
-            💡 التسليمُ قيدٌ في السجل؛ و<b>الإثباتُ الموقّع</b> من بطاقة «استلام العهدة»
-            (تظهر في هذه الصفحة بعد التسليم) أو بطلب توقيعٍ إلكترونيّ.
-        </div>
-    @else
-        <div class="sub">تسجيلُ التسليم والاسترداد يتطلّب صلاحية تعديل الأصول.</div>
+                    <button class="btn sm">تسجيل الاسترداد</button>
+                </form></details>
     @endif
-</div>
-
-{{-- ── الحالة والمقعد: قيمتان مقفلتان تُكتبان عبر Custody وحدَها (الطور F · WP-F.2 · C11) ── --}}
-@php
-    $cuStatus  = (string) ($row->status ?? '');
-    $cuCanon   = \App\Support\Assets\Custody::canonicalStatus($cuStatus);
-    // الحالاتُ المشروعةُ بعد الحالة الحالية فقط — لا قائمةٌ كاملةٌ تُغري بقفزةٍ ممنوعة
-    $cuTargets = $cuCanon === null
-        ? \App\Support\Assets\Custody::ENTRY_STATES
-        : (\App\Support\Assets\Custody::TRANSITIONS[$cuCanon] ?? []);
-    $cuStation = $row->station_id ? (hub_ref_labels('stations', [$row->station_id])[$row->station_id] ?? '—') : null;
-@endphp
-<div class="card">
-    <h3 class="cardtitle">🔧 الحالة والمقعد
-        <span class="bdg {{ hub_is_closed($cuStatus) ? 'g' : 'ok' }}">{{ $cuStatus ?: 'غير مصنّف' }}</span>
-        @if ($cuStation)<span class="bdg">🪑 {{ \Illuminate\Support\Str::limit($cuStation, 40) }}</span>@endif
-    </h3>
-
-    @if ($cuCan)
-        <div class="two-forms">
-            {{-- تغييرُ الحالة عبر انتقالٍ شرعيّ (لا من النموذج العامّ ولا سحب الكانبان) --}}
+    {{-- الحالة والمقعد: قيمتان مقفلتان تُكتبان عبر Custody وحدَها (الطور F · WP-F.2 · C11) --}}
+    <details name="cu-act"><summary>تغيير الحالة</summary>
             <form method="POST" action="{{ route('custody.status', $row->id) }}">
                 @csrf
-                <div class="sub" style="margin-bottom:7px">🔧 <b>تغيير الحالة</b> — بانتقالٍ شرعيٍّ مُدقَّق فحسب.</div>
                 @if (! count($cuTargets))
-                    <div class="sub">حالةٌ نهائيّة «{{ $cuStatus }}» — لا انتقالَ بعدها.</div>
+                    <div class="wq-nil">حالةٌ نهائيّة «{{ $cuStatus }}» — لا انتقالَ بعدها.</div>
                 @else
                     <div class="fg">
                         <div class="fld">
@@ -158,14 +115,12 @@
                             <input class="inp" id="cu-snote" name="note" maxlength="500">
                         </div>
                     </div>
-                    <button class="btn p sm" style="margin-top:10px">🔧 تحديث الحالة</button>
+                    <button class="btn p sm">تحديث الحالة</button>
                 @endif
-            </form>
-
-            {{-- إسنادُ الأصل لمحطةٍ أو إخلاؤه — منفصلٌ عن الحائز، عبر Custody وحدَها --}}
+            </form></details>
+    <details name="cu-act"><summary>المقعد (المحطة)</summary>
             <form method="POST" action="{{ route('custody.station', $row->id) }}">
                 @csrf
-                <div class="sub" style="margin-bottom:7px">🪑 <b>المقعد (المحطة)</b> — منفصلٌ عن الحائز؛ يُسنَد أو يُخلى.</div>
                 <div class="fg">
                     <div class="fld">
                         <label for="cu-station">المحطة</label>
@@ -185,89 +140,28 @@
                         <input class="inp" id="cu-stnote" name="note" maxlength="500">
                     </div>
                 </div>
-                <button class="btn sm" style="margin-top:10px">🪑 تحديث المقعد</button>
-            </form>
-        </div>
-    @else
-        <div class="sub">تغييرُ الحالة والمقعد يتطلّب صلاحية تعديل الأصول.</div>
-    @endif
-</div>
+                <button class="btn sm">تحديث المقعد</button>
+            </form></details>
+</section>
+@else
+<p class="wq-nil">تسجيلُ الحركة وتغييرُ الحالة والمقعد يتطلّب صلاحية تعديل الأصول.</p>
+@endif
 
-{{-- ── المواصفات الداخلية: قالبٌ لكل صنف ── --}}
-<div class="card">
-    <h3 class="cardtitle">⚙️ المواصفات الداخلية
-        <span class="sub">قالبُ صنف «{{ $cuCat['name'] }}» — تُطبَع في بطاقة A5</span>
-    </h3>
-    @if (! count($cuSpecT))
-        <div class="sub">لا قالبَ مواصفاتٍ لهذا الصنف بعد.</div>
-    @elseif ($cuCan)
-        <form method="POST" action="{{ route('custody.specs', $row->id) }}">
-            @csrf
-            <div class="fg">
-                @foreach ($cuSpecT as $sf)
-                    <div class="fld">
-                        <label for="sp-{{ $sf['key'] }}">{{ $sf['label'] }}</label>
-                        <input class="inp" id="sp-{{ $sf['key'] }}" name="specs[{{ $sf['key'] }}]"
-                               maxlength="200" value="{{ $cuSpecs[$sf['key']] ?? '' }}"
-                               @if (! empty($sf['ltr'])) dir="ltr" @endif>
-                    </div>
-                @endforeach
-            </div>
-            <button class="btn p sm" style="margin-top:12px">💾 حفظ المواصفات</button>
-        </form>
-    @else
-        <dl class="detail">
-            @forelse (\App\Support\Assets\Custody::specRows($row) as $sr)
-                <div class="drow"><dt>{{ $sr['label'] }}</dt>
-                    <dd @if ($sr['ltr']) dir="ltr" @endif>{{ $sr['val'] }}</dd></div>
-            @empty
-                <div class="sub">لم تُسجَّل مواصفاتٌ بعد.</div>
-            @endforelse
-        </dl>
-    @endif
-</div>
-
-{{-- ── تصاريح النقل والخروج ── --}}
-<div class="card">
-    <h3 class="cardtitle">🚪 تصاريح النقل والخروج
-        @if ($cuOpen->count())<span class="bdg wn">{{ $cuOpen->count() }} سارٍ</span>@endif
-    </h3>
-
+{{-- ── تصاريح النقل والخروج: أوراقُ عبورٍ عند البوّابة ── --}}
+<section class="wq-box wq-pmt"><h4>تصاريح النقل والخروج @if ($cuOpen->count())<small>{{ $cuOpen->count() }} سارٍ</small>@endif</h4>
     @if ($cuOpen->count())
-        <table class="tbl" style="margin-bottom:14px">
-            <thead><tr><th>التصريح</th><th>النوع</th><th>الجهة</th><th>العودة</th><th class="acts"></th></tr></thead>
-            <tbody>
-            @foreach ($cuOpen as $op)
-                <tr>
-                    <td><a class="mono" href="{{ route('custody.permit.doc', [$row->id, $op['id']]) }}">{{ $op['permit'] }}</a></td>
-                    <td>{{ $op['action'] }}</td>
-                    <td>{{ $op['to'] ?: ($op['who'] ?? '—') }}</td>
-                    <td>
-                        @if ($op['due'])
-                            <span class="mono {{ $op['late'] ? '' : 'sub' }}">{{ $op['due'] }}</span>
-                            @if ($op['late'])<span class="bdg bad">متأخرة</span>@endif
-                        @else<span class="sub">—</span>@endif
-                    </td>
-                    <td class="acts">
-                        <a class="btn ghost xs" href="{{ route('custody.permit.doc', [$row->id, $op['id']]) }}" target="_blank" rel="noopener">📄 الورقة</a>
-                        @if ($cuCan)
-                            <form method="POST" action="{{ route('custody.permit.return', [$row->id, $op['id']]) }}" class="inline">
-                                @csrf<input type="hidden" name="at" value="{{ $cuToday }}">
-                                <button class="btn ghost xs">✅ سجّل العودة</button>
-                            </form>
-                            <form method="POST" action="{{ route('custody.permit.cancel', [$row->id, $op['id']]) }}" class="inline"
-                                  data-confirm="إلغاء التصريح {{ $op['permit'] }}؟ يبقى في السجل أثراً.">
-                                @csrf<button class="btn ghost xs dn">🚫 إلغاء</button>
-                            </form>
-                        @endif
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
-
+    <ul class="wq-tix">@foreach ($cuOpen as $op)
+        <li class="{{ $op['late'] ? 'late' : '' }}"><div class="wq-stub"><b>{{ $op['action'] }}</b><a class="mono" href="{{ route('custody.permit.doc', [$row->id, $op['id']]) }}">{{ $op['permit'] }}</a></div>
+            <div><strong>{{ $op['to'] ?: ($op['who'] ?? '—') }}</strong><small>@if ($op['due'])العودة <bdi class="mono">{{ $op['due'] }}</bdi>{{ $op['late'] ? '، متأخرة' : '' }}@else بلا موعد عودة @endif</small>
+            <div class="wq-fa"><a href="{{ route('custody.permit.doc', [$row->id, $op['id']]) }}" target="_blank" rel="noopener">الورقة</a>
+                @if ($cuCan)
+                    <form method="POST" action="{{ route('custody.permit.return', [$row->id, $op['id']]) }}">@csrf<input type="hidden" name="at" value="{{ $cuToday }}"><button class="go">سجّل العودة</button></form>
+                    <form method="POST" action="{{ route('custody.permit.cancel', [$row->id, $op['id']]) }}" data-confirm="إلغاء التصريح {{ $op['permit'] }}؟ يبقى في السجل أثراً.">@csrf<button>إلغاء</button></form>
+                @endif</div></div></li>
+    @endforeach</ul>
+    @else<p class="wq-nil">لا تصريحَ ساريَ الآن.</p>@endif
     @if ($cuCan)
+        <details class="wq-more"><summary>＋ إصدار تصريح</summary>
         <form method="POST" action="{{ route('custody.permit', $row->id) }}">
             @csrf
             <div class="fg">
@@ -305,51 +199,39 @@
                     <input class="inp" id="pm-note" name="note" maxlength="500" placeholder="مثال: إصلاح لوحة المفاتيح تحت الضمان">
                 </div>
             </div>
-            <button class="btn p sm" style="margin-top:10px">📄 إصدار التصريح</button>
+            <button class="btn p sm">إصدار التصريح</button>
         </form>
-        <div class="sub" style="margin-top:10px">
-            @foreach (\App\Support\Assets\Custody::PERMIT_HINTS as $k => $why)
-                <div>• <b>{{ $k }}:</b> {{ $why }}</div>
-            @endforeach
-        </div>
+        <dl class="wq-facts">@foreach (\App\Support\Assets\Custody::PERMIT_HINTS as $k => $why)<div><dt>{{ $k }}</dt><dd>{{ $why }}</dd></div>@endforeach</dl></details>
+    @else<p class="wq-nil">إصدارُ التصاريح يتطلّب صلاحية تعديل الأصول.</p>@endif
+</section>
+
+<section class="wq-box"><h4>المواصفات الداخلية <small>قالبُ صنف «{{ $cuCat['name'] }}»، تُطبَع في بطاقة A5</small></h4>
+    @if (! count($cuSpecT))<p class="wq-nil">لا قالبَ مواصفاتٍ لهذا الصنف بعد.</p>
+    @elseif ($cuCan)
+        <form method="POST" action="{{ route('custody.specs', $row->id) }}">
+            @csrf
+            <div class="fg">
+                @foreach ($cuSpecT as $sf)
+                    <div class="fld">
+                        <label for="sp-{{ $sf['key'] }}">{{ $sf['label'] }}</label>
+                        <input class="inp" id="sp-{{ $sf['key'] }}" name="specs[{{ $sf['key'] }}]"
+                               maxlength="200" value="{{ $cuSpecs[$sf['key']] ?? '' }}"
+                               @if (! empty($sf['ltr'])) dir="ltr" @endif>
+                    </div>
+                @endforeach
+            </div>
+            <button class="btn p sm">حفظ المواصفات</button>
+        </form>
     @else
-        <div class="sub">إصدارُ التصاريح يتطلّب صلاحية تعديل الأصول.</div>
+        <dl class="wq-facts">@forelse (\App\Support\Assets\Custody::specRows($row) as $sr)<div><dt>{{ $sr['label'] }}</dt><dd @if ($sr['ltr']) dir="ltr" @endif>{{ $sr['val'] }}</dd></div>@empty<div><dt>لم تُسجَّل مواصفاتٌ بعد.</dt><dd>—</dd></div>@endforelse</dl>
     @endif
-</div>
+</section>
 
-{{-- ── سجل الحيازة ── --}}
 @if (count($cuHist))
-<div class="card">
-    <h3 class="cardtitle">🕐 سجل الحيازة <span class="sub">من حملها ومتى — ما لا يقوله «الحائز الحالي»</span></h3>
-    <table class="tbl">
-        <thead><tr><th style="width:110px">التاريخ</th><th style="width:110px">الحركة</th><th>الطرف</th>
-            <th style="width:150px">التصريح</th><th>ملاحظة</th></tr></thead>
-        <tbody>
-        @foreach ($cuHist as $h)
-            <tr>
-                <td class="mono sub">{{ $h['at'] }}</td>
-                <td>
-                    <span class="bdg {{ in_array($h['action'], ['استرداد', 'خروج نهائي'], true) ? 'g' : ($h['late'] ? 'bad' : '') }}">
-                        {{ $h['action'] }}
-                    </span>
-                </td>
-                <td>{{ $h['who'] }}@if ($h['to'])<div class="sub">→ {{ $h['to'] }}</div>@endif</td>
-                <td>
-                    @if ($h['permit'])
-                        <a class="mono" href="{{ route('custody.permit.doc', [$row->id, $h['id']]) }}">{{ $h['permit'] }}</a>
-                        @if ($h['status'] && $h['status'] !== 'ساري')<span class="bdg g">{{ $h['status'] }}</span>@endif
-                    @else<span class="sub">—</span>@endif
-                </td>
-                <td class="sub">{{ \Illuminate\Support\Str::limit($h['note'] ?? '', 60) ?: '—' }}
-                    <div class="sub" style="font-size:11px">بيد {{ $h['by'] }}</div></td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table>
-</div>
+<section class="wq-box"><h4>سجل الحيازة <small>من حملها ومتى</small></h4>
+    <ol class="wq-way">@foreach ($cuHist as $h)
+        <li class="{{ $h['late'] ? 'bad' : (in_array($h['action'], ['استرداد', 'خروج نهائي'], true) ? '' : 'done') }}"><b>{{ $h['action'] }}، {{ $h['who'] }}@if ($h['to']) إلى {{ $h['to'] }}@endif</b>
+            <small><bdi class="mono">{{ $h['at'] }}</bdi>، سجّلها {{ $h['by'] }}@if ($h['permit'])، <a class="mono" href="{{ route('custody.permit.doc', [$row->id, $h['id']]) }}">{{ $h['permit'] }}</a>@if ($h['status'] && $h['status'] !== 'ساري') {{ $h['status'] }}@endif @endif</small>
+            @if ($h['note'] ?? '')<small>{{ \Illuminate\Support\Str::limit($h['note'], 60) }}</small>@endif</li>
+    @endforeach</ol></section>
 @endif
-
-<style>
-.two-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
-.two-forms > form{background:var(--bg2);border:1px solid var(--ln);border-radius:var(--r);padding:14px}
-</style>

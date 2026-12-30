@@ -47,9 +47,9 @@
     </div>
 @endif
 
-<div class="kids">
-    <div class="card kid">
-        <h3>🪪 الهويّة</h3>
+<div class="tc-unit">
+    <section class="id">
+        <h3>الهويّة</h3>
         <table class="mini">
             <tr><td class="sub">الحامل</td><td>{{ $holder?->name ?? '—' }}</td></tr>
             @if ($epTech)
@@ -64,15 +64,15 @@
             <tr><td class="sub">سُجّل</td><td class="sub">{{ $device->created_at?->format('Y-m-d H:i') }}</td></tr>
         </table>
         <div class="sub" style="margin-top:6px">الخادمُ يخزّن المفتاحَ العامَّ فقط — الخاصُّ وُلد على الجهاز ولم يغادره.</div>
-    </div>
+    </section>
 
-    <div class="card kid">
-        <h3>🩺 الوضعيّة الصادقة</h3>
+    <section class="post">
+        <h3>الوضعيّة الصادقة <small>كما بلّغها النظام</small></h3>
         @include('endpoints._posture', ['posture' => $device->posture])
-    </div>
+    </section>
 
-    <div class="card kid">
-        <h3>🔌 سياسة USB</h3>
+    <section class="usb">
+        <h3>سياسة USB</h3>
         @php
             $effMode = $usbEffectiveMode ?? \App\Support\Endpoint\MdmService::MODE_OBSERVE_ONLY;
             $effLabel = \App\Support\Endpoint\MdmService::MODE_LABELS[$effMode] ?? $effMode;
@@ -107,25 +107,23 @@
                 ⚠️ يتطلب MDM / رصدٌ فقط — {{ \App\Models\EndpointPolicy::ENFORCE_NOTICE }}
             </div>
         @endif
-    </div>
-</div>
+    </section>
 
-<div class="kids">
-    <div class="card kid">
-        <h3>🎛️ الأوامر <span class="sub">(قائمةٌ مغلقة — لا أوامرَ حرّة)</span></h3>
+    <section class="cmd">
+        <h3>الأوامر <small>قائمةٌ مغلقة — لا أوامرَ حرّة</small></h3>
         @if ((hub_is_owner() || hub_monitor()) && $device->status !== 'active')
             <div class="sub">الجهازُ غيرُ نشط ({{ $stLabel }}) — لا تُصدَر له أوامر.</div>
         @elseif (hub_is_owner() || hub_monitor())
-            <form method="post" action="{{ route('endpoints.command', $device->id) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <form method="post" action="{{ route('endpoints.command', $device->id) }}">
                 @csrf
-                <select name="type" class="inp">
+                <select name="type" class="inp" aria-label="الأمر">
                     <option value="refresh_inventory">تحديث الجرد</option>
                     <option value="refresh_posture">إعادة قراءة الوضعيّة</option>
                     <option value="apply_policy">تطبيق السياسة</option>
                     <option value="isolate">عزل الجهاز (تصعيدُ هوية + سبب)</option>
                     <option value="lock">قفل الجهاز (تصعيدُ هوية + سبب)</option>
                 </select>
-                <input class="inp" name="reason" placeholder="السبب (إلزاميّ للعزل/القفل)" maxlength="400">
+                <input class="inp" name="reason" aria-label="السبب" placeholder="السبب (إلزاميّ للعزل/القفل)" maxlength="400">
                 <button class="btn sm">إصدار</button>
             </form>
             <div class="sub" style="margin:6px 0">الأمرُ يُسحَب مع نبضة الوكيل التالية — لا قناةَ دفعٍ فورية.</div>
@@ -142,10 +140,10 @@
                 <tr><td class="sub" style="padding:14px;text-align:center">لا أوامرَ بعد</td></tr>
             @endforelse
         </table>
-    </div>
+    </section>
 
-    <div class="card kid">
-        <h3>📨 أحدثُ الأحداث <span class="sub">(ملخّصاتٌ منقّحة — لا محتوى مراقبة)</span></h3>
+    <section class="evt">
+        <h3>أحدثُ الأحداث <small>ملخّصاتٌ منقّحة — لا محتوى مراقبة</small></h3>
         <table class="mini">
             @forelse ($events as $e)
                 <tr>
@@ -157,6 +155,6 @@
                 <tr><td class="sub" style="padding:14px;text-align:center">لا أحداثَ مبلَّغة</td></tr>
             @endforelse
         </table>
-    </div>
+    </section>
 </div>
 @endsection

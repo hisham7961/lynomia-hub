@@ -9,7 +9,7 @@
 <body class="loginbg">
 @include('lds.thread')
 <div class="logincard">
-    @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:52px;border-radius:10px;margin-bottom:8px">
+    @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" class="lg-logo">
     @else<div class="loginmark">@include('lds.mark')</div>@endif
     <h1>{{ setting('app.name', 'Lynomia Business Hub') }}</h1>
     <p class="sub">نظام إدارة الأعمال الموحّد</p>
@@ -24,10 +24,10 @@
         <button class="btn p full" type="submit">دخول</button>
     </form>
     @if (\App\Http\Controllers\Web\PasswordResetController::enabled())
-        <p class="sub" style="margin-top:10px"><a href="{{ route('password.request') }}">نسيت كلمة المرور؟</a></p>
+        <p class="lg-alt"><a href="{{ route('password.request') }}">نسيت كلمة المرور؟</a></p>
     @endif
     @if ((string) setting('auth.passkeys_on', '1') === '1')
-        <div class="sub" style="margin:12px 0 6px">أو</div>
+        <div class="lg-or"><span>أو</span></div>
         <button class="btn full" type="button" id="pk-login">🔑 الدخول بمفتاح المرور</button>
         <div class="flash bad" id="pk-err" style="display:none;margin-top:8px"></div>
     @endif

@@ -10,18 +10,15 @@
     <a class="btn ghost sm" href="{{ route('security.privileged') }}">🗂️ مراجعة الامتيازات</a>
 </div>
 
-@include('partials.cc.kpis', ['items' => [
+<div class="se-kp">@include('partials.cc.kpis', ['items' => [
     ['label' => 'حسابات نشطة', 'value' => $kpi['total']],
     ['label' => 'خطرٌ عالٍ فأشدّ', 'value' => $kpi['high'], 'tone' => $kpi['high'] ? 'bad' : 'ok',
      'hint' => 'درجةٌ بلغت عتبة «عالٍ» من إعدادات risk.band_*'],
     ['label' => 'بلا تحقّقٍ بخطوتين', 'value' => $kpi['no2fa'], 'tone' => $kpi['no2fa'] ? 'wn' : 'ok'],
     ['label' => 'أصحاب امتياز', 'value' => $kpi['priv'],
      'url' => route('security.privileged'), 'hint' => 'مالكون أو حاملو رايةٍ حسّاسة — افتح المراجعة'],
-]])
+]])</div>
 
-<div class="card">
-    <h3>🧮 الحسابات بالدرجة <span class="sub">(الأعلى خطراً أولاً — والعواملُ تفسّر كلَّ درجة)</span></h3>
     @include('security.parts.identity_table')
     {{ $rows->links('partials.pagination') }}
-</div>
 @endsection

@@ -11,12 +11,13 @@
     @include('partials._mixedcur', ['currency' => $currency, 'what' => 'مستنداتك ومجاميعُ هذا التقرير',
                                     'missing' => $curMissing ?? []])
 @endif
-<div class="cards">
-    <div class="stat"><span class="ico">📈</span><b>{{ ($seesTotals ?? true) ? number_format($cards['inc'], 2) : '•••' }}</b><span>دخل هذا الشهر ({{ $currency }})</span></div>
-    <div class="stat"><span class="ico">📉</span><b>{{ ($seesTotals ?? true) ? number_format($cards['exp'], 2) : '•••' }}</b><span>مصروف هذا الشهر</span></div>
-    <div class="stat"><span class="ico">⚖️</span><b style="color:{{ $cards['inc'] - $cards['exp'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">{{ ($seesTotals ?? true) ? number_format($cards['inc'] - $cards['exp'], 2) : '•••' }}</b><span>صافي الشهر</span></div>
-    <div class="stat"><span class="ico">📅</span><b style="color:{{ $cards['incY'] - $cards['expY'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">{{ ($seesTotals ?? true) ? number_format($cards['incY'] - $cards['expY'], 2) : '•••' }}</b><span>صافي السنة</span></div>
-</div>
+@php $see = $seesTotals ?? true; $net = $cards['inc'] - $cards['exp']; $netY = $cards['incY'] - $cards['expY']; $fMax = max(1, $cards['inc'], $cards['exp']); @endphp
+<section class="pe-state">
+    <div class="net {{ $net < 0 ? 'neg' : '' }}"><span>صافي الشهر</span><b>{{ $see ? number_format($net, 2) : '•••' }}</b><small>{{ $currency }}</small>
+        <p>صافي السنة <b class="{{ $see && $netY < 0 ? 'txt-bad' : '' }}">{{ $see ? number_format($netY, 2) : '•••' }}</b></p></div>
+    <dl><div><dt>دخل هذا الشهر ({{ $currency }})</dt><dd>{{ $see ? number_format($cards['inc'], 2) : '•••' }}</dd>@if ($see)<i class="in" style="--w:{{ round($cards['inc'] / $fMax * 100) }}%"></i>@endif</div>
+        <div><dt>مصروف هذا الشهر</dt><dd>{{ $see ? number_format($cards['exp'], 2) : '•••' }}</dd>@if ($see)<i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i>@endif</div></dl>
+</section>
 <div class="card">
     <h3>📊 آخر ٦ أشهر — دخل مقابل مصروف</h3>
     @if ($seesTotals ?? true)
@@ -27,7 +28,7 @@
         @include('partials.empty', ['text' => 'المجاميع المالية خارج صلاحيتك — القوائم أدناه لما تراه أنت.', 'art' => 'locked'])
     @endif
 </div>
-<div class="kids">
+<div class="kids pe-acct">
     <div class="card kid">
         <h3>⏳ مستحقات غير مدفوعة</h3>
         <table class="mini">

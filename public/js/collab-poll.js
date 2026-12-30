@@ -27,10 +27,8 @@
     var el = document.createElement('div');
     el.className = 'cmt';
     el.id = 'c-' + ev.id;
-    el.style.cssText = 'padding:8px 6px;border-top:1px solid var(--brd)';
-    el.innerHTML = '<b>' + esc(ev.author || '') + '</b> '
-      + '<span style="white-space:pre-wrap;word-break:break-word">' + esc(ev.body) + '</span>'
-      + (ev.edited ? ' <span class="sub" style="font-size:11px">(عُدّل)</span>' : '');
+    el.innerHTML = '<div class="chead"><span class="cv-ava"><span>' + esc((ev.author || '؟').charAt(0)) + '</span></span><b>' + esc(ev.author || '') + '</b>'
+      + (ev.edited ? '<span class="sub">عُدّل</span>' : '') + '</div><div class="cbody">' + esc(ev.body) + '</div>';
     target.appendChild(el);
   }
 
@@ -38,16 +36,14 @@
     var id = 'dm-' + ev.id;
     var existing = document.getElementById(id);
     if (ev.deleted) {
-      if (existing) existing.innerHTML = '<div class="sub" style="padding:7px 12px;border:1px dashed var(--ln);border-radius:14px;font-size:12.5px">🚫 حُذفت رسالة</div>';
+      if (existing) existing.innerHTML = '<div class="cv-gone">🚫 حُذفت رسالة</div>';
       return;
     }
     if (existing) return;
     var el = document.createElement('div');
-    el.className = 'msgw';
+    el.className = 'msgw ' + (ev.mine ? 'mine' : 'theirs');
     el.id = id;
-    el.style.cssText = 'max-width:76%;margin-top:7px;' + (ev.mine ? 'align-self:flex-end' : 'align-self:flex-start');
-    el.innerHTML = '<div style="padding:8px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.85;'
-      + (ev.mine ? 'background:var(--p);color:#fff' : 'background:var(--pss)') + '">' + esc(ev.body) + '</div>';
+    el.innerHTML = '<div class="cv-b">' + esc(ev.body) + '</div>';
     target.appendChild(el);
   }
 

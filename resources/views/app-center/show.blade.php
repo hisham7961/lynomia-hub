@@ -3,7 +3,7 @@
 @section('content')
 {{-- ترويسةٌ بوجه التطبيق: أيقونتُه كما تُرى في المتجر لا سطرَ نصٍّ عنها --}}
 <div class="hero">
-    <div style="display:flex;gap:14px;align-items:center;min-width:0">
+    <div class="tc-face">
         @if ($app->logo_id)
             <img class="appico" src="{{ route('file.show', $app->logo_id) }}" alt="أيقونة {{ $app->name }}">
         @else
@@ -26,18 +26,17 @@
         <a class="btn ghost sm" href="{{ route('m.show', ['apps', $app->id]) }}">📄 كل الحقول</a>
     </div>
 </div>
-<style>
-.appico{width:64px;height:64px;flex:none;border-radius:16px;object-fit:cover;border:1px solid var(--ln);
-    background:var(--cd);box-shadow:0 4px 14px rgba(0,0,0,.12)}
-.appico.ph{display:flex;align-items:center;justify-content:center;font-size:30px;background:var(--bg2)}
-</style>
 
 {{-- ما يراه المستخدمُ في المتجر: لقطاتُه ووصفُه — قبل الأرقام والإصدارات --}}
+<div class="tc-shop">
+<div>
 @include('partials.app_gallery')
+</div>
+<div class="say">
 
 {{-- وصفُ المتجر: نصٌّ يُقرأ بحدوده لا سطرٌ في جدول حقول --}}
-<div class="card" id="storedesc">
-    <h3>📝 وصف المتجر
+<section id="storedesc">
+    <h3>وصف المتجر
         <span class="bdg {{ $desc['tone'] }}">{{ number_format($desc['len']) }} / {{ number_format($desc['max']) }} حرف</span>
         @if ($desc['text'])
             <button class="btn ghost xs msauto" type="button" data-copydesc
@@ -54,115 +53,11 @@
             <a href="{{ route('m.edit', ['apps', $app->id]) }}">تحريره ←</a>
         @endif
     </div>
-</div>
-<style>
-.descbody{white-space:normal;line-height:2;font-size:14px;background:var(--bg2);border:1px solid var(--ln);
-    border-radius:12px;padding:14px 16px;max-height:340px;overflow:auto}
-</style>
-
-{{-- جاهزية النشر: ما ينقص قبل الرفع — ودورةُ مراجعةٍ ضائعة أغلى من فحصٍ هنا --}}
-<div class="card" id="ready">
-    <h3>🚦 جاهزية النشر
-        <span class="bdg {{ $ready['tone'] }}">{{ $ready['pct'] }}٪</span>
-        <span class="sub">{{ $ready['done'] }}/{{ $ready['need'] }} من الإلزامي</span>
-    </h3>
-    <div class="pbar sm" style="margin-bottom:12px"><span style="width:{{ $ready['pct'] }}%"></span></div>
-    <div class="rdgrid">
-        @foreach ($ready['items'] as $it)
-            <div class="rdrow {{ $it['ok'] ? 'on' : ($it['req'] ? 'off' : 'opt') }}">
-                <span class="rdi" aria-hidden="true">{{ $it['ok'] ? '✅' : ($it['req'] ? '❌' : '➖') }}</span>
-                <div style="min-width:0">
-                    <b>{{ $it['label'] }}</b>
-                    @if (! $it['req'])<span class="bdg g">مستحسن</span>@endif
-                    <div class="sub">{{ $it['why'] }}</div>
-                    @if (! $it['ok'])<div class="sub">↳ {{ $it['fix'] }}</div>@endif
-                </div>
-            </div>
-        @endforeach
-    </div>
-</div>
-<style>
-.rdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
-.rdrow{display:flex;gap:10px;align-items:flex-start;background:var(--bg2);border:1px solid var(--ln);
-    border-radius:12px;padding:11px 13px}
-.rdrow.off{border-color:color-mix(in srgb,var(--bad) 40%,var(--ln))}
-.rdrow.on{border-color:color-mix(in srgb,var(--ok) 35%,var(--ln))}
-.rdrow .rdi{font-size:15px;line-height:1.6}
-</style>
-
-{{-- نسبة الإنجاز الحية --}}
-<div class="card">
-    <h3>🎯 نسبة الإنجاز
-        @if ($progress && $progress['pct'] !== null)<b style="font-size:22px;margin-inline-start:6px">{{ $progress['pct'] }}٪</b>@endif
-    </h3>
-    @if ($progress && $progress['pct'] !== null)
-        <div class="pbar big"><span style="width:{{ $progress['pct'] }}%"></span></div>
-        <div class="crow" style="margin-top:10px">
-            @if ($progress['feats']['pct'] !== null)<span class="chip">📋 خطة العمل: <b>{{ $progress['feats']['pct'] }}٪</b> ({{ $progress['feats']['n'] }} بند × وزنه)</span>@endif
-            @if ($progress['tasks']['pct'] !== null)<span class="chip">✅ المهام: <b>{{ $progress['tasks']['pct'] }}٪</b> ({{ $progress['tasks']['done'] }}/{{ $progress['tasks']['total'] }} منجزة)</span>@endif
-            @if ($progress['tests']['pct'] !== null)<span class="chip">🧪 الاختبارات: <b>{{ $progress['tests']['pct'] }}٪</b> ({{ $progress['tests']['pass'] }}/{{ $progress['tests']['n'] }} ناجح)</span>@endif
-        </div>
-        <div class="sub" style="margin-top:6px">النسبة = خطة العمل ٥٠٪ + المهام ٣٠٪ + الاختبارات ٢٠٪ — تتحرك تلقائياً مع كل حفظ</div>
-    @else
-        <div class="sub">لا مشروع مرتبط أو لا بنود/مهام بعد — أضف بنوداً في «خطة العمل والمزايا» بمشروع التطبيق لتبدأ النسبة بالتحرك</div>
-    @endif
-</div>
-
-{{-- أداء المتجر: التحميلات والتقييم — أَحيٌّ التطبيق أم ميت؟ --}}
-@php
-    $store = hub_app_store($app);
-    $sNum = fn ($v) => $v === null ? '—' : number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1);
-@endphp
-<div class="card">
-    <h3>📊 أداء المتجر <span class="sub">· آخر {{ $store['days'] }} يوماً</span></h3>
-    <div class="cards" style="margin-bottom:10px">
-        <div class="stat"><span class="ico">⬇️</span><b>{{ $sNum($store['downloads']) }}</b><span>التحميلات</span></div>
-        <div class="stat"><span class="ico">{{ ($store['growth']['delta'] ?? 0) >= 0 ? '📈' : '📉' }}</span>
-            <b class="{{ ($store['growth']['delta'] ?? 0) < 0 ? 'txt-bad' : '' }}">
-                {{ $store['growth']['delta'] === null ? '—' : (($store['growth']['delta'] >= 0 ? '+' : '') . number_format($store['growth']['delta'])) }}</b>
-            <span>نمو التحميلات{{ $store['growth']['pct'] !== null ? ' · ' . $store['growth']['pct'] . '٪' : '' }}</span></div>
-        <div class="stat"><span class="ico">⭐</span>
-            <b class="{{ $store['ratingTone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['rating'] === null ? '—' : number_format($store['rating'], 1) }}</b>
-            <span>تقييم المتجر{{ $store['reviews'] !== null ? ' · ' . $sNum($store['reviews']) . ' مراجعة' : '' }}</span></div>
-        <div class="stat"><span class="ico">🔌</span>
-            <b class="{{ $store['feed']['tone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['feed']['label'] }}</b>
-            <span>{{ $store['feed']['at'] ? 'آخر قياس ' . $store['feed']['at']->diffForHumans() : 'لا قياس مسجّل' }}</span></div>
-    </div>
-
-    @if (count($store['spark']) > 1)
-        <div class="sub" style="margin-bottom:4px">منحنى التحميلات:</div>
-        <div style="display:flex;align-items:flex-end;gap:3px;height:70px">
-            @foreach ($store['spark'] as $s)
-                <div title="{{ $s['at']->format('Y-m-d') }} — {{ number_format($s['value']) }}"
-                     style="flex:1;min-width:4px;height:100%;display:flex;align-items:flex-end">
-                    <span style="display:block;width:100%;border-radius:3px 3px 0 0;background:var(--p);height:{{ max(6, $s['pct']) }}%"></span>
-                </div>
-            @endforeach
-        </div>
-    @endif
-
-    @if ($store['rating'] !== null && $store['ratingTone'] === 'bad')
-        <div class="sub" style="margin-top:10px;color:var(--bad)">
-            ⚠️ تقييمٌ دون ٣٫٥ يخنق التحميل في المتاجر قبل أي تسويق — عالج المراجعات أولاً.
-        </div>
-    @endif
-
-    @if (! $store['has'] || $store['feed']['mode'] === 'none')
-        <div class="sub" style="margin-top:10px;line-height:2">
-            <b>{{ $store['feed']['label'] }}</b> — أرقام هذا التطبيق لا تصل من نفسها.
-            @if ($store['auto']) («مزامنة المتجر تلقائياً» مؤشَّرة لكن لا نقاط تصل بعد.) @endif
-            دع n8n (أو أي مصدر يقرأ Play Console / App Store Connect) يدفعها إلى
-            <span class="mono ltr">POST /api/v1/metrics</span> بمقاييس
-            <span class="mono ltr">downloads, rating, reviews</span> —
-            التفصيل في <a href="{{ route('integrations.guide') }}">دليل الربط</a>.
-            وحتى ذلك، كل حفظٍ للحقول يسجّل نقطةً في السلسلة من نفسه.
-        </div>
-    @endif
-</div>
+</section>
 
 {{-- المتاجر والمراجعات والروابط --}}
-<div class="card">
-    <h3>🏪 المتاجر والروابط</h3>
+<section>
+    <h3>المتاجر والروابط</h3>
     <div class="crow">
         @if ($app->apple_rev && $app->apple_rev !== '—')<span class="chip">🍎 مراجعة آبل: <span class="bdg {{ hub_tone($app->apple_rev) }}">{{ $app->apple_rev }}</span></span>@endif
         @if ($app->google_rev && $app->google_rev !== '—')<span class="chip">🤖 مراجعة جوجل: <span class="bdg {{ hub_tone($app->google_rev) }}">{{ $app->google_rev }}</span></span>@endif
@@ -170,41 +65,100 @@
             @if ($app->{$col})<a class="btn ghost xs" href="{{ hub_safe_url($app->{$col}) }}" target="_blank" rel="noopener">{{ $label }}</a>@endif
         @endforeach
     </div>
+</section>
+
+</div>
 </div>
 
-<div class="kids">
-    {{-- خط الإصدارات الزمني --}}
-    <div class="card kid wide">
-        <h3>🚀 الإصدارات والتحديثات <span class="bdg g">{{ $releasesN }}</span>@if ($releasesN > 30)<span class="sub"> — معروضٌ منها الأحدثُ</span>@endif
-            @if (hub_can(auth()->user(), 'code', 'a'))
-                <a class="btn ghost xs msauto" href="{{ route('m.create', 'code') }}">＋ إصدار جديد</a>
-            @endif
-        </h3>
+{{-- جاهزية النشر: ما ينقص قبل الرفع — ودورةُ مراجعةٍ ضائعة أغلى من فحصٍ هنا --}}
+<section class="tc-pad {{ $ready['tone'] === 'ok' ? 't-ok' : ($ready['tone'] === 'bad' ? 't-bad' : 't-wn') }}" id="ready">
+    <header><b>{{ $ready['pct'] }}٪</b><div><h3>جاهزية النشر</h3><span>{{ $ready['done'] }}/{{ $ready['need'] }} من الإلزامي</span></div>
+        <i aria-hidden="true" style="--w:{{ $ready['pct'] }}%"></i></header>
+    @php $rdMiss = collect($ready['items'])->where('ok', false); $rdOk = collect($ready['items'])->where('ok', true); @endphp
+    @if ($rdMiss->isNotEmpty())
+        <ul>
+            @foreach ($rdMiss->sortByDesc('req') as $it)
+                <li class="{{ $it['req'] ? 't-bad' : 't-g' }}"><b>{{ $it['label'] }}</b><span class="tc-lamp">{{ $it['req'] ? 'ناقصٌ إلزاميّ' : 'مستحسن' }}</span>
+                    <p>{{ $it['why'] }}</p><p>← {{ $it['fix'] }}</p></li>
+            @endforeach
+        </ul>
+    @endif
+    @if ($rdOk->isNotEmpty())
+        <details><summary>{{ $rdOk->count() }} مكتملة: {{ $rdOk->pluck('label')->take(4)->implode('، ') }}@if ($rdOk->count() > 4)…@endif</summary>
+            <dl>@foreach ($rdOk as $it)<div><dt>✓ {{ $it['label'] }}</dt><dd>{{ $it['why'] }}</dd></div>@endforeach</dl></details>
+    @endif
+</section>
+
+{{-- نسبة الإنجاز الحية --}}
+<section class="tc-plain">
+    <h3>نسبة الإنجاز @if ($progress && $progress['pct'] !== null){{ $progress['pct'] }}٪@endif <small>خطة العمل ٥٠٪ + المهام ٣٠٪ + الاختبارات ٢٠٪</small></h3>
+    @if ($progress && $progress['pct'] !== null)
+        {{-- شريطٌ بأوزانه الثلاثة: عرضُ كلِّ حجرةٍ وزنُها، وامتلاؤها إنجازُها --}}
+        <div class="tc-mixbar">
+            @foreach ([['خطة العمل', $progress['feats']['pct'], $progress['feats']['n'] . ' بند × وزنه', 50], ['المهام', $progress['tasks']['pct'], $progress['tasks']['done'] . '/' . $progress['tasks']['total'] . ' منجزة', 30], ['الاختبارات', $progress['tests']['pct'], $progress['tests']['pass'] . '/' . $progress['tests']['n'] . ' ناجح', 20]] as [$l, $v, $w, $wt])
+                <div style="--g:{{ $wt }};--w:{{ $v === null ? 0 : $v }}%" class="{{ $v === null ? 'nil' : '' }}"><i aria-hidden="true"></i><b>{{ $v === null ? '—' : $v . '٪' }}</b><span>{{ $l }}<small>{{ $v === null ? 'لا شيءَ يُقاس بعد' : $w }}</small></span></div>
+            @endforeach
+        </div>
+    @else
+        <p class="tc-none">لا مشروع مرتبط أو لا بنود/مهام بعد — أضف بنوداً في «خطة العمل والمزايا» بمشروع التطبيق لتبدأ النسبة بالتحرك.</p>
+    @endif
+</section>
+
+{{-- أداء المتجر: التحميلات والتقييم — أَحيٌّ التطبيق أم ميت؟ --}}
+@php
+    $store = hub_app_store($app);
+    $sNum = fn ($v) => $v === null ? '—' : number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1);
+@endphp
+<section class="tc-traffic">
+    <h3>أداء المتجر <small>آخر {{ $store['days'] }} يوماً</small></h3>
+    @if (count($store['spark']) > 1)
+        <div class="wave"><span>منحنى التحميلات</span><div role="img" aria-label="منحنى التحميلات">@foreach ($store['spark'] as $s)<i title="{{ $s['at']->format('Y-m-d') }} — {{ number_format($s['value']) }}" style="--v:{{ max(6, $s['pct']) }}%"></i>@endforeach</div></div>
+    @endif
+    <dl>
+        <div><dt>التحميلات</dt><dd>{{ $sNum($store['downloads']) }}</dd></div>
+        <div><dt>نمو التحميلات</dt><dd class="{{ ($store['growth']['delta'] ?? 0) < 0 ? 'txt-bad' : '' }}">{{ $store['growth']['delta'] === null ? '—' : (($store['growth']['delta'] >= 0 ? '+' : '') . number_format($store['growth']['delta'])) }}</dd>@if ($store['growth']['pct'] !== null)<small>{{ $store['growth']['pct'] }}٪</small>@endif</div>
+        <div><dt>تقييم المتجر</dt><dd class="{{ $store['ratingTone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['rating'] === null ? '—' : number_format($store['rating'], 1) }}</dd>@if ($store['reviews'] !== null)<small>{{ $sNum($store['reviews']) }} مراجعة</small>@endif</div>
+        <div><dt>التغذية</dt><dd class="{{ $store['feed']['tone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['feed']['label'] }}</dd><small>{{ $store['feed']['at'] ? 'آخر قياس ' . $store['feed']['at']->diffForHumans() : 'لا قياس مسجّل' }}</small></div>
+    </dl>
+    @if ($store['rating'] !== null && $store['ratingTone'] === 'bad')
+        <p class="t-bad"><span class="tc-lamp">تقييمٌ دون ٣٫٥ يخنق التحميل في المتاجر قبل أي تسويق — عالج المراجعات أولاً.</span></p>
+    @endif
+
+    @if (! $store['has'] || $store['feed']['mode'] === 'none')
+        <details class="tc-note"><summary>{{ $store['feed']['label'] }} — أرقام هذا التطبيق لا تصل من نفسها</summary><p>
+            @if ($store['auto']) «مزامنة المتجر تلقائياً» مؤشَّرة لكن لا نقاط تصل بعد. @endif
+            دع n8n (أو أي مصدر يقرأ Play Console / App Store Connect) يدفعها إلى
+            <span class="mono ltr">POST /api/v1/metrics</span> بمقاييس
+            <span class="mono ltr">downloads, rating, reviews</span> —
+            التفصيل في <a href="{{ route('integrations.guide') }}">دليل الربط</a>.
+            وحتى ذلك، كل حفظٍ للحقول يسجّل نقطةً في السلسلة من نفسه.</p></details>
+    @endif
+</section>
+
+<div class="tc-git">
+    <div class="line">
+        <h3>الإصدارات والتحديثات <small>{{ $releasesN }}@if ($releasesN > 30) — معروضٌ منها الأحدثُ@endif</small>
+            @if (hub_can(auth()->user(), 'code', 'a'))<a class="btn ghost xs" href="{{ route('m.create', 'code') }}">＋ إصدار جديد</a>@endif</h3>
         @forelse ($releases as $rel)
-            <div class="reltl">
-                <div class="tlv">{{ $rel->ver ?: '—' }}</div>
-                <div class="tlb">
-                    <div class="chead">
-                        @if ($rel->type)<span class="bdg g">{{ $rel->type }}</span>@endif
-                        @if ($rel->status)<span class="bdg {{ hub_tone($rel->status) }}">{{ $rel->status }}</span>@endif
-                        <span class="sub">{{ $rel->date ? substr($rel->date, 0, 10) : '' }}</span>
-                        <span class="spacer"></span>
-                        @if (hub_can(auth()->user(), 'code', 'v'))<a class="sub" href="{{ route('m.show', ['code', $rel->id]) }}">فتح ←</a>@endif
-                    </div>
+            <article class="{{ $loop->first ? 'top' : '' }}">
+                <header><h3 class="mono ltr">{{ $rel->ver ?: '—' }}</h3>
+                    @if ($rel->status)<span class="bdg {{ hub_tone($rel->status) }}">{{ $rel->status }}</span>@endif
+                    @if (hub_can(auth()->user(), 'code', 'v'))<a class="btn ghost xs go" href="{{ route('m.show', ['code', $rel->id]) }}">فتح ←</a>@endif</header>
+                <p class="by">@if ($rel->date)<span class="mono">{{ substr($rel->date, 0, 10) }}</span>@endif @if ($rel->type)<span>{{ $rel->type }}</span>@endif
                     @php $tg = is_array($rel->tags ?? null) ? $rel->tags : (json_decode($rel->tags ?? '[]', true) ?: []); @endphp
-                    @if ($tg)<div class="crow" style="margin-top:4px">@foreach ($tg as $t)<span class="chip">{{ $t }}</span>@endforeach</div>@endif
-                    @if ($rel->notes)<div class="cbody sub">{{ \Illuminate\Support\Str::limit($rel->notes, 220) }}</div>@endif
-                </div>
-            </div>
+                    @foreach ($tg as $t)<span class="ref">{{ $t }}</span>@endforeach</p>
+                @if ($rel->notes)<div class="relnotes">{{ \Illuminate\Support\Str::limit($rel->notes, 220) }}</div>@endif
+            </article>
         @empty
-            <div class="sub" style="padding:14px;text-align:center">لا إصدارات مسجلة — سجّل أول تحديث بمزاياه ورقمه وحالة رفعه</div>
+            <p class="tc-none">لا إصدارات مسجلة — سجّل أول تحديث بمزاياه ورقمه وحالة رفعه.</p>
         @endforelse
     </div>
+    <div class="tc-open2">
 
     {{-- بنود الخطة --}}
     @if ($feats->count())
-    <div class="card kid">
-        <h3>📋 أثقل بنود الخطة</h3>
+    <section>
+        <h3>أثقل بنود الخطة</h3>
         <table class="mini">
             @foreach ($feats as $f)
                 <tr>
@@ -215,12 +169,12 @@
                 </tr>
             @endforeach
         </table>
-    </div>
+    </section>
     @endif
 
     {{-- الأعطال والتذاكر --}}
-    <div class="card kid">
-        <h3>🐞 أعطال مفتوحة <span class="bdg {{ $issuesN ? 'bad' : 'ok' }}">{{ $issuesN }}</span></h3>
+    <section>
+        <h3>أعطال مفتوحة <span class="bdg {{ $issuesN ? 'bad' : 'ok' }}">{{ $issuesN }}</span></h3>
         <table class="mini">
             @forelse ($issues as $i)
                 <tr>
@@ -229,13 +183,13 @@
                     <td class="acts">@if ($i->status)<span class="bdg {{ hub_tone($i->status) }}">{{ $i->status }}</span>@endif</td>
                 </tr>
             @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا أعطال مفتوحة 🎉</td></tr>
+                <tr><td class="sub" style="padding:12px;text-align:center">لا أعطال مفتوحة </td></tr>
             @endforelse
         </table>
-    </div>
+    </section>
 
-    <div class="card kid">
-        <h3>🎫 تذاكر مفتوحة <span class="bdg {{ $ticketsN ? 'wn' : 'ok' }}">{{ $ticketsN }}</span></h3>
+    <section>
+        <h3>تذاكر مفتوحة <span class="bdg {{ $ticketsN ? 'wn' : 'ok' }}">{{ $ticketsN }}</span></h3>
         <table class="mini">
             @forelse ($tickets as $t)
                 <tr>
@@ -243,9 +197,10 @@
                     <td class="acts">@if ($t->status)<span class="bdg {{ hub_tone($t->status) }}">{{ $t->status }}</span>@endif</td>
                 </tr>
             @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا تذاكر مفتوحة 🎉</td></tr>
+                <tr><td class="sub" style="padding:12px;text-align:center">لا تذاكر مفتوحة </td></tr>
             @endforelse
         </table>
-    </div>
+    </section>
+</div>
 </div>
 @endsection

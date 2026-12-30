@@ -4,40 +4,34 @@
 <div class="hero">
     <div>
         <h2>👥 متابعات فريقي <span class="bdg i">🤖 مساعد Hub</span></h2>
-        <div class="sub">التزاماتُ فريقك المباشر المفتوحة — «المُصعَّد» منها لم يُردّ عليه بعد سؤالين. تستطيع إغلاقَ ما تعرف مآله.</div>
+        <div class="sub">الأقدمُ تأخّراً أولاً. «المُصعَّد» لم يُردّ عليه بعد سؤالين.</div>
     </div>
     <a class="btn ghost sm" href="{{ route('followups.mine') }}">🔁 متابعاتي</a>
 </div>
 
 @if ($accuracy['disabled'])
-    <div class="card"><span class="bdg bad">الاستخراجُ موقوفٌ آلياً</span>
+    <div class="pe-say"><span class="bdg bad">الاستخراجُ موقوفٌ آلياً</span>
         <span class="sub">{{ $accuracy['wrong'] }} من {{ $accuracy['answered'] }} ردّاً قالت «لم يكن التزاماً» — لن تُستخرج التزاماتٌ جديدة حتى تتحسّن الدقّة.</span></div>
 @endif
 
-<div class="card">
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الموظّف</th><th>الالتزام</th><th>قيل في</th><th>الموعد</th><th>الحالة</th><th></th></tr></thead>
-        <tbody>
-        @forelse ($rows as $c)
-            <tr>
-                <td>{{ $names[$c->user_id] ?? '—' }} @if (in_array((string) $c->user_id, $muted, true))<span class="bdg" title="كتم إشعاراتِ المتابعة">🔕 مكتوم</span>@endif</td>
-                <td>{{ $c->what }} <a class="sub" href="{{ route('m.show', ['updates', $c->source_id]) }}">التقرير</a></td>
-                <td class="sub">{{ $c->said_on?->toDateString() }}</td>
-                <td class="sub">{{ $c->due_on?->toDateString() }}</td>
-                <td><span class="bdg {{ $c->status === 'escalated' ? 'bad' : '' }}">{{ \App\Support\Ai\FollowUp\FollowUp::STATUS_LABELS[$c->status] ?? $c->status }}</span>
-                    @if ($c->asked_count)<span class="sub">سُئل {{ $c->asked_count }}</span>@endif</td>
-                <td style="display:flex;gap:6px">
+<div class="pe-chase">
+        @forelse ($rows->sortBy(fn ($c) => (string) $c->due_on) as $c)
+            @php $dl = $c->due_on ? (int) today()->diffInDays($c->due_on, false) : null; @endphp
+            <article class="{{ $dl !== null && $dl < 0 ? 'late' : ($dl === 0 ? 'now' : '') }}"><div class="when"><b>{{ $dl === null ? '—' : abs($dl) }}</b><span>{{ $dl === null ? 'بلا موعد' : ($dl < 0 ? 'يوماً تأخّراً' : ($dl === 0 ? 'الموعدُ اليوم' : 'يوماً باقية')) }}</span></div>
+                <div class="what"><b>{{ $names[$c->user_id] ?? '—' }}</b> @if (in_array((string) $c->user_id, $muted, true))<span class="bdg" title="كتم إشعاراتِ المتابعة">🔕 مكتوم</span>@endif
+                    <span class="bdg {{ $c->status === 'escalated' ? 'bad' : '' }}">{{ \App\Support\Ai\FollowUp\FollowUp::STATUS_LABELS[$c->status] ?? $c->status }}</span>
+                    <span class="sub">قيل في {{ $c->said_on?->toDateString() }}، الموعد {{ $c->due_on?->toDateString() }}@if ($c->asked_count)، سُئل {{ $c->asked_count }}@endif</span></div>
+                <blockquote>{{ $c->what }} <a href="{{ route('m.show', ['updates', $c->source_id]) }}">التقرير</a></blockquote>
+                <div class="acts2">
                     @foreach (['done' => '✓ أُنجز', 'dropped' => '✗ أُلغي'] as $st => $label)
                         <form method="POST" action="{{ route('followups.close', $c->id) }}" class="inline">@csrf
                             <input type="hidden" name="status" value="{{ $st }}"><button class="btn ghost sm">{{ $label }}</button>
                         </form>
                     @endforeach
-                </td>
-            </tr>
+                </div>
+            </article>
         @empty
-            <tr><td colspan="6">@include('partials.empty', ['text' => 'لا التزاماتٍ مفتوحة في فريقك.', 'icon' => '👥'])</td></tr>
+            <div>@include('partials.empty', ['text' => 'لا التزاماتٍ مفتوحة في فريقك.', 'icon' => '👥'])</div>
         @endforelse
-        </tbody>
-    </table></div>
 </div>
 @endsection

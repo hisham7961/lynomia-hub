@@ -6,11 +6,8 @@
     $d = \Illuminate\Support\Carbon::parse($date);
 @endphp
 <div class="hero">
-    <div>
-        <h2>📊 مركز التقارير اليومية <span class="sub mono">{{ $date }}</span></h2>
-        <div class="sub">من حضر، من كتب تقريراً، من حضر ولم يكتب — والحضورُ الفيزيائيّ لا يُطمَس،
-            و«حضورٌ بلا تقرير» بعد المهلة يُحتسب غيابًا لعدم تقديم التقرير حسب السياسة.</div>
-    </div>
+    <div><h2>📊 مركز التقارير اليومية</h2>
+        <div class="sub">من حضر، ومن كتب، ومن حضر ولم يكتب.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn ghost sm" href="{{ route('reports.review') }}">📥 تقارير للمراجعة</a>
         @if (\App\Support\Ai\Reports\DigestAccess::canUse(auth()->user()))<a class="btn ghost sm" href="{{ route('reports.projects') }}">📁 تقارير حسب المشروع</a>@endif
@@ -21,10 +18,23 @@
     </div>
 </div>
 
-<form method="get" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-    <label>اليوم<br><a class="btn ghost xs" href="{{ route('reports.index', ['date' => $d->copy()->subDay()->toDateString(), 'compliance' => $filter]) }}">‹ أمس</a>
+
+
+<article class="pe-sheet">
+    <header><div class="day"><b>{{ $d->day }}</b><span>{{ \App\Support\Platform\Modules\Face::weekday($d) }}<br>{{ \App\Support\Platform\Modules\Face::month($d) }} {{ $d->year }}</span></div>
+        @php $exp = max(1, (int) $summary['expected']); @endphp
+        <div class="tally">
+            <p><b>{{ number_format($summary['reported']) }}</b> قدّم تقريراً، من {{ number_format($summary['expected']) }} متوقَّعٌ منه تقرير</p>
+            <div class="split" aria-hidden="true"><i class="ok" style="--w:{{ round($summary['reported'] / $exp * 100, 1) }}%"></i><i class="wn" style="--w:{{ round($summary['pending'] / $exp * 100, 1) }}%"></i><i class="bad" style="--w:{{ round($summary['missing'] / $exp * 100, 1) }}%"></i></div>
+            <ul><li class="wn"><b>{{ number_format($summary['pending']) }}</b> بانتظار التقرير</li><li class="bad"><b>{{ number_format($summary['missing']) }}</b> حاضرٌ بلا تقرير</li>
+                @if ($summary['absence'] > 0)<li class="bad"><b>{{ number_format($summary['absence']) }}</b> غياب لعدم التقرير</li>@endif
+                @if ($summary['late'] > 0)<li class="wn"><b>{{ number_format($summary['late']) }}</b> تقريرٌ متأخّر</li>@endif
+                @if ($summary['pending_review'] > 0)<li><b>{{ number_format($summary['pending_review']) }}</b> بند بانتظار المراجعة</li>@endif</ul>
+        </div></header>
+    <form method="get" class="pe-ask">
+    <label>اليوم<br><span><a class="btn ghost xs" href="{{ route('reports.index', ['date' => $d->copy()->subDay()->toDateString(), 'compliance' => $filter]) }}">‹ أمس</a>
         <input type="date" name="date" value="{{ $date }}" data-submit-on-change>
-        <a class="btn ghost xs" href="{{ route('reports.index', ['date' => $d->copy()->addDay()->toDateString(), 'compliance' => $filter]) }}">غد ›</a></label>
+        <a class="btn ghost xs" href="{{ route('reports.index', ['date' => $d->copy()->addDay()->toDateString(), 'compliance' => $filter]) }}">غد ›</a></span></label>
     <label>الموظف<br><input type="text" name="q" value="{{ $q }}" placeholder="اسم" class="in"></label>
     <label>الحالة<br>
         <select name="compliance" class="in" data-submit-on-change>
@@ -37,19 +47,6 @@
         </select></label>
     <button class="btn sm">تصفية</button>
 </form>
-
-<div class="cards">
-    <div class="stat"><span class="ico">👥</span><b>{{ number_format($summary['expected']) }}</b><span>متوقَّعٌ منه تقرير</span></div>
-    <div class="stat"><span class="ico">✅</span><b>{{ number_format($summary['reported']) }}</b><span>قدّم تقريراً</span></div>
-    <div class="stat"><span class="ico">⏳</span><b>{{ number_format($summary['pending']) }}</b><span>بانتظار التقرير</span></div>
-    <div class="stat"><span class="ico">⚠️</span><b>{{ number_format($summary['missing']) }}</b><span>حاضرٌ بلا تقرير</span></div>
-    @if ($summary['absence'] > 0)<div class="stat"><span class="ico">⛔</span><b>{{ number_format($summary['absence']) }}</b><span>غياب لعدم التقرير</span></div>@endif
-    @if ($summary['late'] > 0)<div class="stat"><span class="ico">🕘</span><b>{{ number_format($summary['late']) }}</b><span>تقريرٌ متأخّر</span></div>@endif
-    @if ($summary['pending_review'] > 0)<div class="stat"><span class="ico">📥</span><b>{{ number_format($summary['pending_review']) }}</b><span>بند بانتظار المراجعة</span></div>@endif
-</div>
-
-<div class="card">
-    <h3 class="cardtitle">اليوم موظفاً موظفاً <span class="sub">— الحضور الفعليّ · التقرير · الحالة المحتسَبة (§12)</span></h3>
     <div class="tblwrap"><table class="tbl">
         <thead><tr>
             <th>الموظف</th><th>الحضور الفعليّ</th><th>الوقت</th><th>التقرير</th>
@@ -89,5 +86,6 @@
         @endforelse
         </tbody>
     </table></div>
-</div>
+    <footer>«حضورٌ بلا تقرير» بعد المهلة يُحتسب غيابًا لعدم تقديم التقرير حسب السياسة، والحضورُ الفيزيائيّ لا يُطمَس.</footer>
+</article>
 @endsection

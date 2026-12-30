@@ -1,39 +1,20 @@
-{{-- (WP-4.5) جدولُ صحّة الأسرار — يتوقع: $rows (مُرقَّماً، وفي كل صفٍّ usage/rotatedRef/stale).
+{{-- (WP-4.5) أعمارُ الأسرار — يتوقع: $rows (مُرقَّماً، وفي كل صفٍّ usage/rotatedRef/stale) و$staleDays.
      **لا قيمةَ ولا بصمة**: المتحكّمُ لا يقرأ secret_cipher من القاعدة أصلاً،
      والاستعمالُ من قيود «عرض حساس» في التدقيق (audits module/record_id). --}}
-<div class="tblwrap">
-    <table class="tbl">
-        <thead><tr>
-            @include('partials.cc.th', ['col' => 'title', 'label' => 'السرّ', 'default' => ''])
-            @include('partials.cc.th', ['col' => 'type', 'label' => 'النوع', 'default' => ''])
-            <th scope="col">أنشأه</th>
-            <th scope="col">آخر تدوير</th>
-            <th scope="col">العمر</th>
-            <th scope="col">الكشف</th>
-            <th scope="col">الخطر</th>
-        </tr></thead>
-        <tbody>
-        @forelse ($rows as $sec)
-            <tr>
-                <td><a href="{{ route('m.show', ['vault', $sec->id]) }}"><b>{{ \Illuminate\Support\Str::limit($sec->title, 40) }}</b></a>
-                    @if ($sec->archived)<span class="bdg g">مؤرشف</span>@endif</td>
-                <td class="sub">{{ $sec->type ?: '—' }}</td>
-                <td class="sub">{{ $sec->uname ?? '—' }}</td>
-                <td class="sub">
-                    @if ($sec->rotated_at){{ \Illuminate\Support\Carbon::parse($sec->rotated_at)->diffForHumans() }}
-                    @else<span title="أُنشئ قبل عمود الختم أو لم تتغيّر قيمتُه منذ الإنشاء">لم يُدوَّر قط</span>@endif
-                </td>
-                <td class="sub" title="من آخر تدويرٍ فعليّ — أو من الإنشاء لمن لم يُدوَّر">{{ \Illuminate\Support\Carbon::parse($sec->rotatedRef)->diffForHumans(null, true) }}</td>
-                <td>{{ $sec->usage }} <span class="sub">كشفة</span></td>
-                <td>
-                    @if ($sec->stale)<span class="bdg wn" title="تجاوز عتبةَ التدوير — دوِّره في مصدره ثم حدِّثه في الخزنة">بائت</span>
-                    @else<span class="bdg ok">سليم</span>@endif
-                </td>
-            </tr>
-        @empty
-            @include('partials.empty', ['colspan' => 7, 'icon' => '🗝️',
-                     'text' => 'لا أسرار في الخزنة بعد'])
-        @endforelse
-        </tbody>
-    </table>
-</div>
+@include('security.parts.sortbar', ['cols' => ['title' => 'السرّ', 'type' => 'النوع'], 'default' => ''])
+<ul class="se-ages">
+    @forelse ($rows as $sec)
+        @php $age = (int) abs(\Illuminate\Support\Carbon::parse($sec->rotatedRef)->diffInDays(now())); @endphp
+        <li class="{{ $sec->stale ? 'wn' : 'ok' }}">
+            <div class="se-id"><a href="{{ route('m.show', ['vault', $sec->id]) }}">{{ \Illuminate\Support\Str::limit($sec->title, 40) }}</a>@if ($sec->archived)<em>مؤرشف</em>@endif
+                <span>{{ $sec->type ?: '—' }}، أنشأه {{ $sec->uname ?? '—' }}</span></div>
+            {{-- العلامةُ عند منتصف المسار هي العتبة: ما تجاوزها بائت --}}
+            <div class="se-age" title="من آخر تدويرٍ فعليّ — أو من الإنشاء لمن لم يُدوَّر"><i aria-hidden="true"><s style="width:{{ min(100, round($age / max(1, 2 * ($staleDays ?? 90)) * 100)) }}%"></s></i>
+                <b>{{ \Illuminate\Support\Carbon::parse($sec->rotatedRef)->diffForHumans(null, true) }}</b>
+                <span>{{ $sec->stale ? 'بائت' : 'سليم' }}</span></div>
+            <p class="se-when">@if ($sec->rotated_at)دُوِّر {{ \Illuminate\Support\Carbon::parse($sec->rotated_at)->diffForHumans() }}@else<span title="أُنشئ قبل عمود الختم أو لم تتغيّر قيمتُه منذ الإنشاء">لم يُدوَّر قط</span>@endif<br>{{ $sec->usage }} كشفة</p>
+        </li>
+    @empty
+        <li class="se-none">@include('partials.empty', ['text' => 'لا أسرار في الخزنة بعد'])</li>
+    @endforelse
+</ul>

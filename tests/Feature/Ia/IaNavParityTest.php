@@ -209,8 +209,8 @@ class IaNavParityTest extends IaTestCase
             ->assertSee('العملاء والـCRM')               // عنوانُ قسمٍ آخر
             ->getContent();
 
-        // بطاقاتُ الوحدات (class=stat) ما زالت تُعرَض — لم يتغيّر ترميزُ البطاقة
-        $this->assertStringContainsString('class="stat"', $html);
+        // بطاقاتُ الوحدات (مكاتبُ المساحة) ما زالت تُعرَض
+        $this->assertStringContainsString('class="ws-desk ', $html);
     }
 
     public function test_workspace_page_still_shows_a_center_under_its_section(): void

@@ -20,7 +20,7 @@
         }
     }
 @endphp
-<div class="card" id="myworkday">
+<div class="card pe-today {{ $wAtt?->time_in ? ($wAtt->time_out ? 'out' : 'in') : '' }}" id="myworkday">
     <h3 class="cardtitle">🕗 يومي
         @if ($wAtt?->status)<span class="bdg {{ hub_tone($wAtt->status) }}">{{ $wAtt->status }}</span>@endif
     </h3>
@@ -31,21 +31,21 @@
             @csrf
             <input type="hidden" name="geo" id="wd-geo" value="">
             <label class="vh" for="wd-mode">وضع العمل</label>
-            <select class="inp" id="wd-mode" name="mode" style="max-width:150px">
+            <select class="inp" id="wd-mode" name="mode">
                 @foreach (['مكتب', 'عن بعد', 'موقع عميل', 'عمل ميداني', 'مهمة خارجية'] as $m)
                     <option value="{{ $m }}">{{ $m }}</option>
                 @endforeach
             </select>
             @if (! empty($data['projects']))
                 <label class="vh" for="wd-proj">المشروع</label>
-                <select class="inp" id="wd-proj" name="project_id" style="max-width:190px">
+                <select class="inp" id="wd-proj" name="project_id">
                     <option value="">— المشروع (اختياري) —</option>
                     @foreach ($data['projects'] as $pid => $pn)<option value="{{ $pid }}">{{ $pn }}</option>@endforeach
                 </select>
             @endif
             @if (! empty($data['clients']))
                 <label class="vh" for="wd-cli">العميل</label>
-                <select class="inp" id="wd-cli" name="client_id" style="max-width:170px">
+                <select class="inp" id="wd-cli" name="client_id">
                     <option value="">— العميل (لموقع عميل) —</option>
                     @foreach ($data['clients'] as $kid => $kn)<option value="{{ $kid }}">{{ $kn }}</option>@endforeach
                 </select>
@@ -63,7 +63,7 @@
             </script>
         @endif
     @else
-        <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+        <div class="run">
             <div><div class="sub">حضور</div><b class="mono">{{ $wAtt->time_in }}</b>
                 @if ($wAtt->mode)<span class="sub">· {{ $wAtt->mode }}</span>@endif</div>
             @unless (is_null($wElapsed))

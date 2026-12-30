@@ -10,19 +10,18 @@
     $scCanPrd = hub_can(auth()->user(), 'products', 'a');
     $scTypes = collect(hub_mod('products')['fields'])->firstWhere('key', 'type')['options'];
 @endphp
-<div class="card" id="idscan">
-    <h3 class="cardtitle">📷 امسح أو أدخل أي معرّف</h3>
-    <div class="sub">كود عهدة (LYN-…)، كود منتج (LYN-PRD)، باركود عالمي (GTIN/EAN/UPC)، أو رقمٌ تسلسلي —
-        الماسحُ اليدوي (USB) يكتب هنا مباشرةً، وكاميرا الهاتف من الزر.</div>
+<div class="wq-scan" id="idscan">
+    <h3>امسح أو أدخل أي معرّف</h3>
 
-    <div class="crow" style="margin-top:8px">
+    <div class="wq-ray">
         <label class="vh" for="sc-q">المعرّف</label>
         <input class="inp mono ltr" id="sc-q" placeholder="LYN-SV-2026-0001 · 6291041500213 · CZJ12345"
-               autocomplete="off" style="flex:1;min-width:220px">
+               autocomplete="off" aria-describedby="sc-h">
         <button class="btn p" type="button" id="sc-go">تعرّف</button>
-        <button class="btn ghost" type="button" id="sc-cam" hidden>📷 الكاميرا</button>
+        <button class="btn ghost" type="button" id="sc-cam" hidden>الكاميرا</button>
     </div>
-    <video id="sc-video" class="scv" hidden muted playsinline></video>
+    <p class="wq-nil" id="sc-h">كود عهدة (LYN-…)، كود منتج (LYN-PRD)، باركود عالمي (GTIN/EAN/UPC)، أو رقمٌ تسلسلي. الماسحُ اليدوي يكتب هنا مباشرةً.</p>
+    <video id="sc-video" class="wq-cam" hidden muted playsinline></video>
 
     <div id="sc-out" aria-live="polite"></div>
 
@@ -48,7 +47,7 @@
                     <input class="inp mono ltr" id="r-mpn" name="mpn" maxlength="300"></div>
             </div>
 
-            <div class="fg" style="margin-top:6px">
+            <div class="fg">
                 <div class="fld"><label for="r-qty">عدد القطع</label>
                     <input class="inp" id="r-qty" name="qty" type="number" min="1"
                            max="{{ \App\Support\Security\Identity::BULK_MAX }}" value="1"></div>
@@ -74,20 +73,11 @@
                 <div class="fld"><label for="r-note">ملاحظة التسليم</label>
                     <input class="inp" id="r-note" name="note" maxlength="500"></div>
             </div>
-            <button class="btn p" style="margin-top:8px" id="r-submit">✅ سجّل وأسند</button>
-            <span class="sub" style="margin-inline-start:8px">منتجٌ وقطعٌ وعهدةٌ في معاملةٍ واحدة — فشلُ أيّها يُرجع كلَّها.</span>
+            <button class="btn p" id="r-submit">سجّل وأسند</button>
+            <span class="sub">منتجٌ وقطعٌ وعهدةٌ معاً، أو لا شيء منها.</span>
         </form>
     @endif
 </div>
-
-<style>
-.scv{width:100%;max-height:320px;border-radius:14px;border:1px solid var(--ln);margin-top:10px;background:#000}
-.scres{margin-top:10px;border:1px solid var(--ln);border-radius:14px;padding:12px 14px}
-.scres.okr{border-inline-start:4px solid var(--ok, #0E7C66)}
-.scres.wnr{border-inline-start:4px solid var(--wn, #b98407)}
-.schead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.scconf{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-</style>
 
 <script @cspNonce>
 /* شاشةُ المسح: الحسمُ عبر المحلّل الموحّد وحده — لا منطقَ بحثٍ في الواجهة */
@@ -144,8 +134,8 @@
 
     function renderAsset(a, via) {
         out.innerHTML = ''; hideReg();
-        var b = el('div', 'scres okr');
-        var h = el('div', 'schead');
+        var b = el('div', 'wq-hit ok');
+        var h = el('div', 'wq-hh');
         h.appendChild(chip('أصلٌ قائم', 'ok'));
         h.appendChild(el('b', 'mono ltr', a.code || ''));
         if (via) h.appendChild(el('span', 'sub', 'عُرف بـ' + via));
@@ -157,16 +147,16 @@
         if (a.serial) m.textContent += ' · S/N ' + a.serial;
         b.appendChild(m);
         var acts = el('div', 'crow'); acts.style.marginTop = '8px';
-        var open = el('a', 'btn p sm', '↗ فتح الأصل وإجراءاته'); open.href = a.url; acts.appendChild(open);
-        var lbl = el('a', 'btn ghost sm', '🏷️ الملصق'); lbl.href = a.label; acts.appendChild(lbl);
+        var open = el('a', 'btn p sm', 'فتح الأصل وإجراءاته'); open.href = a.url; acts.appendChild(open);
+        var lbl = el('a', 'btn ghost sm', 'الملصق'); lbl.href = a.label; acts.appendChild(lbl);
         b.appendChild(acts);
         out.appendChild(b);
     }
 
     function renderProduct(p, via) {
         out.innerHTML = '';
-        var b = el('div', 'scres okr');
-        var h = el('div', 'schead');
+        var b = el('div', 'wq-hit ok');
+        var h = el('div', 'wq-hh');
         h.appendChild(chip('منتجٌ معروف', 'ok'));
         h.appendChild(el('b', '', p.name));
         h.appendChild(el('span', 'mono ltr sub', p.code || ''));
@@ -175,7 +165,7 @@
             + ' · ' + p.assets + ' قطعة مسجَّلة'));
         b.appendChild(el('div', 'sub', 'هذا الباركود يعرّف الطراز — لا قطعةً بعينها. سجّل القطعة (بسيريالها) لتأخذ كودَ عهدتها.'));
         var acts = el('div', 'crow'); acts.style.marginTop = '8px';
-        var open = el('a', 'btn ghost sm', '↗ صفحة المنتج'); open.href = p.url; acts.appendChild(open);
+        var open = el('a', 'btn ghost sm', 'صفحة المنتج'); open.href = p.url; acts.appendChild(open);
         b.appendChild(acts);
         out.appendChild(b);
         if (p.canRegister) showReg('product', p);
@@ -184,7 +174,7 @@
     function renderSuggestion(d) {
         out.innerHTML = '';
         var s = d.suggestion;
-        var b = el('div', 'scres ' + (s ? 'okr' : 'wnr'));
+        var b = el('div', 'wq-hit ' + (s ? 'ok' : 'wn'));
         if (!s) {
             b.appendChild(chip('لم يتعرّف عليه أحد', 'wn'));
             b.appendChild(el('div', 'sub', 'سُئل المزوّدون فلم يعرفه أحد — سجّله يدوياً وسيصير النظامُ مصدرَه من الآن.'));
@@ -192,14 +182,14 @@
             if (CAN.prd && CAN.ast) showReg('manual', { barcode: d.q || $('#sc-q').value.trim() });
             return;
         }
-        var h = el('div', 'schead');
+        var h = el('div', 'wq-hh');
         h.appendChild(chip('اقتراحٌ من الاستكشاف', 'ok'));
         h.appendChild(el('b', '', s.name || ''));
         if (s.score) h.appendChild(chip('ثقة ' + s.score + '٪', s.score >= 80 ? 'ok' : 'wn'));
         if (d.cached) h.appendChild(el('span', 'sub', 'من الكاش'));
         b.appendChild(h);
         b.appendChild(el('div', 'sub', [s.brand, s.model, s.type, s.origin].filter(Boolean).join(' · ')));
-        var conf = el('div', 'scconf');
+        var conf = el('div', 'wq-hh');
         Object.keys(s.confidence || {}).forEach(function (f) {
             var names = { name: 'الاسم', brand: 'العلامة', manufacturer: 'المصنّع', model: 'الطراز',
                 category: 'التصنيف', origin: 'المنشأ', image: 'الصورة' };
@@ -249,10 +239,10 @@
                 if (d.type === 'product') return renderProduct(d.product, d.viaLabel);
                 if (d.type === 'stock') {
                     out.innerHTML = '';
-                    var b = el('div', 'scres okr');
+                    var b = el('div', 'wq-hit ok');
                     b.appendChild(chip('صنف مخزون', 'ok'));
                     b.appendChild(el('b', '', ' ' + d.stock.name));
-                    var open = el('a', 'btn ghost sm', '↗ فتح الصنف'); open.href = d.stock.url;
+                    var open = el('a', 'btn ghost sm', 'فتح الصنف'); open.href = d.stock.url;
                     open.style.marginInlineStart = '8px';
                     b.appendChild(open);
                     out.appendChild(b);
@@ -260,7 +250,7 @@
                 }
                 if (d.canDiscover) return discover(query);
                 out.innerHTML = '';
-                var b = el('div', 'scres wnr');
+                var b = el('div', 'wq-hit wn');
                 b.appendChild(chip('غير معروف', 'wn'));
                 b.appendChild(el('div', 'sub', d.gtin
                     ? 'باركود عالميّ صحيح لكنه غير مسجّل — والاستكشاف الخارجي يتطلب صلاحية إضافة المنتجات.'
@@ -288,7 +278,7 @@
             formats: ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] });
         function stop() {
             if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-            stream = null; video.hidden = true; cam.textContent = '📷 الكاميرا';
+            stream = null; video.hidden = true; cam.textContent = 'الكاميرا';
         }
         function tick() {
             if (!stream || ticking) return;
@@ -310,7 +300,7 @@
             navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
                 .then(function (s) {
                     stream = s; video.srcObject = s; video.hidden = false;
-                    cam.textContent = '⏹ إيقاف الكاميرا';
+                    cam.textContent = 'إيقاف الكاميرا';
                     video.play().then(function () { requestAnimationFrame(tick); });
                 })
                 .catch(function () { busy('تعذّر فتح الكاميرا — امنح الإذن أو استعمل الإدخال اليدوي.'); });

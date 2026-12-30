@@ -4,8 +4,8 @@
      كان «كاش أولاً» جامداً: المستخدم يرى الشكل القديم حتى يضغط Ctrl+Shift+R.
    - التنقل بين الصفحات: الشبكة أولاً بمهلة، وإلا آخر نسخة محفوظة، وإلا صفحة «بلا اتصال»
    - لا يخبئ أبداً: API، الملفات الخاصة، الأسرار، مراكز الإدارة */
-var VER = 'hub-v2.633';   // رفعُ اسم الخبيئة يُسقط ما خُبِّئ بالمنطق المعطوب
-var STATIC = ['/offline', '/css/app.css', '/css/fonts.css', '/css/lds.css', '/css/ux-kit.css', '/css/ux.css', '/css/ux-faces.css', '/css/ux-pages.css', '/js/lds.js', '/js/ux-kit.js', '/fonts/geist.woff2',
+var VER = 'hub-v2.634';   // رفعُ اسم الخبيئة يُسقط ما خُبِّئ بالمنطق المعطوب
+var STATIC = ['/offline', '/css/app.css', '/css/fonts.css', '/css/lds.css', '/css/ux-kit.css', '/css/ux.css', '/css/ux-faces.css', '/css/pages/access.css', '/css/pages/papers.css', '/css/pages/people.css', '/css/pages/rest.css', '/css/pages/talk.css', '/css/pages/tech.css', '/js/lds.js', '/js/ux-kit.js', '/fonts/geist.woff2',
   '/fonts/lynomia-icons.woff2', '/fonts/alexandria-arabic-wght-normal.woff2', '/fonts/alexandria-latin-wght-normal.woff2',
   '/js/app.js', '/js/actions.js', '/js/htmx.min.js',
   // الجوهري من الخطوط يُخبأ مسبقاً (عربي + لاتيني)، وبقية الأطقم يخبئها مسار /fonts/ عند أول استعمال

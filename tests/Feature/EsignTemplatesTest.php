@@ -148,7 +148,7 @@ class EsignTemplatesTest extends TestCase
         $html = $this->actingAs($this->owner)->get('/esign')->assertOk()->getContent();
         $this->assertStringContainsString('data-wstep', $html);
         $this->assertStringContainsString('data-reg', $html);
-        $this->assertStringContainsString('١ · القالب', $html);
+        $this->assertStringContainsString('<button type="button" class="wchip on">القالب</button>', $html);
         // صفحة تحرير القالب: مكتبة المتغيرات والإصدارات
         $html2 = $this->actingAs($this->owner)->get('/esign/templates/' . $tpl->id . '/edit')->assertOk()->getContent();
         $this->assertStringContainsString('varchip', $html2);

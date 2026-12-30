@@ -146,7 +146,7 @@ class CeoDecisionLayerTest extends TestCase
 
         $html = $this->actingAs($this->owner)->get('/ceo')->assertOk()->getContent();
         $this->assertStringContainsString('ينتظر قرارك', $html);
-        $this->assertLessThan(strpos($html, '📊 الأرقام'), strpos($html, 'ينتظر قرارك'),
+        $this->assertLessThan(strpos($html, 'المال بالأرقام'), strpos($html, 'ينتظر قرارك'),
             'طبقة القرار تحت جدار الأرقام — فتُقرأ بعد أن يملّ القارئ');
 
         $this->actingAs($this->employee)->get('/ceo')->assertForbidden();

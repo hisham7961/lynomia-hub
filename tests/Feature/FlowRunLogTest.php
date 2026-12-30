@@ -47,7 +47,7 @@ class FlowRunLogTest extends TestCase
 
         $html = $this->get('/admin/flows')->assertOk()->getContent();
         $this->assertStringContainsString('class="runs"', $html, 'نبضُ التشغيل ظاهرٌ في الشاشة');
-        $this->assertStringContainsString('class="flowmap', $html, 'خريطةُ المسار ظاهرة');
+        $this->assertStringContainsString('class="tc-track', $html, 'خريطةُ المسار ظاهرة');
         $this->assertStringContainsString('مسارات تعثّرت', $html);
     }
 

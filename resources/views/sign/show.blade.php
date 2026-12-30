@@ -7,76 +7,73 @@
 </head>
 <body class="pagedoc">
 @php $opts = $opts ?? []; $proposalHtml = $proposalHtml ?? null; @endphp
-<div style="max-width:800px;margin:0 auto">
+<main class="wq-room">
+    <div>
     {{-- البوّابة العامة: العرضُ الاحترافيّ للمشروع إن كان الطلبُ مربوطاً بعرض --}}
-    @if ($proposalHtml)
-        <div class="card" style="background:#fff">{!! $proposalHtml !!}</div>
-    @endif
-    <div class="card">
-        <h2 style="margin-bottom:4px">📄 {{ $req->title }}</h2>
-        <div class="sub" style="margin-bottom:14px">اقرأ الوثيقة كاملة ثم وقّع في الأسفل ·
-            رمز التحقق: <b class="mono ltr">{{ $req->verify_code }}</b></div>
-        <div style="white-space:pre-wrap;line-height:2;padding:18px;background:var(--bg2);border-radius:12px;font-size:14.5px">{{ $req->body }}</div>
+    @if ($proposalHtml)<div class="wq-prop">{!! $proposalHtml !!}</div>@endif
+    <article class="wq-sheet big">
+        <header><h1>{{ $req->title }}</h1><span>رمز التحقق <b class="mono ltr">{{ $req->verify_code }}</b></span></header>
+        <div class="wq-body">{{ $req->body }}</div>
+        @if ($req->status === 'وُقّع')<span class="apstamp ok">موقّع</span>@elseif ($req->status === 'رُفض')<span class="apstamp bad">مرفوض</span>@endif
+    </article>
     </div>
-
+    <aside class="wq-hand">
     @if ($req->status === 'وُقّع')
-        <div class="card" style="text-align:center"><div style="font-size:34px">✅</div>
-            <b>هذه الوثيقة موقعة</b>
-            <div class="sub">بواسطة {{ $req->signer_name }} في {{ $req->signed_at?->format('Y-m-d H:i') }}</div>
-            <a class="btn" style="margin-top:10px" href="{{ route('sign.doc', $token ?? $req->token) }}">📄 نسختك النهائية (طباعة / PDF)</a></div>
+        <h2>هذه الوثيقة موقعة</h2>
+        <p>بواسطة {{ $req->signer_name }} في {{ $req->signed_at?->format('Y-m-d H:i') }}</p>
+        <a class="btn p" href="{{ route('sign.doc', $token ?? $req->token) }}">نسختك النهائية (طباعة / PDF)</a>
     @elseif ($req->status === 'رُفض')
-        <div class="card" style="text-align:center"><div style="font-size:34px">🚫</div><b>رُفض توقيع هذه الوثيقة</b></div>
+        <h2>رُفض توقيع هذه الوثيقة</h2>
     @else
-        <div class="card">
-            <h3>✍️ التوقيع</h3>
-            <div class="sub" style="margin-bottom:8px">بتوقيعك أدناه تقرّ بأنك قرأت الوثيقة ووافقت على بنودها. يُسجَّل عنوان الشبكة والجهاز والوقت{{ ($opts['selfie'] ?? false) ? ' وصورة التحقق' : '' }} مع التوقيع.</div>
+        <h2>التوقيع</h2>
+        <p>اقرأ الوثيقة كاملةً، فتوقيعُك إقرارٌ بقراءتها والموافقة على بنودها.</p>
             <form method="POST" action="{{ route('sign.sign', $token ?? $req->token) }}" id="sform">
                 @csrf
-                <div class="fld" style="margin-bottom:10px"><label>الاسم الكامل <b class="req">*</b></label>
-                    <input class="inp" name="signer_name" required maxlength="160" placeholder="اكتب اسمك كما في الهوية"></div>
+                <div class="fld"><label for="sn">الاسم الكامل <b class="req">*</b></label>
+                    <input class="inp" id="sn" autocomplete="name" name="signer_name" required maxlength="160" placeholder="اكتب اسمك كما في الهوية"></div>
                 @if ($opts['idno'] ?? false)
-                    <div class="fld" style="margin-bottom:10px"><label>رقم الهوية / السجل <b class="req">*</b></label>
-                        <input class="inp ltr" name="signer_id_no" required maxlength="60" placeholder="123456789012"></div>
+                    <div class="fld"><label for="sid">رقم الهوية / السجل <b class="req">*</b></label>
+                        <input class="inp ltr" id="sid" name="signer_id_no" required maxlength="60" placeholder="123456789012"></div>
                 @endif
 
                 @if ($opts['selfie'] ?? false)
-                    <div class="fld" style="margin-bottom:12px">
-                        <label>📸 صورة تحقق (سيلفي) <b class="req">*</b> <span class="sub">— تُلتقط بموافقتك وتُرفق بالتوقيع</span></label>
+                    <div class="fld">
+                        <label>صورة تحقق (سيلفي) <b class="req">*</b> <span class="sub">— تُلتقط بموافقتك وتُرفق بالتوقيع</span></label>
                         <video id="cam" autoplay playsinline muted
-                               style="width:100%;max-width:340px;border-radius:12px;background:#000;display:none"></video>
-                        <img id="shot" alt="" style="max-width:340px;border-radius:12px;display:none;border:2px solid var(--ok)">
-                        <div style="display:flex;gap:8px;margin-top:8px">
-                            <button class="btn ghost sm" type="button" id="camBtn">📷 تشغيل الكاميرا</button>
-                            <button class="btn sm" type="button" id="snapBtn" style="display:none">📸 التقاط</button>
-                            <button class="btn ghost sm" type="button" id="retryBtn" style="display:none">↺ إعادة</button>
+                               class="wq-cam" style="display:none"></video>
+                        <img id="shot" alt="" class="wq-cam" style="display:none">
+                        <div class="wq-do">
+                            <button class="btn ghost sm" type="button" id="camBtn">تشغيل الكاميرا</button>
+                            <button class="btn sm" type="button" id="snapBtn" style="display:none">التقاط</button>
+                            <button class="btn ghost sm" type="button" id="retryBtn" style="display:none">إعادة</button>
                         </div>
                         <input type="hidden" name="selfie" id="selfieData">
                     </div>
                 @endif
 
-                <label>ارسم توقيعك <b class="req">*</b></label>
-                <canvas id="pad" width="700" height="180"
-                        style="width:100%;max-width:700px;height:180px;border:2px dashed var(--lnd);border-radius:12px;background:#fff;touch-action:none;cursor:crosshair"></canvas>
+                <span class="wq-lab" id="padl">ارسم توقيعك على السطر <b class="req">*</b></span>
+                <div class="wq-pad"><canvas id="pad" width="700" height="220" role="img" aria-labelledby="padl"></canvas></div>
                 <input type="hidden" name="signature" id="sig">
-                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-                    <button class="btn p" type="submit" id="signbtn" disabled>✍️ أوقّع وأوافق</button>
+                <div class="wq-do">
+                    <button class="btn p" type="submit" id="signbtn" disabled>أوقّع وأوافق</button>
                     <button class="btn ghost" type="button" id="clearbtn">مسح التوقيع</button>
                 </div>
             </form>
 
-            @if ($opts['decline'] ?? true)
-                <details style="margin-top:14px">
-                    <summary class="sub pointer">🚫 لا أوافق — أريد رفض التوقيع</summary>
-                    <form method="POST" action="{{ route('sign.decline', $token ?? $req->token) }}" style="margin-top:8px;display:flex;gap:8px">
-                        @csrf
-                        <input class="inp" name="reason" required maxlength="400" placeholder="سبب الرفض (يصل للجهة المُرسلة)" style="flex:1">
-                        <button class="btn" style="border-color:var(--bad);color:var(--bad)">تأكيد الرفض</button>
-                    </form>
-                </details>
-            @endif
-        </div>
+        <p class="wq-nil">يُسجَّل مع التوقيع: عنوان الشبكة والجهاز والوقت{{ ($opts['selfie'] ?? false) ? ' وصورة التحقق' : '' }}.</p>
+        @if ($opts['decline'] ?? true)
+            <details class="wq-no"><summary>لا أوافق — أريد رفض التوقيع</summary>
+                <form method="POST" action="{{ route('sign.decline', $token ?? $req->token) }}">
+                    @csrf
+                    <label for="why">سبب الرفض <small>يصل للجهة المُرسلة</small></label>
+                    <input class="inp" id="why" name="reason" required maxlength="400">
+                    <button class="btn dn">تأكيد الرفض</button>
+                </form>
+            </details>
+        @endif
     @endif
-</div>
+    </aside>
+</main>
 <script @cspNonce>
 (function () {
     var c = document.getElementById('pad'); if (!c) return;

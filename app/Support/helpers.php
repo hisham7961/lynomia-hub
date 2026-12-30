@@ -4094,7 +4094,7 @@ if (! function_exists('hub_app_quality')) {
                 $open = $mine->filter(fn ($i) => ! in_array((string) $i->status, $closed, true));
 
                 // متوسط زمن الحل بالأيام للأخطاء المغلقة بتاريخين
-                $days = $mine->filter(fn ($i) => $i->found && $i->closed)
+                $days = $mine->filter(fn ($i) => $i->found && $i->closed && (string) $i->closed >= (string) $i->found)
                     ->map(fn ($i) => \Illuminate\Support\Carbon::parse($i->found)
                         ->diffInDays(\Illuminate\Support\Carbon::parse($i->closed)));
 

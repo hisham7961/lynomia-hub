@@ -67,8 +67,8 @@ class IntegrationCenterTest extends TestCase
         $html = $this->actingAs($this->owner)->get('/admin/integrations')->assertOk()->getContent();
 
         // البوابة الموحّدة تصل بكل شاشة إعداد — أودو صفٌّ واحدٌ جامع لا صفّان
-        $this->assertStringContainsString('التكاملات وإعداداتها — في مكان واحد', $html);
-        foreach (['أودو — كل شيء', 'مفاتيح REST API', 'مركز المراسلة'] as $rowName) {
+        $this->assertStringContainsString('أين تُضبط كل قناة', $html);
+        foreach (['<b>أودو</b>', 'مفاتيح REST API', 'مركز المراسلة'] as $rowName) {
             $this->assertStringContainsString($rowName, $html, "صف «{$rowName}» غائب عن البوابة");
         }
 

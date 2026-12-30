@@ -294,7 +294,7 @@ final class Health
             $queued = (int) DB::table('outbox')->where('state', 'queued')->count();
             $failed24 = (int) DB::table('outbox')->where('state', 'failed')->where('created_at', '>=', now()->subDay())->count();
             $oldest = DB::table('outbox')->where('state', 'queued')->min('created_at');
-            $stuckMin = $oldest ? Carbon::parse($oldest)->diffInMinutes(now()) : 0;
+            $stuckMin = $oldest ? (int) Carbon::parse($oldest)->diffInMinutes(now()) : 0;
             $lastError = DB::table('outbox')->where('state', 'failed')->orderByDesc('created_at')->value('error');
 
             // عتبتا عمر الطابور قابلتان للضبط (WP-2.1) — بافتراضيّي الأمس (٢٠/٦٠ دقيقة)

@@ -1,19 +1,25 @@
 @extends('layouts.app')
 @section('title', 'المركز القانوني')
 @section('content')
-<div class="hero">
-    <div>
-        <nav class="crumbs" aria-label="مسار التنقل"><span>الأدوات</span><span aria-hidden="true">‹</span><b>المركز القانوني</b></nav>
-        <h2>⚖️ المركز القانوني</h2>
-        <div class="sub">العقود والرخص والعلامات والتأمين والالتزامات — والتجديدات قبل فوات أوانها</div>
-    </div>
-    @if (hub_can(auth()->user(), 'contracts', 'a'))
-        <a class="btn p sm" href="{{ route('m.create', 'contracts') }}">＋ مستند قانوني</a>
-    @endif
+@php
+    $u = auth()->user(); $edit = hub_can($u, 'contracts', 'e');
+    // العقدُ المنتهي والالتزامُ المستحقُّ على أفقٍ واحد: ما فات، ثم الأسبوعان، ثم الشهر، ثم ما بعده
+    $pins = collect($expiring)->map(fn ($c) => ['d' => (int) $c->days, 'at' => $c->end, 'k' => 'عقد', 'title' => $c->title, 'url' => route('m.show', ['contracts', $c->id]),
+            'sub' => implode('، ', array_filter([$c->type, $c->party, $c->value ? number_format((float) $c->value, 0) . ' ' . $c->currency : null, $c->renewal ? 'التجديد: ' . $c->renewal : null])),
+            'edit' => $edit ? route('m.edit', ['contracts', $c->id]) : null])
+        ->concat(collect($obligations)->filter(fn ($o) => $o->due)->map(fn ($o) => ['d' => (int) now()->startOfDay()->diffInDays($o->due->copy()->startOfDay(), false), 'at' => $o->due, 'k' => 'التزام', 'title' => $o->title, 'url' => route('m.show', ['obligations', $o->id]),
+            'sub' => implode('، ', array_filter([$o->status ?: 'قائم', $obUsers[$o->owner_id] ?? null, $o->amount ? number_format($o->amount, 0) . ' ' . $o->currency : null])), 'edit' => null]))
+        ->sortBy('d');
+    $bands = [['فات موعدُه', 'late', fn ($d) => $d < 0], ['خلال أسبوعين', 'soon', fn ($d) => $d >= 0 && $d <= 14], ['خلال شهر', '', fn ($d) => $d > 14 && $d <= 31], ['خلال شهرين', '', fn ($d) => $d > 31]];
+    $most = fn ($rows) => max(1, collect($rows)->max('value'));
+@endphp
+<div class="lx-head" style="--mh:{{ hub_mod_look('contracts')['color'] }}">
+    <span class="lx-ico">⚖️</span>
+    <div><h2>المركز القانوني</h2><p><b>{{ $kpi['active'] }}</b> مستنداً سارياً، قيمتها <b>{{ number_format($kpi['value'], 0) }}</b> {{ $currency }}</p></div>
+    <div class="spacer"></div>
+    @if (hub_can($u, 'contracts', 'a'))<a class="btn p sm" href="{{ route('m.create', 'contracts') }}">＋ مستند قانوني</a>@endif
 </div>
-
 @include('partials.lens', ['lensModules' => ['contracts', 'obligations', 'rules']])
-
 @if ($converted ?? false)
     @include('partials._convertedcur', ['currency' => $currency, 'what' => 'بطاقةُ «قيمة الساري»'])
 @elseif ($mixed ?? false)
@@ -21,145 +27,51 @@
                                     'missing' => $curMissing ?? []])
 @endif
 
-<div class="cards">
-    <div class="stat"><span class="ico">📜</span><b>{{ $kpi['active'] }}</b><span>مستندات سارية</span></div>
-    <div class="stat"><span class="ico">⏳</span><b class="{{ $kpi['soon'] ? 'txt-bad' : '' }}">{{ $kpi['soon'] }}</b><span>تنتهي خلال ٦٠ يوماً</span></div>
-    <div class="stat"><span class="ico">🚨</span><b class="{{ $kpi['overdue'] ? 'txt-bad' : '' }}">{{ $kpi['overdue'] }}</b><span>تجاوزت النهاية بلا تجديد</span></div>
-    <div class="stat"><span class="ico">💼</span><b>{{ number_format($kpi['value'], 0) }}</b><span>قيمة الساري ({{ $currency }})</span></div>
-</div>
 
-<div class="kids">
-    <div class="card kid">
-        <h3>🧭 التوزيع بالأنواع</h3>
-        @include('partials.chart_donut', ['slices' => $types])
+<section class="wq-hz" aria-label="أفق المواعيد">
+    <header class="wq-h"><h3>ما يحلّ موعده</h3><p>@if ($kpi['overdue'])<b class="late">{{ $kpi['overdue'] }} تجاوزت النهاية بلا تجديد</b>@endif<b class="{{ $kpi['soon'] ? 'soon' : '' }}">{{ $kpi['soon'] }} تنتهي خلال ٦٠ يوماً</b></p></header>
+    <div class="wq-bands">
+    @foreach ($bands as [$bn, $bc, $in])
+        @php $here = $pins->filter(fn ($p) => $in($p['d'])); @endphp
+        <div class="wq-band {{ $bc }} {{ $here->isEmpty() ? 'nil' : '' }}"><h4>{{ $bn }} <small>{{ $here->count() }}</small></h4>
+            <ul>@forelse ($here as $p)
+                <li><b class="wq-day">{{ abs($p['d']) }}<small>{{ $p['d'] < 0 ? 'يوم مضى' : 'يوم' }}</small></b>
+                    <div><a href="{{ $p['url'] }}">{{ \Illuminate\Support\Str::limit($p['title'], 44) }}</a><small>{{ $p['k'] }} {{ substr((string) $p['at'], 0, 10) }}@if ($p['sub'])، {{ $p['sub'] }}@endif</small>
+                    @if ($p['edit'])<a class="btn ghost xs" href="{{ $p['edit'] }}">جدّد أو عدّل</a>@endif</div></li>
+            @empty<li class="z">لا شيء</li>@endforelse</ul></div>
+    @endforeach
     </div>
+    <p class="wq-nil">@if ($expiringN)<b>يستحق التجديد {{ $expiringN }}</b>{{ $expiringN > 12 ? '، معروضٌ منها الأقربُ انتهاءً' : '' }}. @endif @if ($obligationsN > 10)المعروض من الالتزامات الأقربُ استحقاقاً من {{ $obligationsN }}. @endif @if ($pins->isEmpty())لا مستندات تقترب من النهاية ولا التزامات خلال ٣١ يوماً. @endif<a href="{{ route('m.index', 'obligations') }}">كل الالتزامات</a></p>
+</section>
 
-    <div class="card kid wide">
-        <h3>⏳ يستحق التجديد <span class="bdg wn">{{ $expiringN }}</span>@if ($expiringN > 12)<span class="sub"> — معروضٌ منها الأقربُ انتهاءً</span>@endif</h3>
-        <table class="mini">
-            @forelse ($expiring as $c)
-                <tr>
-                    <td><a href="{{ route('m.show', ['contracts', $c->id]) }}">{{ \Illuminate\Support\Str::limit($c->title, 40) }}</a>
-                        <div class="sub">{{ $c->type }}{{ $c->party ? ' · ' . $c->party : '' }}{{ $c->value ? ' · ' . number_format((float) $c->value, 0) . ' ' . $c->currency : '' }}{{ $c->renewal ? ' · التجديد: ' . $c->renewal : '' }}</div></td>
-                    <td class="acts">
-                        @if ($c->days < 0)<span class="bdg bad">متجاوز بـ{{ abs($c->days) }} يوم</span>
-                        @elseif ($c->days <= 14)<span class="bdg bad">{{ $c->days }} يوم</span>
-                        @else<span class="bdg wn">{{ $c->days }} يوم</span>@endif
-                    </td>
-                    <td class="acts">
-                        @if (hub_can(auth()->user(), 'contracts', 'e'))
-                            <a class="btn ghost xs" href="{{ route('m.edit', ['contracts', $c->id]) }}">تجديد/تعديل</a>
-                        @endif
-                    </td>
-                </tr>
-            @empty
-                <tr><td class="sub" style="padding:16px;text-align:center">لا مستندات تقترب من النهاية 🎉</td></tr>
-            @endforelse
-        </table>
-    </div>
+<section class="wq-trays" aria-label="ما توقّف في طريقه">
+    <div class="wq-tray h-coral"><h3>عالقة بلا توقيع أكثر من ٧ أيام <b>{{ $stuckN }}</b></h3>
+        <ul>@forelse ($stuck as $q)
+            <li><a href="{{ route('esign.doc', $q->id) }}">{{ \Illuminate\Support\Str::limit($q->title, 44) }}</a><small>أُرسل {{ $q->sent_at->diffForHumans() }}، فُتح {{ $q->opens }}×</small>
+                @if ($edit)<form method="POST" action="{{ route('esign.resend', $q->id) }}">@csrf<button class="btn ghost xs">أرسل تذكيراً</button></form>@endif</li>
+        @empty<li class="z">لا وثائق عالقة، كل المرسَل يتحرك</li>@endforelse</ul>@if ($stuckN > 8)<p class="wq-nil">المعروض الأقدمُ إرسالاً</p>@endif</div>
+    <div class="wq-tray h-violet"><h3>موافقات معلقة <b>{{ $pendingStepsN }}</b></h3>
+        <ul>@forelse ($pendingSteps as $st)
+            <li><a href="{{ route('esign.doc', $st->req->id) }}">{{ \Illuminate\Support\Str::limit($st->req->title, 40) }}</a><small>مرحلة {{ $st->stage }}: {{ $st->label ?: $st->kind }}</small></li>
+        @empty<li class="z">لا موافقات معلقة</li>@endforelse</ul>@if ($pendingStepsN > 8)<p class="wq-nil">المعروض الأقدم</p>@endif</div>
+    <div class="wq-tray h-teal"><h3>خط التجديد <b>{{ $renewalsN }}</b></h3>
+        <ul>@forelse ($renewals as $r)
+            <li><a href="{{ route('m.show', ['contracts', $r->id]) }}">{{ \Illuminate\Support\Str::limit($r->title, 40) }}</a><small><span class="mono ltr">{{ $r->doc_no }}</span> {{ $r->status === 'مسودة' ? 'مسودة تجديد' : $r->status }}</small></li>
+        @empty<li class="z">لا تجديدات جارية</li>@endforelse</ul>@if ($renewalsN > 8)<p class="wq-nil">المعروض الأحدث</p>@endif</div>
+</section>
 
-    {{-- v2.124: قيمة الساري بعملاتها — لا جمع عملاتٍ مختلفة برقمٍ واحد --}}
-    <div class="card kid">
-        <h3>💰 قيمة الساري بالعملة</h3>
-        <table class="mini">
-            @forelse ($values as $v)
-                <tr><td>{{ $v->currency ?: 'بلا عملة' }}</td>
-                    <td class="mono" style="text-align:start"><b>{{ number_format((float) $v->s, 0) }}</b> <span class="sub">({{ $v->c }} عقد)</span></td></tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا عقود سارية بقيم — لا توجد بيانات مقارنة</td></tr>
-            @endforelse
-        </table>
-    </div>
+<section class="wq-ledger">
+    <div><h3>قيمة الساري بالعملة</h3>
+        <dl>@forelse ($values as $v)<div><dt>{{ $v->currency ?: 'بلا عملة' }} <small>{{ $v->c }} عقد</small></dt><dd class="mono">{{ number_format((float) $v->s, 0) }}</dd></div>
+        @empty<p class="wq-nil">لا عقود سارية بقيم — لا توجد بيانات مقارنة</p>@endforelse</dl></div>
+    @foreach (['الأنواع' => $types, 'الساري بالمسؤول' => $byOwner] as $h => $rows)
+        <div><h3>{{ $h }}</h3><ul class="wq-bars">@forelse ($rows as $x)<li><span>{{ $x['label'] }}</span><i style="--w:{{ round($x['value'] / $most($rows) * 100) }}%"></i><b>{{ $x['value'] }}</b></li>@empty<li class="z">{{ $loop->first ? 'لا بيانات بعد' : 'لا مسؤولون معينون على العقود السارية' }}</li>@endforelse</ul></div>
+    @endforeach
+</section>
 
-    {{-- v2.124: التوزيع بالمسؤول --}}
-    <div class="card kid">
-        <h3>👤 الساري بالمسؤول</h3>
-        @if (count($byOwner))
-            @include('partials.chart_donut', ['slices' => $byOwner])
-        @else
-            <div class="sub" style="padding:12px;text-align:center">لا مسؤولون معينون على العقود السارية</div>
-        @endif
-    </div>
-
-    {{-- v2.124: عالقة بلا توقيع أسبوعاً — من سجل أحداث الإرسال الحقيقي --}}
-    <div class="card kid wide">
-        <h3>🐌 عالقة بلا توقيع أكثر من ٧ أيام <span class="bdg {{ $stuckN ? 'bad' : 'ok' }}">{{ $stuckN }}</span>@if ($stuckN > 8)<span class="sub"> — معروضٌ منها الأقدمُ إرسالاً</span>@endif</h3>
-        <table class="mini">
-            @forelse ($stuck as $q)
-                <tr>
-                    <td><b>{{ \Illuminate\Support\Str::limit($q->title, 44) }}</b>
-                        <div class="sub">أُرسل {{ $q->sent_at->diffForHumans() }} · فُتح {{ $q->opens }}×</div></td>
-                    <td class="acts">
-                        @if (hub_can(auth()->user(), 'contracts', 'e'))
-                            <form method="POST" action="{{ route('esign.resend', $q->id) }}" class="inline">@csrf
-                                <button class="btn ghost xs">⏰ تذكير</button></form>
-                        @endif
-                        {{-- الصفُّ يعرف وثيقته: كان الزرُّ ينقل إلى القائمة العامة --}}
-                        <a class="btn ghost xs" href="{{ route('esign.doc', $q->id) }}">فتح</a>
-                    </td>
-                </tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا وثائق عالقة — كل المرسَل يتحرك 🎉</td></tr>
-            @endforelse
-        </table>
-    </div>
-
-    {{-- v2.124: موافقات داخلية معلقة + خط التجديد --}}
-    <div class="card kid">
-        <h3>🔏 موافقات معلقة <span class="bdg wn">{{ $pendingStepsN }}</span>@if ($pendingStepsN > 8)<span class="sub"> — معروضٌ منها الأقدمُ</span>@endif</h3>
-        <table class="mini">
-            @forelse ($pendingSteps as $st)
-                <tr><td>{{ \Illuminate\Support\Str::limit($st->req->title, 34) }}
-                    <div class="sub">مرحلة {{ $st->stage }}: {{ $st->label ?: $st->kind }}</div></td>
-                    {{-- والقرارُ يفتح شهادةَ طلبه لا قائمةً تُبحث فيها من جديد --}}
-                    <td class="acts"><a class="btn ghost xs" href="{{ route('esign.doc', $st->req->id) }}">قرار</a></td></tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا موافقات معلقة</td></tr>
-            @endforelse
-        </table>
-    </div>
-    <div class="card kid">
-        <h3>🔄 خط التجديد <span class="bdg wn">{{ $renewalsN }}</span>@if ($renewalsN > 8)<span class="sub"> — معروضٌ منها الأحدثُ</span>@endif</h3>
-        <table class="mini">
-            @forelse ($renewals as $r)
-                <tr><td><a href="{{ route('m.show', ['contracts', $r->id]) }}">{{ \Illuminate\Support\Str::limit($r->title, 34) }}</a>
-                    <div class="sub mono ltr">{{ $r->doc_no }}</div></td>
-                    <td class="acts"><span class="bdg {{ $r->status === 'مسودة' ? 'wn' : 'ok' }}">{{ $r->status === 'مسودة' ? 'مسودة تجديد' : $r->status }}</span></td></tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا تجديدات جارية</td></tr>
-            @endforelse
-        </table>
-    </div>
-
-    {{-- v2.124: التزامات متتبعة تستحق خلال شهر (وحدة الالتزامات) --}}
-    <div class="card kid wide">
-        <h3>📌 التزامات تستحق خلال ٣١ يوماً <span class="bdg wn">{{ $obligationsN }}</span>@if ($obligationsN > 10)<span class="sub"> — معروضٌ منها الأقربُ استحقاقاً</span>@endif
-            <a class="btn ghost xs" style="float:left" href="{{ route('m.index', 'obligations') }}">كل الالتزامات</a></h3>
-        <table class="mini">
-            @forelse ($obligations as $o)
-                <tr>
-                    <td><a href="{{ route('m.show', ['obligations', $o->id]) }}">{{ \Illuminate\Support\Str::limit($o->title, 44) }}</a>
-                        <div class="sub">{{ $obUsers[$o->owner_id] ?? '' }}{{ $o->amount ? ' · ' . number_format($o->amount, 0) . ' ' . ($o->currency ?: '') : '' }}</div></td>
-                    <td class="mono sub acts">{{ $o->due?->format('Y-m-d') }}</td>
-                    <td class="acts"><span class="bdg {{ $o->due && $o->due->isPast() ? 'bad' : 'wn' }}">{{ $o->status ?: 'قائم' }}</span></td>
-                </tr>
-            @empty
-                <tr><td class="sub" style="padding:16px;text-align:center">لا التزامات تستحق قريباً — أضفها من وحدة «التزامات العقود» أو تبويب العقد</td></tr>
-            @endforelse
-        </table>
-    </div>
-
-    {{-- v2.124: قاعدتا التنبيه المبذورتان — تفعيلٌ بنقرتك أنت، لا آلياً --}}
-    @if ($dormantRules->isNotEmpty() && hub_can(auth()->user(), 'contracts', 'e'))
-        <div class="card kid wide">
-            <h3>🔔 قواعد تنبيه جاهزة معطلة</h3>
-            <div class="sub" style="margin-bottom:8px">بُذرت جاهزةً ولم تُفعَّل عنك — فعّلها لتصلك تنبيهات انتهاء العقود آلياً كل صباح:</div>
-            @foreach ($dormantRules as $r)
-                <form method="POST" action="{{ route('legal.rule.enable', $r->id) }}" class="inline" style="margin:2px">
-                    @csrf<button class="btn ghost sm">تفعيل: {{ $r->name }}</button>
-                </form>
-            @endforeach
-        </div>
-    @endif
-</div>
+{{-- قاعدتا التنبيه المبذورتان — تفعيلٌ بنقرتك أنت، لا آلياً --}}
+@if ($dormantRules->isNotEmpty() && $edit)
+    <section class="wq-bell"><h3>قواعد تنبيه جاهزة معطلة</h3><p>فعّلها لتصلك تنبيهات انتهاء العقود كل صباح.</p>
+        @foreach ($dormantRules as $r)<form method="POST" action="{{ route('legal.rule.enable', $r->id) }}">@csrf<button class="btn ghost sm">تفعيل: {{ $r->name }}</button></form>@endforeach</section>
+@endif
 @endsection

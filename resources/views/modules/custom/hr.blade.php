@@ -5,7 +5,7 @@
     $myScore = $ideaUser ? collect(\App\Support\Insights\Innovation::contributors(999))->firstWhere('id', $ideaUser) : null;
 @endphp
 @if ($ideaUser && hub_can(auth()->user(), 'ideas', 'v'))
-    <div class="card">
+    <section class="pe-box2">
         <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
             <h3 style="margin:0">💡 أفكاره ومساهمته في الابتكار</h3>
             @if ($myScore)<span class="bdg ok">درجة الإسهام {{ $myScore['score'] }}</span>@endif
@@ -20,7 +20,7 @@
                 @foreach ($myIdeas as $i)
                     <tr>
                         <td><a href="{{ route('m.show', ['ideas', $i['id']]) }}">{{ \Illuminate\Support\Str::limit($i['title'], 46) }}</a>
-                            <div class="sub">{{ $i['cat'] ?: '—' }}{{ $i['status'] ? ' · ' . $i['status'] : '' }}</div></td>
+                            <div class="sub">{{ $i['cat'] ?: '—' }}{{ $i['status'] ? '، ' . $i['status'] : '' }}</div></td>
                         <td class="acts">
                             @if ($i['ice'] !== null)<span class="bdg {{ $i['ice'] >= 500 ? 'ok' : ($i['ice'] >= 200 ? 'wn' : '') }}">{{ $i['ice'] }}</span>@endif
                             @if ($i['promoted'])<span class="bdg ok">🚀</span>@endif
@@ -32,7 +32,7 @@
             <div class="sub" style="margin-top:6px">لم يقترح فكرةً بعد — والاقتراح يُحسب إسهاماً في ملفه.</div>
         @endif
         <div style="margin-top:8px"><a class="btn ghost xs" href="{{ route('innovation') }}">مركز الابتكار ←</a></div>
-    </div>
+    </section>
 @endif
 
 {{-- تبويبُ العهدة المالية في الموظف 360 (Work OS · الطور E · WP-E.3 · §19/§28) —
@@ -49,7 +49,7 @@
             'transfer_in' => 'تحويل وارد', 'transfer_out' => 'تحويل صادر', 'deduction' => 'خصم راتب',
             'settlement' => 'تسوية', 'correction' => 'تصحيح', 'reversal' => 'عكس'];
     @endphp
-    <div class="card" data-cctab="custody">
+    <section class="pe-box2" data-cctab="custody">
         <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
             <h3 style="margin:0">💰 العهدة المالية</h3>
             <span class="bdg {{ (float) $cBal > 0 ? 'wn' : 'ok' }}">{{ $cAmt === 'hide' ? '••• محجوب' : number_format((float) $cBal, 3, '.', '') }} {{ $cCur }}</span>
@@ -69,5 +69,5 @@
             </table>
         @endif
         <div style="margin-top:8px"><a class="btn ghost xs" href="{{ route('custody.wallet.employee', $row->id) }}">كشفُ العهدة وإدارتها ←</a></div>
-    </div>
+    </section>
 @endif

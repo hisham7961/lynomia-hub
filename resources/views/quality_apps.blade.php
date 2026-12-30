@@ -5,107 +5,63 @@
     <div>
         <h2>🧪 جودة البرمجيات</h2>
         <div class="sub">
-            لكل تطبيق: أخطاؤه المفتوحة والحرجة وزمن حلها، نجاح اختبارات خطة عمله،
-            أعطاله بعد النشر، ومعدل التراجع عن إصداراته — كلها من سجلاتك لا من تقدير.
+            لكل تطبيقٍ منصّةُ فحصه: ما يراه الناسُ في المتجر، وما تقوله الاختباراتُ والأعطالُ في الداخل
         </div>
     </div>
 </div>
 
 @include('partials.lens', ['lensModules' => ['apps', 'issues', 'incidents', 'deploys']])
 
-{{-- أرقام المتاجر: جودةٌ داخلية بلا تحميلٍ ولا تقييم نصفُ صورة --}}
-<div class="card pad0">
-    <h3 class="cardtitle" style="padding:12px 14px 0">🏪 أرقام المتاجر</h3>
-    <div class="sub" style="padding:0 14px 8px">
-        التحميلات والتقييم ونموّهما من السلسلة الزمنية — تصل آلياً عبر
-        <span class="mono ltr">POST /api/v1/metrics</span>، ويسجّلها كل حفظٍ للحقول أيضاً.
-    </div>
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>التطبيق</th><th>التحميلات</th><th>نموّها</th><th>التقييم</th>
-            <th>المراجعات</th><th>المنحنى</th><th>التغذية</th></tr></thead>
-        <tbody>
-        @forelse ($apps as $a)
-            @php $s = $a['store']; @endphp
-            <tr>
-                <td><a href="{{ route('apps.center', $a['id']) }}"><b>{{ $a['name'] }}</b></a>
-                    <div class="sub">{{ $a['status'] ?: '—' }}</div></td>
-                <td class="mono"><b>{{ $s['downloads'] === null ? '—' : number_format($s['downloads']) }}</b></td>
-                <td>
-                    @if ($s['growth']['delta'] === null)<span class="sub">لا سلسلة</span>
-                    @else<span class="bdg {{ $s['growth']['tone'] ?: 'g' }}">{{ $s['growth']['delta'] >= 0 ? '+' : '' }}{{ number_format($s['growth']['delta']) }}</span>@endif
-                </td>
-                <td>
-                    @if ($s['rating'] === null)<span class="sub">—</span>
-                    @else<span class="bdg {{ $s['ratingTone'] }}">⭐ {{ number_format($s['rating'], 1) }}</span>@endif
-                </td>
-                <td class="mono sub">{{ $s['reviews'] === null ? '—' : number_format($s['reviews']) }}</td>
-                <td>
-                    @if (count($s['spark']) > 1)
-                        <span style="display:inline-flex;align-items:flex-end;gap:2px;height:24px">
-                            @foreach ($s['spark'] as $sp)
-                                <span title="{{ $sp['at']->format('Y-m-d') }} — {{ number_format($sp['value']) }}"
-                                      style="display:block;width:4px;border-radius:2px;background:var(--p);height:{{ max(8, $sp['pct']) }}%"></span>
-                            @endforeach
-                        </span>
-                    @else<span class="sub">—</span>@endif
-                </td>
-                <td><span class="bdg {{ $s['feed']['tone'] }}">{{ $s['feed']['label'] }}</span></td>
-            </tr>
-        @empty
-            <tr><td colspan="7" class="empty"><span class="big">🏪</span>لا تطبيقات مسجَّلة</td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
+{{-- منصّةُ فحصٍ لكلّ تطبيق: قرصُ الاختبارات، والداخلُ (أخطاء · أعطال · نشر)، والخارجُ (المتجر) --}}
+<div class="tc-bays">
+    @forelse ($apps as $a)
+        @php
+            $s = $a['store'];
+            $pr = $a['passRate'];
+            $prT = $pr === null ? 't-g' : ($pr >= 90 ? 't-ok' : ($pr >= 70 ? 't-wn' : 't-bad'));
+        @endphp
+        <article class="{{ $a['critBugs'] || $a['incidents'] ? 't-bad' : ($a['openBugs'] ? 't-wn' : 't-ok') }}">
+            <header>
+                <h3><a href="{{ route('apps.center', $a['id']) }}">{{ $a['name'] }}</a></h3>
+                <span>{{ $a['status'] ?: '—' }}</span><span class="mono">{{ $a['ver'] ?: 'بلا نسخة' }}</span>
+                <span class="tc-lamp">{{ $a['critBugs'] ? $a['critBugs'] . ' حرجة مفتوحة' : ($a['incidents'] ? $a['incidents'] . ' أعطال في ٩٠ يوماً' : ($a['openBugs'] ? 'أخطاء مفتوحة' : 'لا أخطاء مفتوحة')) }}</span>
+            </header>
+            <div class="dial {{ $prT }}" style="--v:{{ (int) $pr }}">
+                <b>{{ $pr === null ? '—' : $pr . '٪' }}</b><span>نجاح الاختبارات</span><small>{{ $pr === null ? 'لا اختبارات مسجَّلة' : 'من ' . $a['tested'] }}</small>
+            </div>
+            <dl class="in">
+                <div class="{{ $a['openBugs'] > 10 ? 't-bad' : ($a['openBugs'] ? 't-wn' : 't-ok') }}"><dt>أخطاء مفتوحة</dt><dd>{{ $a['openBugs'] }}</dd></div>
+                <div class="{{ $a['critBugs'] ? 't-bad' : 't-g' }}"><dt>حرجة</dt><dd>{{ $a['critBugs'] ?: '—' }}</dd></div>
+                <div><dt>متوسط زمن الحل</dt><dd>{{ $a['fixDays'] !== null ? $a['fixDays'] . ' يوم' : '—' }}</dd></div>
+                <div class="{{ $a['incidents'] ? 't-bad' : 't-g' }}"><dt>أعطال ٩٠ يوماً</dt><dd>{{ $a['incidents'] ?: '—' }}</dd></div>
+                <div><dt>متوسط التعافي</dt><dd>{{ $a['mttr'] !== null ? $a['mttr'] . ' د' : '—' }}</dd></div>
+                <div><dt>عمليات نشر</dt><dd>{{ $a['deploys'] ?: '—' }}</dd></div>
+                <div class="{{ $a['rollback'] === null ? 't-g' : ($a['rollback'] > 20 ? 't-bad' : ($a['rollback'] ? 't-wn' : 't-ok')) }}"><dt>معدل التراجع</dt><dd>{{ $a['rollback'] === null ? '—' : $a['rollback'] . '٪' }}</dd></div>
+                <div><dt>آخر نشر</dt><dd class="mono">{{ $a['lastDeploy'] ? substr((string) $a['lastDeploy'], 0, 10) : 'لم يُسجَّل' }}</dd></div>
+            </dl>
+            <div class="out">
+                <h4>أرقام المتاجر</h4>
+                <p><b>{{ $s['rating'] === null ? '—' : number_format($s['rating'], 1) }}</b> التقييم @if ($s['rating'] !== null)<span class="bdg {{ $s['ratingTone'] }}">من ٥</span>@endif <small>{{ $s['reviews'] === null ? 'بلا مراجعات مسجَّلة' : number_format($s['reviews']) . ' مراجعة' }}</small></p>
+                <p><b>{{ $s['downloads'] === null ? '—' : number_format($s['downloads']) }}</b> تحميلاً
+                    @if ($s['growth']['delta'] === null)<small>لا سلسلة</small>@else<span class="bdg {{ $s['growth']['tone'] ?: 'g' }}">{{ $s['growth']['delta'] >= 0 ? '+' : '' }}{{ number_format($s['growth']['delta']) }}</span>@endif</p>
+                @if (count($s['spark']) > 1)
+                    <div class="spark t-ok" role="img" aria-label="منحنى التحميلات">@foreach ($s['spark'] as $sp)<i class="on" title="{{ $sp['at']->format('Y-m-d') }} — {{ number_format($sp['value']) }}" style="--v:{{ max(8, $sp['pct']) }}%"></i>@endforeach</div>
+                @endif
+                <span class="bdg {{ $s['feed']['tone'] }}">{{ $s['feed']['label'] }}</span>
+            </div>
+        </article>
+    @empty
+        @include('partials.empty', ['icon' => '🧪', 'text' => 'لا تطبيقات مسجَّلة'])
+    @endforelse
 </div>
 
-<div class="card pad0">
-    <div class="tblwrap">
-    <table class="tbl">
-        <thead><tr>
-            <th>التطبيق</th><th>النسخة</th>
-            <th>أخطاء مفتوحة</th><th>حرجة</th><th>متوسط زمن الحل</th>
-            <th>نجاح الاختبارات</th><th>أعطال ٩٠ يوماً</th><th>متوسط التعافي</th><th>عمليات نشر</th><th>معدل التراجع</th><th>آخر نشر</th>
-        </tr></thead>
-        <tbody>
-        @forelse ($apps as $a)
-            <tr>
-                <td><a href="{{ route('apps.center', $a['id']) }}"><b>{{ $a['name'] }}</b></a>
-                    <div class="sub">{{ $a['status'] ?: '—' }}</div></td>
-                <td class="sub">{{ $a['ver'] ?: '—' }}</td>
-                <td><span class="bdg {{ $a['openBugs'] > 10 ? 'bad' : ($a['openBugs'] ? 'wn' : 'ok') }}">{{ $a['openBugs'] }}</span></td>
-                <td>@if ($a['critBugs'])<span class="bdg bad">{{ $a['critBugs'] }}</span>@else <span class="sub">—</span> @endif</td>
-                <td class="sub">{{ $a['fixDays'] !== null ? $a['fixDays'] . ' يوم' : '—' }}</td>
-                <td>
-                    @if ($a['passRate'] === null)<span class="sub">لا اختبارات مسجَّلة</span>
-                    @else
-                        <span class="bdg {{ $a['passRate'] >= 90 ? 'ok' : ($a['passRate'] >= 70 ? 'wn' : 'bad') }}">{{ $a['passRate'] }}٪</span>
-                        <span class="sub">من {{ $a['tested'] }}</span>
-                    @endif
-                </td>
-                <td>@if ($a['incidents'])<span class="bdg bad">{{ $a['incidents'] }}</span>@else <span class="sub">—</span> @endif</td>
-                <td class="mono">@if ($a['mttr'] !== null){{ $a['mttr'] }} د@else<span class="sub">—</span>@endif</td>
-                <td class="sub">{{ $a['deploys'] ?: '—' }}</td>
-                <td>
-                    @if ($a['rollback'] === null)<span class="sub">—</span>
-                    @else<span class="bdg {{ $a['rollback'] > 20 ? 'bad' : ($a['rollback'] ? 'wn' : 'ok') }}">{{ $a['rollback'] }}٪</span>@endif
-                </td>
-                <td class="sub">{{ $a['lastDeploy'] ? substr((string) $a['lastDeploy'], 0, 10) : 'لم يُسجَّل' }}</td>
-            </tr>
-        @empty
-            <tr><td colspan="10" class="empty"><span class="big">🧪</span>لا تطبيقات مسجَّلة</td></tr>
-        @endforelse
-        </tbody>
-    </table>
-    </div>
-</div>
-
-<div class="card" style="margin-top:12px">
-    <h3>من أين تأتي هذه الأرقام؟</h3>
-    <div class="sub" style="line-height:2">
+<details class="tc-note"><summary>من أين تأتي هذه الأرقام؟</summary>
+    <p>
         <b>الأخطاء</b> من وحدة «المشاكل والمخاطر» المرتبطة بالتطبيق، و<b>زمن الحل</b> من تاريخَي الاكتشاف والإغلاق.<br>
         <b>نجاح الاختبارات</b> من حقل الاختبار في بنود «خطة العمل والمزايا» لمشروع التطبيق.<br>
         <b>الأعطال</b> من وحدة «إدارة الحوادث التقنية» خلال ٩٠ يوماً، و<b>معدل التراجع</b> من «سجل النشر» (فشل أو متراجع عنه ÷ الإجمالي).<br>
-        ⚠️ عمود يظهر «—» يعني أن مصدره لم يُسجَّل بعد لا أن النتيجة صفر — سجّل لتقيس.
-    </div>
-</div>
+        <b>المتاجر</b> من السلسلة الزمنية — تصل آلياً عبر <span class="mono ltr">POST /api/v1/metrics</span>، ويسجّلها كل حفظٍ للحقول أيضاً.<br>
+        «—» يعني أن المصدر لم يُسجَّل بعد لا أن النتيجة صفر.
+    </p>
+</details>
 @endsection

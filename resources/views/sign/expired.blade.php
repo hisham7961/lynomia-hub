@@ -4,18 +4,18 @@
 <title>انتهت صلاحية الرابط</title>
 @include('partials.standalone_head')</head>
 <body class="pagecenter">
-<div class="card" style="max-width:400px;width:92%;text-align:center;padding:30px 24px">
-    <div style="font-size:40px;margin-bottom:8px">⌛</div>
+<main class="wq-post cut">
+    <span class="wq-env" aria-hidden="true"></span>
     @if ($cancelled ?? false)
-        <h2>سُحب هذا الطلب</h2>
-        <p class="sub" style="margin-top:8px">ألغت الجهة المُرسلة طلب توقيع «{{ $req->title }}» وأبطلت روابطه.<br>تواصل معها إن كنت تنتظر نسخة جديدة.</p>
+        <h1>سُحب هذا الطلب</h1>
+        <p>ألغت الجهة المُرسلة طلب توقيع «{{ $req->title }}» وأبطلت روابطه.<br>تواصل معها إن كنت تنتظر نسخة جديدة.</p>
     @elseif ($approval ?? false)
-        <h2>الوثيقة قيد المراجعة الداخلية</h2>
-        <p class="sub" style="margin-top:8px">«{{ $req->title }}» تمر بمراحل الاعتماد لدى الجهة المُرسلة.<br>ستصلك رسالة على بريدك فور جاهزيتها للتوقيع.</p>
+        <h1>الوثيقة قيد المراجعة الداخلية</h1>
+        <p>«{{ $req->title }}» تمر بمراحل الاعتماد لدى الجهة المُرسلة.<br>ستصلك رسالة على بريدك فور جاهزيتها للتوقيع.</p>
     @else
-        <h2>انتهت صلاحية هذا الرابط</h2>
-        <p class="sub" style="margin-top:8px">انقضت المدة المحددة لتوقيع «{{ $req->title }}».<br>تواصل مع الجهة المُرسلة لإصدار رابطٍ جديد.</p>
+        <h1>انتهت صلاحية هذا الرابط</h1>
+        <p>انقضت المدة المحددة لتوقيع «{{ $req->title }}».<br>تواصل مع الجهة المُرسلة لإصدار رابطٍ جديد.</p>
     @endif
-</div>
+</main>
 </body>
 </html>

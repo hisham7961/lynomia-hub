@@ -4,14 +4,14 @@
 @include('partials.pagehead', ['icon' => '🧾', 'title' => 'سجل التدقيق', 'crumb' => 'النظام',
     'sub' => 'من فعل ماذا، بأي سجل، من أي عنوان — ومختومٌ ببصمةٍ متشابكة تكشف أي عبثٍ مباشر بالقاعدة'])
 
-<div class="cards" style="margin-bottom:12px">
+<div class="au-seal">
     {{-- ثلاثُ حالاتٍ لا حالتان (الجولة ٣ · V5): «عبث» تُهمةٌ لا تُقال إلا على فحصٍ
          جرى فانكسر، و«سليمة» شهادةٌ لا تُقال إلا على فحصٍ جرى فسلِم — وبينهما
          «غير متحقَّق» حين يتعذّر الفحصُ نفسُه. --}}
     @php $chainState = \App\Support\Platform\Audit::chainState($chain); @endphp
     <div class="kpi {{ ['ok' => '', 'bad' => 'bad', 'unknown' => 'wn'][$chainState] }}">
         <div class="lbl">🔗 سلامة السلسلة</div>
-        <div class="val" style="font-size:16px">{{ ['ok' => 'سلسلة سليمة', 'bad' => '⚠️ عبث', 'unknown' => '⚠️ غير متحقَّق'][$chainState] }}</div>
+        <div class="val">{{ ['ok' => 'سلسلة سليمة', 'bad' => '⚠️ عبث', 'unknown' => '⚠️ غير متحقَّق'][$chainState] }}</div>
         <div class="sub">{{ $chainState === 'ok' ? $chain['label'] : $chain['why'] }}</div>
     </div>
     {{-- (WP-5.5 · §1.6) آخرُ فحصٍ كامل من تاريخ audit_verifications — الصفحةُ تقرأ
@@ -20,7 +20,7 @@
     <div class="kpi {{ $lv ? (['fail' => 'bad', 'warn' => 'wn'][$lv->result] ?? '') : '' }}">
         <div class="lbl">🕰️ آخر فحص كامل للسلسلة</div>
         @if ($lv)
-            <div class="val" style="font-size:16px">{{ ['ok' => '✅ سليمة', 'warn' => '⚠️ سليمة بملاحظات', 'fail' => '❌ فشل'][$lv->result] ?? $lv->result }}</div>
+            <div class="val">{{ ['ok' => '✅ سليمة', 'warn' => '⚠️ سليمة بملاحظات', 'fail' => '❌ فشل'][$lv->result] ?? $lv->result }}</div>
             <div class="sub">{{ \Illuminate\Support\Carbon::parse($lv->started_at)->format('Y-m-d H:i') }}
                 · {{ $lv->mode === 'manual' ? 'يدويّ' : 'آليّ' }}
                 · {{ number_format((int) $lv->checked_rows) }} قيد متحقق
@@ -30,17 +30,17 @@
                  لا يُقرأ (جدولُ التاريخ لا يظهر إلا بفحصين فأكثر) — فيسأل
                  المدقّقُ «ما هذه الملاحظات؟» ولا جوابَ في المنتج. --}}
             @if ($lv->message && $lv->result !== 'ok')
-                <div class="sub" style="margin-top:4px">📝 {{ $lv->message }}</div>
+                <div class="sub">📝 {{ $lv->message }}</div>
             @endif
         @else
-            <div class="val" style="font-size:16px">لم يُشغَّل بعد</div>
+            <div class="val">لم يُشغَّل بعد</div>
             <div class="sub">يجري أسبوعياً آلياً، وفوراً من مركز التشغيل ⚙️ — وكلُّ تشغيلٍ يؤرَّخ هنا</div>
         @endif
     </div>
     {{-- (WP-5.5 · §1.8 · ق٦) الاحتفاظ وصفٌ يُقرأ لا مقصٌّ يُنفَّذ — لا كودَ تقليمٍ لسجل التدقيق --}}
     <div class="kpi">
         <div class="lbl">🗄️ سياسة الاحتفاظ</div>
-        <div class="val" style="font-size:16px">{{ $retention['days'] > 0 ? $retention['days'] . ' يوماً (وصفاً)' : 'للأبد' }}</div>
+        <div class="val">{{ $retention['days'] > 0 ? $retention['days'] . ' يوماً (وصفاً)' : 'للأبد' }}</div>
         <div class="sub">{{ $retention['policy'] !== '' ? $retention['policy'] : 'وصفٌ معلَن لا مقصّ — لا تقليمَ آلياً لسجل التدقيق' }}
             @if (hub_is_owner())· <a href="{{ route('audit.coverage') }}">🧭 محلّل التغطية</a>@endif</div>
     </div>
@@ -48,35 +48,24 @@
 
 @if ($verifs->count() > 1)
     {{-- تاريخُ الفحوص الأخيرة — سؤالُ §45: هل تُفحص السلسلة فعلاً أم يُوعد بفحصها؟ --}}
-    <details style="margin-bottom:12px">
-        <summary class="btn ghost sm" style="display:inline-block;cursor:pointer">🕰️ آخر {{ $verifs->count() }} فحوص ▾</summary>
-        <div class="card pad0" style="margin-top:8px"><div class="tblwrap"><table class="tbl">
-            <thead><tr>
-                <th scope="col">متى</th><th scope="col">الوضع</th><th scope="col">النتيجة</th>
-                <th scope="col">قيود متحققة</th><th scope="col">المدة</th><th scope="col">الخلاصة</th>
-            </tr></thead>
-            <tbody>
+    <details class="au-vh">
+        <summary class="btn ghost sm">🕰️ آخر {{ $verifs->count() }} فحوص ▾</summary>
+        <ol class="se-log">
             @foreach ($verifs as $v)
-                <tr>
-                    <td class="mono">{{ \Illuminate\Support\Carbon::parse($v->started_at)->format('m-d H:i') }}</td>
-                    <td>{{ $v->mode === 'manual' ? 'يدويّ' : 'آليّ' }}</td>
-                    <td><span class="bdg {{ ['ok' => 'ok', 'warn' => 'wn', 'fail' => 'bad'][$v->result] ?? '' }}">{{ ['ok' => 'سليمة', 'warn' => 'بملاحظات', 'fail' => 'فشل'][$v->result] ?? $v->result }}</span></td>
-                    <td class="mono ltr">{{ number_format((int) $v->checked_rows) }}</td>
-                    <td class="mono ltr">{{ (int) $v->duration_ms }}ms</td>
-                    <td class="sub">{{ \Illuminate\Support\Str::limit((string) $v->message, 90) }}@if ($v->first_bad_id) · <span class="mono ltr">#{{ $v->first_bad_id }}</span>@endif</td>
-                </tr>
+                <li class="{{ ['ok' => 'ok', 'warn' => 'wn', 'fail' => 'bad'][$v->result] ?? '' }}"><time class="mono ltr">{{ \Illuminate\Support\Carbon::parse($v->started_at)->format('m-d H:i') }}</time>
+                    <span><b>{{ ['ok' => 'سليمة', 'warn' => 'بملاحظات', 'fail' => 'فشل'][$v->result] ?? $v->result }}</b> {{ $v->mode === 'manual' ? 'يدويّ' : 'آليّ' }}<small>{{ \Illuminate\Support\Str::limit((string) $v->message, 90) }}@if ($v->first_bad_id) · <bdi class="mono ltr">#{{ $v->first_bad_id }}</bdi>@endif</small></span>
+                    <span>{{ number_format((int) $v->checked_rows) }} قيد</span><bdi class="mono ltr">{{ (int) $v->duration_ms }}ms</bdi></li>
             @endforeach
-            </tbody>
-        </table></div></div>
+        </ol>
     </details>
 @endif
 
 @if ($chainState !== 'ok')
-    <div class="card" style="border-color:var({{ $chainState === 'bad' ? '--bad' : '--wn, #E0A82E' }});margin-bottom:12px">
+    <div class="se-warn">
         <b>{{ $chainState === 'bad' ? '⚠️ سلسلة التدقيق مكسورة:' : '⚠️ لم يُتحقَّق من سلسلة التدقيق:' }}</b> {{ $chain['why'] }}
         {{-- كان الإرشادُ سطرَ طرفيةٍ لا يملكها صاحبُ استضافةٍ مشتركة — فالفاحصُ
              الوحيدُ لهذا الضمان لا يُشغَّل أبداً. الآن زرٌّ في مركز التشغيل. --}}
-        <div class="sub" style="margin-top:6px">الشاشة تفحص الذيل فقط لأن فحص الجدول كاملاً لا يُحتمل مع كل فتحة —
+        <div class="sub">الشاشة تفحص الذيل فقط لأن فحص الجدول كاملاً لا يُحتمل مع كل فتحة —
             @if (hub_is_owner())
                 <form method="POST" action="{{ route('ops.verifyaudit') }}" class="inline">@csrf
                     <button class="btn ghost xs">🔗 افحص السلسلة كاملةً الآن</button></form>
@@ -90,7 +79,7 @@
 
 {{-- (WP-5.3) النظرةُ التنفيذية: ١٢ عدّاداً تجميعياً على المدى المختار —
      كلُّها فوق Audit::scopedQuery فلا يَعُدّ القارئُ ما لا يراه --}}
-@include('partials.cc.kpis', ['items' => $kpis])
+<div class="au-kp">@include('partials.cc.kpis', ['items' => $kpis])</div>
 
 {{-- المدى الزمنيّ الموحّد — بدل حقلَي whereDate غير السارغابل --}}
 @include('partials.timerange', ['range' => $range])
@@ -101,34 +90,33 @@
         'request_id', 'sensitive', 'failed', 'changed', 'emergency'])
         ->contains(fn ($k) => request()->filled($k));
 @endphp
-<div class="toolbar">
+<div class="au-ask">
     {{-- التحقيقاتُ المحفوظة (saved_views بوحدة 'audit') — احفظ السؤال لا الإجابة --}}
     <details class="ddwrap">
         <summary class="btn ghost sm ddsum">📑 {{ $activeView?->name ?? 'تحقيقاتي المحفوظة' }} ▾</summary>
         <div class="card ddpanel">
             @forelse ($views as $v)
-                <div style="display:flex;gap:6px;align-items:center;padding:4px 0">
-                    <a href="{{ $v->url() }}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ $v->name }}</a>
+                <div class="au-sv">
+                    <a href="{{ $v->url() }}">{{ $v->name }}</a>
                     <form method="POST" action="{{ route('views.destroy', $v->id) }}" class="inline" data-confirm="حذف هذا التحقيق؟">
                         @csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف التحقيق {{ $v->name }}">✕</button></form>
                 </div>
             @empty
-                <div class="sub" style="padding:4px 0">لا تحقيقات محفوظة — رشّح واضبط المدى ثم احفظ السؤال باسم</div>
+                <div class="sub">لا تحقيقات محفوظة — رشّح واضبط المدى ثم احفظ السؤال باسم</div>
             @endforelse
             {{-- حقل الاستعلام يُملأ من العنوان لحظة الإرسال ليواكب آخرَ ما طُبِّق --}}
-            <form method="POST" action="{{ route('views.store') }}" data-save-query
-                  style="display:flex;gap:6px;align-items:center;margin-top:8px;border-top:1px solid var(--brd);padding-top:8px;flex-wrap:wrap">
+            <form method="POST" action="{{ route('views.store') }}" data-save-query class="au-sv">
                 @csrf
                 <input type="hidden" name="module" value="audit">
                 <input type="hidden" name="query" value="{{ request()->getQueryString() }}">
                 <label class="vh" for="inv-name">اسم التحقيق</label>
-                <input class="inp" id="inv-name" name="name" maxlength="60" required placeholder="اسم التحقيق الحالي…" style="flex:1;min-width:130px">
+                <input class="inp" id="inv-name" name="name" maxlength="60" required placeholder="اسم التحقيق الحالي…">
                 <button class="btn sm">💾 حفظ</button>
             </form>
         </div>
     </details>
 
-    <form class="filters" method="GET" style="flex:1">
+    <form class="au-q" method="GET">
         {{-- المدى المختار يبقى مع كل بحث — كبسولاتُه فوق هذا النموذج --}}
         @foreach ($range->toQuery() as $trK => $trV)
             <input type="hidden" name="{{ $trK }}" value="{{ $trV }}">
@@ -137,144 +125,129 @@
             <input type="hidden" name="sort" value="{{ request('sort') }}">
             <input type="hidden" name="dir" value="{{ request('dir') }}">
         @endif
-        <select class="inp" name="user">
+        <select class="inp" name="user" aria-label="المستخدم">
             <option value="">كل المستخدمين</option>
             @foreach ($users as $uid => $un)<option value="{{ $uid }}" @selected(request('user') === (string) $uid)>{{ $un }}</option>@endforeach
         </select>
-        <select class="inp" name="action">
+        <select class="inp" name="action" aria-label="الإجراء">
             <option value="">كل الإجراءات</option>
             @foreach ($actions as $act)<option value="{{ $act }}" @selected(request('action') === $act)>{{ $act }}</option>@endforeach
         </select>
-        <select class="inp" name="module">
+        <select class="inp" name="module" aria-label="الوحدة">
             <option value="">كل الوحدات</option>
             {{-- الوحدات المرئية للقارئ وحدها (WP-5.1) — الوحدة المحجوبة لا تُسمّى في المنسدلة --}}
             @foreach ($modules as $mk => $md)<option value="{{ $mk }}" @selected(request('module') === $mk)>{{ $md['label'] }}</option>@endforeach
         </select>
-        <input class="inp ltr" name="ip" value="{{ request('ip') }}" placeholder="IP" style="max-width:130px">
-        <input class="inp" type="search" name="q" value="{{ request('q') }}" placeholder="اسم السجل أو السبب…">
+        <input class="inp ltr" aria-label="عنوان الشبكة" name="ip" value="{{ request('ip') }}" placeholder="IP">
+        <input class="inp" type="search" aria-label="اسم السجل أو السبب" name="q" value="{{ request('q') }}" placeholder="اسم السجل أو السبب…">
         <button class="btn sm">بحث</button>
         @if (request()->query())<a class="btn ghost sm" href="{{ route('audit.index') }}">✕ مسح</a>@endif
 
         {{-- (WP-5.3) التحقيق المتقدّم — داخل details فلا يزدحم الجوّال --}}
-        <details style="flex-basis:100%" @if ($advOpen) open @endif>
-            <summary class="btn ghost sm" style="display:inline-block;cursor:pointer">🔎 تحقيق متقدّم ▾</summary>
-            <div class="filters" style="margin-top:8px">
-                <select class="inp" name="severity">
+        <details @if ($advOpen) open @endif>
+            <summary class="btn ghost sm">🔎 تحقيق متقدّم ▾</summary>
+            <div class="au-adv">
+                <select class="inp" name="severity" aria-label="الشدّة">
                     <option value="">كل الشدّات</option>
                     @foreach (['info' => 'معلومة', 'notice' => 'ملحوظ', 'warning' => 'تحذير', 'high' => 'خطِر'] as $sk => $sl)
                         <option value="{{ $sk }}" @selected(request('severity') === $sk)>{{ $sl }}</option>
                     @endforeach
                 </select>
-                <select class="inp" name="category">
+                <select class="inp" name="category" aria-label="الفئة">
                     <option value="">كل الفئات</option>
                     @foreach ($categories as $ck => $cl)
                         <option value="{{ $ck }}" @selected(request('category') === $ck)>{{ $cl }}</option>
                     @endforeach
                 </select>
-                <select class="inp" name="role">
+                <select class="inp" name="role" aria-label="الدور">
                     <option value="">كل الأدوار</option>
                     @foreach ($roles as $rid => $rn)<option value="{{ $rid }}" @selected(request('role') === (string) $rid)>{{ $rn }}</option>@endforeach
                 </select>
-                <select class="inp" name="company">
+                <select class="inp" name="company" aria-label="الشركة">
                     <option value="">كل الشركات</option>
                     @foreach ($companies as $cid => $cn)<option value="{{ $cid }}" @selected(request('company') === (string) $cid)>{{ $cn }}</option>@endforeach
                 </select>
-                <select class="inp" name="project">
+                <select class="inp" name="project" aria-label="المشروع">
                     <option value="">كل المشاريع</option>
                     @foreach ($projects as $pid => $pn)<option value="{{ $pid }}" @selected(request('project') === (string) $pid)>{{ $pn }}</option>@endforeach
                 </select>
-                <select class="inp" name="client">
+                <select class="inp" name="client" aria-label="العميل">
                     <option value="">كل العملاء</option>
                     @foreach ($clients as $kid => $kn)<option value="{{ $kid }}" @selected(request('client') === (string) $kid)>{{ $kn }}</option>@endforeach
                 </select>
-                <input class="inp ltr mono" name="request_id" value="{{ request('request_id') }}" placeholder="معرّف الطلب rid" style="max-width:160px">
-                <label class="chk sub"><input type="checkbox" name="sensitive" value="1" @checked(request()->boolean('sensitive'))> حسّاس فقط</label>
-                <label class="chk sub"><input type="checkbox" name="failed" value="1" @checked(request()->boolean('failed'))> فاشل أو مرفوض</label>
-                <label class="chk sub"><input type="checkbox" name="changed" value="1" @checked(request()->boolean('changed'))> بيانات تغيّرت</label>
-                <label class="chk sub"><input type="checkbox" name="emergency" value="1" @checked(request()->boolean('emergency'))> طوارئ</label>
+                <input class="inp ltr mono" aria-label="معرّف الطلب" name="request_id" value="{{ request('request_id') }}" placeholder="معرّف الطلب rid">
+                <label class="au-ck"><input type="checkbox" name="sensitive" value="1" @checked(request()->boolean('sensitive'))> حسّاس فقط</label>
+                <label class="au-ck"><input type="checkbox" name="failed" value="1" @checked(request()->boolean('failed'))> فاشل أو مرفوض</label>
+                <label class="au-ck"><input type="checkbox" name="changed" value="1" @checked(request()->boolean('changed'))> بيانات تغيّرت</label>
+                <label class="au-ck"><input type="checkbox" name="emergency" value="1" @checked(request()->boolean('emergency'))> طوارئ</label>
             </div>
         </details>
     </form>
 </div>
 
-<div class="card pad0">
-    <div class="tblwrap"><table class="tbl">
-        {{-- رؤوسٌ قابلة للفرز عبر cc/th: scope="col" دائماً وaria-sort صادق (critic #13) --}}
-        <thead><tr>
-            @include('partials.cc.th', ['col' => 'time', 'label' => 'الوقت', 'default' => 'time'])
-            @include('partials.cc.th', ['col' => 'user', 'label' => 'المستخدم', 'default' => 'time'])
-            @include('partials.cc.th', ['col' => 'action', 'label' => 'الإجراء', 'default' => 'time'])
-            @include('partials.cc.th', ['col' => 'module', 'label' => 'الوحدة', 'default' => 'time'])
-            <th scope="col">السجل والتغيير</th>
-            @include('partials.cc.th', ['col' => 'ip', 'label' => 'من أين', 'default' => 'time'])
-        </tr></thead>
-        <tbody>
-        @forelse ($rows as $a)
-            @php
-                $diff = \App\Support\Platform\Audit::diff($a->module, $a->before ?? null, $a->after ?? null);
-                // التصنيف: المخزّنُ للجديد، ومُترجِمُ القراءة (WP-5.2) للصفوف الأقدم من التطبيع
-                $ac = ($a->severity ?? null)
-                    ? ['category' => $a->category, 'severity' => $a->severity]
-                    : hub_audit_class($a->action, $a->module, $a->before ?? null, $a->after ?? null, $a->name);
-            @endphp
-            <tr>
-                {{-- (WP-5.4) الوقتُ رابطُ صفحة التفصيل — القيدُ كاملاً: الفرقُ والطلبُ والنزاهة --}}
-                <td class="mono" title="{{ $a->created_at }}"><a href="{{ route('audit.show', $a->id) }}">{{ \Illuminate\Support\Carbon::parse($a->created_at)->format('m-d H:i') }}</a></td>
-                <td>{{ $a->user_name ?? '—' }}</td>
-                <td>
-                    <span class="bdg {{ $a->action === 'حذف' ? 'bad' : ($a->action === 'إضافة' ? 'ok' : (str_contains($a->action, 'تصدير') || str_contains($a->action, 'عرض سرّ') ? 'wn' : '')) }}">{{ $a->action }}</span>
-                    <div style="margin-top:2px"><span class="bdg {{ ['warning' => 'wn', 'high' => 'bad'][$ac['severity']] ?? '' }}" style="font-size:10px" title="الفئة والشدّة">{{ $categories[$ac['category']] ?? $ac['category'] }}</span></div>
-                </td>
-                <td>@if ($a->module)<a href="{{ route('m.index', $a->module) }}">{{ hub_mod($a->module)['label'] ?? $a->module }}</a>@else <span class="sub">—</span> @endif</td>
-                <td>
-                    @if ($a->module && $a->record_id)
-                        <a href="{{ route('m.show', [$a->module, $a->record_id]) }}"><b>{{ \Illuminate\Support\Str::limit($a->name, 44) ?: 'سجل' }}</b></a>
-                    @else
-                        <b>{{ \Illuminate\Support\Str::limit($a->name, 44) ?: '—' }}</b>
+{{-- شريطُ الزمن: يومٌ يفصل يوماً، وكلُّ قيدٍ جملةٌ (من ← فعل ← بأي سجل) وتحتها ما كان وما صار --}}
+@php $auDay = null; $auByTime = in_array(request('sort', 'time'), ['time', ''], true); @endphp
+<table class="au-tape">
+    {{-- رؤوسٌ قابلة للفرز عبر cc/th: scope="col" دائماً وaria-sort صادق (critic #13) --}}
+    <thead><tr>
+        @include('partials.cc.th', ['col' => 'time', 'label' => 'الوقت', 'default' => 'time'])
+        @include('partials.cc.th', ['col' => 'user', 'label' => 'المستخدم', 'default' => 'time'])
+        @include('partials.cc.th', ['col' => 'action', 'label' => 'الإجراء', 'default' => 'time'])
+        @include('partials.cc.th', ['col' => 'module', 'label' => 'الوحدة', 'default' => 'time'])
+        @include('partials.cc.th', ['col' => 'ip', 'label' => 'من أين', 'default' => 'time'])
+    </tr></thead>
+    <tbody>
+    @forelse ($rows as $a)
+        @php
+            $diff = \App\Support\Platform\Audit::diff($a->module, $a->before ?? null, $a->after ?? null);
+            // التصنيف: المخزّنُ للجديد، ومُترجِمُ القراءة (WP-5.2) للصفوف الأقدم من التطبيع
+            $ac = ($a->severity ?? null)
+                ? ['category' => $a->category, 'severity' => $a->severity]
+                : hub_audit_class($a->action, $a->module, $a->before ?? null, $a->after ?? null, $a->name);
+            $auAt = \Illuminate\Support\Carbon::parse($a->created_at);
+            $auTone = $a->action === 'حذف' || $ac['severity'] === 'high' ? 'bad' : ($a->action === 'إضافة' ? 'ok' : (str_contains($a->action, 'تصدير') || str_contains($a->action, 'عرض سرّ') || $ac['severity'] === 'warning' ? 'wn' : ''));
+        @endphp
+        @if ($auByTime && $auDay !== $auAt->toDateString())
+            @php $auDay = $auAt->toDateString(); @endphp
+            <tr class="au-day"><th colspan="5" scope="rowgroup">{{ $auAt->isToday() ? 'اليوم' : ($auAt->isYesterday() ? 'أمس' : $auAt->locale('ar')->translatedFormat('l')) }} <bdi class="mono ltr">{{ $auDay }}</bdi></th></tr>
+        @endif
+        <tr class="{{ $auTone }}">
+            {{-- (WP-5.4) الوقتُ رابطُ صفحة التفصيل — القيدُ كاملاً: الفرقُ والطلبُ والنزاهة --}}
+            <td class="au-t" title="{{ $a->created_at }}"><a href="{{ route('audit.show', $a->id) }}"><bdi class="mono ltr">{{ $auByTime ? $auAt->format('H:i') : $auAt->format('m-d H:i') }}</bdi><span class="vh"> تفصيل القيد</span></a></td>
+            <td class="au-u">{{ $a->user_name ?? '—' }}</td>
+            <td class="au-a"><b>{{ $a->action }}</b><small title="الفئة والشدّة">{{ $categories[$ac['category']] ?? $ac['category'] }}</small></td>
+            <td class="au-w">
+                @if ($a->module && $a->record_id)
+                    <a href="{{ route('m.show', [$a->module, $a->record_id]) }}"><b>{{ \Illuminate\Support\Str::limit($a->name, 44) ?: 'سجل' }}</b></a>
+                @else
+                    <b>{{ \Illuminate\Support\Str::limit($a->name, 44) ?: '—' }}</b>
+                @endif
+                @if ($a->module) <a class="au-m" href="{{ route('m.index', $a->module) }}">{{ hub_mod($a->module)['label'] ?? $a->module }}</a>@endif
+                @if ($a->reason)<p>السبب: {{ \Illuminate\Support\Str::limit($a->reason, 70) }}</p>@endif
+                @if (count($diff))
+                    <ul class="au-df">@foreach (array_slice($diff, 0, 6) as $d)<li><span>{{ $d['label'] }}</span><del>{{ $d['from'] }}</del><i aria-label="صار">←</i><ins>{{ $d['to'] }}</ins></li>@endforeach</ul>
+                    @if (count($diff) > 6)
+                        <details><summary>و{{ count($diff) - 6 }} حقلاً آخر</summary>
+                            <ul class="au-df">@foreach (array_slice($diff, 6) as $d)<li><span>{{ $d['label'] }}</span><del>{{ $d['from'] }}</del><i aria-label="صار">←</i><ins>{{ $d['to'] }}</ins></li>@endforeach</ul>
+                        </details>
                     @endif
-                    @if ($a->reason)<div class="sub">💬 السبب: {{ \Illuminate\Support\Str::limit($a->reason, 70) }}</div>@endif
-
-                    @if (count($diff))
-                        <div style="margin-top:6px;display:flex;flex-direction:column;gap:3px">
-                            @foreach (array_slice($diff, 0, 6) as $d)
-                                <div class="sub" style="font-size:12px">
-                                    <b>{{ $d['label'] }}:</b>
-                                    <span style="text-decoration:line-through;opacity:.65">{{ $d['from'] }}</span>
-                                    <span style="opacity:.5">←</span>
-                                    <span class="bdg ok">{{ $d['to'] }}</span>
-                                </div>
-                            @endforeach
-                            @if (count($diff) > 6)
-                                <details><summary class="sub pointer">و{{ count($diff) - 6 }} حقلاً آخر ▾</summary>
-                                    @foreach (array_slice($diff, 6) as $d)
-                                        <div class="sub" style="font-size:12px"><b>{{ $d['label'] }}:</b>
-                                            <span style="opacity:.65">{{ $d['from'] }}</span> ← {{ $d['to'] }}</div>
-                                    @endforeach
-                                </details>
-                            @endif
-                        </div>
-                    @endif
-                </td>
-                <td class="mono ltr" style="font-size:11px">
-                    {{ $a->ip ?: '—' }}
-                    @if ($a->device)<div class="sub" title="{{ $a->device }}">{{ \Illuminate\Support\Str::limit($a->device, 26) }}</div>@endif
-                    @if (empty($a->hash))<div class="bdg wn" title="قيدٌ بلا بصمة">بلا ختم</div>@endif
-                </td>
-            </tr>
-        @empty
-            <tr><td colspan="6" class="empty"><span class="big">🧾</span>لا سجلات تطابق المرشِّحات في هذا المدى</td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
-</div>
+                @endif
+            </td>
+            <td class="au-i"><bdi class="mono ltr">{{ $a->ip ?: '—' }}</bdi>
+                @if ($a->device)<small class="ltr" title="{{ $a->device }}">{{ \Illuminate\Support\Str::limit($a->device, 26) }}</small>@endif
+                @if (empty($a->hash))<em title="قيدٌ بلا بصمة">بلا ختم</em>@endif
+            </td>
+        </tr>
+    @empty
+        <tr><td colspan="5" class="empty">لا سجلات تطابق المرشِّحات في هذا المدى</td></tr>
+    @endforelse
+    </tbody>
+</table>
 {{ $rows->links('partials.pagination_simple') }}
 
-<div class="card" style="margin-top:12px">
-    <h3>كيف يُقرأ هذا السجل؟</h3>
-    <div class="sub" style="line-height:2">
-        كل قيدٍ مختومٌ ببصمة <span class="mono ltr">sha256(البصمة السابقة | محتوى القيد)</span> — فتعديل صفٍّ واحدٍ مباشرةً في القاعدة يكسر كل ما بعده.
-        السجل <b>لا يُعدَّل ولا يُحذف من الواجهة</b>، وتشمل السلسلة عمليات التصدير و<b>عرض الأسرار</b>.<br>
-        الفرق يعرض <b>الحقول المتغيّرة وحدها</b> بأسمائها من سجل الوحدات — وقيم الأسرار وبصمات كلمات المرور تُخفى ولو ظهرت في القيد.
-    </div>
-</div>
+<details class="ax-hid"><summary>كيف يُقرأ هذا السجل؟</summary>
+    <p class="sub">كل قيدٍ مختومٌ ببصمة <bdi class="mono ltr">sha256(البصمة السابقة | محتوى القيد)</bdi>، فتعديل صفٍّ مباشرةً في القاعدة يكسر كل ما بعده.
+        السجل لا يُعدَّل ولا يُحذف من الواجهة، وتشمل السلسلة عمليات التصدير و<b>عرض الأسرار</b>.
+        والفرق يعرض الحقول المتغيّرة وحدها، وقيم الأسرار وبصمات كلمات المرور تُخفى ولو ظهرت في القيد.</p>
+</details>
 @endsection

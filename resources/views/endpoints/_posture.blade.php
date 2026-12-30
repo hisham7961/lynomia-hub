@@ -18,19 +18,13 @@
 @if ($posture === [])
     <div class="sub">لا قراءةَ وضعيّةٍ بعد — تصل مع أول نبضةٍ موقَّعة من وكيل الجهاز.</div>
 @else
-    <table class="mini">
-        <thead><tr><th>الفحص</th><th>الحالة كما بلّغها النظام</th></tr></thead>
-        <tbody>
+    <ul class="tc-post">
         @foreach ($posture as $pCheck => $pReading)
             {{-- §11 — العقدُ الموسَّع: active/inactive/permission-denied/unavailable/unsupported/not-configured.
                  مُنعُ القراءة (permission-denied) **ليس امتثالاً** — يُعرَض أحمرَ لا يُطمَس فعّالاً. --}}
             @php [$pLabel, $pTone] = \App\Support\Security\PostureContract::label((string) $pReading); @endphp
-            <tr>
-                <td>{{ $pChecks[$pCheck] ?? $pCheck }}</td>
-                <td><span class="bdg {{ $pTone }}">{{ $pLabel }}</span></td>
-            </tr>
+            <li class="{{ $pReading === 'active' ? 't-ok' : ($pTone === 'bad' ? 't-bad' : ($pTone === 'wn' ? 't-wn' : 't-g')) }}"><b>{{ $pChecks[$pCheck] ?? $pCheck }}</b><span class="tc-lamp">{{ $pLabel }}</span></li>
         @endforeach
-        </tbody>
-    </table>
+    </ul>
     <div class="sub" style="margin-top:6px">الامتثالُ لقراءة 'active' حرفيّةٍ وحدَها؛ ومُنعُ القراءة يُعرَض صراحةً — ليس امتثالاً ولا يُدّعى.</div>
 @endif

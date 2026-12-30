@@ -17,33 +17,28 @@
     </div>
 </div>
 
-<div class="cards">
-    <div class="stat"><span class="ico">🧾</span><b>{{ collect($events)->where('label', 'عرض سعر')->count() }}</b><span>عروض سعر</span></div>
-    <div class="stat"><span class="ico">📜</span><b>{{ collect($events)->where('label', 'عقد')->count() }}</b><span>عقود</span></div>
-    <div class="stat"><span class="ico">💵</span><b>{{ number_format($fin['total'], 1) }}</b><span>إجمالي فواتيره</span></div>
-    <div class="stat"><span class="ico">✅</span><b>{{ number_format($fin['paid'], 1) }}</b><span>حصّلناه منه</span></div>
-    <div class="stat"><span class="ico">⏳</span><b class="{{ $fin['total'] - $fin['paid'] > 0 ? 'txt-bad' : '' }}">{{ number_format($fin['total'] - $fin['paid'], 1) }}</b><span>غير محصّل</span></div>
-</div>
-
-<div class="card">
+{{-- المالُ أولاً: ما حُصّل من مجموع فواتيره، ثم الطريقُ بشهوره ومحطاته --}}
+@php $jT = (float) $fin['total']; $jP = (float) $fin['paid']; $jL = $jT - $jP; $jPc = $jT > 0 ? max(0, min(100, $jP / $jT * 100)) : 0; $jHue = ['عرض سعر' => 'azure', 'عقد' => 'amber', 'اجتماع' => 'aqua', 'قرار' => 'violet', 'تعليق' => 'graphite']; $jM = null; @endphp
+<section class="rz-pay">
+    <div><b>{{ number_format($jT, 1) }}</b><span>إجمالي فواتيره</span></div>
+    <figure><span role="img" aria-label="حُصّل {{ round($jPc) }}٪"><i style="width:{{ $jPc }}%"></i></span>
+        <figcaption><span><b>{{ number_format($jP, 1) }}</b> حصّلناه منه</span><span class="{{ $jL > 0 ? 'late' : '' }}"><b>{{ number_format($jL, 1) }}</b> غير محصّل</span></figcaption></figure>
+    <div><b>{{ collect($events)->where('label', 'عرض سعر')->count() }}</b><span>عروض سعر</span></div>
+    <div><b>{{ collect($events)->where('label', 'عقد')->count() }}</b><span>عقود</span></div>
+</section>
+<ol class="rz-road">
     @forelse ($events as $e)
-        <div style="display:flex;gap:12px;padding:9px 0;border-inline-start:2px solid var(--brd);margin-inline-start:8px;padding-inline-start:16px;position:relative">
-            <span style="position:absolute;inset-inline-start:-11px;top:12px;background:var(--cd);line-height:1" aria-hidden="true">{{ $e['ico'] }}</span>
-            <div style="min-width:0;flex:1">
-                <span class="sub">{{ $e['label'] }}</span>
-                @if ($e['status'])<span class="bdg {{ hub_tone($e['status']) }}">{{ $e['status'] }}</span>@endif
-                <div>@if ($e['url'])<a href="{{ $e['url'] }}"><b>{{ $e['title'] }}</b></a>@else<b>{{ $e['title'] }}</b>@endif</div>
-            </div>
-            <span class="mono sub" style="white-space:nowrap">{{ substr($e['at'], 0, 10) }}</span>
-        </div>
+        @php $jd = substr($e['at'], 0, 10); $jk = substr($jd, 0, 7); @endphp
+        @if ($jk !== $jM)<li class="mon"><bdi>{{ $jk }}</bdi></li>@php $jM = $jk; @endphp@endif
+        <li class="{{ 'h-' . ($jHue[$e['label']] ?? 'teal') }}"><i aria-hidden="true">{{ $e['ico'] }}</i>
+            <div><small>{{ $e['label'] }}@if ($e['status']) <span class="bdg {{ hub_tone($e['status']) }}">{{ $e['status'] }}</span>@endif</small>
+                @if ($e['url'])<a href="{{ $e['url'] }}">{{ $e['title'] }}</a>@else<b>{{ $e['title'] }}</b>@endif</div>
+            <time class="mono">{{ $jd }}</time></li>
     @empty
-        <div class="empty"><span class="big">🧭</span>لا أحداث بعد — العروض والعقود والاجتماعات والفواتير ستُبنى هنا تلقائياً</div>
+        <li class="nil">@include('partials.empty', ['icon' => '🧭', 'text' => 'لا أحداث بعد — العروض والعقود والاجتماعات والفواتير تظهر هنا تلقائياً'])</li>
     @endforelse
-</div>
-
-<div class="card" style="margin-top:12px">
-    <div class="sub" style="line-height:2">
-        <b>من أين تُبنى الرحلة؟</b> العروض والعقود والاجتماعات والقرارات المرتبطة بالعميل مرجعياً، وتعليقات فريقك على ملفه.<br>
+</ol>
+<details class="rz-how"><summary>من أين تُبنى الرحلة؟</summary><div> العروض والعقود والاجتماعات والقرارات المرتبطة بالعميل مرجعياً، وتعليقات فريقك على ملفه.<br>
         💵 <b>المستندات المالية:</b>
         {{ $fin['linked'] }} مرتبط بالعميل مرجعياً
         @if ($fin['byName'])
@@ -52,6 +47,5 @@
         @else
             — كلها مرتبطة مرجعياً.
         @endif
-    </div>
-</div>
+</div></details>
 @endsection

@@ -6,12 +6,12 @@
     $clientAud = in_array($conv->audience, ['client', 'both'], true);
 @endphp
 
-<div class="card pad0">
+<div class="cv-thread tk-room">
     {{-- ترويسة: النوعُ والجمهورُ يُميَّزان بلا لبس (المرحلة ٧) --}}
-    <div class="cx-hd">
-        <div style="min-width:0;flex:1">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <b style="font-size:15px">{{ $isGroup ? '👥' : ($conv->project_id ? '📁' : '#') }} {{ $conv->title ?: ($isGroup ? 'مجموعة' : 'قناة') }}</b>
+    <div class="cv-head">
+        <div class="cv-who">
+            <div class="cv-ttl">
+                <b>{{ $isGroup ? '👥' : ($conv->project_id ? '📁' : '#') }} {{ $conv->title ?: ($isGroup ? 'مجموعة' : 'قناة') }}</b>
                 @if ($isGroup)
                     <span class="bdg">🔒 مجموعةٌ خاصّة</span>
                 @elseif ($conv->project_id && $clientAud)
@@ -24,22 +24,22 @@
                     <span class="bdg">🔒 قناةٌ داخليّة</span>
                 @endif
             </div>
-            <div class="sub" style="font-size:12px;margin-top:2px">{{ $members->count() }} عضواً · دورُك: {{ $roleLabels[$role] ?? $role }}</div>
+            <small>{{ $members->count() }} عضواً · دورُك: {{ $roleLabels[$role] ?? $role }}</small>
         </div>
         {{-- نجمةُ المفضّلة الشخصيّة (§15) --}}
         @php $isFav = optional($members->firstWhere('user_id', auth()->id()))->isFavorite(); @endphp
         <form method="POST" action="{{ route('conversations.favorite', $conv->id) }}" class="inline">
-            @csrf<button class="lnkbtn" type="submit" title="{{ $isFav ? 'إزالةٌ من المفضّلة' : 'إضافةٌ للمفضّلة' }}" style="font-size:16px">{{ $isFav ? '⭐' : '☆' }}</button>
+            @csrf<button class="cv-star" type="submit" aria-pressed="{{ $isFav ? 'true' : 'false' }}" title="{{ $isFav ? 'إزالةٌ من المفضّلة' : 'إضافةٌ للمفضّلة' }}">{{ $isFav ? '⭐' : '☆' }}</button>
         </form>
         <a class="btn ghost xs" href="{{ route('conversations.show', $conv->id) }}" title="الصفحةُ الكاملةُ وإدارةُ الأعضاء">⤢ كاملة</a>
     </div>
 
     {{-- تحذيرُ غرفةِ العميل — لا يُخطئ أحدٌ فيكتب سرّاً داخليّاً في غرفةٍ يبلغها العميل --}}
     @if ($clientAud && ! $isGroup)
-        <div class="note wn" style="margin:10px 12px 0">👥 <b>هذه غرفةٌ يبلغها العميل عبر بوابته.</b> كلُّ ما يُكتب هنا يراه — لا تُدرِج تكلفةً أو ملاحظةً داخليّة.</div>
+        <div class="cv-note">👥 <b>هذه غرفةٌ يبلغها العميل عبر بوابته.</b> كلُّ ما يُكتب هنا يراه — لا تُدرِج تكلفةً أو ملاحظةً داخليّة.</div>
     @endif
 
-    <div style="padding:12px 12px 0">
+    <div class="cv-body">
         @include('partials.comments', [
             'cModule'         => 'channel',
             'cRecordId'       => $conv->id,
@@ -50,7 +50,7 @@
             'users'           => $users,
         ])
         {{-- مؤشّرُ الكتابةِ العابر — يُملأ حيّاً من النبضة --}}
-        <div class="sub" id="conv-typing" hidden aria-live="polite" style="font-size:12px;padding:4px 2px;min-height:16px"></div>
+        <div class="cv-typing" id="conv-typing" hidden aria-live="polite"></div>
     </div>
 </div>
 

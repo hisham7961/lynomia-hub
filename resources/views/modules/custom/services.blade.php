@@ -1,6 +1,7 @@
 @php
     $svcCanCost = hub_field_mode(auth()->user(), 'services', 'cost') !== 'hide';
-    $svcPrice = (float) ($row->price ?? 0);
+    $svcSee = fn ($k) => hub_field_mode(auth()->user(), 'services', $k) !== 'hide';
+    $svcPrice = $svcSee('price') ? (float) ($row->price ?? 0) : 0.0;
     $svcCost = (float) ($row->cost ?? 0);
     $svcMargin = ($svcCanCost && $svcPrice > 0) ? round(($svcPrice - $svcCost) * 100 / $svcPrice, 1) : null;
     $svcNum = fn ($v) => $v === null ? '—' : number_format((float) $v, ((float) $v == (int) $v) ? 0 : 2);
@@ -28,104 +29,33 @@
     }
 @endphp
 
-{{-- ═══ موقعنا من السوق ═══ --}}
 @if ($svcRivals->isNotEmpty() || $svcMargin !== null)
-<div class="card">
-    <h3 class="cardtitle">🎯 موقعنا من السوق</h3>
-    <div class="cards" style="margin-bottom:10px">
-        <div class="stat"><span class="ico">🏷️</span><b>{{ $svcNum($svcPrice ?: null) }}</b>
-            <span>سعرنا {{ $svcCur }}{{ $row->cycle ? ' · ' . $row->cycle : '' }}{{ $row->unit ? ' · ' . $row->unit : '' }}</span></div>
-        @if ($svcMargin !== null)
-            <div class="stat"><span class="ico">📐</span>
-                <b class="{{ $svcMargin < 20 ? 'txt-bad' : '' }}">{{ $svcMargin }}٪</b>
-                <span>الهامش · تكلفة {{ $svcNum($svcCost) }}</span></div>
-        @endif
-        @if ($svcLows->count())
-            <div class="stat"><span class="ico">📉</span><b>{{ $svcNum($svcLows->min()) }}</b>
-                <span>أرخص منافس معلن</span></div>
-            <div class="stat"><span class="ico">📈</span><b>{{ $svcNum($svcHighs->count() ? $svcHighs->max() : $svcLows->max()) }}</b>
-                <span>أغلى منافس معلن</span></div>
-        @endif
-        @if ($row->min_price)
-            <div class="stat"><span class="ico">🛡️</span><b>{{ $svcNum($row->min_price) }}</b>
-                <span>أدنى سعر يُقبل — سياج التفاوض</span></div>
-        @endif
-    </div>
-
-    @if ($svcLows->count() && $svcPrice > 0)
+<section class="wq-mkt"><h3>موقعنا من السوق</h3>
+    <div class="wq-us"><b class="mono">{{ $svcNum($svcPrice ?: null) }}</b><span>سعرنا {{ $svcCur }}{{ $row->cycle ? '، ' . $row->cycle : '' }}{{ $row->unit ? '، ' . $row->unit : '' }}</span>
+        @if ($svcMargin !== null)<span class="{{ $svcMargin < 20 ? 'late' : '' }}">هامش {{ $svcMargin }}٪ فوق تكلفة {{ $svcNum($svcCost) }}</span>@endif
+        @if ($row->min_price && $svcSee('minPrice'))<span>أدنى سعر يُقبل {{ $svcNum($row->min_price) }}</span>@endif</div>
+    @if ($svcLows->count())
         @php
-            $mn = min($svcLows->min(), $svcPrice);
-            $mx = max($svcHighs->count() ? $svcHighs->max() : $svcLows->max(), $svcPrice);
-            $span = max(0.0001, $mx - $mn);
-            $pos = (int) round(($svcPrice - $mn) * 100 / $span);
+            $lo = $svcLows->min(); $hi = $svcHighs->count() ? $svcHighs->max() : $svcLows->max();
+            $mn = $svcPrice > 0 ? min($lo, $svcPrice) : $lo; $mx = $svcPrice > 0 ? max($hi, $svcPrice) : $hi;
+            $span = max(0.0001, $mx - $mn); $at = fn ($v) => round(($v - $mn) * 100 / $span, 1);
+            $pos = $svcPrice > 0 ? (int) round($at($svcPrice)) : null;
         @endphp
-        <div class="sub" style="margin-bottom:4px">أين يقع سعرنا بين أرخص وأغلى منافس:</div>
-        <div class="pbar big" style="position:relative"><span style="width:{{ $pos }}%"></span></div>
-        <div class="sub" style="display:flex;justify-content:space-between;margin-top:4px">
-            <span>{{ $svcNum($mn) }}</span>
-            <span><b>سعرنا {{ $svcNum($svcPrice) }}</b> — {{ $pos <= 33 ? 'في الثلث الأرخص' : ($pos >= 67 ? 'في الثلث الأغلى' : 'في الوسط') }}</span>
-            <span>{{ $svcNum($mx) }}</span>
-        </div>
-        @if ($pos >= 67 && ! $row->value_prop)
-            <div class="sub" style="margin-top:8px;color:var(--wn)">
-                ⚠️ سعرنا في الثلث الأغلى و«عرض القيمة» فارغ — السعر الأعلى يحتاج سبباً مكتوباً يُقال للعميل.
-            </div>
-        @endif
+        <div class="wq-ruler"><div class="wq-rule-l" aria-hidden="true"><i style="--a:{{ $at($lo) }}%;--z:{{ max(2, $at($hi) - $at($lo)) }}%"></i>@if ($pos !== null)<b style="--a:{{ $pos }}%"></b>@endif</div>
+            <small>أرخص منافس معلن {{ $svcNum($lo) }}، وأغلاهم {{ $svcNum($hi) }}@if ($pos !== null)، وسعرنا {{ $pos <= 33 ? 'في الثلث الأرخص' : ($pos >= 67 ? 'في الثلث الأغلى' : 'في الوسط') }}@endif</small></div>
+        @if ($pos !== null && $pos >= 67 && ! $row->value_prop)<p class="wq-say wn">سعرنا في الثلث الأغلى و«عرض القيمة» فارغ — السعر الأعلى يحتاج سبباً مكتوباً يُقال للعميل.</p>@endif
     @endif
-
     @if ($svcRivals->isNotEmpty())
-        <div class="tblwrap" style="margin-top:12px"><table class="tbl">
-            <thead><tr><th>المنافس</th><th>التهديد</th><th>موقعه</th><th>سعره</th><th>مجاني؟</th><th>قنواته</th></tr></thead>
-            <tbody>
-            @foreach ($svcRivals as $c)
-                <tr>
-                    <td><a href="{{ route('m.show', ['competitors', $c->id]) }}"><b>{{ $c->name }}</b></a>
-                        @if ($c->market)<div class="sub">{{ $c->market }}</div>@endif</td>
-                    <td><span class="bdg {{ $c->threat === 'مرتفع' ? 'bad' : ($c->threat === 'متوسط' ? 'wn' : 'g') }}">{{ $c->threat ?: '—' }}</span></td>
-                    <td class="sub">{{ $c->positioning ?: '—' }}</td>
-                    <td class="mono">
-                        @if ($c->price_from || $c->price_to)
-                            {{ $svcNum($c->price_from) }}@if ($c->price_to && $c->price_to != $c->price_from) – {{ $svcNum($c->price_to) }}@endif
-                            <div class="sub">{{ $c->billing ?: '' }}</div>
-                        @else<span class="sub">غير معلن</span>@endif
-                    </td>
-                    <td>@if ($c->free_tier)<span class="bdg wn">باقة مجانية</span>@elseif ($c->trial_days)<span class="bdg g">{{ $c->trial_days }} يوم تجربة</span>@else<span class="sub">—</span>@endif</td>
-                    <td>
-                        @foreach (['website' => '🌐', 'instagram' => '📸', 'tiktok' => '🎵', 'x_url' => '𝕏',
-                                   'linkedin' => '💼', 'youtube' => '▶️', 'facebook' => '👍', 'play' => '🤖', 'appstore' => '🍏'] as $col => $emo)
-                            @if ($c->{$col})<a class="btn ghost xs" href="{{ hub_safe_url($c->{$col}) }}" target="_blank" rel="noopener">{{ $emo }}</a>@endif
-                        @endforeach
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table></div>
-    @else
-        <div class="sub" style="margin-top:10px">
-            لا منافس مرتبطاً بهذه الخدمة — اربطهم من حقل «من ينافسها» أو من سجل المنافس نفسه،
-            فيصير التسعير مُقارَناً لا تخميناً.
-        </div>
-    @endif
-</div>
+        <ul class="wq-foes">@foreach ($svcRivals as $c)
+            <li class="{{ $c->threat === 'مرتفع' ? 'late' : ($c->threat === 'متوسط' ? 'soon' : '') }}"><a href="{{ route('m.show', ['competitors', $c->id]) }}">{{ $c->name }}</a><small>تهديد {{ $c->threat ?: 'غير مقدَّر' }}@if ($c->market)، {{ $c->market }}@endif @if ($c->positioning)، {{ $c->positioning }}@endif</small>
+                <b class="mono">@if ($c->price_from || $c->price_to){{ $svcNum($c->price_from) }}@if ($c->price_to && $c->price_to != $c->price_from) – {{ $svcNum($c->price_to) }}@endif @else غير معلن@endif</b>
+                <small>{{ implode('، ', array_filter([$c->billing, $c->free_tier ? 'باقة مجانية' : null, $c->trial_days ? $c->trial_days . ' يوم تجربة' : null])) }}</small>
+                <div class="wq-fa">@foreach (['website' => 'الموقع', 'instagram' => 'إنستغرام', 'tiktok' => 'تيك توك', 'x_url' => 'إكس', 'linkedin' => 'لينكدإن', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'play' => 'Google Play', 'appstore' => 'App Store'] as $col => $nm)@if ($c->{$col})<a href="{{ hub_safe_url($c->{$col}) }}" target="_blank" rel="noopener">{{ $nm }}</a>@endif @endforeach</div></li>
+        @endforeach</ul>
+    @else<p class="wq-nil">لا منافس مرتبطاً بهذه الخدمة — اربطهم من حقل «من ينافسها» أو من سجل المنافس نفسه.</p>@endif
+</section>
 @endif
-
-{{-- ═══ الابتكار المتصل بالخدمة ═══ --}}
 @if ($svcIdeas->isNotEmpty())
-<div class="card">
-    <h3 class="cardtitle">💡 أفكار تطوّر هذه الخدمة</h3>
-    <div class="sub" style="margin-bottom:8px">
-        كان الابتكار في وادٍ والخدمة في وادٍ — هنا ما اقتُرح لتحسينها بدرجة ICE وحالته.
-    </div>
-    <table class="mini">
-        @foreach ($svcIdeas as $i)
-            <tr>
-                <td><a href="{{ route('m.show', ['ideas', $i->id]) }}">{{ $i->title }}</a>
-                    <div class="sub">{{ $i->cat ?: '—' }}</div></td>
-                <td class="acts"><span class="bdg {{ hub_tone($i->status) }}">{{ $i->status ?: '—' }}</span></td>
-                <td class="acts mono sub">{{ $i->iceScore() !== null ? 'ICE ' . $i->iceScore() : '—' }}</td>
-            </tr>
-        @endforeach
-    </table>
-    <div class="sub" style="margin-top:8px"><a href="{{ route('innovation') }}">مركز الابتكار ←</a></div>
-</div>
+<section class="wq-sparks"><header class="wq-h"><h3>أفكار تطوّر هذه الخدمة</h3><a class="btn ghost xs" href="{{ route('innovation') }}">مركز الابتكار</a></header>
+    <ul>@foreach ($svcIdeas as $i)<li><a href="{{ route('m.show', ['ideas', $i->id]) }}">{{ $i->title }}</a><small>{{ $i->cat ?: '—' }}، {{ $i->status ?: '—' }}</small><b>{{ $i->iceScore() !== null ? 'ICE ' . $i->iceScore() : '—' }}</b></li>@endforeach</ul></section>
 @endif

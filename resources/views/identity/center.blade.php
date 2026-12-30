@@ -1,81 +1,20 @@
 @extends('layouts.app')
 @section('title', 'مركز الهوية والمسح')
 @section('content')
-<div class="hero">
-    <div>
-        <h2>📷 مركز الهوية والمسح</h2>
-        <div class="sub">
-            امسح أيَّ معرّفٍ — كودَ عهدةٍ أو منتجٍ أو باركوداً عالمياً أو سيريالاً —
-            والنظامُ يعرفه أو يستكشفه من المصادر الخارجية ويسجّله في خطوةٍ واحدة.
-        </div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-        @if (hub_can(auth()->user(), 'products', 'v'))
-            <a class="btn ghost sm" href="{{ route('m.index', 'products') }}">📋 سجل المنتجات</a>
-        @endif
-        <a class="btn ghost sm" href="{{ route('custody.catalog') }}">🏷️ كتالوج العهد</a>
-        @if (hub_can(auth()->user(), 'products', 'a'))
-            <a class="btn p sm" href="{{ route('m.create', 'products') }}">＋ منتج يدوياً</a>
-        @endif
-    </div>
+<div class="lx-head" style="--mh:{{ hub_mod_look('products')['color'] }}">
+    <span class="lx-ico">📷</span><div><h2>مركز الهوية والمسح</h2><p>@if ($nProducts !== null)<b>{{ number_format($nProducts) }}</b> طرازاً، <b>{{ number_format($nVerified) }}</b> موثّقاً، @endif @if ($nAssets !== null)<b>{{ number_format($nAssets) }}</b> قطعة، <b>{{ number_format($nLinked) }}</b> مربوطة بطرازها، @endif<b>{{ number_format($nIds) }}</b> معرّفاً</p></div>
+    <div class="spacer"></div>
+    @if (hub_can(auth()->user(), 'products', 'v'))<a class="btn ghost sm" href="{{ route('m.index', 'products') }}">سجل المنتجات</a>@endif
+    <a class="btn ghost sm" href="{{ route('custody.catalog') }}">كتالوج العهد</a>
+    @if (hub_can(auth()->user(), 'products', 'a'))<a class="btn p sm" href="{{ route('m.create', 'products') }}">＋ منتج يدوياً</a>@endif
 </div>
-
-<div class="cards">
-    @if ($nProducts !== null)
-        <div class="stat"><span class="ico">🧬</span><b>{{ number_format($nProducts) }}</b><span>طرازاً في السجل</span></div>
-        <div class="stat"><span class="ico">✅</span><b>{{ number_format($nVerified) }}</b><span>موثّقاً</span></div>
-    @endif
-    @if ($nAssets !== null)
-        <div class="stat"><span class="ico">📦</span><b>{{ number_format($nAssets) }}</b><span>قطعة مسجَّلة</span></div>
-        <div class="stat"><span class="ico">🔗</span><b>{{ number_format($nLinked) }}</b><span>مربوطة بطرازها</span></div>
-    @endif
-    <div class="stat"><span class="ico">🆔</span><b>{{ number_format($nIds) }}</b><span>معرّفاً في السجل</span></div>
-</div>
-
 @include('identity._scan')
-
 @if ($recent->isNotEmpty())
-    <div class="card">
-        <h3 class="cardtitle">🧬 أحدث المنتجات</h3>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th>الكود</th><th>المنتج</th><th>العلامة</th><th>النوع</th><th>التوثيق</th></tr></thead>
-            <tbody>
-            @foreach ($recent as $p)
-                <tr>
-                    <td class="mono ltr"><a href="{{ route('m.show', ['products', $p->id]) }}">{{ $p->code }}</a></td>
-                    <td>{{ \Illuminate\Support\Str::limit($p->name, 50) }}</td>
-                    <td>{{ $p->brand ?: '—' }}</td>
-                    <td>{{ $p->type ?: '—' }}</td>
-                    <td><span class="bdg {{ hub_tone($p->status) }}">{{ $p->status ?: '—' }}</span></td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table></div>
-    </div>
+<header class="wq-h"><h3>أحدث المنتجات</h3></header>
+<ul class="wq-codes">@foreach ($recent as $p)<li><a href="{{ route('m.show', ['products', $p->id]) }}"><span class="wq-bc" aria-hidden="true"></span><bdi class="mono">{{ $p->code }}</bdi><b>{{ \Illuminate\Support\Str::limit($p->name, 50) }}</b><small>{{ implode('، ', array_filter([$p->brand, $p->type])) ?: '—' }}</small><span class="bdg {{ hub_tone($p->status) }}">{{ $p->status ?: '—' }}</span></a></li>@endforeach</ul>
 @endif
-
 @if ($lookups->isNotEmpty())
-    <div class="card">
-        <h3 class="cardtitle">🌐 آخر عمليات الاستكشاف الخارجي</h3>
-        <div class="sub" style="margin-bottom:6px">باركود سُئل عنه المزوّدون يُجاب من الكاش
-            {{ (int) setting('identity.cache_days', 30) }} يوماً — والعدّاد يشهد كم نداءً وُفّر.</div>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th>الباركود</th><th>النتيجة</th><th>إصابات الكاش</th><th>آخر سؤال</th></tr></thead>
-            <tbody>
-            @foreach ($lookups as $l)
-                <tr>
-                    <td class="mono ltr">{{ $l->norm }}</td>
-                    <td><span class="bdg {{ $l->status === 'found' ? 'ok' : 'wn' }}">
-                        {{ $l->status === 'found' ? 'عُرف' : 'لم يُعرف' }}</span>
-                        @if ($l->status === 'found' && ($l->result['name'] ?? ''))
-                            <span class="sub">{{ \Illuminate\Support\Str::limit($l->result['name'], 40) }}</span>
-                        @endif</td>
-                    <td>{{ number_format($l->hits) }}</td>
-                    <td class="sub">{{ optional($l->checked_at)->format('Y-m-d H:i') }}</td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table></div>
-    </div>
+<header class="wq-h"><h3>آخر الاستكشافات الخارجية</h3><small>الجواب محفوظ {{ (int) setting('identity.cache_days', 30) }} يوماً</small></header>
+<ol class="wq-tape wide">@foreach ($lookups as $l)<li class="{{ $l->status === 'found' ? 'ok' : 'soon' }}"><b>{{ $l->status === 'found' ? 'عُرف' : 'لم يُعرف' }}</b><bdi class="mono">{{ $l->norm }}</bdi><small>@if ($l->status === 'found' && ($l->result['name'] ?? '')){{ \Illuminate\Support\Str::limit($l->result['name'], 40) }}، @endif وُفّر {{ number_format($l->hits) }} نداءً، {{ optional($l->checked_at)->format('Y-m-d H:i') }}</small></li>@endforeach</ol>
 @endif
 @endsection

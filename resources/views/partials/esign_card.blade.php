@@ -1,94 +1,95 @@
-{{-- مركزُ العقد: التوقيع ومراحلُه، الموقّعون، التحقّق، وسلسلةُ الملاحق/التجديدات --}}
+{{-- عارضُ العقد: الورقةُ في الوسط (نصُّ طلب التوقيع أو ملفٌّ مرفق)، وبجانبها طريقُها: مراحلُ الموافقة ثم الإرسال فالفتح
+     فالتوقيع، والموقّعون واحداً واحداً، وقرارُ المرحلة لمن يملكه. ما لا يملك القارئُ فتحَه لا يُعرض نصُّه. --}}
 @php
     $sreqs = \App\Models\SignRequest::where('contract_id', $row->id)->orderByDesc('created_at')->get();
+    // النصُّ لمن يفتح الوثيقةَ من بابها نفسِه: عزلُ مركز التوقيع
+    $dvOpen = $sreqs->isEmpty() ? collect() : collect(app(\App\Http\Controllers\Web\EsignController::class)->filterVisible($sreqs))->pluck('id')->flip();
     $signersByReq = $sreqs->count()
         ? \App\Models\ContractSigner::whereIn('request_id', $sreqs->pluck('id'))->orderBy('order')->get()->groupBy('request_id')
         : collect();
-    $parent   = $row->parent_id ? \App\Models\Contract::withTrashed()->find($row->parent_id) : null;
-    $branches = \App\Models\Contract::where('parent_id', $row->id)->orderBy('created_at')->get();
-    $stageOf = fn ($s) => $s === 'وُقّع' ? 3 : ($s === 'رُفض' || $s === 'ملغى' ? 0 : ($s === 'مُرسَل' || $s === 'بانتظار التوقيع' ? 2 : 1));
-    $toneOf  = fn ($s) => $s === 'وُقّع' ? 'ok' : ($s === 'رُفض' || $s === 'ملغى' ? 'bad' : 'wn');
+    $dvSteps = $sreqs->count() && \Illuminate\Support\Facades\Schema::hasTable('contract_approval_steps')
+        ? \App\Models\ContractApprovalStep::where('contract_id', $row->id)->orderBy('stage')->get() : collect();
+    $dvNames = \App\Models\User::whereIn('id', $dvSteps->pluck('approver_id')->merge($dvSteps->pluck('decided_by'))->filter()->unique())->pluck('name', 'id');
+    $dvFiles = \App\Support\Documents\DocumentPolicy::filterListable(auth()->user(), $attachments ?? collect())
+        ->filter(fn ($a) => $a->mime === 'application/pdf' || str_starts_with((string) $a->mime, 'image/') && $a->mime !== 'image/svg+xml')->take(6)->values();
+    // يُفتح على ما ينتظر أحداً، ثم على الأحدث
+    $dvFirst = $sreqs->first(fn ($q) => str_starts_with((string) $q->status, 'بانتظار') && ! $q->cancelled_at) ?? $sreqs->first();
+    $dvKey = $dvFirst ? 's' . $dvFirst->id : ($dvFiles->count() ? 'f' . $dvFiles[0]->id : null);
+    $dvTone = fn ($s) => $s === 'وُقّع' || $s === 'موافق' ? 'ok' : (in_array($s, ['رُفض', 'ملغى', 'ملغي', 'مرفوض'], true) ? 'bad' : 'wn');
 @endphp
+<section class="wq-view" aria-labelledby="wq-view-h">
+    <header class="wq-h"><h3 id="wq-view-h">التوقيع الإلكتروني ومراحله</h3>
+        @if (hub_can(auth()->user(), 'contracts', 'a'))<a class="btn p sm" href="{{ route('esign.index', ['contract' => $row->id]) }}">＋ طلب توقيع</a>@endif
+    </header>
+    @if ($sreqs->count() + $dvFiles->count() > 1)
+        <div class="wq-docs" role="tablist" aria-label="وثائق العقد" data-wq-tabs>
+            @foreach ($sreqs as $q)<button type="button" role="tab" id="wqt-s{{ $q->id }}" aria-controls="wqd-s{{ $q->id }}" aria-selected="{{ $dvKey === 's' . $q->id ? 'true' : 'false' }}"><i class="{{ $dvTone($q->status) }}" aria-hidden="true"></i><span>{{ \Illuminate\Support\Str::limit($q->title, 28) }}<small>{{ $q->status }}</small></span></button>@endforeach
+            @foreach ($dvFiles as $a)<button type="button" role="tab" id="wqt-f{{ $a->id }}" aria-controls="wqd-f{{ $a->id }}" aria-selected="{{ $dvKey === 'f' . $a->id ? 'true' : 'false' }}"><i aria-hidden="true"></i><span>{{ \Illuminate\Support\Str::limit($a->original_name, 28) }}<small>ملفٌّ مرفق</small></span></button>@endforeach
+        </div>
+    @endif
 
-<div class="card" style="border-inline-start:4px solid var(--ok)">
-    <h3 class="cardtitle">✍️ التوقيع الإلكتروني ومراحله
-        <span class="spacer"></span>
-        @if (hub_can(auth()->user(), 'contracts', 'a'))
-            <a class="btn p xs" href="{{ route('esign.index', ['contract' => $row->id]) }}">＋ طلب توقيع</a>
-        @endif
-    </h3>
-
-    @forelse ($sreqs as $q)
-        @php $st = $stageOf($q->status); $signers = $signersByReq[$q->id] ?? collect(); @endphp
-        <div style="padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--ln) 45%,transparent)">
-            <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap">
-                <span class="bdg {{ $toneOf($q->status) }}">{{ $q->status }}</span>
-                <b style="flex:1;min-width:120px">{{ $q->title }}</b>
-                <a class="btn ghost xs" href="{{ route('esign.doc', $q->id) }}">📄 الوثيقة</a>
-                @if ($q->status === 'وُقّع')<a class="btn ghost xs" href="{{ route('esign.doc', $q->id) }}#cert">🎖️ الشهادة</a>@endif
-            </div>
-
-            {{-- شريطُ المراحل: مسودة ← مُرسَل ← موقّع --}}
-            <div style="display:flex;gap:4px;align-items:center;margin:8px 0" aria-hidden="true">
-                @foreach (['مُنشأ', 'مُرسَل', 'موقّع'] as $i => $lab)
-                    <span style="height:6px;flex:1;border-radius:99px;background:{{ $st >= $i + 1 ? 'var(--ok)' : 'var(--ln)' }}"></span>
-                @endforeach
-                <span class="sub" style="font-size:11px">{{ ['ملغى', 'مُنشأ', 'مُرسَل', 'موقّع'][$st] ?? '' }}</span>
-            </div>
-
-            {{-- الموقّعون وحالة كلٍّ --}}
-            @if ($signers->count())
-                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
-                    @foreach ($signers as $s)
-                        <span class="bdg {{ $toneOf($s->status ?? '') }}" title="{{ $s->role }}">
-                            {{ $s->order }}. {{ $s->name ?: '—' }} · {{ $s->status ?: 'بانتظار' }}</span>
+    @foreach ($sreqs as $q)
+        @php
+            $signers = $signersByReq[$q->id] ?? collect(); $dead = $q->cancelled_at || in_array($q->status, ['رُفض', 'ملغى', 'ملغي'], true);
+            $way = [['أُنشئ', true, $q->created_at?->format('Y-m-d')]];
+            foreach ($dvSteps->where('request_id', $q->id) as $st) {
+                $way[] = ['مرحلة ' . $st->stage . ': ' . ($st->label ?: $st->kind), (bool) $st->decided_at,
+                    $st->decided_at ? $st->status . '، ' . ($dvNames[$st->decided_by] ?? '') . ' ' . $st->decided_at->format('Y-m-d H:i') : 'بانتظار ' . ($dvNames[$st->approver_id] ?? 'الموافِق'),
+                    $st->status === 'مرفوض', $st->note, $st];
+            }
+            $way[] = ['أُرسل', (bool) $q->sent_at || in_array($q->status, ['بانتظار التوقيع', 'وُقّع'], true), $q->sent_at?->format('Y-m-d H:i')];
+            $way[] = ['فُتح', (bool) $q->opened_at, $q->opened_at ? $q->opened_at->format('Y-m-d H:i') . '، ' . $q->opens . ' مرة' : null];
+            $way[] = [$dead ? ($q->status === 'رُفض' ? 'رُفض' : 'أُلغي') : 'وُقّع', $q->status === 'وُقّع' || $dead, $q->signed_at?->format('Y-m-d H:i') ?? $q->declined_reason, $dead];
+            $nowAt = collect($way)->search(fn ($w) => ! $w[1]);
+        @endphp
+        <div class="wq-desk" id="wqd-s{{ $q->id }}" role="tabpanel" aria-labelledby="{{ $sreqs->count() + $dvFiles->count() > 1 ? 'wqt-s' . $q->id : 'wq-view-h' }}" @if ($dvKey !== 's' . $q->id) hidden @endif>
+            <article class="wq-sheet" @if (isset($dvOpen[$q->id])) tabindex="0" @endif aria-label="{{ $q->title }}">
+                <header><b>{{ $q->title }}</b><span class="mono ltr">{{ $q->verify_code }}</span></header>
+                @if (isset($dvOpen[$q->id]))<div class="wq-body">{{ $q->body }}</div>
+                @else<div class="wq-shut">نصُّ هذه الوثيقة ليس ضمن ما تراه.</div>@endif
+                @if ($q->status === 'وُقّع')<span class="apstamp ok">موقّع</span>@endif
+            </article>
+            <div class="wq-side">
+                <ol class="wq-way">
+                    @foreach ($way as $i => $w)
+                        <li class="{{ $w[1] ? (($w[3] ?? false) ? 'bad' : 'done') : ($i === $nowAt && ! $dead ? 'now' : '') }}"><b>{{ $w[0] }}</b>@if ($w[2] ?? null)<small>{{ $w[2] }}</small>@endif
+                            @if ($w[4] ?? null)<small>«{{ $w[4] }}»</small>@endif
+                            @if (($w[5] ?? null) && ! $w[1] && $q->status === 'بانتظار الموافقة' && $i === $nowAt && \App\Support\Documents\ContractApprovals::canDecide(auth()->user(), $w[5]))
+                                <form method="POST" action="{{ route('esign.approve', $q->id) }}" class="wq-judge">@csrf
+                                    <input class="inp" name="note" maxlength="400" aria-label="ملاحظة أو سبب الرفض" placeholder="ملاحظة / سبب الرفض">
+                                    <button class="btn p sm">اعتماد</button>
+                                    <button class="btn dn sm" formaction="{{ route('esign.reject', $q->id) }}">رفض</button>
+                                </form>
+                            @endif
+                        </li>
                     @endforeach
-                </div>
-            @endif
-
-            {{-- التحقّق: الرمز و QR للموقَّعة (نسخةٌ ورقيةٌ قابلةٌ للتحقّق) --}}
-            @if ($q->status === 'وُقّع' && ! empty($q->verify_code))
-                @php $qr = \App\Support\Documents\Qr::svg(route('sign.verify') . '?code=' . $q->verify_code, 84); @endphp
-                <div style="display:flex;gap:10px;align-items:center;margin-top:8px">
-                    @if ($qr)<div style="background:#fff;padding:4px;border-radius:8px;border:1px solid var(--ln)">{!! $qr !!}</div>@endif
-                    <div class="sub" style="line-height:1.8">
-                        وُقّع: <b>{{ $q->signer_name ?? '—' }}</b>@if ($q->signed_at) · {{ $q->signed_at->format('Y-m-d H:i') }}@endif<br>
-                        رمز التحقق: <b class="mono ltr">{{ $q->verify_code }}</b> — امسح الرمز أو تحقّق عبر
-                        <a class="mono ltr" href="{{ route('sign.verify') }}">التحقّق</a>
-                    </div>
-                </div>
-            @endif
-        </div>
-    @empty
-        <div class="sub">لا طلبات توقيع لهذا العقد بعد — ابدأ بطلبٍ من الزر أعلاه.</div>
-    @endforelse
-</div>
-
-{{-- سلسلةُ العقد: الأصل والملاحق والتجديدات — مسارُ حياةِ العقد في مكانٍ واحد --}}
-@if ($parent || $branches->count())
-    <div class="card">
-        <h3 class="cardtitle">🔗 سلسلة العقد
-            @if ($row->kind)<span class="bdg">{{ $row->kind }}</span>@endif
-        </h3>
-        <div class="sub" style="line-height:2.1">
-            @if ($parent)
-                <div style="display:flex;gap:8px;align-items:center">
-                    <span class="bdg">الأصل</span>
-                    <a href="{{ route('m.show', ['contracts', $parent->id]) }}">{{ \Illuminate\Support\Str::limit($parent->title ?? $parent->doc_no, 50) }}</a>
-                    @if ($parent->status)<span class="bdg {{ hub_tone($parent->status) }}">{{ $parent->status }}</span>@endif
-                </div>
-            @endif
-            <div style="display:flex;gap:8px;align-items:center;font-weight:700">
-                <span class="bdg ok">هذا العقد</span>
-                <span>{{ \Illuminate\Support\Str::limit($row->title ?? $row->doc_no, 50) }}</span>
+                </ol>
+                <h4>الأطراف والتواقيع</h4>
+                <ul class="wq-sign">
+                    @forelse ($signers as $s)
+                        <li class="{{ $dvTone($s->status ?: 'بانتظار') }}"><i aria-hidden="true">{{ $s->status === 'وُقّع' ? '✓' : mb_substr($s->name ?: '؟', 0, 1) }}</i><span><b>{{ $s->name ?: '—' }}</b><small>{{ $s->order }}. {{ $s->role }}، {{ $s->status ?: 'بانتظار' }}@if ($s->signed_at) <bdi class="mono">{{ $s->signed_at->format('Y-m-d H:i') }}</bdi>@endif</small></span></li>
+                    @empty
+                        <li class="{{ $dvTone($q->status) }}"><i aria-hidden="true">{{ $q->signer_name ? mb_substr($q->signer_name, 0, 1) : '؟' }}</i><span><b>{{ $q->signer_name ?: 'موقّع واحد' }}</b><small>{{ $q->signer_name ? $q->status : 'يفتح الرابطَ بكلمة سر' }}</small></span></li>
+                    @endforelse
+                </ul>
+                <div class="wq-do"><a class="btn sm" href="{{ route('esign.doc', $q->id) }}">الوثيقة كاملة</a>@if ($q->status === 'وُقّع')<a class="btn ghost sm" href="{{ route('esign.cert', $q->id) }}">الشهادة</a>@endif</div>
+                @if ($q->status === 'وُقّع' && ! empty($q->verify_code))
+                    @php $qr = \App\Support\Documents\Qr::svg(route('sign.verify') . '?code=' . $q->verify_code, 84); @endphp
+                    <div class="wq-qr">@if ($qr)<span>{!! $qr !!}</span>@endif<p>رمز التحقق <b class="mono ltr">{{ $q->verify_code }}</b><br><a href="{{ route('sign.verify') }}">صفحة التحقّق</a></p></div>
+                @endif
             </div>
-            @foreach ($branches as $b)
-                <div style="display:flex;gap:8px;align-items:center;padding-inline-start:14px">
-                    <span class="bdg wn">{{ $b->kind ?: 'فرع' }}</span>
-                    <a href="{{ route('m.show', ['contracts', $b->id]) }}">{{ \Illuminate\Support\Str::limit($b->title ?? $b->doc_no, 50) }}</a>
-                    @if ($b->status)<span class="bdg {{ hub_tone($b->status) }}">{{ $b->status }}</span>@endif
-                </div>
-            @endforeach
         </div>
-    </div>
-@endif
+    @endforeach
+    @foreach ($dvFiles as $a)
+        <div class="wq-desk" id="wqd-f{{ $a->id }}" role="tabpanel" aria-labelledby="{{ $sreqs->count() + $dvFiles->count() > 1 ? 'wqt-f' . $a->id : 'wq-view-h' }}" @if ($dvKey !== 'f' . $a->id) hidden @endif>
+            @if ($a->mime === 'application/pdf')<iframe class="wq-frame" src="{{ route('att.view', $a->id) }}" title="{{ $a->original_name }}" loading="lazy"></iframe>
+            @else<img class="wq-frame img" src="{{ route('att.view', $a->id) }}" alt="{{ $a->original_name }}" loading="lazy">@endif
+            <div class="wq-side"><b class="wq-fn">{{ $a->original_name }}</b><small>{{ hub_bytes($a->size) }}، {{ optional($a->created_at)->format('Y-m-d') }}</small>
+                <div class="wq-do"><a class="btn sm" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener">افتح في تبويب</a><a class="btn ghost sm" href="{{ route('att.dl', $a->id) }}">تنزيل</a></div></div>
+        </div>
+    @endforeach
+    @if (! $dvKey)
+        <div class="wq-desk"><div class="wq-sheet blank"><span></span><span></span><span></span><p>لا وثيقةَ على هذا العقد بعد.<br>أرفق ملفَّه من المرفقات، أو اطلب توقيعه فتظهر ورقتُه ومراحلُها هنا.</p></div><div class="wq-side"><h4>الأطراف والتواقيع</h4><small>لا موقّعين بعد</small></div></div>
+    @endif
+</section>
+@once<script @cspNonce defer src="{{ asset('js/pages-papers.js') }}?v={{ config('hub.version') }}"></script>@endonce

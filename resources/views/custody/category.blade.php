@@ -26,10 +26,7 @@
     </div>
 </header>
 
-@include('custody._insight')
-
-<div class="card">
-    <form method="GET" class="fg" style="margin-bottom:4px">
+<form method="GET" class="wq-find">
         <div class="fld">
             <label for="cq">بحث</label>
             <input class="inp" id="cq" type="search" name="q" value="{{ $q }}" placeholder="الكود · الاسم · السيريال · الموقع">
@@ -53,56 +50,22 @@
                 @endforeach
             </select>
         </div>
-        <div class="fld" style="justify-content:flex-end">
-            <label>&nbsp;</label>
-            <div style="display:flex;gap:8px">
-                <button class="btn p">تصفية</button>
-                <a class="btn ghost" href="{{ route('custody.category', $code) }}">مسح</a>
-            </div>
-        </div>
-    </form>
-</div>
-
-<div class="card pad0">
-    <table class="tbl">
-        <thead>
-            <tr>
-                <th style="width:170px">كود العهدة</th>
-                <th>الأصل</th>
-                <th style="width:170px">الحائز</th>
-                <th style="width:120px">الحالة</th>
-                <th style="width:150px">السيريال</th>
-                <th class="acts"></th>
-            </tr>
-        </thead>
-        <tbody>
-        @forelse ($rows as $a)
-            <tr>
-                <td><a href="{{ route('m.show', ['assets', $a->id]) }}"><b class="mono">{{ $a->code }}</b></a></td>
-                <td>
-                    <a href="{{ route('m.show', ['assets', $a->id]) }}">{{ $a->name }}</a>
-                    @if ($a->loc)<div class="sub">📍 {{ $a->loc }}</div>@endif
-                </td>
-                <td>
-                    @if ($a->holder_id)
-                        {{ $holders[$a->holder_id] ?? 'حسابٌ محذوف' }}
-                    @else
-                        <span class="sub">— في المخزن</span>
-                    @endif
-                </td>
-                <td>@if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</td>
-                <td class="mono sub" dir="ltr">{{ $a->serial ?: '—' }}</td>
-                <td class="acts">
-                    <a class="btn ghost xs" href="{{ route('custody.label', $a->id) }}" target="_blank" rel="noopener">🏷️ ملصق</a>
-                    <a class="btn ghost xs" href="{{ route('custody.spec', $a->id) }}" target="_blank" rel="noopener">📄 مواصفات</a>
-                </td>
-            </tr>
-        @empty
-            @include('partials.empty', ['colspan' => 6, 'icon' => $cat['icon'],
-                'text' => 'لا عهدة في هذا الصنف بهذه المعايير.'])
-        @endforelse
-        </tbody>
-    </table>
-</div>
+        <button class="btn p">صفِّ</button>
+        <a class="btn ghost" href="{{ route('custody.category', $code) }}">امسح</a>
+</form>
+<ul class="wq-tagw">
+@forelse ($rows as $a)
+    <li>
+        <a class="wq-tagb" href="{{ route('m.show', ['assets', $a->id]) }}"><bdi class="mono">{{ $a->code }}</bdi><b>{{ $a->name }}</b></a>
+        <p>{{ $a->holder_id ? 'بيد ' . ($holders[$a->holder_id] ?? 'حسابٌ محذوف') : 'في المخزن' }}@if ($a->loc)، {{ $a->loc }}@endif</p>
+        <p>@if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif @if ($a->serial)<bdi class="mono" title="السيريال">{{ $a->serial }}</bdi>@endif</p>
+        <div class="wq-fa"><a href="{{ route('custody.label', $a->id) }}" target="_blank" rel="noopener">ملصق</a><a href="{{ route('custody.spec', $a->id) }}" target="_blank" rel="noopener">مواصفات</a></div>
+    </li>
+@empty
+    <li class="z">لا عهدة في هذا الصنف بهذه المعايير.</li>
+@endforelse
+</ul>
 {{ $rows->links('partials.pagination') }}
+
+@include('custody._insight')
 @endsection

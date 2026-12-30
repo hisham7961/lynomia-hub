@@ -9,8 +9,7 @@
     <div>
         <h2>📦 مركز تنزيل الوكيل</h2>
         <div class="sub">
-            كلُّ تنزيلٍ مُصادَقٌ ومُسجَّلٌ في سجل التنزيل، والأجهزةُ تجلب بيانَ التحديث
-            {url, sha256} عبر واجهتها الموقَّعة وتتحقّق من التجزئة قبل أي تبديل.
+            كلُّ تنزيلٍ مُصادَقٌ ومُسجَّل، والجهازُ يتحقّق من التجزئة قبل أي تبديل
         </div>
     </div>
 </div>
@@ -25,110 +24,95 @@
 @if (session('err'))<div class="flash bad">{{ session('err') }}</div>@endif
 @if ($errors->any())<div class="flash bad">{{ $errors->first() }}</div>@endif
 
-<div class="card">
-    <h3 class="cardtitle">🗂️ الإصدارات المنشورة</h3>
+<section class="tc-crates">
+    <h3>الإصدارات</h3>
     @if ($releases->isEmpty())
-        <div class="sub">لا إصدارَ منشوراً بعد — يُبنى الوكيلُ في CI (‏go build عبر المنصّات) ويُنشر هنا مع تجزئته.</div>
+        <p class="tc-none">لا إصدارَ منشوراً بعد — يُبنى الوكيلُ في CI (‏go build عبر المنصّات) ويُنشر هنا مع تجزئته.</p>
     @else
         @php
-            $stateBadge = ['published' => ['منشور', 'g'], 'draft' => ['مسوَّدة', 'wn']];
+            $stateBadge = ['published' => ['منشور', 'ok'], 'draft' => ['مسوَّدة', 'wn']];
             $rolloutLabel = ['all' => 'الأسطول كاملاً', 'company' => 'شركةٌ بعينها', 'percentage' => 'canary مرحليّ'];
         @endphp
-        <table class="mini">
-            <thead><tr><th>النسخة</th><th>المنصّة</th><th>الحالة</th><th>الطرح</th><th>sha256</th><th>الحجم</th><th>التوقيع / التوثيق</th><th>تنزيلات</th><th>نُشر</th><th></th></tr></thead>
-            <tbody>
-            @foreach ($releases as $rel)
-                @php [$stLbl, $stTone] = $stateBadge[$rel->state] ?? [$rel->state, 'wn']; @endphp
-                <tr>
-                    <td><b>{{ $rel->version }}</b>
-                        @if ($rel->build_number)<div class="sub" dir="ltr">build {{ $rel->build_number }}</div>@endif
-                        @if ($rel->min_agent_version)<div class="sub" dir="ltr">≥ وكيل {{ $rel->min_agent_version }}</div>@endif
-                        @if ($rel->notes)<div class="sub">{{ $rel->notes }}</div>@endif</td>
-                    <td><span class="mono" dir="ltr">{{ $rel->os }}/{{ $rel->arch }}</span></td>
-                    <td><span class="bdg {{ $stTone }}">{{ $stLbl }}</span></td>
-                    <td class="sub">
-                        {{ $rolloutLabel[$rel->rollout_scope] ?? $rel->rollout_scope }}
-                        @if ($rel->rollout_scope === 'percentage')<span dir="ltr"> {{ (int) $rel->rollout_percentage }}%</span>@endif
-                    </td>
+        @foreach ($releases as $rel)
+            @php [$stLbl, $stTone] = $stateBadge[$rel->state] ?? [$rel->state, 'wn']; $rw = $rel->rollout_scope === 'percentage' ? (int) $rel->rollout_percentage : 100; @endphp
+            <article class="{{ $rel->state === 'draft' ? 'draft' : '' }}">
+                <div class="v"><b class="ltr">{{ $rel->version }}</b><span class="mono ltr">{{ $rel->os }}/{{ $rel->arch }}</span><span class="bdg {{ $stTone }}">{{ $stLbl }}</span></div>
+                <div class="d">
+                    <p class="roll"><span>{{ $rolloutLabel[$rel->rollout_scope] ?? $rel->rollout_scope }}@if ($rel->rollout_scope === 'percentage') <span dir="ltr">{{ $rw }}%</span>@endif</span><i aria-hidden="true" style="--w:{{ $rel->state === 'draft' ? 0 : $rw }}%"></i></p>
                     {{-- التجزئةُ كاملةً قابلةً للنسخ — المثبِّتُ اليدويّ يقارنها قبل التشغيل --}}
-                    <td><span class="mono" dir="ltr" style="word-break:break-all">{{ $rel->sha256 }}</span></td>
-                    <td class="sub">{{ number_format((int) $rel->size / 1024, 0) }} ك.ب</td>
-                    <td>
+                    <p class="mono ltr hash">sha256 {{ $rel->sha256 }}</p>
+                    <p>
                         @if ($rel->signing_status === 'signed')
-                            <span class="bdg g">موقَّع</span>
+                            <span class="bdg ok">موقَّع</span>
                         @else
                             {{-- الصدقُ حرفياً (C15): لا «موقَّع» زائفاً ولا توقيعَ ذاتيّاً مسرحيّاً --}}
                             <span class="bdg wn" dir="ltr">{{ \App\Models\EndpointRelease::UNSIGNED_LABEL }}</span>
                         @endif
                         {{-- محورُ التوثيق المنفصل (ماك) — 'not-configured' صادقٌ بلا notarytool --}}
                         @if ($rel->notarization_status === 'notarized')
-                            <span class="bdg g" dir="ltr">notarized</span>
+                            <span class="bdg ok" dir="ltr">notarized</span>
                         @elseif ($rel->os === 'macos')
                             <span class="bdg wn" dir="ltr">notarization: not-configured</span>
                         @endif
-                    </td>
-                    <td>{{ $downloads[$rel->id] ?? 0 }}</td>
-                    <td class="sub">{{ $rel->created_at?->format('Y-m-d H:i') }}</td>
-                    <td class="acts">
-                        <a class="btn sm" href="{{ route('endpoints.releases.download', $rel->id) }}">⬇️ تنزيل</a>
-                        @if ($rel->state === 'draft')
-                            <form method="post" action="{{ route('endpoints.releases.publish', $rel->id) }}" style="display:inline"
-                                  data-confirm-native="نشرُ المسوَّدة {{ $rel->version }}؟ سيبتلعها الأسطولُ ضمن رقعة طرحها.">
-                                @csrf
-                                <button class="btn sm">نشر</button>
-                            </form>
-                        @endif
-                        <form method="post" action="{{ route('endpoints.releases.delete', $rel->id) }}" style="display:inline"
-                              data-confirm-native="سحبُ الإصدار {{ $rel->version }}؟ بيانُ التحديث لن يقدّمه بعد الآن.">
+                        {{ number_format((int) $rel->size / 1024, 0) }} ك.ب · {{ $downloads[$rel->id] ?? 0 }} تنزيلات · نُشر {{ $rel->created_at?->format('Y-m-d H:i') }}
+                        @if ($rel->build_number) · <span dir="ltr">build {{ $rel->build_number }}</span>@endif
+                        @if ($rel->min_agent_version) · <span dir="ltr">≥ وكيل {{ $rel->min_agent_version }}</span>@endif
+                    </p>
+                    @if ($rel->notes)<p>{{ $rel->notes }}</p>@endif
+                </div>
+                <div class="a">
+                    <a class="btn sm" href="{{ route('endpoints.releases.download', $rel->id) }}">⬇️ تنزيل</a>
+                    @if ($rel->state === 'draft')
+                        <form method="post" action="{{ route('endpoints.releases.publish', $rel->id) }}"
+                              data-confirm-native="نشرُ المسوَّدة {{ $rel->version }}؟ سيبتلعها الأسطولُ ضمن رقعة طرحها.">
                             @csrf
-                            <button class="btn sm danger">سحب</button>
+                            <button class="btn sm">نشر</button>
                         </form>
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
+                    @endif
+                    <form method="post" action="{{ route('endpoints.releases.delete', $rel->id) }}"
+                          data-confirm-native="سحبُ الإصدار {{ $rel->version }}؟ بيانُ التحديث لن يقدّمه بعد الآن.">
+                        @csrf
+                        <button class="btn sm danger">سحب</button>
+                    </form>
+                </div>
+            </article>
+        @endforeach
     @endif
-</div>
+</section>
 
-<div class="card">
-    <h3 class="cardtitle">⬆️ نشرُ إصدارٍ جديد</h3>
-    <div class="sub" style="margin-bottom:8px">
-        ثنائيّةٌ خام من بناء CI (‏.exe لويندوز، ثنائيّةُ داروين لماك — لا msi/pkg توهم توقيعاً).
-        التجزئةُ والحجمُ يُحسبان خادمياً من الملف نفسِه، والحالةُ unsigned-dev بالبناء.
-    </div>
-    <form method="post" action="{{ route('endpoints.releases.store') }}" enctype="multipart/form-data"
-          style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<section class="tc-form">
+    <h3>نشرُ إصدارٍ جديد <small>ثنائيّةٌ خام من بناء CI (‏.exe لويندوز، داروين لماك) — التجزئةُ والحجمُ يُحسبان خادمياً، والحالةُ unsigned-dev بالبناء</small></h3>
+    <form method="post" action="{{ route('endpoints.releases.store') }}" enctype="multipart/form-data">
         @csrf
-        <input class="inp" name="version" placeholder="النسخة (مثل 1.4.0)" dir="ltr" required style="width:130px">
-        <select aria-label="نظام التشغيل" name="os" class="inp" required>
+        <div class="wide"><label for="rl-f">ملف الإصدار</label><input id="rl-f" type="file" name="file" class="inp" required></div>
+        <div><label for="rl-v">النسخة</label><input class="inp" id="rl-v" name="version" placeholder="1.4.0" dir="ltr" required></div>
+        <div><label for="rl-o">نظام التشغيل</label><select id="rl-o" name="os" class="inp" required>
             @foreach (\App\Models\EndpointRelease::OSES as $os)<option value="{{ $os }}">{{ $os }}</option>@endforeach
-        </select>
-        <select aria-label="المعماريّة" name="arch" class="inp" required>
+        </select></div>
+        <div><label for="rl-a">المعماريّة</label><select id="rl-a" name="arch" class="inp" required>
             @foreach (\App\Models\EndpointRelease::ARCHES as $a)<option value="{{ $a }}">{{ $a }}</option>@endforeach
-        </select>
-        <input aria-label="ملف الإصدار" type="file" name="file" class="inp" required>
-        <input class="inp" name="build_number" placeholder="رقم البناء (اختياري)" dir="ltr" style="width:130px">
-        <input class="inp" name="min_agent_version" placeholder="أدنى نسخةِ وكيل (اختياري)" dir="ltr" style="width:150px">
-        <input class="inp" name="notes" placeholder="ملاحظات (اختياري)" style="min-width:160px">
+        </select></div>
+        <div><label for="rl-b">رقم البناء (اختياري)</label><input class="inp" id="rl-b" name="build_number" dir="ltr"></div>
+        <div><label for="rl-m">أدنى نسخةِ وكيل (اختياري)</label><input class="inp" id="rl-m" name="min_agent_version" dir="ltr"></div>
         {{-- دورةُ الحياة (§6): منشورٌ فوراً (توافقُ السلوك) أو مسوَّدةٌ لا يقدّمها البيان --}}
-        <select name="state" class="inp" title="الحالة">
+        <div><label for="rl-s">الحالة</label><select id="rl-s" name="state" class="inp">
             <option value="published">نشرٌ فوريّ</option>
             <option value="draft">مسوَّدة</option>
-        </select>
+        </select></div>
         {{-- رقعةُ الطرح المرحليّ (§7): الأسطولُ كاملاً افتراضاً (غيرُ مُلزَمٍ) --}}
-        <select name="rollout_scope" class="inp" title="نطاق الطرح">
+        <div><label for="rl-r">نطاق الطرح</label><select id="rl-r" name="rollout_scope" class="inp">
             <option value="all">الأسطول كاملاً</option>
             <option value="percentage">canary بنسبة</option>
             <option value="company">شركةٌ بعينها</option>
-        </select>
-        <input class="inp" name="rollout_percentage" type="number" min="0" max="100" value="100" title="نسبة canary" style="width:90px">
-        <select name="rollout_company_id" class="inp" title="شركةُ الطرح">
+        </select></div>
+        <div><label for="rl-p">نسبة canary</label><input class="inp" id="rl-p" name="rollout_percentage" type="number" min="0" max="100" value="100"></div>
+        <div><label for="rl-c">شركةُ الطرح</label><select id="rl-c" name="rollout_company_id" class="inp">
             <option value="">— شركةُ الطرح —</option>
             @foreach ($companies as $co)<option value="{{ $co->id }}">{{ $co->name_ar }}</option>@endforeach
-        </select>
-        <button class="btn sm">نشر</button>
-        <span class="sub">يتطلب تصعيدَ هوية (step-up). التوقيعُ والتوثيقُ صادقان بالبناء — لا يُدخَلان.</span>
+        </select></div>
+        <div class="wide"><label for="rl-n">ملاحظات (اختياري)</label><input class="inp" id="rl-n" name="notes"></div>
+        <button class="btn p">نشر الإصدار</button>
+        <p class="sub">يتطلب تصعيدَ هوية (step-up). التوقيعُ والتوثيقُ صادقان بالبناء — لا يُدخَلان.</p>
     </form>
-</div>
+</section>
 @endsection

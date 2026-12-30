@@ -9,24 +9,24 @@
 <div class="hero">
     <div>
         <h2>👤 {{ $emp->name }} <span class="sub mono">{{ $date }}</span></h2>
-        <div class="sub">الحضورُ الفعليّ، التقرير، والحالة المحتسَبة — منفصلةً وواضحة (§12/§68).</div>
+        <div class="sub">ما ثبت، وما كُتب، وما احتُسب.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn ghost sm" href="{{ route('reports.index', ['date' => $date]) }}">‹ مركز التقارير</a>
     </div>
 </div>
 
-<div class="cards">
+<ol class="pe-chain">
     {{-- ورديّةٌ عبرت منتصفَ الليل وما تزال مفتوحة (التحقّقُ الثاني عشر · ع‑٥):
          كانت هذه الصفحةُ وحدَها لا تقرأ `open_shift` فتقول «لم يسجّل» لمن هو على
          رأسِ عملِه — وشاشةُ المدير وبطاقتُه تقولانها. --}}
     @if (! $c['physical'] && ! empty($c['open_shift']))
-        <div class="stat"><span class="ico bdg ok">🌙</span><b>على رأس العمل</b>
-            <span>منذ {{ $c['open_shift']['since'] }} (أمس)</span></div>
+        <li class="st ok"><b>على رأس العمل</b>
+            <span>منذ {{ $c['open_shift']['since'] }} (أمس)</span></li>
     @else
-        <div class="stat"><span class="ico">🟢</span><b>{{ $c['labels']['physical'] }}</b><span>الحضور الفعليّ</span></div>
+        <li class="st"><b>{{ $c['labels']['physical'] }}</b><span>الحضور الفعليّ</span></li>
     @endif
-    <div class="stat"><span class="ico">🕗</span><b class="mono">{{ $c['time_in'] ?: '—' }}@if($c['time_out']) – {{ $c['time_out'] }}@endif</b><span>حضور — انصراف
+    <li class="st"><b class="mono">{{ $c['time_in'] ?: '—' }}@if($c['time_out']) – {{ $c['time_out'] }}@endif</b><span>حضور — انصراف
         {{-- F11: دخولٌ بلا انصرافٍ في يومٍ ماضٍ — شارةٌ صريحةٌ ورابطُ التصحيح --}}
         @if ($c['checked_in'] && ! $c['checked_out'] && $date < \App\Support\Platform\BusinessDate::today())
             @if ($c['attendance'] && hub_can(auth()->user(), 'attend', 'e'))
@@ -34,23 +34,23 @@
             @else
                 <span class="bdg wn">انصراف مفقود</span>
             @endif
-        @endif</span></div>
-    <div class="stat"><span class="ico">📝</span><b>{{ $c['labels']['compliance'] }}</b><span>التقرير</span></div>
+        @endif</span></li>
+    <li class="st"><b>{{ $c['labels']['compliance'] }}</b><span>التقرير</span></li>
     @if ($c['verdict_pending'] ?? false)
-        <div class="stat"><span class="ico bdg">⚖️</span><b>—</b><span>الحالة المحتسَبة
-            <span class="sub">لم يبدأ الدوامُ بعد</span></span></div>
+        <li class="st"><b>—</b><span>الحالة المحتسَبة
+            <span class="sub">لم يبدأ الدوامُ بعد</span></span></li>
     @else
-        <div class="stat"><span class="ico bdg {{ $effTone }}">⚖️</span><b>{{ $c['labels']['effective'] }}</b><span>الحالة المحتسَبة</span></div>
+        <li class="{{ 'st ' . $effTone }}"><b>{{ $c['labels']['effective'] }}</b><span>الحالة المحتسَبة</span></li>
     @endif
-    @if ($c['deadline_at'])<div class="stat"><span class="ico">⏰</span><b class="mono">{{ $c['deadline_at']->format('Y-m-d H:i') }}</b><span>مهلة التقرير</span></div>@endif
-</div>
+    @if ($c['deadline_at'])<li class="st"><b class="mono">{{ $c['deadline_at']->format('Y-m-d H:i') }}</b><span>مهلة التقرير</span></li>@endif
+</ol>
 
-<div class="card">
-    <div class="sub" style="margin-bottom:8px">📌 {{ $c['reason'] }}
-        @if ($c['finalized'])<br><b>خُتم يدويّاً</b> — {{ $c['finalized_note'] }} <span class="mono">({{ optional($c['finalized_at'])->format('Y-m-d H:i') }})</span>@endif</div>
+<div class="pe-why">
+    <p>📌 {{ $c['reason'] }}
+        @if ($c['finalized'])<br><b>خُتم يدويّاً</b> — {{ $c['finalized_note'] }} <span class="mono">({{ optional($c['finalized_at'])->format('Y-m-d H:i') }})</span>@endif</p>
 
     @if ($canFinalize && $c['attendance'])
-        <form method="post" action="{{ route('reports.finalize', $c['attendance']->id) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;border-top:1px solid var(--line,#eee);padding-top:8px">
+        <form method="post" action="{{ route('reports.finalize', $c['attendance']->id) }}" class="pe-ask">
             @csrf
             <label>ختمُ الأثر (§90)<br>
                 <select name="outcome" class="in">
@@ -66,11 +66,11 @@
     @endif
 </div>
 
-<div class="card">
-    <h3 class="cardtitle">بنود اليوم ({{ $entries->count() }}) <span class="sub">— ماذا عمل، على أيّ مشروع، أيّ مهمّة، كم ساعة، ما التقدّم والعوائق</span></h3>
+<section class="pe-log">
+    <h3>بنود اليوم ({{ $entries->count() }})</h3>
     @forelse ($entries as $w)
         @php $rs = $w->review_status ?: 'pending_review'; @endphp
-        <div class="card" style="margin:8px 0">
+        <article class="{{ $rs === 'accepted' ? 'ok' : ($rs === 'needs_revision' ? 'wn' : '') }}">
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <div>
                     <b>{{ $w->project?->name ?: 'عمل داخليّ/غير مرتبط بمشروع' }}</b>
@@ -80,10 +80,10 @@
                 </div>
                 <div class="sub mono">{{ optional($w->submitted_at)->format('H:i') }} · {{ $w->hours ? number_format((float)$w->hours,1).' س' : '' }}</div>
             </div>
-            <div style="margin-top:6px">✅ {{ $w->done }}</div>
+            <div class="did">✅ {{ $w->done }}</div>
             @if ($w->doing)<div class="sub">🔧 جارٍ: {{ $w->doing }}</div>@endif
             @if ($w->problems)
-                <div class="sub" style="color:var(--bad,#c0392b)">🚧 عوائق: {{ $w->problems }}</div>
+                <div class="sub" style="color:var(--coral-ink)">🚧 عوائق: {{ $w->problems }}</div>
                 {{-- **المعوّقُ يصير التزاماً** (v2.558): مالكٌ وموعدٌ وحالةٌ تُغلَق.
                      والزرُّ لمن يكتب البلاغاتِ وحدَه؛ والمُحوَّلُ سلفاً يُعرَض لا يُكرَّر. --}}
                 @php $wIssue = data_get($w->meta, 'issue_id'); @endphp
@@ -99,14 +99,14 @@
             @if ($w->next)<div class="sub">➡️ التالي: {{ $w->next }}</div>@endif
             @if ($w->progress !== null && $w->task)
                 <div class="sub">📈 تقدّمٌ مقترح: {{ (float)$w->progress }}٪ (المهمّة الآن {{ (float)($w->task->progress ?? 0) }}٪)</div>@endif
-            @if ($w->review_feedback)<div class="sub" style="border-inline-start:3px solid var(--wn,#e67e22);padding-inline-start:8px;margin-top:4px">💬 ملاحظة المراجع: {{ $w->review_feedback }}</div>@endif
+            @if ($w->review_feedback)<div class="sub" style="border-inline-start:3px solid var(--amber);padding-inline-start:8px;margin-top:4px">💬 ملاحظة المراجع: {{ $w->review_feedback }}</div>@endif
 
             @if ($canReview && \App\Support\Workforce\ReportReview::canReview(auth()->user(), $w))
                 {{-- ═══ المدقّق (§٣.٤ · A3): ملاحظتُه للمراجع وحدَه، ومسودتُه تُعبّأ ولا تُرسَل —
                      الموظّفُ لا يرى إلّا ما حرّره المراجعُ وأرسله بـ«طلب تنقيح» (قرارُ المالك §٣.٦) ═══ --}}
                 @php $notes = $auditNotes[(string) $w->id] ?? []; $draftNote = collect($notes)->pluck('note')->filter()->first(); @endphp
                 @foreach ($notes as $n)
-                    <div class="sub" style="border-inline-start:3px solid var(--acc,#2c7be5);padding-inline-start:8px;margin-top:6px" data-auditor-note>
+                    <div class="sub" style="border-inline-start:3px solid var(--violet);padding-inline-start:8px;margin-top:6px" data-auditor-note>
                         🔎 <b>المدقّق · {{ $n['label'] }}</b>@if ($n['ai']) <span class="bdg">بالذكاء — تحقّق</span>@endif — {{ $n['summary'] }}
                     </div>
                 @endforeach
@@ -129,9 +129,9 @@
                     <a class="btn ghost xs" href="{{ route('m.show', ['updates', $w->id]) }}">↗</a>
                 </form>
             @endif
-        </div>
+        </article>
     @empty
         <div class="sub">لا بنودَ تقريرٍ لهذا اليوم. {{ $c['report_required'] ? 'التقريرُ مطلوب.' : 'التقريرُ غيرُ مطلوبٍ اليوم.' }}</div>
     @endforelse
-</div>
+</section>
 @endsection

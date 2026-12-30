@@ -80,6 +80,9 @@
         @if ($module === 'stockmv')
             @include('partials.stockmv_actions')
         @endif
+        {{-- عقدٌ له وثيقة: الوثيقةُ ومراحلُها أولاً، وبياناتُه تحتها --}}
+        @php $ctDoc = $module === 'contracts' && hub_can(auth()->user(), 'contracts', 'v') && \App\Models\SignRequest::where('contract_id', $row->id)->exists(); @endphp
+        @if ($ctDoc)@include('partials.esign_card')@endif
         {{-- القطعةُ وبياناتُها أولاً، ثم بطاقاتُ الوحدة. والقشراتُ الثلاثُ تعرض بياناتها داخل تبويباتها --}}
         @unless (in_array($module, ['projects', 'stations', 'assets'], true))
         <div class="recbody {{ $heroShow && ! $heroWide ? 'obj' : '' }}">
@@ -93,7 +96,7 @@
         @if ($module === 'tickets')
             @include('partials.ticket_sla')
         @endif
-        @if ($module === 'contracts' && hub_can(auth()->user(), 'contracts', 'v'))
+        @if ($module === 'contracts' && ! $ctDoc && hub_can(auth()->user(), 'contracts', 'v'))
             @include('partials.esign_card')
         @endif
         {{-- حسابُ النظام يُفتح من ملفّ صاحبه لا من شاشةٍ أخرى يجب أن تُعرَف --}}

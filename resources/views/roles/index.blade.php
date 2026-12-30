@@ -2,134 +2,80 @@
 @section('title', 'الأدوار والصلاحيات')
 @section('content')
 @component('partials.pagehead', ['icon' => '🎭', 'title' => 'الأدوار والصلاحيات', 'crumb' => 'النظام',
-    'sub' => 'ماذا يبلغ كل دور بالأرقام — لا اسمُه ونطاقُه فقط'])
+    'sub' => 'كل دورٍ مفتاح: كل سنٍّ مجموعة، وطولُه بقدر ما يفتح منها'])
     <a class="btn ghost sm" href="{{ route('access.index') }}">🔎 تشخيص الوصول</a>
     <a class="btn p sm" href="{{ route('roles.create') }}">＋ دور جديد</a>
 @endcomponent
-<div class="card pad0">
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr>
-            <th>الدور</th><th>النطاق</th><th>المدى</th><th>الصلاحيات العامة</th><th>المستخدمون</th><th class="acts">إجراءات</th>
-        </tr></thead>
-        <tbody>
-        @foreach ($roles as $r)
-            @php
-                $x = $reach[$r->id];
-                $flags = is_array($r->flags) ? $r->flags : (json_decode($r->flags ?? '[]', true) ?: []);
-                $on = array_keys(array_filter($flags));
-            @endphp
-            <tr>
-                <td><b>{{ $r->name }}</b> @if($r->is_owner)<span class="bdg ok">مالك النظام</span>@endif</td>
-                <td>{{ $r->scope === 'all' ? 'كل النظام' : 'حسب المشروع' }}</td>
-                <td>
-                    @if ($x['owner'])
-                        <span class="bdg ok">كل شيء — يتجاوز المصفوفة</span>
-                    @else
-                        <span class="bdg">يرى {{ $x['v'] }}</span>
-                        <span class="bdg {{ $x['e'] ? 'wn' : '' }}">يعدّل {{ $x['e'] }}</span>
-                        <span class="bdg {{ $x['d'] ? 'bad' : '' }}">يحذف {{ $x['d'] }}</span>
-                        @if ($x['fields'])<span class="bdg wn" title="قيود مستوى الحقل">🔬 {{ $x['fields'] }}</span>@endif
-                    @endif
-                </td>
-                <td>
-                    @forelse ($on as $f)
-                        <span class="bdg {{ in_array($f, \App\Http\Controllers\Web\RoleController::RISKY_FLAGS, true) ? 'wn' : '' }}">
-                            {{ \App\Http\Controllers\Web\RoleController::FLAGS[$f] ?? $f }}
-                        </span>
-                    @empty
-                        <span class="sub">—</span>
-                    @endforelse
-                </td>
-                <td>{{ $r->users_count }}</td>
-                <td class="acts">
-                    @unless ($r->is_owner)
-                        <a class="btn ghost xs" href="{{ route('access.role', $r) }}" title="معاينة تنقّل الدور">🔭 معاينة</a>
-                        <a class="btn ghost xs" href="{{ route('roles.edit', $r) }}">تعديل</a>
-                        <form class="inline" method="POST" action="{{ route('roles.clone', $r) }}">@csrf<button class="btn ghost xs">استنسخ</button></form>
-                        <form class="inline" method="POST" action="{{ route('roles.destroy', $r) }}" data-confirm="حذف الدور؟">@csrf @method('DELETE')<button class="btn ghost xs dn">حذف</button></form>
-                    @else
-                        <span class="sub">لا يُعدَّل ولا يُحذف</span>
-                    @endunless
-                </td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table></div>
+@php
+    use App\Http\Controllers\Web\RoleController as RC;
+    $groups = RC::groupedModules();
+@endphp
+<div class="rk">
+@foreach ($roles as $r)
+    @php
+        $x = $reach[$r->id];
+        $flags = is_array($r->flags) ? $r->flags : (json_decode($r->flags ?? '[]', true) ?: []);
+        $on = array_keys(array_filter($flags));
+        $mx = is_array($r->matrix) ? $r->matrix : (json_decode($r->matrix ?? '[]', true) ?: []);
+    @endphp
+    <article class="rk-k {{ $r->is_owner ? 'rk-own' : '' }}">
+        <div class="rk-key" aria-hidden="true"><span class="rk-bow"></span>
+            <span class="rk-shaft">@foreach ($groups as $gl => $g)
+                @php $ks = array_keys($g['items']); $sees = $r->is_owner ? count($ks) : count(array_filter($ks, fn ($k) => ! empty($mx[$k]['v']))); $writes = $r->is_owner || count(array_filter($ks, fn ($k) => ! empty($mx[$k]['e']) || ! empty($mx[$k]['a']))); @endphp
+                <i style="--p:{{ round($sees / max(1, count($ks)) * 100) }}" data-w="{{ $writes ? 1 : 0 }}" title="{{ $gl }}: {{ $sees }} من {{ count($ks) }}{{ $sees && ! $writes ? '، قراءة فقط' : '' }}"></i>@endforeach</span>
+        </div>
+        <header><h3>{{ $r->name }}</h3><p>{{ $r->is_owner ? 'مالك النظام' : ($r->scope === 'all' ? 'كل النظام' : 'حسب المشروع') }}، {{ $r->users_count ? $r->users_count . ' مستخدم' : 'بلا مستخدمين' }}</p></header>
+        @if ($x['owner'])
+            <p class="sub">يفتح كل شيء: يتجاوز المصفوفة والرايات كلها، فلا يُعدَّل ولا يُحذف.</p>
+        @else
+            <dl class="rk-n">
+                <div><dt>يرى</dt><dd>{{ $x['v'] }}</dd></div><div><dt>يعدّل</dt><dd>{{ $x['e'] }}</dd></div><div><dt>يحذف</dt><dd>{{ $x['d'] }}</dd></div>
+                @if ($x['fields'])<div><dt>قيد حقل</dt><dd>{{ $x['fields'] }}</dd></div>@endif
+            </dl>
+        @endif
+        @if ($on)<ul class="rk-f">@foreach ($on as $f)<li class="{{ in_array($f, RC::RISKY_FLAGS, true) ? 'hot' : '' }}">{{ RC::FLAGS[$f] ?? $f }}</li>@endforeach</ul>@endif
+        @unless ($r->is_owner)
+            <footer>
+                <a class="btn p sm" href="{{ route('roles.edit', $r) }}">تعديل</a>
+                <a class="btn ghost sm" href="{{ route('access.role', $r) }}">معاينة</a>
+                <form class="inline" method="POST" action="{{ route('roles.clone', $r) }}">@csrf<button class="btn ghost sm">استنسخ</button></form>
+                <form class="inline" method="POST" action="{{ route('roles.destroy', $r) }}" data-confirm="حذف الدور؟">@csrf @method('DELETE')<button class="btn ghost sm dn">حذف</button></form>
+            </footer>
+        @endunless
+    </article>
+@endforeach
 </div>
-<div class="card" style="margin-top:12px">
-    <div class="sub" style="line-height:2">
-        <b>المدى</b> يُحصى من المصفوفة: كم وحدةً يبلغها الدور عرضاً وتعديلاً وحذفاً، و🔬 عدد قيود مستوى الحقل.
-        و<b>دور المالك</b> يتجاوز المصفوفة والرايات كلها، فلا معنى لتحريره — ولا تُنزع ملكيته لأن إعادتها تحتاج مالكاً.<br>
-        أسرع طريقٍ لدورٍ جديد: <b>استنسخ</b> أقرب دورٍ قائم وعدّل النسخة، أو ابدأ من <a href="{{ route('roles.create') }}">قالبٍ جاهز</a>.
-    </div>
-</div>
+<p class="rk-hint">السنُّ الأزرق قراءةٌ بلا كتابة. أسرع طريقٍ لدورٍ جديد: استنسخ أقرب دورٍ قائم، أو ابدأ من <a href="{{ route('roles.create') }}">قالبٍ جاهز</a>.</p>
 
-{{-- ═══════ السؤالُ المقلوب: مَن يكتب في كلِّ وحدة؟ (M-F12) ═══════ --}}
+{{-- ═══ السؤالُ المقلوب: مَن يكتب في كلِّ وحدة؟ (M-F12) ═══
+     **والعددُ وحدَه لا يُفرَز**: يُقسَم الضيّقُ ثلاثَ سلالٍ، وكلُّ صنفٍ مع دليله كي يقدر القارئُ أن يخالف. --}}
 @php
     $thin = $coverage->where('thin', true);
     $tot  = $coverage->first()['total'] ?? 0;
+    $tri = collect($triage ?? []);
+    $cls = ['blocked' => ['معطَّلةٌ فعلاً', 'تُستعمل وكتّابُها واحد أو اثنان: هذه وحدها تستحقّ قراراً'],
+            'guarded' => ['ضيقُها حارس', 'بنيةٌ أو سجلٌّ حسّاس، والضيقُ مقصود'],
+            'idle' => ['لا تُستعمل', 'فارغة بعد، فتوسيعُها لا يغيّر شيئاً']];
+    $ord = ['blocked' => 0, 'guarded' => 1, 'idle' => 2];
 @endphp
-<div class="card" style="margin-top:12px">
-    <h3 style="margin:0 0 4px">🔁 من يكتب في كل وحدة</h3>
-    <div class="sub" style="margin-bottom:10px">
-        الجدولُ أعلاه يسأل «كم وحدةً يبلغ هذا <b>الدور</b>؟». وهذا يسأل عكسَه:
-        «كم <b>شخصاً</b> يستطيع الكتابةَ في هذه الوحدة؟» — وهو السؤالُ الذي يفسّر
-        بقاءَ وحدةٍ فارغةً مهما طال العمل. <b>وحدةٌ لا يبلغها إلّا واحدٌ أو اثنان
-        تُوسَم «ضيّقة»</b>، وذلك ليس عطباً بالضرورة: بنيةٌ تحتيّةٌ أو سجلٌّ حسّاس
-        ضيقُه مقصود. والقرارُ لك — لكن بعد أن تراه.
-        @if ($thin->count())
-            <br><b class="wn">{{ $thin->count() }}</b> من {{ $coverage->count() }} وحدةً ضيّقةٌ الآن
-            (من أصل {{ $tot }} موظّفاً غيرَ موقوف).
-        @endif
-    </div>
-
-    {{-- **والعددُ وحدَه لا يُفرَز**: «٥٥ ضيّقة» رقمٌ صادقٌ لا يُفعَل به شيء.
-         فيُقسَم بأدلّةٍ تُفحَص إلى ثلاثِ سلالٍ — وكلُّ صنفٍ يُعرَض مع دليله كي
-         يقدر القارئُ أن **يخالف** بنظرة، لا أن يُملى عليه. --}}
-    @php
-        $tri = collect($triage ?? []);
-        $cls = ['guarded' => ['🔒 ضيقُه حارس', 'g'], 'idle' => ['💤 لا تُستعمل', 'g'],
-                'blocked' => ['🚧 معطَّلةٌ فعلاً', 'wn']];
-    @endphp
+<section class="rk-cov">
+    <h3>من يكتب في كل وحدة</h3>
+    <p class="sub">{{ $thin->count() }} من {{ $coverage->count() }} وحدة لا يكتب فيها إلا واحدٌ أو اثنان، من أصل {{ $tot }} موظفاً غير موقوف.</p>
     @if ($tri->count())
-        <div class="crow" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">
-            @foreach ($cls as $k => [$lbl, $tone])
-                @php $n = $tri->where('class', $k)->count(); @endphp
-                <span class="bdg {{ $n ? $tone : '' }}">{{ $lbl }}: <b>{{ $n }}</b></span>
-            @endforeach
+        <div class="rk-tri">
+            @foreach ($cls as $k => [$lbl, $why])<div class="{{ $k === 'blocked' && $tri->where('class', $k)->count() ? 'blocked' : '' }}"><b>{{ $tri->where('class', $k)->count() }}</b><span>{{ $lbl }}</span><small>{{ $why }}</small></div>@endforeach
         </div>
-        @php $real = $tri->where('class', 'blocked'); @endphp
-        <div class="sub" style="margin-bottom:10px">
-            @if ($real->count())
-                <b>{{ $real->count() }}</b> وحدةً فقط تُستعمل فعلاً وكتّابُها اثنان — <b>هذه وحدَها</b>
-                تستحقّ قراراً. والباقي حارسٌ بحقٍّ أو لا يُستعمل، فتوسيعُه لا يغيّر شيئاً.
-                <br>للتوسيع: <code class="mono">php artisan hub:roles-widen-core-work "اسم الدور"</code>
-            @else
-                ✅ لا وحدةَ معطَّلةً فعلاً — كلُّ ضيّقٍ هنا حارسٌ بحقٍّ أو لا يُستعمل بعد.
-            @endif
-        </div>
+        @if ($tri->where('class', 'blocked')->count())<p class="sub">للتوسيع: <code class="mono ltr">php artisan hub:roles-widen-core-work "اسم الدور"</code></p>@endif
     @endif
-
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الوحدة</th><th>يقرأ</th><th>يكتب</th><th>الأدوار التي تمنح الكتابة</th></tr></thead>
-        <tbody>
-        @foreach ($coverage as $mk => $c)
-            <tr>
-                <td><b>{{ $c['label'] }}</b> <span class="sub mono">{{ $mk }}</span>
-                    @if ($c['thin'])
-                        <span class="bdg wn" title="لا يبلغها إلا واحدٌ أو اثنان">ضيّقة</span>
-                        @php $t = ($triage ?? collect())[$mk] ?? null; @endphp
-                        @if ($t)
-                            <span class="bdg {{ $cls[$t['class']][1] ?? '' }}" title="{{ $t['why'] }}">{{ $cls[$t['class']][0] ?? '' }}</span>
-                            <div class="sub" style="font-size:12px">{{ $t['why'] }}</div>
-                        @endif
-                    @endif</td>
-                <td class="mono">{{ $c['viewers'] }}</td>
-                <td class="mono">{{ $c['writers'] }}</td>
-                <td class="sub">{{ $c['writer_roles'] ? implode('، ', $c['writer_roles']) : '—' }}</td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table></div>
-</div>
+    <ul class="rk-ls">
+    @foreach ($coverage->sortBy(fn ($c, $mk) => $ord[$tri[$mk]['class'] ?? ''] ?? 3) as $mk => $c)
+        @php $t = $tri[$mk] ?? null; $dots = min(12, max($c['viewers'], $c['writers'])); @endphp
+        <li>
+            <div><b title="{{ $mk }}">{{ $c['label'] }}</b>@if ($c['thin'])<em class="{{ $t['class'] ?? '' }}">{{ $t ? $cls[$t['class']][0] ?? 'ضيّقة' : 'ضيّقة' }}</em>@endif</div>
+            <div class="rk-pp">@for ($i = 0; $i < $dots; $i++)<i class="{{ $i < $c['writers'] ? 'w' : '' }}" aria-hidden="true"></i>@endfor<span>يكتب {{ $c['writers'] }}، يقرأ {{ $c['viewers'] }}</span></div>
+            <small>@if ($t){{ $t['why'] }}@if ($c['writer_roles']). @endif @endif{{ $c['writer_roles'] ? 'تمنحها: ' . implode('، ', $c['writer_roles']) : 'لا دور يمنح الكتابة' }}</small>
+        </li>
+    @endforeach
+    </ul>
+</section>
 @endsection

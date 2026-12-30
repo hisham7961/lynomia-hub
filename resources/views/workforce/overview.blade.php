@@ -16,7 +16,7 @@
     <div>
         <nav class="crumbs" aria-label="مسار التنقل"><span>الفريق</span><span aria-hidden="true">‹</span><b>نظرة القوى العاملة</b></nav>
         <h2>🧭 نظرة القوى العاملة</h2>
-        <div class="sub">ما أُنجز وما تأخّر وأين اختلالُ التوزيع — أرقامُ تنفيذٍ من المهام والتذاكر والاعتمادات، لا مراقبةٌ شخصية</div>
+        <div class="sub">ما أُنجز وما تأخّر وأين اختلالُ التوزيع — أرقامُ تنفيذٍ لا مراقبةٌ شخصية</div>
     </div>
     <div class="crow" style="margin-top:0">
         <a class="btn ghost sm" href="{{ route('capacity') }}">📊 القدرات والاستغلال</a>
@@ -32,44 +32,34 @@
     $wfSla = $x['sla_breaches'];
     $wfRisk = $x['projects_at_risk'];
 @endphp
-@include('partials.cc.kpis', ['items' => [
-    ['label' => 'نشطون اليوم', 'value' => $x['active_today'], 'tone' => 'g',
-     'hint' => 'مستخدمون لهم نبضةُ جلسةٍ منذ منتصف الليل — لقطةُ اليوم لا النافذة',
-     'url' => hub_is_owner() ? route('activity.index') : null],
-    ['label' => 'أُنجز في النافذة', 'value' => (int) $wfCmp['cur'], 'tone' => 'ok',
-     'sub' => $wfCmp['pct'] === null ? 'النافذة السابقة: ' . (int) ($wfCmp['prev'] ?? 0)
-            : ($wfCmp['pct'] >= 0 ? '▲' : '▼') . ' ' . abs($wfCmp['pct']) . '٪ عن النافذة السابقة (' . (int) $wfCmp['prev'] . ')',
-     'hint' => 'من ختم الإنجاز completed_at — تعديلٌ لاحقٌ على مهمةٍ منجزة لا يغيّر الرقم',
-     'url' => $wfMod('tasks', 'm.index', 'tasks')],
-    ['label' => 'متأخّرة الآن', 'value' => $x['overdue'], 'tone' => $x['overdue'] ? 'bad' : 'ok',
-     'hint' => 'مهامٌ مفتوحةٌ فات موعدُها — لقطةُ اللحظة', 'url' => $wfMod('tasks', 'm.index', 'tasks')],
-    ['label' => 'الالتزام بالموعد', 'value' => $wfOt['pct'] === null ? '—' : $wfOt['pct'] . '٪',
-     'tone' => $wfOt['pct'] === null ? 'g' : ($wfOt['pct'] >= 80 ? 'ok' : ($wfOt['pct'] >= 50 ? 'wn' : 'bad')),
-     'sub' => $wfOt['with_due'] ? $wfOt['on_time'] . ' في الموعد من ' . $wfOt['with_due'] . ' منجزةٍ لها موعد'
-            : 'لا منجزاتٍ لها موعدٌ في النافذة',
-     'hint' => 'يومُ الإنجاز (من completed_at) داخل يوم الموعد أو قبله'],
-    ['label' => 'تذاكر مفتوحة', 'value' => $x['open_tickets'], 'tone' => 'g',
-     'url' => $wfMod('tickets', 'support')],
-    ['label' => 'خرق SLA في النافذة', 'value' => $wfSla['n'], 'tone' => $wfSla['n'] ? 'bad' : 'ok',
-     'sub' => 'من ' . $wfSla['of'] . ' تذكرة في النافذة' . ($wfSla['capped'] ? ' (عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::SLA_SAMPLE_CAP . ')' : ''),
-     'url' => $wfMod('tickets', 'support')],
-    ['label' => 'مشاريع في خطر', 'value' => $wfRisk['n'], 'tone' => $wfRisk['n'] ? 'bad' : 'ok',
-     'sub' => 'صحةٌ دون ٥٥ من ' . $wfRisk['of'] . ' مشروعٍ مفتوح' . ($wfRisk['capped'] ? ' (بسقف ' . \App\Support\Workforce\ExecutionStats::HEALTH_SAMPLE_CAP . ')' : ''),
-     'url' => $wfMod('projects', 'm.index', 'projects')],
-    ['label' => 'اعتمادات معلّقة', 'value' => $x['pending_approvals'], 'tone' => $x['pending_approvals'] ? 'wn' : 'ok',
-     'url' => $wfMod('approvals', 'm.index', 'approvals')],
-]])
-
-<div class="card">
-    <h3>📈 اتجاه الإنجاز <span class="sub">مهامٌ أُنجزت لكل يومٍ في النافذة — النافذةُ الأطول من ٤٠ يوماً تُجمع حزماً متساوية</span></h3>
-    @include('partials.cc.trend', ['series' => $x['trend'], 'unit' => 'مهمة',
-        'empty' => 'لا مهامَّ أُنجزت في هذه النافذة'])
+{{-- الإنجازُ واتجاهُه في لوحٍ واحد، وما يعيقه بجانبه قائمةَ مصابيح --}}
+<div class="pe-run">
+    <section class="did"><header><b>{{ (int) $wfCmp['cur'] }}</b><div><h3>أُنجز في النافذة</h3>
+            <p title="من ختم الإنجاز completed_at — تعديلٌ لاحقٌ على مهمةٍ منجزة لا يغيّر الرقم">{{ $wfCmp['pct'] === null ? 'النافذة السابقة: ' . (int) ($wfCmp['prev'] ?? 0)
+            : ($wfCmp['pct'] >= 0 ? '▲' : '▼') . ' ' . abs($wfCmp['pct']) . '٪ عن النافذة السابقة (' . (int) $wfCmp['prev'] . ')' }}</p></div>
+            @if ($wfMod('tasks', 'm.index', 'tasks'))<a class="btn ghost sm" href="{{ $wfMod('tasks', 'm.index', 'tasks') }}">المهام ←</a>@endif</header>
+        @include('partials.cc.trend', ['series' => $x['trend'], 'unit' => 'مهمة',
+            'empty' => 'لا مهامَّ أُنجزت في هذه النافذة'])
+        <small>مهامٌ أُنجزت لكل يوم؛ والنافذةُ الأطول من ٤٠ يوماً تُجمع حزماً متساوية</small></section>
+    <ul class="lamps">
+    @foreach ([
+        ['متأخّرة الآن', $x['overdue'], $x['overdue'] ? 'bad' : 'ok', 'مهامٌ مفتوحةٌ فات موعدُها', $wfMod('tasks', 'm.index', 'tasks')],
+        ['الالتزام بالموعد', $wfOt['pct'] === null ? '—' : $wfOt['pct'] . '٪', $wfOt['pct'] === null ? '' : ($wfOt['pct'] >= 80 ? 'ok' : ($wfOt['pct'] >= 50 ? 'wn' : 'bad')),
+            $wfOt['with_due'] ? $wfOt['on_time'] . ' في الموعد من ' . $wfOt['with_due'] . ' منجزةٍ لها موعد' : 'لا منجزاتٍ لها موعدٌ في النافذة', null],
+        ['خرق SLA في النافذة', $wfSla['n'], $wfSla['n'] ? 'bad' : 'ok', 'من ' . $wfSla['of'] . ' تذكرة في النافذة' . ($wfSla['capped'] ? ' (عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::SLA_SAMPLE_CAP . ')' : ''), $wfMod('tickets', 'support')],
+        ['مشاريع في خطر', $wfRisk['n'], $wfRisk['n'] ? 'bad' : 'ok', 'صحةٌ دون ٥٥ من ' . $wfRisk['of'] . ' مشروعٍ مفتوح' . ($wfRisk['capped'] ? ' (بسقف ' . \App\Support\Workforce\ExecutionStats::HEALTH_SAMPLE_CAP . ')' : ''), $wfMod('projects', 'm.index', 'projects')],
+        ['اعتمادات معلّقة', $x['pending_approvals'], $x['pending_approvals'] ? 'wn' : 'ok', null, $wfMod('approvals', 'm.index', 'approvals')],
+        ['تذاكر مفتوحة', $x['open_tickets'], '', null, $wfMod('tickets', 'support')],
+        ['نشطون اليوم', $x['active_today'], '', 'لهم نبضةُ جلسةٍ منذ منتصف الليل', hub_is_owner() ? route('activity.index') : null],
+    ] as [$lL, $lV, $lT, $lS, $lU])
+        <li class="{{ $lT }}"><b>{{ $lV }}</b><span>@if ($lU)<a href="{{ $lU }}">{{ $lL }}</a>@else{{ $lL }}@endif @if ($lS)<small>{{ $lS }}</small>@endif</span></li>
+    @endforeach
+    </ul>
 </div>
 
-<div class="card pad0" style="margin-top:12px">
-    <div style="padding:14px 14px 0">
-        <h3 style="margin:0">🏷️ لوح الأقسام <span class="sub">القسمُ من ملفّ الموظف (employees.dept) عبر ربط الحساب — لا من حقل القسم الحرّ على المهمة</span></h3>
-    </div>
+@php $wfMax = max(1, ...collect($x['departments'])->flatMap(fn ($d) => [$d['open'], $d['overdue'], $d['done']])->push(1)->all()); @endphp
+<section class="pe-depts">
+    <h3>الأقسام <small>القسمُ من ملفّ الموظف</small></h3>
     <div class="tblwrap">
     <table class="tbl">
         <thead><tr>
@@ -85,9 +75,9 @@
             <tr>
                 <td><b>{{ $wfD['dept'] !== '' ? $wfD['dept'] : 'بلا قسم' }}</b></td>
                 <td class="sub">{{ $wfD['heads'] }}</td>
-                <td>{{ $wfD['open'] }}</td>
-                <td class="{{ $wfD['overdue'] ? 'txt-bad' : 'sub' }}">{{ $wfD['overdue'] }}</td>
-                <td>{{ $wfD['done'] }}</td>
+                <td><span class="bar" style="--v:{{ round($wfD['open'] / $wfMax * 100) }}%"><i></i>{{ $wfD['open'] }}</span></td>
+                <td><span class="bar late" style="--v:{{ round($wfD['overdue'] / $wfMax * 100) }}%"><i></i>{{ $wfD['overdue'] }}</span></td>
+                <td><span class="bar done" style="--v:{{ round($wfD['done'] / $wfMax * 100) }}%"><i></i>{{ $wfD['done'] }}</span></td>
                 <td>@if ($wfD['on_time_pct'] === null)<span class="sub">—</span>@else
                     <span class="bdg {{ $wfD['on_time_pct'] >= 80 ? 'ok' : ($wfD['on_time_pct'] >= 50 ? 'wn' : 'bad') }}">{{ $wfD['on_time_pct'] }}٪</span>@endif</td>
             </tr>
@@ -98,52 +88,22 @@
         </tbody>
     </table>
     </div>
-</div>
+</section>
 
 @php $wfL = $x['load']; @endphp
-<div class="card" style="margin-top:12px">
-    <h3>⚖️ ميزان الحمل <span class="sub">من لوحة القدرات على النافذة نفسها ({{ $wfL['from'] }} ← {{ $wfL['to'] }}) — إشاراتُ اختلالٍ لا ترتيبُ جدارة</span></h3>
-    <div class="cards">
-        <div class="stat"><span class="ico">🔥</span><b class="{{ count($wfL['over']) ? 'txt-bad' : '' }}">{{ count($wfL['over']) }}</b><span>فوق الطاقة (حمل > ١٠٠٪)</span></div>
-        <div class="stat"><span class="ico">🌤️</span><b>{{ count($wfL['idle']) }}</b><span>بلا تكليفٍ مفتوح</span></div>
-        <div class="stat"><span class="ico">⏰</span><b class="{{ count($wfL['heavy_overdue']) ? 'txt-bad' : '' }}">{{ count($wfL['heavy_overdue']) }}</b><span>تأخّرٌ كثيف ({{ \App\Support\Workforce\ExecutionStats::HEAVY_OVERDUE_MIN }}+ مهامَّ فائتة)</span></div>
-        <div class="stat"><span class="ico">📏</span><b>{{ $wfL['spread'] ? $wfL['spread']['gap'] . '٪' : '—' }}</b><span>تشتّت التوزيع (أعلى حملٍ − أدناه)</span></div>
+{{-- ميزان: الفارغُ في كفّة، والمثقلُ في كفّة، والميلُ من الأعداد نفسها --}}
+@php $wfTilt = max(-7, min(7, (count($wfL['over']) + count($wfL['heavy_overdue']) - count($wfL['idle'])) * 2)); @endphp
+<section class="pe-scale">
+    <header><h3>ميزان الحمل</h3><p>{{ $wfL['from'] }} ← {{ $wfL['to'] }} @if ($wfL['spread'])<b>تشتّت التوزيع {{ $wfL['spread']['gap'] }}٪</b>@endif</p></header>
+    <div class="arm" style="--t:{{ -$wfTilt }}deg" aria-hidden="true"><i></i></div>
+    <div class="pans">
+        <div class="idle"><h4><b>{{ count($wfL['idle']) }}</b>بلا تكليفٍ مفتوح</h4><ul>@foreach (array_slice($wfL['idle'], 0, 5) as $wfI)<li>@if (hub_can($wfU, 'hr', 'v'))<a href="{{ route('m.show', ['hr', $wfI['id']]) }}">{{ $wfI['name'] }}</a>@else{{ $wfI['name'] }}@endif</li>@endforeach</ul></div>
+        <div class="late"><h4><b>{{ count($wfL['heavy_overdue']) }}</b>تأخّرٌ كثيف ({{ \App\Support\Workforce\ExecutionStats::HEAVY_OVERDUE_MIN }}+ مهامَّ فائتة)</h4><ul>@foreach (array_slice($wfL['heavy_overdue'], 0, 5) as $wfH)<li>{{ $wfH['name'] }} <b>{{ $wfH['n'] }}</b></li>@endforeach</ul></div>
+        <div class="over"><h4><b>{{ count($wfL['over']) }}</b>فوق الطاقة</h4><ul>@foreach (array_slice($wfL['over'], 0, 5) as $wfO)<li>@if (hub_can($wfU, 'hr', 'v'))<a href="{{ route('m.show', ['hr', $wfO['id']]) }}">{{ $wfO['name'] }}</a>@else{{ $wfO['name'] }}@endif <b>{{ $wfO['load'] }}٪</b></li>@endforeach</ul></div>
     </div>
-
-    @if (count($wfL['over']) || count($wfL['heavy_overdue']) || count($wfL['idle']))
-        <div class="crow" style="flex-wrap:wrap;gap:16px;align-items:flex-start">
-            @if (count($wfL['over']))
-                <div>
-                    <div class="sub"><b>فوق طاقتهم:</b></div>
-                    @foreach (array_slice($wfL['over'], 0, 5) as $wfO)
-                        <div class="sub">🔥 @if (hub_can($wfU, 'hr', 'v'))<a href="{{ route('m.show', ['hr', $wfO['id']]) }}">{{ $wfO['name'] }}</a>@else{{ $wfO['name'] }}@endif — حمله {{ $wfO['load'] }}٪</div>
-                    @endforeach
-                </div>
-            @endif
-            @if (count($wfL['heavy_overdue']))
-                <div>
-                    <div class="sub"><b>تأخّرٌ كثيف:</b></div>
-                    @foreach (array_slice($wfL['heavy_overdue'], 0, 5) as $wfH)
-                        <div class="sub">⏰ {{ $wfH['name'] }} — {{ $wfH['n'] }} مهامَّ فائتةُ الموعد</div>
-                    @endforeach
-                </div>
-            @endif
-            @if (count($wfL['idle']))
-                <div>
-                    <div class="sub"><b>بلا تكليفٍ مفتوح:</b></div>
-                    @foreach (array_slice($wfL['idle'], 0, 5) as $wfI)
-                        <div class="sub">🌤️ @if (hub_can($wfU, 'hr', 'v'))<a href="{{ route('m.show', ['hr', $wfI['id']]) }}">{{ $wfI['name'] }}</a>@else{{ $wfI['name'] }}@endif</div>
-                    @endforeach
-                </div>
-            @endif
-        </div>
-    @else
-        @include('partials.empty', ['icon' => '⚖️', 'text' => 'لا اختلالَ ظاهرٌ في التوزيع على هذه النافذة'])
-    @endif
-    @if ($wfL['unlinked'])
-        <div class="sub" style="margin-top:8px">⚠️ {{ $wfL['unlinked'] }} موظفاً بلا حساب مستخدمٍ مربوط — لا تُحتسب مهامُهم في الميزان. اربطهم من ملفاتهم الوظيفية.</div>
-    @endif
-</div>
+    @if (! count($wfL['over']) && ! count($wfL['heavy_overdue']) && ! count($wfL['idle']))<p class="sub">لا اختلالَ ظاهرٌ في التوزيع على هذه النافذة</p>@endif
+    @if ($wfL['unlinked'])<p class="sub">⚠️ {{ $wfL['unlinked'] }} موظفاً بلا حساب مستخدمٍ مربوط — لا تُحتسب مهامُهم في الميزان. اربطهم من ملفاتهم الوظيفية.</p>@endif
+</section>
 
 {{-- ── Control Plane: Phase 7 (WP-7.4) — الاختناقات ── --}}
 @php
@@ -156,25 +116,22 @@
         : ($h >= 48 ? number_format($h / 24, 1) . ' يوماً' : number_format($h, 1) . ' ساعة');
     $bnSigN = count($bnSig['proj.stalled']) + count($bnSig['proj.blockers']) + count($bnSig['sla.breach']);
 @endphp
-<div class="card" style="margin-top:12px">
-    <h3>🚧 أين الاختناق؟ <span class="sub">مراحلُ انتظارٍ ومكوثُ حالاتٍ ومعوّقاتٌ بلَّغها الفريقُ بنفسِه — من السجلات القائمة، لا مراقبةٌ شخصية</span></h3>
+{{-- الاختناقُ أبواباً: كلما كثر المنتظرون ضاق الباب، وعمرُ أقدمِهم تحته --}}
+@php
+    $bnG = [
+        ['اعتمادات تنتظر الحسم', $bnW['approvals']['pending'], $bnW['approvals']['oldest_days'] !== null ? 'أقدمُها منذ ' . $bnW['approvals']['oldest_days'] . ' يوماً' : null],
+        ['تذاكر «بانتظار العميل»', $bnW['tickets_waiting']['n'], $bnW['tickets_waiting']['oldest_days'] !== null ? 'أقدمُها بلا تحديث منذ ' . $bnW['tickets_waiting']['oldest_days'] . ' يوماً' : null],
+        ['مهام «متوقفة»', $bnW['tasks_paused']['n'], $bnW['tasks_paused']['oldest_days'] !== null ? 'أقدمُها بلا تحديث منذ ' . $bnW['tasks_paused']['oldest_days'] . ' يوماً' : null],
+        ['مهام راكدة', $bnS['n'], 'مفتوحة بلا مساسٍ منذ ' . $bnS['threshold_days'] . '+ أيام'],
+        ['مرات إعادة فتح تذاكر', $bnR['total'], 'على ' . $bnR['n'] . ' تذكرة' . ($bnR['capped'] ? ' — عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::REOPEN_SAMPLE_CAP : '')],
+    ];
+    $bnMax = max(1, ...array_column($bnG, 1));
+@endphp
+<section class="pe-throat">
+    <header><h3>أين الاختناق؟</h3><p>متوسط انتظار الاعتماد <b>{{ $bnH($bnW['approvals']['avg_h']) }}</b> ({{ $bnW['approvals']['decided_n'] }} حُسم في النافذة{{ $bnW['approvals']['capped'] ? ' — عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::WAIT_SAMPLE_CAP : '' }})</p></header>
+    <ol>@foreach ($bnG as [$gL, $gN, $gS])<li class="{{ $gN ? '' : 'free' }}" style="--g:{{ round($gN / $bnMax * 34) }}px"><span class="gate" aria-hidden="true"></span><b>{{ $gN }}</b><span>{{ $gL }}</span>@if ($gS)<small>{{ $gS }}</small>@endif</li>@endforeach</ol>
 
-    <div class="cards">
-        <div class="stat"><span class="ico">🗳️</span><b class="{{ $bnW['approvals']['pending'] ? 'txt-bad' : '' }}">{{ $bnW['approvals']['pending'] }}</b>
-            <span>اعتمادات تنتظر الحسم{{ $bnW['approvals']['oldest_days'] !== null ? ' — أقدمُها منذ ' . $bnW['approvals']['oldest_days'] . ' يوماً' : '' }}</span></div>
-        <div class="stat"><span class="ico">⏱️</span><b>{{ $bnH($bnW['approvals']['avg_h']) }}</b>
-            <span>متوسط انتظار الاعتماد ({{ $bnW['approvals']['decided_n'] }} حُسم في النافذة{{ $bnW['approvals']['capped'] ? ' — عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::WAIT_SAMPLE_CAP : '' }})</span></div>
-        <div class="stat"><span class="ico">📮</span><b>{{ $bnW['tickets_waiting']['n'] }}</b>
-            <span>تذاكر «بانتظار العميل»{{ $bnW['tickets_waiting']['oldest_days'] !== null ? ' — أقدمُها بلا تحديث منذ ' . $bnW['tickets_waiting']['oldest_days'] . ' يوماً' : '' }}</span></div>
-        <div class="stat"><span class="ico">⏸️</span><b>{{ $bnW['tasks_paused']['n'] }}</b>
-            <span>مهام «متوقفة»{{ $bnW['tasks_paused']['oldest_days'] !== null ? ' — أقدمُها بلا تحديث منذ ' . $bnW['tasks_paused']['oldest_days'] . ' يوماً' : '' }}</span></div>
-        <div class="stat"><span class="ico">🕸️</span><b class="{{ $bnS['n'] ? 'txt-bad' : '' }}">{{ $bnS['n'] }}</b>
-            <span>مهام راكدة (مفتوحة بلا مساسٍ منذ {{ $bnS['threshold_days'] }}+ أيام)</span></div>
-        <div class="stat"><span class="ico">🔁</span><b class="{{ $bnR['n'] ? 'txt-bad' : '' }}">{{ $bnR['total'] }}</b>
-            <span>مرات إعادة فتح تذاكر (على {{ $bnR['n'] }} تذكرة{{ $bnR['capped'] ? ' — عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::REOPEN_SAMPLE_CAP : '' }})</span></div>
-    </div>
-
-    <div class="crow" style="flex-wrap:wrap;gap:16px;align-items:flex-start;margin-top:10px">
+    <div class="names">
         @if (count($bnS['rows']))
             <div>
                 <div class="sub"><b>الأقدمُ ركوداً:</b></div>
@@ -193,11 +150,12 @@
             </div>
         @endif
     </div>
-</div>
+</section>
 
-<div class="card pad0" style="margin-top:12px">
-    <div style="padding:14px 14px 0">
-        <h3 style="margin:0">⏳ مكوث الحالات <span class="sub">من قيود التدقيق في النافذة ({{ $bn['dwell']['sample'] }} قيدَ تغييرِ حالة{{ $bn['dwell']['capped'] ? ' — عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::DWELL_SAMPLE_CAP . ' لكل وحدة' : '' }}) — الحالةُ المنتهية لا يُعدّ لها مكوثٌ مفتوح</span></h3>
+@php $bnDm = max(1, ...collect($bn['dwell']['rows'])->pluck('avg_h')->map(fn ($v) => (float) $v)->push(1)->all()); @endphp
+<section class="pe-depts">
+    <div>
+        <h3>مكوث الحالات <small>من قيود التدقيق في النافذة ({{ $bn['dwell']['sample'] }} قيدَ تغييرِ حالة{{ $bn['dwell']['capped'] ? ' — عيّنة بسقف ' . \App\Support\Workforce\ExecutionStats::DWELL_SAMPLE_CAP . ' لكل وحدة' : '' }})</small></h3>
     </div>
     <div class="tblwrap">
     <table class="tbl">
@@ -208,7 +166,7 @@
                 <td class="sub">{{ ['tasks' => 'المهام', 'tickets' => 'التذاكر'][$bnD['module']] ?? $bnD['module'] }}</td>
                 <td><b>{{ $bnD['status'] }}</b>@if ($bnD['open']) <span class="sub">({{ $bnD['open'] }} فيها الآن)</span>@endif</td>
                 <td>{{ $bnD['n'] }}</td>
-                <td>{{ $bnH($bnD['avg_h']) }}</td>
+                <td><span class="bar" style="--v:{{ round((float) $bnD['avg_h'] / $bnDm * 100) }}%"><i></i>{{ $bnH($bnD['avg_h']) }}</span></td>
                 <td class="sub">{{ $bnH($bnD['max_h']) }}</td>
             </tr>
         @empty
@@ -218,16 +176,14 @@
         </tbody>
     </table>
     </div>
-</div>
+</section>
 
-<div class="card" style="margin-top:12px">
-    <h3>🚧 أكثر المعوّقات تكراراً <span class="sub">ممّا كتبه الفريقُ نفسُه: بندُ «ما المشكلات؟» في تقارير العمل وسببُ التأخير على المهام — تجميعٌ بالنصّ لا استنتاجٌ يدّعي ما لم يُكتب</span></h3>
+<div class="pe-two">
+<section class="pe-said">
+    <h3>أكثر المعوّقات تكراراً <small>كما كتبها الفريق</small></h3>
     @if (count($bn['blockers']['rows']))
         @foreach ($bn['blockers']['rows'] as $bnB)
-            <div class="sub" style="margin:4px 0">
-                <span class="bdg {{ $bnB['n'] >= 3 ? 'bad' : ($bnB['n'] >= 2 ? 'wn' : 'g') }}">×{{ $bnB['n'] }}</span>
-                {{ $bnB['text'] }} <span class="sub">— {{ $bnB['source'] }}</span>
-            </div>
+            <blockquote class="{{ $bnB['n'] >= 3 ? 'x3' : ($bnB['n'] >= 2 ? 'x2' : '') }}"><b>×{{ $bnB['n'] }}</b><p>{{ $bnB['text'] }}<small>{{ $bnB['source'] }}</small></p></blockquote>
         @endforeach
         @if ($bn['blockers']['total'] > count($bn['blockers']['rows']))
             <div class="sub" style="margin-top:6px">و{{ $bn['blockers']['total'] - count($bn['blockers']['rows']) }} معوّقاً آخر أقلَّ تكراراً في النافذة.</div>
@@ -235,12 +191,12 @@
     @else
         @include('partials.empty', ['icon' => '🚧', 'text' => 'لا معوّقاتٍ مدوَّنةً في هذه النافذة — تظهر هنا حين يذكرها الفريق في تقارير العمل أو أسباب التأخير'])
     @endif
-</div>
+</section>
 
-<div class="card" style="margin-top:12px">
-    <h3>📡 إشارات مركز الفعل <span class="sub">تُقرأ من مركز الفعل نفسِه لا تُحسب مرّتين — ما تراه هنا هو ما يراه هناك بالمفتاح الواحد</span></h3>
+<section class="pe-said">
+    <h3>إشارات مركز الفعل</h3>
     @if ($bnSigN)
-        <div class="crow" style="flex-wrap:wrap;gap:16px;align-items:flex-start">
+        <div class="names">
             @foreach ([['proj.stalled', '🕸️', 'مشاريع راكدة'], ['proj.blockers', '🚧', 'حواجب مبلَّغة'], ['sla.breach', '⏱️', 'خرق SLA']] as [$bnK, $bnI, $bnL])
                 @if (count($bnSig[$bnK]))
                     <div>
@@ -256,11 +212,11 @@
     @else
         @include('partials.empty', ['icon' => '📡', 'text' => 'لا إشاراتِ ركودٍ أو حواجبَ أو خرقِ SLA حيّةً الآن في مركز الفعل'])
     @endif
+</section>
 </div>
 
-<div class="card" style="margin-top:12px">
-    <h3>كيف تقرأ هذه الأرقام؟</h3>
-    <div class="sub" style="line-height:2">
+<details class="pe-how"><summary>كيف تقرأ هذه الأرقام؟</summary>
+    <p>
         <b>أُنجز</b> و<b>الالتزام</b> من ختم الإنجاز (<span class="mono ltr">completed_at</span>) الذي يُسجَّل لحظةَ دخول المهمة حالةَ الإنجاز — فتعديلُ مهمةٍ منجزةٍ لاحقاً لا يقلب التاريخ.<br>
         <b>المفتوح/المنتهي</b> بقاموس الحالات الموحّد (<span class="mono ltr">hub_open_scope</span>) — الرقمُ هنا هو نفسُه في كل الشاشات.<br>
         <b>خرق SLA</b> بسياسة الدعم نفسِها (أولوية ← مهلة استجابةٍ وحلّ)، على تذاكر النافذة بسقفِ عيّنةٍ معلَن.<br>
@@ -269,6 +225,5 @@
         <b>المعوّقات</b> نصوصُ الفريق حرفياً (تقاريرُ العمل وأسبابُ التأخير — الأسبابُ بتاريخ آخرِ تحديثٍ لأن العمود بلا ختمِ وقتٍ خاص)، و<b>إعادةُ الفتح</b> عدّادٌ تراكميّ يُختم لحظةَ الارتداد.<br>
         <b>إشارات مركز الفعل</b> (مشاريعُ راكدة، حواجبُ، خرقُ SLA) تُقرأ من محرّكها القائم كما هي — فلا يقول مركزُ الفعل شيئاً وهذه الشاشةُ شيئاً آخر.<br>
         🚫 لا تدخل زياراتُ الصفحات ولا أيُّ درجةٍ أمنية في هذه الأرقام، ولا يُرتَّب موظفٌ بنشاطه الشخصي — هذه شاشةُ تنفيذٍ لا مراقبة.
-    </div>
-</div>
+    </p></details>
 @endsection

@@ -11,33 +11,10 @@
     $trHcps = hub_scope(\App\Models\Hcp::whereNull('deleted_at')->whereIn('territory_id', $trSub), 'hcps')->count();
     $trFacs = hub_scope(\App\Models\Facility::whereNull('deleted_at')->whereIn('territory_id', $trSub), 'facilities')->count();
 @endphp
-<div class="card">
-    <h3 class="cardtitle">🗺️ موقعها في الشجرة</h3>
-    <div class="crow">
-        @if ($trParent)
-            <a class="chip" href="{{ route('m.show', ['territories', $trParent->id]) }}">⬆️ {{ $trParent->name }}</a>
-            <span class="sub">/</span>
-        @endif
-        <span class="chip"><b>{{ $row->name }}</b>@if ($row->kind) — {{ $row->kind }}@endif</span>
-        @foreach ($trKids as $k)
-            <a class="chip" href="{{ route('m.show', ['territories', $k->id]) }}">⬇️ {{ $k->name }}</a>
-        @endforeach
-    </div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:8px">
-        <div><div class="sub">مقدمو رعاية (مع الفروع)</div><b class="mono">{{ $trHcps }}</b></div>
-        <div><div class="sub">منشآت (مع الفروع)</div><b class="mono">{{ $trFacs }}</b></div>
-        <div><div class="sub">إسنادات سارية</div><b class="mono">{{ $trAssigns->count() }}</b></div>
-    </div>
-</div>
-<div class="card">
-    <h3 class="cardtitle">🧭 من يغطيها الآن</h3>
-    @forelse ($trAssigns as $a)
-        <div class="crow" style="margin-bottom:4px">
-            <a class="chip" href="{{ route('m.show', ['terrassigns', $a->id]) }}">{{ $trRepNames[$a->emp_id] ?? '؟' }}</a>
-            @if ($a->role)<span class="bdg">{{ $a->role }}</span>@endif
-            <span class="sub">منذ {{ optional($a->date_start)->format('Y-m-d') }}@if ($a->territory_id !== $row->id) — في منطقةٍ فرعية@endif</span>
-        </div>
-    @empty
-        <div class="sub">لا مندوبَ يغطيها — يُفتح الإسناد من وحدة «إسناد المناطق»، والنقلُ إنهاءُ إسنادٍ وفتحُ غيرِه لا تعديلُ التاريخ.</div>
-    @endforelse
-</div>
+<section class="wq-box"><h4>موقعها في الشجرة</h4>
+    <ul class="wq-kin">@if ($trParent)<li class="up"><a href="{{ route('m.show', ['territories', $trParent->id]) }}"><small>تتبع</small><b>{{ $trParent->name }}</b></a></li>@endif
+        <li class="me"><span><small>{{ $row->kind ?: 'هذه المنطقة' }}</small><b>{{ $row->name }}</b></span></li>
+        @foreach ($trKids as $k)<li><a href="{{ route('m.show', ['territories', $k->id]) }}"><small>{{ $k->kind ?: 'فرع' }}</small><b>{{ $k->name }}</b></a></li>@endforeach</ul>
+    <dl class="wq-facts"><div><dt>مقدمو رعاية (مع الفروع)</dt><dd>{{ $trHcps }}</dd></div><div><dt>منشآت (مع الفروع)</dt><dd>{{ $trFacs }}</dd></div><div><dt>إسنادات سارية</dt><dd>{{ $trAssigns->count() }}</dd></div></dl>
+    <h4>من يغطيها الآن</h4><ul class="wq-ppl">@forelse ($trAssigns as $a)<li><a href="{{ route('m.show', ['terrassigns', $a->id]) }}">{{ $trRepNames[$a->emp_id] ?? '؟' }}</a><small>@if ($a->role){{ $a->role }}، @endif منذ {{ optional($a->date_start)->format('Y-m-d') }}@if ($a->territory_id !== $row->id) — في منطقةٍ فرعية@endif</small></li>
+        @empty<li class="z">لا مندوبَ يغطيها — يُفتح الإسناد من وحدة «إسناد المناطق»، والنقلُ إنهاءُ إسنادٍ وفتحُ غيرِه لا تعديلُ التاريخ.</li>@endforelse</ul></section>

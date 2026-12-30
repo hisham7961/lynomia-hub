@@ -4,29 +4,11 @@
     $fcHcps = hub_scope(\App\Models\Hcp::whereNull('deleted_at')
         ->whereJsonContains('facility_ids', $row->id), 'hcps')->orderBy('name')->get(['id', 'name', 'specialty']);
 @endphp
-<div class="card">
-    <h3 class="cardtitle">📍 الموقع والنطاق</h3>
+<section class="wq-geo"><span class="wq-pin {{ $fcHasGeo ? 'on' : '' }}" aria-hidden="true"><i></i></span><div><h3>الموقع والنطاق</h3>
     @if ($fcHasGeo)
-        <div class="crow">
-            <span class="chip mono">{{ rtrim(rtrim(number_format((float) $row->lat, 7), '0'), '.') }}, {{ rtrim(rtrim(number_format((float) $row->lng, 7), '0'), '.') }}</span>
-            @if ($row->radius_m)<span class="chip">⭕ نطاق {{ number_format((int) $row->radius_m) }} م</span>@endif
-            {{-- مصدرُ الخريطة إعدادٌ واحد (maps.tiles) — رابطٌ خارجيّ أو خريطةٌ خاصّة أو لا خرائط --}}
-            @include('partials.map_point', ['lat' => $row->lat, 'lng' => $row->lng, 'label' => '🗺️ افتح على الخريطة'])
-        </div>
-        @unless ($row->radius_m)
-            <div class="sub" style="margin-top:6px">بلا نطاق وصول — زيارات هذه المنشأة لن تُصنَّف «داخل/خارج الموقع» حتى يُحدَّد.</div>
-        @endunless
-    @else
-        <div class="sub">لا إحداثيات بعد — من خرائط الهاتف: ضغطةٌ مطوّلة على المنشأة تعطي خطَّي العرض والطول.</div>
-    @endif
-</div>
-@if ($fcHcps->isNotEmpty())
-    <div class="card">
-        <h3 class="cardtitle">🩺 يعمل هنا <span class="bdg g">{{ $fcHcps->count() }}</span></h3>
-        <div class="crow">
-            @foreach ($fcHcps as $h)
-                <a class="chip" href="{{ route('m.show', ['hcps', $h->id]) }}">{{ $h->name }}@if ($h->specialty) — {{ $h->specialty }}@endif</a>
-            @endforeach
-        </div>
-    </div>
-@endif
+        <p><bdi class="mono">{{ rtrim(rtrim(number_format((float) $row->lat, 7), '0'), '.') }}, {{ rtrim(rtrim(number_format((float) $row->lng, 7), '0'), '.') }}</bdi>@if ($row->radius_m)، نطاق {{ number_format((int) $row->radius_m) }} م@endif</p>
+        {{-- مصدرُ الخريطة إعدادٌ واحد (maps.tiles) — رابطٌ خارجيّ أو خريطةٌ خاصّة أو لا خرائط --}}
+        @include('partials.map_point', ['lat' => $row->lat, 'lng' => $row->lng, 'label' => 'افتح على الخريطة'])
+        @unless ($row->radius_m)<p class="wq-nil">بلا نطاق وصول — زيارات هذه المنشأة لن تُصنَّف «داخل/خارج الموقع» حتى يُحدَّد.</p>@endunless
+    @else<p class="wq-nil">لا إحداثيات بعد — من خرائط الهاتف: ضغطةٌ مطوّلة على المنشأة تعطي خطَّي العرض والطول.</p>@endif
+    @if ($fcHcps->isNotEmpty())<h4>يعمل هنا {{ $fcHcps->count() }}</h4><ul class="wq-ppl">@foreach ($fcHcps as $h)<li><a href="{{ route('m.show', ['hcps', $h->id]) }}">{{ $h->name }}</a>@if ($h->specialty)<small>{{ $h->specialty }}</small>@endif</li>@endforeach</ul>@endif</div></section>

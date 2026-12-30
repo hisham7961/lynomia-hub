@@ -12,10 +12,7 @@
 <div class="hero">
     <div>
         <h2>📈 باني مؤشرات KPI</h2>
-        <div class="sub">
-            عرّف مؤشراتك أنت — <b>عدد أو مجموع أو متوسط</b> فوق أي وحدة بفلتر حالة، أو <b>نسبة بين مقياسين</b>.
-            القيم محسوبة حيّاً من بياناتك، بلا كود ولا صيغ حرة.
-        </div>
+        <div class="sub">عدٌّ أو مجموعٌ أو متوسطٌ فوق أي وحدة، أو نسبةٌ بين مقياسين — محسوبةٌ حيّاً من بياناتك.</div>
     </div>
 </div>
 
@@ -32,15 +29,145 @@
 @endphp
 
 @if (count($rows))
-    @include('partials.cc.kpis', ['items' => [
-        ['label' => 'مؤشّرات نشطة', 'value' => $summary['total'], 'sub' => 'في اللوحات والملخّص'],
-        ['label' => $H['on'], 'value' => $summary['on'], 'tone' => $summary['on'] ? 'ok' : ''],
-        ['label' => $H['warn'], 'value' => $summary['warn'], 'tone' => $summary['warn'] ? 'wn' : ''],
-        ['label' => 'خارج الهدف', 'value' => $summary['off'], 'tone' => $summary['off'] ? 'bad' : ''],
-        ['label' => 'لا يُقاس', 'value' => $summary['dead'] + $summary['nodata'], 'tone' => ($summary['dead'] + $summary['nodata']) ? 'wn' : '',
-         'hint' => 'فلترٌ لا يطابق سجلّ وحدته، أو معادلةٌ لا تُحسب'],
-        ['label' => 'بلا هدف', 'value' => $summary['notarget'], 'sub' => 'لا يُحكم عليه'],
-    ]])
+    <ul class="pe-sig" aria-label="صحّة المؤشّرات">
+        <li class="all"><b>{{ $summary['total'] }}</b><span>مؤشّرات نشطة</span></li>
+        <li class="on"><b>{{ $summary['on'] }}</b><span>{{ $H['on'] }}</span></li>
+        <li class="wn"><b>{{ $summary['warn'] }}</b><span>{{ $H['warn'] }}</span></li>
+        <li class="off"><b>{{ $summary['off'] }}</b><span>خارج الهدف</span></li>
+        <li class="dead" title="فلترٌ لا يطابق سجلّ وحدته، أو معادلةٌ لا تُحسب"><b>{{ $summary['dead'] + $summary['nodata'] }}</b><span>لا يُقاس</span></li>
+        <li><b>{{ $summary['notarget'] }}</b><span>بلا هدف — لا يُحكم عليه</span></li>
+    </ul>
+@endif
+
+{{-- المؤشرات: كل واحد بمعادلته وأزراره — لا بطاقةٌ صمّاء لا يُعرف مِمَّ حُسبت --}}
+@if (count($kpis))
+    <div class="pe-wall">
+        @foreach ($kpis as $i => $k)
+            @php
+                $x = $rowsById[$k['id']] ?? null; $xv = $x;
+                $gOk = $k['value'] !== null && $k['target'] !== null && (float) $k['target'] > 0 && (float) $k['value'] >= 0;
+                $gMax = $gOk ? max((float) $k['value'], (float) $k['target']) * 1.18 : 1;
+                $pts = collect($x['trend']['series'] ?? [])->pluck('value')->map(fn ($v) => (float) $v)->values();
+                $pLo = $pts->min(); $pR = max(0.0001, $pts->max() - $pLo);
+            @endphp
+            <article class="{{ $k['active'] ? '' : 'off' }} {{ $editing?->id === $k['id'] ? 'edt' : '' }} {{ 'k-' . ($x['health'] ?? 'nodata') }}">
+                {{-- العدّاد: القوسُ الداخليُّ القيمةُ، والخارجيُّ منطقةُ الهدف --}}
+                <div class="dial {{ $gOk ? '' : 'nil' }} {{ $k['good'] === 'up' ? 'up' : 'down' }}" style="--v:{{ $gOk ? round($k['value'] / $gMax * 100, 1) : 0 }};--t:{{ $gOk ? round($k['target'] / $gMax * 100, 1) : 0 }}">
+                    <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
+                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'])) }}
+                    </b>
+                    @if ($k['target'] !== null)
+                        <span class="bdg {{ $k['tone'] ?: 'g' }}">
+                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
+                        </span>
+                    @endif
+                </div>
+                <div class="say">
+                    <h3>{{ $k['name'] }}</h3>
+                    @unless ($k['active'])<span class="bdg" title="لا يظهر في اللوحات ولا الملخّص">⏸ موقوف</span>@endunless
+                    @if ($k['value'] === null)
+                        <span class="bdg wn" title="وحدةٌ خارج نطاقك، أو عمودٌ غير رقمي، أو قسمةٌ على صفر">لا تُحسب</span>
+                    @endif
+                    @if ($x)
+                        <span class="bdg {{ $healthTone[$x['health']] ?? '' }}">{{ $H[$x['health']] }}</span>
+                        @if ($x['variance'] !== null)
+                            <span class="bdg g mono" title="القيمة − الهدف، بإشارة الاتجاه">
+                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance']) }}</span>
+                        @endif
+                        @if ($x['trend']['delta'] !== null)
+                            <span class="bdg g mono" title="من أوّل نقطةٍ إلى آخرها في اللقطة اليومية">
+                                {{ $x['trend']['dir'] === 'up' ? '↑' : ($x['trend']['dir'] === 'down' ? '↓' : '→') }}
+                                {{ $num($x['trend']['delta']) }} · {{ $x['trend']['points'] }} نقطة</span>
+                        @endif
+                    @endif
+                    @if ($pts->count() > 1)
+                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first()) }} إلى {{ $num($pts->last()) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
+                    @endif
+                    {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
+                    <div class="sub">🧮 {{ $k['explain'] }}</div>
+                    @if ($x)
+                        <div class="sub">
+                            📐 {{ $x['kind_label'] }}
+                            @if ($x['owner']) · 👤 {{ $x['owner'] }}@endif
+                            @if ($x['period']) · 🗓️ {{ $x['period'] }}@endif
+                        </div>
+                        {{-- **من أين جاء الهدف؟** رقمٌ صامتٌ في لوحةِ إدارةٍ يُحاسَب به
+                             أحدٌ على ما لم يلتزم به — فالنسبُ يُعرض مع الرقم لا بعده. --}}
+                        @if ($x['target'] !== null && $x['target_basis'])
+                            <div class="sub">
+                                @if ($x['target_basis'] === 'baseline')
+                                    <span class="bdg g">📏 خطُّ أساسٍ مقيس</span>
+                                @elseif ($x['target_basis'] === 'policy')
+                                    <span class="bdg g">📜 التزامٌ معلَن</span>
+                                @else
+                                    <span class="bdg g">✍️ تقديرٌ مبدئيّ</span>
+                                @endif
+                                {{ $x['target_note'] }}
+                            </div>
+                        @endif
+                        @if ($x['missing'] || $x['needs_owner'])
+                            <div class="sub" style="color:var(--watch)">
+                                🧩 ناقصُ الإعداد:
+                                {{ implode(' · ', array_merge($x['missing'], $x['needs_owner'] ? ['بلا مالك'] : [])) }}
+                            </div>
+                        @endif
+                        {{-- **المرشَّحُ بدليله** — والاعتمادُ نقرةٌ واعية، لا إسنادٌ يقع وحدَه --}}
+                        @php $sug = ($suggest ?? [])[$k['id']] ?? null; @endphp
+                        @if ($x['needs_owner'] && $sug)
+                            <div class="sub">
+                                @if ($sug['user_id'])
+                                    🎯 <b>المرشَّح:</b> {{ $sug['name'] }}
+                                    <span class="bdg {{ $sug['confidence'] === 'strong' ? 'ok' : 'wn' }}">
+                                        {{ $sug['confidence'] === 'strong' ? 'دليلٌ قويّ' : 'دليلٌ ضعيف — راجِعه' }}</span>
+                                    <form method="POST" action="{{ route('kpis.adopt', $k['id']) }}" style="display:inline">
+                                        @csrf<button class="btn ghost xs">✓ اعتمد</button>
+                                    </form>
+                                    <div class="sub">{{ $sug['why'] }}</div>
+                                @else
+                                    🎯 <b>لا مرشَّح:</b> {{ $sug['why'] }}
+                                @endif
+                            </div>
+                        @endif
+                    @endif
+                    @if ($x)
+                        @foreach ($x['dead'] as $d)
+                            <div class="sub" style="color:var(--watch)">
+                                ⚠️ فلترٌ لا يطابق السجل: «{{ $d['status'] }}» في {{ $d['label'] }} — {{ $d['why'] }}
+                            </div>
+                        @endforeach
+                    @endif
+                </div>
+                <div class="kpiacts">
+                    <a class="btn ghost xs" href="{{ route('kpis.index') }}?edit={{ $k['id'] }}#kpiform"
+                       aria-label="تعديل المؤشر {{ $k['name'] }}">✏️ تعديل</a>
+                    <form method="POST" action="{{ route('kpis.toggle', $k['id']) }}">@csrf
+                        <button class="btn ghost xs" aria-label="{{ $k['active'] ? 'إيقاف' : 'تشغيل' }} المؤشر {{ $k['name'] }}">
+                            {{ $k['active'] ? '⏸ إيقاف' : '▶️ تشغيل' }}
+                        </button>
+                    </form>
+                    @if ($i > 0)
+                        <form method="POST" action="{{ route('kpis.move', $k['id']) }}">@csrf
+                            <input type="hidden" name="dir" value="up">
+                            <button class="btn ghost xs" aria-label="رفع {{ $k['name'] }}" title="ارفعه في الترتيب">↑</button>
+                        </form>
+                    @endif
+                    @if ($i < count($kpis) - 1)
+                        <form method="POST" action="{{ route('kpis.move', $k['id']) }}">@csrf
+                            <input type="hidden" name="dir" value="down">
+                            <button class="btn ghost xs" aria-label="خفض {{ $k['name'] }}" title="اخفضه في الترتيب">↓</button>
+                        </form>
+                    @endif
+                    <form method="POST" action="{{ route('kpis.destroy', $k['id']) }}"
+                          data-confirm="حذف المؤشر نهائياً؟ «إيقاف» يُخفيه ويُبقي معادلته.">
+                        @csrf @method('DELETE')
+                        <button class="btn ghost xs" aria-label="حذف المؤشر {{ $k['name'] }}">🗑 حذف</button>
+                    </form>
+                </div>
+            </article>
+        @endforeach
+    </div>
+@else
+    <p class="pe-none">لا مؤشرات بعد — ابنِ أول مؤشر أدناه 👇</p>
 @endif
 
 @if ($aiKpi && ((string) setting('ai.kpi_insights', '0') === '1' || $insights || $ideas))
@@ -67,12 +194,9 @@
 @endif
 
 @if (count($off))
-    <div class="card">
-        <h3 class="cardtitle">🎯 خارج الهدف — وما لا يُقاس معه</h3>
-        <div class="sub" style="margin-bottom:8px">
-            <b>الانحراف</b> = القيمة − الهدف، <b>بإشارة الاتجاه</b>: تحت الهدف سالبٌ صعوداً وموجبٌ نزولاً —
-            فالطرحُ وحده يقول العكسَ في نصف الحالات.
-        </div>
+    <section class="pe-off">
+        <h3>خارج الهدف — وما لا يُقاس معه</h3>
+        <p class="sub"><b>الانحراف</b> = القيمة − الهدف بإشارة الاتجاه: السالبُ خلف الهدف دائماً.</p>
         <div class="tblwrap"><table class="tbl">
             <thead><tr><th scope="col">المؤشّر</th><th scope="col">المالك</th><th scope="col">الدورة</th>
                 <th scope="col">القيمة / الهدف</th><th scope="col">الانحراف</th>
@@ -81,9 +205,9 @@
             @foreach ($off as $k)
                 <tr>
                     <td><b>{{ $k['name'] }}</b>
-                        <div class="sub mono" style="font-size:12px">🧮 {{ $k['explain'] }}</div>
+                        <div class="sub">🧮 {{ $k['explain'] }}</div>
                         @foreach ($k['dead'] as $d)
-                            <div class="sub" style="color:var(--wn)">
+                            <div class="sub" style="color:var(--watch)">
                                 ⚠️ فلترٌ لا يطابق السجل: «{{ $d['status'] }}» في {{ $d['label'] }} — {{ $d['why'] }}
                             </div>
                         @endforeach
@@ -113,11 +237,9 @@
             @endforeach
             </tbody>
         </table></div>
-    </div>
+    </section>
 @elseif (count($rows))
-    <div class="card"><div class="sub" style="padding:14px;text-align:center">
-        ✅ لا مؤشّر خارج هدفه الآن — وكلُّ فلترٍ يطابق سجلّ وحدته.
-    </div></div>
+    <p class="pe-none">✅ لا مؤشّر خارج هدفه الآن — وكلُّ فلترٍ يطابق سجلّ وحدته.</p>
 @endif
 
 {{-- ═══ «لا مؤشّرَ بلا إعداد» ═══
@@ -178,130 +300,8 @@
     </div>
 @endif
 
-{{-- المؤشرات: كل واحد بمعادلته وأزراره — لا بطاقةٌ صمّاء لا يُعرف مِمَّ حُسبت --}}
-@if (count($kpis))
-    <div class="card pad0" style="margin-bottom:12px">
-        @foreach ($kpis as $i => $k)
-            <div class="kpirow {{ $k['active'] ? '' : 'off' }} {{ $editing?->id === $k['id'] ? 'edt' : '' }}">
-                <div class="kpival">
-                    <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                        @php $xv = $rowsById[$k['id']] ?? null; @endphp
-                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'])) }}
-                    </b>
-                    @if ($k['target'] !== null)
-                        <span class="bdg {{ $k['tone'] ?: 'g' }}">
-                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
-                        </span>
-                    @endif
-                </div>
-                <div style="min-width:0;flex:1">
-                    <b>{{ $k['name'] }}</b>
-                    @unless ($k['active'])<span class="bdg" title="لا يظهر في اللوحات ولا الملخّص">⏸ موقوف</span>@endunless
-                    @if ($k['value'] === null)
-                        <span class="bdg wn" title="وحدةٌ خارج نطاقك، أو عمودٌ غير رقمي، أو قسمةٌ على صفر">لا تُحسب</span>
-                    @endif
-                    @php $x = $rowsById[$k['id']] ?? null; @endphp
-                    @if ($x)
-                        <span class="bdg {{ $healthTone[$x['health']] ?? '' }}">{{ $H[$x['health']] }}</span>
-                        @if ($x['variance'] !== null)
-                            <span class="bdg g mono" title="القيمة − الهدف، بإشارة الاتجاه">
-                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance']) }}</span>
-                        @endif
-                        @if ($x['trend']['delta'] !== null)
-                            <span class="bdg g mono" title="من أوّل نقطةٍ إلى آخرها في اللقطة اليومية">
-                                {{ $x['trend']['dir'] === 'up' ? '↑' : ($x['trend']['dir'] === 'down' ? '↓' : '→') }}
-                                {{ $num($x['trend']['delta']) }} · {{ $x['trend']['points'] }} نقطة</span>
-                        @endif
-                    @endif
-                    {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
-                    <div class="sub mono" style="font-size:12px">🧮 {{ $k['explain'] }}</div>
-                    @if ($x)
-                        <div class="sub" style="font-size:12px">
-                            📐 {{ $x['kind_label'] }}
-                            @if ($x['owner']) · 👤 {{ $x['owner'] }}@endif
-                            @if ($x['period']) · 🗓️ {{ $x['period'] }}@endif
-                        </div>
-                        {{-- **من أين جاء الهدف؟** رقمٌ صامتٌ في لوحةِ إدارةٍ يُحاسَب به
-                             أحدٌ على ما لم يلتزم به — فالنسبُ يُعرض مع الرقم لا بعده. --}}
-                        @if ($x['target'] !== null && $x['target_basis'])
-                            <div class="sub" style="font-size:12px">
-                                @if ($x['target_basis'] === 'baseline')
-                                    <span class="bdg g">📏 خطُّ أساسٍ مقيس</span>
-                                @elseif ($x['target_basis'] === 'policy')
-                                    <span class="bdg g">📜 التزامٌ معلَن</span>
-                                @else
-                                    <span class="bdg g">✍️ تقديرٌ مبدئيّ</span>
-                                @endif
-                                {{ $x['target_note'] }}
-                            </div>
-                        @endif
-                        @if ($x['missing'] || $x['needs_owner'])
-                            <div class="sub" style="font-size:12px;color:var(--wn)">
-                                🧩 ناقصُ الإعداد:
-                                {{ implode(' · ', array_merge($x['missing'], $x['needs_owner'] ? ['بلا مالك'] : [])) }}
-                            </div>
-                        @endif
-                        {{-- **المرشَّحُ بدليله** — والاعتمادُ نقرةٌ واعية، لا إسنادٌ يقع وحدَه --}}
-                        @php $sug = ($suggest ?? [])[$k['id']] ?? null; @endphp
-                        @if ($x['needs_owner'] && $sug)
-                            <div class="sub" style="font-size:12px">
-                                @if ($sug['user_id'])
-                                    🎯 <b>المرشَّح:</b> {{ $sug['name'] }}
-                                    <span class="bdg {{ $sug['confidence'] === 'strong' ? 'ok' : 'wn' }}">
-                                        {{ $sug['confidence'] === 'strong' ? 'دليلٌ قويّ' : 'دليلٌ ضعيف — راجِعه' }}</span>
-                                    <form method="POST" action="{{ route('kpis.adopt', $k['id']) }}" style="display:inline">
-                                        @csrf<button class="btn ghost xs">✓ اعتمد</button>
-                                    </form>
-                                    <div style="color:var(--mut,inherit)">{{ $sug['why'] }}</div>
-                                @else
-                                    🎯 <b>لا مرشَّح:</b> {{ $sug['why'] }}
-                                @endif
-                            </div>
-                        @endif
-                    @endif
-                    @if ($x)
-                        @foreach ($x['dead'] as $d)
-                            <div class="sub" style="font-size:12px;color:var(--wn)">
-                                ⚠️ فلترٌ لا يطابق السجل: «{{ $d['status'] }}» في {{ $d['label'] }} — {{ $d['why'] }}
-                            </div>
-                        @endforeach
-                    @endif
-                </div>
-                <div class="kpiacts">
-                    <a class="btn ghost xs" href="{{ route('kpis.index') }}?edit={{ $k['id'] }}#kpiform"
-                       aria-label="تعديل المؤشر {{ $k['name'] }}">✏️ تعديل</a>
-                    <form method="POST" action="{{ route('kpis.toggle', $k['id']) }}">@csrf
-                        <button class="btn ghost xs" aria-label="{{ $k['active'] ? 'إيقاف' : 'تشغيل' }} المؤشر {{ $k['name'] }}">
-                            {{ $k['active'] ? '⏸ إيقاف' : '▶️ تشغيل' }}
-                        </button>
-                    </form>
-                    @if ($i > 0)
-                        <form method="POST" action="{{ route('kpis.move', $k['id']) }}">@csrf
-                            <input type="hidden" name="dir" value="up">
-                            <button class="btn ghost xs" aria-label="رفع {{ $k['name'] }}" title="ارفعه في الترتيب">↑</button>
-                        </form>
-                    @endif
-                    @if ($i < count($kpis) - 1)
-                        <form method="POST" action="{{ route('kpis.move', $k['id']) }}">@csrf
-                            <input type="hidden" name="dir" value="down">
-                            <button class="btn ghost xs" aria-label="خفض {{ $k['name'] }}" title="اخفضه في الترتيب">↓</button>
-                        </form>
-                    @endif
-                    <form method="POST" action="{{ route('kpis.destroy', $k['id']) }}"
-                          data-confirm="حذف المؤشر نهائياً؟ «إيقاف» يُخفيه ويُبقي معادلته.">
-                        @csrf @method('DELETE')
-                        <button class="btn ghost xs" aria-label="حذف المؤشر {{ $k['name'] }}">🗑 حذف</button>
-                    </form>
-                </div>
-            </div>
-        @endforeach
-    </div>
-@else
-    <div class="card"><div class="sub" style="padding:16px;text-align:center">لا مؤشرات بعد — ابنِ أول مؤشر أدناه 👇</div></div>
-@endif
-
 {{-- الباني: هو نفسه شاشة التعديل — نموذجٌ واحد لا يفترق سلوكه --}}
-<div class="card" style="margin-top:12px" id="kpiform">
+<div class="pe-builder" id="kpiform">
     <h3>{{ $editing ? '✏️ تعديل «' . $editing->name . '»' : '➕ مؤشر جديد' }}</h3>
     @if ($editing)
         <div class="sub" style="margin-bottom:8px">
@@ -356,11 +356,12 @@
                        value="{{ old('target_note', $editing->target_note ?? '') }}"></div>
         </div>
 
-        <h4 style="margin:12px 0 6px">المقياس الأول <b class="req">*</b></h4>
-        @include('kpis._metric', ['p' => 'a', 'catalog' => $catalog, 'sel' => $selA])
+        <div class="eq">
+        <section><h4>المقياس الأول <b class="req">*</b></h4>
+        @include('kpis._metric', ['p' => 'a', 'catalog' => $catalog, 'sel' => $selA])</section>
 
-        <h4 style="margin:12px 0 6px">العملية</h4>
-        <select class="inp" name="combine" id="k-combine" aria-label="العملية بين المقياسين" data-toggle-display="#bwrap" data-hide-value="none" style="max-width:320px">
+        <section class="op"><h4>العملية</h4>
+        <select class="inp" name="combine" id="k-combine" aria-label="العملية بين المقياسين" data-toggle-display="#bwrap" data-hide-value="none">
             @foreach (['none' => 'لا شيء — المقياس الأول وحده',
                        'ratio_pct' => 'نسبة مئوية: الأول ÷ الثاني × ١٠٠',
                        'ratio' => 'نسبة: الأول ÷ الثاني',
@@ -368,11 +369,12 @@
                        'sum' => 'المجموع: الأول + الثاني'] as $v => $lbl)
                 <option value="{{ $v }}" @selected($combine === $v)>{{ $lbl }}</option>
             @endforeach
-        </select>
+        </select></section>
 
-        <div id="bwrap" @style(['display:none' => $combine === 'none'])>
-            <h4 style="margin:12px 0 6px">المقياس الثاني</h4>
+        <section id="bwrap" @style(['display:none' => $combine === 'none'])>
+            <h4>المقياس الثاني</h4>
             @include('kpis._metric', ['p' => 'b', 'catalog' => $catalog, 'sel' => $selB])
+        </section>
         </div>
 
         <div class="toolbar" style="margin-top:12px">
@@ -383,23 +385,9 @@
     </form>
 </div>
 
-<div class="card" style="margin-top:12px">
-    <div class="sub" style="line-height:2">
+<details class="pe-how"><summary>أمثلةٌ وقواعد</summary><p>
         <b>مثال:</b> «نسبة تحصيل الفواتير» = مجموع «المدفوع» في المالية ÷ مجموع «الإجمالي» × ١٠٠، الوحدة ٪، الهدف ٩٠، الأعلى أفضل.<br>
         <b>مثال:</b> «مشاريع قيد التنفيذ» = عدد المشاريع بحالة «قيد التنفيذ».<br>
         ⏸ <b>إيقاف لا حذف:</b> المؤشر الموسمي يُوقَف فيختفي من اللوحات وتبقى معادلته هنا لموسمه القادم.<br>
-        ⚠️ القيمة تحترم صلاحياتك ونطاق مشاريعك — كل مستخدم يرى المؤشر محسوباً على ما يخصه.
-    </div>
-</div>
-
-<style>
-.kpirow { display:flex; gap:12px; align-items:center; flex-wrap:wrap;
-          padding:11px 13px; border-bottom:1px solid var(--ln) }
-.kpirow:last-child { border-bottom:0 }
-.kpirow.off { opacity:.55 }
-.kpirow.edt { background:var(--pss) }
-.kpival { flex:none; min-width:120px; display:flex; flex-direction:column; gap:3px; align-items:flex-start }
-.kpival b { font-size:20px; line-height:1.2 }
-.kpiacts { display:flex; gap:5px; align-items:center; flex-wrap:wrap; flex:none }
-</style>
+        ⚠️ القيمة تحترم صلاحياتك ونطاق مشاريعك — كل مستخدم يرى المؤشر محسوباً على ما يخصه.</p></details>
 @endsection

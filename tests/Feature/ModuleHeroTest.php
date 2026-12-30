@@ -34,7 +34,7 @@ class ModuleHeroTest extends TestCase
         $this->assertStringContainsString('class="rec-rail"', $html);     // السكة الجانبية
         $this->assertStringContainsString('مهمة الترويسة', $html);
         $this->assertStringContainsString('bdg wn', $html);               // «قيد التنفيذ» برتقالية
-        $this->assertStringContainsString('tlv2', $html);                 // الخط الزمني الجديد
+        $this->assertStringContainsString('ما جرى على هذا السجل', $html); // الخط الزمني
     }
 
     /**

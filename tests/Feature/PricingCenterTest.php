@@ -130,7 +130,7 @@ class PricingCenterTest extends TestCase
 
         $this->assertStringContainsString('اشتراك المنصة', $html);
         $this->assertStringContainsString('تحت التكلفة', $html, 'الخسارة لا تُوسَم في البطاقة');
-        $this->assertStringContainsString('أين نقف', $html, 'لا مقارنة بالمنافسين');
+        $this->assertStringContainsString('نطاق السوق', $html, 'لا مقارنة بالمنافسين');
         $this->assertStringContainsString('هامش 70٪', $html);
     }
 

@@ -5,10 +5,6 @@
     'sub' => 'كل مفتاحٍ بأثره الحقيقي وافتراضيه وما ينكسر إن ضُبط خطأً — تسري فور الحفظ'])
 
 @php
-    // المفاتيح ذوات التحذير: ما ينكسر بسببها موثَّقٌ في الكتالوج لا مُخمَّن.
-    // (وهذا غيرُ «عاليةِ الخطورة» في اللوحة: تلك تصنيفٌ بعائلة المفتاح يستهلكه
-    //  التدقيقُ وتصعيدُ المصادقة، وهذه عدُّ المدخلات التي كُتب لها تحذيرٌ نصّيّ.)
-    $riskCount = collect($groups)->flatMap(fn ($g) => $g)->filter(fn ($m) => trim((string) ($m['risk'] ?? '')) !== '')->count();
     $keyCount  = $dash['total'];
 
     // (WP-9.1 · spec §7.3) تسميةُ المصدر ونبرتُه — أربعةٌ لا خامسَ لها
@@ -25,7 +21,7 @@
 @endphp
 
 {{-- (spec §7.2) لوحةُ حالِ الإعدادات — كلُّ رقمٍ من قارئه، على سكّة البطاقات الموحّدة --}}
-@include('partials.cc.kpis', ['items' => [
+<div class="st-dash">@include('partials.cc.kpis', ['items' => [
     ['label' => 'مفاتيحُ معروضة', 'value' => $dash['total'],
      'sub' => $dash['internal'] . ' مفتاحاً داخلياً تديره شاشاتُه'],
     ['label' => 'مُغيَّرٌ عن الافتراضي', 'value' => $dash['changed'],
@@ -41,28 +37,29 @@
     ['label' => 'راياتُ تشغيلٍ مرفوعة', 'value' => $dash['flags'],
      'tone' => $dash['flags'] ? 'wn' : 'ok',
      'sub' => $dash['flags'] ? implode(' · ', array_column($dash['flags_on'], 'label')) : 'صيانة · تجريبي · قفلٌ · تجميدان — كلُّها منزَّلة'],
-]])
+]])</div>
 
-<div class="card" style="padding:10px 12px;margin-bottom:12px">
-    <div class="crow" style="gap:10px;flex-wrap:wrap">
-        <input class="inp" id="setq" placeholder="🔎 ابحث في الإعدادات — بالاسم أو بالأثر أو بمفتاحه"
-               autocomplete="off" style="flex:1;min-width:240px">
-        <span class="bdg">{{ $keyCount }} مفتاحاً</span>
-        <span class="bdg wn">{{ $riskCount }} بتحذير</span>
-    </div>
-    <div class="crow" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+<div class="st">
+<nav class="st-ix" aria-label="أقسام الإعدادات">
+    <input class="inp" id="setq" type="search" placeholder="ابحث في الإعدادات بالاسم أو بالأثر أو بالمفتاح" aria-label="ابحث في الإعدادات" autocomplete="off">
+    <label class="st-only"><input type="checkbox" id="setrisk"><span>عالية الخطورة فقط <b>{{ $dash['risky'] }}</b> من {{ $keyCount }}</span></label>
+    <ul>
         @foreach ($groups as $gLabel => $items)
-            <a class="btn ghost sm" href="#g{{ $loop->index }}">{{ $gLabel }}</a>
+            @php $gc = collect($items)->filter(fn ($m, $k) => ($facts[$k]['stored'] ?? null) !== null)->count();
+                $gw = collect($items)->filter(fn ($m, $k) => \App\Support\Platform\Settings::isHighRisk($k))->count(); @endphp
+            <li><a href="#g{{ $loop->index }}" data-pane="g{{ $loop->index }}"><b>{{ $gLabel }}</b><small>{{ count($items) }} {{ count($items) > 10 || count($items) < 3 ? 'مفتاحاً' : 'مفاتيح' }}@if ($gc)، {{ $gc }} مضبوط@endif</small>@if ($gw)<em title="{{ $gw }} عالي الخطورة">{{ $gw }}</em>@endif</a></li>
         @endforeach
-        <label class="sub pointer" style="display:flex;gap:6px;align-items:center;margin-inline-start:auto">
-            <input type="checkbox" id="setrisk"> عرض ذوات التحذير فقط
-        </label>
-    </div>
-    <div class="sub" id="setnone" style="display:none;margin-top:8px">لا مفتاح يطابق بحثك.</div>
-</div>
+        <li class="st-sep"><a href="#runtimeflags" data-pane="runtimeflags"><b>رايات التشغيل</b><small>{{ $dash['flags'] ? $dash['flags'] . ' مرفوعة الآن' : 'كلها منزَّلة' }}</small></a></li>
+        <li><a href="#odootest" data-pane="odootest"><b>اختبار أودو</b><small>جرّب الربط بعد حفظه</small></a></li>
+        <li><a href="#transfer" data-pane="transfer"><b>نقل الإعدادات</b><small>تصدير واستيراد</small></a></li>
+        <li><a href="#internal" data-pane="internal"><b>مفاتيح تديرها شاشاتها</b><small>{{ count($internal) }} مفتاحاً</small></a></li>
+    </ul>
+</nav>
+<div class="st-main">
+<p class="st-none" id="setnone" style="display:none">لا مفتاح يطابق بحثك. جرّب كلمةً من أثره، أو أوقف «عالية الخطورة فقط».</p>
 
-@if (session('warn'))<div class="card" style="border-color:var(--wn);margin-bottom:12px">⚠️ {{ session('warn') }}</div>@endif
-@if (session('err'))<div class="card" style="border-color:var(--bad);margin-bottom:12px">⛔ {{ session('err') }}</div>@endif
+@if (session('warn'))<div class="st-say">⚠️ {{ session('warn') }}</div>@endif
+@if (session('err'))<div class="st-say bad">⛔ {{ session('err') }}</div>@endif
 
 {{-- (WP-9.3 · §7.9) **أخطاءُ المجموعات** فوق النموذج لا تحت حقلٍ واحد: قاعدةٌ
      لا تخصّ مفتاحاً بعينه بل ما لا يصحّ **وحدَه** — خادمُ بريدٍ بلا مستخدم،
@@ -70,12 +67,12 @@
      يجعلها قاعدةً لا رأياً. --}}
 @php $depErrors = collect(\App\Support\Platform\Settings::DEPENDS)->keys()->filter(fn ($g) => $errors->has($g)); @endphp
 @if ($depErrors->isNotEmpty())
-    <div class="card" style="border-color:var(--bad);margin-bottom:12px">
+    <div class="st-say bad">
         <h3>⛔ لم يُحفظ شيء — مجموعةٌ لا تصحّ نصفَ مضبوطة</h3>
-        <ul style="margin:6px 0 0;padding-inline-start:18px;line-height:2">
+        <ul>
             @foreach ($depErrors as $g)
                 <li>{{ $errors->first($g) }}
-                    <div class="sub mono ltr" style="font-size:11px">{{ \App\Support\Platform\Settings::DEPENDS[$g]['why'] }}</div></li>
+                    <div class="mono ltr">{{ \App\Support\Platform\Settings::DEPENDS[$g]['why'] }}</div></li>
             @endforeach
         </ul>
     </div>
@@ -86,35 +83,21 @@
      على سكّة `data-confirm` القائمة، والحمولةُ في الجلسة فلا يُعاد رسمُ سرٍّ في
      حقلٍ مخفيّ. ولا قيمةَ سرٍّ هنا إطلاقاً: «مضبوط/غير مضبوط» وبصمةٌ لا نصّ. --}}
 @if (! empty($preview))
-    <div class="card" id="setprev" style="border-color:var(--p);margin-bottom:12px">
-        <h3>🔎 معاينةُ ما سيتغيّر — لم يُكتب شيءٌ بعد</h3>
+    <div class="st-prev" id="setprev">
+        <h3>معاينةُ ما سيتغيّر <small>لم يُكتب شيءٌ بعد</small></h3>
         @if (empty($preview['rows']))
             <p class="sub">لا تغيير — كلُّ ما أُرسل يطابق القيمةَ السارية، فلا شيءَ يُطبَّق.</p>
         @else
             <p class="sub">{{ count($preview['rows']) }} مفتاحاً سيتبدّل@if (! empty($preview['risky']))، منها
                 <b>{{ $preview['risky'] }}</b> عاليةُ الخطورة (أمنٌ أو مصادقةٌ أو بريدٌ أو أودو أو سقفُ الرفع أو أجرُ الساعة)@endif.</p>
-            {{-- رأسٌ ثابتٌ بـ`scope="col"`: `partials.cc.th` يبني رابط ‎?sort= ولا
-                 يقرأ المتحكّمُ فرزاً هنا (الترتيبُ: الخطرُ أولاً ثم المفتاح)،
-                 ورابطٌ لا يفعل شيئاً كذبةٌ في الواجهة. --}}
-            <div class="tblwrap"><table class="tbl">
-                <thead><tr>
-                    <th scope="col">المفتاح</th><th scope="col">قبل</th>
-                    <th scope="col">بعد</th><th scope="col">الخطورة</th>
-                </tr></thead>
-                <tbody>
+            {{-- الترتيبُ من المتحكّم: الخطرُ أولاً ثم المفتاح --}}
+            <ul class="st-diff">
                 @foreach ($preview['rows'] as $row)
-                    <tr>
-                        <td>{{ $row['label'] }}
-                            <div class="sub mono ltr" style="font-size:11px">{{ $row['key'] }}</div></td>
-                        <td><bdi class="mono ltr">{{ $row['before'] }}</bdi></td>
-                        <td><bdi class="mono ltr">{{ $row['after'] }}</bdi></td>
-                        <td>@if ($row['risky'])<span class="bdg wn" title="تعديلُه حدثٌ أمنيٌّ في سجل التدقيق">⚠️ عالي الخطورة</span>
-                            @else<span class="bdg g">عاديّ</span>@endif
-                            @if ($row['secret'])<span class="bdg" title="لا تخرج قيمةُ سرٍّ إلى شاشةٍ ولا إلى جلسة">🔐 سرّ</span>@endif</td>
-                    </tr>
+                    <li class="{{ $row['risky'] ? 'hot' : '' }}"><b>{{ $row['label'] }}</b><small class="mono ltr">{{ $row['key'] }}</small>
+                        <span><del><bdi class="mono ltr">{{ $row['before'] }}</bdi></del><i aria-label="يصير">←</i><ins><bdi class="mono ltr">{{ $row['after'] }}</bdi></ins></span>
+                        <em>{{ $row['risky'] ? '⚠️ عالي الخطورة' : 'عاديّ' }}@if ($row['secret']) 🔐 سرّ@endif</em></li>
                 @endforeach
-                </tbody>
-            </table></div>
+            </ul>
         @endif
         <div class="crow" style="gap:8px;margin-top:10px;flex-wrap:wrap">
             @if (! empty($preview['rows']))
@@ -132,7 +115,7 @@
     </div>
 @endif
 
-<form method="POST" action="{{ route('settings.update') }}" enctype="multipart/form-data" class="lx-form" style="max-width:860px">
+<form method="POST" action="{{ route('settings.update') }}" enctype="multipart/form-data" class="lx-form">
     @csrf
     @foreach ($groups as $gLabel => $items)
         @php
@@ -142,16 +125,16 @@
             $gRestorable = collect($items)->filter(fn ($m, $k) => empty($m['readonly'])
                 && ($facts[$k]['stored'] ?? null) !== null)->count();
         @endphp
-        <div class="card setgrp" id="g{{ $gi }}" style="margin-bottom:14px">
-            <div class="crow" style="justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <h3 style="margin:0">{{ $gLabel }}</h3>
+        <section class="setgrp st-pane" id="g{{ $gi }}">
+            <header class="st-gh">
+                <h3>{{ $gLabel }}</h3>
                 @if ($gRestorable)
                     {{-- زرٌّ يشير إلى نموذجٍ خارجَ نموذج الحفظ (‏`form=`): النماذجُ
                          لا تتداخل في HTML، وسكّةُ `data-confirm` تلتقط الزرَّ بسمته. --}}
                     <button class="btn ghost sm" type="submit" form="rstg{{ $gi }}"
                             data-confirm="استعادةُ افتراضيّ المجموعة «{{ $gLabel }}» ({{ $gRestorable }} مفتاحاً مضبوطاً)؟ تُكتب القيمُ الافتراضية صراحةً وتسري فوراً.">↺ استعادة افتراضي المجموعة</button>
                 @endif
-            </div>
+            </header>
             @foreach ($items as $key => $meta)
                 @php
                     $input = str_replace('.', '_', $key);
@@ -165,25 +148,18 @@
                     $fact  = $facts[$key] ?? null;
                     // (WP-9.2) «من غيّره آخر مرة ومتى؟» — من التاريخ أو ارتداداً من التدقيق
                     $last  = $lastBy[$key] ?? null;
+                    // الفارغُ يقول ما يسري الآن: افتراضيُّه في مكانه (ولا افتراضيَّ لسرّ)
+                    $ph    = $fact && ! $fact['sensitive'] && is_scalar($fact['default'] ?? '') ? (string) $fact['default'] : '';
                 @endphp
                 {{-- (WP-10.3) مرساةُ المفتاح: البحثُ العابر يدلّ على `settings.edit#<key>`
                      — ورابطٌ لا هدفَ له وعدٌ كاذب، فالصفُّ يحمل مفتاحَه معرّفاً له. --}}
-                <div class="setrow" id="{{ $key }}" data-q="{{ mb_strtolower($hay) }}" data-risk="{{ $risky ? 1 : 0 }}">
-                    <div class="crow" style="gap:8px;align-items:baseline;flex-wrap:wrap">
-                        <b>{{ $meta['label'] ?? $key }}</b>
-                        @if ($risky)<span class="bdg wn" title="اقرأ التحذير قبل تغييره">⚠️</span>@endif
-                        <span class="mono sub ltr" style="font-size:11px">{{ $key }}</span>
-                        {{-- (WP-9.3 · §7.8) استعادةُ الافتراضي **تكتب** القيمة المُعلَنة
-                             ولا تحذف الصفّ: حذفُه يُعيد إشعالَ حارسٍ افتراضيُّه مُشغَّل
-                             أطفأه المالكُ عمداً. ولا زرَّ لما لا صفَّ له. --}}
-                        @if (empty($meta['readonly']) && ($fact['stored'] ?? null) !== null)
-                            <button class="btn ghost xs" type="submit" form="rstk{{ $gi }}_{{ $input }}"
-                                    style="margin-inline-start:auto"
-                                    data-confirm="استعادةُ «{{ $meta['label'] ?? $key }}» إلى افتراضيّه؟@if (\App\Support\Platform\Settings::isHighRisk($key)) مفتاحٌ عالي الخطورة — سيُطلَب تأكيدُ هويتك.@endif">↺ افتراضيّه</button>
-                        @endif
+                @php $hot = \App\Support\Platform\Settings::isHighRisk($key); @endphp
+                <div class="setrow {{ $hot ? 'hot' : '' }}" id="{{ $key }}" data-q="{{ mb_strtolower($hay) }}" data-risk="{{ $hot ? 1 : 0 }}">
+                    <div class="st-nm">
+                        <b>{{ $meta['label'] ?? $key }}</b>@if ($hot)<i title="عالي الخطورة: اقرأ التحذير قبل تغييره">⚠️<span class="vh"> عالي الخطورة</span></i>@endif
+                        <p>{{ str_replace('**', '', $meta['effect'] ?? '') }}</p>
                     </div>
-
-                    <div style="margin:8px 0">
+                    <div class="st-ctl">
                         @if (! empty($meta['readonly']))
                             {{-- (WP-9.4 · §7.13) رايةٌ تملكها شاشةٌ أخرى: حالةٌ ورابطٌ لا
                                  مفتاحُ تبديل. مفتاحان لرايةٍ واحدة يعني أنّ أحدَهما يعمل
@@ -194,39 +170,41 @@
                             @endif
                         @elseif ($type === 'color')
                             <input type="color" name="{{ $input }}" value="{{ $val ?: '#0E7C66' }}"
-                                   style="width:70px;height:38px;border:1px solid var(--ln);border-radius:9px;background:none;cursor:pointer">
+                                   class="st-col" aria-label="{{ $meta['label'] ?? $key }}">
                         @elseif ($type === 'onoff')
                             {{-- علامة «أُرسلت»: المربع المطفأ لا يصل في الطلب، فبغيرها لا
                                  يُفرَّق بين إطفاءٍ مقصود وشاشةٍ لم تُرسَل أصلاً --}}
                             <input type="hidden" name="{{ $input }}__sent" value="1">
-                            <label style="display:flex;gap:8px;align-items:center;cursor:pointer;width:max-content">
-                                <input type="checkbox" name="{{ $input }}" value="1" @checked($on)>
-                                <span class="sub">{{ $on ? 'مفعَّل' : 'مطفأ' }}</span>
+                            <label class="st-sw">
+                                <input type="checkbox" name="{{ $input }}" value="1" aria-label="{{ $meta['label'] ?? $key }}" @checked($on)>
+                                <span></span>
                             </label>
                         @elseif ($type === 'img')
                             @if ($val)
-                                <div class="crow" style="margin-bottom:6px">
-                                    <img src="{{ asset('storage/' . $val) }}" alt="" style="height:44px;border-radius:9px;border:1px solid var(--ln)">
+                                <div class="st-img">
+                                    <img src="{{ asset('storage/' . $val) }}" alt="الشعار الحالي">
                                     <label class="sub pointer"><input type="checkbox" name="{{ $input }}_clear" value="1"> إزالة الشعار</label>
                                 </div>
                             @endif
-                            <input class="inp" type="file" name="{{ $input }}" accept="image/*">
+                            <input aria-label="{{ $meta['label'] ?? $key }}" class="inp" type="file" name="{{ $input }}" accept="image/*">
                         @elseif ($type === 'number')
-                            <input class="inp ltr" type="number" step="any" name="{{ $input }}" value="{{ $val }}" style="max-width:200px">
+                            <input type="number" step="any" name="{{ $input }}" value="{{ $val }}" placeholder="{{ $ph }}" class="inp ltr st-num" aria-label="{{ $meta['label'] ?? $key }}">
                         @elseif ($type === 'pass')
-                            <input class="inp ltr" type="password" name="{{ $input }}" autocomplete="new-password"
+                            <input aria-label="{{ $meta['label'] ?? $key }}" class="inp ltr" type="password" name="{{ $input }}" autocomplete="new-password"
                                    placeholder="{{ $val ? '•••••••• محفوظ — اتركه فارغاً للإبقاء عليه' : 'غير مضبوط' }}">
                         @elseif ($type === 'ta')
-                            <textarea class="inp ltr mono" name="{{ $input }}" rows="4" dir="ltr">{{ $val }}</textarea>
+                            <textarea aria-label="{{ $meta['label'] ?? $key }}" class="inp ltr mono" name="{{ $input }}" rows="4" dir="ltr">{{ $val }}</textarea>
                         @else
-                            <input class="inp" name="{{ $input }}" value="{{ $val }}">
+                            <input aria-label="{{ $meta['label'] ?? $key }}" class="inp" name="{{ $input }}" value="{{ $val }}" placeholder="{{ $ph }}">
                         @endif
-                        @error($input)<div class="ferr" style="margin-top:4px">{{ $message }}</div>@enderror
+                        @error($input)<div class="ferr">{{ $message }}</div>@enderror
                     </div>
-
-                    <div class="sub" style="line-height:1.9">{{ $meta['effect'] ?? '' }}</div>
-
-                    <div class="crow" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+                    <details class="st-more"><summary>{{ ($fact['stored'] ?? null) !== null ? 'مضبوط' : 'على افتراضيّه' }}<span class="vh"> — تفاصيل {{ $meta['label'] ?? $key }}</span></summary>
+                      <div class="st-inf">
+                        @if ($risky)
+                            <div class="st-risk"><b>⚠️ ما ينكسر:</b> {{ str_replace('**', '', $meta['risk']) }}</div>
+                        @endif
+                        <div class="st-tags"><bdi class="mono ltr">{{ $key }}</bdi>
                         {{-- الافتراضيُّ **الآليّ** (القيمة التي تسقط إليها الشيفرة)، ونثرُ `def` شرحاً له --}}
                         <span class="bdg" @if (! empty($meta['def'])) title="{{ $meta['def'] }}" @endif>الافتراضي:
                             @if ($fact && $fact['sensitive'])
@@ -255,12 +233,11 @@
                         @if (! empty($meta['where']))
                             <span class="sub mono ltr" style="font-size:11px" title="أين يسري في الشيفرة">{{ $meta['where'] }}</span>
                         @endif
-                    </div>
-
+                        </div>
                     {{-- (spec §7.6 · §48) «من غيّره آخر مرة؟» — من `setting_changes`،
                          أو ارتداداً من قيد التدقيق للمفاتيح التي غُيّرت قبل الجدول. --}}
                     @if ($last)
-                        <div class="sub" style="margin-top:6px">🕒 <b>آخر تعديل:</b>
+                        <div>🕒 <b>آخر تعديل:</b>
                             {{ $last['user'] ?? 'بلا مستخدم (أمرُ طرفيةٍ أو مجدول)' }}
                             · <span title="{{ $last['at'] }}">{{ \Illuminate\Support\Carbon::parse($last['at'])->diffForHumans() }}</span>
                             @if (! empty($last['source']))<span class="bdg g">{{ $byLabel[$last['source']] ?? $last['source'] }}</span>@endif
@@ -270,24 +247,26 @@
 
                     @if ($fact && ! empty($fact['imposed']))
                         {{-- الأرضيةُ التي تفرضها الشيفرة: المكتوبُ ليس السارِيَ دائماً --}}
-                        <div class="sub" style="margin-top:6px">🧱 <b>السارِي غيرُ المكتوب:</b> {{ $fact['imposed'] }}</div>
+                        <div>🧱 <b>السارِي غيرُ المكتوب:</b> {{ $fact['imposed'] }}</div>
                     @endif
                     @if (! empty($meta['doc']))
-                        <div class="sub" style="margin-top:6px">✅ <b>كيف تتحقّق:</b> {{ $meta['doc'] }}</div>
+                        <div>✅ <b>كيف تتحقّق:</b> {{ $meta['doc'] }}</div>
                     @endif
 
-                    @if ($risky)
-                        <div class="sub" style="margin-top:8px;padding:8px 10px;border-radius:9px;
-                                    background:color-mix(in srgb, var(--wn) 10%, transparent);border:1px solid var(--ln);line-height:1.9">
-                            <b>⚠️ ما ينكسر:</b> {{ $meta['risk'] }}
-                        </div>
-                    @endif
+                        {{-- (WP-9.3 · §7.8) استعادةُ الافتراضي **تكتب** القيمة المُعلَنة ولا تحذف الصفّ: حذفُه يُعيد
+                             إشعالَ حارسٍ افتراضيُّه مُشغَّل أطفأه المالكُ عمداً. ولا زرَّ لما لا صفَّ له. --}}
+                        @if (empty($meta['readonly']) && ($fact['stored'] ?? null) !== null)
+                            <button class="btn ghost xs" type="submit" form="rstk{{ $gi }}_{{ $input }}"
+                                    data-confirm="استعادةُ «{{ $meta['label'] ?? $key }}» إلى افتراضيّه؟@if (\App\Support\Platform\Settings::isHighRisk($key)) مفتاحٌ عالي الخطورة — سيُطلَب تأكيدُ هويتك.@endif">↺ أعده إلى افتراضيّه</button>
+                        @endif
+                      </div>
+                    </details>
                 </div>
             @endforeach
-        </div>
+        </section>
     @endforeach
 
-    <div class="formfoot">
+    <div class="formfoot st-foot"><span id="setdirty" aria-live="polite"></span>
         <button class="btn p">حفظ كل الإعدادات</button>
         {{-- (WP-9.3 · §7.7) خطوةٌ جافّة: تعرض «من ماذا إلى ماذا» وتَسِم عاليَ
              الخطورة ولا تكتب حرفاً — ثم التطبيقُ فعلٌ ثانٍ بتأكيد. --}}
@@ -320,70 +299,36 @@
     @endforeach
 @endforeach
 
-<div class="card" style="max-width:860px;margin-top:12px">
-    <h3>🔌 اختبار اتصال أودو</h3>
+<section class="st-pane" id="odootest">
+    <header class="st-gh"><h3>اختبار اتصال أودو</h3></header>
     <p class="sub">بعد حفظ بيانات الربط الأربعة، جرّب الاتصال — وعند نجاحه تظهر بطاقة «أودو» في صفحات المشاريع والشركات والعملاء.</p>
     @error('odoo')<div class="ferr" style="margin:6px 0">{{ $message }}</div>@enderror
     <form method="POST" action="{{ route('settings.odoo.test') }}" style="margin-top:8px">
         @csrf<button class="btn sm">🔌 اختبار الاتصال الآن</button>
     </form>
-</div>
+</section>
 
-<div class="card" style="max-width:860px;margin-top:12px">
-    <h3>🔒 مفاتيح تديرها شاشاتها — لا تُحرَّر من هنا</h3>
-    <p class="sub">يقرؤها النظام كما يقرأ ما فوق، لكن تحريرها يدوياً يفصل القيمة عن الشاشة التي تبنيها. مذكورةٌ هنا كي لا تبدو مفقودة.</p>
-    <div class="tblwrap"><table class="tbl">
-        {{-- ‏`partials.cc.th` رأسٌ **قابلٌ للفرز** يبني رابط ?sort= — وهذا الجدول
-             مرتَّبٌ بترتيب الكتالوج عمداً ولا يقرأ المتحكّمُ فرزاً، فرابطٌ لا يفعل
-             شيئاً كذبةٌ في الواجهة. يبقى المكسبُ الحقيقيّ: scope="col" صريح. --}}
-        <thead><tr><th scope="col">المفتاح</th><th scope="col">لماذا ليس هنا</th><th scope="col">الشاشة المالكة</th></tr></thead>
-        <tbody>
+<section class="st-pane" id="internal">
+    <header class="st-gh"><h3>مفاتيح تديرها شاشاتها</h3></header>
+    <p class="sub">يقرؤها النظام كما يقرأ ما فوق، لكن تحريرها يدوياً يفصل القيمة عن الشاشة التي تبنيها.</p>
+    <ul class="st-own">
         {{-- المدخلُ يقبل شكلين: نصّاً حرّاً (السبب وحده) أو مصفوفةً {why, owner_route, sensitive} --}}
         @foreach ($internal as $k => $meta)
-            <tr>
-                <td class="mono ltr" style="white-space:nowrap">{{ $k }}
-                    @if (! empty($meta['sensitive']))<span class="bdg wn" title="يُخزَّن مشفَّراً ولا يُعرض">🔐</span>@endif
-                </td>
-                <td class="sub">{{ $meta['why'] ?? '' }}</td>
-                <td>
-                    @if (! empty($meta['owner_route']) && \Illuminate\Support\Facades\Route::has($meta['owner_route']))
-                        <a class="btn ghost sm" href="{{ route($meta['owner_route'], $meta['owner_params'] ?? []) }}">↗ {{ ($meta['owner_label'] ?? '') !== '' ? $meta['owner_label'] : 'افتحها' }}</a>
-                    @else
-                        <span class="sub">أمرُ طرفيةٍ أو حالةٌ داخلية</span>
-                    @endif
-                </td>
-            </tr>
+            <li><bdi class="mono ltr">{{ $k }}</bdi>@if (! empty($meta['sensitive'])) <span title="يُخزَّن مشفَّراً ولا يُعرض">🔐</span>@endif
+                <p>{{ $meta['why'] ?? '' }}</p>
+                @if (! empty($meta['owner_route']) && \Illuminate\Support\Facades\Route::has($meta['owner_route']))
+                    <a href="{{ route($meta['owner_route'], $meta['owner_params'] ?? []) }}">{{ ($meta['owner_label'] ?? '') !== '' ? $meta['owner_label'] : 'افتحها' }}</a>
+                @else
+                    <small>أمرُ طرفيةٍ أو حالةٌ داخلية</small>
+                @endif</li>
         @endforeach
-        </tbody>
-    </table></div>
-    <div class="sub" style="margin-top:10px">ولأي مفتاحٍ من الطرفية: <span class="mono ltr">php artisan hub:set key value</span></div>
-</div>
+    </ul>
+    <p class="sub">ولأي مفتاحٍ من الطرفية: <span class="mono ltr">php artisan hub:set key value</span></p>
+</section>
 
-<script @cspNonce>
-(function () {
-    var q = document.getElementById('setq'), only = document.getElementById('setrisk'),
-        none = document.getElementById('setnone');
-    if (! q) return;
-    function run() {
-        var t = (q.value || '').trim().toLowerCase(), r = only.checked, shown = 0;
-        document.querySelectorAll('.setgrp').forEach(function (g) {
-            var vis = 0;
-            g.querySelectorAll('.setrow').forEach(function (row) {
-                var ok = (!t || row.dataset.q.indexOf(t) > -1) && (!r || row.dataset.risk === '1');
-                row.style.display = ok ? '' : 'none';
-                if (ok) { vis++; shown++; }
-            });
-            g.style.display = vis ? '' : 'none';
-        });
-        none.style.display = shown ? 'none' : '';
-    }
-    q.addEventListener('input', run);
-    only.addEventListener('change', run);
-})();
-</script>
-
-{{-- ── Control Plane: Phase 9 (WP-9.4) — بطاقتان مستقلّتان في ملفَّيهما ── --}}
+{{-- ── Control Plane: Phase 9 (WP-9.4) — لوحتان مستقلّتان في ملفَّيهما ── --}}
 @include('settings.runtime_flags')
 @include('settings.transfer')
-
+</div></div>
+<script src="{{ asset('js/pages-access.js') }}?v={{ config('hub.version') }}" defer></script>
 @endsection

@@ -7,25 +7,22 @@
     <a class="btn sm" href="{{ route('flows.sandbox', $flow->id) }}">🧪 جرّبه بلا تنفيذ</a>
 @endcomponent
 @php $last = $runs?->first(); $mark = $last ? array_map(fn ($s) => $s['ok'] ? 'ok' : 'bad', (array) $last->steps) : []; @endphp
-<div class="card"><h3>آخر تشغيل على الخريطة</h3>@include('lds.flowmap', ['flow' => $flow, 'mark' => $mark])</div>
-<div class="card pad0">
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الوقت</th><th>النتيجة</th><th>السجل</th><th>الإجراءات</th><th>المدة</th></tr></thead>
-        <tbody>
-        @forelse ($runs ?? [] as $run)
-            <tr>
-                <td class="mono">{{ $run->created_at?->format('Y-m-d H:i:s') }}</td>
-                <td><span class="bdg {{ ['ok' => 'ok', 'partial' => 'wn', 'failed' => 'bad'][$run->status] ?? 'g' }}">{{ \App\Support\Platform\FlowMonitor::LABELS[$run->status] ?? $run->status }}</span></td>
-                <td><a href="{{ route('m.show', [$run->module, $run->record_id]) }}">{{ $def['label'] ?? $run->module }} ←</a></td>
-                <td>@foreach ((array) $run->steps as $s)<div>{{ $s['ok'] ? '✅' : '❌' }} {{ ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'مهمة', 'set' => 'تعيين حقل'][$s['type']] ?? $s['type'] }}
-                    @if (! empty($s['error']))<span class="sub txt-bad">{{ $s['error'] }}</span>@endif</div>@endforeach</td>
-                <td class="mono">{{ $run->ms }} ms</td>
-            </tr>
-        @empty
-            @include('partials.empty', ['colspan' => 5, 'text' => 'لم يعمل هذا المسار منذ بدأ التسجيل. جرّبه على سجل حقيقي من «جرّبه بلا تنفيذ».', 'icon' => '⏳'])
-        @endforelse
-        </tbody>
-    </table></div>
-</div>
+<section class="tc-last"><h3>{{ $last ? 'آخر تشغيل على المحطات' : 'محطات المسار' }}</h3>@include('flows._track', ['flow' => $flow, 'mark' => $mark])</section>
+{{-- كلُّ تشغيلٍ سطرٌ على خطّ الزمن: نقاطُه إجراءاتُه، والمتعثّرُ منها يقول سببَه --}}
+@php $rnDay = null; $rnMax = max(1, (int) ($runs?->max('ms') ?? 1)); @endphp
+<ol class="tc-runs">
+@forelse ($runs ?? [] as $run)
+    @if (($d = $run->created_at?->format('Y-m-d')) !== $rnDay)<li class="day">{{ $d }}</li>@php $rnDay = $d; @endphp@endif
+    <li class="{{ ['ok' => 't-ok', 'partial' => 't-wn', 'failed' => 't-bad'][$run->status] ?? 't-g' }}">
+        <time>{{ $run->created_at?->format('H:i:s') }}</time>
+        <div><b>{{ \App\Support\Platform\FlowMonitor::LABELS[$run->status] ?? $run->status }}</b> <a href="{{ route('m.show', [$run->module, $run->record_id]) }}">{{ $def['label'] ?? $run->module }}، افتح السجل</a>
+            <ul>@foreach ((array) $run->steps as $s)<li class="{{ $s['ok'] ? 'good' : 'bad' }}">{{ ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'مهمة', 'set' => 'تعيين حقل'][$s['type']] ?? $s['type'] }} {{ $s['ok'] ? 'نجح' : 'تعثّر' }}@if (! empty($s['error']))<small>{{ $s['error'] }}</small>@endif</li>@endforeach</ul></div>
+        <span class="ms"><i aria-hidden="true" style="--w:{{ max(3, round($run->ms / $rnMax * 100)) }}%"></i>{{ $run->ms }} ms</span>
+    </li>
+@empty
+    <li class="day">لم يعمل هذا المسار منذ بدأ التسجيل. جرّبه على سجل حقيقي من «جرّبه بلا تنفيذ».</li>
+@endforelse
+</ol>
 @if ($runs){{ $runs->links('partials.pagination_simple') }}@endif
+<script src="{{ asset('js/pages-tech.js') }}?v={{ config('hub.version') }}" defer></script>
 @endsection

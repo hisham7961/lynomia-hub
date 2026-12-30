@@ -8,8 +8,8 @@
     $myRank = Conversation::roleRank($role);
 @endphp
 
-<div class="hero">
-    <div>
+<div class="tk-top">
+    <div class="cv-ttl2">
         @if (($isGroup ?? false))
             @php $gnames = $members->where('user_id', '!=', auth()->id())->map(fn ($m) => $m->user?->name)->filter()->take(4)->implode('، '); @endphp
             <h2>👥 {{ $conv->title ?: ($gnames ?: 'مجموعة') }}</h2>
@@ -27,7 +27,7 @@
             · {{ $members->count() }} عضواً · دورُك: {{ $roleLabels[$role] ?? $role }}
         </div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center">
+    <div class="cv-tools">
         {{-- §16 تفضيلُ إشعارِ القناةِ لعضوها — كلُّ عضوٍ يضبط تفضيلَه وحده --}}
         @php $myPref = optional($members->firstWhere('user_id', auth()->id()))->effectiveNotifyPref() ?? 'all'; @endphp
         <form method="POST" action="{{ route('conversations.notify', $conv->id) }}" class="inline">
@@ -43,12 +43,12 @@
         {{-- §15 نجمةُ المفضّلة الشخصيّة --}}
         @php $isFav = optional($members->firstWhere('user_id', auth()->id()))->isFavorite(); @endphp
         <form method="POST" action="{{ route('conversations.favorite', $conv->id) }}" class="inline">
-            @csrf<button class="lnkbtn" type="submit" title="{{ $isFav ? 'إزالةٌ من المفضّلة' : 'إضافةٌ للمفضّلة' }}" style="font-size:16px">{{ $isFav ? '⭐' : '☆' }}</button>
+            @csrf<button class="cv-star" type="submit" aria-pressed="{{ $isFav ? 'true' : 'false' }}" title="{{ $isFav ? 'إزالةٌ من المفضّلة' : 'إضافةٌ للمفضّلة' }}">{{ $isFav ? '⭐' : '☆' }}</button>
         </form>
         {{-- §14 أرشفةُ القناةِ لمالكها --}}
         @if ($role === 'owner')
             <form method="POST" action="{{ route('conversations.archive', $conv->id) }}" class="inline" data-confirm="أرشفةُ القناة؟ تختفي من القوائم النشطة ويبقى تاريخُها.">
-                @csrf<button class="btn ghost sm" type="submit" title="أرشفة">🗄️</button>
+                @csrf<button class="btn ghost sm" type="submit" title="أرشفة">🗄️ أرشفة</button>
             </form>
         @endif
         <a class="btn ghost sm" href="{{ route('conversations.index') }}">← كل القنوات</a>
@@ -59,12 +59,12 @@
 @if (session('err'))<div class="note wn">{{ session('err') }}</div>@endif
 @if ($errors->any())<div class="note wn">{{ $errors->first() }}</div>@endif
 
-<div class="grid" style="grid-template-columns:2fr 1fr;gap:16px;align-items:start">
-    <div>
+<div class="cv-room">
+    <div class="cv-thread tk-room cv-body">
         {{-- §7 تحذيرُ الجمهور — غرفةٌ/قناةٌ يبلغها العميل: لا يُخطئ أحدٌ فيكتب سرّاً داخليّاً.
              العزلُ فيزيائيٌّ صلبٌ (§9 صفّان لا علامةُ رسالة)؛ التحذيرُ تمييزٌ عرضيٌّ فوقه. --}}
         @if (! ($isGroup ?? false) && in_array($conv->audience, ['client', 'both'], true))
-            <div class="note wn" style="margin-bottom:10px">👥 <b>هذه المحادثةُ يبلغها العميل عبر بوابته.</b>
+            <div class="cv-note">👥 <b>هذه المحادثةُ يبلغها العميل عبر بوابته.</b>
                 كلُّ ما يُكتب هنا يراه — لا تُدرِج تكلفةً أو ملاحظةً داخليّة.</div>
         @endif
         {{-- قائمةُ الرسائل: نفسُ محرّك التعليقات (comments) عبر conversation_id --}}
@@ -78,22 +78,21 @@
             'users'           => $users,
         ])
         {{-- مؤشّرُ الكتابةِ العابر — يُملأ حيّاً من النبضة، ويختفي عند غيابِ الإشارة --}}
-        <div class="sub" id="conv-typing" hidden aria-live="polite"
-             style="font-size:12px;padding:4px 2px;min-height:16px"></div>
+        <div class="cv-typing" id="conv-typing" hidden aria-live="polite"></div>
     </div>
 
-    <div class="card">
-        <h3>👥 الأعضاء <span class="bdg g">{{ $members->count() }}</span></h3>
+    <aside class="cv-crew">
+        <h3>الأعضاء <span class="bdg g">{{ $members->count() }}</span></h3>
         @foreach ($members as $m)
             @php $canEditThis = $canManage && ($role === 'owner' || Conversation::roleRank($m->role) < $myRank); @endphp
-            <div class="row" style="display:flex;gap:8px;align-items:center;padding:8px 4px;border-top:1px solid var(--brd)">
-                <span class="ava sm">{{ mb_substr($m->user?->name ?? '؟', 0, 1) }}</span>
-                <b style="flex:1;min-width:0">{{ $m->user?->name ?? 'مستخدم محذوف' }}</b>
+            <div class="cv-p">
+                <span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::HUES[crc32((string) $m->user_id) % 8] }}"><span>{{ mb_substr($m->user?->name ?? '؟', 0, 1) }}</span></span>
+                <b>{{ $m->user?->name ?? 'مستخدم محذوف' }}</b>
                 @if ($canEditThis)
                     {{-- تعديلُ الدور: بابُ conversations.member.role — الخادمُ يفرض الحدود --}}
                     <form method="POST" action="{{ route('conversations.member.role', $conv->id) }}" class="inline">
                         @csrf<input type="hidden" name="user_id" value="{{ $m->user_id }}">
-                        <select class="inp sm" name="role" data-submit-on-change title="تعديلُ الدور">
+                        <select class="inp sm" name="role" data-submit-on-change title="تعديلُ الدور" aria-label="دور {{ $m->user?->name }}">
                             <option value="member" @selected($m->role === 'member')>عضو</option>
                             <option value="guest" @selected($m->role === 'guest')>ضيف</option>
                             @if ($role === 'owner')
@@ -109,7 +108,7 @@
                     <form method="POST" action="{{ route('conversations.member.remove', $conv->id) }}"
                           data-confirm="إزالةُ العضو؟" class="inline">
                         @csrf<input type="hidden" name="user_id" value="{{ $m->user_id }}">
-                        <button class="lnk sub" type="submit" title="إزالة">✕</button>
+                        <button class="lnkbtn" type="submit" title="إزالة" aria-label="إزالة {{ $m->user?->name }}">✕</button>
                     </form>
                 @endif
             </div>
@@ -124,7 +123,7 @@
                     if (! $members->contains('user_id', $uid)) $forkCands[(string) $uid] = $name;
                 }
             @endphp
-            <form method="POST" action="{{ route('groups.fork', $conv->id) }}" style="margin-top:10px">
+            <form method="POST" action="{{ route('groups.fork', $conv->id) }}" class="cv-addf">
                 @csrf
                 @include('partials.participant_picker', [
                     'candidates' => $forkCands,
@@ -133,17 +132,17 @@
                     'emptyHint'  => 'لا زملاءَ آخرين لإضافتهم.',
                 ])
                 {{-- تفسيرٌ عربيٌّ صريحٌ لدلالةِ الفرع الآمن (§16) — بلا مصطلحاتٍ تقنيّة --}}
-                <div class="sub" style="margin-top:4px">سيتم إنشاء مجموعةٍ جديدةٍ بالمشاركين المضافين، ولن تظهر لهم الرسائلُ السابقة.</div>
-                <button class="btn sm" type="submit" style="margin-top:6px">مجموعةٌ جديدةٌ بالمُضافين</button>
+                <div class="tk-hint">سيتم إنشاء مجموعةٍ جديدةٍ بالمشاركين المضافين، ولن تظهر لهم الرسائلُ السابقة.</div>
+                <button class="btn sm" type="submit">مجموعةٌ جديدةٌ بالمُضافين</button>
             </form>
-            <form method="POST" action="{{ route('groups.leave', $conv->id) }}" style="margin-top:10px" data-confirm="مغادرةُ المجموعة؟">
+            <form method="POST" action="{{ route('groups.leave', $conv->id) }}" class="cv-addf" data-confirm="مغادرةُ المجموعة؟">
                 @csrf<button class="lnk sub" type="submit">↩ مغادرةُ المجموعة</button>
             </form>
         @elseif ($canManage)
-            <form method="POST" action="{{ route('conversations.member.add', $conv->id) }}" style="margin-top:10px">
+            <form method="POST" action="{{ route('conversations.member.add', $conv->id) }}" class="cv-addf">
                 @csrf
-                <label class="lbl">إضافةُ عضو</label>
-                <select class="inp" name="user_id" required>
+                <label class="lbl" for="cv-addm">إضافةُ عضو</label>
+                <select class="inp" id="cv-addm" name="user_id" required>
                     <option value="">— اختر مستخدماً —</option>
                     @foreach ($users as $uid => $name)
                         @unless ($members->contains('user_id', $uid))
@@ -151,7 +150,7 @@
                         @endunless
                     @endforeach
                 </select>
-                <select class="inp" name="role" style="margin-top:6px">
+                <select class="inp" name="role" aria-label="دورُ العضو الجديد">
                     <option value="member">عضو (يقرأ ويكتب)</option>
                     <option value="guest">ضيف (يقرأ فقط)</option>
                     @if ($role === 'owner')
@@ -159,10 +158,10 @@
                         <option value="owner">مالك</option>
                     @endif
                 </select>
-                <button class="btn sm" type="submit" style="margin-top:6px">إضافة</button>
+                <button class="btn sm" type="submit">إضافة</button>
             </form>
         @endif
-    </div>
+    </aside>
 </div>
 
 {{-- §39 الاستطلاعُ التدريجيّ — رسائلُ القناةِ الجديدةُ منذ مؤشّرٍ بلا إعادةِ جلبِ الخيط.

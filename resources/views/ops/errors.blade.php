@@ -5,86 +5,67 @@
     <div>
         <nav class="crumbs" aria-label="مسار التنقل"><span>النظام</span><span aria-hidden="true">‹</span><b>مركز الأخطاء والسجلات</b></nav>
         <h2>🐞 مركز الأخطاء والسجلات</h2>
-        <div class="sub">استثناءات PHP وأخطاء API والمتصفح والطلبات البطيئة — مجمعة بالتكرار وبمعرف الطلب</div>
+        <div class="sub">استثناءات PHP وأخطاء API والمتصفح والطلبات البطيئة — كلُّ عطلٍ مرةً واحدة بعدّاده</div>
     </div>
+    <a class="btn ghost sm" href="{{ route('errors.logs') }}">📜 بحث السجلّ</a>
     <a class="btn ghost sm" href="{{ route('ops.index') }}">🖥️ مركز التشغيل ←</a>
 </div>
 
-{{-- (WP-3.4) البطاقاتُ التنفيذية العشر — من القارئ الواحد ErrorStats. «—» تعني
-     أن المصدر (عمود/جدول) لم يُرحَّل بعد — صراحةٌ لا صفرٌ كاذب. --}}
-<div class="cards">
-    <div class="stat"><span class="ico">📌</span>
-        <b class="{{ ($stats['open'] ?? 0) ? 'txt-bad' : '' }}" data-card="open">{{ number_format($stats['open']) }}</b>
-        <span>خطأ مفتوح — منها <b data-card="new_status">{{ $stats['new_status'] }}</b> خطأ جديد لم يُراجَع</span></div>
-    <div class="stat"><span class="ico">🚨</span>
-        <b class="{{ ($stats['critical'] ?? 0) ? 'txt-bad' : '' }}" data-card="critical">{{ is_null($stats['critical']) ? '—' : number_format($stats['critical']) }}</b>
-        <span>حرج غير محلول — المتجاهَل يبقى محسوباً (دلالة الصحّة)</span></div>
-    <div class="stat"><span class="ico">🆕</span>
-        <b data-card="new24">{{ number_format($stats['new24']) }}</b>
-        <span>بصمة ظهرت أول مرة خلال ٢٤ ساعة</span></div>
-    <div class="stat"><span class="ico">🔁</span>
-        <b data-card="hits24">{{ is_null($stats['hits24']) ? '—' : number_format($stats['hits24']) }}</b>
-        <span>مرة تكرار خلال ٢٤ ساعة — من عيّنات الوقوع</span></div>
-    <div class="stat"><span class="ico">↩️</span>
-        <b class="{{ ($stats['regressions'] ?? 0) ? 'txt-bad' : '' }}" data-card="regressions">{{ is_null($stats['regressions']) ? '—' : number_format($stats['regressions']) }}</b>
-        <span>انحدار: عاد بعد أن حُسب محلولاً</span></div>
-    <div class="stat"><span class="ico">👥</span>
-        <b data-card="users24">{{ is_null($stats['users24']) ? '—' : number_format($stats['users24']) }}</b>
-        <span>مستخدماً متأثراً خلال ٢٤ ساعة — من العيّنات</span></div>
-    @foreach (['php' => ['🐘', 'استثناء PHP'], 'api' => ['🔌', 'خطأ API'], 'js' => ['🌐', 'خطأ متصفح'], 'slow' => ['🐌', 'طلب بطيء']] as $kk => $ki)
-        <div class="stat"><span class="ico">{{ $ki[0] }}</span>
-            <b data-card="kind-{{ $kk }}">{{ number_format($stats['kinds'][$kk] ?? 0) }}</b>
-            <span>{{ $ki[1] }} مفتوح</span></div>
+{{-- (WP-3.4) لوحُ الأعطال — كلُّ رقمٍ من القارئ الواحد ErrorStats. «—» تعني أن
+     المصدر (عمود/جدول) لم يُرحَّل بعد: صراحةٌ لا صفرٌ كاذب. --}}
+@php
+    $n = fn ($v) => is_null($v) ? '—' : number_format($v);
+    $kindL = ['php' => 'استثناء PHP', 'api' => 'خطأ API', 'js' => 'خطأ متصفح', 'slow' => 'طلب بطيء'];
+    $sevT = ['CRITICAL' => 't-bad', 'HIGH' => 't-bad', 'ERROR' => 't-wn'];
+@endphp
+<section class="tc-wall tc-fz" aria-label="وضع الأعطال الآن">
+    <div class="now {{ ($stats['open'] ?? 0) ? 't-bad' : 't-ok' }}">
+        <b data-card="open">{{ $n($stats['open']) }}</b>
+        <span>خطأ مفتوح — منها <b data-card="new_status">{{ $stats['new_status'] }}</b> خطأ جديد لم يُراجَع</span>
+    </div>
+    <dl>
+        @foreach ([['critical', 'حرج غير محلول', 'المتجاهَل يبقى محسوباً', true], ['regressions', 'عاد بعد حلّه', 'انحدار', true], ['new24', 'بصمة جديدة', 'خلال ٢٤ ساعة', false], ['hits24', 'مرة تكرار', 'خلال ٢٤ ساعة، من العيّنات', false], ['users24', 'مستخدماً متأثراً', 'خلال ٢٤ ساعة، من العيّنات', false]] as [$c, $l, $w, $hot])
+            <div class="{{ $hot && ($stats[$c] ?? 0) ? 't-bad' : 't-g' }}"><dd data-card="{{ $c }}">{{ $n($stats[$c]) }}</dd><dt>{{ $l }}<small>{{ $w }}</small></dt></div>
+        @endforeach
+    </dl>
+    <div class="time">
+        <header><h3>الأخطاء عبر الزمن</h3><small>{{ $range->label() }} · كلُّ وقوعٍ في {{ $chart['unit'] === 'hour' ? 'ساعته' : 'يومه' }} من العيّنات</small></header>
+        @if (! $chart['ok'])
+            <p class="tc-none">جدول عيّنات الوقوع غير متاح بعد — الرسم يبدأ بعد ترحيله.</p>
+        @elseif ($chart['total'] === 0)
+            <p class="tc-none">لا وقوعات معيَّنة خلال هذا المدى — العيّنات تُلتقط من لحظة تفعيلها فصاعداً.</p>
+        @else
+            <div class="bars" data-chart="errors-over-time" role="img" aria-label="وقوعات الأخطاء عبر الزمن — {{ $chart['total'] }} وقوعاً">
+                @foreach ($chart['buckets'] as $b)<i class="{{ $b['n'] ? 'on' : '' }}" style="--v:{{ (int) round($b['n'] * 100 / $chart['max']) }}%" title="{{ $b['at']->format($chart['unit'] === 'hour' ? 'Y-m-d H:00' : 'Y-m-d') }} — {{ $b['n'] }} وقوعاً"></i>@endforeach
+            </div>
+            <p class="ends"><bdi class="mono ltr">{{ $range->from->format('Y-m-d H:i') }}</bdi><span>{{ number_format($chart['total']) }} وقوعاً · أعلى {{ $chart['unit'] === 'hour' ? 'ساعة' : 'يوم' }} {{ number_format($chart['max']) }}</span><bdi class="mono ltr">{{ $range->to->format('Y-m-d H:i') }}</bdi></p>
+        @endif
+    </div>
+</section>
+@include('partials.timerange', ['range' => $range])
+
+{{-- المصدر: أربعةُ مجارٍ، وكلٌّ منها مرشِّحٌ يضيّق اللوح --}}
+<nav class="tc-src" aria-label="الأعطال حسب مصدرها">
+    @foreach ($kindL as $kk => $kl)
+        <a href="{{ $k === $kk ? request()->fullUrlWithoutQuery(['k', 'page']) : request()->fullUrlWithQuery(['k' => $kk, 'page' => null]) }}" @if ($k === $kk) aria-current="true" @endif><b data-card="kind-{{ $kk }}">{{ number_format($stats['kinds'][$kk] ?? 0) }}</b><span>{{ $kl }} مفتوح</span></a>
     @endforeach
-</div>
+</nav>
 
-{{-- (WP-3.4) «الأخطاء عبر الزمن» من عيّنات الوقوع الحقيقية — لا من last_seen الذي
-     ينسب عدَّ البصمة كلَّه لساعةٍ واحدة فتُقرأ العاصفةُ نقطة. المدى بكبسولات TimeRange. --}}
-<div class="card">
-    <h3 class="cardtitle">📊 الأخطاء عبر الزمن <span class="sub">· {{ $range->label() }} — كل وقوعٍ في {{ $chart['unit'] === 'hour' ? 'ساعته' : 'يومه' }} الحقيقي من العيّنات</span></h3>
-    @include('partials.timerange', ['range' => $range])
-    @if (! $chart['ok'])
-        @include('partials.empty', ['text' => 'جدول عيّنات الوقوع غير متاح بعد — الرسم يبدأ بعد ترحيله', 'icon' => '📊'])
-    @elseif ($chart['total'] === 0)
-        @include('partials.empty', ['text' => 'لا وقوعات معيَّنة خلال هذا المدى — العيّنات تُلتقط من لحظة تفعيلها فصاعداً', 'icon' => '📊'])
-    @else
-        <div data-chart="errors-over-time" role="img" aria-label="وقوعات الأخطاء عبر الزمن — {{ $chart['total'] }} وقوعاً"
-             style="display:flex;align-items:flex-end;gap:2px;height:78px;padding-top:6px">
-            @foreach ($chart['buckets'] as $b)
-                <div title="{{ $b['at']->format($chart['unit'] === 'hour' ? 'Y-m-d H:00' : 'Y-m-d') }} — {{ $b['n'] }} وقوعاً"
-                     style="flex:1;min-width:2px;height:100%;display:flex;align-items:flex-end">
-                    <span style="display:block;width:100%;border-radius:3px 3px 0 0;min-height:2px;
-                                 height:{{ max(2, (int) round($b['n'] * 100 / $chart['max'])) }}%;
-                                 background:var(--bad);opacity:{{ $b['n'] ? 1 : .15 }}"></span>
-                </div>
-            @endforeach
-        </div>
-        <div class="sub" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px">
-            <span><bdi class="mono ltr">{{ $range->from->format('Y-m-d H:i') }}</bdi></span>
-            <span>{{ number_format($chart['total']) }} وقوعاً معيَّناً · الدلو {{ $chart['unit'] === 'hour' ? 'ساعة' : 'يوم' }}</span>
-            <span><bdi class="mono ltr">{{ $range->to->format('Y-m-d H:i') }}</bdi></span>
-        </div>
-    @endif
-</div>
-
-{{-- دوناتا الصنف والشدّة — للمفتوح فقط (المحلول والمتجاهَل محسومان) --}}
+{{-- الصنف والشدّة للمفتوح فقط (المحلول والمتجاهَل محسومان) --}}
 @if ($taxonomy && collect($donuts['category'])->sum('value') > 0)
-    <div class="grid2" style="margin-bottom:18px">
-        <div class="card" style="margin:0">
-            <h3 class="cardtitle">🧭 المفتوح حسب الصنف</h3>
-            @include('partials.chart_donut', ['slices' => $donuts['category']])
-        </div>
-        <div class="card" style="margin:0">
-            <h3 class="cardtitle">🌡️ المفتوح حسب الشدّة</h3>
-            @include('partials.chart_donut', ['slices' => $donuts['severity']])
-        </div>
+    <div class="tc-share">
+        @foreach (['severity' => 'المفتوح حسب الشدّة', 'category' => 'المفتوح حسب الصنف'] as $dk => $dl)
+            @php $sum = max(1, collect($donuts[$dk])->sum('value')); @endphp
+            <section><h3>{{ $dl }}</h3>
+                <ul>@foreach ($donuts[$dk] as $s)<li style="--w:{{ round($s['value'] * 100 / $sum) }}%"><span>{{ $s['label'] }}</span><i aria-hidden="true"></i><b>{{ $s['value'] }}</b></li>@endforeach</ul>
+            </section>
+        @endforeach
     </div>
 @endif
 
-<div class="toolbar">
-    <form class="filters" method="GET">
+<form class="tc-sift tc-sift5" method="GET">
         <label class="vh" for="fq">بحث</label>
-        <input class="inp" id="fq" name="q" value="{{ $q }}" placeholder="🔎 ابحث في الرسالة أو الملف أو الرابط" style="max-width:260px">
+        <input class="inp" id="fq" name="q" value="{{ $q }}" placeholder="🔎 ابحث في الرسالة أو الملف أو الرابط">
         <label class="vh" for="fst">تصفية بالحالة</label>
         <select class="inp" id="fst" name="st" data-submit-on-change>
             <option value="">كل الحالات</option>
@@ -115,56 +96,54 @@
         </select>
         <button class="btn sm">تصفية</button>
         @if ($q !== '' || $st !== '' || $k !== '' || $cat !== '' || $sev !== '')<a class="btn ghost sm" href="{{ route('errors.index') }}">مسح</a>@endif
-    </form>
-</div>
+</form>
 
-<div class="card pad0">
-    <div class="tblwrap">
-    <table class="tbl">
-        <thead><tr><th>الخطأ</th><th>النوع</th><th>التكرار</th><th>آخر ظهور</th><th>الحالة</th><th class="acts">إجراء</th></tr></thead>
-        <tbody>
-        @forelse ($rows as $e)
-            <tr>
-                <td style="max-width:560px">
-                    {{-- الرسالة كاملةً (كانت تُبتر عند ٩٠ حرفاً فيضيع معناها) والموضع صريح --}}
-                    @if ($taxonomy && $e->severity)
-                        @php $sevTone = in_array($e->severity, ['CRITICAL', 'HIGH'], true) ? 'bad' : ($e->severity === 'ERROR' ? 'wn' : 'g'); @endphp
-                        <span class="bdg {{ $sevTone }}" title="الشدّة">{{ \App\Support\Ops\ErrorTaxonomy::LABELS[$e->severity] ?? $e->severity }}</span>
-                        <span class="bdg g" title="الصنف">{{ \App\Support\Ops\ErrorTaxonomy::LABELS[$e->category] ?? $e->category }}</span>
-                        @if ((int) $e->users > 1)<span class="bdg g" title="مستخدمون متأثرون">👥 {{ $e->users }}</span>@endif
-                    @endif
-                    <a href="{{ route('errors.show', $e->id) }}"><b>{{ \Illuminate\Support\Str::limit($e->message, 200) }}</b></a>
-                    <div class="sub mono ltr" style="font-size:11px;direction:ltr;text-align:left">
-                        📍 {{ $e->file ? str_replace(base_path() . '/', '', $e->file) . ($e->line ? ':' . $e->line : '') : '— بلا موضع —' }}
-                    </div>
-                    <div class="sub">
-                        {{ $e->url ? '🔗 ' . \Illuminate\Support\Str::limit($e->url, 70) : '' }}
-                        {{ $e->user_id ? ' · 👤 ' . ($users[$e->user_id] ?? '؟') : '' }}
-                        · أول ظهور {{ $e->first_seen?->diffForHumans() }}
-                    </div>
-                </td>
-                <td><span class="bdg {{ $e->kind === 'slow' ? 'wn' : ($e->kind === 'js' ? 'g' : 'bad') }}">{{ ['php' => 'PHP', 'api' => 'API', 'js' => 'متصفح', 'slow' => 'بطيء'][$e->kind] ?? $e->kind }}</span></td>
-                <td><b>{{ $e->count }}</b></td>
-                <td class="sub">{{ $e->last_seen->diffForHumans() }}</td>
-                {{-- (WP-3.3) العرضُ عبر خريطة IssueState: الموروثُ العربيّ يمرّ كما هو والمفتاحُ يُترجم --}}
-                @php $stLbl = \App\Support\Platform\IssueState::label($e->status); @endphp
-                <td><span class="bdg {{ $stLbl === 'محلول' ? 'ok' : ($stLbl === 'جديد' ? 'bad' : ($stLbl === 'متجاهَل' ? 'g' : 'wn')) }}">{{ $stLbl }}</span></td>
-                <td class="acts">
-                    <a class="btn ghost xs" href="{{ route('errors.show', $e->id) }}">🔍 تفاصيل</a>
-                    @foreach (['قيد المعالجة', 'محلول'] as $to)
-                        @continue($to === $e->status)
-                        <form class="inline" method="POST" action="{{ route('errors.status', $e->id) }}">
-                            @csrf<input type="hidden" name="to" value="{{ $to }}"><button class="btn ghost xs">{{ $to }}</button>
-                        </form>
-                    @endforeach
-                </td>
-            </tr>
-        @empty
-            <tr><td colspan="6" class="empty"><span class="big">🎉</span>لا أخطاء مسجلة — النظام نظيف</td></tr>
-        @endforelse
-        </tbody>
-    </table>
-    </div>
-</div>
+{{-- كلُّ بصمةٍ عطلٌ واحد: عدّادُه، ونصُّه كاملاً بموضعه، ونبضُ أسبوعيه، وزرُّ حالته --}}
+<ol class="tc-faults">
+    @forelse ($rows as $e)
+        @php
+            $stLbl = \App\Support\Platform\IssueState::label($e->status);
+            $done = in_array($stLbl, ['محلول', 'متجاهَل'], true);
+            $sp = $sparks[$e->id] ?? null; $spMax = $sp ? max(1, max($sp)) : 1;
+        @endphp
+        <li class="{{ $done ? 't-g done' : ($taxonomy && $e->severity ? ($sevT[$e->severity] ?? 't-g') : ($e->kind === 'slow' ? 't-wn' : 't-bad')) }}">
+            <div class="cnt"><b>{{ number_format($e->count) }}</b><small>مرة</small></div>
+            <div class="what">
+                <p>
+                    @if ($taxonomy && $e->severity)<span class="tc-lamp">{{ \App\Support\Ops\ErrorTaxonomy::LABELS[$e->severity] ?? $e->severity }}</span><span>{{ \App\Support\Ops\ErrorTaxonomy::LABELS[$e->category] ?? $e->category }}</span>@endif
+                    <span>{{ $kindL[$e->kind] ?? $e->kind }}</span>
+                    @if ($taxonomy && (int) $e->users > 1)<span>{{ $e->users }} متأثراً</span>@endif
+                </p>
+                <a href="{{ route('errors.show', $e->id) }}">{{ \Illuminate\Support\Str::limit($e->message, 200) }}</a>
+                <p class="at"><bdi class="mono ltr">{{ $e->file ? str_replace(base_path() . '/', '', $e->file) . ($e->line ? ':' . $e->line : '') : '— بلا موضع —' }}</bdi></p>
+                <p class="by">
+                    @if ($e->url)<bdi class="mono ltr">{{ \Illuminate\Support\Str::limit($e->url, 70) }}</bdi>@endif
+                    @if ($e->user_id)<span>{{ $users[$e->user_id] ?? '؟' }}</span>@endif
+                    <span>أول ظهور {{ $e->first_seen?->diffForHumans() }}</span>
+                </p>
+            </div>
+            <div class="beat">
+                <span>آخر ظهور {{ $e->last_seen->diffForHumans() }}</span>
+                @if ($sp)
+                    <div class="spark" role="img" aria-label="{{ array_sum($sp) }} وقوعاً معيَّناً خلال ١٤ يوماً">@foreach ($sp as $v)<i class="{{ $v ? 'on' : '' }}" style="--v:{{ (int) round($v * 100 / $spMax) }}%"></i>@endforeach</div>
+                    <small>١٤ يوماً</small>
+                @else
+                    <small>بلا عيّنات خلال ١٤ يوماً</small>
+                @endif
+            </div>
+            <div class="do">
+                <span class="bdg {{ $stLbl === 'محلول' ? 'ok' : ($stLbl === 'جديد' ? 'bad' : ($stLbl === 'متجاهَل' ? 'g' : 'wn')) }}">{{ $stLbl }}</span>
+                @foreach (['قيد المعالجة', 'محلول'] as $to)
+                    @continue($to === $e->status)
+                    <form class="inline" method="POST" action="{{ route('errors.status', $e->id) }}">
+                        @csrf<input type="hidden" name="to" value="{{ $to }}"><button class="btn ghost xs">{{ $to }}</button>
+                    </form>
+                @endforeach
+            </div>
+        </li>
+    @empty
+        <li class="nil">@include('partials.empty', ['icon' => '🎉', 'text' => 'لا أخطاء مسجلة — النظام نظيف'])</li>
+    @endforelse
+</ol>
 {{ $rows->links('partials.pagination') }}
 @endsection

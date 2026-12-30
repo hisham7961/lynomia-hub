@@ -8,20 +8,17 @@
 @section('title', 'بلاغ جديد')
 @section('content')
 
-<div class="hero">
-    <div><h2>🎫 أبلغ عن مشكلة</h2>
-        <div class="sub">صف ما يحدث وسيصلك ردُّ الفريق على هذه الصفحة.</div></div>
-    <a class="btn ghost sm" href="{{ route('portal.tickets') }}">← تذاكري</a>
-</div>
+<div class="po-hi"><div><h2>أبلغ عن مشكلة</h2><p>صف ما يحدث وسيصلك ردُّ الفريق على هذه الصفحة</p></div>
+    <a class="btn ghost sm" href="{{ route('portal.tickets') }}">→ تذاكري</a></div>
 
 {{-- (الجولة 3 · V3) **تحذيرُ التكرار** — لا منعٌ أعمى: البلاغُ المطابقُ المفتوحُ
      يُعرَض برابطه (وفيه الآن بابُ ردّ يتابع عليه)، ومن كان بلاغُه مختلفاً حقاً
      يؤكّد ويمرّ. المدخلاتُ محفوظةٌ فلا يُعاد كتابةُ شيء. --}}
 @php $dup = session('dup'); @endphp
 @if ($dup)
-    <div class="card" style="margin-bottom:12px;border-inline-start:3px solid var(--wn,#d97706)">
-        <h3 style="margin:0 0 6px">⚠️ لديك بلاغٌ مطابقٌ مفتوح</h3>
-        <p class="sub" style="margin:0 0 8px">
+    <div class="tk-note wn">
+        <h3>⚠️ لديك بلاغٌ مطابقٌ مفتوح</h3>
+        <p class="sub">
             «{{ $dup['subject'] }}»@if (!empty($dup['status'])) — الحالة: {{ $dup['status'] }}@endif
             @if (!empty($dup['at'])) · فُتح {{ $dup['at'] }}@endif
         </p>
@@ -29,7 +26,7 @@
     </div>
 @endif
 
-<div class="card">
+<div class="po-ask">
     <form method="POST" action="{{ route('portal.ticket.store') }}">
         @csrf
         <div class="fld @error('subject') haserr @enderror">
@@ -82,13 +79,13 @@
 
         {{-- التأكيدُ الصريح: بديلٌ لصاحبِ البلاغ حين يكون المتشابهُ مختلفاً فعلاً --}}
         @if ($dup)
-            <label class="fld" style="display:flex;gap:8px;align-items:center;margin-top:10px">
+            <label class="fld po-chk">
                 <input type="checkbox" name="force" value="1" @checked(old('force'))>
                 <span>هذا بلاغٌ مختلفٌ فعلاً — أرسِله رغم التشابه</span>
             </label>
         @endif
 
-        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+        <div class="po-send">
             <button class="btn p" type="submit">إرسال البلاغ</button>
             <a class="btn ghost" href="{{ route('portal.tickets') }}">إلغاء</a>
         </div>

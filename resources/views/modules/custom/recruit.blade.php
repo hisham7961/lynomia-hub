@@ -2,9 +2,9 @@
 @php $rcMeta = (array) ($row->meta ?? []); @endphp
 @if (empty($rcMeta['employee_id']) && ! in_array((string) $row->stage, ['مرفوض'], true)
      && hub_can(auth()->user(), 'recruit', 'e') && hub_can(auth()->user(), 'hr', 'a'))
-    <div class="card">
-        <h3 class="cardtitle">🎉 التعيين</h3>
-        <div class="sub" style="margin-bottom:8px">
+    <section class="pe-offer">
+        <h3>جاهزٌ للتعيين؟</h3>
+        <div class="sub">
             ينشئ الملف الوظيفي من بيانات المرشح (الاسم، الوظيفة، القسم، البريد، الهاتف، الراتب المتوقع)
             وينقل المرحلة إلى «تم التعيين» — بلا إعادة إدخال.
         </div>
@@ -26,10 +26,10 @@
             @endif
             <button class="btn">🎉 عيّن المرشح</button>
         </form>
-    </div>
+    </section>
 @elseif (! empty($rcMeta['employee_id']))
-    <div class="card">
-        <h3 class="cardtitle">🎉 التعيين</h3>
+    <section class="pe-offer done">
+        <h3>🎉 تمّ التعيين</h3>
         <div class="sub">عُيّن — <a href="{{ route('m.show', ['hr', $rcMeta['employee_id']]) }}">ملفه الوظيفي ↗</a></div>
-    </div>
+    </section>
 @endif

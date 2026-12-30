@@ -7,14 +7,8 @@
     $ico = ['Instagram' => '📸', 'TikTok' => '🎵', 'X (Twitter)' => '𝕏', 'Snapchat' => '👻', 'YouTube' => '▶️',
             'Facebook' => '👍', 'LinkedIn' => '💼', 'Telegram' => '✈️', 'قناة WhatsApp' => '💬'];
 @endphp
-<div class="hero">
-    <div>
-        <nav class="crumbs" aria-label="مسار التنقل"><span>اللوحات</span><span aria-hidden="true">‹</span><b>مركز السوشال ميديا</b></nav>
-        <h2>📣 مركز السوشال ميديا</h2>
-        <div class="sub">النمو من السلسلة الزمنية، والتفاعل محسوباً لا مُدخَلاً — آخر {{ $days }} يوماً</div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <form class="filters" method="GET">
+<div class="tk-top"><h2>مركز السوشال ميديا</h2><p>آخر {{ $days }} يوماً، والتفاعل محسوبٌ لا مُدخَل</p>
+    <form class="filters" method="GET">
             <label class="vh" for="fd">المدى</label>
             <select class="inp" id="fd" name="d" data-submit-on-change>
                 @foreach ([7 => 'أسبوع', 30 => 'شهر', 90 => '٣ أشهر', 365 => 'سنة'] as $dv => $dl)
@@ -22,159 +16,99 @@
                 @endforeach
             </select>
         </form>
-        <a class="btn ghost sm" href="{{ route('m.index', 'social') }}">الحسابات ←</a>
-        <a class="btn ghost sm" href="{{ route('m.index', 'posts') }}">المنشورات ←</a>
-    </div>
+    <a class="btn ghost sm" href="{{ route('m.index', 'social') }}">الحسابات ←</a>
+    <a class="btn ghost sm" href="{{ route('m.index', 'posts') }}">المنشورات ←</a>
 </div>
 
-<div class="cards">
-    <div class="stat"><span class="ico">👥</span><b>{{ $num($k['followers']) }}</b>
-        <span>إجمالي المتابعين · {{ $k['accounts'] }} حساباً</span></div>
-    <div class="stat"><span class="ico">{{ $k['delta'] >= 0 ? '📈' : '📉' }}</span>
-        <b class="{{ $k['delta'] < 0 ? 'txt-bad' : '' }}">{{ $k['delta'] >= 0 ? '+' : '' }}{{ $num($k['delta']) }}</b>
-        <span>نمو {{ $days }} يوماً{{ $k['pct'] !== null ? ' · ' . ($k['pct'] >= 0 ? '+' : '') . $k['pct'] . '٪' : '' }}</span></div>
-    <div class="stat"><span class="ico">💥</span><b>{{ $k['rate'] !== null ? $k['rate'] . '٪' : '—' }}</b>
-        <span>متوسط معدّل التفاعل</span></div>
-    <div class="stat"><span class="ico">📝</span><b>{{ $k['posts'] }}</b>
-        <span>منشوراً خلال المدة · وصول {{ $num($k['reach']) }}</span></div>
-    @if ($k['spend'] > 0)
-        <div class="stat"><span class="ico">💸</span><b>{{ $num($k['spend']) }}</b><span>إنفاق إعلاني مسجَّل</span></div>
-    @endif
-    @if ($k['unlinked'] || $k['stalled'])
-        <div class="stat"><span class="ico">🔌</span><b class="txt-bad">{{ $k['unlinked'] + $k['stalled'] }}</b>
-            <span>حساباً بلا تغذيةٍ آلية حيّة</span></div>
-    @endif
+<div class="so-crowd">
+    <div><b>{{ $num($k['followers']) }}</b><span>إجمالي المتابعين · {{ $k['accounts'] }} حساباً</span></div>
+    <p class="{{ $k['delta'] < 0 ? 'down' : '' }}"><b>{{ $k['delta'] >= 0 ? '↗ +' : '↘ ' }}{{ $num($k['delta']) }}</b> نمو {{ $days }} يوماً{{ $k['pct'] !== null ? ' · ' . ($k['pct'] >= 0 ? '+' : '') . $k['pct'] . '٪' : '' }}</p>
+    <dl>
+        <div><dt>متوسط معدّل التفاعل</dt><dd>{{ $k['rate'] !== null ? $k['rate'] . '٪' : '—' }}</dd></div>
+        <div><dt>منشوراً خلال المدة</dt><dd>{{ $k['posts'] }}</dd></div>
+        <div><dt>وصول</dt><dd>{{ $num($k['reach']) }}</dd></div>
+        @if ($k['spend'] > 0)<div><dt>إنفاق إعلاني مسجَّل</dt><dd>{{ $num($k['spend']) }}</dd></div>@endif
+        @if ($k['unlinked'] || $k['stalled'])<div><dt>حساباً بلا تغذيةٍ آلية حيّة</dt><dd>{{ $k['unlinked'] + $k['stalled'] }}</dd></div>@endif
+    </dl>
 </div>
 
-{{-- ═══ الحسابات ═══ --}}
-<div class="card pad0">
-    <h3 class="cardtitle" style="padding:12px 14px 0">👥 الحسابات ونموّها</h3>
-    <div class="sub" style="padding:0 14px 8px">
-        المتابعون من آخر نقطةٍ في السلسلة لا من حقلٍ يُدهس — والمنحنى لكل حساب.
-    </div>
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الحساب</th><th>المتابعون</th><th>النمو</th><th>المنحنى</th>
-            <th>نحو الهدف</th><th>التفاعل</th><th>التغذية الآلية</th></tr></thead>
-        <tbody>
-        @forelse ($st['accounts'] as $a)
-            <tr>
-                <td><a href="{{ route('m.show', ['social', $a['id']]) }}">
-                        <b>{{ $ico[$a['platform']] ?? '🌐' }} {{ $a['handle'] }}</b></a>
-                    <div class="sub">{{ $a['platform'] }} · {{ $a['published'] }} منشوراً</div></td>
-                <td><b>{{ $num($a['followers']) }}</b></td>
-                <td>
-                    @if ($a['growth']['delta'] === null)
-                        <span class="sub">لا سلسلة بعد</span>
-                    @else
-                        <span class="bdg {{ $a['growth']['tone'] ?: 'g' }}">
-                            {{ $a['growth']['delta'] >= 0 ? '+' : '' }}{{ $num($a['growth']['delta']) }}
-                            @if ($a['growth']['pct'] !== null)({{ $a['growth']['pct'] }}٪)@endif
-                        </span>
-                    @endif
-                </td>
-                <td>
-                    @if (count($a['spark']) > 1)
-                        <span style="display:inline-flex;align-items:flex-end;gap:2px;height:26px">
-                            @foreach ($a['spark'] as $s)
-                                <span title="{{ $s['at']->format('Y-m-d') }} — {{ $num($s['value']) }}"
-                                      style="display:block;width:4px;border-radius:2px;background:var(--p);height:{{ max(8, $s['pct']) }}%"></span>
-                            @endforeach
-                        </span>
-                    @else
-                        <span class="sub">نقطة واحدة</span>
-                    @endif
-                </td>
-                <td>
-                    @if ($a['goal'] > 0)
-                        @php $gp = min(100, (int) round($a['followers'] * 100 / $a['goal'])); @endphp
-                        <div class="pbar sm" style="min-width:70px"><span style="width:{{ $gp }}%"></span></div>
-                        <span class="sub">{{ $gp }}٪ من {{ $num($a['goal']) }}</span>
-                    @else
-                        <span class="sub">بلا هدف</span>
-                    @endif
-                </td>
-                <td>{{ $a['rate'] !== null ? $a['rate'] . '٪' : '—' }}</td>
-                <td><span class="bdg {{ $a['feed']['tone'] }}">{{ $a['feed']['label'] }}</span>
-                    <div class="sub">{{ $a['feed']['at'] ? 'آخر قياس ' . $a['feed']['at']->diffForHumans() : 'لا قياس' }}</div></td>
-            </tr>
-        @empty
-            <tr><td colspan="7" class="empty"><span class="big">📣</span>لا حسابات بعد —
-                <a href="{{ route('m.create', 'social') }}">أضف أول حساب</a></td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
+{{-- ═══ الحسابات: لكلِّ حسابٍ منحناه — المتابعون من آخر نقطةٍ في السلسلة لا من حقلٍ يُدهس ═══ --}}
+<div class="so-acc">
+@forelse ($st['accounts'] as $a)
+    <article class="{{ 'h-' . (\App\Support\Platform\Modules\Face::hue($a['platform'])) }}">
+        <h3><i aria-hidden="true">{{ $ico[$a['platform']] ?? '🌐' }}</i><a href="{{ route('m.show', ['social', $a['id']]) }}">{{ $a['handle'] }}</a><small>{{ $a['platform'] }} · {{ $a['published'] }} منشوراً</small></h3>
+        <p class="so-n"><b>{{ $num($a['followers']) }}</b> <span>المتابعون</span>
+            @if ($a['growth']['delta'] === null)<em>لا سلسلة بعد</em>
+            @else<em class="{{ $a['growth']['tone'] }}">{{ $a['growth']['delta'] >= 0 ? '↗ +' : '↘ ' }}{{ $num($a['growth']['delta']) }} @if ($a['growth']['pct'] !== null)({{ $a['growth']['pct'] }}٪)@endif</em>@endif</p>
+        @if (count($a['spark']) > 1)
+            <div class="so-hill">@foreach ($a['spark'] as $s)<i title="{{ $s['at']->format('Y-m-d') }} — {{ $num($s['value']) }}" style="--v:{{ max(8, $s['pct']) }}%"></i>@endforeach</div>
+        @else
+            <div class="so-hill none"><span>نقطة واحدة</span></div>
+        @endif
+        <dl>
+            <div><dt>نحو الهدف</dt><dd>@if ($a['goal'] > 0){{ min(100, (int) round($a['followers'] * 100 / $a['goal'])) }}٪ من {{ $num($a['goal']) }}@else بلا هدف @endif</dd></div>
+            <div><dt>التفاعل</dt><dd>{{ $a['rate'] !== null ? $a['rate'] . '٪' : '—' }}</dd></div>
+            <div><dt>التغذية الآلية</dt><dd><span class="bdg {{ $a['feed']['tone'] }}">{{ $a['feed']['label'] }}</span> <small>{{ $a['feed']['at'] ? 'آخر قياس ' . $a['feed']['at']->diffForHumans() : 'لا قياس' }}</small></dd></div>
+        </dl>
+    </article>
+@empty
+    @include('partials.empty', ['icon' => '📣', 'text' => 'لا حسابات بعد', 'cta' => route('m.create', 'social'), 'ctaLabel' => 'أضف أول حساب'])
+@endforelse
 </div>
 
 @if ($k['unlinked'] || $k['stalled'])
-    <div class="card" style="border-inline-start:4px solid var(--wn, #d68910)">
-        <h3 class="cardtitle">🔌 «كله أوتو» يبدأ بمعرفة ما ليس أوتو</h3>
-        <div class="sub" style="line-height:2">
-            @if ($k['unlinked'])<b>{{ $k['unlinked'] }}</b> حساباً بلا أي قياسٍ مسجَّل، @endif
-            @if ($k['stalled'])<b>{{ $k['stalled'] }}</b> حساباً كان آلياً وتوقّف مصدره، @endif
-            وأرقامها لا تتحدّث من نفسها. طريقان:
-            <br>① <b>الربط الآلي</b> — دع n8n (أو أي مصدر) يدفع الأرقام إلى
-            <span class="mono ltr">POST /api/v1/metrics</span>؛ التفصيل في
-            <a href="{{ route('integrations.guide') }}">دليل الربط</a>.
-            <br>② <b>لقطة الآن</b> — سجّل القيم الحالية نقطةً في السلسلة لتبدأ الذاكرة فوراً،
-            وبعدها كل حفظٍ عادي يضيف نقطته تلقائياً.
-        </div>
+    <div class="so-feed">
+        <p>🔌 @if ($k['unlinked'])<b>{{ $k['unlinked'] }}</b> حساباً بلا أي قياسٍ مسجَّل. @endif @if ($k['stalled'])<b>{{ $k['stalled'] }}</b> حساباً كان آلياً وتوقّف مصدره.@endif</p>
         @if (hub_can(auth()->user(), 'social', 'e'))
-            <form method="POST" action="{{ route('social.snapshot') }}" style="margin-top:10px"
+            <form method="POST" action="{{ route('social.snapshot') }}"
                   data-confirm="تسجيل القيم الحالية كنقطة قياس الآن؟">
-                @csrf<button class="btn ghost sm">📸 التقط لقطةً الآن</button>
+                @csrf<button class="btn p sm">📸 التقط لقطةً الآن</button>
             </form>
         @endif
+        <details class="tk-more"><summary>كيف تصير آلية؟</summary>
+            <p><b>الربط الآلي:</b> دع n8n (أو أي مصدر) يدفع الأرقام إلى <span class="mono ltr">POST /api/v1/metrics</span>؛ التفصيل في <a href="{{ route('integrations.guide') }}">دليل الربط</a>.</p>
+            <p><b>لقطة الآن:</b> سجّل القيم الحالية نقطةً في السلسلة لتبدأ الذاكرة فوراً، وبعدها كل حفظٍ عادي يضيف نقطته تلقائياً.</p></details>
     </div>
 @endif
 
 @if ($canPosts)
-<div class="kids">
-    <div class="card kid">
-        <h3>🏆 أعلى المنشورات تفاعلاً</h3>
+<div class="so-posts">
+    <section>
+        <h3>أعلى المنشورات تفاعلاً</h3>
         @if (count($st['top']))
-            <table class="mini">
+            <ol class="so-top">
                 @foreach ($st['top'] as $p)
-                    <tr><td><a href="{{ route('m.show', ['posts', $p['id']]) }}">{{ \Illuminate\Support\Str::limit($p['title'], 46) }}</a>
-                            <div class="sub">{{ $p['type'] ?: '—' }}{{ $p['account'] ? ' · ' . $p['account'] : '' }}
-                                {{ $p['pub_at'] ? ' · ' . $p['pub_at']->format('Y-m-d') : '' }}</div></td>
-                        <td class="acts"><b>{{ $num($p['interactions']) }}</b>
-                            <div class="sub">{{ $p['rate'] !== null ? $p['rate'] . '٪' : '—' }}</div></td></tr>
+                    <li><a href="{{ route('m.show', ['posts', $p['id']]) }}">{{ \Illuminate\Support\Str::limit($p['title'], 60) }}</a>
+                        <small>{{ $p['type'] ?: '—' }}{{ $p['account'] ? ' · ' . $p['account'] : '' }}{{ $p['pub_at'] ? ' · ' . $p['pub_at']->format('Y-m-d') : '' }}</small>
+                        <b>{{ $num($p['interactions']) }}</b><em>{{ $p['rate'] !== null ? $p['rate'] . '٪' : '—' }}</em></li>
                 @endforeach
-            </table>
+            </ol>
         @else
-            <div class="sub">لا منشورات منشورة بعد.</div>
+            <p class="tk-hint">لا منشورات منشورة بعد.</p>
         @endif
-    </div>
-
-    <div class="card kid">
-        <h3>🎬 أداء أنواع المحتوى <span class="sub">· أين يستحق الجهد</span></h3>
+    </section>
+    <section>
+        <h3>أداء أنواع المحتوى</h3>
         @if (count($st['byType']))
-            <table class="mini">
+            @php $tyMax = max(0.01, (float) collect($st['byType'])->max('rate')); @endphp
+            <ul class="so-type">
                 @foreach ($st['byType'] as $t)
-                    <tr><td>{{ $t['type'] }}<div class="sub">{{ $t['n'] }} منشوراً · {{ $num($t['inter']) }} تفاعلاً</div></td>
-                        <td class="acts"><b>{{ $t['rate'] !== null ? round($t['rate'], 2) . '٪' : '—' }}</b></td></tr>
+                    <li style="--w:{{ round((float) $t['rate'] / $tyMax * 100) }}%"><span>{{ $t['type'] }}</span><b>{{ $t['rate'] !== null ? round($t['rate'], 2) . '٪' : '—' }}</b><small>{{ $t['n'] }} منشوراً · {{ $num($t['inter']) }} تفاعلاً</small></li>
                 @endforeach
-            </table>
-            <div class="sub" style="margin-top:6px">مرتّبةً بمعدّل التفاعل — لا بعدد المنشورات.</div>
+            </ul>
         @else
-            <div class="sub">لا بيانات كافية.</div>
+            <p class="tk-hint">لا بيانات كافية.</p>
         @endif
-    </div>
-
-    <div class="card kid">
-        <h3>⏰ أفضل وقت للنشر</h3>
+        <h3>أفضل وقت للنشر</h3>
         @if (count($st['byHour']))
-            <table class="mini">
-                @foreach ($st['byHour'] as $h)
-                    <tr><td>الساعة {{ sprintf('%02d:00', $h['hour']) }}<div class="sub">{{ $h['n'] }} منشوراً</div></td>
-                        <td class="acts"><b>{{ $num($h['inter']) }}</b><div class="sub">متوسط التفاعل</div></td></tr>
-                @endforeach
-            </table>
-            <div class="sub" style="margin-top:6px">مشتقٌّ من ساعة النشر الفعلية وتفاعلها — لا قاعدةً عامة.</div>
+            {{-- يومٌ من ٢٤ ساعة: الساعةُ التي نشرتَ فيها تعلو بقدر تفاعلها --}}
+            @php $hrs = collect($st['byHour'])->keyBy('hour'); $hMax = max(1, (float) $hrs->max('inter')); @endphp
+            <div class="so-day" aria-hidden="true">@for ($x = 0; $x < 24; $x++)<i class="{{ isset($hrs[$x]) ? 'on' : '' }}" style="--v:{{ isset($hrs[$x]) ? max(14, round($hrs[$x]['inter'] / $hMax * 100)) : 6 }}%"></i>@endfor</div>
+            <ul class="so-hr">@foreach ($st['byHour'] as $h)<li>الساعة {{ sprintf('%02d:00', $h['hour']) }} <b>{{ $num($h['inter']) }}</b><small>متوسط التفاعل، {{ $h['n'] }} منشوراً</small></li>@endforeach</ul>
         @else
-            <div class="sub">لا منشورات بتواريخ نشرٍ مسجّلة.</div>
+            <p class="tk-hint">لا منشورات بتواريخ نشرٍ مسجّلة.</p>
         @endif
-    </div>
+    </section>
 </div>
 @endif
 @endsection

@@ -8,38 +8,12 @@
     $pcStale = \App\Models\PolicyAck::where('policy_id', $row->id)
         ->where('status', 'منتهية بتحديث النسخة')->count();
 @endphp
-<div class="card">
-    <h3 class="cardtitle">🖊️ امتثال النسخة الحالية ({{ $row->ver ?: '—' }})</h3>
+<section class="wq-names solo"><h3>امتثال النسخة الحالية ({{ $row->ver ?: '—' }})</h3>
     @if ($pcAcks->isEmpty())
-        <div class="sub">
-            لا إقرارات على هذه النسخة بعد.
-            @if ($row->ack_required)
-                أنشئ إقراراً من وحدة «إقرارات السياسات» أو اطلب توقيعاً إلكترونياً — الإقرار الموقّع يُنشئ سجله موثقاً بالنسخة والوقت والجهاز.
-            @else
-                («الإقرار مطلوب» غير مفعّل على هذه السياسة.)
-            @endif
-        </div>
+        <p class="wq-nil">لا إقرارات على هذه النسخة بعد. @if ($row->ack_required)أنشئ إقراراً من وحدة «إقرارات السياسات» أو اطلب توقيعاً إلكترونياً.@else(«الإقرار مطلوب» غير مفعّل على هذه السياسة.)@endif</p>
     @else
-        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px">
-            <div><div class="sub">أقرّوا</div><b class="mono">{{ $pcDone->count() }} من {{ $pcAcks->count() }}</b></div>
-            <div><div class="sub">نسبة الامتثال</div>
-                <span class="bdg {{ $pcPct === 100 ? 'ok' : ($pcPct >= 50 ? 'wn' : 'bad') }}">{{ $pcPct }}٪</span></div>
-            @if ($pcStale)
-                <div><div class="sub">إقرارات نسخ سابقة</div><b class="mono">{{ $pcStale }}</b></div>
-            @endif
-        </div>
-        <div style="background:var(--brd);border-radius:8px;height:10px;overflow:hidden;margin-bottom:10px">
-            <div style="height:100%;width:{{ $pcPct }}%;border-radius:8px;background:{{ $pcPct === 100 ? 'var(--ok, #27ae60)' : 'var(--p)' }}"></div>
-        </div>
-        @if ($pcPending->isNotEmpty())
-            <div class="sub" style="margin-bottom:4px">بانتظار إقرارهم:</div>
-            <div>
-                @foreach ($pcPending as $a)
-                    <span class="bdg wn">{{ $pcNames[$a->user_id] ?? ($a->title ?: '؟') }}</span>
-                @endforeach
-            </div>
-        @else
-            <div class="sub">لا متخلفين عن هذه النسخة ✓</div>
-        @endif
-    @endif
-</div>
+        <p class="wq-count"><b>{{ $pcPct }}٪</b> أقرّ {{ $pcDone->count() }} من {{ $pcAcks->count() }}@if ($pcStale)، و{{ $pcStale }} إقرارات نسخ سابقة@endif</p>
+        <ul>@foreach ($pcPending as $a)<li><b>{{ $pcNames[$a->user_id] ?? ($a->title ?: '؟') }}</b><i>بانتظار إقراره</i></li>@endforeach
+            @foreach ($pcDone as $a)<li class="ok"><b>{{ $pcNames[$a->user_id] ?? ($a->title ?: '؟') }}</b><i>أقرّ</i></li>@endforeach</ul>
+        @if ($pcPending->isEmpty())<p class="wq-nil">لا متخلفين عن هذه النسخة</p>@endif
+    @endif</section>

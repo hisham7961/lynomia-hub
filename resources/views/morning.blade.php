@@ -4,10 +4,7 @@
 <div class="hero">
     <div>
         <h2>☀️ مركز التشغيل اليومي</h2>
-        <div class="sub">
-            كل ما يحتاج قراراً أو تدخلاً منك اليوم — البطاقات الفارغة لا تظهر أصلاً،
-            فما تراه هنا هو ما يستحق وقتك. آخر تحديث {{ $when->format('Y-m-d H:i') }}
-        </div>
+        <div class="sub">ما يحتاج قراراً أو تدخّلاً منك اليوم. آخر تحديث {{ $when->format('Y-m-d H:i') }}</div>
     </div>
 </div>
 
@@ -16,25 +13,23 @@
         لا شيء يحتاج تدخلك الآن — لا قرارات معلقة ولا تجاوزات ولا مستحقات قريبة
     </div></div>
 @else
-    <div class="kids">
+    @php $urgent = collect($cards)->sum(fn ($c) => collect($c['rows'])->where('tone', 'bad')->count()); @endphp
+    <p class="pe-count"><span><b>{{ collect($cards)->sum(fn ($c) => $c['n'] ?? $c['rows']->count()) }}</b> بنداً في {{ count($cards) }} أبواب</span>@if ($urgent)<span class="bad">{{ $urgent }} منها عاجلٌ في المعروض</span>@endif</p>
+    <div class="pe-dawn">
         @foreach ($cards as $c)
-            <div class="card kid">
-                <h3>{{ $c['ico'] }} {{ $c['title'] }} <span class="bdg">{{ $c['n'] ?? $c['rows']->count() }}</span></h3>
-                <div class="sub" style="margin-bottom:8px">{{ $c['why'] }}</div>
-                <table class="mini">
+            @php $hot = collect($c['rows'])->where('tone', 'bad')->count(); @endphp
+            <section class="{{ $hot ? 'hot' : '' }}">
+                <header><b>{{ $c['n'] ?? $c['rows']->count() }}</b><div><h3>{{ $c['ico'] }} {{ $c['title'] }}</h3><p>{{ $c['why'] }}</p></div></header>
+                <ol>
                     @foreach ($c['rows'] as $r)
-                        <tr>
-                            <td>
-                                @if ($r['u'])<a href="{{ $r['u'] }}">{{ \Illuminate\Support\Str::limit($r['t'], 60) }}</a>
+                        <li class="{{ $r['tone'] ?: '' }}"><div>@if ($r['u'])<a href="{{ $r['u'] }}">{{ \Illuminate\Support\Str::limit($r['t'], 60) }}</a>
                                 @else {{ \Illuminate\Support\Str::limit($r['t'], 60) }} @endif
-                                @if ($r['s'])<div class="sub">{{ $r['s'] }}</div>@endif
-                            </td>
-                            <td class="acts">@if ($r['tone'])<span class="bdg {{ $r['tone'] }}">{{ $r['tone'] === 'bad' ? 'عاجل' : 'انتبه' }}</span>@endif</td>
-                        </tr>
+                                @if ($r['s'])<small>{{ $r['s'] }}</small>@endif</div>
+                            @if ($r['tone'])<span class="bdg {{ $r['tone'] }}">{{ $r['tone'] === 'bad' ? 'عاجل' : 'انتبه' }}</span>@endif</li>
                     @endforeach
-                </table>
-                @if ($c['link'])<div style="margin-top:8px"><a class="btn ghost xs" href="{{ $c['link'] }}">عرض الكل ←</a></div>@endif
-            </div>
+                </ol>
+                @if ($c['link'])<a class="btn ghost xs" href="{{ $c['link'] }}">عرض الكل ←</a>@endif
+            </section>
         @endforeach
     </div>
 @endif

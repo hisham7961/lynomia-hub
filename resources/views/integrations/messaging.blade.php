@@ -5,69 +5,91 @@
     <div>
         <h2>📨 مركز المراسلة</h2>
         <div class="sub">
-            كل طرق التواصل الخارجة من النظام — تلجرام والبريد وداخل التطبيق — بحالتها الحية
-            واختبارها وإعادة فاشلها ودليل إعدادها، في شاشة واحدة.
+            ثلاثُ قنوات، وما ينتظر في كلٍّ منها، وما وصل، وما فشل
         </div>
     </div>
     <div class="spacer"></div>
     <a class="btn ghost sm" href="{{ route('integrations.index') }}">↪ مركز التكاملات</a>
 </div>
 
-{{-- ═ بطاقات القنوات ═ --}}
-<div class="kids">
-    <div class="card kid" style="border-inline-start:4px solid {{ $tgReady ? 'var(--ok)' : 'var(--wn)' }}">
-        <h3>✈️ تلجرام <span class="bdg {{ $tgReady ? 'ok' : 'wn' }}">{{ $tgReady ? 'مهيأ' : 'بلا توكن' }}</span></h3>
-        <div class="sub" style="line-height:2">
-            التوكن: {{ $tgReady ? 'موجود (مشفَّر)' : 'غائب — اضبطه أدناه' }}<br>
-            القناة الافتراضية: <span class="mono ltr">{{ $tgChat ?: '—' }}</span>
-        </div>
-        <div class="crow" style="margin-top:8px">
-            @if ($tgReady)
-                <form method="POST" action="{{ route('integrations.messaging.test') }}">@csrf
-                    <input type="hidden" name="channel" value="tg">
-                    <button class="btn p xs">🧪 أرسل تجريبية</button></form>
-            @endif
-            <a class="btn ghost xs" href="#tgcfg">⚙️ ضبط تلجرام</a>
-        </div>
-    </div>
+{{-- ═ القنوات: كلُّ قناةٍ لوحةٌ يخرج منها خطُّ التسليم بمحطاته ═ --}}
+@php
+    $lanes = [
+        'tg' => ['تلجرام', $tgReady ? 't-ok' : 't-wn', $tgReady ? 'مهيأ' : 'بلا توكن'],
+        'mail' => ['البريد الإلكتروني', $mailReal ? 't-ok' : 't-bad', $mailReal ? 'يرسل فعلاً' : 'وضع السجل!'],
+        'app' => ['داخل التطبيق', 't-ok', 'أصيل'],
+    ];
+    foreach ($grid as $ch => $_) { $lanes[$ch] ??= [$ch, 't-g', 'في الطابور']; }
+@endphp
+<section class="tc-lanes">
+    @foreach ($lanes as $ch => [$ln, $lt, $ls])
+        @php $st = $grid[$ch] ?? null; @endphp
+        <article class="{{ $lt }}">
+            <div class="gate">
+                <h3>{{ $ln }}</h3><span class="tc-lamp">{{ $ls }}</span>
+                @if ($ch === 'tg')
+                    <p>التوكن {{ $tgReady ? 'موجود (مشفَّر)' : 'غائب' }} · القناة الافتراضية <span class="mono ltr">{{ $tgChat ?: '—' }}</span></p>
+                    <div class="crow">
+                        @if ($tgReady)
+                            <form method="POST" action="{{ route('integrations.messaging.test') }}">@csrf
+                                <input type="hidden" name="channel" value="tg">
+                                <button class="btn p xs">🧪 أرسل تجريبية</button></form>
+                        @endif
+                        <a class="btn ghost xs" href="#tgcfg">⚙️ ضبط تلجرام</a>
+                    </div>
+                @elseif ($ch === 'mail')
+                    <p>المُرسِل الحالي <span class="mono ltr">{{ $mailer }}</span> · المصدر: {{ $mailFromScreen ? 'حقول النظام أدناه' : 'ملف .env على الخادم' }}</p>
+                    @unless ($mailReal)<p class="warn"><b>كلُّ بريدٍ «ينجح» يُكتب في ملف السجل ولا يغادر الخادم</b> — رسائلُ التوقيع والتذكيرات لا تصل أحداً. املأ حقول SMTP أدناه.</p>@endunless
+                    <div class="crow">
+                        <form method="POST" action="{{ route('integrations.messaging.test') }}">@csrf
+                            <input type="hidden" name="channel" value="mail">
+                            <button class="btn p xs">🧪 أرسل تجريبية</button></form>
+                        <a class="btn ghost xs" href="#mailcfg">⚙️ حقول SMTP</a>
+                    </div>
+                @elseif ($ch === 'app')
+                    <p>إشعارات الجرس أعلى الشاشة — لا تحتاج إعداداً. {{ $prefsUsers }} مستخدمون لهم تفضيلات وجهةٍ خاصة من ملفهم الشخصي.</p>
+                @endif
+            </div>
+            <ol>
+                @if ($ch === 'app' && ! $st)
+                    <li><b>{{ number_format($inappCount) }}</b>كل الإشعارات</li><li class="t-ok"><b>{{ number_format($inappWeek) }}</b>آخر ٧ أيام</li>
+                @elseif ($st)
+                    <li class="{{ ($st['queued'] ?? 0) ? 't-wn' : '' }}"><b>{{ $st['queued'] ?? 0 }}</b>بالانتظار</li>
+                    <li><b>{{ $st['sending'] ?? 0 }}</b>قيد الإرسال</li>
+                    <li class="t-ok"><b>{{ $st['sent'] ?? 0 }}</b>أُرسلت</li>
+                    <li class="{{ ($st['failed'] ?? 0) ? 't-bad' : '' }}"><b>{{ $st['failed'] ?? 0 }}</b>فاشلة</li>
+                @else
+                    <li class="nil">لم تُصفَّ رسالة بعد</li>
+                @endif
+            </ol>
+        </article>
+    @endforeach
+    <footer>
+        <span>عامل التسليم يعمل كل ٥ دقائق — آخر نبضة: <b class="mono ltr">{{ $heartbeat ? \Illuminate\Support\Carbon::parse($heartbeat)->diffForHumans() : 'لم يعمل بعد' }}</b></span>
+        <form method="POST" action="{{ route('integrations.messaging.retry') }}">@csrf
+            <button class="btn ghost xs">♻️ أعد الفاشل وسلّمه الآن</button></form>
+    </footer>
+</section>
 
-    <div class="card kid" style="border-inline-start:4px solid {{ $mailReal ? 'var(--ok)' : 'var(--bad)' }}">
-        <h3>📧 البريد الإلكتروني
-            <span class="bdg {{ $mailReal ? 'ok' : 'bad' }}">{{ $mailReal ? 'يرسل فعلاً' : 'وضع السجل!' }}</span></h3>
-        <div class="sub" style="line-height:2">
-            المُرسِل الحالي: <span class="mono ltr">{{ $mailer }}</span>
-            · المصدر: <b>{{ $mailFromScreen ? 'حقول النظام أدناه' : 'ملف .env على الخادم' }}</b><br>
-            @unless ($mailReal)
-                <b>⚠️ كلُّ بريدٍ «ينجح» يُكتب في ملف السجل ولا يغادر الخادم</b> —
-                رسائلُ التوقيع والتذكيرات لا تصل أحداً. <b>املأ حقول SMTP أدناه</b> — لا حاجة لملف الخادم.
-            @endunless
-        </div>
-        <div class="crow" style="margin-top:8px">
-            <form method="POST" action="{{ route('integrations.messaging.test') }}">@csrf
-                <input type="hidden" name="channel" value="mail">
-                <button class="btn p xs">🧪 أرسل تجريبية</button></form>
-            <a class="btn ghost xs" href="#mailcfg">⚙️ حقول SMTP</a>
-        </div>
-    </div>
-
-    <div class="card kid" style="border-inline-start:4px solid var(--ok)">
-        <h3>🔔 داخل التطبيق <span class="bdg ok">أصيل</span></h3>
-        <div class="sub" style="line-height:2">
-            إشعارات الجرس أعلى الشاشة — لا تحتاج إعداداً.<br>
-            الكل: <b>{{ number_format($inappCount) }}</b> · آخر ٧ أيام: <b>{{ number_format($inappWeek) }}</b><br>
-            مستخدمون لهم تفضيلات وجهةٍ خاصة: <b>{{ $prefsUsers }}</b> — تُضبط من الملف الشخصي.
-        </div>
-    </div>
-</div>
+@if ($failed->count())
+    <section class="tc-tries">
+        <h3>آخر الرسائل الفاشلة <small>الخطأ يقول العلاج</small></h3>
+        @foreach ($failed as $f)
+            <article class="t-bad"><b>{{ ['tg' => 'تلجرام', 'mail' => 'بريد'][$f->channel] ?? $f->channel }}</b>
+                {{-- (WP-2.6) المعاينةُ عبر المقنِّع الواحد: كان النصُّ يُطبع كاملاً
+                     ومنه رسائلُ sign_otp — رمزُ توقيعٍ سارٍ معروضاً لكل فاتح شاشة --}}
+                <div><p class="ferr" dir="auto">{{ $f->error }}</p><small>{{ $f->kind }} — {{ \App\Support\Ops\Integrations::outboxPreview($f->kind, $f->text) }}</small></div>
+                <time>{{ \Illuminate\Support\Carbon::parse($f->created_at)->diffForHumans() }}</time></article>
+        @endforeach
+    </section>
+@endif
 
 {{-- ═ ضبط تلجرام — في مركز التكامل لا في الإعدادات العامة ═ --}}
-<div class="card" id="tgcfg">
-    <h3>✈️ ضبط تلجرام — التوكن والقناة الافتراضية</h3>
-    <div class="sub" style="margin-bottom:8px">
-        اضبط توكن البوت والقناة الافتراضية هنا — بجوار زر الاختبار لا وسط الإعدادات العامة.
-        يُخزَّن التوكن <b>مشفَّراً</b>. اترك حقل التوكن فارغاً للإبقاء على المخزون.
-    </div>
-    <form method="POST" action="{{ route('integrations.messaging.telegram') }}" class="frm">
+<div class="tc-pair">
+<section class="tc-form" id="tgcfg">
+    <h3>ضبط تلجرام</h3>
+    <p class="sub">اترك حقل التوكن فارغاً للإبقاء على المخزون.</p>
+    <form method="POST" action="{{ route('integrations.messaging.telegram') }}" >
         @csrf
         <label>توكن بوت تلجرام <span class="sub">(من ‎@BotFather — يُخزَّن مشفَّراً)</span>
             <input class="inp ltr" type="password" name="tg_token" value="" maxlength="200" dir="ltr" placeholder="{{ $tgReady ? '•••••• (محفوظ)' : '123456:ABC-DEF...' }}"></label>
@@ -75,20 +97,20 @@
             <input class="inp ltr" name="tg_chat" value="{{ old('tg_chat', $tgChat) }}" maxlength="120" dir="ltr" placeholder="@your_channel"></label>
         <button class="btn p">حفظ ضبط تلجرام</button>
     </form>
-    <div class="sub" style="margin-top:8px">
+    <div class="sub">
         لاستخراج معرّف القناة: أضف البوت لقناتك، أرسل رسالة، ثم افتح
         <span class="mono ltr">api.telegram.org/bot&lt;التوكن&gt;/getUpdates</span> وخذ <span class="mono ltr">chat.id</span>.
     </div>
-</div>
+</section>
 
 {{-- ═ حقول SMTP — داخل النظام لا في ملف الخادم ═ --}}
-<div class="card" id="mailcfg">
-    <h3>⚙️ ضبط البريد بالحقول — بلا لمس ملف الخادم</h3>
-    <div class="sub" style="margin-bottom:8px">
+<section class="tc-form" id="mailcfg">
+    <h3>ضبط البريد بالحقول <small>بلا لمس ملف الخادم</small></h3>
+    <div class="sub">
         املأ الحقول واحفظ ثم جرّب — تُخزَّن في النظام (كلمةُ المرور مشفَّرة) وتغلب ما في
         <span class="mono ltr">.env</span>. ولإفراغها والعودة للملف: امسح «خادم SMTP» واحفظ من شاشة الإعدادات.
     </div>
-    <form method="POST" action="{{ route('integrations.messaging.mail') }}" class="frm">
+    <form method="POST" action="{{ route('integrations.messaging.mail') }}" >
         @csrf
         <label>خادم SMTP<input class="inp ltr" name="host" value="{{ old('host', setting('mail.host', '')) }}" required maxlength="200" dir="ltr" placeholder="smtp.zoho.com"></label>
         <label>المنفذ<input class="inp ltr" type="number" name="port" value="{{ old('port', setting('mail.port', '587')) }}" required min="1" max="65535" dir="ltr"></label>
@@ -106,84 +128,36 @@
         <label>اسم المُرسِل<input class="inp" name="from_name" value="{{ old('from_name', setting('mail.from_name', '')) }}" maxlength="120" placeholder="اسم منشأتك"></label>
         <button class="btn p">حفظ ضبط البريد</button>
     </form>
-</div>
+</section>
 
-{{-- ═ الطوابير حيّة ═ --}}
-<div class="card pad0">
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>القناة</th><th>بالانتظار</th><th>قيد الإرسال</th><th>أُرسلت</th><th>فاشلة</th></tr></thead>
-        <tbody>
-            @forelse ($grid as $ch => $states)
-                <tr>
-                    <td><b>{{ ['tg' => '✈️ تلجرام', 'mail' => '📧 بريد', 'app' => '🔔 داخل التطبيق', 'n8n' => '🔗 n8n'][$ch] ?? $ch }}</b></td>
-                    <td>{{ $states['queued'] ?? 0 }}</td>
-                    <td>{{ $states['sending'] ?? 0 }}</td>
-                    <td><span class="bdg ok">{{ $states['sent'] ?? 0 }}</span></td>
-                    <td>@if ($f = $states['failed'] ?? 0)<span class="bdg bad">{{ $f }}</span>@else 0 @endif</td>
-                </tr>
-            @empty
-                <tr><td colspan="5" class="empty">الطابور فارغ — لم تُصفَّ رسالة بعد. تُصفّها المسارات وقواعد التنبيه والملخصات والتوقيع.</td></tr>
-            @endforelse
-        </tbody>
-    </table></div>
 </div>
-
-<div class="crow" style="margin:8px 0">
-    <span class="sub">عامل التسليم يعمل كل ٥ دقائق — آخر نبضة: <span class="mono ltr">{{ $heartbeat ? \Illuminate\Support\Carbon::parse($heartbeat)->diffForHumans() : 'لم يعمل بعد' }}</span></span>
-    <span class="spacer"></span>
-    <form method="POST" action="{{ route('integrations.messaging.retry') }}">@csrf
-        <button class="btn ghost xs">♻️ أعد الفاشل وسلّمه الآن</button></form>
-</div>
-
-{{-- ═ الفاشلات بأخطائها — الخطأ نصُّ العلاج ═ --}}
-@if ($failed->count())
-    <div class="card">
-        <h3>🚨 آخر الرسائل الفاشلة — الخطأ يقول العلاج</h3>
-        <table class="mini">
-            @foreach ($failed as $f)
-                <tr>
-                    <td>{{ ['tg' => '✈️', 'mail' => '📧'][$f->channel] ?? $f->channel }}
-                        <span class="sub">{{ $f->kind }}</span>
-                        {{-- (WP-2.6) المعاينةُ عبر المقنِّع الواحد: كان النصُّ يُطبع كاملاً
-                             ومنه رسائلُ sign_otp — رمزُ توقيعٍ سارٍ معروضاً لكل فاتح شاشة --}}
-                        <div class="sub">{{ \App\Support\Ops\Integrations::outboxPreview($f->kind, $f->text) }}</div>
-                        <div class="ferr">{{ $f->error }}</div></td>
-                    <td class="acts sub">{{ \Illuminate\Support\Carbon::parse($f->created_at)->diffForHumans() }}</td>
-                </tr>
-            @endforeach
-        </table>
-    </div>
-@endif
 
 {{-- ═ من يكتب ماذا + سلسلة الوجهات ═ --}}
-<div class="kids">
-    <div class="card kid">
-        <h3>🖋️ من يصفّ الرسائل؟</h3>
-        <table class="mini">
-            <tr><td>⚙️ المسارات الآلية (flows)</td><td class="sub">تلجرام وبريد بحسب فعل المسار</td></tr>
-            <tr><td>🔔 قواعد التنبيه</td><td class="sub">بحسب قناة القاعدة: داخل التطبيق دائماً + تلجرام/بريد إن طُلبا</td></tr>
-            <tr><td>📰 الملخص اليومي</td><td class="sub">تلجرام لكل مستخدمٍ فعّله</td></tr>
-            <tr><td>✍️ التوقيع الإلكتروني</td><td class="sub">بريد: روابط التوقيع، ورمز التحقق، والنسخ الموقعة، والتذكيرات</td></tr>
-        </table>
-    </div>
-    <div class="card kid">
-        <h3>🎯 سلسلة الوجهات — ثلاث محطات</h3>
-        <div class="sub" style="line-height:2">
-            <b>١)</b> الوجهة المكتوبة على الرسالة نفسها (بريد الموقّع مثلاً) —<br>
-            <b>٢)</b> وإلا: تفضيل المستخدم المستهدف من ملفه الشخصي (تلجرامه / بريده البديل) —<br>
-            <b>٣)</b> وإلا: القناة العامة <span class="mono ltr">notify.tg_chat</span> أو بريد حساب المستخدم.<br>
-            معرِّفٌ خاطئ في أي محطة = تسريبُ التنبيهات لوجهةٍ غير مقصودة — راجعها دورياً.
-        </div>
-    </div>
-</div>
+<section class="tc-plain">
+    <h3>سلسلة الوجهات <small>أوّلُ محطةٍ فيها وجهةٌ هي التي تُستعمل</small></h3>
+    <ol class="tc-way">
+        <li><b>الوجهة المكتوبة على الرسالة</b><span>بريد الموقّع مثلاً</span></li>
+        <li><b>تفضيل المستخدم المستهدف</b><span>تلجرامه أو بريده البديل من ملفه الشخصي</span></li>
+        <li><b>القناة العامة</b><span><span class="mono ltr">notify.tg_chat</span> أو بريد حساب المستخدم</span></li>
+    </ol>
+    <p class="sub">معرِّفٌ خاطئ في أي محطة = تسريبُ التنبيهات لوجهةٍ غير مقصودة — راجعها دورياً.</p>
+</section>
+<section class="tc-plain">
+    <h3>من يصفّ الرسائل؟</h3>
+    <dl class="tc-srcs">
+        <div><dt>المسارات الآلية</dt><dd>تلجرام وبريد بحسب فعل المسار</dd></div>
+        <div><dt>قواعد التنبيه</dt><dd>داخل التطبيق دائماً، وتلجرام/بريد إن طُلبا في القاعدة</dd></div>
+        <div><dt>الملخص اليومي</dt><dd>تلجرام لكل مستخدمٍ فعّله</dd></div>
+        <div><dt>التوقيع الإلكتروني</dt><dd>بريد: روابط التوقيع، ورمز التحقق، والنسخ الموقعة، والتذكيرات</dd></div>
+    </dl>
+</section>
 
 {{-- ═ الدليل التفصيلي ═ --}}
-<div class="card">
-    <h3>📖 دليل الإعداد التفصيلي</h3>
+<section class="tc-manual">
+    <h3>دليل الإعداد</h3>
 
-    <details style="margin-top:8px">
-        <summary class="sub pointer"><b>✈️ تلجرام خطوةً خطوة — من الصفر إلى أول رسالة</b></summary>
-        <div class="sub" style="line-height:2;margin-top:6px">
+    <details><summary>✈️ تلجرام خطوةً خطوة — من الصفر إلى أول رسالة</summary>
+        <div>
             <b>١)</b> افتح محادثةً مع <span class="mono ltr">@BotFather</span> في تلجرام ← <span class="mono ltr">/newbot</span> ← اتبع الأسئلة — يعطيك <b>التوكن</b>.<br>
             <b>٢)</b> ضع التوكن في <a href="#tgcfg">ضبط تلجرام أعلاه</a> ← «توكن بوت تلجرام» — يُخزَّن مشفَّراً.<br>
             <b>٣)</b> <b>معرف القناة/المجموعة:</b> أضف البوت لقناتك أو مجموعتك، أرسل فيها أي رسالة، ثم افتح
@@ -194,9 +168,8 @@
         </div>
     </details>
 
-    <details style="margin-top:8px">
-        <summary class="sub pointer"><b>📧 البريد خطوةً خطوة — SMTP في .env</b></summary>
-        <div class="sub" style="line-height:2;margin-top:6px">
+    <details><summary>📧 البريد خطوةً خطوة — SMTP في .env</summary>
+        <div>
             في ملف <span class="mono ltr">.env</span> على الخادم:<br>
             <span class="mono ltr">MAIL_MAILER=smtp</span><br>
             <span class="mono ltr">MAIL_HOST=smtp.مزوّدك</span> · <span class="mono ltr">MAIL_PORT=587</span> · <span class="mono ltr">MAIL_ENCRYPTION=tls</span><br>
@@ -216,9 +189,8 @@
         </div>
     </details>
 
-    <details style="margin-top:8px">
-        <summary class="sub pointer"><b>📧 البريد من وإلى — الاتجاهان بالتفصيل</b></summary>
-        <div class="sub" style="line-height:2;margin-top:6px">
+    <details><summary>📧 البريد من وإلى — الاتجاهان بالتفصيل</summary>
+        <div>
             <b>⬅ الصادر (النظام يُرسل):</b> رسائلُ التوقيع الإلكتروني ورموزُ التحقق والتذكيرات وتنبيهاتُ
             القواعد والمسارات — كلُّها عبر SMTP المضبوط في <span class="mono ltr">.env</span> (القسم أعلاه).
             المُرسِل يظهر بـ<span class="mono ltr">MAIL_FROM_ADDRESS</span> — اجعله بريداً على نطاقك
@@ -245,9 +217,8 @@
         </div>
     </details>
 
-    <details style="margin-top:8px">
-        <summary class="sub pointer"><b>♻️ التسليم والإعادة — كيف تعمل الطوابير</b></summary>
-        <div class="sub" style="line-height:2;margin-top:6px">
+    <details><summary>♻️ التسليم والإعادة — كيف تعمل الطوابير</summary>
+        <div>
             الرسائل تُصفّ في جدول <span class="mono ltr">outbox</span> ويسلّمها أمر
             <span class="mono ltr">hub:outbox</span> المجدولُ كلَّ ٥ دقائق (نبضتُه أعلاه — تأخرها ربع ساعة يعني أن الجدولة واقفة).<br>
             الفاشلة تبقى بحالها وخطئها حتى تُعاد: من زر <b>♻️</b> أعلاه، أو <span class="mono ltr">php artisan hub:outbox --retry</span>.<br>
@@ -255,13 +226,12 @@
         </div>
     </details>
 
-    <details style="margin-top:8px">
-        <summary class="sub pointer"><b>💬 وقنوات أخرى؟ واتساب وسلاك وديسكورد</b></summary>
-        <div class="sub" style="line-height:2;margin-top:6px">
+    <details><summary>💬 وقنوات أخرى؟ واتساب وسلاك وديسكورد</summary>
+        <div>
             طريقُها <b>الويبهوك</b>: أنشئ اشتراكاً في <a href="{{ route('webhooks.index') }}">مركز Webhooks</a>
             يبثّ الأحداث إلى n8n أو مباشرةً إلى Incoming Webhook عندهم — والتوقيع HMAC موثَّق في
             <a href="{{ route('integrations.guide') }}">دليل الربط</a>.
         </div>
     </details>
-</div>
+</section>
 @endsection

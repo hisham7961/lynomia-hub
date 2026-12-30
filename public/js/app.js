@@ -579,6 +579,8 @@
   }
   window.addEventListener('error', function (e) { ship(e.message, e.filename, e.lineno); });
   window.addEventListener('unhandledrejection', function (e) {
+    // انتقالٌ أُلغي لأن المستخدم تحرّك قبل تمامه ليس عطلاً
+    if (e.reason && (e.reason.name === 'AbortError' || /transition/i.test(e.reason.message || ''))) return;
     ship('Promise: ' + (e.reason && e.reason.message ? e.reason.message : e.reason), location.pathname, 0);
   });
 })();
@@ -971,15 +973,15 @@ document.addEventListener('input', function (e) {
         var x = fieldOf(fs.value), op = os.value;
         if (op === 'empty' || op === 'nempty') { vs.innerHTML = ''; return; }
         if (x.t === 'sel') {
-          vs.innerHTML = '<select class="inp" name="fl[' + i + '][v]">' +
+          vs.innerHTML = '<select class="inp" name="fl[' + i + '][v]" aria-label="القيمة">' +
             x.o.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
         } else if (x.t === 'bool') {
-          vs.innerHTML = '<select class="inp" name="fl[' + i + '][v]">' +
+          vs.innerHTML = '<select class="inp" name="fl[' + i + '][v]" aria-label="القيمة">' +
             '<option value="1"' + (val === '1' ? ' selected' : '') + '>نعم</option>' +
             '<option value="0"' + (val === '0' ? ' selected' : '') + '>لا</option></select>';
         } else {
           var t = (x.t === 'date' || x.t === 'dt') ? 'date' : ((x.t === 'num' || x.t === 'big') ? 'number' : 'text');
-          vs.innerHTML = '<input class="inp" type="' + t + '" name="fl[' + i + '][v]" value="' + esc(val || '') + '"' +
+          vs.innerHTML = '<input class="inp" type="' + t + '" name="fl[' + i + '][v]" aria-label="القيمة" value="' + esc(val || '') + '"' +
             (t === 'number' ? ' step="any"' : '') + (t === 'text' ? ' placeholder="القيمة…"' : '') + '>';
         }
       }

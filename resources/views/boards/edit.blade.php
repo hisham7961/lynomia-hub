@@ -4,7 +4,7 @@
 <div class="hero"><div><h2>🧩 {{ $board->name }}</h2>
     <div class="sub">أضف الودجات وأزلها — <a href="{{ route('dashboard', ['d' => $board->id]) }}">اعرض اللوحة</a></div></div></div>
 
-<div class="card">
+<div class="pe-bar">
     <form method="POST" action="{{ route('boards.update', $board->id) }}" class="row">
         @csrf @method('PUT')
         <div class="fld fw"><label>الاسم <b class="req">*</b></label>
@@ -17,14 +17,14 @@
     </form>
 </div>
 
-<div class="kids" style="margin-top:12px">
-    <div class="card kid">
+<div class="pe-canvas">
+    <div class="stage">
         <h3>ودجات اللوحة <span class="sub" style="font-weight:400">اسحب لإعادة الترتيب</span></h3>
         <form method="POST" action="{{ route('boards.layout', $board->id) }}" id="layoutform">
             @csrf @method('PUT')
             <ul class="wlist" id="wlist">
                 @foreach ($board->widgets as $w)
-                    <li class="witem" draggable="true" data-id="{{ $w->id }}">
+                    <li class="witem" style="--w:{{ (int) $w->w }};--m:{{ (int) $w->h }}" draggable="true" data-id="{{ $w->id }}">
                         <input type="hidden" name="order[]" value="{{ $w->id }}">
                         <span class="grip" aria-hidden="true">⠿</span>
                         <span class="wname">{{ \App\Support\Platform\WidgetRegistry::labels()[$w->widget_key] ?? $w->widget_key }}</span>
@@ -63,31 +63,27 @@
               id="rm-{{ $w->id }}" hidden>@csrf @method('DELETE')</form>
     @endforeach
 
-    <div class="card kid">
+    <div class="tray">
         <h3>ودجات متاحة</h3>
-        <table class="mini">
+        <ul>
             @forelse ($available as $key => $def)
-                <tr>
-                    <td>{{ $def['label'] }}</td>
-                    <td class="acts">
-                        <form method="POST" action="{{ route('boards.widget.add', $board->id) }}">
+                <li><form method="POST" action="{{ route('boards.widget.add', $board->id) }}">
                             @csrf<input type="hidden" name="widget_key" value="{{ $key }}">
-                            <button class="btn ghost xs">إضافة</button>
-                        </form>
-                    </td>
-                </tr>
+                            <button class="btn ghost xs" aria-label="إضافة {{ $def['label'] }}">＋ {{ $def['label'] }}</button>
+                        </form></li>
             @empty
-                <tr><td class="empty">كل الودجات المتاحة لك مضافة</td></tr>
+                <li class="empty">كل الودجات المتاحة لك مضافة</li>
             @endforelse
-        </table>
+        </ul>
     </div>
 </div>
 
-<div class="card" style="margin-top:12px">
+<div style="margin-top:14px">
     <form method="POST" action="{{ route('boards.destroy', $board->id) }}"
           {{-- الاسم في سمة HTML مُهرَّبة — لا سياق JS فلا صنف الحقن القديم أصلاً --}}
           data-confirm="حذف اللوحة «{{ \Illuminate\Support\Str::limit($board->name, 40) }}»؟">
         @csrf @method('DELETE')<button class="btn ghost xs">🗑️ حذف اللوحة</button>
     </form>
 </div>
+<script @cspNonce src="{{ asset('js/pages-people.js') }}?v={{ config('hub.version') }}" defer></script>
 @endsection

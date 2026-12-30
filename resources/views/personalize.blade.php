@@ -5,8 +5,7 @@
     <div>
         <h2>🎛️ التخصيص</h2>
         <div class="sub">
-            النظام على ذوقك أنت: شاشة بدايتك، قائمتك، لوحتك — تخصيصك يخصك وحدك ولا يغيّر شيئاً لزملائك.
-            <b>الإخفاء تنظيمٌ للعرض لا صلاحية</b> — ما تخفيه يبقى متاحاً بالرابط المباشر والبحث.
+            يخصك وحدك ولا يغيّر شيئاً لزملائك. <b>الإخفاء تنظيمٌ للعرض لا صلاحية</b>: ما تخفيه يبقى متاحاً بالرابط المباشر والبحث.
         </div>
     </div>
     <form method="POST" action="{{ route('prefs.reset') }}" data-confirm="مسح كل تخصيصك والعودة للافتراضي؟">
@@ -23,14 +22,12 @@
     $home = (string) hub_pref('home', '');
 @endphp
 
-<form method="POST" action="{{ route('prefs.update') }}">
+<form method="POST" action="{{ route('prefs.update') }}" class="pf-ps">
     @csrf
 
-    <div class="card">
-        <h3>🏁 شاشة البداية</h3>
-        <div class="sub" style="margin-bottom:8px">أين تهبط بعد تسجيل الدخول؟</div>
+    <section class="pf-home"><h3>شاشة البداية <small>أين تهبط بعد تسجيل الدخول؟</small></h3>
         <label class="vh" for="pf-home">شاشة البداية</label>
-        <select class="inp" id="pf-home" name="home" style="max-width:340px">
+        <select class="inp" id="pf-home" name="home">
             <option value="dashboard" @selected($home === '' || $home === 'dashboard')>🏠 لوحة التحكم (الافتراضي)</option>
             <optgroup label="الصفحات">
                 @foreach ($top as $l)
@@ -45,91 +42,52 @@
                 @endforeach
             </optgroup>
         </select>
-    </div>
+    </section>
 
     {{-- نمط القائمة الجانبية: مساحات عمل مختصرة أو القائمة الكاملة (CTO م2) --}}
     @php $navStyle = hub_pref('nav.style', 'spaces'); @endphp
-    <div class="card" style="margin-top:12px">
-        <h3>🧭 نمط القائمة الجانبية</h3>
-        <div class="sub" style="margin-bottom:8px">كيف تتنقل بين أقسام النظام؟ الاختيار لك وحدك — لا يمسّ صلاحياتك، وكل رابط وحدة يبقى يعمل.</div>
-        <label class="chk" style="display:block;margin-bottom:6px">
-            <input type="radio" name="nav_style" value="spaces" @checked($navStyle !== 'classic')>
-            <b>مساحات العمل</b> (مختصر) — قائمة نظيفة بمساحات المجالات، وكل مساحة تُبلّغ عن وحداتها في صفحتها المركزية.
-        </label>
-        <label class="chk" style="display:block">
-            <input type="radio" name="nav_style" value="classic" @checked($navStyle === 'classic')>
-            <b>القائمة الكاملة</b> (كلاسيكي) — كل الوحدات مجموعةً في القائمة الجانبية كما اعتدت.
-        </label>
-    </div>
+    <section><h3>نمط القائمة الجانبية <small>لا يمسّ صلاحياتك، وكل رابط يبقى يعمل</small></h3>
+        <div class="pf-nav">
+            <label><input type="radio" name="nav_style" value="spaces" @checked($navStyle !== 'classic')>
+                <span><i aria-hidden="true"><s></s><s></s><s></s><s></s></i><b>مساحات العمل</b><small>قائمة مختصرة بالمجالات، ولكل مجالٍ صفحتُه المركزية</small></span></label>
+            <label><input type="radio" name="nav_style" value="classic" @checked($navStyle === 'classic')>
+                <span><i class="cl" aria-hidden="true"><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s></i><b>القائمة الكاملة</b><small>كل الوحدات مجموعةً في القائمة كما اعتدت</small></span></label>
+        </div></section>
 
-    <div class="card" style="margin-top:12px">
-        <h3>📌 روابط القائمة العلوية</h3>
-        <div class="sub" style="margin-bottom:8px">أزل ما لا تستخدمه — يختفي من قائمتك أنت فقط.</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px">
-            @foreach ($top as $l)
-                <label class="chk"><input type="checkbox" name="hidden_top[]" value="{{ $l['key'] }}" @checked(in_array($l['key'], $hiddenTop, true))> إخفاء {{ $l['label'] }}</label>
-            @endforeach
-        </div>
-    </div>
+    <section><h3>روابط القائمة العلوية <small>اضغط الرابط لتخفيه من قائمتك</small></h3>
+        <div class="pf-ch">
+            @foreach ($top as $l)<label><input type="checkbox" name="hidden_top[]" value="{{ $l['key'] }}" aria-label="إخفاء {{ $l['label'] }}" @checked(in_array($l['key'], $hiddenTop, true))><span>{{ $l['label'] }}</span></label>@endforeach
+        </div></section>
 
-    <div class="card" style="margin-top:12px">
-        <h3>🗂️ مجموعات الوحدات</h3>
-        <div class="sub" style="margin-bottom:8px">
-            رتّب المجموعات بالأرقام (الأصغر أولاً)، وأخفِ ما لا يلزمك، وسمِّ الوحدات بلغتك —
-            «العملاء» تصير «الزبائن» إن كانت هذه لغة شغلك.
-        </div>
-        @foreach ($groups as $gi => $g)
-            <details style="border:1px solid var(--brd);border-radius:10px;padding:8px 12px;margin-bottom:8px" {{ $gi === 0 ? 'open' : '' }}>
-                <summary style="cursor:pointer;font-weight:700">
-                    {{ $g['icon'] }} {{ $g['g'] }}
-                    <span class="sub">({{ count($g['items']) }} وحدة)</span>
-                </summary>
-                <div style="margin:8px 0">
-                    <label class="lbl" for="ord-{{ $gi }}">ترتيب المجموعة</label>
-                    <input class="inp ltr" id="ord-{{ $gi }}" type="number" name="order[{{ $g['g'] }}]" min="0" max="99" style="max-width:90px"
-                           value="{{ ($oi = array_search($g['g'], $order, true)) === false ? '' : $oi }}" placeholder="—">
-                </div>
-                <div class="tblwrap"><table class="tbl">
-                    <thead><tr><th>الوحدة</th><th style="width:110px">إخفاء</th><th style="width:220px">تسمية بديلة</th></tr></thead>
-                    <tbody>
-                    @foreach ($g['items'] as $it)
-                        <tr>
-                            <td>{{ $it['label'] }}</td>
-                            <td><label class="chk"><input type="checkbox" name="hidden[]" value="{{ $it['key'] }}" @checked(in_array($it['key'], $hidden, true))> <span class="vh">إخفاء {{ $it['label'] }}</span></label></td>
-                            <td><label class="vh" for="nm-{{ $it['key'] }}">تسمية بديلة لـ{{ $it['label'] }}</label>
-                                <input class="inp" id="nm-{{ $it['key'] }}" name="names[{{ $it['key'] }}]" maxlength="40"
-                                       value="{{ $names[$it['key']] ?? '' }}" placeholder="{{ $it['label'] }}"></td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table></div>
-            </details>
-        @endforeach
-    </div>
+    <section><h3>بطاقات لوحة التحكم <small>اضغط البطاقة لتخفيها، وتعود متى شئت</small></h3>
+        <div class="pf-ch board">
+            @foreach ($cards as $ck => $cl)<label><input type="checkbox" name="dash_hidden[]" value="{{ $ck }}" aria-label="إخفاء {{ $cl }}" @checked(in_array($ck, $dashHidden, true))><span>{{ $cl }}</span></label>@endforeach
+        </div></section>
 
-    <div class="card" style="margin-top:12px">
-        <h3>🔕 كتم الإشعارات</h3>
-        <div class="sub" style="margin-bottom:8px">أوقف أنواع الإشعارات التي لا تريدها — لن تصلك أصلاً. (الموافقات والإسناد والرسائل تبقى دائماً.)</div>
+    <section><h3>كتم الإشعارات <small>ما تكتمه لا يصلك أصلاً. الموافقات والإسناد والرسائل تبقى دائماً</small></h3>
         @php $muted = (array) hub_pref('mute', []); @endphp
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px">
-            @foreach (\App\Models\HubNotification::MUTEABLE as $mk => $ml)
-                <label class="chk"><input type="checkbox" name="mute[]" value="{{ $mk }}" @checked(in_array($mk, $muted, true))> كتم: {{ $ml }}</label>
-            @endforeach
-        </div>
-    </div>
+        <div class="pf-ch bell">
+            @foreach (\App\Models\HubNotification::MUTEABLE as $mk => $ml)<label><input type="checkbox" name="mute[]" value="{{ $mk }}" aria-label="كتم {{ $ml }}" @checked(in_array($mk, $muted, true))><span>{{ $ml }}</span></label>@endforeach
+        </div></section>
 
-    <div class="card" style="margin-top:12px">
-        <h3>🏠 بطاقات لوحة التحكم</h3>
-        <div class="sub" style="margin-bottom:8px">أخفِ البطاقات التي لا تعنيك — تعود من هنا متى شئت.</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px">
-            @foreach ($cards as $ck => $cl)
-                <label class="chk"><input type="checkbox" name="dash_hidden[]" value="{{ $ck }}" @checked(in_array($ck, $dashHidden, true))> إخفاء {{ $cl }}</label>
-            @endforeach
-        </div>
-    </div>
+    <section class="pf-gr"><h3>مجموعات الوحدات <small>رتّبها بالأرقام (الأصغر أولاً)، وأخفِ ما لا يلزمك، وسمِّ الوحدات بلغتك: «العملاء» تصير «الزبائن»</small></h3>
+        @foreach ($groups as $gi => $g)
+            <details {{ $gi === 0 ? 'open' : '' }}>
+                <summary><i aria-hidden="true">{{ $g['icon'] }}</i><b>{{ $g['g'] }}</b><small>{{ count($g['items']) }} وحدة</small></summary>
+                <label class="pf-ord" for="ord-{{ $gi }}">ترتيب المجموعة
+                    <input class="inp ltr" id="ord-{{ $gi }}" type="number" name="order[{{ $g['g'] }}]" min="0" max="99"
+                           value="{{ ($oi = array_search($g['g'], $order, true)) === false ? '' : $oi }}" placeholder="—"></label>
+                <ul>
+                    @foreach ($g['items'] as $it)
+                        <li><label class="pf-hide"><input type="checkbox" name="hidden[]" value="{{ $it['key'] }}" aria-label="إخفاء {{ $it['label'] }}" @checked(in_array($it['key'], $hidden, true))><span>{{ $it['label'] }}</span></label>
+                            <label class="vh" for="nm-{{ $it['key'] }}">تسمية بديلة لـ{{ $it['label'] }}</label>
+                            <input class="inp" id="nm-{{ $it['key'] }}" name="names[{{ $it['key'] }}]" maxlength="40"
+                                   value="{{ $names[$it['key']] ?? '' }}" placeholder="تسمية بديلة"></li>
+                    @endforeach
+                </ul>
+            </details>
+        @endforeach</section>
 
-    <div class="toolbar" style="margin-top:12px">
-        <button class="btn p">💾 حفظ التخصيص</button>
-    </div>
+    <div class="formfoot"><button class="btn p">حفظ التخصيص</button></div>
 </form>
 @endsection

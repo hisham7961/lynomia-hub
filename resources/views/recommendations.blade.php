@@ -12,57 +12,46 @@
     // مصدرُها، وتتصرّف بها السكّةُ نفسُها (recs.act) بلا مسارٍ ولا مخزنٍ ثانٍ.
     $ccSystem = count(array_filter($ac['signals'], fn ($s) => in_array($s['type'] ?? '', AttentionQueue::TYPES, true)));
 @endphp
-<div class="hero">
-    <div>
-        <h2>💡 مركز التوصيات</h2>
-        <div class="sub">
-            ماذا يستحق تدخّلك الآن؟ إشاراتٌ مجموعةٌ من كل محرّكات النظام — التكلفة والقدرات
-            وصحة المشاريع والجودة والتحصيل والانتهاءات والعروض التي لم تُحوَّل والعُهد المتأخرة،
-            <b>ومعها حالةُ النظام نفسِه</b> (أمنٌ وتشغيلٌ وأخطاءٌ وتدقيقٌ وجودةُ بياناتٍ وأهدافٌ متأخّرة).
-            <b>كلها من بياناتك المسجَّلة، وكل إشارةٍ بسببها بالأرقام — تُقِرّها أو تؤجّلها أو ترفضها.</b>
-        </div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        @if (hub_is_owner() || hub_monitor())
-            <a class="btn ghost sm" href="{{ route('control.index') }}">🎛️ نظرة التحكّم ←</a>
-        @endif
-        <a class="btn ghost sm" href="{{ route('recs', ['fresh' => 1]) }}">↻ تحديث</a>
-    </div>
+<div class="tk-top">
+    <h2>مركز التوصيات</h2><p>ماذا يستحق تدخّلك الآن؟</p>
+    @if (hub_is_owner() || hub_monitor())
+        <a class="btn ghost sm" href="{{ route('control.index') }}">🎛️ نظرة التحكّم ←</a>
+    @endif
+    <a class="btn ghost sm" href="{{ route('recs', ['fresh' => 1]) }}">↻ تحديث</a>
 </div>
 
 @include('partials.lens', ['lensModules' => ['services', 'fin']])
 
-<div class="cards">
-    <div class="stat"><span class="ico">🔴</span><b class="{{ $c['حرج'] ? 'txt-bad' : '' }}">{{ $c['حرج'] }}</b><span>حرجة</span></div>
-    <div class="stat"><span class="ico">🟠</span><b>{{ $c['مهم'] }}</b><span>مهمة</span></div>
-    <div class="stat"><span class="ico">🔵</span><b>{{ $c['اطّلاع'] }}</b><span>للاطّلاع</span></div>
-    <div class="stat"><span class="ico">💤</span><b>{{ $ac['snoozed'] }}</b><span>مؤجّلة</span></div>
-    <div class="stat"><span class="ico">🚨</span><b>{{ $ccSystem }}</b><span>حالةُ النظام</span></div>
-    <div class="stat"><span class="ico">📥</span><b>{{ $ac['awaiting']['count'] }}</b><span>تنتظرني</span></div>
+<div class="rc-scale" role="list">
+    <div role="listitem" class="h-coral" style="--n:{{ max(1, $c['حرج']) }}"><b>{{ $c['حرج'] }}</b><span>حرجة</span></div>
+    <div role="listitem" class="h-amber" style="--n:{{ max(1, $c['مهم']) }}"><b>{{ $c['مهم'] }}</b><span>مهمة</span></div>
+    <div role="listitem" class="h-sky" style="--n:{{ max(1, $c['اطّلاع']) }}"><b>{{ $c['اطّلاع'] }}</b><span>للاطّلاع</span></div>
 </div>
+<p class="rc-side"><span><b>{{ $ac['snoozed'] }}</b> مؤجّلة</span><span><b>{{ $ccSystem }}</b> من حالةُ النظام</span><span><b>{{ $ac['awaiting']['count'] }}</b> تنتظرني</span></p>
 
-<div class="cards" style="grid-template-columns:1fr">
+<div class="rc-page">
+<div class="rc-list">
 @forelse ($ac['signals'] as $it)
-    <div class="card" style="border-inline-start:3px solid {{ $it['sev'] === 'حرج' ? 'var(--bad)' : ($it['sev'] === 'مهم' ? 'var(--wn)' : 'var(--brd)') }}">
-        <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
-            <span style="font-size:18px" aria-hidden="true">{{ $it['ico'] }}</span>
-            <div style="min-width:0;flex:1">
-                <b>{{ $it['title'] }}</b>
+    <article class="{{ $it['sev'] === 'حرج' ? 'h-coral' : ($it['sev'] === 'مهم' ? 'h-amber' : 'h-sky') }} {{ $loop->first ? 'rc-lead' : '' }}">
+        <div class="rc-body">
+            <i class="rc-ico" aria-hidden="true">{{ $it['ico'] ?? '🔔' }}</i>
+            <div>
+                <h3>{{ $it['title'] }}</h3>
                 <span class="bdg {{ $tone[$it['sev']] }}">{{ $it['sev'] }}</span>
                 @if (! empty($it['type']))
                     <span class="bdg g">{{ AttentionQueue::TYPE_LABELS[$it['type']] ?? (\App\Support\Ai\Auditor\AuditorSignals::TYPE_LABEL[$it['type']] ?? $it['type']) }}</span>
                 @endif
                 @if (($it['state'] ?? 'open') === 'ack')<span class="bdg">✔️ مُقَرّة</span>@endif
-                <div class="sub" style="margin-top:3px">{{ $it['why'] }}</div>
+                <div class="rc-why">{{ $it['why'] }}</div>
                 {{-- (§34) التوصيةُ الحتميّة لإشارات النظام: «ماذا أفعل» بجانب «لماذا» --}}
                 @if (! empty($it['fix']))
-                    <div class="sub" style="margin-top:3px"><b>التوصية:</b> {{ $it['fix'] }}</div>
+                    <div class="rc-fix"><b>التوصية:</b> {{ $it['fix'] }}</div>
                 @endif
                 {{-- «رُصد» و«المسؤول» يُكتبان **إن وُجدا فقط**: نموذجُ الصحّة لقطةٌ
                      بلا ذاكرةِ «منذ متى»، والتنبيهُ لا يُسنَد إلى شخص — فمسؤولٌ
                      مفترَضٌ أسوأُ من لا مسؤول. --}}
                 @if (! empty($it['detected']) || ! empty($it['owner']))
-                    <div class="sub" style="margin-top:3px">
+                    <div class="sub">
                         @if (! empty($it['detected']))
                             رُصد <span title="{{ $it['detected'] }}">{{ \Illuminate\Support\Carbon::parse($it['detected'])->diffForHumans() }}</span>@if (! empty($it['owner'])) · @endif
                         @endif
@@ -70,10 +59,10 @@
                     </div>
                 @endif
             </div>
-            <a class="btn ghost sm" href="{{ $it['url'] }}">{{ $it['action'] }} ←</a>
+            <a class="btn p sm" href="{{ $it['url'] }}">{{ $it['action'] ?? 'افتح' }} ←</a>
         </div>
         @if (! empty($it['can_act']))
-            <div class="crow" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+            <div class="rc-do">
                 @if (($it['state'] ?? 'open') !== 'ack')
                     <form method="POST" action="{{ route('recs.act', $lensQ) }}" class="inline">@csrf
                         <input type="hidden" name="skey" value="{{ $it['key'] }}"><input type="hidden" name="do" value="ack">
@@ -98,25 +87,35 @@
                 @endif
             </div>
         @endif
-    </div>
+    </article>
 @empty
-    <div class="card"><div class="empty"><span class="big">✅</span>
+    <div class="empty"><span class="big">✅</span>
         لا توصيات الآن — لا خدمات تحت الماء ولا فريق فوق طاقته ولا مشاريع متعثرة ولا مستحقات متأخرة
         ولا عروضٌ مقبولةٌ معلّقة ولا عُهدٌ متأخرة.
-        <div class="sub" style="margin-top:6px">أو أن بياناتك غير مكتملة بعد — كلما سجّلت أكثر، دقّت الإشارات.</div>
-    </div></div>
+        <div class="sub">أو أن بياناتك غير مكتملة بعد — كلما سجّلت أكثر، دقّت الإشارات.</div>
+    </div>
 @endforelse
 </div>
 
+<aside class="rc-aside">
+@if (! empty($ac['awaiting']['items']))
+    <section>
+        <h3>📥 ما ينتظر تصرّفي ({{ $ac['awaiting']['count'] }})</h3>
+        @foreach ($ac['awaiting']['items'] as $w)
+                <a href="{{ $w['url'] ?? '#' }}">{{ $w['icon'] ?? '•' }} {{ $w['title'] ?? '—' }}@if (! empty($w['due'])) · {{ substr((string) $w['due'], 0, 10) }}@endif</a>
+            @endforeach
+    </section>
+@endif
+
 @if (! empty($ac['hidden']))
-    <div class="card" style="margin-top:12px">
-        <h3 class="cardtitle">🙈 مخفيّةٌ ({{ count($ac['hidden']) }}) — مؤجَّلةٌ أو مرفوضة</h3>
-        <div class="sub" style="margin-bottom:6px">أخفيتَها عمداً — أعِدها متى شئت. (المؤجَّلةُ تعود وحدها في موعدها.)</div>
-        <div class="cards" style="grid-template-columns:1fr">
+    <details class="rc-hid">
+        <summary>مخفيّةٌ ({{ count($ac['hidden']) }}) — مؤجَّلةٌ أو مرفوضة</summary>
+        <div class="sub">أخفيتَها عمداً — أعِدها متى شئت. (المؤجَّلةُ تعود وحدها في موعدها.)</div>
+        <div>
             @foreach ($ac['hidden'] as $h)
-                <div class="crow" style="gap:8px;flex-wrap:wrap;align-items:center">
+                <div class="crow">
                     <span class="bdg {{ ($h['state'] ?? '') === 'snoozed' ? 'wn' : '' }}">{{ ($h['state'] ?? '') === 'snoozed' ? 'مؤجّلة' . (! empty($h['snoozed_until']) ? ' حتى ' . $h['snoozed_until'] : '') : 'مرفوضة' }}</span>
-                    <span style="flex:1;min-width:0">{{ $h['ico'] }} {{ $h['title'] }}</span>
+                    <span>{{ $h['ico'] ?? '•' }} {{ $h['title'] }}</span>
                     <form method="POST" action="{{ route('recs.act', $lensQ) }}" class="inline">@csrf
                         <input type="hidden" name="skey" value="{{ $h['key'] }}"><input type="hidden" name="do" value="reopen">
                         <button class="btn ghost sm">↩️ أظهرها</button>
@@ -124,24 +123,11 @@
                 </div>
             @endforeach
         </div>
-    </div>
+    </details>
 @endif
 
-@if (! empty($ac['awaiting']['items']))
-    <div class="card" style="margin-top:12px">
-        <h3 class="cardtitle">📥 ما ينتظر تصرّفي ({{ $ac['awaiting']['count'] }})</h3>
-        <div class="sub" style="margin-bottom:6px">من الصندوق الموحّد — موافقاتٌ وإقراراتٌ ومهامٌ والتزاماتٌ عليك، مرتَّبةً بالإلحاح.</div>
-        <div class="cards" style="grid-template-columns:1fr">
-            @foreach ($ac['awaiting']['items'] as $w)
-                <a class="chip" href="{{ $w['url'] ?? '#' }}">{{ $w['icon'] ?? '•' }} {{ $w['title'] ?? '—' }}@if (! empty($w['due'])) · {{ substr((string) $w['due'], 0, 10) }}@endif</a>
-            @endforeach
-        </div>
-    </div>
-@endif
-
-<div class="card" style="margin-top:12px">
-    <h3 class="cardtitle">من أين تأتي هذه الإشارات؟</h3>
-    <div class="sub" style="line-height:2">
+<details class="tk-more"><summary>من أين تأتي هذه الإشارات؟</summary>
+    <div>
         <b>الخدمات الخاسرة</b> من تحليل التكلفة · <b>الفريق فوق طاقته</b> من لوحة القدرات ·
         <b>المشاريع المتعثرة</b> من درجة الصحة (دون ٥٥) · <b>التطبيقات</b> من الأخطاء الحرجة ومعدل التراجع ·
         <b>المستحقات</b> من الفواتير المتأخرة · <b>الانتهاءات</b> خلال ٧ أيام ·
@@ -160,5 +146,7 @@
         وإذا زال السببُ اختفت الإشارةُ وحدها.<br>
         ⚠️ غيابُ الإشارة ليس شهادةَ سلامة — قد يعني أن مصدرها لم يُسجَّل بعد.
     </div>
+</details>
+</aside>
 </div>
 @endsection

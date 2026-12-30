@@ -9,7 +9,10 @@
     $plCanE = hub_can(auth()->user(), 'payroll', 'e');
     $plCur = $row->currency ?: setting('app.currency', 'د.ك');
 @endphp
-<div class="card">
+@php $plAt = ['مسودة' => 0, 'معتمد' => 1, 'مدفوع' => 2][$row->status ?: 'مسودة'] ?? 0; $plTop = max(1, (float) $plLines->max('net')); @endphp
+<section class="pe-pay">
+    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ number_format((float) $plLines->sum('net'), 2) }} <small>{{ $plCur }}</small></b></div>
+        <ol>@foreach (['مسودة', 'معتمد', 'مدفوع'] as $i => $st)<li class="{{ $i < $plAt ? 'done' : ($i === $plAt ? 'now' : '') }}">{{ $st }}</li>@endforeach</ol></header>
     <h3 class="cardtitle">🧾 بنود المسيّر
         @unless ($plDraft)<span class="bdg {{ $row->status === 'مدفوع' ? 'ok' : 'wn' }}">{{ $row->status }} 🔏</span>@endunless
     </h3>
@@ -37,7 +40,7 @@
                         <td class="mono">{{ $l->deduct ? number_format($l->deduct, 2) : '—' }}</td>
                         <td class="mono">{{ $l->advance ? number_format($l->advance, 2) : '—' }}</td>
                     @endif
-                    <td class="mono"><b>{{ number_format($l->net, 2) }}</b></td>
+                    <td class="mono"><b>{{ number_format($l->net, 2) }}</b><i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i></td>
                 </tr>
             @endforeach
             </tbody>
@@ -71,4 +74,4 @@
             @endif
         </div>
     @endif
-</div>
+</section>

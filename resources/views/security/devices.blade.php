@@ -5,31 +5,18 @@
     <div>
         <nav class="crumbs" aria-label="مسار التنقل"><span>النظام</span><span aria-hidden="true">‹</span>@include('security.parts.root_crumb')<span aria-hidden="true">‹</span><b>ثقة الأجهزة</b></nav>
         <h2>📱 ثقة الأجهزة</h2>
-        <div class="sub">كلُّ جهازٍ عُرف لمستخدم: معلّقٌ حتى يُراجَع، موثوقٌ، أو مُبطَل — والمُبطَلُ يبقى ظاهراً هنا. بلا أيّ بصمةٍ غازية</div>
+        <div class="sub">كلُّ جهازٍ عُرف لمستخدم: معلّقٌ حتى يُراجَع، أو موثوق، أو مُبطَلٌ يبقى ظاهراً. بلا أيّ بصمةٍ غازية</div>
     </div>
-    <a class="btn ghost sm" href="{{ route('security.sessions') }}">🖥️ مركز الجلسات</a>
+    <div class="se-hd"><a class="btn ghost sm" href="{{ route('security.sessions') }}">🖥️ مركز الجلسات</a></div>
 </div>
 
-@include('partials.cc.kpis', ['items' => [
-    ['label' => 'موثوقة', 'value' => $kpi['known'], 'tone' => 'ok'],
-    ['label' => 'معلّقة (جديدة)', 'value' => $kpi['new'], 'tone' => $kpi['new'] ? 'wn' : 'ok'],
-    ['label' => 'مشبوهة', 'value' => $kpi['suspicious'], 'tone' => $kpi['suspicious'] ? 'bad' : 'ok',
-     'hint' => 'معلّقةٌ آخرُ عنوانها غيرُ مألوفٍ لصاحبها في ذاكرة العناوين'],
-    ['label' => 'مُبطَلة', 'value' => $kpi['revoked'], 'tone' => 'g'],
-]])
-
-<div class="card">
-    <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">🗂️ الأجهزة</h3>
-        <div class="toolbar" style="gap:6px">
-            @foreach (['' => 'الكل', 'known' => 'موثوقة', 'new' => 'معلّقة', 'suspicious' => 'مشبوهة', 'revoked' => 'مُبطَلة'] as $devK => $devL)
-                <a class="btn sm {{ $t === $devK ? 'p' : 'ghost' }}"
-                   href="{{ route('security.devices', $devK === '' ? [] : ['t' => $devK]) }}">{{ $devL }}</a>
-            @endforeach
-        </div>
-    </div>
-    <div class="sub" style="margin:4px 0 10px">التوثيقُ والإبطالُ بيد المستخدم نفسِه من «أمني» — هذه مراجعةُ المالك والمراقب، عرضٌ لا فعل</div>
-    @include('security.parts.devices_table')
-    {{ $rows->links('partials.pagination') }}
-</div>
+{{-- العدّادُ هو المرشِّح: كلُّ حالةِ ثقةٍ بعددها --}}
+<nav class="se-tabs" aria-label="حالات الثقة">
+    @foreach (['' => ['الكل', null, ''], 'known' => ['موثوقة', $kpi['known'], 'ok'], 'new' => ['معلّقة', $kpi['new'], 'wn'], 'suspicious' => ['مشبوهة', $kpi['suspicious'], 'bad'], 'revoked' => ['مُبطَلة', $kpi['revoked'], 'off']] as $devK => [$devL, $devN, $devC])
+        <a class="{{ $devC }}" href="{{ route('security.devices', $devK === '' ? [] : ['t' => $devK]) }}" @if ($t === $devK) aria-current="page" @endif @if ($devK === 'suspicious') title="معلّقةٌ آخرُ عنوانها غيرُ مألوفٍ لصاحبها في ذاكرة العناوين" @endif>@if ($devN !== null)<b>{{ $devN }}</b>@endif{{ $devL }}</a>
+    @endforeach
+</nav>
+@include('security.parts.devices_table')
+{{ $rows->links('partials.pagination') }}
+<p class="se-foot">التوثيقُ والإبطالُ بيد المستخدم نفسِه من «أمني». هذه مراجعةٌ للعرض.</p>
 @endsection

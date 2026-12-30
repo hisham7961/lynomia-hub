@@ -1,73 +1,45 @@
 @extends('layouts.app')
 @section('title', 'غرفة البيانات')
 @section('content')
-<div class="hero">
-    <div>
-        <h2>🔐 غرفة البيانات</h2>
-        <div class="sub">شارك مستنداً حساساً برابط مؤقت — كلمة مرور، انتهاء، منع تنزيل بعلامة مائية، سجل مشاهدة، وإلغاء فوري</div>
-    </div>
+<div class="lx-head" style="--mh:var(--petrol)">
+    <span class="lx-ico">🔐</span><div><h2>غرفة البيانات</h2><p>شارك مستنداً حساساً برابطٍ مؤقت تُلغيه متى شئت</p></div>
+    <div class="spacer"></div>
 </div>
-
 @if (session('newlink'))
-    <div class="card" style="border-color:var(--ok)">
-        <b>🔗 رابطك الجديد جاهز — انسخه الآن:</b>
-        <div class="mono ltr" style="background:var(--pss);border-radius:10px;padding:10px;margin-top:8px;word-break:break-all;user-select:all">{{ session('newlink') }}</div>
-    </div>
+    <div class="wq-link"><b>رابطك الجديد جاهز، انسخه الآن</b><code class="mono ltr">{{ session('newlink') }}</code><button class="btn sm" type="button" data-copy="{{ session('newlink') }}" data-copied="✓ نُسخ">نسخ</button></div>
 @endif
-
-<div class="card">
-    <h3>＋ مشاركة مستند جديد</h3>
-    <form method="POST" action="{{ route('dataroom.store') }}" enctype="multipart/form-data">
-        @csrf
-        <div class="fg">
-            <div class="fld"><label>عنوان المستند <b class="req">*</b></label>
-                <input class="inp" name="title" required maxlength="190" placeholder="مثال: القوائم المالية 2026 للمحاسب"></div>
-            <div class="fld"><label>الملف <b class="req">*</b></label>
-                <input class="inp" type="file" name="file" required>
-                @error('file')<span class="ferr">{{ $message }}</span>@enderror</div>
-            <div class="fld"><label>كلمة مرور <span class="sub">(اختياري)</span></label>
-                <input class="inp ltr" name="password" maxlength="100" autocomplete="new-password"></div>
-            <div class="fld"><label>ينتهي بعد (أيام) <span class="sub">(اختياري)</span></label>
-                <input class="inp ltr" type="number" name="days" min="1" max="365" placeholder="مثال: 7"></div>
-            <div class="fld fw"><label style="display:flex;gap:8px;align-items:center;cursor:pointer">
-                <input type="checkbox" name="no_download" value="1"> عرض فقط — منع التنزيل + علامة مائية بهوية المشاهد</label></div>
-        </div>
-        <div class="formfoot"><button class="btn p">إنشاء الرابط</button></div>
-    </form>
-</div>
-
-<div class="card pad0">
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>المستند</th><th>الحماية</th><th>المشاهدات</th><th>الحالة</th><th class="acts">إجراء</th></tr></thead>
-        <tbody>
-        @forelse ($links as $l)
-            @php $dead = $l->isDead(); $lv = $lastViews[$l->id] ?? collect(); @endphp
-            <tr style="{{ $dead ? 'opacity:.55' : '' }}">
-                <td><b>{{ $l->title }}</b>
-                    <div class="sub">أُنشئ {{ $l->created_at->diffForHumans() }}</div>
-                    @unless ($dead)<div class="mono ltr sub" style="font-size:10.5px;word-break:break-all;user-select:all">{{ route('share.show', $l->token) }}</div>@endunless
-                </td>
-                <td class="sub">{{ $l->password_hash ? '🔑 كلمة مرور' : 'بلا كلمة مرور' }}
-                    · {{ $l->expires_at ? 'ينتهي ' . $l->expires_at->format('m-d') : 'بلا انتهاء' }}
-                    · {{ $l->no_download ? '👁 عرض فقط' : '⬇ تنزيل مسموح' }}</td>
-                <td><b>{{ $l->views }}</b>
-                    @if ($lv->count())<div class="sub" title="{{ $lv->take(5)->map(fn ($v) => $v->ip . ' · ' . \Illuminate\Support\Carbon::parse($v->created_at)->format('m-d H:i'))->implode("\n") }}">آخرها {{ \Illuminate\Support\Carbon::parse($lv->first()->created_at)->diffForHumans() }} من {{ $lv->first()->ip }}</div>@endif
-                </td>
-                <td>@if ($l->revoked)<span class="bdg bad">مُلغى</span>
-                    @elseif ($l->expires_at && now()->gt($l->expires_at))<span class="bdg bad">منتهٍ</span>
-                    @else<span class="bdg ok">نشط</span>@endif</td>
-                <td class="acts">
-                    @unless ($dead)
-                        <form method="POST" action="{{ route('dataroom.revoke', $l->id) }}" data-confirm="إلغاء الرابط فوراً؟ لا يمكن التراجع.">
-                            @csrf<button class="btn ghost xs" style="color:var(--bad)">إلغاء</button>
-                        </form>
-                    @endunless
-                </td>
-            </tr>
-        @empty
-            <tr><td colspan="5" class="empty">لا روابط بعد — شارك أول مستند من الأعلى</td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
+<div class="wq-room2">
+<form class="wq-seal" method="POST" action="{{ route('dataroom.store') }}" enctype="multipart/form-data">
+    @csrf
+    <h3>أغلق مستنداً في ظرف</h3>
+    <label for="dt">عنوان المستند <b class="req">*</b></label><input class="inp" id="dt" name="title" required maxlength="190" placeholder="القوائم المالية 2026 للمحاسب">
+    <label for="df">الملف <b class="req">*</b></label><input class="inp" id="df" type="file" name="file" required>
+    @error('file')<span class="ferr">{{ $message }}</span>@enderror
+    <fieldset><legend>كيف يُحمى؟</legend>
+        <label for="dp">كلمة مرور <small>اختياري</small></label><input class="inp ltr" id="dp" name="password" maxlength="100" autocomplete="new-password">
+        <label for="dd">ينتهي بعد (أيام) <small>اختياري</small></label><input class="inp ltr" id="dd" type="number" name="days" min="1" max="365" placeholder="7">
+        <label class="chk"><input type="checkbox" name="no_download" value="1"> عرض فقط، بعلامة مائية بهوية المشاهد</label>
+    </fieldset>
+    <button class="btn p">أنشئ الرابط</button>
+</form>
+<ul class="wq-keys">
+@forelse ($links as $l)
+    @php $dead = $l->isDead(); $lv = $lastViews[$l->id] ?? collect(); @endphp
+    <li class="{{ $dead ? 'off' : '' }}">
+        <div class="wq-kh"><h3>{{ $l->title }}</h3>
+            @if ($l->revoked)<span class="bdg bad">مُلغى</span>@elseif ($l->expires_at && now()->gt($l->expires_at))<span class="bdg bad">منتهٍ</span>@else<span class="bdg ok">نشط</span>@endif</div>
+        <ul class="wq-locks"><li class="{{ $l->password_hash ? 'on' : '' }}">{{ $l->password_hash ? 'كلمة مرور' : 'بلا كلمة مرور' }}</li><li class="{{ $l->expires_at ? 'on' : '' }}">{{ $l->expires_at ? 'ينتهي ' . $l->expires_at->format('m-d') : 'بلا انتهاء' }}</li><li class="{{ $l->no_download ? 'on' : '' }}">{{ $l->no_download ? 'عرض فقط' : 'تنزيل مسموح' }}</li></ul>
+        <p><b>{{ $l->views }}</b> مشاهدة@if ($lv->count())، آخرها {{ \Illuminate\Support\Carbon::parse($lv->first()->created_at)->diffForHumans() }} من <bdi class="mono">{{ $lv->first()->ip }}</bdi>@endif، أُنشئ {{ $l->created_at->diffForHumans() }}</p>
+        @if ($lv->count() > 1)<details><summary>آخر المشاهدات</summary><ul class="wq-seen">@foreach ($lv->take(5) as $v)<li class="mono"><bdi>{{ $v->ip }}</bdi> {{ \Illuminate\Support\Carbon::parse($v->created_at)->format('m-d H:i') }}</li>@endforeach</ul></details>@endif
+        @unless ($dead)
+            <code class="mono ltr">{{ route('share.show', $l->token) }}</code>
+            <div class="wq-do"><button class="btn ghost xs" type="button" data-copy="{{ route('share.show', $l->token) }}" data-copied="✓ نُسخ">نسخ الرابط</button>
+                <form method="POST" action="{{ route('dataroom.revoke', $l->id) }}" data-confirm="إلغاء الرابط فوراً؟ لا يمكن التراجع.">@csrf<button class="btn ghost xs dn">ألغِ الرابط</button></form></div>
+        @endunless
+    </li>
+@empty
+    <li class="z">لا روابط بعد، شارك أول مستند من النموذج</li>
+@endforelse
+</ul>
 </div>
 @endsection

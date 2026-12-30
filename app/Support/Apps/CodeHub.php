@@ -177,7 +177,7 @@ class CodeHub
     /** وتيرةُ الإصدار: كم بينهما من يوم، وكم مضى على الأخير — أحيٌّ المشروع؟ */
     public static function cadence(array $releases): array
     {
-        $dates = collect($releases)->pluck('date')->filter()->values();
+        $dates = collect($releases)->pluck('date')->filter()->sortDesc()->values(); // الترتيبُ بالتاريخ لا بالنسخة، وإلا صار الفارقُ سالباً
         $gaps = [];
         for ($i = 0; $i + 1 < $dates->count(); $i++) {
             $gaps[] = (int) Carbon::parse($dates[$i + 1])->diffInDays(Carbon::parse($dates[$i]));

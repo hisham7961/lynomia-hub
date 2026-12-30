@@ -3,41 +3,24 @@
 @php
     $tone = fn ($s) => \App\Support\Mobile\MobilePlatform::TONE[$s] ?? 'g';
     $lbl  = fn ($s) => \App\Support\Mobile\MobilePlatform::LABEL[$s] ?? $s;
+    $tcT = fn ($t) => ['ok' => 't-ok', 'wn' => 't-wn', 'bad' => 't-bad'][$t] ?? 't-g';
 @endphp
 
-<div class="cards">
-    <div class="stat">
-        <span class="ico" aria-hidden="true">🩺</span>
-        <b class="{{ $tone($health['status']) === 'bad' ? 'txt-bad' : '' }}">{{ $lbl($health['status']) }}</b>
-        <span>الحالةُ الإجماليّة (المكوّناتُ الجوهريّة)</span>
-    </div>
-</div>
-
-<div class="card kid wide">
-    <h3>⚙️ مكوّناتٌ جوهريّة</h3>
-    <table class="mini">
-        <tr><th>المكوّن</th><th>الحالة</th><th>السبب</th></tr>
+<section class="tc-vital {{ $tcT($tone($health['status'])) }}">
+    <div><b>{{ $lbl($health['status']) }}</b><span>الحالةُ الإجماليّة (المكوّناتُ الجوهريّة)</span></div>
+    <h3>مكوّناتٌ جوهريّة</h3>
+    <ul>
         @foreach ($health['core'] as $c)
-            <tr>
-                <td>{{ $c['label'] }}</td>
-                <td><span class="bdg {{ $tone($c['status']) }}">{{ $lbl($c['status']) }}</span></td>
-                <td class="sub">{{ $c['why'] }}</td>
-            </tr>
+            <li class="{{ $tcT($tone($c['status'])) }}"><b>{{ $c['label'] }}</b><span class="tc-lamp">{{ $lbl($c['status']) }}</span><small>{{ $c['why'] }}</small></li>
         @endforeach
-    </table>
-</div>
+    </ul>
+</section>
 
-<div class="card kid wide">
-    <h3>🌐 تبعيّاتٌ خارجيّة (قبل الإطلاق)</h3>
-    <table class="mini">
-        <tr><th>التبعيّة</th><th>الحالة</th><th>ملاحظة</th></tr>
+<section class="tc-plain">
+    <h3>تبعيّاتٌ خارجيّة <small>شرطُ إطلاقٍ لا عُطل — لا تُهبِط الحالةَ الإجماليّة</small></h3>
+    <ul class="tc-checks">
         @foreach ($health['external'] as $c)
-            <tr>
-                <td>{{ $c['label'] }}</td>
-                <td><span class="bdg {{ $tone($c['status']) }}">{{ $lbl($c['status']) }}</span></td>
-                <td class="sub">{{ $c['why'] }}</td>
-            </tr>
+            <li class="{{ $tcT($tone($c['status'])) }}"><b>{{ $c['label'] }}</b><span class="tc-lamp">{{ $lbl($c['status']) }}</span><small>{{ $c['why'] }}</small></li>
         @endforeach
-    </table>
-    <p class="sub" style="margin-top:8px">«غير مُهيّأ» هنا شرطُ إطلاقٍ خارجيٌّ لا عُطل — لا يُهبِط الحالةَ الإجماليّة.</p>
-</div>
+    </ul>
+</section>

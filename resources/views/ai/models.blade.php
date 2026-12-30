@@ -15,47 +15,37 @@
     };
 @endphp
 
-<div class="hero">
-    <div>
-        <h2>🧠 نماذج {{ $provider->label }}</h2>
-        <div class="sub">
-            اكتشافٌ ← مراجعةٌ ← اختيارٌ ← تهيئة. <b>والاكتشافُ لا يُفعِّل شيئاً</b> —
-            النموذجُ يولد مُعطَّلاً ويبقى حتّى تُفعّله.
-        </div>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <a class="btn sm" href="{{ route('ai.models.all') }}">🧠 كلُّ النماذج</a>
-        {{-- **شرطُ العرضِ = شرطُ الباب** (W8) --}}
-        @if ($manage ?? true)
-        {{-- **بابُ الإضافةِ الحقيقيُّ أوّلاً.** كان مدفوناً في قسمٍ مطويّ بينما
-             الزرُّ البارزُ يقرأ سجلَّ البوّابةِ وحدَه — وكلُّ ما فيه مستورَدٌ
-             سلفاً فيُعرَض **مُعطَّلاً**. فبدا النظامُ يرفض إضافةَ نموذجٍ ثانٍ،
-             وهو إنّما يُخفي الباب. --}}
-        <a class="btn sm" href="{{ route('ai.models.browse', $provider) }}">🔍 اكتشافُ النماذجِ وإضافتُها</a>
-        <a class="btn sm" href="{{ route('ai.models.reconcile', $provider) }}">🔁 المطابقةُ مع البوّابة</a>
-        <form method="POST" action="{{ route('ai.models.discover', $provider) }}">@csrf
-            <button class="btn sm">🔎 سجلُّ البوّابة</button>
-        </form>
-        <form method="POST" action="{{ route('ai.models.refresh', $provider) }}">@csrf
-            <button class="btn sm">🔄 تحديثُ المعرفة</button>
-        </form>
-        @endif
-    </div>
+<div class="tk-top"><h2>نماذج {{ $provider->label }}</h2><p>اكتشافٌ ثم مراجعةٌ ثم اختيارٌ ثم تهيئة، <b>والاكتشافُ لا يُفعِّل شيئاً</b></p>
+    <a class="btn ghost sm" href="{{ route('ai.models.all') }}">🧠 كلُّ النماذج</a>
+    {{-- **شرطُ العرضِ = شرطُ الباب** (W8) --}}
+    @if ($manage ?? true)
+    {{-- **بابُ الإضافةِ الحقيقيُّ أوّلاً.** كان مدفوناً في قسمٍ مطويّ بينما
+         الزرُّ البارزُ يقرأ سجلَّ البوّابةِ وحدَه — وكلُّ ما فيه مستورَدٌ
+         سلفاً فيُعرَض **مُعطَّلاً**. فبدا النظامُ يرفض إضافةَ نموذجٍ ثانٍ،
+         وهو إنّما يُخفي الباب. --}}
+    <a class="btn p sm" href="{{ route('ai.models.browse', $provider) }}">🔍 اكتشافُ النماذجِ وإضافتُها</a>
+    <a class="btn ghost sm" href="{{ route('ai.models.reconcile', $provider) }}">🔁 المطابقةُ مع البوّابة</a>
+    <form method="POST" action="{{ route('ai.models.discover', $provider) }}">@csrf
+        <button class="btn ghost sm">🔎 سجلُّ البوّابة</button>
+    </form>
+    <form method="POST" action="{{ route('ai.models.refresh', $provider) }}">@csrf
+        <button class="btn ghost sm">🔄 تحديثُ المعرفة</button>
+    </form>
+    @endif
 </div>
 
 @include('ai._sections')
 
 @if ($discovery !== 'live')
-    <div class="cards">
-        <div class="stat"><span class="ico bdg wn">ℹ️</span>
+    <div class="tk-note">
             <b>{{ $discovery === 'manual' ? 'لا اكتشافَ آليَّ لهذا المزوّد' : 'الاكتشافُ من قائمةٍ ساكنة' }}</b>
-            <span>{{ $note ?? 'تُضاف النماذجُ يدويّاً بأسمائِها عند المزوّد.' }}</span></div>
+            <span>{{ $note ?? 'تُضاف النماذجُ يدويّاً بأسمائِها عند المزوّد.' }}</span>
     </div>
 @endif
 
 {{-- ═══ ② المراجعة — ما نعرفه وما نجهله قبل الاختيار ═══ --}}
 @if (($manage ?? true) && $candidates !== [])
-<div class="card">
+<div class="ai-form">
     <h3>مرشَّحون للاستيراد <span class="mut">({{ count($candidates) }})</span></h3>
     @if ($unowned > 0)
         <div class="sub mut">وعند البوّابةِ {{ $unowned }} نموذجاً باعتمادٍ آخر — لا تخصّ هذا المزوّد.</div>
@@ -63,15 +53,15 @@
 
     <form method="POST" action="{{ route('ai.models.import', $provider) }}">@csrf
         @foreach ($candidates as $c)
-            <div class="row" style="border-top:1px solid var(--line);padding:10px 0;align-items:flex-start;gap:10px;flex-wrap:wrap">
-                <label style="flex:1;min-width:260px">
+            <div class="md-cand">
+                <label>
                     <input type="checkbox" name="models[]" value="{{ $c['litellm_model_name'] }}"
                            @disabled($c['already_imported'])>
                     <b class="mono ltr">{{ $c['litellm_model_name'] }}</b>
                     <span class="mut mono ltr">{{ $c['upstream_model'] }}</span>
                     @if ($c['already_imported'])<span class="bdg">مستورَدٌ سلفاً</span>@endif
                 </label>
-                <div class="sub" style="flex:2;min-width:280px">
+                <div class="sub">
                     @foreach ($c['capabilities'] as $k => $f)
                         @php([$cls, $lbl] = $badge($f))
                         @if (($f['v'] ?? null) !== false)
@@ -81,7 +71,7 @@
                 </div>
             </div>
         @endforeach
-        <div style="padding-top:10px">
+        <div>
             <button class="btn">⬇️ استورد المُختار — <b>مُعطَّلاً</b></button>
             <span class="mut">يُطلَب تأكيدُ هويّتِك.</span>
         </div>
@@ -91,8 +81,8 @@
 
 {{-- ═══ التسجيلُ اليدويّ ═══ --}}
 @if ($manage ?? true)
-<div class="card">
-    <details>
+<div>
+    <details class="tk-more">
         <summary><b>➕ تسجيلُ نموذجٍ يدويّاً</b>
             <span class="mut">متقدّم — والمسارُ الطبيعيُّ هو 🔍 اكتشافُ النماذج</span></summary>
         <div class="sub mut">
@@ -113,19 +103,20 @@
                 <input type="text" name="upstream" class="ltr" maxlength="300" value="{{ old('upstream') }}">
                 <small class="mut">كما يكتبه المزوّدُ حرفاً — Hub لا يُخمّنه.</small>
             </label>
-            <div style="grid-column:1/-1"><button class="btn">➕ سجّل واستورد <b>مُعطَّلاً</b></button></div>
+            <div><button class="btn">➕ سجّل واستورد <b>مُعطَّلاً</b></button></div>
         </form>
     </details>
 </div>
 @endif
 
 {{-- ═══ ③④ السجلُّ — الاختيارُ والتهيئة ═══ --}}
-<div class="card">
+<div class="md-shelf">
     <h3>النماذجُ المُسجَّلة <span class="mut">({{ $models->count() }})</span></h3>
 
     @forelse ($models as $m)
-        <div class="row" style="border-top:1px solid var(--line);padding:12px 0;align-items:flex-start;gap:12px;flex-wrap:wrap">
-            <div style="flex:1;min-width:260px">
+        <article class="md-book {{ $m->enabled ? 'on' : '' }}">
+            <span class="md-spine {{ 'h-' . \App\Support\Platform\Modules\Face::hue($m->family ?: $m->litellm_model_name) }}" aria-hidden="true">{{ mb_strtoupper(mb_substr($m->display_name, 0, 2)) }}</span>
+            <div class="md-face">
                 <b>{{ $m->display_name }}</b>
                 <span class="mut mono ltr">{{ $m->litellm_model_name }}</span>
                 <div class="sub">
@@ -154,7 +145,7 @@
             </div>
 
             {{-- ═══ الحالُ والمصدرُ والتحقّق — تُقال ولا تُخمَّن ═══ --}}
-            <div class="sub">
+            <div class="sub md-src">
                 <span class="mono ltr" title="معرّفُ النموذجِ عند المزوّد">{{ $m->upstream_model }}</span>
                 @if ($m->discovery_source)
                     <span class="bdg" title="من أين عرفناه">{{ $m->discovery_source }}</span>
@@ -168,7 +159,7 @@
             {{-- **شرطُ العرضِ = شرطُ الباب** (W8): ما يُصَدُّ ٤٠٣ لا يُعرَض زرّاً --}}
             @if ($manage ?? true)
             @php($deps = \App\Support\Ai\Catalog\AiModelLifecycle::dependencies($m))
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start">
+            <div class="pv-do">
                 <form method="POST" action="{{ route('ai.models.toggle', $m) }}">@csrf
                     <input type="hidden" name="enabled" value="{{ $m->enabled ? 0 : 1 }}">
                     <button class="btn sm">{{ $m->enabled ? '⏸️ تعطيل' : '▶️ تفعيل' }}</button>
@@ -190,7 +181,7 @@
             </div>
 
             @if (! $deps['removable'])
-                <div class="sub mut" style="width:100%">
+                <div class="sub mut">
                     <b>ما يمنع الإزالة:</b>
                     @foreach ($deps['blocking'] as $b)
                         <div>• {!! e(str_replace('**', '', (string) $b['label'])) !!} —
@@ -199,10 +190,10 @@
                 </div>
             @endif
             @foreach ($deps['notes'] as $n)
-                <div class="sub mut" style="width:100%">ℹ️ {{ $n }}</div>
+                <div class="sub mut">ℹ️ {{ $n }}</div>
             @endforeach
 
-            <details style="width:100%">
+            <details>
                 <summary class="mut">⚙️ تهيئة</summary>
                 <form method="POST" action="{{ route('ai.models.configure', $m) }}" class="grid">@csrf
                     <label><span>الاسم المعروض</span>
@@ -216,12 +207,12 @@
                     <label><span>وسوم</span>
                         <input type="text" name="tags" maxlength="300" value="{{ implode(',', (array) $m->tags) }}">
                         <small class="mut">مفصولةٌ بفاصلة.</small></label>
-                    <div style="grid-column:1/-1"><button class="btn sm">💾 احفظ التهيئة</button></div>
+                    <div><button class="btn sm">💾 احفظ التهيئة</button></div>
                 </form>
             </details>
 
             {{-- ═══ الفواحص B · C · D · E — والمدفوعةُ تُعلَن ولا تُخفى ═══ --}}
-            <details style="width:100%">
+            <details>
                 <summary class="mut">🧪 الفحوص</summary>
                 <div class="sub mut">
                     <b>C</b> مجّانيّ · <b>B</b> و<b>D</b> و<b>E</b> <b>تُنفق رصيداً</b> ولا تُنفَّذ إلّا بإقرارٍ صريح.
@@ -246,12 +237,12 @@
                             <option value="chat">محادثة</option>
                             <option value="embedding">تضمين</option>
                         </select></label>
-                    <label style="grid-column:1/-1">
+                    <label>
                         <input type="checkbox" name="ack" value="1">
                         <b>أُقِرُّ بأنّ هذا الفحصَ يُنفق رصيداً</b> — يُختبر قبولُ المزوّدِ
                         لاعتمادِنا على <span class="mono ltr">{{ $m->upstream_model }}</span>.
                     </label>
-                    <div style="grid-column:1/-1"><button class="btn sm">💸 B — قبولُ المزوّدِ لاعتمادِنا</button></div>
+                    <div><button class="btn sm">💸 B — قبولُ المزوّدِ لاعتمادِنا</button></div>
                 </form>
                 @else
                     <div class="sub mut">
@@ -261,17 +252,17 @@
 
                 <form method="POST" action="{{ route('ai.models.probe', $m) }}" class="grid">@csrf
                     <input type="hidden" name="level" value="C">
-                    <div style="grid-column:1/-1"><button class="btn sm">🧪 C — مُسجَّلٌ وقابلٌ للبلوغ <span class="mut">(كلفةٌ صفر)</span></button></div>
+                    <div><button class="btn sm">🧪 C — مُسجَّلٌ وقابلٌ للبلوغ <span class="mut">(كلفةٌ صفر)</span></button></div>
                 </form>
 
                 <form method="POST" action="{{ route('ai.models.probe', $m) }}" class="grid">@csrf
                     <input type="hidden" name="level" value="D">
-                    <label style="grid-column:1/-1">
+                    <label>
                         <input type="checkbox" name="ack" value="1">
                         <b>أُقِرُّ بأنّ هذا الفحصَ يُنفق رصيداً</b> — توليدٌ أدنى بسقفِ
                         {{ \App\Support\Ai\Catalog\AiProbes::MAX_OUTPUT_TOKENS }} رمزاً.
                     </label>
-                    <div style="grid-column:1/-1"><button class="btn sm">💸 D — توليدٌ أدنى</button></div>
+                    <div><button class="btn sm">💸 D — توليدٌ أدنى</button></div>
                 </form>
 
                 <form method="POST" action="{{ route('ai.models.probe', $m) }}" class="grid">@csrf
@@ -282,16 +273,16 @@
                                 <option value="{{ $cap }}">{{ $cap }}</option>
                             @endforeach
                         </select></label>
-                    <label style="grid-column:1/-1">
+                    <label>
                         <input type="checkbox" name="ack" value="1">
                         <b>أُقِرُّ بالكلفة</b> — والناجحُ وحدَه يكتب <span class="mono ltr">verified</span>،
                         والفاشلُ <b>لا يُثبِت النفي</b>.
                     </label>
-                    <div style="grid-column:1/-1"><button class="btn sm">💸 E — إثباتُ قدرة</button></div>
+                    <div><button class="btn sm">💸 E — إثباتُ قدرة</button></div>
                 </form>
             </details>
 
-            <details style="width:100%">
+            <details>
                 <summary class="mut">✋ تجاوزٌ يدويٌّ لحقيقة</summary>
                 <div class="sub mut">يُوسَم <span class="mono ltr">hub_override</span> ويعلو كلَّ تحديثٍ من البوّابة.</div>
                 <form method="POST" action="{{ route('ai.models.override', $m) }}" class="grid">@csrf
@@ -306,11 +297,11 @@
                         <input type="text" name="key" class="ltr" maxlength="60" placeholder="vision"></label>
                     <label><span>القيمة</span>
                         <input type="text" name="value" class="ltr" placeholder="1 / 0 / رقم"></label>
-                    <div style="grid-column:1/-1"><button class="btn sm">✋ سجّل التجاوز</button></div>
+                    <div><button class="btn sm">✋ سجّل التجاوز</button></div>
                 </form>
             </details>
             @endif
-        </div>
+        </article>
     @empty
         {{-- **والفراغُ يُعطي البابَ لا الوصف** (عطبُ ما بعد الحذف): من حذف
              آخرَ نموذجٍ له يقف هنا، وأقربُ زرٍّ إليه يقرأ سجلَّ البوّابةِ وحدَه
@@ -321,7 +312,7 @@
                 <b>والكتالوجُ ما زال كاملاً</b> — فعددُ ما سجّلناه لا يُنقِص منه شيئاً.
             </div>
             @if ($manage ?? true)
-                <div style="margin-top:8px">
+                <div>
                     <a class="btn sm" href="{{ route('ai.models.browse', $provider) }}">🔍 تصفَّح الكتالوجَ وأضِف نموذجاً</a>
                 </div>
             @endif

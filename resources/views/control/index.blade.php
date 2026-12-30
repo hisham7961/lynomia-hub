@@ -23,19 +23,19 @@
 @endcomponent
 
 {{-- ═══ البطاقاتُ الستّ ═══ كلُّ بطاقةٍ رابطٌ إلى مركزها، وقيمتُها من قارئه --}}
-@include('partials.cc.kpis', ['items' => $ccShown->map(fn ($c) => [
+<div class="au-six">@include('partials.cc.kpis', ['items' => $ccShown->map(fn ($c) => [
     'label' => $c['icon'] . ' ' . $c['label'],
     'value' => $c['value'],
     'tone'  => $c['tone'] ?? '',
     'sub'   => $c['sub'] ?? '',
     'url'   => $c['url'] ?? null,
     'hint'  => $c['hint'] ?? null,
-])->all()])
+])->all()])</div>
 
-<div style="margin:8px 0">@include('partials.cc.freshness', ['at' => $at, 'ttl' => $ttl])</div>
+<div class="se-foot">@include('partials.cc.freshness', ['at' => $at, 'ttl' => $ttl])</div>
 
 @if ($ccShown->count() < 6)
-    <div class="sub" style="margin-bottom:10px">
+    <div class="se-foot">
         بطاقاتٌ محجوبةٌ عنك: مراكزُ التشغيل والأخطاء للمالك، والتدقيقُ لحاملِ رايته — ولا تُحسَب أصلاً لمن لا يراها.
     </div>
 @endif
@@ -43,62 +43,33 @@
 {{-- ═══ صفُّ «يستدعي تدخّلك» (WP-10.2 · §33) ═══
      إشاراتُ النظام كلُّها والحرجُ وحدَه من التجاريّ. **قراءةٌ هنا وتصرّفٌ هناك**:
      الإقرارُ والتأجيل سكّةٌ واحدةٌ في مركز التوصيات (recs.act) — فلا سطحَ فعلٍ ثانٍ. --}}
-<div class="card" style="margin-top:12px">
-    <h3 class="cardtitle">
-        🚨 يستدعي تدخّلك
-        @if ($ccCount('حرج') > 0)<span class="bdg bad">{{ $ccCount('حرج') }} حرج</span>@endif
-        @if ($ccCount('مهم') > 0)<span class="bdg wn">{{ $ccCount('مهم') }} مهم</span>@endif
-        @if ($ccCount('اطّلاع') > 0)<span class="bdg i">{{ $ccCount('اطّلاع') }} للاطّلاع</span>@endif
-    </h3>
-    <div class="sub" style="margin-bottom:8px">
-        حالةُ النظام كلُّها (أمنٌ وتشغيلٌ وأخطاءٌ وتدقيقٌ وجودةٌ وتنفيذٌ وتنبيهات)
-        <b>والحرجُ وحدَه</b> من إشارات العمل — وما دون ذلك مكانُه
-        <a href="{{ route('recs') }}">مركز التوصيات</a>، وهناك يقع الإقرارُ والتأجيل.
-    </div>
-
-    {{-- (§29) قائمةٌ مُعلَنةٌ للتقنيات المساعدة: البنودُ divs بحكم التنسيق،
-         فتُعلَن قائمةً بـrole بدل أن تُقرأ نصّاً متّصلاً بلا حدود. --}}
-    <div class="cards" style="grid-template-columns:1fr" role="list" aria-label="بنودُ التدخّل">
+<section class="se-sec">
+    <header><h3>يستدعي تدخّلك</h3>
+        <p>@if ($ccCount('حرج') > 0)<b class="bad">{{ $ccCount('حرج') }}</b> حرج @endif @if ($ccCount('مهم') > 0)<b>{{ $ccCount('مهم') }}</b> مهم @endif @if ($ccCount('اطّلاع') > 0)<b>{{ $ccCount('اطّلاع') }}</b> للاطّلاع@endif</p></header>
+    {{-- (§29) قائمةٌ مُعلَنةٌ للتقنيات المساعدة بـrole لأن CSS يُسقط دلالتها --}}
+    <ol class="au-tri" role="list" aria-label="بنودُ التدخّل">
     @forelse ($queue as $it)
-        <div class="crow" role="listitem" style="gap:10px;flex-wrap:wrap;align-items:flex-start;padding:8px 0;border-block-start:1px solid var(--brd)">
-            <span style="font-size:18px" aria-hidden="true">{{ $it['ico'] ?? '•' }}</span>
-            <div style="min-width:0;flex:1">
-                <b>{{ $it['title'] }}</b>
-                <span class="bdg {{ $ccSevTone[$it['sev']] ?? '' }}">{{ $it['sev'] }}</span>
-                @if (! empty($it['type']))
-                    <span class="bdg g">{{ AttentionQueue::TYPE_LABELS[$it['type']] ?? $it['type'] }}</span>
-                @endif
-                @if (($it['state'] ?? 'open') === 'ack')<span class="bdg">✔️ مُقَرّة</span>@endif
-                <div class="sub" style="margin-top:3px">{{ $it['why'] }}</div>
-                @if (! empty($it['fix']))
-                    <div class="sub" style="margin-top:3px"><b>التوصية:</b> {{ $it['fix'] }}</div>
-                @endif
+        <li role="listitem" class="{{ $ccSevTone[$it['sev']] ?? '' }}">
+            <div><b>{{ $it['title'] }}</b>
+                <p>{{ $it['why'] }}</p>
+                @if (! empty($it['fix']))<p class="se-do"><b>التوصية:</b> {{ $it['fix'] }}</p>@endif
                 {{-- «رُصد» و«المسؤول» يُكتبان إن وُجدا فقط: نموذجُ الصحّة لقطةٌ بلا
                      ذاكرةِ «منذ متى»، والتنبيهُ لا يُسنَد إلى شخص — و«الآن» أو
                      مسؤولٌ مفترَضٌ في مكان الغياب كذبٌ صغير يُبنى عليه قرار. --}}
-                <div class="sub" style="margin-top:3px">
-                    @if (! empty($it['detected']))
-                        رُصد <span title="{{ $it['detected'] }}">{{ \Illuminate\Support\Carbon::parse($it['detected'])->diffForHumans() }}</span> ·
-                    @else
-                        لا تاريخَ رصدٍ محفوظ ·
-                    @endif
-                    @if (! empty($it['owner']))المسؤول: {{ $it['owner'] }} · @endif
-                    <bdi class="mono ltr">{{ $it['key'] }}</bdi>
-                </div>
-            </div>
-            <a class="btn ghost sm" href="{{ $it['url'] }}">{{ $it['action'] ?? 'افتح' }} ←</a>
-        </div>
+                <small>@if (! empty($it['detected']))رُصد <span title="{{ $it['detected'] }}">{{ \Illuminate\Support\Carbon::parse($it['detected'])->diffForHumans() }}</span>@else لا تاريخَ رصدٍ محفوظ@endif @if (! empty($it['owner'])) · المسؤول: {{ $it['owner'] }}@endif · <bdi class="mono ltr">{{ $it['key'] }}</bdi></small></div>
+            <span class="au-sev">{{ $it['sev'] }}@if (! empty($it['type']))<small>{{ AttentionQueue::TYPE_LABELS[$it['type']] ?? $it['type'] }}</small>@endif @if (($it['state'] ?? 'open') === 'ack')<small>مُقَرّة</small>@endif</span>
+            <a class="btn {{ $it['sev'] === 'حرج' ? 'p' : '' }} sm" href="{{ $it['url'] }}">{{ $it['action'] ?? 'افتح' }} ←</a>
+        </li>
     @empty
-        @include('partials.empty', ['icon' => '✅', 'text' =>
-            'لا شيءَ يستدعي تدخّلك الآن — لا نتيجةَ أمنٍ حرجة، ولا مكوّنَ نظامٍ ساقطاً، ولا عطلاً حرجاً مفتوحاً، ولا سلسلةَ تدقيقٍ مكسورة، ولا نقصَ جودةٍ حرجاً، ولا هدفاً حرجاً متأخّراً.'])
-        <div class="sub">⚠️ وغيابُ الإشارة ليس شهادةَ سلامة: قد يكون مصدرُها لم يُسجَّل بعد — بطاقةٌ تقول «—» أعلاه تعني قياساً لم يبدأ.</div>
+        <li class="se-calm">لا شيءَ يستدعي تدخّلك الآن — لا نتيجةَ أمنٍ حرجة، ولا مكوّنَ نظامٍ ساقطاً، ولا عطلاً حرجاً مفتوحاً، ولا سلسلةَ تدقيقٍ مكسورة، ولا نقصَ جودةٍ حرجاً، ولا هدفاً حرجاً متأخّراً.
+            <small>وغيابُ الإشارة ليس شهادةَ سلامة: بطاقةٌ تقول «—» أعلاه تعني قياساً لم يبدأ.</small></li>
     @endforelse
-    </div>
-</div>
+    </ol>
+    <p class="se-foot">إشاراتُ النظام كلُّها، والحرجُ وحدَه من إشارات العمل. وما دون ذلك والإقرارُ والتأجيلُ في <a href="{{ route('recs') }}">مركز التوصيات</a>.</p>
+</section>
 
-<div class="card" style="margin-top:12px">
-    <h3 class="cardtitle">من أين يأتي كلُّ رقمٍ هنا؟</h3>
-    <div class="sub" style="line-height:2">
+<details class="ax-hid"><summary>من أين يأتي كلُّ رقمٍ هنا؟</summary>
+    <div class="sub">
         <b>الأمن</b> من <bdi class="mono ltr">SecurityPosture::summary</bdi> و<bdi class="mono ltr">SecurityFindings::openCounts</bdi> ·
         <b>التشغيل</b> من <bdi class="mono ltr">Health::check</bdi> (الحالةُ نفسُها التي يقرؤها <bdi class="mono ltr">/healthz</bdi>) والحوادثُ المفتوحة ·
         <b>الأخطاء</b> من <bdi class="mono ltr">ErrorStats::cards</bdi> ·
@@ -108,5 +79,5 @@
         لا رقمَ يُحسب في هذه الصفحة، ولا رقمَ مركّبٌ يجمعها: من يقرأ درجةً مركّبةً لا يعرف ما الذي يُصلحه ليرفعها.
         والصفحةُ مخبّأةٌ {{ $ttl }} ثانية لأن فحصَ الصحّة وحدَه عشراتُ الاستعلامات — و«آخرُ حساب» مكتوبٌ أعلاه لا مُخفى.
     </div>
-</div>
+</details>
 @endsection

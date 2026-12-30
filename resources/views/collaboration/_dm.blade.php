@@ -6,19 +6,19 @@
     $suspended = ($other->status ?? '') !== 'نشط';
 @endphp
 
-<div class="card pad0">
-    <div class="cx-hd">
-        <span class="ava">{{ mb_substr($other->name, 0, 1) }}</span>
-        <div style="min-width:0;flex:1">
+<div class="cv-thread">
+    <div class="cv-head">
+        <span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::HUES[crc32((string) $other->id) % 8] }}"><span>{{ mb_substr($other->name, 0, 1) }}</span></span>
+        <div class="cv-who">
             <b>{{ $other->name }}</b>
-            <div class="sub" style="font-size:12px">{{ $presenceLabel[$st] ?? ($other->job_title ?: 'لم يدخل بعد') }}</div>
+            <small>{{ $presenceLabel[$st] ?? ($other->job_title ?: 'لم يدخل بعد') }}</small>
         </div>
         @if ($suspended)<span class="bdg bad" title="لن تصل رسالتُك إلى صندوقٍ يفتحه أحد">⏸ موقوف</span>@endif
         <a class="btn ghost xs" href="{{ route('dm.thread', $other->id) }}" title="الصندوقُ الكامل">⤢ كاملة</a>
     </div>
 
     @if ($suspended)
-        <div class="note wn" style="margin:10px 12px 0">⏸ <b>هذا الحساب موقوف</b> — تقرأ ما مضى ولا تُرسل جديداً.</div>
+        <div class="cv-note">⏸ <b>هذا الحساب موقوف</b> — تقرأ ما مضى ولا تُرسل جديداً.</div>
     @endif
 
     {{-- §39 الاستطلاعُ التدريجيّ + §typing الكتابة --}}
@@ -27,24 +27,23 @@
          data-typing-url="{{ route('dm.typing', $other->id) }}" data-composer="#cx-dm-body"
          data-typing-box="cx-dm-typing" data-csrf="{{ csrf_token() }}"></div>
 
-    <div id="cx-dmbox" style="display:flex;flex-direction:column;gap:5px;min-height:340px;max-height:60vh;overflow:auto;padding:12px 14px">
+    <div class="cv-log" id="cx-dmbox" tabindex="0" role="log" aria-label="الرسائل">
         @include('dm._messages', ['msgs' => $msgs, 'other' => $other, 'dmReactions' => $dmReactions ?? []])
     </div>
 
-    <div class="sub" id="cx-dm-typing" hidden aria-live="polite" style="font-size:12px;padding:2px 14px;min-height:16px"></div>
+    <div class="cv-typing" id="cx-dm-typing" hidden aria-live="polite"></div>
 
     <form method="POST" action="{{ route('dm.send', $other->id) }}" enctype="multipart/form-data"
-          style="display:flex;gap:8px;align-items:flex-end;padding:10px 14px;border-top:1px solid var(--ln)" id="cx-dmform"
+          class="cv-write" id="cx-dmform"
           @if ($suspended) hidden @endif>
         @csrf
         <label class="vh" for="cx-dm-body">نص الرسالة</label>
         <textarea class="inp" id="cx-dm-body" name="body" rows="1" required maxlength="4000"
-                  placeholder="اكتب رسالة… (Enter للإرسال · Shift+Enter لسطرٍ جديد)"
-                  style="flex:1;resize:none;max-height:120px"></textarea>
-        <label class="btn ghost sm pointer">📎<input type="file" name="att" class="vh"></label>
+                  placeholder="اكتب رسالة…" title="Enter للإرسال، وShift+Enter لسطرٍ جديد"></textarea>
+        <label class="cv-clip" title="أرفق ملفاً">📎<span class="vh">أرفق ملفاً</span><input type="file" name="att" class="vh"></label>
         <button class="btn p sm" type="submit">إرسال</button>
     </form>
-    @error('body')<div class="err" style="margin:0 14px 10px">{{ $message }}</div>@enderror
+    @error('body')<div class="err">{{ $message }}</div>@enderror
 </div>
 
 <script @cspNonce>

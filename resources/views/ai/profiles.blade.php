@@ -10,81 +10,28 @@
     $depthWord = ['صفر', 'واحدة', 'اثنتان'];
 @endphp
 
-<div class="hero">
-    <div>
-        <h2>🎯 الأغراضُ وسلاسلُ التوجيه</h2>
-        <div class="sub">
-            ميزةٌ تطلب <b>غرضاً</b> لا اسمَ نموذج. فتبديلُ النموذجِ قرارُك بنقرةٍ
-            هنا، لا دفعةَ شيفرةٍ تمرّ بمراجعةٍ ونشر.
-        </div>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-        {{-- **شرطُ العرضِ = شرطُ الباب** (W8) --}}
-        @if ($manage ?? true)
-        <form method="POST" action="{{ route('ai.profiles.seed') }}">@csrf
-            <button class="btn sm">🌱 زرعُ الأغراضِ الناقصة</button>
-        </form>
-        @endif
-    </div>
+<div class="tk-top"><h2>الأغراضُ وسلاسلُ التوجيه</h2><p>ميزةٌ تطلب <b>غرضاً</b> لا اسمَ نموذج</p>
+    {{-- **شرطُ العرضِ = شرطُ الباب** (W8) --}}
+    @if ($manage ?? true)
+    <form method="POST" action="{{ route('ai.profiles.seed') }}">@csrf
+        <button class="btn ghost sm">🌱 زرعُ الأغراضِ الناقصة</button>
+    </form>
+    @endif
 </div>
 
 @include('ai._sections')
 
 {{-- ═══ الحرّاسُ الأربعةُ ضدّ انفجارِ الكلفة ═══ --}}
-<div class="cards">
-    <div class="stat"><span class="ico bdg">①</span>
-        <b>عمقُ الاحتياط: {{ $depthWord[$depth] ?? $depth }}</b>
-        <span>ثلاثةُ نماذجَ في السلسلةِ لا أكثر — والقفزةُ الثالثةُ ممنوعة.</span></div>
-    <div class="stat"><span class="ico bdg">②</span>
-        <b>ميزانيّةُ الطلب</b>
-        <span>قفزةٌ تتجاوز سقفَ الطلبِ لا تُقفَز. <b>وكلفةٌ مجهولةٌ لا تمرّ تحت سقف.</b></span></div>
-    <div class="stat"><span class="ico bdg">③</span>
-        <b>تهدئةُ المزوّد: {{ $cool[0] }} إخفاقاتٍ / {{ $cool[1] }} دقائق</b>
-        <span>مزوّدٌ أخفق متتالياً يُستبعَد مؤقّتاً — ولا تُهدَر عليه مهلة.</span></div>
-    <div class="stat"><span class="ico bdg">④</span>
-        <b>كلُّ قفزةٍ تُسجَّل</b>
-        <span>بالنموذجِ والسببِ والكلفةِ <b>المقدَّرة</b>. والنجاحُ لا يُسجَّل شيئاً.</span></div>
-</div>
-
-{{-- ═══ جدولُ القرار — مقروءاً من المصدرِ لا منسوخاً ═══ --}}
-<div class="card">
-    <h3>جدولُ القرارِ عند الإخفاق</h3>
-    <div class="sub mut">
-        هذا الجدولُ يُقرَأ من سياسةِ Hub نفسِها، فما تراه هنا <b>هو</b> ما يُنفَّذ.
-    </div>
-
-    <div class="row" style="border-bottom:1px solid var(--line);padding:8px 0;font-weight:600">
-        <span style="flex:1;min-width:170px">الحالة</span>
-        <span style="width:110px">إعادة؟</span>
-        <span style="width:110px">احتياط؟</span>
-        <span style="flex:2;min-width:240px">لماذا</span>
-    </div>
-
-    @foreach ($table as $cause => $row)
-        <div class="row" style="border-bottom:1px solid var(--line);padding:8px 0;align-items:flex-start;flex-wrap:wrap">
-            <span class="mono ltr" style="flex:1;min-width:170px">{{ $cause }}</span>
-            <span style="width:110px">
-                @if ($row['retry'] > 0)
-                    <span class="bdg wn">{{ $row['retry'] }}</span>
-                @else
-                    <span class="bdg">لا</span>
-                @endif
-            </span>
-            <span style="width:110px">
-                @if ($row['fallback'])
-                    <span class="bdg ok">{{ isset($row['conditional']) ? 'بشرط' : 'نعم' }}</span>
-                @else
-                    <span class="bdg">لا</span>
-                @endif
-            </span>
-            <span class="mut" style="flex:2;min-width:240px">{!! e($row['why']) !!}</span>
-        </div>
-    @endforeach
-</div>
+<ul class="rt-guard">
+    <li><b>عمقُ الاحتياط: {{ $depthWord[$depth] ?? $depth }}</b>ثلاثةُ نماذجَ في السلسلةِ لا أكثر.</li>
+    <li><b>ميزانيّةُ الطلب</b>قفزةٌ تتجاوز سقفَ الطلبِ لا تُقفَز. وكلفةٌ مجهولةٌ لا تمرّ تحت سقف.</li>
+    <li><b>تهدئةُ المزوّد: {{ $cool[0] }} إخفاقاتٍ / {{ $cool[1] }} دقائق</b>مزوّدٌ أخفق متتالياً يُستبعَد مؤقّتاً.</li>
+    <li><b>كلُّ قفزةٍ تُسجَّل</b>بالنموذجِ والسببِ والكلفةِ المقدَّرة.</li>
+</ul>
 
 {{-- ═══ الأغراضُ وسلاسلُها ═══ --}}
 @if ($seeded === 0)
-    <div class="card empty">
+    <div class="empty">
         <b>لا غرضَ بعد.</b>
         <div class="sub">اضغط «زرعُ الأغراضِ الناقصة» لتُولَد السبعةُ — <b>بلا نموذجٍ في سلسلةٍ منها</b>.</div>
     </div>
@@ -92,9 +39,9 @@
 
 @foreach ($rows as $r)
     @php($p = $r['profile'])
-    <div class="card">
-        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-            <h3 style="margin:0">
+    <section class="rt-way {{ $p->enabled ? '' : 'off' }}">
+        <div class="rt-head">
+            <h3>
                 {{ $p->label }}
                 <span class="mut mono ltr">{{ $p->key }}</span>
                 @if (! $p->enabled)<span class="bdg">مُعطَّل</span>@endif
@@ -108,7 +55,7 @@
                 @endif
             </h3>
             @if ($manage ?? true)
-            <div class="row" style="gap:6px">
+            <div class="pv-do">
                 {{--
                     **اختيارُ غرضِ المساعدِ من هنا** — وهو القرارُ الذي كان
                     يحتاج تحريرَ ملفٍّ ودفعة. ولا يُعرَض الزرُّ لغرضٍ سلسلتُه
@@ -132,18 +79,19 @@
 
         {{-- السلسلةُ مرتّبةً: ٠ أساسيّ ثمّ الاحتياطُ بالترتيب --}}
         @if ($r['links']->isEmpty())
-            <div class="empty">
+            <div class="rt-none">
                 <b>سلسلةٌ فارغة.</b>
-                <div class="sub">أضِف نموذجاً أساسيّاً — <b>وطلبٌ بلا سلسلةٍ لا يُوجَّه إلى أحد</b>.</div>
+                <div>أضِف نموذجاً أساسيّاً — <b>وطلبٌ بلا سلسلةٍ لا يُوجَّه إلى أحد</b>.</div>
             </div>
         @else
+            <ol class="rt-chain"><li class="ask" aria-hidden="true">الطلب</li>
             @foreach ($r['links'] as $i => $link)
                 @php($inChain = $r['chain']->contains(fn ($m) => (string) $m->id === (string) $link->model_id))
-                <div class="row" style="border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap;gap:8px;align-items:center">
+                <li class="{{ (int) $link->rank === 0 ? 'first' : '' }} {{ $inChain ? '' : 'out' }}">
                     <span class="bdg {{ (int) $link->rank === 0 ? 'ok' : '' }}">
                         {{ (int) $link->rank === 0 ? 'أساسيّ' : 'احتياطُ ' . (int) $link->rank }}
                     </span>
-                    <b class="mono ltr" style="flex:1;min-width:200px">
+                    <b class="mono ltr">
                         {{ $link->model?->litellm_model_name ?? '— نموذجٌ محذوف —' }}
                         <span class="mut">{{ $link->model?->provider?->label }}</span>
                     </b>
@@ -176,14 +124,14 @@
                                 @php($k = $j === $i ? $i - 1 : ($j === $i - 1 ? $i : $j))
                                 <input type="hidden" name="order[{{ $k }}]" value="{{ $l->id }}">
                             @endforeach
-                            <button class="btn sm">▲</button>
+                            <button class="btn sm" aria-label="قدِّمه في السلسلة" title="قدِّمه">▲</button>
                         </form>
                     @endif
 
                     @if ($manage ?? true)
                     <form method="POST" action="{{ route('ai.profiles.link.toggle', $link) }}">@csrf
                         <input type="hidden" name="enabled" value="{{ $link->enabled ? 0 : 1 }}">
-                        <button class="btn sm">{{ $link->enabled ? '⏸' : '▶' }}</button>
+                        <button class="btn sm">{{ $link->enabled ? '⏸ إيقاف' : '▶ تشغيل' }}</button>
                     </form>
 
                     <form method="POST" action="{{ route('ai.profiles.detach', $link) }}">
@@ -191,8 +139,9 @@
                         <button class="btn sm danger">إخراج</button>
                     </form>
                     @endif
-                </div>
+                </li>
             @endforeach
+            </ol>
         @endif
 
         {{--
@@ -201,7 +150,7 @@
         --}}
         @php($unfit = array_filter($r['fit'] ?? [], fn ($x) => ! $x['ok']))
         @if ($unfit !== [])
-            <div class="sub mut" style="margin-top:8px">
+            <div class="sub mut">
                 <b>لا يُلائم «اسأل Hub»:</b>
                 @foreach ($unfit as $why)
                     <div>· {{ $why['why'] }}</div>
@@ -211,7 +160,7 @@
 
         {{-- **ولا حلقةَ تُخفى بلا سبب** --}}
         @if ($r['excluded'] !== [])
-            <div class="sub mut" style="margin-top:8px">
+            <div class="sub mut">
                 <b>خارجَ السلسلةِ الآن:</b>
                 @foreach ($r['excluded'] as $x)
                     <div>· <span class="mono ltr">{{ $x['name'] }}</span> — {{ $x['why'] }}</div>
@@ -222,8 +171,8 @@
         {{-- الضمُّ — ومعه سببُ من لا يصلح، فلا يُبحَث عن عطلٍ لا وجودَ له --}}
         @if (($manage ?? true) && $r['offer'] !== [])
             <form method="POST" action="{{ route('ai.profiles.attach', $p) }}"
-                  class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">@csrf
-                <select name="model_id" style="flex:1;min-width:240px">
+                  class="ai-sift">@csrf
+                <select class="inp" name="model_id" aria-label="نموذجٌ يُضمّ">
                     <option value="">— اختر نموذجاً —</option>
                     @foreach ($r['offer'] as $o)
                         <option value="{{ $o['model']->id }}" @disabled(! $o['ok'])>
@@ -234,7 +183,19 @@
                 <button class="btn sm">➕ ضمٌّ إلى السلسلة</button>
             </form>
         @endif
-    </div>
+    </section>
 @endforeach
+
+<details class="tk-more" open><summary>جدولُ القرارِ عند الإخفاق</summary>
+    <p>يُقرَأ من سياسةِ Hub نفسِها، فما تراه هنا <b>هو</b> ما يُنفَّذ.</p>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>الحالة</th><th>إعادة؟</th><th>احتياط؟</th><th>لماذا</th></tr></thead><tbody>
+    @foreach ($table as $cause => $row)
+        <tr><td><span class="mono ltr">{{ $cause }}</span></td>
+            <td>{{ $row['retry'] > 0 ? $row['retry'] : 'لا' }}</td>
+            <td>@if ($row['fallback'])<span class="bdg ok">{{ isset($row['conditional']) ? 'بشرط' : 'نعم' }}</span>@else لا @endif</td>
+            <td>{{ $row['why'] }}</td></tr>
+    @endforeach
+    </tbody></table></div>
+</details>
 
 @endsection

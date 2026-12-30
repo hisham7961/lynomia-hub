@@ -8,27 +8,13 @@
      ولا سلسلةُ تفكير، ولا سرّ. المعروضُ جوابٌ مُصادَقٌ ومصادرُ **قرأها
      الخادمُ** — لا مراجعُ ادّعاها النموذج. --}}
 
-<div class="hero">
-    <div>
-        <h2>🤖 اسأل Hub</h2>
-        <div class="sub">
-            اسأل عن بياناتِك بلغتِك — <b>والجوابُ لا يتجاوز صلاحيّتَك</b>:
-            ما لا تراه في الشاشاتِ لا يراه المساعدُ عنك.
-        </div>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <a class="btn sm" href="{{ route('morning') }}">☀️ تشغيل اليوم</a>
-    </div>
-</div>
-
+<div class="aq {{ $result || ($thread ?? null) ? 'busy' : '' }}">
+<main class="aq-main">
 {{-- ── التوافرُ يُقال ولا يُخفى: إخفاءُ الصفحةِ عند انقطاعِ خدمةٍ يجعل
      صاحبَ الصلاحيّةِ يظنّ أنّه فقدها ── --}}
 @if (! $ready)
-    <div class="cards">
-        <div class="stat"><span class="ico bdg wn">⏳</span>
-            <b>المساعدُ غيرُ متاحٍ الآن</b>
-            <span>{{ $whyNot }}</span>
-            <span class="mut">وهذه <b>ليست</b> مسألةَ صلاحيّة — صلاحيّتُك قائمة.</span>
+    <div class="tk-note wn"><b>المساعدُ غيرُ متاحٍ الآن.</b> {{ $whyNot }}
+            <span>وهذه <b>ليست</b> مسألةَ صلاحيّة — صلاحيّتُك قائمة.</span>
             {{--
                 **ومن يملك الإصلاحَ يُعطى الطريقَ إليه.**
                 رسالةٌ تقول «غيرُ متاح» ولا تقول أين يُصلَح تترك صاحبَ
@@ -36,87 +22,87 @@
                 ومن لا يملكه لا يُعرَض له الرابطُ فلا يُرسَل إلى بابٍ مغلق.
             --}}
             @if ($canFix ?? false)
-                <span><a class="btn sm" href="{{ route('ai.index') }}">افتح مركزَ الذكاءِ وأكمِل التهيئة →</a></span>
+                <a class="btn p sm" href="{{ route('ai.index') }}">افتح مركزَ الذكاءِ وأكمِل التهيئة →</a>
             @endif
-        </div>
     </div>
 @endif
 
-{{-- ── ذاكرةُ المحادثة (المرحلة ٢ · AskMemory) — خيوطُك وحدَك، ولا يقرؤها غيرُك ولا المالك ── --}}
-@if ($memory)
-    <div class="card" data-ask-threads>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between">
-            <h3 style="margin:0">محادثاتُك</h3>
-            <span style="display:flex;gap:6px;flex-wrap:wrap">
-                @if ($thread)<a class="btn sm" href="{{ route('ask.index') }}">➕ محادثةٌ جديدة</a>@endif
-                @if ($threads->isNotEmpty())
-                    <form method="POST" action="{{ route('ask.forget') }}" data-confirm-native="تُمحى كلُّ محادثاتك نهائيّاً — متابعة؟">@csrf
-                        <button class="btn sm">🗑️ امحُ كلَّ محادثاتي</button>
-                    </form>
+@if ($memory && $thread)
+    <section class="aq-said" data-ask-history>
+        <header><h3>{{ $thread->title }}</h3>
+            <form method="POST" action="{{ route('ask.forget') }}" data-confirm-native="تُمحى هذه المحادثة نهائيّاً — متابعة؟">@csrf
+                <input type="hidden" name="thread" value="{{ $thread->id }}">
+                <button class="btn ghost sm">🗑️ امحُ هذه المحادثة</button>
+            </form></header>
+        @foreach ($turns as $turn)
+            <article>
+                <p class="aq-q"><span class="vh">سألتَ: </span>{{ $turn['question'] }}</p>
+                @if ($turn['answer'] !== null)
+                    <div class="askanswer">{{ $turn['answer'] }}</div>
+                @elseif ($turn['hidden'])
+                    <div class="tk-hint" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span>
+                        صلاحيّتُك لم تعد تشمل بعضَ ما بُني عليه — اسأل من جديد فيجيبك المساعدُ بما تراه الآن.</div>
+                @else
+                    <div class="tk-hint"><span class="bdg wn">لم يُجَب</span> {{ $failures[$turn['failure']] ?? 'تعذّر الجواب' }}</div>
                 @endif
-            </span>
-        </div>
-        <div class="sub">
-            تُحفظ مشفّرةً لك وحدَك وتُمحى بعد {{ $memoryDays }} يوماً بلا نشاط. والجوابُ المحفوظُ يُعرَض فقط
-            <b>ما دامت صلاحيّتُك تشمل ما بُني عليه</b> — وسؤالُ المتابعةِ يُرسل أسئلتَك السابقةَ لا أجوبتَها،
-            فيقرأ المساعدُ البياناتِ من جديد.
-        </div>
-        @forelse ($threads as $t)
-            <div>
-                <a href="{{ route('ask.index', ['thread' => $t->id]) }}" @if ($thread && $thread->id === $t->id) aria-current="page" @endif>
-                    {{ $thread && $thread->id === $t->id ? '▸ ' : '' }}{{ $t->title }}
-                </a>
-                <span class="mut">· {{ $t->last_at?->diffForHumans() }}</span>
-            </div>
-        @empty
-            <div class="mut">لا محادثاتٍ محفوظةٌ بعد — سؤالُك الأوّلُ يبدأ واحدة.</div>
-        @endforelse
-    </div>
+            </article>
+        @endforeach
+    </section>
+@endif
 
-    @if ($thread)
-        <div class="card" data-ask-history>
-            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-                <h3 style="margin:0">{{ $thread->title }}</h3>
-                <form method="POST" action="{{ route('ask.forget') }}" data-confirm-native="تُمحى هذه المحادثة نهائيّاً — متابعة؟">@csrf
-                    <input type="hidden" name="thread" value="{{ $thread->id }}">
-                    <button class="btn sm">🗑️ امحُ هذه المحادثة</button>
-                </form>
-            </div>
-            @foreach ($turns as $turn)
-                <div style="margin-top:10px">
-                    <div><b>سألتَ:</b> {{ $turn['question'] }}</div>
-                    @if ($turn['answer'] !== null)
-                        <div class="askanswer">{{ $turn['answer'] }}</div>
-                    @elseif ($turn['hidden'])
-                        <div class="sub" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span>
-                            صلاحيّتُك لم تعد تشمل بعضَ ما بُني عليه — اسأل من جديد فيجيبك المساعدُ بما تراه الآن.</div>
-                    @else
-                        <div class="sub"><span class="bdg wn">لم يُجَب</span> {{ $failures[$turn['failure']] ?? 'تعذّر الجواب' }}</div>
-                    @endif
-                </div>
-            @endforeach
+{{-- ── الجواب: خطواتُ القراءةِ ثم ما بُني عليها ── --}}
+@if ($result)
+    <section class="aq-ans">
+    @if ($asked)<p class="aq-q">{{ $asked }}</p>@endif
+    @if ($result['ok'])
+        {{-- ── المصادر: ما قرأه الخادمُ فعلاً ── --}}
+        <ol class="aq-steps" aria-label="المصادر">
+            @forelse ($result['sources'] as $s)
+                <li class="{{ $s['complete'] ? '' : 'cut' }}"><i aria-hidden="true">{{ $s['n'] }}</i><span>قرأ <b>{{ $s['label'] ?? $s['module'] ?? 'قراءةٌ عامّة' }}</b>
+                    <small>{{ $s['rows'] }} صفّاً، {{ $s['complete'] ? 'كامل' : 'مقصوص' }} · <span class="mono ltr">{{ $s['tool'] }}</span></small></span></li>
+            @empty
+                <li class="none"><span><b>لا مصدرَ بياناتٍ لهذا الجواب.</b> <small>أُجيب من التعليماتِ وحدَها — ولم تُقرأ سجلّاتٌ.</small></span></li>
+            @endforelse
+        </ol>
+        {{-- نصٌّ مهروبٌ كاملاً: ردُّ النموذجِ **بياناتٌ غيرُ موثوقة** حتّى
+             في العرض — فلا `{!! !!}` هنا ولا Markdown يُصيَّر. --}}
+        <div class="askanswer lead-a">{{ $result['answer'] }}</div>
+        @if ($result['partial'])
+            <p><span class="bdg wn">جوابٌ جزئيّ</span> {{ $result['message'] }}</p>
+        @endif
+        <p class="tk-hint">المصادر ({{ count($result['sources']) }}) ما <b>قرأه الخادمُ فعلاً</b> بصلاحيّتِك — لا ما ذكره النموذج.</p>
+    @else
+        <div class="tk-note wn"><b>تعذّر الجواب</b> {{ $result['message'] }} <span class="mono ltr">{{ $result['failure'] }}</span>
+                {{-- **وحيث تُقرَأ الرسالةُ يُقال السبب.** رسالةُ «بلغ الجوابُ
+                     سقفَ طولِه» تُرسل قارئَها إلى رفعِ السقفِ — وقد يكون
+                     السقفُ سليماً والمُتقاسِمُ هو العلّة. --}}
+                @if (($advisory ?? null) && \App\Support\Ai\Ask\AskModelAdvisory::warns($advisory)
+                     && in_array($result['failure'], ['OUTPUT_LIMIT', 'MODEL_REASONED_ONLY'], true))
+                    <span class="mut">{{ $advisory['say'] }}</span>
+                    <span><a class="btn sm" href="{{ route('ai.profiles.index') }}">راجِع سلسلةَ الغرض ←</a></span>
+                @endif
         </div>
     @endif
+    {{-- معلوماتُ التوجيهِ بالقدرِ المناسب — **ولا اسمَ مزوّدٍ ولا مفتاح** --}}
+    <p class="tk-hint">زمنُ المعالجة {{ $result['meta']['ms'] }}م · معرّفُ الطلب <span class="mono ltr">{{ $result['meta']['correlation'] }}</span>
+        @if (! $result['meta']['live']) · <span class="bdg wn">لا توليدَ حقيقيّاً بعد</span>@endif</p>
+    </section>
 @endif
 
 {{-- ── السؤال ── --}}
-<div class="card">
-    <form method="POST" action="{{ route('ask.run') }}" class="grid" id="askform">@csrf
-        @if ($memory && $thread)<input type="hidden" name="thread" value="{{ $thread->id }}">@endif
-        <label style="grid-column:1/-1">
-            <span>سؤالُك</span>
-            <textarea name="q" rows="3" maxlength="{{ $limits['question'] }}"
-                      placeholder="مثال: ما المشاريعُ المتأخّرةُ لديّ؟"
-                      aria-describedby="askhelp"
-                      @disabled(! $ready)>{{ old('q', $asked ?: \Illuminate\Support\Str::limit(hub_str(request()->query('q')), $limits['question'], '')) }}</textarea>
-            <small class="mut" id="askhelp">
-                حتّى {{ $limits['question'] }} حرفاً · يقرأ المساعدُ حتّى
-                {{ $limits['steps'] }} خطواتِ قراءةٍ و{{ $limits['rows'] }} صفّاً لكلِّ خطوة{{ '' }}
-                {{-- **وسقفُ المخرَجِ يُعرَض** — رسالةُ `OUTPUT_LIMIT` تُحيل إليه --}}
-                · وسقفُ الجوابِ {{ $limits['output'] }} رمزاً لكلِّ خطوة.
-            </small>
-        </label>
-
+<form method="POST" action="{{ route('ask.run') }}" class="aq-box" id="askform">@csrf
+    @if ($memory && $thread)<input type="hidden" name="thread" value="{{ $thread->id }}">@endif
+    <h2><label for="ask-q">{{ $result || ($thread ?? null) ? 'تابِع السؤال' : 'اسأل Hub عن عملك' }}</label></h2>
+    <div class="aq-in">
+        <textarea name="q" id="ask-q" rows="2" maxlength="{{ $limits['question'] }}"
+                  placeholder="مثال: ما المشاريعُ المتأخّرةُ لديّ؟"
+                  aria-describedby="askhelp"
+                  @disabled(! $ready)>{{ old('q', $asked ?: \Illuminate\Support\Str::limit(hub_str(request()->query('q')), $limits['question'], '')) }}</textarea>
+        <button class="btn p" @disabled(! $ready) data-ask-submit>اسأل</button>
+    </div>
+    <p class="askwait" hidden aria-live="polite">⏳ يقرأ ويجيب…</p>
+    <p class="tk-hint"><b>والجوابُ لا يتجاوز صلاحيّتَك:</b> {{ $modules }} وحدةً متاحةً لك ·
+        @if ($profile)غرضُ التوجيه: <b>{{ $profile }}</b>@else لا غرضَ توجيهٍ مُهيَّأ @endif</p>
         {{-- ── **والسقفُ وحدَه لا يكفي: من يتقاسمه معه؟** (قبولُ الإنتاج · `92dbd557`) ──
 
              سؤالٌ أخفق بـ`OUTPUT_LIMIT` وسقفُه سبعُمئةٍ معروضةٌ فوق. وسبعُمئةٍ
@@ -129,7 +115,7 @@
              فتُزاحم مربّعَ السؤالِ وتُقرأ عطلاً. فصارت **وسماً** يحمل تفصيلَه
              في `title`، وموضعُ الشرحِ الكاملِ لوحةُ الإخفاقِ ومركزُ الذكاء. --}}
         @if ($advisory ?? null)
-            <div style="grid-column:1/-1">
+            <div>
                 <small class="mut">
                     <span class="bdg {{ \App\Support\Ai\Ask\AskModelAdvisory::warns($advisory) ? 'wn' : 'ok' }}"
                           title="{{ $advisory['say'] }}">{{ \App\Support\Ai\Ask\AskModelAdvisory::TAG[$advisory['code']] }}</span>
@@ -140,99 +126,39 @@
             </div>
         @endif
 
-        <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button class="btn" @disabled(! $ready) data-ask-submit>💬 اسأل</button>
-            <span class="mut askwait" hidden aria-live="polite">⏳ يقرأ ويجيب…</span>
-            <span class="mut">
-                {{ $modules }} وحدةً متاحةً لك ·
-                @if ($profile)غرضُ التوجيه: <b>{{ $profile }}</b>@else لا غرضَ توجيهٍ مُهيَّأ @endif
-            </span>
-        </div>
-    </form>
-</div>
+    <details class="tk-more"><summary>حدودُ السؤال</summary>
+        <small id="askhelp">حتّى {{ $limits['question'] }} حرفاً · يقرأ المساعدُ حتّى
+            {{ $limits['steps'] }} خطواتِ قراءةٍ و{{ $limits['rows'] }} صفّاً لكلِّ خطوة
+            {{-- **وسقفُ المخرَجِ يُعرَض** — رسالةُ `OUTPUT_LIMIT` تُحيل إليه --}}
+            · وسقفُ الجوابِ {{ $limits['output'] }} رمزاً لكلِّ خطوة.</small></details>
+</form>
+</main>
 
-{{-- ── الجواب ── --}}
-@if ($result)
-    @if ($result['ok'])
-        <div class="card">
-            <h3>الجواب</h3>
-
-            {{-- نصٌّ مهروبٌ كاملاً: ردُّ النموذجِ **بياناتٌ غيرُ موثوقة** حتّى
-                 في العرض — فلا `{!! !!}` هنا ولا Markdown يُصيَّر. --}}
-            <div class="askanswer">{{ $result['answer'] }}</div>
-
-            @if ($result['partial'])
-                <div class="sub"><span class="bdg wn">جوابٌ جزئيّ</span> {{ $result['message'] }}</div>
-            @endif
-        </div>
-
-        {{-- ── المصادر: ما قرأه الخادمُ فعلاً ── --}}
-        <div class="card">
-            <h3>المصادر <span class="mut">({{ count($result['sources']) }})</span></h3>
-            <div class="sub mut">
-                هذه ما <b>قرأه الخادمُ فعلاً</b> بصلاحيّتِك — لا ما ذكره النموذج.
-                ومرجعٌ لا يطابقها يُسقِط الجوابَ كلَّه قبل عرضِه.
-            </div>
-
-            @forelse ($result['sources'] as $s)
-                <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0">
-                    <span class="bdg">#{{ $s['n'] }}</span>
-                    <div style="flex:1;min-width:200px">
-                        <b>{{ $s['label'] ?? $s['module'] ?? 'قراءةٌ عامّة' }}</b>
-                        <div class="sub mut">
-                            <span class="mono ltr">{{ $s['tool'] }}</span> ·
-                            {{ $s['rows'] }} صفّاً ·
-                            @if ($s['complete'])
-                                <span class="bdg ok">كامل</span>
-                            @else
-                                <span class="bdg wn">مقصوص</span>
-                            @endif
-                        </div>
-                    </div>
-                </div>
-            @empty
-                <div class="empty">
-                    <b>لا مصدرَ بياناتٍ لهذا الجواب.</b>
-                    <div class="sub">أُجيب من التعليماتِ وحدَها — ولم تُقرأ سجلّاتٌ.</div>
-                </div>
-            @endforelse
-        </div>
-    @else
-        <div class="cards">
-            <div class="stat">
-                <span class="ico bdg {{ $result['failure'] === 'UNAUTHORIZED' ? 'danger' : 'wn' }}">⚠️</span>
-                <b>تعذّر الجواب</b>
-                <span>{{ $result['message'] }}</span>
-                <span class="mut mono ltr">{{ $result['failure'] }}</span>
-
-                {{-- **وحيث تُقرَأ الرسالةُ يُقال السبب.** رسالةُ «بلغ الجوابُ
-                     سقفَ طولِه» تُرسل قارئَها إلى رفعِ السقفِ — وقد يكون
-                     السقفُ سليماً والمُتقاسِمُ هو العلّة. --}}
-                @if (($advisory ?? null) && \App\Support\Ai\Ask\AskModelAdvisory::warns($advisory)
-                     && in_array($result['failure'], ['OUTPUT_LIMIT', 'MODEL_REASONED_ONLY'], true))
-                    <span class="mut">{{ $advisory['say'] }}</span>
-                    <span><a class="btn sm" href="{{ route('ai.profiles.index') }}">راجِع سلسلةَ الغرض ←</a></span>
-                @endif
-            </div>
-        </div>
-    @endif
-
-    {{-- معلوماتُ التوجيهِ بالقدرِ المناسب — **ولا اسمَ مزوّدٍ ولا مفتاح** --}}
-    <div class="sub mut">
-        زمنُ المعالجة {{ $result['meta']['ms'] }}م ·
-        معرّفُ الطلب <span class="mono ltr">{{ $result['meta']['correlation'] }}</span>
-        @if (! $result['meta']['live'])
-            · <span class="bdg wn">لا توليدَ حقيقيّاً بعد</span>
+{{-- ── ذاكرةُ المحادثة (المرحلة ٢ · AskMemory) — خيوطُك وحدَك، ولا يقرؤها غيرُك ولا المالك ── --}}
+<aside class="aq-side">
+@if ($memory)
+    <section data-ask-threads>
+        <h3>محادثاتُك @if ($thread)<a class="btn ghost sm" href="{{ route('ask.index') }}">➕ محادثةٌ جديدة</a>@endif</h3>
+        @forelse ($threads as $t)
+            <a class="aq-t {{ $thread && $thread->id === $t->id ? 'on' : '' }}" href="{{ route('ask.index', ['thread' => $t->id]) }}" @if ($thread && $thread->id === $t->id) aria-current="page" @endif>{{ $t->title }}<small>{{ $t->last_at?->diffForHumans() }}</small></a>
+        @empty
+            <p class="tk-hint">لا محادثاتٍ محفوظةٌ بعد — سؤالُك الأوّلُ يبدأ واحدة.</p>
+        @endforelse
+        <details class="tk-more"><summary>من يقرؤها ومتى تُمحى؟</summary>
+            <p>تُحفظ مشفّرةً لك وحدَك وتُمحى بعد {{ $memoryDays }} يوماً بلا نشاط. والجوابُ المحفوظُ يُعرَض فقط
+            <b>ما دامت صلاحيّتُك تشمل ما بُني عليه</b> — وسؤالُ المتابعةِ يُرسل أسئلتَك السابقةَ لا أجوبتَها،
+            فيقرأ المساعدُ البياناتِ من جديد.</p>
+        @if ($threads->isNotEmpty())
+            <form method="POST" action="{{ route('ask.forget') }}" data-confirm-native="تُمحى كلُّ محادثاتك نهائيّاً — متابعة؟">@csrf
+                <button class="btn ghost sm">🗑️ امحُ كلَّ محادثاتي</button>
+            </form>
         @endif
-    </div>
+        </details>
+    </section>
 @endif
-
-<style>
-.askanswer{white-space:pre-wrap;line-height:1.9;padding:4px 0}
-.askwait{display:inline-flex;align-items:center;gap:6px}
-#askform textarea{width:100%;resize:vertical;min-height:72px}
-@media (max-width:600px){#askform textarea{min-height:96px}}
-</style>
+    <a class="btn ghost sm" href="{{ route('morning') }}">☀️ تشغيل اليوم</a>
+</aside>
+</div>
 
 <script @cspNonce>
 /* حالةُ الانتظار: الضغطةُ الواحدةُ تكفي — وزرٌّ يُضغَط مرّتين يُنفق خطوتين.

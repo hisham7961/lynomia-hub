@@ -2,14 +2,12 @@
      يُبنى من `AiAccess::sections()` — **مصدرُ حقيقةِ التنقّلِ الواحد**.
      وقسمٌ لا يُفتَح لهذا المستخدمِ **لا يُعرَض**: شرطُ العرضِ = شرطُ الباب. --}}
 @if (! empty($sections))
-<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">
+<nav class="ai-rail" aria-label="أقسام مركز الذكاء">
     @foreach ($sections as $s)
         @continue (! $s['ok'])
-        <a class="btn sm {{ ($section ?? '') === $s['key'] ? 'ok' : '' }}"
+        <a class="{{ ($section ?? '') === $s['key'] ? 'on' : '' }}"
            href="{{ route($s['route']) }}"
-           @if (($section ?? '') === $s['key']) aria-current="page" @endif>
-            {{ $s['icon'] }} {{ $s['label'] }}
-        </a>
+           @if (($section ?? '') === $s['key']) aria-current="page" @endif><i aria-hidden="true">{{ $s['icon'] }}</i>{{ $s['label'] }}</a>
     @endforeach
-</div>
+</nav>
 @endif

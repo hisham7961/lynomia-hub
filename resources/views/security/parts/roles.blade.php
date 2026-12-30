@@ -1,12 +1,9 @@
-    <div class="card kid">
-        <h3>⚖️ مراجعة الأدوار والصلاحيات</h3>
-        <table class="mini">
-            @foreach ($roles as $r)
-                <tr>
-                    <td>{{ $r->name }} @if ($r->is_owner)<span class="bdg bad">مالك — صلاحية مطلقة</span>@endif
-                        <div class="sub">{{ $r->users }} مستخدم · {{ $r->is_owner ? 'كل الوحدات' : $r->mods . ' وحدة' }}{{ $r->scope === 'proj' ? ' · محدود بمشاريعه' : '' }}{{ count($r->flags) ? ' · أعلام: ' . implode('، ', $r->flags) : '' }}</div></td>
-                </tr>
-            @endforeach
-        </table>
-        <div style="margin-top:8px"><a class="btn ghost xs" href="{{ route('roles.index') }}">إدارة الأدوار ←</a></div>
-    </div>
+<section class="se-sec">
+    <header><h3>الأدوار ومن يحملها</h3><a class="btn ghost sm" href="{{ route('roles.index') }}">إدارة الأدوار ←</a></header>
+    <ol class="se-mini">
+        @foreach ($roles as $r)
+            <li><b>{{ $r->name }}</b>@if ($r->is_owner) <em>مالك — صلاحية مطلقة</em>@endif
+                <span>{{ $r->users }} مستخدم · {{ $r->is_owner ? 'كل الوحدات' : $r->mods . ' وحدة' }}{{ $r->scope === 'proj' ? ' · محدود بمشاريعه' : '' }}{{ count($r->flags) ? ' · أعلام: ' . implode('، ', $r->flags) : '' }}</span></li>
+        @endforeach
+    </ol>
+</section>

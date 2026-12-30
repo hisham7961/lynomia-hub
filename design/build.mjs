@@ -1,5 +1,5 @@
 // يكتب kit/tokens.css من tokens.json.  node design/build.mjs   |   --check يفشل عند الانحراف أو ضعف التباين
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const t = JSON.parse(readFileSync(at('tokens.json'), 'utf8'));
@@ -33,9 +33,24 @@ const web = `/* مولَّد: node design/build.mjs — لا يُحرَّر. ا�
 ${css.split('\n').slice(1).join('\n').replaceAll('[data-ux=', '[data-theme=')}${part('/* القطعة */', '/* الأزرار').replaceAll('.ux ', '')}${part('/* الرسوم */', '@media(prefers').replaceAll('.ux ', '')}`;
 const mod = (p) => read(p).replace(/^import .*$/gm, '').replace(/^export default /m, 'const I = ').replace(/^export /gm, '');
 const js = `/* مولَّد: node design/build.mjs — لا يُحرَّر. المصدر: design/kit/ */\n(function () {\n'use strict';\n${mod('kit/icons.js')}\n${mod('kit/shapes.js')}\n${mod('kit/kit.js')}\nwindow.UX = { esc, icon, data, still };\n})();\n`;
-// تركيبُ كل عائلة صفحات في ملفّها، والصفحةُ تطلب ملفاً واحداً
-const pages = `/* مولَّد: node design/build.mjs — لا يُحرَّر. المصدر: design/pages/ */\n${readdirSync(at('pages')).filter((f) => f.endsWith('.css')).sort().map((f) => read(`pages/${f}`)).join('\n')}`;
-for (const [p, body] of [['../public/css/ux-pages.css', pages], ['kit/tokens.css', css], ['../public/css/ux-kit.css', web], ['../public/js/ux-kit.js', js]]) {
+// كلُّ عائلة صفحات ملفٌّ وحده في public/css/pages، ومعها جامعٌ احتياطيّ. والخريطةُ (بادئاتُ أصناف كل عائلة)
+// يقرأها App\\Http\\Middleware\\PageStyles فيطلب للصفحة ما ظهر فيها فقط.
+const fams = readdirSync(at('pages')).filter((f) => f.endsWith('.css')).sort(), note = '/* مولَّد: node design/build.mjs — لا يُحرَّر. المصدر: design/pages/ */\n';
+const slim = (c) => c.replace(/\/\*[^]*?\*\//g, '').replace(/\n\s*/g, '\n').trim();
+const roots = (c) => new Set([...slim(c).matchAll(/\.([a-z]{2,3})(?=-[a-z0-9])/g)].map((m) => m[1]));
+const base = roots(['app', 'lds', 'ux', 'ux-faces'].map((f) => read(`../public/css/${f}.css`)).join('\n') + web);
+const pages = note + fams.map((f) => slim(read(`pages/${f}`))).join('\n');
+// وما يُنسَّق بلا بادئةٍ خاصّة يُطابَق باسمه كاملاً: أولُ صنفٍ في محدِّده لا تعرفه الأنماطُ العامّة
+const names = (c) => [...c.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]);
+const known = new Set(names(['app', 'lds', 'ux', 'ux-faces'].map((f) => read(`../public/css/${f}.css`)).join('\n') + web));
+const picks = (c) => [...slim(c).matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].trim().startsWith('@') ? [] : m[1].split(/,(?![^(]*\))/));
+const map = JSON.stringify(Object.fromEntries(fams.map((f) => {
+  const src = read(`pages/${f}`), pre = [...roots(src)].filter((r) => !base.has(r)).sort();
+  const loose = new Set(picks(src).map(names).filter((n) => !n.some((x) => pre.some((r) => x.startsWith(`${r}-`)))).map((n) => n.find((x) => !known.has(x))).filter(Boolean));
+  return [f.slice(0, -4), { pre, names: [...loose].sort() }];
+})), null, 1) + '\n';
+mkdirSync(at('../public/css/pages'), { recursive: true });
+for (const [p, body] of [...fams.map((f) => [`../public/css/pages/${f}`, note + slim(read(`pages/${f}`)) + '\n']), ['../resources/page-styles.json', map], ['../public/css/ux-pages.css', pages], ['kit/tokens.css', css], ['../public/css/ux-kit.css', web], ['../public/js/ux-kit.js', js]]) {
   const f = at(p);
   if (process.argv.includes('--check')) { if (!existsSync(f) || readFileSync(f, 'utf8') !== body) wrong.push(`${p} منحرف عن المصدر`); } else writeFileSync(f, body);
 }

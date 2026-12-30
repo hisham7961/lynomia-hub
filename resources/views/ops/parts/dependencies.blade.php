@@ -14,24 +14,17 @@
 @endphp
 
 <h3 class="secttl">🔌 الاعتماديات — من يقف تحت كل قدرة</h3>
-<div class="kids">
+<div class="tc-deps">
     @forelse ($depCards as $c)
-        <div class="card kid" id="{{ $c['id'] }}">
-            <h3>{{ $c['icon'] }} {{ $c['name'] }}
-                <span class="bdg {{ $c['tone'] }}">{{ $c['health'] }}</span></h3>
-            {{-- (WP-2.7 · critic #14) .tblwrap لكل جداول مركز التشغيل --}}
-            <div class="tblwrap"><table class="mini">
-                <tr><td>النوع</td><td class="acts sub">{{ $c['type'] }}</td></tr>
-                <tr><td>زمن آخر نداء</td>
-                    <td class="acts">@if ($c['ms'] !== null)<span class="mono ltr">{{ $c['ms'] }}<small> ms</small></span>@else<span class="sub">لم يُقَس بعد</span>@endif</td></tr>
-                <tr><td>آخر نجاح</td>
-                    <td class="acts sub">{{ $c['ok_at'] ? \Illuminate\Support\Carbon::parse($c['ok_at'])->diffForHumans() : 'لم يُسجَّل بعد' }}</td></tr>
-                <tr><td>آخر فشل</td>
-                    <td class="acts sub">{{ $c['fail_at'] ? \Illuminate\Support\Carbon::parse($c['fail_at'])->diffForHumans() : 'لا فشلَ مسجَّلاً' }}</td></tr>
-            </table></div>
-            @if (! empty($c['error']))<div class="sub" style="margin-top:4px">⚠️ {{ $c['error'] }}</div>
-            @elseif (! empty($c['why']))<div class="sub" style="margin-top:4px">{{ $c['why'] }}</div>@endif
-        </div>
+        <article class="{{ 't-' . $c['tone'] }}" id="{{ $c['id'] }}">
+            <i aria-hidden="true">{{ $c['icon'] }}</i>
+            <div><b>{{ $c['name'] }}</b><small>{{ $c['type'] }}</small></div>
+            <span class="tc-lamp">{{ $c['health'] }}</span>
+            <dl><div><dt>زمن آخر نداء</dt><dd>@if ($c['ms'] !== null)<span class="mono ltr">{{ $c['ms'] }}<small> ms</small></span>@else لم يُقَس بعد @endif</dd></div>
+                <div><dt>آخر نجاح</dt><dd>{{ $c['ok_at'] ? \Illuminate\Support\Carbon::parse($c['ok_at'])->diffForHumans() : 'لم يُسجَّل بعد' }}</dd></div>
+                <div><dt>آخر فشل</dt><dd>{{ $c['fail_at'] ? \Illuminate\Support\Carbon::parse($c['fail_at'])->diffForHumans() : 'لا فشلَ مسجَّلاً' }}</dd></div></dl>
+            @if (! empty($c['error']))<p>⚠️ {{ $c['error'] }}</p>@elseif (! empty($c['why']))<p>{{ $c['why'] }}</p>@endif
+        </article>
     @empty
         @include('partials.empty', ['text' => 'لا اعتمادياتَ مضبوطةً بعد — تُضبط التكاملات من مركز التكامل', 'icon' => '🔌'])
     @endforelse

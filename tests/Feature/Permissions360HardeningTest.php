@@ -111,12 +111,12 @@ class Permissions360HardeningTest extends TestCase
         // يرى الأصولَ لكن لا يملكُ المشاريع: لا تبويبَ «المشاريع» على الأصل
         $noProj = $this->internal('astnoproj@test.local', ['assets']);
         $this->actingAs($noProj)->get(route('m.show', ['assets', $asset->id]))
-            ->assertOk()->assertDontSee('🗂️ المشاريع');
+            ->assertOk()->assertDontSee('data-castab="projects"', false)->assertDontSee('مشاريعُ الأصل');
 
         // يملكُ المشاريعَ أيضاً: التبويبُ يظهر
         $withProj = $this->internal('astwithproj@test.local', ['assets', 'projects']);
         $this->actingAs($withProj)->get(route('m.show', ['assets', $asset->id]))
-            ->assertOk()->assertSee('🗂️ المشاريع');
+            ->assertOk()->assertSee('data-castab="projects"', false)->assertSee('مشاريعُ الأصل');
     }
 
     public function test_project_360_assets_and_activity_tabs_require_their_module(): void

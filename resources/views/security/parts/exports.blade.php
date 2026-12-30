@@ -1,11 +1,11 @@
-    <div class="card kid">
-        <h3>📤 سجل التصدير <span class="sub">(آخر ٨ — والسجلُّ الكامل في التدقيق)</span></h3>
-        <table class="mini">
-            @forelse ($exports as $e)
-                <tr><td>{{ $e->uname ?? '—' }} — {{ hub_mod($e->module)['label'] ?? $e->module }}<div class="sub">{{ $e->name }} · {{ \Illuminate\Support\Carbon::parse($e->created_at)->diffForHumans() }}</div></td>
-                    <td class="mono ltr acts">{{ $e->ip }}</td></tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا عمليات تصدير بعد</td></tr>
-            @endforelse
-        </table>
-    </div>
+<section class="se-sec">
+    <header><h3>ما خرج من النظام <small>آخر ٨ تصديرات</small></h3></header>
+    <ol class="se-mini">
+        @forelse ($exports as $e)
+            <li><b>{{ $e->uname ?? '—' }}</b> {{ hub_mod($e->module)['label'] ?? $e->module }}
+                <span>{{ $e->name }} · {{ \Illuminate\Support\Carbon::parse($e->created_at)->diffForHumans() }} · <bdi class="mono ltr">{{ $e->ip }}</bdi></span></li>
+        @empty
+            <li class="se-calm">لا عمليات تصدير بعد</li>
+        @endforelse
+    </ol>
+</section>
