@@ -87,4 +87,16 @@ class CompanyGrantReviewTest extends TestCase
         $this->assertTrue(in_array($p->id, array_column($after['tombstones'], 'id'), true) || $after['sync_version'] !== $before['sync_version'],
             'لا شاهدَ حذفٍ ولا نسخةٌ جديدة: يبقى المشروعُ في خبيئة الجهاز ويُعرض بلا اتصال');
     }
+
+    public function test_منحة_تبدا_لاحقا_تحجب_كل_شيء_من_لحظة_حفظها_وتقول_الشاشة_انها_انتهت(): void
+    {
+        $u = $this->person('dated@test.local');
+        $this->assertNull(CompanyGrantDesk::give($this->person('admin@test.local', ['users' => 1]), $u, [$this->b->id], now()->addDays(3), now()->addDays(9), 'يغطّي زميلاً في إجازته', true));
+        CompanyGrants::forget();
+        $this->assertSame([], hub_company_ids($u), 'المقدّمة: كان يرى الكلّ، ولا يرى شيئاً من الآن إلى أن تبدأ');
+
+        $page = strip_tags((string) $this->actingAs($u)->get(route('portal.me'))->assertOk()->getContent());
+        $this->assertTrue(str_contains($page, 'لا شركة في نطاقك الآن'));
+        $this->assertFalse(str_contains($page, 'انتهت مدةُ ما مُنح لك'), 'منحتُه تبدأ بعد ثلاثة أيام، والشاشةُ تقول إنها انتهت وتطلب تجديدها');
+    }
 }
