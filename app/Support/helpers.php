@@ -230,25 +230,7 @@ if (! function_exists('hub_scope')) {
          * صريحٌ بسببٍ مكتوب · **وما عداها `1 = 0`**. فالصمتُ إغلاقٌ لا فتح،
          * ويسقط `ScopeFailsClosedTest` على أوّلِ وحدةٍ لا تُعلن.
          */
-        if (($cids = hub_company_ids($user)) !== null) {
-            if ($ccol = hub_company_col($module)) {
-                hub_company_null_is_unowned($module)
-                    ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                    : $q->whereIn($ccol, $cids);
-            } elseif ($via = hub_company_via($module)) {
-                // الأبُ يحمل الشركة: يُرشَّح بمفتاحِه الأجنبيّ عبر استعلامٍ فرعيٍّ
-                // محدود — لا join يضاعف الصفوفَ ولا قراءةَ جدولٍ كامل.
-                $nullOk = (bool) config("hub_tenancy.null_is_unowned.{$module}", false);
-                $q->where(function ($w) use ($via, $cids, $nullOk) {
-                    $w->whereIn($via['col'], function ($sub) use ($via, $cids) {
-                        $sub->select('id')->from($via['table'])->whereIn($via['ref'], $cids);
-                    });
-                    if ($nullOk) $w->orWhereNull($via['col']);
-                });
-            } elseif (! hub_tenancy_exempt($module)) {
-                $q->whereRaw('1 = 0');   // لم تُعلِن انتماءَها ⇒ تُغلَق، ولا تُفتَح صمتاً
-            }
-        }
+        if (($cids = hub_company_ids($user)) !== null) \App\Support\Platform\Modules\ModuleTenancy::within($q, $module, $cids);
 
         // عزلُ العملاء الصارم — نظيرُ عزل الشركات حرفياً: من له قائمةُ عملاء
         // مسموحين لا يرى سجلات غيرهم في أي وحدةٍ لها عمودُ عميل. (وحدةٌ بلا
@@ -4356,17 +4338,17 @@ if (! function_exists('hub_supplier_score_calc')) {
 
 if (! function_exists('hub_kpi_metric')) {
     /** قيمة مقياس واحد (count/sum/avg) أو null — غلافٌ، والمنطقُ والسببُ في `KpiMath::metric` */
-    function hub_kpi_metric(array $m, $user = null): ?float
+    function hub_kpi_metric(array $m, $user = null, ?string $company = null): ?float
     {
-        return \App\Support\Insights\KpiMath::metric($m, $user)['value'];
+        return \App\Support\Insights\KpiMath::metric($m, $user, $company)['value'];
     }
 }
 
 if (! function_exists('hub_kpi_value')) {
     /** قيمة مؤشر مركّب من معادلته المُهيكَلة أو null — غلافٌ، والسببُ في `KpiMath::value` */
-    function hub_kpi_value(array $formula, $user = null): ?float
+    function hub_kpi_value(array $formula, $user = null, ?string $company = null): ?float
     {
-        return \App\Support\Insights\KpiMath::value($formula, $user)['value'];
+        return \App\Support\Insights\KpiMath::value($formula, $user, $company)['value'];
     }
 }
 
@@ -5138,7 +5120,8 @@ if (! function_exists('hub_kr_read')) {
     /**
      * قراءة القيمة الحالية لنتيجةٍ رئيسية من مصدرها.
      * تُعيد `null` للمصدر اليدوي أو لتعذّر القراءة — و«لا قراءة» ليست صفراً.
-     * القراءة تمر بنطاق المستخدم وصلاحيته عبر hub_kpi_metric.
+     * القراءة تمر بنطاق المستخدم وصلاحيته عبر hub_kpi_metric. **ونتيجةُ شركةٍ تقيس سجلّاتِ
+     * شركتها وحدَها** — فالمجدولُ يقرأ بلا مستخدمٍ ويكتب ما يقرؤه المعزولُ عليها.
      */
     function hub_kr_read($kr, $user = null): ?float
     {
@@ -5148,6 +5131,7 @@ if (! function_exists('hub_kr_read')) {
         $user = $user ?? auth()->user();
         $src = hub_kr_source($kr);
         if ($src === 'manual') return null;
+        $company = filled($kr->company_id) ? (string) $kr->company_id : null;
 
         try {
             if ($src === 'kpi') {
@@ -5156,7 +5140,7 @@ if (! function_exists('hub_kr_read')) {
                 if (! $def) return null;
                 $f = is_array($def->formula) ? $def->formula : (json_decode((string) $def->formula, true) ?: []);
 
-                return hub_kpi_value($f, $user);
+                return hub_kpi_value($f, $user, $company);
             }
 
             if ($src === 'metric') {
@@ -5168,10 +5152,7 @@ if (! function_exists('hub_kr_read')) {
             if (in_array($src, ['count', 'sum', 'avg'], true)) {
                 if (! $kr->src_module) return null;
 
-                return hub_kpi_metric([
-                    'agg' => $src, 'module' => $kr->src_module,
-                    'col' => $kr->src_col, 'st' => $kr->src_status,
-                ], $user);
+                return hub_kpi_metric(\App\Support\Insights\KrSource::metric($kr), $user, $company);
             }
         } catch (\Throwable $e) {
             return null;

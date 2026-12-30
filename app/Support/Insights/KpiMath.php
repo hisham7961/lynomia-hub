@@ -3,6 +3,7 @@
 namespace App\Support\Insights;
 
 use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\ModuleTenancy;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
 
@@ -61,11 +62,12 @@ final class KpiMath
 
     /**
      * مقياسٌ واحدٌ بأمان: count/sum/avg فوق جدول وحدةٍ مسجّلة مع فلترِ حالةٍ اختياريّ —
-     * كلُّ المدخلات محقّقةٌ ضدّ سجلِّ الوحدة، لا نصَّ حرّاً يُقيَّم.
+     * كلُّ المدخلات محقّقةٌ ضدّ سجلِّ الوحدة، لا نصَّ حرّاً يُقيَّم. و`$company` تحصره في سجلّاتِ شركةٍ
+     * كما يراها معزولٌ عليها (نتيجةٌ رئيسيةٌ لشركة) — فوق نطاقِ القارئ لا بدله.
      *
      * @return array{value: ?float, why: ?string, cur: ?string}  `cur` عملةُ المال، و`null` لغيره
      */
-    public static function metric(array $m, $user = null): array
+    public static function metric(array $m, $user = null, ?string $company = null): array
     {
         $none = ['value' => null, 'why' => null, 'cur' => null];
         $mk = hub_str($m['module'] ?? '');
@@ -78,6 +80,7 @@ final class KpiMath
         $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
         $q = DB::table($def['table'])->whereNull('deleted_at');
         if ($user) $q = hub_scope($q, $mk, $user);
+        if ($company !== null) $q = ModuleTenancy::within($q, $mk, [$company]);
 
         // فلتر الحالة: عمود الحالة **الفيزيائي** لا مفتاحه — في وحدة الوثائق
         // المفتاح docStatus والعمود doc_status، فالفحص بالمفتاح كان يُسقط الفلتر بصمت
@@ -124,9 +127,9 @@ final class KpiMath
      *
      * @return array{value: ?float, why: ?string}
      */
-    public static function value(array $formula, $user = null): array
+    public static function value(array $formula, $user = null, ?string $company = null): array
     {
-        $a = isset($formula['a']) && is_array($formula['a']) ? self::metric($formula['a'], $user) : null;
+        $a = isset($formula['a']) && is_array($formula['a']) ? self::metric($formula['a'], $user, $company) : null;
         if (($a['value'] ?? null) === null) return ['value' => null, 'why' => $a['why'] ?? null];
 
         $places = self::isMoney($formula) ? 3 : 2;
@@ -135,7 +138,7 @@ final class KpiMath
 
         // المقياس الثاني تعذّر (عمود غير رقمي مثلاً): لا نُظهر المقياس الأول
         // خام تحت وحدة العملية — «—» أصدق من رقمٍ ليس ما وعدت به المعادلة
-        $b = isset($formula['b']) && is_array($formula['b']) ? self::metric($formula['b'], $user) : null;
+        $b = isset($formula['b']) && is_array($formula['b']) ? self::metric($formula['b'], $user, $company) : null;
         if (($b['value'] ?? null) === null) return ['value' => null, 'why' => $b['why'] ?? null];
 
         // ومقياسان كلٌّ بعملةٍ واحدةٍ والعملتان مختلفتان: مخلوطٌ كذلك — طرحاً وجمعاً ونسبة
