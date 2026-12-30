@@ -131,7 +131,8 @@ return [
                 'account' => ['label' => 'حسابي', 'order' => 5, 'destinations' => [
                     ['type' => 'center', 'center' => 'me', 'importance' => 'secondary'],
                     ['type' => 'personal', 'route' => 'profile.edit', 'guard' => 'authed', 'importance' => 'secondary',
-                        'label' => 'ملفّي الشخصي', 'synonyms' => ['profile', 'الملف الشخصي', 'حسابي']],
+                        'label' => 'ملفّي الشخصي', 'route_prefix' => 'profile', 'routes' => ['profile.edit', 'profile.2fa.codes.show'],
+                        'synonyms' => ['profile', 'الملف الشخصي', 'حسابي', 'رموز الاسترداد', 'recovery codes']],
                     ['type' => 'personal', 'route' => 'prefs.edit', 'guard' => 'authed', 'importance' => 'secondary',
                         'label' => 'التخصيص', 'route_prefix' => 'prefs', 'synonyms' => ['preferences', 'التخصيص', 'تفضيلاتي', 'settings']],
                     ['type' => 'personal', 'route' => 'mysec.index', 'guard' => 'authed', 'importance' => 'secondary',
