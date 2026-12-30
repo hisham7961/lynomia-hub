@@ -137,6 +137,16 @@ class User extends Authenticatable
         return $this->hasOne(Employee::class, 'user_id');
     }
 
+    /**
+     * عضويّاتُه عند العملاء كلُّها، بالمعلَّق والمحذوف. تُحمَّل دفعةً حين يُسأل عن حسابات كثيرة، فيقرؤها `hub_client_ids`.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<ClientMembership, $this>
+     */
+    public function memberships(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ClientMembership::class)->withTrashed()->orderBy('client_id')->orderBy('id');
+    }
+
     public function isOwner(): bool
     {
         return (bool) ($this->role?->is_owner);

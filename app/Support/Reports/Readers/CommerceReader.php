@@ -55,9 +55,8 @@ final class CommerceReader implements ReportReader
         $s = $this->read();
         $ok = $s['state'] === 'ok';
         $n = fn (string $label, int $v) => ReportRun::measure($label, (string) $v, 'count');
-        // ما لم يبدأ وصولُه بعد لا يُنتظر، والرقمُ ناقصٌ به كذلك
         $base = ['state' => $s['state'], 'reason' => $s['reason'], 'currency' => $s['currency'] ?? null, 'period' => $s['window'] ?? null,
-            'complete' => $ok && $this->awaits() === null && ! array_filter($this->parts(), fn (Coverage $c) => ! $c->isOk())];
+            'complete' => $ok && ! array_filter($this->parts(), fn (Coverage $c) => ! $c->isOk() || $c->held > 0 || self::late($c))];
         if ($this->d->key === 'stock') {
             return ['as_of' => $s['stock']['as_of'], 'complete_through' => $s['stock']['complete_through'],
                 'definition' => 'المتاحُ في المواقع الداخلية بمعدّل بيعه في ' . StockBook::RATE_DAYS . ' يوماً مكتملاً',
@@ -126,10 +125,15 @@ final class CommerceReader implements ReportReader
 
     public function awaits(): ?string
     {
-        $eve = CarbonImmutable::now((string) config('app.timezone'))->subDay()->toDateString();
-        foreach ($this->parts() as $c) if ($c->isOk() && ($c->held > 0 || $c->asOf < $eve)) return $c->through?->toIso8601String();
+        foreach ($this->parts() as $c) if (self::late($c)) return $c->through?->toIso8601String();
 
         return null;
+    }
+
+    /** يصل ولم يبلغ أمس */
+    private static function late(Coverage $c): bool
+    {
+        return $c->isOk() && $c->asOf < CarbonImmutable::now((string) config('app.timezone'))->subDay()->toDateString();
     }
 
     /** ما يُجمع في غير المخزون @return array<array-key, array<string, mixed>> */

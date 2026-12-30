@@ -30,8 +30,8 @@ final class MobileReportsSpec
                 'comparison' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true], 'comparison_reason' => $sN, 'headline' => $measure + ['nullable' => true], 'measures' => $arr($measure),
                 'columns' => $arr($obj(['key' => $s, 'label' => $s, 'type' => $type])), 'complete' => $b + ['description' => 'false = مصدرُ هذه الفترة لم يصل كاملاً: قل ذلك مع الرقم'], 'complete_through' => $sN,
                 'gaps' => $arr($s), 'notes' => $arr($s), 'charts' => $arr(['$ref' => '#/components/schemas/OpsReportChart']), 'source_url' => $s]),
-            'OpsReportSchedule' => ['nullable' => true] + $obj(['id' => $s, 'active' => $b, 'frequency' => ['type' => 'string', 'enum' => array_keys(Recurrence::ALL)], 'day' => $i + ['nullable' => true], 'hour' => $i, 'words' => $s, 'status' => $sN, 'next' => $sN,
-                'people' => $arr($obj(['id' => $s, 'name' => $s, 'last' => $sN]))]),
+            'OpsReportSchedule' => ['nullable' => true] + $obj(['id' => $s, 'active' => $b, 'frequency' => ['type' => 'string', 'enum' => array_keys(Recurrence::ALL)], 'day' => $i + ['nullable' => true], 'hour' => $i, 'words' => $s, 'status' => $sN + ['description' => 'sent · failed · waiting (مصدرُه يصل، ويُرسل حين يكتمل) · owner_lost'], 'next' => $sN,
+                'people' => $arr($obj(['id' => $s, 'name' => $s, 'last' => $sN + ['description' => 'sent · incomplete · no_access · failed']]))]),
         ];
     }
 

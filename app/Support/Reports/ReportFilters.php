@@ -28,11 +28,12 @@ final readonly class ReportFilters
     /**
      * @param  array<string, mixed>  $in  قيمُ الرابط كما وصلت
      * @param  ?CarbonImmutable  $today  تُثبَّت الفترةُ النسبيّةُ على ما تعنيه في هذا اليوم
+     * @param  array<string, string>|null  $companies  شركاتُه في هذا التقرير إن سُئل عنها قبلُ (`ReportCatalogue::readable`)
      * @return self|null null = شركةٌ ليست له
      */
-    public static function of(User $u, ReportDefinition $d, array $in, ?string $default = null, ?CarbonImmutable $today = null): ?self
+    public static function of(User $u, ReportDefinition $d, array $in, ?string $default = null, ?CarbonImmutable $today = null, ?array $companies = null): ?self
     {
-        $companies = ReportCatalogue::companies($u, $d);
+        $companies ??= ReportCatalogue::companies($u, $d);
         $asked = SalesScreen::word($in, 'company');
         if ($companies === [] || ($asked !== '' && ! isset($companies[$asked]))) return null;
         if (! $d->takes('period')) {

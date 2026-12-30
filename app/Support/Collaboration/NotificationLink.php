@@ -104,13 +104,13 @@ class NotificationLink
             return ($q['area'] ?? '') === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) === [] : \App\Support\Sources\MirrorScope::hubCompanies($u, $only) === [];
         }
         $s = self::screenOf($link);
-        if ($s === null) return false;
-        // تقريرٌ أُرسل يومَ كان يفتحه: يُسأل الكتالوجُ عنه الآن
-        if ($s['name'] === self::REPORT) {
-            $d = $u === null ? null : \App\Support\Reports\ReportCatalogue::find($u, (string) ($s['params']['report'] ?? ''));
-
-            return $d === null || \App\Support\Reports\ReportFilters::of($u, $d, $s['params']) === null;
+        // تقريرٌ أُرسل يومَ كان يفتحه، وما قيل لصاحب الجدولة عنه: يُسأل الكتالوجُ عنهما الآن، مرّةً لكلِّ إشعارات الصفحة
+        $of = $s['params'] ?? [];
+        if ($s === null && $path === parse_url(route('reportcenter.index'), PHP_URL_PATH)) parse_str((string) parse_url($link, PHP_URL_QUERY), $of);
+        if (($s === null || $s['name'] === self::REPORT) && is_string($of['report'] ?? null)) {
+            return $u === null || ! isset(\App\Support\Reports\ReportCatalogue::readable($u)[$of['report']][is_string($of['company'] ?? null) ? $of['company'] : '']);
         }
+        if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;

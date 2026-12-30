@@ -144,6 +144,124 @@ class ReportScheduleTest extends ReportsCase
         $this->assertSame('incomplete', ReportDelivery::query()->sole()->status);
     }
 
+    /** المصدرُ عند 23:45 والموعدُ منتصفَ الليل: ينتظر ولا يُقال «لم يكتمل»، والصفحةُ تقول ما ينتظره، ثم لا يُنتظر بعد ثلاث ساعات */
+    public function test_a_source_that_is_arriving_is_waited_for_and_not_for_ever(): void
+    {
+        $this->world();
+        [$u, $v] = $this->saved('profit', ['period' => 'month', 'compare' => 'previous'], 'الشهرُ حتى أمس');
+        $s = $this->plan($u, $v, [$u], ['frequency' => 'daily', 'hour' => 0]);
+        $this->booksOn(throughUtc: '2026-06-15 20:45:00');
+        foreach (['00:00:05', '00:01:05', '02:59:05'] as $at) {
+            $this->travelTo("2026-06-16 {$at}");
+            $this->assertSame(['sent' => 0, 'incomplete' => 0, 'withheld' => 0, 'failed' => 0, 'stopped' => 0], ReportDispatch::run());
+        }
+        $this->assertSame([[], ReportDispatch::WAITING, null], [$this->bell($u), $s->fresh()->last_status, $s->fresh()->last_slot]);
+        $this->actingAs($u)->get(route('reportcenter.index'))->assertSee(ReportDispatch::SAYS[ReportDispatch::WAITING]);
+
+        $this->travelTo('2026-06-16 03:00:05');
+        $this->assertSame(1, ReportDispatch::run()['incomplete']);
+        $this->assertStringContainsString('مصدرُه لم يصل كاملاً', $this->bell($u)[0]['text']);
+        $this->assertSame('2026-06-16', $s->fresh()->last_slot);
+
+        // ومصدرٌ توقّف منذ يومٍ لا ينتظره: يُقال في موعده
+        $this->travelTo('2026-06-17 00:00:05');
+        $this->assertSame(1, ReportDispatch::run()['incomplete']);
+        $this->assertCount(2, $this->bell($u));
+    }
+
+    /** ثلاثُ محاولاتٍ لا أقلَّ ولا أكثر، ويُقال لصاحبها من لم يصله، وما وصل غيرَه لا يتكرّر */
+    public function test_a_send_that_keeps_failing_is_told_to_the_owner_by_name(): void
+    {
+        $this->world();
+        [$u, $v] = $this->saved();
+        [$ok, $bad] = [$this->manager(), $this->manager()];
+        $bad->update(['name' => 'هدى']);
+        $s = $this->plan($u, $v, [$ok, $bad], ['frequency' => 'daily', 'hour' => 11]);
+        $down = true;
+        HubNotification::creating(function (HubNotification $n) use ($bad, &$down) {
+            if ($down && $n->user_id === $bad->id) throw new \RuntimeException('انقطعت القاعدة');
+        });
+        foreach (['2026-06-15 11:00:05', '2026-06-15 11:01:05'] as $at) {
+            $this->travelTo($at);
+            $this->assertSame(1, ReportDispatch::run()['failed']);
+            $this->assertNull($s->fresh()->last_slot, 'أُغلق الدورُ قبل المحاولة الثالثة');
+        }
+        $this->actingAs($u)->get(route('reportcenter.index'))->assertSee(ReportDispatch::SAYS[ReportDispatch::FAILED]);
+        foreach (['2026-06-15 11:02:05', '2026-06-15 11:03:05', '2026-06-16 11:00:05', '2026-06-16 11:01:05', '2026-06-16 11:02:05'] as $at) {
+            $this->travelTo($at);
+            ReportDispatch::run();
+        }
+        $this->assertCount(2, $this->bell($ok), 'مرّةً في كلِّ يوم');
+        $told = array_column($this->bell($u), 'text');
+        $this->assertCount(1, $told, 'قيل له مرّةً لا كلَّ يوم');
+        $this->assertStringContainsString('هدى', $told[0]);
+
+        $down = false;
+        $this->travelTo('2026-06-17 11:00:05');
+        ReportDispatch::run();
+        $this->assertCount(1, $this->bell($bad));
+        $this->assertSame(['sent', 'sent'], $s->people()->orderBy('created_at')->orderBy('id')->pluck('last_status')->all());
+    }
+
+    /** ما قيل لصاحب الجدولة يحمل اسمَ التقرير: يُطوى بعد سحبه، وبعد حذف المحفوظ كذلك */
+    public function test_what_the_owner_was_told_is_folded_with_his_right(): void
+    {
+        $this->world();
+        [$u, $v] = $this->saved();
+        $mate = $this->manager();
+        $mate->update(['name' => 'سالم']);
+        $this->plan($u, $v, [$mate], ['frequency' => 'daily', 'hour' => 11]);
+        $mate->update(['companies' => [$this->company('شركة أخرى')->id]]);
+        $this->travelTo('2026-06-15 11:00:05');
+        ReportDispatch::run();
+        $page = fn () => $this->actingAs($u->fresh())->get(route('notifications.index'))->assertOk();
+        $page()->assertSee('ربحُ الشهر');
+        $this->actingAs($u)->delete(route('reportcenter.saved.destroy', $v->id))->assertRedirect();
+        $page()->assertSee('ربحُ الشهر');
+        $u->update(['companies' => [$this->company('ثالثة')->id]]);
+        $page()->assertDontSee('ربحُ الشهر');
+    }
+
+    /** صفحةُ الإشعارات تسأل عن الحقّ مرّةً لا مرّةً لكلِّ إشعار تقرير */
+    public function test_fifty_report_notifications_ask_once_about_the_right(): void
+    {
+        $this->world();
+        $u = $this->manager();
+        $ask = function () use ($u): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->actingAs($u)->get(route('notifications.index'))->assertOk();
+
+            return count(DB::getQueryLog());
+        };
+        $tell = function (int $n) use ($u) {
+            foreach (range(1, $n) as $i) HubNotification::create(['user_id' => $u->id, 'kind' => ReportDispatch::KIND, 'text' => "تقريرٌ {$i} جاهز", 'read' => false, 'created_at' => now()->subMinutes($i),
+                'link' => route('reportcenter.show', ['key' => ['profit', 'receivable', 'sales_confirmed'][$i % 3], 'company' => $this->co->id, 'period' => 'last_month'], false)]);
+        };
+        $tell(3);
+        $ask();
+        $few = $ask();
+        $tell(47);
+        $ask();
+        $many = $ask();
+        $this->assertLessThanOrEqual($few + 3, $many, "ثلاثةُ إشعاراتٍ {$few} استعلاماً، وخمسون {$many}");
+    }
+
+    /** القيدُ بوحدة التقرير وشركته في كلِّ حال، وحذفُ محفوظٍ مجدولٍ يُسجّل إيقافَه */
+    public function test_the_log_of_a_schedule_carries_its_module_and_company(): void
+    {
+        $this->world();
+        [$u, $v] = $this->saved();
+        $this->plan($u, $v, [$u]);
+        $this->actingAs($u)->delete(route('reportcenter.saved.destroy', $v->id))->assertRedirect();
+        $module = \App\Support\Reports\ReportCatalogue::definition('profit')->module;
+        foreach ([SavedReports::AUDIT_ON, SavedReports::AUDIT_OFF] as $action) {
+            $row = \App\Models\AuditEntry::query()->where('action', $action)->sole();
+            $this->assertSame([$module, $this->co->id, null], [$row->module, $row->company_id, $row->record_id], $action);
+        }
+        $this->actingAs($u)->delete(route('reportcenter.schedule.stop', $v->id))->assertNotFound();
+    }
+
     public function test_only_people_who_open_the_report_are_offered_and_accepted(): void
     {
         $this->world();
@@ -207,5 +325,10 @@ class ReportScheduleTest extends ReportsCase
         $m = $s('monthly', 28, 9);
         $this->assertSame(['2026-05', '2026-06'], [$slot($m, '2026-06-10 10:00'), $slot($m, '2026-06-28 09:00')], 'ما فات في مايو يُعوَّض في يونيو باسم مايو');
         $this->assertNull($slot($s('monthly', 3, 9, '2026-06-05 12:00'), '2026-06-06 10:00'), 'موعدٌ سبق إنشاءَ الجدولة لم يفُت');
+        // اليوميُّ الذي فات عبر منتصف الليل يُعوَّض باسم يومه حتى السادسة، وموعدُ اليوم أولى به
+        $d = $s('daily', null, 23);
+        $this->assertSame(['2026-06-15', '2026-06-15', null], [$slot($d, '2026-06-16 00:20'), $slot($d, '2026-06-16 05:59'), $slot($d, '2026-06-16 06:00')]);
+        $this->assertSame(['2026-06-15', '2026-06-16'], [$slot($s('daily', null, 3), '2026-06-16 02:59'), $slot($s('daily', null, 3), '2026-06-16 03:00')]);
+        $this->assertNull($slot($s('daily', null, 23, '2026-06-15 23:30'), '2026-06-16 00:20'), 'جُدول بعد موعد أمس');
     }
 }

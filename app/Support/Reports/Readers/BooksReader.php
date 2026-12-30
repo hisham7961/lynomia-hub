@@ -85,7 +85,7 @@ final class BooksReader implements ReportReader
     {
         $w = $this->window();
 
-        return $w->stop === Unavailable::SOURCE_BEHIND || ($w->stop === null && (! $w->whole || $w->held > 0)) ? $w->through : null;
+        return $w->stop === Unavailable::SOURCE_BEHIND || ($w->stop === null && ! $w->whole) ? $w->through : null;
     }
 
     /** أصفوفُه سطورٌ من الدفتر (قد تبلغ عشراتِ الآلاف) لا جدولٌ محسوب؟ */

@@ -335,9 +335,9 @@ if (! function_exists('hub_client_ids')) {
         }
 
         // اكتُتب أم لا؟ نعدّ صفوفَه كلَّها (بالمحذوفِ ناعماً) — فالحذفُ المتعمَّد لا يُرجعه للقديم
-        $rows = \App\Models\ClientMembership::withTrashed()
-            ->where('user_id', $user->getKey())
-            ->orderBy('client_id')->orderBy('id')
+        // (ومن حُمّلت عضويّاتُه دفعةً مع غيره — `User::with('memberships')` — لا يُسأل عنه وحدَه)
+        $rows = $user->relationLoaded('memberships') ? $user->memberships : \App\Models\ClientMembership::withTrashed()
+            ->where('user_id', $user->getKey())->orderBy('client_id')->orderBy('id')
             ->get(['client_id', 'status', 'deleted_at']);
 
         if ($rows->isEmpty()) return $legacy($user);                // (٢) لا عضويّةَ له بعد — توافقٌ رجعيّ

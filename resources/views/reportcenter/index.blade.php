@@ -26,7 +26,8 @@
     <ul class="rc-list">@foreach ($saved as $x)<li>
         <div><b>@if ($x['open'])<a href="{{ $x['url'] }}">{{ $x['name'] }}</a>@else{{ $x['name'] }}@endif</b><small>{{ $x['open'] ? $x['title'] . '، ' . $x['about'] : 'لم يعد يفتح لحسابك' }}</small>
             @if ($s = $x['schedule'])
-            <small>@if ($s['active']){{ $s['words'] }}. القادم <bdi dir="ltr">{{ $s['next'] }}</bdi>@else{{ $says[$s['status']] ?? 'الإرسالُ متوقّف' }}@endif</small>
+            <small>@if ($s['active']){{ $s['words'] }}. القادم <bdi dir="ltr">{{ $s['next'] }}</bdi>@if (in_array($s['status'], ['failed', 'waiting'], true)). <span @class(['bad' => $s['status'] === 'failed'])>{{ $says[$s['status']] }}</span>@endif
+                @else{{ $s['status'] === 'owner_lost' ? $says['owner_lost'] : 'الإرسالُ متوقّف' }}@endif</small>
             @if ($s['active'])<small>{{ implode('، ', array_map(fn ($p) => $p['name'] . ($p['last'] && $p['last'] !== 'sent' ? ' (' . $says[$p['last']] . ')' : ''), $s['people'])) ?: 'لا مستلمَ باقٍ' }}</small>@endif
             @endif</div>
         <div class="rc-acts">@if ($x['open'])@if ($x['fixed'])<small>فترتُه ثابتةٌ فلا يُجدول</small>@else<a class="btn ghost sm" href="{{ route('reportcenter.index', ['plan' => $x['id']]) }}#plan">{{ $x['schedule'] ? 'عدّل الموعد' : 'جدوله' }}</a>@endif @endif
@@ -40,12 +41,12 @@
 @endif
 @if ($find === '' && count($files))
 <section class="sl-why" id="files" aria-labelledby="rc-f"><h3 id="rc-f">ملفّاتي</h3><p class="sub">تبقى يوماً، والحقُّ يُفحص عند كلِّ تنزيل.</p>
-    <ul class="rc-list">@foreach ($files as $x)<li><div><b>{{ $x->title }}</b><small>@if ($x->status === 'ready')جاهز، {{ number_format($x->rows) }} سطراً@elseif ($x->status === 'stopped'){{ $x->reason }}@else يُجهَّز: {{ number_format($x->rows) }} من {{ number_format($x->total) }}@endif، <bdi dir="ltr">{{ $x->created_at->format('Y-m-d H:i') }}</bdi></small></div>
-        @if ($x->status === 'ready')<div class="rc-acts"><a class="btn ghost sm" href="{{ route('reportcenter.file', $x->id) }}">نزّل</a></div>@endif</li>@endforeach</ul></section>
+    <ul class="rc-list">@foreach ($files as $x)@php $open = in_array($x->id, $opens, true); @endphp<li><div><b>{{ $open ? $x->title : 'ملفُّ تقرير' }}</b><small>@if (! $open)لم يعد يفتح لحسابك@elseif ($x->status === 'ready')جاهز، {{ number_format($x->rows) }} سطراً@elseif ($x->status === 'stopped'){{ $x->reason }}@else يُجهَّز: {{ number_format($x->rows) }} من {{ number_format($x->total) }}@endif، <bdi dir="ltr">{{ $x->created_at->format('Y-m-d H:i') }}</bdi></small></div>
+        @if ($open && $x->status === 'ready')<div class="rc-acts"><a class="btn ghost sm" href="{{ route('reportcenter.file', $x->id) }}">نزّل</a></div>@endif</li>@endforeach</ul></section>
 @endif
 
 @if (! $reports)@include('partials.empty', ['text' => $find === '' ? 'لا تقاريرَ تفتح لحسابك بعد. تظهر هنا بقدر ما تراه من وحدات Hub.' : 'لا تقريرَ يجيب «' . $find . '» ممّا يفتح لحسابك. جرّب كلمةً أخرى: ربح، ذمم، مبيعات، مخزون.'])@endif
-@foreach (($find === '' ? \App\Support\Reports\ReportCatalogue::GROUPS : ['' => 'الأقربُ إلى سؤالك']) as $g => $name)
+@foreach ((! $asks ? \App\Support\Reports\ReportCatalogue::GROUPS : ['' => 'الأقربُ إلى سؤالك']) as $g => $name)
 @php $of = $g === '' ? $reports : array_filter($reports, fn ($d) => $d->group === $g); @endphp
 @if ($of)<section class="rc-group" aria-labelledby="rc-g{{ $g }}"><h3 id="rc-g{{ $g }}">{{ $name }}</h3>
     <div class="rc-grid">@foreach ($of as $d)<a href="{{ $d->url() }}"><b>{{ $d->question }}</b><span>{{ $d->title }}</span><small>{{ $d->source }}</small></a>@endforeach</div></section>@endif

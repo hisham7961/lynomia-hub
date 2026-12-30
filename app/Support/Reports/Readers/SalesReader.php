@@ -40,7 +40,7 @@ final class SalesReader implements ReportReader
 
         return ['state' => $known ? 'ok' : $a['state'], 'reason' => $known ? null : $a['reason'], 'definition' => $a['definition'], 'currency' => $a['currency'], 'period' => $a['period'], 'comparison' => $a['comparison'],
             'comparison_reason' => $known && $a['previous'] === null ? $a['reason'] : null, 'complete_through' => $a['complete_through'],
-            'complete' => $known && $this->awaits() === null,
+            'complete' => $known && $this->awaits() === null && $this->arrived()->held === 0,
             'headline' => $known ? ReportRun::measure($a['label'], $a['current'], 'money', $a['previous'], $a) : null,
             'columns' => [ReportRun::column('label', SalesQuestion::BY[$this->f->f['by']]), ReportRun::column('current', 'هذه الفترة', 'money'), ReportRun::column('previous', 'المقابلة', 'money'),
                 ReportRun::column('delta', 'الفرق', 'money'), ReportRun::column('share', 'حصّتُه من الفرق', 'percent')],
@@ -65,8 +65,13 @@ final class SalesReader implements ReportReader
 
     public function awaits(): ?string
     {
-        $c = $this->arrived ??= Coverage::of(MirrorScope::sources($this->u, [$this->f->company]), MetricRegistry::get(ReportFilters::METRICS[$this->d->key])->entityGroups);
+        $c = $this->arrived();
 
-        return $c->isOk() && ($c->held > 0 || $c->asOf < $this->f->range?->to()) ? $c->through?->toIso8601String() : null;
+        return $c->isOk() && $c->asOf < $this->f->range?->to() ? $c->through?->toIso8601String() : null;
+    }
+
+    private function arrived(): Coverage
+    {
+        return $this->arrived ??= Coverage::of(MirrorScope::sources($this->u, [$this->f->company]), MetricRegistry::get(ReportFilters::METRICS[$this->d->key])->entityGroups);
     }
 }

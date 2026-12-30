@@ -7,6 +7,7 @@ use App\Support\Insights\Books\BooksScreen;
 use App\Support\Insights\Commerce\StockScreen;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Commerce\PerRequest;
 use App\Support\Sources\MirrorScope;
 
 /**
@@ -99,6 +100,30 @@ final class ReportCatalogue
         return $out;
     }
 
+    /**
+     * كلُّ تقريرٍ يُشغَّل له ⇒ شركاتُه بأسمائها، مرّةً في الطلب: الإشعاراتُ والمحفوظاتُ والملفّاتُ تسأل عن كلِّ صفٍّ فيها.
+     * لعرض الأسماء وحدَه: ما يُفتح أو يُرسل أو يُسلَّم يسأل `find` والقاعدةَ لحظتَه.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function readable(User $u): array
+    {
+        return PerRequest::once("reports:{$u->id}:" . md5((string) json_encode([$u->role, $u->companies])), function () use ($u) {
+            $of = $out = [];
+            foreach (self::runnable() as $k => $d) {
+                if (self::shows($u, $d) && ($of[(string) $d->area] ??= self::companies($u, $d)) !== []) $out[$k] = $of[(string) $d->area];
+            }
+
+            return $out;
+        });
+    }
+
+    /** تعريفُه بلا سؤالٍ عن القارئ: لقيدِ التدقيق ولمن سُئل عنه `readable` قبلُ */
+    public static function definition(string $key): ?ReportDefinition
+    {
+        return self::runnable()[$key] ?? null;
+    }
+
     /** تقريرٌ يُشغَّل، أو null: مجهولٌ أو محجوبٌ — لا يُقال أيُّهما */
     public static function find(User $u, string $key): ?ReportDefinition
     {
@@ -107,12 +132,18 @@ final class ReportCatalogue
         return $d !== null && self::opens($u, $d) ? $d : null;
     }
 
-    /** ما يطابق كلامَه، الأقربُ أوّلاً. وبلا كلامٍ الكلّ @return list<ReportDefinition> */
+    /** أفي كلامه موضوع؟ «تقارير» و«أريد تقريراً» سؤالٌ عن المركز كلِّه */
+    public static function asks(string $text): bool
+    {
+        return self::words($text) !== [];
+    }
+
+    /** ما يطابق كلامَه، الأقربُ أوّلاً. وبلا موضوعٍ الكلّ @return list<ReportDefinition> */
     public static function search(User $u, string $text): array
     {
         $all = self::visible($u);
         $words = self::words($text);
-        if ($words === []) return trim($text) === '' ? array_values($all) : [];
+        if ($words === []) return array_values($all);
         $score = [];
         foreach ($all as $k => $d) {
             $n = 0;
@@ -166,7 +197,7 @@ final class ReportCatalogue
     private static function words(string $text): array
     {
         static $noise = null;
-        $noise ??= array_map([self::class, 'fold'], ['تقرير', 'تقارير', 'أريد', 'اريد', 'اعرض', 'شغل', 'افتح', 'الذي', 'التي', 'ماذا', 'كيف', 'متى', 'أين', 'على', 'إلى', 'الى', 'عن', 'من', 'في', 'هذا', 'هذه', 'أي', 'كم', 'هل', 'يجيبني', 'شركة', 'الشركة', 'للشركة', 'الشهر', 'الماضي', 'report', 'the', 'for']);
+        $noise ??= array_map([self::class, 'fold'], ['تقرير', 'تقريرا', 'التقرير', 'تقارير', 'التقارير', 'أريد', 'اريد', 'اعرض', 'شغل', 'افتح', 'الذي', 'التي', 'ماذا', 'كيف', 'متى', 'أين', 'على', 'إلى', 'الى', 'عن', 'من', 'في', 'هذا', 'هذه', 'أي', 'كم', 'هل', 'يجيبني', 'شركة', 'الشركة', 'للشركة', 'الشهر', 'الماضي', 'report', 'the', 'for']);
         $out = [];
         foreach (preg_split('/[^\p{L}\p{N}&]+/u', self::fold($text)) ?: [] as $w) {
             if (mb_strlen($w) < 2 || in_array($w, $noise, true)) continue;

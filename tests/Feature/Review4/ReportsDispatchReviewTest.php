@@ -228,6 +228,9 @@ class ReportsDispatchReviewTest extends ReportsCase
         $count();
         $before = $count();
         for ($i = 0; $i < 30; $i++) $this->reader([$this->co->id], self::booksMatrix(true, true));
+        // تصحيحُ القياس لا التوقّع: إنشاءُ أيِّ حسابٍ يُفرغ مخابئَ الغلاف (العدّاداتُ والتقويم)، فيزيد أوّلُ فتحٍ بعده 29 استعلاماً
+        // سواءٌ كان الجديدُ حساباً أو ستّين. فيُفتح مرّةً قبل العدّ كما في `$before`، ويبقى ما يتبع عددَ الحسابات: كان 30 وصار صفراً
+        $count();
         $after = $count();
         $this->assertLessThan(10, $after - $before, "30 حساباً جديداً زادت {$before} استعلاماً إلى {$after}");
     }

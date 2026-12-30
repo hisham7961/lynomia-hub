@@ -2,7 +2,6 @@
 
 namespace App\Support\Reports;
 
-use App\Models\ReportDelivery;
 use App\Models\ReportSchedule;
 use App\Models\ReportScheduleUser;
 use App\Models\SavedView;
@@ -48,25 +47,33 @@ final class SavedReports
         return [$key, $q];
     }
 
-    /** @return list<array<string, mixed>> محفوظاتُه بمواعيدها. و`open` = يفتحه اليوم، وإلا فلا يُذكر أيُّ تقريرٍ هو */
+    /** @return list<array<string, mixed>> محفوظاتُه بمواعيدها. و`open` = يفتحه اليوم، وإلا فلا يُذكر أيُّ تقريرٍ هو ولا اسمُه */
     public static function mine(User $u): array
     {
         $rows = self::rows($u);
         $plans = ReportSchedule::query()->whereIn('saved_view_id', $rows->pluck('id'))->with(['people' => fn ($q) => $q->orderBy('created_at')->orderBy('id'), 'people.user:id,name'])->get()->keyBy('saved_view_id');
-        $missed = self::lastStatus($plans);
 
-        return $rows->map(function (SavedView $v) use ($u, $plans, $missed) {
-            [$key, $q] = self::ask($v);
-            $d = ReportCatalogue::find($u, $key);
-            $f = $d === null ? null : ReportFilters::of($u, $d, $q);
+        return $rows->map(function (SavedView $v) use ($u, $plans) {
+            [$d, $f, $q] = self::read($u, $v);
             $s = $plans[$v->id] ?? null;
 
-            return ['id' => (string) $v->id, 'name' => (string) $v->name, 'open' => $f !== null, 'report' => $f === null ? null : $d->key, 'title' => $f === null ? null : $d->title, 'about' => $f?->words(),
-                'params' => $f?->link() ?? [], 'url' => $f === null ? null : $d->url($f->link(), false), 'fixed' => ($q['period'] ?? '') === 'custom',
+            return ['id' => (string) $v->id, 'name' => $f === null ? self::unnamed($v) : (string) $v->name, 'open' => $f !== null, 'report' => $f === null ? null : $d?->key, 'title' => $f === null ? null : $d?->title, 'about' => $f?->words(),
+                'params' => $f?->link() ?? [], 'url' => $f === null ? null : $d?->url($f->link(), false), 'fixed' => ($q['period'] ?? '') === 'custom',
                 'schedule' => $s === null ? null : ['id' => (string) $s->id, 'active' => $s->active, 'frequency' => $s->frequency, 'day' => $s->day, 'hour' => $s->hour, 'words' => Recurrence::words($s), 'status' => $s->last_status,
                     'next' => $s->active ? Recurrence::next($s, now()->toImmutable())->format('Y-m-d H:i') : null,
-                    'people' => $s->people->map(fn (ReportScheduleUser $p) => ['id' => (string) $p->user_id, 'name' => (string) ($p->user->name ?? '—'), 'last' => $missed["{$s->id}:{$p->user_id}"] ?? null])->all()]];
+                    'people' => $s->people->map(fn (ReportScheduleUser $p) => ['id' => (string) $p->user_id, 'name' => (string) ($p->user->name ?? '—'), 'last' => $p->last_status])->all()]];
         })->values()->all();
+    }
+
+    /** اسمُه إن كان يفتحه اليوم: الاسمُ المقترحُ هو «التقرير، الشركة»، فلا يبقى بعد سحبهما */
+    public static function called(User $u, SavedView $v): string
+    {
+        return self::read($u, $v)[1] === null ? self::unnamed($v) : "«{$v->name}»";
+    }
+
+    public static function unnamed(SavedView $v): string
+    {
+        return 'تقريرٌ محفوظ في ' . $v->created_at?->format('Y-m-d');
     }
 
     /** ما يصله من غيره @return list<array{id: string, name: string, from: string, words: string}> */
@@ -77,19 +84,20 @@ final class SavedReports
             ->with(['schedule.report', 'schedule.owner:id,name'])->orderBy('created_at')->orderBy('id')->get() as $p) {
             /** @var ReportScheduleUser $p */
             $s = $p->schedule;
-            if ($s?->report === null || ! self::readable($u, $s->report)) continue;
+            if ($s?->report === null || self::read($u, $s->report)[1] === null) continue;
             $out[] = ['id' => (string) $p->id, 'name' => (string) $s->report->name, 'words' => Recurrence::words($s), 'from' => (string) ($s->owner->name ?? '—')];
         }
 
         return $out;
     }
 
-    private static function readable(User $u, SavedView $v): bool
+    /** سؤالُ المحفوظ كما يفتح لهذا القارئ. بلا مرشّحاتٍ = لا يفتح @return array{0: ?ReportDefinition, 1: ?ReportFilters, 2: array<string, string>} */
+    private static function read(User $u, SavedView $v): array
     {
         [$key, $q] = self::ask($v);
-        $d = ReportCatalogue::find($u, $key);
+        [$d, $of] = [ReportCatalogue::definition($key), ReportCatalogue::readable($u)[$key] ?? null];
 
-        return $d !== null && ReportFilters::of($u, $d, $q) !== null;
+        return [$d, $d === null || $of === null ? null : ReportFilters::of($u, $d, $q, companies: $of), $q];
     }
 
     /**
@@ -100,7 +108,7 @@ final class SavedReports
     public static function eligible(ReportDefinition $d, string $company): array
     {
         $out = [];
-        foreach (User::with('role')->orderBy('name')->orderBy('id')->get() as $x) {
+        foreach (User::with(['role', 'memberships'])->orderBy('name')->orderBy('id')->get() as $x) {
             /** @var User $x */
             if (! $x->isActive() || ($d->area === 'sales' ? MirrorScope::denied($x) : MirrorScope::deniedArea((string) $d->area, $x)) !== null) continue;
             if (($d->cash && ! Books::seesCash($x)) || ($d->names && ! MirrorScope::seesCustomers($x))) continue;
@@ -128,8 +136,8 @@ final class SavedReports
             $s = ReportSchedule::query()->where('saved_view_id', $v->id)->lockForUpdate()->first() ?? new ReportSchedule(['saved_view_id' => $v->id, 'owner_id' => $u->id]);
             $s->fill(['frequency' => $d['frequency'], 'day' => $day, 'hour' => (int) $d['hour'], 'active' => true, 'since' => now(), 'failures' => 0, 'last_status' => null])->save();
             ReportScheduleUser::query()->where('schedule_id', $s->id)->whereNotIn('user_id', $people)->delete();
-            foreach ($people as $id) ReportScheduleUser::firstOrCreate(['schedule_id' => $s->id, 'user_id' => $id]);
-            hub_audit(self::AUDIT_ON, null, (string) $v->id, (string) $v->name, ['after' => ['when' => Recurrence::words($s), 'people' => count($people)]]);
+            foreach ($people as $id) ReportScheduleUser::updateOrCreate(['schedule_id' => $s->id, 'user_id' => $id], ['last_status' => null]);
+            self::log(self::AUDIT_ON, $v, ['when' => Recurrence::words($s), 'people' => count($people)]);
 
             return $s;
         });
@@ -137,10 +145,24 @@ final class SavedReports
 
     public static function stop(SavedView $v): void
     {
-        $s = ReportSchedule::query()->where('saved_view_id', $v->id)->first();
-        if ($s === null || ! $s->active) return;
-        $s->update(['active' => false]);
-        hub_audit(self::AUDIT_OFF, null, (string) $v->id, (string) $v->name);
+        // مشروطٌ لا «اقرأ ثم اكتب»: نقرتان أو نقرةٌ والمُرسِلُ يعمل قيدٌ واحد
+        if (ReportSchedule::query()->where('saved_view_id', $v->id)->where('active', true)->update(['active' => false]) === 1) self::log(self::AUDIT_OFF, $v);
+    }
+
+    /** يُحذف مع موعده، والموعدُ القائمُ يُسجَّل إيقافُه */
+    public static function remove(SavedView $v): void
+    {
+        DB::transaction(function () use ($v) {
+            self::stop($v);
+            $v->delete();
+        });
+    }
+
+    /** القيدُ بوحدة التقرير وشركته: من لا يقرؤهما في السجلّ لا يقرأ اسمَه فيه @param array<string, mixed> $after */
+    private static function log(string $action, SavedView $v, array $after = []): void
+    {
+        [$key, $q] = self::ask($v);
+        hub_audit($action, ReportCatalogue::definition($key)?->module, null, (string) $v->name, ['company_id' => $q['company'] ?? null, 'after' => ['saved' => (string) $v->id] + $after]);
     }
 
     /** مستلمٌ يُخرج نفسَه @return bool false = ليس مستلماً */
@@ -156,14 +178,5 @@ final class SavedReports
         $rows = SavedView::query()->where('user_id', $u->id)->where('module', SavedView::REPORT)->orderBy('name')->orderBy('id')->get();
 
         return $rows;
-    }
-
-    /** آخرُ ما جرى لكلِّ مستلم @param Collection<array-key, ReportSchedule> $plans @return array<string, string> «الجدولة:المستلم» ⇒ الحال */
-    private static function lastStatus(Collection $plans): array
-    {
-        $out = [];
-        foreach (ReportDelivery::query()->whereIn('schedule_id', $plans->pluck('id'))->orderBy('created_at')->orderBy('slot')->orderBy('id')->get(['schedule_id', 'user_id', 'status']) as $r) $out["{$r->schedule_id}:{$r->user_id}"] = (string) $r->status;
-
-        return $out;
     }
 }

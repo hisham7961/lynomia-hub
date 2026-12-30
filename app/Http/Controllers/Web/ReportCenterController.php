@@ -34,9 +34,12 @@ class ReportCenterController extends Controller
         $plan = null;
         foreach ($saved as $s) if ($s['id'] === $edit && $s['open'] && ! $s['fixed']) $plan = $s;
 
-        return view('reportcenter.index', ['find' => $find, 'reports' => ReportCatalogue::search($r->user(), $find), 'saved' => $saved, 'received' => SavedReports::received($r->user()), 'plan' => $plan,
+        $may = ReportCatalogue::readable($r->user());
+        $files = ReportExport::query()->where('user_id', $r->user()->id)->where('expires_at', '>', now())->orderByDesc('created_at')->orderByDesc('id')->limit(10)->get();
+
+        return view('reportcenter.index', ['find' => $find, 'asks' => ReportCatalogue::asks($find), 'reports' => ReportCatalogue::search($r->user(), $find), 'saved' => $saved, 'received' => SavedReports::received($r->user()), 'plan' => $plan,
             'people' => $plan === null ? [] : SavedReports::eligible(ReportCatalogue::find($r->user(), $plan['report']), $plan['params']['company']),
-            'files' => ReportExport::query()->where('user_id', $r->user()->id)->where('expires_at', '>', now())->orderByDesc('created_at')->orderByDesc('id')->limit(10)->get()]);
+            'files' => $files, 'opens' => $files->filter(fn (ReportExport $e) => isset($may[$e->report_key][$e->company_id]))->pluck('id')->all()]);
     }
 
     public function show(Request $r, string $key)
@@ -84,14 +87,14 @@ class ReportCenterController extends Controller
     {
         SavedReports::stop($v = $this->mine($r, $id));
 
-        return redirect()->route('reportcenter.index')->with('ok', "أُوقف إرسالُ «{$v->name}»");
+        return redirect()->route('reportcenter.index')->with('ok', 'أُوقف إرسالُ ' . SavedReports::called($r->user(), $v));
     }
 
     public function destroy(Request $r, string $id): RedirectResponse
     {
-        ($v = $this->mine($r, $id))->delete();
+        SavedReports::remove($v = $this->mine($r, $id));
 
-        return redirect()->route('reportcenter.index')->with('ok', "حُذف «{$v->name}» وموعدُه");
+        return redirect()->route('reportcenter.index')->with('ok', 'حُذف ' . SavedReports::called($r->user(), $v) . ' وموعدُه');
     }
 
     public function leave(Request $r, string $id): RedirectResponse
@@ -127,7 +130,7 @@ class ReportCenterController extends Controller
         $e = ReportExport::query()->where('user_id', $r->user()->id)->findOrFail($id);
         [$path, $why] = ReportExporter::deliver($e);
         if ($path === null) return redirect()->route('reportcenter.index')->with('err', (string) $why);
-        hub_audit(ReportExporter::AUDIT_DOWNLOAD, null, (string) $e->id, (string) $e->title);
+        hub_audit(ReportExporter::AUDIT_DOWNLOAD, ReportCatalogue::definition((string) $e->report_key)?->module, null, (string) $e->title, ['company_id' => $e->company_id, 'after' => ['file' => (string) $e->id, 'rows' => $e->rows]]);
 
         return ReportExporter::disk()->download($path, ReportExporter::name($e), ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
     }
