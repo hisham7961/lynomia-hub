@@ -258,7 +258,8 @@ final class AskContext
             // وملاحظاتُ المدقّق بمفاتيحها — فيُعاد الجوابُ المحفوظُ إلى حارس المدقّق نفسِه لا إلى موضوعها وحدَه
             'findings' => $tool === 'hub_findings' ? array_values(array_filter(array_map(
                 fn ($r) => is_array($r) && is_string($r['key'] ?? null) ? $r['key'] : null, $kept))) : [],
-            'scope'    => 'مُنطَّقٌ بصلاحيّةِ صاحبِ الجلسة',
+            'scope'    => 'مُنطَّقٌ بصلاحيّةِ صاحبِ الجلسة'
+                . (is_string($result['only'] ?? null) ? '، ولشركة «' . self::neutralize($result['only']) . '» المختارة وحدَها' : ''),
             'complete' => $dropped === 0 && ! ($result['truncated'] ?? false),
         ] + ($omitted === [] ? [] : [
             // **حقولٌ لها قيمٌ لم تُسلَّم** — تُسمّى، فلا يقول النموذجُ «لا قيمةَ» عمّا لم يَرَه
