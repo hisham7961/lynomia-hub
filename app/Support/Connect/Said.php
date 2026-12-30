@@ -2,6 +2,8 @@
 
 namespace App\Support\Connect;
 
+use App\Support\Fabric\Datasets\Words;
+
 /** الجملُ العربيّةُ لرموز المحرّك، من `resources/data/connect_words.php`. للشاشات والرسائل كلِّها، فلا يُقال الشيءُ بجملتين. */
 final class Said
 {
@@ -26,13 +28,18 @@ final class Said
         return explode(':', $code, 2)[1] ?? null;
     }
 
-    /** لماذا تقف قراءةٌ أو تنقص */
-    public static function why(?string $code): string
+    /** لماذا تقف قراءةٌ أو تنقص، أو رُدّ صفّ. والأدقُّ من السببين يتكلّم إن كانت له جملة */
+    public static function why(?string $code, ?string $detail = null): string
     {
         if ($code === null) return '';
         $all = self::all();
+        foreach ([$detail, $code] as $one) {
+            if ($one === null) continue;
+            $said = $all['why'][$one] ?? $all['problems'][$one] ?? Words::refused($one);
+            if ($said !== $one) return $said;
+        }
 
-        return $all['why'][$code] ?? $all['problems'][$code] ?? $all['why']['other'];
+        return $all['why']['other'];
     }
 
     public static function has(string $group, string $code): bool

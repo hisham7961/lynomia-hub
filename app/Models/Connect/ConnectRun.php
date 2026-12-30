@@ -113,6 +113,14 @@ class ConnectRun extends Model
         return in_array($this->state, self::LIVE, true);
     }
 
+    /** القراءةُ مقفلةً كما هي الآن، ونوعُها قبلها: بهذا الترتيب يقفلهما كلُّ من يطلبها أو يحملها أو يوقفها. أوّلُ ما في معاملة */
+    public static function locked(self $run): self
+    {
+        ConnectStream::query()->whereKey($run->connect_stream_id)->lockForUpdate()->pluck('id');
+
+        return self::query()->lockForUpdate()->findOrFail($run->id);
+    }
+
     /** @return BelongsTo<ConnectStream, $this> */
     public function stream(): BelongsTo
     {

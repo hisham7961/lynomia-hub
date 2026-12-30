@@ -209,11 +209,11 @@ final readonly class Moves
         $given = $this->desk->sourcesOf($now)->where('state', ConnectSource::GIVEN)->get();
         $ids = $given->pluck('id')->all();
 
-        // مهما كثُر ما ينتظر: من يحمل قراءةً منها يجد أنّها لم تعد له
+        // النوعُ قبل قراءته، كما يقفلهما من يحملها. ومهما كثُر ما ينتظر: من يحمل قراءةً منها يجد أنّها لم تعد له
+        ConnectStream::query()->whereIn('connect_source_id', $ids)->toBase()->update(['is_on' => false, 'next_at' => null, 'on_since' => null, 'late_since' => null, 'updated_at' => now()]);
         $live = ConnectRun::query()->where('connect_account_id', $now->id)->whereIn('state', ConnectRun::LIVE);
-        ConnectRunKeys::query()->whereIn('connect_run_id', (clone $live)->select('id'))->delete();
-        $live->toBase()->update(['state' => ConnectRun::FAILED, 'live_lane' => null, 'why' => 'account_is_over', 'detail' => null, 'lease' => null, 'lease_until' => null, 'ended_at' => now(), 'updated_at' => now()]);
-        ConnectStream::query()->whereIn('connect_source_id', $ids)->toBase()->update(['is_on' => false, 'next_at' => null, 'updated_at' => now()]);
+        $live->clone()->toBase()->update(['state' => ConnectRun::FAILED, 'live_lane' => null, 'why' => 'account_is_over', 'detail' => null, 'lease' => null, 'lease_until' => null, 'ended_at' => now(), 'updated_at' => now()]);
+        ConnectRunKeys::query()->whereIn('connect_run_id', ConnectRun::query()->where('connect_account_id', $now->id)->select('id'))->delete();
         // ومعها ما وُجد ولم يُسنَد إلى أحد
         $this->desk->sourcesOf($now)->toBase()->update(['state' => ConnectSource::ENDED, 'live_key' => null, 'ended_at' => now(), 'ended_by' => (string) $by->id, 'ended_why' => $state, 'updated_at' => now()]);
         foreach ($given as $one) {
