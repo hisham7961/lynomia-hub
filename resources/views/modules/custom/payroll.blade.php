@@ -11,7 +11,7 @@
 @endphp
 @php $plAt = ['مسودة' => 0, 'معتمد' => 1, 'مدفوع' => 2][$row->status ?: 'مسودة'] ?? 0; $plTop = max(1, (float) $plLines->max('net')); @endphp
 <section class="pe-pay">
-    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ number_format((float) $plLines->sum('net'), 2) }} <small>{{ $plCur }}</small></b></div>
+    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ \App\Support\Finance\Currency::format($plLines->sum('net'), $plCur) }} <small>{{ $plCur }}</small></b></div>
         <ol>@foreach (['مسودة', 'معتمد', 'مدفوع'] as $i => $st)<li class="{{ $i < $plAt ? 'done' : ($i === $plAt ? 'now' : '') }}">{{ $st }}</li>@endforeach</ol></header>
     <h3 class="cardtitle">🧾 بنود المسيّر
         @unless ($plDraft)<span class="bdg {{ $row->status === 'مدفوع' ? 'ok' : 'wn' }}">{{ $row->status }} 🔏</span>@endunless
@@ -26,8 +26,8 @@
             @foreach ($plLines as $l)
                 <tr>
                     <td>{{ $plNames[$l->emp_id] ?? '؟' }}</td>
-                    <td class="mono">{{ number_format($l->base, 2) }}</td>
-                    <td class="mono">{{ number_format($l->allow, 2) }}</td>
+                    <td class="mono">{{ \App\Support\Finance\Currency::format($l->base, $plCur) }}</td>
+                    <td class="mono">{{ \App\Support\Finance\Currency::format($l->allow, $plCur) }}</td>
                     @if ($plEdit)
                         <td><input class="inp mono" type="number" step="any" min="0" style="width:90px"
                             name="ot[{{ $l->id }}]" value="{{ (float) $l->overtime ?: '' }}" placeholder="0"></td>
@@ -36,16 +36,16 @@
                         <td><input class="inp mono" type="number" step="any" min="0" style="width:90px"
                             name="ad[{{ $l->id }}]" value="{{ (float) $l->advance ?: '' }}" placeholder="0"></td>
                     @else
-                        <td class="mono">{{ $l->overtime ? number_format($l->overtime, 2) : '—' }}</td>
-                        <td class="mono">{{ $l->deduct ? number_format($l->deduct, 2) : '—' }}</td>
-                        <td class="mono">{{ $l->advance ? number_format($l->advance, 2) : '—' }}</td>
+                        <td class="mono">{{ $l->overtime ? \App\Support\Finance\Currency::format($l->overtime, $plCur) : '—' }}</td>
+                        <td class="mono">{{ $l->deduct ? \App\Support\Finance\Currency::format($l->deduct, $plCur) : '—' }}</td>
+                        <td class="mono">{{ $l->advance ? \App\Support\Finance\Currency::format($l->advance, $plCur) : '—' }}</td>
                     @endif
-                    <td class="mono"><b>{{ number_format($l->net, 2) }}</b><i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i></td>
+                    <td class="mono"><b>{{ \App\Support\Finance\Currency::format($l->net, $plCur) }}</b><i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i></td>
                 </tr>
             @endforeach
             </tbody>
             <tfoot><tr><th>الإجمالي ({{ $plLines->count() }} موظفاً)</th><th colspan="5"></th>
-                <th class="mono">{{ number_format((float) $plLines->sum('net'), 2) }} {{ $plCur }}</th></tr></tfoot>
+                <th class="mono">{{ \App\Support\Finance\Currency::format($plLines->sum('net'), $plCur) }} {{ $plCur }}</th></tr></tfoot>
         </table></div>
         @if ($plEdit)<button class="btn ghost sm" style="margin-top:8px">💾 حفظ التعديلات وإعادة حساب الصافي</button></form>@endif
     @else

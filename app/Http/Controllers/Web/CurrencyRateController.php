@@ -66,7 +66,7 @@ class CurrencyRateController extends Controller
             'note'     => ['nullable', 'string', 'max:300'],
         ]);
 
-        if (trim($d['from_cur']) === trim($d['to_cur'])) {
+        if (Currency::same($d['from_cur'], $d['to_cur'])) {
             return back()->with('err', 'العملةُ نفسُها لا تُصرَف بنفسِها — سعرُها واحدٌ دائماً.');
         }
 

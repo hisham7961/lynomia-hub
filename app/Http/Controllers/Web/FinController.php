@@ -44,7 +44,7 @@ class FinController extends Controller
 
         return back()->with('ok', $doc->state === 'مدفوعة'
             ? '💰 سُدّد المستند بالكامل'
-            : '💰 سُجّلت الدفعة — المتبقي ' . number_format($total - (float) $doc->paid, 2));
+            : '💰 سُجّلت الدفعة — المتبقي ' . \App\Support\Finance\Currency::format($total - (float) $doc->paid, $doc->currency));
     }
 
     /**
@@ -57,7 +57,7 @@ class FinController extends Controller
             ['amount' => 'مبلغ العكس', 'reason' => 'سبب العكس']);
         $amount = FinPayment::reverse(auth()->user(), $doc, $d);
 
-        return back()->with('ok', '↩︎ عُكست الدفعة (' . number_format($amount, 2) . ') وأُعيد اشتقاق الحالة — المدفوع الآن '
-            . number_format((float) $doc->paid, 2));
+        return back()->with('ok', '↩︎ عُكست الدفعة (' . \App\Support\Finance\Currency::format($amount, $doc->currency) . ') وأُعيد اشتقاق الحالة — المدفوع الآن '
+            . \App\Support\Finance\Currency::format($doc->paid, $doc->currency));
     }
 }

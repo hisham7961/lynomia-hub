@@ -102,12 +102,12 @@
 <div class="card appaper">
     @include('partials.approval_stamp')
     <h3>{{ $pending ? '✋ طلبُ عملٍ بانتظار الحسم' : '✋ طلبُ عمل' }}</h3>
-    @if ($row->amount !== null)<div class="apsum">{{ number_format((float) $row->amount, 2) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
+    @if ($row->amount !== null)<div class="apsum">{{ \App\Support\Finance\Currency::format($row->amount, $row->currency) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
     @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
         @if ($row->type)<span class="chip">{{ $row->type }}</span>@endif
         @if ($row->amount !== null)
-            <span class="chip">{{ number_format((float) $row->amount, 2) }}
+            <span class="chip">{{ \App\Support\Finance\Currency::format($row->amount, $row->currency) }}
                 {{ $row->currency ?: setting('app.currency', 'د.ك') }}</span>
         @endif
         @if ($reqName)<span class="chip">طلبها: {{ $reqName }}</span>@endif

@@ -60,7 +60,9 @@ class Compliance
             ? DB::table('companies')->whereNull('deleted_at')->pluck('name_ar', 'id') : collect();
 
         $rows = hub_open_scope(self::q(), 'status', ['معفى'])
-            ->whereNotNull('due')->orderBy('due')->limit(120)
+            // النافذةُ تحصر لا سقفٌ صامت: كان القصُّ عند ١٢٠ يُسقط ما بعدها بلا قولٍ
+            ->whereNotNull('due')->where('due', '<=', now()->addDays(max(30, ...array_map(fn ($k) => (int) ($k['lead'] ?? 30), array_values($kinds))))->toDateString())
+            ->orderBy('due')->orderBy('id')
             ->get(['id', 'title', 'kind', 'authority', 'due', 'fee', 'owner_id', 'company_id', 'status', 'att_id']);
 
         $out = [];
@@ -108,7 +110,7 @@ class Compliance
         $ids = hub_company_ids();
         $cos = DB::table('companies')->whereNull('deleted_at')
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids ?: ['-']))
-            ->limit(50)->get(['id', 'name_ar', 'status']);
+            ->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar', 'status']);
         if ($cos->isEmpty()) return [];
 
         $have = self::q()->whereIn('company_id', $cos->pluck('id'))

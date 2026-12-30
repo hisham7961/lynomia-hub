@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Finance\MonthToDate;
 use App\Support\Workforce\ExecutionStats;
 use Illuminate\Support\Facades\DB;
 
@@ -56,11 +57,12 @@ class PerformanceController extends Controller
     {
         // hub_fin_not_dead تُبقي «بلا حالة»: whereNotIn وحدها كانت تُسقط state=NULL صامتاً
         $fin = fn () => hub_fin_not_dead(DB::table('fin_documents')->whereNull('deleted_at'), $this->dead);
-        $sum = fn ($kinds, $a, $b) => (float) $fin()->whereIn('kind', $kinds)->whereBetween('date', [$a, $b])->sum('total');
+        // بمحرّك الصرف نفسِه الذي يقرأ به التقريرُ المالي — فلا رقمان لشهرٍ واحد
+        $sum = fn ($kinds, $a, $b) => \App\Support\Finance\Currency::sumInBase(
+            $fin()->whereIn('kind', $kinds)->whereBetween('date', [$a, $b]))['total'];
 
-        $m0 = now()->startOfMonth()->toDateString(); $mEnd = now()->toDateString();
-        $p0 = now()->subMonthNoOverflow()->startOfMonth()->toDateString();
-        $p1 = now()->subMonthNoOverflow()->endOfMonth()->toDateString();
+        [$m0, $mEnd] = MonthToDate::range();
+        [$p0, $p1] = MonthToDate::range(1);   // الأيامُ نفسُها، لا الشهرُ كاملاً
 
         $rev  = $sum($this->income, $m0, $mEnd);
         $exp  = $sum($this->expense, $m0, $mEnd);

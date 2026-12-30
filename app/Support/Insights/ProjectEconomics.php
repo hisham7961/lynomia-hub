@@ -189,9 +189,10 @@ final class ProjectEconomics
              *
              * وتخلّفُ أيِّ شرطٍ يُعيد كلَّ رقمٍ إلى خامِه — لا نصفَ تحويل.
              */
-            $curSet = array_unique(array_map(fn ($r) => filled($r['currency'] ?? null)
-                ? (string) $r['currency'] : $defCur, array_merge($costRows, $revRows)));
-            $foreign = (bool) array_diff($curSet, [\App\Support\Finance\Currency::base()]);
+            $base = \App\Support\Finance\Currency::base();
+            $curSet = array_unique(array_map(fn ($r) => \App\Support\Finance\Currency::label($r['currency'] ?? null, $defCur),
+                array_merge($costRows, $revRows)));
+            $foreign = (bool) array_filter($curSet, fn ($c) => ! \App\Support\Finance\Currency::same($c, $base));
             $revBase = $foreign ? hub_money_base_total($revRows, 'amount', 'currency', 'date', $defCur) : null;
             $costBase = $foreign ? hub_money_base_total($costRows, 'amount', 'currency', 'date', $defCur) : null;
             $plConv = \App\Support\Finance\Currency::enabled() && $foreign
@@ -220,7 +221,7 @@ final class ProjectEconomics
                 : hub_cur_label(array_column(array_merge($revRows, $costRows), 'currency'), $defCur);
 
             $byCurrency = collect($incRows)
-                ->map(fn ($r) => ['currency' => filled($r->currency) ? (string) $r->currency : $defCur,
+                ->map(fn ($r) => ['currency' => \App\Support\Finance\Currency::label($r->currency, $defCur),
                                   'revenue' => round((float) $r->t, 2), 'docs' => (int) $r->n])
                 ->groupBy('currency')
                 ->map(fn ($g, $c) => ['currency' => $c, 'revenue' => round($g->sum('revenue'), 2),
@@ -816,7 +817,7 @@ final class ProjectEconomics
                 $sid = $c->service_id ?: ($plan->service_id ?? null);
                 $svc = $sid ? ($services[$sid] ?? null) : null;
                 $cycle = (string) ($plan->cycle ?? $svc->cycle ?? 'سنوي');   // بلا ربطٍ: سنويٌّ افتراضاً
-                $cur = (string) ($c->currency ?: $default);
+                $cur = \App\Support\Finance\Currency::label($c->currency, $default);
 
                 if (! $sid) $unmapped++;
                 // **و«مرة واحدة» تُفصل بالعملة كأختها المتكرّرة** (v2.335): كانت

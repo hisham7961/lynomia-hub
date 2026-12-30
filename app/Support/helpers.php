@@ -2721,7 +2721,7 @@ if (! function_exists('hub_cur_label')) {
     function hub_cur_label($currencies, ?string $default = null): array
     {
         $default = $default ?? (string) setting('app.currency', 'د.ك');
-        $set = collect($currencies)->map(fn ($c) => filled($c) ? (string) $c : $default)
+        $set = collect($currencies)->map(fn ($c) => \App\Support\Finance\Currency::label((string) $c, $default))
             ->unique()->values();
 
         return ['cur' => $set->count() === 1 ? (string) $set->first() : $default,
@@ -2798,7 +2798,7 @@ if (! function_exists('hub_money_rows')) {
             $date = $dateKey === null ? null : $val($row, $dateKey);
             $out[] = [
                 'amount' => (float) ($val($row, $amountKey) ?? 0),
-                'currency' => filled($cur) ? (string) $cur : $default,
+                'currency' => \App\Support\Finance\Currency::label((string) $cur, $default),
                 'date' => filled($date) ? substr((string) $date, 0, 10) : null,
             ];
         }

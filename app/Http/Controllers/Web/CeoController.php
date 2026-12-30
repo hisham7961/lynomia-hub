@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Finance\Currency;
+use App\Support\Finance\MonthToDate;
 use Illuminate\Support\Facades\DB;
 
 /** لوحة CEO — صورة الشركة كاملة في شاشة واحدة (للمالكين) */
@@ -47,7 +49,9 @@ class CeoController extends Controller
         // hub_fin_not_dead تُبقي «بلا حالة»: whereNotIn وحدها كانت تُسقط state=NULL صامتاً
         $fin = fn () => hub_fin_not_dead(
             hub_company_scope(DB::table('fin_documents')->whereNull('deleted_at'), 'fin'), $this->dead);
-        $sum = fn ($kinds, $from) => (float) $fin()->whereIn('kind', $kinds)->where('date', '>=', $from)->sum('total');
+        // بمحرّك الصرف نفسِه الذي يقرأ به التقريرُ المالي — فلا رقمان لشهرٍ واحد
+        $sum = fn ($kinds, $from, $to = null) => Currency::sumInBase($fin()->whereIn('kind', $kinds)
+            ->where('date', '>=', $from)->when($to, fn ($q) => $q->where('date', '<=', $to)))['total'];
         $m0 = now()->startOfMonth()->toDateString();
         $y0 = now()->startOfYear()->toDateString();
 
@@ -60,9 +64,9 @@ class CeoController extends Controller
             // ففاتورةُ المشتريات غيرُ المسدَّدة تُعدّ ديناً **لنا**. صاحبُ القرار
             // يقرأ رقمَ ما يُنتظر تحصيلُه وفيه ما عليه هو أن يدفع — وهو أسوأُ
             // خطأٍ ممكنٍ في هذه البطاقة بعينها. الإيرادُ من `hub.fin.income`.
-            'unpaid'  => (float) $fin()->whereIn('kind', $this->income)
-                            ->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
-                            ->sum(DB::raw('total - COALESCE(paid, 0)')),
+            'unpaid'  => Currency::sumInBase($fin()->whereIn('kind', $this->income)
+                            ->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة']),
+                            'total - COALESCE(paid, 0)')['total'],
             'projects'=> hub_open_scope(hub_company_scope(DB::table('projects')->whereNull('deleted_at'), 'projects'))->count(),
             'clients' => hub_company_scope(DB::table('clients')->whereNull('deleted_at'), 'clients')->count(),
             'emps'    => hub_company_scope(DB::table('employees')->whereNull('deleted_at'), 'hr')->count(),
@@ -78,13 +82,15 @@ class CeoController extends Controller
         $health = hub_health(request()->boolean('fresh'));
 
         // ٦ أشهر دخل/مصروف
-        $months = [];
+        $months = $toDate = [];
         for ($i = 5; $i >= 0; $i--) {
             // NoOverflow: من 31 أغسطس subMonths(2) يفيض إلى 1 يوليو فيتكرر شهر ويختفي آخر
             $a = now()->subMonthsNoOverflow($i)->startOfMonth();
             $b = $a->copy()->endOfMonth();
-            $in = fn ($kinds) => (float) $fin()->whereIn('kind', $kinds)->whereBetween('date', [$a->toDateString(), $b->toDateString()])->sum('total');
+            $in = fn ($kinds) => $sum($kinds, $a->toDateString(), $b->toDateString());
             $months[] = ['l' => $a->translatedFormat('M'), 'i' => $in($this->income), 'e' => $in($this->expense)];
+            $days = MonthToDate::range($i);
+            $toDate[] = ['i' => $sum($this->income, ...$days), 'e' => $sum($this->expense, ...$days)];
         }
         $max = max(1, ...array_merge(array_column($months, 'i'), array_column($months, 'e')));
 
@@ -115,9 +121,9 @@ class CeoController extends Controller
         );
 
         // أعلى المستحقات
-        $unpaidTop = $fin()->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
+        $unpaidTop = $fin()->whereIn('kind', $this->income)->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
             ->orderByRaw('(total - COALESCE(paid, 0)) DESC')->orderByDesc('id')
-            ->limit(6)->get(['id', 'doc_no as no', 'partner', 'total', 'paid', 'due', 'state']);
+            ->limit(6)->get(['id', 'doc_no as no', 'partner', 'total', 'paid', 'due', 'state', 'currency']);
 
         // توزيع المهام المفتوحة بالحالة (للدونات)
         $taskSlices = hub_company_scope(DB::table('tasks')->whereNull('deleted_at'), 'tasks')
@@ -129,18 +135,20 @@ class CeoController extends Controller
         $pipe = hub_pipeline();
         $mrr = hub_mrr();
 
-        $currency = setting('app.currency', 'د.ك');
+        // عملةُ أرقام المال أعلاه كما خرجت: محوَّلةٌ أو مخلوطةٌ، ويُقال ذلك في الشاشة
+        $money = Currency::sumInBase($fin()->where('date', '>=', min($y0, MonthToDate::range(5)[0])));
+        $currency = $money['cur'];
 
         // طبقة القرار فوق طبقة الأرقام: ما ينتظرني · أين ينزف المال · أين الخطر
         $awaiting = \App\Support\Insights\CeoBoard::awaiting(auth()->user());
         $leaks = \App\Support\Insights\CeoBoard::leaks();
         $conc = \App\Support\Insights\CeoBoard::concentration();
         $risks = \App\Support\Insights\CeoBoard::risks();
-        $trend = \App\Support\Insights\CeoBoard::trend($months);
+        $trend = \App\Support\Insights\CeoBoard::trend($months, $toDate);
         $gov = \App\Support\Insights\CeoBoard::governance();
 
         return view('ceo.index', compact('kpi', 'health', 'months', 'max', 'projects',
-            'onLeave', 'attToday', 'teamRoll', 'unpaidTop', 'taskSlices', 'pipe', 'mrr', 'currency',
+            'onLeave', 'attToday', 'teamRoll', 'unpaidTop', 'taskSlices', 'pipe', 'mrr', 'currency', 'money',
             'awaiting', 'leaks', 'conc', 'risks', 'trend', 'gov', 'activeCo'));
     }
 }

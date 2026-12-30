@@ -68,7 +68,7 @@ class PayrollController extends Controller
             $ad = $val('ad') ?? (float) $l->advance;
             $net = round((float) $l->base + (float) $l->allow + $ot - $de - $ad, 3);
             abort_if($net < 0, 422,
-                'الخصومات والسلف تتجاوز مستحق السطر (' . number_format($net, 2) . ') — لا صافي سالب في مسيّر');
+                'الخصومات والسلف تتجاوز مستحق السطر (' . \App\Support\Finance\Currency::format($net, $run->currency) . ') — لا صافي سالب في مسيّر');
             abort_if($net > $cap, 422, 'صافي السطر يتجاوز ما يسعه الحقل — راجع التعديلات');
             $dirty[$l->id] = ['overtime' => $ot, 'deduct' => $de, 'advance' => $ad, 'net' => $net];
         }
@@ -79,9 +79,9 @@ class PayrollController extends Controller
             $run->save();
         });
         hub_audit('تعديل مسيّر', 'payroll', $run->id,
-            $run->name . ' — إجمالي ' . number_format((float) $run->total, 2));
+            $run->name . ' — إجمالي ' . \App\Support\Finance\Currency::format($run->total, $run->currency));
 
-        return back()->with('ok', '💾 حُفظت التعديلات — الإجمالي الجديد ' . number_format((float) $run->total, 2));
+        return back()->with('ok', '💾 حُفظت التعديلات — الإجمالي الجديد ' . \App\Support\Finance\Currency::format($run->total, $run->currency));
     }
 
     /** التوليد على المسودة فقط — يعاد بأمان: يمسح السطور ويبنيها من جديد */
@@ -134,7 +134,7 @@ class PayrollController extends Controller
         $run->save();
         hub_audit('توليد مسيّر', 'payroll', $run->id, $run->name . ' — ' . $emps->count() . ' موظفاً');
 
-        return back()->with('ok', '🧾 وُلّد المسيّر: ' . $emps->count() . ' موظفاً بإجمالي ' . number_format($total, 2)
+        return back()->with('ok', '🧾 وُلّد المسيّر: ' . $emps->count() . ' موظفاً بإجمالي ' . \App\Support\Finance\Currency::format($total, $run->currency)
             . ' — عدّل السطور إن لزم ثم اعتمده');
     }
 

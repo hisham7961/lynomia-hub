@@ -296,9 +296,15 @@ class CeoBoard
         return $out;
     }
 
-    /** الاتجاه: هل الشهر أفضل من الذي قبله؟ رقمٌ بلا اتجاه لا يُقرَّر عليه */
-    public static function trend(array $months): array
+    /**
+     * الاتجاه: هل الشهر أفضل من الذي قبله؟ رقمٌ بلا اتجاه لا يُقرَّر عليه.
+     *
+     * `$toDate` بترتيب `$months`: مجموعُ كلِّ شهرٍ **إلى يومنا منه** (`MonthToDate`). بلا هذا يُقارَن
+     * شهرٌ لم يكتمل بشهرٍ كاملٍ فيبدو أضعفَ كلَّ أول شهر.
+     */
+    public static function trend(array $months, ?array $toDate = null): array
     {
+        $months = $toDate ?? $months;
         $n = count($months);
         if ($n < 2) return [];
 
@@ -317,9 +323,10 @@ class CeoBoard
             'now' => $now, 'prev' => $prev, 'delta' => $delta, 'pct' => $pct,
             'dir' => $delta > 0 ? 'up' : ($delta < 0 ? 'down' : 'flat'),
             'vsBase' => $base !== null ? $now - (float) $base : null,
-            'verdict' => $delta >= 0
-                ? 'الشهر أفضل من الذي قبله' . ($pct !== null ? " بـ{$pct}٪" : '')
-                : 'الشهر أضعف من الذي قبله' . ($pct !== null ? ' بـ' . abs($pct) . '٪' : ''),
+            'sameDays' => $toDate !== null,
+            'verdict' => ($delta >= 0 ? 'الشهر أفضل من ' : 'الشهر أضعف من ')
+                . ($toDate !== null ? 'الأيام نفسها من الذي قبله' : 'الذي قبله')
+                . ($pct !== null ? ' بـ' . abs($pct) . '٪' : ''),
         ];
     }
 

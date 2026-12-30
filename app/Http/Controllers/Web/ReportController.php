@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Finance\Currency;
 use Illuminate\Support\Facades\DB;
 
 /** التقارير المالية v1 — مبنية على وحدة المالية (fin) مباشرة */
@@ -33,8 +34,8 @@ class ReportController extends Controller
         // **كلُّ مجموعٍ في هذا التقرير يمرّ بمحرّكِ الصرف** (v2.542): بلا سعرٍ
         // مسجَّلٍ يُنفَّذ `SUM()` القياسيُّ نفسُه ولا تُجلَب صفوف، وبسعرٍ مسجَّلٍ
         // يُجمَّع بالعملةِ وبالشهرِ فتُحوَّل فاتورةُ يناير بسعرِ يناير.
-        $sum = fn ($kinds, $from = null) => hub_money_sum_q($base()->whereIn('kind', $kinds)
-            ->when($from, fn ($q) => $q->where('date', '>=', $from)), 'total', 'currency', 'date')['total'];
+        $sum = fn ($kinds, $from = null) => Currency::sumInBase($base()->whereIn('kind', $kinds)
+            ->when($from, fn ($q) => $q->where('date', '>=', $from)))['total'];
 
         $cards = [
             'inc'  => $sum($this->income, $mStart),
@@ -48,16 +49,17 @@ class ReportController extends Controller
             // NoOverflow: من 31 أغسطس subMonths(2) يفيض إلى 1 يوليو فيتكرر شهر ويختفي آخر
             $m0 = now()->subMonthsNoOverflow($i)->startOfMonth();
             $m1 = $m0->copy()->endOfMonth();
-            $inRange = fn ($kinds) => hub_money_sum_q($base()->whereIn('kind', $kinds)
+            $inRange = fn ($kinds) => Currency::sumInBase($base()->whereIn('kind', $kinds)
                 ->whereBetween('date', [$m0->toDateString(), $m1->toDateString()]),
-                'total', 'currency', 'date')['total'];
+                'total')['total'];
             $months[] = ['l' => $m0->translatedFormat('M'), 'i' => $inRange($this->income), 'e' => $inRange($this->expense)];
         }
         $max = max(1, ...array_merge(array_column($months, 'i'), array_column($months, 'e')));
 
-        $unpaid = $base()->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
+        // ما لنا وحدَه: فاتورةُ المورد غيرُ المسدَّدة علينا لا لنا
+        $unpaid = $base()->whereIn('kind', $this->income)->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
             ->orderBy('due')->orderBy('id')->limit(12)   // فاصلُ تعادلٍ: due يتساوى فيُقرَع بين المحرّكين بلا id
-            ->get(['id', 'doc_no as no', 'partner', 'total', 'paid', 'due', 'state']);
+            ->get(['id', 'doc_no as no', 'partner', 'total', 'paid', 'due', 'state', 'currency']);
 
         /*
          * **التوزيعاتُ الثلاثة: بالحالة، وبالطرف، وبمركزِ التكلفة.**
@@ -71,7 +73,7 @@ class ReportController extends Controller
          * وحدَه، وترتيبٌ وقصٌّ في SQL.
          */
         $fold = function ($q, string $key, ?int $limit, bool $withCount) {
-            if (! \App\Support\Finance\Currency::enabled()) {
+            if (! Currency::enabled()) {
                 $sel = array_filter([$key, $withCount ? DB::raw('COUNT(*) c') : null,
                                      DB::raw('SUM(total) s')]);
 
@@ -85,10 +87,12 @@ class ReportController extends Controller
                 ->groupBy($key, 'currency')->groupBy(DB::raw($ym))->get();
 
             return $rows->groupBy($key)->map(function ($g, $k) use ($key, $withCount) {
-                $m = hub_money_sum($g->map(fn ($r) => ['amount' => (float) $r->s,
-                    'currency' => $r->currency, 'date' => hub_ym_date($r->ym)])->all(),
-                    'amount', 'currency', 'date');
-                $row = [$key => $k === '' ? null : $k, 's' => $m['total']];
+                $rows = $g->map(fn ($r) => ['amount' => (float) $r->s,
+                    'currency' => $r->currency, 'date' => hub_ym_date($r->ym)])->all();
+                // طرفٌ كلُّ مستنداته بالدولار يُحوَّل أيضاً، وإلا رُتِّب بجوار غيره برقمٍ خام
+                $total = hub_money_base_total($rows, 'amount', 'currency', 'date')
+                    ?? hub_money_sum($rows, 'amount', 'currency', 'date')['total'];
+                $row = [$key => $k === '' ? null : $k, 's' => $total];
                 if ($withCount) $row['c'] = (int) $g->sum('c');
 
                 return (object) $row;
@@ -113,7 +117,7 @@ class ReportController extends Controller
         // آليّاً (نسخُ عرضٍ، مشترياتٌ، أتمتة) — فـ«فارغ + دولار» يبدو متجانساً
         // وهو مخلوط. واللصيقةُ كانت عملةَ النظام دائماً ولو كانت المستنداتُ كلُّها
         // بالدولار. المساعدُ الموحَّد يعالج الاثنين.
-        $label = hub_money_sum_q($base(), 'total', 'currency', 'date');
+        $label = Currency::sumInBase($base());
         $currency = $label['cur'];
         $mixed = $label['mixed'];
         $converted = $label['converted'];

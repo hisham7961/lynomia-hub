@@ -13,7 +13,7 @@
 @if (($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v')) || (! $finDead && hub_can(auth()->user(), 'fin', 'e') && ($finRemain > 0 || $finPaid > 0)))
 <section class="wq-till"><h3>التحصيل</h3>
     <div class="wq-run" role="img" aria-label="سُدِّد {{ $finW }}٪"><i style="--w:{{ $finW }}%"></i></div>
-    <p class="wq-ends"><span>سُدِّد <b class="mono">{{ number_format($finPaid, 2) }}</b></span><span>المتبقي <b class="mono">{{ number_format($finRemain, 2) }} {{ $finCur }}</b> من <span class="mono">{{ number_format($finTotal, 2) }}</span></span></p>
+    <p class="wq-ends"><span>سُدِّد <b class="mono">{{ \App\Support\Finance\Currency::format($finPaid, $finCur) }}</b></span><span>المتبقي <b class="mono">{{ \App\Support\Finance\Currency::format($finRemain, $finCur) }} {{ $finCur }}</b> من <span class="mono">{{ \App\Support\Finance\Currency::format($finTotal, $finCur) }}</span></span></p>
     {{-- (الجولة 1 · F15) الدفعةُ سجلٌّ محترم: ما سُجّل يُعرَض بتاريخه ومرجعه — والعكسُ بسالبٍ وسببه --}}
     @if ($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v'))
     <h4>سجل الدفعات <small>{{ $finPayments->count() }}</small></h4>

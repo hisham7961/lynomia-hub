@@ -27,8 +27,61 @@ use Illuminate\Support\Facades\Schema;
  */
 class Currency
 {
+    /**
+     * **«د.ك» و«KWD» عملةٌ واحدة:** قوائمُ الوحدات تعرض الكتابتين، فكان الدينارُ يُقارَن بنفسه
+     * عملتين «مخلوطتين» بلا سعر. تُوحَّد عند المقارنة والتجميع، والمخزَّنُ لا يُمَسّ.
+     * و«ريال» و«درهم» لا تُوحَّد مع رمز: لا تقول أيَّ ريالٍ هي.
+     */
+    private const DINAR = 'د.ك';
+    private const DINAR_AS_WRITTEN = ['دك', 'KWD', 'KD', 'ديناركويتي'];
+
+    /** ما له ثلاثُ منازل؛ وما عداه منزلتان */
+    private const THREE_DECIMALS = ['دك', 'KWD', 'KD', 'ديناركويتي', 'BHD', 'دب', 'OMR', 'رع', 'JOD', 'دأ', 'IQD', 'LYD', 'TND'];
+
     /** مخبأُ العمليّةِ الواحدة — الأسعارُ قليلةٌ وتُقرأ كثيراً */
     protected static ?array $memo = null;
+
+    /** الاسمُ بلا نقاطٍ ولا فراغاتٍ ولا حالةِ أحرف */
+    private static function bare(?string $cur): string
+    {
+        return mb_strtoupper((string) preg_replace('/[\s.ـ\x{200e}\x{200f}]+/u', '', (string) $cur), 'UTF-8');
+    }
+
+    /** اسمٌ واحدٌ للعملة الواحدة، بكتابة `$default` حين تكون هي نفسَها؛ والفارغُ هو `$default` */
+    public static function label(?string $cur, ?string $default = null): string
+    {
+        $default = $default ?? self::base();
+        $cur = trim((string) $cur);
+        if ($cur === '' || self::same($cur, $default)) return $default;
+
+        return self::key($cur);
+    }
+
+    /** مفتاحُ العملة في المقارنة والأسعار */
+    private static function key(?string $cur): string
+    {
+        return in_array(self::bare($cur), self::DINAR_AS_WRITTEN, true) ? self::DINAR : trim((string) $cur);
+    }
+
+    /** أهما عملةٌ واحدةٌ وإن اختلفت الكتابة؟ */
+    public static function same(?string $a, ?string $b): bool
+    {
+        [$a, $b] = [self::bare($a), self::bare($b)];
+
+        return $a === $b || (in_array($a, self::DINAR_AS_WRITTEN, true) && in_array($b, self::DINAR_AS_WRITTEN, true));
+    }
+
+    /** منازلُ العملة العشريّة — الفارغُ عملةُ الأساس */
+    public static function decimals(?string $cur): int
+    {
+        return in_array(self::bare(filled($cur) ? $cur : self::base()), self::THREE_DECIMALS, true) ? 3 : 2;
+    }
+
+    /** المبلغُ نصّاً بمنازل عملته — المُنسِّقُ الواحد: تقريبُ الدينار لمنزلتين يُضيع الفلوس */
+    public static function format(float|int|string|null $amount, ?string $cur = null): string
+    {
+        return number_format((float) $amount, self::decimals($cur));
+    }
 
     /** يُبطل المخبأ — تستدعيه الشاشةُ بعد إدخالِ سعرٍ، والاختبارات */
     public static function flush(): void
@@ -60,7 +113,7 @@ class Currency
 
         $map = [];
         foreach ($rows as $r) {
-            $map[$r->from_cur . '→' . $r->to_cur][] = [
+            $map[self::key($r->from_cur) . '→' . self::key($r->to_cur)][] = [
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
             ];
@@ -77,8 +130,8 @@ class Currency
      */
     public static function rate(?string $from, ?string $to = null, ?string $date = null): ?float
     {
-        $to = $to ?: self::base();
-        $from = trim((string) $from) ?: $to;
+        $to = self::key($to ?: self::base());
+        $from = self::key($from) ?: $to;
         if ($from === $to) return 1.0;
 
         $date = substr((string) ($date ?: now()->toDateString()), 0, 10);
@@ -127,7 +180,7 @@ class Currency
 
         foreach ($rows as $row) {
             $amount = (float) ($row['amount'] ?? 0);
-            $cur = trim((string) ($row['currency'] ?? '')) ?: $base;
+            $cur = self::label($row['currency'] ?? '', $base);
             $seen[$cur] = true;
             $rawTotal += $amount;
 
@@ -149,6 +202,29 @@ class Currency
             'converted' => $converted,
             'missing' => $missing,
         ];
+    }
+
+    /**
+     * **مجموعُ استعلامٍ يُطرَح من غيره أو يُقارَن به** — كـ`hub_money_sum_q`، ويزيد عليه أنّ
+     * مجموعاً كلُّه بعملةٍ أجنبيّةٍ واحدةٍ يُحوَّل أيضاً: شهرٌ بالدولار ومصروفُه بالدينار لا
+     * يُطرَحان خاماً. وبلا سعرٍ يعود الجوابُ الخامُ بعملته كما كان.
+     *
+     * @return array{total: float, cur: string, mixed: bool, converted: bool, missing: array<int,string>}
+     */
+    public static function sumInBase($q, string $amount = 'total', string $cur = 'currency', string $date = 'date'): array
+    {
+        $m = hub_money_sum_q($q, $amount, $cur, $date);
+        if ($m['mixed'] || $m['converted'] || ! self::enabled() || self::same($m['cur'], self::base())) return $m;
+
+        $ym = hub_ym_expr($q->getConnection(), $date);
+        $rows = (clone $q)->select($cur, DB::raw("{$ym} as hub_ym"), DB::raw("SUM({$amount}) as hub_amt"))
+            ->groupBy($cur)->groupBy(DB::raw($ym))->get()
+            ->map(fn ($r) => ['amount' => $r->hub_amt, 'currency' => $r->{$cur}, 'date' => hub_ym_date($r->hub_ym)]);
+        $total = hub_money_base_total($rows);
+
+        return $total === null
+            ? ['missing' => [$m['cur']]] + $m
+            : ['total' => $total, 'cur' => self::base(), 'mixed' => false, 'converted' => true, 'missing' => []];
     }
 
     /** أزواجُ العملاتِ المسجَّلةُ — لشاشةِ الإدارة */
