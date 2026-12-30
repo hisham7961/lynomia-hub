@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Support\Metrics;
+
+/**
+ * لماذا لا رقم؟ رمزٌ ثابتٌ للآلة ونصٌّ للناس — فالمجهولُ لا يُعرض صفراً.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Analytics/Support/Unavailable.php (ما يخصّ المبيعات)
+ */
+final class Unavailable
+{
+    public const NOT_PERMITTED = 'not_permitted';
+    public const NO_SOURCE = 'no_source';
+    public const NEVER_SYNCED = 'never_synced';
+    public const BEFORE_COVERAGE = 'before_coverage';
+    public const SOURCE_BEHIND = 'source_behind';
+    public const MISSING_EXCHANGE_RATE = 'missing_exchange_rate';
+    public const CURRENCY_UNKNOWN = 'currency_unknown';
+    public const DIMENSION_NOT_AVAILABLE = 'dimension_not_available';
+    // أسبابُ حجب النسبة وحدها (الرقمان معلومان)
+    public const NO_ACTIVITY = 'no_activity';
+    public const NEW_ACTIVITY = 'new_activity';
+    public const NEGATIVE_BASE = 'negative_base';
+
+    private const TEXT = [
+        self::NOT_PERMITTED => 'لا تملك صلاحيةَ هذا الرقم',
+        self::NO_SOURCE => 'لا مصدرَ مبيعاتٍ مربوطاً ومفعَّلاً لهذه الشركة ضمن ما تراه',
+        self::NEVER_SYNCED => 'لم يكتمل أوّلُ استيرادٍ من المصدر بعد، فالرقمُ مجهولٌ لا صفر',
+        self::BEFORE_COVERAGE => 'الفترةُ تبدأ قبل أوّلِ يومٍ مستورد',
+        self::SOURCE_BEHIND => 'لم يُستورد شيءٌ من أيّام هذه الفترة كاملاً بعد',
+        self::MISSING_EXCHANGE_RATE => 'مبالغُ بعملةٍ أخرى بلا سعرِ صرفٍ صالحٍ ليومها',
+        self::CURRENCY_UNKNOWN => 'عملةُ الشركة في المصدر غيرُ معروفة',
+        self::DIMENSION_NOT_AVAILABLE => 'القناةُ مسجَّلةٌ على الأوامر لا على الفواتير',
+        self::NO_ACTIVITY => 'لا مبيعاتَ في الفترتين',
+        self::NEW_ACTIVITY => 'لا مبيعاتَ في الفترة السابقة، فلا نسبة',
+        self::NEGATIVE_BASE => 'رقمُ الفترة السابقة سالب، فالنسبةُ منه تضلّل',
+    ];
+
+    public static function text(string $code, ?string $detail = null): string
+    {
+        return (self::TEXT[$code] ?? $code) . ($detail ? '. ' . $detail : '');
+    }
+}

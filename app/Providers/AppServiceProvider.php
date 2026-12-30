@@ -35,6 +35,9 @@ class AppServiceProvider extends ServiceProvider
                 ? new \App\Support\Ai\Ask\NullAskGenerator()
                 : \App\Support\Ai\Ask\AskGeneratorFactory::make();
         });
+
+        // حداثةُ مرآة المصادر للمؤشّرات — تُبدَّل ببابِ فريق المصادر حين يُجمع
+        $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\CursorFreshness::class);
     }
 
     public function boot(): void

@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Support\Metrics;
+
+use App\Models\Mirror\OdooCompany;
+use App\Support\Money\CurrencyConverter;
+use App\Support\Money\MoneySum;
+use Brick\Math\BigDecimal;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * الاستعلاماتُ وحدها — لا صلاحيةَ هنا ولا حكم: الشركاتُ تصل جاهزةً من `MirrorScope` عبر `SalesMetrics`.
+ *
+ * - صفٌّ لكلِّ مجموعة، وما كان بعملةٍ أخرى يُفصَّل بيومه كي يُحوَّل بسعره. فعددُ الاستعلامات ثابت.
+ * - الجمعُ تامٌّ على المحرّكين: MySQL يجمع `DECIMAL`، وSQLite يجمع أجزاءَ المليون أعداداً صحيحة لأن جمعَه عائم.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/{FactSource,QueryEngine}.php (كُتبت من جديد بلا PostgreSQL)
+ */
+final class SalesFacts
+{
+    public const NONE = 'none';
+
+    /** @param Collection<int, OdooCompany> $sources */
+    public function __construct(private readonly MetricDefinition $metric, private readonly Collection $sources, private readonly string $currency, private readonly CurrencyConverter $converter)
+    {
+    }
+
+    private function invoiced(): bool
+    {
+        return $this->metric->key === MetricRegistry::INVOICED;
+    }
+
+    /** المستنداتُ الداخلةُ في الرقم في هذه الفترة (الاسمُ المستعار d) */
+    public function documents(DateRange $range): Builder
+    {
+        $day = $this->invoiced() ? 'd.invoice_day' : 'd.order_day';
+        $q = DB::table(($this->invoiced() ? 'odoo_invoices' : 'odoo_sales_orders') . ' as d')
+            ->whereIn('d.odoo_company_id', $this->sources->pluck('id')->all())->whereNull('d.removed_at')
+            // حدٌّ أعلى مفتوح: SQLite يحفظ التاريخَ نصّاً وقد يحمل وقتاً
+            ->where($day, '>=', $range->from())->where($day, '<', $range->end->addDay()->toDateString());
+
+        return $this->invoiced()
+            ? $q->where('d.state', 'posted')->whereIn('d.move_type', ['out_invoice', 'out_refund'])
+            : $q->whereIn('d.state', ['sale', 'done']);
+    }
+
+    /** مجموعُ الفترة: بنودُ الأوامر للمؤكّدة، ورؤوسُ المستندات للمفوترة */
+    public function total(DateRange $range): MoneySum
+    {
+        $q = $this->documents($range);
+        if (! $this->invoiced()) $this->joinLines($q);
+
+        return $this->fold($this->sums($q, $this->invoiced() ? 'd.amount_untaxed' : 'l.price_subtotal'))[self::NONE]
+            ?? new MoneySum($this->currency, $this->converter);
+    }
+
+    /**
+     * مجاميعُ المجموعات كلِّها (بلا قصٍّ) من البنود.
+     *
+     * @return array<string, MoneySum> مفتاحُ المجموعة ⇒ مجموعُها، و`none` لما لا منتجَ له أو لا قناة
+     */
+    public function groups(DateRange $range, string $by, ?string $only = null): array
+    {
+        $q = $this->joinLines($this->documents($range));
+        if ($only !== null) $this->narrow($q, $by, $only);
+        [$kind, $id] = $this->dimension($by);
+
+        return $this->fold($this->sums($q, 'l.price_subtotal', "d.connection_id as g_connection, {$kind} as g_kind, {$id} as g_id", ['g_connection', 'g_kind', 'g_id']));
+    }
+
+    /** @return array{0: string, 1: string} تعبيرُ النوع والمعرّف — ثابتان لا يدخلهما نصٌّ من الخارج */
+    private function dimension(string $by): array
+    {
+        return $by === 'product'
+            ? ["case when l.product_odoo_id is null then '' else 'p' end", 'l.product_odoo_id']
+            : ["case when d.website_odoo_id is not null then 'w' when d.team_odoo_id is not null then 't' else '' end", 'coalesce(d.website_odoo_id, d.team_odoo_id)'];
+    }
+
+    /** يضيّق البنودَ إلى مجموعةٍ واحدة بمفتاحها @throws \InvalidArgumentException */
+    public function narrow(Builder $q, string $by, string $key): Builder
+    {
+        [$kind] = $this->dimension($by);
+        if ($key === self::NONE) return $q->whereRaw("{$kind} = ''");
+        if (preg_match('/^([pwt]):([0-9a-f-]{36}):(\d{1,18})$/', $key, $m) !== 1 || ($by === 'product') !== ($m[1] === 'p')) {
+            throw new \InvalidArgumentException('مجموعةٌ غيرُ معروفة');
+        }
+        $q->where('d.connection_id', $m[2]);
+
+        return match ($m[1]) {
+            'p' => $q->where('l.product_odoo_id', (int) $m[3]),
+            'w' => $q->where('d.website_odoo_id', (int) $m[3]),
+            default => $q->whereNull('d.website_odoo_id')->where('d.team_odoo_id', (int) $m[3]),
+        };
+    }
+
+    public function joinLines(Builder $q): Builder
+    {
+        return $q->join(($this->invoiced() ? 'odoo_invoice_lines' : 'odoo_sales_order_lines') . ' as l', 'l.' . ($this->invoiced() ? 'invoice_id' : 'order_id'), '=', 'd.id')
+            ->whereNull('l.removed_at')
+            ->where(fn ($w) => $w->whereNull('l.display_type')->orWhereIn('l.display_type', ['', 'product']));   // لا أقسامَ ولا ملاحظات
+    }
+
+    /** المبلغُ بإشارته: المرتجعُ مخزونٌ موجباً ويُطرح */
+    public function signedSum(string $column): string
+    {
+        $one = DB::connection()->getDriverName() === 'sqlite' ? "cast(round({$column} * 1000000) as integer)" : $column;
+
+        return $this->invoiced() ? "sum(case when d.move_type = 'out_refund' then -({$one}) else {$one} end)" : "sum({$one})";
+    }
+
+    public static function exact(mixed $sum): BigDecimal
+    {
+        if ($sum === null) return BigDecimal::zero();
+
+        return is_int($sum) ? BigDecimal::ofUnscaledValue($sum, 6) : BigDecimal::of((string) $sum);
+    }
+
+    /** @return Collection<int, \stdClass> */
+    private function sums(Builder $q, string $amount, string $extra = '', array $groupBy = []): Collection
+    {
+        $day = $this->invoiced() ? 'd.invoice_day' : 'd.order_day';
+
+        return $q->selectRaw(($extra !== '' ? $extra . ', ' : '') . "d.currency_code as g_currency, case when d.currency_code = ? then null else {$day} end as g_day, " . $this->signedSum($amount) . ' as g_amount', [$this->currency])
+            ->groupBy([...$groupBy, 'g_currency', 'g_day'])->get();
+    }
+
+    /** @param Collection<int, \stdClass> $rows @return array<string, MoneySum> */
+    private function fold(Collection $rows): array
+    {
+        $out = [];
+        foreach ($rows as $r) {
+            $key = ($r->g_kind ?? '') === '' ? self::NONE : "{$r->g_kind}:{$r->g_connection}:{$r->g_id}";
+            $out[$key] ??= new MoneySum($this->currency, $this->converter);
+            $out[$key]->add(self::exact($r->g_amount), (string) $r->g_currency, substr((string) $r->g_day, 0, 10));
+        }
+
+        return $out;
+    }
+
+    /**
+     * أسماءُ المجموعات المعروضة وحدها — استعلامٌ واحد مهما كان عددُها.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, string>
+     */
+    public function labels(string $by, array $keys): array
+    {
+        $ids = ['p' => [], 'w' => [], 't' => []];
+        foreach ($keys as $k) if (preg_match('/^([pwt]):(.{36}):(\d+)$/', $k, $m) === 1) $ids[$m[1]][] = (int) $m[3];
+        $out = [];
+        if ($ids['p'] !== []) {
+            foreach (DB::table('odoo_products')->whereIn('connection_id', $this->connections())->whereIn('odoo_id', $ids['p'])->get(['connection_id', 'odoo_id', 'name', 'default_code']) as $r) {
+                $out["p:{$r->connection_id}:{$r->odoo_id}"] = $r->name . ($r->default_code ? " ({$r->default_code})" : '');
+            }
+        }
+        foreach (['w' => 'website', 't' => 'team'] as $kind => $col) {
+            if ($ids[$kind] === []) continue;
+            // الاسمُ قد يتغيّر بين الأوامر: يُؤخذ أحدثُ ما كُتب في شركات السؤال نفسِها
+            $rows = DB::table('odoo_sales_orders')->whereIn('odoo_company_id', $this->sources->pluck('id')->all())->whereIn("{$col}_odoo_id", $ids[$kind])->whereNotNull("{$col}_name")
+                ->groupBy('connection_id', "{$col}_odoo_id", "{$col}_name")->orderByRaw('max(order_day), ' . "{$col}_name")
+                ->get(['connection_id', "{$col}_odoo_id as oid", "{$col}_name as name"]);
+            foreach ($rows as $r) $out["{$kind}:{$r->connection_id}:{$r->oid}"] = (string) $r->name;
+        }
+        $names = [];
+        foreach ($keys as $k) {
+            $names[$k] = match (true) {
+                $k === self::NONE => $by === 'product' ? 'بلا منتج' : 'بلا قناة',
+                isset($out[$k]) => $out[$k],
+                default => ['p' => 'منتج', 'w' => 'موقع', 't' => 'فريق'][$k[0]] . ' رقم ' . substr((string) strrchr($k, ':'), 1) . ' (لم يُستورد اسمُه)',
+            };
+        }
+
+        return $names;
+    }
+
+    /** @return list<string> */
+    private function connections(): array
+    {
+        return $this->sources->pluck('connection_id')->unique()->values()->all();
+    }
+}
