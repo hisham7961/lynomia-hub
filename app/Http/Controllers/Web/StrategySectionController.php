@@ -42,11 +42,11 @@ abstract class StrategySectionController extends Controller
         return [$all, $asked !== '' ? $asked : (array_key_first($all) === null ? null : (string) array_key_first($all))];
     }
 
-    /** @param array<string, mixed> $rules @return array<string, mixed> */
-    protected function read(Request $r, array $rules): array
+    /** @param array<string, mixed> $rules @param array<string, string> $words رسائلُ أدقُّ من العامّة لحقلٍ بعينه @return array<string, mixed> */
+    protected function read(Request $r, array $rules, array $words = []): array
     {
         foreach (self::NUMBERS as $f) if (is_string($v = $r->input($f))) $r->merge([$f => str_replace(['٫', '٬', ' ', '−'], ['.', '', '', '-'], Digits::latin($v))]);
 
-        return $r->validate($rules, self::WORDS, static::NAMES);
+        return $r->validate($rules, $words + self::WORDS, static::NAMES);
     }
 }

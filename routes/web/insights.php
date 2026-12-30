@@ -64,6 +64,18 @@ use Illuminate\Support\Facades\Route;
         Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
         Route::get('{id}', 'show')->whereUuid('id')->name('show');
     });
+    // ── قيمةُ التحسينات ── الحارسُ `SectionAccess::VALUE`
+    Route::controller(\App\Http\Controllers\Web\WorthController::class)->prefix('value')->name('value.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('{id}', 'show')->whereUuid('id')->name('show');
+    });
+    // ── أين يقف العمل ── الحارسُ نفسُه، ومعه رؤيةُ وحدة العملية
+    Route::controller(\App\Http\Controllers\Web\ProcessController::class)->prefix('processes')->name('processes.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('{module}', 'show')->whereIn('module', array_keys(\App\Support\Insights\Strategy\Flow\Stages::ALL))->name('show');
+    });
 
     // ── مركز السياسات والإقرارات (والمعرفة الإلزامية) ──
     Route::get('policies', [\App\Http\Controllers\Web\PolicyController::class, 'index'])->name('policies.board');

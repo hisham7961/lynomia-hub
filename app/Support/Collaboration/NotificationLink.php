@@ -32,13 +32,15 @@ class NotificationLink
         'market.pages' => ['market_pages', ['company']],
         'markets.index' => ['markets', ['company']],
         'presence.index' => ['presence', ['company']],
+        'value.index' => ['value', ['company']],
+        'processes.index' => ['processes', ['company']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'markets' => 'market', 'market_entry' => 'market', 'presence' => 'presence'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'markets' => 'market', 'market_entry' => 'market', 'presence' => 'presence', 'value' => 'value', 'improvement' => 'value', 'processes' => 'value', 'process' => 'value'];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
@@ -80,10 +82,12 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
-        // صفحةُ منافسٍ أو سوق: معرّفُه في المسار، والشركةُ في الرابط
-        foreach (['rival' => ['market.index', '/rivals'], 'market_entry' => ['markets.index', '']] as $name => [$route, $under]) {
+        // صفحةُ منافسٍ أو سوقٍ أو تحسين: معرّفُه في المسار، والشركةُ في الرابط
+        foreach (['rival' => ['market.index', '/rivals'], 'market_entry' => ['markets.index', ''], 'improvement' => ['value.index', '']] as $name => [$route, $under]) {
             if (preg_match('#^' . preg_quote(parse_url(route($route), PHP_URL_PATH) . $under, '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => $name, 'params' => ['id' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
         }
+        // عمليةٌ واحدة: وحدتُها في المسار
+        if (preg_match('#^' . preg_quote((string) parse_url(route('processes.index'), PHP_URL_PATH), '#') . '/([a-z]+)$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'process', 'params' => ['module' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -132,6 +136,9 @@ class NotificationLink
         // وخبرُ سعر منافسٍ لا يقرؤه من حُجبت عنه أسعارُهم بعد أن أُبلغ
         if ($s['name'] === 'rival' && ! \App\Support\Insights\Strategy\Market\RivalBook::seesPrices($u)) return true;
         if ($s['name'] === 'presence' && hub_field_mode($u, 'websites', 'name') === 'hide') return true;   // يسمّي الموقع
+        // وتحسينٌ عُلِّق بسجلٍّ لم يعد يقرؤه، وعمليةٌ لم يعد يقرأ وحدتَها أو حالَها
+        if ($s['name'] === 'improvement' && ($u === null || ($i = \App\Models\Strategy\Improvement::query()->find($s['params']['id'])) === null || ! \App\Support\Insights\Strategy\Worth\WorthBook::sees($u, $i))) return true;
+        if ($s['name'] === 'process') return $u === null || ! in_array($s['params']['module'], \App\Support\Insights\Strategy\Flow\FlowBook::open($u, (string) $company), true);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 

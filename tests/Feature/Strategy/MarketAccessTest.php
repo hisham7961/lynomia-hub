@@ -170,10 +170,26 @@ class MarketAccessTest extends TestCase
     public function test_التدقيقُ_بلا_مبلغ(): void
     {
         $i = $this->link($this->item(['amount' => '44.733']));
-        RivalDesk::withdraw($this->rep, $i, CompetitorPrice::sole()->id, 'خطأ');
+        RivalDesk::withdraw($this->rep, $i, CompetitorPrice::sole()->id, 'السعرُ 54.733 لا 44.733');
         $log = \App\Models\AuditEntry::query()->where('action', RivalDesk::AUDIT_ACTION)->orderBy('id')->get();
         $this->assertSame(['إضافة صنف: باقة النمو', 'تسجيل سعر: باقة النمو', 'ربط بصنفٍ لنا: باقة النمو', 'سحب سعر: باقة النمو'], $log->pluck('name')->all());
         $this->assertSame([(string) $this->co->id], $log->pluck('company_id')->unique()->values()->all());
-        $this->assertStringNotContainsString('44.733', (string) $log->toJson());
+        foreach (['44.733', '54.733'] as $no) $this->assertStringNotContainsString($no, (string) $log->toJson());
+        $this->assertSame([$i->id], $log->map(fn ($a) => $a->after['item'] ?? null)->unique()->values()->all());
+    }
+
+    /** المنافسُ سجلٌّ مشترك: تاريخُه لا يقول لشركةٍ من عمل فيه في أخرى ولا لماذا سحب سعراً */
+    public function test_تاريخُ_المنافس_لا_يحمل_ما_فعلته_شركةٌ_أخرى(): void
+    {
+        $this->rep->update(['name' => 'هند المطيري']);
+        $this->actingAs($this->rep);
+        RivalDesk::withdraw($this->rep, $this->item(['amount' => '44.733']), CompetitorPrice::sole()->id, 'السعرُ 54.733 لا 44.733');
+        \App\Support\Insights\Strategy\Market\PageDesk::add($this->rep, (string) $this->co->id, ['url' => 'https://rival.example.test/plans', 'name' => 'أسعارُ باقاتهم', 'every' => 'day', 'rival' => $this->rival->id]);
+        $masked = $this->reader([$this->co->id], self::marketMatrix(), ['field_rules' => ['competitors' => ['priceFrom' => 'hide']]]);
+        foreach ([$this->reader([$this->company('شركة باء')->id], self::marketMatrix()), $masked] as $u) {
+            $html = (string) $this->actingAs($u)->get(route('m.show', ['competitors', $this->rival->id]))->assertOk()->assertSee('ما جرى على هذا السجل')->getContent();
+            foreach (['44.733', '54.733', RivalDesk::AUDIT_ACTION, 'مراقبة الصفحات'] as $no) $this->assertStringNotContainsString($no, $html, $no);
+            $this->assertStringNotContainsString('هند المطيري', \Illuminate\Support\Str::betweenFirst($html, 'ما جرى على هذا السجل', '</section>'));
+        }
     }
 }

@@ -719,7 +719,7 @@ class MobileOpenApi
                 'properties' => ['screen' => ['$ref' => '#/components/schemas/AppScreen'], 'can_follow_up' => $b, 'title' => $sN + ['description' => 'تقريرٌ دلّ عليه الجوابُ بلا أرقام (و`items` فارغة)'], 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'label' => $s, 'value' => $sN, 'unit' => $s, 'currency' => $sN, 'definition' => $s, 'from' => $sN, 'to' => $sN, 'as_of' => $sN]]]]],
             'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها، أو التزاماتُها، أو خطّةٌ معرّفُها في `params.id`، أو تقريرٌ من الكتالوج مفتاحُه في `params.report`) — وغيرُ المعروف منها يُعامَل كغيابها',
-                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan', 'market', 'market_pages', 'rival', 'markets', 'market_entry', 'presence', 'report']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
+                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan', 'market', 'market_pages', 'rival', 'markets', 'market_entry', 'presence', 'value', 'improvement', 'processes', 'process', 'report']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,

@@ -141,6 +141,7 @@ final class PageDesk
     /** @param array<string, mixed> $extra */
     private static function log(WatchedPage $p, string $what, array $extra = []): void
     {
-        hub_audit(self::AUDIT_ACTION, 'competitors', $p->competitor_id, hub_fit("{$what}: {$p->name}", 300), ['company_id' => $p->company_id] + $extra);
+        // عند الشركة لا على المنافس: سجلُّه قد تقرؤه شركاتٌ أخرى
+        hub_audit(self::AUDIT_ACTION, 'competitors', null, hub_fit("{$what}: {$p->name}", 300), ['company_id' => $p->company_id, 'after' => ['page' => $p->id] + ($extra['after'] ?? [])] + $extra);
     }
 }

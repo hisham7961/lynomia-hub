@@ -113,7 +113,7 @@ final class PlanStanding
     }
 
     /** القيمةُ وعملتُها وآخرُ يومها، وما يتحفّظ به محرّكُها، أو سببُ غيابها @return array{value: ?string, currency: ?string, to: string, why: ?string, notes: list<string>, doubt: bool} */
-    private static function reading(string $metric, string $company, DateRange $range): array
+    public static function reading(string $metric, string $company, DateRange $range): array
     {
         if (MetricRegistry::has($metric)) {
             $a = SalesMetrics::compareForCompany($company, new SalesQuestion($metric, $company, $range->from(), $range->to()));

@@ -75,7 +75,7 @@ final class RivalDesk
             $p = CompetitorPrice::query()->where('item_id', $i->id)->findOrFail($priceId);
             self::refuse($p->withdrawn_at !== null, 'سُحب هذا السعرُ من قبل.');
             $p->update(['withdrawn_at' => now(), 'withdrawn_by' => $u->id, 'withdrawn_why' => $why]);
-            self::log($i, 'سحب سعر', ['reason' => hub_fit($why, 300), 'after' => ['price' => $p->id, 'seen_on' => $p->seen_on->toDateString()]]);
+            self::log($i, 'سحب سعر', ['after' => ['price' => $p->id, 'seen_on' => $p->seen_on->toDateString()]]);
             MarketWatch::settleMoves($i->id);
         });
     }
@@ -176,6 +176,7 @@ final class RivalDesk
     /** @param array<string, mixed> $extra */
     private static function log(CompetitorItem $i, string $what, array $extra = []): void
     {
-        hub_audit(self::AUDIT_ACTION, 'competitors', $i->competitor_id, hub_fit("{$what}: {$i->name}", 300), ['company_id' => $i->company_id] + $extra);
+        // عند الشركة لا على المنافس: سجلُّه قد تقرؤه شركاتٌ أخرى، ومن حُجبت عنه الأسعار
+        hub_audit(self::AUDIT_ACTION, 'competitors', null, hub_fit("{$what}: {$i->name}", 300), ['company_id' => $i->company_id, 'after' => ['item' => $i->id] + ($extra['after'] ?? [])] + $extra);
     }
 }

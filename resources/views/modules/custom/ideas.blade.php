@@ -67,3 +67,4 @@
 @endif
 </section>
 @endif
+@include('value._record')
