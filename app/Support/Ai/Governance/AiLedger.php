@@ -253,14 +253,21 @@ final class AiLedger
         return null;
     }
 
-    /** ما سُوّي بتقديرٍ أو بلا رقم وقد تصل كلفتُه بعد: عُرف نداؤه عند البوّابة، ولم تُبلَّغ كلفتُه، ولم يُردَّ قبل النموذج */
+    /**
+     * ما سُوّي بتقديرٍ أو بلا رقم وقد تصل كلفتُه بعد: عُرف نداؤه عند البوّابة، ولم تُبلَّغ كلفتُه، ولم يُردَّ قبل النموذج
+     *
+     * @param  ?Builder<AiUsageEvent>  $q
+     * @return Builder<AiUsageEvent>
+     */
     public static function unbilled(?Builder $q = null): Builder
     {
-        return ($q ?? AiUsageEvent::query())
-            ->whereNotNull('call_id')->whereNull('billed_at')
+        $q ??= AiUsageEvent::query();
+        $q->whereNotNull('call_id')->whereNull('billed_at')
             ->whereIn('status', ['ok', 'failed', 'expired'])->where('cost_source', '!=', AiCost::REPORTED)
             ->where(fn (Builder $w) => $w->whereNull('http_status')->orWhereNotIn('http_status', AiCost::TURNED_AWAY)
                 ->orWhere('failure', AskFailures::CONTENT_FILTERED));
+
+        return $q;
     }
 
     /**

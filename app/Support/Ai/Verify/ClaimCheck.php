@@ -147,7 +147,7 @@ final class ClaimCheck
             $keys = self::guessedKeys($r);
             $only = fn (bool $in) => ['rows' => array_map(fn ($row) => array_filter((array) $row, fn ($k) => isset($keys[$k]) === $in, ARRAY_FILTER_USE_KEY), (array) ($r['rows'] ?? []))] + $r;
             $real[] = $only(false);
-            if ($keys !== []) $guess[] = ['measured' => null, 'note' => null] + $only(true);
+            if ($keys !== []) $guess[] = array_diff_key($only(true), ['measured' => 1, 'note' => 1]);
         }
         if ($guess === []) return [];
 

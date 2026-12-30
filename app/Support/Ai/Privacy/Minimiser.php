@@ -226,7 +226,13 @@ final class Minimiser
         return $text;
     }
 
-    /** كلُّ نصٍّ في هذا، إلا أسماءَ الأدوار والأدوات والمعرّفات @param \Closure(string, string): string $do */
+    /**
+     * كلُّ نصٍّ في هذا، إلا أسماءَ الأدوار والأدوات والمعرّفات. والدالّةُ تكتب ما أرسلته في `$sent`
+     *
+     * @param  \Closure(string, string): string  $do
+     *
+     * @phpstan-impure
+     */
     private function each(mixed $v, \Closure $do, string $key = ''): mixed
     {
         if (is_string($v)) return in_array($key, ['role', 'type', 'id', 'tool_call_id', 'name', 'finish_reason'], true) || str_starts_with($v, 'data:') ? $v : $do($v, $key);

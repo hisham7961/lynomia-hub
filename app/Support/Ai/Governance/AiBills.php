@@ -34,9 +34,10 @@ final class AiBills
      */
     public static function collect(): array
     {
-        $rows = AiLedger::unbilled()
-            ->whereBetween('started_at', [now()->subHours(self::UNTIL_HOURS), now()->subMinutes(self::AFTER_MINUTES)])
-            ->orderBy('started_at')->orderBy('id')->limit(self::ROWS)->get(['id', 'call_id', 'started_at']);
+        $q = AiLedger::unbilled();
+        $q->whereBetween('started_at', [now()->subHours(self::UNTIL_HOURS), now()->subMinutes(self::AFTER_MINUTES)])
+            ->orderBy('started_at')->orderBy('id')->limit(self::ROWS);
+        $rows = $q->get(['id', 'call_id', 'started_at']);
         $out = ['waiting' => $rows->count(), 'billed' => 0, 'why' => null];
         if ($rows->isEmpty()) return $out;
         if (! AiGateway::enabled()) return ['why' => AiGateway::whyNotReady()] + $out;
