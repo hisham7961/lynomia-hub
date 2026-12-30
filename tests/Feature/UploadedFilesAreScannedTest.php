@@ -34,8 +34,8 @@ class UploadedFilesAreScannedTest extends TestCase
 
     private const MARK = 'INVENTED-MARK-THIS-SCANNER-OBJECTS-TO';
 
-    /** @var resource|null */
-    private $daemon = null;
+    /** @var list<resource> */
+    private array $daemons = [];
 
     private string $disk = '';
 
@@ -53,9 +53,9 @@ class UploadedFilesAreScannedTest extends TestCase
 
     protected function tearDown(): void
     {
-        if ($this->daemon !== null) {
-            proc_terminate($this->daemon);
-            proc_close($this->daemon);
+        foreach ($this->daemons as $d) {
+            proc_terminate($d);
+            proc_close($d);
         }
         (new \Illuminate\Filesystem\Filesystem)->deleteDirectory($this->disk);
         parent::tearDown();
@@ -69,6 +69,10 @@ class UploadedFilesAreScannedTest extends TestCase
             public bool $answers = true;
 
             public string $version = '1.4.7/27500/';
+
+            public ?string $says = null;
+
+            public bool $tells = true;
 
             public int $asked = 0;
 
@@ -87,9 +91,14 @@ class UploadedFilesAreScannedTest extends TestCase
                 };
             }
 
+            public function tellsWhatItLeft(): bool
+            {
+                return $this->tells;
+            }
+
             public function about(): ?array
             {
-                return $this->answers ? ['engine' => 'ClamAV', 'version' => $this->version . now()->format('D M d H:i:s Y')] : null;
+                return $this->answers ? ['engine' => 'ClamAV', 'version' => $this->says ?? $this->version . now()->format('D M d H:i:s Y')] : null;
             }
         };
         $this->app->instance(FileScanner::class, $s);
@@ -164,6 +173,24 @@ class UploadedFilesAreScannedTest extends TestCase
         $this->assertStringContainsString('بقي بلا فحص ملف واحد', $files['why']);
     }
 
+    /** خادمٌ لم تُنزَّل له تعريفاتٌ يجيب «ClamAV 1.5.5» وحدَها، فلا يُعرض سليماً */
+    public function test_a_scanner_whose_definitions_are_old_or_undated_is_not_called_healthy(): void
+    {
+        $s = $this->connect();
+        $row = fn () => collect(SecurityPosture::checks())->firstWhere('key', 'file_scanner');
+        $this->assertSame('ok', $row()['tone']);
+
+        foreach (['1.5.5' => 'ولا يقول تاريخ تعريفاته', '1.4.7/27100/Tue Nov 03 09:14:02 2020' => 'تعريفاته قديمة، من 2020-11-03', '' => 'أضف AlertExceedsMax yes'] as $version => $says) {
+            $s->says = $version ?: null;
+            $s->tells = $version !== '';
+            $this->assertSame('wn', $row()['tone'], $version);
+            $this->assertStringContainsString($says, $row()['fix']);
+            $files = Health::check()['components']['files'];
+            $this->assertSame(Health::DEGRADED, $files['status']);
+            $this->assertStringContainsString($says, $files['why']);
+        }
+    }
+
     public function test_while_the_scanner_is_silent_nothing_enters_and_somebody_is_told_once(): void
     {
         $s = $this->connect();
@@ -194,7 +221,7 @@ class UploadedFilesAreScannedTest extends TestCase
     {
         $this->connect();
         $this->attach(Client::create(['name' => 'عميل']), UploadedFile::fake()->createWithContent('كبير.pdf', 'TOO-LARGE'))->assertSessionHasErrors('file');
-        $this->assertStringContainsString('أكبر مما يقبله فاحص الملفات', session('errors')->first('file'));
+        $this->assertStringContainsString('لا يستطيع فاحص الملفات قراءته كله', session('errors')->first('file'));
     }
 
     public function test_a_file_in_pieces_is_scanned_once_it_is_whole(): void
@@ -329,6 +356,12 @@ class UploadedFilesAreScannedTest extends TestCase
         foreach (['BROKEN', 'HANGS-UP', 'HALF'] as $odd) $this->assertSame(ScanVerdict::SILENT, $say($odd)->state, $odd);
         $this->assertSame(ScanVerdict::CLEAN, $say('')->state);
         $this->assertSame(ScanVerdict::SILENT, (new ClamAv('127.0.0.1:1'))->scan(__FILE__)->state);
+
+        // ما تركه لحدٍّ من حدوده ليس مصاباً ولا سليماً، ويُعرف إن كان يسكت عنه
+        $this->assertSame([ScanVerdict::TOO_LARGE, null], [$say('OVER-A-LIMIT')->state, $say('OVER-A-LIMIT')->finding]);
+        $this->assertTrue($av->tellsWhatItLeft());
+        $this->assertFalse((new ClamAv($this->listening(quiet: true)))->tellsWhatItLeft());
+        $this->assertFalse((new ClamAv('127.0.0.1:1'))->tellsWhatItLeft());
     }
 
     #[DataProvider('addresses')]
@@ -363,7 +396,7 @@ class UploadedFilesAreScannedTest extends TestCase
     }
 
     /** خادمٌ يجيب كما يجيب `clamd`، ويقول أين يسمع */
-    private function listening(): string
+    private function listening(bool $quiet = false): string
     {
         $answers = <<<'PHP'
             $server = stream_socket_server('tcp://127.0.0.1:0');
@@ -383,6 +416,8 @@ class UploadedFilesAreScannedTest extends TestCase
                     for ($bytes = ''; ($many = unpack('N', $take($line, 4))[1]) > 0; $bytes .= $take($line, $many));
                     fwrite($line, match (true) {
                         str_contains($bytes, $argv[1]) => "stream: Invented.Mark-1 FOUND\0",
+                        $bytes === 'OVER-A-LIMIT' => "stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND\0",
+                        $argv[2] === '' && substr_count($bytes, "PK\x05\x06") > 100 => "stream: Heuristics.Limits.Exceeded.MaxRecursion FOUND\0",
                         $bytes === 'TOO-LARGE' => "INSTREAM size limit exceeded. ERROR\0",
                         $bytes === 'BROKEN' => "stream: Can't allocate memory ERROR\0",
                         $bytes === 'HALF' => 'stream: O',
@@ -393,7 +428,7 @@ class UploadedFilesAreScannedTest extends TestCase
                 fclose($line);
             }
             PHP;
-        $this->daemon = proc_open([PHP_BINARY, '-r', $answers, '--', self::MARK], [1 => ['pipe', 'w']], $pipes) ?: self::fail('لم يبدأ الخادمُ الصغير');
+        $this->daemons[] = proc_open([PHP_BINARY, '-r', $answers, '--', self::MARK, $quiet ? 'quiet' : ''], [1 => ['pipe', 'w']], $pipes) ?: self::fail('لم يبدأ الخادمُ الصغير');
 
         return trim((string) fgets($pipes[1]));
     }

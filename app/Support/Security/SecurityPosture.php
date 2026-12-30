@@ -228,11 +228,11 @@ class SecurityPosture
         $s = FileScans::standing();
         $fix = match (true) {
             $s === null => 'لا تُفحص الملفات اليوم. ثبّت ClamAV على الخادم واكتب عنوانه في الإعدادات.',
-            ! $s['answers'], $s['old'] => 'الفاحص ' . FileScans::says($s) . '.',
+            ! $s['answers'], $s['old'], $s['hides'] => 'الفاحص ' . FileScans::says($s) . '.',
             default => '',
         };
 
-        return self::row('file_scanner', 'فحص الملفات المرفوعة', $s === null ? 'wn' : (! $s['answers'] ? 'bad' : ($s['old'] ? 'wn' : 'ok')),
+        return self::row('file_scanner', 'فحص الملفات المرفوعة', $s === null ? 'wn' : (! $s['answers'] ? 'bad' : ($fix !== '' ? 'wn' : 'ok')),
             'ملف مرفوع قد يحمل برنامجاً خبيثاً يفتحه زميل. منع الامتدادات التنفيذية لا يكشف ما في داخل مستند.',
             $s === null || $fix !== '' ? 1 : 0, $fix, route('settings.edit'), $s === null ? 'غير موصول' : null);
     }

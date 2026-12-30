@@ -83,7 +83,7 @@ final class FileScans
 
         throw ValidationException::withMessages([$field => match ($v->state) {
             ScanVerdict::INFECTED => "رُفض الملف: وجد فيه فحص الملفات ما يُعرف برنامجاً خبيثاً ({$v->finding}). لم يُحفظ منه شيء.",
-            ScanVerdict::TOO_LARGE => 'لم يُرفع الملف: حجمه أكبر مما يقبله فاحص الملفات على الخادم. قسّمه، أو اطلب من مسؤول النظام رفع الحد.',
+            ScanVerdict::TOO_LARGE => 'لم يُرفع الملف: لا يستطيع فاحص الملفات قراءته كله، لحجمه أو لكثرة ما ضُغط داخله. قسّمه، أو اطلب من مسؤول النظام رفع الحد.',
             default => 'لم يُرفع الملف: فاحص الملفات لا يجيب الآن. أعد المحاولة بعد دقائق، وإن تكرر فأبلغ مسؤول النظام.',
         }]);
     }
@@ -129,7 +129,7 @@ final class FileScans
         return $out;
     }
 
-    /** @return array{answers: bool, engine: ?string, version: ?string, definitions_on: ?string, old: bool, silent_since: ?string, unscanned: int}|null لا شيءَ بلا فاحص */
+    /** @return array{answers: bool, engine: ?string, version: ?string, definitions_on: ?string, old: bool, hides: bool, silent_since: ?string, unscanned: int}|null لا شيءَ بلا فاحص */
     public static function standing(): ?array
     {
         $scanner = self::scanner();
@@ -140,7 +140,9 @@ final class FileScans
 
         return [
             'answers' => $about !== null, 'engine' => $about['engine'] ?? null, 'version' => $about['version'] ?? null,
-            'definitions_on' => $on?->toDateString(), 'old' => $on !== null && $on->lt(now()->subDays(self::DEFINITIONS_LAST_DAYS)),
+            // بلا تاريخٍ لا يُقال إنها حديثة: خادمٌ لم تُنزَّل له تعريفاتٌ يجيب كغيره ولا يعرف شيئاً
+            'definitions_on' => $on?->toDateString(), 'old' => $about !== null && ($on === null || $on->lt(now()->subDays(self::DEFINITIONS_LAST_DAYS))),
+            'hides' => $about !== null && ! $scanner->tellsWhatItLeft(),
             'silent_since' => $about === null ? Cache::get(self::SILENT) : null,
             'unscanned' => Attachment::query()->where('disk', 'local')->whereIn('av_status', ['pending', 'error'])->count(),
         ];
@@ -152,7 +154,11 @@ final class FileScans
         if (! $s['answers']) return 'لا يجيب' . ($s['silent_since'] ? ' منذ ' . CarbonImmutable::parse($s['silent_since'])->timezone((string) config('app.timezone'))->format('Y-m-d H:i') : '') . '، والرفع متوقف حتى يعود';
         $left = $s['unscanned'] > 0 ? '. بقي بلا فحص ' . Counted::of($s['unscanned'], 'file') : '';
 
-        return ($s['old'] ? "تعريفاته قديمة، من {$s['definitions_on']}" : 'يعمل' . ($s['definitions_on'] ? "، تعريفاته من {$s['definitions_on']}" : '')) . $left;
+        return match (true) {
+            $s['definitions_on'] === null => 'يعمل، ولا يقول تاريخ تعريفاته: قد لا يعرف الجديد. راجع freshclam على الخادم',
+            $s['old'] => "تعريفاته قديمة، من {$s['definitions_on']}. راجع freshclam على الخادم",
+            default => "يعمل، تعريفاته من {$s['definitions_on']}",
+        } . ($s['hides'] ? '. يقول «سليم» عن ملف أكبر من حدوده ولم ينظر فيه: أضف AlertExceedsMax yes إلى clamd.conf' : '') . $left;
     }
 
     /** @return iterable<array{0: string, 1: Attachment|null, 2: string}> المسارُ كما يُقدَّم، وصفُّه إن كان مرفقاً، وما فوقه على القرص */
@@ -247,7 +253,7 @@ final class FileScans
     /** من يدير الخادم. النصُّ بلا اسم الملف: الاسمُ يقول عمّن هو، ويقرؤه من لا يرى سجلَّه */
     private static function tell(string $text): void
     {
-        User::query()->with('role')->where('status', '!=', 'موقوف')->orderBy('id')->get()
+        User::where('status', '!=', 'موقوف')->orderBy('id')->get()->load('role')
             ->filter(fn (User $u) => hub_is_owner($u) || hub_flag($u, 'monitor'))
             ->each(fn (User $u) => hub_notify($u->id, 'security', $text));
     }

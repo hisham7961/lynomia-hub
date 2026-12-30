@@ -137,7 +137,7 @@ final class Health
         return [
             'تسجيل الدخول والجلسات' => ['db', 'cache', 'security'],
             'الوحدات (قراءة/كتابة) وAPI' => ['db', 'cache', 'migrations', 'config'],
-            'المرفقات والملفات وPDF' => ['db', 'storage'],
+            'المرفقات والملفات وPDF' => ['db', 'storage', ...(\App\Support\Security\Scanning\FileScans::on() ? ['files'] : [])],
             'التنبيهات وتلجرام والبريد' => ['scheduler', 'outbox', 'integrations'],
             'الويبهوك الصادر (n8n وغيره)' => ['scheduler', 'webhooks'],
             'التوقيع الإلكتروني' => ['db', 'storage', 'outbox'],
@@ -434,7 +434,7 @@ final class Health
         try {
             $s = \App\Support\Security\Scanning\FileScans::standing();
 
-            return $s === null ? null : self::c(! $s['answers'] ? self::UNAVAILABLE : ($s['old'] ? self::DEGRADED : self::HEALTHY),
+            return $s === null ? null : self::c(! $s['answers'] ? self::UNAVAILABLE : ($s['old'] || $s['hides'] ? self::DEGRADED : self::HEALTHY),
                 'فاحص الملفات', \App\Support\Security\Scanning\FileScans::says($s), $s);
         } catch (\Throwable $e) {
             return self::c(self::UNKNOWN, 'فاحص الملفات', 'تعذّر الفحص', []);

@@ -10,4 +10,7 @@ interface FileScanner
 
     /** @return array{engine: string, version: string}|null لا شيءَ حين لا يُجيب */
     public function about(): ?array;
+
+    /** أيقول متى لم ينظر في الملف كلِّه، أم يقول عنه «سليم»؟ */
+    public function tellsWhatItLeft(): bool;
 }

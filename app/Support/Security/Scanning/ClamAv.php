@@ -18,6 +18,12 @@ final readonly class ClamAv implements FileScanner
 
     private const CHUNK = 65536;
 
+    /** ما جاوز حدّاً من حدوده فتركه أو ترك بعضَه. ليس مما وجده، ولا هو سليم */
+    private const LEFT = 'Heuristics.Limits.Exceeded';
+
+    /** أكثرُ مما يقبله `MaxRecursion` في إعداده، وهو مئة */
+    private const TOO_DEEP = 120;
+
     /** أطولُ مما يعمل خادمُه على ملفٍّ قبل أن يتركه، وهو دقيقتان */
     private const PATIENCE = 150;
 
@@ -40,8 +46,9 @@ final readonly class ClamAv implements FileScanner
 
         $reply = $this->ask('INSTREAM', $path);
         if ($reply === 'stream: OK') return ScanVerdict::clean($about['engine'], $about['version']);
-        if ($reply !== null && preg_match('/^stream: (.+) FOUND$/s', $reply, $m) === 1) return ScanVerdict::infected($about['engine'], $m[1], $about['version']);
-        if ($reply !== null && str_contains($reply, 'size limit exceeded')) return ScanVerdict::tooLarge($about['engine'], $about['version']);
+        $found = $reply !== null && preg_match('/^stream: (.+) FOUND$/s', $reply, $m) === 1 ? $m[1] : null;
+        if ($found !== null && ! str_starts_with($found, self::LEFT)) return ScanVerdict::infected($about['engine'], $found, $about['version']);
+        if ($found !== null || str_contains((string) $reply, 'size limit exceeded')) return ScanVerdict::tooLarge($about['engine'], $about['version']);
 
         return ScanVerdict::silent();
     }
@@ -52,6 +59,25 @@ final readonly class ClamAv implements FileScanner
         $reply = $this->ask('VERSION');
 
         return $reply !== null && preg_match('/^(ClamAV) (\S.*)$/', $reply, $m) === 1 ? ['engine' => $m[1], 'version' => trim($m[2])] : null;
+    }
+
+    /**
+     * بإعداده الأصليّ يقول `clamd` «OK» عمّا جاوز `MaxFileSize` ولم ينظر فيه، ولا يقول ذلك إلا مع `AlertExceedsMax yes`.
+     * ولا سؤالَ يُجاب عنه بالإعداد، فيُرسل إليه أرشيفٌ في أرشيفٍ أعمقُ من حدّه، حجمُه بضعةَ عشرَ كيلوبايت.
+     */
+    public function tellsWhatItLeft(): bool
+    {
+        $b = 'x';
+        for ($i = 0; $i < self::TOO_DEEP; $i++) {
+            $h = pack('vvvVVVVvv', 20, 0, 0, 0, crc32($b), strlen($b), strlen($b), 1, 0);
+            $b = "PK\x03\x04{$h}a{$b}PK\x01\x02" . pack('v', 20) . $h . pack('vvvVV', 0, 0, 0, 0, 0) . "aPK\x05\x06" . pack('vvvvVVv', 0, 0, 1, 1, 47, 31 + strlen($b), 0);
+        }
+        $path = (string) tempnam(sys_get_temp_dir(), 'deep');
+        try {
+            return file_put_contents($path, $b) !== false && $this->scan($path)->state === ScanVerdict::TOO_LARGE;
+        } finally {
+            @unlink($path);
+        }
     }
 
     private static function tcp(string $address): string
