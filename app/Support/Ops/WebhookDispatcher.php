@@ -111,6 +111,9 @@ class WebhookDispatcher
         $code = null; $err = null; $ok = false; $resp = null;
 
         try {
+            if (\App\Casts\EncryptedOrPlain::locked($h->secret)) {
+                throw new \RuntimeException('تعذّر فكُّ تشفير سرِّ التوقيع (تبدّل مفتاحُ التطبيق) — أنشئ الاشتراكَ بسرٍّ جديد');
+            }
             // **بوابة SSRF عند التسليم لا الإنشاء وحده**: وجهةٌ أُجيزت وقت الاشتراك
             // قد يُبدّلها DNS متقلّبٌ إلى داخليٍّ وقت التسليم (rebinding). نُعيد الفحص،
             // ونثبّت العنوان (CURLOPT_RESOLVE) على ما أجازه الحارس. **ولا اتّباع لإعادة

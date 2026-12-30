@@ -13,6 +13,26 @@ use Illuminate\Support\Facades\Crypt;
  */
 class EncryptedOrPlain implements CastsAttributes
 {
+    /**
+     * هل ما خرج من القراءة نصٌّ مشفّرٌ لم يُفكّ (تبدّل `APP_KEY`)؟ عندها ليس هو السرّ ولا يُرسل لأحد.
+     *
+     * والقراءةُ لا ترمي ولا تعيد فراغاً عمداً: فراغُ `totp_secret_cipher` أو سرِّ الخطّاف الوارد يفتح
+     * ما كان مغلقاً، والرميُ يُسقط كلَّ شاشةٍ تعدّد الصفوف. فمن يُرسل السرَّ خارجاً يسأل هنا أولاً.
+     */
+    public static function locked(mixed $value): bool
+    {
+        if (! is_string($value) || strlen($value) < 60) return false;
+        $p = json_decode((string) base64_decode($value, true), true);
+        if (! is_array($p) || ! isset($p['iv'], $p['value'], $p['mac'])) return false;
+        try {
+            Crypt::decryptString($value);
+
+            return false;
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
     public function get($model, string $key, mixed $value, array $attributes): mixed
     {
         if ($value === null || $value === '') return $value;

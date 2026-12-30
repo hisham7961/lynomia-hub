@@ -2,7 +2,12 @@
 
 namespace App\Support\Ops;
 
+use App\Casts\EncryptedOrPlain;
 use App\Models\OdooConnection;
+use App\Support\Sources\Odoo\MethodAllowlist;
+use App\Support\Sources\Odoo\OdooFailure;
+use App\Support\Sources\Odoo\OdooValue;
+use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
@@ -18,8 +23,9 @@ use Illuminate\Support\Facades\Http;
  * **اتصالٌ محذوفٌ أو معطّل لا يسقط صامتاً إلى خادمٍ آخر** — يعود نسخةً
  * «ميتة» خطؤها ظاهرٌ في كل شاشة: أرقامُ شركةٍ أخرى أخطرُ من لا أرقام.
  *
- * كل الاستدعاءات قراءة (search_read / search_count / read_group) —
- * لا كتابة محاسبية إطلاقاً، ويفرضها حارسُ مصدرٍ لا وعدُ توثيق.
+ * كل الاستدعاءات قراءة — يفرضها `MethodAllowlist` قبل فتح الاتصال، لا وعدُ توثيق.
+ * وكلُّ عطلٍ يخرج `OdooFailure` بنوعه: ما لم يُقرأ ليس صفراً.
+ * والمستوردُ (`App\Support\Sources\Odoo`) يستعمل هذا العميلَ نفسَه.
  * ومفاتيحُ الكاش تحمل معرّفَ الاتصال: لا تسرّبَ أرقامٍ بين خادمين.
  */
 class Odoo
@@ -41,6 +47,8 @@ class Odoo
      */
     protected ?string $down = null;
 
+    protected int $timeout = 12;
+
     /* ───────────── المصانع ───────────── */
 
     /** نسخة لاتصال: null أو 'default' = الافتراضي من الإعدادات، وإلا معرّف صف */
@@ -50,9 +58,14 @@ class Odoo
             return self::fromRow($conn);
         }
         if ($conn === null || $conn === '' || $conn === 'default') {
+            // `setting` يعيد فراغاً حين لا يُفكّ التشفير — فيُسأل الصفُّ الخامّ كي لا يُقال «ناقص»
+            $raw = (string) setting('odoo.key') === '' ? (Cache::get('settings:all')['odoo.key'] ?? null) : null;
+            $locked = is_string($raw) && str_starts_with($raw, 'enc:') && EncryptedOrPlain::locked(substr($raw, 4));
+
             return new self('default', 'الافتراضي',
                 (string) setting('odoo.url'), (string) setting('odoo.db'),
-                (string) setting('odoo.user'), (string) setting('odoo.key'));
+                (string) setting('odoo.user'), (string) setting('odoo.key'),
+                $locked ? self::lockedMessage('الافتراضي') : null);
         }
 
         $row = OdooConnection::find($conn);
@@ -70,8 +83,51 @@ class Odoo
 
     protected static function fromRow(OdooConnection $row): self
     {
+        $locked = EncryptedOrPlain::locked($row->key_cipher);
+
         return new self($row->id, (string) $row->name, (string) $row->url,
-            (string) $row->db, (string) $row->username, (string) $row->key_cipher);
+            (string) $row->db, (string) $row->username, $locked ? '' : (string) $row->key_cipher,
+            $locked ? self::lockedMessage((string) $row->name) : null);
+    }
+
+    protected static function lockedMessage(string $name): string
+    {
+        return 'تعذّر فكُّ تشفير مفتاح أودو «' . $name . '» (تبدّل مفتاحُ التطبيق) — أعد إدخال المفتاح من مركز التكاملات';
+    }
+
+    /** نسخةٌ بمهلةِ قراءةٍ أطول — للاستيراد وحده؛ الشاشاتُ تبقى على المهلة القصيرة */
+    public function patient(int $seconds): self
+    {
+        $c = clone $this;
+        $c->timeout = $seconds;
+
+        return $c;
+    }
+
+    /**
+     * الشريكُ المقرونُ بالسجل **على خادمه**: رقمُ الشريك لا معنى له على خادمٍ آخر.
+     * والقديمُ بلا وسمٍ يُقبل حتى يُبدَّل الخادم (وعندها يوسمه `rememberConn`).
+     *
+     * @return array{id: int, elsewhere: bool}
+     */
+    public static function partnerOf($row): array
+    {
+        $meta = (array) ($row->meta ?? []);
+        $pid = (int) ($meta['odoo_partner_id'] ?? 0);
+        $here = $meta['odoo']['conn'] ?? 'default';
+        $elsewhere = $pid > 0 && isset($meta['odoo_partner_conn']) && $meta['odoo_partner_conn'] !== $here;
+
+        return ['id' => $elsewhere ? 0 : $pid, 'elsewhere' => $elsewhere];
+    }
+
+    /** يوسم الشريكَ والقنواتِ بلا وسمٍ بخادمها الحالي — يُستدعى قبل تبديل الخادم */
+    public static function rememberConn(array $meta): array
+    {
+        $here = $meta['odoo']['conn'] ?? 'default';
+        if (! empty($meta['odoo_partner_id'])) $meta['odoo_partner_conn'] ??= $here;
+        foreach ((array) ($meta['odoo']['channels'] ?? []) as $i => $c) $meta['odoo']['channels'][$i]['conn'] = $c['conn'] ?? $here;
+
+        return $meta;
     }
 
     /** نسخة لسجلٍّ بحسب اختياره المخزَّن في meta['odoo']['conn'] */
@@ -137,12 +193,13 @@ class Odoo
     /** نداء JSON-RPC خام */
     protected function rpc(string $service, string $method, array $args)
     {
+        MethodAllowlist::assertCall($service, $method, $args);
         if (! $this->ready()) {
-            throw new \RuntimeException($this->err ?? 'بيانات الاتصال بأودو ناقصة');
+            throw new OdooFailure(OdooFailure::CONFIG, $this->err ?? 'بيانات الاتصال بأودو ناقصة');
         }
         // القاطع مفتوح: سقط الاتصال في نداءٍ سابقٍ لهذه النسخة — لا نلمس الشبكة ثانيةً
         if ($this->down !== null) {
-            throw new \RuntimeException($this->down);
+            throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
 
         $url = rtrim($this->url, '/') . '/jsonrpc';
@@ -154,15 +211,16 @@ class Odoo
         $gate = hub_outbound_ok($url);
         if (! $gate['ok']) {
             $this->down = 'رابط أودو مرفوض: ' . $gate['why'];
-            throw new \RuntimeException($this->down);
+            throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
         }
         // (WP-2.6) مدّةُ النداء تُقاس هنا وتُكتب مع النبضة — بطاقةُ الاعتمادية في
         // مركز التشغيل تعرض «زمن آخر نداء» من قياسٍ حقيقيّ لا من انطباع.
         $t0 = microtime(true);
+        $pulse = Integrations::odooPulse($this->connId);   // نبضةٌ لكلِّ خادم: السليمُ لا يستر الميت
         try {
             // connectTimeout منفصلٌ قصير: خادمٌ لا يقبل الاتصال (جدارٌ ناريّ يُسقط
-            // الحزم) يفشل بعد ٣ث لا ينتظر المهلة الكلية ١٢ث حاجزاً العامل.
-            $resp = Http::connectTimeout(3)->timeout(12)
+            // الحزم) يفشل بعد ٣ث لا ينتظر المهلة الكلية حاجزاً العامل.
+            $resp = Http::connectTimeout(3)->timeout($this->timeout)
                 ->withOptions(['allow_redirects' => false, 'curl' => hub_resolve_pin($url, $gate['ip'])])
                 ->post($url, [
                     'jsonrpc' => '2.0', 'method' => 'call', 'id' => rand(1, 99999),
@@ -171,28 +229,31 @@ class Odoo
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             // فشل اتصالٍ (لا استجابة/مهلة): افتح القاطع فلا تُحجب بقيةُ القنوات
             $this->down = 'تعذّر الوصول لخادم أودو — لا استجابة، تحقق من الرابط والشبكة';
-            Integrations::pulse('odoo', false, $this->down, (int) round((microtime(true) - $t0) * 1000));
-            throw new \RuntimeException($this->down, 0, $e);
+            Integrations::pulse($pulse, false, $this->down, (int) round((microtime(true) - $t0) * 1000));
+            throw new OdooFailure(OdooFailure::TRANSPORT, $this->down, $e);
         }
         $ms = (int) round((microtime(true) - $t0) * 1000);
 
         if (! $resp->successful()) {
-            Integrations::pulse('odoo', false, 'HTTP ' . $resp->status(), $ms);
+            Integrations::pulse($pulse, false, 'HTTP ' . $resp->status(), $ms);
             // 5xx/429 = خادمٌ متعثّر: يفتح القاطعَ لهذه التشغيلة فلا تُطرق بقيّةُ القنوات (v2.399)
             if ($resp->status() >= 500 || $resp->status() === 429) {
                 $this->down = 'خادم أودو متعثّر (HTTP ' . $resp->status() . ') — أُوقفت بقيّة النداءات في هذه الدورة';
-                throw new \RuntimeException($this->down);
+                throw new OdooFailure(OdooFailure::TRANSPORT, $this->down);
             }
-            throw new \RuntimeException('تعذر الوصول لخادم أودو (' . $resp->status() . ') — تحقق من الرابط');
+            throw new OdooFailure(OdooFailure::NOT_ODOO, 'تعذر الوصول لخادم أودو (' . $resp->status() . ') — تحقق من الرابط');
+        }
+        $j = $resp->json();
+        if (! is_array($j) || (! isset($j['error']) && ! array_key_exists('result', $j))) {
+            // ٢٠٠ بلا جوابِ أودو (صفحةُ دخولٍ أو صيانة): لم يُقرأ شيء، وليس «لا سجلات»
+            Integrations::pulse($pulse, false, 'ردٌّ ليس من أودو', $ms);
+            throw new OdooFailure(OdooFailure::NOT_ODOO, 'أجاب الرابطُ بشيءٍ غيرِ أودو (صفحةُ دخولٍ أو صيانة أو وسيط) — تحقق من الرابط');
         }
         // نداءٌ وصل وأجاب: أثرُ نجاحٍ (مخنوقٌ كل خمس دقائق) — به يُعرف «آخرُ نجاح» في سجل التكاملات
-        Integrations::pulse('odoo', true, null, $ms);
-        $j = $resp->json();
-        if (isset($j['error'])) {
-            throw new \RuntimeException('أودو رفض الطلب: ' . ($j['error']['data']['message'] ?? $j['error']['message'] ?? 'خطأ غير معروف'));
-        }
+        Integrations::pulse($pulse, true, null, $ms);
+        if (isset($j['error'])) throw OdooFailure::fromReply((array) $j['error']);
 
-        return $j['result'] ?? null;
+        return $j['result'];
     }
 
     /** هوية المستخدم — مخبأة ١٠ دقائق لكل اتصال */
@@ -200,7 +261,7 @@ class Odoo
     {
         return Cache::remember($this->cacheKey('uid'), 600, function () {
             $uid = $this->rpc('common', 'authenticate', [$this->db, $this->user, $this->key, []]);
-            if (! $uid) throw new \RuntimeException('فشل الدخول لأودو — تحقق من اسم القاعدة والمستخدم ومفتاح الـ API');
+            if (! $uid) throw new OdooFailure(OdooFailure::AUTH, 'فشل الدخول لأودو — تحقق من اسم القاعدة والمستخدم ومفتاح الـ API');
 
             return (int) $uid;
         });
@@ -221,6 +282,9 @@ class Odoo
     /** تنفيذ قراءة على موديل */
     public function call(string $model, string $method, array $args = [], array $kw = [])
     {
+        // قبل الدخول أيضاً: المرفوضُ لا يفتح اتصالاً
+        MethodAllowlist::assertCall('object', 'execute_kw', ['', 0, '', $model, $method, $args, $kw]);
+
         return $this->rpc('object', 'execute_kw',
             [$this->db, $this->login(), $this->key, $model, $method, $args, $kw]);
     }
@@ -233,66 +297,119 @@ class Odoo
             ['fields' => ['id', 'name', 'email'], 'limit' => 8]);
     }
 
-    /** أرقام شريك (عميل/جهة) — مبيعات وفواتير ومتبقٍ ومشتريات، مخبأة ١٠ دقائق */
+    /**
+     * أرقام شريك (عميل/جهة): مبيعات وفواتير ومتبقٍّ ومشتريات — كلٌّ `[رمز العملة => مبلغٌ نصّاً]`.
+     *
+     * الفواتيرُ صافيةٌ من إشعارات الدائن. و`sales = null` مع `salesWhy` حين لم تُقرأ الأوامر: ليست صفراً،
+     * ولا تُحفظ إلا دقيقةً (وعشراً حين لا تطبيقَ مبيعاتٍ في تلك القاعدة أصلاً).
+     */
     public function stats(int $pid, bool $fresh = false): array
     {
-        $key = $this->cacheKey('stats:' . $pid);
-        if ($fresh) Cache::forget($key);
+        $key = $this->cacheKey('stats2:' . $pid);
+        if (! $fresh && is_array($hit = Cache::get($key))) return $hit;
 
-        return Cache::remember($key, 600, function () use ($pid) {
-            /*
-             * **العدُّ بـsearch_count والمجموعُ بـread_group** — كما تفعل
-             * الشقيقة channelStats: كان الجلبُ بحدّ ١٠٠٠ ثم جمعٌ محلي، فشريكٌ
-             * له أكثر يُعرض «غيرُ المحصّل» (رقمُ الدَّين!) منقوصاً **بلا أي
-             * إشارة**. السقوطُ الاحتياطي يجمع محلياً ويرفع `approx` الصادقة.
-             */
-            $invDomain = [['partner_id', '=', $pid], ['move_type', '=', 'out_invoice'], ['state', '=', 'posted']];
-            $billDomain = [['partner_id', '=', $pid], ['move_type', '=', 'in_invoice'], ['state', '=', 'posted']];
-            $orderDomain = [['partner_id', '=', $pid], ['state', 'in', ['sale', 'done']]];
+        $inv = $this->sums('account.move', [['partner_id', '=', $pid], ['move_type', 'in', ['out_invoice', 'out_refund']], ['state', '=', 'posted']],
+            ['amount_total', 'amount_residual'], true);
+        $bills = $this->sums('account.move', [['partner_id', '=', $pid], ['move_type', 'in', ['in_invoice', 'in_refund']], ['state', '=', 'posted']],
+            ['amount_total'], true);
+        $orderDomain = [['partner_id', '=', $pid], ['state', 'in', ['sale', 'done']]];
+        $orders = null; $ordersN = null; $why = null; $ttl = 600;
+        try {
+            $orders = $this->sums('sale.order', $orderDomain, ['amount_total']);
+            $ordersN = $this->count('sale.order', $orderDomain);
+        } catch (OdooFailure $e) {
+            if ($e->stopsTheConnection()) throw $e;
+            $orders = null;
+            $absent = $e->kind === OdooFailure::MISSING_MODEL;
+            $why = $absent ? 'لا تطبيقَ مبيعاتٍ في هذه القاعدة' : $e->getMessage();
+            if (! $absent) $ttl = 60;
+        }
+        $out = [
+            'sales' => $orders['by']['amount_total'] ?? null, 'salesN' => $ordersN, 'salesWhy' => $why,
+            'invoiced' => $inv['by']['amount_total'],
+            'invoicedN' => $this->count('account.move', [['partner_id', '=', $pid], ['move_type', '=', 'out_invoice'], ['state', '=', 'posted']]),
+            'residual' => $inv['by']['amount_residual'],
+            'bills' => $bills['by']['amount_total'],
+            'billsN' => $this->count('account.move', [['partner_id', '=', $pid], ['move_type', '=', 'in_invoice'], ['state', '=', 'posted']]),
+            'approx' => $inv['approx'] || $bills['approx'] || ($orders['approx'] ?? false),
+            'at' => now()->format('H:i'),
+        ];
+        Cache::put($key, $out, $ttl);
 
-            $approx = false;
-            $sum = function (string $model, array $domain, array $fields) use (&$approx): array {
-                try {
-                    $g = (array) $this->call($model, 'read_group', [$domain, $fields, []]);
+        return $out;
+    }
 
-                    return array_map(fn ($f) => (float) ($g[0][$f] ?? 0), array_combine($fields, $fields));
-                } catch (\Throwable $e) {
-                    $rows = (array) $this->call($model, 'search_read', [$domain],
-                        ['fields' => $fields, 'limit' => 2000]);
-                    if (count($rows) >= 2000) $approx = true;   // بلغ الحدّ: منقوصٌ فيُقال
+    /** عددٌ من أودو — وما ليس عدداً عطلٌ لا صفر */
+    protected function count(string $model, array $domain): int
+    {
+        $n = $this->call($model, 'search_count', [$domain]);
+        if (! is_numeric($n)) throw new OdooFailure(OdooFailure::NOT_ODOO, 'لم يصل عددٌ من أودو');
 
-                    return array_map(fn ($f) => (float) array_sum(array_column($rows, $f)),
-                        array_combine($fields, $fields));
-                }
-            };
+        return (int) $n;
+    }
 
-            $inv = $sum('account.move', $invDomain, ['amount_total', 'amount_residual']);
-            $bills = $sum('account.move', $billDomain, ['amount_total']);
-            try {
-                $orders = $sum('sale.order', $orderDomain, ['amount_total']);
-                $ordersN = (int) $this->call('sale.order', 'search_count', [$orderDomain]);
-            } catch (\Throwable $e) {
-                $orders = ['amount_total' => 0.0]; $ordersN = 0;   // قاعدة بلا تطبيق مبيعات
+    /**
+     * مجاميعُ حقولٍ **لكلِّ عملة**، والمرتجعاتُ تُطرح (أودو يكتبها موجبةً ويفرّقها `move_type`).
+     *
+     * `read_group` أولاً، وحين لا تعرفه القاعدةُ تُقرأ الصفوفُ بحدّ ٢٠٠٠ وعندها `approx` تصدُق.
+     *
+     * @return array{by: array<string, array<string, string>>, approx: bool}
+     */
+    protected function sums(string $model, array $domain, array $fields, bool $signed = false): array
+    {
+        $by = $signed ? ['currency_id', 'move_type'] : ['currency_id'];
+        $approx = false;
+        try {
+            $rows = $this->call($model, 'read_group', [$domain, $fields, $by], ['lazy' => false]);
+        } catch (OdooFailure $e) {
+            if ($e->stopsTheConnection() || $e->kind === OdooFailure::MISSING_MODEL) throw $e;
+            $rows = $this->call($model, 'search_read', [$domain], ['fields' => [...$fields, ...$by], 'limit' => 2000]);
+            $approx = is_array($rows) && count($rows) >= 2000;
+        }
+        if (! is_array($rows) || ! array_is_list($rows)) throw new OdooFailure(OdooFailure::NOT_ODOO, 'لم تصل صفوفٌ من أودو');
+
+        $out = array_fill_keys($fields, []);
+        foreach ($rows as $r) {
+            $cur = OdooValue::currency($r['currency_id'] ?? null) ?? '؟';
+            $refund = in_array($r['move_type'] ?? null, ['out_refund', 'in_refund'], true);
+            foreach ($fields as $f) {
+                $v = BigDecimal::of(OdooValue::decimal($r[$f] ?? 0) ?? '0');
+                $out[$f][$cur] = ($out[$f][$cur] ?? BigDecimal::zero())->plus($refund ? $v->negated() : $v);
             }
+        }
 
-            return [
-                'sales'     => $orders['amount_total'],
-                'salesN'    => $ordersN,
-                'invoiced'  => $inv['amount_total'],
-                'invoicedN' => (int) $this->call('account.move', 'search_count', [$invDomain]),
-                'residual'  => $inv['amount_residual'],
-                'bills'     => $bills['amount_total'],
-                'billsN'    => (int) $this->call('account.move', 'search_count', [$billDomain]),
-                'approx'    => $approx,
-                'at'        => now()->format('H:i'),
-            ];
-        });
+        return ['by' => array_map(fn ($t) => array_map(OdooValue::plain(...), $t), $out), 'approx' => $approx];
+    }
+
+    /** للعرض: مبلغٌ لكلِّ عملة. وnull = لم يُقرأ */
+    public static function show(?array $totals): string
+    {
+        if ($totals === null) return 'غير متاح';
+        $out = [];
+        foreach ($totals as $cur => $v) $out[] = number_format((float) (string) BigDecimal::of($v)->toScale(0, \Brick\Math\RoundingMode::HALF_UP)) . ($cur === '؟' ? '' : ' ' . $cur);
+
+        return $out ? implode(' + ', $out) : '0';
+    }
+
+    /**
+     * نسبةُ كلِّ شريطٍ إلى أعلاها — وعند أكثرَ من عملةٍ لا أشرطة: لا يُقارَن دينارٌ بدولار.
+     *
+     * @param  array<string, array<string, string>|null>  $sets
+     * @return array<string, int>
+     */
+    public static function bars(array $sets): array
+    {
+        $curs = array_unique(array_merge(...array_map(fn ($t) => array_keys($t ?? []), array_values($sets) ?: [[]])));
+        $val = array_map(fn ($t) => count($curs) === 1 ? max(0.0, (float) ($t[reset($curs)] ?? 0)) : 0.0, $sets);
+        $top = max(1.0, ...array_values($val) ?: [1.0]);
+
+        return array_map(fn ($v) => (int) round($v / $top * 100), $val);
     }
 
     /** إسقاط كاش أرقام شريك — عند فك الربط أو طلب التحديث */
     public function forgetStats(int $pid): void
     {
-        Cache::forget($this->cacheKey('stats:' . $pid));
+        Cache::forget($this->cacheKey('stats2:' . $pid));
     }
 
     /* ───────────── قنوات البيع — مبيعات المنصات من أودو ───────────── */
@@ -327,48 +444,41 @@ class Odoo
      * **فواتير العملاء المرحّلة** (`account.move`) — والبطاقة تسمّي الوحدة
      * («أمر»/«فاتورة») حتى لا يُقارَن تفاحٌ ببرتقال.
      *
-     * العدُّ بـ`search_count` (رخيصٌ ومضمونٌ عبر الإصدارات)، والإجماليُّ
-     * بـ`read_group` — وأودو 17/18 بدأ يهجره، فله سقوطٌ احتياطي إلى
-     * `search_read` وجمعٍ محليّ بحدّ ٢٠٠٠، وعندها `approx` **تصدُق**.
+     * و`totals` لكلِّ عملةٍ على حدة، والدفترُ صافٍ من إشعارات الدائن. والقناةُ تخصّ الخادمَ الذي
+     * عُرّفت عليه: رقمُ الفريق نفسُه على خادمٍ آخر فريقٌ آخر.
      */
     public function channelStats(string $projectId, array $ch, bool $fresh = false): array
     {
-        $key = $this->cacheKey('chan:' . $projectId . ':' . ($ch['key'] ?? '?'));
+        if (($ch['conn'] ?? $this->connId) !== $this->connId) {
+            throw new OdooFailure(OdooFailure::CONFIG, 'عُرّفت على خادمٍ آخر — احذفها وعرّفها على الخادم الحالي');
+        }
+        $key = $this->cacheKey('chan2:' . $projectId . ':' . ($ch['key'] ?? '?'));
         if ($fresh) Cache::forget($key);
 
         return Cache::remember($key, 600, function () use ($ch) {
             $refId = (int) ($ch['ref_id'] ?? 0);
-            [$model, $domain, $src] = match ((string) ($ch['mode'] ?? '')) {
-                'team'    => ['sale.order', [['team_id', '=', $refId], ['state', 'in', ['sale', 'done']]], 'orders'],
-                'tag'     => ['sale.order', [['tag_ids', 'in', [$refId]], ['state', 'in', ['sale', 'done']]], 'orders'],
-                'website' => ['sale.order', [['website_id', '=', $refId], ['state', 'in', ['sale', 'done']]], 'orders'],
-                'journal' => ['account.move', [['journal_id', '=', $refId], ['move_type', '=', 'out_invoice'], ['state', '=', 'posted']], 'invoices'],
+            $confirmed = ['state', 'in', ['sale', 'done']];
+            $posted = ['state', '=', 'posted'];
+            [$model, $sum, $count, $src] = match ((string) ($ch['mode'] ?? '')) {
+                'team'    => ['sale.order', $d = [['team_id', '=', $refId], $confirmed], $d, 'orders'],
+                'tag'     => ['sale.order', $d = [['tag_ids', 'in', [$refId]], $confirmed], $d, 'orders'],
+                'website' => ['sale.order', $d = [['website_id', '=', $refId], $confirmed], $d, 'orders'],
+                'journal' => ['account.move', [['journal_id', '=', $refId], ['move_type', 'in', ['out_invoice', 'out_refund']], $posted],
+                    [['journal_id', '=', $refId], ['move_type', '=', 'out_invoice'], $posted], 'invoices'],
                 default   => throw new \RuntimeException('مميِّز غير معروف: ' . ($ch['mode'] ?? '؟')),
             };
+            $n = $this->count($model, $count);
+            $t = $this->sums($model, $sum, ['amount_total'], $src === 'invoices');
 
-            $count = (int) $this->call($model, 'search_count', [$domain]);
-
-            $approx = false;
-            try {
-                $g = (array) $this->call($model, 'read_group',
-                    [$domain, ['amount_total'], []]);
-                $total = (float) ($g[0]['amount_total'] ?? 0);
-            } catch (\Throwable $e) {
-                $rows = (array) $this->call($model, 'search_read', [$domain],
-                    ['fields' => ['amount_total'], 'limit' => 2000]);
-                $total = (float) array_sum(array_column($rows, 'amount_total'));
-                $approx = count($rows) >= 2000;   // بلغ الحدّ: المجموع منقوص فيُقال
-            }
-
-            return ['total' => $total, 'count' => $count, 'src' => $src,
-                    'approx' => $approx, 'at' => now()->format('H:i')];
+            return ['totals' => $t['by']['amount_total'], 'count' => $n, 'src' => $src,
+                    'approx' => $t['approx'], 'at' => now()->format('H:i')];
         });
     }
 
     /** إسقاط كاش قناةٍ — عند حذفها أو طلب التحديث */
     public function forgetChannel(string $projectId, string $chKey): void
     {
-        Cache::forget($this->cacheKey('chan:' . $projectId . ':' . $chKey));
+        Cache::forget($this->cacheKey('chan2:' . $projectId . ':' . $chKey));
     }
 
     /* ───────────── التوافق الساكن — المواقع القائمة كما هي ───────────── */

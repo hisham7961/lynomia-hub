@@ -11,7 +11,12 @@
             catch (\Throwable $e) { $chData[$chC['key']] = ['ok' => false, 'err' => $e->getMessage()]; }
         }
     }
-    $chTotal = array_sum(array_map(fn ($d) => ($d['ok'] ?? false) ? $d['total'] : 0, $chData));
+    // المجموعُ لكلِّ عملةٍ على حدة، ولا يُجمع أمرٌ مع فاتورة
+    $chOk = array_filter($chData, fn ($d) => $d['ok']);
+    $chSums = [];
+    foreach ($chOk as $d) foreach ($d['totals'] as $cur => $v) $chSums[$cur] = (string) \Brick\Math\BigDecimal::of($chSums[$cur] ?? '0')->plus($v);
+    $chMixed = count(array_unique(array_column($chOk, 'src'))) > 1;
+    $chBars = \App\Support\Ops\Odoo::bars(array_map(fn ($d) => $d['totals'], $chOk));
     $chAllOk = $chData && ! in_array(false, array_column($chData, 'ok'), true);
 @endphp
 <section class="wq-box" id="chans"><h4>مبيعات القنوات من أودو @if ($chCli->id() !== 'default')<small>{{ $chCli->label() }}</small>@endif</h4>
@@ -27,13 +32,12 @@
             @if ($chMayE)<a href="{{ route('odoo.project', $row->id) }}">خصّص القنوات</a> (ترنديول، أمازون، نون، المتجر…) لتظهر مبيعاتُ كلٍّ منها هنا.
             @else تُعرَّف من صاحب صلاحية تعديل المشروع.@endif</p>
     @else
-        @php $chTop = max(1, ...array_map(fn ($d) => ($d['ok'] ?? false) ? $d['total'] : 0, array_values($chData) ?: [[]])); @endphp
         <ul class="wq-lanes3">@foreach ($chList as $chC)
             @php $d = $chData[$chC['key']] ?? ['ok' => false, 'err' => 'لم تُجلب']; @endphp
-            @if ($d['ok'])<li><span>{{ $chC['label'] }}</span><i class="r" style="--w:{{ round(max(0, $d['total']) / $chTop * 100) }}%"></i><b class="mono">{{ number_format($d['total'], 0) }}</b><small>{{ $d['count'] }} {{ $d['src'] === 'invoices' ? 'فاتورة' : 'أمر' }}{{ $d['approx'] ? '، تقريبي' : '' }}</small></li>
+            @if ($d['ok'])<li><span>{{ $chC['label'] }}</span><i class="r" style="--w:{{ $chBars[$chC['key']] ?? 0 }}%"></i><b class="mono">{{ \App\Support\Ops\Odoo::show($d['totals']) }}</b><small>{{ $d['count'] }} {{ $d['src'] === 'invoices' ? 'فاتورة' : 'أمر' }}{{ $d['approx'] ? '، تقريبي' : '' }}</small></li>
             @else<li class="late"><span>{{ $chC['label'] }}</span><i class="unk"></i><b>تعذّر</b><small>{{ \Illuminate\Support\Str::limit($d['err'], 60) }}</small></li>@endif
         @endforeach</ul>
-        <div class="wq-do"><span class="wq-nil">@if ($chAllOk)المجموع {{ number_format($chTotal, 0) }} بعملة أودو@if (collect($chData)->where('ok', true)->count() > 1)، <span title="جمعٌ خامٌّ عبر قنواتٍ قد تختلف عملاتها وأوضاعها (أوامر/فواتير) — رقمٌ إرشاديّ لا رسميّ">قد تختلط العملات</span>@endif، @endif آخر جلب {{ collect($chData)->first()['at'] ?? now()->format('H:i') }}، تُخبأ ١٠ دقائق</span>
+        <div class="wq-do"><span class="wq-nil">@if ($chMixed)لا مجموعَ عامّاً: بعضُ القنوات أوامرُ بيعٍ وبعضُها فواتير، @elseif ($chAllOk)المجموع {{ \App\Support\Ops\Odoo::show($chSums) }}، @endif آخر جلب {{ collect($chData)->first()['at'] ?? now()->format('H:i') }}، تُخبأ ١٠ دقائق</span>
             @if ($chMayE)
                 <form method="POST" action="{{ route('odoo.project.refresh', $row->id) }}">@csrf
                     <button class="btn ghost xs">تحديث الآن</button></form>

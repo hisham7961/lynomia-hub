@@ -106,7 +106,7 @@ class OdooChannelSalesTest extends TestCase
 
         $s = Odoo::for(null)->channelStats($p->id, $this->ch('c_fb0001', 'team', 5));
 
-        $this->assertSame(400.0, $s['total'], 'الاحتياطي لم يجمع صحيحاً');
+        $this->assertSame(['؟' => '400'], $s['totals'], 'الاحتياطي لم يجمع صحيحاً');
         $this->assertFalse($s['approx'], 'ثلاثة صفوف دون الحد — لا وجه لوسم التقريب');
     }
 

@@ -21,6 +21,7 @@ class OdooController extends Controller
         $meta = (array) $m->meta;
         $meta['odoo_partner_id'] = (int) $d['pid'];
         $meta['odoo_partner_name'] = (string) ($d['pname'] ?? '');
+        $meta['odoo_partner_conn'] = \App\Support\Ops\Odoo::forRow($m)->id();   // الرقمُ لا معنى له على خادمٍ آخر
         $m->meta = $meta;
         $m->save();
         \App\Support\Ops\Odoo::forRow($m)->forgetStats((int) $d['pid']);
@@ -32,7 +33,7 @@ class OdooController extends Controller
     {
         $m = $this->target($module, $id);
         $meta = (array) $m->meta;
-        unset($meta['odoo_partner_id'], $meta['odoo_partner_name']);
+        unset($meta['odoo_partner_id'], $meta['odoo_partner_name'], $meta['odoo_partner_conn']);
         $m->meta = $meta;
         $m->save();
 
@@ -42,7 +43,7 @@ class OdooController extends Controller
     public function refresh(string $module, string $id)
     {
         $m = $this->target($module, $id);
-        if ($pid = (int) (((array) $m->meta)['odoo_partner_id'] ?? 0)) {
+        if ($pid = \App\Support\Ops\Odoo::partnerOf($m)['id']) {
             \App\Support\Ops\Odoo::forRow($m)->forgetStats($pid);
         }
 
@@ -100,7 +101,8 @@ class OdooController extends Controller
         $conn = hub_str($r->input('conn'));
         abort_unless(in_array($conn, $valid, true), 422, 'اتصال غير معروف أو معطّل');
 
-        $meta = (array) $row->meta;
+        // الشريكُ والقنواتُ تبقى موسومةً بخادمها: لا يُسأل الخادمُ الجديد عن أرقام القديم
+        $meta = \App\Support\Ops\Odoo::rememberConn((array) $row->meta);
         if ($conn === 'default') unset($meta['odoo']['conn']);
         else $meta['odoo']['conn'] = $conn;
         $row->meta = $meta;
@@ -137,6 +139,7 @@ class OdooController extends Controller
             'mode'     => $d['mode'],
             'ref_id'   => (int) $d['ref_id'],
             'ref_name' => (string) ($d['ref_name'] ?? ''),
+            'conn'     => \App\Support\Ops\Odoo::forRow($row)->id(),
         ];
         $meta['odoo']['channels'] = $channels;
         $row->meta = $meta;

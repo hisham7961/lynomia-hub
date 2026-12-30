@@ -134,6 +134,12 @@ class Integrations
         return \Illuminate\Support\Str::limit(Redactor::text((string) $text), $limit);
     }
 
+    /** مفتاحُ نبضة خادم أودو: الافتراضيُّ على مفتاحه القديم، ولكلِّ خادمٍ إضافيٍّ مفتاحُه */
+    public static function odooPulse(string $connId): string
+    {
+        return $connId === 'default' ? 'odoo' : 'odoo.' . $connId;
+    }
+
     /** آخرُ نجاحٍ/فشلٍ مسجَّلين لتكامل */
     protected static function pulseOf(string $key): array
     {
@@ -235,13 +241,27 @@ class Integrations
             }
         } catch (\Throwable $e) {}
 
-        $extra = 0;
+        // حكمٌ لكلِّ خادمٍ مفعَّل، والأسوأُ يحكم: نبضةٌ واحدةٌ للجميع كانت تستر الميتَ بالسليم
+        $servers = Odoo::configured() ? ['default' => 'الافتراضي'] : [];
         try {
-            $extra = \App\Models\OdooConnection::where('active', true)->count();
+            $servers += \App\Models\OdooConnection::where('active', true)->orderBy('name')->orderBy('id')->pluck('name', 'id')->all();
         } catch (\Throwable $e) {}
-        $ok = Odoo::configured() || $extra > 0;
-        $p = self::pulseOf('odoo');
-        $health = ! $ok ? self::CONFIGURATION_REQUIRED : self::judge($p['last_ok_at'], $p['last_fail_at']);
+        $extra = count(array_diff_key($servers, ['default' => 1]));
+        $ok = $servers !== [];
+        $health = $ok ? self::UNKNOWN : self::CONFIGURATION_REQUIRED;
+        $p = ['last_ok_at' => null, 'last_fail_at' => null, 'last_error' => null];
+        $rank = [self::UNKNOWN => 0, self::CONNECTED => 1, self::DEGRADED => 2, self::FAILED => 3];
+        $down = 0;
+        foreach ($servers as $id => $name) {
+            $one = self::pulseOf(self::odooPulse((string) $id));
+            $h = self::judge($one['last_ok_at'], $one['last_fail_at']);
+            if ($h === self::FAILED) $down++;
+            if ($rank[$h] > ($rank[$health] ?? 0)) {
+                $health = $h;
+                $p = $one;
+                if ($p['last_error'] !== null && $extra) $p['last_error'] = $name . ': ' . $p['last_error'];
+            }
+        }
 
         return [
             'key' => 'odoo', 'icon' => '🧩', 'name' => 'أودو (Odoo) — قراءة محاسبية',
@@ -252,7 +272,7 @@ class Integrations
             'state' => $ok
                 ? 'مربوط · ' . ($extra ? "{$extra} خادم إضافي · " : '') . "{$linked} سجل مقرون"
                 : 'غير مربوط — أضف خادماً أو أكمل الافتراضي',
-            'stats' => ['سجلات مقرونة' => $linked, 'خوادم إضافية' => $extra],
+            'stats' => ['سجلات مقرونة' => $linked, 'خوادم إضافية' => $extra] + ($down ? ['خوادم متعثّرة' => $down] : []),
             'route' => 'integrations.odoo',
         ];
     }
