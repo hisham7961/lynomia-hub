@@ -541,4 +541,24 @@ class ProjectReportDigestTest extends TestCase
         $this->assertCount(1, $this->sent);
         $this->assertSame('ok', $this->digest()->status);
     }
+
+    /** D-09: النداءُ المجدولُ يحمل شركةَ مشروعِه، وسقفُ شركةٍ لا يُجوِّع أختَها */
+    public function test_النداءُ_المجدولُ_يُقيَّد_على_شركةِ_المشروعِ_وسقفُها_لا_يوقف_غيرَها(): void
+    {
+        $this->on();
+        $other = $this->project('مشروعُ باء', $this->beta);
+        $this->report('أنهيتُ شاشةَ الفواتير وربطتُها');
+        $this->report('جهّزتُ الخادمَ الجديد ونقلتُ البيانات', ['company_id' => $this->beta->id], null, 20, $other);
+        \App\Models\AiBudget::create(['key' => 'alpha-cap', 'label' => 'سقفُ ألِف', 'scope_type' => 'company', 'scope_id' => (string) $this->alpha->id,
+            'period' => 'monthly', 'limit_micro' => 1, 'currency' => 'USD', 'enforce' => true, 'enabled' => true]);
+
+        $stats = ProjectReportDigest::run();
+
+        $this->assertSame([1, 1, null], [$stats['updated'], $stats['failed'], $stats['stopped']]);
+        $rows = \App\Models\AiUsageEvent::query()->get();
+        $this->assertSame([(string) $this->beta->id], $rows->pluck('company_id')->all());
+        $this->assertNull($rows[0]->user_id);
+        $this->assertSame('ok', ReportDigest::query()->where('project_id', $other)->sole()->status);
+        $this->assertSame('BUDGET_EXCEEDED', ReportDigest::query()->where('project_id', $this->pid)->sole()->error_code);
+    }
 }

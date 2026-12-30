@@ -162,7 +162,7 @@ final class AiBudgets
 
                 return self::deny(AskFailures::BUDGET_EXCEEDED,
                     'كلفةُ هذا الطلبِ لا تُقدَّر — وميزانيّةُ «' . $b->label
-                    . '» مفروضةٌ بسقفِ مال، والمجهولُ لا يمرّ تحتَه');
+                    . '» مفروضةٌ بسقفِ مال، والمجهولُ لا يمرّ تحتَه', (string) $b->scope_type);
             }
 
             $micro = max(0, (int) ($estimateMicro ?? 0));
@@ -187,7 +187,7 @@ final class AiBudgets
 
                 return self::deny(
                     $blocked === 'money' ? AskFailures::BUDGET_EXCEEDED : AskFailures::QUOTA_EXCEEDED,
-                    self::blockWhy($b, $blocked));
+                    self::blockWhy($b, $blocked), (string) $b->scope_type);
             }
 
             $holds[] = ['budget_id' => (string) $b->id,
@@ -345,8 +345,9 @@ final class AiBudgets
         };
     }
 
-    private static function deny(string $code, string $why): array
+    /** `scope` نطاقُ الميزانيّةِ التي منعت — فسقفُ شركةٍ لا يوقف جولةً لشركاتٍ أخرى */
+    private static function deny(string $code, string $why, string $scope): array
     {
-        return ['ok' => false, 'code' => $code, 'why' => $why, 'holds' => []];
+        return ['ok' => false, 'code' => $code, 'why' => $why, 'holds' => [], 'scope' => $scope];
     }
 }

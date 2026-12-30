@@ -219,7 +219,7 @@ final class AiLedger
     }
 
     /** حجوزاتُ المحاولة كلُّها — والصفُّ الأقدمُ من عمودِ `holds` يُقرأ من أعمدةِ أوّلِ ميزانيّة @return list<array> */
-    public static function holdsOf(AiUsageEvent $e): array
+    private static function holdsOf(object $e): array
     {
         if (is_array($e->holds)) return array_values($e->holds);
         if ($e->budget_id === null || $e->period_key === null) return [];

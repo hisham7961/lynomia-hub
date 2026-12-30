@@ -85,7 +85,9 @@ final class ProjectUnderstanding
         $rows = DB::table('projects')->whereNull('deleted_at')
             ->when($projectId, fn ($q) => $q->where('id', $projectId))
             ->when(! $projectId, fn ($q) => $q->whereNotIn('status', ['مكتمل', 'ملغى']))
-            ->orderBy('id')->limit(1000)->pluck('id');
+            ->orderBy('id')->limit(1000)->pluck('company_id', 'id');
+        $companies = $rows->all();
+        $rows = $rows->keys();
         $existing = DB::table('project_understanding')->whereIn('project_id', $rows->all())->get()->keyBy('project_id');
         // الأقدمُ بناءً أوّلاً — ومن لم يُبنَ قطّ قبل الجميع
         $rows = $rows->sortBy(fn ($id) => (string) ($existing[$id]->generated_at ?? ''))->values();
@@ -105,7 +107,7 @@ final class ProjectUnderstanding
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc, self::SYSTEM, $facts['payload']);
+            $res = FollowUp::call($gc->forCompany($companies[$pid] ?? null), self::SYSTEM, $facts['payload']);
             $parsed = $res['ok'] ? self::parse($res['json']) : null;
             $now = now();
             $row = ['attempted_at' => $now, 'updated_at' => $now];
@@ -122,7 +124,7 @@ final class ProjectUnderstanding
                 ? DB::table('project_understanding')->where('id', $prev->id)->update($row)
                 : DB::table('project_understanding')->insert($row + ['id' => (string) Str::uuid(), 'project_id' => (string) $pid, 'created_at' => $now]);
 
-            if (! $res['ok'] && ! in_array($res['code'], AuditorAi::ITEM_FAILURES, true)) return ['code' => (string) $res['code']] + $out;
+            if (! $res['ok'] && $gc->stopsBatch((string) $res['code'])) return ['code' => (string) $res['code']] + $out;
         }
 
         return $out;

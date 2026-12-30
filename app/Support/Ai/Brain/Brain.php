@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Ai\Gateway\AiGateway;
+use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
@@ -143,7 +144,7 @@ final class Brain
         $budget = self::maxPerRun();
         $gc = null;
 
-        $flush = function () use (&$pending, &$gc, &$stats, $store, $dry): ?string {
+        $flush = function () use (&$pending, &$gc, &$stats, &$budget, $store, $dry): ?string {
             if ($pending === [] || $dry) { $stats['embedded'] += $dry ? count($pending) : 0; $pending = []; return null; }
             if ($gc === null) {
                 $auth = GovernedCompletion::authorize(null, self::profile(), AiPurposes::BRAIN, 'brain:' . Str::uuid());
@@ -154,8 +155,16 @@ final class Brain
                     'max_calls' => (int) ceil(self::maxPerRun() / self::BATCH) + 2, 'max_output' => 1, 'in_tokens' => 2000]);
             }
             $texts = array_column($pending, 'text');
-            $res = $gc->embed($texts, array_sum(array_map('mb_strlen', $texts)));
-            if (! $res['ok']) return (string) $res['code'];
+            // دفعةٌ كلُّها لشركةٍ واحدةٍ تُقيَّد عليها، والمختلطةُ بلا نسبةٍ مخترَعة
+            $res = $gc->forCompany(AiGovernance::soleCompany(array_map(fn ($p) => $p['row']['company_id'], $pending)))->embed($texts, array_sum(array_map('mb_strlen', $texts)));
+            if (! $res['ok']) {
+                if ($gc->stopsBatch((string) $res['code'])) return (string) $res['code'];
+                // سقفُ هذه الشركةِ وحدَها: مقاطعُها تنتظر الجولةَ التالية، ولا تأكل نصيبَ غيرِها من هذه
+                $budget += count($pending);
+                $pending = [];
+
+                return null;
+            }
             $vecs = (array) ($res['data']['data'] ?? []);
             // **الموسومُ بالنموذج الذي خدم فعلاً** — احتياطيٌّ خدم؟ تُوسَم متّجهاتُه باسمه وبصمتِه، فلا تُقارَن
             // بمتّجهات الأساسيّ، وتُعاد بالأساسيّ في الجولة التالية (بصمتُه لا تطابق)

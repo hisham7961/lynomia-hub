@@ -387,6 +387,28 @@ final class AiRouteRun
         return $this;
     }
 
+    /** **حاكمٌ لبندٍ جديد** (شركةٌ أخرى): يعيد الفتحَ إن مُنع النموذجُ الحاليّ أو كان المنعُ هو ما أغلقها */
+    public function regate(?\Closure $gate): self
+    {
+        $this->gate = $gate;
+        if ($this->deniedAll || (! $this->closed && ($m = $this->model()) !== null && ! $this->governed($m))) {
+            $this->closed = $this->deniedAll = false;
+            $this->closedWhy = null;
+            $this->index = $this->attempt = 0;
+            $this->open();
+        }
+
+        return $this;
+    }
+
+    /** أفي السلسلةِ نموذجٌ يقبله هذا الحاكم؟ */
+    public function anyGoverned(\Closure $gate): bool
+    {
+        foreach ($this->chain as $m) if ($gate($m)) return true;
+
+        return false;
+    }
+
     /** نافذةُ السياقِ **المُثبَتةُ** — ومجهولةُ المصدرِ ليست رقماً يُقاس عليه */
     private function contextWindow(?AiModel $m): ?int
     {

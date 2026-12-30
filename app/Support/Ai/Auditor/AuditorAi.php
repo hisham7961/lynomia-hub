@@ -162,7 +162,7 @@ final class AuditorAi
             // **ما يخصّ هذا البندَ وحدَه لا يوقف الجولة** (ردٌّ فاسدٌ أو فارغٌ أو محجوب)؛
             // وما سواه — سقفٌ أو ميزانيّةٌ أو سياسةٌ أو بوّابةٌ أو مزوّد — لن يتحسّن في النداءِ
             // التالي، فتقف الجولةُ ناقصةً (فلا تحلّ ما لم تنظر فيه)
-            $stop = ! in_array($res['code'], self::ITEM_FAILURES, true);
+            $stop = $gc->stopsBatch((string) $res['code']);
 
             return ['ok' => false, 'code' => (string) $res['code'], 'stop' => $stop];
         }

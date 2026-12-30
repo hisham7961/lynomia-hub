@@ -144,6 +144,46 @@ class GovernedCompletionTest extends TestCase
             'scope_type' => 'global', 'effect' => 'allow', 'enabled' => true, 'priority' => 100]);
     }
 
+    /** D-09: شركةُ السجلِّ تُقبل لمن هي ضمن شركاتِه، ولا تُنسب عمليّةٌ إلى شركةٍ لا يراها صاحبُها */
+    public function test_شركةُ_البندِ_تُقبَل_ضمن_نطاقِ_صاحبِ_الطلبِ_وحدَه(): void
+    {
+        [$a, $b] = [\App\Models\Company::create(['name_ar' => 'ألِف']), \App\Models\Company::create(['name_ar' => 'باء'])];
+        $this->employee->forceFill(['companies' => [(string) $a->id]])->save();
+        $company = function ($user, ?string $id) {
+            $auth = GovernedCompletion::authorize($user, $this->profile, 'audit');
+            $gov  = $user === null ? ['user' => null, 'user_id' => null, 'role_id' => null, 'company_id' => null] + $auth['gov'] : $auth['gov'];
+            $gc = $this->open($gov)->forCompany($id);
+            $this->assertTrue($gc->call(['messages' => []], 5)['ok']);
+
+            return \App\Models\AiUsageEvent::findOrFail($gc->lastEventId())->company_id;
+        };
+
+        $this->assertSame((string) $b->id, $company(null, (string) $b->id), 'جولةٌ بلا صاحبٍ تحمل شركةَ البند');
+        $this->assertNull($company(null, null));
+        $this->assertSame((string) $a->id, $company($this->employee->fresh(), (string) $a->id));
+        $this->assertSame((string) $a->id, $company($this->employee->fresh(), (string) $b->id), 'وشركةٌ خارجَ نطاقِه لا تُنسب إليها');
+    }
+
+    /** ومنعُ سياسةٍ لشركةٍ يخصّها، ومنعٌ عامٌّ يوقف الجولة */
+    public function test_منعُ_شركةٍ_لا_يوقف_الجولةَ_ومنعٌ_عامٌّ_يوقفها(): void
+    {
+        $a = \App\Models\Company::create(['name_ar' => 'ألِف']);
+        $gov = ['user' => null, 'user_id' => null, 'role_id' => null, 'company_id' => null]
+            + GovernedCompletion::authorize(null, $this->profile, 'audit')['gov'];
+        $gc = $this->open($gov);
+        $this->rule(['effect' => 'deny', 'scope_type' => 'company', 'scope_id' => (string) $a->id]);
+
+        $code = $gc->forCompany((string) $a->id)->call(['messages' => []], 5)['code'];
+        $this->assertSame([AskFailures::POLICY_DENIED, false], [$code, $gc->stopsBatch($code)]);
+        $this->assertTrue($gc->forCompany(null)->call(['messages' => []], 5)['ok'], 'والبندُ التالي من غيرِها يُخدَم');
+
+        $this->rule(['effect' => 'deny']);
+        $code = $gc->forCompany((string) $a->id)->call(['messages' => []], 5)['code'];
+        $this->assertTrue($gc->stopsBatch($code));
+        $this->assertFalse($gc->stopsBatch(AskFailures::MODEL_NO_OUTPUT));
+        $this->assertTrue($gc->stopsBatch(AskFailures::PROVIDER_FAILURE));
+    }
+
     /** D-07: `max_calls_per_request` كان يُحسَب ويُعرَض ولا يُفرَض */
     public function test_حدُّ_نداءاتِ_الطلبِ_من_السياسةِ_يُوقف_النداءَ_الثالث(): void
     {

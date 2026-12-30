@@ -3,6 +3,7 @@
 namespace App\Support\Ai\FollowUp;
 
 use App\Models\AiCommitment;
+use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
 use Illuminate\Support\Facades\DB;
 
@@ -57,7 +58,7 @@ final class CommitmentResolver
             $reports = DB::table('work_updates')->whereNull('deleted_at')->where('created_by', (string) $uid)
                 ->where('work_date', '>=', $since)->whereNotIn('id', $sources)
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(self::LATER_REPORTS)
-                ->get(['id', 'work_date', 'done', 'doing'])->values();
+                ->get(['id', 'work_date', 'done', 'doing', 'company_id'])->values();
             if ($reports->isEmpty()) continue;
 
             if ($gc === null) {
@@ -65,14 +66,17 @@ final class CommitmentResolver
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc, self::SYSTEM, [
+            $res = FollowUp::call($gc->forCompany(AiGovernance::soleCompany($reports->pluck('company_id'))), self::SYSTEM, [
                 'commitments' => $list->map(fn ($c, $i) => ['k' => $i + 1, 'what' => FollowUp::clip($c->what, 200),
                     'said_on' => $c->said_on->toDateString()])->all(),
                 'reports' => $reports->map(fn ($r, $i) => array_filter(['n' => $i + 1, 'date' => substr((string) $r->work_date, 0, 10),
                     'done' => FollowUp::clip($r->done), 'doing' => FollowUp::clip($r->doing)], fn ($v) => $v !== ''))->all(),
             ]);
             $out['calls']++;
-            if (! $res['ok']) return ['code' => $res['code']] + $out;
+            if (! $res['ok']) {
+                if ($gc->stopsBatch((string) $res['code'])) return ['code' => $res['code']] + $out;
+                continue;
+            }
 
             foreach ((array) ($res['json']['results'] ?? []) as $v) {
                 if (! is_array($v) || ! is_numeric($v['k'] ?? null)) continue;

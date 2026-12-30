@@ -6,6 +6,7 @@ use App\Models\AiModel;
 use App\Models\AiProfile;
 use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskFailures;
+use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\Gateway\AiChat;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
@@ -52,12 +53,20 @@ final class GovernedCompletion
 
     private ?string $lastEventId = null;
 
+    /** شركةُ صاحبِ الطلبِ كما اشتُقّت عند الفتح — تُردّ حين لا شركةَ للبند */
+    private ?string $baseCompany;
+
+    /** آخرُ منعٍ كان لشركةِ البندِ وحدَها؟ */
+    private bool $companyOnly = false;
+
     private function __construct(
         private AiRouteRun $run,
         private array $gov,
         private int $maxCalls,
         private int $maxOutput,
-    ) {}
+    ) {
+        $this->baseCompany = $gov['company_id'] ?? null;
+    }
 
     /**
      * **سياقُ الحوكمةِ لميزةٍ — بعد أن مرّ تخويلُ Hub الخاصُّ بها.**
@@ -173,10 +182,44 @@ final class GovernedCompletion
         return $this->run->closed();
     }
 
+    /**
+     * **شركةُ البندِ التالي** (D-09) — الجولةُ المجدولةُ تمرّ على سجلّاتِ شركاتٍ عدّة بجلسةٍ واحدة،
+     * فالاستهلاكُ والميزانيّةُ والسياسةُ لشركةِ السجلِّ لا لأحد. و`null` = لا شركةَ معروفة.
+     *
+     * والمُنادي يمرّر شركةً **قرأها من سجلٍّ في القاعدة**؛ ومع ذلك فلمستخدمٍ مقيَّدِ الشركات
+     * لا تُقبل إلّا ضمن شركاتِه.
+     */
+    public function forCompany(?string $companyId): self
+    {
+        if ($this->gov === []) return $this;
+
+        $id  = trim((string) $companyId) ?: null;
+        $own = $id === null || ($this->gov['user'] ?? null) === null ? null : hub_company_ids($this->gov['user']);
+        if (is_array($own) && ! in_array($id, array_map('strval', $own), true)) $id = null;
+
+        $this->gov['company_id'] = $id ?? $this->baseCompany;
+        $verdict = AiPolicy::evaluate($this->gov);
+        if ($verdict['allowed']) $this->gov['limits'] = (array) $verdict['limits'];
+        $this->run->regate(AiGovernance::gateFor($this->gov));
+
+        return $this;
+    }
+
+    /**
+     * **أيوقف هذا الإخفاقُ الجولةَ كلَّها؟** — ما يخصّ البندَ وحدَه لا يوقفها، ومثلُه سقفُ شركةٍ
+     * واحدةٍ أو سياستُها: وإلّا جوّعت شركةٌ بلغت سقفَها أخواتِها.
+     */
+    public function stopsBatch(string $code): bool
+    {
+        if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return false;
+
+        return ! ($this->companyOnly && in_array($code, [AskFailures::POLICY_DENIED, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED], true));
+    }
+
     /** لماذا أُغلقت؟ منعُ سياسةٍ لكلِّ نموذجٍ لا يُقال «عطلُ مزوّد» */
     public function closedCode(): string
     {
-        return $this->lastFailure ?? ($this->run->denied() ? AskFailures::POLICY_DENIED : AskFailures::PROVIDER_FAILURE);
+        return $this->run->denied() ? AskFailures::POLICY_DENIED : ($this->lastFailure ?? AskFailures::PROVIDER_FAILURE);
     }
 
     /**
@@ -216,6 +259,7 @@ final class GovernedCompletion
             }
 
             // وحدُّ السياسةِ لنداءاتِ الطلبِ يُفرَض هنا — كان يُحسَب ويُعرَض ولا يقرؤه أحد
+            $this->companyOnly = false;
             $cap = (int) ($this->gov['limits']['max_calls_per_request'] ?? 0);
             if ($cap > 0 && $this->calls >= $cap) {
                 return $this->fail($stepFailure ?? AskFailures::POLICY_DENIED);
@@ -223,6 +267,8 @@ final class GovernedCompletion
 
             $model = $this->run->model();
             if ($model === null) {
+                $this->companyOnly = $this->run->denied() && $this->allowedWithoutCompany(null);
+
                 return $this->fail($this->closedCode());
             }
 
@@ -234,6 +280,9 @@ final class GovernedCompletion
             $admit = $this->admit($model, $outCap, $inputChars);
 
             if (! $admit['ok']) {
+                $this->companyOnly = ($admit['scope'] ?? null) === 'company'
+                    || ($admit['code'] === AskFailures::POLICY_DENIED && $this->allowedWithoutCompany($model));
+
                 return $this->fail($this->lastFailure = (string) $admit['code']);
             }
 
@@ -362,6 +411,17 @@ final class GovernedCompletion
                 : ($this->run->depth() > 0 ? 'fallback' : 'retry'),
             'parent_id' => $this->lastEventId,
         ]);
+    }
+
+    /** أكان الطلبُ يمرّ لولا شركةُ البند؟ */
+    private function allowedWithoutCompany(?AiModel $model): bool
+    {
+        if (($this->gov['company_id'] ?? null) === null) return false;
+        $gov = ['company_id' => null] + $this->gov;
+
+        return $model === null
+            ? $this->run->anyGoverned(AiGovernance::gateFor($gov))
+            : AiGovernance::admitModel($gov, $model)['ok'];
     }
 
     /** سقفُ المخرَجِ بعد تضييقِ السياسة — تضييقٌ في اتّجاهٍ واحد */

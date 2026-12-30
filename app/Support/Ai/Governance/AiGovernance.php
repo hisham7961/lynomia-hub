@@ -94,6 +94,15 @@ final class AiGovernance
         return null;
     }
 
+    /** شركةُ دفعةٍ من سجلّاتٍ: الواحدةُ إن اتّفقت كلُّها، وإلّا null — لا تُنسب دفعةٌ مختلطةٌ بالقرعة */
+    public static function soleCompany(iterable $companyIds): ?string
+    {
+        $seen = [];
+        foreach ($companyIds as $id) $seen[trim((string) $id)] = true;
+
+        return count($seen) === 1 && ! isset($seen['']) ? (string) array_key_first($seen) : null;
+    }
+
     /**
      * **هل يجوز هذا النموذجُ الآن؟** — سياسةٌ وصحّةٌ بلا حجزِ مال.
      *
@@ -173,7 +182,7 @@ final class AiGovernance
         if (! $reserve['ok']) {
             self::auditDenied($ctx, $model, (string) $reserve['code'], (string) $reserve['why']);
 
-            return self::no((string) $reserve['code'], (string) $reserve['why']);
+            return self::no((string) $reserve['code'], (string) $reserve['why']) + ['scope' => $reserve['scope'] ?? null];
         }
 
         $holds = (array) $reserve['holds'];
