@@ -36,7 +36,7 @@ final class MobileOperationsSpec
             'OpsKpi' => $obj(['id' => $s, 'name' => $s, 'value' => $n, 'shown' => $s, 'target' => $n, 'target_shown' => $s, 'good' => $s,
                 'health' => ['type' => 'string', 'enum' => array_keys(\App\Support\Insights\KpiCentre::HEALTH)], 'health_label' => $s,
                 'explain' => $s, 'owner' => $sN, 'variance_pct' => $n, 'trend' => $arr($obj(['at' => $dt, 'value' => ['type' => 'number']]))]),
-            'OpsBrief' => $obj(['week' => $s, 'built_at' => $dt, 'signals' => $i, 'phrased' => $b + ['description' => 'صاغ النموذجُ البنود. وإلا فهي تنبيهاتُ النظام نفسُها، الأشدُّ أوّلاً، و`why` سببُ غياب الصياغة'], 'why' => $sN,
+            'OpsBrief' => $obj(['week' => $s, 'built_at' => $dt, 'signals' => $i, 'phrased' => $b + ['description' => 'صاغ النموذجُ البنود. وإلا فهي تنبيهاتُ النظام نفسُها، الأشدُّ أوّلاً، و`why` سببُ غياب الصياغة، وفارغٌ حين لا شيءَ يُصاغ'], 'why' => $sN,
                 'missing' => $arr($s) + ['description' => 'أسماءُ ما تعذّرت قراءتُه: تُعرض، فما فيها غيرُ محسوب'],
                 'items' => $arr($obj(['title' => $s, 'why' => $sN, 'decision' => $sN, 'severity' => $sN] + $to)),
                 'sections' => $arr($obj(['key' => ['type' => 'string', 'enum' => array_keys(BriefSections::ALL)], 'label' => $s, 'state' => ['type' => 'string', 'enum' => [BriefSections::OK, BriefSections::PARTIAL, BriefSections::FAILED]], 'says' => $sN,

@@ -48,6 +48,9 @@ class BriefSections
 
     private const LINES = 5;
 
+    /** مصدرٌ لم يُقرأ: لا يُقال «لا شيء» مطلقاً */
+    private const READ = ' فيما قُرئ';
+
     /** @var list<array<string, mixed>> إشاراتُ مركز الفعل، الأشدُّ أوّلاً */
     private array $signals = [];
 
@@ -124,7 +127,7 @@ class BriefSections
         $this->signals = $all;
         $grave = count(array_filter($all, fn ($s) => ($s['sev'] ?? '') === 'حرج'));
 
-        return ['says' => $all === [] ? 'لا تنبيهَ مفتوحاً' : Counted::of(count($all), 'alert') . ($grave > 0 ? "، والحرجُ منها {$grave}" : ''),
+        return ['says' => $all === [] ? 'لا تنبيهَ مفتوحاً' . ($r['failed'] === [] ? '' : self::READ) : Counted::of(count($all), 'alert') . ($grave > 0 ? "، والحرجُ منها {$grave}" : ''),
             'url' => route('recs'), 'missing' => array_values(array_unique($r['failed']))];
     }
 
@@ -134,7 +137,7 @@ class BriefSections
         $r = Inbox::read($u);
         $late = count(array_filter($r['items'], fn (array $i) => $i['bucket'] === 0));
 
-        return ['says' => $r['items'] === [] ? 'لا شيءَ ينتظرك' : Counted::of(count($r['items']), 'matter') . ($late > 0 ? "، وما فات موعدُه منها {$late}" : ''),
+        return ['says' => $r['items'] === [] ? 'لا شيءَ ينتظرك' . ($r['failed'] === [] ? '' : self::READ) : Counted::of(count($r['items']), 'matter') . ($r['full'] === [] ? '' : ' على الأقلّ') . ($late > 0 ? "، وما فات موعدُه منها {$late}" : ''),
             'url' => route('portal.me'), 'missing' => array_map(fn (string $src) => Inbox::SOURCES[$src][0], $r['failed'])];
     }
 
@@ -219,8 +222,9 @@ class BriefSections
         $rows = KpiCentre::rows($u, false);
         $off = array_map(fn (array $r) => (string) $r['name'], KpiCentre::offTarget($rows));
         if ($off !== []) $this->ai['kpis_off_target'] = array_slice($off, 0, 10);
+        $blind = KpiCentre::summary($rows)['nodata'];
 
-        return $rows === [] ? null : ['says' => $off === [] ? 'لا مؤشّرَ خارجَ هدفه' : Counted::of(count($off), 'kpi') . ' خارجَ الهدف', 'lines' => array_map(fn (string $n) => self::line($n), $off), 'url' => route('kpis.index')];
+        return $rows === [] ? null : ['says' => ($off === [] ? 'لا مؤشّرَ خارجَ هدفه' : Counted::of(count($off), 'kpi') . ' خارجَ الهدف') . ($blind > 0 ? '، وما لا يُحسب منها: ' . Counted::of($blind, 'kpi') : ''), 'lines' => array_map(fn (string $n) => self::line($n), $off), 'url' => route('kpis.index')];
     }
 
     /** @return ?array<string, mixed> */

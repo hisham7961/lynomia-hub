@@ -94,7 +94,8 @@ final class ExecBrief
             $out['code'] = $r['code'] ?? $out['code'];
             // إشعارٌ واحدٌ في الأسبوع، ولو أُعيد بناؤه بعد أن صدر بلا صياغة
             if (! $only && ! in_array($had, [self::PHRASED, self::COUNTED], true)) {
-                hub_notify((string) $u->id, self::KIND, '🗓️ موجزُ الأسبوع جاهز: ' . ($r['count'] === 0 ? 'لا تنبيهَ ينتظر قرارَك' : Counted::of($r['count'], 'matter') . ' بانتظار قرارك')
+                $says = $r['count'] > 0 ? Counted::of($r['count'], 'matter') . ' بانتظار قرارك' : $r['says'];
+                hub_notify((string) $u->id, self::KIND, '🗓️ موجزُ الأسبوع جاهز' . ($says === null ? '' : ': ' . $says)
                     . ($r['missing'] === [] ? '' : '. وتعذّرت قراءةُ: ' . implode('، ', $r['missing'])) . '. افتحه من «موجز الأسبوع».');
                 $out['notified']++;
             }
@@ -103,7 +104,7 @@ final class ExecBrief
         return $out;
     }
 
-    /** @return array{count: int, code: ?string, missing: list<string>} */
+    /** @return array{count: int, code: ?string, missing: list<string>, says: ?string} `says` = ما قُرئ من التنبيهات، و`null`: لم تُقرأ */
     public static function build(User $u): array
     {
         $r = app(BriefSections::class)->read($u);
@@ -116,7 +117,7 @@ final class ExecBrief
             'error_code' => $code === null ? null : Str::limit($code, 60, ''), 'generated_at' => now(), 'updated_at' => now(), 'created_at' => now(),
         ] + (SchemaCache::hasColumn('exec_briefs', 'sections') ? ['sections' => json_encode($r['sections'], self::JSON)] : []));
 
-        return ['count' => count($items), 'code' => $code, 'missing' => self::missing($r['sections'])];
+        return ['count' => count($items), 'code' => $code, 'missing' => self::missing($r['sections']), 'says' => array_column($r['sections'], 'says', 'key')['signals'] ?? null];
     }
 
     /**
@@ -142,6 +143,7 @@ final class ExecBrief
      */
     private static function phrased(array $signals, array $ai): array
     {
+        if ($signals === [] && $ai === []) return [[], null];   // لا شيءَ يُصاغ، فلا نداء
         if (! AiGateway::enabled()) return [null, AskFailures::UNAVAILABLE];
         $sent = [];
         foreach (array_slice($signals, 0, self::MAX_SIGNALS) as $i => $s) {
@@ -222,12 +224,13 @@ final class ExecBrief
     {
         if (($b = self::latest($u)) === null) return null;
         $sections = array_values(array_filter((array) json_decode((string) ($b->sections ?? '[]'), true), fn ($s) => is_array($s) && BriefSections::still($u, $s)));
+        $items = array_values((array) json_decode((string) $b->items, true));
 
         return ['week' => (string) $b->week, 'built_at' => $b->generated_at === null ? null : \Carbon\CarbonImmutable::parse($b->generated_at), 'signals' => (int) $b->signals,
-            'phrased' => $b->status === self::PHRASED, 'why' => match (true) {
+            'phrased' => $b->status === self::PHRASED && $items !== [], 'why' => match (true) {
                 $b->status === self::PHRASED => null,
                 $b->error_code === AskFailures::UNAVAILABLE => 'الذكاءُ مطفأٌ أو لم يكتمل إعدادُه',
                 default => rtrim(AskFailures::message((string) $b->error_code), '.'),
-            }, 'items' => array_values((array) json_decode((string) $b->items, true)), 'sections' => $sections, 'missing' => self::missing($sections)];
+            }, 'items' => $items, 'sections' => $sections, 'missing' => self::missing($sections)];
     }
 }

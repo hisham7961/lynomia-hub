@@ -16,7 +16,7 @@
     @include('partials.empty', ['text' => 'لم يُبنَ موجزٌ بعد.', 'icon' => '🗓️'])
 @else
     @if ($brief['missing'] !== [])<div class="tk-note wn"><b>تعذّرت قراءةُ: {{ implode('، ', $brief['missing']) }}.</b> ما فيها غيرُ محسوبٍ هنا.</div>@endif
-    @if (! $brief['phrased'])<div class="tk-note"><b>بلا صياغةٍ من النموذج.</b> {{ $brief['why'] }}.@if ($brief['items'] !== []) فهذه تنبيهاتُ النظام نفسُها، الأشدُّ أوّلاً.@endif</div>@endif
+    @if ($brief['why'] !== null)<div class="tk-note"><b>بلا صياغةٍ من النموذج.</b> {{ $brief['why'] }}.@if ($brief['items'] !== []) فهذه تنبيهاتُ النظام نفسُها، الأشدُّ أوّلاً.@endif</div>@endif
     {{-- صفحةٌ أولى: الأوّلُ عنوانٌ رئيس، والبقيّةُ أعمدة --}}
     <ol class="br-front">
     @foreach ($brief['items'] as $i => $it)

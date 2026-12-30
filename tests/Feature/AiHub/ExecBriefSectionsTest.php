@@ -12,6 +12,7 @@ use App\Models\HubNotification;
 use App\Models\KpiDef;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WorkUpdate;
 use App\Support\Ai\Brief\BriefSections;
@@ -126,6 +127,22 @@ class ExecBriefSectionsTest extends TestCase
         });
     }
 
+    /** أقسامٌ بنصِّها، و`null` قسمٌ تعذّرت قراءتُه؛ وما سواها كما هو @param array<string, ?array<string, mixed>> $given */
+    private function reads(array $given): void
+    {
+        $this->app->bind(BriefSections::class, fn () => new class($given) extends BriefSections {
+            /** @param array<string, ?array<string, mixed>> $given */
+            public function __construct(private readonly array $given) {}
+
+            protected function section(string $key, User $u): ?array
+            {
+                if (! array_key_exists($key, $this->given)) return parent::section($key, $u);
+
+                return $this->given[$key] ?? throw new \RuntimeException('سقط');
+            }
+        });
+    }
+
     /** @return array<string, array<string, mixed>> بمفاتيحها */
     private function sections(): array
     {
@@ -164,6 +181,47 @@ class ExecBriefSectionsTest extends TestCase
         $this->assertContains('المستحقّات المتأخرة', $r['missing']);
         $this->assertSame('partial', $this->sections()['signals']['state']);
         $this->actingAs($this->owner)->get(route('ai.brief'))->assertOk()->assertSee('ينقصه: ')->assertSee('المستحقّات المتأخرة');
+    }
+
+    /** لا تنبيهَ ولا اقتراح: لا شيءَ يُصاغ، فلا يُدفع ثمنُ نداءٍ ولا يُقال إنّ الصياغةَ فشلت */
+    public function test_ولا_نداءَ_حين_لا_شيءَ_يُصاغ(): void
+    {
+        $this->aiOn();
+        $this->reads(['signals' => ['says' => 'لا تنبيهَ مفتوحاً']]);
+        $this->assertNull(ExecBrief::build($this->owner)['code']);
+        $this->assertSame([], $this->sent);
+        $b = ExecBrief::shown($this->owner);
+        $this->assertSame([false, null, []], [$b['phrased'], $b['why'], $b['items']]);
+        $this->actingAs($this->owner)->get(route('ai.brief'))->assertOk()->assertSee('لا تنبيهَ مفتوحاً')->assertDontSee('بلا صياغةٍ من النموذج')->assertDontSee('🤖 صياغةُ النموذج');
+    }
+
+    /** ما لم يُقرأ لا يُقال عنه «لا شيء»، لا في الصفحة ولا في الإشعار */
+    public function test_وما_لم_يُقرأ_لا_يُقال_عنه_لا_شيء(): void
+    {
+        $this->hubSetting('ai.exec_brief', '1');
+        $this->reads(['signals' => null]);
+        ExecBrief::run();
+        $said = fn (): string => (string) HubNotification::query()->where('kind', ExecBrief::KIND)->orderByDesc('id')->value('text');
+        $this->assertSame('🗓️ موجزُ الأسبوع جاهز. وتعذّرت قراءةُ: التنبيهات. افتحه من «موجز الأسبوع».', $said());
+
+        // وقسمٌ قُرئ بعضُه: سقطت مصادرُ التنبيهات كلُّها، ومن الصندوق مصدر
+        $this->reads([]);
+        foreach (['signals' => ['', 'لا تنبيهَ مفتوحاً فيما قُرئ'], 'waiting' => ['internal_requests', 'لا شيءَ ينتظرك فيما قُرئ']] as $section => [$table, $says]) {
+            $down = true;
+            DB::connection()->beforeExecuting(function (string $sql) use (&$down, $table) {
+                if ($down && str_starts_with($sql, 'select') && str_contains($sql, $table) && ! str_contains($sql, 'exec_briefs')) throw new \RuntimeException('القاعدةُ لا تجيب');
+            });
+            Cache::flush();
+            ExecBrief::build($this->owner);
+            $down = false;
+            $this->assertSame(['partial', $says], [$this->sections()[$section]['state'], $this->sections()[$section]['says']]);
+        }
+
+        // ومصدرٌ بلغ سقفَه: العددُ حدٌّ أدنى
+        for ($i = 0; $i < 21; $i++) Ticket::create(['subject' => "تذكرة {$i}", 'assignee_id' => $this->owner->id, 'status' => 'جديدة']);
+        Cache::flush();
+        ExecBrief::build($this->owner);
+        $this->assertSame('20 أمراً على الأقلّ', $this->sections()['waiting']['says']);
     }
 
     public function test_والمنعُ_ليس_تعذّراً_فلا_يُذكر(): void
@@ -364,6 +422,13 @@ class ExecBriefSectionsTest extends TestCase
         $this->assertSame(['ok', 'مؤشّر واحد خارجَ الهدف', ['مشاريعُ جارية']], $s['kpis']);
         $this->assertSame(['ok', 'ما في ملفّه خطر: مشروع واحد', ['بوابة الدفع: المورّدُ لم يُسلّم']], $s['risks']);
         $this->assertSame(['ok', null, ['اقتراح واحد بانتظار قرارك', 'وعودٌ لم يُجب عنها أصحابُها ووصلت إلى مديريهم: 1']], $s['assistant']);
+
+        // ومؤشّرٌ لا يُحسب (قسمةٌ على صفر) لا يُسكت عنه
+        KpiDef::query()->delete();
+        KpiDef::create(['name' => 'نسبةٌ بلا مقام', 'unit' => '%', 'target' => 50, 'good' => 'up', 'sort' => 0,
+            'formula' => ['a' => ['agg' => 'count', 'module' => 'projects', 'col' => null, 'st' => null], 'b' => ['agg' => 'count', 'module' => 'tickets', 'col' => null, 'st' => null], 'combine' => 'ratio']]);
+        ExecBrief::build($this->owner);
+        $this->assertSame('لا مؤشّرَ خارجَ هدفه، وما لا يُحسب منها: مؤشّر واحد', $this->sections()['kpis']['says']);
     }
 
     public function test_وحرفٌ_معطوبٌ_في_قسمٍ_لا_يُسقط_الأقسامَ_كلَّها(): void
