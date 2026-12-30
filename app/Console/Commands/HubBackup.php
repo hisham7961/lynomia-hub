@@ -244,7 +244,7 @@ class HubBackup extends Command
         'download_log', 'imports_log', 'automation_log', 'kb_reads', 'track_points', 'track_sessions', 'api_usage',
         'reactions', 'comment_reads', 'sideapp_stores', 'settings', 'roles', 'users',
         // مرآةُ أودو تُستورد من مصدرها من جديد
-        'odoo_partners', 'odoo_products', 'odoo_sales_orders', 'odoo_sales_order_lines', 'odoo_invoices', 'odoo_invoice_lines',
+        'odoo_partners', 'odoo_products', 'odoo_uoms', 'odoo_sales_orders', 'odoo_sales_order_lines', 'odoo_invoices', 'odoo_invoice_lines',
         'odoo_accounts', 'odoo_ledger_lines', 'odoo_reconciles', 'odoo_journals', 'odoo_payments',
         'odoo_stock_levels', 'odoo_purchase_orders', 'odoo_purchase_order_lines',
         'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects', 'odoo_checks',

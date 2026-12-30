@@ -112,7 +112,13 @@ final class OdooReader
     /** @param list<array{0: string, 1: string, 2: mixed}> $where */
     public function count(string $entity, array $where = []): int
     {
-        $n = $this->cli->call(ReadModels::spec($entity)['model'], 'search_count', [[...$where, ...$this->domain($entity)]], ['context' => $this->context($entity)]);
+        return $this->countAnywhere($entity, [...$where, ...$this->domain($entity)]);
+    }
+
+    /** بلا شرط الكيان: ما يراه مستخدمُ القراءة من النموذج كلِّه @param list<array{0: string, 1: string, 2: mixed}> $where */
+    public function countAnywhere(string $entity, array $where): int
+    {
+        $n = $this->cli->call(ReadModels::spec($entity)['model'], 'search_count', [$where], ['context' => $this->context($entity)]);
         if (! is_int($n)) throw new OdooFailure(OdooFailure::NOT_ODOO, 'لم يصل عددٌ من أودو');
 
         return $n;
@@ -188,7 +194,8 @@ final class OdooReader
 
     private function fieldsKey(string $entity): string
     {
-        return $this->cli->cacheKey('fields:' . $entity);
+        // ونسخةُ القراءة في المفتاح: حقلٌ جديدٌ يُطلب بعد النشر فوراً. وبقائمةِ أمس يُعاد الجلبُ بلا الحقل ولا يُعاد بعدها
+        return $this->cli->cacheKey('fields:' . $entity . ':' . ReadModels::version($entity));
     }
 
     /** @param list<array{0: string, 1: string, 2: mixed}> $where @param list<string> $fields @return list<array<string, mixed>> */

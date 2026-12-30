@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Commerce\ProductClasses;
+use App\Support\Metrics\Commerce\Warm;
 use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesEvidence;
@@ -44,16 +45,15 @@ class CompanySalesController extends Controller
     {
         [$companies, $company] = CompanyCustomersController::choose($r, $this->companies());
         abort_if($company === '', 404);
+        Warm::opened('classes', $company);
         $c = ProductClasses::forReader($r->user(), $company);
         $class = isset($c['classes'][$k = SalesScreen::word($r->query(), 'class')]) ? $k : '';
         $of = $class === '' ? $c['entries'] : array_filter($c['entries'], fn (array $e) => $e['class'] === $class);
         $page = max(1, $r->integer('page', 1));
         $rows = array_slice($of, ($page - 1) * 50, 50, true);
         $names = ProductClasses::labels($r->user(), $company, array_keys($rows));
-        $sum = BigDecimal::zero();
-        foreach ($of as $e) $sum = $sum->plus($e['amount']);
 
-        return view('companysales.classes', ['c' => $c, 'class' => $class, 'company' => $company, 'companyName' => $companies[$company], 'sum' => (string) $sum, 'cur' => $c['currency'] === null ? '' : CurrencyCode::label($c['currency']),
+        return view('companysales.classes', ['c' => $c, 'class' => $class, 'company' => $company, 'companyName' => $companies[$company], 'sum' => $class === '' ? $c['total'] : $c['classes'][$class]['amount'], 'cur' => $c['currency'] === null ? '' : CurrencyCode::label($c['currency']),
             'rows' => (new LengthAwarePaginator(array_map(fn (string $k, array $e) => ['key' => $k, 'name' => $names[$k]] + $e, array_keys($rows), array_values($rows)), count($of), 50, $page))->withPath(route('companysales.classes'))->appends(array_filter(['company' => $company, 'class' => $class])),
             'stock' => MirrorScope::areaCompanies('stock', $r->user(), [$company]) !== []]);
     }

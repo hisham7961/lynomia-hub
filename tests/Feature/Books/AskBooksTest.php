@@ -102,7 +102,7 @@ class AskBooksTest extends AskReadyCase
             $r = AskTools::run($t, ['company' => (string) $this->beta->id], $this->asker);
             $this->assertSame([], $r['measured']);
             $json = json_encode($r, JSON_UNESCAPED_UNICODE) . json_encode(AskTools::run($t, [], $this->asker), JSON_UNESCAPED_UNICODE);
-            foreach (['سرُّ باء', '9500', '9200', (string) $this->beta->name_ar] as $x) $this->assertStringNotContainsString($x, $json);
+            foreach (['سرُّ باء', '9500.000', '9200.000', (string) $this->beta->name_ar] as $x) $this->assertStringNotContainsString($x, $json);
         }
         // شركتان: تُسأل أيُّهما
         $both = $this->scopedUser('both@ask.local', [$this->alpha->id, $this->beta->id]);

@@ -62,6 +62,7 @@ final class SourceQuality
                 $f['absent'] !== [] => ['g', 'غيرُ مثبّتٍ في المصدر'],
                 $f['state'] === 'never' => ['wn', 'أوّلُ استيرادٍ لم يكتمل'],
                 $f['state'] === 'stale' => ['bad', 'توقّف التحديث'],
+                $f['unmatched'] !== null => ['bad', 'رُفض تطابقُه مع أودو'],
                 ($check['differs'] ?? 0) > 0 => ['bad', 'لا يطابق أودو'],
                 $f['held'] > 0 => ['wn', 'ينقصه ما رُفض'],
                 default => ['ok', 'مكتمل'],
@@ -80,6 +81,7 @@ final class SourceQuality
         if ($f['absent'] !== []) $say[] = 'ليس في أودو «' . implode('» ولا «', $f['absent']) . '»: التطبيقُ غيرُ مثبّت، والرقمُ مجهولٌ لا صفر';
         elseif ($f['state'] === 'never') $say[] = 'لا يُعرض رقمٌ منه حتى يكتمل أوّلُ استيراد';
         if ($f['state'] === 'stale') $say[] = 'ما حدث في أودو بعد هذا الوقت لم يصل';
+        if ($f['unmatched'] !== null) array_push($say, ...MirrorFreshness::unmatchedNote($f['unmatched']));
         $why = OdooSyncReject::query()->whereIn('connection_id', $sources->pluck('connection_id')->unique()->all())->whereIn('entity', MirrorFreshness::entities($group))
             ->where(fn ($q) => $q->whereNull('odoo_company_id')->orWhereIn('odoo_company_id', $sources->pluck('id')->all()))
             ->groupBy('code')->orderBy('code')->selectRaw('code, count(*) as n')->pluck('n', 'code');

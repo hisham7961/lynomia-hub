@@ -150,6 +150,17 @@ class AskSalesChangeToolTest extends AskReadyCase
         $this->assertSame([['product', 'last_year']], array_map(fn ($q) => [$q['by'], $q['comparison']], $this->sales->asked));
     }
 
+    /** فترةٌ ترفضها الشاشةُ تُرفض هنا ومعها اسمُ الشركة؛ و«آخر ٧ أيام» تبقى أيّاماً ولو بدأت أوّلَ الشهر */
+    public function test_فترةٌ_لا_تفتحها_الشاشةُ_تُرفَض_وآخرُ_الأيّامِ_أيّامٌ_لا_شهر(): void
+    {
+        foreach ([[], ['company' => (string) $this->alpha->name_ar]] as $x) $this->assertFalse(AskTools::run('hub_sales_change', $x + ['from' => '2020-01-01', 'to' => '2026-05-31'], $this->asker)['ok']);
+        $this->assertSame([], $this->sales->asked);
+        $this->travelTo('2026-06-08 10:00:00');
+        AskTools::run('hub_sales_change', ['period' => 'last_7_days', 'by' => 'product'], $this->asker);
+        AskTools::run('hub_sales_change', ['period' => 'last_month', 'by' => 'product'], $this->asker);
+        $this->assertSame([['2026-06-01', '2026-06-07', 'days'], ['2026-05-01', '2026-05-31', null]], array_map(fn ($q) => [$q['from'], $q['to'], $q['span']], $this->sales->asked));
+    }
+
     public function test_الجوابُ_المحفوظُ_يُحجَب_متى_أُغلقت_الشركةُ_أو_سُحبت(): void
     {
         $r = AskPipeline::ask('ليش انخفضت المبيعات؟', $this->asker, $this->script('انخفضت 2,000 د.ك [#1].'));

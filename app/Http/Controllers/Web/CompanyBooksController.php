@@ -11,6 +11,7 @@ use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Books\LedgerEvidence;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
+use App\Support\Metrics\Unavailable;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
 use App\Support\Sources\MirrorScope;
@@ -90,7 +91,7 @@ class CompanyBooksController extends Controller
         $company = $p['companies'][$p['f']['company']];
 
         return (isset(Aging::SIDES[$what]) ? BooksExport::aging($p['books'], $what, BooksScreen::day($r->query(), $p['range']), $company)
-            : BooksExport::statement($p['books'], $what, $p['range'], $p['f']['compare'], $company)) ?? back()->with('err', 'لا أرقامَ متاحةً لتصديرها في هذه الفترة');
+            : BooksExport::statement($p['books'], $what, $p['range'], $p['f']['compare'], $company)) ?? back()->with('err', $p['books']->cash || $what === 'profit' || isset(Aging::SIDES[$what]) ? 'لا أرقامَ متاحةً لتصديرها في هذه الفترة' : Unavailable::text(Unavailable::CASH_HIDDEN));
     }
 
     private function side(Request $r): string

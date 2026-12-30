@@ -34,7 +34,7 @@
         @endif
         <details><summary class="btn ghost">✗ رفض</summary>
             <form method="POST" action="{{ route('ai.proposals.reject', $p->id) }}">@csrf
-                <input class="inp" name="reason" aria-label="سبب الرفض (اختياريّ)" placeholder="سبب الرفض (اختياريّ)">
+                @if ($act)<label>سبب الرفض <input class="inp" name="reason" maxlength="290" required></label>@else<input class="inp" name="reason" aria-label="سبب الرفض (اختياريّ)" placeholder="سبب الرفض (اختياريّ)">@endif
                 <button class="btn sm">✗ أكّد الرفض</button>
             </form></details>
     </footer>

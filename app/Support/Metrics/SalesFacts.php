@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
  *
  * - صفٌّ لكلِّ مجموعة، وما كان بعملةٍ أخرى يُفصَّل بيومه كي يُحوَّل بسعره. فعددُ الاستعلامات ثابت.
  * - الجمعُ تامٌّ على المحرّكين: MySQL يجمع `DECIMAL`، وSQLite يجمع أجزاءَ المليون أعداداً صحيحة لأن جمعَه عائم.
+ * - ومجموعُ المؤكّدة والعميلُ من `lines_subtotal` على الأمر متى حُسب لكلِّ أوامر الفترة، وإلا فمن البنود. الرقمُ واحد.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/{FactSource,QueryEngine}.php (كُتبت من جديد بلا PostgreSQL)
  */
@@ -26,13 +27,22 @@ final class SalesFacts
     public const CUSTOMER = 'coalesce(c.commercial_odoo_id, d.partner_odoo_id)';
 
     /** @param Collection<int, OdooCompany> $sources */
-    public function __construct(private readonly MetricDefinition $metric, private readonly Collection $sources, private readonly string $currency, private readonly CurrencyConverter $converter)
+    public function __construct(private readonly MetricDefinition $metric, private readonly Collection $sources, public readonly string $currency, private readonly CurrencyConverter $converter)
     {
     }
 
     private function invoiced(): bool
     {
         return $this->metric->key === MetricRegistry::INVOICED;
+    }
+
+    /** @var array<string, bool> */
+    private array $summed = [];
+
+    /** أحُسب مجموعُ البنود لكلِّ أمرٍ في الفترة؟ واحدٌ بلا مجموعٍ يعيد القراءةَ إلى البنود */
+    private function summed(DateRange $range): bool
+    {
+        return ! $this->invoiced() && ($this->summed[$range->from() . $range->to()] ??= ! $this->documents($range)->whereNull('d.lines_subtotal')->exists());
     }
 
     /** المستنداتُ الداخلةُ في الرقم في هذه الفترة (الاسمُ المستعار d) */
@@ -53,9 +63,10 @@ final class SalesFacts
     public function total(DateRange $range): MoneySum
     {
         $q = $this->documents($range);
-        if (! $this->invoiced()) $this->joinLines($q);
+        $summed = $this->summed($range);
+        if (! $this->invoiced() && ! $summed) $this->joinLines($q);
 
-        return $this->fold($this->sums($q, $this->invoiced() ? 'd.amount_untaxed' : 'l.price_subtotal'))[self::NONE]
+        return $this->fold($this->sums($q, $this->invoiced() ? 'd.amount_untaxed' : ($summed ? 'd.lines_subtotal' : 'l.price_subtotal')))[self::NONE]
             ?? new MoneySum($this->currency, $this->converter);
     }
 
@@ -76,8 +87,9 @@ final class SalesFacts
     private function groupRows(DateRange $range, string $by, ?string $only): Collection
     {
         $q = $this->documents($range);
+        if ($by === 'customer' && $only === null && $this->summed($range)) return $this->customers($q, null, 'd.lines_subtotal');
         if ($this->fromLines($by)) $this->joinLines($q);
-        if ($by === 'customer') return $this->customers($q, $only);
+        if ($by === 'customer') return $this->customers($q, $only, $this->fromLines($by) ? 'l.price_subtotal' : 'd.amount_untaxed');
         if ($only !== null) $this->narrow($q, $by, $only);
         [$kind, $id] = $this->dimension($by);
 
@@ -85,10 +97,10 @@ final class SalesFacts
     }
 
     /** الجمعُ بالطرف أوّلاً من الفهرس، ثم يُضمّ الفرعُ إلى أصله: الضمُّ لكلِّ طرفٍ لا لكلِّ بند @return Collection<int, \stdClass> */
-    private function customers(Builder $q, ?string $only): Collection
+    private function customers(Builder $q, ?string $only, string $amount): Collection
     {
         if ($only !== null) $this->narrow($this->joinCustomer($q), 'customer', $only);
-        $by = $this->sums($q, $this->fromLines('customer') ? 'l.price_subtotal' : 'd.amount_untaxed', 'd.connection_id as connection_id, d.partner_odoo_id as partner_odoo_id', ['d.connection_id', 'd.partner_odoo_id'], true);
+        $by = $this->sums($q, $amount, 'd.connection_id as connection_id, d.partner_odoo_id as partner_odoo_id', ['d.connection_id', 'd.partner_odoo_id'], true);
 
         return DB::query()->fromSub($by, 'd')->leftJoin('odoo_partners as c', fn ($j) => $j->on('c.connection_id', '=', 'd.connection_id')->on('c.odoo_id', '=', 'd.partner_odoo_id'))
             ->selectRaw("d.connection_id as g_connection, case when d.partner_odoo_id is null then '' else 'c' end as g_kind, " . self::CUSTOMER . ' as g_id, d.g_currency, d.g_day, sum(d.g_amount) as g_amount')
