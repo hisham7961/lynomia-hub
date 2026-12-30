@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Sources;
 
 use App\Models\Attachment;
+use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -47,16 +48,16 @@ final class DocumentText
             return self::out('failed', $kind, error: 'DISK');
         }
         if (! is_file($abs) || ! is_readable($abs)) return self::out('failed', $kind, error: 'MISSING');
-        if (filesize($abs) > self::MAX_BYTES) return self::out('too_large', $kind);
+        if (KeptFile::size($abs) > self::MAX_BYTES) return self::out('too_large', $kind);
 
         try {
-            return match ($kind) {
+            return KeptFile::plainly($abs, fn (string $abs): array => match ($kind) {
                 'pdf' => self::pdf($abs),
                 'docx' => self::office($abs, 'docx', ['word/document.xml'], '/<\/w:p>/'),
                 'pptx' => self::office($abs, 'pptx', self::entries($abs, '#^ppt/slides/slide\d+\.xml$#'), '/<\/a:p>/'),
                 'xlsx' => self::office($abs, 'xlsx', ['xl/sharedStrings.xml'], '/<\/si>/'),
                 default => self::plain($abs),
-            };
+            }, $a->checksum);
         } catch (\Throwable $e) {
             return self::out('failed', $kind, error: mb_substr(class_basename($e), 0, 60));
         }

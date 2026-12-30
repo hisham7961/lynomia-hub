@@ -16,6 +16,7 @@ class JourneyController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'clients', 'v'), 403);
         $client = hub_scope(Client::query(), 'clients')->findOrFail($id);
+        \App\Support\Access\RecordReads::saw('clients', (string) $client->id, 'page');
 
         $events = [];
         $add = function ($at, string $ico, string $label, string $title, ?string $url, ?string $status = null) use (&$events) {

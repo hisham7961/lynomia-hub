@@ -200,6 +200,7 @@
     @forelse ($rows as $a)
         @php
             $diff = \App\Support\Platform\Audit::diff($a->module, $a->before ?? null, $a->after ?? null);
+            if ($diff) \App\Support\Access\RecordReads::saw((string) $a->module, (string) $a->record_id, 'audit');   // «قبل ← بعد» يحمل قيمَ السجل
             // التصنيف: المخزّنُ للجديد، ومُترجِمُ القراءة (WP-5.2) للصفوف الأقدم من التطبيع
             $ac = ($a->severity ?? null)
                 ? ['category' => $a->category, 'severity' => $a->severity]

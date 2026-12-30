@@ -52,6 +52,7 @@ class MobileOperationsController extends MobileWorkflowController
             'sales'        => MirrorScope::hubCompanies($u) !== [],
             'reports'      => ! hub_is_client($u) && \App\Support\Reports\ReportCatalogue::any($u),
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
+            'outlook'      => \App\Support\Insights\Planning\Outlook::companies($u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
         ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u);
     }
@@ -179,6 +180,8 @@ class MobileOperationsController extends MobileWorkflowController
                 'health' => $k['health'], 'health_label' => $k['health_label'] . ($k['why'] !== null && $k['health'] === 'nodata' ? ' — ' . $k['why'] : ''),
                 'explain' => $k['explain'], 'owner' => $k['owner'], 'variance_pct' => $k['variance_pct'],
                 'trend' => array_map(fn ($p) => ['at' => self::iso($p['at']), 'value' => (float) $p['value']], $k['trend']['series']),
+                'rule' => ['version' => $k['rule']['version'], 'since' => self::iso($k['rule']['since']),
+                    'sources' => array_map(fn ($x) => ['module' => $x['module'], 'label' => $x['label'], 'reads' => $x['reads'], 'visible' => $x['url'] !== null], $k['rule']['sources'])],
             ], $rows),
         ]);
     }

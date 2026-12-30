@@ -11,6 +11,7 @@ return [
     'faker_locale' => 'ar_SA',
     'cipher' => 'AES-256-CBC',
     'key' => env('APP_KEY'),
-    'previous_keys' => [],
+    // ما عُمّي بمفتاحٍ سابقٍ يُقرأ ما دام مذكوراً هنا (بفواصل)، حتى يعيد `hub:rekey` تعميتَه بالقائم
+    'previous_keys' => array_values(array_filter(array_map('trim', explode(',', (string) env('APP_PREVIOUS_KEYS', ''))))),
     'maintenance' => ['driver' => 'file'],
 ];

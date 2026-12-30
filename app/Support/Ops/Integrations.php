@@ -309,9 +309,11 @@ class Integrations
 
     protected static function outbox(): array
     {
-        $q = 0; $f = 0; $lastOk = null; $lastFail = null; $lastErr = null; $tg = false; $mail = false;
+        $q = 0; $held = 0; $f = 0; $lastOk = null; $lastFail = null; $lastErr = null; $tg = false; $mail = false;
         try {
-            $q = DB::table('outbox')->where('state', 'queued')->count();
+            $queue = \App\Models\OutboxMessage::queue();
+            $q = array_sum(array_column($queue, 'due'));
+            $held = array_sum(array_column($queue, 'held'));   // ينتظر نهايةَ الهدوء وليس عالقاً
             $f = DB::table('outbox')->where('state', 'failed')->count();
             $lastOk = DB::table('outbox')->where('state', 'sent')->max('delivered_at');
             $lastFail = DB::table('outbox')->where('state', 'failed')->max('created_at');
@@ -329,8 +331,8 @@ class Integrations
             'desc' => 'كل طرق التواصل الخارجة بحالتها الحية واختبارها وإعادة فاشلها ودليل إعدادها — في مركز المراسلة.',
             'ready' => true,
             'health' => $health, 'last_ok_at' => $lastOk, 'last_fail_at' => $lastFail, 'last_error' => $lastErr ? mb_substr((string) $lastErr, 0, 180) : null,
-            'state' => $f ? "{$q} في الطابور · {$f} فاشلة" : "{$q} في الطابور",
-            'stats' => ['في الطابور' => $q, 'فاشلة' => $f],
+            'state' => "{$q} في الطابور" . ($held ? " · {$held} مؤجَّلة للهدوء" : '') . ($f ? " · {$f} فاشلة" : ''),
+            'stats' => ['في الطابور' => $q, 'فاشلة' => $f] + ($held ? ['مؤجَّلة للهدوء' => $held] : []),
             'route' => 'integrations.messaging',
         ];
     }

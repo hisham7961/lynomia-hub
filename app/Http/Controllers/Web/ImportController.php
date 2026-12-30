@@ -98,6 +98,7 @@ class ImportController extends Controller
         // في آلاف الصفوف لا يُستعلم إلا مرة
         $hasCompany = \App\Support\Platform\SchemaCache::hasColumn($def['table'], 'company_id');
         $allowed = hub_company_ids();
+        abort_if($allowed === [], 403, \App\Support\Access\CompanyGrants::NONE);
         $this->refCache = [];
 
         $ok = 0; $skipped = [];

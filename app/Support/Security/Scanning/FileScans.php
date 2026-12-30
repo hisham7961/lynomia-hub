@@ -4,13 +4,19 @@ namespace App\Support\Security\Scanning;
 
 use App\Models\Attachment;
 use App\Models\User;
+use App\Support\Documents\OnDisk;
+use App\Support\Documents\Sealing\KeptFile;
+use App\Support\Documents\Sealing\Resealing;
+use App\Support\Documents\Sealing\SealBroken;
 use App\Support\Platform\Counted;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Http/Middleware/ScanUploads.php وDomain/Ai/Attachments/Scanning/{ScannerStanding,SetAside}.php
@@ -124,7 +130,13 @@ final class FileScans
 
         foreach (self::due() as [$path, $row, $above]) {
             if (microtime(true) >= $until) return ['left' => true] + $out;
-            $v = $scanner->scan(Storage::disk('local')->path($above . $path));
+            try {
+                $v = $scanner->scan(KeptFile::at(Storage::disk('local')->path($above . $path)));
+            } catch (SealBroken) {
+                self::settle($path, $row, ScanVerdict::unreadable());   // لا يقف به ما بعده
+
+                continue;
+            }
             self::heard($v->state !== ScanVerdict::SILENT);
             if ($v->state === ScanVerdict::SILENT) return ['silent' => true, 'left' => true] + $out;
             $out['looked']++;
@@ -200,10 +212,14 @@ final class FileScans
     private static function filesIn(string $folder): iterable
     {
         $root = Storage::disk('local')->path('');
-        if (! is_dir($root . $folder)) return;
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . $folder, \FilesystemIterator::SKIP_DOTS)) as $f) {
-            $path = substr((string) $f, strlen($root));
-            if ($f->isFile() && ! $f->isLink() && ! \Illuminate\Support\Str::startsWith($path, self::SKIPPED)) yield $path;
+        foreach (OnDisk::under($root . $folder) as $asked => $file) {
+            $path = substr($asked, strlen($root));
+            if (Str::startsWith($path, self::SKIPPED) || str_ends_with($path, Resealing::BESIDE)) continue;
+            if (is_file($file)) {
+                yield $path;
+            } elseif (is_dir($file)) {
+                report(new RuntimeException('فحص الملفات لا يقرأ هذا المجلد: ' . $path));   // ولا يقف به ما بعده
+            }
         }
     }
 

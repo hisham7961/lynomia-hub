@@ -84,10 +84,8 @@ class DmController extends Controller
 
             return $both[0] ?? null;
         }
-        if ($a !== null) return $a[0];
-        if ($b !== null) return $b[0];
 
-        return null;
+        return $a[0] ?? $b[0] ?? null;
     }
 
     /**

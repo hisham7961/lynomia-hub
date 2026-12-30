@@ -139,4 +139,44 @@ class AnswerFiguresTest extends TestCase
         $same = "٣٧ مهمة\n\n- أ\n- ب  \nفي ١٥ ديسمبر.";
         $this->assertSame("٣٧ مهمة\n\n- أ\n- ب\nفي ١٥ ديسمبر.", $f->without($same));
     }
+
+    /** متوقَّعٌ يُقال كأنه حصل يُسمّى. وما قيس، أو قيلت معه كلمتُه، أو سبقها سطرُ القائمة، لا يُسمّى */
+    public function test_رقمٌ_متوقَّعٌ_بلا_كلمتِه_يُسمّى(): void
+    {
+        $m = fn (string $v, bool $ahead) => ['value' => $v, 'currency' => 'KWD'] + ($ahead ? ['expected' => true] : []);
+        $row = ['month' => '2026-10', 'expected' => '910.000', 'low' => '870.500', 'high' => '955.000', 'budget' => '900.000', 'currency' => 'KWD'];
+        $f = new AnswerFigures([self::reading(['tool' => 'hub_sales_forecast', 'rows' => [$row], 'measured' => [$m('4200.000', false), $m('12500.000', true), $m('12000.000', true), $m('12000.000', false)]])]);
+        foreach (['حصل 4,200 د.ك حتى الآن [#1].', 'نتوقع 12,500 د.ك في نهاية السنة [#1].', 'المتوقَّعُ ١٢٥٠٠ د.ك.', 'We expect 12,500 KWD.', 'الموازنة 12,000 د.ك.', 'موازنةُ أكتوبر 900 د.ك.',
+            "نتوقع للشهور:\n- أكتوبر 910 د.ك\n- نهاية السنة 12,500 د.ك"] as $a) $this->assertSame([], $f->expectedAsMeasured($a), $a);
+        $this->assertSame(['12,500'], $f->expectedAsMeasured('حصل 4,200 د.ك، ونهايةُ السنة 12,500 د.ك [#1].'));
+        $this->assertSame(['12.5'], $f->expectedAsMeasured('سنصل إلى 12.5 ألف د.ك.'));
+        $this->assertSame(['910', '870.5'], $f->expectedAsMeasured("المبيعات:\n- أكتوبر 910 د.ك\n- أدناها 870.5 د.ك"));
+        $this->assertSame(['12,500'], $f->expectedAsMeasured('نتوقع خيراً. نهايةُ السنة 12,500 د.ك.'), 'الكلمةُ في جملةٍ أخرى لا تكفي');
+        $this->assertSame([], $f->unsupported('نهايةُ السنة 12,500 د.ك.'));
+        $this->assertSame([], (new AnswerFigures([self::reading(['tool' => 'x', 'measured' => [$m('4200.000', false)]])]))->expectedAsMeasured('حصل 4,200 د.ك.'));
+    }
+
+    /** كلمةُ التوقع في الجملة لا تكفي: «بعنا كذا كما توقعنا» تقول إنه حصل، و«حصل كذا ونتوقع كذا» لا تحتاج تنبيهاً */
+    public function test_كلُّ_رقمٍ_بما_قيل_عنه_لا_بما_في_الجملة(): void
+    {
+        $m = fn (string $v, bool $ahead) => ['value' => $v, 'currency' => 'KWD'] + ($ahead ? ['expected' => true] : []);
+        $f = new AnswerFigures([self::reading(['tool' => 'hub_sales_forecast', 'measured' => [$m('4200.000', false), $m('910.000', true), $m('870.500', true), $m('955.000', true), $m('12500.000', true)]])]);
+        foreach ([
+            'بعنا هذا الشهر 910 د.ك كما توقعنا.', 'كما كان متوقَّعاً، مبيعاتُ الشهر 910 د.ك.', 'مبيعاتُ الشهر 910 د.ك، أقلُّ من المتوقَّع.', 'مبيعاتُ الشهر 910 د.ك، وهو ما توقعناه.',
+            'مبيعاتُ الشهر 910 د.ك، ونتوقع 955 د.ك في الشهر القادم.', 'نتوقع 955 د.ك في نوفمبر، وبعنا في أكتوبر 910 د.ك.', 'حققنا المتوقَّعَ وهو 910 د.ك.', 'We sold 910 KWD, as expected.', 'We met the forecast of 910 KWD.',
+            "نتوقع للشهور:\n- أكتوبر: بعنا 910 د.ك\n- نوفمبر 955 د.ك",
+        ] as $a) $this->assertSame(['910'], $f->expectedAsMeasured($a), $a);
+        foreach ([
+            'حققنا 4,200 د.ك، ونتوقع 12,500 د.ك في نهاية السنة.', 'بلغت المبيعاتُ المتوقَّعةُ 910 د.ك.', 'من المتوقَّع أن نبلغ 12,500 د.ك.', '12,500 د.ك هي المتوقَّعُ في نهاية السنة.', 'بين 870.5 و955 د.ك متوقَّعةٌ في أكتوبر.',
+            'بعنا 4,200 د.ك، أقلَّ من المتوقَّع وهو 12,500 د.ك.', 'كما ذكرنا، نتوقع 12,500 د.ك.', 'We sold 4,200 KWD and expect 12,500 KWD.', "بعنا 4,200 د.ك حتى الآن، ونتوقع للشهور:\n- أكتوبر 910 د.ك\n- نوفمبر 955 د.ك",
+        ] as $a) $this->assertSame([], $f->expectedAsMeasured($a), $a);
+    }
+
+    /** الشهرُ قبل مبلغه: «ديسمبر 12,345» ليست يومَ 12 */
+    public function test_شهرٌ_بجنب_مبلغٍ_ليس_تاريخاً(): void
+    {
+        $f = new AnswerFigures([self::reading(['tool' => 'x', 'measured' => [['value' => '12345.678', 'currency' => 'KWD'], ['value' => '12.5', 'currency' => 'KWD'], ['value' => '7345.67', 'currency' => 'USD']]])]);
+        foreach (['نتوقع في ديسمبر 12,345.678 د.ك.', 'في ديسمبر ١٢٬٣٤٥٫٦٧٨ د.ك.', 'December 12,345.678 KWD.', 'في مايو 12.5 د.ك.', 'المبيعات 7,345.67 ديسمبر الماضي.', 'في ديسمبر 12, 2026 و15 مايو 2026 و3 من يناير.', 'يوم 12 ديسمبر، 2026.'] as $a) $this->assertSame([], $f->unsupported($a), $a);
+        $this->assertSame(['12,345'], $f->unsupported('في ديسمبر 12,345 د.ك.'), 'وما لا سندَ له يُسمّى كاملاً لا بعد فاصلته');
+    }
 }

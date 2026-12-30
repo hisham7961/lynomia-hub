@@ -281,7 +281,7 @@ class SecurityController extends Controller
         $u = \App\Models\User::withTrashed()->find($userId);
         abort_unless($u, 404);
 
-        $n = \App\Support\Security\Sessions::revokeAll($u, null, 'إنهاء إداري لكل الجلسات');
+        $n = \App\Support\Security\Sessions::closeAll($u, 'إنهاء إداري لكل الجلسات');
 
         hub_audit('إنهاء جلسات مستخدم', null, null, $u->name . " — {$n} جلسة");
 
@@ -289,7 +289,7 @@ class SecurityController extends Controller
         // التدفقاتُ (تنبيهٌ للمالكين، تليجرام…) كأي حدث. فشلُ الإطلاق لا يُفشل الفعل.
         try { \App\Support\Platform\FlowRunner::fire('sessions_revoked', 'users', $u); } catch (\Throwable $e) { report($e); }
 
-        return back()->with('ok', "🔌 أُنهيت {$n} جلسة لـ«{$u->name}» على كل الأجهزة");
+        return back()->with('ok', "🔌 أُنهيت {$n} جلسة لـ«{$u->name}» على كل الأجهزة، ومنها التطبيق");
     }
 
     /**
@@ -306,7 +306,7 @@ class SecurityController extends Controller
         abort_unless($u, 404);
 
         $keep = (string) session('hub.sl', '');
-        $n = \App\Support\Security\Sessions::revokeAll($u, $keep !== '' ? $keep : null, 'إنهاء الجلسات الأخرى (إدارة)');
+        $n = \App\Support\Security\Sessions::closeAll($u, 'إنهاء الجلسات الأخرى (إدارة)', $keep !== '' ? $keep : null);
 
         hub_audit('إنهاء جلسات مستخدم', null, null, $u->name . " — {$n} جلسة (عدا جلسة المنفّذ)");
 
@@ -569,9 +569,9 @@ class SecurityController extends Controller
 
         return \App\Models\User::withTrashed()->get(['id', 'companies'])
             ->filter(function ($u) use ($cids) {
-                $cos = array_values(array_filter(array_map('strval', is_array($u->companies) ? $u->companies : [])));
+                $cos = \App\Support\Access\CompanyGrants::listed($u);
 
-                return ! $cos || array_intersect($cos, $cids);
+                return $cos === null || array_intersect($cos, $cids);
             })->pluck('id')->map(fn ($v) => (string) $v)->values()->all();
     }
 

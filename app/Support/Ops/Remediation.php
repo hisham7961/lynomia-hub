@@ -41,6 +41,8 @@ class Remediation
         'customer' => 'عميل توقّف عن الشراء',
         'compliance' => 'التزام أو خطر يحتاج عملاً',
         'continuity' => 'خطة استمرارية تحتاج عملاً',
+        'cash' => 'متابعة النقد القادم',
+        'budget' => 'متابعة مصروف مقابل موازنته',
         // يفتحها من اعتمد اقتراحَ موظفٍ رقميّ (`Ai\Workforce\FollowUp`)
         'digital' => 'متابعة اقترحها موظف رقمي',
     ];
@@ -49,7 +51,7 @@ class Remediation
     public const PRIORITY = [
         'quality' => 'متوسطة', 'kpi' => 'عالية', 'okr' => 'عالية', 'sla' => 'عاجلة',
         'sales' => 'عالية', 'supply' => 'عالية', 'customer' => 'عالية', 'digital' => 'متوسطة',
-        'compliance' => 'عالية', 'continuity' => 'عالية',
+        'compliance' => 'عالية', 'continuity' => 'عالية', 'cash' => 'عالية', 'budget' => 'عالية',
     ];
 
     /** عرضُ عمود `tasks.title` — القصُّ بـ`mb_substr` عند الكاتب لا عند المحرّك */

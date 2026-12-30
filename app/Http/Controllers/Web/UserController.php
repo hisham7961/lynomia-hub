@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Access\CompanyGrantDesk;
+use App\Support\Access\CompanyGrants;
 use App\Support\Security\Escalation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -110,7 +112,7 @@ class UserController extends Controller
         $this->gate();
 
         return view('users.form', ['u' => null, 'roles' => $this->assignableRoles(),
-            'companies' => $this->companies(), 'reach' => null]);
+            'companies' => $this->companies(), 'reach' => null, 'grants' => null]);
     }
 
     public function store(Request $r)
@@ -141,13 +143,15 @@ class UserController extends Controller
          * غيرَ معزول — بابٌ خلفيّ يرى المنشأة كلها، ويصنعه لنفسه بسطرٍ واحد.
          * الجديدُ يرث حصرَ منشئه، ولا يتجاوزه: التقاطعُ لا الاتحاد.
          */
-        if (($mine = hub_company_ids()) !== null) {
-            $data['companies'] = $data['companies']
-                ? array_values(array_intersect($data['companies'], $mine))
-                : array_values($mine);
+        // وما يراه بمنحةٍ مؤرَّخة لا يمنحه على الدوام: تنتهي عنه ويبقى لغيره
+        if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
+            abort_if($mine === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
+            // وتقاطعٌ فارغٌ يسقط على نطاقه: القائمةُ الفارغة تُقرأ «بلا قيد» فيولد الحسابُ يرى الكلّ
+            $data['companies'] = array_values(array_intersect($data['companies'], $mine)) ?: array_values($mine);
         }
         // بصمة تجديد كلمة المرور: بغيرها يكذب فحص «لم تُجدَّد منذ سنة» على كل حسابٍ جديد
         $data['password_changed_at'] = now();
+        $data['must_change_password'] = $r->boolean('_ask_change');
         $u = User::create($data);
 
         /*
@@ -173,7 +177,8 @@ class UserController extends Controller
 
         return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles($user),
             'companies' => $this->companies(),
-            'reach' => $user->role ? RoleController::reach($user->role) : null]);
+            'reach' => $user->role ? RoleController::reach($user->role) : null,
+            'grants' => CompanyGrantDesk::sheet(auth()->user(), $user)]);
     }
 
     public function update(Request $r, User $user)
@@ -228,13 +233,16 @@ class UserController extends Controller
              * القائمة) يسقط على **نطاقه** لا على قائمةٍ فارغة — فالفارغةُ تُقرأ
              * «بلا قيد» (hub_company_ids تُعيد null) فتُطلق الحسابَ لا تحصره.
              */
-            if (($mine = hub_company_ids()) !== null) {
-                $sent = array_values(array_intersect($sent ?: [], $mine)) ?: array_values($mine);
+            if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
+                // وما يراه بمنحةٍ مؤرَّخة: لا يمنحه على الدوام ولا يُسقطه عمّن هو له
+                $seen = array_intersect(array_map('strval', $prev), hub_company_ids() ?? []);
+                $sent = $mine === [] ? $prev
+                    : (array_values(array_intersect($sent ?: [], [...$mine, ...$seen])) ?: array_values($mine));
             }
             $data['companies'] = $sent;
         }
         if (empty($data['password'])) unset($data['password']);
-        else $data['password_changed_at'] = now();
+        else $data = ['password_changed_at' => now(), 'must_change_password' => ! $isSelf && $r->boolean('_ask_change')] + $data;
 
         // آخر مالكٍ نشط لا يُوقَف: إيقافه يقفل الأدوار والإعدادات والأمان على الجميع
         if ($data['status'] === User::STATUS_SUSPENDED && $user->role?->is_owner && self::activeOwners() <= 1) {
@@ -259,10 +267,9 @@ class UserController extends Controller
         // كانت الجلساتُ الحيّة وكعكةُ «تذكّرني» تبقى صالحةً بعدها — فمهاجمٌ أُعيد ضبطُ
         // كلمةِ ضحيّته يبقى داخلاً حتى يخرج بنفسه. الطرحُ نفسُه الذي يفعله تغييرُ الكلمة الذاتيّ.
         if (! empty($data['password'])) {
-            \App\Support\Security\Sessions::revokeAll($user, null);
-            // AUTH-1: وجلساتُ الجوال أيضاً — بلا هذا كان التدقيقُ يُدوّن sessions_revoked=true
+            // AUTH-1: وجلساتُ الجوال معها — بلا هذا كان التدقيقُ يُدوّن sessions_revoked=true
             // بينما رمزُ تحديثِ الجوال يبقى حيّاً يُدوَّر، فيبقى المقتحمُ داخلاً رغم إعادة الضبط.
-            \App\Support\Mobile\MobileSessionService::revokeAllForUser($user, 'إعادةُ تعيين كلمة المرور');
+            \App\Support\Security\Sessions::closeAll($user, 'إعادةُ تعيين كلمة المرور');
             hub_audit('إعادة تعيين كلمة مرور', 'users', $user->id, $user->name, ['after' => ['by' => auth()->user()?->name, 'sessions_revoked' => true]]);
             hub_notify($user->id, 'security', 'أُعيد ضبطُ كلمة مرورك بواسطة ' . (auth()->user()?->name ?? 'الإدارة') . ' وأُنهيت جلساتُك القديمة — إن لم تطلب ذلك راجع مدير النظام فوراً', 'users', $user->id);
         }

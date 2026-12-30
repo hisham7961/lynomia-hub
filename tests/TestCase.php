@@ -42,6 +42,10 @@ abstract class TestCase extends BaseTestCase
         // وعزلُ أسعارِ الصرف: ذاكرتُها ساكنةٌ كذلك، وسعرُ «USD» من اختبارٍ سابقٍ يحوّل «دولار» في التالي.
         \App\Support\Finance\Currency::flush();
 
+        // وميزانيّةُ وقت البحث السريع: جهازٌ مزدحمٌ يجاوزها فتأتي النتائجُ جزئيّة، فيسقط اختبارٌ ليس عن
+        // الوقت (٥٩ استعلاماً بدل ٩٤). يضبطها `SearchBudgetTest` وحدَه.
+        \App\Http\Controllers\Web\SearchController::$miniBudgetMs = PHP_INT_MAX;
+
         // وعزلُ مهلةِ التنفيذ: متحكّماتٌ تطلب `set_time_limit(300)` (النسخُ والهجرةُ من
         // الواجهة) فتبقى سقفاً على **بقيّة العمليّة** — فكانت الحزمةُ في عمليّةٍ واحدة تموت
         // «Maximum execution time» قربَ ذيلها على جهازٍ مشغول. كلُّ اختبارٍ يبدأ بلا سقف.
@@ -115,6 +119,12 @@ abstract class TestCase extends BaseTestCase
     {
         \App\Models\Setting::updateOrCreate(['key' => $key], ['value' => $value]);
         \Illuminate\Support\Facades\Cache::forget('settings:all');
+    }
+
+    /** أكّد صاحبُ الجلسة هويّتَه قبل قليل: ما يعتمد رسمياً يطلب ذلك */
+    protected function identityConfirmed(): static
+    {
+        return $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
     }
 
     protected function seedCore(): void

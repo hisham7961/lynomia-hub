@@ -188,6 +188,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     Route::get('approvals/{id}', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalShow'])->name('mobile.approvals.show');
     Route::post('approvals/{id}/approve', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalApprove'])->name('mobile.approvals.approve');
     Route::post('approvals/{id}/reject', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalReject'])->name('mobile.approvals.reject');
+    Route::post('approvals/{id}/withdraw', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalWithdraw'])->name('mobile.approvals.withdraw');
+    Route::post('approvals/{id}/take-back', [\App\Http\Controllers\Api\MobileWorkController::class, 'approvalTakeBack'])->name('mobile.approvals.takeback');
 
     // D.5 — اللوحة · D.6 — البحث · D.7 — التفضيلات (حرفيّةٌ أُحاديّةُ المقطع قبل `{module}`)
     Route::get('home', [\App\Http\Controllers\Api\MobileWorkController::class, 'home'])->name('mobile.home');
@@ -256,6 +258,7 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     Route::post('notifications/read-all', [\App\Http\Controllers\Api\MobileCommController::class, 'markAllRead'])->name('mobile.notifications.read_all');
     Route::get('notifications/{id}/target', [\App\Http\Controllers\Api\MobileCommController::class, 'notificationTarget'])->name('mobile.notifications.target');
     Route::post('notifications/{id}/read', [\App\Http\Controllers\Api\MobileCommController::class, 'markRead'])->name('mobile.notifications.read');
+    Route::post('notifications/{id}/acknowledge', [\App\Http\Controllers\Api\MobileCommController::class, 'acknowledgeAlert'])->name('mobile.notifications.acknowledge');
 
     // E.3 — التعليقات (reuse CommentService::guardTarget — نقطةُ التخويلِ الوحيدة · F2)
     Route::get('comments', [\App\Http\Controllers\Api\MobileCommController::class, 'comments'])->name('mobile.comments.index');
@@ -403,6 +406,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     Route::get('dm/messages/{id}/attachment', [\App\Http\Controllers\Api\MobileRecordExtrasController::class, 'dmAttachment'])->name('mobile.dm.attachment');
     // نسخُ السجلّ (رقم/متى/من) — ثلاثيّةُ المقطع، قبل `{module}/{id}` انضباطاً (F9)
     Route::get('{module}/{id}/versions', [\App\Http\Controllers\Api\MobileRecordExtrasController::class, 'versions'])->name('mobile.versions.index');
+    // من قرأ السجل (D-032) — لمن له رايةُ التدقيق
+    Route::get('{module}/{id}/reads', [\App\Http\Controllers\Api\MobileRecordExtrasController::class, 'reads'])->name('mobile.reads.index');
 
     // D.2/D.3 — إجراءاتُ المورد: لاحقةُ `/actions` **قبل** `{module}/{id}` (المقطعُ
     // الحرفيّ `actions` يميّزها، ومع ذلك تُسجَّل أوّلاً انضباطاً · F9)

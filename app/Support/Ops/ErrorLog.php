@@ -331,7 +331,7 @@ class ErrorLog
             foreach (self::watchers() as $uid) {
                 hub_notify($uid, 'error',
                     '💥 عطلٌ جديد' . $where . ': ' . mb_substr(self::redact($message), 0, 300) . $last,
-                    'errors', null);
+                    'errors', null, ['severity' => $severity]);
             }
         } catch (\Throwable $e) {
             // صمت: التنبيه خدمةٌ للخطأ لا عبءٌ عليه

@@ -98,12 +98,13 @@ class HubAutomation extends Command
         $ci = $this->custodyInsights();
         $pf = $this->employeePerformance();
         $px = $this->proposalsExpire();
+        $al = $this->approvalsLife();
         $ps = $this->projectSources();
         $pu = $this->understanding();
         $ki = $this->kpiInsights();
         $re = $this->requestEstimates();
 
-        $this->info("المتكررات: {$g['docs']} مستند مولّد، {$g['manual']} تذكير يدوي · القواعد: {$a['hits']} تنبيه ({$a['rules']} قاعدة)، {$a['esc']} مُتصاعد، {$a['outbox']} رسالة صادرة · توقيعات: {$e} تذكير · عقود: {$c['expired']} انتهاء، {$c['drafts']} مسودة تجديد · ميزانيات: {$b} تنبيه · التزامات: {$o} متأخر · إشعارات: {$p} مُقلَّم · أهداف: {$k} محدَّث · حضور: {$w} غياب مختوم · تقارير: {$rr} تنبيهُ نقص · إشارات: {$s} تصرّفٌ يتيمٌ مُشذَّب · هوامش: {$m} لقطة · المدقّق: {$au['opened']} نتيجةٌ جديدة، {$au['resolved']} زال شرطُها · العقلُ الثاني: {$br} مقطعاً مُضمَّناً · ملخّصاتُ المشاريع: {$rd} محدَّثاً · تحليلُ العهد: {$ci} صنفاً · تقاريرُ الأداء: {$pf} مولَّداً · اقتراحاتٌ منتهية: {$px} · مصادرُ المشاريع: {$ps['files']} ملفّاً و{$ps['sites']} موقعاً · ملفّاتُ الفهم: {$pu} مبنيّاً · تحليلُ المؤشّرات: {$ki} · تقديراتُ الطلبات: {$re}");
+        $this->info("المتكررات: {$g['docs']} مستند مولّد، {$g['manual']} تذكير يدوي · القواعد: {$a['hits']} تنبيه ({$a['rules']} قاعدة)، {$a['esc']} مُتصاعد، {$a['outbox']} رسالة صادرة · توقيعات: {$e} تذكير · عقود: {$c['expired']} انتهاء، {$c['drafts']} مسودة تجديد · ميزانيات: {$b} تنبيه · التزامات: {$o} متأخر · إشعارات: {$p} مُقلَّم · أهداف: {$k} محدَّث · حضور: {$w} غياب مختوم · تقارير: {$rr} تنبيهُ نقص · إشارات: {$s} تصرّفٌ يتيمٌ مُشذَّب · هوامش: {$m} لقطة · المدقّق: {$au['opened']} نتيجةٌ جديدة، {$au['resolved']} زال شرطُها · العقلُ الثاني: {$br} مقطعاً مُضمَّناً · ملخّصاتُ المشاريع: {$rd} محدَّثاً · تحليلُ العهد: {$ci} صنفاً · تقاريرُ الأداء: {$pf} مولَّداً · اقتراحاتٌ منتهية: {$px} · طلباتُ موافقةٍ انتهت مهلتُها: {$al['expired']}، تنتهي اليوم: {$al['today']} · مصادرُ المشاريع: {$ps['files']} ملفّاً و{$ps['sites']} موقعاً · ملفّاتُ الفهم: {$pu} مبنيّاً · تحليلُ المؤشّرات: {$ki} · تقديراتُ الطلبات: {$re}");
 
         if (! $this->dry) \App\Support\Ops\Health::beat('automation', (int) round((microtime(true) - $t0) * 1000));
         return self::SUCCESS;
@@ -268,6 +269,24 @@ class HubAutomation extends Command
             report($e);
 
             return 0;
+        }
+    }
+
+    /**
+     * طلباتُ الموافقة التي فاتت مهلتُها تُغلق ويُبلَّغ أصحابُها، وما ينتهي اليوم يُذكَّر به من ينتظر قرارَه.
+     * بلا مهلةٍ مضبوطة (`approval.expire_days`) لا طلبَ له موعد، فلا شيء هنا.
+     *
+     * @return array{expired: int, today: int}
+     */
+    protected function approvalsLife(): array
+    {
+        try {
+            return ['expired' => \App\Support\Platform\Approvals\ApprovalLife::expireDue($this->dry),
+                'today' => \App\Support\Platform\Approvals\ApprovalLife::lastDay($this->dry)];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['expired' => 0, 'today' => 0];
         }
     }
 
@@ -467,7 +486,7 @@ class HubAutomation extends Command
         try {
             $budgets = DB::table('budgets')->whereNull('deleted_at')
                 ->where('status', 'نشطة')->whereNotNull('alert_pct')->where('alert_pct', '>', 0)
-                ->where('amount', '>', 0)->limit(300)->get();
+                ->where('amount', '>', 0)->when(\App\Support\Platform\SchemaCache::hasColumn('budgets', 'basis'), fn ($q) => $q->whereNull('basis'))->limit(300)->get();   // موازنةُ المؤشّر لها راصدُها، والعمودُ قد يسبقه الكود
             foreach ($budgets as $b) {
                 // النسبةُ من عملةِ الميزانية وما حُوِّل إليها بسعرِه — فلا إنذارَ من مجموعٍ مخلوط
                 $ba = hub_budget_actual($b);
@@ -492,7 +511,7 @@ class HubAutomation extends Command
                         HubNotification::create([
                             'user_id' => $ru->id, 'kind' => $kind,
                             'text' => Str::limit("📊 الميزانية «{$b->name}»" . ($hit ? " بلغت {$ba['pct']}٪ من مخصصها" : " لا يُعرف كم بلغت: المحسوب {$ba['pct']}٪")
-                                . ' (' . number_format($ba['spent'], 2) . ' من ' . number_format($ba['amount'], 2) . ' ' . $ba['currency'] . ')'
+                                . ' (' . \App\Support\Finance\Currency::format($ba['spent'], $ba['currency']) . ' من ' . \App\Support\Finance\Currency::text($ba['amount'], $ba['currency']) . ')'
                                 . ($note !== '' ? ' — ' . $note : ''), 590),
                             'module' => 'budgets', 'record_id' => $b->id,
                             'read' => false, 'created_at' => now(),
@@ -531,6 +550,9 @@ class HubAutomation extends Command
                 // NoOverflow: مرساةُ ٣١ يناير كانت تقفز فبراير (addMonths يفيض
                 // إلى ٣ مارس) وتنجرف للأبد — نفس صنف عيب التقارير المُصلَح
                 $after = Carbon::parse($rec->next)->addMonthsNoOverflow($months)->toDateString();
+
+                // تقدّمُ الموعدِ لا يقول إنه دُفع: يبقى يومُه مكتوباً، ويسأل عنه النقدُ القادمُ الدفاترَ
+                $rec->meta = [\App\Support\Metrics\Planning\Commitments::PASSED_ON => $onDate] + (array) $rec->meta;
 
                 if ($rec->auto_post) {
                     $doc = null;
@@ -585,7 +607,7 @@ class HubAutomation extends Command
 
                     $docs++;
                     $this->notifyMonitors('recur',
-                        "توليد تلقائي: {$rec->name} — " . number_format((float) $rec->amount, 2) . ' ' . ($rec->currency ?: ''),
+                        "توليد تلقائي: {$rec->name} — " . \App\Support\Finance\Currency::text($rec->amount, $rec->currency),
                         'fin', $doc?->id);
                 } else {
                     $manual++;
@@ -766,10 +788,11 @@ class HubAutomation extends Command
             // معلَنة — audit.retention_days للأبد افتراضاً، ولا كودَ تقليمٍ لها عمداً · ق٦.)
             // المدَدُ من الإعدادات لا من الشيفرة.
             if (\Illuminate\Support\Facades\Schema::hasTable('outbox')) {
-                $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed'])
+                $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed', 'skipped'])
                     ->where('created_at', '<', now()->subDays(max(30, (int) setting('retention.outbox_days', 180))))->delete();
             }
             $n += $per['flow_runs'] = \App\Support\Platform\FlowMonitor::prune((int) setting('retention.flow_runs_days', 90));
+            $n += $per['record_reads'] = \App\Support\Access\RecordReads::prune();
             if (\Illuminate\Support\Facades\Schema::hasTable('webhook_deliveries')) {
                 $n += $per['webhook_deliveries'] = DB::table('webhook_deliveries')->where('state', 'failed')
                     ->where('created_at', '<', now()->subDays(max(14, (int) setting('retention.webhook_failed_days', 90))))->delete();
@@ -859,6 +882,7 @@ class HubAutomation extends Command
             // نصفَ ملفٍ على القرص. تُكنَس عند كل إنهاء رفعةٍ أيضاً، وهذه شبكةُ
             // أمانٍ ليوم لا يُنهي فيه أحدٌ رفعةً أصلاً.
             $n += $per['chunk_files'] = \App\Support\Collaboration\ChunkedUpload::prune();
+            $n += $per['open_copies'] = \App\Support\Documents\Sealing\KeptFile::sweep();
 
             // **وكاشُ الاستكشاف البائت**: باركود سُئل عنه المزوّدون قبل أشهرٍ
             // طويلة لا يستحق صفاً — إعادةُ مسحِه تسألهم من جديد فتتجدد إجابتُه.

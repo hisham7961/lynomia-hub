@@ -34,7 +34,7 @@ class ResolveChunkedUploads
     {
         if (! auth()->id()) return $next($request);
 
-        $claimed = false;
+        $claimed = [];
 
         /*
          * **من حقيبة الإدخال لا من `all()`.**
@@ -57,7 +57,7 @@ class ResolveChunkedUploads
 
             $request->files->set($field, $file);
             $request->request->remove($key);
-            $claimed = true;
+            $claimed[] = hub_str($val['token'] ?? '');
         }
 
         // دفعةٌ من ملفات: `_chunks[]` ← `files[]` (بترتيب اختيارها كما أُرسلت)
@@ -67,24 +67,29 @@ class ResolveChunkedUploads
             foreach (array_slice($batch, 0, self::MAX_CLAIMS) as $one) {
                 if (! is_array($one)) continue;
                 $file = ChunkedUpload::claim(hub_str($one['token'] ?? ''), hub_str($one['name'] ?? 'ملف'));
-                if ($file) $files[] = $file;
+                if (! $file) continue;
+                $files[] = $file;
+                $claimed[] = hub_str($one['token'] ?? '');
             }
             if ($files) {
                 // ما وصل مقطَّعاً يُضاف إلى ما وصل عادياً في الطلب نفسه — لا يدهسه
                 $existing = $request->files->get('files');
                 $existing = is_array($existing) ? $existing : ($existing ? [$existing] : []);
                 $request->files->set('files', array_values(array_merge($existing, $files)));
-                $claimed = true;
             }
             $request->request->remove('_chunks');
         }
 
-        if ($claimed) {
+        if ($claimed !== []) {
             // إسقاطُ خبيئة الملفات المحوَّلة كي يرى المتحكّمُ ما حُقن للتوّ
             (function () { $this->convertedFiles = null; })->call($request);
             $request->attributes->set(self::FLAG, true);
         }
 
-        return $next($request);
+        $response = $next($request);
+        // حُفظ الملفُّ أو رُدّ النموذج: لا تبقى نسختُه المجمَّعةُ على القرص حتى الكنس. والمتصفّحُ يرفعه من جديدٍ إن رُدّ
+        foreach ($claimed as $token) ChunkedUpload::forget($token);
+
+        return $response;
     }
 }

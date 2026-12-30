@@ -64,8 +64,8 @@
                 @if ($it['act'])
                     {{-- الحسم من هنا: القرار الذي ينتظرك لا يستحق ثلاث شاشات --}}
                     <footer>
-                        <form method="POST" action="{{ $it['act']['ok'] }}" data-confirm="اعتماد «{{ $it['title'] }}» وتنفيذه؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><button class="btn ok sm">✔ اعتماد</button></form>
-                        <form method="POST" action="{{ $it['act']['no'] }}" data-confirm="رفض «{{ $it['title'] }}»؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><button class="btn ghost sm">✕ رفض</button></form>
+                        <form method="POST" action="{{ $it['act']['ok'] }}" data-confirm="اعتماد «{{ $it['title'] }}»؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><input type="hidden" name="seen_digest" value="{{ $it['act']['digest'] ?? '' }}"><button class="btn ok sm">✔ اعتماد</button></form>
+                        <form method="POST" action="{{ $it['act']['no'] }}" data-confirm="رفض «{{ $it['title'] }}»؟">@csrf<input type="hidden" name="seen" value="{{ $it['act']['seen'] ?? '' }}"><input type="hidden" name="seen_digest" value="{{ $it['act']['digest'] ?? '' }}"><button class="btn ghost sm">✕ رفض</button></form>
                     </footer>
                 @endif
             </article>
@@ -82,6 +82,19 @@
         </div>
     @endif
 </section>
+
+@if (count($mine ?? []))
+<section class="card" id="my-requests" aria-label="طلباتي المعلّقة">
+    <h3>طلباتي المعلّقة</h3>
+    @foreach ($mine as $a)
+        <div class="vrow">
+            <div style="flex:1;min-width:0">@if (in_array((string) $a->id, $mineOpen, true))<a class="lnk" href="{{ route('m.show', ['approvals', $a->id]) }}">{{ $a->title }}</a>@else<b>{{ $a->title }}</b>@endif
+                <div class="sub">قدّمتَه {{ $a->created_at?->diffForHumans() }}، {{ \App\Support\Platform\Approvals\ApprovalChain::ordered($a) ? 'الدورُ الآن: ' . \App\Support\Platform\Approvals\ApprovalChain::standing($a) : 'ينتظر القرار' }}{{ $a->expires_at ? '. تنتهي مهلتُه ' . $a->expires_at->format('Y-m-d') : '' }}</div></div>
+            <form method="POST" action="{{ route('approvals.withdraw', $a->id) }}" data-confirm="سحب «{{ $a->title }}»؟ لن يُحسم ولن يُنفَّذ.">@csrf<button class="btn ghost sm" type="submit">سحب</button></form>
+        </div>
+    @endforeach
+</section>
+@endif
 
 <div class="pe-file">@include('portal._hr')
 </div>

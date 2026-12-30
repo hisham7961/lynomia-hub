@@ -3,9 +3,10 @@
 namespace App\Traits;
 
 use App\Models\RecordVersion;
+use App\Support\Platform\Modules\VersionRestore;
 use Illuminate\Support\Facades\Auth;
 
-/** إصدارات السجلات: رقم يتصاعد تلقائياً + لقطة كاملة لكل حفظ، مع استرجاع أي نسخة */
+/** إصدارات السجلات: رقم يتصاعد تلقائياً + لقطة كاملة لكل حفظ، تُستعاد عبر {@see VersionRestore} */
 trait HasVersions
 {
     protected static function bootHasVersions(): void
@@ -20,6 +21,7 @@ trait HasVersions
         // نزيد الرقم فقط عند تغيّر فعلي — الحفظ بلا تغيير لا ينشئ نسخة جديدة
         static::updating(function ($m) {
             if ($m->isDirty()) {
+                VersionRestore::complete($m);
                 $m->version = ((int) $m->version) + 1;
             }
         });
@@ -47,7 +49,7 @@ trait HasVersions
                 'module'     => static::MODULE,
                 'record_id'  => $m->getKey(),
                 'version'    => $version,
-                'snapshot'   => json_encode($m->auditable(), JSON_UNESCAPED_UNICODE),
+                'snapshot'   => json_encode(VersionRestore::snapshot($m), JSON_UNESCAPED_UNICODE),
                 'changed_by' => Auth::id(),
                 'created_at' => now(),
             ]);
@@ -59,38 +61,5 @@ trait HasVersions
         return RecordVersion::where('module', static::MODULE)
             ->where('record_id', $this->getKey())
             ->orderByDesc('version');
-    }
-
-    /**
-     * استعادةُ لقطةٍ قديمة.
-     *
-     * **وضعُ الحقول يسري هنا كما في نموذج التعديل**: اللقطةُ تحمل كل عمود، وكان
-     * `fill()` يكتبها جميعاً — فمن حقلُ الراتب عنده «مخفيّ» أو «قراءة فقط»
-     * يستعيد نسخةً فيُعيد كتابة راتبٍ لا يراه أصلاً، بضغطةٍ واحدةٍ لا يُقرأ فيها
-     * ما يُكتب. ما لا يملك المستخدم كتابته لا يُستعاد، ويبقى على قيمته الحالية.
-     */
-    public function restoreVersion(int $version, $user = null): bool
-    {
-        $v = $this->versions()->where('version', $version)->orderBy('id')->first();
-        if (! $v) return false;
-
-        $data = collect($v->snapshot)->except(['id', 'version', 'created_at', 'updated_at', 'deleted_at']);
-
-        $module = static::MODULE;
-        $user = $user ?? Auth::user();
-        if ($user && ! $user->role?->is_owner && ($def = hub_mod($module))) {
-            // خريطةُ عمود ← مفتاح الحقل: اللقطة بأعمدة القاعدة وقواعد الحقول بمفاتيحها
-            $locked = [];
-            foreach ($def['fields'] ?? [] as $f) {
-                if (hub_field_mode($user, $module, (string) ($f['key'] ?? '')) !== '') {
-                    $locked[] = (string) ($f['col'] ?? $f['key'] ?? '');
-                }
-            }
-            $data = $data->except(array_filter($locked));
-        }
-
-        $this->fill($data->all());
-
-        return $this->save();
     }
 }

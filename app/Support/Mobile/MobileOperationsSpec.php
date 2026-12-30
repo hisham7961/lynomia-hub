@@ -22,7 +22,7 @@ final class MobileOperationsSpec
         $obj = fn (array $p) => ['type' => 'object', 'properties' => $p];
         $arr = fn (array $x) => ['type' => 'array', 'items' => $x];
 
-        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + [
+        return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + [
             'OpsDaily' => $obj(['labels' => $arr($s), 'ok' => $arr($i), 'bad' => $arr($i), 'total' => $i, 'failed' => $i]),
             'OpsFlow' => $obj(['id' => $s, 'name' => $s, 'enabled' => $b, 'module' => $s, 'module_label' => $s, 'trigger' => $s,
                 'condition' => $sN, 'actions' => $arr($obj(['type' => $sN, 'label' => $s, 'text' => $sN])), 'runs' => $i,
@@ -32,7 +32,8 @@ final class MobileOperationsSpec
                 'steps' => $arr($obj(['type' => $sN, 'label' => $s, 'ok' => $b, 'error' => $sN]))]),
             'OpsKpi' => $obj(['id' => $s, 'name' => $s, 'value' => $n, 'shown' => $s, 'target' => $n, 'target_shown' => $s, 'good' => $s,
                 'health' => ['type' => 'string', 'enum' => array_keys(\App\Support\Insights\KpiCentre::HEALTH)], 'health_label' => $s,
-                'explain' => $s, 'owner' => $sN, 'variance_pct' => $n, 'trend' => $arr($obj(['at' => $dt, 'value' => ['type' => 'number']]))]),
+                'explain' => $s, 'owner' => $sN, 'variance_pct' => $n, 'trend' => $arr($obj(['at' => $dt, 'value' => ['type' => 'number']])),
+                'rule' => $obj(['version' => $i, 'since' => $dt, 'sources' => $arr($obj(['module' => $s, 'label' => $s, 'reads' => $s, 'visible' => $b]))])]),
             'OpsIntegration' => $obj(['key' => $s, 'name' => $s, 'direction' => ['type' => 'string', 'enum' => ['in', 'out', 'both']], 'about' => $s,
                 'health' => $s, 'health_label' => $s, 'tone' => $s, 'state' => $s, 'last_ok_at' => $dt, 'last_fail_at' => $dt, 'last_error' => $sN,
                 'stats' => $arr($obj(['label' => $s, 'value' => $s]))]),
@@ -72,7 +73,7 @@ final class MobileOperationsSpec
         $before = $qp('before', 'integer', 'مؤشّرُ الصفحة التالية (`next_before`)');
         $op = fn (string $sum, array $ok, array $err = ['403', '404'], array $more = []) => ['tag' => 'operations', 'summary' => $sum, 'ok' => $env($ok), 'errors' => $err] + $more;
 
-        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + [
+        return MobileBooksSpec::opMeta() + MobileReportsSpec::opMeta() + MobileWorkforceSpec::opMeta() + MobileStrategySpec::opMeta() + MobileDutiesSpec::opMeta() + MobileOutlookSpec::opMeta() + [
             'mobile.ops.overview' => $op('نظرةُ التشغيل: عدّاداتٌ بنطاقي · المهامُّ بالحالة · صندوقُ ما ينتظرني · نبضُ الأتمتة (للمالك) · `access` بما يُتاح من المراكز',
                 $obj(['counts' => $arr($any), 'tasks_by_status' => $arr($obj(['label' => $s, 'value' => $i])),
                     'inbox' => $obj(['total' => $i, 'late' => $i, 'items' => $arr($any)]),
@@ -85,7 +86,7 @@ final class MobileOperationsSpec
             'mobile.ops.options' => $op('خياراتُ حقلٍ مرجعيّ بنطاقي (ومنها users) — لمن يملك حقلاً يكتبه يشير إليه',
                 $obj(['ref' => $s, 'total' => $i, 'items' => $arr($obj(['id' => $s, 'name' => $s]))]), ['403', '404'],
                 ['params' => [$qp('q', 'string', 'بحثٌ بالاسم')]]),
-            'mobile.ops.kpis' => $op('مؤشّراتُ الأداء بقيمتها وهدفها وحكمِها واتّجاهِها — monitor/opsAnalytics',
+            'mobile.ops.kpis' => $op('مؤشّراتُ الأداء بقيمتها وهدفها وحكمِها واتّجاهِها، ونسخةِ قاعدتها ومصدرها. الاتّجاهُ من يومِ بدأت القاعدةُ الحالية — monitor/opsAnalytics',
                 $obj(['summary' => ['type' => 'object', 'additionalProperties' => $i], 'items' => $arr($ref('OpsKpi'))])),
             'mobile.ops.flows.index' => $op('مساراتُ العمل بخريطتها ونبضِ آخر ١٢ تشغيلاً — للمالك',
                 $obj(['daily' => $ref('OpsDaily'), 'total' => $i, 'enabled' => $i, 'items' => $arr($ref('OpsFlow'))]), ['403', '404'],

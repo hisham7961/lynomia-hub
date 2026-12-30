@@ -34,6 +34,21 @@
             @endforeach
         </select>
 
+    @elseif ($t === 'ref' && ! empty($f['multi']) && \App\Support\Platform\Approvals\ApprovalChain::asks(is_string($module ?? null) ? $module : (string) ($def['key'] ?? ''), $f, $row ?? null))
+        {{-- الترتيبُ هو المعنى: قائمةٌ لكلِّ خطوة، وترتيبُها في الصفحة هو ترتيبُ k[] في الإرسال --}}
+        @php $sel = collect(old($k, is_array($raw) ? $raw : (json_decode($raw ?? '[]', true) ?: [])))->filter()->values(); @endphp
+        <ol style="margin:0;padding-inline-start:22px;display:grid;gap:8px">
+            @for ($i = 0; $i < max(4, $sel->count() + 2); $i++)
+                <li><select class="inp" name="{{ $k }}[]" aria-label="{{ $f['label'] }}، الخطوة {{ $i + 1 }}">
+                    <option value="">{{ $i === 0 ? '' : 'لا خطوة' }}</option>
+                    @foreach ($refOptions[$k] ?? [] as $id => $label)
+                        <option value="{{ $id }}" @selected((string) $sel->get($i) === (string) $id)>{{ $label }}</option>
+                    @endforeach
+                </select></li>
+            @endfor
+        </ol>
+        <span class="sub fhint">{{ \App\Support\Platform\Approvals\ApprovalChain::HINT }}</span>
+
     @elseif ($t === 'ref' && ! empty($f['multi']))
         {{-- رقائق اختيارٍ متعدد بدل مربع النظام الخام (Ctrl+نقر لم يعرفه أحد):
              كل خيارٍ حبةٌ تُنقر، والمختار يتوشح ✓ — والنموذج يرسل k[] نفسها بلا تغيير عقد --}}

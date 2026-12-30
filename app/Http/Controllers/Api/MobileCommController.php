@@ -13,6 +13,7 @@ use App\Support\Collaboration\Collaboration;
 use App\Support\Collaboration\CommentService;
 use App\Support\Collaboration\DmService;
 use App\Support\Collaboration\NotificationLink;
+use App\Support\Ops\AlertFindings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -88,8 +89,10 @@ class MobileCommController extends V1Controller
                 optional($last->created_at)->toDateTimeString() ?? '', (string) $last->id);
         }
 
+        $alerts = AlertFindings::standing($rows, auth()->user());
+
         return $this->ok([
-            'notifications' => $rows->map(fn ($n) => $this->notificationShape($n))->values()->all(),
+            'notifications' => $rows->map(fn ($n) => $this->notificationShape($n, $alerts[(string) $n->id] ?? null))->values()->all(),
             'unread'        => $this->unread($uid),
             'cursor'        => ['next' => $next, 'has_more' => $more, 'per' => $per],
         ]);
@@ -123,6 +126,25 @@ class MobileCommController extends V1Controller
             'target' => NotificationLink::target($n),
             'screen' => NotificationLink::screen($n),
         ]);
+    }
+
+    /**
+     * `POST notifications/{id}/acknowledge` — «أتابعه»: من أُبلغ بتنبيهٍ يُقرّ به فلا يصعد إلى من فوقه.
+     * وإعادتُه، أو إقرارٌ بعد زوال السبب، تعيد الحالَ كما هي بلا خطأ.
+     */
+    public function acknowledgeAlert(Request $r, string $id): Response
+    {
+        $this->tagMobile($r);
+        $uid = (string) auth()->id();
+        $n = HubNotification::where('user_id', $uid)->find($id);
+        if (! $n || $n->alert_id === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا تنبيهَ وراء هذا الإشعار، أو ليس لك');
+        if (AlertFindings::acknowledge((string) $n->alert_id, auth()->user()) === 'denied') {
+            return Api::error(Api::FORBIDDEN, 403, 'الإقرارُ لمن أُبلغ بالتنبيه وما زال يحقّ له أن يراه');
+        }
+        if (! $n->read) $n->forceFill(['read' => true])->save();
+
+        return $this->ok(['id' => (string) $n->id, 'read' => true, 'unread' => $this->unread($uid),
+            'alert' => AlertFindings::standing([$n], auth()->user())[(string) $n->id] ?? null]);
     }
 
     /** `POST notifications/read-all` — تعليمُ كلِّ إشعاراتي مقروءةً (منطقُ `readAll`) · E.1 */
@@ -476,7 +498,7 @@ class MobileCommController extends V1Controller
     }
 
     /** بطاقةُ إشعارٍ لصاحبه: النصُّ والنوعُ والوجهةُ القانونيّة (E.2) — لا نطاقَ غيري */
-    private function notificationShape(HubNotification $n): array
+    private function notificationShape(HubNotification $n, ?array $alert = null): array
     {
         return [
             'id'         => (string) $n->id,
@@ -488,6 +510,8 @@ class MobileCommController extends V1Controller
             'record_id'  => $n->record_id !== null ? (string) $n->record_id : null,
             'target'     => NotificationLink::target($n),   // {module,id,action} أو null
             'screen'    => NotificationLink::screen($n),
+            'escalated'  => (bool) $n->escalated,
+            'alert'      => $alert,   // حالُ التنبيه وراءه وأيُقرّ به صاحبُه — null والتصعيدُ مطفأ
             'created_at' => optional($n->created_at)->toIso8601String(),
         ];
     }

@@ -307,7 +307,7 @@ class Pricing
     {
         if ($v === null) return '—';
 
-        return number_format($v, $v == (int) $v ? 0 : Currency::decimals($cur)) . ' ' . ($cur ?: (string) setting('app.currency', 'د.ك'));
+        return Currency::text($v, $cur ?: (string) setting('app.currency', 'د.ك'));
     }
 
     public static function all(bool $fresh = false): array

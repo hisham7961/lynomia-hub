@@ -32,6 +32,7 @@ trait DutiesFixture
         $this->co = Company::create(['name_ar' => 'شركةُ الواحة', 'country' => 'الكويت', 'status' => 'نشطة']);
         $this->other = Company::create(['name_ar' => 'شركةُ التلّ', 'country' => 'الكويت', 'status' => 'نشطة']);
         foreach ([DutyBook::FEATURE, PlanBook::FEATURE] as $k) CompanyFeatures::set($this->owner, $k, $this->co->id, true, 'تجربة');
+        $this->identityConfirmed();
     }
 
     /** @param array<string, array<string, int>> $matrix @param array<string, mixed> $role */

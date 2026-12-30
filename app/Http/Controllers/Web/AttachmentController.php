@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Attachment;
 use App\Support\Collaboration\AttachmentService;
+use App\Support\Documents\Sealing\KeptFile;
+use App\Support\Documents\Sealing\SealBroken;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -143,24 +145,45 @@ class AttachmentController extends Controller
 
         $used = [];
         $packed = [];
+        $copies = [];   // نسخٌ مفكوكةٌ حتى تُغلق الحزمة: تُقرأ الملفاتُ عند إغلاقها لا عند إضافتها
+        $left = [];
+        $broken = null;
         foreach ($items as $a) {
             // طبقةُ الوثيقةِ على المورد: وثيقةٌ ممنوعةٌ صراحةً لهذا المستخدمِ لا تدخلُ الحزمةَ
             // (فلا يلتفُّ التنزيلُ الجماعيُّ على منعٍ فرديّ · المستوى 5/6)
             if (! \App\Support\Documents\DocumentPolicy::allows(auth()->user(), $a, 'download')) continue;
             $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
-            if (! is_file($abs)) continue;                      // ملفٌ مفقودٌ على القرص لا يُسقط الحزمة كلها
+            // ملفٌ مفقودٌ أو لا يُفتح لا يُسقط الحزمة كلها، ويُكتب اسمُه فيها
+            if (! is_file($abs)) {
+                $left[] = $a->original_name . ' (غير موجود على القرص)';
+
+                continue;
+            }
+            try {
+                $copy = KeptFile::copy($abs, $a->checksum);
+            } catch (SealBroken $broken) {
+                report($broken);
+                $left[] = $a->original_name . ' (تعذّر فتحه)';
+
+                continue;
+            }
 
             // اسمان متطابقان داخل الحزمة: الثاني يدهس الأول صامتاً — يُرقَّم
             $name = $this->zipEntryName((string) ($a->original_name ?: basename($a->path)), $used);
-            $zip->addFile($abs, $name);
+            $zip->addFile($copy ?? $abs, $name);
+            if ($copy !== null) $copies[] = $copy;
             $packed[] = $a;
         }
+        if ($packed !== [] && $left !== []) $zip->addFromString($this->zipEntryName('لم يدخل الحزمة.txt', $used), implode("\n", $left) . "\n");
         $zip->close();
+        KeptFile::drop(...$copies);
 
+        if ($packed === [] && $broken !== null) throw $broken;
         abort_if(! $packed, 404, 'مرفقات هذا السجل غير موجودة على القرص');
 
         foreach ($packed as $a) $a->increment('downloads');
         self::auditClassifiedAccess($packed[0]);   // الحزمةُ وصولٌ للسجل المصنَّف كلِّه (v2.399)
+        \App\Support\Access\RecordReads::saw($module, $recordId, 'file');
         DB::table('download_log')->insert(collect($packed)->map(fn ($a) => [
             'attachment_id' => $a->id, 'user_id' => auth()->id(),
             'ip' => request()->ip(),

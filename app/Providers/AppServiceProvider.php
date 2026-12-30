@@ -36,6 +36,15 @@ class AppServiceProvider extends ServiceProvider
                 : \App\Support\Ai\Ask\AskGeneratorFactory::make();
         });
 
+        // القرصُ الخاصّ: يختم المستندات على القرص إن شُغّل الختم، ويقرأ المختومَ والمقروء
+        $this->callAfterResolving('filesystem', fn ($files) => $files->extend('sealed', \App\Support\Documents\Sealing\SealedDisk::build(...)));
+        // منحُ الشركات المؤرَّخة: تُقرأ مرّةً في الطلب، وتُنسى مع كلِّ طلبٍ وكلِّ عملٍ في الطابور
+        $this->app->scoped(\App\Support\Access\CompanyGrants::class);
+        // وتفضيلاتُ من تصلهم الإشعارات كذلك
+        $this->app->scoped(\App\Support\Collaboration\NotificationChannels::class);
+        // وما عُرض من سجلّاتٍ يُسجَّل من قرأها، حتى يكتمل الردّ
+        $this->app->scoped('hub.record_reads', fn () => (object) ['on' => null, 'seen' => []]);
+
         // حداثةُ مرآة المصادر للمؤشّرات
         $this->app->bind(\App\Support\Metrics\SourceFreshness::class, \App\Support\Metrics\MirrorSourceFreshness::class);
 
@@ -65,6 +74,10 @@ class AppServiceProvider extends ServiceProvider
             fn ($e) => \App\Support\Ops\SnapshotIsolation::apply($e->connection));
         foreach (\Illuminate\Support\Facades\DB::getConnections() as $c) \App\Support\Ops\SnapshotIsolation::apply($c);
 
+        // قيودُ القراءة تُكتب بعد أن يكتمل الردُّ وقبل أن يُرسل: لا تُسجَّل صفحةٌ سقطت، ولا يخرج سجلٌّ بلا قيد
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Foundation\Http\Events\RequestHandled::class,
+            fn ($e) => \App\Support\Access\RecordReads::settle($e->response));
+
         // خريطةُ الأعمدة المخبوءة تُفرَّغ مع كلِّ DDL ومع نهاية الهجرات (PERF-05) — لا تكذب بعد migrate
         \App\Support\Platform\SchemaCache::register();
 
@@ -73,6 +86,10 @@ class AppServiceProvider extends ServiceProvider
         // واحد (`ContentSecurity::nonce()`) فما يطبعه القالب هو ما تكتبه الترويسة.
         \Illuminate\Support\Facades\Blade::directive('cspNonce',
             fn () => '<?php echo \'nonce="\' . e(\App\Support\Security\ContentSecurity::nonce()) . \'"\'; ?>');
+
+        // `@money($مبلغ, $عملة, $لماذا؟)` ⇐ الرقمُ بمنازل عملته معزولَ الاتجاه، والمجهولُ بسببه لا صفراً (`Money\Figure`)
+        \Illuminate\Support\Facades\Blade::directive('money',
+            fn (string $e) => "<?php echo \\App\\Support\\Money\\Figure::amount({$e})->toHtml(); ?>");
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https');

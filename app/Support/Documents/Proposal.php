@@ -19,12 +19,12 @@ class Proposal
     {
         $co = self::brand($q, $forWeb);
         $client = $q->client_id ? Client::find($q->client_id) : null;
-        $cur = e((string) $q->currency);
         $lines = $q->lines()->get();
         $milestones = $q->milestones()->get();
 
         $e = fn ($v) => e((string) $v);
-        $money = fn ($v) => number_format((float) $v, 3) . ' ' . $cur;
+        $fig = fn ($v) => \App\Support\Finance\Currency::format($v, (string) $q->currency);
+        $money = fn ($v) => $e(\App\Support\Finance\Currency::text($v, (string) $q->currency));
 
         $h = '<div style="font-family:sans-serif;color:#1a1a1a;line-height:1.7">';
 
@@ -79,8 +79,8 @@ class Proposal
                 $h .= '<tr style="background:' . $bg . '">'
                     . '<td style="padding:8px;border-bottom:1px solid #eee">' . $e($l->title) . '</td>'
                     . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . rtrim(rtrim(number_format((float) $l->qty, 3), '0'), '.') . '</td>'
-                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . number_format((float) $l->unit_price, 3) . '</td>'
-                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee"><b>' . number_format((float) $l->line_total, 3) . '</b></td></tr>';
+                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . $fig($l->unit_price) . '</td>'
+                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee"><b>' . $fig($l->line_total) . '</b></td></tr>';
             }
             $h .= '</table>';
             // الصافيُّ المخزَّن (`amount`) بعد الخصم؛ فيُعرَض «قبل الخصم» = صافٍ + خصم
@@ -107,7 +107,7 @@ class Proposal
                 $h .= '<tr style="background:' . $bg . '">'
                     . '<td style="padding:8px;border-bottom:1px solid #eee">' . $e($l->title)
                     . ' <span style="color:#888;font-size:11px">(' . $tag . ')</span></td>'
-                    . '<td style="padding:8px;text-align:left;border-bottom:1px solid #eee;width:30%"><b>' . number_format((float) $l->line_total, 3) . ' ' . $cur . '</b></td></tr>';
+                    . '<td style="padding:8px;text-align:left;border-bottom:1px solid #eee;width:30%"><b>' . $money($l->line_total) . '</b></td></tr>';
             }
             $h .= '</table>';
         }
@@ -121,7 +121,7 @@ class Proposal
                 $amt = (float) $m->amount ?: ((float) $m->pct ? (float) $q->total * (float) $m->pct / 100 : 0);
                 $h .= '<tr><td style="padding:8px;border-bottom:1px solid #eee">' . $e($m->title) . '</td>'
                     . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . ((float) $m->pct ? (float) $m->pct . '%' : '—') . '</td>'
-                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . ($amt ? number_format($amt, 3) : '—') . '</td>'
+                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . ($amt ? $fig($amt) : '—') . '</td>'
                     . '<td style="padding:8px;border-bottom:1px solid #eee">' . $e($m->trigger ?: '—') . '</td></tr>';
             }
             $h .= '</table>';

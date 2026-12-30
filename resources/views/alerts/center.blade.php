@@ -47,6 +47,7 @@
                 @if (filled($ai->body ?? null))<p>{{ $ai->body }}</p>@endif
                 @if (filled($ai->link ?? null))<p><a href="{{ hub_safe_url($ai->link) }}">افتح مصدر التنبيه</a></p>
                 @elseif ($ai->rule_id === null && $ai->module && $ai->record_id && hub_mod($ai->module))<p><a href="{{ route('m.show', [$ai->module, $ai->record_id]) }}">افتح السجلّ</a></p>@endif
+                @if ($escalated->has($ai->id))<p>صُعّد {{ \Illuminate\Support\Carbon::parse($ai->escalated_at)->diffForHumans() }} إلى: {{ $escalated[$ai->id] ?: 'حسابٍ لم يعد موجوداً' }}</p>@endif
                 {{-- عمرُ النوبة ثلاثُ محطات: أُطلق ← أُقرّ ← تعافى --}}
                 <ol><li class="on">{{ $acStatuses['triggered'] }} <small>{{ \Illuminate\Support\Carbon::parse($ai->first_at)->diffForHumans() }}</small></li>
                     <li class="{{ $ai->acknowledged_at ? 'on' : '' }}">{{ $acStatuses['acknowledged'] }} <small>{{ $ai->acknowledged_at ? \Illuminate\Support\Carbon::parse($ai->acknowledged_at)->diffForHumans() : '—' }}</small></li>

@@ -50,6 +50,10 @@ class MobileSessionAuth
         // المُبطَلُ ميتٌ فوراً — الإبطالُ الناعمُ يُبقي الشاهد، وهذا الرفضُ هو ما يجعله إبطالاً (نمطُ ApiAuth:33)
         if ($session->revoked_at) {
             SecurityRadar::record($request, 'وصول مرفوض', 'جلسةُ جوالٍ مُبطَلة');
+            // إيقافُ الحساب يُنهي جلساتِه: يُقال له إنّه موقوف، لا «سجّل الدخول» فيُردّ عند الباب
+            if ($session->user()->orderBy('id')->first()?->isSuspended()) {
+                return Api::error(Api::ACCOUNT_RESTRICTED, 403, 'الحساب موقوف أو مقفل', ['reason' => 'account_suspended_or_locked']);
+            }
 
             return Api::error(Api::SESSION_REVOKED, 401, 'أُبطلت هذه الجلسة — سجّل الدخول من جديد');
         }

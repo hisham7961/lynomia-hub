@@ -10,6 +10,7 @@ use App\Support\Push\FcmPushProvider;
 use App\Support\Push\NullPushProvider;
 use App\Support\Push\PushProvider;
 use Illuminate\Support\Facades\DB;
+use App\Support\Collaboration\NotificationChannels;
 use App\Support\Collaboration\NotificationLink;
 
 /**
@@ -62,6 +63,8 @@ class PushService
         'account_activation' => 'تفعيلُ الحساب',
         'rule'               => 'تنبيه',
         'test'               => 'إشعارٌ تجريبيّ',
+        'approval_due'       => 'موافقةٌ تنتهي اليوم',
+        'approval_turn'      => 'وصل إليك دورُ الموافقة',
     ];
 
     /** قناةُ إشعاراتِ Android الافتراضيّة (يُنشئها التطبيقُ بالمعرّف نفسِه) */
@@ -160,7 +163,25 @@ class PushService
         $tokens = PushToken::active()->where('user_id', $n->user_id)
             ->orderBy('created_at')->orderBy('id')->get();
         if ($tokens->isEmpty()) return;   // لا محاولةَ ⇒ لا سجلّ
+        if (NotificationChannels::person($n->user_id)?->isOpen() !== true) return;   // من لا يدخل لا يُرسَل إليه: انتهت مدّتُه مثلاً، ولا حدثَ يُنهي جلساته حينها
+        if (! NotificationChannels::pushNow($n)) return;   // أطفأه صاحبُه لهذا النوع، أو أُجّل إلى نهاية الهدوء
 
+        self::deliver($n, $tokens);
+    }
+
+    /** الإفراجُ عن دفعٍ أُجّل: لأجهزة صاحبه النشطة الآن، ولا يُعاد على جهازٍ وصله. يعيد عددَ الأجهزة */
+    public static function release(HubNotification $n): int
+    {
+        if (! $n->user_id || ! self::tablesReady()) return 0;
+        $tokens = PushToken::active()->where('user_id', $n->user_id)->orderBy('created_at')->orderBy('id')->get();
+        $had = PushDelivery::where('notification_id', $n->id)->pluck('installation_id')->all();
+        self::deliver($n, $tokens->reject(fn ($t) => in_array($t->installation_id, $had, true)));
+
+        return $tokens->count();
+    }
+
+    private static function deliver(HubNotification $n, \Illuminate\Support\Collection $tokens): void
+    {
         $provider = self::provider();
         $payload  = self::payloadFor($n);   // حمولةٌ آمنةٌ (تُبنى مرّةً — العدّادُ واحدٌ للكلّ)
 
@@ -213,7 +234,7 @@ class PushService
     public static function payloadFor(HubNotification $n): array
     {
         $base  = self::baseKind((string) $n->kind);
-        $title = self::KIND_TITLES[$base] ?? self::KIND_TITLE_DEFAULT;
+        $title = self::titleFor($n->kind);
 
         $data = [
             'notification_id' => (string) $n->id,
@@ -305,7 +326,23 @@ class PushService
             ->update(['revoked_at' => now(), 'updated_at' => now()]);
     }
 
+    /** إسكاتُ هاتفٍ انتهت جلستُه، أو هواتفِ الشخص كلِّها. يعيد عددَ ما أُسكت */
+    public static function silence(string $userId, ?string $installationId = null): int
+    {
+        if (! self::tablesReady()) return 0;
+
+        return PushToken::active()->where('user_id', $userId)
+            ->when($installationId !== null, fn ($q) => $q->where('installation_id', $installationId))
+            ->update(['revoked_at' => now(), 'updated_at' => now()]);
+    }
+
     // ════════════════════════════ داخليّ ════════════════════════════
+
+    /** العنوانُ العامّ لنوع الإشعار — كلُّ ما يغادر النظامَ إلى صاحبه يحمله بدل النصّ */
+    public static function titleFor(?string $kind): string
+    {
+        return self::KIND_TITLES[self::baseKind((string) $kind)] ?? self::KIND_TITLE_DEFAULT;
+    }
 
     /** جذرُ النوع — `rule:<uuid>` ⇒ `rule` (بحثُ العنوانِ العامّ بالجذر) */
     private static function baseKind(string $kind): string

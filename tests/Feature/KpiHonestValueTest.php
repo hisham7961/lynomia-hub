@@ -106,7 +106,10 @@ class KpiHonestValueTest extends TestCase
         $this->kpi($this->total(), ['target' => null]);
         $this->assertSame('12.345 د.ك', KpiCentre::rows($this->owner)[0]['shown']);
         $this->actingAs($this->owner)->get('/kpis')->assertOk()->assertSee('12.345 د.ك');
-        $this->assertSame('12,500 د.ك', KpiCentre::format(12500, KpiCentre::KIND_MONEY, 'د.ك'), 'ولا أصفارَ لا يحملها الرقم');
+        // قرارُ F-001: المبلغُ بمنازل عملته دائماً، فالدينارُ ثلاثٌ ولو كانت أصفاراً — كان يُقصّ هنا
+        // فيُقرأ «12,500» في بطاقةٍ و«12,500.000» في كشفٍ وهما رقمٌ واحد
+        $this->assertSame('12,500.000 د.ك', KpiCentre::format(12500, KpiCentre::KIND_MONEY, 'د.ك'));
+        $this->assertSame('12,500.00 دولار', KpiCentre::format(12500, KpiCentre::KIND_MONEY, 'دولار'));
     }
 
     public function test_السببُ_يظهر_حيث_يظهر_المؤشّر_ولا_إنذارَ_كاذب(): void

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\ShareLink;
+use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -147,6 +148,7 @@ class DataRoomController extends Controller
         $abs = storage_path('app/' . $link->path);
         abort_unless(file_exists($abs), 404);
         \App\Support\Security\Scanning\FileScans::refuse($link->path);
+        $kept = KeptFile::toServe($abs);
 
         /*
          * سياسة النوع قبل سياسة التنزيل: الصور النقطية وPDF وحدها تُعاين
@@ -167,8 +169,8 @@ class DataRoomController extends Controller
             $stamp = setting('app.name', 'Lynomia') . ' · ' . $r->ip() . ' · ' . now()->format('Y-m-d H:i');
             try {
                 $bytes = (string) $link->mime === 'application/pdf'
-                    ? \App\Support\Documents\Watermark::pdf($abs, $stamp)
-                    : \App\Support\Documents\Watermark::image($abs, $stamp, (string) $link->mime);
+                    ? KeptFile::plainly($abs, fn (string $pdf) => \App\Support\Documents\Watermark::pdf($pdf, $stamp))
+                    : \App\Support\Documents\Watermark::image($kept, $stamp, (string) $link->mime);
             } catch (\App\Support\Documents\UnsupportedPdfException $e) {
                 // سببٌ مسمّى لا ٥٠٠ (v2.399): الملفُ بضغطٍ حديث لا يُوسم على هذا الخادم — يبقى مغلقاً
                 abort(415, 'هذا الملف بصيغة PDF مضغوطة (1.5+) لا تُوسم على هذا الخادم — اطلب من مُرسِل الرابط نسخةً قابلة للتنزيل أو ملفاً بصيغة PDF 1.4');
@@ -186,7 +188,7 @@ class DataRoomController extends Controller
             ]);
         }
 
-        return response()->file($abs, [
+        return response()->file($kept, [
             'Content-Type' => $link->mime ?: 'application/octet-stream',
             'Content-Disposition' => ($download ? 'attachment' : 'inline') . '; filename="' . rawurlencode($link->title) . '"',
             'X-Robots-Tag' => 'noindex',

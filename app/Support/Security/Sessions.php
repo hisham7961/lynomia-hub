@@ -3,6 +3,7 @@
 namespace App\Support\Security;
 
 use App\Models\User;
+use App\Support\Mobile\MobileSessionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -26,7 +27,20 @@ final class Sessions
     public const LIVE_MIN = 30;
 
     /**
-     * إنهاءُ كل جلسات مستخدم (عدا جلسةٍ بعينها إن أُعطيت) + تدويرُ «تذكّرني».
+     * **إغلاقُ كلِّ ما فُتح باسم الحساب**: جلساتُ الويب، وجلساتُ التطبيق على الهواتف وإشعاراتُها. وهو معنى «على كل
+     * الأجهزة»: `revokeAll` وحدَها تترك الهاتفَ الضائع داخلاً. ومفاتيحُ API لا تُلغى هنا، فعليها تكاملاتٌ تعمل: يردّها
+     * `ApiAuth` ما دام الحسابُ موقوفاً، وإلغاؤها بابٌ آخر.
+     *
+     * @param  ?string  $keep  جلسةُ ويبٍ تبقى (جلسةُ من ضغط الزرّ)
+     * @return int كم جلسةً أُنهيت، في الويب والتطبيق
+     */
+    public static function closeAll(User $user, string $reason, ?string $keep = null): int
+    {
+        return self::revokeAll($user, $keep, $reason) + MobileSessionService::revokeAllForUser($user, $reason);
+    }
+
+    /**
+     * إنهاءُ كل جلسات الويب لمستخدم (عدا جلسةٍ بعينها إن أُعطيت) + تدويرُ «تذكّرني».
      *
      * @return int عددُ الجلسات التي أُنهيت
      */
@@ -85,8 +99,11 @@ final class Sessions
     protected static function cycleRemember(User $user): void
     {
         try {
-            $user->setRememberToken(Str::random(60));
-            $user->saveQuietly();
+            // العمودُ وحدَه: حفظُ النموذج كلِّه كان يكتب معه ما لم يُحفظ بعدُ من غيره
+            $token = Str::random(60);
+            DB::table('users')->where('id', $user->id)->update(['remember_token' => $token]);
+            $user->setRememberToken($token);
+            $user->syncOriginalAttribute('remember_token');
         } catch (\Throwable $e) {
         }
     }

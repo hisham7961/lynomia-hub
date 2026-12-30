@@ -1,6 +1,6 @@
 {{-- ودجة: مؤشرات KPI المخصصة. $data = مخرجات hub_kpis() --}}
 @if (! empty($data))
-    @php $canEdit = hub_monitor(); $kNum = fn ($k, $v) => rtrim(rtrim(number_format((float) $v, $k['money'] ? 3 : 1), '0'), '.'); @endphp
+    @php $canEdit = hub_monitor(); $kNum = fn ($k, $v) => \App\Support\Insights\KpiCentre::figure($v, (bool) $k['money'], $k['unit']); @endphp
     <div class="cards">
         @foreach ($data as $k)
             {{-- من يملك الباني يصل من البطاقة إلى تعديلها مباشرةً، وغيره لا يُرسَل إلى ٤٠٣ --}}

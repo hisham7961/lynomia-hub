@@ -23,6 +23,11 @@ html[data-theme=dark]{
   --c1:var(--teal);--c2:var(--violet);--c3:var(--azure);--c4:var(--coral);--c5:var(--orchid);--c6:var(--amber);--sh:none;--shh:0 24px 60px rgb(0 0 0/.6),0 0 0 1px var(--line)
 }
 body{font:400 14px/1.7 var(--font);background:var(--page);font-variant-numeric:tabular-nums}
+/* الرقمُ (`Money\Figure`) وشارةُ تغيّره (`partials/change`): العملةُ أهدأُ من الرقم، والمجهولُ كلامٌ لا رقم */
+:where(.fig,.chg){font-variant-numeric:tabular-nums}:where(.fig) bdi,:where(.chg) bdi{white-space:nowrap}:where(.fig,.chg) small{font-size:.82em;font-weight:500;color:var(--text-2)}:where(.fig.nil){color:var(--text-2);font-weight:400}
+:where(.chg) i{font-style:normal;font-size:.8em}.chg.ok{color:var(--good)!important}.chg.bad{color:var(--critical)!important}
+/* من يقول السببَ نفسَه تحت سطره الواحد (`partials/_also`) */
+.also{margin-top:6px;font-size:13.5px}.also summary{cursor:pointer;display:inline-flex;align-items:center;min-height:36px;text-decoration:underline;text-underline-offset:4px}.also ul{list-style:none;margin:4px 0 8px;padding:0;padding-inline-start:16px;border-inline-start:3px solid var(--rest);display:grid;gap:8px}.also>ul>li{display:block;padding:0;border:0;overflow-wrap:anywhere;line-height:1.75}.also small{display:block;font-size:13px}@media(pointer:coarse){.also summary{min-height:44px}}
 .sub,.mut{color:var(--text-3)}.mono{font-family:'Lynomia Icons',Geist,Alexandria,ui-monospace,monospace;letter-spacing:0;font-size:max(12px,.94em)}
 /* لا نصَّ دون ١٢ بكسل، ولو كُتب مقاسُه في القالب */
 small{font-size:max(12px,.86em)}:is([style*="font-size:9"],[style*="font-size:10"],[style*="font-size:11"]):not([style*="font-size:9"] *){font-size:12px!important}

@@ -83,6 +83,7 @@ class EndpointCentreController extends Controller
             ->when($cids !== null, fn ($q) => $q->whereIn('company_id', $cids))
             ->first();
         abort_unless($device, 404);
+        \App\Support\Access\RecordReads::saw('endpoints', (string) $device->id, 'page');
 
         // ترتيبٌ حتميّ في القائمتين: الأحدثُ أولاً وid كاسرُ التعادل (درسُ CLAUDE.md)
         $events = EndpointEvent::where('device_id', $device->id)

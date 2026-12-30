@@ -10,7 +10,7 @@ use App\Support\Finance\SalesBoard;
 use Tests\TestCase;
 
 /**
- * CPQ المرحلة د — لوحةُ المبيعات وتحليلاتُ العروض وعرض ٣٦٠.
+ * CPQ المرحلة د — لوحةُ العروض والفرص وعرض ٣٦٠. وليست «مبيعات»: عرضٌ قُبل لم يُنفَّذ بعد، والمبيعاتُ من أودو (B-026).
  */
 class SalesDashboardTest extends TestCase
 {
@@ -50,7 +50,7 @@ class SalesDashboardTest extends TestCase
         $this->seedCore();
         $this->seedQuotes();
         $this->actingAs($this->owner)->get('/sales?fresh=1')->assertOk()
-            ->assertSee('لوحة المبيعات')->assertSee('معدّل الفوز');
+            ->assertSee('<h2>العروض والفرص</h2>', false)->assertDontSee('لوحة المبيعات')->assertSee('معدّل الفوز');
     }
 
     public function test_dashboard_forbidden_without_monitor(): void

@@ -100,9 +100,10 @@ final class ProjectSources
             foreach ($projects as $p) {
                 foreach (self::attachments((string) $p->id) as $a) {
                     if ($out['files'] >= self::FILES_PER_RUN) break 2;
-                    $prev = DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->first(['id', 'checksum', 'status']);
+                    $prev = DB::table('attachment_texts')->where('attachment_id', $a->id)->orderBy('id')->first(['id', 'checksum', 'status', 'error']);
                     $sum = (string) ($a->checksum ?: ($a->size . ':' . $a->updated_at));
-                    if ($prev && (string) $prev->checksum === $sum && $prev->status !== 'no_reader') continue;
+                    // وما لم يُفتح لغياب مفتاحه يُعاد: قد يعود المفتاحُ والملفُّ كما هو
+                    if ($prev && (string) $prev->checksum === $sum && $prev->status !== 'no_reader' && $prev->error !== 'SealBroken') continue;
                     $out['files']++;
                     if ($dry) continue;
 

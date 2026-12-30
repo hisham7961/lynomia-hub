@@ -14,6 +14,18 @@
   function nice(m) { if (m <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
   function short(v) { var a = Math.abs(v); return a >= 1e6 ? fmt.format(+(v / 1e6).toFixed(1)) + 'M' : a >= 1e4 ? fmt.format(+(v / 1e3).toFixed(1)) + 'K' : fmt.format(v); }
 
+  /* ما اتّصل من القياسات، مواضعَ: ينتهي الخطُّ عند فترةٍ بلا رقم ويبدأ بعدها، ولا يُرسم فوقها خطٌّ لم يقسه أحد */
+  function runs(v) { var out = [], r = null; v.forEach(function (x, i) { if (x == null) { r = null; return; } if (!r) out.push(r = []); r.push(i); }); return out; }
+  function at(p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }
+  var hid = 0;
+  function hatch(svg) {
+    if (!svg.dataset.hatch) {
+      var id = svg.dataset.hatch = 'ldsh' + (++hid), p = el('pattern', { id: id, width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, el('defs', {}, svg));
+      el('rect', { width: 2, height: 7, 'class': 'nh' }, p);
+    }
+    return 'url(#' + svg.dataset.hatch + ')';
+  }
+
   function chart(fig) {
     var src = fig.querySelector('script[type="application/json"]'), d;
     try { d = JSON.parse(src.textContent); } catch (e) { return; }
@@ -38,23 +50,28 @@
     d.labels.forEach(function (l, i) { if (i % every === 0) el('text', { x: x(i), y: H - 7, 'text-anchor': 'middle' }, svg).textContent = l; });
     var cur = el('line', { 'class': 'cur', y1: pad.t, y2: pad.t + ih }, svg);
     var bars = d.series.filter(function (s) { return (s.type || d.type) === 'bar'; }), bi = 0, cw = iw / n;
+    // فترةٌ لا رقمَ لها أرضُها مخطّطة، فلا يقرؤها أحدٌ صفراً (F-008)
+    d.labels.forEach(function (l, i) { if (d.series.every(function (s) { return s.data[i] == null; })) el('rect', { 'class': 'nul', x: x(i) - cw / 2, y: pad.t, width: cw, height: ih, fill: hatch(svg) }, svg); });
     d.series.forEach(function (s, si) {
       var c = s.color || 'var(--c' + (si % 6 + 1) + ')';
       if ((s.type || d.type) === 'bar') {
         var bw = Math.min(26, cw * .68 / bars.length), k = bi++;
         s.data.forEach(function (v, i) {
-          if (v == null) return;
-          var off = (k - (bars.length - 1) / 2) * (bw + 2) * (rtl ? -1 : 1), hh = Math.max(v ? 2 : 0, Math.abs(y(v) - y(0)));
+          var off = (k - (bars.length - 1) / 2) * (bw + 2) * (rtl ? -1 : 1);
+          if (v == null) { if (d.series.some(function (o) { return o.data[i] != null; })) el('rect', { 'class': 'nul', x: x(i) + off - bw / 2, y: pad.t, width: bw, height: ih, fill: hatch(svg) }, svg); return; }
+          var hh = Math.max(v ? 2 : 0, Math.abs(y(v) - y(0)));
           el('rect', { 'class': 'br', x: x(i) + off - bw / 2, y: Math.min(y(v), y(0)), width: bw, height: hh, rx: Math.min(4, bw / 3), style: 'fill:' + c + ';animation-delay:' + i * 25 + 'ms' }, svg);
         });
       } else {
-        var pts = []; s.data.forEach(function (v, i) { if (v != null) pts.push([x(i), y(v)]); });
-        if (!pts.length) return;
-        var path = 'M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L');
-        if (d.type === 'area' && pts.length > 1) el('path', { 'class': 'ar', d: path + 'L' + pts[pts.length - 1][0] + ' ' + y(0) + 'L' + pts[0][0] + ' ' + y(0) + 'Z', style: 'fill:' + c }, svg);
+        var rs = runs(s.data).map(function (r) { return r.map(function (i) { return [x(i), y(s.data[i])]; }); }), len = 1;
+        if (!rs.length) return;
+        // قياسٌ وحيدٌ بين فراغين: شرطةٌ بعرض فترته، فقد قيس ولا يُسقط
+        var path = rs.map(function (r) { return r.length > 1 ? 'M' + r.map(at).join('L') : 'M' + at([r[0][0] - cw / 4, r[0][1]]) + 'L' + at([r[0][0] + cw / 4, r[0][1]]); }).join('');
+        if (d.type === 'area') rs.forEach(function (r) { if (r.length > 1) el('path', { 'class': 'ar', d: 'M' + r.map(at).join('L') + 'L' + r[r.length - 1][0] + ' ' + y(0) + 'L' + r[0][0] + ' ' + y(0) + 'Z', style: 'fill:' + c }, svg); });
         var ln = el('path', { 'class': 'ln', d: path, style: 'stroke:' + c }, svg);
-        var last = pts[pts.length - 1]; el('circle', { 'class': 'pt', cx: last[0], cy: last[1], r: 4.5, style: 'fill:' + c }, svg);
-        ln.style.setProperty('--len', Math.ceil(pts.reduce(function (a, p, j) { return j ? a + Math.hypot(p[0] - pts[j - 1][0], p[1] - pts[j - 1][1]) : 0; }, 1)));
+        var tail = rs[rs.length - 1], last = tail[tail.length - 1]; el('circle', { 'class': 'pt', cx: last[0], cy: last[1], r: 4.5, style: 'fill:' + c }, svg);
+        rs.forEach(function (r) { r.forEach(function (p, j) { if (j) len += Math.hypot(p[0] - r[j - 1][0], p[1] - r[j - 1][1]); }); });
+        ln.style.setProperty('--len', Math.ceil(Math.max(len, cw)));
       }
     });
     if (d.target != null) el('line', { 'class': 'tgt', x1: pad.l, x2: W - pad.r, y1: y(d.target), y2: y(d.target) }, svg);
@@ -63,7 +80,7 @@
       tip.textContent = ''; tip.appendChild(h('div', '', d.labels[i]));
       d.series.forEach(function (s, si) {
         var r = h('div'), dot = h('i'); dot.style.background = s.color || 'var(--c' + (si % 6 + 1) + ')';
-        r.appendChild(dot); r.appendChild(document.createTextNode(s.name)); r.appendChild(h('b', '', s.data[i] == null ? '—' : num(s.data[i], d.unit) + (d.unit ? ' ' + d.unit : ''))); tip.appendChild(r);
+        r.appendChild(dot); r.appendChild(document.createTextNode(s.name)); r.appendChild(h('b', '', s.data[i] == null ? 'بلا قياس' : num(s.data[i], d.unit) + (d.unit ? ' ' + d.unit : ''))); tip.appendChild(r);
       });
       var k = svg.clientWidth / W, w = tip.offsetWidth, px = x(i) * k; cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.style.opacity = 1;
       tip.style.transform = 'translate(' + Math.max(0, Math.min(svg.clientWidth - w, px + (px > svg.clientWidth / 2 ? -w - 12 : 12))) + 'px,6px)'; tip.classList.add('on');
@@ -71,7 +88,7 @@
     function hide() { tip.classList.remove('on'); cur.style.opacity = 0; }
     d.labels.forEach(function (l, i) {
       var c = el('rect', { 'class': 'hit', x: x(i) - cw / 2, y: pad.t, width: cw, height: ih, tabindex: i === n - 1 ? 0 : -1, role: 'img',
-        'aria-label': l + ': ' + d.series.map(function (s) { return s.name + ' ' + (s.data[i] == null ? 'بلا قياس' : num(s.data[i], d.unit)) + (d.unit ? ' ' + d.unit : ''); }).join('، ') }, svg);
+        'aria-label': l + ': ' + d.series.map(function (s) { return s.name + ' ' + (s.data[i] == null ? 'بلا قياس' : num(s.data[i], d.unit) + (d.unit ? ' ' + d.unit : '')); }).join('، ') }, svg);
       c.addEventListener('pointerenter', function () { show(i); }); c.addEventListener('focus', function () { show(i); }); c.addEventListener('blur', hide);
     });
     svg.addEventListener('pointerleave', hide);

@@ -27,7 +27,7 @@
     <h3 id="dfr-h1">{{ $loss ? 'خسارةٌ في الدفاتر' : 'الربح في الدفاتر' }} <small class="dfr-when">{{ $days($p['period']) }}</small></h3>
     <p class="sl-fig"><a href="{{ route('companybooks.statement', ['kind' => 'profit'] + $keep) }}"><bdi dir="ltr">{{ $money($fig['net']) }}</bdi></a> <small>{{ $cur }}</small>
         @if ($was === null)<span class="nil">بلا مقارنة: {{ $p['comparison_reason'] }}</span>
-        @else<span><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$fig['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $money($fig['delta'], true) }}</bdi>@if ($fig['pct'] !== null) <bdi dir="ltr">({{ $money($fig['pct'], true) }}%)</bdi>@endif</span>@endif</p>
+        @else @include('partials.change', ['dir' => $fig['direction'], 'delta' => $money($fig['delta'], true), 'pct' => $fig['pct'] === null ? null : $money($fig['pct'], true)])@endif</p>
     <ol class="dfr-sum" aria-label="كيف صار الربح">
         @foreach ($steps as [$k, $sign, $name])
         <li class="{{ $k }} {{ str_starts_with($fig[$k], '-') ? 'neg' : '' }}">
@@ -101,7 +101,7 @@
     @else
     <p class="sl-fig"><a href="{{ route('companybooks.receipts', $keep) }}"><bdi dir="ltr">{{ $money($rc['current']) }}</bdi></a> <small>{{ $cur }}</small></p>
     <p class="dfr-was">@if ($rc['previous'] === null)بلا مقارنة: {{ $rc['comparison_reason'] }}
-        @else<span aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$rc['direction']] ?? '=' }}</span> <bdi dir="ltr">{{ $money($rc['delta'], true) }}</bdi>@if ($rc['pct'] !== null) <bdi dir="ltr">({{ $money($rc['pct'], true) }}%)</bdi>@endif، وكان <bdi dir="ltr">{{ $money($rc['previous']) }}</bdi> {{ $days($rc['comparison']) }}@endif</p>
+        @else @include('partials.change', ['dir' => $rc['direction'], 'delta' => $money($rc['delta'], true), 'pct' => $rc['pct'] === null ? null : $money($rc['pct'], true)])، وكان <bdi dir="ltr">{{ $money($rc['previous']) }}</bdi> {{ $days($rc['comparison']) }}@endif</p>
     @if ($rc['notes'])<ul class="sl-notes">@foreach ($rc['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
     @endif
 </section>

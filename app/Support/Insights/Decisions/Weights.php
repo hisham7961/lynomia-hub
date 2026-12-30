@@ -50,6 +50,12 @@ final class Weights
         return self::mayPropose($user, (string) $one->model) && hub_flag($user, 'approve') && (string) $one->proposed_by !== (string) $user->id;
     }
 
+    /** أيعتمد هذا المستخدمُ ما ينتظر الآن؟ من لا يعتمد يُقال له ذلك قبل أن يُسأل عن هويّته */
+    public static function mayDecideNow($user, string $model = self::MODEL): bool
+    {
+        return ($one = self::waiting($model)) !== null && self::mayDecide($user, $one);
+    }
+
     /** @param  array<string, mixed>  $given */
     public static function propose(User $user, array $given, string $why, string $model = self::MODEL): ScoreWeight
     {

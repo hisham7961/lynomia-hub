@@ -4,7 +4,8 @@ return [
     'default' => env('FILESYSTEM_DISK', 'local'),
 
     'disks' => [
-        'local' => ['driver' => 'local', 'root' => storage_path('app'), 'throw' => false],
+        // القرصُ الخاصّ. `sealed` = محليٌّ يختم ما يُكتب من مستنداتٍ إن شُغّل الختم (`Documents\Sealing\SealedDisk`)
+        'local' => ['driver' => 'sealed', 'root' => storage_path('app'), 'throw' => false],
 
         'public' => [
             'driver' => 'local', 'root' => storage_path('app/public'),
