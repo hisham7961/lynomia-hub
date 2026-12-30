@@ -185,16 +185,9 @@ class SettingController extends Controller
             // الصورةُ خارج الخطّة المقصودة: قيمتُها ملفٌّ يُخزَّن على القرص، فلا
             // تُعاين ولا تُسلَّم في جلسة — وتُحفظ من الطلب المباشر وحدَه
             if (! $confirming) $this->storeImages($r, $errors, $changed);
-            foreach ($map as $key => $value) {
-                // الكاتبُ يتحقّق مرّةً أخرى **عند الكتابة** (وهو موضعُ الحقّ)، ورفضُه
-                // يُجمع كسائر الأخطاء لا يُرمى: خطّةٌ صحّت عند المعاينة وبطلت عند
-                // التأكيد (تبدّلت قاعدةُ الكتالوج بينهما) تستحقّ رسالةً لا صفحةَ ٥٠٠.
-                try {
-                    if (Settings::put($key, $value, 'screen')) $changed[] = $key;
-                } catch (\InvalidArgumentException $e) {
-                    $errors[str_replace('.', '_', $key)] = $e->getMessage();
-                }
-            }
+            [$written, $refused] = self::write($map, 'screen');
+            $changed = [...$changed, ...$written];
+            foreach ($refused as $key => $why) $errors[str_replace('.', '_', $key)] = $why;
         });
 
         if ($errors) {
@@ -210,6 +203,33 @@ class SettingController extends Controller
             // البابُ الثاني لرابطِ أودو الافتراضيّ — والتحذيرُ تحذيرُه نفسُه في مركز التكاملات
             ->with('warn', array_intersect(['odoo.url', 'odoo.key'], $changed)
                 ? \App\Support\Sources\Odoo\OdooAddress::inClear('default', \App\Support\Ops\Odoo::for(null)->host()) : null);
+    }
+
+    /**
+     * كتابةُ خطّةٍ في الدفعة المفتوحة. الكاتبُ يتحقّق مرّةً أخرى **عند الكتابة** (وهو موضعُ الحقّ)، ورفضُه يُجمع كسائر
+     * الأخطاء لا يُرمى: خطّةٌ صحّت عند المعاينة وبطلت عند التأكيد تستحقّ رسالةً لا صفحةَ ٥٠٠.
+     *
+     * ورابطُ أودو أوّلاً: إن رُدّ ساعتَها لم تُكتب بقيّةُ بياناته على خادم اليوم.
+     *
+     * @param  array<string, mixed>  $map
+     * @return array{0: list<string>, 1: array<string, string>} ما تبدّل، وما رُدّ وسببُه
+     */
+    private static function write(array $map, string $source, ?string $reason = null): array
+    {
+        $changed = $refused = [];
+        foreach (array_intersect_key($map, ['odoo.url' => true]) + $map as $key => $value) {
+            if (isset($refused['odoo.url']) && in_array($key, Settings::DEPENDS['odoo']['keys'], true)) {
+                $refused[$key] = 'رُدّ رابطُ أودو، وبياناتُه تُكتب معاً أو لا يُكتب منها شيء';
+                continue;
+            }
+            try {
+                if (Settings::put($key, $value, $source, $reason)) $changed[] = $key;
+            } catch (\InvalidArgumentException $e) {
+                $refused[$key] = $e->getMessage();
+            }
+        }
+
+        return [$changed, $refused];
     }
 
     /**
@@ -564,24 +584,9 @@ class SettingController extends Controller
 
         // الخطّةُ من أوّلها على ما في القاعدة **الآن**، ومعها ما لم يتبدّل من بيانات أودو: قد يكون تبدّل هنا منذ قُرئ الملفّ
         $now = Settings::importPlan(array_column($rows, 'after', 'key') + (array) ($plan['with'] ?? []));
-        $applied = [];
-        $refused = array_column($now['bad'], 'why', 'key');
-        // ورابطُ أودو أوّلاً: إن رُدّ ساعةَ الكتابة لم تُكتب قاعدتُه ومستخدمُه على خادم اليوم
-        usort($now['ok'], fn (array $a, array $b) => ($b['key'] === 'odoo.url') <=> ($a['key'] === 'odoo.url'));
-
-        Settings::batch('import', function () use ($now, &$applied, &$refused) {
-            foreach ($now['ok'] as $row) {
-                if (isset($refused['odoo.url']) && in_array($row['key'], Settings::DEPENDS['odoo']['keys'], true)) {
-                    $refused[$row['key']] = 'رُدّ رابطُ أودو، وبياناتُه تُكتب معاً أو لا يُكتب منها شيء';
-                    continue;
-                }
-                try {
-                    if (Settings::put($row['key'], $row['after'], 'import', 'استيراد ملفّ إعدادات')) $applied[] = $row['key'];
-                } catch (\InvalidArgumentException $e) {
-                    $refused[$row['key']] = $e->getMessage();
-                }
-            }
-        }, ['name' => 'استيراد إعدادات · ' . implode(' · ', array_column($now['ok'], 'key'))]);
+        [$applied, $refused] = Settings::batch('import', fn () => self::write(array_column($now['ok'], 'after', 'key'), 'import', 'استيراد ملفّ إعدادات'),
+            ['name' => 'استيراد إعدادات · ' . implode(' · ', array_column($now['ok'], 'key'))]);
+        $refused += array_column($now['bad'], 'why', 'key');
 
         $r->session()->forget(self::IMPORT_SESSION);
 

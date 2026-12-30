@@ -131,6 +131,15 @@ class OdooRestoreTest extends TestCase
         $most = 2 * $asked;
         $this->post(route('settings.import.apply'))->assertSessionHas('warn', fn (string $v) => str_contains($v, 'odoo.user — رُدّ رابطُ أودو'));
         $this->assertSame([['', '', '', ''], 'منشأة ٢'], [array_values($this->now()), setting('app.name')]);
+
+        // ومن شاشة الإعدادات كذلك
+        $this->settings($there);
+        [$asked, $most] = [0, PHP_INT_MAX];
+        $form = ['odoo_url' => 'https://main.example.com', 'odoo_db' => 'db2', 'odoo_user' => 'r@example.test', 'odoo_key' => 'k2', 'app_name' => 'منشأة ٣'];
+        $this->post(route('settings.preview'), $form)->assertSessionMissing('warn');
+        $most = 2 * $asked;
+        $this->post(route('settings.update'), $form)->assertSessionHasErrors(['odoo_url', 'odoo_db', 'odoo_user', 'odoo_key']);
+        $this->assertSame([$there, 'منشأة ٣'], [$this->now(), setting('app.name')]);
     }
 
     /* ───────────── النسخةُ وإعداداتُها ───────────── */
