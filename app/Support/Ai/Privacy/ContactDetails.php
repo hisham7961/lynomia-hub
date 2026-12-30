@@ -47,9 +47,9 @@ final class ContactDetails
         $digits = (string) preg_replace('/\D/', '', $latin);
         if (strlen($digits) < 8 || strlen($digits) > 15) return false;
 
-        // تاريخ، أو جزءٌ من مرجعٍ (SO-00012345، #12345678)، أو من مبلغٍ بفواصله
+        // تاريخ، أو جزءٌ من مرجعٍ (SO-00012345، #12345678) أو من معرّف (12345678-90ab)، أو من مبلغٍ بفواصله
         if (preg_match('/^\d{4}-\d{2}-\d{2}|^\d{1,2}-\d{1,2}-\d{4}/', $latin) === 1) return false;
-        if (preg_match('/(?:[\p{L}#]|[\p{L}\p{N}][-\/_.,])$/u', $before) === 1 || preg_match('/^[.,][' . self::DIGIT . ']/u', $after) === 1) return false;
+        if (preg_match('/(?:[\p{L}#]|[\p{L}\p{N}][-\/_.,])$/u', $before) === 1 || preg_match('/^(?:[.,][' . self::DIGIT . ']|[-_]?[A-Za-z])/u', $after) === 1) return false;
 
         if (preg_match('/^[+(]|^0/', $latin) === 1 && strlen($digits) >= 9) return true;
         if (preg_match(self::SAYS_SO, $before) === 1) return true;

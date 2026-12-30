@@ -15,6 +15,7 @@ use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
 use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiRouteRun;
@@ -36,6 +37,7 @@ use App\Support\Ai\Routing\AiRouting;
  *  · **رحلةٌ واحدةٌ عبر سلسلةِ الغرض** (`AiRouteRun`) — إعادةٌ واحتياطٌ وتهدئةُ مزوّد.
  *  · **ولا نومَ في مسارٍ متزامن** — مهلةٌ أطولُ من `MAX_SYNC_DELAY` تُحوَّل قراراً.
  *  · **ودرجةُ ما يُرسَل تحت سقف المزوّد** (`OutboundPolicy`) — وإلا يُختار غيرُه أو يُرفَض قبل الاتصال.
+ *  · **والأسماءُ رموزٌ في الطريق إن طُلب ذلك** (`Minimiser`) — تعود في الردّ، فلا ترى ميزةٌ رمزاً.
  *
  * وما لا يعرفه هذا الصنفُ عمداً: **معنى الردّ**. يُعيد متنَ البوّابةِ كما هو
  * (`['ok' => true, 'data' => …]`) أو رمزَ إخفاقٍ مصنَّفاً (`AskFailures`)، والميزةُ
@@ -67,6 +69,9 @@ final class GovernedCompletion
     /** درجةُ ما يحمله النداءُ التالي. تبدأ بدرجة الميزة نفسِها */
     private string $level;
 
+    /** رموزُ هذا الطلب، والرمزُ واحدٌ لصاحبه في خطواته كلِّها (C-014) */
+    private ?Minimiser $names;
+
     private function __construct(
         private AiRouteRun $run,
         private array $gov,
@@ -76,6 +81,7 @@ final class GovernedCompletion
     ) {
         $this->baseCompany = $gov['company_id'] ?? null;
         $this->level = Sensitivity::feature($feature);
+        $this->names = Minimiser::forRequest();
     }
 
     /**
@@ -277,7 +283,10 @@ final class GovernedCompletion
      */
     public function call(array $payload, int $inputChars): array
     {
-        return $this->loop($payload, $inputChars, false);
+        if ($this->names === null) return $this->loop($payload, $inputChars, false);
+        $res = $this->loop($this->names->leaving($payload), $inputChars, false);
+
+        return $res['ok'] ? ['data' => $this->names->returning($res['data'])] + $res : $res;
     }
 
     /**
@@ -289,7 +298,7 @@ final class GovernedCompletion
      */
     public function embed(array $texts, int $inputChars): array
     {
-        return $this->loop(['input' => array_values($texts)], $inputChars, true);
+        return $this->loop(['input' => array_values($this->names?->blanked($texts) ?? $texts)], $inputChars, true);
     }
 
     private function loop(array $payload, int $inputChars, bool $embed): array

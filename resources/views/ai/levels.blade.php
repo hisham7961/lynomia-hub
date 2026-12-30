@@ -21,6 +21,27 @@
 @endforeach
 </tbody></table></div>
 
+{{-- الرموزُ بدل الأسماء (C-014) --}}
+@php($M = \App\Support\Ai\Privacy\Minimiser::class)
+<div class="ai-form" id="names">
+    <h3>إخفاء الأسماء عن المزوّد</h3>
+    <p class="tk-hint">قبل أن يخرج الطلب يوضع رمز مكان ما تختاره، ويعود الأصل في الجواب. يسري على كل مزوّد وكل ميزة، ومنها نتائج الأدوات والملفات.</p>
+    @if ($manage)
+        <form method="POST" action="{{ route('ai.names') }}">@csrf
+            <fieldset class="wf-set"><legend class="vh">ما يُخفى</legend>
+                @foreach ($M::LEVELS as $k => $l)
+                    <label><input type="radio" name="hide" value="{{ $k }}" @checked($M::level() === $k)> {{ $l }} <small class="mut">{{ $M::HIDES[$k] }}</small></label>
+                @endforeach
+            </fieldset>
+            @error('hide')<div class="ferr">{{ $message }}</div>@enderror
+            <button class="btn p">احفظ</button>
+        </form>
+    @else
+        <p><b>{{ $M::LEVELS[$M::level()] }}</b></p>
+    @endif
+    <p class="tk-hint">اسم لا سجل له في Hub يخرج كما كُتب، وكذلك الاسم الأول وحده. ولا يغيّر هذا سقف أي مزوّد. ومع إخفاء الأسماء لا يجد البحث بالمعنى أحداً باسمه، ويبقى البحث العادي.</p>
+</div>
+
 <div class="ai-form">
     <h3>حقول كل وحدة</h3>
     <p class="tk-hint">حقل يضيفه المدير بنفسه مقيد دائماً. وما يقرؤه «اسأل Hub» تُحسب درجته من الحقول التي حملها فعلاً، لا من الوحدة.</p>

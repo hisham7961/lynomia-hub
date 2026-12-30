@@ -8,7 +8,9 @@ use App\Support\Ai\Catalog\AiCatalog;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Catalog\AiProviders;
 use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Privacy\Sensitivity;
+use App\Support\Platform\Settings;
 use Illuminate\Http\Request;
 
 /**
@@ -225,7 +227,20 @@ class AiProviderController extends Controller
             'sections' => \App\Support\Ai\Center\AiAccess::sections(),
             'section' => 'providers',
             'modules' => $modules,
+            'manage' => \App\Support\Ai\Center\AiAccess::canManage(),
         ]);
+    }
+
+    /** ما يُخفى عن كلِّ مزوّد (C-014) */
+    public function names(Request $r)
+    {
+        $this->gate();
+        if ($resp = hub_require_stepup()) return $resp;
+
+        $d = $r->validate(['hide' => ['required', 'string', 'in:' . implode(',', array_keys(Minimiser::LEVELS))]], [], ['hide' => 'ما يُخفى']);
+        Settings::batch('ai', fn () => Settings::put('ai.hide_names', $d['hide'], 'ai'), ['name' => 'إخفاء الأسماء عن مزوّدي الذكاء']);
+
+        return back()->with('ok', 'حُفظ. يسري من النداء التالي');
     }
 
     /**

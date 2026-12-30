@@ -70,6 +70,8 @@ use Illuminate\Support\Facades\Route;
         ->name('ai.providers.ceiling')->middleware('throttle:20,1');
     Route::get('admin/ai/levels', [\App\Http\Controllers\Web\AiProviderController::class, 'levels'])
         ->name('ai.levels');
+    Route::post('admin/ai/names', [\App\Http\Controllers\Web\AiProviderController::class, 'names'])
+        ->name('ai.names')->middleware('throttle:20,1');
     Route::delete('admin/ai/providers/{provider}', [\App\Http\Controllers\Web\AiProviderController::class, 'destroy'])
         ->name('ai.providers.destroy')->middleware('throttle:20,1');
 

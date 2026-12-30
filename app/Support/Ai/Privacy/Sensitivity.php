@@ -81,10 +81,10 @@ final class Sensitivity
         };
     }
 
-    /** نصٌّ كتبه إنسان: سريٌّ لأنه قد يسمّي أحداً، ومقيدٌ إن حمل هاتفاً أو بريداً أو رقمَ هوية */
+    /** نصٌّ كتبه إنسان: سريٌّ لأنه قد يسمّي أحداً، ومقيدٌ إن حمل هاتفاً أو بريداً أو رقمَ هوية يخرج معه (`Minimiser` يخفيه إن شُغّل) */
     public static function said(string $text): string
     {
-        return ContactDetails::in($text) === [] ? Classification::CONFIDENTIAL : Classification::RESTRICTED;
+        return Minimiser::level() !== Minimiser::OFF || ContactDetails::in($text) === [] ? Classification::CONFIDENTIAL : Classification::RESTRICTED;
     }
 
     private static function listed(string $level): string
