@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Support\Metrics;
+
+use App\Models\User;
+use App\Support\Money\CurrencyCode;
+use App\Support\Money\CurrencyConverter;
+use App\Support\Money\HubExchangeRates;
+use App\Support\Money\Money;
+use App\Support\Sources\MirrorScope;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * الدليل: المستنداتُ التي صنعت رقماً، صفحةً صفحة، بالشروط نفسِها التي جمعته.
+ * الأسماءُ لمن يجتاز `MirrorScope::seesCustomers` وحدَه، وغيرُه لا يُستعلم له عنها أصلاً.
+ */
+final class SalesEvidence
+{
+    public const PER_PAGE = 50;
+
+    /**
+     * @return array{rows: LengthAwarePaginator, label: ?string, total: ?string, currency: string, customers: bool}|null null = لا مصدرَ ضمن ما يراه
+     *
+     * @throws \InvalidArgumentException لمفتاحِ مجموعةٍ غيرِ صحيح
+     */
+    public static function page(?User $u, string $metric, string $companyId, DateRange $range, ?string $by = null, ?string $group = null, int $page = 1): ?array
+    {
+        $def = MetricRegistry::get($metric);
+        if ($group !== null && ($by === null || ! in_array($by, $def->dimensions, true))) throw new \InvalidArgumentException('تفصيلٌ غيرُ متاح');
+        $sources = MirrorScope::sources($u, [$companyId]);
+        if ($sources->isEmpty() || ! hub_can($u, $def->permission, 'v')) return null;
+
+        if (($currency = SalesMetrics::currencyOf($sources)) === null) return null;
+        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()));
+        $invoiced = $metric === MetricRegistry::INVOICED;
+        $byLines = ! $invoiced || $group !== null;
+        $day = $invoiced ? 'd.invoice_day' : 'd.order_day';
+
+        $lines = fn ($q) => $group === null ? $facts->joinLines($q) : $facts->narrow($facts->joinLines($q), (string) $by, $group);
+        $docs = $facts->documents($range);
+        if ($byLines) $docs->whereIn('d.id', $lines($facts->documents($range))->select('d.id'));
+
+        $count = (clone $docs)->count();
+        $rows = $docs->orderByDesc($day)->orderByDesc('d.odoo_id')->orderBy('d.id')->forPage($page, self::PER_PAGE)
+            ->get(['d.id', 'd.connection_id', 'd.odoo_id', 'd.odoo_company_id', 'd.name', 'd.currency_code', 'd.partner_odoo_id', DB::raw("{$day} as day"),
+                ...($invoiced ? ['d.move_type', 'd.amount_untaxed'] : ['d.website_name', 'd.team_name', 'd.website_odoo_id'])]);
+
+        $sums = [];
+        if ($byLines && $rows->isNotEmpty()) {
+            $sums = $lines($facts->documents($range))->whereIn('d.id', $rows->pluck('id')->all())->groupBy('d.id')
+                ->selectRaw('d.id as doc, ' . $facts->signedSum('l.price_subtotal') . ' as amount')->pluck('amount', 'doc')->all();
+        }
+        $customers = MirrorScope::seesCustomers($u);
+        $names = [];
+        if ($customers && $rows->isNotEmpty()) {
+            foreach (DB::table('odoo_partners')->whereIn('connection_id', $rows->pluck('connection_id')->unique()->all())
+                ->whereIn('odoo_id', $rows->pluck('partner_odoo_id')->filter()->unique()->all())->get(['connection_id', 'odoo_id', 'name']) as $p) {
+                $names[$p->connection_id . ':' . $p->odoo_id] = $p->name;
+            }
+        }
+        $companies = $sources->pluck('name', 'id');
+
+        $items = $rows->map(function ($r) use ($byLines, $sums, $customers, $names, $companies, $invoiced) {
+            $amount = Money::of($byLines ? SalesFacts::exact($sums[$r->id] ?? null) : (string) $r->amount_untaxed, $r->currency_code);
+            $refund = $invoiced && $r->move_type === 'out_refund';
+
+            return ['name' => $r->name ?: '—', 'day' => substr((string) $r->day, 0, 10), 'refund' => $refund,
+                'amount' => (! $byLines && $refund ? $amount->negated() : $amount)->forHumans(), 'currency' => CurrencyCode::label($amount->currency),
+                'source' => (string) ($companies[$r->odoo_company_id] ?? ''),
+                'channel' => $invoiced ? null : ($r->website_odoo_id !== null ? $r->website_name : $r->team_name),
+                'customer' => $customers ? ($names[$r->connection_id . ':' . $r->partner_odoo_id] ?? null) : null];
+        });
+
+        $sum = $group === null ? $facts->total($range) : ($facts->groups($range, (string) $by, $group)[$group] ?? null);
+
+        return [
+            'rows' => new LengthAwarePaginator($items, $count, self::PER_PAGE, $page),
+            'label' => $group === null ? null : $facts->labels((string) $by, [$group])[$group],
+            'total' => $sum === null ? Money::zero($currency)->forHumans() : ($sum->isComplete() ? $sum->total()->forHumans() : null),
+            'currency' => CurrencyCode::label($currency),
+            'customers' => $customers,
+        ];
+    }
+}

@@ -58,7 +58,8 @@
  "rest": {
   "pre": [
    "is",
-   "rz"
+   "rz",
+   "sl"
   ],
   "names": []
  },

@@ -276,6 +276,11 @@ return [
                 ]],
                 'reports' => ['label' => 'التقارير والتسعير', 'order' => 5, 'destinations' => [
                     ['type' => 'center', 'center' => 'finrep', 'importance' => 'secondary'],
+                    // مبيعاتُ الشركة من مرآة أودو — يظهر لمن تُقرأ له شركةٌ مفعَّلة (وللمالك كي يعرف ما ينقص)
+                    ['type' => 'center', 'route' => 'companysales.index', 'guard' => 'company_sales', 'importance' => 'secondary',
+                        'key' => 'companysales', 'label' => 'مبيعات الشركة', 'icon' => '🧾',
+                        'route_prefix' => 'companysales', 'routes' => ['companysales.index', 'companysales.evidence'],
+                        'synonyms' => ['sales', 'مبيعات', 'مبيعات الشركة', 'المبيعات المؤكدة', 'المفوتر', 'company sales', 'odoo sales']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],

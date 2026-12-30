@@ -63,6 +63,7 @@ class Currency
             $map[$r->from_cur . '→' . $r->to_cur][] = [
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
+                'raw' => (string) $r->rate,   // نصُّ القاعدة لمن يحسب بالعشريّ (`Money\HubExchangeRates`)
             ];
         }
 
@@ -149,6 +150,22 @@ class Currency
             'converted' => $converted,
             'missing' => $missing,
         ];
+    }
+
+    /**
+     * الأسعارُ المسجَّلةُ كما هي، نصوصاً عشريّةً — لمحوِّل `App\Support\Money` الذي لا يقبل عائماً.
+     *
+     * @return list<array{from: string, to: string, as_of: string, rate: string}>
+     */
+    public static function quotes(): array
+    {
+        $out = [];
+        foreach (self::all() as $pair => $rows) {
+            [$from, $to] = explode('→', $pair, 2);
+            foreach ($rows as $r) $out[] = ['from' => $from, 'to' => $to, 'as_of' => $r['as_of'], 'rate' => $r['raw']];
+        }
+
+        return $out;
     }
 
     /** أزواجُ العملاتِ المسجَّلةُ — لشاشةِ الإدارة */
