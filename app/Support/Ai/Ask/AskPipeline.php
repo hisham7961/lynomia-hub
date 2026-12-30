@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
@@ -165,7 +166,7 @@ final class AskPipeline
         $ctx = AskContext::open();
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
-        $ctx->trust('tools_offered', AskTools::TOOLS);
+        $ctx->trust('tools_offered', [...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))]);
         $ctx->trust('read_only', true);
         $ctx->trust('scope', 'كلُّ قراءةٍ مُنطَّقةٌ بصلاحيّةِ صاحبِ الجلسةِ وشركتِه');
 
@@ -249,7 +250,8 @@ final class AskPipeline
             $args = is_array($out['args'] ?? null) ? $out['args'] : [];
             $requested[] = $tool;
 
-            $why = self::authorize($tool, $args, $u);
+            // **ومنعُ السياسةِ للأدواتِ منعٌ للتنفيذِ أيضاً** — لا لإعلانِها وحدَه
+            $why = $verdict['tools'] ? self::authorize($tool, $args, $u) : 'سياسةُ الذكاءِ لا تسمح بالأدواتِ في هذا الطلب';
 
             /*
              * **وطلبٌ مكرَّرٌ حرفيّاً لا يُنفَّذ مرّتين.**
@@ -413,8 +415,11 @@ final class AskPipeline
     public static function authorize(string $tool, array $args, mixed $user): ?string
     {
         if ($user === null || ! AskPolicy::canAsk($user)) return 'لا صلاحيّةَ لاستعمالِ المساعد';
-        if (! in_array($tool, AskTools::TOOLS, true)) return 'أداةٌ غيرُ معروفة';
+        if (! in_array($tool, AskTools::names(), true)) return 'أداةٌ غيرُ معروفة';
         if (in_array($tool, self::WRITE_TOOLS, true)) return 'الكتابةُ خارجَ نطاقِ هذه المرحلة';
+
+        $registry = AskToolRegistry::current();
+        if ($registry->has($tool)) return $registry->refusal($tool, $args, $user);
 
         // **الكتالوجُ يُبنى الآن لا من ذاكرةِ أوّلِ الطلب** — وهذا ما يُغلق TOCTOU
         $catalog = AskTools::catalog($user);

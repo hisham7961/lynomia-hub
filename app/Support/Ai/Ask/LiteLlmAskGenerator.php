@@ -133,7 +133,7 @@ final class LiteLlmAskGenerator implements AskGenerator
         $this->settle($history);
 
         // **يُقدَّر كلُّ ما يُرسَل** — التعليماتُ والسؤالُ والحوارُ ووصفُ الأدوات، لا المظروفُ وحدَه
-        $defs = AskTools::schema($tools);
+        $defs = AskTools::schema($tools, $this->gov['user'] ?? null);
         $this->inputChars = mb_strlen(self::SYSTEM . $this->question . $envelope)
             + self::jsonChars($defs) + self::jsonChars($this->pairs) + 400;
 

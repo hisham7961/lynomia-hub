@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use Illuminate\Support\Str;
 use App\Support\Platform\Redactor;
 
@@ -53,6 +54,12 @@ final class AskTools
      * وتوسيعُه **قرارُ مالكٍ لا تفصيلُ تنفيذ**.
      */
     public const WRITE_TOOLS = [];
+
+    /** كلُّ ما يُقبَل اسماً لأداة: الثماني والمسجَّلةُ بعقدِ `AskTool` @return list<string> */
+    public static function names(): array
+    {
+        return [...self::TOOLS, ...AskToolRegistry::current()->keys()];
+    }
 
     /** مفرداتُ الترشيحِ المغلقة — **لا عاملَ خارجَها يُقبَل** */
     public const OPS = ['eq', 'ne', 'contains', 'gt', 'lt'];
@@ -138,7 +145,7 @@ final class AskTools
      * @param  array<string, array{label:string, fields:list<string>, searchable:bool}>  $catalog
      * @return list<array{type:string, function:array}>
      */
-    public static function schema(array $catalog): array
+    public static function schema(array $catalog, mixed $user = null): array
     {
         $modules = array_keys($catalog);
 
@@ -207,6 +214,8 @@ final class AskTools
                 . 'المركزيّ نفسِه الذي تبني عليه شاشةُ التقارير. **استعملها لكلِّ سؤالٍ عن تقريرٍ لم يُسلَّم أو التزامِ الفريق.** '
                 . '`date`: `today` أو `yesterday` أو تاريخٌ بصيغة YYYY-MM-DD.',
                 ['date' => ['type' => 'string', 'description' => 'today | yesterday | YYYY-MM-DD']])] : []),
+            // **والمسجَّلةُ بعقدِ `AskTool`** — لصاحبِ الجلسةِ وحدَه، وبلا كتالوجٍ لا أداة
+            ...($catalog === [] ? [] : array_values(AskToolRegistry::current()->offered($user ?? auth()->user(), $catalog))),
         ];
     }
 
@@ -226,6 +235,7 @@ final class AskTools
     {
         $u = $user ?? auth()->user();
 
+        if (AskToolRegistry::current()->has($tool)) return AskToolRegistry::current()->run($tool, $args, $u);
         if (! in_array($tool, self::TOOLS, true)) {
             return self::fail($tool, 'أداةٌ غيرُ معروفة');
         }

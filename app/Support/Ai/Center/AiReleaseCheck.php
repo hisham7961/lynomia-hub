@@ -340,7 +340,7 @@ final class AiReleaseCheck
                 'قرارُ مالكٍ: أعِدها فارغةً أو وثّق التوسيعَ صراحةً');
         }
 
-        $extra = array_values(array_diff(AskTools::TOOLS,
+        $extra = array_values(array_diff(AskTools::names(),
             ['hub_modules', 'hub_search', 'hub_list', 'hub_record', 'hub_count', 'hub_findings', 'hub_semantic',
              'hub_report_compliance']));
 

@@ -372,7 +372,7 @@ final class AiChat
                 ? $choice['finish_reason'] : null,
             'calls'     => count($calls),
             // **الاسمُ من مفرداتٍ مغلقةٍ فقط** — وما ليس منها لا يُسجَّل
-            'tool'      => in_array($name, AskTools::TOOLS, true) ? $name : null,
+            'tool'      => in_array($name, AskTools::names(), true) ? $name : null,
             'reasoning' => self::reasoningTokens($json),
         ];
     }

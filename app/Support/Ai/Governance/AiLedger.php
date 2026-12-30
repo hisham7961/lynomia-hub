@@ -169,7 +169,7 @@ final class AiLedger
             'finish_reason'     => self::clip($diag['finish'] ?? null, 40),
             'reasoning_tokens'  => isset($diag['reasoning']) ? max(0, (int) $diag['reasoning']) : null,
             'max_output_tokens' => isset($diag['max_output']) ? max(0, (int) $diag['max_output']) : null,
-            'tool_requested'    => in_array($tool, \App\Support\Ai\Ask\AskTools::TOOLS, true) ? $tool : null,
+            'tool_requested'    => in_array($tool, \App\Support\Ai\Ask\AskTools::names(), true) ? $tool : null,
         ], static fn ($v) => $v !== null));
     }
 
