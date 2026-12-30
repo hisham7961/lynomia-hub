@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Dashboard;
 use App\Models\ReportExport;
 use App\Models\SavedView;
+use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Money\Money;
 use App\Support\Reports\MetricTile;
@@ -130,6 +131,7 @@ class ReportCenterController extends Controller
         $e = ReportExport::query()->where('user_id', $r->user()->id)->findOrFail($id);
         [$path, $why] = ReportExporter::deliver($e);
         if ($path === null) return redirect()->route('reportcenter.index')->with('err', (string) $why);
+        KeptFile::toServe(ReportExporter::disk()->path($path));   // قبل القيد: ما لا يُفتح لم يُنزَّل
         hub_audit(ReportExporter::AUDIT_DOWNLOAD, ReportCatalogue::definition((string) $e->report_key)?->module, null, (string) $e->title, ['company_id' => $e->company_id, 'after' => ['file' => (string) $e->id, 'rows' => $e->rows]]);
 
         return ReportExporter::disk()->download($path, ReportExporter::name($e), ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);

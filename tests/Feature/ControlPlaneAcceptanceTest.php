@@ -463,6 +463,7 @@ class ControlPlaneAcceptanceTest extends TestCase
     public function test_section_44_the_owner_can_answer_every_error_question(): void
     {
         $this->seedCore();
+        $this->hubSetting('ops.slow_ms', '600000');   // طلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يكتب عطلاً ثالثاً فوق المبذورين
         $now = now();
         $rid = (string) Str::uuid();
         $id = (string) Str::uuid();

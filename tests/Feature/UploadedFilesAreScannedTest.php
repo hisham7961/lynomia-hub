@@ -293,7 +293,7 @@ class UploadedFilesAreScannedTest extends TestCase
             if ($f->getExtension() !== 'php') continue;
             $src = (string) file_get_contents((string) $f);
             foreach (preg_split('/\n    (?=(?:public|protected|private)[a-z ]* function )/', $src) as $body) {
-                if (! preg_match('/response\(\)->(?:download|file)\((?:KeptFile::at\(\$abs|\$abs|\$kept)\b/', $body)) continue;
+                if (! preg_match('/response\(\)->(?:download|file)\((?:KeptFile::(?:at|toServe)\(\$abs|\$abs|\$kept)\b/', $body)) continue;
                 $seen++;
                 $this->assertMatchesRegularExpression('/FileScans::refuse\(|av_status === \'infected\'/', $body, basename((string) $f) . ' يقدّم ملفاً بلا سؤال: ' . substr($body, 0, 90));
             }
@@ -352,6 +352,18 @@ class UploadedFilesAreScannedTest extends TestCase
         $this->assertCount(1, $told);
         $this->assertStringContainsString('ارفع غيره من الإعدادات', $told[0]);
         $this->assertStringNotContainsString('حُجب الملف', $told[0]);
+    }
+
+    /** مجلّدٌ نُقل إلى قرصٍ أوسع ووُضع مكانَه رابط: ما فيه يُرفع ويُقدَّم، فيُفحص */
+    public function test_the_night_reads_what_is_behind_a_linked_folder(): void
+    {
+        mkdir($this->disk . '/volume');
+        mkdir($this->disk . '/app/hub');
+        symlink($this->disk . '/volume', $this->disk . '/app/hub/inboxdocs');
+        Storage::disk('local')->put('hub/inboxdocs/old.pdf', self::MARK);
+        $this->connect();
+        $this->artisan('hub:scan-files')->assertSuccessful();
+        $this->assertSame(ScanVerdict::INFECTED, DB::table('file_scans')->where('path_hash', hash('sha256', 'hub/inboxdocs/old.pdf'))->value('state'));
     }
 
     public function test_a_night_the_scanner_is_silent_judges_nothing(): void

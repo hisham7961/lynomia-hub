@@ -112,6 +112,7 @@ class Wave2CleanupTest extends TestCase
     public function test_read_all_touches_only_the_current_user(): void
     {
         $this->seedCore();
+        $this->hubSetting('ops.slow_ms', '600000');   // طلبٌ أبطأ من ثانيةٍ على جهازٍ مزدحم يُشعر المالكَ هو أيضاً
         hub_notify($this->employee->id, 'flow', 'للموظف');
         hub_notify($this->owner->id, 'flow', 'للمالك');
 

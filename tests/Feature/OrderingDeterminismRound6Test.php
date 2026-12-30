@@ -132,6 +132,8 @@ class OrderingDeterminismRound6Test extends TestCase
     public function test_the_error_pages_do_not_repeat_or_drop_a_row(): void
     {
         $this->seedCore();
+        // جهازٌ مزدحمٌ يجاوز فيه الطلبُ ثانيةً يضيف صفَّ «طلب بطيء» إلى ما يُعدّ هنا
+        $this->hubSetting('ops.slow_ms', '600000');
 
         $at = now()->startOfSecond();
         for ($i = 0; $i < 40; $i++) {

@@ -859,6 +859,7 @@ class HubAutomation extends Command
             // نصفَ ملفٍ على القرص. تُكنَس عند كل إنهاء رفعةٍ أيضاً، وهذه شبكةُ
             // أمانٍ ليوم لا يُنهي فيه أحدٌ رفعةً أصلاً.
             $n += $per['chunk_files'] = \App\Support\Collaboration\ChunkedUpload::prune();
+            $n += $per['open_copies'] = \App\Support\Documents\Sealing\KeptFile::sweep();
 
             // **وكاشُ الاستكشاف البائت**: باركود سُئل عنه المزوّدون قبل أشهرٍ
             // طويلة لا يستحق صفاً — إعادةُ مسحِه تسألهم من جديد فتتجدد إجابتُه.
