@@ -40,7 +40,10 @@ class EvidenceDateTest extends TestCase
         $r = $h->postJson(self::B . $d->id . '/evidence/link', ['link' => 'm/fin/' . $paid->id])->assertCreated();
         $this->assertSame('late', $r->json('data.duty.state'));
 
-        $r = $h->postJson(self::B . $d->id . '/evidence/link', ['link' => 'm/fin/' . $paid->id, 'seen_on' => '2027-03-01'])->assertCreated();
+        // والمكتوبُ المخالفُ يُردّ بتاريخه في سجلّه (كان يُقبل فيصير الالتزامُ «ملتزم»)
+        $r = $h->postJson(self::B . $d->id . '/evidence/link', ['link' => 'm/fin/' . $paid->id, 'seen_on' => '2027-03-01'])->assertStatus(422)->assertJsonPath('code', 'VALIDATION_FAILED');
+        $this->assertStringContainsString('2025-03-01', (string) $r->json('message'));
+        $r = $h->getJson(self::B . $d->id)->assertOk();
         $this->assertNotSame('ok', $r->json('data.duty.state'), 'مستندٌ تاريخُه في سجلّه 2025-03-01: ' . $r->json('data.duty.why'));
     }
 

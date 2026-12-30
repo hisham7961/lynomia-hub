@@ -36,7 +36,7 @@
         @if ($pfMove)<label>الموعد القادم للالتزام<input class="inp mono" type="date" name="next_due" value="{{ old('next_due') }}"></label>@endif
         <label>ملاحظة<input class="inp" name="note" maxlength="300" value="{{ old('note') }}"></label><button class="btn p">أسنِد الملف</button></form></details>
     <details class="wq-more" @if ($errors->hasAny(['link', 'seen_on'])) open @endif><summary>اربط سجلّاً في النظام</summary><form method="POST" action="{{ $pfTo }}" class="wq-invite">@csrf<input type="hidden" name="do" value="link">
-        <label>رابطُ السجلّ<input class="inp ltr" name="link" maxlength="500" value="{{ old('link') }}" required></label><label>تاريخُه<input class="inp mono" type="date" name="seen_on" max="{{ today()->toDateString() }}"></label><label>سارٍ حتى<input class="inp mono" type="date" name="valid_until"></label><button class="btn p">أسنِد السجلّ</button></form></details>
+        <label>رابطُ السجلّ<input class="inp ltr" name="link" maxlength="500" value="{{ old('link') }}" required></label><label>تاريخُه (إن لم يكن في سجلّه)<input class="inp mono" type="date" name="seen_on" max="{{ today()->toDateString() }}"></label><label>سارٍ حتى<input class="inp mono" type="date" name="valid_until"></label><button class="btn p">أسنِد السجلّ</button></form></details>
     @if ($errors->any())<p class="sl-note bad" role="alert">{{ $errors->first() }}</p>@endif
 @endif
 </section>
