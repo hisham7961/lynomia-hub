@@ -170,6 +170,8 @@ trait Doors
         $all = array_keys(hub_modules());
         $tabs = fn (string $u, array $keys) => array_map(fn ($t) => "$u?tab=$t", $keys);
         $word = explode(' ', $this->cell('clients', 'notes'))[0];
+        // وعدسةُ المشروع على الرابع: صفوفُه تتبدّل مشروعُها، فقائمةٌ تضيق برابطٍ محجوبٍ تتغيّر
+        $lens = fn (string $u) => [$u, "$u?p=" . $this->ids['projects'][3]];
         $each = fn (string $u, int $r = 0) => array_map(fn ($m) => strtr($u, ['{m}' => $m, '{id}' => $this->ids[$m][$r]]), $all);
 
         return [
@@ -212,8 +214,9 @@ trait Doors
                 '/admin/mobile-platform?tab=devices&session=' . $this->extra['mobile_sessions']],
             'tech.workspace' => $tabs('/w/digital/tech', array_keys((new \ReflectionClass(\App\Http\Controllers\Web\TechWorkspaceController::class))->getConstant('TABS'))),
             'costs.index' => ['/costs', ...array_map(fn ($p) => "/costs?p=$p", $this->ids['projects'])],
-            'recs' => ['/recommendations', '/recommendations?p=' . $this->ids['projects'][0]],
-            'capacity' => ['/capacity', "/capacity?from=$from&to=$to"],
+            'recs' => [...$lens('/recommendations'), '/recommendations?p=' . $this->ids['projects'][0]],
+            'capacity' => [...$lens('/capacity'), "/capacity?from=$from&to=$to"],
+            'legal' => $lens('/legal'), 'innovation' => $lens('/innovation'), 'impact' => $lens('/impact'), 'appquality' => $lens('/app-quality'),
             'mobile.reports.daily' => ["/api/mobile/v1/reports/daily?from=$from&to=$to", '/api/mobile/v1/reports/daily?date=' . $day('updates', 'work_date', 1)],
             'api.v1.reports.daily' => ['/api/v1/reports/daily?date=' . $day('updates', 'work_date', 1), "/api/v1/reports/daily?from=$from&to=$to"],
             'access.role' => ["/admin/access/role/$role"],
