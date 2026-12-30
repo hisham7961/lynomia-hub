@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * **سجلُّ النشاط كما يحقُّ للقارئ** — القاعدةُ التي كانت داخل ودجة «آخر النشاطات» وحدَها،
- * استُخرجت بلا تغييرٍ ليقرأ بها الجوالُ (`ops/activity`) والودجةُ معاً: وحدةٌ لا يراها لا يظهر
+ * استُخرجت ليقرأ بها الجوالُ (`ops/activity`) والودجةُ معاً: وحدةٌ لا يراها لا يظهر
  * نشاطُها، والمحدودُ بشركاتٍ لا يرى غيرَها، والمنطَّقُ بمشاريعَ يرى فعلَه أو ما جرى فيها.
  */
 final class ActivityFeed
@@ -20,8 +20,10 @@ final class ActivityFeed
             ->select('audits.*', 'users.name as user_name');
 
         // وحدة لا يراها المستخدم لا يظهر نشاطها: اسم السجل وحده تسريب
-        $visible = array_values(array_filter(array_keys(hub_modules()), fn ($m) => hub_can($u, $m, 'v')));
-        $q->where(fn ($w) => $w->whereNull('audits.module')->orWhereIn('audits.module', $visible));
+        $visible = array_values(array_filter(array_keys(hub_modules()), fn ($m) => hub_can($u, $m, 'v') && ($m !== 'endpoints' || hub_fleet_ok($u))));
+        // وقيدٌ بلا وحدةٍ حدثُ نظامٍ (دخولٌ فاشلٌ باسمه وعنوانه): لحامل علم التدقيق، ولغيره ما فعله هو
+        $q->where(fn ($w) => $w->whereIn('audits.module', $visible)
+            ->orWhere(fn ($s) => $s->whereNull('audits.module')->when(! hub_flag($u, 'audit'), fn ($o) => $o->where('audits.user_id', $u->id))));
 
         // عزل الشركات: القيد المعدوم الشركة يُحجب عن المحدود؛ وقبل ترحيل العمود نقصرها على
         // نشاط المستخدم نفسه (لا تسريبَ ولا انهيار)

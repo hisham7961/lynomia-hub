@@ -50,15 +50,19 @@ class FlowMonitor
     {
         if (! $flowIds || ! self::ready()) return collect();
 
-        // نافذةٌ واحدةٌ بدل استعلامٍ لكلِّ مسار (٨٩ مساراً = ٨٩ استعلاماً)
-        $ranked = FlowRun::query()->whereIn('flow_id', $flowIds)
-            ->select(['id', 'flow_id', 'status', 'created_at'])
-            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY flow_id ORDER BY id DESC) AS rn');
+        // استعلامٌ لكلِّ مئة مسارٍ لا لكلِّ مسار؛ واتّحادٌ لا دالّةُ نافذة: MySQL 5.7 المعلَنُ دعمُه لا يعرفها
+        $ids = [];
+        foreach (array_chunk(array_values(array_unique($flowIds)), 100) as $flows) {
+            $one = fn (string $f) => DB::table('flow_runs')->select('id')->where('flow_id', $f)->orderByDesc('id')->limit($per);
+            $q = $one((string) array_shift($flows));
+            foreach ($flows as $f) $q->unionAll($one((string) $f));
+            $ids = [...$ids, ...$q->pluck('id')->all()];
+        }
 
-        $q = FlowRun::query();
-        $q->fromSub($ranked, 'r')->where('rn', '<=', $per)->orderBy('id');
+        $runs = FlowRun::query();
+        $runs->whereIn('id', $ids)->select(['id', 'flow_id', 'status', 'created_at'])->orderBy('id');
 
-        return $q->get()->groupBy('flow_id');
+        return $runs->get()->groupBy('flow_id');
     }
 
     /** أعدادُ الأيّام السبعة الأخيرة بأنواعها — سلسلةٌ كاملةٌ (اليومُ بلا تشغيلٍ صفرٌ مقيسٌ لا فراغ) */

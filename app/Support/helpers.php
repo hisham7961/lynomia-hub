@@ -799,7 +799,7 @@ if (! function_exists('hub_ref_options')) {
         if (! $table) return [];
 
         $disp = hub_ref_display($ref);
-        $q = \Illuminate\Support\Facades\DB::table($table)->whereNull('deleted_at');
+        $q = \Illuminate\Support\Facades\DB::table($table)->when(hub_has_col($table, 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'));
 
         /*
          * حساباتُ العملاء ليست «أشخاصاً داخليّين» (الجولة 1 · F32): مرجعُ `users`
@@ -2254,10 +2254,9 @@ if (! function_exists('hub_field_mode')) {
                 }
             }
         }
-        if (isset($locked[$module][$fieldKey])) return 'ro';
-
+        $lock = isset($locked[$module][$fieldKey]);   // والقفلُ لا يكشف محجوباً: «مخفي» يسبقه لغير المالك
         $user = $user ?? auth()->user();
-        if (! $user || $user->role?->is_owner) return '';
+        if (! $user || $user->role?->is_owner) return $lock ? 'ro' : '';
 
         // Permissions 360 · 09.2/07.2 — الحقولُ الحسّاسةُ (راتب/هويّة/جواز/IBAN/ماليّةُ
         // المشروع) خلفَ مفتاحِ `fieldsec` للوحدة: من لا يحمله لا يراها في أيِّ سطحٍ
@@ -2273,7 +2272,7 @@ if (! function_exists('hub_field_mode')) {
         $fr = $user->role?->field_rules;
         $rules = is_array($fr) ? $fr : (json_decode((string) $fr, true) ?: []);
         $mode = $rules[$module][$fieldKey] ?? '';
-        if (in_array($mode, ['ro', 'hide'], true)) return $mode;
+        if ($lock || in_array($mode, ['ro', 'hide'], true)) return $mode === 'hide' ? 'hide' : 'ro';
 
         // Permissions 360 · 07.4 — **مجموعاتُ الكتابةِ المسمّاة**: حقلٌ مذكورٌ في
         // `writes` بكتالوجِ المفاتيحِ (hub_permissions: projTeam/projFin/projTech)
