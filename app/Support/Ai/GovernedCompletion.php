@@ -124,7 +124,7 @@ final class GovernedCompletion
         $admit = self::admitProbe($model, $inTok, $maxOutput);
         if (! $admit['ok']) return ['blocked' => (string) $admit['why'], 'res' => null];
 
-        $res   = AiChat::complete(['model' => (string) $model->litellm_model_name] + $body, $maxOutput);
+        $res   = AiChat::complete(['model' => (string) $model->litellm_model_name] + $body, $maxOutput, $admit['event']->call_id);
         AiBreaker::heard(AiBreaker::answered($res), $admit['trial']);
         $price = (array) ($model->pricing ?? []);
         if (! $res['sent']) {
@@ -148,8 +148,9 @@ final class GovernedCompletion
      */
     public static function testCredential(AiModel $model, array $params, string $mode): array
     {
+        // مسارُ الإدارة لا يأخذ معرّفَ نداء، فلا كلفةَ تُطابَق به بعد
         $admit = self::admitProbe($model, 20, match ($mode) { 'embedding' => 1, default => 16 },
-            in_array($mode, ['chat', 'completion', 'embedding'], true));
+            in_array($mode, ['chat', 'completion', 'embedding'], true), false);
         if (! $admit['ok']) return ['blocked' => (string) $admit['why'], 'res' => null];
 
         $t0  = microtime(true);
@@ -164,7 +165,7 @@ final class GovernedCompletion
         return ['blocked' => null, 'res' => $res];
     }
 
-    private static function admitProbe(AiModel $model, int $inTok, int $outTok, bool $priced = true): array
+    private static function admitProbe(AiModel $model, int $inTok, int $outTok, bool $priced = true, bool $call = true): array
     {
         if (! AiGateway::enabled()) return ['ok' => false, 'why' => AiGateway::whyNotReady()];
         if (($why = OutboundPolicy::refuses($model, Sensitivity::feature('probe'))) !== null) return ['ok' => false, 'why' => $why];
@@ -174,7 +175,7 @@ final class GovernedCompletion
 
         $gov = ['hub_allowed' => true] + AiGovernance::context(auth()->user(), 'probe', 'probe');
         $admit = AiGovernance::admit($gov, $model, $priced ? AiCost::estimate((array) ($model->pricing ?? []), $inTok, $outTok) : null,
-            $inTok + $outTok, [], false);
+            $inTok + $outTok, ['call' => $call], false);
         if (! $admit['ok']) AiBreaker::release($pass['trial']);
 
         return $admit + ['trial' => $pass['trial']];
@@ -352,11 +353,12 @@ final class GovernedCompletion
             $t0 = microtime(true);
             $this->calls++;
             // ترتيبُ المفاتيحِ كما كان حرفيّاً: `model` أوّلاً و`max_tokens` آخراً
+            $id  = $admit['event']?->call_id;
             $res = $embed
-                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload)
+                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload, $id)
                 : AiChat::complete(
                     ['model' => (string) $model->litellm_model_name] + $payload + ['max_tokens' => $outCap],
-                    $outCap,
+                    $outCap, $id,
                 );
 
             $ms = (int) ($res['ms'] ?? round((microtime(true) - $t0) * 1000));
@@ -368,7 +370,7 @@ final class GovernedCompletion
                 if ($admit['event'] !== null) {
                     AiGovernance::settleOk($admit['event'], $admit['holds'],
                         (array) $res['usage'], (array) ($model->pricing ?? []), $ms, $res['status'],
-                        AiChat::shape((array) $res['data']) + ['max_output' => $outCap]);
+                        AiChat::shape((array) $res['data']) + ['max_output' => $outCap, 'call' => $res['call_id']]);
                     $this->lastEventId = (string) $admit['event']->id;
                 }
 
@@ -388,7 +390,7 @@ final class GovernedCompletion
                     AiGovernance::settleFailed($admit['event'], $admit['holds'],
                         (string) $res['failure'], (string) $res['cause'], $res['status'], $ms,
                         (array) $res['usage'], (array) ($model->pricing ?? []),
-                        AiChat::shape((array) ($res['data'] ?? [])) + ['max_output' => $outCap]);
+                        AiChat::shape((array) ($res['data'] ?? [])) + ['max_output' => $outCap, 'call' => $res['call_id']]);
                 }
 
                 $this->lastEventId = (string) $admit['event']->id;

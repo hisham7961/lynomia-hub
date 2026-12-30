@@ -37,6 +37,7 @@ class AiUsageEvent extends Model
         'latency_ms'     => 'integer',
         'started_at'     => 'datetime',
         'settled_at'     => 'datetime',
+        'billed_at'      => 'datetime',
     ];
 
     public function model(): \Illuminate\Database\Eloquent\Relations\BelongsTo

@@ -39,6 +39,11 @@
     @endforeach
     </ul>
     <p class="tk-hint"><b>والأضعفُ يحكم المجموع.</b> فمجموعٌ فيه رقمٌ مجهولٌ ليس «مُبلَّغاً» مهما كثُر المُبلَّغُ فيه.</p>
+    @if ($ledger['late'] + $ledger['waiting'] > 0)
+    <p class="tk-hint" data-late-bills>نداءٌ لم تصل كلفتُه مع جوابه يُحسب بتقديره، ثم يُعدَّل فرقُه حين تُقرأ كلفتُه من سجلِّ إنفاق البوّابة.
+        @if ($ledger['late'] > 0) عُدّل: <b>{{ \App\Support\Platform\Counted::of($ledger['late'], 'call') }}</b>. @endif
+        @if ($ledger['waiting'] > 0) وينتظر: <b>{{ \App\Support\Platform\Counted::of($ledger['waiting'], 'call') }}</b>. @endif</p>
+    @endif
 </section>
 
 @if ($ledger['by_model'] !== [])

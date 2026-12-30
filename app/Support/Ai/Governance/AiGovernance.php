@@ -206,6 +206,7 @@ final class AiGovernance
             'holds'          => $holds,
             'budget_id'      => $first['budget_id'] ?? null,
             'period_key'     => $first['period_key'] ?? null,
+            'call'           => (bool) ($attempt['call'] ?? true),
         ]);
 
         return [
@@ -256,6 +257,27 @@ final class AiGovernance
             if (($claim = AiLedger::claim($e)) === null) return;
             AiLedger::release($e, $why);
             if ($claim === 'held') AiBudgets::releaseAll($holds);
+        });
+    }
+
+    /**
+     * **كلفةٌ وصلت بعد التسوية** (C-006) — تُعدّل الفرقَ وحدَه ومرّةً واحدة، في الصفِّ وعدّاداتِه معاً.
+     * وما أبلغته البوّابةُ مع جوابه لا يُمسّ.
+     *
+     * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Budget/BudgetKeeper.php
+     */
+    public static function billed(AiUsageEvent $e, int $micro, ?int $tokens = null): bool
+    {
+        $micro = max(0, $micro);
+
+        return DB::transaction(function () use ($e, $micro, $tokens): bool {
+            if (($was = AiLedger::bill($e, $micro, $tokens)) === null) return false;
+
+            $counted = (string) $was->status !== 'expired';
+            AiBudgets::rebill(AiLedger::holdsOf($was), (int) $was->cost_micro, $micro, $was->total_tokens === null ? (int) $tokens : 0,
+                $counted && ! AiCost::isActual((string) $was->cost_source), $counted);
+
+            return true;
         });
     }
 

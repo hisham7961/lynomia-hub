@@ -88,6 +88,18 @@ final class LiteLlmAdmin
     }
 
     /**
+     * **صفحةٌ من سجلِّ الإنفاق في مدّة** (C-006) — كلفةٌ صفر. والمعرّفُ الذي نرسله في `AiChat::CALL_ID` يعود في
+     * `metadata.litellm_call_id`، ولا مرشِّحَ به عندها فتُقرأ المدّةُ كلُّها. وبوّابةٌ بلا قاعدةِ بياناتٍ تردّ ٤٠١.
+     */
+    public static function spendBetween(\DateTimeInterface $from, \DateTimeInterface $to, int $page, int $size): array
+    {
+        $utc = static fn (\DateTimeInterface $t) => \Carbon\CarbonImmutable::instance($t)->utc()->format('Y-m-d H:i:s');
+
+        return self::call('GET', '/spend/logs/v2?' . http_build_query(['start_date' => $utc($from), 'end_date' => $utc($to),
+            'page' => $page, 'page_size' => $size, 'sort_by' => 'startTime', 'sort_order' => 'asc'], '', '&', PHP_QUERY_RFC3986));
+    }
+
+    /**
      * **هويّةُ المزوّدين المدعومين في هذا الإصدار** — قراءةٌ محضةٌ بكلفةِ صفر.
      *
      * وصفُ المسارِ في شيفرةِ البوّابةِ حرفيّاً: *«Returns provider name,

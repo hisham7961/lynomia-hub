@@ -3,6 +3,8 @@
 namespace App\Support\Ai\Governance;
 
 use App\Models\AiUsageEvent;
+use App\Support\Ai\Ask\AskFailures;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -49,7 +51,12 @@ final class AiLedger
      */
     public static function open(array $ctx): AiUsageEvent
     {
-        return AiUsageEvent::create([
+        $e = new AiUsageEvent();
+        $e->id = (string) \Illuminate\Support\Str::uuid();
+
+        $e->fill([
+            // معرّفُ الصفّ نفسُه هو معرّفُ النداء عند البوّابة، ويُكتب قبل النداء: مسارٌ يموت في وسطه تُعرف كلفتُه بعد (C-006)
+            'call_id'        => ($ctx['call'] ?? true) ? $e->id : null,
             'request_id'     => (string) ($ctx['request_id'] ?? \Illuminate\Support\Str::uuid()),
             'correlation'    => self::clip($ctx['correlation'] ?? null, 64),
             'parent_id'      => $ctx['parent_id'] ?? null,
@@ -73,7 +80,9 @@ final class AiLedger
             'budget_id'      => $ctx['budget_id'] ?? null,
             'period_key'     => self::clip($ctx['period_key'] ?? null, 24),
             'started_at'     => now(),
-        ]);
+        ])->save();
+
+        return $e;
     }
 
     /**
@@ -170,6 +179,8 @@ final class AiLedger
             'reasoning_tokens'  => isset($diag['reasoning']) ? max(0, (int) $diag['reasoning']) : null,
             'max_output_tokens' => isset($diag['max_output']) ? max(0, (int) $diag['max_output']) : null,
             'tool_requested'    => in_array($tool, \App\Support\Ai\Ask\AskTools::names(), true) ? $tool : null,
+            // بوّابةٌ لا تأخذ معرّفَنا تردّ بمعرّفها هي، فبه تُطابَق كلفتُه
+            'call_id'           => self::clip($diag['call'] ?? null, 120),
         ], static fn ($v) => $v !== null));
     }
 
@@ -219,7 +230,7 @@ final class AiLedger
     }
 
     /** حجوزاتُ المحاولة كلُّها — والصفُّ الأقدمُ من عمودِ `holds` يُقرأ من أعمدةِ أوّلِ ميزانيّة @return list<array> */
-    private static function holdsOf(object $e): array
+    public static function holdsOf(object $e): array
     {
         if (is_array($e->holds)) return array_values($e->holds);
         if ($e->budget_id === null || $e->period_key === null) return [];
@@ -229,16 +240,43 @@ final class AiLedger
 
     /**
      * **من يُغلق المحاولةَ؟ واحدٌ لا غير.** تحديثٌ شرطيٌّ على صفِّ الدفتر:
-     * `held` والحجزُ قائم · `late` وقد أُفرج عنه لطولِ الردّ · `null` سُوِّيت من قبل فلا يُحاسَب ثانية.
+     * `held` والحجزُ قائم · `late` وقد أُفرج عنه لطولِ الردّ · `null` سُوِّيت من قبل فلا يُحاسَب ثانية
+     * (ومنه منتهٍ وصلت كلفتُه من البوّابة قبل جوابه).
      */
     public static function claim(AiUsageEvent $e): ?string
     {
         $row = fn (string $status) => AiUsageEvent::query()->whereKey($e->id)->where('status', $status);
 
         if ($row('reserved')->whereNull('settled_at')->update(['settled_at' => now()]) === 1) return 'held';
-        if ($row('expired')->update(['status' => 'reserved']) === 1) return 'late';
+        if ($row('expired')->whereNull('billed_at')->update(['status' => 'reserved']) === 1) return 'late';
 
         return null;
+    }
+
+    /** ما سُوّي بتقديرٍ أو بلا رقم وقد تصل كلفتُه بعد: عُرف نداؤه عند البوّابة، ولم تُبلَّغ كلفتُه، ولم يُردَّ قبل النموذج */
+    public static function unbilled(?Builder $q = null): Builder
+    {
+        return ($q ?? AiUsageEvent::query())
+            ->whereNotNull('call_id')->whereNull('billed_at')
+            ->whereIn('status', ['ok', 'failed', 'expired'])->where('cost_source', '!=', AiCost::REPORTED)
+            ->where(fn (Builder $w) => $w->whereNull('http_status')->orWhereNotIn('http_status', AiCost::TURNED_AWAY)
+                ->orWhere('failure', AskFailures::CONTENT_FILTERED));
+    }
+
+    /**
+     * **كلفةٌ وصلت بعد التسوية تُكتب مرّةً واحدة** — يُحجز الصفُّ بتحديثٍ شرطيٍّ ثم يُقرأ، فجولتان معاً لا تحسبانها مرّتين.
+     *
+     * @return ?AiUsageEvent الصفُّ كما كان قبلها، أو `null` إن لم يكن ينتظر كلفة
+     */
+    public static function bill(AiUsageEvent $e, int $micro, ?int $tokens): ?AiUsageEvent
+    {
+        if (self::unbilled()->whereKey($e->id)->update(['billed_at' => now()]) !== 1) return null;
+
+        $was = AiUsageEvent::query()->findOrFail($e->id);
+        AiUsageEvent::query()->whereKey($e->id)->update([
+            'cost_micro' => max(0, $micro), 'cost_source' => AiCost::REPORTED, 'total_tokens' => $was->total_tokens ?? $tokens]);
+
+        return $was;
     }
 
     /**
