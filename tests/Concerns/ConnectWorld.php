@@ -7,7 +7,6 @@ use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectSource;
 use App\Models\Role;
 use App\Models\User;
-use App\Support\Connect\Contracts\NamesAPerson;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Contracts\SourceScope;
 use App\Support\Fabric\Contracts\Taken;
@@ -15,8 +14,9 @@ use App\Support\Fabric\Contracts\TakesFactsIn;
 use App\Support\Fabric\Contracts\Taking;
 use App\Support\Fabric\FactScope;
 use App\Support\Platform\CompanyFeatures;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -42,28 +42,14 @@ trait ConnectWorld
 
     protected User $stranger;
 
-    /** حتى يُدمج بابُ الحقائق، وnull بعده */
-    protected ?StandInForTheFacts $facts = null;
-
     protected function openTheWorld(): void
     {
         $this->seedCore();
-        if (! $this->app->bound(TakesFactsIn::class)) {
-            $this->facts = new StandInForTheFacts;
-            $this->app->instance(TakesFactsIn::class, $this->facts);
-            $this->app->instance(NamesAPerson::class, $this->facts);
-        }
         [$this->ours, $this->ownBooks, $this->theirs, $this->twoBooks] = array_map(static fn (string $name): Company => Company::create(['name_ar' => $name]), ['شركتنا المخترعة', 'دفاترنا وحدها', 'شركة غيرنا', 'شركتنا المطفأة']);
         foreach ([$this->ours, $this->ownBooks, $this->theirs] as $company) $this->turn($company, true);
         $this->insider = $this->personWith(['v' => 1, 'connect' => 1], [$this->ours, $this->ownBooks, $this->twoBooks]);
         $this->ofOne = $this->personWith(['v' => 1, 'connect' => 1], [$this->ours]);
         $this->stranger = $this->personWith(['v' => 1, 'connect' => 1], [$this->theirs]);
-    }
-
-    /** ما يُقرأ من جداول الحقائق نفسِها ينتظرها */
-    protected function needsTheFacts(): void
-    {
-        Schema::hasTable('fabric_records') || $this->markTestSkipped('ينتظر جداولَ الحقائق (فريق «الحقائق ٧»)');
     }
 
     protected function turn(Company $company, bool $on): void
@@ -120,5 +106,11 @@ trait ConnectWorld
             children: $row['children'] ?? [],
             isGone: $row['is_gone'] ?? false,
         ), $rows), $how ?? new Taking(Taking::INCREMENTAL, 'invented', 1));
+    }
+
+    /** المبلغُ كما يُقرأ من المحرّكين سواءً: SQLite تعيده كسراً */
+    protected static function amount(mixed $value, int $places = 6): string
+    {
+        return (string) BigDecimal::of((string) $value)->toScale($places, RoundingMode::HALF_UP);
     }
 }

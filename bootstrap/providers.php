@@ -3,4 +3,5 @@
 return [
     App\Providers\AppServiceProvider::class,
     App\Providers\ConnectServiceProvider::class,
+    App\Providers\FabricServiceProvider::class,
 ];

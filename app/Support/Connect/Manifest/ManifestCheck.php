@@ -10,6 +10,7 @@ use App\Support\Connect\Way\Signers\Hmac;
 use App\Support\Fabric\Datasets\Dataset;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\Datasets\Field;
+use App\Support\Fabric\Intake\Reads as Intake;
 use Illuminate\Support\Arr;
 
 /**
@@ -1348,7 +1349,7 @@ final class ManifestCheck
             }
         }
 
-        if (Arr::some($dataset->fields, static fn (Field $field): bool => $field->type === 'money' && self::currencyOf($field) === 'currency' && isset($map[$field->key])) && isset($dataset->fields['currency']) && ! isset($map['currency']) && ! in_array('currency', $currencies, true)) {
+        if (Arr::some($dataset->fields, static fn (Field $field): bool => $field->type === 'money' && Intake::currencyOf($field) === 'currency' && isset($map[$field->key])) && isset($dataset->fields['currency']) && ! isset($map['currency']) && ! in_array('currency', $currencies, true)) {
             $this->no("{$at}.currency", 'currency_nowhere');
         }
     }
@@ -1514,12 +1515,5 @@ final class ManifestCheck
         foreach (array_diff(array_map(strval(...), array_keys($told)), $known) as $unknown) {
             $this->no(ltrim("{$at}.{$unknown}", '.'), 'unknown_word');
         }
-    }
-
-    /** أين يقول النوعُ عملةَ هذا الحقل، أو null لما ليس مبلغاً. */
-    private static function currencyOf(Field $field): ?string
-    {
-        return $field->type === 'money' || $field->key === 'price_parts'
-            ? ['paid_amount' => 'paid_currency', 'cod_amount' => 'cod_currency', 'original_amount' => 'original_currency'][$field->key] ?? 'currency' : null;
     }
 }

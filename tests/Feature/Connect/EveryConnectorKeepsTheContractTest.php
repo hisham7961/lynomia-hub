@@ -364,13 +364,6 @@ class EveryConnectorKeepsTheContractTest extends TestCase
         self::assertSame([], $taken->refused, $dataset);
         $kept = array_unique(array_map(static fn (Row $row): string => $row->key, array_filter($rows, static fn (Row $row): bool => ! $row->isGone)));
 
-        if ($this->facts !== null) {
-            self::assertCount(count($kept), $this->facts->held["{$this->ownBooks->id}|{$source->id}|{$dataset}"], $dataset);
-            self::assertArrayNotHasKey("{$this->ours->id}|{$source->id}|{$dataset}", $this->facts->held, $dataset);
-
-            return;
-        }
-
         $of = static fn (Company $company): int => DB::table(Datasets::get($dataset)->table())->where('company_id', $company->id)->where('connect_source_id', $source->id)->count();
         self::assertSame([count($kept), 0], [$of($this->ownBooks), $of($this->ours)], $dataset);
     }

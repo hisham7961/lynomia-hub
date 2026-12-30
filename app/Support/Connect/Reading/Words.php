@@ -2,9 +2,10 @@
 
 namespace App\Support\Connect\Reading;
 
-use App\Support\Connect\Contracts\NamesAPerson;
 use App\Support\Connect\Manifest\FieldTold;
 use App\Support\Connect\Manifest\Place;
+use App\Support\Fabric\Intake\Persons;
+use App\Support\Fabric\Intake\Reads as Intake;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
@@ -24,7 +25,7 @@ final class Words
     /** @var array<string, int> كلماتُ المزوّد التي لم يصفها أحد، بالحقل والكلمة */
     private array $unknown = [];
 
-    public function __construct(private readonly NamesAPerson $persons, private readonly string $company, private readonly string $zone, private readonly string $decimal = '.', private readonly string $thousands = '') {}
+    public function __construct(private readonly Persons $persons, private readonly string $company, private readonly string $zone, private readonly string $decimal = '.', private readonly string $thousands = '') {}
 
     /** @return array<string, int> */
     public function unknown(): array
@@ -263,7 +264,7 @@ final class Words
             $at = null;
         }
 
-        if (! $at instanceof CarbonImmutable || ($how === null && ! self::isADay($given)) || $at->year < 1990 || $at->year > 2200 || ($how !== null && ! in_array($how, ['unix', 'ms', 'ms_of_clock', 'zoned'], true) && (CarbonImmutable::getLastErrors()['warning_count'] ?? 0) > 0)) {
+        if (! $at instanceof CarbonImmutable || ($how === null && ! Intake::isADay($given)) || $at->year < 1990 || $at->year > 2200 || ($how !== null && ! in_array($how, ['unix', 'ms', 'ms_of_clock', 'zoned'], true) && (CarbonImmutable::getLastErrors()['warning_count'] ?? 0) > 0)) {
             throw new Unread('not_a_moment');
         }
 
@@ -338,11 +339,5 @@ final class Words
         if (isset($this->unknown[$word]) || count($this->unknown) < 100) {
             $this->unknown[$word] = ($this->unknown[$word] ?? 0) + 1;
         }
-    }
-
-    /** هل اليومُ الذي قيلت به اللحظةُ من أيّام التقويم. */
-    private static function isADay(mixed $moment): bool
-    {
-        return ! is_string($moment) || (preg_match('/^\s*(\d{4})-(\d{2})-(\d{2})/', $moment, $of) === 1 && checkdate((int) $of[2], (int) $of[3], (int) $of[1]));
     }
 }

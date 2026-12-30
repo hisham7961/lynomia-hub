@@ -2,7 +2,6 @@
 
 namespace App\Support\Connect\Reading;
 
-use App\Support\Connect\Contracts\NamesAPerson;
 use App\Support\Connect\Manifest\FieldTold;
 use App\Support\Connect\Manifest\ManifestCheck;
 use App\Support\Connect\Manifest\Place;
@@ -10,6 +9,7 @@ use App\Support\Connect\Manifest\Reads;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Datasets\Dataset;
 use App\Support\Fabric\Datasets\Field;
+use App\Support\Fabric\Intake\Persons;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 
@@ -34,7 +34,7 @@ final class Rows
     /** @var array<string, int> كم صفّاً كان ينبغي أن يكون له */
     private array $of = [];
 
-    public function __construct(private readonly Reads $reads, NamesAPerson $persons, string $company, private readonly ?string $currency, string $zone, private readonly ?string $source = null)
+    public function __construct(private readonly Reads $reads, Persons $persons, string $company, private readonly ?string $currency, string $zone, private readonly ?string $source = null)
     {
         $dataset = $reads->dataset();
         $this->fields = self::told($dataset, $reads->map);

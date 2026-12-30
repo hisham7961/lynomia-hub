@@ -149,7 +149,6 @@ class MoneyProvidersTest extends TestCase
     #[Test]
     public function what_becomes_of_a_payout_and_a_dispute_days_later_is_read(): void
     {
-        $this->needsTheFacts();
         $settings = ['account' => 'acct_1Invented0Account'];
         $stripe = $this->shipped('stripe');
         [, $source] = $this->connected($stripe, $this->ours, $settings, $this->ownBooks);
@@ -201,7 +200,6 @@ class MoneyProvidersTest extends TestCase
     #[Test]
     public function the_balance_of_yesterday_stays_when_that_of_today_is_read(): void
     {
-        $this->needsTheFacts();
         $mercury = $this->shipped('mercury');
         [, $source] = $this->connected($mercury, $this->ours, [], $this->ownBooks, 'acc-1', 'USD');
 
@@ -218,7 +216,6 @@ class MoneyProvidersTest extends TestCase
     #[Test]
     public function an_order_that_was_only_authorised_is_no_money(): void
     {
-        $this->needsTheFacts();
         $tabby = $this->shipped('tabby');
         $settings = ['country' => 'api.tabby.sa', 'store' => 'invented_store'];
         [, $source] = $this->connected($tabby, $this->ours, $settings, $this->ownBooks, 'invented_store', 'SAR');

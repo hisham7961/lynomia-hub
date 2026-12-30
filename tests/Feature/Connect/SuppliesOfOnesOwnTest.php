@@ -63,7 +63,6 @@ class SuppliesOfOnesOwnTest extends TestCase
     #[Test]
     public function what_lay_in_store_yesterday_stays_beside_what_lies_there_today(): void
     {
-        $this->needsTheFacts();
         $manifest = Manifest::of(require resource_path('connect/own_warehouse.php'));
         [, $source] = $this->connected($manifest, $this->ours, key: 'main');
         $lines = static fn (string $onHand): array => ['stock' => [['id' => '71', 'place' => 'A', 'place_kind' => 'own', 'sku' => 'ABC', 'on_hand' => $onHand]], 'more' => false];
@@ -76,13 +75,12 @@ class SuppliesOfOnesOwnTest extends TestCase
             $this->travel(1)->days();
         }
 
-        self::assertSame([['2026-12-23', '40.0000'], ['2026-12-24', '31.0000']], DB::table('fabric_stock')->where('connect_source_id', $source->id)->orderBy('on_day')->get()->map(static fn (object $one): array => [substr($one->on_day, 0, 10), $one->on_hand])->all());
+        self::assertSame([['2026-12-23', '40.0000'], ['2026-12-24', '31.0000']], DB::table('fabric_stock')->where('connect_source_id', $source->id)->orderBy('on_day')->get()->map(static fn (object $one): array => [substr($one->on_day, 0, 10), self::amount($one->on_hand, 4)])->all());
     }
 
     #[Test]
     public function the_cash_of_a_parcel_and_the_settlement_it_came_in_meet_by_their_numbers(): void
     {
-        $this->needsTheFacts();
         $manifest = Manifest::of(require resource_path('connect/own_logistics.php'));
         [, $source] = $this->connected($manifest, $this->ours, key: 'own-drivers');
 
@@ -96,8 +94,8 @@ class SuppliesOfOnesOwnTest extends TestCase
 
         $parcel = DB::table('fabric_parcels')->where('company_id', $this->ours->id)->where('key', 'P-1001')->first();
         $line = DB::table('fabric_payout_items')->where('company_id', $this->ours->id)->where('for_key', 'P-1001')->first();
-        self::assertSame(['12.250000', 'KWD', 'S-77'], [$parcel->cod_amount, $parcel->cod_currency, $parcel->cod_payout_key]);
-        self::assertSame(['12.250000', '0.250000', '12.000000', 'KWD'], [$line->amount, $line->fee, $line->net, $line->currency]);
+        self::assertSame(['12.250000', 'KWD', 'S-77'], [self::amount($parcel->cod_amount), $parcel->cod_currency, $parcel->cod_payout_key]);
+        self::assertSame(['12.250000', '0.250000', '12.000000', 'KWD'], [self::amount($line->amount), self::amount($line->fee), self::amount($line->net), $line->currency]);
 
         self::assertSame(['SAR', 'SAR', null], array_values((array) DB::table('fabric_parcels')->where('key', 'P-1003')->first(['currency', 'cod_currency', 'cod_collected_at'])));
         self::assertSame(0, DB::table('fabric_parcels')->where('company_id', $this->ownBooks->id)->count());

@@ -210,6 +210,15 @@ class HubBackup extends Command
         // لا تعرف شركةً ولا غرضاً أصلاً (`AiUsage` تحقن بصماتٍ لا معرّفات).
         // وعدّادُ الفترةِ بلا سجلِّه رقمٌ بلا سند.
         'ai_policies', 'ai_budgets', 'ai_budget_periods', 'ai_usage_events',
+        // ما قالته المصادر: حالاتُه السابقةُ لا يعيدها مصدر، ولا ما دخل بملفّ. ومفاتيحُ البصمات: بلاها يصير كلُّ عميلٍ شخصاً آخر
+        'fabric_records', 'fabric_person_keys', 'fabric_keep_rules',
+        'fabric_orders', 'fabric_returns', 'fabric_listings', 'fabric_promotions', 'fabric_charges', 'fabric_refunds', 'fabric_disputes',
+        'fabric_payouts', 'fabric_balances', 'fabric_movements', 'fabric_ledger_balances', 'fabric_ledger_entries', 'fabric_parcels', 'fabric_stock',
+        'fabric_supplies', 'fabric_freights', 'fabric_defects', 'fabric_campaigns', 'fabric_creatives', 'fabric_ad_days', 'fabric_web_days',
+        'fabric_search_days', 'fabric_subscriptions', 'fabric_plans', 'fabric_bills', 'fabric_cost_lines', 'fabric_usage_days',
+        'fabric_service_checks', 'fabric_incidents', 'fabric_resources', 'fabric_work_items', 'fabric_case_events',
+        'fabric_order_lines', 'fabric_return_lines', 'fabric_payout_items', 'fabric_ledger_lines', 'fabric_parcel_events', 'fabric_supply_lines',
+        'fabric_freight_lines', 'fabric_freight_costs', 'fabric_ad_claims',
     ];
 
     /** قراءةُ ملف نسخةٍ (مشفَّرٍ أو صريح) وإعادتُه مصفوفةً — أو null إن تعذّر */
@@ -277,6 +286,8 @@ class HubBackup extends Command
         'password_histories',
         // سجلُّ تشغيل المسارات: تليمتريا بمقصِّ عمر (retention.flow_runs_days) لا سجلُّ أعمال
         'flow_runs',
+        // دورُ الكتابة لكلِّ مصدر: عدّادٌ يبدأ من جديد
+        'fabric_turns',
     ];
 
     /** الجداولُ التي تنسخها النسخة: وحداتُ السجل + الخام + (users/roles/settings بصيغتها) */

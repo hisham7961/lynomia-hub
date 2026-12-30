@@ -8,6 +8,7 @@ use App\Models\PhoneNumber;
 use App\Models\VaultSecret;
 use App\Models\Webhook;
 use App\Support\Documents\Sealing\SealedFile;
+use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Platform\Settings;
 use App\Support\Security\KeyRotation;
 use App\Support\Security\SecurityPosture;
@@ -41,8 +42,9 @@ class KeyRotationTest extends SealingCase
             foreach (Schema::getColumns($table) as $c) {
                 if ($c['nullable'] || $c['default'] !== null || $c['auto_increment']) continue;
                 $row[$c['name']] = match (true) {
-                    $c['name'] === 'id', str_ends_with($c['name'], '_id') => (string) Str::uuid(),
+                    // رقمٌ يشير إلى صفٍّ رقمُه تزايديّ (`fabric_record_id`) ليس UUID
                     (bool) preg_match('/int|decimal|double|float|numeric/i', $c['type_name']) => 1,
+                    $c['name'] === 'id', str_ends_with($c['name'], '_id') => (string) Str::uuid(),
                     (bool) preg_match('/date|time/i', $c['type_name']) => '2026-01-01 00:00:00',
                     default => Str::random(min(12, preg_match('/\((\d+)\)/', $c['type'], $m) ? (int) $m[1] : 12)),
                 };
@@ -191,6 +193,8 @@ class KeyRotationTest extends SealingCase
             $m = new $class;
             foreach ($m->getCasts() as $column => $cast) if (str_starts_with((string) $cast, 'encrypted') || (string) $cast === EncryptedOrPlain::class) $found[$m->getTable()][] = $column;
         }
+        // وما تختمه الحقائقُ بلا نموذج: كلُّ حقلٍ `private` في تعريفها
+        foreach (Datasets::all() as $set) foreach ([$set, ...array_values($set->children)] as $one) foreach ($one->fields as $name => $field) if ($field->type === 'private') $found[$one->table()][] = $name;
         foreach ([...$found, ...KeyRotation::COLUMNS] as $table => $_) {
             [$casts, $listed] = [array_values(array_unique($found[$table] ?? [])), KeyRotation::COLUMNS[$table] ?? []];
             sort($casts);
@@ -211,6 +215,7 @@ class KeyRotationTest extends SealingCase
             'Support/Connect/Way/Consent.php' => 'في الخبيئة عشرَ دقائق حتى يعود الشخصُ من صفحة المزوّد، ومرّةً واحدة',
             'Http/Controllers/Web/ProfileController.php' => 'في جلسة صاحبه حتى يرى رموزَه',
             'Console/Commands/HubEncryptVault.php' => 'أعمدةُ الخزنة، في COLUMNS',
+            'Support/Fabric/Intake/Reads.php' => 'بيانُ البنك والقيد، في COLUMNS',
         ];
         $seen = [];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS)) as $f) {

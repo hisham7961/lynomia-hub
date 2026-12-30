@@ -9,7 +9,6 @@ use App\Support\Connect\Contracts\AsksAProvider;
 use App\Support\Connect\Contracts\FetchesWhatWasMade;
 use App\Support\Connect\Contracts\KnowsTheNumbers;
 use App\Support\Connect\Contracts\LaidAside;
-use App\Support\Connect\Contracts\NamesAPerson;
 use App\Support\Connect\Contracts\Page;
 use App\Support\Connect\Contracts\ReadsASource;
 use App\Support\Connect\Contracts\Refused;
@@ -23,6 +22,7 @@ use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Manifest\Place;
 use App\Support\Connect\Manifest\Reads;
 use App\Support\Fabric\Contracts\Span;
+use App\Support\Fabric\Intake\Persons;
 use Carbon\CarbonImmutable;
 use Closure;
 use Generator;
@@ -65,7 +65,7 @@ final class Reader implements ReadsASource
         private readonly AsksAProvider $gate,
         private readonly Manifests $manifests,
         private readonly SaysWhetherToRead $switch,
-        private readonly NamesAPerson $persons,
+        private readonly Persons $persons,
         private readonly KnowsTheNumbers $numbers,
     ) {}
 

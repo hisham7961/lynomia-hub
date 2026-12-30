@@ -207,7 +207,6 @@ class TheReaderTest extends TestCase
     #[Test]
     public function what_is_no_longer_told_is_left_out_and_named(): void
     {
-        $this->needsTheFacts();
         $gone = ['goods', 'refs', 'order_lines'];
         $before = array_diff_key(self::order(), ['goods' => 1, 'lines' => 1, 'refs' => 1]);
 

@@ -4,11 +4,11 @@ namespace App\Support\Connect\Reading;
 
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectSource;
-use App\Support\Connect\Contracts\NamesAPerson;
 use App\Support\Connect\Contracts\Page;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Manifest\Manifests;
 use App\Support\Connect\Manifest\Place;
+use App\Support\Fabric\Intake\Persons;
 use JsonException;
 
 /**
@@ -18,7 +18,7 @@ use JsonException;
  */
 final readonly class RowOfAMessage
 {
-    public function __construct(private Manifests $manifests, private NamesAPerson $persons) {}
+    public function __construct(private Manifests $manifests, private Persons $persons) {}
 
     /** @param  string  $at  أين يقف الصفُّ في الرسالة، و'' للرسالة نفسِها */
     public function of(ConnectSource $source, ConnectAccount $account, string $dataset, string $at, string $body): Page
