@@ -58,7 +58,7 @@
                 <label>الرابط<input class="inp ltr" name="url" value="{{ $was('url', $c->url) }}" required maxlength="300" dir="ltr"></label>
                 <label>القاعدة<input class="inp ltr" name="db" value="{{ $was('db', $c->db) }}" required maxlength="120" dir="ltr"></label>
                 <label>مستخدم القراءة<input class="inp ltr" name="username" value="{{ $was('username', $c->username) }}" required maxlength="200" dir="ltr"></label>
-                <label>مفتاح API <span class="sub">(فارغٌ = يبقى المخزون)</span>
+                <label>مفتاح API <span class="sub">(فارغٌ = يبقى المخزون، ويلزم إن بدّلت الخادم)</span>
                     <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••" autocomplete="new-password"></label>
                 <label>ملاحظات<input class="inp" name="notes" value="{{ $was('notes', $c->notes) }}" maxlength="2000"></label>
                 @include('integrations.odoo_details')

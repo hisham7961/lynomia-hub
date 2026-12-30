@@ -265,7 +265,9 @@ class OdooRestoreTest extends TestCase
         // واتصالُ الإعدادات: صار إلى غيره
         $this->odooHost('two.example.com', [1 => ['أخرى', 'KWD'], 9 => ['تاسعة', 'KWD']])->forceDelete();
         foreach (range(1, 5) as $i) $this->odooOrder('two.example.com', $i, '2026-03-0' . $i . ' 10:00:00', '7');
-        Settings::put('odoo.url', 'https://two.example.com', 'test');
+        Settings::batch('test', function () {
+            foreach (['odoo.url' => 'https://two.example.com', 'odoo.key' => 'k'] as $k => $v) Settings::put($k, $v, 'test');
+        }, ['writes' => ['odoo.key']]);
         $this->openOdoo(OdooConnection::adopted(), 9, $hub);
         $this->openOdoo(OdooConnection::adopted(), 1, $hub);
         $this->assertSame('done', MirrorSync::run(OdooConnection::adopted(), 60)['status']);

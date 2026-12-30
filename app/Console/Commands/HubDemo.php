@@ -311,6 +311,7 @@ class HubDemo extends Command
         $filled = [];
         foreach (self::SETTINGS as $key => $value) {
             if ((string) setting($key, '') !== '') continue;    // قيمة قائمة لا تُمسّ
+            if (str_starts_with($key, 'odoo.') && (string) setting('odoo.key', '') !== '') continue;   // مفتاحٌ محفوظٌ لخادمٍ آخر لا يُرسل إلى خادم التجربة
             \App\Models\Setting::updateOrCreate(['key' => $key], ['value' => $value]);
             $filled[] = $key;
         }

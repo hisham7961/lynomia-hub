@@ -188,7 +188,7 @@ class SettingController extends Controller
             [$written, $refused] = self::write($map, 'screen');
             $changed = [...$changed, ...$written];
             foreach ($refused as $key => $why) $errors[str_replace('.', '_', $key)] = $why;
-        });
+        }, ['writes' => array_keys($map)]);
 
         if ($errors) {
             return back()->withErrors($errors)->withInput($this->inputWithoutSecrets($r))

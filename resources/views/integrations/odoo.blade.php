@@ -39,7 +39,7 @@
             <label>رابط الخادم<input class="inp ltr" name="url" value="{{ $was('url', $dflt->host()) }}" required maxlength="300" dir="ltr" placeholder="https://mycompany.odoo.com"></label>
             <label>اسم القاعدة<input class="inp ltr" name="db" value="{{ $was('db', $dflt->database()) }}" required maxlength="120" dir="ltr"></label>
             <label>بريد مستخدم القراءة<input class="inp ltr" name="username" value="{{ $was('username', $dflt->account()) }}" required maxlength="200" dir="ltr" placeholder="readonly@mycompany.com"></label>
-            <label>مفتاح API <span class="sub">(اتركه فارغاً للإبقاء على المخزون)</span>
+            <label>مفتاح API <span class="sub">(اتركه فارغاً للإبقاء على المخزون، ويلزم إن بدّلت الخادم)</span>
                 <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••" autocomplete="new-password"></label>
             @include('integrations.odoo_details', ['c' => $default])
             <button class="btn">حفظ الافتراضي</button>

@@ -169,6 +169,11 @@ class OdooKeyTest extends TestCase
         $this->actingAs($this->owner)->post(route('integrations.odoo.test', $c->id))->assertSessionHasErrors('conn');
         $this->get(route('integrations.odoo'))->assertOk()->assertSee('متعثّر')->assertSee('تعذّر فكُّ تشفير مفتاح أودو');
         $this->assertCount($sent, Http::recorded());
+
+        // وقد يُفكّ غداً بالمفتاح السابق، فلا يُبدَّل خادمُه بلا مفتاح الجديد
+        $form = ['name' => $c->name, 'url' => 'https://elsewhere.example.net', 'db' => 'd', 'username' => $c->username, 'key' => ''];
+        $this->put(route('integrations.odoo.update', $c->id), $form)->assertSessionHasErrors(['key' => Odoo::KEY_OF_ANOTHER]);
+        $this->post(route('integrations.odoo.defaults'), $form)->assertSessionHasErrors(['key' => Odoo::KEY_OF_ANOTHER]);
     }
 
     /* ───────────── ينتهي ───────────── */

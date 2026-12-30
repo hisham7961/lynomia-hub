@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Ops\Odoo;
 use App\Support\Platform\Settings;
 use Illuminate\Console\Command;
 
@@ -33,6 +34,8 @@ class HubSet extends Command
             Settings::put($key, $val, 'cli', 'php artisan hub:set');
         } catch (\InvalidArgumentException $e) {
             $this->error('رُفضت القيمة: ' . $e->getMessage());
+            // الأمرُ يكتب قيمةً واحدة، فلا يُكتب به الرابطُ ومفتاحُه معاً
+            if ($e->getMessage() === Odoo::KEY_OF_ANOTHER) $this->line('من الطرفيّة: فرّغ odoo.key، ثم اكتب odoo.url، ثم odoo.key للخادم الجديد.');
 
             return self::FAILURE;
         }

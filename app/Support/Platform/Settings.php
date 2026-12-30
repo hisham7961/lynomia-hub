@@ -474,7 +474,8 @@ class Settings
      * يثبّت ذلك: قيدٌ واحدٌ يحمل «قبل/بعد» وأسماءَ المفاتيح في `after._keys`).
      *
      * @param  array  $audit  ‏`['action' => …, 'module' => …, 'name' => …, 'reason' => …]`
-     *                        لمن له فعلٌ خاصّ (تجميدٌ/قفلٌ/صيانة) — وإلا فالافتراضيّ
+     *                        لمن له فعلٌ خاصّ (تجميدٌ/قفلٌ/صيانة) — وإلا فالافتراضيّ.
+     *                        و`writes`: مفاتيحُ تُكتب في الدفعة، فيُقبل خادمُ أودو جديداً حين يكون مفتاحُه منها
      * @return mixed          ما أعادته الدالّة
      */
     public static function batch(string $source, \Closure $fn, array $audit = [])
@@ -542,7 +543,10 @@ class Settings
         $v = trim((string) $value);
         // رابطُ أودو يحكم عليه حارسُ الوجهات من أيِّ بابٍ كُتب (الشاشةُ والملفُّ والطرفيّة)، وما لم يتبدّل لا يُعاد حكمُه.
         // والنسخةُ تعيد ما كان يعمل ({@see returning()}): يحكم عليه حارسُه ساعةَ النداء
-        if ($key === 'odoo.url' && $v !== '' && empty(self::$open['returning']) && ($why = \App\Support\Sources\Odoo\DefaultConnection::refuses($v)) !== null) return $why;
+        if ($key === 'odoo.url' && $v !== '' && empty(self::$open['returning'])) {
+            $why = \App\Support\Sources\Odoo\DefaultConnection::refuses($v) ?? self::odooNeedsKey($v, self::$open['audit']['writes'] ?? []);
+            if ($why !== null) return $why;
+        }
 
         $meta = self::entry($key);
         $re = $meta['validation']['re'] ?? null;
@@ -552,6 +556,12 @@ class Settings
 
         return (string) ($meta['label'] ?? $key) . ' — '
             . (string) ($meta['validation']['msg'] ?? 'قيمةٌ لا تطابق الصيغة المطلوبة');
+    }
+
+    /** خادمُ أودو لا يُبدَّل بلا مفتاحِه، من أيِّ بابٍ كُتب @param list<string> $writes ما يُكتب معه */
+    private static function odooNeedsKey(string $url, array $writes): ?string
+    {
+        return in_array('odoo.key', $writes, true) ? null : \App\Support\Ops\Odoo::for(null)->needsKey($url, \App\Support\Sources\Odoo\DefaultConnection::lastUrl());
     }
 
     /**
@@ -1105,7 +1115,7 @@ class Settings
                 $out['odoo'] = 'تكامل أودو: الحقولُ الأربعة تُشترط مجتمعةً وينقصها ('
                     . implode(' · ', $miss) . ') — وبنقصان واحدٍ تختفي بطاقةُ أودو تماماً بلا رسالة.';
             } elseif ($any) {
-                $why = rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::refuses($val('odoo.url')), 'تعذّر فحصُ الوجهة', false);
+                $why = rescue(fn () => \App\Support\Sources\Odoo\DefaultConnection::refuses($val('odoo.url')), 'تعذّر فحصُ الوجهة', false) ?? self::odooNeedsKey($val('odoo.url'), $keys);
                 if ($why !== null) $out['odoo'] = 'تكامل أودو: ' . $why . '. والحكمُ نفسُه في شاشة خوادم أودو.';
             }
         }

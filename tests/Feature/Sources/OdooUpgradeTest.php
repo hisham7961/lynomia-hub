@@ -132,7 +132,7 @@ class OdooUpgradeTest extends TestCase
         $this->put(route('integrations.odoo.update', $two->id), ['name' => 'ثالث', 'key' => ''] + $body)->assertSessionHasNoErrors();
         $this->assertSame('k', $two->fresh()->key_cipher);
         $this->post(route('integrations.odoo.toggle', $two->id))->assertSessionHasNoErrors();
-        $this->post(route('integrations.odoo.defaults'), ['db' => 'd', 'key' => ''] + $body + [])->assertSessionHasNoErrors();
+        $this->post(route('integrations.odoo.defaults'), $body)->assertSessionHasNoErrors();
         $this->assertSame('https://b.example.com', setting('odoo.url'));
         $this->post(route('settings.odoo.test'))->assertSessionHasNoErrors();
 
@@ -270,7 +270,7 @@ class OdooUpgradeTest extends TestCase
         $this->assertSame(1, OdooSalesOrder::query()->whereNull('removed_at')->count());
 
         // خادمٌ آخر: ما استُورد من القديم يخرج، ويُقال ذلك، ومن شاشة الإعدادات أيضاً
-        $this->post(route('integrations.odoo.defaults'), ['url' => 'https://b.example.com'] + $form)->assertSessionHasNoErrors()
+        $this->post(route('integrations.odoo.defaults'), ['url' => 'https://b.example.com', 'key' => 'k2'] + $form)->assertSessionHasNoErrors()
             ->assertSessionHas('ok', fn (string $v) => str_contains($v, 'خرج ما استُورد'));
         $this->assertSame(0, OdooSalesOrder::query()->whereNull('removed_at')->count());
         $this->assertNull(OdooCompany::query()->sole()->company_id);
@@ -316,6 +316,13 @@ class OdooUpgradeTest extends TestCase
         $this->assertSame($all, $kept());
         $this->assertSame('done', MirrorSync::run($c->fresh(), 20)['status']);
 
+        // فُرّغ رابطُه وحدَه وبقي مفتاحُه: يعود إلى خادمه بلا مفتاحٍ يُكتب، ولا يُكتب به غيرُ خادمه
+        $this->artisan('hub:set', ['key' => 'odoo.url', 'value' => ''])->assertSuccessful();
+        $this->post(route('integrations.odoo.defaults'), ['url' => 'https://b.example.com', 'key' => ''] + $form)->assertSessionHasErrors(['key' => Odoo::KEY_OF_ANOTHER]);
+        $this->artisan('hub:set', ['key' => 'odoo.url', 'value' => 'https://b.example.com'])->assertFailed();
+        $this->post(route('integrations.odoo.defaults'), ['key' => ''] + $form)->assertSessionHasNoErrors();
+        $this->assertSame($all, $kept());
+
         // وتُفرَّغ ثم يُكتب خادمٌ آخر: يخرج ما استُورد من الأوّل ويُقال ذلك، ويسقط إذنُ وجهته
         $this->artisan('hub:set', ['key' => 'odoo.url', 'value' => ''])->assertSuccessful();
         $this->post(route('integrations.odoo.defaults'), ['url' => 'https://b.example.com'] + $form)->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => str_contains($v, 'خرج ما استُورد'));
@@ -335,7 +342,7 @@ class OdooUpgradeTest extends TestCase
         MirrorSync::run($c->fresh(), 20);
 
         MirrorSync::locked($c->id, 60, function () {
-            $this->actingAs($this->owner)->post(route('settings.update'), ['odoo_url' => 'https://b.example.com', 'odoo_db' => 'd', 'odoo_user' => 'r@example.test'])->assertSessionHasNoErrors();
+            $this->actingAs($this->owner)->post(route('settings.update'), ['odoo_url' => 'https://b.example.com', 'odoo_db' => 'd', 'odoo_user' => 'r@example.test', 'odoo_key' => 'k2'])->assertSessionHasNoErrors();
 
             return ['status' => 'done'];
         });

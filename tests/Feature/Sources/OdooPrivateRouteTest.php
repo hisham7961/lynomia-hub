@@ -377,10 +377,10 @@ class OdooPrivateRouteTest extends TestCase
         $this->assertNotNull(PrivateRoute::of($c->id)?->allowed_at);
         $this->assertTrue($this->reaches($c->fresh()));
 
-        $save('https://public.example.com')->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => str_contains($v, 'سقط إذنُ الوجهة'));
+        $save('https://public.example.com', ['key' => 'k2'])->assertSessionHasNoErrors()->assertSessionHas('ok', fn (string $v) => str_contains($v, 'سقط إذنُ الوجهة'));
         $this->assertNull(PrivateRoute::of($c->id));
         $save(self::INSIDE)->assertSessionHasErrors('url');
-        $save(self::INSIDE, ['private' => 1])->assertSessionHasNoErrors();
+        $save(self::INSIDE, ['private' => 1, 'key' => 'k'])->assertSessionHasNoErrors();
         $this->assertNull(PrivateRoute::of($c->id)?->allowed_at, 'العودةُ إلى العنوان أحيت إذناً سقط');
         $this->assertNotSame('', $this->whyRefused($c->fresh()));
     }
@@ -399,10 +399,10 @@ class OdooPrivateRouteTest extends TestCase
         // حفظُ الإعدادات بلا تبديل الرابط لا يُسقطه
         $this->post(route('settings.update'), ['odoo_url' => self::INSIDE, 'odoo_db' => 'd2', 'odoo_user' => 'r@example.test'])->assertSessionHasNoErrors();
         $this->assertTrue($this->reaches(null));
-        $this->post(route('settings.update'), ['odoo_url' => 'https://public.example.com', 'odoo_db' => 'd2', 'odoo_user' => 'r@example.test'])->assertSessionHasNoErrors();
+        $this->post(route('settings.update'), ['odoo_url' => 'https://public.example.com', 'odoo_db' => 'd2', 'odoo_user' => 'r@example.test', 'odoo_key' => 'k2'])->assertSessionHasNoErrors();
         $this->assertNull(PrivateRoute::of('default'));
         // والكاتبُ الواحد لا يقبل العودةَ بلا إذن، من أيِّ باب
-        $this->post(route('settings.update'), ['odoo_url' => self::INSIDE, 'odoo_db' => 'd2', 'odoo_user' => 'r@example.test'])->assertSessionHasErrors();
+        $this->post(route('settings.update'), ['odoo_url' => self::INSIDE, 'odoo_db' => 'd2', 'odoo_user' => 'r@example.test', 'odoo_key' => 'k'])->assertSessionHasErrors();
         $this->artisan('hub:set', ['key' => 'odoo.url', 'value' => self::INSIDE])->assertFailed();
         $this->assertSame('https://public.example.com', setting('odoo.url'));
     }

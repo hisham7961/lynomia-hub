@@ -142,9 +142,10 @@ class OdooConnectionController extends Controller
         $c = OdooConnection::servers()->findOrFail($id);
         $d = $this->validated($r, $c);
         $ask = $this->judged($c->id, $d['url'], (string) $c->url, $r->boolean('private'));
+        $newKey = filled($d['key'] ?? null);
+        if (! $newKey && ($why = Odoo::for($c)->needsKey($d['url'])) !== null) throw ValidationException::withMessages(['key' => $why]);
 
         $ended = $c->key_ends_on;
-        $newKey = filled($d['key'] ?? null);
         $moved = ! OdooAddress::same((string) $c->url, $d['url']) || $c->db !== $d['db'];
         $c->fill(['name' => $d['name'], 'url' => $d['url'], 'db' => $d['db'],
             'username' => $d['username'], 'notes' => $d['notes'] ?? null] + $this->details($d));
@@ -247,6 +248,8 @@ class OdooConnectionController extends Controller
         $row = DefaultConnection::adopt();
         $d = $this->validated($r, $row, false);
         $ask = $this->judged('default', $d['url'], DefaultConnection::lastUrl(), $r->boolean('private'));
+        $newKey = filled($d['key'] ?? null);
+        if (! $newKey && ($why = Odoo::for(null)->needsKey($d['url'], DefaultConnection::lastUrl())) !== null) throw ValidationException::withMessages(['key' => $why]);
 
         $ended = $row?->key_ends_on;
         $retired = $row !== null && DefaultConnection::moved($row, $d) && ConnectionData::any($row->id);
@@ -256,17 +259,17 @@ class OdooConnectionController extends Controller
         $route = PrivateRoute::of('default');
 
         // الطلبُ والحفظُ معاً: الكاتبُ لا يقبل عنواناً داخليّاً بلا طلبٍ مسجَّلٍ له، وحفظٌ فشل لا يترك طلباً ولا يُسقط إذناً
-        DB::transaction(function () use ($d, $ask) {
+        DB::transaction(function () use ($d, $ask, $newKey) {
             if ($ask) PrivateRoute::ask('default', $d['url']);
             // (WP-9.2) على الكاتب الواحد — والإبطالُ عنده (كاشُ أودو نفسُه يتدوّر
             // ببصمة الاعتماد في مفتاحه، فلا نسفَ يدويّاً له)
-            Settings::batch('odoo', function () use ($d) {
+            Settings::batch('odoo', function () use ($d, $newKey) {
                 Settings::put('odoo.url', $d['url'], 'odoo');
                 Settings::put('odoo.db', $d['db'], 'odoo');
                 Settings::put('odoo.user', $d['username'], 'odoo');
                 // مفتاحٌ فارغ يُبقي المخزون — والمكتوب يُشفَّر عند الكاتب كما من شاشة الإعدادات
-                if (filled($d['key'] ?? null)) Settings::put('odoo.key', $d['key'], 'odoo');
-            }, ['name' => 'odoo.* — من مركز التكاملات']);
+                if ($newKey) Settings::put('odoo.key', $d['key'], 'odoo');
+            }, ['name' => 'odoo.* — من مركز التكاملات', 'writes' => $newKey ? ['odoo.key'] : []]);
         });
 
         $row = DefaultConnection::adopt()?->fresh();
@@ -279,7 +282,7 @@ class OdooConnectionController extends Controller
             KeyLife::settle($row);
         }
         $say = 'حُفظ الاتصال الافتراضي'
-            . (filled($d['key'] ?? null) && $ended !== null && $row?->key_ends_on === null ? self::DATE_FORGOTTEN : '')
+            . ($newKey && $ended !== null && $row?->key_ends_on === null ? self::DATE_FORGOTTEN : '')
             . ($retired ? '. وتبدّل الخادمُ أو القاعدة، فخرج ما استُورد من الأرقام وأُلغي ربطُ شركاته — أعد اكتشافها' : '')
             . ($route?->allowed_at !== null && PrivateRoute::about('default', $d['url'])?->allowed_at === null ? '. وسقط إذنُ الوجهة الخاصة بتبدّل العنوان' : '');
         if ($ask) return $this->asked('default', $d['url'], $say);
