@@ -235,7 +235,7 @@ class MobileDutiesController extends MobileWorkflowController
         $risk = $module !== 'issues' ? null : RiskBook::one($u, (string) RecordCompany::of($module, $row), (string) $row->getKey());
         $people = self::people(array_filter([$duty, $risk]));
         $may = Proof::mayAttach($u, $module, $row);
-        $files = Attachment::query()->whereIn('id', $ev['rows']->where('kind', Evidence::FILE)->pluck('source.id')->filter())->orderBy('id')->get()->keyBy('id');
+        $files = Attachment::query()->findMany($ev['rows']->where('kind', Evidence::FILE)->pluck('source.id')->filter()->all())->keyBy('id');
 
         return ['module' => $module, 'id' => (string) $row->getKey(), 'duty' => $duty === null ? null : self::shown($duty, $people), 'risk' => $risk === null ? null : self::shown($risk, $people),
             'evidence' => $ev['rows']->map(fn (array $e) => ['id' => (string) $e['id'], 'kind' => $e['kind'], 'label' => $e['label'] ?? Evidence::kindLabel($e['kind']), 'statement' => $e['statement'], 'dated' => $e['seen_on']?->toDateString(),
