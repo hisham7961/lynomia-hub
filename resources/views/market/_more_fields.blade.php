@@ -11,4 +11,4 @@
     <label>الضريبة<select class="inp" name="tax">@foreach (PriceBeside::TAXES as $k => $l)<option value="{{ $k }}" @selected($was('tax', 'unknown') === $k)>{{ $l }}</option>@endforeach</select></label>
     <label>ينتهي العرض<input class="inp mono" type="date" name="ends_on" value="{{ $was('ends_on') }}"></label>
     <label>ملاحظة<input class="inp" name="note" maxlength="500" value="{{ $was('note') }}"></label>@endif</div></details>
-@once<datalist id="mk-countries">@foreach (['الكويت', 'السعودية', 'الإمارات', 'قطر', 'البحرين', 'عُمان', 'مصر', 'الأردن'] as $c)<option value="{{ $c }}"></option>@endforeach</datalist>@endonce
+@include('market._countries')

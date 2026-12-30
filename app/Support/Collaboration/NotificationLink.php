@@ -29,13 +29,15 @@ class NotificationLink
         'compliance.board' => ['compliance', ['company', 'tab']],
         'companycustomers.index' => ['customers', ['company', 'segment']],
         'market.index' => ['market', ['company']],
+        'market.pages' => ['market_pages', ['company']],
+        'presence.index' => ['presence', ['company']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'rival' => 'market'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'presence' => 'presence'];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
@@ -126,6 +128,7 @@ class NotificationLink
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وخبرُ سعر منافسٍ لا يقرؤه من حُجبت عنه أسعارُهم بعد أن أُبلغ
         if ($s['name'] === 'rival' && ! \App\Support\Insights\Strategy\Market\RivalBook::seesPrices($u)) return true;
+        if ($s['name'] === 'presence' && hub_field_mode($u, 'websites', 'name') === 'hide') return true;   // يسمّي الموقع
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 

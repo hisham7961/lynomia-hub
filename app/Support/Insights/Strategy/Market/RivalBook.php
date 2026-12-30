@@ -2,7 +2,6 @@
 
 namespace App\Support\Insights\Strategy\Market;
 
-use App\Models\Competitor;
 use App\Models\Strategy\CompetitorItem;
 use App\Models\Strategy\CompetitorPrice;
 use App\Models\User;
@@ -33,20 +32,24 @@ final class RivalBook
         return true;
     }
 
-    /** منافسو الشركة وما لا شركةَ له، كما يراهم القارئ */
+    /** منافسو الشركة وما لا شركةَ له، كما يراهم القارئ. وما حُجب عنه من حال المنافس وبلده يصل فارغاً */
     public static function rivals(User $u, string $companyId): Collection
     {
         $q = SectionAccess::mayRead(SectionAccess::MARKET, $u, $companyId) ? hub_read('competitors', $u) : null;
+        if ($q === null) return collect();
+        $rows = ModuleTenancy::within($q, 'competitors', [$companyId])->orderBy('name')->orderBy('id')->get(['id', 'name', 'status', 'market', 'pricing', 'price_from', 'price_to', 'currency', 'billing']);
+        foreach (['status', 'market'] as $f) if (hub_field_mode($u, 'competitors', $f) === 'hide') foreach ($rows as $r) $r->{$f} = null;
 
-        return $q === null ? collect() : ModuleTenancy::within($q, 'competitors', [$companyId])->orderBy('name')->orderBy('id')->get(['id', 'name', 'status', 'service_id', 'website', 'pricing', 'price_from', 'price_to', 'currency', 'billing', 'threat', 'market']);
+        return $rows;
     }
 
     /** المنافسُ لمن يقرؤه في هذه الشركة، أو ٤٠٤ بلا فرقٍ بين غيابه ومنعه */
-    public static function rival(User $u, string $companyId, string $id): Competitor
+    public static function rival(User $u, string $companyId, string $id): \stdClass
     {
-        abort_unless(self::rivals($u, $companyId)->contains('id', $id), 404);
+        $r = self::rivals($u, $companyId)->firstWhere('id', $id);
+        if ($r === null) abort(404);
 
-        return Competitor::query()->findOrFail($id);
+        return $r;
     }
 
     /** في أيِّ شركات القارئ يُتابَع هذا المنافس، وكم صنفاً له فيها @return array<string, array{name: string, items: int}> */

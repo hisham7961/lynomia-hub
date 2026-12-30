@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Support\Insights\Strategy\Market\MarketWatch;
 use App\Support\Insights\Strategy\Market\OurOffer;
+use App\Support\Insights\Strategy\Market\PageBook;
 use App\Support\Insights\Strategy\Market\PriceBeside;
 use App\Support\Insights\Strategy\Market\RivalBook;
 use App\Support\Insights\Strategy\Market\RivalDesk;
@@ -53,9 +54,10 @@ class MarketController extends StrategySectionController
         abort_if($company === null, 404);
         $rival = RivalBook::rival($u, $company, $id);
         $mayWrite = SectionAccess::mayWrite(self::SECTION, $u, $company);
+        $book = RivalBook::items($u, $company, $id);
 
         return view('market.rival', ['companies' => $companies, 'company' => $company, 'rival' => $rival, 'name' => RivalBook::name($u, $rival), 'undated' => RivalBook::undated($u, $rival), 'mayWrite' => $mayWrite, 'mayPrice' => $mayWrite && RivalDesk::writesPrices($u),
-            'sees' => RivalBook::seesPrices($u), 'options' => $mayWrite ? OurOffer::options($u, $company) : [], 'mayTask' => hub_can($u, 'tasks', 'a')] + RivalBook::items($u, $company, $id));
+            'sees' => RivalBook::seesPrices($u), 'options' => $mayWrite ? OurOffer::options($u, $company) : [], 'mayTask' => hub_can($u, 'tasks', 'a'), 'pages' => PageBook::pages($u, $company, $id, $book['rows'])] + $book);
     }
 
     public function act(Request $r)

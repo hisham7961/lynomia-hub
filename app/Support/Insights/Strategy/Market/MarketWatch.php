@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * ما يحتاج انتباهاً في السوق: سعرُ منافسٍ تحرّك (كلُّ تحرّكٍ تنبيهٌ واحد)، وأسعارٌ قدُمت فخرجت من المقارنة (تنبيهٌ
- * واحد للشركة). النصُّ لا يحمل سعرَنا، ويحمل نسبةَ سعرهم فيُحجب عمّن حُجبت عنه أسعارُهم.
+ * واحد للشركة). وأخبارُ الصفحات في `PageWatch`. النصُّ لا يحمل سعرَنا، ويحمل نسبةَ سعرهم فيُحجب عمّن حُجبت عنه أسعارُهم.
  */
 final class MarketWatch
 {
@@ -71,7 +71,7 @@ final class MarketWatch
         $on = CompanyFeatures::onlyEnabled(SectionAccess::MARKET);
         $q = DB::table('alert_instances')->whereNull('rule_id')->where('domain', self::DOMAIN)->where('status', '!=', 'resolved');
         foreach ($q->orderBy('id')->get(['dedup_key', 'company_id', 'first_at']) as $r) {
-            $news = str_starts_with((string) $r->dedup_key, self::DOMAIN . ':moved:') && $r->first_at !== null && now()->subDays(self::NEWS_DAYS)->gt($r->first_at);
+            $news = preg_match('/^' . self::DOMAIN . ':(moved|page):/', (string) $r->dedup_key) === 1 && $r->first_at !== null && now()->subDays(self::NEWS_DAYS)->gt($r->first_at);
             if ($news || ! in_array((string) $r->company_id, $on, true)) AlertEngine::settle((string) $r->dedup_key);
         }
     }

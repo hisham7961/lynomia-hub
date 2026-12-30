@@ -23,12 +23,12 @@ final class SectionAccess
     /** قيمةُ التحسينات، وأين يقف العمل */
     public const VALUE = 'strategy.value';
 
-    /** القسمُ ⇒ وحدتُه، وما يُقال لمن لا يقرؤها */
+    /** القسمُ ⇒ وحدتُه، وما يُقال لمن لا يقرؤها، واسمُه، وما يُقال لمن يقرأ ولا يكتب */
     private const DOORS = [
-        self::PLANS => ['okrs', 'لا تملك رؤيةَ الأهداف', 'الخطةُ'],
-        self::MARKET => ['competitors', 'لا تملك رؤيةَ المنافسين', 'متابعةُ السوق'],
-        self::PRESENCE => ['websites', 'لا تملك رؤيةَ المواقع', 'الحضورُ الرقمي'],
-        self::VALUE => ['okrs', 'لا تملك رؤيةَ الأهداف', 'قيمةُ التحسينات'],
+        self::PLANS => ['okrs', 'لا تملك رؤيةَ الأهداف', 'الخطةُ', 'الكتابةُ هنا لمن يعدّل الأهداف في هذه الشركة'],
+        self::MARKET => ['competitors', 'لا تملك رؤيةَ المنافسين', 'متابعةُ السوق', 'الكتابةُ هنا لمن يعدّل المنافسين في هذه الشركة'],
+        self::PRESENCE => ['websites', 'لا تملك رؤيةَ المواقع', 'الحضورُ الرقمي', 'الكتابةُ هنا لمن يعدّل المواقع في هذه الشركة'],
+        self::VALUE => ['okrs', 'لا تملك رؤيةَ الأهداف', 'قيمةُ التحسينات', 'الكتابةُ هنا لمن يعدّل الأهداف في هذه الشركة'],
     ];
 
     /** لماذا لا يقرأ هذا الحسابُ القسم؟ null = يقرؤه في شركاته */
@@ -77,5 +77,12 @@ final class SectionAccess
     public static function mayWrite(string $section, ?User $u, string $companyId): bool
     {
         return $u !== null && hub_can($u, self::module($section), 'e') && self::mayRead($section, $u, $companyId);
+    }
+
+    /** قبل كلِّ كتابة: ٤٠٤ لمن لا يقرأ القسمَ في هذه الشركة، و٤٠٣ لمن يقرؤه ولا يعدّل وحدتَه */
+    public static function demandWrite(string $section, User $u, string $companyId): void
+    {
+        abort_unless(self::mayRead($section, $u, $companyId), 404);
+        abort_unless(self::mayWrite($section, $u, $companyId), 403, self::DOORS[$section][3]);
     }
 }

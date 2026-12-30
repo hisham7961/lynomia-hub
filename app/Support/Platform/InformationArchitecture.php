@@ -105,6 +105,7 @@ class InformationArchitecture
             'strategy'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\PlanAccess::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Insights\Strategy\PlanAccess::companyIds($u) !== []),
             // market.* → MarketController: بابُه `SectionAccess::denied`
+            'presence'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::PRESENCE, $u),
             'market'             => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::MARKET, $u),
 
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه

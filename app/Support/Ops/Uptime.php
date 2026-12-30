@@ -5,6 +5,7 @@ namespace App\Support\Ops;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Http;
 use App\Support\Platform\TimeRange;
+use App\Support\Platform\WebHost;
 
 /**
  * فحصٌ حيّ للأهداف الخارجية (سيرفر أو موقع) يُخزَّن **سلسلةً زمنية**:
@@ -29,7 +30,7 @@ class Uptime
         $url = $col ? ($m->{$col} ?? null) : null;
         if (! $url && $module === 'websites') $url = $m->url ?? null;
 
-        return $url ? trim((string) $url) : null;
+        return $url ? WebHost::dialable(trim((string) $url)) : null;   // نطاقٌ عربيٌّ بصورته التي يفهمها الاتصال
     }
 
     /**
@@ -42,7 +43,12 @@ class Uptime
         if (! $url) return ['up' => null, 'code' => null, 'ms' => null, 'error' => 'لا رابط فحص'];
 
         $gate = hub_outbound_ok($url);
-        if (! $gate['ok']) return ['up' => null, 'code' => null, 'ms' => null, 'error' => $gate['why']];
+        if (! $gate['ok']) {
+            // نطاقٌ لا عنوانَ له (انتهى أو حُذف سجلُّه) عطلٌ يُسجَّل، لا رفضٌ منّا يُتخطّى
+            if (! empty($gate['nameless'])) hub_metric_put($module, $m->id, 'up', 0, now(), $source, ['why' => 'name', 'error' => $gate['why']]);
+
+            return ['up' => empty($gate['nameless']) ? null : false, 'code' => null, 'ms' => empty($gate['nameless']) ? null : 0, 'error' => $gate['why']];
+        }
 
         $t0 = microtime(true);
         $code = null;
@@ -56,13 +62,15 @@ class Uptime
             // العنوان الذي أجازه الحارس عبر CURLOPT_RESOLVE فلا يُعاد التحليل.
             $res = Http::withOptions([
                 'allow_redirects' => false,
-                'curl'            => hub_resolve_pin($url, $gate['ip']),
+                // ومعه نهايةُ الشهادة من الاتصال نفسِه (E-030): لا طلبَ ثانياً لأجلها
+                'curl'            => hub_resolve_pin($url, $gate['ip']) + [CURLOPT_CERTINFO => true],
             ])
                 ->timeout(max(1, min(30, (int) setting('monitor.timeout', 8))))   // محصورةٌ [١، ٣٠] ثانية — إعدادٌ شاذّ لا يعلّق العامل (v2.399)
                 ->withHeaders(['User-Agent' => 'LynomiaHub-Monitor/1.0'])
                 ->get($url);
             $code = $res->status();
             $up = $code >= 200 && $code < 400;
+            $cert = self::certificate($res->handlerStats());
         } catch (\Throwable $e) {
             $up = false;
             $err = mb_substr($e->getMessage(), 0, 180);
@@ -73,8 +81,26 @@ class Uptime
         hub_metric_put($module, $m->id, 'up', $up ? 1 : 0, $at, $source,
             array_filter(['code' => $code, 'error' => $err]));
         if ($up) hub_metric_put($module, $m->id, 'latency', $ms, $at, $source);
+        // نقطةٌ واحدةٌ لليوم. وشهادةُ رابطِ فحصٍ على نطاقٍ آخر ليست شهادةَ الموقع
+        if (isset($cert) && $module === 'websites' && WebHost::of($url) === WebHost::of($m->url)) {
+            hub_metric_put($module, $m->id, 'cert_end', $cert['to'], today(), $source, array_filter(['from' => $cert['from']]));
+        }
 
         return ['up' => $up, 'code' => $code, 'ms' => $ms, 'error' => $err];
+    }
+
+    /**
+     * بدايةُ الشهادة ونهايتُها مما يعيده curl عن اتصالٍ تمّ، أو null لاتصالٍ بلا شهادة
+     *
+     * @param  array<string, mixed>  $stats
+     * @return array{from: ?int, to: int}|null
+     */
+    public static function certificate(array $stats): ?array
+    {
+        $own = $stats['certinfo'][0] ?? null;
+        $at = fn (string $k): ?int => is_array($own) && is_string($own[$k] ?? null) ? (strtotime($own[$k]) ?: null) : null;
+
+        return ($to = $at('Expire date')) === null ? null : ['from' => $at('Start date'), 'to' => $to];
     }
 
     /**

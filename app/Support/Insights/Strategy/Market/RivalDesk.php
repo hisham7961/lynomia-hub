@@ -5,11 +5,11 @@ namespace App\Support\Insights\Strategy\Market;
 use App\Models\Strategy\CompetitorItem;
 use App\Models\Strategy\CompetitorPrice;
 use App\Models\User;
+use App\Support\Insights\Strategy\Refuses;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Money\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Strategy/Rivals/{Recorder,ItemMatches}.php
@@ -19,6 +19,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class RivalDesk
 {
+    use Refuses;
+
     public const AUDIT_ACTION = 'متابعة المنافسين';
 
     /** عملاتُ السعر كما يُختار منها */
@@ -27,7 +29,7 @@ final class RivalDesk
     /** @param array<string, mixed> $in الاسمُ والحجمُ والمدةُ والبلدُ والرابط، ومعه سعرٌ أولُ إن كُتب */
     public static function add(User $u, string $companyId, string $competitorId, array $in): CompetitorItem
     {
-        self::mayWrite($u, $companyId);
+        SectionAccess::demandWrite(SectionAccess::MARKET, $u, $companyId);
         $rival = RivalBook::rival($u, $companyId, $competitorId);
 
         return DB::transaction(function () use ($u, $companyId, $rival, $in) {
@@ -152,16 +154,10 @@ final class RivalDesk
     /** يُقفل الصنفَ قبل قراءته، والحقُّ يُسأل من جديد @template T @param callable(CompetitorItem): T $do @return T */
     private static function locked(User $u, CompetitorItem $i, callable $do): mixed
     {
-        self::mayWrite($u, $i->company_id);
+        SectionAccess::demandWrite(SectionAccess::MARKET, $u, $i->company_id);
         self::item($u, $i->id);
 
         return DB::transaction(fn () => $do(CompetitorItem::query()->whereKey($i->id)->lockForUpdate()->firstOrFail()));
-    }
-
-    private static function mayWrite(User $u, string $companyId): void
-    {
-        abort_unless(SectionAccess::mayRead(SectionAccess::MARKET, $u, $companyId), 404);
-        abort_unless(SectionAccess::mayWrite(SectionAccess::MARKET, $u, $companyId), 403, 'الكتابةُ هنا لمن يعدّل المنافسين في هذه الشركة');
     }
 
     /** لا يكتب سعراً من حُجب عنه حقلُ السعر أو كان له للقراءة */
@@ -175,16 +171,6 @@ final class RivalDesk
         foreach (RivalBook::PRICE_FIELDS as $f) if (hub_field_mode($u, 'competitors', $f) !== '') return false;
 
         return true;
-    }
-
-    private static function refuse(bool $when, string $why, string $field = 'item'): void
-    {
-        if ($when) throw self::no($why, $field);
-    }
-
-    private static function no(string $why, string $field): ValidationException
-    {
-        return ValidationException::withMessages([$field => $why]);
     }
 
     /** @param array<string, mixed> $extra */

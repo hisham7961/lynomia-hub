@@ -48,6 +48,10 @@ class HubBackup extends Command
         'strategic_initiative_projects', 'strategic_reviews', 'opportunity_papers', 'opportunity_links',
         // ما يعرضه المنافسون وأسعارُهم بأيامها: رآها إنسانٌ ولا تُعاد رؤيتُها
         'competitor_items', 'competitor_prices',
+        // صفحاتٌ كتبها إنسانٌ لتُراقَب وما تغيّر فيها: التغيُّرُ لا يُعاد استخراجُه
+        'watched_pages', 'watched_page_changes',
+        // متى توقّف كلُّ موقعٍ ومتى عاد: قراءاتُ المراقب تُقلَّم بعد حين وهذا يبقى
+        'presence_checks',
         // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
         'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',

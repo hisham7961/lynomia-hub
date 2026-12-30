@@ -4996,9 +4996,9 @@ if (! function_exists('hub_outbound_ok')) {
      * حارس الطلبات الصادرة (SSRF): لا يصير النظام مِجَسّاً على شبكته الداخلية.
      * يُرفض غير http/https، والمضيف الذي يُحَلّ إلى ما ليس من الإنترنت المفتوح
      * (`PublicAddress`: خاصٌّ ومحليٌّ وبياناتُ سحابةٍ ومحجوز، وIPv6 وما يحمله من IPv4).
-     * الإعداد `monitor.allow_private` يفتحها عمداً لتنصيبٍ داخلي مغلق.
+     * الإعداد `monitor.allow_private` يفتحها عمداً لتنصيبٍ داخلي مغلق، إلا لما يُقرأ من الإنترنت وحدَه (`$publicOnly`).
      */
-    function hub_outbound_ok(string $url): array
+    function hub_outbound_ok(string $url, bool $publicOnly = false): array
     {
         $no = fn (string $why) => ['ok' => false, 'why' => $why, 'ip' => null];
         if ((string) config('hub.outbound', 'on') === 'off') return $no('الاتصالُ الخارجي مُطفأ في هذه البيئة (HUB_OUTBOUND=off)');
@@ -5011,7 +5011,7 @@ if (! function_exists('hub_outbound_ok')) {
         }
 
         $host = $p['host'];
-        if (setting('monitor.allow_private')) return ['ok' => true, 'why' => '', 'ip' => null];
+        if (! $publicOnly && setting('monitor.allow_private')) return ['ok' => true, 'why' => '', 'ip' => null];
 
         // أسماءٌ محلية تُرفض قبل أي استعلام DNS
         if (preg_match('/^(localhost|.*\.localhost|.*\.internal|.*\.local)$/i', $host)) {
@@ -5023,7 +5023,7 @@ if (! function_exists('hub_outbound_ok')) {
         $resolve = app()->bound('hub.dns') ? app('hub.dns') : fn ($h) => @gethostbynamel($h);
         $bare = trim($host, '[]');      // `http://[::1]/` يصل بقوسيه
         $ips = filter_var($bare, FILTER_VALIDATE_IP) ? [$bare] : ($resolve($host) ?: []);
-        if (! $ips) return $no('تعذّر تحليل اسم المضيف: ' . $host);
+        if (! $ips) return $no('تعذّر تحليل اسم المضيف: ' . $host) + ['nameless' => true];   // لا عنوانَ له: عطلٌ عنده لا رفضٌ منّا
 
         foreach ($ips as $ip) {
             $why = \App\Support\Security\PublicAddress::whyNot((string) $ip);

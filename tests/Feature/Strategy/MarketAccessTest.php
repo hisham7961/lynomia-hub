@@ -122,6 +122,17 @@ class MarketAccessTest extends TestCase
         $this->assertSame(1, CompetitorPrice::count());
     }
 
+    public function test_حالُ_المنافس_وبلدُه_لمن_يراهما(): void
+    {
+        $this->rival->update(['market' => 'أسواق المشرق', 'status' => 'خرج من السوق']);
+        $this->item();
+        $this->actingAs($this->rep)->get(route('market.rival', $this->rival->id))->assertSee('أسواق المشرق');
+        $this->get(route('market.index'))->assertSee('خرج من السوق');
+        $u = $this->reader([$this->co->id], self::marketMatrix(), ['field_rules' => ['competitors' => ['market' => 'hide', 'status' => 'hide']]]);
+        $this->actingAs($u)->get(route('market.rival', $this->rival->id))->assertOk()->assertSee('باقة النمو')->assertDontSee('أسواق المشرق');
+        $this->get(route('market.index'))->assertOk()->assertSee('متاجر الخليج')->assertDontSee('خرج من السوق');
+    }
+
     public function test_حجبُ_سعرنا_لا_يُستنتج_من_الفرق(): void
     {
         $this->service->update(['price' => '51.717']);

@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Support\Ai\Sources;
+
+/**
+ * ما يسمح به `robots.txt` لقارئنا (RFC 9309): المجموعةُ التي تسمّيه إن وُجدت وإلا مجموعةُ `*`، والأطولُ مطابقةً يغلب،
+ * والسماحُ يغلب عند التساوي. وملفٌّ تعذّرت قراءتُه يحمل سببَه في `unread`، ومن يسأل يقرّر ما يفعل.
+ *
+ * الأصل: premier-dash bcbd06372 backend/docs/v5/RESEARCH_BROWSER_AND_SOURCE_POLICY.md §2
+ */
+final readonly class RobotsRules
+{
+    /** ما بعد هذا الحجم لا يُقرأ منه، كما يفعل غيرُنا من القرّاء */
+    private const MAX_BYTES = 500 * 1024;
+
+    /** @param list<array{0: bool, 1: string}> $rules أمسموحٌ، والنمط */
+    private function __construct(public array $rules, public ?string $unread = null)
+    {
+    }
+
+    /** لا ملفَّ، فلا منع */
+    public static function none(): self
+    {
+        return new self([]);
+    }
+
+    public static function unread(string $why): self
+    {
+        return new self([], $why);
+    }
+
+    /** @param array{rules?: list<array{0: bool, 1: string}>, unread?: ?string} $kept كما خرج من `kept()` */
+    public static function from(array $kept): self
+    {
+        return new self($kept['rules'] ?? [], $kept['unread'] ?? null);
+    }
+
+    /** @return array{rules: list<array{0: bool, 1: string}>, unread: ?string} */
+    public function kept(): array
+    {
+        return ['rules' => $this->rules, 'unread' => $this->unread];
+    }
+
+    public static function of(string $text, string $agent): self
+    {
+        $us = strtolower(explode('/', $agent)[0]);
+        $of = ['us' => [], '*' => []];
+        $named = false;
+        $now = [];
+        $body = false;
+        foreach (preg_split('/\R/', substr($text, 0, self::MAX_BYTES)) ?: [] as $line) {
+            if (! preg_match('/^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i', (string) preg_replace('/#.*/', '', $line), $m)) continue;
+            $key = strtolower($m[1]);
+            if ($key === 'user-agent') {
+                if ($body) [$now, $body] = [[], false];
+                $name = strtolower($m[2]);
+                if ($name === '*') $now[] = '*';
+                elseif ($name !== '' && str_starts_with($us, $name)) {
+                    $now[] = 'us';
+                    $named = true;
+                }
+            } elseif ($key === 'allow' || $key === 'disallow') {
+                $body = true;
+                if ($m[2] !== '') foreach ($now as $g) $of[$g][] = [$key === 'allow', $m[2]];
+            }
+        }
+
+        return new self($named ? $of['us'] : $of['*']);
+    }
+
+    public function allows(string $url): bool
+    {
+        $query = parse_url($url, PHP_URL_QUERY);
+        $path = rawurldecode((parse_url($url, PHP_URL_PATH) ?: '/') . (is_string($query) && $query !== '' ? '?' . $query : ''));
+        $best = [-1, true];
+        foreach ($this->rules as [$allow, $pattern]) {
+            $long = strlen($pattern);
+            if (($long > $best[0] || ($long === $best[0] && $allow)) && self::hits(rawurldecode($pattern), $path)) $best = [$long, $allow];
+        }
+
+        return $best[1];
+    }
+
+    /** `*` أيُّ شيء، و`$` نهايةُ العنوان. بحثٌ متتابعٌ لا تعبيرٌ نمطيّ: لا يُبطئه نمطٌ كتبه غريب */
+    private static function hits(string $pattern, string $path): bool
+    {
+        $end = str_ends_with($pattern, '$');
+        $parts = explode('*', $end ? substr($pattern, 0, -1) : $pattern);
+        $first = array_shift($parts);
+        if (! str_starts_with($path, $first)) return false;
+        $at = strlen($first);
+        if ($parts === []) return ! $end || $at === strlen($path);
+        $last = $end ? (string) array_pop($parts) : '';
+        foreach ($parts as $p) {
+            if ($p === '') continue;
+            $found = strpos($path, $p, $at);
+            if ($found === false) return false;
+            $at = $found + strlen($p);
+        }
+
+        return ! $end || $last === '' || (strlen($path) - strlen($last) >= $at && str_ends_with($path, $last));
+    }
+}
