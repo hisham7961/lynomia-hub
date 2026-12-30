@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Support\Sources;
+
+use App\Models\Mirror\OdooCompany;
+use App\Models\Mirror\OdooSyncCursor;
+use App\Models\Mirror\OdooSyncReject;
+use App\Support\Sources\Odoo\ReadModels;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * **هل يُعتمد على رقمٍ من المرآة؟** يُسأل قبل كلِّ رقم: ما لم يكتمل أوّلُ استيراده مجهولٌ لا صفر.
+ *
+ *  - `none`: لا شركةَ مصدرٍ.
+ *  - `never`: لم يكتمل أوّلُ استيرادٍ في أحد الحسابات (أو أُعيد من أوّله) ⇒ لا رقم.
+ *  - `stale`: اكتمل ثم مضى أكثرُ من `STALE_HOURS` بلا دورةٍ كاملة ⇒ الرقمُ صحيحٌ حتى `complete_through` لا بعده.
+ *  - `ok`.
+ *
+ * وعند أكثرَ من مصدرٍ يحكم أسوأُها: `complete_through` أقدمُها، و`first_completed_at` آخرُها.
+ */
+final class MirrorFreshness
+{
+    public const STALE_HOURS = 6;
+
+    /** المجموعةُ ⇒ كياناتُها. ومفتاحا المؤشّرين مرادفان لها */
+    private const GROUPS = [
+        'orders' => ['orders', 'order_lines'], 'sales.confirmed' => ['orders', 'order_lines'],
+        'invoices' => ['invoices', 'invoice_lines'], 'sales.invoiced' => ['invoices', 'invoice_lines'],
+    ];
+
+    /**
+     * @param  Collection<int, OdooCompany>  $sources  من `MirrorScope` حصراً
+     * @param  string  $entityGroup  `orders` أو `invoices` (أو `sales.confirmed` · `sales.invoiced`)
+     * @return array{state: string, complete_through: ?CarbonImmutable, first_completed_at: ?CarbonImmutable, since_day: ?string, held: int}
+     *         الوقتان بتوقيت المنشأة. و`since_day` أوّلُ يومٍ له مستندٌ يدخل المؤشّر: ما قبله «غيرُ متاح».
+     *         و`held` صفوفٌ وصلت ولم تُحفظ بعد: الرقمُ ينقصها.
+     */
+    public static function for(Collection $sources, string $entityGroup): array
+    {
+        $entities = self::GROUPS[$entityGroup] ?? throw new \InvalidArgumentException("مجموعةٌ غيرُ معروفة: {$entityGroup}");
+        $none = ['state' => 'none', 'complete_through' => null, 'first_completed_at' => null, 'since_day' => null, 'held' => 0];
+        if ($sources->isEmpty()) return $none;
+
+        $conns = $sources->pluck('connection_id')->unique()->values()->all();
+        $held = OdooSyncReject::query()->whereIn('connection_id', $conns)->whereIn('entity', $entities)->count();
+        $cursors = OdooSyncCursor::query()->whereIn('connection_id', $conns)->whereIn('entity', $entities)
+            ->whereNotNull('first_completed_at')->whereNotNull('complete_through_utc')->get(['complete_through_utc', 'first_completed_at']);
+        if ($cursors->count() < count($conns) * count($entities)) return ['state' => 'never', 'held' => $held] + $none;
+
+        $tz = (string) config('app.timezone');
+        $through = CarbonImmutable::parse((string) $cursors->min('complete_through_utc'), 'UTC')->setTimezone($tz);
+
+        return [
+            'state' => $through->lt(CarbonImmutable::now($tz)->subHours(self::STALE_HOURS)) ? 'stale' : 'ok',
+            'complete_through' => $through,
+            'first_completed_at' => CarbonImmutable::parse((string) $cursors->max('first_completed_at'), $tz),
+            'since_day' => self::since($sources->pluck('id')->all(), $entities[0]),
+            'held' => $held,
+        ];
+    }
+
+    /** @param list<string> $companyIds */
+    private static function since(array $companyIds, string $entity): ?string
+    {
+        $q = DB::table(ReadModels::spec($entity)['table'])->whereIn('odoo_company_id', $companyIds)->whereNull('removed_at');
+        $day = $entity === 'orders' ? $q->whereIn('state', ['sale', 'done'])->min('order_day')
+            : $q->whereIn('move_type', ['out_invoice', 'out_refund'])->where('state', 'posted')->min('invoice_day');
+
+        return $day === null ? null : substr((string) $day, 0, 10);
+    }
+}

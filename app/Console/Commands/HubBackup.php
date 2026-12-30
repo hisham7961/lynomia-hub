@@ -238,7 +238,7 @@ class HubBackup extends Command
         'reactions', 'comment_reads', 'sideapp_stores', 'settings', 'roles', 'users',
         // مرآةُ أودو تُستورد من مصدرها من جديد
         'odoo_partners', 'odoo_products', 'odoo_sales_orders', 'odoo_sales_order_lines', 'odoo_invoices', 'odoo_invoice_lines',
-        'odoo_sync_cursors', 'odoo_sync_runs',
+        'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects',
         'record_locks', 'share_views',   // أقفالُ تحريرٍ تنتهي بدقائق، وسجلُّ مشاهداتِ روابط المشاركة
         // (الطور ٢ · WP-2.2) دلاءُ قياس طلبات HTTP — تليمتريا لا سجلُّ أعمال:
         // تُعاد تعبئتُها من الطلبات الحيّة خلال دقائق ولا تُستعاد من نسخة.
