@@ -52,6 +52,8 @@ class ActionCenter
             'dismissed' => $signals['dismissed'],
             // «ما ينتظرني» يبقى من الصندوق القائم — لا يُعاد تجميعُه
             'awaiting' => self::awaiting(),
+            // تنبيهاتٌ لا تُبثّ لأنّ أصلَها محجوبٌ عن القارئ: تُسمّى له فلا يقرأ غيابَها «لا شيء»
+            'masked' => hub_recommendations(false, $projectId)['masked'] ?? [],
         ];
     }
 

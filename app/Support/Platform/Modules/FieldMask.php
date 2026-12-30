@@ -38,6 +38,14 @@ final class FieldMask
         return self::hidden($module, $keys, $user) ? self::TEXT : $shown;
     }
 
+    /** اسمُ السجلّ كما يُعرض: حقلُ عنوانه، أو «محجوب عن دورك» إن حُجب العنوانُ نفسُه */
+    public static function title(string $module, ?object $row, $user = null): string
+    {
+        $col = hub_display_col($module);
+
+        return in_array($col, self::columns($module, $user), true) ? self::TEXT : (string) ($row->{$col} ?? '');
+    }
+
     /** أعمدةُ الوحدة المحجوبةُ عن القارئ @return list<string> */
     public static function columns(string $module, $user = null): array
     {

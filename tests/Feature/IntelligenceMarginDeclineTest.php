@@ -79,10 +79,11 @@ class IntelligenceMarginDeclineTest extends TestCase
         $other = Project::create(['name' => 'مشروعُ غيري', 'status' => 'قيد التنفيذ']);
         foreach ([$mine, $other] as $p) { $this->point($p->id, 40.0, 10); $this->point($p->id, 20.0, 0); }
 
-        // قائدٌ محصورٌ بمشاريعه ومعه رؤيةُ المالية: يرى مشروعَه فقط
-        $lead = User::create(['name' => 'قائد', 'email' => 'lead@test.local', 'password' => bcrypt('x'),
-            'role_id' => Role::create(['name' => 'قائد', 'scope' => 'proj', 'flags' => ['monitor' => 1],
-                'matrix' => Role::first()->matrix])->id]);
+        // قائدٌ محصورٌ بمشاريعه ومعه رؤيةُ المالية وحقلُ التكلفة: يرى مشروعَه فقط
+        $matrix = Role::first()->matrix;
+        $matrix['projects']['fieldsec'] = 1;
+        $role = Role::create(['name' => 'قائد', 'scope' => 'proj', 'flags' => ['monitor' => 1], 'matrix' => $matrix]);
+        $lead = User::create(['name' => 'قائد', 'email' => 'lead@test.local', 'password' => bcrypt('x'), 'role_id' => $role->id]);
         $this->actingAs($lead);
         $keys = collect(hub_recommendations(true)['items'])->pluck('key')->filter()->all();
         $this->assertNotContains('margin.decline:' . $other->id, $keys, 'تسرّب هامشُ مشروعٍ خارجَ نطاق القائد');
@@ -91,6 +92,15 @@ class IntelligenceMarginDeclineTest extends TestCase
         \Illuminate\Support\Facades\Cache::flush();
         $keys = collect(hub_recommendations(true)['items'])->pluck('key')->filter()->all();
         $this->assertContains('margin.decline:' . $mine->id, $keys, 'القائدُ لا يرى تدهورَ هامشِ مشروعه');
+
+        // والهامشُ إيرادٌ ناقصٌ منه التكلفة: من حُجبت عنه تكلفةُ المشروع لا تصله نسبتُها، ويُقال له إن التنبيه محجوب
+        unset($matrix['projects']['fieldsec']);
+        $role->update(['matrix' => $matrix]);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->actingAs($lead->fresh());
+        $rec = hub_recommendations(true);
+        $this->assertNotContains('margin.decline:' . $mine->id, collect($rec['items'])->pluck('key')->all(), 'وصلت النسبةُ لمن حُجبت عنه التكلفة');
+        $this->assertContains('تدهور هامش', $rec['masked']);
 
         // مستخدمٌ بلا رؤيةٍ للمالية: الهامشُ كلفةٌ داخلية — لا إشارةَ إطلاقاً
         $this->actingAs($this->viewer);

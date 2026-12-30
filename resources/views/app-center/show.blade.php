@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'مركز التطبيق — ' . $app->name)
 @section('content')
 {{-- ترويسةٌ بوجه التطبيق: أيقونتُه كما تُرى في المتجر لا سطرَ نصٍّ عنها --}}
@@ -37,7 +38,7 @@
 {{-- وصفُ المتجر: نصٌّ يُقرأ بحدوده لا سطرٌ في جدول حقول --}}
 <section id="storedesc">
     <h3>وصف المتجر
-        <span class="bdg {{ $desc['tone'] }}">{{ number_format($desc['len']) }} / {{ number_format($desc['max']) }} حرف</span>
+        @if ($desc['len'] !== null)<span class="bdg {{ $desc['tone'] }}">{{ number_format($desc['len']) }} / {{ number_format($desc['max']) }} حرف</span>@endif
         @if ($desc['text'])
             <button class="btn ghost xs msauto" type="button" data-copydesc
                     data-copy-from="#descbody" data-copied="✓ نُسخ" data-copy-failed="انسخه يدوياً">
@@ -48,8 +49,8 @@
         <div id="descbody" class="descbody">{!! nl2br(e($desc['text'])) !!}</div>
     @endif
     <div class="sub" style="margin-top:8px">
-        {{ $desc['tone'] === 'ok' ? '✅ ' : '⚠️ ' }}{{ $desc['hint'] }}
-        @if (hub_can(auth()->user(), 'apps', 'e'))
+        {{ $desc['len'] === null ? '' : ($desc['tone'] === 'ok' ? '✅ ' : '⚠️ ') }}{{ $desc['hint'] }}
+        @if ($desc['len'] !== null && hub_can(auth()->user(), 'apps', 'e'))
             <a href="{{ route('m.edit', ['apps', $app->id]) }}">تحريره ←</a>
         @endif
     </div>
@@ -71,9 +72,10 @@
 </div>
 
 {{-- جاهزية النشر: ما ينقص قبل الرفع — ودورةُ مراجعةٍ ضائعة أغلى من فحصٍ هنا --}}
-<section class="tc-pad {{ $ready['tone'] === 'ok' ? 't-ok' : ($ready['tone'] === 'bad' ? 't-bad' : 't-wn') }}" id="ready">
-    <header><b>{{ $ready['pct'] }}٪</b><div><h3>جاهزية النشر</h3><span>{{ $ready['done'] }}/{{ $ready['need'] }} من الإلزامي</span></div>
-        <i aria-hidden="true" style="--w:{{ $ready['pct'] }}%"></i></header>
+<section class="tc-pad {{ $ready['pct'] === null ? '' : ($ready['tone'] === 'ok' ? 't-ok' : ($ready['tone'] === 'bad' ? 't-bad' : 't-wn')) }}" id="ready">
+    @if ($ready['pct'] === null)<header><div><h3>جاهزية النشر</h3><span>من شروطها ما هو {{ FieldMask::TEXT }}، فلا نسبة هنا</span></div></header>
+    @else<header><b>{{ $ready['pct'] }}٪</b><div><h3>جاهزية النشر</h3><span>{{ $ready['done'] }}/{{ $ready['need'] }} من الإلزامي</span></div>
+        <i aria-hidden="true" style="--w:{{ $ready['pct'] }}%"></i></header>@endif
     @php $rdMiss = collect($ready['items'])->where('ok', false); $rdOk = collect($ready['items'])->where('ok', true); @endphp
     @if ($rdMiss->isNotEmpty())
         <ul>
@@ -100,7 +102,7 @@
             @endforeach
         </div>
     @else
-        <p class="tc-none">لا مشروع مرتبط أو لا بنود/مهام بعد — أضف بنوداً في «خطة العمل والمزايا» بمشروع التطبيق لتبدأ النسبة بالتحرك.</p>
+        <p class="tc-none">@if (FieldMask::hidden('apps', 'projectId') || \App\Support\Insights\ProjectProgress::hidden())نسبة الإنجاز {{ FieldMask::TEXT }}.@else لا مشروع مرتبط أو لا بنود/مهام بعد — أضف بنوداً في «خطة العمل والمزايا» بمشروع التطبيق لتبدأ النسبة بالتحرك.@endif</p>
     @endif
 </section>
 
@@ -108,6 +110,7 @@
 @php
     $store = hub_app_store($app);
     $sNum = fn ($v) => $v === null ? '—' : number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1);
+    $sSay = fn (string $k, $v) => $store['hidden'][$k] ? FieldMask::TEXT : $v;
 @endphp
 <section class="tc-traffic">
     <h3>أداء المتجر <small>آخر {{ $store['days'] }} يوماً</small></h3>
@@ -115,16 +118,16 @@
         <div class="wave"><span>منحنى التحميلات</span><div role="img" aria-label="منحنى التحميلات">@foreach ($store['spark'] as $s)<i title="{{ $s['at']->format('Y-m-d') }} — {{ number_format($s['value']) }}" style="--v:{{ max(6, $s['pct']) }}%"></i>@endforeach</div></div>
     @endif
     <dl>
-        <div><dt>التحميلات</dt><dd>{{ $sNum($store['downloads']) }}</dd></div>
-        <div><dt>نمو التحميلات</dt><dd class="{{ ($store['growth']['delta'] ?? 0) < 0 ? 'txt-bad' : '' }}">{{ $store['growth']['delta'] === null ? '—' : (($store['growth']['delta'] >= 0 ? '+' : '') . number_format($store['growth']['delta'])) }}</dd>@if ($store['growth']['pct'] !== null)<small>{{ $store['growth']['pct'] }}٪</small>@endif</div>
-        <div><dt>تقييم المتجر</dt><dd class="{{ $store['ratingTone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['rating'] === null ? '—' : number_format($store['rating'], 1) }}</dd>@if ($store['reviews'] !== null)<small>{{ $sNum($store['reviews']) }} مراجعة</small>@endif</div>
-        <div><dt>التغذية</dt><dd class="{{ $store['feed']['tone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['feed']['label'] }}</dd><small>{{ $store['feed']['at'] ? 'آخر قياس ' . $store['feed']['at']->diffForHumans() : 'لا قياس مسجّل' }}</small></div>
+        <div><dt>التحميلات</dt><dd>{{ $sSay('downloads', $sNum($store['downloads'])) }}</dd></div>
+        <div><dt>نمو التحميلات</dt><dd class="{{ ($store['growth']['delta'] ?? 0) < 0 ? 'txt-bad' : '' }}">{{ $sSay('downloads', $store['growth']['delta'] === null ? '—' : (($store['growth']['delta'] >= 0 ? '+' : '') . number_format($store['growth']['delta']))) }}</dd>@if ($store['growth']['pct'] !== null)<small>{{ $store['growth']['pct'] }}٪</small>@endif</div>
+        <div><dt>تقييم المتجر</dt><dd class="{{ $store['ratingTone'] === 'bad' ? 'txt-bad' : '' }}">{{ $sSay('rating', $store['rating'] === null ? '—' : number_format($store['rating'], 1)) }}</dd>@if ($store['reviews'] !== null)<small>{{ $sNum($store['reviews']) }} مراجعة</small>@endif</div>
+        @unless ($store['hidden']['downloads'] && $store['hidden']['rating'])<div><dt>التغذية</dt><dd class="{{ $store['feed']['tone'] === 'bad' ? 'txt-bad' : '' }}">{{ $store['feed']['label'] }}</dd><small>{{ $store['feed']['at'] ? 'آخر قياس ' . $store['feed']['at']->diffForHumans() : 'لا قياس مسجّل' }}</small></div>@endunless
     </dl>
     @if ($store['rating'] !== null && $store['ratingTone'] === 'bad')
         <p class="t-bad"><span class="tc-lamp">تقييمٌ دون ٣٫٥ يخنق التحميل في المتاجر قبل أي تسويق — عالج المراجعات أولاً.</span></p>
     @endif
 
-    @if (! $store['has'] || $store['feed']['mode'] === 'none')
+    @if (! in_array(true, $store['hidden'], true) && (! $store['has'] || $store['feed']['mode'] === 'none'))
         <details class="tc-note"><summary>{{ $store['feed']['label'] }} — أرقام هذا التطبيق لا تصل من نفسها</summary><p>
             @if ($store['auto']) «مزامنة المتجر تلقائياً» مؤشَّرة لكن لا نقاط تصل بعد. @endif
             دع n8n (أو أي مصدر يقرأ Play Console / App Store Connect) يدفعها إلى
@@ -141,7 +144,7 @@
             @if (hub_can(auth()->user(), 'code', 'a'))<a class="btn ghost xs" href="{{ route('m.create', 'code') }}">＋ إصدار جديد</a>@endif</h3>
         @forelse ($releases as $rel)
             <article class="{{ $loop->first ? 'top' : '' }}">
-                <header><h3 class="mono ltr">{{ $rel->ver ?: '—' }}</h3>
+                <header><h3 class="mono ltr">{{ FieldMask::text('code', 'ver', $rel->ver ?: '—') }}</h3>
                     @if ($rel->status)<span class="bdg {{ hub_tone($rel->status) }}">{{ $rel->status }}</span>@endif
                     @if (hub_can(auth()->user(), 'code', 'v'))<a class="btn ghost xs go" href="{{ route('m.show', ['code', $rel->id]) }}">فتح ←</a>@endif</header>
                 <p class="by">@if ($rel->date)<span class="mono">{{ substr($rel->date, 0, 10) }}</span>@endif @if ($rel->type)<span>{{ $rel->type }}</span>@endif
@@ -150,7 +153,7 @@
                 @if ($rel->notes)<div class="relnotes">{{ \Illuminate\Support\Str::limit($rel->notes, 220) }}</div>@endif
             </article>
         @empty
-            <p class="tc-none">لا إصدارات مسجلة — سجّل أول تحديث بمزاياه ورقمه وحالة رفعه.</p>
+            <p class="tc-none">{{ $releasesN === null ? 'الإصدارات محجوبة عن دورك.' : 'لا إصدارات مسجلة — سجّل أول تحديث بمزاياه ورقمه وحالة رفعه.' }}</p>
         @endforelse
     </div>
     <div class="tc-open2">
@@ -163,9 +166,9 @@
             @foreach ($feats as $f)
                 <tr>
                     <td>{{ \Illuminate\Support\Str::limit($f->title, 30) }}
-                        <div class="pbar sm"><span style="width:{{ min(100, max(0, (int) ($f->progress ?? 0))) }}%"></span></div>
-                        <div class="sub">{{ $f->type }} · وزن {{ $f->weight ?: 1 }}{{ $f->test && $f->test !== '—' ? ' · اختبار: ' . $f->test : '' }}</div></td>
-                    <td class="acts"><b>{{ (int) ($f->progress ?? 0) }}٪</b></td>
+                        @unless (FieldMask::hidden('feats', 'progress'))<div class="pbar sm"><span style="width:{{ min(100, max(0, (int) ($f->progress ?? 0))) }}%"></span></div>@endunless
+                        <div class="sub">{{ FieldMask::text('feats', 'type', $f->type) }} · وزن {{ $f->weight ?: 1 }}{{ $f->test && $f->test !== '—' ? ' · اختبار: ' . $f->test : '' }}</div></td>
+                    <td class="acts"><b>{{ FieldMask::text('feats', 'progress', (int) ($f->progress ?? 0) . '٪') }}</b></td>
                 </tr>
             @endforeach
         </table>
@@ -173,6 +176,7 @@
     @endif
 
     {{-- الأعطال والتذاكر --}}
+    @if ($issuesN !== null)
     <section>
         <h3>أعطال مفتوحة <span class="bdg {{ $issuesN ? 'bad' : 'ok' }}">{{ $issuesN }}</span></h3>
         <table class="mini">
@@ -187,7 +191,9 @@
             @endforelse
         </table>
     </section>
+    @endif
 
+    @if ($ticketsN !== null)
     <section>
         <h3>تذاكر مفتوحة <span class="bdg {{ $ticketsN ? 'wn' : 'ok' }}">{{ $ticketsN }}</span></h3>
         <table class="mini">
@@ -201,6 +207,7 @@
             @endforelse
         </table>
     </section>
+    @endif
 </div>
 </div>
 @endsection

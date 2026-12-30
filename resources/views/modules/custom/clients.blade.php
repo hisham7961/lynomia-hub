@@ -1,31 +1,36 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- **عميل ٣٦٠°**: صحتُه بأسبابها، وأرقامُ علاقته كلِّها (ارتباطات، مشاريع،
      عقود، تذاكر، فواتير، أصولٌ نديرها له)، ودخولُ مساحته بضغطة. --}}
 @include('partials._company_ambiguous')
 
 @php
+    // كلُّ رقمٍ لمن يملك وحدتَه وفي نطاقه؛ والعددُ المبنيُّ على حالةٍ محجوبةٍ أو رابطٍ محجوبٍ لا يُطبع
+    $cU = auth()->user();
+    $cCount = function (string $m, string|array $by, \Closure $only) use ($cU, $row): int|string|null {
+        if (! hub_can($cU, $m, 'v')) return null;
+        if (FieldMask::hidden($m, ['clientId', ...(array) $by])) return FieldMask::TEXT;
+        $q = hub_scope(\Illuminate\Support\Facades\DB::table(hub_mod($m)['table'])->whereNull('deleted_at'), $m)->where('client_id', $row->id);
+
+        return $only($q)->count();
+    };
     $c360 = [
-        'engagements' => \App\Models\Engagement::whereNull('deleted_at')->where('client_id', $row->id)
-            ->whereNotIn('status', ['منتهٍ', 'ملغى'])->count(),
-        'projects' => \App\Models\Project::whereNull('deleted_at')->where('client_id', $row->id)
-            ->whereNotIn('status', ['مكتمل', 'ملغى'])->count(),
-        'contracts' => \App\Models\Contract::whereNull('deleted_at')->where('client_id', $row->id)
-            ->where('status', 'ساري')->count(),
-        'tickets' => \App\Models\Ticket::whereNull('deleted_at')->where('client_id', $row->id)
-            ->whereNotIn('status', ['تم الحل', 'مغلقة'])->count(),
-        'unpaid' => \App\Models\FinDocument::whereNull('deleted_at')->where('client_id', $row->id)
-            ->whereIn('kind', config('hub.fin.income', []))
-            ->whereNotIn('state', ['مدفوعة', 'ملغاة', 'مسودة'])->count(),
-        'assets' => \App\Models\Asset::whereNull('deleted_at')->where('client_id', $row->id)->count(),
+        'engagements' => $cCount('engagements', 'status', fn ($q) => $q->whereNotIn('status', ['منتهٍ', 'ملغى'])),
+        'projects' => $cCount('projects', 'status', fn ($q) => $q->whereNotIn('status', ['مكتمل', 'ملغى'])),
+        'contracts' => $cCount('contracts', 'status', fn ($q) => $q->where('status', 'ساري')),
+        'tickets' => $cCount('tickets', 'status', fn ($q) => $q->whereNotIn('status', ['تم الحل', 'مغلقة'])),
+        'unpaid' => $cCount('fin', ['kind', 'state'], fn ($q) => $q->whereIn('kind', config('hub.fin.income', []))->whereNotIn('state', ['مدفوعة', 'ملغاة', 'مسودة'])),
+        'assets' => $cCount('assets', [], fn ($q) => $q),
     ];
     $cHealth = \App\Support\Finance\Engagements::health($row);
 @endphp
-<section class="wq-c360 {{ $cHealth['tone'] === 'أخضر' ? 'ok' : ($cHealth['tone'] === 'أصفر' ? 'wn' : 'bad') }}">
-    <div class="wq-pulse"><small>العميل ٣٦٠° — صحة العلاقة</small><b>{{ $cHealth['tone'] }}</b>
+<section class="wq-c360 {{ $cHealth['hidden'] ? '' : ($cHealth['tone'] === 'أخضر' ? 'ok' : ($cHealth['tone'] === 'أصفر' ? 'wn' : 'bad')) }}">
+    <div class="wq-pulse"><small>العميل ٣٦٠° — صحة العلاقة</small><b>{{ $cHealth['hidden'] ? FieldMask::TEXT : $cHealth['tone'] }}</b>
         @if ($cHealth['why'])<ul>@foreach ($cHealth['why'] as $w)<li>{{ $w }}</li>@endforeach</ul>@endif
         <form method="POST" action="{{ route('client.switch') }}">@csrf<input type="hidden" name="client" value="{{ $row->id }}"><button class="btn sm" title="كل القوائم تتصفى على هذا العميل حتى تعود">دخول مساحة العمل</button></form></div>
     <ul class="wq-orbit">
         @foreach (['engagements' => 'ارتباطاً نشطاً', 'projects' => 'مشروعاً جارياً', 'contracts' => 'عقداً سارياً', 'tickets' => 'تذكرة مفتوحة', 'unpaid' => 'فاتورة غير مسددة', 'assets' => 'أصلاً نديره له'] as $k => $t)
-            <li class="{{ $c360[$k] ? (in_array($k, ['tickets', 'unpaid'], true) ? 'soon' : 'on') : 'nil' }}"><b>{{ $c360[$k] }}</b><span>{{ $t }}</span></li>
+            @continue($c360[$k] === null)
+            <li class="{{ is_string($c360[$k]) ? 'nil' : ($c360[$k] ? (in_array($k, ['tickets', 'unpaid'], true) ? 'soon' : 'on') : 'nil') }}"><b>{{ $c360[$k] }}</b><span>{{ $t }}</span></li>
         @endforeach
     </ul>
     @if (hub_can(auth()->user(), 'engagements', 'a'))<a class="btn ghost sm" href="{{ route('m.create', 'engagements') }}">＋ ارتباط جديد لهذا العميل</a>@endif
@@ -95,10 +100,10 @@
 @if ((string) $row->stage === 'خسارة')
     @php
         $lsComp = $row->competitor_id
-            ? \App\Models\Competitor::whereNull('deleted_at')->find($row->competitor_id) : null;
+            ? FieldMask::rows('competitors', \App\Models\Competitor::whereNull('deleted_at')->find($row->competitor_id)) : null;
     @endphp
 <section class="wq-red"><h3>تشريح الخسارة</h3>
-        <dl class="wq-facts"><div><dt>السبب</dt><dd>@if ($row->lost_reason){{ $row->lost_reason }}@else غير مسجَّل — سجّله ليُحتسب في تقرير «لماذا نخسر»@endif</dd></div>
+        <dl class="wq-facts"><div><dt>السبب</dt><dd>@if ($row->lost_reason){{ $row->lost_reason }}@elseif (FieldMask::hidden('clients', 'lostReason')){{ FieldMask::TEXT }}@else غير مسجَّل — سجّله ليُحتسب في تقرير «لماذا نخسر»@endif</dd></div>
             @if ($lsComp)<div><dt>خسرناه لصالح</dt><dd><a href="{{ route('m.show', ['competitors', $lsComp->id]) }}">{{ $lsComp->name }}</a>@if ($lsComp->threat) <span class="bdg {{ hub_tone($lsComp->threat) }}">{{ $lsComp->threat }}</span>@endif</dd></div>@endif
             @if ($row->value)<div><dt>القيمة الضائعة</dt><dd class="mono">{{ number_format((float) $row->value, 2) }} {{ setting('app.currency', 'د.ك') }}</dd></div>@endif</dl></section>
 @endif

@@ -4,6 +4,7 @@ namespace App\Support\Apps;
 
 use App\Models\Application;
 use App\Models\Attachment;
+use App\Support\Platform\Modules\FieldMask;
 
 /**
  * **استوديو التطبيق: ما يُرى في المتجر — لقطاتُه ووصفُه وجاهزيتُه.**
@@ -55,6 +56,10 @@ class AppStudio
     /** قراءةُ الوصف بحدود المتاجر — طولُه وما يعنيه */
     public static function description(Application $app): array
     {
+        // الوصفُ المحجوب ليس وصفاً غائباً: لا طولَ ولا نصيحةَ تقول إنّه ناقص
+        if (FieldMask::hidden('apps', 'desc')) {
+            return ['text' => '', 'len' => null, 'max' => self::DESC_MAX, 'over' => 0, 'tone' => '', 'hint' => 'الوصف ' . FieldMask::TEXT . '.'];
+        }
         $text = trim((string) ($app->description ?? ''));
         $len = mb_strlen($text);
 
@@ -135,9 +140,13 @@ class AppStudio
             ],
         ];
 
+        // بندٌ حُجب حقلُه لا يُقال «ناقص» ولا «مكتمل»، والنسبةُ التي يدخلها إلزاميٌّ محجوبٌ لا تُحسب
+        $from = ['icon' => ['logo'], 'desc' => ['desc'], 'privacy' => ['privacy'], 'support' => ['supEmail'], 'del_acc' => ['delAcc'], 'store' => ['play', 'appstore', 'huawei'], 'shots' => ['platform']];
+        $blind = array_filter($items, fn ($i) => FieldMask::hidden('apps', $from[$i['key']] ?? []));
+        $items = array_values(array_diff_key($items, $blind));
         $req = array_values(array_filter($items, fn ($i) => $i['req']));
         $done = count(array_filter($req, fn ($i) => $i['ok']));
-        $pct = $req ? (int) round($done / count($req) * 100) : 100;
+        $pct = array_filter($blind, fn ($i) => $i['req']) ? null : ($req ? (int) round($done / count($req) * 100) : 100);
 
         return [
             'items' => $items,
@@ -145,7 +154,7 @@ class AppStudio
             'need'  => count($req),
             'done'  => $done,
             'missing' => array_values(array_filter($items, fn ($i) => ! $i['ok'] && $i['req'])),
-            'tone'  => $pct === 100 ? 'ok' : ($pct >= 60 ? 'wn' : 'bad'),
+            'tone'  => $pct === null ? '' : ($pct === 100 ? 'ok' : ($pct >= 60 ? 'wn' : 'bad')),
             'shotsNeeded' => $needShots,
         ];
     }

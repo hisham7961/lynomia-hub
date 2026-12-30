@@ -3,7 +3,7 @@
 @foreach ($xs as $x)
     @php $has = array_search($x->text('lvl'), $lv, true); $req = array_search($x->text('req'), $lv, true); $dl = $x->days('to'); @endphp
     <article class="fx {{ $has !== false && $req !== false && $has < $req ? 'gap' : '' }}">
-        <div class="ld-steps" role="img" aria-label="المستوى {{ $x->text('lvl') ?? 'غير محدد' }}، والمطلوب {{ $x->text('req') ?? 'غير محدد' }}">
+        <div class="ld-steps" role="img" aria-label="المستوى {{ $x->text('lvl') ?? $x->nil('lvl', 'غير محدد') }}، والمطلوب {{ $x->text('req') ?? $x->nil('req', 'غير محدد') }}">
             @foreach ($lv as $i => $l)<span class="{{ $has !== false && $i <= $has ? 'on' : ($req !== false && $i <= $req ? 'need' : '') }}" style="--i:{{ $i }}"><em>{{ $l }}</em></span>@endforeach
         </div>
         <h3><a hx-boost="false" href="{{ $x->url() }}">{{ $x->name() }}</a></h3>

@@ -527,6 +527,8 @@ class Custody
         $rows = AssetCustody::where('asset_id', $assetId)
             ->orderByDesc('at')->orderByDesc('created_at')->orderByDesc('id')
             ->limit($limit)->get();
+        // «من يحمله» محجوبٌ ⇒ ومن حمله قبلُ كذلك: السجلُّ يقول الحركةَ وتاريخَها دون صاحبها
+        $noWho = \App\Support\Platform\Modules\FieldMask::hidden('assets', 'holderId');
 
         $names = DB::table('users')
             ->whereIn('id', $rows->pluck('user_id')->merge($rows->pluck('by_id'))->filter()->unique())
@@ -540,8 +542,8 @@ class Custody
             'project'  => $r->project_id ? ($projects[$r->project_id] ?? '—') : null,
             'action'   => (string) $r->action,
             'at'       => substr((string) $r->at, 0, 10),
-            'who'      => $r->user_id ? ($names[$r->user_id] ?? 'حسابٌ محذوف') : 'المخزن',
-            'whoId'    => $r->user_id,
+            'who'      => $noWho ? \App\Support\Platform\Modules\FieldMask::TEXT : ($r->user_id ? ($names[$r->user_id] ?? 'حسابٌ محذوف') : 'المخزن'),
+            'whoId'    => $noWho ? null : $r->user_id,
             'by'       => $r->by_id ? ($names[$r->by_id] ?? '—') : '—',
             'note'     => $r->note,
             'permit'   => $r->permit_no,

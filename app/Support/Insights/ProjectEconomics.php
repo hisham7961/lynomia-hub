@@ -2,6 +2,9 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\FieldMask;
+
 /**
  * محرّكاتٌ نُقلت من `helpers.php` بلا تغيير (docs/REORG_PLAN.md §R5) — والدوالُّ العامّةُ بأسمائها
  * باقيةٌ هناك أغلفةً من سطرٍ واحد، فلا Blade ولا متحكّمَ يتغيّر.
@@ -312,6 +315,36 @@ final class ProjectEconomics
     }
 
     /**
+     * **ما يراه القارئُ من ربحيّةِ مشروعٍ** — فـ`pl` خبيئةٌ واحدةٌ لكلِّ القرّاء، والحجبُ عند العرض.
+     * المكوّنُ من حقوله، والمجموعُ من كلِّ مكوّناته، والربحُ من طرفَيه. وساعاتُ الفريق مجموعٌ محسوبٌ
+     * من الأجور يراه حاملُ رايةِ الماليّة (سياسةٌ معلنة)؛ أمّا متوسّطُ أجر الساعة نفسُه فلمن يرى الراتب.
+     *
+     * @return array<string, bool>
+     */
+    public static function sees($user = null): array
+    {
+        $may = fn (array $need) => ! array_filter($need, fn ($keys, $m) => FieldMask::hidden($m, $keys, $user), ARRAY_FILTER_USE_BOTH);
+        $s = [
+            'revenue' => $may(['fin' => ['total', 'currency', 'kind']]),
+            'collected' => $may(['fin' => ['total', 'paid', 'currency', 'kind']]),
+            'direct' => $may(['projects' => ['cost', 'currency']]),
+            'hours' => $may(['tasks' => ['actH']]),
+            'servers' => $may(['servers' => ['cost', 'cycle', 'currency']]),
+            'tools' => $may(['subs' => ['amount', 'cycle', 'currency']]),
+            'external' => $may(['fin' => ['total', 'currency', 'kind'], 'purchases' => ['amount', 'currency']]),
+            'budget' => $may(['projects' => ['budget', 'currency']]),
+            'late' => $may(['projects' => ['launchExp', 'launchAct']]),
+            'wage' => $may(['hr' => ['salary', 'allow']]),
+        ];
+        $s['cost'] = $s['direct'] && $s['hours'] && $s['servers'] && $s['tools'] && $s['external'];
+        $s['profit'] = $s['revenue'] && $s['cost'];
+        $s['burn'] = $s['cost'] && $may(['projects' => ['startDate', 'launchAct']]);     // حرقُ اليوم = التكلفة ÷ أيام التشغيل
+        $s['delay'] = $s['burn'] && $s['late'];
+
+        return $s;
+    }
+
+    /**
      * صحة المشروع: ستة عوامل من بيانات حقيقية، كل عامل ٠–١٠٠ بوزن معلن.
      * لا نخترع «رضا العميل» ولا «استقرار الفريق» لأن لا مصدر لهما في النظام —
      * ذكر عامل بلا بيانات يعطي رقماً كاذباً، والصراحة أنفع من لوحة جميلة.
@@ -506,6 +539,65 @@ final class ProjectEconomics
         });
     }
 
+    /** عاملُ الصحّة ⇒ الحقولُ التي تُشتقّ منها درجتُه */
+    private const HEALTH_FROM = [
+        'الالتزام بالموعد' => ['projects' => ['launchExp', 'launchAct', 'priority']],
+        'الالتزام بالميزانية' => ['projects' => ['budget', 'cost']],
+        'انضباط المهام' => ['tasks' => ['due', 'status']],
+        'المخاطر المفتوحة' => ['issues' => ['severity', 'status']],
+        'عبء الدعم' => ['tickets' => ['status']],
+    ];
+
+    /**
+     * **صحّةُ المشروعِ بعينِ قارئِها** (Permissions 360 · 07.5): عاملُ «الالتزام بالميزانيّة»
+     * (نسبةُ الاستهلاكِ في note ودرجتُه) مُشتقٌّ من حقلِ الميزانيّةِ الذي قد يحجبه fieldsec/قواعدُ
+     * الدور — وكذا الموعدُ من موعد الإطلاق، والمخاطرُ من خطورتها. فمن حُجب عنه أصلُ عاملٍ يُسقَط
+     * العاملُ ويُعاد تطبيعُ الدرجةِ على بقيّةِ الأوزان. الترشيحُ **عند العرض** لا في الخبيئة
+     * (health:{id} تبقى عامّةً واحدةً — لا تفرُّعَ خبيئةٍ بالمستخدم).
+     */
+    public static function healthFor($user, string $projectId, bool $fresh = false): array
+    {
+        $h = self::health($projectId, $fresh);
+        if (! $h) return $h;
+
+        $blind = fn (array $from) => (bool) array_filter($from, fn ($keys, $m) => FieldMask::hidden($m, $keys, $user), ARRAY_FILTER_USE_BOTH);
+        $f = array_values(array_filter($h['factors'] ?? [], fn ($x) => ! $blind(self::HEALTH_FROM[$x['k'] ?? ''] ?? [])));
+        $noState = FieldMask::hidden('projects', 'status', $user);      // «متوقف» حالةُ المشروع نفسُها
+        if ($noState) $f = array_values(array_filter($f, fn ($x) => ($x['k'] ?? '') !== 'الحالة التشغيلية'));
+        if (count($f) === count($h['factors'] ?? [])) return $h;
+
+        $wsum = array_sum(array_map(fn ($x) => (int) $x['w'], $f)) ?: 1;
+        $score = (int) round(array_sum(array_map(fn ($x) => $x['s'] * $x['w'], $f)) / $wsum);
+
+        // الأوزانُ المعروضةُ تجمع 100 (الجولة 1 · F12): بعد إسقاط عاملٍ كانت
+        // البطاقة تعرض أوزاناً مجموعُها 80 فيَحار القارئ أين ذهب الخُمس.
+        $shown = array_map(function ($x) use ($wsum) {
+            $x['w'] = (int) $x['w'] > 0 ? (int) round($x['w'] * 100 / $wsum) : 0;
+            return $x;
+        }, $f);
+        $wshown = array_sum(array_column($shown, 'w'));
+        foreach ($shown as $i => $x) {
+            if ($x['w'] > 0) { $shown[$i]['w'] += 100 - $wshown; break; }   // فتاتُ التقريب لأول عامل
+        }
+
+        /*
+         * لقبُ الأصل ونبرتُه يبقيان إن كانا حُكماً تشغيليّاً (متوقف) لا حساباً —
+         * **بمفتاحٍ بنيويٍّ لا بمطابقةِ نصّ**: صار للمتوقّفِ ثلاثةُ ألقاب (مرتَّب/
+         * بدأ يتراكم/متروك) فمطابقةُ واحدٍ منها كانت تُسقط السقفَ عن الاثنين
+         * الآخرَين — أي تُعيد للمتعفّنِ درجتَه الكاملة. و`?? str_starts_with`
+         * يحفظ خبيئةً كُتبت بالشكلِ السابقِ حتى تنتهي مهلتُها.
+         */
+        $paused = ! $noState && ($h['paused'] ?? str_starts_with((string) ($h['label'] ?? ''), 'متوقف'));
+        if ($paused) $score = min($score, (int) ($h['cap'] ?? 60));
+
+        return ['score' => $score, 'factors' => $shown,
+                'paused' => $paused, 'cap' => $noState ? null : ($h['cap'] ?? null),
+                'tone' => $paused ? ($h['tone'] ?? 'wn')
+                    : ($score >= 80 ? 'ok' : ($score >= 55 ? 'wn' : 'bad')),
+                'label' => $paused ? ($h['label'] ?? 'متوقف — بانتظار قرار')
+                    : ($score >= 80 ? 'سليم' : ($score >= 55 ? 'يحتاج انتباهاً' : 'متعثر'))];
+    }
+
     /**
      * القدرات والاستغلال لكل موظف خلال فترة:
      *   المتاح = (أيام العمل − أيام الإجازة المعتمدة) × ساعات اليوم
@@ -538,7 +630,18 @@ final class ProjectEconomics
         $DB = \Illuminate\Support\Facades\DB::class;
 
         // صلاحيّةُ وحدةِ الموارد تُقرأ مرّةً — يُبنى عليها حجبُ الاسمِ أدناه (L5-03)
-        $mayName = auth()->user() === null || hub_can(auth()->user(), 'hr', 'v');
+        $mayName = auth()->user() === null || (hub_can(auth()->user(), 'hr', 'v') && ! FieldMask::hidden('hr', 'name'));
+        // وما حُجب أصلُه عن القارئ `null` لا صفر: المتاحُ من الإجازات، والمحجوزُ من ساعات المهام المقدَّرة
+        $sees = [
+            'dept' => ! FieldMask::hidden('hr', 'dept'),
+            'available' => ! FieldMask::hidden('leaves', ['empId', 'type', 'from', 'to', 'status']),
+            'booked' => ! FieldMask::hidden('tasks', ['assigneeId', 'estH', 'due', 'status']),
+            'tasks' => ! FieldMask::hidden('tasks', ['assigneeId', 'due', 'status']),
+            'projects' => ! FieldMask::hidden('tasks', ['assigneeId', 'projectId', 'status']),
+            'logged' => ! FieldMask::hidden('tasks', ['assigneeId', 'actH']) && ($projectId || ! FieldMask::hidden('attend', ['empId', 'date', 'hours'])),
+        ];
+        $sees['load'] = $sees['available'] && $sees['booked'];
+        $sees['util'] = $sees['available'] && $sees['logged'];
 
         $emps = \Illuminate\Support\Facades\DB::table('employees')->whereNull('deleted_at')
             ->whereNotIn('status', ['منتهية خدمته', 'مستقيل', 'موقوف'])
@@ -555,7 +658,7 @@ final class ProjectEconomics
 
         if ($emps->isEmpty()) return ['rows' => [], 'from' => $f->toDateString(), 'to' => $t->toDateString(),
                                       'workDays' => $workDays, 'hoursDay' => $hoursDay,
-                                      'lensed' => (bool) $projectId, 'totals' => []];
+                                      'lensed' => (bool) $projectId, 'sees' => $sees, 'totals' => []];
 
         $userIds = $emps->pluck('user_id')->filter()->all();
         $empIds  = $emps->pluck('id')->all();
@@ -642,13 +745,13 @@ final class ProjectEconomics
             $rows[] = [
                 'id' => $mayName ? $e->id : null,
                 'name' => $mayName ? $e->name : 'موظّفٌ #' . (count($rows) + 1),
-                'dept' => $e->dept,
-                'leaveDays' => $lv, 'available' => $avail,
-                'booked' => round($bk, 1), 'logged' => round($lg, 1),
-                'tasks' => (int) ($booked[$e->user_id]->n ?? 0),
-                'projects' => (int) ($projects[$e->user_id]->n ?? 0),
-                'load' => $avail > 0 ? (int) round($bk / $avail * 100) : null,
-                'util' => $avail > 0 ? (int) round($lg / $avail * 100) : null,
+                'dept' => $sees['dept'] ? $e->dept : null,
+                'leaveDays' => $sees['available'] ? $lv : null, 'available' => $sees['available'] ? $avail : null,
+                'booked' => $sees['booked'] ? round($bk, 1) : null, 'logged' => $sees['logged'] ? round($lg, 1) : null,
+                'tasks' => $sees['tasks'] ? (int) ($booked[$e->user_id]->n ?? 0) : null,
+                'projects' => $sees['projects'] ? (int) ($projects[$e->user_id]->n ?? 0) : null,
+                'load' => $sees['load'] && $avail > 0 ? (int) round($bk / $avail * 100) : null,
+                'util' => $sees['util'] && $avail > 0 ? (int) round($lg / $avail * 100) : null,
                 'linked' => (bool) $e->user_id,
             ];
         }
@@ -658,17 +761,17 @@ final class ProjectEconomics
         return [
             'rows' => $rows, 'from' => $f->toDateString(), 'to' => $t->toDateString(),
             'workDays' => $workDays, 'hoursDay' => $hoursDay,
-            'lensed' => (bool) $projectId,
+            'lensed' => (bool) $projectId, 'sees' => $sees,
             'totals' => [
-                'available' => array_sum(array_column($rows, 'available')),
-                'booked'    => round(array_sum(array_column($rows, 'booked')), 1),
-                'logged'    => round(array_sum(array_column($rows, 'logged')), 1),
-                'over'      => count(array_filter($rows, fn ($r) => ($r['load'] ?? 0) > 100)),
+                'available' => $sees['available'] ? array_sum(array_column($rows, 'available')) : null,
+                'booked'    => $sees['booked'] ? round(array_sum(array_column($rows, 'booked')), 1) : null,
+                'logged'    => $sees['logged'] ? round(array_sum(array_column($rows, 'logged')), 1) : null,
+                'over'      => $sees['load'] ? count(array_filter($rows, fn ($r) => ($r['load'] ?? 0) > 100)) : null,
                 // «بلا شغل» يُقاس بطاقة الموظف الكاملة، وتحت العدسة ينكمش المحجوز
                 // وحده — فيُقال «الفريق عاطل» وهو محترقٌ على مشاريع أخرى. إنذارٌ
                 // كاذب يقود لقرار توظيفٍ خاطئ، فيُسكَت تحت العدسة عمداً.
-                'idle'      => $projectId ? 0
-                    : count(array_filter($rows, fn ($r) => $r['available'] > 0 && ($r['load'] ?? 0) < 50)),
+                'idle'      => ! $sees['load'] ? null : ($projectId ? 0
+                    : count(array_filter($rows, fn ($r) => $r['available'] > 0 && ($r['load'] ?? 0) < 50))),
                 'unlinked'  => count(array_filter($rows, fn ($r) => ! $r['linked'])),
             ],
         ];
@@ -679,61 +782,89 @@ final class ProjectEconomics
      * الشهرية الحقيقية = المعلنة + حصتها من سيرفرها (مقسومة على الخدمات
      * المتشاركة فيه) + دومينها (سنوي ÷ ١٢) + اشتراكات الأدوات المطابقة بالاسم.
      * ولكل باقة: هامشها من تكلفتها التقديرية وعمر آخر مراجعة سعر.
+     *
+     * **كلُّ كلفةٍ بعملةِ خدمتها**: سيرفرٌ بالدولار وأداةٌ باليورو كانا يُجمعان مع كلفةٍ بالدينار
+     * رقماً واحداً ويُطرح من السعر. فالآن تُحوَّل الكلفةُ إلى عملةِ الخدمة بالسعر المسجَّل، وما لا سعرَ
+     * له يُسمّى في `other` ولا هامشَ معه (`null`). والمجموعُ بعملةٍ واحدةٍ أو كلُّ عملةٍ وحدَها.
+     *
+     * **والمحجوبُ عن القارئ لا يدخل الحساب**: `sees` تقول ما الذي حُجب، فيُقال «محجوب» لا «بلا كلفة».
      */
     public static function serviceCosts(bool $fresh = false): array
     {
-        if ($fresh) \Illuminate\Support\Facades\Cache::forget('svc:costs');
+        // المفتاحُ ببصمة القارئ: كان واحداً للجميع، فمَن حُجب عنه السعرُ يقرأ خبيئةَ من يراه
+        $key = hub_scope_key('svc:costs') . hub_data_stamp(['services', 'servers', 'domains', 'subscriptions', 'pricing_plans', 'currency_rates']);
 
-        return \Illuminate\Support\Facades\Cache::remember('svc:costs', 300, function () {
+        return hub_cached($key, 300, $fresh, function () {
             $db = \Illuminate\Support\Facades\DB::class;
             $norm = fn (?string $s) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $s)));
+            $may = fn (array $need) => ! array_filter($need, fn ($keys, $m) => FieldMask::hidden($m, $keys), ARRAY_FILTER_USE_BOTH);
+            $sees = [
+                'price' => $may(['services' => ['price', 'cycle', 'currency']]),
+                'cost' => $may(['services' => ['cost', 'currency', 'serverId', 'domainId'], 'servers' => ['cost', 'cycle', 'currency'],
+                                'domains' => ['cost', 'currency'], 'subs' => ['service', 'amount', 'cycle', 'currency']]),
+                'planPrice' => $may(['plans' => ['price', 'currency']]),
+                'planCost' => $may(['plans' => ['unitCost', 'currency']]),
+                'reviewed' => $may(['plans' => ['priceChangedAt', 'effectiveFrom']]),
+            ];
 
             $services = $db::table('services')->whereNull('deleted_at')
-                ->whereNotIn('status', hub_closed_states())->get();
-            $servers = $db::table('servers')->whereNull('deleted_at')->get(['id', 'cost', 'cycle'])->keyBy('id');
-            $domains = $db::table('domains')->whereNull('deleted_at')->get(['id', 'cost'])->keyBy('id');
+                ->whereNotIn('status', hub_closed_states())->orderBy('name')->orderBy('id')->get();
+            $servers = $db::table('servers')->whereNull('deleted_at')->get(['id', 'cost', 'cycle', 'currency'])->keyBy('id');
+            $domains = $db::table('domains')->whereNull('deleted_at')->get(['id', 'cost', 'currency'])->keyBy('id');
             $subs = $db::table('subscriptions')->whereNull('deleted_at')
                 ->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', ['ملغي', 'منتهي']))
-                ->get(['service', 'amount', 'cycle']);
+                ->orderBy('id')->get(['service', 'amount', 'cycle', 'currency']);
 
             // كم خدمة تتشارك السيرفر نفسه؟ حصة كلٍّ = كلفته ÷ عددها
             $sharing = $services->whereNotNull('server_id')->countBy('server_id');
 
             $rows = [];
-            foreach ($services as $s) {
-                $priceM = hub_cycle_monthly($s->price, $s->cycle);
-                $declared = $s->cost !== null ? (float) $s->cost : null;   // «تكلفة التشغيل الشهرية» شهرية أصلاً
+            foreach (FieldMask::rows('services', $services) as $s) {
+                $cur = Currency::canon($s->currency);
+                $priceM = $sees['price'] ? hub_cycle_monthly($s->price, $s->cycle) : null;
+                $other = [];
+                // الكلفةُ بعملةِ الخدمة، أو خارجَ الحساب باسمِ عملتِها حين لا سعرَ صرفٍ لها
+                $own = function (?float $v, ?string $c) use ($cur, &$other): ?float {
+                    if ($v === null || $v == 0.0) return $v;
+                    if (($x = Currency::convert($v, $c, $cur)) !== null) return $x;
+                    $c = Currency::canon($c);
+                    $other[$c] = round(($other[$c] ?? 0) + $v, 3);
+
+                    return null;
+                };
+                $declared = $sees['cost'] && $s->cost !== null ? (float) $s->cost : null;   // «تكلفة التشغيل الشهرية» شهرية أصلاً
 
                 $serverM = null; $serverShared = 0;
-                if ($s->server_id && ($sv = $servers[$s->server_id] ?? null) && $sv->cost !== null) {
+                if ($sees['cost'] && $s->server_id && ($sv = $servers[$s->server_id] ?? null) && $sv->cost !== null) {
                     $serverShared = (int) ($sharing[$s->server_id] ?? 1);
                     $whole = hub_cycle_monthly($sv->cost, $sv->cycle);
-                    $serverM = $whole !== null ? $whole / max(1, $serverShared) : null;
+                    $serverM = $own($whole !== null ? $whole / max(1, $serverShared) : null, $sv->currency);
                 }
 
                 // الدومين: كلفة التسجيل سنوية بطبيعتها → ÷ ١٢
-                $domainM = ($s->domain_id && ($d = $domains[$s->domain_id] ?? null) && $d->cost !== null)
-                    ? (float) $d->cost / 12 : null;
+                $domainM = ($sees['cost'] && $s->domain_id && ($d = $domains[$s->domain_id] ?? null) && $d->cost !== null)
+                    ? $own((float) $d->cost / 12, $d->currency) : null;
 
                 // أدوات مطابقة بالاسم (يحوي أو يُحوى)
                 $tools = 0.0; $toolNames = [];
                 $sn = $norm($s->name);
-                if ($sn !== '') {
+                if ($sees['cost'] && $sn !== '') {
                     foreach ($subs as $sub) {
                         $bn = $norm($sub->service);
                         if ($bn === '' || ($bn !== $sn && ! str_contains($bn, $sn) && ! str_contains($sn, $bn))) continue;
                         $m = hub_cycle_monthly($sub->amount, $sub->cycle);
-                        if ($m !== null) { $tools += $m; $toolNames[] = trim((string) $sub->service); }
+                        if ($m !== null) { $tools += (float) $own($m, $sub->currency); $toolNames[] = trim((string) $sub->service); }
                     }
                 }
 
                 $parts = array_filter([$declared, $serverM, $domainM, $tools ?: null], fn ($v) => $v !== null);
                 $costM = $parts ? round(array_sum($parts), 3) : null;
-                $margin = ($priceM !== null && $costM !== null) ? round($priceM - $costM, 3) : null;
+                // كلفةٌ ناقصةُ جزءٍ لا هامشَ لها
+                $margin = ($priceM !== null && $costM !== null && ! $other) ? round($priceM - $costM, 3) : null;
 
                 $rows[] = [
-                    'id' => $s->id, 'name' => $s->name, 'kind' => $s->kind, 'status' => $s->status,
-                    'cycle' => $s->cycle, 'price' => $s->price !== null ? (float) $s->price : null,
+                    'id' => $s->id, 'name' => $s->name, 'kind' => $s->kind, 'status' => $s->status, 'cur' => $cur, 'other' => $other,
+                    'cycle' => $s->cycle, 'price' => $sees['price'] && $s->price !== null ? (float) $s->price : null,
                     'priceM' => $priceM !== null ? round($priceM, 3) : null,
                     'declared' => $declared,
                     'serverM' => $serverM !== null ? round($serverM, 3) : null, 'serverShared' => $serverShared,
@@ -745,13 +876,13 @@ final class ProjectEconomics
             }
 
             // الباقات: الهامش من التكلفة التقديرية وعمر السعر
-            $plans = $db::table('pricing_plans')->whereNull('deleted_at')
-                ->whereNotIn('status', hub_closed_states())->get();
+            $plans = FieldMask::rows('plans', $db::table('pricing_plans')->whereNull('deleted_at')
+                ->whereNotIn('status', hub_closed_states())->orderBy('name')->orderBy('id')->get());
             $svcNames = $services->pluck('name', 'id');
             $planRows = [];
             foreach ($plans as $p) {
-                $margin = ($p->price !== null && $p->unit_cost !== null) ? (float) $p->price - (float) $p->unit_cost : null;
-                $ageFrom = $p->price_changed_at ?: $p->effective_from;
+                $margin = ($sees['planPrice'] && $sees['planCost'] && $p->price !== null && $p->unit_cost !== null) ? (float) $p->price - (float) $p->unit_cost : null;
+                $ageFrom = $sees['reviewed'] ? ($p->price_changed_at ?: $p->effective_from) : null;
                 $planRows[] = [
                     'id' => $p->id, 'name' => $p->name, 'service' => $svcNames[$p->service_id] ?? null,
                     'price' => $p->price !== null ? (float) $p->price : null, 'cycle' => $p->cycle,
@@ -763,16 +894,28 @@ final class ProjectEconomics
             }
 
             $withM = collect($rows)->filter(fn ($r) => $r['margin'] !== null);
+            // مجموعُ عمودٍ: رقمٌ واحدٌ بعملتِه (أو محوَّلاً بأسعار الصرف)، وإلا كلُّ عملةٍ وحدَها
+            $by = function (string $col) use ($rows): array {
+                $x = [];
+                foreach ($rows as $r) {
+                    if ($r[$col] !== null) $x[$r['cur']] = ($x[$r['cur']] ?? 0) + $r[$col];
+                    if ($col === 'costM') foreach ($r['other'] as $c => $v) $x[$c] = ($x[$c] ?? 0) + $v;
+                }
+                $one = count($x) < 2 ? null : hub_money_base_total(array_map(fn ($c, $v) => ['amount' => $v, 'currency' => $c], array_keys($x), $x));
+
+                return $one !== null ? [Currency::base() => $one] : ($x ?: [Currency::canon(null) => 0.0]);
+            };
 
             return [
+                'sees' => $sees,
                 'rows' => collect($rows)->sortBy([['margin', 'asc']])->values()->all(),
                 'plans' => collect($planRows)->sortBy([['margin', 'asc']])->values()->all(),
                 'totals' => [
-                    'revenueM' => round((float) collect($rows)->sum(fn ($r) => $r['priceM'] ?? 0), 2),
-                    'costM' => round((float) collect($rows)->sum(fn ($r) => $r['costM'] ?? 0), 2),
+                    'revenueM' => $sees['price'] ? $by('priceM') : null,
+                    'costM' => $sees['cost'] ? $by('costM') : null,
                     'underwater' => $withM->where('margin', '<', 0)->count(),
-                    'unpriced' => collect($rows)->whereNull('priceM')->count(),
-                    'uncosted' => collect($rows)->whereNull('costM')->count(),
+                    'unpriced' => $sees['price'] ? collect($rows)->whereNull('priceM')->count() : null,
+                    'uncosted' => $sees['cost'] ? collect($rows)->filter(fn ($r) => $r['costM'] === null && ! $r['other'])->count() : null,
                     'plansUnder' => collect($planRows)->filter(fn ($p) => $p['margin'] !== null && $p['margin'] < 0 && ! $p['free'])->count(),
                 ],
             ];
@@ -807,10 +950,12 @@ final class ProjectEconomics
                       'oneTimeByCurrency' => [], 'oneTimeMixed' => false,
                       // مفاتيحُ التحويلِ في العودةِ المبكرةِ كذلك — العرضُ يقرؤها بلا شرط
                       'converted' => false, 'currency' => (string) setting('app.currency', 'د.ك'),
-                      'missing' => [], 'oneTimeConverted' => false];
+                      'missing' => [], 'oneTimeConverted' => false, 'hidden' => false];
 
             $q = hub_read('contracts');
             if (! $q) return $empty;
+            // من حُجبت عنه قيمةُ العقد لا يُقال له «صفر»: الشاشةُ تكتب أنها محجوبة
+            if (FieldMask::hidden('contracts', ['value', 'currency', 'type', 'status'])) return ['hidden' => true] + $empty;
             $contracts = $q->where('status', 'ساري')->where('type', 'عقد عميل')
                 ->get(['id', 'title', 'value', 'currency', 'service_id', 'plan_id', 'client_id', 'date_end']);
             if ($contracts->isEmpty()) return $empty;
@@ -899,6 +1044,7 @@ final class ProjectEconomics
                 'oneTimeByCurrency' => $otCur,
                 'oneTimeMixed' => $otM['mixed'],
                 'oneTimeConverted' => $otM['converted'],
+                'hidden' => false,
             ];
         });
     }

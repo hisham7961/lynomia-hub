@@ -96,7 +96,7 @@ class DashboardController extends Controller
                 ->tap(fn ($q) => hub_open_scope($q))->count();
             if ($t) $bits[] = "{$t} مهام مفتوحة عليك";
 
-            if (hub_can($user, 'tickets', 'v')) {
+            if (hub_can($user, 'tickets', 'v') && ! \App\Support\Platform\Modules\FieldMask::hidden('tickets', 'priority', $user)) {
                 $k = hub_scope(\Illuminate\Support\Facades\DB::table('tickets')->whereNull('deleted_at'), 'tickets')
                     ->where('priority', 'LIKE', '%عاجلة%')
                     ->tap(fn ($q) => hub_open_scope($q))->count();

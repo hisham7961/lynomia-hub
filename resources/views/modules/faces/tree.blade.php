@@ -1,5 +1,5 @@
 {{-- شجرة: الجذعُ نوعُ الحساب (أو الأبُ إن عُرف)، والغصنُ بطول رمزه --}}
-@php $gs = []; foreach ($xs as $x) $gs[$x->text('grp') ?? 'بلا تصنيف'][] = $x; $ids = []; foreach ($xs as $x) $ids[(string) $x->row->id] = $x; @endphp
+@php $gs = []; foreach ($xs as $x) $gs[$x->text('grp') ?? $x->nil('grp', 'بلا تصنيف')][] = $x; $ids = []; foreach ($xs as $x) $ids[(string) $x->row->id] = $x; @endphp
 <div class="fc-tree">
 @foreach ($gs as $g => $list)
     <section class="{{ 'h-' . $list[0]->tone('grp') }}">

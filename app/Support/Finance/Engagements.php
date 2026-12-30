@@ -4,6 +4,7 @@ namespace App\Support\Finance;
 
 use App\Models\Client;
 use App\Models\Engagement;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -110,23 +111,36 @@ class Engagements
         return round($amount * (1 + max(0, $markup) / 100), 3);
     }
 
+    /** ما تُحسب منه صحةُ العميل: إشارةٌ حُجب أصلُها تُسقَط، ولا يُقال للقارئ «أخضر» وهو لا يرى */
+    private const HEALTH_FROM = [
+        'tickets' => ['priority', 'status', 'clientId'],
+        'fin' => ['state', 'due', 'total', 'paid', 'clientId'],
+        'projects' => ['status', 'launchExp', 'clientId'],
+        'engagements' => ['status', 'renewal', 'clientId'],
+    ];
+
     /**
      * صحةُ العميل: أخضر/أصفر/أحمر **بأسبابٍ مسمّاة** — تذاكرُ حرجة مفتوحة،
      * فواتيرُ متأخرة، مشاريعُ متعثرة، وتجديدٌ يقترب بلا حسم.
+     *
+     * @return array{tone: string, why: list<string>, hidden: bool} `hidden`: من حُجب عنه أصلُ
+     *         إشارةٍ لا يُعطى لوناً — اللونُ من بعضِ الإشارات يقول «سليم» وقد لا يكون
      */
     public static function health(Client $c): array
     {
         return hub_screen('eng:health:' . $c->id, self::TTL, function () use ($c) {
             $why = [];
+            $see = fn (string $m) => ! FieldMask::hidden($m, self::HEALTH_FROM[$m]);
+            $hidden = (bool) array_filter(array_keys(self::HEALTH_FROM), fn ($m) => ! $see($m));
 
-            if (Schema::hasTable('tickets')) {
+            if (Schema::hasTable('tickets') && $see('tickets')) {
                 $n = DB::table('tickets')->whereNull('deleted_at')->where('client_id', $c->id)
                     ->whereIn('priority', ['عاجلة', 'عاجلة جداً'])
                     ->whereNotIn('status', ['تم الحل', 'مغلقة'])->count();
                 if ($n) $why[] = ['w' => 2, 'txt' => $n . ' تذكرة عاجلة مفتوحة'];
             }
 
-            if (Schema::hasTable('fin_documents')) {
+            if (Schema::hasTable('fin_documents') && $see('fin')) {
                 // التعريفُ الموحَّد `hub_fin_outstanding` (يُضيف اشتراطَ المتبقّي الموجب
                 // فلا تُعَدّ فاتورةٌ سُدِّدت بالكامل وإن لم تُوسَم «مدفوعة»).
                 $n = hub_fin_outstanding(
@@ -135,7 +149,7 @@ class Engagements
                 if ($n) $why[] = ['w' => 2, 'txt' => $n . ' فاتورة متأخرة السداد'];
             }
 
-            if (Schema::hasTable('projects')) {
+            if (Schema::hasTable('projects') && $see('projects')) {
                 $n = DB::table('projects')->whereNull('deleted_at')->where('client_id', $c->id)
                     ->where('status', 'متوقف')->count();
                 if ($n) $why[] = ['w' => 1, 'txt' => $n . ' مشروع متوقف'];
@@ -145,7 +159,7 @@ class Engagements
                 if ($late) $why[] = ['w' => 1, 'txt' => $late . ' مشروع تجاوز موعد إطلاقه'];
             }
 
-            if (Schema::hasTable('engagements')) {
+            if (Schema::hasTable('engagements') && $see('engagements')) {
                 $n = DB::table('engagements')->whereNull('deleted_at')->where('client_id', $c->id)
                     ->whereNotIn('status', ['منتهٍ', 'ملغى'])
                     ->whereNotNull('renewal')
@@ -157,7 +171,7 @@ class Engagements
             $score = array_sum(array_column($why, 'w'));
             $tone = $score >= 3 ? 'أحمر' : ($score >= 1 ? 'أصفر' : 'أخضر');
 
-            return ['tone' => $tone, 'why' => array_column($why, 'txt')];
+            return ['tone' => $tone, 'why' => array_column($why, 'txt'), 'hidden' => $hidden];
         }, ['tickets', 'fin_documents', 'projects', 'engagements']);
     }
 }

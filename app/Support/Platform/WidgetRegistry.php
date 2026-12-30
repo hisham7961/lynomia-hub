@@ -2,6 +2,8 @@
 
 namespace App\Support\Platform;
 
+use App\Support\Insights\ProjectProgress;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -183,13 +185,14 @@ class WidgetRegistry
             'apps' => [
                 'label' => '📱 تقدم التطبيقات',
                 'size'  => ['w' => 6, 'h' => 2],
-                'gate'  => fn ($u) => hub_can($u, 'apps', 'v'),
-                'resolver' => fn ($u) => hub_scope(DB::table('applications')->whereNull('deleted_at'), 'apps')
+                // التقدّمُ هو البطاقة: من حُجب عنه ما يُحسب منه، أو ربطُ التطبيق بمشروعه، لا بطاقةَ له
+                'gate'  => fn ($u) => hub_can($u, 'apps', 'v') && ! ProjectProgress::hidden($u) && ! FieldMask::hidden('apps', 'projectId', $u),
+                'resolver' => fn ($u) => FieldMask::rows('apps', hub_scope(DB::table('applications')->whereNull('deleted_at'), 'apps')
                     ->whereNotNull('project_id')
                     ->tap(fn ($q) => hub_open_scope($q, 'status', ['موقوف']))   // «موقوف» دلالة التطبيقات وحدها
                     // فاصلُ تعادلٍ ثابت: `created_at` بدقّة الثانية تتساوى في الإدراج الدفعيّ
                     ->orderByDesc('created_at')->orderByDesc('id')->limit(6)
-                    ->get(['id', 'name', 'ver', 'status', 'project_id'])
+                    ->get(['id', 'name', 'ver', 'status', 'project_id']), $u)
                     ->map(function ($a) {
                         $a->progress = hub_progress($a->project_id)['pct'];
 
@@ -200,7 +203,7 @@ class WidgetRegistry
             'donut' => [
                 'label' => '✅ المهام بالحالة',
                 'size'  => ['w' => 4, 'h' => 2],
-                'gate'  => fn ($u) => hub_can($u, 'tasks', 'v'),
+                'gate'  => fn ($u) => hub_can($u, 'tasks', 'v') && ! FieldMask::hidden('tasks', 'status', $u),
                 'resolver' => fn ($u) => hub_scope(DB::table('tasks')->whereNull('deleted_at'), 'tasks')
                     ->select('status', DB::raw('COUNT(*) c'))->groupBy('status')
                     // تعادلُ العدّ يُقطع بالحالة لا بالقرعة — حالتان بالعدد نفسِه تتبادلان الظهور
@@ -211,12 +214,13 @@ class WidgetRegistry
             'due' => [
                 'label' => '⏰ مهام تقترب مواعيدها',
                 'size'  => ['w' => 6, 'h' => 2],
-                'gate'  => fn ($u) => hub_can($u, 'tasks', 'v') && hub_mod('tasks'),
+                'gate'  => fn ($u) => hub_can($u, 'tasks', 'v') && hub_mod('tasks') && ! FieldMask::hidden('tasks', 'due', $u),
                 'resolver' => function ($u) {
                     $tdef = hub_mod('tasks');
                     $dueF = collect($tdef['fields'])->firstWhere('key', 'due');
                     $st   = $tdef['status'] ?? null;
                     $disp = hub_display_col('tasks');
+                    if ($st && FieldMask::hidden('tasks', hub_status_field('tasks')['key'] ?? 'status', $u)) $st = null;
                     if (! $dueF) return ['rows' => collect(), 'dueCol' => null, 'stCol' => $st, 'disp' => $disp];
 
                     $col = $dueF['col'];

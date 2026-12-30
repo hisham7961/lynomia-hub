@@ -5,7 +5,7 @@
     $finBanks = hub_can(auth()->user(), 'banks', 'v')
         ? hub_scope(\App\Models\BankAccount::query()->whereNull('deleted_at'), 'banks')->orderBy('name')->limit(50)->pluck('name', 'id')
         : collect();
-    $finCur = $row->currency ?: setting('app.currency', 'د.ك');
+    $finCur = hub_field_mode(auth()->user(), 'fin', 'currency') === 'hide' ? '(العملة محجوبة)' : ($row->currency ?: setting('app.currency', 'د.ك'));
     // ما حُجب عن القارئ في الحقول لا تقوله البطاقة: المدفوعُ يحجب سجلَّ دفعاته، وأيُّهما حُجب حجب المتبقّي والنسبة
     [$finHideT, $finHideP] = [hub_field_mode(auth()->user(), 'fin', 'total') === 'hide', hub_field_mode(auth()->user(), 'fin', 'paid') === 'hide'];
     $finHide = $finHideT || $finHideP;

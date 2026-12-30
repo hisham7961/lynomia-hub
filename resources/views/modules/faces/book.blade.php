@@ -4,8 +4,8 @@
     @php $dl = $x->days('to'); @endphp
     <article class="fx {{ 'h-' . $x->tone('kind') }}">
         <a class="bk-cover" hx-boost="false" href="{{ $x->url() }}">
-            <small>{{ $x->text('kind') ?? 'بلا تصنيف' }}</small><b>{{ $x->name() }}</b>
-            <span>{{ $x->text('ver') ? 'إصدار ' . $x->text('ver') : 'بلا رقم إصدار' }}</span>
+            <small>{{ $x->text('kind') ?? $x->nil('kind', 'بلا تصنيف') }}</small><b>{{ $x->name() }}</b>
+            <span>{{ $x->text('ver') ? 'إصدار ' . $x->text('ver') : $x->nil('ver', 'بلا رقم إصدار') }}</span>
             @if ($x->raw('seal'))<em>{{ $x->label('seal') }}</em>@endif
         </a>
         <div class="bk-foot">@include('modules.faces._status')

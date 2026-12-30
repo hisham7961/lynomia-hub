@@ -6,7 +6,7 @@
     <article class="fx {{ $z }}">
         <header><h3><a hx-boost="false" href="{{ $x->url() }}">{{ $x->name() }}</a></h3>
             <p>{{ implode(' · ', array_filter([$x->text('by'), $x->text('ref'), $x->text('who')])) ?: '—' }}</p></header>
-        <div class="rw-lane" style="--p:{{ $p }}%"><i></i><b>{{ $dl === null ? 'بلا تاريخ' : ($dl < 0 ? 'انتهى منذ ' . -$dl . ' يوم' : ($dl === 0 ? 'اليوم' : $dl . ' يوم')) }}</b></div>
+        <div class="rw-lane" style="--p:{{ $p }}%"><i></i><b>{{ $dl === null ? $x->nil('to', 'بلا تاريخ') : ($dl < 0 ? 'انتهى منذ ' . -$dl . ' يوم' : ($dl === 0 ? 'اليوم' : $dl . ' يوم')) }}</b></div>
         <div class="rw-end">@if ($x->text('to'))<time>{{ $x->text('to') }}</time>@endif
             @if (($m = $x->money()) !== null)<b>{{ $m }} <small>{{ $x->cur() }}</small></b>@endif
             @if ($x->raw('auto') !== null)<small class="rw-auto">{{ $x->raw('auto') ? 'يتجدد تلقائياً' : 'تجديد يدوي' }}</small>@endif

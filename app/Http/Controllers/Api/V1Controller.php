@@ -229,7 +229,7 @@ class V1Controller extends ModuleController
         abort_unless($this->tokenAllows('projects', 'v'), 403, 'نطاق هذا المفتاح لا يشمل «projects:v»');
         hub_scope(\App\Models\Project::query(), 'projects')->findOrFail($projectId);
 
-        return response()->json(hub_progress($projectId));
+        return response()->json(\App\Support\Insights\ProjectProgress::seen($projectId));
     }
 
     /** GET /api/v1/reports/health — للمالكين */
@@ -325,7 +325,8 @@ class V1Controller extends ModuleController
         }
         // هامشُ المشروع من دفاتر المالية: من يرى المشروعَ لا يراه من هنا إن لم يره في شاشته
         if (! \App\Support\Insights\KrSource::seesMetric($module, $metric, auth()->user())) {
-            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403, 'هذا المقياس محسوب من المالية، وليست في صلاحيتك',
+            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403,
+                $module === 'projects' ? 'هذا المقياس محسوب من المالية، وليست في صلاحيتك' : 'هذا المقياس محجوب عن دورك',
                 ['module' => $module, 'metric' => $metric]);
         }
 

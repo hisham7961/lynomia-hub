@@ -45,21 +45,23 @@ final class ModuleQuery
         // السجل، فمفتاحٌ مُلفَّق لا يبني قيداً ولا يوسّع القائمة.
         if ($qc = hub_str($r->input('qc'))) {
             $rule = \App\Support\Insights\DataQuality::rules($def['key'] ?? '')[$qc] ?? null;
-            if ($rule) {
+            if ($rule && ! in_array($rule['col'] ?? '', FieldMask::columns((string) ($def['key'] ?? '')), true)) {
                 $q = \App\Support\Insights\DataQuality::apply($q, (string) ($def['key'] ?? ''), (string) $qc);
                 $filters[] = ['key' => 'qc', 'label' => 'فحص جودة', 'val' => $qc, 'name' => $rule['label']];
             }
         }
 
         // العمود الفيزيائي لا المفتاح — في الوثائق المفتاح docStatus والعمود doc_status
+        // والحالةُ المحجوبةُ لا يُرشَّح بها كبقيّة الحقول أدناه: «أيُّها مدفوعة؟» جوابُه قيمتُها
         $statusCol = hub_status_col($def['key'] ?? '');
+        if (in_array($statusCol, FieldMask::columns((string) ($def['key'] ?? '')), true)) $statusCol = null;
         if ($statusCol && ($st = hub_str($r->input('status'))) !== '') $q->where($statusCol, $st);
 
         // (الجولة 1 · F18) «المتأخرةُ فعلاً» بالاستحقاق لا بالحالة المكتوبة: حالةُ
         // «متأخرة» لا يكتبها أحدٌ آلياً، ففلترُ الحالة كان يخفي المستنداتِ المتجاوزةَ
         // استحقاقَها فعلاً. `?overdue=1` يلتقطها من الحقيقة: due فات، ولم تُسدَّد،
         // وليست ميتة (ملغاة/مسودة) — عرضٌ جاهزٌ تشير إليه لافتةُ الوحدة.
-        if (($def['key'] ?? '') === 'fin' && $r->boolean('overdue')) {
+        if (($def['key'] ?? '') === 'fin' && $r->boolean('overdue') && ! FieldMask::hidden('fin', ['due', 'state', 'total', 'paid'])) {
             $notOverdue = array_merge((array) config('hub.fin.dead', []), ['مدفوعة']);
             $q->whereNotNull('due')->whereDate('due', '<', now()->toDateString())
                 ->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', $notOverdue))

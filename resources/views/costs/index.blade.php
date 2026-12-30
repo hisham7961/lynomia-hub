@@ -1,7 +1,8 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'التكاليف والربحية')
 @section('content')
-@php $m = fn ($v) => number_format((float) $v, 2); @endphp
+@php $m = fn ($v) => number_format((float) $v, 2); $hid = FieldMask::TEXT; $if = fn (string $k, $v) => $sees[$k] ? $m($v) : $hid; @endphp
 <div class="hero">
     <div>
         <h2>💰 التكاليف الفعلية وربحية المشاريع</h2>
@@ -9,6 +10,7 @@
     </div>
 </div>
 
+@unless ($sees['profit'])<p class="pe-none">بعضُ أرقام هذه اللوحة {{ $hid }}، فلا يُحسب الربحُ والهامش لك.</p>@endunless
 @if ($converted ?? false)
     @include('partials._convertedcur', ['currency' => $currency,
         'what' => 'الإيرادُ والربحُ والهامش أدناه'])
@@ -17,15 +19,15 @@
         'what' => 'الإيرادُ والربحُ والهامش أدناه'])
 @endif
 
-@php $big = max(1, abs((float) $tot['revenue']), (float) $tot['cost']); @endphp
+@php $big = max(1, $sees['revenue'] ? abs((float) $tot['revenue']) : 0, $sees['cost'] ? (float) $tot['cost'] : 0); $bar = fn (string $k, $v) => $sees[$k] ? round(abs((float) $v) / $big * 100) : 0; @endphp
 <section class="pe-pl">
-    <div class="end {{ $tot['profit'] < 0 ? 'neg' : '' }}"><span>الربح الإجمالي</span><b>{{ $m($tot['profit']) }}</b><small>هامش الربح <b>{{ $tot['margin'] !== null ? $tot['margin'] . '٪' : '—' }}</b></small></div>
-    <div class="bars"><p><span>الإيراد المفوتر ({{ $currency }})</span><b>{{ $m($tot['revenue']) }}</b></p><i class="rv" style="--w:{{ round(abs($tot['revenue']) / $big * 100) }}%"></i>
-        <p><span>إجمالي التكلفة</span><b>{{ $m($tot['cost']) }}</b></p><i class="cs" style="--w:{{ round($tot['cost'] / $big * 100) }}%"></i>
-        <small>{{ number_format($tot['hours'], 0) }} ساعة عمل مسجَّلة، وتكلفة التأخير التقديرية <b class="{{ $tot['delay'] > 0 ? 'txt-bad' : '' }}">{{ $m($tot['delay']) }}</b></small></div>
+    <div class="end {{ $sees['profit'] && $tot['profit'] < 0 ? 'neg' : '' }}"><span>الربح الإجمالي</span><b>{{ $if('profit', $tot['profit']) }}</b><small>هامش الربح <b>{{ ! $sees['profit'] ? $hid : ($tot['margin'] !== null ? $tot['margin'] . '٪' : '—') }}</b></small></div>
+    <div class="bars"><p><span>الإيراد المفوتر ({{ $currency }})</span><b>{{ $if('revenue', $tot['revenue']) }}</b></p><i class="rv" style="--w:{{ $bar('revenue', $tot['revenue']) }}%"></i>
+        <p><span>إجمالي التكلفة</span><b>{{ $if('cost', $tot['cost']) }}</b></p><i class="cs" style="--w:{{ $bar('cost', $tot['cost']) }}%"></i>
+        <small>{{ $sees['hours'] ? number_format($tot['hours'], 0) . ' ساعة عمل مسجَّلة' : 'ساعات العمل ' . $hid }}، وتكلفة التأخير التقديرية <b class="{{ $sees['delay'] && $tot['delay'] > 0 ? 'txt-bad' : '' }}">{{ $if('delay', $tot['delay']) }}</b></small></div>
 </section>
 
-@php $pMax = max(1, collect($rows)->max(fn ($x) => max(abs((float) $x['pl']['revenue']['invoiced']), (float) $x['pl']['cost']['total']))); $kin = ['direct' => 'مسجَّلة', 'hours' => 'ساعات', 'servers' => 'سيرفرات', 'tools' => 'أدوات', 'external' => 'خارجية']; @endphp
+@php $pMax = max(1, collect($rows)->max(fn ($x) => max($sees['revenue'] ? abs((float) $x['pl']['revenue']['invoiced']) : 0, $sees['cost'] ? (float) $x['pl']['cost']['total'] : 0))); $kin = ['direct' => 'مسجَّلة', 'hours' => 'ساعات', 'servers' => 'سيرفرات', 'tools' => 'أدوات', 'external' => 'خارجية']; @endphp
 <ul class="pe-legend" aria-label="مكوّنات التكلفة">@foreach ($kin as $kk => $kl)<li class="{{ 'c-' . $kk }}">{{ $kl }}</li>@endforeach</ul>
 <div class="pe-proj">
         @forelse ($rows as $x)
@@ -33,19 +35,20 @@
                 $pl = $x['pl'];
                 // «لا بيان» بدل صفرٍ صامت — لكل مكوّنٍ على حدة (عيبُ الجولة 3 · V1)
                 $has = collect($pl['cost']['components'] ?? [])->pluck('has', 'k');
-                $cell = fn ($k) => ($has[$k] ?? true) ? $m($pl['cost'][$k]) : '—';
+                $cell = fn ($k) => ! $sees[$k] ? $hid : (($has[$k] ?? true) ? $m($pl['cost'][$k]) : '—');
             @endphp
-            <article class="{{ $pl['profit'] < 0 ? 'neg' : '' }}">
-                <header><a href="{{ route('costs.index', ['p' => $x['p']->id]) }}"><b>{{ $x['p']->name }}</b></a><small>{{ $x['p']->status }}، {{ $pl['months'] }} شهر</small></header>
+            <article class="{{ $sees['profit'] && $pl['profit'] < 0 ? 'neg' : '' }}">
+                <header><a href="{{ route('costs.index', ['p' => $x['p']->id]) }}"><b>{{ $x['p']->name }}</b></a><small>{{ FieldMask::text('projects', 'status', $x['p']->status) }}@unless (FieldMask::hidden('projects', ['startDate', 'launchAct']))، {{ $pl['months'] }} شهر@endunless</small></header>
                 <div class="pair">
-                    <div class="b"><i class="rv" style="--w:{{ round(abs($pl['revenue']['invoiced']) / $pMax * 100, 1) }}%"></i><span>الإيراد <b>{{ $m($pl['revenue']['invoiced']) }}</b> محصّل {{ $m($pl['revenue']['collected']) }}@if ($pl['revenue']['uncollected'] > 0) <span class="bdg wn">متبقٍ {{ $m($pl['revenue']['uncollected']) }}</span>@endif</span></div>
-                    <div class="b">@foreach ($kin as $kk => $kl)@if (($has[$kk] ?? true) && ($pl['cost'][$kk] ?? 0) > 0)<i class="{{ 'c-' . $kk }}" style="--w:{{ round($pl['cost'][$kk] / $pMax * 100, 1) }}%"></i>@endif @endforeach<span>التكلفة <b>{{ $m($pl['cost']['total']) }}</b>
-                        @if (! ($pl['cost']['known'] ?? true))<span class="bdg bad" title="لا مكوّنَ واحدٌ مسجَّل — الصفرُ جهلٌ لا ربح">لا بيان</span>
+                    <div class="b"><i class="rv" style="--w:{{ $sees['revenue'] ? round(abs($pl['revenue']['invoiced']) / $pMax * 100, 1) : 0 }}%"></i><span>الإيراد <b>{{ $if('revenue', $pl['revenue']['invoiced']) }}</b> محصّل {{ $if('collected', $pl['revenue']['collected']) }}@if ($sees['collected'] && $pl['revenue']['uncollected'] > 0) <span class="bdg wn">متبقٍ {{ $m($pl['revenue']['uncollected']) }}</span>@endif</span></div>
+                    <div class="b">@foreach ($kin as $kk => $kl)@if ($sees['cost'] && ($has[$kk] ?? true) && ($pl['cost'][$kk] ?? 0) > 0)<i class="{{ 'c-' . $kk }}" style="--w:{{ round($pl['cost'][$kk] / $pMax * 100, 1) }}%"></i>@endif @endforeach<span>التكلفة <b>{{ $if('cost', $pl['cost']['total']) }}</b>
+                        @if (! $sees['cost'])
+                        @elseif (! ($pl['cost']['known'] ?? true))<span class="bdg bad" title="لا مكوّنَ واحدٌ مسجَّل — الصفرُ جهلٌ لا ربح">لا بيان</span>
                         @elseif ($pl['cost']['overlap'] ?? false)<span class="bdg wn" title="مسجَّلةٌ يدويّاً + مشتقّة — احتمالُ احتساب العمالة مرّتين">تقاطع</span>@endif</span></div>
-                    <p>@foreach ($kin as $kk => $kl)<span title="{{ $kk === 'direct' ? 'حقلُ «التكلفة الفعلية» المسجَّل على المشروع' : $kl }}">{{ $kl }} <b>{{ $cell($kk) }}</b>@if ($kk === 'hours') ({{ $pl['hours']['logged'] }} س)@endif</span>@endforeach</p>
+                    <p>@foreach ($kin as $kk => $kl)<span title="{{ $kk === 'direct' ? 'حقلُ «التكلفة الفعلية» المسجَّل على المشروع' : $kl }}">{{ $kl }} <b>{{ $cell($kk) }}</b>@if ($kk === 'hours' && $sees['hours']) ({{ $pl['hours']['logged'] }} س)@endif</span>@endforeach</p>
                 </div>
-                <div class="res"><b>{{ $m($pl['profit']) }}</b><span class="bdg {{ $pl['margin'] === null ? '' : ($pl['margin'] < 0 ? 'bad' : ($pl['margin'] < 20 ? 'wn' : 'ok')) }}">{{ $pl['margin'] !== null ? $pl['margin'] . '٪' : '—' }}</span>
-                    @if ($pl['delay']['days'])<span class="bdg bad">تأخير {{ $pl['delay']['days'] }} يوم، {{ $m($pl['delay']['cost']) }}</span>@endif</div>
+                <div class="res"><b>{{ $if('profit', $pl['profit']) }}</b>@if ($sees['profit'])<span class="bdg {{ $pl['margin'] === null ? '' : ($pl['margin'] < 0 ? 'bad' : ($pl['margin'] < 20 ? 'wn' : 'ok')) }}">{{ $pl['margin'] !== null ? $pl['margin'] . '٪' : '—' }}</span>@endif
+                    @if ($pl['delay']['days'] && $sees['late'])<span class="bdg bad">تأخير {{ $pl['delay']['days'] }} يوم@if ($sees['delay'])، {{ $m($pl['delay']['cost']) }}@endif</span>@endif</div>
             </article>
         @empty
             <p class="pe-none">لا مشاريع بعد</p>
@@ -59,7 +62,7 @@
         المسجَّلةُ تشمل العمالةَ فالعمالةُ محسوبةٌ مرّتين — يُعلَن ولا يُخفى.<br>
         <b>أجر الساعة</b> = (الراتب + البدلات) ÷ ({{ $rates['days'] }} يوم عمل × {{ $rates['hours'] }} ساعات) —
         يُضبطان من الإعدادات <span class="mono ltr">cost.work_days</span> و<span class="mono ltr">cost.work_hours</span>.
-        متوسط الفريق حالياً <b>{{ $rates['avg'] }}</b> {{ $currency }}/ساعة، ويُستخدم لمن لا راتب مسجَّل له.<br>
+        متوسط الفريق حالياً <b>{{ $sees['wage'] ? $rates['avg'] : $hid }}</b> @if ($sees['wage']){{ $currency }}/ساعة@endif، ويُستخدم لمن لا راتب مسجَّل له.<br>
         <b>تكلفة الساعات</b> = مجموع الساعات <b>الفعلية</b> في مهام المشروع × أجر ساعة منفّذها.<br>
         <b>السيرفرات والأدوات</b> = تكلفة الدورة مطبّعة شهرياً × أشهر تشغيل المشروع (وما كان «مرة واحدة» يُحتسب كاملاً).<br>
         <b>الخارجية</b> = أوامر الشراء + المستندات المالية من نوع «مصروف» المرتبطة بالمشروع.<br>

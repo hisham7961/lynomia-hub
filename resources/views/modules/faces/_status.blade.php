@@ -1,2 +1,2 @@
 @if ($x->status())<span class="fx-st {{ 'h-' . $x->hue() }}"><i aria-hidden="true"></i>{{ $x->status() }}</span>@endif
-@if ($module === 'fin' && ($od = \App\Models\FinDocument::overdueDays($x->row)) !== null)<span class="bdg bad" title="تجاوز تاريخ الاستحقاق ولم يُسدَّد">⏰ متأخرة فعلاً ({{ $od }} يوماً)</span>@endif
+@if ($module === 'fin' && ! \App\Support\Platform\Modules\FieldMask::hidden('fin', ['due', 'state', 'total', 'paid']) && ($od = \App\Models\FinDocument::overdueDays($x->row)) !== null)<span class="bdg bad" title="تجاوز تاريخ الاستحقاق ولم يُسدَّد">⏰ متأخرة فعلاً ({{ $od }} يوماً)</span>@endif

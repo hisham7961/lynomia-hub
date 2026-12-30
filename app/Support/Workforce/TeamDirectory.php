@@ -91,9 +91,10 @@ class TeamDirectory
         // الراتب حقلٌ قد يكون محجوباً بدور القارئ — يُقرَّر مرةً لا لكل بطاقة.
         // ومثلُه انتهاءُ الإقامة والجواز: قفلُ الحقل يحجبهما في نموذج الملف،
         // وكان الدليلُ يطبعهما جهراً — فالقفلُ يُلتَفّ عليه بفتح شاشةٍ أخرى.
-        $showSalary = hub_field_mode($user, 'hr', 'salary') === '';
-        $showId = hub_field_mode($user, 'hr', 'iqamaExp') === '';
-        $showPass = hub_field_mode($user, 'hr', 'passExp') === '';
+        // و«القراءةُ فقط» ليست حجباً: صاحبُها يرى القيمةَ ولا يكتبها.
+        $showSalary = ! hub_masked('hr', 'salary', $user);
+        $showId = ! hub_masked('hr', 'iqamaExp', $user);
+        $showPass = ! hub_masked('hr', 'passExp', $user);
 
         return $emps->map(function ($e) use ($photos, $skills, $managers, $companies, $showSalary, $showId, $showPass) {
             $mine = collect($skills[$e->id] ?? []);

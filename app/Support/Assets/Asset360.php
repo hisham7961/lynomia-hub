@@ -3,6 +3,7 @@
 namespace App\Support\Assets;
 
 use App\Models\Asset;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -27,10 +28,13 @@ class Asset360
          * موظّفين خلف hr:v. كان غيابُ hr:v يُظهر «بلا حائز» زوراً — فقرّر تقنيٌّ
          * أنّ الجهاز متاحٌ وهو بيد زميل (وكيل المحاكاة 7).
          */
-        $holder = ($asset->holder_id && hub_can($u, 'hr', 'v'))
+        // وحجبُ الحقلِ نفسِه غيرُ حجب الاسم: من حُجب عنه «الحائز» لا يعرف أمُسلَّمٌ هو أصلاً
+        $noHolder = FieldMask::hidden('assets', 'holderId', $u);
+        $noStation = FieldMask::hidden('assets', 'stationId', $u);
+        $holder = ($asset->holder_id && ! $noHolder && hub_can($u, 'hr', 'v'))
             ? (hub_ref_labels('users', [$asset->holder_id])[$asset->holder_id] ?? null) : null;
-        $holderHidden = (bool) $asset->holder_id && $holder === null;
-        $station = ($asset->station_id && hub_can($u, 'stations', 'v'))
+        $holderHidden = ! $noHolder && (bool) $asset->holder_id && $holder === null;
+        $station = ($asset->station_id && ! $noStation && hub_can($u, 'stations', 'v'))
             ? (hub_ref_labels('stations', [$asset->station_id])[$asset->station_id] ?? null) : null;
 
         $projects = null;
@@ -40,14 +44,15 @@ class Asset360
         }
 
         $endpoint = null;
-        if (hub_can($u, 'endpoints', 'v') && Schema::hasTable('endpoint_devices')) {
-            $endpoint = $asset->activeEndpoint();
+        if (hub_can($u, 'endpoints', 'v') && ! FieldMask::hidden('endpoints', 'assetId', $u) && Schema::hasTable('endpoint_devices')) {
+            $endpoint = FieldMask::rows('endpoints', $asset->activeEndpoint(), $u);
         }
 
         return [
             'holder'    => $holder,       // العهدة — «مَن بيده الآن» (≠ محطة ≠ مشروع)
             'holder_hidden' => $holderHidden, // مُسلَّمٌ والاسمُ محجوبٌ بصلاحيّات HR — لا «بلا حائز»
             'station'   => $station,      // المقعدُ الفيزيائيّ
+            'holder_masked' => $noHolder, 'station_masked' => $noStation,
             'projects'  => $projects,     // تخصيصاتٌ نشطة (علاقةٌ لا عهدة)
             'endpoint'  => $endpoint ? ['id' => $endpoint->id, 'hostname' => $endpoint->hostname,
                 'os' => $endpoint->os, 'status' => $endpoint->status] : null,
@@ -61,7 +66,7 @@ class Asset360
      */
     public function stationHistory(Asset $asset, $u, int $limit = 30): Collection
     {
-        if (! hub_can($u, 'stations', 'v') || ! hub_has_col('asset_custody', 'station_id')) return collect();
+        if (! hub_can($u, 'stations', 'v') || FieldMask::hidden('assets', 'stationId', $u) || ! hub_has_col('asset_custody', 'station_id')) return collect();
 
         $rows = DB::table('asset_custody')->whereNull('deleted_at')
             ->where('asset_id', (string) $asset->id)->whereNotNull('station_id')

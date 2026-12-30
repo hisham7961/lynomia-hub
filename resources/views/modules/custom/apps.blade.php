@@ -11,7 +11,7 @@
 @endphp
 <div class="card">
     <h3 class="cardtitle">📱 واجهة المتجر
-        <span class="bdg {{ $aReady['tone'] }}">جاهزية النشر {{ $aReady['pct'] }}٪</span>
+        @if ($aReady['pct'] !== null)<span class="bdg {{ $aReady['tone'] }}">جاهزية النشر {{ $aReady['pct'] }}٪</span>@endif
         <a class="btn ghost xs msauto" href="{{ route('apps.center', $row->id) }}">مركز التطبيق ←</a>
     </h3>
 

@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{-- بنود المسيّر وإجراءاته — يتوقع $row (المسيّر) --}}
 @php
     $plLines = \App\Models\PayrollLine::where('run_id', $row->id)->orderBy('id')->get();
@@ -5,16 +6,19 @@
     // أسماءَ موظفي شركةٍ أخرى في بنود المسيّر (v2.321)
     $plNames = hub_scope(\App\Models\Employee::query(), 'hr')
         ->whereIn('id', $plLines->pluck('emp_id'))->pluck('name', 'id');
-    $plDraft = $row->status === 'مسودة' || blank($row->status);
-    $plCanE = hub_can(auth()->user(), 'payroll', 'e');
+    // الحالةُ المحجوبة لا تُقرأ من أزرارها: لا أفعالَ على مسيّرٍ لا يعرف القارئُ مرحلتَه
+    $plNoSt = FieldMask::hidden('payroll', 'status'); $plNoSum = FieldMask::hidden('payroll', ['total', 'currency']);
+    $plDraft = ! $plNoSt && ($row->status === 'مسودة' || blank($row->status));
+    $plCanE = ! $plNoSt && hub_can(auth()->user(), 'payroll', 'e');
+    $plNet = fn ($v) => $plNoSum ? FieldMask::TEXT : number_format((float) $v, 2);
     $plCur = $row->currency ?: setting('app.currency', 'د.ك');
 @endphp
 @php $plAt = ['مسودة' => 0, 'معتمد' => 1, 'مدفوع' => 2][$row->status ?: 'مسودة'] ?? 0; $plTop = max(1, (float) $plLines->max('net')); @endphp
 <section class="pe-pay">
-    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ number_format((float) $plLines->sum('net'), 2) }} <small>{{ $plCur }}</small></b></div>
-        <ol>@foreach (['مسودة', 'معتمد', 'مدفوع'] as $i => $st)<li class="{{ $i < $plAt ? 'done' : ($i === $plAt ? 'now' : '') }}">{{ $st }}</li>@endforeach</ol></header>
+    <header><div><span>صافي المسيّر، {{ $plLines->count() }} موظفاً</span><b>{{ $plNet($plLines->sum('net')) }} @unless ($plNoSum)<small>{{ $plCur }}</small>@endunless</b></div>
+        <ol>@if ($plNoSt)<li>المرحلة {{ FieldMask::TEXT }}</li>@else @foreach (['مسودة', 'معتمد', 'مدفوع'] as $i => $st)<li class="{{ $i < $plAt ? 'done' : ($i === $plAt ? 'now' : '') }}">{{ $st }}</li>@endforeach @endif</ol></header>
     <h3 class="cardtitle">🧾 بنود المسيّر
-        @unless ($plDraft)<span class="bdg {{ $row->status === 'مدفوع' ? 'ok' : 'wn' }}">{{ $row->status }} 🔏</span>@endunless
+        @unless ($plDraft || $plNoSt)<span class="bdg {{ $row->status === 'مدفوع' ? 'ok' : 'wn' }}">{{ $row->status }} 🔏</span>@endunless
     </h3>
     @php $plEdit = $plDraft && $plCanE; @endphp
     @if ($plLines->isNotEmpty())
@@ -26,8 +30,8 @@
             @foreach ($plLines as $l)
                 <tr>
                     <td>{{ $plNames[$l->emp_id] ?? '؟' }}</td>
-                    <td class="mono">{{ number_format($l->base, 2) }}</td>
-                    <td class="mono">{{ number_format($l->allow, 2) }}</td>
+                    <td class="mono">{{ $plNet($l->base) }}</td>
+                    <td class="mono">{{ $plNet($l->allow) }}</td>
                     @if ($plEdit)
                         <td><input class="inp mono" type="number" step="any" min="0" style="width:90px"
                             name="ot[{{ $l->id }}]" value="{{ (float) $l->overtime ?: '' }}" placeholder="0"></td>
@@ -40,12 +44,12 @@
                         <td class="mono">{{ $l->deduct ? number_format($l->deduct, 2) : '—' }}</td>
                         <td class="mono">{{ $l->advance ? number_format($l->advance, 2) : '—' }}</td>
                     @endif
-                    <td class="mono"><b>{{ number_format($l->net, 2) }}</b><i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i></td>
+                    <td class="mono"><b>{{ $plNet($l->net) }}</b>@unless ($plNoSum)<i class="nt" style="--v:{{ round(max(0, $l->net) / $plTop * 100) }}%" aria-hidden="true"></i>@endunless</td>
                 </tr>
             @endforeach
             </tbody>
             <tfoot><tr><th>الإجمالي ({{ $plLines->count() }} موظفاً)</th><th colspan="5"></th>
-                <th class="mono">{{ number_format((float) $plLines->sum('net'), 2) }} {{ $plCur }}</th></tr></tfoot>
+                <th class="mono">{{ $plNet($plLines->sum('net')) }} @unless ($plNoSum){{ $plCur }}@endunless</th></tr></tfoot>
         </table></div>
         @if ($plEdit)<button class="btn ghost sm" style="margin-top:8px">💾 حفظ التعديلات وإعادة حساب الصافي</button></form>@endif
     @else

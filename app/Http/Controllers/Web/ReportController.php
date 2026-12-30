@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
 /** التقارير المالية v1 — مبنية على وحدة المالية (fin) مباشرة */
@@ -55,9 +56,11 @@ class ReportController extends Controller
         }
         $max = max(1, ...array_merge(array_column($months, 'i'), array_column($months, 'e')));
 
-        $unpaid = $base()->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
-            ->orderBy('due')->orderBy('id')->limit(12)   // فاصلُ تعادلٍ: due يتساوى فيُقرَع بين المحرّكين بلا id
-            ->get(['id', 'doc_no as no', 'partner', 'total', 'paid', 'due', 'state']);
+        // والترتيبُ يفضح المحجوبَ كما يفضحه الرقم: بلا رؤية «الاستحقاق» تُرتَّب بالمعرّف
+        $hid = fn (string|array $keys) => FieldMask::hidden('fin', $keys);
+        $unpaid = $hid('state') ? null : FieldMask::rows('fin', $base()->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة'])
+            ->when(! $hid('due'), fn ($q) => $q->orderBy('due'))->orderBy('id')->limit(12)   // فاصلُ تعادلٍ: due يتساوى فيُقرَع بين المحرّكين بلا id
+            ->get(['id', 'doc_no', 'partner', 'total', 'paid', 'due', 'state']));
 
         /*
          * **التوزيعاتُ الثلاثة: بالحالة، وبالطرف، وبمركزِ التكلفة.**
@@ -119,10 +122,15 @@ class ReportController extends Controller
         $converted = $label['converted'];
         $curMissing = $label['missing'];
 
-        // **قفلُ الحقل يسري على التقرير كما يسري على القائمة** (v2.321): مبلغٌ
-        // محجوبٌ عن قارئٍ في شاشة المالية كان يُطبع هنا كاملاً — فالتقريرُ
-        // نافذةٌ خلفية على ما حُجب. العدُّ والحالاتُ والتواريخ تبقى.
-        $seesTotals = hub_field_mode(auth()->user(), 'fin', 'total') !== 'hide';
+        // **حجبُ الحقل يسري على التقرير كما يسري على القائمة** (v2.321): مبلغٌ
+        // محجوبٌ عن قارئٍ في شاشة المالية كان يُطبع هنا كاملاً. ومجاميعُ التقرير
+        // مشتقّةٌ من النوع والتاريخ والعملة أيضاً. وقائمةٌ مرتَّبةٌ بمبلغٍ محجوبٍ تفضحه:
+        // «أعلى مصادر الدخل» لا تُعرض، وما يبقى له معنًى بلا مبلغه يُرتَّب بعدده.
+        $seesTotals = ! $hid(['total', 'currency', 'kind', 'date']);
+        $topPartners = $seesTotals && ! $hid('partner') ? $topPartners : null;
+        $byState = $hid('state') ? null : ($seesTotals ? $byState : $byState->sortByDesc('c')->values());
+        $byCC = $hid(['ccId', 'kind', 'date']) ? null : ($seesTotals ? $byCC : $byCC->sortByDesc('c')->values());
+        if (! $seesTotals) [$cards, $months, $mixed, $converted] = [null, [], false, false];
 
         return view('reports.finance', compact('cards', 'months', 'max', 'unpaid', 'byState', 'topPartners', 'byCC', 'ccNames', 'currency', 'mixed', 'converted', 'curMissing', 'seesTotals'));
     }
