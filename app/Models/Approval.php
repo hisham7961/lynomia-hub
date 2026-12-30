@@ -31,10 +31,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Approval extends Model
 {
-    use HasFactory, HasUuid, SoftDeletes, Auditable, Searchable, HasVersions { restoreVersion as private restoreWritten; }
-
-    /** ما يكتبه صاحبُ الطلب — وحدَه يُستعاد من نسخةٍ قديمة. أعمدةُ الحسم والتنفيذ لا تُستعاد من لقطة */
-    public const RESTORABLE = ['title', 'type', 'amount', 'currency', 'reason', 'att_id', 'chain', 'due', 'project_id', 'app_id', 'approver_id', 'details'];
+    use HasFactory, HasUuid, SoftDeletes, Auditable, Searchable, HasVersions;
 
     /** ما كانت عليه حالتُه حين تغيّر محتواه في هذه الحفظة — يصل بين `updating` و`updated` */
     public ?string $contentWas = null;
@@ -90,11 +87,6 @@ class Approval extends Model
     public function restoreRefusal(): ?string
     {
         return $this->isPending() ? null : ApprovalWords::of($this->closed_as ? 'closed_versions' : 'decided_versions');
-    }
-
-    public function restoreVersion(int $version, $user = null): bool
-    {
-        return $this->isPending() && $this->restoreWritten($version, $user);
     }
 
     public function project(): BelongsTo

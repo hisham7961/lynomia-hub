@@ -10,6 +10,7 @@ use App\Support\Access\RecordReads;
 use App\Support\Collaboration\CommentService;
 use App\Support\Mobile\MessageAttachment;
 use App\Support\Platform\Api;
+use App\Support\Platform\Modules\VersionRestore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,8 @@ class MobileRecordExtrasController extends V1Controller
 
         $current = (int) ($row->version ?? 0);
         $trashed = method_exists($row, 'trashed') && $row->trashed();
-        $canRestore = hub_can($u, $module, 'e') && ! $trashed && ! hub_needs_approval($u, $module, 'e');
+        $canRestore = hub_can($u, $module, 'e') && ! $trashed && ! hub_needs_approval($u, $module, 'e')
+            && method_exists($row, 'versions') && VersionRestore::refusal($row) === null;
 
         // عمودٌ ⇒ مفتاحُ حقلٍ مرئيٍّ للدور (المخفيُّ لا يُذكَر اسمُه)
         $visible = [];
@@ -113,9 +115,7 @@ class MobileRecordExtrasController extends V1Controller
     {
         $out = [];
         foreach ($visible as $col => $key) {
-            $a = $before[$col] ?? null;
-            $b = $after[$col] ?? null;
-            if (json_encode($a) !== json_encode($b)) $out[] = $key;
+            if (! VersionRestore::alike($before[$col] ?? null, $after[$col] ?? null)) $out[] = $key;
         }
 
         return $out;

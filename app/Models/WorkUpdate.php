@@ -109,6 +109,15 @@ class WorkUpdate extends Model
         });
     }
 
+    /** لماذا لا تُستعاد نسخُه؟ — ما اعتمده المدير لا يعيد كاتبُه صياغتَه (§30)، ونموذجُ التعديل يردّه كذلك */
+    public function restoreRefusal(): ?string
+    {
+        $u = auth()->user();
+
+        return $u && \App\Support\Workforce\ReportReview::isLockedForEditor($this, $u)
+            ? 'هذا التقرير اعتمده المدير، فلا تُستعاد نسخةٌ أقدمُ منه. اطلب من مديرك إعادةَ فتحه للتنقيح.' : null;
+    }
+
     /**
      * **نقلُ ساعاتٍ إلى «الوقت الفعلي» على مهمّة — بأمانٍ من العدم** (L2-08).
      *

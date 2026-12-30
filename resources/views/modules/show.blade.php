@@ -159,7 +159,7 @@
             @include('partials.assist_card', ['aModule' => $module, 'aRecordId' => $row->id])
         @endif
         @if ($versions->count() > 1)
-            @php $verShut = method_exists($row, 'restoreRefusal') && $row->restoreRefusal() !== null; @endphp
+            @php $verShut = \App\Support\Platform\Modules\VersionRestore::refusal($row) !== null; @endphp
             <div class="card">
                 <h3 class="cardtitle">🕐 سجل الإصدارات</h3>
                 @foreach ($versions as $v)

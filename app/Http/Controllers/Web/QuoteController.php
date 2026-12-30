@@ -13,6 +13,7 @@ use App\Models\Quote;
 use App\Models\QuoteMilestone;
 use App\Models\User;
 use App\Support\Finance\QuoteActions;
+use App\Support\Platform\Modules\VersionRestore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -624,7 +625,7 @@ class QuoteController extends Controller
             if ($hideCost && in_array($col, ['cost', 'mrr', 'arr'], true)) continue;
             $old = (string) ($baseSnap[$col] ?? '');
             $new = (string) ($cur[$col] ?? '');
-            if ($old !== $new) $changes[] = ['label' => $label, 'old' => $old, 'new' => $new];
+            if (! VersionRestore::alike($old, $new)) $changes[] = ['label' => $label, 'old' => $old, 'new' => $new];
         }
 
         return view('quotes.diff', [
