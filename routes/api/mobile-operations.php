@@ -11,6 +11,7 @@
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
+use App\Http\Controllers\Api\MobileStrategyController as Strategy;
 use Illuminate\Support\Facades\Route;
 
     Route::get('ops/overview', [Ops::class, 'overview'])->name('mobile.ops.overview');
@@ -47,6 +48,12 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/customers/list', [Commerce::class, 'customerList'])->name('mobile.ops.customers.list');
     Route::post('ops/customers/followup', [Commerce::class, 'customersFollowUp'])->name('mobile.ops.customers.followup');
     Route::post('ops/customers/followup/reject', [Commerce::class, 'customersFollowUpReject'])->name('mobile.ops.customers.followup_reject');
+
+    // الخطةُ الاستراتيجية: أين نحن منها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
+    Route::get('ops/plans', [Strategy::class, 'plans'])->name('mobile.ops.plans.index');
+    Route::get('ops/plans/{id}', [Strategy::class, 'plan'])->name('mobile.ops.plans.show');
+    Route::get('ops/plans/{id}/reviews/{rid}', [Strategy::class, 'review'])->name('mobile.ops.plans.review');
+    Route::post('ops/plans/{id}/reviews', [Strategy::class, 'take'])->name('mobile.ops.plans.take');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 

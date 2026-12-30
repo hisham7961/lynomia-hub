@@ -49,7 +49,9 @@ final class PlanView
             }
             if (! $see('okrs', 'title')) $l['name'] = 'هدفٌ عنوانُه محجوب';
             if (! $see('okrs', 'progress')) $l = ['pct' => null, 'expected' => null, 'state' => 'withheld', 'why' => 'التقدمُ محجوبٌ عن دورك', 'notes' => []] + $l;
+            $all = count($l['parts']);
             $l['parts'] = self::parts($u, $l['parts'], $krs, $see);
+            if (count($l['parts']) < $all) $l['notes'][] = 'بعضُ نتائجه لا يظهر لحسابك.';
 
             return $l;
         }, $lines);

@@ -35,6 +35,12 @@ final class ChanceDesk
         return OpportunityPaper::whereIn('idea_id', $ideas->pluck('id'))->whereIn('company_id', PlanAccess::companyIds($u))->orderBy('version')->get()->keyBy('idea_id')->all();
     }
 
+    /** فرصٌ كتبت ورقتَها شركةٌ لا يقرؤها هذا الحساب: لا يُعرض له دليلُها ولا يُعدّ @param Collection<int, Idea> $ideas @return array<string, true> */
+    private static function elsewhere(User $u, Collection $ideas): array
+    {
+        return array_fill_keys(OpportunityPaper::whereIn('idea_id', $ideas->pluck('id'))->whereNotIn('company_id', PlanAccess::companyIds($u))->distinct()->pluck('idea_id')->all(), true);
+    }
+
     /** @param Collection<int, Idea> $ideas @return array<string, array<string, mixed>> الدرجاتُ بمعرّف الفكرة */
     public static function scores(User $u, Collection $ideas): array
     {
@@ -42,10 +48,11 @@ final class ChanceDesk
         $papers = self::papers($u, $ideas);
         $planned = self::planned(array_filter(array_map(fn ($p) => $p->objective_id, $papers)));
         $links = EvidenceLink::where('module', 'ideas')->whereIn('record_id', $ideas->pluck('id'))->whereNull('withdrawn_at')->orderBy('created_at')->orderBy('id')->get()->groupBy('record_id');
+        $not = self::elsewhere($u, $ideas);
         $out = [];
         foreach ($ideas as $i) {
             $p = $papers[$i->id] ?? null;
-            $out[$i->id] = ChanceScore::of($u, $i, $p, Evidence::strengthOf($links[$i->id] ?? new Collection()), $by, isset($planned[$p?->company_id . ':' . $p?->objective_id]));
+            $out[$i->id] = ChanceScore::of($u, $i, $p, Evidence::strengthOf(isset($not[$i->id]) ? new Collection() : $links[$i->id] ?? new Collection()), $by, isset($planned[$p?->company_id . ':' . $p?->objective_id]));
         }
 
         return $out;
@@ -71,7 +78,7 @@ final class ChanceDesk
         $links = OpportunityLink::where('idea_id', $i->id)->get()->keyBy('kind');
 
         return ['companies' => $companies, 'paper' => $p, 'money' => $money, 'score' => self::scores($u, collect([$i]))[$i->id], 'gaps' => $p === null ? [] : self::gaps($p, $i),
-            'evidence' => Evidence::read($u, 'ideas', (string) $i->id), 'mayWrite' => self::mayWrite($u, $i, $p),
+            'evidence' => $p === null ? null : Evidence::read($u, 'ideas', (string) $i->id), 'mayWrite' => self::mayWrite($u, $i, $p),
             'goal' => $p?->objective_id === null || hub_field_mode($u, 'okrs', 'title') === 'hide' ? null : hub_read('okrs', $u)?->where('id', $p->objective_id)->value('title'),
             'initiative' => self::initiative($u, $links['initiative'] ?? null), 'decision' => self::decision($u, $links['decision'] ?? null), 'versions' => $p?->version ?? 0];
     }
@@ -92,6 +99,21 @@ final class ChanceDesk
     public static function mayWrite(?User $u, Idea $i, ?OpportunityPaper $p): bool
     {
         return $u !== null && hub_can($u, 'ideas', 'e') && ($p === null ? PlanAccess::companyIds($u) !== [] : PlanAccess::mayRead($u, (string) $p->company_id));
+    }
+
+    /** دليلُ الفرصة يُسند بعد ورقتها، فالورقةُ تقول لأيِّ شركةٍ هو @param array<string, mixed> $in */
+    public static function attach(User $u, Idea $i, array $in): void
+    {
+        Evidence::attach($u, 'ideas', $i, $in, (string) self::mustWrite($u, $i)->company_id);
+    }
+
+    public static function mustWrite(User $u, Idea $i): OpportunityPaper
+    {
+        abort_unless(hub_can($u, 'ideas', 'e'), 403, 'الدليلُ لمن يعدّل الأفكار');
+        $p = self::papers($u, collect([$i]))[$i->id] ?? null;
+        if ($p === null) throw ValidationException::withMessages(['idea' => 'اكتب ورقةَ الجدوى أولاً.']);
+
+        return $p;
     }
 
     /** نسخةٌ جديدة من الورقة @param array<string, mixed> $in */
@@ -164,10 +186,8 @@ final class ChanceDesk
     /** @return array{0: Idea, 1: OpportunityPaper} */
     private static function ready(User $u, string $ideaId): array
     {
-        abort_unless(hub_can($u, 'ideas', 'e'), 403, 'ترقيةُ الفرصة لمن يعدّل الأفكار');
         $i = self::idea($u, $ideaId);
-        $p = self::papers($u, collect([$i]))[$i->id] ?? null;
-        if ($p === null) throw ValidationException::withMessages(['idea' => 'اكتب ورقةَ الجدوى أولاً.']);
+        $p = self::mustWrite($u, $i);
         if ($gaps = self::gaps($p, $i)) throw ValidationException::withMessages(['idea' => 'قبل الترقية: ' . implode(' ', $gaps)]);
 
         return [$i, $p];

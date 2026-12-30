@@ -32,8 +32,9 @@ trait StrategyFixture
         $this->bootMirror();
         $this->on($this->co);
         $all = array_fill_keys(['okrs', 'krs', 'projects', 'decisions', 'ideas', 'issues', 'fin'], ['v' => 1, 'a' => 1, 'e' => 1]);
-        $this->writer = $this->reader([$this->co->id], $all, ['flags' => ['fieldsec' => 1]]);
-        $this->approver = $this->reader([$this->co->id], $all, ['flags' => ['approve' => 1, 'fieldsec' => 1]]);
+        $all['projects']['fieldsec'] = 1;
+        $this->writer = $this->reader([$this->co->id], $all);
+        $this->approver = $this->reader([$this->co->id], $all, ['flags' => ['approve' => 1]]);
         $this->goal = $this->objective('الوصول إلى مئة عميل');
         $this->kr = $this->kr($this->goal, 'عدد العملاء', '0', '100', '20');
     }
@@ -50,13 +51,13 @@ trait StrategyFixture
 
     protected function kr(Objective $o, string $title, ?string $start, ?string $target, ?string $now, array $x = []): KeyResult
     {
-        return KeyResult::create($x + ['objective_id' => $o->id, 'title' => $title, 'start_value' => $start, 'target_value' => $target, 'current_value' => $now, 'source' => 'manual', 'weight' => 1]);
+        return KeyResult::create($x + ['objective_id' => $o->id, 'company_id' => $o->company_id, 'title' => $title, 'start_value' => $start, 'target_value' => $target, 'current_value' => $now, 'source' => 'manual', 'weight' => 1]);
     }
 
     /** مسودةٌ فيها ما يلزم للإرسال */
     protected function drafted(): Plan
     {
-        $p = PlanDesk::start($this->writer, (string) $this->co->id, 'خطة 2026', '2026-01-01', '2026-12-31');
+        $p = PlanDesk::start($this->writer, (string) $this->co->id, 'خطة النمو', '2026-01-01', '2026-12-31');
         PlanDesk::draft($this->writer, $p, fn ($v) => $v->update(['aim' => 'أن نكون المورد الأول لصيدليات المنطقة']));
         PlanDesk::save($this->writer, $p, 'points', null, ['kind' => 'swot', 'place' => 'strength', 'text' => 'فريق توصيل خاص']);
         PlanDesk::save($this->writer, $p, 'goals', null, ['objective_id' => $this->goal->id]);
