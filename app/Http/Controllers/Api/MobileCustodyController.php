@@ -66,11 +66,11 @@ class MobileCustodyController extends V1Controller
                 'id' => (string) $a->id,
                 'code' => $show('code') ? (string) $a->code : null,
                 'name' => (string) $a->name,
-                'type' => $a->type !== null ? (string) $a->type : null,
+                'type' => $show('type') && $a->type !== null ? (string) $a->type : null,
                 'tag' => $show('tag') && $a->tag !== null ? (string) $a->tag : null,
                 'serial' => $show('serial') && $a->serial !== null ? (string) $a->serial : null,
-                'status' => $a->status !== null ? (string) $a->status : null,
-                'station' => $a->station_id
+                'status' => $show('status') && $a->status !== null ? (string) $a->status : null,
+                'station' => $a->station_id && $show('stationId')
                     ? ['id' => (string) $a->station_id, 'name' => (string) ($stationNames[$a->station_id] ?? '')] : null,
                 'receipt_pending' => in_array((string) $a->id, $pendingIds, true),
             ])->values()->all(),

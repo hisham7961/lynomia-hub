@@ -81,6 +81,7 @@ class InventoryController extends Controller
         // كانت `->get()` تحمّل كلَّ الأصناف في الذاكرة (تكبر بعددِ الأصول). الترتيبُ حتميّ (الحكم ثم id).
         $items = InventoryItem::where('session_id', $session->id)
             ->orderBy('verdict')->orderBy('id')->paginate(50)->withQueryString();
+        foreach ($items as $it) $it->setAttribute('snapshot', InventorySessions::shown($it->snapshot));
 
         // المسحاتُ الأحدثُ أولاً بترتيبٍ حتميّ (at ثم id)
         // والعدُّ قبل القصّ (W-5): جلسةٌ فيها ألفُ مسحةٍ كانت تُقرأ «٢٠٠»
@@ -102,7 +103,7 @@ class InventoryController extends Controller
         $itemCodes = $scanAssetIds->isEmpty() ? collect()
             : InventoryItem::where('session_id', $session->id)->whereIn('asset_id', $scanAssetIds->all())
                 ->get(['asset_id', 'snapshot'])
-                ->mapWithKeys(fn ($it) => [$it->asset_id => (string) data_get($it->snapshot, 'code', '')]);
+                ->mapWithKeys(fn ($it) => [$it->asset_id => (string) (InventorySessions::shown($it->snapshot)['code'] ?? '')]);
 
         return view('inventory.show', [
             'session'   => $session,

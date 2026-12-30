@@ -142,13 +142,13 @@
         b.appendChild(h);
         b.appendChild(el('div', '', a.name + (a.product ? ' — ' + a.product : '')));
         var m = el('div', 'sub');
-        m.textContent = [a.type, a.status, a.holder ? 'بيد ' + a.holder : 'بلا حائز', a.loc]
+        m.textContent = [a.type, a.status, a.holder ? 'بيد ' + a.holder : (a.holderHidden ? 'الحائز محجوب' : 'بلا حائز'), a.loc]
             .filter(Boolean).join(' · ');
         if (a.serial) m.textContent += ' · S/N ' + a.serial;
         b.appendChild(m);
         var acts = el('div', 'crow'); acts.style.marginTop = '8px';
         var open = el('a', 'btn p sm', 'فتح الأصل وإجراءاته'); open.href = a.url; acts.appendChild(open);
-        var lbl = el('a', 'btn ghost sm', 'الملصق'); lbl.href = a.label; acts.appendChild(lbl);
+        if (a.label) { var lbl = el('a', 'btn ghost sm', 'الملصق'); lbl.href = a.label; acts.appendChild(lbl); }
         b.appendChild(acts);
         out.appendChild(b);
     }
@@ -162,7 +162,7 @@
         h.appendChild(el('span', 'mono ltr sub', p.code || ''));
         b.appendChild(h);
         b.appendChild(el('div', 'sub', [p.brand, p.model, p.type].filter(Boolean).join(' · ')
-            + ' · ' + p.assets + ' قطعة مسجَّلة'));
+            + (p.assets === null ? '' : ' · ' + p.assets + ' قطعة مسجَّلة')));
         b.appendChild(el('div', 'sub', 'هذا الباركود يعرّف الطراز — لا قطعةً بعينها. سجّل القطعة (بسيريالها) لتأخذ كودَ عهدتها.'));
         var acts = el('div', 'crow'); acts.style.marginTop = '8px';
         var open = el('a', 'btn ghost sm', 'صفحة المنتج'); open.href = p.url; acts.appendChild(open);

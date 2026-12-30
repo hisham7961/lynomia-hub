@@ -543,9 +543,10 @@ final class ProjectEconomics
     private const HEALTH_FROM = [
         'الالتزام بالموعد' => ['projects' => ['launchExp', 'launchAct', 'priority']],
         'الالتزام بالميزانية' => ['projects' => ['budget', 'cost']],
-        'انضباط المهام' => ['tasks' => ['due', 'status']],
-        'المخاطر المفتوحة' => ['issues' => ['severity', 'status']],
-        'عبء الدعم' => ['tickets' => ['status']],
+        'انضباط المهام' => ['tasks' => ['due', 'status', 'projectId']],
+        'المخاطر المفتوحة' => ['issues' => ['severity', 'status', 'projectId']],
+        'استقرار التشغيل' => ['incidents' => ['projectId']],
+        'عبء الدعم' => ['tickets' => ['status', 'projectId']],
     ];
 
     /**

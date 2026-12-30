@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\ModuleController;
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Http\Request;
 
 /**
@@ -677,6 +678,8 @@ class V1Controller extends ModuleController
     public function identityResolve(string $q)
     {
         $hit = \App\Support\Security\Identity::resolve($q);
+        // العقدُ ثلاثةُ أنواع: خطُّ اتصالٍ (ICCID/MSISDN) يعرفه المحلّلُ ولا يعرفه العقد، فكان مسحُه يُسقط النقطة
+        if ($hit['type'] === 'phone') $hit = ['type' => 'none', 'gtin' => false];
         if ($hit['type'] !== 'none') {
             $module = ['asset' => 'assets', 'product' => 'products', 'stock' => 'stock'][$hit['type']];
             abort_unless($this->tokenAllows($module, 'v'), 403, "نطاق هذا المفتاح لا يشمل «{$module}:v»");
@@ -685,10 +688,10 @@ class V1Controller extends ModuleController
         return response()->json(match ($hit['type']) {
             'asset', 'product', 'stock' => [
                 'type' => $hit['type'], 'via' => $hit['via'] ?? null,
-                'module' => ['asset' => 'assets', 'product' => 'products', 'stock' => 'stock'][$hit['type']],
+                'module' => $module,
                 'id' => $hit['row']->id,
-                'code' => $hit['row']->code ?? null,
-                'name' => $hit['row']->name ?? null,
+                'code' => FieldMask::hidden($module, 'code') ? null : ($hit['row']->code ?? null),
+                'name' => FieldMask::title($module, $hit['row']),
             ],
             default => ['type' => 'none', 'gtin' => (bool) ($hit['gtin'] ?? false)],
         });

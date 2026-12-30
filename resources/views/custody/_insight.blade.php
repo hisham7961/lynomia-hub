@@ -1,3 +1,4 @@
+@use('App\Support\Platform\Modules\FieldMask')
 {{--
     تحليلُ صنف العهدة — الحقائقُ الحتميّةُ أوّلاً (بنطاق القارئ وحقوله · CustodyFacts)،
     ثم تحليلُ الذكاء (CustodyInsights) لمن يرى الصنفَ كلَّه، موسوماً بأنّه مولَّدٌ آليّاً مع وقته ونموذجه.
@@ -6,21 +7,25 @@
 @php
     $f = $facts;
     $pct = fn ($n, $d) => $d > 0 ? round($n * 100 / $d) : 0;
+    $live = $f['active'] ?? $f['total'];   // حالاتٌ محجوبة: النسبةُ من الصنف كلِّه
+    $gone = array_keys(array_filter(['الحالة' => ! $f['can']['status'], 'الحائز' => ! $f['can']['holder'], 'المحطة' => ! $f['can']['station'],
+        'تاريخ الشراء' => ! $f['can']['buy'], 'الضمان' => ! $f['can']['warranty']]));
 @endphp
 <section class="wq-lab2" aria-labelledby="ci-h">
     <h3 id="ci-h">تحليل الذكاء الاصطناعي — {{ $cat['name'] }}</h3>
     <p class="wq-nil">الحقائق محسوبةٌ مباشرةً من السجلّ، بلا ذكاء.</p>
     <dl class="wq-gauge">
         <div><dt>في الصنف</dt><dd>{{ number_format($f['total']) }}</dd></div>
-        <div><dt>في الخدمة</dt><dd>{{ number_format($f['active']) }}</dd></div>
+        @if ($f['active'] !== null)<div><dt>في الخدمة</dt><dd>{{ number_format($f['active']) }}</dd></div>@endif
         @isset($f['holders'])<div><dt>بيد موظفين</dt><dd>{{ number_format($f['holders']['held']) }}</dd></div><div><dt>بلا حائز</dt><dd>{{ number_format($f['holders']['unheld']) }}</dd></div>@endisset
         @isset($f['repair'])<div class="{{ $f['repair']['n'] ? 'soon' : '' }}"><dt>في الإصلاح أو معطوبة</dt><dd>{{ number_format($f['repair']['n']) }}</dd></div>@endisset
         @isset($f['warranty'])<div class="{{ $f['warranty']['expiring'] ? 'soon' : '' }}"><dt>ضمانٌ ينتهي خلال {{ $f['warranty']['days'] }} يوماً</dt><dd>{{ number_format($f['warranty']['expiring']) }}</dd></div><div><dt>ضمانٌ منتهٍ</dt><dd>{{ number_format($f['warranty']['expired']) }}</dd></div>@endisset
     </dl>
+    @if ($gone)<p class="wq-nil">لا يشمل المحجوبَ عن دورك: {{ implode('، ', $gone) }}.</p>@endif
     @if ($f['truncated'])<p class="wq-nil">حُسبت الحقائقُ على أوّل {{ number_format(\App\Support\Assets\CustodyFacts::ROW_CAP) }} عهدةٍ بالكود.</p>@endif
     <div class="wq-facets">
         @isset($f['status'])<div><h4>حسب الحالة</h4><ul>@foreach ($f['status'] as $s => $n)<li><span>{{ $s }}</span><b>{{ number_format($n) }}</b></li>@endforeach</ul></div>@endisset
-        @if (! empty($f['holders']['top']))<div><h4>أكثر الحائزين عهداً</h4><ul>@foreach ($f['holders']['top'] as $h)<li><span>{{ $h['name'] }}</span><b>{{ $h['n'] }}</b><small>{{ $pct($h['n'], $f['active']) }}٪</small></li>@endforeach</ul></div>@endif
+        @if (! empty($f['holders']['top']))<div><h4>أكثر الحائزين عهداً</h4><ul>@foreach ($f['holders']['top'] as $h)<li><span>{{ $h['name'] }}</span><b>{{ $h['n'] }}</b><small>{{ $pct($h['n'], $live) }}٪</small></li>@endforeach</ul></div>@endif
         @if (! empty($f['stations']['top']))<div><h4>حسب المحطة</h4><ul>@foreach ($f['stations']['top'] as $s)<li><span>{{ $s['name'] }}</span><b>{{ $s['n'] }}</b></li>@endforeach<li><span>بلا محطة</span><b>{{ $f['stations']['none'] }}</b></li></ul></div>@endif
         @if (! empty($f['projects']['top']))<div><h4>حسب المشروع</h4><ul>@foreach ($f['projects']['top'] as $p)<li><span>{{ $p['name'] }}</span><b>{{ $p['n'] }}</b></li>@endforeach<li><span>بلا مشروع</span><b>{{ $f['projects']['none'] }}</b></li></ul></div>@endif
         @isset($f['age'])<div><h4>العمر من الشراء</h4><ul>@foreach ($f['age']['buckets'] as $b => $n)<li><span>{{ $b }}</span><b>{{ $n }}</b></li>@endforeach @if ($f['age']['oldest'])<li><span>الأقدم</span><b class="mono">{{ $f['age']['oldest'] }}</b></li>@endif</ul></div>@endisset

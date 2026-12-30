@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Platform\Modules\FieldMask')
 @section('title', 'جلسةُ جرد')
 @section('content')
 @php
@@ -45,7 +46,7 @@
     <h3>شريطُ المسح <small>{{ $scansN }}</small></h3>
     <ol class="wq-tape">@forelse ($scans as $sc)
         {{-- رمزٌ من اللقطة المنطَّقة وحدَها — لا يُعرَض رمزٌ لأصلٍ خارجَ اللقطة/النطاق --}}
-        <li><b>{{ $sc->result }}</b><bdi class="mono">{{ $sc->asset_id ? ($itemCodes[$sc->asset_id] ?? '—') : '—' }}</bdi><small>{{ $sc->by_id ? ($names[$sc->by_id] ?? '—') : '—' }} {{ optional($sc->at)->format('Y-m-d H:i') }}</small></li>
+        <li><b>{{ $sc->result }}</b><bdi class="mono">{{ $sc->asset_id ? FieldMask::text('assets', 'code', $itemCodes[$sc->asset_id] ?? '—') : '—' }}</bdi><small>{{ $sc->by_id ? ($names[$sc->by_id] ?? '—') : '—' }} {{ optional($sc->at)->format('Y-m-d H:i') }}</small></li>
     @empty<li class="z">لا مسحاتٍ بعد.</li>@endforelse</ol>
     @if ($scansN > 200)<p class="wq-nil">المعروض الأحدث</p>@endif
     @if ($canEdit && $isOpen)
