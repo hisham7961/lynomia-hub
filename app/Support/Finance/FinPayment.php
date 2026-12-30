@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class FinPayment
 {
+    /** القيمةُ الصريحةُ لـ«بلا بنك» في العكس — الغيابُ يعني «لم يختر»، وهذه تعني «اختار ألّا بنك» */
+    public const NO_BANK = 'none';
+
     /** قواعدُ الدفعة (المبلغُ بفواصلَ لا يُفسَّر بصمت) */
     public static function payRules(): array
     {
@@ -47,7 +50,10 @@ final class FinPayment
 
     public static function reverseRules(): array
     {
-        return ['amount' => 'required|numeric|min:0.001', 'reason' => 'required|string|max:500'];
+        // `bankId` لا يُسأل عنه `exists`: الحُكمُ لسجلِّ دفعاتِ المستند (`reverseBank`)، وردٌّ
+        // يفرّق «غير موجود» عن «موجودٌ ولا دفعةَ منه» يكشف بنوكَ غيرِك
+        return ['amount' => 'required|numeric|min:0.001', 'reason' => 'required|string|max:500',
+            'bankId' => 'nullable|string|max:64'];
     }
 
     public static function reverseMessages(): array
@@ -68,18 +74,117 @@ final class FinPayment
 
     /**
      * **حرّاسُ البنك الثلاثة** — الصلاحيةُ (banks:e **أو** المفتاحُ الدقيق `bankPost`)،
-     * والنطاقُ، والعملة — على البنك الفعليّ الذي يتحرّك رصيده، داخل المعاملة.
+     * والنطاقُ، والعملة — على البنك الفعليّ الذي يتحرّك رصيده، داخل المعاملة. و`$bankId`
+     * بنكُ الحركةِ حين يخالف بنكَ المستند (عكسُ دفعةٍ دُفعت من غيره)؛ وغيابُه بنكُ المستند.
      */
-    public static function guardBankPosting(User $actor, FinDocument $fresh): void
+    public static function guardBankPosting(User $actor, FinDocument $fresh, ?string $bankId = null): void
     {
+        $bankId ??= (string) $fresh->bank_id;
         abort_unless(hub_can($actor, 'banks', 'e') || hub_can($actor, 'banks', 'bankPost'), 422,
             'توجيه الدفعة لحساب بنكي يحرّك رصيده — ويتطلب صلاحية تعديل البنوك أو مفتاح «قيد قبضٍ/صرفٍ بنكيّ»');
-        abort_unless(hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($fresh->bank_id)->exists(), 422,
+        abort_unless(hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($bankId)->exists(), 422,
             'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك');
-        $bcur = (string) BankAccount::whereKey($fresh->bank_id)->value('currency');
+        $bcur = (string) BankAccount::whereKey($bankId)->value('currency');
         $dcur = (string) ($fresh->currency ?? '');
         abort_if($bcur !== '' && $dcur !== '' && $bcur !== $dcur, 422,
             "عملة الحساب ({$bcur}) تخالف عملة المستند ({$dcur}) — لا تحويلَ أسعارٍ في النظام، اختر حساباً بعملة المستند");
+    }
+
+    /**
+     * **صافي ما دُفع من كلِّ بنكٍ على هذا المستند** — من `meta.payments` لا من `bank_id`.
+     *
+     * `bank_id` المستندِ آخرُ بنكٍ اختير، والدفعاتُ قد تكون من بنوكٍ شتّى: دفعةُ أوّلِ الشهر
+     * من الوطنيّ وثانيتُها من بيتك، والعكسُ على `bank_id` كان يخصم من بيتك ما لم يدخله.
+     * وكلُّ صفٍّ في السجلِّ يحمل بنكَه (والعكوسُ سالبة)، فالصافي جمعٌ بالبنك.
+     *
+     * **والمدفوعُ قبل أن يوجد السجلّ** (`paid` أكبرُ من مجموعه) لا يعرف بنكَه أحد،
+     * فيُنسَب إلى `bank_id` كما كان يُعامَل. ومثلُه صفٌّ قديمٌ بلا مفتاحِ `bank`.
+     *
+     * @return array<string, float> معرّفُ البنك (أو `''` لما لم يمرّ ببنك) ⇒ الصافي الموجب وحدَه
+     */
+    public static function bankNets(FinDocument $doc): array
+    {
+        $own = (string) ($doc->bank_id ?? '');
+        $nets = [];
+        $logged = 0.0;
+        foreach ((array) (((array) ($doc->meta ?? []))['payments'] ?? []) as $p) {
+            if (! is_array($p)) continue;
+            $bank = array_key_exists('bank', $p) ? (string) $p['bank'] : $own;
+            $amount = (float) ($p['amount'] ?? 0);
+            $nets[$bank] = ($nets[$bank] ?? 0.0) + $amount;
+            $logged += $amount;
+        }
+
+        $before = round((float) ($doc->paid ?? 0) - $logged, 3);
+        if ($before > 0) $nets[$own] = ($nets[$own] ?? 0.0) + $before;
+
+        return array_filter(array_map(fn ($v) => round($v, 3), $nets), fn ($v) => $v > 0);
+    }
+
+    /**
+     * **ما يختار منه الإنسانُ حين دُفع المستندُ من أكثرَ من بنك** — للنموذج ولرسالةِ الردّ.
+     *
+     * بنكٌ خارج نطاقِ القارئ لا يُسمّى ولا يُعَدّ. ومن لا يرى البنوكَ (أو حُجب عنه حقلُ بنكِ
+     * المستند) وله ترحيلٌ عليها يُميّزها برقمٍ لا باسم، ومن حُجب عنه المدفوعُ لا تُقال له المبالغ.
+     *
+     * @return array<string, string> القيمةُ المُرسَلة في `bankId` ⇒ نصُّ الخيار
+     */
+    public static function reverseChoices(User $actor, FinDocument $doc): array
+    {
+        $nets = self::bankNets($doc);
+        $ids = array_values(array_filter(array_map('strval', array_keys($nets)), fn ($id) => $id !== ''));
+        $mayPost = hub_can($actor, 'banks', 'v') || hub_can($actor, 'banks', 'e') || hub_can($actor, 'banks', 'bankPost');
+        $names = $ids && $mayPost
+            ? hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($ids)
+                ->orderBy('name')->orderBy('id')->pluck('name', 'id')->all()
+            : [];
+        $named = hub_can($actor, 'banks', 'v') && hub_field_mode($actor, 'fin', 'bankId') !== 'hide'
+            && hub_field_mode($actor, 'banks', 'name') !== 'hide';
+        $amounts = hub_field_mode($actor, 'fin', 'paid') !== 'hide';
+
+        $out = [];
+        $n = 0;
+        foreach ($names as $id => $name) {
+            $n++;
+            $out[(string) $id] = ($named ? (string) $name : 'حساب بنكي ' . $n)
+                . ($amounts ? ' (حتى ' . number_format($nets[$id], 3) . ')' : '');
+        }
+        if (isset($nets[''])) {
+            $out[self::NO_BANK] = 'بلا حساب بنكي' . ($amounts ? ' (حتى ' . number_format($nets[''], 3) . ')' : '');
+        }
+
+        return $out;
+    }
+
+    /**
+     * **البنكُ الذي يُعكَس منه** — `''` لما لم يمرّ ببنك. واحدٌ صافيه موجبٌ فهو هو؛ وأكثرُ من
+     * واحدٍ فالإنسانُ يختار، ولا يُخمَّن عنه. ولا يُعكَس من بنكٍ أكثرُ من صافيه.
+     */
+    private static function reverseBank(User $actor, FinDocument $fresh, float $amount, ?string $asked): string
+    {
+        $nets = self::bankNets($fresh);
+        $asked = trim((string) $asked);
+
+        if ($asked !== '') {
+            $bank = $asked === self::NO_BANK ? '' : $asked;
+            // بنكٌ لا دفعةَ منه، وبنكٌ منه دفعةٌ خارج نطاقك: ردٌّ واحدٌ لا يفرّق بينهما
+            abort_unless(isset($nets[$bank]) && ($bank === '' || count($nets) === 1
+                || isset(self::reverseChoices($actor, $fresh)[$bank])), 422,
+                'لا دفعاتِ قائمةً على هذا المستند من الحساب المختار — اختر الحسابَ الذي دُفعت منه');
+        } elseif (count($nets) > 1) {
+            $choices = self::reverseChoices($actor, $fresh);
+            abort(422, 'دُفع هذا المستند من أكثر من حساب — اختر الحسابَ الذي تُعكَس دفعتُه'
+                . ($choices ? ': ' . implode('، ', $choices) : ' — والحساباتُ خارج نطاقك، فاطلبه ممّن يملكها'));
+        } else {
+            $bank = (string) (array_key_first($nets) ?? '');
+        }
+
+        $net = $nets[$bank] ?? 0.0;
+        abort_if($amount > $net, 422,
+            'مبلغ العكس (' . number_format($amount, 3) . ') أكبر من صافي ما دُفع من هذا الحساب ('
+            . number_format($net, 3) . ') — اعكس كلَّ حسابٍ بما دُفع منه');
+
+        return $bank;
     }
 
     /** سجلُّ الحركة في `meta.payments` على المستند نفسِه (السكّةُ القائمة) */
@@ -164,7 +269,8 @@ final class FinPayment
     public static function reverse(User $actor, FinDocument $doc, array $d): float
     {
         $prev = (string) $doc->state;
-        $amount = DB::transaction(function () use ($actor, $d, $doc) {
+        $bankId = '';
+        $amount = DB::transaction(function () use ($actor, $d, $doc, &$bankId) {
             $fresh = FinDocument::lockForUpdate()->findOrFail($doc->id);
 
             $paid = round((float) ($fresh->paid ?? 0), 3);
@@ -173,8 +279,10 @@ final class FinPayment
             abort_if($amount > $paid, 422,
                 'مبلغ العكس (' . number_format($amount, 3) . ') أكبر من المدفوع (' . number_format($paid, 3) . ') — لا يُعكس ما لم يُدفع');
 
-            if ($fresh->bank_id) {
-                self::guardBankPosting($actor, $fresh);
+            // البنكُ من سجلِّ الدفعات لا من `bank_id` — والحرّاسُ الثلاثةُ على ما يتحرّك فعلاً
+            $bankId = self::reverseBank($actor, $fresh, $amount, isset($d['bankId']) ? (string) $d['bankId'] : null);
+            if ($bankId !== '') {
+                self::guardBankPosting($actor, $fresh, $bankId);
             }
 
             $fresh->paid = round($paid - $amount, 3);
@@ -183,10 +291,10 @@ final class FinPayment
                 $fresh->state = $fresh->paid <= 0 ? 'معتمدة'
                     : ($fresh->paid >= $total ? 'مدفوعة' : 'مدفوعة جزئياً');
             }
-            self::appendPaymentRecord($actor, $fresh, -$amount, ['reason' => (string) $d['reason']]);
+            self::appendPaymentRecord($actor, $fresh, -$amount, ['reason' => (string) $d['reason'], 'bank' => $bankId]);
             $fresh->save();
 
-            if ($fresh->bank_id && ($bank = BankAccount::lockForUpdate()->find($fresh->bank_id))) {
+            if ($bankId !== '' && ($bank = BankAccount::lockForUpdate()->find($bankId))) {
                 $sign = in_array((string) $fresh->kind, config('hub.fin.income'), true) ? -1 : 1;
                 $bank->balance = (float) ($bank->balance ?? 0) + $sign * $amount;
                 $bank->saveQuietly();
@@ -204,7 +312,7 @@ final class FinPayment
             ($doc->doc_no ?: $doc->id) . ' — ' . number_format($amount, 2) . ' ' . ($doc->currency ?: '')
             . ' — السبب: ' . $d['reason']);
 
-        self::autoJournal($doc, $amount, reverse: true);
+        self::autoJournal($doc, $amount, reverse: true, bankId: $bankId);
 
         return $amount;
     }
@@ -212,15 +320,16 @@ final class FinPayment
     /**
      * قيد يومية آلي للدفعة عبر المحرّك الواحد `JournalPosting::postBalanced` — خلف
      * `finance.auto_journal`؛ رابطُ المصدر `(fin, id, payment:ن|reversal:ن)` يمنع الازدواج.
+     * وطرفُ النقدِ (بنكٌ أم صندوق) من **بنكِ الحركة** `$bankId` (`''` = بلا بنك) لا من بنكِ المستند.
      */
-    public static function autoJournal(FinDocument $doc, float $amount, bool $reverse = false): void
+    public static function autoJournal(FinDocument $doc, float $amount, bool $reverse = false, ?string $bankId = null): void
     {
         if (! JournalPosting::enabled()) return;
 
         try {
             $map = JournalPosting::accountsMap();
             $income = in_array((string) $doc->kind, config('hub.fin.income'), true);
-            $moneyCode = (string) ($doc->bank_id ? ($map['bank'] ?? '') : ($map['cash'] ?? ''));
+            $moneyCode = (string) (($bankId ?? (string) $doc->bank_id) !== '' ? ($map['bank'] ?? '') : ($map['cash'] ?? ''));
             $otherCode = (string) ($income ? ($map['sales'] ?? '') : ($map['exp'] ?? ''));
 
             $money = JournalPosting::resolveAccount($moneyCode, $doc->company_id);
