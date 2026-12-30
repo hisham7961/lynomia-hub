@@ -6,6 +6,7 @@ use App\Models\OdooConnection;
 use App\Support\Ops\Odoo;
 use App\Support\Sources\Odoo\MethodAllowlist;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** مراجعةُ «اتصالات أودو»: القراءةُ فقط. كلُّ اختبارٍ هنا عيبٌ يسقط به. */
@@ -27,17 +28,26 @@ class OdooReadOnlyTest extends TestCase
         });
     }
 
-    public function test_رابطٌ_فيه_علامةُ_استفهامٍ_يجعل_كلَّ_نداءٍ_بالمفتاح_ينفّذ_طريقةً_كاتبة(): void
+    /** والتعديلُ بابٌ ثانٍ: `OdooAddress::same()` لا ترى ما بعد `?` تبديلاً، فلا يُسأل الحارسُ عنه */
+    #[DataProvider('doors')]
+    public function test_رابطٌ_فيه_علامةُ_استفهامٍ_يجعل_كلَّ_نداءٍ_بالمفتاح_ينفّذ_طريقةً_كاتبة(bool $byEditing): void
     {
         $this->actingAs($this->owner);
         foreach (['?x=', '#'] as $i => $tail) {
-            $url = 'https://odoo.example.com/json/2/mail.mail/process_email_queue' . $tail;
-            $this->post(route('integrations.odoo.store'), ['name' => 'أودو ' . $i, 'url' => $url, 'db' => 'd', 'username' => 'r@example.test', 'key' => 'k', 'protocol' => Odoo::JSON2]);
+            $clean = 'https://odoo.example.com/json/2/mail.mail/process_email_queue';
+            $form = ['name' => 'أودو ' . $i, 'url' => $clean . $tail, 'db' => 'd', 'username' => 'r@example.test', 'key' => 'k', 'protocol' => Odoo::JSON2];
+            $this->post(route('integrations.odoo.store'), $byEditing ? ['url' => $clean] + $form : $form);
             $c = OdooConnection::query()->where('name', 'أودو ' . $i)->first();
+            if ($c !== null && $byEditing) $this->put(route('integrations.odoo.update', $c->id), $form);
             if ($c !== null) $this->post(route('integrations.odoo.test', $c->id));
         }
         // أيُّ إصلاحٍ يكفي: أن يُرفض الرابطُ عند حفظه، أو أن يُسقط ما بعد `?` و`#` قبل النداء
         $writing = array_values(array_unique(array_filter($this->paths, fn (string $p) => ! in_array(basename($p), MethodAllowlist::READ_ONLY, true))));
         $this->assertSame([], $writing, 'خرج نداءٌ بالمفتاح إلى طريقةٍ ليست في قائمة القراءة');
+    }
+
+    public static function doors(): array
+    {
+        return ['عند الإضافة' => [false], 'عند التعديل' => [true]];
     }
 }
