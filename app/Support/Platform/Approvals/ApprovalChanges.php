@@ -42,7 +42,7 @@ final class ApprovalChanges
             if (! $sees || $why === 'hide') { $out['hidden']++; continue; }
             $names ??= self::names($changed, $viewer);
             $out['rows'][] = ['key' => (string) $f['key'], 'label' => (string) $f['label'],
-                'current' => self::text($f, $cur, $names), 'requested' => self::text($f, $new, $names),
+                'current' => self::text($f, $cur, $names), 'requested' => $f['type'] === 'sec' ? 'قيمة جديدة' : self::text($f, $new, $names),
                 'applies' => $why === null, 'why' => $why === null ? null : self::HELD[$why]];
         }
         // الفرقُ يحمل قيمَ السجل الحاضرة، فقراءتُه من صفحة الطلب قراءةٌ له
