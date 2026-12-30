@@ -8,41 +8,33 @@
      دائماً — لا `value` ولا `old()`: الأوّلُ يعرض المخزون، والثاني يعيد ما
      أُرسل عند خطأِ تحقّق. وكلاهما تسريبٌ إلى HTML. والمعروضُ حالةٌ لا قيمة. --}}
 
-<div class="hero">
-    <div>
-        <h2>🔌 مزوّدو الذكاء الاصطناعي</h2>
-        <div class="sub">يُضاف المزوّدُ ويُضبَط اعتمادُه <b>من هنا</b> — والسرُّ يعبر إلى البوّابةِ ولا يستقرّ في Hub.</div>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <a class="btn sm" href="{{ route('ai.index') }}">⚙️ إعدادُ البوّابة</a>
-        <a class="btn sm" href="{{ route('ai.profiles.index') }}">🎯 الأغراضُ والتوجيه</a>
-    </div>
+<div class="tk-top"><h2>مزوّدو الذكاء الاصطناعي</h2><p>السرُّ يعبر إلى البوّابةِ ولا يستقرّ في Hub</p>
+    <a class="btn ghost sm" href="{{ route('ai.index') }}">⚙️ إعدادُ البوّابة</a>
+    <a class="btn ghost sm" href="{{ route('ai.profiles.index') }}">🎯 الأغراضُ والتوجيه</a>
 </div>
 
 @include('ai._sections')
 
 @if (! $configured)
-    <div class="cards">
-        <div class="stat"><span class="ico bdg wn">⚙️</span><b>البوّابةُ غيرُ مهيّأة</b>
-            <span>{{ $whyNot }} — ولا يُضاف مزوّدٌ قبل ضبطِها.</span></div>
-    </div>
+    <div class="tk-note wn"><b>البوّابةُ غيرُ مهيّأة.</b> {{ $whyNot }} — ولا يُضاف مزوّدٌ قبل ضبطِها.</div>
 @endif
 
 {{-- ═══ المزوّدون المُهيَّؤون ═══ --}}
-<div class="card">
+<div class="pv-list">
     <h3>المزوّدون المُهيَّؤون <span class="mut">({{ $providers->count() }})</span></h3>
 
     @forelse ($providers as $p)
         @php($def = $catalog[$p->catalog_key] ?? null)
         @php($logo = \App\Support\Ai\Catalog\AiProviderRegistry::logoSvg($p->catalog_key))
         @php($mk = \App\Support\Ai\Catalog\AiProviderRegistry::mark((string) ($def['litellm_key'] ?? $p->catalog_key)))
-        <div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding:12px 0">
+        <article class="pv-plug {{ $p->enabled ? 'on' : '' }}">
+            <span class="pv-hub" aria-hidden="true">Hub</span><span class="pv-cord" aria-hidden="true"></span>
             @if ($logo !== null)
                 <span class="pvlogo pvsvg" aria-hidden="true">{!! $logo !!}</span>
             @else
                 <span class="pvlogo" style="--pv-h:{{ $mk['hue'] }}" aria-hidden="true">{{ $mk['initials'] }}</span>
             @endif
-            <div style="flex:1;min-width:240px">
+            <div class="pv-who">
                 <b>{{ $p->label }}</b>
                 <span class="mut mono ltr">{{ $def['label_en'] ?? $p->catalog_key }}</span>
                 <div class="sub">
@@ -73,7 +65,7 @@
                 @endif
             </div>
 
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <div class="pv-do">
                 {{-- **الاكتشافُ أوّلاً**: الرحلةُ الطبيعيّةُ تبدأ هنا لا بكتابةِ معرّف --}}
                 @if ($p->credential_state !== 'missing')
                     <a class="btn sm" href="{{ route('ai.models.browse', $p) }}">🔍 اكتشافُ النماذج</a>
@@ -107,7 +99,7 @@
                  ولا يُكتَب يداً ولا يُستنتَج من اسمِ Hub الداخليّ. --}}
             @if (($manage ?? true) && $p->credential_state !== 'missing')
                 @php($bModels = $p->models->filter(static fn ($m) => trim((string) $m->upstream_model) !== ''))
-                <details style="width:100%">
+                <details>
                     <summary class="mut">🧪 فحصُ الاعتماد (B)</summary>
                     <div class="sub mut">
                         <b>يُنفق رصيداً.</b> فحصُ الاتصالِ بالبوّابة (A) مجّانيٌّ ولا يُثبِت أنّ
@@ -136,10 +128,10 @@
                                 <option value="embedding">تضمين</option>
                             </select>
                             <small class="mut">يُمرَّر صراحةً — والاستنتاجُ قد يقع على وضعٍ أغلى.</small></label>
-                        <label style="grid-column:1/-1">
+                        <label>
                             <input type="checkbox" name="ack" value="1"> <b>أُقِرُّ بأنّ هذا الفحصَ يُنفق رصيداً</b>
                         </label>
-                        <div style="grid-column:1/-1"><button class="btn sm">💸 افحص الاعتماد</button></div>
+                        <div><button class="btn sm">💸 افحص الاعتماد</button></div>
                     </form>
                     @endif
                 </details>
@@ -147,10 +139,10 @@
 
             {{-- ═══ تدويرُ السرّ — الاسمُ نفسُه والقيمُ جديدة ═══ --}}
             @if (($manage ?? true) && $def)
-                <details style="width:100%">
+                <details>
                     <summary class="mut">🔄 تدويرُ الاعتماد</summary>
                     <form method="POST" action="{{ route('ai.providers.rotate', $p) }}" class="grid" autocomplete="off">@csrf
-                        <div class="sub mut" style="grid-column:1/-1">
+                        <div class="sub mut">
                             اسمُ الاعتمادِ <b>لا يتغيّر</b> بالتدوير — فالنماذجُ المسجَّلةُ تبقى على ربطِها.
                         </div>
                         @foreach ($def['fields'] as $f)
@@ -163,11 +155,11 @@
                                 @if (! empty($f['hint']))<small class="mut">{{ $f['hint'] }}</small>@endif
                             </label>
                         @endforeach
-                        <div style="grid-column:1/-1"><button class="btn">🔄 دوِّر الاعتماد</button></div>
+                        <div><button class="btn">🔄 دوِّر الاعتماد</button></div>
                     </form>
                 </details>
             @endif
-        </div>
+        </article>
     @empty
         <div class="empty">
             <b>لا مزوّدَ مُهيَّأً بعد.</b>
@@ -183,7 +175,7 @@
      **منعاً للاختيار**. فبحثٌ وتصفيةٌ وقائمةٌ مختصرة، ثمّ نموذجُ **المختارِ
      وحدَه** — والعددُ الكلّيُّ معلنٌ فلا يظنّ القارئُ أنّ المعروضَ كلُّ ما هناك. --}}
 @if ($manage ?? true)
-<div class="card">
+<div class="pv-add">
     <h3>إضافةُ مزوّد
         <span class="mut">({{ $coverage['configurable'] }} مزوّداً قابلاً للإعداد)</span>
     </h3>
@@ -197,7 +189,7 @@
         @else
             <span class="bdg">لقطةٌ محفوظة</span>
         @endif
-        <form method="POST" action="{{ route('ai.providers.refresh') }}" style="display:inline">@csrf
+        <form method="POST" action="{{ route('ai.providers.refresh') }}">@csrf
             <button class="btn sm">🔄 حدِّث القائمةَ من البوّابة</button>
         </form>
         <small class="mut">قراءةٌ بكلفةِ صفر — لا تُبدّل اعتماداً ولا نموذجاً.</small>
@@ -234,8 +226,8 @@
                 @endforeach
             </select></label>
 
-        <div style="grid-column:1/-1">
-            <button class="btn sm">🔎 صفِّ</button>
+        <div>
+            <button class="btn p sm">🔎 صفِّ</button>
             <a class="btn sm" href="{{ route('ai.providers.index') }}">مسحُ التصفية</a>
         </div>
     </form>
@@ -305,14 +297,14 @@
     @php($def = $catalog[$selected])
     @php($selLogo = \App\Support\Ai\Catalog\AiProviderRegistry::logoSvg($selected))
     @php($selMark = \App\Support\Ai\Catalog\AiProviderRegistry::mark((string) $def['litellm_key']))
-    <div class="card" id="add">
-        <div class="row" style="gap:10px;align-items:center">
+    <div class="ai-form" id="add">
+        <div class="pv-sel">
             @if ($selLogo !== null)
                 <span class="pvlogo pvsvg" aria-hidden="true">{!! $selLogo !!}</span>
             @else
                 <span class="pvlogo" style="--pv-h:{{ $selMark['hue'] }}" aria-hidden="true">{{ $selMark['initials'] }}</span>
             @endif
-            <h3 style="margin:0">إعدادُ {{ $def['label'] }}
+            <h3>إعدادُ {{ $def['label'] }}
                 <span class="mut mono ltr">{{ $def['litellm_key'] }}</span>
             </h3>
         </div>
@@ -364,13 +356,13 @@
             @endforeach
 
             @if (! empty($def['docs_url']))
-                <div class="sub mut" style="grid-column:1/-1">
+                <div class="sub mut">
                     <a href="{{ $def['docs_url'] }}" target="_blank" rel="noopener">وثائقُ المزوّد ↗</a>
                 </div>
             @endif
 
-            <div style="grid-column:1/-1">
-                <button class="btn" @disabled(! $configured)>➕ أضِف المزوّدَ وأنشئ اعتمادَه</button>
+            <div>
+                <button class="btn p" @disabled(! $configured)>➕ أضِف المزوّدَ وأنشئ اعتمادَه</button>
                 <span class="mut">يُطلَب تأكيدُ هويّتِك قبل الحفظ.</span>
             </div>
         </form>
@@ -378,28 +370,6 @@
 @endif
 @endif
 
-{{-- أنماطُ شبكةِ المزوّدين — تُعرَّف هنا لا في الورقة: شاشةٌ واحدةٌ تستعملها،
-     وحارسُ المفردات يقبل التعريفَ في القالبِ كما يقبله في الورقة. --}}
-<style>
-.pvgrid{display:grid;gap:10px;margin-top:10px;
-        grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-.pvcard{display:flex;gap:10px;align-items:flex-start;padding:10px;
-        border:1px solid var(--line);border-radius:10px;background:var(--cd);
-        color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.pvcard:hover{border-color:var(--p);transform:translateY(-1px)}
-.pvon{border-color:var(--p);box-shadow:0 0 0 1px var(--p) inset}
-.pvlogo{--pv-h:210;flex:0 0 38px;width:38px;height:38px;border-radius:9px;
-        display:flex;align-items:center;justify-content:center;
-        font:600 13px/1 system-ui,sans-serif;letter-spacing:.5px;direction:ltr;
-        color:#fff;background:hsl(var(--pv-h) 52% 42%)}
-.pvsvg{background:transparent;color:var(--tx)}
-.pvsvg svg{width:26px;height:26px;display:block}
-.pvbody{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
-.pvname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pvslug{font-size:11px;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pvmeta{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
-.pvmeta .bdg{font-size:10px;padding:1px 6px}
-@media (max-width:480px){.pvgrid{grid-template-columns:1fr}}
-</style>
+
 
 @endsection

@@ -9,46 +9,33 @@
 <style>@media print{:root,html[data-theme="dark"]{--tx:#111;--cd:#fff;--bg:#fff;--ln:#ccc;color-scheme:light}.noprint{display:none!important}body{background:#fff!important;color:#111!important}.card{box-shadow:none!important;border:0!important}}</style>
 </head>
 <body class="pagedoc">
-<div style="max-width:820px;margin:0 auto">
-    <div class="noprint" style="display:flex;gap:8px;margin-bottom:12px">
+<div class="wq-a4">
+    <div class="noprint wq-tools">
         @unless ($client ?? false)<a class="btn ghost sm" href="{{ route('esign.index') }}">→ رجوع</a>@endunless
-        <button class="btn sm" data-print>🖨️ طباعة / حفظ PDF</button>
+        <button class="btn sm" data-print>طباعة / حفظ PDF</button>
     </div>
-    <div class="card">
-        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:2px solid var(--ln);padding-bottom:12px;margin-bottom:14px">
-            <div>
-                <div class="sub">شهادة إتمام التوقيع الإلكتروني</div>
-                <h2 style="margin:2px 0 6px">{{ $req->title }}</h2>
-                <div class="sub">رمز التحقق <b class="mono ltr">{{ $req->verify_code }}</b>
-                    @if ($req->contract_id && ($c = \App\Models\Contract::find($req->contract_id)))
-                        · العقد <b class="mono ltr">{{ $c->doc_no }}</b>
-                    @endif
-                </div>
-            </div>
-            @if ($qr)
-                <div style="text-align:center">
-                    <div style="background:#fff;padding:6px;border-radius:10px;border:1px solid var(--ln);display:inline-block">{!! $qr !!}</div>
-                    <div class="sub" style="font-size:10px;margin-top:2px">امسح للتحقق</div>
-                </div>
-            @endif
-        </div>
+    <article class="wq-sheet a4">
+        <header><div><small>شهادة إتمام التوقيع الإلكتروني</small><h1>{{ $req->title }}</h1>
+                <p>رمز التحقق <b class="mono ltr">{{ $req->verify_code }}</b>
+                    @if ($req->contract_id && ($c = \App\Models\Contract::find($req->contract_id)))، العقد <b class="mono ltr">{{ $c->doc_no }}</b>@endif</p></div>
+            @if ($qr)<div><span class="wq-qrb">{!! $qr !!}</span><small>امسح للتحقق</small></div>@endif</header>
 
-        <table class="mini" style="margin-bottom:14px">
+        <table class="mini">
             <tr><td>اكتمل التوقيع في</td><td class="mono">{{ $req->signed_at?->format('Y-m-d H:i:s') }}</td></tr>
             <tr><td>نمط التوقيع</td><td>{{ $req->mode ?: 'مفرد' }} — {{ $signers->where('role', 'موقّع')->count() }} موقّع</td></tr>
-            <tr><td>بصمة الوثيقة SHA-256</td><td class="mono ltr" style="font-size:9.5px;word-break:break-all">{{ $req->doc_hash }}</td></tr>
-            <tr><td>رأس سلسلة الأدلة المجمّد</td><td class="mono ltr" style="font-size:9.5px;word-break:break-all">{{ $req->evidence_hash ?: $head }}</td></tr>
+            <tr><td>بصمة الوثيقة SHA-256</td><td class="mono ltr" data-hash>{{ $req->doc_hash }}</td></tr>
+            <tr><td>رأس سلسلة الأدلة المجمّد</td><td class="mono ltr" data-hash>{{ $req->evidence_hash ?: $head }}</td></tr>
             {{-- **الحكمُ لا الرقمُ وحدَه**: طباعةُ المُجمَّد كانت تحجب المحسوب،
                  فعبثٌ بحدثٍ ماضٍ يبقى غيرَ مرئيّ على الوثيقة التي تدّعي إثباته --}}
             @if ($verdict['checked'] ?? false)
                 <tr><td>فحصُ السلسلة</td><td>
                     @if ($verdict['ok'])
-                        <b style="color:var(--ok)">✅ السلسلة سليمة</b> — أُعيد حسابُها الآن فطابقت الرأسَ المجمّد
+                        <b class="ok">✅ السلسلة سليمة</b> — أُعيد حسابُها الآن فطابقت الرأسَ المجمّد
                         @if ($verdict['legacy'] ?? false)<span class="sub"> (بترتيبِ الأحداث المعتمد وقتَ التجميد)</span>@endif
                     @else
-                        <b style="color:var(--bad)">⛔ السلسلة مكسورة</b> — إعادةُ الحساب لا تطابق الرأسَ المجمّد:
+                        <b class="late">⛔ السلسلة مكسورة</b> — إعادةُ الحساب لا تطابق الرأسَ المجمّد:
                         عُدِّل أو حُذف حدثٌ في سجل الأدلة بعد الاكتمال
-                        <div class="mono ltr" style="font-size:9px;word-break:break-all">المحسوب الآن: {{ $verdict['head'] }}</div>
+                        <div class="mono ltr" data-hash>المحسوب الآن: {{ $verdict['head'] }}</div>
                     @endif
                 </td></tr>
             @endif
@@ -62,7 +49,7 @@
                 <tr>
                     {{-- الأثرُ الحسّاس (هوية/IP) للمالك داخلياً فقط — نسخةُ العميل
                          تحمل الاسمَ والوقت لا آثارَ غيره، بنفس سياسة doc.blade.php (v2.323) --}}
-                    <td><b>{{ $s->name }}</b>@if ($s->id_no && ! ($client ?? false))<div class="sub mono ltr" style="font-size:10px">{{ $s->id_no }}</div>@endif</td>
+                    <td><b>{{ $s->name }}</b>@if ($s->id_no && ! ($client ?? false))<div class="sub mono ltr" data-hash>{{ $s->id_no }}</div>@endif</td>
                     <td>{{ $s->role }}</td>
                     <td><span class="bdg {{ $s->status === 'وُقّع' ? 'ok' : ($s->status === 'رُفض' ? 'bad' : 'wn') }}">{{ $s->status }}</span></td>
                     <td class="mono sub">{{ $s->signed_at?->format('Y-m-d H:i:s') ?: '—' }}</td>
@@ -72,27 +59,19 @@
             </tbody>
         </table></div>
 
-        <h3 style="margin:16px 0 6px">سجل الأدلة الكامل</h3>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th>الوقت</th><th>الحدث</th><th>IP</th><th>حلقة السلسلة</th></tr></thead>
-            <tbody>
+        <h3>سجل الأدلة الكامل</h3>
+        <ol class="wq-chain">
             @foreach ($chain as $row)
-                <tr>
-                    <td class="mono sub">{{ $row['e']->created_at }}</td>
-                    <td>{{ \App\Support\Documents\Evidence::label($row['e']->event) }}</td>
-                    <td class="mono ltr sub">{{ ($client ?? false) ? '—' : ($row['e']->ip ?: '—') }}</td>
-                    <td class="mono ltr sub" style="font-size:9.5px">{{ substr($row['hash'], 0, 16) }}…</td>
-                </tr>
+                <li><b>{{ \App\Support\Documents\Evidence::label($row['e']->event) }}</b><time class="mono">{{ $row['e']->created_at }}</time>@unless ($client ?? false)<span class="mono ltr" title="IP">{{ $row['e']->ip ?: '—' }}</span>@endunless<code class="ltr" title="حلقة السلسلة">{{ substr($row['hash'], 0, 16) }}…</code></li>
             @endforeach
-            </tbody>
-        </table></div>
+        </ol>
 
-        <div class="sub" style="margin-top:12px;font-size:11px;line-height:1.8">
+        <div class="wq-nil">
             كل حلقةٍ تُجزّأ فوق سابقتها وفوق بصمة الوثيقة (SHA-256) — أي عبثٍ بحدثٍ ماضٍ يكسر كل ما بعده.
             رأس السلسلة أعلاه جُمّد لحظة اكتمال التوقيع؛ الأحداث اللاحقة (كالتنزيلات) تمدّ السلسلة ولا تمسّ ما جُمّد.
             <br>للتحقق من أصالة الوثيقة: <span class="mono ltr">{{ route('sign.verify') }}</span> — الرمز <b class="mono ltr">{{ $req->verify_code }}</b>
         </div>
-    </div>
+    </article>
 </div>
 </body>
 </html>

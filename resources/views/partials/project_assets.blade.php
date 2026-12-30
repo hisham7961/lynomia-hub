@@ -31,43 +31,15 @@
     }
 @endphp
 
-<div class="card">
-    <h3 class="cardtitle">🖥️ أصولُ المشروع
-        <span class="bdg g">{{ $paActive->count() }} مخصّص</span>
-    </h3>
-    <div class="sub" style="margin-bottom:8px">تخصيصٌ تشغيليٌّ للمشروع — **ليس عهدةً**: قد يبقى الأصلُ بيدِ موظّفٍ أو في محطّةٍ بينما يخدم هذا المشروع.</div>
-
+<section class="wq-box"><h4>أصولُ المشروع <small>{{ $paActive->count() }} مخصّص، تخصيصٌ تشغيليّ لا عهدة</small></h4>
     @if ($paActive->isNotEmpty())
-        <div class="tblwrap"><table>
-            <thead><tr><th>الكود</th><th>الأصل</th><th>النوع</th><th>الحالة</th><th>الغرض</th><th>مُذ</th>@if ($paCanAssign)<th></th>@endif</tr></thead>
-            <tbody>
-            @foreach ($paActive as $pa)
-                <tr>
-                    <td class="mono ltr sub">{{ $pa->asset?->code }}</td>
-                    <td><a href="{{ route('m.show', ['assets', $pa->asset_id]) }}">{{ \Illuminate\Support\Str::limit($pa->asset?->name ?? $pa->asset_id, 40) }}</a></td>
-                    <td class="sub">{{ $pa->asset?->type ?: '—' }}</td>
-                    <td><span class="bdg">{{ $pa->asset?->status ?: '—' }}</span></td>
-                    <td class="sub">{{ $pa->purpose ?: '—' }}</td>
-                    <td class="mono sub">{{ optional($pa->assigned_at)->format('Y-m-d') }}</td>
-                    @if ($paCanAssign)
-                        <td class="acts">
-                            <form method="POST" action="{{ route('assetproject.end', $pa->id) }}" data-confirm="إنهاءُ تخصيصِ هذا الأصلِ للمشروع؟ (لا يمسّ العهدةَ ولا المحطّة)">
-                                @csrf<button class="lnk sub" type="submit" title="إنهاءُ التخصيص">✕ إنهاء</button>
-                            </form>
-                        </td>
-                    @endif
-                </tr>
-            @endforeach
-            </tbody>
-        </table></div>
-    @else
-        @include('partials.empty', ['text' => 'لا توجد أصولٌ مخصّصةٌ لهذا المشروع', 'icon' => '🖥️'])
-    @endif
-
+    <ul class="wq-tagw">@foreach ($paActive as $pa)<li><a class="wq-tagb" href="{{ route('m.show', ['assets', $pa->asset_id]) }}"><bdi class="mono">{{ $pa->asset?->code }}</bdi><b>{{ \Illuminate\Support\Str::limit($pa->asset?->name ?? $pa->asset_id, 40) }}</b></a>
+        <p>{{ $pa->asset?->type ?: '—' }}، {{ $pa->asset?->status ?: '—' }}@if ($pa->purpose)، {{ $pa->purpose }}@endif، مُذ <bdi class="mono">{{ optional($pa->assigned_at)->format('Y-m-d') }}</bdi></p>
+        @if ($paCanAssign)<div class="wq-fa"><form method="POST" action="{{ route('assetproject.end', $pa->id) }}" data-confirm="إنهاءُ تخصيصِ هذا الأصلِ للمشروع؟ (لا يمسّ العهدةَ ولا المحطّة)">@csrf<button>إنهاء</button></form></div>@endif</li>@endforeach</ul>
+    @else<p class="wq-nil">لا توجد أصولٌ مخصّصةٌ لهذا المشروع</p>@endif
     @if ($paCanAssign)
-        <details class="pa-assign" style="margin-top:10px">
-            <summary class="btn sm">➕ تخصيصُ أصلٍ للمشروع</summary>
-            <form method="POST" action="{{ route('projects.assets.assign', $row->id) }}" style="margin-top:10px">
+        <details class="wq-more"><summary>＋ تخصيصُ أصلٍ للمشروع</summary>
+            <form method="POST" action="{{ route('projects.assets.assign', $row->id) }}">
                 @csrf
                 @include('partials.participant_picker', [
                     'candidates' => $paCandidates,
@@ -76,11 +48,10 @@
                     'label'      => 'اختر أصولاً لتخصيصها (تشغيليّاً — لا عهدة)',
                     'emptyHint'  => 'لا أصولَ متاحةً للتخصيصِ ضمنَ نطاقِ المشروع.',
                 ])
-                <label class="lbl" style="margin-top:8px">الغرض (اختياريّ)</label>
-                <input class="inp" name="purpose" maxlength="120" placeholder="مثال: خادمُ مشروع · جهازُ اختبار · وحدةُ عرض">
-                <button class="btn p" type="submit" style="margin-top:10px">تخصيصُ الأصول</button>
+                <label class="wq-why">الغرض (اختياريّ)
+                <input class="inp" name="purpose" maxlength="120" placeholder="مثال: خادمُ مشروع · جهازُ اختبار · وحدةُ عرض"></label>
+                <button class="btn p" type="submit">تخصيصُ الأصول</button>
             </form>
         </details>
     @endif
-</div>
-<style>.pa-assign summary { cursor:pointer; list-style:none } .pa-assign summary::-webkit-details-marker { display:none }</style>
+</section>

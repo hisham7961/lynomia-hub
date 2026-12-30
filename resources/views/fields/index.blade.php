@@ -4,48 +4,50 @@
 <div class="hero">
     <div>
         <h2>🧩 باني الحقول المخصصة</h2>
-        <div class="sub">أضف حقولاً لأي وحدة بلا كود — تظهر فوراً في نماذج الإضافة والتعديل وصفحة العرض، وتُستورد بمفاتيح cf_*</div>
+        <div class="sub">حقلٌ تضيفه هنا يظهر فوراً في نموذج الوحدة وصفحة سجلّها</div>
     </div>
 </div>
 
-<div class="card" style="max-width:760px">
-    <form method="GET" class="crow">
-        <select class="inp" name="m" data-submit-on-change style="max-width:280px">
-            <option value="">— اختر الوحدة —</option>
-            @foreach (hub_modules() as $mk => $md)
-                <option value="{{ $mk }}" @selected($module === $mk)>{{ $md['label'] }}</option>
-            @endforeach
-        </select>
-        <noscript><button class="btn sm">عرض</button></noscript>
-    </form>
-</div>
-
-@if ($module)
-    <div class="card" style="max-width:760px">
-        <h3>حقول «{{ hub_mod($module)['label'] }}» المخصصة <span class="bdg g">{{ count($fields) }}</span></h3>
-        <table class="mini">
+{{-- يسارٌ يختار الوحدة، ووسطٌ يُري الحقولَ كما ستظهر في النموذج، ثم صانعُ الحقل --}}
+<form method="GET" class="rz-pick">
+    <label for="rz-m">الوحدة</label>
+    <select class="inp" id="rz-m" name="m" data-submit-on-change>
+        <option value="">— اختر الوحدة —</option>
+        @foreach (hub_modules() as $mk => $md)
+            <option value="{{ $mk }}" @selected($module === $mk)>{{ $md['label'] }}</option>
+        @endforeach
+    </select>
+    <noscript><button class="btn sm">عرض</button></noscript>
+</form>
+@if (! $module)
+    @include('partials.empty', ['icon' => '🧩', 'text' => 'اختر وحدةً لترى حقولها المضافة وتزيد عليها'])
+@else
+<div class="rz-fields">
+    <section class="rz-sheet" aria-labelledby="rz-fh">
+        <header><h3 id="rz-fh">حقول «{{ hub_mod($module)['label'] }}» المضافة</h3><b>{{ count($fields) }}</b></header>
+        <ul>
             @forelse ($fields as $f)
-                <tr>
-                    <td><b>{{ $f['label'] }}</b> @if (! empty($f['required']))<b class="req">*</b>@endif
-                        <div class="sub">{{ $types[$f['type']] ?? $f['type'] }}{{ ($f['type'] ?? '') === 'ref' ? ' ← ' . ($refs[$f['ref']] ?? $f['ref']) : '' }}{{ ! empty($f['options']) ? ': ' . implode('، ', $f['options']) : '' }} · <span class="mono ltr">{{ $f['key'] }}</span></div></td>
-                    <td class="acts">
-                        <form method="POST" action="{{ route('fields.destroy', [$module, $f['key']]) }}" data-confirm="حذف الحقل من النماذج؟ القيم المخزنة تبقى.">
-                            @csrf @method('DELETE')<button class="btn ghost xs" style="color:var(--bad)">حذف</button>
-                        </form></td>
-                </tr>
+                @php $ft = $f['type'] ?? 'text'; @endphp
+                <li>
+                    <div><b>{{ $f['label'] }} @if (! empty($f['required']))<i class="req" title="إلزامي">*</i>@endif</b>
+                        <small>{{ $types[$ft] ?? $ft }}{{ $ft === 'ref' ? ' ← ' . ($refs[$f['ref']] ?? $f['ref']) : '' }}، <bdi class="mono ltr">{{ $f['key'] }}</bdi></small></div>
+                    <div class="rz-as {{ 'is-' . $ft }}" aria-hidden="true">@if (! empty($f['options']))@foreach ($f['options'] as $o)<span>{{ $o }}</span>@endforeach @endif</div>
+                    <form method="POST" action="{{ route('fields.destroy', [$module, $f['key']]) }}" data-confirm="حذف الحقل من النماذج؟ القيم المخزنة تبقى.">
+                        @csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف {{ $f['label'] }}">حذف</button>
+                    </form>
+                </li>
             @empty
-                <tr><td class="sub" style="padding:12px">لا حقول مخصصة بعد لهذه الوحدة</td></tr>
+                <li class="nil">لا حقول مضافة لهذه الوحدة بعد</li>
             @endforelse
-        </table>
-    </div>
-
-    <div class="card" style="max-width:760px">
-        <h3>＋ حقل جديد في «{{ hub_mod($module)['label'] }}»</h3>
+        </ul>
+    </section>
+    <section class="rz-make ff" aria-labelledby="rz-nh">
+        <h3 id="rz-nh">حقل جديد</h3>
         <form method="POST" action="{{ route('fields.store') }}">
             @csrf
             <input type="hidden" name="m" value="{{ $module }}">
             <div class="fg">
-                <div class="fld"><label>اسم الحقل <b class="req">*</b></label>
+                <div class="fld fw"><label>اسم الحقل <b class="req">*</b></label>
                     <input class="inp" name="label" value="{{ old('label') }}" required maxlength="120" placeholder="مثال: رقم السجل التجاري">
                     @error('label')<span class="ferr">{{ $message }}</span>@enderror</div>
                 <div class="fld"><label>النوع <b class="req">*</b></label>
@@ -65,6 +67,8 @@
             </div>
             <div class="formfoot"><button class="btn p">إضافة الحقل</button></div>
         </form>
-    </div>
+        <small>للاستيراد من ملف: عنوانُ العمود <bdi class="mono ltr">cf_*</bdi></small>
+    </section>
+</div>
 @endif
 @endsection

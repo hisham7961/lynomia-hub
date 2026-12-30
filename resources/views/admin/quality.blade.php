@@ -18,8 +18,7 @@
         <nav class="crumbs" aria-label="مسار التنقل"><span>النظام</span><span aria-hidden="true">‹</span><b>مركز الجودة والإنجاز</b></nav>
         <h2>🧹 مركز الجودة والإنجاز</h2>
         <div class="sub">
-            مركزٌ واحدٌ بتبويبات فوق المحرّكات القائمة: <b>كلُّ رقمٍ من محرّكه وحدَه</b> —
-            ولا درجةَ مركّبةٌ تجمعها، فمن يقرأ رقماً مركّباً لا يعرف ما الذي يُصلحه ليرفعه.
+            كلُّ رقمٍ من محرّكه وحدَه — ولا درجةَ مركّبةٌ تجمعها
         </div>
     </div>
     <a class="btn ghost sm" href="{{ request()->url() . '?' . http_build_query(collect(request()->query())->filter(fn ($v) => ! is_array($v))->all() + ['fresh' => 1]) }}">🔄 أعد الحساب</a>
@@ -42,7 +41,7 @@
      التحسّن. و**ما لا يُقاس يُكتب «—» لا صفراً**: صفرٌ مكانَ قياسٍ لم يقع
      يرسم انهياراً لم يحدث، ويُقرأ حكماً وهو غياب. --}}
 @if ($tab === 'overview')
-    @include('partials.cc.kpis', ['items' => [
+    @php $qcItems = [
         ['label' => '🎯 جودة البيانات', 'value' => $qcPct($ov['quality']['score']),
          'tone' => $ov['quality']['score'] >= 95 ? 'ok' : ($ov['quality']['score'] >= 80 ? 'wn' : 'bad'),
          'sub' => number_format($ov['quality']['defects']) . ' نقصاً في ' . $ov['quality']['checks'] . ' فحصاً',
@@ -100,81 +99,75 @@
             : 'نقطةَ جودةٍ عبر ' . $ov['improve']['points'] . ' لقطة',
          'url' => route('quality.index', ['tab' => 'trends']),
          'hint' => 'DataQuality::history — فرقُ الدرجة بين أوّل لقطةٍ وآخرها'],
-    ]])
+    ];
+        $qcScale = [$ov['quality']['score'], $ov['completion']['value'], $ov['ontime']['pct'],
+            $ov['open'] ? round($ov['overdue'] * 100 / $ov['open']) : null,
+            $ov['kpis']['total'] ? round($ov['kpis']['on'] * 100 / $ov['kpis']['total']) : null, $ov['okr']['avg'], null, null];
+        $qcZones = [['البيانات', 'هل نثق بما سُجّل؟', 'petrol', [0, 7]], ['العمل', 'هل يُنجَز في وقته؟', 'aqua', [1, 2, 3]], ['الغايات', 'هل نقترب منها؟', 'violet', [4, 5, 6]]];
+    @endphp
+
+    <div class="tc-map">
+        @foreach ($qcZones as [$zl, $zq, $zh, $zi])
+            <section class="{{ 'h-' . $zh }}">
+                <h3>{{ $zl }}<small>{{ $zq }}</small></h3>
+                @foreach ($zi as $n => $ix)
+                    @php $q = $qcItems[$ix]; $sc = $qcScale[$ix]; $tn = 't-' . (['ok' => 'ok', 'wn' => 'wn', 'bad' => 'bad'][$q['tone']] ?? 'g'); @endphp
+                    @if ($q['url'])<a class="{{ $tn }} {{ $n ? '' : 'prime' }}" href="{{ $q['url'] }}" title="{{ $q['hint'] }}">@else<div class="{{ $tn }} {{ $n ? '' : 'prime' }}" title="{{ $q['hint'] }}">@endif
+                        <span>{{ preg_replace('/^[^\p{Arabic}]+/u', '', $q['label']) }}</span>
+                        <b>{{ $q['value'] }}</b>
+                        @if ($sc !== null)<i aria-hidden="true" style="--w:{{ max(0, min(100, $sc)) }}%"></i>@endif
+                        <small>{{ $q['sub'] }}</small>
+                    @if ($q['url'])</a>@else</div>@endif
+                @endforeach
+            </section>
+        @endforeach
+    </div>
 
     {{-- المصارحةُ اللازمة (§6.1): المؤشّرُ يعدّ حالةَ إغلاقٍ واحدة بينما سجلُّ
          الوحدة يعرف غيرَها — نسبةٌ ناقصةٌ تبدو كاملةً أخطرُ من رقمٍ غائب. --}}
     @if (! empty($ov['completion']['gap']))
-        <div class="card" style="margin-bottom:12px">
-            <div class="sub" style="line-height:2">
-                ⚠️ <b>«إنجاز العمل» يقيس جزءاً من المغلق.</b>
-                معادلةُ المؤشّر ترشّح حالةً واحدة، وسجلُّ المهامّ يعدّ
+        <details class="tc-note"><summary>⚠️ «إنجاز العمل» يقيس جزءاً من المغلق</summary>
+            <p>معادلةُ المؤشّر ترشّح حالةً واحدة، وسجلُّ المهامّ يعدّ
                 {{ collect($ov['completion']['gap'])->map(fn ($s) => '«' . $s . '»')->implode(' و') }}
                 حالةَ إغلاقٍ أيضاً (قاموس <span class="mono ltr">hub_closed_scope</span>) — فهي خارج البسط.
                 والالتزامُ والمنجَزُ في تبويب <a href="{{ route('quality.index', ['tab' => 'execution']) }}">التنفيذ</a>
-                محسوبان من ختم <span class="mono ltr">completed_at</span> الذي يُختم عند كلّ حالةِ إنجاز.
-            </div>
-        </div>
+                محسوبان من ختم <span class="mono ltr">completed_at</span> الذي يُختم عند كلّ حالةِ إنجاز.</p>
+        </details>
     @endif
 
-    <div class="card" style="margin-bottom:12px">
-        <h3 class="cardtitle">📈 مسار درجة الجودة</h3>
-        <div class="sub" style="margin-bottom:8px">
-            من اللقطة اليومية نفسِها التي تُغذّي بطاقةَ «اتّجاه التحسّن» — لا سلسلةَ ثانية.
-        </div>
+    <section class="tc-plain">
+        <h3>مسار درجة الجودة <small>من اللقطة اليومية نفسِها</small></h3>
         @include('partials.cc.trend', ['series' => $ov['improve']['series'], 'unit' => '٪',
             'empty' => 'لا لقطات بعد — تُكتب مع أتمتة الصباح، أو فوراً بـ hub:quality-snapshot'])
-    </div>
+    </section>
 
-    <div class="card">
-        <h3 class="cardtitle">🧭 من أين جاء كلُّ رقم</h3>
-        <div class="sub" style="line-height:2">
+    <details class="tc-note"><summary>من أين جاء كلُّ رقم</summary><p>
             لا رقمَ في هذه الشاشة محسوبٌ فيها: <b>جودةُ البيانات</b> من مسح <span class="mono ltr">DataQuality</span> ·
             <b>إنجازُ العمل</b> من مؤشّرات KPI · <b>الالتزامُ والمتأخّر</b> من <span class="mono ltr">ExecutionStats</span> ·
             <b>المؤشّرات</b> من <span class="mono ltr">KpiCentre</span> · <b>الأهداف</b> من <span class="mono ltr">hub_okr_board</span> ·
             <b>المخاطر</b> من لوح المالك · <b>الاتّجاه</b> من اللقطة اليومية.
-            <br>و<b>لا درجةَ مركّبةٌ واحدة</b>: جمعُ ثمانيةِ مقاييسَ في رقمٍ بوزنٍ مخترع يُخفي أيَّها انهار.
-        </div>
-    </div>
+            <br>و<b>لا درجةَ مركّبةٌ واحدة</b>: جمعُ ثمانيةِ مقاييسَ في رقمٍ بوزنٍ مخترع يُخفي أيَّها انهار.</p>
+    </details>
 @endif
 
 {{-- ═══════════ ② تبويبُ البيانات — للمالك وحدَه ═══════════ --}}
 @if ($tab === 'data')
-    <div class="cards" style="margin-bottom:12px">
-        <div class="kpi {{ $totals['score'] >= 95 ? 'ok' : ($totals['score'] >= 80 ? 'wn' : 'bad') }}">
-            <div class="lbl">🎯 درجة الجودة</div>
-            <div class="val">{{ $totals['score'] }}٪</div>
-            <div class="sub">
-                @if ($history['delta'] === null) أول قياس
-                @elseif ($history['delta'] > 0) <b>▲ {{ $history['delta'] }}</b> نقطة خلال شهرين
-                @elseif ($history['delta'] < 0) <b>▼ {{ abs($history['delta']) }}</b> نقطة — تراجُع
-                @else مستقرة @endif
-            </div>
-        </div>
-        <div class="kpi {{ $totals['defects'] ? 'wn' : 'ok' }}">
-            <div class="lbl">🔧 نواقص مفتوحة</div>
-            <div class="val">{{ number_format($totals['defects']) }}</div>
-            <div class="sub">في {{ $totals['checks'] }} فحصاً</div>
-        </div>
-        <div class="kpi ok">
-            <div class="lbl">🏅 أُصلح</div>
-            <div class="val">{{ $history['fixed'] !== null && $history['fixed'] > 0 ? number_format($history['fixed']) : '—' }}</div>
-            <div class="sub">نقصاً أُغلق منذ أول قياس</div>
-        </div>
-        <div class="kpi ok">
-            <div class="lbl">✨ وحدات نظيفة</div>
-            <div class="val">{{ $totals['clean'] }}/{{ $totals['modules'] }}</div>
-            <div class="sub">بلا أي نقص</div>
-        </div>
-        <div class="kpi">
-            <div class="lbl">📇 سجلات مفحوصة</div>
-            <div class="val">{{ number_format($totals['rows']) }}</div>
-            <div class="sub">آخر فحص {{ \Illuminate\Support\Carbon::parse($totals['at'])->diffForHumans() }}</div>
-        </div>
-    </div>
+    <section class="tc-dq {{ $totals['score'] >= 95 ? 't-ok' : ($totals['score'] >= 80 ? 't-wn' : 't-bad') }}">
+        <div class="big"><span>درجة الجودة</span><b>{{ $totals['score'] }}٪</b><i aria-hidden="true" style="--w:{{ max(0, min(100, $totals['score'])) }}%"></i>
+            <small>@if ($history['delta'] === null) أول قياس
+                @elseif ($history['delta'] > 0) ▲ {{ $history['delta'] }} نقطة خلال شهرين
+                @elseif ($history['delta'] < 0) ▼ {{ abs($history['delta']) }} نقطة — تراجُع
+                @else مستقرة @endif</small></div>
+        <dl>
+            <div><dt>نواقص مفتوحة<small>في {{ $totals['checks'] }} فحصاً</small></dt><dd>{{ number_format($totals['defects']) }}</dd></div>
+            <div><dt>أُصلح<small>منذ أول قياس</small></dt><dd>{{ $history['fixed'] !== null && $history['fixed'] > 0 ? number_format($history['fixed']) : '—' }}</dd></div>
+            <div><dt>وحدات نظيفة<small>بلا أي نقص</small></dt><dd>{{ $totals['clean'] }}/{{ $totals['modules'] }}</dd></div>
+            <div><dt>سجلات مفحوصة<small>آخر فحص {{ \Illuminate\Support\Carbon::parse($totals['at'])->diffForHumans() }}</small></dt><dd>{{ number_format($totals['rows']) }}</dd></div>
+        </dl>
+    </section>
 
     @if ($clean)
-        <div class="card"><div class="empty"><span class="big">🎉</span>بياناتك نظيفة — لا مكررات ولا نواقص مكتشفة</div></div>
+        @include('partials.empty', ['icon' => '🎉', 'text' => 'بياناتك نظيفة — لا مكررات ولا نواقص مكتشفة'])
     @endif
 
     {{-- الاحتفاء: ما اكتمل يُذكر كما يُذكر ما نقص --}}
@@ -182,27 +175,26 @@
         $cleanMods = collect($byMod)->filter(fn ($m) => $m['defects'] === 0)->sortByDesc('rows')->take(14);
         $near = collect($byMod)->filter(fn ($m) => $m['defects'] > 0 && $m['score'] >= 90)->sortByDesc('score')->take(6);
     @endphp
-    <div class="card" style="margin-bottom:12px">
-        <h3>🏆 أنظف الوحدات <span class="sub">(بلا نقصٍ واحد)</span></h3>
-        @if ($cleanMods->isNotEmpty())
-            <div class="crow" style="gap:6px;flex-wrap:wrap;margin-top:6px">
-                @foreach ($cleanMods as $mk => $m)
-                    <a class="bdg ok" href="{{ route('m.index', $mk) }}">✅ {{ $m['label'] }} · {{ number_format($m['rows']) }}</a>
+    {{-- خريطةُ الوحدات: كلُّ وحدةٍ خانةٌ بدرجتها، والأضعفُ أولاً. النقصُ يُكتب رقماً لا لوناً وحدَه --}}
+    @if (count($byMod))
+        <section class="tc-heat">
+            <h3>خريطة الوحدات <small>الأضعف أولاً · أنظف الوحدات في آخرها</small></h3>
+            @if ($near->isNotEmpty())
+                <p class="tc-say">على وشك الاكتمال:
+                    @foreach ($near as $mk => $m)<a class="bdg wn" href="{{ route('m.index', $mk) }}">{{ $m['label'] }} · بقي {{ number_format($m['defects']) }}</a> @endforeach
+                </p>
+            @endif
+            <div>
+                @foreach (collect($byMod)->sortBy('score') as $mk => $m)
+                    <a href="{{ route('m.index', $mk) }}" class="{{ $m['score'] >= 95 ? 't-ok' : ($m['score'] >= 80 ? 't-wn' : 't-bad') }} {{ $m['defects'] ? '' : 'full' }}" style="--w:{{ max(0, min(100, $m['score'])) }}%">
+                        <span>{{ $m['label'] }}</span><b>{{ $m['score'] }}٪</b><small>{{ $m['defects'] ? number_format($m['defects']) . ' نقصاً' : 'بلا نقص' }} · {{ number_format($m['rows']) }}</small></a>
                 @endforeach
             </div>
-        @else
-            <div class="sub" style="margin-top:6px">لا وحدة اكتملت بعد — أول وحدةٍ تبلغ ١٠٠٪ تُذكر هنا.</div>
-        @endif
-
-        @if ($near->isNotEmpty())
-            <div class="sub" style="margin-top:10px">🎯 <b>على وشك الاكتمال</b> — أقرب ما يُغلَق:</div>
-            <div class="crow" style="gap:6px;flex-wrap:wrap;margin-top:5px">
-                @foreach ($near as $mk => $m)
-                    <a class="bdg wn" href="{{ route('m.index', $mk) }}">{{ $m['label'] }} · بقي {{ number_format($m['defects']) }}</a>
-                @endforeach
-            </div>
-        @endif
-    </div>
+            @if ($cleanMods->isEmpty())<p class="tc-none">لا وحدة اكتملت بعد — أول وحدةٍ تبلغ ١٠٠٪ تُذكر هنا.</p>@endif
+        </section>
+    @else
+        <p class="tc-none">أنظف الوحدات: لا وحدات مفحوصة بعد.</p>
+    @endif
 
     {{-- ═══════════ معاينةُ الدمج (WP-8.3 · spec §6.4 · §31) ═══════════
          الدمجُ فعلٌ لا رجعةَ فيه بنقرة، وكان يقع بلا أن يرى أحدٌ ما سيتحرّك.
@@ -211,62 +203,51 @@
          ستُملأ ومن أين. --}}
     @php $mp = session('mergePreview'); @endphp
     @if ($mp)
-        <div class="card" style="border:2px solid var(--wn);margin-bottom:12px">
-            <h3>👁 معاينة الدمج <span class="sub">— لم يُكتب شيءٌ بعد</span></h3>
-            <div class="sub" style="margin-bottom:8px">
-                سببُ الترجيح: <b>{{ $mp['byLabel'] }}</b> ·
-                الحقلُ المطابق: <bdi class="mono ltr">{{ $mp['match'] }}</bdi> ·
-                ستُعاد <b>{{ number_format($mp['moving']) }}</b> إشارة إلى «{{ $mp['keepName'] }}»،
-                والمدموجون إلى سلة المحذوفات (حذفٌ ناعمٌ قابلٌ للتراجع) بقيدِ تدقيقٍ باسمك.
-            </div>
-            <div class="tblwrap"><table class="tbl">
-                <thead><tr><th scope="col">الدور</th><th scope="col">الاسم</th><th scope="col">البريد</th>
-                    <th scope="col">الهاتف</th><th scope="col">أُنشئ</th><th scope="col">مراجعه</th></tr></thead>
-                <tbody>
+        <section class="tc-merge">
+            <h3>👁 معاينة الدمج <small>لم يُكتب شيءٌ بعد</small></h3>
+            <p class="sub">سببُ الترجيح: <b>{{ $mp['byLabel'] }}</b> · الحقلُ المطابق: <bdi class="mono ltr">{{ $mp['match'] }}</bdi></p>
+            <div class="pair">
                 @foreach ($mp['rows'] as $row)
-                    <tr>
-                        <td>@if ($row['role'] === 'keep')<span class="bdg ok">يبقى</span>@else<span class="bdg wn">يُدمج</span>@endif</td>
-                        <td><a href="{{ route('m.show', ['clients', $row['id']]) }}" target="_blank" rel="noopener">{{ $row['name'] }}</a></td>
-                        <td><bdi class="mono ltr">{{ $row['email'] ?: '—' }}</bdi></td>
-                        <td><bdi class="mono ltr">{{ $row['phone'] ?: '—' }}</bdi></td>
-                        <td><bdi class="mono ltr">{{ \Illuminate\Support\Str::limit($row['created_at'], 10, '') ?: '؟' }}</bdi></td>
-                        <td><b>{{ number_format($row['refs']) }}</b>
-                            @if ($row['byMod'])
-                                <div class="sub">{{ collect($row['byMod'])->map(fn ($n, $l) => $l . ' ' . $n)->implode(' · ') }}</div>
-                            @endif
-                        </td>
-                    </tr>
+                    <article class="{{ $row['role'] === 'keep' ? 'keep' : '' }}">
+                        @if ($row['role'] === 'keep')<span class="bdg ok">يبقى</span>@else<span class="bdg wn">يُدمج</span>@endif
+                        <a href="{{ route('m.show', ['clients', $row['id']]) }}" target="_blank" rel="noopener">{{ $row['name'] }}</a>
+                        <dl>
+                            <div><dt>البريد</dt><dd><bdi class="mono ltr">{{ $row['email'] ?: '—' }}</bdi></dd></div>
+                            <div><dt>الهاتف</dt><dd><bdi class="mono ltr">{{ $row['phone'] ?: '—' }}</bdi></dd></div>
+                            <div><dt>أُنشئ</dt><dd><bdi class="mono ltr">{{ \Illuminate\Support\Str::limit($row['created_at'], 10, '') ?: '؟' }}</bdi></dd></div>
+                            <div><dt>مراجعه</dt><dd><b>{{ number_format($row['refs']) }}</b>@if ($row['byMod'])<small> {{ collect($row['byMod'])->map(fn ($n, $l) => $l . ' ' . $n)->implode(' · ') }}</small>@endif</dd></div>
+                        </dl>
+                    </article>
                 @endforeach
-                </tbody>
-            </table></div>
+            </div>
+            <p>ستُعاد <b>{{ number_format($mp['moving']) }}</b> إشارة إلى «{{ $mp['keepName'] }}»، والمدموجون إلى سلة المحذوفات (حذفٌ ناعمٌ قابلٌ للتراجع) بقيدِ تدقيقٍ باسمك.</p>
             @if ($mp['fill'])
-                <div class="sub" style="margin-top:8px">🧩 <b>فراغاتٌ ستُملأ في الباقي:</b>
-                    {{ collect($mp['fill'])->map(fn ($f) => $f['label'] . ($f['value'] ? ' = ' . $f['value'] : '') . ' (من ' . $f['from'] . ')')->implode(' · ') }}
-                </div>
+                <p><b>فراغاتٌ ستُملأ في الباقي:</b>
+                    {{ collect($mp['fill'])->map(fn ($f) => $f['label'] . ($f['value'] ? ' = ' . $f['value'] : '') . ' (من ' . $f['from'] . ')')->implode(' · ') }}</p>
             @endif
-            <form method="POST" action="{{ route('quality.merge') }}" style="margin-top:10px">
+            <form method="POST" action="{{ route('quality.merge') }}">
                 @csrf
                 <input type="hidden" name="keep" value="{{ $mp['keep'] }}">
                 <input type="hidden" name="ids" value="{{ implode(',', $mp['ids']) }}">
                 <button class="btn sm" data-confirm="تنفيذ الدمج كما عُرض؟ يُكتب قيدُ تدقيقٍ والمدموجون إلى السلة.">🔀 نفّذ الدمج كما عُرض</button>
             </form>
-        </div>
+        </section>
     @endif
 
     @if ($groups)
         @php $qcDupBy = \App\Http\Controllers\Web\QualityController::DUP_BY; @endphp
-        <div class="card">
-            <h3>👥 عملاء يُرجّح تكرارهم ({{ count($groups) }} مجموعة)</h3>
+        <section class="tc-dups">
+            <h3>عملاء يُرجّح تكرارهم <small>{{ count($groups) }} مجموعة</small></h3>
             <div class="sub" style="margin-bottom:10px">اختر السجل الأساسي ثم <b>عايِن</b> — المعاينة تقول كم إشارةً ستتحرك ولكل مرشّحٍ مراجعُه، ثم يُنفَّذ الدمج: تُعاد كل الإشارات (عقود، عروض، اجتماعات، قرارات، تعليقات) إلى الباقي، وتُملأ فراغاته من المدموجين، والمدموجون إلى سلة المحذوفات (قابل للتراجع) بقيدِ تدقيق.</div>
             @foreach ($groups as $ids => $g)
-                <form method="POST" action="{{ route('quality.merge.preview') }}" style="border:1px solid var(--brd);border-radius:12px;padding:12px;margin-bottom:10px">
+                <form method="POST" action="{{ route('quality.merge.preview') }}" class="twin">
                     @csrf
                     <input type="hidden" name="ids" value="{{ $ids }}">
                     <div class="sub" style="margin-bottom:6px">تشابه: {{ $qcDupBy[$g['by']] ?? $g['by'] }} ·
                         <bdi class="mono ltr">{{ $g['match'] }}</bdi></div>
                     @foreach ($g['rows'] as $i => $c)
-                        <div style="display:flex;gap:8px;align-items:center;padding:4px 0;flex-wrap:wrap">
-                            <label style="display:flex;gap:8px;align-items:center">
+                        <div class="one">
+                            <label>
                                 <input type="radio" name="keep" value="{{ $c['id'] }}" @checked($i === 0)>
                                 <b>{{ $c['name'] }}</b>
                             </label>
@@ -282,68 +263,46 @@
                     </div>
                 </form>
             @endforeach
-        </div>
+        </section>
     @endif
 
     {{-- النواقص: مرتَّبةٌ بالشدّة قبل العدد، ولكلٍّ رابطٌ يفتح سجلاته بالضبط --}}
     @if ($checks)
-        <div class="card pad0" style="margin-top:12px">
-            <h3 class="cardtitle" style="padding:12px 14px 0">🔧 النواقص — {{ count($checks) }} فحصاً مفتوحاً</h3>
-            <div class="sub" style="padding:0 14px 8px">
-                الفحوص مشتقّةٌ من سجل الوحدات: حقلٌ مطلوبٌ فارغ · مرجعٌ معلّق · تاريخُ انتهاءٍ ناقص ·
-                بريدٌ أو رابطٌ فاسد · سجلٌ بلا شركة · حالةٌ خارج الخيارات — لكل وحدةٍ وكل حقل.
-                <br>والترتيب <b>بالشدّة قبل العدد</b>: مرجعٌ ماليٌّ واحدٌ مكسور يسبق آلافَ «بلا شركة».
-            </div>
+        <section class="tc-gaps">
+            <h3>النواقص <small>{{ count($checks) }} فحصاً مفتوحاً · الشدّة قبل العدد</small></h3>
             {{-- توزيعُ الشدّة (WP-8.2 · spec §6.3) — كلُّ رقمٍ مجموعُ سجلات فحوصِ تلك الشدّة --}}
             @php $dqSev = $totals['sev'] ?? []; @endphp
             @if (array_sum($dqSev))
-                <div class="crow" style="gap:6px;flex-wrap:wrap;padding:0 14px 10px">
+                <ul class="mix">
                     @foreach (array_reverse(Severity::LEVELS) as $lvl)
                         @continue (empty($dqSev[$lvl]))
-                        <span class="bdg {{ Severity::TONE[$lvl] }}">
-                            {{ Severity::LABELS[$lvl] }} · {{ number_format($dqSev[$lvl]) }}
-                        </span>
+                        <li class="{{ 't-' . (Severity::TONE[$lvl] ?: 'g') }}" style="--g:{{ max(1, round($dqSev[$lvl] * 100 / array_sum($dqSev))) }}"><b>{{ number_format($dqSev[$lvl]) }}</b> {{ Severity::LABELS[$lvl] }}</li>
                     @endforeach
-                </div>
+                </ul>
             @endif
-            <div class="tblwrap"><table class="tbl">
-                <thead><tr><th scope="col">الشدّة</th><th scope="col">الوحدة</th><th scope="col">النقص</th>
-                           <th scope="col">العدد</th><th scope="col">عيّنة</th><th scope="col" class="acts">افتح</th></tr></thead>
-                <tbody>
-                @foreach ($checks as $c)
-                    @php $dqLvl = $c['sev'] ?? \App\Support\Insights\DataQuality::severity($c); @endphp
-                    <tr>
-                        <td><span class="bdg {{ Severity::tone($dqLvl) }}">{{ Severity::label($dqLvl) }}</span></td>
-                        <td><a href="{{ route('m.index', $c['module']) }}">{{ hub_mod($c['module'])['label'] ?? $c['module'] }}</a>
-                            <div class="sub">{{ number_format($c['total']) }} سجلاً</div></td>
-                        <td><b>{{ $c['label'] }}</b>
-                            <div class="sub" style="line-height:1.8">{{ $c['why'] }}</div>
-                            <div class="sub"><b>العلاج:</b> {{ $c['fix'] }}</div></td>
-                        <td>
-                            <span class="bdg {{ $c['count'] / max(1, $c['total']) > 0.3 ? 'bad' : 'wn' }}">{{ number_format($c['count']) }}</span>
-                            <div class="sub">{{ (int) round($c['count'] / max(1, $c['total']) * 100) }}٪</div>
-                        </td>
-                        <td class="sub">
-                            @foreach (array_slice($c['sample'], 0, 3) as $s)
-                                <a href="{{ route('m.edit', [$c['module'], $s['id']]) }}">{{ \Illuminate\Support\Str::limit($s['name'], 26) }}</a>@if (! $loop->last) · @endif
-                            @endforeach
-                        </td>
-                        <td class="acts">
-                            <a class="btn ghost xs" href="{{ route('m.index', $c['module']) }}?qc={{ urlencode($c['key']) }}">
-                                افتح الـ{{ number_format($c['count']) }} ←
-                            </a>
-                        </td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table></div>
-        </div>
+            @foreach ($checks as $c)
+                @php $dqLvl = $c['sev'] ?? \App\Support\Insights\DataQuality::severity($c); $dqPct = (int) round($c['count'] / max(1, $c['total']) * 100); @endphp
+                <article class="{{ 't-' . (Severity::tone($dqLvl) ?: 'g') }}">
+                    <div class="n"><b>{{ number_format($c['count']) }}</b><small>{{ $dqPct }}٪ من {{ number_format($c['total']) }}</small><i aria-hidden="true" style="--w:{{ $dqPct }}%"></i></div>
+                    <div class="t"><p><span class="tc-lamp" title="الشدّة">{{ Severity::label($dqLvl) }}</span> <a href="{{ route('m.index', $c['module']) }}">{{ hub_mod($c['module'])['label'] ?? $c['module'] }}</a></p>
+                        <h4>{{ $c['label'] }}</h4>
+                        <p>{{ $c['why'] }}</p><p><b>العلاج:</b> {{ $c['fix'] }}</p></div>
+                    <div class="s">
+                        @foreach (array_slice($c['sample'], 0, 3) as $s)
+                            <a href="{{ route('m.edit', [$c['module'], $s['id']]) }}">{{ \Illuminate\Support\Str::limit($s['name'], 26) }}</a>
+                        @endforeach
+                        <a class="btn ghost xs" href="{{ route('m.index', $c['module']) }}?qc={{ urlencode($c['key']) }}">افتح الـ{{ number_format($c['count']) }} ←</a>
+                    </div>
+                </article>
+            @endforeach
+            <details class="tc-note"><summary>ما الذي يُفحص؟</summary><p>الفحوص مشتقّةٌ من سجل الوحدات: حقلٌ مطلوبٌ فارغ · مرجعٌ معلّق · تاريخُ انتهاءٍ ناقص · بريدٌ أو رابطٌ فاسد · سجلٌ بلا شركة · حالةٌ خارج الخيارات — لكل وحدةٍ وكل حقل. مرجعٌ ماليٌّ واحدٌ مكسور يسبق آلافَ «بلا شركة».</p></details>
+        </section>
     @endif
 
     {{-- درجة كل وحدة: أين نقف بالتفصيل --}}
     @if (count($byMod))
-        <div class="card pad0" style="margin-top:12px">
-            <h3 class="cardtitle" style="padding:12px 14px 0">📊 درجة كل وحدة</h3>
+        <details class="tc-ledger">
+            <summary>جدول الوحدات بالاتّجاه وعمر النقص</summary>
             <div class="tblwrap"><table class="tbl">
                 <thead><tr><th scope="col">الوحدة</th><th scope="col">السجلات</th><th scope="col">النواقص</th>
                            <th scope="col">الأشدّ</th><th scope="col">الفحوص المفتوحة</th>
@@ -398,123 +357,84 @@
                 @endforeach
                 </tbody>
             </table></div>
-        </div>
+        </details>
     @endif
 
-    <div class="card" style="margin-top:12px">
-        <div class="sub" style="line-height:2">
+    <details class="tc-note"><summary>كيف تُحسب الدرجة</summary>
+        <p>
             <b>الدرجة</b> = ١٠٠ − (النواقص ÷ السجلات). و<b>الفحوص مشتقّة من سجل الوحدات</b> لا مكتوبةً بيد،
             فأي حقلٍ جديد تُضيفه يدخل الفحص تلقائياً.<br>
             <b>اللقطة اليومية</b> تُكتب مع أتمتة الصباح في السلسلة الزمنية — بها وحدها يصير للجودة تاريخٌ يُقاس عليه الإنجاز.
             وللقياس فوراً: <span class="mono ltr">php artisan hub:quality-snapshot</span>
-        </div>
-    </div>
+        </p>
+    </details>
 @endif
 
 {{-- ═══════════ ③ تبويبُ التنفيذ (WP-8.4 · §6.5–§6.8) ═══════════ --}}
 @if ($tab === 'execution')
     @php $x = $ex['summary']; @endphp
-    @include('partials.cc.kpis', ['items' => [
-        ['label' => '🗓️ مخطَّط في المدى', 'value' => number_format($x['planned']['n']),
-         'sub' => 'مهمّةٌ يقع موعدها داخل النافذة',
-         'hint' => 'الخطّةُ كما كُتبت — بأيّ حالةٍ كانت'],
-        ['label' => '✅ أُنجز من المخطَّط', 'value' => $qcPct($x['planned']['pct']),
-         'tone' => $x['planned']['pct'] === null ? '' : ($x['planned']['pct'] >= 80 ? 'ok' : ($x['planned']['pct'] >= 50 ? 'wn' : 'bad')),
-         'sub' => $x['planned']['done'] . ' من ' . $x['planned']['n'],
-         'hint' => 'يُقاس على المجموعة نفسِها لا بقسمةِ مجموعتين مختلفتين'],
-        ['label' => '⏱️ الالتزام', 'value' => $qcPct($x['on_time']['pct']),
-         'tone' => $x['on_time']['pct'] === null ? '' : ($x['on_time']['pct'] >= 80 ? 'ok' : 'wn'),
-         'sub' => $x['on_time']['on_time'] . ' من ' . $x['on_time']['with_due'] . ' لها موعد'],
-        ['label' => '🔥 متأخّرة الآن', 'value' => number_format($x['overdue']),
-         'tone' => $x['overdue'] ? 'bad' : 'ok', 'sub' => 'لقطةُ اللحظة لا نافذة'],
-        ['label' => '⛔ متوقّفة', 'value' => number_format($x['blocked']),
-         'tone' => $x['blocked'] ? 'wn' : '', 'sub' => 'حالةٌ معلَنة في السجل'],
-        ['label' => '📦 الإنتاجية', 'value' => $qcNum($x['throughput']['per_week'], 2),
-         'sub' => 'مهمّةً في الأسبوع · ' . $x['completed'] . ' في المدى'],
-    ]])
+    @php $fl = $ex['flow']; $tk = $ex['tickets'];
+        $qcT = fn ($v, $a, $b) => $v === null ? 't-g' : ($v >= $a ? 't-ok' : ($v >= $b ? 't-wn' : 't-bad')); @endphp
+    {{-- نهرُ التنفيذ: من الخطّة إلى الإنجاز، وما احتجزه الطريق --}}
+    <section class="tc-river">
+        <ol>
+            <li class="t-g" title="الخطّةُ كما كُتبت — بأيّ حالةٍ كانت"><b>{{ number_format($x['planned']['n']) }}</b><span>مخطَّط في المدى</span><small>موعدُها داخل النافذة</small></li>
+            <li class="t-g"><b>{{ number_format($fl['created']) }}</b><span>أُنشئت</span><small>{{ $range->label() }}</small></li>
+            <li class="{{ $qcT($x['planned']['pct'], 80, 50) }}" title="يُقاس على المجموعة نفسِها لا بقسمةِ مجموعتين مختلفتين"><b>{{ $qcPct($x['planned']['pct']) }}</b><span>أُنجز من المخطَّط</span><small>{{ $x['planned']['done'] }} من {{ $x['planned']['n'] }}</small></li>
+            <li class="{{ $qcT($x['on_time']['pct'], 80, 0) }}"><b>{{ $qcPct($x['on_time']['pct']) }}</b><span>الالتزام بالموعد</span><small>{{ $x['on_time']['on_time'] }} من {{ $x['on_time']['with_due'] }} لها موعد</small></li>
+            <li class="t-ok"><b>{{ number_format($fl['completed']) }}</b><span>أُنجزت</span><small>{{ $qcNum($x['throughput']['per_week'], 2) }} مهمّةً في الأسبوع · {{ $x['completed'] }} في المدى</small></li>
+        </ol>
+        <ul>
+            <li class="{{ $x['overdue'] ? 't-bad' : 't-ok' }}"><b>{{ number_format($x['overdue']) }}</b> متأخّرة الآن <small>لقطةُ اللحظة لا نافذة</small></li>
+            <li class="{{ $x['blocked'] ? 't-wn' : 't-g' }}"><b>{{ number_format($x['blocked']) }}</b> متوقّفة <small>حالةٌ معلَنة في السجل</small></li>
+            <li class="{{ $fl['reopened']['n'] ? 't-wn' : 't-g' }}"><b>{{ number_format($fl['reopened']['n']) }}</b> أُعيد فتحها <small>من أثر التدقيق</small></li>
+        </ul>
+    </section>
 
-    @php $fl = $ex['flow']; $tk = $ex['tickets']; @endphp
-    <div class="card" style="margin-bottom:12px">
-        <h3 class="cardtitle">🔄 تدفّق المهامّ <span class="sub">({{ $range->label() }})</span></h3>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th scope="col">أُنشئت</th><th scope="col">أُنجزت</th><th scope="col">أُعيد فتحها</th>
-                       <th scope="col">زمن الدورة (وسيط)</th><th scope="col">زمن الدورة (متوسط)</th>
-                       <th scope="col">الأسرع / الأبطأ</th></tr></thead>
-            <tbody><tr>
-                <td class="mono">{{ number_format($fl['created']) }}</td>
-                <td class="mono">{{ number_format($fl['completed']) }}</td>
-                <td class="mono">{{ number_format($fl['reopened']['n']) }}
-                    <div class="sub">من أثر التدقيق</div></td>
-                <td class="mono">{{ $qcNum($fl['cycle']['median'], 1) }} يوماً</td>
-                <td class="mono">{{ $qcNum($fl['cycle']['avg'], 1) }} يوماً</td>
-                <td class="mono">{{ $qcNum($fl['cycle']['best'], 1) }} / {{ $qcNum($fl['cycle']['worst'], 1) }}</td>
-            </tr></tbody>
-        </table></div>
-        <div class="sub" style="margin-top:8px">
-            <b>الوسيط بجانب المتوسّط</b>: مهمّةٌ عالقةٌ سنةً تسحب المتوسّطَ وحدَه.
-            العيّنة {{ number_format($fl['cycle']['n']) }} مهمّة{{ $fl['cycle']['capped'] ? ' — مقصوصةٌ عند ' . $fl['cycle']['cap'] : '' }}.
-        </div>
-    </div>
-
-    <div class="card" style="margin-bottom:12px">
-        <h3 class="cardtitle">🎫 جودة التذاكر</h3>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th scope="col">فُتحت</th><th scope="col">حُلّت</th><th scope="col">التزام SLA</th>
-                       <th scope="col">أوّل ردّ (وسيط)</th><th scope="col">الحل (وسيط)</th>
-                       <th scope="col">أُعيد فتحها</th></tr></thead>
-            <tbody><tr>
-                <td class="mono">{{ number_format($tk['opened']) }}</td>
-                <td class="mono">{{ number_format($tk['resolved']) }}</td>
-                <td>
-                    <span class="bdg {{ $tk['sla']['pct'] === null ? 'g' : ($tk['sla']['pct'] >= 90 ? 'ok' : ($tk['sla']['pct'] >= 70 ? 'wn' : 'bad')) }}">
-                        {{ $qcPct($tk['sla']['pct']) }}</span>
-                    <div class="sub">{{ $tk['sla']['met'] }} من {{ $tk['sla']['of'] }} لها لحظةُ حل</div>
-                </td>
-                <td class="mono">{{ $qcNum($tk['response']['median_h'], 1) }} س</td>
-                <td class="mono">{{ $qcNum($tk['resolution']['median_h'], 1) }} س</td>
-                <td class="mono">{{ number_format($tk['reopened']['n'] ?? 0) }}
-                    <div class="sub">تراكميّ لا نافذة</div></td>
-            </tr></tbody>
-        </table></div>
-        @if ($tk['capped'])
-            <div class="sub" style="margin-top:8px">العيّنة مقصوصةٌ عند {{ $tk['cap'] }} تذكرة — المعروضُ جزءٌ مُعلَن لا الكلّ.</div>
-        @endif
-    </div>
-
-    <div class="card pad0">
-        <h3 class="cardtitle" style="padding:12px 14px 0">🏗️ تنفيذ المشاريع</h3>
-        <div class="sub" style="padding:0 14px 8px">{{ $ex['projects']['risk_rule'] }}</div>
-        @if (empty($ex['projects']['rows']))
-            <div style="padding:0 14px 14px">
-                @include('partials.empty', ['icon' => '🏗️', 'text' => 'لا مشاريعَ مفتوحة — لا صفَّ يُعرض ولا صفرٌ يُخترع'])
-            </div>
-        @else
-            <div class="tblwrap"><table class="tbl">
-                <thead><tr><th scope="col">الخطر</th><th scope="col">المشروع</th><th scope="col">المدير</th>
-                           <th scope="col">المهامّ</th><th scope="col">أُنجز في المدى</th>
-                           <th scope="col">متأخّرة</th><th scope="col">متوقّفة</th><th scope="col">معوّقات</th></tr></thead>
-                <tbody>
-                @foreach ($ex['projects']['rows'] as $p)
-                    <tr>
-                        <td><span class="bdg {{ Severity::tone($p['risk']['sev']) }}" title="{{ implode(' · ', $p['risk']['flags']) ?: 'بلا علَم' }}">
-                            {{ Severity::label($p['risk']['sev']) }}</span></td>
-                        <td><a href="{{ route('m.show', ['projects', $p['id']]) }}">{{ $p['name'] }}</a>
-                            <div class="sub">{{ $p['status'] ?: '—' }}</div></td>
-                        <td class="sub">{{ $p['owner'] ?: '—' }}</td>
-                        <td class="mono">{{ number_format($p['tasks']) }}</td>
-                        <td class="mono">{{ number_format($p['completed']) }}</td>
-                        <td class="mono">{{ $p['overdue'] ? number_format($p['overdue']) : '—' }}</td>
-                        <td class="mono">{{ $p['blocked'] ? number_format($p['blocked']) : '—' }}</td>
-                        <td class="mono">{{ $p['blockers'] ? number_format($p['blockers']) : '—' }}</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table></div>
-            @if ($ex['projects']['capped'])
-                <div class="sub" style="padding:8px 14px">أحدثُ {{ $ex['projects']['cap'] }} مشروعاً مفتوحاً — العيّنةُ معلَنةُ المعنى.</div>
+    <div class="tc-two">
+        <section class="tc-span">
+            <h3>زمن الدورة <small>من الإنشاء إلى الإنجاز، بالأيام</small></h3>
+            @php $cy = $fl['cycle']; $cw = max(0.1, (float) ($cy['worst'] ?? 0)); $cp = fn ($v) => $v === null ? 0 : max(0, min(100, round($v * 100 / $cw))); @endphp
+            @if ($cy['median'] !== null)
+                <div class="axis" aria-hidden="true"><i style="--w:{{ $cp($cy['median']) }}%"></i><s style="--w:{{ $cp($cy['avg']) }}%"></s></div>
             @endif
-        @endif
+            <dl>
+                <div><dt>الوسيط</dt><dd>{{ $qcNum($cy['median'], 1) }} يوماً</dd></div>
+                <div><dt>المتوسط</dt><dd>{{ $qcNum($cy['avg'], 1) }} يوماً</dd></div>
+                <div><dt>الأسرع / الأبطأ</dt><dd>{{ $qcNum($cy['best'], 1) }} / {{ $qcNum($cy['worst'], 1) }}</dd></div>
+            </dl>
+            <p class="sub">الوسيطُ بجانب المتوسّط لأن مهمّةً عالقةً سنةً تسحب المتوسّطَ وحدَه. العيّنة {{ number_format($cy['n']) }} مهمّة{{ $cy['capped'] ? ' — مقصوصةٌ عند ' . $cy['cap'] : '' }}.</p>
+        </section>
+        <section class="tc-span">
+            <h3>جودة التذاكر <small>{{ number_format($tk['opened']) }} فُتحت · {{ number_format($tk['resolved']) }} حُلّت</small></h3>
+            <p class="{{ $qcT($tk['sla']['pct'], 90, 70) }}"><span class="tc-lamp">التزام SLA {{ $qcPct($tk['sla']['pct']) }}</span> <small>{{ $tk['sla']['met'] }} من {{ $tk['sla']['of'] }} لها لحظةُ حل</small></p>
+            <dl>
+                <div><dt>أوّل ردّ (وسيط)</dt><dd>{{ $qcNum($tk['response']['median_h'], 1) }} س</dd></div>
+                <div><dt>الحل (وسيط)</dt><dd>{{ $qcNum($tk['resolution']['median_h'], 1) }} س</dd></div>
+                <div><dt>أُعيد فتحها، تراكميّاً</dt><dd>{{ number_format($tk['reopened']['n'] ?? 0) }}</dd></div>
+            </dl>
+            @if ($tk['capped'])<p class="sub">العيّنة مقصوصةٌ عند {{ $tk['cap'] }} تذكرة — المعروضُ جزءٌ مُعلَن لا الكلّ.</p>@endif
+        </section>
     </div>
+
+    <section class="tc-plain">
+        <h3>تنفيذ المشاريع <small>{{ $ex['projects']['risk_rule'] }}</small></h3>
+        @if (empty($ex['projects']['rows']))
+            @include('partials.empty', ['icon' => '🏗️', 'text' => 'لا مشاريعَ مفتوحة — لا صفَّ يُعرض ولا صفرٌ يُخترع'])
+        @else
+            <ol class="tc-proj">
+                @foreach ($ex['projects']['rows'] as $p)
+                    <li class="{{ 't-' . (Severity::tone($p['risk']['sev']) ?: 'g') }}">
+                        <div><a href="{{ route('m.show', ['projects', $p['id']]) }}">{{ $p['name'] }}</a><small>{{ $p['status'] ?: '—' }} · {{ $p['owner'] ?: 'بلا مدير' }}</small></div>
+                        <div class="load" aria-hidden="true">@if ($p['tasks'])<i class="a" style="--g:{{ $p['completed'] }}"></i><i class="b" style="--g:{{ $p['overdue'] }}"></i><i class="c" style="--g:{{ $p['blocked'] }}"></i><i style="--g:{{ max(0, $p['tasks'] - $p['completed'] - $p['overdue'] - $p['blocked']) }}"></i>@endif</div>
+                        <p>{{ number_format($p['tasks']) }} مهمّة · أُنجز {{ number_format($p['completed']) }} في المدى @if ($p['overdue']) · <b>{{ number_format($p['overdue']) }} متأخّرة</b>@endif @if ($p['blocked']) · {{ number_format($p['blocked']) }} متوقّفة @endif @if ($p['blockers']) · {{ number_format($p['blockers']) }} معوّقات @endif</p>
+                        <span class="tc-lamp">{{ Severity::label($p['risk']['sev']) }}@if ($p['risk']['flags'])<small>{{ implode(' · ', $p['risk']['flags']) }}</small>@endif</span>
+                    </li>
+                @endforeach
+            </ol>
+            @if ($ex['projects']['capped'])<p class="sub">أحدثُ {{ $ex['projects']['cap'] }} مشروعاً مفتوحاً — العيّنةُ معلَنةُ المعنى.</p>@endif
+        @endif
+    </section>
 @endif
 
 {{-- ═══════════ ④ تبويبُ المؤشّرات (WP-8.5 · §6.9) ═══════════ --}}
@@ -523,127 +443,79 @@
         $H = \App\Support\Insights\KpiCentre::HEALTH;
         $hTone = ['on' => 'ok', 'warn' => 'wn', 'off' => 'bad', 'dead' => 'wn', 'nodata' => 'g', 'notarget' => 'g'];
     @endphp
-    @include('partials.cc.kpis', ['items' => [
-        ['label' => 'مؤشّرات نشطة', 'value' => $kpiSum['total'], 'sub' => 'في اللوحات والملخّص'],
-        ['label' => $H['on'], 'value' => $kpiSum['on'], 'tone' => $kpiSum['on'] ? 'ok' : ''],
-        ['label' => $H['warn'], 'value' => $kpiSum['warn'], 'tone' => $kpiSum['warn'] ? 'wn' : ''],
-        ['label' => 'خارج الهدف', 'value' => $kpiSum['off'], 'tone' => $kpiSum['off'] ? 'bad' : ''],
-        ['label' => 'لا يُقاس', 'value' => $kpiSum['dead'] + $kpiSum['nodata'],
-         'tone' => ($kpiSum['dead'] + $kpiSum['nodata']) ? 'wn' : '',
-         'hint' => 'فلترٌ لا يطابق سجلّ وحدته، أو معادلةٌ لا تُحسب'],
-        ['label' => 'بلا هدف', 'value' => $kpiSum['notarget'], 'sub' => 'لا يُحكم عليه'],
-    ]])
+    {{-- طيفُ المؤشّرات: كلُّ مؤشّرٍ حبّةٌ في حالته — العدُّ مكتوبٌ بجانبها --}}
+    <section class="tc-band">
+        <h3><b>{{ $kpiSum['total'] }}</b> مؤشّراً نشطاً <small>في اللوحات والملخّص</small></h3>
+        <ul>
+            @foreach ([[$H['on'], $kpiSum['on'], 't-ok', ''], [$H['warn'], $kpiSum['warn'], 't-wn', ''], ['خارج الهدف', $kpiSum['off'], 't-bad', ''], ['لا يُقاس', $kpiSum['dead'] + $kpiSum['nodata'], 't-g', 'فلترٌ لا يطابق سجلّ وحدته، أو معادلةٌ لا تُحسب'], ['بلا هدف', $kpiSum['notarget'], 't-g', 'لا يُحكم عليه']] as [$l, $v, $tn, $w])
+                <li class="{{ $tn }}"><b>{{ $v }}</b><span>{{ $l }}@if ($w)<small>{{ $w }}</small>@endif</span><i aria-hidden="true">@for ($n = 0; $n < min(40, $v); $n++)<u></u>@endfor</i></li>
+            @endforeach
+        </ul>
+    </section>
 
-    <div class="card pad0">
-        <h3 class="cardtitle" style="padding:12px 14px 0">🎯 خارج الهدف — وما لا يُقاس معه</h3>
-        <div class="sub" style="padding:0 14px 8px">
-            <b>الانحراف</b> = القيمة − الهدف <b>بإشارة الاتجاه</b>، فالموجبُ دائماً أفضل.
-            والتفصيلُ الكامل وبناءُ المؤشّرات في <a href="{{ route('kpis.index') }}">شاشة المؤشّرات</a>.
-        </div>
+    <section class="tc-plain">
+        <h3>خارج الهدف — وما لا يُقاس معه <small>الانحراف بإشارة الاتجاه: الموجبُ دائماً أفضل · التفصيل في <a href="{{ route('kpis.index') }}">شاشة المؤشّرات</a></small></h3>
         @if (empty($kpiOff))
-            <div style="padding:0 14px 14px">
-                @include('partials.empty', ['icon' => '✅',
-                    'text' => count($kpiRows) ? 'لا مؤشّر خارج هدفه الآن — وكلُّ فلترٍ يطابق سجلّ وحدته' : 'لا مؤشّرات معرَّفة بعد'])
-            </div>
+            @include('partials.empty', ['icon' => '✅',
+                'text' => count($kpiRows) ? 'لا مؤشّر خارج هدفه الآن — وكلُّ فلترٍ يطابق سجلّ وحدته' : 'لا مؤشّرات معرَّفة بعد'])
         @else
-            <div class="tblwrap"><table class="tbl">
-                <thead><tr><th scope="col">المؤشّر</th><th scope="col">المالك</th><th scope="col">الدورة</th>
-                           <th scope="col">القيمة / الهدف</th><th scope="col">الانحراف</th>
-                           <th scope="col">الاتّجاه</th><th scope="col">الحالة</th></tr></thead>
-                <tbody>
+            <ol class="tc-aim">
                 @foreach ($kpiOff as $k)
-                    <tr>
-                        <td><b>{{ $k['name'] }}</b>
-                            <div class="sub mono" style="font-size:12px">🧮 {{ $k['explain'] }}</div>
-                            @foreach ($k['dead'] as $dead)
-                                <div class="sub" style="color:var(--wn)">
-                                    ⚠️ فلترٌ لا يطابق السجل: «{{ $dead['status'] }}» في {{ $dead['label'] }} — {{ $dead['why'] }}
-                                </div>
-                            @endforeach
-                        </td>
-                        <td class="sub">{{ $k['owner'] ?: '—' }}</td>
-                        <td class="sub">{{ $k['period'] ?: '—' }}</td>
-                        <td class="mono">{{ $qcNum($k['value'], 1) }} / {{ $qcNum($k['target'], 1) }}</td>
-                        <td class="mono">{{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $qcNum($k['variance'], 1) }}
-                            @if ($k['variance_pct'] !== null)<span class="sub">({{ $k['variance_pct'] }}٪)</span>@endif</td>
-                        <td class="mono sub">
-                            @if ($k['trend']['delta'] === null)
-                                <span title="نقطةٌ واحدة أو لا لقطة — لا اتّجاه بعد">—</span>
-                            @else
-                                {{ $k['trend']['dir'] === 'up' ? '↑' : ($k['trend']['dir'] === 'down' ? '↓' : '→') }}
-                                {{ $qcNum($k['trend']['delta'], 1) }} · {{ $k['trend']['points'] }} نقطة
-                            @endif
-                        </td>
-                        <td><span class="bdg {{ $hTone[$k['health']] ?? '' }}">{{ $H[$k['health']] }}</span></td>
-                    </tr>
+                    @php $kMax = max(abs((float) $k['value']), abs((float) $k['target']), 0.0001); @endphp
+                    <li class="{{ 't-' . ($hTone[$k['health']] ?? 'g') }}">
+                        <div><b>{{ $k['name'] }}</b><small>{{ $k['owner'] ?: 'بلا مالك' }} · {{ $k['period'] ?: '—' }}</small><small class="mono">{{ $k['explain'] }}</small>
+                            @foreach ($k['dead'] as $dead)<p class="t-wn"><span class="tc-lamp">فلترٌ لا يطابق السجل: «{{ $dead['status'] }}» في {{ $dead['label'] }} — {{ $dead['why'] }}</span></p>@endforeach</div>
+                        <div class="aim">
+                            @if ($k['value'] !== null && $k['target'] !== null)<i aria-hidden="true" style="--w:{{ round(abs((float) $k['value']) * 100 / $kMax) }}%;--at:{{ round(abs((float) $k['target']) * 100 / $kMax) }}%"></i>@endif
+                            <span>القيمة <b>{{ $qcNum($k['value'], 1) }}</b></span><span>الهدف <b>{{ $qcNum($k['target'], 1) }}</b></span>
+                            <span>الانحراف <b class="ltr">{{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $qcNum($k['variance'], 1) }}</b>@if ($k['variance_pct'] !== null) ({{ $k['variance_pct'] }}٪)@endif</span>
+                        </div>
+                        <div><span class="tc-lamp">{{ $H[$k['health']] }}</span>
+                            <small>@if ($k['trend']['delta'] === null)<span title="نقطةٌ واحدة أو لا لقطة">لا اتّجاه بعد</span>@else{{ $k['trend']['dir'] === 'up' ? '↑' : ($k['trend']['dir'] === 'down' ? '↓' : '→') }} {{ $qcNum($k['trend']['delta'], 1) }} · {{ $k['trend']['points'] }} نقطة@endif</small></div>
+                    </li>
                 @endforeach
-                </tbody>
-            </table></div>
+            </ol>
         @endif
-    </div>
+    </section>
 @endif
 
 {{-- ═══════════ ⑤ تبويبُ الأهداف (WP-8.5 · §6.10) ═══════════ --}}
 @if ($tab === 'okr')
-    @include('partials.cc.kpis', ['items' => [
-        ['label' => '🎯 متوسّط التقدّم', 'value' => $qcPct($okr['avg']),
-         'tone' => $okr['avg'] === null ? '' : ($okr['avg'] >= 70 ? 'ok' : ($okr['avg'] >= 40 ? 'wn' : 'bad')),
-         'sub' => $okr['measured'] . ' مقيسٌ من ' . $okr['n'],
-         'hint' => 'hub_okr_board — الرقمُ نفسُه في /okrs و/performance'],
-        ['label' => '⏰ فات موعده', 'value' => $okr['overdue'], 'tone' => $okr['overdue'] ? 'bad' : 'ok'],
-        ['label' => '🧱 متعثّر', 'value' => $okr['blocked'], 'tone' => $okr['blocked'] ? 'bad' : 'ok',
-         'sub' => 'حالةٌ معلنة في السجل لا استنتاج'],
-        ['label' => '🕸️ راكد', 'value' => $okr['stalled'], 'tone' => $okr['stalled'] ? 'wn' : 'ok',
-         'sub' => 'بلا قياسٍ مثبَّتٍ منذ ' . $okr['stallDays'] . ' أيام'],
-        ['label' => '📉 متأخّرٌ عن وتيرته', 'value' => $okr['behind'], 'tone' => $okr['behind'] ? 'wn' : 'ok'],
-        ['label' => '❔ غير مقيس', 'value' => $okr['unmeasured'], 'sub' => 'بلا نتائجَ تُقاس — لا يُنسب له ٠٪'],
-    ]])
+    <section class="tc-climb {{ $okr['avg'] === null ? 't-g' : ($okr['avg'] >= 70 ? 't-ok' : ($okr['avg'] >= 40 ? 't-wn' : 't-bad')) }}" title="hub_okr_board — الرقمُ نفسُه في /okrs و/performance">
+        <div><span>متوسّط التقدّم</span><b>{{ $qcPct($okr['avg']) }}</b><small>{{ $okr['measured'] }} مقيسٌ من {{ $okr['n'] }}</small></div>
+        <ul>
+            @foreach ([['فات موعده', $okr['overdue'], 't-bad', ''], ['متعثّر', $okr['blocked'], 't-bad', 'حالةٌ معلنة في السجل'], ['راكد', $okr['stalled'], 't-wn', 'بلا قياسٍ منذ ' . $okr['stallDays'] . ' أيام'], ['متأخّرٌ عن وتيرته', $okr['behind'], 't-wn', ''], ['غير مقيس', $okr['unmeasured'], 't-g', 'لا يُنسب له ٠٪']] as [$l, $v, $tn, $w])
+                <li class="{{ $v ? $tn : 't-g nil' }}"><b>{{ $v }}</b> {{ $l }}@if ($w) <small>{{ $w }}</small>@endif</li>
+            @endforeach
+        </ul>
+    </section>
 
-    <div class="card pad0">
-        <h3 class="cardtitle" style="padding:12px 14px 0">🚩 أهدافٌ تحتاج نظرةً الآن</h3>
-        <div class="sub" style="padding:0 14px 8px">
-            فات موعدُه أو متعثّرٌ أو راكد — بهذا الترتيب. والتسلسلُ الكامل في
-            @if (hub_can($qcU, 'okrs', 'v'))<a href="{{ route('okrs.board') }}">شاشة الأهداف</a>@else<b>شاشة الأهداف</b>@endif.
-        </div>
+    <section class="tc-plain">
+        <h3>أهدافٌ تحتاج نظرةً الآن <small>التسلسلُ الكامل في
+            @if (hub_can($qcU, 'okrs', 'v'))<a href="{{ route('okrs.board') }}">شاشة الأهداف</a>@else<b>شاشة الأهداف</b>@endif</small></h3>
         @if (empty($okr['attention']))
-            <div style="padding:0 14px 14px">
-                @include('partials.empty', ['icon' => '✅',
-                    'text' => $okr['n'] ? 'لا هدفَ عليه علَمٌ الآن' : 'لا أهدافَ معرَّفة بعد'])
-            </div>
+            @include('partials.empty', ['icon' => '✅',
+                'text' => $okr['n'] ? 'لا هدفَ عليه علَمٌ الآن' : 'لا أهدافَ معرَّفة بعد'])
         @else
-            <div class="tblwrap"><table class="tbl">
-                <thead><tr><th scope="col">الهدف</th><th scope="col">المستوى</th><th scope="col">المالك</th>
-                           <th scope="col">المشروع</th><th scope="col">التقدّم</th>
-                           <th scope="col">الاستحقاق</th><th scope="col">الأعلام</th></tr></thead>
-                <tbody>
+            <ol class="tc-goals">
                 @foreach ($okr['attention'] as $o)
-                    <tr>
-                        <td><a href="{{ route('m.show', ['okrs', $o['o']->id]) }}">{{ $o['o']->title }}</a></td>
-                        <td class="sub">{{ $o['level'] }}</td>
-                        <td class="sub">{{ $o['owner'] ?: '—' }}</td>
-                        <td class="sub">{{ $o['project'] ?: '—' }}</td>
-                        <td class="mono">{{ $qcPct($o['pct']) }}</td>
-                        <td class="sub"><bdi class="mono ltr">{{ $o['o']->due ? substr((string) $o['o']->due, 0, 10) : '—' }}</bdi></td>
-                        <td>
-                            @if ($o['overdue'])<span class="bdg bad">فات موعده</span>@endif
+                    <li class="{{ $o['overdue'] || $o['blocked'] ? 't-bad' : 't-wn' }}">
+                        <div><a href="{{ route('m.show', ['okrs', $o['o']->id]) }}">{{ $o['o']->title }}</a><small>{{ $o['level'] }} · {{ $o['owner'] ?: 'بلا مالك' }}@if ($o['project']) · {{ $o['project'] }}@endif</small></div>
+                        <div class="run"><i aria-hidden="true" style="--w:{{ (int) $o['pct'] }}%"></i><span>{{ $o['pct'] === null ? 'غير مقيس' : $o['pct'] . '٪' }}</span><span>الاستحقاق <bdi class="mono ltr">{{ $o['o']->due ? substr((string) $o['o']->due, 0, 10) : '—' }}</bdi></span></div>
+                        <p>@if ($o['overdue'])<span class="bdg bad">فات موعده</span>@endif
                             @if ($o['blocked'])<span class="bdg bad">متعثّر</span>@endif
-                            @if ($o['stalled'])<span class="bdg wn">راكد</span>@endif
-                        </td>
-                    </tr>
+                            @if ($o['stalled'])<span class="bdg wn">راكد</span>@endif</p>
+                    </li>
                 @endforeach
-                </tbody>
-            </table></div>
+            </ol>
         @endif
-    </div>
+    </section>
 @endif
 
 {{-- ═══════════ ⑥ تبويبُ الاتّجاهات (§6.11 · §6.12) ═══════════ --}}
 @if ($tab === 'trends')
-    <div class="card" style="margin-bottom:12px">
-        <h3 class="cardtitle">📈 مسار درجة الجودة</h3>
-        <div class="sub" style="margin-bottom:8px">
-            لقطةٌ يومية — الجودة رحلةٌ لا رقمٌ واحد. و<b>بلا لقطتين لا اتّجاه</b>: لا يُرسم خطُّ صفرٍ كاذب.
-        </div>
+    <section class="tc-plain">
+        <h3>مسار درجة الجودة <small>لقطةٌ يومية — وبلا لقطتين لا اتّجاه</small></h3>
         @include('partials.cc.trend', ['series' => $qSeries, 'unit' => '٪',
             'empty' => 'لا لقطات بعد — تُكتب مع أتمتة الصباح، أو فوراً بـ hub:quality-snapshot'])
         @if ($history['delta'] !== null)
@@ -653,7 +525,7 @@
                 @if ($history['fixed'] !== null) · أُغلق <b>{{ number_format($history['fixed']) }}</b> نقصاً @endif
             </div>
         @endif
-    </div>
+    </section>
 
     {{-- اتّجاهُ الوحدات (WP-8.2 · §6.11 · §47) — «أيُّ الوحدات تتدهور؟ ما الذي
          تحسّن؟» **فرقٌ بين نقطتين** في سلسلة الوحدة نفسِها، لا ترتيبُ اليوم وحده.
@@ -663,77 +535,56 @@
         $dqBetter = collect($dqTrend)->where('dir', 'improving')->sortBy('delta')->take(10);
         $dqYoung  = collect($dqTrend)->whereNull('dir')->count();
     @endphp
-    <div class="card" style="margin-bottom:12px">
-        <h3>🧭 اتّجاه الوحدات <span class="sub">(بين أوّل لقطةٍ وآخرها)</span></h3>
+    <section class="tc-plain">
+        <h3>اتّجاه الوحدات <small>بين أوّل لقطةٍ وآخرها</small></h3>
         @if (! $dqTrend)
             @include('partials.empty', ['icon' => '🕰️',
                 'text' => 'لا لقطات بعد — الاتّجاه يظهر بعد لقطتين يوميّتين، ولا يُعرض صفرٌ مكان قياسٍ لم يقع'])
         @else
-            @if ($dqWorse->isNotEmpty())
-                <div class="sub" style="margin-top:6px">📉 <b>تدهورت</b> — ازداد نقصُها منذ أوّل لقطة:</div>
-                <div class="crow" style="gap:6px;flex-wrap:wrap;margin-top:5px">
-                    @foreach ($dqWorse as $m)
-                        <a class="bdg bad" href="{{ route('m.index', $m['key']) }}">{{ $m['label'] }} · ▲ {{ number_format($m['delta']) }}</a>
+            @php $dvMax = max(1, collect($dqTrend)->max(fn ($m) => abs((int) $m['delta']))); @endphp
+            @if ($dqWorse->isNotEmpty() || $dqBetter->isNotEmpty())
+                {{-- ميزانٌ حول الصفر: إلى جهةٍ ما ازداد نقصُه وإلى الأخرى ما أُغلق منه --}}
+                <div class="tc-sway">
+                    @foreach ([['تدهورت', 'ازداد نقصُها', $dqWorse, 't-bad', '▲'], ['تحسّنت', 'أُغلق من نقصها', $dqBetter, 't-ok', '▼']] as [$hl, $hs, $set, $tn, $ar])
+                        @continue ($set->isEmpty())
+                        <div class="{{ $tn }}"><h4>{{ $hl }} <small>{{ $hs }}</small></h4>
+                            @foreach ($set as $m)<a href="{{ route('m.index', $m['key']) }}" style="--w:{{ round(abs($m['delta']) * 100 / $dvMax) }}%"><span>{{ $m['label'] }}</span><b>{{ $ar }} {{ number_format(abs($m['delta'])) }}</b></a>@endforeach</div>
                     @endforeach
                 </div>
+            @else
+                <p class="tc-none">لا وحدةَ تغيّر نقصُها بين اللقطتين — استقرارٌ لا تحسّن.</p>
             @endif
-            @if ($dqBetter->isNotEmpty())
-                <div class="sub" style="margin-top:10px">📈 <b>تحسّنت</b> — أُغلق من نقصها:</div>
-                <div class="crow" style="gap:6px;flex-wrap:wrap;margin-top:5px">
-                    @foreach ($dqBetter as $m)
-                        <a class="bdg ok" href="{{ route('m.index', $m['key']) }}">{{ $m['label'] }} · ▼ {{ number_format(abs($m['delta'])) }}</a>
-                    @endforeach
-                </div>
-            @endif
-            @if ($dqWorse->isEmpty() && $dqBetter->isEmpty())
-                <div class="sub" style="margin-top:6px">لا وحدةَ تغيّر نقصُها بين اللقطتين — استقرارٌ لا تحسّن.</div>
-            @endif
-            @if ($dqYoung)
-                <div class="sub" style="margin-top:10px">
-                    🕰️ {{ $dqYoung }} وحدةً بلقطةٍ واحدة حتى الآن — اتّجاهها يظهر باللقطة الثانية، ولا يُنسب إليها «صفرُ تغيّر».
-                </div>
-            @endif
+            @if ($dqYoung)<p class="sub">{{ $dqYoung }} وحدةً بلقطةٍ واحدة حتى الآن — اتّجاهها يظهر باللقطة الثانية.</p>@endif
         @endif
-    </div>
+    </section>
 
-    <div class="card pad0">
-        <h3 class="cardtitle" style="padding:12px 14px 0">🚀 اتّجاه التنفيذ <span class="sub">(§6.12)</span></h3>
-        <div class="sub" style="padding:0 14px 8px">لقطةٌ يومية لأربعة مقاييس — ونقطةٌ واحدة لا تصنع اتّجاهاً.</div>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th scope="col">المقياس</th><th scope="col">أوّل لقطة</th><th scope="col">آخر لقطة</th>
-                       <th scope="col">الفرق</th><th scope="col">النقاط</th></tr></thead>
-            <tbody>
-            @php $exLbl = ['completion_pct' => 'الإنجاز٪', 'ontime_pct' => 'الالتزام٪',
-                          'overdue' => 'المتأخّر', 'open_issues' => 'مشكلاتٌ مفتوحة']; @endphp
+    <section class="tc-plain">
+        <h3>اتّجاه التنفيذ <small>لقطةٌ يومية لأربعة مقاييس — ونقطةٌ واحدة لا تصنع اتّجاهاً</small></h3>
+        @php $exLbl = ['completion_pct' => 'الإنجاز٪', 'ontime_pct' => 'الالتزام٪',
+                      'overdue' => 'المتأخّر', 'open_issues' => 'مشكلاتٌ مفتوحة']; $exUp = ['completion_pct', 'ontime_pct']; @endphp
+        <ul class="tc-from">
             @foreach ($exHistory['metrics'] as $mk => $m)
-                <tr>
-                    <td>{{ $exLbl[$mk] ?? $mk }}</td>
-                    <td class="mono">{{ $qcNum($m['first'], 1) }}</td>
-                    <td class="mono">{{ $qcNum($m['last'], 1) }}</td>
-                    <td class="mono">{{ $m['delta'] === null ? '—' : ($m['delta'] > 0 ? '+' : '') . $qcNum($m['delta'], 1) }}</td>
-                    <td class="mono sub">{{ count($m['points']) ?: '—' }}</td>
-                </tr>
+                <li class="{{ ! $m['delta'] ? 't-g' : (($m['delta'] > 0) === in_array($mk, $exUp, true) ? 't-ok' : 't-bad') }}">
+                    <h4>{{ $exLbl[$mk] ?? $mk }}</h4>
+                    <p><span><small>أوّل لقطة</small>{{ $qcNum($m['first'], 1) }}</span><i aria-hidden="true"></i><span><small>آخر لقطة</small>{{ $qcNum($m['last'], 1) }}</span></p>
+                    <small>@if ($m['delta'] === null) لا فرقَ يُقاس بعد @else الفرق <b class="ltr">{{ ($m['delta'] > 0 ? '+' : '') . $qcNum($m['delta'], 1) }}</b> @endif · {{ count($m['points']) }} نقطة</small>
+                </li>
             @endforeach
-            </tbody>
-        </table></div>
-    </div>
+        </ul>
+    </section>
 @endif
 
 {{-- ═══════════ ⑦ تبويبُ المعالجة (§6.13) ═══════════ --}}
 @if ($tab === 'actions')
-    <div class="card" style="margin-bottom:12px">
-        <div class="sub" style="line-height:2">
-            كلُّ نتيجةٍ هنا يفتح زرُّها <b>مهمّةً في نظام المهامّ</b> — لا جدولَ «إجراءاتٍ تصحيحية» ثانياً بجانبه.
-            والنقرةُ الثانية لا تُنشئ مهمّةً أخرى: تُعيدك إلى المهمّة المفتوحة لهذه النتيجة نفسِها.
+    <p class="tc-say">كلُّ نتيجةٍ يفتح زرُّها مهمّةً واحدةً في نظام المهامّ — والنقرةُ الثانية تُعيدك إليها.
             @unless ($canRemediate)
                 <br>⚠️ حسابُك لا يملك صلاحية <b>إضافة المهامّ</b> — النتائجُ تُقرأ ولا تُفتح لها مهمّة.
             @endunless
-        </div>
-    </div>
+    </p>
 
     @php
         $qcRemediate = function (array $fields, string $title) use ($canRemediate) {
-            if (! $canRemediate) return '<span class="sub">—</span>';
+            if (! $canRemediate) return '';
             $h = '<form method="POST" action="' . e(route('remediation.store')) . '">'
                 . csrf_field()->toHtml();
             foreach ($fields as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
@@ -743,9 +594,9 @@
     @endphp
 
     @if (hub_is_owner())
-        <div class="card pad0" style="margin-bottom:12px">
-            <h3 class="cardtitle" style="padding:12px 14px 0">🧹 نتائج جودة البيانات</h3>
-            <div class="sub" style="padding:0 14px 8px">
+        <section class="tc-queue">
+            <h3>🧹 نتائج جودة البيانات</h3>
+            <div class="sub">
                 الأشدُّ أولاً — وأسماءُ السجلات لا تُعرض هنا: العيّنةُ في
                 <a href="{{ route('quality.index', ['tab' => 'data']) }}">تبويب البيانات</a> وهو للمالك وحدَه.
             </div>
@@ -762,14 +613,14 @@
                         'تفتح مهمّةً واحدةً لهذه النتيجة'),
                 ])->all(),
             ])
-        </div>
+        </section>
     @endif
 
     {{-- الشدّةُ هنا **ترجمةُ حالةٍ معلومة لا درجةٌ محسوبة**: خارج الهدف ⇒ مرتفع،
          ولا يُقاس (فلترٌ ميّت) ⇒ متوسط — لأنّ الأول خللٌ في العمل والثاني خللٌ في
          القياس. لا وزنَ ولا جمعَ ولا رقمٌ يُخترَع من الانحراف. --}}
-    <div class="card pad0" style="margin-bottom:12px">
-        <h3 class="cardtitle" style="padding:12px 14px 0">📊 مؤشّرات خارج الهدف</h3>
+    <section class="tc-queue">
+        <h3>📊 مؤشّرات خارج الهدف</h3>
         @include('partials.cc.findings', [
             'empty' => 'لا مؤشّر خارج هدفه — ولا فلترَ ميّت',
             'rows' => collect($actKpi)->map(fn ($k) => [
@@ -781,12 +632,12 @@
                 'actions' => $qcRemediate(['kind' => 'kpi', 'ref' => $k['id']], 'تفتح مهمّةً واحدةً لهذا المؤشّر'),
             ])->all(),
         ])
-    </div>
+    </section>
 
     {{-- وكذلك هنا: علَمُ «فات موعدَه» أو «متعثّر» ⇒ مرتفع، و«راكد» وحدَه ⇒ متوسط
          (توقّفُ القياس ليس توقّفَ العمل). ترجمةُ علَمٍ لا درجةٌ مركّبة. --}}
-    <div class="card pad0" style="margin-bottom:12px">
-        <h3 class="cardtitle" style="padding:12px 14px 0">🎯 أهدافٌ عليها علَم</h3>
+    <section class="tc-queue">
+        <h3>🎯 أهدافٌ عليها علَم</h3>
         @include('partials.cc.findings', [
             'empty' => 'لا هدفَ عليه علَم',
             'rows' => collect($actOkr)->map(fn ($o) => [
@@ -800,11 +651,11 @@
                 'actions' => $qcRemediate(['kind' => 'okr', 'ref' => $o['o']->id], 'تفتح مهمّةً واحدةً لهذا الهدف'),
             ])->all(),
         ])
-    </div>
+    </section>
 
-    <div class="card pad0">
-        <h3 class="cardtitle" style="padding:12px 14px 0">🎫 خروقات SLA</h3>
-        <div class="sub" style="padding:0 14px 8px">
+    <section class="tc-queue">
+        <h3>🎫 خروقات SLA</h3>
+        <div class="sub">
             من طابور التذاكر المفتوحة (أقدمُ {{ \App\Http\Controllers\Web\QualityController::SLA_QUEUE_CAP }} تذكرة)
             بمحرّك <span class="mono ltr">hub_sla</span> نفسِه الذي تقرؤه @if (hub_can($qcU, 'tickets', 'v'))<a href="{{ route('support') }}">لوحة الدعم</a>@else<b>لوحة الدعم</b>@endif —
             لا عتبةَ ثانيةٌ تُكتب هنا.
@@ -822,6 +673,6 @@
                 'actions' => $qcRemediate(['kind' => 'sla', 'ref' => $s['t']->id], 'تفتح مهمّةً واحدةً لهذه التذكرة'),
             ])->all(),
         ])
-    </div>
+    </section>
 @endif
 @endsection

@@ -9,7 +9,5 @@
     </div>
     <a class="btn ghost sm" href="{{ route('ops.index') }}#health">🩺 صحّة المنصة ←</a>
 </div>
-<div class="card" style="line-height:1.8">
-    {!! $html !!}
-</div>
+<article class="tc-book">{!! $html !!}</article>
 @endsection

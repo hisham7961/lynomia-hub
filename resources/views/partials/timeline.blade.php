@@ -4,27 +4,12 @@
     $timeline  مصفوفة الأحداث (مطلوب)
 --}}
 @if (count($timeline))
-    <div class="card">
-        <h3>🧾 ما جرى على هذا السجل</h3>
-        <div class="tl tlv2">
-            @foreach ($timeline as $e)
-                <div class="tlrow">
-                    <span class="tlico">{{ $e['ico'] }}</span>
-                    <span class="tlmain">
-                        <b>{{ $e['label'] }}</b>
-                        @if ($e['title'] !== '')
-                            —
-                            @if ($e['url'])
-                                <a href="{{ hub_safe_url($e['url']) }}">{{ $e['title'] }}</a>
-                            @else
-                                {{ $e['title'] }}
-                            @endif
-                        @endif
-                        @if ($e['who'])<span class="sub"> · {{ $e['who'] }}</span>@endif
-                    </span>
-                    <span class="mono sub tlat">{{ \Illuminate\Support\Carbon::parse($e['at'])->format('Y-m-d H:i') }}</span>
-                </div>
-            @endforeach
-        </div>
-    </div>
+    <section class="wq-log"><h3>ما جرى على هذا السجل</h3>
+        @foreach (collect($timeline)->groupBy(fn ($e) => \Illuminate\Support\Carbon::parse($e['at'])->format('Y-m-d')) as $day => $evs)
+        <div><time class="mono">{{ $day }}</time><ol>@foreach ($evs as $e)
+            <li><b>{{ $e['label'] }}</b>@if ($e['title'] !== '') @if ($e['url'])<a href="{{ hub_safe_url($e['url']) }}">{{ $e['title'] }}</a>@else<span>{{ $e['title'] }}</span>@endif @endif
+                <small>@if ($e['who']){{ $e['who'] }}، @endif<bdi class="mono">{{ \Illuminate\Support\Carbon::parse($e['at'])->format('H:i') }}</bdi></small></li>
+        @endforeach</ol></div>
+        @endforeach
+    </section>
 @endif

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\HubNotification;
+use App\Support\Collaboration\NotificationInbox;
 
 /** جرس التنبيهات الداخلية */
 class NotificationController extends Controller
@@ -14,13 +15,26 @@ class NotificationController extends Controller
         $unread = request()->boolean('unread');
         // فاصل id: الكُتّاب الدفعيون (قواعد التنبيه، الموجز) يُنشئون عشرات الصفوف
         // في الثانية نفسها — ترقيمُ صفحاتٍ عليها وحدها يكرّر صفوفاً ويُسقط أخرى
-        $q = HubNotification::where('user_id', auth()->id())
+        $me = (string) auth()->id();
+        $lane = isset(NotificationInbox::LANES[$p = hub_str(request('p'))]) ? $p : null;
+        $q = NotificationInbox::query($me, $lane)
             ->orderByDesc('created_at')->orderByDesc('id');
         if ($unread) $q->where('read', false);
+        $items = $q->paginate(30)->withQueryString();
+
+        // التفصيل: المطلوبُ من إشعارات القارئ وحده، وإلا فأوّلُ ما لم يُقرأ
+        $asked = hub_str(request('n'));
+        $open = $asked !== '' ? HubNotification::where('user_id', $me)->whereKey($asked)->first() : null;
+        $open ??= $items->first(fn ($x) => ! $x->read) ?? $items->first();
 
         return view('notifications.index', [
-            'items'  => $q->paginate(30)->withQueryString(),
+            'items'  => $items,
             'unread' => $unread,
+            'lane'   => $lane,
+            'counts' => NotificationInbox::counts($me),
+            'open'   => $open,
+            'asked'  => $asked !== '' && $open && $open->id === $asked,
+            'record' => $open ? NotificationInbox::record($open, auth()->user()) : null,
         ]);
     }
 

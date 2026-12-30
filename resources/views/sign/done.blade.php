@@ -6,19 +6,12 @@
 @include('partials.standalone_head')
 </head>
 <body class="pagecenter">
-<div class="card" style="max-width:440px;width:92%;text-align:center;padding:32px 24px">
-    <div style="font-size:46px;margin-bottom:10px">✅</div>
-    <h2>تم التوقيع بنجاح</h2>
-    <p class="sub" style="margin-top:8px">وُقّعت «{{ $req->title }}» بواسطة <b>{{ $req->signer_name }}</b><br>
-        في {{ $req->signed_at?->format('Y-m-d H:i') }} — وأُبلغ الطرف الأول تلقائياً.</p>
-    <div style="margin:12px 0;padding:10px;border-radius:12px;background:var(--bg2)">
-        <div class="sub">رمز التحقق من الوثيقة</div>
-        <b class="mono ltr" style="font-size:17px;letter-spacing:1px">{{ $req->verify_code }}</b>
-        <div class="sub" style="font-size:11px">احتفظ به — تتحقق به من أصالة نسختك في أي وقت عبر {{ route('sign.verify') }}</div>
-    </div>
-    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <a class="btn p" href="{{ route('sign.doc', $token ?? $req->token) }}">📄 نسختك النهائية (حفظ PDF)</a>
-    </div>
-</div>
+<main class="wq-post sealed">
+    <span class="wq-env" aria-hidden="true"></span>
+    <h1>تم التوقيع بنجاح</h1>
+    <p>وُقّعت «{{ $req->title }}» بواسطة <b>{{ $req->signer_name }}</b><br>في {{ $req->signed_at?->format('Y-m-d H:i') }} — وأُبلغ الطرف الأول تلقائياً.</p>
+    <div class="wq-code"><small>رمز التحقق من الوثيقة</small><b class="mono ltr">{{ $req->verify_code }}</b><small>تتحقق به من أصالة نسختك في أي وقت عبر {{ route('sign.verify') }}</small></div>
+    <a class="btn p" href="{{ route('sign.doc', $token ?? $req->token) }}">نسختك النهائية (حفظ PDF)</a>
+</main>
 </body>
 </html>

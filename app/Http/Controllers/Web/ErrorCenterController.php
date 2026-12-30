@@ -61,7 +61,30 @@ class ErrorCenterController extends Controller
             'q' => $term, 'sort' => $sort,
             'stats' => $stats, 'chart' => $chart, 'donuts' => $donuts, 'range' => $range,
             'users' => \App\Models\User::whereIn('id', $userIds)->pluck('name', 'id'),
+            'sparks' => $this->sparks(collect($rows->items())->pluck('id')->all()),
         ]);
+    }
+
+    /**
+     * نبضُ كلِّ عطلٍ معروضٍ في أربعة عشر يوماً — من عيّنات الوقوع نفسِها، وللصفوف
+     * المعروضة وحدَها. بلا جدولٍ أو بلا عيّنةٍ ⇒ لا مفتاح، فتقول الشاشةُ «بلا عيّنات».
+     *
+     * @return array<string,list<int>>
+     */
+    private function sparks(array $ids, int $days = 14): array
+    {
+        if (! $ids || ! hub_has_col('error_occurrences', 'error_event_id')) return [];
+        $from = now()->startOfDay()->subDays($days - 1);
+        $out = [];
+        foreach (\Illuminate\Support\Facades\DB::table('error_occurrences')->whereIn('error_event_id', $ids)
+                     ->where('occurred_at', '>=', $from)->get(['error_event_id', 'occurred_at']) as $o) {
+            $i = (int) $from->diffInDays(\Illuminate\Support\Carbon::parse($o->occurred_at)->startOfDay());
+            if ($i < 0 || $i >= $days) continue;
+            $out[$o->error_event_id] ??= array_fill(0, $days, 0);
+            $out[$o->error_event_id][$i]++;
+        }
+
+        return $out;
     }
 
     /**

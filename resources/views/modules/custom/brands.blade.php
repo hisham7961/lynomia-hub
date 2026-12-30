@@ -11,54 +11,30 @@
         default => 'bad',
     };
 @endphp
-<div class="card" style="border-inline-start:4px solid var(--{{ $tmTone === 'ok' ? 'ok' : ($tmTone === 'wn' ? 'wn' : 'bad') }}, #888)">
-    <h3 class="cardtitle">®️ الملكية الفكرية</h3>
-
-    <div class="cards" style="margin-bottom:10px">
-        <div class="stat"><span class="ico">®️</span>
-            <b class="{{ $tmTone === 'bad' ? 'txt-bad' : '' }}">{{ $tmSt ?: 'غير محدَّدة' }}</b>
-            <span>حالة التسجيل{{ $row->tm_no ? ' · رقم ' . $row->tm_no : '' }}</span></div>
-        @if ($tmExp)
-            <div class="stat"><span class="ico">⏳</span>
-                <b class="{{ $tmDays < 0 ? 'txt-bad' : '' }}">{{ $tmExp->toDateString() }}</b>
-                <span>{{ $tmDays < 0 ? 'انتهت منذ ' . abs($tmDays) . ' يوماً' : 'التجديد بعد ' . $tmDays . ' يوماً' }}</span></div>
-        @endif
-        @if ($row->tm_classes)
-            <div class="stat"><span class="ico">🗂️</span><b>{{ $row->tm_classes }}</b><span>الفئات المسجَّلة</span></div>
-        @endif
-        @if ($row->tm_countries)
-            <div class="stat"><span class="ico">🌍</span><b>{{ \Illuminate\Support\Str::limit($row->tm_countries, 24) }}</b>
-                <span>البلدان المحمية — الحماية إقليمية لا عالمية</span></div>
-        @endif
-    </div>
-
+<section class="wq-deed {{ $tmTone }}"><div class="wq-crest" aria-hidden="true">®</div>
+    <div><small>الملكية الفكرية</small><h3>{{ $tmSt ?: 'غير محدَّدة' }}</h3>@if ($row->tm_no)<bdi class="mono">{{ $row->tm_no }}</bdi>@endif
+    <dl class="wq-facts">
+        @if ($tmExp)<div class="{{ $tmDays < 0 ? 'late' : ($tmDays <= 90 ? 'soon' : '') }}"><dt>{{ $tmDays < 0 ? 'انتهت منذ ' . abs($tmDays) . ' يوماً' : 'التجديد بعد ' . $tmDays . ' يوماً' }}</dt><dd class="mono">{{ $tmExp->toDateString() }}</dd></div>@endif
+        @foreach (['الفئات المسجَّلة' => $row->tm_classes, 'البلدان المحمية' => $row->tm_countries, 'جهة التسجيل' => $row->tm_office, 'وكيل الملكية الفكرية' => $row->tm_agent, 'تاريخ الإيداع' => $row->tm_filed_at ? substr((string) $row->tm_filed_at, 0, 10) : null, 'تاريخ التسجيل' => $row->tm_reg_at ? substr((string) $row->tm_reg_at, 0, 10) : null] as $k => $v)@if ($v)<div><dt>{{ $k }}</dt><dd>{{ $v }}</dd></div>@endif @endforeach
+    </dl>
     @if (! $tmSt || $tmSt === 'غير مسجّلة')
-        <div class="sub" style="line-height:2;color:var(--bad)">
-            ⚠️ <b>علامةٌ غير مسجّلة ملكٌ لمن يسجّلها أولاً.</b> استخدامك لها سنواتٍ لا يمنع غيرك
+        <div class="wq-say bad">
+            <b>علامةٌ غير مسجّلة ملكٌ لمن يسجّلها أولاً.</b> استخدامك لها سنواتٍ لا يمنع غيرك
             من تسجيلها ثم منعك منها. ابدأ بالإيداع، وارفع إيصاله في
             <a href="#dossier">ملف العلامة</a> أدناه.
         </div>
     @elseif ($tmSt === 'مسجّلة' && ! $tmExp)
-        <div class="sub" style="line-height:2;color:var(--wn)">
-            ⚠️ مسجّلة بلا تاريخ تجديد — والتسجيل يسقط بانقضاء مدته صمتاً. سجّل تاريخ التجديد
+        <div class="wq-say wn">
+            مسجّلة بلا تاريخ تجديد — والتسجيل يسقط بانقضاء مدته صمتاً. سجّل تاريخ التجديد
             ليصل <a href="{{ route('alerts') }}">رادار «ينتهي قريباً»</a>.
         </div>
     @elseif ($tmDays !== null && $tmDays < 0)
-        <div class="sub" style="line-height:2;color:var(--bad)">
-            🚨 مدة التسجيل انتهت منذ {{ abs($tmDays) }} يوماً — الحماية ساقطة حتى التجديد.
+        <div class="wq-say bad">
+            مدة التسجيل انتهت منذ {{ abs($tmDays) }} يوماً — الحماية ساقطة حتى التجديد.
         </div>
     @endif
 
-    @if ($row->tm_office || $row->tm_agent || $row->tm_filed_at || $row->tm_reg_at)
-        <table class="mini" style="margin-top:8px">
-            @if ($row->tm_office)<tr><td class="sub">جهة التسجيل</td><td>{{ $row->tm_office }}</td></tr>@endif
-            @if ($row->tm_agent)<tr><td class="sub">وكيل الملكية الفكرية</td><td>{{ $row->tm_agent }}</td></tr>@endif
-            @if ($row->tm_filed_at)<tr><td class="sub">تاريخ الإيداع</td><td class="mono">{{ substr((string) $row->tm_filed_at, 0, 10) }}</td></tr>@endif
-            @if ($row->tm_reg_at)<tr><td class="sub">تاريخ التسجيل</td><td class="mono">{{ substr((string) $row->tm_reg_at, 0, 10) }}</td></tr>@endif
-        </table>
-    @endif
-</div>
-
+    </div></section>
 {{-- أصول العلامة الرقمية: نطاقاتها وحساباتها وتطبيقاتها --}}
 @php
     $bAssets = [];
@@ -71,18 +47,5 @@
     }
 @endphp
 @if ($bAssets)
-    <div class="card">
-        <h3 class="cardtitle">🔗 أصول العلامة الرقمية</h3>
-        <div class="sub" style="margin-bottom:8px">العلامة لا تعيش في ملفٍ بل في نطاقاتها وحساباتها وتطبيقاتها.</div>
-        @foreach ($bAssets as $g)
-            <div style="margin-bottom:8px">
-                <div class="sub">{{ $g['label'] }}</div>
-                <div class="crow">
-                    @foreach ($g['items'] as $id => $name)
-                        <a class="chip" href="{{ route('m.show', [$g['module'], $id]) }}">{{ $name }}</a>
-                    @endforeach
-                </div>
-            </div>
-        @endforeach
-    </div>
+<section class="wq-facets">@foreach ($bAssets as $g)<div><h3>{{ trim(preg_replace('/^[^\p{L}]+/u', '', $g['label'])) }}</h3><ul>@foreach ($g['items'] as $id => $name)<li><a href="{{ route('m.show', [$g['module'], $id]) }}">{{ $name }}</a></li>@endforeach</ul></div>@endforeach</section>
 @endif

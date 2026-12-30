@@ -5,8 +5,7 @@
     <div>
         <h2>🔗 التطبيقات والمشاريع</h2>
         <div class="sub">
-            العلاقة محسومةٌ في السجل: <b>التطبيق يتبع مشروعاً</b>. لكن ثماني وحداتٍ تعرض الحقلين
-            معاً بلا رابط — فهنا يُقال أين انفرط.
+            كلُّ تطبيقٍ يتبع مشروعاً — وهنا يُقال أين انفرط الخيط
         </div>
     </div>
     @if (count($d['noProject']))
@@ -19,108 +18,63 @@
 
 {{-- التناقض أولاً: أحدهما خطأ ولا أحد يعلم أيّهما --}}
 @if (count($d['conflict']))
-<div class="card" style="margin-bottom:12px">
-    <h3 class="cardtitle">⚠️ مشروعٌ يخالف مشروع تطبيقه <span class="bdg bad">{{ count($d['conflict']) }}</span></h3>
-    <div class="sub" style="margin-bottom:8px">
-        هذه لا تُصلَح تلقائياً: أحد الحقلين خطأ، وتصحيحه قرارُ إنسانٍ لا استنتاجُ آلة.
-    </div>
-    <table class="mini">
+<section class="tc-knots t-bad">
+    <h3>مشروعٌ يخالف مشروع تطبيقه <b>{{ count($d['conflict']) }}</b><small>لا تُصلَح تلقائياً: أحد الحقلين خطأ، وتصحيحه قرارُ إنسان</small></h3>
+    <ul>
         @foreach ($d['conflict'] as $c)
-            <tr>
-                <td><a href="{{ route('m.show', [$c['module'], $c['id']]) }}">{{ \Illuminate\Support\Str::limit($c['title'], 46) }}</a>
-                    <div class="sub" style="font-size:12px">{{ $c['label'] }} · التطبيق: {{ $c['app'] }}</div></td>
-                <td class="acts"><span class="bdg bad">مكتوب: {{ $c['have'] }}</span></td>
-                <td class="acts"><span class="bdg ok">مشروع التطبيق: {{ $c['want'] }}</span></td>
-            </tr>
+            <li>
+                <span class="end"><small>المكتوب في السجل</small>{{ $c['have'] }}</span>
+                <span class="mid"><a href="{{ route('m.show', [$c['module'], $c['id']]) }}">{{ \Illuminate\Support\Str::limit($c['title'], 46) }}</a><small>{{ $c['label'] }} · التطبيق: {{ $c['app'] }}</small></span>
+                <span class="end"><small>مشروع التطبيق</small>{{ $c['want'] }}</span>
+            </li>
         @endforeach
-    </table>
-</div>
+    </ul>
+</section>
 @endif
 
 {{-- الناقص: يُعرف مشروعه من تطبيقه وتُرك فارغاً --}}
 @if (count($d['noProject']))
-<div class="card" style="margin-bottom:12px">
-    <h3 class="cardtitle">🕳️ سجلاتٌ لها تطبيق وبلا مشروع <span class="bdg wn">{{ count($d['noProject']) }}</span></h3>
-    <div class="sub" style="margin-bottom:8px">
-        مشروعها معروفٌ من تطبيقها، لكن <b>عدسة المشروع لا تراها ومجاميعه تنقص بصمت</b>.
-        وما يُحفظ من الآن يرث المشروع تلقائياً — هذه بقايا ما قبل ذلك.
-    </div>
-    <table class="mini">
+<section class="tc-knots t-wn">
+    <h3>سجلاتٌ لها تطبيق وبلا مشروع <b>{{ count($d['noProject']) }}</b><small>مشروعها معروفٌ من تطبيقها، لكن عدسة المشروع لا تراها</small></h3>
+    <ul>
         @foreach (array_slice($d['noProject'], 0, 40) as $r)
-            <tr>
-                <td><a href="{{ route('m.show', [$r['module'], $r['id']]) }}">{{ \Illuminate\Support\Str::limit($r['title'], 46) }}</a>
-                    <div class="sub" style="font-size:12px">{{ $r['label'] }} · التطبيق: {{ $r['app'] }}</div></td>
-                <td class="acts"><span class="bdg">← {{ $r['want'] }}</span></td>
-            </tr>
+            <li class="open">
+                <span class="mid"><a href="{{ route('m.show', [$r['module'], $r['id']]) }}">{{ \Illuminate\Support\Str::limit($r['title'], 46) }}</a><small>{{ $r['label'] }} · التطبيق: {{ $r['app'] }}</small></span>
+                <span class="end"><small>يُربط بـ</small>{{ $r['want'] }}</span>
+            </li>
         @endforeach
-    </table>
-</div>
+    </ul>
+    @if (count($d['noProject']) > 40)<p class="sub">يُعرض أول ٤٠ من {{ count($d['noProject']) }}.</p>@endif
+</section>
 @endif
 
-<div class="grid2">
-    {{-- تطبيقٌ يتيم --}}
-    @if (count($d['orphanApps']))
-    <div class="card kid">
-        <h3>👻 تطبيقاتٌ بلا مشروع <span class="bdg wn">{{ count($d['orphanApps']) }}</span></h3>
-        <div class="sub" style="margin-bottom:6px">لا تصعد إلى أي مجموع، ولا تظهر في عدسة مشروع.</div>
-        <table class="mini">
-            @foreach ($d['orphanApps'] as $a)
-                <tr>
-                    <td><a href="{{ route('m.show', ['apps', $a['id']]) }}">{{ $a['name'] }}</a></td>
-                    <td class="acts sub">{{ $a['platform'] }}</td>
-                    <td class="acts">@if ($a['status'])<span class="bdg {{ hub_tone($a['status']) }}">{{ $a['status'] }}</span>@endif</td>
-                </tr>
-            @endforeach
-        </table>
-    </div>
-    @endif
-
-    {{-- مشروعٌ منتَجُه تطبيق ولا ملفَّ تطبيقٍ له --}}
-    @if (count($d['appless']))
-    <div class="card kid">
-        <h3>📱 مشاريعُ بلا ملفِّ تطبيق <span class="bdg wn">{{ count($d['appless']) }}</span></h3>
-        <div class="sub" style="margin-bottom:6px">
-            لها رابط إنتاجٍ أو متجر ولا سجلَّ تطبيقٍ لها — فلا نسخةَ ولا تقييمَ ولا تحميلاتٍ تُتابَع.
-        </div>
-        <table class="mini">
-            @foreach ($d['appless'] as $p)
-                <tr>
-                    <td><a href="{{ route('m.show', ['projects', $p['id']]) }}">{{ $p['name'] }}</a>
-                        <div class="sub mono" style="font-size:11px">{{ \Illuminate\Support\Str::limit($p['link'], 44) }}</div></td>
-                    <td class="acts">
-                        @if (hub_can(auth()->user(), 'apps', 'a'))
-                            <a class="btn ghost xs" href="{{ route('m.create', ['apps', 'projectId' => $p['id']]) }}">＋ ملف تطبيق</a>
-                        @endif
-                    </td>
-                </tr>
-            @endforeach
-        </table>
-    </div>
-    @endif
-</div>
-
-{{-- الخريطة: كل مشروعٍ وتطبيقاته --}}
-@if (count($d['byProject']))
-<div class="card" style="margin-top:12px">
-    <h3 class="cardtitle">🗺️ كل مشروعٍ وتطبيقاته</h3>
-    <table class="mini">
+{{-- لوحُ الوصل: كل مشروعٍ وما يتدلّى منه من تطبيقات --}}
+@if (count($d['byProject']) || count($d['orphanApps']) || count($d['appless']))
+<section class="tc-tie">
+    <h3>كل مشروعٍ وتطبيقاته</h3>
+    <ul>
         @foreach ($d['byProject'] as $p)
-            <tr>
-                <td><a href="{{ route('m.show', ['projects', $p['id']]) }}"><b>{{ $p['project'] }}</b></a></td>
-                <td>
-                    @foreach ($p['apps'] as $a)
-                        <a class="bdg" href="{{ route('m.show', ['apps', $a['id']]) }}">{{ $a['name'] }}{{ $a['platform'] ? ' · ' . $a['platform'] : '' }}</a>
-                    @endforeach
-                </td>
-                <td class="acts mono sub">{{ count($p['apps']) }}</td>
-            </tr>
+            <li><a class="pj" href="{{ route('m.show', ['projects', $p['id']]) }}">{{ $p['project'] }}<small>{{ count($p['apps']) }} تطبيق</small></a>
+                <div>@foreach ($p['apps'] as $a)<a href="{{ route('m.show', ['apps', $a['id']]) }}">{{ $a['name'] }}@if ($a['platform'])<small>{{ $a['platform'] }}</small>@endif</a>@endforeach</div></li>
         @endforeach
-    </table>
-</div>
+        {{-- مشروعٌ منتَجُه تطبيق ولا ملفَّ تطبيقٍ له --}}
+        @foreach ($d['appless'] as $p)
+            <li class="loose"><a class="pj" href="{{ route('m.show', ['projects', $p['id']]) }}">{{ $p['name'] }}<small class="mono">{{ \Illuminate\Support\Str::limit($p['link'], 44) }}</small></a>
+                <div><span>له رابط إنتاجٍ أو متجر وبلا ملفِّ تطبيق
+                    @if (hub_can(auth()->user(), 'apps', 'a'))
+                        <a class="btn ghost xs" href="{{ route('m.create', ['apps', 'projectId' => $p['id']]) }}">＋ ملف تطبيق</a>
+                    @endif</span></div></li>
+        @endforeach
+        {{-- تطبيقٌ يتيم --}}
+        @if (count($d['orphanApps']))
+            <li class="loose"><span class="pj">بلا مشروع<small>{{ count($d['orphanApps']) }} تطبيقات لا تصعد إلى أي مجموع</small></span>
+                <div>@foreach ($d['orphanApps'] as $a)<a href="{{ route('m.show', ['apps', $a['id']]) }}">{{ $a['name'] }}<small>{{ $a['platform'] }}@if ($a['status']) · {{ $a['status'] }}@endif</small></a>@endforeach</div></li>
+        @endif
+    </ul>
+</section>
 @endif
 
 @if (! count($d['conflict']) && ! count($d['noProject']) && ! count($d['orphanApps']) && ! count($d['appless']))
-    <div class="card"><div class="empty" style="padding:30px 12px"><span class="big">✅</span>
-        لا التباس: كل تطبيقٍ تحت مشروعه، وكل سجلٍّ مربوطٍ بتطبيقٍ يحمل مشروعه نفسه.</div></div>
+    @include('partials.empty', ['icon' => '✅', 'text' => 'لا التباس: كل تطبيقٍ تحت مشروعه، وكل سجلٍّ مربوطٍ بتطبيقٍ يحمل مشروعه نفسه.'])
 @endif
 @endsection

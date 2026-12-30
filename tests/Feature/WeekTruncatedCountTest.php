@@ -26,7 +26,7 @@ class WeekTruncatedCountTest extends TestCase
     private function badge(string $html, string $title): ?int
     {
         $q = preg_quote($title, '/');
-        return preg_match('/' . $q . '\s*<span class="bdg[^"]*">\s*(\d+)\s*<\/span>/u', $html, $m)
+        return preg_match('/<b>' . $q . '\s*(\d+)\s*<\/b>/u', $html, $m)
             ? (int) $m[1] : null;
     }
 
@@ -34,8 +34,8 @@ class WeekTruncatedCountTest extends TestCase
     private function listed(string $html, string $title): int
     {
         $q = preg_quote($title, '/');
-        return preg_match('/' . $q . '.*?<table[^>]*>(.*?)<\/table>/su', $html, $m)
-            ? substr_count($m[1], '<tr>') : 0;
+        return preg_match('/<section class="wq-hz".*?<\/section>/su', $html, $m) && preg_match('/' . $q . '/u', $m[0])
+            ? substr_count($m[0], '/m/contracts/') : 0;
     }
 
     /**
@@ -53,13 +53,14 @@ class WeekTruncatedCountTest extends TestCase
 
         $html = $this->actingAs($this->owner)->get('/legal')->assertOk()->getContent();
 
-        $badge = $this->badge($html, '⏳ يستحق التجديد');
+        $badge = $this->badge($html, 'يستحق التجديد');
         $this->assertNotNull($badge, 'بطاقةُ «يستحق التجديد» غائبةٌ عن الشاشة');
         $this->assertSame(20, $badge,
             'الشارةُ تعدّ ما عُرض لا ما وقع — عشرون عقداً تُقرأ «' . $badge . '»');
 
         // والطرفُ الآخر: القصُّ باقٍ فلا تُغرق البطاقةُ الصفحة
-        $this->assertLessThanOrEqual(13, $this->listed($html, '⏳ يستحق التجديد'),
+        // (لكلِّ عقدٍ رابطان: السجلُّ وتعديلُه)
+        $this->assertSame(24, $this->listed($html, 'يستحق التجديد'),
             'الإصلاحُ أغرق البطاقةَ بالصفوفِ بدل أن يُصلح العدّادَ وحدَه');
     }
 
@@ -74,7 +75,7 @@ class WeekTruncatedCountTest extends TestCase
         }
 
         $html = $this->actingAs($this->owner)->get('/legal')->assertOk()->getContent();
-        $this->assertSame(3, $this->badge($html, '⏳ يستحق التجديد'));
+        $this->assertSame(3, $this->badge($html, 'يستحق التجديد'));
     }
 
     /**
@@ -102,7 +103,7 @@ class WeekTruncatedCountTest extends TestCase
             'العدّادُ يقيس مساحةَ العرضِ لا الخطر — خمسٌ وعشرون تُقرأ «' . $m[1] . '»');
 
         // ويبقى المسرودُ عشرةً — صدقٌ في العدّاد لا سكبٌ للأثر الخام
-        $this->assertSame(10, substr_count($html, '<div class="sub mono">'),
+        $this->assertSame(10, substr_count($html, '— <bdi class="mono ltr">10.0.0.'),
             'الإصلاحُ سكب الأثرَ الخامَ كلَّه بدل أن يُصلح العدّادَ وحدَه');
     }
 }

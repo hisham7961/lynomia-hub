@@ -9,10 +9,15 @@
      لا يصطدم بسقف الطلب الواحد، و`kb` سقفُ النظام النهائي. بالكيلوبايت. --}}
 @php $upc = hub_upload_cap(); @endphp
 <meta name="hub-upload" content="{{ $upc['kb'] }},{{ $upc['chunkAt'] }},{{ $upc['appKb'] }}">
-<script @cspNonce>(function(){var t=localStorage.getItem('lyn_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark'})()</script>
+<script @cspNonce>(function(){var t=localStorage.getItem('lyn_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';if(localStorage.getItem('lyn_dock')==='1')document.documentElement.dataset.dock='1'})()</script>
 <title>@yield('title', 'لوحة التحكم') — {{ setting('app.name', config('app.name')) }}</title>
 <link href="{{ asset('css/fonts.css') }}?v={{ config('hub.version') }}" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/lds.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux-kit.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux-faces.css') }}?v={{ config('hub.version') }}">
+<link rel="stylesheet" href="{{ asset('css/ux-pages.css') }}?v={{ config('hub.version') }}">
 <link rel="manifest" href="{{ route('pwa.manifest') }}">
 <link rel="icon" href="{{ route('pwa.icon') }}" type="image/svg+xml">
 <meta name="theme-color" content="{{ setting('app.color', '#6d28d9') }}">
@@ -42,7 +47,7 @@
             <div class="crumb">@yield('title', 'لوحة التحكم')</div>
             {{-- البحث هو لوحة أوامر النظام: تركيزٌ يعرض الوجهات فوراً، وكتابةٌ تبحث في كل شيء --}}
             <div class="gsearch">
-                <input class="inp" type="search" id="gq" name="q" placeholder="بحث وأوامر…" autocomplete="off"
+                <input class="inp" type="search" id="gq" name="q" placeholder="اسأل أو انتقل أو نفّذ…" autocomplete="off"
                        role="combobox" aria-expanded="false" aria-controls="gsr" aria-autocomplete="list"
                        data-url="{{ route('search') }}"
                        hx-get="{{ route('search.mini') }}" hx-trigger="input changed delay:300ms, focus"
@@ -50,8 +55,6 @@
                 <kbd class="kbdhint" aria-hidden="true">Ctrl K</kbd>
                 <div id="gsr" class="gsr" role="listbox" aria-label="نتائج البحث والأوامر"></div>
             </div>
-            {{-- خريطةُ النظام (IA · الطور 6): مدخلٌ ظاهرٌ بجانب البحث — أداةُ اكتشافٍ لكلِّ مستخدم --}}
-            <a class="btn ghost sm" href="{{ route('system-map') }}" title="خريطة النظام" aria-label="خريطة النظام" style="flex-shrink:0">🗺️</a>
             <div class="spacer"></div>
             @if (hub_can(auth()->user(), 'companies', 'v'))
                 @php
@@ -117,19 +120,24 @@
                     </form>
                 @endif
             @endif
+            <div class="tcap">
+            @if (\App\Support\Ai\Ask\AskPolicy::canAsk(auth()->user()))
+                <a class="btn ghost icobtn mhide" href="{{ route('ask.index') }}" title="اسأل Hub" aria-label="اسأل Hub">✨</a>
+            @endif
             <div class="bell" data-count-url="{{ route('notifications.count') }}">
                 {{-- زرٌّ برمزٍ وحدَه: اسمٌ صريحٌ للقارئ الشاشيّ لا عنوانَ تلميحٍ فقط (§29) --}}
-                <button class="btn ghost sm" type="button" title="التنبيهات" aria-label="التنبيهات"
+                <button class="btn ghost icobtn" type="button" title="التنبيهات" aria-label="التنبيهات"
                         hx-get="{{ route('notifications.mini') }}" hx-target="#bellbox" hx-swap="innerHTML">🔔<span id="bellbadge">@php $nbc = \App\Models\HubNotification::where('user_id', auth()->id())->where('read', false)->count(); @endphp@if($nbc)<span class="nbdg">{{ $nbc }}</span>@endif</span></button>
                 <div id="bellbox" class="gsr"></div>
             </div>
-            <button class="btn ghost sm" type="button" data-theme-toggle title="الوضع الليلي" aria-label="تبديل الوضع الليلي">🌓</button>
+            <button class="btn ghost icobtn mhide" type="button" data-theme-toggle title="الوضع الليلي" aria-label="تبديل الوضع الليلي">🌓</button>
+            </div>
             <div class="userbox">
                 <a href="{{ route('profile.edit') }}" title="ملفي الشخصي" style="display:flex;gap:10px;align-items:center;color:inherit">
                     <span class="ava">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
-                    <span class="uname">{{ auth()->user()->name }}</span>
+                    <span class="vh">{{ auth()->user()->name }}</span>
                 </a>
-                <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn ghost sm" type="submit">خروج</button></form>
+                <form class="mhide" method="POST" action="{{ route('logout') }}">@csrf<button class="btn ghost icobtn" type="submit" title="خروج" aria-label="خروج">🚪</button></form>
             </div>
         </header>
         {{-- ── Control Plane: Phase 10 (WP-10.3 · spec §11 · §29) ──
@@ -159,6 +167,9 @@
                     return false;
                 };
             @endphp
+            {{-- v2.631: كانت الكبسولاتُ تفيض أفقيّاً على كلِّ صفحة — صارت لوحةً بأعمدةٍ تفتح من البار
+                 (popover أصيل: Esc والنقرُ خارجها يغلقانها)، وعائلةُ الصفحة الحاليّة سطرُ تبويباتٍ تحته. --}}
+            <div class="adminpanel" id="adminpanel" popover>
             <nav class="adminbar" aria-label="الإدارة والنظام">
                 @foreach ($hubBarGroups as $hubGroup => $hubLinks)
                     <ul class="seg" style="--seg:{{ $hubSegColor[$hubGroup] ?? 'var(--p)' }};list-style:none;margin:0"
@@ -177,6 +188,15 @@
                     </ul>
                 @endforeach
             </nav>
+            </div>
+            @php $hubCur = $hubBarGroups->first(fn ($ls) => $ls->contains(fn ($l) => $hubBarOn($l))); @endphp
+            @if ($hubCur)
+                <nav class="ctxbar" aria-label="صفحات {{ $hubCur->first()['group'] }}">
+                    @foreach ($hubCur as $hubLink)
+                        @if ($hubLink['key'] !== 'quoteflow')<a class="{{ $hubBarOn($hubLink) ? 'on' : '' }}" @if ($hubBarOn($hubLink)) aria-current="page" @endif href="{{ route($hubLink['route'], $hubLink['args']) }}">{{ $hubLink['label'] }}</a>@endif
+                    @endforeach
+                </nav>
+            @endif
         @endif
         {{-- منطقة حية: قارئ الشاشة يقرأ الرسالة حين تُحقن بعد htmx أو تتبدل --}}
         <div id="flash" role="status" aria-live="polite">@include('partials.flash')</div>
@@ -210,6 +230,16 @@
         <div class="content" id="content" tabindex="-1">@include('partials.breadcrumbs')@yield('content')</div>
     </main>
 </div>
+{{-- شريطُ التبويب السفليّ — الجوال وحدَه: أربعُ وجهاتٍ يوميّةٌ والقائمة --}}
+<nav class="tabbar" aria-label="التنقل السريع">
+    @php $tbMe = \App\Support\Collaboration\Inbox::count(); $tbDm = \App\Http\Controllers\Web\DmController::unreadCount(); @endphp
+    @foreach ([['dashboard', '🏠', 'الرئيسية', 0], ['portal.me', '📥', 'بوابتي', $tbMe], ['collab.center', '💬', 'التواصل', $tbDm]] as [$tbR, $tbI, $tbL, $tbN])
+        @php $tbOn = request()->routeIs($tbR) || request()->routeIs($tbR . '.*'); @endphp
+        @if (Route::has($tbR))<a href="{{ route($tbR) }}" class="{{ $tbOn ? 'on' : '' }}" @if ($tbOn) aria-current="page" @endif><i aria-hidden="true">{{ $tbI }}</i>{{ $tbL }}@if ($tbN)<span class="nbdg">{{ $tbN > 99 ? '99+' : $tbN }}</span>@endif</a>@endif
+    @endforeach
+    <button type="button" data-focus-search><i aria-hidden="true">🔎</i>بحث</button>
+    <button type="button" data-body-toggle="nav"><i aria-hidden="true">☰</i>القائمة</button>
+</nav>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="نافذة حوارية">
     <div class="modalbox">
         <button class="mclose" type="button" data-close-modal aria-label="إغلاق">✕</button>
@@ -219,6 +249,8 @@
 {{-- لوحة ⌘K أُزيلت: البحث الشامل في الشريط العلوي صار الطريق الواحد لكل شيء --}}
 <script src="{{ asset('js/actions.js') }}?v={{ config('hub.version') }}"></script>
 <script src="{{ asset('js/htmx.min.js') }}?v={{ config('hub.version') }}"></script>
+<script src="{{ asset('js/ux-kit.js') }}?v={{ config('hub.version') }}" defer></script>
+<script src="{{ asset('js/lds.js') }}?v={{ config('hub.version') }}" defer></script>
 <script src="{{ asset('js/app.js') }}?v={{ config('hub.version') }}"></script>
 </body>
 </html>

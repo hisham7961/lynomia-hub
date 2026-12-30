@@ -35,17 +35,9 @@
         ['activity', '📅 النشاط'],
     ]));
     $stFirst = $stTabs[0][0];
-    $stActBadge = fn ($a) => $a === 'vacate' ? 'g' : 'ok';
 @endphp
 
-<style>
-    .cc-st .ccpanel { display: none }
-    .cc-st .ccpanel.on { display: block }
-    .cc-st .tabs { margin-bottom: 4px }
-    .cc-st .two-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px }
-    .cc-st .two-forms > form { background: var(--bg2); border: 1px solid var(--ln); border-radius: var(--r); padding: 14px }
-</style>
-<div class="cc-st" data-cc-st>
+<div class="tc-seat" data-cc-st>
     <nav class="tabs" aria-label="أقسام المحطة">
         @foreach ($stTabs as [$stK, $stLbl])
             <a class="tab {{ $stK === $stFirst ? 'on' : '' }}" href="#ccs-{{ $stK }}"
@@ -55,46 +47,24 @@
 
     {{-- ═══════════ ① النظرة ═══════════ --}}
     <section id="ccs-overview" data-cspanel="overview" class="ccpanel {{ $stFirst === 'overview' ? 'on' : '' }}">
-        <div class="card">
-            <h3 class="cardtitle">🪑 هويّة المحطة <span class="sub">كودٌ يُطبَع على المقعد ويُمسَح بـ<code>s/{code}</code></span></h3>
-            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-                <div style="flex:none;line-height:0">{!! $stQr ?: '' !!}</div>
-                <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:7px">
-                    <div><div class="sub">كود المحطة</div>
-                        <b class="mono" style="font-size:21px;letter-spacing:-.02em">{{ $row->code ?: '—' }}</b></div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
-                        @if ($row->facility)<span class="bdg g">🏢 {{ \Illuminate\Support\Str::limit($row->facility, 30) }}</span>@endif
-                        @if ($row->zone)<span class="bdg g">🗺️ {{ \Illuminate\Support\Str::limit($row->zone, 24) }}</span>@endif
-                        @if ($row->desk)<span class="bdg g">🪑 {{ \Illuminate\Support\Str::limit($row->desk, 20) }}</span>@endif
-                        @if ($row->dept)<span class="bdg g">🏷️ {{ \Illuminate\Support\Str::limit($row->dept, 24) }}</span>@endif
-                    </div>
-                </div>
-            </div>
+        {{-- المقعدُ كما هو في المكان: لافتتُه بكودها، والجالسُ عليه، وما حوله --}}
+        <div class="plate {{ $stOv['occupant'] ? 'taken' : 'free' }}">
+            <div class="sign">{!! $stQr ?: '' !!}<div><small>كود المحطة</small><b class="mono">{{ $row->code ?: '—' }}</b><small>يُمسَح بـ<code>s/{code}</code></small></div></div>
+            <div class="chair"><i aria-hidden="true">{{ $stOv['occupant'] ? mb_substr($stOv['occupant'], 0, 1) : '' }}</i><div><small>الشاغلُ الحاليّ</small><b>{{ $stOv['occupant'] ?: 'متاحة' }}</b></div></div>
+            <p class="where">
+                @foreach ([$row->facility, $row->zone, $row->desk, $row->dept] as $pl)@if ($pl)<span>{{ \Illuminate\Support\Str::limit($pl, 30) }}</span>@endif @endforeach
+            </p>
         </div>
-
-        @include('partials.cc.kpis', ['items' => array_values(array_filter([
-            ['label' => 'الشاغلُ الحاليّ', 'value' => $stOv['occupant'] ?: 'متاحة', 'tone' => $stOv['occupant'] ? 'ok' : 'g'],
-            $stOv['assets'] !== null ? ['label' => 'أصولٌ بالمحطة', 'value' => $stOv['assets']] : null,
-            $stOv['endpoints'] !== null ? ['label' => 'نقاطٌ طرفية', 'value' => $stOv['endpoints']] : null,
-            $stOv['project'] ? ['label' => 'المشروع (مباشر)', 'value' => \Illuminate\Support\Str::limit($stOv['project'], 18)] : null,
-            $stOv['inventory'] ? ['label' => 'آخرُ جرد', 'value' => substr((string) $stOv['inventory']['last_at'], 0, 10),
-                'sub' => $stOv['inventory']['scanned'] . '/' . $stOv['inventory']['total'] . ' أصل'] : null,
-        ]))])
+        <ul class="tc-facts">
+            @if ($stOv['assets'] !== null)<li><b>{{ $stOv['assets'] }}</b>أصولٌ بالمحطة</li>@endif
+            @if ($stOv['endpoints'] !== null)<li><b>{{ $stOv['endpoints'] }}</b>نقاطٌ طرفية</li>@endif
+            @if ($stOv['project'])<li><b>{{ \Illuminate\Support\Str::limit($stOv['project'], 18) }}</b>المشروع (مباشر)</li>@endif
+            @if ($stOv['inventory'])<li><b>{{ substr((string) $stOv['inventory']['last_at'], 0, 10) }}</b>آخرُ جرد، {{ $stOv['inventory']['scanned'] }}/{{ $stOv['inventory']['total'] }} أصل</li>@endif
+        </ul>
 
         <div class="card" style="--mh:{{ hub_mod_look($module)['color'] }}">
             <h3 class="cardtitle">📋 البيانات</h3>
-            <dl class="detail">
-                @foreach ($def['fields'] as $f)
-                    @continue(hub_field_mode($u, $module, $f['key']) === 'hide')
-                    <div class="drow"><dt>{{ $f['label'] }}</dt>
-                        <dd>@include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'show'])</dd></div>
-                @endforeach
-                @foreach (hub_custom_fields($module) as $cf)
-                    @php $cv = data_get($row->custom, $cf['key']); @endphp
-                    <div class="drow"><dt>{{ $cf['label'] }} <span class="sub">· مخصص</span></dt>
-                        <dd>@if ($cv === null || $cv === '')—@elseif (($cf['type'] ?? '') === 'bool'){{ $cv ? '✓ نعم' : 'لا' }}@elseif (($cf['type'] ?? '') === 'ref'){{ hub_ref_labels($cf['ref'], [$cv])[$cv] ?? $cv }}@else{{ $cv }}@endif</dd></div>
-                @endforeach
-            </dl>
+            @include('partials.record_fields')
         </div>
     </section>
 
@@ -153,20 +123,13 @@
         @if ($stHist->count())
             <div class="card">
                 <h3 class="cardtitle">🕐 تاريخ الأشخاص <span class="sub">من جلس عليها ومتى أُخلي — ما لا يقوله «الشاغل الحالي»</span></h3>
-                <div class="tblwrap"><table class="tbl">
-                    <thead><tr><th style="width:150px">التاريخ</th><th style="width:110px">الحركة</th><th>الطرف</th><th>ملاحظة</th></tr></thead>
-                    <tbody>
+                <ol class="log">
                     @foreach ($stHist as $h)
-                        <tr>
-                            <td class="mono sub">{{ $h->at ? $h->at->format('Y-m-d H:i') : '—' }}</td>
-                            <td><span class="bdg {{ $stActBadge($h->action) }}">{{ $h->action === 'vacate' ? 'إخلاء' : 'إسناد' }}</span></td>
-                            <td>{{ $h->user_id ? ($stNames[$h->user_id] ?? 'حسابٌ محذوف') : 'بلا شخص' }}</td>
-                            <td class="sub">{{ \Illuminate\Support\Str::limit($h->note ?? '', 60) ?: '—' }}
-                                <div class="sub" style="font-size:11px">بيد {{ $h->by_id ? ($stNames[$h->by_id] ?? '—') : '—' }}</div></td>
-                        </tr>
+                        <li class="{{ $h->action === 'vacate' ? 't-g' : 't-ok' }}"><time class="mono">{{ $h->at ? $h->at->format('Y-m-d H:i') : '—' }}</time>
+                            <div><b>{{ $h->user_id ? ($stNames[$h->user_id] ?? 'حسابٌ محذوف') : 'بلا شخص' }}</b> {{ $h->action === 'vacate' ? 'إخلاء' : 'إسناد' }}
+                                <small>{{ \Illuminate\Support\Str::limit($h->note ?? '', 60) ?: 'بلا ملاحظة' }} · بيد {{ $h->by_id ? ($stNames[$h->by_id] ?? '—') : '—' }}</small></div></li>
                     @endforeach
-                    </tbody>
-                </table></div>
+                </ol>
             </div>
         @endif
     </section>
@@ -179,20 +142,14 @@
                 @if ($stAssets->isEmpty())
                     @include('partials.empty', ['text' => 'لا أصلَ مُسنَدٌ لهذه المحطة الآن', 'icon' => '💻'])
                 @else
-                    <div class="tblwrap"><table class="tbl">
-                        <thead><tr><th>الأصل</th><th>النوع</th><th>الحائز</th><th>الحالة</th></tr></thead>
-                        <tbody>
+                    <ul class="desk">
                         @foreach ($stAssets as $a)
-                            <tr>
-                                <td><a href="{{ route('m.show', ['assets', $a->id]) }}">{{ $a->name }}</a>
-                                    @if ($a->code)<div class="sub mono">{{ $a->code }}</div>@endif</td>
-                                <td class="sub">{{ $a->type ?: '—' }}</td>
-                                <td class="sub">{{ $a->holder_id ? ($stHolderNames[$a->holder_id] ?? '—') : 'بلا حائز' }}</td>
-                                <td>@if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</td>
-                            </tr>
+                            <li><a href="{{ route('m.show', ['assets', $a->id]) }}">{{ $a->name }}</a>
+                                @if ($a->code)<span class="mono">{{ $a->code }}</span>@endif
+                                <small>{{ $a->type ?: '—' }} · {{ $a->holder_id ? ($stHolderNames[$a->holder_id] ?? '—') : 'بلا حائز' }}</small>
+                                @if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</li>
                         @endforeach
-                        </tbody>
-                    </table></div>
+                    </ul>
                     <div class="sub" style="margin-top:6px">«الحائزُ» عهدةُ الأصلِ (مَن بيده) — مستقلٌّ عن «المحطة» (مقعدِه الفيزيائيّ).</div>
                 @endif
             </div>
@@ -200,19 +157,12 @@
             @if ($stAssetHist->isNotEmpty())
                 <div class="card">
                     <h3 class="cardtitle">🕐 تاريخُ أصولِ المحطة <span class="sub">إسنادُ/إخلاءُ الأصولِ من المقعد — من `asset_custody`</span></h3>
-                    <div class="tblwrap"><table class="tbl">
-                        <thead><tr><th style="width:150px">التاريخ</th><th>الأصل</th><th>الحركة</th><th>بيد</th></tr></thead>
-                        <tbody>
+                    <ol class="log">
                         @foreach ($stAssetHist as $h)
-                            <tr>
-                                <td class="mono sub">{{ $h->at ? substr((string) $h->at, 0, 16) : '—' }}</td>
-                                <td><a href="{{ route('m.show', ['assets', $h->asset_id]) }}">{{ $h->asset_name }}</a></td>
-                                <td class="sub">{{ $h->action }}</td>
-                                <td class="sub">{{ $h->actor_name ?? '—' }}</td>
-                            </tr>
+                            <li class="t-g"><time class="mono">{{ $h->at ? substr((string) $h->at, 0, 16) : '—' }}</time>
+                                <div><a href="{{ route('m.show', ['assets', $h->asset_id]) }}">{{ $h->asset_name }}</a> {{ $h->action }} <small>بيد {{ $h->actor_name ?? '—' }}</small></div></li>
                         @endforeach
-                        </tbody>
-                    </table></div>
+                    </ol>
                 </div>
             @endif
         </section>
@@ -259,7 +209,7 @@
                     <div class="sub" style="margin-bottom:10px">لا مشروعَ مُسنَدٌ مباشرةً لهذه المحطة.</div>
                 @endif
                 @if ($stProj['derived']->isNotEmpty())
-                    <div class="sub" style="margin-bottom:6px"><span class="bdg wn">مشتقٌّ لا مباشر</span> — مشاريعُ أصولٍ **عند المحطة** مخصَّصةٌ لها (سياقٌ غيرُ مباشرٍ، لا إسناد):</div>
+                    <div class="sub" style="margin-bottom:6px"><span class="bdg wn">مشتقٌّ لا مباشر</span> — مشاريعُ أصولٍ عند المحطة مخصَّصةٌ لها (سياقٌ غيرُ مباشرٍ، لا إسناد):</div>
                     <div class="crow" style="flex-wrap:wrap">
                         @foreach ($stProj['derived'] as $dp)
                             <a class="chip" href="{{ route('m.show', ['projects', $dp->id]) }}" title="عبرَ أصلٍ بالمحطة">🔗 {{ $dp->name }}</a>

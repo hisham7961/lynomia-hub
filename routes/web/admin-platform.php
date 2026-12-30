@@ -38,6 +38,7 @@ use Illuminate\Support\Facades\Route;
     Route::get('admin/flows/{id}/edit', [FlowController::class, 'edit'])->name('flows.edit');
     Route::put('admin/flows/{id}', [FlowController::class, 'update'])->name('flows.update');
     Route::post('admin/flows/{id}/duplicate', [FlowController::class, 'duplicate'])->name('flows.duplicate');
+    Route::get('admin/flows/{id}/runs', [FlowController::class, 'runs'])->name('flows.runs');
     Route::get('admin/flows/{id}/sandbox', [FlowController::class, 'sandbox'])->name('flows.sandbox');
     Route::post('admin/flows/{id}/toggle', [FlowController::class, 'toggle'])->name('flows.toggle');
     Route::delete('admin/flows/{id}', [FlowController::class, 'destroy'])->name('flows.destroy');

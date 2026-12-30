@@ -9,28 +9,20 @@
     </div>
 </div>
 
-<div class="card">
-    <div class="tblwrap"><table>
-        <thead><tr><th>المندوب</th><th>اليوم</th><th>الحالة</th><th>النقاط</th><th>المسافة</th><th>البداية</th><th></th></tr></thead>
-        <tbody>
+@php $sMax = max(1, collect($sessions)->max(fn ($s) => (float) $s->distance_m)); @endphp
+<div class="pe-trips">
         @forelse ($sessions as $s)
-            <tr>
-                <td>{{ $names[$s->emp_id] ?? '—' }}</td>
-                <td class="mono">{{ substr((string) $s->field_day, 0, 10) }}</td>
-                <td>
-                    @if ($s->status === 'نشطة')<span class="bdg wn">● نشطة</span>
+            <article class="{{ $s->status === 'نشطة' ? 'live' : '' }}">
+                <div class="who"><b>{{ $names[$s->emp_id] ?? '—' }}</b><small class="mono">{{ substr((string) $s->field_day, 0, 10) }}</small></div>
+                <div class="leg" aria-hidden="true"><i style="--v:{{ round((float) $s->distance_m / $sMax * 100) }}%"></i></div>
+                <div class="far"><b>{{ $s->distance_m ? number_format($s->distance_m / 1000, 2) . ' كم' : '—' }}</b><small>{{ number_format((int) $s->point_count) }} نقطة، بدأت {{ $s->started_at ? \Illuminate\Support\Carbon::parse($s->started_at)->format('Y-m-d H:i') : '—' }}</small></div>
+                @if ($s->status === 'نشطة')<span class="bdg wn">● نشطة</span>
                     @elseif ($s->status === 'منتهية')<span class="bdg g">منتهية</span>
                     @else<span class="bdg">{{ $s->status }}</span>@endif
-                </td>
-                <td class="mono">{{ number_format((int) $s->point_count) }}</td>
-                <td class="mono">{{ $s->distance_m ? number_format($s->distance_m / 1000, 2) . ' كم' : '—' }}</td>
-                <td class="sub">{{ $s->started_at ? \Illuminate\Support\Carbon::parse($s->started_at)->format('Y-m-d H:i') : '—' }}</td>
-                <td><a class="btn ghost xs" href="{{ route('field.route', $s->id) }}">🗺️ المسار</a></td>
-            </tr>
+                <a class="btn ghost xs" href="{{ route('field.route', $s->id) }}">🗺️ المسار</a>
+            </article>
         @empty
-            <tr><td colspan="7" class="empty">لا جلسات تتبّع بعد</td></tr>
+            <p class="pe-none">لا جلسات تتبّع بعد</p>
         @endforelse
-        </tbody>
-    </table></div>
 </div>
 @endsection

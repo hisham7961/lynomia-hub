@@ -8,11 +8,14 @@
     </div>
     <a class="btn ghost sm" href="{{ route('integrations.index') }}">← مركز التكاملات</a>
 </div>
+<div class="tc-guidebook">
+<nav aria-label="فصول الدليل"><a href="#g-out">⬅ الهَب يبثّ إليك</a><a href="#g-in">➡ بياناتك تنزل في الهَب</a><a href="#g-num">الأرقام المتحرّكة</a><a href="#g-cat">كتالوج الأحداث</a><a href="#g-odoo">أودو</a></nav>
+<div class="pages">
 
-{{-- ═══ الاتجاه الأول: الهَب يبثّ ═══ --}}
-<div class="card">
-    <h3 class="cardtitle">⬅ الاتجاه الأول: الهَب يبثّ إليك (Webhook)</h3>
-    <div class="sub" style="line-height:2;margin-bottom:10px">
+{{-- ═══ الهَب يبثّ ═══ --}}
+<section id="g-out">
+    <h3>⬅ الهَب يبثّ إليك (Webhook)</h3>
+    <div class="sub">
         <b>١) أنشئ اشتراكاً</b> في <a href="{{ route('webhooks.index') }}">مركز Webhooks</a> برابط الاستقبال عندك
         (في n8n: عقدة <span class="mono ltr">Webhook</span> ← انسخ رابط الإنتاج).<br>
         <b>٢) اختر الأحداث</b> — بالأنماط: <span class="mono ltr">*</span> كل شيء ·
@@ -22,8 +25,8 @@
         <b>٣) تحقّق من التوقيع</b> — كل طلب موقّع HMAC-SHA256 بسرّ الاشتراك.
     </div>
 
-    <h3 style="margin:14px 0 6px" class="sub">شكل الحمولة (POST · JSON)</h3>
-    <pre class="mono ltr" style="background:var(--cd);border:1px solid var(--brd);border-radius:10px;padding:12px;overflow:auto;direction:ltr;text-align:left">{
+    <h4>شكل الحمولة (POST · JSON)</h4>
+    <pre class="tc-pre mono ltr">{
   "event":     "tickets.status",
   "module":    "tickets",
   "label":     "التذاكر",
@@ -38,60 +41,53 @@
         <span class="mono ltr">X-Hub-Event-Id</span> (لمنع التكرار عندك) ·
         <span class="mono ltr">X-Hub-Signature</span> (توقيع HMAC).</div>
 
-    <h3 style="margin:14px 0 6px" class="sub">تحقّق التوقيع في n8n (عقدة Code)</h3>
-    <pre class="mono ltr" style="background:var(--cd);border:1px solid var(--brd);border-radius:10px;padding:12px;overflow:auto;direction:ltr;text-align:left">const crypto = require('crypto');
+    <h4>تحقّق التوقيع في n8n (عقدة Code)</h4>
+    <pre class="tc-pre mono ltr">const crypto = require('crypto');
 const raw  = JSON.stringify($json.body);
 const mine = crypto.createHmac('sha256', 'سرّ_الاشتراك').update(raw).digest('hex');
 // الترويسة تحمل البادئة sha256= — المقارنة بلا البادئة ترفض كل حمولة صحيحة
 if ('sha256=' + mine !== $json.headers['x-hub-signature']) throw new Error('توقيع غير صالح');
 return $input.all();</pre>
-</div>
+</section>
 
-{{-- ═══ الاتجاه الثاني: أين تنزل بياناتك ═══ --}}
-<div class="card">
-    <h3 class="cardtitle">➡ الاتجاه الثاني: أين تنزل بيانات n8n لصالح أي قسم؟</h3>
-    <div class="sub" style="line-height:2;margin-bottom:10px">
+{{-- ═══ أين تنزل بياناتك ═══ --}}
+<section id="g-in">
+    <h3>➡ أين تنزل بيانات n8n لصالح أي قسم؟</h3>
+    <div class="sub">
         الجواب في سطر: <b>كل قسمٍ في النظام له نقطة استقبال</b> على
         <span class="mono ltr">POST /api/v1/{مفتاح_القسم}</span> بمفتاح API.
         المفتاح يُنشأ من <a href="{{ route('settings.edit') }}">الإعدادات</a>،
         والكتابة تخضع لنفس الصلاحيات والنطاق والتحقق والموافقات — لا بابَ خلفياً.
     </div>
-    <pre class="mono ltr" style="background:var(--cd);border:1px solid var(--brd);border-radius:10px;padding:12px;overflow:auto;direction:ltr;text-align:left">POST https://hub.example.com/api/v1/tickets
+    <pre class="tc-pre mono ltr">POST https://hub.example.com/api/v1/tickets
 Authorization: Bearer lyn_xxxxxxxx
 Idempotency-Key: n8n-run-42        // يمنع الإنشاء المزدوج عند إعادة المحاولة
 Content-Type: application/json
 
 { "subject": "شكوى من المتجر", "priority": "عاجلة", "clientId": "9d8b..." }</pre>
-    <div class="sub" style="margin-bottom:10px">
+    <div class="sub">
         الاستجابة تعيد السجل المُنشأ بمعرّفه — احفظه في n8n لتتابعه لاحقاً بـ
         <span class="mono ltr">PUT /api/v1/tickets/{id}</span>.
     </div>
 
-    <h3 style="margin:14px 0 6px" class="sub">خريطة الأقسام ومفاتيحها</h3>
-    <div class="tblwrap" style="max-height:420px;overflow:auto"><table class="tbl">
-        <thead><tr><th>القسم</th><th>نقطة الاستقبال</th><th>الحقول الإلزامية</th><th>عدد الحقول</th></tr></thead>
-        <tbody>
+    <h4>خريطة الأقسام ومفاتيحها</h4>
+    <ul class="tc-ports">
         @foreach ($inbound as $mk => $i)
-            <tr>
-                <td><b>{{ $i['label'] }}</b></td>
-                <td class="mono ltr">/api/v1/{{ $mk }}</td>
-                <td class="sub mono ltr">{{ $i['required'] ? implode(', ', $i['required']) : '—' }}</td>
-                <td class="mono">{{ $i['fields'] }}</td>
-            </tr>
+            <li><b>{{ $i['label'] }}</b><span class="mono ltr">/api/v1/{{ $mk }}</span>
+                <small>{{ $i['fields'] }} حقلاً@if ($i['required'])، الإلزاميّ: <span class="mono ltr">{{ implode(', ', $i['required']) }}</span>@endif</small></li>
         @endforeach
-        </tbody>
-    </table></div>
-</div>
+    </ul>
+</section>
 
 {{-- ═══ المقاييس الزمنية ═══ --}}
-<div class="card">
-    <h3 class="cardtitle">📈 الاتجاه الثالث: الأرقام المتحرّكة (مقاييس زمنية)</h3>
-    <div class="sub" style="line-height:2;margin-bottom:10px">
+<section id="g-num">
+    <h3>📈 الأرقام المتحرّكة (مقاييس زمنية)</h3>
+    <div class="sub">
         بعض الأرقام لا تُنشئ سجلاً بل <b>تتغيّر عليه</b>: المتابعون، الإعجابات، التحميلات،
         التقييم، المشاهدات. لو كُتبت في حقلٍ عادي لدهس كلُّ تحديثٍ ما قبله فلا تبقى ذاكرةٌ
         للنمو. لذلك لها نقطة استقبالٍ خاصة تحفظ <b>سلسلةً زمنية</b>:
     </div>
-    <pre class="mono ltr" style="background:var(--cd);border:1px solid var(--brd);border-radius:10px;padding:12px;overflow:auto;direction:ltr;text-align:left">POST https://hub.example.com/api/v1/metrics
+    <pre class="tc-pre mono ltr">POST https://hub.example.com/api/v1/metrics
 Authorization: Bearer lyn_xxxxxxxx
 Content-Type: application/json
 
@@ -101,13 +97,13 @@ Content-Type: application/json
   { "module": "posts",  "record_id": "7a1c...", "metric": "likes",     "value": 342 },
   { "module": "apps",   "record_id": "3f60...", "metric": "downloads", "value": 51200 }
 ] }</pre>
-    <div class="sub" style="margin-bottom:10px">
+    <div class="sub">
         حتى ٥٠٠ نقطة في الدفعة. النقطة تُعرَّف بـ<span class="mono ltr">(module, record_id, metric, at)</span>
         — فإعادة الدفع <b>تُحدِّث ولا تكرّر</b>، ولا حاجة لـ<span class="mono ltr">Idempotency-Key</span> هنا.
         وكل نقطةٍ تمرّ بصلاحية تعديل وحدتها وبنطاق رؤيتك: لا تُسجَّل قياساتٌ على سجلٍ لا تراه.
     </div>
 
-    <h3 style="margin:14px 0 6px" class="sub">المقاييس المعروفة (وأين تُعرَض)</h3>
+    <h4>المقاييس المعروفة (وأين تُعرَض)</h4>
     <div class="tblwrap"><table class="tbl">
         <thead><tr><th>القسم</th><th>المقاييس</th><th>تُقرأ في</th></tr></thead>
         <tbody>
@@ -124,40 +120,32 @@ Content-Type: application/json
                 <span class="mono ltr">GET /api/v1/metrics/{module}/{id}?metric=&days=</span></td></tr>
         </tbody>
     </table></div>
-    <div class="sub" style="margin-top:10px">
+    <div class="sub">
         <b>وبلا n8n أيضاً:</b> أمر <span class="mono ltr">php artisan hub:metrics-snapshot</span> يلتقط
         القيم الحالية من حقول السجلات يومياً فتُبنى السلسلة من نفسها — والتعديل اليدوي لأي
         حقلٍ مقيس يُسجَّل نقطةً فوراً. فلا تبدأ من فراغ.
     </div>
-</div>
+</section>
 
 {{-- ═══ كتالوج الأحداث ═══ --}}
-<div class="card">
-    <h3 class="cardtitle">📡 كتالوج الأحداث الصادرة</h3>
-    <div class="sub" style="margin-bottom:10px">
+<section id="g-cat">
+    <h3>📡 كتالوج الأحداث الصادرة</h3>
+    <div class="sub">
         مولَّدٌ من سجل الوحدات لا مكتوبٌ باليد — فلا يتقادم.
         لكل وحدة ثلاثة أحداث بدائية، ولبعضها <b>أحداث أعمال دلالية</b> أدقّ من مطابقة نص الحالة.
     </div>
-    <div class="tblwrap" style="max-height:480px;overflow:auto"><table class="tbl">
-        <thead><tr><th>الوحدة</th><th>الأحداث البدائية</th><th>أحداث الأعمال</th></tr></thead>
-        <tbody>
+    <ul class="tc-ports">
         @foreach ($events as $mk => $e)
-            <tr>
-                <td><b>{{ $e['label'] }}</b></td>
-                <td class="sub mono ltr">{{ implode(' · ', $e['basic']) }}</td>
-                <td>
-                    @forelse ($e['semantic'] as $s)<span class="bdg ok mono ltr">{{ $s }}</span> @empty<span class="sub">—</span>@endforelse
-                </td>
-            </tr>
+            <li><b>{{ $e['label'] }}</b><span class="mono ltr">{{ implode(' · ', $e['basic']) }}</span>
+                @if ($e['semantic'])<small>@foreach ($e['semantic'] as $s)<span class="bdg ok mono ltr">{{ $s }}</span> @endforeach</small>@endif</li>
         @endforeach
-        </tbody>
-    </table></div>
-</div>
+    </ul>
+</section>
 
 {{-- ═══ أودو ═══ --}}
-<div class="card">
-    <h3 class="cardtitle">🧩 أودو: ماذا يقرأ وأين يظهر</h3>
-    <div class="sub" style="line-height:2;margin-bottom:10px">
+<section id="g-odoo">
+    <h3>🧩 أودو: ماذا يقرأ وأين يظهر</h3>
+    <div class="sub">
         <b>الإعداد:</b> الاتصال الافتراضي (الرابط والقاعدة والمستخدم والمفتاح) في
         <a href="{{ route('settings.edit') }}">الإعدادات</a> — والمفتاح <b>مقنّع ومشفّر</b>، ومعه زر «اختبار الاتصال».
         وخوادمُ إضافية — لمشاريعَ لها أودو خاص — مع <b>الدليل التفصيلي خطوةً خطوة</b> وقنواتِ البيع
@@ -178,10 +166,12 @@ Content-Type: application/json
         @endforeach
         </tbody>
     </table></div>
-    <div class="sub" style="margin-top:8px">
+    <div class="sub">
         <b>المطابقة عبر n8n:</b> حقول <span class="mono ltr">odooId</span> في
         <b>المالية</b> و<b>دليل الحسابات</b> و<b>قيود اليومية</b> تحفظ معرّف السجل المقابل في أودو —
         فيستطيع n8n مزامنة الاتجاهين بلا لبس.
     </div>
+</section>
+</div>
 </div>
 @endsection

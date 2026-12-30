@@ -2,82 +2,67 @@
 @section('title', 'خريطة النظام')
 @section('content')
 {{-- خريطةُ النظام (IA · الطور 6): النظامُ كلُّه في شجرةٍ واحدةٍ مُنطَّقة — سطوحٌ عامّة
-     ثمّ مجالاتٌ بأقسامها ووجهاتها. لا يظهر إلا ما يبلغه المستخدمُ فعلاً (لا تسريب).
-     عرضٌ صرفٌ بأصنافٍ قائمة (.card/.stat/<details>/.navsection) — لا CSS جديد. --}}
+     ثمّ مجالاتٌ بأقسامها ووجهاتها. لا يظهر إلا ما يبلغه المستخدمُ فعلاً (لا تسريب). --}}
 @component('partials.pagehead', ['icon' => '🗺️', 'title' => 'خريطة النظام',
     'crumb' => 'الرئيسية', 'sub' => 'النظامُ كلُّه منظّماً في مجالاتٍ وأقسام — ما تراه هو ما تبلغه'])
 @endcomponent
 
 {{-- مُرشِّحٌ فوريّ (عميلٌ فقط): يُخفي الوجهاتِ التي لا تطابق الكلمة — بحثٌ بلا خادم --}}
-<div class="toolbar" style="margin-bottom:12px">
-    <input class="inp" type="search" id="smq" placeholder="🔎 رشّح الوجهات…" autocomplete="off" style="max-width:320px"
+<div class="tc-sift">
+    <label class="vh" for="smq">رشّح الوجهات</label>
+    <input class="inp" type="search" id="smq" placeholder="🔎 رشّح الوجهات…" autocomplete="off"
            data-row-filter="data-smrow">
 </div>
 
 @php
-    $impBadge = ['primary' => '', 'secondary' => '·', 'advanced' => '»'];
+    // لكلّ إقليمٍ خطُّه الملوّن، والمحطّةُ الأساسيةُ أكبر من الثانوية
+    $smHue = ['petrol', 'aqua', 'azure', 'violet', 'orchid', 'teal', 'amber', 'sky', 'coral'];
+    $smAll = collect($map['surfaces'])->map(fn ($x) => $x + ['tag' => 'سطحٌ عامّ'])
+        ->concat(collect($map['domains'])->map(fn ($x) => $x + ['tag' => $x['plane'] === 'system' ? 'نظام' : 'مجال عمل']))->values();
 @endphp
 
-{{-- سطوحٌ عامّة: الرئيسية ومهامّي --}}
-@foreach ($map['surfaces'] as $sk => $s)
-    <details class="card" open>
-        <summary style="font-weight:600;cursor:pointer">{{ $s['icon'] }} {{ $s['label'] }} <span class="sub">(سطحٌ عامّ)</span></summary>
-        @foreach ($s['sections'] as $secKey => $sec)
-            <div class="navsection">{{ $sec['label'] }}</div>
-            <div class="crow" style="flex-wrap:wrap;gap:6px">
-                @foreach ($sec['destinations'] as $d)
-                    @php $hay = mb_strtolower(($d['label'] ?? '') . ' ' . implode(' ', (array) ($d['synonyms'] ?? []))); @endphp
-                    <span data-smrow="{{ $hay }}">
-                        @if (! empty($d['url']))
-                            <a class="btn ghost xs" href="{{ $d['url'] }}">{{ $impBadge[$d['importance'] ?? 'secondary'] ?? '' }} {{ $d['label'] }}</a>
-                        @else
-                            <span class="bdg" title="وجهةٌ سياقيّة (تُفتح من سجلّها)">{{ $d['label'] }}</span>
-                        @endif
-                    </span>
+{{-- الأقاليم: السطوحُ العامّة ثم المجالات، كلٌّ خطٌّ تتفرّع منه أقسامُه ومحطّاتُه --}}
+<div class="tc-metro">
+    @foreach ($smAll as $ln => $dm)
+        <details class="{{ 'h-' . $smHue[$ln % count($smHue)] }}" open>
+            <summary><i aria-hidden="true">{{ $dm['icon'] }}</i><b>{{ $dm['label'] }}</b><small>{{ $dm['tag'] }} · {{ collect($dm['sections'])->sum(fn ($x) => count($x['destinations'])) }} وجهة</small></summary>
+            <ul>
+                @foreach ($dm['sections'] as $sec)
+                    <li><h3>{{ $sec['label'] }}</h3>
+                        <div>
+                            @foreach ($sec['destinations'] as $dd)
+                                @php $hay = mb_strtolower(($dd['label'] ?? '') . ' ' . implode(' ', (array) ($dd['synonyms'] ?? []))); @endphp
+                                <span data-smrow="{{ $hay }}" class="{{ ($dd['importance'] ?? 'secondary') === 'primary' ? 'prime' : (($dd['importance'] ?? '') === 'advanced' ? 'deep' : '') }}">
+                                    @if (! empty($dd['url']))
+                                        <a href="{{ $dd['url'] }}">{{ $dd['label'] }}</a>
+                                    @else
+                                        <em title="وجهةٌ سياقيّة (تُفتح من سجلّها)">{{ $dd['label'] }}</em>
+                                    @endif
+                                </span>
+                            @endforeach
+                        </div>
+                    </li>
                 @endforeach
-            </div>
-        @endforeach
-    </details>
-@endforeach
-
-{{-- المجالاتُ التسعة: كلٌّ بأقسامه ووجهاته المرئيّة --}}
-@foreach ($map['domains'] as $dk => $d)
-    <details class="card" {{ $loop->first ? 'open' : '' }}>
-        <summary style="font-weight:600;cursor:pointer">{{ $d['icon'] }} {{ $d['label'] }}
-            <span class="sub">({{ $d['plane'] === 'system' ? 'نظام' : 'مجال عمل' }})</span></summary>
-        @foreach ($d['sections'] as $secKey => $sec)
-            <div class="navsection">{{ $sec['label'] }}</div>
-            <div class="crow" style="flex-wrap:wrap;gap:6px">
-                @foreach ($sec['destinations'] as $dd)
-                    @php $hay = mb_strtolower(($dd['label'] ?? '') . ' ' . implode(' ', (array) ($dd['synonyms'] ?? []))); @endphp
-                    <span data-smrow="{{ $hay }}">
-                        @if (! empty($dd['url']))
-                            <a class="btn ghost xs" href="{{ $dd['url'] }}">{{ $impBadge[$dd['importance'] ?? 'secondary'] ?? '' }} {{ $dd['label'] }}</a>
-                        @else
-                            <span class="bdg" title="وجهةٌ سياقيّة (تُفتح من سجلّها)">{{ $dd['label'] }}</span>
-                        @endif
-                    </span>
-                @endforeach
-            </div>
-        @endforeach
-    </details>
-@endforeach
+            </ul>
+        </details>
+    @endforeach
+</div>
 
 {{-- لوحةُ تشخيصِ المالك (النسخةُ الحيّةُ من 06-final-audit): كلُّ الوحدات ببيتها،
      والأيتامُ والبيوتُ المكرّرةُ يجب أن تكون صفراً. لا تظهر إلا للمالك (systemMap يقرّر). --}}
 @isset($map['diagnostic'])
     @php $dg = $map['diagnostic']; @endphp
-    <details class="card">
-        <summary style="font-weight:600;cursor:pointer">🩺 تشخيصُ المعمارية (للمالك) —
+    <details class="tc-ledger">
+        <summary>🩺 تشخيصُ المعمارية (للمالك) —
             <span class="bdg {{ empty($dg['orphans']) && empty($dg['duplicate_homes']) ? 'ok' : 'bad' }}">
                 {{ empty($dg['orphans']) && empty($dg['duplicate_homes']) ? 'سليمة ✓' : 'تحتاج انتباهاً' }}</span></summary>
-        <div class="cards">
-            <div class="stat"><span class="ico">🗂</span><b>{{ $dg['module_count'] }}</b><span>وحدةً مسجّلة</span></div>
-            <div class="stat"><span class="ico">🏠</span><b>{{ $dg['homed'] }}</b><span>ببيتٍ أساسيّ</span></div>
-            <div class="stat"><span class="ico">📦</span><b>{{ count($dg['deprecated']) }}</b><span>مؤرشفة</span></div>
-            <div class="stat"><span class="ico">{{ empty($dg['orphans']) ? '✅' : '⚠️' }}</span><b class="{{ empty($dg['orphans']) ? '' : 'txt-bad' }}">{{ count($dg['orphans']) }}</b><span>يتيمة (يجب 0)</span></div>
-            <div class="stat"><span class="ico">{{ empty($dg['duplicate_homes']) ? '✅' : '⚠️' }}</span><b class="{{ empty($dg['duplicate_homes']) ? '' : 'txt-bad' }}">{{ count($dg['duplicate_homes']) }}</b><span>بيتٌ مكرّر (يجب 0)</span></div>
-        </div>
+        <ul class="tc-facts">
+            <li><b>{{ $dg['module_count'] }}</b>وحدةً مسجّلة</li>
+            <li><b>{{ $dg['homed'] }}</b>ببيتٍ أساسيّ</li>
+            <li><b>{{ count($dg['deprecated']) }}</b>مؤرشفة</li>
+            <li class="{{ empty($dg['orphans']) ? 't-ok' : 't-bad' }}"><b>{{ count($dg['orphans']) }}</b>يتيمة (يجب 0)</li>
+            <li class="{{ empty($dg['duplicate_homes']) ? 't-ok' : 't-bad' }}"><b>{{ count($dg['duplicate_homes']) }}</b>بيتٌ مكرّر (يجب 0)</li>
+        </ul>
         @if (! empty($dg['orphans']))
             <p class="sub">يتيمةٌ بلا بيت: <b>{{ implode('، ', $dg['orphans']) }}</b></p>
         @endif

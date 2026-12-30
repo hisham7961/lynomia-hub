@@ -10,118 +10,81 @@
     <a class="btn ghost sm" href="{{ route('profile.edit') }}">← الملف الشخصي</a>
 </div>
 
-<div class="card">
-    <h3 class="cardtitle">📊 خطرُ جلستك الآن
-        <span class="bdg {{ $risk['tone'] }}">{{ $risk['band'] }} — {{ $risk['score'] }}</span>
-    </h3>
-    @if ($risk['factors'])
-        <div class="sub" style="margin-bottom:6px">لماذا هذه الدرجة — كلُّ عاملٍ ببنده:</div>
-        <div class="crow">
-            @foreach ($risk['factors'] as $fac)
-                <span class="chip">+{{ $fac['points'] }} {{ $fac['label'] }}</span>
-            @endforeach
-        </div>
-    @else
-        <div class="sub">لا عوامل خطرٍ على جلستك — جهازٌ وعنوانٌ معتادان في وقتٍ معتاد.</div>
-    @endif
-    <div class="sub" style="margin-top:8px">الخطرُ إشارةٌ للانتباه لا حكمٌ آليّ — ولا يُحدِّد حضورَك ولا يعاقبك.</div>
-</div>
+<section class="se-risk {{ $risk['tone'] }}">
+    <div><b>{{ $risk['score'] }}</b><span>{{ $risk['band'] }}</span></div>
+    <div><h3>خطرُ جلستك الآن</h3>
+        @if ($risk['factors'])
+            <ul>@foreach ($risk['factors'] as $fac)<li><b>+{{ $fac['points'] }}</b> {{ $fac['label'] }}</li>@endforeach</ul>
+        @else
+            <p>لا عوامل خطرٍ على جلستك — جهازٌ وعنوانٌ معتادان في وقتٍ معتاد.</p>
+        @endif
+        <p class="se-foot">إشارةٌ للانتباه لا حكمٌ آليّ، ولا تُحدِّد حضورَك ولا تعاقبك.</p></div>
+</section>
 
-<div class="card">
-    <h3 class="cardtitle">🖥️ الجلسات النشطة
-        <form method="POST" action="{{ route('mysec.session.others') }}" class="inline" style="float:left">
+<section class="se-sec">
+    <header><h3>أين حسابك مفتوح</h3>
+        <form method="POST" action="{{ route('mysec.session.others') }}">
             @csrf<button class="btn ghost sm" data-confirm="إنهاء كل جلساتك الأخرى؟ جلستُك الحالية تبقى.">إنهاء الجلسات الأخرى</button>
-        </form>
-    </h3>
-    <div class="tblwrap"><table>
-        <thead><tr><th>الجهاز</th><th>العنوان</th><th>البداية</th><th>آخر نشاط</th><th>الحالة</th><th></th></tr></thead>
-        <tbody>
+        </form></header>
+    <ul class="se-shelf big">
         @forelse ($sessions as $s)
-            <tr>
-                <td>{{ \Illuminate\Support\Str::limit($s->device, 44) ?: '—' }}</td>
-                <td class="mono">{{ $s->ip ?: '—' }}</td>
-                <td class="sub">{{ $s->started_at ? \Illuminate\Support\Carbon::parse($s->started_at)->format('Y-m-d H:i') : '—' }}</td>
-                <td class="sub">{{ $s->last_seen_at ? \Illuminate\Support\Carbon::parse($s->last_seen_at)->diffForHumans() : '—' }}</td>
-                <td>
-                    @if ($s->mine)<span class="bdg g">هذه الجلسة</span>
-                    @elseif ($s->revoked)<span class="bdg">مُنهاة</span>
-                    @elseif ($s->live)<span class="bdg wn">حيّة</span>
-                    @else<span class="bdg">خاملة</span>@endif
-                </td>
-                <td>
-                    @unless ($s->mine || $s->revoked)
-                        <form method="POST" action="{{ route('mysec.session.revoke', $s->id) }}" class="inline">
-                            @csrf<button class="btn ghost xs bad" data-confirm="إنهاء هذه الجلسة؟">إنهاء</button>
-                        </form>
-                    @endunless
-                </td>
-            </tr>
+            <li class="{{ $s->revoked ? 'off' : '' }} {{ $s->mine ? 'me' : '' }}">
+                @include('security.parts.dev', ['ua' => $s->device, 'st' => $s->revoked ? 'off' : (($s->live || $s->mine) ? 'live' : 'idle')])
+                <b title="{{ $s->device }}">{{ \App\Support\Security\Devices::describe((string) $s->device)[0] }}</b>
+                <span class="se-st">{{ $s->mine ? 'هذه الجلسة' : ($s->revoked ? 'مُنهاة' : ($s->live ? 'حيّة' : 'خاملة')) }}</span>
+                <p><bdi class="mono ltr">{{ $s->ip ?: '—' }}</bdi><br>بدأت {{ $s->started_at ? \Illuminate\Support\Carbon::parse($s->started_at)->format('Y-m-d H:i') : '—' }}<br>آخر نشاط {{ $s->last_seen_at ? \Illuminate\Support\Carbon::parse($s->last_seen_at)->diffForHumans() : '—' }}</p>
+                @unless ($s->mine || $s->revoked)
+                    <form method="POST" action="{{ route('mysec.session.revoke', $s->id) }}">
+                        @csrf<button class="btn ghost xs dn" data-confirm="إنهاء هذه الجلسة؟">إنهاء</button>
+                    </form>
+                @endunless
+            </li>
         @empty
-            <tr><td colspan="6" class="empty">لا جلسات مسجّلة</td></tr>
+            <li class="se-none">لا جلسات مسجّلة</li>
         @endforelse
-        </tbody>
-    </table></div>
-</div>
+    </ul>
+</section>
 
-<div class="card">
-    <h3 class="cardtitle">📱 أجهزتي المعروفة</h3>
-    <div class="sub" style="margin-bottom:8px">جهازٌ «موثوق» يخفّف الاحتكاك مستقبلاً؛ «معلّق» جهازٌ رأيناه ولم تؤكّده بعد؛ إبطالُ جهازٍ يُنهي جلساتِه.</div>
-    <div class="tblwrap"><table>
-        <thead><tr><th>الجهاز</th><th>أول ظهور</th><th>آخر ظهور</th><th>آخر عنوان</th><th>الثقة</th><th></th></tr></thead>
-        <tbody>
+<section class="se-sec">
+    <header><h3>أجهزتي المعروفة</h3><p>«موثوق» يخفّف الاحتكاك، «معلّق» رأيناه ولم تؤكّده، والإبطالُ يُنهي جلساتِه.</p></header>
+    <ul class="se-shelf big">
         @forelse ($devices as $d)
-            <tr>
-                <td>{{ $d->label ?: 'جهاز' }}</td>
-                <td class="sub">{{ optional($d->first_seen_at)->format('Y-m-d') ?: '—' }}</td>
-                <td class="sub">{{ $d->last_seen_at ? $d->last_seen_at->diffForHumans() : '—' }}</td>
-                <td class="mono">{{ $d->last_ip ?: '—' }}</td>
-                <td>
-                    @if ($d->trust === 'موثوق')<span class="bdg g">موثوق</span>
-                    @elseif ($d->trust === 'مبطَل')<span class="bdg bad">مبطَل</span>
-                    @else<span class="bdg wn">معلّق</span>@endif
-                </td>
-                <td style="white-space:nowrap">
+            <li class="{{ $d->trust === 'مبطَل' ? 'off' : '' }}">
+                @include('security.parts.dev', ['ua' => $d->label . ' ' . $d->platform, 'st' => $d->trust === 'مبطَل' ? 'off' : ($d->trust === 'موثوق' ? 'ok' : 'wait')])
+                <b>{{ $d->label ?: 'جهاز' }}</b>
+                <span class="se-st">{{ in_array($d->trust, ['موثوق', 'مبطَل'], true) ? $d->trust : 'معلّق' }}</span>
+                <p><bdi class="mono ltr">{{ $d->last_ip ?: '—' }}</bdi><br>أول ظهور {{ optional($d->first_seen_at)->format('Y-m-d') ?: '—' }}<br>آخر ظهور {{ $d->last_seen_at ? $d->last_seen_at->diffForHumans() : '—' }}</p>
+                <div class="se-act">
                     @if ($d->trust !== 'موثوق')
-                        <form method="POST" action="{{ route('mysec.device.trust', $d->id) }}" class="inline">
-                            @csrf<button class="btn ghost xs">توثيق</button>
+                        <form method="POST" action="{{ route('mysec.device.trust', $d->id) }}">
+                            @csrf<button class="btn xs">توثيق</button>
                         </form>
                     @endif
-                    <form method="POST" action="{{ route('mysec.device.revoke', $d->id) }}" class="inline">
-                        @csrf<button class="btn ghost xs bad" data-confirm="إبطال هذا الجهاز وإنهاء جلساتِه؟">إبطال</button>
+                    <form method="POST" action="{{ route('mysec.device.revoke', $d->id) }}">
+                        @csrf<button class="btn ghost xs dn" data-confirm="إبطال هذا الجهاز وإنهاء جلساتِه؟">إبطال</button>
                     </form>
-                </td>
-            </tr>
+                </div>
+            </li>
         @empty
-            <tr><td colspan="6" class="empty">لا أجهزة معروفة بعد — يُسجَّل جهازُك عند أول دخول بعد هذا التحديث</td></tr>
+            <li class="se-none">لا أجهزة معروفة بعد — يُسجَّل جهازُك عند أول دخول بعد هذا التحديث</li>
         @endforelse
-        </tbody>
-    </table></div>
-</div>
+    </ul>
+</section>
 
 @if ((string) setting('auth.passkeys_on', '1') === '1')
 {{-- مفاتيح المرور (Passkeys): بصمة/وجه/مفتاح أمان — دخولٌ بلا كلمة سر ومقاومٌ للتصيّد --}}
-<div class="card">
-    <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">🔑 مفاتيح المرور (Passkeys)</h3>
-        <button class="btn p sm" type="button" id="pk-add">➕ إضافة مفتاح مرور</button>
-    </div>
-    <div class="sub" style="margin:4px 0 10px">دخولٌ بلا كلمة سر ببصمتك أو وجهك أو مفتاح أمانٍ ماديّ — مقاومٌ للتصيّد. المفتاحُ الخاصُّ لا يغادر جهازك أبداً.</div>
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الوسم</th><th>آخر استخدام</th><th>أُضيف</th><th></th></tr></thead>
-        <tbody>
+<section class="se-sec">
+    <header><h3>مفاتيح المرور (Passkeys)</h3><p>دخولٌ ببصمتك أو وجهك أو مفتاح أمانٍ ماديّ. المفتاحُ الخاصُّ لا يغادر جهازك أبداً.</p>
+        <button class="btn p sm" type="button" id="pk-add">➕ إضافة مفتاح مرور</button></header>
+    <ol class="se-mini">
         @forelse ($passkeys as $pk)
-            <tr>
-                <td><b>{{ $pk->label ?: 'مفتاح مرور' }}</b></td>
-                <td class="sub">{{ $pk->last_used_at?->diffForHumans() ?? 'لم يُستخدم بعد' }}</td>
-                <td class="sub">{{ $pk->created_at?->format('Y-m-d') }}</td>
-                <td><form method="POST" action="{{ route('passkey.destroy', $pk->id) }}" data-confirm="حذفُ مفتاح المرور «{{ $pk->label }}»؟">@csrf @method('DELETE')<button class="btn ghost xs bad">حذف</button></form></td>
-            </tr>
+            <li><b>{{ $pk->label ?: 'مفتاح مرور' }}</b><span>{{ $pk->last_used_at ? 'استُخدم ' . $pk->last_used_at->diffForHumans() : 'لم يُستخدم بعد' }} · أُضيف {{ $pk->created_at?->format('Y-m-d') }}</span>
+                <form method="POST" action="{{ route('passkey.destroy', $pk->id) }}" data-confirm="حذفُ مفتاح المرور «{{ $pk->label }}»؟">@csrf @method('DELETE')<button class="btn ghost xs dn">حذف</button></form></li>
         @empty
-            <tr><td colspan="4" class="empty">لا مفاتيحَ بعد — أضِف واحداً لتدخل بلا كلمة سر وتؤكّد هويتك بلمسة</td></tr>
+            <li class="se-calm">لا مفاتيحَ بعد — أضِف واحداً لتدخل بلا كلمة سر وتؤكّد هويتك بلمسة</li>
         @endforelse
-        </tbody>
-    </table></div>
-</div>
+    </ol>
+</section>
 @include('partials.passkey_js')
 <script @cspNonce>
 (function () {

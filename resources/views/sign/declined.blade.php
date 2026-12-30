@@ -4,15 +4,15 @@
 <title>تم تسجيل الرفض</title>
 @include('partials.standalone_head')</head>
 <body class="pagecenter">
-<div class="card" style="max-width:400px;width:92%;text-align:center;padding:30px 24px">
-    <div style="font-size:40px;margin-bottom:8px">🚫</div>
+<main class="wq-post cut">
+    <span class="wq-env" aria-hidden="true"></span>
     @if ($other ?? false)
-        <h2>أُغلقت هذه الوثيقة</h2>
-        <p class="sub" style="margin-top:8px">رفض أحد الأطراف توقيع «{{ $req->title }}» فتوقفت دورتها.<br>ستتواصل معك الجهة المُرسلة إن صدرت نسخة جديدة.</p>
+        <h1>أُغلقت هذه الوثيقة</h1>
+        <p>رفض أحد الأطراف توقيع «{{ $req->title }}» فتوقفت دورتها.<br>ستتواصل معك الجهة المُرسلة إن صدرت نسخة جديدة.</p>
     @else
-        <h2>تم تسجيل رفضك</h2>
-        <p class="sub" style="margin-top:8px">سُجّل رفض توقيع «{{ $req->title }}» وأُبلغت الجهة المُرسلة بالسبب.<br>يمكنك إغلاق الصفحة.</p>
+        <h1>تم تسجيل رفضك</h1>
+        <p>سُجّل رفض توقيع «{{ $req->title }}» وأُبلغت الجهة المُرسلة بالسبب.<br>يمكنك إغلاق الصفحة.</p>
     @endif
-</div>
+</main>
 </body>
 </html>

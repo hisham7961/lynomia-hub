@@ -16,25 +16,20 @@
     $aiBar = \App\Support\Documents\Barcode::svg((string) $row->code, 38);
 
     $asTabs = array_values(array_filter([
-        ['overview', '💻 النظرة'],
-        ['custody', '🤲 العهدة'],
-        hub_can($u, 'stations', 'v') ? ['station', '🪑 المحطة'] : null,
-        (! hub_is_client($u) && hub_can($u, 'projects', 'v')) ? ['projects', '🗂️ المشاريع'] : null,
-        ['technical', '🔧 التقنية'],
-        hub_can($u, 'assets', 'v') ? ['inventory', '📦 الجرد'] : null,
-        ['lifecycle', '🧮 الدورة'],
-        ['activity', '📅 النشاط'],
+        ['overview', 'النظرة'],
+        ['custody', 'العهدة'],
+        hub_can($u, 'stations', 'v') ? ['station', 'المحطة'] : null,
+        (! hub_is_client($u) && hub_can($u, 'projects', 'v')) ? ['projects', 'المشاريع'] : null,
+        ['technical', 'التقنية'],
+        hub_can($u, 'assets', 'v') ? ['inventory', 'الجرد'] : null,
+        ['lifecycle', 'الدورة'],
+        ['activity', 'النشاط'],
     ]));
     $asFirst = $asTabs[0][0];
 @endphp
 
-<style>
-    .cc-as .ccpanel { display: none }
-    .cc-as .ccpanel.on { display: block }
-    .cc-as .tabs { margin-bottom: 4px }
-</style>
-<div class="cc-as" data-cc-as>
-    <nav class="tabs" aria-label="أقسام الأصل">
+<div class="wq-as" data-cc-as>
+    <nav class="wq-rail" aria-label="أقسام الأصل">
         @foreach ($asTabs as [$asK, $asLbl])
             <a class="tab {{ $asK === $asFirst ? 'on' : '' }}" href="#cca-{{ $asK }}"
                data-castab="{{ $asK }}" @if ($asK === $asFirst) aria-current="page" @endif>{{ $asLbl }}</a>
@@ -59,19 +54,8 @@
         ]))])
 
         <div class="card" style="--mh:{{ hub_mod_look($module)['color'] }}">
-            <h3 class="cardtitle">📋 البيانات</h3>
-            <dl class="detail">
-                @foreach ($def['fields'] as $f)
-                    @continue(hub_field_mode($u, $module, $f['key']) === 'hide')
-                    <div class="drow"><dt>{{ $f['label'] }}</dt>
-                        <dd>@include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'show'])</dd></div>
-                @endforeach
-                @foreach (hub_custom_fields($module) as $cf)
-                    @php $cv = data_get($row->custom, $cf['key']); @endphp
-                    <div class="drow"><dt>{{ $cf['label'] }} <span class="sub">· مخصص</span></dt>
-                        <dd>@if ($cv === null || $cv === '')—@elseif (($cf['type'] ?? '') === 'bool'){{ $cv ? '✓ نعم' : 'لا' }}@elseif (($cf['type'] ?? '') === 'ref'){{ hub_ref_labels($cf['ref'], [$cv])[$cv] ?? $cv }}@else{{ $cv }}@endif</dd></div>
-                @endforeach
-            </dl>
+            <h3 class="cardtitle">البيانات</h3>
+            @include('partials.record_fields')
         </div>
     </section>
 
@@ -83,33 +67,14 @@
     {{-- ═══════════ ③ المحطة (منفصلةٌ عن العهدة §32 + تاريخُ الوضع §33) ═══════════ --}}
     @if (hub_can($u, 'stations', 'v'))
         <section id="cca-station" data-capanel="station" class="ccpanel {{ $asFirst === 'station' ? 'on' : '' }}">
-            <div class="card">
-                <h3 class="cardtitle">🪑 المحطة الحاليّة
-                    @if ($row->station_id)<a class="chip" href="{{ route('m.show', ['stations', $row->station_id]) }}">🪑 {{ $asOv['station'] ?: '—' }}</a>
-                    @else<span class="bdg g">بلا محطة</span>@endif
-                </h3>
-                <div class="sub">«المحطة» مقعدُ الأصلِ الفيزيائيّ — مستقلٌّ عن «الحائز» (عهدتِه) وعن «المشاريع» (تخصيصِه).
-                    تغييرُ المحطة لا يغيّر الحائزَ ولا التخصيص.</div>
-            </div>
+            <div class="wq-geo"><span class="wq-pin {{ $row->station_id ? 'on' : '' }}" aria-hidden="true"><i></i></span><div><h3>المحطة الحاليّة</h3>
+                <p>@if ($row->station_id)<a href="{{ route('m.show', ['stations', $row->station_id]) }}">{{ $asOv['station'] ?: '—' }}</a>@else بلا محطة @endif</p>
+                <p class="wq-nil">مقعدُ الأصلِ الفيزيائيّ، وتغييرُه لا يغيّر الحائزَ ولا المشاريع.</p></div></div>
             @if ($asStationHist->isNotEmpty())
-                <div class="card">
-                    <h3 class="cardtitle">🕐 تاريخُ محطاتِ الأصل <span class="sub">إسنادُ/إخلاءُ المقاعد — من `asset_custody`</span></h3>
-                    <div class="tblwrap"><table class="tbl">
-                        <thead><tr><th style="width:150px">التاريخ</th><th>المحطة</th><th>الحركة</th><th>بيد</th></tr></thead>
-                        <tbody>
-                        @foreach ($asStationHist as $h)
-                            <tr>
-                                <td class="mono sub">{{ $h->at ? substr((string) $h->at, 0, 16) : '—' }}</td>
-                                <td><a href="{{ route('m.show', ['stations', $h->station_id]) }}">{{ $h->station_code }}</a></td>
-                                <td class="sub">{{ $h->action }}</td>
-                                <td class="sub">{{ $h->actor_name ?? '—' }}</td>
-                            </tr>
-                        @endforeach
-                        </tbody>
-                    </table></div>
-                </div>
+                <section class="wq-box"><h4>تاريخُ محطاتِ الأصل</h4>
+                    <ol class="wq-way">@foreach ($asStationHist as $h)<li class="{{ $loop->first ? 'done' : '' }}"><b>{{ $h->action }} <a href="{{ route('m.show', ['stations', $h->station_id]) }}">{{ $h->station_code }}</a></b><small>{{ $h->actor_name ?? '—' }}، <bdi class="mono">{{ $h->at ? substr((string) $h->at, 0, 16) : '—' }}</bdi></small></li>@endforeach</ol></section>
             @else
-                <div class="sub" style="padding:8px">لا تاريخَ محطاتٍ مسجَّلٌ لهذا الأصل.</div>
+                <div class="wq-nil">لا تاريخَ محطاتٍ مسجَّلٌ لهذا الأصل.</div>
             @endif
         </section>
     @endif
@@ -127,53 +92,33 @@
         @unless ($asOv['endpoint'])
             @php $asElig = $row->endpointIneligibleReason(); @endphp
             @if ($asElig)
-                <div class="card"><div class="sub">📵 غيرُ مؤهّلٍ لنقطةٍ طرفية: {{ $asElig }}</div></div>
+                <div class="wq-say"><div>غيرُ مؤهّلٍ لنقطةٍ طرفية: {{ $asElig }}</div></div>
             @endif
         @endunless
 
         @if ($aiProduct || $aiIds->count() > 1 || $aiBar)
-            <div class="card">
-                <h3 class="cardtitle">🆔 الهوية الموحّدة</h3>
-                <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-                    @if ($aiBar)<div style="max-width:260px">{!! $aiBar !!}</div>@endif
-                    @if ($aiProduct)
-                        <div><div class="sub">الطراز في سجل المنتجات</div>
-                            <a href="{{ route('m.show', ['products', $aiProduct->id]) }}"><b>{{ $aiProduct->name }}</b>
-                                <span class="mono ltr sub">{{ $aiProduct->code }}</span></a>
-                            @if ($aiProduct->barcode)<div class="sub mono ltr">GTIN {{ $aiProduct->barcode }}</div>@endif</div>
-                    @elseif (hub_can($u, 'products', 'v'))
-                        <div class="sub">لا طراز مربوطاً — اربط القطعة بمنتجها من حقل «المنتج (الطراز)».</div>
-                    @endif
-                </div>
-                @if ($aiIds->count() > 1)
-                    <div class="crow" style="margin-top:8px">
-                        @foreach ($aiIds as $rid)
-                            @continue($rid->kind === 'serial' && hub_masked('assets', 'serial'))
-                            <span class="chip" title="{{ $rid->source ?: '' }}">{{ \App\Support\Security\Identity::KINDS[$rid->kind] ?? $rid->kind }}
-                                <b class="mono ltr">{{ \Illuminate\Support\Str::limit($rid->value, 24) }}</b></span>
-                        @endforeach
-                    </div>
-                @endif
-            </div>
+            <section class="wq-dna"><div>
+                <small>الهوية الموحّدة</small>@if ($aiBar)<div class="wq-bar">{!! $aiBar !!}</div>@endif
+                @if ($aiProduct)<p>الطراز <a href="{{ route('m.show', ['products', $aiProduct->id]) }}">{{ $aiProduct->name }}</a> <bdi class="mono">{{ $aiProduct->code }}</bdi>@if ($aiProduct->barcode) <bdi class="mono">GTIN {{ $aiProduct->barcode }}</bdi>@endif</p>
+                @elseif (hub_can($u, 'products', 'v'))<p class="wq-nil">لا طراز مربوطاً — اربط القطعة بمنتجها من حقل «المنتج (الطراز)».</p>@endif</div>
+                @if ($aiIds->count() > 1)<dl>@foreach ($aiIds as $rid)
+                    @continue($rid->kind === 'serial' && hub_masked('assets', 'serial'))
+                    <div title="{{ $rid->source ?: '' }}"><dt>{{ \App\Support\Security\Identity::KINDS[$rid->kind] ?? $rid->kind }}</dt><dd class="mono"><bdi>{{ \Illuminate\Support\Str::limit($rid->value, 24) }}</bdi></dd></div>@endforeach</dl>@endif
+            </section>
         @endif
     </section>
 
     {{-- ═══════════ ⑥ الجرد (§36) ═══════════ --}}
     @if (hub_can($u, 'assets', 'v'))
         <section id="cca-inventory" data-capanel="inventory" class="ccpanel {{ $asFirst === 'inventory' ? 'on' : '' }}">
-            <div class="card">
-                <h3 class="cardtitle">📦 حالةُ الجرد</h3>
+            <section class="wq-box"><h4>حالةُ الجرد</h4>
                 @if ($asOv['inventory'])
-                    <div style="display:flex;gap:18px;flex-wrap:wrap">
-                        @if ($asOv['inventory']['last_at'])<div><div class="sub">آخرُ مسح</div><b class="mono">{{ substr((string) $asOv['inventory']['last_at'], 0, 16) }}</b></div>@endif
-                        @if ($asOv['inventory']['result'])<div><div class="sub">نتيجةُ المسح</div><b>{{ $asOv['inventory']['result'] }}</b></div>@endif
-                        @if ($asOv['inventory']['verdict'])<div><div class="sub">آخرُ حُكم</div><b>{{ $asOv['inventory']['verdict'] }}</b></div>@endif
-                    </div>
-                    <div class="sub" style="margin-top:8px"><a href="{{ route('inventory.center') }}">مركزُ الجرد ←</a></div>
-                @else
-                    <div class="sub">لا فحصَ جردٍ مسجَّلٌ لهذا الأصل بعد.</div>
-                @endif
-            </div>
+                    <dl class="wq-facts">@if ($asOv['inventory']['last_at'])<div><dt>آخرُ مسح</dt><dd class="mono">{{ substr((string) $asOv['inventory']['last_at'], 0, 16) }}</dd></div>@endif
+                        @if ($asOv['inventory']['result'])<div><dt>نتيجةُ المسح</dt><dd>{{ $asOv['inventory']['result'] }}</dd></div>@endif
+                        @if ($asOv['inventory']['verdict'])<div><dt>آخرُ حُكم</dt><dd>{{ $asOv['inventory']['verdict'] }}</dd></div>@endif</dl>
+                    <p class="wq-nil"><a href="{{ route('inventory.center') }}">مركزُ الجرد</a></p>
+                @else<p class="wq-nil">لا فحصَ جردٍ مسجَّلٌ لهذا الأصل بعد.</p>@endif
+            </section>
         </section>
     @endif
 
@@ -188,32 +133,16 @@
             $adBook = ($adMonthly !== null && $adMonths !== null) ? max(0, $adPrice - $adMonthly * $adMonths) : null;
             $adMaint = (float) ($asLife['maint_total'] ?? 0);
         @endphp
-        <div class="card">
-            <h3 class="cardtitle">🧮 الإهلاك وتكلفة الملكية والدورة</h3>
-            <div style="display:flex;gap:18px;flex-wrap:wrap">
-                @if ($asLife['warranty'])<div><div class="sub">الضمان حتى</div><b class="mono">{{ substr((string) $asLife['warranty'], 0, 10) }}</b></div>@endif
-                @if ($asLife['maint'])<div><div class="sub">الصيانة القادمة</div><b class="mono">{{ substr((string) $asLife['maint'], 0, 10) }}</b></div>@endif
-                @if ($asLife['disposal'])<div><div class="sub">الإخراج</div><b class="mono">{{ substr((string) $asLife['disposal'], 0, 10) }}</b></div>@endif
-                @if ($asLife['price'] === null)<div class="sub" style="align-self:center">أرقامُ التكلفةِ محجوبةٌ عنك (field-mode).</div>@endif
-            </div>
-            @if ($adPrice > 0 || $adMaint > 0)
-                <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px">
-                    @if ($adPrice > 0)<div><div class="sub">سعر الشراء</div><b class="mono">{{ number_format($adPrice, 2) }} {{ $asCur }}</b></div>@endif
-                    @if ($adBook !== null)
-                        <div><div class="sub">القيمة الدفترية (قسط ثابت)</div><b class="mono">{{ number_format($adBook, 2) }} {{ $asCur }}</b>
-                            <div class="sub">إهلاك شهري {{ number_format($adMonthly, 2) }} × {{ $adMonths }} شهراً</div></div>
-                    @elseif ($adPrice > 0)
-                        <div class="sub" style="align-self:center">أدخل «تاريخ الشراء» و«العمر الافتراضي» لحساب الإهلاك.</div>
-                    @endif
-                    @if ($adMaint > 0)
-                        <div><div class="sub">إجمالي كلفة الصيانة</div><b class="mono">{{ number_format($adMaint, 2) }} {{ $asCur }}</b>
-                            @if ($adPrice > 0 && $adMaint >= $adPrice * 0.5)
-                                <div><span class="bdg wn">صيانته بلغت {{ (int) round($adMaint / $adPrice * 100) }}٪ من سعره — راجع الاستبدال</span></div>
-                            @endif</div>
-                    @endif
-                </div>
-            @endif
-        </div>
+        <section class="wq-tank"><h3>الإهلاك وتكلفة الملكية والدورة</h3>
+            @if ($adBook !== null)<div class="wq-vat" role="img" aria-label="بقي {{ round($adBook / $adPrice * 100) }}٪ من ثمنه"><i style="--v:{{ round($adBook / $adPrice * 100) }}%"></i><b>{{ round($adBook / $adPrice * 100) }}٪</b></div>@endif
+            <dl class="wq-facts">
+                @if ($adPrice > 0)<div><dt>سعر الشراء</dt><dd class="mono">{{ number_format($adPrice, 2) }} {{ $asCur }}</dd></div>@endif
+                @if ($adBook !== null)<div><dt>القيمة الدفترية (قسط ثابت)</dt><dd class="mono">{{ number_format($adBook, 2) }} {{ $asCur }}</dd></div><div><dt>إهلاك شهري</dt><dd class="mono">{{ number_format($adMonthly, 2) }} × {{ $adMonths }} شهراً</dd></div>@endif
+                @if ($adMaint > 0)<div class="{{ $adPrice > 0 && $adMaint >= $adPrice * 0.5 ? 'soon' : '' }}"><dt>إجمالي كلفة الصيانة</dt><dd class="mono">{{ number_format($adMaint, 2) }} {{ $asCur }}</dd></div>@endif
+                @foreach (['warranty' => 'الضمان حتى', 'maint' => 'الصيانة القادمة', 'disposal' => 'الإخراج'] as $k => $t)@if ($asLife[$k])<div><dt>{{ $t }}</dt><dd class="mono">{{ substr((string) $asLife[$k], 0, 10) }}</dd></div>@endif @endforeach
+            </dl>
+            <p class="wq-nil">@if ($asLife['price'] === null)أرقامُ التكلفةِ محجوبةٌ عنك (field-mode).@elseif ($adPrice > 0 && $adBook === null)أدخل «تاريخ الشراء» و«العمر الافتراضي» لحساب الإهلاك.@endif @if ($adPrice > 0 && $adMaint >= $adPrice * 0.5)صيانته بلغت {{ (int) round($adMaint / $adPrice * 100) }}٪ من سعره — راجع الاستبدال.@endif</p>
+        </section>
     </section>
 
     {{-- ═══════════ ⑧ النشاط (الملفُّ + الأبناءُ + الخطُّ الزمنيّ + النقاش) ═══════════ --}}

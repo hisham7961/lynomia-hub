@@ -1132,6 +1132,83 @@
             ],
             "count": 5
         },
+        "operations": {
+            "endpoints": [
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/activity",
+                    "name": "mobile.ops.activity",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/flows",
+                    "name": "mobile.ops.flows.index",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/flows/{id}",
+                    "name": "mobile.ops.flows.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "PUT",
+                    "path": "/api/mobile/v1/ops/flows/{id}",
+                    "name": "mobile.ops.flows.enabled",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/integrations",
+                    "name": "mobile.ops.integrations",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/kpis",
+                    "name": "mobile.ops.kpis",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/options/{ref}",
+                    "name": "mobile.ops.options",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/overview",
+                    "name": "mobile.ops.overview",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/security",
+                    "name": "mobile.ops.security",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "PUT",
+                    "path": "/api/mobile/v1/ops/security/freeze/{key}",
+                    "name": "mobile.ops.security.freeze",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "DELETE",
+                    "path": "/api/mobile/v1/ops/security/sessions/{id}",
+                    "name": "mobile.ops.security.revoke_session",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/team",
+                    "name": "mobile.ops.team",
+                    "auth": "mobile.session"
+                }
+            ],
+            "count": 12
+        },
         "portal": {
             "endpoints": [
                 {

@@ -14,13 +14,13 @@
     <a class="btn ghost sm" href="{{ route('field.sessions') }}">← الجلسات</a>
 </div>
 
-<div class="card">
+<div class="pe-map">
     @if (count($line) >= 2 && ! \App\Support\Platform\Maps::enabled())
         {{-- الخرائط معطّلة (maps.tiles) — لا رسمَ ولا طلبَ بلاطاتٍ لأيّ خدمة، والأرقامُ أعلاه قائمة --}}
         <div class="empty" data-map-mode="off">{{ \App\Support\Platform\Maps::offReason() }}</div>
     @elseif (count($line) >= 2)
-        <div id="map" style="height:460px;border-radius:var(--r);overflow:hidden"></div>
-        <div class="sub" style="margin-top:8px">مسارٌ مبسَّط (Ramer–Douglas–Peucker) — يُبقي شكلَ الطريق ويُسقط التراصّ. النقاطُ الخام تُقلَّم بسياسة الاحتفاظ.</div>
+        <div id="map"></div>
+        <div class="sub">مسارٌ مبسَّط (Ramer–Douglas–Peucker) — يُبقي شكلَ الطريق ويُسقط التراصّ. النقاطُ الخام تُقلَّم بسياسة الاحتفاظ.</div>
         {{-- Leaflet مُضمَّنٌ محلياً (v2.399): كان يُحمَّل من CDN بلا SRI ولا script-src — سكربتُ طرفٍ ثالث بأصل النظام --}}
         <link rel="stylesheet" href="{{ asset('vendor/leaflet/1.9.4/leaflet.min.css') }}">
         <script src="{{ asset('vendor/leaflet/1.9.4/leaflet.min.js') }}"></script>

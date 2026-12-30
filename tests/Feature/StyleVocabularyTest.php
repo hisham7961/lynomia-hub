@@ -39,7 +39,8 @@ class StyleVocabularyTest extends TestCase
     /** كل ما يُعرَّف: الورقة + كل كتل <style> في القوالب */
     private function pool(): string
     {
-        $pool = file_get_contents(public_path('css/app.css'));
+        $pool = file_get_contents(public_path('css/app.css')) . file_get_contents(public_path('css/lds.css'))
+            . file_get_contents(public_path('css/ux-kit.css')) . file_get_contents(public_path('css/ux.css')) . file_get_contents(public_path('css/ux-faces.css')) . file_get_contents(public_path('css/ux-pages.css'));
         foreach ($this->views() as $v) {
             preg_match_all('/<style[^>]*>(.*?)<\/style>/s', $this->src($v), $m);
             $pool .= "\n" . implode("\n", $m[1] ?? []);
@@ -121,7 +122,7 @@ class StyleVocabularyTest extends TestCase
         $known = array_flip($m[1] ?? []);
 
         $orphans = [];
-        foreach (array_merge([public_path('css/app.css')], $this->views()) as $f) {
+        foreach (array_merge([public_path('css/app.css'), public_path('css/lds.css'), public_path('css/ux-kit.css'), public_path('css/ux.css'), public_path('css/ux-faces.css'), public_path('css/ux-pages.css')], $this->views()) as $f) {
             // بلا بديل وحدها: `var(--x, 10px)` مُعرَّفٌ ببديله فلا يسقط شيء
             preg_match_all('/var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/', $this->src($f), $mm);
             foreach ($mm[1] ?? [] as $var) {

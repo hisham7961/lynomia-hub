@@ -5,77 +5,71 @@
     'sub' => 'من هو داخلٌ الآن، ومن بلا تحقّقٍ بخطوتين، ومن لم يدخل منذ شهرين'])
     <a class="btn p sm" href="{{ route('users.create') }}">＋ مستخدم جديد</a>
 @endcomponent
-<div class="toolbar">
-    <form class="filters" method="GET">
-        <input class="inp" type="search" name="q" value="{{ request('q') }}" placeholder="بحث بالاسم أو البريد…">
-        <select class="inp" name="role">
+@php $inTrash = (bool) ($trash ?? false); @endphp
+<div class="us-bar">
+    <form method="GET">
+        <input class="inp" type="search" name="q" value="{{ request('q') }}" placeholder="بحث بالاسم أو البريد…" aria-label="بحث بالاسم أو البريد">
+        <select class="inp" name="role" aria-label="الدور">
             <option value="">كل الأدوار</option>
             @foreach ($roles as $rid => $rn)<option value="{{ $rid }}" @selected(request('role') === (string) $rid)>{{ $rn }}</option>@endforeach
         </select>
-        <select class="inp" name="status">
+        <select class="inp" name="status" aria-label="حالة الحساب">
             <option value="">كل الحالات</option>
             @foreach (\App\Models\User::STATUSES as $st)<option value="{{ $st }}" @selected(request('status') === $st)>{{ $st }}</option>@endforeach
         </select>
-        <select class="inp" name="twofa">
+        <select class="inp" name="twofa" aria-label="التحقق بخطوتين">
             <option value="">التحقق بخطوتين</option>
             <option value="off" @selected(request('twofa') === 'off')>بلا تحقّق</option>
             <option value="on" @selected(request('twofa') === 'on')>مفعَّل</option>
         </select>
-        <label class="sub" style="display:flex;gap:5px;align-items:center">
-            <input type="checkbox" name="idle" value="1" @checked(request('idle'))> خاملون +٦٠ يوماً
-        </label>
+        <label class="us-idle"><input type="checkbox" name="idle" value="1" @checked(request('idle'))> خاملون +٦٠ يوماً</label>
         <button class="btn sm">بحث</button>
         @if (request()->query())<a class="btn ghost sm" href="{{ route('users.index') }}">✕ مسح</a>@endif
     </form>
-    <div class="tabs" style="margin-inline-start:auto">
-        <a class="btn {{ ($trash ?? false) ? 'ghost' : 'p' }} sm" href="{{ route('users.index') }}">النشطون</a>
-        <a class="btn {{ ($trash ?? false) ? 'p' : 'ghost' }} sm" href="{{ route('users.index', ['trash' => 1]) }}">🗑️ السلّة @if (($trashCount ?? 0))<span class="bdg">{{ $trashCount }}</span>@endif</a>
-    </div>
+    <nav aria-label="النشطون والسلّة">
+        <a href="{{ route('users.index') }}" @unless ($inTrash) aria-current="page" @endunless>النشطون</a>
+        <a href="{{ route('users.index', ['trash' => 1]) }}" @if ($inTrash) aria-current="page" @endif>🗑️ السلّة @if (($trashCount ?? 0))<b>{{ $trashCount }}</b>@endif</a>
+    </nav>
 </div>
-<div class="card pad0">
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th class="acts">إجراءات</th></tr></thead>
-        <tbody>
-        @foreach ($users as $u)
-            @php
-                $rFlags = is_array($u->role?->flags) ? $u->role->flags : (json_decode($u->role?->flags ?? '[]', true) ?: []);
-                $risky = array_intersect(array_keys(array_filter($rFlags)), \App\Http\Controllers\Web\RoleController::RISKY_FLAGS);
-            @endphp
-            <tr>
-                <td style="display:flex;gap:9px;align-items:center"><span class="ava">{{ mb_substr($u->name, 0, 1) }}</span>
-                    <span><b>{{ $u->name }}</b>
-                        @if (($live[$u->id] ?? 0))<span class="bdg ok" title="جلسة نشطة الآن">🟢 داخل</span>@endif
-                        @if($u->job_title)<div class="sub">{{ $u->job_title }}</div>@endif
-                    </span></td>
-                <td class="mono ltr">{{ $u->email }}</td>
-                <td>{{ $u->role->name ?? '—' }}
-                    @if ($u->role?->is_owner)<span class="bdg ok">مالك</span>
-                    @elseif (count($risky))<span class="bdg wn" title="رايات واسعة: {{ implode('، ', array_map(fn ($f) => \App\Http\Controllers\Web\RoleController::FLAGS[$f] ?? $f, $risky)) }}">⚠️ {{ count($risky) }}</span>@endif
-                </td>
-                <td>
-                    {{-- الحكمُ الموحّد isActive (F31): قيمةٌ مجهولةٌ تُعرض حمراء كما يعاملها الدخول — لا شاشةً تطمئن وباباً يصدّ --}}
-                    <span class="bdg {{ $u->isActive() ? 'ok' : 'bad' }}">{{ $u->status }}</span>
-                    @if ($u->totp_enabled)<span class="bdg ok" title="تحقّق بخطوتين">🛡️</span>
-                    @else<span class="bdg wn">بلا تحقّق</span>@endif
-                    @if ($u->expires_at)<div class="sub">ينتهي {{ substr((string) $u->expires_at, 0, 10) }}</div>@endif
-                </td>
-                <td class="mono">{{ optional($u->last_login_at)->format('Y-m-d H:i') ?? '—' }}
-                    @if ($u->last_login_ip)<div class="sub ltr">{{ $u->last_login_ip }}</div>@endif
-                </td>
-                <td class="acts">
-                    @if ($trash ?? false)
-                        <form class="inline" method="POST" action="{{ route('users.restore', $u->id) }}" data-confirm="استعادة «{{ $u->name }}»؟">@csrf<button class="btn ghost xs">♻️ استعادة</button></form>
-                    @else
-                        <a class="btn ghost xs" href="{{ route('users.edit', $u) }}">تعديل</a>
-                        @if ($u->id !== auth()->id())
-                            <form class="inline" method="POST" action="{{ route('users.destroy', $u) }}" data-confirm="حذف المستخدم؟ يمكن استعادته من السلّة.">@csrf @method('DELETE')<button class="btn ghost xs dn">حذف</button></form>
-                        @endif
+<ul class="us-dir">
+    @forelse ($users as $u)
+        @php
+            $rFlags = is_array($u->role?->flags) ? $u->role->flags : (json_decode($u->role?->flags ?? '[]', true) ?: []);
+            $risky = array_intersect(array_keys(array_filter($rFlags)), \App\Http\Controllers\Web\RoleController::RISKY_FLAGS);
+            $in = (int) ($live[$u->id] ?? 0) > 0;
+            $ok = $u->isActive();
+        @endphp
+        {{-- الحكمُ الموحّد isActive (F31): قيمةٌ مجهولةٌ تُعرض حمراء كما يعاملها الدخول — لا شاشةً تطمئن وباباً يصدّ --}}
+        <li class="us-pass {{ $ok ? ($in ? 'in' : '') : 'shut' }}">
+            <span class="us-av" aria-hidden="true">{{ mb_substr($u->name, 0, 1) }}</span>
+            <div class="us-who"><b>{{ $u->name }}</b>
+                @if ($u->job_title)<span>{{ $u->job_title }}</span>@endif
+                <bdi class="mono ltr">{{ $u->email }}</bdi></div>
+            <p class="us-role">{{ $u->role->name ?? 'بلا دور' }}
+                @if ($u->role?->is_owner)<em>مالك</em>
+                @elseif (count($risky))<em class="wn" title="رايات واسعة: {{ implode('، ', array_map(fn ($f) => \App\Http\Controllers\Web\RoleController::FLAGS[$f] ?? $f, $risky)) }}">⚠️ {{ count($risky) }}<span class="vh"> رايات واسعة</span></em>@endif</p>
+            <ul class="us-gates">
+                <li class="{{ $ok ? 'ok' : 'no' }}"><i aria-hidden="true"></i>{{ $u->status }}</li>
+                <li class="{{ $u->totp_enabled ? 'ok' : 'wn' }}"><i aria-hidden="true"></i>{{ $u->totp_enabled ? 'بخطوتين' : 'بلا تحقّق' }}</li>
+                @if ($u->expires_at)<li class="{{ \Illuminate\Support\Carbon::parse($u->expires_at)->isPast() ? 'no' : 'wn' }}"><i aria-hidden="true"></i>ينتهي {{ substr((string) $u->expires_at, 0, 10) }}</li>@endif
+            </ul>
+            <p class="us-last">@if ($in)<b title="جلسة نشطة الآن">داخل الآن</b>@endif
+                @if ($u->last_login_at)<span>آخر دخول {{ $u->last_login_at->format('Y-m-d H:i') }}</span>@else<span>لم يدخل قط</span>@endif
+                @if ($u->last_login_ip)<bdi class="mono ltr">{{ $u->last_login_ip }}</bdi>@endif</p>
+            <div class="us-act">
+                @if ($inTrash)
+                    <form method="POST" action="{{ route('users.restore', $u->id) }}" data-confirm="استعادة «{{ $u->name }}»؟">@csrf<button class="btn ghost xs">♻️ استعادة</button></form>
+                @else
+                    <a class="btn ghost xs" href="{{ route('users.edit', $u) }}" aria-label="تعديل {{ $u->name }}">تعديل</a>
+                    @if ($u->id !== auth()->id())
+                        <form method="POST" action="{{ route('users.destroy', $u) }}" data-confirm="حذف المستخدم؟ يمكن استعادته من السلّة.">@csrf @method('DELETE')<button class="btn ghost xs dn" aria-label="حذف {{ $u->name }}">حذف</button></form>
                     @endif
-                </td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table></div>
-</div>
+                @endif
+            </div>
+        </li>
+    @empty
+        <li class="us-empty">@include('partials.empty', ['text' => $inTrash ? 'السلّة فارغة' : 'لا مستخدم بهذه التصفية'])</li>
+    @endforelse
+</ul>
 {{ $users->links('partials.pagination') }}
 @endsection

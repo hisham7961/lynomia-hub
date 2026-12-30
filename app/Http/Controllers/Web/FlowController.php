@@ -62,6 +62,10 @@ class FlowController extends Controller
             'coverage' => $coverage,
             'total'    => $all->count(),
             'onCount'  => $all->where('enabled', true)->count(),
+            'recent'   => \App\Support\Platform\FlowMonitor::recent($flows->pluck('id')->all()),
+            'daily'    => \App\Support\Platform\FlowMonitor::daily(),
+            'failures' => \App\Support\Platform\FlowMonitor::failures(),
+            'names'    => $all->pluck('name', 'id'),
             'q'        => $q, 'only' => $only, 'group' => $group,
             'users'    => self::notifyTargets(),
         ]);
@@ -274,6 +278,18 @@ class FlowController extends Controller
         hub_audit('حذف مسار', 'autos', $f->id, $f->name, ['before' => ['module' => $f->module, 'event' => $f->event]]);
 
         return back()->with('ok', 'حُذف المسار');
+    }
+
+    /** سجلُّ تشغيل مسارٍ واحد: أيُّ سجلٍّ أطلقه، وأيُّ إجراءٍ نجح أو فشل ولماذا */
+    public function runs(string $id)
+    {
+        $this->gate();
+        $flow = Flow::findOrFail($id);
+        $runs = \App\Support\Platform\FlowMonitor::ready()
+            ? \App\Models\FlowRun::where('flow_id', $flow->id)->orderByDesc('id')->paginate(30)
+            : null;
+
+        return view('flows.runs', ['flow' => $flow, 'def' => hub_mod($flow->module), 'runs' => $runs]);
     }
 
     /**

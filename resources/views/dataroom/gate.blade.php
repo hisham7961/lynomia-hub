@@ -7,17 +7,17 @@
 @include('partials.standalone_head')
 </head>
 <body class="loginbg">
-<div class="logincard">
-    <div style="font-size:44px;text-align:center">🔑</div>
+<main class="wq-post">
+    <span class="wq-env" aria-hidden="true"></span>
     <h1>{{ $title }}</h1>
-    <p class="sub">هذا المستند محمي بكلمة مرور زوّدك بها المرسل</p>
-    @if ($errors->any())<div class="flash bad">{{ $errors->first() }}</div>@endif
+    <p>هذا المستند محمي بكلمة مرور زوّدك بها المرسل</p>
+    @if ($errors->any())<p class="wq-say bad" role="alert">{{ $errors->first() }}</p>@endif
     <form method="POST" action="{{ route('share.unlock', $token) }}">
         @csrf
-        <label>كلمة المرور</label>
-        <input class="inp ltr" type="password" name="password" required autofocus>
-        <button class="btn p full" type="submit">فتح المستند</button>
+        <label for="gp">كلمة المرور</label>
+        <input class="inp ltr" id="gp" type="password" name="password" required autofocus>
+        <button class="btn p" type="submit">فتح المستند</button>
     </form>
-</div>
+</main>
 </body>
 </html>

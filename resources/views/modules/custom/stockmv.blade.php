@@ -9,15 +9,8 @@
         : null;
 @endphp
 @if ($mvPack)
-    <div class="card" style="--st:#2FB79A">
-        <h3 class="cardtitle">📦 تعبئة الكراتين</h3>
-        <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr))">
-            <div class="stat"><span class="ico" aria-hidden="true">📦</span><b>{{ $mvPack['cartons'] }}</b><span>كرتونة كاملة</span></div>
-            @if ($mvPack['loose'] > 0)
-                <div class="stat"><span class="ico" aria-hidden="true">🧩</span><b>{{ rtrim(rtrim(number_format($mvPack['loose'], 2), '0'), '.') }}</b><span>وحدة سائبة</span></div>
-            @endif
-            <div class="stat"><span class="ico" aria-hidden="true">📐</span><b>{{ (int) $mvItem->carton_qty }}</b><span>وحدة في الكرتونة</span></div>
-        </div>
-        <div class="sub" style="margin-top:8px">كمية {{ rtrim(rtrim(number_format((float) $row->qty, 2), '0'), '.') }} من «{{ $mvItem->name }}» = <b>{{ $mvPack['text'] }}</b>.</div>
-    </div>
+<section class="wq-crate"><h3>تعبئة الكراتين</h3>
+    <div class="wq-boxes" aria-hidden="true">@for ($i = 0; $i < min(24, (int) $mvPack['cartons']); $i++)<i></i>@endfor @if ($mvPack['loose'] > 0)<i class="open"></i>@endif</div>
+    <p><b>{{ $mvPack['cartons'] }}</b> كرتونة كاملة@if ($mvPack['loose'] > 0) و<b>{{ rtrim(rtrim(number_format($mvPack['loose'], 2), '0'), '.') }}</b> وحدة سائبة@endif، في الكرتونة {{ (int) $mvItem->carton_qty }} وحدة</p>
+    <p class="wq-nil">كمية {{ rtrim(rtrim(number_format((float) $row->qty, 2), '0'), '.') }} من «{{ $mvItem->name }}» = {{ $mvPack['text'] }}.</p></section>
 @endif

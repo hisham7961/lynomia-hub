@@ -2,46 +2,31 @@
 @section('title', 'المحفوظات')
 @section('content')
 
-<div class="hero">
-    <div>
-        <h2>🔖 المحفوظات</h2>
-        <div class="sub">رسائلٌ حفظتَها لاحقاً — مرجعٌ لا نسخة، تُفتح بصلاحيتك لحظتها</div>
-    </div>
-    <div class="filters"><span class="sub">📌 <b>{{ count($rows) }}</b> عنصراً</span></div>
-</div>
+<div class="tk-top"><h2>المحفوظات</h2><p>{{ count($rows) ? count($rows) . ' عنصراً، تُفتح بصلاحيتك لحظتها' : 'رسائلُ تعود إليها لاحقاً' }}</p></div>
 
 @if (empty($rows))
-    <div class="card" style="text-align:center;color:var(--muted,#888);padding:32px">
-        لا محفوظات بعد — احفظ رسالةً من قناةٍ أو محادثةٍ لتعود إليها هنا.
-    </div>
+    @include('partials.empty', ['icon' => '🔖', 'text' => 'لا محفوظات بعد — احفظ رسالةً من قناةٍ أو محادثةٍ لتعود إليها هنا.'])
 @else
+    <div class="sv-wall">
     @foreach ($rows as $row)
-        <div class="card" style="display:flex;gap:12px;align-items:flex-start;margin-bottom:10px">
-            <span class="ava">{{ $row['type'] === 'dm' ? '💬' : '#' }}</span>
-            <div style="flex:1;min-width:0">
-                <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
-                    <b>{{ $row['author'] ?? 'غير معروف' }}</b>
-                    <span class="sub">{{ optional($row['when'])->diffForHumans() }}</span>
-                </div>
-                @if ($row['available'])
-                    <div style="margin:4px 0">{{ $row['title'] }}</div>
-                    @if ($row['link'])
-                        <a class="btn sm" href="{{ $row['link'] }}">فتحُ الرسالة ↩</a>
-                    @endif
-                @else
-                    <div class="sub" style="margin:4px 0">🔒 لم تعد متاحةً لك — أُزيلت أو زالت صلاحيتُك عليها</div>
-                @endif
-                @if ($row['note'])
-                    <div class="sub" style="margin-top:4px">📝 {{ $row['note'] }}</div>
-                @endif
+        <article class="{{ $row['available'] ? '' : 'gone' }}">
+            <p>{{ $row['available'] ? $row['title'] : '🔒 لم تعد متاحةً لك — أُزيلت أو زالت صلاحيتُك عليها' }}</p>
+            @if ($row['note'])<small class="sv-note">📝 {{ $row['note'] }}</small>@endif
+            <footer>
+                <span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::hue($row['author'] ?? null) }}"><span>{{ mb_substr($row['author'] ?? '؟', 0, 1) }}</span></span>
+                <span class="cv-who"><b>{{ $row['author'] ?? 'غير معروف' }}</b><small>{{ $row['type'] === 'dm' ? 'رسالة مباشرة' : 'قناة' }}، {{ optional($row['when'])->diffForHumans() }}</small></span>
+            </footer>
+            <div class="sv-do">
+                @if ($row['available'] && $row['link'])<a class="btn p sm" href="{{ $row['link'] }}">فتحُ الرسالة ↩</a>@endif
+                <form method="POST" action="{{ route('saved.destroy', $row['saved']->id) }}">
+                    @csrf
+                    @method('DELETE')
+                    <button class="btn ghost sm" type="submit" title="إزالة من المحفوظات">إزالة</button>
+                </form>
             </div>
-            <form method="POST" action="{{ route('saved.destroy', $row['saved']->id) }}">
-                @csrf
-                @method('DELETE')
-                <button class="btn sm danger" type="submit" title="إزالة من المحفوظات">إزالة</button>
-            </form>
-        </div>
+        </article>
     @endforeach
+    </div>
 @endif
 
 @endsection

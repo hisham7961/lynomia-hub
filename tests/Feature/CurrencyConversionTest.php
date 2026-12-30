@@ -43,6 +43,7 @@ class CurrencyConversionTest extends TestCase
     public function test_without_any_rate_nothing_converts(): void
     {
         $this->seedCore();
+        Currency::flush();   // الذاكرةُ ساكنةٌ في العمليّة: سعرُ اختبارٍ سابقٍ كان يتسرّب بحسب ترتيب التشغيل
         $this->assertNull(Currency::rate('USD', 'د.ك', '2026-09-15'),
             'سعرٌ من العدم — والتحويلُ بلا سعرٍ اختراع');
         $this->assertNull(Currency::toBase(100.0, 'USD', '2026-09-15'),

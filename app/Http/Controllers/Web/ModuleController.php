@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Platform\Modules\Face;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
 use Illuminate\Database\Eloquent\Model;
@@ -111,9 +112,13 @@ class ModuleController extends Controller
             'module' => $module, 'def' => $def, 'rows' => $rows,
             'columns' => $columns, 'labels' => $labels,
             'statusOptions' => $statusOptions, 'trash' => $trash,
+            'stations' => $trash ? [] : $this->stations($r, $def, $class, $statusOptions),
+            'apMap' => $module === 'approvals' && ! $trash ? $this->approvalLines($rows->items()) : null,
             'filters' => $filters, 'sortKey' => $sortKey, 'sortDir' => $dir,
             'views' => $views, 'activeView' => $activeView,
             'allFields' => hub_visible_fields(auth()->user(), $module, $def),
+            'face' => Face::current($module, $r->query('shape')),
+            'faceName' => Face::NAMES[Face::MAP[$module][0] ?? ''] ?? null,
         ]);
     }
 
@@ -1265,6 +1270,62 @@ class ModuleController extends Controller
     }
 
     /** خيارات حالة الوحدة (إن وُجد عمود حالة) */
+    /**
+     * خطُّ المحطات فوق القائمة: عددُ السجلات في كلِّ حالة — **بالاستعلام المُنطَّق نفسِه** الذي
+     * يبني القائمة (نطاقٌ وشركةٌ وبحثٌ وفلاتر) بلا مرشّح الحالة وحدَه، فلا يعدّ ما لا تعرضه.
+     * وحقلُ حالةٍ محجوبٌ عن القارئ لا يُعدّ له: توزيعُه إفشاءٌ بلا عرض.
+     */
+    protected function stations(Request $r, array $def, string $class, array $options): array
+    {
+        $module = (string) $def['key'];
+        $f = hub_status_field($module);
+        if (! $f || count($options) < 2 || hub_field_mode(auth()->user(), $module, (string) $f['key']) === 'hide') return [];
+
+        $keep = array_diff_key($r->query(), ['status' => 1, 'page' => 1]);
+        $trash = false; $filters = [];
+        $by = $this->buildQuery($r->duplicate($keep), $def, $class, $trash, $filters)
+            ->reorder()->toBase()->select($f['col'])->selectRaw('count(*) as n')
+            ->groupBy($f['col'])->pluck('n', $f['col'])->all();
+        if (! array_sum($by)) return [];
+
+        $cur = hub_str($r->query('status'));
+        $out = [];
+        foreach ($options as $o) {
+            $n = (int) ($by[$o] ?? 0);
+            // ما زاد عن تسع محطاتٍ لا يُقرأ خطّاً: تبقى العامرةُ منها، والباقي في قائمة الحالات
+            if (! $n && count($options) > 9 && $cur !== $o) continue;
+            $out[] = ['name' => $o, 'n' => $n, 'on' => $cur === $o, 'hue' => \App\Support\Platform\Modules\StatusHue::of($o),
+                      'url' => route('m.index', ['module' => $module] + $keep + ($cur === $o ? [] : ['status' => $o]))];
+        }
+
+        return count($out) > 1 ? $out : [];
+    }
+
+    /**
+     * خطوطُ الخريطة من **صفوف الصفحة نفسِها** (المُنطَّقة أصلاً) — لا قارئَ ثانٍ. محطاتٌ ثلاثٌ يعرفها
+     * النظام فعلاً: قُدّم، بانتظار القرار، حُسم. والمبلغُ يسقط إن حُجب حقلُه عن القارئ.
+     */
+    protected function approvalLines(array $rows): array
+    {
+        $u = auth()->user();
+        $show = fn (string $k) => hub_field_mode($u, 'approvals', $k) !== 'hide';
+        $rows = array_slice($rows, 0, 8);
+        $names = \App\Models\User::whereIn('id', array_filter(array_map(fn ($a) => $a->requested_by ?: $a->created_by, $rows)))->pluck('name', 'id');
+        $items = [];
+        foreach ($show('status') && $show('title') ? $rows : [] as $a) {
+            $wait = in_array($a->status, [null, '', 'معلّق'], true);
+            $no = hub_ar_norm((string) $a->status) === hub_ar_norm('مرفوض');
+            $days = (int) $a->created_at?->diffInDays(now());
+            $say = array_filter([$names[$a->requested_by ?: $a->created_by] ?? null,
+                $a->amount !== null && $show('amount') ? number_format((float) $a->amount) . ' ' . ($a->currency ?: setting('app.currency', 'د.ك')) : null,
+                $wait ? ($days ? "منذ {$days} يوم" : 'اليوم') : (string) $a->status]);
+            $items[] = ['id' => (string) $a->id, 'name' => (string) $a->title, 'say' => implode('، ', $say), 'days' => $days,
+                'at' => $wait ? 1 : 2, 'hue' => $wait ? ($days > 7 ? 'coral' : 'violet') : ($no ? 'graphite' : 'teal')];
+        }
+
+        return ['stages' => ['قُدّم', 'بانتظار القرار', 'حُسم'], 'items' => $items];
+    }
+
     protected function statusOptions(array $def): array
     {
         // البحث كان بـ`col` والقيمة **مفتاح**: في الوثائق `docStatus` مقابل
@@ -1365,6 +1426,10 @@ class ModuleController extends Controller
             // تاريخٌ وصل طابعَ لحظةٍ بمنطقةٍ زمنية (صيغةُ API القديمة `…T21:00:00Z`): يومُه في منطقة النظام (v2.399)
             if ($t === 'date' && is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $v)) {
                 try { $v = \Illuminate\Support\Carbon::parse($v)->setTimezone(config('app.timezone'))->toDateString(); } catch (\Throwable $e) {}
+            }
+            // ولحظةٌ بمنطقتها (`…Z` كما نبثّها، أو `+03:00`) تُكتب بساعة النظام — كانت تُخزَّن بحروفها فيتأخّر الموعدُ مع كلِّ حفظ
+            if ($t === 'dt' && is_string($v) && preg_match('/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i', $v)) {
+                try { $v = \Illuminate\Support\Carbon::parse($v)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'); } catch (\Throwable $e) {}
             }
             $m->{$c} = ($v === '' ? null : $v);
         }

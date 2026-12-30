@@ -11,22 +11,17 @@
 
 @if (count($children))
     @if ($heading)<h3 style="margin:4px 0 10px">{{ $heading }}</h3>@endif
-    <div class="kids">
+    {{-- جذعٌ واحدٌ هو هذا السجل، وكلُّ وحدةٍ تشير إليه غصنٌ بلونها وعددها --}}
+    <div class="rel">
         @foreach ($children as $ch)
-            <div class="card kid">
-                <h3>{{ $ch['label'] }} <span class="bdg">{{ number_format($ch['count']) }}</span></h3>
-                <table class="mini">
-                    @foreach ($ch['rows'] as $cr)
-                        <tr>
-                            <td><a href="{{ route('m.show', [$ch['module'], $cr->id]) }}">{{ \Illuminate\Support\Str::limit($cr->{$ch['display']} ?? $cr->id, 44) }}</a></td>
-                            <td class="mono sub acts">{{ optional($cr->created_at)->format('m-d') }}</td>
-                        </tr>
-                    @endforeach
-                </table>
-                <div style="margin-top:8px">
-                    <a class="btn ghost xs" href="{{ route('m.index', [$ch['module'], 'f' => [$ch['field']['key'] => $ownerId]]) }}">عرض الكل ←</a>
-                </div>
-            </div>
+            @php $rlk = hub_mod_look($ch['module']); @endphp
+            <section style="--mh:{{ $rlk['color'] }}">
+                <a class="rel-n" href="{{ route('m.index', [$ch['module'], 'f' => [$ch['field']['key'] => $ownerId]]) }}" title="عرض الكل"><i aria-hidden="true">{{ $rlk['icon'] }}</i><b>{{ number_format($ch['count']) }}</b><span>{{ $ch['label'] }}</span></a>
+                <ul>
+                    @foreach ($ch['rows'] as $cr)<li><a href="{{ route('m.show', [$ch['module'], $cr->id]) }}">{{ \Illuminate\Support\Str::limit($cr->{$ch['display']} ?? $cr->id, 44) }}</a><time>{{ optional($cr->created_at)->format('m-d') }}</time></li>@endforeach
+                    @if ($ch['count'] > count($ch['rows']))<li class="more"><a href="{{ route('m.index', [$ch['module'], 'f' => [$ch['field']['key'] => $ownerId]]) }}">عرض الكل ←</a></li>@endif
+                </ul>
+            </section>
         @endforeach
     </div>
 @endif

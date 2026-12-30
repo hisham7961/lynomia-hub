@@ -1,49 +1,48 @@
 @extends('layouts.app')
 @section('title', 'نتائج البحث')
 @section('content')
-@include('partials.pagehead', ['icon' => '🔎', 'title' => 'البحث الشامل', 'crumb' => 'الأدوات'])
-<div class="toolbar">
-    <form class="filters" method="GET" action="{{ route('search') }}">
-        <input class="inp" type="search" name="q" value="{{ $q }}" placeholder="بحث شامل في كل الوحدات…" autofocus>
-        <button class="btn sm" type="submit">بحث</button>
-    </form>
-</div>
+@php $dests = $dests ?? []; $few = mb_strlen($q) < 2; @endphp
+<form class="sx-ask {{ $few ? 'big' : '' }}" method="GET" action="{{ route('search') }}" role="search">
+    <label for="sx-q">{{ $few ? 'عمَّ تبحث؟' : 'نتائج البحث الشامل' }}</label>
+    <div><input class="inp" id="sx-q" type="search" name="q" value="{{ $q }}" placeholder="اسمٌ أو رقمٌ أو كلمة…" autofocus>
+    <button class="btn p" type="submit">بحث</button></div>
+    @if ($few)<p class="tk-hint">اكتب حرفين على الأقل للبحث في كل الوحدات</p>@endif
+</form>
 
-@php $dests = $dests ?? []; @endphp
 @if (count($dests))
     {{-- وجهات النظام المطابقة: البحث يوصلك لأي صفحة أو قسم بالاسم --}}
-    <div class="card">
-        <h3>🧭 صفحات وأقسام</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-            @foreach ($dests as $d)<a class="btn ghost sm" href="{{ $d['u'] }}">{{ $d['t'] }}</a>@endforeach
-        </div>
-    </div>
+    <nav class="sx-go" aria-label="صفحات وأقسام"><span>صفحات وأقسام</span>
+        @foreach (array_slice($dests, 0, 12) as $d)<a href="{{ $d['u'] }}">{{ $d['t'] }}</a>@endforeach
+        @if (count($dests) > 12)<details class="tk-more"><summary>و{{ count($dests) - 12 }} صفحةً أخرى</summary>@foreach (array_slice($dests, 12) as $d)<a href="{{ $d['u'] }}">{{ $d['t'] }}</a> @endforeach</details>@endif
+    </nav>
 @endif
-@if (mb_strlen($q) < 2)
-    <div class="card"><div class="sub" style="padding:20px;text-align:center">اكتب حرفين على الأقل للبحث في كل الوحدات</div></div>
+@if ($few)
 @elseif (! count($groups))
     @unless (count($dests))
-        <div class="card"><div class="sub" style="padding:20px;text-align:center">لا نتائج لـ«{{ $q }}» في أي وحدة</div></div>
+        @include('partials.empty', ['icon' => '🔎', 'text' => 'لا نتائج لـ«' . $q . '» في أي وحدة'])
     @endunless
 @else
-    <div class="sub" style="margin-bottom:12px">{{ count($groups) }} وحدة فيها نتائج لـ«{{ $q }}»</div>
-    <div class="kids">
+    <div class="sx-page">
+        {{-- فهرسُ النتائج: أين وُجدت الكلمةُ وكم مرّة --}}
+        <nav class="sx-toc" aria-label="الوحدات التي فيها نتائج">
+            <p>{{ count($groups) }} وحدة فيها نتائج لـ«{{ $q }}»</p>
+            @foreach ($groups as $g)<a href="#sx-{{ $g['module'] }}">{{ $g['label'] }}<b>{{ number_format($g['count']) }}</b></a>@endforeach
+        </nav>
+        <div class="sx-all">
         @foreach ($groups as $g)
-            <div class="card kid">
-                <h3>{{ $g['label'] }} <span class="bdg g">{{ number_format($g['count']) }}</span>
-                    <a class="btn ghost xs msauto" href="{{ route('m.index', [$g['module'], 'q' => $q]) }}">داخل الوحدة ←</a></h3>
-                <table class="mini">
-                    @foreach ($g['rows'] as $row)
-                        <tr>
-                            <td><a href="{{ route('m.show', [$g['module'], $row->id]) }}">{{ \Illuminate\Support\Str::limit((string) $row->{$g['display']}, 40) }}</a></td>
-                            @if ($g['status'] && $row->{$g['status']})
-                                <td class="acts"><span class="bdg {{ hub_tone($row->{$g['status']}) }}">{{ $row->{$g['status']} }}</span></td>
-                            @endif
-                        </tr>
-                    @endforeach
-                </table>
-            </div>
+            @php $look = hub_mod_look($g['module']); @endphp
+            <section id="sx-{{ $g['module'] }}" class="{{ 'h-' . ($look['hue']) }}">
+                <h3><i aria-hidden="true">{{ $look['icon'] }}</i>{{ $g['label'] }}
+                    <a href="{{ route('m.index', [$g['module'], 'q' => $q]) }}">{{ $g['count'] > count($g['rows']) ? 'كل الـ' . number_format($g['count']) : 'داخل الوحدة' }} ←</a></h3>
+                @foreach ($g['rows'] as $row)
+                    <a class="sx-hit" title="{{ \Illuminate\Support\Str::limit((string) $row->{$g['display']}, 70) }}" href="{{ route('m.show', [$g['module'], $row->id]) }}">
+                        <span>{!! preg_replace('/(' . preg_quote(e($q), '/') . ')/iu', '<mark>$1</mark>', e(\Illuminate\Support\Str::limit((string) $row->{$g['display']}, 70))) !!}</span>
+                        @if ($g['status'] && $row->{$g['status']})<span class="bdg {{ hub_tone($row->{$g['status']}) }}">{{ $row->{$g['status']} }}</span>@endif
+                    </a>
+                @endforeach
+            </section>
         @endforeach
+        </div>
     </div>
 @endif
 @endsection

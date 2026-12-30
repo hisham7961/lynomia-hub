@@ -413,7 +413,8 @@ class DogfoodR1FinanceQuotesTest extends TestCase
         $doc = $this->invoice(['doc_no' => 'INV-F36-77']);
 
         $url = route('m.show', ['fin', $doc->id]);
-        $this->actingAs($this->owner)->get('/m/fin')
+        $this->actingAs($this->owner)->get('/m/fin')->assertOk()->assertSee('hx-boost="false" href="' . $url . '"', false);
+        $this->actingAs($this->owner)->get('/m/fin?shape=table')
             ->assertOk()
             ->assertSee('class="lx-link" hx-boost="false" href="' . $url . '"', false);
     }

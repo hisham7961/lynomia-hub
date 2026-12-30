@@ -12,13 +12,11 @@
 <div class="hero">
     <div>
         <h2>🗓️ الحضور الشهري <span class="sub mono">{{ $month }}</span></h2>
-        <div class="sub">سجلُّ الحضور والانصراف والأثرِ المحتسَب لكلِّ موظفٍ — للمحاسبة والاعتماد.
-            العطلُ والمستقبلُ لا يُحتسبان غياباً؛ الغيابُ ليومِ عملٍ ماضٍ بلا ختمٍ وبلا إجازة (مختوماً أو بالفرق)،
-            و«غياب لعدم التقرير» بالسياسة بعد المهلة.</div>
+        <div class="sub">سجلُّ الحضور والأثرِ المحتسَب لكلِّ موظف — للمحاسبة والاعتماد.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <a class="btn ghost sm" href="{{ route('reports.monthly', ['month'=>$prev]) }}">‹ {{ $prev }}</a>
-        <form method="get" style="display:inline"><input type="month" name="month" value="{{ $month }}" data-submit-on-change></form>
+        <form method="get" style="display:inline"><input aria-label="الشهر" type="month" name="month" value="{{ $month }}" data-submit-on-change></form>
         <a class="btn ghost sm" href="{{ route('reports.monthly', ['month'=>$next]) }}">{{ $next }} ›</a>
         @if ($canExport)
             <a class="btn ghost sm" @if ($xNight) title="{{ 'نقل الملفات ممنوع خارج وقت العمل — يعود متاحاً مع بداية الدوام' }}" @endif href="{{ route('reports.monthly.export', ['month'=>$month]) }}"
@@ -30,20 +28,16 @@
     </div>
 </div>
 
-<div class="cards">
-    <div class="stat"><span class="ico">👥</span><b>{{ number_format(count($rows)) }}</b><span>موظفاً</span></div>
-    <div class="stat"><span class="ico">✅</span><b>{{ number_format($agg['present']) }}</b><span>يوم حضور</span></div>
-    <div class="stat"><span class="ico">🏝️</span><b>{{ number_format($agg['leave']) }}</b><span>يوم إجازة</span></div>
-    {{-- الغياب = المختوم + المشتقُّ بالفرق (F10) — لا «صفر غياب» فوق شهرٍ بلا أختام --}}
-    <div class="stat"><span class="ico">❌</span><b>{{ number_format($agg['absent'] + $agg['unexcused']) }}</b><span>يوم غياب</span></div>
-    @if ($agg['absence_report']>0)<div class="stat"><span class="ico">⛔</span><b>{{ number_format($agg['absence_report']) }}</b><span>غياب لعدم التقرير</span></div>@endif
-    @if ($agg['missing_out']>0)<div class="stat"><span class="ico">🚪</span><b>{{ number_format($agg['missing_out']) }}</b><span>انصراف مفقود (شذوذ)</span></div>@endif
-    @if ($agg['invalid_span']>0)<div class="stat"><span class="ico">⚠️</span><b>{{ number_format($agg['invalid_span']) }}</b><span>مدة غير صالحة (شذوذ)</span></div>@endif
-    <div class="stat"><span class="ico">⏱️</span><b>{{ number_format($agg['hours'],1) }}</b><span>ساعة</span></div>
-</div>
-
-<div class="card">
-    <h3 class="cardtitle">الشهرُ موظفاً موظفاً</h3>
+<article class="pe-sheet month">
+    <header><div class="day"><b>{{ \App\Support\Platform\Modules\Face::month($m) }}</b><span>{{ $m->year }}<br>{{ number_format(count($rows)) }} موظفاً</span></div>
+        <dl><div><dd>{{ number_format($agg['present']) }}</dd><dt class="k1">يوم حضور</dt></div>
+            <div><dd>{{ number_format($agg['leave']) }}</dd><dt class="k2">يوم إجازة</dt></div>
+            {{-- الغياب = المختوم + المشتقُّ بالفرق (F10) — لا «صفر غياب» فوق شهرٍ بلا أختام --}}
+            <div><dd>{{ number_format($agg['absent'] + $agg['unexcused']) }}</dd><dt class="k3">يوم غياب</dt></div>
+            @if ($agg['absence_report']>0)<div><dd>{{ number_format($agg['absence_report']) }}</dd><dt>غياب لعدم التقرير</dt></div>@endif
+            @if ($agg['missing_out']>0)<div><dd>{{ number_format($agg['missing_out']) }}</dd><dt>انصراف مفقود (شذوذ)</dt></div>@endif
+            @if ($agg['invalid_span']>0)<div><dd>{{ number_format($agg['invalid_span']) }}</dd><dt>مدة غير صالحة (شذوذ)</dt></div>@endif
+            <div><dd>{{ number_format($agg['hours'],1) }}</dd><dt>ساعة</dt></div></dl></header>
     <div class="tblwrap"><table class="tbl">
         <thead><tr>
             <th>الموظف</th><th>حضور</th><th>متأخر</th><th>ميداني/عن بعد</th><th>إجازة</th>
@@ -53,7 +47,8 @@
         @forelse ($rows as $eid => $r)
             @php $t = $r['totals']; $e = $r['employee']; @endphp
             <tr>
-                <td><b>{{ $e->name }}</b>@if ($e->dept)<div class="sub">{{ $e->dept }}</div>@endif</td>
+                <td><b>{{ $e->name }}</b>@if ($e->dept)<div class="sub">{{ $e->dept }}</div>@endif
+                    <div class="split" style="--m:{{ $m->daysInMonth }}" aria-hidden="true"><i class="ok" style="--w:{{ round($t['present'] / $m->daysInMonth * 100, 1) }}%"></i><i class="lv" style="--w:{{ round($t['leave'] / $m->daysInMonth * 100, 1) }}%"></i><i class="bad" style="--w:{{ round(($t['absent'] + ($t['unexcused'] ?? 0)) / $m->daysInMonth * 100, 1) }}%"></i></div></td>
                 <td class="mono">{{ $t['present'] ?: '—' }}</td>
                 <td class="mono">{{ $t['late'] ?: '—' }}</td>
                 <td class="mono">{{ $t['field'] ?: '—' }}</td>
@@ -78,9 +73,8 @@
         @endforelse
         </tbody>
     </table></div>
-    <div class="sub" style="margin-top:8px">
+    <footer>العطلُ والمستقبلُ لا يُحتسبان غياباً؛ الغيابُ ليومِ عملٍ ماضٍ بلا ختمٍ وبلا إجازة.
         «الحالة المحتسَبة» في التصدير تعكس ما اعتمده المدير/الموارد البشرية (§41). للاعتماد والتوقيع:
-        <a href="{{ route('reports.index', ['date'=>$month.'-01']) }}">مركز التقارير اليومية ↗</a>
-    </div>
-</div>
+        <a href="{{ route('reports.index', ['date'=>$month.'-01']) }}">مركز التقارير اليومية ↗</a></footer>
+</article>
 @endsection

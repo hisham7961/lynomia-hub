@@ -23,75 +23,52 @@
     $aRoleNames = $aRoles->pluck('name', 'id');
     $aPeopleNames = $aPeople->pluck('name', 'id');
 @endphp
-<div class="card" id="attachments">
-    <h3>📎 المرفقات <span class="bdg g">{{ $attachments->count() }}</span>
+<section class="wq-att" id="attachments">
+    <header class="wq-h"><h3>المرفقات <small>{{ $attachments->count() }}</small></h3>
         {{-- حزمةٌ واحدةٌ بدل اثنتي عشرة ضغطة — بالأسماء الأصلية كما رُفعت --}}
         @if ($attachments->count() > 1 && class_exists(\ZipArchive::class))
-            <a class="btn ghost xs" style="margin-inline-start:auto"
-               href="{{ route('att.zip', [$aModule, $aRecordId]) }}"
-               title="تنزيل كل مرفقات هذا السجل في ملف مضغوط">⬇ تحميل الكل (ZIP)</a>
+            <a class="btn ghost xs" href="{{ route('att.zip', [$aModule, $aRecordId]) }}" title="تنزيل كل مرفقات هذا السجل في ملف مضغوط">تحميل الكل (ZIP)</a>
         @endif
-    </h3>
+    </header>
 
+    @if ($attachments->count())<ul class="wq-files">@endif
     @forelse ($attachments as $a)
         @php
             $isImg = in_array($a->mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'], true);
             $isPdf = $a->mime === 'application/pdf';
-            $ico = $isImg ? '🖼️' : ($isPdf ? '📕'
-                : (str_contains((string) $a->mime, 'sheet') || str_contains((string) $a->mime, 'csv') ? '📊' : '📄'));
+            $aNote = $a->note ?: $a->field; $aGone = $a->expires_at && $a->expires_at->isPast();
         @endphp
-        <div class="arow" id="att-{{ $a->id }}" style="padding:7px 0;border-bottom:1px solid var(--brd)">
-            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-                {{-- الصور والشهادات واللوجوهات تُرى قبل أي ضغطة: مصغّرة حية لا أيقونة صمّاء --}}
-                @if ($isImg)
-                    <img src="{{ route('att.view', $a->id) }}" alt="" loading="lazy"
-                         style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--ln);background:#fff">
-                @else
-                    <span aria-hidden="true" style="font-size:22px">{{ $ico }}</span>
-                @endif
-                <div style="min-width:0;flex:1">
-                    <a href="{{ route('att.dl', $a->id) }}"><b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b></a>
-                    <div class="sub">
-                        {{ hub_bytes($a->size) }} · {{ $aUsers[$a->uploaded_by] ?? '—' }}
-                        · {{ optional($a->created_at)->format('Y-m-d H:i') }}
-                        @if ($a->downloads) · ⬇ {{ $a->downloads }}@endif
-                        @php $aNote = $a->note ?: $a->field; @endphp
-                        @if ($a->kind) · <span class="bdg g">{{ hub_doc_label($aModule, $a->kind) }}</span>@endif
-                        @if ($a->kind && hub_doc_sensitive($aModule, $a->kind)) <span class="bdg bad" title="نوعٌ حسّاس: بياناتٌ شخصيّة/ماليّة — يُنصَح بضبطِ وصولٍ صريح">🔴 حسّاس</span>@endif
-                        @if ($a->doc_no) · رقم {{ $a->doc_no }}@endif
-                        @if ($a->expires_at) · ينتهي {{ $a->expires_at->toDateString() }}@endif
-                        @if ($aNote) · <span title="ملاحظة">{{ \Illuminate\Support\Str::limit($aNote, 60) }}</span>@endif
-                    </div>
-                </div>
-                @if ($isImg || $isPdf)
-                    <a class="btn ghost xs" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener" title="فتح المعاينة في تبويب">↗</a>
-                @endif
-                {{-- زرُّ تنزيلٍ صريح: الاسمُ كان رابطَ التنزيل الوحيد، ومن رآه
-                     ظنّه فتحاً للمعاينة فلم يجد باباً لأخذ نسخته. --}}
-                <a class="btn ghost xs" href="{{ route('att.dl', $a->id) }}"
-                   title="تنزيل «{{ \Illuminate\Support\Str::limit($a->original_name, 40) }}» بصيغته الأصلية">⬇ تحميل</a>
+        <li id="att-{{ $a->id }}">
+            {{-- الصورُ تُرى قبل أي ضغطة، وغيرُها ورقةٌ باسم صيغتها --}}
+            @if ($isImg)<a class="wq-th" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener" title="فتح المعاينة في تبويب"><img src="{{ route('att.view', $a->id) }}" alt="{{ $a->original_name }}" loading="lazy"></a>
+            @elseif ($isPdf)<a class="wq-th pdf" href="{{ route('att.view', $a->id) }}" target="_blank" rel="noopener" title="فتح المعاينة في تبويب"><b>PDF</b></a>
+            @else<span class="wq-th"><b class="ltr">{{ \Illuminate\Support\Str::limit(strtoupper(pathinfo((string) $a->original_name, PATHINFO_EXTENSION)) ?: 'ملف', 5, '') }}</b></span>@endif
+            <div class="wq-fi">
+                <a href="{{ route('att.dl', $a->id) }}" title="تنزيل بصيغته الأصلية"><b>{{ \Illuminate\Support\Str::limit($a->original_name, 60) }}</b></a>
+                @if ($a->kind)<p>{{ hub_doc_label($aModule, $a->kind) }}@if (hub_doc_sensitive($aModule, $a->kind)) <em title="بياناتٌ شخصيّة أو ماليّة — يُنصَح بضبطِ وصولٍ صريح">حسّاس</em>@endif</p>@endif
+                <p>{{ hub_bytes($a->size) }}، {{ $aUsers[$a->uploaded_by] ?? '—' }}، <bdi>{{ optional($a->created_at)->format('Y-m-d H:i') }}</bdi>@if ($a->downloads)، نُزّل {{ $a->downloads }}@endif</p>
+                @if ($a->doc_no || $a->expires_at)<p>@if ($a->doc_no)رقم {{ $a->doc_no }} @endif @if ($a->expires_at)<span class="{{ $aGone ? 'late' : '' }}">ينتهي {{ $a->expires_at->toDateString() }}</span>@endif</p>@endif
+                @if ($aNote)<p>«{{ \Illuminate\Support\Str::limit($aNote, 60) }}»</p>@endif
+                <div class="wq-fa"><a href="{{ route('att.dl', $a->id) }}">تحميل</a>
                 @if ($a->uploaded_by === auth()->id() || hub_is_owner() || hub_can(auth()->user(), $aModule, 'e'))
-                    <form method="POST" action="{{ route('att.destroy', $a->id) }}" class="inline"
-                          {{-- الاسم في سمة HTML مُهرَّبة — لا سياق JS فلا صنف الحقن القديم أصلاً --}}
-                          data-confirm="حذف المرفق «{{ \Illuminate\Support\Str::limit($a->original_name, 40) }}»؟">
-                        @csrf @method('DELETE')
-                        <button class="btn ghost xs" aria-label="حذف المرفق {{ $a->original_name }}">حذف</button>
+                    <form method="POST" action="{{ route('att.destroy', $a->id) }}" data-confirm="حذف المرفق «{{ \Illuminate\Support\Str::limit($a->original_name, 40) }}»؟">
+                        @csrf @method('DELETE')<button aria-label="حذف المرفق {{ $a->original_name }}">حذف</button>
                     </form>
                 @endif
-            </div>
+                </div>
             {{-- التحكّمُ بالوصول (المستوى 5/6): سماحٌ/منعٌ لهذه الوثيقةِ بعينها لدورٍ — للمالك/المحرِّر --}}
             @if ($aCanAcl)
                 @php $aRows = $aAcl[$a->id] ?? collect(); @endphp
-                <details style="margin-top:4px">
-                    <summary class="sub pointer">🔒 التحكّم بالوصول @if ($aRows->count()) <span class="bdg wn">{{ $aRows->count() }} قاعدة</span>@endif</summary>
-                    <div style="padding:6px 0">
+                <details class="wq-acl">
+                    <summary>الوصول @if ($aRows->count()) <span class="bdg wn">{{ $aRows->count() }} قاعدة</span>@endif</summary>
+                    <div>
                         @foreach ($aRows as $ar)
                             @php $arName = $ar->principal_type === 'role'
                                 ? ($aRoleNames[$ar->principal_id] ?? 'دورٌ محذوف')
                                 : ($aPeopleNames[$ar->principal_id] ?? 'مستخدمٌ محذوف'); @endphp
-                            <div class="sub" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                            <div class="wq-rule">
                                 <span class="bdg {{ $ar->effect === 'deny' ? 'bad' : 'ok' }}">{{ $ar->effect === 'deny' ? 'منع' : 'سماح' }}</span>
-                                <span>{{ $ar->principal_type === 'role' ? '👥 دور' : '👤 شخص' }}: <b>{{ $arName }}</b></span>
+                                <span>{{ $ar->principal_type === 'role' ? 'دور' : 'شخص' }}: <b>{{ $arName }}</b></span>
                                 <form method="POST" action="{{ route('att.access.clear', [$a->id, $ar->id]) }}" class="inline">
                                     @csrf @method('DELETE')
                                     <button class="btn ghost xs" aria-label="إزالة قاعدة الوصول">إزالة</button>
@@ -99,62 +76,54 @@
                             </div>
                         @endforeach
                         {{-- ضبطةٌ واحدة: عدّةُ أدوارٍ و/أو عدّةُ أشخاص (اختر عدّةً بـCtrl/⌘ أو السحب) --}}
-                        <form method="POST" action="{{ route('att.access', $a->id) }}" style="margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+                        <form method="POST" action="{{ route('att.access', $a->id) }}">
                             @csrf
                             <div>
-                                <label class="sub" for="acl-roles-{{ $a->id }}">👥 الأدوار</label>
-                                <select class="inp" id="acl-roles-{{ $a->id }}" name="roles[]" multiple size="4" style="min-width:180px">
+                                <label class="sub" for="acl-roles-{{ $a->id }}">الأدوار</label>
+                                <select class="inp" id="acl-roles-{{ $a->id }}" name="roles[]" multiple size="4">
                                     @foreach ($aRoles as $role)<option value="{{ $role->id }}">{{ $role->name }}</option>@endforeach
                                 </select>
                             </div>
                             <div>
-                                <label class="sub" for="acl-users-{{ $a->id }}">👤 الأشخاص</label>
-                                <select class="inp" id="acl-users-{{ $a->id }}" name="users[]" multiple size="4" style="min-width:180px">
+                                <label class="sub" for="acl-users-{{ $a->id }}">الأشخاص</label>
+                                <select class="inp" id="acl-users-{{ $a->id }}" name="users[]" multiple size="4">
                                     @foreach ($aPeople as $person)<option value="{{ $person->id }}">{{ $person->name }}</option>@endforeach
                                 </select>
                             </div>
                             <div>
                                 <label class="sub" for="acl-effect-{{ $a->id }}">القرار</label>
-                                <select class="inp" id="acl-effect-{{ $a->id }}" name="effect" style="max-width:120px">
+                                <select class="inp" id="acl-effect-{{ $a->id }}" name="effect">
                                     <option value="allow">سماح</option>
                                     <option value="deny">منع</option>
                                 </select>
                             </div>
                             <button class="btn ghost sm" type="submit">حفظ للمحدَّدين</button>
                         </form>
-                        <div class="sub" style="margin-top:3px">اختر أكثر من دورٍ أو شخصٍ معاً (Ctrl/⌘ أو السحب) ثمّ «حفظ للمحدَّدين».</div>
+                        <div class="sub">اختر أكثر من دورٍ أو شخصٍ معاً (Ctrl/⌘ أو السحب) ثمّ «حفظ للمحدَّدين».</div>
                     </div>
                 </details>
             @endif
-            {{-- معاينة كاملة داخل الصفحة نفسها — بلا منبثقات: الصورة تتمدد وPDF بعارضه --}}
+            </div>
+            {{-- المعاينةُ داخل الصفحة نفسها بلا منبثقات --}}
             @if ($isImg || $isPdf)
-                <details style="margin-top:4px">
-                    <summary class="sub pointer">👁 معاينة كاملة داخل الصفحة</summary>
-                    @if ($isImg)
-                        <img src="{{ route('att.view', $a->id) }}" alt="{{ $a->original_name }}" loading="lazy"
-                             style="max-width:100%;max-height:70vh;border-radius:12px;border:1px solid var(--ln);margin-top:6px;background:#fff">
-                    @else
-                        <iframe src="{{ route('att.view', $a->id) }}" title="{{ $a->original_name }}" loading="lazy"
-                                style="width:100%;height:60vh;border:1px solid var(--ln);border-radius:12px;margin-top:6px;background:#fff"></iframe>
-                    @endif
+                <details class="wq-peek"><summary>معاينة كاملة داخل الصفحة</summary>
+                    @if ($isImg)<img src="{{ route('att.view', $a->id) }}" alt="{{ $a->original_name }}" loading="lazy">
+                    @else<iframe src="{{ route('att.view', $a->id) }}" title="{{ $a->original_name }}" loading="lazy"></iframe>@endif
                 </details>
             @endif
-        </div>
+        </li>
     @empty
-        <div class="sub" style="padding:8px 0 14px">لا مرفقات — أرفق عقداً، إيصالاً، تصميماً، أو أي ملف يخص هذا السجل</div>
+        <p class="wq-nil">لا مرفقات بعد. العقدُ والإيصالُ والتصميمُ مكانُها هنا.</p>
     @endforelse
+    @if ($attachments->count())</ul>@endif
 
-    <form method="POST" action="{{ route('att.store') }}" enctype="multipart/form-data" class="crow" style="margin-top:10px">
+    <form method="POST" action="{{ route('att.store') }}" enctype="multipart/form-data" class="wq-drop">
         @csrf
         <input type="hidden" name="module" value="{{ $aModule }}">
         <input type="hidden" name="record_id" value="{{ $aRecordId }}">
-        {{-- **رفعٌ متعدد**: لقطاتُ المتجر تُرفع ثمانياً وعشراً، وكانت دورةُ الرفع
-             كلُّها تُكرَّر لكل صورة — فمن ملّ في السادسة ترك النصف. --}}
-        <label class="vh" for="att-file">اختر ملفاً أو أكثر</label>
-        <input class="inp" id="att-file" type="file" name="files[]" multiple required
-               title="يمكن اختيار عدة ملفات معاً (حتى {{ \App\Http\Controllers\Web\AttachmentController::BATCH_MAX }})">
-        <label class="vh" for="att-note">ملاحظة عن الملف</label>
-        <input class="inp" id="att-note" type="text" name="note" maxlength="300" placeholder="ملاحظة (اختياري)">
+        {{-- **رفعٌ متعدد**: لقطاتُ المتجر تُرفع ثمانياً وعشراً — فلا تُكرَّر دورةُ الرفع لكل صورة --}}
+        <label for="att-file">أضف ملفاتٍ <small>حتى {{ \App\Http\Controllers\Web\AttachmentController::BATCH_MAX }} معاً</small></label>
+        <input class="inp" id="att-file" type="file" name="files[]" multiple required>
         @php $aSpec = hub_doc_spec($aModule); @endphp
         @if ($aSpec)
             <label class="vh" for="att-kind">نوع الوثيقة</label>
@@ -164,15 +133,21 @@
                     <option value="{{ $d['key'] }}" @selected(request()->query('kind') === $d['key'])>{{ $d['label'] }}</option>
                 @endforeach
             </select>
-            <label class="vh" for="att-docno">رقم الوثيقة</label>
-            <input class="inp" id="att-docno" type="text" name="doc_no" maxlength="80" placeholder="رقمها (اختياري)" style="max-width:140px">
-            <label class="vh" for="att-exp">تاريخ الانتهاء</label>
-            <input class="inp" id="att-exp" type="date" name="expires_at" title="تاريخ الانتهاء — يدخل رادار «ينتهي قريباً»" style="max-width:160px">
         @endif
+        <details><summary>{{ $aSpec ? 'رقمها وانتهاؤها وملاحظة' : 'ملاحظة' }}</summary>
+            @if ($aSpec)
+                <label for="att-docno">رقم الوثيقة</label>
+                <input class="inp" id="att-docno" type="text" name="doc_no" maxlength="80">
+                <label for="att-exp">تاريخ الانتهاء</label>
+                <input class="inp" id="att-exp" type="date" name="expires_at" title="يدخل رادار «ينتهي قريباً»">
+            @endif
+            <label for="att-note">ملاحظة</label>
+            <input class="inp" id="att-note" type="text" name="note" maxlength="300">
+        </details>
         <button class="btn p sm" type="submit">إرفاق</button>
     </form>
     @php $upCap = hub_upload_cap(); @endphp
-    <div class="sub" style="margin-top:6px">
+    <p class="wq-nil">
         الحدّ الأقصى للملف: <b>{{ hub_bytes($upCap['appKb'] * 1024) }}</b>
         @if ($upCap['byPhp'])
             {{-- الملفُّ الكبير لا يُرسَل دفعةً واحدة بل قطعاً تمرّ من سقف الخادم،
@@ -180,8 +155,8 @@
             — الأكبر من {{ hub_bytes($upCap['chunkAt'] * 1024) }} يُرفع
             <b>مقطَّعاً تلقائياً</b> ليتجاوز سقفَ الخادم ({{ hub_bytes($upCap['phpKb'] * 1024) }})
         @endif
-        · يظهر عدّادُ التقدّم أثناء الرفع.
-    </div>
+        . يظهر عدّادُ التقدّم أثناء الرفع.
+    </p>
     @error('kind')<div class="err">{{ $message }}</div>@enderror
     @error('file')<div class="err">{{ $message }}</div>@enderror
     @error('files')<div class="err">{{ $message }}</div>@enderror
@@ -189,4 +164,4 @@
     @foreach ($errors->get('files.*') as $fkey => $fmsgs)
         @foreach ($fmsgs as $fmsg)<div class="err">{{ $fmsg }}</div>@endforeach
     @endforeach
-</div>
+</section>

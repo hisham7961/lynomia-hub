@@ -22,9 +22,36 @@
     $canJudge = hub_approver();
     $reqName  = $row->requested_by ? (\App\Models\User::find($row->requested_by)?->name ?? '—') : null;
 @endphp
+@php
+    $apOk   = hub_ar_norm((string) $row->status) !== hub_ar_norm('مرفوض');
+    $apWho  = fn ($id) => $id ? (\App\Models\User::whereKey($id)->value('name') ?? '—') : null;
+    $apWait = collect((array) $row->chain)->map($apWho)->filter()->implode('، ') ?: $apWho($row->approver_id);
+    $apPath = [
+        ['label' => 'قُدّم الطلب', 'state' => 'done', 'sub' => trim(($reqName ?? $apWho($row->created_by) ?? '') . ' · ' . $row->created_at?->format('Y-m-d H:i'), ' ·')],
+        ['label' => $pending ? 'بانتظار الحسم' : 'رُوجع', 'state' => $pending ? 'now' : 'done',
+         'sub' => $pending ? (($apWait ? 'لدى ' . $apWait . ' · ' : '') . 'منذ ' . $row->created_at?->diffForHumans(null, true)) : null],
+        ['label' => $pending ? ($row->mod ? 'التنفيذ' : 'القرار') : (string) $row->status, 'state' => $pending ? 'todo' : ($apOk ? 'done' : 'bad'),
+         'sub' => $row->decided_at ? trim(($apWho($row->decided_by) ?? '') . ' · ' . $row->decided_at->format('Y-m-d H:i'), ' ·') : null],
+    ];
+@endphp
+@php
+    // السابق والتالي بين ما ينتظر الحسم — بنطاق القارئ نفسِه
+    $apQ = $pending ? hub_read('approvals', auth()->user()) : null;
+    $apIds = $apQ ? $apQ->where('status', 'معلّق')->orderBy('created_at')->orderBy('id')->limit(200)->pluck('id')->all() : [];
+    $apAt = array_search($row->id, $apIds, true);
+@endphp
+@if ($apAt !== false && count($apIds) > 1)
+    <nav class="apnav" aria-label="بقية الطلبات">
+        <span>{{ $apAt + 1 }} من {{ count($apIds) }} بانتظار الحسم</span>
+        @if ($apAt > 0)<a class="btn sm" href="{{ route('m.show', ['approvals', $apIds[$apAt - 1]]) }}">السابق</a>@endif
+        @if ($apAt < count($apIds) - 1)<a class="btn sm" href="{{ route('m.show', ['approvals', $apIds[$apAt + 1]]) }}">التالي</a>@endif
+    </nav>
+@endif
 @if ($row->mod)
-<div class="card">
-    <h3>⚡ عملية محمية بانتظار الحسم</h3>
+<div class="card appaper">
+    @include('partials.approval_stamp')
+    <h3>{{ $pending ? '⚡ عملية محمية بانتظار الحسم' : '⚡ عملية محمية' }}</h3>
+    @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
         <span class="chip">{{ $row->op === 'd' ? '🗑 حذف' : '✏️ تعديل' }} في {{ $tdef['label'] ?? $row->mod }}</span>
         @if ($target)<a class="chip" href="{{ route('m.show', [$row->mod, $row->record_id]) }}">فتح السجل الهدف ←</a>@endif
@@ -51,6 +78,10 @@
         <div class="sub txt-bad">السجل الهدف لم يعد موجوداً</div>
     @endif
 
+    <div class="apsign">
+        <div><b>{{ $reqName ?? $apWho($row->created_by) ?? 'غير مسجَّل' }}</b><span>قدّم الطلب</span></div>
+        <div class="{{ $row->decided_at ? '' : 'nil' }}"><b>{{ $row->decided_at ? ($apWho($row->decided_by) ?? '—') : ($apWait ?: 'المعتمِد') }}</b><span>{{ $row->decided_at ? 'حسمه ' . $row->decided_at->format('Y-m-d') : ($pending ? 'لم يوقّع بعد' : 'حُسم بلا توقيعٍ مسجَّل') }}</span></div>
+    </div>
     @if ($pending && $canJudge && $target)
         @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد وتنفيذ',
                                                'confirm' => 'اعتماد العملية وتنفيذها الآن؟'])
@@ -68,8 +99,11 @@
     والقرارُ هنا **قرارٌ لا تنفيذ**: لا سجلَّ يُعدَّل، وإنّما يُختَم القرارُ
     ويَبلغ صاحبَه فيرتفع الحجزُ عن العمل.
 --}}
-<div class="card">
-    <h3>✋ طلبُ عملٍ بانتظار الحسم</h3>
+<div class="card appaper">
+    @include('partials.approval_stamp')
+    <h3>{{ $pending ? '✋ طلبُ عملٍ بانتظار الحسم' : '✋ طلبُ عمل' }}</h3>
+    @if ($row->amount !== null)<div class="apsum">{{ number_format((float) $row->amount, 2) }} <small>{{ $row->currency ?: setting('app.currency', 'د.ك') }}</small></div>@endif
+    @include('lds.path', ['steps' => $apPath])
     <div class="crow" style="margin-bottom:10px">
         @if ($row->type)<span class="chip">{{ $row->type }}</span>@endif
         @if ($row->amount !== null)
@@ -82,6 +116,10 @@
     </div>
     @if ($row->reason)<div class="sub" style="margin-bottom:10px">{{ $row->reason }}</div>@endif
 
+    <div class="apsign">
+        <div><b>{{ $reqName ?? $apWho($row->created_by) ?? 'غير مسجَّل' }}</b><span>قدّم الطلب</span></div>
+        <div class="{{ $row->decided_at ? '' : 'nil' }}"><b>{{ $row->decided_at ? ($apWho($row->decided_by) ?? '—') : ($apWait ?: 'المعتمِد') }}</b><span>{{ $row->decided_at ? 'حسمه ' . $row->decided_at->format('Y-m-d') : ($pending ? 'لم يوقّع بعد' : 'حُسم بلا توقيعٍ مسجَّل') }}</span></div>
+    </div>
     @if ($pending && $canJudge)
         @include('partials._approval_decide', ['row' => $row, 'verb' => '✓ اعتماد',
                                                'confirm' => 'اعتماد هذا الطلب؟'])

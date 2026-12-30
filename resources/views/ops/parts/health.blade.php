@@ -1,28 +1,22 @@
-@php $H = \App\Support\Ops\Health::class; @endphp
-<div class="card" id="health" style="border-inline-start:4px solid var(--{{ $health['status'] === $H::HEALTHY ? 'ok' : ($health['status'] === $H::UNAVAILABLE ? 'bad' : 'wn') }}, #999)">
-    <h3 class="cardtitle">🩺 صحّة المنصة
-        <span class="bdg {{ $H::TONE[$health['status']] }}">{{ $H::LABELS[$health['status']] }}</span>
-        <span class="sub">· حياة <span class="mono ltr">/healthz?probe=live</span> · جاهزية <span class="mono ltr">/healthz?probe=ready</span> · التفاصيل <a href="{{ route('ops.health') }}" class="mono ltr">/admin/ops/health</a></span>
-    </h3>
-    <div class="kids">
-        @foreach ($health['components'] as $key => $c)
-            <div class="stat" title="{{ $key }}">
-                <span class="ico">{{ ['db' => '🗄️', 'cache' => '⚡', 'storage' => '💽', 'migrations' => '🛢️', 'config' => '⚙️', 'scheduler' => '⏰', 'outbox' => '📨', 'webhooks' => '🪝', 'integrations' => '🔌', 'errors' => '🐞', 'security' => '🛡️', 'system' => '🖥️'][$key] ?? '•' }}</span>
-                <b><span class="bdg {{ $c['tone'] }}">{{ $H::LABELS[$c['status']] }}</span></b>
-                <span>{{ $c['label'] }}<div class="sub">{{ $c['why'] }}</div></span>
-            </div>
+@php $H = \App\Support\Ops\Health::class;
+    $wlIc = ['db' => '🗄️', 'cache' => '⚡', 'storage' => '💽', 'migrations' => '🛢️', 'config' => '⚙️', 'scheduler' => '⏰', 'outbox' => '📨', 'webhooks' => '🪝', 'integrations' => '🔌', 'errors' => '🐞', 'security' => '🛡️', 'system' => '🖥️'];
+    $wlRank = [$H::HEALTHY => 0, $H::UNKNOWN => 1, $H::MAINTENANCE => 2, $H::DEGRADED => 3, $H::UNAVAILABLE => 4]; @endphp
+{{-- جدارُ الشاشات: خدمةٌ في كلِّ شاشة، والمتعطّلُ أوّلاً وأكبر --}}
+<div class="tc-wall {{ 't-' . $H::TONE[$health['status']] }}" id="health">
+    <header><h3>صحّة المنصة</h3><span class="tc-lamp">{{ $H::LABELS[$health['status']] }}</span>
+        <small>حياة <span class="mono ltr">/healthz?probe=live</span> جاهزية <span class="mono ltr">/healthz?probe=ready</span> التفاصيل <a href="{{ route('ops.health') }}" class="mono ltr">/admin/ops/health</a></small></header>
+    <ul>
+        @foreach (collect($health['components'])->sortByDesc(fn ($c) => $wlRank[$c['status']] ?? 1) as $key => $c)
+            <li class="{{ 't-' . $c['tone'] }} {{ ($wlRank[$c['status']] ?? 0) >= 3 ? 'big' : '' }}" title="{{ $key }}"><i aria-hidden="true">{{ $wlIc[$key] ?? '•' }}</i><b>{{ $c['label'] }}</b><span class="tc-lamp">{{ $H::LABELS[$c['status']] }}</span><small>{{ $c['why'] }}</small></li>
         @endforeach
-    </div>
-    <details style="margin-top:8px">
-        <summary class="sub" style="cursor:pointer">🗺️ خريطة الاعتماديات — أيُّ قدرةٍ تتأثّر بأيّ مكوّن</summary>
-        {{-- (WP-2.7 · critic #14) .tblwrap: الجدول يلفّ نفسه على الجوّال لا الصفحة --}}
-        <div class="tblwrap"><table class="mini" style="margin-top:6px">
+    </ul>
+    <details>
+        <summary>خريطة الاعتماديات: أيُّ قدرةٍ تتأثّر بأيّ مكوّن</summary>
+        <ul class="tc-chain">
             @foreach ($deps as $cap => $needs)
-                @php $worst = collect($needs)->map(fn ($n) => $health['components'][$n]['status'] ?? $H::UNKNOWN)
-                        ->sortByDesc(fn ($s) => [$H::HEALTHY => 0, $H::UNKNOWN => 1, $H::MAINTENANCE => 2, $H::DEGRADED => 3, $H::UNAVAILABLE => 4][$s])->first(); @endphp
-                <tr><td>{{ $cap }}<div class="sub mono ltr">{{ implode(' → ', $needs) }}</div></td>
-                    <td class="acts"><span class="bdg {{ $H::TONE[$worst] }}">{{ $H::LABELS[$worst] }}</span></td></tr>
+                @php $worst = collect($needs)->map(fn ($n) => $health['components'][$n]['status'] ?? $H::UNKNOWN)->sortByDesc(fn ($s) => $wlRank[$s])->first(); @endphp
+                <li class="{{ 't-' . $H::TONE[$worst] }}"><b>{{ $cap }}</b><span>@foreach ($needs as $n)<em class="{{ 't-' . $H::TONE[$health['components'][$n]['status'] ?? $H::UNKNOWN] }}">{{ $health['components'][$n]['label'] ?? $n }}</em>@endforeach</span><span class="tc-lamp">{{ $H::LABELS[$worst] }}</span></li>
             @endforeach
-        </table></div>
+        </ul>
     </details>
 </div>

@@ -119,12 +119,28 @@ class EntityDepthTest extends TestCase
 
         // المالك يرى الهامش محسوباً من السعر والتكلفة
         $this->actingAs($this->owner)->get('/m/services/' . $s->id)
-            ->assertOk()->assertSee('الهامش · تكلفة', false);
+            ->assertOk()->assertSee('فوق تكلفة', false);
 
         $html = $this->actingAs($this->viewer->fresh())->get('/m/services/' . $s->id)->assertOk()->getContent();
         $this->assertStringNotContainsString('تكلفة التشغيل الشهرية', $html,
             'حقلٌ مخفيٌّ بصلاحية الحقول ظهر');
-        $this->assertStringNotContainsString('الهامش · تكلفة', $html,
+        $this->assertStringNotContainsString('فوق تكلفة', $html,
             'الهامش يفضح التكلفة المخفية — لا يُعرض لمن حُجبت عنه');
+    }
+
+    /** وبطاقةُ السوق تقرأ السعرَ وسياجَ التفاوض من السجلّ مباشرةً — فتمرّ بقناع الحقل كغيرها */
+    public function test_market_card_hides_masked_price_and_floor(): void
+    {
+        $this->seedCore();
+        $s = Service::create(['name' => 'خدمة محمية', 'price' => 918273, 'min_price' => 817263, 'cost' => 100, 'status' => 'نشطة']);
+        $this->actingAs($this->owner)->get('/m/services/' . $s->id)->assertOk()->assertSee('918,273')->assertSee('817,263');
+        \App\Models\Competitor::create(['name' => 'منافس', 'service_id' => $s->id, 'price_from' => 5]);
+        $role = $this->viewer->role;
+        $role->forceFill(['matrix' => array_merge((array) $role->matrix, ['competitors' => ['v' => 1]]),
+            'field_rules' => ['services' => ['price' => 'hide', 'minPrice' => 'hide']]])->save();
+        $html = $this->actingAs($this->viewer->fresh())->get('/m/services/' . $s->id)->assertOk()->getContent();
+        $this->assertStringContainsString('موقعنا من السوق', $html);
+        $this->assertMaskedValueAbsent($html, '918,273');
+        $this->assertMaskedValueAbsent($html, '817,263');
     }
 }

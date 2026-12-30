@@ -1,0 +1,32 @@
+<?php
+
+/*
+|---------------------------------------------------------------------------
+| سطحُ الجوال — مراكزُ التشغيل والإدارة (`ops/*`)
+|---------------------------------------------------------------------------
+| يُضمَّن داخل مجموعة `api/mobile/v1` المُصادَقة في routes/api.php قبل الـcatch-all `{module}`.
+| كلُّ بوّابةٍ هنا بوّابةُ نظيرتِها الويبيّة نفسُها، والقارئُ قارئُها (لا محرّكَ ثانٍ).
+*/
+
+use App\Http\Controllers\Api\MobileOperationsController as Ops;
+use Illuminate\Support\Facades\Route;
+
+    Route::get('ops/overview', [Ops::class, 'overview'])->name('mobile.ops.overview');
+    Route::get('ops/activity', [Ops::class, 'activity'])->name('mobile.ops.activity');
+    Route::get('ops/team', [Ops::class, 'team'])->name('mobile.ops.team');
+    Route::get('ops/kpis', [Ops::class, 'kpis'])->name('mobile.ops.kpis');
+
+    // خياراتُ الحقول المرجعيّة (ومنها المستخدمون) — مرشّحُ نموذج الويب نفسُه
+    Route::get('ops/options/{ref}', [Ops::class, 'options'])->name('mobile.ops.options');
+
+    // المسارات (الأتمتة) — للمالك وحدَه كشاشتها الويبيّة
+    Route::get('ops/flows', [Ops::class, 'flows'])->name('mobile.ops.flows.index');
+    Route::get('ops/flows/{id}', [Ops::class, 'flow'])->name('mobile.ops.flows.show');
+    Route::put('ops/flows/{id}', [Ops::class, 'flowEnabled'])->name('mobile.ops.flows.enabled');
+
+    Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
+
+    // مركزُ الأمان — للمالك؛ رفعُ الفرملة خلف تصعيد الهويّة كنظيره الويبيّ
+    Route::get('ops/security', [Ops::class, 'security'])->name('mobile.ops.security');
+    Route::put('ops/security/freeze/{key}', [Ops::class, 'freeze'])->name('mobile.ops.security.freeze');
+    Route::delete('ops/security/sessions/{id}', [Ops::class, 'revokeSession'])->name('mobile.ops.security.revoke_session');

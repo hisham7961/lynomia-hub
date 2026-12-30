@@ -12,49 +12,22 @@
         'settlement' => 'تسوية', 'correction' => 'تصحيح', 'reversal' => 'عكس',
     ];
 @endphp
-<div class="card">
-    <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">👛 رصيدُ العهدة</h3>
-        <span class="bdg {{ (float) $balance > 0 ? 'wn' : 'ok' }}">{{ $money($balance) }} {{ $cur }}</span>
-    </div>
-    @if ($ibanMode !== 'hide' && filled($emp->iban))
-        <div class="sub" style="margin-top:6px">IBAN للتحويل: <span dir="ltr">{{ $emp->iban }}</span></div>
-    @endif
-    <div class="sub" style="margin-top:4px">
-        الرصيدُ مشتقٌّ من {{ $moves->count() }} حركةً — مجموعُ المبالغ بإشاراتها، لا عمودَ رصيدٍ يُحرَّر.
-    </div>
-</div>
-
-<div class="card">
-    <h3 class="cardtitle">🧾 حركاتُ العهدة</h3>
-    @if ($moves->isEmpty())
-        <div class="sub">لا حركاتٍ بعد.</div>
-    @else
-        <table class="mini">
-            <thead><tr><th>النوع</th><th>المبلغ ({{ $cur }})</th><th>الاتجاه</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
-            <tbody>
-            @foreach ($moves as $m)
-                @php $reversed = ! empty($m->meta['reversed_at'] ?? null); @endphp
-                <tr>
-                    <td>{{ $kinds[$m->kind] ?? $m->kind }}@if ($m->reverses_id) <span class="bdg">عكس</span>@endif</td>
-                    <td>{{ $money($m->amount) }}</td>
-                    <td>{{ (int) $m->sign > 0 ? '➕' : '➖' }}</td>
-                    <td class="sub">{{ $m->approval_state }}@if ($m->entry_id) · مُرحَّل@endif @if ($reversed)· مُعكَس@endif</td>
-                    <td class="sub">{{ optional($m->at)->format('Y-m-d') }}</td>
-                    <td class="acts">
-                        {{-- عكسٌ (step-up) لحركةٍ مُرحَّلةٍ ليست عكساً ولم تُعكَس بعد --}}
-                        @if ($canReverse && $m->posted_at && ! $m->reverses_id && ! $reversed)
-                            <form method="POST" action="{{ route('custody.wallet.reverse', $m->id) }}"
-                                  data-confirm-native="عكسُ الحركة يُنشئ قيداً معاكساً ويتطلّب تأكيدَ الهوية — متابعة؟">
-                                @csrf
-                                <input type="hidden" name="reason" value="تصحيحُ حركةٍ خاطئة">
-                                <button class="btn ghost xs danger" type="submit">↩️ عكس</button>
-                            </form>
-                        @endif
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
-</div>
+<section class="wq-book">
+    <div class="wq-wal"><small>رصيدُ العهدة</small><strong class="mono">{{ $money($balance) }}</strong><span>{{ $cur }}</span>
+        @if ($ibanMode !== 'hide' && filled($emp->iban))<p>IBAN للتحويل <bdi class="mono">{{ $emp->iban }}</bdi></p>@endif
+        <p>من {{ $moves->count() }} حركةً بإشاراتها</p></div>
+    <div class="wq-entries"><h3>حركاتُ العهدة</h3>
+    <ol>@forelse ($moves as $m)
+        @php $reversed = ! empty($m->meta['reversed_at'] ?? null); $up = (int) $m->sign > 0; @endphp
+        <li class="{{ $up ? 'in' : 'out' }} {{ $reversed ? 'off' : '' }}">
+            <time class="mono">{{ optional($m->at)->format('Y-m-d') }}</time>
+            <div><b>{{ $kinds[$m->kind] ?? $m->kind }}</b><small>{{ ['approved' => 'معتمد', 'pending' => 'بانتظار الاعتماد', 'rejected' => 'مرفوض'][$m->approval_state] ?? $m->approval_state }}@if ($m->reverses_id)، عكس@endif @if ($m->entry_id)، مُرحَّل@endif @if ($reversed)، مُعكَس@endif</small></div>
+            <bdi class="mono">{{ $up ? '+' : '−' }} {{ $money($m->amount) }}</bdi>
+            {{-- عكسٌ (step-up) لحركةٍ مُرحَّلةٍ ليست عكساً ولم تُعكَس بعد --}}
+            @if ($canReverse && $m->posted_at && ! $m->reverses_id && ! $reversed)
+                <form method="POST" action="{{ route('custody.wallet.reverse', $m->id) }}" data-confirm-native="عكسُ الحركة يُنشئ قيداً معاكساً ويتطلّب تأكيدَ الهوية — متابعة؟">
+                    @csrf<input type="hidden" name="reason" value="تصحيحُ حركةٍ خاطئة"><button class="btn ghost xs dn" type="submit">اعكس</button></form>
+            @endif
+        </li>
+    @empty<li class="z">لا حركاتٍ بعد.</li>@endforelse</ol></div>
+</section>

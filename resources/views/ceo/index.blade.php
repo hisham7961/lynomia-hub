@@ -1,15 +1,9 @@
 @extends('layouts.app')
 @section('title', 'لوحة CEO')
 @section('content')
-<div class="hero">
-    <div>
-        <h2>👑 لوحة CEO</h2>
-        <div class="sub">صورة الشركة كاملة — {{ now()->translatedFormat('l · j F Y') }}</div>
-    </div>
-    <div style="display:flex;gap:8px">
-        <a class="btn ghost sm" href="{{ route('ceo', ['fresh' => 1]) }}">↻ تحديث</a>
-        <button class="btn ghost sm" data-print>🖨 طباعة</button>
-    </div>
+<div class="tk-top"><h2>ورقة القرار</h2><p>لوحة CEO، {{ now()->translatedFormat('l · j F Y') }}</p>
+    <a class="btn ghost sm" href="{{ route('ceo', ['fresh' => 1]) }}">↻ تحديث</a>
+    <button class="btn ghost sm" data-print>🖨 طباعة</button>
 </div>
 
 {{-- ═ الكيانُ المختار: ما يُصفّى يُصفّى، وما لا يُصفّى يُقال (الجولة ٣ · V7) ═
@@ -25,126 +19,79 @@
     'what' => 'بطاقاتُ طبقة القرار وصحّةُ الشركة والإيرادُ المتكرر',
     'parts' => 'ينتظر قرارك · أين ينزف المال · تركّز الإيراد · المخاطر المفتوحة · تقرير صحة الشركة · الإيراد المتكرر (MRR/ARR)'])
 
-{{-- ═ طبقة القرار: قبل أي رقم — ما ينتظرني، وأين ينزف المال، وأين الخطر ═ --}}
+
+{{-- ═ ① ما ينتظرني ═ --}}
 @if (count($awaiting) || count($gov))
-<div class="card" style="margin-bottom:12px">
-    <h3 class="cardtitle">🛎️ ينتظر قرارك {!! $gnTag !!}</h3>
-    <div class="kids">
+<section class="dz h-violet">
+    <h3>ينتظر قرارك {!! $gnTag !!}</h3>
+    <ol class="dz-ask">
         @foreach (array_merge($awaiting, $gov) as $a)
-            <a class="card kid ceoact" href="{{ $a['url'] }}">
-                <div style="display:flex;gap:10px;align-items:baseline">
-                    <span style="font-size:20px">{{ $a['icon'] }}</span>
-                    <b class="{{ $a['tone'] === 'bad' ? 'txt-bad' : '' }}" style="font-size:22px">{{ $a['n'] }}</b>
-                    <b>{{ $a['label'] }}</b>
-                </div>
-                <div class="sub" style="font-size:12px;margin-top:3px">{{ $a['why'] }}</div>
-            </a>
+            <li><a class="{{ $a['tone'] === 'bad' ? 'bad' : '' }}" href="{{ $a['url'] }}">
+                <b>{{ $a['n'] }}</b><span><strong>{{ $a['icon'] }} {{ $a['label'] }}</strong><small>{{ $a['why'] }}</small></span></a></li>
         @endforeach
-    </div>
-</div>
+    </ol>
+</section>
 @endif
 
-@if (count($leaks))
-<div class="card" style="margin-bottom:12px">
-    <h3 class="cardtitle">🩸 أين ينزف المال {!! $gnTag !!}</h3>
-    <div class="sub" style="margin-bottom:8px">أرقامٌ بالعملة لا أعداد سجلات — لأن ما يُقاس بالمال يُقرَّر فيه.</div>
-    <table class="mini">
-        @foreach ($leaks as $l)
-            <tr>
-                <td style="width:26px">{{ $l['icon'] }}</td>
-                <td><a href="{{ $l['url'] }}"><b>{{ $l['label'] }}</b></a>
-                    <div class="sub" style="font-size:12px">{{ $l['why'] }}</div></td>
-                <td class="acts mono"><b class="{{ $l['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                    {{ number_format($l['amount'], 0) }}</b> <span class="sub">{{ $l['cur'] }}</span>@if ($l['mixed'] ?? false)<span class="sub txt-bad" title="جُمعت مبالغُ بعملاتٍ مختلفة في رقمٍ واحد — لا محرّك تحويل في النظام، فاقرأه مؤشّراً لا رقماً دقيقاً">⚠</span>@endif</td>
-            </tr>
-        @endforeach
-    </table>
-</div>
-@endif
-
-<div class="grid2">
-    @if ($conc)
-    <div class="card kid">
-        <h3>🎯 تركّز الإيراد <span class="bdg {{ $conc['tone'] }}">{{ $conc['firstPct'] }}٪</span> {!! $gnTag !!}</h3>
-        <div class="sub" style="margin-bottom:8px">{{ $conc['verdict'] }}</div>
-        {{-- **النسبةُ على مقامٍ موحَّد**: حين تُحوَّل الفواتيرُ بأسعارِ الصرف
-             يصير «٤٠٪» رقماً لا مؤشّراً — ويُقال ذلك بدل أن يُفترَض (v2.542) --}}
-        @if ($conc['converted'] ?? false)
-            <div class="sub" style="margin-bottom:8px;color:var(--ok)">✓ محوَّلٌ إلى
-                {{ $conc['cur'] }} بأسعارِ الصرف المسجَّلة — البسطُ والمقامُ بعملةٍ واحدة.</div>
-        @endif
-        <table class="mini">
-            @foreach ($conc['top'] as $c)
-                <tr>
-                    <td>{{ $c['name'] }}
-                        {{-- شريطٌ يُري النسبة بالعين: الرقم وحده يُقرأ ولا يُشعَر به --}}
-                        <div style="height:5px;border-radius:99px;background:var(--pss);margin-top:4px">
-                            <div style="height:5px;border-radius:99px;background:var(--p);width:{{ min(100, $c['pct']) }}%"></div>
-                        </div>
-                    </td>
-                    <td class="acts mono">{{ $c['pct'] }}٪</td>
-                    <td class="acts mono sub">{{ number_format($c['amount'], 0) }}</td>
-                </tr>
-            @endforeach
-        </table>
-        <div class="sub" style="margin-top:6px;font-size:12px">
-            أكبر ثلاثة عملاء يشكّلون <b>{{ $conc['top3Pct'] }}٪</b> من إيراد اثني عشر شهراً — من أصل {{ $conc['n'] }} عميلاً دافعاً.
+{{-- ═ ② المال ═ --}}
+<section class="dz h-azure">
+    <h3>المال بالأرقام</h3>
+    <div class="dz-money">
+        <dl class="dz-net">
+            <div class="big"><dt>صافي الشهر ({{ $currency }})</dt><dd class="{{ $kpi['netM'] >= 0 ? '' : 'txt-bad' }}">{{ number_format($kpi['netM'], 0) }}</dd></div>
+            <div><dt>صافي السنة</dt><dd class="{{ $kpi['netY'] >= 0 ? '' : 'txt-bad' }}">{{ number_format($kpi['netY'], 0) }}</dd></div>
+            <div class="owe"><dd><b>{{ number_format($kpi['unpaid'], 0) }}</b><span>مستحقات لم تُحصَّل</span></dd></div>
+        </dl>
+        <div class="dz-chart">
+            @include('lds.chart', ['type' => 'bar', 'title' => 'دخل مقابل مصروف — ٦ أشهر', 'labels' => collect($months)->pluck('l')->all(),
+                'series' => [['name' => 'دخل', 'data' => collect($months)->pluck('i')->all()], ['name' => 'مصروف', 'data' => collect($months)->pluck('e')->all()]]])
         </div>
     </div>
-    @endif
-
     @if ($trend)
-    <div class="card kid">
-        <h3>{{ $trend['dir'] === 'up' ? '📈' : ($trend['dir'] === 'down' ? '📉' : '➖') }} الاتجاه</h3>
-        <div style="font-size:26px;font-weight:700;color:{{ $trend['delta'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">
-            {{ $trend['delta'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['delta']), 0) }} {{ $currency }}
-        </div>
-        <div class="sub">{{ $trend['verdict'] }}</div>
-        @if ($trend['vsBase'] !== null)
-            <div class="sub" style="margin-top:6px;font-size:12px">
-                ومقارنةً بمتوسط الأشهر السابقة:
-                <b class="{{ $trend['vsBase'] >= 0 ? '' : 'txt-bad' }}">
-                    {{ $trend['vsBase'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['vsBase']), 0) }}
-                </b> — شهرٌ واحد قد يكون صدفة، والخطّ الأساس يكشف ذلك.
-            </div>
-        @endif
-    </div>
+        <p class="dz-say {{ $trend['delta'] >= 0 ? 'up' : 'down' }}"><b>{{ $trend['delta'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['delta']), 0) }} {{ $currency }}</b> {{ $trend['verdict'] }}
+            @if ($trend['vsBase'] !== null)<span>ومقارنةً بمتوسط الأشهر السابقة: <b class="{{ $trend['vsBase'] >= 0 ? '' : 'txt-bad' }}">{{ $trend['vsBase'] >= 0 ? '+' : '−' }}{{ number_format(abs($trend['vsBase']), 0) }}</b></span>@endif</p>
     @endif
-</div>
 
-@if (count($risks))
-<div class="card" style="margin-top:12px">
-    <h3 class="cardtitle">⚠️ مخاطر مفتوحة {!! $gnTag !!}</h3>
-    <table class="mini">
-        @foreach ($risks as $r)
-            <tr>
-                <td style="width:26px">{{ $r['icon'] }}</td>
-                <td><a href="{{ route('m.show', [$r['module'], $r['id']]) }}">{{ \Illuminate\Support\Str::limit($r['title'], 60) }}</a>
-                    @if ($r['age'] !== null)<div class="sub" style="font-size:12px">مفتوحة منذ {{ $r['age'] }} يوماً</div>@endif</td>
-                <td class="acts"><span class="bdg {{ $r['tone'] }}">{{ $r['sev'] }}</span></td>
-                <td class="acts sub">{{ $r['status'] }}</td>
-            </tr>
-        @endforeach
-    </table>
-</div>
-@endif
+    @if (count($leaks))
+        @php $lkTop = collect($leaks)->groupBy('cur')->map(fn ($g) => max(1, $g->max('amount'))); @endphp
+        <h4>أين ينزف المال {!! $gnTag !!}</h4>
+        <ul class="dz-leak">
+            @foreach ($leaks as $l)
+                <li style="--w:{{ max(2, round($l['amount'] / $lkTop[$l['cur']] * 100)) }}%" class="{{ $l['tone'] === 'bad' ? 'bad' : '' }}">
+                    <a href="{{ $l['url'] }}"><span>{{ $l['icon'] }} {{ $l['label'] }}</span>
+                        <b>{{ number_format($l['amount'], 0) }} <small>{{ $l['cur'] }}</small>@if ($l['mixed'] ?? false)<span title="جُمعت مبالغُ بعملاتٍ مختلفة في رقمٍ واحد — لا محرّك تحويل في النظام، فاقرأه مؤشّراً لا رقماً دقيقاً">⚠</span>@endif</b></a>
+                    <small>{{ $l['why'] }}</small></li>
+            @endforeach
+        </ul>
+    @endif
 
-<h3 style="margin:16px 0 8px">📊 الأرقام</h3>
+    <h4>أعلى المستحقات غير المحصلة</h4>
+    <ul class="dz-owe">
+        @forelse ($unpaidTop as $u)
+            <li><a href="{{ route('m.show', ['fin', $u->id]) }}">{{ $u->no ?: \Illuminate\Support\Str::limit($u->partner, 20) }}</a>
+                <small>{{ \Illuminate\Support\Str::limit($u->partner, 24) }}{{ $u->due ? ' · استحق ' . substr($u->due, 0, 10) : '' }}</small>
+                <b>{{ number_format($u->total - $u->paid, 0) }}</b><span class="bdg {{ hub_tone($u->state) }}">{{ $u->state }}</span></li>
+        @empty
+            <li class="tk-hint">كل المستحقات محصلة 🎉</li>
+        @endforelse
+    </ul>
+</section>
 
-{{-- المؤشرات العليا --}}
-<div class="cards">
-    <div class="stat"><span class="ico">⚖️</span><b style="color:{{ $kpi['netM'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">{{ number_format($kpi['netM'], 0) }}</b><span>صافي الشهر ({{ $currency }})</span></div>
-    <div class="stat"><span class="ico">📅</span><b style="color:{{ $kpi['netY'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">{{ number_format($kpi['netY'], 0) }}</b><span>صافي السنة</span></div>
-    <div class="stat"><span class="ico">⏳</span><b>{{ number_format($kpi['unpaid'], 0) }}</b><span>مستحقات لم تُحصَّل</span></div>
-    <div class="stat"><span class="ico">🚀</span><b>{{ $kpi['projects'] }}</b><span>مشاريع جارية</span></div>
-    <div class="stat"><span class="ico">🤝</span><b>{{ $kpi['clients'] }}</b><span>عملاء</span></div>
-    <div class="stat"><span class="ico">👥</span><b>{{ $kpi['emps'] }}</b><span>موظفون</span></div>
-    <div class="stat"><span class="ico">✅</span><b>{{ $kpi['openTasks'] }}</b><span>مهام مفتوحة</span></div>
-    <div class="stat"><span class="ico">⏰</span><b class="{{ $kpi['lateTasks'] ? 'txt-bad' : '' }}">{{ $kpi['lateTasks'] }}</b><span>مهام متأخرة</span></div>
-</div>
-
-{{-- مسار المبيعات والإيراد المتكرر — أرقام القرار التجاري --}}
-{{-- `hub_mrr` يحسب الاختلاط ويسلّمه للواجهة؛ وكان العرضُ يُسقط صدقَه ويطبع رقماً واحداً --}}
+{{-- ═ ③ الإيراد: من أين يأتي وما القادم ═ --}}
+<section class="dz h-teal">
+    <h3>الإيراد</h3>
+    @if ($conc)
+        <h4>تركّز الإيراد <span class="bdg {{ $conc['tone'] }}">{{ $conc['firstPct'] }}٪</span> {!! $gnTag !!}</h4>
+        <p class="tk-hint">{{ $conc['verdict'] }}
+            {{-- **النسبةُ على مقامٍ موحَّد**: حين تُحوَّل الفواتيرُ بأسعارِ الصرف
+                 يصير «٤٠٪» رقماً لا مؤشّراً — ويُقال ذلك بدل أن يُفترَض (v2.542) --}}
+            @if ($conc['converted'] ?? false)<span class="dz-ok">✓ محوَّلٌ إلى {{ $conc['cur'] }} بأسعارِ الصرف المسجَّلة.</span>@endif</p>
+        {{-- شريطٌ واحدٌ هو الإيرادُ كلُّه: كلُّ عميلٍ بقدر حصّته، والباقي مُخطَّط --}}
+        <div class="dz-share" aria-hidden="true">@foreach ($conc['top'] as $c)<i style="--w:{{ min(100, $c['pct']) }}%"></i>@endforeach</div>
+        <ol class="dz-top">@foreach ($conc['top'] as $c)<li><span>{{ $c['name'] }}</span><b>{{ $c['pct'] }}٪</b><small>{{ number_format($c['amount'], 0) }}</small></li>@endforeach</ol>
+        <p class="tk-hint">أكبر ثلاثة عملاء يشكّلون <b>{{ $conc['top3Pct'] }}٪</b> من إيراد اثني عشر شهراً — من أصل {{ $conc['n'] }} عميلاً دافعاً.</p>
+    @endif
+    {{-- `hub_mrr` يحسب الاختلاط ويسلّمه للواجهة؛ وكان العرضُ يُسقط صدقَه ويطبع رقماً واحداً --}}
 @if ($mrr['converted'] ?? false)
     @include('partials._convertedcur', ['currency' => $mrr['currency'] ?? setting('app.currency', 'د.ك'),
         'what' => 'الإيرادُ المتكرر (MRR/ARR) أدناه'])
@@ -152,7 +99,7 @@
 @if ($mrr['mixed'] ?? false)
     @include('partials._mixedcur', ['currency' => $mrr['currency'] ?? setting('app.currency', 'د.ك'),
         'what' => 'الإيرادُ المتكرر (MRR/ARR) أدناه', 'missing' => $mrr['missing'] ?? []])
-    <div class="card pad0" style="margin-bottom:12px">
+    <div class="dz-cur">
         <div class="tblwrap"><table class="tbl">
             <thead><tr><th>العملة</th><th>MRR</th><th>ARR</th><th>عقود</th></tr></thead>
             <tbody>
@@ -166,123 +113,94 @@
         </table></div>
     </div>
 @endif
-<div class="cards">
-    <div class="stat"><span class="ico">📈</span><b>{{ number_format($mrr['mrr'], 0) }}</b>
-        <span>MRR — إيراد شهري متكرر{{ ($mrr['mixed'] ?? false) ? '' : ' (' . ($mrr['byCurrency'][0]['currency'] ?? setting('app.currency', 'د.ك')) . ')' }}
-            {!! $gnTag !!}</span></div>
-    <div class="stat"><span class="ico">🎯</span><b>{{ number_format($pipe['pipeline'], 0) }}</b><span>مسار المبيعات المفتوح</span></div>
-    <div class="stat"><span class="ico">⚖️</span><b>{{ number_format($pipe['weighted'], 0) }}</b><span>المرجّح باحتمال الإغلاق</span></div>
-    @if ($pipe['winRate'] !== null)
-        <div class="stat"><span class="ico">🏆</span><b class="{{ $pipe['winRate'] < 40 ? 'txt-bad' : '' }}">{{ $pipe['winRate'] }}٪</b><span>نسبة الفوز من المحسوم</span></div>
-    @endif
-</div>
-
-@if ($pipe['lostReasons'] || $pipe['lostToCompetitors'])
-    <div class="grid2">
+    <dl class="dz-row">
+        <div><dt>MRR — إيراد شهري متكرر{{ ($mrr['mixed'] ?? false) ? '' : ' (' . ($mrr['byCurrency'][0]['currency'] ?? setting('app.currency', 'د.ك')) . ')' }} {!! $gnTag !!}</dt><dd>{{ number_format($mrr['mrr'], 0) }}</dd></div>
+        <div><dt>مسار المبيعات المفتوح</dt><dd>{{ number_format($pipe['pipeline'], 0) }}</dd></div>
+        <div><dt>المرجّح باحتمال الإغلاق</dt><dd>{{ number_format($pipe['weighted'], 0) }}</dd></div>
+        @if ($pipe['winRate'] !== null)
+            <div><dt>نسبة الفوز من المحسوم</dt><dd class="{{ $pipe['winRate'] < 40 ? 'txt-bad' : '' }}">{{ $pipe['winRate'] }}٪</dd></div>
+        @endif
+    </dl>
+    @if ($pipe['lostReasons'] || $pipe['lostToCompetitors'])
+        <div class="dz-two">
         @if ($pipe['lostReasons'])
-            <div class="card kid">
-                <h3>📉 لماذا نخسر</h3>
-                <table class="mini">
-                    @foreach (array_slice($pipe['lostReasons'], 0, 6) as $l)
-                        <tr><td>{{ $l['reason'] }}</td><td class="sub acts">{{ $l['count'] }}</td>
-                            <td class="mono acts">{{ number_format($l['value'], 0) }}</td></tr>
-                    @endforeach
-                </table>
-            </div>
+            <div><h4>لماذا نخسر</h4><ul class="dz-lost">
+                @foreach (array_slice($pipe['lostReasons'], 0, 6) as $l)<li><span>{{ $l['reason'] }}</span><small>{{ $l['count'] }}</small><b>{{ number_format($l['value'], 0) }}</b></li>@endforeach
+            </ul></div>
         @endif
         @if ($pipe['lostToCompetitors'])
-            <div class="card kid">
-                <h3>🥊 خسرنا لصالح</h3>
-                <table class="mini">
-                    @foreach (array_slice($pipe['lostToCompetitors'], 0, 6) as $c)
-                        <tr><td><a href="{{ route('m.show', ['competitors', $c['id']]) }}">{{ $c['name'] }}</a></td>
-                            <td class="sub acts">{{ $c['count'] }}</td>
-                            <td class="mono acts">{{ number_format($c['value'], 0) }}</td></tr>
-                    @endforeach
-                </table>
-            </div>
+            <div><h4>خسرنا لصالح</h4><ul class="dz-lost">
+                @foreach (array_slice($pipe['lostToCompetitors'], 0, 6) as $c)<li><a href="{{ route('m.show', ['competitors', $c['id']]) }}">{{ $c['name'] }}</a><small>{{ $c['count'] }}</small><b>{{ number_format($c['value'], 0) }}</b></li>@endforeach
+            </ul></div>
         @endif
-    </div>
-@endif
+        </div>
+    @endif
+</section>
 
-{{-- صحة الشركة --}}
-<div class="card">
-    <h3 style="margin-bottom:12px">🩺 تقرير صحة الشركة {!! $gnTag !!}</h3>
+{{-- ═ ④ الخطر والصحة ═ --}}
+<section class="dz h-coral">
+    <h3>الخطر والصحة</h3>
+    @if (count($risks))
+        <h4>مخاطر مفتوحة {!! $gnTag !!}</h4>
+        <ul class="dz-risk">
+            @foreach ($risks as $r)
+                <li><a href="{{ route('m.show', [$r['module'], $r['id']]) }}">{{ $r['icon'] }} {{ \Illuminate\Support\Str::limit($r['title'], 60) }}</a>
+                    <span class="bdg {{ $r['tone'] }}">{{ $r['sev'] }}</span>
+                    <small>{{ $r['status'] }}@if ($r['age'] !== null)، مفتوحة منذ {{ $r['age'] }} يوماً@endif</small></li>
+            @endforeach
+        </ul>
+    @endif
+    <h4>تقرير صحة الشركة {!! $gnTag !!}</h4>
     @if (count($health))
-        <div class="hgrid">
+        <div class="dz-health">
             @foreach ($health as $sec => $h)
                 {{-- **بُعدٌ بلا بياناتٍ يُعلَن «لا بيانات» لا «١٠٠٪»** (مجلس الخبراء · PROD-10):
-                     كانت «الامتثال ١٠٠٪ (من ٠)» أعلى درجةٍ في التقرير وسببُها أنّه لا
-                     توجد بياناتٌ أصلاً — و«الصفرُ من صفر» يعني «لم يُقَس» لا «ممتاز».
-                     والبُعدُ باقٍ في التقرير، ودرجتُه تعود فورَ وجودِ أوّلِ سجلّ. --}}
+                     «الصفرُ من صفر» يعني «لم يُقَس» لا «ممتاز»، ودرجتُه تعود فورَ وجودِ أوّلِ سجلّ. --}}
                 @php $ms = (bool) ($h['measured'] ?? true); @endphp
-                <div class="hitem">
-                    <div class="chead"><b>{{ $sec }}</b><span class="spacer"></span>
-                        @if ($ms)
-                            <b style="color:{{ $h['score'] >= 75 ? 'var(--ok)' : ($h['score'] >= 50 ? 'var(--wn, #E0A82E)' : 'var(--bad)') }}">{{ $h['score'] }}٪</b>
-                        @else
-                            <b class="sub" title="لا سجلّاتٍ في هذا البُعد — لا يُقاس بعد">—</b>
-                        @endif
-                    </div>
-                    <div class="pbar"><span style="width:{{ $ms ? $h['score'] : 0 }}%;background:{{ ! $ms ? 'var(--line, #ccc)' : ($h['score'] >= 75 ? 'var(--ok)' : ($h['score'] >= 50 ? '#E0A82E' : 'var(--bad)')) }}"></span></div>
-                    <div class="sub" style="margin-top:4px">{{ $ms ? $h['note'] : 'لا سجلّاتٍ بعد — لا يُقاس' }}</div>
+                <div class="{{ ! $ms ? 'none' : ($h['score'] >= 75 ? 'h-teal' : ($h['score'] >= 50 ? 'h-amber' : 'h-coral')) }}">
+                    <i style="--w:{{ $ms ? $h['score'] : 0 }}%"></i>
+                    @if ($ms)<b>{{ $h['score'] }}٪</b>@else<b title="لا سجلّاتٍ في هذا البُعد — لا يُقاس بعد">—</b>@endif
+                    <span>{{ $sec }}</span><small>{{ $ms ? $h['note'] : 'لا سجلّاتٍ بعد — لا يُقاس' }}</small>
                 </div>
             @endforeach
         </div>
     @else
-        <div class="sub">لا بيانات كافية بعد لحساب المؤشرات</div>
+        <p class="tk-hint">لا بيانات كافية بعد لحساب المؤشرات</p>
     @endif
-</div>
+</section>
 
-<div class="kids">
-    {{-- ٦ أشهر مالية --}}
-    <div class="card kid">
-        <h3>📊 دخل مقابل مصروف — ٦ أشهر</h3>
-        <div class="chart">
-            @foreach ($months as $mo)
-                <div class="cg">
-                    <div class="cbars">
-                        <div class="cbar i" style="height:{{ max(3, round($mo['i'] / $max * 100)) }}%" title="دخل {{ number_format($mo['i']) }}"></div>
-                        <div class="cbar e" style="height:{{ max(3, round($mo['e'] / $max * 100)) }}%" title="مصروف {{ number_format($mo['e']) }}"></div>
-                    </div>
-                    <div class="cl">{{ $mo['l'] }}</div>
-                </div>
-            @endforeach
-        </div>
-        <div class="sub" style="display:flex;gap:14px;justify-content:center"><span><i class="dot i"></i> دخل</span><span><i class="dot e"></i> مصروف</span></div>
-    </div>
-
-    {{-- توزيع المهام --}}
-    <div class="card kid">
-        <h3>✅ المهام بالحالة</h3>
-        @include('partials.chart_donut', ['slices' => $taskSlices])
-    </div>
-
-    {{-- تقدم المشاريع --}}
-    <div class="card kid">
-        <h3>🚀 تقدم المشاريع الجارية</h3>
-        <table class="mini">
+{{-- ═ ⑤ العمل والناس ═ --}}
+<section class="dz h-aqua">
+    <h3>العمل والناس</h3>
+    <dl class="dz-row">
+        <div><dt>مشاريع جارية</dt><dd>{{ $kpi['projects'] }}</dd></div>
+        <div><dt>مهام مفتوحة</dt><dd>{{ $kpi['openTasks'] }}</dd></div>
+        <div><dt>مهام متأخرة</dt><dd class="{{ $kpi['lateTasks'] ? 'txt-bad' : '' }}">{{ $kpi['lateTasks'] }}</dd></div>
+        <div><dt>عملاء</dt><dd>{{ $kpi['clients'] }}</dd></div>
+        <div><dt>موظفون</dt><dd>{{ $kpi['emps'] }}</dd></div>
+    </dl>
+    <div class="dz-two">
+        <div><h4>تقدم المشاريع الجارية</h4>
+            <ul class="dz-run">
             @forelse ($projects as $p)
-                <tr>
-                    <td><a href="{{ route('m.show', ['projects', $p->id]) }}">{{ \Illuminate\Support\Str::limit($p->name, 26) }}</a>
-                        <div class="pbar sm"><span style="width:{{ (int) ($p->progress ?? 0) }}%"></span></div></td>
-                    <td class="acts"><b>{{ $p->progress !== null ? $p->progress . '٪' : '—' }}</b></td>
-                </tr>
+                <li style="--w:{{ (int) ($p->progress ?? 0) }}%"><a href="{{ route('m.show', ['projects', $p->id]) }}">{{ \Illuminate\Support\Str::limit($p->name, 34) }}</a><b>{{ $p->progress !== null ? $p->progress . '٪' : '—' }}</b></li>
             @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">لا مشاريع جارية</td></tr>
+                <li class="tk-hint">لا مشاريع جارية</li>
             @endforelse
-        </table>
+            </ul>
+        </div>
+        <div><h4>المهام بالحالة</h4>
+            @include('partials.chart_donut', ['slices' => $taskSlices])
+        </div>
     </div>
-
     {{-- الفريق اليوم — يقرأ «نداءَ اليوم» نفسَه (الجولة ١ · F9): الحاضرُ من ختم فعلاً،
          والغائبُ بالفرق، ولا يُعلَن «مكتمل» فوق صفرِ بيانات --}}
-    <div class="card kid">
-        <h3>👥 الفريق اليوم <span class="bdg g">{{ $teamRoll['n']['in'] }} حاضر</span>
-            @if ($teamRoll['n']['late'])<span class="bdg wn">{{ $teamRoll['n']['late'] }} متأخر</span>@endif
-            @if ($teamRoll['n']['absent'])<span class="bdg bad">{{ $teamRoll['n']['absent'] }} غائب</span>@endif
-            @if ($teamRoll['n']['noreport'])<span class="bdg wn">{{ $teamRoll['n']['noreport'] }} بلا تقرير</span>@endif
-        </h3>
-        <table class="mini">
+    <h4>الفريق اليوم <span class="bdg g">{{ $teamRoll['n']['in'] }} حاضر</span>
+        @if ($teamRoll['n']['late'])<span class="bdg wn">{{ $teamRoll['n']['late'] }} متأخر</span>@endif
+        @if ($teamRoll['n']['absent'])<span class="bdg bad">{{ $teamRoll['n']['absent'] }} غائب</span>@endif
+        @if ($teamRoll['n']['noreport'])<span class="bdg wn">{{ $teamRoll['n']['noreport'] }} بلا تقرير</span>@endif
+    </h4>
+    <table class="mini">
             {{-- `kind` يميّز إجازةَ الخصمِ من العذرِ المأذون (الخاتمة · X1): كلاهما
                  «ليس على رأسِ عملِه اليوم»، وخلطُهما كان يجعل «سلفةً» معتمدةً إجازةً --}}
             @foreach ($onLeave as $l)
@@ -295,35 +213,13 @@
                     <td class="acts"><span class="bdg bad">غائب</span></td></tr>
             @endif
             @if ($teamRoll['weekend'] && ! $teamRoll['any_stamp'] && $onLeave->isEmpty())
-                <tr><td class="sub" style="padding:12px;text-align:center">اليوم عطلة أسبوعية</td></tr>
+                <tr><td class="sub">اليوم عطلة أسبوعية</td></tr>
             @elseif (! $teamRoll['any_stamp'] && $onLeave->isEmpty())
-                <tr><td class="sub" style="padding:12px;text-align:center">لا بيانات حضور بعد — لم يُسجَّل أيُّ ختمٍ اليوم.
+                <tr><td class="sub">لا بيانات حضور بعد — لم يُسجَّل أيُّ ختمٍ اليوم.
                         <a href="{{ route('workforce.team') }}">نداء اليوم ↗</a></td></tr>
             @elseif ($onLeave->isEmpty() && ! $teamRoll['n']['absent'])
-                <tr><td class="sub" style="padding:12px;text-align:center">الجميع حاضرون — لا غيابَ ولا إجازة اليوم ✅</td></tr>
+                <tr><td class="sub">الجميع حاضرون — لا غيابَ ولا إجازة اليوم ✅</td></tr>
             @endif
-        </table>
-    </div>
-
-    {{-- أعلى المستحقات --}}
-    <div class="card kid">
-        <h3>⏳ أعلى المستحقات غير المحصلة</h3>
-        <table class="mini">
-            @forelse ($unpaidTop as $u)
-                <tr>
-                    <td><a href="{{ route('m.show', ['fin', $u->id]) }}">{{ $u->no ?: \Illuminate\Support\Str::limit($u->partner, 20) }}</a>
-                        <div class="sub">{{ \Illuminate\Support\Str::limit($u->partner, 24) }}{{ $u->due ? ' · استحق ' . substr($u->due, 0, 10) : '' }}</div></td>
-                    <td class="mono acts"><b>{{ number_format($u->total - $u->paid, 0) }}</b></td>
-                    <td class="acts"><span class="bdg {{ hub_tone($u->state) }}">{{ $u->state }}</span></td>
-                </tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">كل المستحقات محصلة 🎉</td></tr>
-            @endforelse
-        </table>
-    </div>
-</div>
-<style>
-.ceoact { color:inherit; display:block }
-.ceoact:hover { border-color:var(--p) }
-</style>
+    </table>
+</section>
 @endsection

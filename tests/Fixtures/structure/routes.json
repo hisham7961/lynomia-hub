@@ -1911,6 +1911,162 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/overview",
+        "name": "mobile.ops.overview",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@overview",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/activity",
+        "name": "mobile.ops.activity",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@activity",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/team",
+        "name": "mobile.ops.team",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@team",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/kpis",
+        "name": "mobile.ops.kpis",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@kpis",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/options/{ref}",
+        "name": "mobile.ops.options",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@options",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/flows",
+        "name": "mobile.ops.flows.index",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@flows",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/flows/{id}",
+        "name": "mobile.ops.flows.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@flow",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "PUT",
+        "uri": "api/mobile/v1/ops/flows/{id}",
+        "name": "mobile.ops.flows.enabled",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@flowEnabled",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/integrations",
+        "name": "mobile.ops.integrations",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@integrations",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/security",
+        "name": "mobile.ops.security",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@security",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "PUT",
+        "uri": "api/mobile/v1/ops/security/freeze/{key}",
+        "name": "mobile.ops.security.freeze",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@freeze",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "DELETE",
+        "uri": "api/mobile/v1/ops/security/sessions/{id}",
+        "name": "mobile.ops.security.revoke_session",
+        "action": "App\\Http\\Controllers\\Api\\MobileOperationsController@revokeSession",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/sync/{module}",
         "name": "mobile.sync",
         "action": "App\\Http\\Controllers\\Api\\MobileSyncController@sync",
@@ -5263,6 +5419,16 @@
     },
     {
         "methods": "POST",
+        "uri": "personalize/shape",
+        "name": "prefs.shape",
+        "action": "App\\Http\\Controllers\\Web\\PrefController@saveShape",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "POST",
         "uri": "personalize/cols",
         "name": "prefs.cols",
         "action": "App\\Http\\Controllers\\Web\\PrefController@saveCols",
@@ -7702,6 +7868,16 @@
         "uri": "admin/flows/{id}/duplicate",
         "name": "flows.duplicate",
         "action": "App\\Http\\Controllers\\Web\\FlowController@duplicate",
+        "middleware": [
+            "web",
+            "auth"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "admin/flows/{id}/runs",
+        "name": "flows.runs",
+        "action": "App\\Http\\Controllers\\Web\\FlowController@runs",
         "middleware": [
             "web",
             "auth"

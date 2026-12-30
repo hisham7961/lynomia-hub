@@ -11,26 +11,20 @@
      **ولا معلومةَ تُخمَّن هنا.** كلُّ مرشَّحٍ يحمل مصدرَه، وما لا يُعرَف يُقال
      «غيرُ معروف» — ولا يُقرَأ ذلك «غيرُ مدعوم». --}}
 
-<div class="hero">
-    <div>
-        <h2>🔍 اكتشافُ نماذجِ {{ $provider->label }}</h2>
-        <div class="sub">اختر ما تحتاجه واستورده <b>بضغطة</b> — ولا تكتب معرّفَ نموذجٍ بيدِك.</div>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <a class="btn sm" href="{{ route('ai.models.index', $provider) }}">🧠 نماذجُ هذا المزوّد</a>
-        <a class="btn sm" href="{{ route('ai.providers.index') }}">🔌 المزوّدون</a>
-    </div>
+<div class="tk-top"><h2>اكتشافُ نماذجِ {{ $provider->label }}</h2><p>اختر واستورد بضغطة، بلا كتابةِ معرّفٍ بيدِك</p>
+    <a class="btn ghost sm" href="{{ route('ai.models.index', $provider) }}">🧠 نماذجُ هذا المزوّد</a>
+    <a class="btn ghost sm" href="{{ route('ai.providers.index') }}">🔌 المزوّدون</a>
 </div>
 
 @include('ai._sections')
 
 {{-- ═══ من أين جاءت هذه القائمة؟ — المصدرُ يُعلَن ولا يُخفى ═══ --}}
-<div class="card">
+<div class="ai-form">
     <h3>مصادرُ الاكتشاف</h3>
     <div class="sub mut">
         <b>كلُّها قراءةٌ بكلفةِ صفر</b> — لا طلبَ يبلغ المزوّدَ من هذه الشاشة، ولا يُولَّد حرفٌ واحد.
     </div>
-    <table class="tbl">
+    <div class="tblwrap"><table class="tbl">
         <thead><tr><th>المصدر</th><th>ما يُثبِته</th><th>العدد</th><th>الحال</th></tr></thead>
         <tbody>
             <tr>
@@ -50,7 +44,7 @@
                          <span class="mut">{{ $found['sources']['litellm_catalog']['error'] }}</span>@endif</td>
             </tr>
         </tbody>
-    </table>
+    </table></div>
     <div class="sub mut">
         ⚠️ <b>وجودُ نموذجٍ في الكتالوجِ لا يعني أنّ اعتمادَك يبلغه</b> — قد يكون محجوباً عن حسابِك.
         والإثباتُ الوحيدُ فاحصُ الاعتماد <b>B</b>، وهو يُنفق بإقرارِك.
@@ -89,8 +83,8 @@
 @endif
 
 {{-- ═══ الترشيح ═══ --}}
-<div class="card">
-    <form method="GET" action="{{ route('ai.models.browse', $provider) }}" class="grid">
+<div>
+    <form method="GET" action="{{ route('ai.models.browse', $provider) }}" class="ai-sift">
         <label><span>الوضع</span>
             <select name="mode" data-submit-on-change>
                 <option value="">كلُّ الأوضاع</option>
@@ -100,12 +94,12 @@
             </select></label>
         <label><span>بحثٌ في المعرّف</span>
             <input type="text" name="q" class="ltr" maxlength="80" value="{{ $q }}"></label>
-        <div style="align-self:end"><button class="btn sm">🔎 رشِّح</button></div>
+        <div><button class="btn sm">🔎 رشِّح</button></div>
     </form>
 </div>
 
 {{-- ═══ الاختيارُ والتبنّي ═══ --}}
-<div class="card">
+<div class="ai-form">
     <h3>المرشَّحون <span class="mut">({{ count($candidates) }})</span></h3>
 
     @if (count($candidates) === 0)
@@ -126,7 +120,7 @@
                     data-check-all="picks[]" data-check-state="0">☐ امسح الاختيار</button>
         </div>
 
-        <table class="tbl">
+        <div class="tblwrap md-pick"><table class="tbl">
             <thead><tr>
                 <th></th><th>المعرّفُ عند المزوّد</th><th>الوضع</th>
                 <th>القدرات</th><th>السياق</th><th>الإتاحة</th><th>الحال</th>
@@ -144,7 +138,7 @@
                         @elseif (! \App\Support\Ai\Catalog\AiModelSources::adoptableInOneClick($c['availability'] ?? ''))
                             <span class="mut" title="جذعُ عائلةٍ — يلزمه معرّفُك الكامل">✋</span>
                         @else
-                            <input type="checkbox" name="picks[]"
+                            <input type="checkbox" name="picks[]" aria-label="{{ $c['upstream_model'] }}"
                                    value="{{ $c['source'] }}|{{ $c['upstream_model'] }}">
                         @endif
                     </td>
@@ -178,7 +172,7 @@
                 </tr>
             @endforeach
             </tbody>
-        </table>
+        </table></div>
 
         <div class="sub mut">
             <b>والإتاحةُ ثلاثُ درجاتٍ لا واحدة:</b>
@@ -193,7 +187,7 @@
             الاسمُ الداخليُّ في Hub <b>يُولَّد تلقائيّاً</b> من معرّفِ المزوّد — وتستطيع تغييرَه لاحقاً في التهيئة.
             <b>والتبنّي لا يُفعِّل</b>: النموذجُ يولد مُعطَّلاً حتّى تُفعّلَه صراحةً.
         </div>
-        <div><button class="btn">⬇️ تبنَّ المُختار <b>مُعطَّلاً</b></button></div>
+        <div class="md-bar"><button class="btn p">⬇️ تبنَّ المُختار <b>مُعطَّلاً</b></button></div>
     </form>
     @endif
 </div>

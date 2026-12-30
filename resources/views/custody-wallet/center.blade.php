@@ -11,60 +11,19 @@
         'settlement' => 'تسوية', 'correction' => 'تصحيح', 'reversal' => 'عكس',
     ];
 @endphp
-<div class="hero">
-    <div>
-        <h2>💰 مركز العهدة المالية</h2>
-        <div class="sub">
-            محافظُ الموظفين مشتقّةُ الرصيد من حركاتٍ ثابتة — لا رصيدٌ يُحرَّر، والخطأُ
-            يُصحَّح بعكسٍ لا بمحو. كلُّ أثرٍ يُرحَّل في دفتر Lynomia الوحيد.
-        </div>
-    </div>
+<div class="lx-head" style="--mh:var(--azure)">
+    <span class="lx-ico">💰</span><div><h2>مركز العهدة المالية</h2><p>الرصيدُ من الحركات، والخطأُ يُصحَّح بعكسٍ لا بمحو</p></div>
+    <div class="spacer"></div>
 </div>
-
 @if (session('ok'))<div class="flash ok">{{ session('ok') }}</div>@endif
 @if (session('err'))<div class="flash bad">{{ session('err') }}</div>@endif
-
-<div class="card">
-    <h3 class="cardtitle">👛 أرصدةُ المحافظ</h3>
-    @if ($sums->isEmpty())
-        <div class="sub">لا حركاتِ عهدةٍ بعد.</div>
-    @else
-        <table class="mini">
-            <thead><tr><th>الموظف</th><th>الرصيد ({{ $cur }})</th><th></th></tr></thead>
-            <tbody>
-            @foreach ($sums as $s)
-                @php $emp = $emps->get($s->employee_id); @endphp
-                <tr>
-                    <td>{{ $emp?->name ?? '—' }}</td>
-                    <td>{{ $money($s->bal) }}</td>
-                    <td class="acts">
-                        <a class="btn ghost xs" href="{{ route('custody.wallet.employee', $s->employee_id) }}">الكشف ←</a>
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
-</div>
-
-<div class="card">
-    <h3 class="cardtitle">🧾 أحدثُ الحركات</h3>
-    @if ($recent->isEmpty())
-        <div class="sub">لا حركاتٍ.</div>
-    @else
-        <table class="mini">
-            <thead><tr><th>النوع</th><th>المبلغ ({{ $cur }})</th><th>الاتجاه</th><th>التاريخ</th></tr></thead>
-            <tbody>
-            @foreach ($recent as $m)
-                <tr>
-                    <td>{{ $kinds[$m->kind] ?? $m->kind }}</td>
-                    <td>{{ $money($m->amount) }}</td>
-                    <td>{{ (int) $m->sign > 0 ? '➕ زيادة' : '➖ نقص' }}</td>
-                    <td class="sub">{{ optional($m->at)->format('Y-m-d') }}</td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
+<div class="wq-bank">
+<section><h3>أرصدةُ المحافظ</h3>
+    <ul class="wq-wals">@forelse ($sums as $s)
+        @php $emp = $emps->get($s->employee_id); @endphp
+        <li class="{{ $amtMode !== 'hide' && (float) $s->bal < 0 ? 'late' : '' }}"><a href="{{ route('custody.wallet.employee', $s->employee_id) }}"><b>{{ $emp?->name ?? '—' }}</b><strong class="mono">{{ $money($s->bal) }}</strong><small>{{ $cur }}</small></a></li>
+    @empty<li class="z">لا حركاتِ عهدةٍ بعد.</li>@endforelse</ul></section>
+<aside><h3>أحدثُ الحركات</h3>
+    <ol class="wq-tape">@forelse ($recent as $m)<li><b>{{ $kinds[$m->kind] ?? $m->kind }}</b><bdi class="mono">{{ (int) $m->sign > 0 ? '+' : '−' }} {{ $money($m->amount) }}</bdi><small>{{ (int) $m->sign > 0 ? 'زيادة' : 'نقص' }}، {{ optional($m->at)->format('Y-m-d') }}</small></li>@empty<li class="z">لا حركاتٍ.</li>@endforelse</ol></aside>
 </div>
 @endsection

@@ -4,8 +4,7 @@
 <div class="hero">
     <div>
         <h2>🔁 متابعاتي <span class="bdg i">🤖 مساعد Hub</span></h2>
-        <div class="sub">ما ذكرتَه في تقاريرك أنّك ستعمل عليه. يُغلق وحدَه حين تُغلق المهمّةُ المرتبطة أو يذكر تقريرٌ لاحقٌ إنجازَه —
-            وإلا يسألك المساعدُ بعد الموعد: ماذا حدث؟ ردّ بنقرة.</div>
+        <div class="sub">ما وعدتَ به في تقاريرك. يُغلق وحدَه بالدليل، أو بردّك بنقرة.</div>
     </div>
     @if (\App\Support\Ai\FollowUp\FollowUp::teamUserIds(auth()->user()) !== [])
         <a class="btn ghost sm" href="{{ route('followups.team') }}">👥 متابعات فريقي</a>
@@ -13,22 +12,24 @@
 </div>
 
 @if (! $enabled)
-    <div class="card"><span class="bdg wn">متوقّف</span> <span class="sub">المتابِع مطفأٌ من الإعدادات (followup.enabled).</span></div>
+    <div class="pe-say"><span class="bdg wn">متوقّف</span> <span class="sub">المتابِع مطفأٌ من الإعدادات (followup.enabled).</span></div>
 @endif
 @if ($muted)
-    <div class="card"><span class="bdg">مكتوم</span> <span class="sub">كتمتَ إشعاراتِ المتابعة من تفضيلاتك — الالتزاماتُ تظهر هنا، ولا تصلك أسئلة.</span></div>
+    <div class="pe-say"><span class="bdg">مكتوم</span> <span class="sub">كتمتَ إشعاراتِ المتابعة من تفضيلاتك — الالتزاماتُ تظهر هنا، ولا تصلك أسئلة.</span></div>
 @endif
 
-@forelse ($open as $c)
-    <div class="card">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<div class="pe-chase">
+@forelse ($open->sortBy(fn ($c) => (string) $c->due_on) as $c)
+    @php $dl = $c->due_on ? (int) today()->diffInDays($c->due_on, false) : null; @endphp
+    <article class="{{ $dl !== null && $dl < 0 ? 'late' : ($dl === 0 ? 'now' : '') }}"><div class="when"><b>{{ $dl === null ? '—' : abs($dl) }}</b><span>{{ $dl === null ? 'بلا موعد' : ($dl < 0 ? 'يوماً تأخّراً' : ($dl === 0 ? 'الموعدُ اليوم' : 'يوماً باقية')) }}</span></div>
+        <div class="what">
             <b>{{ $c->what }}</b>
             <span class="bdg {{ $c->status === 'escalated' ? 'bad' : '' }}">{{ \App\Support\Ai\FollowUp\FollowUp::STATUS_LABELS[$c->status] ?? $c->status }}</span>
             <span class="sub">قلتَه في {{ $c->said_on?->toDateString() }} · الموعد {{ $c->due_on?->toDateString() }}
                 @if ($c->asked_count) · سُئلتَ {{ $c->asked_count }} مرّة @endif</span>
         </div>
-        @if ($c->quote)<div class="sub" style="margin:6px 0">«{{ $c->quote }}» — <a href="{{ route('m.show', ['updates', $c->source_id]) }}">التقرير</a></div>@endif
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:end">
+        @if ($c->quote)<blockquote>«{{ $c->quote }}» — <a href="{{ route('m.show', ['updates', $c->source_id]) }}">التقرير</a></blockquote>@endif
+        <div class="acts2">
             @foreach (['done' => '✓ أُنجز', 'working' => '⏳ ما زال جارياً', 'dropped' => '✗ أُلغي', 'wrong' => '🚫 لم يكن التزاماً'] as $a => $label)
                 <form method="POST" action="{{ route('followups.answer', $c->id) }}" class="inline">@csrf
                     <input type="hidden" name="answer" value="{{ $a }}">
@@ -41,13 +42,14 @@
                 <button class="btn ghost sm">📅 تأجّل إلى</button>
             </form>
         </div>
-    </div>
+    </article>
 @empty
-    <div class="card">@include('partials.empty', ['text' => 'لا التزاماتٍ مفتوحة تنتظر ردّك.', 'icon' => '🔁'])</div>
+    <div>@include('partials.empty', ['text' => 'لا التزاماتٍ مفتوحة تنتظر ردّك.', 'icon' => '🔁'])</div>
 @endforelse
+</div>
 
 @if ($closed->isNotEmpty())
-    <div class="card">
+    <div class="pe-past">
         <h3>أُغلقت مؤخّراً</h3>
         <div class="tblwrap"><table class="tbl">
             <thead><tr><th>الالتزام</th><th>الحالة</th><th>أغلقه</th><th>متى</th></tr></thead>

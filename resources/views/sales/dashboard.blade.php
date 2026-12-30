@@ -5,91 +5,44 @@
     $c = $d['counts'];
     $money = fn ($map) => empty($map) ? '—' : collect($map)->map(fn ($v, $k) => number_format($v, 3) . ' ' . $k)->implode(' · ');
 @endphp
-<div class="hero">
-    <div>
-        <nav class="crumbs" aria-label="مسار التنقل"><span>التحليلات</span><span aria-hidden="true">‹</span><b>لوحة المبيعات</b></nav>
-        <h2>💼 لوحة المبيعات والعروض</h2>
-        <div class="sub">صحّةُ خطّ العروض والتحويل والربحية — مجمَّعةً بالعملة (لا تحويلَ عملات)</div>
-    </div>
-    <a class="btn ghost sm" href="{{ route('m.index', 'quotes') }}">🧾 كل العروض</a>
+@php
+    $v = $d['valueByCur']; $pl = $d['pipeline'];
+    $stages = [['مسودة ومراجعة', $c['draft'], $v['draft'], 'graphite'], ['مُرسلة وتفاوض', $c['sent'], $v['sent'], 'aqua'], ['مقبولة', $c['accepted'], $v['accepted'], 'teal']];
+    $mx = max(1, $c['draft'], $c['sent'], $c['accepted']);
+@endphp
+<div class="lx-head" style="--mh:{{ hub_mod_look('quotes')['color'] }}">
+    <span class="lx-ico">💼</span><div><h2>لوحة المبيعات</h2><p>كل عملةٍ على حدة، بلا تحويل</p></div><div class="spacer"></div>
+    <a class="btn ghost sm" href="{{ route('m.index', 'quotes') }}">كل العروض</a>
 </div>
-
-<div class="cards">
-    <div class="stat"><span class="ico">📝</span><b>{{ $c['draft'] }}</b><span>مسودة/مراجعة</span></div>
-    <div class="stat"><span class="ico">📨</span><b>{{ $c['sent'] }}</b><span>مُرسلة/تفاوض</span></div>
-    <div class="stat"><span class="ico">✅</span><b>{{ $c['accepted'] }}</b><span>مقبولة</span></div>
-    <div class="stat"><span class="ico">🚫</span><b>{{ $c['lost'] }}</b><span>مرفوضة/منتهية</span></div>
-    <div class="stat"><span class="ico">⏳</span><b class="{{ $c['expiring'] ? 'txt-bad' : '' }}">{{ $c['expiring'] }}</b><span>تنتهي خلال ٧ أيام</span></div>
-    <div class="stat"><span class="ico">🎯</span><b>{{ $d['winRate'] !== null ? $d['winRate'] . '٪' : '—' }}</b><span>معدّل الفوز</span></div>
-    <div class="stat"><span class="ico">🚀</span><b>{{ $d['convRate'] !== null ? $d['convRate'] . '٪' : '—' }}</b><span>تحوّلت لمشاريع</span></div>
-    @if ($internal)
-        <div class="stat"><span class="ico">📊</span><b>{{ $d['avgMargin'] !== null ? $d['avgMargin'] . '٪' : '—' }}</b><span>متوسّط الهامش</span></div>
-    @endif
-    <div class="stat"><span class="ico">🏷️</span><b>{{ $d['avgDisc'] !== null ? $d['avgDisc'] . '٪' : '—' }}</b><span>متوسّط الخصم</span></div>
-    <div class="stat"><span class="ico">⏱️</span><b>{{ $d['avgDays'] !== null ? $d['avgDays'] : '—' }}</b><span>أيام حتى القبول</span></div>
+<div class="wq-sale">
+<section class="wq-funnel" aria-label="مراحل العروض">
+    @foreach ($stages as [$n, $q, $val, $hue])
+        <div class="{{ 'h-' . $hue }}" style="--w:{{ round(34 + 66 * $q / $mx) }}%"><p><b>{{ $q }}</b><span>{{ $n }}</span></p><small class="mono">{{ $money($val) }}</small></div>
+    @endforeach
+    <footer><span><b>{{ $c['lost'] }}</b> رُفضت أو انتهت</span><span class="{{ $c['expiring'] ? 'soon' : '' }}"><b>{{ $c['expiring'] }}</b> تنتهي خلال ٧ أيام</span></footer>
+</section>
+<aside class="wq-rates">
+    <div class="wq-win"><svg viewBox="0 0 120 70" role="img" aria-label="معدّل الفوز {{ $d['winRate'] !== null ? $d['winRate'] . '٪' : 'لم يُقَس' }}"><path d="M10 62a50 50 0 0 1 100 0" pathLength="100"/>@if ($d['winRate'] !== null)<path class="on" d="M10 62a50 50 0 0 1 100 0" pathLength="100" stroke-dasharray="{{ min(100, $d['winRate']) }} 200"/>@endif</svg><b>{{ $d['winRate'] !== null ? $d['winRate'] . '٪' : '—' }}</b><span>معدّل الفوز</span></div>
+    <dl>
+        <div><dt>تحوّلت لمشاريع</dt><dd>{{ $d['convRate'] !== null ? $d['convRate'] . '٪' : '—' }}</dd></div>
+        @if ($internal)<div><dt>متوسّط الهامش</dt><dd>{{ $d['avgMargin'] !== null ? $d['avgMargin'] . '٪' : '—' }}</dd></div>@endif
+        <div><dt>متوسّط الخصم</dt><dd>{{ $d['avgDisc'] !== null ? $d['avgDisc'] . '٪' : '—' }}</dd></div>
+        <div><dt>أيام حتى القبول</dt><dd>{{ $d['avgDays'] !== null ? $d['avgDays'] : '—' }}</dd></div>
+        <div><dt>متكرّر شهرياً MRR</dt><dd class="mono">{{ $money($d['recurringByCur']['mrr']) }}</dd></div>
+        <div><dt>متكرّر سنوياً ARR</dt><dd class="mono">{{ $money($d['recurringByCur']['arr']) }}</dd></div>
+    </dl>
+</aside>
 </div>
-
-<div class="card">
-    <h3 class="cardtitle">💰 القيمة بالعملة</h3>
-    <div class="tblwrap"><table>
-        <thead><tr><th>المرحلة</th><th>القيمة</th></tr></thead>
-        <tbody>
-            <tr><td>مسودة/مراجعة</td><td class="mono">{{ $money($d['valueByCur']['draft']) }}</td></tr>
-            <tr><td>مُرسلة/تفاوض</td><td class="mono">{{ $money($d['valueByCur']['sent']) }}</td></tr>
-            <tr><td><b>مقبولة</b></td><td class="mono"><b>{{ $money($d['valueByCur']['accepted']) }}</b></td></tr>
-            <tr><td>إيرادٌ شهريّ متكرّر MRR (مقبول)</td><td class="mono">{{ $money($d['recurringByCur']['mrr']) }}</td></tr>
-            <tr><td>إيرادٌ سنويّ متكرّر ARR (مقبول)</td><td class="mono">{{ $money($d['recurringByCur']['arr']) }}</td></tr>
-        </tbody>
-    </table></div>
-</div>
-
-<div class="kids">
-    <div class="card">
-        <h3 class="cardtitle">🔭 تنبّؤ خطّ الأنابيب <span class="bdg g">{{ $d['pipeline']['open'] ?? 0 }} فرصة مفتوحة</span></h3>
-        @php $pl = $d['pipeline']; @endphp
-        <div style="display:flex;gap:18px;flex-wrap:wrap">
-            <div><div class="sub">القيمة الخام</div><b class="mono">{{ number_format($pl['raw'] ?? 0, 3) }} {{ $pl['cur'] ?? '' }}</b></div>
-            {{-- **«٠» تعني «لم يُقَس»** (مجلس الخبراء · PROD-09): طُبع «0.000» بجانب
-                 خطِّ أنابيبَ ٢٥١٬٠٠٠ لأنّ لا صفقةَ تحمل احتمالَ إغلاق — فالرقمُ
-                 غيابُ مُدخَلٍ لا تنبّؤٌ بصفر. والرقمُ الخامُ والعدُّ باقيان. --}}
-            <div><div class="sub">المرجَّح (×احتمال)</div>
-                @if ($pl['weighted_measured'] ?? true)
-                    <b class="mono">{{ number_format($pl['weighted'] ?? 0, 3) }} {{ $pl['cur'] ?? '' }}</b>
-                @else
-                    <b class="mono sub" title="لا صفقةَ تحمل احتمالَ إغلاق — أضِف «الاحتمال» لتُحسب">— لم يُقَس</b>
-                @endif
-            </div>
-        </div>
-        <div class="sub" style="margin-top:6px">من مراحل العملاء المفتوحة × احتمال الإغلاق — بلا محرّك تحويل عملات.</div>
-    </div>
-
-    <div class="card">
-        <h3 class="cardtitle">🥇 أعلى المسؤولين (مقبول)</h3>
-        @if (! empty($d['byOwner']))
-            <div class="tblwrap"><table>
-                <thead><tr><th>المسؤول</th><th>عدد</th><th>القيمة</th></tr></thead>
-                <tbody>
-                @foreach ($d['byOwner'] as $o)
-                    <tr><td>{{ $o['name'] }}</td><td class="mono">{{ $o['count'] }}</td>
-                        <td class="mono">{{ number_format($o['value'], 3) }} {{ $o['cur'] }}{{ $o['mixed'] ? ' (مختلطة)' : '' }}</td></tr>
-                @endforeach
-                </tbody>
-            </table></div>
-        @else<div class="empty">لا عروضٌ مقبولةٌ بعد</div>@endif
-    </div>
-
-    <div class="card">
-        <h3 class="cardtitle">📉 أسباب الخسارة</h3>
-        @if (! empty($d['lostReasons']))
-            <div class="tblwrap"><table>
-                <thead><tr><th>السبب</th><th>عدد</th></tr></thead>
-                <tbody>
-                @foreach ($d['lostReasons'] as $r)
-                    <tr><td>{{ $r['reason'] }}</td><td class="mono">{{ $r['n'] }}</td></tr>
-                @endforeach
-                </tbody>
-            </table></div>
-        @else<div class="empty">لا خسائرَ مسجَّلةٌ بسببها بعد</div>@endif
-    </div>
+<div class="wq-ledger">
+    <div><h3>خطّ الأنابيب <small>{{ $pl['open'] ?? 0 }} فرصة مفتوحة</small></h3>
+        <dl><div><dt>القيمة الخام</dt><dd class="mono">{{ number_format($pl['raw'] ?? 0, 3) }} {{ $pl['cur'] ?? '' }}</dd></div>
+            {{-- «٠» تعني «لم يُقَس»: لا صفقةَ تحمل احتمالَ إغلاق — غيابُ مُدخَلٍ لا تنبّؤٌ بصفر --}}
+            <div><dt>المرجَّح باحتمال الإغلاق</dt><dd>@if ($pl['weighted_measured'] ?? true)<span class="mono">{{ number_format($pl['weighted'] ?? 0, 3) }} {{ $pl['cur'] ?? '' }}</span>@else<span class="z" title="لا صفقةَ تحمل احتمالَ إغلاق — أضِف «الاحتمال» لتُحسب">— لم يُقَس</span>@endif</dd></div></dl></div>
+    <div><h3>أعلى المسؤولين قبولاً</h3>
+        @php $om = max(1, collect($d['byOwner'] ?? [])->max('count')); @endphp
+        <ul class="wq-bars">@forelse ($d['byOwner'] ?? [] as $o)<li><span>{{ $o['name'] }}<small class="mono">{{ number_format($o['value'], 3) }} {{ $o['cur'] }}{{ $o['mixed'] ? ' (مختلطة)' : '' }}</small></span><i style="--w:{{ round($o['count'] / $om * 100) }}%"></i><b>{{ $o['count'] }}</b></li>@empty<li class="z">لا عروضٌ مقبولةٌ بعد</li>@endforelse</ul></div>
+    <div><h3>أسباب الخسارة</h3>
+        @php $lm = max(1, collect($d['lostReasons'] ?? [])->max('n')); @endphp
+        <ul class="wq-bars bad">@forelse ($d['lostReasons'] ?? [] as $r)<li><span>{{ $r['reason'] }}</span><i style="--w:{{ round($r['n'] / $lm * 100) }}%"></i><b>{{ $r['n'] }}</b></li>@empty<li class="z">لا خسائرَ مسجَّلةٌ بسببها بعد</li>@endforelse</ul></div>
 </div>
 @endsection

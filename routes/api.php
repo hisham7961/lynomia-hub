@@ -341,6 +341,8 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
 
     // ── التعاونُ والعميلُ وسيرُ العمل (خطّة التطبيق · المرحلة ٤) — حرفيّاتٌ قبل الـcatch-all (F9)
     require __DIR__ . '/api/mobile-workflow.php';
+    // مراكزُ الإدارة والتشغيل (ops/*) — حرفيّةٌ كلُّها قبل الـcatch-all (F9)
+    require __DIR__ . '/api/mobile-operations.php';
 
     /*
      * ── المزامنة/الصمود (Mobile Readiness · الطور G · §109) ──

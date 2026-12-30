@@ -1,0 +1,250 @@
+/* ═══════════════════════════════════════════════════════════════
+   LDS — نظام تصميم لينوميا: مكوّناتُه الجديدة وحركتُه
+   الرموزُ (الألوان والأبعاد والخطوط) في app.css :root — هنا تُستهلك ولا تُعرَّف.
+   التوقيعُ البصريّ «الخيط»: كلُّ ما في المنصّة موصولٌ بغيره، فالموضعُ والمسارُ
+   والموافقةُ والتكاملُ تُرسَم جميعاً عُقداً على خيطٍ واحد.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* خطُّ الأيقونات: الرمزُ التعبيريّ في النصّ يُرسَم أيقونةً خطّيةً موحّدة (tools/icon-font) */
+@font-face{font-family:'Lynomia Icons';src:url(../fonts/lynomia-icons.woff2) format('woff2');font-display:block;font-weight:100 900;
+  unicode-range:U+2139, U+2194, U+2195, U+21A9, U+21AA, U+21BA, U+21BB, U+2316, U+2318, U+231B, U+23E9, U+23EA, U+23ED, U+23F0, U+23F1, U+23F2, U+23F3, U+23F8, U+23F9, U+24D8, U+25B6, U+2600, U+2601, U+2611, U+2615, U+2620, U+2630, U+263A, U+267B, U+267E, U+2694, U+2696, U+2699, U+26A0, U+26A1, U+26AA, U+26AB, U+26D4, U+2702, U+2705, U+2708, U+2709, U+270B, U+270D, U+270F, U+2712, U+2714, U+2728, U+2744, U+274C, U+2753, U+2754, U+2757, U+2764, U+2795, U+2796, U+27A1, U+29C9, U+2B05, U+2B06, U+2B07, U+2B50, U+2B55, U+FE0F, U+1F194, U+1F195, U+1F197, U+1F30A, U+1F30D, U+1F310, U+1F313, U+1F319, U+1F31E, U+1F321, U+1F324, U+1F32B, U+1F331, U+1F333, U+1F33F, U+1F343, U+1F34E, U+1F34F, U+1F37D, U+1F381, U+1F389, U+1F393, U+1F396, U+1F399, U+1F39A, U+1F39B, U+1F3A5, U+1F3A7, U+1F3A8, U+1F3AA, U+1F3AB, U+1F3AC, U+1F3AD, U+1F3AE, U+1F3AF, U+1F3B2, U+1F3B5, U+1F3C1, U+1F3C3, U+1F3C5, U+1F3C6, U+1F3D4, U+1F3D6, U+1F3D7, U+1F3DB, U+1F3DD, U+1F3E0, U+1F3E2, U+1F3E5, U+1F3E6, U+1F3E7, U+1F3EA, U+1F3EC, U+1F3ED, U+1F3F3, U+1F3F4, U+1F3F7, U+1F3FB, U+1F3FC, U+1F3FD, U+1F3FE, U+1F3FF, U+1F40C, U+1F418, U+1F41E, U+1F422, U+1F440, U+1F441, U+1F447, U+1F44B, U+1F44D, U+1F451, U+1F454, U+1F45B, U+1F464, U+1F465, U+1F468, U+1F469, U+1F477, U+1F47B, U+1F480, U+1F48C, U+1F48E, U+1F4A0, U+1F4A1, U+1F4A3, U+1F4A4, U+1F4A5, U+1F4AA, U+1F4AC, U+1F4B0, U+1F4B1, U+1F4B2, U+1F4B3, U+1F4B5, U+1F4B8, U+1F4BB, U+1F4BC, U+1F4BD, U+1F4BE, U+1F4C1, U+1F4C2, U+1F4C3, U+1F4C4, U+1F4C5, U+1F4C6, U+1F4C7, U+1F4C8, U+1F4C9, U+1F4CA, U+1F4CB, U+1F4CC, U+1F4CD, U+1F4CE, U+1F4CF, U+1F4D0, U+1F4D1, U+1F4D2, U+1F4D3, U+1F4D5, U+1F4D6, U+1F4D7, U+1F4D8, U+1F4DA, U+1F4DC, U+1F4DD, U+1F4DE, U+1F4E1, U+1F4E2, U+1F4E3, U+1F4E4, U+1F4E5, U+1F4E6, U+1F4E7, U+1F4E8, U+1F4E9, U+1F4EA, U+1F4EC, U+1F4ED, U+1F4EE, U+1F4F0, U+1F4F1, U+1F4F2, U+1F4F4, U+1F4F5, U+1F4F7, U+1F4F8, U+1F4F9, U+1F4FA, U+1F4FB, U+1F500, U+1F501, U+1F504, U+1F506, U+1F507, U+1F509, U+1F50A, U+1F50B, U+1F50C, U+1F50D, U+1F50E, U+1F50F, U+1F510, U+1F511, U+1F512, U+1F513, U+1F514, U+1F515, U+1F516, U+1F517, U+1F519, U+1F522, U+1F524, U+1F525, U+1F527, U+1F529, U+1F52C, U+1F52D, U+1F534, U+1F535, U+1F53A, U+1F550, U+1F552, U+1F553, U+1F557, U+1F558, U+1F570, U+1F573, U+1F575, U+1F578, U+1F579, U+1F587, U+1F58A, U+1F58B, U+1F590, U+1F5A5, U+1F5A8, U+1F5B1, U+1F5B5, U+1F5BC, U+1F5C2, U+1F5C4, U+1F5D1, U+1F5D2, U+1F5D3, U+1F5DD, U+1F5E3, U+1F5F3, U+1F5FA, U+1F602, U+1F60C, U+1F634, U+1F642, U+1F648, U+1F64B, U+1F64D, U+1F64F, U+1F680, U+1F697, U+1F69A, U+1F6A6, U+1F6A7, U+1F6A8, U+1F6A9, U+1F6AA, U+1F6AB, U+1F6B6, U+1F6C2, U+1F6CD, U+1F6CE, U+1F6D1, U+1F6D2, U+1F6E0, U+1F6E1, U+1F6E2, U+1F6E3, U+1F6E4, U+1F6F0, U+1F7E0, U+1F7E1, U+1F7E2, U+1F7E3, U+1F7E4, U+1F914, U+1F916, U+1F91D, U+1F92B, U+1F932, U+1F947, U+1F948, U+1F949, U+1F94A, U+1F976, U+1F9CA, U+1F9D1, U+1F9D8, U+1F9E0, U+1F9E9, U+1F9EA, U+1F9EB, U+1F9EC, U+1F9ED, U+1F9EE, U+1F9EF, U+1F9F0, U+1F9F1, U+1F9F2, U+1F9F3, U+1F9F4, U+1F9F5, U+1F9F7, U+1F9F9, U+1F9FE, U+1F9FF, U+1FA78, U+1FA79, U+1FA7A, U+1FA84, U+1FA91, U+1FA99, U+1FA9D, U+1FAA6, U+1FAAA}
+@font-face{font-family:Alexandria;src:url(../fonts/alexandria-arabic-wght-normal.woff2) format('woff2-variations');font-weight:100 900;font-display:swap;
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:Alexandria;src:url(../fonts/alexandria-latin-wght-normal.woff2) format('woff2-variations');font-weight:100 900;font-display:swap;
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-200B,U+2010-2027,U+202F-206F,U+20AC,U+2122,U+2212}
+
+/* ═ الانتقالُ بين الصفحات — أصيلٌ في المتصفّح بلا سطرِ سكربت؛ وما لا يعرفه ينتقل كما كان ═ */
+@media (prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  .sidebar{view-transition-name:lds-side}
+  .topbar{view-transition-name:lds-top}
+  .content{view-transition-name:lds-content}
+  ::view-transition-old(lds-content){animation:lds-out var(--d1,.12s) ease-in both}
+  ::view-transition-new(lds-content){animation:lds-in .24s cubic-bezier(.2,.7,.3,1) both}
+  ::view-transition-group(root){animation-duration:.12s}
+}
+@keyframes lds-out{to{opacity:0}}
+@keyframes lds-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes lds-draw{from{stroke-dashoffset:var(--len,400)}}
+@keyframes lds-pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:none;opacity:1}}
+@keyframes lds-shake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+@keyframes lds-ring{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-12deg)}}
+
+/* ═ القشرة ═ */
+.navfilter{padding:2px 2px 6px}
+.navfilter input{width:100%;border:1px solid transparent;border-radius:var(--rs);background:var(--sbh);color:#fff;padding:7px 12px;font:13px var(--font)}
+.navfilter input::placeholder{color:rgba(255,255,255,.55)}
+.navfilter input:focus{outline:0;border-color:var(--hot)}
+.navnone{padding:10px 12px;font-size:12.5px;color:rgba(255,255,255,.6)}
+.crumb{display:none}                         /* العنوانُ في ترويسة الصفحة نفسِها — لا مرّتين */
+@media (max-width:900px){.crumb{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}}
+.topbar .btn.ghost.sm{font-size:13px}
+.topbar .icobtn{width:36px;height:36px;padding:0;font-size:17px;flex-shrink:0}
+/* نمطُ التركيز: يطوي الشريطَ الجانبيّ على سطح المكتب (Ctrl+B) ويتذكّره المتصفّح */
+@media (min-width:901px){html[data-focus="1"] .sidebar{display:none}.focusbtn{display:inline-flex}}
+@media (max-width:900px){.focusbtn{display:none}}
+/* ترويسةُ الصفحة تحمل مسارَها؛ والمسارُ المعماريّ واحدٌ أعلى المحتوى */
+.content:has(>.iacrumb) :is(.hero,.rechead)>.crumbs,.content:has(>.iacrumb) .hero>div>.crumbs{display:none}
+
+/* شريطُ التبويب السفليّ — الجوال وحدَه */
+.tabbar{display:none}
+@media (max-width:900px){
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0 0;z-index:28;background:var(--cd);
+    border-top:1px solid var(--ln);padding:4px 4px calc(4px + env(safe-area-inset-bottom));view-transition-name:lds-tab}
+  .tabbar :is(a,button){position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;border:0;background:none;
+    color:var(--sb);font:500 11.5px var(--font);cursor:pointer;border-radius:10px}
+  .tabbar i{font-style:normal;font-size:20px;line-height:1.35}
+  .tabbar .on{color:var(--p);font-weight:700}
+  html[data-theme="dark"] .tabbar a{color:var(--sb)} html[data-theme="dark"] .tabbar .on{color:var(--ac)}
+  .tabbar .on::before{content:"";position:absolute;top:-4px;width:22px;height:3px;border-radius:0 0 4px 4px;background:var(--hot)}
+  .tabbar .nbdg{position:absolute;top:2px;inset-inline-start:calc(50% + 5px);margin:0;padding:0 5px}
+  .content{padding-bottom:92px!important}
+  #bulkbar,.xfer{bottom:76px}
+}
+@media print{.tabbar{display:none!important}}
+
+/* ═ الرسائل: علامةٌ تُرسَم عند النجاح، ورجّةٌ واحدةٌ عند الفشل ═ */
+.flash.ok:not(.hide)::before{content:"✅";margin-inline-end:7px;display:inline-block;animation:lds-pop .4s var(--ease) both}
+.flash.bad:not(.hide){animation:slidein .3s var(--ease),lds-shake .4s .28s}
+.bell.ring .btn{animation:lds-ring 1s ease-in-out}
+
+/* ═ المخطّطات (lds.js) ═ */
+.lds-chart{position:relative;margin:0}
+.lds-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.lds-chart .grid line{stroke:var(--ln);stroke-width:1}
+.lds-chart text{font:12px var(--font);fill:var(--sb)}
+.lds-chart .ln{fill:none;stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
+.lds-chart .ar{opacity:.12}
+.lds-chart .pt{stroke:var(--cd);stroke-width:2}
+.lds-chart .hit{fill:transparent;cursor:crosshair;outline:0}
+.lds-chart .hit:focus-visible{stroke:var(--p);stroke-width:2;rx:6px}
+.lds-chart .cur{stroke:var(--lnd);stroke-width:1;opacity:0}
+.lds-chart .tgt{stroke:var(--hot);stroke-width:1.5;stroke-dasharray:5 4}
+.lds-tip{position:absolute;z-index:6;top:0;left:0;pointer-events:none;opacity:0;transition:opacity var(--d1);background:var(--tx);color:var(--cd);
+  border-radius:9px;padding:7px 11px;font-size:12.5px;line-height:1.6;white-space:nowrap;box-shadow:var(--shh)}
+.lds-tip.on{opacity:1}
+.lds-tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
+.lds-tip b{font-variant-numeric:tabular-nums;margin-inline-start:8px}
+.lds-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--sb);margin-top:8px}
+.lds-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px}
+.lds-chart details{margin-top:6px;font-size:12px;color:var(--sb)}
+.lds-chart details summary{cursor:pointer;width:max-content}
+@media (prefers-reduced-motion:no-preference){
+  .lds-chart.go .ln{stroke-dasharray:var(--len);animation:lds-draw .9s var(--ease) both}
+  .lds-chart.go .br{animation:lds-grow .55s var(--ease) both;transform-box:fill-box;transform-origin:bottom}
+  .donut.go circle{animation:lds-donut .8s var(--ease) both}
+}
+@keyframes lds-grow{from{transform:scaleY(0)}}
+@keyframes lds-donut{from{stroke-dasharray:0 264}}
+.donut circle{cursor:default;transition:opacity var(--t),stroke-width var(--t)}
+.donutwrap.dim .donut circle:not(.hot),.donutwrap.dim .dlegend span:not(.hot){opacity:.32}
+.dlegend span{transition:opacity var(--t);border-radius:6px;padding:0 4px}
+.dtotal{font-family:var(--font-d);font-weight:600}
+
+/* مقياسُ الوضعيّة: قوسٌ واحد، ولونُه حكمُه */
+.lds-gauge{--v:0;--g:var(--ok);width:148px;flex-shrink:0;text-align:center;position:relative}
+.lds-gauge svg{display:block;width:100%}
+.lds-gauge .trk{stroke:var(--bg2)} .lds-gauge .val{stroke:var(--g);transition:stroke-dashoffset var(--d3) var(--ease)}
+.lds-gauge b{position:absolute;inset:auto 0 16px 0;font:600 30px/1 var(--font-d);font-variant-numeric:tabular-nums}
+.lds-gauge span{position:absolute;inset:auto 0 -4px 0;font-size:12px;color:var(--sb)}
+
+/* ═ خريطةُ المسار: محفّزٌ ← شرطٌ ← إجراءات، موصولةً بالخيط ═ */
+.flowmap{display:flex;align-items:center;gap:0;overflow-x:auto;padding:12px 4px;scrollbar-width:thin}
+.fnode{position:relative;flex:0 0 auto;min-width:150px;max-width:230px;background:var(--cd);border:1px solid var(--ln);border-radius:var(--r);padding:9px 13px;font-size:13px;line-height:1.55;
+  transition:border-color var(--t)}
+.fnode small{display:block;color:var(--sb);font-size:12px}
+.fnode b{font-weight:600}
+.fnode.trg{border-color:color-mix(in srgb,var(--p) 45%,var(--ln));background:color-mix(in srgb,var(--p) 6%,var(--cd))}
+.fnode.cnd{border-style:dashed;border-color:color-mix(in srgb,var(--hot) 70%,var(--ln))}
+.fnode.bad{border-color:var(--bad)} .fnode.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--ln))}
+.fnode a{color:inherit}
+.fwire{flex:0 0 38px;height:2px;background:var(--lnd);position:relative}
+.fwire::before,.fwire::after{content:"";position:absolute;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--cd);border:2px solid var(--lnd)}
+.fwire::before{inset-inline-start:-4px} .fwire::after{inset-inline-end:-4px;background:var(--lnd)}
+.ffan{display:flex;flex-direction:column;gap:8px;position:relative;padding-inline-start:22px}
+.ffan>.fnode::before{content:"";position:absolute;inset-inline-start:-23px;top:50%;width:22px;height:2px;background:var(--lnd)}
+.ffan::before{content:"";position:absolute;inset-inline-start:0;top:26px;bottom:26px;width:2px;background:var(--lnd)}
+.ffan:has(>.fnode:only-child)::before{display:none}
+/* الجريان: ومضةٌ تسير على الوصلة — لمسارٍ مفعَّلٍ عمِل فعلاً خلال ٢٤ ساعة، لا زينة */
+.flowmap.live .fwire{background:color-mix(in srgb,var(--p) 55%,var(--ln));overflow:visible}
+.flowmap.live .fwire i{position:absolute;top:-2px;width:14px;height:6px;border-radius:6px;background:var(--hot);opacity:0}
+@media (prefers-reduced-motion:no-preference){.flowmap.live .fwire i{animation:lds-flow 2.6s var(--ease) infinite}.flowmap.live .fwire~.fwire i{animation-delay:.5s}}
+@keyframes lds-flow{0%{inset-inline-start:0;opacity:0}15%,70%{opacity:1}100%{inset-inline-start:calc(100% - 14px);opacity:0}}
+.flowmap.off{opacity:.6;filter:saturate(.4)}
+.flowcard{border:1px solid var(--ln);border-radius:var(--r);background:var(--cd);margin-bottom:12px;padding:13px 16px}
+.flowcard>header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.flowcard>header b{font-size:14.5px}
+.flowcard>footer{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--sb)}
+/* نبضُ التشغيل: آخرُ ٢٠ تشغيلاً مستطيلاتٍ — أخضرُ نجح، أصفرُ جزئيّ، أحمرُ فشل */
+.runs{display:inline-flex;gap:2px;align-items:flex-end;height:18px;vertical-align:middle}
+.runs i{width:5px;height:100%;border-radius:2px;background:var(--ok)} .runs i.partial{background:var(--hot)} .runs i.failed{background:var(--bad)} .runs i.none{background:var(--bg2)}
+
+/* ═ خريطةُ التكاملات ═ */
+.netmap{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,auto) minmax(0,1fr);align-items:center;position:relative;padding:8px 0}
+.netcol{display:flex;flex-direction:column;gap:12px;z-index:1}
+.netcol.in{align-items:flex-start} .netcol.out{align-items:flex-end}
+.nethub{z-index:1;justify-self:center;width:112px;height:112px;border-radius:50%;background:var(--sbbg);color:#fff;display:grid;place-items:center;text-align:center;font:600 14px var(--font-d);
+  box-shadow:0 0 0 8px var(--cd),0 0 0 9.5px var(--ln)}
+.netnode{display:flex;gap:10px;align-items:center;background:var(--cd);border:1px solid var(--ln);border-inline-start:3px solid var(--nt,var(--lnd));border-radius:var(--r);padding:9px 13px;width:min(290px,100%);color:var(--tx)}
+a.netnode:hover{border-color:var(--nt);color:var(--tx)}
+.netnode .i{font-size:20px;color:var(--nt)}
+.netnode small{display:block;color:var(--sb);font-size:12px}
+.netmap svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.netmap path{fill:none;stroke-width:2;stroke:var(--lnd)}
+.netmap path.ok{stroke:var(--ok)} .netmap path.bad{stroke:var(--bad);stroke-dasharray:3 6} .netmap path.wn{stroke:var(--hot);stroke-dasharray:7 5} .netmap path.g{stroke-dasharray:2 6}
+.netmap circle{fill:var(--hot)}
+.nt-ok{--nt:var(--ok)}.nt-bad{--nt:var(--bad)}.nt-wn{--nt:var(--hot)}.nt-g{--nt:var(--lnd)}
+@media (max-width:760px){.netmap{grid-template-columns:1fr;gap:14px}.netmap svg{display:none}.netcol,.netcol.in,.netcol.out{align-items:stretch}.netnode{width:100%}.nethub{width:auto;height:auto;border-radius:var(--r);padding:10px 20px;box-shadow:none;order:-1}}
+
+/* ═ خطُّ الموافقة: من طلب ← أين تقف ← من حسم ═ */
+.lds-path{display:flex;margin:4px 0 14px;padding:0;list-style:none}
+.lds-path li{flex:1;min-width:0;position:relative;padding-top:26px;font-size:13px;line-height:1.55}
+.lds-path li::before{content:"";position:absolute;top:8px;inset-inline:0;height:2px;background:var(--lnd)}
+.lds-path li:last-child::before{inset-inline-end:auto;width:18px}
+.lds-path li::after{content:"";position:absolute;top:0;inset-inline-start:0;width:18px;height:18px;border-radius:50%;background:var(--cd);border:2px solid var(--lnd)}
+.lds-path li.done::before{background:var(--ok)} .lds-path li.done::after{background:var(--ok);border-color:var(--ok)}
+.lds-path li.bad::after{background:var(--bad);border-color:var(--bad)}
+.lds-path li.now::after{border-color:var(--hot);border-width:5px}
+.lds-path b{font-weight:600;display:block} .lds-path small{color:var(--sb);font-size:12px;display:block;padding-inline-end:10px}
+@media (max-width:640px){.lds-path{flex-direction:column}.lds-path li{padding:0 28px 14px 0;padding-inline:28px 0}.lds-path li::before{top:0;bottom:0;height:auto;width:2px;inset-inline:8px auto}.lds-path li:last-child::before{display:none}}
+
+/* ═ الرسومُ التوضيحيّة: خطوطٌ وعُقدٌ من اللوح نفسِه (lds/art) ═ */
+.lds-art{display:block;width:148px;height:auto;margin:0 auto 10px;color:var(--lnd)}
+.lds-art .a{stroke:var(--p)} .lds-art .h{fill:var(--hot)} .lds-art .s{fill:var(--cd)}
+@media (prefers-reduced-motion:no-preference){.lds-art .a{stroke-dasharray:240;--len:240;animation:lds-draw 1.1s .1s var(--ease) both}.lds-art .h{animation:lds-pop .5s .8s var(--ease) both;transform-box:fill-box;transform-origin:center}}
+.empty:has(.lds-art)::before{content:none}
+.empty{border-style:none;background:none}
+
+/* خلفُ شاشات الدخول: الخيطُ وعُقدُه */
+.lds-thread{position:absolute;inset:0;width:100%;height:100%;color:rgba(255,255,255,.14)}
+.lds-thread .h{fill:var(--hot)}
+@media (prefers-reduced-motion:no-preference){.lds-thread path{stroke-dasharray:2600;--len:2600;animation:lds-draw 2.4s var(--ease) both}}
+.loginbg:has(.lds-thread) .logincard{animation:none}
+
+/* ═ إصلاحاتُ الفيض على الجوال (U1) ═ */
+@media (max-width:760px){
+  .content table:not(.tbl):not(.mini){display:block;overflow-x:auto;max-width:100%}
+  .content :is(pre,code){white-space:pre-wrap;overflow-wrap:anywhere}
+  .content .card{overflow-wrap:anywhere}
+  .content .mini{display:block;overflow-x:auto}
+  .content :is(.inp,select,input,textarea){max-width:100%;min-width:0}
+}
+
+/* ═ اللوحة: عمودُ القرار وسِكّةُ المرجع ═ */
+.dash{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:16px;align-items:start}
+.dash-main,.dash-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.dash-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start}
+.dash .card{margin:0}
+@media (max-width:1080px){.dash{grid-template-columns:minmax(0,1fr)}}
+.turn-row{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--ln);position:relative}
+.turn h3+.turn-row{border-top:0}
+.turn-ico{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:17px;color:var(--p);background:color-mix(in srgb,var(--p) 9%,var(--cd));border:1.5px solid color-mix(in srgb,var(--p) 35%,var(--ln))}
+.turn-row.late .turn-ico{color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--cd));border-color:color-mix(in srgb,var(--bad) 40%,var(--ln))}
+.turn-body{flex:1;min-width:0} .turn-body a{color:var(--tx);font-weight:600;overflow-wrap:anywhere} .turn-body a:hover{color:var(--p)}
+.turn-when{font-size:12.5px;color:var(--sb);white-space:nowrap} .turn-row.late .turn-when{color:var(--bad);font-weight:600}
+.turn-act{display:flex;gap:6px;flex:none}
+.pulse{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--sb);margin-bottom:6px} .pulse b{font:600 22px var(--font-d);color:var(--tx)}
+@media (max-width:640px){.turn-row{flex-wrap:wrap}.turn-body{flex-basis:calc(100% - 60px)}.turn-when{margin-inline-start:48px}.turn-act{margin-inline-start:auto}}
+
+/* ═ شريطُ الحالة: حبّاتٌ على خيطٍ واحد ═ */
+.stagebar{display:flex;gap:0;overflow-x:auto;scrollbar-width:thin;margin:0 0 16px;padding:3px;background:var(--cd);border:1px solid var(--ln);border-radius:var(--r)}
+.stagebar button{flex:1 0 auto;min-height:36px;padding:6px 14px;border:0;background:none;color:var(--sb);font:500 13px var(--font);border-radius:calc(var(--r) - 3px);white-space:nowrap;position:relative;transition:background var(--t),color var(--t)}
+.stagebar button:not(:disabled){cursor:pointer} .stagebar button:not(:disabled):not(.on):hover{background:var(--bg2);color:var(--tx)}
+.stagebar button.on{background:var(--sbbg);color:#fff;font-weight:600;opacity:1}
+.stagebar button.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-inline-end:8px;vertical-align:middle}
+.stagebar button.busy{color:var(--p);background:var(--bg2)}
+[data-theme=dark] .stagebar button.on{background:color-mix(in srgb,var(--p) 30%,var(--bg2))}
+
+/* ═ بياناتُ السجل: المملوءُ عمودان والخالي مطويّ ═ */
+.detail.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));column-gap:26px}
+.detail.two .drow{grid-template-columns:minmax(0,1fr);gap:2px;padding:10px 4px;align-content:start}
+.detail.two .wide{grid-column:1/-1}
+.nilf{margin-top:12px;border-top:1px solid var(--ln);padding-top:10px} .nilf summary{cursor:pointer;color:var(--sb);font-size:13px;font-weight:600}
+.nilf-list{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;align-items:center} .nilf-list span{font-size:12.5px;color:var(--sb);border:1px dashed var(--lnd);border-radius:99px;padding:3px 11px}
+.mpick{position:relative} .mpick summary{list-style:none;cursor:pointer} .mpick summary::-webkit-details-marker{display:none}
+.mpick-list{position:absolute;z-index:20;inset-inline-start:0;top:calc(100% + 6px);min-width:230px;max-height:260px;overflow:auto;background:var(--cd);border:1px solid var(--ln);border-radius:var(--r);box-shadow:var(--sh2,0 12px 32px rgba(10,30,26,.16));padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.mpick:has(:checked) summary{border-color:var(--p);color:var(--p)}
+
+/* ═ ترويسةُ الجوال: صفٌّ واحد، والبحثُ يُفتح من التبويب ═ */
+.sidemore{display:none}
+@media (max-width:900px){
+  .topbar .mhide{display:none!important}
+  .topbar .spacer{display:none}
+  .topbar .bell{order:2;margin-inline-start:auto} .topbar .userbox{order:3}
+  .topbar form.inline{order:4;flex:1 1 40%} .topbar form.inline select.inp{max-width:none!important;width:100%}
+  .topbar .gsearch{order:5;display:none;flex:1 1 100%;max-width:none}
+  html[data-msearch] .topbar .gsearch,.topbar .gsearch:focus-within{display:block}
+  .sidemore{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 12px;border-top:1px solid rgba(255,255,255,.1)}
+  .sidemore :is(a,button){width:100%;display:block;text-align:start;padding:9px 10px;border:0;border-radius:9px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.86);font:500 13px var(--font);cursor:pointer}
+}
+/* جداولُ وصفوفٌ كانت تفيض على الجوال */
+@media (max-width:760px){
+  .content :is(.filters,.toolbar,.crow){min-width:0;max-width:100%}
+  .content .card{min-width:0;max-width:100%}
+  .rh-acts{display:flex;overflow-x:auto;max-width:100%;scrollbar-width:none}
+}
+@media (max-width:760px){
+  .content .card:has(>.tbl){overflow-x:auto}
+  .content .bdg{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  .content h3{flex-wrap:wrap;min-width:0}
+}

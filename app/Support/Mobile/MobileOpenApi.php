@@ -237,6 +237,16 @@ class MobileOpenApi
         ]];
     }
 
+    /** يضيف `refs` إلى غلاف القائمة: أسماءُ السجلّات المرتبطة `{حقل: {معرّف: اسم}}` للحقول الظاهرة وحدها */
+    private static function withRefs(array $envelope): array
+    {
+        $envelope['properties']['refs'] = ['type' => 'object',
+            'description' => 'أسماءُ السجلّات المرتبطة: {مفتاح الحقل: {المعرّف: الاسم}} — للحقول الظاهرة لدور المستخدم وحدها',
+            'additionalProperties' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']]];
+
+        return $envelope;
+    }
+
     /** غلافُ قائمةٍ مرقَّمة (نمطُ `Api::list`) */
     private static function listEnvelope(array $itemSchema): array
     {
@@ -267,7 +277,7 @@ class MobileOpenApi
         $int = ['type' => 'integer'];
 
         // (خطّة التطبيق · المرحلة ٤) وصفاتُ التعاون/العميل/سير العمل — ملفٌّ منفصل يُضمّ هنا
-        return MobileWorkflowSpec::opMeta() + [
+        return MobileOperationsSpec::opMeta() + MobileWorkflowSpec::opMeta() + [
             // ── B · المصادقة (عامّة) ──
             'mobile.auth.login' => [
                 'tag' => 'auth', 'bodyRequired' => true,
@@ -560,7 +570,7 @@ class MobileOpenApi
                 'errors' => ['403', '404', '409', '422', '428']],
             'mobile.resource.index' => ['tag' => 'crud', 'summary' => 'قائمةُ سجلّاتِ وحدةٍ مُنطَّقة (hub_scope + تضييقُ السياق)',
                 'params' => ['q', 'status', 'page', 'per', 'sort', 'dir', 'fields', 'updated_since', 'trash'],
-                'ok' => self::listEnvelope($ref('Record')), 'errors' => ['403', '404']],
+                'ok' => self::withRefs(self::listEnvelope($ref('Record'))), 'errors' => ['403', '404']],
             'mobile.resource.store' => ['tag' => 'crud', 'bodyRequired' => true, 'created' => true,
                 'summary' => 'إنشاءُ سجلٍّ (Idempotency-Key · مالكُ الجوال)',
                 'params' => ['Idempotency-Key'], 'body' => $ref('RecordWrite'),
@@ -593,7 +603,7 @@ class MobileOpenApi
         $i = ['type' => 'integer'];
         $dt = ['type' => 'string', 'format' => 'date-time', 'nullable' => true];
 
-        return MobileWorkflowSpec::schemas() + MobileOpenApiFieldOps::schemas() + [
+        return MobileOperationsSpec::schemas() + MobileWorkflowSpec::schemas() + MobileOpenApiFieldOps::schemas() + [
             'Error' => ['type' => 'object', 'required' => ['error', 'code', 'message'], 'properties' => [
                 'error' => ['type' => 'string', 'description' => 'الرسالة (مفتاح التوافق القديم)'],
                 'code' => ['type' => 'string', 'enum' => array_keys(Api::CODES)],
@@ -707,7 +717,7 @@ class MobileOpenApi
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,
-                'resolved' => $b, 'has_attachment' => $b,
+                'resolved' => $b, 'edited' => $b, 'task_id' => $sN, 'has_attachment' => $b,
                 'attachment' => ['$ref' => '#/components/schemas/MessageAttachment'],
                 'reactions' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['emoji' => $s, 'count' => $i, 'mine' => $b]]],
                 'created_at' => $dt, 'replies' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
@@ -872,7 +882,7 @@ class MobileOpenApi
             'tracking' => 'التتبّع الميدانيّ (بموافقة)',
             'sync' => 'المزامنة التزايُدية',
             'health' => 'الصحّة',
-        ] + MobileWorkflowSpec::tags() + MobileOpenApiFieldOps::TAGS;
+        ] + MobileOperationsSpec::tags() + MobileWorkflowSpec::tags() + MobileOpenApiFieldOps::TAGS;
         $out = [];
         foreach ($t as $name => $desc) $out[] = ['name' => $name, 'description' => $desc];
 
@@ -1116,6 +1126,7 @@ class MobileOpenApi
             'mobile.resource.index' => 'crud', 'mobile.resource.store' => 'crud', 'mobile.resource.show' => 'crud',
             'mobile.resource.update' => 'crud', 'mobile.resource.patch' => 'crud', 'mobile.resource.destroy' => 'crud',
         ];
+        $map += MobileOperationsSpec::areas();
         $map += MobileWorkflowSpec::areas();   // (المرحلة ٤) مجالاتُ مساراتها بالاسم
         if (isset($map[$name])) return $map[$name];
         if (isset(MobileOpenApiFieldOps::AREAS[$name])) return MobileOpenApiFieldOps::AREAS[$name];

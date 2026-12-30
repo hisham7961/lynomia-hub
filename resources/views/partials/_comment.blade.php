@@ -7,13 +7,12 @@
     // الحضور اختياري: تمرّره قناة الفريق، ولا تعرفه شاشات السجلات
     $online = ($presence ?? [])[$c->user_id]['online'] ?? false;
 @endphp
-<div class="cmt {{ $c->pinned ? 'pin' : '' }}" id="c-{{ $c->id }}" style="margin-inline-start:{{ min($depth, 2) * 26 }}px">
+<div class="cmt {{ $c->pinned ? 'pin' : '' }} {{ $depth ? 'sub-c' : '' }} {{ $c->user_id === auth()->id() ? 'mine' : '' }}" id="c-{{ $c->id }}">
     <div class="chead">
-        <span style="position:relative;flex:none;display:inline-block">
-            <span class="ava sm">{{ mb_substr($users[$c->user_id] ?? '؟', 0, 1) }}</span>
+        <span class="cv-ava {{ 'h-' . \App\Support\Platform\Modules\Face::HUES[crc32((string) $c->user_id) % 8] }}">
+            <span>{{ mb_substr($users[$c->user_id] ?? '؟', 0, 1) }}</span>
             @if ($online)
-                <span class="onlinedot" title="متصل الآن" style="position:absolute;inset-inline-end:-1px;bottom:0;width:9px;height:9px;
-                            border-radius:50%;background:var(--ok);border:2px solid var(--bg)"></span>
+                <i class="onlinedot" title="متصل الآن"><span class="vh">متصل الآن</span></i>
             @endif
         </span>
         <b>{{ $users[$c->user_id] ?? 'مستخدم محذوف' }}</b>
@@ -31,22 +30,22 @@
         <a class="sub" href="{{ route('file.show', ['path' => $c->att, 'dl' => 1]) }}" title="تنزيل المرفق">⬇</a>
     @endif
     {{-- التفاعلات: الموجودة تظهر بعدّها، والضغط يضيف أو يزيل --}}
-    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+    <div class="cv-re">
         @foreach ($reactions[$c->id] ?? [] as $emoji => $who)
             <form method="POST" action="{{ route('comments.react', $c->id) }}" class="inline">
                 @csrf<input type="hidden" name="emoji" value="{{ $emoji }}">
-                <button class="bdg {{ in_array($emoji, $myReacts, true) ? 'ok' : '' }}" style="cursor:pointer;border:0"
+                <button class="cv-emo {{ in_array($emoji, $myReacts, true) ? 'on' : '' }}"
                         title="{{ collect($who)->pluck('name')->implode('، ') }}">{{ $emoji }} {{ count($who) }}</button>
             </form>
         @endforeach
-        <details class="inline" style="position:relative">
-            <summary class="sub" style="cursor:pointer;list-style:none" aria-label="أضف تفاعلاً">➕🙂</summary>
-            <div style="position:absolute;z-index:20;background:var(--cd);border:1px solid var(--brd);border-radius:10px;padding:4px 6px;display:flex;gap:2px;top:calc(100% + 4px);inset-inline-start:0">
+        <details class="inline cv-add">
+            <summary class="lnkbtn" title="أضف تفاعلاً" aria-label="أضف تفاعلاً">☺</summary>
+            <div class="cv-pop">
                 @foreach (\App\Http\Controllers\Web\CommentController::REACTIONS as $e)
                     @continue(isset($reactions[$c->id][$e]) && in_array($e, $myReacts, true))
                     <form method="POST" action="{{ route('comments.react', $c->id) }}" class="inline">
                         @csrf<input type="hidden" name="emoji" value="{{ $e }}">
-                        <button class="lnk" style="font-size:16px" aria-label="تفاعل {{ $e }}">{{ $e }}</button>
+                        <button class="lnkbtn" aria-label="تفاعل {{ $e }}">{{ $e }}</button>
                     </form>
                 @endforeach
             </div>
@@ -56,7 +55,7 @@
         @if ($depth === 0)
             <details class="creply">
                 <summary class="sub">↩ رد</summary>
-                <form method="POST" action="{{ route('comments.store') }}" style="margin-top:6px">
+                <form method="POST" action="{{ route('comments.store') }}">
                     @csrf
                     <input type="hidden" name="module" value="{{ $c->module }}">
                     <input type="hidden" name="record_id" value="{{ $c->record_id }}">
@@ -87,12 +86,12 @@
         {{-- §22 تعديلٌ لصاحب الرسالة (غيرِ المحوَّلة لمهمة) — نموذجٌ يُكشف بلا جافاسكربت --}}
         @if ($c->user_id === auth()->id() && ! $c->task_id)
             <details class="inline">
-                <summary class="lnk sub" style="cursor:pointer;display:inline">✏ تعديل</summary>
-                <form method="POST" action="{{ route('comments.edit', $c->id) }}" style="margin-top:6px">
+                <summary class="lnk sub">✏ تعديل</summary>
+                <form method="POST" action="{{ route('comments.edit', $c->id) }}">
                     @csrf
                     <label class="vh" for="edit-{{ $c->id }}">تعديل النص</label>
                     <textarea class="inp" id="edit-{{ $c->id }}" name="body" rows="2" maxlength="4000" required>{{ $c->body }}</textarea>
-                    <button class="btn sm" type="submit" style="margin-top:6px">حفظ التعديل</button>
+                    <button class="btn sm" type="submit">حفظ التعديل</button>
                 </form>
             </details>
         @endif

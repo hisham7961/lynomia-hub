@@ -67,7 +67,8 @@ class ControlCenterUiKitTest extends TestCase
         ];
         $full = view('partials.cc.trend', ['series' => $series, 'unit' => 'ms'])->render();
         $this->assertStringNotContainsString('سيبدأ القياس من الآن', $full);
-        $this->assertStringContainsString('height:100%', $full);   // عمودُ الذروة (pct=100)
+        $this->assertMatchesRegularExpression('/<td>[^<]+<\/td><td class="mono">5 ms<\/td>/', $full,
+            'النقاطُ مقروءةٌ جدولاً داخل المخطّط ولو بلا سكربت');   // عمودُ الذروة (pct=100)
         $this->assertStringContainsString('ms', $full);            // الوحدةُ في التلميح
     }
 

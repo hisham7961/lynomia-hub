@@ -6,7 +6,6 @@
     $dt = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('m-d H:i') : '—';
     $sevTone = fn ($s) => ['high' => 'bad', 'warning' => 'wn', 'notice' => 'i', 'info' => 'g'][$s] ?? 'g';
     $outTone = fn ($o) => ['success' => 'ok', 'failed' => 'bad', 'denied' => 'wn'][$o] ?? 'g';
-    $base = fn (array $q = []) => route('mobileplatform.index', array_merge(['tab' => 'security'], $q));
     // فئاتٌ أمنيّةٌ ذاتُ صلةٍ بالجوال للترشيح (تُتحقَّق خادميّاً ضد SecurityEvents)
     $cats = ['security' => 'الأمنيّة كلُّها', 'AUTH_SUCCESS' => 'دخول ناجح', 'AUTH_FAILURE' => 'دخول فاشل',
         'MFA_CHALLENGE' => 'تحدّي MFA', 'MFA_FAILURE' => 'فشل MFA', 'STEP_UP_SUCCESS' => 'تصعيد ناجح',
@@ -14,77 +13,54 @@
         'SUSPICIOUS_ACTIVITY' => 'نشاط مريب'];
 @endphp
 
-@include('partials.cc.kpis', ['items' => [
-    ['label' => 'قيودُ تدقيقِ الجوال', 'value' => number_format($auditStats['total']), 'tone' => 'ok',
-        'sub' => 'آخرَ ' . $auditStats['days'] . ' يوماً'],
-    ['label' => 'أحداثٌ أمنيّة', 'value' => number_format($auditStats['security']),
-        'tone' => $auditStats['security'] > 0 ? 'wn' : '', 'sub' => 'مُصنّفةٌ عبر SecurityEvents'],
-    ['label' => 'تنصيباتٌ نشطة (٧ أيام)', 'value' => number_format($adoption['active_7d']), 'tone' => 'ok',
-        'sub' => 'من ' . number_format($adoption['total']) . ' تنصيباً'],
-    ['label' => 'المصادقة', 'value' => 'مُنفَّذة', 'tone' => 'ok', 'sub' => 'تدويرٌ + MFA + Step-Up'],
-]])
-
 {{-- موقفُ أمنِ المصادقة (§32/§33) — حقائقُ العقد الحيّ + بطاقةُ الجاهزية --}}
-<div class="card kid wide">
-    <h3>🛡️ موقفُ أمنِ مصادقةِ الجوال</h3>
-    <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))">
-        @foreach ($posture['rows'] as $row)
-            <div class="stat" style="align-items:flex-start">
-                <span>{{ $row['label'] }}</span>
-                <span class="bdg {{ MobilePlatform::TONE[$row['state']] ?? 'g' }}">{{ MobilePlatform::LABEL[$row['state']] ?? $row['state'] }}</span>
-            </div>
-        @endforeach
+<section class="tc-guard">
+    <div class="tale">
+        <h3>موقفُ أمنِ مصادقةِ الجوال</h3>
+        <dl>
+            <div><dt>نوعُ الجلسة</dt><dd>{{ $posture['auth']['type'] ?? '—' }} — مستقلّةٌ عن {{ $posture['auth']['independent_of'] ?? '/api/v1' }}</dd></div>
+            <div><dt>رمزُ الوصول</dt><dd>قصيرُ الأجل، مُخزَّنٌ sha256 خادميّاً، لا يُسجَّل قط</dd></div>
+            <div><dt>دفاعُ التدوير</dt><dd>{{ $posture['auth']['refresh_token']['reuse_defense'] ?? '—' }}</dd></div>
+            <div><dt>MFA / Step-Up</dt><dd>{{ implode('، ', (array) ($posture['auth']['mfa']['methods'] ?? [])) }} / {{ implode('، ', (array) ($posture['auth']['step_up']['methods'] ?? [])) }}</dd></div>
+        </dl>
+        <a class="btn ghost xs" href="{{ route('control.index') }}">مركزُ التحكّم — السجلّ الأمنيّ الكامل ←</a>
     </div>
-    <table class="mini" style="margin-top:8px">
-        <tr><td>نوعُ الجلسة</td><td class="sub">{{ $posture['auth']['type'] ?? '—' }} — مستقلّةٌ عن {{ $posture['auth']['independent_of'] ?? '/api/v1' }}</td></tr>
-        <tr><td>رمزُ الوصول</td><td class="sub">قصيرُ الأجل · مُخزَّنٌ sha256 خادميّاً · لا يُسجَّل قط</td></tr>
-        <tr><td>دفاعُ التدوير</td><td class="sub">{{ $posture['auth']['refresh_token']['reuse_defense'] ?? '—' }}</td></tr>
-        <tr><td>MFA / Step-Up</td><td class="sub">{{ implode('، ', (array) ($posture['auth']['mfa']['methods'] ?? [])) }} / {{ implode('، ', (array) ($posture['auth']['step_up']['methods'] ?? [])) }}</td></tr>
-    </table>
-    <p class="sub" style="margin-top:6px">للسجلِّ الأمنيِّ الكامل عبر المنصّات: <a class="btn ghost xs" href="{{ route('control.index') }}">مركزُ التحكّم ←</a></p>
-</div>
+    <ul class="tc-checks">
+        @foreach ($posture['rows'] as $row)
+            <li class="{{ ['ok' => 't-ok', 'wn' => 't-wn', 'bad' => 't-bad'][MobilePlatform::TONE[$row['state']] ?? 'g'] ?? 't-g' }}"><b>{{ $row['label'] }}</b><span class="tc-lamp">{{ MobilePlatform::LABEL[$row['state']] ?? $row['state'] }}</span></li>
+        @endforeach
+    </ul>
+</section>
 
 {{-- تبنّي الإصدارات والمنصّات (§36) — تليمتري حقيقيّ (صادقٌ فارغٌ قبل الإطلاق) --}}
-<div class="card kid wide">
-    <h3>📈 تبنّي الإصدارات والمنصّات</h3>
+<section class="tc-plain">
+    <h3>تبنّي الإصدارات والمنصّات <small>{{ number_format($adoption['active_7d']) }} نشطة في ٧ أيام من {{ number_format($adoption['total']) }} تنصيباً</small></h3>
     @if ($adoption['total'] === 0)
-        @include('partials.empty', ['text' => 'لا تنصيباتِ جوالٍ بعد — يظهر التبنّي حين يُطلَق التطبيق (صادقٌ فارغٌ، لا اختلاق)', 'icon' => '📭'])
+        <p class="tc-none">لا تنصيباتِ جوالٍ بعد — يظهر التبنّي حين يُطلَق التطبيق.</p>
     @else
-        <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))">
-            @foreach ($adoption['platforms'] as $p => $n)
-                <div class="stat"><span>{{ strtoupper($p) }}</span><b>{{ number_format($n) }}</b><span>تنصيب</span></div>
-            @endforeach
+        <div class="tc-two">
+            <ul class="tc-av">@foreach ($adoption['platforms'] as $p => $n)<li class="t-ok" style="--w:{{ max(1, round($n * 100 / $adoption['total'])) }}%"><span>{{ strtoupper($p) }}</span><b>{{ number_format($n) }}</b></li>@endforeach</ul>
+            <ul class="tc-av">@foreach ($adoption['versions'] as $v => $n)<li class="t-g" style="--w:{{ max(1, round($n * 100 / $adoption['total'])) }}%"><span class="mono">{{ $v }}</span><b>{{ number_format($n) }}</b></li>@endforeach</ul>
         </div>
-        <p class="sub" style="margin-top:8px">توزيعُ إصدارِ التطبيق (الأعلى):</p>
-        <table class="mini">
-            <tr><th>الإصدار</th><th>التنصيبات</th></tr>
-            @foreach ($adoption['versions'] as $v => $n)
-                <tr><td class="mono">{{ $v }}</td><td>{{ number_format($n) }}</td></tr>
-            @endforeach
-        </table>
     @endif
-</div>
+</section>
 
 {{-- تدقيقُ الجوال (§35) + أحداثٌ أمنيّة (§34) — source=mobile، أعمدةٌ آمنة --}}
-<div class="card kid wide">
-    <h3>🧾 تدقيقُ الجوال</h3>
+<section class="tc-plain">
+    <h3>تدقيقُ الجوال <small>{{ number_format($auditStats['total']) }} قيداً آخرَ {{ $auditStats['days'] }} يوماً، منها {{ number_format($auditStats['security']) }} أمنيّة</small></h3>
     @if (! empty($auditStats['top_categories']))
-        <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr))">
-            @foreach ($auditStats['top_categories'] as $cat => $n)
-                <div class="stat"><span class="sub">{{ MobilePlatform::categoryLabel($cat) }}</span><b>{{ number_format($n) }}</b></div>
-            @endforeach
-        </div>
+        <ul class="tc-facts">@foreach ($auditStats['top_categories'] as $cat => $n)<li><b>{{ number_format($n) }}</b>{{ MobilePlatform::categoryLabel($cat) }}</li>@endforeach</ul>
     @endif
 
-    <form method="GET" class="toolbar" style="gap:6px;margin:10px 0">
+    <form method="GET" class="tc-pick">
         <input type="hidden" name="tab" value="security">
-        <select class="inp" name="category" style="max-width:170px">
+        <select class="inp" name="category" aria-label="الفئة">
             <option value="">كلُّ الفئات</option>
             @foreach ($cats as $val => $label)
                 <option value="{{ $val }}" @selected($filters['category'] === $val)>{{ $label }}</option>
             @endforeach
         </select>
-        <select class="inp" name="outcome" style="max-width:130px">
+        <select class="inp" name="outcome" aria-label="المآل">
             <option value="">كلُّ المآلات</option>
             <option value="success" @selected($filters['outcome'] === 'success')>ناجح</option>
             <option value="failed" @selected($filters['outcome'] === 'failed')>فاشل</option>
@@ -93,22 +69,17 @@
         <button class="btn ghost sm" type="submit">ترشيح</button>
     </form>
 
-    <table class="mini">
-        <tr><th>الوقت</th><th>المستخدم</th><th>الفعل</th><th>الفئة</th><th>الشدّة</th><th>المآل</th><th>IP</th></tr>
+    <ol class="tc-shots">
         @forelse ($audit as $a)
-            <tr>
-                <td class="sub">{{ $dt($a->created_at) }}</td>
-                <td>{{ $a->user_name ?? '—' }}</td>
-                <td>{{ $a->action }}</td>
-                <td class="sub">{{ MobilePlatform::categoryLabel($a->category) }}</td>
-                <td>@if ($a->severity)<span class="bdg {{ $sevTone($a->severity) }}">{{ $a->severity }}</span>@else—@endif</td>
-                <td>@if ($a->outcome)<span class="bdg {{ $outTone($a->outcome) }}">{{ $a->outcome }}</span>@else—@endif</td>
-                <td class="mono sub">{{ $a->ip ?: '—' }}</td>
-            </tr>
+            <li class="{{ ['ok' => 't-ok', 'wn' => 't-wn', 'bad' => 't-bad'][$outTone($a->outcome)] ?? 't-g' }}">
+                <time class="mono">{{ $dt($a->created_at) }}</time><span class="tc-lamp">{{ $a->outcome ?: '—' }}</span>
+                <span><b>{{ $a->user_name ?? '—' }}</b> {{ $a->action }}</span>
+                <span>{{ MobilePlatform::categoryLabel($a->category) }} @if ($a->severity)<span class="bdg {{ $sevTone($a->severity) }}">{{ $a->severity }}</span>@endif</span>
+                <span class="mono">{{ $a->ip ?: '—' }}</span></li>
         @empty
-            <tr><td colspan="7" class="sub" style="text-align:center;padding:12px">لا قيودَ تدقيقِ جوالٍ مطابقة (صادقٌ فارغٌ قبل الإطلاق)</td></tr>
+            <li class="nil">لا قيودَ تدقيقِ جوالٍ مطابقة</li>
         @endforelse
-    </table>
+    </ol>
     {{ $audit->links('partials.pagination_simple') }}
-    <p class="sub" style="margin-top:8px">قيودٌ ذاتُ <span class="mono">source=mobile</span> فقط — السكّةُ القائمة (لا مخزنَ ثانٍ)، بأعمدةٍ آمنة (لا before/after).</p>
-</div>
+    <p class="sub">قيودٌ ذاتُ <span class="mono">source=mobile</span> فقط — السكّةُ القائمة (لا مخزنَ ثانٍ)، بأعمدةٍ آمنة (لا before/after).</p>
+</section>

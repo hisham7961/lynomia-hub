@@ -6,32 +6,18 @@
      «401» رسالةٌ صحيحةٌ عديمةُ النفع: أمفتاحُ البوّابةِ خاطئٌ أم اعتمادُ
      المزوّدِ عندها؟ الرمزُ واحدٌ والإصلاحُ مختلفٌ تماماً. --}}
 
-@php
-    $tone = ['ok' => ['ok', '✅'], 'broken' => ['', '⛔'], 'unknown' => ['wn', '❔']];
-@endphp
-
-<div class="hero">
-    <div>
-        <h2>🩺 التشخيص</h2>
-        <div class="sub">
-            أربعُ حلقاتٍ مرتّبةٍ بالاعتماد — <b>وأوّلُ مقطوعةٍ تُوقِف القراءة</b>.
-            فلا معنى لفحصِ اعتمادٍ ما دامت البوّابةُ لا تردّ.
-        </div>
-    </div>
-</div>
+<div class="tk-top"><h2>التشخيص</h2><p>أوّلُ حلقةٍ مقطوعةٍ تُوقِف القراءة</p></div>
 
 @include('ai._sections')
 
 {{-- ═══ شجرةُ القرار ═══ --}}
-<div class="card">
+<section class="ck-chain">
     <h3>سلسلةُ الاعتماد</h3>
-
+    <ol>
     @foreach ($chain as $link)
-        @php([$t, $icon] = $tone[$link['state']] ?? ['wn', '❔'])
-        <div class="row" style="border-top:1px solid var(--line);padding:10px 0;gap:10px;flex-wrap:wrap;align-items:flex-start">
-            <span class="bdg {{ $t }}">{{ $icon }}
-                {{ $link['state'] === 'ok' ? 'سليم' : ($link['state'] === 'broken' ? 'مقطوع' : 'غيرُ معلوم') }}</span>
-            <div style="flex:1;min-width:240px">
+        <li class="{{ $link['state'] }}">
+            <i aria-hidden="true">{{ $link['state'] === 'ok' ? '✓' : ($link['state'] === 'broken' ? '✕' : '؟') }}</i>
+            <div><span class="ck-st">{{ $link['state'] === 'ok' ? 'سليم' : ($link['state'] === 'broken' ? 'مقطوع' : 'غيرُ معلوم') }}</span>
                 <b>{{ $link['label'] }}</b>
                 <div class="sub mut">{!! e($link['why']) !!}</div>
                 @if ($link['fix'])
@@ -42,16 +28,17 @@
                 <span class="bdg wn">تقف القراءةُ هنا</span>
             @endif
             @if ($link['route'] && $link['state'] !== 'ok')
-                <a class="btn sm" href="{{ route($link['route']) }}">افتح</a>
+                <a class="btn p sm" href="{{ route($link['route']) }}">افتح</a>
             @endif
-        </div>
+        </li>
     @endforeach
-</div>
+    </ol>
+</section>
 
 {{-- ═══ التصالحُ مع البوّابة (W9 · §١٧) ═══
      قاعدتان مستقلّتان تفترقان، والاستعادةُ الجزئيّةُ أوضحُ أبوابِ الافتراق:
      نماذجُ في سلسلةِ توجيهٍ لا وجودَ لها عند البوّابة. --}}
-<div class="card">
+<div class="ai-form">
     <h3>التصالحُ مع البوّابة</h3>
     <div class="sub mut">
         نموذجٌ في Hub بلا نظيرٍ عند البوّابةِ يُوسَم <b>يتيماً</b> ويُستبعَد من
@@ -59,7 +46,7 @@
         الوسمُ في التصالحِ التالي. <b>ولا يُستورَد نموذجٌ ولا يُحذَف صفّ.</b>
     </div>
 
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+    <div class="pv-do">
         <form method="POST" action="{{ route('ai.reconcile') }}">@csrf
             <button class="btn sm">🔍 معاينة <span class="mut">(لا تكتب)</span></button>
         </form>
@@ -72,7 +59,7 @@
     </div>
 
     @if (! empty($recon))
-        <div class="sub" style="margin-top:10px">
+        <div class="sub">
             <span class="bdg {{ $recon['applied'] ? 'ok' : 'wn' }}">
                 {{ $recon['applied'] ? 'كُتب الوسم' : 'معاينةٌ — لم يُكتَب شيء' }}
             </span>
@@ -109,7 +96,7 @@
 </div>
 
 {{-- ═══ آخرُ الفحوص — بعد المُطهِّرِ عند مصدرِها ═══ --}}
-<div class="card">
+<section class="ck-log">
     <h3>آخرُ الفحوص <span class="mut">({{ count($probes) }})</span></h3>
     <div class="sub mut">
         <b>كلُّ رسالةِ خطأٍ هنا مرّت بمُطهِّرِ الأسرارِ عند كتابتِها</b> — ولا
@@ -117,16 +104,16 @@
     </div>
 
     @forelse ($probes as $p)
-        <div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap;align-items:flex-start">
+        <div class="ck-row">
             <span class="bdg {{ $p['up'] === true ? 'ok' : ($p['up'] === false ? '' : 'wn') }}">
                 {{ $p['up'] === true ? 'ناجح' : ($p['up'] === false ? 'فاشل' : 'لم يُجرَّب') }}
             </span>
-            <span class="mut" style="width:70px">{{ $p['scope'] }}</span>
-            <b style="flex:1;min-width:180px">{{ $p['name'] }}</b>
+            <span class="mut">{{ $p['scope'] }}</span>
+            <b>{{ $p['name'] }}</b>
             <span class="mut mono ltr">{{ $p['at'] ?? '—' }}</span>
             @if ($p['ms'] !== null)<span class="mut mono ltr">{{ $p['ms'] }}ms</span>@endif
             @if ($p['error'])
-                <div style="width:100%" class="sub mut mono ltr">{{ $p['error'] }}</div>
+                <div class="sub mut mono ltr">{{ $p['error'] }}</div>
             @endif
         </div>
     @empty
@@ -135,6 +122,6 @@
             <div class="sub">افحص البوّابةَ من الإعدادات، ثمّ افحص اعتمادَ مزوّدٍ ونموذجاً.</div>
         </div>
     @endforelse
-</div>
+</section>
 
 @endsection

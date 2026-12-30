@@ -16,9 +16,7 @@
     <div>
         <h2>🛡️ مركز النقاط الطرفية</h2>
         <div class="sub">
-            أجهزةُ الشركة المسجَّلة بمفتاحٍ عامّ (الخاصُّ لا يغادر الجهاز) — الوضعيّةُ
-            تُعرَض كما بلّغها النظامُ فعلاً: ما مُنعت قراءتُه «غير مُهيّأ» لا يُدّعى،
-            وسياساتُ USB بلا MDM رصدٌ فقط.
+            أسطولُ أجهزة الشركة، ووضعيّةُ كلِّ جهازٍ كما بلّغها نظامُه فعلاً
         </div>
     </div>
     @if (hub_is_owner())
@@ -40,65 +38,50 @@
     </div>
 @endif
 
-<div class="cards">
-    <div class="stat"><span class="ico">💻</span><b>{{ $stats['total'] }}</b><span>أجهزة مسجَّلة</span></div>
-    <div class="stat"><span class="ico">🟢</span><b>{{ $stats['active'] }}</b><span>نشطة</span></div>
-    <div class="stat"><span class="ico">📵</span><b>{{ $stats['silent'] }}</b><span>صامتة عن النبض (&gt; {{ $intervalMin * 3 }} دقيقة)</span></div>
-    <div class="stat"><span class="ico">📨</span><b>{{ $stats['events7'] }}</b><span>أحداث آخر ٧ أيام</span></div>
-</div>
+<ul class="tc-facts">
+    <li><b>{{ $stats['total'] }}</b>أجهزة مسجَّلة</li>
+    <li class="t-ok"><b>{{ $stats['active'] }}</b>نشطة</li>
+    <li class="{{ $stats['silent'] ? 't-wn' : '' }}"><b>{{ $stats['silent'] }}</b>صامتة عن النبض (أكثر من {{ $intervalMin * 3 }} دقيقة)</li>
+    <li><b>{{ $stats['events7'] }}</b>أحداث آخر ٧ أيام</li>
+</ul>
 
-<div class="card">
-    <h3 class="cardtitle">🗂️ الأسطول</h3>
-    @if ($devices->isEmpty())
-        <div class="sub">لا جهازَ مسجَّلاً بعد — يُسَكّ رمزُ تسجيلٍ (مالك/مراقب + تصعيدُ هوية) ويُشغَّل الوكيلُ على الجهاز.</div>
-    @else
-        <table class="mini">
-            <thead><tr><th>الجهاز</th><th>الحامل</th><th>الوضعيّة</th><th>آخر نبضة</th><th>الحالة</th></tr></thead>
-            <tbody>
-            @foreach ($devices as $d)
-                @php
-                    $p = is_array($d->posture) ? $d->posture : [];
-                    $pOk = count(array_filter($p, fn ($v) => $v === 'active'));
-                    $pNc = count(array_filter($p, fn ($v) => $v !== 'active' && $v !== 'inactive'));
-                    [$stLabel, $stTone] = $epStatus[$d->status] ?? [$d->status, 'wn'];
-                @endphp
-                <tr>
-                    <td>
-                        <a href="{{ route('endpoints.show', $d->id) }}">{{ $d->hostname }}</a>
-                        <div class="sub">{{ $d->os }}{{ $d->agent_version ? ' · وكيل ' . $d->agent_version : '' }}</div>
-                    </td>
-                    <td>{{ $holders->get($d->employee_id)?->name ?? '—' }}</td>
-                    <td>
-                        @if ($p === [])
-                            <span class="sub">لا قراءةَ بعد</span>
-                        @else
-                            {{-- «سليمة x/y» عدُّ القراءات 'active' **الصادقة** فقط — والمجهول/الممنوع يُعَدّ «غير مُهيّأ» --}}
-                            سليمة {{ $pOk }}/{{ count($p) }}@if ($pNc > 0) · <span class="bdg wn">غير مُهيّأ {{ $pNc }}</span>@endif
-                        @endif
-                    </td>
-                    <td class="sub">
-                        {{ $d->last_heartbeat_at?->format('Y-m-d H:i') ?? 'لم ينبض بعد' }}
-                        @if (in_array($d->id, $silentIds, true)) <span class="bdg wn">صامت</span>@endif
-                    </td>
-                    <td class="acts"><span class="bdg {{ $stTone }}">{{ $stLabel }}</span></td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    @endif
-</div>
+{{-- الأسطول: كلُّ جهازٍ شاشةٌ عليها حاملُه ونبضُه، وفحوصُه لمباتٌ أسفلها --}}
+@if ($devices->isEmpty())
+    @include('partials.empty', ['icon' => '💻', 'text' => 'لا جهازَ مسجَّلاً بعد — يُسَكّ رمزُ تسجيلٍ (مالك/مراقب + تصعيدُ هوية) ويُشغَّل الوكيلُ على الجهاز.'])
+@else
+    <ul class="tc-fleet">
+        @foreach ($devices as $d)
+            @php
+                $p = is_array($d->posture) ? $d->posture : [];
+                $pOk = count(array_filter($p, fn ($v) => $v === 'active'));
+                $pNc = count(array_filter($p, fn ($v) => $v !== 'active' && $v !== 'inactive'));
+                [$stLabel, $stTone] = $epStatus[$d->status] ?? [$d->status, 'wn'];
+                $mute = in_array($d->id, $silentIds, true);
+            @endphp
+            <li class="{{ $d->status === 'locked' ? 't-bad' : ($mute || $d->status !== 'active' || $pNc ? 't-wn' : ($d->last_heartbeat_at ? 't-ok' : 't-g')) }}">
+                <a class="scr" href="{{ route('endpoints.show', $d->id) }}">
+                    <b class="ltr">{{ $d->hostname }}</b>
+                    <span>{{ $holders->get($d->employee_id)?->name ?? 'بلا حامل' }}</span>
+                    <small class="ltr">{{ $d->os }}{{ $d->agent_version ? ' · agent ' . $d->agent_version : '' }}</small>
+                </a>
+                <p><span class="bdg {{ $stTone }}">{{ $stLabel }}</span>@if ($mute) <span class="bdg wn">صامت</span>@endif
+                    <small>{{ $d->last_heartbeat_at ? 'نبضة ' . $d->last_heartbeat_at->format('Y-m-d H:i') : 'لم ينبض بعد' }}</small></p>
+                {{-- «سليمة x/y» عدُّ القراءات 'active' **الصادقة** فقط — والمجهول/الممنوع يُعَدّ «غير مُهيّأ» --}}
+                <p>@if ($p === [])<small>لا قراءةَ بعد</small>
+                    @else<span class="pins" aria-hidden="true">@foreach ($p as $v)<i class="{{ $v === 'active' ? 't-ok' : ($v === 'inactive' ? 't-bad' : 't-g') }}"></i>@endforeach</span><small>سليمة {{ $pOk }}/{{ count($p) }}@if ($pNc > 0) · غير مُهيّأ {{ $pNc }}@endif</small>@endif</p>
+            </li>
+        @endforeach
+    </ul>
+@endif
 
 @if (hub_is_owner() || hub_monitor())
-    <div class="card">
-        <h3 class="cardtitle">🔑 تسجيلُ جهازٍ جديد</h3>
-        <div class="sub" style="margin-bottom:8px">
-            يُسَكّ رمزٌ لمرّةٍ واحدة (بمهلة {{ max(5, (int) setting('endpoint.enroll_ttl_min', 15)) }} دقيقة)
-            مربوطٌ بأصلٍ <b>مملوكٍ للشركة</b> — الشركةُ والحاملُ والمحطّةُ تُشتقّ من الأصل خادميّاً
-            (§2)؛ الجهازُ يولّد زوجَ مفاتيحه محلياً ويرسل العامَّ وحدَه.
-        </div>
-        <form method="post" action="{{ route('enroll.mint') }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <section class="tc-mint">
+        <div><h3>تسجيلُ جهازٍ جديد</h3>
+            <p>رمزٌ لمرّةٍ واحدة بمهلة {{ max(5, (int) setting('endpoint.enroll_ttl_min', 15)) }} دقيقة، مربوطٌ بأصلٍ <b>مملوكٍ للشركة</b> — ومنه تُشتقّ الشركةُ والحاملُ والمحطّة. الجهازُ يولّد مفاتيحَه محلياً ويرسل العامَّ وحدَه.</p></div>
+        <form method="post" action="{{ route('enroll.mint') }}">
             @csrf
-            <select name="assetId" class="inp" required>
+            <label for="ep-as">الأصل</label>
+            <select id="ep-as" name="assetId" class="inp" required>
                 <option value="">— أصلٌ مملوكٌ للشركة —</option>
                 @foreach (hub_scope(\App\Models\Asset::query(), 'assets')
                     ->whereNotNull('company_id')
@@ -111,6 +94,6 @@
             <button class="btn sm">سكُّ رمزِ تسجيل</button>
             <span class="sub">يتطلب تصعيدَ هوية (step-up). الأصلُ الشخصيّ (BYOD) لا يظهر ولا يُقبَل.</span>
         </form>
-    </div>
+    </section>
 @endif
 @endsection

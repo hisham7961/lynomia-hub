@@ -26,12 +26,12 @@
         @if ($digest->status === 'stale')<span class="bdg wn">بقيت تقاريرُ تُطوى في الجولة التالية</span>@endif
     </div>
     @if (($dgSections['overview'] ?? '') !== '')
-        <p style="margin:6px 0 10px">{{ $dgText($dgSections['overview']) }}</p>
+        <p class="pe-lead">{{ $dgText($dgSections['overview']) }}</p>
     @endif
     @if ($dgFull)
         @foreach (\App\Support\Ai\Reports\ProjectReportDigest::SECTIONS as $dgKey => $dgLabel)
             @php $dgItems = (array) ($dgSections[$dgKey] ?? []); @endphp
-            <div style="margin:8px 0">
+            <div class="pe-para">
                 <b>{{ $dgLabel }}</b>
                 @if ($dgItems === [])
                     <div class="sub">— لا شيء</div>

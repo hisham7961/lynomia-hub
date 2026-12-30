@@ -10,7 +10,7 @@
 <div class="hero">
     <div>
         <h2>🗓️ {{ $employee->name }} <span class="sub mono">{{ $month }}</span></h2>
-        <div class="sub">سجلُّ الحضور والانصراف يوماً بيوم — الحضورُ الفعليُّ والتقريرُ والحالة المحتسَبة منفصلة.</div>
+        <div class="sub">بطاقةُ الدوام يوماً بيوم.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <a class="btn ghost sm" href="{{ route('reports.monthly', ['month'=>$month]) }}">‹ الحضور الشهري</a>
@@ -22,29 +22,30 @@
     </div>
 </div>
 
-<div class="cards">
-    <div class="stat"><span class="ico">✅</span><b>{{ $totals['present'] }}</b><span>يوم حضور</span></div>
-    <div class="stat"><span class="ico">🏝️</span><b>{{ $totals['leave'] }}</b><span>إجازة</span></div>
+@php $hm = fn ($t) => preg_match('/^(\d{1,2}):(\d{2})/', (string) $t, $mm) ? $mm[1] * 60 + $mm[2] : null; @endphp
+<article class="pe-sheet punch">
+    <header><div class="day"><b>{{ \App\Support\Platform\Modules\Face::month($m) }}</b><span>{{ $m->year }}<br>{{ $employee->name }}</span></div><dl>
+    <div><dd>{{ $totals['present'] }}</dd><dt>يوم حضور</dt></div>
+    <div><dd>{{ $totals['leave'] }}</dd><dt>إجازة</dt></div>
     {{-- الغياب = المختوم + المشتقُّ بالفرق (يومُ عملٍ ماضٍ بلا ختمٍ وبلا إجازة · F10) --}}
-    <div class="stat"><span class="ico">❌</span><b>{{ $totals['absent'] + ($totals['unexcused'] ?? 0) }}</b><span>غياب</span></div>
-    @if ($totals['absence_report']>0)<div class="stat"><span class="ico">⛔</span><b>{{ $totals['absence_report'] }}</b><span>غياب لعدم التقرير</span></div>@endif
+    <div><dd>{{ $totals['absent'] + ($totals['unexcused'] ?? 0) }}</dd><dt>غياب</dt></div>
+    @if ($totals['absence_report']>0)<div><dd>{{ $totals['absence_report'] }}</dd><dt>غياب لعدم التقرير</dt></div>@endif
     @if (($totals['missing_out'] ?? 0) > 0)
-        <div class="stat"><span class="ico">🚪</span><b>{{ $totals['missing_out'] }}</b><span>انصراف مفقود (شذوذ)</span></div>
+        <div><dd>{{ $totals['missing_out'] }}</dd><dt>انصراف مفقود (شذوذ)</dt></div>
     @endif
     @if (($totals['invalid_span'] ?? 0) > 0)
-        <div class="stat"><span class="ico">⚠️</span><b>{{ $totals['invalid_span'] }}</b><span>مدة غير صالحة (شذوذ)</span></div>
+        <div><dd>{{ $totals['invalid_span'] }}</dd><dt>مدة غير صالحة (شذوذ)</dt></div>
     @endif
-    <div class="stat"><span class="ico">⏱️</span><b>{{ number_format($totals['attendance_hours'],1) }}</b><span>ساعة</span></div>
-    <div class="stat"><span class="ico">📝</span><b>{{ $totals['reported'] }}</b><span>يوم مقدَّم</span></div>
-</div>
+    <div><dd>{{ number_format($totals['attendance_hours'],1) }}</dd><dt>ساعة</dt></div>
+    <div><dd>{{ $totals['reported'] }}</dd><dt>يوم مقدَّم</dt></div>
+</dl></header>
 
-<div class="card">
     <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>اليوم</th><th></th><th>حضور</th><th>انصراف</th><th>ساعات</th><th>الحالة الفعلية</th><th>التقرير</th><th>الحالة المحتسَبة</th></tr></thead>
+        <thead><tr><th>اليوم</th><th></th><th>حضور</th><th>انصراف</th><th class="tl">اليوم على ساعاته</th><th>ساعات</th><th>الحالة الفعلية</th><th>التقرير</th><th>الحالة المحتسَبة</th></tr></thead>
         <tbody>
         @foreach ($days as $d)
             @php $day = \Illuminate\Support\Carbon::parse($d['date']); $dow = $wd[$day->format('D')] ?? ''; @endphp
-            <tr @class(['sub' => in_array($d['kind'], ['off', 'future', 'holiday'], true)])>
+            <tr @class(['idle' => in_array($d['kind'], ['off', 'future', 'holiday'], true)])>
                 <td class="mono">{{ $d['date'] }}</td>
                 <td class="sub">{{ $dow }}</td>
                 <td class="mono">{{ $d['time_in'] ?: '—' }}</td>
@@ -65,6 +66,8 @@
                             <span class="bdg bad" title="الانصرافُ قبلَ الدخول — لا ساعاتٍ تُحتسب">مدة غير صالحة</span>
                         @endif
                     @endif</td>
+                @php $pi = $hm($d['time_in']); $po = $hm($d['time_out']); @endphp
+                <td class="tl"><span class="spanbar">@if ($pi !== null)<i class="{{ $po === null || $po <= $pi ? 'open' : '' }}" style="left:{{ round($pi / 14.4, 2) }}%;width:{{ $po !== null && $po > $pi ? round(($po - $pi) / 14.4, 2) : 1.5 }}%"></i>@endif</span></td>
                 <td class="mono">{{ $d['hours'] ? number_format($d['hours'],1) : '—' }}</td>
                 <td>@if(in_array($d['kind'], ['off', 'future'], true))—@else<span class="bdg {{ $d['tone'] }}">{{ $d['label'] }}</span>@if($d['late'] ?? false)<span class="bdg wn">متأخر</span>@endif @endif</td>
                 <td>{{ $d['report'] ?: '—' }}</td>
@@ -73,10 +76,10 @@
         @endforeach
         </tbody>
     </table></div>
-    <div class="sub" style="margin-top:8px">المستقبلُ «—» (لم يقع)، وعطلةُ الأسبوع «عطلة»، والإجازةُ المعتمدة «إجازة» —
+    <footer>المستقبلُ «—» (لم يقع)، وعطلةُ الأسبوع «عطلة»، والإجازةُ المعتمدة «إجازة» —
         و«غائب» ليومِ عملٍ ماضٍ بلا ختمٍ وبلا إجازة (مختوماً كان أو محسوباً بالفرق).
         «انصراف مفقود» شذوذٌ ظاهرٌ: الساعاتُ لا تُختلق حتى يُصحَّح الصفُّ من الموارد البشرية —
         ومتى صُحِّح الانصرافُ احتُسبت ساعاتُه تلقائياً (الفرقُ بين الوقتَين)، و«مدة غير صالحة» صفٌّ
-        انصرافُه قبلَ دخولِه يحتاج تصحيحاً.</div>
-</div>
+        انصرافُه قبلَ دخولِه يحتاج تصحيحاً.</footer>
+</article>
 @endsection

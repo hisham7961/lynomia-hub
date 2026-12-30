@@ -54,10 +54,14 @@ class MessengerTest extends TestCase
         $flat = preg_replace('/\s+/u', ' ', \Illuminate\Support\Str::after($html, 'id="dmbox"'));
         $out = mb_strpos($flat, 'صادرة مني');
         $in  = mb_strpos($flat, 'واردة إليّ');
-        $this->assertStringContainsString('align-self:flex-end',
+        $this->assertStringContainsString('msgw mine',
             mb_substr($flat, max(0, $out - 420), 420), 'الصادرة ليست في جهة الصادر');
-        $this->assertStringContainsString('align-self:flex-start',
+        $this->assertStringContainsString('msgw theirs',
             mb_substr($flat, max(0, $in - 420), 420), 'الواردة ليست في جهة الوارد');
+        // والورقةُ هي التي تضعهما في جهتين متقابلتين
+        $css = file_get_contents(public_path('css/ux-pages.css'));
+        $this->assertMatchesRegularExpression('/\.msgw\.mine\{[^}]*align-self:flex-end/', $css);
+        $this->assertMatchesRegularExpression('/\.msgw\{[^}]*align-self:flex-start/', $css);
     }
 
     /** الحضور يُقرأ من نبضة الجلسة — لا بنيةَ جديدة */

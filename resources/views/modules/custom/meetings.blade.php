@@ -7,36 +7,36 @@
     $mnBorn = \App\Models\Decision::whereNull('deleted_at')->where('meeting_id', $row->id)->count();
 @endphp
 @if (($mnDec || $mnNotes) && hub_can(auth()->user(), 'meetings', 'e') && ($mnCanD || $mnCanT))
-    <div class="card">
+    <section class="pe-minutes">
         <h3 class="cardtitle">📋 استخرج من المحضر
             @if ($mnBorn)<span class="bdg ok">{{ $mnBorn }} قرار مُستخرج</span>@endif
         </h3>
-        <div class="sub" style="margin-bottom:8px">
-            أشّر على ما يستحق متابعةً: القرارات تُنشأ مربوطةً بهذا الاجتماع، والمهام تُنسب لقرارها فيُقاس تنفيذه.
-        </div>
+        <p class="sub">أشّر على ما يستحق متابعةً، فيصير سجلاً مربوطاً بهذا الاجتماع.</p>
         <form method="POST" action="{{ route('meetings.extract', $row->id) }}">
             @csrf
+            <div class="cols">
             @if ($mnDec && $mnCanD)
-                <div style="margin-bottom:8px">
-                    <b class="sub">⚖️ من «القرارات»:</b>
+                <div>
+                    <h4>⚖️ من «القرارات»</h4>
                     @foreach ($mnDec as $line)
-                        <label class="chk" style="display:block;margin-top:3px">
+                        <label class="chk">
                             <input type="checkbox" name="decisions[]" value="{{ $line }}"> {{ $line }}
                         </label>
                     @endforeach
                 </div>
             @endif
             @if ($mnNotes && $mnCanT)
-                <div style="margin-bottom:8px">
-                    <b class="sub">✅ من «الملاحظات» كمهام:</b>
+                <div>
+                    <h4>✅ من «الملاحظات» كمهام</h4>
                     @foreach ($mnNotes as $line)
-                        <label class="chk" style="display:block;margin-top:3px">
+                        <label class="chk">
                             <input type="checkbox" name="tasks[]" value="{{ $line }}"> {{ $line }}
                         </label>
                     @endforeach
                 </div>
             @endif
+            </div>
             <button class="btn">📋 أنشئ المحدد</button>
         </form>
-    </div>
+    </section>
 @endif

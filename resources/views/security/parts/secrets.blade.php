@@ -1,12 +1,12 @@
-    <div class="card kid">
-        <h3>🗝️ أسرار تحتاج تدويراً <span class="sub">(أول ١٠ — الأقدمُ تدويراً)</span>
-            <a class="btn ghost xs" href="{{ route('security.secrets') }}">صحّة الأسرار كاملةً ←</a></h3>
-        <table class="mini">
-            @forelse ($staleSecrets as $s)
-                <tr><td><a href="{{ route('m.show', ['vault', $s->id]) }}">{{ \Illuminate\Support\Str::limit($s->title, 30) }}</a>
-                    <div class="sub">{{ $s->type }} · {{ $s->rotated_at ? 'آخر تدوير ' . \Illuminate\Support\Carbon::parse($s->rotated_at)->diffForHumans() : 'لم يُدوَّر منذ إنشائه ' . \Illuminate\Support\Carbon::parse($s->created_at)->diffForHumans() }}</div></td></tr>
-            @empty
-                <tr><td class="sub" style="padding:12px;text-align:center">كل الأسرار محدّثة 🎉</td></tr>
-            @endforelse
-        </table>
-    </div>
+<section class="se-sec">
+    <header><h3>أسرار تحتاج تدويراً <small>أول ١٠، الأقدمُ تدويراً</small></h3>
+        <a class="btn ghost sm" href="{{ route('security.secrets') }}">صحّة الأسرار كاملةً ←</a></header>
+    <ol class="se-mini">
+        @forelse ($staleSecrets as $s)
+            <li><a href="{{ route('m.show', ['vault', $s->id]) }}">{{ \Illuminate\Support\Str::limit($s->title, 30) }}</a>
+                <span>{{ $s->type }} · {{ $s->rotated_at ? 'آخر تدوير ' . \Illuminate\Support\Carbon::parse($s->rotated_at)->diffForHumans() : 'لم يُدوَّر منذ إنشائه ' . \Illuminate\Support\Carbon::parse($s->created_at)->diffForHumans() }}</span></li>
+        @empty
+            <li class="se-calm">كل الأسرار محدّثة</li>
+        @endforelse
+    </ol>
+</section>

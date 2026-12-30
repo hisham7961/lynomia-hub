@@ -847,7 +847,7 @@ class MobilePlatform
         'calendar' => 'api', 'finance_actions' => 'api',
         // أفعالُ الميدان والموظّف (خطّةُ التطبيق · المرحلة ٣): الحضورُ والجردُ والعهدةُ ميدانيّة،
         // وقرارُ الإجازة سطحُ أعمال
-        'attendance' => 'field', 'inventory' => 'field', 'custody' => 'field', 'leaves' => 'api',
+        'attendance' => 'field', 'inventory' => 'field', 'custody' => 'field', 'leaves' => 'api', 'operations' => 'api',
     ];
 
     /**

@@ -13,49 +13,33 @@
     }
     $wNum = fn ($v) => number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1);
 @endphp
-<div class="card">
-    <h3 class="cardtitle">📊 حركة الموقع
+<section class="tc-traffic">
+    <h3>حركة الموقع
         @if ($row->ga4_id)<span class="bdg g mono ltr">{{ $row->ga4_id }}</span>@endif
     </h3>
 
     @if ($wHas)
-        <div class="cards" style="margin-bottom:10px">
+        @php $wLead = collect($wHas)->first(fn ($w) => count($w['spark']) > 1); @endphp
+        @if ($wLead)
+            <div class="wave"><span>{{ $wLead['label'] }}، آخر ٩٠ يوماً</span>
+                <div role="img" aria-label="منحنى {{ $wLead['label'] }}">@foreach ($wLead['spark'] as $s)<i title="{{ $s['at']->format('Y-m-d') }} — {{ $wNum($s['value']) }}" style="--v:{{ max(6, $s['pct']) }}%"></i>@endforeach</div></div>
+        @endif
+        <dl>
             @foreach ($wHas as $mk => $w)
-                <div class="stat"><span class="ico">{{ ['visitors' => '👥', 'sessions' => '🔁', 'pageviews' => '📄',
-                                                       'conversions' => '🎯', 'bounce' => '↩️', 'signups' => '✍️'][$mk] ?? '📈' }}</span>
-                    <b>{{ $wNum($w['now']) }}</b>
-                    <span>{{ $w['label'] }}@if ($w['growth']['delta'] !== null) ·
-                        <span class="{{ $w['growth']['delta'] < 0 ? 'txt-bad' : '' }}">{{ $w['growth']['delta'] >= 0 ? '+' : '' }}{{ $wNum($w['growth']['delta']) }}</span>
-                        خلال ٣٠ يوماً @endif</span></div>
+                <div><dt>{{ $w['label'] }}</dt><dd>{{ $wNum($w['now']) }}</dd>
+                    @if ($w['growth']['delta'] !== null)<small><b class="{{ $w['growth']['delta'] < 0 ? 'txt-bad' : '' }}">{{ $w['growth']['delta'] >= 0 ? '+' : '' }}{{ $wNum($w['growth']['delta']) }}</b> خلال ٣٠ يوماً</small>@endif</div>
             @endforeach
-        </div>
-
-        @foreach ($wHas as $w)
-            @if (count($w['spark']) > 1)
-                <div class="sub" style="margin:8px 0 4px">{{ $w['label'] }}:</div>
-                <div style="display:flex;align-items:flex-end;gap:3px;height:52px">
-                    @foreach ($w['spark'] as $s)
-                        <div title="{{ $s['at']->format('Y-m-d') }} — {{ $wNum($s['value']) }}"
-                             style="flex:1;min-width:3px;height:100%;display:flex;align-items:flex-end">
-                            <span style="display:block;width:100%;border-radius:2px 2px 0 0;background:var(--p);height:{{ max(6, $s['pct']) }}%"></span>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
-            @break
-        @endforeach
+        </dl>
     @else
-        <div class="sub" style="line-height:2">
-            لا أرقام حركةٍ بعد. حقل «Google Analytics» وحده لا يجلب زائراً — يحتاج من **يقرأ** GA4
-            ويدفع الأرقام إلينا. الوصفة في سطرين:
-            <br>① في n8n: عقدة <b>Google Analytics</b> (تقرير GA4 يومي) بالمعرّف
-            <span class="mono ltr">{{ $row->ga4_id ?: 'G-XXXXXXX' }}</span>.
-            <br>② ثم عقدة <b>HTTP Request</b> إلى
-            <span class="mono ltr">POST /api/v1/metrics</span> بمقاييس
-            <span class="mono ltr">visitors, sessions, pageviews, conversions</span>
-            و<span class="mono ltr">record_id = {{ $row->id }}</span>.
-            <br>التفصيل الكامل في <a href="{{ route('integrations.guide') }}">دليل الربط</a>.
-        </div>
+        {{-- أنبوبُ القياس مقطوعٌ عند أوّله: خانةُ GA وحدَها لا تجلب زائراً --}}
+        <p class="tc-none">لا أرقام حركةٍ بعد — حقل «Google Analytics» وحده لا يجلب زائراً، يحتاج من يقرأ GA4 ويدفع الأرقام إلينا.</p>
+        <ol class="pipe">
+            <li><b>GA4</b><span class="mono ltr">{{ $row->ga4_id ?: 'G-XXXXXXX' }}</span></li>
+            <li><b>n8n: عقدة Google Analytics</b><span>تقرير GA4 يومي</span></li>
+            <li><b>n8n: عقدة HTTP Request</b><span class="mono ltr">POST /api/v1/metrics</span><span class="mono ltr">visitors, sessions, pageviews, conversions</span></li>
+            <li><b>هذا الموقع</b><span class="mono ltr">record_id = {{ $row->id }}</span></li>
+        </ol>
+        <p class="sub">التفصيل الكامل في <a href="{{ route('integrations.guide') }}">دليل الربط</a>.</p>
     @endif
 
     @php
@@ -65,10 +49,9 @@
         ], fn ($l, $c) => ! empty($row->{$c}), ARRAY_FILTER_USE_BOTH);
     @endphp
     @if ($wLinks || $row->lighthouse)
-        <div class="crow" style="margin-top:10px">
+        <div class="crow">
             @if ($row->lighthouse)
-                <span class="chip">⚡ أداء Lighthouse:
-                    <b class="{{ $row->lighthouse < 50 ? 'txt-bad' : '' }}">{{ $row->lighthouse }}/100</b></span>
+                <span class="speed {{ $row->lighthouse < 50 ? 't-bad' : ($row->lighthouse < 90 ? 't-wn' : 't-ok') }}" style="--v:{{ (int) $row->lighthouse }}"><b>{{ $row->lighthouse }}/100</b> أداء Lighthouse</span>
             @endif
             @foreach ($wLinks as $col => $label)
                 @if (str_starts_with((string) $row->{$col}, 'http'))
@@ -79,4 +62,4 @@
             @endforeach
         </div>
     @endif
-</div>
+</section>

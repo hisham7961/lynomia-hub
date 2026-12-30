@@ -8,9 +8,11 @@
 @if ($brand = hub_brand_css())<style>{!! $brand !!}</style>@endif
 </head>
 <body class="loginbg">
+@include('lds.thread')
 <div class="logincard">
-    @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" style="height:52px;border-radius:10px;margin-bottom:8px">
+    @if ($logo = setting('app.logo'))<img src="{{ asset('storage/' . $logo) }}" alt="" class="lg-logo">
     @else<div class="loginmark">🔐</div>@endif
+    <ol class="lg-steps" aria-label="الخطوات"><li class="done">بريدك</li><li class="on" aria-current="step">كلمة جديدة</li><li class="">الدخول</li></ol>
     <h1>ضع كلمة مرورٍ جديدة</h1>
     <p class="sub">بعد الحفظ تُنهى جلساتُك القائمة على كل الأجهزة، وتدخل بكلمتك الجديدة</p>
 
@@ -19,16 +21,16 @@
     <form method="POST" action="{{ route('password.update') }}">
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">
-        <label>البريد الإلكتروني</label>
-        <input class="inp" type="email" name="email" value="{{ old('email', $email) }}" autocomplete="email" required>
-        <label>كلمة المرور الجديدة</label>
-        <input class="inp" type="password" name="password" autocomplete="new-password" required autofocus>
-        <label>تأكيد كلمة المرور</label>
-        <input class="inp" type="password" name="password_confirmation" autocomplete="new-password" required>
-        <p class="sub" style="margin:6px 0 10px">لا تقلّ عن {{ (int) setting('auth.pw_min', 10) }} خانات، وتحوي أحرفاً وأرقاماً وحالةً مختلطة، ولا تكون إحدى كلماتك السابقة.</p>
+        <label for="lg-0">البريد الإلكتروني</label>
+        <input id="lg-0" class="inp" type="email" name="email" value="{{ old('email', $email) }}" autocomplete="email" required>
+        <label for="lg-1">كلمة المرور الجديدة</label>
+        <input id="lg-1" class="inp" type="password" name="password" autocomplete="new-password" required autofocus>
+        <label for="lg-2">تأكيد كلمة المرور</label>
+        <input id="lg-2" class="inp" type="password" name="password_confirmation" autocomplete="new-password" required>
+        <p class="sub">لا تقلّ عن {{ (int) setting('auth.pw_min', 10) }} خانات، وتحوي أحرفاً وأرقاماً وحالةً مختلطة، ولا تكون إحدى كلماتك السابقة.</p>
         <button class="btn p full" type="submit">حفظ كلمة المرور</button>
     </form>
-    <p class="sub" style="margin-top:12px"><a href="{{ route('login') }}">العودة إلى تسجيل الدخول</a></p>
+    <p class="lg-alt"><a href="{{ route('login') }}">العودة إلى تسجيل الدخول</a></p>
 </div>
 </body>
 </html>

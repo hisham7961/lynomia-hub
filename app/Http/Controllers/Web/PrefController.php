@@ -118,6 +118,21 @@ class PrefController extends Controller
         return back()->with($res['ok'] ? 'ok' : 'err', $res['message']);
     }
 
+    /** شكلُ العرض لوحدة: شكلُها الخاصّ أو الجدول — تفضيلُ عرضٍ لا يغيّر ما يُرى */
+    public function saveShape(Request $r)
+    {
+        $data = $r->validate(['module' => ['required', 'string', 'max:60'], 'shape' => ['required', 'in:face,table']]);
+        abort_unless(hub_mod($data['module']) && hub_can(auth()->user(), $data['module'], 'v'), 404);
+
+        $u = auth()->user();
+        $prefs = (array) $u->prefs;
+        $prefs['shape'][$data['module']] = $data['shape'];
+        $u->prefs = $prefs;
+        $u->save();
+
+        return back();
+    }
+
     /** حفظ أعمدة الجدول الظاهرة لوحدة — تُخزَّن بترتيب سجل الوحدة */
     public function saveCols(Request $r)
     {

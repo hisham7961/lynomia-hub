@@ -87,7 +87,7 @@ final class AskTools
 
             $fields = array_values(array_unique(array_map(
                 static fn ($f) => (string) ($f['key'] ?? ''),
-                hub_visible_fields($u, $key, $def)
+                self::readableFields($u, $key, $def)
             )));
             $fields = array_values(array_filter($fields, static fn ($f) => $f !== ''));
 
@@ -677,11 +677,29 @@ final class AskTools
             hub_client_scope(hub_scope($class::query(), $module, $u), $module), $module);
     }
 
-    /** `field => column` للحقولِ **المرئيّةِ لهذا المستخدم** وحدَها */
+    /**
+     * **ما يجوز أن يبلغ النموذج**: المرئيُّ للمستخدم **ناقصَ كلِّ حقلٍ سرّيّ**.
+     *
+     * رؤيةُ السرّ على الشاشة تمرّ بعلم الأسرار والتصعيد وأثر الكشف، ولا شيءَ من ذلك يصحّ لنصٍّ
+     * يخرج إلى مزوّد. والكاستُ يفكّ التشفيرَ عند القراءة و`Redactor` يعرف أنماطَ المفاتيح لا
+     * القيم — فالاستثناءُ هنا، قبل القراءة، ولكلِّ دورٍ حتى المالك (يحرسه `AskSecretFieldsTest`).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function readableFields(mixed $u, string $module, array $def): array
+    {
+        $class  = self::modelOf($module);
+        $secret = $class !== null && defined($class . '::AUDIT_SECRET') ? (array) constant($class . '::AUDIT_SECRET') : [];
+
+        return array_values(array_filter(hub_visible_fields($u, $module, $def), static fn ($f) => ($f['type'] ?? '') !== 'sec'
+            && ! in_array((string) ($f['col'] ?? $f['key'] ?? ''), $secret, true)));
+    }
+
+    /** `field => column` للحقولِ **المرئيّةِ لهذا المستخدم** وحدَها — والأسرارُ خارجَها دائماً */
     private static function fieldMap(mixed $u, string $module, array $def): array
     {
         $map = ['id' => 'id'];
-        foreach (hub_visible_fields($u, $module, $def) as $f) {
+        foreach (self::readableFields($u, $module, $def) as $f) {
             $k = (string) ($f['key'] ?? '');
             if ($k === '') continue;
             $map[$k] = (string) ($f['col'] ?? $k);

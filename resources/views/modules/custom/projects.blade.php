@@ -142,29 +142,7 @@
              العميلِ الاقتصادُ والبنية (لأن field-mode لا يحجب عن عديمِ الدور). --}}
         <div class="card" style="--mh:{{ hub_mod_look($module)['color'] }}">
             <h3 class="cardtitle">📋 البيانات</h3>
-            <dl class="detail">
-                @foreach ($def['fields'] as $f)
-                    @continue(hub_field_mode($u, $module, $f['key']) === 'hide')
-                    @continue($isCli && in_array($f['key'], $pcCliHide, true))
-                    <div class="drow">
-                        <dt>{{ $f['label'] }}</dt>
-                        <dd>@include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'show'])</dd>
-                    </div>
-                @endforeach
-                @foreach (hub_custom_fields($module) as $cf)
-                    @php $cv = data_get($row->custom, $cf['key']); @endphp
-                    <div class="drow">
-                        <dt>{{ $cf['label'] }} <span class="sub">· مخصص</span></dt>
-                        <dd>
-                            @if ($cv === null || $cv === '')—
-                            @elseif (($cf['type'] ?? '') === 'bool'){{ $cv ? '✓ نعم' : 'لا' }}
-                            @elseif (($cf['type'] ?? '') === 'ref'){{ hub_ref_labels($cf['ref'], [$cv])[$cv] ?? $cv }}
-                            @else{{ $cv }}
-                            @endif
-                        </dd>
-                    </div>
-                @endforeach
-            </dl>
+            @include('partials.record_fields', ['skip' => $isCli ? $pcCliHide : []])
         </div>
 
         @unless ($isCli)
@@ -183,24 +161,17 @@
                     @endif
                 </h3>
                 @if ($row->hold_reason)
-                    <div class="sub" style="color:var(--bad, inherit);margin-bottom:6px">سببُ الحجب: {{ \Illuminate\Support\Str::limit((string) $row->hold_reason, 160) }}</div>
+                    <div class="sub" style="color:var(--coral-ink);margin-bottom:6px">سببُ الحجب: {{ \Illuminate\Support\Str::limit((string) $row->hold_reason, 160) }}</div>
                 @endif
                 {{-- عواملُ الصحة الستّة — كلٌّ من محرّكه بوزنه المعلن. عاملُ الميزانية
                      يُطوى عمّن لا يرى الميزانية (احترامُ field-mode ولو بنسبةٍ مشتقّة). --}}
-                <div class="tblwrap"><table>
-                    <thead><tr><th>العامل</th><th>الوزن</th><th>الدرجة</th><th>الملاحظة</th></tr></thead>
-                    <tbody>
+                <ul class="pe-factors">
                     @foreach ($pcHealth['factors'] ?? [] as $fac)
                         @continue($fac['k'] === 'الالتزام بالميزانية' && ! $pcSee('budget'))
-                        <tr>
-                            <td>{{ $fac['k'] }}</td>
-                            <td class="mono sub">{{ $fac['w'] }}٪</td>
-                            <td><span class="bdg {{ $fac['s'] >= 80 ? 'ok' : ($fac['s'] >= 55 ? 'wn' : 'bad') }}">{{ $fac['s'] }}</span></td>
-                            <td class="sub">{{ $fac['note'] }}</td>
-                        </tr>
+                        <li class="{{ $fac['s'] >= 80 ? 'ok' : ($fac['s'] >= 55 ? 'wn' : 'bad') }}" style="--n:{{ max(5, (int) $fac['w']) }};--v:{{ min(100, max(0, (int) $fac['s'])) }}%">
+                            <div class="col" aria-hidden="true"><i></i></div><b>{{ $fac['s'] }}</b><span>{{ $fac['k'] }}<small>الوزن {{ $fac['w'] }}٪</small></span><small>{{ $fac['note'] }}</small></li>
                     @endforeach
-                    </tbody>
-                </table></div>
+                </ul>
                 <div class="crow" style="margin-top:8px">
                     <a class="btn ghost xs" href="{{ route('delivery.psa') }}">🛰️ لوحة التسليم التشغيليّة</a>
                 </div>
@@ -355,7 +326,7 @@
                         <div><div class="sub">آخر بند</div><b class="mono">{{ substr((string) $pcLogs->max('work_date'), 0, 10) }}</b></div>
                     </div>
                     @if ($pcBlockers->isNotEmpty())
-                        <div class="sub" style="margin-top:8px;color:var(--bad, inherit)">
+                        <div class="sub" style="margin-top:8px;color:var(--coral-ink)">
                             أحدث عائق: {{ \Illuminate\Support\Str::limit($pcBlockers->last(), 120) }}
                         </div>
                     @endif
@@ -368,9 +339,9 @@
                     <h3 class="cardtitle">📋 التقارير والتقدّم <span class="sub">— يوماً بيوم، موظفاً موظفاً</span></h3>
                     @foreach ($pcByDay as $day => $dayLogs)
                         <div style="margin:10px 0">
-                            <div class="mono" style="font-weight:700">{{ $day }}</div>
+                            <div class="mono" style="font-weight:600">{{ $day }}</div>
                             @foreach ($dayLogs->groupBy('created_by') as $uid => $uLogs)
-                                <div style="margin:6px 0 6px 4px;border-inline-start:2px solid var(--line,#eee);padding-inline-start:10px">
+                                <div style="margin:6px 0;border-inline-start:4px solid var(--aqua);padding-inline-start:14px">
                                     <b>{{ $pcPeople[$uid] ?? '—' }}</b>
                                     <span class="sub">· {{ number_format((float) $uLogs->sum('hours'),1) }} ساعة · {{ $uLogs->count() }} بند</span>
                                     @foreach ($uLogs as $l)
@@ -380,7 +351,7 @@
                                             @if ($l->task_id)<span class="sub">· {{ $pcTasks[$l->task_id] ?? 'مهمّة' }}</span>@endif
                                             @if ($l->progress !== null)<span class="bdg g">{{ (float)$l->progress }}٪</span>@endif
                                             <span class="bdg {{ $rs==='accepted'?'ok':($rs==='needs_revision'?'wn':'') }}">{{ ['pending_review'=>'بانتظار','accepted'=>'مقبول','needs_revision'=>'تنقيح'][$rs] ?? 'بانتظار' }}</span>
-                                            @if (trim((string)$l->problems) !== '')<div class="sub" style="color:var(--bad,#c0392b)">🚧 {{ \Illuminate\Support\Str::limit($l->problems, 120) }}</div>@endif
+                                            @if (trim((string)$l->problems) !== '')<div class="sub" style="color:var(--coral-ink)">🚧 {{ \Illuminate\Support\Str::limit($l->problems, 120) }}</div>@endif
                                         </div>
                                     @endforeach
                                 </div>
@@ -412,9 +383,7 @@
     @if ($plLenses)
         <div class="card">
             <h3 class="cardtitle">🔭 عدسات هذا المشروع</h3>
-            <div class="sub" style="margin-bottom:8px">
-                اللوحات التحليلية كانت تعرض المنشأة كلها مجموعةً — هذه كلٌّ منها محصورةً بهذا المشروع.
-            </div>
+            <div class="sub" style="margin-bottom:8px">لوحاتٌ تحليلية محصورةٌ بهذا المشروع.</div>
             <div class="crow">
                 @foreach ($plLenses as [$r, $ico, $label, $why])
                     <a class="chip" href="{{ route($r, ['p' => $row->id]) }}" title="{{ $why }}">{{ $ico }} {{ $label }}</a>

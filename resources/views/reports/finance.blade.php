@@ -11,28 +11,24 @@
     @include('partials._mixedcur', ['currency' => $currency, 'what' => 'مستنداتك ومجاميعُ هذا التقرير',
                                     'missing' => $curMissing ?? []])
 @endif
-<div class="cards">
-    <div class="stat"><span class="ico">📈</span><b>{{ ($seesTotals ?? true) ? number_format($cards['inc'], 2) : '•••' }}</b><span>دخل هذا الشهر ({{ $currency }})</span></div>
-    <div class="stat"><span class="ico">📉</span><b>{{ ($seesTotals ?? true) ? number_format($cards['exp'], 2) : '•••' }}</b><span>مصروف هذا الشهر</span></div>
-    <div class="stat"><span class="ico">⚖️</span><b style="color:{{ $cards['inc'] - $cards['exp'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">{{ ($seesTotals ?? true) ? number_format($cards['inc'] - $cards['exp'], 2) : '•••' }}</b><span>صافي الشهر</span></div>
-    <div class="stat"><span class="ico">📅</span><b style="color:{{ $cards['incY'] - $cards['expY'] >= 0 ? 'var(--ok)' : 'var(--bad)' }}">{{ ($seesTotals ?? true) ? number_format($cards['incY'] - $cards['expY'], 2) : '•••' }}</b><span>صافي السنة</span></div>
-</div>
+@php $see = $seesTotals ?? true; $net = $cards['inc'] - $cards['exp']; $netY = $cards['incY'] - $cards['expY']; $fMax = max(1, $cards['inc'], $cards['exp']); @endphp
+<section class="pe-state">
+    <div class="net {{ $net < 0 ? 'neg' : '' }}"><span>صافي الشهر</span><b>{{ $see ? number_format($net, 2) : '•••' }}</b><small>{{ $currency }}</small>
+        <p>صافي السنة <b class="{{ $see && $netY < 0 ? 'txt-bad' : '' }}">{{ $see ? number_format($netY, 2) : '•••' }}</b></p></div>
+    <dl><div><dt>دخل هذا الشهر ({{ $currency }})</dt><dd>{{ $see ? number_format($cards['inc'], 2) : '•••' }}</dd>@if ($see)<i class="in" style="--w:{{ round($cards['inc'] / $fMax * 100) }}%"></i>@endif</div>
+        <div><dt>مصروف هذا الشهر</dt><dd>{{ $see ? number_format($cards['exp'], 2) : '•••' }}</dd>@if ($see)<i class="out" style="--w:{{ round($cards['exp'] / $fMax * 100) }}%"></i>@endif</div></dl>
+</section>
 <div class="card">
     <h3>📊 آخر ٦ أشهر — دخل مقابل مصروف</h3>
-    <div class="chart">
-        @foreach ($months as $mo)
-            <div class="cg">
-                <div class="cbars">
-                    <div class="cbar i" style="height:{{ max(3, round($mo['i'] / $max * 100)) }}%" title="دخل {{ ($seesTotals ?? true) ? number_format($mo['i']) : '•••' }}"></div>
-                    <div class="cbar e" style="height:{{ max(3, round($mo['e'] / $max * 100)) }}%" title="مصروف {{ ($seesTotals ?? true) ? number_format($mo['e']) : '•••' }}"></div>
-                </div>
-                <div class="cl">{{ $mo['l'] }}</div>
-            </div>
-        @endforeach
-    </div>
-    <div class="sub" style="display:flex;gap:14px;justify-content:center"><span><i class="dot i"></i> دخل</span><span><i class="dot e"></i> مصروف</span></div>
+    @if ($seesTotals ?? true)
+        @include('lds.chart', ['type' => 'bar', 'title' => 'دخل مقابل مصروف — آخر ٦ أشهر', 'labels' => collect($months)->pluck('l')->all(),
+            'series' => [['name' => 'دخل', 'data' => collect($months)->pluck('i')->all()], ['name' => 'مصروف', 'data' => collect($months)->pluck('e')->all()]]])
+    @else
+        {{-- لا مجاميعَ في نطاقك ⇒ لا رسمَ: ارتفاعُ العمود رقمٌ مقروءٌ ولو حُجب نصُّه --}}
+        @include('partials.empty', ['text' => 'المجاميع المالية خارج صلاحيتك — القوائم أدناه لما تراه أنت.', 'art' => 'locked'])
+    @endif
 </div>
-<div class="kids">
+<div class="kids pe-acct">
     <div class="card kid">
         <h3>⏳ مستحقات غير مدفوعة</h3>
         <table class="mini">

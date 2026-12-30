@@ -6,67 +6,55 @@
         ? hub_scope(\App\Models\BankAccount::query()->whereNull('deleted_at'), 'banks')->orderBy('name')->limit(50)->pluck('name', 'id')
         : collect();
     $finCur = $row->currency ?: setting('app.currency', 'د.ك');
-    $finPayments = collect((array) ((((array) $row->meta)['payments']) ?? []));
+    // ما حُجب عن القارئ في الحقول لا تقوله البطاقة: المدفوعُ يحجب سجلَّ دفعاته، وأيُّهما حُجب حجب المتبقّي والنسبة
+    [$finHideT, $finHideP] = [hub_field_mode(auth()->user(), 'fin', 'total') === 'hide', hub_field_mode(auth()->user(), 'fin', 'paid') === 'hide'];
+    $finHide = $finHideT || $finHideP;
+    $finPayments = $finHideP ? collect() : collect((array) ((((array) $row->meta)['payments']) ?? []));
 @endphp
 
-{{-- (الجولة 1 · F15) الدفعةُ سجلٌّ محترم: ما سُجّل يُعرَض بتاريخه ومرجعه — والعكسُ بسالبٍ وسببه --}}
-@if ($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v'))
-    <div class="card">
-        <h3 class="cardtitle">📒 سجل الدفعات <span class="bdg">{{ $finPayments->count() }}</span></h3>
-        <div class="tblwrap"><table class="tbl">
-            <thead><tr><th>المبلغ</th><th>تاريخ الدفعة</th><th>المرجع</th><th>ملاحظة / سبب</th></tr></thead>
-            <tbody>
-            @foreach ($finPayments->reverse()->take(15) as $p)
-                @php $pAmt = (float) ($p['amount'] ?? 0); @endphp
-                <tr>
-                    <td class="mono {{ $pAmt < 0 ? 'txt-bad' : '' }}">{{ number_format($pAmt, 3) }} {{ $finCur }}
-                        @if ($pAmt < 0)<span class="bdg wn">عكس</span>@endif</td>
-                    <td class="mono">{{ $p['at'] ?? '—' }}</td>
-                    <td>{{ ($p['ref'] ?? '') !== '' ? $p['ref'] : '—' }}</td>
-                    <td class="sub">{{ ($p['note'] ?? '') !== '' ? $p['note'] : (($p['reason'] ?? '') !== '' ? $p['reason'] : '—') }}</td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table></div>
-    </div>
-@endif
-
+@php $finTotal = (float) ($row->total ?? 0); $finPaid = (float) ($row->paid ?? 0); $finW = $finTotal > 0 ? min(100, max(0, round($finPaid / $finTotal * 100))) : 0; @endphp
+@if (($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v')) || (! $finDead && hub_can(auth()->user(), 'fin', 'e') && ($finRemain > 0 || $finPaid > 0)))
+<section class="wq-till"><h3>التحصيل</h3>
+    @unless ($finHide)<div class="wq-run" role="img" aria-label="سُدِّد {{ $finW }}٪"><i style="--w:{{ $finW }}%"></i></div>
+    <p class="wq-ends"><span>سُدِّد <b class="mono">{{ number_format($finPaid, 2) }}</b></span><span>المتبقي <b class="mono">{{ number_format($finRemain, 2) }} {{ $finCur }}</b> من <span class="mono">{{ number_format($finTotal, 2) }}</span></span></p>
+    @else @if (! $finHideP)<p class="wq-ends"><span>سُدِّد <b class="mono">{{ number_format($finPaid, 2) }}</b> {{ $finCur }}</span></p>@endif @endunless
+    {{-- (الجولة 1 · F15) الدفعةُ سجلٌّ محترم: ما سُجّل يُعرَض بتاريخه ومرجعه — والعكسُ بسالبٍ وسببه --}}
+    @if ($finPayments->isNotEmpty() && hub_can(auth()->user(), 'fin', 'v'))
+    <h4>سجل الدفعات <small>{{ $finPayments->count() }}</small></h4>
+    <ol class="wq-slips">@foreach ($finPayments->reverse()->take(15) as $p)
+        @php $pAmt = (float) ($p['amount'] ?? 0); @endphp
+        <li class="{{ $pAmt < 0 ? 'late' : '' }}"><div><b class="mono">{{ number_format($pAmt, 3) }} {{ $finCur }}</b><small>{{ $pAmt < 0 ? 'عكس، ' : '' }}<bdi class="mono">{{ $p['at'] ?? '—' }}</bdi></small><small>{{ ($p['ref'] ?? '') !== '' ? $p['ref'] : 'بلا مرجع' }}</small>@if (($p['note'] ?? '') !== '' || ($p['reason'] ?? '') !== '')<small>{{ ($p['note'] ?? '') !== '' ? $p['note'] : $p['reason'] }}</small>@endif</div></li>
+    @endforeach</ol>
+    @endif
 @if (! $finDead && $finRemain > 0 && hub_can(auth()->user(), 'fin', 'e'))
-    <div class="card">
-        <h3 class="cardtitle">💰 سجّل دفعة</h3>
-        <div class="sub" style="margin-bottom:8px">
-            المتبقي <b class="mono">{{ number_format($finRemain, 2) }} {{ $finCur }}</b>
-            من إجمالي <span class="mono">{{ number_format((float) ($row->total ?? 0), 2) }}</span>
-            — الدفعة تنقل الحالة آلياً وتحرّك رصيد الحساب المختار.
-        </div>
+    <h4>سجّل دفعة <small>تنقل الحالة آلياً وتحرّك رصيد الحساب المختار</small></h4>
         {{-- (F15) معاينةُ المبلغ المفسَّر قبل الحفظ: «2,50.00» كانت تُفسَّر 250.00 وتُسجَّل بصمت --}}
-        <form method="POST" action="{{ route('fin.act', $row->id) }}" hx-boost="false"
-              style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"
+        <form method="POST" action="{{ route('fin.act', $row->id) }}" hx-boost="false" class="wq-invite"
               data-amount-invalid="المبلغ غير مقروء — اكتبه رقماً عشرياً صريحاً بلا فواصل آلاف (مثل 2500.000)"
               data-amount-confirm="تأكيد الدفعة: سيُسجَّل مبلغ {amount} {{ $finCur }} — هل هذا ما قصدت؟">
             @csrf
             <input type="hidden" name="do" value="pay">
-            <label style="display:block">
+            <label>
                 <span class="sub">المبلغ</span>
-                <input class="inp mono" type="number" step="any" min="0.001" max="{{ $finRemain }}"
-                       name="amount" value="{{ $finRemain }}" required style="width:140px">
+                <input class="inp mono" type="number" step="any" min="0.001" @unless ($finHide) max="{{ $finRemain }}" value="{{ $finRemain }}" @endunless
+                       name="amount" required>
             </label>
-            <label style="display:block">
+            <label>
                 <span class="sub">تاريخ الدفعة</span>
-                <input class="inp mono" type="date" name="payDate" value="{{ now()->toDateString() }}" style="width:150px">
+                <input class="inp mono" type="date" name="payDate" value="{{ now()->toDateString() }}">
             </label>
-            <label style="display:block">
+            <label>
                 <span class="sub">المرجع (رقم حوالة/شيك)</span>
-                <input class="inp" name="payRef" maxlength="200" placeholder="اختياري" style="width:160px">
+                <input class="inp" name="payRef" maxlength="200" placeholder="اختياري">
             </label>
-            <label style="display:block">
+            <label>
                 <span class="sub">ملاحظة</span>
-                <input class="inp" name="payNote" maxlength="500" placeholder="اختياري" style="width:180px">
+                <input class="inp" name="payNote" maxlength="500" placeholder="اختياري">
             </label>
             @if ($finBanks->isNotEmpty())
-                <label style="display:block">
+                <label>
                     <span class="sub">الحساب البنكي / الصندوق</span>
-                    <select class="inp" name="bankId" style="min-width:170px">
+                    <select class="inp" name="bankId">
                         <option value="">— بلا حساب —</option>
                         @foreach ($finBanks as $bid => $bname)
                             <option value="{{ $bid }}" @selected($row->bank_id === $bid)>{{ $bname }}</option>
@@ -74,35 +62,29 @@
                     </select>
                 </label>
             @endif
-            <button class="btn">💰 سجّل الدفعة</button>
+            <button class="btn p">سجّل الدفعة</button>
         </form>
-    </div>
 @endif
-
 {{-- (الجولة 1 · F15) عكسُ دفعة: خطأُ الإدخال لم يعد طريقاً بلا عودة — بسببٍ إلزاميٍّ يُوثَّق --}}
-@if (! $finDead && (float) ($row->paid ?? 0) > 0 && hub_can(auth()->user(), 'fin', 'e'))
-    <div class="card">
-        <h3 class="cardtitle">↩︎ عكس دفعة</h3>
-        <div class="sub" style="margin-bottom:8px">
-            يعيد المبلغَ من المدفوع ويعيد اشتقاقَ الحالة ويحرّك رصيدَ الحساب البنكيّ عكسياً،
-            ويولّد قيدَ يوميةٍ معاكساً — والسببُ إلزاميٌّ يُقيَّد في سجل التدقيق.
-        </div>
-        <form method="POST" action="{{ route('fin.act', $row->id) }}" hx-boost="false"
-              style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"
+@if (! $finDead && $finPaid > 0 && hub_can(auth()->user(), 'fin', 'e'))
+    <details class="wq-more"><summary>عكس دفعة</summary>
+        <p class="wq-nil">يعيد المبلغَ ويشتقّ الحالة من جديد ويحرّك رصيدَ البنك عكسياً ويولّد قيداً معاكساً، والسببُ يُقيَّد في سجل التدقيق.</p>
+        <form method="POST" action="{{ route('fin.act', $row->id) }}" hx-boost="false" class="wq-invite"
               data-amount-invalid="مبلغ العكس غير مقروء — اكتبه رقماً عشرياً صريحاً"
               data-amount-confirm="عكس دفعة بمبلغ {amount} {{ $finCur }} — يعيد المبلغَ ويحرّك الرصيدَ عكسياً. متابعة؟">
             @csrf
             <input type="hidden" name="do" value="reverse">
-            <label style="display:block">
-                <span class="sub">مبلغ العكس (حتى {{ number_format((float) $row->paid, 3) }})</span>
-                <input class="inp mono" type="number" step="any" min="0.001" max="{{ (float) $row->paid }}"
-                       name="amount" value="{{ (float) $row->paid }}" required style="width:140px">
+            <label>
+                <span class="sub">مبلغ العكس{{ $finHideP ? '' : ' (حتى ' . number_format($finPaid, 3) . ')' }}</span>
+                <input class="inp mono" type="number" step="any" min="0.001" @unless ($finHideP) max="{{ $finPaid }}" value="{{ $finPaid }}" @endunless
+                       name="amount" required>
             </label>
-            <label style="display:block;flex:1;min-width:220px">
+            <label>
                 <span class="sub">سبب العكس (إلزامي)</span>
                 <input class="inp" name="reason" maxlength="500" required placeholder="مثال: خطأ إدخال — 2,50.00 سُجّلت 250.00">
             </label>
-            <button class="btn dn">↩︎ اعكس الدفعة</button>
-        </form>
-    </div>
+            <button class="btn dn">اعكس الدفعة</button>
+        </form></details>
+@endif
+</section>
 @endif

@@ -1,10 +1,16 @@
 {{-- بطاقةُ SLA على التذكرة (الجولة 1 · F33): الخرقُ كان محسوباً في hub_sla ولا يظهر لأحد --}}
 @php $tkSla = hub_sla($row); @endphp
-<div class="card" style="margin-bottom:12px{{ ($tkSla['resLate'] && $tkSla['resPending']) ? ';border-inline-start:3px solid var(--bad,#b91c1c)' : '' }}">
-    <h3>⏱️ اتفاقية مستوى الخدمة <span class="sub" style="font-weight:400">({{ $tkSla['policy'] }})</span></h3>
-    <div style="display:flex;gap:18px;flex-wrap:wrap">
-        <div>
-            <div class="sub">الاستجابة الأولى</div>
+@php
+    // ساعتان: كم مضى من مهلة الردّ ومهلة الحلّ منذ فُتحت التذكرة
+    $tkT0 = \Illuminate\Support\Carbon::parse($row->created_at);
+    $tkGo = function ($due, $end) use ($tkT0) { $all = max(1, abs($tkT0->diffInMinutes($due))); return (int) min(100, max(0, round($tkT0->diffInMinutes($end, false) / $all * 100))); };
+    $tkP1 = $tkGo($tkSla['respDue'], $tkSla['respPending'] ? now() : $tkSla['respAt']); $tkP2 = $tkSla['resPending'] ? $tkGo($tkSla['resDue'], now()) : 100;
+@endphp
+<section class="pe-sla {{ ($tkSla['resLate'] && $tkSla['resPending']) ? 'late' : '' }}">
+    <h3>اتفاقية مستوى الخدمة <small>{{ $tkSla['policy'] }}</small></h3>
+    <div class="clocks">
+        <div class="ck {{ $tkSla['respLate'] ? 'bad' : ($tkSla['respPending'] ? 'wn' : 'ok') }}"><i style="--v:{{ $tkP1 }}" aria-hidden="true"></i><div>
+            <h4>الاستجابة الأولى</h4>
             @if ($tkSla['respPending'])
                 <span class="bdg {{ $tkSla['respLate'] ? 'bad' : 'wn' }}">{{ $tkSla['respLate'] ? 'متجاوزة — لا ردّ بعد' : 'بانتظار أول ردّ' }}</span>
                 <div class="sub">الموعد: {{ $tkSla['respDue']->format('Y-m-d H:i') }}</div>
@@ -12,9 +18,9 @@
                 <span class="bdg {{ $tkSla['respLate'] ? 'wn' : 'ok' }}">{{ $tkSla['respLate'] ? 'رُدّ متأخراً' : 'ضمن المهلة' }}</span>
                 <div class="sub">{{ $tkSla['respAt']->format('Y-m-d H:i') }}</div>
             @endif
-        </div>
-        <div>
-            <div class="sub">الحلّ</div>
+        </div></div>
+        <div class="ck {{ $tkSla['resLate'] ? 'bad' : ($tkSla['resPending'] ? 'wn' : 'ok') }}"><i style="--v:{{ $tkP2 }}" aria-hidden="true"></i><div>
+            <h4>الحلّ</h4>
             @if ($tkSla['resPending'])
                 @if ($tkSla['resLate'])
                     {{-- عددٌ صحيح: diffInDays تعيد كسراً عشريّاً خاماً («10.717323502569 يوماً» — الجولة 2 · G2) --}}
@@ -26,9 +32,9 @@
             @else
                 <span class="bdg {{ $tkSla['resLate'] ? 'wn' : 'ok' }}">{{ $tkSla['resLate'] ? 'حُلّت متأخرة' : 'حُلّت ضمن المهلة' }}</span>
             @endif
-        </div>
+        </div></div>
         @if (is_array($row->meta ?? null) && ! empty($row->meta['sla_escalated_at']))
-            <div><div class="sub">التصعيد</div><span class="bdg wn">📣 صُعّدت للمسنَد إليه ومديره — {{ substr((string) $row->meta['sla_escalated_at'], 0, 16) }}</span></div>
+            <div><h4>التصعيد</h4><span class="bdg wn">📣 صُعّدت للمسنَد إليه ومديره — {{ substr((string) $row->meta['sla_escalated_at'], 0, 16) }}</span></div>
         @endif
     </div>
-</div>
+</section>

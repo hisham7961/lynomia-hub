@@ -14,6 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('dashboard'));
+        // أنماطُ الصفحة: عائلتُها وحدها لا الملفُّ الجامع
+        $middleware->append(\App\Http\Middleware\PageStyles::class);
         $middleware->appendToGroup('web', \App\Http\Middleware\HubMaintenance::class);
         // فرضُ الدفاع التكيّفي (Work OS · الطور I · WP-I.3): يقرأ مخزنَ ip_rules من
         // خبيئةٍ قصيرة ويصدّ المحظورَ بردٍّ مفاوَضِ النوع — fail-open بالبناء (عطلُ

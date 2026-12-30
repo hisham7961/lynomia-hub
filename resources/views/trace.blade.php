@@ -4,10 +4,7 @@
 <div class="hero">
     <div>
         <h2>🧵 خيط التتبع الكامل</h2>
-        <div class="sub">
-            من الفكرة إلى النشر: <b>طلب → متطلب → مهمة → تغيير → إصدار → نشر → نتيجة</b>.
-            الخيط يمر بالسجل الذي بدأت منه: أسلافه صعوداً ونسله نزولاً — لا فروع إخوته.
-        </div>
+        <div class="sub">من الفكرة إلى النشر، مروراً بالسجل الذي بدأت منه</div>
     </div>
 </div>
 
@@ -25,49 +22,35 @@
     </div>
 @endif
 
-<div class="tracecols" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+<div class="rz-trace">
     @foreach ($order as $st)
-        @php $c = $cols[$st]; @endphp
-        <div class="card pad0" style="overflow:hidden">
-            <div style="padding:10px 12px;border-bottom:1px solid var(--brd);background:var(--pss)">
-                <b>{{ $titles[$st] }}</b>
-                @if ($c)<span class="bdg g">{{ $c['rows']->count() }}</span>@endif
-                <div class="sub">{{ $c ? $c['def']['label'] : 'محجوبة عن دورك' }}</div>
-            </div>
-            <div style="padding:8px 12px">
-                @if (! $c)
-                    <div class="sub">🔒 لا تملك رؤية هذه الوحدة</div>
-                @else
-                    @forelse ($c['rows'] as $r)
-                        @php $sc = $c['def']['status'] ?? null; @endphp
-                        <div style="padding:6px 0;border-bottom:1px dashed var(--brd)" @if ($r->id === $id) class="on" @endif>
-                            <a href="{{ route('m.show', [$st, $r->id]) }}">
-                                {{ $r->id === $id ? '📍 ' : '' }}<b>{{ \Illuminate\Support\Str::limit((string) ($r->{$c['display']} ?? $r->id), 40) }}</b>
-                            </a>
-                            <div class="sub">
-                                @if ($sc && $r->{$sc})<span class="bdg">{{ $r->{$sc} }}</span>@endif
-                                @if ($st === 'feats' && isset($r->test) && $r->test)<span class="bdg {{ $r->test === 'نجح' ? 'ok' : ($r->test === 'فشل' ? 'bad' : '') }}">اختبار: {{ $r->test }}</span>@endif
-                                <span class="mono">{{ optional($r->created_at)->format('m-d') }}</span>
-                            </div>
-                        </div>
-                    @empty
-                        <div class="sub" style="padding:6px 0">لا سجلات في هذه المرحلة</div>
-                    @endforelse
-                    <div style="margin:8px 0 4px">
-                        <a class="btn ghost xs" href="{{ route('m.index', $st) }}">فتح الوحدة ←</a>
-                    </div>
-                @endif
-            </div>
-        </div>
+        @php $c = $cols[$st]; $tn = $c ? $c['rows']->count() : 0; $here = $c && $c['rows']->contains('id', $id); @endphp
+        <section class="{{ ! $c ? 'shut' : ($here ? 'here' : ($tn ? 'has' : 'none')) }}">
+            <header><i aria-hidden="true">{{ $c ? $tn : '🔒' }}</i><h3>{{ $titles[$st] }}</h3><small>{{ $c ? $c['def']['label'] : 'محجوبة عن دورك' }}</small></header>
+            @if (! $c)
+                <p>لا تملك رؤية هذه الوحدة</p>
+            @else
+                <ul>
+                @forelse ($c['rows'] as $r)
+                    @php $sc = $c['def']['status'] ?? null; @endphp
+                    <li class="{{ $r->id === $id ? 'me' : '' }}" @if ($r->id === $id) aria-current="true" @endif>
+                        <a href="{{ route('m.show', [$st, $r->id]) }}">{{ \Illuminate\Support\Str::limit((string) ($r->{$c['display']} ?? $r->id), 60) }}</a>
+                        <span>@if ($sc && $r->{$sc})<b>{{ $r->{$sc} }}</b>@endif
+                            @if ($st === 'feats' && isset($r->test) && $r->test)<b class="bdg {{ $r->test === 'نجح' ? 'ok' : ($r->test === 'فشل' ? 'bad' : '') }}">اختبار: {{ $r->test }}</b>@endif
+                            <time class="mono">{{ optional($r->created_at)->format('m-d') }}</time></span>
+                    </li>
+                @empty
+                    <li class="nil">لا سجلات في هذه المرحلة</li>
+                @endforelse
+                </ul>
+                <a class="btn ghost xs" href="{{ route('m.index', $st) }}">فتح الوحدة</a>
+            @endif
+        </section>
     @endforeach
 </div>
-
-<div class="card" style="margin-top:12px">
-    <h3>كيف يُبنى الخيط؟</h3>
-    <div class="sub" style="line-height:2">
+<details class="rz-how"><summary>كيف يُبنى الخيط؟</summary><div>
         الروابط صريحة لا تخمينية: المتطلب يشير لطلبه بحقل «الطلب الأصلي»، والمهمة لمتطلبها،
         والتغيير لمهمته، والنشر لتغييره وإصداره وحادثه إن وقع.<br>
         📍 السجل الذي بدأت منه مُعلَّم — والمرحلة الفارغة بين مرحلتين موصولتين تعني رابطاً لم يُسجَّل، لا عملاً لم يحدث.
-    </div>
-</div>
+</div></details>
 @endsection

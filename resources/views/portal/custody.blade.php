@@ -10,40 +10,28 @@
     <a class="btn ghost sm" href="{{ route('portal.me') }}">← بوابتي</a>
 </div>
 
-<div class="card">
-    <h3>بحوزتي الآن <span class="bdg {{ $assets->count() ? 'ok' : 'g' }}">{{ $assets->count() }}</span></h3>
-    <table class="tbl">
-        <tr><th>الأصل</th><th>النوع</th><th>الكود / الوسم</th><th>الرقم التسلسلي</th><th>الموقع</th><th>الحالة</th></tr>
-        @forelse ($assets as $a)
-            <tr>
-                <td><b>{{ $a->name }}</b></td>
-                <td class="sub">{{ $a->type ?: '—' }}</td>
-                <td class="sub">{{ $a->code ?: ($a->tag ?: '—') }}</td>
-                <td class="sub">{{ $a->serial ?: '—' }}</td>
-                <td class="sub">{{ $a->station_id ? ($stationNames[$a->station_id] ?? '—') : '—' }}</td>
-                <td>@if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</td>
-            </tr>
-        @empty
-            <tr><td colspan="6" class="sub" style="padding:18px;text-align:center">
-                لا عهدة مسجَّلة باسمك الآن — إن سلّمك أحدٌ جهازاً فاطلب تسجيلَه ليكون العهدُ موثَّقاً.
-            </td></tr>
-        @endforelse
-    </table>
-</div>
+<section class="pe-tags">
+    <h3>بحوزتي الآن <b>{{ $assets->count() }}</b></h3>
+    <div>
+    @forelse ($assets as $a)
+        <article><i aria-hidden="true"></i><h4>{{ $a->name }}</h4><p>{{ $a->type ?: '—' }}</p>
+            <dl><div><dt>الكود / الوسم</dt><dd class="mono">{{ $a->code ?: ($a->tag ?: '—') }}</dd></div>
+                <div><dt>الرقم التسلسلي</dt><dd class="mono">{{ $a->serial ?: '—' }}</dd></div>
+                <div><dt>الموقع</dt><dd>{{ $a->station_id ? ($stationNames[$a->station_id] ?? '—') : '—' }}</dd></div></dl>
+            @if ($a->status)<span class="bdg {{ hub_tone($a->status) }}">{{ $a->status }}</span>@endif</article>
+    @empty
+        <p class="nil">لا عهدة مسجَّلة باسمك الآن — إن سلّمك أحدٌ جهازاً فاطلب تسجيلَه ليكون العهدُ موثَّقاً.</p>
+    @endforelse
+    </div>
+</section>
 
 @if ($moves->count())
-<div class="card" style="margin-top:12px">
+<section class="pe-trail">
     <h3>سجلُّ حركات عهدتي</h3>
-    <table class="mini">
-        @foreach ($moves as $mv)
-            <tr>
-                <td>{{ $mv->action }} — <b>{{ $moveNames[$mv->asset_id] ?? 'أصل' }}</b>
-                    @if ($mv->note)<div class="sub">{{ $mv->note }}</div>@endif</td>
-                <td class="sub" style="white-space:nowrap">{{ \Illuminate\Support\Str::of((string) $mv->at)->limit(10, '') }}</td>
-            </tr>
-        @endforeach
-    </table>
-</div>
+    <ol>@foreach ($moves as $mv)
+        <li><time class="mono">{{ \Illuminate\Support\Str::of((string) $mv->at)->limit(10, '') }}</time><div><b>{{ $mv->action }}</b> {{ $moveNames[$mv->asset_id] ?? 'أصل' }}@if ($mv->note)<small>{{ $mv->note }}</small>@endif</div></li>
+    @endforeach</ol>
+</section>
 @endif
 
 @endsection

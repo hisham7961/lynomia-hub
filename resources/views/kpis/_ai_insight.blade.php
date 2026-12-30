@@ -1,7 +1,7 @@
 {{-- تحليلُ الذكاء لمؤشّرٍ واحد: التفسيرُ والإجراءات والهدفُ المقترح (يُعتمد أو يُرفض). المتغيّرات: $ins (صفّ kpi_insights أو null)، $kpiId، $onlyTarget --}}
 @if ($ins)
     @php $insT = $ins->target ? (array) json_decode((string) $ins->target, true) : null; $insD = $ins->target_decision ? (array) json_decode((string) $ins->target_decision, true) : null; @endphp
-    <div class="sub" style="margin-top:6px;border-inline-start:3px solid var(--i,#6366f1);padding-inline-start:8px">
+    <div class="sub" style="margin-top:6px;border-inline-start:3px solid var(--violet);padding-inline-start:10px">
         @if (empty($onlyTarget))
             🤖 {{ $ins->explanation }}
             @php $insA = (array) json_decode((string) $ins->actions, true); @endphp

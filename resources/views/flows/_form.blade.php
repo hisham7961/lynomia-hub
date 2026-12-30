@@ -23,10 +23,11 @@
     @csrf
     @if ($isEdit) @method('PUT') @endif
     <input type="hidden" name="m" value="{{ $module }}">
-    <div class="fg">
-        <div class="fld fw"><label>اسم المسار <b class="req">*</b></label>
+    <div class="fld tc-name"><label>اسم المسار <b class="req">*</b></label>
             <input class="inp" name="name" required maxlength="190" value="{{ $v('name') }}"
                    placeholder="مثال: تنبيه المالكين عند تذكرة عاجلة"></div>
+    <ol class="tc-rail">
+    <li class="h-petrol"><i aria-hidden="true">⚡</i><h4>عندما يحدث</h4><div class="fg">
         <div class="fld"><label>متى يعمل؟ <b class="req">*</b></label>
             @php $curEvent = $v('event', 'created'); @endphp
             <select class="inp" name="event">
@@ -57,29 +58,30 @@
             @endif</div>
     </div>
 
-    <h3 style="margin:14px 0 8px" class="sub">شرط اختياري</h3>
+    </li><li class="h-amber"><i aria-hidden="true">🔀</i><h4>بشرط <small>اختياري</small></h4>
     @php $curCondField = $v('cond_field'); $curCondOp = $v('cond_op', 'eq'); @endphp
     <div class="crow">
-        <select class="inp" name="cond_field" style="max-width:200px"><option value="">— بلا شرط —</option>
+        <select class="inp" name="cond_field"><option value="">— بلا شرط —</option>
             @foreach ($def['fields'] as $f)@continue(in_array($f['type'], ['file', 'img', 'sec'], true))<option value="{{ $f['key'] }}" @selected($curCondField === $f['key'])>{{ $f['label'] }}</option>@endforeach
         </select>
-        <select class="inp" name="cond_op" style="max-width:120px">
+        <select class="inp" name="cond_op" aria-label="مقارنة الشرط">
             <option value="eq" @selected($curCondOp === 'eq')>يساوي</option>
             <option value="has" @selected($curCondOp === 'has')>يحتوي</option>
             <option value="gt" @selected($curCondOp === 'gt')>أكبر من</option>
             <option value="lt" @selected($curCondOp === 'lt')>أصغر من</option>
         </select>
-        <input class="inp" name="cond_value" value="{{ $v('cond_value') }}" placeholder="القيمة" style="max-width:200px">
+        <input class="inp" name="cond_value" value="{{ $v('cond_value') }}" placeholder="القيمة">
     </div>
 
-    <h3 style="margin:16px 0 8px" class="sub">الإجراءات (فعّل ما تريد)</h3>
+    </li><li class="h-teal"><i aria-hidden="true">▶️</i><h4>افعل <small>فعّل ما تريد من الإجراءات</small></h4>
+    <p class="tc-tpl">في النصوص: {{ '{' }}مفتاح_الحقل{{ '}' }} و{{ '{' }}_display{{ '}' }} و{{ '{' }}_module{{ '}' }} و{{ '{' }}_by{{ '}' }}</p>
     @error('actions')<div class="ferr" style="margin-bottom:8px">{{ $message }}</div>@enderror
-    <div class="fg">
-        <div class="fld fw" style="border:1px solid var(--ln);border-radius:12px;padding:12px">
+    <div class="tc-acts">
+        <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_notify" value="1" @checked($on('notify', 'a_notify'))> 🔔 إشعار داخلي</label>
             <div class="crow">
                 @php $notifyTo = $av('notify', 'to', 'a_notify_to', 'owners'); @endphp
-                <select class="inp" name="a_notify_to" style="max-width:200px">
+                <select class="inp" name="a_notify_to">
                     <option value="owners" @selected($notifyTo === 'owners')>للمالكين والمعتمدين</option>
                     @foreach ($users as $uid => $un)<option value="{{ $uid }}" @selected((string) $notifyTo === (string) $uid)>{{ $un }}</option>@endforeach
                 </select>
@@ -87,40 +89,41 @@
                        placeholder="النص — مثال: تذكرة عاجلة: {{ '{' }}_display{{ '}' }}">
             </div>
         </div>
-        <div class="fld fw" style="border:1px solid var(--ln);border-radius:12px;padding:12px">
+        <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_tg" value="1" @checked($on('tg', 'a_tg'))> 📨 رسالة تلجرام (لقناة الشركة)</label>
             <input class="inp" name="a_tg_text" value="{{ $av('tg', 'text', 'a_tg_text') }}" placeholder="نص الرسالة بالقوالب">
         </div>
-        <div class="fld fw" style="border:1px solid var(--ln);border-radius:12px;padding:12px">
+        <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_mail" value="1" @checked($on('mail', 'a_mail'))> ✉️ بريد إلكتروني</label>
             <div class="crow">
                 <input class="inp ltr" type="email" name="a_mail_to" value="{{ $av('mail', 'to_email', 'a_mail_to') }}"
-                       placeholder="to@example.com" style="max-width:220px">
+                       placeholder="to@example.com">
                 <input class="inp" name="a_mail_text" value="{{ $av('mail', 'text', 'a_mail_text') }}" placeholder="نص الرسالة">
             </div>
         </div>
-        <div class="fld fw" style="border:1px solid var(--ln);border-radius:12px;padding:12px">
+        <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_task" value="1" @checked($on('task', 'a_task'))> ✅ إنشاء مهمة (ترث مشروع السجل)</label>
             <div class="crow">
                 <input class="inp" name="a_task_title" value="{{ $av('task', 'text', 'a_task_title') }}"
                        placeholder="عنوان المهمة — مثال: متابعة {{ '{' }}_display{{ '}' }}">
                 @php $taskTo = $av('task', 'assignee', 'a_task_assignee'); @endphp
-                <select class="inp" name="a_task_assignee" style="max-width:200px"><option value="">بلا مسؤول</option>
+                <select class="inp" name="a_task_assignee"><option value="">بلا مسؤول</option>
                     @foreach ($users as $uid => $un)<option value="{{ $uid }}" @selected((string) $taskTo === (string) $uid)>{{ $un }}</option>@endforeach
                 </select>
             </div>
         </div>
-        <div class="fld fw" style="border:1px solid var(--ln);border-radius:12px;padding:12px">
+        <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_set" value="1" @checked($on('set', 'a_set'))> ✏️ تعيين قيمة حقل في السجل نفسه</label>
             <div class="crow">
                 @php $setField = $av('set', 'field', 'a_set_field'); @endphp
-                <select class="inp" name="a_set_field" style="max-width:200px">
+                <select class="inp" name="a_set_field">
                     @foreach ($def['fields'] as $f)@continue(in_array($f['type'], ['file', 'img', 'sec', 'ref'], true))<option value="{{ $f['key'] }}" @selected($setField === $f['key'])>{{ $f['label'] }}</option>@endforeach
                 </select>
                 <input class="inp" name="a_set_value" value="{{ $av('set', 'value', 'a_set_value') }}" placeholder="القيمة">
             </div>
         </div>
     </div>
+    </li></ol>
     <div class="formfoot">
         <button class="btn p">{{ $isEdit ? '💾 حفظ التعديل' : '🪄 إنشاء المسار' }}</button>
         @if ($isEdit)

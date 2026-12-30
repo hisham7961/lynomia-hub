@@ -13,73 +13,59 @@
 </div>
 
 {{-- مؤشرات الشركة --}}
-<div class="cards">
-    <div class="stat"><span class="ico">💰</span><b>{{ number_format($company['rev'], 0) }}</b><span>إيراد الشهر ({{ $currency }})</span></div>
-    <div class="stat"><span class="ico">📊</span><b class="{{ ($company['margin'] ?? 0) < 0 ? 'txt-bad' : '' }}">{{ $company['margin'] !== null ? $company['margin'] . '٪' : '—' }}</b><span>هامش الربحية</span></div>
-    <div class="stat"><span class="ico">{{ ($company['growth'] ?? 0) >= 0 ? '📈' : '📉' }}</span><b class="{{ ($company['growth'] ?? 0) < 0 ? 'txt-bad' : '' }}">{{ $company['growth'] !== null ? ($company['growth'] >= 0 ? '+' : '') . $company['growth'] . '٪' : '—' }}</b><span>نمو الإيراد عن الشهر الماضي</span></div>
-    <div class="stat"><span class="ico">🤝</span><b>{{ $company['newClients'] }}</b><span>عملاء جدد هذا الشهر</span></div>
-    <div class="stat"><span class="ico">🔄</span><b>{{ $company['activeP'] }}</b><span>جهات نشطة (حركة ٩٠ يوماً)</span></div>
-    <div class="stat"><span class="ico">🚀</span><b>{{ $company['projPct'] !== null ? $company['projPct'] . '٪' : '—' }}</b><span>إكمال المشاريع ({{ $company['projDone'] }}/{{ $company['projTotal'] }})</span></div>
-    <div class="stat"><span class="ico">🐞</span><b class="{{ $company['crit'] ? 'txt-bad' : '' }}">{{ $company['crit'] }}</b><span>أعطال حرجة مفتوحة</span></div>
-</div>
+<dl class="pe-marks">
+    <div class="top1"><dd>{{ number_format($company['rev'], 0) }} <small>{{ $currency }}</small></dd><dt>إيراد الشهر</dt>
+        <p class="{{ ($company['growth'] ?? 0) < 0 ? 'down' : '' }}">{{ $company['growth'] !== null ? ($company['growth'] >= 0 ? '▲ +' : '▼ ') . $company['growth'] . '٪' : '—' }} نمو الإيراد عن الشهر الماضي</p></div>
+    <div class="{{ ($company['margin'] ?? 0) < 0 ? 'bad' : '' }}"><dd>{{ $company['margin'] !== null ? $company['margin'] . '٪' : '—' }}</dd><dt>هامش الربحية</dt></div>
+    <div><dd>{{ $company['projPct'] !== null ? $company['projPct'] . '٪' : '—' }}</dd><dt>إكمال المشاريع ({{ $company['projDone'] }}/{{ $company['projTotal'] }})</dt></div>
+    <div><dd>{{ $company['newClients'] }}</dd><dt>عملاء جدد هذا الشهر</dt></div>
+    <div><dd>{{ $company['activeP'] }}</dd><dt>جهات نشطة (حركة ٩٠ يوماً)</dt></div>
+    <div class="{{ $company['crit'] ? 'bad' : '' }}"><dd>{{ $company['crit'] }}</dd><dt>أعطال حرجة مفتوحة</dt></div>
+</dl>
 
 {{-- الأهداف — النسبةُ **محسوبةٌ من نتائجها** (OkrCentre ⟵ hub_okr_progress) لا
      مقروءةٌ من عمود `objectives.progress` المخزَّن: كانت هذه الشاشة تقرأ العمود
      و/okrs تحسب، فيختلف رقمُ الهدف الواحد بين شاشتين وأحدُهما كاذبٌ حتماً. --}}
-<div class="card">
-    <h3>🎯 الأهداف والنتائج (OKR)
-        @if (hub_can(auth()->user(), 'okrs', 'v'))<a class="btn ghost xs msauto" href="{{ route('okrs.board') }}">مركز الأهداف ←</a>@endif
-    </h3>
-    <div class="sub" style="margin-bottom:8px">
-        {{ $okrs['n'] }} هدفاً · {{ $okrs['measured'] }} مقيساً ·
-        <b class="{{ $okrs['overdue'] ? 'txt-bad' : '' }}">{{ $okrs['overdue'] }}</b> فات موعدَه ·
-        <b class="{{ $okrs['blocked'] ? 'txt-bad' : '' }}">{{ $okrs['blocked'] }}</b> متعثّر ·
-        <b>{{ $okrs['stalled'] }}</b> راكد
-    </div>
+<section class="pe-goals">
+    <header><h3>الأهداف والنتائج</h3>
+        <p>{{ $okrs['n'] }} هدفاً، {{ $okrs['measured'] }} مقيساً
+        <span class="{{ $okrs['overdue'] ? 'bad' : '' }}">{{ $okrs['overdue'] }} فات موعدَه</span>
+        <span class="{{ $okrs['blocked'] ? 'bad' : '' }}">{{ $okrs['blocked'] }} متعثّر</span>
+        <span>{{ $okrs['stalled'] }} راكد</span></p>
+        @if (hub_can(auth()->user(), 'okrs', 'v'))<a class="btn ghost sm" href="{{ route('okrs.board') }}">مركز الأهداف ←</a>@endif</header>
     @forelse ($okrs['levels'] as $level => $items)
-        <h3 class="sub" style="margin:10px 0 6px">{{ $level === 'الشركة' ? '🏢' : ($level === 'قسم' ? '🗂️' : ($level === 'مشروع' ? '🚀' : '👤')) }} مستوى {{ $level }}</h3>
-        <table class="mini">
-            @foreach ($items as $row)
-                @php $o = $row['o']; @endphp
-                <tr>
-                    <td style="width:40%"><a href="{{ route('m.show', ['okrs', $o->id]) }}">{{ \Illuminate\Support\Str::limit($o->title, 46) }}</a>
-                        <div class="sub">{{ $o->period }}{{ $row['owner'] ? ' · ' . $row['owner'] : '' }}{{ $row['project'] ? ' · ' . $row['project'] : '' }}{{ $o->due ? ' · حتى ' . substr((string) $o->due, 0, 10) : '' }}</div></td>
-                    <td><div class="pbar sm"><span style="width:{{ min(100, max(0, (int) ($row['pct'] ?? 0))) }}%"></span></div></td>
-                    <td class="acts"><b>{{ $row['pct'] === null ? '—' : $row['pct'] . '٪' }}</b></td>
-                    <td class="acts">@if ($o->status)<span class="bdg {{ hub_tone($o->status) }}">{{ $o->status }}</span>@endif</td>
-                </tr>
-            @endforeach
-        </table>
+        <div class="lvl"><h4>{{ $level === 'الشركة' ? '🏢' : ($level === 'قسم' ? '🗂️' : ($level === 'مشروع' ? '🚀' : '👤')) }} {{ $level }}</h4>
+        <div>@foreach ($items as $row)
+            @php $o = $row['o']; @endphp
+            <article style="--v:{{ min(100, max(0, (int) ($row['pct'] ?? 0))) }}%" class="{{ $row['pct'] === null ? 'nil' : '' }}"><b>{{ $row['pct'] === null ? '—' : $row['pct'] . '٪' }}</b>
+                <div><a href="{{ route('m.show', ['okrs', $o->id]) }}">{{ $o->title }}</a>
+                    <small>{{ implode('، ', array_filter([$o->period, $row['owner'], $row['project'], $o->due ? 'حتى ' . substr((string) $o->due, 0, 10) : null])) }}</small></div>
+                @if ($o->status)<span class="bdg {{ hub_tone($o->status) }}">{{ $o->status }}</span>@endif</article>
+        @endforeach</div></div>
     @empty
-        <div class="sub" style="padding:14px;text-align:center">لا أهداف مفتوحة — أنشئ هدفاً بمستواه (شركة/قسم/مشروع/موظف) ونتائجَ رئيسية تُقاس منها نسبتُه</div>
+        <p class="sub">لا أهداف مفتوحة — أنشئ هدفاً بمستواه (شركة/قسم/مشروع/موظف) ونتائجَ رئيسية تُقاس منها نسبتُه</p>
     @endforelse
-</div>
+</section>
 
 {{-- أداء الموظفين --}}
-<div class="card pad0">
-    {{-- اللافتةُ تقول المدى المقروءَ لا نصّاً محفوظاً (W-2) --}}
-    <div style="padding:16px 16px 0"><h3>👥 أداء الموظفين — {{ $range->label() }}</h3></div>
-    <div class="tblwrap"><table class="tbl">
-        <thead><tr><th>الموظف</th><th>مهام أُنجزت</th><th>الالتزام بالمواعيد</th><th>متأخرة الآن</th><th>تذاكر حُلّت</th><th>متوسط الحل</th><th>تقييم المدير</th></tr></thead>
-        <tbody>
-        @forelse ($people as $p)
-            <tr>
-                <td>@if ($p->empId)<a href="{{ route('portal.employee', $p->empId) }}">{{ $p->name }}</a>@else {{ $p->name }} @endif</td>
-                <td><b>{{ $p->done }}</b></td>
-                <td>@if ($p->onTimePct !== null)
-                        <span class="bdg {{ $p->onTimePct >= 80 ? 'ok' : ($p->onTimePct >= 50 ? 'wn' : 'bad') }}">{{ $p->onTimePct }}٪</span>
-                    @else — @endif</td>
-                <td>@if ($p->lateNow)<span class="bdg bad">{{ $p->lateNow }}</span>@else <span class="sub">0</span> @endif</td>
-                <td><b>{{ $p->tix }}</b></td>
-                <td class="sub">{{ $p->avgRes !== null ? $p->avgRes . ' س' : '—' }}</td>
-                <td>@if ($p->rating)<span class="bdg {{ hub_tone($p->rating) }}">{{ $p->rating }}</span>@else — @endif</td>
-            </tr>
-        @empty
-            <tr><td colspan="7" class="empty">لا نشاط مسجل بعد — الأرقام تتجمع تلقائياً مع عمل الفريق</td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
-</div>
+{{-- اللافتةُ تقول المدى المقروءَ لا نصّاً محفوظاً (W-2) --}}
+<section class="pe-form">
+    <h3>أداء الموظفين — {{ $range->label() }}</h3>
+    <div>
+    @forelse ($people as $p)
+        <article>
+            <header><i aria-hidden="true">{{ mb_substr(preg_replace('/[^\p{L}]+/u', '', $p->name) ?: '؟', 0, 1) }}</i>
+                <h4>@if ($p->empId)<a href="{{ route('portal.employee', $p->empId) }}">{{ $p->name }}</a>@else{{ $p->name }}@endif</h4>
+                @if ($p->rating)<span class="bdg {{ hub_tone($p->rating) }}" title="تقييم المدير">{{ $p->rating }}</span>@endif</header>
+            <div class="arc {{ $p->onTimePct === null ? 'nil' : ($p->onTimePct >= 80 ? 'ok' : ($p->onTimePct >= 50 ? 'wn' : 'bad')) }}" style="--v:{{ $p->onTimePct ?? 0 }}"><b>{{ $p->onTimePct !== null ? $p->onTimePct . '٪' : '—' }}</b><span>الالتزام بالمواعيد</span></div>
+            <dl><div><dd><b>{{ $p->done }}</b></dd><dt>مهام أُنجزت</dt></div><div class="{{ $p->lateNow ? 'bad' : '' }}"><dd>{{ $p->lateNow }}</dd><dt>متأخرة الآن</dt></div>
+                <div><dd>{{ $p->tix }}</dd><dt>تذاكر حُلّت</dt></div><div><dd>{{ $p->avgRes !== null ? $p->avgRes . ' س' : '—' }}</dd><dt>متوسط الحل</dt></div></dl>
+        </article>
+    @empty
+        <p class="sub">لا نشاط مسجل بعد — الأرقام تتجمع تلقائياً مع عمل الفريق</p>
+    @endforelse
+    </div>
+</section>
 {{-- (WP-7.3) الأرقام من قارئ التنفيذ الواحد ExecutionStats: «أُنجز» من ختم الإنجاز لا من آخر تعديل --}}
-<div class="sub" style="margin-top:8px">الالتزام = المنجزة قبل موعدها من ذات المواعيد · «أُنجز» من ختم الإنجاز على المهمة، فتعديلٌ لاحقٌ لا يغيّر تاريخَها ولا يقلب النسبة · متوسط الحل من ختم حلّ التذكرة أو آخر تعديلها · تقييم المدير من حقل «التقييم» في ملف الموظف ويخضع لصلاحية الحقل</div>
+<details class="pe-how"><summary>كيف تُحسب هذه الأرقام؟</summary><p>الالتزام = المنجزة قبل موعدها من ذات المواعيد · «أُنجز» من ختم الإنجاز على المهمة، فتعديلٌ لاحقٌ لا يغيّر تاريخَها ولا يقلب النسبة · متوسط الحل من ختم حلّ التذكرة أو آخر تعديلها · تقييم المدير من حقل «التقييم» في ملف الموظف ويخضع لصلاحية الحقل</p></details>
 @endsection

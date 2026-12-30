@@ -1,112 +1,69 @@
 @extends('layouts.app')
 @section('title', 'توقيع العقود')
 @section('content')
-{{-- ═ مركز التوقيع المُعاد تصميمه (v2.311): الوثائقُ تتصدّر بطاقاتٍ بخطّ سير،
-     والإنشاءُ والقوالبُ لوحتان قابلتان للطيّ — لا جدولٌ يتصدّره نموذج ═ --}}
 @php
-    // عدّاداتٌ من المرشَّحِ كلِّه لا من الستّين المعروضة (W-5)
-    $nWait = (int) ($byStatus['بانتظار التوقيع'] ?? 0);
-    $nDone = (int) ($byStatus['وُقّع'] ?? 0);
-    $nHold = $requests->where('status', 'بانتظار الموافقة')->count();
-    $nBad  = $requests->whereIn('status', ['رُفض', 'ملغي', 'ملغى'])->count();
+    // العدُّ من المرشَّح كلِّه لا من الستّين المعروضة (W-5)
+    $dead = ['رُفض', 'ملغي', 'ملغى'];
+    $lanes = [
+        ['بانتظار الموافقة', 'عند الموافِق', 'لا يصل الموقّعين قبل اعتماده', ['بانتظار الموافقة'], 'violet'],
+        ['بانتظار التوقيع', 'عند الموقّعين', 'خرج إليهم وينتظر توقيعهم', ['بانتظار التوقيع'], 'amber'],
+        ['وُقّع', 'وُقّع', 'اكتمل وله شهادة', ['وُقّع'], 'teal'],
+        ['رُفض', 'مرفوض أو ملغى', 'توقّفت دورته', $dead, 'graphite'],
+    ];
+    $known = collect($lanes)->pluck(3)->flatten()->all();
+    if ($requests->reject(fn ($q) => in_array($q->status, $known, true))->isNotEmpty()) $lanes[] = ['غيره', 'حالاتٌ أخرى', '', null, 'graphite'];
 @endphp
 <div class="lx-head" style="--mh:{{ hub_mod_look('contracts')['color'] }}">
     <span class="lx-ico">✍️</span>
-    <div>
-        <div class="sub">مركز</div>
-        <h2>توقيع العقود الإلكتروني <span class="lx-count">{{ $requestsN }} وثيقة@if ($reqCapped) — من أحدثِ ٢٠٠ طلب@endif</span></h2>
-    </div>
+    <div><h2>توقيع العقود الإلكتروني <span class="lx-count">{{ $requestsN }} وثيقة@if ($reqCapped) — من أحدثِ ٢٠٠ طلب@endif</span></h2></div>
     <div class="spacer"></div>
-    <button class="btn p sm" type="button" data-open-target="#escreate">➕ طلب توقيع جديد</button>
+    <button class="btn p sm" type="button" data-open-target="#escreate">＋ طلب توقيع جديد</button>
 </div>
 
 @if (session('sign_link'))
-    <div class="card" style="border-color:var(--p)">
-        <h3>🔗 الرابط الخاص للعميل</h3>
-        <div class="mono ltr" style="user-select:all;background:var(--bg2);padding:10px 14px;border-radius:10px;word-break:break-all">{{ session('sign_link') }}</div>
-        <div class="sub" style="margin-top:8px">أرسل الرابط للعميل، وكلمة السر <b>بقناةٍ أخرى</b> (اتصال أو واتساب) — سيصلك إشعار عند الفتح وعند التوقيع.</div>
-    </div>
+    <div class="wq-link"><b>الرابط الخاص للعميل</b><code class="mono ltr">{{ session('sign_link') }}</code>
+        <button class="btn sm" type="button" data-copy="{{ session('sign_link') }}" data-copied="✓ نُسخ">نسخ</button>
+        <p>أرسله للعميل، وكلمةَ السر <b>بقناةٍ أخرى</b>. يصلك إشعارٌ عند الفتح وعند التوقيع.</p></div>
 @endif
 
-{{-- ألسنةُ التصفية بالحالة — عدّاداتٌ حيّةٌ وتصفيةٌ فورية في المتصفح --}}
-<div class="esg-tabs" id="esgtabs">
-    <button class="esg-tab on" type="button" data-f="">الكل <b>{{ $requestsN }}</b></button>
-    <button class="esg-tab" type="button" data-f="بانتظار التوقيع">⏳ بانتظار التوقيع <b>{{ $nWait }}</b></button>
-    <button class="esg-tab" type="button" data-f="وُقّع">✅ وُقّع <b>{{ $nDone }}</b></button>
-    @if ($nHold)<button class="esg-tab" type="button" data-f="بانتظار الموافقة">🔏 بانتظار الموافقة <b>{{ $nHold }}</b></button>@endif
-    @if ($nBad)<button class="esg-tab" type="button" data-f="رُفض">🚫 مرفوض/ملغى <b>{{ $nBad }}</b></button>@endif
-</div>
-
-{{-- ═ بطاقات الوثائق: كلُّ طلبٍ وثيقةٌ بخطّ سيرها وموقّعيها وإجراءاتها ═ --}}
-<div class="esg-grid" id="esggrid">
-    @forelse ($requests as $q)
+{{-- مكتبُ التوقيع: ظرفٌ لكل طلب في موضعه من الطريق، وموقّعوه محطّاتٌ على خطّه --}}
+<ol class="wq-stages">
+    @foreach ($lanes as [$k, $name, $why, $set, $hue])
+        @php $n = $set ? (int) collect($set)->sum(fn ($x) => (int) ($byStatus[$x] ?? 0)) : (int) $byStatus->except($known)->sum(); @endphp
+        <li class="{{ 'h-' . $hue }} {{ $n ? '' : 'nil' }}">@if ($n)<a href="#wq-lane-{{ $loop->index }}"><b>{{ $n }}</b><span>{{ $name }}<small>{{ $why }}</small></span></a>@else<span class="z"><b>0</b><span>{{ $name }}<small>{{ $why }}</small></span></span>@endif</li>
+    @endforeach
+</ol>
+@if ($requests->isEmpty())<div class="wq-first"><span class="wq-env" aria-hidden="true"></span><p><b>لا طلبات بعد</b>أنشئ أول طلب توقيع من النموذج أدناه، فيظهر ظرفُه هنا ويمشي على مراحله.</p></div>@endif
+<div class="wq-lanes">
+@foreach ($lanes as [$k, $name, $why, $set, $hue])
+    @php $in = $requests->filter(fn ($q) => $set ? in_array($q->status, $set, true) : ! in_array($q->status, $known, true)); @endphp
+    @continue($in->isEmpty())
+    <section class="wq-lane {{ 'h-' . $hue }} {{ $in->count() > 3 ? 'many' : '' }}" id="wq-lane-{{ $loop->index }}"><h3>{{ $name }} <small>{{ $in->count() }}</small></h3>
+    <div class="wq-envs">
+    @foreach ($in as $q)
         @php
-            $sgs = $signers[$q->id] ?? collect();
-            $tone = $q->status === 'وُقّع' ? 'ok' : (in_array($q->status, ['رُفض', 'ملغي', 'ملغى'], true) ? 'bad' : 'wn');
-            $dead = in_array($q->status, ['رُفض', 'ملغي', 'ملغى'], true) || $q->cancelled_at;
-            // خطُّ السير: أُنشئ ← أُرسل ← فُتح ← وُقّع — والمرفوض/الملغى يقطعه
-            $steps = [
-                ['أُنشئ', true],
-                ['أُرسل', (bool) $q->sent_at],
-                ['فُتح', (bool) $q->opened_at],
-                [$dead ? ($q->cancelled_at ? 'أُلغي' : 'رُفض') : 'وُقّع', $q->status === 'وُقّع' || $dead],
-            ];
-            $fGroup = in_array($q->status, ['رُفض', 'ملغي', 'ملغى'], true) ? 'رُفض' : $q->status;
+            $sgs = $signers[$q->id] ?? collect(); $off = in_array($q->status, $dead, true) || $q->cancelled_at;
+            $stops = $sgs->isNotEmpty() ? $sgs->map(fn ($s) => [$s->name, $s->role, $s->status, $s->email])->all() : [[$q->signer_name ?: 'موقّع واحد', 'بكلمة سر', $q->status, null]];
         @endphp
-        <div class="esg-card {{ $tone }}" data-status="{{ $fGroup }}">
-            <div class="esg-top">
-                <div class="esg-title">
-                    <b>{{ \Illuminate\Support\Str::limit($q->title, 60) }}</b>
-                    <div class="sub">
-                        @if ($l = $q->linkLabel())<a href="{{ $q->linkUrl() }}">{{ $l }}</a> · @endif
-                        <span class="mono ltr">{{ $q->verify_code }}</span>
-                    </div>
-                </div>
-                <span class="bdg {{ $tone }}">{{ $q->status }}</span>
-            </div>
-
-            <div class="esg-stages" aria-hidden="true">
-                @foreach ($steps as $i => [$label, $done])
-                    <div class="esg-step {{ $done ? ($dead && $i === 3 ? 'bad' : 'done') : '' }}">
-                        <span class="dot"></span><span class="lbl">{{ $label }}</span>
-                    </div>
-                    @unless ($loop->last)<span class="esg-rail {{ $steps[$i + 1][1] ? 'done' : '' }}"></span>@endunless
-                @endforeach
-            </div>
-
-            @if ($q->status === 'بانتظار الموافقة' && ($ap = ($apSteps[$q->id] ?? null)))
-                <div class="sub" style="margin-top:2px">🔏 مرحلة {{ $ap->stage }}: {{ $ap->label ?: $ap->kind }}</div>
-            @endif
-
-            {{-- الموقّعون رقائقُ حالة — وروابطُهم متاحةٌ من القائمة المنسدلة دائماً --}}
-            <div class="esg-sgs">
-                @forelse ($sgs as $s)
-                    <span class="esg-sgchip {{ hub_tone($s->status) }}" title="{{ $s->role }} · {{ $s->status }}{{ $s->email ? ' · ' . $s->email : '' }}">
-                        <i>{{ mb_substr($s->name, 0, 1) }}</i>{{ \Illuminate\Support\Str::limit($s->name, 16) }}
-                        {{ $s->status === 'وُقّع' ? '✓' : '' }}
-                    </span>
-                @empty
-                    <span class="esg-sgchip {{ $q->signer_name ? 'ok' : 'g' }}">
-                        <i>{{ mb_substr($q->signer_name ?: '؟', 0, 1) }}</i>{{ $q->signer_name ?: 'موقّع واحد — بكلمة سر' }}
-                        {{ $q->status === 'وُقّع' ? '✓' : '' }}
-                    </span>
-                @endforelse
-            </div>
-
-            <div class="esg-meta sub">
-                <span title="مرات الفتح">👁 {{ $q->opens }}×</span>
-                @if ($q->opened_at)<span>آخر فتح {{ $q->opened_at->format('m-d H:i') }}</span>@endif
-                @if ($q->signed_at)<span>وُقّع {{ $q->signed_at->format('Y-m-d H:i') }}</span>@endif
-                @if ($q->signed_ip)<span class="mono ltr">{{ $q->signed_ip }}</span>@endif
-            </div>
-
-            <div class="esg-acts">
-                <a class="btn ghost xs" href="{{ route('esign.doc', $q->id) }}">📄 الوثيقة</a>
+        <article class="wq-en {{ $off ? 'off' : ($q->status === 'وُقّع' ? 'sealed' : '') }}">
+            <header>
+                <h4><a href="{{ route('esign.doc', $q->id) }}">{{ \Illuminate\Support\Str::limit($q->title, 60) }}</a></h4>
+                <p>@if ($l = $q->linkLabel())<a href="{{ $q->linkUrl() }}">{{ $l }}</a>@endif <span class="mono ltr">{{ $q->verify_code }}</span></p>
+                @if (! $set)<span class="bdg wn">{{ $q->status }}</span>@endif
+            </header>
+            <ol class="wq-way flat">
+                <li class="{{ $q->sent_at || in_array($q->status, ['بانتظار التوقيع', 'وُقّع'], true) ? 'done' : 'now' }}"><b>{{ $q->sent_at ? 'أُرسل' : 'أُنشئ' }}</b><small>{{ ($q->sent_at ?? $q->created_at)?->format('m-d') }}</small></li>
+                @if ($q->status === 'بانتظار الموافقة' && ($ap = ($apSteps[$q->id] ?? null)))<li class="now"><b>مرحلة {{ $ap->stage }}</b><small>{{ $ap->label ?: $ap->kind }}</small></li>@endif
+                @foreach ($stops as [$sn, $sr, $ss, $se])<li class="{{ $ss === 'وُقّع' ? 'done' : ($ss === 'رُفض' || ($off && $loop->last) ? 'bad' : ($q->status === 'بانتظار التوقيع' ? 'now' : '')) }}" title="{{ $sr }}، {{ $ss }}{{ $se ? '، ' . $se : '' }}"><b>{{ \Illuminate\Support\Str::limit($sn, 18) }}</b><small>{{ $q->cancelled_at && $ss !== 'وُقّع' ? 'أُلغي' : $ss }}</small></li>@endforeach
+            </ol>
+            <p class="wq-m">{{ $q->opens ? 'فُتح ' . $q->opens . ' مرة' : 'لم يُفتح بعد' }}@if ($q->opened_at)، آخرها {{ $q->opened_at->format('m-d H:i') }}@endif @if ($q->signed_at)، وُقّع {{ $q->signed_at->format('Y-m-d H:i') }}@endif @if ($q->signed_ip) <bdi class="mono">{{ $q->signed_ip }}</bdi>@endif</p>
+            <div class="wq-do">
+                <a class="btn ghost xs" href="{{ route('esign.doc', $q->id) }}">الوثيقة</a>
                 @if ($q->status === 'وُقّع')
-                    <a class="btn ghost xs" href="{{ route('esign.cert', $q->id) }}" title="شهادة الإتمام بسجل الأدلة">📜 الشهادة</a>
+                    <a class="btn ghost xs" href="{{ route('esign.cert', $q->id) }}" title="شهادة الإتمام بسجل الأدلة">الشهادة</a>
                 @endif
                 @if ($sgs->count() > 0)
-                    <details class="inline sglinks"><summary class="btn ghost xs">🔗 الروابط ({{ $sgs->count() }})</summary>
+                    <details class="inline sglinks"><summary class="btn ghost xs">الروابط ({{ $sgs->count() }})</summary>
                         <div class="sgpop">
                             @foreach ($sgs as $s)
                                 <div class="sgrow2">
@@ -122,59 +79,56 @@
                     </details>
                 @else
                     <button class="btn ghost xs" type="button"
-                            data-copy="{{ route('sign.show', $q->token) }}" data-copied="✓ نُسخ">🔗 نسخ الرابط</button>
+                            data-copy="{{ route('sign.show', $q->token) }}" data-copied="✓ نُسخ">نسخ الرابط</button>
                 @endif
-                <span class="spacer"></span>
                 @if ($q->status === 'بانتظار التوقيع' && ! $q->cancelled_at)
                     <form method="POST" action="{{ route('esign.resend', $q->id) }}" class="inline">@csrf
-                        <button class="btn ghost xs" title="تذكير بريدي للموقّعين المعلقين">⏰</button></form>
+                        <button class="btn ghost xs" title="تذكير بريدي للموقّعين المعلقين">ذكّر</button></form>
                     {{-- **تمديدُ الصلاحية**: المتحكّمُ والمسارُ كانا مبنيَّين ومحروسَين
                          ومُوثَّقَين منذ v2.121 **بلا بابٍ واحدٍ إليهما** — فرابطٌ
                          أوشك على الانتهاء والموقّعُ لم يوقّع بعدُ كان يُجبر صاحبَه
                          على الإلغاء وإنشاء طلبٍ جديد: تنقطع سلسلةُ الأدلة ويبدأ
                          الموقّعُ من الصفر، وهو بالضبط ما بُني `extend` لتفاديه. --}}
-                    <details class="inline"><summary class="btn ghost xs" title="تمديد صلاحية الرابط">📅</summary>
-                        <form method="POST" action="{{ route('esign.extend', $q->id) }}"
-                              style="display:flex;gap:4px;margin-top:4px;align-items:center">@csrf
+                    <details class="inline"><summary class="btn ghost xs" title="تمديد صلاحية الرابط">مدّد</summary>
+                        <form method="POST" action="{{ route('esign.extend', $q->id) }}" class="wq-mini">@csrf
                             {{-- الافتراضيُّ من الإعداد نفسِه الذي يُنشئ به الرابط، لا رقمٌ مُلفَّق --}}
                             <input class="inp" type="number" name="days" min="1" max="365"
                                    value="{{ (int) (setting('esign.link_days_default') ?: 7) }}"
-                                   style="max-width:74px" aria-label="عدد الأيام">
+                                   aria-label="عدد الأيام">
                             <button class="btn xs">مدِّد</button>
-                            @if ($q->expires_at)<span class="sub" style="font-size:11px">تنتهي {{ $q->expires_at->format('Y-m-d') }}</span>@endif
+                            @if ($q->expires_at)<span class="sub">تنتهي {{ $q->expires_at->format('Y-m-d') }}</span>@endif
                         </form>
                     </details>
                     <form method="POST" action="{{ route('esign.cancel', $q->id) }}" class="inline">@csrf
-                        <button class="btn ghost xs dn" data-confirm="إلغاء الطلب وإبطال كل روابطه؟" title="إلغاء الطلب">🚫</button></form>
+                        <button class="btn ghost xs dn" data-confirm="إلغاء الطلب وإبطال كل روابطه؟" title="إلغاء الطلب">ألغِ</button></form>
                 @endif
                 @if ($q->status === 'بانتظار الموافقة' && ($ap = ($apSteps[$q->id] ?? null))
                      && \App\Support\Documents\ContractApprovals::canDecide(auth()->user(), $ap))
-                    <details class="inline"><summary class="btn ghost xs">🔏 قرار المرحلة</summary>
-                        <form method="POST" action="{{ route('esign.approve', $q->id) }}"
-                              style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">@csrf
-                            <input class="inp" name="note" maxlength="400" placeholder="ملاحظة / سبب الرفض" style="max-width:170px">
-                            <button class="btn xs p">✅ اعتماد</button>
-                            <button class="btn xs dn" formaction="{{ route('esign.reject', $q->id) }}">⛔ رفض</button>
+                    <details class="inline"><summary class="btn ghost xs">قرار المرحلة</summary>
+                        <form method="POST" action="{{ route('esign.approve', $q->id) }}" class="wq-mini">@csrf
+                            <input class="inp" name="note" maxlength="400" aria-label="ملاحظة أو سبب الرفض" placeholder="ملاحظة / سبب الرفض">
+                            <button class="btn xs p">اعتماد</button>
+                            <button class="btn xs dn" formaction="{{ route('esign.reject', $q->id) }}">رفض</button>
                         </form>
                     </details>
                 @endif
             </div>
-        </div>
-    @empty
-        <div class="card"><div class="empty">لا طلبات بعد — أنشئ أول طلب توقيع من زر «➕ طلب توقيع جديد» أعلاه</div></div>
-    @endforelse
+        </article>
+    @endforeach
+    </div></section>
+@endforeach
 </div>
 
 {{-- ═ الإنشاء: المعالجُ نفسه بخطواته — في لوحةٍ قابلةٍ للطيّ تنفتح عند الحاجة ═ --}}
-<details class="esg-panel" id="escreate" {{ $requests->isEmpty() ? 'open' : '' }}>
-    <summary><span class="esg-pico">➕</span> طلب توقيع جديد <span class="sub">— قالبٌ أو نصٌّ حر، موقّعون متعددون، وخيارات تحقّق</span></summary>
-    <div class="esg-pbody">
+<details class="wq-panel wq-new" id="escreate" {{ $requests->isEmpty() ? 'open' : '' }}>
+    <summary>طلب توقيع جديد <span class="sub">— قالبٌ أو نصٌّ حر، موقّعون متعددون، وخيارات تحقّق</span></summary>
+    <div class="wq-pb">
         {{-- معالج بخطوات: قالب ← ربط ← متغيرات ← خيارات وإرسال — بلا JS تظهر الأقسام تباعاً --}}
         <div class="wchips" aria-hidden="true">
-            <button type="button" class="wchip on">١ · القالب</button>
-            <button type="button" class="wchip">٢ · الربط</button>
-            <button type="button" class="wchip">٣ · المتغيرات</button>
-            <button type="button" class="wchip">٤ · الإرسال</button>
+            <button type="button" class="wchip on">القالب</button>
+            <button type="button" class="wchip">الربط</button>
+            <button type="button" class="wchip">المتغيرات</button>
+            <button type="button" class="wchip">الإرسال</button>
         </div>
         <form method="POST" action="{{ route('esign.store') }}" class="row lx-form" id="esignform">
             @csrf
@@ -183,7 +137,7 @@
                     <input class="inp" name="title" required maxlength="200" value="{{ $preTitle ?? '' }}" placeholder="مثال: عقد خدمات — مطاعم الذواقة"></div>
                 <div class="fld fw"><label>القالب <span class="sub">— أو اتركه واكتب النص حراً في خطوة المتغيرات</span></label>
                     <select class="inp" name="template_id" id="tplsel">
-                        <option value="">✏️ بلا قالب — سأكتب العقد كاملاً</option>
+                        <option value="">بلا قالب — سأكتب العقد كاملاً</option>
                         @foreach ($templates->whereNull('archived_at') as $t)
                             <option value="{{ $t->id }}" data-vars='@json($t->vars())'>{{ $t->name }}{{ $t->kind ? ' · ' . $t->kind : '' }}</option>
                         @endforeach
@@ -208,7 +162,7 @@
                          طلبٍ يخصّ أيَّ تصريح حين تتعدّد تصاريحُ الأصل الواحد --}}
                     @if (request('permit'))
                         <input type="hidden" name="permit" value="{{ request('permit') }}">
-                        <div class="sub">📄 سيُربط هذا الطلب بتصريح العهدة الذي جئت منه.</div>
+                        <div class="sub">سيُربط هذا الطلب بتصريح العهدة الذي جئت منه.</div>
                     @endif
                 </div>
                 <div class="fld fw"><label>ربط بعقد (اختياري) <span class="sub">· يملأ رقم العقد وقيمته وتواريخه تلقائياً</span></label>
@@ -221,41 +175,41 @@
                     <label>نص العقد الحر</label>
                     <textarea class="inp" name="free_body" rows="8" placeholder="اكتب نص العقد كاملاً هنا… (وستحرّره لاحقاً بحرية أيضاً)">{{ old('free_body') }}</textarea>
                 </div>
-                <div class="sub fw" style="margin-top:4px">💡 الحقول الفارغة ذات المصدر تُملأ تلقائياً من السجل المربوط، والإلزامية <b class="req">*</b> لا يُنشأ الطلب بدونها.</div>
+                <div class="sub fw">الحقول الفارغة ذات المصدر تُملأ تلقائياً من السجل المربوط، والإلزامية <b class="req">*</b> لا يُنشأ الطلب بدونها.</div>
             </div>
             <div data-wstep class="fw">
                 {{-- v2.120: موقّعون متعددون — كلٌّ برابطه ورمزه البريدي؛ بلا صفوف = المسار
                      القديم (موقّع واحد بكلمة سر تُنقل يدوياً) --}}
-                <div class="fld fw" style="border:1px dashed var(--lnd);border-radius:12px;padding:11px 14px">
-                    <label style="margin-bottom:6px">✍️ الموقّعون <span class="sub">— أضف موقّعين ببريدهم فيتسلم كلٌّ رابطه ورمز تحقق خاصاً؛ اتركها فارغة للمسار اليدوي بكلمة سر</span></label>
+                <div class="fld fw" data-wq-group>
+                    <label>الموقّعون <span class="sub">— أضف موقّعين ببريدهم فيتسلم كلٌّ رابطه ورمز تحقق خاصاً؛ اتركها فارغة للمسار اليدوي بكلمة سر</span></label>
                     <div id="signerrows"></div>
                     <input type="hidden" name="signers" id="signersjson">
-                    <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+                    <div class="wq-do">
                         <button class="btn ghost xs" type="button" id="addsigner">＋ موقّع</button>
                         <span class="spacer"></span>
-                        <label class="chk sub" style="gap:6px">وضع التوقيع
-                            <select class="inp" name="mode" style="width:auto;padding:4px 8px">
+                        <label class="chk sub">وضع التوقيع
+                            <select class="inp" name="mode">
                                 <option value="متوازٍ">متوازٍ — الكل معاً</option>
                                 <option value="متسلسل">متسلسل — بالترتيب</option>
                             </select></label>
                     </div>
                 </div>
                 {{-- خيارات هذا الطلب — أنت تختار لكل عقدٍ ما يلزمه --}}
-                <div class="fld fw" style="border:1px dashed var(--lnd);border-radius:12px;padding:11px 14px">
-                    <label style="margin-bottom:6px">🎚️ متطلبات التوقيع لهذا العقد</label>
-                    <label class="chk"><input type="checkbox" name="opt_selfie" value="1"> 📸 طلب صورة تحقق بالكاميرا (سيلفي) لحظة التوقيع</label>
-                    <label class="chk"><input type="checkbox" name="opt_idno" value="1"> 🪪 رقم الهوية/السجل إلزامي</label>
-                    <label class="chk"><input type="checkbox" name="opt_decline" value="1" checked> 🚫 السماح للطرف الآخر برفض التوقيع (مع ذكر السبب)</label>
-                    <label class="chk" style="gap:8px">⌛ صلاحية الرابط
+                <div class="fld fw" data-wq-group>
+                    <label>متطلبات التوقيع لهذا العقد</label>
+                    <label class="chk"><input type="checkbox" name="opt_selfie" value="1"> طلب صورة تحقق بالكاميرا (سيلفي) لحظة التوقيع</label>
+                    <label class="chk"><input type="checkbox" name="opt_idno" value="1"> رقم الهوية/السجل إلزامي</label>
+                    <label class="chk"><input type="checkbox" name="opt_decline" value="1" checked> السماح للطرف الآخر برفض التوقيع (مع ذكر السبب)</label>
+                    <label class="chk">صلاحية الرابط
                         <input class="inp" type="number" name="expire_days" min="1" max="365" value="{{ setting('esign.link_days_default') }}" placeholder="∞" style="width:80px"> يوماً (فارغ = بلا انتهاء)</label>
                 </div>
                 <div class="fld"><label>كلمة سر الرابط <span class="sub">— إلزامية للمسار اليدوي؛ الموقّعون البريديون يتسلمون رموزهم آلياً</span></label>
                     <input class="inp" name="pass" id="passinput" minlength="4" maxlength="80" placeholder="يدخلها العميل قبل العرض"></div>
             </div>
-            <div class="fw" style="display:flex;gap:8px;align-items:center;margin-top:6px">
+            <div class="fw wq-foot">
                 <button class="btn ghost sm" type="button" id="wprev" hidden>→ السابق</button>
                 <span class="spacer"></span>
-                <button class="btn ghost sm" type="button" id="esignpreview">👁 معاينة الوثيقة</button>
+                <button class="btn ghost sm" type="button" id="esignpreview">معاينة الوثيقة</button>
                 <button class="btn sm" type="button" id="wnext">التالي ←</button>
                 <button class="btn p" id="wsend" hidden>إنشاء الرابط الخاص</button>
             </div>
@@ -263,37 +217,34 @@
     </div>
 </details>
 
-{{-- ═ القوالب: لوحةٌ قابلةٌ للطيّ — التحرير والأرشفة والإنشاء كما هي ═ --}}
-<details class="esg-panel">
-    <summary><span class="esg-pico">📋</span> القوالب <span class="lx-count">{{ $templates->count() }}</span></summary>
-    <div class="esg-pbody">
+{{-- ═ القوالب: رفُّ أوراقٍ جاهزة — التحرير والأرشفة والإنشاء كما هي ═ --}}
+<details class="wq-panel" @if ($requests->isEmpty()) open @endif>
+    <summary>القوالب <span class="lx-count">{{ $templates->count() }}</span></summary>
+    <div class="wq-pb">
+        <ul class="wq-tpls">
         @foreach ($templates as $t)
-            <div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--ln) 45%,transparent)">
-                <div style="flex:1;min-width:0">
-                    <b>{{ $t->name }}</b>
-                    <span class="bdg g">ن{{ $t->version ?: 1 }}</span>
-                    @if ($t->kind) <span class="bdg g">{{ $t->kind }}</span>@endif
-                    @if ($t->archived_at)<span class="bdg wn">مؤرشف</span>@endif
-                    <div class="sub" style="font-size:11.5px">{{ $t->descr }} · {{ count($t->vars()) }} متغيّر</div>
-                </div>
-                <a class="btn ghost xs" href="{{ route('esign.tpl.edit', $t->id) }}">✏️ تحرير</a>
-                <form method="POST" action="{{ route('esign.tpl.archive', $t->id) }}" class="inline">@csrf
-                    <button class="btn ghost xs" title="{{ $t->archived_at ? 'استعادة' : 'أرشفة — تختفي من الإرسال وتبقى وثائقها' }}">{{ $t->archived_at ? '♻️' : '🗄️' }}</button></form>
-                <form method="POST" action="{{ route('esign.tpl.destroy', $t->id) }}" class="inline" data-confirm="حذف القالب «{{ \Illuminate\Support\Str::limit($t->name, 30) }}»؟ الأرشفة أسلم.">
-                    @csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف" title="حذف">✕</button></form>
-            </div>
+            <li class="{{ $t->archived_at ? 'off' : '' }}">
+                <a href="{{ route('esign.tpl.edit', $t->id) }}"><b>{{ $t->name }}</b>@if ($t->kind)<small>{{ $t->kind }}</small>@endif<small>{{ $t->descr }}</small></a>
+                <p>النسخة {{ $t->version ?: 1 }}، {{ count($t->vars()) }} متغيّر@if ($t->archived_at)، مؤرشف@endif</p>
+                <div class="wq-do"><a class="btn ghost xs" href="{{ route('esign.tpl.edit', $t->id) }}">تحرير</a>
+                <form method="POST" action="{{ route('esign.tpl.archive', $t->id) }}">@csrf
+                    <button class="btn ghost xs" title="{{ $t->archived_at ? 'استعادة' : 'أرشفة — تختفي من الإرسال وتبقى وثائقها' }}">{{ $t->archived_at ? 'استعِد' : 'أرشِف' }}</button></form>
+                <form method="POST" action="{{ route('esign.tpl.destroy', $t->id) }}" data-confirm="حذف القالب «{{ \Illuminate\Support\Str::limit($t->name, 30) }}»؟ الأرشفة أسلم.">
+                    @csrf @method('DELETE')<button class="btn ghost xs" aria-label="حذف القالب {{ $t->name }}">حذف</button></form></div>
+            </li>
         @endforeach
-        <details style="margin-top:10px">
-            <summary class="btn ghost sm">➕ قالب جديد</summary>
-            <form method="POST" action="{{ route('esign.tpl.store') }}" style="margin-top:8px">
-                @csrf
-                <input class="inp" name="name" required maxlength="160" placeholder="اسم القالب" style="margin-bottom:6px">
-                <input class="inp" name="kind" maxlength="80" placeholder="النوع (خدمات، NDA…)" style="margin-bottom:6px">
-                <textarea class="inp" name="body" required rows="7" placeholder="نص العقد — المتغيرات بين أقواس {اسم_العميل} {المبلغ}"></textarea>
-                <div class="sub" style="margin:4px 0">بعد الحفظ افتح «تحرير» لبناء البنود المهيكلة وإدراج المتغيرات من المكتبة.</div>
-                <button class="btn sm" style="margin-top:2px">حفظ القالب</button>
-            </form>
-        </details>
+            <li class="add"><details>
+                <summary>＋ قالب جديد</summary>
+                <form method="POST" action="{{ route('esign.tpl.store') }}">
+                    @csrf
+                    <input class="inp" name="name" required maxlength="160" aria-label="اسم القالب" placeholder="اسم القالب">
+                    <input class="inp" name="kind" maxlength="80" aria-label="نوع القالب" placeholder="النوع (خدمات، NDA…)">
+                    <textarea class="inp" name="body" required rows="7" aria-label="نص العقد" placeholder="نص العقد — المتغيرات بين أقواس {اسم_العميل} {المبلغ}"></textarea>
+                    <p class="wq-nil">بعد الحفظ افتح «تحرير» لبناء البنود المهيكلة وإدراج المتغيرات.</p>
+                    <button class="btn sm">حفظ القالب</button>
+                </form>
+            </details></li>
+        </ul>
     </div>
 </details>
 
@@ -314,15 +265,5 @@ function splitLink() {
 }
 if (linksel) { linksel.addEventListener('change', splitLink); splitLink(); /* تهيئة مسبقة من رابط الجهة */ }
 
-// ألسنة التصفية: إظهار/إخفاء البطاقات بالحالة — في المتصفح بلا طلب
-document.getElementById('esgtabs').addEventListener('click', function (e) {
-    var tab = e.target.closest('.esg-tab');
-    if (!tab) return;
-    this.querySelectorAll('.esg-tab').forEach(function (t) { t.classList.toggle('on', t === tab); });
-    var f = tab.dataset.f;
-    document.querySelectorAll('#esggrid .esg-card').forEach(function (c) {
-        c.style.display = (!f || c.dataset.status === f) ? '' : 'none';
-    });
-});
 </script>
 @endsection

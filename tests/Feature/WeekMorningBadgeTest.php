@@ -25,9 +25,9 @@ class WeekMorningBadgeTest extends TestCase
     /** الشارةُ المعروضةُ بجانب عنوانِ بطاقةٍ بعينها */
     private function badge(string $html, string $title): ?int
     {
-        // <h3>🔥 العنوان <span class="bdg">N</span></h3>
+        // <header><b>N</b><div><h3>🔥 العنوان</h3>
         $q = preg_quote($title, '/');
-        if (preg_match('/' . $q . '\s*<span class="bdg">\s*(\d+)\s*<\/span>/u', $html, $m)) {
+        if (preg_match('/<header><b>\s*(\d+)\s*<\/b><div><h3>[^<]*' . $q . '/u', $html, $m)) {
             return (int) $m[1];
         }
 
@@ -38,9 +38,9 @@ class WeekMorningBadgeTest extends TestCase
     private function listed(string $html, string $title): int
     {
         $q = preg_quote($title, '/');
-        if (! preg_match('/' . $q . '.*?<table class="mini">(.*?)<\/table>/su', $html, $m)) return 0;
+        if (! preg_match('/' . $q . '.*?<ol>(.*?)<\/ol>/su', $html, $m)) return 0;
 
-        return substr_count($m[1], '<tr>');
+        return substr_count($m[1], '<li ');
     }
 
     public function test_the_overdue_badge_counts_every_overdue_task_not_only_the_shown_ones(): void

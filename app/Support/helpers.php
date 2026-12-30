@@ -799,7 +799,7 @@ if (! function_exists('hub_ref_options')) {
         if (! $table) return [];
 
         $disp = hub_ref_display($ref);
-        $q = \Illuminate\Support\Facades\DB::table($table)->whereNull('deleted_at');
+        $q = \Illuminate\Support\Facades\DB::table($table)->when(hub_has_col($table, 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'));
 
         /*
          * حساباتُ العملاء ليست «أشخاصاً داخليّين» (الجولة 1 · F32): مرجعُ `users`
@@ -1521,11 +1521,11 @@ if (! function_exists('hub_mod_look')) {
      */
     function hub_mod_look(string $module): array
     {
-        static $groupColor = [
-            'الكيانات' => '#4C6FA5', 'الأصول الرقمية' => '#2FB79A', 'العمل' => '#0E7C66',
-            'المالية والمشتريات' => '#B0568E', 'الموارد البشرية' => '#C08A3E',
-            'الأصول والعقود' => '#7C6FB0', 'المعرفة والملفات' => '#6B9080',
-            'العمليات الميدانية' => '#3E8FB0',
+        static $groupHue = [   // لغةُ الألوان في design/README.md: العملُ مائيّ، والمالُ أزرق، والناسُ أوركيد…
+            'الكيانات' => 'petrol', 'الأصول الرقمية' => 'teal', 'العمل' => 'aqua',
+            'المالية والمشتريات' => 'azure', 'الموارد البشرية' => 'orchid',
+            'الأصول والعقود' => 'amber', 'المعرفة والملفات' => 'graphite',
+            'العمليات الميدانية' => 'sky',
         ];
         static $icons = [
             'projects' => '🚀', 'clients' => '🤝', 'tasks' => '✅', 'tickets' => '🎫',
@@ -1538,16 +1538,16 @@ if (! function_exists('hub_mod_look')) {
         ];
 
         $icon = $icons[$module] ?? '📁';
-        $color = 'var(--p)';
+        $hue = 'petrol';
         foreach (config('hub_nav', []) as $g) {
             if (in_array($module, $g['items'], true)) {
-                $color = $groupColor[$g['g']] ?? $color;
+                $hue = $groupHue[$g['g']] ?? $hue;
                 if (! isset($icons[$module])) $icon = $g['icon'];
                 break;
             }
         }
 
-        return ['icon' => $icon, 'color' => $color];
+        return ['icon' => $icon, 'color' => "var(--{$hue})", 'hue' => $hue];
     }
 }
 
@@ -2039,7 +2039,8 @@ if (! function_exists('hub_brand_css')) {
             . ';--pdd:' . hub_shade($c, -0.42)
             . ';--ps:' . hub_shade($c, 0.86)
             . ';--pss:' . hub_shade($c, 0.94)
-            . ';--ac:' . hub_shade($c, 0.35) . '}';
+            . ';--ac:' . hub_shade($c, 0.35)
+            . ';--act:' . $c . ';--on-act:#fff}';
     }
 }
 
@@ -2253,10 +2254,9 @@ if (! function_exists('hub_field_mode')) {
                 }
             }
         }
-        if (isset($locked[$module][$fieldKey])) return 'ro';
-
+        $lock = isset($locked[$module][$fieldKey]);   // والقفلُ لا يكشف محجوباً: «مخفي» يسبقه لغير المالك
         $user = $user ?? auth()->user();
-        if (! $user || $user->role?->is_owner) return '';
+        if (! $user || $user->role?->is_owner) return $lock ? 'ro' : '';
 
         // Permissions 360 · 09.2/07.2 — الحقولُ الحسّاسةُ (راتب/هويّة/جواز/IBAN/ماليّةُ
         // المشروع) خلفَ مفتاحِ `fieldsec` للوحدة: من لا يحمله لا يراها في أيِّ سطحٍ
@@ -2272,7 +2272,7 @@ if (! function_exists('hub_field_mode')) {
         $fr = $user->role?->field_rules;
         $rules = is_array($fr) ? $fr : (json_decode((string) $fr, true) ?: []);
         $mode = $rules[$module][$fieldKey] ?? '';
-        if (in_array($mode, ['ro', 'hide'], true)) return $mode;
+        if ($lock || in_array($mode, ['ro', 'hide'], true)) return $mode === 'hide' ? 'hide' : 'ro';
 
         // Permissions 360 · 07.4 — **مجموعاتُ الكتابةِ المسمّاة**: حقلٌ مذكورٌ في
         // `writes` بكتالوجِ المفاتيحِ (hub_permissions: projTeam/projFin/projTech)
@@ -4093,7 +4093,7 @@ if (! function_exists('hub_app_quality')) {
                 $open = $mine->filter(fn ($i) => ! in_array((string) $i->status, $closed, true));
 
                 // متوسط زمن الحل بالأيام للأخطاء المغلقة بتاريخين
-                $days = $mine->filter(fn ($i) => $i->found && $i->closed)
+                $days = $mine->filter(fn ($i) => $i->found && $i->closed && (string) $i->closed >= (string) $i->found)
                     ->map(fn ($i) => \Illuminate\Support\Carbon::parse($i->found)
                         ->diffInDays(\Illuminate\Support\Carbon::parse($i->closed)));
 

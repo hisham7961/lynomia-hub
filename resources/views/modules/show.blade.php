@@ -56,6 +56,12 @@
     </div>
 </header>
 
+@php $heroFace = \App\Support\Platform\Modules\Face::MAP[$module][0] ?? null; $heroWide = in_array($heroFace, \App\Support\Platform\Modules\Face::WIDE, true);
+    // الموافقةُ لها ورقتُها وختمُها؛ وقشراتُ 360 تأخذ شكلَها عريضاً فوق تبويباتها
+    $heroShow = $heroFace && $module !== 'approvals' && ! hub_is_client(auth()->user()); @endphp
+@if ($heroShow && $heroWide)@include('modules.faces._hero')@endif
+@include('partials.record_status')
+
 {{-- ═ جسم السجل: عمودان — التدفق الرئيسي، وسِكّة جانبية لاصقة للسياق ═ --}}
 <div class="rec">
     <div class="rec-main">
@@ -74,10 +80,23 @@
         @if ($module === 'stockmv')
             @include('partials.stockmv_actions')
         @endif
+        {{-- عقدٌ له وثيقة: الوثيقةُ ومراحلُها أولاً، وبياناتُه تحتها --}}
+        @php $ctDoc = $module === 'contracts' && hub_can(auth()->user(), 'contracts', 'v') && \App\Models\SignRequest::where('contract_id', $row->id)->exists(); @endphp
+        @if ($ctDoc)@include('partials.esign_card')@endif
+        {{-- القطعةُ وبياناتُها أولاً، ثم بطاقاتُ الوحدة. والقشراتُ الثلاثُ تعرض بياناتها داخل تبويباتها --}}
+        @unless (in_array($module, ['projects', 'stations', 'assets'], true))
+        <div class="recbody {{ $heroShow && ! $heroWide ? 'obj' : '' }}">
+            @if ($heroShow && ! $heroWide)<div class="rec-obj">@include('modules.faces._hero')</div>@endif
+            <div class="card recdata" style="--mh:{{ $look['color'] }}">
+                <h3 class="cardtitle">البيانات</h3>
+                @include('partials.record_fields')
+            </div>
+        </div>
+        @endunless
         @if ($module === 'tickets')
             @include('partials.ticket_sla')
         @endif
-        @if ($module === 'contracts' && hub_can(auth()->user(), 'contracts', 'v'))
+        @if ($module === 'contracts' && ! $ctDoc && hub_can(auth()->user(), 'contracts', 'v'))
             @include('partials.esign_card')
         @endif
         {{-- حسابُ النظام يُفتح من ملفّ صاحبه لا من شاشةٍ أخرى يجب أن تُعرَف --}}
@@ -101,32 +120,6 @@
              تُدير البياناتِ والملفَّ والنقاطَ والأبناءَ والخطَّ والنقاشَ في تبويباتها،
              فلا تُكرَّر أسفلَ القشرة (نمطُ المشروع 360 · §40). --}}
         @unless (in_array($module, ['projects', 'stations', 'assets'], true))
-        <div class="card" style="--mh:{{ $look['color'] }}">
-            <h3 class="cardtitle">📋 البيانات</h3>
-            <dl class="detail">
-                @foreach ($def['fields'] as $f)
-                    @continue(hub_field_mode(auth()->user(), $module, $f['key']) === 'hide')
-                    <div class="drow">
-                        <dt>{{ $f['label'] }}</dt>
-                        <dd>@include('partials._display', ['f' => $f, 'row' => $row, 'labels' => $labels, 'ctx' => 'show'])</dd>
-                    </div>
-                @endforeach
-                @foreach (hub_custom_fields($module) as $cf)
-                    @php $cv = data_get($row->custom, $cf['key']); @endphp
-                    <div class="drow">
-                        <dt>{{ $cf['label'] }} <span class="sub">· مخصص</span></dt>
-                        <dd>
-                            @if ($cv === null || $cv === '')—
-                            @elseif (($cf['type'] ?? '') === 'bool'){{ $cv ? '✓ نعم' : 'لا' }}
-                            @elseif (($cf['type'] ?? '') === 'ref'){{ hub_ref_labels($cf['ref'], [$cv])[$cv] ?? $cv }}
-                            @else{{ $cv }}
-                            @endif
-                        </dd>
-                    </div>
-                @endforeach
-            </dl>
-        </div>
-
         {{-- ملف الكيان: الوثائق المتعارف عليها — ما يوجد وما ينقص وما ينتهي --}}
         @include('partials.dossier')
         {{-- (§15) النقاطُ الطرفيّة المرتبطة — أصلٌ/موظفٌ/محطّة؛ داخليٌّ + منطَّقٌ + صادق --}}

@@ -7,126 +7,34 @@
     $f = $facts;
     $pct = fn ($n, $d) => $d > 0 ? round($n * 100 / $d) : 0;
 @endphp
-<section class="card" aria-labelledby="ci-h">
-    <h3 class="cardtitle" id="ci-h">📊 تحليل الذكاء الاصطناعي — {{ $cat['name'] }}</h3>
-
-    <h4 class="sub" style="margin:4px 0 8px">الحقائق (محسوبةٌ مباشرةً من السجلّ — بلا ذكاء)</h4>
-    <div class="cards">
-        <div class="stat"><span class="ico">📦</span><b>{{ number_format($f['total']) }}</b><span>عهدة في الصنف</span></div>
-        <div class="stat"><span class="ico">🟢</span><b>{{ number_format($f['active']) }}</b><span>في الخدمة</span></div>
-        @isset($f['holders'])
-            <div class="stat"><span class="ico">🤲</span><b>{{ number_format($f['holders']['held']) }}</b><span>بيد موظفين</span></div>
-            <div class="stat"><span class="ico">🗄️</span><b>{{ number_format($f['holders']['unheld']) }}</b><span>بلا حائز</span></div>
-        @endisset
-        @isset($f['repair'])
-            <div class="stat"><span class="ico">🛠️</span><b>{{ number_format($f['repair']['n']) }}</b><span>في الإصلاح أو معطوبة</span></div>
-        @endisset
-        @isset($f['warranty'])
-            <div class="stat"><span class="ico">⏳</span><b>{{ number_format($f['warranty']['expiring']) }}</b><span>ضمانٌ ينتهي خلال {{ $f['warranty']['days'] }} يوماً</span></div>
-            <div class="stat"><span class="ico">⌛</span><b>{{ number_format($f['warranty']['expired']) }}</b><span>ضمانٌ منتهٍ</span></div>
-        @endisset
+<section class="wq-lab2" aria-labelledby="ci-h">
+    <h3 id="ci-h">تحليل الذكاء الاصطناعي — {{ $cat['name'] }}</h3>
+    <p class="wq-nil">الحقائق محسوبةٌ مباشرةً من السجلّ، بلا ذكاء.</p>
+    <dl class="wq-gauge">
+        <div><dt>في الصنف</dt><dd>{{ number_format($f['total']) }}</dd></div>
+        <div><dt>في الخدمة</dt><dd>{{ number_format($f['active']) }}</dd></div>
+        @isset($f['holders'])<div><dt>بيد موظفين</dt><dd>{{ number_format($f['holders']['held']) }}</dd></div><div><dt>بلا حائز</dt><dd>{{ number_format($f['holders']['unheld']) }}</dd></div>@endisset
+        @isset($f['repair'])<div class="{{ $f['repair']['n'] ? 'soon' : '' }}"><dt>في الإصلاح أو معطوبة</dt><dd>{{ number_format($f['repair']['n']) }}</dd></div>@endisset
+        @isset($f['warranty'])<div class="{{ $f['warranty']['expiring'] ? 'soon' : '' }}"><dt>ضمانٌ ينتهي خلال {{ $f['warranty']['days'] }} يوماً</dt><dd>{{ number_format($f['warranty']['expiring']) }}</dd></div><div><dt>ضمانٌ منتهٍ</dt><dd>{{ number_format($f['warranty']['expired']) }}</dd></div>@endisset
+    </dl>
+    @if ($f['truncated'])<p class="wq-nil">حُسبت الحقائقُ على أوّل {{ number_format(\App\Support\Assets\CustodyFacts::ROW_CAP) }} عهدةٍ بالكود.</p>@endif
+    <div class="wq-facets">
+        @isset($f['status'])<div><h4>حسب الحالة</h4><ul>@foreach ($f['status'] as $s => $n)<li><span>{{ $s }}</span><b>{{ number_format($n) }}</b></li>@endforeach</ul></div>@endisset
+        @if (! empty($f['holders']['top']))<div><h4>أكثر الحائزين عهداً</h4><ul>@foreach ($f['holders']['top'] as $h)<li><span>{{ $h['name'] }}</span><b>{{ $h['n'] }}</b><small>{{ $pct($h['n'], $f['active']) }}٪</small></li>@endforeach</ul></div>@endif
+        @if (! empty($f['stations']['top']))<div><h4>حسب المحطة</h4><ul>@foreach ($f['stations']['top'] as $s)<li><span>{{ $s['name'] }}</span><b>{{ $s['n'] }}</b></li>@endforeach<li><span>بلا محطة</span><b>{{ $f['stations']['none'] }}</b></li></ul></div>@endif
+        @if (! empty($f['projects']['top']))<div><h4>حسب المشروع</h4><ul>@foreach ($f['projects']['top'] as $p)<li><span>{{ $p['name'] }}</span><b>{{ $p['n'] }}</b></li>@endforeach<li><span>بلا مشروع</span><b>{{ $f['projects']['none'] }}</b></li></ul></div>@endif
+        @isset($f['age'])<div><h4>العمر من الشراء</h4><ul>@foreach ($f['age']['buckets'] as $b => $n)<li><span>{{ $b }}</span><b>{{ $n }}</b></li>@endforeach @if ($f['age']['oldest'])<li><span>الأقدم</span><b class="mono">{{ $f['age']['oldest'] }}</b></li>@endif</ul></div>@endisset
+        <div><h4>المواصفات الناقصة</h4><ul><li><span>بلا أيِّ مواصفات</span><b>{{ $f['specs']['empty'] }}</b></li>@foreach (array_slice($f['specs']['missing'], 0, 6, true) as $l => $n)<li><span>{{ $l }}</span><b>{{ $n }}</b></li>@endforeach</ul></div>
+        @if (! empty($f['warranty']['items']))<div><h4>ضمانٌ يوشك أن ينتهي</h4><ul>@foreach ($f['warranty']['items'] as $i)<li><span><a class="mono" href="{{ route('m.show', ['assets', $i['id']]) }}">{{ $i['code'] }}</a> {{ $i['name'] }}</span><b class="mono">{{ $i['note'] }}</b></li>@endforeach</ul></div>@endif
+        @if (! empty($f['repair']['items']))<div><h4>في الإصلاح أو معطوبة</h4><ul>@foreach ($f['repair']['items'] as $i)<li><span><a class="mono" href="{{ route('m.show', ['assets', $i['id']]) }}">{{ $i['code'] }}</a> {{ $i['name'] }}</span><small>{{ $i['note'] }}</small></li>@endforeach</ul></div>@endif
+        @if (! empty($f['moves']))<div><h4>آخر الحركات</h4><ul>@foreach ($f['moves'] as $m)<li><span>{{ $m['action'] }} <a class="mono" href="{{ route('m.show', ['assets', $m['assetId']]) }}">{{ $m['asset'] }}</a> {{ $m['who'] }}</span><small class="mono">{{ $m['at'] }}</small></li>@endforeach</ul></div>@endif
     </div>
-    @if ($f['truncated'])
-        <p class="sub">حُسبت الحقائقُ على أوّل {{ number_format(\App\Support\Assets\CustodyFacts::ROW_CAP) }} عهدةٍ بالكود.</p>
-    @endif
-
-    <div class="fg" style="align-items:flex-start">
-        @isset($f['status'])
-            <div class="fld">
-                <b>حسب الحالة</b>
-                <ul>
-                    @foreach ($f['status'] as $s => $n)
-                        <li><span class="bdg {{ hub_tone($s) }}">{{ $s }}</span> {{ number_format($n) }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endisset
-        @if (! empty($f['holders']['top']))
-            <div class="fld">
-                <b>أكثر الحائزين عهداً</b>
-                <ul>
-                    @foreach ($f['holders']['top'] as $h)
-                        <li>{{ $h['name'] }} — {{ $h['n'] }} ({{ $pct($h['n'], $f['active']) }}٪)</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-        @if (! empty($f['stations']['top']))
-            <div class="fld">
-                <b>حسب المحطة</b>
-                <ul>
-                    @foreach ($f['stations']['top'] as $s)<li>{{ $s['name'] }} — {{ $s['n'] }}</li>@endforeach
-                    <li class="sub">بلا محطة — {{ $f['stations']['none'] }}</li>
-                </ul>
-            </div>
-        @endif
-        @if (! empty($f['projects']['top']))
-            <div class="fld">
-                <b>حسب المشروع</b>
-                <ul>
-                    @foreach ($f['projects']['top'] as $p)<li>{{ $p['name'] }} — {{ $p['n'] }}</li>@endforeach
-                    <li class="sub">بلا مشروع — {{ $f['projects']['none'] }}</li>
-                </ul>
-            </div>
-        @endif
-        @isset($f['age'])
-            <div class="fld">
-                <b>العمر (من تاريخ الشراء)</b>
-                <ul>
-                    @foreach ($f['age']['buckets'] as $b => $n)<li>{{ $b }} — {{ $n }}</li>@endforeach
-                    @if ($f['age']['oldest'])<li class="sub">الأقدم: <span class="mono">{{ $f['age']['oldest'] }}</span></li>@endif
-                </ul>
-            </div>
-        @endisset
-        <div class="fld">
-            <b>المواصفات الناقصة</b>
-            <ul>
-                <li>بلا أيِّ مواصفات — {{ $f['specs']['empty'] }}</li>
-                @foreach (array_slice($f['specs']['missing'], 0, 6, true) as $l => $n)<li>{{ $l }} — {{ $n }}</li>@endforeach
-            </ul>
-        </div>
-    </div>
-
-    @if (! empty($f['warranty']['items']) || ! empty($f['repair']['items']))
-        <div class="fg" style="align-items:flex-start">
-            @if (! empty($f['warranty']['items']))
-                <div class="fld">
-                    <b>ضمانٌ يوشك أن ينتهي</b>
-                    <ul>
-                        @foreach ($f['warranty']['items'] as $i)
-                            <li><a class="mono" href="{{ route('m.show', ['assets', $i['id']]) }}">{{ $i['code'] }}</a> {{ $i['name'] }} — <span class="mono">{{ $i['note'] }}</span></li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-            @if (! empty($f['repair']['items']))
-                <div class="fld">
-                    <b>في الإصلاح أو معطوبة</b>
-                    <ul>
-                        @foreach ($f['repair']['items'] as $i)
-                            <li><a class="mono" href="{{ route('m.show', ['assets', $i['id']]) }}">{{ $i['code'] }}</a> {{ $i['name'] }} — {{ $i['note'] }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-        </div>
-    @endif
-
-    @if (! empty($f['moves']))
-        <b>آخر الحركات</b>
-        <ul>
-            @foreach ($f['moves'] as $m)
-                <li><span class="mono">{{ $m['at'] }}</span> · {{ $m['action'] }} · <a class="mono" href="{{ route('m.show', ['assets', $m['assetId']]) }}">{{ $m['asset'] }}</a> · {{ $m['who'] }}</li>
-            @endforeach
-        </ul>
-    @endif
-
-    <hr>
+    <div class="wq-ai">
     @if (! $insight['show'])
-        @if ($insight['note'])<p class="sub">🤖 {{ $insight['note'] }}</p>@endif
+        @if ($insight['note'])<p class="wq-nil">{{ $insight['note'] }}</p>@endif
     @else
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <h4 style="margin:0">🤖 التحليل الآلي</h4>
+        <div class="wq-do">
+            <h4>التحليل الآلي</h4>
             <span class="bdg">مولَّدٌ بالذكاء الاصطناعي — راجِعه قبل القرار</span>
             @if ($insight['at'])
                 <span class="sub">آخر تحديث: <span class="mono">{{ $insight['at'] }}</span>@if ($insight['model']) · النموذج: <span class="mono" dir="ltr">{{ $insight['model'] }}</span>@endif</span>
@@ -135,26 +43,26 @@
             @if ($insight['canRefresh'] && in_array($insight['state'], ['ok', 'failed', 'empty'], true))
                 <form method="POST" action="{{ route('custody.insight', $code) }}">
                     @csrf
-                    <button class="btn ghost sm">🔄 تحديث التحليل</button>
+                    <button class="btn ghost sm">تحديث التحليل</button>
                 </form>
             @endif
         </div>
 
         @if ($insight['state'] === 'off')
-            <p class="sub">⏸️ التحليلُ الآليّ مطفأ — {{ $insight['why'] }}</p>
+            <p class="wq-nil">التحليلُ الآليّ مطفأ — {{ $insight['why'] }}</p>
         @elseif ($insight['state'] === 'unconfigured')
-            <p class="sub">⚙️ غيرُ مهيّأ: {{ $insight['why'] }}</p>
+            <p class="wq-nil">غيرُ مهيّأ: {{ $insight['why'] }}</p>
         @elseif ($insight['state'] === 'empty')
-            <p class="sub">لم يُولَّد تحليلٌ لهذا الصنف بعد — يُولَّد في الدورة اليوميّة أو بزرّ «تحديث التحليل».</p>
+            <p class="wq-nil">لم يُولَّد تحليلٌ لهذا الصنف بعد — يُولَّد في الدورة اليوميّة أو بزرّ «تحديث التحليل».</p>
         @endif
         @if ($insight['failedAt'])
-            <p class="flash bad">⚠️ فشلت آخرُ محاولةٍ ({{ $insight['failedAt'] }}): {{ $insight['error'] }}@if ($insight['analysis']) — المعروضُ التحليلُ السابق.@endif</p>
+            <p class="flash bad">فشلت آخرُ محاولةٍ ({{ $insight['failedAt'] }}): {{ $insight['error'] }}@if ($insight['analysis']) — المعروضُ التحليلُ السابق.@endif</p>
         @endif
 
         @if ($insight['analysis'])
             @php $an = $insight['analysis']; @endphp
             <p><b>الحالة العامة:</b> {{ $an['summary'] }}</p>
-            @foreach (['risks' => '⚠️ المخاطر', 'recommendations' => '✅ توصيات', 'data_gaps' => '📝 ملاحظات عن البيانات الناقصة'] as $k => $label)
+            @foreach (['risks' => 'المخاطر', 'recommendations' => 'توصيات', 'data_gaps' => 'ملاحظات عن البيانات الناقصة'] as $k => $label)
                 @if (! empty($an[$k]))
                     <b>{{ $label }}</b>
                     <ul>
@@ -164,4 +72,5 @@
             @endforeach
         @endif
     @endif
+    </div>
 </section>

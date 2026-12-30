@@ -758,6 +758,7 @@ class HubAutomation extends Command
                 $n += $per['outbox'] = DB::table('outbox')->whereIn('state', ['sent', 'failed'])
                     ->where('created_at', '<', now()->subDays(max(30, (int) setting('retention.outbox_days', 180))))->delete();
             }
+            $n += $per['flow_runs'] = \App\Support\Platform\FlowMonitor::prune((int) setting('retention.flow_runs_days', 90));
             if (\Illuminate\Support\Facades\Schema::hasTable('webhook_deliveries')) {
                 $n += $per['webhook_deliveries'] = DB::table('webhook_deliveries')->where('state', 'failed')
                     ->where('created_at', '<', now()->subDays(max(14, (int) setting('retention.webhook_failed_days', 90))))->delete();

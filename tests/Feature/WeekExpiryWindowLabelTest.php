@@ -62,19 +62,19 @@ class WeekExpiryWindowLabelTest extends TestCase
     /** عنوانُ بطاقةِ الرادارِ في `/morning` (أيقونتُها ⏳ وحدَها) */
     private function cardTitle(string $html): string
     {
-        return preg_match('/<h3>⏳\s*([^<]*?)\s*<span class="bdg">/u', $html, $m) ? trim($m[1]) : '';
+        return preg_match('/<h3>⏳\s*([^<]*?)\s*<\/h3>/u', $html, $m) ? trim($m[1]) : '';
     }
 
     /** الرقمُ على شارةِ البطاقة */
     private function cardBadge(string $html): ?int
     {
-        return preg_match('/<h3>⏳[^<]*<span class="bdg">\s*(\d+)\s*<\/span>/u', $html, $m) ? (int) $m[1] : null;
+        return preg_match('/<header><b>\s*(\d+)\s*<\/b><div><h3>⏳/u', $html, $m) ? (int) $m[1] : null;
     }
 
     /** سطرُ «لماذا» تحتَ عنوانِ البطاقة */
     private function cardWhy(string $html): string
     {
-        return preg_match('/<h3>⏳.*?<\/h3>\s*<div class="sub"[^>]*>(.*?)<\/div>/su', $html, $m) ? trim($m[1]) : '';
+        return preg_match('/<h3>⏳.*?<\/h3>\s*<p>(.*?)<\/p>/su', $html, $m) ? trim($m[1]) : '';
     }
 
     /** شارةُ الشريطِ الجانبيِّ على رابطِ الرادار */

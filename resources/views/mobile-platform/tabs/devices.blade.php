@@ -14,40 +14,39 @@
         @include('partials.empty', ['text' => 'لا جهازَ بهذا المُعرّف (أو خارج الصلاحية)', 'icon' => '📵'])
     @else
         @php $inst = $device['inst']; @endphp
-        @component('partials.pagehead', ['icon' => '📱', 'title' => ($inst->device_model ?: 'جهاز') . ' — ' . strtoupper($inst->platform),
-            'crumb' => 'الأجهزة', 'sub' => 'المستخدم: ' . ($inst->user?->name ?? '—')])@endcomponent
-        <div class="cards">
-            <div class="stat"><span>المنصّة/الطراز</span><b>{{ strtoupper($inst->platform) }}</b><span>{{ $inst->device_model ?: '—' }}</span></div>
-            <div class="stat"><span>نظام التشغيل</span><b>{{ $inst->os_version ?: '—' }}</b><span>إصدار {{ $inst->app_version ?: '—' }} ({{ $inst->app_build ?: '—' }})</span></div>
-            <div class="stat"><span>اللغة/المنطقة</span><b>{{ $inst->locale ?: '—' }}</b><span>{{ $inst->tz ?: '—' }}</span></div>
-            <div class="stat"><span>الدفع</span><b>{{ $inst->push_capable ? 'مُتاح' : 'غير مُتاح' }}</b><span>آخر ظهور {{ $dt($inst->last_seen_at) }}</span></div>
-        </div>
-        <p class="sub">مُعرّفُ التنصيب: <span class="mono">{{ Str::limit($inst->installation_uuid, 13, '…') }}</span>
-            @if ($inst->revoked_at)· <span class="bdg bad">مُبطَّل</span> {{ $inst->revoked_reason }}@endif</p>
+        <section class="tc-handset">
+            <div class="tc-phone">
+                <p><small>{{ strtoupper($inst->platform) }}</small><b>{{ $inst->device_model ?: 'جهاز' }}</b><small>{{ $inst->user?->name ?? '—' }}</small></p>
+            </div>
+            <div>
+                <h3>{{ $inst->device_model ?: 'جهاز' }} — {{ strtoupper($inst->platform) }}</h3>
+                <dl class="tc-srcs">
+                    <div><dt>{{ $inst->user?->name ?? '—' }}</dt><dd>المستخدم</dd></div>
+                    <div><dt>{{ $inst->os_version ?: '—' }}</dt><dd>نظام التشغيل</dd></div>
+                    <div><dt>{{ $inst->app_version ?: '—' }} ({{ $inst->app_build ?: '—' }})</dt><dd>إصدارُ التطبيق</dd></div>
+                    <div><dt>{{ $inst->locale ?: '—' }}</dt><dd>اللغة، والمنطقة {{ $inst->tz ?: '—' }}</dd></div>
+                    <div><dt>{{ $inst->push_capable ? 'مُتاح' : 'غير مُتاح' }}</dt><dd>الدفع</dd></div>
+                    <div><dt>{{ $dt($inst->last_seen_at) }}</dt><dd>آخر ظهور</dd></div>
+                </dl>
+                <p class="sub">مُعرّفُ التنصيب: <span class="mono">{{ Str::limit($inst->installation_uuid, 13, '…') }}</span>
+                    @if ($inst->revoked_at)· <span class="bdg bad">مُبطَّل</span> {{ $inst->revoked_reason }}@endif</p>
+            </div>
+        </section>
 
-        <div class="card kid wide">
-            <h3>🔑 جلساتُ هذا الجهاز</h3>
-            @include('mobile-platform.tabs._sessions_table', ['rows' => $device['sessions'], 'paged' => false])
-        </div>
+        <section class="tc-plain"><h3>جلساتُ هذا الجهاز</h3>
+            @include('mobile-platform.tabs._sessions_table', ['rows' => $device['sessions'], 'paged' => false])</section>
 
-        <div class="card kid">
-            <h3>🔔 رموزُ الدفع</h3>
-            <table class="mini">
-                <tr><th>المنصّة</th><th>المزوّد</th><th>الحالة</th><th>آخر تأكيد</th></tr>
+        <section class="tc-plain"><h3>رموزُ الدفع</h3>
+            <ul class="tc-checks">
                 @forelse ($device['tokens'] as $t)
-                    <tr><td>{{ $t->platform }}</td><td>{{ $t->provider ?: '—' }}</td>
-                        <td>@if ($t->revoked_at)<span class="bdg bad">مُبطَّل</span>@else<span class="bdg ok">حيّ</span>@endif</td>
-                        <td class="sub">{{ $dt($t->last_confirmed_at) }}</td></tr>
+                    <li class="{{ $t->revoked_at ? 't-bad' : 't-ok' }}"><b>{{ $t->platform }}، {{ $t->provider ?: '—' }}</b><span class="tc-lamp">{{ $t->revoked_at ? 'مُبطَّل' : 'حيّ' }}</span><small>آخر تأكيد {{ $dt($t->last_confirmed_at) }}</small></li>
                 @empty
-                    <tr><td colspan="4" class="sub" style="text-align:center;padding:10px">لا رموزَ دفعٍ لهذا الجهاز</td></tr>
+                    <li class="nil">لا رموزَ دفعٍ لهذا الجهاز</li>
                 @endforelse
-            </table>
-        </div>
+            </ul></section>
 
-        <div class="card kid wide">
-            <h3>📨 آخرُ تسليمات الدفع</h3>
-            @include('mobile-platform.tabs._deliveries_table', ['rows' => $device['deliveries']])
-        </div>
+        <section class="tc-plain"><h3>آخرُ تسليمات الدفع</h3>
+            @include('mobile-platform.tabs._deliveries_table', ['rows' => $device['deliveries']])</section>
     @endif
 
 @elseif (($view ?? '') === 'session')
@@ -57,45 +56,44 @@
         @include('partials.empty', ['text' => 'لا جلسةَ بهذا المُعرّف', 'icon' => '🔎'])
     @else
         @php $st = $ssBadge($session); @endphp
-        <div class="card kid wide">
-            <h3>🔑 جلسةُ جوال <span class="bdg {{ $st['tone'] }}">{{ $st['label'] }}</span></h3>
-            <table class="mini">
-                <tr><td>المستخدم</td><td>{{ $session->user?->name ?? '—' }} <span class="sub">{{ $session->user?->email }}</span></td></tr>
-                <tr><td>المنصّة</td><td>{{ $session->platform ?: '—' }}</td></tr>
-                <tr><td>إصدار التطبيق</td><td>{{ $session->app_version ?: '—' }}</td></tr>
-                <tr><td>آخر عنوان IP</td><td class="mono">{{ $session->last_ip ?: '—' }}</td></tr>
-                <tr><td>أُنشئت</td><td>{{ $dt($session->created_at) }}</td></tr>
-                <tr><td>آخر استعمال</td><td>{{ $dt($session->last_used_at) }}</td></tr>
-                <tr><td>انتهاءُ رمز الوصول</td><td>{{ $dt($session->access_expires_at) }}</td></tr>
-                <tr><td>انتهاءُ رمز التحديث</td><td>{{ $dt($session->refresh_expires_at) }}</td></tr>
-                <tr><td>الإبطال</td><td>@if ($session->revoked_at){{ $dt($session->revoked_at) }} — {{ $session->revoked_reason }}@else—@endif</td></tr>
-            </table>
+        <section class="tc-pass">
+            <h3>جلسةُ جوال <span class="bdg {{ $st['tone'] }}">{{ $st['label'] }}</span></h3>
+            <p><b>{{ $session->user?->name ?? '—' }}</b> <span>{{ $session->user?->email }}</span></p>
+            <p>{{ $session->platform ?: '—' }} · إصدار {{ $session->app_version ?: '—' }} · آخر عنوان <span class="mono">{{ $session->last_ip ?: '—' }}</span></p>
+            {{-- عمرُ الجلسة: وُلدت، استُعملت، ثم متى يموت كلُّ رمز --}}
+            <ol class="tc-way">
+                <li><b>أُنشئت</b><span class="mono">{{ $dt($session->created_at) }}</span></li>
+                <li><b>آخر استعمال</b><span class="mono">{{ $dt($session->last_used_at) }}</span></li>
+                <li><b>انتهاءُ رمز الوصول</b><span class="mono">{{ $dt($session->access_expires_at) }}</span></li>
+                <li><b>انتهاءُ رمز التحديث</b><span class="mono">{{ $dt($session->refresh_expires_at) }}</span></li>
+                @if ($session->revoked_at)<li><b>أُبطلت</b><span class="mono">{{ $dt($session->revoked_at) }}</span> <span>{{ $session->revoked_reason }}</span></li>@endif
+            </ol>
             @unless ($session->revoked_at)
                 <form method="POST" action="{{ route('mobileplatform.session.revoke', $session->id) }}"
-                      data-confirm-native="إبطالُ هذه الجلسة؟ يخرج جهازُها عند أول طلب." style="margin-top:10px">@csrf
+                      data-confirm-native="إبطالُ هذه الجلسة؟ يخرج جهازُها عند أول طلب.">@csrf
                     <button type="submit" class="btn p sm">🔌 إبطالُ الجلسة</button>
                 </form>
             @endunless
-        </div>
+        </section>
     @endif
 
 @else
     {{-- ═════ القائمة (جلسات | تنصيبات) ═════ --}}
-    <div class="toolbar" style="gap:6px">
-        <a class="btn {{ $view === 'sessions' ? 'p' : 'ghost' }} xs" href="{{ $base(['view' => 'sessions']) }}">🔑 الجلسات</a>
-        <a class="btn {{ $view === 'installs' ? 'p' : 'ghost' }} xs" href="{{ $base(['view' => 'installs']) }}">📱 التنصيبات</a>
-    </div>
+    <nav class="tc-rooms" aria-label="العرض">
+        <a href="{{ $base(['view' => 'sessions']) }}" @if ($view === 'sessions') aria-current="true" @endif>الجلسات</a>
+        <a href="{{ $base(['view' => 'installs']) }}" @if ($view === 'installs') aria-current="true" @endif>التنصيبات</a>
+    </nav>
 
-    <form method="GET" class="toolbar" style="gap:6px;margin-bottom:10px">
+    <form method="GET" class="tc-pick">
         <input type="hidden" name="tab" value="devices"><input type="hidden" name="view" value="{{ $view }}">
-        <input class="inp" type="search" name="q" value="{{ $filters['q'] }}" placeholder="🔎 مستخدم…" style="max-width:200px">
-        <select class="inp" name="platform" style="max-width:130px">
+        <input class="inp" type="search" name="q" value="{{ $filters['q'] }}" placeholder="🔎 مستخدم…" aria-label="بحثٌ عن مستخدم">
+        <select class="inp" name="platform" aria-label="المنصّة">
             <option value="">كلُّ المنصّات</option>
             <option value="ios" @selected($filters['platform'] === 'ios')>iOS</option>
             <option value="android" @selected($filters['platform'] === 'android')>Android</option>
         </select>
         @if ($view === 'sessions')
-            <select class="inp" name="status" style="max-width:130px">
+            <select class="inp" name="status" aria-label="الحالة">
                 <option value="">كلُّ الحالات</option>
                 <option value="active" @selected($filters['status'] === 'active')>نشطة</option>
                 <option value="revoked" @selected($filters['status'] === 'revoked')>مُبطَلة</option>
@@ -105,29 +103,18 @@
     </form>
 
     @if ($view === 'installs')
-        <div class="card kid wide">
-            <h3>📱 التنصيبات</h3>
-            <table class="mini">
-                <tr><th>المستخدم</th><th>المنصّة</th><th>الطراز/النظام</th><th>الإصدار</th><th>آخر ظهور</th><th></th></tr>
-                @forelse ($rows as $i)
-                    <tr>
-                        <td>{{ $i->user?->name ?? '—' }}</td>
-                        <td>{{ strtoupper($i->platform) }}</td>
-                        <td class="sub">{{ $i->device_model ?: '—' }} · {{ $i->os_version ?: '—' }}</td>
-                        <td class="sub">{{ $i->app_version ?: '—' }}</td>
-                        <td class="sub">{{ $dt($i->last_seen_at) }}@if ($i->revoked_at) · <span class="bdg bad">مُبطَّل</span>@endif</td>
-                        <td class="acts"><a class="btn ghost xs" href="{{ $base(['install' => $i->id]) }}">جهاز 360 ←</a></td>
-                    </tr>
-                @empty
-                    <tr><td colspan="6" class="sub" style="text-align:center;padding:12px">لا تنصيباتِ جوالٍ مسجّلةٌ بعد</td></tr>
-                @endforelse
-            </table>
-            {{ $rows->links('partials.pagination_simple') }}
-        </div>
+        <ul class="tc-shelf">
+            @forelse ($rows as $i)
+                <li><a href="{{ $base(['install' => $i->id]) }}" class="tc-phone" aria-label="جهاز 360: {{ $i->user?->name ?? '—' }}">
+                        <p><small>{{ strtoupper($i->platform) }}</small><b>{{ $i->device_model ?: '—' }}</b><small>{{ $i->os_version ?: '—' }}</small></p></a>
+                    <b>{{ $i->user?->name ?? '—' }}</b><small>إصدار {{ $i->app_version ?: '—' }}، آخر ظهور {{ $dt($i->last_seen_at) }}</small>
+                    @if ($i->revoked_at)<span class="bdg bad">مُبطَّل</span>@endif <small>جهاز 360 ←</small></li>
+            @empty
+                <li class="nil">لا تنصيباتِ جوالٍ مسجّلةٌ بعد</li>
+            @endforelse
+        </ul>
+        {{ $rows->links('partials.pagination_simple') }}
     @else
-        <div class="card kid wide">
-            <h3>🔑 الجلسات</h3>
-            @include('mobile-platform.tabs._sessions_table', ['rows' => $rows, 'paged' => true])
-        </div>
+        @include('mobile-platform.tabs._sessions_table', ['rows' => $rows, 'paged' => true])
     @endif
 @endif

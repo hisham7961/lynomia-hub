@@ -3,8 +3,6 @@
 @section('content')
 {{-- خطاف لافتة الوحدة (تنبيهات الأرشفة والتحويل) — لا أثر لوحدةٍ بلا ملف --}}
 @includeIf('modules.notice.' . $module)
-{{-- لوحةٌ خاصة بالوحدة فوق جدولها (اختيارية) — الجدول للتحرير وهذه للقرار --}}
-@includeIf('modules.catalog.' . $module)
 {{-- ترويسة هوية الوحدة: أيقونة ولون مجموعتها + العدد الحي --}}
 @php $look = hub_mod_look($module); @endphp
 <div class="lx-head" style="--mh:{{ $look['color'] }}">
@@ -46,6 +44,8 @@
         @endif
     </div>
 </div>
+{{-- لوحةٌ خاصة بالوحدة فوق جدولها (اختيارية) — الجدول للتحرير وهذه للقرار --}}
+@includeIf('modules.catalog.' . $module)
 <div class="lx-tools">
     <form class="filters" method="GET"
           hx-boost="true" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML" hx-push-url="true">
@@ -55,7 +55,7 @@
                    hx-trigger="input changed delay:400ms" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML" hx-push-url="true">
         </div>
         @if ($statusOptions)
-            <select class="inp" name="status"
+            <select class="inp" name="status" id="fstatus" aria-label="الحالة"
                     hx-get="{{ route('m.index', $module) }}" hx-include="closest form"
                     hx-trigger="change" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML" hx-push-url="true">
                 <option value="">كل الحالات</option>
@@ -96,6 +96,12 @@
     <div class="spacer"></div>
     {{-- العروض والأعمدة خارج منطقة التبديل الحي (#tblzone): نماذج عادية غير مُعزَّزة
          كي لا يبتلع htmx تأكيد الحذف أو رد الحد ٤٢٢، ولا يمسحها البحث الحي --}}
+    @if ($faceName)
+        {{-- شكلُ العرض: خارج منطقة التبديل الحيّ كي يُحفظ بنموذجٍ عاديّ --}}
+        <form method="POST" action="{{ route('prefs.shape') }}" class="fx-pick" role="group" aria-label="شكل العرض">@csrf<input type="hidden" name="module" value="{{ $module }}">
+            <button name="shape" value="face" class="{{ $face ? 'on' : '' }}" aria-pressed="{{ $face ? 'true' : 'false' }}">{{ $faceName }}</button><button name="shape" value="table" class="{{ $face ? '' : 'on' }}" aria-pressed="{{ $face ? 'false' : 'true' }}">جدول</button>
+        </form>
+    @endif
     <div class="lx-seg">
     <details class="ddwrap">
         <summary class="btn ghost sm ddsum">📑 {{ $activeView?->name ?? 'العروض' }} ▾</summary>
@@ -142,19 +148,20 @@
         </div>
     </details>
     </div>
+    @if (hub_can(auth()->user(), $module, 'd'))
+        <a class="btn ghost sm" href="{{ route('m.index', [$module, 'trash' => $trash ? null : 1]) }}">{{ $trash ? '↩ عودة للسجلات' : '🗑 السلة' }}</a>
+    @endif
 </div>
 <div id="tblzone" hx-boost="true" hx-target="#tblzone" hx-select="#tblzone" hx-swap="outerHTML"
-     hx-push-url="true" hx-select-oob="#flash:innerHTML">
-    <div class="toolbar">
+     hx-push-url="true" hx-select-oob="#flash:innerHTML,#fstatus">
+    @if ($apMap && count($apMap['items']) > 1)@include('partials.approval_map')
+    @elseif ($stations && ! $face)@include('lds.stations', ['say' => 'اضغط محطةً لتصفية القائمة'])@endif
+    @if ($filters)<div class="toolbar">
         @foreach ($filters as $fl)
             {{-- إزالة الفلتر تُسقط معه علامة العرض: العرض المطبَّق لم يعد قائماً --}}
             <span class="chip">{{ $fl['label'] }} {{ $fl['op'] ?? ':' }} {{ $fl['name'] }}<a href="{{ $fl['rmurl'] ?? request()->fullUrlWithQuery(['f' => null, 'page' => null, 'view' => null]) }}" title="إزالة">✕</a></span>
         @endforeach
-        <span class="spacer"></span>
-        @if (hub_can(auth()->user(), $module, 'd'))
-            <a class="btn ghost sm" href="{{ route('m.index', [$module, 'trash' => $trash ? null : 1]) }}">{{ $trash ? '↩ عودة للسجلات' : '🗑 السلة' }}</a>
-        @endif
-    </div>
+    </div>@endif
     @php
         // الإجراءات الجماعية: تظهر أعمدة التحديد لمن يملك فعلاً جماعياً واحداً على الأقل
         // الحرّاس هنا نسخةٌ من حرّاس الخادم: زرٌّ يُعرض ثم يُردّ بـ٤٠٣ عيبُ واجهةٍ لا أمان
@@ -168,6 +175,16 @@
         $statusOpts = $bulkStatus ? (hub_status_field($module)['options'] ?? []) : [];
         $bulkStatus = $bulkStatus && count($statusOpts) > 0;
     @endphp
+    @if ($face && count($rows))
+        <div class="fx-bar">
+            @if ($canBulk)<label class="chk"><input type="checkbox" id="ballsel"> تحديد الكل</label>@endif
+            @if ($stations)<ol class="fx-line" aria-label="{{ hub_status_field($module)['label'] ?? 'الحالة' }}">@foreach ($stations as $s)<li class="{{ 'h-' . $s['hue'] }} {{ $s['on'] ? 'on' : '' }} {{ $s['n'] ? '' : 'nil' }}"><a href="{{ $s['url'] }}" @if ($s['on']) aria-current="true" @endif>{{ $s['name'] }}<b>{{ $s['n'] }}</b></a></li>@endforeach</ol>@else<span class="spacer"></span>@endif
+            <details class="ddwrap"><summary class="btn ghost sm ddsum">{{ $sortKey ? 'الترتيب: ' . (collect($columns)->firstWhere('key', $sortKey)['label'] ?? 'مخصّص') . ($sortDir === 'asc' ? ' ▲' : ' ▼') : 'الأحدث أولاً' }} ▾</summary>
+                <div class="card ddpanel fx-sort">@foreach ($columns as $f)@php $ns = ($sortKey === $f['key'] && $sortDir === 'desc') ? 'asc' : 'desc'; @endphp<a class="{{ $sortKey === $f['key'] ? 'on' : '' }}" href="{{ request()->fullUrlWithQuery(['s' => $f['key'], 'd' => $ns, 'page' => null]) }}">{{ $f['label'] }}@if ($sortKey === $f['key']) {{ $sortDir === 'asc' ? '▲' : '▼' }}@endif</a>@endforeach</div></details>
+        </div>
+        @php [$xs] = \App\Support\Platform\Modules\Face::rows($module, $def, $rows->items(), $columns); $F = \App\Support\Platform\Modules\Face::class; @endphp
+        <div class="face" data-face="{{ $face }}">@include('modules.faces.' . $face)</div>
+    @else
     <div class="card pad0 lx-list">
         <div class="tblwrap">
         <table class="tbl">
@@ -228,6 +245,7 @@
         </table>
         </div>
     </div>
+    @endif
     {{ $rows->links('partials.pagination') }}
     @if ($canBulk)
         {{-- شريط الإجراءات الجماعية: يطفو حين يُحدد سجل — الحذف بضغطتي تأكيد --}}

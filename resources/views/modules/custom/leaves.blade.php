@@ -4,13 +4,13 @@
 @endphp
 
 @if ($lvAb['pending'] && ($lvAb['mgr_approve'] || $lvAb['final_approve'] || $lvAb['reject']))
-<div class="card" style="margin-bottom:12px;border-inline-start:3px solid var(--wn,#d97706)">
-    <h3>⚖️ بانتظار قرارك</h3>
-    <div class="sub" style="margin-bottom:8px">
+<section class="pe-decide">
+    @if ($row->date_from)<div class="span"><b>{{ substr((string) $row->date_from, 5, 5) }}</b><i aria-hidden="true"></i><b>{{ substr((string) $row->date_to, 5, 5) }}</b></div>@endif
+    <div><h3>بانتظار قرارك</h3>
+    <p>
         الحالة الآن: <span class="bdg {{ hub_tone($row->status) }}">{{ $row->status }}</span>
-        @if ($lvAb['mgr_approve'] && ! $lvAb['final_approve']) · موافقتُك توصيةُ مديرٍ — الاعتمادُ النهائيّ للموارد البشرية @endif
-    </div>
-    <form method="post" action="{{ route('leaves.decide', $row->id) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+        @if ($lvAb['mgr_approve'] && ! $lvAb['final_approve'])، موافقتُك توصيةُ مديرٍ — الاعتمادُ النهائيّ للموارد البشرية @endif</p>
+    <form method="post" action="{{ route('leaves.decide', $row->id) }}" class="pe-ask">
         @csrf
         <label style="flex:1;min-width:220px">ملاحظة القرار <span class="sub">(إلزاميّة عند الرفض)</span>
             <input type="text" name="note" maxlength="500" value="{{ old('note') }}" placeholder="مثال: تعارض مع تسليم مشروع الخليج — أجّلها أسبوعاً">
@@ -25,8 +25,9 @@
                     data-require-field="note" data-require-msg="اكتب سبب الرفض — يقرؤه صاحب الطلب">❌ رفض</button>
         @endif
     </form>
-    @error('note')<div class="sub" style="color:var(--bad,#b91c1c)">{{ $message }}</div>@enderror
-</div>
+    @error('note')<div class="sub" style="color:var(--coral-ink)">{{ $message }}</div>@enderror
+    </div>
+</section>
 @elseif ($lvAb['self'] && $lvAb['pending'])
-<div class="card sub" style="margin-bottom:12px">🕓 طلبك بانتظار القرار — يقرّر مديرُك ثم الموارد البشرية، وستصلك النتيجة إشعاراً.</div>
+<div class="pe-say">🕓 طلبك بانتظار القرار — يقرّر مديرُك ثم الموارد البشرية، وستصلك النتيجة إشعاراً.</div>
 @endif

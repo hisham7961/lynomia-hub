@@ -41,11 +41,11 @@
 
     @if ($pfN !== [])
         @if (($pfN['summary'] ?? '') !== '')
-            <p style="margin:6px 0 10px"><b>الخلاصة:</b> {{ $pfText($pfN['summary']) }}</p>
+            <p class="pe-lead"><b>الخلاصة:</b> {{ $pfText($pfN['summary']) }}</p>
         @endif
         @foreach (\App\Support\Ai\Reports\EmployeePerformance::SECTIONS as $pfKey => $pfLabel)
             @php $pfItems = (array) ($pfN[$pfKey] ?? []); @endphp
-            <div style="margin:8px 0">
+            <div class="pe-para">
                 <b>{{ $pfLabel }}</b>
                 @if ($pfItems === [])
                     <div class="sub">— لا شيء</div>
@@ -66,7 +66,7 @@
             $pfT = $pfF['tasks'] ?? null; $pfL = $pfF['leaves'] ?? null; $pfC = $pfF['custody'] ?? null;
             $pfK2 = $pfF['tickets'] ?? null; $pfX = $pfF['findings'] ?? null;
         @endphp
-        <h4 style="margin:14px 0 6px">📊 الحقائق (محسوبةٌ في الخادم لا بالذكاء)</h4>
+        <h4 class="pe-facts">📊 الحقائق (محسوبةٌ في الخادم لا بالذكاء)</h4>
         <div class="tblwrap"><table class="mini" data-performance-facts>
             <tr><td><b>التقارير اليوميّة</b></td>
                 <td>مقدَّم <b>{{ $pfNum($pfR['submitted'] ?? null) }}</b> · ناقص <b>{{ $pfNum($pfR['missing'] ?? null) }}</b>

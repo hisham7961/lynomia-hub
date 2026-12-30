@@ -52,6 +52,8 @@ use Illuminate\Support\Carbon;
  */
 class MobileSyncController extends V1Controller
 {
+    use Concerns\LogicalFieldKeys;
+
     /** الأصنافُ التي لا تُبَثُّ سجلّاً قطّ — سياسةٌ صادقةٌ بلا خبيئة */
     private const NON_CACHEABLE = ['ONLINE_ONLY', 'SENSITIVE_NO_PERSIST', 'NOT_APPLICABLE'];
 
@@ -205,7 +207,7 @@ class MobileSyncController extends V1Controller
         $arr = $this->shape($def, $row);
         $arr = is_array($arr) ? $arr : (array) $arr;
         foreach ($def['fields'] as $f) {
-            if (($f['type'] ?? '') === 'sec') unset($arr[$f['col']]);
+            if (($f['type'] ?? '') === 'sec') unset($arr[$f['col']], $arr[$f['key']]);
         }
 
         return $arr;

@@ -1,12 +1,71 @@
+{{-- السكة: مجالاتُ العمل ومجموعاتُ الأدوات أيقوناتٍ في عمودٍ واحد، وضغطةٌ تفتح ما تحتها في اللوحة (lds.js).
+     وبلا سكربت كلُّ زرٍّ رابطٌ يوصل إلى مساحته — والقائمةُ الكاملةُ بحُرّاسها كما كانت في اللوحة نفسِها. --}}
+@php
+    $ia = \App\Support\Platform\InformationArchitecture::make();
+    $iaUser = auth()->user();
+    $spaces = \App\Support\Platform\Workspaces::for($iaUser);   // المساحاتُ ذاتُ صفحةٍ (ترى ≥١ وحدة)
+    // شارة انتباه المساحة: مجموع ما يستحق/تأخّر في وحداتها — أهمُّ إشارةٍ
+    // ملاحيّة بعد العدّ نفسه، منطَّقةٌ بصلاحية المستخدم فلا تسرّب رقماً
+    $wsAtt = \App\Support\Platform\Workspaces::attentionByWorkspace($iaUser);
+    // ترتيبُ المجالاتِ من IA (سطحُ العمل فقط — لا الإدارة)، ثمّ ما له صفحةُ مساحة
+    $iaWorkDomains = array_keys(array_filter($ia->visibleDomains($iaUser),
+        fn ($d) => ($d['plane'] ?? '') === 'work'));
+    $sidebarDomains = array_values(array_filter($iaWorkDomains, fn ($dk) => isset($spaces[$dk])));
+@endphp
+@php
+    // «بوابتي» تحمل عدّاد المتأخر والمستحق اليوم — صندوقٌ لا يُعلن نفسه لا يُفتح
+    $navBadges = ['alerts' => hub_expiry_count(), 'dm' => \App\Http\Controllers\Web\DmController::unreadCount(),
+                  'me' => \App\Support\Collaboration\Inbox::count()];
+    $navGroups = hub_top_groups(auth()->user());
+    $navActive = fn ($g) => collect($g['items'])->contains(fn ($it) => request()->routeIs($it['route'])
+        || request()->routeIs(\Illuminate\Support\Str::before($it['route'], '.') . '.*'));
+    $railN = fn (int $n) => $n > 99 ? '99+' : $n;
+    // الوحدةُ المفتوحة تُضيء مجالَها على السكة
+    $railDom = request()->is('m/*') ? ($ia->primaryLocation((string) request()->route('module'))['domain'] ?? null) : (request()->is('w/*') ? (string) request()->segment(2) : null);
+@endphp
 <aside class="sidebar">
+    <nav class="uxrail" aria-label="مجالات النظام">
+        <a class="rmark" href="{{ route('dashboard') }}" aria-label="{{ setting('app.name', 'Lynomia Hub') }} — لوحة التحكم">
+            @if ($logo = setting('app.logo'))
+                <img src="{{ asset('storage/' . $logo) }}" alt="">
+            @else
+                @include('lds.mark')
+            @endif
+        </a>
+        <a class="rbtn {{ request()->routeIs('dashboard') ? 'on' : '' }}" href="{{ route('dashboard') }}" data-tip="لوحة التحكم" aria-label="لوحة التحكم">🏠</a>
+        @if (hub_can(auth()->user(), 'approvals', 'v'))
+            <a class="rbtn {{ request()->is('m/approvals*') ? 'on' : '' }}" href="{{ route('m.index', 'approvals') }}" data-tip="الموافقات" aria-label="الموافقات">✋</a>
+        @endif
+        @foreach ($navGroups as $g)
+            @php $gN = collect($g['items'])->sum(fn ($it) => (int) ($navBadges[$it['key']] ?? 0)); @endphp
+            <a class="rbtn {{ $navActive($g) && ! request()->routeIs('dashboard') ? 'on' : '' }}" href="{{ route($g['items'][0]['route']) }}" data-rail="t:{{ $g['label'] }}"
+               data-tip="{{ $g['label'] }}" aria-label="{{ $g['label'] }}{{ $gN ? '، ' . $gN . ' بانتظارك' : '' }}">{{ $g['icon'] }}@if ($gN)<em aria-hidden="true">{{ $railN($gN) }}</em>@endif</a>
+        @endforeach
+        @if ($sidebarDomains)<span class="rsep" aria-hidden="true"></span>@endif
+        @foreach ($sidebarDomains as $dk)
+            @php $w = $spaces[$dk]; $wa = (int) ($wsAtt[$dk] ?? 0); @endphp
+            <a class="rbtn {{ $railDom === $dk && ! request()->is('m/approvals*') ? 'on' : '' }}" href="{{ route('workspace', $dk) }}" data-rail="d:{{ $dk }}"
+               data-tip="{{ $w['label'] }}{{ $wa ? '، ' . $wa . ' يستحق أو تأخر' : '' }}" aria-label="{{ $w['label'] }}{{ $wa ? '، ' . $wa . ' يستحق أو تأخر' : '' }}">{{ $w['icon'] }}@if ($wa)<em class="dot" aria-hidden="true"></em>@endif</a>
+        @endforeach
+        <span class="rgap"></span>
+        <a class="rbtn {{ request()->routeIs('system-map') ? 'on' : '' }}" href="{{ route('system-map') }}" data-tip="خريطة النظام" aria-label="خريطة النظام">🗺️</a>
+        @if (hub_admin_bar_visible(auth()->user()))
+            <button class="rbtn" type="button" popovertarget="adminpanel" data-tip="الإدارة والإعدادات" aria-label="الإدارة والإعدادات">⚙️</button>
+        @endif
+        <button class="rbtn" type="button" data-rail="*" data-tip="القائمة كاملة (Ctrl+B)" aria-label="القائمة كاملة">☰</button>
+    </nav>
+    <div class="navpanel" id="navpanel">
     <div class="brand"><a href="{{ route('dashboard') }}">
         @if ($logo = setting('app.logo'))
             <img src="{{ asset('storage/' . $logo) }}" alt="" style="height:26px;border-radius:6px">
         @else
             <span class="dot"></span>
         @endif
-        {{ setting('app.name', 'Lynomia Hub') }}</a></div>
+        {{ setting('app.name', 'Lynomia Hub') }}</a>
+        <button class="navpin" type="button" data-focus-toggle title="ثبّت القائمة بجانب الصفحة (Ctrl+B)" aria-label="ثبّت القائمة بجانب الصفحة">📌</button></div>
+    <div class="navfilter"><input type="search" data-nav-filter autocomplete="off" aria-label="تصفية القائمة" placeholder="تصفية القائمة…"></div>
     <nav>
+        <p class="navnone" hidden>لا بند بهذا الاسم — جرّب البحث الشامل أعلى الصفحة.</p>
         <a class="ni top {{ request()->routeIs('dashboard') ? 'on' : '' }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif href="{{ route('dashboard') }}">🏠 لوحة التحكم</a>
 
         {{-- مثبّتاتي — رصيفٌ شخصيّ فوق كل شيء: نقرةٌ واحدة لوجهتك اليومية.
@@ -33,18 +92,6 @@
              حيٌّ عبر صفحة المساحة و⌘K. مرشّحةٌ بالصلاحية (لا يظهر مجالٌ بلا محتوى مرئيّ).
              التسمية/الأيقونة من المساحة نفسها (اتّساقٌ مع ترويسة الصفحة)؛ الإدارةُ (نظام)
              تبقى في ترس البار العلوي لا هنا. --}}
-        @php
-            $ia = \App\Support\Platform\InformationArchitecture::make();
-            $iaUser = auth()->user();
-            $spaces = \App\Support\Platform\Workspaces::for($iaUser);   // المساحاتُ ذاتُ صفحةٍ (ترى ≥١ وحدة)
-            // شارة انتباه المساحة: مجموع ما يستحق/تأخّر في وحداتها — أهمُّ إشارةٍ
-            // ملاحيّة بعد العدّ نفسه، منطَّقةٌ بصلاحية المستخدم فلا تسرّب رقماً
-            $wsAtt = \App\Support\Platform\Workspaces::attentionByWorkspace($iaUser);
-            // ترتيبُ المجالاتِ من IA (سطحُ العمل فقط — لا الإدارة)، ثمّ ما له صفحةُ مساحة
-            $iaWorkDomains = array_keys(array_filter($ia->visibleDomains($iaUser),
-                fn ($d) => ($d['plane'] ?? '') === 'work'));
-            $sidebarDomains = array_values(array_filter($iaWorkDomains, fn ($dk) => isset($spaces[$dk])));
-        @endphp
         @if ($sidebarDomains)
             <div class="navsection">مساحات العمل</div>
             @foreach ($sidebarDomains as $dk)
@@ -66,9 +113,6 @@
 
         {{-- منطقة الأدوات واللوحات — روابط مجموعةً في أقسام بدل قائمة مسطّحة --}}
         @php
-            // «بوابتي» تحمل عدّاد المتأخر والمستحق اليوم — صندوقٌ لا يُعلن نفسه لا يُفتح
-            $navBadges = ['alerts' => hub_expiry_count(), 'dm' => \App\Http\Controllers\Web\DmController::unreadCount(),
-                          'me' => \App\Support\Collaboration\Inbox::count()];
             // **وكلُّ شارةٍ تقول ماذا تعدّ** (W-3 · الطور ١٦٧). شارةُ الرادارِ تعدّ
             // المتأخّرَ وما ينتهي خلال ٧ أيام، والبابُ الذي تفتحه يسرد النافذةَ
             // كلَّها — فرقمان مختلفان تحت كلمتَين متطابقتَين ما لم تُقَل النافذة.
@@ -76,10 +120,9 @@
                                            . hub_radar_window() . ' يوماً'];
         @endphp
         <div class="navsection">الأدوات واللوحات</div>
-        @foreach (hub_top_groups(auth()->user()) as $g)
+        @foreach ($navGroups as $g)
             @php
-                $gActive = collect($g['items'])->contains(fn ($it) => request()->routeIs($it['route'])
-                    || request()->routeIs(\Illuminate\Support\Str::before($it['route'], '.') . '.*'));
+                $gActive = $navActive($g);
                 $gCount  = collect($g['items'])->sum(fn ($it) => (int) ($navBadges[$it['key']] ?? 0));
             @endphp
             {{-- data-nav: مفتاح تذكُّر الفتح/الإغلاق في المتصفح · act: المجموعة النشطة لا يغلقها المحفوظ --}}
@@ -115,9 +158,18 @@
 
         {{-- قسم «النظام» انتقل إلى قائمة الترس ⚙️ في البار العلوي — الجانبي للعمل اليومي فقط --}}
     </nav>
+    <button class="navall" type="button" data-rail="*">القائمة كاملة</button>
 
     {{-- رقم الإصدار — مصدره ملف VERSION عبر config('hub.version')، فيتحدّث تلقائياً مع كل رفعة --}}
+    {{-- على الجوال وحدَه: ما أُخلي من الترويسة كي تبقى صفّاً واحداً --}}
+    <div class="sidemore">
+        @if (hub_admin_bar_visible(auth()->user()))<button type="button" popovertarget="adminpanel">⚙️ الإدارة</button>@endif
+        <a href="{{ route('system-map') }}">🗺️ خريطة النظام</a>
+        <button type="button" data-theme-toggle>🌓 الوضع الليلي</button>
+        <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">🚪 خروج</button></form>
+    </div>
     <div class="sidefoot">
         <span class="verbadge" title="إصدار النظام">v{{ config('hub.version') }}</span>
+    </div>
     </div>
 </aside>

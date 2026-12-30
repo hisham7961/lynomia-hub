@@ -9,8 +9,7 @@
     <div>
         <nav class="crumbs" aria-label="مسار التنقل"><a href="{{ route('workspace', 'digital') }}">التقنية والبنية الرقمية</a><span aria-hidden="true">‹</span><b>مساحة العمل التقنية</b></nav>
         <h2>🛠️ مساحة العمل التقنية</h2>
-        <div class="sub">البنيةُ كلُّها في شاشةٍ واحدة: الخوادمُ والقواعدُ والنطاقاتُ والحساباتُ والخزنة —
-            بعدّاداتها المنطَّقة، ومعها <b>نصفُ قطر الانفجار</b> و<b>صحةُ الخزنة</b> من محرّك الأصول الرقمية نفسِه.</div>
+        <div class="sub">الخوادمُ والقواعدُ والنطاقاتُ والحساباتُ والخزنة، وما يسقط معها إن سقطت</div>
     </div>
     <div class="crow">
         <a class="btn ghost sm" href="{{ route('digital.assets') }}">🔐 مركز الأصول الرقمية</a>
@@ -26,28 +25,12 @@
 @endphp
 
 {{-- مؤشراتُ المحرّك — أرقامُ DigitalAssets نفسُها (data-tw تُثبتها الاختبارات قيمةً قيمةً) --}}
-<div class="cards" style="margin-bottom:12px">
-    <div class="kpi {{ count($v['weak']) || count($v['reused']) ? 'wn' : 'ok' }}">
-        <div class="lbl">🔐 أسرارُ الخزنة</div>
-        <div class="val" data-tw="vault-total">{{ $v['total'] }}</div>
-        <div class="sub"><span data-tw="vault-weak">{{ count($v['weak']) }}</span> ضعيفة · <span data-tw="vault-reused">{{ count($v['reused']) }}</span> قيمةً مكرَّرة</div>
-    </div>
-    <div class="kpi {{ count($v['stale']) ? 'wn' : 'ok' }}">
-        <div class="lbl">🕰️ بلا تدويرٍ ستةَ أشهر</div>
-        <div class="val" data-tw="vault-stale">{{ count($v['stale']) }}</div>
-        <div class="sub"><span data-tw="vault-orphan">{{ count($v['orphan']) }}</span> يتيمةً بلا ربط</div>
-    </div>
-    <div class="kpi {{ $blastSum > 3 ? 'wn' : '' }}">
-        <div class="lbl">🖥️ نصفُ قطر البنية</div>
-        <div class="val" data-tw="infra-blast">{{ $blastSum }}</div>
-        <div class="sub"><span data-tw="infra-items">{{ count($infraA) }}</span> خادماً وقاعدةً مرصودة</div>
-    </div>
-    <div class="kpi">
-        <div class="lbl">📧 بريدٌ يعتمد عليه غيرُه</div>
-        <div class="val" data-tw="mail-boxes">{{ count($mailA) }}</div>
-        <div class="sub">سقوطُه يُسقط ما بُني عليه</div>
-    </div>
-</div>
+<section class="tc-core">
+    <div class="{{ $blastSum > 3 ? 't-wn' : 't-ok' }}"><span>نصفُ قطر البنية</span><b data-tw="infra-blast">{{ $blastSum }}</b><small><span data-tw="infra-items">{{ count($infraA) }}</span> خادماً وقاعدةً مرصودة</small></div>
+    <div class="t-g"><span>بريدٌ يعتمد عليه غيرُه</span><b data-tw="mail-boxes">{{ count($mailA) }}</b><small>سقوطُه يُسقط ما بُني عليه</small></div>
+    <div class="{{ count($v['weak']) || count($v['reused']) ? 't-wn' : 't-ok' }}"><span>أسرارُ الخزنة</span><b data-tw="vault-total">{{ $v['total'] }}</b><small><span data-tw="vault-weak">{{ count($v['weak']) }}</span> ضعيفة · <span data-tw="vault-reused">{{ count($v['reused']) }}</span> قيمةً مكرَّرة</small></div>
+    <div class="{{ count($v['stale']) ? 't-wn' : 't-ok' }}"><span>بلا تدويرٍ ستةَ أشهر</span><b data-tw="vault-stale">{{ count($v['stale']) }}</b><small><span data-tw="vault-orphan">{{ count($v['orphan']) }}</span> يتيمةً بلا ربط</small></div>
+</section>
 
 @include('partials.cc.tabs', ['tabs' => $tabs, 'active' => $tab])
 
@@ -57,8 +40,8 @@
         $def = hub_mod($mk);
         if (! $def) return '';
         $look = hub_mod_look($mk);
-        return '<a href="' . route('m.index', $mk) . '" class="stat" style="--st:' . e($look['color']) . ';text-decoration:none">'
-             . '<span class="ico" aria-hidden="true">' . $look['icon'] . '</span>'
+        return '<a href="' . route('m.index', $mk) . '" class="unit" style="--st:' . e($look['color']) . '">'
+             . '<i aria-hidden="true">' . $look['icon'] . '</i>'
              . '<b>' . number_format($counts[$mk] ?? 0) . '</b>'
              . '<span>' . e($def['label']) . '</span></a>';
     };
@@ -66,9 +49,8 @@
 
 @if ($tab === 'overview')
     {{-- كلُّ وحدات البنية المرئيّة — عدّاداتٌ منطَّقةٌ ودخولٌ مباشر --}}
-    <div class="card">
-        <h3>🗂 وحدات البنية</h3>
-        <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))">
+    <div class="tc-rack">
+        <div>
             @forelse ($allModules as $mk){!! $twCard($mk) !!}@empty
                 <div class="sub" style="padding:12px">لا وحدةَ بنيةٍ مرئيّةً لهذا الحساب — التحليلاتُ وحدَها متاحة.</div>
             @endforelse
@@ -76,95 +58,60 @@
     </div>
 @elseif ($tab === 'analytics')
     {{-- التحليلات: نصفُ قطر الانفجار (بنيةً وبريداً) — من المحرّك المخبّأ --}}
-    <div class="kids" style="margin-top:12px">
-        <div class="card kid">
-            <h3>🖥️ ما يعتمد على كل خادمٍ وقاعدة</h3>
-            <table class="mini">
+    @php $bMax = max(1, (int) collect($infraA)->max('blast'), (int) collect($mailA)->max('blast')); @endphp
+    <div class="tc-blast">
+        <section><h3>ما يعتمد على كل خادمٍ وقاعدة</h3>
+            <ul>
                 @forelse ($infraA as $x)
-                    <tr><td><a href="{{ route('m.show', [$x['module'], $x['id']]) }}">{{ $x['name'] }}</a>
-                        <span class="bdg {{ $x['blast'] > 3 ? 'bad' : '' }}">{{ $x['blast'] }}</span>
-                        <div class="sub">{{ $x['kind'] }}{{ isset($x['env']) && $x['env'] ? ' · ' . $x['env'] : '' }} —
-                            @forelse ($x['deps'] as $k => $n){{ $k }}: {{ $n }}@if (! $loop->last) · @endif @empty لا شيء مرتبطٌ به @endforelse</div></td></tr>
-                @empty
-                    <tr><td class="sub" style="padding:12px;text-align:center">لا خوادم ولا قواعد مرصودة</td></tr>
+                    <li class="{{ $x['blast'] > 3 ? 't-bad' : ($x['blast'] ? 't-wn' : 't-g') }}" style="--r:{{ round($x['blast'] / $bMax, 2) }}"><i><b>{{ $x['blast'] }}</b></i>
+                        <div><a href="{{ route('m.show', [$x['module'], $x['id']]) }}">{{ $x['name'] }}</a><small>{{ $x['kind'] }}{{ isset($x['env']) && $x['env'] ? ' · ' . $x['env'] : '' }}</small>
+                        <p>@forelse ($x['deps'] as $k => $n){{ $k }}: {{ $n }}@if (! $loop->last) · @endif @empty لا شيء مرتبطٌ به @endforelse</p></div></li>
+                @empty<li class="nil">لا خوادم ولا قواعد مرصودة</li>
                 @endforelse
-            </table>
-        </div>
-        <div class="card kid">
-            <h3>📧 البريد — نصفُ قطر الانفجار</h3>
-            <table class="mini">
+            </ul></section>
+        <section><h3>ما يسقط مع كل بريد</h3>
+            <ul>
                 @forelse ($mailA as $m)
-                    <tr><td><a class="mono ltr" href="{{ route('m.show', ['emails', $m['id']]) }}">{{ $m['address'] }}</a>
-                        <span class="bdg {{ $m['blast'] > 3 ? 'bad' : 'wn' }}">{{ $m['blast'] }}</span>
+                    <li class="{{ $m['blast'] > 3 ? 't-bad' : 't-wn' }}" style="--r:{{ round($m['blast'] / $bMax, 2) }}"><i><b>{{ $m['blast'] }}</b></i>
+                        <div><a class="mono ltr" href="{{ route('m.show', ['emails', $m['id']]) }}">{{ $m['address'] }}</a>
                         @unless ($m['twofa'])<span class="bdg bad">بلا تحقّق ثنائي</span>@endunless
-                        <div class="sub">{{ count($m['logins']) }} دخول · {{ count($m['recovers']) }} استرداد · {{ count($m['vaults']) }} سرّ</div></td></tr>
-                @empty
-                    <tr><td class="sub" style="padding:12px;text-align:center">لا صندوقَ بريدٍ يعتمد عليه شيءٌ بعد</td></tr>
+                        <p>{{ count($m['logins']) }} دخول · {{ count($m['recovers']) }} استرداد · {{ count($m['vaults']) }} سرّ</p></div></li>
+                @empty<li class="nil">لا صندوقَ بريدٍ يعتمد عليه شيءٌ بعد</li>
                 @endforelse
-            </table>
-        </div>
-        <div class="card kid">
-            <h3>♻️ أسرارٌ مكرَّرة <span class="bdg {{ count($v['reused']) ? 'bad' : 'ok' }}">{{ count($v['reused']) }}</span></h3>
-            <div class="sub" style="margin-bottom:6px">المقارنةُ على بصماتٍ داخل الخادم — لا تخرج قيمةٌ ولا تُخزَّن بصمة.</div>
-            <table class="mini">
-                @forelse ($v['reused'] as $g)
-                    <tr><td>@foreach ($g as $x)<a href="{{ route('m.show', ['vault', $x['id']]) }}">{{ \Illuminate\Support\Str::limit($x['title'], 28) }}</a>@if (! $loop->last) <span class="sub">≡</span> @endif @endforeach
-                        <div class="sub">{{ count($g) }} مداخل بنفس السرّ — دوّرها جميعاً</div></td></tr>
-                @empty
-                    <tr><td class="sub" style="padding:12px;text-align:center">لا تكرار 🎉</td></tr>
-                @endforelse
-            </table>
-        </div>
+            </ul></section>
     </div>
+    <section class="tc-plain"><h3>أسرارٌ مكرَّرة <small>{{ count($v['reused']) }} · المقارنةُ على بصماتٍ داخل الخادم — لا تخرج قيمةٌ ولا تُخزَّن بصمة</small></h3>
+        <ul class="hops">
+            @forelse ($v['reused'] as $g)
+                <li>@foreach ($g as $x)<a href="{{ route('m.show', ['vault', $x['id']]) }}">{{ \Illuminate\Support\Str::limit($x['title'], 28) }}</a>@if (! $loop->last)<span aria-hidden="true">≡</span>@endif @endforeach
+                    <small>{{ count($g) }} مداخل بنفس السرّ — دوّرها جميعاً</small></li>
+            @empty<li>لا تكرار</li>
+            @endforelse
+        </ul></section>
 @else
     {{-- تبويبُ مجموعةِ وحدات: بطاقاتُها المنطَّقة --}}
-    <div class="card">
-        <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))">
+    <div class="tc-rack">
+        <div>
             @foreach ($tabModules as $mk){!! $twCard($mk) !!}@endforeach
         </div>
     </div>
 
     @if ($tab === 'vault')
         {{-- صحةُ الخزنة — مراجعُ فقط: عنوانٌ ونوع؛ الكشفُ خلف منفذه المسجَّل --}}
-        <div class="kids" style="margin-top:12px">
-            <div class="card kid">
-                <h3>🔓 أسرارٌ ضعيفة <span class="bdg {{ count($v['weak']) ? 'wn' : 'ok' }}">{{ count($v['weak']) }}</span></h3>
-                <table class="mini">
-                    @forelse ($v['weak'] as $x)
-                        <tr><td><a href="{{ route('m.show', ['vault', $x['id']]) }}">{{ \Illuminate\Support\Str::limit($x['title'], 34) }}</a>
-                            <div class="sub">{{ $x['type'] ?: '—' }}</div></td></tr>
-                    @empty
-                        <tr><td class="sub" style="padding:12px;text-align:center">لا ضعفَ مرصوداً 🎉</td></tr>
-                    @endforelse
-                </table>
-            </div>
-            <div class="card kid">
-                <h3>🕰️ بلا تدويرٍ ستةَ أشهر <span class="bdg {{ count($v['stale']) ? 'wn' : 'ok' }}">{{ count($v['stale']) }}</span></h3>
-                <table class="mini">
-                    @forelse ($v['stale'] as $x)
-                        <tr><td><a href="{{ route('m.show', ['vault', $x['id']]) }}">{{ \Illuminate\Support\Str::limit($x['title'], 34) }}</a>
-                            <div class="sub">منذ {{ $x['days'] }} يوماً</div></td></tr>
-                    @empty
-                        <tr><td class="sub" style="padding:12px;text-align:center">كلُّها محدَّثة 🎉</td></tr>
-                    @endforelse
-                </table>
-            </div>
-            <div class="card kid">
-                <h3>🧭 أسرارٌ يتيمة <span class="bdg {{ count($v['orphan']) ? 'wn' : 'ok' }}">{{ count($v['orphan']) }}</span></h3>
-                <div class="sub" style="margin-bottom:6px">بلا شركةٍ ولا مشروعٍ ولا تطبيقٍ ولا خادم — لا يُدرى ما يفتحه.</div>
-                <table class="mini">
-                    @forelse ($v['orphan'] as $x)
-                        <tr><td><a href="{{ route('m.show', ['vault', $x['id']]) }}">{{ \Illuminate\Support\Str::limit($x['title'], 40) }}</a></td></tr>
-                    @empty
-                        <tr><td class="sub" style="padding:12px;text-align:center">كلُّها مربوطة 🎉</td></tr>
-                    @endforelse
-                </table>
-            </div>
+        <div class="tc-locks">
+            @foreach ([['weak', 'أسرارٌ ضعيفة', 'لا ضعفَ مرصوداً', ''], ['stale', 'بلا تدويرٍ ستةَ أشهر', 'كلُّها محدَّثة', ''], ['orphan', 'أسرارٌ يتيمة', 'كلُّها مربوطة', 'لا يُدرى ما يفتحه: بلا شركةٍ ولا مشروعٍ ولا تطبيقٍ ولا خادم']] as [$lk, $ll, $ln, $lw])
+                <section class="{{ count($v[$lk]) ? 't-wn' : 't-ok' }}">
+                    <h3><b>{{ count($v[$lk]) }}</b> {{ $ll }}@if ($lw)<small>{{ $lw }}</small>@endif</h3>
+                    <ul>
+                        @forelse ($v[$lk] as $x)
+                            <li><a href="{{ route('m.show', ['vault', $x['id']]) }}">{{ \Illuminate\Support\Str::limit($x['title'], 40) }}</a>@if ($lk === 'weak')<small>{{ $x['type'] ?: '—' }}</small>@elseif ($lk === 'stale')<small>منذ {{ $x['days'] }} يوماً</small>@endif</li>
+                        @empty<li class="tc-none">{{ $ln }}</li>
+                        @endforelse
+                    </ul>
+                </section>
+            @endforeach
         </div>
-        <div class="card" style="margin-top:12px">
-            <div class="sub">🔏 <b>الأسرارُ هنا مراجعُ لا قيَم</b>: يُعرَض العنوانُ والنوعُ فقط —
-                وكشفُ قيمةِ سرٍّ له منفذُه المسجَّل وحدَه (زرُّ الكشف في صفحة السرّ، بأثر «عرض حساس» وتحقّقٍ مشدَّد).</div>
-        </div>
+        <p class="tc-say">🔏 الأسرارُ هنا مراجعُ لا قيَم — والكشفُ من صفحة السرّ وحدَها بأثرٍ مسجَّل وتحقّقٍ مشدَّد.</p>
     @endif
 @endif
 @endsection

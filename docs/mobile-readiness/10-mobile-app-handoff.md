@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (١٥٠ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (١٦٢ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -185,6 +185,18 @@ POST auth/refresh { refresh_token }
 | notifications | `GET notifications/unread-count` | `mobile.notifications.unread` | مُصادَقة |
 | notifications | `POST notifications/{id}/read` | `mobile.notifications.read` | مُصادَقة |
 | notifications | `GET notifications/{id}/target` | `mobile.notifications.target` | مُصادَقة |
+| operations | `GET ops/activity` | `mobile.ops.activity` | مُصادَقة |
+| operations | `GET ops/flows` | `mobile.ops.flows.index` | مُصادَقة |
+| operations | `GET ops/flows/{id}` | `mobile.ops.flows.show` | مُصادَقة |
+| operations | `PUT ops/flows/{id}` | `mobile.ops.flows.enabled` | مُصادَقة |
+| operations | `GET ops/integrations` | `mobile.ops.integrations` | مُصادَقة |
+| operations | `GET ops/kpis` | `mobile.ops.kpis` | مُصادَقة |
+| operations | `GET ops/options/{ref}` | `mobile.ops.options` | مُصادَقة |
+| operations | `GET ops/overview` | `mobile.ops.overview` | مُصادَقة |
+| operations | `GET ops/security` | `mobile.ops.security` | مُصادَقة |
+| operations | `PUT ops/security/freeze/{key}` | `mobile.ops.security.freeze` | مُصادَقة |
+| operations | `DELETE ops/security/sessions/{id}` | `mobile.ops.security.revoke_session` | مُصادَقة |
+| operations | `GET ops/team` | `mobile.ops.team` | مُصادَقة |
 | portal | `GET portal/conversations` | `mobile.portal.conversations.index` | مُصادَقة |
 | portal | `GET portal/conversations/{id}` | `mobile.portal.conversations.show` | مُصادَقة |
 | portal | `GET portal/documents` | `mobile.portal.documents.index` | مُصادَقة |

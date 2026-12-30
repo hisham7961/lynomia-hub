@@ -7,63 +7,36 @@
 @if ($docContent !== null)
     {{-- ═════ عارضُ وثيقةٍ آمن (نصٌّ خامٌّ مطموس) ═════ --}}
     <div class="toolbar"><a class="btn ghost xs" href="{{ $base() }}">→ عودة للفهرس</a></div>
-    <div class="card kid wide">
-        <h3>📄 <span class="mono">{{ $docName }}</span></h3>
-        <pre class="mono" style="white-space:pre-wrap;overflow-x:auto;max-height:70vh;overflow-y:auto;line-height:1.7">{{ $docContent }}</pre>
-    </div>
+    <article class="tc-sheet">
+        <h3 class="mono ltr">{{ $docName }}</h3>
+        <pre>{{ $docContent }}</pre>
+    </article>
 @elseif ($docSet !== '' && $docName !== '')
     <div class="toolbar"><a class="btn ghost xs" href="{{ $base() }}">→ عودة للفهرس</a></div>
     @include('partials.empty', ['text' => 'لا وثيقةَ بهذا الاسم (أو خارج القائمة المسموحة)', 'icon' => '📄'])
 @else
     {{-- ═════ الفهرس ═════ --}}
-    @include('partials.cc.kpis', ['items' => [
-        ['label' => 'وثائقُ الجاهزية', 'value' => count($docs['readiness']), 'tone' => 'ok', 'sub' => 'docs/mobile-readiness'],
-        ['label' => 'وثائقُ المركز', 'value' => count($docs['center']), 'tone' => 'ok', 'sub' => 'docs/mobile-platform-center'],
-        ['label' => 'مواصفةُ OpenAPI', 'value' => 'حيّة', 'tone' => 'ok', 'sub' => 'مُولَّدة', 'url' => $docs['live']['openapi']],
-        ['label' => 'مرجعُ المطوّر', 'value' => 'المسارات', 'sub' => 'تبويب الـAPI',
-            'url' => route('mobileplatform.index', ['tab' => 'api']), 'hint' => 'مُستكشِفُ المسارات'],
-    ]])
+    @foreach ([['readiness', 'وثائقُ جاهزيّة الجوال', 'docs/mobile-readiness', 'h-violet'], ['center', 'وثائقُ مركز منصّة الجوال', 'docs/mobile-platform-center', 'h-teal']] as [$set, $sl, $sp, $sh])
+        <section class="tc-plain">
+            <h3>{{ $sl }} <small>{{ count($docs[$set]) }} وثيقة في <span class="mono ltr">{{ $sp }}</span></small></h3>
+            <ul class="tc-spines {{ $sh }}">
+                @forelse ($docs[$set] as $d)
+                    <li><a href="{{ $base(['doc_set' => $set, 'doc' => $d['name']]) }}"><b>{{ $d['title'] }}</b><small class="mono ltr">{{ $d['path'] }}</small></a></li>
+                @empty
+                    <li class="nil">لا وثائق</li>
+                @endforelse
+            </ul>
+        </section>
+    @endforeach
 
-    <div class="card kid wide">
-        <h3>📚 وثائقُ جاهزيّة الجوال</h3>
-        <table class="mini">
-            <tr><th>الوثيقة</th><th>الملف</th><th></th></tr>
-            @forelse ($docs['readiness'] as $d)
-                <tr>
-                    <td>{{ $d['title'] }}</td>
-                    <td class="mono sub">{{ $d['path'] }}</td>
-                    <td class="acts"><a class="btn ghost xs" href="{{ $base(['doc_set' => 'readiness', 'doc' => $d['name']]) }}">عرض ←</a></td>
-                </tr>
-            @empty
-                <tr><td colspan="3" class="sub" style="text-align:center;padding:10px">لا وثائق</td></tr>
-            @endforelse
-        </table>
-    </div>
-
-    <div class="card kid wide">
-        <h3>📗 وثائقُ مركز منصّة الجوال</h3>
-        <table class="mini">
-            <tr><th>الوثيقة</th><th>الملف</th><th></th></tr>
-            @forelse ($docs['center'] as $d)
-                <tr>
-                    <td>{{ $d['title'] }}</td>
-                    <td class="mono sub">{{ $d['path'] }}</td>
-                    <td class="acts"><a class="btn ghost xs" href="{{ $base(['doc_set' => 'center', 'doc' => $d['name']]) }}">عرض ←</a></td>
-                </tr>
-            @empty
-                <tr><td colspan="3" class="sub" style="text-align:center;padding:10px">لا وثائق</td></tr>
-            @endforelse
-        </table>
-    </div>
-
-    <div class="card kid wide">
-        <h3>🔗 مراجعُ حيّة</h3>
-        <table class="mini">
-            <tr><td>مواصفةُ OpenAPI (الجوال)</td><td class="acts"><a class="btn ghost xs" href="{{ $docs['live']['openapi'] }}" target="_blank" rel="noopener">فتح ↗</a></td></tr>
-            <tr><td>Apple App Site Association</td><td class="acts"><a class="btn ghost xs" href="{{ $docs['live']['aasa'] }}" target="_blank" rel="noopener">فتح ↗</a></td></tr>
-            <tr><td>Android assetlinks.json</td><td class="acts"><a class="btn ghost xs" href="{{ $docs['live']['assetlinks'] }}" target="_blank" rel="noopener">فتح ↗</a></td></tr>
-            <tr><td>مرجعُ المطوّر — مُستكشِفُ المسارات وسجلُّ القدرات</td><td class="acts"><a class="btn ghost xs" href="{{ route('mobileplatform.index', ['tab' => 'api']) }}">تبويب الـAPI ←</a></td></tr>
-        </table>
-        <p class="sub" style="margin-top:8px">الوثائقُ تُعرَض نصّاً خاماً مطموساً (عرضٌ آمن — لا حقنَ HTML)؛ مصدرُها في المستودع تحت <span class="mono">docs/</span>.</p>
-    </div>
+    <section class="tc-plain">
+        <h3>مراجعُ حيّة <small>مولَّدةٌ لحظتَها لا محفوظة</small></h3>
+        <dl class="tc-srcs">
+            <div><dt>مواصفةُ OpenAPI (الجوال)</dt><dd><a href="{{ $docs['live']['openapi'] }}" target="_blank" rel="noopener">فتح ↗</a></dd></div>
+            <div><dt>Apple App Site Association</dt><dd><a href="{{ $docs['live']['aasa'] }}" target="_blank" rel="noopener">فتح ↗</a></dd></div>
+            <div><dt>Android assetlinks.json</dt><dd><a href="{{ $docs['live']['assetlinks'] }}" target="_blank" rel="noopener">فتح ↗</a></dd></div>
+            <div><dt>مُستكشِفُ المسارات وسجلُّ القدرات</dt><dd><a href="{{ route('mobileplatform.index', ['tab' => 'api']) }}">تبويب الـAPI ←</a></dd></div>
+        </dl>
+        <p class="sub">الوثائقُ تُعرَض نصّاً خاماً (لا حقنَ HTML)؛ مصدرُها في المستودع تحت <span class="mono">docs/</span>.</p>
+    </section>
 @endif

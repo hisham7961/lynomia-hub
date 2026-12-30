@@ -46,9 +46,9 @@ class Asset360Test extends TestCase
         $a = $this->asset();
 
         $this->get(route('m.show', ['assets', $a->id]))->assertOk()
-            ->assertSee('🤲 العهدة')       // تبويبُ العهدة
-            ->assertSee('🪑 المحطة')       // تبويبُ المحطة — منفصل
-            ->assertSee('🗂️ المشاريع');    // تبويبُ المشاريع — منفصل
+            ->assertSee('data-castab="custody"', false)       // تبويبُ العهدة
+            ->assertSee('data-castab="station"', false)       // تبويبُ المحطة — منفصل
+            ->assertSee('data-castab="projects"', false);    // تبويبُ المشاريع — منفصل
     }
 
     public function test_station_history_from_asset_custody(): void

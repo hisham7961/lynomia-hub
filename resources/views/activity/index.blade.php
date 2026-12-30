@@ -1,36 +1,29 @@
 @extends('layouts.app')
 @section('title', 'نشاط الموظفين')
 @section('content')
-<div class="modhero" style="--mh:#C08A3E">
-    <span class="mhico">🕵️</span>
-    <div><div class="sub">مركز</div><h2>نشاط الموظفين</h2></div>
-</div>
-<div class="sub" style="margin-bottom:12px">من نشاط النظام نفسه: من متصلٌ الآن، آخر ظهورٍ حقيقيّ (نبضة الجلسة)، وزيارات/أفعال اليوم — بشفافية، داخل النظام فقط.</div>
-
 @php $onlineNow = collect($rows)->where('online', true)->count(); @endphp
-<div class="sub" style="margin-bottom:10px">
-    <span class="bdg g">🟢 متصل الآن: {{ $onlineNow }}</span>
-    <span class="bdg">👥 المستخدمون: {{ count($rows) }}</span>
-</div>
-
-<div class="card pad0"><div class="tblwrap"><table class="tbl">
-    <thead><tr><th>الموظف</th><th>الحالة</th><th>آخر ظهور</th><th>أول فتح اليوم</th><th>زيارات اليوم</th><th>أفعال اليوم</th><th class="acts"></th></tr></thead>
-    <tbody>
+@include('partials.pagehead', ['icon' => '🕵️', 'title' => 'نشاط الموظفين', 'crumb' => 'النظام',
+    'sub' => 'من نشاط النظام نفسه وداخله فقط: من متصلٌ الآن، وامتدادُ يومه من أول فتحٍ إلى آخر ظهور'])
+<p class="se-sum"><b>{{ $onlineNow }}</b> متصل الآن من {{ count($rows) }}</p>
+{{-- كلُّ شخصٍ مسارُ يومٍ من ٢٤ ساعة: يبدأ عند أول فتحٍ وينتهي عند آخر ظهور --}}
+<ul class="au-pres">
+    <li class="au-hrs" aria-hidden="true"><span></span><i>@foreach ([0, 6, 12, 18, 24] as $h)<s>{{ $h }}:00</s>@endforeach</i></li>
     @foreach ($rows as $r)
-        <tr>
-            <td><b>{{ $r->u->name }}</b> @if (hub_is_owner($r->u))<span class="bdg g">مالك</span>@endif</td>
-            <td>
-                @if ($r->online)<span class="bdg g">🟢 متصل</span>
-                @elseif ($r->last)<span class="bdg" title="{{ $r->last }}">منذ {{ \Illuminate\Support\Carbon::parse($r->last)->diffForHumans(null, true) }}</span>
-                @else<span class="sub">لم يدخل بعد</span>@endif
-            </td>
-            <td class="mono">{{ $r->last ? \Illuminate\Support\Carbon::parse($r->last)->format('Y-m-d H:i') : '—' }}</td>
-            <td class="mono">{{ $r->first ? substr($r->first, 11, 5) : '—' }}</td>
-            <td class="mono">{{ $r->visits ?: '—' }}</td>
-            <td class="mono">{{ $r->actions ?: '—' }}</td>
-            <td class="acts"><a class="btn ghost xs" href="{{ route('activity.show', $r->u->id) }}">📊 التفاصيل</a></td>
-        </tr>
+        @php
+            $last = $r->last ? \Illuminate\Support\Carbon::parse($r->last) : null;
+            $first = $r->first ? \Illuminate\Support\Carbon::parse($r->first) : null;
+            $pct = fn ($c) => round(($c->hour * 60 + $c->minute) / 14.4, 2);
+            $f = $first ? $pct($first) : null;
+            $t = $first && $last && $last->isSameDay($first) ? max($f + .8, $pct($last)) : ($f !== null ? $f + .8 : null);
+        @endphp
+        <li class="{{ $r->online ? 'on' : '' }}">
+            <span><b>{{ $r->u->name }}</b>@if (hub_is_owner($r->u)) <em>مالك</em>@endif
+                <small>@if ($r->online)متصل الآن@elseif ($last)<span title="{{ $r->last }}">آخر ظهور منذ {{ $last->diffForHumans(null, true) }}</span>@else لم يدخل بعد@endif</small></span>
+            <i class="au-day24">@if ($f !== null)<s style="inset-inline-start:{{ $f }}%;width:{{ min(100 - $f, $t - $f) }}%"></s><span class="vh">أول فتح {{ $first->format('H:i') }}</span>@else<small>لم يفتح النظام اليوم</small>@endif</i>
+            <p>@if ($first)<bdi class="mono ltr">{{ $first->format('H:i') }}</bdi> ← <bdi class="mono ltr">{{ $last?->format('H:i') }}</bdi>@elseif ($last)<bdi class="mono ltr">{{ $last->format('Y-m-d H:i') }}</bdi>@endif
+                <small>{{ (int) $r->visits }} زيارة، {{ (int) $r->actions }} فعل اليوم</small></p>
+            <a class="btn ghost xs" href="{{ route('activity.show', $r->u->id) }}">التفاصيل<span class="vh"> {{ $r->u->name }}</span></a>
+        </li>
     @endforeach
-    </tbody>
-</table></div></div>
+</ul>
 @endsection

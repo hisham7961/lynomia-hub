@@ -40,6 +40,63 @@ use Illuminate\Http\Request;
  */
 class MobileResourceController extends V1Controller
 {
+    use Concerns\LogicalFieldKeys;
+
+    /** حمولةُ الكتابة كما يرسلها الجوال: الوسومُ قائمةٌ (كما تُقرأ) والمحرّكُ ينتظرها نصّاً مفصولاً */
+    private function normalizeWrite(Request $r, string $module): void
+    {
+        foreach (hub_mod($module)['fields'] ?? [] as $f) {
+            if (($f['type'] ?? '') === 'tags' && is_array($v = $r->input($f['key']))) {
+                $r->merge([$f['key'] => implode('،', array_filter($v, 'is_scalar'))]);
+            }
+        }
+    }
+
+    /**
+     * السجلُّ المفرد ومعه **أسماءُ مراجعه** (`refs: {حقل: {معرّف: اسم}}`) — صفحةُ السجل على الويب
+     * تعرض الاسمَ لا المعرّف، والجوالُ كان يعرض UUID. للحقول المرئيّة وحدَها (المحجوبُ غائبٌ عن `data`).
+     */
+    protected function one(array $def, $row, ?string $fields = null, int $status = 200)
+    {
+        $res = parent::one($def, $row, $fields, $status);
+        if (! $res instanceof JsonResponse || ! is_array($data = $res->getData(true)) || ! isset($data['data'])) return $res;
+
+        return $res->setData($data + ['refs' => (object) $this->refNames($def, [$data['data']])]);
+    }
+
+    /**
+     * أسماءُ مراجعِ صفوفٍ **مُشكَّلة** (بعد النطاق وقناع الحقل): استعلامٌ واحدٌ لكلِّ جدولٍ مرجعيٍّ
+     * مهما كثرت الصفوفُ والحقول — فالمحجوبُ غائبٌ عن الصفّ فلا يُسأل عن اسمه أصلاً.
+     *
+     * @param  list<array<string,mixed>>  $rows
+     * @return array<string, array<string, string>>
+     */
+    private function refNames(array $def, array $rows): array
+    {
+        $wanted = $tables = [];
+        foreach ($def['fields'] as $f) {
+            if (($f['type'] ?? '') !== 'ref' || empty($f['ref'])) continue;
+            if (! empty($f['edge']) && ! hub_can(auth()->user(), (string) $f['ref'], 'v')) continue;   // حافّةُ بنيةٍ لا يرى وحدتَها: «—» كشاشة الويب وتصديرها
+            foreach ($rows as $row) {
+                foreach ((array) ($row[$f['key']] ?? []) as $id) {
+                    if (is_scalar($id) && (string) $id !== '') $wanted[$f['key']][(string) $id] = (string) $f['ref'];
+                }
+            }
+            foreach ($wanted[$f['key']] ?? [] as $id => $ref) $tables[$ref][] = (string) $id;
+        }
+        $names = [];
+        foreach ($tables as $ref => $ids) $names[$ref] = hub_ref_labels((string) $ref, $ids);
+
+        $refs = [];
+        foreach ($wanted as $key => $ids) {
+            foreach ($ids as $id => $ref) {
+                if (isset($names[$ref][$id])) $refs[$key][(string) $id] = (string) $names[$ref][$id];
+            }
+        }
+
+        return $refs;
+    }
+
     // ═════════════════════════════ D.1 · CRUD ═════════════════════════════
     // أسماءٌ مميّزةٌ (listRecords/…): المتحكّمُ يرث محرّكَ الوحدات، وأسماءُ CRUD
     // الموروثة (apiIndex/…) لها بصماتٌ مختلفة — نغلّفها لا نظلّلها.
@@ -49,13 +106,18 @@ class MobileResourceController extends V1Controller
     {
         $this->tagMobile($r);
 
-        return parent::apiIndex($r, $module);   // buildQuery المُعادُ تعريفُه يضيف تضييقَ السياق
+        $res = parent::apiIndex($r, $module);   // buildQuery المُعادُ تعريفُه يضيف تضييقَ السياق
+        if (! $res instanceof JsonResponse || ! is_array($data = $res->getData(true)) || ! is_array($data['data'] ?? null)) return $res;
+
+        // أسماءُ المراجع كما في السجل المفرد — كانت القوائمُ تعود بمعرّفاتٍ بلا أسماء
+        return $res->setData($data + ['refs' => (object) $this->refNames((array) hub_mod($module), array_values($data['data']))]);
     }
 
     /** `POST {module}` — إنشاءٌ (Idempotency-Key · مالكُ الجوال · F1) (D.1) */
     public function createRecord(Request $r, string $module)
     {
         $this->tagMobile($r);
+        $this->normalizeWrite($r, $module);
 
         // apiStore بلا بوّابةِ موافقةٍ (الإنشاءُ غيرُ محميٍّ في هذا النظام — كالويب)،
         // والـIdempotency فيه مفتوحةٌ على مالكِ الجوال عبر ikeyOf الموروثة (F1).
@@ -76,6 +138,7 @@ class MobileResourceController extends V1Controller
     public function replaceRecord(Request $r, string $module, string $id)
     {
         $this->tagMobile($r);
+        $this->normalizeWrite($r, $module);
         if (! hub_needs_approval(auth()->user(), $module, 'e')) {
             return parent::apiUpdate($r, $module, $id);   // محرّكُ v1 كاملاً (لا يبلغ المسدود)
         }
@@ -87,6 +150,7 @@ class MobileResourceController extends V1Controller
     public function patchRecord(Request $r, string $module, string $id)
     {
         $this->tagMobile($r);
+        $this->normalizeWrite($r, $module);
         if (! hub_needs_approval(auth()->user(), $module, 'e')) {
             return parent::apiPatch($r, $module, $id);
         }

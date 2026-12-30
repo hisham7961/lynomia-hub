@@ -4,44 +4,29 @@
 <div class="hero">
     <div>
         <h2>🛤️ مسار التسليم</h2>
-        <div class="sub">
-            من <b>الطلب</b> إلى <b>الميزة</b> إلى <b>الإصدار</b> — الحلقات كانت مربوطةً بالحقول
-            وكلٌّ منها شاشةُ جدولٍ لا ترى ما قبلها ولا ما بعدها.
-        </div>
+        <div class="sub">من <b>الطلب</b> إلى <b>الميزة</b> إلى <b>الإصدار</b>.</div>
     </div>
     <a class="btn ghost sm" href="{{ route('delivery', ['fresh' => 1]) }}">↻ تحديث</a>
 </div>
 
 {{-- زمن التسليم: السؤال الذي يُسأل ولا يُجاب — كم يستغرق الطلب حتى يصل المستخدم؟ --}}
 @if ($lead)
-<div class="cards">
-    <div class="stat"><span class="ico">⏱️</span><b>{{ $lead['median'] }} يوم</b><span>وسيط زمن التسليم</span></div>
-    <div class="stat"><span class="ico">📐</span><b>{{ $lead['avg'] }} يوم</b>
+@php $lm = max(1, $lead['worst']); $lp = fn ($v) => round($v / $lm * 100, 1); @endphp
+<section class="pe-track">
+    <header><b>{{ $lead['median'] }}</b><div><h3>يوماً، وسيط زمن التسليم</h3><p>من الطلب حتى يصل المستخدم</p></div></header>
+    <div class="line" aria-hidden="true"><i style="--v:{{ $lp($lead['best']) }}%"></i><i class="md" style="--v:{{ $lp($lead['median']) }}%"></i><i style="--v:{{ $lp($lead['avg']) }}%"></i><i style="--v:100%"></i></div>
+    <dl><div><dt>أسرع تسليم</dt><dd>{{ $lead['best'] }} يوم</dd></div>
         {{-- العيّنةُ تُعلَن: رقمٌ جزئيّ يُقرأ كأنه الكلُّ كذبة --}}
-        <span>المتوسط ({{ $lead['n'] }} ميزة{{ ($lead['sampled'] ?? false) ? ' — آخر ' . ($lead['sampleLimit'] ?? 300) . ' منشورة' : '' }})</span></div>
-    <div class="stat"><span class="ico">⚡</span><b>{{ $lead['best'] }} يوم</b><span>أسرع تسليم</span></div>
-    <div class="stat"><span class="ico">🐌</span><b class="{{ $lead['worst'] > 90 ? 'txt-bad' : '' }}">{{ $lead['worst'] }} يوم</b><span>أبطأ تسليم</span></div>
-</div>
-<div class="card" style="margin-bottom:12px">
-    <div class="sub">
-        الوسيط أصدق من المتوسط: ميزةٌ واحدة تأخرت سنةً ترفع المتوسط ولا تُحرّك الوسيط —
-        فيُقرأ الاثنان معاً.
-    </div>
+        <div><dt>المتوسط ({{ $lead['n'] }} ميزة{{ ($lead['sampled'] ?? false) ? ' — آخر ' . ($lead['sampleLimit'] ?? 300) . ' منشورة' : '' }})</dt><dd>{{ $lead['avg'] }} يوم</dd></div>
+        <div><dt>أبطأ تسليم</dt><dd class="{{ $lead['worst'] > 90 ? 'txt-bad' : '' }}">{{ $lead['worst'] }} يوم</dd></div></dl>
     @if (count($lead['slowest']))
-        <table class="mini" style="margin-top:8px">
-            @foreach ($lead['slowest'] as $s)
-                <tr>
-                    <td><a href="{{ route('m.show', ['feats', $s['id']]) }}">{{ \Illuminate\Support\Str::limit($s['title'], 60) }}</a></td>
-                    <td class="acts mono {{ $s['days'] > 90 ? 'txt-bad' : '' }}">{{ $s['days'] }} يوم</td>
-                </tr>
-            @endforeach
-        </table>
+        <ol>@foreach ($lead['slowest'] as $s)<li style="--v:{{ $lp($s['days']) }}%"><a href="{{ route('m.show', ['feats', $s['id']]) }}">{{ \Illuminate\Support\Str::limit($s['title'], 60) }}</a><i aria-hidden="true"></i><b class="{{ $s['days'] > 90 ? 'txt-bad' : '' }}">{{ $s['days'] }} يوم</b></li>@endforeach</ol>
     @endif
-</div>
+</section>
 @endif
 
 {{-- إيقاع الإصدار والتصاميم --}}
-<div class="grid2">
+<div class="grid2 pe-acct">
     @if ($cadence)
     <div class="card kid">
         <h3>🚀 إيقاع الإصدار <span class="bdg {{ $cadence['tone'] }}">{{ $cadence['n30'] }} هذا الشهر</span></h3>
@@ -75,14 +60,14 @@
 </div>
 
 {{-- أين ينكسر الخيط --}}
-<div class="card" style="margin-top:12px">
+<section class="pe-snap">
     <h3 class="cardtitle">🧵 أين ينكسر الخيط <span class="bdg {{ collect($breaks)->where('tone','bad')->count() ? 'bad' : '' }}">{{ count($breaks) }}</span></h3>
     @forelse ($breaks as $b)
         <div class="brk">
-            <span style="flex:none;font-size:17px;width:26px;text-align:center">{{ $b['icon'] }}</span>
-            <div style="min-width:0;flex:1">
+            <span class="ic">{{ $b['icon'] }}</span>
+            <div >
                 <a href="{{ route('m.show', [$b['module'], $b['id']]) }}"><b>{{ \Illuminate\Support\Str::limit($b['title'], 70) }}</b></a>
-                <div class="sub" style="font-size:12px">
+                <div class="sub">
                     <span class="bdg {{ $b['tone'] }}">{{ $b['kind'] }}</span> {{ $b['why'] }}
                 </div>
             </div>
@@ -91,11 +76,11 @@
         <div class="empty" style="padding:24px 12px"><span class="big">🧵</span>
             الخيط متّصل: كل طلبٍ مقبولٍ له أثر، وكل ميزةٍ منشورةٍ لها نشرٌ يوثّقها.</div>
     @endforelse
-</div>
+</section>
 
 {{-- خطّ الإصدارات: ماذا في كل إصدار، وكم بينه وبين سابقه --}}
 @if (count($releases))
-<div class="card" style="margin-top:12px">
+<section class="pe-rel">
     <h3 class="cardtitle">📜 خطّ الإصدارات — ماذا في كل واحد</h3>
     @foreach ($releases as $r)
         <div class="rel">
@@ -105,7 +90,7 @@
                 @if ($r['app'])<span class="bdg">{{ $r['app'] }}</span>@endif
                 @if ($r['status'])<span class="bdg {{ hub_tone($r['status']) }}">{{ $r['status'] }}</span>@endif
                 <span class="spacer" style="flex:1"></span>
-                <span class="sub mono" style="font-size:11px">
+                <span class="sub mono">
                     {{ $r['at'] ? \Illuminate\Support\Carbon::parse($r['at'])->format('Y-m-d') : '—' }}
                     @if ($r['gap'] !== null) · بعد {{ $r['gap'] }} يوماً @endif
                     @if ($r['by']) · {{ $r['by'] }} @endif
@@ -116,19 +101,11 @@
                     @foreach ($r['lines'] as $l)<li>{{ \Illuminate\Support\Str::limit($l, 130) }}</li>@endforeach
                 </ul>
             @else
-                <div class="sub" style="font-size:12px">— بلا سجل تغييرات: لا يُعرف ما فيه إن وجب التراجع.</div>
+                <div class="sub">— بلا سجل تغييرات: لا يُعرف ما فيه إن وجب التراجع.</div>
             @endif
         </div>
     @endforeach
-</div>
+</section>
 @endif
 
-<style>
-.brk { display:flex; gap:9px; align-items:flex-start; padding:9px 4px; border-bottom:1px solid var(--ln) }
-.brk:last-child { border-bottom:0 }
-.rel { padding:10px 4px; border-bottom:1px solid var(--ln) }
-.rel:last-child { border-bottom:0 }
-.relhead { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
-.rellist { margin:5px 0 0; padding-inline-start:20px; font-size:12.5px; line-height:1.9; color:var(--sb) }
-</style>
 @endsection

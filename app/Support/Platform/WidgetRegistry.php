@@ -105,6 +105,31 @@ class WidgetRegistry
                 'gate' => fn ($u) => \App\Support\Workforce\Workday::emp($u) !== null,
                 'resolver' => fn ($u) => \App\Support\Workforce\Workday::mine($u),
             ],
+            // صفُّ القرار: أولُ ما ينتظرني فعلاً من الصندوق الموحّد نفسِه (بنطاقه وبوّاباته) — ومنه يُحسم
+            'inbox' => [
+                'label' => '📥 دورك الآن',
+                'size'  => ['w' => 8, 'h' => 2],
+                'gate'  => fn ($u) => true,
+                'resolver' => function ($u) {
+                    $all = \App\Support\Collaboration\Inbox::items($u);
+
+                    // من أين جاء العمل وإلى متى: المصدرُ (التسمية) × الحاوية، للرسم في صدر اللوحة
+                    $weave = [];
+                    foreach ($all as $i) $weave[$i['label']][min(3, $i['bucket'])] = ($weave[$i['label']][min(3, $i['bucket'])] ?? 0) + 1;
+                    uasort($weave, fn ($a, $b) => array_sum($b) <=> array_sum($a));
+
+                    return ['rows' => array_slice($all, 0, 6), 'total' => count($all), 'weave' => $weave,
+                        'today' => count(array_filter($all, fn ($i) => $i['bucket'] === 1)),
+                        'late' => count(array_filter($all, fn ($i) => $i['bucket'] === 0))];
+                },
+            ],
+            // نبضُ الأتمتة من سجلّ التشغيل — لمن يرى شاشةَ المسارات وحدَه
+            'flows' => [
+                'label' => '🪄 نبض الأتمتة',
+                'size'  => ['w' => 4, 'h' => 2],
+                'gate'  => fn ($u) => hub_is_owner($u),
+                'resolver' => fn ($u) => FlowMonitor::daily(14),
+            ],
             'counts' => [
                 'label' => 'بطاقات العدّ العلوية',
                 'size'  => ['w' => 12, 'h' => 1],
@@ -211,39 +236,9 @@ class WidgetRegistry
                 'label' => '🕘 آخر النشاطات',
                 'size'  => ['w' => 6, 'h' => 2],
                 'gate'  => fn ($u) => true,
-                'resolver' => function ($u) {
-                    $q = DB::table('audits')
-                        ->leftJoin('users', 'users.id', '=', 'audits.user_id')
-                        ->select('audits.*', 'users.name as user_name');
-
-                    // وحدة لا يراها المستخدم لا يظهر نشاطها: اسم السجل وحده تسريب
-                    $visible = array_values(array_filter(array_keys(hub_modules()),
-                        fn ($m) => hub_can($u, $m, 'v')));
-                    $q->where(fn ($w) => $w->whereNull('audits.module')
-                                            ->orWhereIn('audits.module', $visible));
-
-                    // عزل الشركات: صار `company_id` على القيد فيُفلتر مباشرة.
-                    // القيد المعدوم الشركة (سجلٌ محذوف لم يُرحَّل) يُحجب عن المحدود.
-                    // درعُ النشر-قبل-الترحيل: إن غاب العمود بعدُ لا نفلتر به فينفجر —
-                    // بل نتحفّظ فنقصرها على نشاط المستخدم نفسه (لا تسريبَ ولا انهيار).
-                    if (($cids = hub_company_ids($u)) !== null) {
-                        if (\App\Support\Platform\SchemaCache::hasColumn('audits', 'company_id')) {
-                            $q->whereIn('audits.company_id', $cids);
-                        } else {
-                            $q->where('audits.user_id', $u->id);
-                        }
-                    }
-
-                    // النطاق المشاريعي: فعلُه هو، أو ما جرى في مشاريعه
-                    if (hub_scoped($u)) {
-                        $ids = $u->visibleProjectIds();
-                        $q->where(fn ($w) => $w->where('audits.user_id', $u->id)
-                                                ->orWhereIn('audits.project_id', $ids));
-                    }
-
-                    // `audits.id` عدّادٌ تزايديّ — فاصلٌ دلاليّ لا مجرّد حتميّة
-                    return $q->orderByDesc('audits.created_at')->orderByDesc('audits.id')->limit(10)->get();
-                },
+                // القارئُ الواحد `ActivityFeed` (تقرؤه شاشةُ النشاط على الجوال أيضاً) — `audits.id` فاصلٌ دلاليّ
+                'resolver' => fn ($u) => \App\Support\Insights\ActivityFeed::query($u)
+                    ->orderByDesc('audits.created_at')->orderByDesc('audits.id')->limit(10)->get(),
             ],
 
             'links' => [

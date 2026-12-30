@@ -72,37 +72,6 @@
 </div>
 
 @once
-<style>
-.pp { margin-top:4px }
-.pp-none { padding:10px 2px }
-.pp-search { margin-top:4px }
-.pp-q { width:100% }
-.pp-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:7px 0 4px }
-.pp-count { font-size:12.5px; color:var(--sb) }
-.pp-count b { color:var(--tx) }
-.pp-clear { font-size:12px; background:none; border:0; cursor:pointer; padding:0 }
-.pp-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px }
-.pp-chips:empty { display:none }
-.pp-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 6px 3px 9px; border-radius:99px;
-           background:var(--pss); border:1px solid var(--ln); font-size:12px; color:inherit; cursor:default }
-.pp-chip button { border:0; background:none; cursor:pointer; font-size:13px; line-height:1; color:var(--sb); padding:0 2px }
-.pp-chip button:hover { color:var(--bad) }
-.pp-list { list-style:none; margin:0; padding:0; max-height:230px; overflow:auto; border:1px solid var(--ln); border-radius:10px }
-.pp-row { border-top:1px solid var(--ln) }
-.pp-row:first-child { border-top:0 }
-.pp-lab { display:flex; align-items:center; gap:9px; padding:7px 10px; cursor:pointer; margin:0 }
-.pp-lab:hover { background:var(--pss) }
-.pp-cb { flex:none; width:16px; height:16px; accent-color:var(--p); cursor:pointer }
-.pp-ava { flex:none; width:26px; height:26px; border-radius:50%; background:var(--pss); border:1px solid var(--ln);
-          display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:600 }
-.pp-meta { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.35 }
-.pp-nm { font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.pp-sub { font-size:11px; color:var(--sb); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.pp-tick { flex:none; opacity:0; color:var(--ok); font-weight:700 }
-.pp-row[aria-selected="true"] .pp-tick { opacity:1 }
-.pp-row[aria-selected="true"] .pp-lab { background:var(--pss) }
-.pp-empty { padding:12px 10px; font-size:12.5px; color:var(--sb); text-align:center }
-</style>
 <script @cspNonce>
 /* منتقي المشاركين — يعمل على أيِّ عددٍ من المنتقيات في الصفحة، بلا اعتماديّة.
    يُبقي aria-selected والعدَّ والرقائقَ متّسقةً مع المربّعات (مصدرُ الحقيقة). */

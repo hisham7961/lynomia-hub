@@ -15,113 +15,68 @@
 
 {{-- بطاقةُ الحالة الصادقة (عائلة C15): التطبيقُ السلطةُ القاطعة ويعمل بلا تبعية؛
      والحافّةُ لا تُدّعى — «غير مُهيّأ» حتى يكتمل اعتمادٌ حقيقيّ (EdgeDefense). --}}
-<div class="card" style="margin-bottom:12px">
-    <h3 style="margin:0 0 10px">🧭 حالةُ الفرض الصادقة</h3>
-    <div class="crow" style="gap:10px;flex-wrap:wrap">
-        <div>
-            <span class="bdg ok">حظرُ التطبيق: {{ $edge['app']['label'] }}</span>
-            <div class="sub" style="margin-top:4px">{{ $edge['app']['why'] }}</div>
-        </div>
-        <div>
-            <span class="bdg {{ $edge['edge']['state'] === 'ready' ? 'ok' : 'wn' }}">حظرُ حافّة الشبكة: {{ $edge['edge']['label'] }}</span>
-            <div class="sub" style="margin-top:4px">{{ $edge['edge']['why'] }}</div>
-        </div>
-    </div>
-</div>
-
-@include('partials.cc.kpis', ['items' => [
+<div class="se-kp">@include('partials.cc.kpis', ['items' => [
     ['label' => 'حظرٌ حيّ', 'value' => $kpi['blocks'], 'tone' => $kpi['blocks'] ? 'wn' : 'ok'],
     ['label' => 'سماحٌ حيّ', 'value' => $kpi['allows']],
     ['label' => 'قواعد آليّة حيّة', 'value' => $kpi['auto'],
      'hint' => 'من سلّم التصعيد الآليّ (١٥ ← ٦٠ ← ١٤٤٠ دقيقة)'],
     ['label' => 'إصابات القواعد', 'value' => $kpi['hits'], 'hint' => 'كم طلباً صُدّ بقواعد الحظر'],
-]])
+]])</div>
 
-<div class="card" style="margin-bottom:12px">
-    <h3 style="margin:0 0 8px">➕ قاعدةٌ جديدة <span class="sub">(يتطلب تأكيدَ الهوية — ويُرفض خادمياً ما يحبس آخرَ مالك)</span></h3>
-    <form method="POST" action="{{ route('security.blocks.store') }}" class="crow" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
-        @csrf
-        <label style="min-width:220px">العنوان أو الشبكة (CIDR)
-            <input class="inp mono ltr" name="ip" required maxlength="64"
-                   placeholder="203.0.113.7 أو 192.168.1.0/24" value="{{ old('ip', $prefill) }}">
-        </label>
-        <label>النمط
-            <select class="inp" name="mode">
-                <option value="block" @selected(old('mode') !== 'allow')>⛔ حظر</option>
-                <option value="allow" @selected(old('mode') === 'allow')>✅ سماح (يفوز أي حظر)</option>
-            </select>
-        </label>
-        <label>المدة بالدقائق <span class="sub">(فارغة = دائمة)</span>
-            <input class="inp mono ltr" name="minutes" type="number" min="1" max="527040" value="{{ old('minutes') }}">
-        </label>
-        <label style="min-width:220px">السبب
-            <input class="inp" name="reason" maxlength="400" value="{{ old('reason') }}" placeholder="لماذا؟ — يُختم في التدقيق">
-        </label>
-        <button class="btn sm" type="submit">حفظ القاعدة</button>
-    </form>
-</div>
+{{-- مساران إلى الداخل: الحافّةُ ثم التطبيق — والحافّةُ لا تُدّعى --}}
+<ol class="se-path" aria-label="حالةُ الفرض الصادقة">
+    <li class="{{ $edge['edge']['state'] === 'ready' ? 'ok' : 'wn' }}"><b>حظرُ حافّة الشبكة: {{ $edge['edge']['label'] }}</b><span>{{ $edge['edge']['why'] }}</span></li>
+    <li class="ok"><b>حظرُ التطبيق: {{ $edge['app']['label'] }}</b><span>{{ $edge['app']['why'] }}</span></li>
+</ol>
 
-<div class="card">
-    <h3 style="margin:0 0 8px">🧾 القواعد <span class="sub">(الأحدثُ قراراً أولاً — والمنتهي/الملغى يبقى أثراً ولا يُفرَض)</span></h3>
-    <div class="tblwrap">
-        <table class="tbl">
-            <thead><tr>
-                <th scope="col">القاعدة</th>
-                <th scope="col">النمط</th>
-                <th scope="col">المصدر</th>
-                <th scope="col">الحالة</th>
-                <th scope="col">الأجل</th>
-                <th scope="col">إصابات</th>
-                <th scope="col">السبب</th>
-                <th scope="col">مَن</th>
-                <th scope="col">إجراءات</th>
-            </tr></thead>
-            <tbody>
-            @forelse ($rows as $rule)
-                @php
-                    $expired = $rule->expires_at !== null && ! $rule->expires_at->isFuture();
-                    $liveRow = $rule->revoked_at === null && ! $expired;
-                @endphp
-                <tr>
-                    <td><bdi class="mono ltr">{{ $rule->ip }}</bdi>@if ($rule->is_cidr) <span class="sub">CIDR</span>@endif</td>
-                    <td><span class="bdg {{ $rule->mode === 'block' ? 'bad' : 'ok' }}">{{ $rule->mode === 'block' ? 'حظر' : 'سماح' }}</span></td>
-                    <td class="sub">{{ $rule->origin === 'auto' ? 'آليّ (درجة ' . $rule->escalation_level . ')' : 'يدويّ' }}</td>
-                    <td>
-                        @if ($rule->revoked_at !== null)<span class="bdg">مُلغاة</span>
-                        @elseif ($expired)<span class="bdg">منتهية</span>
-                        @else<span class="bdg {{ $rule->mode === 'block' ? 'bad' : 'ok' }}">حيّة</span>@endif
-                    </td>
-                    <td class="sub">{{ $rule->expires_at === null ? 'دائمة' : $rule->expires_at->format('Y-m-d H:i') }}</td>
-                    <td>{{ (int) $rule->hits ?: '—' }}</td>
-                    <td class="sub">{{ $rule->reason ?: '—' }}</td>
-                    <td class="sub">{{ $rule->author?->name ?? ($rule->origin === 'auto' ? 'النظام' : '—') }}</td>
-                    <td>
-                        @if ($liveRow)
-                            <div class="crow" style="gap:6px;flex-wrap:wrap">
-                                <form method="POST" action="{{ route('security.blocks.extend', $rule->id) }}" class="crow" style="gap:4px">
-                                    @csrf
-                                    <input class="inp mono ltr" name="minutes" type="number" min="1" max="527040"
-                                           value="60" style="width:76px" aria-label="دقائق التمديد">
-                                    <button class="btn ghost xs" type="submit">⏳ تمديد</button>
-                                </form>
-                                <form method="POST" action="{{ route('security.blocks.revoke', $rule->id) }}"
-                                      data-confirm="إلغاء قاعدة {{ $rule->ip }}؟ يسري الأثرُ فوراً.">
-                                    @csrf
-                                    <button class="btn ghost xs" type="submit">♻️ إلغاء</button>
-                                </form>
-                            </div>
-                        @else
-                            <span class="sub">{{ $rule->revoked_at !== null ? 'أُلغيت ' . $rule->revoked_at->diffForHumans() . ($rule->revoker?->name ? ' — ' . $rule->revoker->name : '') : '—' }}</span>
-                        @endif
-                    </td>
-                </tr>
-            @empty
-                @include('partials.empty', ['colspan' => 9, 'icon' => '🛡️',
-                         'text' => 'لا قواعدَ بعد — الدفاعُ التكيّفي جاهزٌ وأولُ قاعدةٍ تسري فوراً'])
-            @endforelse
-            </tbody>
-        </table>
+<form method="POST" action="{{ route('security.blocks.store') }}" class="se-rule">
+    @csrf
+    <h3>قاعدةٌ جديدة <small>تتطلب تأكيدَ الهوية، ويُرفض خادمياً ما يحبس آخرَ مالك</small></h3>
+    <div class="se-mode">
+        <label><input type="radio" name="mode" value="block" @checked(old('mode') !== 'allow')><span>⛔ حظر</span></label>
+        <label><input type="radio" name="mode" value="allow" @checked(old('mode') === 'allow')><span>✅ سماح <small>يفوز أي حظر</small></span></label>
     </div>
-    {{ $rows->links('partials.pagination') }}
-</div>
+    <label><span>العنوان أو الشبكة (CIDR)</span>
+        <input class="inp mono ltr" name="ip" required maxlength="64" placeholder="203.0.113.7 أو 192.168.1.0/24" value="{{ old('ip', $prefill) }}"></label>
+    <label><span>المدة بالدقائق (فارغة = دائمة)</span>
+        <input class="inp mono ltr" name="minutes" type="number" min="1" max="527040" value="{{ old('minutes') }}"></label>
+    <label><span>السبب</span>
+        <input class="inp" name="reason" maxlength="400" value="{{ old('reason') }}" placeholder="لماذا؟ — يُختم في التدقيق"></label>
+    <button class="btn p" type="submit">حفظ القاعدة</button>
+</form>
+
+<div class="se-tools"><h3>القواعد <small>الأحدثُ قراراً أولاً، والمنتهي والملغى أثرٌ لا يُفرَض</small></h3></div>
+<ul class="se-rules">
+    @forelse ($rows as $rule)
+        @php
+            $expired = $rule->expires_at !== null && ! $rule->expires_at->isFuture();
+            $liveRow = $rule->revoked_at === null && ! $expired;
+        @endphp
+        <li class="{{ $rule->mode === 'block' ? 'bad' : 'ok' }} {{ $liveRow ? '' : 'off' }}">
+            <div class="se-ip"><b>{{ $rule->mode === 'block' ? 'حظر' : 'سماح' }}</b> <bdi class="mono ltr">{{ $rule->ip }}</bdi>@if ($rule->is_cidr)<span>CIDR</span>@endif</div>
+            <p><b>{{ $rule->revoked_at !== null ? 'مُلغاة' : ($expired ? 'منتهية' : 'حيّة') }}</b>، {{ $rule->expires_at === null ? 'دائمة' : 'حتى ' . $rule->expires_at->format('Y-m-d H:i') }}، {{ (int) $rule->hits }} إصابة
+                <span>{{ $rule->reason ?: 'بلا سببٍ مكتوب' }}</span></p>
+            <p class="se-when">{{ $rule->origin === 'auto' ? 'آليّ (درجة ' . $rule->escalation_level . ')' : 'يدويّ' }}<br>{{ $rule->author?->name ?? ($rule->origin === 'auto' ? 'النظام' : '—') }}</p>
+            <div class="se-act">
+                @if ($liveRow)
+                    <form method="POST" action="{{ route('security.blocks.extend', $rule->id) }}">
+                        @csrf
+                        <input class="inp mono ltr" name="minutes" type="number" min="1" max="527040" value="60" aria-label="دقائق التمديد">
+                        <button class="btn ghost xs" type="submit">⏳ تمديد</button>
+                    </form>
+                    <form method="POST" action="{{ route('security.blocks.revoke', $rule->id) }}"
+                          data-confirm="إلغاء قاعدة {{ $rule->ip }}؟ يسري الأثرُ فوراً.">
+                        @csrf
+                        <button class="btn ghost xs" type="submit">♻️ إلغاء</button>
+                    </form>
+                @elseif ($rule->revoked_at !== null)
+                    <small>أُلغيت {{ $rule->revoked_at->diffForHumans() }}{{ $rule->revoker?->name ? ' — ' . $rule->revoker->name : '' }}</small>
+                @endif
+            </div>
+        </li>
+    @empty
+        <li class="se-none">@include('partials.empty', ['text' => 'لا قواعدَ بعد — الدفاعُ التكيّفي جاهزٌ وأولُ قاعدةٍ تسري فوراً'])</li>
+    @endforelse
+</ul>
+{{ $rows->links('partials.pagination') }}
 @endsection

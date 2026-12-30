@@ -32,7 +32,7 @@ class MonitorDepthTest extends TestCase
 
         $this->assertStringContainsString('طاقة المعالج', $html, 'الحمل يُنسب لطاقة المعالج لا رقماً خاماً');
         $this->assertStringContainsString('نواة', $html, 'عدد الأنوية معروض — بدونه لا معنى للحمل');
-        $this->assertMatchesRegularExpression('/\d+٪<\/b>\s*<span>[^<]*طاقة المعالج/u', $html,
+        $this->assertMatchesRegularExpression('/طاقة المعالج<\/small>\s*<b[^>]*>\d+(\.\d+)?٪<\/b>/u', $html,
             'النسبة المئوية ظاهرة');
     }
 

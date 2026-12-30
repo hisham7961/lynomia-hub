@@ -5,22 +5,23 @@
 <title>@yield('code') — {{ rescue(fn () => setting('app.name', config('app.name')), config('app.name'), false) }}</title>
 @include('partials.standalone_head')
 </head>
-<body class="loginbg">
-<div class="logincard" style="text-align:center">
-    <div style="font-size:56px">@yield('icon')</div>
-    <div class="mono ltr sub" style="font-size:13px;letter-spacing:3px">@yield('code')</div>
-    <h1 style="margin:4px 0 8px">@yield('title')</h1>
-    <p class="sub" style="margin-bottom:18px">@hasSection('msg')@yield('msg')@else{{ $exception?->getMessage() ?: '' }}@endif</p>
-    @php $rid = rescue(fn () => \App\Support\Platform\Api::requestId(), null, false); @endphp
-    @if ($rid)
-        {{-- معرّفُ الطلب: يربط هذه الشاشة بصفّ مركز الأخطاء والتدقيق نفسِه --}}
-        <div class="sub mono ltr" style="font-size:11px;margin-bottom:14px;opacity:.8" title="أرفقه عند طلب الدعم">request_id: {{ $rid }}</div>
-    @endif
-    <div style="display:flex;gap:8px;justify-content:center">
+<body class="loginbg er-bg">
+{{-- الخطُّ ينقطع عند رقمِ الخطأ: القطعُ هو الرسالة --}}
+<div class="er-line" role="presentation"><i></i><i></i></div>
+<main class="er">
+    <div class="er-code"><b class="ltr">@yield('code')</b><span role="presentation">@yield('icon')</span></div>
+    <h1>@yield('title')</h1>
+    <p>@hasSection('msg')@yield('msg')@else{{ $exception?->getMessage() ?: '' }}@endif</p>
+    <div class="er-do">
         <a class="btn p" href="{{ url('/') }}">→ لوحة التحكم</a>
         {{-- رجوعٌ بمستمِعٍ (`data-go-back`) لا برابط `javascript:` تحجبه السياسةُ الصارمة؛ والوجهةُ الاحتياطيّةُ الصفحةُ السابقة --}}
         <a class="btn ghost" href="{{ rescue(fn () => url()->previous(), url('/'), false) }}" data-go-back>رجوع</a>
     </div>
-</div>
+    @php $rid = rescue(fn () => \App\Support\Platform\Api::requestId(), null, false); @endphp
+    @if ($rid)
+        {{-- معرّفُ الطلب: يربط هذه الشاشة بصفّ مركز الأخطاء والتدقيق نفسِه --}}
+        <small class="mono ltr" title="أرفقه عند طلب الدعم">request_id: {{ $rid }}</small>
+    @endif
+</main>
 </body>
 </html>

@@ -4,65 +4,42 @@
 <title>التحقق من مستند</title>
 @include('partials.standalone_head')</head>
 <body class="pagecenter">
-<div class="card" style="max-width:460px;width:94%;padding:28px 24px">
-    <div style="text-align:center;margin-bottom:14px">
-        <div style="font-size:38px">🔎</div>
-        <h2>التحقق من مستند</h2>
-        <div class="sub">أدخل رمز التحقق المطبوع على الوثيقة (مثل LYN-XXXX-XXXX)</div>
-    </div>
-    <form method="POST" action="{{ route('sign.verify') }}" style="display:flex;gap:8px">
-        @csrf
-        <input class="inp ltr" name="code" value="{{ $code }}" placeholder="LYN-XXXX-XXXX" style="flex:1;text-align:center;letter-spacing:1px">
-        <button class="btn p">تحقق</button>
-    </form>
-
-    @if ($throttled)
-        <div class="sub" style="color:var(--bad);margin-top:12px;text-align:center">محاولات كثيرة — انتظر دقيقة</div>
-    @elseif ($code !== '')
-        @if ($found)
-            <div style="margin-top:16px;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--ok) 8%,transparent);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)">
-                <b style="color:var(--ok)">✅ مستند أصلي مسجّل لدينا</b>
-                <table class="mini" style="margin-top:8px">
-                    <tr><td>العنوان</td><td><b>{{ $found->title }}</b></td></tr>
-                    <tr><td>الحالة</td><td><span class="bdg {{ $found->status === 'وُقّع' ? 'ok' : ($found->status === 'رُفض' ? 'bad' : 'wn') }}">{{ $found->status }}</span></td></tr>
-                    @if ($found->signed_at)
-                        <tr><td>الموقّع</td><td>{{ $found->signer_name }}</td></tr>
-                        <tr><td>وقت التوقيع</td><td class="mono">{{ $found->signed_at->format('Y-m-d H:i') }}</td></tr>
-                    @endif
-                    <tr><td>بصمة الوثيقة</td><td class="mono ltr" style="font-size:10px;word-break:break-all">{{ $found->doc_hash }}</td></tr>
-                    @if ($found->evidence_hash)
-                        <tr><td>رأس سلسلة الأدلة</td><td class="mono ltr" style="font-size:10px;word-break:break-all">{{ $found->evidence_hash }}</td></tr>
-                    @endif
-                    {{-- الرأسُ المخزَّن كان يُعرض بلا إعادةِ حساب: رقمٌ يُطمئن ولا يفحص --}}
-                    @if ($verdict['checked'] ?? false)
-                        <tr><td>فحصُ السلسلة</td><td>
-                            @if ($verdict['ok'])
-                                <b style="color:var(--ok)">✅ السلسلة سليمة</b>
-                            @else
-                                <b style="color:var(--bad)">⛔ السلسلة مكسورة</b> — تواصل مع الجهة المُصدِرة
-                            @endif
-                        </td></tr>
-                    @endif
-                </table>
-                @if (($signers ?? collect())->count() > 1 || (($signers ?? collect())->count() === 1 && ! $found->signer_name))
-                    <table class="mini" style="margin-top:8px">
-                        @foreach ($signers as $s)
-                            <tr><td>وقّع</td><td><b>{{ $s->name }}</b> <span class="mono sub">{{ $s->signed_at?->format('Y-m-d H:i') }}</span></td></tr>
-                        @endforeach
-                    </table>
-                @endif
-                @if ($qr ?? null)
-                    <div style="text-align:center;margin-top:10px">
-                        <div style="background:#fff;padding:6px;border-radius:10px;border:1px solid var(--ln);display:inline-block">{!! $qr !!}</div>
-                        <div class="sub" style="font-size:10px;margin-top:2px">رمز تحققٍ سريع — اطبعه مع نسختك</div>
-                    </div>
-                @endif
-                <div class="sub" style="margin-top:6px">قارن البصمة مع المطبوعة على نسختك — تطابقها يثبت أن النص لم يُمسّ.</div>
-            </div>
-        @else
-            <div class="sub" style="color:var(--bad);margin-top:12px;text-align:center">❌ لا مستند بهذا الرمز — تحقق من كتابته، أو فالوثيقة ليست صادرة عنا</div>
+<main class="wq-check">
+    <section class="wq-ask"><h1>التحقق من مستند</h1>
+        <p>أدخل رمز التحقق المطبوع على الوثيقة.</p>
+        <form method="POST" action="{{ route('sign.verify') }}">
+            @csrf
+            <input class="inp ltr" name="code" value="{{ $code }}" placeholder="LYN-XXXX-XXXX" aria-label="رمز التحقق" data-wq-code>
+            <button class="btn p">تحقق</button>
+        </form>
+        @if ($throttled)<p class="wq-say bad" role="alert">محاولات كثيرة — انتظر دقيقة</p>
+        @elseif ($code !== '' && ! $found)<p class="wq-say bad" role="alert">❌ لا مستند بهذا الرمز — تحقق من كتابته، أو فالوثيقة ليست صادرة عنا</p>@endif
+    </section>
+    @if (! $throttled && $code !== '' && $found)
+    <article class="wq-sheet">
+        <header><h2>{{ $found->title }}</h2><span class="mono ltr">{{ $found->verify_code ?? $code }}</span></header>
+        <p class="wq-say ok">✅ مستند أصلي مسجّل لدينا</p>
+        <dl class="wq-facts">
+            <div><dt>الحالة</dt><dd><span class="bdg {{ $found->status === 'وُقّع' ? 'ok' : ($found->status === 'رُفض' ? 'bad' : 'wn') }}">{{ $found->status }}</span></dd></div>
+            @if ($found->signed_at)
+                <div><dt>الموقّع</dt><dd>{{ $found->signer_name }}</dd></div>
+                <div><dt>وقت التوقيع</dt><dd class="mono">{{ $found->signed_at->format('Y-m-d H:i') }}</dd></div>
+            @endif
+            {{-- الرأسُ المخزَّن كان يُعرض بلا إعادةِ حساب: رقمٌ يُطمئن ولا يفحص --}}
+            @if ($verdict['checked'] ?? false)
+                <div><dt>فحصُ السلسلة</dt><dd>@if ($verdict['ok'])<b class="ok">✅ السلسلة سليمة</b>@else<b class="late">⛔ السلسلة مكسورة</b> — تواصل مع الجهة المُصدِرة@endif</dd></div>
+            @endif
+        </dl>
+        @if (($signers ?? collect())->count() > 1 || (($signers ?? collect())->count() === 1 && ! $found->signer_name))
+            <ul class="wq-sign">@foreach ($signers as $s)<li class="ok"><i aria-hidden="true">✓</i><span><b>{{ $s->name }}</b><small>وقّع <bdi class="mono">{{ $s->signed_at?->format('Y-m-d H:i') }}</bdi></small></span></li>@endforeach</ul>
         @endif
+        <div class="wq-hash"><small>بصمة الوثيقة</small><code class="ltr">{{ $found->doc_hash }}</code>
+            @if ($found->evidence_hash)<small>رأس سلسلة الأدلة</small><code class="ltr">{{ $found->evidence_hash }}</code>@endif</div>
+        <p class="wq-nil">قارن البصمة مع المطبوعة على نسختك — تطابقها يثبت أن النص لم يُمسّ.</p>
+        @if ($qr ?? null)<div class="wq-qr"><span>{!! $qr !!}</span><p>رمز تحققٍ سريع — اطبعه مع نسختك</p></div>@endif
+        @if ($found->status === 'وُقّع')<span class="apstamp ok">أصلي</span>@endif
+    </article>
     @endif
-</div>
+</main>
 </body>
 </html>

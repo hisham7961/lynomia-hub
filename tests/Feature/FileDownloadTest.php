@@ -137,7 +137,7 @@ class FileDownloadTest extends TestCase
             'mime' => 'application/pdf', 'size' => 1, 'uploaded_by' => $this->owner->id]);
 
         $this->actingAs($this->owner)->get('/m/projects/' . $p->id)
-            ->assertOk()->assertSee('⬇ تحميل');
+            ->assertOk()->assertSee('/dl">تحميل</a>', false);
     }
 
     public function test_record_attachments_download_as_one_zip_with_original_names(): void

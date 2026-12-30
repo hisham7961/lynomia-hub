@@ -19,35 +19,17 @@
     ];
     $cHealth = \App\Support\Finance\Engagements::health($row);
 @endphp
-<div class="card">
-    <h3 class="cardtitle">🧭 العميل ٣٦٠°
-        <span class="bdg {{ $cHealth['tone'] === 'أخضر' ? 'ok' : ($cHealth['tone'] === 'أصفر' ? 'wn' : 'bad') }}"
-              title="صحةُ العلاقة — مركّبةٌ من التذاكر والفواتير والمشاريع والتجديدات">
-            الصحة: {{ $cHealth['tone'] }}</span>
-        <form method="POST" action="{{ route('client.switch') }}" class="inline" style="margin-inline-start:auto">
-            @csrf
-            <input type="hidden" name="client" value="{{ $row->id }}">
-            <button class="btn p xs" title="كل القوائم تتصفى على هذا العميل حتى تعود">🏢 دخول مساحة العمل</button>
-        </form>
-    </h3>
-    @if ($cHealth['why'])
-        <div class="crow" style="margin-bottom:8px">
-            @foreach ($cHealth['why'] as $w)<span class="bdg wn">{{ $w }}</span>@endforeach
-        </div>
-    @endif
-    <div class="cards">
-        <div class="stat"><span class="ico">🤝</span><b>{{ $c360['engagements'] }}</b><span>ارتباطاً نشطاً</span></div>
-        <div class="stat"><span class="ico">🗂️</span><b>{{ $c360['projects'] }}</b><span>مشروعاً جارياً</span></div>
-        <div class="stat"><span class="ico">📜</span><b>{{ $c360['contracts'] }}</b><span>عقداً سارياً</span></div>
-        <div class="stat"><span class="ico">🎫</span><b>{{ $c360['tickets'] }}</b><span>تذكرة مفتوحة</span></div>
-        <div class="stat"><span class="ico">🧾</span><b>{{ $c360['unpaid'] }}</b><span>فاتورة غير مسددة</span></div>
-        <div class="stat"><span class="ico">📦</span><b>{{ $c360['assets'] }}</b><span>أصلاً نديره له</span></div>
-    </div>
-    @if (hub_can(auth()->user(), 'engagements', 'a'))
-        <a class="btn ghost sm" href="{{ route('m.create', 'engagements') }}">＋ ارتباط جديد لهذا العميل</a>
-    @endif
-    <span class="sub" style="margin-inline-start:8px">تفاصيلُ كل صنفٍ في «السجلات المرتبطة» أدناه — لا نسخةَ ثانية.</span>
-</div>
+<section class="wq-c360 {{ $cHealth['tone'] === 'أخضر' ? 'ok' : ($cHealth['tone'] === 'أصفر' ? 'wn' : 'bad') }}">
+    <div class="wq-pulse"><small>العميل ٣٦٠° — صحة العلاقة</small><b>{{ $cHealth['tone'] }}</b>
+        @if ($cHealth['why'])<ul>@foreach ($cHealth['why'] as $w)<li>{{ $w }}</li>@endforeach</ul>@endif
+        <form method="POST" action="{{ route('client.switch') }}">@csrf<input type="hidden" name="client" value="{{ $row->id }}"><button class="btn sm" title="كل القوائم تتصفى على هذا العميل حتى تعود">دخول مساحة العمل</button></form></div>
+    <ul class="wq-orbit">
+        @foreach (['engagements' => 'ارتباطاً نشطاً', 'projects' => 'مشروعاً جارياً', 'contracts' => 'عقداً سارياً', 'tickets' => 'تذكرة مفتوحة', 'unpaid' => 'فاتورة غير مسددة', 'assets' => 'أصلاً نديره له'] as $k => $t)
+            <li class="{{ $c360[$k] ? (in_array($k, ['tickets', 'unpaid'], true) ? 'soon' : 'on') : 'nil' }}"><b>{{ $c360[$k] }}</b><span>{{ $t }}</span></li>
+        @endforeach
+    </ul>
+    @if (hub_can(auth()->user(), 'engagements', 'a'))<a class="btn ghost sm" href="{{ route('m.create', 'engagements') }}">＋ ارتباط جديد لهذا العميل</a>@endif
+</section>
 
 {{-- **أعضاءُ مساحة العميل** (Work OS · الطور B · WP-B.3 · §13/§98): لوحةٌ داخليّةٌ
      لمديرِ الحساب — تُعدّد الأعضاءَ بأدوارهم وحالاتهم، وتدعو زميلاً للتفعيل، وتمنح
@@ -62,27 +44,13 @@
         ->with('user:id,name,email,password_changed_at,account_type')
         ->orderBy('status')->orderBy('id')->get();
 @endphp
-<div class="card">
-    <h3 class="cardtitle">👥 أعضاءُ مساحة العميل
-        <span class="bdg" title="من يبلغ بوابةَ هذا العميل وبأيّ دور">{{ $cmMembers->count() }} عضواً</span>
-    </h3>
-    <span class="sub">مَن يبلغ مساحةَ العميل وبأيّ دور — الدعوةُ تُنشئ حسابَ عميلٍ ويضع هو كلمتَه بنفسه (لا كلمةَ سرٍّ تُرسَل).</span>
-
-    @if ($cmMembers->isEmpty())
-        <div class="empty" style="margin-top:10px">لا أعضاءَ بعد — ادعُ أوّلَ زميلٍ لمساحة هذا العميل.</div>
-    @else
-        <div style="overflow-x:auto;margin-top:10px">
-            <table class="tbl">
-                <thead><tr><th>العضو</th><th>الدور</th><th>الحالة</th><th>الحساب</th>@if ($cmCanManage)<th>إجراءات</th>@endif</tr></thead>
-                <tbody>
-                @foreach ($cmMembers as $mb)
-                    @php [$stLabel, $stTone] = $cmStatus[$mb->status] ?? [$mb->status, 'wn']; @endphp
-                    <tr>
-                        <td>
-                            <b>{{ $mb->user?->name ?? '—' }}</b>
-                            <div class="sub mono">{{ $mb->user?->email }}</div>
-                        </td>
-                        <td>
+<section class="wq-mem"><h3>أعضاءُ مساحة العميل <small>{{ $cmMembers->count() }} عضواً</small></h3>
+    @if ($cmMembers->isEmpty())<p class="wq-nil">لا أعضاءَ بعد — ادعُ أوّلَ زميلٍ لمساحة هذا العميل.</p>@else
+    <ul class="wq-pass">@foreach ($cmMembers as $mb)
+        @php [$stLabel, $stTone] = $cmStatus[$mb->status] ?? [$mb->status, 'wn']; @endphp
+        <li class="{{ $stTone }}"><b>{{ $mb->user?->name ?? '—' }}</b><bdi class="mono">{{ $mb->user?->email }}</bdi>
+            <span>{{ $stLabel }}، @if ($mb->user && $mb->user->password_changed_at === null)<i title="أُرسلت دعوةُ تفعيلٍ ولم يضع كلمتَه بعد">لم يُفعّل بعد</i>@else مُفعَّل@endif</span>
+            <div class="wq-do">
                             @if ($cmCanManage)
                                 <form method="POST" action="{{ route('clients.members.role', [$row->id, $mb->id]) }}" class="inline">
                                     @csrf
@@ -94,39 +62,20 @@
                                     <noscript><button class="btn xs">حفظ</button></noscript>
                                 </form>
                             @else
-                                <span class="bdg">{{ $cmRoles[$mb->role] ?? $mb->role }}</span>
+                                <span>{{ $cmRoles[$mb->role] ?? $mb->role }}</span>
                             @endif
-                        </td>
-                        <td><span class="bdg {{ $stTone }}">{{ $stLabel }}</span></td>
-                        <td>
-                            @if ($mb->user && $mb->user->password_changed_at === null)
-                                <span class="bdg wn" title="أُرسلت دعوةُ تفعيلٍ ولم يضع كلمتَه بعد">لم يُفعّل بعد</span>
-                            @else
-                                <span class="bdg ok">مُفعَّل</span>
-                            @endif
-                        </td>
-                        @if ($cmCanManage)
-                            <td>
-                                @if ($mb->status !== 'suspended')
+                            @if ($cmCanManage && $mb->status !== 'suspended')
                                     <form method="POST" action="{{ route('clients.members.revoke', [$row->id, $mb->id]) }}" class="inline"
                                           data-confirm-native="سحبُ وصولِ هذا العضو؟ يسقط عن مساحة العميل فوراً.">
                                         @csrf
-                                        <button class="btn bad xs" title="يتطلّب تأكيدَ الهوية">سحبُ الوصول</button>
+                                        <button class="btn ghost dn xs" title="يتطلّب تأكيدَ الهوية">سحبُ الوصول</button>
                                     </form>
-                                @else
-                                    <span class="sub">—</span>
-                                @endif
-                            </td>
-                        @endif
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-
+                            @endif
+            </div></li>
+    @endforeach</ul>@endif
     @if ($cmCanManage)
-        <form method="POST" action="{{ route('clients.members.invite', $row->id) }}" class="crow" style="margin-top:12px;gap:8px;flex-wrap:wrap;align-items:end">
+        <details class="wq-more"><summary>＋ دعوةُ زميل</summary>
+        <form method="POST" action="{{ route('clients.members.invite', $row->id) }}" class="wq-invite">
             @csrf
             <label class="fld"><span class="sub">بريدُ الزميل</span>
                 <input type="email" name="email" required class="inp" placeholder="name@company.com"></label>
@@ -138,9 +87,9 @@
                 </select></label>
             <button class="btn p">＋ دعوةُ زميل</button>
         </form>
-        <span class="sub">منحُ «مالك (العميل)» أو سحبُ الوصول يتطلّب تأكيدَ الهوية.</span>
+        <p class="wq-nil">الدعوةُ تُنشئ الحسابَ ويضع هو كلمتَه بنفسه. ومنحُ «مالك (العميل)» أو سحبُ الوصول يتطلّب تأكيدَ الهوية.</p></details>
     @endif
-</div>
+</section>
 
 {{-- تشريح الخسارة على صفحة العميل الخاسر — يتوقع $row --}}
 @if ((string) $row->stage === 'خسارة')
@@ -148,23 +97,8 @@
         $lsComp = $row->competitor_id
             ? \App\Models\Competitor::whereNull('deleted_at')->find($row->competitor_id) : null;
     @endphp
-    <div class="card">
-        <h3 class="cardtitle">📉 تشريح الخسارة</h3>
-        <div style="display:flex;gap:18px;flex-wrap:wrap">
-            <div><div class="sub">السبب</div>
-                @if ($row->lost_reason)<span class="bdg bad">{{ $row->lost_reason }}</span>
-                @else<span class="sub">غير مسجَّل — سجّله ليُحتسب في تقرير «لماذا نخسر»</span>@endif
-            </div>
-            @if ($lsComp)
-                <div><div class="sub">خسرناه لصالح</div>
-                    <a href="{{ route('m.show', ['competitors', $lsComp->id]) }}">{{ $lsComp->name }}</a>
-                    @if ($lsComp->threat)<span class="bdg {{ hub_tone($lsComp->threat) }}">{{ $lsComp->threat }}</span>@endif
-                </div>
-            @endif
-            @if ($row->value)
-                <div><div class="sub">القيمة الضائعة</div>
-                    <b class="mono">{{ number_format((float) $row->value, 2) }} {{ setting('app.currency', 'د.ك') }}</b></div>
-            @endif
-        </div>
-    </div>
+<section class="wq-red"><h3>تشريح الخسارة</h3>
+        <dl class="wq-facts"><div><dt>السبب</dt><dd>@if ($row->lost_reason){{ $row->lost_reason }}@else غير مسجَّل — سجّله ليُحتسب في تقرير «لماذا نخسر»@endif</dd></div>
+            @if ($lsComp)<div><dt>خسرناه لصالح</dt><dd><a href="{{ route('m.show', ['competitors', $lsComp->id]) }}">{{ $lsComp->name }}</a>@if ($lsComp->threat) <span class="bdg {{ hub_tone($lsComp->threat) }}">{{ $lsComp->threat }}</span>@endif</dd></div>@endif
+            @if ($row->value)<div><dt>القيمة الضائعة</dt><dd class="mono">{{ number_format((float) $row->value, 2) }} {{ setting('app.currency', 'د.ك') }}</dd></div>@endif</dl></section>
 @endif

@@ -1,15 +1,20 @@
 @extends('layouts.app')
 @section('title', 'الملف الشامل — ' . $emp->name)
 @section('content')
-<div class="hero">
-    <div>
-        <h2>🗂️ {{ $emp->name }}</h2>
-        <div class="sub">
-            {{ $emp->title ?? '' }}{{ $emp->dept ? ' · ' . $emp->dept : '' }}{{ $emp->hired ? ' · معيّن منذ ' . substr($emp->hired, 0, 10) : '' }}
-            @if ($emp->status) · <span class="bdg {{ hub_tone($emp->status) }}">{{ $emp->status }}</span>@endif
-        </div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
+@php
+    // المسارُ من تواريخ الملف نفسِه، وكلُّ تاريخٍ خلف قفل حقله
+    $cfm = fn ($k) => hub_field_mode(auth()->user(), 'hr', $k) !== 'hide';
+    $career = collect([['التعيين', 'hired', $emp->hired], ['انتهاء الإقامة', 'iqamaExp', $emp->iqama_exp], ['انتهاء الجواز', 'passExp', $emp->pass_exp], ['نهاية الخدمة', 'endDate', $emp->end_date]])
+        ->filter(fn ($c) => $c[2] && $cfm($c[1]))->map(fn ($c) => [$c[0], \Illuminate\Support\Carbon::parse(substr((string) $c[2], 0, 10))]);
+    $yrs = $emp->hired && $cfm('hired') ? \Illuminate\Support\Carbon::parse($emp->hired)->diffInYears(now()) : null;
+    $career = $career->push(['اليوم', now()->startOfDay(), true])->sortBy(fn ($c) => $c[1]->timestamp)->values();
+@endphp
+<div class="pe-id">
+    <div class="face" aria-hidden="true"><b>{{ mb_substr(preg_replace('/[^\p{L}]+/u', '', $emp->name) ?: '؟', 0, 1) }}</b></div>
+    <div class="who"><h2>{{ $emp->name }}</h2>
+        <p>{{ implode('، ', array_filter([$emp->title, $emp->dept])) ?: 'بلا مسمّى' }}</p>
+        @if ($emp->status)<span class="bdg {{ hub_tone($emp->status) }}">{{ $emp->status }}</span>@endif</div>
+    <nav>
         {{-- (§16) راسِل الموظفَ مباشرةً — يفتح خيطَ المحادثة (يُنشَأ عند اللزوم) --}}
         @if ($emp->user_id && (string) $emp->user_id !== (string) auth()->id())
             <a class="btn ghost sm" href="{{ route('dm.thread', $emp->user_id) }}">💬 راسِل</a>
@@ -22,22 +27,28 @@
             <a class="btn ghost sm" href="{{ route('m.edit', ['hr', $emp->id]) }}">✏️ تعديل الملف</a>
         @endif
         <a class="btn ghost sm" href="{{ route('m.show', ['hr', $emp->id]) }}">📄 كل الحقول</a>
-    </div>
+    </nav>
+    @if ($career->count() > 1)
+    <ol class="path" aria-label="المسار الوظيفي">
+        @foreach ($career as $c)<li class="{{ ($c[2] ?? false) ? 'now' : ($c[1]->isPast() ? 'past' : '') }}"><b>{{ $c[0] }}</b>@unless ($c[2] ?? false)<span class="mono">{{ $c[1]->format('Y-m-d') }}</span>@endunless
+            @if ($c[0] === 'اليوم' && $yrs !== null)<span>{{ $yrs < 1 ? 'أقل من سنةٍ معنا' : number_format($yrs, 1) . ' سنة معنا' }}</span>@endif</li>@endforeach
+    </ol>
+    @endif
+    {{-- (الكيان 360 · §6) النظرة: العلاقاتُ الحاليّةُ خطفاً — كلُّ عدٍّ خلف صلاحيّته (غائبٌ = null فلا يُرسم). --}}
+    <dl class="now">
+    @foreach (array_values(array_filter([
+        ['المحطةُ الحاليّة', $ov360['station'] ?: '—'],
+        $ov360['assets'] !== null ? ['عهدةٌ بيده', $ov360['assets']] : null,
+        $ov360['projects'] !== null ? ['مشاريعُ نشطة', $ov360['projects']] : null,
+        $ov360['tasks'] !== null ? ['مهامٌّ مفتوحة', $ov360['tasks']] : null,
+        $ov360['sim'] !== null ? ['خطوطٌ (SIM)', $ov360['sim']] : null,
+        $ov360['endpoints'] !== null ? ['نقاطٌ طرفية', $ov360['endpoints']] : null,
+        $ov360['balance'] !== null ? ['رصيدُ العهدة', number_format((float) $ov360['balance'], 3) . ' ' . setting('app.currency', 'د.ك')] : null,
+    ])) as [$ovL, $ovV])<div><dt>{{ $ovL }}</dt><dd>{{ $ovV }}</dd></div>@endforeach
+    </dl>
 </div>
 
-{{-- (الكيان 360 · §6) شريطُ النظرة: العلاقاتُ الحاليّةُ خطفاً — كلُّ عدٍّ خلف صلاحيّته
-     (غائبٌ = null فلا بطاقة)، ويربط تبويبَه. المالُ خلف صلاحيّة العهدة وحقلِ المبلغ (§14). --}}
-@include('partials.cc.kpis', ['items' => array_values(array_filter([
-    ['label' => 'المحطةُ الحاليّة', 'value' => $ov360['station'] ?: '—', 'tone' => $ov360['station'] ? 'ok' : 'g'],
-    $ov360['assets'] !== null ? ['label' => 'عهدةٌ بيده', 'value' => $ov360['assets'], 'hint' => 'أصولٌ بحوزته الآن'] : null,
-    $ov360['projects'] !== null ? ['label' => 'مشاريعُ نشطة', 'value' => $ov360['projects']] : null,
-    $ov360['tasks'] !== null ? ['label' => 'مهامٌّ مفتوحة', 'value' => $ov360['tasks']] : null,
-    $ov360['sim'] !== null ? ['label' => 'خطوطٌ (SIM)', 'value' => $ov360['sim']] : null,
-    $ov360['endpoints'] !== null ? ['label' => 'نقاطٌ طرفية', 'value' => $ov360['endpoints']] : null,
-    $ov360['balance'] !== null ? ['label' => 'رصيدُ العهدة', 'value' => number_format((float) $ov360['balance'], 3) . ' ' . setting('app.currency', 'د.ك'),
-        'tone' => ((float) $ov360['balance']) >= 0 ? 'g' : 'bad'] : null,
-]))])
-
+<div class="pe-file">
 {{-- حسابُ النظام: البابُ في المدخلين معاً — «كل الحقول» و«الملف الشامل» --}}
 @include('partials.staff_account_card', ['acctRow' => $emp])
 
@@ -310,4 +321,5 @@
         </div>
     </div>
 @endif
+</div>
 @endsection

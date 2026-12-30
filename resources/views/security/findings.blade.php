@@ -9,36 +9,35 @@
     </div>
 </div>
 
-@include('partials.cc.kpis', ['items' => [
+<div class="se-kp">@include('partials.cc.kpis', ['items' => [
     ['label' => 'حرجة غير محلولة', 'value' => $kpi['critical'], 'tone' => $kpi['critical'] ? 'bad' : 'ok'],
     ['label' => 'مرتفعة غير محلولة', 'value' => $kpi['high'], 'tone' => $kpi['high'] ? 'wn' : 'ok'],
     ['label' => 'غير محلولة إجمالاً', 'value' => $kpi['unresolved'], 'tone' => $kpi['unresolved'] ? 'wn' : 'ok'],
     ['label' => 'حُلّت خلال ٣٠ يوماً', 'value' => $kpi['resolved30'], 'tone' => 'ok'],
     ['label' => 'درجة الوضعية', 'value' => $score === null ? '—' : ((int) $score) . '٪',
      'sub' => $score === null ? 'لا قياس بعد — تبدأ مع أول لقطة يومية' : 'من آخر لقطة يومية (23:40)'],
-]])
+]])</div>
 
 {{-- (WP-4.2) اتجاهُ الوضعية من اللقطة اليومية — «لا قياس» ليس صفراً --}}
-<div class="card" style="margin-bottom:12px">
-    <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">📈 اتجاه الوضعية <span class="sub">(نسبة الفحوص السليمة ٪)</span></h3>
-        <div class="crow" style="gap:6px">
+<section class="se-sec">
+    <header>
+        <h3>اتجاه الوضعية <small>نسبة الفحوص السليمة ٪</small></h3>
+        <div class="se-hd">
             @foreach ([7, 30, 90] as $sfD)
-                <a class="btn ghost xs" @if ($days === $sfD) style="border-color:var(--p);color:var(--p)" aria-current="true" @endif
+                <a class="btn xs {{ $days === $sfD ? 'p' : 'ghost' }}" @if ($days === $sfD) aria-current="true" @endif
                    href="{{ route('security.findings', array_filter(['st' => $st, 'sev' => $sev]) + ['d' => $sfD]) }}">{{ $sfD }} يوماً</a>
             @endforeach
         </div>
-    </div>
-    <div style="margin-top:8px">
+    </header>
+    <div>
         @include('partials.cc.trend', ['series' => $series, 'unit' => '٪',
                  'empty' => 'سيبدأ القياس من الآن — اللقطةُ اليومية (23:40) تكتب أول نقطة، ولا يُرسَم صفرٌ مُختلَق'])
     </div>
-</div>
+</section>
 
-<div class="card">
-    <div class="crow" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">🧾 النتائج</h3>
-        <form method="GET" class="crow" style="gap:6px;flex-wrap:wrap">
+<div class="se-tools">
+        <h3>النتائج <small>الأحدثُ رصداً أولاً، والعنوانُ يفتح الدليل</small></h3>
+        <form method="GET" class="se-flt">
             <input type="hidden" name="d" value="{{ $days }}">
             <label class="vh" for="st">تصفية بالحالة</label>
             <select class="inp" id="st" name="st" data-submit-on-change>
@@ -56,26 +55,20 @@
             </select>
         </form>
     </div>
-    <div class="sub" style="margin:4px 0 10px">العنوانُ يفتح التفصيلَ والدليل؛ والتوصيةُ من الفحص نفسِه لا نصٌّ مُخترَع. الأحدثُ رصداً أولاً.</div>
-    @php
-        /* الصفوفُ بشكل cc/findings الواحد — وشارةُ الحالة وأزرارُ المالك في عمود الأفعال */
-        $sfRows = [];
-        foreach ($rows as $sfF) {
-            $sfEv = json_decode((string) $sfF->evidence, true) ?: [];
-            $sfActs = '<span class="bdg ' . (['open' => 'bad', 'acknowledged' => 'wn', 'resolved' => 'ok', 'ignored' => 'g'][$sfF->status] ?? 'g') . '">'
-                . e(\App\Support\Security\SecurityFindings::STATUSES[$sfF->status] ?? $sfF->status) . '</span>';
-            if (! empty($isOwner)) $sfActs .= ' ' . view('security.parts.finding_actions', ['f' => $sfF])->render();
-            $sfRows[] = [
-                'sev' => $sfF->severity, 'title' => $sfF->title, 'why' => $sfF->description,
-                'fix' => $sfF->remediation ?: '—', 'url' => route('security.finding', $sfF->id),
-                'n' => (int) ($sfEv['n'] ?? 0),
-                'at' => \Illuminate\Support\Carbon::parse($sfF->last_seen_at),
-                'actions' => $sfActs,
-            ];
-        }
-    @endphp
-    @include('partials.cc.findings', ['rows' => $sfRows,
-             'empty' => ($st !== '' || $sev !== '') ? 'لا نتائج بهذا التصفية' : 'لا نتائج مرصودة بعد — تُكتب مع أول لقطةٍ يومية أو تسوية'])
+    <ol class="se-fnd">
+        @forelse ($rows as $sfF)
+            @php $sfN = (int) ((json_decode((string) $sfF->evidence, true) ?: [])['n'] ?? 0); @endphp
+            <li class="{{ \App\Support\Platform\Severity::tone($sfF->severity) }} {{ $sfF->status === 'resolved' ? 'off' : '' }}">
+                <span class="se-sv">{{ \App\Support\Platform\Severity::label($sfF->severity) }}</span>
+                <div><a href="{{ route('security.finding', $sfF->id) }}">{{ $sfF->title }}</a>@if ($sfN > 1) <em title="عدد مرات الرصد">×{{ $sfN }}</em>@endif
+                    <p>{{ $sfF->description }}</p>
+                    @if ($sfF->remediation)<p class="se-do"><b>العلاج:</b> {{ $sfF->remediation }}</p>@endif</div>
+                <div class="se-act"><b>{{ \App\Support\Security\SecurityFindings::STATUSES[$sfF->status] ?? $sfF->status }}</b><small>{{ \Illuminate\Support\Carbon::parse($sfF->last_seen_at)->diffForHumans() }}</small>
+                    @if (! empty($isOwner))@include('security.parts.finding_actions', ['f' => $sfF])@endif</div>
+            </li>
+        @empty
+            <li class="se-none">@include('partials.empty', ['text' => ($st !== '' || $sev !== '') ? 'لا نتائج بهذا التصفية' : 'لا نتائج مرصودة بعد — تُكتب مع أول لقطةٍ يومية أو تسوية'])</li>
+        @endforelse
+    </ol>
     {{ $rows->links('partials.pagination') }}
-</div>
 @endsection
