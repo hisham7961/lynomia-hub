@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Models\Strategy;
+
+/** هدفٌ من `objectives` في الخطة، ومعه ما كان عليه يومَ أُرسلت */
+class Goal extends PlanPart
+{
+    protected $table = 'strategic_goals';
+
+    protected $casts = ['pinned' => 'array'];
+}

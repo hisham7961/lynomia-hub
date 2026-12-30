@@ -92,6 +92,7 @@ class InnovationController extends Controller
         $project = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $cid) {
             $idea = hub_scope(Idea::query(), 'ideas')->whereKey($id)->lockForUpdate()->firstOrFail();
             abort_if($idea->project_id, 422, 'رُقّيت هذه الفكرة لمشروع من قبل');
+            abort_if(\App\Support\Insights\Strategy\ChanceDesk::isInitiative((string) $idea->id), 422, 'صارت هذه الفكرةُ مبادرةً في خطة، ومشروعُها يُنشأ منها');
 
             $project = Project::create([
                 'name' => \Illuminate\Support\Str::limit((string) $idea->title, 120, ''),

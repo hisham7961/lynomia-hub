@@ -97,6 +97,10 @@ class InformationArchitecture
             'company_stock'      => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::deniedArea('stock', $u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\MirrorScope::areaCompanies('stock', $u) !== []),
 
+            // strategy.* → StrategyController: `PlanAccess::denied`، ومن لا شركةَ مفعَّلةً له لا تُعرض عليه
+            'strategy'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\PlanAccess::denied($u) === null
+                && (hub_is_owner($u) || \App\Support\Insights\Strategy\PlanAccess::companyIds($u) !== []),
+
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\SourceQuality::companies($u) !== []),

@@ -37,14 +37,17 @@ final class Evidence
     /** حقولٌ يصلح أن تُحفظ قيمتُها يومَ الإسناد */
     private const FIGURES = ['num', 'date', 'sel'];
 
-    /** @param  array<string, mixed>  $in  role, kind, option_id, link, field, statement, url, seen_on, valid_until (بعد التحقق) */
-    public static function attach(User $user, string $module, Model $record, array $in): EvidenceLink
+    /**
+     * @param  array<string, mixed>  $in  role, kind, option_id, link, field, statement, url, seen_on, valid_until (بعد التحقق)
+     * @param  string|null  $company  شركةُ السجلّ إن كان خارجَ سجل الوحدات (بندُ تحليلٍ في خطة)
+     */
+    public static function attach(User $user, string $module, Model $record, array $in, ?string $company = null): EvidenceLink
     {
         $row = ['module' => $module, 'record_id' => (string) $record->getKey(), 'option_id' => $in['option_id'] ?? null,
             'role' => $in['role'], 'kind' => $in['kind'], 'statement' => filled($in['statement'] ?? null) ? trim($in['statement']) : null,
             'valid_until' => $in['valid_until'] ?? null];
         $row += match ($in['kind']) {
-            'record' => self::source($user, $module, $record, (string) ($in['link'] ?? ''), $in['field'] ?? null),
+            'record' => self::source($user, $module, $record, (string) ($in['link'] ?? ''), $in['field'] ?? null, $company),
             'public' => ['url' => self::must($in, 'url', 'اكتب رابط الصفحة.'), 'seen_on' => self::must($in, 'seen_on', 'اكتب اليوم الذي رأيت فيه الصفحة.')],
             default => [],
         };
@@ -126,6 +129,12 @@ final class Evidence
         return ['level' => array_keys(self::LEVELS)[$for->isEmpty() ? 3 : min(2, $at)], 'because' => implode(' ', $because)];
     }
 
+    /** قوّةُ مجموعةِ أدلّةٍ قُرئت من قبل (قائمةُ فرصٍ أو بنودُ تحليل) @param Collection<int, EvidenceLink> $links @return array{level: string, because: string} */
+    public static function strengthOf(Collection $links): array
+    {
+        return self::strength($links, $links->mapWithKeys(fn ($e) => [$e->id => self::stale($e)]));
+    }
+
     /** ما يُعرض من المصدر، أو null إن لم يكن لهذا القارئ أن يعرفه */
     private static function shown($user, EvidenceLink $e): ?array
     {
@@ -176,7 +185,7 @@ final class Evidence
     }
 
     /** @return array<string, mixed> */
-    private static function source(User $user, string $module, Model $record, string $link, ?string $fieldKey): array
+    private static function source(User $user, string $module, Model $record, string $link, ?string $fieldKey, ?string $company): array
     {
         if (! preg_match('~(?:^|/)m/([a-z0-9_]+)/([0-9a-f-]{36})(?:$|[/?#])~i', trim($link), $m) || ! hub_mod($m[1])) {
             throw ValidationException::withMessages(['link' => 'ألصق رابط صفحة السجل كما يظهر في المتصفح.']);
@@ -187,9 +196,9 @@ final class Evidence
         if (! $row || ($from === $module && $id === (string) $record->getKey())) {
             throw ValidationException::withMessages(['link' => 'لا يوجد سجل يمكنك فتحه بهذا الرابط.']);
         }
-        [$mine, $theirs] = [self::companyOf($module, $record), self::companyOf($from, $row)];
+        [$mine, $theirs] = [$company ?? self::companyOf($module, $record), self::companyOf($from, $row)];
         if ($mine && $theirs && $mine !== $theirs) {
-            throw ValidationException::withMessages(['link' => 'هذا السجل لشركة أخرى، فلا يكون دليلاً على قرار هذه الشركة.']);
+            throw ValidationException::withMessages(['link' => 'هذا السجل لشركة أخرى، فلا يكون دليلاً لهذه الشركة.']);
         }
 
         $field = self::field($from, $fieldKey);
