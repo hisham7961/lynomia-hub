@@ -329,6 +329,7 @@ class ApprovalService
             self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $signer,
                 filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign',
                 how: $signer ? null : 'وقّع من لا حسابَ له، من رابطٍ أنشأه ' . User::withTrashed()->whereKey($req->created_by)->value('name'));
+            self::tellSigned($ap, $signer, $decision, $note);
 
             return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
         });
@@ -352,6 +353,7 @@ class ApprovalService
             if ($decision === 'reject' || ApprovalChain::turn($ap) === null) {
                 self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $u,
                     filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign', $step);
+                self::tellSigned($ap, $u, $decision, $note);
 
                 return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
             }
@@ -452,12 +454,18 @@ class ApprovalService
     }
 
     /** إشعارُ صاحب الطلب بقرار الحسم — ولا يُشعَر الحاسمُ نفسَه. false: لم يُبلَّغ أحد، فلا يُقال إنّه أُبلغ */
-    private static function tellRequester(Approval $ap, User $approver, string $text): bool
+    private static function tellRequester(Approval $ap, ?User $approver, string $text): bool
     {
         $to = $ap->requester();
-        if ($to === null || $to === (string) $approver->id) return false;
-        hub_notify($to, 'approval', $text . ' — بقرار من ' . $approver->name, 'approvals', $ap->id);
+        if ($to === null || $to === (string) $approver?->id) return false;
+        hub_notify($to, 'approval', $text . ($approver ? ' — بقرار من ' . $approver->name : ' — بتوقيع وثيقته'), 'approvals', $ap->id);
 
         return true;
+    }
+
+    /** والقرارُ بتوقيع الوثيقة يبلغ صاحبَ الطلب كما يبلغه القرارُ من الشاشة */
+    private static function tellSigned(Approval $ap, ?User $signer, string $decision, ?string $note): void
+    {
+        self::tellRequester($ap, $signer, ($decision === 'reject' ? 'رُفض طلبك: ' : 'اعتُمد طلبك: ') . $ap->title . (filled($note) ? " — السبب: {$note}" : ''));
     }
 }

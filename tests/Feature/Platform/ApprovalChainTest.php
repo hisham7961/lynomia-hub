@@ -432,8 +432,11 @@ class ApprovalChainTest extends TestCase
         $r = ApprovalService::bySignature($this->signed($ap, $this->second, $this->first), 'approve');
         $this->assertSame(['step_approved', $this->last->id], [$r->code, $ap->fresh()->turn_id]);
         $this->assertSame(['first', 'last'], $this->called($ap));
+        $told = fn () => HubNotification::where('user_id', $this->employee->id)->where('record_id', $ap->id)->where('text', 'like', 'اعتُمد طلبك:%')->pluck('text')->all();
+        $this->assertSame([], $told(), 'لا يُقال لصاحبه «اعتُمد» قبل الخطوة الأخيرة');
         $this->assertSame('approved', ApprovalService::bySignature($this->signed($ap, $this->last), 'approve')->code);
         $this->assertSame(['معتمد', $this->last->id], [$ap->fresh()->status, $ap->fresh()->decided_by]);
+        $this->assertSame(["اعتُمد طلبك: {$ap->title} — بقرار من {$this->last->name}"], $told());
     }
 
     // ── القوائم ──
