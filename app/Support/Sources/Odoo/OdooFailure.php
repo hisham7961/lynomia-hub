@@ -31,16 +31,58 @@ final class OdooFailure extends \RuntimeException
         return in_array($this->kind, [self::CONFIG, self::TRANSPORT, self::AUTH], true);
     }
 
+    /** ما يخصّ الاتصالَ نفسَه لا نموذجاً فيه: يُكتب عطلاً على صفّه */
+    public function isOfTheConnection(): bool
+    {
+        return $this->stopsTheConnection() || $this->kind === self::NOT_ODOO;
+    }
+
     /** خطأُ أودو (كائنُ `error` في الردّ) مصنَّفاً، ورسالتُه منقّاةٌ من القيم */
     public static function fromReply(array $error): self
     {
         $data = is_array($error['data'] ?? null) ? $error['data'] : [];
-        $raw = (string) ($data['message'] ?? $error['message'] ?? 'خطأ غير معروف');
-        $name = (string) ($data['name'] ?? '');
+
+        return self::said((string) ($data['name'] ?? ''), (string) ($data['message'] ?? $error['message'] ?? 'خطأ غير معروف'));
+    }
+
+    /**
+     * ردُّ JSON-2 حين لا تكون الحالةُ ٢٠٠: جسمُه خطأُ أودو نفسُه (`name` و`message`)، والحالةُ من نوع الخطأ.
+     * فـ٥٠٠ بجسمٍ من أودو رفضٌ لا انقطاع، وإعادتُه تعيد الردَّ نفسَه. وما ليس JSON لم يجب عنه أودو أصلاً.
+     *
+     * ولا يُنقل من الجسم `debug` ولا `arguments` ولا `context`: فيها قيمُ السجلات.
+     */
+    public static function fromJson2(int $status, mixed $body): self
+    {
+        $error = is_array($body) && is_array($body['error'] ?? null) ? $body['error'] : $body;
+        $name = is_array($error) && is_string($error['name'] ?? null) ? $error['name'] : '';
+        $raw = is_array($error) && is_string($error['message'] ?? null) ? $error['message'] : null;
+
+        if (in_array($status, [429, 502, 503, 504], true) || $status >= 500 && $raw === null) {
+            return new self(self::TRANSPORT, 'خادم أودو متعثّر (HTTP ' . $status . ') — أُوقفت بقيّة النداءات في هذه الدورة');
+        }
+        if ($status === 401) {
+            return new self(self::AUTH, 'رفض أودو المفتاح — تحقق من اسم القاعدة، ومن أن المفتاح لهذه القاعدة ولم ينتهِ');
+        }
+        if ($raw === null) {
+            return new self(self::NOT_ODOO, $status === 404
+                ? 'لا يعرف الخادمُ واجهةَ JSON-2 (404) — هي لأودو 19 وما بعده، وجرّب JSON-RPC إن كان أقدم'
+                : 'أجاب الرابطُ بلا نتيجة (HTTP ' . $status . ') — تحقق من الرابط واسم القاعدة');
+        }
+        $said = self::said($name, $raw);
+
+        return $status === 403 && $said->kind === self::REJECTED ? new self(self::PERMISSION, $said->getMessage()) : $said;
+    }
+
+    private static function said(string $name, string $raw): self
+    {
+        // «AccessDenied» عند أودو رفضُ المفتاح أو المستخدم، و«AccessError» نقصُ صلاحيةٍ على نموذج
+        if (str_ends_with($name, 'AccessDenied')) {
+            return new self(self::AUTH, 'رفض أودو المستخدمَ أو المفتاح — ربما أُبطل المفتاحُ أو انتهى');
+        }
         $kind = match (true) {
             preg_match('/unauthorized or invalid compan|allowed_company_ids/i', $raw) === 1 => self::COMPANY_SCOPE,
-            preg_match('/access ?(denied|error)|not allowed to access/i', $raw) === 1, str_contains($name, 'AccessError'), str_contains($name, 'AccessDenied') => self::PERMISSION,
-            preg_match('/^(object|model)\b.*(doesn.t|does not) exist/i', $raw) === 1, $name === 'builtins.KeyError' && preg_match("/^'[a-z_.]+'$/", trim($raw)) === 1 => self::MISSING_MODEL,
+            preg_match('/access ?(denied|error)|not allowed to access/i', $raw) === 1, str_contains($name, 'AccessError') => self::PERMISSION,
+            preg_match('/(^|: )(the )?(object|model)\b.*(doesn.t|does not) exist/i', $raw) === 1, $name === 'builtins.KeyError' && preg_match("/^'[a-z_.]+'$/", trim($raw)) === 1 => self::MISSING_MODEL,
             preg_match('/^invalid field/i', trim($raw)) === 1 => self::INVALID_FIELD,
             default => self::REJECTED,
         };

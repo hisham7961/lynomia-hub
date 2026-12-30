@@ -37,8 +37,8 @@ class HubBackup extends Command
         'quote_lines', 'quote_milestones', 'dashboards', 'dashboard_widgets', 'saved_views', 'work_hours',
         // مواعيدُ التقارير المحفوظة ومستلموها وما أُرسل: بلا الأخير يُعاد إرسالُ دورٍ أُنجز
         'report_schedules', 'report_schedule_people', 'report_deliveries',
-        // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة
-        'odoo_companies', 'company_features',
+        // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة، وإذنُ الوجهة الخاصة لاتصالٍ بعينه
+        'odoo_companies', 'company_features', 'odoo_private_routes',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان

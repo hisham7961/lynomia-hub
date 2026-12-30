@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Support\Sources\Odoo;
+
+use App\Support\Ops\Odoo;
+use App\Support\Security\PublicAddress;
+
+/**
+ * **أين يُسمح لعميل أودو أن يتّصل؟** — الحارسُ الواحدُ للنظام (`hub_outbound_ok`) يحكم، وفوقه إذنُ هذا الاتصال
+ * وحدَه لوجهةٍ خاصة ({@see PrivateRoute}). لا يسأل عن الإذن غيرُ عميل أودو: الخطّافاتُ والمراقبةُ والبوّابةُ تمرّ
+ * بالحارس كما هو.
+ *
+ * والعنوانُ الذي يُعاد هو الذي حُكم عليه، ويُثبَّت الاتصالُ عليه: لا يُسأل DNS مرّةً ثانية.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Odoo/{OdooHostGuard,PrivateNetwork/NeverReached}.php
+ */
+final class OdooAddress
+{
+    /** ما تقول به السحابةُ لخوادمها أسرارَها: لا يفتحه إذنٌ ولا مفتاحُ إعداد */
+    private const CLOUD = ['169.254.0.0/16', '168.63.129.16/32', '100.100.100.200/32', '192.0.0.192/32', 'fe80::/10', 'fd00:ec2::/32', 'fd20:ce::254/128'];
+
+    /**
+     * الطريقُ إلى الوجهة لهذا الاتصال الآن.
+     *
+     * @return array{ok: bool, why: string, ip: ?string, verify: string|bool} `verify`: ما تُفحص به الشهادة — `true` للجهات المعروفة، أو ملفُّ شهادةٍ لهذا الاتصال. ولا يكون `false` أبداً
+     */
+    public static function way(string $connectionId, string $url): array
+    {
+        $gate = hub_outbound_ok($url) + ['verify' => true];
+        if ((string) config('hub.outbound', 'on') === 'off') return $gate;
+
+        // إذنٌ لهذه الوجهة بعينها يحكم وحدَه، ولو فتح الحارسُ أوسعَ منه: ما تبدّل عمّا أُذن به يُرفض
+        if (($route = PrivateRoute::about($connectionId, $url)) !== null) return PrivateRoute::judge($route);
+        if (! $gate['ok'] || $gate['ip'] !== null) return $gate;
+
+        // `monitor.allow_private` مفتوح: الحارسُ أجاز بلا تحليل. ويبقى ما لا يفتحه شيء
+        $ips = self::resolve((string) parse_url($url, PHP_URL_HOST));
+        foreach ($ips as $ip) {
+            if (self::isOfACloud($ip)) return ['ok' => false, 'why' => $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن', 'ip' => null, 'verify' => true];
+        }
+
+        return ['ip' => $ips[0] ?? null] + $gate;
+    }
+
+    /**
+     * لماذا لا يُحفظ هذا الرابطُ عنواناً لاتصال؟ null = يُحفظ. ويُسأل عند الإنشاء وعند تبدّل العنوان وحدَهما:
+     * القائمُ يبقى يعمل ويُنبَّه عليه في شاشته وفي مركز الأمن.
+     *
+     * @param  bool  $private  قال المالكُ إن الخادم داخل شبكةٍ خاصة: يُحفظ، ولا يُنادى حتى يأذن بوجهته
+     */
+    public static function refusal(string $url, bool $private = false): ?string
+    {
+        $p = parse_url(trim($url));
+        if (! is_array($p) || ($p['host'] ?? '') === '') return 'رُفض الرابط: ليس رابطاً صالحاً';
+        if (isset($p['user']) || isset($p['pass'])) return 'رُفض الرابط: فيه اسمُ مستخدمٍ أو كلمةُ مرور. احذفهما منه — الرابطُ يظهر في الشاشات والسجلّ';
+
+        $gate = hub_outbound_ok($url);
+        $ips = self::resolve((string) $p['host']);
+        $inside = $ips !== [] && array_filter($ips, PublicAddress::is(...)) === [];
+        if (! $gate['ok']) {
+            if ((string) config('hub.outbound', 'on') === 'off' || ! in_array(strtolower((string) ($p['scheme'] ?? '')), ['http', 'https'], true)) return 'رُفض الرابط: ' . $gate['why'];
+            $why = PrivateRoute::whyNotAsk($url);
+            if ($private || ! $inside) return $private && $why === null ? null : 'رُفض الرابط: ' . ($private ? $why : $gate['why']);
+
+            return 'رُفض الرابط: يؤدّي إلى عنوانٍ داخليٍّ أو محجوز (' . $ips[0] . ')'
+                . ($why === null ? '. إن كان خادمَك فعلّم «الخادم داخل شبكةٍ خاصة» ثم أذن بوجهته' : ' — ' . $why);
+        }
+        foreach ($ips as $ip) if (self::isOfACloud($ip)) return 'رُفض الرابط: ' . $ip . ' عنوانُ خدمات السحابة لأجهزتها، ولا يُفتح بأيِّ إذن';
+        if (strtolower((string) $p['scheme']) === 'http' && ! ($inside || $ips === [] && Odoo::clearKeyWarning($url) === null)) {
+            return 'رُفض الرابط: http:// بلا تشفير إلى خادمٍ على الإنترنت يُخرج المفتاحَ واسمَ المستخدم مكشوفَين. فعّل https على الخادم واكتب الرابطَ به';
+        }
+
+        return null;
+    }
+
+    /** العنوانان على خادمٍ واحد؟ (المخطَّطُ والمضيفُ والمنفذ): تبديلُ الاسم أو المفتاح وحدَهما لا يعيد فحصَ القائم */
+    public static function same(string $a, string $b): bool
+    {
+        return rtrim(trim($a), '/') === rtrim(trim($b), '/') || self::origin($a) !== null && self::origin($a) === self::origin($b)
+            && rtrim((string) parse_url($a, PHP_URL_PATH), '/') === rtrim((string) parse_url($b, PHP_URL_PATH), '/') && parse_url($b, PHP_URL_USER) === parse_url($a, PHP_URL_USER);
+    }
+
+    /** @return array{scheme: string, host: string, port: int}|null */
+    public static function origin(string $url): ?array
+    {
+        $p = parse_url(trim($url));
+        $scheme = is_array($p) ? strtolower((string) ($p['scheme'] ?? '')) : '';
+        if (! is_array($p) || ! in_array($scheme, ['http', 'https'], true) || ($p['host'] ?? '') === '') return null;
+
+        return ['scheme' => $scheme, 'host' => strtolower($p['host']), 'port' => (int) ($p['port'] ?? ($scheme === 'https' ? 443 : 80))];
+    }
+
+    /** الرابطُ كما يُعرض: بلا اسمِ مستخدمٍ وكلمةِ مرورٍ إن كُتبا فيه قديماً */
+    public static function shown(?string $url): string
+    {
+        return (string) preg_replace('#^(\s*[a-z][a-z0-9+.\-]*://)[^/@?\#]*@#i', '$1…@', (string) $url);
+    }
+
+    /** كلُّ ما يؤدّي إليه المضيف بالكتابة الواحدة، وبالمُحلِّل نفسِه الذي يسأله الحارس @return list<string> */
+    public static function resolve(string $host): array
+    {
+        $bare = trim($host, '[]');
+        $ask = app()->bound('hub.dns') ? app('hub.dns') : fn (string $h) => @gethostbynamel($h);
+        $ips = filter_var($bare, FILTER_VALIDATE_IP) ? [$bare] : ($ask($host) ?: []);
+
+        return array_values(array_unique(array_filter(array_map(fn ($ip) => PublicAddress::plain((string) $ip), $ips))));
+    }
+
+    public static function isOfACloud(string $ip): bool
+    {
+        foreach (self::CLOUD as $range) if (PublicAddress::isWithin($ip, $range)) return true;
+
+        return false;
+    }
+
+    /** سببُ فشل الاتصال المشفَّر من رسالة cURL، أو null حين ليس هو. وعندها لم يُرسل المفتاح: المصافحةُ قبل الطلب */
+    public static function whyTlsFailed(string $message): ?string
+    {
+        if (preg_match('/cURL error (\d+)/', $message, $m) !== 1) return null;
+
+        return match ((int) $m[1]) {
+            51, 60, 77, 83, 90, 91 => 'شهادةُ خادم أودو لم تُقبل: غيرُ موثوقةٍ، أو لاسمٍ آخر، أو انتهت. لم يُرسل المفتاح',
+            35, 58, 59, 66, 80, 82 => 'لم يكتمل الاتصالُ المشفَّر بخادم أودو — تحقق من المنفذ ومن أن الخادم يعمل بـhttps',
+            default => null,
+        };
+    }
+}
