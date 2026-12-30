@@ -65,7 +65,7 @@ final class Subscriptions
         if (! $this->all()->exists()) {
             $told = $this->orders()->whereNotNull('d.is_subscription')->exists();
 
-            return ['state' => 'none', 'reason' => $told ? 'لا اشتراكاتَ في أودو لهذه الشركة' : 'قاعدةُ أودو لهذه الشركة لا تعلن اشتراكات: تطبيقُ الاشتراكات غيرُ مثبَّتٍ فيها، أو لم يُستورد حقلُه بعد'] + $empty;
+            return ['state' => 'none', 'reason' => $told ? 'لا اشتراكاتَ في أودو لهذه الشركة' : 'قاعدةُ أودو لهذه الشركة لا تعلن اشتراكات: تطبيقُ الاشتراكات غيرُ مثبّتٍ في المصدر، أو لم يُقرأ حقلُه بعد'] + $empty;
         }
         [$from, $to, $soon] = $this->days();
         $empty['counts'] = array_map(fn (string $k) => $this->named($k)->count(), array_combine(array_keys(self::LISTS), array_keys(self::LISTS)));

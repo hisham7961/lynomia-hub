@@ -13,7 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * **استيرادُ المبيعات إلى Hub** — قسمُه في شاشة خوادم أودو: شركاتُ كلِّ حسابٍ في أودو، وربطُها بشركات Hub،
+ * **الاستيرادُ من أودو إلى Hub** — قسمُه في شاشة خوادم أودو: شركاتُ كلِّ حسابٍ في أودو، وربطُها بشركات Hub،
  * وتفعيلُ القدرة لكلِّ شركةٍ بسبب، والاستيرادُ الآن. للمالك وحده كسائر الشاشة.
  */
 class OdooSourceController extends Controller
@@ -24,6 +24,9 @@ class OdooSourceController extends Controller
     public const AUDIT_DISCOVER = 'اكتشاف شركات أودو';
     public const AUDIT_LINK = 'ربط شركة أودو';
     public const AUDIT_IMPORT = 'استيراد أودو الآن';
+
+    /** ما يُفعَّل لكلِّ شركة */
+    public const CAPABILITIES = [MirrorScope::FEATURE => 'المبيعات', 'sources.odoo_books' => 'الدفاتر', 'sources.odoo_supply' => 'المخزون والمشتريات'];
 
     private function gate(): void
     {
@@ -84,18 +87,25 @@ class OdooSourceController extends Controller
     {
         $this->gate();
         if ($stop = hub_require_stepup(route('integrations.odoo'))) return $stop;
-        $d = $r->validate(['company_id' => ['required', 'string', 'max:36'], 'enabled' => ['required', 'boolean'], 'reason' => ['required', 'string', 'max:300']],
-            [], ['company_id' => 'الشركة', 'enabled' => 'الحالة', 'reason' => 'السبب']);
+        // زرٌّ لكلِّ قدرةٍ بسببٍ واحدٍ مكتوب: «القدرة:١» تفعيلٌ و«القدرة:٠» إيقاف
+        if (preg_match('/^([a-z._]+):([01])$/', hub_str($r->input('switch')), $m)) $r->merge(['feature' => $m[1], 'enabled' => $m[2]]);
+        $d = $r->validate(['feature' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(self::CAPABILITIES))], 'company_id' => ['required', 'string', 'max:36'], 'enabled' => ['required', 'boolean'], 'reason' => ['required', 'string', 'max:300']],
+            [], ['feature' => 'القدرة', 'company_id' => 'الشركة', 'enabled' => 'الحالة', 'reason' => 'السبب']);
         $hub = Company::query()->findOrFail($d['company_id']);
         $on = (bool) $d['enabled'];
         if ($on && ! OdooCompany::query()->where('company_id', $hub->id)->whereNull('removed_at')->exists()) {
             return $this->back()->withErrors(['sources' => 'اربط بشركة «' . $hub->name_ar . '» شركةً من أودو أولاً']);
         }
         if (trim($d['reason']) === '') return $this->back()->withErrors(['sources' => 'اكتب سببَ القرار']);
-        CompanyFeatures::set($r->user(), MirrorScope::FEATURE, $hub->id, $on, $d['reason']);
+        $key = $d['feature'] ?? MirrorScope::FEATURE;
+        $what = self::CAPABILITIES[$key];
+        if ($on && $key !== MirrorScope::FEATURE && ! CompanyFeatures::on(MirrorScope::FEATURE, $hub->id)) {
+            return $this->back()->withErrors(['sources' => 'فعّل مبيعات «' . $hub->name_ar . '» أولاً، ثم فعّل ' . $what]);
+        }
+        CompanyFeatures::set($r->user(), $key, $hub->id, $on, $d['reason']);
 
-        return $this->back()->with('ok', $on ? 'فُعّل استيرادُ مبيعات «' . $hub->name_ar . '» — يبدأ مع التشغيلة القادمة أو بزرّ «استورد الآن»'
-            : 'أُوقف استيرادُ مبيعات «' . $hub->name_ar . '» وعرضُها، وبقي ما استُورد محفوظاً');
+        return $this->back()->with('ok', $on ? 'فُعّل استيرادُ ' . $what . ' لشركة «' . $hub->name_ar . '» — يبدأ مع التشغيلة القادمة أو بزرّ «استورد الآن»'
+            : 'أُوقف استيرادُ ' . $what . ' وعرضُها لشركة «' . $hub->name_ar . '»، وبقي ما استُورد محفوظاً');
     }
 
     public function sync(string $id): RedirectResponse

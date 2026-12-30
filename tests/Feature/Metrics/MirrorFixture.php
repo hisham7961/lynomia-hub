@@ -136,12 +136,13 @@ trait MirrorFixture
         DB::table('odoo_partners')->insert(['id' => (string) Str::uuid(), 'connection_id' => ($s ?? $this->src)->connection_id, 'odoo_id' => $id, 'name' => $name, 'commercial_odoo_id' => $commercial]);
     }
 
-    /** القدرةُ مفعَّلةٌ واكتمل استيرادُ المخزون والمشتريات حتى اللحظة */
+    /** القدرةُ مفعَّلةٌ واكتمل استيرادُ المخزون والمشتريات حتى اللحظة. ومؤشّرُ المجال لكلِّ شركة: `stock@1` */
     protected function supplied(?OdooCompany $s = null, string $throughUtc = '2026-12-31 20:59:59', array $entities = ['stock', 'purchases', 'purchase_lines']): void
     {
         $s ??= $this->src;
         CompanyFeatures::set($this->owner, 'sources.odoo_supply', (string) $s->company_id, true, 'تجربة');
         foreach ($entities as $e) {
+            $e .= '@' . $s->odoo_id;
             DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e])->delete();
             DB::table('odoo_sync_cursors')->insert(['id' => (string) Str::uuid(), 'connection_id' => $s->connection_id, 'entity' => $e, 'complete_through_utc' => $throughUtc,
                 'first_completed_at' => '2026-01-01 00:00:00', 'created_at' => now(), 'updated_at' => now()]);
@@ -178,5 +179,13 @@ trait MirrorFixture
     protected function subscription(?string $monthly, array $x = [], ?OdooCompany $s = null): string
     {
         return $this->order($x['order_day'] ?? '2026-02-01', [], $x + ['is_subscription' => true, 'subscription_state' => '3_progress', 'recurring_monthly' => $monthly], $s);
+    }
+
+    /** النموذجُ غيرُ مثبّتٍ في المصدر، كما يكتبه الاستيراد */
+    protected function absent(array $entities, ?OdooCompany $s = null): void
+    {
+        $s ??= $this->src;
+        foreach ($entities as $e) DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e . '@' . $s->odoo_id])
+            ->update(['absent_at' => now(), 'first_completed_at' => null, 'complete_through_utc' => null]);
     }
 }

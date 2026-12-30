@@ -36,6 +36,8 @@ final readonly class Coverage
         $held = 0;
         foreach ($groups as $g) {
             $f = app(SourceFreshness::class)->for($sources, $g);
+            // نموذجٌ لا وجودَ له في المصدر ليس استيراداً متأخّراً ولا صفراً
+            if (($f['absent'] ?? []) !== []) return self::unknown(Unavailable::NOT_INSTALLED, 'الناقص: ' . implode('، ', $f['absent']));
             if (($f['complete_through'] ?? null) === null || ($f['first_completed_at'] ?? null) === null) return self::unknown(Unavailable::NEVER_SYNCED);
             $at = CarbonImmutable::parse($f['complete_through'], 'UTC')->setTimezone($tz);
             $through = $through === null || $at->lessThan($through) ? $at : $through;
@@ -51,9 +53,9 @@ final readonly class Coverage
         return new self('ok', null, $asOf, $since, $through, $held, $notes);
     }
 
-    private static function unknown(string $code): self
+    private static function unknown(string $code, ?string $what = null): self
     {
-        return new self($code, Unavailable::text($code), null, null, null, 0, []);
+        return new self($code, Unavailable::text($code, $what), null, null, null, 0, []);
     }
 
     public function isOk(): bool

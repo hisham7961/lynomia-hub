@@ -109,7 +109,7 @@ class CommerceScreensTest extends TestCase
 
     public function test_مشترياتٌ_غيرُ_معلومةٍ_لا_يُحكم_معها_بالنفاد(): void
     {
-        DB::table('odoo_sync_cursors')->where('entity', 'purchases')->delete();
+        DB::table('odoo_sync_cursors')->where('entity', 'purchases@1')->delete();
         $u = $this->reader([$this->co->id], self::ALL);
         $this->actingAs($u)->get(route('companystock.index'))->assertOk()->assertSee('ما طُلب من المورّدين غيرُ معلوم')->assertSee('لا صنفَ يحتاج قراراً الآن');
         $this->get(route('companystock.index', ['state' => 'unknown']))->assertOk()->assertSee('ما طُلب من المورّد غيرُ معلوم')->assertDontSee('اطلب نحو');

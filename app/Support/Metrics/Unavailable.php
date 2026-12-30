@@ -19,6 +19,7 @@ final class Unavailable
     public const DIMENSION_NOT_AVAILABLE = 'dimension_not_available';
     public const CUSTOMERS_HIDDEN = 'customers_hidden';
     public const NO_SUPPLY = 'no_supply';
+    public const NOT_INSTALLED = 'not_installed';
     // أسبابُ حجب النسبة وحدها (الرقمان معلومان)
     public const NO_ACTIVITY = 'no_activity';
     public const NEW_ACTIVITY = 'new_activity';
@@ -35,6 +36,7 @@ final class Unavailable
         self::DIMENSION_NOT_AVAILABLE => 'القناةُ مسجَّلةٌ على الأوامر لا على الفواتير',
         self::CUSTOMERS_HIDDEN => 'أسماءُ العملاء محجوبةٌ عن حسابك، فلا تفصيلَ بها',
         self::NO_SUPPLY => 'لا مخزونَ مستورداً ومفعَّلاً لهذه الشركة ضمن ما تراه',
+        self::NOT_INSTALLED => 'غيرُ مثبّتٍ في المصدر، فالرقمُ مجهولٌ لا صفر',
         self::NO_ACTIVITY => 'لا مبيعاتَ في الفترتين',
         self::NEW_ACTIVITY => 'لا مبيعاتَ في الفترة السابقة، فلا نسبة',
         self::NEGATIVE_BASE => 'رقمُ الفترة السابقة سالب، فالنسبةُ منه تضلّل',

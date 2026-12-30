@@ -131,8 +131,10 @@ final class SalesMetrics
         $since = null;
         $complete = true;
         $held = 0;
+        $absent = [];
         foreach ($def->entityGroups as $group) {
             $f = app(SourceFreshness::class)->for($sources, $group);
+            array_push($absent, ...($f['absent'] ?? []));
             $held += (int) ($f['held'] ?? 0);
             if (($f['first_completed_at'] ?? null) === null || ($f['complete_through'] ?? null) === null) {
                 $complete = false;
@@ -149,6 +151,7 @@ final class SalesMetrics
             return ['stop' => $stop, 'detail' => $detail, 'period' => $period, 'before' => $period->comparable($q->comparison), 'before_known' => $known,
                 'through' => $complete ? $through?->toIso8601String() : null, 'partial' => $partial, 'notes' => $notes, 'held' => $held];
         };
+        if ($absent !== []) return $out(Unavailable::NOT_INSTALLED, 'الناقص: ' . implode('، ', $absent));
         if (! $complete || $through === null) return $out(Unavailable::NEVER_SYNCED);
 
         $notes = $held > 0 ? ["صفوفٌ وصلت من المصدر ولم تُحفظ بعد ({$held})، فالرقمُ قد ينقصها."] : [];

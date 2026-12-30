@@ -290,6 +290,10 @@ return [
                         'key' => 'companycustomers', 'label' => 'عملاؤنا ومن نخسره', 'icon' => '👥',
                         'route_prefix' => 'companycustomers', 'routes' => ['companycustomers.index', 'companycustomers.records'],
                         'synonyms' => ['rfm', 'churn', 'شرائح العملاء', 'عملاء توقفوا', 'اشتراكات أودو', 'odoo customers', 'subscriptions']],
+                    ['type' => 'center', 'route' => 'sources.quality', 'guard' => 'source_quality', 'importance' => 'secondary',
+                        'key' => 'sourcequality', 'label' => 'جودة المصادر', 'icon' => '🔎',
+                        'route_prefix' => 'sources', 'routes' => ['sources.quality'],
+                        'synonyms' => ['جودة البيانات', 'مطابقة أودو', 'اكتمال الاستيراد', 'data quality', 'reconciliation', 'odoo check']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],

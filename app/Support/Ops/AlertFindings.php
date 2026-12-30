@@ -8,6 +8,8 @@ use App\Support\Platform\Api;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\Severity;
 use App\Support\Sources\MirrorAudience;
+use App\Support\Sources\MirrorScope;
+use App\Support\Sources\Odoo\SourceCheck;
 use App\Support\Workforce\TaskOrigin;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -143,6 +145,11 @@ final class AlertFindings
             $may = MirrorAudience::companies($domain, $user);
             $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', $domain)->orWhereNotNull('rule_id')->orWhereIn('company_id', $may));
         }
+        // ومطابقةُ المصدر لمن يقرأ أرقامَه، ومطابقةُ الدفتر لا يقرؤها من لا يقرأ الدفتر
+        $sales = MirrorScope::hubCompanies($user);
+        $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SourceCheck::DOMAIN)->orWhereNotNull('rule_id')->orWhereIn('company_id', $sales));
+        $books = MirrorScope::areaCompanies('books', $user);
+        $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SourceCheck::DOMAIN)->orWhereNull('module')->orWhere('module', '!=', 'entries')->orWhereIn('company_id', $books));
 
         if (($cos = hub_company_ids($user)) !== null) {
             $q->where(fn ($w) => $w->whereIn('company_id', $cos)->orWhere(fn ($n) => $n->whereNull('company_id')
@@ -214,6 +221,8 @@ final class AlertFindings
         if ($row['module'] !== null && (! hub_mod($row['module']) || ! hub_can($u, $row['module'], 'v'))) return false;
         if (self::hidden($u, $row['module'], (string) $row['shown_fields'])) return false;
         if (in_array($row['domain'], MirrorAudience::DOMAINS, true) && MirrorAudience::companies($row['domain'], $u, [(string) $row['company_id']]) === []) return false;
+        if ($row['domain'] === SourceCheck::DOMAIN && MirrorScope::denied($u) !== null) return false;
+        if ($row['domain'] === SourceCheck::DOMAIN && $row['module'] === 'entries' && MirrorScope::deniedArea('books', $u) !== null) return false;
         $cos = hub_company_ids($u);
         if ($cos !== null && $row['company_id'] !== null && ! in_array($row['company_id'], $cos, true)) return false;
         if ($cos !== null && $row['company_id'] === null && $row['record_id'] === null) return false;

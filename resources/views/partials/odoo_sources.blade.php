@@ -1,7 +1,8 @@
-{{-- استيرادُ المبيعات من أودو: شركاتُ كلِّ حساب، وربطُها، وتفعيلُها، وحالُها — للمالك (الشاشةُ كلُّها له) --}}
-@php $hubCos = \App\Models\Company::query()->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar'])->keyBy('id'); @endphp
+{{-- الاستيرادُ من أودو: شركاتُ كلِّ حساب، وربطُها، وتفعيلُها، وحالُها — للمالك (الشاشةُ كلُّها له) --}}
+@php $hubCos = \App\Models\Company::query()->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar'])->keyBy('id'); $caps = \App\Http\Controllers\Web\OdooSourceController::CAPABILITIES; @endphp
 <section class="tc-plain" id="sources">
-    <h3>استيرادُ المبيعات إلى Hub <small>نسخةٌ للقراءة من الأوامر والفواتير، تُحدَّث كلَّ ربع ساعة للشركات المفعَّلة وحدها</small></h3>
+    <h3>الاستيرادُ من أودو إلى Hub <small>نسخةٌ للقراءة تُحدَّث كلَّ ربع ساعة: مبيعاتُ الشركات المفعَّلة، ودفاترُها ومخزونُها لما فُعّل له منها</small></h3>
+    <p><a class="btn ghost xs" href="{{ route('sources.quality') }}">جودةُ ما استُورد</a></p>
     @error('sources')<div class="ferr" role="alert">{{ $message }}</div>@enderror
     @if ($rows->isEmpty())
         <p class="tc-none">الاستيرادُ من الخوادم المضافة أعلاه لا من الاتصال الافتراضي. أضف حسابَ أودو خادماً لتربط شركاته.</p>
@@ -25,7 +26,8 @@
                         @php $hub = $s->company_id ? $hubCos->get($s->company_id) : null; $isOn = $hub && in_array($hub->id, $sources['on'], true); @endphp
                         <li>
                             <b>{{ $s->name }}</b><small class="mono ltr">{{ $s->currency_code ?: '—' }} · #{{ $s->odoo_id }}</small>
-                            @if ($isOn)<span class="bdg ok">مفعَّلة</span>@elseif ($hub)<span class="bdg wn">مربوطة، غيرُ مفعَّلة</span>@else<span class="bdg wn">غيرُ مربوطة</span>@endif
+                            @if ($isOn)<span class="bdg ok">المبيعات</span>@foreach ($sources['extra'] as $k => $onFor)@if (in_array($hub->id, $onFor, true))<span class="bdg ok">{{ $caps[$k] }}</span>@endif @endforeach
+                            @elseif ($hub)<span class="bdg wn">مربوطة، غيرُ مفعَّلة</span>@else<span class="bdg wn">غيرُ مربوطة</span>@endif
                             <form method="POST" action="{{ route('integrations.odoo.map', $s->id) }}" class="crow">@csrf
                                 <select class="inp" name="company_id" aria-label="شركةُ Hub المقابلة لـ{{ $s->name }}">
                                     <option value="">— غيرُ مربوطة —</option>
@@ -36,9 +38,11 @@
                             @if ($hub)
                                 <form method="POST" action="{{ route('integrations.odoo.feature') }}" class="crow">@csrf
                                     <input type="hidden" name="company_id" value="{{ $hub->id }}">
-                                    <input type="hidden" name="enabled" value="{{ $isOn ? 0 : 1 }}">
-                                    <input class="inp" name="reason" required maxlength="300" placeholder="السبب" aria-label="سببُ {{ $isOn ? 'إيقاف' : 'تفعيل' }} الاستيراد لشركة {{ $hub->name_ar }}">
-                                    <button class="btn ghost xs{{ $isOn ? ' danger' : '' }}">{{ $isOn ? 'أوقف الاستيراد' : 'فعّل الاستيراد' }}</button>
+                                    <input class="inp" name="reason" required maxlength="300" placeholder="السبب" aria-label="سببُ التفعيل أو الإيقاف لشركة {{ $hub->name_ar }}">
+                                    @foreach ($isOn ? $caps : array_slice($caps, 0, 1) as $k => $cap)
+                                        @php $was = $k === \App\Support\Sources\MirrorScope::FEATURE ? $isOn : in_array($hub->id, $sources['extra'][$k] ?? [], true); @endphp
+                                        <button class="btn ghost xs{{ $was ? ' danger' : '' }}" name="switch" value="{{ $k }}:{{ $was ? 0 : 1 }}">{{ $was ? 'أوقف' : 'فعّل' }} {{ $cap }}</button>
+                                    @endforeach
                                 </form>
                             @endif
                         </li>

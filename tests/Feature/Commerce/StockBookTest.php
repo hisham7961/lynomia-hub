@@ -177,9 +177,34 @@ class StockBookTest extends TestCase
         $this->supplied(null, '2026-12-20 20:59:59');
         $b = StockBook::forCompany($this->co->id);
         $this->assertSame([false, '2026-12-20'], [$b->isWhole(), $b->stock->asOf]);
-        DB::table('odoo_sync_cursors')->where('entity', 'purchase_lines')->delete();
+        DB::table('odoo_sync_cursors')->where('entity', 'purchase_lines@1')->delete();
         $this->assertSame(['never_synced', null], [StockBook::forCompany($this->co->id)->purchases->state, $this->row()['incoming']]);
-        DB::table('odoo_sync_cursors')->where('entity', 'stock')->delete();
+        DB::table('odoo_sync_cursors')->where('entity', 'stock@1')->delete();
         $this->assertNull($this->row());
+    }
+
+    public function test_ما_ليس_مثبّتاً_في_المصدر_يُسمّى_ولا_يصير_صفراً(): void
+    {
+        $this->policy(['commerce.lead_days' => '30']);
+        $this->stock(11, '4');
+        $this->steady(11, '180');
+        $this->absent(['purchases', 'purchase_lines']);
+        $b = StockBook::forCompany($this->co->id);
+        $this->assertSame(['not_installed', false], [$b->purchases->state, $b->isWhole()]);
+        $this->assertStringContainsString('غيرُ مثبّتٍ في المصدر', (string) $b->purchases->reason);
+        $r = $this->row();
+        $this->assertSame(['unknown', null, null], [$r['state'], $r['incoming'], $r['suggest']]);
+        $this->absent(['stock']);
+        $this->assertSame(['not_installed', []], [StockBook::forCompany($this->co->id)->stock->state, StockBook::forCompany($this->co->id)->rows()]);
+    }
+
+    public function test_حسابٌ_واحدٌ_فيه_شركتان_مؤشّرُ_كلٍّ_لها(): void
+    {
+        $two = $this->company('شركة جيم');
+        $s2 = $this->source($two, 'KWD', 2, $this->src->connection_id);
+        CompanyFeatures::set($this->owner, 'sources.odoo_supply', $two->id, true, 'تجربة');
+        $this->assertSame(['ok', 'never_synced'], [StockBook::forCompany($this->co->id)->stock->state, StockBook::forCompany($two->id)->stock->state], 'اكتمالُ شركةٍ ليس اكتمالَ أختها');
+        $this->supplied($s2);
+        $this->assertSame('ok', StockBook::forCompany($two->id)->stock->state);
     }
 }

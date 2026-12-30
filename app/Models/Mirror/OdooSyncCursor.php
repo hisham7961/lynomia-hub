@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?int $source_count
  * @property int $failures
  * @property ?string $last_error
+ * @property int $transform_version
+ * @property ?string $absent_at
  */
 class OdooSyncCursor extends Model
 {
