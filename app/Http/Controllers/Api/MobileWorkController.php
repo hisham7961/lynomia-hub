@@ -100,7 +100,7 @@ class MobileWorkController extends V1Controller
         $ap = Approval::find($id);
         if (! $ap) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الطلب غير موجود أو خارج نطاقك');
 
-        $isRequester = (string) $ap->requested_by === (string) $u->id;
+        $isRequester = $ap->requester() === (string) $u->id;
         $isApprover  = hub_is_owner($u) || hub_approver($u);
         if (! $isRequester && ! $isApprover) {
             return Api::error(Api::FORBIDDEN, 403, 'لا صلاحية لك على هذا الطلب');
@@ -648,7 +648,7 @@ class MobileWorkController extends V1Controller
             'currency'       => $a->currency ?? null,
             'due'            => $a->due?->toDateString(),
             'reason'         => $a->reason ?? null,
-            'requested_by'   => $a->requested_by ? (string) $a->requested_by : null,
+            'requested_by'   => $a->requester(),
             'target'         => ($a->mod && $a->record_id)
                 ? ['module' => (string) $a->mod, 'id' => (string) $a->record_id]
                 : null,

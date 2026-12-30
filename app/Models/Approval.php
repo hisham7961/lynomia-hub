@@ -97,6 +97,21 @@ class Approval extends Model
         return $this->isPending() && $this->restoreWritten($version, $user);
     }
 
+    /**
+     * **من طلب؟** — يُسأل من هنا وحدَه: العمليةُ المحمية تكتبه في `requested_by`، والطلبُ المكتوبُ من نموذجه صاحبُه من كتبه.
+     */
+    public function requester(): ?string
+    {
+        return ((string) ($this->requested_by ?: $this->created_by)) ?: null;
+    }
+
+    /** ما طلبه هذا الشخص — السؤالُ نفسُه في الاستعلام */
+    public function scopeRequestedBy(Builder $q, string $uid): void
+    {
+        $q->where(fn (Builder $w) => $w->where('requested_by', $uid)
+            ->orWhere(fn (Builder $o) => $o->whereNull('requested_by')->where('created_by', $uid)));
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Project::class, 'project_id');

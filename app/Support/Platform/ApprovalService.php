@@ -202,10 +202,10 @@ class ApprovalService
                 self::seal($ap, 'مرفوض', $approver, $note !== '' && hub_has_col('approvals', 'decision_note')
                     ? ['decision_note' => mb_substr($note, 0, 2000)] : [], $input, step: $step);
                 TwoPeople::recordOwner($approver, 'approvals', $ap, 'مرفوض');
-                self::tellRequester($ap, $approver,
+                $told = self::tellRequester($ap, $approver,
                     'رُفض طلبك: ' . $ap->title . ($note !== '' ? " — السبب: {$note}" : ''));
 
-                return ApprovalResult::ok(self::REJECTED, $ap, false, 'رُفضت العملية وأُبلغ الطالب');
+                return ApprovalResult::ok(self::REJECTED, $ap, false, 'رُفضت العملية' . ($told ? ' وأُبلغ الطالب' : ''));
             }
 
             // ── الاعتماد ──
@@ -224,9 +224,9 @@ class ApprovalService
             if (! $ap->mod) {
                 self::seal($ap, 'معتمد', $approver, [], $input, step: $step);
                 TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
-                self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
+                $told = self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
 
-                return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب وأُبلغ الطالب');
+                return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب' . ($told ? ' وأُبلغ الطالب' : ''));
             }
 
             $def = hub_mod($ap->mod);
@@ -434,11 +434,13 @@ class ApprovalService
             ? '. وما كان في السابق وليس في هذا لن يُنفَّذ: ' . implode('، ', array_slice($lost, 0, 6)) . (count($lost) > 6 ? ' وغيرُها' : '') . '.' : '.');
     }
 
-    /** إشعارُ طالبِ التنفيذ بقرار الحسم — لا يُشعَر الحاسمُ نفسَه (منقولٌ من ApprovalDecisionController) */
-    private static function tellRequester(Approval $ap, User $approver, string $text): void
+    /** إشعارُ صاحب الطلب بقرار الحسم — ولا يُشعَر الحاسمُ نفسَه. false: لم يُبلَّغ أحد، فلا يُقال إنّه أُبلغ */
+    private static function tellRequester(Approval $ap, User $approver, string $text): bool
     {
-        if (! $ap->requested_by || $ap->requested_by === $approver->id) return;
-        hub_notify($ap->requested_by, 'approval',
-            $text . ' — بقرار من ' . $approver->name, 'approvals', $ap->id);
+        $to = $ap->requester();
+        if ($to === null || $to === (string) $approver->id) return false;
+        hub_notify($to, 'approval', $text . ' — بقرار من ' . $approver->name, 'approvals', $ap->id);
+
+        return true;
     }
 }

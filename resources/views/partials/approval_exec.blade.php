@@ -7,7 +7,7 @@
     $gone     = \App\Support\Platform\Approvals\ApprovalLife::expired($row);
     $pending  = $row->isPending();
     $canJudge = hub_approver() && ! $gone;
-    $reqName  = $row->requested_by ? (\App\Models\User::find($row->requested_by)?->name ?? '—') : null;
+    $reqName  = ($by = $row->requester()) ? (\App\Models\User::find($by)?->name ?? '—') : null;
     $digest   = $pending ? \App\Support\Platform\Approvals\ApprovalContent::shown($row, $target) : null;
 @endphp
 @php

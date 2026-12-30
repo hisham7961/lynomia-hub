@@ -94,7 +94,7 @@ final class ApprovalLife
         ApprovalEvents::log($a, ApprovalEvents::AMENDED, self::whoever(), ['from' => $was]);
         if ($a->isPending() && $was !== (string) $a->status) {
             ApprovalEvents::log($a, ApprovalEvents::REOPENED, self::whoever(), ['from' => $was]);
-            foreach (array_unique(array_filter([$a->requested_by ?: $a->created_by, ApprovalChain::ordered($a) ? null : $a->approver_id])) as $uid) {
+            foreach (array_unique(array_filter([$a->requester(), ApprovalChain::ordered($a) ? null : $a->approver_id])) as $uid) {
                 if ($uid !== auth()->id()) hub_notify($uid, 'approval', 'عاد إلى الانتظار لتغيّر محتواه بعد حسمه: ' . $a->title, 'approvals', $a->id);
             }
         }
@@ -107,9 +107,7 @@ final class ApprovalLife
      */
     public static function mine(User $u): Builder
     {
-        return Approval::query()->pending()->where(fn (Builder $w) => $w->where('requested_by', $u->id)
-            ->orWhere(fn (Builder $o) => $o->whereNull('requested_by')->where('created_by', $u->id)))
-            ->orderByDesc('created_at')->orderByDesc('id');
+        return Approval::query()->pending()->requestedBy((string) $u->id)->orderByDesc('created_at')->orderByDesc('id');
     }
 
     // ── الانتهاء ──
@@ -142,7 +140,7 @@ final class ApprovalLife
     public static function expire(Approval $a): void
     {
         self::close($a, self::EXPIRED, null, null);
-        if ($to = $a->requested_by ?: $a->created_by) {
+        if ($to = $a->requester()) {
             hub_notify($to, 'approval', 'انتهت مهلةُ طلبك ولم يُحسم: ' . $a->title . ' — قدّمه من جديد إن بقي مطلوباً', 'approvals', $a->id);
         }
     }
@@ -219,7 +217,7 @@ final class ApprovalLife
         if (! SchemaCache::hasColumn('approvals', 'payload_digest')) return null;
         // المعرّفاتُ أوّلاً ثم القفلُ بالمفتاح: قفلُ نتيجةِ بحثٍ يقفل ما مرّ به، فيتعطّل تقديمان على سجلّين مختلفين
         $ids = Approval::query()->pending()->where('mod', $new->mod)->where('record_id', $new->record_id)->where('op', $new->op)
-            ->where('requested_by', $by->id)->whereNotNull('payload_digest')->whereKeyNot($new->id)->orderBy('created_at')->orderBy('id')->pluck('id');
+            ->requestedBy((string) $by->id)->whereNotNull('payload_digest')->whereKeyNot($new->id)->orderBy('created_at')->orderBy('id')->pluck('id');
         $last = null;
         foreach ($ids as $id) {
             $a = Approval::lockForUpdate()->find($id);
@@ -247,13 +245,13 @@ final class ApprovalLife
             $a->save();
             ApprovalEvents::log($a, ApprovalEvents::TAKEN_BACK, $by, ['from' => $was, 'note' => $why] + (ApprovalChain::ordered($a) ? ['step' => ApprovalChain::step($a)] : []));
             // خطوةٌ: يُقال لمن كان الدورُ عنده. وقرارٌ: لصاحب الطلب
-            $to = $step ? $turn : ($a->requested_by ?: $a->created_by);
-            if ($to && $to !== $by->id) {
+            $to = $step ? $turn : $a->requester();
+            if ($told = $to && $to !== (string) $by->id) {
                 hub_notify($to, 'approval', ($step ? 'استُرجعت الموافقةُ السابقةُ لدورك، فعاد الدورُ إلى صاحبها: ' : 'استُرجع القرارُ في طلبك وعاد إلى الانتظار: ') . $a->title . ' — السبب: ' . $why, 'approvals', $a->id);
             }
             if (ApprovalChain::turn($a) !== (string) $by->id) ApprovalChain::call($a, $by);
 
-            return ApprovalResult::ok(ApprovalService::TAKEN_BACK, $a, false, $step ? 'استُرجعت الموافقة وعاد الدورُ إلى صاحب خطوتها' : 'استُرجع القرار وعاد الطلبُ إلى الانتظار، وأُبلغ صاحبُه');
+            return ApprovalResult::ok(ApprovalService::TAKEN_BACK, $a, false, $step ? 'استُرجعت الموافقة وعاد الدورُ إلى صاحب خطوتها' : 'استُرجع القرار وعاد الطلبُ إلى الانتظار' . ($told ? '، وأُبلغ صاحبُه' : ''));
         });
     }
 

@@ -53,7 +53,7 @@ final class HeldMessage
         if (! $def) return null;
         if ($n->module === 'approvals' && NotificationChannels::typeOf($n->kind) === 'approval') {
             $a = Approval::find($n->record_id);
-            if ($a !== null && (string) $a->requested_by !== (string) $n->user_id && ! $a->isPending()) return 'حُسم الطلب';
+            if ($a !== null && $a->requester() !== (string) $n->user_id && ! $a->isPending()) return 'حُسم الطلب';
             if ($a !== null && $n->kind === ApprovalChain::TURN && $a->turn_id !== (string) $n->user_id) return 'انتقل الدورُ إلى غيره';
         }
         $row = DB::table($def['table'])->where('id', $n->record_id);
