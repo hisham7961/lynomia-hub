@@ -4,7 +4,8 @@ namespace App\Support\Ai\Verify\Checks;
 
 /**
  * **فحوصُ ما كتبه نموذجٌ قبل أن يراه إنسان** (C-062): لا ادعاءَ فعلٍ، وما ينقص يُقال، ولكلِّ رقمٍ مصدر، ولكلِّ مبلغٍ عملة.
- * مسودةُ الموظف الرقميّ تُعاد إليه مرّةً بما نقصها ثم يُكتب ما بقي بجنبها. والملخّصُ المجدول لا يُدفع له نداءٌ ثانٍ، فيُكتب تحته ما وُجد.
+ * مسودةُ الموظف الرقميّ تُعاد إليه مرّةً بما نقصها ثم يُكتب ما بقي بجنبها. والملخّصُ المجدول لا يُدفع له نداءٌ ثانٍ، فيُكتب تحته ما نقص
+ * وما كُتب بلا عملته وحدَهما.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Workforce/Quality/{CheckList,Inspection}.php
  */
@@ -13,12 +14,21 @@ final class CheckList
     /** الأهمُّ أوّلاً: ما يُقصّ من آخر السطر أهونُه @var list<class-string<Check>> */
     private const ALL = [ClaimsNoAct::class, SaysWhatIsMissing::class, HasItsSources::class, MoneyIsNamed::class];
 
-    /** @return list<array{check: string, tell: ?string, note: string}> */
-    public static function of(Made $made): array
+    /**
+     * ولا يُسأل ملخّصٌ عن سند رقمٍ ولا فعل: يعيد كلامَ الناس بكلماتٍ أخرى ويجمع أرقامَهم، فبقي بعد الضبط ستةٌ من ثلاثين
+     * ملخّصاً سليماً يُنبَّه عليها خطأً.
+     */
+    private const OF_SUMMARY = [SaysWhatIsMissing::class, MoneyIsNamed::class];
+
+    /**
+     * @param  list<class-string<Check>>  $checks
+     * @return list<array{check: string, tell: ?string, note: string}>
+     */
+    public static function of(Made $made, array $checks = self::ALL): array
     {
         if (preg_match('/\p{L}/u', $made->text) !== 1) return [];
         $out = [];
-        foreach (self::ALL as $check) {
+        foreach ($checks as $check) {
             $found = (new $check)->look($made);
             if ($found !== null) $out[] = ['check' => class_basename($check)] + $found;
         }
@@ -35,7 +45,7 @@ final class CheckList
      */
     public static function notes(string $text, array $payload, array $gaps = []): array
     {
-        return array_column(self::of(Made::from($text, $payload, $gaps)), 'note');
+        return array_column(self::of(Made::from($text, $payload, $gaps), self::OF_SUMMARY), 'note');
     }
 
     /** بنودٌ يُذكر أوّلُها ويُعدّ باقيها @param list<string> $items */

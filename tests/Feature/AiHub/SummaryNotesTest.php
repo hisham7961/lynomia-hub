@@ -12,14 +12,14 @@ use App\Support\Ai\Routing\AiPurposes;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\AskHub\LiteLlmFixtures;
 
-/** (C-062) الملخّصُ المجدول لا يُدفع له نداءٌ ثانٍ: ما فيه بلا سندٍ يكتبه الخادمُ تحته، ولا يعود إلى النموذج */
+/** (C-062) الملخّصُ المجدول لا يُدفع له نداءٌ ثانٍ: ما نقصه يكتبه الخادمُ تحته، ولا يعود إلى النموذج. ولا يُسأل عن سند رقمٍ ولا فعل */
 class SummaryNotesTest extends AiGuardCase
 {
     private const REPORTS = [['n' => 1, 'member' => '[P1]', 'hours' => 6.5, 'done' => 'راجعت عرضاً بقيمة 1250 د.ك'], ['n' => 2, 'member' => '[P2]', 'hours' => 4, 'done' => 'أنهيت الواجهة']];
 
     private const BAD = 'تم توقيع العقد بقيمة 1250، وبقي 41 بنداً.';
 
-    private const NOTES = ['لا سند فيما قُرئ للقول إن شيئاً وُقّع.', 'أرقام لم نجدها فيما قُرئ: 41.', 'مبالغ كُتبت بلا عملتها: 1250 (د.ك).'];
+    private const NOTES = ['مبالغ كُتبت بلا عملتها: 1250 (د.ك).'];
 
     /** @param array<string, mixed> $json */
     private function replies(array $json): void
@@ -45,7 +45,7 @@ class SummaryNotesTest extends AiGuardCase
         $this->assertArrayNotHasKey('notes', $next['sections']);
         $sent = (string) $this->sent[0]['messages'][1]['content'];
         $this->assertStringContainsString('المشروع يتقدم', $sent);
-        $this->assertStringNotContainsString('لم نجدها', $sent);
+        $this->assertStringNotContainsString('بلا عملتها', $sent);
     }
 
     public function test_تقريرُ_الأداء(): void
@@ -70,9 +70,9 @@ class SummaryNotesTest extends AiGuardCase
         Task::create(['title' => 'مهمة متأخرة', 'status' => 'جديدة', 'due' => now()->subDays(40)->toDateString(), 'assignee_id' => $this->owner->id]);
         $this->assertTrue(ExecBrief::build($this->owner)['ok']);
         $items = (array) json_decode((string) ExecBrief::latest($this->owner)?->items, true);
-        $this->assertSame(['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.', 'لا سند فيما قُرئ للقول إن شيئاً وُقّع.', 'أرقام لم نجدها فيما قُرئ: 7741.'], $items[1]['notes']);
+        $this->assertSame(['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.'], $items[1]['notes']);
         $this->assertStringContainsString('sev', (string) $this->sent[0]['messages'][1]['content'], 'وفي الموجز تنبيهٌ يُحال إليه');
         $this->assertSame([], $items[0]['notes']);
-        $this->actingAs($this->owner)->get(route('ai.brief'))->assertOk()->assertSee('أرقام لم نجدها فيما قُرئ: 7741.');
+        $this->actingAs($this->owner)->get(route('ai.brief'))->assertOk()->assertSee('لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.');
     }
 }

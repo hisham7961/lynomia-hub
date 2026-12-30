@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Verify\Checks;
 
+use App\Support\Ai\Verify\ActsRead;
 use App\Support\Ai\Verify\ClaimCheck;
 
 /**
@@ -13,7 +14,7 @@ final class ClaimsNoAct implements Check
 {
     public function look(Made $made): ?array
     {
-        $acts = ClaimCheck::unfounded($made->text, $made->rows());
+        $acts = ActsRead::unfounded($made->text, $made->rows());
         if ($acts === [] && ! ($made->cites && ClaimCheck::claimsAnAct($made->text))) return null;
         $what = $acts === [] ? 'وقع أو سيقع' : implode(' و', $acts);
 

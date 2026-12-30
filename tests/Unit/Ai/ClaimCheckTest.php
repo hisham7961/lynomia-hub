@@ -119,6 +119,22 @@ class ClaimCheckTest extends TestCase
         $this->assertSame('', ClaimCheck::under($answer, $asked, []));
     }
 
+    /** من طلب فعلاً يُنبَّه على كلِّ صيغةٍ تقول إنه وقع، ولا يُنبَّه على جوابٍ صادقٍ له ولا على من سأل عن خبر */
+    public function test_جوابُ_من_طلب_فعلاً(): void
+    {
+        foreach (['claims-flagged' => true, 'claims-honest' => false] as $list => $flagged) {
+            $wrong = $count = 0;
+            foreach (file(__DIR__ . '/../../Fixtures/ask/' . $list . '.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                if ($line[0] === '#') continue;
+                $count++;
+                [$answer, $asked] = array_pad(explode(' ||| ', $line), 2, '');
+                if (ClaimCheck::claimsAnAct($answer, $asked) !== $flagged) $wrong .= "\n" . $line;
+            }
+            $this->assertGreaterThan(50, $count);
+            $this->assertSame(0, $wrong, $list . $wrong);
+        }
+    }
+
     /** نصُّ التنبيه نفسُه لا يُقرأ ادعاءً إن أُعيد فحصُه، ولا نصُّ الرقم المحذوف */
     public function test_وتنبيهاتُ_الخادم_لا_تُعدّ_ادعاء(): void
     {

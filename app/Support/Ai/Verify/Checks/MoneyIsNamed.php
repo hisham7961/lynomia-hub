@@ -12,7 +12,7 @@ use App\Support\Money\CurrencyCode;
  */
 final class MoneyIsNamed implements Check
 {
-    /** أعمدةٌ عشريّةٌ بجنب عملةٍ وليست مالاً */
+    /** أعمدةٌ عشريّةٌ بجنب عملةٍ وليست مالاً، في نتائج الأدوات المسجّلة. وصفوفُ الوحدات يقول سجلُّها أيُّ حقلٍ مال */
     private const NOT_MONEY = '/percent|share|rate|days|count|score|quantity|qty|hours|(?:^|_)(?:id|no|code|year)$/i';
 
     public function look(Made $made): ?array
@@ -41,16 +41,30 @@ final class MoneyIsNamed implements Check
             $known->measured(isset($r['count']) ? (int) $r['count'] : count($rows));
             foreach ((array) ($r['measured'] ?? []) as $m) $known->measured((string) ($m['value'] ?? ''), is_string($m['currency'] ?? null) ? $m['currency'] : null);
             if (is_string($r['note'] ?? null)) $known->measuredIn($r['note']);
+            $money = self::moneyOf($r);
             foreach ($rows as $row) {
                 $code = is_string($row['currency'] ?? null) && preg_match('/^[A-Z]{3}$/', $row['currency']) === 1 ? $row['currency'] : null;
                 foreach ((array) $row as $k => $v) {
                     // المالُ في Hub نصٌّ عشريّ، والعددُ عدد
                     if (is_int($v) || is_float($v)) $known->measured($v);
-                    elseif (is_string($v)) is_numeric($v) ? $known->measured($v, preg_match(self::NOT_MONEY, (string) $k) === 1 ? null : $code) : $known->measuredIn($v);
+                    elseif (is_string($v)) is_numeric($v) ? $known->measured($v, ($money === null ? preg_match(self::NOT_MONEY, (string) $k) !== 1 : in_array($k, $money, true)) ? $code : null) : $known->measuredIn($v);
                 }
             }
         }
 
         return $known;
+    }
+
+    /**
+     * حقولُ المال في صفوف وحدة: هاتفُ الشركة ومدةُ العقد وأنويةُ الخادم أرقامٌ بجنب عملةٍ وليست مالاً. و`null`: نتيجةُ أداةٍ لا صفوفُ وحدة
+     *
+     * @param  array<string, mixed>  $r
+     * @return list<string>|null
+     */
+    private static function moneyOf(array $r): ?array
+    {
+        if (isset($r['measured']) || ! is_string($r['module'] ?? null)) return null;
+
+        return array_column(array_filter((array) (hub_mod($r['module'])['fields'] ?? []), fn (array $f) => (bool) ($f['money'] ?? false)), 'key');
     }
 }

@@ -4,7 +4,12 @@ namespace Tests\Feature\Workforce;
 
 use App\Models\AiProposal;
 use App\Models\AiRun;
+use App\Models\Contract;
+use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Ai\Ask\AskTools;
+use App\Support\Ai\Verify\Checks\CheckList;
+use App\Support\Ai\Verify\Checks\Made;
 use App\Support\Ai\Workforce\FollowUp;
 use Tests\Feature\Mobile\InteractsWithMobileAuth;
 
@@ -84,6 +89,22 @@ class QualityTest extends DigitalCase
         $this->assertStringStartsWith('لا سند فيما قُرئ للقول إن شيئاً أُرسل', (string) $r->caveat);
         $this->assertStringEndsWith('… اقترح متابعة «' . $follow['title'] . '» ولم تُعرض: لهذه الحال اقتراح سابق ينتظر الاعتماد.', (string) $r->caveat);
         $this->assertLessThanOrEqual(300, mb_strlen((string) $r->caveat));
+    }
+
+    /** صفوفُ الوحدات تعيد أداةُ القراءة كلَّ رقمٍ فيها نصّاً بجنب عملة: الهاتفُ ومهلةُ الإشعار ليسا مبلغاً، وقيمةُ العقد مبلغ */
+    public function test_وما_ليس_مالاً_في_صفوف_الوحدات_لا_يُسأل_عن_عملته(): void
+    {
+        $this->alpha->forceFill(['phone' => '22458810', 'currency' => 'KWD'])->save();
+        Contract::create(['title' => 'عقد صيانة', 'type' => 'عقد خدمات', 'status' => 'ساري', 'company_id' => $this->alpha->id, 'party' => 'صيدلية الواحة', 'value' => '4200.000', 'currency' => 'KWD', 'notice' => 45]);
+        $ctx = AskContext::open();
+        foreach (['companies', 'contracts'] as $module) $ctx->addResult(AskTools::run('hub_list', ['module' => $module], $this->owner));
+        $rows = collect($ctx->readings())->pluck('rows')->flatten(1);
+        $this->assertSame(['KWD', 'KWD'], [$rows->firstWhere('phone', '22458810')['currency'] ?? null, $rows->firstWhere('notice', '45.000')['currency'] ?? null], 'وبجنب الرقمين عملة');
+
+        $noted = fn (string $text) => array_column(CheckList::of(new Made($text, $ctx->readings())), 'note');
+        $this->assertSame([], $noted('هاتف الشركة 22458810، ومهلة إشعار العقد 45 يوماً [#1].'));
+        $this->assertSame(['مبالغ كُتبت بلا عملتها: 4,200 (د.ك).'], $noted('عقد صيدلية الواحة بقيمة 4,200 ومهلة إشعاره 45 يوماً [#2].'));
+        $this->assertSame([], $noted('عقد صيدلية الواحة بقيمة 4,200 د.ك [#2].'));
     }
 
     /** واقتراحُ المتابعة يُعتمد عليه: فعلٌ لم يُقرأ يُسقطه */

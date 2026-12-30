@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Verify\Checks;
 
 use App\Support\Ai\Verify\AnswerFigures;
+use App\Support\Ai\Verify\FigureCheck;
 
 /** نصٌّ كتبه نموذجٌ ومعه ما قُرئ له وما لم يُقرأ */
 final class Made
@@ -34,7 +35,11 @@ final class Made
     /** أرقامٌ في النصّ لا مقيسَ لها @return list<string> */
     public function strange(): array
     {
-        return ($this->figures ??= new AnswerFigures($this->readings))->unsupported($this->text);
+        // «قُرئ أول 30 من 120»: من ذكر النقصَ بأرقامه أصاب
+        $gaps = array_map(fn (string $n) => ['value' => $n], FigureCheck::numbersIn(implode(' · ', $this->gaps)));
+        $this->figures ??= new AnswerFigures([...$this->readings, ['tool' => '', 'complete' => true, 'rows' => [], 'measured' => $gaps]]);
+
+        return $this->figures->unsupported($this->text);
     }
 
     /** ما قُرئ صفّاً صفّاً، بلا خاناته الفارغة والصفريّة: «أُغلقت في: فارغ» ليست إغلاقاً @return list<string> */
