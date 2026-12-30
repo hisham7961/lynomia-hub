@@ -158,16 +158,19 @@ class AskToolRegistryTest extends AskReadyCase
     /** السياسةُ تمنع الأدواتِ فلا تُنفَّذ — ولو طلبها النموذجُ وهي غيرُ معلنةٍ له */
     public function test_سياسةٌ_بلا_أدواتٍ_تمنع_التنفيذَ_لا_الإعلانَ_وحدَه(): void
     {
-        $ask = fn () => \App\Support\Ai\Ask\AskPipeline::ask('كم مشروعاً لديّ؟', $this->asker, new ScriptedGenerator([
-            ['kind' => 'tool', 'tool' => 'hub_count', 'args' => ['module' => 'projects']],
-            ['kind' => 'answer', 'answer' => 'لديك مشروعٌ واحد [#1].', 'sources' => [1]],
-        ]));
-        $this->assertSame(1, $ask()['executed']);
+        $seen = function (): string {
+            $gen = new ScriptedGenerator([
+                ['kind' => 'tool', 'tool' => 'hub_list', 'args' => ['module' => 'projects']],
+                ['kind' => 'answer', 'answer' => 'هذه مشاريعُك [#1].', 'sources' => [1]],
+            ]);
+            \App\Support\Ai\Ask\AskPipeline::ask('ما مشاريعي؟', $this->asker, $gen);
+
+            return $gen->everythingSeen();
+        };
+        $this->assertStringContainsString('771234', $seen(), 'القراءةُ لا تصل أصلاً — فالاختبارُ لا يختبر شيئاً');
 
         \App\Models\AiPolicyRule::create(['key' => 'no-tools', 'label' => 'بلا أدوات', 'effect' => \App\Support\Ai\Governance\AiPolicy::ALLOW,
             'scope_type' => 'global', 'allow_tools' => false, 'enabled' => true]);
-        $r = $ask();
-        $this->assertSame(0, $r['executed']);
-        $this->assertFalse($r['ok']);
+        $this->assertStringNotContainsString('771234', $seen());
     }
 }
