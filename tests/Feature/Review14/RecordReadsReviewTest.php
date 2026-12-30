@@ -2,15 +2,19 @@
 
 namespace Tests\Feature\Review14;
 
+use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\WorkUpdate;
 use App\Support\Access\RecordReads;
 use Illuminate\Support\Facades\DB;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\TestCase;
 
 /** مراجعةٌ مستقلة لـD-032: أبوابٌ تخرج منها حقولُ السجلّ المتتبَّع بلا قيد، ولا يذكرها التقريرُ ولا الشاشة */
 class RecordReadsReviewTest extends TestCase
 {
+    use InteractsWithMobileAuth;
+
     private const SALARY = 731904;
 
     protected function setUp(): void
@@ -63,5 +67,30 @@ class RecordReadsReviewTest extends TestCase
 
         $this->assertSame([$w->id], DB::table('record_reads')->where('module', 'updates')->pluck('record_id')->all(),
             'قرأ نصَّ التقرير ولا قيدَ عليه');
+    }
+
+    public function test_المراجع_يقرا_تقارير_فريقه_من_الجوال_بلا_قيد(): void
+    {
+        $w = WorkUpdate::create(['work_date' => now()->toDateString(), 'done' => 'نقلتُ حساب العميل ألف', 'hours' => 3,
+            'created_by' => $this->employee->id, 'submitted_at' => now()]);
+        RecordReads::track(['updates'], 365);
+
+        $h = $this->bearer($this->mobileLogin($this->owner, 'inst-review-0009')['access_token']);
+        $said = $this->withHeaders($h)->getJson('/api/mobile/v1/reports/daily?scope=team')->assertOk()->json('data.entries');
+        $this->assertStringContainsString('نقلتُ حساب العميل ألف', json_encode($said, JSON_UNESCAPED_UNICODE));
+
+        $this->assertSame([$w->id], DB::table('record_reads')->where('module', 'updates')->pluck('record_id')->all(),
+            'قرأ نصَّ التقرير من جوّاله ولا قيدَ عليه');
+    }
+
+    public function test_قيمة_العقد_تقرا_من_المركز_القانوني_بلا_قيد(): void
+    {
+        $c = Contract::create(['title' => 'عقدُ الصيانة', 'type' => 'عقد عميل', 'value' => self::SALARY, 'currency' => 'د.ك', 'date_end' => now()->addDays(10)->toDateString()]);
+        RecordReads::track(['contracts'], 365);
+
+        $this->actingAs($this->owner)->get(route('legal'))->assertOk()->assertSee(number_format(self::SALARY));
+
+        $this->assertSame([$c->id], DB::table('record_reads')->where('module', 'contracts')->pluck('record_id')->all(),
+            'قرأ عنوانَ العقد وقيمتَه وموعدَه ولا قيدَ عليه');
     }
 }
