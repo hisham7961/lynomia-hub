@@ -193,4 +193,38 @@ class CashAheadTest extends PlanningCase
         }
         $this->assertSame(['sales' => '-10', 'price' => '2.5', 'delay' => 30, 'expense' => '1500', 'once' => false], Levers::from(['sales' => '−١٠٪', 'price' => '2.50', 'delay' => '30', 'expense' => '1,500.000'])->toArray());
     }
+
+    /** حساباتٌ وعملاءُ بالأرقام نفسِها في شركتين: لكلٍّ نقدُه وعملتُه وعادةُ سداده */
+    public function test_two_companies_with_the_same_account_and_partner_ids_keep_their_own_cash(): void
+    {
+        $other = $this->company('شركة باء');
+        $src = $this->source($other, 'USD');
+        $this->synced($src, '2026-09-09 20:59:59', '2023-01-01');
+        $this->plan($other);
+        $this->story('5000');
+        $alone = CashAhead::forCompany($this->co->id)->run();
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->story('90000', $src, $other);
+        foreach (['odoo_ledger_lines', 'odoo_sales_orders', 'odoo_sales_order_lines'] as $t) DB::table($t)->where('odoo_company_id', $src->id)->update(['currency_code' => 'USD']);
+        $this->assertSame(json_encode($alone), json_encode(CashAhead::forCompany($this->co->id)->run()));
+        $b = CashAhead::forCompany($other->id)->run();
+        $this->assertSame(['KWD', 'USD'], [$alone['currency'], $b['currency']]);
+        $this->assertSame('85000', (string) \Brick\Math\BigDecimal::of($b['opening'])->minus($alone['opening'])->strippedOfTrailingZeros());
+        $this->assertSame('cash_hidden', CashAhead::for($this->planner(matrix: array_merge(self::fullMatrix(), ['banks' => ['v' => 1]])), $this->co->id)->run()['state']);
+        $this->assertNotSame('ok', CashAhead::for($this->planner(), $other->id)->run()['state'], 'شركةٌ ليست له');
+    }
+
+    /** الرسمُ والجدولُ من خطٍّ واحد، ولا يخرج الرقمُ من مداه في أيّ يوم */
+    public function test_the_daily_line_ends_each_week_where_the_table_does_and_stays_in_its_range(): void
+    {
+        $this->story('5000');
+        $r = CashAhead::forCompany($this->co->id)->run();
+        $this->assertCount(91, $r['days']);
+        foreach ($r['weeks'] as $i => $w) {
+            $d = $r['days'][$i * 7 + 6];
+            $this->assertSame([$w['to'], $w['expected'], $w['low'], $w['high']], [$d['day'], $d['value'], $d['low'], $d['high']]);
+        }
+        foreach ($r['days'] as $d) $this->assertTrue(bccomp($d['low'], $d['value'], 3) <= 0 && bccomp($d['value'], $d['high'], 3) <= 0, $d['day']);
+        $this->assertSame($r['expected']['lowest']['amount'], (string) \Brick\Math\BigDecimal::min(...array_column($r['days'], 'value')));
+    }
 }

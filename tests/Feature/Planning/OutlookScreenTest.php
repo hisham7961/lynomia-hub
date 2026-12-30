@@ -17,8 +17,6 @@ use Illuminate\Support\Facades\DB;
 
 class OutlookScreenTest extends PlanningCase
 {
-    use Story;
-
     private function months(string $amount): array
     {
         return array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => $amount]);

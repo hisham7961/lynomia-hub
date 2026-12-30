@@ -17,8 +17,6 @@ use Illuminate\Support\Facades\DB;
 
 class OutlookWatchTest extends PlanningCase
 {
-    use Story;
-
     private function floor(string $v): void
     {
         PlanningCashFloor::updateOrCreate(['company_id' => $this->co->id], ['amount' => $v, 'currency' => 'KWD', 'set_by' => $this->owner->id]);
