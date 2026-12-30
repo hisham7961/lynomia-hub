@@ -375,6 +375,13 @@ bdi.ltr{unicode-bidi:isolate}.au-tri>li>div{min-width:0;overflow-wrap:anywhere}
 .wq-case .wq-do>.wq-more[open]{flex:1 0 100%}
 .wq-case .wq-more>summary{min-height:44px}
 @media (max-width:640px){.wq-opts table{min-width:0;width:max-content;table-layout:auto}.wq-opts th,.wq-opts td{min-width:0;width:156px;padding-inline:10px}.wq-opts th:first-child{width:76px;padding-inline-start:14px}.wq-opts caption{max-width:calc(100vw - 60px);position:sticky;inset-inline-start:0}}
+.cb-k{align-self:start;justify-self:center;border-radius:99px;padding:5px 13px;background:var(--up);font-size:13px;color:var(--text-2)}
+.cb-l{display:block}.wq-notes time b.cb-td{font-size:19px;line-height:1.6}.tabs.sub{margin:12px 0}.cb-h{margin-top:20px!important}
+.cb-days{list-style:none;margin:0;padding:0}.cb-days li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.cb-days form{margin-inline-start:auto}.cb-in{display:inline}
+.cb-week{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:4px 16px;flex:1 1 100%}.cb-week legend{font-size:13px;color:var(--text-2);margin-bottom:4px}.cb-week .chk,.cb-pick .chk,.cb-form .chk{display:inline-flex;gap:7px;align-items:center;min-height:38px;flex:none}
+.cb-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;max-height:420px;overflow:auto;background:var(--up);border-radius:16px;padding:14px 16px;margin:10px 0}
+.cb-form{display:grid;gap:12px}.cb-form>label:not(.chk){display:block;font-size:13px;color:var(--text-2)}.cb-form .inp{width:100%;margin-top:3px}.cb-form>.btn{justify-self:start}
+.cb-ex,.cb-pick{padding:12px 0;border-bottom:1px solid var(--line)}.cb-ex p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.cb-ex small{display:block}.cb-pick blockquote{margin:8px 0;padding-inline-start:12px;border-inline-start:4px solid var(--edge);line-height:1.8}
 :where([class^="pe-"],[class*=" pe-"]){--n:1;--m:1;--v:0%;--w:0%;--l:0%;--t:0%;--g:0px;--mh:var(--graphite);--one:100%}
 [data-pe-agenda][hidden],[data-q][hidden],[data-pe-group][hidden]{display:none!important}
 .pe-seg{display:inline-flex;gap:3px;padding:4px;border-radius:99px;background:var(--tile)}.pe-seg a{padding:8px 20px;border-radius:99px;color:var(--text-2);font-weight:500}.pe-seg a[aria-current]{background:var(--bone);color:var(--on-bone)!important}

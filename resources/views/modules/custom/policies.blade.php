@@ -17,3 +17,4 @@
             @foreach ($pcDone as $a)<li class="ok"><b>{{ $pcNames[$a->user_id] ?? ($a->title ?: '؟') }}</b><i>أقرّ</i></li>@endforeach</ul>
         @if ($pcPending->isEmpty())<p class="wq-nil">لا متخلفين عن هذه النسخة</p>@endif
     @endif</section>
+@if (\App\Support\Insights\Duties\Written::governed($row) && isset(\App\Support\Insights\Duties\Written::KINDS[$row->cat]))@include('compliance._written')@endif
