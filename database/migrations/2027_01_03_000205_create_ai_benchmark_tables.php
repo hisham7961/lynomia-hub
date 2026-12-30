@@ -47,7 +47,6 @@ return new class extends Migration {
 
     public function down(): void
     {
-        Schema::dropIfExists('ai_benchmark_cases');
-        Schema::dropIfExists('ai_benchmark_runs');
+        // إضافيّةٌ فقط (CLAUDE.md): لا هدمَ في الرجوع. وفي الجدولين نتائجُ نداءاتٍ مدفوعة
     }
 };
