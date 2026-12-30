@@ -194,6 +194,26 @@ class CashAheadTest extends PlanningCase
         $this->assertSame(['sales' => '-10', 'price' => '2.5', 'delay' => 30, 'expense' => '1500', 'once' => false], Levers::from(['sales' => '−١٠٪', 'price' => '2.50', 'delay' => '30', 'expense' => '1,500.000'])->toArray());
     }
 
+    /** ما أُغلق كلُّه بإشعارٍ لم يُدفع، وما أُغلق بعضُه بإشعارٍ وبعضُه بنقدٍ دُفع، والمسدَّدُ بعضُه ما زال مفتوحاً */
+    public function test_a_credit_note_is_not_a_payment(): void
+    {
+        $this->chart();
+        $close = function (string $day, array $parts) {
+            [$own] = $this->entry('2026-01-01', [[2, '100', '0', ['due_day' => '2026-02-01']], [4, '0', '100']], ['partner_odoo_id' => 7, 'move_type' => 'out_invoice']);
+            foreach ($parts as [$amount, $type]) {
+                [$other] = $this->entry($day, [[2, '0', $amount], [$type === 'entry' ? 1 : 4, $amount, '0']], ['partner_odoo_id' => 7, 'move_type' => $type]);
+                $this->reconcile($own, $other, $amount, $day);
+            }
+        };
+        $close('2026-02-11', [['100', 'entry']]);
+        $close('2026-02-21', [['60', 'out_refund'], ['40', 'entry']]);
+        $close('2026-03-01', [['100', 'out_refund']]);
+        $close('2026-03-05', [['99.999', 'entry']]);
+        $b = \App\Support\Metrics\Books\Books::forCompany($this->co->id);
+        $s = \App\Support\Metrics\Planning\Settling::read($b, 'receivable', '2026-09-09', []);
+        $this->assertSame([10 => 1, 20 => 1], (fn () => $this->paid[''])->call($s));
+    }
+
     /** حساباتٌ وعملاءُ بالأرقام نفسِها في شركتين: لكلٍّ نقدُه وعملتُه وعادةُ سداده */
     public function test_two_companies_with_the_same_account_and_partner_ids_keep_their_own_cash(): void
     {

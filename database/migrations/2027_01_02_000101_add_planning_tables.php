@@ -18,6 +18,9 @@ return new class extends Migration
         // موازنةٌ واحدةٌ لكلِّ شركةٍ وأساسٍ وسنةٍ ماليّة. والمحذوفةُ يُفرَّغ مفتاحُها فلا تحجزه
         if (! Schema::hasIndex('budgets', 'budgets_basis_key')) Schema::table('budgets', fn (Blueprint $t) => $t->unique('basis_key', 'budgets_basis_key'));
 
+        // عادةُ السداد تستثني ما أُغلق بإشعار: تُبلغ الإشعاراتُ بنوعها بدل قراءة صفِّ كلِّ دفعة
+        if (! Schema::hasIndex('odoo_ledger_lines', 'odoo_ledger_types')) Schema::table('odoo_ledger_lines', fn (Blueprint $t) => $t->index(['connection_id', 'move_type', 'odoo_id'], 'odoo_ledger_types'));
+
         if (! Schema::hasTable('budget_versions')) {
             Schema::create('budget_versions', function (Blueprint $t) {
                 $t->uuid('id')->primary();
@@ -75,6 +78,7 @@ return new class extends Migration
     public function down(): void
     {
         foreach (['planning_trials', 'planning_cash_floors', 'budget_months', 'budget_versions'] as $t) Schema::dropIfExists($t);
+        if (Schema::hasIndex('odoo_ledger_lines', 'odoo_ledger_types')) Schema::table('odoo_ledger_lines', fn (Blueprint $t) => $t->dropIndex('odoo_ledger_types'));
         if (Schema::hasIndex('budgets', 'budgets_basis_key')) Schema::table('budgets', fn (Blueprint $t) => $t->dropUnique('budgets_basis_key'));
         foreach (['basis', 'basis_key'] as $c) if (Schema::hasColumn('budgets', $c)) Schema::table('budgets', fn (Blueprint $t) => $t->dropColumn($c));
     }

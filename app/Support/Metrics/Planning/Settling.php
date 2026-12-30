@@ -48,13 +48,17 @@ final class Settling
             [$own, $other, $up] = $side === 'receivable' ? ['debit_line_odoo_id', 'credit_line_odoo_id', 'debit'] : ['credit_line_odoo_id', 'debit_line_odoo_id', 'credit'];
             $from = CarbonImmutable::parse($asOf, 'UTC')->subDays(self::LOOK_BACK_DAYS)->toDateString();
             $amount = Ledger::exactly('r.amount');
-            $one = Ledger::posted($s)->whereIn('l.account_odoo_id', $accounts)->where('l.entry_day', '>=', $from)->where('l.entry_day', '<', Ledger::after($asOf))->where("l.{$up}", '>', 0)
-                ->join('odoo_reconciles as r', fn ($j) => $j->on('r.connection_id', '=', 'l.connection_id')->on("r.{$own}", '=', 'l.odoo_id'))->whereNull('r.removed_at')->where('r.day', '<', Ledger::after($asOf))
-                ->leftJoin('odoo_ledger_lines as c', fn ($j) => $j->on('c.connection_id', '=', 'r.connection_id')->on('c.odoo_id', '=', "r.{$other}"))
-                ->groupBy('l.odoo_id', 'l.partner_odoo_id', 'l.entry_day', 'l.due_day', "l.{$up}")
-                ->selectRaw("l.partner_odoo_id as partner, l.entry_day as entry_on, coalesce(l.due_day, l.entry_day) as due_on, max(r.day) as paid_on, sum({$amount}) - " . Ledger::exactly("l.{$up}") . " as rest, sum(case when c.move_type in ('out_refund', 'in_refund') then 0 else {$amount} end) as in_money");
-            $q = DB::query()->fromSub($one, 'x')->where('x.rest', '>=', 0)->where('x.in_money', '>', 0)->groupBy('x.partner', 'x.entry_on', 'x.due_on', 'x.paid_on')
-                ->orderBy('x.partner')->orderBy('x.entry_on')->orderBy('x.due_on')->orderBy('x.paid_on')->selectRaw('x.partner, x.entry_on, x.due_on, x.paid_on, count(*) as n');
+            $whole = Ledger::exactly("l.{$up}");
+            $matched = fn () => DB::table('odoo_reconciles as r')->where('r.connection_id', $s->connection_id)->whereNull('r.removed_at')->where('r.day', '<', Ledger::after($asOf))->groupBy("r.{$own}");
+            // الإشعاراتُ تُبلغ بفهرسها، فلا يُقرأ صفُّ كلِّ دفعةٍ ليُعرف نوعُها
+            $credited = $matched()->join('odoo_ledger_lines as c', fn ($j) => $j->on('c.connection_id', '=', 'r.connection_id')->on('c.odoo_id', '=', "r.{$other}"))->whereIn('c.move_type', ['out_refund', 'in_refund'])
+                ->selectRaw("r.{$own} as line, sum({$amount}) as amount");
+            $q = Ledger::posted($s)->whereIn('l.account_odoo_id', $accounts)->where('l.entry_day', '>=', $from)->where('l.entry_day', '<', Ledger::after($asOf))->where("l.{$up}", '>', 0)
+                ->joinSub($matched()->selectRaw("r.{$own} as line, sum({$amount}) as amount, max(r.day) as paid_on"), 'p', 'p.line', '=', 'l.odoo_id')
+                ->leftJoinSub($credited, 'f', 'f.line', '=', 'l.odoo_id')
+                ->whereRaw("p.amount >= {$whole}")->whereRaw('p.amount > coalesce(f.amount, 0)')
+                ->groupByRaw('l.partner_odoo_id, l.entry_day, coalesce(l.due_day, l.entry_day), p.paid_on')->orderBy('l.partner_odoo_id')->orderBy('l.entry_day')->orderByRaw('coalesce(l.due_day, l.entry_day)')->orderBy('p.paid_on')
+                ->selectRaw('l.partner_odoo_id as partner, l.entry_day as entry_on, coalesce(l.due_day, l.entry_day) as due_on, p.paid_on as paid_on, count(*) as n');
             $key = 'planning:settling:' . sha1(implode('|', [$s->id, $side, $asOf, (string) $b->at('aging', $asOf)->through, implode(',', $accounts),
                 DB::table('odoo_reconciles')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereNull('removed_at')->count()]));
             // المحفوظُ أعدادٌ وأيّامٌ مجموعة، لا صفٌّ لكلِّ فاتورة
