@@ -4,6 +4,7 @@ namespace App\Support\Ai\Privacy;
 
 use App\Models\AiModel;
 use App\Models\AiProvider;
+use App\Support\Platform\SchemaCache;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Privacy/OutboundPolicy.php
@@ -18,6 +19,15 @@ final class OutboundPolicy
 
     /** فعلُ التدقيق: جولةٌ خرجت أرقامُها الشخصيةُ رموزاً، لأن لا مزوّدَ لها يحمل «مقيد» */
     public const HID = 'إخفاءُ أرقامٍ شخصيةٍ عن مزوّد ذكاء';
+
+    /** لمن يكتب سقفاً قبل أن تصل هجرتُه: لا يُقال «حُفظ» لما لا عمودَ له */
+    public const LATE = 'السقفُ ينتظر تحديثَ قاعدة البيانات (php artisan migrate)، فلم يُحفَظ شيء';
+
+    /** أوصلت هجرةُ السقف؟ الشيفرةُ تُنشر قبلها، وبينهما لا سقفَ لأحدٍ كما كان */
+    public static function ready(): bool
+    {
+        return SchemaCache::hasColumns('ai_providers', ['max_classification', 'is_local']) && SchemaCache::hasColumn('ai_models', 'max_classification');
+    }
 
     /** سببُ المنع أو null. يُقرأ من القاعدة الآن: السقفُ قد يُخفَض في وسط جولةٍ طويلة */
     public static function refuses(AiModel $model, string $level): ?string

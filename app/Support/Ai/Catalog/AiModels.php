@@ -6,6 +6,7 @@ use App\Models\AiModel;
 use App\Models\AiProvider;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
 use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\Tri;
 
@@ -462,7 +463,8 @@ final class AiModels
         // سقفٌ أضيق من سقف المزوّد (C-013). و`provider` يعيده إلى سقف المزوّد وحدَه
         if (($c = $input['max_classification'] ?? null) !== null) {
             if ($c !== 'provider' && ! Classification::known((string) $c)) return self::fail('درجةٌ غيرُ معروفة');
-            $patch['max_classification'] = $c === 'provider' ? null : (string) $c;
+            if ($c !== 'provider' && ! OutboundPolicy::ready()) return self::fail(OutboundPolicy::LATE);
+            if (OutboundPolicy::ready()) $patch['max_classification'] = $c === 'provider' ? null : (string) $c;
         }
 
         if ($patch === []) return self::fail('لا تغييرَ في التهيئة');

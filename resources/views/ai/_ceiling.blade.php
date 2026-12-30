@@ -1,5 +1,6 @@
-{{-- أعلى درجةٍ تُرسَل إلى المزوّد (C-013). $new: مزوّدٌ يُضاف الآن فيلزمه اختيار، وغيرُه يبقى «لم يُحدَّد» --}}
+{{-- أعلى درجةٍ تُرسَل إلى المزوّد (C-013). $new: مزوّدٌ يُضاف الآن فيلزمه اختيار، وغيرُه يبقى «لم يُحدَّد». وقبل هجرته لا يُعرض ما لا يُحفظ --}}
 @php($LV = \App\Support\Ai\Privacy\Classification::class)
+@if (\App\Support\Ai\Privacy\OutboundPolicy::ready())
 <label class="fld">
     <span>أعلى درجة تُرسَل إليه@if ($new)<b class="req">*</b>@endif</span>
     <select name="max_classification" @required($new)>
@@ -14,3 +15,4 @@
     <span><input type="checkbox" name="is_local" value="1" @checked($local)> يعمل على خادم داخل الشركة</span>
     <small class="mut">وصف لا يرفع السقف ولا يخفضه.</small>
 </label>
+@endif

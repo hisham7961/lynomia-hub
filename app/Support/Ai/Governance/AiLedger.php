@@ -4,6 +4,7 @@ namespace App\Support\Ai\Governance;
 
 use App\Models\AiUsageEvent;
 use App\Support\Ai\Ask\AskFailures;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,12 @@ final class AiLedger
     public const STATUSES  = ['reserved', 'ok', 'failed', 'released', 'expired'];
     public const RELATIONS = ['initial', 'retry', 'fallback'];
 
+    /** أوصلت هجرةُ الكلفة المتأخرة؟ الدفترُ يُفتح ويُسوّى قبلها كما كان، بلا معرّف نداء */
+    public static function tracksBills(): bool
+    {
+        return SchemaCache::hasColumns('ai_usage_events', ['call_id', 'billed_at']);
+    }
+
     /**
      * **يفتح صفَّ محاولةٍ قبل النداء** — بحالةِ `reserved`.
      *
@@ -55,8 +62,6 @@ final class AiLedger
         $e->id = (string) \Illuminate\Support\Str::uuid();
 
         $e->fill([
-            // معرّفُ الصفّ نفسُه هو معرّفُ النداء عند البوّابة، ويُكتب قبل النداء: مسارٌ يموت في وسطه تُعرف كلفتُه بعد (C-006)
-            'call_id'        => ($ctx['call'] ?? true) ? $e->id : null,
             'request_id'     => (string) ($ctx['request_id'] ?? \Illuminate\Support\Str::uuid()),
             'correlation'    => self::clip($ctx['correlation'] ?? null, 64),
             'parent_id'      => $ctx['parent_id'] ?? null,
@@ -80,7 +85,10 @@ final class AiLedger
             'budget_id'      => $ctx['budget_id'] ?? null,
             'period_key'     => self::clip($ctx['period_key'] ?? null, 24),
             'started_at'     => now(),
-        ])->save();
+        ]);
+        // معرّفُ الصفّ نفسُه هو معرّفُ النداء عند البوّابة، ويُكتب قبل النداء: مسارٌ يموت في وسطه تُعرف كلفتُه بعد (C-006)
+        if (self::tracksBills() && ($ctx['call'] ?? true)) $e->forceFill(['call_id' => $e->id]);
+        $e->save();
 
         return $e;
     }
@@ -180,7 +188,7 @@ final class AiLedger
             'max_output_tokens' => isset($diag['max_output']) ? max(0, (int) $diag['max_output']) : null,
             'tool_requested'    => in_array($tool, \App\Support\Ai\Ask\AskTools::names(), true) ? $tool : null,
             // بوّابةٌ لا تأخذ معرّفَنا تردّ بمعرّفها هي، فبه تُطابَق كلفتُه
-            'call_id'           => self::clip($diag['call'] ?? null, 120),
+            'call_id'           => self::tracksBills() ? self::clip($diag['call'] ?? null, 120) : null,
         ], static fn ($v) => $v !== null));
     }
 
@@ -248,7 +256,7 @@ final class AiLedger
         $row = fn (string $status) => AiUsageEvent::query()->whereKey($e->id)->where('status', $status);
 
         if ($row('reserved')->whereNull('settled_at')->update(['settled_at' => now()]) === 1) return 'held';
-        if ($row('expired')->whereNull('billed_at')->update(['status' => 'reserved']) === 1) return 'late';
+        if ($row('expired')->when(self::tracksBills(), fn (Builder $q) => $q->whereNull('billed_at'))->update(['status' => 'reserved']) === 1) return 'late';
 
         return null;
     }
@@ -262,6 +270,7 @@ final class AiLedger
     public static function unbilled(?Builder $q = null): Builder
     {
         $q ??= AiUsageEvent::query();
+        if (! self::tracksBills()) return $q->whereRaw('1 = 0');
         $q->whereNotNull('call_id')->whereNull('billed_at')
             ->whereIn('status', ['ok', 'failed', 'expired'])->where('cost_source', '!=', AiCost::REPORTED)
             ->where(fn (Builder $w) => $w->whereNull('http_status')->orWhereNotIn('http_status', AiCost::TURNED_AWAY)

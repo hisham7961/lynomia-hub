@@ -8,6 +8,7 @@ use App\Support\Ai\Catalog\AiCatalog;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Catalog\AiProviders;
 use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Platform\Settings;
@@ -125,14 +126,14 @@ class AiProviderController extends Controller
         [$rules, $names] = $this->rulesFor($key, $fields);
         $rules['label'] = ['nullable', 'string', 'max:191'];
         $names['label'] = 'الاسم المعروض';
-        // المزوّدُ الجديد لا يُضاف بلا سقف (عقد الدفعة 5، بند 2). والقائمُ «لم يُحدَّد» حتى يُكتب
-        $rules['max_classification'] = ['required', 'string', 'in:' . implode(',', Classification::levels())];
+        // المزوّدُ الجديد لا يُضاف بلا سقف (عقد الدفعة 5، بند 2). والقائمُ «لم يُحدَّد» حتى يُكتب، ومثلُه ما أُضيف قبل هجرة السقف
+        $rules['max_classification'] = [OutboundPolicy::ready() ? 'required' : 'nullable', 'string', 'in:' . implode(',', Classification::levels())];
         $names['max_classification'] = 'أعلى درجة تُرسَل إليه';
 
         $v = validator($r->all(), $rules, [], $names);
         if ($v->fails()) return $this->backSafely($r, $key)->withErrors($v);
 
-        $res = AiProviders::add($key, trim((string) $r->input('label', '')), $fields, (string) $r->input('max_classification'), $r->boolean('is_local'));
+        $res = AiProviders::add($key, trim((string) $r->input('label', '')), $fields, $r->input('max_classification') ?: null, $r->boolean('is_local'));
         if (! $res['ok']) return $this->backSafely($r, $key)->withErrors(['catalog_key' => (string) $res['error']]);
 
         return redirect()->route('ai.providers.index')

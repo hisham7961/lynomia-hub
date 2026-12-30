@@ -3,8 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Support\Ai\Governance\AiBills;
+use App\Support\Ai\Governance\AiLedger;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Schema;
 
 /** كلفةُ نداءاتٍ لم تصل مع أجوبتها، من سجلِّ إنفاق البوّابة (`AiBills`). ولا اتّصالَ إن لم ينتظرها نداء */
 class HubAiBills extends Command
@@ -14,7 +14,7 @@ class HubAiBills extends Command
 
     public function handle(): int
     {
-        if (! Schema::hasColumn('ai_usage_events', 'call_id')) return self::SUCCESS;
+        if (! AiLedger::tracksBills()) return self::SUCCESS;
 
         $r = AiBills::collect();
         $this->info("نداءاتٌ تنتظر كلفتَها: {$r['waiting']}، ووصلت كلفةُ {$r['billed']}");

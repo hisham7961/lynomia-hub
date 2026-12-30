@@ -208,6 +208,7 @@
                     <label><span>وسوم</span>
                         <input type="text" name="tags" maxlength="300" value="{{ implode(',', (array) $m->tags) }}">
                         <small class="mut">مفصولةٌ بفاصلة.</small></label>
+                    @if (\App\Support\Ai\Privacy\OutboundPolicy::ready())
                     <label class="fld"><span>أعلى درجة تُرسَل إليه</span>
                         <select name="max_classification">
                             <option value="provider">كسقف المزوّد</option>
@@ -216,6 +217,7 @@
                             @endforeach
                         </select>
                         <small class="mut">الأدنى من سقفه وسقف المزوّد هو الذي يسري. <a href="{{ route('ai.levels') }}">ما في كل درجة</a></small></label>
+                    @endif
                     <div><button class="btn sm">💾 احفظ التهيئة</button></div>
                 </form>
             </details>

@@ -6,6 +6,7 @@ use App\Models\AiProvider;
 use Illuminate\Support\Str;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
 use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Platform\Redactor;
 
 /**
@@ -110,6 +111,7 @@ final class AiProviders
     public static function add(string $catalogKey, string $label, array $input, ?string $ceiling = null, bool $local = false): array
     {
         if ($ceiling !== null && ! Classification::known($ceiling)) return self::fail('درجةٌ غيرُ معروفة');
+        if (($ceiling !== null || $local) && ! OutboundPolicy::ready()) return self::fail(OutboundPolicy::LATE);
 
         if (! AiCatalog::exists($catalogKey)) {
             return self::fail('مزوّدٌ غيرُ معروفٍ في الكتالوج');
@@ -139,13 +141,11 @@ final class AiProviders
             'enabled'          => false,        // **الإنشاءُ لا يُشغّل** — التشغيلُ قرارٌ ثانٍ صريح
             'credential_name'  => $name,
             'config'           => self::safeConfig($catalogKey, $split['config']),
-            'max_classification' => $ceiling,
-            'is_local'         => $local,
             'credential_state' => AiCatalog::secretState(true, false),   // `configured`
             'health'           => 'UNKNOWN',
             'created_by'       => auth()->id(),
             'updated_by'       => auth()->id(),
-        ]);
+        ] + (OutboundPolicy::ready() ? ['max_classification' => $ceiling, 'is_local' => $local] : []));
 
         self::trace('إضافة مزوّد ذكاء', $provider, [
             'catalog_key'     => $catalogKey,
@@ -288,6 +288,7 @@ final class AiProviders
     public static function setCeiling(AiProvider $provider, ?string $ceiling, bool $local): array
     {
         if ($ceiling !== null && ! Classification::known($ceiling)) return self::fail('درجةٌ غيرُ معروفة');
+        if (! OutboundPolicy::ready()) return self::fail(OutboundPolicy::LATE);
 
         $before = ['ceiling' => $provider->max_classification, 'local' => (bool) $provider->is_local];
         $provider->forceFill(['max_classification' => $ceiling, 'is_local' => $local, 'updated_by' => auth()->id()])->save();

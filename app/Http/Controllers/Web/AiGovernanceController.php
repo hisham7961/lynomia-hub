@@ -249,7 +249,7 @@ class AiGovernanceController extends Controller
             ->selectRaw('SUM(COALESCE(total_tokens, 0)) AS tok')
             ->selectRaw('SUM(COALESCE(cost_micro, 0)) AS cost')
             ->selectRaw('SUM(CASE WHEN cost_micro IS NULL AND status IN (\'ok\',\'failed\') THEN 1 ELSE 0 END) AS unk')
-            ->selectRaw('SUM(CASE WHEN billed_at IS NOT NULL THEN 1 ELSE 0 END) AS late_n')
+            ->when(AiLedger::tracksBills(), fn ($q) => $q->selectRaw('SUM(CASE WHEN billed_at IS NOT NULL THEN 1 ELSE 0 END) AS late_n'))
             ->first();
 
         $bySource = (clone $base())

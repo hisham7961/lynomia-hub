@@ -143,7 +143,7 @@
             @if ($out = \App\Support\Ai\Privacy\OutboundPolicy::leavesOut($p->max_classification))
                 <div class="sub mut us-wide">بهذا السقف لا يخدم: {{ implode('، ', $out) }}.</div>
             @endif
-            @if ($manage ?? true)
+            @if (($manage ?? true) && \App\Support\Ai\Privacy\OutboundPolicy::ready())
                 <details>
                     <summary class="mut">🔒 ما يستقبله هذا المزوّد</summary>
                     <form method="POST" action="{{ route('ai.providers.ceiling', $p) }}" class="grid">@csrf
