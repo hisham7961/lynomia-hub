@@ -7,7 +7,6 @@ use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
 use App\Models\AiHold;
 use App\Models\AiRun;
-use App\Models\Project;
 use App\Models\User;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Ai\Workforce\Acts;
@@ -20,7 +19,6 @@ use App\Support\Ai\Workforce\Roles;
 use App\Support\Ai\Workforce\Staff;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /** **«الموظفون الرقميون» في مركز الذكاء.** كلُّ قرارٍ في `Support\Ai\Workforce`، وهنا البابُ والردّ */
 class AiWorkforceController extends Controller
@@ -60,13 +58,12 @@ class AiWorkforceController extends Controller
     {
         $u = $this->user();
         $d = $this->one($u, $deployment);
-        $draft = AiDeploymentVersion::query()->with('responsible')->where('deployment_id', $d->id)->where('state', 'draft')->latest('number')->first();
 
         return view('ai.workforce_show', ['sections' => AiAccess::sections($u), 'section' => 'workforce', 'd' => $d, 'c' => Board::card($u, $d), 'role' => Roles::get($d->role_key),
-            'inForce' => $d->version === null ? null : Board::terms($d->version), 'draft' => $draft === null ? null : Board::terms($draft) + ['no' => Staff::cannotDecide($u, $d, $draft)],
+            'inForce' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d),
             'past' => $d->versions()->with('responsible')->whereIn('state', ['approved', 'rejected'])->when($d->version_id, fn ($q, $id) => $q->whereKeyNot($id))->limit(10)->get()->map(Board::terms(...))->all(),
             'runs' => AiRun::query()->where('deployment_id', $d->id)->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get()->map(fn (AiRun $r) => Board::brief($u, $r))->all(),
-            'people' => Door::manages($u, $d->company_id) ? Staff::people($d->company_id) : [], 'model' => Judge::modelWhyNot(), 'levels' => Acts::LEVEL_WORDS, 'projects' => self::projects($d), 'needsProject' => self::needsProject()]);
+            'people' => Door::manages($u, $d->company_id) ? Staff::people($d->company_id) : [], 'model' => Judge::modelWhyNot(), 'levels' => Acts::LEVEL_WORDS, 'projects' => Orders::projects($u, $d), 'needsProject' => Orders::needsProject()]);
     }
 
     public function store(Request $r)
@@ -111,26 +108,9 @@ class AiWorkforceController extends Controller
     {
         $u = $this->user();
         $d = $this->one($u, $deployment);
-        $in = $r->validate(['title' => ['nullable', 'string', 'max:300'], 'what' => ['nullable', 'string', 'max:4000'], 'due' => ['nullable', 'date_format:Y-m-d'], 'task' => ['nullable', 'uuid'],
-            'project' => [Rule::requiredIf(! $r->filled('task') && self::needsProject()), 'nullable', Rule::in(array_keys(self::projects($d)))]], ['project.required' => 'اختر المشروع', 'project.in' => 'المشروع خارج ما تراه في هذه الشركة']);
-        if (filled($in['task'] ?? null)) return $this->said(Orders::hand($u, $d, (string) $in['task']), 'أُسندت إليه المهمة، ويبدأ خلال دقيقة أو دقيقتين.');
-        $res = Orders::give($u, $d, (string) ($in['title'] ?? ''), (string) ($in['what'] ?? ''), $in['due'] ?? null, $in['project'] ?? null);
+        $res = Orders::place($u, $d, $r->validate(Orders::rules($u, $d, ! $r->filled('task')), Orders::SAYS, Orders::NAMES));
 
         return $this->said($res, 'أُسندت إليه المهمة، ويبدأ خلال دقيقة أو دقيقتين.', isset($res['task']) ? route('m.show', ['tasks', $res['task']->id]) : null);
-    }
-
-    /** أتطلب المهمّةُ مشروعاً؟ من سجلّ الوحدة لا من هنا */
-    private static function needsProject(): bool
-    {
-        return (bool) (collect((array) (hub_mod('tasks')['fields'] ?? []))->firstWhere('key', 'projectId')['required'] ?? false);
-    }
-
-    /** مشاريعُ شركته ممّا يعرضه نموذجُ المهمّة لهذا القارئ @return array<string, string> */
-    private static function projects(AiDeployment $d): array
-    {
-        $mine = Project::query()->where('company_id', $d->company_id)->pluck('id')->flip();
-
-        return array_filter(hub_ref_options_scoped('projects'), fn ($id) => isset($mine[$id]), ARRAY_FILTER_USE_KEY);
     }
 
     public function hold(Request $r)

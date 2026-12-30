@@ -89,7 +89,7 @@ final class Board
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
             'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
             'cost' => $d !== null && Door::seesCost($u, $d) ? Money::ofRun($r->id) : null,
-            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && $d !== null && Door::runs($u, $d)];
+            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && Orders::mayNotRestart($u, $r) === null];
     }
 
     /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً. ومن حُجب عنه مسؤولُها فله ما ينتظر قرارَه وحدَه @return list<array<string, mixed>> */
@@ -123,7 +123,7 @@ final class Board
         $his = $digital === true;
 
         return ['runs' => $runs, 'his' => $his, 'who' => $digital === false ? Orders::whoCanTake($u, $t) : [], 'first' => collect($runs)->contains(fn (array $r) => $r['can_decide'] || $r['can_return'] || $r['can_restart']),
-            'take' => $his && ! hub_is_closed($t->status) && hub_can($u, 'tasks', 'e') && ! hub_needs_approval($u, 'tasks', 'e')];
+            'take' => $his && Orders::cannotTake($u, $t) === null];
     }
 
     /** أسماءُ من بيده كلُّ مهمّةٍ في صفحةٍ واحدة، باستعلامٍ واحد، ولا استعلامَ إن لم تكن فيها واحدة @param iterable<object> $rows @return array<string, string> بمعرّف الموظف الرقمي */
@@ -188,6 +188,15 @@ final class Board
         return ['employees' => $seen->map(fn (AiDeployment $d) => self::card($u, $d))->values()->all(), 'waiting' => self::waiting($u, $seen),
             'holds' => HoldBook::standing($companies)->where('scope', '!=', 'deployment')->map(fn (AiHold $h) => self::hold($u, $h) + ['company' => $h->company_id === null ? null : Company::query()->whereKey($h->company_id)->value('name_ar')])->values()->all(),
             'can_stop' => self::widerStops($u, $companies), 'off' => array_values(array_diff($seen->pluck('company_id')->unique()->all(), CompanyFeatures::onlyEnabled(Judge::FEATURE, $companies)))];
+    }
+
+    /** ما ينتظر الاعتمادَ من شروطه، وهل يعتمده هذا القارئ، ولماذا لا @return array<string, mixed>|null */
+    public static function draft(User $u, AiDeployment $d): ?array
+    {
+        $v = Staff::waitingTerms($d);
+        $no = $v === null ? null : Staff::cannotDecide($u, $d, $v);
+
+        return $v === null ? null : self::terms($v) + ['can_decide' => $no === null, 'why_not' => $no];
     }
 
     /** @return array<string, mixed> شروطُ نسخةٍ كما تُقرأ */

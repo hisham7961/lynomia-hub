@@ -2,11 +2,17 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\AiDeploymentVersion;
 use App\Models\AiHold;
+use App\Models\AiProposal;
 use App\Models\AiRun;
+use App\Models\Task;
+use App\Models\User;
+use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Workforce\Board;
 use App\Support\Ai\Workforce\Door;
 use App\Support\Ai\Workforce\Drafts;
+use App\Support\Ai\Workforce\FollowUp;
 use App\Support\Ai\Workforce\HoldBook;
 use App\Support\Ai\Workforce\Judge;
 use App\Support\Ai\Workforce\Orders;
@@ -15,9 +21,19 @@ use App\Support\Platform\Api;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** الموظفون الرقميون على الجوال: يقرأ ما تعرضه الشاشة (`Board`)، ويوقف، ويقبل الناتج أو يعيده. الشروطُ تُكتب وتُعتمد على الويب */
+/**
+ * الموظفون الرقميون على الجوال: يقرأ ما تعرضه الشاشة (`Board`)، ويفعل ما تفعله بالخدمة نفسِها. الشروطُ تُكتب على الويب، وتُقرأ وتُعتمد من هنا.
+ * والردُّ بكوده: 404 لما لا يراه، و403 لما ليس له أن يفعله، و422 لما لا يصحّ الآن.
+ */
 class MobileWorkforceController extends MobileWorkflowController
 {
+    /** غرضُ التصعيد لاعتماد الشروط أو رفضها، كما تطلبه شاشتُها في الويب */
+    public const STEPUP_TERMS = 'action:workforce:terms';
+
+    private const NAMES = ['scope' => 'نطاق الإيقاف', 'deployment' => 'الموظف الرقمي', 'company' => 'الشركة', 'why' => 'السبب', 'decision' => 'القرار', 'seal' => 'بصمة الشروط'];
+
+    private const SAYS = ['deployment.required_if' => 'اختر الموظف الرقمي', 'company.required_if' => 'اختر الشركة', 'why.required' => 'اكتب السبب', 'why.required_if' => 'اكتب سبب الرفض', 'seal.required_if' => 'اقرأ الشروط ثم اعتمدها'];
+
     private function door(Request $r, bool $section = true): ?Response
     {
         $this->tagMobile($r);
@@ -47,7 +63,10 @@ class MobileWorkforceController extends MobileWorkflowController
         $d = Staff::find($u, $deployment);
         if ($d === null) return self::gone();
 
-        return $this->ok(['employee' => Board::card($u, $d), 'terms' => $d->version === null ? null : Board::terms($d->version), 'not_working' => Judge::modelWhyNot(),
+        $card = Board::card($u, $d);
+
+        return $this->ok(['employee' => $card, 'terms' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d), 'not_working' => Judge::modelWhyNot(),
+            'give' => $card['can']['give'] ? ['needs_project' => Orders::needsProject(), 'projects' => self::pairs(Orders::projects($u, $d))] : null,
             'runs' => AiRun::query()->where('deployment_id', $d->id)->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get()->map(fn (AiRun $x) => Board::brief($u, $x))->values()->all()]);
     }
 
@@ -58,8 +77,84 @@ class MobileWorkforceController extends MobileWorkflowController
         $u = $r->user();
         $t = Drafts::task($u, $task);
 
-        return $t === null ? self::gone() : $this->ok(['task' => ['id' => (string) $t->id, 'title' => (string) $t->title, 'status' => (string) $t->status, 'digital' => Board::digital($u, $t)],
-            'rounds' => array_map(self::round(...), Board::ofTask($u, $task))]);
+        return $t === null ? self::gone() : $this->ok(self::work($u, $t));
+    }
+
+    /** مهمّةٌ وجولاتُه عليها، وأللقارئ أن يسحبها منه أو يُسندها إلى موظفٍ رقمي @return array<string, mixed> */
+    private static function work(User $u, Task $t): array
+    {
+        $p = Board::panel($u, $t);
+
+        return ['task' => ['id' => (string) $t->id, 'title' => (string) $t->title, 'status' => (string) $t->status, 'digital' => Board::digital($u, $t)], 'rounds' => array_map(self::round(...), $p['runs']), 'can_take' => $p['take'], 'give_to' => self::pairs($p['who'])];
+    }
+
+    /** @param array<string, string> $of @return list<array{id: string, name: string}> */
+    private static function pairs(array $of): array
+    {
+        return array_map(fn ($id, string $n) => ['id' => (string) $id, 'name' => $n], array_keys($of), array_values($of));
+    }
+
+    /** ما لا يصحّ الآن، بكلام الخدمة @param array{ok:bool, why?:string} $res */
+    private static function refused(array $res): Response
+    {
+        return Api::error(Api::VALIDATION_FAILED, 422, (string) ($res['why'] ?? 'تعذّر ذلك'));
+    }
+
+    /** `POST ops/workforce/{deployment}/terms/{version}` {decision: approve|reject, seal, why} — خلف تأكيد الهوية. وما تغيّر بعد أن قُرئ `VERSION_CONFLICT` */
+    public function terms(Request $r, string $deployment, string $version): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+
+        // بابُ القسم داخلَ عدم التكرار: من رفض شروطاً سُمّي فيها وحدَها لا يبقى له بابُه، والإعادةُ تعيد له جوابَه
+        return $this->idempotent($r, function () use ($r, $deployment, $version): Response {
+            if ($deny = $this->door($r)) return $deny;
+            $u = $r->user();
+            $d = Staff::find($u, $deployment);
+            $v = $d === null ? null : AiDeploymentVersion::query()->where('deployment_id', $d->id)->find($version);
+            if ($d === null || $v === null) return self::gone();
+            if ($v->state === 'draft' && ($no = Staff::cannotDecide($u, $d, $v)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $in = $r->validate(['decision' => ['required', 'string', 'in:approve,reject'], 'seal' => ['required_if:decision,approve', 'nullable', 'string', 'max:128'], 'why' => ['required_if:decision,reject', 'nullable', 'string', 'max:300']], self::SAYS, self::NAMES);
+            if ($resp = $this->requireStepUp($r, self::STEPUP_TERMS)) return $resp;
+            $res = $in['decision'] === 'approve' ? Staff::approve($u, $d, $v, (string) $in['seal']) : Staff::reject($u, $d, $v, (string) $in['why']);
+            if (! $res['ok']) return empty($res['changed']) ? self::refused($res) : Api::error(Api::VERSION_CONFLICT, 409, (string) ($res['why'] ?? ''));
+            $d = Staff::find($u, $deployment);
+
+            return $this->ok(['terms' => Board::terms($v->fresh(['responsible'])), 'employee' => $d === null ? null : Board::card($u, $d)]);
+        });
+    }
+
+    /** `POST ops/workforce/{deployment}/tasks` {title, what, due, project} لعملٍ جديد، أو {task} لمهمّةٍ قائمة */
+    public function give(Request $r, string $deployment): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $deployment): Response {
+            $u = $r->user();
+            $d = Staff::find($u, $deployment);
+            if ($d === null) return self::gone();
+            $new = ! $r->filled('task');
+            if (($no = Orders::mayNotGive($u, $d, $new)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $in = $r->validate(Orders::rules($u, $d, $new), Orders::SAYS, Orders::NAMES);
+            $res = Orders::place($u, $d, $in);
+
+            return $res['ok'] ? $this->ok(self::work($u, $res['task'] ?? Task::query()->findOrFail($in['task'])), 201) : self::refused($res);
+        });
+    }
+
+    /** `POST ops/workforce/tasks/{task}/take` — تعود المهمّةُ إلى البشر */
+    public function take(Request $r, string $task): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $task): Response {
+            $u = $r->user();
+            $t = Drafts::task($u, $task);
+            if ($t === null) return self::gone();
+            if (($no = Orders::mayNotTake($u, $t)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $res = Orders::take($u, $task);
+
+            return $res['ok'] ? $this->ok(self::work($u, $t->refresh())) : self::refused($res);
+        });
     }
 
     /** بلا روابطِ شاشاتِ الويب @param array<string, mixed> $x @return array<string, mixed> */
@@ -76,13 +171,13 @@ class MobileWorkforceController extends MobileWorkflowController
         return $this->idempotent($r, function () use ($r): Response {
             $u = $r->user();
             $in = $r->validate(['scope' => ['required', 'string', 'in:' . implode(',', array_keys(HoldBook::SCOPES))], 'deployment' => ['nullable', 'required_if:scope,deployment', 'string', 'max:36'],
-                'company' => ['nullable', 'required_if:scope,company', 'string', 'max:36'], 'why' => ['required', 'string', 'max:300']]);
+                'company' => ['nullable', 'required_if:scope,company', 'string', 'max:36'], 'why' => ['required', 'string', 'max:300']], self::SAYS, self::NAMES);
             $d = $in['scope'] === 'deployment' ? Staff::find($u, $in['deployment']) : null;
             if ($in['scope'] === 'deployment' && $d === null) return self::gone();
             if (! HoldBook::mayPlace($u, $in['scope'], $in['company'] ?? null, $d)) return Api::error(Api::FORBIDDEN, 403, 'لا تملك هذا الإيقاف');
             $res = HoldBook::place($u, $in['scope'], $in['why'], $in['company'] ?? null, $d);
 
-            return $res['ok'] && isset($res['hold']) ? $this->ok(['hold' => Board::hold($u, $res['hold']->fresh())], 201) : Api::error(Api::VALIDATION_FAILED, 422, (string) ($res['why'] ?? ''));
+            return $res['ok'] && isset($res['hold']) ? $this->ok(['hold' => Board::hold($u, $res['hold']->fresh())], 201) : self::refused($res);
         });
     }
 
@@ -95,9 +190,9 @@ class MobileWorkforceController extends MobileWorkflowController
             $u = $r->user();
             $h = AiHold::query()->find($hold);
             if ($h === null || ! HoldBook::mayLift($u, $h)) return self::gone();
-            $res = HoldBook::lift($u, $h, (string) $r->validate(['why' => ['required', 'string', 'max:300']])['why']);
+            $res = HoldBook::lift($u, $h, (string) $r->validate(['why' => ['required', 'string', 'max:300']], self::SAYS, self::NAMES)['why']);
 
-            return $res['ok'] ? $this->ok(['lifted' => true]) : Api::error(Api::VALIDATION_FAILED, 422, (string) ($res['why'] ?? ''));
+            return $res['ok'] ? $this->ok(['lifted' => true]) : self::refused($res);
         });
     }
 
@@ -110,10 +205,56 @@ class MobileWorkforceController extends MobileWorkflowController
     /** `POST ops/workforce/runs/{run}/return` {why} */
     public function giveBack(Request $r, string $run): Response
     {
-        return $this->decide($r, $run, fn ($u, AiRun $x) => Orders::giveBack($u, $x, (string) $r->validate(['why' => ['required', 'string', 'max:1000']])['why']));
+        return $this->decide($r, $run, fn ($u, AiRun $x) => Orders::giveBack($u, $x, (string) $r->validate(['why' => ['required', 'string', 'max:1000']], ['why.required' => 'اكتب ما ينقصها ليُصلحه'], ['why' => 'ما ينقصها'])['why']));
     }
 
-    /** @param \Closure(\App\Models\User, AiRun): array{ok:bool, why?:string} $do */
+    /** `POST ops/workforce/runs/{run}/again` — ما توقّف يعود إلى الصفّ */
+    public function again(Request $r, string $run): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $run): Response {
+            $u = $r->user();
+            $x = AiRun::query()->with('deployment')->find($run);
+            // يعرف به من يرى مهمّتَه أو يرى الموظفَ نفسَه
+            if ($x === null || (Drafts::task($u, $x->task_id) === null && Staff::find($u, $x->deployment_id) === null)) return self::gone();
+            if (($no = Orders::mayNotRestart($u, $x)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $res = Orders::again($u, $x);
+
+            return $res['ok'] ? $this->ok(['round' => self::round(Board::run($u, $x->fresh(['deployment'])))]) : self::refused($res);
+        });
+    }
+
+    /** `POST ops/workforce/runs/{run}/followup` — تُفتح مهمّةُ المتابعة التي اقترحها، ولا يُحسم بها أمرُ المسودة */
+    public function followUp(Request $r, string $run): Response
+    {
+        return $this->judge($r, $run, fn (User $u, AiProposal $p) => ProposalService::apply($u, $p));
+    }
+
+    /** `POST ops/workforce/runs/{run}/followup/reject` {reason} */
+    public function followUpReject(Request $r, string $run): Response
+    {
+        return $this->judge($r, $run, fn (User $u, AiProposal $p) => ProposalService::reject($u, $p, (string) $r->validate(['reason' => ['required', 'string', 'max:290']], ['reason.required' => 'اكتب سببَ الرفض'], ['reason' => 'السبب'])['reason']));
+    }
+
+    /** @param \Closure(User, AiProposal): array{ok:bool, why?:string} $do */
+    private function judge(Request $r, string $run, \Closure $do): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $run, $do): Response {
+            $u = $r->user();
+            $x = AiRun::query()->with('deployment')->find($run);
+            if ($x === null || ! Drafts::readable($u, $x)) return self::gone();   // الاقتراحُ يُقرأ مع مسودته وحدَها
+            if (! FollowUp::may($u)) return Api::error(Api::FORBIDDEN, 403, 'المتابعة مهمة جديدة، وليس لك إنشاء المهام مباشرة');
+            $p = FollowUp::openOf($x);
+            $res = $p === null ? ['ok' => false, 'why' => 'لا اقتراح ينتظر حكماً في هذه الجولة'] : $do($u, $p);
+
+            return $res['ok'] ? $this->ok(['round' => self::round(Board::run($u, $x->fresh(['deployment'])))]) : self::refused($res);
+        });
+    }
+
+    /** @param \Closure(User, AiRun): array{ok:bool, why?:string} $do */
     private function decide(Request $r, string $run, \Closure $do): Response
     {
         if ($deny = $this->door($r, false)) return $deny;
@@ -125,7 +266,7 @@ class MobileWorkforceController extends MobileWorkflowController
             if (Drafts::cannotDecide($u, $x) !== null) return Api::error(Api::FORBIDDEN, 403, (string) Drafts::cannotDecide($u, $x));
             $res = $do($u, $x);
 
-            return $res['ok'] ? $this->ok(['round' => self::round(Board::run($u, $x->fresh(['deployment'])))]) : Api::error(Api::VALIDATION_FAILED, 422, (string) ($res['why'] ?? ''));
+            return $res['ok'] ? $this->ok(['round' => self::round(Board::run($u, $x->fresh(['deployment'])))]) : self::refused($res);
         });
     }
 }

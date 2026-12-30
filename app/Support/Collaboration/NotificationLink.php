@@ -76,6 +76,8 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
+        // وصفحةُ موظفٍ رقمي (شروطُه التي تنتظر الموافقة)
+        if (preg_match('#^' . preg_quote((string) parse_url(route('ai.workforce'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'workforce', 'params' => ['id' => $m[1]]];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -119,6 +121,12 @@ class NotificationLink
             $company = \App\Models\Strategy\Plan::query()->whereKey($s['params']['id'])->value('company_id');
 
             return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
+        }
+        // وموظفٌ رقميٌّ يُسمّى لمن له شركتُه. ومن رفض شروطَه يبقى يقرأ ما قيل له عنها
+        if ($s['name'] === 'workforce') {
+            $company = \App\Models\AiDeployment::query()->whereKey($s['params']['id'])->value('company_id');
+
+            return $u === null || $company === null || ! \App\Support\Ai\Workforce\Acting::inCompany($u, (string) $company);
         }
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك

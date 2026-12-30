@@ -55,6 +55,12 @@ final class Staff
         return $d !== null && Door::sees($u, $d) ? $d : null;
     }
 
+    /** نسخةُ شروطه التي تنتظر من يعتمدها */
+    public static function waitingTerms(AiDeployment $d): ?AiDeploymentVersion
+    {
+        return AiDeploymentVersion::query()->with('responsible')->where('deployment_id', $d->id)->where('state', 'draft')->latest('number')->first();
+    }
+
     /** شركاتٌ يُكتب فيها موظفٌ رقميّ: مفعَّلةٌ وله إدارتُها @return array<string, string> */
     public static function companies(User $u): array
     {
@@ -184,7 +190,7 @@ final class Staff
 
     /**
      * @param  ?string  $seen  بصمةُ ما عُرض على من يعتمد (`AiDeploymentVersion::seal`). الشاشةُ ترسلها دائماً، فلا يُعتمد ما تغيّر بعد فتحها
-     * @return array{ok:bool, why?:string}
+     * @return array{ok:bool, why?:string, changed?:bool} `changed`: لم تعد كما قرأها، فليقرأها ثانية
      */
     public static function approve(User $u, AiDeployment $d, AiDeploymentVersion $v, ?string $seen = null): array
     {
@@ -192,7 +198,7 @@ final class Staff
             $d = AiDeployment::query()->whereKey($d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (($no = self::cannotDecide($u, $d, $v)) !== null) return ['ok' => false, 'why' => $no];
-            if ($seen !== null && ! hash_equals($v->seal(), $seen)) return ['ok' => false, 'why' => 'تغيّرت الشروط بعد أن فتحت الصفحة، فلم تُعتمد. راجعها كما هي الآن ثم اعتمدها'];
+            if ($seen !== null && ! hash_equals($v->seal(), $seen)) return ['ok' => false, 'why' => 'تغيّرت الشروط بعد أن فتحت الصفحة، فلم تُعتمد. راجعها كما هي الآن ثم اعتمدها', 'changed' => true];
             // ما صلح يوم كُتب قد لا يصلح اليوم
             if (($no = self::badPerson(User::query()->find($v->responsible_user_id), $d->company_id, (array) $v->skills)) !== null) return ['ok' => false, 'why' => $no];
             $v->forceFill(['digest' => $v->seal(), 'state' => 'approved', 'decided_by' => $u->id, 'decided_at' => now()])->save();

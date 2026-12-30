@@ -65,14 +65,20 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/continuity/{id}/exercises', [Duties::class, 'exercise'])->name('mobile.ops.continuity.exercise');
     Route::post('ops/{what}/followup', [Duties::class, 'followUp'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup');
     Route::post('ops/{what}/followup/reject', [Duties::class, 'followUpReject'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup_reject');
-    // الموظفون الرقميون: قراءةٌ وإيقافٌ، وقبولُ الناتج أو إعادتُه
+    // الموظفون الرقميون: قراءةٌ وإيقافٌ، والعملُ (إسنادٌ وسحبٌ وقبولٌ وإعادة)، واعتمادُ الشروط
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
     Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');
     Route::post('ops/workforce/holds', [Workforce::class, 'hold'])->name('mobile.ops.workforce.hold');
     Route::post('ops/workforce/holds/{hold}/lift', [Workforce::class, 'lift'])->name('mobile.ops.workforce.lift');
     Route::post('ops/workforce/runs/{run}/accept', [Workforce::class, 'accept'])->name('mobile.ops.workforce.accept');
     Route::post('ops/workforce/runs/{run}/return', [Workforce::class, 'giveBack'])->name('mobile.ops.workforce.return');
+    Route::post('ops/workforce/runs/{run}/again', [Workforce::class, 'again'])->name('mobile.ops.workforce.again');
+    Route::post('ops/workforce/runs/{run}/followup', [Workforce::class, 'followUp'])->name('mobile.ops.workforce.followup');
+    Route::post('ops/workforce/runs/{run}/followup/reject', [Workforce::class, 'followUpReject'])->name('mobile.ops.workforce.followup_reject');
+    Route::post('ops/workforce/tasks/{task}/take', [Workforce::class, 'take'])->name('mobile.ops.workforce.take');
     Route::get('ops/workforce/{deployment}', [Workforce::class, 'employee'])->name('mobile.ops.workforce.show');
+    Route::post('ops/workforce/{deployment}/tasks', [Workforce::class, 'give'])->name('mobile.ops.workforce.give');
+    Route::post('ops/workforce/{deployment}/terms/{version}', [Workforce::class, 'terms'])->name('mobile.ops.workforce.terms');
     // الخطةُ الاستراتيجية: أين نحن منها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
     Route::get('ops/plans', [Strategy::class, 'plans'])->name('mobile.ops.plans.index');
     Route::get('ops/plans/{id}', [Strategy::class, 'plan'])->name('mobile.ops.plans.show');
