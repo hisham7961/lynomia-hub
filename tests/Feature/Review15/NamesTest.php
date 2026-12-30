@@ -87,4 +87,13 @@ class NamesTest extends AiGuardCase
         }
         $this->assertSame([], $raw);
     }
+
+    /** التقرير: «واسمان متطابقان رمزان حين يحمل الصفُّ معرّفَ أحدهما». ويصحّ ذلك في الجدول الواحد، لا بين موظفٍ وعميل */
+    public function test_صفُّ_موظفٍ_يُشرح_للنموذج_أنه_عميلٌ_إن_كان_لعميلٍ_اسمُه(): void
+    {
+        $this->row('clients', ['name' => 'أحمد العتيبي']);
+        $id = DB::table('employees')->where('name', 'أحمد العتيبي')->value('id');
+        $this->say($this->trip('assist'), (string) json_encode(['module' => 'hr', 'rows' => [['id' => $id, 'name' => 'أحمد العتيبي']]], JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString('C عميل', (string) end($this->sent)['messages'][0]['content']);
+    }
 }
