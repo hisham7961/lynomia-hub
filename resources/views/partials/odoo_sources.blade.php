@@ -80,12 +80,11 @@
     @foreach ($leftovers as ['c' => $c, 'left' => $left])
         <div class="tc-form">
             <h3>{{ $c->name }} <small>{{ $c->purge_at ? 'يُمسح الآن، وتُكمله المهمّةُ المجدولة' : 'اتصالٌ حُذف وبقي ما استُورد منه محفوظاً، ولا يدخل في رقم' }}</small></h3>
-            @if ($left)<p>الباقي منه: @foreach ($left as $what => $n){{ $loop->first ? '' : '، ' }}{{ $what }} {{ number_format($n) }}@endforeach</p>@endif
-            @if (($purge['id'] ?? null) === $c->id)
-                @include('integrations.odoo_purge')
-            @elseif (! $c->purge_at)
-                <a class="btn ghost xs danger" href="{{ route('integrations.odoo', ['purge' => $c->id]) }}">امسح ما بقي</a>
-            @endif
+            <div class="crow">
+                @if ($left)<span>الباقي منه: @foreach ($left as $what => $n){{ $loop->first ? '' : '، ' }}{{ $what }} {{ number_format($n) }}@endforeach</span>@endif
+                @if (! $c->purge_at && ($purge['id'] ?? null) !== $c->id)<a class="btn ghost xs danger" href="{{ route('integrations.odoo', ['purge' => $c->id]) }}">امسح ما بقي</a>@endif
+            </div>
+            @includeWhen(($purge['id'] ?? null) === $c->id, 'integrations.odoo_purge')
         </div>
     @endforeach
 </section>

@@ -13,12 +13,14 @@
     <div class="from"><b>{{ $name }}</b><small class="mono ltr">{{ \App\Support\Sources\Odoo\OdooAddress::shown($url) ?: '—' }}</small><small class="mono ltr">{{ $db ?: '—' }}</small>@if ($c?->protocol)<small>{{ \App\Support\Ops\Odoo::PROTOCOLS[$c->protocol] ?? $c->protocol }}</small>@endif</div>
     <div class="cable"><span><span class="bdg {{ $card['tone'] === 'g' ? 'bad' : $card['tone'] }}">{{ $card['state'] }}</span></span></div>
     <div class="to">@if ($own)<b>كل ما لم يختر خادماً</b><small>من مشاريع النظام</small>@else<b>{{ $uses[$id] ? 'مشاريعُه: ' . $uses[$id] : 'لا مشروعَ اختاره' }}</b>@if ($c->notes)<small>{{ \Illuminate\Support\Str::limit($c->notes, 60) }}</small>@endif @endif</div>
+    <div class="say">
     @foreach ($card['lines'] as $l)<p @class(['txt-bad' => $l['tone'] === 'bad'])>@if (in_array($l['tone'], ['bad', 'wn'], true))⚠️ @endif{{ $l['text'] }}</p>@endforeach
     @if ($route?->allowed_at)
-        <p>يبلغ <bdi class="mono ltr">{{ $dest }}</bdi> داخل شبكةٍ خاصة (<bdi class="mono ltr">{{ implode(', ', $route->addressList()) }}</bdi>) بإذن {{ $route->allower?->name ?? 'مالكٍ سابق' }} في <bdi dir="ltr">{{ $route->allowed_at->format('Y-m-d') }}</bdi>، والسبب: {{ $route->reason }}@if ($route->fingerprint)<br>شهادتُه الخاصة، بصمتُها SHA-256: <bdi class="mono ltr">{{ strtoupper(implode(':', str_split($route->fingerprint, 2))) }}</bdi>@endif</p>
+        <p>يبلغ <bdi class="mono ltr">{{ $dest }}</bdi> داخل شبكةٍ خاصة (<bdi class="mono ltr">{{ implode(', ', $route->addressList()) }}</bdi>) بإذن {{ $route->allower?->name ?? 'مالكٍ سابق' }} في <bdi dir="ltr">{{ $route->allowed_at->format('Y-m-d') }}</bdi>، والسبب: {{ $route->reason }}@if ($route->fingerprint)<br>بصمةُ شهادته الخاصة (SHA-256): <bdi class="mono ltr">{{ strtoupper(implode(':', str_split($route->fingerprint, 2))) }}</bdi>@endif</p>
     @elseif ($route && $allow !== $id)
         <p>⚠️ خادمُه داخل شبكةٍ خاصة: <bdi class="mono ltr">{{ $dest }}</bdi>. راجع وجهتَه وائذن بها لهذا الاتصال وحدَه.</p>
     @endif
+    </div>
     <div class="crow">
         @if ($own)
             <a class="btn ghost xs" href="#dflt">⚙️ إدارته أدناه</a>

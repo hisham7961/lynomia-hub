@@ -3,7 +3,7 @@
 <form method="POST" action="{{ route('integrations.odoo.purge', $purge['id']) }}" class="od-ask" id="purge">
     @csrf
     <h4>مسحُ ما استُورد من «{{ $pc->name }}»</h4>
-    <dl>@foreach ($purge['counts'] as $what => $n)<div><dt>{{ $what }}</dt><dd class="ltr">{{ number_format($n) }}</dd></div>@endforeach</dl>
+    <dl>@foreach ($purge['counts'] as $what => $n)<div><dt>{{ $what }}</dt><dd>{{ number_format($n) }}</dd></div>@endforeach</dl>
     <p>{{ $own ? 'يُمسح المستوردُ وحدَه، ويبقى الاتصالُ الافتراضي وبطاقاتُه كما هي.' : ($pc->trashed() ? 'الاتصالُ محذوفٌ من قبل، وهذه بقيّةُ بياناته.' : 'يُمسح المستوردُ ويُحذف الاتصالُ ومفتاحُه.') }}
         @if ($purge['companies'])وتتوقّف أرقامُ {{ implode('، ', $purge['companies']) }}، وتقول شاشاتُها وتنبيهاتُها «المصدرُ حُذف».@endif
         @if ($purge['projects'])والمشاريعُ التي تستعمله ({{ $purge['projects'] }}) سترى «اتصال محذوف» حتى تختار غيرَه.@endif

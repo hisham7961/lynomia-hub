@@ -193,10 +193,13 @@ class OdooPrivateRouteTest extends TestCase
             OdooPrivateRoute::query()->delete();
             $this->assertTrue($this->reaches($this->allowed($this->server(self::INSIDE, 'أودو ' . $ip))), $ip);
         }
-        foreach ([[self::AT, '8.8.8.8'], ['8.8.8.8'], [self::AT, '127.0.0.1']] as $answer) {
+        // ولا باسمٍ يؤدّي إلى عناوينَ لا يراجعها أحدٌ بعينه
+        $many = array_map(fn (int $i) => '10.0.0.' . $i, range(1, 40));
+        foreach ([[self::AT, '8.8.8.8'], ['8.8.8.8'], [self::AT, '127.0.0.1'], $many] as $answer) {
             $this->names[self::HOST] = $answer;
             $this->assertNotNull(PrivateRoute::whyNotAsk(self::INSIDE), implode('،', $answer));
         }
+        $this->actingAs($this->owner)->post(route('integrations.odoo.store'), ['name' => 'كثير', 'url' => self::INSIDE, 'db' => 'd', 'username' => 'r', 'key' => 'k', 'private' => 1])->assertSessionHasErrors('url');
     }
 
     /** اسمٌ كأسماء الإنترنت لخادمٍ خاصّ: لا يُقال إن المفتاحَ يسافر على الإنترنت، لا في شاشته ولا في مركز الأمن */
@@ -462,7 +465,7 @@ class OdooPrivateRouteTest extends TestCase
         $public = $this->server('https://public.example.com', 'عامّ');
         $this->assertTrue($this->reaches($public));
         $this->assertTrue(end($this->sent)['verify']);
-        $this->sure()->get(route('integrations.odoo'))->assertOk()->assertSee('بصمتُها SHA-256')->assertSee(strtoupper(substr(openssl_x509_fingerprint($ca, 'sha256'), 0, 2)) . ':');
+        $this->sure()->get(route('integrations.odoo'))->assertOk()->assertSee('بصمةُ شهادته الخاصة (SHA-256)')->assertSee(strtoupper(substr(openssl_x509_fingerprint($ca, 'sha256'), 0, 2)) . ':');
         foreach ((new \Symfony\Component\Finder\Finder())->files()->in([app_path('Support/Sources/Odoo'), app_path('Support/Ops')])->name('*.php') as $f) {
             $this->assertDoesNotMatchRegularExpression("/withoutVerifying\(|'verify'\s*=>\s*false/", $f->getContents(), $f->getFilename());
         }

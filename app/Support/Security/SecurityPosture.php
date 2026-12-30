@@ -577,7 +577,7 @@ class SecurityPosture
     /** أسماءُ الاتصالات للمالك وحدَه كشاشتها، ولغيره عددُها @param list<string> $names */
     private static function odooNames(array $names): string
     {
-        return hub_is_owner(auth()->user()) ? ' في: «' . implode('»، «', array_slice($names, 0, 5)) . '»' . (count($names) > 5 ? ' وغيرها' : '') : '. عددُ الاتصالات: ' . count($names);
+        return hub_is_owner(auth()->user()) ? '. الاتصالات: «' . implode('»، «', array_slice($names, 0, 5)) . '»' . (count($names) > 5 ? ' وغيرها' : '') : '. عددُ الاتصالات: ' . count($names);
     }
 
     protected static function row(string $key, string $label, string $tone, string $why,

@@ -42,6 +42,9 @@ final class PrivateRoute
 
     private const MOST_CERTIFICATES = 5;
 
+    /** أكثرُ ما يراجعه المالكُ بعينه لاسمٍ واحد */
+    private const MOST_ADDRESSES = 8;
+
     public static function of(string $connectionId): ?OdooPrivateRoute
     {
         return hub_has_col('odoo_private_routes', 'connection_id') ? OdooPrivateRoute::query()->where('connection_id', $connectionId)->first() : null;
@@ -85,9 +88,16 @@ final class PrivateRoute
         $to = OdooAddress::origin($url);
         if ($to === null || parse_url(trim($url), PHP_URL_USER) !== null) return 'ليس رابطاً صالحاً';
         if (! hub_has_col('odoo_private_routes', 'connection_id')) return 'لم تُشغَّل هجرةُ هذه الميزة بعد';
-        $ips = OdooAddress::resolve($to['host']);
-        if ($ips === []) return 'تعذّر تحليل اسم المضيف: ' . $to['host'];
-        foreach ($ips as $ip) if (($why = self::whyNever($ip, $to['port'])) !== null) return $why;
+
+        return self::whyNotThese(OdooAddress::resolve($to['host']), $to['host'], $to['port']);
+    }
+
+    /** @param list<string> $ips ما أدّى إليه الاسمُ الآن */
+    private static function whyNotThese(array $ips, string $host, int $port): ?string
+    {
+        if ($ips === []) return 'تعذّر تحليل اسم المضيف: ' . $host;
+        if (count($ips) > self::MOST_ADDRESSES) return $host . ' يؤدّي إلى ' . count($ips) . ' عنواناً، ولا يُؤذن بأكثر من ' . self::MOST_ADDRESSES;
+        foreach ($ips as $ip) if (($why = self::whyNever($ip, $port)) !== null) return $why;
 
         return null;
     }
@@ -118,8 +128,7 @@ final class PrivateRoute
     {
         if (! hash_equals(self::seen($route), $seen)) return 'تبدّلت الوجهةُ منذ عُرضت عليك — راجعها ثم أعد الإذن';
         $now = OdooAddress::resolve($route->host);
-        if ($now === []) return 'تعذّر تحليل اسم المضيف: ' . $route->host;
-        foreach ($now as $ip) if (($why = self::whyNever($ip, $route->port)) !== null) return $why;
+        if (($why = self::whyNotThese($now, $route->host, $route->port)) !== null) return $why;
         if (self::pack($now) !== $route->addresses) {
             $route->forceFill(['addresses' => self::pack($now), 'allowed_at' => null, 'allowed_by' => null])->save();
 
