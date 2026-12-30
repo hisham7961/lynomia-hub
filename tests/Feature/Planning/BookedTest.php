@@ -322,6 +322,26 @@ class BookedTest extends PlanningCase
         $this->assertSame(['9925.000', []], [$r['recorded']['end'], $r['same']]);
     }
 
+    /** بضاعةٌ بمبلغ الراتب، صدرت قبله بأسبوع: فاتورةُ مورّدٍ ليست راتباً ولو قرُبت */
+    public function test_a_suppliers_bill_near_payday_is_not_the_payroll(): void
+    {
+        $this->capital();
+        $this->payrollRun('2026-09', '2026-09-12', '500');
+        $this->entry('2026-09-05', [[3, '0', '500', ['due_day' => '2026-10-05']], [5, '500', '0']], ['partner_odoo_id' => 501, 'move_type' => 'in_invoice']);
+        $r = $this->cash();
+        $this->assertSame(['8000.000', []], [$r['recorded']['end'], $r['same']], '10000 − 500 للبضاعة − رواتبُ سبتمبر وأكتوبر ونوفمبر');
+    }
+
+    /** اشتراكٌ يبدأ هذا الشهر: لا موعدَ له قبله يأخذ فاتورةَ الشهر الماضي، وليست له */
+    public function test_last_months_bill_is_not_the_first_date_of_a_new_subscription(): void
+    {
+        $this->capital();
+        $this->subscriptionRow('بريد', '2026-09-12', '75');
+        DB::table('subscriptions')->update(['date_start' => '2026-09-12']);
+        $this->entry('2026-08-13', [[3, '0', '75', ['due_day' => '2026-09-12']], [5, '75', '0']], ['partner_odoo_id' => 501, 'move_type' => 'in_invoice']);
+        $this->assertSame('9700.000', $this->cash()['recorded']['end'], '10000 − 75 فاتورةُ أغسطس − سبتمبر وأكتوبر ونوفمبر');
+    }
+
     /** ما كُتب في Hub بلا ضريبةٍ وجاءت فاتورتُه بها هو نفسُه. وما ساوى القيدَ كلَّه أولى به */
     public function test_a_bill_with_tax_answers_for_an_amount_written_without_it(): void
     {
