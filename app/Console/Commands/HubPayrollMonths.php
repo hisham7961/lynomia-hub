@@ -49,17 +49,22 @@ class HubPayrollMonths extends Command
         if ($filled) $this->line("مُلئ مفتاحُ الشهر لـ{$filled} مسيّراً.");
 
         // مفتاحٌ اشتُقَّ بقراءةٍ خاطئة («حساب أيلول» قُرئت آب): يُعاد اشتقاقُه، والنصُّ لا يُمَسّ
-        foreach (DB::table('payroll_runs')->whereNotNull('month_key')->whereNull('deleted_at')
-            ->orderBy('id')->get(['id', 'name', 'month', 'month_key']) as $r) {
-            $k = PayrollMonth::key($r->month);
-            if ($k === null || $k === substr((string) $r->month_key, 0, 10)) continue;
-            try {
-                DB::table('payroll_runs')->where('id', $r->id)->update(['month_key' => $k]);
-                $this->line("صُحّح شهرُ «{$r->name}»: " . substr((string) $r->month_key, 0, 7) . ' ← ' . substr($k, 0, 7));
-            } catch (\Illuminate\Database\UniqueConstraintViolationException) {
-                $this->warn("«{$r->name}» شهرُه " . substr($k, 0, 7) . ' ويشغله مسيّرٌ آخر — القرارُ للمحاسب.');
+        $wrong = DB::table('payroll_runs')->whereNotNull('month_key')->whereNull('deleted_at')->orderBy('id')->get(['id', 'name', 'month', 'month_key'])
+            ->map(fn ($r) => [$r, PayrollMonth::key($r->month)])->reject(fn ($x) => $x[1] === null || $x[1] === substr((string) $x[0]->month_key, 0, 10))->all();
+        // شهرٌ يشغله مسيّرٌ سيُصحَّح هو أيضاً يخلو بعده: يُعاد المرورُ ما دام مرورٌ يصحّح شيئاً
+        do {
+            $before = count($wrong);
+            foreach ($wrong as $i => [$r, $k]) {
+                try {
+                    DB::transaction(fn () => DB::table('payroll_runs')->where('id', $r->id)->update(['month_key' => $k]));
+                    $this->line("صُحّح شهرُ «{$r->name}»: " . substr((string) $r->month_key, 0, 7) . ' ← ' . substr($k, 0, 7));
+                    unset($wrong[$i]);
+                } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+                    continue;
+                }
             }
-        }
+        } while ($wrong !== [] && count($wrong) < $before);
+        foreach ($wrong as [$r, $k]) $this->warn("«{$r->name}» شهرُه " . substr($k, 0, 7) . ' ويشغله مسيّرٌ آخر — القرارُ للمحاسب.');
 
         $dupes = DB::table('payroll_runs')
             ->whereNull('deleted_at')->whereNotNull('month_key')

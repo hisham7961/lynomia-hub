@@ -9,7 +9,8 @@ use Carbon\CarbonImmutable;
  *
  * النوعُ يُستنتج من السؤال: فترةٌ تبدأ أوّلَ شهرٍ (أو ربعٍ أو سنة) ولا تخرج منه تُقارن **بالأيّام نفسِها**
  * من الشهر (الربع، السنة) السابق مقصوصةً عند نهايته؛ وغيرُها بالطول نفسِه قبلها مباشرة. والنوعُ من
- * المطلوب لا من المقصوص: «هذا الربع» في أسبوعه الأوّل يبقى ربعاً.
+ * المطلوب لا من المقصوص: «هذا الربع» في أسبوعه الأوّل يبقى ربعاً. ومن يعرف النوعَ يقوله (`$kind`):
+ * أربعةُ أسابيعَ من ١ إلى ٢٨ ليست شهراً، و«السنة حتى أمس» في فبراير ليست ربعاً.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Analytics/Support/DateRange.php وIntelligence/ComparisonMode.php
  */
@@ -19,15 +20,23 @@ final readonly class DateRange
     public const LAST_YEAR = 'last_year';
     public const MODES = [self::PREVIOUS => 'الفترة السابقة', self::LAST_YEAR => 'الفترة نفسها من العام الماضي'];
 
+    public const KINDS = ['days', 'month', 'quarter', 'year'];
+
     private function __construct(public CarbonImmutable $start, public CarbonImmutable $end, public string $kind)
     {
     }
 
-    public static function of(\DateTimeInterface|string $from, \DateTimeInterface|string $to): self
+    public static function of(\DateTimeInterface|string $from, \DateTimeInterface|string $to, ?string $kind = null): self
     {
         [$s, $e] = [self::day($from), self::day($to)];
         if ($e->lessThan($s)) throw new \InvalidArgumentException('نهايةُ الفترة قبل بدايتها');
-        $kind = match (true) {
+        $fits = match ($kind) {
+            null, 'days' => true, 'month' => $s->day === 1 && $e->isSameMonth($s),
+            'quarter' => $s->day === 1 && $s->month % 3 === 1 && $e->isSameQuarter($s),
+            'year' => $s->day === 1 && $s->month === 1 && $e->year === $s->year, default => false,
+        };
+        if (! $fits) throw new \InvalidArgumentException('نوعُ الفترة لا يطابق تاريخَيها');
+        $kind ??= match (true) {
             $s->day !== 1 => 'days',
             $e->isSameMonth($s) => 'month',
             $s->month % 3 === 1 && $e->isSameQuarter($s) => 'quarter',

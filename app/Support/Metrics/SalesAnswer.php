@@ -34,6 +34,7 @@ final readonly class SalesAnswer implements \JsonSerializable
         public ?string $completeThrough = null,
         public bool $partialDay = false,
         public array $notes = [],
+        public int $held = 0,   // صفوفٌ في المصدر لم تُحفظ بعد: الرقمُ قد ينقصها
     ) {
     }
 
@@ -83,7 +84,7 @@ final readonly class SalesAnswer implements \JsonSerializable
             'partial_day' => $this->partialDay,
             'notes' => $this->notes,
             'source_link' => route('companysales.index', array_filter(['metric' => $def->key, 'company' => $q->companyId, 'period' => 'custom',
-                'from' => $q->from, 'to' => $q->to, 'compare' => $q->comparison, 'by' => $q->by])),
+                'from' => $q->from, 'to' => $q->to, 'span' => $q->range->kind, 'compare' => $q->comparison, 'by' => $q->by])),
         ];
     }
 

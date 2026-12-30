@@ -64,9 +64,9 @@ class CeoController extends Controller
             // ففاتورةُ المشتريات غيرُ المسدَّدة تُعدّ ديناً **لنا**. صاحبُ القرار
             // يقرأ رقمَ ما يُنتظر تحصيلُه وفيه ما عليه هو أن يدفع — وهو أسوأُ
             // خطأٍ ممكنٍ في هذه البطاقة بعينها. الإيرادُ من `hub.fin.income`.
-            'unpaid'  => Currency::sumInBase($fin()->whereIn('kind', $this->income)
+            'unpaid'  => ($owed = Currency::sumInBase($fin()->whereIn('kind', $this->income)
                             ->whereIn('state', ['مرسلة', 'مدفوعة جزئياً', 'متأخرة']),
-                            'total - COALESCE(paid, 0)')['total'],
+                            'total - COALESCE(paid, 0)'))['total'],
             'projects'=> hub_open_scope(hub_company_scope(DB::table('projects')->whereNull('deleted_at'), 'projects'))->count(),
             'clients' => hub_company_scope(DB::table('clients')->whereNull('deleted_at'), 'clients')->count(),
             'emps'    => hub_company_scope(DB::table('employees')->whereNull('deleted_at'), 'hr')->count(),
@@ -138,6 +138,10 @@ class CeoController extends Controller
         // عملةُ أرقام المال أعلاه كما خرجت: محوَّلةٌ أو مخلوطةٌ، ويُقال ذلك في الشاشة
         $money = Currency::sumInBase($fin()->where('date', '>=', min($y0, MonthToDate::range(5)[0])));
         $currency = $money['cur'];
+        // المستحقُّ يجمع ما قبل هذه الفترة أيضاً: عملتُه تدخل في التنبيه نفسِه
+        $money['mixed'] = $money['mixed'] || $owed['mixed'] || ($owed['total'] != 0.0 && ! Currency::same($owed['cur'], $currency));
+        $money['converted'] = ! $money['mixed'] && ($money['converted'] || $owed['converted']);
+        $money['missing'] = array_values(array_unique([...$money['missing'], ...$owed['missing']]));
 
         // طبقة القرار فوق طبقة الأرقام: ما ينتظرني · أين ينزف المال · أين الخطر
         $awaiting = \App\Support\Insights\CeoBoard::awaiting(auth()->user());

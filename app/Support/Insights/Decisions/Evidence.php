@@ -52,8 +52,7 @@ final class Evidence
             self::must($in, 'statement', $in['kind'] === 'estimate' ? 'اكتب التقدير وكيف حُسب.' : 'اكتب القول ومن قاله.');
         }
 
-        $digest = hash('sha256', json_encode(array_map(fn ($k) => $row[$k] ?? null, array_combine(
-            $same = ['option_id', 'role', 'kind', 'source_module', 'source_id', 'source_field', 'source_value', 'statement', 'url'], $same)), JSON_THROW_ON_ERROR));
+        $digest = self::digest($row);
 
         return DB::transaction(function () use ($user, $module, $row, $digest) {
             $one = EvidenceLink::createOrFirst(['module' => $module, 'record_id' => $row['record_id'], 'digest' => $digest], $row + ['added_by' => $user->id]);
@@ -91,6 +90,14 @@ final class Evidence
 
         return ['rows' => $rows, 'withheld' => $rows->count() < $all->count(),
             'strength' => $all->groupBy(fn ($e) => (string) $e->option_id)->map(fn ($g) => self::strength($g, $stale))->all()];
+    }
+
+    /** بصمةُ الدليل: الدليلُ نفسُه على الخيار نفسِه صفٌّ واحد، كُتب أو نُسخ مع جولةٍ جديدة @param array<string, mixed> $row */
+    public static function digest(array $row): string
+    {
+        $same = ['option_id', 'role', 'kind', 'source_module', 'source_id', 'source_field', 'source_value', 'statement', 'url'];
+
+        return hash('sha256', json_encode(array_map(fn ($k) => $row[$k] ?? null, array_combine($same, $same)), JSON_THROW_ON_ERROR));
     }
 
     /**

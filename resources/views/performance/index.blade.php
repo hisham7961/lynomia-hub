@@ -13,6 +13,8 @@
 </div>
 
 {{-- مؤشرات الشركة --}}
+@if ($company['money']['mixed'])@include('partials._mixedcur', ['currency' => $currency, 'what' => 'الإيرادُ والنموُّ والهامش أدناه', 'missing' => $company['money']['missing']])
+@elseif ($company['money']['converted'])@include('partials._convertedcur', ['currency' => $currency, 'what' => 'الإيرادُ والنموُّ والهامش أدناه'])@endif
 <dl class="pe-marks">
     <div class="top1"><dd>{{ number_format($company['rev'], 0) }} <small>{{ $currency }}</small></dd><dt>إيراد الشهر</dt>
         <p class="{{ ($company['growth'] ?? 0) < 0 ? 'down' : '' }}">{{ $company['growth'] !== null ? ($company['growth'] >= 0 ? '▲ +' : '▼ ') . $company['growth'] . '٪' : '—' }} نمو الإيراد عن الأيام نفسها من الشهر الماضي</p></div>

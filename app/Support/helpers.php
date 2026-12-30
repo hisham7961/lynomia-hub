@@ -3424,7 +3424,7 @@ if (! function_exists('hub_notification_text')) {
             return '🔒 إشعارٌ عن سجلٍّ في وحدةٍ لم تعد تملك رؤيتَها';
         }
 
-        return $text;
+        return \App\Support\Collaboration\NotificationLink::withheld($user, $n) ? '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها' : $text;
     }
 }
 

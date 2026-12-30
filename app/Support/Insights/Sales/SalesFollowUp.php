@@ -34,14 +34,14 @@ final class SalesFollowUp implements ActionProposal
         ProposalService::proposeAction(self::KIND, $companyId, $state, self::draft($a), SalesWatch::sentence($a), 'sales-watch');
     }
 
-    /** @return array{title: string, due: string, metric: string, from: string, to: string, comparison: string, body: string} */
+    /** @return array{title: string, due: string, metric: string, from: string, to: string, comparison: string, span: string, body: string} */
     public static function draft(SalesAnswer $a): array
     {
         $name = (string) Company::query()->whereKey($a->question->companyId)->value('name_ar');
 
         return ['title' => mb_substr('انخفاض مبيعات ' . $name . ' ' . SalesWatch::percent($a) . '%', 0, 200),
             'due' => now()->addDays(3)->toDateString(), 'metric' => $a->question->metric,
-            'from' => $a->period->from(), 'to' => $a->period->to(), 'comparison' => $a->question->comparison,
+            'from' => $a->period->from(), 'to' => $a->period->to(), 'comparison' => $a->question->comparison, 'span' => $a->period->kind,
             'body' => SalesWatch::sentence($a) . "\n\nلم يُقَس السبب. ممّا يُفحص: توفّرُ المنتج في المخزون، وسعرُه، وتوقّفُ عميلٍ أو قناة، والموسمُ مقابل العام الماضي."];
     }
 
@@ -69,7 +69,7 @@ final class SalesFollowUp implements ActionProposal
         $seen = $t !== null && hub_scope(Task::query(), 'tasks', $u)->whereKey($t->id)->exists();
         $open = $t !== null && ! hub_is_closed($t->status);
         $can = self::mayDecide($u, $company);
-        $p = $can && ! $open ? ProposalService::openFor($u, 'companies', $company)->first(fn (AiProposal $x) => $x->kind === self::KIND) : null;
+        $p = $can && ! $open ? ProposalService::openFor($u, 'companies', $company)->first(fn (AiProposal $x) => $x->kind === self::KIND && (new self())->stale($x) === null) : null;
 
         return ['task' => $seen ? ['id' => (string) $t->id, 'title' => (string) $t->title, 'status' => (string) $t->status, 'open' => $open] : null,
             'taken' => $open && ! $seen, 'proposal' => $p, 'can_decide' => $can && ! $open,
@@ -124,6 +124,13 @@ final class SalesFollowUp implements ActionProposal
         return $out;
     }
 
+    /** رابطُ الأرقام كما سُئلت: الفترةُ ونوعُها وما تُقارن به @param array<string, string> $d */
+    private static function link(string $companyId, array $d, bool $absolute = true): string
+    {
+        return route('companysales.index', array_filter(['company' => $companyId, 'metric' => $d['metric'] ?? MetricRegistry::CONFIRMED, 'period' => 'custom',
+            'from' => $d['from'] ?? '', 'to' => $d['to'] ?? '', 'span' => $d['span'] ?? '', 'compare' => $d['comparison'] ?? '']), $absolute);
+    }
+
     // ── عقدُ الاقتراح ──
 
     public function canAct(User $u, AiProposal $p): bool
@@ -138,14 +145,13 @@ final class SalesFollowUp implements ActionProposal
 
     public function url(AiProposal $p): string
     {
-        $d = self::stored($p);
-
-        return route('companysales.index', ['company' => $p->record_id, 'metric' => $d['metric'] ?? MetricRegistry::CONFIRMED,
-            'period' => 'custom', 'from' => $d['from'] ?? '', 'to' => $d['to'] ?? '']);
+        return self::link((string) $p->record_id, self::stored($p));
     }
 
     public function stale(AiProposal $p): ?string
     {
+        if (! SalesWatch::watched((string) $p->record_id)) return 'أُوقف رصدُ مبيعات هذه الشركة';
+
         return SalesWatch::episode((string) $p->record_id) === (string) $p->current_value ? null : 'زال الانخفاضُ الذي بُني عليه الاقتراح';
     }
 
@@ -168,7 +174,7 @@ final class SalesFollowUp implements ActionProposal
             throw ValidationException::withMessages(['assignee_id' => 'هذا الشخص لا يرى مهامَّ هذه الشركة']);
         }
         $title = trim((string) ($input['title'] ?? '')) ?: $draft['title'];
-        $link = route('companysales.index', ['company' => $companyId, 'metric' => $draft['metric'], 'period' => 'custom', 'from' => $draft['from'], 'to' => $draft['to']], false);
+        $link = self::link($companyId, $draft, false);
 
         return DB::transaction(fn () => Remediation::open(['kind' => 'sales', 'module' => 'fin', 'record' => null, 'key' => SalesWatch::key($companyId),
             'title' => $title, 'name' => $title, 'body' => $draft['body'], 'company_id' => $companyId, 'project_id' => null, 'link' => $link],

@@ -70,6 +70,11 @@ final class PayrollMonth
                     return self::build((int) $y['y'], $num);
                 }
             }
+            // ملتصقٌ بما قبله («شهرأغسطس» · payrollAug): يُقبل إن خُتمت به الكلمة، إلا «آب» لأنها تختم كلماتٍ كثيرة
+            foreach (self::NAMES as $name => $num) {
+                if ($num === 8 && mb_strlen($name) === 2) continue;
+                if (preg_match('/' . preg_quote($name, '/') . '(?!\p{L})/u', $low)) return self::build((int) $y['y'], $num);
+            }
         }
 
         return null;

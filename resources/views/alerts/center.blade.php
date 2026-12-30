@@ -60,7 +60,7 @@
                     @endif
                     @if ($ai->incident_id)
                         <a class="btn ghost sm" href="{{ route('m.show', ['incidents', $ai->incident_id]) }}">🚨 الحادثة</a>
-                    @elseif ($ai->status !== 'resolved')
+                    @elseif ($ai->status !== 'resolved' && ($ai->rule_id !== null || $ai->company_id === null))
                         <form method="POST" action="{{ route('alerts.incident', $ai->id) }}">@csrf
                             <button class="btn ghost sm" type="submit">🚨 افتح حادثة</button>
                         </form>

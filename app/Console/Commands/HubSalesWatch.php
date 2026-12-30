@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Support\Insights\Sales\SalesWatch;
 use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
-use App\Support\Platform\CompanyFeatures;
 use Illuminate\Console\Command;
 
 /** رصدُ انخفاض المبيعات كلَّ صباح للشركات المفعَّل لها. وعطلُ شركةٍ لا يوقف البقيّة. */
@@ -15,7 +14,8 @@ class HubSalesWatch extends Command
 
     protected $description = 'يقارن مبيعات آخر ٢٨ يوماً بما قبلها، وينبّه مرّةً واحدةً ويقترح مهمّةَ متابعة';
 
-    private const WORDS = ['off' => 'غيرُ مفعَّلة', 'unknown' => 'الأرقامُ غيرُ متاحة، وبقي التنبيهُ على حاله', 'fine' => 'لا انخفاضَ يبلغ العتبة',
+    private const WORDS = ['off' => 'غيرُ مفعَّلةٍ أو بلا مصدرٍ مربوط، وأُغلق ما كان مفتوحاً', 'unknown' => 'الأرقامُ غيرُ متاحة، وبقي التنبيهُ على حاله', 'fine' => 'لا انخفاضَ يبلغ العتبة',
+        'lasting' => 'ثبتت عند المستوى المنخفض، والتنبيهُ باقٍ',
         'raised' => 'تنبيهٌ جديد', 'updated' => 'التنبيهُ قائم', 'reopened' => 'عاد الانخفاضُ نفسُه', 'unavailable' => 'جداولُ التنبيه لم تُرحَّل بعد'];
 
     public function handle(): int
@@ -23,7 +23,7 @@ class HubSalesWatch extends Command
         $t0 = microtime(true);
         $only = trim((string) $this->option('company'));
         $failed = $unknown = 0;
-        foreach (CompanyFeatures::onlyEnabled(SalesWatch::FEATURE, $only === '' ? null : [$only]) as $id) {
+        foreach (SalesWatch::companies($only === '' ? null : $only) as $id) {
             try {
                 $r = SalesWatch::check($id);
                 if ($r['outcome'] === 'unknown') $unknown++;

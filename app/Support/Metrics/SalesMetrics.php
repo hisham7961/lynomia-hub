@@ -91,6 +91,7 @@ final class SalesMetrics
             completeThrough: $w['through'],
             partialDay: $w['partial'],
             notes: [...$w['notes'], ...self::conversionNotes($currency, $now, $before)],
+            held: $w['held'],
         );
     }
 
@@ -119,7 +120,7 @@ final class SalesMetrics
      * فلا يصير تأخّرُ الاستيراد هبوطاً في المبيعات.
      *
      * @param  Collection<int, OdooCompany>  $sources
-     * @return array{stop: ?string, detail: ?string, period: DateRange, before: DateRange, before_known: bool, through: ?string, partial: bool, notes: list<string>}
+     * @return array{stop: ?string, detail: ?string, period: DateRange, before: DateRange, before_known: bool, through: ?string, partial: bool, notes: list<string>, held: int}
      */
     private static function window(SalesQuestion $q, Collection $sources, MetricDefinition $def): array
     {
@@ -142,9 +143,9 @@ final class SalesMetrics
 
         $period = $q->range;
         // `$period` بالمرجع: قد يُقصّ أدناه، والجوابُ يحمل المقصوص
-        $out = function (?string $stop, ?string $detail = null, bool $known = true, array $notes = [], bool $partial = false) use (&$period, $q, $complete, $through): array {
+        $out = function (?string $stop, ?string $detail = null, bool $known = true, array $notes = [], bool $partial = false) use (&$period, $q, $complete, $through, $held): array {
             return ['stop' => $stop, 'detail' => $detail, 'period' => $period, 'before' => $period->comparable($q->comparison), 'before_known' => $known,
-                'through' => $complete ? $through?->toIso8601String() : null, 'partial' => $partial, 'notes' => $notes];
+                'through' => $complete ? $through?->toIso8601String() : null, 'partial' => $partial, 'notes' => $notes, 'held' => $held];
         };
         if (! $complete || $through === null) return $out(Unavailable::NEVER_SYNCED);
 

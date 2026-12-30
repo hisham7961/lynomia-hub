@@ -57,7 +57,17 @@ class NotificationLink
             || ($url['path'] ?? '') !== parse_url(route('companysales.index'), PHP_URL_PATH)) return null;
         parse_str($url['query'] ?? '', $q);
 
-        return ['name' => 'sales', 'params' => array_filter(array_intersect_key($q, array_flip(['company', 'metric', 'period', 'from', 'to', 'compare', 'by'])), 'is_string')];
+        return ['name' => 'sales', 'params' => array_filter(array_intersect_key($q, array_flip(['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by'])), 'is_string')];
+    }
+
+    /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها */
+    public static function withheld(?\App\Models\User $u, mixed $n): bool
+    {
+        $s = self::screenOf((string) (is_array($n) ? ($n['link'] ?? '') : ($n->link ?? '')));
+        if ($s === null) return false;
+        $company = $s['params']['company'] ?? null;
+
+        return \App\Support\Sources\MirrorScope::hubCompanies($u, $company === null ? null : [$company]) === [];
     }
 
     /**

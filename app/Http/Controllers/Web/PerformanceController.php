@@ -43,12 +43,14 @@ class PerformanceController extends Controller
         // يفترقان (W-2 · الطور ١٦٧)
         $range = hub_range(null, '30d');
 
+        $company = $this->companyKpis();
+
         return view('performance.index', [
-            'company' => $this->companyKpis(),
+            'company' => $company,
             'okrs'    => $this->okrs(),
             'people'  => $this->peopleKpis($range),
             'range'   => $range,
-            'currency' => setting('app.currency', 'د.ك'),
+            'currency' => $company['money']['cur'],
         ]);
     }
 
@@ -79,6 +81,8 @@ class PerformanceController extends Controller
 
         return [
             'rev'      => $rev,
+            // عملةُ الأرقام الثلاثة كما خرجت: محوَّلةٌ أو مخلوطةٌ بلا سعر
+            'money'    => \App\Support\Finance\Currency::sumInBase($fin()->whereIn('kind', [...$this->income, ...$this->expense])->whereBetween('date', [$p0, $mEnd])),
             'margin'   => $rev > 0 ? (int) round(($rev - $exp) * 100 / $rev) : null,
             'growth'   => $prev > 0 ? (int) round(($rev - $prev) * 100 / $prev) : null,
             'newClients' => DB::table('clients')->whereNull('deleted_at')->where('created_at', '>=', $m0)->count(),

@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
  * ثم تُقلَّب الصفحاتُ بالمعرّف (`cursor_odoo_id`)، ثم تُغلق فيصير `complete_through_utc` لحظةَ بدئها. والصفحةُ
  * ومؤشّرُها في معاملةٍ واحدة: القطعُ في أيِّ موضعٍ يعيد آخرَ صفحةٍ فقط.
  *
+ * وبنودُ المستند المعدَّل تُطابَق معه في الدورة نفسِها (`dropLines`): حذفُ بندٍ يعدّل مستندَه.
  * والمحذوفُ في أودو لا يظهر في نافذة التعديل، فيكشفه **التطابقُ الدوريّ** (`sweep`): أرقامُ السجلات وأوقاتُها
  * دون حقولها، على دفعاتٍ بمؤشّرٍ مستقلّ (`<الكيان>#ids`).
  *
@@ -38,7 +39,7 @@ final class MirrorSync
     public const KEEP_RUNS_DAYS = 14;
 
     /** لا يُوسم محذوفاً أكثرُ من هذا في دفعةِ تطابقٍ واحدة: صلاحيةٌ ضُيّقت تبدو حذفاً */
-    private const REMOVAL_FLOOR = 50;
+    private const REMOVAL_FLOOR = ['orders' => 10, 'invoices' => 10, 'order_lines' => 50, 'invoice_lines' => 50];
 
     private OdooReader $reader;
 
@@ -145,7 +146,10 @@ final class MirrorSync
             foreach ($stop === null ? array_intersect(ReadModels::FIGURES, $entities) : [] as $e) {
                 if ($this->late()) break;
                 if (! $this->sweepDue($e)) continue;
-                $stop = $this->record($e . '#ids', $out, fn (OdooSyncRun $run) => $this->sweep($e, $run));
+                // رُفض تطابقُ المستندات فبنودُها تعود ولا تُحذف: الرقمُ يُجمع منها
+                $parent = ReadModels::spec($e)['parent'] ?? null;
+                $keepAll = $parent !== null && ($out[$parent . '#ids']['status'] ?? 'done') === 'failed';
+                $stop = $this->record($e . '#ids', $out, fn (OdooSyncRun $run) => $this->sweep($e, $run, $keepAll));
                 if ($stop !== null) break;
             }
         }
@@ -260,10 +264,42 @@ final class MirrorSync
                 'complete_through_utc' => $cur->cursor_write_utc, 'cursor_write_utc' => null, 'cursor_odoo_id' => null, 'window_from_utc' => null,
                 'first_completed_at' => $cur->first_completed_at ?? now()->format('Y-m-d H:i:s'),
             ] + ($total === null ? [] : ['source_count' => $total]) : ['cursor_odoo_id' => $records[array_key_last($records)]['id']];
-            $this->ingest($entity, $keep ? $keep($records) : $records, $run, fn () => $cur->forceFill($next + ['failures' => 0, 'last_error' => null])->save());
+            $gone = $cur->window_from_utc === null ? [] : $this->droppedLines($entity, array_column($records, 'id'));
+            $this->ingest($entity, $keep ? $keep($records) : $records, $run, function () use ($cur, $next, $gone) {
+                foreach ($gone as $table => $ids) {
+                    foreach (array_chunk($ids, 500) as $chunk) DB::table($table)->whereIn('id', $chunk)->update(['removed_at' => now(), 'updated_at' => now()]);
+                }
+                $cur->forceFill($next + ['failures' => 0, 'last_error' => null])->save();
+            });
         } while (! $last && ! $this->late());
 
         return $last;
+    }
+
+    /**
+     * بنودٌ عندنا لهذه المستندات المعدَّلة ولم تعد في أودو. وما فاق حدَّ التطابق يُترك له: قد يكون صلاحيةً ضُيّقت.
+     *
+     * @param  list<int>  $changed
+     * @return array<string, list<string>> الجدولُ ⇒ معرّفاتُ صفوفنا
+     */
+    private function droppedLines(string $entity, array $changed): array
+    {
+        $lines = ['orders' => 'order_lines', 'invoices' => 'invoice_lines'][$entity] ?? null;
+        if ($lines === null || $changed === []) return [];
+        $table = ReadModels::spec($lines)['table'];
+        $here = DB::table($table . ' as l')->join(ReadModels::spec($entity)['table'] . ' as d', 'd.id', '=', 'l.' . ($entity === 'orders' ? 'order_id' : 'invoice_id'))
+            ->where('d.connection_id', $this->conn->id)->whereIn('d.odoo_id', $changed)->whereNull('l.removed_at')->pluck('l.id', 'l.odoo_id')->all();
+        if ($here === []) return [];
+        $there = [];
+        $after = 0;
+        do {
+            $ids = $this->reader->linesOf($lines, $changed, $after, self::INDEX_PAGE);
+            foreach ($ids as $id) $there[$id] = true;
+            $after = $ids === [] ? $after : max($ids);
+        } while (count($ids) === self::INDEX_PAGE);
+        $gone = array_values(array_diff_key($here, $there));
+
+        return $gone === [] || count($gone) > max(self::REMOVAL_FLOOR[$lines], (int) (count($here) / 5)) && ! $this->allowRemoval ? [] : [$table => $gone];
     }
 
     /** ما أُمسك في تشغيلاتٍ سابقة: يُسأل عنه برقمه. وما لم يعد في أودو يسقط من القائمة */
@@ -389,7 +425,7 @@ final class MirrorSync
      * يطابق أرقامَ السجلات: الغائبُ من أودو يُوسم `removed_at`، والناقصُ عندنا أو المختلفُ وقتُ تعديله
      * (أو العائدُ بعد غياب) يُعاد جلبُه.
      */
-    private function sweep(string $entity, OdooSyncRun $run): bool
+    private function sweep(string $entity, OdooSyncRun $run, bool $keepAll = false): bool
     {
         $table = ReadModels::spec($entity)['table'];
         $mine = fn () => DB::table($table)->where('connection_id', $this->conn->id)->whereIn('odoo_company_id', array_column($this->mapper->companies, 'id'));
@@ -410,8 +446,8 @@ final class MirrorSync
             $here = $mine()->where('odoo_id', '>', $after)->when($upto !== null, fn ($q) => $q->where('odoo_id', '<=', $upto))
                 ->get(['odoo_id', 'source_write_utc', 'removed_at'])->keyBy(fn ($r) => (int) $r->odoo_id);
             $alive = $here->whereNull('removed_at');
-            $gone = $alive->keys()->reject(fn ($id) => isset($there[$id]))->values()->all();
-            if (count($gone) > max(self::REMOVAL_FLOOR, (int) ($alive->count() / 5)) && ! $this->allowRemoval) {
+            $gone = $keepAll ? [] : $alive->keys()->reject(fn ($id) => isset($there[$id]))->values()->all();
+            if (count($gone) > max(self::REMOVAL_FLOOR[$entity], (int) ($alive->count() / 5)) && ! $this->allowRemoval) {
                 throw new OdooFailure(OdooFailure::REJECTED, 'غاب من أودو ' . count($gone) . ' سجلاً دفعةً واحدة — لم يُحذف شيء. إن كان الحذفُ مقصوداً فشغّل hub:odoo-sync --allow-removal');
             }
             $again = array_keys(array_filter($there, fn ($w, $id) => ! ($h = $here->get($id)) || $h->removed_at !== null || $h->source_write_utc !== MirrorMapper::at($w), ARRAY_FILTER_USE_BOTH));

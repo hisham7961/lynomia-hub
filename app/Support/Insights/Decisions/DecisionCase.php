@@ -80,7 +80,9 @@ final class DecisionCase
             abort_if($round->options()->count() >= self::MOST_OPTIONS, 422, 'ستة خيارات تكفي للمقارنة. احذف واحداً لتضيف غيره.');
             $one->pos = (int) $round->options()->max('pos') + 1;
         }
-        if (filled($in['worst'] ?? null) && filled($in['gain'] ?? null) && BigDecimal::of($in['worst'])->isGreaterThan($in['gain'])) {
+        // ما لم يُرسَل يبقى كما كُتب، فالمقارنةُ بما سيُحفظ لا بما وصل
+        [$worst, $gain] = array_map(fn ($k) => array_key_exists($k, $in) ? $in[$k] : $one->getAttribute($k), ['worst', 'gain']);
+        if (filled($worst) && filled($gain) && BigDecimal::of($worst)->isGreaterThan($gain)) {
             throw ValidationException::withMessages(['worst' => 'الحالة السيئة لا تكون أفضل من المتوقعة.']);
         }
         $one->fill($in)->save();
@@ -126,7 +128,8 @@ final class DecisionCase
             if ($lacks = self::notReady($d, $r)) throw ValidationException::withMessages(['case' => $lacks]);
             $by = Weights::inForce();
             $r->update(['state' => 'agreed', 'agreed_by' => $user->id, 'agreed_at' => now(),
-                'agreed' => ['title' => $d->title, 'reason' => $d->reason, 'exec_id' => $d->exec_id] + $by]);
+                'agreed' => ['title' => $d->title, 'reason' => $d->reason, 'exec_id' => $d->exec_id,
+                    'unbacked' => self::unbacked($r->options, Evidence::read($user, 'decisions', $d->id, true))] + $by]);
             hub_audit(self::AUDIT_ACTION, 'decisions', $d->id, 'اعتماد: ' . $d->title, ['after' => ['round' => $r->round,
                 'option' => $r->options->firstWhere('id', $r->chosen_option_id)->name, 'expected' => $r->expected_value, 'review_on' => $r->review_on->toDateString()]]);
 
@@ -148,7 +151,7 @@ final class DecisionCase
             foreach ($old->options as $o) {
                 $copy = DecisionOption::create(['round_id' => $new->id] + collect($o->getAttributes())->except(['id', 'round_id', 'created_at', 'updated_at'])->all());
                 foreach (EvidenceLink::where('module', 'decisions')->where('record_id', $d->id)->where('option_id', $o->id)->whereNull('withdrawn_at')->orderBy('id')->get() as $e) {
-                    EvidenceLink::create(['option_id' => $copy->id, 'digest' => hash('sha256', $copy->id . $e->digest)]
+                    EvidenceLink::create(['option_id' => $copy->id, 'digest' => Evidence::digest(['option_id' => $copy->id] + $e->getAttributes())]
                         + collect($e->getAttributes())->except(['id', 'option_id', 'digest', 'updated_at'])->all());
                 }
             }
@@ -212,7 +215,8 @@ final class DecisionCase
         $by = $round?->agreed ? ['weights' => Weights::ordered($round->agreed['weights']), 'least' => (string) $round->agreed['least'],
             'version' => $round->agreed['version']] : Weights::inForce();
         $options = $round ? $round->options : collect();
-        $unbacked = $options->reject->is_nothing->filter(fn ($o) => ($evidence['strength'][$o->id]['level'] ?? Evidence::UNKNOWN) === Evidence::UNKNOWN)->pluck('id')->all();
+        // ما اعتُمد يُقرأ بدليله يومَ اعتُمد: سحبُ دليلٍ بعده يظهر في الأدلّة ولا يغيّر ما قيل للموقّع
+        $unbacked = $round?->agreed['unbacked'] ?? self::unbacked($options, $evidence);
         $tasks = hub_read('tasks', $user)?->where('decision_id', $d->id)->orderBy('created_at')->orderBy('id')->limit(100)->get(['id', 'title', 'status']);
 
         return ['round' => $round, 'options' => $options, 'evidence' => $evidence, 'by' => $by, 'words' => $words,
@@ -222,6 +226,12 @@ final class DecisionCase
             'before' => DecisionRound::where('decision_id', $d->id)->where('round', '<', $round->round ?? 0)->with('options')->orderByDesc('round')->get(),
             'tasks' => $tasks, 'mayWrite' => self::mayWrite($user), 'mayAgree' => self::mayAgree($user, $d),
             'waiting' => Weights::mayPropose($user) ? Weights::waiting() : null];
+    }
+
+    /** خياراتٌ بلا دليلٍ يسندها @return list<string> */
+    private static function unbacked($options, array $evidence): array
+    {
+        return $options->reject->is_nothing->filter(fn ($o) => ($evidence['strength'][$o->id]['level'] ?? Evidence::UNKNOWN) === Evidence::UNKNOWN)->pluck('id')->values()->all();
     }
 
     /** قراراتٌ حان يومُ مراجعتها ولم تُسجَّل نتيجتُها، في نطاق هذا القارئ */

@@ -64,10 +64,18 @@ final class MirrorFreshness
     /** @param list<string> $companyIds */
     private static function since(array $companyIds, string $entity): ?string
     {
-        $q = DB::table(ReadModels::spec($entity)['table'])->whereIn('odoo_company_id', $companyIds)->whereNull('removed_at');
-        $day = $entity === 'orders' ? $q->whereIn('state', ['sale', 'done'])->min('order_day')
-            : $q->whereIn('move_type', ['out_invoice', 'out_refund'])->where('state', 'posted')->min('invoice_day');
+        [$col, $kinds] = $entity === 'orders' ? ['order_day', [['state' => 'sale'], ['state' => 'done']]]
+            : ['invoice_day', [['state' => 'posted', 'move_type' => 'out_invoice'], ['state' => 'posted', 'move_type' => 'out_refund']]];
+        $days = [];
+        // قيمةٌ واحدةٌ لكلِّ (شركة، حالة) من رأس الفهرس، لا مسحٌ لكلِّ المستندات قبل كلِّ رقم
+        foreach ($companyIds as $id) {
+            foreach ($kinds as $is) {
+                $days[] = DB::table(ReadModels::spec($entity)['table'])->where('odoo_company_id', $id)->where($is)->whereNull('removed_at')
+                    ->whereNotNull($col)->orderBy($col)->limit(1)->value($col);
+            }
+        }
+        $days = array_filter($days);
 
-        return $day === null ? null : substr((string) $day, 0, 10);
+        return $days === [] ? null : substr((string) min($days), 0, 10);
     }
 }

@@ -23,6 +23,9 @@ final class TwoPeople
         'payroll'   => ['معتمد', 'مدفوع'],
     ];
 
+    /** ما يُعتمَد في أمر الشراء: من يكتب واحداً منها بعد إنشائه صار ممّن أعدّوه، فلا يعتمده */
+    public const SUBSTANCE = ['purchases' => ['amount', 'currency', 'supplier_id', 'items']];
+
     /** أهو صاحبُ هذا الطلب؟ */
     public static function isOwn(?User $u, object $row): bool
     {
@@ -76,7 +79,8 @@ final class TwoPeople
         if (in_array((string) $row->getOriginal('status'), self::PAST_DECISION[$module] ?? [], true)) return true;
         if (hub_is_owner($u)) return true;
 
-        return (hub_can($u, $module, 'approve') || hub_approver($u)) && $row->exists && ! self::isOwn($u, $row);
+        return (hub_can($u, $module, 'approve') || hub_approver($u)) && $row->exists && ! self::isOwn($u, $row)
+            && ! $row->isDirty(self::SUBSTANCE[$module] ?? ['id']);   // ولا يكتب المبلغَ ويعتمده في حفظةٍ واحدة
     }
 
     /** قيدُ الاستثناء حين يحسم المالكُ طلبَ نفسه — بعد نجاح الحسم */
@@ -91,6 +95,14 @@ final class TwoPeople
     /** يُسجَّل الاستثناءُ من أيّ بابٍ كُتب منه القرار — يُربط من `booted()` للنموذج */
     public static function watch(string $class, string $module): void
     {
+        if ($substance = self::SUBSTANCE[$module] ?? []) {
+            $class::updating(function (Model $row) use ($module, $substance) {
+                $u = auth()->user();
+                if (! $u instanceof User || ! $row->isDirty($substance)) return;
+                if (in_array((string) $row->getOriginal('status'), self::PAST_DECISION[$module], true)) return;   // القرارُ وقع
+                self::stamp($row, 'prepared_by', $u, add: true);
+            });
+        }
         $class::updated(function (Model $row) use ($module) {
             $u = auth()->user();
             $past = self::PAST_DECISION[$module];

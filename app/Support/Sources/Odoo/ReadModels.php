@@ -38,6 +38,9 @@ final class ReadModels
             'optional' => ['country_code', 'country_id', 'commercial_partner_id']],
     ];
 
+    /** البنودُ ⇒ حقلُ مستندها في أودو، وعمودُه عندنا بالاسم نفسِه تقريباً */
+    public const PARENT_FIELD = ['order_lines' => 'order_id', 'invoice_lines' => 'move_id'];
+
     /** كياناتُ الأرقام: عمودُ شركةٍ فيها، وتُطابَق أرقامُها دوريّاً لكشف المحذوف */
     public const FIGURES = ['orders', 'order_lines', 'invoices', 'invoice_lines'];
 

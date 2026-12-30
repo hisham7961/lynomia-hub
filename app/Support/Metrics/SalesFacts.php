@@ -151,7 +151,11 @@ final class SalesFacts
         foreach ($keys as $k) if (preg_match('/^([pwt]):(.{36}):(\d+)$/', $k, $m) === 1) $ids[$m[1]][] = (int) $m[3];
         $out = [];
         if ($ids['p'] !== []) {
-            foreach (DB::table('odoo_products')->whereIn('connection_id', $this->connections())->whereIn('odoo_id', $ids['p'])->get(['connection_id', 'odoo_id', 'name', 'default_code']) as $r) {
+            // الاتصالُ الواحدُ قد يجمع شركات: لا يُسمّى إلا منتجٌ له بندٌ في شركات السؤال نفسِها
+            $sold = fn (string $table) => fn ($w) => $w->selectRaw('1')->from($table . ' as s')->whereColumn('s.product_odoo_id', 'odoo_products.odoo_id')
+                ->whereColumn('s.connection_id', 'odoo_products.connection_id')->whereIn('s.odoo_company_id', $this->sources->pluck('id')->all());
+            foreach (DB::table('odoo_products')->whereIn('connection_id', $this->connections())->whereIn('odoo_id', $ids['p'])
+                ->where(fn ($w) => $w->whereExists($sold('odoo_sales_order_lines'))->orWhereExists($sold('odoo_invoice_lines')))->get(['connection_id', 'odoo_id', 'name', 'default_code']) as $r) {
                 $out["p:{$r->connection_id}:{$r->odoo_id}"] = $r->name . ($r->default_code ? " ({$r->default_code})" : '');
             }
         }

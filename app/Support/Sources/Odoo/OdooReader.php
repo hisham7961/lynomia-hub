@@ -83,6 +83,12 @@ final class OdooReader
         return array_column($this->search($entity, [['id', '>', $after]], ['id', 'write_date'], $limit), 'write_date', 'id');
     }
 
+    /** أرقامُ البنود الباقية لهذه المستندات @param list<int> $parents @return list<int> */
+    public function linesOf(string $entity, array $parents, int $after, int $limit): array
+    {
+        return array_column($this->search($entity, [['id', '>', $after], [ReadModels::PARENT_FIELD[$entity], 'in', $parents]], ['id'], $limit), 'id');
+    }
+
     public function count(string $entity): int
     {
         $n = $this->cli->call(ReadModels::spec($entity)['model'], 'search_count', [ReadModels::domain($entity, $this->fields($entity), $this->companies)], ['context' => $this->context($entity)]);

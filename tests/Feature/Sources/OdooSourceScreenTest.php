@@ -31,7 +31,7 @@ class OdooSourceScreenTest extends TestCase
         $c = $this->odooHost('a.example.com', [1 => ['شركة أودو الأولى', 'KWD'], 2 => ['شركة أودو الثانية', 'USD']]);
         $this->odooOrder('a.example.com', 1, '2026-03-01 10:00:00', '777123');
         $hub = Company::create(['name_ar' => 'شركة المنصّة']);
-        $this->actingAs($this->owner);
+        $this->actingAs($this->owner)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
 
         $this->get(route('integrations.odoo'))->assertOk()->assertSee('اكتشف الشركات')->assertDontSee('استورد الآن');
         $this->post(route('integrations.odoo.discover', $c->id))->assertSessionHasNoErrors();

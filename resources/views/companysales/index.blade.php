@@ -3,8 +3,9 @@
 @section('content')
 @php
     $q = fn (array $x = []) => route('companysales.index', array_filter($x + ['company' => $f['company'], 'metric' => $f['metric'], 'period' => $f['period'], 'compare' => $f['compare'], 'by' => $f['by']]
-        + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to']] : [])));
-    $ev = fn (array $p, ?string $group = null) => route('companysales.evidence', array_filter(['company' => $f['company'], 'metric' => $f['metric'], 'from' => $p['from'], 'to' => $p['to'], 'by' => $group ? $f['by'] : null, 'group' => $group]));
+        + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to'], 'span' => $f['span']] : [])));
+    $ev = fn (array $p, ?string $group = null) => route('companysales.evidence', array_filter(['company' => $f['company'], 'metric' => $f['metric'], 'from' => $p['from'], 'to' => $p['to'], 'by' => $group ? $f['by'] : null, 'group' => $group,
+        'view' => http_build_query(\Illuminate\Support\Arr::only($f, $f['period'] === 'custom' ? ['period', 'from', 'to', 'span', 'compare', 'by'] : ['period', 'compare', 'by']))]));
     $days = fn (array $p) => $p['from'] === $p['to'] ? $p['from'] : 'من ' . $p['from'] . ' إلى ' . $p['to'];
 @endphp
 <div class="lx-head" style="--mh:var(--azure)">
@@ -108,7 +109,7 @@
             @if ($next['task'])السابقة: <a href="{{ route('m.show', ['tasks', $next['task']['id']]) }}">{{ $next['task']['title'] }}</a> ({{ $next['task']['status'] }}).@endif</p>
         <form method="POST" action="{{ route('companysales.followup') }}" class="sl-task">@csrf
             <input type="hidden" name="company" value="{{ $f['company'] }}"><input type="hidden" name="metric" value="{{ $d['metric'] }}">
-            <input type="hidden" name="from" value="{{ $d['from'] }}"><input type="hidden" name="to" value="{{ $d['to'] }}"><input type="hidden" name="compare" value="{{ $d['comparison'] }}">
+            <input type="hidden" name="from" value="{{ $d['from'] }}"><input type="hidden" name="to" value="{{ $d['to'] }}"><input type="hidden" name="compare" value="{{ $d['comparison'] }}"><input type="hidden" name="span" value="{{ $d['span'] ?? '' }}">
             <label class="wide">عنوان المهمّة <input class="inp" name="title" maxlength="200" required value="{{ old('title', $d['title']) }}"></label>
             <label>المسؤول <select class="inp" name="assignee_id"><option value="">بلا مسؤولٍ بعد</option>@foreach ($people as $id => $n)<option value="{{ $id }}" @selected(old('assignee_id') === $id)>{{ $n }}</option>@endforeach</select></label>
             <label>الموعد <input class="inp" type="date" name="due" min="{{ now()->toDateString() }}" value="{{ old('due', $d['due']) }}"></label>

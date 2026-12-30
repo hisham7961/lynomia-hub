@@ -74,7 +74,17 @@ class CompanySalesController extends Controller
         $e['rows']->withPath(route('companysales.evidence'))->appends($r->except('page'));
 
         return view('companysales.evidence', $e + ['company' => $companies[$company], 'range' => $range, 'def' => MetricRegistry::get(SalesScreen::word($r->query(), 'metric')),
-            'back' => route('companysales.index', ['company' => $company, 'metric' => SalesScreen::word($r->query(), 'metric'), 'period' => 'custom', 'from' => $range->from(), 'to' => $range->to(), 'by' => SalesScreen::word($r->query(), 'by') ?: null])]);
+            'back' => self::back($r, $company, $range)]);
+    }
+
+    /** إلى الأرقام كما كانت معروضة (`view`)، وإلا إلى فترة المستندات */
+    private static function back(Request $r, string $company, DateRange $range): string
+    {
+        parse_str(SalesScreen::word($r->query(), 'view'), $was);
+        $was = array_filter(array_intersect_key($was, array_flip(['period', 'from', 'to', 'span', 'compare', 'by'])), 'is_string');
+
+        return route('companysales.index', ['company' => $company, 'metric' => SalesScreen::word($r->query(), 'metric')]
+            + ($was !== [] ? $was : ['period' => 'custom', 'from' => $range->from(), 'to' => $range->to()]));
     }
 
     /** @return array<string, string> معرّفُ الشركة ⇒ اسمُها، ممّا تُقرأ أرقامُه لهذا القارئ */

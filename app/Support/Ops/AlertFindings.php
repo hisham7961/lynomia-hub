@@ -139,8 +139,9 @@ final class AlertFindings
         if (! $user) return $q->whereRaw('1 = 0');
         if (hub_is_owner($user)) return $q;
 
-        // أرقامُ المبيعات على مستوى الشركة: من لا يقرأ شاشتَها (محدودٌ بمشاريع مثلاً) لا يقرأ تنبيهَها
-        if (MirrorScope::denied($user) !== null) $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SalesWatch::DOMAIN));
+        // أرقامُ المبيعات على مستوى الشركة: من لا يقرأ شاشتَها الآن (حُجب عنه أو أُوقف عرضُها) لا يقرأ تنبيهَها
+        $sales = MirrorScope::hubCompanies($user);
+        $q->where(fn ($w) => $w->whereNull('domain')->orWhere('domain', '!=', SalesWatch::DOMAIN)->orWhereNotNull('rule_id')->orWhereIn('company_id', $sales));
 
         if (($cos = hub_company_ids($user)) !== null) {
             $q->where(fn ($w) => $w->whereIn('company_id', $cos)->orWhere(fn ($n) => $n->whereNull('company_id')

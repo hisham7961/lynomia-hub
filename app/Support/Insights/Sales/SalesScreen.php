@@ -47,20 +47,21 @@ final class SalesScreen
 
         $bad = null;
         try {
-            $range = $f['period'] === 'custom' ? DateRange::of(self::word($in, 'from'), self::word($in, 'to')) : self::preset($f['period']);
+            // `span` نوعُ الفترة كما سألها من كتب الرابط، فتبقى المقارنةُ هي نفسَها
+            $range = $f['period'] === 'custom' ? DateRange::of(self::word($in, 'from'), self::word($in, 'to'), self::word($in, 'span') ?: null) : self::preset($f['period']);
             if ($range->days() > 1100) throw new \InvalidArgumentException('الفترةُ أطولُ من ثلاث سنوات');
         } catch (\InvalidArgumentException $e) {
             $bad = $e->getMessage();
             $range = self::preset('month');
         }
 
-        return ['f' => $f + ['from' => $range->from(), 'to' => $range->to()], 'range' => $range, 'bad' => $bad];
+        return ['f' => $f + ['from' => $range->from(), 'to' => $range->to(), 'span' => $range->kind], 'range' => $range, 'bad' => $bad];
     }
 
     /** @param array<string, string> $f */
     public static function answer(User $u, array $f): ?\App\Support\Metrics\SalesAnswer
     {
-        return $f['company'] === '' ? null : SalesMetrics::compare($u, new SalesQuestion($f['metric'], $f['company'], $f['from'], $f['to'], $f['compare'], $f['by'], 8));
+        return $f['company'] === '' ? null : SalesMetrics::compare($u, new SalesQuestion($f['metric'], $f['company'], $f['from'], $f['to'], $f['compare'], $f['by'], 8, $f['span']));
     }
 
     /** قيمةُ الرابط نصّاً: مصفوفةٌ محشورةٌ (`company[]=`) فراغٌ لا عطل @param array<string, mixed> $in */
@@ -80,21 +81,21 @@ final class SalesScreen
             default => $end->startOfMonth(),
         };
 
-        return DateRange::of($start, $key === 'last_month' ? $start->endOfMonth() : $end);
+        return DateRange::of($start, $key === 'last_month' ? $start->endOfMonth() : $end, ['days30' => 'days', 'quarter' => 'quarter', 'year' => 'year'][$key] ?? 'month');
     }
 
     /** قواعدُ نموذج المتابعة @return array<string, mixed> */
     public static function followUpRules(): array
     {
         return ['company' => ['required', 'string'], 'metric' => ['required', 'string'], 'from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d'],
-            'compare' => ['required', 'string'], 'title' => ['nullable', 'string', 'max:200'], 'assignee_id' => ['nullable', 'uuid'], 'due' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today']];
+            'compare' => ['required', 'string'], 'span' => ['nullable', 'string'], 'title' => ['nullable', 'string', 'max:200'], 'assignee_id' => ['nullable', 'uuid'], 'due' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today']];
     }
 
     /** سؤالُ النموذج، أو null إن كان الرابطُ محرَّفاً @param array<string, mixed> $d */
     public static function question(array $d): ?SalesQuestion
     {
         try {
-            return new SalesQuestion($d['metric'], $d['company'], $d['from'], $d['to'], $d['compare'], 'product', 8);
+            return new SalesQuestion($d['metric'], $d['company'], $d['from'], $d['to'], $d['compare'], 'product', 8, ($d['span'] ?? '') ?: null);
         } catch (\InvalidArgumentException) {
             return null;
         }

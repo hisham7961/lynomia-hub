@@ -46,11 +46,16 @@ class OdooSourceController extends Controller
     public function map(Request $r, string $id): RedirectResponse
     {
         $this->gate();
+        if ($stop = hub_require_stepup(route('integrations.odoo'))) return $stop;   // ينقل مبيعاتِ شركةٍ إلى أخرى
         $s = OdooCompany::query()->whereIn('connection_id', OdooConnection::query()->select('id'))->findOrFail($id);
         $to = hub_str($r->input('company_id')) ?: null;
         $hub = $to === null ? null : Company::query()->find($to);
         if ($to !== null && ! $hub) return $this->back()->withErrors(['sources' => 'اختر شركةً من القائمة']);
         if ($to !== null && $s->removed_at !== null) return $this->back()->withErrors(['sources' => 'لم تعد «' . $s->name . '» ظاهرةً في أودو — أعد الاكتشاف']);
+
+        if ($to !== null && ($twin = self::twin($s)) !== null) {
+            return $this->back()->withErrors(['sources' => '«' . $s->name . '» مربوطةٌ أصلاً من حساب «' . $twin->name . '» على القاعدة نفسِها — ربطُها مرّتين يجمع كلَّ بيعٍ مرّتين']);
+        }
 
         $was = $s->company_id;
         if ($was === $to) return $this->back();
@@ -60,9 +65,25 @@ class OdooSourceController extends Controller
         return $this->back()->with('ok', $hub ? 'رُبطت «' . $s->name . '» بشركة «' . $hub->name_ar . '»' : 'أُلغي ربطُ «' . $s->name . '» — خرجت من الأرقام');
     }
 
+    /** الشركةُ نفسُها (الخادمُ والقاعدةُ والرقم) مربوطةٌ عبر حسابِ قراءةٍ آخر؟ */
+    private static function twin(OdooCompany $s): ?OdooConnection
+    {
+        $where = fn (?OdooConnection $c) => $c === null ? null : [strtolower((string) parse_url((string) $c->url, PHP_URL_HOST)), rtrim((string) parse_url((string) $c->url, PHP_URL_PATH), '/'), trim((string) $c->db)];
+        $mine = $where(OdooConnection::query()->find($s->connection_id));
+        $others = OdooCompany::query()->where('odoo_id', $s->odoo_id)->where('id', '!=', $s->id)->whereNotNull('company_id')->whereNull('removed_at')->pluck('connection_id');
+
+        foreach ($others->unique()->sort() as $id) {
+            $c = OdooConnection::query()->find($id);
+            if ($c !== null && $where($c) === $mine) return $c;
+        }
+
+        return null;
+    }
+
     public function feature(Request $r): RedirectResponse
     {
         $this->gate();
+        if ($stop = hub_require_stepup(route('integrations.odoo'))) return $stop;
         $d = $r->validate(['company_id' => ['required', 'string', 'max:36'], 'enabled' => ['required', 'boolean'], 'reason' => ['required', 'string', 'max:300']],
             [], ['company_id' => 'الشركة', 'enabled' => 'الحالة', 'reason' => 'السبب']);
         $hub = Company::query()->findOrFail($d['company_id']);
