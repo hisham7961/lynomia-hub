@@ -96,11 +96,16 @@
 </section>
 @endif
 
-{{-- ٣: ما العمل --}}
+{{-- ٣: في أيِّ يومٍ نبيع --}}
+@if ($byDay)@include('partials.charts.days', ['g' => $byDay['grid'], 'question' => ($f['metric'] === \App\Support\Metrics\MetricRegistry::INVOICED ? 'في أيِّ يومٍ نفوتر؟' : 'في أيِّ يومٍ نبيع؟') . ' آخرُ ١٣ أسبوعاً', 'invoiced' => $f['metric'] === \App\Support\Metrics\MetricRegistry::INVOICED,
+    'cur' => \App\Support\Money\CurrencyCode::label($byDay['currency']), 'gap' => $byDay['gap'], 'open' => fn (string $day) => $ev(['from' => $day, 'to' => $day]),
+    'money' => fn (?string $v) => $money(\App\Support\Money\Money::of($v, $byDay['currency'])->toString())])@endif
+
+{{-- ٤: ما العمل --}}
 @include('companysales._followup', ['action' => route('companysales.followup'), 'reject' => route('companysales.followup.reject'), 'company' => $f['company'], 'fresh' => 'تابِع هذا الانخفاض بمهمّة',
     'why' => 'اقترحها راصدُ المبيعات عن الفترة ' . ($next['draft']['from'] ?? '') . ' إلى ' . ($next['draft']['to'] ?? '') . '. لا تُنشأ حتى تعتمدها.', 'extra' => 'metric'])
 
-{{-- ٤: من أين الرقم --}}
+{{-- ٥: من أين الرقم --}}
 <section class="sl-src" aria-labelledby="sl-h3"><h3 id="sl-h3">من أين هذا الرقم</h3>
     <dl><div><dt>التعريف</dt><dd>{{ $a['definition'] }}</dd></div>
         <div><dt>المصدر</dt><dd>{{ $def->documents }} كما استُوردت من أودو للقراءة. لا يدخل فيها مستندٌ مسجَّلٌ في Hub.</dd></div>

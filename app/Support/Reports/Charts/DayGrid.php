@@ -27,7 +27,7 @@ final class DayGrid
 
     /**
      * @param  array<string, BigDecimal|string|null>  $days  «2026-12-01» ⇒ مبلغُه. واليومُ الغائبُ عنها مجهولٌ كالذي قيمتُه null
-     * @return array{weeks: list<array{month: ?string, days: list<array{day: string, value: ?string, look: string, step: int}|null>}>, weekdays: list<array{name: string, average: ?string, known: int, width: string}>, best: ?int, known: int, unknown: int, zero: int}
+     * @return array{weeks: list<array{month: ?string, days: list<array{day: string, value: ?string, look: string, step: int}|null>}>, weekdays: list<array{name: string, average: ?string, known: int, width: string}>, best: ?int, known: int, unknown: int, zero: int, under: int}
      */
     public static function of(array $days, string $from, string $to): array
     {
@@ -44,7 +44,7 @@ final class DayGrid
         $weeks = $column = [];
         $month = null;
         $sums = array_fill(0, 7, [BigDecimal::zero(), 0]);
-        $count = ['known' => 0, 'unknown' => 0, 'zero' => 0];
+        $count = ['known' => 0, 'unknown' => 0, 'zero' => 0, 'under' => 0];
         for ($i = 0; $i < $first->dayOfWeek; $i++) $column[] = null;
         foreach ($all as $key => $v) {
             $weekday = count($column);
@@ -52,7 +52,7 @@ final class DayGrid
             $count[$v === null ? 'unknown' : 'known']++;
             if ($v !== null) {
                 $sums[$weekday] = [$sums[$weekday][0]->plus($v), $sums[$weekday][1] + 1];
-                if ($v->isZero()) $count['zero']++;
+                if (! $v->isPositive()) $count[$v->isZero() ? 'zero' : 'under']++;
             }
             if ($weekday === 6 || $key === $last->toDateString()) {
                 $weeks[] = ['month' => null, 'days' => array_pad($column, 7, null)];
