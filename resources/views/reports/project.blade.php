@@ -106,7 +106,7 @@
          والملفُّ يُسمّى لمن يرى وحدتَه وحدَه --}}
     @php
         $srcLabels = ['ok' => 'قُرئ', 'pending' => 'بانتظار الجولة', 'empty' => 'بلا نصّ', 'scanned' => 'ممسوحٌ ضوئياً',
-            'no_reader' => 'لا قارئ PDF', 'too_large' => 'أكبر من الحدّ', 'unsupported' => 'صيغةٌ لا تُقرأ', 'failed' => 'تعذّرت القراءة'];
+            'no_reader' => 'لا قارئ لها على الخادم', 'too_large' => 'أكبر من الحدّ', 'unsupported' => 'صيغةٌ لا تُقرأ', 'failed' => 'تعذّرت القراءة'];
         $srcFiles = collect($sources['files'])->filter(fn ($f) => hub_can(auth()->user(), $f['module'], 'v'));
     @endphp
     <div class="card">

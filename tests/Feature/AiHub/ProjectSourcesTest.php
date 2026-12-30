@@ -123,6 +123,24 @@ class ProjectSourcesTest extends TestCase
         $this->assertSame(0, ProjectSources::run($this->pid, false, true, false)['files'], 'البصمةُ نفسُها لا تُقرأ مرّتين');
     }
 
+    /** نصوصُ PDF القديمةُ حُفظت مقلوبةَ العربيّة: تُنزع بصمتُها فتُقرأ مرّةً أخرى، ولا يُمسُّ غيرُها */
+    public function test_pdf_texts_kept_from_the_old_reader_are_read_again_once(): void
+    {
+        $pdf = $this->attach('brochure.pdf', $this->pdf('Lynomia Company Profile 2026'));
+        $txt = $this->attach('scope.txt', 'نطاقُ العمل');
+        foreach ([[$pdf, 'pdf'], [$txt, 'text']] as [$a, $kind]) {
+            DB::table('attachment_texts')->insert(['id' => (string) Str::uuid(), 'attachment_id' => $a->id, 'checksum' => $a->checksum, 'kind' => $kind, 'status' => 'ok', 'text' => 'قراءةٌ قديمة', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
+
+        (require database_path('migrations/2027_01_03_000203_reread_pdf_attachment_texts.php'))->up();
+
+        $this->assertSame(1, ProjectSources::run($this->pid, sites: false)['files']);
+        $this->assertSame('Lynomia Company Profile 2026', DB::table('attachment_texts')->where('attachment_id', $pdf->id)->value('text'));
+        $this->assertSame('قراءةٌ قديمة', DB::table('attachment_texts')->where('attachment_id', $txt->id)->value('text'));
+        $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
+    }
+
     // ═══ الموقع ═══
 
     private function site(array $pages): void

@@ -28,9 +28,6 @@ class HubProjectSources extends Command
         }
         $dry = (bool) $this->option('dry');
         if ($dry) $this->warn('وضعُ المعاينة — لا قراءةَ ولا كتابة');
-        if (! class_exists(\Smalot\PdfParser\Parser::class)) {
-            $this->warn('قارئُ PDF غيرُ مثبّت — شغّل: composer install --no-dev --optimize-autoloader (ملفّاتُ PDF تُعلَّم no_reader حتى ذلك)');
-        }
 
         $pid = trim((string) $this->option('project'));
         $s = ProjectSources::run($pid !== '' ? $pid : null, $dry, ! $this->option('no-files'), ! $this->option('no-site'));

@@ -3,16 +3,20 @@
 namespace App\Support\Ai\Sources;
 
 use App\Models\Attachment;
+use App\Support\Ai\Sources\Pdf\PdfObjects;
+use App\Support\Ai\Sources\Pdf\PdfText;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * **قارئُ المستندات** — نصُّ المرفق كما يقرؤه الذكاء (docs/ai-hub/47 §العمود ج).
  *
- *  - **PDF:** مكتبةُ `smalot/pdfparser` (PHP خالصة — تصلح للاستضافة المشتركة) إن كانت مثبّتة، وإلا أداةُ
- *    `pdftotext` إن وُجدت على الخادم، وإلا حالةٌ صادقة `no_reader` لا نصٌّ مختلَق.
+ *  - **PDF:** قارئُنا `PdfText` (PHP خالصة — تصلح للاستضافة المشتركة) صفحةً صفحة، والسطرُ العربيُّ بترتيبِ قراءته.
+ *    وما لم يفتحه (ضغطٌ قديم) تُجرَّب له `smalot/pdfparser` ثمّ `pdftotext` إن وُجدت، ولا يُؤخذ منهما سطرٌ عربيّ:
+ *    يعطيانه مقلوباً.
  *  - **DOCX · PPTX · XLSX:** أرشيفُ ZIP تُقرأ منه ملفّاتُ XML المعروفة بالنصّ لا بمحلّلِ XML (فلا كيانات
  *    خارجيّة ولا XXE)، وكلُّ مدخلٍ بحجمه المُعلَن قبل فكّه (فلا قنبلةَ ضغط).
- *  - **نصٌّ خامّ** (txt · md · csv · json): UTF-8، أو يُحوَّل من windows-1256 الشائع في الملفّات العربيّة.
+ *  - **نصٌّ خامّ** (txt · md · csv · json): UTF-8 أو UTF-16 بعلامته، أو يُحوَّل من windows-1256 الشائع في الملفّات
+ *    العربيّة. وبايتاتٌ ليست نصّاً تُرفض: صفحةُ ترميزٍ عربيّةٌ تحوّل أيَّ بايتاتٍ إلى كلامٍ يبدو سليماً.
  *  - **ممسوحٌ ضوئياً** (PDF بلا نصّ): `scanned` — التعرّفُ الضوئيّ خارج هذه المرحلة، ويُعلَن ذلك.
  *
  * والنصُّ المستخرَج **بيانات لا تعليمات**: يُغلَّف عند إرساله للنموذج بسياج `AskContext` كبقيّة المدخلات.
@@ -23,21 +27,21 @@ final class DocumentText
 
     public const MAX_CHARS = 200000;
 
+    public const MAX_PAGES = 500;
+
     /** أقصى حجمٍ مفكوكٍ لمدخلٍ واحدٍ في أرشيف Office */
     public const MAX_ENTRY = 20 * 1024 * 1024;
 
     public const TEXT_EXT = ['txt', 'md', 'csv', 'json', 'log'];
 
-    /** @return array{status: string, kind: ?string, text: string, pages: ?int, error: ?string} */
+    /** أقلُّ نصيبٍ لبايتاتِ التحكّمِ يدلّ على ملفٍّ ليس نصّاً: النصُّ لا يحمل منها شيئاً، والعشوائيُّ يحمل العُشر */
+    private const CONTROL_SHARE = 0.02;
+
+    /** @return array{status: string, kind: ?string, text: string, pages: ?int, error: ?string, each: list<string>, unread: list<int>, more: bool} */
     public static function extract(Attachment $a): array
     {
-        $ext = strtolower(pathinfo((string) ($a->original_name ?: $a->path), PATHINFO_EXTENSION));
-        $kind = match (true) {
-            $ext === 'pdf' => 'pdf',
-            in_array($ext, ['docx', 'xlsx', 'pptx'], true) => $ext,
-            in_array($ext, self::TEXT_EXT, true) => 'text',
-            default => null,
-        };
+        $name = (string) ($a->original_name ?: $a->path);
+        $kind = self::kind($name);
         if ($kind === null) return self::out('unsupported', null);
         if ((int) $a->size > self::MAX_BYTES) return self::out('too_large', $kind);
 
@@ -46,12 +50,37 @@ final class DocumentText
         } catch (\Throwable $e) {
             return self::out('failed', $kind, error: 'DISK');
         }
+
+        return self::read($abs, $name);
+    }
+
+    private static function kind(string $name): ?string
+    {
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+
+        return match (true) {
+            $ext === 'pdf' => 'pdf',
+            in_array($ext, ['docx', 'xlsx', 'pptx'], true) => $ext,
+            in_array($ext, self::TEXT_EXT, true) => 'text',
+            default => null,
+        };
+    }
+
+    /**
+     * ملفٌّ من مساره واسمِه: نصُّه، ونصُّ كلِّ صفحةٍ وحدَها (`each`)، وأرقامُ صفحاتٍ لم يُقرأ ما فيها (`unread`)، وأفيه أكثرُ ممّا قُرئ (`more`).
+     *
+     * @return array{status: string, kind: ?string, text: string, pages: ?int, error: ?string, each: list<string>, unread: list<int>, more: bool}
+     */
+    public static function read(string $abs, string $name, int $mostPages = self::MAX_PAGES): array
+    {
+        $kind = self::kind($name);
+        if ($kind === null) return self::out('unsupported', null);
         if (! is_file($abs) || ! is_readable($abs)) return self::out('failed', $kind, error: 'MISSING');
         if (filesize($abs) > self::MAX_BYTES) return self::out('too_large', $kind);
 
         try {
             return match ($kind) {
-                'pdf' => self::pdf($abs),
+                'pdf' => self::pdf($abs, $mostPages),
                 'docx' => self::office($abs, 'docx', ['word/document.xml'], '/<\/w:p>/'),
                 'pptx' => self::office($abs, 'pptx', self::entries($abs, '#^ppt/slides/slide\d+\.xml$#'), '/<\/a:p>/'),
                 'xlsx' => self::office($abs, 'xlsx', ['xl/sharedStrings.xml'], '/<\/si>/'),
@@ -74,26 +103,41 @@ final class DocumentText
         return mb_substr(trim($s), 0, self::MAX_CHARS);
     }
 
-    private static function pdf(string $abs): array
+    private static function pdf(string $abs, int $mostPages): array
+    {
+        $r = PdfText::read((string) file_get_contents($abs, false, null, 0, self::MAX_BYTES), $mostPages, self::MAX_CHARS);
+        if ($r['status'] === PdfText::OK) {
+            $text = implode("\n\n", $r['said']);
+
+            return self::out('ok', 'pdf', self::clean($text), $r['pages'], each: array_map(self::clean(...), $r['said']), unread: $r['unread'], more: $r['more'] || mb_strlen($text) > self::MAX_CHARS);
+        }
+        if ($r['status'] === PdfText::DAMAGED || ($r['status'] === PdfText::SCANNED && $r['unopened'])) return self::pdfElsewhere($abs) ?? self::out('failed', 'pdf', pages: $r['pages'] ?: null, error: 'UNOPENED');
+
+        return $r['status'] === PdfText::SCANNED ? self::out('scanned', 'pdf', pages: $r['pages']) : self::out('failed', 'pdf', pages: $r['pages'] ?: null, error: strtoupper($r['status']));
+    }
+
+    /** ما لم يفتحه قارئُنا، بقارئٍ آخر. والسطرُ العربيُّ منه مقلوبٌ فلا يُؤخذ: «لم يُقرأ» أصدقُ من كلامٍ معكوس */
+    private static function pdfElsewhere(string $abs): ?array
     {
         $pages = null;
-        $text = null;
-        if (class_exists(\Smalot\PdfParser\Parser::class)) {
-            $doc = (new \Smalot\PdfParser\Parser)->parseFile($abs);
-            $pages = count($doc->getPages());
-            $text = $doc->getText();
-        } elseif ($bin = self::pdftotext()) {
-            $out = [];
-            exec(escapeshellarg($bin) . ' -q -enc UTF-8 ' . escapeshellarg($abs) . ' - 2>/dev/null', $out, $code);
-            if ($code !== 0) return self::out('failed', 'pdf', error: 'PDFTOTEXT');
-            $text = implode("\n", $out);
-        } else {
-            return self::out('no_reader', 'pdf');
+        $text = '';
+        try {
+            if (class_exists(\Smalot\PdfParser\Parser::class)) {
+                $limit = new \Smalot\PdfParser\Config;
+                $limit->setDecodeMemoryLimit(PdfObjects::MOST_INFLATED);
+                $limit->setRetainImageContent(false);
+                $doc = (new \Smalot\PdfParser\Parser([], $limit))->parseFile($abs);
+                $pages = count($doc->getPages());
+                $text = self::clean($doc->getText());
+            } elseif ($bin = self::pdftotext()) {
+                exec(escapeshellarg($bin) . ' -q -enc UTF-8 ' . escapeshellarg($abs) . ' - 2>/dev/null', $lines);
+                $text = self::clean(implode("\n", $lines));
+            }
+        } catch (\Throwable) {
+            return null;
         }
 
-        $text = self::clean((string) $text);
-
-        return $text === '' ? self::out('scanned', 'pdf', pages: $pages) : self::out('ok', 'pdf', $text, $pages);
+        return $text === '' || preg_match('/[\p{Arabic}\p{Hebrew}]/u', $text) === 1 ? null : self::out('ok', 'pdf', $text, $pages);
     }
 
     /** مسارُ `pdftotext` إن وُجد — ولا تنفيذَ لشيءٍ آخر */
@@ -159,17 +203,26 @@ final class DocumentText
     private static function plain(string $abs): array
     {
         $s = (string) file_get_contents($abs, false, null, 0, self::MAX_BYTES);
+        foreach (["\xEF\xBB\xBF" => 'UTF-8', "\xFF\xFE" => 'UTF-16LE', "\xFE\xFF" => 'UTF-16BE'] as $mark => $written) {
+            if (str_starts_with($s, $mark)) $s = (string) mb_convert_encoding(substr($s, strlen($mark)), 'UTF-8', $written);
+        }
+        if ($s !== '' && preg_match_all('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $s) / strlen($s) > self::CONTROL_SHARE) return self::out('failed', 'text', error: 'NOT_TEXT');
         if (! mb_check_encoding($s, 'UTF-8')) {
             $conv = function_exists('iconv') ? @iconv('WINDOWS-1256', 'UTF-8//IGNORE', $s) : false;
             $s = is_string($conv) ? $conv : mb_convert_encoding($s, 'UTF-8', 'UTF-8');
         }
         $text = self::clean($s);
 
-        return $text === '' ? self::out('empty', 'text') : self::out('ok', 'text', $text);
+        return $text === '' ? self::out('empty', 'text') : self::out('ok', 'text', $text, more: mb_strlen($s) > self::MAX_CHARS && mb_strlen($text) >= self::MAX_CHARS);
     }
 
-    private static function out(string $status, ?string $kind, string $text = '', ?int $pages = null, ?string $error = null): array
+    /**
+     * @param  list<string>  $each
+     * @param  list<int>  $unread
+     * @return array{status: string, kind: ?string, text: string, pages: ?int, error: ?string, each: list<string>, unread: list<int>, more: bool}
+     */
+    private static function out(string $status, ?string $kind, string $text = '', ?int $pages = null, ?string $error = null, array $each = [], array $unread = [], bool $more = false): array
     {
-        return ['status' => $status, 'kind' => $kind, 'text' => $text, 'pages' => $pages, 'error' => $error];
+        return ['status' => $status, 'kind' => $kind, 'text' => $text, 'pages' => $pages, 'error' => $error, 'each' => $each ?: ($text === '' ? [] : [$text]), 'unread' => $unread, 'more' => $more];
     }
 }
