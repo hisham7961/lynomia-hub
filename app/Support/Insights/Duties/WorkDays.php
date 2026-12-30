@@ -62,7 +62,7 @@ final class WorkDays
 
     public static function load(string $scope): ?WorkCalendar
     {
-        return WorkCalendar::query()->with(['daysOff', 'years'])->where('scope', $scope)->first();
+        return WorkCalendar::where('scope', $scope)->with(['daysOff', 'years'])->orderBy('id')->first();
     }
 
     /** @return array{state: string, name: ?string} */

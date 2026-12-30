@@ -250,7 +250,7 @@ class ComplianceController extends Controller
         if ($plan) {
             $asked = $in['deps'] ?? [];
             // ما تعتمد عليه خطّةُ شركةٍ من سجلّ شركتها، ممّا يراه كاتبُها. وما أضافه غيرُه ولا يراه يبقى
-            $kept = array_values(array_diff((array) (Written::versions($p)->first()?->facts['deps'] ?? []), self::depsOf($r->user(), $p)->keys()->all()));
+            $kept = array_values(array_diff((array) (Written::newest($p)?->facts['deps'] ?? []), self::depsOf($r->user(), $p)->keys()->all()));
             if (array_diff($asked, self::depsOf($r->user(), $p)->keys()->all()) !== []) throw ValidationException::withMessages(['deps' => 'اختر اعتماديّاتٍ من سجلّ هذه الشركة.']);
             $num = fn (string $k) => filled($in[$k] ?? null) ? (int) $in[$k] : null;
             $in['facts'] = ['covers' => trim($in['covers']), 'rto_hours' => $num('rto_hours'), 'rpo_hours' => $num('rpo_hours'), 'every_days' => $num('every_days'), 'deps' => array_values(array_unique([...$kept, ...$asked]))];

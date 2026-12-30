@@ -65,6 +65,11 @@ final class Written
         return WrittenVersion::where('module', Policy::MODULE)->where('record_id', $p->getKey())->orderByDesc('number')->orderBy('id')->get();
     }
 
+    public static function newest(Policy $p): ?WrittenVersion
+    {
+        return WrittenVersion::where('module', Policy::MODULE)->where('record_id', $p->getKey())->orderByDesc('number')->orderBy('id')->first();
+    }
+
     public static function inForce(Policy $p): ?WrittenVersion
     {
         return self::versions($p)->firstWhere('state', 'in_force');

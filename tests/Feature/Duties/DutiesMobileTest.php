@@ -67,7 +67,7 @@ class DutiesMobileTest extends TestCase
         $p = $this->plan();
         $this->approved($p, $u);
         $h = $this->as($u);
-        $h->getJson(self::B . 'continuity')->assertOk()->assertJsonPath('data.items.0.id', $p->id)->assertJsonPath('data.items.0.state', 'ok');
+        $h->getJson(self::B . 'continuity')->assertOk()->assertJsonPath('data.items.0.id', $p->id)->assertJsonPath('data.items.0.state', 'untried');
         $h->getJson(self::B . 'continuity/' . $p->id)->assertOk()->assertJsonPath('data.can_record', true)->assertJsonPath('data.exercises', []);
         $to = self::B . 'continuity/' . $p->id . '/exercises';
         $body = ['day' => '2027-03-10', 'kind' => 'full', 'outcome' => 'failed', 'took_minutes' => 400, 'found' => 'لا كهرباءَ احتياطيّة', 'open_task' => true];

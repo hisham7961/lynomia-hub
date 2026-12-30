@@ -28,9 +28,9 @@ final class PlanBook
 
     public const OUTCOMES = ['passed' => 'نجح', 'partly' => 'نجح جزئيّاً', 'failed' => 'لم ينجح'];
 
-    public const STATES = ['late' => 'لم تُتمرَّن في مدّتها', 'failed' => 'آخر تمرينٍ لم ينجح', 'draft' => 'لم تُعتمد', 'soon' => 'تمرينها قريب', 'ok' => 'تمرّنت في مدّتها'];
+    public const STATES = ['late' => 'لم تُتمرَّن في مدّتها', 'failed' => 'آخر تمرينٍ لم ينجح', 'draft' => 'لم تُعتمد', 'soon' => 'تمرينها قريب', 'untried' => 'لم تُتمرَّن بعد', 'ok' => 'تمرّنت في مدّتها'];
 
-    public const TONES = ['late' => 'bad', 'failed' => 'bad', 'draft' => 'wn', 'soon' => 'wn', 'ok' => 'ok'];
+    public const TONES = ['late' => 'bad', 'failed' => 'bad', 'draft' => 'wn', 'soon' => 'wn', 'untried' => '', 'ok' => 'ok'];
 
     private const NEAR = 14;
 
@@ -68,7 +68,7 @@ final class PlanBook
         $plans = $q->where('cat', Written::PLAN)->where(fn ($w) => $w->whereNull('status')->orWhere('status', '!=', 'مؤرشفة'))->orderBy('id')->get();
         $ids = $plans->pluck('id')->all();
         $live = WrittenVersion::where('module', Policy::MODULE)->whereIn('record_id', $ids)->where('state', 'in_force')->orderBy('id')->get()->keyBy('record_id');
-        $played = ContinuityExercise::whereIn('policy_id', $ids)->orderByDesc('day')->orderByDesc('created_at')->orderByDesc('id')->get()->groupBy('policy_id');
+        $played = ContinuityExercise::whereIn('policy_id', $ids)->orderBy('day')->orderBy('created_at')->orderBy('id')->get()->keyBy('policy_id'); // الأخيرُ يبقى
         $needs = $live->flatMap(fn (WrittenVersion $v) => (array) ($v->facts['deps'] ?? []))->unique()->values()->all();
         $deps = $needs === [] || ($u !== null && ! hub_can($u, 'deps', 'v')) ? collect()
             : ($u === null ? DB::table('dependencies')->whereNull('deleted_at') : hub_scope(DB::table('dependencies')->whereNull('deleted_at'), 'deps', $u))->whereIn('id', $needs)->orderBy('id')->get()->keyBy('id');
@@ -78,7 +78,7 @@ final class PlanBook
         foreach ($plans as $p) {
             $v = $live[$p->id] ?? null;
             $f = (array) ($v->facts ?? []);
-            $last = ($played[$p->id] ?? collect())->first();
+            $last = $played->get($p->id);
             $from = $last->day ?? $v?->approved_at;
             $due = $v === null || blank($f['every_days'] ?? null) || $from === null ? null : CarbonImmutable::parse($from->toDateString())->addDays((int) $f['every_days']);
             $days = $due === null ? null : (int) CarbonImmutable::today()->diffInDays($due, false);
@@ -87,6 +87,8 @@ final class PlanBook
                 $days !== null && $days < 0 => 'late',
                 $last !== null && $last->outcome === 'failed' => 'failed',
                 $days !== null && $days <= self::NEAR => 'soon',
+                // معتمدةٌ في مهلتها ولم يُثبت تمرينٌ أنّها تعمل
+                $last === null => 'untried',
                 default => 'ok',
             };
             $rto = isset($f['rto_hours']) ? (int) $f['rto_hours'] : null;

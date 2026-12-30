@@ -99,7 +99,7 @@ final class DutyScreen
                 'tab' => $tab, 'url' => route('m.show', [$r['module'], $r['id']]) . $anchor];
         };
         $sum = function (int $n, string $what, string $title, string $why, string $act, string $tab, array $q = []) use (&$out, $company) {
-            if ($n > 0) $out[] = ['kind' => 'many', 'tone' => '', 'title' => Counted::of($n, $what) . ' ' . $title, 'why' => $why, 'act' => $act, 'day' => null, 'days' => null, 'owner_id' => null, 'module' => null, 'id' => null,
+            if ($n > 0) $out[] = ['kind' => 'many', 'tone' => '', 'title' => $title . ': ' . Counted::of($n, $what), 'why' => $why, 'act' => $act, 'day' => null, 'days' => null, 'owner_id' => null, 'module' => null, 'id' => null,
                 'tab' => $tab, 'url' => route('compliance.board', ['company' => $company, 'tab' => $tab] + $q)];
         };
         foreach ($duties as $d) {
@@ -122,9 +122,9 @@ final class DutyScreen
         usort($out, fn (array $a, array $b) => [$a['tone'] === 'bad' ? 0 : 1, $a['day'] ?? '9999', $a['title'], (string) $a['id']] <=> [$b['tone'] === 'bad' ? 0 : 1, $b['day'] ?? '9999', $b['title'], (string) $b['id']]);
         $c = DutyBook::counts($duties);
         $sum($c[DutyJudge::NONE], 'duty', 'بلا دليل', 'ما كُتب عنها قولٌ لا يُبرَز لأحد', 'أسنِد أدلّتَها', 'duties', ['state' => DutyJudge::NONE]);
-        $sum($c[DutyJudge::UNKNOWN], 'duty', 'لا نعرف حالتَها', 'ينقصها موعدٌ أو تاريخُ دليل', 'أكمل ما ينقصها', 'duties', ['state' => DutyJudge::UNKNOWN]);
-        $sum($unrated, 'risk', 'ينقصها تقييمٌ أو موعدُ مراجعة', 'لا يُرتَّب خطرٌ بلا احتمالٍ وأثر', 'أكمل تقييمَها', 'risks');
-        $sum(count(array_filter($plans, fn (array $p) => $p['state'] === 'draft')), 'plan', 'لم تُعتمد', 'خطّةٌ لم تُعتمد لا يُرجع إليها يومَ العطل', 'أكملها وأرسلها للاعتماد', 'plans');
+        $sum($c[DutyJudge::UNKNOWN], 'duty', 'حالتُها غيرُ معروفة', 'ينقصها موعدٌ أو تاريخُ دليل', 'أكمل ما ينقصها', 'duties', ['state' => DutyJudge::UNKNOWN]);
+        $sum($unrated, 'risk', 'بلا تقييمٍ أو موعد مراجعة', 'لا يُرتَّب خطرٌ بلا احتمالٍ وأثر', 'أكمل تقييمَها', 'risks');
+        $sum(count(array_filter($plans, fn (array $p) => $p['state'] === 'draft')), 'plan', 'بلا نسخةٍ معتمدة', 'خطّةٌ لم تُعتمد لا يُرجع إليها يومَ العطل', 'أكملها وأرسلها للاعتماد', 'plans');
 
         return $out;
     }

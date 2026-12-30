@@ -20,7 +20,7 @@
 @endphp
 <section class="wq-box" id="written"><h4>{{ $wrPlan ? 'خطّةُ الاستمرارية' : 'نسخُ الإجراء' }}</h4>
 @if (! $wrLive)<p class="wq-say wn">لا نسخةَ معتمدة بعد.@if ($row->status === 'سارية') ما كُتب «سارية» قبل اليوم لم يعتمده شخصٌ ثانٍ.@endif</p>
-@else<p class="wq-say {{ $wrBook ? PlanBook::TONES[$wrBook['state']] : 'ok' }}"><b>النسخةُ {{ $wrLive->number }} نافذة</b> منذ <span class="mono">{{ $wrLive->approved_at?->toDateString() }}</span>. اعتمدها {{ $wrNames[$wrLive->approved_by] ?? '—' }}@if ($wrLive->owner_exception) (كتبها المالكُ واعتمدها استثناءً)@endif.@if ($wrBook) {{ PlanBook::STATES[$wrBook['state']] }}@if ($wrBook['due'])، والتمرينُ القادم <span class="mono">{{ $wrBook['due'] }}</span>@endif.@endif</p>@endif
+@else<p class="wq-say {{ $wrBook ? PlanBook::TONES[$wrBook['state']] : 'ok' }}"><b>النسخةُ {{ $wrLive->number }} نافذة</b> منذ <span class="mono">{{ $wrLive->approved_at?->toDateString() }}</span>. اعتمدها {{ $wrNames[$wrLive->approved_by] ?? '—' }}@if ($wrLive->owner_exception) (كتبها المالكُ واعتمدها استثناءً)@endif.@if ($wrBook) {{ PlanBook::STATES[$wrBook['state']] }}@if ($wrBook['due'])، {{ $wrBook['days'] < 0 ? 'وكان موعدُ التمرين' : 'والتمرينُ القادم' }} <span class="mono">{{ $wrBook['due'] }}</span>@endif.@endif</p>@endif
 @if ($wrBook && $wrLive)
 <dl class="wq-facts"><div><dt>تغطّي</dt><dd>{{ $wrBook['covers'] ?? '•••' }}</dd></div><div><dt>زمن التعافي المستهدف</dt><dd>{{ $wrBook['rto_hours'] === null ? '—' : Counted::of($wrBook['rto_hours'], 'hour') }}</dd></div>
     <div><dt>أقصى فقدٍ للبيانات</dt><dd>{{ $wrBook['rpo_hours'] === null ? 'لم يُكتب' : Counted::of($wrBook['rpo_hours'], 'hour') }}</dd></div><div><dt>تُتمرَّن كلَّ</dt><dd>{{ $wrBook['every_days'] === null ? '—' : Counted::of($wrBook['every_days'], 'day') }}</dd></div>
@@ -28,7 +28,7 @@
 @if ($wrBook['slower'])<p class="wq-say bad">زمنُ التعافي المستهدف أقصرُ من تعافي ما تعتمد عليه. فلا يتحقّق وحدَه.</p>@endif
 @endif
 @if ($wrOpen && $wrSee)
-<div class="cb-ver"><p><b>النسخة {{ $wrOpen->number }}</b> <span class="bdg wn">{{ Written::STATES[$wrOpen->state] }}</span> كتبها {{ $wrBy($wrOpen) }}</p>
+<div><p><b>النسخة {{ $wrOpen->number }}</b> <span class="bdg wn">{{ Written::STATES[$wrOpen->state] }}</span> كتبها {{ $wrBy($wrOpen) }}</p>
     @if ($wrOpen->changed)<p>ما تغيّر: {{ $wrOpen->changed }}</p>@endif
     @if ($wrOpen->returned_why && $wrOpen->state === 'draft')<p class="wq-say wn">أُعيدت: {{ $wrOpen->returned_why }}</p>@endif
     <div class="cb-body">{{ $wrOpen->body }}</div>
@@ -63,6 +63,6 @@
     @if (hub_can($wrU, 'tasks', 'a'))<label class="chk"><input type="checkbox" name="open_task" value="1" @checked(old('open_task'))> افتح مهمّةً لما كشفه</label><label>المسؤولُ عنها<select class="inp" name="assignee_id"><option value="">بلا مسؤول الآن</option>@foreach (\App\Support\Insights\Sales\SalesFollowUp::assignable((string) $row->company_id) as $id => $n)<option value="{{ $id }}" @selected(old('assignee_id') === $id)>{{ $n }}</option>@endforeach</select></label>@endif
     <button class="btn p">سجّل النتيجة</button></form></details>@endif
 @endif
-@if (($wrOld = $wrAll->where('state', 'replaced'))->isNotEmpty() && $wrSee)<details class="wq-more"><summary>{{ Counted::of($wrOld->count(), 'version') }} سابقة</summary>@foreach ($wrOld as $v)<div class="cb-ver"><p><b>النسخة {{ $v->number }}</b>، كتبها {{ $wrBy($v) }} واعتمدها {{ $wrNames[$v->approved_by] ?? '—' }} في <span class="mono">{{ $v->approved_at?->toDateString() }}</span></p><div class="cb-body">{{ $v->body }}</div></div>@endforeach</details>@endif
+@if (($wrOld = $wrAll->where('state', 'replaced'))->isNotEmpty() && $wrSee)<details class="wq-more"><summary>{{ Counted::of($wrOld->count(), 'version') }} سابقة</summary>@foreach ($wrOld as $v)<div><p><b>النسخة {{ $v->number }}</b>، كتبها {{ $wrBy($v) }} واعتمدها {{ $wrNames[$v->approved_by] ?? '—' }} في <span class="mono">{{ $v->approved_at?->toDateString() }}</span></p><div class="cb-body">{{ $v->body }}</div></div>@endforeach</details>@endif
 @if ($errors->any())<p class="sl-note bad" role="alert">{{ $errors->first() }}</p>@endif
 </section>

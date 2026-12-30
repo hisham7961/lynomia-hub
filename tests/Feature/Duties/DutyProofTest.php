@@ -41,13 +41,16 @@ class DutyProofTest extends TestCase
         $this->actingAs($u)->get(route('m.show', ['compliance', $d->id]))->assertOk()->assertSee('بلا دليل')->assertSee('مكتوبٌ «ملتزم» بلا دليلٍ يثبته')->assertSee('ارفع دليلاً');
 
         $to = route('compliance.proof', ['compliance', $d->id]);
-        $this->post($to, ['do' => 'file', 'file' => $this->paper(), 'issued_at' => '2027-03-01', 'valid_until' => '2028-02-28', 'next_due' => '2028-02-28'])->assertSessionHasNoErrors()->assertRedirect();
+        $bytes = "%PDF-1.4\nرخصة";
+        $copy = fn () => \Illuminate\Http\UploadedFile::fake()->createWithContent('رخصة.pdf', $bytes);
+        $this->post($to, ['do' => 'file', 'file' => $copy(), 'issued_at' => '2027-03-01', 'valid_until' => '2028-02-28', 'next_due' => '2028-02-28'])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame(DutyJudge::OK, $this->state($d));
         $this->assertSame('2028-02-28', $d->fresh()->due->toDateString());
         $this->assertSame('ملتزم', $d->fresh()->status, 'ما كُتب يبقى كما كُتب');
         $this->get(route('m.show', ['compliance', $d->id]))->assertOk()->assertSee('رخصة.pdf')->assertDontSee('بلا دليلٍ يثبته');
         $this->assertDatabaseHas('audits', ['action' => 'دليل', 'record_id' => $d->id]);
 
+        $this->post($to, ['do' => 'file', 'file' => $copy(), 'issued_at' => '2027-03-01', 'valid_until' => '2028-02-28'])->assertSessionHasErrors('file');
         $e = EvidenceLink::sole();
         $this->post($to, ['do' => 'withdraw', 'evidence' => $e->id])->assertRedirect();
         $this->assertSame(DutyJudge::NONE, $this->state($d));
@@ -162,7 +165,7 @@ class DutyProofTest extends TestCase
         for ($i = 0; $i < 6; $i++) $this->duty(['title' => "بندٌ $i", 'status' => 'ملتزم']);
         $s = DutyScreen::read($this->owner, $this->co->id);
         $this->assertCount(1, $s['week']);
-        $this->assertSame('6 التزامات بلا دليل', $s['week'][0]['title']);
+        $this->assertSame('بلا دليل: 6 التزامات', $s['week'][0]['title']);
         foreach (['week', 'duties', 'risks', 'plans', 'procedures', 'calendar'] as $t) $this->actingAs($this->owner)->get(route('compliance.board', ['company' => $this->co->id, 'tab' => $t]))->assertOk();
         $this->get(route('compliance.board', ['company' => $this->co->id, 'tab' => 'duties', 'state' => 'late']))->assertOk()->assertSee('لا التزامَ في هذه الحال');
     }

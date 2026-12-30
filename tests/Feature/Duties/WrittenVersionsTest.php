@@ -114,7 +114,7 @@ class WrittenVersionsTest extends TestCase
         Written::approve($this->owner, $p, $v->seen());
 
         $one = fn () => PlanBook::one($u, $p->fresh());
-        $this->assertSame(['ok', '2027-06-08', 1], [$one()['state'], $one()['due'], $one()['slower']]);
+        $this->assertSame(['untried', '2027-06-08', 1], [$one()['state'], $one()['due'], $one()['slower']]);
         $this->travel(100)->days();
         $this->assertSame('late', $one()['state']);
         // تمرينٌ لم ينجح يُكتب ما كشفه، والطاولةُ لا تقيس زمناً

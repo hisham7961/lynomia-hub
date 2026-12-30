@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Duties;
 
+use App\Models\Attachment;
 use App\Models\EvidenceLink;
 use App\Models\User;
 use App\Support\Collaboration\AttachmentService;
@@ -11,6 +12,7 @@ use App\Support\Platform\RecordCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * **أدلّةُ سجلّاتٍ كثيرةٍ بقراءةٍ واحدة، وأيُّها قائم.** القولُ والتقديرُ لا يُعدّان دليلاً هنا، وكذلك ما سُحب أو انتهى أو
@@ -69,6 +71,11 @@ final class Proof
         abort_unless(self::mayAttach($u, $module, $record), 403, 'إسنادُ الدليل يحتاج تعديلَ السجلّ أو صلاحيةَ «إرفاق الملفات»');
         $next = filled($in['next_due'] ?? null) ? (string) $in['next_due'] : null;
         abort_if($next !== null && ! self::mayMove($u, $module, $record), 403, 'نقلُ الموعد يحتاج تعديلَ السجلّ');
+
+        // الملفُّ نفسُه مرّتين نقرةٌ مكرّرة لا دليلٌ ثانٍ
+        $same = EvidenceLink::where('module', $module)->where('record_id', $record->getKey())->whereNull('withdrawn_at')
+            ->where('source_module', 'attachments')->where('source_value', (string) hash_file('sha256', $file->getRealPath()))->pluck('source_id');
+        if (Attachment::query()->whereIn('id', $same)->exists()) throw ValidationException::withMessages(['file' => 'هذا الملفُّ نفسُه مُسنَدٌ إلى السجلّ. اسحبه أوّلاً إن أردت تغييرَ تاريخه.']);
 
         return DB::transaction(function () use ($u, $module, $record, $file, $in, $next) {
             [$a] = AttachmentService::attach($module, (string) $record->getKey(), [$file], ['note' => $in['note'] ?? null, 'issued_at' => $in['issued_at'] ?? null, 'expires_at' => $in['valid_until'] ?? null]);
