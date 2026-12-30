@@ -941,3 +941,5 @@ p.pe-count{color:var(--text-2);padding:0}.pe-count span b{font:700 48px/1 var(--
 .tc-guard .tale .btn{background:rgb(0 0 0/.28);color:#fff;box-shadow:none}
 @media (max-width:900px){.tc-sess li>.tc-lamp,.tc-sess li>.crow{grid-column:2/-1;justify-self:start}.tc-checks{grid-template-columns:1fr 1fr}}
 .tc-care h3 .sub{display:block}
+.tc-links form.od-ask,.tc-form form.od-ask{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;background:var(--up);border-radius:22px;padding:18px;margin-top:10px}.od-ask h4{font:600 17px/1.5 var(--font);margin:0}.od-ask p{margin:0;font-size:14px;line-height:1.9;max-width:90ch}.od-ask dl{margin:0;display:flex;flex-wrap:wrap;gap:8px 26px}.od-ask dt{font-size:13px;color:var(--text-2)}.od-ask dd{margin:0;overflow-wrap:anywhere}.od-ask label{margin:0;font-size:14px}.tc-links .od-ask label .inp,.tc-form .od-ask label .inp{display:block;width:100%;max-width:560px;margin-top:5px}
+.tc-form .ferr,.tc-links .edit .ferr{grid-column:1/-1}.tc-form .od-in,.tc-links .edit .od-in{grid-column:1/-1;display:flex;gap:9px;align-items:center;min-height:44px}

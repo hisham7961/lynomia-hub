@@ -118,6 +118,10 @@ use Illuminate\Support\Facades\Route;
     // (WP-9.4 · §7.10) كلُّ نقرةٍ تطرق خادماً خارجياً — خنقٌ كي لا يصير الزرُّ مسبارَ منافذ
     Route::post('admin/integrations/odoo/{id}/test', [\App\Http\Controllers\Web\OdooConnectionController::class, 'test'])->name('integrations.odoo.test')->middleware('throttle:10,1');
     Route::delete('admin/integrations/odoo/{id}', [\App\Http\Controllers\Web\OdooConnectionController::class, 'destroy'])->name('integrations.odoo.destroy');
+    // ما يلزمه تأكيدُ الهوية: الإذنُ بوجهةٍ خاصة لاتصالٍ بعينه، ومسحُ ما استُورد منه. و{id} خادمٌ أو default
+    Route::post('admin/integrations/odoo/{id}/route', [\App\Http\Controllers\Web\OdooAccessController::class, 'allow'])->name('integrations.odoo.route')->middleware('throttle:10,1');
+    Route::delete('admin/integrations/odoo/{id}/route', [\App\Http\Controllers\Web\OdooAccessController::class, 'close'])->name('integrations.odoo.route.close');
+    Route::post('admin/integrations/odoo/{id}/purge', [\App\Http\Controllers\Web\OdooAccessController::class, 'purge'])->name('integrations.odoo.purge')->middleware('throttle:10,1');
     // استيرادُ المبيعات: شركاتُ كلِّ حسابٍ وربطُها وتفعيلُها. وما يطرق خادماً خارجيّاً مخنوق
     Route::post('admin/integrations/odoo/feature', [\App\Http\Controllers\Web\OdooSourceController::class, 'feature'])->name('integrations.odoo.feature');
     Route::post('admin/integrations/odoo/companies/{id}/map', [\App\Http\Controllers\Web\OdooSourceController::class, 'map'])->name('integrations.odoo.map');

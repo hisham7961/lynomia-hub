@@ -4,22 +4,33 @@
     <h3>الاستيرادُ من أودو إلى Hub <small>نسخةٌ للقراءة تُحدَّث كلَّ ربع ساعة: مبيعاتُ الشركات المفعَّلة، ودفاترُها ومخزونُها لما فُعّل له منها</small></h3>
     <p><a class="btn ghost xs" href="{{ route('sources.quality') }}">جودةُ ما استُورد</a></p>
     @error('sources')<div class="ferr" role="alert">{{ $message }}</div>@enderror
-    @if ($rows->isEmpty())
-        <p class="tc-none">الاستيرادُ من الخوادم المضافة أعلاه لا من الاتصال الافتراضي. أضف حسابَ أودو خادماً لتربط شركاته.</p>
+    @if ($removed)<p>المصدرُ حُذف لـ{{ implode('، و', $removed) }}: أرقامُها مجهولةٌ حتى تُربط بمصدرٍ آخر.</p>@endif
+    @if ($extended && $default === null)
+        <div class="tc-form">
+            <h3>الاتصال الافتراضي <small>{{ $defaultReady ? 'لم تُكتشف شركاتُه بعد' : 'أكمل بياناتِه أدناه لتكتشف شركاتِه' }}</small></h3>
+            @if ($defaultReady)
+                <form method="POST" action="{{ route('integrations.odoo.discover', 'default') }}" class="inline">@csrf
+                    <button class="btn ghost xs">اكتشف الشركات</button></form>
+            @endif
+        </div>
+    @elseif (! $extended && $rows->isEmpty())
+        <p class="tc-none">الاستيرادُ من الاتصال الافتراضي متاحٌ بعد تشغيل هجرات القاعدة.</p>
     @endif
-    @foreach ($rows as $c)
-        @php $st = $sources['rows'][$c->id]; @endphp
+    @foreach ($default === null ? $rows : $rows->toBase()->prepend($default) as $c)
+        @php $st = $sources['rows'][$c->id]; $id = $c->routeId(); @endphp
         <div class="tc-form">
             <h3>{{ $c->name }} <small>{{ count($st['companies']) ? 'اربط كلَّ شركةٍ في أودو بشركتها في Hub، ثم فعّلها' : 'لم تُكتشف شركاتُه بعد' }}</small></h3>
             <div class="crow">
-                <form method="POST" action="{{ route('integrations.odoo.discover', $c->id) }}" class="inline">@csrf
+                <form method="POST" action="{{ route('integrations.odoo.discover', $id) }}" class="inline">@csrf
                     <button class="btn ghost xs" @disabled(! $c->active)>{{ count($st['companies']) ? 'حدّث قائمة الشركات' : 'اكتشف الشركات' }}</button></form>
                 @if ($st['ready'] && $c->active)
-                    <form method="POST" action="{{ route('integrations.odoo.sync', $c->id) }}" class="inline">@csrf
+                    <form method="POST" action="{{ route('integrations.odoo.sync', $id) }}" class="inline">@csrf
                         <button class="btn ghost xs">استورد الآن</button></form>
                 @endif
+                @if ($id === 'default' && count($st['companies']))<a class="btn ghost xs danger" href="{{ route('integrations.odoo', ['purge' => 'default']) }}">امسح ما استُورد منه</a>@endif
                 @if (! $c->active)<span class="bdg bad">الاتصال معطّل</span>@endif
             </div>
+            @includeWhen(($purge['id'] ?? null) === $id && $id === 'default', 'integrations.odoo_purge')
             @if (count($st['companies']))
                 <ul class="tc-pairs">
                     @foreach ($st['companies'] as $s)
@@ -63,6 +74,17 @@
                         @endforeach
                     </tbody>
                 </table></div>
+            @endif
+        </div>
+    @endforeach
+    @foreach ($leftovers as ['c' => $c, 'left' => $left])
+        <div class="tc-form">
+            <h3>{{ $c->name }} <small>{{ $c->purge_at ? 'يُمسح الآن، وتُكمله المهمّةُ المجدولة' : 'اتصالٌ حُذف وبقي ما استُورد منه محفوظاً، ولا يدخل في رقم' }}</small></h3>
+            @if ($left)<p>الباقي منه: @foreach ($left as $what => $n){{ $loop->first ? '' : '، ' }}{{ $what }} {{ number_format($n) }}@endforeach</p>@endif
+            @if (($purge['id'] ?? null) === $c->id)
+                @include('integrations.odoo_purge')
+            @elseif (! $c->purge_at)
+                <a class="btn ghost xs danger" href="{{ route('integrations.odoo', ['purge' => $c->id]) }}">امسح ما بقي</a>
             @endif
         </div>
     @endforeach
