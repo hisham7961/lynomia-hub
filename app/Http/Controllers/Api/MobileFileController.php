@@ -8,6 +8,7 @@ use App\Support\Platform\Api;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Collaboration\ChunkedUpload;
 use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -313,11 +314,16 @@ class MobileFileController extends V1Controller
         $users = \App\Models\User::whereIn('id', $items->pluck('uploaded_by')->filter()->unique()->values())
             ->pluck('name', 'id');
 
+        // السريةُ المهنية لحامل إذنها وحدَه: من لا يحمله لا يقرأ الكلمةَ أصلاً
+        $holds = $u !== null && DocumentPolicy::opensPrivileged($u);
+        $mark = $holds && Privilege::mayMark($u, $d['module'], $d['record_id']);
+        $lift = $holds && Privilege::mayLift($u, $d['module'], $d['record_id']);
+
         return $this->ok([
             'module'    => $d['module'],
             'record_id' => $d['record_id'],
             'count'     => $items->count(),
-            'files'     => $items->map(function (Attachment $a) use ($u, $users) {
+            'files'     => $items->map(function (Attachment $a) use ($u, $users, $holds, $mark, $lift) {
                 $file = self::opened($u, $a);
 
                 return [
@@ -328,8 +334,9 @@ class MobileFileController extends V1Controller
                     'uploaded_by'   => $a->uploaded_by
                         ? ['id' => (string) $a->uploaded_by, 'name' => (string) ($users[$a->uploaded_by] ?? '')] : null,
                     'created_at'    => optional($a->created_at)->toIso8601String(),
-                    'can'           => $file['can'] + ['delete' => AttachmentService::mayDelete($a, $u)],
-                ] + $file;
+                    'can'           => $file['can'] + ['delete' => AttachmentService::mayDelete($a, $u)]
+                        + ($holds ? ['privilege' => $a->privileged_at !== null ? $lift : $mark] : []),
+                ] + ($holds ? ['privileged' => $a->privileged_at !== null] : []) + $file;
             })->values()->all(),
         ]);
     }
