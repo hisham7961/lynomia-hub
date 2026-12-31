@@ -100,6 +100,7 @@ final class Exceptions
         'custody.category' => ['صفحةُ صنفٍ واحد، والصنفُ هو النوع', ['assets.type']],
         'custody.label' => ['ملصقٌ يُطبع عليه الكود', ['assets.code']],
         'identity.labels' => ['ملصقاتٌ يُطبع عليها الكود', ['assets.code']],
+        'm.edit' => ['المحضرُ المعتمدُ لا يُعدّل، فمن حُجبت عنه حالُه لا يُفتح له نموذجُه', ['acts.status']],
         'law.create' => ['ملفُّ كيانٍ جديدٍ يُملأ من شركته، ولا يكتبه من حُجبت عنه الدولةُ والاسم', ['companies.country', 'companies.nameAr']],
         'mobile.ops.law.new' => ['ملفُّ كيانٍ جديدٍ يُملأ من شركته، ولا يكتبه من حُجبت عنه الدولةُ والاسم', ['companies.country', 'companies.nameAr']],
         'identity.product.label' => ['ملصقٌ يُطبع عليه الكود', ['products.code']],
