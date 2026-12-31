@@ -114,6 +114,16 @@ class WhatAskingMayCostTest extends TestCase
         self::assertSame(0, ConnectBudget::query()->count());
     }
 
+    /** عشرةُ أحرفٍ تُكتب أصفاراً بالملايين: تُردّ من شكلها قبل أن تُحسب */
+    #[Test]
+    public function a_sum_that_is_short_to_type_and_endless_to_write_is_refused_by_its_shape(): void
+    {
+        memory_reset_peak_usage();
+        $was = memory_get_usage();
+        foreach (['1e20000000', '+1E+20000000', '0.01e20000000'] as $wrong) $this->assertNotSo('sum_unfit', fn () => $this->propose($wrong));
+        self::assertLessThan(10 * 1024 * 1024, memory_get_peak_usage() - $was);
+    }
+
     private function propose(string $amount): ConnectBudget
     {
         return app(Budgets::class)->propose($this->account, $amount, 'بطلبات هذا المتجر يُقرَّر ما يُشترى', $this->insider);

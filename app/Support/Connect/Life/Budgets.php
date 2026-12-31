@@ -5,8 +5,8 @@ namespace App\Support\Connect\Life;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectBudget;
 use App\Models\User;
+use App\Support\Connect\Reading\Words;
 use Brick\Math\BigDecimal;
-use Brick\Math\Exception\MathException;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -86,11 +86,10 @@ final readonly class Budgets
 
     private static function sum(string $told): string
     {
-        try {
-            $sum = BigDecimal::of(trim($told));
-        } catch (MathException) {
-            throw NotSo::because('sum_unfit');
-        }
+        $told = trim($told);
+        // بشكله أوّلاً كما يُقرأ رقمُ مزوّد: `1e90000000` عشرةُ أحرفٍ تُكتب أصفاراً بالملايين
+        if (preg_match(Words::NUMBER, $told) !== 1) throw NotSo::because('sum_unfit');
+        $sum = BigDecimal::of($told);
         if (! $sum->isPositive() || $sum->strippedOfTrailingZeros()->getScale() > 2 || $sum->isGreaterThan(self::MOST)) throw NotSo::because('sum_unfit');
 
         return (string) $sum->toScale(2);
