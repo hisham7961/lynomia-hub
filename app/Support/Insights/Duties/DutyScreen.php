@@ -149,7 +149,8 @@ final class DutyScreen
         $sum($c[DutyJudge::NONE] - $named[DutyJudge::NONE], 'duty', $named[DutyJudge::NONE] ? 'وغيرُها بلا دليل' : 'بلا دليل', 'ما كُتب عنها قولٌ لا يُبرَز لأحد', 'أسنِد أدلّتَها', 'duties', DutyJudge::NONE);
         $sum($c[DutyJudge::UNKNOWN] - $named[DutyJudge::UNKNOWN], 'duty', 'حالتُها غيرُ معروفة', 'ينقصها موعدٌ أو تاريخُ دليل', 'أكمل ما ينقصها', 'duties', DutyJudge::UNKNOWN);
         // بلا هذا السطر يقول أسبوعٌ فارغٌ «لا شيءَ متأخّر» لمن لا يرى الموعد
-        $sum($c[DutyJudge::WITHHELD], 'duty', 'موعدُها محجوبٌ عنك', 'قد يكون فيها ما تأخّر', 'اسأل عنها من يرى مواعيدَها', 'duties', DutyJudge::WITHHELD, true);
+        $sum($c[DutyJudge::WITHHELD], 'duty', in_array(DutyBook::WITHHELD, array_column($duties, 'why'), true) ? 'موعدُها أو حالتُها محجوبٌ عنك' : 'موعدُها محجوبٌ عنك',
+            'قد يكون فيها ما تأخّر', 'اسأل عنها من يرى مواعيدَها', 'duties', DutyJudge::WITHHELD, true);
         $sum(count(array_filter($risks, fn (array $r) => $r['hidden_note'] !== null)), 'risk', ($risks[0]['hidden_note'] ?? null) === RiskBook::DARK ? 'حالتُها محجوبةٌ عنك' : 'موعدُ مراجعتها محجوبٌ عنك',
             'قد يكون فيها ما تأخّر', 'اسأل عنها من يراها', 'risks', null, true);
         $sum($unrated, 'risk', 'بلا تقييمٍ أو موعد مراجعة', 'لا يُرتَّب خطرٌ بلا احتمالٍ وأثر', 'أكمل تقييمَها', 'risks');

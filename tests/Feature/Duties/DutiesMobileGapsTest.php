@@ -381,14 +381,16 @@ class DutiesMobileGapsTest extends TestCase
         CompanyFeatures::set($this->owner, DutyBook::FEATURE, $this->co->id, false, 'س');
         $this->plan(['title' => 'إجراءُ الصرف', 'status' => 'سارية', 'owner_id' => $this->owner->id, 'review_date' => '2027-01-01'], Written::PROCEDURE);
         CompanyFeatures::set($this->owner, DutyBook::FEATURE, $this->co->id, true, 'س');
-        $u = $this->masked(['policies' => ['title' => 'hide', 'ownerId' => 'hide', 'reviewDate' => 'hide', 'status' => 'hide']]);
+        $u = $this->masked(['policies' => ['title' => 'hide', 'ownerId' => 'hide', 'reviewDate' => 'hide']]);
+        // ومن حُجبت عنه حالتُها لا يُفتح له القسم: وجودُها فيه يقولها
+        $this->phone($this->masked(['policies' => ['status' => 'hide']]))->getJson(self::B . 'continuity')->assertForbidden();
         $h = $this->phone($u);
         $h->getJson(self::B . 'continuity')->assertOk()->assertJsonPath('data.items.0.title', 'خطّةٌ عنوانُها محجوبٌ عنك');
         $h->getJson(self::B . 'continuity/' . $p->id)->assertOk()->assertJsonPath('data.plan.title', 'خطّةٌ عنوانُها محجوبٌ عنك');
         $week = $h->getJson(self::B . 'compliance')->assertOk()->json('data.week');
         $this->assertSame([['plan', 'خطّةٌ عنوانُها محجوبٌ عنك', null]], array_map(fn (array $w) => [$w['kind'], $w['title'], $w['owner']], $week));
         $w = $this->web($u);
-        $w->get(route('compliance.board', ['tab' => 'procedures']))->assertOk()->assertSee('إجراءٌ عنوانُه محجوبٌ عنك')->assertSee('لا يظهر لك')->assertDontSee('إجراءُ الصرف')->assertDontSee('2027-01-01')->assertDontSee('مكتوبٌ «سارية»');
+        $w->get(route('compliance.board', ['tab' => 'procedures']))->assertOk()->assertSee('إجراءٌ عنوانُه محجوبٌ عنك')->assertSee('لا يظهر لك')->assertDontSee('إجراءُ الصرف')->assertDontSee('2027-01-01');
         $w->get(route('compliance.board', ['tab' => 'plans']))->assertOk()->assertDontSee('خطّةُ المتجر');
         $this->web($this->person(self::M))->get(route('compliance.board', ['tab' => 'procedures']))->assertOk()->assertSee('إجراءُ الصرف')->assertSee('2027-01-01')->assertSee('مكتوبٌ «سارية»');
     }
