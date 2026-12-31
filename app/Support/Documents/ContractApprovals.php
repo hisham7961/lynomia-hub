@@ -21,7 +21,16 @@ class ContractApprovals
     /** قواعد المراحل من الإعدادات — منظفةً ومرتبةً كما كُتبت (بحد ١٠ مراحل) */
     public static function rules(): array
     {
-        $raw = setting('contracts.approval_steps');
+        return self::read(setting('contracts.approval_steps'));
+    }
+
+    /**
+     * ما في نصِّ الإعداد من مراحل، ولو لم يُحفظ بعد
+     *
+     * @return list<array{kind:string, label:?string, min_value:float, approver_id:?string}>
+     */
+    public static function read(mixed $raw): array
+    {
         if (is_string($raw)) $raw = json_decode($raw, true);
         if (! is_array($raw)) return [];
 

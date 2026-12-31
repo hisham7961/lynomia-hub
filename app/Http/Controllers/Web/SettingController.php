@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Ops\ConnectionProbe;
+use App\Support\Platform\Approvals\LooserApproval;
 use App\Support\Platform\Settings;
 use Illuminate\Http\Request;
 
@@ -158,6 +159,8 @@ class SettingController extends Controller
         // نمطُ `ImportController` (رفعٌ → فرقٌ → تأكيدٌ → تطبيق)، و`pull` تستهلكها
         // مرّةً واحدة فلا تُطبَّق دفعةٌ مرّتين بزرِّ رجوعٍ أو إعادةِ إرسال.
         $confirming = $r->boolean('_preview');
+        // وما يُضعف الاعتماد يُسأل عنه قبل أن تُستهلك الخطّة، فتبقى لمن عاد من تأكيد هويّته
+        if ($confirming) LooserApproval::confirm((array) ($r->session()->get(self::PREVIEW_SESSION)['map'] ?? []));
         $held = $confirming ? $r->session()->pull(self::PREVIEW_SESSION) : null;
 
         // ولا يُقال «حُفظت» لما لم يُحفظ: الحمولةُ تُستهلَك مرّةً، فالتأكيدُ بعد
@@ -179,6 +182,7 @@ class SettingController extends Controller
             return back()->withErrors($dep)->withInput($this->inputWithoutSecrets($r))
                 ->with('warn', 'لم يُحفظ شيء — ' . implode(' ', $dep));
         }
+        LooserApproval::confirm($map, $this->inputWithoutSecrets($r));
 
         $changed = [];
         Settings::batch('screen', function () use ($r, $confirming, $map, &$errors, &$changed) {
@@ -309,6 +313,7 @@ class SettingController extends Controller
                 ->with('warn', 'لم تُستعَد — ' . implode(' ', $dep)
                     . ' استعِد المجموعةَ كاملةً أو أكمِل ما ينقصها.');
         }
+        LooserApproval::confirm($plan);
 
         $done = [];
         Settings::batch('restore', function () use ($keys, &$done) {
@@ -561,6 +566,7 @@ class SettingController extends Controller
         // مفتاحٌ عالي الخطورة في الحمولة ⇐ تأكيدُ هوية قبل التطبيق (§18).
         // والخطّةُ تبقى في الجلسة كي يمضي التطبيقُ بعد التأكيد بلا رفعٍ ثانٍ.
         if (! empty($plan['risky']) && ($resp = hub_require_stepup())) return $resp;
+        LooserApproval::confirm(array_column($rows, 'after', 'key'));
 
         $allowed = array_flip(Settings::exportableKeys());
         $applied = [];
