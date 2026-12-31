@@ -460,6 +460,10 @@ return [
                 'social' => ['label' => 'السوشال والرقمنة', 'order' => 5, 'destinations' => [
                     ['type' => 'module', 'module' => 'social', 'importance' => 'secondary'],
                     ['type' => 'module', 'module' => 'posts', 'importance' => 'secondary'],
+                    ['type' => 'center', 'route' => 'marketing.index', 'guard' => 'marketing', 'importance' => 'secondary',
+                        'key' => 'marketing', 'label' => 'الحملات والتجارب', 'icon' => '📣',
+                        'route_prefix' => 'marketing', 'routes' => ['marketing.index', 'marketing.campaign', 'marketing.experiment'],
+                        'synonyms' => ['حملة', 'حملات', 'عائد الإعلان', 'كلفة الإعلان', 'تجربة', 'campaigns', 'roas', 'experiments']],
                     ['type' => 'center', 'center' => 'social', 'importance' => 'secondary', 'center_relation' => ['knowledge']],
                     ['type' => 'center', 'center' => 'dassets', 'importance' => 'secondary'],
                     ['type' => 'center', 'route' => 'presence.index', 'guard' => 'presence', 'importance' => 'secondary',

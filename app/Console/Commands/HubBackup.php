@@ -81,6 +81,8 @@ class HubBackup extends Command
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         // بنودُ العقود بمقاطعها ومن تحقّق منها، وما رُبط بها من فواتير
         'contract_terms', 'contract_invoices',
+        // الحملاتُ وكلفتُها وروابطُها، والتجاربُ وما عُدّ فيها
+        'marketing_campaigns', 'marketing_costs', 'marketing_links', 'marketing_experiments',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

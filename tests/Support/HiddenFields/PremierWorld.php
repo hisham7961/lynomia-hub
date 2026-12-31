@@ -7,7 +7,12 @@ use App\Models\Company;
 use App\Models\Contract;
 use App\Models\ContractInvoice;
 use App\Models\ContractTerm;
+use App\Models\MarketingCampaign;
+use App\Models\MarketingCost;
+use App\Models\MarketingExperiment;
+use App\Models\MarketingLink;
 use App\Support\Law\Terms\TermScope;
+use App\Support\Marketing\MarketScope;
 use App\Models\Connect\ConnectAccount;
 use App\Models\Connect\ConnectRefused;
 use App\Models\Connect\ConnectRun;
@@ -73,7 +78,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|terms|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|contract_terms|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|marketing|presence|processes|terms|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|contract_terms|marketing|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -84,12 +89,13 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, TermScope::FEATURE, MarketScope::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
         $law = $w->law($co, $ids);
         $deal = $w->terms($ids);
+        [$push, $try] = $w->marketing($ids);
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -154,7 +160,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['marketing.index' => ["/marketing?company=$co"], 'marketing.campaign' => ["/marketing/campaigns/$push"], 'marketing.experiment' => ["/marketing/experiments/$try"], 'mobile.ops.marketing' => ["/api/mobile/v1/ops/marketing?company=$co"], 'mobile.ops.marketing.campaign' => ["/api/mobile/v1/ops/marketing/campaigns/$push"], 'mobile.ops.marketing.experiment' => ["/api/mobile/v1/ops/marketing/experiments/$try"], 'terms.index' => ["/contract-terms?company=$co"], 'terms.show' => ["/contract-terms/$deal"], 'mobile.ops.contract_terms' => ["/api/mobile/v1/ops/contract-terms?company=$co"], 'mobile.ops.contract_terms.show' => ["/api/mobile/v1/ops/contract-terms/$deal"]] + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -216,6 +222,18 @@ final class PremierWorld
         foreach ([1, 2] as $r) LegalDividendPayment::query()->create(['legal_act_id' => $ids['acts'][$r], 'holding_id' => $holding->id, 'fin_document_id' => $ids['fin'][$r + 1], 'live_key' => $ids['fin'][$r + 1], 'created_by' => $this->owner->id]);
 
         return (string) $e->id;
+    }
+
+    /** حملةٌ عليها كلفةٌ وفاتورة، وتجربةٌ فيها @param array<string, list<string>> $ids @return array{0: string, 1: string} */
+    private function marketing(array $ids): array
+    {
+        $c = MarketingCampaign::create(['company_id' => $this->co->id, 'name' => 'حملة', 'starts_on' => '2026-01-01', 'currency' => 'KWD', 'planned' => '5', 'written_by' => $this->owner->id]);
+        MarketingCost::create(['campaign_id' => $c->id, 'spent_on' => '2026-01-03', 'amount' => '3', 'note' => 'كشف الإعلان', 'written_by' => $this->owner->id]);
+        MarketingLink::create(['campaign_id' => $c->id, 'side' => 'sale', 'fin_document_id' => $ids['fin'][0], 'live_key' => $ids['fin'][0], 'linked_by' => $this->owner->id]);
+        $e = MarketingExperiment::create(['company_id' => $this->co->id, 'campaign_id' => $c->id, 'title' => 'تجربة', 'question' => 'هل يزيد الشراء؟', 'changed' => 'شحن مجاني', 'measure' => 'bought', 'least_people' => 100, 'control' => 'chance', 'control_how' => 'بالقرعة', 'left_out_percent' => 50,
+            'starts_on' => '2026-01-01', 'ends_on' => '2026-01-20', 'state' => 'ended', 'planned_at' => '2025-12-30 09:00:00', 'shown_people' => 500, 'shown_results' => 90, 'out_people' => 500, 'out_results' => 50, 'written_by' => $this->owner->id]);
+
+        return [(string) $c->id, (string) $e->id];
     }
 
     /** بنودٌ على عقدٍ من عقود الشركة: سعرٌ ودفعةٌ رُبطت بها فاتورة @param array<string, list<string>> $ids */
