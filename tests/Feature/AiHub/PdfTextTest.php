@@ -151,11 +151,45 @@ class PdfTextTest extends TestCase
         foreach (range(2, 7) as $n) $this->assertTrue($file->stream($n) === null, "فُتح المجرى {$n}");
     }
 
+    /** ما يُكتب في نموذجٍ (ترويسة، ختم، ملحق) يُقرأ في مكانه وبخطِّه، ونموذجٌ داخلَه بخطِّ من يحمله. ثم يعود الخطُّ والمكانُ إلى الصفحة */
+    public function test_words_inside_forms_are_read_where_they_stand(): void
+    {
+        [$font, $more] = $this->arabicFont(['د', 'ق', 'ع', 'ن', 'م']);      // هما الكائنان 6 و7
+        $pdf = $this->page('/F1 10 Tf BT 72 700 Td (Total due) Tj ET /Amount Do /Stamp Do BT 72 500 Td (Page ends here) Tj ET', more: $more + [
+            8 => $this->stream('/Type /XObject /Subtype /Form /Matrix [1 0 0 1 120 700] /Resources << /Font << /F1 5 0 R >> >>', 'BT /F1 10 Tf (4,120.750 KWD) Tj ET'),
+            9 => $this->stream('/Type /XObject /Subtype /Form /Matrix [1 0 0 1 72 600] /Resources << /Font << /F1 10 0 R >> /XObject << /Inner 11 0 R >> >>',
+                'BT /F1 10 Tf <000100020003> Tj ET 1 0 0 1 0 -20 cm /Inner Do'),
+            10 => $font, 11 => $this->stream('/Type /XObject /Subtype /Form', 'BT /F1 10 Tf <00040005> Tj ET')]);
+        $r = $this->readBytes(str_replace('/F1 5 0 R >> >> >>', '/F1 5 0 R >> /XObject << /Amount 8 0 R /Stamp 9 0 R >> >> >>', $pdf));
+
+        $this->assertSame("Total due 4,120.750 KWD\nعقد\nمن\nPage ends here", $r['text']);
+        $this->assertSame(['ok', [], false], [$r['status'], $r['unread'], $r['more']]);
+    }
+
+    /** ونموذجٌ يرسم نفسَه يقف عند حدِّه، وصفحتُه تُسمّى لأن فيها ما لم يُفتح */
+    public function test_a_form_that_draws_itself_stops_and_its_page_is_named(): void
+    {
+        $pdf = $this->page('BT /F1 10 Tf 72 700 Td (The fee of this invented agreement is forty a month.) Tj ET /X Do', more: [
+            6 => $this->stream('/Type /XObject /Subtype /Form /Resources << /XObject << /X 6 0 R >> >>', str_repeat('/X Do ', 3))]);
+        $r = $this->readBytes(str_replace('/F1 5 0 R >> >> >>', '/F1 5 0 R >> /XObject << /X 6 0 R >> >> >>', $pdf));
+
+        $this->assertSame(['ok', 'The fee of this invented agreement is forty a month.', [1], false], [$r['status'], $r['text'], $r['unread'], $r['more']]);
+    }
+
     public function test_a_scanned_file_is_said_to_be_pictures_not_an_empty_document(): void
     {
         $r = $this->readBytes($this->pages([null]));
 
         $this->assertSame(['scanned', '', 1], [$r['status'], $r['text'], $r['pages']]);
+    }
+
+    /** رسمٌ أثقلُ من حدِّنا وبعده كلام: وقفنا قبله، فلا يُقال إن الملفَّ صورٌ بلا نصّ */
+    public function test_a_file_we_stopped_reading_is_not_called_pictures(): void
+    {
+        $drawing = str_repeat('/X Do ', 2 * 1024 * 1024) . 'BT /F1 10 Tf 72 700 Td (The fee is forty a month.) Tj ET';
+        $r = $this->readBytes($this->page((string) gzcompress($drawing, 1), '/Filter /FlateDecode'));
+
+        $this->assertSame(['failed', 'UNOPENED', ''], [$r['status'], $r['error'], $r['text']]);
     }
 
     public function test_a_scanned_page_among_written_ones_is_named(): void
@@ -255,12 +289,14 @@ class PdfTextTest extends TestCase
         gc_collect_cycles();
         memory_reset_peak_usage();
         $before = memory_get_usage();
-        $started = microtime(true);
+        // زمنُ المعالج لا زمنُ الساعة: جهازٌ مزدحمٌ يُبطئ القراءةَ ولا يزيد عملَها
+        $cpu = fn () => ($u = getrusage())['ru_utime.tv_sec'] + $u['ru_stime.tv_sec'] + ($u['ru_utime.tv_usec'] + $u['ru_stime.tv_usec']) / 1e6;
+        $started = $cpu();
 
         $r = DocumentText::read($path, 'file.pdf');
 
         $this->assertLessThan(100 * 1024 * 1024, memory_get_peak_usage() - $before, $r['status']);
-        $this->assertLessThan(12, microtime(true) - $started, $r['status']);
+        $this->assertLessThan(12, $cpu() - $started, $r['status']);
     }
 
     public function test_a_locked_file_a_font_without_its_table_and_a_false_pdf_are_told_apart(): void

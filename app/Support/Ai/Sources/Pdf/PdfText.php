@@ -59,7 +59,8 @@ final class PdfText
         $text = trim(implode("\n", $said));
         $out = ['pages' => $tree === null ? max(1, min($mostPages, (int) preg_match_all('/\/Type\s*\/Page[^s]/', $raw))) : count($tree['pages']),
             'said' => $tree === null ? [implode("\n\n", $said)] : $said, 'more' => $short || ($tree['more'] ?? false), 'unopened' => $unopened !== []] + $out;
-        if ($text === '' || ($pictures !== [] && mb_strlen($text) < self::LEAST_ON_A_PAGE * $out['pages'])) return ['status' => self::SCANNED, 'said' => []] + $out;
+        // من وقف قبل أن يبلغ كلاماً لا يقول إن الملفَّ صورٌ بلا نصّ
+        if ($text === '' || ($pictures !== [] && mb_strlen($text) < self::LEAST_ON_A_PAGE * $out['pages'])) return ['status' => $short ? self::DAMAGED : self::SCANNED, 'said' => []] + $out;
         if (! self::readsAsWords($text)) return ['status' => self::NO_MAP, 'said' => []] + $out;
 
         $bare = in_array(true, $pictures, true) ? array_keys(array_filter($said, fn (string $page) => mb_strlen($page) < self::BARE)) : [];
