@@ -391,9 +391,12 @@ input.inp.htmx-request{background-image:linear-gradient(90deg,transparent,color-
 .bell .gsr{inset-inline-start:auto;inset-inline-end:0;min-width:300px;max-width:350px;max-height:60vh;overflow:auto}
 
 /* ═ زر التأكيد داخل الصفحة — يتحول لسؤال تحذيري بدل منبثقة المتصفح ═ */
+/* والسؤالُ أطولُ من الزرّ: يلتفُّ في مكانه ولا يمدُّ الصفحة، والاسمُ الطويلُ بلا فراغٍ ينكسر، و«اضغط للتأكيد» يبقى قطعةً واحدة.
+   و!important لأنّ `.btn` في الشرائط (.toolbar و.rh-acts) يمنع الالتفافَ بمحدِّدٍ أقوى */
 .confirming{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important;
-  font-weight:700;animation:pop .16s ease}
-.confirming b{text-decoration:underline}
+  font-weight:700;animation:pop .16s ease;
+  display:inline-block!important;white-space:normal!important;overflow-wrap:anywhere;max-width:100%;border-radius:18px!important}
+.confirming b{text-decoration:underline;white-space:nowrap}
 
 /* ═ لوحة الإدارة — كتالوجُ الإدارة أعمدةً في لوحةٍ واحدة تفتح من البار، وسطرُ العائلة الحاليّة داخل صفحاتها ═ */
 .adminpanel{position:fixed;inset:58px 0 auto 0;margin:0 auto;width:min(900px,calc(100vw - 24px));max-height:calc(100vh - 76px);overflow:auto;
@@ -977,8 +980,8 @@ a.card.kid:hover{border-color:var(--lnd)}
   border:1px solid transparent;background:transparent;cursor:pointer;font-size:14px;color:var(--sb);transition:all var(--t);text-decoration:none}
 .lx-ib:hover{background:color-mix(in srgb,var(--p) 8%,transparent);color:var(--p)}
 .lx-ib.dn:hover{background:var(--badbg);color:var(--bad)}
-/* عند التسليح (data-confirm) يحمل الزرُّ نصَّ التأكيد — يتمدّد ليسعه بدل أن يقصّه عرضُه الثابت */
-.lx-ib.confirming{width:auto;height:auto;padding:4px 10px;white-space:nowrap;background:var(--badbg);color:var(--bad)}
+/* عند التسليح (data-confirm) يحمل الزرُّ نصَّ التأكيد — يتمدّد ليسعه بدل أن يقصّه عرضُه الثابت، ويلتفُّ كغيره */
+.lx-ib.confirming{width:auto;height:auto;padding:4px 10px;background:var(--badbg);color:var(--bad)}
 @media (max-width:720px){.lx-tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .lx-tools::-webkit-scrollbar{display:none}.lx-tools>*{flex-shrink:0}}
 
