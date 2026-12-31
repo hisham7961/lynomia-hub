@@ -22,7 +22,7 @@
     <p class="sub">بين طلبين إلى الموقع الواحد <bdi>{{ $gap }}</bdi> ثوانٍ على الأقل، ولا يُطلب منه في اليوم أكثر من <bdi>{{ $of }}</bdi>. تُغيَّر من الإعدادات.</p>
     <dl class="sl-counts"><div><dt>كل الشركات</dt><dd><bdi>{{ $all[0] }}</bdi> من <bdi>{{ $all[1] }}</bdi></dd></div>
         @foreach ($companies as $c)<div><dt>{{ $c['name'] }}@if ($c['own'] !== null)<small>حد خاص بها</small>@endif</dt><dd><bdi>{{ $c['used'] }}</bdi> من <bdi>{{ $c['most'] }}</bdi></dd></div>@endforeach</dl>
-    @if ($held)<ul class="wq-notes">@foreach ($held as $why => $n)<li>{{ $ours[$why] }}: {{ \App\Support\Platform\Counted::of((int) $n, 'time') }} اليوم</li>@endforeach</ul>@endif
+    @if ($held)<ul class="sl-notes">@foreach ($held as $why => $n)<li>{{ $ours[$why] }}: {{ \App\Support\Platform\Counted::of((int) $n, 'time') }} اليوم</li>@endforeach</ul>@endif
     @if ($companies)
     <form method="POST" action="{{ route('outside.limit') }}" class="rv-do" aria-label="حد شركة">@csrf
         <label>الشركة <select class="inp" name="company">@foreach ($companies as $c)<option value="{{ $c['id'] }}" @selected($c['id'] === old('company'))>{{ $c['name'] }}</option>@endforeach</select></label>
@@ -38,7 +38,7 @@
         <label>ثوانٍ بين طلبين، أو فارغاً <input class="inp" type="number" name="gap" min="1" max="3600" inputmode="numeric" value="{{ old('gap') }}"></label>
         <label>السبب <input class="inp" name="why" maxlength="300" value="{{ old('standing') ? old('why') : '' }}" required></label><button class="btn p">احفظ الحكم</button></form>
     @forelse ($sites as $x)
-    @if ($loop->first)<ul class="wq-notes">@endif
+    @if ($loop->first)<ul class="sl-notes">@endif
         <li><b><bdi dir="ltr">{{ $x['s']->host }}</bdi></b> {{ $standings[$x['s']->standing] ?? $x['s']->standing }}@if ($x['s']->why): {{ $x['s']->why }}@endif
             <br><small>@if ($x['used'])قُرئ منه اليوم {{ \App\Support\Platform\Counted::of($x['used'], 'time') }}. @endif @if ($x['rests'])تعثّر مراراً، ونعود إليه بعد <bdi dir="ltr">{{ \Illuminate\Support\Str::substr((string) $x['s']->rests_until, 0, 16) }}</bdi>. @endif @if ($x['s']->read_at)آخر قراءة <bdi dir="ltr">{{ \Illuminate\Support\Str::substr((string) $x['s']->read_at, 0, 16) }}</bdi>@else لم يُقرأ بعد@endif @if (max((int) $x['s']->gap_seconds, (int) $x['s']->robots_seconds) > $gap) · بين طلبين {{ \App\Support\Platform\Counted::of(max((int) $x['s']->gap_seconds, (int) $x['s']->robots_seconds), 'second') }}{{ (int) $x['s']->robots_seconds >= (int) $x['s']->gap_seconds ? ' كما طلب الموقع' : '' }}@endif</small></li>
     @if ($loop->last)</ul>@endif
