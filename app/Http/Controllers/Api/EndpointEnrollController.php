@@ -38,7 +38,6 @@ class EndpointEnrollController extends Controller
         // السكُّ لمفتاحٍ أضيق (endpoints:enroll) دون رايةِ المراقبة الجامعة.
         abort_unless(hub_is_owner() || hub_monitor() || hub_can(auth()->user(), 'endpoints', 'enroll'),
             403, 'سكُّ رموز التسجيل للمالك أو المراقب');
-        if ($resp = hub_require_stepup()) return $resp;
 
         // §2 — الرمزُ يُربَط بأصلٍ مؤهّلٍ مملوكٍ للشركة (لا بشركةٍ مجرّدة). الشركةُ
         // والحاملُ والمحطّةُ تُشتقّ من الأصل خادميّاً — لا يختارها الجهازُ ولا المُدخِل.
@@ -52,6 +51,8 @@ class EndpointEnrollController extends Controller
         $asset = Asset::find($d['assetId']);
         $cids = hub_company_ids();
         abort_if(! $asset || ($cids !== null && ! in_array((string) $asset->company_id, $cids, true)), 404);
+        // وبعد أن يُعرف أنّ الأصلَ في نطاقه: لا تُطلب كلمةُ مرورٍ لما سيُردّ
+        if ($resp = hub_require_stepup()) return $resp;
 
         // §2 — أهليّةٌ خادميّةٌ fail-closed: مملوكٌ للشركة، له شركة، حالتُه صالحة
         if ($reason = $asset->endpointIneligibleReason()) {

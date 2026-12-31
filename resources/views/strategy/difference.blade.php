@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'الفرق بين نسختين')
 @section('content')
-@php $how = ['added' => 'أُضيف', 'removed' => 'حُذف', 'changed' => 'تغيّر']; @endphp
+@php $how = \App\Support\Insights\Strategy\PlanDifference::HOW; @endphp
 <div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">🧭</span><div><h2>النسخة {{ $from->version }} والنسخة {{ $to->version }}</h2><p><a href="{{ route('strategy.show', $p->id) }}">{{ $p->name }}</a></p></div></div>
 @if ($all->count() > 2)<nav class="wq-vers" aria-label="النسخ">@foreach ($all->slice(1) as $x)<a class="{{ $x->version === $to->version ? 'on' : '' }}" href="{{ route('strategy.difference', [$p->id, 'to' => $x->version]) }}">النسخة {{ $x->version }}</a>@endforeach</nav>@endif
 <section class="wq-box">

@@ -49,7 +49,7 @@
             <b>غير مراقب</b> — لا رابط فحص. ضع رابطاً عاماً يردّ ٢٠٠ (نقطة
             <span class="mono ltr">/health</span> مثلاً) في حقل «رابط الفحص»، وفعّل «المراقبة الحيّة»،
             فيفحصه النظام كل ٥ دقائق ويبني منه توافراً حقيقياً.
-        @elseif (! $mGate['ok'])
+        @elseif (! $mGate['ok'] && empty($mGate['nameless']))
             <span style="color:var(--bad)">⚠️ الهدف مرفوض: {{ $mGate['why'] }}</span> —
             المراقبة لا تُطلق طلباتٍ نحو الشبكة الداخلية.
         @elseif (! $mOn)
@@ -60,7 +60,7 @@
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        @if ($mUrl && $mGate['ok'] && hub_can(auth()->user(), $module, 'e'))
+        @if ($mUrl && ($mGate['ok'] || ! empty($mGate['nameless'])) && hub_can(auth()->user(), $module, 'e'))
             <form method="POST" action="{{ route('monitor.check', [$module, $row->id]) }}" class="inline">
                 @csrf<button class="btn ghost sm">📡 افحص الآن</button>
             </form>

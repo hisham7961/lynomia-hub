@@ -24,12 +24,26 @@ final class HoldBook
     /** الإيقافُ القائمُ الذي يشمل هذا الموظفَ الرقميّ، الأوسعُ أوّلاً */
     public static function over(AiDeployment $d): ?AiHold
     {
-        $rank = array_flip(['everything', 'company', 'deployment']);
+        return self::overMany([$d])[$d->id] ?? null;
+    }
 
-        return AiHold::query()->where('lifted_at', null)->where(fn ($q) => $q->where('scope', 'everything')
-            ->orWhere(fn ($w) => $w->where('scope', 'company')->where('company_id', $d->company_id))
-            ->orWhere(fn ($w) => $w->where('scope', 'deployment')->where('deployment_id', $d->id)))
-            ->oldest('placed_at')->oldest('id')->get()->sortBy(fn (AiHold $h) => $rank[$h->scope])->first();
+    /** ولدفعةٍ باستعلامٍ واحد @param iterable<AiDeployment> $all @return array<string, AiHold> لمن عليه إيقاف */
+    public static function overMany(iterable $all): array
+    {
+        $all = collect($all);
+        if ($all->isEmpty()) return [];
+        $on = AiHold::query()->where('lifted_at', null)->where(fn ($q) => $q->where('scope', 'everything')
+            ->orWhere(fn ($w) => $w->where('scope', 'company')->whereIn('company_id', $all->pluck('company_id')->unique()->values()))
+            ->orWhere(fn ($w) => $w->where('scope', 'deployment')->whereIn('deployment_id', $all->pluck('id'))))
+            ->oldest('placed_at')->oldest('id')->get();
+        $out = [];
+        foreach ($all as $d) {
+            $h = $on->firstWhere('scope', 'everything') ?? $on->first(fn (AiHold $h) => $h->scope === 'company' && (string) $h->company_id === (string) $d->company_id)
+                ?? $on->first(fn (AiHold $h) => $h->scope === 'deployment' && $h->deployment_id === $d->id);
+            if ($h !== null) $out[$d->id] = $h;
+        }
+
+        return $out;
     }
 
     public static function mayPlace(User $u, string $scope, ?string $companyId = null, ?AiDeployment $d = null): bool
@@ -45,9 +59,9 @@ final class HoldBook
     }
 
     /** من يرفع: من يملك وضعَه. والمسؤولُ عن موظفٍ واحدٍ يرفع ما وضعه هو وحدَه — إيقافُ الإدارة ليس له أن يرفعه */
-    public static function mayLift(User $u, AiHold $h): bool
+    public static function mayLift(User $u, AiHold $h, ?AiDeployment $d = null): bool
     {
-        $d = $h->deployment_id === null ? null : AiDeployment::query()->find($h->deployment_id);
+        $d ??= $h->deployment_id === null ? null : AiDeployment::query()->find($h->deployment_id);
         if (! self::mayPlace($u, $h->scope, $h->company_id, $d)) return false;
 
         return Door::managesAll($u) || ($h->company_id !== null && Door::manages($u, $h->company_id)) || (string) $h->placed_by === (string) $u->id;

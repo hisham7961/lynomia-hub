@@ -3,7 +3,7 @@
 @section('content')
 @php
     // مركزُ الأولويات: المسارُ أولاً (ماذا يُطلب منك)، ثم القائمة، ثم ما اخترتَه بسجلّه وأفعاله
-    $L = \App\Support\Collaboration\NotificationInbox::LANES; $nU = auth()->user();
+    $L = \App\Support\Collaboration\NotificationInbox::LANES; $nU = auth()->user(); $once = \App\Support\Collaboration\NotificationLink::together($items);
     $glyph = ['approval' => '✋', 'approval_due' => '✋', 'approval_turn' => '✋', 'leave' => '🗓️', 'ack' => '📝', 'policy' => '📜', 'mention' => '💬', 'reply' => '↩️', 'dm' => '✉️', 'assign' => '✅', 'task' => '✅', 'ticket' => '🎫', 'followup' => '🔁', 'custody' => '📦', 'error' => '⚠️', 'sec' => '🛡️', 'security' => '🛡️', 'sla' => '⏱️', 'flow' => '🔀'];
     $laneOf = fn ($n) => \App\Support\Collaboration\NotificationInbox::lane($n);
     $here = fn (array $x) => route('notifications.index', array_filter(['p' => $lane, 'unread' => $unread ? 1 : null] + ['page' => $items->currentPage() > 1 ? $items->currentPage() : null]) + $x);
@@ -42,7 +42,7 @@
             {{-- 18.3 — النصُّ يستشير صلاحيةَ اليوم لا يومِ الكتابة (قناعٌ إن سُحبت رؤيةُ الوحدة) --}}
             <a class="tk-n {{ 'h-' . $L[$nl]['hue'] }} {{ $n->read ? 'read' : '' }} {{ $open && $open->id === $n->id ? 'on' : '' }}" href="{{ $here(['n' => $n->id]) }}#nt" @if ($open && $open->id === $n->id) aria-current="true" @endif>
                 <i aria-hidden="true">{{ $glyph[$n->kind] ?? '🔔' }}</i>
-                <span><em>{{ hub_notification_text($nU, $n) }}</em><small>{{ $L[$nl]['name'] }}@if ($n->module && hub_mod($n->module)) في {{ hub_mod($n->module)['label'] }}@endif، {{ $n->created_at?->diffForHumans() }}</small></span>
+                <span><em>{{ hub_notification_text($nU, $n, $once) }}</em><small>{{ $L[$nl]['name'] }}@if ($n->module && hub_mod($n->module)) في {{ hub_mod($n->module)['label'] }}@endif، {{ $n->created_at?->diffForHumans() }}</small></span>
                 @unless ($n->read)<b><span class="vh">غير مقروء</span></b>@endunless
             </a>
         @empty
@@ -57,7 +57,7 @@
         <article class="tk-open {{ 'h-' . $L[$nl]['hue'] }}" id="nt" aria-label="تفصيل الإشعار">
             <header><i aria-hidden="true">{{ $glyph[$n->kind] ?? '🔔' }}</i><span>{{ $L[$nl]['name'] }}</span><time datetime="{{ $n->created_at?->toIso8601String() }}">{{ $n->created_at?->format('Y-m-d H:i') }}</time>
                 <a class="tk-back" href="{{ $here([]) }}">رجوع للقائمة</a></header>
-            <{{ $url ? 'a' : 'div' }} class="tk-say" @if($url) href="{{ hub_safe_url($url) }}" @endif>{{ hub_notification_text($nU, $n) }}</{{ $url ? 'a' : 'div' }}>
+            <{{ $url ? 'a' : 'div' }} class="tk-say" @if($url) href="{{ hub_safe_url($url) }}" @endif>{{ hub_notification_text($nU, $n, $once) }}</{{ $url ? 'a' : 'div' }}>
             @if ($record)
                 <div class="tk-rec">@include('modules.faces._hero', ['module' => $n->module, 'def' => hub_mod($n->module), 'row' => $record])</div>
             @elseif ($n->module && hub_mod($n->module) && $n->record_id)

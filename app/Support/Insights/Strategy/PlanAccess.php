@@ -2,12 +2,10 @@
 
 namespace App\Support\Insights\Strategy;
 
-use App\Models\Company;
 use App\Models\Strategy\Plan;
 use App\Models\Strategy\PlanVersion;
 use App\Models\User;
 use App\Support\Platform\Approvals\ApprovalWords;
-use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\TwoPeople;
 
 /**
@@ -21,37 +19,29 @@ final class PlanAccess
     /** لماذا لا يقرأ هذا الحسابُ الخطط؟ null = يقرؤها في شركاته */
     public static function denied(?User $u): ?string
     {
-        if ($u === null || hub_is_client($u)) return 'الخطةُ لفريق المنشأة';
-        if (! hub_can($u, 'okrs', 'v')) return 'لا تملك رؤيةَ الأهداف';
-        if (hub_client_ids($u) !== null || hub_scoped($u)) return 'حسابُك محدودٌ بعملاءَ أو مشاريع، والخطةُ على مستوى الشركة';
-
-        return null;
+        return SectionAccess::denied(self::FEATURE, $u);
     }
 
     /** @param list<string>|null $only @return list<string> */
     public static function companyIds(?User $u, ?array $only = null): array
     {
-        if (self::denied($u) !== null) return [];
-        $mine = hub_company_ids($u);
-        if ($only !== null) $mine = $mine === null ? array_values($only) : array_values(array_intersect($mine, $only));
-
-        return CompanyFeatures::onlyEnabled(self::FEATURE, $mine);
+        return SectionAccess::companyIds(self::FEATURE, $u, $only);
     }
 
     /** @return array<string, string> المعرّفُ ⇒ الاسم */
     public static function companies(?User $u): array
     {
-        return Company::query()->whereIn('id', self::companyIds($u))->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->map('strval')->all();
+        return SectionAccess::companies(self::FEATURE, $u);
     }
 
     public static function mayRead(?User $u, string $companyId): bool
     {
-        return self::companyIds($u, [$companyId]) !== [];
+        return SectionAccess::mayRead(self::FEATURE, $u, $companyId);
     }
 
     public static function mayWrite(?User $u, string $companyId): bool
     {
-        return $u !== null && hub_can($u, 'okrs', 'e') && self::mayRead($u, $companyId);
+        return SectionAccess::mayWrite(self::FEATURE, $u, $companyId);
     }
 
     /** يعتمد من يحمل رايةَ الاعتماد ولم يكتب في النسخة. والمالكُ مستثنى، واستثناؤه يُسجَّل */

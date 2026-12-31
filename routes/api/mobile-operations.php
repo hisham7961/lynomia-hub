@@ -18,7 +18,10 @@ use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileOutlookController as Outlook;
 use App\Http\Controllers\Api\MobileSourcesController as Sources;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
+use App\Http\Controllers\Api\MobileMarketController as Market;
+use App\Http\Controllers\Api\MobilePresenceController as Presence;
 use App\Http\Controllers\Api\MobileStrategyController as Strategy;
+use App\Http\Controllers\Api\MobileWorthController as Worth;
 use Illuminate\Support\Facades\Route;
 
     Route::get('ops/overview', [Ops::class, 'overview'])->name('mobile.ops.overview');
@@ -76,28 +79,55 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/source-review/cases/{id}', [Sources::class, 'case'])->name('mobile.ops.source_review.case');
     Route::get('ops/source-review/record', [Sources::class, 'record'])->name('mobile.ops.source_review.record');
 
-    // الامتثالُ بدليله والاستمرارية: قراءةٌ وإرفاقُ دليلٍ ونتيجةُ تمرين
+    // الامتثالُ بدليله والاستمرارية: قراءةٌ وإسنادُ دليلٍ وسحبُه ونتيجةُ تمرين
     Route::get('ops/compliance', [Duties::class, 'compliance'])->name('mobile.ops.compliance');
+    Route::get('ops/compliance/risks', [Duties::class, 'risks'])->name('mobile.ops.compliance.risks');
     Route::get('ops/compliance/{module}/{id}', [Duties::class, 'record'])->name('mobile.ops.compliance.record');
     Route::post('ops/compliance/{module}/{id}/evidence', [Duties::class, 'evidence'])->name('mobile.ops.compliance.evidence');
+    Route::post('ops/compliance/{module}/{id}/evidence/link', [Duties::class, 'evidenceLink'])->name('mobile.ops.compliance.evidence_link');
+    Route::post('ops/compliance/{module}/{id}/evidence/{evidence}/withdraw', [Duties::class, 'evidenceWithdraw'])->name('mobile.ops.compliance.evidence_withdraw');
     Route::get('ops/continuity', [Duties::class, 'continuity'])->name('mobile.ops.continuity');
     Route::get('ops/continuity/{id}', [Duties::class, 'planShow'])->name('mobile.ops.continuity.show');
     Route::post('ops/continuity/{id}/exercises', [Duties::class, 'exercise'])->name('mobile.ops.continuity.exercise');
     Route::post('ops/{what}/followup', [Duties::class, 'followUp'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup');
     Route::post('ops/{what}/followup/reject', [Duties::class, 'followUpReject'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup_reject');
-    // الموظفون الرقميون: قراءةٌ وإيقافٌ، وقبولُ الناتج أو إعادتُه
+    // الموظفون الرقميون: قراءةٌ وإيقافٌ، والعملُ (إسنادٌ وسحبٌ وقبولٌ وإعادة)، واعتمادُ الشروط
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
     Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');
     Route::post('ops/workforce/holds', [Workforce::class, 'hold'])->name('mobile.ops.workforce.hold');
     Route::post('ops/workforce/holds/{hold}/lift', [Workforce::class, 'lift'])->name('mobile.ops.workforce.lift');
     Route::post('ops/workforce/runs/{run}/accept', [Workforce::class, 'accept'])->name('mobile.ops.workforce.accept');
     Route::post('ops/workforce/runs/{run}/return', [Workforce::class, 'giveBack'])->name('mobile.ops.workforce.return');
+    Route::post('ops/workforce/runs/{run}/again', [Workforce::class, 'again'])->name('mobile.ops.workforce.again');
+    Route::post('ops/workforce/runs/{run}/followup', [Workforce::class, 'followUp'])->name('mobile.ops.workforce.followup');
+    Route::post('ops/workforce/runs/{run}/followup/reject', [Workforce::class, 'followUpReject'])->name('mobile.ops.workforce.followup_reject');
+    Route::post('ops/workforce/tasks/{task}/take', [Workforce::class, 'take'])->name('mobile.ops.workforce.take');
     Route::get('ops/workforce/{deployment}', [Workforce::class, 'employee'])->name('mobile.ops.workforce.show');
-    // الخطةُ الاستراتيجية: أين نحن منها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
+    Route::post('ops/workforce/{deployment}/tasks', [Workforce::class, 'give'])->name('mobile.ops.workforce.give');
+    Route::post('ops/workforce/{deployment}/terms/{terms_id}', [Workforce::class, 'terms'])->name('mobile.ops.workforce.terms');
+    // الخطةُ الاستراتيجية: أين نحن منها ونسخُها وفروقُها، وتسجيلُ مراجعة. الكتابةُ والاعتمادُ في الويب
     Route::get('ops/plans', [Strategy::class, 'plans'])->name('mobile.ops.plans.index');
     Route::get('ops/plans/{id}', [Strategy::class, 'plan'])->name('mobile.ops.plans.show');
     Route::get('ops/plans/{id}/reviews/{rid}', [Strategy::class, 'review'])->name('mobile.ops.plans.review');
+    Route::get('ops/plans/{id}/versions/{number}', [Strategy::class, 'version'])->name('mobile.ops.plans.version');
+    Route::get('ops/plans/{id}/difference', [Strategy::class, 'difference'])->name('mobile.ops.plans.difference');
     Route::post('ops/plans/{id}/reviews', [Strategy::class, 'take'])->name('mobile.ops.plans.take');
+
+    // السوقُ والحضورُ وقيمةُ التحسينات وأين يقف العمل: بابُ شاشاتها (`SectionAccess`)، وما عدا أفعالِها الأربعة يُكتب في الويب
+    Route::get('ops/strategy/market', [Market::class, 'market'])->name('mobile.ops.strategy.market');
+    Route::get('ops/strategy/market/rivals/{id}', [Market::class, 'rival'])->name('mobile.ops.strategy.rival');
+    Route::post('ops/strategy/market/items/{id}/prices', [Market::class, 'price'])->name('mobile.ops.strategy.price');
+    Route::get('ops/strategy/market/pages', [Market::class, 'pages'])->name('mobile.ops.strategy.pages');
+    Route::post('ops/strategy/market/pages/{id}/read', [Market::class, 'pageRead'])->name('mobile.ops.strategy.page_read');
+    Route::get('ops/strategy/markets', [Market::class, 'markets'])->name('mobile.ops.strategy.markets');
+    Route::get('ops/strategy/markets/{id}', [Market::class, 'entry'])->name('mobile.ops.strategy.entry');
+    Route::post('ops/strategy/markets/{id}/decision', [Market::class, 'decide'])->name('mobile.ops.strategy.decide');
+    Route::get('ops/strategy/presence', [Presence::class, 'presence'])->name('mobile.ops.strategy.presence');
+    Route::get('ops/strategy/value', [Worth::class, 'improvements'])->name('mobile.ops.strategy.value');
+    Route::get('ops/strategy/value/{id}', [Worth::class, 'improvement'])->name('mobile.ops.strategy.improvement');
+    Route::post('ops/strategy/value/{id}/attest', [Worth::class, 'attest'])->name('mobile.ops.strategy.attest');
+    Route::get('ops/strategy/processes', [Worth::class, 'processes'])->name('mobile.ops.strategy.processes');
+    Route::get('ops/strategy/processes/{module}', [Worth::class, 'flow'])->name('mobile.ops.strategy.process');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
     // الموصلات: حالُ ما يُقرأ من مصادر الشركات، قراءةً. ربطُ حسابٍ ومفتاحُه وإسنادُه على الويب

@@ -30,9 +30,11 @@ final class Door
     /**
      * @param  string  $for  لمن الزيارة: `project_site` …
      * @param  ?\Closure(string): bool  $host  أيُسمح بهذا المضيف؟ يُسأل في كلِّ قفزة
+     * @param  ?\Closure(string): ?string  $barred  لماذا لا يُطلب هذا العنوان؟ يُسأل في كلِّ قفزة، و`null` = يُطلب
+     * @param  bool  $strange  موقعٌ ليس لنا: لا عنوانَ داخليّاً ولو أُجيز لمراقبة خوادمنا، ولا منفذَ غيرُ منفذ الويب. وما جاء مضغوطاً مع أنّا لم نطلبه يُفكّ حتى السقف
      * @return array{ok: bool, url: string, status: ?int, type: string, body: string, bytes: int, cut: bool, error: ?string, ms: int}
      */
-    public static function get(string $url, string $for, string $agent, int $maxBytes, int $seconds, int $redirects = 3, ?\Closure $host = null, string $accept = 'text/html'): array
+    public static function get(string $url, string $for, string $agent, int $maxBytes, int $seconds, int $redirects = 3, ?\Closure $host = null, string $accept = 'text/html', ?\Closure $barred = null, bool $strange = false): array
     {
         $t0 = microtime(true);
         $asked = $url;
@@ -40,12 +42,13 @@ final class Door
         for ($hop = 0; $hop <= $redirects; $hop++) {
             $out['url'] = $url;
             if ($host !== null && ! $host((string) parse_url($url, PHP_URL_HOST))) { $out['error'] = 'OFFSITE_REDIRECT'; break; }
-            $gate = hub_outbound_ok($url);
-            if (! $gate['ok']) { $out['error'] = 'OUTBOUND_BLOCKED'; break; }
+            if ($barred !== null && ($why = $barred($url)) !== null) { $out['error'] = $why; break; }
+            $gate = hub_outbound_ok($url, $strange);
+            if (! $gate['ok'] || ($strange && ! in_array(parse_url($url, PHP_URL_PORT), [null, 80, 443], true))) { $out['error'] = 'OUTBOUND_BLOCKED'; break; }
             $left = $seconds - (microtime(true) - $t0);
             if ($left <= 0) { $out['error'] = 'CONNECT'; break; }
 
-            $got = self::once($url, $gate['ip'], $agent, $accept, $maxBytes, $left);
+            $got = self::once($url, $gate['ip'], $agent, $accept, $maxBytes, $left, $strange);
             $out = $got + $out;
             if ($got['error'] !== null) break;
             if ($got['status'] < 300 || $got['status'] >= 400 || $got['to'] === '') {
@@ -67,7 +70,7 @@ final class Door
     }
 
     /** @return array{status: ?int, type: string, body: string, bytes: int, cut: bool, error: ?string, to: string} */
-    private static function once(string $url, ?string $ip, string $agent, string $accept, int $max, float $seconds): array
+    private static function once(string $url, ?string $ip, string $agent, string $accept, int $max, float $seconds, bool $strange): array
     {
         $head = null;
         $kept = null;
@@ -90,10 +93,28 @@ final class Door
             $body = $kept;
         }
         $cut = $kept !== null || strlen($body) > $max;
-        if (! in_array(strtolower(trim($head->getHeaderLine('Content-Encoding'))), ['', 'identity'], true)) return ['status' => $head->getStatusCode(), 'type' => '', 'body' => '', 'bytes' => strlen($body), 'cut' => $cut, 'error' => 'COMPRESSED', 'to' => ''];
+        $packed = strtolower(trim($head->getHeaderLine('Content-Encoding')));
+        if ($strange && ! $cut && ($open = self::unpack($body, $packed, $max)) !== null) [$body, $packed, $cut] = [$open, '', strlen($open) > $max];
+        if (! in_array($packed, ['', 'identity'], true)) return ['status' => $head->getStatusCode(), 'type' => '', 'body' => '', 'bytes' => strlen($body), 'cut' => $cut, 'error' => 'COMPRESSED', 'to' => ''];
 
         return ['status' => $head->getStatusCode(), 'type' => strtolower($head->getHeaderLine('Content-Type')), 'body' => substr($body, 0, $max), 'bytes' => min(strlen($body), $max),
             'cut' => $cut, 'error' => null, 'to' => $head->getHeaderLine('Location')];
+    }
+
+    /** يُفكّ حتى يجاوز السقفَ ويقف. null = ضغطٌ لا نعرفه أو ملفٌّ معطوب */
+    private static function unpack(string $body, string $as, int $max): ?string
+    {
+        if (! in_array($as, ['gzip', 'x-gzip', 'deflate'], true)) return null;
+        $z = inflate_init($as === 'deflate' ? ZLIB_ENCODING_DEFLATE : ZLIB_ENCODING_GZIP);
+        $out = '';
+        foreach ($z === false ? [] : str_split($body, 8192) as $part) {
+            $more = @inflate_add($z, $part);
+            if ($more === false) return null;
+            $out .= $more;
+            if (strlen($out) > $max) break;
+        }
+
+        return $z === false ? null : $out;
     }
 
     /** السطر: أين ومتى وما الردّ، بلا المحتوى. وما بعد «؟» في الرابط وبياناتُ الدخول فيه لا تُحفظ: قد تكون سرّاً @param array<string, mixed> $out */
@@ -124,6 +145,7 @@ final class Door
         $port = parse_url($base, PHP_URL_PORT);
         $root = $scheme . '://' . $host . ($port ? ':' . $port : '');
         if (str_starts_with($href, '/')) return $root . $href;
+        if (str_starts_with($href, '?')) return $root . ((string) parse_url($base, PHP_URL_PATH) ?: '/') . $href;
 
         $dir = rtrim(str_contains((string) parse_url($base, PHP_URL_PATH), '/')
             ? substr((string) parse_url($base, PHP_URL_PATH), 0, strrpos((string) parse_url($base, PHP_URL_PATH), '/') + 1) : '/', '/') . '/';

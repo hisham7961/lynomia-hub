@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Once;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Collection;
@@ -54,6 +55,12 @@ final class Staff
         $d = AiDeployment::query()->with(['version.responsible', 'responsible', 'company'])->find($id);
 
         return $d !== null && Door::sees($u, $d) ? $d : null;
+    }
+
+    /** نسخةُ شروطه التي تنتظر من يعتمدها */
+    public static function waitingTerms(AiDeployment $d): ?AiDeploymentVersion
+    {
+        return AiDeploymentVersion::query()->with('responsible')->where('deployment_id', $d->id)->where('state', 'draft')->latest('number')->first();
     }
 
     /** شركاتٌ يُكتب فيها موظفٌ رقميّ: مفعَّلةٌ وله إدارتُها @return array<string, string> */
@@ -108,11 +115,31 @@ final class Staff
             'instructions' => ($i = mb_substr(trim(Redactor::text((string) ($in['instructions'] ?? ''))), 0, 1000)) === '' ? null : $i];
     }
 
+    /** @param array<string, mixed> $in */
+    private static function company(array $in): string
+    {
+        return is_string($in['company'] ?? null) ? $in['company'] : '';
+    }
+
+    /** أله أن يُنشئ موظفاً رقميّاً في الشركة التي كتبها؟ يُسأل قبل تأكيد الهوية. null = له @param array<string, mixed> $in */
+    public static function mayNotCreate(User $u, array $in): ?string
+    {
+        return TwoPeople::isPerson($u) && isset(self::companies($u)[self::company($in)]) ? null : 'لا تملك إنشاء موظف رقمي في هذه الشركة';
+    }
+
+    /** لماذا لا يكتب شروطَه؟ يُسأل قبل تأكيد الهوية. null = يكتبها */
+    public static function cannotWrite(User $u, AiDeployment $d): ?string
+    {
+        if (! TwoPeople::isPerson($u) || ! Door::manages($u, $d->company_id)) return 'لا تملك كتابة شروطه';
+
+        return $d->state === 'retired' ? 'انتهى عمل هذا الموظف الرقمي' : null;
+    }
+
     /** @param array<string, mixed> $in @return array{ok:bool, why?:string, deployment?:AiDeployment} */
     public static function create(User $u, array $in): array
     {
-        $company = (string) ($in['company'] ?? '');
-        if (! TwoPeople::isPerson($u) || ! isset(self::companies($u)[$company])) return ['ok' => false, 'why' => 'لا تملك إنشاء موظف رقمي في هذه الشركة'];
+        $company = self::company($in);
+        if (($no = self::mayNotCreate($u, $in)) !== null) return ['ok' => false, 'why' => $no];
         $name = mb_substr(trim(Redactor::text((string) ($in['name'] ?? ''))), 0, 80);
         if ($name === '') return ['ok' => false, 'why' => 'اكتب اسماً للموظف الرقمي'];
         $role = (string) ($in['role'] ?? '');
@@ -130,8 +157,7 @@ final class Staff
     /** نسخةٌ جديدة، أو تحريرُ المسودة القائمة. والساريةُ تبقى حتى تُعتمد غيرُها @param array<string, mixed> $in @return array{ok:bool, why?:string} */
     public static function draft(User $u, AiDeployment $d, array $in): array
     {
-        if (! TwoPeople::isPerson($u) || ! Door::manages($u, $d->company_id)) return ['ok' => false, 'why' => 'لا تملك كتابة شروطه'];
-        if ($d->state === 'retired') return ['ok' => false, 'why' => 'انتهى عمل هذا الموظف الرقمي'];
+        if (($no = self::cannotWrite($u, $d)) !== null) return ['ok' => false, 'why' => $no];
         $t = self::terms($in);
         if (($no = self::badTerms($t, $d->role_key, $d->company_id)) !== null) return ['ok' => false, 'why' => $no];
         DB::transaction(fn () => self::write($u, $d, $t));
@@ -171,22 +197,30 @@ final class Staff
      * لماذا لا يحسم هذا الشخصُ هذه المسودة؟ null = يحسمها. غيرُ كاتبها، ومعها موافقةُ من سيُسأل عنه: إمّا أنه كتبها أو أنه يعتمدها.
      * والمالكُ مستثنىً من الاثنين ويُسجَّل استثناؤه.
      */
-    public static function cannotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v): ?string
+    public static function cannotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v, Once $once = new Once): ?string
+    {
+        return self::mayNotDecide($u, $d, $v, $once) ?? ($d->state === 'retired' || $v->state !== 'draft' ? 'هذه النسخة حُسمت من قبل' : null);
+    }
+
+    /**
+     * الحقُّ وحدَه، منتظِرةً كانت أو محسومة: من لا يملك حسمَها يُقال له ذلك قبل أن تُطلب كلمةُ مروره، ولا يقول له الردُّ أحُسمت.
+     * و`$once` لمسوداتٍ كثيرةٍ معاً: من كتب أكثرَ من واحدةٍ يُسأل عنه مرّة
+     */
+    public static function mayNotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v, Once $once = new Once): ?string
     {
         if (! TwoPeople::isPerson($u) || hub_is_client($u) || ! Acting::inCompany($u, $d->company_id)) return 'لا تملك اعتماد شروطه';
-        if ($d->state === 'retired' || $v->state !== 'draft') return 'هذه النسخة حُسمت من قبل';
         if (hub_is_owner($u)) return null;
         $answers = (string) $v->responsible_user_id === (string) $u->id;
         if (! $answers && ! Door::manages($u, $d->company_id)) return 'لا تملك اعتماد شروطه';
         if (TwoPeople::blocks($u, $v)) return 'كتبتها أنت، فيعتمدها غيرك';
-        if ($one = TwoPeople::oneOf($u, $v)) return ApprovalWords::of($one);
+        if ($one = $once->of('writer:' . $v->created_by, fn () => TwoPeople::oneOf($u, $v))) return ApprovalWords::of($one);
 
         return $answers || (string) $v->created_by === (string) $v->responsible_user_id ? null : 'يعتمدها الشخص المسؤول المذكور فيها، أو مالك النظام';
     }
 
     /**
      * @param  ?string  $seen  بصمةُ ما عُرض على من يعتمد (`AiDeploymentVersion::seal`). الشاشةُ ترسلها دائماً، فلا يُعتمد ما تغيّر بعد فتحها
-     * @return array{ok:bool, why?:string}
+     * @return array{ok:bool, why?:string, changed?:bool} `changed`: لم تعد كما قرأها، فليقرأها ثانية
      */
     public static function approve(User $u, AiDeployment $d, AiDeploymentVersion $v, ?string $seen = null): array
     {
@@ -194,7 +228,7 @@ final class Staff
             $d = AiDeployment::query()->whereKey($d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             $v = AiDeploymentVersion::query()->whereKey($v->id)->where('deployment_id', $d->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if (($no = self::cannotDecide($u, $d, $v)) !== null) return ['ok' => false, 'why' => $no];
-            if ($seen !== null && ! hash_equals($v->seal(), $seen)) return ['ok' => false, 'why' => 'تغيّرت الشروط بعد أن فتحت الصفحة، فلم تُعتمد. راجعها كما هي الآن ثم اعتمدها'];
+            if ($seen !== null && ! hash_equals($v->seal(), $seen)) return ['ok' => false, 'why' => 'تغيّرت الشروط بعد أن فتحت الصفحة، فلم تُعتمد. راجعها كما هي الآن ثم اعتمدها', 'changed' => true];
             // ما صلح يوم كُتب قد لا يصلح اليوم
             if (($no = self::badPerson(User::query()->find($v->responsible_user_id), $d->company_id, (array) $v->skills)) !== null) return ['ok' => false, 'why' => $no];
             $v->forceFill(['digest' => $v->seal(), 'state' => 'approved', 'decided_by' => $u->id, 'decided_at' => now()])->save();

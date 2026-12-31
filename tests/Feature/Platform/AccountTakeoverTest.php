@@ -493,6 +493,7 @@ class AccountTakeoverTest extends TestCase
     /** والسؤالُ عند الحفظ وفي النموذج: لا يزيد استعلاماً لكلّ صفٍّ في قائمة الحسابات ولا في شاشة الموظفين */
     public function test_the_lists_do_not_ask_the_database_once_per_account(): void
     {
+        $this->travelTo(now()->startOfMinute());   // دقيقةٌ جديدةٌ بين العدّين تزيد استعلاماً
         $asked = function (User $by, string $url): int {
             $this->stepped($by)->get($url)->assertOk();            // ما يُحفظ لأوّل طلبٍ لا يُحسب
             DB::flushQueryLog();

@@ -11,7 +11,9 @@ use App\Support\Research\Way\Door;
  * ويستخرج العنوانَ والوصفَ والعناوينَ والنصَّ المرئيّ، ويسجّل الصفحاتِ المعطوبة. وبحرّاسٍ لا تُتجاوز:
  *  - **كلُّ طلبٍ من بابٍ واحد (`Door`)**: لا عناوينَ خاصّةً ولا داخليّة (SSRF) في أيِّ قفزة، والسقفُ يُقطع عنده التنزيل، ولكلِّ زيارةٍ سطر.
  *  - **التحويلُ** ثلاثُ قفزاتٍ على الأكثر، وعلى النطاق نفسِه (أو `www.` منه) وحدَه.
- *  - **`robots.txt` محترَم** (`Disallow` لكلِّ الوكلاء)، و`text/html` وحدَه، وحجمٌ محدود، ومهلةٌ قصيرة.
+ *  - **`robots.txt` محترَم** (`RobotsRules`)، و`text/html` وحدَه، وحجمٌ محدود، ومهلةٌ قصيرة.
+ *  - **وعنوانٌ كتبه إنسانٌ ليس لمشروعٍ لنا** يُقرأ بـ`strict`: لا عنوانَ داخليّاً ولو أُجيز لمراقبة خوادمنا، ولا منفذَ غيرُ
+ *    منفذ الويب، وكلُّ قفزةٍ تُسأل عنها قواعدُ الموقع، وما جاوز الحدَّ يُقطع ولا يُقرأ بعضُه.
  * ونصُّ الموقع **بياناتٌ غيرُ موثوقة** — يُسيَّج عند إرساله للنموذج ولا يُنفَّذ منه شيء.
  */
 final class SiteReader
@@ -42,7 +44,7 @@ final class SiteReader
         if ($host === '') return self::fail('INVALID_URL');
 
         $rules = self::robots($url);
-        if (in_array('/', $rules, true)) return ['status' => 'blocked', 'http_status' => null, 'error' => 'ROBOTS', 'pages' => [], 'meta' => [], 'text' => ''];
+        if (! $rules->allows($url)) return ['status' => 'blocked', 'http_status' => null, 'error' => 'ROBOTS', 'pages' => [], 'meta' => [], 'text' => ''];
 
         $home = self::fetch($url, $host);
         if ($home['html'] === null) {
@@ -60,7 +62,7 @@ final class SiteReader
             $k = self::key($link);
             if (isset($seen[$k])) continue;
             $seen[$k] = true;
-            if (self::disallowed($link, $rules)) continue;
+            if (! $rules->allows($link)) continue;
 
             $p = self::fetch($link, $host);
             if ($p['html'] === null) {
@@ -85,13 +87,30 @@ final class SiteReader
      *
      * @return array{html: ?string, url: string, status: ?int, error: ?string, row: array}
      */
-    public static function fetch(string $url, string $host): array
+    public static function fetch(string $url, string $host, bool $strict = false, ?RobotsRules $rules = null): array
     {
-        $r = Door::get($url, 'project_site', self::UA, self::MAX_BYTES, self::TIMEOUT, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host));
-        $error = $r['ok'] && ! str_contains($r['type'], 'text/html') ? 'NOT_HTML' : $r['error'];
+        // وبـ`strict` لا تطول القراءةُ كلُّها بقفزاتها عن ضعف المهلة، والمقطوعُ عند السقف لا يُقارَن بعضُه
+        $r = Door::get($url, $strict ? 'watched_page' : 'project_site', self::UA, self::MAX_BYTES, $strict ? 2 * self::TIMEOUT : self::TIMEOUT, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host),
+            barred: $rules === null ? null : fn (string $at) => $rules->allows($at) ? null : 'ROBOTS', strange: $strict);
+        $error = match (true) {
+            ! $r['ok'] => $r['error'],
+            ! str_contains($r['type'], 'text/html') => 'NOT_HTML',
+            $strict && $r['cut'] => 'TOO_BIG',
+            default => null,
+        };
 
-        return ['html' => $error === null ? $r['body'] : null, 'url' => $r['url'], 'status' => $r['status'], 'error' => $error,
+        return ['html' => $error === null ? self::utf8($r['body'], $r['type']) : null, 'url' => $r['url'], 'status' => $r['status'], 'error' => $error,
             'row' => ['url' => $r['url'], 'status' => $r['status']] + ($error === null ? [] : ['error' => $error]) + ['ms' => $r['ms']] + ($r['cut'] ? ['cut' => true] : [])];
+    }
+
+    /** بترميز UTF-8 كما أعلنه الردُّ أو الصفحة. صفحاتٌ عربيةٌ قديمة ما زالت بـwindows-1256 */
+    private static function utf8(string $html, string $type): string
+    {
+        if (mb_check_encoding($html, 'UTF-8')) return $html;
+        $said = preg_match('/charset=["\']?\s*([\w-]+)/i', $type . ' ' . substr($html, 0, 4096), $m) ? $m[1] : 'windows-1252';
+        $out = @iconv($said, 'UTF-8//IGNORE', $html);
+
+        return is_string($out) && $out !== '' ? $out : mb_scrub($html, 'UTF-8');
     }
 
     /**
@@ -122,44 +141,35 @@ final class SiteReader
             }
         }
 
-        $body = (string) preg_replace('#<(script|style|noscript|svg|template|iframe)\b[^>]*>.*?</\1>#is', ' ', $html);
-        $body = (string) preg_replace('#<head\b[^>]*>.*?</head>#is', ' ', $body);
-        $body = (string) preg_replace('#<(br|/p|/div|/li|/h[1-6]|/tr|/section|/article)\b[^>]*>#i', "\n", $body);
-        $text = DocumentText::clean(html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $text = self::text($html);
 
         return ['title' => $title, 'description' => mb_substr($txt($d[1] ?? ''), 0, 300), 'lang' => strtolower($l[1] ?? ''),
             'headings' => array_slice($headings, 0, 30), 'text' => mb_substr($text, 0, self::PAGE_CHARS), 'links' => array_values($links)];
     }
 
-    /** قواعدُ `Disallow` لكلِّ الوكلاء (`User-agent: *`) — مساراتٌ تبدأ بها الصفحاتُ الممنوعة */
-    public static function robots(string $url): array
+    /** ما يقرؤه الزائرُ في الصفحة، سطراً سطراً */
+    public static function text(string $html): string
     {
-        $root = parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST)
-            . (($port = parse_url($url, PHP_URL_PORT)) ? ':' . $port : '');
-        $res = Door::get($root . '/robots.txt', 'project_robots', self::UA, 100000, 5, 0, null, 'text/plain');
-        if (! $res['ok']) return [];
+        $body = (string) preg_replace('#<(script|style|noscript|svg|template|iframe)\b[^>]*>.*?</\1>#is', ' ', $html);
+        $body = (string) preg_replace('#<head\b[^>]*>.*?</head>#is', ' ', $body);
+        $body = (string) preg_replace('#<(br|/p|/div|/li|/h[1-6]|/tr|/section|/article)\b[^>]*>#i', "\n", $body);
 
-        $rules = [];
-        $applies = false;
-        foreach (preg_split('/\R/', mb_scrub($res['body'])) as $line) {
-            $line = trim((string) preg_replace('/#.*/', '', $line));
-            if (preg_match('/^user-agent:\s*(.+)$/i', $line, $m)) {
-                $agent = strtolower(trim($m[1]));
-                $applies = $agent === '*' || str_contains(strtolower(self::UA), $agent);
-            } elseif ($applies && preg_match('/^disallow:\s*(\S+)/i', $line, $m)) {
-                $rules[] = $m[1];
-            }
-        }
-
-        return array_values(array_unique($rules));
+        return DocumentText::clean(html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
-    private static function disallowed(string $url, array $rules): bool
+    /**
+     * قواعدُ الموقع لقارئنا. ما ليس عنده ملفٌّ (٤٠٤ وأمثالُها) لا يمنع شيئاً. وما تعذّرت قراءتُه يُقال في `unread` لمن
+     * طلب `strict`، ولمواقع مشاريعنا لا يمنع كما كان.
+     */
+    public static function robots(string $url, bool $strict = false): RobotsRules
     {
-        $path = (string) (parse_url($url, PHP_URL_PATH) ?: '/');
-        foreach ($rules as $r) if ($r !== '' && str_starts_with($path, $r)) return true;
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        $at = parse_url($url, PHP_URL_SCHEME) . '://' . $host . (($port = parse_url($url, PHP_URL_PORT)) ? ':' . $port : '') . '/robots.txt';
+        $r = Door::get($at, $strict ? 'watched_robots' : 'project_robots', self::UA, RobotsRules::MAX_BYTES, 5, self::MAX_REDIRECTS, fn (string $h) => self::sameSite($h, $host), 'text/plain', strange: $strict);
+        if ($r['ok']) return RobotsRules::of($r['body'], self::UA);
+        $none = str_starts_with((string) $r['error'], 'HTTP_4') && ! in_array($r['status'], [401, 403, 429], true);
 
-        return false;
+        return $strict && ! $none ? RobotsRules::unread((string) $r['error']) : RobotsRules::none();
     }
 
     /** النطاقُ نفسُه أو `www.` منه/إليه — لا نطاقاتٌ فرعيّةٌ أخرى ولا غريبة */

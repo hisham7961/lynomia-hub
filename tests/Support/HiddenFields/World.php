@@ -222,6 +222,8 @@ trait World
         $k = $r < 3 && $side && $this->shift ? ($r + 1) % 3 : $r;
         $out = match ($m) {
             'projects' => ['source_quote_id' => $this->ids['quotes'][$r === 3 && $side ? 2 : $r]],
+            'services' => ['company_id' => $r === 0 ? $this->ids['companies'][0] : null],   // المنافسُ لشركته عن طريق خدمتها
+            'websites' => ['site_host' => "w{$r}v{$side}.example.test", 'host_key' => "w{$r}v{$side}.example.test"],
             'tasks' => ['completed_at' => $k === 2 ? $at(5) : null, 'assignee_deployment_id' => null],   // وظيفتُه الرقميّة في `PremierEntriesTest`: لا موظفَ رقميّاً في العالَم
             'approvals' => $k === 2
                 ? ['decision_note' => $say('decision_note'), 'closed_as' => \App\Support\Platform\Approvals\ApprovalLife::WITHDRAWN, 'closed_at' => $at(4), 'closed_by' => $this->others[$side]->id, 'closed_note' => $say('closed_note'), 'superseded_by' => $this->ids['approvals'][3], 'turn_id' => null]
@@ -476,6 +478,11 @@ trait World
         }
         foreach ($cols as $m => $rows) foreach ($rows as $id => $set) {
             if ($new = array_intersect_key($this->sides[$side][$m][$id] ?? $this->sides[0][$m][$id] ?? [], $set)) DB::table((string) hub_mod($m)['table'])->where('id', $id)->update($new);
+        }
+        // وقيدُ إضافته يحمل قيمَه: من يحسب من السجلّ متى دخل مرحلتَه يقرأ الحالةَ نفسَها
+        foreach ($cols as $m => $rows) foreach (DB::table('audits')->where('module', $m)->whereIn('record_id', array_keys($rows))->orderBy('id')->get(['id', 'record_id', 'before', 'after']) as $a) {
+            $new = array_intersect_key($this->sides[$side][$m][$a->record_id] ?? $this->sides[0][$m][$a->record_id] ?? [], $rows[$a->record_id]);
+            foreach (['before', 'after'] as $w) if (is_array($was = json_decode((string) $a->{$w}, true))) DB::table('audits')->where('id', $a->id)->update([$w => json_encode(array_replace($was, array_intersect_key($new, $was)), JSON_UNESCAPED_UNICODE)]);
         }
         // وسلسلةُ المقياس نسخةٌ من حقله فتتبعه
         if (array_intersect_key($cols, \App\Support\Ops\Metrics::MEASURED)) $this->extras(1);

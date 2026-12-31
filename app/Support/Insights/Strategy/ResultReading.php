@@ -19,7 +19,7 @@ final class ResultReading
 {
     private const FIELDS = ['src_module', 'src_col', 'src_status', 'src_record', 'src_metric', 'kpi_id'];
 
-    /** @var array<string, array{0: ?string, 1: ?string, 2: ?string}> */
+    /** @var array<string, array{0: ?string, 1: ?string, 2: ?string, 3: ?string}> */
     private array $read = [];
 
     /** @param array<string, array{0: string, 1: string}> $points آخرُ نقطةٍ لكلِّ مقياس: قيمتُها ويومُها */
@@ -65,10 +65,10 @@ final class ResultReading
         })->all();
     }
 
-    /** @param array<string, mixed> $s @return array{0: ?string, 1: ?string, 2: ?string} القيمةُ ويومُها، أو لِمَ لا قيمة */
+    /** @param array<string, mixed> $s @return array{0: ?string, 1: ?string, 2: ?string, 3: ?string} القيمةُ ويومُها، أو لِمَ لا قيمة، وعملتُها إن كانت مالاً */
     public function value(array $s): array
     {
-        if ($s['source'] === 'metric') return [...$this->points["{$s['src_module']}|{$s['src_record']}|{$s['src_metric']}"] ?? [null, null], null];
+        if ($s['source'] === 'metric') return [...$this->points["{$s['src_module']}|{$s['src_record']}|{$s['src_metric']}"] ?? [null, null], null, null];
 
         return $this->read[PlanPrint::json($s)] ??= $this->live($s);
     }
@@ -78,11 +78,11 @@ final class ResultReading
      * ولا يُعرض إلا على من يقرأ مصدرَه (`PlanView`).
      *
      * @param  array<string, mixed>  $s
-     * @return array{0: ?string, 1: ?string, 2: ?string}
+     * @return array{0: ?string, 1: ?string, 2: ?string, 3: ?string}
      */
     private function live(array $s): array
     {
-        if (($s['company'] ?? $this->company) !== $this->company) return [null, null, 'تقيس شركةً غيرَ شركة الخطة'];
+        if (($s['company'] ?? $this->company) !== $this->company) return [null, null, 'تقيس شركةً غيرَ شركة الخطة', null];
         try {
             $r = $s['source'] === 'kpi' ? KpiMath::value((array) $s['formula'], null, $this->company)
                 : ($s['src_module'] === null || ! in_array($s['source'], ['count', 'sum', 'avg'], true) ? [] : KpiMath::metric(self::metric($s), null, $this->company));
@@ -90,7 +90,7 @@ final class ResultReading
             $r = [];   // كما في `hub_kr_read`: مصدرٌ معطوبٌ لا رقمَ له
         }
 
-        return isset($r['value']) ? [PlanStanding::plain($r['value']), today()->toDateString(), null] : [null, null, $r['why'] ?? null];
+        return isset($r['value']) ? [PlanStanding::plain($r['value']), today()->toDateString(), null, filled($r['cur'] ?? null) ? $r['cur'] : null] : [null, null, $r['why'] ?? null, null];
     }
 
     /** @param array<string, mixed> $s @return array<string, mixed> مقياسُها بشكلِ مقياس المؤشر */

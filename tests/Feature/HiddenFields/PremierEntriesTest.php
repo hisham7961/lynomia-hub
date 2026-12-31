@@ -26,13 +26,20 @@ class PremierEntriesTest extends TestCase
             ['policies', 'status', \App\Support\Insights\Duties\Written::AUDIT_ACTION, 'نشر: سياسة'],
             ['approvals', 'chain', \App\Support\Platform\Approvals\ApprovalChain::IN_PLACE, 'طلب'],
             ['approvals', 'status', 'رفض موافقة عبر التوقيع الإلكتروني', 'طلب — سبب'],
-            ['tasks', 'assigneeId', \App\Support\Ai\Workforce\Orders::AUDIT_GIVE, 'مهمة'],
-            ['tasks', 'assigneeId', \App\Support\Ai\Workforce\Orders::AUDIT_TAKE, 'مهمة'],
-            ['tasks', 'assigneeId', \App\Support\Ai\Workforce\Orders::AUDIT_AGAIN, 'موظف رقمي'],
         ] as [$m, $key, $action, $name]) {
             $this->assertSame($name, FieldMask::entry($m, $action, $name, $this->reader()), "$action لمن يرى");
             $this->assertSame(FieldMask::TEXT, FieldMask::entry($m, $action, $name, $this->reader([$m => [$key]])), "$action لمن حُجب عنه $key");
         }
+    }
+
+    /** قيودُ الموظف الرقميّ الثلاثةُ عنوانُها عنوانُ المهمّة، واسمُه في تفاصيلها وحدَها (`AssigneeMaskTest` يقرؤها من كلِّ مخرج) */
+    public function test_قيد_الموظف_الرقمي_باسم_المهمة_لمن_حُجب_عنه_المسؤول(): void
+    {
+        $u = $this->reader(['tasks' => ['assigneeId']]);
+        foreach ([\App\Support\Ai\Workforce\Orders::AUDIT_GIVE, \App\Support\Ai\Workforce\Orders::AUDIT_TAKE, \App\Support\Ai\Workforce\Orders::AUDIT_AGAIN] as $action) {
+            $this->assertSame('مهمة', FieldMask::entry('tasks', $action, 'مهمة', $u));
+        }
+        $this->assertSame(FieldMask::TEXT, FieldMask::entry('tasks', \App\Support\Ai\Workforce\Orders::AUDIT_GIVE, 'مهمة', $this->reader(['tasks' => ['title']])));
     }
 
     public function test_نص_الإشعار_يُحجب_فيه_المبلغ_بأي_عملة(): void

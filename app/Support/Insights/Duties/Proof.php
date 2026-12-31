@@ -26,27 +26,27 @@ use Illuminate\Validation\ValidationException;
  */
 final class Proof
 {
-    /** ما يُثبت: عمودا بدايةِ السريان ونهايتِه، والحالةُ التي يُعتدّ به فيها */
+    /** ما يُثبت: عمودا بدايةِ السريان ونهايتِه، وحقلاهما (من حُجب عنه أحدُهما لا يُقال له تاريخ)، والحالةُ التي يُعتدّ به فيها */
     private const PROVES = [
         'attachments' => ['from' => 'issued_at', 'to' => 'expires_at'],
-        'files' => ['from' => 'issue_date', 'to' => 'expiry', 'hide' => 'expiry', 'state' => 'doc_status', 'not' => ['منتهي', 'ملغى']],
-        'contracts' => ['from' => 'date_start', 'to' => 'date_end', 'hide' => 'end', 'state' => 'status', 'is' => ['ساري']],
-        'ip' => ['from' => 'reg_date', 'to' => 'expiry', 'hide' => 'expiry', 'state' => 'status', 'is' => ['مسجلة']],
-        'fin' => ['from' => 'date', 'to' => null, 'hide' => 'date', 'state' => 'state', 'is' => ['مدفوعة']],
+        'files' => ['from' => 'issue_date', 'to' => 'expiry', 'keys' => ['from' => 'issueDate', 'to' => 'expiry'], 'state' => 'doc_status', 'not' => ['منتهي', 'ملغى']],
+        'contracts' => ['from' => 'date_start', 'to' => 'date_end', 'keys' => ['from' => 'start', 'to' => 'end'], 'state' => 'status', 'is' => ['ساري']],
+        'ip' => ['from' => 'reg_date', 'to' => 'expiry', 'keys' => ['from' => 'regDate', 'to' => 'expiry'], 'state' => 'status', 'is' => ['مسجلة']],
+        'fin' => ['from' => 'date', 'to' => null, 'keys' => ['from' => 'date'], 'state' => 'state', 'is' => ['مدفوعة']],
     ];
 
     /** وما يُثبت زوالَ خطرٍ فوق ذلك: عملٌ تمّ */
     private const MENDS = [
         'tasks' => ['from' => null, 'to' => null, 'state' => 'status', 'is' => ['منجزة', 'مكتملة']],
         'changes' => ['from' => null, 'to' => null, 'state' => 'status', 'is' => ['منفّذ']],
-        'restores' => ['from' => 'test_date', 'to' => null, 'state' => 'status', 'is' => ['نجحت كاملة']],
+        'restores' => ['from' => 'test_date', 'to' => null, 'keys' => ['from' => 'testDate'], 'state' => 'status', 'is' => ['نجحت كاملة']],
     ];
 
     public const UNDATED = 'بلا تاريخ: لا تاريخَ وثيقةٍ ولا سريان';
 
     /**
      * @param  list<string>  $ids
-     * @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string}>>
+     * @return array<string, list<array{id: string, key: string, stands: bool, until: ?string, on: ?string, why: ?string, added: string, own: bool}>>
      */
     public static function of(string $module, array $ids): array
     {
@@ -68,9 +68,11 @@ final class Proof
                 // الأقربُ من التاريخين: ما كُتب عند الإسناد وما في سجلّ الوثيقة
                 $ends = array_filter([$e->valid_until?->toDateString(), $at('to')]);
                 $until = $ends === [] ? null : min($ends);
-                $on = $e->seen_on?->toDateString() ?? $at('from');
+                // وتاريخُ السجلّ هو الحَكَم. وما حُفظ مخالفاً له قبل أن يُمنع (`link`) يُقرأ بالأقدم من التاريخين
+                [$typed, $own] = [$e->seen_on?->toDateString(), $at('from')];
+                $on = $typed !== null && $own !== null ? min($typed, $own) : $typed ?? $own;
                 $today = today()->toDateString();
-                $begins = max((string) $on, (string) $at('from'));
+                $begins = (string) ($own ?? $on);
                 [$a, $b] = [$mine[(string) $e->record_id] ?? null, $theirs[$m][(string) $e->source_id] ?? null];
                 $why = match (true) {
                     $stale[$e->id] !== null => $stale[$e->id],
@@ -83,7 +85,7 @@ final class Proof
                     isset(DutyBook::SOURCES[$module]) && $until === null && $on === null => self::UNDATED,
                     default => null,
                 };
-                $out[(string) $e->record_id][] = ['id' => (string) $e->id, 'key' => $m . ':' . $e->source_id, 'stands' => $why === null, 'until' => $until, 'on' => $on, 'why' => $why, 'added' => $e->created_at->toDateTimeString()];
+                $out[(string) $e->record_id][] = ['id' => (string) $e->id, 'key' => $m . ':' . $e->source_id, 'stands' => $why === null, 'until' => $until, 'on' => $on, 'why' => $why, 'added' => $e->created_at->toDateTimeString(), 'own' => $own !== null];
             }
         }
 
@@ -147,8 +149,8 @@ final class Proof
                     $seen = DocumentPolicy::filterListable($u, Attachment::withTrashed()->whereIn('id', $some)->orderBy('id')->get())
                         ->reject(fn (Attachment $a) => $a->field && hub_field_mode($u, (string) $a->module, (string) $a->field) === 'hide')->pluck('id')->map('strval')->all();
                 } else {
-                    $f = self::PROVES[$m]['hide'] ?? null;
-                    $seen = $f !== null && hub_field_mode($u, $m, $f) === 'hide' ? [] : (hub_read($m, $u)?->whereIn('id', $some)->pluck('id')->map('strval')->all() ?? []);
+                    $veiled = array_filter((self::PROVES + self::MENDS)[$m]['keys'] ?? [], fn (string $f) => hub_field_mode($u, $m, $f) === 'hide') !== [];
+                    $seen = $veiled ? [] : (hub_read($m, $u)?->whereIn('id', $some)->pluck('id')->map('strval')->all() ?? []);
                 }
                 foreach (array_diff($some, $seen) as $id) $out[$m . ':' . $id] = true;
             }
@@ -246,19 +248,51 @@ final class Proof
         });
     }
 
-    /** سجلٌّ يُربط دليلاً: من نوعٍ يُثبت، وملفُّه موجود @param array<string, mixed> $in */
-    public static function link(User $u, string $module, Model $record, array $in): EvidenceLink
+    /** ما يُربط دليلاً على سجلٍّ من هذه الوحدة، ممّا يفتحه هذا القارئ @return array<string, string> الوحدةُ ⇒ اسمُها */
+    public static function linkable(User $u, string $module): array
     {
-        abort_unless(self::mayAttach($u, $module, $record), 403);
-        if (($no = self::refuses($module, (string) $in['link'])) !== null) throw ValidationException::withMessages(['link' => $no]);
-        $e = Evidence::attach($u, $module, $record, ['role' => 'supports', 'kind' => 'record'] + $in);
-        self::look(collect([$e]));
+        $of = array_keys(array_diff_key(self::PROVES + ($module === 'issues' ? self::MENDS : []), ['attachments' => 1]));
 
-        return $e;
+        return array_map(fn (string $m) => (string) hub_mod($m)['label'], array_filter(array_combine($of, $of), fn (string $m) => hub_can($u, $m, 'v')));
     }
 
     /**
-     * أدلّةُ السجلّ كما يراها هذا القارئ، ومعها سببُ ما لا يُعتدّ به وحقُّه في السحب. للصفحة والجوال.
+     * سجلٌّ يُربط دليلاً: من نوعٍ يُثبت، وملفُّه موجود. ويُحكم عليه بتاريخه المسجَّل، فلا يُكتب له غيرُه؛ ويُكتب لما لا تاريخَ
+     * له. وما هو مسنَدٌ يبدّل تاريخَه من له سحبُه.
+     *
+     * @param  array{link: string, seen_on?: ?string, valid_until?: ?string}  $in
+     */
+    public static function link(User $u, string $module, Model $record, array $in): EvidenceLink
+    {
+        abort_unless(self::mayAttach($u, $module, $record), 403);
+        if (($no = self::refuses($module, $in['link'])) !== null) throw ValidationException::withMessages(['link' => $no]);
+
+        return DB::transaction(function () use ($u, $module, $record, $in) {
+            $src = Evidence::source($u, $module, $record, $in['link']);
+            $e = Evidence::attach($u, $module, $record, ['role' => 'supports', 'kind' => 'record', 'dated' => self::typed($u, $module, $src['source_module'], $src['source_id'], $in['seen_on'] ?? null)] + $in,
+                mayChange: fn (EvidenceLink $is) => self::mayWithdraw($u, $module, $record, (string) $is->added_by));
+            self::look(collect([$e]));
+
+            return $e;
+        });
+    }
+
+    /** ما يُحفظ من تاريخٍ كُتب لهذا السجلّ: لا شيءَ إن كان له تاريخُه، ويُردّ ما يخالفه. ومن حُجب عنه لا يُقال له ولا يُجرَّب عليه */
+    private static function typed(User $u, string $module, string $source, string $id, ?string $on): ?string
+    {
+        $how = self::proves($module, $source);
+        $own = blank($on) || ($how['from'] ?? null) === null ? null : DB::table((string) hub_mod($source)['table'])->where('id', $id)->value($how['from']);
+        if (blank($own)) return filled($on) ? $on : null;
+        $own = substr((string) $own, 0, 10);
+        if (hub_field_mode($u, $source, $how['keys']['from']) === 'hide') throw ValidationException::withMessages(['seen_on' => 'تاريخُه مسجَّلٌ في مستنده. اتركه فارغاً.']);
+        if ($on !== $own) throw ValidationException::withMessages(['seen_on' => "تاريخُه في سجلّه {$own}، ولا يُكتب له غيرُه. اتركه فارغاً، أو صحّحه في السجلّ نفسِه."]);
+
+        return null;
+    }
+
+    /**
+     * أدلّةُ السجلّ كما يراها هذا القارئ، ومعها سببُ ما لا يُعتدّ به وحقُّه في السحب، ومن أين يُفتح (`source`، و`null` لما زال). و`seen_on`
+     * التاريخُ الذي حُكم به، ولا يُقال لمن حُجب عنه تاريخُ مصدره. للصفحة والجوال.
      *
      * @return array{rows: Collection<int, array<string, mixed>>, withheld: bool}
      */
@@ -268,20 +302,30 @@ final class Proof
         $all = Evidence::read($u, $module, $id);
         $judged = array_column(self::of($module, [$id])[$id], null, 'id');
         $dark = self::hiddenFrom($u, array_column($judged, 'key'));
-        $by = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->pluck('added_by', 'id');
+        $of = EvidenceLink::whereIn('id', $all['rows']->pluck('id'))->get(['id', 'added_by', 'source_module', 'source_id'])->keyBy('id');
+        $may = $all['rows']->isNotEmpty() && self::mayAttach($u, $module, $record);
 
-        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $record, $judged, $dark, $by) {
+        return ['rows' => $all['rows']->map(function (array $e) use ($u, $module, $may, $judged, $dark, $of) {
             $p = $judged[(string) $e['id']] ?? null;
-            $why = $p !== null && isset($dark[$p['key']]) && $p['why'] !== null ? 'لم يعد قائماً' : ($p['why'] ?? null);
+            $veiled = $p !== null && isset($dark[$p['key']]);
+            $why = $veiled && $p['why'] !== null ? 'لم يعد قائماً' : ($p['why'] ?? null);
+            $on = $veiled && $p['own'] ? null : ($veiled ? $e['seen_on']?->toDateString() : ($p['on'] ?? null));
+            $x = $of[$e['id']] ?? null;
 
-            return ['stale' => $e['stale'] ?? $why, 'can_withdraw' => self::mayWithdraw($u, $module, $record, $by[$e['id']] ?? null)] + $e;
+            return ['stale' => $e['stale'] ?? $why, 'seen_on' => $on === null ? null : \Carbon\CarbonImmutable::parse($on), 'can_withdraw' => $may && self::undoes($u, $module, $x?->added_by), 'source' => $x === null || $e['link'] === null ? null : ['module' => (string) $x->source_module, 'id' => (string) $x->source_id]] + $e;
         }), 'withheld' => $all['withheld']];
     }
 
     /** يسحبه من أسنده، أو من يملك تعديلَ السجلّ بلا موافقة */
     public static function mayWithdraw(User $u, string $module, Model $record, ?string $addedBy): bool
     {
-        return self::mayAttach($u, $module, $record) && ($addedBy === (string) $u->id || (hub_can($u, $module, 'e') && ! hub_needs_approval($u, $module, 'e')));
+        return self::mayAttach($u, $module, $record) && self::undoes($u, $module, $addedBy);
+    }
+
+    /** بعد أن عُرف أن له الإسنادَ إلى هذا السجلّ: أهذا الدليلُ ممّا يسحبه؟ */
+    private static function undoes(User $u, string $module, ?string $addedBy): bool
+    {
+        return $addedBy === (string) $u->id || (hub_can($u, $module, 'e') && ! hub_needs_approval($u, $module, 'e'));
     }
 
     public static function withdraw(User $u, string $module, Model $record, string $id): void

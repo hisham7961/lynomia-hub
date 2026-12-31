@@ -11,7 +11,7 @@ use App\Support\Insights\Duties\DutyJudge;
 final class DutiesLateTool implements AskAnyModule
 {
     private const NOTE = 'الحالةُ محسوبةٌ من الدليل المسند وسريانه والموعد الذي كتبه أصحابُه. **لا تُفتِ قانونيّاً**: لا تذكر غرامةً ولا مدّةً نظاميّةً ولا حكماً، وإن سُئلت عنها فقل إنّ Hub لا يعرفها ويُسأل عنها مختصّ. '
-        . '`claim` ما كُتب يدويّاً بلا دليلٍ يثبته: لا تقدّمه حقيقةً. و`unknown` تعني لا نعرف، لا «سليم».';
+        . '`claim` ما كُتب يدويّاً بلا دليلٍ يثبته: لا تقدّمه حقيقةً. و`unknown` تعني لا نعرف، لا «سليم»، و`withheld` أنّ الموعدَ محجوبٌ عن القارئ.';
 
     public function key(): string
     {
@@ -45,15 +45,17 @@ final class DutiesLateTool implements AskAnyModule
         $want = isset($args['state']) ? [(string) $args['state']] : [DutyJudge::LATE, DutyJudge::SOON];
         $hit = array_values(array_filter($all, fn (array $d) => in_array($d['state'], $want, true)));
         $rows = array_map(fn (array $d) => ['duty' => $d['title'], 'kind' => $d['kind'], 'authority' => $d['authority'], 'state' => DutyJudge::STATES[$d['state']], 'deadline' => $d['deadline'], 'days_left' => $d['days'], 'why' => $d['why'], 'claim' => $d['claim'],
-            'has_owner' => $d['owner_id'] !== null], array_slice($hit, 0, AskPolicy::MAX_ROWS_PER_TOOL));
+            'has_owner' => $d['owner_hidden'] ? null : $d['owner_id'] !== null], array_slice($hit, 0, AskPolicy::MAX_ROWS_PER_TOOL));
         $measured = [];
-        foreach (DutyBook::counts($all) as $k => $n) {
-            if ($k === DutyJudge::CLOSED) continue;
+        $count = DutyBook::counts($all);
+        foreach ($count as $k => $n) {
+            if ($k === DutyJudge::CLOSED || ($k === DutyJudge::WITHHELD && $n === 0)) continue;
             $measured[] = new MeasuredValue('عددُ الالتزامات: ' . DutyJudge::STATES[$k], (string) $n, 'count', null, route('compliance.board', ['company' => $c->id, 'tab' => 'duties', 'state' => $k]), self::means($k), null, today()->toDateString());
         }
         $more = count($hit) - count($rows);
         $only = hub_can($u, 'compliance', 'v') ? (hub_can($u, 'obligations', 'v') ? null : 'هذا القارئُ يرى النظاميّةَ وحدَها، لا التزاماتِ العقود: قل ذلك.') : 'هذا القارئُ يرى التزاماتِ العقود وحدَها، لا النظاميّة: قل ذلك.';
-        $note = implode(' ', array_filter(['الشركة: ' . $c->name . '.', $only, $all === [] ? 'لا التزامَ مسجَّلاً لها يراه القارئ. ولا يعني ذلك ألّا التزامَ عليها.' : ($hit === [] ? 'لا التزامَ في هذه الحال.' : null), $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE]));
+        $note = implode(' ', array_filter(['الشركة: ' . $c->name . '.', $only, $all === [] ? 'لا التزامَ مسجَّلاً لها يراه القارئ. ولا يعني ذلك ألّا التزامَ عليها.' : ($hit === [] ? 'لا التزامَ في هذه الحال.' : null),
+            $count[DutyJudge::WITHHELD] > 0 ? "لا يُعرف حالُ {$count[DutyJudge::WITHHELD]} منها لأنّ موعدَها محجوبٌ عن القارئ: قل ذلك، ولا تقل إنّها سليمةٌ ولا متأخّرة." : null, $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE]));
 
         return AskToolResult::ok($rows, $measured, [], $note, $more > 0, ['companies' => [$c->id], 'modules' => self::seenBy($u)]);
     }
@@ -79,6 +81,7 @@ final class DutiesLateTool implements AskAnyModule
             DutyJudge::SOON => 'موعدُه أو انتهاءُ دليله داخل مهلة نوعه',
             DutyJudge::NONE => 'موعدُه قادمٌ ولا دليلَ قائماً عليه',
             DutyJudge::OK => 'له دليلٌ سارٍ يغطّي موعدَه أو دورتَه',
+            DutyJudge::WITHHELD => 'موعدُه محجوبٌ عن القارئ، فلا يُقال له حكمُه',
             default => 'ينقصه موعدٌ أو تاريخُ دليل، فلم يُحكم عليه',
         };
     }

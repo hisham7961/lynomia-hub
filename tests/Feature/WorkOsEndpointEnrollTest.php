@@ -155,8 +155,8 @@ class WorkOsEndpointEnrollTest extends TestCase
         // مالكٌ بلا step-up: يُحال للتأكيد ولا يُسَكّ شيء (الجلسةُ تُفرَغ من ختم
         // التصعيد الذي زرعه الطلبُ السابق — فالاختبارُ يختبر الغيابَ حقاً)
         $this->flushSession();
-        $this->actingAs($this->owner)->post(route('enroll.mint'), ['companyId' => $c->id])
-            ->assertRedirect();
+        $this->actingAs($this->owner)->post(route('enroll.mint'), ['assetId' => $this->eligibleAsset($c)->id])
+            ->assertRedirectContains('/stepup');
         $this->assertSame(0, EnrollmentToken::count(), 'رمزٌ سُكّ دون تصعيد هوية');
 
         // حسابُ عميل: ٤٠٤ فوق كل شيء (PortalGuard قائمةٌ بيضاء)
@@ -276,7 +276,8 @@ class WorkOsEndpointEnrollTest extends TestCase
             'password' => 'Secret!2026x', 'role_id' => $monRole->id, 'status' => 'نشط',
             'companies' => [$b->id], 'password_changed_at' => now()]);
 
-        // أصلٌ في شركة (أ) — معزولُ (ب) لا يسكّ له (٤٠٤ لا تسريب)
+        // أصلٌ في شركة (أ) — معزولُ (ب) لا يسكّ له (٤٠٤ لا تسريب)، ولا تُطلب كلمةُ مروره أوّلاً
+        $this->actingAs($bUser)->post(route('enroll.mint'), ['assetId' => $this->eligibleAsset($a)->id])->assertNotFound();
         $this->actingAs($bUser)->withStepup()
             ->post(route('enroll.mint'), ['assetId' => $this->eligibleAsset($a)->id])->assertNotFound();
         $this->assertSame(0, EnrollmentToken::count());

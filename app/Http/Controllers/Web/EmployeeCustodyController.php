@@ -330,8 +330,8 @@ class EmployeeCustodyController extends Controller
     public function correct(Request $r)
     {
         $this->can('approve');
-        if ($resp = hub_require_stepup()) return $resp;
         $emp = $this->employeeScoped($r->input('employee_id'));
+        if ($resp = hub_require_stepup()) return $resp;
         $d = $this->amount($r);
         $sign = (int) $r->input('sign') === -1 ? -1 : 1;
         $reason = mb_substr((string) $r->input('reason'), 0, 300);
@@ -356,8 +356,8 @@ class EmployeeCustodyController extends Controller
     public function reverse(Request $r, string $id)
     {
         $this->can('approve');
-        if ($resp = hub_require_stepup()) return $resp;
         $move = $this->moveScoped($id);
+        if ($resp = hub_require_stepup()) return $resp;
 
         try {
             $rev = $this->svc()->reverse($move, (string) $r->input('reason'));

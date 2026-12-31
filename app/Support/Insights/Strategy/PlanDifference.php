@@ -5,12 +5,14 @@ namespace App\Support\Insights\Strategy;
 use App\Models\Strategy\Goal;
 use App\Models\Strategy\Initiative;
 use App\Models\Strategy\Measure;
+use App\Models\Strategy\Plan;
 use App\Models\Strategy\PlanPart;
 use App\Models\Strategy\PlanVersion;
 use App\Models\Strategy\Point;
 use App\Models\User;
 use App\Support\Money\Money;
 use Brick\Math\BigDecimal;
+use Illuminate\Support\Collection;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Strategy/Planning/PlanDifference.php
@@ -26,6 +28,8 @@ final class PlanDifference
         'measures' => ['target' => 'الهدف', 'currency' => 'العملة', 'span' => 'المدة', 'why' => 'السبب'],
         'initiatives' => ['name' => 'الاسم', 'what' => 'الوصف', 'person_id' => 'المسؤول', 'starts_on' => 'البداية', 'due_on' => 'الموعد', 'budget' => 'الميزانية', 'goals' => 'تخدم'],
     ];
+
+    public const HOW = ['added' => 'أُضيف', 'removed' => 'حُذف', 'changed' => 'تغيّر'];
 
     public const PARTS = ['points' => 'التحليل', 'goals' => 'الأهداف', 'measures' => 'المؤشرات المالية', 'initiatives' => 'المبادرات'];
 
@@ -55,6 +59,20 @@ final class PlanDifference
         foreach ($goals as $g) $this->keys[$g->key] = $this->names[$g->objective_id] ?? self::HIDDEN;
         $this->people = User::withTrashed()->whereIn('id', [$a->owner_id, $b->owner_id, ...$a->initiatives->pluck('person_id'), ...$b->initiatives->pluck('person_id')])->pluck('name', 'id')->all();
         foreach (PlanStanding::METRICS as [, $area]) $this->areas[$area] ??= PlanView::area($u, $area, (string) $a->plan->company_id);
+    }
+
+    /**
+     * أيُّ نسختين تُقارنان؟ الأحدثُ بما بُنيت عليه ما لم تُسمَّيا. والملغاةُ خارجها.
+     *
+     * @return array{from: PlanVersion, to: PlanVersion, all: Collection<int, PlanVersion>}|null
+     */
+    public static function pair(Plan $p, ?int $to = null, ?int $from = null): ?array
+    {
+        $all = $p->versions()->where('state', '!=', 'cancelled')->get()->keyBy('version');
+        $b = $all->get($to ?? (int) $all->keys()->max());
+        $a = $b === null ? null : $all->get($from ?? (int) $b->base_version);
+
+        return $a === null || $b === null || $a->version >= $b->version ? null : ['from' => $a, 'to' => $b, 'all' => $all];
     }
 
     /**
