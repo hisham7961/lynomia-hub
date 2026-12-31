@@ -2,6 +2,7 @@
 
 namespace App\Support\Group;
 
+use App\Models\Company;
 use App\Models\Group\Arrangement;
 use App\Models\User;
 use App\Support\Law\EntityScope;
@@ -87,6 +88,9 @@ final class Arrangements
         $document = self::document($u, [$a, $b], $in['document'] ?? null, false);
 
         return DB::transaction(function () use ($u, $a, $b, $kind, $title, $from, $to, $price, $basis, $currency, $amount, $per, $document, $note) {
+            // نقرتان لا تكتبان الاتفاقَ مرّتين، فيُحسب المتّفقُ عليه ضعفَه
+            Company::query()->whereIn('id', [$a, $b])->orderBy('id')->lockForUpdate()->pluck('id');
+            GroupDesk::must(! Arrangement::query()->where('provider_id', $a)->where('receiver_id', $b)->whereNull('withdrawn_at')->where('kind', $kind)->where('title', $title)->whereDate('starts_on', $from)->exists(), 'title', 'هذا الاتفاقُ مكتوبٌ من قبل.');
             $x = Arrangement::query()->create(['provider_id' => $a, 'receiver_id' => $b, 'kind' => $kind, 'title' => $title, 'starts_on' => $from, 'ends_on' => $to, 'price_kind' => $price, 'price_basis' => $basis, 'currency' => $currency, 'amount' => $amount, 'per' => $per,
                 'document_id' => $document, 'note' => $note ?: null, 'made_by' => $u->id]);
             self::log($x, 'كُتب');

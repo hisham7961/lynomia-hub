@@ -78,7 +78,7 @@ class ConsolidationRunTest extends TestCase
 
     public function test_who_wrote_an_entry_of_the_run_does_not_approve_it(): void
     {
-        Entries::write($this->signer, $this->group, ['kind' => 'other', 'title' => 'تصنيف', 'note' => 'x', 'lines' => [['line' => 'asset_cash', 'debit' => '1'], ['line' => 'asset_receivable', 'credit' => '1']]], [(string) $this->head->id, (string) $this->sub->id], ['2026-06-01', '2026-06-30']);
+        Entries::write($this->signer, $this->group, ['kind' => 'other', 'title' => 'تصنيف', 'note' => 'x', 'lines' => [['line' => 'asset_cash', 'company' => (string) $this->head->id, 'debit' => '1'], ['line' => 'asset_receivable', 'company' => (string) $this->head->id, 'credit' => '1']]], [(string) $this->head->id, (string) $this->sub->id], ['2026-06-01', '2026-06-30']);
         $r = $this->submitted($this->maker);
         $this->assertStringContainsString('كتبتَ قيداً', $this->refused(fn () => $this->approve($this->signer, $r)));
         $this->assertSame('approved', $this->approve($this->owner, $r)->state);

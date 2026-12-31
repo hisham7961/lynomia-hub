@@ -31,7 +31,7 @@ final class Dealings
     /**
      * @param  list<string>  $companies  ما يصل إليه القارئ
      * @param  Collection<int, Arrangement>  $arrangements  اتفاقاتُ `$company` القائمةُ
-     * @return array{notes: array<string, list<string>>, pairs: list<array<string, mixed>>}
+     * @return array{notes: array<string, list<string>>, pairs: list<array<string, mixed>>, taxes: bool} و`taxes`: أيرى الأرصدة؟
      */
     public static function of(User $u, string $company, array $companies, Collection $arrangements, string $from, string $to): array
     {
@@ -39,12 +39,14 @@ final class Dealings
         $who = Contacts::of($companies);
         $live = $arrangements->filter(fn (object $x) => $x instanceof Arrangement && $x->withdrawn_at === null && $x->from() <= $to && ($x->to() === null || $x->to() >= $from));
         /** @var array<string, Books> $books */
-        $books = $said = $notes = [];
-        $book = function (string $c) use (&$books, &$said, &$notes, $open, $who, $from, $to): void {
+        $books = $said = $notes = $missing = [];
+        $taxes = Books::seesTax($u);
+        $book = function (string $c) use (&$books, &$said, &$notes, &$missing, $open, $who, $from, $to): void {
             if (isset($books[$c]) || isset($notes[$c]) || ! in_array($c, $open, true)) return;
             $m = new MemberBooks($c, $from, $to);
             if ($m->stops !== []) $notes[$c] = $m->stops;
-            if ($m->books->stop === null) {
+            if ($m->missing !== null) $missing[$c] = $m->missing;   // لم يصل كلُّه: مجهولٌ لا صفر
+            else {
                 $books[$c] = $m->books;
                 $said[$c] = self::by($m->books, array_diff_key($who, [$c => 1]), $from, $to);
             }
@@ -62,11 +64,11 @@ final class Dealings
         $pairs = [];
         foreach ($others as $c) foreach ([[$company, $c], [$c, $company]] as [$a, $b]) {
             $under = $live->filter(fn (object $x) => $x instanceof Arrangement && (string) $x->provider_id === $a && (string) $x->receiver_id === $b)->values();
-            $row = self::pair($a, $b, $under, $books, $said, $who, $open, $from, $to, Arrangements::seesAmount($u));
+            $row = self::pair($a, $b, $under, $books, $said, $who, $open, $missing, $taxes, $from, $to, Arrangements::seesAmount($u));
             if ($row !== null) $pairs[] = $row;
         }
 
-        return ['notes' => $notes, 'pairs' => $pairs];
+        return ['notes' => $notes, 'pairs' => $pairs, 'taxes' => $taxes];
     }
 
     /**
@@ -108,13 +110,17 @@ final class Dealings
      * @param  array<string, array<string, array{income: BigDecimal, expense: BigDecimal, owed: BigDecimal}>>  $said
      * @param  array<string, array<string, list<int>>>  $who
      * @param  list<string>  $open
+     * @param  array<string, string>  $missing
+     * @param  bool  $taxes  الذمّةُ فيها الضريبة: من حُجبت عنه طرح الإيرادَ منها فعرفها، فلا يُعرض له الرصيدُ ولا فرقُه ولا لمن هو
      * @return array<string, mixed>|null
      */
-    private static function pair(string $a, string $b, Collection $under, array $books, array $said, array $who, array $open, string $from, string $to, bool $amounts): ?array
+    private static function pair(string $a, string $b, Collection $under, array $books, array $said, array $who, array $open, array $missing, bool $taxes, string $from, string $to, bool $amounts): ?array
     {
-        $side = function (string $mine, string $other, string $what) use ($books, $said, $who, $open): array {
+        $side = function (string $mine, string $other, string $what) use ($books, $said, $who, $open, $missing, $taxes): array {
             $why = match (true) {
                 ! in_array($mine, $open, true) => 'لا تُقرأ دفاترُها لك',
+                $what === 'owed' && ! $taxes => 'فيه ضريبةٌ محجوبةٌ عن دورك',
+                isset($missing[$mine]) => $missing[$mine],
                 ! isset($books[$mine]) => 'دفترُها لا يُقرأ الآن',
                 array_intersect_key($who[$other], $books[$mine]->sources->keyBy('connection_id')->all()) === [] => 'لم تُعرف جهةُ اتصال الأخرى في دفترها',
                 default => null,

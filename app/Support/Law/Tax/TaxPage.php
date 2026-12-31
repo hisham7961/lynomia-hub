@@ -104,6 +104,7 @@ final class TaxPage
             if ($t->accounts === []) $why[] = 'لم تُختر حساباتُها في الدفاتر';
             elseif (array_diff($t->accounts, array_keys($known)) !== []) $why[] = 'من حساباتها ما لم يعد في الدفاتر';
             elseif (array_filter($books, fn (MemberBooks $b) => $b->currency() === null) !== []) $why[] = 'دفترٌ من دفاتر الكيان لا يُقرأ الآن';
+            elseif (($late = array_filter(array_map(fn (MemberBooks $b) => $b->missing, $books))) !== []) $why[] = 'رصيدُها في الدفاتر مجهول: ' . implode('، ', array_unique($late));
             elseif (array_filter($books, fn (MemberBooks $b) => $b->currency() !== $t->currency) !== []) $why[] = 'عملةُ الدفاتر غيرُ عملة الضريبة، فلا يُقارنان';
             else {
                 $ledger = BigDecimal::zero();

@@ -26,7 +26,7 @@ final class Setups
 
     public const CARRIED = 'carried';
 
-    public const FLOW = [self::AVERAGE => 'متوسّطُ أسعار أيّام الفترة', self::CLOSING => 'سعرُ آخر يومٍ في الفترة'];
+    public const FLOW = [self::AVERAGE => 'متوسّطُ أسعار أيّام الشهر الذي كانت فيه', self::CLOSING => 'سعرُ آخر يومٍ في ذلك الشهر'];
 
     public const EQUITY = [self::JOINED => 'سعرُ يوم دخول الشركة في المجموعة', self::CLOSING => 'سعرُ آخر يومٍ في الفترة'];
 
@@ -35,6 +35,31 @@ final class Setups
     public static function current(CompanyGroup $g): ?GroupSetup
     {
         return GroupSetup::query()->find((string) GroupSetup::query()->where('group_id', $g->id)->orderByDesc('version')->value('id'));
+    }
+
+    /**
+     * من كتب شيئاً ما زال قائماً في إعدادها: سياسةً أو بنداً أو موضعَ حساب، ومن حفظ آخرَ نسخة. لهم يدٌ في كلِّ قوائمَ تُبنى عليه.
+     *
+     * @return list<string>
+     */
+    public static function hands(CompanyGroup $g): array
+    {
+        $by = $was = [];
+        $last = null;
+        /** @var GroupSetup $s */
+        foreach (GroupSetup::query()->where('group_id', $g->id)->orderBy('version')->get() as $s) {
+            $now = ['currency' => $s->currency, 'flow' => $s->flow_rate, 'equity' => $s->equity_rate, 'basis' => $s->basis];
+            foreach ($s->investments as $c => $v) $now["investment:{$c}"] = $v;
+            foreach ($s->lines as $l) $now["line:{$l['key']}"] = $l['label'] . '|' . $l['place'];
+            foreach ($s->accounts as $key => $line) $now["account:{$key}"] = $line;
+            // حسابٌ أُعيد إلى نوعه في أودو قرارٌ أيضاً
+            foreach (array_keys(array_diff_key($was, $now)) as $gone) $now[$gone] = null;
+            foreach ($now as $k => $v) if (! array_key_exists($k, $was) || $was[$k] !== $v) $by[$k] = (string) $s->made_by;
+            $was = $now;
+            $last = (string) $s->made_by;
+        }
+
+        return array_values(array_unique(array_filter([...array_values($by), $last])));
     }
 
     /**
@@ -55,6 +80,7 @@ final class Setups
 
         return DB::transaction(function () use ($u, $g, $in, $kinds, $companies, $currency, $flow, $equity, $basis) {
             CompanyGroup::query()->whereKey($g->id)->lockForUpdate()->value('id');
+            GroupDesk::must(CompanyGroup::query()->findOrFail($g->id)->archived_at === null, 'seen', 'المجموعةُ مؤرشفة.');
             $was = self::current($g);
             GroupDesk::must((string) ($was->version ?? 0) === (string) ($in['seen'] ?? '0'), 'seen', 'غيّر زميلٌ الإعدادَ بعد أن فتحتَ الصفحة. اقرأه ثم اكتب.');
             $investments = $was->investments ?? [];

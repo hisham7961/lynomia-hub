@@ -43,6 +43,7 @@ final class StatementPage
     /** @param ?array<string, mixed> $c @return array<string, mixed> */
     private static function common(User $u, CompanyGroup $g, string $from, string $to, ?array $c, bool $owners): array
     {
+        if ($c !== null) $c['notes'] = array_values(array_filter($c['notes'], fn (array $n) => $owners || ! $n['owners']));
         $names = $c === null ? [] : Groups::names($u, [...array_column($c['members'], 'company'), ...array_filter(array_column($c['entries'], 'subject'))]);
 
         return ['g' => $g, 'from' => $from, 'to' => $to, 'c' => $c, 'owners' => $owners, 'whole' => $owners && MirrorScope::seesCustomers($u), 'names' => $names + [Statement::OUT => 'ما بين الشركات', Statement::ENTRIES => 'قيودُ المجموعة'], 'sheet' => $c === null ? null : Statement::sheet($c, $owners),
@@ -100,14 +101,15 @@ final class StatementPage
     /** @return array<string, mixed> */
     public static function entries(User $u, CompanyGroup $g, string $from, string $to): array
     {
+        $may = self::mayWrite($u, $g);
         $ids = self::companies($g, $from, $to);
         $s = Setups::current($g);
-        // ما يذكر شركةً ليست في فترته لا يُعرض: قد لا يصل إليها القارئ
+        // ما يذكر شركةً ليست في فترته لا يُعرض إلا لمن يصل إلى كلِّ من كان فيها: قد لا يصل إليها غيرُه
+        $shown = $may ? self::everyone($g) : $ids;
         $rows = GroupEntry::query()->where('group_id', $g->id)->orderByDesc('created_at')->orderBy('id')->limit(200)->get()->toBase()
-            ->filter(fn (object $e) => $e instanceof GroupEntry && ($e->to() === null ? $e->from() <= $to : $e->from() === $from && $e->to() === $to) && array_diff(array_filter([$e->subject_id, ...array_column($e->lines, 'company')]), $ids) === [])->values();
-        $may = self::mayWrite($u, $g);
+            ->filter(fn (object $e) => $e instanceof GroupEntry && $e->from() <= $to && array_diff(Entries::about($e), $shown) === [])->values();
 
-        return ['g' => $g, 'from' => $from, 'to' => $to, 's' => $s, 'rows' => $rows, 'names' => Groups::names($u, $ids), 'lines' => new GroupLines($s->lines ?? [], $s->accounts ?? []), 'mayWrite' => $may && $s !== null,
+        return ['g' => $g, 'from' => $from, 'to' => $to, 's' => $s, 'rows' => $rows, 'names' => Groups::names($u, $ids), 'all' => Groups::names($u, $shown), 'ids' => $ids, 'lines' => new GroupLines($s->lines ?? [], $s->accounts ?? []), 'mayWrite' => $may && $s !== null,
             'papers' => $may ? Papers::options($u, $ids) : [], 'titles' => Papers::named($u, array_values(array_filter($rows->pluck('document_id')->all()))), 'people' => User::withTrashed()->whereIn('id', $rows->pluck('made_by')->all())->orderBy('id')->pluck('name', 'id')->all()];
     }
 }

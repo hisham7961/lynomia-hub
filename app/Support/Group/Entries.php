@@ -23,6 +23,22 @@ final class Entries
 
     public const KINDS = [self::INVESTMENT => 'استبعادُ استثمارٍ في شركة', 'unrealised' => 'ربحٌ لم يتحقّق بين الشركات', 'intercompany' => 'تعاملٌ بين الشركات لم يتطابق', 'other' => 'غيرُ ذلك'];
 
+    /** الشركاتُ التي يذكرها القيد @return list<string> */
+    public static function about(GroupEntry $e): array
+    {
+        return array_values(array_unique(array_filter([$e->subject_id, ...array_column($e->lines, 'company')])));
+    }
+
+    /**
+     * أينتهي مع شركةٍ خرجت؟ قيدُ الاستثمار عن الشركة المستثمَر فيها، وغيرُه بين شركتين. وما بقي منه طرفان معاً لا يُسقَط بصمت.
+     *
+     * @param  list<string>  $companies  من في المجموعة
+     */
+    public static function endsWithout(GroupEntry $e, array $companies): bool
+    {
+        return $e->kind === self::INVESTMENT ? ! in_array($e->subject_id, $companies, true) : count(array_intersect(self::about($e), $companies)) < 2;
+    }
+
     /**
      * @param  array<string, mixed>  $in
      * @param  list<string>  $companies  كلُّ من كان في المجموعة
@@ -46,7 +62,11 @@ final class Entries
         $lines = self::lines((array) ($in['lines'] ?? []), new GroupLines($setup->lines, $setup->accounts), $companies, CurrencyCode::decimals($setup->currency), $standing);
 
         return DB::transaction(function () use ($u, $g, $kind, $title, $period, $standing, $setup, $lines, $subject, $note, $document) {
-            CompanyGroup::query()->whereKey($g->id)->lockForUpdate()->value('id');
+            self::locked($g);
+            // عملتُه وبنودُه من الإعداد الذي قُرئ قبل القفل
+            GroupDesk::must(Setups::current($g)?->version === $setup->version, 'kind', 'غيّر زميلٌ إعدادَ القوائم قبل أن يُحفظ القيد. افتح الصفحةَ من جديد.');
+            $same = GroupEntry::query()->where('group_id', $g->id)->whereNull('withdrawn_at')->where('kind', $kind)->where('title', $title)->whereDate('from_day', $period[0])->where(fn ($q) => $standing ? $q->whereNull('to_day') : $q->whereDate('to_day', $period[1]))->orderBy('id')->get();
+            GroupDesk::must(! $same->contains(fn (GroupEntry $x) => $x->subject_id === $subject && $x->lines == $lines), 'lines', 'هذا القيدُ مكتوبٌ من قبل لهذه الفترة.');
             $e = GroupEntry::query()->create(['group_id' => $g->id, 'kind' => $kind, 'title' => $title, 'from_day' => $period[0], 'to_day' => $standing ? null : $period[1], 'currency' => $setup->currency, 'lines' => $lines, 'subject_id' => $subject,
                 'note' => $note ?: null, 'document_id' => $document ?: null, 'made_by' => $u->id]);
             hub_audit(self::AUDIT, 'companies', null, 'كُتب', ['reason' => null, 'after' => ['group' => (string) $g->id, 'entry' => (string) $e->id, 'kind' => $kind]]);
@@ -59,13 +79,20 @@ final class Entries
     {
         $why = GroupDesk::text($reason, 'reason', 'اكتب لماذا يُسحب.');
         DB::transaction(function () use ($u, $g, $id, $why) {
-            CompanyGroup::query()->whereKey($g->id)->lockForUpdate()->value('id');
+            self::locked($g);
             $e = GroupEntry::query()->findOr($id, fn () => abort(404, Groups::GONE));
             abort_unless((string) $e->group_id === (string) $g->id, 404, Groups::GONE);
             GroupDesk::must($e->withdrawn_at === null, 'reason', 'سُحب من قبل.');
             $e->update(['withdrawn_by' => $u->id, 'withdrawn_at' => now(), 'withdraw_reason' => $why]);
             hub_audit(self::AUDIT, 'companies', null, 'سُحب', ['reason' => null, 'after' => ['group' => (string) $g->id, 'entry' => $id]]);
         });
+    }
+
+    /** القفلُ أوّلاً ثم القراءة، فلا يُكتب على مجموعةٍ أُرشفت الآن */
+    private static function locked(CompanyGroup $g): void
+    {
+        CompanyGroup::query()->whereKey($g->id)->lockForUpdate()->value('id');
+        GroupDesk::must(CompanyGroup::query()->findOrFail($g->id)->archived_at === null, 'reason', 'المجموعةُ مؤرشفة.');
     }
 
     /**
@@ -84,7 +111,7 @@ final class Entries
             $line = (string) ($r['line'] ?? '');
             GroupDesk::must(isset($lines->open()[$line]), 'lines', 'اختر بنداً لكلِّ سطرٍ فيه مبلغ.');
             GroupDesk::must($debit->isZero() !== $credit->isZero(), 'lines', 'لكلِّ سطرٍ مبلغٌ واحد: مدينٌ أو دائن.');
-            GroupDesk::must(! $standing || ! GroupLines::isResult($lines->place($line)), 'lines', 'القيدُ القائمُ في كلِّ فترةٍ لا يمسّ إيراداً ولا مصروفاً: أثرُه في ما بعدها «نتائجُ ما قبل الفترة».');
+            GroupDesk::must(! $standing || ! GroupLines::isResult($lines->place($line)), 'lines', 'القيدُ القائمُ في كلِّ فترةٍ لا يمسّ إيراداً ولا مصروفاً. اكتبه لفترته، ويُحمل أثرُه من نفسه إلى ما بعدها.');
             $c = (string) ($r['company'] ?? '');
             GroupDesk::must($c === '' || in_array($c, $companies, true), 'lines', 'اختر الشركةَ من القائمة.');
             $out[] = ['line' => $line, 'company' => $c === '' ? null : $c, 'debit' => (string) $debit, 'credit' => (string) $credit];

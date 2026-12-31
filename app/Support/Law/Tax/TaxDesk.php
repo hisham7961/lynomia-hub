@@ -13,6 +13,7 @@ use App\Support\Law\EntityScope;
 use App\Support\Metrics\Books\Books;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Digits;
 use App\Support\Platform\SchemaCache;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +81,8 @@ final class TaxDesk
         GroupDesk::must($currency !== null, 'currency', 'اكتب رمزَ العملة، مثل KWD.');
 
         return DB::transaction(function () use ($u, $e, $name, $authority, $currency, $in, $accounts) {
+            LegalEntity::query()->whereKey($e->id)->lockForUpdate()->value('id');
+            GroupDesk::must(! EntityTax::query()->where('legal_entity_id', $e->id)->whereNull('closed_at')->where('name', $name)->where(fn ($q) => $authority === '' ? $q->whereNull('authority') : $q->where('authority', $authority))->exists(), 'name', 'هذه الضريبةُ مكتوبةٌ من قبل.');
             $t = EntityTax::query()->create(['legal_entity_id' => $e->id, 'name' => $name, 'authority' => $authority ?: null, 'currency' => $currency, 'accounts' => self::picked($in, $accounts), 'made_by' => $u->id]);
             self::log($t, 'كُتبت');
 
@@ -114,11 +117,14 @@ final class TaxDesk
         self::change($u, $e, $id, function (EntityTax $t) use ($u, $in, $kind, $from, $to, $on, $source, $document) {
             GroupDesk::must($t->closed_at === null, 'kind', 'أُغلقت هذه الضريبة.');
             $amount = blank($in['amount'] ?? null) ? null : (string) Entries::amount($in['amount'], CurrencyCode::decimals($t->currency), 'amount');
-            GroupDesk::must($kind !== Claim::PAID || ($amount !== null && ! BigDecimal::of($amount)->isZero()), 'amount', 'اكتب ما دُفع.');
+            $many = in_array($kind, Claim::MANY, true);
+            GroupDesk::must(! $many || ($amount !== null && ! BigDecimal::of($amount)->isZero()), 'amount', 'اكتب المبلغ.');
             $mine = EntityTaxRecord::query()->where('tax_id', $t->id)->whereNull('withdrawn_at');
             // فترتان تتقاطعان تُحسب أيّامُهما مرّتين
             GroupDesk::must(! (clone $mine)->whereDate('from_day', '<=', $to)->whereDate('to_day', '>=', $from)->where(fn ($q) => $q->whereDate('from_day', '!=', $from)->orWhereDate('to_day', '!=', $to))->exists(), 'from', 'تتقاطع هذه الفترةُ مع فترةٍ مكتوبةٍ لهذه الضريبة. اكتب الفترةَ نفسَها أو اسحب تلك.');
-            GroupDesk::must($kind === Claim::PAID || ! (clone $mine)->where('kind', $kind)->whereDate('from_day', $from)->whereDate('to_day', $to)->exists(), 'kind', 'لهذه الفترة ' . Claim::KINDS[$kind][0] . ' مكتوبٌ من قبل. اسحبه أوّلاً.');
+            GroupDesk::must($many || ! (clone $mine)->where('kind', $kind)->whereDate('from_day', $from)->whereDate('to_day', $to)->exists(), 'kind', 'لهذه الفترة ' . Claim::KINDS[$kind][0] . ' مكتوبٌ من قبل. اسحبه أوّلاً.');
+            // الإيصالُ الواحدُ دفعةٌ واحدة، ولو نُقر «اكتب» مرّتين أو كُتب لفترةٍ أخرى
+            GroupDesk::must(! $many || ! (clone $mine)->where('kind', $kind)->whereDate('on_day', $on)->orderBy('id')->get()->contains(fn (EntityTaxRecord $r) => BigDecimal::of((string) $r->amount)->isEqualTo((string) $amount) && self::plain($r->source) === self::plain($source)), 'source', 'هذه مكتوبةٌ من قبل: اليومُ والمبلغُ والمصدرُ أنفسُها. وإن كانت غيرَها فاكتب في المصدر ما يميّزها.');
             EntityTaxRecord::query()->create(['tax_id' => $t->id, 'kind' => $kind, 'from_day' => $from, 'to_day' => $to, 'on_day' => $on, 'amount' => $amount, 'source' => $source, 'document_id' => $document ?: null, 'made_by' => $u->id]);
             self::log($t, 'كُتب: ' . Claim::KINDS[$kind][0]);
         });
@@ -154,6 +160,11 @@ final class TaxDesk
             abort_unless((string) $t->legal_entity_id === (string) $e->id, 404, EntityScope::GONE);
             $do($t);
         }, 3);
+    }
+
+    private static function plain(string $v): string
+    {
+        return mb_strtolower((string) preg_replace('/\s+/u', ' ', trim(Digits::latin($v))));
     }
 
     /** @param array<string, mixed> $in @param list<string> $accounts @return list<string> */

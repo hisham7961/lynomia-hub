@@ -180,7 +180,8 @@ class ConsolidationFiguresTest extends TestCase
         $c = $this->built();
         $this->assertSame(['18.000', '118.000'], [$c['minority']['profit'], $c['minority']['equity']]);   // ٢٠٪ من 90 ومن 590
         $this->assertSame('290.000', self::totals($c, 'income')['ربحُ الفترة']);
-        // ولفترته وحدَها: ربعٌ يضمّ يونيو لا يحمله من نفسه
-        $this->assertSame(['investment'], array_column($this->built('2026-05-01', '2026-06-30')['entries'], 'kind'));
+        // وفترةٌ أطولُ تضمّ يونيو تحمله معه كما هو
+        $c = $this->built('2026-05-01', '2026-06-30');
+        $this->assertSame(['290.000', '18.000'], [self::totals($c, 'income')['ربحُ الفترة'], $c['minority']['profit']]);
     }
 }

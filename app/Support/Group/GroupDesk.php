@@ -2,10 +2,12 @@
 
 namespace App\Support\Group;
 
+use App\Models\Company;
 use App\Models\Group\CompanyGroup;
 use App\Models\Group\CompanyGroupMember;
 use App\Models\User;
 use App\Support\Metrics\Books\Ledger;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,6 +37,9 @@ final class GroupDesk
         $basis = self::text($in['basis'] ?? null, 'basis', 'اكتب كيف تسيطر الأمُّ على هذه الشركات.');
 
         return DB::transaction(function () use ($u, $name, $head, $others, $from, $basis) {
+            // نقرتان لا تُنشئان مجموعتين
+            Company::query()->whereKey($head)->lockForUpdate()->value('id');
+            self::must(! CompanyGroup::query()->where('name', $name)->whereNull('archived_at')->whereHas('members', fn ($m) => $m->where('is_head', true)->where('company_id', $head)->whereDate('from_day', $from))->exists(), 'name', 'هذه المجموعةُ مكتوبةٌ من قبل.');
             $g = CompanyGroup::query()->create(['name' => $name, 'created_by' => $u->id]);
             foreach ([$head, ...$others] as $c) CompanyGroupMember::query()->create(['group_id' => $g->id, 'company_id' => $c, 'is_head' => $c === $head, 'from_day' => $from, 'basis' => $c === $head ? null : $basis, 'added_by' => $u->id]);
             self::log($g, 'أُنشئت', ['from' => $from]);
@@ -95,7 +100,7 @@ final class GroupDesk
         $m->update(['to_day' => $to, 'ended_by' => $u->id, 'ended_at' => now(), 'end_reason' => self::text($in['reason'] ?? null, 'reason', 'اكتب لماذا خرجت.')]);
         self::log($g, 'خرجت شركة', ['company' => $m->company_id, 'to' => $to]);
 
-        return 'انتهت عضويّتُها، وتبقى في قوائم ما قبلَ خروجها';
+        return 'انتهت عضويّتُها، وتبقى في قوائم ما قبلَ خروجها' . (CarbonImmutable::parse($to, 'UTC')->endOfMonth()->toDateString() === $to ? '' : '. وقوائمُ شهر خروجها لا تُعدّ: لا يُفصل بعضُه عن بعض');
     }
 
     /** @param array<string, mixed> $in */

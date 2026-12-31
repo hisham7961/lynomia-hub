@@ -25,7 +25,7 @@ final class TaxStanding
         foreach ($periods as $some) {
             $one = fn (string $kind) => array_values(array_filter($some, fn (Claim $c) => $c->kind === $kind));
             [$due, $filed, $provision] = [$one(Claim::DUE)[0] ?? null, $one(Claim::FILED)[0] ?? null, $one(Claim::PROVISIONED)[0] ?? null];
-            $paid = self::sum($one(Claim::PAID));
+            $paid = self::sum($one(Claim::PAID))->minus(self::sum($one(Claim::REFUNDED)));   // ما رُدَّ لم يعد مدفوعاً
             $left = $due?->amount?->minus($paid);
             $says = [];
             if ($due === null) $says[] = ['note', 'لم يُكتب المستحقّ، فلا يُعرف كم بقي'];
@@ -52,8 +52,8 @@ final class TaxStanding
         $sum = BigDecimal::zero();
         $missing = $owed = [];
         foreach ($claims as $c) {
-            if ($c->kind === Claim::PAID) {
-                if ($c->on <= $day) $sum = $sum->minus($c->amount ?? 0);
+            if (in_array($c->kind, Claim::MANY, true)) {
+                if ($c->on <= $day) $sum = $c->kind === Claim::PAID ? $sum->minus($c->amount ?? 0) : $sum->plus($c->amount ?? 0);
                 if ($c->on > $day) continue;
             }
             if ($c->to > $day) continue;

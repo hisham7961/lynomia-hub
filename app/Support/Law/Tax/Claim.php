@@ -19,13 +19,19 @@ final class Claim
 
     public const PAID = 'paid';
 
+    public const REFUNDED = 'refunded';
+
     public const PROVISIONED = 'provisioned';
+
+    /** ما يتكرّر في الفترة الواحدة، وما عداه واحدٌ لها */
+    public const MANY = [self::PAID, self::REFUNDED];
 
     /** النوعُ ⇒ [اسمُه، ما يومُه] */
     public const KINDS = [
         self::DUE => ['مستحقّ', 'آخرُ موعدٍ للدفع'],
         self::FILED => ['إقرارٌ قُدِّم', 'يومُ التقديم'],
         self::PAID => ['دفعة', 'يومُ الدفع'],
+        self::REFUNDED => ['استردادٌ قُبض', 'يومُ القبض'],
         self::PROVISIONED => ['مخصَّص', 'يومُ التخصيص'],
     ];
 

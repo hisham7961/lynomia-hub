@@ -28,7 +28,7 @@ final class MobileGroupSpec
             'mobile.ops.groups' => $op('قوائمُ مجموعات الشركات التي يصل القارئُ إلى كلِّ أعضائها، والأحدثُ فترةً أوّلاً', ['runs' => $arr($ref('OpsGroupRun')), 'waiting' => ['type' => 'integer', 'description' => 'ما ينتظر اعتمادَه']]),
             'mobile.ops.groups.run' => $op('قوائمُ مجموعةٍ كما جُمِّدت. والاعتمادُ من الويب', ['run' => $ref('OpsGroupRun'), 'currency' => $s, 'columns' => $arr($s), 'income' => $arr($ref('OpsGroupLine')), 'balance' => $arr($ref('OpsGroupLine')),
                 'between' => $arr($obj(['what' => ['type' => 'string', 'enum' => ['owed', 'trade']], 'a' => $s, 'b' => $s, 'removed' => $s, 'unmatched' => $s + ['description' => 'باقٍ في المجموع ولم يُستبعد']])),
-                'changes' => $arr($s) + ['description' => 'ما تبدّل تحتها منذ أُعدّت'], 'note' => $sN, 'reason' => $sN, 'prepared_by' => $s, 'decided_by' => $sN, 'why' => $sN + ['description' => 'لماذا لا يعتمدها هذا القارئ']]),
+                'notes' => $arr($s) + ['description' => 'ما يُقرأ معها ولا يمنع اكتمالَها، كشهرٍ بلا سعر'], 'changes' => $arr($s) + ['description' => 'ما تبدّل تحتها منذ أُعدّت'], 'note' => $sN, 'reason' => $sN, 'prepared_by' => $s, 'decided_by' => $sN, 'why' => $sN + ['description' => 'لماذا لا يعتمدها هذا القارئ']]),
         ];
     }
 

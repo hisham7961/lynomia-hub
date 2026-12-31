@@ -10,7 +10,7 @@
 @foreach ($errors->all() as $e)<p class="sl-note bad">{{ $e }}</p>@endforeach
 @if ($r->state === 'waiting')<section class="sl-next" aria-labelledby="cg-d"><h3 id="cg-d">تنتظر الاعتماد</h3>@if ($why)<p>{{ $why }}.</p>@endif
     @if ($can['approve'] && ! $changes)<form method="POST" action="{{ $act }}" class="sl-task">@csrf<input type="hidden" name="seen" value="{{ $r->hash }}"><button class="btn p" name="do" value="approve">اعتمدها</button></form>@endif
-    @if ($can['refuse'])<details class="sl-no"><summary class="btn ghost">ردّها</summary><form method="POST" action="{{ $act }}" class="sl-task">@csrf<input type="hidden" name="seen" value="{{ $r->hash }}"><label class="wide">السبب <textarea class="inp" name="reason" rows="2" maxlength="{{ Runs::TEXT_MAX }}" required></textarea></label><button class="btn" name="do" value="refuse">ردّها</button></form></details>@endif
+    @if ($can['refuse'])<details class="sl-no" @if (old('do') === 'refuse') open @endif><summary class="btn ghost">ردّها</summary><form method="POST" action="{{ $act }}" class="sl-task">@csrf<input type="hidden" name="seen" value="{{ $r->hash }}"><label class="wide">السبب <textarea class="inp" name="reason" rows="2" maxlength="{{ Runs::TEXT_MAX }}" required>{{ old('reason') }}</textarea></label><button class="btn" name="do" value="refuse">ردّها</button></form></details>@endif
     @if ($can['withdraw'])<form method="POST" action="{{ $act }}" class="sl-no">@csrf<input type="hidden" name="seen" value="{{ $r->hash }}"><button class="btn ghost" name="do" value="withdraw">اسحبها</button></form>@endif</section>@endif
 @include('companygroups._sheet')
 @include('companygroups._beneath')

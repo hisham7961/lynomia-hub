@@ -25,6 +25,9 @@ final class MemberBooks
     /** @var list<string> لماذا لا تدخل دفاترُها */
     public array $stops = [];
 
+    /** لماذا لا يُعرف رقمٌ من دفترها أصلاً: لم يصل كلُّه. وما لم يُقفل بعدُ أو لم يتوازن يُقرأ ويُقال */
+    public ?string $missing = null;
+
     /** @var array<string, array{code: ?string, name: string, kind: ?string, opening: BigDecimal, movement: BigDecimal}> */
     public array $accounts = [];
 
@@ -39,13 +42,14 @@ final class MemberBooks
         $range = DateRange::of($from, $to, 'days');
         $w = $b->during(Books::AREA, $range);
         if ($w->stop !== null) {
-            $this->stops[] = Unavailable::text($w->stop, $w->detail);
+            $this->stops[] = $this->missing = Unavailable::text($w->stop, $w->detail);
 
             return;
         }
         if (! $w->whole) $this->stops[] = 'المستوردُ من دفترها لا يصل إلى آخر الفترة';
         if ($w->held > 0) $this->stops[] = 'في دفترها صفوفٌ وصلت ولم تُحفظ بعد';
         if (MirrorFreshness::for($b->sources, Books::AREA)['unmatched'] !== null) $this->stops[] = 'رُفضت مطابقةُ دفترها بما في أودو';
+        $this->missing = $this->stops[0] ?? null;
         if ($this->closed === null || $this->closed < $to) $this->stops[] = $this->closed === null ? 'دفاترُها لم تُقفل بعد' : "دفاترُها مقفلةٌ حتى {$this->closed} وحدَه";
         $sum = BigDecimal::zero();
         foreach ($b->ledger->accounts($from, $to) as $a) {
@@ -77,10 +81,39 @@ final class MemberBooks
     }
 
     /**
-     * ما بينها وبين جهاتِ اتصالٍ بعينها: رصيدُ آخر الفترة، وما تحرّك فيها من `$since`.
+     * ما كُسب وصُرف شهراً شهراً، لتبقى لكلِّ شهرٍ ترجمتُه. و`$cuts` أيّامٌ تُقطع عندها: القطعةُ صفرٌ قبل أوّلها، وواحدٌ منه إلى الثاني…
+     *
+     * @param  list<string>  $keys  حساباتُ الإيراد والمصروف
+     * @param  list<string>  $cuts  بترتيبها
+     * @return list<array{key: string, month: string, piece: int, amount: BigDecimal}>
+     */
+    public function results(array $keys, array $cuts): array
+    {
+        $out = $ids = [];
+        foreach ($keys as $key) {
+            [$source, $id] = explode(':', $key, 2);
+            $ids[$source][] = (int) $id;
+        }
+        $piece = 'case ' . implode(' ', array_map(fn (int $n) => 'when l.entry_day < ? then ' . $n, array_keys($cuts))) . ' else ' . count($cuts) . ' end';
+        $one = Ledger::exactly('l.debit - l.credit');
+        foreach ($this->books->sources as $s) {
+            if (! isset($ids[(string) $s->id])) continue;
+            // سطرٌ بلا حسابٍ رقمُه صفر
+            $of = fn ($q) => $q->whereIn('l.account_odoo_id', $ids[(string) $s->id])->when(in_array(0, $ids[(string) $s->id], true), fn ($w) => $w->orWhereNull('l.account_odoo_id'));
+            foreach (Ledger::posted($s)->where($of)->where('l.entry_day', '<', Ledger::after($this->to))->selectRaw("l.account_odoo_id as account, substr(l.entry_day, 1, 7) as ym, {$piece} as piece, sum({$one}) as amount", $cuts)
+                ->groupBy('account', 'ym', 'piece')->orderBy('ym')->orderBy('piece')->orderBy('account')->get() as $r) {
+                $out[] = ['key' => $s->id . ':' . (int) $r->account, 'month' => (string) $r->ym, 'piece' => (int) $r->piece, 'amount' => Ledger::decimal($r->amount)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * ما بينها وبين جهاتِ اتصالٍ بعينها: رصيدُ آخر الفترة، وما تحرّك فيها من `$since` شهراً شهراً.
      *
      * @param  array<string, list<int>>  $partners  حسابُ أودو ⇒ أرقامُ الجهات
-     * @return array<string, array{kind: ?string, closing: BigDecimal, movement: BigDecimal}> الحسابُ ⇒ مبالغُه
+     * @return array<string, array{kind: ?string, closing: BigDecimal, months: array<string, BigDecimal>}> الحسابُ ⇒ مبالغُه
      */
     public function with(array $partners, string $since): array
     {
@@ -89,10 +122,12 @@ final class MemberBooks
         foreach ($this->books->sources as $s) {
             $ids = $partners[(string) $s->connection_id] ?? [];
             if ($ids === []) continue;
-            foreach (Ledger::posted($s)->where('l.connection_id', $s->connection_id)->whereIn('l.partner_odoo_id', $ids)->where('l.entry_day', '<', Ledger::after($this->to))->groupBy('l.account_odoo_id')->orderBy('l.account_odoo_id')
-                ->selectRaw("l.account_odoo_id as account, sum({$one}) as closing, sum(case when l.entry_day >= ? then {$one} end) as movement", [$since])->get() as $r) {
+            foreach (Ledger::posted($s)->where('l.connection_id', $s->connection_id)->whereIn('l.partner_odoo_id', $ids)->where('l.entry_day', '<', Ledger::after($this->to))->groupBy('account', 'ym')->orderBy('account')->orderBy('ym')
+                ->selectRaw("l.account_odoo_id as account, substr(l.entry_day, 1, 7) as ym, sum({$one}) as closing, sum(case when l.entry_day >= ? then {$one} end) as movement", [$since])->get() as $r) {
                 $key = $s->id . ':' . (int) $r->account;
-                $out[$key] = ['kind' => $this->books->ledger->kindOf($key), 'closing' => Ledger::decimal($r->closing), 'movement' => Ledger::decimal($r->movement)];
+                $out[$key] ??= ['kind' => $this->books->ledger->kindOf($key), 'closing' => BigDecimal::zero(), 'months' => []];
+                $out[$key]['closing'] = $out[$key]['closing']->plus(Ledger::decimal($r->closing));
+                if ((string) $r->ym >= substr($since, 0, 7)) $out[$key]['months'][(string) $r->ym] = Ledger::decimal($r->movement);
             }
         }
 

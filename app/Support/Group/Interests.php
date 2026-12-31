@@ -9,6 +9,7 @@ use App\Support\Law\Facts\FactBook;
 use App\Support\Law\Facts\Ownership;
 use App\Support\Platform\CompanyFeatures;
 use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Consolidation/Working/Owners.php
@@ -49,6 +50,47 @@ final class Interests
         foreach ($this->companies as $c) $out[$c] = $this->of($c);
 
         return $out;
+    }
+
+    /**
+     * نسبةُ الأمِّ في كلِّ عضوٍ على طول فترة: تُقطع يومَ تتغيّر (الأصل: Working/DayByDay)، فلا تُحسب نسبةُ آخر يومٍ على ما كُسب قبلها.
+     *
+     * @param  list<string>  $companies
+     * @param  array<string, string>  $starts  الشركةُ ⇒ أوّلُ يومٍ لها في الفترة
+     * @return array<string, list<array{from: string, to: string, percent: ?string, why: ?string}>> بترتيب الأيّام، وما تساوى منها قطعةٌ واحدة
+     */
+    public static function over(string $head, array $companies, array $starts, string $from, string $to): array
+    {
+        $days = [$from, ...array_values($starts), ...(new self($head, $companies, $to))->turns($from, $to)];
+        $days = array_values(array_unique(array_filter($days, fn (string $d) => $d >= $from && $d <= $to)));
+        sort($days);
+        $out = array_fill_keys($companies, []);
+        foreach ($days as $n => $day) {
+            $until = isset($days[$n + 1]) ? CarbonImmutable::parse($days[$n + 1], 'UTC')->subDay()->toDateString() : $to;
+            foreach ((new self($head, $companies, $day))->all() as $c => $i) {
+                if ($day < ($starts[$c] ?? $from)) continue;
+                $last = count($out[$c]) - 1;
+                if ($last >= 0 && $out[$c][$last]['percent'] === $i['percent'] && $out[$c][$last]['why'] === $i['why']) $out[$c][$last]['to'] = $until;
+                else $out[$c][] = ['from' => $day, 'to' => $until] + $i;
+            }
+        }
+
+        return $out;
+    }
+
+    /** الأيّامُ التي يتبدّل فيها سجلُّ ملّاكٍ بعد `$from` وحتى `$to` @return list<string> */
+    private function turns(string $from, string $to): array
+    {
+        $out = [];
+        foreach ($this->entities as $x) {
+            if ($x['entity'] === null) continue;
+            foreach (FactBook::about($x['entity'])->stated()->where('fact_key', 'shareholder')->whereDate('effective_from', '<=', $to)->where(fn ($w) => $w->whereNull('effective_to')->orWhereDate('effective_to', '>=', $from))->orderBy('id')->get() as $f) {
+                $out[] = $f->from();
+                if ($f->to() !== null) $out[] = CarbonImmutable::parse($f->to(), 'UTC')->addDay()->toDateString();
+            }
+        }
+
+        return array_values(array_filter($out, fn (string $d) => $d > $from && $d <= $to));
     }
 
     /** الكياناتُ التي قُرئ سجلُّها: من لا يرى الخاصَّ فيها كلِّها لا يرى النِّسب @return list<string> */

@@ -45,7 +45,7 @@ class MobileGroupController extends MobileWorkflowController
 
         return $this->ok(['run' => self::row($u, $run, $p['g']->name), 'currency' => $c['currency'], 'columns' => array_map(fn ($k) => $names[$k], $sheet['columns']), 'income' => $lines($sheet['income']), 'balance' => $lines($sheet['balance']),
             'between' => array_map(fn (array $m) => ['what' => $m['what'], 'a' => $names[$m['a']], 'b' => $names[$m['b']], 'removed' => $m['agreed'], 'unmatched' => ltrim($m['left'], '-')], $c['matches']),
-            'changes' => $p['changes'], 'note' => $run->note, 'reason' => $run->decision_reason, 'prepared_by' => $p['by'], 'decided_by' => $p['decider'], 'why' => $p['why']]);
+            'notes' => array_map(fn (array $n) => ($n['company'] === null ? '' : $names[$n['company']] . ': ') . $n['text'], $c['notes']), 'changes' => $p['changes'], 'note' => $run->note, 'reason' => $run->decision_reason, 'prepared_by' => $p['by'], 'decided_by' => $p['decider'], 'why' => $p['why']]);
     }
 
     /** أيُعلَن القسمُ في `ops/overview`؟ @return array{groups: bool} */
