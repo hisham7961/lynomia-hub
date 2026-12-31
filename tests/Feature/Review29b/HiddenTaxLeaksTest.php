@@ -3,6 +3,7 @@
 namespace Tests\Feature\Review29b;
 
 use App\Models\User;
+use App\Support\Ai\Ask\Tools\BooksProfitTool;
 use App\Support\Ai\Ask\Tools\RunReportTool;
 use App\Support\Insights\Books\Audit\BooksAudit;
 use App\Support\Insights\Books\Audit\BooksFindings;
@@ -92,5 +93,39 @@ class HiddenTaxLeaksTest extends BooksCase
         $this->assertStringContainsString('17.351', (string) json_encode($r->rows));
         $this->assertTrue($tool->stillVisible($this->u, $r->seen));
         $this->assertFalse($tool->stillVisible($this->hidden(), $r->seen));
+    }
+
+    /** `seen` بصمةٌ بلا مفتاح لـ«يوم|مبلغ|عملة»، واليومُ والعملةُ في الصفحة: يُجرَّب المبلغُ حتى يطابق */
+    public function test_بصمةُ_ما_رآه_لا_يُستخرج_منها_الإجماليّ(): void
+    {
+        $this->taxed('liability_current');
+        $this->invoice('2026-05-05', '100', [], ['move_type' => 'out_refund', 'amount_tax' => '17.351', 'amount_total' => '117.351', 'odoo_id' => 501, 'name' => 'RINV/501', 'payment_state' => 'not_paid', 'amount_residual' => '117.351']);
+        BooksAudit::run($this->co->id, 120);
+        $id = (string) DB::table('books_findings')->where('found_as', 'no_original')->where('record', 501)->value('id');
+        $f = BooksFindings::one($this->hidden(), $id)['finding'];
+        $this->assertNull($f['amount']);
+        $found = null;
+        for ($fils = 100000; $fils <= 200000 && $found === null; $fils++) {
+            $x = rtrim(rtrim(sprintf('%d.%03d', intdiv($fils, 1000), $fils % 1000), '0'), '.');
+            if (hash('sha256', sha1("{$f['day']}|{$x}|{$f['currency']}")) === $f['seen']) $found = $x;
+        }
+        $this->assertNull($found, 'الإجماليُّ من البصمة، وما قبل الضريبة 100 في الصفحة نفسِها');
+    }
+
+    /** حسابُ ضريبةٍ بلا موضعٍ في جواب الربح المحفوظ: صفّاً، وفي ملاحظة المصروفات بأنواعها */
+    public function test_وجوابُ_الربح_المحفوظ_يُخفى_بعد_حجبها(): void
+    {
+        $this->taxed(null);
+        CompanyFeatures::set($this->owner, 'books.account_kinds', $this->co->id, true, 'تجربة');
+        $said = [];
+        foreach ([[new BooksProfitTool(), ['period' => 'last_month']], [new RunReportTool(), ['report' => 'expense_kinds', 'period' => 'last_month']], [new RunReportTool(), ['report' => 'income_kinds', 'period' => 'last_month']]] as $i => [$tool, $args]) {
+            $this->u->role->forceFill(['field_rules' => []])->save();
+            $r = $tool->run($this->u->fresh(), $args);
+            $all = (string) json_encode([$r->rows, $r->note], JSON_UNESCAPED_UNICODE);
+            $this->assertStringContainsString('17.351', $all, $args['report'] ?? 'profit');
+            $this->assertTrue($tool->stillVisible($this->u->fresh(), $r->seen));
+            if ($tool->stillVisible($this->hidden(), $r->seen)) $said[] = $args['report'] ?? 'profit';
+        }
+        $this->assertSame([], $said, 'أجوبةٌ محفوظةٌ فيها الضريبةُ وما زالت تُفتح');
     }
 }
