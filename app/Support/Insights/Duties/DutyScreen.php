@@ -53,7 +53,7 @@ final class DutyScreen
     }
 
     /**
-     * @return array{duties: list<array<string, mixed>>, counts: array<string, int>, risks: list<array<string, mixed>>, closed_bare: list<array{id: string, title: string}>, totals: array{known: array<string, string>, unknown: int},
+     * @return array{duties: list<array<string, mixed>>, counts: array<string, int>, risks: list<array<string, mixed>>, closed_bare: list<array{id: string, title: string}>, totals: array{known: array<string, string>, unknown: int, note: ?string},
      *     plans: list<array<string, mixed>>, procedures: list<array<string, mixed>>, week: list<array<string, mixed>>, people: array<string, string>}
      */
     public static function read(User $u, string $company): array
@@ -64,7 +64,7 @@ final class DutyScreen
         $procedures = self::procedures($u, $company);
         $people = User::withTrashed()->whereIn('id', array_values(array_unique(array_filter(array_column([...$duties, ...$risks, ...$plans, ...$procedures], 'owner_id')))))->pluck('name', 'id')->all();
 
-        return ['duties' => $duties, 'counts' => DutyBook::counts($duties), 'risks' => $risks, 'closed_bare' => RiskBook::closedBare($u, $company), 'totals' => RiskBook::totals($risks), 'plans' => $plans, 'procedures' => $procedures,
+        return ['duties' => $duties, 'counts' => DutyBook::counts($duties), 'risks' => $risks, 'closed_bare' => RiskBook::closedBare($u, $company), 'totals' => RiskBook::totals($risks) + ['note' => RiskBook::totalsNote($risks)], 'plans' => $plans, 'procedures' => $procedures,
             'week' => self::week($u, $company, $duties, $risks, $plans), 'people' => $people];
     }
 
@@ -99,11 +99,12 @@ final class DutyScreen
     /**
      * الأعجلُ أوّلاً: ما تأخّر، ثم ما دخل مهلتَه بلا دليل، ثم ما له دليلٌ ويقترب. وما كثر من صنفٍ واحدٍ لا يحتاج كلٌّ منه قراراً مستقلّاً (بلا دليل، لم يُقيَّم) سطرٌ واحدٌ بعدده.
      * `do`: أين يُنجز المطلوب، و`null` ليس لهذا القارئ. و`state`: حالُ ما جمعه سطرُ العدد، فيُفتح عليها لا على القائمة كلِّها.
+     * و`unsure`: سطرٌ محجوبٌ أمرُه عن القارئ قد يكون فيه ما تأخّر، فلا يُقال معه «لا شيء متأخّر».
      *
      * @param  list<array<string, mixed>>  $duties
      * @param  list<array<string, mixed>>  $risks
      * @param  list<array<string, mixed>>  $plans
-     * @return list<array{kind: string, tone: string, title: string, why: string, act: string, day: ?string, days: ?int, owner_id: ?string, module: ?string, id: ?string, tab: string, state: ?string, url: string, do: ?string, rank: int}>
+     * @return list<array{kind: string, tone: string, title: string, why: string, act: string, day: ?string, days: ?int, owner_id: ?string, module: ?string, id: ?string, tab: string, state: ?string, unsure: bool, url: string, do: ?string, rank: int}>
      */
     private static function week(User $u, string $company, array $duties, array $risks, array $plans): array
     {
@@ -113,12 +114,12 @@ final class DutyScreen
         $may = fn (?string $m) => $m === null ? $able('compliance') || $able('obligations') : $able($m);
         $add = function (string $kind, string $tone, array $r, string $why, string $act, ?string $day, ?int $days, string $tab, string $anchor = '', int $rank = 2, bool $his = false) use (&$out, $may) {
             $out[] = ['do' => $his || $may($r['module']) ? ($kind === 'risk' ? route('m.edit', [$r['module'], $r['id']]) : route('m.show', [$r['module'], $r['id']]) . $anchor) : null, 'kind' => $kind, 'tone' => $tone, 'title' => $r['title'], 'why' => $why, 'act' => $act, 'day' => $day, 'days' => $days, 'owner_id' => $r['owner_id'] ?? null, 'module' => $r['module'], 'id' => $r['id'],
-                'tab' => $tab, 'state' => null, 'url' => route('m.show', [$r['module'], $r['id']]) . $anchor, 'rank' => $tone === 'bad' ? 0 : $rank];
+                'tab' => $tab, 'state' => null, 'unsure' => false, 'url' => route('m.show', [$r['module'], $r['id']]) . $anchor, 'rank' => $tone === 'bad' ? 0 : $rank];
         };
-        $sum = function (int $n, string $what, string $title, string $why, string $act, string $tab, ?string $state = null, bool $acts = true) use (&$out, $company, $may) {
+        $sum = function (int $n, string $what, string $title, string $why, string $act, string $tab, ?string $state = null, bool $dark = false) use (&$out, $company, $may) {
             $to = route('compliance.board', ['company' => $company, 'tab' => $tab] + ($state === null ? [] : ['state' => $state]));
-            if ($n > 0) $out[] = ['do' => $acts && $may(['risk' => 'issues', 'plan' => 'policies'][$what] ?? null) ? $to : null, 'kind' => 'many', 'tone' => '', 'title' => $title . ': ' . Counted::of($n, $what), 'why' => $why, 'act' => $act, 'day' => null, 'days' => null, 'owner_id' => null, 'module' => null, 'id' => null,
-                'tab' => $tab, 'state' => $state, 'url' => $to, 'rank' => 3];
+            if ($n > 0) $out[] = ['do' => ! $dark && $may(['risk' => 'issues', 'plan' => 'policies'][$what] ?? null) ? $to : null, 'kind' => 'many', 'tone' => '', 'title' => $title . ': ' . Counted::of($n, $what), 'why' => $why, 'act' => $act, 'day' => null, 'days' => null, 'owner_id' => null, 'module' => null, 'id' => null,
+                'tab' => $tab, 'state' => $state, 'unsure' => $dark, 'url' => $to, 'rank' => 3];
         };
         $named = [DutyJudge::NONE => 0, DutyJudge::UNKNOWN => 0];
         foreach ($duties as $d) {
@@ -147,7 +148,9 @@ final class DutyScreen
         $sum($c[DutyJudge::NONE] - $named[DutyJudge::NONE], 'duty', $named[DutyJudge::NONE] ? 'وغيرُها بلا دليل' : 'بلا دليل', 'ما كُتب عنها قولٌ لا يُبرَز لأحد', 'أسنِد أدلّتَها', 'duties', DutyJudge::NONE);
         $sum($c[DutyJudge::UNKNOWN] - $named[DutyJudge::UNKNOWN], 'duty', 'حالتُها غيرُ معروفة', 'ينقصها موعدٌ أو تاريخُ دليل', 'أكمل ما ينقصها', 'duties', DutyJudge::UNKNOWN);
         // بلا هذا السطر يقول أسبوعٌ فارغٌ «لا شيءَ متأخّر» لمن لا يرى الموعد
-        $sum($c[DutyJudge::WITHHELD], 'duty', 'موعدُها محجوبٌ عنك', 'قد يكون فيها ما تأخّر', 'اسأل عنها من يرى مواعيدَها', 'duties', DutyJudge::WITHHELD, false);
+        $sum($c[DutyJudge::WITHHELD], 'duty', 'موعدُها محجوبٌ عنك', 'قد يكون فيها ما تأخّر', 'اسأل عنها من يرى مواعيدَها', 'duties', DutyJudge::WITHHELD, true);
+        $sum(count(array_filter($risks, fn (array $r) => $r['hidden_note'] !== null)), 'risk', ($risks[0]['hidden_note'] ?? null) === RiskBook::DARK ? 'حالتُها محجوبةٌ عنك' : 'موعدُ مراجعتها محجوبٌ عنك',
+            'قد يكون فيها ما تأخّر', 'اسأل عنها من يراها', 'risks', null, true);
         $sum($unrated, 'risk', 'بلا تقييمٍ أو موعد مراجعة', 'لا يُرتَّب خطرٌ بلا احتمالٍ وأثر', 'أكمل تقييمَها', 'risks');
         $sum(count(array_filter($plans, fn (array $p) => $p['state'] === 'draft')), 'plan', 'بلا نسخةٍ معتمدة', 'خطّةٌ لم تُعتمد لا يُرجع إليها يومَ العطل', 'أكملها وأرسلها للاعتماد', 'plans');
 

@@ -19,6 +19,12 @@ final class RiskBook
     /** درجةٌ لا تُترك بلا ضابطٍ مكتوب */
     private const HIGH = 12;
 
+    /** لمن حُجبت عنه الحالة، على كلِّ خطرٍ سواءً: السكوتُ في المغلق والنطقُ في المفتوح كان يقولها */
+    public const DARK = 'حالتُه محجوبةٌ عنك: قد يكون مغلقاً، وقد يكون تأخّر';
+
+    /** ولمن حُجب عنه موعدُ المراجعة، على المفتوح وحدَه: المغلقُ لا يتأخّر */
+    public const NO_REVIEW = 'موعدُ مراجعته محجوبٌ عنك، وقد يكون فات';
+
     /** @return list<array<string, mixed>> المفتوحةُ بلا قارئ، الأعلى درجةً أوّلاً */
     public static function forCompany(string $companyId): array
     {
@@ -94,10 +100,15 @@ final class RiskBook
         return \App\Support\Platform\CompanyFeatures::onlyEnabled(DutyBook::FEATURE, $only === null ? $mine : ($mine === null ? $only : array_values(array_intersect($only, $mine))));
     }
 
-    /** المفتوحةُ وحدَها، إلا سجلّاً يُسأل عنه بعينه @return list<array<string, mixed>> */
+    /**
+     * المفتوحةُ وحدَها، إلا سجلّاً يُسأل عنه بعينه. ومن حُجبت عنه الحالةُ يقرأ القائمةَ كلَّها: غيابُ خطرٍ منها كان يقول إنه أُغلق
+     *
+     * @return list<array<string, mixed>>
+     */
     private static function rows(Builder $q, string $companyId, ?User $u, bool $closed = false): array
     {
-        $rows = self::of($q, $companyId)->when(! $closed, fn ($n) => $n->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', RiskClosure::CLOSED)))->orderBy('id')->get();
+        $dark = $u !== null && hub_field_mode($u, 'issues', 'status') === 'hide';
+        $rows = self::of($q, $companyId)->when(! $closed && ! $dark, fn ($n) => $n->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', RiskClosure::CLOSED)))->orderBy('id')->get();
         $hide = fn (string $f) => $u !== null && hub_field_mode($u, 'issues', $f) === 'hide';
         $out = [];
         foreach ($rows as $r) {
@@ -108,14 +119,15 @@ final class RiskBook
             $noControls = ! $hide('controls') && blank($r->controls);
             // المغلقُ لا يُطلب له شيءٌ من هذا، ولا يتأخّر
             $shut = in_array((string) $r->status, RiskClosure::CLOSED, true);
+            $unseen = ! $shut && $hide('reviewOn');
             $out[] = ['key' => 'issues:' . $r->id, 'module' => 'issues', 'id' => (string) $r->id, 'title' => $hide('title') ? 'خطرٌ عنوانُه محجوبٌ عنك' : (string) $r->title,
-                'score' => $score['score'] ?? null, 'band' => $score['band'] ?? null, 'tone' => $score['tone'] ?? '',
+                'score' => $score['score'] ?? null, 'score_hidden' => $hide('likelihood') || $hide('severity'), 'band' => $score['band'] ?? null, 'tone' => $score['tone'] ?? '',
                 'likelihood' => $hide('likelihood') ? null : $r->likelihood, 'severity' => $hide('severity') ? null : $r->severity,
                 'amount' => $seen ? $amount['amount'] : null, 'currency' => $seen && ! $hide('exposureCur') ? $amount['currency'] : null, 'amount_why' => $seen ? $amount['why'] : 'محجوبٌ عنك',
                 'basis' => $hide('exposureBasis') ? null : ($r->exposure_basis ?: null), 'controls' => $hide('controls') ? null : ($r->controls ?: null),
-                'owner_id' => $hide('assigneeId') ? null : ($r->assignee_id ?: null), 'owner_hidden' => $hide('assigneeId'), 'review_on' => $review, 'closed' => $hide('status') ? null : $shut,
+                'owner_id' => $hide('assigneeId') ? null : ($r->assignee_id ?: null), 'owner_hidden' => $hide('assigneeId'), 'review_on' => $review, 'closed' => $dark ? null : $shut,
                 'needs' => match (true) {
-                    $shut => null,
+                    $dark, $shut => null,
                     $review !== null && $review < today()->toDateString() => 'فات موعدُ مراجعته في ' . $review,
                     $score === null => $hide('likelihood') || $hide('severity') ? null : 'لم يُقيَّم: ينقصه الاحتمالُ أو الأثر',
                     $score['score'] >= self::HIGH && $noControls => 'درجتُه عاليةٌ ولا ضابطَ مكتوباً له',
@@ -123,10 +135,12 @@ final class RiskBook
                     $review === null && ! $hide('reviewOn') => 'لا موعدَ لمراجعته',
                     default => null,
                 },
-                'late' => ! $shut && $review !== null && $review < today()->toDateString()];
+                // `null` = لا يُعرف لهذا القارئ، وسببُه في `hidden_note`
+                'late' => $dark || $unseen ? null : ! $shut && $review !== null && $review < today()->toDateString(),
+                'hidden_note' => $dark ? self::DARK : ($unseen ? self::NO_REVIEW : null)];
             $x = array_key_last($out);
-            // ما يُنبَّه عليه ويُسمّى في «هذا الأسبوع» ويُعدّ في المهمّة: تعريفٌ واحد
-            $out[$x]['urgent'] = $out[$x]['late'] || ((int) $out[$x]['score'] >= self::HIGH && $out[$x]['needs'] !== null);
+            // ما يُنبَّه عليه ويُسمّى في «هذا الأسبوع» ويُعدّ في المهمّة: تعريفٌ واحد. ولا يُسمّى خطرٌ لمن حُجبت عنه حالتُه
+            $out[$x]['urgent'] = $out[$x]['late'] === true || ((int) $out[$x]['score'] >= self::HIGH && $out[$x]['needs'] !== null);
         }
         usort($out, fn (array $a, array $b) => [-(int) $a['score'], $a['score'] === null, $a['review_on'] ?? '9999', $a['id']] <=> [-(int) $b['score'], $b['score'] === null, $b['review_on'] ?? '9999', $b['id']]);
 
@@ -140,6 +154,12 @@ final class RiskBook
         if (blank($r->exposure_cur ?? null)) return ['amount' => null, 'currency' => null, 'why' => 'مبلغٌ بلا عملة'];
 
         return ['amount' => (string) BigDecimal::of((string) $r->exposure)->toScale(3, \Brick\Math\RoundingMode::HALF_UP), 'currency' => (string) $r->exposure_cur, 'why' => null];
+    }
+
+    /** ما يُقال مع المجموع لمن لا يعرف أيَّها أُغلق @param list<array<string, mixed>> $rows */
+    public static function totalsNote(array $rows): ?string
+    {
+        return ($rows[0]['hidden_note'] ?? null) === self::DARK ? 'فيه ما قد يكون أُغلق: حالةُ المخاطر محجوبةٌ عنك' : null;
     }
 
     /** مجموعُ المعروف لكلِّ عملةٍ وحدَها، وعددُ ما لا يُعرف @param list<array<string, mixed>> $rows @return array{known: array<string, string>, unknown: int} */

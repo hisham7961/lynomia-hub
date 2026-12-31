@@ -49,12 +49,12 @@
 @elseif ($tab === 'risks')
 @if ($s['risks'] === [])<p class="wq-nil">لا خطرَ مفتوحاً مسجَّلاً لهذه الشركة.</p>
 @else
-<p class="wq-say"><b>التعرّضُ المعروف:</b> @forelse ($s['totals']['known'] as $c => $v)<span class="mono">{{ $money($v, $c) }}</span>{{ $loop->last ? '' : '، ' }}@empty غير معروف@endforelse @if ($s['totals']['unknown'])، و{{ Counted::of($s['totals']['unknown'], 'risk') }} لا يُعرف مبلغُه@endif. كلُّ عملةٍ وحدَها، بلا تحويل.</p>
+<p class="wq-say"><b>التعرّضُ المعروف:</b> @forelse ($s['totals']['known'] as $c => $v)<span class="mono">{{ $money($v, $c) }}</span>{{ $loop->last ? '' : '، ' }}@empty غير معروف@endforelse @if ($s['totals']['unknown'])، و{{ Counted::of($s['totals']['unknown'], 'risk') }} لا يُعرف مبلغُه@endif. كلُّ عملةٍ وحدَها، بلا تحويل.@if ($s['totals']['note']) {{ $s['totals']['note'] }}.@endif</p>
 <div class="tblwrap cb-t"><table class="tbl"><thead><tr><th scope="col">الخطر</th><th scope="col">الدرجة</th><th scope="col">التعرّض</th><th scope="col">المراجعة</th><th scope="col">المسؤول</th></tr></thead><tbody>
     @foreach ($list as $x)<tr><td><a href="{{ route('m.show', ['issues', $x['id']]) }}">{{ $x['title'] }}</a>@if ($x['controls'])<small class="sub cb-l">الضوابط: {{ \Illuminate\Support\Str::limit($x['controls'], 90) }}</small>@endif</td>
-        <td>@if ($x['score'])<span class="bdg {{ $x['tone'] }}">{{ $x['score'] }}/16، {{ $x['band'] }}</span><small class="sub cb-l">{{ $x['likelihood'] }}، أثرُه {{ $x['severity'] }}</small>@else لم يُقيَّم @endif</td>
+        <td>@if ($x['score'])<span class="bdg {{ $x['tone'] }}">{{ $x['score'] }}/16، {{ $x['band'] }}</span><small class="sub cb-l">{{ $x['likelihood'] }}، أثرُه {{ $x['severity'] }}</small>@else {{ $x['score_hidden'] ? 'محجوبةٌ عنك' : 'لم يُقيَّم' }} @endif</td>
         <td>@if ($x['amount'] !== null)<span class="mono">{{ $money($x['amount'], (string) $x['currency']) }}</span><small class="sub cb-l">{{ $x['basis'] ?? 'بلا بيان مصدره' }}</small>@else<small class="sub">{{ $x['amount_why'] }}</small>@endif</td>
-        <td><span class="mono">{{ $x['review_on'] ?? '—' }}</span>@if ($x['needs'])<small class="sub cb-l">{{ $x['needs'] }}</small>@endif</td><td>{{ $his($x) }}</td></tr>@endforeach</tbody></table></div>
+        <td><span class="mono">{{ $x['review_on'] ?? '—' }}</span>@if ($said = $x['needs'] ?? $x['hidden_note'])<small class="sub cb-l">{{ $said }}</small>@endif</td><td>{{ $his($x) }}</td></tr>@endforeach</tbody></table></div>
 {{ $list->links('partials.pagination') }}@endif
 
 @if ($s['closed_bare'] !== [])<details class="wq-more"><summary>مغلقٌ بلا دليلٍ قائم: {{ Counted::of(count($s['closed_bare']), 'risk') }}</summary><p class="wq-nil">أُغلق قبل أن يُطلب الدليل، أو سقط دليلُه بعد إغلاقه. أسنِد دليلَه أو أعد فتحَه.</p><ul>@foreach (array_slice($s['closed_bare'], 0, 50) as $x)<li><a href="{{ route('m.show', ['issues', $x['id']]) }}#proof">{{ $x['title'] }}</a></li>@endforeach</ul></details>@endif
