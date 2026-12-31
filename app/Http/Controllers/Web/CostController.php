@@ -58,9 +58,10 @@ class CostController extends Controller
         $one = $r->query('p');
         if ($one) {
             $p = hub_scope(Project::query(), 'projects')->findOrFail($one);
-            RecordReads::saw('projects', (string) $p->id, 'costs', ['name', 'budget', 'cost']);
+            $sees = ProjectEconomics::sees();
+            RecordReads::saw('projects', (string) $p->id, 'costs', array_keys(array_filter(['name' => true, 'budget' => $sees['budget'], 'cost' => $sees['direct']])));
 
-            return view('costs.project', ['p' => $p, 'sees' => $sees = ProjectEconomics::sees(),
+            return view('costs.project', ['p' => $p, 'sees' => $sees,
                 'pl' => ProjectEconomics::plFor($p->id, $sees, (bool) $r->query('fresh'))]);
         }
 
@@ -80,7 +81,7 @@ class CostController extends Controller
             $tot['delay']   += $x['pl']['delay']['cost'];
         }
         $tot['margin'] = $tot['revenue'] > 0 ? round($tot['profit'] / $tot['revenue'] * 100, 1) : null;
-        RecordReads::saw('projects', $rows->pluck('p.id'), 'costs', ['name', 'status', 'cost']);
+        RecordReads::saw('projects', $rows->pluck('p.id'), 'costs', array_keys(array_filter(['name' => true, 'status' => true, 'cost' => ProjectEconomics::sees()['direct']])));
 
         // **الربحُ والهامشُ لا يُبنيان على مجموعٍ مخلوط بصمت**: العملةُ في هذا
         // النظام لصيقةٌ لا تحويل، فمشروعٌ فواتيرُه بالدولار ومشروعٌ بالدينار

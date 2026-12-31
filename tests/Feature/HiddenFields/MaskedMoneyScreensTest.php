@@ -271,7 +271,7 @@ class MaskedMoneyScreensTest extends TestCase
         $this->assertSame(0, \App\Models\SignRequest::count());
         $this->actingAs($u)->post(route('esign.store'), $data + ['vars' => ['المبلغ' => '5', 'هاتف_الطرف_الثاني' => '6']])->assertSessionHasNoErrors();
         $this->actingAs($this->owner)->post(route('esign.store'), $data)->assertSessionHasNoErrors();
-        $this->assertEqualsCanonicalizing(['قيمة العقد 5 مع عميل العقد، هاتفه 6', 'قيمة العقد 644,071 مع عميل العقد، هاتفه +96555512377'], \App\Models\SignRequest::pluck('body')->all());
+        $this->assertEqualsCanonicalizing(['قيمة العقد 5 مع عميل العقد، هاتفه 6', 'قيمة العقد 644,071.000 مع عميل العقد، هاتفه +96555512377'], \App\Models\SignRequest::pluck('body')->all());
     }
 
     /* ───────── بطاقاتُ السجلّات ───────── */

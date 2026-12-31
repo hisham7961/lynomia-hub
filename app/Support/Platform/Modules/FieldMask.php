@@ -88,6 +88,13 @@ final class FieldMask
         'تحويل عرض إلى مشروع' => ['quotes' => ['projectId']],
         'قبول عرض سعر' => ['quotes' => ['status']],
         'تسجيل بالمسح' => ['assets' => ['productId']],
+        'قضية قرار' => ['decisions' => ['status']],
+        'نسخة مكتوبة' => ['policies' => ['status', 'ver']],
+        'رفض موافقة عبر التوقيع الإلكتروني' => ['approvals' => ['status']],
+        'استثناء المالك: خطوةُ غيره في سلسلة الموافقة' => ['approvals' => ['status', 'chain']],
+        'إسناد مهمة إلى موظف رقمي' => ['tasks' => ['assigneeId']],
+        'سحب مهمة من موظف رقمي' => ['tasks' => ['assigneeId']],
+        'إعادة تشغيل عمل موظف رقمي' => ['tasks' => ['assigneeId']],
     ];
 
     /** اسمُ قيد التدقيق كما يُعرض: يُحجب بحجب عنوان السجلّ، وبحجب ما كتبه الفعلُ فيه */
@@ -122,7 +129,8 @@ final class FieldMask
         return $u !== null && self::hidden($module, $keys, $u);
     }
 
-    private const MONEY = '/\d[\d,]*\.\d{2,3}(?: [^\s():]+)?/u';
+    /** مبلغٌ كما يكتبه `Currency::text`: بمنازله وعملته، وعملةٌ بلا منازل تُعرف برمزها */
+    private const MONEY = '/\d[\d,]*(?:\.\d{2,}(?: [^\s():]+)?| (?:JPY|KRW|VND|CLP|ISK)\b)/u';
 
     /**
      * إشعارٌ يكتب نصُّه قيمةَ حقل: نوعُه في وحدته ⇒ [الحقولُ التي يقولها، موضعُ القيمة في نصّه].
