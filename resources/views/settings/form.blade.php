@@ -141,7 +141,8 @@
                     $type  = ! empty($meta['sensitive']) ? 'pass' : ($meta['type'] ?? 'text');   // السرُّ لا يُرسَم حقلاً ظاهراً
                     // القيمة قد تعود مركّبة (عمود value مصبوبٌ array والمنصِّب يبذر خرائط)
                     $val   = \App\Http\Controllers\Web\SettingController::displayValue(old($input, $values[$key] ?? ''));
-                    $on    = in_array($val, ['1', 1, true], true);
+                    // ما لم يُضبط يُرسَم بما يسري: كان المفعَّلُ افتراضاً يُرسَم مطفأً، فيُطفئه أوّلُ حفظٍ للصفحة ولو لم يُمسّ
+                    $on    = in_array($val === '' ? ($facts[$key]['effective'] ?? '') : $val, ['1', 1, true], true);
                     $risky = trim((string) ($meta['risk'] ?? '')) !== '';
                     $hay   = $key . ' ' . ($meta['label'] ?? '') . ' ' . ($meta['effect'] ?? '') . ' ' . ($meta['risk'] ?? '');
                     // (WP-9.1) «ما افتراضيّه؟ ما الساري؟ من أين؟» — ولا قيمةَ بيئةٍ ولا سرٍّ هنا
