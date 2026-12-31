@@ -223,13 +223,15 @@ class AccountTakeoverReviewTest extends TestCase
         $risky = Role::create(['name' => 'مصدّر', 'scope' => 'all', 'flags' => ['exp' => 1], 'matrix' => ['tasks' => ['v' => 1]]]);
         $this->owner->forceFill(['password' => 'Owner!2026xyz'])->saveQuietly();
         $next = route('users.create', [], false);
-        $this->actingAs($this->owner->fresh())->post(route('users.store'), ['name' => 'مكتوبٌ من قبل', 'email' => 'typed@test.local', 'status' => 'نشط',
-            'role_id' => $risky->id, 'password' => 'Fresh!2026xyz'])->assertRedirectContains('stepup');
-        $this->assertArrayNotHasKey('password', (array) session('_old_input'));
-        $this->get(route('stepup.show', ['next' => $next]))->assertOk();
-        $this->post(route('stepup.verify'), ['answer' => 'خطأ', 'next' => $next]);
-        $this->get(route('stepup.show', ['next' => $next]))->assertOk();
-        $this->post(route('stepup.verify'), ['answer' => 'Owner!2026xyz', 'next' => $next])->assertRedirect($next);
+        $ask = $this->actingAs($this->owner->fresh())->post(route('users.store'), ['name' => 'مكتوبٌ من قبل', 'email' => 'typed@test.local', 'status' => 'نشط',
+            'role_id' => $risky->id, 'password' => 'Fresh!2026xyz'])->assertRedirectContains('stepup')->headers->get('Location');
+        $this->assertStringNotContainsString('Fresh!2026xyz', json_encode(session()->all()));
+        parse_str((string) parse_url((string) $ask, PHP_URL_QUERY), $q);
+        $this->get($ask)->assertOk();
+        $this->getJson(route('dashboard'));                                  // نبضةٌ من صفحة التأكيد تمحو ما يعيش طلباً واحداً
+        $this->from($ask)->post(route('stepup.verify'), ['answer' => 'خطأ', 'next' => $next, 'typed' => $q['typed']])->assertRedirect($ask);
+        $this->get($ask)->assertOk();
+        $this->post(route('stepup.verify'), ['answer' => 'Owner!2026xyz', 'next' => $next, 'typed' => $q['typed']])->assertRedirect($next);
         $this->get($next)->assertOk()->assertSee('مكتوبٌ من قبل')->assertSee('typed@test.local')->assertDontSee('Fresh!2026xyz');
         $this->get($next)->assertOk()->assertDontSee('مكتوبٌ من قبل');       // مرّةً واحدة
     }

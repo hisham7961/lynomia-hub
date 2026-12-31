@@ -3,6 +3,7 @@
 namespace App\Support\Security;
 
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /**
  * تصعيد المصادقة (Step-Up) — إعادةُ تحقّقٍ قبل الأفعال الحسّاسة (المرحلة ج).
@@ -17,6 +18,9 @@ class StepUp
 {
     /** مفتاح ختم النافذة في الجلسة */
     protected const KEY = 'stepup.ok_until';
+
+    /** ما كُتب في النموذج قبل السؤال: `keep` يحفظه و`typed` يعيده */
+    private const TYPED = 'stepup.typed';
 
     /**
      * **فعلُ التدقيقِ لفشلِ التصعيد — صياغةٌ واحدةٌ يملكها هذا الصنف.**
@@ -48,6 +52,34 @@ class StepUp
         $until = (int) session(self::KEY, 0);
 
         return $until > 0 && $until >= now()->timestamp;
+    }
+
+    /**
+     * يحفظ ما كُتب في النموذج قبل السؤال ويعيد معرّفَه، يحمله رابطُ التأكيد. ولا تُحفظ كلمةُ مرورٍ ولا ملفّ.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function keep(array $input): string
+    {
+        $secret = ['password', 'password_confirmation', 'current_password', '_token'];
+        session([self::TYPED => ['id' => $id = Str::random(16), 'input' => array_diff_key($input, array_flip($secret))]]);
+
+        return $id;
+    }
+
+    /**
+     * ما كُتب في النموذج قبل هذا السؤال، يُسلَّم مرّةً. في الجلسة نفسِها لا في `withInput`: نبضةُ الإشعارات من صفحة
+     * التأكيد تمحو ما يعيش طلباً واحداً. وبمعرّف السؤال، فلا يملأ ما كُتب قبل ساعةٍ نموذجاً عاد إليه من سؤالٍ آخر.
+     *
+     * @return array<string, mixed>
+     */
+    public static function typed(string $id): array
+    {
+        $kept = session(self::TYPED);
+        if ($id === '' || ! is_array($kept) || $kept['id'] !== $id) return [];
+        session()->forget(self::TYPED);
+
+        return $kept['input'];
     }
 
     /** يختم نافذةً جديدة بعد نجاح التحقّق */

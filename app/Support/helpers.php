@@ -948,9 +948,6 @@ if (! function_exists('hub_require_stepup')) {
     {
         if (\App\Support\Security\StepUp::fresh()) return null;
 
-        // نموذجٌ طويلٌ عُبّئ لا يعود فارغاً بعد التأكيد: ما كُتب يبقى حتى يُعرض، ولا تُحفظ منه كلمةُ مرور ولا ملفّ
-        if ($keepForm && request()->hasSession()) request()->flashExcept(['password', 'password_confirmation', '_token', ...array_keys(request()->allFiles())]);
-
         // وجهةُ العودة بعد التأكيد: `stepup.verify` يُعيد التوجيه بـGET، فلا يصحّ أن
         // تكون الوجهةُ مسارَ الفعل نفسِه إن كان POST/PUT/DELETE (ترحيلٌ، تصعيدٌ…) —
         // وإلا ردَّ الخادمُ 405 بعد إدخال كلمة المرور. للأفعال غير الآمنة نعود إلى
@@ -975,6 +972,8 @@ if (! function_exists('hub_require_stepup')) {
             return \App\Support\Platform\Api::error(\App\Support\Platform\Api::STEP_UP_REQUIRED, 428,
                 'يتطلب تأكيدَ الهوية', null, ['stepup' => true, 'url' => $url]);
         }
+        // نموذجٌ طويلٌ عُبّئ لا يعود فارغاً بعد التأكيد
+        if ($keepForm) $url .= '&typed=' . \App\Support\Security\StepUp::keep($req->input());
 
         return redirect($url);
     }
