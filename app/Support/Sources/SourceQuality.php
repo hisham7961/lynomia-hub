@@ -8,6 +8,7 @@ use App\Models\Mirror\OdooCompany;
 use App\Models\Mirror\OdooSyncReject;
 use App\Models\User;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 use App\Support\Sources\Odoo\RowRejected;
 use App\Support\Sources\Odoo\SourceCheck;
 use Illuminate\Support\Collection;
@@ -31,7 +32,7 @@ final class SourceQuality
     /** الشركاتُ التي يُعرض حالُها: للمالك كلُّ مربوطةٍ ولو لم تُفعَّل، ولغيره ما يقرأ أرقامَه @return array<string, string> */
     public static function companies(?User $u): array
     {
-        if (MirrorScope::denied($u) !== null) return [];
+        if (MirrorScope::denied($u) !== null || ! SchemaCache::hasTable('odoo_companies')) return [];
         $ids = hub_is_owner($u) ? OdooCompany::query()->whereNull('removed_at')->whereNotNull('company_id')->whereIn('connection_id', \App\Models\OdooConnection::query()->select('id'))
             ->distinct()->orderBy('company_id')->pluck('company_id')->all() : MirrorScope::hubCompanies($u);
 

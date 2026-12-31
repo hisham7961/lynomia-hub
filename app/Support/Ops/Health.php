@@ -398,19 +398,21 @@ final class Health
             $frozen = array_keys(array_filter(['exports' => (string) setting('security.freeze_exports', '0') === '1', 'tokens' => (string) setting('security.freeze_tokens', '0') === '1']));
             // (WP-6.1) عمودُ `kind` المفهرسُ بدل مسح meta بـLIKE — فحصُ الصحة يعمل في
             // كل نبضة؛ والصفوفُ القديمة (العمودُ فارغ) تُلتقط بسقوطٍ إلى meta
-            $incidents = Schema::hasTable('incidents')
-                ? (int) DB::table('incidents')->whereNull('deleted_at')->whereNotIn('status', ['مغلق بتقرير', 'مُستعاد'])
+            $ids = Schema::hasTable('incidents')
+                ? DB::table('incidents')->whereNull('deleted_at')->whereNotIn('status', ['مغلق بتقرير', 'مُستعاد'])
                     ->when(hub_has_col('incidents', 'kind'),
                         fn ($q) => $q->where(fn ($w) => $w->where('kind', 'security')
                             ->orWhere(fn ($o) => $o->whereNull('kind')->where('meta', 'like', '%"kind"%security%'))),
                         fn ($q) => $q->where('meta', 'like', '%"kind"%security%'))
-                    ->count() : 0;
+                    ->orderBy('id')->pluck('id')->map('strval')->all() : [];
+            $incidents = count($ids);
+            $open = ['open_security_incidents' => $incidents, 'incident_ids' => $ids, 'frozen' => $frozen];
             $chain = Audit::verifyTail(30);
             $chainState = Audit::chainState($chain);
             if ($lock) return self::c(self::MAINTENANCE, 'الأمن', 'قفل طوارئ مفعّل', ['lockdown' => true, 'frozen' => $frozen]);
             if ($chainState === 'bad') {
-                return self::c(self::UNAVAILABLE, 'الأمن', 'سلسلة التدقيق مكسورة — ' . $chain['why'],
-                    ['chain' => $chain, 'chain_state' => 'bad', 'chain_ok' => false]);
+                return self::c(self::UNAVAILABLE, 'الأمن', 'سلسلة التدقيق مكسورة — ' . $chain['why'] . ($incidents ? " · {$incidents} حادثة أمنية مفتوحة" : ''),
+                    ['chain' => $chain, 'chain_state' => 'bad', 'chain_ok' => false] + $open);
             }
             // **«السلسلةُ سليمة» قولٌ لا يُقال إلا بعد فحصٍ جرى** (الجولة ٣ · V5):
             // كان `chain_ok => true` مكتوباً حرفيّاً في الصفّ، وكان `! $chain['ok']`
@@ -418,14 +420,12 @@ final class Health
             // مُعلَن: الخدمةُ تعمل وضمانُ عدم العبث بلا فاحصٍ يعمل.
             if ($chainState === 'unknown') {
                 return self::c(self::DEGRADED, 'الأمن', 'تعذّر فحصُ سلسلة التدقيق — ' . $chain['why'],
-                    ['chain' => $chain, 'chain_state' => 'unknown', 'chain_ok' => null,
-                     'open_security_incidents' => $incidents, 'frozen' => $frozen]);
+                    ['chain' => $chain, 'chain_state' => 'unknown', 'chain_ok' => null] + $open);
             }
             $st = ($incidents || $frozen) ? self::DEGRADED : self::HEALTHY;
 
             return self::c($st, 'الأمن', $incidents ? "{$incidents} حادثة أمنية مفتوحة" : ($frozen ? 'مفاتيح طوارئ مفعّلة: ' . implode('، ', $frozen) : 'لا حوادث مفتوحة والسلسلة سليمة'),
-                ['open_security_incidents' => $incidents, 'frozen' => $frozen,
-                 'chain_ok' => true, 'chain_state' => 'ok']);
+                $open + ['chain_ok' => true, 'chain_state' => 'ok']);
         } catch (\Throwable $e) {
             return self::c(self::UNKNOWN, 'الأمن', 'تعذّر الفحص', []);
         }

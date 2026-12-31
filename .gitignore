@@ -15,6 +15,8 @@
 !/storage/framework/sessions/.gitkeep
 /storage/framework/views/*
 !/storage/framework/views/.gitkeep
+# قفلُ ختم الملفات: يكتبه الخادم، وcPanel لا ينشر من مجلدٍ فيه ملفٌّ لا يعرفه git
+/storage/framework/resealing.lock
 /storage/app/*
 !/storage/app/.gitkeep
 

@@ -21,6 +21,7 @@ class SignalState extends Model
         'snoozed_until' => 'datetime',
         'at' => 'datetime',
         'last_seen_at' => 'datetime',
+        'said' => 'array',
     ];
 
     /** هل يخفي هذا التصرّفُ الإشارةَ الآن؟ (مرفوضةٌ دائماً، مؤجَّلةٌ حتى موعدها) */

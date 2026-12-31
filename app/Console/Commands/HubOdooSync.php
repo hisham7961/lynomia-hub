@@ -6,6 +6,7 @@ use App\Models\Mirror\OdooSyncRun;
 use App\Models\OdooConnection;
 use App\Support\Metrics\Commerce\Warm;
 use App\Support\Ops\Health;
+use App\Support\Platform\SchemaCache;
 use App\Support\Sources\Odoo\MirrorSync;
 use App\Support\Sources\Odoo\ReadModels;
 use Illuminate\Console\Command;
@@ -27,6 +28,7 @@ class HubOdooSync extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('odoo_sync_runs')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد، ولا يُقال «تعثّر»
         $t0 = microtime(true);
         $entity = trim((string) $this->option('entity')) ?: null;
         if ($entity !== null && ! isset(ReadModels::SPECS[$entity])) {

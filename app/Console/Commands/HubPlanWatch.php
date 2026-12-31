@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Support\Insights\Strategy\PlanWatch;
 use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
 
 /** موعدُ مراجعة الخطط وما تأخر فيها، كلَّ صباح. وعطلُ خطةٍ لا يوقف البقيّة. */
@@ -18,6 +19,7 @@ class HubPlanWatch extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('strategic_plans')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد، ولا يُقال «تعثّر»
         $t0 = microtime(true);
         $failed = 0;
         foreach (PlanWatch::plans() as $p) {

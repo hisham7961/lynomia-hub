@@ -194,6 +194,26 @@ final class KpiMath
         return $flat($x) === $flat($y);
     }
 
+    /**
+     * **العملةُ الوحيدةُ التي كُتبت بها مبالغُ هذه المعادلة قطّ** (والمحذوفُ منها)، و`null` إن تعدّدت: بها تُقرأ لقطةٌ
+     * قديمةٌ لم تُحفظ عملتُها. و`''` حين لا مبلغَ فيها أصلاً.
+     */
+    public static function onlyCurrency(array $formula): ?string
+    {
+        $seen = [];
+        foreach (($formula['combine'] ?? 'none') === 'none' ? ['a'] : ['a', 'b'] as $side) {
+            $m = (array) ($formula[$side] ?? []);
+            $def = hub_mod(hub_str($m['module'] ?? ''));
+            $f = collect($def['fields'] ?? [])->firstWhere('key', hub_str($m['col'] ?? ''));
+            if (! $def || ! ($f['money'] ?? false)) continue;
+            $curs = SchemaCache::hasColumn($def['table'], 'currency')
+                ? DB::table($def['table'])->where($f['col'], '!=', 0)->distinct()->pluck('currency')->all() : [null];
+            foreach ($curs as $c) $seen[Currency::canon($c)] = true;
+        }
+
+        return count($seen) > 1 ? null : (string) array_key_first($seen);
+    }
+
     /** أناتجُ هذه المعادلةِ **مبلغ**؟ — مالٌ وحدَه أو يُجمَع ويُطرَح أو يُقسَم على عدد، لا نسبةٌ بين مالَين */
     public static function isMoney(array $formula): bool
     {

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\DateRange;
 use App\Support\Metrics\MetricRegistry;
 use App\Support\Metrics\SalesMetrics;
 use App\Support\Metrics\SalesQuestion;
@@ -204,7 +205,7 @@ class CeoBoard
      * كلُّ شركةٍ وحدَها بعملتها: لا يُجمع بينهما هنا. والمجهولُ يقول سببَه.
      *
      * @param  ?string  $only  الشركةُ المختارةُ في المبدّل
-     * @return array{rows: list<array{name: string, cards: list<array<string, mixed>>}>, more: int}
+     * @return array{rows: list<array{name: string, cards: list<array<string, mixed>>}>, more: int, period: string, before: string}
      */
     public static function sales(User $u, ?string $only = null): array
     {
@@ -212,13 +213,18 @@ class CeoBoard
         if ($only !== null) $companies = array_intersect_key($companies, [$only => true]);
 
         $rows = [];
+        $range = SalesScreen::preset('month');
         foreach (array_slice($companies, 0, self::SALES_COMPANIES, true) as $id => $name) {
-            $f = SalesScreen::filters(['company' => $id], $companies)['f'] ?? [];
             $rows[] = ['name' => $name, 'cards' => array_map(fn (string $metric) => SalesMetrics::compare($u,
-                new SalesQuestion($metric, $id, $f['from'], $f['to'], $f['compare'], null, 1, $f['span']))->toArray(), array_keys(MetricRegistry::all()))];
+                new SalesQuestion($metric, $id, $range->from(), $range->to(), DateRange::PREVIOUS, null, 1, $range->kind))->toArray(), array_keys(MetricRegistry::all()))];
         }
 
-        return ['rows' => $rows, 'more' => max(0, count($companies) - self::SALES_COMPANIES)];
+        // أوّلَ يومٍ في الشهر الفترةُ شهرٌ مضى كاملاً، ومقابلُه الذي قبله كاملاً: فتُسمّى باسمها لا «من أول الشهر»
+        $begun = $range->start->isSameMonth(now(config('app.timezone')));
+
+        return ['rows' => $rows, 'more' => max(0, count($companies) - self::SALES_COMPANIES),
+            'period' => $begun ? 'من أول الشهر إلى أمس' : $range->start->locale('ar')->translatedFormat('F Y') . ' كاملاً',
+            'before' => $begun ? 'الشهر السابق للأيام نفسها' : 'الشهر الذي قبله كاملاً'];
     }
 
     /**

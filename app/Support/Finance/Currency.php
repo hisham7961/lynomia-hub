@@ -85,6 +85,18 @@ class Currency
         return number_format((float) $amount, $places);
     }
 
+    /**
+     * **سعرُ الوحدة كما اتُّفق عليه**: بمنازل عملته على الأقلّ (أو `$least` لمستندٍ يطبع كلَّ مبالغه بأكثر)، وما كُتب
+     * بعدها يُطبع. «٠٫٠٤٥ دولار» لألف رسالةٍ خمسةٌ وأربعون، ومن يقرأ «٠٫٠٥» يحسبها خمسين.
+     */
+    public static function price(float|int|string|null $amount, ?string $cur = null, int $least = 0): string
+    {
+        if ($amount === null || $amount === '') return '—';
+        $typed = strlen(rtrim(substr(number_format((float) $amount, 6, '.', ''), -6), '0'));
+
+        return number_format((float) $amount, max($typed, $least, self::decimals($cur)));
+    }
+
     /** يُبطل المخبأ — تستدعيه الشاشةُ بعد إدخالِ سعرٍ، والاختبارات */
     public static function flush(): void
     {

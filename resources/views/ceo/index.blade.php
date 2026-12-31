@@ -99,7 +99,7 @@
     <h3>الإيراد</h3>
     {{-- من السجلِّ الذي تقرؤه شاشةُ «مبيعات الشركة»، فالرقمُ هنا هو رقمُها. وكلُّ شركةٍ وحدَها: لا تُجمع عملتان --}}
     @if ($sales['rows'])
-        <h4>المبيعات في أودو، من أول الشهر إلى أمس</h4>
+        <h4>المبيعات في أودو، {{ $sales['period'] }}</h4>
         <ul class="dz-sales">
             @foreach ($sales['rows'] as $co)
                 {{-- ما يقال عن الرقمين معاً يقال مرّةً تحتهما --}}
@@ -113,7 +113,7 @@
                         @if ($c['state'] === 'ok')
                             @if ($top > 0)<span class="pair" aria-hidden="true">@foreach (['current', 'previous'] as $k)<i style="--w:{{ max(0, round((float) $c[$k] / $top * 100, 1)) }}%"></i>@endforeach</span>@endif
                             <small>@if ($c['pct'] !== null)@include('partials.change', ['dir' => $c['direction'], 'pct' => $c['pct'], 'good' => 'up'])@endif
-                                الشهر السابق للأيام نفسها: @money($c['previous'], $unit)</small>
+                                {{ $sales['before'] }}: @money($c['previous'], $unit)</small>
                         @elseif ($c['current'] !== null)
                             <small>{{ $c['reason'] }}</small>
                         @endif

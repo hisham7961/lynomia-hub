@@ -78,6 +78,12 @@ final class OneCause
         return array_values(array_unique([...$out, ...array_map('strval', (array) ($s['causes'] ?? []))]));
     }
 
+    /** ما يقوله سوى اسمه: «المجدولات» تقول أيَّها وقف. وفارغٌ لمن لا شيءَ وراءه @return list<string> */
+    public static function says(array $s): array
+    {
+        return array_values(array_diff(self::causes($s), [(string) ($s['key'] ?? '')]));
+    }
+
     /**
      * ما لم تقله الصفحةُ بعد: تُسقط ما قالته في موضعٍ آخر منها.
      *

@@ -35,8 +35,14 @@ final class ModuleQuery
         $trash = $r->boolean('trash') && hub_can(auth()->user(), $def['key'] ?? '', 'd');
         $q = $trash ? $class::onlyTrashed() : $class::query();
         $q = hub_scope($q, $def['key'] ?? '');          // نطاق المشاريع للحسابات المحدودة
-        $q = hub_company_scope($q, $def['key'] ?? '');  // الشركة النشطة من الشريط العلوي
-        $q = hub_client_scope($q, $def['key'] ?? '');   // مساحة عمل العميل من الشريط العلوي
+        // `?org=1` من رابطِ رقمٍ عُدَّ على كلِّ ما يراه قارئُه (مؤشّرٌ مثلاً): المبدّلُ تصفيةُ عرضٍ لا عزل، فيُرفع هنا ويُقال
+        if (! $r->boolean('org')) {
+            $q = hub_company_scope($q, $def['key'] ?? '');  // الشركة النشطة من الشريط العلوي
+            $q = hub_client_scope($q, $def['key'] ?? '');   // مساحة عمل العميل من الشريط العلوي
+        } elseif (session('hub.company') || session('hub.client')) {
+            $filters[] = ['key' => 'org', 'label' => 'المعروض', 'val' => '1', 'name' => 'كل الشركات والعملاء',
+                          'rmurl' => $r->fullUrlWithQuery(['org' => null, 'page' => null])];
+        }
 
         if ($term = hub_str($r->input('q'))) $q->search($term);
 

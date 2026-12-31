@@ -46,6 +46,22 @@ class CurrencyFiguresTest extends TestCase
         $this->assertSame($shown, Currency::text($amount, $cur));
     }
 
+    /** سعرُ الوحدة يُطبع كما اتُّفق عليه: مقرَّباً لا يساوي إجماليَّه حين تُضرب فيه الكمية */
+    public function test_سعرُ_الوحدة_لا_يُقرَّب(): void
+    {
+        foreach ([[0.045, 'دولار', 0, '0.045'], ['0.0125', 'USD', 0, '0.0125'], [12.5, 'دولار', 0, '12.50'], [12.5, 'د.ك', 0, '12.500'], [12.5, 'دولار', 3, '12.500'],
+            [0.0455, 'د.ك', 3, '0.0455'], [1500, 'JPY', 0, '1,500'], [0.1 + 0.2, 'USD', 0, '0.30'], [0, 'USD', 0, '0.00'], [null, 'USD', 0, '—'], ['', 'USD', 0, '—']] as [$amount, $cur, $least, $shown]) {
+            $this->assertSame($shown, Currency::price($amount, $cur, $least));
+        }
+
+        $this->seedCore();
+        $this->actingAs($this->owner);
+        $q = Quote::create(['title' => 'رسائل', 'currency' => 'دولار', 'status' => 'مسودة', 'items' => "رسالة نصّية | 1000 | 0.0455\nإعداد | 1 | 12.5\nبلا سعر | 2"]);
+        $this->get(route('quotes.doc', $q->id))->assertOk()->assertSeeInOrder(['رسالة نصّية', '0.0455', '45.500', 'إعداد', '12.500', '12.500', 'بلا سعر', '—', '—']);
+        $p = \App\Models\Purchase::create(['title' => 'رسائل', 'doc_no' => 'PO-1', 'currency' => 'دولار', 'status' => 'مسودة', 'amount' => 45.5, 'items' => 'رسالة نصّية | 1000 | 0.0455']);
+        $this->get(route('purchases.doc', $p->id))->assertOk()->assertSeeInOrder(['رسالة نصّية', '0.0455', '45.500']);
+    }
+
     public function test_عملةُ_المنشأة_تحكم_ما_لم_تُكتب_عملتُه(): void
     {
         $this->seedCore();
