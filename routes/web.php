@@ -21,9 +21,9 @@ Route::middleware('auth')->get('s/{code}', [\App\Http\Controllers\Web\StationCon
     ->where('code', '[A-Za-z0-9]+-[A-Za-z0-9-]+')->name('stations.code');
 
 // ── الوجه العام لغرفة البيانات (بلا تسجيل دخول — الرمز هو المفتاح) ──
-Route::get('s/{token}', [DataRoomController::class, 'show'])->name('share.show');
-Route::post('s/{token}', [DataRoomController::class, 'unlock'])->name('share.unlock')->middleware('throttle:10,1');
-Route::get('s/{token}/file', [DataRoomController::class, 'file'])->name('share.file');
+Route::get('s/{token}', [DataRoomController::class, 'show'])->name('share.show')->middleware('by.link:share');
+Route::post('s/{token}', [DataRoomController::class, 'unlock'])->name('share.unlock')->middleware(['throttle:10,1', 'by.link:share']);
+Route::get('s/{token}/file', [DataRoomController::class, 'file'])->name('share.file')->middleware('by.link:share');
 
 // ── فحص صحي عام لمراقبات Uptime (بلا تسجيل دخول) ──
 // **بلا وسطاء الجلسة والصيانة** (v2.399): كان وضعُ الصيانة يردّ صفحةَ HTML ٥٠٣ على المسبار
@@ -105,7 +105,7 @@ Route::get('login/sso/back', [\App\Http\Controllers\Web\SsoController::class, 'b
 // الويبهوك الوارد — سطحٌ عامٌّ يُصادَق بالرمز في الرابط + توقيع HMAC اختياريّ، ومعه رسائلُ مزوّدي «الموصلات»
 // (خانقُه المسمّى في ConnectServiceProvider: ١٢٠ بالدقيقة لكلِّ عنوانٍ كما كان، وللمزوّدين سقفٌ لكلِّ رابط)
 Route::post('hook/{token}', [\App\Http\Controllers\Web\InboundHookController::class, 'receive'])
-    ->name('hook.receive')->middleware('throttle:hook');
+    ->name('hook.receive')->middleware(['throttle:hook', 'by.link:hook']);
 
 // مفاتيحُ المرور — الدخولُ بلا كلمة سر (زائر): خياراتٌ ثم تحقّق
 Route::post('passkey/login/options', [\App\Http\Controllers\Web\PasskeyController::class, 'loginOptions'])
@@ -116,28 +116,30 @@ Route::post('passkey/login/verify', [\App\Http\Controllers\Web\PasskeyController
 // تفعيلُ حساب العميل — عامٌّ (ما قبل المصادقة)، برموزٍ لمرّةٍ ومقيَّدةٍ بالمعدّل
 // (Work OS · الطور B · WP-B.1 · §12). حدُّ المعدّل يحاكي حدَّ الدخول (web.php:78):
 // العميلُ يفتح الرابطَ، يُدخل الرمزَ، ثم يضع كلمةَ سرّه بنفسه — لا كلمةَ سرٍّ تُرسَل.
-Route::middleware('throttle:10,1')->group(function () {
+Route::middleware(['throttle:10,1', 'by.link:activate'])->group(function () {
     Route::get('activate/{token}', [ActivationController::class, 'show'])->name('activate.show');
     Route::post('activate/{token}/otp', [ActivationController::class, 'otp'])->name('activate.otp');
     Route::post('activate/{token}/set', [ActivationController::class, 'set'])->name('activate.set');
 });
 
 // استردادُ حسابٍ ذي صلاحية: رابطٌ يفعّل خطوتين جديدتين ولا يُدخل، ورابطٌ يوقفه. كلاهما من بريد صاحبه
-Route::middleware('throttle:20,1')->group(function () {
+Route::middleware(['throttle:20,1', 'by.link:recover'])->group(function () {
     Route::get('recover/{token}', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'link'])->name('recover.show');
     Route::post('recover/{token}', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'finish'])->name('recover.finish');
     Route::get('recover/{token}/stop', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'stopPage'])->name('recover.stop');
     Route::post('recover/{token}/stop', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'stop'])->name('recover.stop.do');
 });
 
-Route::get('sign/{token}', [\App\Http\Controllers\Web\EsignController::class, 'show'])->name('sign.show');
-Route::post('sign/{token}/otp', [\App\Http\Controllers\Web\EsignController::class, 'sendOtp'])->name('sign.otp')->middleware('throttle:6,10');
-Route::post('sign/{token}/unlock', [\App\Http\Controllers\Web\EsignController::class, 'unlock'])->name('sign.unlock');
-Route::post('sign/{token}', [\App\Http\Controllers\Web\EsignController::class, 'sign'])->name('sign.sign');
-Route::post('sign/{token}/decline', [\App\Http\Controllers\Web\EsignController::class, 'decline'])->name('sign.decline');
-Route::get('sign/{token}/doc', [\App\Http\Controllers\Web\EsignController::class, 'clientDoc'])->name('sign.doc');
-Route::get('sign/{token}/certificate', [\App\Http\Controllers\Web\EsignController::class, 'clientCertificate'])->name('sign.cert');
-Route::get('sign/{token}/pdf', [\App\Http\Controllers\Web\EsignController::class, 'clientPdf'])->name('sign.pdf');
+Route::middleware('by.link:sign')->group(function () {   // الرمزُ يخوّل، لا من في الجلسة
+    Route::get('sign/{token}', [\App\Http\Controllers\Web\EsignController::class, 'show'])->name('sign.show');
+    Route::post('sign/{token}/otp', [\App\Http\Controllers\Web\EsignController::class, 'sendOtp'])->name('sign.otp')->middleware('throttle:6,10');
+    Route::post('sign/{token}/unlock', [\App\Http\Controllers\Web\EsignController::class, 'unlock'])->name('sign.unlock');
+    Route::post('sign/{token}', [\App\Http\Controllers\Web\EsignController::class, 'sign'])->name('sign.sign');
+    Route::post('sign/{token}/decline', [\App\Http\Controllers\Web\EsignController::class, 'decline'])->name('sign.decline');
+    Route::get('sign/{token}/doc', [\App\Http\Controllers\Web\EsignController::class, 'clientDoc'])->name('sign.doc');
+    Route::get('sign/{token}/certificate', [\App\Http\Controllers\Web\EsignController::class, 'clientCertificate'])->name('sign.cert');
+    Route::get('sign/{token}/pdf', [\App\Http\Controllers\Web\EsignController::class, 'clientPdf'])->name('sign.pdf');
+});
 Route::match(['get', 'post'], 'verify', [\App\Http\Controllers\Web\EsignController::class, 'verify'])->name('sign.verify');
 // فتحُ الوثيقة الموقّعة مباشرةً بمسح QR المطبوع عليها — عامٌّ بلا حساب، للموقّعة
 // فقط، مقيّدٌ بالمعدّل. الرمزُ مطبوعٌ على الوثيقة فحاملُها يملكها أصلاً.

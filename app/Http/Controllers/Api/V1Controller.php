@@ -194,8 +194,7 @@ class V1Controller extends ModuleController
         }
         $r->validate($rules, [], $this->attrs($def));
         if (($pf = hub_project_field($module)) && in_array($pf['key'], $keys, true)) $this->guardProject($r, $module);
-        $cf = collect($def['fields'])->first(fn ($f) => ($f['type'] ?? '') === 'ref' && ($f['ref'] ?? '') === 'companies' && empty($f['multi']));
-        if ($cf && in_array($cf['key'], $keys, true)) $this->guardCompany($r, $module);
+        if (\App\Support\Platform\Modules\ModuleTenancy::namesCompany($module, $keys)) $this->guardCompany($r, $module);
 
         $m = $this->findScoped($class, $module, $id);
         \App\Support\Platform\Api::assertVersion($r, $m);

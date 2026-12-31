@@ -80,6 +80,9 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Foundation\Http\Events\RequestHandled::class,
             fn ($e) => \App\Support\Access\RecordReads::settle($e->response));
 
+        // عملُ الطابور لا يعمل باسم أحد: لا يبقى فيه من دخل قبله. وما يُنفَّذ في الطلب نفسِه (sync) يبقى باسم صاحبه، فلا بابَ به
+        \Illuminate\Support\Facades\Queue::before(fn ($e) => $e->connectionName === 'sync' ? null : \Illuminate\Support\Facades\Auth::forgetUser());
+
         // خريطةُ الأعمدة المخبوءة تُفرَّغ مع كلِّ DDL ومع نهاية الهجرات (PERF-05) — لا تكذب بعد migrate
         \App\Support\Platform\SchemaCache::register();
         \App\Support\Finance\Closing\PeriodLock::register();

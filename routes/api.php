@@ -137,9 +137,9 @@ Route::prefix('mobile/v1')->group(function () {
     // سكّةُ `AccountActivation` الويبية نفسُها (لا محرّكَ ثانٍ)؛ الخطوتان مدموجتان
     // ذرّيّاً لغياب جلسة الويب. المجهولُ/المُستهلَك 404 (لا كشفَ وجود).
     Route::get('activation/{token}', [\App\Http\Controllers\Api\MobileActivationController::class, 'show'])
-        ->middleware('throttle:12,1')->name('mobile.activation.show');
+        ->middleware(['throttle:12,1', 'by.link:activate'])->name('mobile.activation.show');
     Route::post('activation/{token}/complete', [\App\Http\Controllers\Api\MobileActivationController::class, 'complete'])
-        ->middleware('throttle:6,1')->name('mobile.activation.complete');
+        ->middleware(['throttle:6,1', 'by.link:activate'])->name('mobile.activation.complete');
 });
 
 // المجموعةُ المُصادَقة: الخنقُ قبل المصادقة (نمطُ v1)، ثم `mobile.session` (تُرسي

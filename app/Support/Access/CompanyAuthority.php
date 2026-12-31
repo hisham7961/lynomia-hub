@@ -6,6 +6,7 @@ use App\Http\Middleware\MobileContext;
 use App\Models\Company;
 use App\Models\User;
 use App\Models\UserCompanyPermission;
+use App\Support\Platform\Modules\ModuleTenancy;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Model;
@@ -48,13 +49,16 @@ final class CompanyAuthority
 
     private bool $roleOnly = false;
 
+    /** ما يُكتب الآن بسلطة رابطٍ لا بسلطة من في الجلسة */
+    private ?ByLink $link = null;
+
     // ── السؤال ──
 
     /** من `hub_can` حين يقول الدورُ لا: أتقولها منحةُ شركةٍ في هذا الباب؟ */
     public static function gives(mixed $user, string $module, string $op): bool
     {
         $me = app(self::class);
-        if ($me->roleOnly || $op === 'v' || ! $user instanceof User || ($given = self::companies($user, $module, $op)) === []) return false;
+        if ($me->roleOnly || $me->current()->link !== null || $op === 'v' || ! $user instanceof User || ($given = self::companies($user, $module, $op)) === []) return false;
 
         return $me->here($user, $module, $op, $given);
     }
@@ -326,6 +330,7 @@ final class CompanyAuthority
     public static function writing(Model $m, bool $adding): void
     {
         $me = app(self::class)->current();
+        if ($me->link !== null) return;
         $module = (string) constant($m::class . '::MODULE');
         if (! $adding) self::within($module, $m);
         if ($me->leaned === []) return;
@@ -365,11 +370,11 @@ final class CompanyAuthority
     {
         $u = auth()->user();
         $me = app(self::class)->current();
-        if (! $u instanceof User) return;
+        if (! $u instanceof User || $me->link !== null) return;
         $reach = self::limits($u);
-        if (($reach === null && $me->leaned === []) || ($row = DB::table((string) hub_mod($module)['table'])->where('id', $id)->first()) === null || ($of = RecordCompany::of($module, $row)) === null) return;
-        abort_if($reach !== null && ! in_array($of, $reach, true) && ! self::theirs($u, $module, $row), 403, self::outside($module));
-        if ($me->leaned === []) return;
+        if (($reach === null && $me->leaned === []) || ($row = DB::table((string) hub_mod($module)['table'])->where('id', $id)->first()) === null) return;
+        if ($reach !== null) self::ask($u, $module, $row, $reach);
+        if ($me->leaned === [] || ($of = RecordCompany::of($module, $row)) === null) return;
 
         $given = self::bound($module, false);
         if ($given === null && self::byRole($u, $module, 'e')) return;
@@ -382,7 +387,7 @@ final class CompanyAuthority
     {
         $u = auth()->user();
 
-        return $u instanceof User && (self::limits($u) !== null || CompanyGrants::holdsActs($u));
+        return $u instanceof User && app(self::class)->current()->link === null && (self::limits($u) !== null || CompanyGrants::holdsActs($u));
     }
 
     /**
@@ -398,13 +403,43 @@ final class CompanyAuthority
         return self::bounded() ? DB::transaction($act) : $act();
     }
 
-    /** سجلٌّ قائمٌ شركتُه من شركات الكاتب. وما لا شركةَ له يُكتب كما كان، وشركةُ الجديد وما يُنقل إليه يضبطها نموذجُه (`ModuleTenancy`) */
+    /**
+     * عملٌ يخوّله رابطٌ يحمله صاحبُه لا حسابُ من في المتصفّح: عميلٌ يوقّع، أو موظّفٌ يفتح رابطاً وصله وهو داخل. فلا تُسأل
+     * شركاتُ الجلسة ولا تُحسب منحُها ما دام فيه. ولا يُدخل إلا بـ`ByLink`، ولا يُصنع إلا من رمزٍ صحيح.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $act
+     * @return T
+     */
+    public static function through(ByLink $link, \Closure $act): mixed
+    {
+        $me = app(self::class)->current();
+        [$was, $me->link] = [$me->link, $link];
+        try {
+            return $act();
+        } finally {
+            $me->link = $was;
+        }
+    }
+
+    /** سجلٌّ قائمٌ شركتُه من شركات الكاتب. وشركةُ الجديد وما يُنقل إليه يضبطها نموذجُه (`ModuleTenancy`) */
     private static function within(string $module, Model $m): void
     {
         $u = auth()->user();
         if (! $u instanceof User || ($reach = self::limits($u)) === null || $module === 'users') return;
-        $was = (object) $m->getRawOriginal();
-        if (($of = RecordCompany::of($module, $was)) === null || in_array($of, $reach, true) || self::theirs($u, $module, $was)) return;
+        self::ask($u, $module, (object) $m->getRawOriginal(), $reach);
+    }
+
+    /**
+     * ما تعرضه له القائمةُ يُكتب، بقاعدتها نفسِها (`ModuleTenancy::holds`)، وما لشركةٍ غيرِ شركاته يُردّ. وما لا شركةَ له ولا
+     * تعرضه بابُه مغلقٌ عنه أصلاً، ويبقى أثراً لعمله على سجلّه: الصنفُ والأصلُ المشتركان، لا شركةَ يمسّها.
+     *
+     * @param  list<string>  $reach
+     */
+    private static function ask(User $u, string $module, object $row, array $reach): void
+    {
+        if (ModuleTenancy::holds($module, $row, $reach) || ModuleTenancy::company($module, $row) === null || self::theirs($u, $module, $row)) return;
         abort(403, self::outside($module));
     }
 
@@ -508,7 +543,7 @@ final class CompanyAuthority
         if ($this->request !== request()) {
             $this->request = request();
             $this->leaned = $this->known = [];
-            $this->door = null;
+            $this->door = $this->link = null;
         }
 
         return $this;

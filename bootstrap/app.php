@@ -74,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'endpoint.signature' => \App\Http\Middleware\EndpointSignature::class,
             'mobile.session'     => \App\Http\Middleware\MobileSessionAuth::class,
             'mobile.context'     => \App\Http\Middleware\MobileContext::class,
+            'by.link'            => \App\Http\Middleware\ActsByLink::class,
             'one.company'        => \App\Http\Middleware\AsksForOneCompany::class,
             // سياجُ حساب العميل على سطح الجوال (نظيرُ PortalGuard الويبيّ) — بعد
             // الجلسة (يحتاج الهويّةَ) وقبل المتحكّمات: قائمةٌ بيضاءُ فوق المصفوفة
