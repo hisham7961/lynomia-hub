@@ -182,7 +182,7 @@ final class AiGovernance
         if (! $reserve['ok']) {
             self::auditDenied($ctx, $model, (string) $reserve['code'], (string) $reserve['why']);
 
-            return self::no((string) $reserve['code'], (string) $reserve['why']) + ['scope' => $reserve['scope'] ?? null];
+            return self::no((string) $reserve['code'], (string) $reserve['why']) + ['scope' => $reserve['scope'] ?? null, 'retry_at' => $reserve['retry_at'] ?? null];
         }
 
         $holds = (array) $reserve['holds'];
@@ -207,8 +207,10 @@ final class AiGovernance
             'budget_id'      => $first['budget_id'] ?? null,
             'period_key'     => $first['period_key'] ?? null,
             'call'           => (bool) ($attempt['call'] ?? true),
+            'work'           => array_intersect_key($ctx, array_flip(AiLedger::WORK)),
             'route'          => (array) ($attempt['route'] ?? []),
         ]);
+        AiBudgets::catchUp($event);
 
         return [
             'ok' => true, 'code' => null, 'why' => null,
@@ -257,7 +259,8 @@ final class AiGovernance
         DB::transaction(function () use ($e, $holds, $why) {
             if (($claim = AiLedger::claim($e)) === null) return;
             AiLedger::release($e, $why);
-            if ($claim === 'held') AiBudgets::releaseAll($holds);
+            if ($claim === 'held') AiBudgets::releaseAll(self::held($e, $holds));
+            else AiBudgets::forget(self::now($e));
         });
     }
 
@@ -275,11 +278,27 @@ final class AiGovernance
             if (($was = AiLedger::bill($e, $micro, $tokens)) === null) return false;
 
             $counted = (string) $was->status !== 'expired';
-            AiBudgets::rebill(AiLedger::holdsOf($was), (int) $was->cost_micro, $micro, $was->total_tokens === null ? (int) $tokens : 0,
+            // جوابٌ متأخرٌ سبق الفاتورة صحّح التقدير: فما بقي على السقف كلفتُه المسجّلة لا تقديرُه، ولا يُصحَّح مرّتين
+            $holds = array_map(static fn (array $h) => $counted ? array_diff_key($h, ['kept' => 1]) : $h, AiLedger::holdsOf($was));
+            AiBudgets::rebill($holds, (int) $was->cost_micro, $micro, $was->total_tokens === null ? (int) $tokens : 0,
                 $counted && ! AiCost::isActual((string) $was->cost_source), $counted);
 
             return true;
         });
+    }
+
+    /** حجوزاتُه كما صارت بعد انتهائها @return list<array<string, mixed>> */
+    private static function now(AiUsageEvent $e): array
+    {
+        return AiLedger::holdsNow((string) $e->id);
+    }
+
+    /** ما في يد العامل، ومعه سقفٌ وُضع للمهمّة ونداؤها في الطريق (`AiBudgets::adopt`) @param list<array<string, mixed>> $holds @return list<array<string, mixed>> */
+    private static function held(AiUsageEvent $e, array $holds): array
+    {
+        $mine = array_column($holds, 'budget_id');
+
+        return [...$holds, ...array_filter(self::now($e), static fn (array $h) => ! in_array($h['budget_id'], $mine, true))];
     }
 
     /** الصفُّ والعدّاداتُ في معاملةٍ واحدة، ولمُغلِقٍ واحد — فالتسويةُ الثانيةُ لا أثرَ لها */
@@ -289,7 +308,7 @@ final class AiGovernance
             if (($claim = AiLedger::claim($e)) === null) return;
             $write();
             $t = (array) ($settled['tokens'] ?? []);
-            AiBudgets::commit($holds, $away ? 0 : $settled['micro'],
+            AiBudgets::commit($claim === 'held' ? self::held($e, $holds) : self::now($e), $away ? 0 : $settled['micro'],
                 (int) ($t['total'] ?? ((int) ($t['in'] ?? 0) + (int) ($t['out'] ?? 0))),
                 AiCost::isActual((string) $settled['source']), $claim === 'held');
         });

@@ -56,8 +56,8 @@ class FlowRunner
                     // إجراء واحد لا يوقف البقية — لكن عطله يُبلَّغ لا يُبتلع
                     $type = (string) ($a['type'] ?? '?');
                     try {
-                        self::act($a + ['_flow' => (string) $flow->name], $def, $module, $m);
-                        $ok++; $steps[] = ['type' => $type, 'ok' => true];
+                        self::act($a + ['_flow' => (string) $flow->name, '_by' => $flow->created_by], $def, $module, $m);
+                        $ok++; $steps[] = ['type' => $type, 'ok' => true] + ($type === \App\Support\Ai\Workforce\Heard::ACTION ? ['deployment' => (string) ($a['deployment'] ?? '')] : []);
                     } catch (\Throwable $e) {
                         report($e);
                         $steps[] = ['type' => $type, 'ok' => false,
@@ -198,6 +198,8 @@ class FlowRunner
             'set' => ['icon' => '✏️', 'label' => 'تعيين حقل',
                 'detail' => (collect($def['fields'])->firstWhere('key', $a['field'] ?? '')['label'] ?? ($a['field'] ?? '—'))
                     . ' ← «' . ($a['value'] ?? '') . '»'],
+            'digital' => ['icon' => '🤖', 'label' => 'عمل لموظف رقمي',
+                'detail' => trim((string) ($a['text'] ?? '')) . '، وما تشابه في دقائق عمل واحد'],
             default => ['icon' => '❓', 'label' => 'إجراء غير معروف', 'detail' => $type],
         };
     }
@@ -329,6 +331,10 @@ class FlowRunner
 
             case 'task':
                 self::openTask($a, $text, $def, $module, $m);
+                break;
+
+            case \App\Support\Ai\Workforce\Heard::ACTION:
+                \App\Support\Ai\Workforce\Heard::hear((string) ($a['deployment'] ?? ''), \App\Support\Ai\Workforce\Heard::author($a, $a['_by'] ?? null));
                 break;
 
             case 'set':

@@ -85,7 +85,7 @@ final class Exceptions
         'أيّامٌ وأسماءُ من وقّع من جدول الإقفال، لا مبلغَ فيها ولا حقلَ وحدة' => ['closing.index', 'mobile.ops.closing'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
-            'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companybooks.finding', 'mobile.ops.books.audit.finding', 'companychanges.show',
+            'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companychanges.show',
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
         ],
         'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [
@@ -95,7 +95,9 @@ final class Exceptions
         'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
         'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
-        'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],
+        'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show', 'mobile.ops.workforce', 'mobile.ops.workforce.day', 'mobile.ops.workforce.show', 'mobile.ops.workforce.plans.show', 'mobile.ops.workforce.task'],
+        'مقالاتٌ يعتمدها إنسان، ولا مقالَ معتمداً في العالَم؛ ومن حُجب عنه عنوانُ المقال أو نصُّه لا يرى منها شيئاً (`FixesTest`)' => ['ai.workforce.knowledge', 'mobile.ops.workforce.learning'],
+        'أسماءُ المهارات ومن أوقفها؛ وما كتبه موظفٌ رقميٌّ في قرارٍ أو اجتماع (وحجبُ أصله في `VoicesTest`)' => ['ai.workforce.skills', 'mobile.ops.workforce.voices'],
         'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
         'أسماءُ التقارير لا أرقامُها' => ['reportcenter.index', 'mobile.ops.reports', 'mobile.ops.reports.saved'],
         'جلساتٌ وأعدادٌ لا حقولَ فيها' => ['mobile.inventory.index', 'inventory.center', 'field.sessions', 'field.route', 'custody.wallet.center'],

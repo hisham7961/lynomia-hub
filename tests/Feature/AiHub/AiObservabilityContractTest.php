@@ -48,6 +48,8 @@ class AiObservabilityContractTest extends TestCase
         'company_id', 'user_id', 'purpose', 'feature',
         'call_id',   // معرّفُ النداء عند البوّابة: به وحدَه تُقرأ كلفتُه بعد التسوية (C-006)
 
+        'office_id', 'deployment_id', 'order_id', 'run_id',   // لمن كان النداء من عمل الموظفين الرقميين: معرّفاتٌ وحدَها (C-008)
+
         // ② القرارُ والنتيجة — تصنيفاتٌ من مفرداتٍ مغلقة
         'provider_id', 'model_id', 'model_name', 'status', 'failure', 'cause',
         'http_status', 'finish_reason', 'tool_requested',

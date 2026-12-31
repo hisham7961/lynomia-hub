@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Workforce;
 
+use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
 use App\Models\Role;
 use App\Models\User;
@@ -37,11 +38,11 @@ final class Acting
         return $mine === null || in_array($companyId, array_map('strval', $mine), true);
     }
 
-    /** @param list<string> $skills */
-    public static function identity(User $p, string $companyId, array $skills): User
+    /** @param list<string> $skills @param ?string $officeId مكتبُه: يقرأ به ما اعتُمد له (`OfficeKnowledge`)، ولا يكتبه نموذج */
+    public static function identity(User $p, string $companyId, array $skills, ?string $officeId = null): User
     {
         $matrix = [];
-        foreach (Roles::modules($skills) as $m) {
+        foreach (Roles::reads($skills) as $m) {
             if (hub_can($p, $m, 'v')) $matrix[$m] = ['v' => 1, 'fieldsec' => hub_can($p, $m, 'fieldsec') ? 1 : 0];
         }
         $role = new Role(['name' => 'موظف رقمي', 'scope' => $p->role?->scope, 'flags' => AskPolicy::canAsk($p) ? [AskPolicy::FLAG => 1] : [], 'matrix' => $matrix]);
@@ -49,7 +50,7 @@ final class Acting
         $role->is_owner = false;
 
         $u = new User(['name' => 'موظف رقمي', 'email' => 'digital@service.invalid']);
-        $u->forceFill(['id' => (string) $p->id, 'account_type' => 'internal', 'companies' => [$companyId], 'clients' => $p->clients]);
+        $u->forceFill(['id' => (string) $p->id, 'account_type' => 'internal', 'companies' => [$companyId], 'clients' => $p->clients, 'digital_office' => $officeId]);
         $u->setRelation('role', $role);
         // عضويّاتُه عند العملاء تُقرأ مرّةً لهذه الهويّة، لا مرّةً لكلِّ أداةٍ تسأل عنها (`hub_client_ids`)
         $u->setRelation('memberships', $p->relationLoaded('memberships') ? $p->memberships : $p->memberships()->get());
@@ -61,12 +62,13 @@ final class Acting
     {
         $p = User::query()->find($v->responsible_user_id);
 
-        return $p === null ? null : self::identity($p, $companyId, (array) $v->skills);
+        return $p === null ? null : self::identity($p, $companyId, (array) $v->skills, Offices::ready() ? AiDeployment::query()->whereKey($v->deployment_id)->value('office_id') : null);
     }
 
-    /** ما يستطيع هذا الشخصُ أن يفوّضه من مهاراتٍ في هذه الشركة الآن @param list<string> $skills @return list<string> */
-    public static function lends(User $p, string $companyId, array $skills): array
+    /** ما يستطيع هذا الشخصُ أن يفوّضه من مهاراتٍ في هذه الشركة الآن @param list<string> $skills @param ?list<string> $stopped ما أُوقف فيها إن كان في اليد @return list<string> */
+    public static function lends(User $p, string $companyId, array $skills, ?array $stopped = null): array
     {
+        $skills = array_values(array_diff($skills, $stopped ?? SkillBook::stopped($companyId)));
         // كلُّ وحداتها لا بعضُها: مهارةٌ بنصف ما تقرؤه تكتب «غير معلوم» عمّا هو معلوم
         $skills = array_values(array_filter($skills, fn (string $s) => array_filter(Roles::modules([$s]), fn (string $m) => ! hub_can($p, $m, 'v')) === []));
         $as = self::identity($p, $companyId, $skills);

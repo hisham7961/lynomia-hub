@@ -408,7 +408,7 @@ class MobileOperationsController extends MobileWorkflowController
             'assignees' => array_map(fn ($id, $n) => ['id' => (string) $id, 'name' => $n], array_keys($people), $people)];
     }
 
-    private const ACTION_LABELS = ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'إنشاء مهمة', 'set' => 'تعيين حقل'];
+    private const ACTION_LABELS = ['notify' => 'إشعار', 'tg' => 'تلجرام', 'mail' => 'بريد', 'task' => 'إنشاء مهمة', 'set' => 'تعيين حقل', 'digital' => 'عمل لموظف رقمي'];
 
     private const OPS = ['eq' => '=', 'has' => 'يحوي', 'gt' => '>', 'lt' => '<'];
 

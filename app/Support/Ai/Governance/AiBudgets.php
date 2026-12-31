@@ -4,6 +4,7 @@ namespace App\Support\Ai\Governance;
 
 use App\Models\AiBudget;
 use App\Models\AiBudgetPeriod;
+use App\Models\AiUsageEvent;
 use Illuminate\Support\Facades\DB;
 use App\Support\Ai\Ask\AskFailures;
 
@@ -53,7 +54,16 @@ use App\Support\Ai\Ask\AskFailures;
 final class AiBudgets
 {
     public const PERIODS = ['daily', 'monthly', 'total'];
-    public const SCOPES  = ['global', 'company', 'user', 'role', 'purpose'];
+    public const SCOPES  = ['global', 'company', 'user', 'role', 'purpose', 'office', 'order', 'research'];
+
+    /** كما تُقرأ على الشاشة */
+    public const SCOPE_WORDS = ['global' => 'كل الذكاء', 'company' => 'شركة', 'user' => 'مستخدم', 'role' => 'دور', 'purpose' => 'غرض', 'office' => 'مكتب موظفين رقميين', 'order' => 'مهمة بيد موظف رقمي', 'research' => 'خطة استراتيجية'];
+
+    /** (C-003) نطاقاتُ العمل ومفتاحُ كلٍّ منها في سياق النداء: مكتبٌ من الموظفين الرقميين، ومهمّةٌ بعينها، ودراسةٌ بعينها. يكتبها الخادمُ من السجلّ */
+    public const OF_WORK = ['office' => 'office_id', 'order' => 'order_id', 'research' => 'research_id'];
+
+    /** حجزُ غيرِنا هو ما ملأها لا إنفاق: يُسأل بعد هذه الدقائق */
+    public const HELD_MINUTES = 10;
 
     /** شكلُ نتيجةِ الحجزِ — لا شكلَ يُخترَع في مُستدعٍ */
     public const SHAPE = ['ok', 'code', 'why', 'budget_id', 'period_key', 'reserved_micro'];
@@ -75,9 +85,15 @@ final class AiBudgets
         $roleId    = (string) ($ctx['role_id'] ?? '');
         $companyId = (string) ($ctx['company_id'] ?? '');
         $purpose   = (string) ($ctx['purpose'] ?? '');
+        $work      = array_map(static fn (string $key) => (string) ($ctx[$key] ?? ''), self::OF_WORK);
 
         return array_values(AiBudget::query()
             ->where('enabled', true)
+            // سقوفُ الأعمال كثيرة (سقفٌ لكلِّ مهمّة): يُقرأ منها ما يعني هذا النداءَ وحدَه
+            ->where(static function ($q) use ($work) {
+                $q->whereNotIn('scope_type', array_keys($work));
+                foreach (array_filter($work, 'filled') as $type => $id) $q->orWhere(static fn ($w) => $w->where('scope_type', $type)->where('scope_id', $id));
+            })
             ->orderBy('scope_type')->orderBy('key')->orderBy('id')
             ->get()
             ->filter(static fn ($b) => match ((string) $b->scope_type) {
@@ -86,7 +102,7 @@ final class AiBudgets
                 'user'    => $userId    !== '' && (string) $b->scope_id === $userId,
                 'role'    => $roleId    !== '' && (string) $b->scope_id === $roleId,
                 'purpose' => $purpose   !== '' && (string) $b->scope_id === $purpose,
-                default   => false,
+                default   => ($work[(string) $b->scope_type] ?? '') !== '' && (string) $b->scope_id === $work[(string) $b->scope_type],
             })->all());
     }
 
@@ -110,12 +126,13 @@ final class AiBudgets
     /** صفُّ الفترةِ — يُنشَأ إن لم يكن، **وسباقُ الإنشاءِ لا يُسقط الطلب** */
     public static function periodRow(AiBudget $b): AiBudgetPeriod
     {
-        $key = self::periodKey((string) $b->period);
+        // محفظةٌ لها مفتاحُها وما أُنفق قبل أن تُفتح (`purse`)
+        $key = (string) ($b->getAttributes()['purse_key'] ?? self::periodKey((string) $b->period));
 
         try {
             return AiBudgetPeriod::firstOrCreate(
                 ['budget_id' => (string) $b->id, 'period_key' => $key],
-                ['opened_at' => now()]);
+                ['opened_at' => now(), 'spent_micro' => (int) ($b->getAttributes()['purse_spent'] ?? 0)]);
         } catch (\Illuminate\Database\QueryException $e) {
             /*
              * **سبق طلبٌ متزامنٌ إلى الإنشاء** فاصطدم القيدُ الفريد. وهذا
@@ -133,20 +150,30 @@ final class AiBudgets
     }
 
     /**
-     * **حجزٌ على كلِّ ميزانيّةٍ حاكمة** — وكلُّها أو لا شيء.
+     * (C-063) **محفظةُ عملٍ بعينه**: سقفٌ من شروطه لا من شاشة الميزانيّات، يُحجز عليه بالجملة نفسها وفي العدّاد نفسه.
+     * لا يُحفظ لها تعريف. و`$spent` ما أُنفق قبل أن يُفتح عدّادُها.
+     */
+    public static function purse(string $id, string $key, string $label, int $limitMicro, int $spent, string $period = 'total'): AiBudget
+    {
+        return (new AiBudget)->forceFill(['id' => $id, 'label' => $label, 'scope_type' => 'purse', 'period' => $period, 'limit_micro' => $limitMicro,
+            'enforce' => true, 'enabled' => true, 'purse_key' => $key, 'purse_spent' => max(0, $spent)]);
+    }
+
+    /**
+     * **حجزٌ على كلِّ ميزانيّةٍ حاكمة** — وكلُّها أو لا شيء. و`$ctx['purses']` محافظُ العمل معها (`purse`).
      *
      * **والتراجعُ عند أوّلِ رفضٍ لازم**: لو حُجز على الأولى ثمّ رُفضت الثانية
      * ولم يُفرَج عن الأولى، لَبقي مالٌ محجوزاً لطلبٍ لن يقع — وتراكمُه يَخنق
      * ميزانيّةً سليمةً بلا إنفاقٍ واحد.
      *
      * @param  ?int  $estimateMicro  `null` = كلفةٌ لا تُقدَّر
-     * @return array{ok:bool, code:?string, why:?string, holds:list<array{budget_id:string, period_key:string, micro:int}>}
+     * @return array{ok:bool, code:?string, why:?string, holds:list<array{budget_id:string, period_key:string, micro:int}>, retry_at?:?\Carbon\CarbonInterface} `retry_at` متى يُعاد السؤال: لا يُذكر لما لا يتّسع له السقفُ أبداً
      */
     public static function reserve(array $ctx, ?int $estimateMicro, int $estTokens = 0): array
     {
         $holds = [];
 
-        foreach (self::governing($ctx) as $b) {
+        foreach ([...self::governing($ctx), ...array_values((array) ($ctx['purses'] ?? []))] as $b) {
             $enforce = (bool) $b->enforce;
             $row     = self::periodRow($b);
 
@@ -187,7 +214,7 @@ final class AiBudgets
 
                 return self::deny(
                     $blocked === 'money' ? AskFailures::BUDGET_EXCEEDED : AskFailures::QUOTA_EXCEEDED,
-                    self::blockWhy($b, $blocked), (string) $b->scope_type);
+                    self::blockWhy($b, $blocked), (string) $b->scope_type, self::again($b, $row, $blocked, $micro, $estTokens));
             }
 
             $holds[] = ['budget_id' => (string) $b->id,
@@ -217,6 +244,11 @@ final class AiBudgets
 
         foreach ($holds as $h) {
             $spent = max(0, (int) ($actualMicro ?? $h['micro'] ?? 0));
+            // حُسب بتقديره يومَ انتهى حجزُه: يُصحَّح الفرقُ وحدَه
+            if (! $held && ! empty($h['kept'])) {
+                self::rebill([$h], 0, $spent, $tokens, $unknown === 0, true);
+                continue;
+            }
             $micro = $held ? max(0, (int) ($h['micro'] ?? 0)) : 0;
 
             DB::update(
@@ -238,10 +270,14 @@ final class AiBudgets
      *
      * @param  bool  $unknown  أعُدّ من قبل «بلا كلفةٍ مُقاسة»؟ فيُنقَص عددُها
      * @param  bool  $counted  أحُسب طلباً من قبل؟ المنتهي حجزُه رُدّ عدُّه، فيُعاد مع كلفته
+     *
+     * وما بقي محسوباً بتقديره بعد انتهاء حجزه (`kept`) يُصحَّح من تقديره هو، وطلبُه معدود.
      */
     public static function rebill(array $holds, int $was, int $now, int $tokens, bool $unknown, bool $counted): void
     {
+        [$wasAll, $unknownAll, $countedAll] = [$was, $unknown, $counted];
         foreach ($holds as $h) {
+            [$was, $unknown, $counted] = empty($h['kept']) ? [$wasAll, $unknownAll, $countedAll] : [max(0, (int) ($h['micro'] ?? 0)), $unknownAll || ! $countedAll, true];
             DB::update(
                 'UPDATE ai_budget_periods
                     SET spent_micro = CASE WHEN spent_micro + ? >= ? THEN spent_micro + ? - ? ELSE 0 END,
@@ -252,6 +288,76 @@ final class AiBudgets
                   WHERE budget_id = ? AND period_key = ?',
                 [$now, $was, $now, $was, max(0, $tokens), $counted ? 0 : 1, (int) $unknown, (int) $unknown, now(),
                  (string) $h['budget_id'], (string) $h['period_key']]);
+        }
+    }
+
+    /**
+     * **انتهاءُ حجزٍ مات مسارُه.** لا يُعرف أوصل نداؤه أم لا. سقوفُ الذكاء العامّة يُفرَج عنها فلا يخنقها مالٌ لم يُنفَق، وسقفُ عملٍ بعينه
+     * (مهمّةٌ ومكتبٌ ودراسةٌ ومحفظةُ جولة) يبقى محسوباً بتقديره: من يعيد العملَ لا يدفع مرّتين تحت سقفٍ يسع واحدة. وكلفتُه إن وصلت صحّحته.
+     *
+     * @param  list<array<string, mixed>>  $holds
+     * @return list<array<string, mixed>> الحجوزاتُ وقد وُسم ما بقي منها محسوباً (`kept`)
+     */
+    public static function expire(array $holds): array
+    {
+        $wide = AiBudget::query()->tap(static fn ($q) => $q->whereIn('id', array_column($holds, 'budget_id'))->whereNotIn('scope_type', array_keys(self::OF_WORK)))->orderBy('id')->pluck('id')->map(strval(...))->flip();
+        $out = [];
+        foreach ($holds as $h) {
+            if ($wide->has((string) $h['budget_id'])) self::releaseAll([$h]);
+            else self::commit([$h], null, 0, false);
+            $out[] = $wide->has((string) $h['budget_id']) ? $h : ['kept' => true] + $h;
+        }
+
+        return $out;
+    }
+
+    /**
+     * **ما على سقف المهمّة هو دفترُ نداءاتها، متى وُضع السقف.** كلُّ نداءٍ لها لا يحمله بعد (سبق وضعَه، أو وقع وهو معطّل) يُضاف إليه مرّةً
+     * ويُكتب في حجوزاته، فجوابُه وفاتورتُه وانتهاؤه تبلغ السقفَ بعد ذلك كغيره. وما يحمله لا يُمسّ، فلا يُحسب نداءٌ مرّتين.
+     *
+     * يُقفل النداءُ قبل العدّاد، كما تفعل التسوية.
+     */
+    public static function adopt(AiBudget $b): void
+    {
+        if ($b->scope_type !== 'order' || ! $b->enabled || $b->trashed() || ! AiLedger::tracksWork()) return;
+        DB::transaction(static function () use ($b): void {
+            $id = (string) $b->id;
+            $key = self::periodKey((string) $b->period);
+            $add = ['reserved_micro' => 0, 'spent_micro' => 0, 'tokens' => 0, 'requests' => 0, 'unknown_cost_events' => 0];
+            $calls = AiUsageEvent::query()->tap(static fn ($q) => $q->where('order_id', $b->scope_id)->where('status', '!=', 'released')->orderBy('id')->lockForUpdate())->get();
+            foreach ($calls as $e) {
+                $holds = AiLedger::holdsOf($e);
+                if (in_array($id, array_column($holds, 'budget_id'), true) || self::periodKey((string) $b->period, $e->started_at ?? $e->created_at) !== $key) continue;
+                $guess = max(0, (int) ($e->estimate_micro ?? $e->reserved_micro));
+                $open = $e->status === 'reserved';
+                $away = $e->status === 'failed' && AiCost::turnedAway($e->http_status, $e->failure);
+                $add['requests']++;
+                $add['tokens'] += (int) $e->total_tokens;
+                $add[$open ? 'reserved_micro' : 'spent_micro'] += $open ? $guess : (int) ($e->cost_micro ?? ($away ? 0 : $guess));
+                $add['unknown_cost_events'] += (int) (! $open && ! AiCost::isActual((string) $e->cost_source));
+                $holds[] = ['budget_id' => $id, 'period_key' => $key, 'micro' => $guess] + ($e->status === 'expired' ? ['kept' => true] : []);
+                AiUsageEvent::query()->whereKey($e->id)->update(['holds' => json_encode($holds)]);
+            }
+            $row = self::periodRow($b);
+            if ($add['requests'] > 0) AiBudgetPeriod::query()->whereKey($row->id)->incrementEach($add);
+        });
+    }
+
+    /** سقفٌ وُضع للمهمّة بين حجز ندائها وفتح صفِّه في الدفتر: القراءةُ تنتظر من يكتبه */
+    public static function catchUp(AiUsageEvent $e): void
+    {
+        if (! AiLedger::tracksWork() || blank($e->order_id)) return;
+        $has = array_column(AiLedger::holdsOf($e), 'budget_id');
+        $caps = AiBudget::query()->tap(static fn ($q) => $q->where('scope_type', 'order')->where('scope_id', $e->order_id)->where('enabled', true)->whereNotIn('id', $has)->orderBy('id')->sharedLock())->get();
+        foreach ($caps as $b) self::adopt($b);
+    }
+
+    /** ما بقي محسوباً بعد انتهاء حجزه وتبيّن أن نداءه لم يقع @param list<array<string, mixed>> $holds */
+    public static function forget(array $holds): void
+    {
+        foreach (array_filter($holds, static fn (array $h) => ! empty($h['kept'])) as $h) {
+            self::rebill([$h], 0, 0, 0, true, true);
+            self::releaseAll([['micro' => 0] + $h]);
         }
     }
 
@@ -368,8 +474,28 @@ final class AiBudgets
     }
 
     /** `scope` نطاقُ الميزانيّةِ التي منعت — فسقفُ شركةٍ لا يوقف جولةً لشركاتٍ أخرى */
-    private static function deny(string $code, string $why, string $scope): array
+    private static function deny(string $code, string $why, string $scope, ?\Carbon\CarbonInterface $again = null): array
     {
-        return ['ok' => false, 'code' => $code, 'why' => $why, 'holds' => [], 'scope' => $scope];
+        return ['ok' => false, 'code' => $code, 'why' => $why, 'holds' => [], 'scope' => $scope, 'retry_at' => $again];
+    }
+
+    /**
+     * (C-063) **متى يُعاد؟** ما ملأه حجزُ غيرِنا يُسأل بعد دقائق، وما أُنفق ينتظر الفترةَ التالية. وما لا يتّسع له السقفُ كلُّه لا يتّسع غداً: null.
+     * الأصل: premier-dash bcbd06372 backend/app/Domain/Workforce/Costs/RunPurse.php
+     */
+    private static function again(AiBudget $b, AiBudgetPeriod $row, ?string $blocked, int $micro, int $tokens): ?\Carbon\CarbonInterface
+    {
+        if (match ($blocked) {
+            'requests' => (int) $b->limit_requests < 1,
+            'tokens'   => $tokens > (int) $b->limit_tokens,
+            default    => $micro > (int) $b->limit_micro,
+        }) return null;
+        if ($blocked === 'money' && (int) AiBudgetPeriod::query()->whereKey($row->id)->value('spent_micro') + $micro <= (int) $b->limit_micro) return now()->addMinutes(self::HELD_MINUTES);
+
+        return match ((string) $b->period) {
+            'daily'   => now()->addDay()->startOfDay(),
+            'monthly' => now()->addMonthNoOverflow()->startOfMonth(),
+            default   => null,
+        };
     }
 }

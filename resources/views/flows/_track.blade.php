@@ -2,7 +2,7 @@
 @php
     $tkDef = hub_mod($flow->module); $tkN = 'fl' . $flow->id; $mark = $mark ?? [];
     $tkOps = ['eq' => 'يساوي', 'has' => 'يحوي', 'gt' => 'أكبر من', 'lt' => 'أصغر من'];
-    $tkAct = ['notify' => ['🔔', 'إشعار', 'violet'], 'tg' => ['📨', 'تلجرام', 'azure'], 'mail' => ['✉️', 'بريد', 'azure'], 'task' => ['✅', 'إنشاء مهمة', 'teal'], 'set' => ['✏️', 'تعيين حقل', 'orchid']];
+    $tkAct = ['notify' => ['🔔', 'إشعار', 'violet'], 'tg' => ['📨', 'تلجرام', 'azure'], 'mail' => ['✉️', 'بريد', 'azure'], 'task' => ['✅', 'إنشاء مهمة', 'teal'], 'set' => ['✏️', 'تعيين حقل', 'orchid'], 'digital' => ['🤖', 'عمل لموظف رقمي', 'teal']];
     $tkF = collect($tkDef['fields'] ?? [])->pluck('label', 'key');
     $tk = [['id' => $tkN . 't', 'hue' => 'petrol', 'ic' => '⚡', 'k' => 'عندما', 't' => \App\Support\Platform\HubEvents::label($flow->event) . ($flow->status_to ? ' إلى «' . $flow->status_to . '»' : ''),
         'rows' => array_filter(['الحدث' => \App\Support\Platform\HubEvents::label($flow->event), 'الحالة الهدف' => $flow->status_to, 'الوحدة' => trim(($tkDef['icon'] ?? '') . ' ' . ($tkDef['label'] ?? $flow->module))])]];

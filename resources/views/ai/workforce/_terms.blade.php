@@ -14,7 +14,7 @@
     <label>سقف كلفة الشهر (دولار)<input class="inp ltr" name="month_cap" inputmode="decimal" required value="{{ $v('month_cap', $was['month_cap'] ?? '5') }}"></label>
 </div>
 <fieldset class="wf-set"><legend>ما يقرؤه</legend>
-    @foreach ($role['skills'] as $s)<label><input type="checkbox" name="skills[]" value="{{ $s }}" @checked(in_array($s, $skills, true))> {{ \App\Support\Ai\Workforce\Roles::skill($s) }}</label>@endforeach</fieldset>
+    @foreach ([...$role['skills'], ...(\App\Support\Ai\Workforce\OfficeKnowledge::ready() ? \App\Support\Ai\Workforce\Roles::COMMON : [])] as $s)<label><input type="checkbox" name="skills[]" value="{{ $s }}" @checked(in_array($s, $skills, true))> {{ \App\Support\Ai\Workforce\Roles::skill($s) }}</label>@endforeach</fieldset>
 <fieldset class="wf-set"><legend>مستوى الاستقلالية</legend>
     @foreach (\App\Support\Ai\Workforce\Acts::LEVEL_WORDS as $n => $w)<label><input type="radio" name="level" value="{{ $n }}" @checked($level === $n)> {{ $n }}. {{ $w }}</label>@endforeach
     <label class="wf-when">موعد دورته في المستوى الثالث <select name="cadence" class="inp">@foreach (\App\Support\Ai\Workforce\Staff::CADENCES as $k => $w)<option value="{{ $k }}" @selected($k === $v('cadence', $was['cadence'] ?? 'weekly'))>{{ $w }}</option>@endforeach</select></label></fieldset>
