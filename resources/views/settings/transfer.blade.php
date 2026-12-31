@@ -42,7 +42,8 @@
                     @foreach ($plan['ok'] as $row)
                         <li class="{{ $row['risky'] ? 'hot' : '' }}"><b>{{ $row['label'] }}</b><small class="mono ltr">{{ $row['key'] }}</small>
                             <span><del><bdi class="mono ltr">{{ $row['before'] === '' ? '— (على افتراضيّه)' : \Illuminate\Support\Str::limit($row['before'], 60) }}</bdi></del><i aria-label="يصير">←</i><ins><bdi class="mono ltr">{{ \Illuminate\Support\Str::limit($row['after'], 60) }}</bdi></ins></span>
-                            @if ($row['risky'])<em title="عالي الخطورة — يُطلب تأكيدُ الهوية قبل التطبيق">⚠️ عالي الخطورة</em>@endif</li>
+                            @if ($row['risky'])<em title="عالي الخطورة — يُطلب تأكيدُ الهوية قبل التطبيق">⚠️ عالي الخطورة</em>@endif
+                            @php $imp = \App\Support\Platform\SettingImpact::of($row['key'], $row['after']); @endphp @if ($imp)<b class="sub">{{ $imp['text'] }}</b>@endif</li>
                     @endforeach
                 </ul>
                 <form method="POST" action="{{ route('settings.import.apply') }}">

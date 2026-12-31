@@ -872,6 +872,7 @@ class HubAutomation extends Command
             // **ذاكرةُ «اسأل Hub»** (المرحلة ٢): خيوطٌ بلا نشاطٍ منذ ask.memory_days تُمحى بأدوارها
             $per['ask_threads'] = \App\Support\Ai\Ask\AskMemory::prune();
             $n += $per['ask_threads'];
+            $n += $per['outside_visits'] = \App\Support\Research\Way\Door::prune();
 
             if (\Illuminate\Support\Facades\Schema::hasTable('page_visits')) {
                 // ── Control Plane: Phase 7 (WP-7.4) ── الزياراتُ وحدَها كانت بثابتِ

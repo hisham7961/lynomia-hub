@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Support\Ops\ConnectionProbe;
 use App\Support\Platform\Approvals\LooserApproval;
+use App\Support\Platform\SettingImpact;
 use App\Support\Platform\Settings;
 use Illuminate\Http\Request;
 
@@ -184,6 +185,9 @@ class SettingController extends Controller
         }
         LooserApproval::confirm($map, $this->inputWithoutSecrets($r));
 
+        // ما يمحو شيئاً لا يُحفظ قبل أن يُرى عددُه (C-024)
+        if (! $confirming && SettingImpact::erases($map)) return $this->preview($r)->with('warn', 'لم يُحفظ شيء بعد: في التغيير ما يمحو بيانات. راجع العدد في المعاينة ثم طبّق.');
+
         $changed = [];
         Settings::batch('screen', function () use ($r, $confirming, $map, &$errors, &$changed) {
             // الصورةُ خارج الخطّة المقصودة: قيمتُها ملفٌّ يُخزَّن على القرص، فلا
@@ -314,6 +318,9 @@ class SettingController extends Controller
                     . ' استعِد المجموعةَ كاملةً أو أكمِل ما ينقصها.');
         }
         LooserApproval::confirm($plan);
+        if (SettingImpact::erases($plan)) {
+            return back()->with('warn', 'لم تُستعَد: ' . implode(' ', array_filter(array_map(fn ($k) => SettingImpact::of($k, $plan[$k])['text'] ?? null, $keys))) . '. اكتب المدّة في الحقل وعايِنها ثم طبّق.');
+        }
 
         $done = [];
         Settings::batch('restore', function () use ($keys, &$done) {
