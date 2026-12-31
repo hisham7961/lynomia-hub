@@ -46,7 +46,16 @@ final class Section
     /** دفعاتٌ لا تبلغ مفرداتُها مبلغَها */
     public int $partsOff = 0;
 
+    /** حركاتٌ يقول اسمُها غيرَ إشارتها */
+    public int $turned = 0;
+
+    /** أيّامٌ يُحفظ ما تحرّك في كلٍّ منها. وما زاد لا يُقاس به */
+    private const MOST_DAYS = 400;
+
     private BigDecimal $moved;
+
+    /** @var array<string, BigDecimal> */
+    private array $movedOn = [];
 
     private bool $isOneCurrency = true;
 
@@ -101,6 +110,7 @@ final class Section
         $this->isOneCurrency = $this->isOneCurrency && $said['currency'] === $this->currency;
         $this->partsOff += $said['parts_fit'] === false ? 1 : 0;
         $this->reversals += $said['is_reversal'] ? 1 : 0;
+        $this->turned += ($said['is_turned'] ?? false) ? 1 : 0;
         $day = (string) $said['booked_on'];
         $this->movedOnItsFirst = $this->movedOnItsFirst || $day === ($this->opening['on'] ?? null);
         $this->from = $this->from === null || $day < $this->from ? $day : $this->from;
@@ -109,6 +119,7 @@ final class Section
         if ($said['state'] === 'booked') {
             $this->booked++;
             $this->moved = $this->moved->plus((string) $said['amount']);
+            $this->movedOn[$day] = ($this->movedOn[$day] ?? BigDecimal::zero())->plus((string) $said['amount']);
         } else {
             $this->pending++;
         }
@@ -176,7 +187,8 @@ final class Section
         return [
             'account' => $this->digest, 'hint' => $this->hint, 'currency' => $this->currency, 'statement' => $this->statement, 'from' => $this->from, 'to' => $this->to, 'made_at' => $this->madeAt, 'days' => $this->days(),
             'opening' => $this->opening, 'closing' => $this->closing, 'booked' => $this->booked, 'pending' => $this->pending, 'reversals' => $this->reversals, 'refused' => $this->refused,
-            'parts_off' => $this->partsOff, 'is_first' => $this->isFirst === true, 'is_whole' => $this->isWhole === true, 'page' => $this->page, 'fits' => $this->fits(), 'difference' => $this->fits() === false ? (string) $this->difference() : null,
+            'parts_off' => $this->partsOff, 'is_first' => $this->isFirst === true, 'is_whole' => $this->isWhole === true, 'page' => $this->page, 'fits' => $this->fits(),
+            'moved' => $this->isOneCurrency && count($this->movedOn) <= self::MOST_DAYS ? array_map(strval(...), $this->movedOn) : null, 'difference' => $this->fits() === false ? (string) $this->difference() : null,
         ];
     }
 }

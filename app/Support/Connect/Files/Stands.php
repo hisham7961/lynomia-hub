@@ -28,17 +28,18 @@ final class Stands
      * أيُّ هذه الأرقام يقوم.
      *
      * @param  list<string>  $keys
-     * @return array<array-key, array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string}> وآخرُ أربعةٍ لحركة
+     * @return array<array-key, array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}> وآخرُ ستّةٍ لحركة
      */
     public function among(ConnectSource $source, string $dataset, array $keys): array
     {
         $stands = [];
-        $fields = ['key', 'gone_at', 'revision', 'seen_at', ...($dataset === 'movements' ? ['state', 'booked_on', 'amount', 'currency'] : [])];
+        $fields = ['key', 'gone_at', 'revision', 'seen_at', ...($dataset === 'movements' ? ['state', 'booked_on', 'amount', 'currency', 'value_on', 'balance_after'] : [])];
         foreach (array_chunk($keys, self::AT_ONCE) as $some) {
             foreach ($this->named($source, $dataset, $some)->get($fields) as $one) {
                 $stands[(string) $one->key] = [
                     'gone' => $one->gone_at !== null, 'revision' => (int) $one->revision, 'seen' => (string) $one->seen_at,
                     'state' => $one->state ?? null, 'day' => isset($one->booked_on) ? substr((string) $one->booked_on, 0, 10) : null, 'amount' => self::figure($one->amount ?? null), 'currency' => $one->currency ?? null,
+                    'value' => isset($one->value_on) ? substr((string) $one->value_on, 0, 10) : null, 'balance' => self::figure($one->balance_after ?? null),
                 ];
             }
         }
@@ -92,14 +93,45 @@ final class Stands
     }
 
     /**
+     * ما قامت به حركاتُ يومٍ بلا رقمٍ من البنك، ممّا قالته هذه الاستيرادات.
+     *
+     * @param  list<int>  $imports
+     * @return list<string>
+     */
+    public function madeOn(ConnectSource $source, array $imports, string $day): array
+    {
+        return $imports === [] ? [] : array_values(DB::table('fabric_movements as fact')->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', 'movements')->where('told.was', '<>', ConnectImportRow::REFUSED))
+            ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->where('fact.booked_on', $day)->where('fact.key', 'like', 'f:%')->whereIn('told.connect_import_id', $imports)
+            ->distinct()->pluck('fact.key')->map(strval(...))->all());
+    }
+
+    /**
+     * كم حركةً مقيّدةً تقوم في كلٍّ من هذه الأيّام.
+     *
+     * @param  list<string>  $days
+     * @return array<string, int>
+     */
+    public function bookedOn(ConnectSource $source, array $days): array
+    {
+        $rows = [];
+        foreach (array_chunk($days, self::AT_ONCE) as $some) {
+            foreach ($this->of($source, 'movements')->whereNull('gone_at')->where('state', '<>', 'pending')->whereIn('booked_on', $some)->groupBy('booked_on')->select('booked_on')->selectRaw('count(*) as n')->get() as $one) $rows[substr((string) $one->booked_on, 0, 10)] = (int) $one->n;
+        }
+
+        return $rows;
+    }
+
+    /**
      * كم حركةً تقوم في كلِّ يومٍ من هذه بالمبلغ نفسِه.
      *
+     * @param  string  $by  يومُ قيدها `booked_on`، أو يومُ قيمتها `value_on` حيث هو غيرُه
      * @return Generator<int, array{day: string, amount: string, currency: string, rows: int}>
      */
-    public function movementsByDay(ConnectSource $source, string $from, string $to): Generator
+    public function movementsByDay(ConnectSource $source, string $from, string $to, string $by = 'booked_on'): Generator
     {
-        $rows = $this->of($source, 'movements')->whereNull('gone_at')->whereBetween('booked_on', [$from, $to])->groupBy('booked_on', 'amount', 'currency')->select(['booked_on', 'amount', 'currency'])->selectRaw('count(*) as n');
-        foreach ($rows->cursor() as $one) yield ['day' => substr((string) $one->booked_on, 0, 10), 'amount' => (string) self::figure($one->amount), 'currency' => (string) $one->currency, 'rows' => (int) $one->n];
+        $rows = $this->of($source, 'movements')->whereNull('gone_at')->whereBetween($by, [$from, $to])->groupBy($by, 'amount', 'currency')->select([$by, 'amount', 'currency'])->selectRaw('count(*) as n');
+        if ($by === 'value_on') $rows->whereColumn('value_on', '<>', 'booked_on');
+        foreach ($rows->cursor() as $one) yield ['day' => substr((string) $one->{$by}, 0, 10), 'amount' => (string) self::figure($one->amount), 'currency' => (string) $one->currency, 'rows' => (int) $one->n];
     }
 
     /**

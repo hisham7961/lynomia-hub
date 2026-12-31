@@ -4,13 +4,14 @@ namespace App\Support\Connect\Files;
 
 use App\Support\Connect\Contracts\ReadsAFile;
 use App\Support\Connect\Files\Bank\Said;
+use Brick\Math\BigDecimal;
 use Generator;
 
 /**
  * OFX كما تعطيه البنوكُ بكتابتيه: الأولى بلا إغلاقٍ للقيمة، والثانيةُ XML. تُقرأ كلتاهما وسوماً وقيماً ولا شيءَ غيرَ ذلك،
  * وملفٌّ يأتي بتعريفاتٍ يُرفض.
  *
- * اليومُ كما كتبه البنكُ أيّاً كانت المنطقةُ بجانبه. والحركةُ التي تحلّ محلَّ أخرى تسمّيها، وكذلك التي لا تقول إلا إنّ
+ * اليومُ كما كتبه البنك، إلا لحظةَ حركةٍ قيلت منطقتُها بجانبها: يومُها بمنطقة المصدر ({@see Bank\Statements}). والحركةُ التي تحلّ محلَّ أخرى تسمّيها، وكذلك التي لا تقول إلا إنّ
  * أخرى لم تكن.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Files/Ofx.php
@@ -22,6 +23,11 @@ final class Ofx implements ReadsAFile
         'INT' => 'interest', 'DIV' => 'interest', 'FEE' => 'fee', 'SRVCHG' => 'fee', 'ATM' => 'cash', 'CASH' => 'cash', 'POS' => 'card', 'XFER' => 'transfer',
         'DIRECTDEP' => 'transfer', 'DIRECTDEBIT' => 'transfer', 'REPEATPMT' => 'transfer', 'PAYMENT' => 'transfer',
     ];
+
+    /** ما لا يكون إلا خارجاً، وما لا يكون إلا داخلاً. و`POS` و`ATM` و`INT` و`XFER` قد تكون أيَّهما */
+    private const GOES_OUT = ['DEBIT', 'FEE', 'SRVCHG', 'CHECK', 'PAYMENT', 'CASH', 'DIRECTDEBIT', 'REPEATPMT'];
+
+    private const COMES_IN = ['CREDIT', 'DEP', 'DIRECTDEP'];
 
     /** ما يحمل قيماً ويُقرأ شيئاً واحداً */
     private const WHOLE = ['STMTTRN', 'STMTTRNP', 'LEDGERBAL', 'AVAILBAL', 'BANKACCTFROM', 'CCACCTFROM', 'STATUS'];
@@ -43,6 +49,7 @@ final class Ofx implements ReadsAFile
         foreach ($this->tags($text, $begins) as $at => [$name, $isClosing, $value]) {
             $line += substr_count($text, "\n", $last, $at - $last);
             $last = $at;
+            $ceiling->step($line);
 
             if ($isClosing) {
                 // القيمةُ قد تُغلق وقد لا. وما يحمل غيرَه يُغلق، وبدوره
@@ -176,6 +183,7 @@ final class Ofx implements ReadsAFile
         $amount = Said::amount($values['TRNAMT'] ?? '', '.,');
         $booked = Said::day($values['DTPOSTED'] ?? $values['DTTRAN'] ?? '');
         $type = strtoupper($values['TRNTYPE'] ?? '');
+        $placed = array_filter(['booked_on' => self::instant($values['DTPOSTED'] ?? $values['DTTRAN'] ?? ''), 'value_on' => self::instant($values['DTAVAIL'] ?? $values['DTUSER'] ?? '')]);
         $beside = strtoupper($values['CURSYM'] ?? '');
         $isElsewhere = $beside !== '' && $currency !== null && $beside !== $currency;
         if ($isElsewhere && ($values['CURSYM IN'] ?? '') === 'CURRENCY') [$currency, $isElsewhere] = [$beside, false];
@@ -187,9 +195,17 @@ final class Ofx implements ReadsAFile
             'amount' => $amount, 'currency' => $currency, 'kind' => self::KINDS[$type] ?? (in_array($type, ['CREDIT', 'DEBIT', ''], true) ? 'unknown' : 'other'),
             'number' => ($values['FITID'] ?? '') ?: null, 'reference' => Said::reference($values['REFNUM'] ?? $values['CHECKNUM'] ?? null),
             'about' => Said::about([$values['NAME'] ?? null, $values['MEMO'] ?? null]), 'other_side' => ($values['NAME'] ?? '') ?: null,
-            'fee' => null, 'original_amount' => null, 'original_currency' => $isElsewhere ? $beside : null, 'rate' => $isElsewhere ? Said::amount($values['CURRATE'] ?? '', '.,') : null,
+            'fee' => null, 'original_amount' => null, 'original_currency' => $isElsewhere ? $beside : null, 'rate' => $isElsewhere ? Said::amount($values['CURRATE'] ?? '', '.,', 12) : null,
             'is_reversal' => false, 'instead_of' => ($values['CORRECTFITID'] ?? '') ?: null, 'takes_back' => strtoupper($values['CORRECTACTION'] ?? '') === 'DELETE', 'parts' => [], 'parts_fit' => null,
-        ];
+            // قولان في سطرٍ واحد: اسمُه وإشارتُه. يُسأل عنه ولا يُختار بينهما
+            'is_turned' => in_array($type, BigDecimal::of($amount)->isPositive() ? self::GOES_OUT : (BigDecimal::of($amount)->isNegative() ? self::COMES_IN : []), true),
+        ] + ($placed === [] ? [] : ['placed' => $placed]);
+    }
+
+    /** لحظةٌ قيلت منطقتُها بجانبها. ومنتصفُ الليل يومٌ وحدَه: هكذا تكتبه البنوك */
+    private static function instant(string $said): ?string
+    {
+        return preg_match('/^\d{8}(?!000000)\d{6}(?:\.\d+)?\[/', trim($said)) === 1 ? self::moment($said) : null;
     }
 
     /** `20270131120000.000[+3:AST]`. وبلا منطقةٍ فبتوقيت غرينتش كما تقول الصيغة */

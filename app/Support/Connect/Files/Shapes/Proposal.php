@@ -192,7 +192,7 @@ final class Proposal
         $dataset = Datasets::get($shape->dataset);
         $found = [];
         foreach ([[$dataset, $shape->columns], ...array_map(static fn (array $child): array => [$dataset->children[$child['dataset']] ?? $dataset, $child['columns']], $shape->children)] as [$one, $columns]) {
-            foreach ($columns as $field => $told) if (in_array(($one->fields[$field] ?? null)?->type, $types, true)) $found = [...$found, ...Shape::headingsOf($told)];
+            foreach ($columns as $field => $told) if (in_array(($one->fields[$field] ?? null)?->type, $types, true)) $found = [...$found, ...Shape::headingsOf(array_diff_key($told, ['side' => true]))];
         }
 
         return array_values(array_unique($found));
@@ -213,6 +213,12 @@ final class Proposal
 
         $heading = $this->named($names, $used);
         if ($heading === null) return null;
+
+        // ومبلغٌ بجانبه عمودٌ لا يقول إلا مدين ودائن إشارتُه هناك
+        if ($dataset->key === 'movements' && $field->key === 'amount') {
+            $side = Sides::columnAmong(array_values(array_diff($this->there, [$heading])), fn (string $one): array => array_column($this->sample, $one));
+            if ($side !== null) return ['from' => [$heading], 'side' => $side];
+        }
 
         return ['from' => [$heading]] + ($field->type === 'one_of' ? self::explained($field, $dataset, array_column($this->sample, $heading)) : []);
     }

@@ -33,6 +33,9 @@ final class Ceiling
 
     private int $rows = 0;
 
+    /** خطواتٌ لا تأتي بصفّ: عنصرٌ فارغ، أو سطرٌ بلا شيء */
+    private int $steps = 0;
+
     private readonly int $until;
 
     public function __construct()
@@ -70,6 +73,12 @@ final class Ceiling
     {
         if (++$this->rows > self::MOST_ROWS) throw new FileRefused(FileRefused::TOO_MANY_ROWS, $line);
         if ($this->rows % 256 === 0) $this->time($line);
+    }
+
+    /** خطوةٌ أخرى قد لا يتبعها صفّ. حلقةٌ لا تأتي بصفوفٍ لا يوقفها عددُها، فتُسأل الساعةُ فيها */
+    public function step(?int $line = null): void
+    {
+        if (++$this->steps % 1024 === 0) $this->time($line);
     }
 
     public function time(?int $line = null): void

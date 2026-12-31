@@ -10,7 +10,8 @@ use Brick\Math\BigDecimal;
  * - `account`: `number` كما يكتبه البنك، `is_card`، `currency`، `statement` (رقمُ الكشف)، `from`، `to`، `made_at`، `is_first` و`is_whole` (false حيث يقول إنّ شيئاً منه قبله أو بعده، وnull حيث يقولهما رصيداه)، `page` (رقمُ الورقة منه)، `is_notice` (true حيث لا يذكر إلا ما هو عنه)
  * - `balance`: `when` opening · closing · interim، `kind` booked · available، `amount` بإشارته، `currency`، `on`، `at`، `is_inside` (true حيث تسبقه ورقةٌ من الكشف نفسِه أو تتبعه)
  * - `entry`: `state` pending · booked، `booked_on`، `value_on`، `amount` بإشارته، `currency`، `kind`، `number` (رقمُ البنك، وnull حيث لا يعطي)، `reference`، `about`، `other_side`، `fee`،
- *   `original_amount`، `original_currency`، `rate`، `is_reversal`، `instead_of` (رقمُ التي تحلّ محلَّها)، `takes_back` (لا تقول إلا إنّ أخرى لم تكن)، `parts`، `parts_fit`
+ *   `original_amount`، `original_currency`، `rate`، `is_reversal`، `instead_of` (رقمُ التي تحلّ محلَّها)، `takes_back` (لا تقول إلا إنّ أخرى لم تكن)، `parts`، `parts_fit`، و`is_turned` حيث يقول اسمُها غيرَ إشارتها،
+ *   و`placed` (`booked_on` و`value_on`) لحظاتٌ قيلت منطقتُها بجانبها، فيومُها بمنطقة المصدر
  * - `left`: ما ليس حركةً، و`why`
  * - `refused`: حركةٌ لا تُقرأ، `why` و`field`
  *
@@ -37,12 +38,16 @@ final class Said
         return ['what' => self::REFUSED, 'field' => $field, 'why' => $why];
     }
 
-    /** مبلغٌ من هذه الصيغ: أرقامٌ وعلامةٌ واحدةٌ على الأكثر قبل الكسر، ولا علامةَ بين الآلاف */
-    public static function amount(string $said, string $marks = '.'): ?string
+    /**
+     * مبلغٌ من هذه الصيغ: أرقامٌ وعلامةٌ واحدةٌ على الأكثر قبل الكسر، ولا علامةَ بين الآلاف.
+     *
+     * @param  int  $places  خاناتُ الكسر التي تُحفظ له. وما زاد لا يُقرَّب: ليس مبلغاً يُقرأ
+     */
+    public static function amount(string $said, string $marks = '.', int $places = 6): ?string
     {
         $said = trim($said);
 
-        return preg_match('/^[+-]?(?=[.,]?\d)\d{0,18}(?:[' . preg_quote($marks, '/') . ']\d{0,6})?$/D', $said) === 1
+        return preg_match('/^[+-]?(?=[.,]?\d)\d{0,18}(?:[' . preg_quote($marks, '/') . ']\d{0,' . $places . '})?$/D', $said) === 1
             ? (string) BigDecimal::of(rtrim(str_replace(',', '.', ltrim($said, '+')), '.'))
             : null;
     }

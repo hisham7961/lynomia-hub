@@ -12,7 +12,7 @@ use App\Support\Fabric\Datasets\Field;
 
 /**
  * كلُّ ما قد يعنيه عمودٌ في جدولٍ من نوع، كلٌّ بكلمةٍ واحدة: `key` رقمُه، أو حقلٌ منه (`booked_on`)، أو أحدُ جانبي مبلغ
- * (`amount:in` و`amount:out`)، أو حقلٌ من جزءٍ منه (`part:2:amount`: ثالثُ الأجزاء التي يعرفها النوع).
+ * (`amount:in` و`amount:out`، أو `amount:side` لما يقول أيَّهما هو)، أو حقلٌ من جزءٍ منه (`part:2:amount`: ثالثُ الأجزاء التي يعرفها النوع).
  *
  * الأصل: premier-dash bcbd06372 backend/resources/js/lib/enterprise/fileShape.js (meaningsOf) وbackend/app/Domain/Connect/Files/Kinds/Template.php (parts)
  *
@@ -35,7 +35,7 @@ final class Meanings
             if ($field->type === 'map') continue;
             $all[$name] = ['label' => Labels::field($name), 'field' => $field, 'dataset' => $dataset, 'part' => null, 'name' => $name, 'side' => null];
             if ($dataset->key !== 'movements' || $name !== 'amount') continue;
-            foreach (['in' => 'الداخل', 'out' => 'الخارج'] as $side => $called) $all["{$name}:{$side}"] = [...$all[$name], 'label' => $all[$name]['label'] . ': ' . $called, 'side' => $side];
+            foreach (['in' => 'الداخل', 'out' => 'الخارج', 'side' => 'مدين أو دائن'] as $side => $called) $all["{$name}:{$side}"] = [...$all[$name], 'label' => $all[$name]['label'] . ': ' . $called, 'side' => $side];
         }
         foreach ($kind->children as $at => $part) {
             foreach ($dataset->children[$part['dataset']]->fields as $name => $field) {

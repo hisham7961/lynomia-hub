@@ -114,7 +114,9 @@ final class Mt940 implements ReadsAFile
         [$field, $hasBegun] = [null, false];
 
         try {
+            $ceiling = new Ceiling;
             for ($line = 1; ($read = fgets($file, Ceiling::LONGEST_CELL)) !== false; $line++) {
+                $ceiling->step($line);
                 // ظرفُ الرسالة. نصُّها يبدأ بعد `{4:` وينتهي بشرطة
                 $read = (string) preg_replace('/^(?:\{[1235]:(?:[^{}]|\{[^{}]*\})*\})*\{4:\s*/', '', rtrim($read, "\r\n"));
 

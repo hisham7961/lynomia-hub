@@ -48,11 +48,15 @@ final class Statements
     /** @var array<string, true> بمَ يُعرف رقمُ كلِّ حسابٍ في الملفّ حيث وقف في كلام. لا يُكتب، ويُنسى مع هذه القراءة */
     private array $signs = [];
 
+    /** @var array<int, array<string, true>> بالكشف، أرقامٌ قالها كشفٌ يليه أو يسبقه في اليوم نفسِه، فليست له */
+    private array $taken = [];
+
     /**
      * @param  Closure(): iterable<int, array<string, mixed>>  $read  الملفُّ من أوّله كما في {@see Said}
      * @param  Closure(string): string  $account  ما يُحفظ من رقم الحساب
      * @param  Closure(string): ?string  $person  ما يُحفظ ممّن يقف في الجهة الأخرى
      * @param  Closure(list<array{by: string, name: string, amount: string}>): array<int, list<string>>  $earlier  مفاتيحُ ما دخل من قبل، برقم البنك (`number`) أو بالمرجع (`reference`) والمبلغ، بترتيب ما سُئل
+     * @param  Closure(Section, list<Section>): array<string, true>  $touching  {@see \App\Support\Connect\Files\Touching::takenBy()}
      */
     public function __construct(
         private readonly Closure $read,
@@ -61,6 +65,7 @@ final class Statements
         private readonly ?string $currency,
         private readonly Closure $person,
         private readonly Closure $earlier,
+        private readonly Closure $touching,
     ) {}
 
     /** @return list<Section> */
@@ -134,6 +139,7 @@ final class Statements
                 $section = $sections[++$at] ?? null;
                 if ($account !== null && $section?->digest !== $account) $section = null;
                 $seen = $section === null ? null : $this->seenAt($section);
+                if ($section !== null) $this->taken[$at] ??= ($this->touching)($section, $account === null ? $sections : array_values(array_filter($sections, static fn (Section $one): bool => $one->digest === $account)));
 
                 continue;
             }
@@ -156,9 +162,9 @@ final class Statements
 
                     continue;
                 }
-                [$key, $otherwise] = $this->keysOf($said, $values, $places, $at, $others[$at] ?? []);
+                [$key, $otherwise, $isApart] = $this->keysOf($said, $values, $places, $at, $others[$at] ?? []);
                 if ($said['is_reversal']) {
-                    $reversals[] = [$line, $key, $values, $seen, $otherwise, self::namesOf($said)];
+                    $reversals[] = [$line, $key, $values, $seen, $otherwise, self::namesOf($said), $isApart];
 
                     continue;
                 }
@@ -167,15 +173,15 @@ final class Statements
                     if (isset($this->wanted[$pair = self::pair($name, (string) $said['amount'])])) $answers[$pair][$key] = $key;
                 }
 
-                yield Found::row('movements', $line, new Row($key, $seen, $values), $otherwise);
+                yield Found::row('movements', $line, new Row($key, $seen, $values), $otherwise, isApart: $isApart);
             }
         }
 
         $before = $this->beforeThis($reversals, $answers);
-        foreach ($reversals as $nth => [$line, $key, $values, $seen, $otherwise, $names]) {
+        foreach ($reversals as $nth => [$line, $key, $values, $seen, $otherwise, $names, $isApart]) {
             [$here, $earlier] = self::takesBack($names, Said::minus((string) $values['amount']), $answers, $before[$nth] ?? []);
 
-            yield Found::row('movements', $line, new Row($key, $seen, $earlier === null ? $values : [...$values, 'reverses_key' => $earlier]), $otherwise, isReversal: true, takesBack: $here);
+            yield Found::row('movements', $line, new Row($key, $seen, $earlier === null ? $values : [...$values, 'reverses_key' => $earlier]), $otherwise, isReversal: true, takesBack: $here, isApart: $isApart);
         }
 
         yield from $this->balances($balances);
@@ -184,7 +190,7 @@ final class Statements
     /**
      * ما دخل من قبلُ ويجيب لاسم ما تعكسه كلُّ واحدة، حيث لا شيءَ في هذا الملفّ يجيب له. يُسأل عنه كلُّه معاً.
      *
-     * @param  list<array{0: int, 1: string, 2: array<string, mixed>, 3: ?CarbonImmutable, 4: ?string, 5: array<string, string>}>  $reversals
+     * @param  list<array{0: int, 1: string, 2: array<string, mixed>, 3: ?CarbonImmutable, 4: ?string, 5: array<string, string>, 6: bool}>  $reversals
      * @param  array<string, array<string, string>>  $answers
      * @return array<int, array<string, list<string>>> بترتيبها، ثم بالاسم الذي سُئل به
      */
@@ -251,7 +257,7 @@ final class Statements
      * @param  array<string, mixed>  $values
      * @param  array<int, array<string, int>>  $places
      * @param  array<int, bool>  $others  كشوفٌ قبل هذا تشاركه أيّامَه => أيمضي هذا من حيث انتهت
-     * @return array{0: string, 1: ?string}
+     * @return array{0: string, 1: ?string, 2: bool} وأمثلُها عند كشفٍ يليه أو يسبقه في اليوم نفسِه، فهي غيرُها
      */
     private function keysOf(array $said, array $values, array &$places, int $at, array $others): array
     {
@@ -259,15 +265,17 @@ final class Statements
         if ($number === null) {
             $made = MadeKey::of('movements', $values);
 
-            return [MadeKey::placed($made, $this->place($made, $places, $at, $others)), null];
+            [$place, $isApart] = $this->placeOf($made, $places, $at, $others);
+
+            return [MadeKey::placed($made, $place), null, $isApart];
         }
 
         // بعضُ البنوك تعطي الدفعةَ ورسومَها رقماً واحداً، أو إيجارَ كلِّ شهر. يميّزها المبلغُ واليوم
         $both = MadeKey::apart($number, $values);
-        $place = $this->place($both, $places, $at, $others);
+        [$place] = $this->placeOf($both, $places, $at, $others);
         $keys = [MadeKey::placed($number, $place), MadeKey::placed($both, $place)];
 
-        return $this->numbers[hash('xxh128', $number, true)] === '' ? array_reverse($keys) : $keys;
+        return [...($this->numbers[hash('xxh128', $number, true)] === '' ? array_reverse($keys) : $keys), false];
     }
 
     /**
@@ -276,17 +284,27 @@ final class Statements
      *
      * @param  array<int, array<string, int>>  $places
      * @param  array<int, bool>  $others
+     * @return array{int, bool}
      */
-    private function place(string $made, array &$places, int $at, array $others): int
+    private function placeOf(string $made, array &$places, int $at, array $others): array
     {
         $mark = hash('xxh128', $made, true);
         $before = 0;
         foreach ($others as $other => $goesOn) if ($goesOn) $before = max($before, $places[$other][$mark] ?? 0);
 
-        $place = $places[$at][$mark] = max($before, $places[$at][$mark] ?? 0) + 1;
+        $place = $first = max($before, $places[$at][$mark] ?? 0) + 1;
+        while (isset($this->taken[$at][MadeKey::placed($made, $place)])) $place++;
+        $places[$at][$mark] = $place;
         if (Arr::some(array_keys($others, false, true), static fn (int $other): bool => ($places[$other][$mark] ?? 0) >= $place)) $this->repeated++;
 
-        return $place;
+        return [$place, $place !== $first || $this->isAfterATaken($made, $place, $at)];
+    }
+
+    private function isAfterATaken(string $made, int $place, int $at): bool
+    {
+        for ($one = 1; $one < $place; $one++) if (isset($this->taken[$at][MadeKey::placed($made, $one)])) return true;
+
+        return false;
     }
 
     /**
@@ -329,6 +347,8 @@ final class Statements
                 $signs = $said['number'] === null ? null : Account::signs($said['number']);
                 if ($signs !== null) $this->signs[$signs] = true;
             }
+            // لحظةٌ قيلت منطقتُها بجانبها: يومُها بمنطقة المصدر، كما يضعها قارئُ الأنظمة ({@see \App\Support\Connect\Reading\Words})
+            foreach ($said['placed'] ?? [] as $field => $moment) $said[$field] = CarbonImmutable::parse($moment)->setTimezone($this->zone)->toDateString();
             if ($signs !== null) {
                 foreach (self::MAY_NAME_IT[$said['what']] ?? [] as $field) if ($said[$field] !== null) $said[$field] = Account::without($said[$field], $signs);
             }

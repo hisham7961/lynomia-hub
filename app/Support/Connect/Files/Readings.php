@@ -9,6 +9,7 @@ use App\Support\Connect\Files\Bank\Statements;
 use App\Support\Connect\Files\Shapes\Cells;
 use App\Support\Connect\Files\Shapes\Shape;
 use App\Support\Connect\Files\Shapes\Shaper;
+use App\Support\Connect\Files\Shapes\Sides;
 use App\Support\Fabric\Intake\Persons;
 use Carbon\CarbonImmutable;
 
@@ -22,7 +23,7 @@ final readonly class Readings
     public function __construct(private Persons $persons, private Stands $stands) {}
 
     /**
-     * @param  ?array{headings_at: ?int, sheet: ?int}  $at  أين يقف الجدول. وحيث لا يُقال فحيث وُجد حين نُظر في الملفّ
+     * @param  ?array{headings_at: ?int, sheet: ?int, sides?: ?array<string, mixed>}  $at  أين يقف الجدول. وحيث لا يُقال فحيث وُجد حين نُظر في الملفّ
      */
     public function of(ConnectImport $import, ConnectSource $source, string $path, ?Shape $shape, ?array $at = null): Reading
     {
@@ -34,7 +35,7 @@ final readonly class Readings
         if ($shape === null) {
             $reader = Format::reader($import->format);
             $statements = new Statements(static fn (): iterable => $reader->rows($path), fn (string $number): string => Account::digest($this->persons, $company, $number), $zone, $source->currency, $person,
-                fn (array $asked): array => $this->stands->movementsOf($source, $asked));
+                fn (array $asked): array => $this->stands->movementsOf($source, $asked), (new Touching($source, $import, $this->stands))->takenBy(...));
 
             return Reading::ofStatements(new Numbered($source, $this->stands), $statements, is_string($told['account'] ?? null) ? $told['account'] : null);
         }
@@ -44,7 +45,7 @@ final readonly class Readings
         $madeAt = $this->madeAt($import, $zone, $shape);
 
         return Reading::ofTable(new Numbered($source, $this->stands), static fn (): iterable => Format::reader($import->format, $at ?? $import->found)->rows($path),
-            static fn (): Shaper => new Shaper($shape, $cells, $given, $source->currency, $madeAt));
+            static fn (): Shaper => new Shaper($shape, $cells, $given, $source->currency, $madeAt, Sides::isBack(($at ?? $import->found)['sides'] ?? null)));
     }
 
     /**

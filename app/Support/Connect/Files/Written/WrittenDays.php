@@ -27,7 +27,10 @@ final class WrittenDays
     /** `31 Jan 2027`، `Jan 31, 2027`، `31 يناير 2027` */
     public const MONTH_BY_NAME = 'named';
 
-    public const ALL = [self::YEAR_FIRST, self::DAY_FIRST, self::MONTH_FIRST, self::MONTH_BY_NAME];
+    /** `27-01-31`: وقد تكون السابعَ والعشرين من يناير 2031، فيُسأل عنها */
+    public const SHORT_YEAR_FIRST = 'yymd';
+
+    public const ALL = [self::YEAR_FIRST, self::DAY_FIRST, self::MONTH_FIRST, self::MONTH_BY_NAME, self::SHORT_YEAR_FIRST];
 
     private const MONTHS = [
         'jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dec' => 12,
@@ -42,6 +45,14 @@ final class WrittenDays
     public static function read(string $said, string $style): ?string
     {
         return self::parts($said, $style)[0] ?? null;
+    }
+
+    /** اليومُ كما كُتب، إلا لحظةً قيلت منطقتُها بجانبها: يومُها بمنطقة الجدول، كما يضعها قارئُ الأنظمة ({@see \App\Support\Connect\Reading\Words}) */
+    public static function dayIn(string $said, string $style, string $zone): ?string
+    {
+        $parts = self::parts($said, $style);
+
+        return $parts === null || $parts[2] === null ? $parts[0] ?? null : self::moment($said, $style, $zone)?->setTimezone(new DateTimeZone($zone))->format('Y-m-d');
     }
 
     /** لحظةٌ بالمنطقة التي قيلت بها، وإلا بالتي قيلت للجدول. ويومٌ وحدَه أوّلُه */
@@ -86,6 +97,7 @@ final class WrittenDays
             self::YEAR_FIRST => preg_match('#^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})' . self::TIME . '$#uD', $said, $m) === 1 ? [$m[1], $m[3], $m[4], array_slice($m, 5)] : null,
             self::DAY_FIRST => preg_match('#^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})' . self::TIME . '$#uD', $said, $m) === 1 ? [$m[4], $m[3], $m[1], array_slice($m, 5)] : null,
             self::MONTH_FIRST => preg_match('#^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})' . self::TIME . '$#uD', $said, $m) === 1 ? [$m[4], $m[1], $m[3], array_slice($m, 5)] : null,
+            self::SHORT_YEAR_FIRST => preg_match('#^(\d{2})([-/.])(\d{1,2})\2(\d{1,2})' . self::TIME . '$#uD', $said, $m) === 1 ? [$m[1], $m[3], $m[4], array_slice($m, 5)] : null,
             self::MONTH_BY_NAME => self::named($said),
             default => null,
         };

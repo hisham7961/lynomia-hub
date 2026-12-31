@@ -12,6 +12,7 @@ use ZipArchive;
  * - المعادلةُ ما كتبه برنامجُها بجانبها آخرَ مرّة، ولا تُحسب هنا. وحيث لم يكتب شيئاً فلا شيء، وليس صفراً. وخليّةُ خطأٍ كذلك.
  * - اليومُ رقمٌ في الملفّ لا يُعرف يوماً إلا من تنسيق خليّته.
  * - ملفٌّ صغيرٌ قد يصير ضخماً: يُفكّ كلُّ جزءٍ أوّلاً ويُعدّ ما خرج منه وتُطابق بصمتُه، قبل أن يُقرأ منه حرف.
+ * - والساعةُ تُسأل في كلِّ حلقةٍ منه ولو لم تأتِ بصفّ، ولعدد أوراقه ونصوصه وتنسيقاته سقف.
  * - ما يدّعيه الملفُّ عن سعته (`dimension` و`spans`) لا يُسأل عنه، فلا يُحجز لادّعاءٍ مكان.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Support/Tables/{TableFile,UnworkedFormulas}.php وSupport/WorkbookClaims.php؛ وكان
@@ -23,6 +24,15 @@ final class Workbook
     private const MOST_UNPACKED = 100 * 1024 * 1024;
 
     private const MOST_PARTS = 4_096;
+
+    /** أوراقٌ في مصنَّف. ولكلٍّ جزؤها: جزءٌ تشترك فيه ورقتان يُفكّ مرّةً ويُقرأ بعددهما */
+    private const MOST_SHEETS = 256;
+
+    /** نصوصٌ مشتركة، ومكانُ كلٍّ منها يُمسك ولو كان فارغاً */
+    private const MOST_TEXTS = 1_000_000;
+
+    /** تنسيقاتُ خلايا. وأكثرُ ما يكتبه Excel منها 65,490 */
+    private const MOST_STYLES = 65_536;
 
     /** أبعدُ خليّةٍ في ورقة */
     private const LAST_COLUMN = 16_384;
@@ -54,7 +64,12 @@ final class Workbook
     /** بدايةُ العدّ 1904 في بعض ما كتبه Mac */
     private bool $is1904 = false;
 
-    public function __construct(private readonly string $path) {}
+    private readonly Ceiling $ceiling;
+
+    public function __construct(private readonly string $path)
+    {
+        $this->ceiling = new Ceiling;
+    }
 
     /**
      * كلُّ صفٍّ يقول شيئاً، بأوراق المصنَّف مرتّبةً كما يراها شخص.
@@ -126,10 +141,10 @@ final class Workbook
 
                 continue;
             }
-            $nth++;
+            if (++$nth > self::MOST_SHEETS) throw new FileRefused(FileRefused::BROKEN);
             foreach ($its as $attribute => $value) if (str_ends_with($attribute, ':id') && isset($targets[$value])) $sheets[$nth] = $targets[$value];
         }
-        if ($nth === 0) throw new FileRefused(FileRefused::BROKEN);
+        if ($nth === 0 || count(array_unique($sheets)) !== count($sheets)) throw new FileRefused(FileRefused::BROKEN);
 
         return [$sheets, $types['sharedStrings'] ?? null, $types['styles'] ?? null];
     }
@@ -147,6 +162,7 @@ final class Workbook
         [$its['long'], $sum] = [0, hash_init('crc32b')];
 
         while (! feof($part) && ($piece = @fread($part, self::PIECE)) !== false && $piece !== '') {
+            $this->ceiling->time();
             $its['long'] += strlen($piece);
             if ($long + $its['long'] > self::MOST_UNPACKED) throw new FileRefused(FileRefused::BROKEN);
             hash_update($sum, $piece);
@@ -260,6 +276,7 @@ final class Workbook
             if (strlen($words) > 4 * Ceiling::LONGEST_CELL) throw new FileRefused(FileRefused::CELL_TOO_LONG);
             fwrite($this->texts, $words);
             $at += strlen($words);
+            if (strlen($this->places) > 4 * self::MOST_TEXTS) throw new FileRefused(FileRefused::TOO_MANY_ROWS);
             $this->places .= pack('V', $at);
             $words = '';
         }
@@ -276,6 +293,7 @@ final class Workbook
             if ($reader->localName === 'cellXfs') $isOfCells = $reader->nodeType === XMLReader::ELEMENT;
             if ($reader->nodeType !== XMLReader::ELEMENT) continue;
             if ($reader->localName === 'numFmt') $written[(int) $reader->getAttribute('numFmtId')] = self::isOfTime((string) $reader->getAttribute('formatCode'));
+            if (max(count($written), count($this->ofTime)) > self::MOST_STYLES) throw new FileRefused(FileRefused::BROKEN);
             if ($isOfCells && $reader->localName === 'xf') $this->ofTime[] = $written[$its = (int) $reader->getAttribute('numFmtId')] ?? in_array($its, self::OF_TIME, true);
         }
         $this->isRead();
@@ -358,6 +376,7 @@ final class Workbook
 
     private function next(XMLReader $reader): bool
     {
+        $this->ceiling->step();
         $goesOn = @$reader->read();
         // لا جدولَ يأتي بتعريفاتٍ من عنده
         if ($goesOn && ($reader->nodeType === XMLReader::DOC_TYPE || $reader->nodeType === XMLReader::ENTITY_REF)) throw new FileRefused(FileRefused::ENTITIES);

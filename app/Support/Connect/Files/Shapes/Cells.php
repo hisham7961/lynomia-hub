@@ -8,6 +8,7 @@ use App\Support\Connect\Files\Written\Amounts;
 use App\Support\Connect\Files\Written\Digits;
 use App\Support\Connect\Files\Written\WrittenDays;
 use App\Support\Fabric\Datasets\Field;
+use App\Support\Fabric\Intake\Reads;
 use Closure;
 use DateTimeZone;
 
@@ -36,7 +37,7 @@ final readonly class Cells
         if ($field->type === 'money') {
             [$amount, $currency] = Amounts::read($said, (string) $this->amounts);
 
-            return [$amount ?? throw new Unreadable('not_an_amount', $field->key), $currency];
+            return [self::kept($field, $amount ?? throw new Unreadable('not_an_amount', $field->key)), $currency];
         }
 
         return [match ($field->type) {
@@ -46,16 +47,24 @@ final readonly class Cells
             'code' => $this->code($field, $said),
             'country' => KnownCodes::isACountry(strtoupper($said)) ? strtoupper($said) : throw new Unreadable('not_a_country', $field->key),
             'currency' => KnownCodes::exists(strtoupper($said)) ? strtoupper($said) : throw new Unreadable('not_a_currency', $field->key),
-            'rate', 'quantity', 'decimal' => Amounts::read((string) preg_replace('/[\s%٪]+$/u', '', $said), (string) $this->amounts)[0] ?? throw new Unreadable('not_a_number', $field->key),
+            'rate', 'quantity', 'decimal' => self::kept($field, Amounts::read((string) preg_replace('/[\s%٪]+$/u', '', $said), (string) $this->amounts)[0] ?? throw new Unreadable('not_a_number', $field->key)),
             'integer' => $this->whole($field, $said),
             'flag' => $this->flag($field, $said),
-            'day' => WrittenDays::read($said, (string) $this->days) ?? throw new Unreadable('not_a_day', $field->key),
+            'day' => WrittenDays::dayIn($said, (string) $this->days, $this->zone) ?? throw new Unreadable('not_a_day', $field->key),
             'moment' => $this->moment($field, $said),
             'one_of' => $this->word($field, $said),
             'person' => ($this->person)($said),
             'list' => array_values(array_unique(array_filter(array_map(trim(...), preg_split('/[,;،|]/u', $said) ?: []), static fn (string $one): bool => $one !== ''))),
             default => throw new Unreadable('not_from_a_table', $field->key),
         }, null];
+    }
+
+    /** كسرٌ أطولُ ممّا يُحفظ كانت قاعدةُ البيانات تقرّبه بلا كلمة. وأصفارُ آخره لا تُعدّ */
+    private static function kept(Field $field, string $read): string
+    {
+        $places = strlen(rtrim(explode('.', $read, 2)[1] ?? '', '0'));
+
+        return $places > Reads::WHOLE[$field->type][1] ? throw new Unreadable('more_decimals_than_kept', $field->key) : $read;
     }
 
     private function text(Field $field, string $said): string

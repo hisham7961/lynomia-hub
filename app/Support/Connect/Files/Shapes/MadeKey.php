@@ -40,6 +40,17 @@ final class MadeKey
         return $place === 1 ? $made : $made . '#' . $place;
     }
 
+    public static function isMade(string $key): bool
+    {
+        return preg_match('/^f:[0-9a-f]{40}(?:#\d+)?$/D', $key) === 1;
+    }
+
+    /** ما صُنع للصفّ، أيّاً كان موضعُه بين مثيلاته */
+    public static function withoutItsPlace(string $key): string
+    {
+        return explode('#', $key, 2)[0];
+    }
+
     private static function plain(mixed $value, bool $isAFigure = false): string
     {
         return match (true) {

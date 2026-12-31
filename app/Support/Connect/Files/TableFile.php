@@ -78,7 +78,7 @@ final class TableFile
     /**
      * أسطرُ النصّ. وما في خليّةٍ هو ما كتبه أحدٌ ولو كان معادلة. والسطرُ الفارغُ سطرٌ عند من يعدّها على شاشته.
      *
-     * @return Generator<int, list<string>> بالسطر، من واحد
+     * @return Generator<int, list<string>> بالسطر الذي يبدأ به الصفّ، من واحد
      */
     private static function lines(string $path): Generator
     {
@@ -88,7 +88,15 @@ final class TableFile
             // علامةٌ تضعها بعضُ البرامج قبل أوّل كلمة، وليست منها
             fread($file, 3) === "\u{FEFF}" || rewind($file);
             $between = self::separator($path);
-            for ($line = 1; ($cells = fgetcsv($file, null, $between, '"', '')) !== false; $line++) yield $line => $cells === [null] ? [''] : array_map(static fn (?string $cell): string => trim((string) $cell), $cells);
+            [$line, $ceiling] = [1, new Ceiling];
+            while (($cells = fgetcsv($file, null, $between, '"', '')) !== false) {
+                $ceiling->step($line);
+
+                yield $line => $cells === [null] ? [''] : array_map(static fn (?string $cell): string => trim((string) $cell), $cells);
+                // خليّةٌ من أسطرٍ تأخذ أسطرَها من الشاشة، فما بعدها يُعدّ بعدها
+                foreach ($cells as $cell) $line += substr_count((string) $cell, "\n");
+                $line++;
+            }
         } finally {
             fclose($file);
         }

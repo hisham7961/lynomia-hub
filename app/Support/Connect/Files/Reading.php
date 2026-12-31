@@ -48,7 +48,7 @@ final readonly class Reading
     }
 
     /**
-     * @param  (Closure(array<string, string>): void)|null  $hears  كلُّ سطرٍ من جدولٍ كما هو
+     * @param  (Closure(array<string, string>, int): void)|null  $hears  كلُّ سطرٍ من جدولٍ كما هو
      * @return Generator<int, Found>
      */
     public function rows(?Closure $hears = null): Generator
@@ -78,15 +78,21 @@ final readonly class Reading
         return $this->numbered->again();
     }
 
+    /** @return array{rows: int, line: ?int} حركاتٌ برقم أخرى ومبلغِها في يومٍ قريب، متى قيلت الصفوف */
+    public function numberedNear(): array
+    {
+        return $this->numbered->near();
+    }
+
     /**
      * @param  iterable<int, array<string, string>>  $lines
-     * @param  Closure(array<string, string>): void  $hears
+     * @param  Closure(array<string, string>, int): void  $hears
      * @return Generator<int, array<string, string>>
      */
     private function heard(iterable $lines, Closure $hears): Generator
     {
         foreach ($lines as $line => $cells) {
-            $hears($cells);
+            $hears($cells, $line);
 
             yield $line => $cells;
         }

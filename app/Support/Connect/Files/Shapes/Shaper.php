@@ -59,8 +59,9 @@ final class Shaper
      * @param  array<string, string>  $given  ما قاله شخصٌ لهذا الملفّ، بالحقل
      * @param  ?string  $currency  عملةُ المصدر، حيث لا يقولها عمودٌ ولا الشكل
      * @param  ?CarbonImmutable  $madeAt  اللحظةُ التي يصحّ فيها الجدولُ حيث تُعرف
+     * @param  bool  $isBack  السالبُ في عمود الخارج رُدّ ولم يخرج ({@see Sides::isBack()})
      */
-    public function __construct(private readonly Shape $shape, private readonly Cells $cells, private readonly array $given = [], private readonly ?string $currency = null, private readonly ?CarbonImmutable $madeAt = null)
+    public function __construct(private readonly Shape $shape, private readonly Cells $cells, private readonly array $given = [], private readonly ?string $currency = null, private readonly ?CarbonImmutable $madeAt = null, private readonly bool $isBack = false)
     {
         $this->dataset = Datasets::get($shape->dataset);
     }
@@ -301,6 +302,8 @@ final class Shaper
                 if (is_string($more) && is_numeric($more)) $value = (string) BigDecimal::of($value)->plus($more);
             }
 
+            if (isset($told['side']) && is_string($value)) $value = $this->onItsSide($field, $value, $told['side'], $cells);
+
             return [($told['minus'] ?? false) === true && is_string($value) && is_numeric($value) ? (string) BigDecimal::of($value)->negated() : $value, $currency];
         } catch (Unreadable $why) {
             throw $before === '' ? $why : new Unreadable($why->why, $before . $why->field);
@@ -333,9 +336,33 @@ final class Shaper
         return match (true) {
             $came === null && $went === null => [null, null],
             $isNought($went) => [$came ?? '0', $one ?? $other],
-            // بعضُ البنوك تكتب ما خرج بسالبٍ في عموده، وتعني الشيءَ نفسَه
-            $isNought($came) => [(string) BigDecimal::of((string) $went)->abs()->negated(), $other ?? $one],
+            $isNought($came) => [$this->gone((string) $went), $other ?? $one],
             default => throw new Unreadable('on_both_sides', $field->key),
+        };
+    }
+
+    /** ما يقوله مبلغٌ في جهة الخارج. وسالبُه إمّا خارجٌ كُتب بإشارته، وإمّا ردّ: يقوله العمودُ كلُّه ويُسأل عنه */
+    private function gone(string $amount): string
+    {
+        $went = BigDecimal::of($amount);
+
+        return (string) ($went->isNegative() && $this->isBack ? $went->abs() : $went->abs()->negated());
+    }
+
+    /**
+     * مبلغٌ يقول عمودٌ بجانبه أداخلٌ هو أم خارج. وحيث لا يقول شيئاً أو يقول ما لا يُعرف لا يُخمَّن.
+     *
+     * @param  array<string, string>  $cells
+     */
+    private function onItsSide(Field $field, string $amount, string $heading, array $cells): string
+    {
+        if (BigDecimal::of($amount)->isZero()) return $amount;
+        $said = trim($cells[$heading] ?? '');
+
+        return match (Sides::of($said)) {
+            Sides::OUT => $this->gone($amount),
+            Sides::IN => $amount,
+            default => throw new Unreadable($said === '' ? 'nothing_there' : 'word_not_known', $field->key),
         };
     }
 

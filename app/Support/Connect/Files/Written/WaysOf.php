@@ -84,11 +84,15 @@ final class WaysOf
         if ($way === null || $this->heard === 0 || $least === $this->heard) return $isOne;
         if (($this->wrong[$way] ?? 0) > $least) return ['state' => 'other', 'example' => $this->unfit[$way] ?? null, 'is_odd' => true];
 
+        $either = null;
         foreach ($this->ways as $other) {
-            if ($this->wrong[$other] === $least && isset($this->differ["{$way}/{$other}"])) return ['state' => 'either', 'example' => $this->differ["{$way}/{$other}"], 'is_odd' => $this->isOdd($way, $other)];
+            if ($this->wrong[$other] !== $least || ! isset($this->differ["{$way}/{$other}"])) continue;
+            $isOdd = $this->isOdd($way, $other);
+            // قد تصحّ معها طريقتان، وأيُّهما بدت أقربَ كفت
+            if ($either === null || ($isOdd && ! $either['is_odd'])) $either = ['state' => 'either', 'example' => $this->differ["{$way}/{$other}"], 'is_odd' => $isOdd];
         }
 
-        return $isOne;
+        return $either ?? $isOne;
     }
 
     private function isOdd(string $way, string $other): bool

@@ -3,10 +3,12 @@
 namespace App\Support\Connect\Files;
 
 use App\Models\Connect\ConnectSource;
+use App\Support\Connect\Files\Shapes\MadeKey;
 use App\Support\Fabric\Contracts\Row;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Support\Arr;
 
 /**
  * يقيس أرقامَ حركات الملفّ على ما دخل قبله.
@@ -29,6 +31,15 @@ final class Numbered
     /** @var array<string, true> أرقامٌ ممّا دخل قبله تقوم بها حركةٌ منه */
     private array $met = [];
 
+    /** كم يوماً على الأكثر بين يوم قيد الحركة ويوم قيمتها حيث لا يُعرف أيُّهما كُتب. وما يلي كلَّ أسبوعٍ أبعدُ من هذا */
+    private const DAYS_OF_ONE_WITHIN = 5;
+
+    /** @var array<string, true> ما قامت به حركاتُ الملفّ التي لا رقمَ لها، علاماتٍ قصيرة */
+    private array $places = [];
+
+    /** @var array{rows: int, line: ?int} حركاتٌ برقم أخرى دخلت من قبلُ ومبلغِها، في يومٍ قريبٍ من يومها */
+    private array $near = ['rows' => 0, 'line' => null];
+
     /** @var array{rows: int, line: ?int} حركاتٌ أرقامُها لغيرها ممّا دخل قبله */
     private array $again = ['rows' => 0, 'line' => null];
 
@@ -40,13 +51,19 @@ final class Numbered
         return $this->again;
     }
 
+    /** @return array{rows: int, line: ?int} يُعرف متى قيلت الصفوف. ولا يُعرف أهي هي بيومها الآخر، أم مثلُها */
+    public function near(): array
+    {
+        return $this->near;
+    }
+
     /**
      * @param  iterable<Found>  $all
      * @return Generator<int, Found>
      */
     public function settle(iterable $all): Generator
     {
-        [$this->are, $this->met, $this->again] = [[], [], ['rows' => 0, 'line' => null]];
+        [$this->are, $this->met, $this->again, $this->places, $this->near] = [[], [], ['rows' => 0, 'line' => null], [], ['rows' => 0, 'line' => null]];
         $page = [];
         foreach ($all as $found) {
             $page[] = $found;
@@ -66,11 +83,19 @@ final class Numbered
     private function page(array $page): Generator
     {
         $keys = [];
-        foreach ($page as $found) if ($found->otherwise !== null && $found->row !== null) array_push($keys, $found->row->key, $found->otherwise);
-        $stands = $this->stands->among($this->source, 'movements', array_values(array_unique($keys)));
+        foreach ($page as $found) {
+            if ($found->otherwise !== null && $found->row !== null) array_push($keys, $found->row->key, $found->otherwise);
+            elseif (self::hasItsBalance($found)) $keys[] = self::madeOf($found);
+        }
+        $stands = $this->stands->among($this->source, 'movements', array_values(array_unique($keys))) + array_fill_keys($keys, null);
 
         foreach ($page as $found) {
             $row = $found->row;
+            if (self::hasItsBalance($found)) {
+                yield $this->byItsBalance($found, $stands);
+
+                continue;
+            }
             if ($row === null || ($found->otherwise === null && $found->takesBack === null)) {
                 yield $found;
 
@@ -80,13 +105,14 @@ final class Numbered
             $key = $found->otherwise === null ? $row->key : $this->keyOf($found, $row, $found->otherwise, $stands);
             if ($key !== $row->key) $this->are[$row->key] = $key;
             $before = $found->takesBack === null ? [] : ['reverses_key' => $this->are[$found->takesBack] ?? $found->takesBack];
-            $isTheSame = $key === $row->key && $before === [];
+            $day = $found->otherwise === null || ! isset($stands[$key]) ? [] : self::itsDay($stands[$key], $row->values);
+            $isTheSame = $key === $row->key && $before === [] && $day === [];
 
-            yield $found->with($isTheSame ? $row : new Row($key, $row->seenAt, [...$row->values, ...$before], $row->children, $row->isGone), $found->otherwise !== null, $stands[$key] ?? null);
+            yield $found->with($isTheSame ? $row : new Row($key, $row->seenAt, [...$row->values, ...$day, ...$before], $row->children, $row->isGone), $found->otherwise !== null, $stands[$key] ?? null);
         }
     }
 
-    /** @param  array<array-key, array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string}>  $stands */
+    /** @param  array<array-key, ?array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}>  $stands */
     private function keyOf(Found $found, Row $row, string $otherwise, array $stands): string
     {
         foreach ([$row->key, $otherwise] as $key) {
@@ -96,16 +122,120 @@ final class Numbered
                 return $key;
             }
         }
+        foreach ([$row->key, $otherwise] as $key) {
+            if (isset($stands[$key]) && ! isset($this->met[$key]) && self::isTheSameByItsValue($stands[$key], $row->values)) {
+                $this->met[$key] = true;
+
+                return $key;
+            }
+        }
+        $isNear = ! $found->isReversal && Arr::some([$row->key, $otherwise], fn (string $key): bool => isset($stands[$key]) && ! isset($this->met[$key]) && self::isNear($stands[$key], $row->values));
+        if ($isNear) $this->near = ['rows' => $this->near['rows'] + 1, 'line' => $this->near['line'] ?? $found->line];
         if (! isset($stands[$row->key])) return $row->key;
-        if (! $found->isReversal && ! $stands[$row->key]['gone']) $this->again = ['rows' => $this->again['rows'] + 1, 'line' => $this->again['line'] ?? $found->line];
+        if (! $isNear && ! $found->isReversal && ! $stands[$row->key]['gone']) $this->again = ['rows' => $this->again['rows'] + 1, 'line' => $this->again['line'] ?? $found->line];
 
         return $otherwise;
+    }
+
+    private static function hasItsBalance(Found $found): bool
+    {
+        return $found->dataset === 'movements' && $found->otherwise === null && $found->takesBack === null && isset($found->row?->values['balance_after']) && MadeKey::isMade($found->row->key);
+    }
+
+    private static function madeOf(Found $found): string
+    {
+        return MadeKey::withoutItsPlace((string) $found->row?->key);
+    }
+
+    /**
+     * حركةٌ لا رقمَ لها وبجانبها رصيدُها: هي التي تقوم بالرصيد نفسِه من مثيلاتها. وحيث لا تقوم بغير أرصدةٍ أخرى فهي غيرُها كلِّها.
+     *
+     * @param  array<array-key, ?array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}>  $stands
+     */
+    private function byItsBalance(Found $found, array &$stands): Found
+    {
+        /** @var Row $row */
+        $row = $found->row;
+        [$made, $balance] = [self::madeOf($found), BigDecimal::of((string) $row->values['balance_after'])];
+        [$open, $first, $others] = [null, null, 0];
+        for ($place = 1; ; $place++) {
+            $key = MadeKey::placed($made, $place);
+            if (isset($this->places[hash('xxh128', $key, true)])) continue;
+            if (! array_key_exists($key, $stands)) $stands[$key] = $this->stands->among($this->source, 'movements', [$key])[$key] ?? null;
+            $its = $stands[$key];
+            if ($its === null || $its['gone']) {
+                $first ??= $key;
+                if ($its === null) break;
+
+                continue;
+            }
+            if ($its['balance'] !== null && $balance->isEqualTo($its['balance'])) return $this->placed($found, $row, $key, $its, isProven: true);
+            if ($its['balance'] === null) $open ??= $key;
+            else $others++;
+        }
+        $key = $open ?? $first;
+
+        return $this->placed($found, $row, $key, $stands[$key], isApart: $open === null && $others > 0);
+    }
+
+    /** @param  ?array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $its */
+    private function placed(Found $found, Row $row, string $key, ?array $its, bool $isApart = false, bool $isProven = false): Found
+    {
+        $this->places[hash('xxh128', $key, true)] = true;
+
+        return $found->with($key === $row->key ? $row : new Row($key, $row->seenAt, $row->values, $row->children, $row->isGone), true, $its, $isApart, $isProven);
+    }
+
+    /**
+     * الرقمُ والمبلغُ نفساهما، ويومُ إحداهما يومُ قيمة الأخرى التي لا تذكر غيرَه: صيغةٌ تكتب يومَ القيمة وحدَه وأخرى تكتب اليومين.
+     *
+     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $was
+     * @param  array<string, mixed>  $is
+     */
+    private static function isTheSameByItsValue(array $was, array $is): bool
+    {
+        if (! self::isOfOneAmount($was, $is)) return false;
+        [$day, $value] = [$is['booked_on'] ?? null, $is['value_on'] ?? null];
+
+        return ($was['day'] === $value && in_array($was['value'], [null, $was['day']], true)) || ($was['value'] !== null && $was['value'] === $day && in_array($value, [null, $day], true));
+    }
+
+    /**
+     * يومُ القيد الذي قيل من قبلُ يبقى حيث لا يذكر هذا إلا يومَ القيمة.
+     *
+     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $was
+     * @param  array<string, mixed>  $is
+     * @return array{booked_on?: string, value_on?: string}
+     */
+    private static function itsDay(array $was, array $is): array
+    {
+        $day = $is['booked_on'] ?? null;
+
+        return self::isOfOneAmount($was, $is) && $was['day'] !== null && $was['day'] !== $day && $was['value'] === $day && in_array($is['value_on'] ?? null, [null, $day], true) ? ['booked_on' => $was['day'], 'value_on' => $was['value']] : [];
+    }
+
+    /**
+     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $was
+     * @param  array<string, mixed>  $is
+     */
+    private static function isNear(array $was, array $is): bool
+    {
+        return ! $was['gone'] && self::isOfOneAmount($was, $is) && isset($is['booked_on']) && abs(CarbonImmutable::parse((string) $was['day'])->diffInDays(CarbonImmutable::parse((string) $is['booked_on']))) <= self::DAYS_OF_ONE_WITHIN;
+    }
+
+    /**
+     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $was
+     * @param  array<string, mixed>  $is
+     */
+    private static function isOfOneAmount(array $was, array $is): bool
+    {
+        return $was['state'] !== 'pending' && ($is['state'] ?? null) !== 'pending' && $was['amount'] !== null && isset($is['amount']) && (! isset($is['currency']) || $is['currency'] === $was['currency']) && BigDecimal::of($was['amount'])->isEqualTo((string) $is['amount']);
     }
 
     /**
      * ما قُيّد هو نفسُه حيث المبلغُ واليومُ نفساهما. وما أُعلن قد يُقيَّد في يومٍ آخر وبأكثرَ قليلاً أو أقلّ، ولا يتبدّل اتّجاهُه.
      *
-     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string}  $was
+     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $was
      * @param  array<string, mixed>  $is
      */
     private static function isTheSame(array $was, array $is): bool

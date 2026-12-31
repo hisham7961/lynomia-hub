@@ -11,6 +11,7 @@ use App\Support\Connect\Files\Kinds\Kind;
 use App\Support\Connect\Files\Kinds\Kinds;
 use App\Support\Connect\Files\Shapes\Proposal;
 use App\Support\Connect\Files\Shapes\Shape;
+use App\Support\Connect\Files\Shapes\Sides;
 use App\Support\Connect\Files\Written\Heard;
 use App\Support\Fabric\CanonicalJson;
 use App\Support\Fabric\Intake\Reads;
@@ -41,6 +42,9 @@ final readonly class Looks
         'shape_needed' => self::STOPS, 'headings_changed' => self::STOPS, 'told_missing' => self::STOPS, 'several_accounts' => self::STOPS, 'another_account' => self::STOPS, 'brought_before' => self::STOPS,
         'nothing_can_be_taken' => self::STOPS, 'days_by_other_columns' => self::STOPS,
         'does_not_fit' => self::ASKS, 'balances_break' => self::ASKS, 'does_not_go_on' => self::ASKS, 'lines_refused' => self::ASKS, 'account_of_another_source' => self::ASKS, 'account_written_otherwise' => self::ASKS, 'more_follows' => self::ASKS, 'something_comes_before' => self::ASKS,
+        // قولان في الملفّ نفسِه أو بينه وبين ما دخل قبله: لا يُختار بينهما بلا سؤال
+        'alike_but_apart' => self::ASKS, 'may_be_another' => self::ASKS, 'number_on_another_day' => self::ASKS, 'sign_against_its_name' => self::ASKS, 'direction_not_read' => self::ASKS, 'minus_is_a_return' => self::ASKS, 'minus_is_what_went' => self::ASKS,
+        'costs_without_their_sign' => self::ASKS,
         'another_currency' => self::ASKS, 'number_used_again' => self::ASKS, 'statements_overlap' => self::ASKS, 'stand_under_another_number' => self::ASKS, 'changes_what_stands' => self::ASKS, 'other_sheets' => self::ASKS,
         'days_another_way' => self::ASKS, 'days_either_way' => self::ASKS, 'amounts_another_way' => self::ASKS, 'amounts_either_way' => self::ASKS,
         'not_checked' => self::SAYS, 'no_account_named' => self::SAYS, 'days_between' => self::SAYS, 'already_there' => self::SAYS, 'several_currencies' => self::SAYS, 'cards_left_out' => self::SAYS, 'columns_not_read' => self::SAYS,
@@ -91,6 +95,7 @@ final readonly class Looks
             ...$this->ofTheAccount($its, $source), ...$this->ofTheBalances($sections, $reading->repeated() > 0), ...$this->ofItsNeighbours($sections, $source), ...$this->ofTheRows($rows, $source),
             ...($reading->repeated() === 0 ? [] : [self::finding('statements_overlap', ['rows' => $reading->repeated()])]),
             ...$this->ofWhatStands($seen, $reading, Arr::every($sections, static fn (Section $one): bool => $one->fits() === true)),
+            ...$this->ofWhatLooksTheSame($seen, new Touching($source, $import, $this->stands), $sections),
         ];
 
         return [
@@ -138,9 +143,16 @@ final readonly class Looks
         $missing = array_values(array_diff($shape->asked(), array_keys(array_filter($import->told['given'] ?? [], static fn (mixed $one): bool => is_string($one) && trim($one) !== ''))));
         if ($missing !== []) return $this->told($import, $shape->dataset, $mapping->kind, $mapping, [...$about, 'asked' => $shape->asked()], [self::finding('told_missing', ['fields' => $missing])]);
 
+        $sides = new Sides($shape);
+        // معنى السالب في عمودٍ يقوله العمودُ كلُّه، فيُعرف قبل أن تُقرأ الأسطر
+        if ($sides->isToldByColumns()) foreach (Format::reader($import->format, $at)->rows($path) as $on => $cells) $sides->hear($cells, $on);
+        $at['sides'] = $about['sides'] = $sides->told();
         $reading = $this->readings->of($import, $source, $path, $shape, $at);
         $heard = new Heard(Proposal::columnsOf($shape, true), Proposal::columnsOf($shape, false));
-        $seen = $this->seen($reading, $source, $heard->hear(...));
+        $seen = $this->seen($reading, $source, static function (array $cells, int $on) use ($heard, $sides): void {
+            $heard->hear($cells);
+            if (! $sides->isToldByColumns()) $sides->hear($cells, $on);
+        });
         $rows = $seen->told();
         $break = $seen->balancesBreak();
         // ورقةٌ اختارها شخصٌ مع معنى الأعمدة لا يُسأل عنها كلَّ شهر
@@ -151,7 +163,7 @@ final readonly class Looks
             ...($break === null ? [] : [self::finding('balances_break', $break)]),
             ...($seen->linesOff() === 0 ? [] : [self::finding('lines_do_not_add_up', ['lines' => $seen->linesOff()])]),
             ...$this->ofTheWays($import, $source, $mapping, $shape, $proposal, $heard),
-            ...$this->ofWhatStands($seen, $reading, false), ...$this->ofTheirColumns($import, $source, $shape, $seen),
+            ...$this->ofTheSides($import, $source, $mapping, $sides, $seen), ...$this->ofWhatStands($seen, $reading, false), ...$this->ofWhatLooksTheSame($seen), ...$this->ofTheirColumns($import, $source, $shape, $seen),
             ...($others === [] ? [] : [self::finding('other_sheets', ['sheets' => $others])]),
             ...($proposal->leftOut() === [] ? [] : [self::finding('cards_left_out', ['columns' => $proposal->leftOut()])]),
             ...($unread === [] ? [] : [self::finding('columns_not_read', ['columns' => $unread])]),
@@ -204,13 +216,58 @@ final readonly class Looks
      */
     private function ofWhatStands(Seen $seen, Reading $reading, bool $fits): array
     {
-        [$again, $others] = [$reading->numberedAgain(), $seen->underOtherNumbers()];
+        [$again, $others, $near] = [$reading->numberedAgain(), $seen->underOtherNumbers(), $reading->numberedNear()];
 
         return [
             ...($fits || $again['rows'] === 0 ? [] : [self::finding('number_used_again', ['rows' => $again['rows'], 'at' => $again['line']])]),
+            ...($near['rows'] === 0 ? [] : [self::finding('number_on_another_day', ['rows' => $near['rows'], 'at' => $near['line']])]),
+            ...($seen->apart() === 0 ? [] : [self::finding('alike_but_apart', ['rows' => $seen->apart()])]),
+            ...($seen->costsWithoutTheirSign() === 0 ? [] : [self::finding('costs_without_their_sign', ['rows' => $seen->costsWithoutTheirSign()])]),
             ...($others === 0 ? [] : [self::finding('stand_under_another_number', ['rows' => $others])]),
             ...($seen->changes() === 0 ? [] : [self::finding('changes_what_stands', ['rows' => $seen->changes()])]),
         ];
+    }
+
+    /**
+     * حركاتٌ بلا رقمٍ من البنك تشبه ما دخل من قبل فلا تُعدّ ثانية. لا يُسأل عنها حيث توافق الأرصدةُ ما قيل عن يومها، أو حيث لا
+     * أرصدةَ ويقول الملفُّ كلَّ ما في اليوم.
+     *
+     * @param  list<Section>  $sections
+     * @return list<array{code: string, level: string, with: array<string, mixed>}>
+     */
+    private function ofWhatLooksTheSame(Seen $seen, ?Touching $touching = null, array $sections = []): array
+    {
+        [$rows, $first] = [0, null];
+        $all = $seen->madeThere();
+        ksort($all);
+        foreach ($all as $day => $many) {
+            $agrees = $touching?->agreesOn((string) $day, $sections);
+            if ($agrees === true || ($agrees === null && ! $seen->leavesOut((string) $day))) continue;
+            [$rows, $first] = [$rows + $many, $first ?? (string) $day];
+        }
+
+        return $rows === 0 ? [] : [self::finding('may_be_another', ['rows' => $rows, 'day' => $first])];
+    }
+
+    /**
+     * أيُّ جهةٍ يعنيها السالبُ في عمود الداخل أو الخارج، وهل فات عمودٌ يقول الجهة. ولا يُسأل عمّا تقوله الأرصدةُ بجانب الأسطر، ولا
+     * عن بنكٍ أكّد شخصٌ من قبلُ أنه يكتب كلَّ خارجٍ بسالبه.
+     *
+     * @return list<array{code: string, level: string, with: array<string, mixed>}>
+     */
+    private function ofTheSides(ConnectImport $import, ConnectSource $source, ConnectMapping $mapping, Sides $sides, Seen $seen): array
+    {
+        [$from, $to] = $sides->lines();
+        if ($sides->returned() > 0) return $seen->balancesProve($from, $to) ? [] : [self::finding('minus_is_a_return', ['rows' => $sides->returned(), 'at' => $from])];
+        if ($sides->allLess() > 0) {
+            $isKnown = $seen->balancesProve($from, $to) || ConnectImport::query()->where('connect_source_id', $source->id)->where('connect_mapping_id', $mapping->id)->whereKeyNot($import->id)->where('state', ConnectImport::TAKEN)->orderByDesc('id')->limit(self::PLACES)->pluck('found')
+                ->contains(static fn (mixed $found): bool => is_array($found) && ($found['sides'][Sides::OUT]['minus'] ?? 0) > 0 && ! Sides::isBack($found['sides']));
+
+            return $isKnown ? [] : [self::finding('minus_is_what_went', ['rows' => $sides->allLess(), 'at' => $from])];
+        }
+        $columns = $sides->passedOver();
+
+        return $columns === [] || $seen->allBalancesProve() ? [] : [self::finding('direction_not_read', ['columns' => $columns])];
     }
 
     /**
@@ -279,7 +336,7 @@ final readonly class Looks
             $body = [...$its->body(), 'days' => count($days) === 1 ? $days[0] : null, 'amounts' => count($amounts) === 1 ? $amounts[0] : null];
         } elseif ($changed !== null) {
             $before = Shape::of($changed->body)->body();
-            $there = static fn (array $one): bool => array_diff([...(array) ($one['from'] ?? []), ...array_filter([$one['in'] ?? null, $one['out'] ?? null])], $body['headings']) === [];
+            $there = static fn (array $one): bool => array_diff([...(array) ($one['from'] ?? []), ...array_filter([$one['in'] ?? null, $one['out'] ?? null, $one['side'] ?? null])], $body['headings']) === [];
             $body = [...$body, 'columns' => [...$body['columns'], ...array_filter($before['columns'], $there)], 'currency' => $before['currency'], 'zone' => $before['zone'], 'days' => $body['days'] ?? $before['days'], 'amounts' => $body['amounts'] ?? $before['amounts']];
         }
 
@@ -334,6 +391,8 @@ final readonly class Looks
             $which = ['statement' => $section->statement ?? (string) ($at + 1)];
             if ($section->fits() === false) $findings[] = self::finding('does_not_fit', [...$which, 'difference' => (string) $section->difference(), 'currency' => $section->currency]);
             elseif ($section->fits() === null) $findings[] = self::finding('not_checked', $which);
+            // رصيداه يقولان إنّ الإشارةَ هي الصحيحة
+            if ($section->turned > 0 && $section->fits() !== true) $findings[] = self::finding('sign_against_its_name', [...$which, 'lines' => $section->turned]);
             if ($section->partsOff > 0) $findings[] = self::finding('parts_do_not_fit', [...$which, 'lines' => $section->partsOff]);
 
             $next = $sections[$at + 1] ?? null;

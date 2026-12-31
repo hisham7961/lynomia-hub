@@ -74,7 +74,7 @@ final class ShapeForm
         $means = array_fill_keys(array_filter((array) ($shape->key['from'] ?? []), is_string(...)), [Meanings::NUMBER]);
         foreach ($this->told as $token => $told) {
             foreach ((array) ($told['from'] ?? []) as $heading) $means[$heading][] = $token;
-            foreach (['in', 'out'] as $side) if (isset($told[$side])) $means[$told[$side]][] = "{$token}:{$side}";
+            foreach (['in', 'out', 'side'] as $side) if (isset($told[$side])) $means[$told[$side]][] = "{$token}:{$side}";
             if (isset($told['from']) && $this->meanings->isOfWords($token)) [$said['words'][$token], $said['others'][$token]] = [self::withWords([], $told['words'] ?? []), $told['else'] ?? ''];
         }
         foreach ($this->open as $heading) {
@@ -149,12 +149,12 @@ final class ShapeForm
             $from = $this->headingsOf($token, $said);
             if ($token === Meanings::NUMBER || $from === []) continue;
             if ($side === null) {
-                $told[$token] = $this->entry($token, $from, $said);
+                $told[$token] = $this->entry($token, $from, $said) + ($told[$token] ?? []);
 
                 continue;
             }
             // للمبلغ عمودٌ واحد، أو عمودٌ لما دخل وعمودٌ لما خرج. ولا يُختار من غير ذلك شيءٌ بلا سؤال
-            if (count($from) > 1 || in_array($name, self::chosen($said), true)) throw new ImportRefused('shape.amount_told_twice');
+            if (count($from) > 1 || in_array($side === 'side' ? "{$name}:in" : $name, self::chosen($said), true) || ($side === 'side' && in_array("{$name}:out", self::chosen($said), true))) throw new ImportRefused('shape.amount_told_twice');
             $told[$name][$side] = $from[0];
         }
         foreach ($said['always'] as $token => $is) if ($is !== '') $told[$token] ??= ['is' => $is];
@@ -282,7 +282,7 @@ final class ShapeForm
         $before = $this->told[$token] ?? [];
         $was = array_values((array) ($before['from'] ?? []));
         $isTheSame = $was !== [] && array_diff($was, $headings) === [] && array_diff($headings, $was) === [];
-        $told = ['from' => self::inOrder($was, $headings)] + ($isTheSame ? $before : $this->alsoSaid($token, $headings));
+        $told = ['from' => self::inOrder($was, $headings)] + ($isTheSame ? array_diff_key($before, ['side' => true]) : $this->alsoSaid($token, $headings));
 
         // عمودٌ قال الشخصُ إنّه غيرُ مستعملٍ لا يُضاف منه شيء
         if (isset($told['plus']) && ! isset($said['means'][$told['plus']])) unset($told['plus']);

@@ -3,6 +3,7 @@
 namespace App\Support\Connect\Files;
 
 use App\Models\Connect\ConnectSource;
+use App\Support\Connect\Files\Shapes\MadeKey;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Contracts\SourceScope;
 use App\Support\Fabric\Datasets\Dataset;
@@ -74,6 +75,34 @@ final class Seen
     /** أشياءُ يقوم عنها غيرُ ما يقوله الملفّ */
     private int $changes = 0;
 
+    /** ما لا يكون في تحويلٍ إلا خصماً، إلا أن يُردّ */
+    private const COSTS = ['refund', 'fee', 'commission', 'fulfilment'];
+
+    /** @var array<string, array{plain: int, less: int}> أجزاءُ التحويلات التي هي خصم، بإشارتها */
+    private array $costs = [];
+
+    /** @var array{rows: int, joined: int, from: ?int, to: ?int} حركاتٌ بجانبها رصيد، وكم منها يُقاس على ما قبله، وأوّلُ أسطرها وآخرُها */
+    private array $chain = ['rows' => 0, 'joined' => 0, 'from' => null, 'to' => null];
+
+    private int $movements = 0;
+
+    /** @var array<array-key, string> حركاتٌ قامت بلا رقمٍ من البنك: `apart` حيث هي غيرُ ما يشبهها، و`made` حيث لا يقول شيءٌ أهي هو */
+    private array $made = [];
+
+    /** @var array<string, int> ما يقوم منها الآن، بيومه */
+    private array $madeThere = [];
+
+    /** @var array<string, int> وكلُّ ما يقوم ممّا في الملفّ مقيّداً، بيومه */
+    private array $bookedThere = [];
+
+    private int $apart = 0;
+
+    /** @var array<string, array{fresh: int, there: int}> كما في `alike`، بيوم القيمة حيث هو غيرُ يوم القيد */
+    private array $byValue = [];
+
+    /** @var array{?string, ?string} */
+    private array $valued = [null, null];
+
     private readonly SourceScope $scope;
 
     private readonly CarbonImmutable $now;
@@ -104,7 +133,11 @@ final class Seen
             return;
         }
 
-        if ($dataset->key === 'movements' && isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body);
+        if ($dataset->key === 'movements') {
+            $this->movements++;
+            if (isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body);
+            if (MadeKey::isMade($told->key) && ! $found->isProven) $this->made[$told->key] = $found->isApart ? 'apart' : 'made';
+        }
 
         if (! $this->isPast($dataset, $told)) {
             $this->count($dataset, $told);
@@ -145,7 +178,46 @@ final class Seen
         return $this->changes;
     }
 
-    /** كم حركةً جديدةً دخلت من قبل باليوم والمبلغ نفسيهما، بأرقامٍ ليست في هذا الملفّ */
+    /** كم حركةً جديدةً تشبه أخرى دخلت من قبل، والأرصدةُ تقول إنها غيرُها */
+    public function apart(): int
+    {
+        return $this->apart;
+    }
+
+    /** @return array<string, int> حركاتٌ بلا رقمٍ من البنك يقوم مثلُها الآن فلا تُعدّ ثانية، بيومها */
+    public function madeThere(): array
+    {
+        return $this->madeThere;
+    }
+
+    /** أيقوم في هذا اليوم ما ليس في الملفّ؟ فلا يقول الملفُّ اليومَ كلَّه، وقد يكون ما يشبه ما قبله غيرَه */
+    public function leavesOut(string $day): bool
+    {
+        return ($this->stands->bookedOn($this->source, [$day])[$day] ?? 0) > ($this->bookedThere[$day] ?? 0);
+    }
+
+    /** أسطرُ خصمٍ كُتبت كلُّها بلا سالب، فتزيد التحويلَ بدل أن تنقصه */
+    public function costsWithoutTheirSign(): int
+    {
+        return array_sum(array_map(static fn (array $one): int => $one['less'] === 0 ? $one['plain'] : 0, $this->costs));
+    }
+
+    /** أتقول الأرصدةُ المكتوبةُ بجانب الأسطر كلِّها إنّ ما بين هذين السطرين قُرئ بإشارته؟ */
+    public function balancesProve(?int $from, ?int $to): bool
+    {
+        if ($from === null || $to === null || $this->chain['rows'] < 2 || $this->chain['rows'] !== $this->movements || $this->chain['joined'] !== $this->chain['rows'] - 1) return false;
+
+        // السطرُ الأوّلُ لا رصيدَ قبله، نزولاً كان الجدولُ أو صعوداً
+        return ($this->breaks['down'] === 0 && $from > $this->chain['from']) || ($this->breaks['up'] === 0 && $to < $this->chain['to']);
+    }
+
+    /** أتوافق الأرصدةُ المبالغَ كلَّها بلا خلل؟ */
+    public function allBalancesProve(): bool
+    {
+        return $this->chain['rows'] >= 2 && $this->chain['rows'] === $this->movements && $this->chain['joined'] === $this->chain['rows'] - 1 && min($this->breaks['down'], $this->breaks['up']) === 0;
+    }
+
+    /** كم حركةً جديدةً دخلت من قبل بمبلغها ويومِها، قيداً أو قيمة، بأرقامٍ ليست في هذا الملفّ */
     public function underOtherNumbers(): int
     {
         if ($this->from === null || $this->to === null || array_sum(array_column($this->alike, 'fresh')) === 0) return 0;
@@ -154,6 +226,16 @@ final class Seen
         foreach ($this->stands->movementsByDay($this->source, $this->from, $this->to) as $one) {
             $its = $this->alike[self::alike($one['day'], $one['amount'], $one['currency'])] ?? null;
             if ($its !== null) $found += max(0, min($its['fresh'], $one['rows'] - $its['there']));
+        }
+        // صيغةٌ تكتب يومَ القيمة وحدَه وأخرى تكتب يومَ القيد: الحركةُ نفسُها بيومين
+        [$from, $to] = $this->valued;
+        foreach ($from === null || $to === null ? [] : $this->stands->movementsByDay($this->source, $from, $to) as $one) {
+            [$its, $here] = [$this->byValue[$alike = self::alike($one['day'], $one['amount'], $one['currency'])] ?? null, $this->alike[$alike] ?? ['fresh' => 0, 'there' => 0]];
+            if ($its !== null) $found += max(0, min($its['fresh'], $one['rows'] - $here['there'] - $here['fresh']));
+        }
+        foreach ($this->stands->movementsByDay($this->source, $this->from, $this->to, 'value_on') as $one) {
+            [$its, $here] = [$this->alike[$alike = self::alike($one['day'], $one['amount'], $one['currency'])] ?? null, $this->byValue[$alike] ?? ['fresh' => 0, 'there' => 0]];
+            if ($its !== null) $found += max(0, min($its['fresh'], $one['rows'] - $here['there']));
         }
 
         return $found;
@@ -178,6 +260,11 @@ final class Seen
         $this->datasets[$dataset->key]['rows']++;
         if (isset($told->body['currency'])) $this->currencies[$told->body['currency']] = ($this->currencies[$told->body['currency']] ?? 0) + 1;
         $this->offs += count(array_filter($told->body['payout_items'] ?? [], self::isOff(...)));
+        foreach ($told->body['payout_items'] ?? [] as $one) {
+            if (! in_array($one['kind'] ?? null, self::COSTS, true) || BigDecimal::of($one['amount'])->isZero()) continue;
+            $this->costs[$one['kind']] ??= ['plain' => 0, 'less' => 0];
+            $this->costs[$one['kind']][BigDecimal::of($one['amount'])->isNegative() ? 'less' : 'plain']++;
+        }
 
         $day = substr((string) ($told->body[$dataset->moment] ?? ''), 0, 10);
         if ($day !== '') {
@@ -236,7 +323,9 @@ final class Seen
     {
         $now = ['amount' => BigDecimal::of($body['amount']), 'balance' => BigDecimal::of($body['balance_after']), 'currency' => $body['currency'] ?? null];
         [$before, $this->before] = [$this->before, $now];
+        $this->chain = ['rows' => $this->chain['rows'] + 1, 'joined' => $this->chain['joined'], 'from' => $this->chain['from'] ?? $line, 'to' => $line];
         if ($before === null || $before['currency'] !== $now['currency']) return;
+        $this->chain['joined']++;
 
         foreach (['down' => $before['balance']->plus($now['amount'])->isEqualTo($now['balance']), 'up' => $now['balance']->plus($before['amount'])->isEqualTo($before['balance'])] as $way => $fits) {
             if ($fits) continue;
@@ -259,9 +348,24 @@ final class Seen
 
         if ($dataset === 'movements') {
             foreach ($page as $key => $body) {
-                $alike = self::alike(substr((string) ($body['booked_on'] ?? ''), 0, 10), (string) $body['amount'], (string) ($body['currency'] ?? ''));
+                [$made, $its, $day, $value] = [$this->made[$key] ?? null, $there[$key] ?? null, substr((string) ($body['booked_on'] ?? ''), 0, 10), substr((string) ($body['value_on'] ?? ''), 0, 10)];
+                unset($this->made[$key]);
+                if ($its !== null && $made === 'made') $this->madeThere[$day] = ($this->madeThere[$day] ?? 0) + 1;
+                if ($its !== null && $its['state'] !== 'pending') $this->bookedThere[(string) $its['day']] = ($this->bookedThere[(string) $its['day']] ?? 0) + 1;
+                if ($its === null && $made === 'apart') {
+                    $this->apart++;
+
+                    continue;
+                }
+                $how = $its === null ? 'fresh' : 'there';
+                $alike = self::alike($day, (string) $body['amount'], (string) ($body['currency'] ?? ''));
                 $this->alike[$alike] ??= ['fresh' => 0, 'there' => 0];
-                $this->alike[$alike][isset($there[$key]) ? 'there' : 'fresh']++;
+                $this->alike[$alike][$how]++;
+                if ($value === '' || $value === $day) continue;
+                $alike = self::alike($value, (string) $body['amount'], (string) ($body['currency'] ?? ''));
+                $this->byValue[$alike] ??= ['fresh' => 0, 'there' => 0];
+                $this->byValue[$alike][$how]++;
+                $this->valued = [min($this->valued[0] ?? $value, $value), max($this->valued[1] ?? $value, $value)];
             }
 
             return;

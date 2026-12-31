@@ -18,7 +18,7 @@ use Illuminate\Support\Arr;
  * معنى أعمدة جدول: أيُّها أيُّ حقلٍ من نوع، وكيف كُتبت أيّامُه ومبالغُه.
  *
  * ويُقال الحقلُ بإحدى هذه: `from` عمودٌ (أو أوّلُ واحدٍ من عدّةٍ يقول شيئاً) ومعه `words` تقف عن كلماتنا و`else`؛ و`in` و`out`
- * عمودان يُملأ أحدُهما؛ و`is` واحدٌ في كلِّ صفّ؛ و`asked` يقوله شخصٌ لكلِّ ملفّ؛ و`sum` لمبلغٍ لا يقف في مكانٍ وهو جمعُ حقلٍ من
+ * عمودان يُملأ أحدُهما؛ و`side` عمودٌ بجانب مبلغٍ يقول مدين أو دائن؛ و`is` واحدٌ في كلِّ صفّ؛ و`asked` يقوله شخصٌ لكلِّ ملفّ؛ و`sum` لمبلغٍ لا يقف في مكانٍ وهو جمعُ حقلٍ من
  * أسطره. والتوابعُ صفٌّ أو أكثر يأتي به كلُّ سطر.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Files/Shapes/Shape.php
@@ -150,7 +150,7 @@ final readonly class Shape
      */
     public static function headingsOf(array $told, bool $withPlus = true): array
     {
-        return [...array_values((array) ($told['from'] ?? [])), ...array_values(array_filter([$withPlus ? $told['plus'] ?? null : null, $told['in'] ?? null, $told['out'] ?? null]))];
+        return [...array_values((array) ($told['from'] ?? [])), ...array_values(array_filter([$withPlus ? $told['plus'] ?? null : null, $withPlus ? $told['side'] ?? null : null, $told['in'] ?? null, $told['out'] ?? null]))];
     }
 
     /** @return list<string> الحقولُ التي يقولها شخصٌ لكلِّ ملفّ، و`key` رقمُ المستند */
@@ -225,6 +225,7 @@ final readonly class Shape
         $isHeading = static fn (mixed $one): bool => is_string($one) && $one !== '';
 
         return match (true) {
+            isset($told['side']) && ($field->type !== 'money' || ! $isHeading($told['side']) || ! isset($told['from'])) => false,
             isset($told['plus']) && ($field->type !== 'money' || ! $isHeading($told['plus']) || ! isset($told['from'])) => false,
             array_key_exists('from', $told) => $isHeading($told['from']) || (is_array($told['from']) && $told['from'] !== [] && Arr::every($told['from'], $isHeading)),
             isset($told['in']) || isset($told['out']) => $field->type === 'money' && Arr::every(array_filter([$told['in'] ?? null, $told['out'] ?? null]), $isHeading),

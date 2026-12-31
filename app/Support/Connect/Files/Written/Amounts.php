@@ -74,9 +74,9 @@ final class Amounts
         $said = strtr($said, $style === self::POINT ? ['٫' => '.', '٬' => ','] : ['٫' => ',', '٬' => '.']);
         $isLess = false;
 
-        if (preg_match('/^\((.+)\)$/', $said, $inside) === 1 || preg_match('/^-\s*(.+)$/', $said, $inside) === 1 || preg_match('/^(.+?)\s*(?:-|DR|Dr)$/', $said, $inside) === 1) {
+        if (preg_match('/^\((.+)\)$/', $said, $inside) === 1 || preg_match('/^-\s*(.+)$/', $said, $inside) === 1 || preg_match('/^(.+?)\s*(?:-|DR|Dr|مدين)$/u', $said, $inside) === 1) {
             [$said, $isLess] = [$without(trim($inside[1])), true];
-        } elseif (preg_match('/^\+\s*(.+)$/', $said, $inside) === 1 || preg_match('/^(.+?)\s*(?:CR|Cr)$/', $said, $inside) === 1) {
+        } elseif (preg_match('/^\+\s*(.+)$/', $said, $inside) === 1 || preg_match('/^(.+?)\s*(?:CR|Cr|دائن)$/u', $said, $inside) === 1) {
             $said = $without(trim($inside[1]));
         }
         $currency ??= $sign === null ? null : self::MEANS[$sign] ?? $sign;

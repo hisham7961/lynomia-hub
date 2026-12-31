@@ -4,6 +4,7 @@ namespace App\Support\Connect\Files;
 
 use App\Support\Connect\Contracts\ReadsAFile;
 use App\Support\Connect\Files\Bank\Said;
+use App\Support\Connect\Files\Bank\Statements;
 use Brick\Math\BigDecimal;
 use DOMElement;
 use Generator;
@@ -43,7 +44,7 @@ final class Camt implements ReadsAFile
         try {
             // `LIBXML_NONET` لا يجلب شيئاً، وبلا علمَي الإبدال والتعريف لا يُجرى إبدالٌ ولا يُحمَّل تعريف. ويُقرأ ممّا في
             // الذاكرة: ملفٌّ ثانٍ منه كان ليقف مكشوفاً بجانب الأوّل
-            if ($plain === '' || ! $reader->XML($plain, 'UTF-8', LIBXML_NONET | LIBXML_COMPACT)) throw new FileRefused(FileRefused::BROKEN);
+            if ($plain === '' || ! $reader->XML($plain, 'UTF-8', LIBXML_NONET | LIBXML_COMPACT | LIBXML_BIGLINES)) throw new FileRefused(FileRefused::BROKEN);
 
             yield from $this->message($reader);
 
@@ -63,6 +64,7 @@ final class Camt implements ReadsAFile
         $goesOn = self::next($reader);
 
         while ($goesOn) {
+            $ceiling->step($line ?: null);
             if ($reader->nodeType === XMLReader::DOC_TYPE || $reader->nodeType === XMLReader::ENTITY_REF) throw new FileRefused(FileRefused::ENTITIES);
             if ($reader->nodeType !== XMLReader::ELEMENT) {
                 $goesOn = self::next($reader);
@@ -170,8 +172,10 @@ final class Camt implements ReadsAFile
     {
         [$amount, $currency] = self::money($one);
         $state = self::text($one, 'Sts', 'Cd') ?? self::text($one, 'Sts');
-        $value = self::day(self::text($one, 'ValDt', 'DtTm') ?? self::text($one, 'ValDt', 'Dt'));
-        $booked = self::day(self::text($one, 'BookgDt', 'DtTm') ?? self::text($one, 'BookgDt', 'Dt')) ?? $value;
+        [$said, $told] = [self::text($one, 'ValDt', 'DtTm') ?? self::text($one, 'ValDt', 'Dt'), self::text($one, 'BookgDt', 'DtTm') ?? self::text($one, 'BookgDt', 'Dt')];
+        $value = self::day($said);
+        $booked = self::day($told) ?? $value;
+        $placed = array_filter(['booked_on' => self::instant(self::day($told) === null ? $said : $told), 'value_on' => self::instant($said)]);
 
         if ($state === 'INFO') return ['what' => Said::LEFT, 'why' => 'only_for_information'];
         if ($amount === null) return Said::refused('amount', 'not_an_amount');
@@ -200,9 +204,9 @@ final class Camt implements ReadsAFile
             'fee' => $charges === null ? null : Said::amount($charges),
             'original_amount' => $elsewhere === null ? null : Said::amount(trim($elsewhere->textContent)), 'original_currency' => $elsewhere?->getAttribute('Ccy') ?: null,
             'rate' => $elsewhere === null ? null : Said::amount((string) (self::text($money, 'AmtDtls', 'InstdAmt', 'CcyXchg', 'XchgRate') ?? self::text($money, 'AmtDtls', 'TxAmt', 'CcyXchg', 'XchgRate')
-                ?? self::text($one, 'AmtDtls', 'TxAmt', 'CcyXchg', 'XchgRate'))),
+                ?? self::text($one, 'AmtDtls', 'TxAmt', 'CcyXchg', 'XchgRate')), places: 12),
             'is_reversal' => in_array(self::text($one, 'RvslInd'), ['true', '1'], true), 'instead_of' => null, 'takes_back' => false, 'parts' => $parts, 'parts_fit' => $fit,
-        ];
+        ] + ($placed === [] ? [] : ['placed' => $placed]);
     }
 
     /**
@@ -304,7 +308,13 @@ final class Camt implements ReadsAFile
         return $here;
     }
 
-    /** اليومُ كما كتبه البنكُ أيّاً كانت المنطقةُ بعده */
+    /** لحظةٌ قيلت منطقتُها بجانبها، فلا يُعرف يومُها إلا بمنطقة المصدر. ومنتصفُ الليل يومٌ وحدَه */
+    private static function instant(?string $said): ?string
+    {
+        return $said !== null && preg_match('/^\d{4}-\d\d-\d\dT(?!00:00:00)\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/D', $said) === 1 ? $said : null;
+    }
+
+    /** اليومُ كما كتبه البنكُ أيّاً كانت المنطقةُ بعده. وأيّامُ الحركات تُوضع بمنطقة المصدر ({@see Statements}) */
     private static function day(?string $said): ?string
     {
         return $said === null ? null : Said::day(str_replace('-', '', substr($said, 0, 10)));

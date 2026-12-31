@@ -2,13 +2,15 @@
 
 /**
  * كيف تسمّي البنوكُ والمنصّاتُ والناسُ أعمدةَ جداولهم، بالحقل. واسمُ الحقل نفسُه بلغتيه أحدُ أسمائه أصلاً. وتُقارن بلا حالة أحرفٍ
- * ولا تشكيلٍ ولا فراغاتٍ زائدة. و`in` و`out` العمودان اللذان تضعهما بعضُ البنوك مكانَ مبلغٍ واحد.
+ * ولا تشكيلٍ ولا فراغاتٍ زائدة. و`in` و`out` العمودان اللذان تضعهما بعضُ البنوك مكانَ مبلغٍ واحد،
+ * و`side` عمودٌ بجانب المبلغ يقول مدين أو دائن.
  *
  * الأصل: premier-dash bcbd06372 backend/resources/connect/headings.php
  */
 return [
     'in' => ['credit', 'credit amount', 'deposit', 'deposits', 'paid in', 'money in', 'credits', 'دائن', 'إيداع', 'إيداعات', 'المبلغ الدائن', 'له'],
     'out' => ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'paid out', 'money out', 'debits', 'مدين', 'سحب', 'سحوبات', 'المبلغ المدين', 'عليه'],
+    'side' => ['debit/credit', 'credit/debit', 'debit credit', 'credit debit', 'debit or credit', 'dr/cr', 'cr/dr', 'dr cr', 'drcr', 'd/c', 'c/d', 'dc', 'cdi', 'credit debit indicator', 'indicator', 'direction', 'sign', 'type', 'transaction type', 'entry type', 'movement type', 'مدين/دائن', 'دائن/مدين', 'مدين / دائن', 'دائن / مدين', 'نوع الحركة', 'نوع العملية', 'نوع القيد', 'النوع', 'الاتجاه', 'الإشارة'],
     'key' => ['id', 'transaction id', 'transaction number', 'transaction no', 'record id', 'uid', 'رقم العملية', 'رقم الحركة', 'المعرف'],
     'booked_on' => ['date', 'booking date', 'booked', 'booked on', 'posted', 'posting date', 'posted date', 'transaction date', 'trans date', 'entry date', 'تاريخ العملية', 'تاريخ الحركة', 'تاريخ القيد', 'التاريخ'],
     'value_on' => ['value date', 'effective date', 'تاريخ القيمة', 'تاريخ الحق'],
