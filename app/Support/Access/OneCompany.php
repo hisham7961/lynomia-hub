@@ -38,7 +38,7 @@ final class OneCompany
     {
         if ($u === null || ! $u->exists || hub_is_owner($u) || hub_is_client($u)) return true;
 
-        return (bool) (((array) ($u->role?->flags ?? []))[self::FLAG] ?? true);
+        return (bool) (((array) ($u->role->flags ?? []))[self::FLAG] ?? true);
     }
 
     /**

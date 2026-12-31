@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Access\CompanyGrantDesk;
 use App\Support\Access\CompanyGrants;
+use App\Support\Access\CompanyReach;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Security\Escalation;
 use Illuminate\Http\Request;
@@ -70,7 +71,8 @@ class UserController extends Controller
         $same = fn (array $x, array $y): bool => ! array_diff($x, $y) && ! array_diff($y, $x);
         abort_if(! empty($data['password']) || $moved('email', 'role_id', 'expires_at', 'allowed_ips')
             || (isset($data['companies']) && Escalation::beyondRights($me, $target) !== null
-                && ! $same($data['companies'], (array) $target->companies)), 403, Escalation::refusal($lack, $target));
+                && ! $same($data['companies'], (array) $target->companies))
+            || (isset($data['company_reach']) && Escalation::beyondRights($me, $target) !== null && $data['company_reach'] !== $target->company_reach), 403, Escalation::refusal($lack, $target));
     }
 
     /**
@@ -175,11 +177,16 @@ class UserController extends Controller
             'password' => ['required', 'string', password_rules()],
             'companies' => 'nullable|array',
             'companies.*' => ['string', Rule::exists('companies', 'id')->whereNull('deleted_at')],
+            'company_reach' => ['nullable', Rule::in([CompanyReach::ALL, CompanyReach::LISTED])],
             'expires_at' => 'nullable|date',
             'allowed_ips' => 'nullable|string|max:400',
         ]);
         if ($resp = $this->guardRole($data, null, route('users.create', absolute: false))) return $resp;
         $data['companies'] = array_values($data['companies'] ?? []);
+        // «كلُّ الشركات» تُقال ولا تُفهم من فراغ: حسابٌ جديد بلا شركاتٍ لا يرى سجلاً
+        self::guardAll($data);
+        $data['company_reach'] = $data['company_reach'] ?? CompanyReach::LISTED;
+        if ($data['company_reach'] === CompanyReach::ALL) $data['companies'] = [];
 
         /*
          * **العزلُ لا يُفكّ — ولا عن حسابٍ يُنشئه معزول** (v2.319): إداريُّ
@@ -189,8 +196,8 @@ class UserController extends Controller
          */
         // وما يراه بمنحةٍ مؤرَّخة لا يمنحه على الدوام: تنتهي عنه ويبقى لغيره
         if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
-            abort_if($mine === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً: يُفتح بلا قيدٍ فيرى كلَّ الشركات. اطلبه من مالك النظام.');
-            // وتقاطعٌ فارغ (أُرسلت شركةٌ ليست من شركاته) يسقط على نطاقه: القائمةُ الفارغة تعني «كلّ الشركات»
+            abort_if($mine === [], 403, 'لا شركةَ لك على الدوام، فلا تفتح حساباً لغيرك. اطلبه من مالك النظام.');
+            // وتقاطعٌ فارغ (لم يحدِّد، أو أُرسلت شركةٌ ليست من شركاته) يسقط على نطاقه: حسابٌ بلا شركةٍ لا يعود يديره
             $data['companies'] = array_values(array_intersect($data['companies'], $mine)) ?: array_values($mine);
         }
         // بصمة تجديد كلمة المرور: بغيرها يكذب فحص «لم تُجدَّد منذ سنة» على كل حسابٍ جديد
@@ -233,6 +240,26 @@ class UserController extends Controller
             'lack' => Escalation::beyondAccount($me, $user), 'rights' => Escalation::beyondRights($me, $user),
             'reach' => $user->role ? RoleController::reach($user->role) : null,
             'grants' => CompanyGrantDesk::sheet($me, $user, hub_str(request('co')), hub_str(request('mod')))]);
+    }
+
+    /** من لا يرى كلَّ الشركات لا يمنحها */
+    protected static function guardAll(array $data): void
+    {
+        abort_if(($data['company_reach'] ?? null) === CompanyReach::ALL && CompanyGrants::lasting(auth()->user()) !== null, 403,
+            'أنت لا ترى كلَّ الشركات، فلا تمنح رؤيتَها كلِّها. حدِّد له من شركاتك، أو اطلبها له من مالك النظام.');
+    }
+
+    /** نطاقُه بعد الحفظ: ما قيل صراحةً، ومن لم يُقل عنه شيء يبقى على ما هو. وقائمةٌ أُفرغت بلا قولٍ لا تصير «الكلّ» (`CompanyReach::mark`) */
+    protected static function reachAfter(array $data, User $user): array
+    {
+        $asked = $data['company_reach'] ?? null;
+        unset($data['company_reach']);
+        if ($asked === null || CompanyGrants::lasting(auth()->user()) !== null) return $data;
+        if ($asked === CompanyReach::ALL) $data['companies'] = [];
+        // ومن هو كذلك أصلاً لا يُعاد ختمُ من كتبه: الحفظُ لتعديل هاتفه ليس تأكيداً
+        $now = $user->company_reach ?? (array_filter((array) $user->companies) === [] ? CompanyReach::ALL : CompanyReach::LISTED);
+
+        return $asked === $now && $user->company_reach !== null ? $data : ['company_reach' => $asked] + $data;
     }
 
     /**
@@ -294,10 +321,12 @@ class UserController extends Controller
             'password' => ['nullable', 'string', password_rules()],
             'companies' => 'nullable|array',
             'companies.*' => ['string', Rule::exists('companies', 'id')->whereNull('deleted_at')],
+            'company_reach' => ['nullable', Rule::in([CompanyReach::ALL, CompanyReach::LISTED])],
             'expires_at' => 'nullable|date',
             'allowed_ips' => 'nullable|string|max:400',
         ]);
         $this->guardHeld($data, $user);
+        self::guardAll($data);
         if ($resp = $this->guardRole($data, $user, route('users.edit', $user, false))) return $resp;
 
         /*
@@ -307,9 +336,10 @@ class UserController extends Controller
          */
         $isSelf = $user->id === auth()->id();
         if (($isSelf && ! hub_is_owner()) || Escalation::beyondRights($me, $user) !== null) {
-            unset($data['companies']);                                     // تبديلُها لحسابٍ أقوى رُدّ في guardHeld
+            unset($data['companies'], $data['company_reach']);             // تبديلُها لحسابٍ أقوى رُدّ في guardHeld
         } else {
             $data['companies'] = $this->companiesAfter(array_values($data['companies'] ?? []), $user);
+            $data = self::reachAfter($data, $user);
         }
         if (empty($data['password'])) unset($data['password']);
         else $data = ['password_changed_at' => now(), 'must_change_password' => ! $isSelf && $r->boolean('_ask_change')] + $data;
@@ -345,6 +375,29 @@ class UserController extends Controller
         }
 
         return redirect()->route('users.index')->with('ok', 'حُفظ المستخدم');
+    }
+
+    /** من يرى كلَّ الشركات وليس مالكاً: منذ متى، ومن كتبها، وأأكّدها مالك؟ */
+    public function wide()
+    {
+        abort_unless(hub_is_owner(), 403);
+        abort_unless(CompanyReach::ready(), 404);
+        $people = CompanyReach::wide();
+        $by = $people->flatMap(fn (User $u) => [$u->company_reach_by, $u->company_reach_ok_by])->filter()->unique()->values()->all();
+
+        return view('users.wide', ['people' => $people, 'names' => User::withTrashed()->whereIn('id', $by)->pluck('name', 'id')->all()]);
+    }
+
+    public function confirmWide(User $user)
+    {
+        abort_unless(hub_is_owner(), 403);
+        abort_unless(CompanyReach::ready(), 404);
+        // ما كان على الشاشة قد تغيّر: من حُصر بعدها لا يعود يرى الكلَّ بهذه الضغطة
+        if (! CompanyReach::wide()->contains('id', $user->id)) return back()->with('err', 'لم يعد «' . $user->name . '» ممّن يرون كلَّ الشركات، فلم يتغيّر شيء.');
+        if ($resp = hub_require_stepup(route('users.wide', absolute: false))) return $resp;
+        CompanyReach::confirm(auth()->user(), $user);
+
+        return redirect()->route('users.wide')->with('ok', 'أكّدتَ أن «' . $user->name . '» يرى كلَّ الشركات');
     }
 
     /** إطفاءُ الخطوتين وفكُّ القفل: الحكمُ نفسُه الذي على كلمة المرور والبريد، بنصِّه نفسِه */

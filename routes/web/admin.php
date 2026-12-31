@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\Route;
     // ── الإدارة ──
     Route::get('admin/users', [UserController::class, 'index'])->name('users.index');
     Route::get('admin/users/create', [UserController::class, 'create'])->name('users.create');
+    Route::get('admin/users/all-companies', [UserController::class, 'wide'])->name('users.wide');
+    Route::post('admin/users/{user}/all-companies', [UserController::class, 'confirmWide'])->name('users.wide.confirm');
     Route::post('admin/users', [UserController::class, 'store'])->name('users.store');
     Route::get('admin/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
     Route::put('admin/users/{user}', [UserController::class, 'update'])->name('users.update');

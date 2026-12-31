@@ -5107,7 +5107,7 @@ if (! function_exists('hub_ack_targets')) {
              * MySQL وSQLite — والقائمةُ محدودةٌ بالمستخدمين النشطين فالكلفةُ لا
              * تُذكر. ومن لا قائمةَ شركاتٍ له (مالكٌ أو غيرُ معزول) معنيٌّ بالكل.
              */
-            return $q->get(['id', 'companies', 'role_id'])
+            return $q->get(\App\Support\Access\CompanyReach::columns(['id', 'companies', 'role_id']))
                 ->filter(function ($u) use ($cid) {
                     $ids = hub_company_ids($u);
 

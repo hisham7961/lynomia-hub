@@ -27,7 +27,7 @@ final class Exceptions
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
             'integrations.messaging', 'hooks.index', 'webhooks.index', 'webhooks.log', 'endpoints.mdm', 'endpoints.releases', 'endpoints.releases.download',
             'api/v1/reports/health', 'mobile.push.admin.status', 'mobile.ops.flows.index', 'mobile.ops.flows.show', 'mobile.ops.integrations', 'mobile.ops.security',
-            'sourcerules.index',
+            'sourcerules.index', 'users.wide',
         ],
         'بوّابةُ العميل: لحسابات العملاء وحدَها، بأعمدةٍ ثابتةٍ في `ClientPortalData`' => [
             'portal.home', 'portal.engagements', 'portal.projects', 'portal.project', 'portal.documents', 'portal.document', 'portal.document.download', 'portal.invoices',

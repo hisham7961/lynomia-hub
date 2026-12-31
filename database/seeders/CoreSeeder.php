@@ -77,6 +77,7 @@ class CoreSeeder extends Seeder
                 'email'               => $ownerEmail,
                 'password'            => $this->bootstrapOwnerPassword(),
                 'role_id'             => $owner->id,
+                'company_reach'       => 'all',
                 'status'              => 'نشط',
                 'password_changed_at' => now(),
             ]);

@@ -24,6 +24,9 @@ final class CompanyGrants
     /** ما يُقال لمن لا شركةَ له الآن، ولا منحةَ له تبدأ لاحقاً (`none`) */
     public const NONE = 'لا شركة في نطاقك الآن: انتهت مدةُ ما مُنح لك أو سُحب. اطلب تجديده من مدير المستخدمين.';
 
+    /** ولمن لم تُكتب له شركةٌ قطّ (`CompanyReach`) */
+    public const UNSET = 'لم تُحدَّد لحسابك شركةٌ بعد، فلا يظهر لك سجلّ. اطلبها من مدير المستخدمين.';
+
     private const KEEP = 60;
 
     /** @var array<string, array{begun: bool, open: list<array{string, int, int}>, acts: string}>|null أبدأت له منحةٌ يوماً؟ و[الشركة، البداية، النهاية] لما لم ينتهِ، وبصمةُ أفعاله في الشركات */
@@ -41,7 +44,7 @@ final class CompanyGrants
     {
         // هويّةٌ في الذاكرة (موظفٌ رقميّ بإذن صاحبه، قارئُ خطّة) محصورةٌ بما كُتب لها فلا تتّسع بمنحة صاحبها
         $given = $user instanceof User && $user->exists ? app(self::class)->standing((string) $user->getKey()) : null;
-        if ($given === null) return $lasting ?: null;
+        if ($given === null) return $lasting ?: (CompanyReach::none($user) ? [] : null);
 
         return array_values(array_unique([...$lasting, ...$given]));
     }
@@ -71,6 +74,8 @@ final class CompanyGrants
     public static function none(?User $u): string
     {
         $next = $u === null ? null : self::next($u);
+
+        if ($next === null && $u !== null && ! (app(self::class)->rows()[(string) $u->getKey()]['begun'] ?? false) && self::written($u) === []) return self::UNSET;
 
         return $next === null ? self::NONE : 'لا شركة في نطاقك الآن. تُفتح لك شركةٌ يوم ' . $next->format('Y-m-d') . '.';
     }

@@ -65,7 +65,7 @@ final class BackupReturn
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */
     private const DOORS = [
-        'password' => 'كلمة المرور', 'totp_secret_cipher' => 'التحقق بخطوتين', 'totp_enabled' => 'التحقق بخطوتين', 'role_id' => 'الدور', 'companies' => 'الشركات',
+        'password' => 'كلمة المرور', 'totp_secret_cipher' => 'التحقق بخطوتين', 'totp_enabled' => 'التحقق بخطوتين', 'role_id' => 'الدور', 'companies' => 'الشركات', 'company_reach' => 'الشركات',
         'clients' => 'العملاء', 'account_type' => 'نوع الحساب', 'allowed_ips' => 'العناوين المسموحة', 'expires_at' => 'تاريخ الانتهاء',
     ];
 

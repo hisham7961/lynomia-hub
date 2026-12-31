@@ -345,7 +345,7 @@ class IdentityRisk
 
         $ids = array_map('strval', SecurityPosture::privilegedNoMfaIds());
         $users = $ids ? User::whereIn('id', $ids)->orderBy('id')
-            ->get(['id', 'name', 'companies'])->keyBy('id') : collect();
+            ->get(\App\Support\Access\CompanyReach::columns(['id', 'name', 'companies']))->keyBy('id') : collect();
         $now = now();
 
         $existing = DB::table('security_findings')

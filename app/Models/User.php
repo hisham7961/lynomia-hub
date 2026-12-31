@@ -54,6 +54,8 @@ class User extends Authenticatable
         'password_changed_at' => 'datetime',
         'email_settled_at' => 'datetime',
         'last_login_at' => 'datetime',
+        'company_reach_at' => 'datetime',
+        'company_reach_ok_at' => 'datetime',
         'password' => 'hashed',
     ];
 
@@ -78,6 +80,7 @@ class User extends Authenticatable
             if (! $u->isDirty('made_by') && auth()->id() !== null && hub_has_col('users', 'made_by')) $u->made_by = (string) auth()->id();
         });
         static::saving(AccountHands::mark(...));
+        static::saving(\App\Support\Access\CompanyReach::mark(...));
 
         // سجلُّ كلمات المرور (بندُ الدَّين #15 · AUTH-08): كلُّ كتابةٍ على `password`
         // — من أيِّ مسار — تُدوَّن تجزيئاً هنا لا في كلِّ متحكّمٍ على حدة، فلا مسارَ ينساه.

@@ -24,7 +24,7 @@ class SecurityPosture
 {
     /** ترتيب الفحوص — الأسماء وحدها كي تُنفَّذ كلٌّ منها معزولةً عن أخواتها */
     protected const ORDER = ['lockdown', 'maintenance', 'ssrf', 'quoteflowPass', 'twofaPrivileged',
-                             'recoveryCodes', 'fileScanner', 'filesSealed', 'olderKey', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'lockedNow',
+                             'recoveryCodes', 'fileScanner', 'filesSealed', 'olderKey', 'twofaCoverage', 'passwordPolicy', 'stalePasswords', 'idleUsers', 'reachAll', 'lockedNow',
                              'vaultRotation', 'apiStale', 'shareOpen', 'auditChain', 'demoMode', 'ownerCount',
                              'defaultPassword', 'debugMode', 'backupFresh',   // v2.399
                              // (WP-9.4 · §7.13) مفتاحا الطوارئ المفصولان: كانا يُقرآن في
@@ -330,6 +330,17 @@ class SecurityPosture
         return self::row('idle', "حسابات نشطة بلا دخولٍ {$idleDays} يوماً", $n ? ($n > 2 ? 'bad' : 'wn') : 'ok',
             'حسابٌ لا يستعمله صاحبه يبقى صلاحيةً حيّةً بلا رقيب — وأول ما يُجرَّب في أي تسريبٍ لكلمات المرور.',
             $n, $n ? "{$n} حساباً — أوقفها أو احذفها، وأعِدها عند الحاجة." : '', route('users.index'));
+    }
+
+    /** من يرى كلَّ الشركات بلا قولٍ من مالك: كان ذلك يُفهم من فراغ قائمته */
+    protected static function reachAll(): ?array
+    {
+        if (! \App\Support\Access\CompanyReach::ready()) return null;
+        $n = \App\Support\Access\CompanyReach::waiting();
+
+        return self::row('reach_all', 'يرون كل الشركات ولم يؤكّدهم مالك', $n ? 'wn' : 'ok',
+            'حسابٌ بلا قائمة شركات كان يرى الشركات كلَّها، فقد يكون فراغُها سهواً لا قراراً.',
+            $n, $n ? "{$n} حساباً. أكّد كلَّ واحدٍ أو احصره في شركاته." : '', route('users.wide'));
     }
 
     protected static function lockedNow(): array

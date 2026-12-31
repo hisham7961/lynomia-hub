@@ -117,6 +117,8 @@ class AccountActivation extends Model
             [
                 // حدُّ الحساب الصلب (SF-1) — لا يُستنتج ولا يُمرَّر
                 'account_type' => 'client',
+                // العميلُ يحصره عميلُه لا الشركات
+                'company_reach' => \App\Support\Access\CompanyReach::ALL,
                 // بلا كلمةِ سرٍّ صالحة: تجزيءُ عشوائيٍّ لا يعرفه أحد (يُحظر توليدُها/إرسالُها)
                 'password' => Str::random(64),
                 // «غيرُ مُفعَّل» — يُملأ لحظةَ يضع العميلُ كلمتَه في خطوةِ الوضع
