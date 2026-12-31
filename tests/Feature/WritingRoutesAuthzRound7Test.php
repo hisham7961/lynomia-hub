@@ -141,6 +141,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'opportunities.act' => [route('opportunities.act', $at(Idea::class, ['title' => 'فكرة', 'status' => 'جديدة'])->id), ['do' => 'paper', 'company_id' => $co]],
             'opportunities.weights' => [route('opportunities.weights'), ['weights' => ChanceScore::WEIGHTS, 'why' => 'سبب']],
             'decisions.case' => [route('decisions.case', $at(Decision::class, ['title' => 'قرار', 'status' => 'مقترح'])->id), ['do' => 'reopen', 'why' => 'سبب']],
+            'ai.workforce.voices.ask' => [route('ai.workforce.voices.ask', ['decisions', $at(Decision::class, ['title' => 'قرارٌ يُسأل عنه', 'status' => 'مقترح'])->id]), ['cap' => '1']],
             'comments.edit' => [route('comments.edit', $said->id), ['body' => 'غيرُ ما قاله']],
             'comments.destroy' => [route('comments.destroy', $said->id), []],
             'comments.pin' => [route('comments.pin', $said->id), []],

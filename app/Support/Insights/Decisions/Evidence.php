@@ -151,6 +151,25 @@ final class Evidence
         return self::sift($user, $all, self::sources($all), self::opened($all, $user), self::files($all, $user), $words);
     }
 
+    /**
+     * ما حُجب عن هذا القارئ الآن من كلِّ دليل، ولو سُحب بعد أن قُرئ: null = لا يعرف به، و`name` و`value` حقلان حُجبا وحدَهما.
+     *
+     * @param  Collection<int, EvidenceLink>  $links
+     * @return array<string, ?list<string>> بمعرّف الدليل
+     */
+    public static function hidden($user, Collection $links): array
+    {
+        [$src, $open, $files] = [self::sources($links), self::opened($links, $user), self::files($links, $user)];
+        $out = [];
+        foreach ($links as $e) {
+            $s = self::shown($user, $e, $src, $open, $files);
+            $display = $e->kind === 'record' ? (string) (hub_mod($e->source_module)['display'] ?? 'name') : null;
+            $out[(string) $e->id] = $s === null ? null : array_keys(array_filter(['name' => $display !== null && hub_field_mode($user, $e->source_module, $display) === 'hide', 'value' => ($s['figure']['value'] ?? null) === '•••']));
+        }
+
+        return $out;
+    }
+
     /** أدلّةُ سجلّاتٍ كثيرة بقراءةٍ واحدة لكلِّ وحدة @param Collection<int, EvidenceLink> $links @return array<string, array{rows: Collection<int, array>, withheld: bool, strength: array<string, array>}> بمعرّف السجل */
     public static function readMany($user, Collection $links, bool $words = true): array
     {

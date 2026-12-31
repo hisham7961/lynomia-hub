@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٧٧ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٨٧ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -298,16 +298,26 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/strategy/value/{id}/attest` | `mobile.ops.strategy.attest` | مُصادَقة |
 | operations | `GET ops/team` | `mobile.ops.team` | مُصادَقة |
 | operations | `GET ops/workforce` | `mobile.ops.workforce` | مُصادَقة |
+| operations | `GET ops/workforce/day` | `mobile.ops.workforce.day` | مُصادَقة |
 | operations | `POST ops/workforce/holds` | `mobile.ops.workforce.hold` | مُصادَقة |
 | operations | `POST ops/workforce/holds/{hold}/lift` | `mobile.ops.workforce.lift` | مُصادَقة |
+| operations | `GET ops/workforce/learning` | `mobile.ops.workforce.learning` | مُصادَقة |
+| operations | `POST ops/workforce/plans` | `mobile.ops.workforce.plans.ask` | مُصادَقة |
+| operations | `GET ops/workforce/plans/{plan}` | `mobile.ops.workforce.plans.show` | مُصادَقة |
+| operations | `POST ops/workforce/plans/{plan}/{do}` | `mobile.ops.workforce.plans.do` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/accept` | `mobile.ops.workforce.accept` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/again` | `mobile.ops.workforce.again` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/followup` | `mobile.ops.workforce.followup` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/followup/reject` | `mobile.ops.workforce.followup_reject` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/return` | `mobile.ops.workforce.return` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/review` | `mobile.ops.workforce.review` | مُصادَقة |
 | operations | `GET ops/workforce/tasks/{task}` | `mobile.ops.workforce.task` | مُصادَقة |
 | operations | `POST ops/workforce/tasks/{task}/take` | `mobile.ops.workforce.take` | مُصادَقة |
+| operations | `GET ops/workforce/voices/{module}/{record}` | `mobile.ops.workforce.voices` | مُصادَقة |
+| operations | `POST ops/workforce/voices/{module}/{record}` | `mobile.ops.workforce.voices.ask` | مُصادَقة |
+| operations | `POST ops/workforce/voices/{voice}/adopt` | `mobile.ops.workforce.voices.adopt` | مُصادَقة |
 | operations | `GET ops/workforce/{deployment}` | `mobile.ops.workforce.show` | مُصادَقة |
+| operations | `POST ops/workforce/{deployment}/mandate/withdraw` | `mobile.ops.workforce.mandate_withdraw` | مُصادَقة |
 | operations | `POST ops/workforce/{deployment}/tasks` | `mobile.ops.workforce.give` | مُصادَقة |
 | operations | `POST ops/workforce/{deployment}/terms/{terms_id}` | `mobile.ops.workforce.terms` | مُصادَقة |
 | operations | `POST ops/{what}/followup` | `mobile.ops.duties.followup` | مُصادَقة |

@@ -4,6 +4,7 @@ namespace App\Support\Ai\Workforce;
 
 use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
+use App\Models\AiOffice;
 use App\Models\User;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Platform\SchemaCache;
@@ -33,9 +34,15 @@ final class Door
         return self::manages($u, (string) $d->company_id) || self::answers($u, $d);
     }
 
+    /** مسؤولُ مكتبه: يراه ويرى كلفتَه ويوقفه، ولا يُشغّله ولا يعتمد شروطَه */
+    public static function oversees(User $u, AiDeployment $d): bool
+    {
+        return filled($d->office_id ?? null) && Offices::answers($u, $d->office);
+    }
+
     public static function sees(User $u, AiDeployment $d): bool
     {
-        return ! hub_is_client($u) && Acting::inCompany($u, (string) $d->company_id) && (AiAccess::canView($u) || self::answers($u, $d) || self::asked($u, $d));
+        return ! hub_is_client($u) && Acting::inCompany($u, (string) $d->company_id) && (AiAccess::canView($u) || self::answers($u, $d) || self::oversees($u, $d) || self::asked($u, $d));
     }
 
     /** شروطٌ تنتظر موافقتَه هو: يفتحها قبل أن يصير مسؤولاً */
@@ -45,19 +52,22 @@ final class Door
     }
 
     /**
-     * ما يخصّ هذا القارئَ وحدَه: مسؤولٌ عنه الآن أو مسؤولٌ في مسودةٍ تنتظر
+     * ما يخصّ هذا القارئَ وحدَه: مسؤولٌ عنه أو عن مكتبه الآن، أو مسؤولٌ في مسودةٍ تنتظر
      *
      * @return Builder<AiDeployment>
      */
     public static function his(User $u): Builder
     {
+        $offices = Offices::ready();
+
         return AiDeployment::query()->where(fn ($q) => $q->where('responsible_user_id', $u->id)
+            ->when($offices, fn ($w) => $w->orWhereIn('office_id', AiOffice::query()->where('state', 'open')->where('responsible_user_id', $u->id)->select('id')))
             ->orWhereIn('id', AiDeploymentVersion::query()->where('state', 'draft')->where('responsible_user_id', $u->id)->select('deployment_id')));
     }
 
     public static function seesCost(User $u, AiDeployment $d): bool
     {
-        return self::sees($u, $d) && (AiAccess::canSeeCost($u) || self::answers($u, $d));
+        return self::sees($u, $d) && (AiAccess::canSeeCost($u) || self::answers($u, $d) || self::oversees($u, $d));
     }
 
     /** أيُفتح له القسم؟ من يطّلع على مركز الذكاء، ومن هو مسؤولٌ عن موظفٍ رقميّ أو تنتظره شروطُه */
@@ -65,6 +75,7 @@ final class Door
     {
         if ($u === null || hub_is_client($u) || ! SchemaCache::hasTable('ai_deployments')) return false;
 
-        return AiAccess::canView($u) || self::his($u)->where('state', '!=', 'retired')->exists();
+        return AiAccess::canView($u) || self::his($u)->where('state', '!=', 'retired')->exists()
+            || (Offices::ready() && AiOffice::query()->where('state', 'open')->where('responsible_user_id', $u->id)->exists());
     }
 }

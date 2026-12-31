@@ -1822,6 +1822,12 @@
                     "auth": "mobile.session"
                 },
                 {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/day",
+                    "name": "mobile.ops.workforce.day",
+                    "auth": "mobile.session"
+                },
+                {
                     "method": "POST",
                     "path": "/api/mobile/v1/ops/workforce/holds",
                     "name": "mobile.ops.workforce.hold",
@@ -1831,6 +1837,30 @@
                     "method": "POST",
                     "path": "/api/mobile/v1/ops/workforce/holds/{hold}/lift",
                     "name": "mobile.ops.workforce.lift",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/learning",
+                    "name": "mobile.ops.workforce.learning",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/plans",
+                    "name": "mobile.ops.workforce.plans.ask",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/plans/{plan}",
+                    "name": "mobile.ops.workforce.plans.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/plans/{plan}/{do}",
+                    "name": "mobile.ops.workforce.plans.do",
                     "auth": "mobile.session"
                 },
                 {
@@ -1864,6 +1894,12 @@
                     "auth": "mobile.session"
                 },
                 {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/runs/{run}/review",
+                    "name": "mobile.ops.workforce.review",
+                    "auth": "mobile.session"
+                },
+                {
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/workforce/tasks/{task}",
                     "name": "mobile.ops.workforce.task",
@@ -1877,8 +1913,32 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/workforce/voices/{module}/{record}",
+                    "name": "mobile.ops.workforce.voices",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/voices/{module}/{record}",
+                    "name": "mobile.ops.workforce.voices.ask",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/voices/{voice}/adopt",
+                    "name": "mobile.ops.workforce.voices.adopt",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/workforce/{deployment}",
                     "name": "mobile.ops.workforce.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/workforce/{deployment}/mandate/withdraw",
+                    "name": "mobile.ops.workforce.mandate_withdraw",
                     "auth": "mobile.session"
                 },
                 {
@@ -1906,7 +1966,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 122
+            "count": 132
         },
         "portal": {
             "endpoints": [

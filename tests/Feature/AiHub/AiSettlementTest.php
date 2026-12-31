@@ -25,6 +25,8 @@ class AiSettlementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // عشرون دقيقةً تُسافَر هنا: في آخر الشهر تعبر حدَّه، وللسقف الشهريِّ فترةٌ جديدة
+        $this->travelTo(now()->startOfMonth()->addDays(14)->setTime(12, 0));
         $this->seedCore();
         $provider = AiProvider::create(['catalog_key' => 'openai', 'label' => 'م', 'enabled' => true,
             'credential_name' => 'hub-settle', 'credential_state' => 'configured']);

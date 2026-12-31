@@ -176,3 +176,4 @@
 @endif
 </section>
 @endif
+@include('ai.workforce._voices', ['module' => 'decisions'])

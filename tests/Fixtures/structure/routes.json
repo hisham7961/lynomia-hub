@@ -3479,6 +3479,76 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/day",
+        "name": "mobile.ops.workforce.day",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@day",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/learning",
+        "name": "mobile.ops.workforce.learning",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@learning",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/plans",
+        "name": "mobile.ops.workforce.plans.ask",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@planAsk",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/plans/{plan}",
+        "name": "mobile.ops.workforce.plans.show",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@plan",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/plans/{plan}/{do}",
+        "name": "mobile.ops.workforce.plans.do",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@planDo",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/workforce/tasks/{task}",
         "name": "mobile.ops.workforce.task",
         "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@task",
@@ -3489,6 +3559,62 @@
             "mobile.portal",
             "mobile.context",
             "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/workforce/voices/{module}/{record}",
+        "name": "mobile.ops.workforce.voices",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@voices",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/voices/{module}/{record}",
+        "name": "mobile.ops.workforce.voices.ask",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@voicesAsk",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/voices/{voice}/adopt",
+        "name": "mobile.ops.workforce.voices.adopt",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@voiceAdopt",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}/mandate/withdraw",
+        "name": "mobile.ops.workforce.mandate_withdraw",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@mandateWithdraw",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
             "files.scan"
         ]
     },
@@ -3549,6 +3675,20 @@
             "mobile.portal",
             "mobile.context",
             "one.company",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/review",
+        "name": "mobile.ops.workforce.review",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@review",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
             "files.scan"
         ]
     },
@@ -12564,6 +12704,267 @@
             "auth",
             "files.scan",
             "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/plans",
+        "name": "ai.workforce.plans.ask",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@planAsk",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-plans"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce/plans/{plan}",
+        "name": "ai.workforce.plans.show",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@plan",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/plans/{plan}/playbook",
+        "name": "ai.workforce.plans.choose",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@planChoose",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-plans"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/plans/{plan}/model",
+        "name": "ai.workforce.plans.model",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@planModel",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,workforce-plans-model"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/plans/{plan}/give",
+        "name": "ai.workforce.plans.give",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@planGive",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-plans"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/plans/{plan}/drop",
+        "name": "ai.workforce.plans.drop",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@planDrop",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-plans"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/offices",
+        "name": "ai.workforce.offices.open",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@officeOpen",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-offices"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/offices/{office}",
+        "name": "ai.workforce.offices.change",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@officeChange",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-offices"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/offices/{office}/close",
+        "name": "ai.workforce.offices.close",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@officeClose",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-offices"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/office",
+        "name": "ai.workforce.move",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceController@move",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-offices"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce/skills",
+        "name": "ai.workforce.skills",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@skills",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/skills/{company}/{skill}/stop",
+        "name": "ai.workforce.skills.stop",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@skillStop",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,workforce-skills"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/skills/{company}/{skill}/lift",
+        "name": "ai.workforce.skills.lift",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@skillLift",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,workforce-skills"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "ai/workforce/knowledge",
+        "name": "ai.workforce.knowledge",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@knowledge",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/knowledge",
+        "name": "ai.workforce.knowledge.approve",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@knowledgeApprove",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-knowledge"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/knowledge/{knowledge}/withdraw",
+        "name": "ai.workforce.knowledge.withdraw",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@knowledgeWithdraw",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-knowledge"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/runs/{run}/review",
+        "name": "ai.workforce.review",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@review",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,workforce-review"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/try",
+        "name": "ai.workforce.try",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceLearningController@tryOut",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,workforce-try"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/voices/{module}/{record}",
+        "name": "ai.workforce.voices.ask",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceVoiceController@ask",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,workforce-voices"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/voices/{voice}/adopt",
+        "name": "ai.workforce.voices.adopt",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceVoiceController@adopt",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1,workforce-voices-adopt"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/mandate",
+        "name": "ai.workforce.mandate",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceVoiceController@mandate",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,workforce-mandate"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "ai/workforce/{deployment}/mandate/withdraw",
+        "name": "ai.workforce.mandate.withdraw",
+        "action": "App\\Http\\Controllers\\Web\\AiWorkforceVoiceController@withdraw",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1,workforce-mandate-withdraw"
         ]
     },
     {

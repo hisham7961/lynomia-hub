@@ -51,7 +51,7 @@
 </form>
 
 {{-- كلُّ مجموعةٍ خطّ، وكلُّ مسارٍ محطةٌ عليه تُفتح فتظهر مراحلُه موصولة --}}
-@php $fsOpen = $grouped->flatten(1)->sortByDesc(fn ($f) => [$f->enabled ? 1 : 0, (string) $f->last_run_at])->first()?->id; $fsIc = ['notify' => '🔔', 'tg' => '📨', 'mail' => '✉️', 'task' => '✅', 'set' => '✏️']; $fsHue = ['petrol', 'aqua', 'azure', 'orchid', 'teal', 'amber', 'sky', 'violet']; @endphp
+@php $fsOpen = $grouped->flatten(1)->sortByDesc(fn ($f) => [$f->enabled ? 1 : 0, (string) $f->last_run_at])->first()?->id; $fsIc = ['notify' => '🔔', 'tg' => '📨', 'mail' => '✉️', 'task' => '✅', 'set' => '✏️', 'digital' => '🤖']; $fsHue = ['petrol', 'aqua', 'azure', 'orchid', 'teal', 'amber', 'sky', 'violet']; @endphp
 @forelse ($grouped as $gname => $items)
     <section class="tc-line {{ 'h-' . $fsHue[abs(crc32((string) $gname)) % 8] }}">
         <h3><i aria-hidden="true">{{ $coverage[$gname]['icon'] ?? '🗂' }}</i>{{ $gname }} <small>{{ $items->where('enabled', true)->count() }} مفعّل من {{ $items->count() }}</small></h3>

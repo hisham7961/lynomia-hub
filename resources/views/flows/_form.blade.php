@@ -12,6 +12,9 @@
     // إجراءات المسار مفهرسة بنوعها — لتعبئة الصناديق
     $acts = [];
     if ($isEdit) foreach ((array) $flow->actions as $a) $acts[$a['type'] ?? ''] = $a;
+    // خانةُ الموظف الرقمي لمن يُختار الآن، وما سواه يُعرض تحته كما هو
+    unset($acts['digital']);
+    if ($digitalSlot ?? null) $acts['digital'] = $digitalSlot;
     $on = fn (string $type, string $input) => old($input) !== null
         ? (bool) old($input)
         : isset($acts[$type]);
@@ -34,6 +37,7 @@
                 <option value="created" @selected($curEvent === 'created')>عند إنشاء سجل</option>
                 <option value="updated" @selected($curEvent === 'updated')>عند تعديل سجل</option>
                 <option value="status" @selected($curEvent === 'status')>عند تحول الحالة إلى…</option>
+                <option value="alert" @selected($curEvent === 'alert')>عند تنبيه من قاعدة تقارن حقلاً في السجل</option>
                 @php $sem = \App\Support\Platform\HubEvents::namesFor($def['key'] ?? ''); @endphp
                 @if (count($sem))
                     {{-- أحداث الأعمال: تُغني عن مطابقة نص الحالة يدوياً --}}
@@ -112,6 +116,31 @@
                 </select>
             </div>
         </div>
+        {{-- خارج `tc-act`: ما فيه يُخفى ما لم يُختر، وهذا يُقرأ قبل أن يُختار حذفُه --}}
+        @if ($digitalRest ?? [])
+        <div>
+            @foreach ($digitalRest as $x)
+            <p><b>عمل محفوظ لموظف رقمي{{ $x['name'] === null ? '' : ' (' . $x['name'] . ')' }}:</b> {{ $x['text'] }}</p>
+            @if ($x['why'] !== null)<p class="tk-hint">لا يعمل الآن: {{ $x['why'] }}.</p>@endif
+            @endforeach
+            <p class="tk-hint">يبقى في المسار كما هو ما لم تحذفه.</p>
+            <label class="chk"><input type="checkbox" name="a_digital_drop" value="1" @checked(old('a_digital_drop'))> احذف هذا العمل المحفوظ من المسار</label>
+        </div>
+        @endif
+        @if ($digital ?? [])
+        <div class="tc-act">
+            <input type="hidden" name="a_digital_shown" value="1">
+            <label class="chk"><input type="checkbox" name="a_digital" value="1" @checked($on('digital', 'a_digital'))> 🤖 عمل لموظف رقمي (ما تشابه في دقائق عمل واحد)</label>
+            <div class="crow">
+                @php $digitalTo = $av('digital', 'deployment', 'a_digital_who'); @endphp
+                <select class="inp" name="a_digital_who" aria-label="الموظف الرقمي"><option value="">اختر الموظف الرقمي</option>
+                    @foreach ($digital as $id => $n)<option value="{{ $id }}" @selected($digitalTo === $id)>{{ $n }}</option>@endforeach
+                </select>
+                <input class="inp" name="a_digital_text" maxlength="290" value="{{ $av('digital', 'text', 'a_digital_text') }}" placeholder="المطلوب، بلا قوالب. مثال: ما الذي سينفد قريباً؟">
+            </div>
+            @error('a_digital_who')<div class="ferr">{{ $message }}</div>@enderror
+        </div>
+        @endif
         <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_set" value="1" @checked($on('set', 'a_set'))> ✏️ تعيين قيمة حقل في السجل نفسه</label>
             <div class="crow">

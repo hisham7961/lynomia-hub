@@ -59,7 +59,7 @@ class AskChangesTest extends AskReadyCase
         $this->assertTrue($r['ok'], (string) $r['error']);
         $this->assertSame(['هامش الربح الإجماليّ', 'اعتماد على عميل واحد', 'اعتماد على صنف واحد'], array_column($r['rows'], 'about'));
         $this->assertStringNotContainsString('باء', json_encode($r, JSON_UNESCAPED_UNICODE));
-        $this->assertStringNotContainsString('617', json_encode($r, JSON_UNESCAPED_UNICODE));
+        $this->assertMaskedValueAbsent((string) json_encode($r, JSON_UNESCAPED_UNICODE), '617');   // والمعرّفاتُ العشوائية قد تحوي «617»
         $this->actingAs($this->asker)->get($r['rows'][0]['in_hub'])->assertOk()->assertSee('50.0%');
 
         // رقمٌ من الأداة يمرّ، ورقمٌ اختُلق يُردّ
