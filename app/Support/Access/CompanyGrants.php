@@ -89,7 +89,7 @@ final class CompanyGrants
     {
         $on = $u instanceof User ? app(self::class)->standing((string) $u->getKey()) : null;
 
-        return $on === null ? '' : '-g' . substr(hash('sha256', implode(',', self::listed($u) ?? [])), 0, 10);
+        return ($on === null ? '' : '-g' . substr(hash('sha256', implode(',', self::listed($u) ?? [])), 0, 10)) . str_replace(':', '-', $u instanceof User && $u->is(auth()->user()) ? OneCompany::key() : '');
     }
 
     /** أله فعلٌ في شركةٍ بعينها فوق دوره؟ من القراءة نفسِها، فلا استعلامَ لمن لا فعلَ له (`CompanyAuthority`) */
@@ -102,12 +102,12 @@ final class CompanyGrants
     public static function epoch(): string
     {
         $all = app(self::class)->rows();
-        if ($all === []) return '';
+        if ($all === []) return OneCompany::key();
         $now = [];
         foreach ($all as $id => $r) $now[] = $id . '=' . implode(',', app(self::class)->standing((string) $id) ?? ['*']) . $r['acts'];
         sort($now);
 
-        return ':g' . substr(hash('sha256', implode('|', $now)), 0, 12);
+        return ':g' . substr(hash('sha256', implode('|', $now)), 0, 12) . OneCompany::key();
     }
 
     /** المنحُ التي بدأت ولم يُرفع قيدُها — بها يصير صاحبُها مقيَّداً. وما سُحب قبل أن يبدأ لم يقع */

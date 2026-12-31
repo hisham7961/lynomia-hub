@@ -370,7 +370,7 @@ class MobileOpenApi
                 'ok' => $env($obj([
                     'schema_version' => $str,
                     'feature_flags' => $obj(['can_approve' => $bool, 'can_monitor' => $bool, 'can_secrets' => $bool,
-                        'mfa_enrolled' => $bool, 'restricted_company' => $bool, 'restricted_client' => $bool,
+                        'mfa_enrolled' => $bool, 'restricted_company' => $bool, 'restricted_client' => $bool, 'one_company' => $bool,
                         'is_client' => $bool, 'can_ask' => $bool, 'can_ask_waiting' => $bool, 'collab_typing' => $bool, 'collab_presence' => $bool]),
                     'ia' => $obj(['surfaces' => ['type' => 'array'], 'domains' => ['type' => 'array']]),
                 ])), 'errors' => []],

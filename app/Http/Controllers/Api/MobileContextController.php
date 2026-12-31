@@ -211,6 +211,8 @@ class MobileContextController extends Controller
             'mfa_enrolled'       => (bool) $u->totp_enabled,
             'restricted_company' => hub_company_ids($u) !== null,
             'restricted_client'  => hub_client_ids($u) !== null,
+            // لا يجمع بين شركتين: يُرسل التطبيقُ X-Lynomia-Company في كلِّ طلب، وإلا رُدّ `COMPANY_REQUIRED`
+            'one_company'        => ! \App\Support\Access\OneCompany::combines($u),
             // نمطُ الحساب — علمُ عرضٍ (الغلافُ العميليّ)؛ الحرسُ في mobile.portal خادميّاً
             'is_client'          => hub_is_client($u),
             // «اسأل Hub» متاحٌ الآن لهذا المستخدم (الصلاحيّةُ والبوّابةُ معاً) — علمُ عرض، والحرسُ في المسار

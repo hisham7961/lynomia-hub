@@ -16,9 +16,11 @@ use Illuminate\Support\Facades\Route;
     // ── محوّل الشركة النشطة (تصفية القوائم) ──
     Route::post('company-switch', function (\Illuminate\Http\Request $r) {
         $cid = (string) $r->input('company', '');
+        $one = ! \App\Support\Access\OneCompany::combines(auth()->user());
+        abort_if($one && $cid === '', 403, \App\Support\Access\OneCompany::WHY);
         if ($cid !== '') {
-            abort_unless(hub_can(auth()->user(), 'companies', 'v'), 403);
-            $allowed = hub_company_ids();
+            abort_unless($one || hub_can(auth()->user(), 'companies', 'v'), 403);   // من يعمل في شركةٍ بشركةٍ يختار من شركاته ولو لم يرَ وحدتها
+            $allowed = \App\Support\Access\OneCompany::reach(auth()->user());
             abort_if($allowed !== null && ! in_array($cid, $allowed, true), 403, 'هذه الشركة خارج نطاقك');
             abort_unless(\App\Models\Company::whereNull('deleted_at')->whereKey($cid)->exists(), 404);
         }

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
  *  مسارٍ يحمله — تعريفٌ بلا تطبيق: عميلٌ جامح كان يضرب بلا سقف. */
 // throttle قبل ApiAuth: المحدِّد يفرز بـ bearerToken()/ip() لا بالمستخدم المُحلَّل،
 // فبهذا الترتيب يُحَدُّ المهاجمُ غير المُصادَق (رمزٌ خاطئ) قبل أن يقصّه ApiAuth بـ401.
-Route::prefix('v1')->middleware(['throttle:api', ApiAuth::class, 'files.scan'])->group(function () {
+Route::prefix('v1')->middleware(['throttle:api', ApiAuth::class, 'one.company', 'files.scan'])->group(function () {
     Route::get('me', [V1Controller::class, 'me']);
     Route::get('modules', [V1Controller::class, 'modules']);
     // مواصفةُ OpenAPI مولَّدةٌ من سجل الوحدات — مقصورةً على ما يراه صاحبُ المفتاح (قبل {module} كي لا تبتلعها)
@@ -147,7 +147,7 @@ Route::prefix('mobile/v1')->group(function () {
 // تخويلاً · SF-4 · C). الترتيبُ مقصود: السياقُ يقرأ المستخدمَ الذي أرسته الجلسة.
 // `mobile.portal` (سياجُ حساب العميل — قائمةٌ بيضاءُ فوق المصفوفة، نظيرُ PortalGuard
 // الويبيّ) بعد `mobile.session` (يحتاج الهويّةَ) وقبل `mobile.context` والمتحكّمات.
-Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobile.portal', 'mobile.context', 'files.scan'])->group(function () {
+Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobile.portal', 'mobile.context', 'one.company', 'files.scan'])->group(function () {
     Route::post('auth/logout', [\App\Http\Controllers\Api\MobileAuthController::class, 'logout'])->name('mobile.auth.logout');
     Route::post('auth/logout-all', [\App\Http\Controllers\Api\MobileAuthController::class, 'logoutAll'])->name('mobile.auth.logout_all');
     Route::get('auth/sessions', [\App\Http\Controllers\Api\MobileAuthController::class, 'sessions'])->name('mobile.auth.sessions.index');

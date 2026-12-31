@@ -126,7 +126,7 @@ if (! function_exists('hub_company_ids')) {
         $ids = is_array($user->companies) ? $user->companies : (json_decode($user->companies ?? '[]', true) ?: []);
         $ids = array_values(array_filter(array_map('strval', $ids)));
 
-        return \App\Support\Access\CompanyGrants::over($user, $ids);   // ومعها المنحُ المؤرَّخة: انتهاؤها [] لا null
+        return \App\Support\Access\OneCompany::of($user, \App\Support\Access\CompanyGrants::over($user, $ids));   // ومعها المنحُ المؤرَّخة: انتهاؤها [] لا null. ومن لا يجمع فواحدة
     }
 }
 

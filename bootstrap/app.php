@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // (account_type=client) لا يبلغ إلا قائمةً بيضاءَ محدودة، وكلُّ ما عداه ٤٠٤
         // فوق مصفوفة الأدوار. الداخليّ لا يمسّه — فلا انحدارَ على شاشةٍ داخلية.
         $middleware->appendToGroup('web', \App\Http\Middleware\PortalGuard::class);
+        $middleware->appendToGroup('web', \App\Http\Middleware\AsksForOneCompany::class);
         $middleware->appendToGroup('web', \App\Http\Middleware\TrackVisits::class);
         // الملفُّ المقطَّع يصير ملفاً مرفوعاً عادياً قبل أن يصل المتحكّم
         $middleware->appendToGroup('web', \App\Http\Middleware\ResolveChunkedUploads::class);
@@ -73,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'endpoint.signature' => \App\Http\Middleware\EndpointSignature::class,
             'mobile.session'     => \App\Http\Middleware\MobileSessionAuth::class,
             'mobile.context'     => \App\Http\Middleware\MobileContext::class,
+            'one.company'        => \App\Http\Middleware\AsksForOneCompany::class,
             // سياجُ حساب العميل على سطح الجوال (نظيرُ PortalGuard الويبيّ) — بعد
             // الجلسة (يحتاج الهويّةَ) وقبل المتحكّمات: قائمةٌ بيضاءُ فوق المصفوفة
             'mobile.portal'      => \App\Http\Middleware\MobilePortalGuard::class,
