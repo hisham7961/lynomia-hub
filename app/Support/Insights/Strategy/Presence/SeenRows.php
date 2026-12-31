@@ -14,9 +14,6 @@ use Illuminate\Support\Collection;
  */
 final class SeenRows
 {
-    /** أقصى ما يُعرض من سجلات وحدةٍ في الصفحة */
-    public const MOST = 200;
-
     /** سجلاتُ هذه الشركة، أو null لوحدةٍ لا يقرؤها */
     public static function in(User $u, string $module, string $companyId): ?Builder
     {
@@ -26,14 +23,16 @@ final class SeenRows
     }
 
     /**
+     * بلا سقف: القائمةُ مرتّبةٌ بالاسم، فسقفُها يُخفي موقعاً متوقفاً خلف مواقعَ تعمل
+     *
      * @param  list<string>  $fields  مفاتيحُ حقولٍ في سجل الوحدات
      * @param  list<string>  $also  أعمدةٌ ليست حقولاً
      * @return Collection<int, \stdClass>
      */
-    public static function get(User $u, string $module, Builder $q, array $fields, array $also = [], int $most = self::MOST): Collection
+    public static function get(User $u, string $module, Builder $q, array $fields, array $also = []): Collection
     {
         $cols = array_column(hub_mod($module)['fields'], 'col', 'key');
-        $rows = $q->orderBy('id')->limit($most)->get(['id', ...array_map(fn (string $f) => $cols[$f], $fields), ...$also]);
+        $rows = $q->orderBy('id')->get(['id', ...array_map(fn (string $f) => $cols[$f], $fields), ...$also]);
         foreach ($fields as $f) if (! self::sees($u, $module, $f)) foreach ($rows as $r) $r->{$cols[$f]} = null;
 
         return $rows;

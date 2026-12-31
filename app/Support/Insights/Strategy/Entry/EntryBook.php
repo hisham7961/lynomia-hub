@@ -148,7 +148,7 @@ final class EntryBook
         $title = $p->decision_id === null || hub_field_mode($u, 'decisions', 'title') === 'hide' ? null : hub_read('decisions', $u)?->where('id', $p->decision_id)->value('title');
 
         return ['offer' => $p->offer, 'asks' => $asks, 'blocks' => $p->verdict === null ? self::blocks($p) : [], 'stops' => array_values(array_filter(array_map('trim', explode("\n", (string) $p->stops)))), 'note' => $p->note, 'by' => $people[$p->written_by] ?? 'حسابٌ حُذف', 'written_by' => $p->written_by,
-            'stood' => $parts, 'stood_said' => self::known($parts), 'decided_by' => $p->decided_by === null ? null : ($people[$p->decided_by] ?? 'حسابٌ حُذف'), 'decision' => $title === null ? null : ['name' => (string) $title, 'url' => route('m.show', ['decisions', $p->decision_id])]];
+            'stood' => $parts, 'stood_said' => self::known($parts), 'decided_by' => $p->decided_by === null ? null : ($people[$p->decided_by] ?? 'حسابٌ حُذف'), 'decision' => $title === null ? null : ['id' => (string) $p->decision_id, 'name' => (string) $title, 'url' => route('m.show', ['decisions', $p->decision_id])]];
     }
 
     /** @param array<string, string> $people @return array<string, mixed> */

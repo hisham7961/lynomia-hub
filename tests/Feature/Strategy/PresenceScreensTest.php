@@ -72,7 +72,7 @@ class PresenceScreensTest extends TestCase
         $this->goes($down, '2026-07-02 10:00', false, ['code' => 502]);
         $this->assertSame(['«موقع الحجز» لا يُجيب', 'شهادةُ «متجر الشركة» تنتهي قريباً', 'نطاقُ example.test ينتهي قريباً', '«بوابة الموزعين» لا نراقبه', 'تسجيلُ علامة «مذاق» انتهى', 'موقعُ علامة «مذاق إكسبرس» بلا سجلّ'], $this->needs());
         $text = $this->text($this->keeper);
-        foreach (['1 من 2 تُجيب', 'ولا نعرف حالَ موقع واحد', 'لا يُجيب منذ اليوم 09:50: يردّ بخطأٍ في الخادم (502).', 'تنتهي في 2026-07-09، بعد 8 أيّام. قرأناها من الموقع في 2026-07-02.', 'لم تُكتب في السجل', 'ينتهي في 2026-07-20، كما كُتب في سجله.', 'التسجيل: مسجّلة، وانتهى في 2026-06-30.', 'التسجيل: حالُه غيرُ مكتوب.', 'express.example.test بلا سجلّ', 'أضف سجلَّه', 'لا نراقبه، فلا نعرف إن كان يُجيب.'] as $said) $this->assertStringContainsString($said, $text, $said);
+        foreach (['1 من 2 تُجيب', 'ولا نعرف حالَ موقع واحد', 'لا يُجيب منذ اليوم 09:50: يردّ بخطأٍ في الخادم (502).', 'تنتهي في 2026-07-09، بعد 7 أيّام. قرأناها من الموقع في 2026-07-02.', 'لم تُكتب في السجل', 'ينتهي في 2026-07-20، كما كُتب في سجله.', 'التسجيل: مسجّلة، وانتهى في 2026-06-30.', 'التسجيل: حالُه غيرُ مكتوب.', 'express.example.test بلا سجلّ', 'أضف سجلَّه', 'لا نراقبه، فلا نعرف إن كان يُجيب.'] as $said) $this->assertStringContainsString($said, $text, $said);
         $this->assertStringContainsString(e(route('m.create', ['websites', 'name' => $loose->name, 'url' => 'https://express.example.test'])), (string) $this->get(route('presence.index'))->getContent());
         $this->assertStringContainsString('href="#s-' . $down->id . '"', (string) $this->get(route('presence.index'))->getContent());
         $this->assertSame('unwatched', $this->shown($off)['state']);
@@ -281,6 +281,23 @@ class PresenceScreensTest extends TestCase
         $this->assertSame(['آخرُ منشورٍ في 2026-06-25، ومنشور واحد في ثلاثين يوماً.', 'آخرُ منشورٍ في 2026-05-10.', 'لا منشورَ مسجلاً له فيما تقرؤه.'], [$a['X @a']['post_said'], $a['X @b']['post_said'], $a['X @d']['post_said']]);
         // ساكنٌ ما سُجِّل له ثم انقطع، لا ما لم يُسجَّل له شيءٌ ولا الموقوف
         $this->assertSame(['X @b'], $a->filter(fn ($x) => $x['quiet'])->keys()->all());
+    }
+
+    /** القائمةُ مرتّبةٌ بالاسم: سقفُها يُخفي ما لا يُجيب خلف ما يُجيب، ويُنقص عددَ ما نراقبه */
+    public function test_كثرةُ_المواقع_لا_تُخفي_ما_لا_يُجيب(): void
+    {
+        $row = fn (string $name, int $n, ?string $co) => ['id' => (string) Str::uuid(), 'name' => sprintf('%s %03d', $name, $n), 'url' => "https://{$n}.many.example.test/", 'site_host' => ($co === null ? 'x' : 'm') . "{$n}.many.example.test", 'company_id' => $co, 'version' => 1, 'created_at' => '2026-01-05 10:00:00', 'updated_at' => '2026-01-05 10:00:00'];
+        foreach (array_chunk([...array_map(fn ($n) => $row('أ', $n, (string) $this->co->id), range(1, 230)), ...array_map(fn ($n) => $row('بلا', $n, null), range(1, 55))], 50) as $some) DB::table('websites')->insert($some);
+        $down = $this->site('ي آخرُها اسماً', 'https://last.example.test/');
+        $this->goes($down, '2026-07-02 10:00', false);
+        $sites = PresenceBook::sites($this->keeper, (string) $this->co->id);
+        $this->assertSame([232, (string) $down->id, '«ي آخرُها اسماً» لا يُجيب'], [count($sites), $sites[0]['id'], $this->needs()[0]]);
+        $this->assertSame([1, 0, 231], array_values(array_intersect_key(PresenceBook::stand($sites), ['of' => 1, 'up' => 1, 'unknown' => 1])));
+        // وما لا شركةَ له يُعرض بعضُه ويُقال كم بقي
+        $none = PresenceBook::ownerless($this->owner);
+        $this->assertSame([50, 5], [count($none['rows']), $none['more']]);
+        $this->assertStringContainsString('وبقي 5 مواقع غير معروض. انسب ما ظهر ليظهر ما بعده.', $this->text($this->owner));
+        $this->assertSame(['rows' => [], 'more' => 0], PresenceBook::ownerless($this->keeper));
     }
 
     public function test_موقعُ_العلامة_في_شركةٍ_أخرى_ليس_بلا_سجلّ(): void

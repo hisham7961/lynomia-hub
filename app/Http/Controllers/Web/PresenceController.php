@@ -23,7 +23,7 @@ class PresenceController extends StrategySectionController
         $mayWrite = $company !== null && SectionAccess::mayWrite(self::SECTION, $u, $company);
 
         return view('presence.index', ['companies' => $companies, 'company' => $company, 'all' => $all, 'needs' => $all === null ? [] : PresenceBook::needs($all), 'stand' => $all === null ? null : PresenceBook::stand($all['sites']),
-            'ownerless' => $company === null ? [] : PresenceBook::ownerless($u), 'mayWrite' => $mayWrite, 'mayTask' => hub_can($u, 'tasks', 'a'), 'mayWatch' => $mayWrite && hub_field_mode($u, 'websites', 'monitorOn') === '', 'mayCert' => $mayWrite && hub_field_mode($u, 'websites', 'sslExpiry') === '',
+            'ownerless' => $company === null ? ['rows' => [], 'more' => 0] : PresenceBook::ownerless($u), 'mayWrite' => $mayWrite, 'mayTask' => hub_can($u, 'tasks', 'a'), 'mayWatch' => $mayWrite && hub_field_mode($u, 'websites', 'monitorOn') === '', 'mayCert' => $mayWrite && hub_field_mode($u, 'websites', 'sslExpiry') === '',
             // «افحص الآن» بابُه القائمُ نفسُه (`MonitorController`)
             'mayCheck' => hub_can($u, 'websites', 'e') && (! setting('monitor.allow_private') || hub_is_owner($u)), 'maySite' => hub_can($u, 'websites', 'a')]);
     }

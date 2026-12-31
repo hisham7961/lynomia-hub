@@ -26,9 +26,6 @@ final class Gauge
 {
     public const KINDS = ['figure' => 'أرقامٌ مالية', 'kpi' => 'المؤشرات', 'result' => 'النتائج الرئيسية'];
 
-    /** أقصى ما يُعرض للاختيار من كلِّ صنف */
-    private const MOST = 100;
-
     /** @param array<string, mixed>|null $s مصدرُ القيمة كما يقرؤه `ResultReading`، وnull للأرقام المالية */
     private function __construct(public readonly string $kind, public readonly string $ref, public readonly string $companyId, public readonly string $name, public readonly ?string $unit,
         public readonly string $better, private readonly ?array $s = null, private readonly ?KeyResult $kr = null)
@@ -68,12 +65,12 @@ final class Gauge
     {
         $all = array_map(fn (string $m) => self::figure($m, $companyId), array_keys(PlanStanding::METRICS));
         $q = KpiDef::query();
-        $q->where('active', true)->orderBy('sort')->orderBy('id')->limit(self::MOST);
+        $q->where('active', true)->orderBy('sort')->orderBy('id');
         foreach ($q->get() as $k) $all[] = self::kpi($k, $companyId);
         $q = hub_read('krs', $u);
         if ($q !== null) {
             $q->where(fn ($w) => $w->whereNull('source')->orWhere('source', '!=', 'manual'))->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', ['ملغاة']));
-            $all = [...$all, ...self::results(KeyResult::query()->whereIn('id', $q->orderBy('title')->orderBy('id')->limit(self::MOST)->pluck('id'))->orderBy('title')->orderBy('id')->get(), $companyId)];
+            $all = [...$all, ...self::results(KeyResult::query()->whereIn('id', $q->orderBy('id')->pluck('id'))->orderBy('title')->orderBy('id')->get(), $companyId)];
         }
         $all = self::keyed($all);
         $out = array_fill_keys(array_keys(self::KINDS), []);

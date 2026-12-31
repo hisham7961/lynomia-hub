@@ -127,6 +127,8 @@ class EntryScreensTest extends TestCase
         $html = $see($this->rep);
         foreach (['من نعرف أنه يبيع هناك', 'متاجر الخليج', 'باقة النمو', '44.733'] as $s) $this->assertStringContainsString($s, $html);
         $this->assertStringContainsString('لا نعرف 14', $html, 'سجلُّ المنافس لا يُجيب وحدَه عن سؤال');
+        foreach (range(1, 4) as $n) $this->item(['name' => "باقة {$n}", 'country' => 'السعودية']);
+        $this->assertMatchesRegularExpression('/باقة 3 45\.000 د\.ك في 2026-07-01 ?، وغيرُها صنفان/u', $see($this->rep));
         // محجوبُ الأسعار: يرى الصنفَ بلا سعر. ومحجوبُ السوق: لا يُقال له إن المنافس هناك من ذلك الحقل
         $this->assertStringNotContainsString('44.733', $see($this->reader([$this->co->id], self::marketMatrix(), ['field_rules' => ['competitors' => ['priceFrom' => 'hide']]])));
         $this->item(['country' => null, 'name' => 'صنفٌ بلا بلد']);

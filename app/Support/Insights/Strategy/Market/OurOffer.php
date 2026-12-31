@@ -79,7 +79,7 @@ final readonly class OurOffer
         $out = [];
         foreach (self::MODULES as $module => $label) {
             if (hub_field_mode($u, $module, 'name') === 'hide' || ($q = hub_read($module, $u)) === null) continue;
-            foreach (ModuleTenancy::within($q, $module, [$companyId])->orderBy('name')->orderBy('id')->limit(500)->pluck('name', 'id') as $id => $name) $out["$module:$id"] = "$name ($label)";
+            foreach (ModuleTenancy::within($q, $module, [$companyId])->orderBy('name')->orderBy('id')->pluck('name', 'id') as $id => $name) $out["$module:$id"] = "$name ($label)";
         }
 
         return $out;

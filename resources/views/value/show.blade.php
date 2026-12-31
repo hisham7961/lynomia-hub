@@ -40,7 +40,7 @@
     @if ($attested)<p>{{ $attested['beside'] }} <small class="sub">كتبه {{ $attested['by'] }} مع التصديق.</small></p>@if ($attested['note'])<p>{{ $attested['note'] }}</p>@endif @endif
     @if ($i['near'] || $i['meanwhile'])<ul class="wq-acted">
         @foreach ($i['near'] as $o)<li><span>@if ($o['id'])<a href="{{ route('value.show', $o['id']) }}">{{ $o['name'] }}</a>@else تحسينٌ لا يظهر لحسابك @endif</span><small>يُقاس بالمقياس نفسِه من <bdi>{{ $o['from'] }}</bdi> إلى <bdi>{{ $o['to'] }}</bdi>: قد يُنسب التغيُّرُ الواحد إلى الاثنين.</small></li>@endforeach
-        @foreach ($i['meanwhile'] as $c)<li><span><a href="{{ $c['url'] }}">{{ $c['name'] }}</a></span><small>تغييرٌ نُفِّذ في <bdi>{{ $c['on'] }}</bdi></small></li>@endforeach</ul>@endif</section>@endif
+        @foreach ($i['meanwhile'] as $c)<li><span><a href="{{ $c['url'] }}">{{ $c['name'] }}</a></span><small>تغييرٌ نُفِّذ في <bdi>{{ $c['on'] }}</bdi></small></li>@endforeach</ul>@if ($i['meanwhile_more'])<p class="wq-nil">ونُفِّذ في هذه الأيام غيرُها: {{ \App\Support\Platform\Counted::of($i['meanwhile_more'], 'record') }}.</p>@endif @endif</section>@endif
 
 @if ($stage === 'measured' && $i['bar'] === null)<section class="sl-next" id="attest"><h3>صدّق ما تحقّق</h3>@php $a = $was('attest'); @endphp
     <p>كم من هذا التغيُّر يعود إلى التحسين؟ لا يُصدَّق أكثرُ مما قيس، ويُكتب التصديقُ باسمك.@if (! $confirmed) يطلب تأكيدَ هويتك: <a href="{{ route('stepup.show', ['next' => route('value.show', $i['id'], false)]) }}">أكّدها أولاً</a> حتى لا تعيد الكتابة.@endif</p>

@@ -138,12 +138,20 @@ final class EntryDesk
             && ($verdict !== 'go' || (hub_flag($u, 'approve') && ($writer !== $u->id || hub_is_owner($u))));
     }
 
-    /** الحقُّ قبل أيِّ شيء: من لا يقرّر يأخذ ٤٠٣ ولا يُطلب منه تأكيدُ هويته */
-    public static function demandDecide(User $u, Market $m, string $verdict): MarketPaper
+    /** الحقُّ وحدَه، قبل تأكيد الهوية: ٤٠٤ لمن لا يقرأ السوق، و٤٠٣ لمن لا يقرّر فيه. ويعيد آخرَ نسخةٍ من ورقته */
+    public static function demandRight(User $u, Market $m, string $verdict): ?MarketPaper
     {
         abort_unless(SectionAccess::mayRead(SectionAccess::MARKET, $u, $m->company_id), 404);
         $p = EntryBook::latest([$m->id])[$m->id] ?? null;
         abort_unless(self::decides($u, $p?->written_by, $verdict), 403, $verdict === 'go' ? 'قرارُ الدخول لمن يحمل رايةَ الاعتماد ولم يكتب الورقة' : 'القرارُ لمن يضيف في سجل القرارات');
+
+        return $p;
+    }
+
+    /** الحقُّ ثم ما يُقرَّر فيه: من لا يقرّر يأخذ ٤٠٣ ولا يُطلب منه تأكيدُ هويته */
+    public static function demandDecide(User $u, Market $m, string $verdict): MarketPaper
+    {
+        $p = self::demandRight($u, $m, $verdict);
         if ($p === null) throw self::no('اكتب ورقةَ الدخول أولاً.', 'verdict');
         self::refuse($p->verdict !== null, 'قُرّر في هذه النسخة من قبل. اكتب نسخةً جديدة إن تغيّر شيء.', 'verdict');
         self::refuse($m->state !== 'open', 'تركنا هذا السوق. أعد فتحَه أولاً.', 'verdict');

@@ -22,7 +22,7 @@
                 @foreach ($c['added'] as $l)<p>{{ $c['was'] ? 'صار: ' : '' }}<q>{{ $l }}</q></p>@endforeach
                 @if ($c['more'] && $c['added'])<p>وجدّ غيرُها {{ Counted::of($c['more'], 'line') }}.</p>@endif @endforeach
                 @if ($p['earlier'])<p>وقبلها {{ Counted::of($p['earlier'], 'change') }} لا نصَّ لها هنا.</p>@endif
-                @foreach (array_slice($p['items'], 0, 3) as $i)<p>رأينا فيها سعرَ «{{ $i['name'] }}» <bdi>{{ $i['price'] }}</bdi> في <bdi>{{ $i['seen_on'] }}</bdi>. <a href="{{ route('market.rival', ['id' => $i['rival_id'], 'company' => $company]) }}#i-{{ $i['id'] }}">سجّل سعرَه اليوم</a></p>@endforeach
+                @foreach ($p['items'] as $i)<p>رأينا فيها سعرَ «{{ $i['name'] }}» <bdi>{{ $i['price'] }}</bdi> في <bdi>{{ $i['seen_on'] }}</bdi>. <a href="{{ route('market.rival', ['id' => $i['rival_id'], 'company' => $company]) }}#i-{{ $i['id'] }}">سجّل سعرَه اليوم</a></p>@endforeach
                 @if ($mayWrite)<form method="POST" action="{{ $post }}" class="wq-do">@csrf<input type="hidden" name="do" value="done"><input type="hidden" name="page" value="{{ $p['id'] }}"><input type="hidden" name="change" value="{{ $p['news'][0]['id'] }}"><button class="btn">قرأتُه</button></form>@endif</div></li>@endforeach</ol>
     @else<p class="wq-nil">لا شيء ينتظر من يقرؤه.</p>@endif
 </section>

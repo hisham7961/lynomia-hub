@@ -22,7 +22,7 @@
     @foreach ($parts[$k] as $q)@include('markets._question', ['q' => $q] + $row)@endforeach</section>@endif @endforeach
 
 @if ($rivals)<section class="sl-src" aria-labelledby="mk-riv"><h3 id="mk-riv">من نعرف أنه يبيع هناك</h3><p class="sub">من سجل المنافسين. لا يُجيب وحدَه عن سؤال، ويُعين من يكتب الجواب.</p><ul class="wq-acted">@foreach ($rivals as $c)
-    <li><span><a href="{{ route('market.rival', ['id' => $c['id'], 'company' => $m['company_id']]) }}">{{ $c['name'] }}</a></span><small>@forelse (array_slice($c['items'], 0, 3) as $i){{ $i['name'] }}@if ($i['price']) <bdi>{{ $i['price'] }}</bdi> في <bdi>{{ $i['seen_on'] }}</bdi>@endif{{ $loop->last ? '' : '، ' }}@empty لا صنفَ مسجلاً له هناك@endforelse</small></li>@endforeach</ul></section>@endif
+    <li><span><a href="{{ route('market.rival', ['id' => $c['id'], 'company' => $m['company_id']]) }}">{{ $c['name'] }}</a></span><small>@forelse (array_slice($c['items'], 0, 3) as $i){{ $i['name'] }}@if ($i['price']) <bdi>{{ $i['price'] }}</bdi> في <bdi>{{ $i['seen_on'] }}</bdi>@endif{{ $loop->last ? '' : '، ' }}@empty لا صنفَ مسجلاً له هناك@endforelse @if (count($c['items']) > 3)، وغيرُها {{ Counted::of(count($c['items']) - 3, 'item') }}@endif</small></li>@endforeach</ul></section>@endif
 
 <section class="sl-src" id="paper"><h3>ورقةُ الدخول</h3>
 @if ($p === null)<p class="wq-nil">لم تُكتب بعد. تقول بماذا ندخل، وما يُحسم قبل ذلك، ومتى نتوقف.</p>

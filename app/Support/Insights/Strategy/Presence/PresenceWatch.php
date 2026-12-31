@@ -10,7 +10,6 @@ use App\Support\Assets\SiteHosts;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Ops\AlertEngine;
 use App\Support\Platform\CompanyFeatures;
-use App\Support\Platform\Counted;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -147,7 +146,7 @@ final class PresenceWatch
         // التاريخُ المكتوبُ نفسُه وله قاعدةُ تنبيه: تُخبر هي، ولا يصل خبران
         if (! $past && self::typedAlike($w, $r) && AlertRule::query()->where('mod', 'websites')->where('status', 'مفعّلة')->whereIn('field', ['ssl_expiry', 'sslExpiry'])->exists()) return;
         AlertEngine::raise(self::key($c), ['title' => $past ? "انتهت شهادةُ موقع «{$w->name}»" : "شهادةُ موقع «{$w->name}» تنتهي قريباً", 'severity' => $past ? 'high' : 'medium',
-            'body' => 'نهايتُها ' . $r->certTo->toDateString() . ($past ? '.' : '، بعد ' . Counted::of(max(1, (int) ceil(now()->diffInDays($r->certTo))), 'day') . '، ولم تُجدَّد بعد.') . ' قرأناها من الموقع نفسِه في ' . $r->certOn?->toDateString() . '.'] + $of);
+            'body' => 'نهايتُها ' . $r->certTo->toDateString() . ($past ? '.' : '، ولم تُجدَّد بعد.') . ' قرأناها من الموقع نفسِه في ' . $r->certOn?->toDateString() . '.'] + $of);
     }
 
     /** أالتاريخُ المكتوبُ في السجل هو ما قِيس؟ (الفرقُ يومٌ لاختلاف المناطق) */

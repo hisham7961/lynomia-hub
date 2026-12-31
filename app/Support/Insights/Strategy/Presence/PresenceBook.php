@@ -19,6 +19,9 @@ final class PresenceBook
     /** تاريخٌ مكتوبٌ (نطاقٌ أو تسجيل) بقي له هذا يُذكر هنا. وتنبيهُه من رادار الانتهاء القائم لا من هنا */
     public const SOON_DAYS = 30;
 
+    /** ما يُعرض من المواقع التي لا شركةَ لها، وما بقي يُقال عددُه */
+    private const OWNERLESS = 50;
+
     /** @return array{sites: list<array<string, mixed>>, accounts: ?list<array<string, mixed>>, brands: ?list<array<string, mixed>>, twice: list<array{host: string, rows: list<array<string, mixed>>}>} null = وحدةٌ لا يقرؤها */
     public static function of(User $u, string $companyId): array
     {
@@ -107,7 +110,7 @@ final class PresenceBook
         $mine = SeenRows::in($u, 'websites', $companyId);
         if ($mine === null || ! SeenRows::sees($u, 'websites', 'url')) return [];
         $hosts = $mine->where('site_host', '!=', '')->distinct()->orderBy('site_host')->pluck('site_host')->all();
-        $all = SeenRows::get($u, 'websites', hub_read('websites', $u)->whereIn('site_host', $hosts)->orderBy('site_host')->orderBy('created_at'), ['name', 'url', 'status'], ['site_host', 'company_id', 'created_at'], 1000);
+        $all = SeenRows::get($u, 'websites', hub_read('websites', $u)->whereIn('site_host', $hosts)->orderBy('site_host')->orderBy('created_at'), ['name', 'url', 'status'], ['site_host', 'company_id', 'created_at']);
         $twice = $all->groupBy('site_host')->filter(fn ($g) => $g->count() > 1);
         $refs = self::refs($u, $twice->flatten()->pluck('id')->map('strval')->all());
         $out = [];
@@ -120,12 +123,15 @@ final class PresenceBook
         return $out;
     }
 
-    /** مواقعُ يراها ولا شركةَ لها: لا تظهر في صفحة شركة @return list<array{id: string, name: string, host: ?string}> */
+    /** مواقعُ يراها ولا شركةَ لها: لا تظهر في صفحة شركة @return array{rows: list<array{id: string, name: string, host: ?string}>, more: int} */
     public static function ownerless(User $u): array
     {
-        $q = hub_read('websites', $u)?->whereNull('company_id')->orderBy('name');
+        $q = hub_read('websites', $u)?->whereNull('company_id');
+        if ($q === null) return ['rows' => [], 'more' => 0];
+        $total = (clone $q)->count();
+        $rows = SeenRows::get($u, 'websites', $q->orderBy('name')->limit(self::OWNERLESS), ['name', 'url'])->map(fn ($w) => ['id' => (string) $w->id, 'name' => $w->name === null ? 'موقع' : (string) $w->name, 'host' => self::eye($w->url)])->values()->all();
 
-        return $q === null ? [] : SeenRows::get($u, 'websites', $q, ['name', 'url'], [], 50)->map(fn ($w) => ['id' => (string) $w->id, 'name' => $w->name === null ? 'موقع' : (string) $w->name, 'host' => self::eye($w->url)])->values()->all();
+        return ['rows' => $rows, 'more' => $total - count($rows)];
     }
 
     // ── داخليّ ──
@@ -175,9 +181,9 @@ final class PresenceBook
         if ($r->certTo === null) return $typed === null ? null : ['to' => null, 'near' => false, 'past' => false, 'said' => "كُتب في السجل أنها تنتهي في {$typed}، ولم نقسها.", 'typed' => $typed, 'differs' => false];
         $to = $r->certTo->toDateString();
         $past = $r->certTo->isPast();
-        $left = Counted::of(max(1, (int) ceil(now()->diffInDays($r->certTo))), 'day');
+        $left = (int) today()->diffInDays($r->certTo->copy()->startOfDay());   // كما يعدّها من يقرأ التاريخين
 
-        return ['to' => $to, 'near' => $r->certNear(), 'past' => $past, 'said' => ($past ? "انتهت في {$to}" : "تنتهي في {$to}، بعد {$left}") . '. قرأناها من الموقع في ' . $r->certOn?->toDateString() . '.',
+        return ['to' => $to, 'near' => $r->certNear(), 'past' => $past, 'said' => ($past ? "انتهت في {$to}" : "تنتهي في {$to}، " . ($left < 1 ? 'وهو اليوم' : 'بعد ' . Counted::of($left, 'day'))) . '. قرأناها من الموقع في ' . $r->certOn?->toDateString() . '.',
             'typed' => $typed, 'differs' => $seesTyped && ! PresenceWatch::typedAlike($w, $r)];
     }
 
@@ -186,7 +192,7 @@ final class PresenceBook
     {
         $q = SeenRows::in($u, 'domains', $companyId);
         if ($q === null || ! SeenRows::sees($u, 'domains', 'expiry')) return null;
-        $all = SeenRows::get($u, 'domains', $q->orderBy('created_at'), ['name', 'expiry'], [], 500);
+        $all = SeenRows::get($u, 'domains', $q->orderBy('created_at'), ['name', 'expiry']);
         $out = ['ids' => $all->keyBy('id')->all(), 'names' => []];
         foreach ($all as $d) if (($h = WebHost::of($d->name)) !== null) $out['names'][$h] ??= $d;
 

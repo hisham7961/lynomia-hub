@@ -134,7 +134,9 @@ class PresenceWatchTest extends TestCase
         $this->assertSame([['cert', '07-02 10:00', null]], $this->spans());
         $this->assertSame(['شهادةُ موقع «متجر الشركة» تنتهي قريباً'], $this->alerts());
         $key = PresenceWatch::key(PresenceCheck::sole());
-        $this->assertSame(['نهايتُها 2026-07-10، بعد 9 أيّام، ولم تُجدَّد بعد. قرأناها من الموقع نفسِه في 2026-07-02.', 'medium'], array_values((array) DB::table('alert_instances')->where('dedup_key', $key)->first(['body', 'severity'])));
+        $this->assertSame(['نهايتُها 2026-07-10، ولم تُجدَّد بعد. قرأناها من الموقع نفسِه في 2026-07-02.', 'medium'], array_values((array) DB::table('alert_instances')->where('dedup_key', $key)->first(['body', 'severity'])));
+        $this->travelTo('2026-07-10 00:10');
+        $this->assertSame('تنتهي في 2026-07-10، وهو اليوم. قرأناها من الموقع في 2026-07-02.', $this->shown($this->site)['cert']['said']);
         // انتهت والموقعُ يُجيب (لا يفحصها عنوانُ http): التنبيهُ نفسُه يشتدّ
         $this->goes($this->site, '2026-07-10 13:00', true);
         $this->assertSame([['انتهت شهادةُ موقع «متجر الشركة»'], 1, 'high'], [$this->alerts(), PresenceCheck::count(), DB::table('alert_instances')->where('dedup_key', $key)->value('severity')]);

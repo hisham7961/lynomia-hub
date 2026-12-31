@@ -14,7 +14,10 @@ use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
+use App\Http\Controllers\Api\MobileMarketController as Market;
+use App\Http\Controllers\Api\MobilePresenceController as Presence;
 use App\Http\Controllers\Api\MobileStrategyController as Strategy;
+use App\Http\Controllers\Api\MobileWorthController as Worth;
 use Illuminate\Support\Facades\Route;
 
     Route::get('ops/overview', [Ops::class, 'overview'])->name('mobile.ops.overview');
@@ -78,6 +81,22 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/plans/{id}', [Strategy::class, 'plan'])->name('mobile.ops.plans.show');
     Route::get('ops/plans/{id}/reviews/{rid}', [Strategy::class, 'review'])->name('mobile.ops.plans.review');
     Route::post('ops/plans/{id}/reviews', [Strategy::class, 'take'])->name('mobile.ops.plans.take');
+
+    // السوقُ والحضورُ وقيمةُ التحسينات وأين يقف العمل: بابُ شاشاتها (`SectionAccess`)، وما عدا أفعالِها الأربعة يُكتب في الويب
+    Route::get('ops/strategy/market', [Market::class, 'market'])->name('mobile.ops.strategy.market');
+    Route::get('ops/strategy/market/rivals/{id}', [Market::class, 'rival'])->name('mobile.ops.strategy.rival');
+    Route::post('ops/strategy/market/items/{id}/prices', [Market::class, 'price'])->name('mobile.ops.strategy.price');
+    Route::get('ops/strategy/market/pages', [Market::class, 'pages'])->name('mobile.ops.strategy.pages');
+    Route::post('ops/strategy/market/pages/{id}/read', [Market::class, 'pageRead'])->name('mobile.ops.strategy.page_read');
+    Route::get('ops/strategy/markets', [Market::class, 'markets'])->name('mobile.ops.strategy.markets');
+    Route::get('ops/strategy/markets/{id}', [Market::class, 'entry'])->name('mobile.ops.strategy.entry');
+    Route::post('ops/strategy/markets/{id}/decision', [Market::class, 'decide'])->name('mobile.ops.strategy.decide');
+    Route::get('ops/strategy/presence', [Presence::class, 'presence'])->name('mobile.ops.strategy.presence');
+    Route::get('ops/strategy/value', [Worth::class, 'improvements'])->name('mobile.ops.strategy.value');
+    Route::get('ops/strategy/value/{id}', [Worth::class, 'improvement'])->name('mobile.ops.strategy.improvement');
+    Route::post('ops/strategy/value/{id}/attest', [Worth::class, 'attest'])->name('mobile.ops.strategy.attest');
+    Route::get('ops/strategy/processes', [Worth::class, 'processes'])->name('mobile.ops.strategy.processes');
+    Route::get('ops/strategy/processes/{module}', [Worth::class, 'flow'])->name('mobile.ops.strategy.process');
 
     Route::get('ops/integrations', [Ops::class, 'integrations'])->name('mobile.ops.integrations');
 

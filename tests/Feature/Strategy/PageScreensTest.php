@@ -68,6 +68,16 @@ class PageScreensTest extends TestCase
         $this->assertSame(['مراقبة صفحة: أسعار باقاتهم', 'قراءة تغيُّر صفحة: أسعار باقاتهم', 'تعديل صفحةٍ مراقَبة: باقاتهم', 'إيقاف مراقبة صفحة: باقاتهم', 'استئناف مراقبة صفحة: أسعارهم من جديد'], AuditEntry::query()->where('action', PageDesk::AUDIT_ACTION)->orderBy('id')->pluck('name')->all());
     }
 
+    /** صفحةُ أسعارٍ واحدة تحمل باقاتٍ كثيرة: تغيّرت، فيُذكر كلُّ سعرٍ رأيناه فيها ليُرى من جديد */
+    public function test_كلُّ_سعرٍ_رأيناه_في_الصفحة_يُذكر_حين_تتغيّر(): void
+    {
+        foreach (range(1, 5) as $n) $this->item(['name' => "باقة {$n}"]);
+        $this->watch();
+        $this->next('2026-07-04', ['كلُّ الباقات بنصف السعر']);
+        $text = $this->text($this->rep);
+        foreach (range(1, 5) as $n) $this->assertStringContainsString("رأينا فيها سعرَ «باقة {$n}»", $text);
+    }
+
     public function test_مدخلٌ_معطوب_يقول_ما_يُصلحه(): void
     {
         foreach ([['url' => ''], ['url' => 'https://127.0.0.1/'], ['name' => ''], ['every' => 'hour'], ['rival' => 'x'], ['words' => str_repeat('ك', 161)], ['url' => ['x']]] as $bad) $this->send($bad + ['do' => 'add', 'url' => self::PAGE, 'name' => 'س'])->assertSessionHasErrors(array_key_first($bad));

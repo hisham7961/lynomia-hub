@@ -55,9 +55,11 @@ class MarketController extends StrategySectionController
         $rival = RivalBook::rival($u, $company, $id);
         $mayWrite = SectionAccess::mayWrite(self::SECTION, $u, $company);
         $book = RivalBook::items($u, $company, $id);
+        // ما نبيعه قائمةٌ طويلة: تُقرأ للصنف الذي يُربط وحدَه
+        $linking = old('do') === 'link' ? hub_str(old('item')) : hub_str($r->query('link'));
 
         return view('market.rival', ['companies' => $companies, 'company' => $company, 'rival' => $rival, 'name' => RivalBook::name($u, $rival), 'undated' => RivalBook::undated($u, $rival), 'mayWrite' => $mayWrite, 'mayPrice' => $mayWrite && RivalDesk::writesPrices($u),
-            'sees' => RivalBook::seesPrices($u), 'options' => $mayWrite ? OurOffer::options($u, $company) : [], 'mayTask' => hub_can($u, 'tasks', 'a'), 'pages' => PageBook::pages($u, $company, $id, $book['rows'])] + $book);
+            'sees' => RivalBook::seesPrices($u), 'linking' => $linking, 'options' => $linking === '' ? [] : OurOffer::options($u, $company), 'mayTask' => hub_can($u, 'tasks', 'a'), 'pages' => PageBook::pages($u, $company, $id, $book['rows'])] + $book);
     }
 
     public function act(Request $r)

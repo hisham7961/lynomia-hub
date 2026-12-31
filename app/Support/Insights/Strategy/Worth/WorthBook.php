@@ -22,7 +22,10 @@ final class WorthBook
     private const MOST = 100;
 
     /** سجلاتٌ تُعرض للاختيار من كلِّ نوع: أحدثُها. وما عداها يُختار من صفحته */
-    private const OFFERED = 100;
+    public const OFFERED = 100;
+
+    /** تغييراتٌ أخرى تُعرض بجانب ما قيس */
+    private const MEANWHILE = 10;
 
     private const ENDED = ['attested', 'stopped', 'dropped'];
 
@@ -88,8 +91,8 @@ final class WorthBook
 
         return $row + ['base' => $see ? ['said' => Words::value($i->base, $i->unit), 'from' => $i->base_from?->toDateString(), 'to' => $i->base_to->toDateString()] : null,
             'by' => $by($i->created_by), 'on' => $i->created_at?->toDateString(), 'begun' => $s->work->state !== 'waiting', 'values' => $told,
-            'blocked' => $s->name === 'unread' ? WorthWatch::blocked($i, $s) : null, 'near' => $s->from === null || ! $see ? [] : self::near($u, $i, $s), 'meanwhile' => $s->from === null ? [] : self::meanwhile($u, $i, $s),
-            'most' => $see && $s->measured !== null ? Words::plain($s->measured->amount) : null, 'unit' => $see ? $i->unit : null, 'seen' => $s->measured === null ? null : self::sum($i, $s), 'bar' => WorthDesk::bar($u, $i)];
+            'blocked' => $s->name === 'unread' ? WorthWatch::blocked($i, $s) : null, 'near' => $s->from === null || ! $see ? [] : self::near($u, $i, $s),
+            'most' => $row['amounts']['measured'] ?? null, 'seen' => $s->measured === null ? null : self::sum($i, $s), 'bar' => WorthDesk::bar($u, $i)] + self::meanwhile($u, $i, $s);
     }
 
     /** في صفحة السجل: ما يُقاس به أثرُه، ورابطُ قياسه إن لم يبدأ. null لمن لا يقرأ القسمَ في شركته أو حالَ السجل @return array{improvements: list<array{url: string, name: string, stage: string}>, add: ?string}|null */
@@ -109,19 +112,22 @@ final class WorthBook
             'add' => $may ? route('value.index', ['company' => $open[0], 'on' => "{$module}:{$row->getKey()}"], false) . '#add' : null];
     }
 
-    /** ما يُعلَّق به تحسين: سجلاتٌ لم تبدأ يقرؤها الكاتب، ومقاييسُ يقرؤها على الشركة كلِّها @return array{records: array<string, array<string, string>>, gauges: array<string, array<string, Gauge>>} */
+    /** ما يُعلَّق به تحسين: سجلاتٌ لم تبدأ يقرؤها الكاتب، ومقاييسُ يقرؤها على الشركة كلِّها @return array{records: array<string, array<string, string>>, cut: bool, gauges: array<string, array<string, Gauge>>} */
     public static function choices(User $u, string $companyId, string $module = '', string $record = ''): array
     {
         $records = [];
+        $cut = false;
         foreach (Work::KINDS as $m => $kind) {
             if (hub_field_mode($u, $m, 'status') === 'hide' || hub_field_mode($u, $m, 'title') === 'hide' || ($q = Work::open($u, $m, $companyId)) === null) continue;
             $one = $m === $module && WorthDesk::mayHang($u, $m, $record, $companyId) ? Work::names($u, [$m => [$record]])["{$m}:{$record}"] : null;
             $q->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', [...$kind['done'], ...$kind['begun'], ...$kind['off']]));
-            $some = ($one === null ? [] : [$record => $one]) + $q->orderByDesc('created_at')->orderBy('id')->limit(self::OFFERED)->pluck('title', 'id')->map('strval')->all();
+            $last = $q->orderByDesc('created_at')->orderBy('id')->limit(self::OFFERED + 1)->pluck('title', 'id')->map('strval')->all();
+            $cut = $cut || count($last) > self::OFFERED;
+            $some = ($one === null ? [] : [$record => $one]) + array_slice($last, 0, self::OFFERED, true);
             if ($some) $records[$m] = $some;
         }
 
-        return ['records' => $records, 'gauges' => Gauge::offers($u, $companyId)];
+        return ['records' => $records, 'cut' => $cut, 'gauges' => Gauge::offers($u, $companyId)];
     }
 
     /** بصمةُ ما كان أمام من صدّق. تتغيّر إن قيس من جديد أو تغيّر رقمُ المصدر */
@@ -159,8 +165,8 @@ final class WorthBook
             $kind = Work::KINDS[$i->module]['label'];
             $out[$i->id] = ['id' => $i->id, 'company_id' => $i->company_id, 'name' => $i->name, 'stage' => $s->name, 'stage_label' => Stage::NAMES[$s->name], 'said' => self::said($i, $s, $people[$by[$n] ?? ''] ?? 'حسابٌ لم يعد قائماً', $see),
                 'module' => $i->module, 'record_id' => $i->record_id, 'kind' => $kind, 'record' => $names["{$i->module}:{$i->record_id}"], 'record_url' => $s->work->state === 'gone' ? null : route('m.show', [$i->module, $i->record_id]),
-                'numbers' => $see, 'gauge' => $see ? $i->gauge_name : null, 'days' => $i->days, 'done_on' => $s->doneOn, 'from' => $s->from, 'to' => $s->to,
-                'expected' => $say($s->expected), 'measured' => $say($s->measured), 'attested' => $say($s->attested), 'yours' => $see && isset($asked[$i->id]) && ! in_array((string) $u->id, $hands[$i->id] ?? [], true)];
+                'numbers' => $see, 'gauge' => $see ? $i->gauge_name : null, 'gauge_key' => $see ? $i->gauge : null, 'days' => $i->days, 'done_on' => $s->doneOn, 'from' => $s->from, 'to' => $s->to,
+                'expected' => $say($s->expected), 'measured' => $say($s->measured), 'attested' => $say($s->attested), 'unit' => $see ? $i->unit : null, 'amounts' => $see ? array_map(Words::plain(...), array_filter(['expected' => $s->expected?->amount, 'measured' => $s->measured?->amount, 'attested' => $s->attested?->amount], fn (?string $a) => $a !== null)) : [], 'yours' => $see && isset($asked[$i->id]) && ! in_array((string) $u->id, $hands[$i->id] ?? [], true)];
         }
 
         return $out;
@@ -219,12 +225,15 @@ final class WorthBook
         return $out;
     }
 
-    /** تغييراتٌ نُفِّذت في أيام القياس نفسِها، مما يقرؤه هذا الحساب @return list<array{name: string, url: string, on: string}> */
+    /** تغييراتٌ نُفِّذت في أيام القياس نفسِها، مما يقرؤه هذا الحساب @return array{meanwhile: list<array{name: string, url: string, on: string}>, meanwhile_more: int} */
     private static function meanwhile(User $u, Improvement $i, Stage $s): array
     {
-        if (hub_field_mode($u, 'changes', 'title') === 'hide' || hub_field_mode($u, 'changes', 'status') === 'hide' || ($q = Work::open($u, 'changes', $i->company_id)) === null) return [];
+        $none = ['meanwhile' => [], 'meanwhile_more' => 0];
+        if ($s->from === null || hub_field_mode($u, 'changes', 'title') === 'hide' || hub_field_mode($u, 'changes', 'status') === 'hide' || ($q = Work::open($u, 'changes', $i->company_id)) === null) return $none;
         $q->whereIn('status', Work::KINDS['changes']['done'])->where('id', '!=', $i->record_id)->where('done_at', '>=', $s->from . ' 00:00:00')->where('done_at', '<=', $s->to . ' 23:59:59');
+        $total = (clone $q)->count();
+        $rows = $q->orderBy('done_at')->orderBy('id')->limit(self::MEANWHILE)->get(['id', 'title', 'done_at'])->map(fn ($c) => ['name' => (string) $c->title, 'url' => route('m.show', ['changes', $c->id]), 'on' => substr((string) $c->done_at, 0, 10)])->all();
 
-        return $q->orderBy('done_at')->orderBy('id')->limit(5)->get(['id', 'title', 'done_at'])->map(fn ($c) => ['name' => (string) $c->title, 'url' => route('m.show', ['changes', $c->id]), 'on' => substr((string) $c->done_at, 0, 10)])->all();
+        return ['meanwhile' => $rows, 'meanwhile_more' => $total - count($rows)];
     }
 }

@@ -41,8 +41,9 @@
             <small>{{ $w['said'] }}</small></li>@endforeach</ul>@endforeach</section>@endif
 @endif
 
-@if ($ownerless)<section class="sl-src"><h3>مواقعُ بلا شركة</h3><p class="sub">سُجّلت قبل أن تُنسب إلى شركة، فلا تظهر في صفحة أيِّ شركة.</p><ul class="wq-acted">@foreach ($ownerless as $w)
+@if ($ownerless['rows'])<section class="sl-src"><h3>مواقعُ بلا شركة</h3><p class="sub">سُجّلت قبل أن تُنسب إلى شركة، فلا تظهر في صفحة أيِّ شركة.</p><ul class="wq-acted">@foreach ($ownerless['rows'] as $w)
     <li><span><a href="{{ route('m.show', ['websites', $w['id']]) }}">{{ $w['name'] }}</a> <bdi class="mono">{{ $w['host'] }}</bdi></span>
-        @if ($mayWrite)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="own"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="site" value="{{ $w['id'] }}"><button class="btn">انسبه إلى {{ $companies[$company] }}</button></form>@endif</li>@endforeach</ul></section>@endif
+        @if ($mayWrite)<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="own"><input type="hidden" name="company" value="{{ $company }}"><input type="hidden" name="site" value="{{ $w['id'] }}"><button class="btn">انسبه إلى {{ $companies[$company] }}</button></form>@endif</li>@endforeach</ul>
+    @if ($ownerless['more'])<p class="wq-nil">وبقي {{ Counted::of($ownerless['more'], 'site') }} غير معروض. انسب ما ظهر ليظهر ما بعده.</p>@endif</section>@endif
 @endif
 @endsection

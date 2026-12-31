@@ -22,8 +22,8 @@ final class RivalBook
     /** حقولُ السعر في سجل المنافسين: من حُجب عنه أحدُها لا يقرأ ما نسجّله من أسعارهم */
     public const PRICE_FIELDS = ['pricing', 'priceFrom', 'priceTo', 'currency'];
 
-    /** أقصى ما يُعرض من أصناف شركةٍ في صفحة، والباقي يُقال عددُه */
-    public const MOST = 300;
+    /** أقصى ما يُقرأ من أصناف شركة. الأعدادُ كلُّها مما قُرئ، فالسقفُ فوق ما يُكتب بيد، وما بقي يُقال عددُه */
+    public const MOST = 2000;
 
     public static function seesPrices(User $u): bool
     {
@@ -83,16 +83,17 @@ final class RivalBook
     }
 
     /**
-     * أصنافُ منافسي الشركة بأسعارها وما يقابلها عندنا
+     * أصنافُ منافسي الشركة بأسعارها وما يقابلها عندنا. و`$only` صنفٌ بعينه
      *
      * @return array{rows: list<array<string, mixed>>, more: int}
      */
-    public static function items(User $u, string $companyId, ?string $competitorId = null): array
+    public static function items(User $u, string $companyId, ?string $competitorId = null, ?string $only = null): array
     {
         $rivals = self::rivals($u, $companyId)->keyBy('id');
         if ($competitorId !== null) $rivals = $rivals->only([$competitorId]);
         $q = CompetitorItem::query()->where('company_id', $companyId)->where('state', '!=', 'dropped');
         $q->whereIn('competitor_id', $rivals->keys()->all());
+        if ($only !== null) $q->where('id', $only);
         $total = (clone $q)->count();
         // المربوطُ بما نبيعه أولاً: إن طالت القائمةُ فهو ما لا يُطوى
         $q->orderByRaw('case when our_id is null then 1 else 0 end')->orderBy('name')->orderBy('id')->limit(self::MOST);

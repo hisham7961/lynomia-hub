@@ -45,6 +45,12 @@ abstract class StrategySectionController extends Controller
     /** @param array<string, mixed> $rules @param array<string, string> $words رسائلُ أدقُّ من العامّة لحقلٍ بعينه @return array<string, mixed> */
     protected function read(Request $r, array $rules, array $words = []): array
     {
+        return static::typed($r, $rules, $words);
+    }
+
+    /** ما كُتب، بقواعده وكلماته: يقرؤه الويبُ هنا، والجوالُ من باب القسم نفسِه @param array<string, mixed> $rules @param array<string, string> $words @return array<string, mixed> */
+    public static function typed(Request $r, array $rules, array $words = []): array
+    {
         foreach (self::NUMBERS as $f) if (is_string($v = $r->input($f))) $r->merge([$f => str_replace(['٫', '٬', ' ', '−'], ['.', '', '', '-'], Digits::latin($v))]);
 
         return $r->validate($rules, $words + self::WORDS, static::NAMES);

@@ -13,5 +13,5 @@
             @if ($live)<ul class="wq-acted">@foreach ($live as $f)<li><span>{{ $f['said'] }}</span><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="withdraw"><input type="hidden" name="market" value="{{ $m['id'] }}"><input type="hidden" name="question" value="{{ $q['key'] }}"><input type="hidden" name="fact" value="{{ $f['id'] }}">
                 <label>ما الخطأ فيه؟<input class="inp" name="why" maxlength="300" required></label><button class="btn">اسحبه</button></form></li>@endforeach</ul>@endif
             @include('markets._answer')</details>
-        @if ($mayTask && $q['state'] !== 'known')<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="task"><input type="hidden" name="market" value="{{ $m['id'] }}"><input type="hidden" name="question" value="{{ $q['key'] }}"><button class="btn ghost">افتح مهمة</button></form>@endif</div>@endif
+        @if ($mayTask && $q['state'] !== 'known')<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="task"><input type="hidden" name="market" value="{{ $m['id'] }}"><input type="hidden" name="question" value="{{ $q['key'] }}"><button class="btn ghost wq-more">افتح مهمة</button></form>@endif</div>@endif
 </article>

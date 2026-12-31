@@ -38,6 +38,7 @@
         <label>كم نقيس بعد التنفيذ؟<select class="inp" name="days">@foreach (WorthDesk::DAYS as $d => $label)<option value="{{ $d }}" @selected((int) $was('days', 30) === $d)>{{ $label }}</option>@endforeach</select></label>
         <label>كم ننتظر أن يتحسّن؟ (بوحدة المقياس)<input class="inp mono" name="expected" inputmode="decimal" maxlength="24" value="{{ $was('expected') }}"></label>
         <label class="wide">على أيِّ أساسٍ ننتظر هذا؟<input class="inp" name="note" maxlength="600" value="{{ $was('note') }}"></label>
+        @if ($choices['cut'])<p class="wq-nil wide">تُعرض أحدثُ {{ \App\Support\Insights\Strategy\Worth\WorthBook::OFFERED }} من كلِّ نوع. ولغيرها اضغط «قِس أثرَه» في صفحة السجل نفسِه.</p>@endif
         <button class="btn p">اكتب خطَّ الأساس</button></form>
 @endif</section>
 @endif

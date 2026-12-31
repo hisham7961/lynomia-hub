@@ -43,7 +43,7 @@ class WorthController extends StrategySectionController
         [$module, $record] = explode(':', hub_str($r->input('on')), 2) + [1 => ''];
 
         return view('value.index', ['companies' => $companies, 'company' => $company, 'mayWrite' => $writes, 'attests' => hub_flag($u, 'approve') && $writes, 'on' => "{$module}:{$record}",
-            'choices' => $writes ? WorthBook::choices($u, (string) $company, $module, $record) : ['records' => [], 'gauges' => []]] + ($company === null ? ['groups' => [], 'counts' => [], 'more' => 0] : WorthBook::all($u, $company)));
+            'choices' => $writes ? WorthBook::choices($u, (string) $company, $module, $record) : ['records' => [], 'cut' => false, 'gauges' => []]] + ($company === null ? ['groups' => [], 'counts' => [], 'more' => 0] : WorthBook::all($u, $company)));
     }
 
     public function show(Request $r, string $id)

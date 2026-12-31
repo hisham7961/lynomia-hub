@@ -18,6 +18,7 @@ use App\Support\Insights\Strategy\Worth\WorthDesk;
 use App\Support\Insights\Strategy\Worth\WorthWatch;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** خطُّ الأساس قبل التنفيذ، والقياسُ بعد أيامه، وما لم يُقَس غيرُ معلوم */
@@ -107,6 +108,30 @@ class WorthMeasureTest extends TestCase
         $this->assertSame([(string) $this->task->id], $offered($role()));
         foreach (['title', 'status'] as $f) $this->assertSame([], $offered($role(x: ['field_rules' => ['tasks' => [$f => 'hide']]])), $f);
         $this->assertSame(0, Improvement::count());
+    }
+
+    /** ما يُعرض للاختيار كلُّه، أو يُقال إنه بعضُه */
+    public function test_لا_يُقصّ_ما_يُختار_منه_بصمت(): void
+    {
+        $co = (string) $this->co->id;
+        $two = $this->company('شركة باء');
+        $u = $this->reader([$this->co->id, $two->id], self::worthMatrix());
+        $count = ['source' => 'count', 'src_module' => 'tickets', 'src_status' => 'جديدة'];
+        $far = $this->objective('هدفُ باء', $two);
+        foreach (range(1, 110) as $n) $this->kr($far, sprintf('أ %03d', $n), '10', '2', null, $count);
+        $mine = $this->kr($this->objective('خدمةٌ أسرع'), 'ي تذاكرُ لم تُحلّ', '10', '2', null, $count);
+        foreach (range(1, 110) as $n) $this->kpi(['name' => sprintf('مؤشر %03d', $n), 'sort' => $n]);
+        $all = WorthBook::choices($u, $co);
+        $this->assertSame([["result:{$mine->id}"], 110, false], [array_keys($all['gauges']['result']), count($all['gauges']['kpi']), $all['cut']]);
+        $this->actingAs($u)->get(route('value.index', ['company' => $co]))->assertOk()->assertDontSee('تُعرض أحدثُ');
+
+        $row = fn (int $n) => ['id' => (string) Str::uuid(), 'title' => sprintf('مهمة %03d', $n), 'company_id' => $co, 'status' => 'جديدة', 'version' => 1, 'created_at' => now()->addMinute(), 'updated_at' => now()->addMinute()];
+        foreach (array_chunk(array_map($row, range(1, 100)), 50) as $some) DB::table('tasks')->insert($some);
+        $all = WorthBook::choices($u, $co);
+        $this->assertSame([true, 100, false], [$all['cut'], count($all['records']['tasks']), isset($all['records']['tasks'][$this->task->id])]);
+        $this->get(route('value.index', ['company' => $co]))->assertOk()->assertSee('تُعرض أحدثُ 100 من كلِّ نوع. ولغيرها اضغط «قِس أثرَه» في صفحة السجل نفسِه.');
+        // وما ليس من أحدثها يُختار من صفحته
+        $this->assertTrue(isset(WorthBook::choices($u, $co, 'tasks', (string) $this->task->id)['records']['tasks'][$this->task->id]));
     }
 
     public function test_مقياسٌ_لا_يُقرأ_اليوم_لا_يُعلَّق_به(): void

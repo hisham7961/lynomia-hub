@@ -6,6 +6,8 @@
     use App\Support\Platform\Counted;
     $to = fn (array $r) => route('market.rival', ['id' => $r['rival_id'], 'company' => $company]) . '#i-' . $r['id'];
     $by = collect($rows)->groupBy('rival_id');
+    $loose = array_values(array_filter($side['loose'], fn ($r) => $r['state'] === 'shown'));
+    $left = $more + max(0, count($loose) - 30);
 @endphp
 <div class="lx-head" style="--mh:var(--azure)"><span class="lx-ico" aria-hidden="true">🔭</span><div><h2>السوق والمنافسون</h2><p>أسعارُ من ينافسنا بيومها ورابطها ومن رآها، بجانب أسعارنا</p></div>@if ($companies)<div class="spacer"></div><a class="btn" href="{{ route('markets.index', ['company' => $company]) }}">أسواقٌ ندرسها</a><a class="btn" href="{{ route('market.pages', ['company' => $company]) }}">صفحاتٌ نراقبها</a>@endif</div>
 @if (! $companies)
@@ -30,7 +32,10 @@
     @elseif ($o['compared'])<p class="sub">الشريطُ سعرُهم على أساس سعرنا، والعلامةُ سعرُنا.</p>@endif
     <ol class="sl-bars one">@foreach ($o['items'] as $r)@include('market._beside', ['r' => $r, 'top' => $o['top'], 'href' => $to($r)])@endforeach</ol></section>
 @endforeach
-@if ($more)<p class="wq-nil">وبقي {{ Counted::of($more, 'item') }} غير معروض. افتح المنافسَ لترى أصنافَه كلَّها.</p>@endif
+@if ($loose)<section class="sl-src" aria-labelledby="mk-loose"><h3 id="mk-loose">خارج المقارنة</h3><ul class="wq-acted">@foreach (array_slice($loose, 0, 30) as $r)
+    <li><span><a href="{{ $r['ours'] === null && $mayWrite ? route('market.rival', ['id' => $r['rival_id'], 'company' => $company, 'link' => $r['id']]) . '#i-' . $r['id'] : $to($r) }}">{{ $r['name'] }}</a>، {{ $r['rival'] }}</span>
+        <small>{{ $r['ours'] === null ? 'لم يُربط بما نبيعه' : implode('. ', $r['beside']['why']) }}@if ($r['price'])، <bdi>{{ RivalBook::money($r['price']['money']) }}</bdi> في <bdi>{{ $r['price']['seen_on'] }}</bdi>@endif</small></li>@endforeach</ul></section>@endif
+@if ($left)<p class="wq-nil">وبقي {{ Counted::of($left, 'item') }} غير معروض. افتح المنافسَ لترى أصنافَه كلَّها.</p>@endif
 
 <section class="sl-src" aria-labelledby="mk-riv"><h3 id="mk-riv">المنافسون</h3><ul class="wq-acted">@foreach ($rivals as $c)@php $mine = $by[$c->id] ?? collect(); $last = $mine->max(fn ($r) => $r['price']['seen_on'] ?? null); $said = RivalBook::undated($reader, $c); @endphp
     <li><span><a href="{{ route('market.rival', ['id' => $c->id, 'company' => $company]) }}">{{ RivalBook::name($reader, $c) }}</a>@if ($c->status && $c->status !== 'نشط')، {{ $c->status }}@endif</span>
