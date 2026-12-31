@@ -85,9 +85,11 @@ class FieldMaskTest extends TestCase
             ->orderByDesc('version')->value('snapshot'), true);
         $this->assertSame('ملاحظة جديدة', $snap['notes']);
         $this->assertArrayNotHasKey('value', $snap);
+        $blank = (int) DB::table('contracts')->where('id', $m->id)->value('version');
         $this->actingAs($this->owner);
-        $fresh = Contract::find($m->id);
-        $fresh->restoreVersion((int) $fresh->version);
+        Contract::find($m->id)->update(['notes' => 'ملاحظة بعدها']);
+        $this->post(route('m.version.restore', ['contracts', $m->id, $blank]))->assertSessionHas('ok');
+        $this->assertSame('ملاحظة جديدة', DB::table('contracts')->where('id', $m->id)->value('notes'));
         $this->assertEquals(48123.5, DB::table('contracts')->where('id', $m->id)->value('value'));
     }
 

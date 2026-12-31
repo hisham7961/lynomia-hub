@@ -379,13 +379,6 @@ parameters:
 			path: app/Http/Controllers/Web/RemediationController.php
 
 		-
-			message: '#^Parameter \#2 \$reports of static method App\\Support\\Ai\\Auditor\\AuditorSignals\:\:notesFor\(\) expects iterable\<App\\Models\\WorkUpdate\>, Illuminate\\Support\\Collection\<int, stdClass\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Web/ReportsController.php
-
-
-		-
 			message: '#^Parameter \#1 \$array \(list\<\(int\|string\)\>\) of array_values is already a list, call has no effect\.$#'
 			identifier: arrayValues.list
 			count: 1
