@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢١٥ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٢٠ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -236,10 +236,15 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/security` | `mobile.ops.security` | مُصادَقة |
 | operations | `PUT ops/security/freeze/{key}` | `mobile.ops.security.freeze` | مُصادَقة |
 | operations | `DELETE ops/security/sessions/{id}` | `mobile.ops.security.revoke_session` | مُصادَقة |
+| operations | `GET ops/source-review/cases` | `mobile.ops.source_review.cases` | مُصادَقة |
+| operations | `GET ops/source-review/cases/{id}` | `mobile.ops.source_review.case` | مُصادَقة |
+| operations | `GET ops/source-review/questions` | `mobile.ops.source_review.questions` | مُصادَقة |
+| operations | `GET ops/source-review/record` | `mobile.ops.source_review.record` | مُصادَقة |
 | operations | `GET ops/stock` | `mobile.ops.stock` | مُصادَقة |
 | operations | `POST ops/stock/followup` | `mobile.ops.stock.followup` | مُصادَقة |
 | operations | `POST ops/stock/followup/reject` | `mobile.ops.stock.followup_reject` | مُصادَقة |
 | operations | `GET ops/stock/item` | `mobile.ops.stock.item` | مُصادَقة |
+| operations | `GET ops/store-sales` | `mobile.ops.store_sales` | مُصادَقة |
 | operations | `GET ops/team` | `mobile.ops.team` | مُصادَقة |
 | operations | `GET ops/workforce` | `mobile.ops.workforce` | مُصادَقة |
 | operations | `POST ops/workforce/holds` | `mobile.ops.workforce.hold` | مُصادَقة |

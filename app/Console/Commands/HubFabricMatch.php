@@ -58,7 +58,7 @@ class HubFabricMatch extends Command
             }
         }
         $this->line("رُبط {$linked}، وسُئل عن {$asked}، وسقط {$over} ذهب دليلُه." . ($left > 0 ? " وبقي {$left} لم يكتمل في وقته." : ''));
-        Health::beat('fabric-match', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : 'ok', $failed ? "تعذّر في {$failed}" : ($left > 0 ? "لم يكتمل {$left} في وقته" : null));
+        Health::beat($isNew ? 'fabric-match-new' : 'fabric-match', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : ($left > 0 && ! $isNew ? 'partial' : 'ok'), $failed ? "تعذّر في {$failed}" : ($left > 0 ? "لم يكتمل {$left} في وقته" : null));
 
         return $failed ? self::FAILURE : self::SUCCESS;
     }

@@ -27,11 +27,13 @@ final class MobileSourcesSpec
         return [
             'OpsSourceAmount' => $obj(['currency' => $s, 'label' => $s + ['description' => 'رمزُ العملة كما يُكتب بجانب الرقم'], 'amount' => $s, 'text' => $s + ['description' => 'المبلغُ وعملتُه كما يُعرضان']]),
             'OpsStoreFigure' => $obj(['company' => $s, 'from' => $s, 'to' => $s, 'source' => $sN + ['description' => 'متجرٌ وحدَه إن طُلب'], 'definition' => $s,
-                'total' => $obj(['state' => $one([Together::TOLD, Together::NOBODY, Together::SOME_DAYS], '`told` وحدَها لها مجموع. وما سواها: لا متكلم معتمد في كلِّ الأيّام أو بعضها، فلا يُجمع شيء ويُعرض كلُّ متجرٍ وحدَه'), 'why' => $sN, 'amounts' => $arr($ref('OpsSourceAmount')), 'orders' => $i, 'again' => $i + ['description' => 'طلباتٌ ذكرها متجرٌ آخرُ معتمدٌ فلم تُعدّ ثانية'],
+                'total' => $obj(['state' => $one([Together::TOLD, Together::NOBODY, Together::SOME_DAYS], '`told` وحدَها لها مجموع. وما سواها: لا متكلم معتمد في كلِّ الأيّام أو بعضها، فلا يُجمع شيء ويُعرض كلُّ متجرٍ وحدَه'), 'why' => $sN, 'amounts' => $arr($ref('OpsSourceAmount')), 'orders' => $i, 'again' => $i + ['description' => 'طلباتٌ ذكرها متجرٌ آخرُ معتمدٌ فلم تُعدّ ثانية'], 'asked' => $i + ['description' => 'طلباتٌ في المجموع تنتظر جواباً: أهي وغيرُها بيعٌ واحد؟ فقد يكون بيعٌ معدوداً مرّتين'],
                     'speaks' => $arr($obj(['from' => $sN, 'to' => $sN, 'sources' => $arr($s), 'by' => $sN, 'at' => $sN, 'because' => $sN]))]) + ['nullable' => true, 'description' => '`null` حين يُطلب متجرٌ وحدَه'],
-                'missing' => $arr($s) + ['description' => 'من لم يُقرأ كاملاً لهذه الأيّام: الرقمُ أقلُّ ممّا طُلب'],
+                'missing' => $arr($s) + ['description' => 'من ليس كلُّ ما قاله لهذه الأيّام هنا، لم يُقرأ أو أُزيل بمدّة الحفظ: الرقمُ أقلُّ ممّا طُلب، وصفرُه غيرُ معلوم لا صفر'],
+                'unsure' => $arr($s) + ['description' => 'من لا يُعرف إلى أين قُرئ: قد يكون طُلب أكثر'],
+                'lacks' => $sN + ['description' => 'ممَّ ينقص الرقمُ ولماذا، جملةً'],
                 'voices' => $arr($obj(['id' => $s, 'name' => $s, 'provider' => $sN, 'orders' => $i, 'amounts' => $arr($ref('OpsSourceAmount')), 'standing' => $one(array_keys(Voice::STANDINGS)), 'standing_label' => $s, 'booked' => $i + ['nullable' => true, 'description' => 'كم طلباً منها له أمرٌ في أودو. و`null` لا تظهر لك المرآة'],
-                    'is_later' => $b, 'until' => $sN, 'taken_at' => $at, 'reach' => $obj(['state' => $s, 'is_whole' => $b + ['nullable' => true], 'until' => $sN, 'text' => $s, 'aside' => $i])]))]),
+                    'is_unknown' => $b + ['description' => 'لا طلبَ فيما قُرئ ولم يُقرأ كلُّه: `orders` هنا غيرُ معلوم لا صفر'], 'is_later' => $b, 'until' => $sN, 'taken_at' => $at, 'reach' => $obj(['state' => $s, 'is_whole' => $b + ['nullable' => true], 'until' => $sN, 'text' => $s, 'is_cleared' => $b + ['description' => 'أُزيل بعضُ هذه الأيّام بمدّة الحفظ'], 'aside' => $i])]))]),
             'OpsStoreOrder' => $obj(['source' => $s, 'source_name' => $s, 'dataset' => $s, 'key' => $s, 'number' => $s, 'day' => $sN, 'state' => $sN, 'state_label' => $sN, 'states' => $i, 'seen_at' => $at, 'taken_at' => $at, 'currency' => $s, 'label' => $s, 'amount' => $s, 'text' => $s]),
             'OpsSourceSide' => $obj(['where' => $s, 'hidden' => $sN + ['description' => 'لماذا لا يظهر لك، وحينها لا يُقال عنه شيء'], 'name' => $sN, 'there' => $b, 'values' => $arr($obj(['label' => $s, 'value' => $s])), 'note' => $sN] + $record),
             'OpsSourceQuestion' => $obj(['id' => $i, 'kind' => $one(array_keys(FabricEntity::KINDS)), 'kind_label' => $s, 'rule' => $s, 'rule_label' => $s, 'sureness' => $one(array_keys(Sentences::SURENESS)), 'sureness_label' => $s, 'worth' => $sN, 'asked_at' => $at,
@@ -73,7 +75,7 @@ final class MobileSourcesSpec
                 ['company' => $s, 'may_decide' => $b, 'case' => $ref('OpsSourceCaseStory')], [$page]),
             'mobile.ops.source_review.record' => $op('سجلٌّ واحدٌ كما قاله مصدرُه بكلِّ حالاته، الأحدثُ أوّلاً. وللطلب معه بيعُه الواحد: قيمتُه وأمرُه ودفعتُه وما أُعيد وما وصل',
                 ['company' => $s, 'source' => $s, 'source_name' => $s, 'dataset' => $s, 'dataset_label' => $s, 'key' => $s, 'number' => $s, 'asked' => $i + ['description' => 'أسئلةُ ربطٍ عنه بلا جواب'], 'asked_kind' => $sN, 'sale' => ['allOf' => [$ref('OpsSourceSale')], 'nullable' => true],
-                    'cases' => $arr($ref('OpsSourceCase')), 'items' => $arr($ref('OpsSourceState'))] + $pages,
+                    'cases' => $arr($ref('OpsSourceCase')), 'conflicts' => $arr($obj(['at' => ['type' => 'string', 'format' => 'date-time'], 'fields' => $arr($s)])) + ['description' => 'لحظاتٌ قال فيها المصدرُ شيئين مختلفين، وما اختلف فيه'], 'items' => $arr($ref('OpsSourceState'))] + $pages,
                 [$qp('dataset', 'string', 'النوعُ كما في السجلّ'), $qp('source', 'string', 'معرّفُ المصدر'), $qp('key', 'string', 'المفتاحُ عند المصدر'), $page]),
         ];
     }

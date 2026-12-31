@@ -39,7 +39,7 @@ final class PayoutAndParts extends OfPayouts
 
     public function found(string $company, Span $days): array
     {
-        $found = [];
+        $this->cleared = $found = [];
         $rows = $this->in($company, $days)->whereNotIn('fabric_payouts.state', ['failed', 'cancelled', 'planned'])->lazyById(self::PAGE, 'fabric_payouts.id', 'id');
         foreach ($rows->chunk(self::PAGE) as $some) {
             $these = $some->values()->all();
@@ -50,7 +50,8 @@ final class PayoutAndParts extends OfPayouts
             foreach ($these as $payout) {
                 $id = (int) $payout->id;
                 $one = isset($lines[$id]) ? self::byLines($payout, $lines[$id]) : (isset($named[$id]) ? self::byCharges($payout, $named[$id]) : null);
-                if ($one !== null && (isset($had["{$payout->connect_source_id}|{$payout->key}"]) || ! $one->isEven())) $found[] = $one;
+                $was = $had["{$payout->connect_source_id}|{$payout->key}"] ?? null;
+                if ($one !== null && ($was !== null || ! $one->isEven()) && ($was === true || ! $this->isCleared($company, ['charges', 'refunds', 'disputes'], $one->day, self::BEFORE))) $found[] = $one;
             }
         }
 

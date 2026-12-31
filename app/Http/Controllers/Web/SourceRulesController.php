@@ -147,6 +147,7 @@ class SourceRulesController extends Controller
     private function companies(?User $u): array
     {
         abort_unless($u !== null && hub_is_owner($u), 403, self::OWNER_ONLY);
+        if (! FactScope::isReady()) return [];
 
         return StoreSales::named(array_values(array_unique([...FactScope::companies('selling', $u), ...DB::table('connect_sources')->whereNotNull('company_id')->distinct()->pluck('company_id')->map('strval')->all()])));
     }

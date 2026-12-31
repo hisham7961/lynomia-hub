@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Fabric\FactScope;
 use App\Support\Money\CurrencyCode;
 use App\Support\Money\Money;
+use App\Support\Sources\MirrorScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -160,13 +161,14 @@ final class Desk
         $said = [];
         foreach ($rows->groupBy('kind') as $kind => $some) $said[$kind] = $this->sides->of($company, (string) $kind, array_merge([], ...$some->map(static fn (FabricEntityChange $one): array => array_merge(...$refs[$one->id]))->all()), $reader);
         $mayDecide = self::mayDecide($reader, $company);
+        $seesCustomers = MirrorScope::seesCustomers($reader);
 
-        return ['all' => $all, 'page' => $page, 'pages' => $pages, 'rows' => $rows->map(static function (FabricEntityChange $one) use ($locks, $refs, $said, $mayDecide): array {
+        return ['all' => $all, 'page' => $page, 'pages' => $pages, 'rows' => $rows->map(static function (FabricEntityChange $one) use ($locks, $refs, $said, $mayDecide, $seesCustomers): array {
             [$parts, $with] = array_map(static fn (array $some): array => array_values(array_intersect_key($said[$one->kind], array_flip($some))), $refs[$one->id]);
 
             return [
                 'id' => $one->id, 'kind' => $one->kind, 'kind_label' => FabricEntity::KINDS[$one->kind], 'act' => $one->act, 'act_label' => Sentences::ACTS[$one->act] ?? $one->act,
-                'why' => $one->made_by === null ? (Sentences::RULES[substr($one->why, 5)] ?? 'قاعدة') : $one->why, 'by' => $one->made_by === null ? 'قاعدة' : ($one->madeBy->name ?? 'حساب محذوف'), 'at' => self::moment($one->made_at),
+                'why' => $one->made_by === null ? (Sentences::RULES[substr($one->why, 5)] ?? 'قاعدة') : ($one->kind === 'customer' && ! $seesCustomers ? 'سببه لا يظهر لدورك، فقد يذكر اسم العميل' : $one->why), 'by' => $one->made_by === null ? 'قاعدة' : ($one->madeBy->name ?? 'حساب محذوف'), 'at' => self::moment($one->made_at),
                 'parts' => $parts, 'with' => $with, 'is_undone' => $one->undone_by_id !== null, 'lock' => (int) ($locks[$one->fabric_entity_id] ?? 0),
                 'may_undo' => $one->undone_by_id === null && $one->act !== FabricEntityChange::UNDO && $mayDecide && array_filter([...$parts, ...$with], static fn (array $part): bool => $part['hidden'] !== null) === [],
             ];

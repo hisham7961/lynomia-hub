@@ -58,7 +58,7 @@ class HubFabricReconcile extends Command
             $this->error('تعذّر التنبيه إلى ما ينتظر قراراً');
         }
         $this->line('فُتح ' . ($sum->opened + $sum->reopened) . "، وفُسّر {$sum->explained}، وتغيّر {$sum->moved}، وسُوّي {$sum->settled}." . ($left > 0 ? " وبقي {$left} لم يكتمل في وقته." : ''));
-        Health::beat('fabric-reconcile', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : 'ok', $failed ? "تعذّر في {$failed}" : ($left > 0 ? "لم يكتمل {$left} في وقته" : null));
+        Health::beat($isNew ? 'fabric-reconcile-new' : 'fabric-reconcile', (int) round((microtime(true) - $t0) * 1000), $failed ? 'fail' : ($left > 0 && ! $isNew ? 'partial' : 'ok'), $failed ? "تعذّر في {$failed}" : ($left > 0 ? "لم يكتمل {$left} في وقته" : null));
 
         return $failed ? self::FAILURE : self::SUCCESS;
     }

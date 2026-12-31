@@ -9,7 +9,12 @@ use Illuminate\Database\Query\Builder;
 /** تحويلاتُ مزوّدي الدفع بأيّامها. كلُّ حالةٍ هنا لتحويلٍ أو حركةٍ بعينها، ولا حالةَ ليوم */
 abstract class OfPayouts implements Compares
 {
+    use AsksWhatWasCleared;
+
     protected const PAGE = 500;
+
+    /** كم يسبق التحويلُ أو دفعاتُه ما بعده */
+    protected const BEFORE = 30;
 
     private const READS = ['id', 'connect_source_id', 'key', 'state', 'made_on', 'expected_on', 'arrived_on', 'amount', 'currency', 'gross', 'fees', 'refunds', 'held_back', 'released', 'other', 'reference', 'on_day'];
 

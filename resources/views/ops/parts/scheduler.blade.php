@@ -83,7 +83,7 @@
                         @endphp
                         <tr>
                             <td>{{ $b['label'] }}</td>
-                            <td>@if ($b['at']){{ \Illuminate\Support\Carbon::parse($b['at'])->diffForHumans() }}@if ($bad) <b class="txt-bad">نتيجة: {{ $b['result'] }}</b>@endif @else <span class="sub">لم تعمل بعد</span> @endif</td>
+                            <td>@if ($b['at']){{ \Illuminate\Support\Carbon::parse($b['at'])->diffForHumans() }}@if ($bad) <b class="txt-bad">نتيجة: {{ $b['result'] }}</b>@endif @if ($b['note'] ?? null)<small class="sub">{{ $b['note'] }}</small>@endif @elseif ($b['idle'] ?? false) <span class="sub">لا عمل لها الآن</span> @else <span class="sub">لم تعمل بعد</span> @endif</td>
                             <td>
                                 @if ($b['spark'])
                                     <div style="display:flex;align-items:center;gap:8px">
@@ -106,7 +106,7 @@
                             </td>
                             <td>@if ($b['fails'] > 0)<span class="bdg {{ $b['fails'] >= 3 ? 'bad' : 'wn' }}">{{ $b['fails'] }}{{ $b['fails_capped'] ? '+' : '' }}</span>@else <span class="sub">٠</span>@endif</td>
                             <td class="sub" style="white-space:nowrap">@if ($next){{ $next->diffForHumans() }}@else — @endif</td>
-                            <td class="acts"><span class="bdg {{ ($b['status'] ?? '') === \App\Support\Ops\Health::UNAVAILABLE ? 'bad' : ($b['late'] ? 'wn' : 'ok') }}">{{ ($b['status'] ?? '') === \App\Support\Ops\Health::UNKNOWN ? '— لم تنبض' : ($b['late'] ? '⚠️ متأخرة' : '✓ تعمل') }}</span></td>
+                            <td class="acts"><span class="bdg {{ ($b['status'] ?? '') === \App\Support\Ops\Health::UNAVAILABLE ? 'bad' : ($b['late'] ? 'wn' : 'ok') }}">{{ ($b['status'] ?? '') === \App\Support\Ops\Health::UNKNOWN ? '— لم تنبض' : ($b['late'] ? '⚠️ متأخرة' : (($b['idle'] ?? false) ? '— لا عمل لها' : '✓ تعمل')) }}</span></td>
                         </tr>
                     @endforeach
                     </tbody>

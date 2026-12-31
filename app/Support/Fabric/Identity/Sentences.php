@@ -24,7 +24,7 @@ final class Sentences
     /** وما يقف ضدّه */
     private const AGAINST = [
         'stands_more_than_once' => 'مكرر في أحد الجانبين', 'bar_code_differs' => 'الباركود مختلف', 'sku_differs' => 'رمز الصنف مختلف', 'size_differs' => 'الأحجام أو الأرقام في الاسم مختلفة', 'price_differs' => 'السعران متباعدان',
-        'made_in_house' => 'باركود يطبعه المتجر لنفسه وقد يستعمله غيره', 'too_short' => 'الرمز أقصر من أن يُعتمد عليه', 'currency_differs' => 'العملتان مختلفتان', 'amount_differs' => 'المبلغان مختلفان', 'day_differs' => 'اليومان متباعدان',
+        'made_in_house' => 'باركود يطبعه المتجر لنفسه وقد يستعمله غيره', 'too_short' => 'الرمز أقصر من أن يُعتمد عليه', 'only_a_number' => 'الرمز رقم قصير قد يستعمله غيره، والاسمان مختلفان', 'currency_differs' => 'العملتان مختلفتان', 'amount_differs' => 'المبلغان مختلفان', 'day_differs' => 'اليومان متباعدان',
         'refused_before' => 'قيل من قبل إنهما اثنان', 'two_in_one_origin' => 'سيصير سجلان من مصدر واحد سجلاً واحداً',
     ];
 

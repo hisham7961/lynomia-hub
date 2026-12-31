@@ -65,6 +65,13 @@ final class OrderAndPayment extends OfOrders
             waits: $isWaiting, dueOn: $isWaiting ? $this->usually($company, (string) $order->connect_source_id)->due($sale->day()) : null, blind: $blind);
     }
 
+    /** دفعةٌ ذهبت لا يُقال إنها لم تكن. وما رُدّ لا يُحتاج إلا حيث قُبض أكثرُ ممّا يستحق */
+    protected function isLost(string $company, Sale $sale, ?Found $one): bool
+    {
+        return $this->isCleared($company, [HowFar::PAYMENTS], $sale->day())
+            || ($one !== null && ($one->observed ?? BigDecimal::zero())->isGreaterThan($one->expected ?? BigDecimal::zero()) && $this->isCleared($company, ['refunds'], $sale->day()));
+    }
+
     protected function isMissed(Sale $sale): bool
     {
         return $sale->first->payment_state === 'paid' && in_array($sale->first->pay_way, self::ONLINE, true);

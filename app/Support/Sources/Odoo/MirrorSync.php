@@ -433,13 +433,15 @@ final class MirrorSync
             $cur->forceFill([
                 'cursor_write_utc' => self::nowUtc(), 'cursor_odoo_id' => 0,
                 'window_from_utc' => $again ? null : self::back((string) $cur->complete_through_utc),
+                // نسخةُ من فتحها لا من يختمها: دورةٌ بدأت قبل ترقيةٍ قرأت بحقولٍ أقدم، فتُعاد بعد أن تنتهي
+                'transform_version' => ReadModels::version($entity),
             ])->save();
             $moves?->forceFill(['cursor_write_utc' => null])->save();
         }
         $this->retryHeld($entity, $run);
         $close = fn (?int $total = null) => [
             'complete_through_utc' => $cur->cursor_write_utc, 'cursor_write_utc' => null, 'cursor_odoo_id' => null, 'window_from_utc' => null,
-            'first_completed_at' => $cur->first_completed_at ?? now()->format('Y-m-d H:i:s'), 'transform_version' => ReadModels::version($entity), 'absent_at' => null,
+            'first_completed_at' => $cur->first_completed_at ?? now()->format('Y-m-d H:i:s'), 'absent_at' => null,
         ] + ($total === null ? [] : ['source_count' => $total]);
         if ($moves !== null && $moves->cursor_write_utc !== null) return $this->movedEntries($cur, $moves, $close, $run);
 

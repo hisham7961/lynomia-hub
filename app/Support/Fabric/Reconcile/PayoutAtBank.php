@@ -41,13 +41,14 @@ final class PayoutAtBank extends OfPayouts
 
     public function found(string $company, Span $days): array
     {
-        $found = [];
+        $this->cleared = $found = [];
         foreach ($this->in($company, $days)->lazyById(self::PAGE, 'fabric_payouts.id', 'id')->chunk(self::PAGE) as $some) {
             $these = $some->values()->all();
             $had = Cases::had($company, $this->kind(), 'payouts', array_map(static fn (stdClass $one): array => [(string) $one->connect_source_id, (string) $one->key], $these));
             foreach ($this->together($company, $these) as $its) {
                 $one = $this->compare($company, $its['payouts'], $its['movements'], $its['asked']);
-                if ($one !== null && (isset($had["{$one->source}|{$one->key}"]) || ! $one->isEven())) $found[] = $one;
+                $was = $one === null ? null : $had["{$one->source}|{$one->key}"] ?? null;
+                if ($one !== null && ($was !== null || ! $one->isEven()) && ($was === true || ! $this->isCleared($company, [HowFar::BANK], $one->day))) $found[] = $one;
             }
         }
 
@@ -204,12 +205,15 @@ final class PayoutAtBank extends OfPayouts
             ->get(['fabric_movements.id', 'fabric_movements.connect_source_id', 'fabric_movements.key', 'fabric_movements.state', 'fabric_movements.amount', 'fabric_movements.currency', 'fabric_movements.on_day']);
         $found = [];
         foreach ($rows->groupBy('connect_source_id') as $source => $its) foreach (array_chunk($its->all(), self::PAGE) as $some) {
+            $had = Cases::had($company, $this->kind(), 'movements', array_map(static fn (stdClass $one): array => [(string) $source, (string) $one->key], $some));
             $refs = array_map(static fn (stdClass $one): string => "source:{$source}|" . Transfers::MOVEMENT . $one->key, $some);
             [$of] = Bound::to($company, 'transfer', $refs);
             $asked = Bound::asked($company, 'transfer', $refs);
             foreach (self::standing($company, (string) $source, $some) as $row) {
                 $ref = "source:{$source}|" . Transfers::MOVEMENT . $row->key;
                 if (isset($of[$ref]) || $row->stands !== 'booked') continue;
+                // تحويلُها قد يكون ممّا أُزيل
+                if (! ($had["{$source}|{$row->key}"] ?? false) && $this->isCleared($company, ['payouts'], (string) $row->on_day, self::BEFORE)) continue;
                 $found[] = new Found('movements', (string) $source, (string) $row->key, (string) $row->currency, (string) self::day($row->on_day), null, BigDecimal::of((string) $row->amount),
                     evidence: array_filter(['said' => $row->state, 'asked' => $asked[$ref] ?? 0]), blind: 'no_payout_is_known');
             }
@@ -221,11 +225,11 @@ final class PayoutAtBank extends OfPayouts
     /** كم يأخذ المالُ من هذا المزوّد حتى يصل */
     private function usually(string $company, string $source): Usual
     {
-        return $this->usual["{$company} {$source}"] ??= new Usual(array_map(static function (array $its): array {
+        return $this->usual["{$company} {$source}"] ??= new Usual(array_values(array_filter(array_map(static function (array $its): array {
             $days = array_map(static fn (stdClass $one): string => (string) self::day($one->booked_on), array_filter($its['movements'], static fn (stdClass $one): bool => $one->stands === 'booked'));
 
             return [(string) self::day($its['payouts'][0]->on_day), $days === [] ? null : min($days)];
         }, $this->together($company, $this->payouts($company)->where('fabric_payouts.connect_source_id', $source)->where('fabric_payouts.on_day', '>=', Usual::since())->whereNotIn('fabric_payouts.state', ['failed', 'cancelled'])
-            ->orderByDesc('fabric_payouts.on_day')->orderByDesc('fabric_payouts.id')->limit(Usual::SAMPLE)->get()->all())));
+            ->orderByDesc('fabric_payouts.on_day')->orderByDesc('fabric_payouts.id')->limit(Usual::SAMPLE)->get()->all())), fn (array $pair): bool => $pair[1] !== null || ! $this->isCleared($company, [HowFar::BANK], $pair[0]))));
     }
 }

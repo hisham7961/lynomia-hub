@@ -14,6 +14,8 @@ use Carbon\CarbonImmutable;
  */
 abstract class OfOrders implements Compares
 {
+    use AsksWhatWasCleared;
+
     /** @var array<string, true> أيّامُ مصادرَ وُجد فيها الطرفُ الآخر لبيع */
     private array $met = [];
 
@@ -53,11 +55,19 @@ abstract class OfOrders implements Compares
         return [];
     }
 
+    /** أذهب بمدّة الحفظ ما قد يكون طرفَ هذا البيع أو بعضَه؟ @param ?Found $one ما خرج من المقارنة، وnull حيث لا طرف */
+    protected function isLost(string $company, Sale $sale, ?Found $one): bool
+    {
+        return false;
+    }
+
     public function found(string $company, Span $days): array
     {
+        $this->cleared = [];
+        $open = Cases::ofDays($company, $this->kind(), $days);
         $this->met = $this->aside = $found = $waiting = $asked = [];
         foreach ($this->sales->on($company, $days) as $some) {
-            [$told, $missed, $aside] = $this->sorted($company, $some);
+            [$told, $missed, $aside] = $this->sorted($company, $some, $open);
             array_push($found, ...$told);
             foreach ($aside as $sale) {
                 $this->aside["{$sale->first->connect_source_id}|{$sale->day()}"] = true;
@@ -68,7 +78,6 @@ abstract class OfOrders implements Compares
                 $waiting[$at] = [($waiting[$at][0] ?? BigDecimal::zero())->plus((string) $sale->first->total), ($waiting[$at][1] ?? 0) + 1];
             }
         }
-        $open = $waiting === [] ? [] : Cases::ofDays($company, $this->kind(), $days);
         foreach ($waiting as $at => [$sum, $many]) {
             [$source, $day, $currency] = explode('|', $at);
             $usual = $this->usually($company, $source);
@@ -103,8 +112,9 @@ abstract class OfOrders implements Compares
     public function waiting(string $company, string $source, string $day, string $currency): array
     {
         $its = [];
-        foreach ($this->sales->on($company, new Span(CarbonImmutable::parse($day), CarbonImmutable::parse($day)), $source) as $some) {
-            foreach ($this->sorted($company, $some)[1] as $sale) if ($sale->first->currency === $currency) $its[] = $sale;
+        $open = Cases::ofDays($company, $this->kind(), $on = new Span(CarbonImmutable::parse($day), CarbonImmutable::parse($day)));
+        foreach ($this->sales->on($company, $on, $source) as $some) {
+            foreach ($this->sorted($company, $some, $open)[1] as $sale) if ($sale->first->currency === $currency) $its[] = $sale;
         }
 
         return $its;
@@ -112,9 +122,10 @@ abstract class OfOrders implements Compares
 
     /**
      * @param  list<Sale>  $sales
+     * @param  array<string, true>  $open  أيّامٌ حالتُها لم تُغلق: طرفا ما فيها هنا
      * @return array{0: list<Found>, 1: list<Sale>, 2: list<Sale>} ما يُقارَن وحدَه، وما ينتظر طرفَه، وما ينتظر جوابَ شخص
      */
-    private function sorted(string $company, array $sales): array
+    private function sorted(string $company, array $sales, array $open): array
     {
         $others = $this->others($company, $sales);
         $had = Cases::had($company, $this->kind(), 'orders', array_map(static fn (Sale $one): array => [(string) $one->first->connect_source_id, (string) $one->first->key], $sales));
@@ -122,11 +133,12 @@ abstract class OfOrders implements Compares
         foreach ($sales as $sale) {
             $other = $others[$sale->ref()] ?? null;
             $isOwn = isset($had["{$sale->first->connect_source_id}|{$sale->first->key}"]);
+            $isHeld = ($had["{$sale->first->connect_source_id}|{$sale->first->key}"] ?? false) || isset($open["{$sale->first->connect_source_id}|{$sale->day()}|{$sale->first->currency}"]);
             if ($other !== null) $this->met["{$sale->first->connect_source_id}|{$sale->day()}"] = true;
             if ($other !== null || $isOwn) {
                 $one = $this->compare($company, $sale, $other);
-                if ($one !== null && ($isOwn || ! $one->isEven())) $found[] = $one;
-            } elseif ($sale->isSold() && BigDecimal::of((string) $sale->first->total)->isPositive() && $this->isMissed($sale)) {
+                if ($one !== null && ($isOwn || ! $one->isEven()) && ($isHeld || ! $this->isLost($company, $sale, $other === null ? null : $one))) $found[] = $one;
+            } elseif (($isHeld || ! $this->isLost($company, $sale, null)) && $sale->isSold() && BigDecimal::of((string) $sale->first->total)->isPositive() && $this->isMissed($sale)) {
                 $missed[] = $sale;
             }
         }
@@ -138,7 +150,7 @@ abstract class OfOrders implements Compares
 
     protected function usually(string $company, string $source): Usual
     {
-        return $this->usual["{$company} {$source}"] ??= new Usual($this->pairs($company, $source));
+        return $this->usual["{$company} {$source}"] ??= new Usual(array_values(array_filter($this->pairs($company, $source), fn (array $pair): bool => $pair[1] !== null || ! $this->isCleared($company, $this->waitsFor() === HowFar::BOOKS ? [] : [$this->waitsFor()], $pair[0]))));
     }
 
     protected static function total(Sale $sale): BigDecimal

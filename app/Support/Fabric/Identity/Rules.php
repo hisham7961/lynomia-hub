@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 /**
  * **ما تجده القواعد**، ولماذا، وما الذي يقول غيرَ ذلك. لا تكتب ولا تربط: الأكيدُ يربطه `Matcher`، والباقي سؤال.
  *
- * الأكيدُ معرّفٌ فريدٌ يقوله الاثنان، ولا شيءَ يعارضه. وما يتكرّر في جهةٍ أكثرَ من خمس مرّاتٍ حشوٌ لا يقول شيئاً. والاسمُ
+ * الأكيدُ معرّفٌ فريدٌ يقوله الاثنان، ولا شيءَ يعارضه. ورمزٌ من أرقامٍ قليلةٍ لا يكون أكيداً إلا مع اسمٍ يشبه الاسم. وما يتكرّر في جهةٍ أكثرَ من خمس مرّاتٍ حشوٌ لا يقول شيئاً. والاسمُ
  * وحدَه سؤالٌ دائماً.
  *
  * ولا قاعدةَ من البريد أو الهاتف لعملاء أودو: مرآتُه لا تقرؤهما عن قصد.
@@ -96,6 +96,7 @@ final class Rules
                     if ($a->origin === $b->origin) continue;
                     $against = count($origins[$a->origin]) > 1 || count($origins[$b->origin]) > 1 ? [['code' => 'stands_more_than_once']] : [];
                     if ($rule === 'same_sku') $against = [...$against, ...self::otherwise('bar_code_differs', $a->other, $b->other)];
+                    if ($rule === 'same_sku' && $doubt === null && self::isACount($code) && ($a->other === null || $a->other !== $b->other) && ! self::isNamedAlike($a, $b)) $against[] = ['code' => 'only_a_number'];
                     if ($doubt !== null) $against[] = ['code' => $doubt];
                     $pairs[] = new Pair($a, $b, 'code', $rule, $against === [] ? Pair::CERTAIN : Pair::LIKELY, [['code' => $rule === 'same_gtin' ? 'same_bar_code' : 'same_sku', 'ours' => $code, 'theirs' => $code]], $against);
                 }
@@ -196,6 +197,17 @@ final class Rules
 
             return ! $isAsThen;
         }));
+    }
+
+    /** «1001» رقّم به المتجرُ أصنافَه وبه رقّم غيرُه أصنافَه: لا يكفي وحدَه */
+    private static function isACount(string $code): bool
+    {
+        return mb_strlen($code) <= 6 && ctype_digit($code);
+    }
+
+    private static function isNamedAlike(Said $a, Said $b): bool
+    {
+        return $a->plain !== null && $b->plain !== null && (new Alike([$b->plain]))->to($a->plain, self::ALIKE, 1, static fn (): bool => true) !== [];
     }
 
     private static function orders(Said $a, Said $b, string $rule, bool $isOften): Pair

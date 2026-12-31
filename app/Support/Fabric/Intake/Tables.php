@@ -318,8 +318,8 @@ final class Tables
         return DB::table('fabric_turns')->where('connect_source_id', $source)->where('dataset', $dataset);
     }
 
-    /** @return list<string> */
-    private static function closedFields(Dataset $set): array
+    /** @return list<string> النصوصُ المختومة */
+    public static function closedFields(Dataset $set): array
     {
         return array_keys(array_filter($set->fields, static fn (Field $field): bool => $field->type === 'private'));
     }

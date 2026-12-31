@@ -3,6 +3,7 @@
 namespace App\Support\Platform;
 
 use App\Models\AuditEntry;
+use App\Support\Fabric\TrailWords;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\UndeclaredColumns;
 use Illuminate\Support\Facades\DB;
@@ -174,6 +175,7 @@ class Audit
         foreach (self::SAID[(string) $module] ?? [] as $word => $from) {
             if (FieldMask::says((string) $module, $from, $u)) $locked[$word] = 1;
         }
+        foreach (TrailWords::hidden($module, $a + $b, $u) as $word) $locked[$word] = 1;
         // وعمودٌ لا يعلنه السجلُّ ويقول محجوباً لا يُذكر: أصلُه مذكورٌ قبله، واسمُه وحدَه يقول (`accepted_at` ⇒ قُبل)
         $mute = array_flip(UndeclaredColumns::hidden((string) $module, $u));
         if (isset($mute['compliance_outcome'])) $locked += ['outcome' => 1, 'note' => 1];

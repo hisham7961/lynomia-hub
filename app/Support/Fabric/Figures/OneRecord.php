@@ -9,10 +9,12 @@ use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\Datasets\Words;
 use App\Support\Fabric\Identity\Desk;
 use App\Support\Fabric\Identity\Transfers;
+use App\Support\Fabric\Intake\Conflicts;
 use App\Support\Fabric\Lineage\Lineage;
 use App\Support\Fabric\Lineage\State;
 use App\Support\Fabric\Reconcile\CaseDesk;
 use App\Support\Fabric\Reconcile\OneSale;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -38,7 +40,7 @@ final class OneRecord
     /**
      * null = لا سجلَّ بهذا المفتاح لهذا القارئ.
      *
-     * @return ?array{company: string, source: string, source_name: string, dataset: string, dataset_label: string, key: string, number: string, asked: int, asked_kind: ?string, sale: ?array<string, mixed>, cases: list<array<string, mixed>>, states: list<array<string, mixed>>, page: int, pages: int, all: int}
+     * @return ?array{company: string, source: string, source_name: string, dataset: string, dataset_label: string, key: string, number: string, asked: int, asked_kind: ?string, sale: ?array<string, mixed>, cases: list<array<string, mixed>>, conflicts: list<array{at: CarbonImmutable, fields: list<string>}>, states: list<array<string, mixed>>, page: int, pages: int, all: int}
      */
     public function of(User $reader, string $dataset, string $source, string $key, int $page = 1, int $size = self::PAGE): ?array
     {
@@ -52,6 +54,7 @@ final class OneRecord
         return [
             'company' => $company, 'source' => $source, 'source_name' => (string) (DB::table('connect_sources')->where('id', $source)->value('name') ?? 'مصدر محذوف'), 'dataset' => $dataset, 'dataset_label' => Words::dataset($dataset), 'key' => $key,
             'number' => (string) ($number ?? $key), 'asked' => $kind === null ? 0 : Desk::asksAbout($reader, $company, $kind, "source:{$source}|{$before}{$key}"), 'asked_kind' => $kind, 'sale' => $dataset === 'orders' ? $this->sale->of($company, $its, $reader) : null, 'cases' => in_array($dataset, self::JUDGED, true) ? $this->cases->about($reader, $company, $dataset, $source, $key) : [],
+            'conflicts' => Conflicts::about($company, $source, $dataset, $key),
             'states' => array_map(static fn (State $one): array => ['revision' => $one->revision, 'seen_at' => $one->seenAt, 'taken_at' => $one->takenAt, 'is_ours' => $one->isOurs, 'is_gone' => $one->isGone, 'holds' => $one->holds,
                 'read_by' => $one->readBy, 'version' => $one->version, 'mode' => $one->mode, 'mode_label' => Said::of('mode', $one->mode), 'run' => $one->run, 'differences' => $one->differences], $story->states),
             'page' => $story->page, 'pages' => $story->pages, 'all' => $story->all,

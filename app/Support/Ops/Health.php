@@ -72,6 +72,11 @@ final class Health
         'compliance-watch' => ['رصد الالتزامات والمخاطر وخطط الاستمرارية اليوميّ', 1440, 26 * 60, 50 * 60],
         'workforce'  => ['عمل الموظفين الرقميين (كل دقيقة)', 1, 15, 60],
         'connect'    => ['قراءة مصادر الشركات (كل دقيقة)', 1, 15, 60],
+        'fabric-match-new' => ['ربط ما جدّ بين المصادر (كل ساعة)', 60, 180, 1440],
+        'fabric-match' => ['ربط المصادر كلِّها (كل ليلة)', 1440, 26 * 60, 50 * 60],
+        'fabric-reconcile-new' => ['مقارنة ما جدّ بين المصادر (كل ساعة)', 60, 180, 1440],
+        'fabric-reconcile' => ['مقارنة المصادر كلِّها (كل ليلة)', 1440, 26 * 60, 50 * 60],
+        'fabric-clear' => ['إزالة ما انتهت مدة حفظه من حقائق المصادر (كل ليلة)', 1440, 26 * 60, 50 * 60],
         'plan-watch' => ['متابعة مراجعات الخطط اليوميّة', 1440, 26 * 60, 50 * 60],
         'scan-files' => ['فحص الملفات المحفوظة (كل ليلة)', 1440, 26 * 60, 50 * 60],
         'rekey'      => ['ما لا يفتحه مفتاح التطبيق القائم (كل ليلة)', 1440, 26 * 60, 50 * 60],
@@ -83,6 +88,20 @@ final class Health
         'digest'     => ['التقرير الأسبوعي', 7 * 1440, 8 * 1440, 15 * 1440],
         'audit'      => ['فاحص سلسلة التدقيق (أسبوعي)', 7 * 1440, 8 * 1440, 15 * 1440],
     ];
+
+    /** ما لا يُجدوَل حيث لا عملَ له (`when` في `routes/console.php`): سكوتُه حينها ليس تأخّراً */
+    private static function isIdle(string $job, ?bool &$hasFacts): bool
+    {
+        if (! str_starts_with($job, 'fabric-')) return false;
+
+        return (bool) rescue(static function () use ($job, &$hasFacts): bool { return ! \App\Support\Fabric\FactScope::isReady() || ! ($hasFacts ??= DB::table('fabric_turns')->exists()) || match ($job) {
+            'fabric-match', 'fabric-match-new' => \App\Support\Fabric\Identity\Matcher::due() === [],
+            'fabric-reconcile' => \App\Support\Fabric\Reconcile\Reconciling::due() === [],
+            'fabric-reconcile-new' => \App\Support\Fabric\Reconcile\Reconciling::due() === [] && ! \App\Support\Fabric\Reconcile\ReviewWatch::isDue(),
+            'fabric-clear' => \App\Support\Fabric\Keep\Clearing::due() === [],
+            default => false,
+        }; }, false, false);
+    }
 
     /**
      * نافذتا «متأخرة/متعطّلة» لمجدولةٍ بالدقائق بعد تطبيق معامل التأخّر القابل للضبط
@@ -272,6 +291,7 @@ final class Health
         $rows = [];
         $worst = self::HEALTHY;
         $never = 0;
+        $hasFacts = null;   // أقال مصدرٌ شيئاً قطّ؟ سؤالٌ واحدٌ لمجدولات الحقائق كلِّها
         foreach (self::JOBS as $key => [$label, $every]) {
             [$late, $dead] = self::jobWindows($key);
             $at = null; $meta = [];
@@ -287,8 +307,10 @@ final class Health
             else $st = self::HEALTHY;
             // نتيجةُ آخر تشغيل: فشلٌ صريح يجعل النبضة متدهورةً ولو كانت في موعدها
             if ($st === self::HEALTHY && (($meta['result'] ?? 'ok') !== 'ok')) $st = self::DEGRADED;
+            $idle = $st !== self::HEALTHY && self::isIdle($key, $hasFacts);
+            if ($idle) $st = self::HEALTHY;
             $rows[$key] = ['label' => $label, 'status' => $st, 'at' => $at, 'age_min' => $age, 'every_min' => $every,
-                           'ms' => $meta['ms'] ?? null, 'result' => $meta['result'] ?? null, 'late' => $st !== self::HEALTHY];
+                           'ms' => $meta['ms'] ?? null, 'result' => $meta['result'] ?? null, 'note' => $meta['note'] ?? null, 'idle' => $idle, 'late' => $st !== self::HEALTHY];
             if (self::RANK[$st] > self::RANK[$worst]) $worst = $st;
         }
         // لم تنبض أيُّ مجدولة قطّ: cron غير مفعّل — وهذا انقطاعُ التسليم كلِّه لا مجهول

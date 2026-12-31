@@ -12,6 +12,7 @@ use App\Support\Fabric\Figures\OneRecord;
 use App\Support\Fabric\Figures\StoreSales;
 use App\Support\Fabric\Identity\DecisionRefused;
 use App\Support\Fabric\Identity\Desk;
+use App\Support\Fabric\Intake\Conflicts;
 use App\Support\Fabric\Reconcile\After;
 use App\Support\Fabric\Reconcile\ByHand;
 use App\Support\Fabric\Reconcile\CaseDesk;
@@ -60,6 +61,7 @@ class SourceReviewController extends Controller
             'companies' => $companies, 'company' => $company, 'tab' => $tab, 'kind' => $kind, 'q' => $q, 'show' => $show, 'asked' => $asked, 'counts' => $counts, 'keep' => $keep, 'may' => Desk::mayDecide($u, $company),
             'kinds' => $tab === 'cases' ? array_intersect_key(ReconciliationCase::KINDS, array_flip($caseKinds)) : array_intersect_key(FabricEntity::KINDS, array_flip($kinds)),
             'rows' => (new LengthAwarePaginator($told['rows'], $told['all'], $tab === 'cases' ? CaseDesk::PAGE : Desk::PAGE, $told['page']))->withPath(route('sourcereview.index'))->appends($keep),
+            'conflicts' => Conflicts::in($company, $u),
             'alike' => $tab === 'questions' ? self::alike($told['rows']) : [],
         ]);
     }

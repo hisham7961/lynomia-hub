@@ -88,23 +88,18 @@ class KeepingAndForgettingTest extends TestCase
         $this->assertSame(['past_keeping'], array_column($this->takeIn($this->shop, 'orders', $this->orderOf('old', '2026-03-25'))->refused, 'why'));
     }
 
-    public function test_while_it_is_off_for_a_company_every_record_waits(): void
+    /** ما دخل قبل الإطفاء ما زال محفوظاً: تسري عليه المدّةُ كما تقول شاشةُ القواعد */
+    public function test_the_choice_holds_while_it_is_off_for_a_company(): void
     {
         $this->choose('orders', 100);
         CompanyFeatures::set($this->owner, FactScope::FEATURE, (string) $this->ours->id, false, 'إيقاف');
-        $this->artisan('hub:fabric-clear')->assertExitCode(0);
-        $this->artisan('hub:fabric-clear', ['--company' => $this->ours->id])->assertExitCode(0);
-        $this->assertSame([], $this->app->make(Clearing::class)->clear((string) $this->ours->id));
-        $this->assertSame(['old', 'last', 'new'], $this->kept($this->shop));
-
-        CompanyFeatures::set($this->owner, FactScope::FEATURE, (string) $this->ours->id, true, 'عودة');
         $this->artisan('hub:fabric-clear', ['--company' => $this->theirs->id])->assertExitCode(0);
         $this->assertCount(3, $this->kept($this->shop));
         $this->artisan('hub:fabric-clear')->assertExitCode(0);
         $this->assertSame(['last', 'new'], $this->kept($this->shop));
     }
 
-    /** لا يُجدوَل ما لم يختر المالكُ مدّة، ولا والقدرةُ مطفأة */
+    /** لا يُجدوَل ما لم يختر المالكُ مدّة */
     public function test_the_night_job_runs_only_where_something_was_chosen(): void
     {
         $job = collect($this->app->make(Schedule::class)->events())->sole(fn ($e) => str_contains((string) $e->command, 'hub:fabric-clear'));
@@ -112,7 +107,7 @@ class KeepingAndForgettingTest extends TestCase
         $this->choose('orders', 100);
         $this->assertTrue($job->filtersPass($this->app));
         CompanyFeatures::set($this->owner, FactScope::FEATURE, (string) $this->ours->id, false, 'إيقاف');
-        $this->assertFalse($job->filtersPass($this->app));
+        $this->assertTrue($job->filtersPass($this->app), 'والقدرةُ مطفأة');
     }
 
     public function test_the_longest_rule_holds_and_what_something_rests_on_stays(): void

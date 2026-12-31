@@ -27,6 +27,7 @@
 
 <section class="sl-src" aria-labelledby="rv-h3"><h3 id="rv-h3">كيف كان في كل وقت</h3>
     <p class="sub">الأحدث أولاً. ما قاله المصدر لا يُعدَّل: حالة جديدة تُضاف، وتبقى التي قبلها.</p>
+    @foreach ($it['conflicts'] as $x)<p class="sl-note bad">قال المصدر شيئين مختلفين للحظة واحدة، <bdi dir="ltr">{{ $dt($x['at']) }}</bdi>، في: {{ implode('، ', $x['fields']) }}. تقوم التي قرأناها آخراً، والأخرى تحتها.</p>@endforeach
     <ol class="rv-past">
         @foreach ($it['states'] as $s)
         <li class="{{ $s['holds'] ? 'now' : '' }}"><header><b><bdi dir="ltr">{{ $dt($s['seen_at']) }}</bdi></b>@if ($s['holds'])<span class="bdg ok">القائمة الآن</span>@endif @if ($s['is_gone'])<span class="bdg wn">لم يعد عند مصدره</span>@endif

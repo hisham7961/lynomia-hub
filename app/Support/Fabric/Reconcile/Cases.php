@@ -59,18 +59,18 @@ final class Cases
     }
 
     /**
-     * أيُّها كانت له حالةٌ وحدَه، قائمةً أو مغلقة؟
+     * أيُّها كانت له حالةٌ وحدَه، قائمةً أو مغلقة؟ والقيمةُ: ألم تُغلق؟
      *
      * @param  list<array{0: string, 1: string}>  $things  مصدرٌ ومفتاح
-     * @return array<string, true> `المصدر|المفتاح`
+     * @return array<string, bool> `المصدر|المفتاح`
      */
     public static function had(string $company, string $kind, string $about, array $things): array
     {
         $by = $had = [];
         foreach ($things as [$source, $key]) $by[$source][] = $key;
         foreach ($by as $source => $keys) foreach (array_chunk($keys, self::AT_ONCE) as $some) {
-            $rows = DB::table('reconciliation_cases')->where('company_id', $company)->where('kind', $kind)->where('connect_source_id', $source)->where('about', $about)->whereIn('about_key', $some)->distinct()->pluck('about_key');
-            foreach ($rows as $key) $had["{$source}|{$key}"] = true;
+            $rows = DB::table('reconciliation_cases')->where('company_id', $company)->where('kind', $kind)->where('connect_source_id', $source)->where('about', $about)->whereIn('about_key', $some)->orderBy('id')->get(['about_key', 'state']);
+            foreach ($rows as $row) $had["{$source}|{$row->about_key}"] = ($had["{$source}|{$row->about_key}"] ?? false) || in_array($row->state, ReconciliationCase::LIVE, true);
         }
 
         return $had;

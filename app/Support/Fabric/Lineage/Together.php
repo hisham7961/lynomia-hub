@@ -23,8 +23,9 @@ final class Together
      * @param  list<Money>  $amounts  مبلغٌ لكلِّ عملة. فارغةً حيث لا يُجمع
      * @param  int  $facts  كم طلباً في المجموع
      * @param  int  $again  وكم طلباً ذكره معتمدٌ آخرُ فلم يُعدّ ثانية
+     * @param  int  $asked  وكم طلباً في المجموع ينتظر جواباً: أهو وآخرُ فيه بيعٌ واحد؟ فقد يكون عُدّ مرّتين
      */
-    public function __construct(public readonly string $state, public readonly array $parts, public readonly array $amounts = [], public readonly int $facts = 0, public readonly int $again = 0) {}
+    public function __construct(public readonly string $state, public readonly array $parts, public readonly array $amounts = [], public readonly int $facts = 0, public readonly int $again = 0, public readonly int $asked = 0) {}
 
     /** @return list<Speaks> أيّامٌ بلا متكلم */
     public function silent(): array

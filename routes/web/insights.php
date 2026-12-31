@@ -148,14 +148,14 @@ use Illuminate\Support\Facades\Route;
     Route::controller(\App\Http\Controllers\Web\SourceReviewController::class)->prefix('source-review')->name('sourcereview.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('record', 'record')->name('record');
-        Route::get('cases/{id}', 'case')->whereNumber('id')->name('case');
+        Route::get('cases/{id}', 'case')->where('id', '[0-9]{1,18}')->name('case');
         Route::middleware('throttle:60,1')->group(function () {
             Route::post('answer', 'answer')->name('answer');
             Route::post('answers', 'answerSeveral')->name('answers');
             Route::post('split', 'split')->name('split');
             Route::post('undo', 'undo')->name('undo');
-            Route::post('cases/{id}/accept', 'accept')->whereNumber('id')->name('accept');
-            Route::post('cases/{id}/reopen', 'reopen')->whereNumber('id')->name('reopen');
+            Route::post('cases/{id}/accept', 'accept')->where('id', '[0-9]{1,18}')->name('accept');
+            Route::post('cases/{id}/reopen', 'reopen')->where('id', '[0-9]{1,18}')->name('reopen');
         });
     });
     Route::controller(\App\Http\Controllers\Web\SourceRulesController::class)->prefix('source-rules')->name('sourcerules.')->group(function () {

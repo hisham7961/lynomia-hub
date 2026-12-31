@@ -1443,6 +1443,30 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/source-review/cases",
+                    "name": "mobile.ops.source_review.cases",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/source-review/cases/{id}",
+                    "name": "mobile.ops.source_review.case",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/source-review/questions",
+                    "name": "mobile.ops.source_review.questions",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/source-review/record",
+                    "name": "mobile.ops.source_review.record",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/stock",
                     "name": "mobile.ops.stock",
                     "auth": "mobile.session"
@@ -1463,6 +1487,12 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/stock/item",
                     "name": "mobile.ops.stock.item",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/store-sales",
+                    "name": "mobile.ops.store_sales",
                     "auth": "mobile.session"
                 },
                 {
@@ -1526,7 +1556,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 60
+            "count": 65
         },
         "portal": {
             "endpoints": [

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Fabric\Datasets\Dataset;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,12 @@ final class FactScope
 
     /** ما يحمل رقمَ دفعةٍ أو طلبٍ يتبعه */
     private const FOLLOWS = ['charge_key' => 'charges', 'order_key' => 'orders'];
+
+    /** أقامت جداولُها؟ كودُ الإصدار يعمل دقائقَ قبل هجرته، والجدولُ الزمنيُّ يدور فيها */
+    public static function isReady(): bool
+    {
+        return SchemaCache::hasTable('fabric_records') && SchemaCache::hasTable('reconciliation_steps');
+    }
 
     /** لماذا لا يقرأ هذا الحسابُ هذا المجال؟ null = يقرؤه (في شركاته) */
     public static function denied(string $area, ?User $u): ?string

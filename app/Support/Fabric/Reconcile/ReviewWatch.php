@@ -87,7 +87,7 @@ final class ReviewWatch
      */
     private static function waiting(?array $only = null): array
     {
-        $on = CompanyFeatures::onlyEnabled(FactScope::FEATURE, $only);
+        $on = FactScope::isReady() ? CompanyFeatures::onlyEnabled(FactScope::FEATURE, $only) : [];
         if ($on === []) return [];
         $asked = DB::table('fabric_entity_links')->whereIn('company_id', $on)->where('state', FabricEntityLink::PROPOSED)->whereNull('valid_to')->groupBy('company_id')->selectRaw('company_id, max(valid_from) as newest')->pluck('newest', 'company_id');
         $cases = DB::table('reconciliation_cases')->whereIn('company_id', $on)->whereIn('state', ReconciliationCase::WAITING)->where('reason', '!=', CaseDesk::NOT_YET)->groupBy('company_id')

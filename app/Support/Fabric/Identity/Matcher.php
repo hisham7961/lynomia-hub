@@ -42,7 +42,7 @@ final class Matcher
     /** شركاتٌ قدرتُها مفعَّلةٌ وقال مصدرٌ لها طلباً أو صنفاً أو تحويلاً @return list<string> */
     public static function due(): array
     {
-        $on = CompanyFeatures::onlyEnabled(FactScope::FEATURE);
+        $on = FactScope::isReady() ? CompanyFeatures::onlyEnabled(FactScope::FEATURE) : [];
 
         return $on === [] ? [] : DB::table('connect_sources as s')->join('fabric_turns as t', 't.connect_source_id', '=', 's.id')->whereIn('s.company_id', $on)->whereIn('t.dataset', ['orders', 'listings', 'payouts'])
             ->distinct()->orderBy('s.company_id')->pluck('s.company_id')->map('strval')->all();

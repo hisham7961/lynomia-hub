@@ -20,6 +20,7 @@
 <nav class="tabs" aria-label="ما الذي تراجعه">
     @foreach (\App\Http\Controllers\Web\SourceReviewController::TABS as $k => $n)<a class="tab {{ $k === $tab ? 'on' : '' }}" @if ($k === $tab) aria-current="true" @endif href="{{ $go(['tab' => $k]) }}">{{ $n }}@if ($waits[$k] ?? 0) <b>{{ $waits[$k] }}</b>@endif</a>@endforeach
 </nav>
+@if ($conflicts['all'] > 0)<p class="sl-note">قال مصدر شيئين مختلفين للحظة واحدة {{ \App\Support\Platform\Counted::of($conflicts['all'], 'time') }}. آخرها: @foreach ($conflicts['last'] as $x)<a href="{{ route('sourcereview.record', ['dataset' => $x['dataset'], 'source' => $x['source'], 'key' => $x['key']]) }}">{{ $x['dataset_label'] }} <bdi>{{ $x['key'] }}</bdi></a>@if (! $loop->last)، @endif @endforeach</p>@endif
 @foreach (['many', 'links', 'why', 'seen'] as $k)@error($k)<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror @endforeach
 @include('sourcereview._' . $tab)
 @endif

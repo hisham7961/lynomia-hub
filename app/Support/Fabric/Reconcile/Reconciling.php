@@ -36,6 +36,7 @@ final class Reconciling
     /** شركاتٌ قدرتُها مفعَّلةٌ وقال مصدرٌ لها طلباً أو تحويلاً @return list<string> */
     public static function due(): array
     {
+        if (! FactScope::isReady()) return [];
         $its = DB::table('fabric_turns as t')->join('connect_sources as s', 's.id', '=', 't.connect_source_id')->whereIn('t.dataset', ['orders', 'payouts'])->whereNotNull('s.company_id')->distinct()->orderBy('s.company_id')->pluck('s.company_id');
 
         return array_values(array_filter($its->map('strval')->all(), FactScope::isOn(...)));

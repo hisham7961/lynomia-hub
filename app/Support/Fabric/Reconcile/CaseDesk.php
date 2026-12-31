@@ -38,7 +38,7 @@ final class CaseDesk
     private const STEPS = 40;
 
     /** ما يلزم من المجالات لرؤية الطرفين */
-    private const AREAS = [ReconciliationCase::ORDER_BOOKS => ['selling'], ReconciliationCase::ORDER_PAYMENT => ['selling', 'payments'], ReconciliationCase::PAYOUT_PARTS => ['payments'], ReconciliationCase::PAYOUT_BANK => ['payments', 'bank']];
+    public const AREAS = [ReconciliationCase::ORDER_BOOKS => ['selling'], ReconciliationCase::ORDER_PAYMENT => ['selling', 'payments'], ReconciliationCase::PAYOUT_PARTS => ['payments'], ReconciliationCase::PAYOUT_BANK => ['payments', 'bank']];
 
     /** اسمُ ما تُقال عنه الحالة، وعمودُ رقمه */
     private const ABOUT = ['orders' => ['طلب', 'number'], 'payouts' => ['تحويل', 'reference'], 'movements' => ['حركة', 'reference']];

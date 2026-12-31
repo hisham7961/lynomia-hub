@@ -39,9 +39,9 @@ class TheNightReconcilesTest extends TestCase
         foreach (['a', 'b'] as $which) $this->charged($gate, "{$key}-{$which}", $day, '40', ['order_number' => $key]);
     }
 
-    private function beat(): string
+    private function beat(string $job = 'fabric-reconcile'): string
     {
-        return (string) (Setting::query()->where('key', 'heartbeat.fabric-reconcile.meta')->sole()->value['result'] ?? '');
+        return (string) (Setting::query()->where('key', "heartbeat.{$job}.meta")->sole()->value['result'] ?? '');
     }
 
     public function test_the_hour_looks_at_the_last_days_and_the_night_at_four_months_and_at_what_is_still_open(): void
@@ -50,7 +50,7 @@ class TheNightReconcilesTest extends TestCase
         $this->twiceCharged($this->shop, $this->gate, '1002', '2026-04-10');
         $this->artisan('hub:fabric-reconcile', ['--new' => true])->expectsOutputToContain('فُتح 1')->assertExitCode(0);
         $this->assertSame(['order_payment 1001 | 40 - 80 | open: discrepancy'], $this->cases());
-        $this->assertSame('ok', $this->beat());
+        $this->assertSame('ok', $this->beat('fabric-reconcile-new'));
         $this->artisan('hub:fabric-reconcile')->expectsOutputToContain('فُتح 1')->assertExitCode(0);
         $this->assertCount(2, $this->cases());
 
@@ -95,7 +95,7 @@ class TheNightReconcilesTest extends TestCase
             if (str_contains($query->sql, 'reconciliation_cases') && in_array((string) $this->ours->id, array_map(static fn ($one): string => is_scalar($one) ? (string) $one : '', $query->bindings), true)) throw new \RuntimeException('عطلٌ مصنوع');
         });
         $this->artisan('hub:fabric-reconcile', ['--new' => true])->assertExitCode(1);
-        $this->assertSame('fail', $this->beat());
+        $this->assertSame('fail', $this->beat('fabric-reconcile-new'));
         $this->assertSame(1, DB::table('reconciliation_cases')->where('company_id', $this->theirs->id)->count());
     }
 }

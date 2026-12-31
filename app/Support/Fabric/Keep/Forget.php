@@ -53,28 +53,45 @@ final class Forget
             $digest = $this->persons->digest($company, $kind, $value) ?? abort(422, Words::nobody());
             // رقمٌ عند متجرٍ شخصٌ آخرُ في كلِّ متجر، وقد يُقصد أيٌّ منها
             $digests = $digest[0] === 'n' ? array_map(fn (string $source): string => $this->persons->ofSource($company, $source, $digest), $sources) : [$digest];
-            $instead = 'x' . bin2hex(random_bytes(32));
-            $met = 0;
-            foreach ($sets as $set) {
-                $field = (string) $set->person();
-                $met += DB::table($set->table())->where('company_id', $company)->whereIn($field, $digests)->update([$field => $instead]);
-                $met += $this->records($company, $set->key, $field, $digests, $instead);
-            }
-            foreach ($this->others as $other) $met += $other->forget($company, $digests, $instead);
+            $met = $this->digests($company, $digests, 'x' . bin2hex(random_bytes(32)));
             hub_audit(self::AUDIT_ACTION, 'companies', $company, null, ['after' => ['rows' => $met]]);
 
             return $met;
         }, 3);
     }
 
-    /** @param list<string> $digests */
-    private function records(string $company, string $dataset, string $field, array $digests, string $instead): int
+    /**
+     * كلُّ ما يحمل هذه البصمات. في معاملة من يناديه: النسيانُ نفسُه، واستعادةُ نسخةٍ أُخذت قبله.
+     *
+     * @param  list<string>  $digests  كلُّ ما يدلّ على شخصٍ واحدٍ في هذه الشركة
+     */
+    public function digests(string $company, array $digests, string $instead): int
+    {
+        $met = 0;
+        foreach (Datasets::all() as $set) {
+            if (($field = $set->person()) === null) continue;
+            // وما كتبه البنكُ بجانب حركته يذهب معه: فيه اسمُه
+            $words = Tables::closedFields($set);
+            $met += DB::table($set->table())->where('company_id', $company)->whereIn($field, $digests)->update([$field => $instead] + array_fill_keys($words, null));
+            $met += $this->records($company, $set->key, $field, $words, $digests, $instead);
+        }
+        foreach ($this->others as $other) $met += $other->forget($company, $digests, $instead);
+
+        return $met;
+    }
+
+    /**
+     * @param  list<string>  $words  ما فيه من نصوصٍ مختومة
+     * @param  list<string>  $digests
+     */
+    private function records(string $company, string $dataset, string $field, array $words, array $digests, string $instead): int
     {
         $met = 0;
         while (($records = DB::table('fabric_records')->where('company_id', $company)->where('dataset', $dataset)->whereIn('person', $digests)->orderBy('id')->limit(500)->get(['id', 'body', 'digest', 'is_gone'])->all()) !== []) {
             foreach ($records as $record) {
                 $body = (array) json_decode($record->body, true, flags: JSON_THROW_ON_ERROR);
                 if (isset($body[$field])) $body[$field] = $instead;
+                $body = array_diff_key($body, array_flip($words));
                 DB::table('fabric_records')->where('id', $record->id)->where('company_id', $company)
                     ->update(['person' => $instead, 'body' => Tables::json((object) $body), 'digest' => $record->is_gone ? $record->digest : CanonicalJson::digest($body)]);
                 $met++;

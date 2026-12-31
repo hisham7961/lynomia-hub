@@ -10,7 +10,7 @@ use Carbon\CarbonImmutable;
 /** إلى أين قُرئ مصدرٌ، بجملةٍ عن هذه الأيّام: رقمٌ من قراءةٍ ناقصةٍ يقول معه ما ينقصه */
 final class Reach
 {
-    /** @return array{state: string, is_whole: ?bool, until: ?string, text: string, aside: int} `is_whole` = null: لا أحدَ يقول */
+    /** @return array{state: string, is_whole: ?bool, until: ?string, text: string, is_cleared: bool, aside: int} `is_whole` = null: لا أحدَ يقول */
     public static function of(Covered $it, Span $days): array
     {
         $tz = BusinessDate::tz();
@@ -18,7 +18,9 @@ final class Reach
         $to = CarbonImmutable::parse($days->to->toDateString(), $tz)->endOfDay();
         $at = static fn (CarbonImmutable $moment): string => $moment->setTimezone($tz)->format('Y-m-d H:i');
         $isWhole = $it->has($from, $to);
+        $to = $to->startOfSecond();
         $text = match (true) {
+            $it->isCleared($from) => "أُزيل ما قبل {$it->clearedBefore} بمدة الحفظ، فما كان قبله من هذه الأيام ليس هنا",
             $it->state === Covered::UNTOLD => 'لا يُعرف إلى أين قُرئ',
             $it->to === null => 'لم تكتمل قراءته بعد',
             $isWhole === true => 'قُرئ كاملاً حتى ' . $at($it->to),
@@ -27,6 +29,6 @@ final class Reach
             default => 'تنقص قراءته أيامٌ من هذه المدة',
         };
 
-        return ['state' => $it->state, 'is_whole' => $isWhole, 'until' => $it->to === null ? null : $at($it->to), 'text' => $text, 'aside' => $it->keptAside];
+        return ['state' => $it->state, 'is_whole' => $isWhole, 'until' => $it->to === null ? null : $at($it->to), 'text' => $text, 'is_cleared' => $it->isCleared($from), 'aside' => $it->keptAside];
     }
 }

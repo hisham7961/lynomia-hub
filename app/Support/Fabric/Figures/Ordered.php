@@ -10,6 +10,7 @@ use App\Support\Fabric\Contracts\KnowsFigures;
 use App\Support\Fabric\Contracts\Span;
 use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
 use App\Support\Fabric\FactScope;
+use App\Support\Fabric\Keep\Cleared;
 use App\Support\Fabric\Lineage\FigureReference;
 use App\Support\Fabric\Lineage\FigureTold;
 use App\Support\Fabric\Lineage\Together;
@@ -72,7 +73,7 @@ final class Ordered implements KnowsFigures
             ->selectRaw('fabric_orders.connect_source_id as source, fabric_orders.currency as currency, count(*) as orders, max(fabric_orders.taken_at) as taken_at, sum(' . SalesFacts::summable('fabric_orders.total') . ') as total, '
                 . ($hasBooks ? 'sum(case when ' . CountedOnce::isInBooks() . ' then 1 else 0 end)' : 'null') . ' as booked')
             ->get()->groupBy('source');
-        $reach = $this->reach->of($company, array_keys($sources), self::DATASET);
+        $reach = Cleared::on($company, self::DATASET, $this->reach->of($company, array_keys($sources), self::DATASET));
         $parts = $this->authorities->within($company, Facts::ORDERED, $days);
 
         return array_values(array_map(static function (array $one) use ($told, $reach, $parts, $hasBooks): Voice {
@@ -107,7 +108,7 @@ final class Ordered implements KnowsFigures
         $counted = (int) $told->sum('orders');
 
         return new Together(Together::TOLD, $parts, $told->map(static fn (\stdClass $in): Money => Money::of(SalesFacts::exact($in->total), (string) $in->currency))->values()->all(), $counted,
-            CountedOnce::approved($this->orders($reader, $company, $days, null), $all)->count() - $counted);
+            CountedOnce::approved($this->orders($reader, $company, $days, null), $all)->count() - CountedOnce::approved(clone $orders, $all)->count(), CountedOnce::asked(clone $orders, $all)->count());
     }
 
     public function told(FigureReference $of, User $reader): ?FigureTold

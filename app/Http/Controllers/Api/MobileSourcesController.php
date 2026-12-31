@@ -38,7 +38,7 @@ class MobileSourcesController extends MobileWorkflowController
         if ($pick === null || $told === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا متجر بهذا المعرّف في الشركة');
 
         return $this->ok($frame + self::plain(['filters' => $pick['f'], 'filter_error' => $pick['bad'],
-            'figure' => array_intersect_key($told, array_flip(['company', 'from', 'to', 'source', 'definition', 'total', 'voices', 'missing'])),
+            'figure' => array_intersect_key($told, array_flip(['company', 'from', 'to', 'source', 'definition', 'total', 'voices', 'missing', 'unsure', 'lacks'])),
             'items' => $told['records'], 'count' => $told['all'], 'page' => $told['page'], 'pages' => $told['pages']]));
     }
 

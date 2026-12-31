@@ -105,7 +105,7 @@ trait Sweep
         $this->mask('none');
         $this->seedWorld(0);
         $this->assertSame([], $this->seedErrors);
-        $this->opened = PremierWorld::open($this->owner, $this->reader, $this->ids);
+        $this->opened = PremierWorld::open($this->owner, $this->reader, $this->ids) + SourcesWorld::open($this->owner, (string) $this->ids['companies'][0]);
         $this->openApiSessions();
         $this->actingAs($this->reader)->get('/esign');   // أوّلُ فتحٍ يزرع قوالبَه الافتراضيّة ويختم ذلك في الخبيئة، فلا يُردّ
     }
