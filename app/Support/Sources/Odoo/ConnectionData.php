@@ -26,6 +26,9 @@ final class ConnectionData
         'odoo_companies' => 'الشركات',
     ];
 
+    /** يحمل `connection_id` ولم يُستورد: كتبه أناس، فلا يُعدّ من بيانات المصدر ولا يمحوه مسحُها ولا إعادةُ استيرادها */
+    public const WRITTEN = ['stock_minimums'];
+
     /** أثرُ التشغيل لا بياناتُ المصدر: يُمسح معها، ولا يُعَدّ «بيانات» حين لا سواه */
     private const TRACES = ['odoo_sync_runs', 'odoo_sync_cursors', 'odoo_sync_rejects', 'odoo_checks'];
 

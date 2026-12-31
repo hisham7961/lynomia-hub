@@ -53,6 +53,8 @@ final class StockBook
     private const MIXED_SALES = 'وحدةُ القياس في بيعه غيرُ وحدة الصنف، ولا معاملَ بينهما في المصدر';
     private const MIXED_PURCHASES = 'وحدةُ القياس في أمر شرائه غيرُ وحدة الصنف، ولا معاملَ بينهما في المصدر';
 
+    public const NO_SALES = 'لا بيعَ في آخر ' . self::RATE_DAYS . ' يوماً';
+
     /** الأعجلُ أوّلاً */
     public const STATES = ['out' => 'نفد', 'short' => 'ينفد قبل وصول التوريد', 'reorder' => 'حان طلبُه', 'ok' => 'يكفي', 'idle' => 'لا بيعَ حديثاً', 'unknown' => 'غيرُ معلوم'];
 
@@ -104,7 +106,7 @@ final class StockBook
     /**
      * كلُّ صنفٍ له رفّ، الأعجلُ أوّلاً.
      *
-     * @return array<string, array{state: string, why: ?string, on_hand: ?string, reserved: ?string, free: ?string, rate: ?string, rate_days: ?int, sold: ?string, cover: ?int, runs_out: ?string,
+     * @return array<string, array{state: string, why: ?string, on_hand: ?string, reserved: ?string, free: ?string, rate: ?string, rate_days: ?int, sold: ?string, no_sales: bool, rate_why: ?string, cover: ?int, runs_out: ?string,
      *     incoming: ?string, dead: ?string, arrives: ?string, late: bool, lead: ?int, lead_from: ?string, lead_orders: int, suggest: ?string, suggest_why: ?string, suggest_from: ?string, minimum: ?string, unit: ?string}>
      */
     public function rows(): array
@@ -189,6 +191,9 @@ final class StockBook
 
         return ['state' => $state, 'why' => $state === 'unknown' ? ($rate === null ? ($sold['why'] ?? $this->sales->reason) : ($lead['days'] === null ? 'مهلةُ التوريد غيرُ معلومة' : 'ما طُلب من المورّد غيرُ معلوم')) : null,
             'on_hand' => self::plain($level['on_hand']), 'reserved' => self::plain($level['reserved']), 'free' => self::plain($free),
+            // لماذا لا معدّل، منفصلاً عن الحال: الحدُّ الأدنى يغيّر الحالَ ولا يغيّر ما نعرفه عن البيع
+            'no_sales' => $none = $this->sales->isOk() && $mixed === null && ! ($sold['positive'] ?? false),
+            'rate_why' => $rate !== null ? null : ($none ? self::NO_SALES : ($sold['why'] ?? $this->sales->reason)),
             'rate' => $rate === null ? null : self::plain($rate->toScale(2, RoundingMode::HalfUp)), 'rate_days' => $sold['days'] ?? null, 'sold' => self::plain($sold['quantity'] ?? null),
             'cover' => $cover, 'runs_out' => $runsOut, 'incoming' => self::plain($incoming), 'gap' => $gap, 'dead' => isset($coming['dead']) && $coming['dead']->isPositive() ? self::plain($coming['dead']) : null,
             'arrives' => $next, 'late' => $late, 'lead' => $lead['days'], 'lead_from' => $lead['from'], 'lead_orders' => $lead['orders'], 'suggest' => self::plain($suggest), 'suggest_why' => $why];
