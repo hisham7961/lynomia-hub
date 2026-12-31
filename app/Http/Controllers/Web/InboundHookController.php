@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\InboundHook;
+use App\Support\Connect\Hooks\Door;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -14,6 +15,8 @@ use Illuminate\Support\Str;
  *
  * الأمان: الرمزُ في الرابط غيرُ قابلٍ للتخمين، وتوقيعُ HMAC اختياريٌّ يُثبِت المُرسِل،
  * والحمولةُ مسقوفةٌ حجماً، والمسارُ محدودُ المعدّل. لا مصادقة جلسة — سطحٌ عامٌّ مقصود.
+ *
+ * ومن الباب نفسِه تدخل رسائلُ مزوّدي المصادر ({@see Door}): سجلُّها وسرُّها في «الموصلات»، ولا شأنَ لها بهذه النقاط.
  */
 class InboundHookController extends Controller
 {
@@ -54,6 +57,10 @@ class InboundHookController extends Controller
     public function receive(Request $r, string $token)
     {
         $hook = InboundHook::where('token', $token)->where('enabled', true)->first();
+        // عنوانُ رسائل مصدرٍ من «الموصلات»: يوقّع كلُّ مزوّدٍ بطريقته، فيقيسه بابُه. وجوابُه واحدٌ وُجد العنوانُ أم لا
+        if ($hook === null && Door::isAName($token)) {
+            return response('', app(Door::class)->answer($r, $token), ['Cache-Control' => 'no-store', 'X-Robots-Tag' => 'noindex']);
+        }
         // صفٌّ غائبٌ أو مُعطَّل: نفس الرد كي لا يُميَّز الموجودُ من المُعطَّل بالرمز
         abort_unless($hook, 404, 'نقطةُ استقبالٍ غير معروفة أو معطَّلة');
 

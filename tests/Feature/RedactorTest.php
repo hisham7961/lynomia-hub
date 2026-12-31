@@ -71,6 +71,17 @@ class RedactorTest extends TestCase
         $this->assertStringContainsString('page=2', $out, 'معاملٌ بريء طُمس — الطمسُ بالمفتاح لا بالجملة');
     }
 
+    /** ما يعود به المزوّدُ إلى صفحة الموافقة (`code` و`state`) يُصرف مفتاحاً: لا يبقى في رادار ولا في أثرِ خطأ */
+    public function test_what_a_provider_sends_back_after_a_consent_is_redacted(): void
+    {
+        $out = Redactor::text('GET https://hub.example/connect/back?state=Kept0.4711.word&code=4/0AX4XfWh-CODE77&scope=ads.read ثم /admin/connect/accounts');
+        $this->assertStringNotContainsString('CODE77', $out, 'رمزُ الموافقة نجا');
+        $this->assertStringNotContainsString('Kept0', $out, 'كلمةُ الموافقة نجت');
+        $this->assertStringContainsString('/connect/back?', $out);
+        $this->assertStringContainsString('/admin/connect/accounts', $out, 'مسارٌ بريء طُمس');
+        $this->assertSame($out, Redactor::text($out));
+    }
+
     /**
      * مفتاحُ مزوّدٍ عارٍ في نصٍّ حرّ — `sk-…` و`AIza…`.
      *

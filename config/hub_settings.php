@@ -2417,6 +2417,10 @@ return [
             'why'        => 'بعد كم يومٍ تُحذف سجلاتُ نداءات الويبهوك الوارد (inbound_hook_events) بحمولاتها (لا الأقلّ من ٧). افتراضياً ٩٠. يقرؤه hub:automation.',
             'exportable' => true,
         ],
+        'retention.connect_messages_days' => [
+            'why'        => 'بعد كم يومٍ تُحذف رسائلُ المزوّدين التي انتهى عملُها (connect_deliveries) وعددُ ما رُدّ منها عند الباب (لا الأقلّ من ١٤). وتبقى آخرُ رسالةٍ لكلِّ عنوان: بها يُعرف متى سكت. افتراضياً ١٢٠. يقرؤه hub:automation.',
+            'exportable' => true,
+        ],
         // ── Control Plane: Phase 2 (WP-2.6) ──
         'integration.odoo.last_ms' => 'مدّةُ آخر نداءٍ لأودو بالمللي ثانية — تكتبها نبضةُ التكامل (Integrations::pulse) من قياس Odoo::rpc نفسِه، وتُعرض في بطاقة الاعتمادية بمركز التشغيل. عائلةُ المفاتيح integration.<key>.last_ms ديناميكيةٌ كأخواتها last_ok/last_fail — لا تُحرَّر يدوياً.',
         // ── Control Plane: Phase 3 (WP-3.2) ──

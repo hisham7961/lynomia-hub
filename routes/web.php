@@ -97,9 +97,10 @@ Route::middleware('guest')->group(function () {
 });
 
 // التوقيع الإلكتروني — الجهة العامة: العميل بلا حساب، برابط خاص وكلمة سر
-// الويبهوك الوارد — سطحٌ عامٌّ يُصادَق بالرمز في الرابط + توقيع HMAC اختياريّ
+// الويبهوك الوارد — سطحٌ عامٌّ يُصادَق بالرمز في الرابط + توقيع HMAC اختياريّ، ومعه رسائلُ مزوّدي «الموصلات»
+// (خانقُه المسمّى في ConnectServiceProvider: ١٢٠ بالدقيقة لكلِّ عنوانٍ كما كان، وللمزوّدين سقفٌ لكلِّ رابط)
 Route::post('hook/{token}', [\App\Http\Controllers\Web\InboundHookController::class, 'receive'])
-    ->name('hook.receive')->middleware('throttle:120,1');
+    ->name('hook.receive')->middleware('throttle:hook');
 
 // مفاتيحُ المرور — الدخولُ بلا كلمة سر (زائر): خياراتٌ ثم تحقّق
 Route::post('passkey/login/options', [\App\Http\Controllers\Web\PasskeyController::class, 'loginOptions'])
@@ -188,6 +189,7 @@ Route::middleware(['auth', 'files.scan'])->group(function () {
     require __DIR__ . '/web/collaboration.php';
     require __DIR__ . '/web/insights.php';
     require __DIR__ . '/web/odoo.php';
+    require __DIR__ . '/web/connect.php';
     require __DIR__ . '/web/profile.php';
     require __DIR__ . '/web/admin.php';
     require __DIR__ . '/web/ai-center.php';

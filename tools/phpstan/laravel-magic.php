@@ -47,8 +47,9 @@ $builder = array_merge(
 
 // ── والنطاقاتُ المحلّيّة `scopeX` في نماذج التطبيق (والسماتِ التي تستعملها) ──
 $scopes = [];
-foreach (glob(__DIR__ . '/../../app/Models/*.php') as $file) {
-    $class = 'App\\Models\\' . basename($file, '.php');
+// ونماذجُ المجلّدات (`Models/Connect`) كغيرها
+foreach ([...glob(__DIR__ . '/../../app/Models/*.php'), ...glob(__DIR__ . '/../../app/Models/*/*.php')] as $file) {
+    $class = 'App\\Models\\' . strtr(substr($file, strlen(__DIR__ . '/../../app/Models/'), -4), '/', '\\');
     if (! class_exists($class)) continue;
     foreach ((new ReflectionClass($class))->getMethods() as $m) {
         if (strlen($m->name) > 5 && str_starts_with($m->name, 'scope') && ctype_upper($m->name[5])) {
@@ -66,7 +67,7 @@ $guard = array_merge(
 
 return ['parameters' => ['ignoreErrors' => [
     [
-        'message' => '#^Call to an undefined static method App\\\\Models\\\\\w+::(?:' . $q(array_merge($builder, $scopes)) . ')\(\)\.$#',
+        'message' => '#^Call to an undefined static method App\\\\Models\\\\[\w\\\\]+::(?:' . $q(array_merge($builder, $scopes)) . ')\(\)\.$#',
         'identifier' => 'staticMethod.notFound',
         'reportUnmatched' => false,
     ],
