@@ -24,34 +24,40 @@
         <dl>
             <div><dt>مكتملٌ حتى</dt><dd>@if ($p['through'])<bdi dir="ltr">{{ $p['through']->format('Y-m-d H:i') }}</bdi>@else لم يكتمل بعد @endif</dd></div>
             <div><dt>أوّلُ يومٍ فيه</dt><dd>@if ($p['since'])<bdi dir="ltr">{{ $p['since'] }}</bdi>@elseif ($p['key'] === 'stock')لقطةٌ حاليّة بلا تاريخ@else—@endif</dd></div>
-            <div><dt>المطابقةُ مع أودو</dt><dd>
-                @if (! in_array($p['key'], ['orders', 'invoices', 'ledger'], true))لا تُقارَن بعد
-                @elseif (! $p['check'])لم تُقارَن بعد
+            @foreach ($p['check'] as $c)
+            <div><dt>{{ count($p['check']) > 1 ? $c['label'] : 'المطابقةُ مع أودو' }}</dt><dd>
+                @if (! $c['done'])لم تُقارَن بعد
                 @else
-                    @if ($p['check']['differs'])لا يطابق في {{ $months($p['check']['differs']) }}@elseif ($p['check']['agrees'] || $p['check']['moved'])لا فرقَ حقيقيّ@else تعذّرت المقارنة@endif
-                    <small>@if ($p['check']['from'] === $p['check']['to'])شهر <bdi dir="ltr">{{ $p['check']['to'] }}</bdi>@else من <bdi dir="ltr">{{ $p['check']['from'] }}</bdi> إلى <bdi dir="ltr">{{ $p['check']['to'] }}</bdi>@endif</small>
-                    <small>قورن <bdi dir="ltr">{{ $p['check']['at']->format('Y-m-d H:i') }}</bdi></small>
+                    @if ($c['differs']){{ $c['now'] ? 'لا يطابق أودو' : 'لا يطابق في ' . $months($c['differs']) }}@elseif ($c['agrees'] || $c['moved'])لا فرقَ حقيقيّ@else تعذّرت المقارنة@endif
+                    <small>@if ($c['now'])كما هو ساعةَ المقارنة@elseif ($c['from'] === $c['to'])شهر <bdi dir="ltr">{{ $c['to'] }}</bdi>@else من <bdi dir="ltr">{{ $c['from'] }}</bdi> إلى <bdi dir="ltr">{{ $c['to'] }}</bdi>@endif</small>
+                    <small>قورن <bdi dir="ltr">{{ $c['at']->format('Y-m-d H:i') }}</bdi></small>
                 @endif</dd></div>
+            @endforeach
         </dl>
     </div>
-    @if ($p['gaps'] || ($p['check']['differs'] ?? 0) || ($p['check']['moved'] ?? 0) || ($p['check']['failed'] ?? 0))
+    @php $said = array_filter($p['check'], fn ($c) => $c['differs'] || $c['moved'] || $c['failed']); @endphp
+    @if ($p['gaps'] || $said)
     <ul class="sl-notes">
         @foreach ($p['gaps'] as $g)<li>{{ $g }}</li>@endforeach
-        @foreach ($p['check']['months'] ?? [] as $m)
-            <li><b><bdi dir="ltr">{{ $m['month'] }}</bdi></b>: {{ $m['words'] }}@if ($m['reason']) ({{ $m['reason'] }})@endif
-                @foreach ($m['totals'] as $t)<br>{{ $name($t['key']) }}: في أودو <bdi dir="ltr">{{ $money($t['source']) }}</bdi>، وعندنا <bdi dir="ltr">{{ $money($t['mirror']) }}</bdi>@endforeach</li>
+        @foreach ($said as $c)
+        @foreach ($c['months'] as $m)
+            <li>{{ count($p['check']) > 1 || $c['now'] ? $c['label'] : '' }}@if ($m['month']) <b><bdi dir="ltr">{{ $m['month'] }}</bdi></b>@endif{{ ': ' . $m['words'] }}@if ($m['reason']) ({{ $m['reason'] }})@endif
+                @foreach ($m['totals'] as $t)<br>{{ $name($t['key']) }}: في أودو <bdi dir="ltr">{{ $money($t['source']) }}</bdi>، وعندنا <bdi dir="ltr">{{ $money($t['mirror']) }}</bdi>@endforeach
+                @unless ($c['amounts'])<br>المبالغُ محجوبةٌ عن حسابك مع رصيد البنوك.@endunless</li>
         @endforeach
-        @if (($p['check']['differs'] ?? 0) > count($p['check']['months'] ?? []))<li>وقبلها {{ $months($p['check']['differs'] - count($p['check']['months'])) }}.</li>@endif
-        @if ($p['check']['moved'] ?? 0)<li>تبدّل في أودو بعد آخر استيراد: {{ $months($p['check']['moved']) }}. ليس خطأً، ويلحقه الاستيرادُ التالي.</li>@endif
-        @if ($p['check']['failed'] ?? 0)<li>رفض أودو جمعَ {{ $months($p['check']['failed']) }} فلم تُقارَن.</li>@endif
+        @if ($c['differs'] > count($c['months']))<li>وقبلها {{ $months($c['differs'] - count($c['months'])) }}.</li>@endif
+        @if ($c['moved'])<li>@if (count($p['check']) > 1){{ $c['label'] }}: @endif تبدّل في أودو بعد آخر استيراد@unless ($c['now']): {{ $months($c['moved']) }}@endunless. ليس خطأً، ويلحقه الاستيرادُ التالي.</li>@endif
+        @if ($c['failed'])<li>{{ $c['now'] ? $c['label'] . ': لم تُعرف نتيجةُ المقارنة' : 'رفض أودو جمعَ ' . $months($c['failed']) . ' فلم تُقارَن' }}.</li>@endif
+        @endforeach
     </ul>
     @endif
+    @if ($p['open'])<p class="sub"><a href="{{ route('sources.months', ['company' => $id, 'figure' => $p['open']]) }}">الرقمان والفرق</a></p>@endif
     </div>
     @endforeach
     @foreach (collect($parts)->where('on', false)->groupBy('state') as $why => $off)<p class="sq"><span class="bdg">{{ $why }}</span> {{ $off->pluck('label')->implode('، ') }}</p>@endforeach
 </section>
 @endforeach
 @if ($more > 0)<p class="sl-note">و{{ $more }} شركةٌ أخرى. اخترها من القائمة أعلاه.</p>@endif
-<p class="tc-none">الأرقامُ من نسخةٍ للقراءة، لا يُكتب شيءٌ في أودو. وتُقارَن الشهورُ المغلقةُ من آخر سنتين مرّةً كلَّ يوم.</p>
+<p class="tc-none">الأرقامُ من نسخةٍ للقراءة، لا يُكتب شيءٌ في أودو. وتُقارَن الشهورُ المغلقةُ من آخر سنتين مرّةً كلَّ يوم. والمتبقّي لنا وعلينا وكميّاتُ المخزون لا يحفظ أودو لها تاريخاً، فتُقارَن كما هي ساعتَها.</p>
 @endif
 @endsection

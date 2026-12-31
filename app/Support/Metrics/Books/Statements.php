@@ -31,6 +31,8 @@ final class Statements
             'balance' => self::balance($b, $range->to()),
             'trial' => self::trial($b, $range),
             'cashflow' => self::cashFlow($b, $range),
+            'expense_kinds', 'income_kinds' => Kinds\KindTotals::of($b, $kind, $range, $mode),
+            Tax\RecordedTax::SHEET => Tax\RecordedTax::of($b, $range),
             default => throw new \InvalidArgumentException("قائمةٌ غيرُ معروفة: {$kind}"),
         };
     }
@@ -86,7 +88,9 @@ final class Statements
 
         $gaps = [];
         $loose = array_filter($all, fn ($a) => AccountKinds::place($a->kind) === AccountKinds::UNPLACED);
-        if ($loose !== []) {
+        if (Tax\HiddenTax::among($b, $loose)) {
+            $gaps[] = ['code' => 'unplaced', 'amount' => null, 'open' => null, 'text' => 'حساباتٌ بلا موضعٍ في القوائم لم تدخل الربح، وفيها ضريبةٌ محجوبةٌ عن حسابك أو لم تُعرف بعد، فلا تُعرض مبالغُها.'];
+        } elseif ($loose !== []) {
             $lines[] = self::line('heading:unplaced', 'heading', 'حساباتٌ بلا موضع، لم تدخل الربح');
             foreach ($loose as $key => $a) {
                 $lines[] = self::account($a, ['amount' => $b->text(($now[$key] ?? null)?->movement() ?? BigDecimal::zero()), 'previous' => $known ? $b->text(($then[$key] ?? null)?->movement() ?? BigDecimal::zero()) : null],
@@ -107,11 +111,12 @@ final class Statements
     /** ما للشركة وما عليها في نهاية يوم @return array<string, mixed> */
     public static function balance(Books $b, string $day): array
     {
-        $w = $b->withCash($b->at('books', $day));
+        $w = Tax\HiddenTax::window($b, $b->withCash($b->at('books', $day)));
         $out = $b->frame('balance', $w) + ['columns' => ['amount' => 'الرصيد'], 'year_start' => Books::yearStart($w->day()), 'figures' => null, 'gaps' => [], 'lines' => []];
         if ($w->stop !== null) return $out;
 
-        $accounts = $b->ledger->accounts($out['year_start'], $w->day());
+        $accounts = Tax\HiddenTax::fold($b, $b->ledger->accounts($out['year_start'], $w->day()));
+        if ($accounts === null) return $b->frame('balance', Tax\HiddenTax::stopped($w)) + $out;
         $open = ['to' => $w->day()];
         $before = $during = $off = BigDecimal::zero();
         $by = $loose = [];
@@ -168,11 +173,12 @@ final class Statements
     /** @return array<string, mixed> */
     public static function trial(Books $b, DateRange $range): array
     {
-        $w = $b->withCash($b->during('books', $range));
+        $w = Tax\HiddenTax::window($b, $b->withCash($b->during('books', $range)));
         $out = $b->frame('trial', $w) + ['columns' => ['opening' => 'رصيد أوّل الفترة', 'debit' => 'مدين', 'credit' => 'دائن', 'closing' => 'رصيد آخر الفترة'], 'figures' => null, 'gaps' => [], 'lines' => []];
         if ($w->stop !== null) return $out;
 
-        $accounts = $b->ledger->accounts($w->range->from(), $w->range->to());
+        $accounts = Tax\HiddenTax::fold($b, $b->ledger->accounts($w->range->from(), $w->range->to()), true);
+        if ($accounts === null) return $b->frame('trial', Tax\HiddenTax::stopped($w)) + $out;
         $lines = [];
         $sum = array_fill_keys(array_keys($out['columns']), BigDecimal::zero());
         foreach ($accounts as $a) {
@@ -194,13 +200,13 @@ final class Statements
     /** ما الذي زاد النقدَ وما الذي نقّصه: الأطرافُ الأخرى لقيود النقد، دائنٌ ناقص مدين كي يُقرأ الداخلُ موجباً @return array<string, mixed> */
     public static function cashFlow(Books $b, DateRange $range): array
     {
-        $w = $b->withCash($b->during('books', $range));
+        $w = Tax\HiddenTax::window($b, $b->withCash($b->during('books', $range)));
         $out = $b->frame('cashflow', $w) + ['columns' => ['amount' => 'المبلغ'], 'figures' => null, 'gaps' => [], 'lines' => []];
         if ($w->stop !== null) return $out;
 
         [$from, $to] = [$w->range->from(), $w->range->to()];
         $opening = $closing = BigDecimal::zero();
-        $sides = [];
+        $sides = $others = [];
         foreach ($b->ledger->sources as $s) {
             $cash = $b->ledger->idsOf($s, [AccountKinds::CASH]);
             if ($cash === []) continue;
@@ -216,9 +222,12 @@ final class Statements
             foreach ($rows as $x) {
                 $kind = $b->ledger->account((string) $s->id, $x->account === null ? null : (int) $x->account)['kind'];
                 $kind = AccountKinds::known($kind) ? (string) $kind : '';
+                if (! Tax\HiddenTax::is($b, (string) $s->id, $x->account === null ? null : (int) $x->account) && ! Ledger::decimal($x->amount)->isZero()) $others[$kind] = true;
                 $sides[$kind] = ($sides[$kind] ?? BigDecimal::zero())->plus(Ledger::decimal($x->amount));
             }
         }
+
+        foreach ($sides as $kind => $v) if (! $v->isZero() && Tax\HiddenTax::alone($b, (string) $kind, $others)) return $b->frame('cashflow', Tax\HiddenTax::stopped($w)) + $out;
 
         $lines = [self::line('opening', 'total', 'النقد في الدفتر أوّلَ الفترة', ['amount' => $b->text($opening)])];
         $net = BigDecimal::zero();
@@ -277,7 +286,7 @@ final class Statements
     /** @param array<string, ?string> $amounts @param array<string, string>|null $open @return array<string, mixed> */
     private static function account(AccountBalance $a, array $amounts, ?array $open, ?string $note = null): array
     {
-        return self::line('account:' . $a->key, 'account', $a->name, $amounts, $a->code, $note, $open === null ? null : ['account' => $a->key] + $open);
+        return self::line('account:' . $a->key, 'account', $a->name, $amounts, $a->code, $note, $open === null || $a->source === '' ? null : ['account' => $a->key] + $open);   // بلا مصدر = حساباتٌ جُمعت لأن فيها محجوباً
     }
 
     /** @param array<array-key, AccountBalance> $loose @return array<string, mixed>|null */

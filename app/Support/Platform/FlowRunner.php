@@ -337,6 +337,7 @@ class FlowRunner
                     $old = $m->{$field['col']};
                     $m->{$field['col']} = (string) ($a['value'] ?? '');
                     try {
+                        \App\Support\Finance\Closing\PeriodLock::check($m);   // الحفظُ الصامت لا يبلغه قفلُ الفترة
                         $m->saveQuietly();   // بلا إطلاق مسارات جديدة — حماية من الحلقات
                     } catch (\Throwable $e) {
                         // ردّه حارسُ السجلّ: يُعاد كما كان كي لا يحفظه إجراءٌ تالٍ، ويظهر الرفضُ في سجلّ المسار

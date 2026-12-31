@@ -82,6 +82,7 @@ class AppServiceProvider extends ServiceProvider
 
         // خريطةُ الأعمدة المخبوءة تُفرَّغ مع كلِّ DDL ومع نهاية الهجرات (PERF-05) — لا تكذب بعد migrate
         \App\Support\Platform\SchemaCache::register();
+        \App\Support\Finance\Closing\PeriodLock::register();
 
         // `@cspNonce` ⇐ `nonce="…"` بـnonce هذا الطلب (بند الدَّين #12 · FE-03): كلُّ
         // `<script>` مضمَّنٍ في قالبٍ يحمله، وإلا حجبته السياسةُ المفروضة. والمصدرُ

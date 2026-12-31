@@ -112,7 +112,7 @@ trait MirrorFixture
         foreach (['accounts', 'journals', 'ledger', 'reconciles', 'payments'] as $e) {
             $key = ['connection_id' => ($s ?? $this->src)->connection_id, 'entity' => $e . '@' . ($s ?? $this->src)->odoo_id];   // مؤشّرٌ لكلِّ شركة
             DB::table('odoo_sync_cursors')->where($key)->delete();
-            DB::table('odoo_sync_cursors')->insert($key + ['id' => (string) Str::uuid(), 'complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('odoo_sync_cursors')->insert($key + ['id' => (string) Str::uuid(), 'complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'transform_version' => \App\Support\Sources\Odoo\ReadModels::version($e), 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 

@@ -126,6 +126,10 @@ class HubBackup extends Command
         'alert_instances',
         // صفٌّ لكل نتيجةٍ عولجت وآخرُ مهمّةٍ لها — ذاكرةُ منع التكرار، فتُنسخ مع المهام
         'remediation_links',
+        'payment_watch_limits',   // حدُّ الدفعة الكبيرة لكلِّ شركة، كتبه المالك
+        'books_closings',   // من أقفل الفترةَ ومن أعاد فتحَها
+        'books_account_kinds',   // نوعُ كلِّ حسابٍ كما قاله إنسان
+        'books_findings',   // قرارُ إنسانٍ في ملاحظة دفاتر، وسببُه
         // ── Control Plane: Phase 6 (WP-6.2) ── وصلُ الأدلّة بالحادثة: قرارُ إنسانٍ
         // («هذا الخطأُ دليلٌ في تلك الحادثة») لا تليمتري يُعاد اشتقاقُه — ومصدرُه
         // (audits المختومة، والأحداثُ الأمنية المشتقّة) لا يُعيد بناءه، فيُنسخ خاماً.
@@ -318,6 +322,7 @@ class HubBackup extends Command
         'odoo_accounts', 'odoo_ledger_lines', 'odoo_reconciles', 'odoo_journals', 'odoo_payments',
         'odoo_stock_levels', 'odoo_purchase_orders', 'odoo_purchase_order_lines',
         'odoo_sync_cursors', 'odoo_sync_runs', 'odoo_sync_rejects', 'odoo_checks',
+        'books_checks',   // متى فُحصت كلُّ سنةٍ وبمَ أجابت: يُعاد كلَّ صباح
         'record_locks', 'share_views',   // أقفالُ تحريرٍ تنتهي بدقائق، وسجلُّ مشاهداتِ روابط المشاركة
         'report_exports',   // ملفُّ تقريرٍ يُحذف بعد يومٍ من طلبه، ومحتواه ليس في النسخة
         // (الطور ٢ · WP-2.2) دلاءُ قياس طلبات HTTP — تليمتريا لا سجلُّ أعمال:

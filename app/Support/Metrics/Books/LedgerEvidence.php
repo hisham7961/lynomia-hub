@@ -36,6 +36,8 @@ final class LedgerEvidence
         // نافذةُ القائمة نفسُها: من يومٍ إلى يوم، أو الرصيدُ في نهاية يوم
         $w = ($open['from'] ?? null) === null ? $b->at('books', $open['to']) : $b->during('books', DateRange::of($open['from'], $open['to'], 'days'));
         if (! $b->cash && ! self::besideCash($b, $account, $section, $open)) $w = $b->withCash($w);
+        // سطورٌ فيها ضريبةٌ محجوبة، أو من نوعٍ جُمع لأجلها
+        if ($w->stop === null && Tax\HiddenTax::closes($b, $account, $section === null ? null : ($section === AccountKinds::UNPLACED ? [''] : self::kinds($section)))) $w = Tax\HiddenTax::stopped($w);
         $out = ['state' => $w->stop ?? 'ok', 'reason' => $w->stop === null ? null : Unavailable::text($w->stop, $w->detail), 'notes' => $w->notes, 'complete_through' => $w->through,
             'label' => self::label($b, $account, $section), 'debit' => null, 'credit' => null, 'total' => null, 'rows' => new LengthAwarePaginator([], 0, $per, $page)];
         if ($w->stop !== null) return $out;

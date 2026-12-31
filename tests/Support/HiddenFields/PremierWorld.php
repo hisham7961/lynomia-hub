@@ -20,6 +20,8 @@ use App\Models\User;
 use App\Support\Ai\Workforce\Judge;
 use App\Support\Ai\Workforce\Orders;
 use App\Support\Ai\Workforce\Staff;
+use App\Support\Insights\Books\Audit\BooksAudit;
+use App\Support\Insights\Changes\ChangeCatalogue;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\RiskClosure;
@@ -40,6 +42,11 @@ use App\Support\Insights\Strategy\Entry\EntryDesk;
 use App\Support\Insights\Strategy\Entry\Questions;
 use App\Support\Insights\Strategy\Worth\WorthDesk;
 use App\Support\Insights\Strategy\Flow\Stages;
+use App\Support\Finance\Closing\Closings;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Books\Tax\RecordedTax;
+use App\Support\Metrics\Books\Kinds\KindTotals;
+use App\Support\Metrics\Commerce\OrderMargins;
 use App\Support\Metrics\Planning\Basis;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Metrics\Planning\CashFloor;
@@ -61,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|company(sales|books|outlook|customers|stock)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.quality|ai\.workforce|connect|mobile\.ops\.(law|connect|books|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -72,7 +79,7 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
@@ -86,10 +93,17 @@ final class PremierWorld
         $w->item(11, 'كريم الشمس');
         $w->stock(11, '6');
         $w->customer(7, 'صيدليةُ الواحة');
-        foreach (['2026-05-02', '2026-06-12', '2026-07-22', '2026-08-20'] as $d) $w->order($d, [[11, '5000', ['quantity' => '45']]]);
+        foreach (['2026-05-02', '2026-06-12', '2026-07-22', '2026-08-20'] as $d) $w->order($d, [[11, '5000', ['quantity' => '45', 'unit_cost' => '61']]]);
         $w->invoice('2026-08-20', '5000', [[11, '5000']]);
         $w->payment('2026-08-22', '1000');
+        $w->entry('2026-05-02', [[4, '0', '20'], [2, '20', '0']], ['state' => 'draft', 'move_name' => 'مسودة قديمة']);
+        // فاتورةٌ ضريبتُها 83 وفي قيدها 89، ومثلُها فرقٌ في مطابقة أودو
+        $w->account(70, '2300', 'ضريبة مستحقّة', 'liability_current');
+        $w->invoice('2026-08-21', '5000', [[11, '5000']], ['odoo_id' => 990001, 'amount_tax' => '83', 'amount_total' => '5083']);
+        $w->entry('2026-08-21', [[70, '0', '89', ['tax_odoo_id' => 1, 'tax_name' => 'ضريبة', 'tax_group_odoo_id' => 1, 'tax_group_name' => 'أساسية']], [2, '89', '0']], ['move_odoo_id' => 990001, 'move_type' => 'out_invoice']);
+        $w->partner(8, 'شركةُ التوريد');
         CashFloor::set($owner, $co, '700');
+        BooksAudit::run($co);
         BudgetPlan::save($owner, $co, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '900']), null, '');
 
         // الخطة: هدفٌ ومبادرةٌ لها مشروعٌ من سجلّات العالَم، ومراجعة
@@ -218,14 +232,15 @@ final class PremierWorld
         $c = "company=$co";
         [$src, $connection] = [$odoo->id, $odoo->connection_id];
         $span = 'from=2026-08-01&to=2026-08-31';
+        $finding = (string) DB::table('books_findings')->where('company_id', $co)->orderBy('id')->value('id');
         $say = fn (string $u, array $of) => array_map(fn ($x) => sprintf($u, $x), $of);
-        $sheets = array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS);
+        $sheets = [...array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS), ...array_keys(KindTotals::SHEETS), RecordedTax::SHEET];
         $sides = array_keys(\App\Support\Metrics\Books\Aging::SIDES);
         $metrics = [\App\Support\Metrics\MetricRegistry::CONFIRMED];
         $m = '/api/mobile/v1/ops';
         $duties = ['obligations', 'compliance', 'licenses', 'files', 'contracts', 'policies', 'issues'];
         $records = array_merge(...array_map(fn ($k) => isset($ids[$k]) ? array_map(fn ($id) => "$m/compliance/$k/$id", $ids[$k]) : [], array_unique([...array_keys(DutyBook::SOURCES), ...$duties])));
-        $runs = ['profit', 'balance', 'trial', 'cashflow', 'receivable', 'payable', 'receipts', 'cash', 'sales_confirmed', 'sales_invoiced', 'classes', 'customers', 'lapsed', 'stock'];
+        $runs = ['profit', RecordedTax::SHEET, 'order_margin', ...array_keys(KindTotals::SHEETS), 'balance', 'trial', 'cashflow', 'receivable', 'payable', 'receipts', 'cash', 'sales_confirmed', 'sales_invoiced', 'classes', 'customers', 'lapsed', 'stock'];
 
         return [
             'companysales.index' => ["/company-sales?$c"], 'companysales.classes' => ["/company-sales/classes?$c"],
@@ -235,7 +250,15 @@ final class PremierWorld
             'companyoutlook.index' => ["/company-outlook?$c", "/company-outlook?$c&delay=30"], 'companyoutlook.budget' => ["/company-outlook/budget?$c&basis=" . Basis::SALES . '&year=2026-01'],
             'companycustomers.index' => ["/company-customers?$c"], 'companycustomers.records' => $say("/company-customers/list?$c&list=%s", ['lapsed', 'all', 'loyal']),
             'companystock.index' => ["/company-stock?$c"], 'companystock.item' => ["/company-stock/item?$c&item=p:$connection:11"],
-            'sources.quality' => ["/source-quality?$c"],
+            'sources.quality' => ["/source-quality?$c"], 'sources.months' => $say("/source-quality/months?$c&figure=%s", array_keys(\App\Support\Sources\SourceMonths::FIGURES)),
+            'companybooks.audit' => $say("/company-books/audit?$c&state=%s", array_keys(\App\Support\Insights\Books\Audit\BooksFindings::STATES)), 'companybooks.finding' => ["/company-books/audit/$finding"],
+            'companychanges.index' => ["/company-changes?$c"], 'companychanges.show' => $say("/company-changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
+            'closing.index' => ["/finance-closing?$c"], 'mobile.ops.closing' => ["$m/closing?$c"], 'mobile.ops.exchange_rates' => ["$m/exchange-rates"],
+            'pricing' => ['/pricing', "/pricing?view=orders&$c&period=custom&from=2026-05-01&to=2026-08-31"],
+            'companybooks.kinds' => ["/company-books/kinds?$c", "/company-books/kinds?$c&side=income"], 'mobile.ops.books.kinds' => ["$m/books/kinds?$c"],
+            'mobile.ops.sources' => ["$m/sources?$c"], 'mobile.ops.sources.months' => ["$m/sources/months?$c"],
+            'mobile.ops.books.audit' => ["$m/books/audit?$c"], 'mobile.ops.books.audit.finding' => ["$m/books/audit/$finding"],
+            'mobile.ops.changes' => ["$m/changes?$c"], 'mobile.ops.changes.one' => $say("$m/changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
             'strategy.index' => ["/strategy?$c"], 'strategy.show' => ["/strategy/$plan"], 'strategy.edit' => ["/strategy/$plan/edit"], 'strategy.difference' => ["/strategy/$plan/difference"], 'strategy.review' => ["/strategy/$plan/review/$review"],
             'reportcenter.show' => $say("/report-center/%s?$c", $runs),
             'ai.workforce.show' => ["/ai/workforce/$staff"],

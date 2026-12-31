@@ -101,6 +101,7 @@ use Illuminate\Support\Facades\Route;
      */
     Route::get('admin/currency-rates', [\App\Http\Controllers\Web\CurrencyRateController::class, 'index'])->name('currency.rates');
     Route::post('admin/currency-rates', [\App\Http\Controllers\Web\CurrencyRateController::class, 'store'])->name('currency.rates.store');
+    Route::post('admin/currency-rates/file', [\App\Http\Controllers\Web\CurrencyRateController::class, 'file'])->middleware('throttle:10,1')->name('currency.rates.file');
     Route::delete('admin/currency-rates/{id}', [\App\Http\Controllers\Web\CurrencyRateController::class, 'destroy'])->name('currency.rates.destroy');
     Route::get('admin/quality', [QualityController::class, 'index'])->name('quality.index');
     Route::post('admin/quality/merge', [QualityController::class, 'merge'])->name('quality.merge');

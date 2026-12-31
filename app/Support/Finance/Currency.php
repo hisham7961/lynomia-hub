@@ -126,6 +126,7 @@ class Currency
                 'as_of' => substr((string) $r->as_of, 0, 10),
                 'rate' => (float) $r->rate,
                 'pair' => [trim((string) $r->from_cur), trim((string) $r->to_cur)],   // كما كُتبا
+                'source' => $r->source === null ? null : (string) $r->source,
                 'raw' => (string) $r->rate,   // نصُّ القاعدة لمن يحسب بالعشريّ (`Money\HubExchangeRates`)
             ];
         }
@@ -238,13 +239,13 @@ class Currency
     /**
      * الأسعارُ المسجَّلةُ كما هي، نصوصاً عشريّةً — لمحوِّل `App\Support\Money` الذي لا يقبل عائماً.
      *
-     * @return list<array{from: string, to: string, as_of: string, rate: string}>
+     * @return list<array{from: string, to: string, as_of: string, rate: string, source: ?string}>
      */
     public static function quotes(): array
     {
         $out = [];
         foreach (self::all() as $rows) {
-            foreach ($rows as $r) $out[] = ['from' => $r['pair'][0], 'to' => $r['pair'][1], 'as_of' => $r['as_of'], 'rate' => $r['raw']];
+            foreach ($rows as $r) $out[] = ['from' => $r['pair'][0], 'to' => $r['pair'][1], 'as_of' => $r['as_of'], 'rate' => $r['raw'], 'source' => $r['source']];
         }
 
         return $out;
