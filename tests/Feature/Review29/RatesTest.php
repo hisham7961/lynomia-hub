@@ -31,7 +31,7 @@ class RatesTest extends TestCase
     public function test_يومُ_السعر_يُحفظ_يوماً_أو_يُرفض_مهما_كُتب(): void
     {
         foreach (['yesterday', '1 March 2026', '03/01/2026'] as $day) {
-            $this->actingAs($this->owner)->from('/admin/currency-rates')->post('/admin/currency-rates', ['from_cur' => 'USD', 'to_cur' => 'KWD', 'rate' => '0.3071', 'as_of' => $day, 'source' => 'بنك الكويت المركزي'])->assertRedirect();
+            $this->actingAs($this->owner)->identityConfirmed()->from('/admin/currency-rates')->post('/admin/currency-rates', ['from_cur' => 'USD', 'to_cur' => 'KWD', 'rate' => '0.3071', 'as_of' => $day, 'source' => 'بنك الكويت المركزي'])->assertRedirect();
         }
         foreach (DB::table('currency_rates')->pluck('as_of') as $d) $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}/', (string) $d);
     }
@@ -51,7 +51,7 @@ class RatesTest extends TestCase
 
     public function test_وسعرٌ_أصغرُ_من_خانات_العمود_يُرفض_ولا_يُحفظ_صفراً(): void
     {
-        $this->actingAs($this->owner)->from('/admin/currency-rates')->post('/admin/currency-rates', ['from_cur' => 'USD', 'to_cur' => 'KWD', 'rate' => '0.00000000001', 'as_of' => '2026-03-01', 'source' => 'نشرة'])->assertRedirect();
+        $this->actingAs($this->owner)->identityConfirmed()->from('/admin/currency-rates')->post('/admin/currency-rates', ['from_cur' => 'USD', 'to_cur' => 'KWD', 'rate' => '0.00000000001', 'as_of' => '2026-03-01', 'source' => 'نشرة'])->assertRedirect();
         $this->assertSame(0, DB::table('currency_rates')->count());
     }
 

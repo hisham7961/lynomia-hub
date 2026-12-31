@@ -57,6 +57,25 @@ class PublishedRatesTest extends TestCase
         $this->get('/admin/currency-rates')->assertOk()->assertSee('بنك الكويت المركزي');
     }
 
+    /** قرارُ المالك: السعرُ الواحدُ وحذفُه كالملفّ، بتأكيد الهويّة. والحقُّ يُسأل أوّلاً، وما كُتب يعود بعد التأكيد */
+    public function test_one_rate_is_written_or_deleted_only_after_identity_is_confirmed(): void
+    {
+        $ask = $this->enter(['note' => 'نشرةُ الصباح'])->assertRedirectContains('stepup')->headers->get('Location');
+        $this->assertSame(0, DB::table('currency_rates')->count());
+        $this->get($ask)->assertOk();
+        $this->post(route('stepup.verify'), ['answer' => 'Secret!2026x', 'next' => '/admin/currency-rates', 'typed' => \Illuminate\Support\Str::after((string) $ask, 'typed=')]);
+        $this->get('/admin/currency-rates')->assertOk()->assertSee('value="نشرةُ الصباح"', false)->assertSee('value="0.3071"', false);
+
+        $this->identityConfirmed();
+        $this->enter()->assertSessionHas('ok');
+        $id = DB::table('currency_rates')->value('id');
+        $this->withSession(['stepup.ok_until' => 0])->from('/admin/currency-rates')->delete("/admin/currency-rates/{$id}")->assertRedirectContains('stepup');
+        $this->assertNull(DB::table('currency_rates')->value('deleted_at'));
+        $this->actingAs($this->viewer)->delete("/admin/currency-rates/{$id}")->assertForbidden();
+        $this->actingAs($this->owner)->identityConfirmed()->delete("/admin/currency-rates/{$id}")->assertSessionHas('ok');
+        $this->assertNotNull(DB::table('currency_rates')->value('deleted_at'));
+    }
+
     public function test_a_file_is_kept_whole_or_not_at_all(): void
     {
         $this->identityConfirmed();
@@ -89,6 +108,7 @@ class PublishedRatesTest extends TestCase
 
     public function test_the_rate_said_is_the_rate_that_converts(): void
     {
+        $this->identityConfirmed();
         $this->enter(['as_of' => '2026-01-05', 'rate' => '0.30']);
         $this->enter(['as_of' => '2026-03-01', 'rate' => '0.3071']);
         DB::table('currency_rates')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'from_cur' => 'EUR', 'to_cur' => 'KWD', 'rate' => '0.33', 'as_of' => '2026-03-05', 'source' => RateBook::NO_SOURCE, 'created_at' => now(), 'updated_at' => now()]);

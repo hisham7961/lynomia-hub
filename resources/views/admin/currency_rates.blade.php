@@ -42,12 +42,12 @@
     <h3>سعرٌ جديد <small>أو تصحيحُ سعرِ تاريخٍ قائم</small></h3>
     <form method="POST" action="{{ route('currency.rates.store') }}">
         @csrf
-        <label>من عملة <input class="inp" name="from_cur" required maxlength="12" placeholder="USD"></label>
-        <label>إلى <input class="inp" name="to_cur" required maxlength="12" value="{{ $base }}"></label>
-        <label>السعر <input class="inp" name="rate" required type="number" step="0.0000000001" min="0.0000000001" placeholder="0.3070"></label>
-        <label>يسري من <input class="inp" name="as_of" required type="date" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}"></label>
+        <label>من عملة <input class="inp" name="from_cur" required maxlength="12" value="{{ old('from_cur') }}" placeholder="USD"></label>
+        <label>إلى <input class="inp" name="to_cur" required maxlength="12" value="{{ old('to_cur', $base) }}"></label>
+        <label>السعر <input class="inp" name="rate" required type="number" step="0.0000000001" min="0.0000000001" value="{{ old('rate') }}" placeholder="0.3070"></label>
+        <label>يسري من <input class="inp" name="as_of" required type="date" max="{{ now()->toDateString() }}" value="{{ old('as_of', now()->toDateString()) }}"></label>
         <label>المصدر <input class="inp" name="source" required maxlength="60" value="{{ old('source') }}" placeholder="بنك الكويت المركزي">@error('source')<span class="ferr" role="alert">{{ $message }}</span>@enderror</label>
-        <label class="wide">ملاحظة <input class="inp" name="note" maxlength="300"></label>
+        <label class="wide">ملاحظة <input class="inp" name="note" maxlength="300" value="{{ old('note') }}"></label>
         <button class="btn p">حفظ السعر</button>
     </form>
 </section>

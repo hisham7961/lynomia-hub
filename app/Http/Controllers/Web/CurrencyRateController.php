@@ -74,6 +74,8 @@ class CurrencyRateController extends Controller
             return back()->with('err', 'العملةُ نفسُها لا تُصرَف بنفسِها — سعرُها واحدٌ دائماً.');
         }
 
+        if ($stop = hub_require_stepup(keepForm: true)) return $stop;   // كالملفّ: السعرُ يحكم تحويلَ كلِّ مبلغ
+
         $asOf = substr((string) $d['as_of'], 0, 10);
         $key = ['from_cur' => trim($d['from_cur']), 'to_cur' => trim($d['to_cur']), 'as_of' => $asOf];
 
@@ -128,6 +130,7 @@ class CurrencyRateController extends Controller
 
         $row = DB::table('currency_rates')->where('id', $id)->whereNull('deleted_at')->first();
         abort_unless($row, 404);
+        if ($stop = hub_require_stepup()) return $stop;
 
         // حذفٌ ناعم: التاريخُ يُحفَظ — ومجاميعُ الأمسِ كانت تقرأ هذا السعر
         DB::table('currency_rates')->where('id', $id)->update(['deleted_at' => now()]);
