@@ -114,4 +114,44 @@ class MobileSecretAndKeptReplyTest extends TestCase
             foreach ([substr($try, 0, 14), substr($this->a['refresh_token'], 0, 14), substr($n['refresh_token'], 0, 14)] as $s) $this->assertStringNotContainsString($s, $all, $t);
         }
     }
+
+    /** `hub_client_ids` يقرأ العضويّاتِ من `client_memberships` لا من عمود `clients`: إنهاؤها يغيّر ما يُرى ولا تراه البصمة */
+    public function test_ending_a_client_membership_makes_the_kept_reply_bare(): void
+    {
+        $this->in();
+        [$x, $y] = [Client::create(['name' => 'س']), Client::create(['name' => 'ص'])];
+        foreach ([$x, $y] as $c) \App\Models\ClientMembership::create(['user_id' => $this->employee->id, 'client_id' => $c->id, 'status' => 'active']);
+        $body = ['title' => 'مهمّةُ العميل', 'clientId' => $x->id];
+        $this->ask('POST', 'tasks', $body)->assertCreated();
+        $before = hub_client_ids($this->employee->fresh());
+        \App\Models\ClientMembership::where('client_id', $x->id)->firstOrFail()->update(['status' => 'suspended']);
+        $this->assertNotEquals($before, hub_client_ids($this->employee->fresh()));
+        $this->travel(2)->seconds();
+        $again = $this->ask('POST', 'tasks', $body)->assertCreated()->assertHeader('X-Idempotent-Replay', 'true');
+        $this->assertNull($again->json('data.title'), $again->getContent());
+    }
+
+    /** من يرى مشاريعَه وحدَها: مشروعٌ أنشأه بنفسه لا يُفرغ ردَّه، وإخراجُه من مشروعٍ يُفرغه */
+    public function test_a_person_of_his_projects_only(): void
+    {
+        $this->in();
+        Role::whereKey($this->employee->role_id)->firstOrFail()->update(['scope' => 'proj']);
+        $p = \App\Models\Project::create(['name' => 'مشروع', 'members' => [$this->employee->id], 'status' => 'نشط']);
+        $body = ['title' => 'مهمّة', 'projectId' => $p->id];
+        $this->ask('POST', 'tasks', $body)->assertCreated();
+        $this->assertSame('مهمّة', $this->ask('POST', 'tasks', $body)->json('data.title'));
+        $p->fresh()->update(['members' => []]);
+        $this->travel(6)->minutes();
+        $this->assertNull($this->ask('POST', 'tasks', $body)->assertHeader('X-Idempotent-Replay', 'true')->json('data.title'));
+    }
+
+    /** `status` و`code` داخل السجلّ حقلان قد يُحجبان، لا رمزُ الردّ */
+    public function test_a_hidden_status_is_not_in_the_bare_reply(): void
+    {
+        $this->in();
+        $this->ask('POST', 'tasks', ['title' => 'مهمّة', 'status' => 'جديدة'])->assertCreated();
+        $this->roleChanged(['tasks' => ['status' => 'hide']]);
+        $again = $this->ask('POST', 'tasks', ['title' => 'مهمّة', 'status' => 'جديدة'])->assertHeader('X-Idempotent-Replay', 'true');
+        $this->assertNull($again->json('data.status'), $again->getContent());
+    }
 }
