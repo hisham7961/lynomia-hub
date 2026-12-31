@@ -87,6 +87,20 @@ class AskDeadlineTest extends AskReadyCase
         $this->assertTrue($r['ok'], 'ما ليس حقّاً لا يوقف سؤالاً');
     }
 
+    /** نطاقُه مشاريعُه، والمهمّةُ له بإسنادها وحدَه: تُنقل عنه والنموذجُ يكتب، ودورُه وشركاتُه كما هي */
+    public function test_ومهمّةٌ_نُقلت_عنه_بين_دورتين_كذلك(): void
+    {
+        $this->asker->role->forceFill(['scope' => 'proj'])->save();
+        $task = (string) \Illuminate\Support\Str::uuid();
+        DB::table('tasks')->insert(['id' => $task, 'title' => 'تجهيزُ العقد', 'status' => 'جديدة', 'company_id' => $this->alpha->id, 'project_id' => \App\Models\Project::query()->where('company_id', $this->alpha->id)->value('id'),
+            'assignee_id' => $this->asker->id, 'created_at' => now(), 'updated_at' => now()]);
+        $ask = fn (?\Closure $do) => AskPipeline::ask('صِف لي العمل المسجّل', $this->asker->fresh(), new ScriptedGenerator([['kind' => 'tool', 'tool' => 'hub_list', 'args' => ['module' => 'tasks']],
+            ['kind' => 'answer', 'answer' => 'عليك «تجهيزُ العقد» [#1].', 'sources' => [1]]], onStep: $do));
+        $this->assertTrue($ask(null)['ok']);
+        $r = $ask(fn (int $n) => $n === 2 ? DB::table('tasks')->where('id', $task)->update(['assignee_id' => null]) : null);
+        $this->assertSame([AskFailures::RIGHTS_CHANGED, null, []], [$r['failure'], $r['answer'], $r['blocks']]);
+    }
+
     // ── النداءُ الحقيقيّ شكلاً (بوّابةٌ مزيَّفة) ──
 
     private function gateway(int $seconds, array &$timeouts): void

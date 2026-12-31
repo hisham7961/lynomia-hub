@@ -165,7 +165,7 @@ class MobileAskController extends Controller
                 'fields_left' => (int) ($s['fields_left'] ?? 0),
             ], (array) ($result['sources'] ?? [])),
             'figures' => array_map(self::figure(...), AskFigures::shape($u, (array) ($result['sources'] ?? []))),
-            'blocks' => array_map(fn (array $b) => array_diff_key($b, ['url' => 1]), array_values((array) ($result['blocks'] ?? []))),
+            'blocks' => array_map(fn (array $b) => array_diff_key($b, ['url' => 1, 'open' => 1]), array_values((array) ($result['blocks'] ?? []))),
             'thread' => $thread?->id,
             'request' => (string) ($result['meta']['correlation'] ?? ''),
             'waiting' => isset($result['waiting']) ? self::waiting($result['waiting']) : null,

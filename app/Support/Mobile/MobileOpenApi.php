@@ -394,7 +394,7 @@ class MobileOpenApi
                 'ok' => $env($obj(['q' => $str, 'results' => ['type' => 'array', 'items' => $ref('SearchHit')], 'count' => $int])), 'errors' => []],
             'mobile.ask.run' => ['tag' => 'ask', 'summary' => '«اسأل Hub»: سؤالٌ بلغتك يُجاب من بياناتك المُنطَّقة وحدَها، ومتابعةٌ في خيطٍ بـthread، أو عن سجلٍّ مفتوحٍ بـmodule وid، أو عن ملفٍّ مرفقٍ بـfile (وq تُترك فارغةً معهما فيصوغ الخادمُ السؤال)',
                 'body' => $ref('AskQuestion'), 'bodyAlso' => ['multipart/form-data' => $ref('AskQuestionWithFile')],
-                'ok' => $env($obj(['question' => $str, 'about' => $ref('AskAbout'), 'file' => $ref('AskFile'), 'ok' => $bool, 'answer' => $strN, 'partial' => $bool, 'failure' => $strN, 'message' => $str,
+                'ok' => $env($obj(['question' => $str, 'about' => $ref('AskAbout'), 'file' => $ref('AskFile'), 'ok' => $bool, 'answer' => $strN, 'partial' => $bool, 'failure' => MobileAskSpec::failure(), 'message' => $str,
                     'sources' => ['type' => 'array', 'items' => $obj(['n' => $int, 'module' => $strN, 'label' => $strN, 'rows' => $int,
                         'ids' => ['type' => 'array', 'items' => $str], 'complete' => $bool,
                         'partial' => $bool + ['description' => 'لم يصل المساعدَ كلُّ ما قُرئ: صفوفٌ قُصّت أو حقولٌ لم تُسلَّم'],
@@ -408,7 +408,7 @@ class MobileOpenApi
                     'threads' => ['type' => 'array', 'items' => $obj(['id' => $str, 'title' => $str, 'last_at' => $strN, 'about' => $ref('AskAbout')])]])), 'errors' => ['403']],
             'mobile.ask.threads.show' => ['tag' => 'ask', 'summary' => 'أدوارُ خيطي — والجوابُ المحفوظُ يُعاد تحقّقُه (hidden حين خرجت مصادرُه من نطاقي أو كانت عن غير الشركة المختارة، وhidden_note سببُه يُعرَض كما هو)',
                 'ok' => $env($obj(['id' => $str, 'title' => $str, 'about' => $ref('AskAbout'), 'file' => $ref('AskFile'), 'turns' => ['type' => 'array', 'items' => $obj([
-                    'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'hidden_note' => $strN, 'failure' => $strN, 'at' => $strN, 'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')]])]])),
+                    'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'hidden_note' => $strN, 'failure' => MobileAskSpec::failure(), 'at' => $strN, 'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')]])]])),
                 'errors' => ['403', '404']],
             'mobile.ask.threads.destroy' => ['tag' => 'ask', 'summary' => 'محوُ خيطي نهائيّاً',
                 'ok' => $env($obj(['deleted' => $int])), 'errors' => ['403', '404']],

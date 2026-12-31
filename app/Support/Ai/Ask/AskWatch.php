@@ -9,7 +9,7 @@ use App\Support\Access\CompanyGrants;
  * **ما يوقف سؤالاً في وسطه** (C-016 وC-017): مهلتُه الكلّيّة، وتغيُّرُ حقِّ صاحبه.
  *
  * يُسأل قبل كلِّ دورةٍ وبعدها. والحقُّ يُقرأ من القاعدة لا من هويّة الطلب المحمّلة: دورٌ عُدّل أو حسابٌ أُوقف
- * والنموذجُ يفكّر لا يظهر فيها. وما قُرئ قبل التغيير لا يُجاب منه: يقف السؤالُ كلُّه ولا يُصفّى بعضُه.
+ * والنموذجُ يفكّر لا يظهر فيها. ومعه ما قُرئ سجلّاً سجلّاً: مهمّةٌ أُسندت إلى غيره لا تظهر في دوره ولا في شركاته. وما قُرئ قبل التغيير لا يُجاب منه: يقف السؤالُ كلُّه ولا يُصفّى بعضُه.
  */
 final class AskWatch
 {
@@ -26,6 +26,11 @@ final class AskWatch
     private readonly ?string $rights;
 
     private int $rounds = 0;
+
+    /** @var list<array<string, mixed>> ما قُرئ حتى الآن، بما يكفي لإعادة فحصه */
+    private array $read = [];
+
+    private int $known = 0;
 
     public function __construct(private readonly User $user, int $seconds)
     {
@@ -49,10 +54,21 @@ final class AskWatch
         return $this->until - $now >= $need;
     }
 
-    /** أهو صاحبُ الحقِّ نفسِه الذي بدأ السؤال؟ */
+    /** ما زاد في السياق بعد آخرِ مرّة. ويُسجَّل فورَ قراءته: حقولُه حقولُ لحظتها @param list<array<string, mixed>> $sources `AskContext::sources()` */
+    public function read(array $sources): void
+    {
+        $new = array_slice($sources, $this->known);
+        $this->known = count($sources);
+        if ($new !== [] && $this->user->exists) array_push($this->read, ...AskMemory::sourcesOf($this->user, $new));
+    }
+
+    /** أهو صاحبُ الحقِّ نفسِه الذي بدأ السؤال، وكلُّ ما قُرئ ما زال يفتح له؟ */
     public function sameReader(): bool
     {
-        return $this->rights() === $this->rights;
+        if ($this->rights() !== $this->rights) return false;
+        if ($this->read === [] || ($u = User::query()->with('role')->find($this->user->getKey())) === null) return true;
+
+        return AskMemory::stillReads($u, $this->read);
     }
 
     /** ما يحدّد ما يقرؤه، من القاعدة الآن. وهويّةٌ في الذاكرة لا صفَّ لها فلا يُقارن لها شيء */
