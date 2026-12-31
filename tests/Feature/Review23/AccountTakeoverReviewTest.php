@@ -233,4 +233,25 @@ class AccountTakeoverReviewTest extends TestCase
         $this->get($next)->assertOk()->assertSee('مكتوبٌ من قبل')->assertSee('typed@test.local')->assertDontSee('Fresh!2026xyz');
         $this->get($next)->assertOk()->assertDontSee('مكتوبٌ من قبل');       // مرّةً واحدة
     }
+
+    /** دورُ المشاريع يكشف حقلاً لا يراه المانح: يُمنح إن كان لا يقرأ به سجلاً، ولا يُمنح إن كان يكتبه */
+    public function test_الحقلُ_المحجوبُ_عن_المانح_لا_يُفتح_بدورٍ_يكتبه(): void
+    {
+        $hr = $this->person('hr', ['matrix' => ['hr' => ['v' => 1, 'a' => 1, 'e' => 1, 'staffAccounts' => 1]]]);
+        $role = fn (string $name, array $ops) => Role::create(['name' => $name, 'scope' => 'proj', 'flags' => [], 'matrix' => ['hr' => $ops]]);
+        $this->assertSame('hide', hub_field_mode($hr, 'hr', 'salary'));
+        $this->assertNull(Escalation::beyondRole($hr, $role('يرى', ['v' => 1, 'fieldsec' => 1])));
+        $this->assertStringContainsString('حقل', (string) Escalation::beyondRole($hr, $role('يكتب', ['v' => 1, 'a' => 1, 'fieldsec' => 1])));
+    }
+
+    public function test_حسابُ_الموظف_يرث_حصرَ_فاتحه_بالعملاء(): void
+    {
+        $mine = Client::create(['name' => 'عميلي']);
+        $hr = $this->person('hr', ['matrix' => ['clients' => ['v' => 1], 'hr' => ['v' => 1, 'e' => 1, 'staffAccounts' => 1]]]);
+        ClientMembership::create(['client_id' => $mine->id, 'user_id' => $hr->id, 'role' => 'viewer', 'status' => 'active']);
+        $give = Role::create(['name' => 'قارئ عملاء', 'scope' => 'all', 'flags' => [], 'matrix' => ['clients' => ['v' => 1]]]);
+        $emp = Employee::create(['name' => 'جديد', 'email' => 'fresh@test.local', 'status' => 'نشط']);
+        $this->stepped($hr)->post(route('staff.account', $emp), ['role_id' => $give->id])->assertSessionHasNoErrors();
+        $this->assertSame([$mine->id], hub_client_ids($emp->fresh()->user));
+    }
 }
