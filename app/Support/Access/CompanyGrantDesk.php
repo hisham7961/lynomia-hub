@@ -8,6 +8,7 @@ use App\Models\UserCompanyGrant;
 use App\Models\UserCompanyPermission;
 use App\Support\Platform\SchemaCache;
 use App\Support\Security\Escalation;
+use App\Support\Security\StepUp;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -189,6 +190,7 @@ final class CompanyGrantDesk
             $to = User::lockForUpdate()->with('role')->findOrFail($to->id);
             CompanyGrants::forget();
             if ($no = self::barred($by, $to) ?? self::actsNotToTake($to, $company, $module, $ops, $until)) return $no;
+            StepUp::demand('users.grants.allow');      // بعد الحقّ وقبل الكتابة: جلسةٌ مسروقة لا توزّع صلاحيات
             UserCompanyPermission::query()->standing()->where('user_id', $to->id)->where('company_id', $company)->where('module', $module)
                 ->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => self::REPLACED]);
             UserCompanyPermission::query()->create(['user_id' => $to->id, 'company_id' => $company, 'module' => $module, 'ops' => $ops,

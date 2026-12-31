@@ -112,7 +112,8 @@ final class Escalation
 
         return self::beyondFlags($actor, $role, [...RoleController::RISKY_FLAGS, ...self::GUARDED_FLAGS])
             ?? self::beyondCells($actor, $role, self::GUARDED, $idle)
-            ?? ($idle('hr') ? null : self::beyondPay($actor, $target));
+            ?? ($idle('hr') ? null : self::beyondPay($actor, $target))
+            ?? self::beyondActs($actor, $target);
     }
 
     /** أتجمعهما شركة؟ حسابٌ لا يجمعه شيءٌ بالمدير المحصور لا يعدّله ولا يحذفه */
@@ -246,6 +247,21 @@ final class Escalation
                 if (in_array((string) $op, self::SEES, true) && $idle((string) $module)) continue;
 
                 return '«' . self::opLabel((string) $op) . '» في ' . (hub_mod((string) $module)['label'] ?? $module);
+            }
+        }
+
+        return null;
+    }
+
+    /** ما زِيد للحساب في شركةٍ بعينها (`CompanyAuthority`) من الأفعال المقيسة نفسِها، والفاعلُ لا يملكه هناك. بلا استعلامٍ لمن لا منحةَ له */
+    private static function beyondActs(User $actor, User $target): ?string
+    {
+        foreach (CompanyAuthority::added($target) as $module => $ops) {
+            $asked = [...is_array(self::GUARDED[$module] ?? []) ? self::GUARDED[$module] ?? [] : array_keys($ops), ...self::GUARDED['*']];
+            foreach (array_intersect_key($ops, array_flip($asked)) as $op => $companies) {
+                if (self::holds($actor, $module, $op) || array_diff($companies, CompanyAuthority::companies($actor, $module, $op)) === []) continue;
+
+                return '«' . self::opLabel($op) . '» في ' . (hub_mod($module)['label'] ?? $module);
             }
         }
 

@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Models\UserCompanyPermission;
 use App\Support\Platform\RecordCompany;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -122,6 +123,20 @@ final class CompanyAuthority
     }
 
     /**
+     * كلُّ ما زِيد له فوق دوره ويعمل الآن.
+     *
+     * @return array<string, array<string, list<string>>> الوحدةُ ⇒ الفعلُ ⇒ شركاتُه
+     */
+    public static function added(User $user): array
+    {
+        if (! CompanyGrants::holdsActs($user)) return [];
+        $in = [];
+        foreach (array_keys(app(self::class)->held($user)) as $module) $in[$module] = self::onlyIn($user, $module);
+
+        return array_filter($in);
+    }
+
+    /**
      * أله الفعلُ على هذا السجلّ بعينه؟ لبابٍ يسمّي سجلَّه في الطلب لا في المسار. ومن أُجيب بنعم يُسأل ثانيةً عند الكتابة.
      */
     public static function may(mixed $user, string $module, string $op, object|string|null $record): bool
@@ -190,7 +205,7 @@ final class CompanyAuthority
      */
     public static function approvers(string $module, string $recordId): array
     {
-        if (! self::grantable($module, 'approve') || ($company = RecordCompany::of($module, $recordId)) === null) return [];
+        if (! self::grantable($module, 'approve') || ! SchemaCache::hasTable('user_company_permissions') || ($company = RecordCompany::of($module, $recordId)) === null) return [];
         $ids = UserCompanyPermission::query()->standing()->where('company_id', $company)->where('module', $module)->orderBy('user_id')->get(['user_id', 'ops'])
             ->filter(fn (UserCompanyPermission $p) => in_array('approve', $p->ops, true))->pluck('user_id')->unique();
 
@@ -311,7 +326,7 @@ final class CompanyAuthority
         if ($me->leaned === []) return;
         $module = (string) constant($m::class . '::MODULE');
         $given = self::bound($module, $adding);
-        $of = array_unique([...$adding ? [] : [(string) RecordCompany::of($module, (object) $m->getRawOriginal())], (string) RecordCompany::of($module, $m)]);
+        $of = array_unique([...$adding ? [] : [(string) RecordCompany::of($module, (object) $m->getRawOriginal())], (string) RecordCompany::of($module, $m), ...RecordCompany::joined($module, $m)]);
 
         // وحدةٌ لم يُسأل عنها: أثرٌ جانبيّ. يقع كما يقع لغيره، إلا على شركةٍ غيرِ التي دخل بها ولا يملك الكتابةَ فيها بدوره
         if ($given === null) {

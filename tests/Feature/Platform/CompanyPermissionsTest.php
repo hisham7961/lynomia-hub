@@ -147,7 +147,7 @@ class CompanyPermissionsTest extends TestCase
         $this->get(route('m.index', 'banks'))->assertForbidden();
 
         // وما لا يراه وما لا وجود له: جوابٌ واحد بحروفه
-        $of = fn (string $id) => trim(strip_tags((string) preg_replace('~<(style|script)\b.*?</\1>~s', '', (string) $this->get(route('m.edit', ['fin', $id]))->assertForbidden()->getContent())));
+        $of = fn (string $id) => trim(strip_tags((string) preg_replace('~<(style|script)\b.*?</\1>|request_id: [0-9a-f-]+~s', '', (string) $this->get(route('m.edit', ['fin', $id]))->assertForbidden()->getContent())));
         $none = '00000000-0000-4000-8000-000000000000';
         $this->assertSame(str_replace($none, 'X', $of($none)), str_replace($away->id, 'X', $of($away->id)));
     }
@@ -181,6 +181,42 @@ class CompanyPermissionsTest extends TestCase
     }
 
     // ── الإضافة ──
+
+    /** الشركةُ تُؤخذ من المشروع أيضاً: مهمّةٌ تُنقل إلى مشروعِ الأخرى لا تنتقل */
+    public function test_a_task_does_not_follow_a_project_into_the_other_company(): void
+    {
+        $in = fn (Company $c) => Project::create(['name' => 'مشروع ' . $c->name_ar, 'status' => 'نشط', 'company_id' => $c->id]);
+        [$pa, $pb] = [$in($this->a), $in($this->b)];
+        $u = $this->person('t@test.local', ['tasks' => ['v' => 1], 'projects' => ['v' => 1]], [$this->a, $this->b]);
+        $this->allow($u, $this->a, 'tasks', ['a', 'e']);
+        $t = Task::create(['title' => 'مهمّة', 'project_id' => $pa->id, 'company_id' => $this->a->id, 'status' => 'جديدة']);
+        $form = ['title' => 'عُدّلت', 'projectId' => $pb->id, 'status' => 'جديدة'];
+
+        $this->actingAs($u)->put(route('m.update', ['tasks', $t->id]), $form);
+        $this->assertSame([$pa->id, $this->a->id], [$t->fresh()->project_id, $t->fresh()->company_id]);
+        $this->put(route('m.update', ['tasks', $t->id]), ['companyId' => $this->a->id] + $form);
+        $this->assertSame($pa->id, $t->fresh()->project_id);
+        $this->post(route('m.store', 'tasks'), ['title' => 'جديدةٌ هناك'] + $form);
+        $this->assertSame(0, Task::where('project_id', $pb->id)->count());
+        $this->put(route('m.update', ['tasks', $t->id]), ['projectId' => $pa->id] + $form)->assertSessionHasNoErrors();
+        $this->assertSame('عُدّلت', $t->fresh()->title);
+    }
+
+    /** نسخةٌ قديمةٌ كانت لشركته لا تعيد إليها سجلاً صار لغيرها، والمحذوفُ في الأخرى لا يُستعاد */
+    public function test_an_old_version_and_the_bin_ask_the_company_too(): void
+    {
+        $this->allow($this->kid, $this->a, 'fin', ['e', 'd']);
+        $this->actingAs($this->owner)->put(route('m.update', ['fin', $this->inA->id]), $this->form($this->inA, ['companyId' => $this->b->id, 'partner' => 'بعد النقل']))->assertSessionHasNoErrors();
+        $v = (int) DB::table('record_versions')->where('record_id', $this->inA->id)->min('version');
+        $this->actingAs($this->kid)->post(route('m.version.restore', ['fin', $this->inA->id, $v]))->assertForbidden();
+        $this->assertSame([$this->b->id, 'بعد النقل'], [$this->inA->fresh()->company_id, $this->inA->fresh()->partner]);
+        $this->actingAs($this->owner)->post(route('m.version.restore', ['fin', $this->inA->id, $v]))->assertRedirect();
+        $this->assertSame($this->a->id, $this->inA->fresh()->company_id);   // والنسخةُ نفسُها يعيدها من له الشركتان
+        $this->actingAs($this->kid);
+        $this->inB->delete();
+        $this->post(route('m.restore', ['fin', $this->inB->id]))->assertForbidden();
+        $this->assertSoftDeleted($this->inB);
+    }
 
     public function test_a_new_record_goes_to_the_granted_company_only(): void
     {
@@ -238,7 +274,7 @@ class CompanyPermissionsTest extends TestCase
         $this->assertNotContains('status', $acts($this->inB));
 
         // ويعرف الجوالُ أين له الفعل، ومن لا منحةَ له لا يصله مفتاحٌ جديد
-        $fin = fn (array $h) => collect($this->withHeaders($h)->getJson('/api/mobile/v1/schema')->assertOk()->json('modules') ?? [])->firstWhere('key', 'fin');
+        $fin = fn (array $h) => collect($this->withHeaders($h)->getJson('/api/mobile/v1/schema')->assertOk()->json('data.modules') ?? [])->firstWhere('key', 'fin');
         $mine = $fin($M);
         $this->assertFalse($mine['can']['e']);
         $this->assertSame(['e' => [$this->a->id]], $mine['can_in']);
@@ -254,7 +290,7 @@ class CompanyPermissionsTest extends TestCase
         $this->kid->role->update(['matrix' => ['fin' => ['v' => 1], 'banks' => ['v' => 1]]]);
         $this->allow($this->kid, $this->a, 'banks', ['bankPost']);
 
-        $pay = fn (BankAccount $to) => $this->actingAs($this->kid->fresh())->post(route('fin.act', $this->inA->id), ['do' => 'pay', 'amount' => 10, 'bank_id' => $to->id]);
+        $pay = fn (BankAccount $to) => $this->actingAs($this->kid->fresh())->post(route('fin.act', $this->inA->id), ['do' => 'pay', 'amount' => 10, 'bankId' => $to->id]);
         $pay($other)->assertStatus(422);
         $this->assertSame([0.0, 0.0], [(float) $other->fresh()->balance, (float) $this->inA->fresh()->paid]);
         $pay($mine)->assertRedirect();
@@ -265,12 +301,12 @@ class CompanyPermissionsTest extends TestCase
     public function test_files_follow_the_company_of_their_record(): void
     {
         Storage::fake('local');
-        $put = fn (FinDocument $d) => $this->actingAs($this->kid)->post(route('att.store'), ['module' => 'fin', 'record_id' => $d->id, 'kind' => 'مستند', 'file' => UploadedFile::fake()->create('a.pdf', 4, 'application/pdf')]);
+        $put = fn (FinDocument $d) => $this->actingAs($this->kid)->post(route('att.store'), ['module' => 'fin', 'record_id' => $d->id, 'file' => UploadedFile::fake()->create('a.pdf', 4, 'application/pdf')]);
         $put($this->inB)->assertForbidden();
         $this->assertSame(0, Attachment::count());
         $put($this->inA);
         $this->assertSame([$this->inA->id], Attachment::pluck('record_id')->all());
-        $of = Attachment::create(['module' => 'fin', 'record_id' => $this->inB->id, 'name' => 'b.pdf', 'path' => 'x/b.pdf', 'kind' => 'مستند', 'uploaded_by' => $this->owner->id]);
+        $of = Attachment::create(['module' => 'fin', 'record_id' => $this->inB->id, 'original_name' => 'b.pdf', 'name' => 'b.pdf', 'path' => 'x/b.pdf', 'kind' => 'مستند', 'uploaded_by' => $this->owner->id]);
         $this->delete(route('att.destroy', $of->id))->assertForbidden();
         $this->assertNotNull(Attachment::find($of->id));
     }
@@ -394,7 +430,7 @@ class CompanyPermissionsTest extends TestCase
         $this->actingAs($judge)->get(route('m.show', ['approvals', $first->id]))->assertOk()->assertSee(route('approvals.approve', $first->id));
         $this->get(route('morning'))->assertOk()->assertSee('قرارات تنتظر حسمك');
         $H = $this->bearer($this->mobileLogin($judge)['access_token']);
-        $this->assertSame([$first->id], array_column($this->withHeaders($H)->getJson('/api/mobile/v1/work/approvals')->assertOk()->json('data'), 'id'));
+        $this->assertSame([$first->id], array_column($this->withHeaders($H)->getJson('/api/mobile/v1/approvals')->assertOk()->json('data'), 'id'));
 
         // وما في الأخرى لا يُحسم ولو عُرف رقمُه
         $res = ApprovalService::decide((string) $other->id, 'approve', $judge, []);
@@ -406,18 +442,29 @@ class CompanyPermissionsTest extends TestCase
         $this->assertSame(['معتمد', $judge->id, 75.0], [$first->fresh()->status, $first->fresh()->decided_by, (float) $inA->fresh()->amount]);
     }
 
+    /** ما نُقل إلى الأخرى بعد الطلب لا يحسمه من يعتمد في الأولى */
+    public function test_a_record_that_moved_after_it_was_asked_is_decided_by_its_new_company(): void
+    {
+        [$asks, $judge, $inA] = $this->buying();
+        $ap = $this->ask($asks, $inA);
+        DB::table('purchases')->where('id', $inA->id)->update(['company_id' => $this->b->id]);
+        $this->actingAs($judge)->post(route('approvals.approve', $ap->id));
+        $this->assertSame(['معلّق', 50.0], [$ap->fresh()->status, (float) $inA->fresh()->amount]);
+    }
+
     public function test_approving_in_a_company_asks_for_identity_and_a_second_person(): void
     {
         [$asks, $judge, $inA] = $this->buying();
         $this->hubSetting('approval.stepup', '1');
         $one = $this->ask($asks, $inA);
-        $this->actingAs($judge)->post(route('approvals.approve', $one->id))->assertRedirect(route('stepup.show'));
+        $this->actingAs($judge)->post(route('approvals.approve', $one->id))->assertRedirectContains(route('stepup.show', [], false));
         $this->assertSame('معلّق', $one->fresh()->status);
         $this->actingAs($judge)->identityConfirmed()->post(route('approvals.approve', $one->id))->assertRedirect();
         $this->assertSame('معتمد', $one->fresh()->status);
 
         // وما طلبه بنفسه لا يعتمده
-        $own = $this->ask($judge->fresh(), $inA->fresh());
+        $this->ask($judge->fresh(), $inA->fresh());
+        $own = Approval::where('record_id', $inA->id)->where('requested_by', $judge->id)->sole();
         $res = ApprovalService::decide((string) $own->id, 'approve', $judge, []);
         $this->assertGreaterThanOrEqual(400, $res->status);
         $this->assertSame('معلّق', $own->fresh()->status);
@@ -432,6 +479,19 @@ class CompanyPermissionsTest extends TestCase
         $this->assertNull($ap->company_id);
         $this->assertSame($this->owner->id, $ap->approver_id);
         $this->assertSame([$this->owner->id], hub_approvers_for('purchases', $inA->id));
+    }
+
+    public function test_before_its_table_exists_everything_answers_by_the_role(): void
+    {
+        [$asks, , $inA] = $this->buying();
+        \Illuminate\Support\Facades\Schema::drop('user_company_permissions');
+        CompanyGrants::forget();
+        $this->assertSame([$this->owner->id], hub_approvers_for('purchases', $inA->id));
+        $this->assertSame('معلّق', $this->ask($asks, $inA)->status);
+        $this->actingAs($this->kid)->get(route('m.edit', ['fin', $this->inA->id]))->assertForbidden();
+        $this->actingAs($this->owner)->get(route('users.edit', $this->kid))->assertOk()->assertDontSee('id="acts"', false);
+        $this->get(route('access.index', ['user' => $this->kid->id]))->assertOk();
+        $this->post(route('users.grants.allow', $this->kid), ['co' => $this->a->id])->assertNotFound();
     }
 
     // ── الكلفة وصدقُ الجمع ──
@@ -463,7 +523,9 @@ class CompanyPermissionsTest extends TestCase
 
     public function test_nobody_without_a_grant_pays_for_it_and_who_has_one_pays_once(): void
     {
+        CompanyGrants::holdsActs($this->viewer);      // شكلُ الجداول محفوظٌ بين الطلبات
         $asked = function (User $u): array {
+            $u->load('role');
             $this->app->forgetScopedInstances();
             $n = ['rights' => 0, 'all' => 0];
             DB::listen(function ($q) use (&$n) {
@@ -480,7 +542,7 @@ class CompanyPermissionsTest extends TestCase
         };
         // قراءةُ المنح الواحدة القائمة من قبل (`CompanyGrants`) وفيها عددُ الأفعال
         $this->assertSame(['rights' => 1, 'all' => 1], $asked($this->viewer));
-        $this->assertSame(['rights' => 1 + 1 + 1, 'all' => 1 + 1 + 1], $asked($this->kid));
+        $this->assertSame(['rights' => 2, 'all' => 2], $asked($this->kid));
     }
 
     public function test_a_list_asks_once_whatever_its_rows(): void

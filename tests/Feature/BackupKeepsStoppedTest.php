@@ -223,14 +223,21 @@ class BackupKeepsStoppedTest extends TestCase
     {
         $m = $this->row('client_memberships', ['client_id' => (string) Str::uuid(), 'user_id' => $this->employee->id, 'role' => 'viewer', 'status' => 'active']);
         $g = $this->row('user_company_grants', ['user_id' => $this->employee->id, 'company_id' => $this->firm, 'starts_at' => now(), 'ends_at' => now()->addMonth(), 'reason' => 'تغطية', 'granted_by' => $this->owner->id]);
+        $p = $this->row('user_company_permissions', ['user_id' => $this->employee->id, 'company_id' => $this->firm, 'module' => 'fin', 'ops' => '["e"]', 'starts_at' => now(), 'reason' => 'تغطية', 'granted_by' => $this->owner->id]);
         $file = $this->backup();
         DB::table('client_memberships')->where('id', $m)->update(['status' => 'suspended']);
+        DB::table('user_company_permissions')->where('id', $p)->update(['revoked_at' => now()]);
         DB::table('user_company_grants')->where('id', $g)->update(['revoked_at' => now()]);
 
         $this->import($file);
 
         $this->assertSame('suspended', DB::table('client_memberships')->where('id', $m)->value('status'));
         $this->assertNotNull(DB::table('user_company_grants')->where('id', $g)->value('revoked_at'));
+        $this->assertNotNull(DB::table('user_company_permissions')->where('id', $p)->value('revoked_at'));
+        // وخادمٌ ليس فيه الصفُّ يأخذه من النسخة
+        DB::table('user_company_permissions')->delete();
+        $this->import($file);
+        $this->assertSame(1, DB::table('user_company_permissions')->whereNull('revoked_at')->count());
     }
 
     public function test_تجميد_التصدير_والمفاتيح_لا_ترفعه_استعادة(): void

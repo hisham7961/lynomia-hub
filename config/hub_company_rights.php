@@ -18,7 +18,7 @@ return [
         'm.index' => 'list', 'm.board' => 'list', 'm.create' => 'list', 'm.import' => 'list',
         'm.store' => 'each', 'm.bulk' => 'each', 'm.import.map' => 'each', 'm.import.run' => 'each',
         'm.show' => [null, 'id'], 'm.edit' => [null, 'id'], 'm.update' => [null, 'id'], 'm.destroy' => [null, 'id'],
-        'm.restore' => [null, 'id'], 'm.status' => [null, 'id'], 'm.version.restore' => [null, 'id'], 'acks.remind' => [null, 'id'],
+        'm.restore' => [null, 'id'], 'm.status' => [null, 'id'], 'm.version.restore' => [null, 'id'], 'acks.remind' => [null, 'id'], 'monitor.check' => [null, 'id'],
 
         // الواجهةُ البرمجية: المسارُ نفسُه بلا اسم
         'GET api/v1/{module}' => 'list', 'POST api/v1/{module}' => 'each',

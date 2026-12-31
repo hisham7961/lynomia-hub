@@ -8,6 +8,7 @@ use App\Models\UserCompanyGrant;
 use App\Models\UserCompanyPermission;
 use App\Support\Access\CompanyGrantDesk;
 use App\Support\Platform\BusinessDate;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -56,6 +57,7 @@ class UserGrantController extends Controller
     public function allow(Request $r, User $user): RedirectResponse
     {
         $this->gate();
+        abort_unless(SchemaCache::hasTable('user_company_permissions'), 404);
         $d = $r->validateWithBag('acts', [
             'co' => 'required|string|max:64', 'mod' => 'required|string|max:40', 'ops' => 'required|array|max:20', 'ops.*' => 'string|max:40',
             'ends_on' => 'nullable|date_format:Y-m-d', 'reason' => 'required|string|max:500',

@@ -12,6 +12,7 @@ use App\Models\UserCompanyGrant;
 use App\Models\UserCompanyPermission;
 use App\Support\Access\CompanyAuthority;
 use App\Support\Access\CompanyGrantDesk;
+use App\Support\Security\StepUp;
 use App\Support\Security\PermissionInspector;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -52,6 +53,8 @@ class CompanyPermissionDeskTest extends TestCase
     /** @param list<string> $ops */
     private function allow(array $ops = ['e'], string $module = 'fin', ?User $to = null, ?User $by = null, ?Company $co = null, ?Carbon $until = null, string $why = self::WHY): ?string
     {
+        StepUp::stamp();
+
         return CompanyGrantDesk::allow($by ?? $this->admin, $to ?? $this->kid, ($co ?? $this->a)->id, $module, $ops, $until, $why);
     }
 
@@ -70,13 +73,16 @@ class CompanyPermissionDeskTest extends TestCase
         $html = (string) $this->get($page . '?co=' . $this->a->id . '&mod=fin')->assertOk()->getContent();
         $part = substr($html, (int) strpos($html, 'id="acts"'));
         preg_match_all('~name="ops\[\]" value="([^"]+)"~', $part, $m);
-        $this->assertSame(['e', 'd'], $m[1]);
+        $this->assertSame(['e', 'd', 'attach'], $m[1]);
         $this->assertStringContainsString('عرض، إضافة', $part);
 
         $send = ['co' => $this->a->id, 'mod' => 'fin', 'ops' => ['e'], 'ends_on' => now()->addDays(9)->toDateString(), 'reason' => self::WHY];
         $this->post(route('users.grants.allow', $this->kid), ['reason' => 'قصير'] + $send)->assertSessionHasErrors('reason', null, 'acts')
             ->assertRedirect($page . '?co=' . $this->a->id . '&mod=fin#acts');
-        $this->post(route('users.grants.allow', $this->kid), $send)->assertSessionHasNoErrors()->assertRedirect($page . '#acts');
+        // الحقُّ أوّلاً، ثم «من أنت»، ثم الكتابة
+        $this->post(route('users.grants.allow', $this->kid), $send)->assertRedirectContains(route('stepup.show', [], false));
+        $this->assertSame(0, UserCompanyPermission::count());
+        $this->identityConfirmed()->post(route('users.grants.allow', $this->kid), $send)->assertSessionHasNoErrors()->assertRedirect($page . '#acts');
         $g = UserCompanyPermission::where('user_id', $this->kid->id)->sole();
         $this->assertSame([['e'], $this->admin->id, '23:59:59'], [$g->ops, $g->granted_by, $g->ends_at->format('H:i:s')]);
         $this->assertSame([$this->a->id], CompanyAuthority::companies($this->kid->fresh(), 'fin', 'e'));

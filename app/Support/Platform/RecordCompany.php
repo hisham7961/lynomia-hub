@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /** شركةُ سجلٍّ أيّاً كانت وحدتُه: عمودُها، ثم الأبُ المُعلَن في `hub_tenancy.via`، ثم مشروعُه أو عميلُه. */
@@ -81,6 +82,23 @@ final class RecordCompany
         if ($module === 'clients' && $left !== []) {
             $cos = DB::table('projects')->whereIn('client_id', array_map('strval', array_keys($left)))->whereNotNull('company_id')->distinct()->get(['client_id', 'company_id']);
             foreach ($cos->groupBy('client_id') as $id => $of) $out[$id] = count($of) === 1 ? (string) $of[0]->company_id : null;
+        }
+
+        return $out;
+    }
+
+    /**
+     * شركاتُ ما رُبط به السجلُّ في هذه الكتابة: مشروعٌ أو أبٌ جديدٌ له شركة. والعميلُ لا يُسأل، تخدمه أكثرُ من شركة.
+     *
+     * @return list<string>
+     */
+    public static function joined(string $module, Model $m): array
+    {
+        $out = [];
+        foreach (self::parents($module) as [$key, $table, $ref]) {
+            if ($table === 'clients' || ! $m->isDirty($key) || ! filled($m->getAttribute($key))) continue;
+            $of = DB::table($table)->where('id', $m->getAttribute($key))->value($ref);
+            if (filled($of)) $out[] = (string) $of;
         }
 
         return $out;
