@@ -170,8 +170,9 @@ class DutyProofDatesTest extends TestCase
             $this->assertContains($this->$door($this->person(self::ALL), $d, 'files', $f, ['valid_until' => '2028-02-28'])[0], [201, 302]);
             $this->assertSame(['2027-03-02', '2028-02-28'], $kept());
             [$a, $b] = $this->changes($d)->all();
-            $this->assertSame([['تاريخ الدليل' => '2027-03-01'], ['تاريخ الدليل' => '2027-03-02'], (string) $adds->id], [$a->before, $a->after, (string) $a->user_id]);
-            $this->assertSame([['سارٍ حتى' => null], ['سارٍ حتى' => '2028-02-28']], [$b->before, $b->after]);
+            $this->assertChanged('تاريخ الدليل', '2027-03-01', '2027-03-02', $a);
+            $this->assertSame((string) $adds->id, (string) $a->user_id);
+            $this->assertChanged('سارٍ حتى', null, '2028-02-28', $b);
             // والتاريخُ في تفصيل القيد لا في سطره: السطرُ يقرؤه من لا يرى الدليل
             foreach ([$a, $b] as $x) $this->assertSame(0, preg_match('/\d{4}-\d{2}/', (string) $x->name));
         }
@@ -203,6 +204,15 @@ class DutyProofDatesTest extends TestCase
         $this->assertSame(['2028-01-01', $n], [$e->fresh()->valid_until?->toDateString(), AuditEntry::query()->where('module', 'decisions')->where('record_id', $x->id)->count()]);
         Evidence::attach($this->owner, 'decisions', $x, ['seen_on' => '2027-03-01'] + $page);
         $last = AuditEntry::query()->where('module', 'decisions')->where('record_id', $x->id)->orderByDesc('id')->firstOrFail();
-        $this->assertSame([['تاريخ الدليل' => '2027-02-01'], ['تاريخ الدليل' => '2027-03-01'], '2027-03-01'], [$last->before, $last->after, $e->fresh()->seen_on?->toDateString()]);
+        $this->assertChanged('تاريخ الدليل', '2027-02-01', '2027-03-01', $last);
+        $this->assertSame('2027-03-01', $e->fresh()->seen_on?->toDateString());
+    }
+
+    /** القيدُ يقول هذا الحقلَ وحدَه: ما كان وما صار */
+    private function assertChanged(string $field, ?string $was, ?string $is, AuditEntry $entry): void
+    {
+        $this->assertSame([$field], array_keys($entry->before));
+        $this->assertSame([$field], array_keys($entry->after));
+        $this->assertSame([$was, $is], [$entry->before[$field], $entry->after[$field]]);
     }
 }
