@@ -944,9 +944,12 @@ if (! function_exists('hub_require_stepup')) {
      * التصعيدُ سارياً فيمضي المتحكّمُ في فعله. المالكُ لا يُستثنى: القوّةُ
      * أدعى للتأكيد لا أدعى للتجاوز.
      */
-    function hub_require_stepup(?string $next = null)
+    function hub_require_stepup(?string $next = null, bool $keepForm = false)
     {
         if (\App\Support\Security\StepUp::fresh()) return null;
+
+        // نموذجٌ طويلٌ عُبّئ لا يعود فارغاً بعد التأكيد: ما كُتب يبقى حتى يُعرض، ولا تُحفظ منه كلمةُ مرور ولا ملفّ
+        if ($keepForm && request()->hasSession()) request()->flashExcept(['password', 'password_confirmation', '_token', ...array_keys(request()->allFiles())]);
 
         // وجهةُ العودة بعد التأكيد: `stepup.verify` يُعيد التوجيه بـGET، فلا يصحّ أن
         // تكون الوجهةُ مسارَ الفعل نفسِه إن كان POST/PUT/DELETE (ترحيلٌ، تصعيدٌ…) —
