@@ -80,7 +80,7 @@ class OdooRestoreStoppedTest extends TestCase
     }
 
     /** إفراغُ الإعدادات هو إيقافُ الافتراضيّ (§٥.٧)، وما أُوقف بعد النسخة يبقى موقوفاً ويُسمّى (§٥.٤) */
-    public function test_الافتراضيُّ_الذي_أُوقف_بعد_النسخة_يعود_يعمل_بلا_كلمة(): void
+    public function test_الافتراضيُّ_الذي_أُوقف_بعد_النسخة_يبقى_متوقّفاً_ويُسمّى(): void
     {
         $this->openOdoo(DefaultConnection::adopt());
         $file = $this->backup();
@@ -88,7 +88,9 @@ class OdooRestoreStoppedTest extends TestCase
         $this->assertTrue(DefaultConnection::stopped(OdooConnection::adopted()));
 
         $said = $this->restore($file);
-        $this->assertTrue(! Odoo::configured() || str_contains($said, DefaultConnection::NAME), 'عاد يُنادى خادمُه ومفتاحُه، ولم يُذكر');
+        $this->assertFalse(Odoo::configured());
+        $this->assertStringContainsString('أُوقف هنا بعد هذه النسخة', $said);
+        $this->assertTrue(OdooConnection::adopted()->active);
     }
 
     /** للمقارنة: خادمٌ آخر عُطّل بعد النسخة يبقى معطَّلاً ويُسمّى */
@@ -110,8 +112,8 @@ class OdooRestoreStoppedTest extends TestCase
         $this->settings(self::HERE);
         $this->assertNotNull(DefaultConnection::adopt());
 
-        $this->restore($file);
-        $this->assertSame('KEY-OF-OLD', (string) setting('odoo.key', ''));
+        $this->assertStringContainsString('بلا رابطِ خادمه', $this->restore($file));
+        $this->assertSame('', (string) setting('odoo.key', ''));
         try {
             Settings::put('odoo.url', self::HERE['odoo.url'], 'cli');
         } catch (\InvalidArgumentException) {

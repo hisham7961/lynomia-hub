@@ -59,6 +59,8 @@ final class BackupStopped
             $all = DB::table($table)->when($table === 'file_scans', fn ($q) => $q->whereNotIn($keep[0], $on));
             foreach ($all->orderBy('id')->lazy(500) as $r) {
                 $r = (array) $r;
+                // مُسح ما استُورد لاتصالٍ فعُلّم صفُّه: ليس إيقافاً من أحد، والنسخةُ تعيد ما كان
+                if (($r['purge_at'] ?? $r['purged_at'] ?? null) !== null) continue;
                 if (! $soft || $r['deleted_at'] === null) $this->here[$table][self::key($key, $r)] = true;
                 if (! in_array((string) $r[$keep[0]], $on, true)) $this->stopped[$table][self::key($key, $r)] = array_intersect_key($r, array_flip($keep));
             }

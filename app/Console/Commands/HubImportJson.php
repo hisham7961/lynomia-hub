@@ -165,7 +165,7 @@ class HubImportJson extends Command
             // يقلب سياسةَ أمنٍ في الاستعادة و**لا يعرف أحدٌ أن شيئاً تغيّر**.
             // الآن على الكاتب الواحد: تحقّقٌ، وتشفيرٌ للحسّاس، وإبطالُ خبيئة،
             // وقيدُ تدقيقٍ واحد، وصفُّ تاريخٍ لكل مفتاح.
-            $rejected = \App\Support\Platform\Settings::returning(array_filter((array) ($db['settings'] ?? []), fn ($v, $k) => $back->setting((string) $k, $v), ARRAY_FILTER_USE_BOTH));
+            $rejected = \App\Support\Platform\Settings::returning(array_filter((array) ($db['settings'] ?? []), fn ($v, $k) => $odoo->setting((string) $k) && $back->setting((string) $k, $v), ARRAY_FILTER_USE_BOTH));
             $odoo->finish();
         };
         if (! \App\Support\Sources\Odoo\ConnectionRestore::alone(fn () => DB::transaction($write), fn (string $name) => $this->warn("استيرادٌ جارٍ من أودو («{$name}»): يُنتظر انتهاؤه قبل الاستعادة"))) {

@@ -34,6 +34,9 @@ final class ConnectionRestore
     /** مفتاحُ الاتصال الافتراضي قبل الاستعادة */
     private string $key = '';
 
+    /** أُفرغت إعداداتُه هنا بعد النسخة، وهو الخادمُ نفسُه: يبقى متوقّفاً */
+    private bool $paused = false;
+
     /** @var array<string, mixed>|null صفُّ اتصال الإعدادات في النسخة */
     private ?array $default = null;
 
@@ -94,6 +97,7 @@ final class ConnectionRestore
             $half = $c['purge_at'] !== null && $c['purged_at'] === null;
             if ($half || ($b['purged_at'] ?? null) !== null || ! $this->same($c, $b)) $this->erase($c);
         }
+        $this->paused = $mine !== null && Odoo::for(null)->incomplete() && ! in_array('', $this->told(['odoo.url', 'odoo.db', 'odoo.key']), true) && $this->same($mine, $mine);
         if ($mine !== null && $this->default !== null && $mine['id'] !== $this->default['id']) $this->stepAside($mine, $this->default, $ids, isset($back[$mine['id']]));
         $this->oneRowEach($ids);
 
@@ -112,10 +116,22 @@ final class ConnectionRestore
         return $t;
     }
 
+    /** إعدادٌ من النسخة: أيُكتب؟ ما أُوقف هنا بعدها يبقى متوقّفاً، ومفتاحُه لا يعود وحدَه */
+    public function setting(string $key): bool
+    {
+        return ! $this->paused || ! in_array($key, ['odoo.url', 'odoo.db', 'odoo.user', 'odoo.key'], true);
+    }
+
     /** وبعد الإعدادات: ما يُعرف بعد أن عادت كلُّها */
     public function finish(): void
     {
         if (! OdooConnection::extended()) return;
+        if ($this->paused) $this->notes[] = '«' . DefaultConnection::NAME . '» أُوقف هنا بعد هذه النسخة فبقي متوقّفاً. لتشغيله اكتب بياناتِه في الإعدادات';
+        // مفتاحٌ عاد بلا رابطٍ ولا صفٍّ يقول خادمَه: لو بقي لأُرسل إلى أوّل خادمٍ يُكتب
+        if ($this->default === null && Odoo::for(null)->host() === '' && Odoo::storedKey() !== '' && Odoo::storedKey() !== $this->key) {
+            Settings::put('odoo.key', '', 'import');
+            $this->notes[] = 'مفتاحُ «' . DefaultConnection::NAME . '» في النسخة بلا رابطِ خادمه، فلم يُحفظ: يُكتب مع الرابط';
+        }
         // عاد مفتاحٌ آخر، ولا صفَّ في النسخة يقول تاريخَه: ما كُتب هنا كان لما قبله
         if ($this->default === null && $this->key !== Odoo::storedKey()) DefaultConnection::follow(['odoo.key']);
 
@@ -145,11 +161,17 @@ final class ConnectionRestore
     {
         [$url, $db] = [trim((string) $b['url']), trim((string) $b['db'])];
         if (($b['adopted_from'] ?? null) !== null) {
-            $set = array_map(fn (string $k) => trim((string) Settings::flat($this->settings[$k] ?? null)), ['odoo.url', 'odoo.db']);
+            $set = $this->told(['odoo.url', 'odoo.db']);
             if (! in_array('', $set, true)) [$url, $db] = $set;
         }
 
         return OdooAddress::same($url, (string) $c['url']) && $db === (string) $c['db'];
+    }
+
+    /** @param list<string> $keys @return list<string> إعداداتٌ كما هي في النسخة */
+    private function told(array $keys): array
+    {
+        return array_map(fn (string $k) => trim((string) Settings::flat($this->settings[$k] ?? null)), $keys);
     }
 
     /** يُمحى ما استُورد له كلُّه، ومواضعُ استيراده: يبدأ من أوّله @param array<string, mixed> $c */
