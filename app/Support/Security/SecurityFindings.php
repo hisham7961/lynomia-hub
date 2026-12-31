@@ -48,6 +48,7 @@ class SecurityFindings
         'pw_min'       => 'medium',     // سياسةُ طولٍ دون الموصى
         'pw_stale'     => 'medium',     // كلماتٌ لم تُجدَّد منذ سنة
         'idle'         => 'medium',     // حساباتٌ خاملة حيّة
+        'recovery_two' => 'medium',     // حسابٌ ذو صلاحيةٍ يفكّ خطوتيه شخصٌ واحد
         'reach_all'    => 'medium',     // يرى كلَّ الشركات ولم يؤكّد ذلك مالك
         'locked'       => 'medium',     // أقفالٌ نشطة — قد تكون تخميناً جارياً
         'vault_stale'  => 'high',       // أسرارٌ لم تُدوَّر — رآها كلُّ من مرّ

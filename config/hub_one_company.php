@@ -10,7 +10,7 @@
 return [
     'free' => [
         // الدخولُ والخروجُ والحسابُ نفسُه
-        'login*', 'logout', 'password.*', 'activate.*', 'stepup.*', 'profile.*', 'mysec.*', 'prefs.*', 'passkey.*', 'pwa.*', 'healthz', 'csp.report', 'sign.*', 'share.*',
+        'login*', 'logout', 'password.*', 'recover.*', 'activate.*', 'stepup.*', 'profile.*', 'mysec.*', 'prefs.*', 'passkey.*', 'pwa.*', 'healthz', 'csp.report', 'sign.*', 'share.*',
         'company.switch', 'client.switch', 'notifications.*',
         // ملفُّه هو: عهدتُه ووثائقُه وحضورُه وتقريرُ يومه
         'portal.me', 'portal.custody', 'portal.doc.*', 'reports.mine', 'workday.in', 'workday.out',

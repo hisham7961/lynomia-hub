@@ -55,6 +55,7 @@ class User extends Authenticatable
         'email_settled_at' => 'datetime',
         'last_login_at' => 'datetime',
         'company_reach_at' => 'datetime',
+        'recovering_until' => 'datetime',
         'company_reach_ok_at' => 'datetime',
         'password' => 'hashed',
     ];
@@ -81,6 +82,7 @@ class User extends Authenticatable
         });
         static::saving(AccountHands::mark(...));
         static::saving(\App\Support\Access\CompanyReach::mark(...));
+        static::saving(\App\Support\Access\Recovery\RecoveryTerms::guard(...));
 
         // سجلُّ كلمات المرور (بندُ الدَّين #15 · AUTH-08): كلُّ كتابةٍ على `password`
         // — من أيِّ مسار — تُدوَّن تجزيئاً هنا لا في كلِّ متحكّمٍ على حدة، فلا مسارَ ينساه.
@@ -130,7 +132,13 @@ class User extends Authenticatable
      */
     public function isActive(): bool
     {
-        return $this->status === null || self::normalizeStatus((string) $this->status) === self::STATUS_ACTIVE;
+        // ومن فُتح استردادُ حسابه مغلقٌ حتى يكتمل أو يُوقف: على كلِّ بابٍ يسأل هنا (`Recoveries`)
+        return ! $this->isRecovering() && ($this->status === null || self::normalizeStatus((string) $this->status) === self::STATUS_ACTIVE);
+    }
+
+    public function isRecovering(): bool
+    {
+        return $this->recovering_until?->isFuture() === true;
     }
 
     /** كلمةٌ اختارها صاحبُ الحساب، فلا يُطلب منه تبديلُها: `$inside` من داخل حسابه بكلمته الحالية، وإلا فمن رابطٍ وصل بريدَه */

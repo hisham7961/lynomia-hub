@@ -3,6 +3,7 @@
 namespace App\Support\Security;
 
 use App\Support\Access\CompanyGrantDesk;
+use App\Support\Access\Recovery\Recoveries;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +35,7 @@ final class SecurityEvents
         'MFA_DISABLED'            => ['إطفاء التحقق بخطوتين', 'high', ['إطفاء التحقق بخطوتين']],
         'MFA_RECOVERY_ISSUED'     => ['إصدار رموز استرداد', 'notice', [RecoveryCodes::AUDIT_ISSUED]],
         'MFA_RECOVERY_USED'       => ['استعمال رمز استرداد', 'high', [RecoveryCodes::AUDIT_USED]],
+        'ACCOUNT_RECOVERY'        => ['استرداد حساب ذي صلاحية', 'high', [Recoveries::OPENED, Recoveries::APPROVED, Recoveries::FINISHED, Recoveries::ENDED, Recoveries::TURNED_AWAY, Recoveries::FROM_SERVER]],
         'MALWARE_REFUSED'         => ['ملف مصاب رُفض عند رفعه', 'high', [Scanning\FileScans::AUDIT_DOOR]],
         'MALWARE_BLOCKED'         => ['ملف مخزَّن مصاب حُجب', 'high', [Scanning\FileScans::AUDIT_STORED]],
         'FILE_SCANNER_SILENT'     => ['فاحص الملفات لا يجيب', 'warning', [Scanning\FileScans::AUDIT_SILENT]],

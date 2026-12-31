@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Access\CompanyGrantDesk;
 use App\Support\Access\CompanyGrants;
 use App\Support\Access\CompanyReach;
+use App\Support\Access\Recovery\RecoveryTerms;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Security\Escalation;
 use Illuminate\Http\Request;
@@ -425,6 +426,7 @@ class UserController extends Controller
         abort_if($user->id === auth()->id(), 422,
             'أطفئه من ملفك الشخصي برمزٍ صحيح — هذا البابُ لمن فقد جهازه');
         $this->guardTouch($user);
+        if (RecoveryTerms::holds($user)) return redirect()->route('users.recovery', $user)->with('err', 'هذا حسابٌ ذو صلاحية، فلا يفكّه شخصٌ واحد. افتح له استرداداً يوافق عليه ثانٍ.');
         // إطفاءُ تحقّق غيرِك بابٌ لاختطاف حساب — يتطلب تأكيدَ هويتك أولاً
         if ($resp = hub_require_stepup(route('users.index', absolute: false))) return $resp;
 

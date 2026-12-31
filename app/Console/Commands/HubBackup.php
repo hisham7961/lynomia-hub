@@ -301,11 +301,12 @@ class HubBackup extends Command
     ];
 
     /** ما لا يُنسخ من الحساب عمداً: أثرُ جلسةٍ وتشغيلٍ لا هويّةُ حساب، ومن حُذف بعد النسخة يبقى محذوفاً */
-    public const USER_LEFT_OUT = ['remember_token', 'failed_attempts', 'last_login_at', 'last_login_ip', 'deleted_at'];
+    public const USER_LEFT_OUT = ['remember_token', 'failed_attempts', 'last_login_at', 'last_login_ip', 'deleted_at', 'recovering_until'];
 
     /** جداولٌ عابرة لا تستحق نسخاً — لتوثيق قرار الاستثناء لا لنسيانه (يحرسها اختبارُ التغطية) */
     public const EPHEMERAL = [
         'migrations', 'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens',
+        'account_recoveries',   // استردادٌ مفتوحٌ لا تعيده نسخة، وأثرُه في التدقيق
         'personal_access_tokens', 'idempotency_keys', 'page_visits', 'access_denials', 'activity_pings', 'error_events',
         'notifications_hub', 'outbox', 'webhook_deliveries', 'inbound_hook_events', 'sessions_log', 'user_ips',
         'download_log', 'imports_log', 'automation_log', 'kb_reads', 'track_points', 'track_sessions', 'api_usage',

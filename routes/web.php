@@ -117,6 +117,14 @@ Route::middleware('throttle:10,1')->group(function () {
     Route::post('activate/{token}/set', [ActivationController::class, 'set'])->name('activate.set');
 });
 
+// استردادُ حسابٍ ذي صلاحية: رابطٌ يفعّل خطوتين جديدتين ولا يُدخل، ورابطٌ يوقفه. كلاهما من بريد صاحبه
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('recover/{token}', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'link'])->name('recover.show');
+    Route::post('recover/{token}', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'finish'])->name('recover.finish');
+    Route::get('recover/{token}/stop', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'stopPage'])->name('recover.stop');
+    Route::post('recover/{token}/stop', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'stop'])->name('recover.stop.do');
+});
+
 Route::get('sign/{token}', [\App\Http\Controllers\Web\EsignController::class, 'show'])->name('sign.show');
 Route::post('sign/{token}/otp', [\App\Http\Controllers\Web\EsignController::class, 'sendOtp'])->name('sign.otp')->middleware('throttle:6,10');
 Route::post('sign/{token}/unlock', [\App\Http\Controllers\Web\EsignController::class, 'unlock'])->name('sign.unlock');

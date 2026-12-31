@@ -136,10 +136,14 @@
                 @if ($u->totp_enabled && $u->id !== auth()->id() && \App\Support\Workforce\Staff::mayTouch($u))
                     {{-- بابُ استرداد: إطفاؤه من ملفه الشخصي يشترط رمزاً من الجهاز
                          المفقود نفسِه، فمن ضاع هاتفُه كان مقفولاً خارج النظام أبداً --}}
+                    @if (\App\Support\Access\Recovery\RecoveryTerms::holds($u))
+                    <a class="btn ghost xs" href="{{ route('users.recovery', $u) }}">ضاع جهازه؟ استرداد بشخصين</a>
+                    @else
                     <form method="POST" action="{{ route('users.twofa.off', $u) }}"
                           data-confirm="فكُّ التحقق بخطوتين عن «{{ $u->name }}»؟ يدخل بكلمته وحدها حتى يُعيد تفعيله.">
                         @csrf<button class="btn ghost xs dn">🔓 فكّ القفل (ضاع جهازه)</button>
                     </form>
+                    @endif
                 @endif</dd></div>
             {{-- حالةُ قفلِ التخمينِ تُعرَض دائماً: ظاهرةً حين تكون مقفولةً ومطمئنةً حين لا تكون --}}
             <div class="{{ $isLocked ? 'no' : 'ok' }}"><dt>قفلُ محاولاتِ الدخول</dt><dd>{{ $isLocked ? 'مقفول حتى ' . \Illuminate\Support\Carbon::parse($u->locked_until)->format('H:i') : 'غير مقفول' }}

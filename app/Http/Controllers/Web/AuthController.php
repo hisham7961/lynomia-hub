@@ -43,7 +43,7 @@ class AuthController extends Controller
             // حارسُ الجلسة لا يقبل إلا «نشط» — فحالةٌ مكسورةُ الترميز تدخل من هنا
             // ثم تُطرد هناك فوراً. الآن المجهولُ يفشل مغلقاً على البابين بمقياسٍ واحد.
             if ($user->isSuspended()) {
-                $blocked = 'الحساب موقوف — راجع مالك النظام';
+                $blocked = $user->isRecovering() ? 'حسابك مغلق حتى يكتمل استرداده. افتح الرابط الذي وصل بريدك.' : 'الحساب موقوف — راجع مالك النظام';
             } elseif ($user->expires_at && now()->toDateString() > substr((string) $user->expires_at, 0, 10)) {
                 $blocked = 'انتهت صلاحية الحساب — راجع مالك النظام';
             } elseif ($user->locked_until && now()->lt($user->locked_until)) {
@@ -112,6 +112,8 @@ class AuthController extends Controller
     {
         $u = User::find($r->session()->get('2fa:uid'));
         abort_unless($u, 404);
+        // أُوقف أو فُتح استردادُه بين الخطوتين
+        if ($u->isSuspended()) return back()->withErrors(['code' => $u->isRecovering() ? 'حسابك مغلق حتى يكتمل استرداده.' : 'الحساب موقوف — راجع مالك النظام']);
 
         // قفل الحساب يسري على خطوة الرمز أيضاً: خطوةُ كلمة المرور تقفل بعد
         // محاولاتٍ فاشلة، وكان رمزُ TOTP بلا قفلٍ — تخمينٌ غير محدودٍ لحسابٍ بعينه.

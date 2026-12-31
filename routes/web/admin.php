@@ -32,6 +32,10 @@ use Illuminate\Support\Facades\Route;
     Route::post('admin/users/{id}/restore', [UserController::class, 'restore'])->name('users.restore');
     // بابُ استردادٍ لمن ضاع جهازُ تحقّقه — وإلا فالقفلُ دائمٌ بلا مخرج
     Route::post('admin/users/{user}/twofa-off', [UserController::class, 'twofaOff'])->name('users.twofa.off');
+    Route::get('admin/users/{user}/recovery', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'show'])->name('users.recovery');
+    Route::post('admin/users/{user}/recovery', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'open'])->name('users.recovery.open');
+    Route::post('admin/users/{user}/recovery/{recovery}/approve', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'approve'])->name('users.recovery.approve');
+    Route::post('admin/users/{user}/recovery/{recovery}/end', [\App\Http\Controllers\Web\AccountRecoveryController::class, 'end'])->name('users.recovery.end');
     Route::post('admin/users/{user}/unlock', [UserController::class, 'unlock'])->name('users.unlock');
     // شركاتٌ بموعد فوق القائمة الدائمة: منحٌ، وسحبٌ بسبب، ورفعُ القيد
     Route::post('admin/users/{user}/grants', [UserGrantController::class, 'store'])->name('users.grants.store');

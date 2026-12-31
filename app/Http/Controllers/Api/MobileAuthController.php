@@ -600,7 +600,7 @@ class MobileAuthController extends Controller
     private function accountGate(User $user, Request $r)
     {
         if ($user->isSuspended()) {   // AUTH-3: الحكمُ الموحّد لا مقارنةُ حالةٍ حرفيّة
-            return Api::error(Api::ACCOUNT_RESTRICTED, 403, 'الحساب موقوف — راجع مالك النظام',
+            return Api::error(Api::ACCOUNT_RESTRICTED, 403, $user->isRecovering() ? 'حسابك مغلق حتى يكتمل استرداده. افتح الرابط الذي وصل بريدك.' : 'الحساب موقوف — راجع مالك النظام',
                 ['reason' => 'account_suspended']);
         }
         if ($user->expires_at && now()->toDateString() > substr((string) $user->expires_at, 0, 10)) {
