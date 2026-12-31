@@ -68,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|companygroups|intercompany|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|companygroups|intercompany|capital|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -245,8 +245,12 @@ final class PremierWorld
 
         foreach ($companies as $c) CompanyFeatures::set($owner, \App\Support\Group\Arrangements::FEATURE, $c, true, 'مسح');
         \App\Support\Group\Arrangements::write($owner, ['provider' => $co, 'receiver' => $companies[1], 'kind' => 'services', 'title' => 'إدارةٌ مشتركة', 'starts' => '2026-01-01', 'price_kind' => 'cost', 'price_basis' => 'بالوقت', 'amount' => '731', 'currency' => 'KWD', 'per' => 'month']);
+        CompanyFeatures::set($owner, SectionAccess::GROUP, $co, true, 'مسح');
+        $goal = \App\Models\Objective::query()->where('company_id', $co)->orderBy('id')->value('id');
+        \App\Support\Insights\Strategy\Capital\CapitalDesk::write($reader, $co, ['act' => 'start', 'title' => 'مخزنٌ ثانٍ', 'need' => '9300', 'yearly_return' => '3100', 'currency' => 'KWD', 'basis' => 'quoted', 'source' => 'عرضُ المقاول', 'on' => $goal === null ? '' : "okrs:$goal"]);
 
         return [
+            'capital.index' => ["/capital?company=$co&available=9000"],
             'intercompany.index' => ["/intercompany?company=$co&from=2026-05&to=2026-08"],
             'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
             'mobile.ops.groups' => ["$m/groups"], 'mobile.ops.groups.run' => ["$m/groups/runs/{$run->id}"],

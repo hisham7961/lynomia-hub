@@ -119,6 +119,7 @@ class InformationArchitecture
                 && (hub_is_owner($u) || \App\Support\Insights\Strategy\PlanAccess::companyIds($u) !== []),
             // market.* وpresence.* وvalue.*: بابُها `SectionAccess::denied`
             'value'              => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::VALUE, $u),
+            'capital'            => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::GROUP, $u),
             'presence'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::PRESENCE, $u),
             'market'             => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::MARKET, $u),
 
