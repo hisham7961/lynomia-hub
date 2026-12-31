@@ -112,6 +112,7 @@ class V1Controller extends ModuleController
             $r->validate($this->rules($def, true), [], $this->attrs($def));
             $this->guardProject($r, $module);
             $this->guardCompany($r, $module);
+            $this->guardClient($r, $module);      // كالويب: لا يُنشأ لعميلٍ ليس من عملائه
 
             $m = new $class;
             $this->fill($def, $r, $m);
@@ -147,6 +148,7 @@ class V1Controller extends ModuleController
         $r->validate($this->rules($def, false), [], $this->attrs($def));
         $this->guardProject($r, $module);
         $this->guardCompany($r, $module);
+        $this->guardClient($r, $module);
 
         $m = $this->findScoped($class, $module, $id);
         // القفلُ التفاؤليّ للـAPI: `If-Match: "n"` أو `_version` — تخالفٌ = 409 VERSION_CONFLICT
@@ -195,6 +197,7 @@ class V1Controller extends ModuleController
         $r->validate($rules, [], $this->attrs($def));
         if (($pf = hub_project_field($module)) && in_array($pf['key'], $keys, true)) $this->guardProject($r, $module);
         if (\App\Support\Platform\Modules\ModuleTenancy::namesCompany($module, $keys)) $this->guardCompany($r, $module);
+        $this->guardClient($r, $module);   // ما لم يُرسَل لا يُسأل عنه
 
         $m = $this->findScoped($class, $module, $id);
         \App\Support\Platform\Api::assertVersion($r, $m);

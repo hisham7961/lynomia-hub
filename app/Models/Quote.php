@@ -168,11 +168,9 @@ class Quote extends Model
     private static function takeDocNo(): string
     {
         if (! SchemaCache::hasTable('quote_numbers')) return self::nextDocNo();
-        $turn = fn () => DB::table('quote_numbers')->where('id', 1)->lockForUpdate()->first(['last']);
-        if (($last = $turn()) === null) {
-            DB::table('quote_numbers')->insertOrIgnore(['id' => 1]);      // أُفرغ الجدول
-            $last = $turn();
-        }
+        // الصفُّ يُصنع قبل القفل لا بعده: قفلُ صفٍّ غيرِ موجود يتعاطل فيه اثنان
+        if (! DB::table('quote_numbers')->where('id', 1)->exists()) DB::table('quote_numbers')->insertOrIgnore(['id' => 1]);
+        $last = DB::table('quote_numbers')->where('id', 1)->lockForUpdate()->first(['last']);
         // وما أخذه من سبقنا يُقرأ من العدّاد: قد لا تراه معاملةٌ أوسعُ بدأت قبله
         $no = self::nextDocNo((string) ($last->last ?? ''));
         DB::table('quote_numbers')->where('id', 1)->update(['last' => $no]);

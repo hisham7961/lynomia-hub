@@ -269,6 +269,7 @@ class MobileResourceController extends V1Controller
             $r->validate($this->rules($def, false), [], $this->attrs($def));
             $this->guardProject($r, $module);
             $this->guardCompany($r, $module);
+            $this->guardClient($r, $module);
 
             return;
         }
@@ -285,6 +286,7 @@ class MobileResourceController extends V1Controller
         $r->validate($rules, [], $this->attrs($def));
         if (($pf = hub_project_field($module)) && in_array($pf['key'], $keys, true)) $this->guardProject($r, $module);
         if (\App\Support\Platform\Modules\ModuleTenancy::namesCompany($module, $keys)) $this->guardCompany($r, $module);
+        $this->guardClient($r, $module);
     }
 
     /**
