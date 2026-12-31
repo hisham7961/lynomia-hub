@@ -454,7 +454,8 @@
         "action": "App\\Http\\Controllers\\Api\\MobileActivationController@show",
         "middleware": [
             "api",
-            "throttle:12,1"
+            "throttle:12,1",
+            "by.link:activate"
         ]
     },
     {
@@ -464,7 +465,8 @@
         "action": "App\\Http\\Controllers\\Api\\MobileActivationController@complete",
         "middleware": [
             "api",
-            "throttle:6,1"
+            "throttle:6,1",
+            "by.link:activate"
         ]
     },
     {
@@ -4558,7 +4560,8 @@
         "name": "share.show",
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@show",
         "middleware": [
-            "web"
+            "web",
+            "by.link:share"
         ]
     },
     {
@@ -4568,7 +4571,8 @@
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@unlock",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:share"
         ]
     },
     {
@@ -4577,7 +4581,8 @@
         "name": "share.file",
         "action": "App\\Http\\Controllers\\Web\\DataRoomController@file",
         "middleware": [
-            "web"
+            "web",
+            "by.link:share"
         ]
     },
     {
@@ -4761,7 +4766,8 @@
         "action": "App\\Http\\Controllers\\Web\\InboundHookController@receive",
         "middleware": [
             "web",
-            "throttle:hook"
+            "throttle:hook",
+            "by.link:hook"
         ]
     },
     {
@@ -4791,7 +4797,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivationController@show",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:activate"
         ]
     },
     {
@@ -4801,7 +4808,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivationController@otp",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:activate"
         ]
     },
     {
@@ -4811,7 +4819,8 @@
         "action": "App\\Http\\Controllers\\Web\\ActivationController@set",
         "middleware": [
             "web",
-            "throttle:10,1"
+            "throttle:10,1",
+            "by.link:activate"
         ]
     },
     {
@@ -4821,7 +4830,8 @@
         "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@link",
         "middleware": [
             "web",
-            "throttle:20,1"
+            "throttle:20,1",
+            "by.link:recover"
         ]
     },
     {
@@ -4831,7 +4841,8 @@
         "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@finish",
         "middleware": [
             "web",
-            "throttle:20,1"
+            "throttle:20,1",
+            "by.link:recover"
         ]
     },
     {
@@ -4841,7 +4852,8 @@
         "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@stopPage",
         "middleware": [
             "web",
-            "throttle:20,1"
+            "throttle:20,1",
+            "by.link:recover"
         ]
     },
     {
@@ -4851,7 +4863,8 @@
         "action": "App\\Http\\Controllers\\Web\\AccountRecoveryController@stop",
         "middleware": [
             "web",
-            "throttle:20,1"
+            "throttle:20,1",
+            "by.link:recover"
         ]
     },
     {
@@ -4860,7 +4873,8 @@
         "name": "sign.show",
         "action": "App\\Http\\Controllers\\Web\\EsignController@show",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4870,6 +4884,7 @@
         "action": "App\\Http\\Controllers\\Web\\EsignController@sendOtp",
         "middleware": [
             "web",
+            "by.link:sign",
             "throttle:6,10"
         ]
     },
@@ -4879,7 +4894,8 @@
         "name": "sign.unlock",
         "action": "App\\Http\\Controllers\\Web\\EsignController@unlock",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4888,7 +4904,8 @@
         "name": "sign.sign",
         "action": "App\\Http\\Controllers\\Web\\EsignController@sign",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4897,7 +4914,8 @@
         "name": "sign.decline",
         "action": "App\\Http\\Controllers\\Web\\EsignController@decline",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4906,7 +4924,8 @@
         "name": "sign.doc",
         "action": "App\\Http\\Controllers\\Web\\EsignController@clientDoc",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4915,7 +4934,8 @@
         "name": "sign.cert",
         "action": "App\\Http\\Controllers\\Web\\EsignController@clientCertificate",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {
@@ -4924,7 +4944,8 @@
         "name": "sign.pdf",
         "action": "App\\Http\\Controllers\\Web\\EsignController@clientPdf",
         "middleware": [
-            "web"
+            "web",
+            "by.link:sign"
         ]
     },
     {

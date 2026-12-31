@@ -126,8 +126,11 @@
 @if ($f['may']['undo'])
 <section class="sl-next" aria-labelledby="sf-u"><h3 id="sf-u">استرجاع الملف</h3>
     <p>يُزال كل ما كان هذا الملف أول من جاء به. ويبقى ما يذكره ملف آخر، وما تغيّر بسببه فقط.</p>
-    <details class="sl-no" @if ($errors->has('why')) open @endif><summary class="btn ghost">استرجع ما جاء به</summary>
-        <form method="POST" action="{{ route('sources.files.undo', $f['id']) }}" data-confirm="استرجاع «{{ $f['name'] }}»؟">@csrf<label>السبب <input class="inp" id="f-why" name="why" value="{{ old('why') }}" maxlength="500" required></label><button class="btn danger">استرجع الملف</button></form></details>
+    @if ($f['only_with'])<p>في هذه الملفات حركات تشبه ما في هذا الملف، ولا يُعرف أيها المقصودة، فلا يُسترجع إلا معها:</p>
+    <ul>@foreach ($f['only_with'] as $id => $one)<li><a href="{{ route('sources.files.show', $id) }}"><bdi>{{ $one['name'] }}</bdi></a>@if ($one['at'])، أُدخل <bdi dir="ltr">{{ $one['at']->format('Y-m-d H:i') }}</bdi>@endif</li>@endforeach</ul>
+    <p>بعد استرجاعها يمكنك إحضار ما تريد منها مرة أخرى.</p>@endif
+    <details class="sl-no" @if ($errors->has('why')) open @endif><summary class="btn ghost">{{ $f['only_with'] ? 'استرجعها كلها' : 'استرجع ما جاء به' }}</summary>
+        <form method="POST" action="{{ route('sources.files.undo', $f['id']) }}" data-confirm="{{ $f['only_with'] ? 'استرجاع هذا الملف والملفات المذكورة معه؟' : 'استرجاع «' . $f['name'] . '»؟' }}">@csrf @foreach ($f['only_with'] as $id => $one)<input type="hidden" name="with[]" value="{{ $id }}">@endforeach<label>السبب <input class="inp" id="f-why" name="why" value="{{ old('why') }}" maxlength="500" required></label><button class="btn danger">{{ $f['only_with'] ? 'استرجع الملفات معاً' : 'استرجع الملف' }}</button></form></details>
     @include('sources.files._errors', ['of' => 'why'])
 </section>
 @endif

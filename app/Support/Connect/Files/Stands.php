@@ -212,18 +212,19 @@ final class Stands
      * يُذكر. صفحةً صفحة، ومع كلٍّ منها السطرُ الذي بلغته.
      *
      * @param  int  $after  من بعد هذا السطر
+     * @param  list<int>  $with  ملفّاتٌ تُسترجع معه، فلا يُسأل عمّا تقوله
      * @return Generator<int, list<array{id: int, source: string, key: string, day: string, state: ?int}>>
      *
      * @throws ImportRefused حيث لم تعد تلك الحالةُ محفوظة
      */
-    public function without(ConnectSource $source, ConnectImport $import, string $dataset, int $after = 0): Generator
+    public function without(ConnectSource $source, ConnectImport $import, string $dataset, int $after = 0, array $with = []): Generator
     {
         do {
             $its = DB::table('connect_import_rows')->where('connect_import_id', $import->id)->where('dataset', $dataset)->whereNotNull('met_key')->where('id', '>', $after)->orderBy('id')->limit(self::AT_ONCE)->pluck('met_key', 'id')->all();
             if ($its === []) return;
             $after = (int) array_key_last($its);
 
-            yield $after => $this->otherwise($source, $import, $dataset, array_values(array_map(strval(...), $its)));
+            yield $after => $this->otherwise($source, [(int) $import->id, ...$with], $dataset, array_values(array_map(strval(...), $its)));
         } while (count($its) === self::AT_ONCE);
     }
 
@@ -233,11 +234,13 @@ final class Stands
      * صفحةً صفحة، ومع كلٍّ منها السطرُ الذي بلغته.
      *
      * @param  int  $after  من بعد هذا السطر
-     * @return Generator<int, bool>
+     * @param  list<int>  $with  ملفّاتٌ تُسترجع معه
+     * @return Generator<int, list<int>> ما لا يُعرف أيَّها يقول
      */
-    public function cannotTellWithout(ConnectSource $source, ConnectImport $import, int $after = 0): Generator
+    public function cannotTellWithout(ConnectSource $source, ConnectImport $import, int $after = 0, array $with = []): Generator
     {
-        $others = ConnectImport::where('connect_source_id', $source->id)->whereKeyNot($import->id)->whereIn('state', ConnectImport::HOLDS)->where('dataset', 'movements')->orderBy('id')->get(['id', 'found']);
+        $gone = [(int) $import->id, ...$with];
+        $others = ConnectImport::where('connect_source_id', $source->id)->whereKeyNot($gone)->whereIn('state', ConnectImport::HOLDS)->where('dataset', 'movements')->orderBy('id')->get(['id', 'found']);
         // جدولٌ اتّصلت أرصدتُه: كلُّ سطرٍ منه معروفٌ برصيده
         $vague = array_map(static fn (ConnectImport $one): int => (int) $one->id, $others->filter(static fn (ConnectImport $one): bool => ! isset($one->found['stretch']))->values()->all());
         if ($vague === [] || $others->count() < 2) return;
@@ -248,7 +251,7 @@ final class Stands
             $after = (int) array_key_last($its);
             $made = array_values(array_unique(array_map(MadeKey::withoutItsPlace(...), array_filter(array_map(strval(...), $its), MadeKey::isMade(...)))));
 
-            yield $after => $this->isVagueIn($source, $import, $made, $vague);
+            yield $after => $this->vagueIn($source, $gone, $made, $vague);
         } while (count($its) === self::AT_ONCE);
     }
 
@@ -259,11 +262,14 @@ final class Stands
     }
 
     /**
+     * @param  list<int>  $gone  ما يُسترجع
      * @param  list<string>  $made
      * @param  list<int>  $vague  ما لا تقول أسطرُه أرصدتَها
+     * @return list<int>
      */
-    private function isVagueIn(ConnectSource $source, ConnectImport $import, array $made, array $vague): bool
+    private function vagueIn(ConnectSource $source, array $gone, array $made, array $vague): array
     {
+        $found = [];
         // ما لم تُقل ثانيتُه يوماً واحدةٌ لا مثيلَ لها
         $twice = $made === [] ? [] : $this->toldOf($source, 'movements', array_map(static fn (string $one): string => MadeKey::placed($one, 2), $made))->distinct()->pluck('told.key')->map(strval(...))->all();
         foreach (array_chunk($twice, self::LIKE_AT_ONCE) as $some) {
@@ -272,29 +278,30 @@ final class Stands
             };
             $stands = $says = [];
             foreach ($this->of($source, 'movements')->whereNull('gone_at')->where($like('key'))->pluck('key') as $key) $stands[MadeKey::withoutItsPlace((string) $key)][(string) $key] = true;
-            foreach ($this->toldOf($source, 'movements', null)->where($like('told.key'))->where('its.id', '<>', $import->id)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.key', 'told.connect_import_id']) as $one) {
+            foreach ($this->toldOf($source, 'movements', null)->where($like('told.key'))->whereNotIn('its.id', $gone)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.key', 'told.connect_import_id']) as $one) {
                 if (isset($stands[$made = MadeKey::withoutItsPlace((string) $one->key)][(string) $one->key])) $says[$made][(int) $one->connect_import_id][(string) $one->key] = true;
             }
             foreach ($says as $made => $all) {
-                foreach (count($all) < 2 ? [] : $all as $id => $keys) if (in_array($id, $vague, true) && count($keys) < count($stands[$made])) return true;
+                foreach (count($all) < 2 ? [] : $all as $id => $keys) if (in_array($id, $vague, true) && count($keys) < count($stands[$made])) $found[$id] = true;
             }
         }
 
-        return false;
+        return array_keys($found);
     }
 
     /**
+     * @param  list<int>  $gone  ما يُسترجع
      * @param  list<string>  $keys
      * @return list<array{id: int, source: string, key: string, day: string, state: ?int}>
      */
-    private function otherwise(ConnectSource $source, ConnectImport $import, string $dataset, array $keys): array
+    private function otherwise(ConnectSource $source, array $gone, string $dataset, array $keys): array
     {
         $facts = $this->named($source, $dataset, $keys)->orderBy('id')->get(['id', 'key', 'on_day', 'gone_at', 'fabric_record_id']);
         if ($facts->isEmpty()) return [];
 
         // آخرُ ما قاله ملفٌّ آخرُ باقٍ عن كلٍّ منها
         $others = [];
-        $rows = $this->toldOf($source, $dataset, $keys)->where('told.connect_import_id', '<>', $import->id)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.id', 'told.key', 'told.revision', 'told.said_at']);
+        $rows = $this->toldOf($source, $dataset, $keys)->whereNotIn('told.connect_import_id', $gone)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.id', 'told.key', 'told.revision', 'told.said_at']);
         foreach ($rows as $one) {
             $rank = [$one->said_at === null ? '' : CarbonImmutable::parse((string) $one->said_at, 'UTC')->format(Reads::MOMENT), (int) $one->id];
             if (! isset($others[(string) $one->key]) || $others[(string) $one->key]['rank'] < $rank) $others[(string) $one->key] = ['rank' => $rank, 'state' => $one->revision === null ? null : (int) $one->revision];

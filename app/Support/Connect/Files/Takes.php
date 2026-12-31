@@ -20,6 +20,7 @@ use App\Support\Fabric\Intake\Reads;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -44,6 +45,9 @@ final readonly class Takes
 
     /** كم يُترك العملُ لمن أخذه إن لم يعد */
     private const MINUTES_HELD = 3;
+
+    /** في `done`: ما يُسترجع مع هذا الاستيراد، بأرقامه */
+    public const WITH = 'with:';
 
     /** أطولُ ما يُعطاه من لم يتقدّم: دون MINUTES_HELD */
     private const MOST_SECONDS = 150.0;
@@ -97,23 +101,66 @@ final readonly class Takes
         return $id === null ? null : (int) $id;
     }
 
-    /** @return list<string> لماذا لا يُسترجع ما جاء به استيراد: ما يقوم عليه @throws ImportRefused */
-    public function restsOn(ConnectImport $import): array
+    /**
+     * @param  list<int>  $with  ما يُسترجع معه
+     * @return list<string> لماذا لا يُسترجع ما جاء به استيراد: ما يقوم عليه
+     *
+     * @throws ImportRefused
+     */
+    public function restsOn(ConnectImport $import, array $with = []): array
     {
         $why = [];
         foreach ($this->datasetsOf($import) as $dataset) {
-            foreach ($this->stands->without($this->sourceOf($import), $import, $dataset) as $page) $why = [...$why, ...$this->heldBy($import, $dataset, $page)];
+            foreach ($this->stands->without($this->sourceOf($import), $import, $dataset, 0, $with) as $page) $why = [...$why, ...$this->heldBy($import, $dataset, $page)];
         }
 
         return array_values(array_unique($why));
     }
 
-    /** أيبقى ملفّان يقولان مثلَ ما فيه ولا يُعرف أيَّ متشابهاتها يقولان؟ @see Stands::cannotTellWithout() */
-    public function isVagueWithout(ConnectImport $import): bool
+    /**
+     * ما لا يُسترجع هذا الاستيرادُ إلا معه: يبقى بعده ملفّان يقولان مثلَ ما فيه ولا يُعرف أيَّ متشابهاتها يقولان. ومتى ذهبت كلُّها معاً
+     * لم يبقَ ما يُخمَّن، ويُحضَر منها بعدُ ما يُراد. وما فيها يُسأل عنه كذلك، فقد يجرّ غيرَها.
+     *
+     * @param  list<int>  $with  ما قيل إنه يُسترجع معه
+     * @param  ?int  $most  ملفٌّ أكبرُ من هذا لا يُنظر فيه الآن، بل حين يُحمل العمل
+     * @return list<int>
+     *
+     * @see Stands::cannotTellWithout()
+     */
+    public function goesOnlyWith(ConnectImport $import, array $with = [], ?int $most = null): array
     {
-        foreach (in_array('movements', $this->datasetsOf($import), true) ? $this->stands->cannotTellWithout($this->sourceOf($import), $import) : [] as $isVague) if ($isVague) return true;
+        $source = $this->sourceOf($import);
+        do {
+            $many = count($with);
+            foreach ([$import, ...$this->those($import, $with)] as $one) {
+                if ($most !== null && $one->rows_read > $most) continue;
+                foreach ($this->stands->cannotTellWithout($source, $one, 0, array_values(array_diff([(int) $import->id, ...$with], [(int) $one->id]))) as $vague) {
+                    $with = array_values(array_unique([...$with, ...$vague]));
+                    if (Ceiling::isOver()) return self::inOrder($with);
+                }
+            }
+        } while (count($with) > $many);
 
-        return false;
+        return self::inOrder($with);
+    }
+
+    /**
+     * ملفّاتُ المصدر نفسِه التي تُسترجع مع هذا، وما استُرجع منها قبل أن ينقطع العمل.
+     *
+     * @param  list<int>  $ids
+     * @return list<ConnectImport>
+     */
+    public function those(ConnectImport $import, array $ids): array
+    {
+        return $ids === [] ? [] : array_values(ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKeyNot($import->id)->whereKey($ids)->orderBy('id')->get()->all());
+    }
+
+    /** @param  list<int>  $ids  @return list<int> */
+    private static function inOrder(array $ids): array
+    {
+        sort($ids);
+
+        return $ids;
     }
 
     private function carry(ConnectImport $import, bool $isLast): void
@@ -338,48 +385,84 @@ final readonly class Takes
 
     private function undo(ConnectImport $import): void
     {
-        [$source, $datasets] = [$this->sourceOf($import), $this->datasetsOf($import)];
+        $source = $this->sourceOf($import);
+        $with = array_values(array_map(intval(...), $import->done[self::WITH] ?? []));
+        // وهو آخرُها: ما بقي هو بقي ما يحمل العمل
+        $all = [...$this->those($import, $with), $import];
+        if (count($all) !== count($with) + 1) throw new ImportRefused('looked_at_meanwhile');
+        foreach ($all as $one) $this->isStillAllowed($import, $one);
+        $but = static fn (ConnectImport $one): array => array_values(array_diff([(int) $import->id, ...$with], [(int) $one->id]));
+
         // لا يُسترجع بعضُه قبل أن يُعرف أيقوم على شيءٍ منه شيء
-        foreach ($datasets as $dataset) {
-            $mark = 'rests:' . $dataset;
-            foreach ($this->stands->without($source, $import, $dataset, $import->done[$mark] ?? 0) as $at => $page) {
+        foreach ($all as $one) foreach ($this->datasetsOf($one) as $dataset) {
+            $mark = "rests:{$one->id}:{$dataset}";
+            foreach ($this->stands->without($source, $one, $dataset, $import->done[$mark] ?? 0, $but($one)) as $at => $page) {
                 if ($this->heldBy($import, $dataset, $page) !== []) throw new ImportRefused('something_rests_on_it');
                 if (! Ceiling::isOver()) continue;
                 $this->reached($import, $mark, $at);
                 self::hasTime();
             }
         }
-        foreach (in_array('movements', $datasets, true) ? $this->stands->cannotTellWithout($source, $import, $import->done['vague:'] ?? 0) : [] as $at => $isVague) {
-            if ($isVague) throw new ImportRefused('others_say_one_like_it');
-            if (! Ceiling::isOver()) continue;
-            $this->reached($import, 'vague:', $at);
-            self::hasTime();
-        }
-        $this->files->drop($import);
+        // ومن بدأ ذهابُه نُظر فيه قبل أن يبدأ
+        foreach (self::hasBegunToGo($import) ? [] : $all as $one) {
+            $mark = "vague:{$one->id}";
+            foreach ($this->stands->cannotTellWithout($source, $one, $import->done[$mark] ?? 0, $but($one)) as $at => $vague) {
+                if ($vague !== []) {
+                    $only = $this->goesOnlyWith($import, array_values(array_unique([...$with, ...$vague])));
+                    $this->write($import, static fn (ConnectImport $now) => $now->update(['found' => [...$now->found, 'only_with' => $only]]));
 
-        $scope = SourceScope::of($source);
-        foreach ($datasets as $dataset) {
-            $mark = 'undone:' . $dataset;
-            foreach ($this->stands->without($source, $import, $dataset, $import->done[$mark] ?? 0) as $at => $page) {
+                    throw new ImportRefused('others_say_one_like_it');
+                }
+                if (! Ceiling::isOver()) continue;
+                $this->reached($import, $mark, $at);
+                self::hasTime();
+            }
+        }
+
+        foreach ($all as $one) if ($one->state !== ConnectImport::UNDONE) $this->takeBack($import, $one, $source, $but($one));
+    }
+
+    /**
+     * يُخرج ما جاء به ملفٌّ واحد: الذي طُلب استرجاعُه، أو واحدٌ يُسترجع معه ({@see self::goesOnlyWith()}).
+     *
+     * @param  list<int>  $with
+     */
+    private function takeBack(ConnectImport $import, ConnectImport $one, ConnectSource $source, array $with): void
+    {
+        $this->files->drop($one);
+        [$scope, $isAnother] = [SourceScope::of($source), $one->id !== $import->id];
+        foreach ($this->datasetsOf($one) as $dataset) {
+            $mark = "undone:{$one->id}:{$dataset}";
+            foreach ($this->stands->without($source, $one, $dataset, $import->done[$mark] ?? 0, $with) as $at => $page) {
                 $this->mayGoOn($import);
-                $this->write($import, function (ConnectImport $now) use ($scope, $dataset, $page, $mark, $at): void {
-                    $back = $page === [] ? null : $this->facts->bringBack($scope, $dataset, array_column($page, 'state', 'key'), self::how($now));
+                $this->write($import, function (ConnectImport $now) use ($scope, $dataset, $page, $mark, $at, $one, $isAnother): void {
+                    $back = $page === [] ? null : $this->facts->bringBack($scope, $dataset, array_column($page, 'state', 'key'), self::how($one));
                     if ($back !== null && $back->seen === 0) {
                         // لم ينظر البابُ في شيء: أُغلق المصدرُ أو القدرةُ في هذه اللحظة
                         $this->mayGoOn($now);
 
                         throw new FileRefused('broke_off');
                     }
-                    $now->update(['rows_gone' => $now->rows_gone + ($back->gone ?? 0), 'done' => [...$now->done, $mark => $at], 'tries' => 0, 'busy_until' => now()->addMinutes(self::MINUTES_HELD)]);
+                    $gone = $back->gone ?? 0;
+                    // ذهب بعضُه: إن انقطع العملُ لم يُقل عنه إنه أُدخل
+                    if ($isAnother) ConnectImport::query()->whereKey($one->id)->update(['rows_gone' => DB::raw('rows_gone + ' . $gone), 'state' => ConnectImport::STOPPED, 'state_why' => 'undoing_broke_off', 'taken_key' => null]);
+                    $now->update([...($isAnother ? [] : ['rows_gone' => $now->rows_gone + $gone]), 'done' => [...$now->done, $mark => $at], 'tries' => 0, 'busy_until' => now()->addMinutes(self::MINUTES_HELD)]);
                 });
                 self::hasTime();
             }
         }
 
-        $this->write($import, static function (ConnectImport $now) use ($source): void {
-            $now->update(['state' => ConnectImport::UNDONE, 'state_why' => null, 'taken_key' => null, 'tries' => 0, 'busy_until' => null]);
-            self::told(self::AUDIT_UNDONE, $now, $source, (string) $now->undone_by, ['dataset' => $now->dataset, 'rows' => $now->rows_gone]);
+        $this->write($import, static function (ConnectImport $now) use ($source, $one, $isAnother): void {
+            $its = $isAnother ? $one->refresh() : $now;
+            $its->update(['state' => ConnectImport::UNDONE, 'state_why' => null, 'taken_key' => null, 'tries' => 0, 'busy_until' => null, 'undone_by' => $now->undone_by, 'undone_at' => $now->undone_at, 'undone_because' => $now->undone_because]);
+            self::told(self::AUDIT_UNDONE, $its, $source, (string) $now->undone_by, ['dataset' => $its->dataset, 'rows' => $its->rows_gone, ...($isAnother ? ['with' => (int) $now->id] : [])]);
         });
+    }
+
+    /** ذهب بعضُ ما جاء به ولم يتمّ */
+    public static function hasBegunToGo(ConnectImport $import): bool
+    {
+        return Arr::some(array_keys($import->done), static fn (string $one): bool => str_starts_with($one, 'undone:'));
     }
 
     /**
@@ -394,14 +477,13 @@ final readonly class Takes
 
         try {
             $this->write($import, static function (ConnectImport $now) use ($why, $place): void {
-                $hasBegunToGo = array_filter(array_keys($now->done), static fn (string $one): bool => str_starts_with($one, 'undone:')) !== [];
                 $now->update([
                     'tries' => 0, 'busy_until' => null, ...($place === null ? [] : ['found' => [...$now->found, 'stopped_at' => $place]]),
                     ...match (true) {
                         $now->state === ConnectImport::LOOKING => self::letGo($why),
                         $now->state === ConnectImport::TAKING => ['state' => ConnectImport::STOPPED, 'state_why' => $why, 'taken_key' => null, ...self::counted($now)],
                         // ذهب بعضُه وبقي بعضُه: لا يُقال عنه إنه أُدخل
-                        $hasBegunToGo => ['state' => ConnectImport::STOPPED, 'state_why' => 'undoing_broke_off', 'taken_key' => null],
+                        self::hasBegunToGo($now) => ['state' => ConnectImport::STOPPED, 'state_why' => 'undoing_broke_off', 'taken_key' => null],
                         default => [
                             'state' => $now->undone_from ?? ConnectImport::TAKEN, 'state_why' => $why, 'undone_at' => null, 'undone_by' => null, 'undone_because' => null, 'undone_from' => null,
                             'done' => array_filter($now->done, static fn (string $one): bool => ! str_contains($one, ':'), ARRAY_FILTER_USE_KEY),
@@ -473,11 +555,11 @@ final readonly class Takes
     }
 
     /** من طلبه ما زال يعمل هنا، ويحمل حقَّ المصادر، ويقرأ ما الملفُّ عنه */
-    private function isStillAllowed(ConnectImport $import): void
+    private function isStillAllowed(ConnectImport $import, ?ConnectImport $about = null): void
     {
         $isALook = $import->state === ConnectImport::LOOKING;
         $by = User::query()->find($isALook ? $import->looked_by : ($import->state === ConnectImport::TAKING ? $import->taken_by : $import->undone_by));
-        if ($by === null || ! $by->isActive() || ! Keepers::holds($by, (string) $import->company_id) || (! $isALook && ! WhoSees::whatItIsAbout($by, $import))) throw new FileRefused('not_allowed_any_more');
+        if ($by === null || ! $by->isActive() || ! Keepers::holds($by, (string) $import->company_id) || (! $isALook && ! WhoSees::whatItIsAbout($by, $about ?? $import))) throw new FileRefused('not_allowed_any_more');
     }
 
     /** بين صفحةٍ وصفحة: ما بقي وقتٌ لأخرى */

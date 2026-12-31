@@ -90,10 +90,11 @@ final class Statements
             }
 
             $section = end($this->sections);
-            if ($section !== false) $section->hear($said);
-            if ($said['what'] !== Said::ENTRY) continue;
+            $isEntry = $said['what'] === Said::ENTRY;
+            $number = $isEntry ? self::numberOf($said) : null;
+            if ($section !== false) $section->hear($said, $isEntry && $number === null ? Steps::wordsOf(...self::itsWords($said)) : null);
+            if (! $isEntry) continue;
 
-            $number = self::numberOf($said);
             if ($number !== null) {
                 $mark = hash('xxh128', $number, true);
                 $its = hash('xxh128', MadeKey::apart('', $said), true);
@@ -247,8 +248,7 @@ final class Statements
 
         return array_filter([
             'state' => $said['state'], 'booked_on' => $said['booked_on'], 'value_on' => $said['value_on'], 'amount' => $said['amount'], 'currency' => $currency, 'kind' => $said['kind'],
-            // مرجعٌ هو عنوانُ أحدٍ ليس مرجعاً
-            'reference' => $said['reference'] === null || str_contains($said['reference'], '@') ? null : Unwelcome::without($said['reference']), 'about' => $said['about'] === null ? null : Unwelcome::without($said['about']),
+            ...self::itsWords($said),
             'other_side' => $said['other_side'] === null ? null : ($this->person)($said['other_side']), 'fee' => $said['fee'],
             'original_amount' => $isElsewhere ? $said['original_amount'] : null, 'original_currency' => $isElsewhere ? $said['original_currency'] : null, 'rate' => $isElsewhere ? $said['rate'] : null,
         ], static fn (mixed $value): bool => $value !== null);
@@ -367,6 +367,16 @@ final class Statements
     private static function numberOf(array $said): ?string
     {
         return $said['number'] === null ? null : self::usable($said['number']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $said
+     * @return array{reference: ?string, about: ?string}
+     */
+    private static function itsWords(array $said): array
+    {
+        // مرجعٌ هو عنوانُ أحدٍ ليس مرجعاً
+        return ['reference' => $said['reference'] === null || str_contains($said['reference'], '@') ? null : Unwelcome::without($said['reference']), 'about' => $said['about'] === null ? null : Unwelcome::without($said['about'])];
     }
 
     /** وnull لما هو عنوانُ أحدٍ أو حسابُه، أو فيه رقمُ بطاقة. والطويلُ تقوم بصمتُه مكانَه: ما يُقطع آخرُه قد يصير رقمَ غيره */

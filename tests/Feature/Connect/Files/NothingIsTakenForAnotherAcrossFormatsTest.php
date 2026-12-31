@@ -2,17 +2,21 @@
 
 namespace Tests\Feature\Connect\Files;
 
+use App\Models\AuditEntry;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectSource;
 use App\Support\Connect\Files\Ceiling;
 use App\Support\Connect\Files\FileRefused;
+use App\Support\Connect\Files\ImportRefused;
 use App\Support\Connect\Files\LookAlikes;
 use App\Support\Connect\Files\Looks;
 use App\Support\Connect\Files\Stands;
+use App\Support\Connect\Files\Takes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\FilesWorld;
 use Tests\Concerns\MakesAWorkbook;
 use Tests\TestCase;
@@ -203,9 +207,71 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         self::assertCount(2, $this->told());
 
         // وبلا ما لا يقول رصيدَه يُعرف
+        self::assertSame([(int) $plain->id], $whole->found['only_with']);
         $this->undoFile($plain->refresh());
+        self::assertRefused('looked_at_meanwhile', fn () => $this->undoFile($whole->refresh(), with: [(int) $plain->id]));
         $this->undoFile($whole->refresh());
         self::assertSame(['2026-03-02 20.500000'], $this->told());
+    }
+
+    /** ثلاثةُ ملفّاتٍ يمنع كلٌّ منها استرجاعَ غيره: تُسترجع معاً، في ملفٍّ كبيرٍ لا يُنظر فيه إلا حين يُحمل العملُ كما في الصغير. ثم يُحضَر ما يُراد */
+    #[Test]
+    #[TestWith([3])]
+    #[TestWith([6_000])]
+    public function files_that_stop_each_other_are_taken_back_together(int $rows): void
+    {
+        $plain = fn (string $name, string $more = ''): ConnectImport => $this->read($this->source, $name, "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n{$more}");
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', "Date,Description,Amount,Balance\n2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n"));
+        $this->takeFile($first = $plain('first.csv'));
+        $this->takeFile($second = $plain('second.csv', "2026-03-05,Rent,-1.000\n"));
+        $this->takeFile($kept = $plain('kept.csv', "2026-03-06,Gift,3.000\n"));
+        // عددُ أسطره وحدَه يقول متى يُنظر فيه
+        ConnectImport::query()->where('connect_source_id', $this->source->id)->update(['rows_read' => $rows]);
+        $others = [(int) $first->id, (int) $second->id, (int) $kept->id];
+
+        if ($rows > 5_000) {
+            $whole = $this->undoFile($whole->refresh());
+            self::assertSame([ConnectImport::TAKEN, 'others_say_one_like_it', null], [$whole->state, $whole->state_why, $whole->undone_by]);
+        } else {
+            self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+        }
+        self::assertSame($others, $whole->refresh()->found['only_with']);
+        self::assertCount(4, $this->told());
+        self::assertRefused('looked_at_meanwhile', fn () => $this->undoFile($whole, with: [(int) $whole->id + 1_000]));
+
+        self::assertSame(ConnectImport::UNDONE, $this->undoFile($whole, with: $others)->state);
+        self::assertSame([], $this->told());
+        self::assertSame(array_fill(0, 3, [ConnectImport::UNDONE, 'It was the wrong file.', (string) $this->owner->id]), ConnectImport::whereKey($others)->orderBy('id')->get()->map(static fn (ConnectImport $one): array => [$one->state, $one->undone_because, (string) $one->undone_by])->all());
+        self::assertSame(4, AuditEntry::query()->where('action', Takes::AUDIT_UNDONE)->count());
+
+        $this->travel(1)->hours();
+        $this->takeFile($plain('kept.csv', "2026-03-06,Gift,3.000\n"));
+        self::assertSame(['2026-03-02 20.500000', '2026-03-06 3.000000'], $this->told());
+    }
+
+    /** انقطع بعد أن ذهب بعضُها: يُقال عن كلٍّ منها، ومن طلبه ثانيةً أتمّه */
+    #[Test]
+    public function taking_files_back_together_goes_on_where_it_broke_off(): void
+    {
+        $plain = fn (string $name, string $more): ConnectImport => $this->read($this->source, $name, "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n{$more}");
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', "Date,Description,Amount,Balance\n2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n"));
+        $this->takeFile($first = $plain('first.csv', "2026-03-04,Rent,-1.000\n"));
+        $this->takeFile($second = $plain('second.csv', "2026-03-05,Rent,-1.000\n"));
+        $with = [(int) $first->id, (int) $second->id];
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+
+        // ذهب الأوّلُ كلُّه وانقطع العملُ عند الثاني
+        $isBroken = true;
+        DB::listen(static function ($query) use (&$isBroken, $second): void {
+            if ($isBroken && str_starts_with($query->sql, 'update') && str_contains($query->sql, 'rows_gone + ') && in_array($second->id, $query->bindings, false)) throw new ImportRefused('broke_off');
+        });
+        self::assertSame(ConnectImport::STOPPED, $this->undoFile($whole->refresh(), with: $with)->state);
+        self::assertSame([ConnectImport::UNDONE, ConnectImport::TAKEN], [$first->refresh()->state, $second->refresh()->state]);
+
+        $isBroken = false;
+        self::assertSame(ConnectImport::UNDONE, $this->undoFile($whole->refresh())->state);
+        self::assertSame(ConnectImport::UNDONE, $second->refresh()->state);
+        self::assertSame([], $this->told());
     }
 
     /** ألوفٌ متشابهةٌ بلا نهايةٍ لوقتها: الساعةُ تُسأل داخل الصفحة */
@@ -315,7 +381,7 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
     {
         $import = $this->bring($source, $name, $said);
 
-        return in_array('shape_needed', self::codes($import), true) ? $this->readAsProposed($import, ['amounts' => 'point']) : $import;
+        return array_intersect(['shape_needed', 'headings_changed'], self::codes($import)) !== [] ? $this->readAsProposed($import, ['amounts' => 'point']) : $import;
     }
 
     /** @return list<string> */
