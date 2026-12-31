@@ -30,7 +30,10 @@ final class WrittenDays
     /** `27-01-31`: وقد تكون السابعَ والعشرين من يناير 2031، فيُسأل عنها */
     public const SHORT_YEAR_FIRST = 'yymd';
 
-    public const ALL = [self::YEAR_FIRST, self::DAY_FIRST, self::MONTH_FIRST, self::MONTH_BY_NAME, self::SHORT_YEAR_FIRST];
+    /** `27-Jan-05`. ولا يُسأل عنها إلا حيث تبدو قراءتُها المألوفةُ بعيدة: `05-Jan-27` تكتبها بنوكٌ كثيرة */
+    public const SHORT_YEAR_BY_NAME = 'yynamed';
+
+    public const ALL = [self::YEAR_FIRST, self::DAY_FIRST, self::MONTH_FIRST, self::MONTH_BY_NAME, self::SHORT_YEAR_FIRST, self::SHORT_YEAR_BY_NAME];
 
     private const MONTHS = [
         'jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dec' => 12,
@@ -47,12 +50,19 @@ final class WrittenDays
         return self::parts($said, $style)[0] ?? null;
     }
 
-    /** اليومُ كما كُتب، إلا لحظةً قيلت منطقتُها بجانبها: يومُها بمنطقة الجدول، كما يضعها قارئُ الأنظمة ({@see \App\Support\Connect\Reading\Words}) */
-    public static function dayIn(string $said, string $style, string $zone): ?string
+    /**
+     * اليومُ كما كُتب، إلا لحظةً تُعرف منطقتُها، بجانبها أو لأنّ شخصاً قال إنّ للجدول ساعةً أخرى: يومُها بمنطقة المصدر، كما يضعها
+     * قارئُ الأنظمة ({@see \App\Support\Connect\Reading\Words}). ومنتصفُ الليل يومٌ بلا وقت.
+     *
+     * @param  ?string  $clock  ساعةُ الجدول حيث قيلت
+     */
+    public static function dayIn(string $said, string $style, string $zone, ?string $clock = null): ?string
     {
         $parts = self::parts($said, $style);
 
-        return $parts === null || $parts[2] === null ? $parts[0] ?? null : self::moment($said, $style, $zone)?->setTimezone(new DateTimeZone($zone))->format('Y-m-d');
+        $isADay = $parts === null || ($parts[2] === null && (($clock ?? $zone) === $zone || $parts[1] === '00:00:00'));
+
+        return $isADay ? $parts[0] ?? null : self::moment($said, $style, $clock ?? $zone)?->setTimezone(new DateTimeZone($zone))->format('Y-m-d');
     }
 
     /** لحظةٌ بالمنطقة التي قيلت بها، وإلا بالتي قيلت للجدول. ويومٌ وحدَه أوّلُه */
@@ -81,7 +91,7 @@ final class WrittenDays
 
     public static function ways(): WaysOf
     {
-        return new WaysOf(self::ALL, self::read(...));
+        return new WaysOf(self::ALL, self::read(...), [self::SHORT_YEAR_BY_NAME => self::MONTH_BY_NAME]);
     }
 
     /** @return ?array{string, string, ?string} اليوم، ووقتُه، وبُعدُه عن غرينتش */
@@ -99,6 +109,7 @@ final class WrittenDays
             self::MONTH_FIRST => preg_match('#^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})' . self::TIME . '$#uD', $said, $m) === 1 ? [$m[4], $m[1], $m[3], array_slice($m, 5)] : null,
             self::SHORT_YEAR_FIRST => preg_match('#^(\d{2})([-/.])(\d{1,2})\2(\d{1,2})' . self::TIME . '$#uD', $said, $m) === 1 ? [$m[1], $m[3], $m[4], array_slice($m, 5)] : null,
             self::MONTH_BY_NAME => self::named($said),
+            self::SHORT_YEAR_BY_NAME => self::named($said, isYearFirst: true),
             default => null,
         };
         if ($read === null) return null;
@@ -120,9 +131,12 @@ final class WrittenDays
     }
 
     /** @return ?array{string, int, string, array<int, string>} */
-    private static function named(string $said): ?array
+    private static function named(string $said, bool $isYearFirst = false): ?array
     {
-        if (preg_match('#^(\d{1,2})[-/ .]+(\p{L}[\p{L} ]*?)\.?[-/ .,،]+(\d{4}|\d{2})' . self::TIME . '$#uD', $said, $m) === 1) {
+        if ($isYearFirst) {
+            if (preg_match('#^(\d{2})[-/ .]+(\p{L}[\p{L} ]*?)\.?[-/ .,،]+(\d{1,2})' . self::TIME . '$#uD', $said, $m) !== 1) return null;
+            [$year, $name, $day, $time] = [$m[1], $m[2], $m[3], array_slice($m, 4)];
+        } elseif (preg_match('#^(\d{1,2})[-/ .]+(\p{L}[\p{L} ]*?)\.?[-/ .,،]+(\d{4}|\d{2})' . self::TIME . '$#uD', $said, $m) === 1) {
             [$day, $name, $year, $time] = [$m[1], $m[2], $m[3], array_slice($m, 4)];
         } elseif (preg_match('#^(\p{L}+)\.? (\d{1,2}),? (\d{4})' . self::TIME . '$#uD', $said, $m) === 1) {
             [$day, $name, $year, $time] = [$m[2], $m[1], $m[3], array_slice($m, 4)];

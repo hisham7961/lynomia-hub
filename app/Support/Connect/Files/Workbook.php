@@ -328,9 +328,17 @@ final class Workbook
     {
         return match (true) {
             preg_match('/^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,10})?$/D', $said) === 1 && strlen(str_replace(['-', '.'], '', $said)) <= 15 => str_contains($said, '.') ? rtrim(rtrim($said, '0'), '.') : $said,
-            is_numeric($said) && is_finite((float) $said) => (string) json_encode((float) $said),
+            is_numeric($said) && is_finite((float) $said) => self::figure((float) $said),
             default => $said,
         };
+    }
+
+    /** ذيلُ الحساب بعد خمس عشرة خانة (`1234.5600000000002`) لم يكتبه أحد. وكسرٌ طويلٌ كُتب يبقى كما هو فيُردّ به سطرُه */
+    public static function figure(float $is): string
+    {
+        [$whole, $short] = [(string) json_encode($is), (string) json_encode((float) sprintf('%.15G', $is))];
+
+        return strlen($whole) - strlen($short) >= 3 ? $short : $whole;
     }
 
     /** `_x000D_` حرفٌ لا يُكتب في XML كما هو */

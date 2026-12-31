@@ -25,8 +25,12 @@ final readonly class Cells
 
     private const NO = ['no', 'n', 'false', '0', 'لا', 'خطا'];
 
-    /** @param  Closure(string): ?string  $person  ما يُحفظ من شخص، ولا شيءَ حيث لم يُسمَّ أحد */
-    public function __construct(private ?string $days, private ?string $amounts, private string $zone, private Closure $person) {}
+    /**
+     * @param  string  $zone  ساعةُ الجدول، لوقتٍ لم تُقل منطقتُه
+     * @param  Closure(string): ?string  $person  ما يُحفظ من شخص، ولا شيءَ حيث لم يُسمَّ أحد
+     * @param  ?string  $home  منطقةُ المصدر: فيها يقع يومُ لحظةٍ قيلت منطقتُها. وnull حيث هي ساعةُ الجدول
+     */
+    public function __construct(private ?string $days, private ?string $amounts, private string $zone, private Closure $person, private ?string $home = null) {}
 
     /** @return array{0: mixed, 1: ?string} القيمة، وnull لا شيء، والعملةُ التي وقفت بجانب المبلغ */
     public function read(Field $field, string $said): array
@@ -50,7 +54,7 @@ final readonly class Cells
             'rate', 'quantity', 'decimal' => self::kept($field, Amounts::read((string) preg_replace('/[\s%٪]+$/u', '', $said), (string) $this->amounts)[0] ?? throw new Unreadable('not_a_number', $field->key)),
             'integer' => $this->whole($field, $said),
             'flag' => $this->flag($field, $said),
-            'day' => WrittenDays::dayIn($said, (string) $this->days, $this->zone) ?? throw new Unreadable('not_a_day', $field->key),
+            'day' => WrittenDays::dayIn($said, (string) $this->days, $this->home ?? $this->zone, $this->zone) ?? throw new Unreadable('not_a_day', $field->key),
             'moment' => $this->moment($field, $said),
             'one_of' => $this->word($field, $said),
             'person' => ($this->person)($said),

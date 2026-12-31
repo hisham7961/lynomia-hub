@@ -93,16 +93,17 @@ final class Stands
     }
 
     /**
-     * ما قامت به حركاتُ يومٍ بلا رقمٍ من البنك، ممّا قالته هذه الاستيرادات.
+     * ما قامت به حركاتُ يومٍ ممّا قالته هذه الاستيرادات، ومبلغُ كلٍّ منها.
      *
      * @param  list<int>  $imports
-     * @return list<string>
+     * @param  bool  $withNumbers  وما له رقمٌ من البنك كذلك
+     * @return array<array-key, string>
      */
-    public function madeOn(ConnectSource $source, array $imports, string $day): array
+    public function madeOn(ConnectSource $source, array $imports, string $day, bool $withNumbers): array
     {
-        return $imports === [] ? [] : array_values(DB::table('fabric_movements as fact')->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', 'movements')->where('told.was', '<>', ConnectImportRow::REFUSED))
-            ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->where('fact.booked_on', $day)->where('fact.key', 'like', 'f:%')->whereIn('told.connect_import_id', $imports)
-            ->distinct()->pluck('fact.key')->map(strval(...))->all());
+        return $imports === [] ? [] : DB::table('fabric_movements as fact')->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', 'movements')->where('told.was', '<>', ConnectImportRow::REFUSED))
+            ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->where('fact.booked_on', $day)->when(! $withNumbers, static fn (Builder $its) => $its->where('fact.key', 'like', 'f:%'))->whereIn('told.connect_import_id', $imports)
+            ->distinct()->pluck('fact.amount', 'fact.key')->map(static fn (mixed $one): string => self::plain(self::figure($one)))->all();
     }
 
     /**
@@ -290,7 +291,7 @@ final class Stands
         return $one['by'] === 'number' ? mb_substr($one['name'], 0, 150) : $one['name'];
     }
 
-    private static function plain(?string $amount): string
+    public static function plain(?string $amount): string
     {
         // بلا مبلغٍ ليس صفراً: لا يلقى أحداً
         return $amount === null ? '' : (string) BigDecimal::of($amount)->strippedOfTrailingZeros();

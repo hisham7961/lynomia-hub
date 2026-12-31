@@ -163,7 +163,8 @@ final class Camt implements ReadsAFile
         return match (true) {
             $amount === null => Said::refused('amount', 'not_an_amount'),
             $on === null => Said::refused('on', 'not_a_day'),
-            default => ['what' => Said::BALANCE, 'when' => $when, 'kind' => $kind, 'amount' => $amount, 'currency' => $currency, 'on' => $on, 'at' => self::moment((string) $said), 'is_inside' => self::text($one, 'Tp', 'SubTp', 'Cd') === 'INTM'],
+            default => ['what' => Said::BALANCE, 'when' => $when, 'kind' => $kind, 'amount' => $amount, 'currency' => $currency, 'on' => $on, 'at' => self::moment((string) $said), 'is_inside' => self::text($one, 'Tp', 'SubTp', 'Cd') === 'INTM']
+                + (($at = self::instant($said)) === null ? [] : ['placed' => ['on' => $at]]),
         };
     }
 

@@ -45,7 +45,7 @@ final readonly class Looks
         // قولان في الملفّ نفسِه أو بينه وبين ما دخل قبله: لا يُختار بينهما بلا سؤال
         'alike_but_apart' => self::ASKS, 'may_be_another' => self::ASKS, 'number_on_another_day' => self::ASKS, 'sign_against_its_name' => self::ASKS, 'direction_not_read' => self::ASKS, 'minus_is_a_return' => self::ASKS, 'minus_is_what_went' => self::ASKS,
         'costs_without_their_sign' => self::ASKS,
-        'another_currency' => self::ASKS, 'number_used_again' => self::ASKS, 'statements_overlap' => self::ASKS, 'stand_under_another_number' => self::ASKS, 'changes_what_stands' => self::ASKS, 'other_sheets' => self::ASKS,
+        'another_currency' => self::ASKS, 'number_used_again' => self::ASKS, 'number_with_another_balance' => self::ASKS, 'fee_with_a_minus' => self::ASKS, 'statements_overlap' => self::ASKS, 'stand_under_another_number' => self::ASKS, 'changes_what_stands' => self::ASKS, 'other_sheets' => self::ASKS,
         'days_another_way' => self::ASKS, 'days_either_way' => self::ASKS, 'amounts_another_way' => self::ASKS, 'amounts_either_way' => self::ASKS,
         'not_checked' => self::SAYS, 'no_account_named' => self::SAYS, 'days_between' => self::SAYS, 'already_there' => self::SAYS, 'several_currencies' => self::SAYS, 'cards_left_out' => self::SAYS, 'columns_not_read' => self::SAYS,
         'parts_do_not_fit' => self::SAYS, 'lines_do_not_add_up' => self::SAYS, 'older_than_what_stands' => self::SAYS,
@@ -154,6 +154,15 @@ final readonly class Looks
             if (! $sides->isToldByColumns()) $sides->hear($cells, $on);
         });
         $rows = $seen->told();
+        // تقول أرصدتُه أين يبدأ وأين ينتهي. وحيث يجاوره ملفٌّ في يومٍ يُقرأ ثانيةً وقد عُرف ما ليس منه
+        [$its, $touching] = [$seen->stretch(), new Touching($source, $import, $this->stands)];
+        if ($its !== null && $touching->takenBy($its, [$its]) !== []) {
+            $at['stretch'] = $its;
+            $reading = $this->readings->of($import, $source, $path, $shape, $at);
+            $seen = $this->seen($reading, $source);
+            $rows = $seen->told();
+        }
+        if ($its !== null) $about['stretch'] = $its;
         $break = $seen->balancesBreak();
         // ورقةٌ اختارها شخصٌ مع معنى الأعمدة لا يُسأل عنها كلَّ شهر
         $others = $shape->sheet !== null && $shape->sheet === $sheet ? [] : Format::otherSheets($import->format, $path, $told, $sheet);
@@ -163,7 +172,7 @@ final readonly class Looks
             ...($break === null ? [] : [self::finding('balances_break', $break)]),
             ...($seen->linesOff() === 0 ? [] : [self::finding('lines_do_not_add_up', ['lines' => $seen->linesOff()])]),
             ...$this->ofTheWays($import, $source, $mapping, $shape, $proposal, $heard),
-            ...$this->ofTheSides($import, $source, $mapping, $sides, $seen), ...$this->ofWhatStands($seen, $reading, false), ...$this->ofWhatLooksTheSame($seen), ...$this->ofTheirColumns($import, $source, $shape, $seen),
+            ...$this->ofTheSides($import, $source, $mapping, $sides, $seen), ...$this->ofWhatStands($seen, $reading, false), ...$this->ofWhatLooksTheSame($seen, $touching, $its === null ? [] : [$its]), ...$this->ofTheirColumns($import, $source, $shape, $seen),
             ...($others === [] ? [] : [self::finding('other_sheets', ['sheets' => $others])]),
             ...($proposal->leftOut() === [] ? [] : [self::finding('cards_left_out', ['columns' => $proposal->leftOut()])]),
             ...($unread === [] ? [] : [self::finding('columns_not_read', ['columns' => $unread])]),
@@ -222,6 +231,8 @@ final readonly class Looks
             ...($fits || $again['rows'] === 0 ? [] : [self::finding('number_used_again', ['rows' => $again['rows'], 'at' => $again['line']])]),
             ...($near['rows'] === 0 ? [] : [self::finding('number_on_another_day', ['rows' => $near['rows'], 'at' => $near['line']])]),
             ...($seen->apart() === 0 ? [] : [self::finding('alike_but_apart', ['rows' => $seen->apart()])]),
+            ...($reading->numberedApart()['rows'] === 0 ? [] : [self::finding('number_with_another_balance', ['rows' => $reading->numberedApart()['rows'], 'at' => $reading->numberedApart()['line']])]),
+            ...($seen->lessFees() === 0 ? [] : [self::finding('fee_with_a_minus', ['rows' => $seen->lessFees()])]),
             ...($seen->costsWithoutTheirSign() === 0 ? [] : [self::finding('costs_without_their_sign', ['rows' => $seen->costsWithoutTheirSign()])]),
             ...($others === 0 ? [] : [self::finding('stand_under_another_number', ['rows' => $others])]),
             ...($seen->changes() === 0 ? [] : [self::finding('changes_what_stands', ['rows' => $seen->changes()])]),
@@ -230,21 +241,20 @@ final readonly class Looks
 
     /**
      * حركاتٌ بلا رقمٍ من البنك تشبه ما دخل من قبل فلا تُعدّ ثانية. لا يُسأل عنها حيث توافق الأرصدةُ ما قيل عن يومها، أو حيث لا
-     * أرصدةَ ويقول الملفُّ كلَّ ما في اليوم.
+     * أرصدةَ ويقول الملفُّ كلَّ ما في اليوم ومعه غيرُه. ورصيدٌ عاد إلى ما كان لا يقول أيُّها هي ({@see Seen::behind()}).
      *
-     * @param  list<Section>  $sections
+     * @param  list<Section|array<string, mixed>>  $sections
      * @return list<array{code: string, level: string, with: array<string, mixed>}>
      */
-    private function ofWhatLooksTheSame(Seen $seen, ?Touching $touching = null, array $sections = []): array
+    private function ofWhatLooksTheSame(Seen $seen, Touching $touching, array $sections): array
     {
-        [$rows, $first] = [0, null];
-        $all = $seen->madeThere();
-        ksort($all);
-        foreach ($all as $day => $many) {
-            $agrees = $touching?->agreesOn((string) $day, $sections);
-            if ($agrees === true || ($agrees === null && ! $seen->leavesOut((string) $day))) continue;
-            [$rows, $first] = [$rows + $many, $first ?? (string) $day];
+        [$all, $isUnproven] = [$seen->behind(), $sections === [] && $seen->provesNothing()];
+        foreach ($seen->madeThere() as $day => $many) {
+            $agrees = $touching->agreesOn((string) $day, $sections);
+            if ($agrees === false || ($agrees === null && ($isUnproven || $seen->leavesOut((string) $day)))) $all[$day] = ($all[$day] ?? 0) + $many;
         }
+        ksort($all);
+        [$rows, $first] = [array_sum($all), array_key_first($all)];
 
         return $rows === 0 ? [] : [self::finding('may_be_another', ['rows' => $rows, 'day' => $first])];
     }

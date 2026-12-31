@@ -84,6 +84,12 @@ final readonly class Reading
         return $this->numbered->near();
     }
 
+    /** @return array{rows: int, line: ?int} حركاتٌ هي بالرقم والمبلغ واليوم ما دخل قبلها، ويقول الرصيدُ غيرَ ذلك، متى قيلت الصفوف */
+    public function numberedApart(): array
+    {
+        return $this->numbered->apart();
+    }
+
     /**
      * @param  iterable<int, array<string, string>>  $lines
      * @param  Closure(array<string, string>, int): void  $hears

@@ -21,26 +21,31 @@ final class Touching
     /** @var list<array{id: int, format: string, from: string, to: string, its: ?Told}>|null */
     private ?array $others = null;
 
-    /** @var array<string, array<string, true>> */
+    /** @var array<string, array<array-key, string>> */
     private array $met = [];
 
     public function __construct(private readonly ConnectSource $source, private readonly ConnectImport $import, private readonly Stands $stands) {}
 
     /**
-     * أرقامُ حركاتٍ قالها كشفٌ ينتهي حيث يبدأ هذا، أو يبدأ حيث ينتهي، في يومٍ يجمعهما. ليس شيءٌ منها في هذا الكشف.
+     * أرقامُ حركاتٍ قالها كشفٌ ينتهي حيث يبدأ هذا، أو يبدأ حيث ينتهي، في يومٍ يجمعهما، بمبالغها. ليس شيءٌ منها في هذا الكشف.
      *
-     * @param  list<Section>  $all  كشوفُ الملفّ كلُّها
-     * @return array<string, true>
+     * وأرقامُ البنك منها حيث تحرّك الرصيدُ في ذلك اليوم: ما بدأ حيث انتهى قد يكون اليومَ نفسَه أُحضر ثانيةً إن لم يتحرّك. والجدولُ
+     * كذلك، فلكلِّ سطرٍ منه رصيدُه.
+     *
+     * @param  Section|Told  $section  كشفٌ، أو ما قالته أرصدةُ جدول ({@see Seen::stretch()})
+     * @param  list<Section|Told>  $all  كشوفُ الملفّ كلُّها
+     * @return array<array-key, string>
      */
-    public function takenBy(Section $section, array $all): array
+    public function takenBy(Section|array $section, array $all): array
     {
-        $its = $section->told();
+        $its = self::toldOf($section);
         $mark = json_encode([$its['statement'], $its['from'], $its['to'], $its['opening'], $its['closing']]);
         if (isset($this->met[$mark])) return $this->met[$mark];
 
         $keys = [];
         foreach ([['opening', 'from', 'closing', 'to'], ['closing', 'to', 'opening', 'from']] as [$edge, $end, $other, $otherEnd]) {
-            foreach ($this->stands->madeOn($this->source, $this->beyond($its, $all, $edge, $end, $other, $otherEnd), (string) $its[$end]) as $key) $keys[$key] = true;
+            $hasMoved = isset($its['moved'][$its[$end]]) && ! BigDecimal::of($its['moved'][$its[$end]])->isZero();
+            if ($section instanceof Section || $hasMoved) $keys += $this->stands->madeOn($this->source, $this->beyond($its, $all, $edge, $end, $other, $otherEnd), (string) $its[$end], $hasMoved);
         }
 
         return $this->met[(string) $mark] = $keys;
@@ -49,14 +54,15 @@ final class Touching
     /**
      * أيوافق رصيدُ هذا اليوم ما قاله كشفٌ قبله؟ وnull حيث لا يقول أحدُهما أرصدتَه، فلا يُعرف.
      *
-     * @param  list<Section>  $all
+     * @param  list<Section|Told>  $all
      */
     public function agreesOn(string $day, array $all): ?bool
     {
         $isKnown = false;
         foreach ($all as $section) {
-            if ($section->from === null || $section->to === null || $day < $section->from || $day > $section->to) continue;
-            $its = $section->told();
+            [$from, $to] = self::daysOf($section);
+            if ($from === null || $to === null || $day < $from || $day > $to) continue;
+            $its = self::toldOf($section);
             $next = [...$this->beyond($its, $all, 'opening', 'from', 'closing', 'to'), ...$this->beyond($its, $all, 'closing', 'to', 'opening', 'from')];
             $said = array_filter($this->others($all), static fn (array $one): bool => $day >= $one['from'] && $day <= $one['to'] && ! in_array($one['id'], $next, true));
             $agree = array_map(static fn (array $one): ?bool => $one['its'] === null ? null : self::meet($its, $one['its']), $said);
@@ -72,7 +78,7 @@ final class Touching
      * ما دخل من ملفّاتٍ تلي هذا الكشفَ من طرفه، ولو تتابعت في يومٍ واحد.
      *
      * @param  Told  $its
-     * @param  list<Section>  $all
+     * @param  list<Section|Told>  $all
      * @return list<int>
      */
     private function beyond(array $its, array $all, string $edge, string $end, string $other, string $otherEnd): array
@@ -105,7 +111,34 @@ final class Touching
         $other = $one['its'] ?? [];
         foreach (['opening', 'closing'] as $edge) if (! isset($its[$edge], $other[$edge]) || ! BigDecimal::of($its[$edge]['amount'])->isEqualTo($other[$edge]['amount'])) return false;
 
-        return [$its['from'], $its['to']] === [$other['from'], $other['to']] && ! ($one['format'] === $this->import->format && isset($its['statement'], $other['statement']) && $its['statement'] !== $other['statement']);
+        return ([$its['from'], $its['to']] === [$other['from'], $other['to']] || self::movedOf($its) === self::movedOf($other)) && ! ($one['format'] === $this->import->format && isset($its['statement'], $other['statement']) && $its['statement'] !== $other['statement']);
+    }
+
+    /** @param  Section|Told  $one  @return Told */
+    private static function toldOf(Section|array $one): array
+    {
+        return is_array($one) ? $one : $one->told();
+    }
+
+    /** @param  Section|Told  $one  @return array{?string, ?string} */
+    private static function daysOf(Section|array $one): array
+    {
+        return is_array($one) ? [$one['from'], $one['to']] : [$one->from, $one->to];
+    }
+
+    /**
+     * ما تحرّك في كلِّ يوم. وترتيبُ الأيّام ليس ترتيبَها حين كُتبت: MySQL تعيد ترتيبَ مفاتيح JSON.
+     *
+     * @param  Told  $its
+     * @return array<string, string>|string
+     */
+    private static function movedOf(array $its): array|string
+    {
+        if (! isset($its['moved'])) return "{$its['from']}/{$its['to']}";
+        $moved = array_filter(array_map(static fn (mixed $one): string => (string) BigDecimal::of($one)->strippedOfTrailingZeros(), $its['moved']), static fn (string $one): bool => $one !== '0');
+        ksort($moved);
+
+        return $moved;
     }
 
     /**
@@ -139,22 +172,22 @@ final class Touching
     }
 
     /**
-     * @param  list<Section>  $all
-     * @return list<array{id: int, format: string, from: string, to: string, its: ?Told}> كشوفُ ما دخل في أيّام هذا الملفّ. وجدولٌ دخل فيها لا كشفَ له
+     * @param  list<Section|Told>  $all
+     * @return list<array{id: int, format: string, from: string, to: string, its: ?Told}> كشوفُ ما دخل في أيّام هذا الملفّ. وجدولٌ لا تقول أرصدتُه أيّامَه لا كشفَ له
      */
     private function others(array $all): array
     {
         if ($this->others !== null) return $this->others;
 
         $this->others = [];
-        $days = array_filter([...array_map(static fn (Section $one): ?string => $one->from, $all), ...array_map(static fn (Section $one): ?string => $one->to, $all)]);
+        $days = array_filter(array_merge(...array_map(self::daysOf(...), $all)));
         if ($days === []) return [];
 
         $taken = ConnectImport::query()->where('connect_source_id', $this->source->id)->whereKeyNot($this->import->id)->whereIn('state', ConnectImport::HOLDS)->whereNotNull('covers_from')->whereNotNull('covers_to')
             ->whereDate('covers_from', '<=', max($days))->whereDate('covers_to', '>=', min($days))->orderBy('id')->get();
         foreach ($taken as $one) {
             $about = ['id' => (int) $one->id, 'format' => (string) $one->format];
-            $sections = $one->found['sections'] ?? [];
+            $sections = $one->found['sections'] ?? array_filter([$one->found['stretch'] ?? null]);
             if ($sections === []) $this->others[] = [...$about, 'from' => (string) $one->covers_from?->toDateString(), 'to' => (string) $one->covers_to?->toDateString(), 'its' => null];
             foreach ($sections as $its) if (isset($its['from'], $its['to'])) $this->others[] = [...$about, 'from' => $its['from'], 'to' => $its['to'], 'its' => $its];
         }

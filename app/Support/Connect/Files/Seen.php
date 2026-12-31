@@ -97,6 +97,20 @@ final class Seen
 
     private int $apart = 0;
 
+    /** @var array<string, array{fresh: bool, proven: int, down: int, up: int}> بيومها: حركاتٌ يقول رصيدُها إنها دخلت، وقبلها في يومها ما لم يدخل، نزولاً وصعوداً */
+    private array $behind = [];
+
+    /** @var array{currency: ?string, first: array{string, BigDecimal, BigDecimal}, last: array{string, BigDecimal, BigDecimal}, moved: array<string, BigDecimal>|null}|null ما تقوله الأرصدةُ بجانب الأسطر: يومُ كلٍّ من طرفيها ومبلغُه ورصيدُه */
+    private ?array $stretch = null;
+
+    /** أيّامٌ يُحفظ ما تحرّك في كلٍّ منها. وما زاد لا يُقاس به */
+    private const MOST_DAYS = 400;
+
+    private int $pending = 0;
+
+    /** رسومٌ كُتبت بسالبها ولا صافيَ يقول أخُصمت أم رُدّت */
+    private int $lessFees = 0;
+
     /** @var array<string, array{fresh: int, there: int}> كما في `alike`، بيوم القيمة حيث هو غيرُ يوم القيد */
     private array $byValue = [];
 
@@ -135,8 +149,10 @@ final class Seen
 
         if ($dataset->key === 'movements') {
             $this->movements++;
+            $this->pending += ($told->body['state'] ?? null) === 'pending' ? 1 : 0;
             if (isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body);
-            if (MadeKey::isMade($told->key) && ! $found->isProven) $this->made[$told->key] = $found->isApart ? 'apart' : 'made';
+            if ($found->isApart || (MadeKey::isMade($told->key) && ! $found->isProven)) $this->made[$told->key] = $found->isApart ? 'apart' : 'made';
+            if (isset($told->body['balance_after']) && MadeKey::isMade($told->key)) $this->standsBehind((string) ($told->body['booked_on'] ?? ''), $found);
         }
 
         if (! $this->isPast($dataset, $told)) {
@@ -188,6 +204,45 @@ final class Seen
     public function madeThere(): array
     {
         return $this->madeThere;
+    }
+
+    /**
+     * ما تقوله الأرصدةُ المكتوبةُ بجانب الأسطر عن أيّام الجدول، كما يقوله كشفٌ عن نفسه ({@see Bank\Section::told()}). وnull حيث لا تتّصل،
+     * أو لا يُعرف أيُّ طرفيه أوّلُه.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function stretch(): ?array
+    {
+        if ($this->stretch === null || $this->pending > 0 || $this->chain['rows'] !== $this->movements || $this->chain['joined'] !== $this->chain['rows'] - 1) return null;
+        ['first' => $first, 'last' => $last, 'moved' => $moved, 'currency' => $currency] = $this->stretch;
+        [$isDown, $isUp] = [$this->breaks['down'] === 0 && $first[0] <= $last[0], $this->breaks['up'] === 0 && $first[0] >= $last[0]];
+        if ($isDown === $isUp && ($this->chain['rows'] > 1 || ! $isDown)) return null;
+        if (! $isDown) [$first, $last] = [$last, $first];
+
+        return [
+            'currency' => $currency, 'statement' => null, 'from' => $first[0], 'to' => $last[0], 'opening' => ['amount' => (string) $first[2]->minus($first[1]), 'on' => $first[0]], 'closing' => ['amount' => (string) $last[2], 'on' => $last[0]],
+            'moved' => $moved === null ? null : array_map(strval(...), $moved),
+        ];
+    }
+
+    /** @return array<string, int> حركاتٌ يقول رصيدُها إنها دخلت، وفي الملفّ قبلها في يومها ما لم يدخل: عاد الرصيدُ إلى ما كان، فقد تكون غيرَها */
+    public function behind(): array
+    {
+        $way = $this->breaks['down'] === $this->breaks['up'] ? null : ($this->breaks['down'] < $this->breaks['up'] ? 'down' : 'up');
+
+        return array_filter(array_map(static fn (array $one): int => $way === null ? max($one['down'], $one['up']) : $one[$way], $this->behind));
+    }
+
+    /** أكلُّ ما فيه قائمٌ في يومٍ واحدٍ بلا رقمٍ ولا رصيد؟ إمّا الملفُّ نفسُه وإمّا أخرى مثلُها */
+    public function provesNothing(): bool
+    {
+        return $this->chain['rows'] === 0 && count($this->days) === 1 && array_sum(array_column($this->datasets, 'rows')) === array_sum($this->madeThere);
+    }
+
+    public function lessFees(): int
+    {
+        return $this->lessFees;
     }
 
     /** أيقوم في هذا اليوم ما ليس في الملفّ؟ فلا يقول الملفُّ اليومَ كلَّه، وقد يكون ما يشبه ما قبله غيرَه */
@@ -260,6 +315,7 @@ final class Seen
         $this->datasets[$dataset->key]['rows']++;
         if (isset($told->body['currency'])) $this->currencies[$told->body['currency']] = ($this->currencies[$told->body['currency']] ?? 0) + 1;
         $this->offs += count(array_filter($told->body['payout_items'] ?? [], self::isOff(...)));
+        $this->lessFees += count(array_filter($told->body['payout_items'] ?? [], static fn (array $one): bool => isset($one['fee']) && BigDecimal::of($one['fee'])->isNegative() && (! isset($one['amount'], $one['net']) || self::isOff($one))));
         foreach ($told->body['payout_items'] ?? [] as $one) {
             if (! in_array($one['kind'] ?? null, self::COSTS, true) || BigDecimal::of($one['amount'])->isZero()) continue;
             $this->costs[$one['kind']] ??= ['plain' => 0, 'less' => 0];
@@ -318,9 +374,28 @@ final class Seen
         if (count($this->lines) < self::NAMED) $this->lines[] = ['line' => $line, 'why' => $why, 'field' => $field];
     }
 
+    private function standsBehind(string $day, Found $found): void
+    {
+        $its = $this->behind[$day] ?? ['fresh' => false, 'proven' => 0, 'down' => 0, 'up' => 0];
+        if ($found->isProven) {
+            $its['proven']++;
+            if ($its['fresh']) $its['down']++;
+        } elseif ($found->stands === null || $found->stands['gone']) {
+            [$its['fresh'], $its['up']] = [true, $its['proven']];
+        }
+        $this->behind[$day] = $its;
+    }
+
     /** @param  array<string, mixed>  $body */
     private function goesOn(int $line, array $body): void
     {
+        $day = substr((string) ($body['booked_on'] ?? ''), 0, 10);
+        $edge = [$day, BigDecimal::of($body['amount']), BigDecimal::of($body['balance_after'])];
+        $this->stretch ??= ['currency' => $body['currency'] ?? null, 'first' => $edge, 'last' => $edge, 'moved' => []];
+        $this->stretch['last'] = $edge;
+        if ($this->stretch['moved'] !== null) $this->stretch['moved'][$day] = ($this->stretch['moved'][$day] ?? BigDecimal::zero())->plus($edge[1]);
+        if (count($this->stretch['moved'] ?? []) > self::MOST_DAYS) $this->stretch['moved'] = null;
+
         $now = ['amount' => BigDecimal::of($body['amount']), 'balance' => BigDecimal::of($body['balance_after']), 'currency' => $body['currency'] ?? null];
         [$before, $this->before] = [$this->before, $now];
         $this->chain = ['rows' => $this->chain['rows'] + 1, 'joined' => $this->chain['joined'], 'from' => $this->chain['from'] ?? $line, 'to' => $line];

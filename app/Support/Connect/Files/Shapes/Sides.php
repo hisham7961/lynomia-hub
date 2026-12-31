@@ -40,6 +40,9 @@ final class Sides
     /** @var array<string, true> أعمدةٌ لا تُقرأ ويبدو أنها تقول الجهة */
     private array $hints = [];
 
+    /** @var array<string, true> ومنها ما قال غيرَ إشارةِ المبلغ بجانبه: مدين بلا سالب، أو دائن بسالب */
+    private array $against = [];
+
     /** @var array<string, mixed> */
     private readonly array $told;
 
@@ -77,8 +80,13 @@ final class Sides
     {
         if ($this->told === []) return;
         if (! $this->isToldByColumns()) {
-            foreach ((array) ($this->told['from'] ?? []) as $heading) $this->bare[$this->isLess($cells[$heading] ?? '') ? 'minus' : 'plain']++;
-            foreach ($this->unread as $heading) if (! isset($this->hints[$heading]) && mb_strlen($cells[$heading] ?? '') > 1 && self::of($cells[$heading] ?? '') === self::OUT) $this->hints[$heading] = true;
+            $isLess = false;
+            foreach ((array) ($this->told['from'] ?? []) as $heading) $this->bare[($isLess = $this->isLess($cells[$heading] ?? '')) ? 'minus' : 'plain']++;
+            foreach ($this->unread as $heading) {
+                $side = isset($this->against[$heading]) || (mb_strlen($cells[$heading] ?? '') < 2 && ! isset($this->hints[$heading])) ? null : self::of($cells[$heading] ?? '');
+                if ($side === ($isLess ? self::IN : self::OUT)) $this->against[$heading] = true;
+                if ($side === self::OUT) $this->hints[$heading] = true;
+            }
 
             return;
         }
@@ -127,10 +135,10 @@ final class Sides
         return isset($this->told['side']) || self::isBack($this->met) ? 0 : $this->met[self::OUT]['minus'];
     }
 
-    /** @return list<string> أعمدةٌ تقول الجهةَ ولا تُقرأ، حيث لا سالبَ في المبالغ كلِّها */
+    /** @return list<string> أعمدةٌ تقول الجهةَ ولا تُقرأ: حيث لا سالبَ في المبالغ كلِّها، أو حيث قال أحدُها غيرَ إشارة المبلغ */
     public function passedOver(): array
     {
-        return $this->bare['plain'] > 0 && $this->bare['minus'] === 0 ? array_map(strval(...), array_keys($this->hints)) : [];
+        return array_map(strval(...), array_keys($this->against + ($this->bare['plain'] > 0 && $this->bare['minus'] === 0 ? $this->hints : [])));
     }
 
     /**

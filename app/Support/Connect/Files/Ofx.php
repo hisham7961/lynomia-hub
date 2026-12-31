@@ -170,7 +170,8 @@ final class Ofx implements ReadsAFile
         return match (true) {
             $amount === null => Said::refused('amount', 'not_an_amount'),
             $on === null => Said::refused('on', 'not_a_day'),
-            default => ['what' => Said::BALANCE, 'when' => 'closing', 'kind' => $kind === 'AVAILBAL' ? 'available' : 'booked', 'amount' => $amount, 'currency' => $currency, 'on' => $on, 'at' => self::moment($values['DTASOF'] ?? '')],
+            default => ['what' => Said::BALANCE, 'when' => 'closing', 'kind' => $kind === 'AVAILBAL' ? 'available' : 'booked', 'amount' => $amount, 'currency' => $currency, 'on' => $on, 'at' => self::moment($values['DTASOF'] ?? '')]
+                + (($at = self::instant($values['DTASOF'] ?? '')) === null ? [] : ['placed' => ['on' => $at]]),
         };
     }
 

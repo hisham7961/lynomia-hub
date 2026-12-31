@@ -7,6 +7,7 @@ use App\Support\Connect\Files\FileRefused;
 use App\Support\Connect\Files\Found;
 use App\Support\Connect\Files\Shapes\KnownCodes;
 use App\Support\Connect\Files\Shapes\MadeKey;
+use App\Support\Connect\Files\Stands;
 use App\Support\Connect\Files\Unwelcome;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Intake\Intake;
@@ -48,7 +49,7 @@ final class Statements
     /** @var array<string, true> بمَ يُعرف رقمُ كلِّ حسابٍ في الملفّ حيث وقف في كلام. لا يُكتب، ويُنسى مع هذه القراءة */
     private array $signs = [];
 
-    /** @var array<int, array<string, true>> بالكشف، أرقامٌ قالها كشفٌ يليه أو يسبقه في اليوم نفسِه، فليست له */
+    /** @var array<int, array<array-key, string>> بالكشف، أرقامٌ قالها كشفٌ يليه أو يسبقه في اليوم نفسِه فليست له، ومبلغُ كلٍّ منها */
     private array $taken = [];
 
     /**
@@ -56,7 +57,7 @@ final class Statements
      * @param  Closure(string): string  $account  ما يُحفظ من رقم الحساب
      * @param  Closure(string): ?string  $person  ما يُحفظ ممّن يقف في الجهة الأخرى
      * @param  Closure(list<array{by: string, name: string, amount: string}>): array<int, list<string>>  $earlier  مفاتيحُ ما دخل من قبل، برقم البنك (`number`) أو بالمرجع (`reference`) والمبلغ، بترتيب ما سُئل
-     * @param  Closure(Section, list<Section>): array<string, true>  $touching  {@see \App\Support\Connect\Files\Touching::takenBy()}
+     * @param  Closure(Section, list<Section>): array<array-key, string>  $touching  {@see \App\Support\Connect\Files\Touching::takenBy()}
      */
     public function __construct(
         private readonly Closure $read,
@@ -272,10 +273,10 @@ final class Statements
 
         // بعضُ البنوك تعطي الدفعةَ ورسومَها رقماً واحداً، أو إيجارَ كلِّ شهر. يميّزها المبلغُ واليوم
         $both = MadeKey::apart($number, $values);
-        [$place] = $this->placeOf($both, $places, $at, $others);
+        [$place, $isApart] = $this->placeOf($both, $places, $at, $others, $number, Stands::plain((string) $values['amount']));
         $keys = [MadeKey::placed($number, $place), MadeKey::placed($both, $place)];
 
-        return [...($this->numbers[hash('xxh128', $number, true)] === '' ? array_reverse($keys) : $keys), false];
+        return [...($this->numbers[hash('xxh128', $number, true)] === '' ? array_reverse($keys) : $keys), $isApart];
     }
 
     /**
@@ -284,27 +285,22 @@ final class Statements
      *
      * @param  array<int, array<string, int>>  $places
      * @param  array<int, bool>  $others
+     * @param  ?string  $number  رقمُ البنك حيث هو، ومبلغُها: ورقمٌ لحركةٍ بمبلغٍ آخرَ يُعرف في {@see \App\Support\Connect\Files\Numbered}
      * @return array{int, bool}
      */
-    private function placeOf(string $made, array &$places, int $at, array $others): array
+    private function placeOf(string $made, array &$places, int $at, array $others, ?string $number = null, string $amount = ''): array
     {
         $mark = hash('xxh128', $made, true);
         $before = 0;
         foreach ($others as $other => $goesOn) if ($goesOn) $before = max($before, $places[$other][$mark] ?? 0);
 
         $place = $first = max($before, $places[$at][$mark] ?? 0) + 1;
-        while (isset($this->taken[$at][MadeKey::placed($made, $place)])) $place++;
+        $isTaken = fn (int $one): bool => isset($this->taken[$at][MadeKey::placed($made, $one)]) || ($number !== null && ($this->taken[$at][MadeKey::placed($number, $one)] ?? null) === $amount);
+        while ($isTaken($place)) $place++;
         $places[$at][$mark] = $place;
         if (Arr::some(array_keys($others, false, true), static fn (int $other): bool => ($places[$other][$mark] ?? 0) >= $place)) $this->repeated++;
 
-        return [$place, $place !== $first || $this->isAfterATaken($made, $place, $at)];
-    }
-
-    private function isAfterATaken(string $made, int $place, int $at): bool
-    {
-        for ($one = 1; $one < $place; $one++) if (isset($this->taken[$at][MadeKey::placed($made, $one)])) return true;
-
-        return false;
+        return [$place, $place !== $first || ($this->taken[$at] !== [] && $place > 1 && Arr::some(range(1, $place - 1), $isTaken))];
     }
 
     /**

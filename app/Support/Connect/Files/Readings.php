@@ -23,7 +23,7 @@ final readonly class Readings
     public function __construct(private Persons $persons, private Stands $stands) {}
 
     /**
-     * @param  ?array{headings_at: ?int, sheet: ?int, sides?: ?array<string, mixed>}  $at  أين يقف الجدول. وحيث لا يُقال فحيث وُجد حين نُظر في الملفّ
+     * @param  ?array{headings_at: ?int, sheet: ?int, sides?: ?array<string, mixed>, stretch?: ?array<string, mixed>}  $at  أين يقف الجدول. وحيث لا يُقال فحيث وُجد حين نُظر في الملفّ
      */
     public function of(ConnectImport $import, ConnectSource $source, string $path, ?Shape $shape, ?array $at = null): Reading
     {
@@ -41,10 +41,14 @@ final readonly class Readings
         }
 
         $given = array_filter(is_array($told['given'] ?? null) ? $told['given'] : [], is_string(...));
-        $cells = new Cells($shape->days, $shape->amounts, $shape->zone ?? $zone, $person);
+        $cells = new Cells($shape->days, $shape->amounts, $shape->zone ?? $zone, $person, $zone);
         $madeAt = $this->madeAt($import, $zone, $shape);
 
-        return Reading::ofTable(new Numbered($source, $this->stands), static fn (): iterable => Format::reader($import->format, $at ?? $import->found)->rows($path),
+        // ما قالته أرصدةُ الجدول عن أيّامه حين نُظر فيه: ما قاله كشفٌ ينتهي حيث يبدأ ليس منه
+        $its = ($at ?? $import->found)['stretch'] ?? null;
+        $taken = is_array($its) ? (new Touching($source, $import, $this->stands))->takenBy($its, [$its]) : [];
+
+        return Reading::ofTable(new Numbered($source, $this->stands, $taken), static fn (): iterable => Format::reader($import->format, $at ?? $import->found)->rows($path),
             static fn (): Shaper => new Shaper($shape, $cells, $given, $source->currency, $madeAt, Sides::isBack(($at ?? $import->found)['sides'] ?? null)));
     }
 

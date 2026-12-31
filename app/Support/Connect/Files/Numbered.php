@@ -43,7 +43,17 @@ final class Numbered
     /** @var array{rows: int, line: ?int} حركاتٌ أرقامُها لغيرها ممّا دخل قبله */
     private array $again = ['rows' => 0, 'line' => null];
 
-    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands) {}
+    /** @var array{rows: int, line: ?int} حركاتٌ هي بالرقم والمبلغ واليوم ما دخل قبلها، والرصيدُ يقول غيرَ ذلك */
+    private array $apart = ['rows' => 0, 'line' => null];
+
+    /** @param  array<array-key, string>  $taken  لجدول: أرقامٌ قالها ملفٌّ ينتهي حيث يبدأ هذا أو يبدأ حيث ينتهي، بمبالغها ({@see Touching::takenBy()}) */
+    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands, private readonly array $taken = []) {}
+
+    /** @return array{rows: int, line: ?int} يُعرف متى قيلت الصفوف */
+    public function apart(): array
+    {
+        return $this->apart;
+    }
 
     /** @return array{rows: int, line: ?int} يُعرف متى قيلت الصفوف. وعكسُ الحركة يقول بنفسه رقمَ من هو */
     public function again(): array
@@ -63,7 +73,7 @@ final class Numbered
      */
     public function settle(iterable $all): Generator
     {
-        [$this->are, $this->met, $this->again, $this->places, $this->near] = [[], [], ['rows' => 0, 'line' => null], [], ['rows' => 0, 'line' => null]];
+        [$this->are, $this->met, $this->again, $this->places, $this->near, $this->apart] = [[], [], ['rows' => 0, 'line' => null], [], ['rows' => 0, 'line' => null], ['rows' => 0, 'line' => null]];
         $page = [];
         foreach ($all as $found) {
             $page[] = $found;
@@ -118,6 +128,7 @@ final class Numbered
         foreach ([$row->key, $otherwise] as $key) {
             if (isset($stands[$key]) && ! isset($this->met[$key]) && self::isTheSame($stands[$key], $row->values)) {
                 if ($key !== $row->key) $this->met[$key] = true;
+                if (isset($this->taken[$key]) || self::isAtAnotherBalance($stands[$key], $row->values)) $this->apart = ['rows' => $this->apart['rows'] + 1, 'line' => $this->apart['line'] ?? $found->line];
 
                 return $key;
             }
@@ -163,6 +174,11 @@ final class Numbered
             if (isset($this->places[hash('xxh128', $key, true)])) continue;
             if (! array_key_exists($key, $stands)) $stands[$key] = $this->stands->among($this->source, 'movements', [$key])[$key] ?? null;
             $its = $stands[$key];
+            if ($its !== null && isset($this->taken[$key])) {
+                $others++;
+
+                continue;
+            }
             if ($its === null || $its['gone']) {
                 $first ??= $key;
                 if ($its === null) break;
@@ -230,6 +246,15 @@ final class Numbered
     private static function isOfOneAmount(array $was, array $is): bool
     {
         return $was['state'] !== 'pending' && ($is['state'] ?? null) !== 'pending' && $was['amount'] !== null && isset($is['amount']) && (! isset($is['currency']) || $is['currency'] === $was['currency']) && BigDecimal::of($was['amount'])->isEqualTo((string) $is['amount']);
+    }
+
+    /**
+     * @param  array{gone: bool, revision: int, seen: string, state: ?string, day: ?string, amount: ?string, currency: ?string, value: ?string, balance: ?string}  $was
+     * @param  array<string, mixed>  $is
+     */
+    private static function isAtAnotherBalance(array $was, array $is): bool
+    {
+        return ! $was['gone'] && $was['state'] !== 'pending' && ($is['state'] ?? null) !== 'pending' && $was['balance'] !== null && isset($is['balance_after']) && ! BigDecimal::of($was['balance'])->isEqualTo((string) $is['balance_after']);
     }
 
     /**

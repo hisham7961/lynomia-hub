@@ -11,7 +11,7 @@ use Brick\Math\BigDecimal;
  * - `balance`: `when` opening · closing · interim، `kind` booked · available، `amount` بإشارته، `currency`، `on`، `at`، `is_inside` (true حيث تسبقه ورقةٌ من الكشف نفسِه أو تتبعه)
  * - `entry`: `state` pending · booked، `booked_on`، `value_on`، `amount` بإشارته، `currency`، `kind`، `number` (رقمُ البنك، وnull حيث لا يعطي)، `reference`، `about`، `other_side`، `fee`،
  *   `original_amount`، `original_currency`، `rate`، `is_reversal`، `instead_of` (رقمُ التي تحلّ محلَّها)، `takes_back` (لا تقول إلا إنّ أخرى لم تكن)، `parts`، `parts_fit`، و`is_turned` حيث يقول اسمُها غيرَ إشارتها،
- *   و`placed` (`booked_on` و`value_on`) لحظاتٌ قيلت منطقتُها بجانبها، فيومُها بمنطقة المصدر
+ *   و`placed` (`booked_on` و`value_on`، و`on` لرصيد) لحظاتٌ قيلت منطقتُها بجانبها، فيومُها بمنطقة المصدر
  * - `left`: ما ليس حركةً، و`why`
  * - `refused`: حركةٌ لا تُقرأ، `why` و`field`
  *

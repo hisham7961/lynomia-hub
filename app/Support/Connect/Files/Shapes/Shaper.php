@@ -191,6 +191,11 @@ final class Shaper
 
         $values = $this->values($dataset, $child['columns'], $cells, $child['dataset'] . '.');
 
+        // رسمٌ كُتب بسالبه، والصافي يقول إنه خُصم: هو الرسمُ نفسُه
+        if ($child['dataset'] === 'payout_items' && isset($values['amount'], $values['fee'], $values['net']) && BigDecimal::of($values['fee'])->isNegative() && BigDecimal::of($values['amount'])->plus($values['fee'])->isEqualTo($values['net'])) {
+            $values['fee'] = (string) BigDecimal::of($values['fee'])->abs();
+        }
+
         // ما ليس عن شيءٍ ليس عن دفعةٍ أيضاً
         if (isset($child['columns']['for_key']['from'], $child['columns']['for_kind']['is']) && ! isset($values['for_key'])) unset($values['for_kind']);
 

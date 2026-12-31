@@ -126,6 +126,7 @@ final class Json implements ReadsAFile
                 is_array($value), $value === null => [$before . $name => ''],
                 is_bool($value) => [$before . $name => $value ? 'true' : 'false'],
                 is_string($value) => [$before . $name => trim($value)],
+                is_float($value) => [$before . $name => Workbook::figure($value)],
                 default => [$before . $name => (string) json_encode($value)],
             };
             if (count($flat) > Ceiling::MOST_COLUMNS) throw new FileRefused(FileRefused::TOO_MANY_COLUMNS, $line);
