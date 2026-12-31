@@ -185,7 +185,7 @@ class PrivilegeExitsTest extends TestCase
             // وبعد رفعها تعود
             $this->flushHeaders();
             $this->actingAs($this->owner);
-            Privilege::lift($this->owner, $d, 'لم تعد مشورة');
+            $this->unasked(fn () => Privilege::lift($this->owner, $d, 'لم تعد مشورة'));
             $this->phone($u);
             $this->assertContains($d->id, array_column($this->getJson('/api/mobile/v1/sync/files')->assertOk()->json('data.records'), 'id'));
             $this->flushHeaders();
@@ -223,7 +223,7 @@ class PrivilegeExitsTest extends TestCase
         $this->assertSame(3, ShareLink::query()->count());
 
         $this->actingAs($this->owner);
-        Privilege::lift($this->owner, $a, 'لم تعد مشورة');
+        $this->unasked(fn () => Privilege::lift($this->owner, $a, 'لم تعد مشورة'));
         auth()->logout();
         $this->get(route('share.show', $link->token))->assertOk();
     }

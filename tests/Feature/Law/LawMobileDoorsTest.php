@@ -84,11 +84,11 @@ class LawMobileDoorsTest extends TestCase
         $url = '/acts/' . $a->id;
         $this->phone($by)->postJson(self::B . $url, ['do' => 'ask'])->assertOk();
         $seen = $this->phone($me = $this->approver())->getJson(self::B . $url)->assertOk()->json('data.waits.seen');
-        $this->asks($by, $me, $url, ['do' => 'approve', 'seen' => $seen], 'action:acts:approve', fn () => $a->fresh()->status === GovernanceAct::APPROVED);
+        $this->asks($by, $me, $url, ['do' => 'approve', 'seen' => $seen], 'action:approvals:approve', fn () => $a->fresh()->status === GovernanceAct::APPROVED);
         $this->phone($by)->postJson(self::B . $url, ['do' => 'cancel', 'reason' => 'أُعيد الاجتماعُ بنصابه'])->assertOk();
         $this->travel(1)->minutes();
         $seen = $this->phone($other = $this->approver())->getJson(self::B . $url)->assertOk()->json('data.waits.seen');
-        $this->asks($by, $other, $url, ['do' => 'approve', 'seen' => $seen], 'action:acts:approve', fn () => $a->fresh()->status === GovernanceAct::CANCELLED);
+        $this->asks($by, $other, $url, ['do' => 'approve', 'seen' => $seen], 'action:approvals:approve', fn () => $a->fresh()->status === GovernanceAct::CANCELLED);
     }
 
     public function test_lifting_privilege_asks_who_it_is_and_marking_does_not(): void
@@ -207,9 +207,9 @@ class LawMobileDoorsTest extends TestCase
         $this->phone($this->secretary())->postJson(self::B . '/acts/' . $a->id, ['do' => 'ask'])->assertOk();
         $h = $this->phone($this->approver());
         $seen = $h->getJson(self::B . '/acts/' . $a->id)->json('data.waits.seen');
-        GovernanceAct::query()->whereKey($a->id)->update(['resolution' => 'إقرارُ ميزانيةٍ أخرى']);
-        $this->code('action:acts:approve');
-        $h->postJson(self::B . '/acts/' . $a->id, ['do' => 'approve', 'seen' => $seen]);
+        GovernanceAct::query()->whereKey($a->id)->update(['resolution' => 'إقرارُ ميزانيةٍ أخرى', 'version' => $a->fresh()->version + 1]);
+        $this->code('action:approvals:approve');
+        $h->postJson(self::B . '/acts/' . $a->id, ['do' => 'approve', 'seen' => $seen])->assertStatus(422);
         $this->assertSame(GovernanceAct::DRAFT, $a->fresh()->status);
         $this->assertNotSame($seen, ActDesk::seen($a->fresh()));
     }
@@ -244,6 +244,6 @@ class LawMobileDoorsTest extends TestCase
             ['/acts/' . $a->id, ['do' => 'ask']], ['/papers/document/' . $doc->id, ['do' => 'mark', 'reason' => 'مشورة']]] as [$url, $in]) $h->postJson(self::B . $url, $in)->assertNotFound();
         $this->assertNull($f->fresh()->withdrawn_at);
         $this->assertSame([0, 0, 1], [LegalCaseCost::query()->count(), Approval::query()->count(), LegalEntityFact::query()->count()]);
-        $this->assertFalse(DocumentPolicy::privileged($doc->fresh()));
+        $this->assertNull($doc->fresh()->privileged_at);
     }
 }

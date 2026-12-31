@@ -24,7 +24,15 @@ final class BackupStopped
         'endpoint_devices' => [['id'], ['active'], ['status'], 'hostname', 'أجهزة العمل'],
         'report_schedules' => [['saved_view_id'], ['1'], ['active'], 'saved_view_id', 'التقارير المجدولة'],
         'company_features' => [['company_id', 'feature_key'], ['1'], ['enabled', 'reason', 'decided_by', 'decided_at'], 'feature_key', 'قدرات الشركات'],
+        // ربطٌ أُنهي أو رُدّ: عودتُه تفتح الملفَّ القانونيَّ لمن أُغلق عنهم
+        'legal_entity_companies' => [['id'], ['proposed', 'verified'], ['state', 'live_key', 'ended_by', 'ended_at', 'end_reason'], 'company_id', 'ربط الملفات القانونية بالشركات'],
         'file_scans' => [['path_hash'], ['clean', 'too_large'], ['state', 'finding', 'engine', 'version', 'scanned_at'], 'path', 'الملفات المصابة'],
+    ];
+
+    /** ورقةٌ وُسمت سريةً مهنياً بعد النسخة تبقى موسومة، وإلا فُتحت لكلِّ من يرى سجلَّها: الجدولُ ⇒ أعمدةُ وسمها وأوّلُها يومُه */
+    private const MARKS = [
+        'documents' => ['privileged_at', 'privileged_by', 'privilege_reason', 'privileged_for_case_id', 'privileged_sum'],
+        'attachments' => ['privileged_at', 'privileged_by', 'privilege_reason', 'privileged_for_case_id'],
     ];
 
     /** يُسأل الإعدادُ هنا: مُشعَلٌ الآن فلا تطفئه نسخة */
@@ -34,6 +42,12 @@ final class BackupStopped
 
     /** @var array<string, array<string, array<string, mixed>>> الجدولُ ⇒ مفتاحُ الصفّ ⇒ ما يبقى من إيقافه */
     private array $stopped = [];
+
+    /** @var array<string, array<string, array<string, mixed>>> الجدولُ ⇒ معرّفُ الورقة ⇒ وسمُها */
+    private array $marked = [];
+
+    /** كم ورقةً كانت في النسخة بلا وسم */
+    private int $papers = 0;
 
     /** @var array<string, array<string, true>> الجدولُ ⇒ ما هو قائمٌ الآن بمفتاحه */
     private array $here = [];
@@ -65,6 +79,10 @@ final class BackupStopped
                 if (! in_array((string) $r[$keep[0]], $on, true)) $this->stopped[$table][self::key($key, $r)] = array_intersect_key($r, array_flip($keep));
             }
         }
+        foreach (self::MARKS as $table => $mark) {
+            if (! Schema::hasColumn($table, $mark[0])) continue;
+            foreach (DB::table($table)->whereNotNull($mark[0])->orderBy('id')->get(['id', ...$mark]) as $r) $this->marked[$table][(string) $r->id] = array_diff_key((array) $r, ['id' => 1]);
+        }
     }
 
     /**
@@ -78,6 +96,11 @@ final class BackupStopped
         if ($table === self::RULES && $this->same) {
             $gone = array_diff(array_map('strval', array_column($rows, 'id')), DB::table($table)->pluck('id')->map('strval')->all());
             if ($gone !== []) $this->came[$table] = array_values($gone);
+        }
+        foreach (isset($this->marked[$table]) ? $rows : [] as $i => $r) {
+            if (null === $was = $this->marked[$table][(string) $r['id']] ?? null) continue;
+            if (blank($r[self::MARKS[$table][0]] ?? null)) $this->papers++;
+            $rows[$i] = $was + $r;
         }
         if (! isset(self::RUNS[$table])) return $rows;
 
@@ -109,6 +132,8 @@ final class BackupStopped
     {
         $out = [];
         foreach ($this->kept as $table => $names) $out[] = self::RUNS[$table][4] . ': أُوقف بعد النسخة فبقي موقوفاً: ' . $this->names($table, $names);
+        // بالعدد وحدَه: من يقرأ هذا قد لا يعرف بالورقة
+        if ($this->papers > 0) $out[] = 'أوراقٌ وُسمت سريةً مهنياً بعد النسخة فبقيت سرية. العدد: ' . $this->papers;
         foreach ($this->came as $table => $names) {
             $out[] = $table === self::RULES
                 ? 'قواعدُ وصول الوثائق: حُذف بعد النسخة وعاد: العدد ' . count($names) . '. راجِعها في الوثائق، فقد تفتح ملفاً أُغلق'
@@ -123,6 +148,8 @@ final class BackupStopped
     {
         $names = array_values(array_unique($names));
         if ($table === 'report_schedules') $names = DB::table('saved_views')->whereIn('id', $names)->orderBy('name')->pluck('name')->all() ?: ['تقريرٌ لم يعد محفوظاً'];
+
+        if ($table === 'legal_entity_companies') $names = DB::table('companies')->whereIn('id', $names)->orderBy('name_ar')->pluck('name_ar')->all() ?: ['شركةٌ لم تعد هنا'];
 
         return implode('، ', array_slice($names, 0, 10)) . (count($names) > 10 ? '، وغيرُها. العدد: ' . count($names) : '');
     }

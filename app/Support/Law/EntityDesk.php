@@ -49,7 +49,7 @@ final class EntityDesk
             // لا شركةَ متحقَّقةً تفتحه بعد، فيصله كاتبُه باسمه. وتنتهي منحتُه حين تفتحه شركتُه
             if (! hub_is_owner($by)) LegalEntityGrant::create(['legal_entity_id' => $e->id, 'user_id' => $by->id, 'kind' => 'creator', 'areas' => array_keys(LegalEntityGrant::AREAS), 'purpose' => 'بدأ هذا الملفَّ', 'starts_on' => today()]);
             LawLog::write(self::AUDIT, $e, 'بدء الملفّ');
-            if ($for !== null) LinkDesk::propose($by, $e, (string) $for->id, 'بدأ الملفُّ من بيانات هذه الشركة.');
+            if ($for !== null) LinkDesk::propose($by, $e, (string) $for->id, 'بدأ الملفُّ من بيانات هذه الشركة.', false);
 
             return $e;
         }, 3);

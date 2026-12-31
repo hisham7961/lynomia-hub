@@ -16,6 +16,7 @@ use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\SchemaCache;
+use App\Support\Security\StepUp;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -181,6 +182,7 @@ final class Privilege
             $row = self::locked($paper);
             self::refuse($row->privileged_at === null, 'reason', $row instanceof Attachment && DocumentPolicy::privileged($row)
                 ? 'سريتُها من الوثيقة التي هي ملفُّها، فتُرفع عنها.' : 'هذه الورقةُ ليست سريةً مهنياً.');
+            StepUp::demand('action:law:lift');   // من بعده يراها كلُّ من يرى سجلَّها
             $was = $row->privilege_reason;
             $row->forceFill(['privileged_at' => null, 'privileged_by' => null, 'privilege_reason' => null, 'privileged_for_case_id' => null] + ($row instanceof Document ? ['privileged_sum' => null] : []));
             self::write($row, self::LIFTED, ['reason' => hub_fit($reason, 300)], ['كان سببُها' => $was]);

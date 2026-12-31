@@ -17,10 +17,9 @@ class LawPaperController extends Controller
         /** @var User $u */
         $u = $r->user();
         $paper = Privilege::find($u, $of, $id);
-        $back = fn (bool $full = true): string => route('m.show', Privilege::on($paper), $full) . ($paper instanceof Document ? '#privilege' : '#attachments');
+        $back = route('m.show', Privilege::on($paper)) . ($paper instanceof Document ? '#privilege' : '#attachments');
         $do = hub_str($r->input('do'));
-        if (LawActions::paperAsksWho($u, $paper, $do) && ($stop = hub_require_stepup($back(false)))) return $stop;
 
-        return redirect()->to($back())->with('ok', LawActions::onPaper($u, $paper, $do, $r->all()));
+        return redirect()->to($back)->with('ok', LawActions::onPaper($u, $paper, $do, $r->all()));
     }
 }

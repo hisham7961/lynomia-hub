@@ -214,7 +214,8 @@ class ApprovalService
 
             // ── الاعتماد ──
             // بعد كلِّ فحصٍ فوقه وقبل أوّل كتابة: من لا يحسم هذا الطلبَ قيل له ذلك ولم يُسأل من هو
-            ApprovingWrite::ask();
+            // وما يُحسم من صفحة سجلِّه (المحضر) اعتمادٌ رسميٌّ: يسأل دائماً
+            ApprovingWrite::ask(always: Modules\RecordDesk::pageOf($ap) !== null);
             // خطوةٌ بعدها غيرُها: تُسجَّل وينتقل الدور، ولا قرارَ ولا تنفيذَ قبل الأخيرة
             if ($step) {
                 ApprovalChain::take($ap, $approver);

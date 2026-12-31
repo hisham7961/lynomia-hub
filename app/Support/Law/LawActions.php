@@ -14,8 +14,11 @@ use App\Support\Documents\Privilege;
 use App\Support\Law\Facts\FactBook;
 
 /**
- * ما يُفعل من صفحات الملف القانوني، في الويب والجوال معاً: الفعلُ بحقوله، وما يُقال بعده، وأيُّها يسبقه تأكيدُ الهوية.
+ * ما يُفعل من صفحات الملف القانوني، في الويب والجوال معاً: الفعلُ بحقوله، وما يُقال بعده.
  * والحقُّ والمنطقُ في مكاتبها (`EntityDesk` و`LinkDesk` و`GrantDesk` و`FactBook` و`CaseCosts` و`ActDesk` و`Dividends` و`Documents\Privilege`).
+ *
+ * وما يفتح الملفَّ لغيره أو يغلقه عنه، وحسمُ المحضر بالاعتماد، ورفعُ السرية المهنية: يسأل مكتبُه «من أنت» (`StepUp::demand`) بعد كلِّ فحصٍ
+ * وقبل أوّل كتابة. فمن لا يحقّ له، ومن نقص طلبُه، لا يُطلب منه رمز. والردُّ والطلبُ ووضعُ السرية لا تسأل.
  */
 final class LawActions
 {
@@ -27,49 +30,6 @@ final class LawActions
         'mark' => 'صارت الورقةُ سريةً مهنياً، فلا يعرف بها إلا حاملُ إذنها', 'lift' => 'رُفعت السريةُ المهنية، فيرى الورقةَ كلُّ من يرى سجلَّها',
         'add' => 'كُتبت الكلفة', 'remove' => 'خرج السطرُ من الكلفة، وبقي سببُه في السجل',
     ];
-
-    // ── ما يسبقه تأكيدُ الهوية ──
-
-    /**
-     * ما يفتح الملفَّ لغيره أو يغلقه عنه. يُسأل بعد الحقّ وقبل الكتابة: من لا يحمله يُردّ هنا، ومن سيُردّ لغير ذلك لا يُطلب منه رمز،
-     * وردُّ اقتراحٍ لا يسأل.
-     *
-     * @param  array<string, mixed>  $in
-     */
-    public static function entityAsksWho(User $u, LegalEntity $e, string $do, array $in): bool
-    {
-        if (in_array($do, ['give', 'take'], true)) {
-            abort_unless(EntityScope::mayGrant($u, $e), 403, 'منحُ الوصول وسحبُه لحامل إذنه');
-
-            return true;
-        }
-        if (! in_array($do, ['propose', 'verify', 'unlink'], true)) return false;
-        abort_unless(EntityScope::mayWrite($u, $e), 403, 'كتابةُ الملفِّ القانونيّ لحامل إذنها');
-        if ($do === 'propose') return EntityScope::onCompany($u, hub_str($in['company'] ?? null), EntityScope::WRITE);
-        $l = $e->links()->whereKey(hub_str($in['link'] ?? null))->firstOrFail();
-
-        return $do === 'verify' ? LinkDesk::unverifiable($u, $l) === null : $l->state === 'verified';
-    }
-
-    /** واعتمادُ محضرٍ أو إلغاؤه. والطلبُ والردُّ لا يسألان، ولا ما تغيّر بعد طلبه: يُطوى ولا يُعتمد */
-    public static function actAsksWho(User $u, GovernanceAct $a, string $do): bool
-    {
-        $now = $do === 'approve' ? ActDesk::pending($a) : null;
-        if ($now === null) return false;
-        $why = ActDesk::whyNotApprove($u, $a, $now['ap']);
-        abort_if($why !== null, 403, (string) $why);
-
-        return ! $now['stale'];
-    }
-
-    /** ورفعُ السرية المهنية: من بعده يرى الورقةَ كلُّ من يرى سجلَّها. ووضعُها لا يسأل */
-    public static function paperAsksWho(User $u, Document|Attachment $paper, string $do): bool
-    {
-        if ($do !== 'lift') return false;
-        abort_unless(Privilege::mayLift($u, ...Privilege::on($paper)), 403, 'رفعُ السرية المهنية لحامل إذنها على ما يعدّله');
-
-        return true;
-    }
 
     // ── الفعل ──
 

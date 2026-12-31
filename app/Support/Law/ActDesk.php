@@ -9,6 +9,9 @@ use App\Models\GovernanceAct;
 use App\Models\LegalDividendPayment;
 use App\Models\LegalEntityFact;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovalContent;
+use App\Support\Platform\Approvals\ApprovalLife;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\TwoPeople;
@@ -72,7 +75,7 @@ final class ActDesk
 
     private static function waits(Approval $p): bool
     {
-        return $p->decided_at === null && in_array($p->status, [null, '', 'معلّق'], true);
+        return $p->isPending() && ! ApprovalLife::expired($p);
     }
 
     /** الطلبُ الذي ينتظر، وأتغيّر المحضرُ أو ورقتُه بعده؟ @return array{ap: Approval, to: string, stale: bool}|null */
@@ -123,12 +126,13 @@ final class ActDesk
         };
     }
 
-    /** لماذا لا يعتمده؟ */
+    /** لماذا لا يعتمده؟ وحسابُه وحسابُ من طلبه أو كتب فيه لشخصٍ واحد: لا يعتمد، وله أن يردّ */
     public static function whyNotApprove(User $u, GovernanceAct $a, Approval $p): ?string
     {
         return self::whyNotReject($u, $p) ?? match (true) {
             RecordDesk::writing(GovernanceAct::MODULE, (string) $a->id, fn () => hub_field_mode($u, 'acts', 'status')) !== '' => 'حالُ المحضر ليست ممّا يكتبه دورُك',
             $a->status === GovernanceAct::DRAFT && TwoPeople::blocks($u, $a) => 'كتبتَ في هذا المحضر، فيعتمده غيرُك',
+            ($one = TwoPeople::oneOf($u, [...TwoPeople::authors($p), ...($a->status === GovernanceAct::DRAFT ? TwoPeople::authors($a) : [])])) !== null => ApprovalWords::of($one),
             ! self::readsAll($u, $a) => 'في المحضر ما لا يظهر لحسابك، فيعتمده من يقرؤه كاملاً',
             ! self::opensPaper($u, $a) => 'ورقتُه الموقعةُ لا تظهر لحسابك، فيعتمده من يفتحها',
             default => null,
@@ -176,7 +180,10 @@ final class ActDesk
             $named = (clone $a)->setAttribute('title', self::name($a));
             $p = RecordDesk::writing(GovernanceAct::MODULE, (string) $a->id, fn () => ApprovalService::submit(['label' => 'حال محضر إلى «' . $to . '»'] + hub_mod('acts'), GovernanceAct::MODULE, 'e', $named, Request::create('/', 'POST', ['status' => $to]), ['status']));
             // وهو طلبُ شركته: يفتحه من يعمل فيها، ولا يراه غيرُه
-            $p->update(['company_id' => $a->company_id, 'meta' => (array) $p->meta + ['content' => self::seen($a)]]);
+            $p->forceFill(['company_id' => $a->company_id, 'meta' => (array) $p->meta + ['content' => self::seen($a)]]);
+            // تتمّةُ التقديم لا تعديلٌ بعده: تُختم بصمتُه من جديد ولا يُكتب في سيرته أنه تغيّر
+            if ($p->payload_digest !== null) $p->payload_digest = ApprovalContent::digest($p);
+            $p->saveQuietly();
             self::log($a, $cancel ? 'طُلب إلغاؤه' : 'طُلب اعتمادُه', $cancel ? trim($reason) : null);
 
             return $p;
@@ -215,7 +222,7 @@ final class ActDesk
     /** تُطوى طلباتُه المعلّقة: حُذف المحضر، أو حلّ محلَّها طلبٌ على ما صار إليه */
     public static function drop(GovernanceAct $a, string $why): void
     {
-        foreach (self::requests($a)->filter(self::waits(...)) as $p) $p->update(['status' => 'ملغى'] + (hub_has_col('approvals', 'decision_note') ? ['decision_note' => $why] : []));
+        foreach (self::requests($a) as $p) ApprovalLife::fold($p, $a->exists && ! $a->trashed() ? ApprovalLife::SUPERSEDED : ApprovalLife::WITHDRAWN, $why);
     }
 
     /** المحضرُ بلا ما فيه، لمن قد لا يقرؤه */

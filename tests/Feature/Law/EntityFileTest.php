@@ -252,7 +252,7 @@ class EntityFileTest extends TestCase
             $this->assertSame($was, $state(), $do);
         }
         // وردُّ الاقتراح لا يسأل، ولا ما لن يُقبل: من اقترح لا يتحقّق
-        $mine = LinkDesk::propose($writer, $e, (string) $company->id);
+        $mine = $this->unasked(fn () => LinkDesk::propose($writer, $e, (string) $company->id));
         $this->actingAs($writer)->post(route('law.act', $e->id), ['do' => 'verify', 'link' => $mine->id, 'seen' => $this->seen($mine)])->assertSessionHasErrors('link');
         $this->actingAs($writer)->post(route('law.act', $e->id), ['do' => 'unlink', 'link' => $proposed->id, 'reason' => 'ليستا واحدة'])->assertSessionHasNoErrors();
         $this->assertSame('refused', $proposed->fresh()->state);

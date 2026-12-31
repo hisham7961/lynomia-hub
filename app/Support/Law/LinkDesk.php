@@ -7,7 +7,9 @@ use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\LegalEntityGrant;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
+use App\Support\Security\StepUp;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,17 +26,19 @@ final class LinkDesk
     /** ما يُقابَل عند التحقق. ومن حُجب عنه واحدٌ منها لا يتحقّق */
     public const COMPARED = ['name_ar', 'country', 'registration_no'];
 
-    public static function propose(User $by, LegalEntity $e, string $companyId, ?string $basis = null): LegalEntityCompany
+    /** @param bool $asks بدءُ ملفٍّ من شركته لا يُسأل عنه: لا يفتح شيئاً لأحد */
+    public static function propose(User $by, LegalEntity $e, string $companyId, ?string $basis = null, bool $asks = true): LegalEntityCompany
     {
         abort_unless(EntityScope::mayWrite($by, $e), 403, 'كتابةُ الملفِّ القانونيّ لحامل إذنها');
         self::refuse(! EntityScope::onCompany($by, $companyId, EntityScope::WRITE), 'company', 'اختر شركةً تكتب ملفَّها القانونيّ.');
 
-        return DB::transaction(function () use ($by, $e, $companyId, $basis) {
+        return DB::transaction(function () use ($by, $e, $companyId, $basis, $asks) {
             Company::whereKey($companyId)->lockForUpdate()->value('id');
             $live = LegalEntityCompany::where('live_key', $companyId)->orderBy('id')->get()->get(0);
             self::refuse($live !== null && $live->legal_entity_id === $e->id, 'company', 'هذه الشركةُ مربوطةٌ به، أو ينتظر ربطُها التحقق.');
             self::refuse($live !== null, 'company', 'لهذه الشركة كيانٌ آخر. أنهِ ربطَه أولاً.');
             self::refuse(LegalEntity::whereKey($e->id)->value('status') === 'dissolved', 'company', 'الكيانُ منحلّ، فلا تُربط به شركةٌ جديدة.');
+            if ($asks) StepUp::demand('action:law:propose');
             $l = LegalEntityCompany::create(['legal_entity_id' => $e->id, 'company_id' => $companyId, 'basis' => hub_fit(trim((string) $basis) ?: null, 500), 'created_by' => $by->id]);
             self::log($l, $e, 'اقتراح');
 
@@ -48,6 +52,7 @@ final class LinkDesk
         return self::decide($by, $e, $linkId, function (LegalEntityCompany $l) use ($by, $e, $seen) {
             self::refuse(($why = self::unverifiable($by, $l)) !== null, 'link', (string) $why);
             self::refuse(! hash_equals(self::seen($l), $seen), 'link', 'تغيّر الكيانُ أو الشركةُ منذ فتحتَ الصفحة. راجعهما من جديد ثم تحقّق.');
+            StepUp::demand('action:law:verify');
             $l->update(['state' => 'verified', 'verified_by' => $by->id, 'verified_at' => now()]);
             // خرج الملفُّ من المسودة: صار ما تقرؤه الشركة. والمخطَّطُ له يبقى مخطَّطاً
             LegalEntity::whereKey($e->id)->where('status', 'draft')->where('kind', 'registered')->update(['status' => 'active']);
@@ -67,6 +72,8 @@ final class LinkDesk
             self::refuse(! in_array($l->state, ['proposed', 'verified'], true), 'link', 'انتهى هذا الربطُ من قبل.');
             self::refuse(mb_strlen(trim($reason)) < 5, 'reason', 'اكتب السبب.');
             $was = $l->state;
+            // إنهاءُ ربطٍ متحقَّقٍ يغلق الملفَّ عن أهله، وردُّ الاقتراح لا يغلق شيئاً
+            if ($was === 'verified') StepUp::demand('action:law:unlink');
             // القيدُ قبل الإنهاء: بعدَه لا شركةَ تُعرف منها جهةُ العزل
             self::log($l, $e, $was === 'proposed' ? 'ردّ الاقتراح' : 'إنهاء', $reason);
             $l->update(['state' => $was === 'proposed' ? 'refused' : 'ended', 'ended_by' => $by->id, 'ended_at' => now(), 'end_reason' => hub_fit(trim($reason), 500)]);
@@ -92,7 +99,7 @@ final class LinkDesk
             ! EntityScope::onCompany($by, (string) $l->company_id, EntityScope::WRITE) => 'يتحقّق من الربط من يكتب الملفَّ القانونيّ لهذه الشركة.',
             array_intersect(self::COMPARED, EntityScope::hidden($by)) !== [] => 'الاسمُ أو الدولةُ أو رقمُ السجل محجوبٌ عن دورك، فلا تُقابل به ولا تتحقّق منه.',
             ! TwoPeople::isPerson($by) || TwoPeople::blocks($by, $l) => 'اقترحتَ هذا الربطَ أنت، فيتحقّق منه غيرُك.',
-            default => null,
+            default => ($one = TwoPeople::oneOf($by, $l)) === null ? null : ApprovalWords::of($one),
         };
     }
 

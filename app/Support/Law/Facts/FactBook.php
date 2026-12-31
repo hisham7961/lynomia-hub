@@ -9,6 +9,7 @@ use App\Models\LegalEntityFact;
 use App\Models\User;
 use App\Support\Law\EntityScope;
 use App\Support\Law\LawLog;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -126,7 +127,7 @@ final class FactBook
             // من لا يفتح المصدرَ لم يقابل به شيئاً
             FactSource::said($by, [$f])[(string) $f->id]['hidden'] => 'مصدرُها سجلٌّ لا يظهر لحسابك، فلا تتحقّق منها.',
             ! TwoPeople::isPerson($by) || TwoPeople::blocks($by, $f) => 'كتبتَها أنت، فيتحقّق منها غيرُك.',
-            default => null,
+            default => ($one = TwoPeople::oneOf($by, $f)) === null ? null : ApprovalWords::of($one),
         };
     }
 

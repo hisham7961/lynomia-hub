@@ -94,7 +94,6 @@ class MobileLawController extends MobileWorkflowController
         return $this->idempotent($r, function () use ($r, $u, $id): Response {
             $e = EntityScope::find($u, $id);
             $do = hub_str($r->input('do'));
-            if (LawActions::entityAsksWho($u, $e, $do, $r->all()) && ($stop = $this->requireStepUp($r, 'action:law:' . $do))) return $stop;
             $said = LawActions::onEntity($u, $e, $do, $r->all());
 
             return $this->ok(['said' => $said, 'id' => $id, 'gone' => ! EntityScope::reaches($u, $id)]);
@@ -184,7 +183,6 @@ class MobileLawController extends MobileWorkflowController
 
         return $this->idempotent($r, function () use ($r, $u, $a, $id): Response {
             $do = hub_str($r->input('do'));
-            if (LawActions::actAsksWho($u, $a, $do) && ($stop = $this->requireStepUp($r, 'action:acts:' . $do))) return $stop;
 
             return $this->ok(['said' => LawActions::onAct($u, $a, $do, $r->all()), 'id' => $id]);
         });
@@ -211,7 +209,6 @@ class MobileLawController extends MobileWorkflowController
 
         return $this->idempotent($r, function () use ($r, $u, $paper, $id): Response {
             $do = hub_str($r->input('do'));
-            if (LawActions::paperAsksWho($u, $paper, $do) && ($stop = $this->requireStepUp($r, 'action:law:' . $do))) return $stop;
 
             return $this->ok(['said' => LawActions::onPaper($u, $paper, $do, $r->all()), 'id' => $id]);
         });

@@ -47,7 +47,7 @@ class LawScreensTest extends TestCase
         $show($writer)->assertSee(route('law.entity', $e->id));
 
         $l = $e->links()->sole();
-        LinkDesk::verify($this->owner, $e, (string) $l->id, $this->seen($l));
+        $this->unasked(fn () => LinkDesk::verify($this->owner, $e, (string) $l->id, $this->seen($l)));
         // ما لا يُعرف يُعدّ لكلٍّ بما يقرؤه
         $this->assertStringContainsString('الواحة القابضة', $show($reader)->getContent());
         preg_match('/في ملفِّه (.+?) لا نعرفها/u', $show($reader)->getContent(), $a);

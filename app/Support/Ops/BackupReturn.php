@@ -57,6 +57,7 @@ final class BackupReturn
         'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'client_memberships', 'user_company_grants',   // عضويّةٌ أُوقفت، وشركةٌ سُحبت
+        'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
     ];
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */

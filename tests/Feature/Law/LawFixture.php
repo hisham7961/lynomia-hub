@@ -51,13 +51,13 @@ trait LawFixture
         foreach ([$this->co, $this->sister] as $c) CompanyFeatures::set($this->owner, EntityScope::FEATURE, (string) $c->id, true, 'تجربة');
     }
 
-    /** @param array<string, int> $companies مفاتيحُ `companies` @param list<string>|null $only شركاتُه @param array<string, mixed> $role */
+    /** اختار كلمةَ مروره بنفسه (`password_set_by` فارغ)، وإلا نُسبت إلى من دخل الاختبارُ به @param array<string, int> $companies مفاتيحُ `companies` @param list<string>|null $only شركاتُه @param array<string, mixed> $role */
     protected function person(array $companies = self::READ, ?array $only = null, array $role = []): User
     {
         $matrix = ($role['matrix'] ?? []) + ['companies' => $companies];
         $r = Role::create(['matrix' => $matrix] + $role + ['name' => 'دور ' . Str::random(6), 'scope' => 'all', 'flags' => []]);
 
-        return User::create(['name' => 'شخص ' . Str::random(5), 'email' => Str::random(9) . '@example.test', 'password' => 'Secret!2026x', 'role_id' => $r->id, 'status' => 'نشط', 'password_changed_at' => now(), 'companies' => $only ?? [$this->co->id]]);
+        return User::create(['name' => 'شخص ' . Str::random(5), 'email' => Str::random(9) . '@example.test', 'password' => 'Secret!2026x', 'password_set_by' => null, 'role_id' => $r->id, 'status' => 'نشط', 'password_changed_at' => now(), 'companies' => $only ?? [$this->co->id]]);
     }
 
     /** @param array<string, mixed> $a */
@@ -104,9 +104,28 @@ trait LawFixture
         $this->actingAs($by = $this->secretary());
         ActDesk::ask($by, $a, GovernanceAct::APPROVED);
         $this->actingAs($by = $this->approver());
-        ActDesk::decide($by, $a, true, ActDesk::seen($a->fresh()));
+        $this->unasked(fn () => ActDesk::decide($by, $a, true, ActDesk::seen($a->fresh())));
 
         return $a->fresh();
+    }
+
+    /**
+     * المكتبُ يُنادى مباشرةً بعد طلبٍ سبقه في الاختبار: لا جلسةَ له يُسأل فيها «من أنت». والسؤالُ نفسُه في اختبارات الأبواب
+     *
+     * @template T
+     *
+     * @param  callable(): T  $do
+     * @return T
+     */
+    protected function unasked(callable $do): mixed
+    {
+        $was = app('request');
+        app()->instance('request', \Illuminate\Http\Request::create('/'));
+        try {
+            return $do();
+        } finally {
+            app()->instance('request', $was);
+        }
     }
 
     /** ربطٌ تُحقِّق منه */

@@ -6,6 +6,7 @@ use App\Models\LegalEntity;
 use App\Models\LegalEntityGrant;
 use App\Models\User;
 use App\Support\Law\Facts\FactShape;
+use App\Support\Security\StepUp;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -45,6 +46,7 @@ final class GrantDesk
             User::whereKey($to->id)->lockForUpdate()->value('id');
             $was = LegalEntityGrant::where('live_key', $e->id . ':' . $to->id)->orderBy('id')->get()->get(0);
             self::refuse($was !== null && $was->stands() && $from > today()->toDateString(), 'from', 'له وصولٌ قائم، فلو بدأ الجديدُ لاحقاً لانقطع ما بينهما. ابدأه اليوم.');
+            StepUp::demand('action:law:give');
             $was?->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => 'حلّت محلَّها منحةٌ جديدة: ' . hub_fit(trim($in['purpose']), 400)]);
             $g = LegalEntityGrant::create(['legal_entity_id' => $e->id, 'user_id' => $to->id, 'areas' => $areas, 'purpose' => hub_fit(trim($in['purpose']), 500), 'starts_on' => $from, 'ends_on' => $until, 'granted_by' => $by->id, 'replaces_id' => $was?->id]);
             LawLog::write(self::GIVEN, $e, $to->name . '، من ' . $from . ($until === null ? ' بلا نهاية' : ' إلى ' . $until) . ($areas === [] ? '' : '، ' . implode('، ', array_map(fn ($a) => LegalEntityGrant::AREAS[$a], $areas))), ['reason' => hub_fit(trim($in['purpose']), 300)]);
@@ -62,6 +64,7 @@ final class GrantDesk
             $g = LegalEntityGrant::where('legal_entity_id', $e->id)->whereKey($id)->lockForUpdate()->firstOrFail();
             self::refuse(mb_strlen(trim($reason)) < 5, 'reason', 'اكتب السبب.');
             self::refuse($g->revoked_at !== null, 'grant', 'سُحبت من قبل.');
+            StepUp::demand('action:law:take');
             $g->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => hub_fit(trim($reason), 500)]);
             LawLog::write(self::TAKEN, $e, (string) $g->user?->name, ['reason' => hub_fit(trim($reason), 300)]);
 

@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Privacy;
 
 use App\Support\Ai\Verify\Text;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -36,6 +37,7 @@ final class NameBook
         'tickets' => ['customer' => 'N'],
         'assets' => ['vendor' => 'N'],
         'asset_maintenance' => ['vendor' => 'N'],
+        'legal_cases' => ['opponent' => 'N'],
     ];
 
     private const TITLES = ['د', 'دكتور', 'الدكتور', 'دكتوره', 'الدكتوره', 'م', 'مهندس', 'المهندس', 'المهندسه', 'ا', 'استاذ', 'الاستاذ', 'الاستاذه', 'السيد', 'السيده', 'الشيخ', 'mr', 'mrs', 'ms', 'dr', 'eng'];
@@ -182,6 +184,7 @@ final class NameBook
             foreach (DB::table($table)->select('id', 'name')->orderBy('id')->cursor() as $row) $this->keep((string) $row->name, $kind, $table, (string) $row->id);
         }
         foreach (self::MENTIONS as $table => $columns) {
+            if (! SchemaCache::hasTable($table)) continue;   // كودٌ جديدٌ قبل هجرته
             foreach ($columns as $column => $kind) {
                 foreach (DB::table($table)->whereNotNull($column)->distinct()->orderBy($column)->pluck($column) as $name) $this->keep((string) $name, $kind);
             }

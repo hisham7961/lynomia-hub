@@ -58,7 +58,6 @@ class LawController extends Controller
         [$u, $e] = $this->open($r, $id);
         $do = hub_str($r->input('do'));
         $back = [$id] + (in_array($do, ['give', 'take'], true) ? ['tab' => 'access'] : []);
-        if (LawActions::entityAsksWho($u, $e, $do, $r->all()) && ($stop = hub_require_stepup(route('law.entity', $back, false)))) return $stop;
         $said = LawActions::onEntity($u, $e, $do, $r->all());
 
         // المسودةُ ذهبت، أو أُنهي الربطُ الذي كان يفتح له الملفَّ فلا يصله بعده

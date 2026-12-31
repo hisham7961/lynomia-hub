@@ -18,20 +18,22 @@ class PaperReadersTest extends TestCase
 {
     /** قارئُ `documents` أو `attachments` بلا `known`/`outward` حوله: [عددُ المواضع، ما يسأله أو لماذا لا يسأل] */
     private const PAPERS = [
+        'app/Http/Controllers/Api/MobileDutiesController.php' => [1, 'أرقامٌ من `Proof::read`، وهو يسأل `filterListable` قبلها'],
         'app/Http/Controllers/Web/FileController.php' => [4, 'بالمسار: `Privilege::ofPath` قبل أيِّ جواب، ثم `DocumentPolicy::authorize`'],
-        'app/Http/Controllers/Web/LawPaperController.php' => [1, 'داخل `hub_scope(files)`، وأوّلُه `opensPrivileged`'],
         'app/Models/Document.php' => [1, 'يكتب بصمةَ ملفِّها في صفِّها'],
         'app/Support/Apps/CodeHub.php' => [1, '`DocumentPolicy::filterListable` على ما قرأ'],
         'app/Support/Collaboration/AttachmentService.php' => [2, 'رقمُ النسخة التالية، وصفٌّ جديد'],
         'app/Support/Documents/DocumentPolicy.php' => [5, 'القاعدةُ نفسُها'],
         'app/Support/Documents/Esign/EsignFinalizer.php' => [1, 'يكتب الموقَّع مرفقاً جديداً'],
-        'app/Support/Documents/Privilege.php' => [13, 'الوسمُ والرفعُ والأثرُ وطلباتُ الموافقة، والبحثُ بالمسار والبصمة'],
+        'app/Support/Documents/Privilege.php' => [14, 'الورقةُ برقمها داخل `hub_scope` لمن `opensPrivileged`، والوسمُ والرفعُ والأثرُ وطلباتُ الموافقة، والبحثُ بالمسار والبصمة'],
         'app/Support/Finance/QuoteAcceptance.php' => [1, 'يكتب قبولَ العرض مرفقاً جديداً'],
         'app/Support/Insights/Decisions/Evidence.php' => [1, '`DocumentPolicy::listable` قبل الاسم'],
         'app/Support/Insights/Duties/ContractDuties.php' => [2, 'مرفقٌ سُجّل مصدراً: يُسأل `listable` لمن يقرأ و`mayLeave` لمن يرسل'],
         'app/Support/Insights/Duties/Proof.php' => [2, '`filterListable` لما يُعرض، وتكرارُ الملفِّ نفسِه على السجلّ نفسِه'],
         'app/Support/Law/ActDesk.php' => [2, 'بصمةُ ما يُعتمد، ويفتحها من يفتح ورقةَ المحضر (`opensPaper`)'],
         'app/Support/Mobile/MobilePlatform.php' => [1, 'عددُ ما لم يُفحص بعد'],
+        'app/Support/Platform/Approvals/ApprovalContent.php' => [1, 'أرقامُ مرفقات الطلب وبصماتُها تُجمع في بصمته، ولا يخرج منها اسم'],
+        'app/Support/Platform/Approvals/ApprovalLife.php' => [1, 'أفيه مرفقٌ بعد القرار؟ نعم أو لا'],
         'app/Support/Security/Scanning/FileScans.php' => [3, 'فحصُ الفيروسات: أعدادٌ وبايتاتٌ لا تخرج'],
         'app/Support/Workforce/Staff.php' => [1, 'داخل `hub_scope(files)`'],
     ];
@@ -46,11 +48,13 @@ class PaperReadersTest extends TestCase
         'app/Http/Controllers/Web/DataRoomController.php' => [3, '`Privilege::heldContent` عند الرفع وعند الفتح'],
         'app/Http/Controllers/Web/EndpointReleaseController.php' => [1, 'حزمةُ وكيل الأجهزة'],
         'app/Http/Controllers/Web/FileController.php' => [3, '`Privilege::ofPath` ثم أثرُ الفتح ثم البايتات'],
+        'app/Http/Controllers/Web/ReportCenterController.php' => [1, 'تقريرٌ حُفظ لصاحبه، وسطورُه من `ModuleController::leaving`'],
         'app/Http/Controllers/Web/ReportsController.php' => [2, 'تقاريرُ الدوام والتنفيذ، ولا ورقةَ فيها'],
         'app/Support/Ai/Sources/DocumentText.php' => [1, '`DocumentPolicy::mayLeave` أوّلاً'],
         'app/Support/Collaboration/AttachmentService.php' => [4, '`authorize` ثم أثرُ الفتح ثم البايتات'],
         'app/Support/Documents/Privilege.php' => [1, 'بصمةُ الملفّ'],
-        'app/Support/Documents/Sealing/Resealing.php' => [3, 'ختمُ الملفات على القرص'],
+        'app/Support/Documents/Sealing/Resealing.php' => [2, 'ختمُ الملفات على القرص'],
+        'app/Support/Documents/Sealing/SealedDisk.php' => [1, 'كذلك'],
         'app/Support/Insights/Books/BooksExport.php' => [1, 'دفاترُ المال، ولا ورقةَ فيها'],
         'app/Support/Mobile/MessageAttachment.php' => [2, 'ملفُّ رسالةٍ لا مرفقُ سجلّ'],
         'app/Support/Platform/Modules/ModuleExport.php' => [1, 'ما يعطيه `ModuleController::leaving`، وهو `outward`'],
@@ -80,27 +84,29 @@ class PaperReadersTest extends TestCase
             'app/Http/Controllers/Web/WorkspaceController.php' => 1, 'app/Support/Ai/Ask/AskTools.php' => 1, 'app/Support/Ai/Auditor/AuditorSignals.php' => 2,
             'app/Support/Ai/Proposals/ProposalService.php' => 3, 'app/Support/Collaboration/AttachmentService.php' => 3, 'app/Support/Collaboration/CommentService.php' => 2,
             'app/Support/Collaboration/NotificationInbox.php' => 1, 'app/Support/Insights/Decisions/Evidence.php' => 1, 'app/Support/Platform/ApprovalService.php' => 1,
-            'app/Support/helpers.php' => 11, 'resources/views/partials/approval_exec.blade.php' => 1,
+            'app/Support/helpers.php' => 10, 'app/Support/Access/RecordReads.php' => 1, 'app/Support/Insights/Strategy/Flow/FlowBook.php' => 1, 'app/Support/Platform/Modules/ProjectLens.php' => 1,
         ],
         self::LEAVES => [
-            'app/Support/Ai/Brain/Brain.php' => 1, 'app/Support/Insights/DataQuality.php' => 1, 'app/Support/Insights/ExpiryRadar.php' => 2, 'app/Support/Insights/KpiMath.php' => 1, 'app/Support/Ops/AlertEngine.php' => 1,
+            'app/Support/Ai/Brain/Brain.php' => 2, 'app/Support/Insights/DataQuality.php' => 1, 'app/Support/Insights/ExpiryRadar.php' => 2, 'app/Support/Insights/KpiMath.php' => 2, 'app/Support/Ops/AlertEngine.php' => 1,
         ],
         self::NAMELESS => [
             'app/Http/Controllers/Web/AuditController.php' => 2, 'app/Http/Controllers/Web/QualityController.php' => 1, 'app/Support/Apps/AppsProjects.php' => 1, 'app/Support/Collaboration/ChatCommands.php' => 3,
             'app/Support/Collaboration/CommentActions.php' => 2, 'app/Support/Documents/DocumentPolicy.php' => 1, 'app/Support/Documents/Privilege.php' => 1, 'app/Support/Insights/Duties/Proof.php' => 2,
             'app/Support/Insights/Ownership.php' => 1, 'app/Support/Insights/Strategy/PlanView.php' => 1, 'app/Support/Ops/Integrations.php' => 1, 'app/Support/Ops/Metrics.php' => 1, 'app/Support/Ops/Remediation.php' => 1,
-            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 2,
+            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 3,
+            'app/Models/Approval.php' => 1, 'app/Support/Ai/Ask/AskMemory.php' => 2, 'app/Support/Collaboration/HeldMessage.php' => 1, 'app/Support/Platform/Approvals/ApprovalContent.php' => 1, 'app/Support/Platform/Modules/VersionRestore.php' => 1,
             'app/Support/Security/PermissionInspector.php' => 1,
         ],
         self::OTHERS => [
             'app/Http/Controllers/Api/MobileContextController.php' => 1, 'app/Http/Controllers/Web/EsignController.php' => 5, 'app/Http/Controllers/Web/ReportController.php' => 1, 'app/Models/SignRequest.php' => 1,
-            'app/Support/Assets/DigitalAssets.php' => 1, 'app/Support/Collaboration/Acknowledgement.php' => 1, 'app/Support/Documents/ContractVars.php' => 1, 'app/Support/Finance/Pricing.php' => 1,
+            'app/Support/Ai/Privacy/NameBook.php' => 2, 'app/Support/Security/Escalation.php' => 1, 'app/Support/Sources/Odoo/ConnectionData.php' => 2, 'app/Support/Sources/Odoo/ConnectionPurge.php' => 1,
+            'app/Support/Sources/Odoo/ConnectionRestore.php' => 2, 'app/Support/Assets/DigitalAssets.php' => 1, 'app/Support/Collaboration/Acknowledgement.php' => 1, 'app/Support/Documents/ContractVars.php' => 1, 'app/Support/Finance/Pricing.php' => 1,
             'app/Support/Insights/Duties/DutyBook.php' => 1, 'app/Support/Insights/MediaCenter.php' => 1, 'app/Support/Metrics/SalesFacts.php' => 2, 'app/Support/Ops/Uptime.php' => 1, 'app/Support/Platform/Audit.php' => 2,
         ],
         self::OWNER => ['app/Http/Controllers/Web/FlowController.php' => 1],
         self::SYSTEM => [
             'app/Console/Commands/HubAskSecretExposure.php' => 1, 'app/Console/Commands/HubAuditVerify.php' => 1, 'app/Console/Commands/HubBackup.php' => 2, 'app/Console/Commands/HubDemo.php' => 2,
-            'app/Console/Commands/HubImportJson.php' => 5, 'app/Support/Ops/SchemaGuard.php' => 1, 'app/Support/Security/KeyRotation.php' => 3, 'app/Support/Sources/Odoo/MirrorSync.php' => 7,
+            'app/Console/Commands/HubEncryptVault.php' => 1, 'app/Support/Ops/BackupReturn.php' => 8, 'app/Support/Ops/BackupRoom.php' => 9, 'app/Support/Ops/BackupStopped.php' => 2, 'app/Console/Commands/HubImportJson.php' => 5, 'app/Support/Ops/SchemaGuard.php' => 1, 'app/Support/Security/KeyRotation.php' => 3, 'app/Support/Sources/Odoo/MirrorSync.php' => 7,
         ],
     ];
 
@@ -114,7 +120,7 @@ class PaperReadersTest extends TestCase
 
     public function test_whoever_hands_over_a_file_asks_or_says_here_why_not(): void
     {
-        $this->declared(self::BYTES, '~()(?:KeptFile::(?:at|copy|plainly)\(|response\(\)->(?:download|file|streamDownload|stream)\(|Storage::(?:disk\([^)]*\)->)?(?:download|response|readStream|temporaryUrl)\()~');
+        $this->declared(self::BYTES, '~()(?:KeptFile::(?:at|toServe|copy|plainly|pieces)\(|response\(\)->(?:download|file|streamDownload|stream)\(|Storage::(?:disk\([^)]*\)->)?(?:download|response|readStream|temporaryUrl)\()~');
     }
 
     public function test_whoever_reads_any_table_says_here_what_it_reaches(): void
