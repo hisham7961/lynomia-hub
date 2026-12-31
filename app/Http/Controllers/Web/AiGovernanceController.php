@@ -176,9 +176,10 @@ class AiGovernanceController extends Controller
         }
 
         // بعد حقِّه في النطاق لا قبله: ما على هذا النطاق يراه كلُّه، فلا يقول الردُّ شيئاً عن سقفٍ محجوب
-        $id = $data['scope_type'] === 'global' ? null : (string) $data['scope_id'];
+        $global = $data['scope_type'] === 'global';
+        $id = $global ? AiBudget::EVERYTHING : (string) $data['scope_id'];
         $taken = fn () => back()->withInput()->withErrors(['key' => 'لا يصلح هذا المفتاح لهذا النطاق. اختر غيره']);
-        if (AiBudget::withTrashed()->where('scope_type', $data['scope_type'])->where('scope_id', $id)->where('key', $data['key'])->exists()) return $taken();
+        if (AiBudget::withTrashed()->where('scope_type', $data['scope_type'])->when(! $global, fn ($q) => $q->where('scope_id', $id))->where('key', $data['key'])->exists()) return $taken();
 
         // **ميزانيّةٌ بلا سقفٍ واحدٍ لا تحكم شيئاً** — وتبدو حارساً وهي ليست كذلك
         if (($data['limit_amount'] ?? null) === null && ($data['limit_requests'] ?? null) === null

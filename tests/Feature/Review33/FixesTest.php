@@ -329,4 +329,23 @@ class FixesTest extends DigitalCase
         $m->down();
         $this->assertSame(2, AiBudget::query()->where('key', 'k')->count());
     }
+
+    public function test_السقفُ_العامّ_لا_يُكتب_مفتاحُه_مرّتين_ولو_تجاوز_الفحص(): void
+    {
+        $new = fn () => AiBudget::create(['key' => 'k', 'label' => 'x', 'scope_type' => 'global', 'scope_id' => null, 'period' => 'monthly', 'limit_micro' => 5]);
+        $b = $new();
+        $twice = false;
+        try { DB::transaction($new); } catch (\Illuminate\Database\UniqueConstraintViolationException) { $twice = true; }
+        $this->assertTrue($twice);
+        // والقديمُ الفارغُ يُملأ، والمكرّرُ منه يبقى ولا يُحذف
+        $row = (array) DB::table('ai_budgets')->where('id', $b->id)->first();
+        DB::table('ai_budgets')->where('id', $b->id)->update(['scope_id' => null]);
+        DB::table('ai_budgets')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'scope_id' => null] + $row);
+        $m = require database_path('migrations/2027_01_12_000113_general_budgets_say_their_scope.php');
+        $m->up();
+        $m->up();
+        $this->assertSame(2, AiBudget::query()->where('key', 'k')->count());
+        $this->assertSame(1, AiBudget::query()->where('key', 'k')->where('scope_id', 'all')->count());
+        $this->actingAs($this->owner->fresh())->get(route('ai.budgets.index'))->assertOk();
+    }
 }

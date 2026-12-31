@@ -33,6 +33,16 @@ class AiBudget extends Model
         'enabled'        => 'boolean',
     ];
 
+    /** معرّفُ نطاق السقف العامّ: قيمةٌ لا فراغ، فيمنع القيدُ الفريدُ تكرارَ مفتاحه */
+    public const EVERYTHING = 'all';
+
+    protected static function booted(): void
+    {
+        static::saving(static function (self $b): void {
+            if ($b->scope_type === 'global') $b->scope_id = self::EVERYTHING;
+        });
+    }
+
     /** **الترتيبُ مطلوبٌ صراحةً** — وقائمةٌ بلا `ORDER BY` قرعة */
     public function periods(): HasMany
     {

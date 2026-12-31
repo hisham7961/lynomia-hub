@@ -33,7 +33,7 @@
                 @if ($pct !== null)<small>{{ $pct }}٪ مُستهلَك</small>@endif
             </div>
             <h3>{{ $b->label }} <small class="mono ltr">{{ $b->key }}</small></h3>
-            <p><span class="bdg">{{ \App\Support\Ai\Governance\AiBudgets::SCOPE_WORDS[$b->scope_type] ?? $b->scope_type }}</span> @if (isset($offices[$b->scope_id])){{ $offices[$b->scope_id] }}@elseif ($b->scope_id)<span class="mono ltr">{{ $b->scope_id }}</span>@endif {{ $b->period }} <span class="mono ltr">{{ $s['period_key'] ?? '—' }}</span>
+            <p><span class="bdg">{{ \App\Support\Ai\Governance\AiBudgets::SCOPE_WORDS[$b->scope_type] ?? $b->scope_type }}</span> @if (isset($offices[$b->scope_id])){{ $offices[$b->scope_id] }}@elseif ($b->scope_id && $b->scope_type !== 'global')<span class="mono ltr">{{ $b->scope_id }}</span>@endif {{ $b->period }} <span class="mono ltr">{{ $s['period_key'] ?? '—' }}</span>
                 {!! $b->enabled ? '<span class="bdg ok">فاعلة</span>' : '<span class="bdg">مُعطَّلة</span>' !!}
                 @if (! $b->enforce)<span class="bdg wn">تراقب ولا تمنع</span>@endif</p>
             <dl>
