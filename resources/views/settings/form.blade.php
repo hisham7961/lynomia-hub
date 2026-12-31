@@ -140,7 +140,8 @@
                     $input = str_replace('.', '_', $key);
                     $type  = ! empty($meta['sensitive']) ? 'pass' : ($meta['type'] ?? 'text');   // السرُّ لا يُرسَم حقلاً ظاهراً
                     // القيمة قد تعود مركّبة (عمود value مصبوبٌ array والمنصِّب يبذر خرائط)
-                    $val   = \App\Http\Controllers\Web\SettingController::displayValue(old($input, $values[$key] ?? ''));
+                    // والمربّعُ الذي أُطفئ لا يصل في الطلب: علامةُ الإرسال تقول إنه أُطفئ، فلا يعود مشتعلاً
+                    $val   = \App\Http\Controllers\Web\SettingController::displayValue(old($input, old($input . '__sent') === null ? ($values[$key] ?? '') : ''));
                     $on    = in_array($val, ['1', 1, true], true);
                     $risky = trim((string) ($meta['risk'] ?? '')) !== '';
                     $hay   = $key . ' ' . ($meta['label'] ?? '') . ' ' . ($meta['effect'] ?? '') . ' ' . ($meta['risk'] ?? '');
