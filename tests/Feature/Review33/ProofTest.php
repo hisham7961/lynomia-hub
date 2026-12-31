@@ -19,6 +19,7 @@ use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Ai\Governance\AiBudgets;
+use App\Support\Ai\Governance\AiLedger;
 use App\Support\Ai\Workforce\Costs;
 use App\Support\Ai\Workforce\Heard;
 use App\Support\Ai\Workforce\Mandates;
@@ -38,14 +39,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
 use Tests\Feature\Workforce\DigitalCase;
 
 /** ما طُلب إثباتُه في المراجعة الثانية: الاستعادةُ، وما قبل الهجرة، وحافّةُ الشهر، وعاصفةُ التنبيهات، وبوّابةُ العميل */
 class ProofTest extends DigitalCase
 {
+    use InteractsWithMobileAuth;
+
     private const SEES = ['decisions' => ['v' => 1, 'a' => 1, 'e' => 1], 'meetings' => ['v' => 1, 'a' => 1, 'e' => 1], 'projects' => ['v' => 1]];
 
     private const NEW = ['ai_offices', 'ai_plans', 'ai_plan_steps', 'ai_skill_stops', 'ai_knowledge', 'ai_reviews', 'ai_trials', 'ai_voices', 'ai_mandates'];
+
+    /** أعمدةٌ أضافتها الدفعةُ إلى جداولَ قائمة */
+    private const ADDED = ['ai_offices' => ['needs_review'], 'ai_runs' => ['flow_id', 'heard_until', 'mandate_id', 'fault'], 'ai_voices' => ['question'], 'ai_usage_events' => ['office_id', 'deployment_id', 'order_id', 'run_id']];
 
     private ?string $file = null;
 
@@ -95,6 +102,18 @@ class ProofTest extends DigitalCase
         DB::table('ai_trials')->insert($at + ['id' => (string) Str::uuid(), 'version_id' => $d->version_id, 'total' => 9, 'passed' => 8, 'failed' => '["leak"]', 'set_digest' => str_repeat('a', 64), 'ran_by' => $this->boss->id, 'ran_at' => now()]);
         DB::table('ai_voices')->insert($at + ['id' => (string) Str::uuid(), 'module' => 'decisions', 'record_id' => (string) Str::uuid(), 'session_id' => (string) Str::uuid(), 'round' => 2, 'task_id' => $r->task_id, 'asked_by' => $this->lead->id, 'question' => 'أنفتح الفرع؟']);
         DB::table('ai_mandates')->insert($at + ['id' => (string) Str::uuid(), 'version_id' => $d->version_id, 'goal' => 'راقب المخزون', 'rounds' => 3, 'ends_on' => '2027-01-30', 'written_by' => $this->owner->id, 'written_at' => now()]);
+        // وما أُضيف إلى جداولَ قائمة: لكلِّ عمودٍ قيمةٌ ليست فراغَه
+        $some = (string) Str::uuid();
+        DB::table('ai_offices')->update(['needs_review' => true]);
+        DB::table('ai_runs')->update(['flow_id' => $some, 'heard_until' => 77, 'mandate_id' => $some, 'fault' => 'number']);
+        AiLedger::open(['company_id' => $co, 'purpose' => 'workforce', 'estimate_micro' => 5, 'reserved_micro' => 5]);
+        DB::table('ai_usage_events')->update(['office_id' => $o->id, 'deployment_id' => $d->id, 'order_id' => $r->task_id, 'run_id' => $r->id]);
+        $added = fn () => array_map(fn (string $t) => DB::table($t)->orderBy('id')->get(['id', ...self::ADDED[$t]])->map(fn (object $x) => array_map(strval(...), (array) $x))->all(), array_combine(array_keys(self::ADDED), array_keys(self::ADDED)));
+        $columns = $added();
+        foreach ($columns as $t => $x) {
+            $this->assertNotSame([], $x, $t);
+            foreach ($x as $row) $this->assertNotContains('', $row, $t);
+        }
         $was = $this->kept();
         foreach ($was as $t => $x) $this->assertNotSame([], $x, "لا صفَّ في {$t}، فلا يُثبت شيء");
 
@@ -102,11 +121,12 @@ class ProofTest extends DigitalCase
         $files = glob(storage_path('app/backups/hub-*.json')) ?: [];
         usort($files, fn ($x, $y) => filemtime($y) <=> filemtime($x));
         $this->file = $files[0];
-        foreach (self::NEW as $t) DB::table($t)->delete();
+        foreach ([...self::NEW, 'ai_usage_events', 'ai_runs'] as $t) DB::table($t)->delete();
         $this->artisan('hub:import', ['file' => $this->file])->assertExitCode(0);
         Cache::flush();
 
         foreach ($this->kept() as $t => $x) $this->assertEquals($was[$t], $x, $t);
+        $this->assertEquals($columns, $added());
         $this->assertArrayHasKey('hub_sales_change', array_flip(SkillBook::stopped($co)));
         $this->assertSame('on', OfficeKnowledge::of($this->owner->fresh(), $co)[0]['state']);
         $this->assertSame([(string) $o->id], Offices::visible($this->lead->fresh())->pluck('id')->map(strval(...))->all());
@@ -131,13 +151,21 @@ class ProofTest extends DigitalCase
         $co = (string) $this->alpha->id;
         $dec = Decision::create(['title' => 'فتح فرع', 'date' => '2026-12-30', 'status' => 'لم يبدأ', 'company_id' => $co]);
         $m = Meeting::create(['title' => 'اجتماع', 'dt' => '2027-01-02 10:00', 'status' => 'مجدول', 'company_id' => $co]);
-        foreach ([$this->owner, $this->lead, $this->boss] as $u) {
+        // جوابُ كلٍّ بعينه: شاشةُ ما قبلها كما كانت، وما لا جدولَ له «غير موجود» لا خطأ
+        $said = [];
+        $web = ['/ai/workforce', '/ai/workforce/skills', '/ai/workforce/knowledge', '/ai/workforce/' . $d->id, '/m/tasks/' . $t->id];
+        $ops = '/api/mobile/v1/ops/workforce';
+        $phone = [$ops, $ops . '/day', $ops . '/learning', $ops . '/' . $d->id, $ops . '/tasks/' . $t->id, $ops . '/voices/decisions/' . $dec->id, $ops . '/plans/' . Str::uuid()];
+        foreach (['owner' => $this->owner, 'lead' => $this->lead, 'boss' => $this->boss] as $who => $u) {
             $this->actingAs($u->fresh())->identityConfirmed();
-            foreach (['/ai/workforce', '/ai/workforce/skills', '/ai/workforce/knowledge', '/ai/workforce/' . $d->id, '/m/tasks/' . $t->id] as $url) {
-                $x = $this->get($url);
-                $this->assertLessThan(500, $x->status(), $url . ': ' . $x->exception?->getMessage());
-            }
+            foreach ($web as $url) $said[$who][] = $this->get($url)->status();
+            $auth = $this->bearer((string) $this->mobileLogin($u->fresh())['access_token']);
+            foreach ($phone as $url) $said[$who][] = $this->withHeaders($auth)->getJson($url)->status();
+            $this->flushHeaders();
         }
+        $right = [...array_fill(0, 11, 200), 404];
+        // والمديرُ لا يرى القرارات، فآراءُ الموظفين فيها غيرُ موجودةٍ له
+        $this->assertSame(['owner' => $right, 'lead' => $right, 'boss' => array_replace($right, [10 => 404])], $said);
         $this->actingAs($this->lead->fresh());
         foreach (['/m/decisions/' . $dec->id, '/m/meetings/' . $m->id] as $url) $this->get($url)->assertOk();
         $this->actingAs($this->owner->fresh())->get(route('ai.budgets.index'))->assertOk();

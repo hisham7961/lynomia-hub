@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Ai\Governance\AiBudgets;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +41,10 @@ class AiBudget extends Model
     {
         static::saving(static function (self $b): void {
             if ($b->scope_type === 'global') $b->scope_id = self::EVERYTHING;
+        });
+        // سقفُ مهمّةٍ وُضع أو عاد إلى العمل، من أيِّ شاشة: ما سبقه من نداءاتها عليه
+        static::saved(static function (self $b): void {
+            if ($b->wasRecentlyCreated || $b->wasChanged(['enabled', 'deleted_at'])) AiBudgets::adopt($b);
         });
     }
 

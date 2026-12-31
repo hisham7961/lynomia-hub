@@ -131,13 +131,14 @@ final class Orders
     private static function cap(Task $t, ?int $micro): void
     {
         if ($micro === null) return;
-        $b = AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->first();
-        if ($b === null) AiBudget::create(['key' => 'order-' . substr(hash_hmac('sha256', (string) $t->id, (string) config('app.key')), 0, 32), 'label' => 'سقف مهمة', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'limit_micro' => $micro, 'currency' => AiCost::CURRENCY, 'enforce' => true, 'enabled' => true]);
-        elseif (! $b->enabled || ! $b->enforce || $b->limit_micro === null || (int) $b->limit_micro > $micro) $b->update(['limit_micro' => $micro, 'enabled' => true, 'enforce' => true]);
-        // ما أُنفق عليها قبل السقف منه
-        $row = AiBudgets::periodRow($b ?? AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->firstOrFail());
-        $spent = Money::counted(AiUsageEvent::query()->where('order_id', $t->id));
-        if ((int) $row->spent_micro < $spent) $row->forceFill(['spent_micro' => $spent])->save();
+        $key = 'order-' . substr(hash_hmac('sha256', (string) $t->id, (string) config('app.key')), 0, 32);
+        $on = ['limit_micro' => $micro, 'enabled' => true, 'enforce' => true];
+        // المحذوفُ يعود بالسقف الجديد وبما حُسب عليه: مفتاحُه مفتاحُ المهمّة، فلا يُكتب مرّتين
+        $b = AiBudget::withTrashed()->where('scope_type', 'order')->where('scope_id', $t->id)->where('key', $key)->tap(fn ($q) => $q->lockForUpdate())->first();
+        // وما سبق السقفَ من نداءاتها يُضاف إليه عند حفظه (`AiBudgets::adopt`)
+        if ($b === null) AiBudget::create(['key' => $key, 'label' => 'سقف مهمة', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'currency' => AiCost::CURRENCY] + $on);
+        elseif ($b->trashed()) $b->forceFill($on + ['deleted_at' => null])->save();
+        elseif (! $b->enabled || ! $b->enforce || $b->limit_micro === null || (int) $b->limit_micro > $micro) $b->update($on);
     }
 
     /** سقفٌ وُضع للمهمّة من قبل لا يُرفع من هنا، فلا يُقال «تمّ» لما لم يقع */

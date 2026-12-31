@@ -245,7 +245,7 @@ final class AiLedger
                 // تسويةٌ سبقتنا بين القراءةِ والإفراج؟ الصفُّ لها، ولا يُفرَج عن حجزٍ التُزم
                 $won = AiUsageEvent::query()->whereKey($e->id)->where('status', 'reserved')->whereNull('settled_at')
                     ->update(['status' => 'expired', 'settled_at' => now()]) === 1;
-                if ($won && ($holds = self::holdsOf($e)) !== []) AiUsageEvent::query()->whereKey($e->id)->update(['holds' => json_encode(AiBudgets::expire($holds))]);
+                if ($won && ($holds = self::holdsNow((string) $e->id)) !== []) AiUsageEvent::query()->whereKey($e->id)->update(['holds' => json_encode(AiBudgets::expire($holds))]);
 
                 return $won;
             });
@@ -261,6 +261,12 @@ final class AiLedger
         if ($e->budget_id === null || $e->period_key === null) return [];
 
         return [['budget_id' => (string) $e->budget_id, 'period_key' => (string) $e->period_key, 'micro' => (int) $e->reserved_micro]];
+    }
+
+    /** كما هي في الدفتر الآن: سقفٌ وُضع بعد فتح النداء يُضاف إليها، فلا تُؤخذ من صفٍّ قُرئ قبله @return list<array<string, mixed>> */
+    public static function holdsNow(string $id): array
+    {
+        return self::holdsOf(AiUsageEvent::query()->tap(fn ($q) => $q->lockForUpdate())->findOrFail($id));
     }
 
     /**
@@ -309,7 +315,7 @@ final class AiLedger
     {
         if (self::unbilled()->whereKey($e->id)->update(['billed_at' => now()]) !== 1) return null;
 
-        $was = AiUsageEvent::query()->findOrFail($e->id);
+        $was = AiUsageEvent::query()->tap(fn ($q) => $q->lockForUpdate())->findOrFail($e->id);
         AiUsageEvent::query()->whereKey($e->id)->update([
             'cost_micro' => max(0, $micro), 'cost_source' => AiCost::REPORTED, 'total_tokens' => $was->total_tokens ?? $tokens]);
 
