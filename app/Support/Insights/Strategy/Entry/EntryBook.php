@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Insights\Strategy\Market\RivalBook;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Platform\Counted;
+use App\Support\Research\Statistics\OfficialNumbers;
 
 /**
  * الأسواقُ وأوراقُ دخولها كما يراها هذا القارئ. تبدأ الورقةُ بما لا نعرفه، ثم ما نفترضه موسوماً، ثم ما نعرفه بمصدره.
@@ -86,7 +87,7 @@ final class EntryBook
         return ['market' => self::head($m) + ['state_by' => $m->state_by === null ? null : ($people[$m->state_by] ?? 'حسابٌ حُذف')], 'tally' => $n, 'said' => self::known($n), 'parts' => $parts, 'seen' => $last === null ? null : self::sum($last, $pins),
             'paper' => $last === null ? null : self::brief($last, Facts::moved($last->stood, $pins)) + self::written($u, $last, $people), 'older' => $papers->slice(1)->map(fn (MarketPaper $p) => self::brief($p, []) + self::written($u, $p, $people))->values()->all(),
             'withdrawn' => $all->filter(fn (MarketFact $f) => $f->withdrawn_at !== null)->map(fn (MarketFact $f) => self::fact($f, $people) + ['ask' => Questions::ALL[$f->question][0], 'why' => $f->withdrawn_why, 'withdrawn_on' => $f->withdrawn_at?->toDateString(), 'withdrawn_by' => $people[$f->withdrawn_by] ?? 'حسابٌ حُذف'])->values()->all(),
-            'rivals' => self::rivals($u, $m)];
+            'rivals' => self::rivals($u, $m), 'official' => OfficialNumbers::of($m)];
     }
 
     /** بصمةُ ما يراه من يقرّر: الورقةُ وما هو قائمٌ الآن @param list<array{q: string, state: string, ids: list<int>}> $pins @return non-empty-string */

@@ -71,6 +71,8 @@ class HubBackup extends Command
         'outside_stops', 'outside_hosts', 'outside_company_limits',
         // أسواقٌ ندرس دخولها، وما نعرفه عنها بمصدره، وأوراقُ دخولها وما قُرّر فيها
         'markets', 'market_facts', 'market_papers',
+        // إحصاءاتٌ رسميةٌ كما قُرئت: ما عدّله ناشرُه لا يُعاد نشرُ قديمه
+        'official_series', 'official_numbers',
         // خطُّ أساس كلِّ تحسينٍ قبل تنفيذه، وما قيس بعده، ومن صدّقه: لا يُقاس ما فات مرةً ثانية
         'improvements', 'improvement_values',
         // كم اتُّفق أن يبقى العملُ في كلِّ مرحلة

@@ -203,7 +203,7 @@ class MobileMarketController extends MobileSectionController
         $ask = fn (array $q) => self::only($q, 'key', 'ask', 'state', 'state_label') + ['lines' => array_map(fn (array $l) => self::only($l, 'state', 'state_label') + ['facts' => array_map($fact, $l['facts'])], $q['lines'])];
 
         return self::head($x['market'] + ['tally' => $x['tally'], 'said' => $x['said']]) + ['parts' => array_map(fn (string $k, string $n) => ['key' => $k, 'label' => $n, 'questions' => array_map($ask, $x['parts'][$k])], array_keys(self::PARTS), array_values(self::PARTS)),
-            'paper' => $p === null ? null : self::paper($p), 'older' => array_map(self::paper(...), $x['older']), 'rivals' => $x['rivals'], 'decide' => self::verdicts($u, $m, $p) + ['seen' => $x['seen']]];
+            'paper' => $p === null ? null : self::paper($p), 'older' => array_map(self::paper(...), $x['older']), 'rivals' => $x['rivals'], 'official' => $x['official'], 'decide' => self::verdicts($u, $m, $p) + ['seen' => $x['seen']]];
     }
 
     /** ما يكتبه هذا الحسابُ من قرارٍ الآن، ولِمَ لا يكتب غيرَه @param array<string, mixed>|null $p @return array{may: list<string>, why_not: ?string, go_why_not: list<string>} */

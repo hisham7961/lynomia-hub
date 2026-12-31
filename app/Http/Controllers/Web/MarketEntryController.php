@@ -8,6 +8,7 @@ use App\Support\Insights\Strategy\Entry\EntryDesk;
 use App\Support\Insights\Strategy\Entry\Questions;
 use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\SectionAccess;
+use App\Support\Research\Statistics\OfficialNumbers;
 use App\Support\Security\StepUp;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -82,6 +83,10 @@ class MarketEntryController extends StrategySectionController
                 $f = EntryDesk::fact($u, $m, $this->read($r, self::rules('fact')));
 
                 return $this->back($m, 'حُفظ الجواب', 'q-' . $f->question);
+            case 'official':
+                OfficialNumbers::ask($u, $m);
+
+                return $this->back($m, 'طُلبت الأرقامُ الرسمية. تُقرأ خلال ساعة وتظهر هنا.', 'official');
             case 'withdraw':
                 EntryDesk::withdraw($u, $m, (int) $this->read($r, ['fact' => ['required', 'integer', 'min:1']])['fact'], $this->read($r, ['why' => ['required', 'string', 'max:300']])['why']);
 
