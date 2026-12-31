@@ -437,8 +437,23 @@ final class AskTools
         $r = self::ok('hub_count', $module, []);
         $r['count'] = (int) $q->count();
         $r['level'] = self::askedBy($u, $module, $filters, $fields);
+        $r['by'] = self::spell($filters, $def);
 
         return $r;
+    }
+
+    /**
+     * بِمَ رُشِّح العدُّ، بأسماء حقوله: «الحالة = نشط». يُكتب تحت بطاقة الرقم (`AskBlocks`) فلا يُقرأ عددٌ ضُيِّق على أنه الكل
+     *
+     * @param  list<array{field:string, op:string, value:string}>  $filters
+     */
+    private static function spell(array $filters, array $def): string
+    {
+        $labels = array_column((array) ($def['fields'] ?? []), 'label', 'key');
+        $ops = ['eq' => '=', 'ne' => 'غير', 'contains' => 'يحوي', 'gt' => 'أكبر من', 'lt' => 'أقل من'];
+
+        return implode('، ', array_map(fn (array $f) => ($labels[$f['field']] ?? 'المعرّف') . ' ' . $ops[$f['op']] . ' «'
+            . (Str::isUuid($f['value']) ? 'سجلّ محدّد' : self::clip(Redactor::text($f['value']), 60)) . '»', $filters));
     }
 
     /**

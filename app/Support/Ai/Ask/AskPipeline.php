@@ -63,7 +63,7 @@ final class AskPipeline
 {
     /** شكلُ الجوابِ الموحَّد — لا شكلَ يُخترَع في متحكّمٍ ولا قالب */
     public const SHAPE = ['ok', 'answer', 'sources', 'failure', 'message',
-                          'partial', 'budget', 'meta'];
+                          'partial', 'budget', 'meta', 'blocks'];
 
     /** **الأدواتُ الكاتبةُ: لا شيء.** ثابتٌ يُقرأ ويُختبَر لا تعليقٌ يُنسى */
     public const WRITE_TOOLS = [];
@@ -522,6 +522,7 @@ final class AskPipeline
             'partial' => $partial,
             'budget'  => $budget,
             'meta'    => self::requestMeta($correlation, $started, $gen, (string) $profile->key, $usage),
+            'blocks'  => $sample !== null ? [] : AskBlocks::of($ctx->readings(), array_map('intval', $cited)),
         ];
     }
 
@@ -638,6 +639,7 @@ final class AskPipeline
             'budget'  => $budget,
             'meta'    => self::requestMeta($correlation, $started, $gen, null,
                 (array) ($extra['usage'] ?? [])),
+            'blocks'  => [],
         ];
     }
 
