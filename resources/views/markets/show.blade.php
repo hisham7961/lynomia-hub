@@ -36,12 +36,12 @@
 </section>
 
 @if ($p !== null && $p['verdict'] === null && ! $p['moved'] && $m['state'] === 'open')<section class="sl-next" id="decide"><h3>القرار</h3>
-@if (! $verdicts)<p>يقرّره من يضيف في سجل القرارات. ودخولُ السوق لمن يحمل رايةَ الاعتماد ولم يكتب هذه النسخة.</p>
+@if ($bar !== null)<p>{{ $bar }}. ودخولُ السوق لمن يحمل رايةَ الاعتماد ولم يكتب هذه النسخة.</p>
 @else
-    <p>يُحفظ في سجل القرارات، ومعه ما لا نعرفه اليوم.@if (isset($verdicts['go']) && ! $p['blocks'] && ! $confirmed) «ندخل» يطلب تأكيدَ هويتك: <a href="{{ route('stepup.show', ['next' => route('markets.show', $m['id'], false)]) }}">أكّدها أولاً</a> حتى لا تعيد الكتابة.@endif</p>
-    @if (isset($verdicts['go']) && $p['blocks'])<p class="sl-note">لا يُكتب «ندخل» بعد. {{ implode('. ', $p['blocks']) }}.</p>@elseif (! isset($verdicts['go']))<p class="sl-note">«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب هذه النسخة.</p>@endif
+    <p>يُحفظ في سجل القرارات، ومعه ما لا نعرفه اليوم.@if ($goBar === null && ! $p['blocks'] && ! $confirmed) «ندخل» يطلب تأكيدَ هويتك: <a href="{{ route('stepup.show', ['next' => route('markets.show', $m['id'], false)]) }}">أكّدها أولاً</a> حتى لا تعيد الكتابة.@endif</p>
+    @if ($goBar !== null)<p class="sl-note">{{ rtrim($goBar, '.') }}.</p>@elseif ($p['blocks'])<p class="sl-note">لا يُكتب «ندخل» بعد. {{ implode('. ', $p['blocks']) }}.</p>@endif
     <form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="decide"><input type="hidden" name="market" value="{{ $m['id'] }}"><input type="hidden" name="seen" value="{{ $seen }}">@php $d = $was('decide'); @endphp
-        <label>القرار<select class="inp" name="verdict" required><option value="">اختر</option>@foreach ($verdicts as $k => $n)<option value="{{ $k }}" @selected($d('verdict') === $k) @disabled($k === 'go' && $p['blocks'])>{{ $n }}</option>@endforeach</select></label>
+        <label>القرار<select class="inp" name="verdict" required><option value="">اختر</option>@foreach (array_diff_key(EntryBook::VERDICTS, $goBar === null ? [] : ['go' => 1]) as $k => $n)<option value="{{ $k }}" @selected($d('verdict') === $k) @disabled($k === 'go' && $p['blocks'])>{{ $n }}</option>@endforeach</select></label>
         <label>موعدُ تنفيذه أو العودةِ إليه<input class="inp mono" type="date" name="due" min="{{ today()->addDay()->toDateString() }}" value="{{ $d('due') }}"></label>
         <label class="wide">لماذا؟<textarea class="inp" name="why" rows="2" maxlength="2000" required>{{ $d('why') }}</textarea></label>
         <button class="btn p">سجّل القرار</button></form>

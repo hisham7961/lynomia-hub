@@ -67,6 +67,7 @@ class OpportunityController extends Controller
         abort_unless(PlanAccess::companyIds($r->user()) !== [], 404);
         if ($r->filled('id')) {
             $yes = hub_str($r->input('do')) === 'approve';
+            if ($yes && Weights::mayDecideNow($r->user(), ChanceScore::MODEL) && ($stop = hub_require_stepup())) return $stop;
             Weights::decide($r->user(), hub_str($r->input('id')), $yes, ChanceScore::MODEL);
 
             return back()->with('ok', $yes ? 'اعتُمدت الأوزان الجديدة' : 'رُفضت الأوزان المقترحة');

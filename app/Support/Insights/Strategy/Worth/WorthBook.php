@@ -7,6 +7,7 @@ use App\Models\Strategy\ImprovementValue;
 use App\Models\User;
 use App\Support\Insights\Strategy\PlanPrint;
 use App\Support\Insights\Strategy\SectionAccess;
+use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Model;
 
@@ -156,6 +157,8 @@ final class WorthBook
         // ما قيس وينتظر تصديقاً: أيصدّقه هذا القارئ؟ كما في `WorthDesk::bar`، مقروءاً مرةً لها كلِّها
         $asked = hub_flag($u, 'approve') && SectionAccess::mayWrite(SectionAccess::VALUE, $u, $companyId) ? array_values(array_filter($all, fn (Improvement $i) => $stages[$i->id]->name === 'measured')) : [];
         $hands = hub_is_owner($u) ? [] : WorthDesk::handsOf($asked);
+        // حسابٌ يعرف كلمتَه أحدُ من عمل فيها أو يعرف هو كلمتَه: نادر، فيُسأل عنها مجتمعةً قبل أن يُسأل عن كلٍّ منها
+        $one = TwoPeople::oneOf($u, array_values(array_unique(array_merge(...array_values($hands))))) !== null;
         $asked = array_flip(array_map(fn (Improvement $i) => $i->id, $asked));
         $out = [];
         foreach ($all as $n => $i) {
@@ -166,7 +169,7 @@ final class WorthBook
             $out[$i->id] = ['id' => $i->id, 'company_id' => $i->company_id, 'name' => $i->name, 'stage' => $s->name, 'stage_label' => Stage::NAMES[$s->name], 'said' => self::said($i, $s, $people[$by[$n] ?? ''] ?? 'حسابٌ لم يعد قائماً', $see),
                 'module' => $i->module, 'record_id' => $i->record_id, 'kind' => $kind, 'record' => $names["{$i->module}:{$i->record_id}"], 'record_url' => $s->work->state === 'gone' ? null : route('m.show', [$i->module, $i->record_id]),
                 'numbers' => $see, 'gauge' => $see ? $i->gauge_name : null, 'gauge_key' => $see ? $i->gauge : null, 'days' => $i->days, 'done_on' => $s->doneOn, 'from' => $s->from, 'to' => $s->to,
-                'expected' => $say($s->expected), 'measured' => $say($s->measured), 'attested' => $say($s->attested), 'unit' => $see ? $i->unit : null, 'amounts' => $see ? array_map(Words::plain(...), array_filter(['expected' => $s->expected?->amount, 'measured' => $s->measured?->amount, 'attested' => $s->attested?->amount], fn (?string $a) => $a !== null)) : [], 'yours' => $see && isset($asked[$i->id]) && ! in_array((string) $u->id, $hands[$i->id] ?? [], true)];
+                'expected' => $say($s->expected), 'measured' => $say($s->measured), 'attested' => $say($s->attested), 'unit' => $see ? $i->unit : null, 'amounts' => $see ? array_map(Words::plain(...), array_filter(['expected' => $s->expected?->amount, 'measured' => $s->measured?->amount, 'attested' => $s->attested?->amount], fn (?string $a) => $a !== null)) : [], 'yours' => $see && isset($asked[$i->id]) && ! in_array((string) $u->id, $hands[$i->id] ?? [], true) && (! $one || TwoPeople::oneOf($u, $hands[$i->id] ?? []) === null)];
         }
 
         return $out;

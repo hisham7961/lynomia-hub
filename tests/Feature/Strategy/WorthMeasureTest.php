@@ -246,10 +246,10 @@ class WorthMeasureTest extends TestCase
         };
         $this->does('2026-07-05');
         $this->travelTo('2026-07-13 09:00');
-        $f = $k->formula;
         $k->update(['formula' => ['a' => ['agg' => 'count', 'module' => 'tickets', 'col' => '', 'st' => 'مغلقة'], 'combine' => 'none']]);
         $this->assertStringContainsString('تغيّر ما يحسبه المقياسُ', $why());
-        $k->update(['formula' => $f, 'unit' => 'ساعة']);
+        // والمعادلةُ نفسُها كُتبت بشكلٍ آخر لم تتغيّر: خانةٌ فارغة، ومقياسٌ ثانٍ لا يُجمع به
+        $k->update(['formula' => ['combine' => 'none', 'b' => ['agg' => 'sum', 'module' => 'fin'], 'a' => ['st' => 'جديدة', 'module' => 'tickets', 'col' => null]], 'unit' => 'ساعة']);
         $this->assertStringContainsString('تغيّرت وحدةُ المقياس', $why());
         $k->delete();
         $this->actingAs($this->owner);

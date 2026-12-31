@@ -42,6 +42,8 @@ use Illuminate\Support\Facades\Route;
     // ── حسم الموافقات المُلزِمة ──
     Route::post('approvals/{id}/approve', [ApprovalDecisionController::class, 'approve'])->name('approvals.approve');
     Route::post('approvals/{id}/reject', [ApprovalDecisionController::class, 'reject'])->name('approvals.reject');
+    Route::post('approvals/{id}/withdraw', [ApprovalDecisionController::class, 'withdraw'])->name('approvals.withdraw');
+    Route::post('approvals/{id}/take-back', [ApprovalDecisionController::class, 'takeBack'])->name('approvals.takeback');
 
     // ── الإقرار الموثَّق على السجلات (محضر · عهدة · قرار) ──
     Route::post('acks/{module}/{id}', [\App\Http\Controllers\Web\AckController::class, 'store'])->name('acks.store');

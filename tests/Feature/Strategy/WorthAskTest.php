@@ -3,6 +3,7 @@
 namespace Tests\Feature\Strategy;
 
 use App\Models\Task;
+use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Insights\Strategy\SectionAccess;
 use Tests\Feature\AskHub\AskReadyCase;
@@ -32,6 +33,19 @@ class WorthAskTest extends AskReadyCase
         $say = fn (string $a) => (string) ($this->says('hub_improvements', $u, $a)['answer'] ?? '');
         $this->assertStringContainsString('45', $say('صُدِّق من أثر صفحة الدفع 45 د.ك.'));
         $this->assertStringNotContainsString('195', $say('الأثر كله 195 د.ك.'), 'لا مجموعَ لما لا يُجمع');
+    }
+
+    /** وما ننتظره إن قاله النموذجُ حاصلاً قيل إنه متوقَّع، ولو كان آخرَ القائمة */
+    public function test_المتوقَّعُ_لا_يُنشر_حاصلاً(): void
+    {
+        $this->measured();
+        foreach (range(1, 12) as $n) $this->improve(['name' => "تحسين {$n}", 'record' => Task::create(['title' => "مهمة {$n}", 'company_id' => $this->co->id, 'status' => 'جديدة'])->id, 'expected' => (string) (1000 + $n)]);
+        $u = $this->asks(['okrs', 'tasks', 'fin']);
+        $said = fn (string $a) => (string) $this->says('hub_improvements', $u, $a)['answer'];
+        $all = implode('، ', [...array_map(fn (int $n) => sprintf('1,0%02d.000', $n), range(1, 12)), '90.000']);
+        $this->assertStringEndsWith(AskPipeline::EXPECTED . "{$all}.", $said("ربحنا {$all} د.ك."));
+        $this->assertStringNotContainsString(AskPipeline::EXPECTED, $said("المتوقَّعُ {$all} د.ك."));
+        $this->assertStringNotContainsString(AskPipeline::EXPECTED, $said('ربحنا من صفحة الدفع 60.000 د.ك.'), 'قيس');
     }
 
     public function test_من_لا_يقرأ_المقياسَ_لا_يصله_رقمه(): void

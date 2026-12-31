@@ -400,9 +400,21 @@
                     "path": "/api/mobile/v1/approvals/{id}/reject",
                     "name": "mobile.approvals.reject",
                     "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/approvals/{id}/take-back",
+                    "name": "mobile.approvals.takeback",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/approvals/{id}/withdraw",
+                    "name": "mobile.approvals.withdraw",
+                    "auth": "mobile.session"
                 }
             ],
-            "count": 4
+            "count": 6
         },
         "ask": {
             "endpoints": [
@@ -801,12 +813,18 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/{module}/{id}/reads",
+                    "name": "mobile.reads.index",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/{module}/{id}/versions",
                     "name": "mobile.versions.index",
                     "auth": "mobile.session"
                 }
             ],
-            "count": 7
+            "count": 8
         },
         "custody": {
             "endpoints": [
@@ -1120,6 +1138,12 @@
                 },
                 {
                     "method": "POST",
+                    "path": "/api/mobile/v1/notifications/{id}/acknowledge",
+                    "name": "mobile.notifications.acknowledge",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
                     "path": "/api/mobile/v1/notifications/{id}/read",
                     "name": "mobile.notifications.read",
                     "auth": "mobile.session"
@@ -1131,7 +1155,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 5
+            "count": 6
         },
         "operations": {
             "endpoints": [
@@ -1265,6 +1289,24 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/options/{ref}",
                     "name": "mobile.ops.options",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/outlook",
+                    "name": "mobile.ops.outlook",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/outlook/followup",
+                    "name": "mobile.ops.outlook.followup",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/outlook/followup/reject",
+                    "name": "mobile.ops.outlook.followup_reject",
                     "auth": "mobile.session"
                 },
                 {
@@ -1442,7 +1484,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 51
+            "count": 54
         },
         "portal": {
             "endpoints": [

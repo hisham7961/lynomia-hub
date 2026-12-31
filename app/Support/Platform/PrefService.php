@@ -4,6 +4,7 @@ namespace App\Support\Platform;
 
 use App\Models\HubNotification;
 use App\Models\User;
+use App\Support\Collaboration\NotificationChannels;
 
 /**
  * **سكّةُ التفضيلات المشتركة** — Mobile Readiness · الطور D · D.7 · Critic F2.
@@ -64,6 +65,19 @@ class PrefService
         $u->save();
 
         return $applied;
+    }
+
+    /**
+     * قناةُ كلِّ نوع كما يختارها صاحبُها، فوق بقيّة تفضيلاته.
+     *
+     * @param  array<array-key, mixed>  $sent
+     */
+    public static function setChannels(User $u, array $sent): void
+    {
+        $prefs = (array) $u->prefs;
+        $prefs['channels'] = NotificationChannels::choose($u, $sent);
+        $u->prefs = array_filter($prefs, fn ($v) => $v !== null && $v !== [] && $v !== '') ?: null;
+        $u->save();
     }
 
     // ── المثبّتات (رصيفُ «مثبّتاتي») ──

@@ -18,9 +18,8 @@ class ChangeOrderDoc
         $co2 = self::brand();
         $client = $co->client_id ? Client::find($co->client_id) : null;
         $project = $co->project_id ? Project::find($co->project_id) : null;
-        $cur = e((string) $co->currency);
         $e = fn ($v) => e((string) $v);
-        $money = fn ($v) => number_format((float) $v, 3) . ' ' . $cur;
+        $money = fn ($v) => $e(\App\Support\Finance\Currency::text($v, (string) $co->currency));
 
         $h = '<div style="font-family:sans-serif;color:#1a1a1a;line-height:1.7">';
 

@@ -8,7 +8,7 @@
         @else
             <div class="tblwrap"><table class="mini">
                 @forelse ($outbox as $state => $c)
-                    <tr><td>{{ ['queued' => 'بالانتظار', 'sending' => 'قيد الإرسال', 'sent' => 'أُرسلت', 'failed' => 'فاشلة'][$state] ?? $state }}</td>
+                    <tr><td>{{ ['queued' => 'بالانتظار', 'held' => 'مؤجَّلة إلى نهاية الهدوء', 'sending' => 'قيد الإرسال', 'sent' => 'أُرسلت', 'skipped' => 'زال سببُها فلم تُرسل', 'failed' => 'فاشلة'][$state] ?? $state }}</td>
                         <td class="acts"><span class="bdg {{ $state === 'failed' ? 'bad' : ($state === 'queued' ? 'wn' : 'ok') }}">{{ $c }}</span></td></tr>
                 @empty
                     <tr><td class="sub" style="padding:10px">الصف فارغ</td></tr>

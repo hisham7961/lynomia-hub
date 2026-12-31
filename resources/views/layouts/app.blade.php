@@ -200,6 +200,7 @@
         @endif
         {{-- منطقة حية: قارئ الشاشة يقرأ الرسالة حين تُحقن بعد htmx أو تتبدل --}}
         <div id="flash" role="status" aria-live="polite">@include('partials.flash')</div>
+        @if (auth()->check() && hub_company_ids() === [])<div class="flash bad">{{ \App\Support\Access\CompanyGrants::none(auth()->user()) }}</div>@endif
         {{-- حارس النشر: كودٌ وصل وهجرته لم تُشغَّل بعد = أعمدة ناقصة وأخطاء 500 متفرقة.
              يُصارح المالك فوراً بدل انتظار أول انهيار، وزر الحل بجانبه --}}
         @if (hub_is_owner() && ($pmc = hub_pending_migrations()) > 0)

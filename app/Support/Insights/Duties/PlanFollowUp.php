@@ -41,8 +41,8 @@ class PlanFollowUp extends CaseFollowUp
         return route('compliance.board', ['company' => $companyId, 'tab' => 'plans'], $absolute);
     }
 
-    public function mayDecide(?User $u, string $companyId): bool
+    protected function reads(User $u, string $companyId): bool
     {
-        return $u !== null && hub_can($u, 'tasks', 'a') && ! hub_needs_approval($u, 'tasks', 'a') && PlanBook::companies($u, [$companyId]) !== [];
+        return PlanBook::companies($u, [$companyId]) !== [];
     }
 }

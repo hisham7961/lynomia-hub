@@ -61,6 +61,23 @@ class MonthlyAttendanceTest extends TestCase
         $this->assertSame(26, $t['off'], 'العطلُ غيرُ المسجَّلة ليست غياباً');
     }
 
+    /** SQLite تحفظ اليومَ بساعته، فكان المدى المنتهي بيومٍ يُسقطه: حضورُ آخر الشهر وتقريرُه */
+    public function test_the_last_day_of_the_month_is_in_the_month(): void
+    {
+        $this->seedCore();
+        Carbon::setTestNow(Carbon::parse('2026-09-30 18:00:00', config('app.timezone')));
+        $u = $this->accountant();
+        $e = Employee::create(['name' => 'موظف آخر الشهر', 'status' => 'نشط', 'user_id' => $u->id]);
+        Attendance::create(['emp_id' => $e->id, 'date' => '2026-09-30', 'time_in' => '08:00', 'time_out' => '16:00', 'status' => 'حاضر', 'hours' => 8]);
+        $this->actingAs($u);
+        \App\Models\WorkUpdate::create(['title' => 'إقفال الشهر', 'done' => 'أُقفل الشهر', 'work_date' => '2026-09-30', 'submitted_at' => now()]);
+
+        $day = \App\Support\Workforce\DailyWorkCompliance::resolveRange(collect([$e]), MonthlyAttendance::daysOf('2026-09'))[$e->id]['2026-09-30'];
+        $this->assertTrue($day['checked_in']);
+        $this->assertTrue($day['report_submitted']);
+        $this->assertSame(1, MonthlyAttendance::sheet($e, '2026-09')['totals']['present']);
+    }
+
     /* ═══════════ صلاحيّةُ المحاسب ═══════════ */
 
     public function test_accountant_sees_monthly_and_exports_but_not_reports_center(): void

@@ -6,9 +6,15 @@ use App\Models\Client;
 use App\Models\Comment;
 use App\Models\Company;
 use App\Models\ComplianceItem;
+use App\Models\Contract;
+use App\Models\ContractApprovalStep;
 use App\Models\Decision;
+use App\Models\Employee;
 use App\Models\Idea;
+use App\Models\LeaveRequest;
 use App\Models\Policy;
+use App\Models\SignRequest;
+use App\Models\WorkUpdate;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\Written;
@@ -96,6 +102,10 @@ class WritingRoutesAuthzRound7Test extends TestCase
         $at = fn (string $model, array $a) => $model::create($a + ['company_id' => $co]);
         $plan = PlanDesk::start($this->owner, $co, 'خطةُ النمو', '2026-01-01', '2026-12-31');
         $said = Comment::create(['module' => 'clients', 'record_id' => $c = Client::create(['name' => 'عميلُ الواحة'])->id, 'user_id' => $this->owner->id, 'body' => 'قولُ المالك', 'created_at' => now()]);
+        $paper = SignRequest::create(['contract_id' => $at(Contract::class, ['title' => 'عقدُ الواحة', 'type' => 'خدمات', 'status' => 'ساري'])->id, 'title' => 'عقدُ الواحة', 'body' => 'نصّ', 'token' => Str::random(48), 'pass' => 'x', 'verify_code' => 'LYN-OASIS-001', 'status' => 'بانتظار الموافقة', 'created_by' => $this->owner->id]);
+        ContractApprovalStep::create(['request_id' => $paper->id, 'stage' => 1, 'status' => 'بانتظار', 'approver_id' => $this->owner->id]);
+        $staff = Employee::create(['name' => 'موظّفُ الواحة', 'status' => 'نشط', 'company_id' => $co]);
+        $leave = LeaveRequest::create(['emp_id' => $staff->id, 'type' => 'إجازة سنوية', 'status' => 'مقدّم', 'date_from' => '2026-06-01', 'date_to' => '2026-06-03']);
 
         return [
             'compliance.proof' => [route('compliance.proof', ['compliance', $at(ComplianceItem::class, ['title' => 'رخصة', 'kind' => 'ضريبة', 'status' => 'مطلوب إجراء'])->id]), ['do' => 'link', 'link' => route('m.show', ['clients', $c])]],
@@ -106,6 +116,13 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'decisions.case' => [route('decisions.case', $at(Decision::class, ['title' => 'قرار', 'status' => 'مقترح'])->id), ['do' => 'reopen', 'why' => 'سبب']],
             'comments.edit' => [route('comments.edit', $said->id), ['body' => 'غيرُ ما قاله']],
             'comments.destroy' => [route('comments.destroy', $said->id), []],
+            'comments.pin' => [route('comments.pin', $said->id), []],
+            'comments.resolve' => [route('comments.resolve', $said->id), []],
+            'acks.remind' => [route('acks.remind', ['decisions', $at(Decision::class, ['title' => 'قرارٌ يُقرّ', 'status' => 'مقترح'])->id]), []],
+            'leaves.decide' => [route('leaves.decide', $leave->id), ['decision' => 'approve']],
+            'esign.approve' => [route('esign.approve', $paper->id), []],
+            'esign.reject' => [route('esign.reject', $paper->id), ['note' => 'لا يحقّ له']],
+            'reports.review.act' => [route('reports.review.act', $at(WorkUpdate::class, ['done' => 'أُنجز', 'hours' => 2])->id), ['action' => 'approve']],
         ];
     }
 

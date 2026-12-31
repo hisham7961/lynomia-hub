@@ -66,7 +66,8 @@ class SealFilesCommandTest extends SealingCase
         $this->assertSealed('hub/att/contract.pdf', self::pdf(200_000));
         $this->assertSealed('dataroom/deal.pdf', self::pdf());
         clearstatcache();
-        $this->assertSame([0640, 1_700_000_000], [fileperms($this->at('hub/att/contract.pdf')) & 0777, filemtime($this->at('hub/att/contract.pdf'))]);
+        $this->assertSame(0640, fileperms($this->at('hub/att/contract.pdf')) & 0777);
+        $this->assertGreaterThan(1_700_000_000, filemtime($this->at('hub/att/contract.pdf')), 'التاريخُ القديم يُخفي عن النسخ التزايديّ أنّ الملفَّ خُتم');
         foreach (['agent-releases/agent.exe', 'hub/chunks/u/half.part'] as $not) $this->assertSame(self::LINE, file_get_contents($this->at($not)));
 
         $bytes = file_get_contents($this->at('dataroom/deal.pdf'));
@@ -91,7 +92,7 @@ class SealFilesCommandTest extends SealingCase
         $bytes = substr((string) file_get_contents($this->at('hub/att/a.pdf')), 0, -1);
         file_put_contents($this->at('hub/att/a.pdf'), $bytes);
 
-        $this->artisan('hub:seal-files --write')->expectsOutputToContain('تغيّرت على القرص: 1')->assertFailed();
+        $this->artisan('hub:seal-files --write')->expectsOutputToContain('تغيّرت على القرص: 1')->expectsOutputToContain('  hub/att/a.pdf')->assertFailed();
         $this->assertSame($bytes, file_get_contents($this->at('hub/att/a.pdf')));
         $this->assertSealed('hub/att/b.pdf', self::pdf());
         $this->assertSame(['bad', '1'], [$this->row()['tone'], (string) $this->row()['n']]);
@@ -152,6 +153,18 @@ class SealFilesCommandTest extends SealingCase
         // ومن غاب أمرُه ليلتين لا يُقال له «اكتمل» بما كان
         $this->travel(27)->hours();
         $this->assertSame('wn', $this->row()['tone']);
+    }
+
+    /** من أطفأ الختمَ لا يعدّ له أمرُه شيئاً. وما بقي مختوماً ولا يُفتح يعدّه أمرُ المفتاح كلَّ ليلة، فيُقال */
+    public function test_a_sealed_file_that_does_not_open_is_told_after_the_switch_is_off(): void
+    {
+        $this->sealing();
+        Storage::disk('local')->put('hub/att/a.pdf', self::pdf());
+        $this->sealing(false);
+        $this->newKey(older: false);
+        $this->artisan('hub:rekey --write')->assertFailed();
+        $this->assertSame(['bad', '1'], [$this->row()['tone'], (string) $this->row()['n']]);
+        $this->assertSame('ok', $this->row('older_key')['tone'], 'لا سرَّ ضاع: العطلُ في سطر الملفات وحدَه');
     }
 
     /** ملفُّ التقرير يُكتب صفحةً صفحةً ثم يُختم، ويُفحص المختومُ ليلاً كما يُفحص المقروء */

@@ -9,6 +9,9 @@ use App\Support\Insights\Strategy\PlanWatch;
 use App\Support\Insights\Strategy\Presence\PresenceWatch;
 use App\Support\Insights\Strategy\Worth\WorthWatch;
 use App\Support\Insights\Strategy\SectionAccess;
+use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Planning\BudgetPlan;
+use App\Support\Metrics\Planning\Commitments;
 
 /**
  * **من يقرأ ما كُتب عن أرقام المرآة؟** التنبيهُ والإشعارُ يحملان نصّاً من شاشةٍ لها بابُها، فيُقرآن بالباب نفسِه الآن
@@ -16,7 +19,7 @@ use App\Support\Insights\Strategy\SectionAccess;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN, 'cash_ahead', 'budget_ahead'];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -30,6 +33,9 @@ final class MirrorAudience
             MarketWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::MARKET, $u, $only),
             PresenceWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::PRESENCE, $u, $only),
             WorthWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::VALUE, $u, $only),
+            // النقدُ القادم يجمع رصيدَ البنوك والرواتبَ والتزاماتٍ في Hub: من نقصه واحدٌ منها لا يُقال له إنه يضيق
+            'cash_ahead' => Books::seesCash($u) && Commitments::missingRights($u) === [] ? MirrorScope::areaCompanies('books', $u, $only) : [],
+            'budget_ahead' => BudgetPlan::denied($u) === null ? MirrorScope::areaCompanies('books', $u, $only) : [],
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

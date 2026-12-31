@@ -121,7 +121,7 @@ class AccountActivation extends Model
                 'password' => Str::random(64),
                 // «غيرُ مُفعَّل» — يُملأ لحظةَ يضع العميلُ كلمتَه في خطوةِ الوضع
                 'password_changed_at' => null,
-            ]
+            ] + (hub_has_col('users', 'password_set_by') ? ['password_set_by' => null] : [])   // ولا من فتح له الحساب
         ));
 
         [$act] = static::issue($user);

@@ -239,7 +239,10 @@ class ComplianceController extends Controller
         $p = hub_scope(Policy::query(), 'policies')->findOrFail($id);
         abort_unless(Written::governed($p), 404);
 
-        $said = match (hub_str($r->input('do'))) {
+        $do = hub_str($r->input('do'));
+        if ($do === 'approve' && ($v = Written::versions($p)->firstWhere('state', 'waiting')) && Written::mayApprove($u, $p, $v) && ($stop = hub_require_stepup())) return $stop;
+
+        $said = match ($do) {
             'write' => $this->write($r, $p),
             'send' => 'أُرسلت النسخة ' . Written::send($u, $p)->number . ' للاعتماد. يعتمدها غيرُ كاتبها.',
             'approve' => 'صارت النسخةُ ' . Written::approve($u, $p, hub_str($r->input('seen')))->number . ' نافذة',

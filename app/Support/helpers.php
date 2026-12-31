@@ -116,8 +116,8 @@ if (! function_exists('hub_project_col')) {
 
 if (! function_exists('hub_company_ids')) {
     /**
-     * الشركات المسموحة للمستخدم في العزل الصارم — null = غير مقيد
-     * (مالك دائماً، أو مستخدم بلا قائمة شركات محددة).
+     * الشركات المسموحة للمستخدم في العزل الصارم — null = غير مقيد (مالك دائماً، أو
+     * مستخدم بلا قائمة شركات محددة)، و[] = لا شركةَ له الآن فلا يرى شيئاً.
      */
     function hub_company_ids($user = null): ?array
     {
@@ -126,7 +126,7 @@ if (! function_exists('hub_company_ids')) {
         $ids = is_array($user->companies) ? $user->companies : (json_decode($user->companies ?? '[]', true) ?: []);
         $ids = array_values(array_filter(array_map('strval', $ids)));
 
-        return $ids ?: null;
+        return \App\Support\Access\CompanyGrants::over($user, $ids);   // ومعها المنحُ المؤرَّخة: انتهاؤها [] لا null
     }
 }
 
@@ -549,7 +549,7 @@ if (! function_exists('hub_top_links')) {
 
             ['key' => 'ceo',       'label' => '👑 لوحة CEO',         'route' => 'ceo',             'group' => 'analytics', 'ok' => $owner],
             ['key' => 'perf',      'label' => '📈 لوحة الأداء',      'route' => 'performance',     'group' => 'analytics', 'ok' => $opsOrg],
-            ['key' => 'sales',     'label' => '💼 لوحة المبيعات',    'route' => 'sales.dashboard', 'group' => 'analytics', 'ok' => $finA],
+            ['key' => 'sales',     'label' => '💼 العروض والفرص',    'route' => 'sales.dashboard', 'group' => 'analytics', 'ok' => $finA],
             ['key' => 'finrep',    'label' => '📊 التقارير المالية', 'route' => 'reports.finance', 'group' => 'analytics', 'ok' => hub_can($user, 'fin', 'v')],
             ['key' => 'costs',     'label' => '💰 التكاليف والربحية', 'route' => 'costs.index',    'group' => 'analytics', 'ok' => $costOk],
             ['key' => 'svccosts',  'label' => '🧮 تكلفة الخدمات',    'route' => 'servicecosts',    'group' => 'analytics', 'ok' => $costOk],
@@ -1048,12 +1048,10 @@ if (! function_exists('hub_ref_options_scoped')) {
         if ($ref === 'projects' && hub_scoped($user)) {
             $opts = array_intersect_key($opts, array_flip(array_map('strval', $user->visibleProjectIds())));
         }
-        if (($cids = hub_company_ids($user)) !== null && ($ccol = hub_company_col($ref))) {
-            $q = \Illuminate\Support\Facades\DB::table(hub_ref_table($ref));
-            hub_company_null_is_unowned($ref)
-                ? $q->where(fn ($w) => $w->whereIn($ccol, $cids)->orWhereNull($ccol))
-                : $q->whereIn($ccol, $cids);
-            $allowed = $q->pluck('id')->map(fn ($v) => (string) $v)->all();
+        // بعمود الشركة، أو بشركة الأب لما لا عمودَ له (`hub_tenancy.via`): كانت أسماءُ أفكار شركةٍ أخرى وخططها وحوادثها تظهر للمعزول
+        if (($cids = hub_company_ids($user)) !== null && (hub_company_col($ref) || hub_company_via($ref))) {
+            $allowed = \App\Support\Platform\Modules\ModuleTenancy::within(\Illuminate\Support\Facades\DB::table(hub_ref_table($ref)), $ref, $cids)
+                ->pluck('id')->map(fn ($v) => (string) $v)->all();
             $opts = array_intersect_key($opts, array_flip($allowed));
         }
         if (($kids = hub_client_ids($user)) !== null && ($kcol = hub_client_col($ref))) {
@@ -1237,19 +1235,14 @@ if (! function_exists('hub_approval_waits_on')) {
      * فصار السؤالُ يُجاب مرّةً واحدة: **معتمِدٌ**، و**مقصودٌ بعينِه** (المعتمِدُ
      * المُسنَد، أو ضمن السلسلة، أو المالك).
      *
-     * @param  object  $row  صفُّ موافقةٍ فيه `approver_id` و`chain`
+     * @param  object  $row  صفُّ موافقةٍ فيه `approver_id` و`chain` و`turn_id` (صاحبُ الدور في المتتابع وحدَه)
      */
     function hub_approval_waits_on($user, $row): bool
     {
         $user = $user ?? auth()->user();
         if (! $user || ! hub_approver($user) || \App\Support\Platform\TwoPeople::blocks($user, $row)) return false;
-        if (hub_is_owner($user)) return true;
-        if ((string) ($row->approver_id ?? '') === (string) $user->id) return true;
 
-        $chain = $row->chain ?? null;
-        if (is_string($chain)) return str_contains($chain, '"' . $user->id . '"');
-
-        return in_array((string) $user->id, array_map('strval', (array) $chain), true);
+        return hub_is_owner($user) || \App\Support\Platform\Approvals\ApprovalChain::awaits((string) $user->id, $row);
     }
 }
 
@@ -1264,15 +1257,14 @@ if (! function_exists('hub_approvals_awaiting')) {
     {
         $user = $user ?? auth()->user();
         $q = hub_scope(\Illuminate\Support\Facades\DB::table('approvals')->whereNull('deleted_at'), 'approvals')
-            ->whereNull('decided_at')
+            ->whereNull('decided_at')->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalLife::alive($w))
             ->where(fn ($w) => $w->whereNull('status')->orWhereIn('status', ['', 'معلّق']));
 
-        if ($user && hub_is_owner($user)) return $q;
+        // المالكُ ينتظره كلُّ معلّق، إلا متتابعاً دورُه عند من يستطيع حسمَه
+        if ($user && hub_is_owner($user)) return $q->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::reached($w, (string) $user->id, true));
 
-        return \App\Support\Platform\TwoPeople::exclude($q, $user)->where(function ($w) use ($user) {
-            $w->where('approver_id', $user?->id)
-              ->orWhere('chain', 'LIKE', '%"' . ($user?->id ?? '-') . '"%');
-        });
+        return \App\Support\Platform\TwoPeople::exclude($q, $user)
+            ->tap(fn ($w) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($w, (string) ($user?->id ?? '-')));
     }
 }
 
@@ -3359,7 +3351,7 @@ if (! function_exists('hub_notify')) {
      * الكتم مفروض في طبقة الموديل فلا يُعاد هنا.
      */
     function hub_notify($userId, string $kind, string $text,
-                        ?string $module = null, ?string $recordId = null)
+                        ?string $module = null, ?string $recordId = null, array $more = [])
     {
         if (! $userId) return null;
 
@@ -3371,7 +3363,7 @@ if (! function_exists('hub_notify')) {
             'record_id' => $recordId,
             'read'      => false,
             'created_at' => now(),
-        ]);
+        ] + $more);
     }
 }
 
@@ -3444,10 +3436,12 @@ if (! function_exists('hub_audit')) {
         if ($companyId !== null && $allowed !== null && ! in_array($companyId, $allowed, true)) {
             $companyId = null;
         }
+        // وقيدٌ عن سجلٍّ يحمل شركةَ السجلّ: وإلا قرأ مدقّقُ الشركةِ المفتوحةِ اسمَ سجلٍّ في غيرها
+        if ($recordId !== null && $module !== null && hub_mod($module)) $companyId = \App\Support\Platform\RecordCompany::of($module, $recordId);
 
         return \App\Models\AuditEntry::create($extra + [
             'user_id'   => auth()->id(),
-            // الشركة النشطة من الشريط العلوي، إن كانت ضمن المسموح لهذا المستخدم
+            // شركةُ السجلّ، أو الشركة النشطة من الشريط العلوي إن كانت ضمن المسموح لهذا المستخدم
             'company_id' => $companyId,
             // الفعلُ بعرض عموده (WP-5.2): SQLite تخزّن الفائضَ صامتةً وMySQL ترمي
             // فيسقط القيدُ كلُّه — القصُّ عند الكاتب قبل الختم (فالبصمةُ تُحسب على
@@ -3873,10 +3867,10 @@ if (! function_exists('hub_data_stamp')) {
     function hub_data_stamp(array $tables): string
     {
         if (! $tables) return '';
+        // ما يتبع الصلاحيةَ يتبع المنحَ المؤرَّخة: تبدأ وتنتهي بلا كتابةٍ ترفع الختم
+        $on = array_intersect(['roles', 'users'], $tables) ? \App\Support\Access\CompanyGrants::epoch() : '';
 
-        $c = \Illuminate\Support\Facades\Cache::class;
-
-        return ':' . implode('.', array_map(
+        return $on . ':' . implode('.', array_map(
             fn ($t) => (string) (int) \Illuminate\Support\Facades\Cache::get('hub:stamp:' . $t, 0), $tables));
     }
 }
@@ -4015,7 +4009,7 @@ if (! function_exists('hub_app_quality')) {
         // ومفتاحٌ عامّ فوق استعلامٍ مُنطَّق بـhub_scope كان يُقدّم أرقام مستخدمٍ
         // لآخر. المفتاح يفصل بالدور، وبالمستخدم نفسه حين يكون نطاقه مقيّداً.
         $key = 'quality:apps:' . (hub_scoped($u) || hub_company_ids($u) !== null
-            ? 'u:' . ($u?->id ?? '0') : 'r:' . ($u?->role_id ?? '0')) . hub_lens_key($projectId);
+            ? 'u:' . ($u?->id ?? '0') : 'r:' . ($u?->role_id ?? '0')) . hub_lens_key($projectId) . hub_data_stamp(['users']);
         if ($fresh) \Illuminate\Support\Facades\Cache::forget($key);
 
         return \Illuminate\Support\Facades\Cache::remember($key, 300, function () use ($projectId) {

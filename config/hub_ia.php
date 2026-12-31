@@ -280,6 +280,11 @@ return [
                 ]],
                 'budgets' => ['label' => 'الميزانيات والتكاليف', 'order' => 3, 'destinations' => [
                     ['type' => 'module', 'module' => 'budgets', 'importance' => 'primary'],
+                    // الموازنةُ والتوقعُ والنقدُ القادم من مرآة أودو، لمن فُعّل لشركته
+                    ['type' => 'center', 'route' => 'companyoutlook.index', 'guard' => 'company_outlook', 'importance' => 'secondary',
+                        'key' => 'companyoutlook', 'label' => 'إلى أين نتجه', 'icon' => '🧭',
+                        'route_prefix' => 'companyoutlook', 'routes' => ['companyoutlook.index', 'companyoutlook.budget'],
+                        'synonyms' => ['forecast', 'budget', 'cash flow', 'توقع المبيعات', 'التوقعات', 'النقد القادم', 'التدفق النقدي', 'ماذا لو', 'موازنة المؤشرات', 'what if']],
                     ['type' => 'module', 'module' => 'costc', 'importance' => 'secondary'],
                     ['type' => 'module', 'module' => 'recur', 'importance' => 'secondary'],
                     ['type' => 'module', 'module' => 'subs', 'importance' => 'secondary'],

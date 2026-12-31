@@ -7,6 +7,7 @@ use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -70,13 +71,30 @@ class User extends Authenticatable
             }
         });
 
+        // من فتح الحساب، ومن يعرف كلمتَه: من وضعها لغيره. ومن وضعها لنفسه لا يعرفها سواه. وبلا داخلٍ (الدخولُ يعيد تجزئتَها) لا يتغيّر من يعرفها
+        static::creating(function (self $u): void {
+            if (! $u->isDirty('made_by') && auth()->id() !== null && hub_has_col('users', 'made_by')) $u->made_by = (string) auth()->id();
+        });
+        static::saving(function (self $u): void {
+            if (! $u->isDirty('password') || $u->isDirty('password_set_by') || ($by = auth()->id()) === null || ! hub_has_col('users', 'password_set_by')) return;
+            $u->password_set_by = (string) $by === (string) $u->id ? null : (string) $by;
+        });
+
         // سجلُّ كلمات المرور (بندُ الدَّين #15 · AUTH-08): كلُّ كتابةٍ على `password`
         // — من أيِّ مسار — تُدوَّن تجزيئاً هنا لا في كلِّ متحكّمٍ على حدة، فلا مسارَ ينساه.
         static::saved(function (self $u): void {
             if ($u->wasRecentlyCreated ? filled($u->getAttributes()['password'] ?? null) : $u->wasChanged('password')) {
                 \App\Support\Security\PasswordHistory::record($u);
             }
+            // وتفضيلاتُ الإشعار وحالُ صاحبها محفوظةٌ في الطلب: ما كُتب منها الآن هو ما يُقرأ بعده
+            if ($u->wasChanged(['prefs', 'notify_prefs', 'status', 'expires_at'])) \App\Support\Collaboration\NotificationChannels::forget();
         });
+
+        // حسابٌ أُوقف أو حُذف — من أيِّ مسار — يُغلق كلُّ ما فُتح باسمه، فلا يعود حيّاً إن أُعيد تفعيله
+        static::updated(function (self $u): void {
+            if ($u->wasChanged('status') && ! $u->isActive()) \App\Support\Security\Sessions::closeAll($u, 'إيقافُ الحساب');
+        });
+        static::deleted(fn (self $u) => \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب'));
     }
 
     /* ────────── الحالة: تطبيعٌ عند الكتابة وحكمٌ موحّد عند القراءة (F31) ────────── */
@@ -111,10 +129,24 @@ class User extends Authenticatable
         return $this->status === null || self::normalizeStatus((string) $this->status) === self::STATUS_ACTIVE;
     }
 
+    /** كلمةٌ اختارها صاحبُ الحساب: لا يعرفها سواه، ولا يُطلب منه تبديلُها */
+    public function choosePassword(string $plain): static
+    {
+        return $this->forceFill(['password' => $plain, 'password_changed_at' => now(), 'must_change_password' => false]
+            + (hub_has_col('users', 'password_set_by') ? ['password_set_by' => null] : []));
+    }
+
     /** موقوفٌ أو بقيمةٍ مجهولة — عكسُ `isActive` حرفياً (المجهول يفشل مغلقاً) */
     public function isSuspended(): bool
     {
         return ! $this->isActive();
+    }
+
+    /** أيدخل صاحبُه اليوم؟ نشطٌ لم يُحذف ولم تنتهِ مدّتُه. وما لا يدخل لا يُرسَل إليه */
+    public function isOpen(): bool
+    {
+        return $this->deleted_at === null && $this->isActive()
+            && ! ($this->expires_at && now()->toDateString() > substr((string) $this->expires_at, 0, 10));
     }
 
     /**
@@ -129,6 +161,26 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /** من فتح هذا الحساب، ولو حُذف بعده */
+    public function madeBy(): BelongsTo
+    {
+        return $this->evenIfGone('made_by');
+    }
+
+    /** من وضع كلمةَ مروره ولم يبدّلها بعد */
+    public function passwordSetBy(): BelongsTo
+    {
+        return $this->evenIfGone('password_set_by');
+    }
+
+    private function evenIfGone(string $column): BelongsTo
+    {
+        $person = $this->belongsTo(self::class, $column);
+        $person->withoutGlobalScope(SoftDeletingScope::class);
+
+        return $person;
     }
 
     /** الملفّ الوظيفي المرتبط بهذا الحساب */

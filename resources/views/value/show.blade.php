@@ -51,7 +51,7 @@
         <label class="wide">ما الذي حدث غيرُه في هذه الأيام؟<textarea class="inp" name="beside" rows="2" maxlength="2000" required placeholder="عرضُ نهاية الشهر، أو: لا نعرف شيئاً غيرَه">{{ $a('beside') }}</textarea></label>
         <label class="wide">إن صدّقتَ أقلَّ مما قيس، فلماذا؟<input class="inp" name="note" maxlength="600" value="{{ $a('note') }}"></label>
         <button class="btn p">صدّق القيمة</button></form></section>
-@elseif ($stage === 'measured')<section class="sl-next"><h3>ينتظر من يصدّقه</h3><p>{{ $i['bar'] }}.</p></section>@endif
+@elseif ($stage === 'measured')<section class="sl-next"><h3>ينتظر من يصدّقه</h3><p>{{ rtrim($i['bar'], '.') }}.</p></section>@endif
 
 <section class="sl-src" aria-labelledby="im-days"><h3 id="im-days">أيامُه</h3>
     <div class="wq-log">@foreach ($story as $on => $that)<div><time class="mono" datetime="{{ $on }}">{{ $on }}</time><ol>@foreach ($that->reverse() as [, $what, $more])<li><b>{{ $what }}</b>@if ($more)<small>{{ $more }}</small>@endif</li>@endforeach</ol></div>@endforeach</div>

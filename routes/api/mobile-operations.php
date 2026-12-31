@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
+use App\Http\Controllers\Api\MobileOutlookController as Outlook;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
 use App\Http\Controllers\Api\MobileMarketController as Market;
 use App\Http\Controllers\Api\MobilePresenceController as Presence;
@@ -49,6 +50,11 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/reports', [Reports::class, 'catalogue'])->name('mobile.ops.reports');
     Route::get('ops/reports/saved', [Reports::class, 'saved'])->name('mobile.ops.reports.saved');
     Route::get('ops/reports/run/{key}', [Reports::class, 'run'])->where('key', '[a-z_]+')->name('mobile.ops.reports.run');
+
+    // إلى أين نتجه: التوقعُ والموازنةُ والنقدُ القادم والتجربة، والمتابعةُ بقرار إنسان
+    Route::get('ops/outlook', [Outlook::class, 'outlook'])->name('mobile.ops.outlook');
+    Route::post('ops/outlook/followup', [Outlook::class, 'followUp'])->name('mobile.ops.outlook.followup');
+    Route::post('ops/outlook/followup/reject', [Outlook::class, 'followUpReject'])->name('mobile.ops.outlook.followup_reject');
     // المخزونُ والعملاء: من مرآة أودو نفسِها، والمتابعةُ بقرار إنسان
     Route::get('ops/stock', [Commerce::class, 'stock'])->name('mobile.ops.stock');
     Route::get('ops/stock/item', [Commerce::class, 'stockItem'])->name('mobile.ops.stock.item');

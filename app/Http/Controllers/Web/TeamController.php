@@ -20,6 +20,9 @@ class TeamController extends Controller
         abort_unless(TeamDirectory::mode(auth()->user()) !== null, 403,
             'دليل الفريق لموظفي المنشأة — يلزم ملفٌّ وظيفيٌّ مربوطٌ بحسابك أو صلاحيةُ ملفات الموظفين');
 
-        return view('team', ['t' => TeamDirectory::all((bool) $r->query('fresh'))]);
+        $t = TeamDirectory::all((bool) $r->query('fresh'));
+        TeamDirectory::seen($t);
+
+        return view('team', ['t' => $t]);
     }
 }

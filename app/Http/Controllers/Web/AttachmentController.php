@@ -145,7 +145,7 @@ class AttachmentController extends Controller
 
         $used = [];
         $packed = [];
-        $plain = [];   // نسخُ المختوم المفكوكة، حتى تُغلق الحزمة: تُقرأ الملفاتُ عند إغلاقها لا عند إضافتها
+        $copies = [];   // نسخٌ مفكوكةٌ حتى تُغلق الحزمة: تُقرأ الملفاتُ عند إغلاقها لا عند إضافتها
         $left = [];
         $broken = null;
         foreach ($items as $a) {
@@ -160,7 +160,7 @@ class AttachmentController extends Controller
                 continue;
             }
             try {
-                $plain[] = $copy = KeptFile::copy($abs);
+                $copy = KeptFile::copy($abs, $a->checksum);
             } catch (SealBroken $broken) {
                 report($broken);
                 $left[] = $a->original_name . ' (تعذّر فتحه)';
@@ -170,18 +170,20 @@ class AttachmentController extends Controller
 
             // اسمان متطابقان داخل الحزمة: الثاني يدهس الأول صامتاً — يُرقَّم
             $name = $this->zipEntryName((string) ($a->original_name ?: basename($a->path)), $used);
-            $zip->addFile($copy === null ? $abs : stream_get_meta_data($copy)['uri'], $name);
+            $zip->addFile($copy ?? $abs, $name);
+            if ($copy !== null) $copies[] = $copy;
             $packed[] = $a;
         }
         if ($packed !== [] && $left !== []) $zip->addFromString($this->zipEntryName('لم يدخل الحزمة.txt', $used), implode("\n", $left) . "\n");
         $zip->close();
-        unset($plain, $copy);
+        KeptFile::drop(...$copies);
 
         if ($packed === [] && $broken !== null) throw $broken;
         abort_if(! $packed, 404, 'مرفقات هذا السجل غير موجودة على القرص');
 
         foreach ($packed as $a) $a->increment('downloads');
         self::auditClassifiedAccess($packed[0]);   // الحزمةُ وصولٌ للسجل المصنَّف كلِّه (v2.399)
+        \App\Support\Access\RecordReads::saw($module, $recordId, 'file');
         DB::table('download_log')->insert(collect($packed)->map(fn ($a) => [
             'attachment_id' => $a->id, 'user_id' => auth()->id(),
             'ip' => request()->ip(),

@@ -16,6 +16,7 @@ class AppCenterController extends Controller
     {
         abort_unless(hub_can(auth()->user(), 'apps', 'v'), 403);
         $app = hub_scope(Application::query(), 'apps')->findOrFail($id);
+        \App\Support\Access\RecordReads::saw('apps', (string) $app->id, 'page');
 
         // نسبة الإنجاز من مشروع التطبيق
         $progress = $app->project_id ? hub_progress($app->project_id) : null;

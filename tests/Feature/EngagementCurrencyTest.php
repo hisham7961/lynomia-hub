@@ -102,7 +102,9 @@ class EngagementCurrencyTest extends TestCase
         $pl = Engagements::pl($this->eng);
         $this->assertSame([false, 'دولار', 3000.0], [$pl['mixed'], $pl['currency'], $pl['profit']]);
         // ٩٠٠٠ د.ك تعاقديّةٌ لا يُطرَح منها دولارٌ مفوتَر
-        $this->page()->assertSee('دولار ربحاً')->assertSee('9,000.00 د.ك')->assertDontSee('غير مفوتَر');
+        // وكلُّ مبلغٍ بمنازل عملته: الدينارُ ثلاث، والدولارُ اثنتان ولو كان الارتباطُ بالدينار
+        $this->page()->assertSee('دولار ربحاً')->assertSee('9,000.000 د.ك')->assertDontSee('غير مفوتَر')
+            ->assertSee('3,000.00')->assertDontSee('3,000.000');
     }
 
     public function test_مشترياتُ_العميل_خارج_المشاريع_بعملةٍ_أخرى_تُكشف_ولا_تُفسد_الربح(): void

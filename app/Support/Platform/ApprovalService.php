@@ -4,7 +4,17 @@ namespace App\Support\Platform;
 
 use App\Http\Controllers\Web\ModuleController;
 use App\Models\Approval;
+use App\Models\ContractSigner;
+use App\Models\SignRequest;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovalChain;
+use App\Support\Platform\Approvals\ApprovalChanges;
+use App\Support\Platform\Approvals\ApprovalContent;
+use App\Support\Platform\Approvals\ApprovalEvents;
+use App\Support\Platform\Approvals\ApprovalLife;
+use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\Approvals\HeldSecrets;
+use App\Support\Platform\Approvals\SignedDecision;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +47,12 @@ class ApprovalService
     public const FORBIDDEN        = 'forbidden';
     public const ALREADY_DECIDED  = 'already_decided';
     public const NOT_EXECUTABLE   = 'not_executable';
+    public const EXPIRED          = 'expired';
+    public const WITHDRAWN        = 'withdrawn';
+    public const TAKEN_BACK       = 'taken_back';
+    public const NOT_REVERSIBLE   = 'not_reversible';
+    /** خطوةٌ في سلسلةٍ متتابعة سُجّلت، والطلبُ ما زال ينتظر من بعدها */
+    public const STEP             = 'step_approved';
 
     /**
      * **حسمُ طلبِ موافقة** — الاعتمادُ يُنفّذ العمليةَ المؤجّلة (تعديلٌ بالحمولة
@@ -54,30 +70,54 @@ class ApprovalService
      * @param  Approval|string $approval  الطلبُ أو معرّفُه
      * @param  string          $decision  'approve' | 'reject'
      * @param  array           $input     مدخلاتُ القرار: `note` سببُ الرفض، و`seen` نسخةُ الطلب التي
-     *                                    عُرضت على الحاسم (اختيارية) — إن تغيّر بعدها رُدّ بتعارض
+     *                                    عُرضت على الحاسم، و`seen_digest` بصمةُ ما عُرض (`ApprovalContent`)
+     *                                    — كلتاهما اختيارية، وما أُرسل منهما وخالف الحاضرَ رُدّ بتعارض.
+     *                                    و`seen_step` رقمُ الخطوة التي عُرضت: يلزم المالكَ وحدَه حين يأخذ
+     *                                    خطوةَ غيره في سلسلةٍ متتابعة، فلا يأخذ خطوةً لم يرَ لمن هي
      */
     public static function decide($approval, string $decision, User $approver, array $input = []): ApprovalResult
     {
-        $id = $approval instanceof Approval ? $approval->id : (string) $approval;
+        $id = (string) ($approval instanceof Approval ? $approval->id : $approval);
+        try {
+            $res = self::judge($approval, $id, $decision, $approver, $input);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;                                    // لا طلبَ ليُكتب في سيرته شيء
+        } catch (\Throwable $e) {
+            ApprovalEvents::refused($id, $approver, 'failed', ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
+            throw $e;
+        }
+        if ($res->status >= 400) ApprovalEvents::refused($id, $approver, $res->reason ?: $res->code, ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
 
+        return $res;
+    }
+
+    /** الردُّ بسببه: الجملةُ واحدةٌ في الجواب وفي سيرة الطلب */
+    private static function no(string $code, int $status, string $reason): ApprovalResult
+    {
+        return ApprovalResult::fail($code, $status, ApprovalWords::of($reason), $reason);
+    }
+
+    private static function judge($approval, string $id, string $decision, User $approver, array $input): ApprovalResult
+    {
         // حارسُ المعتمِدين — قبل فتحِ المعاملة (نظيرُ رأسِ approve/reject الأصليّ). يُقبَل
         // إمّا برايةِ الاعتمادِ الجامعة، أو بمفتاحِ الاعتمادِ الدقيقِ لمجالِ الطلب نفسِه
         // (payroll.approve / purchases.approve …) — فحسمُ مجالٍ لا يستلزمُ سلطةَ الكلّ.
-        $apMod = $approval instanceof Approval ? (string) $approval->mod
-            : (string) (Approval::whereKey($id)->value('mod') ?? '');
+        $ref = $approval instanceof Approval ? $approval : Approval::query()->find($id, ['id', 'mod', 'record_id']);
+        $apMod = (string) $ref?->mod;
         // **الرايةُ على الهويّةِ التي يُنسَب إليها القرار.** كانت `hub_approver()` بلا
         // وسيطٍ فتقرأ **صاحبَ الجلسة**، بينما الحسمُ يُختَم بـ`$approver` الممرَّر.
         // ومع تطابقِهما في الويبِ والجوال لا يظهر الفرق — ويظهر أوّلَ ما يُنادى
         // المحرّكُ من أمرٍ أو مهمّةٍ مجدولةٍ بهويّةٍ صريحة: تُفحَص رايةُ واحدٍ
         // ويُنسَب القرارُ لآخر (المراجعةُ الشاملة · الطبقة ٢).
-        if (! TwoPeople::isPerson($approver)) {
-            return ApprovalResult::fail(self::FORBIDDEN, 403, 'الحسمُ لإنسانٍ بحسابٍ نشط');
-        }
+        if (! TwoPeople::isPerson($approver)) return self::no(self::FORBIDDEN, 403, 'not_active');
         if (! hub_approver($approver) && ! ($apMod !== '' && hub_can($approver, $apMod, 'approve'))) {
-            return ApprovalResult::fail(self::FORBIDDEN, 403, 'الحسم للمعتمدين فقط');
+            return self::no(self::FORBIDDEN, 403, 'not_approver');
         }
 
-        return DB::transaction(function () use ($id, $decision, $approver, $input) {
+        return DB::transaction(function () use ($id, $ref, $decision, $approver, $input) {
+            // السجلُّ الهدف يُقفل قبل الطلب — بالترتيب الذي يقفل به التقديم، فلا ينتظر أحدُهما الآخر —
+            // وقبل قراءة نسخته، فلا يُعدَّل بين فحصها والتنفيذ
+            $m = $decision === 'reject' ? null : self::lockTarget($ref);
             // قفلُ الصفّ داخل المعاملة — معتمِدان متزامنان لا يجتازان «معلّق» معاً
             $ap = Approval::lockForUpdate()->findOrFail($id);
 
@@ -85,10 +125,7 @@ class ApprovalService
             // (١) صلاحيةُ الوحدة: الاعتمادُ **تنفيذٌ لا تأشير** — يلزمه ما يلزم فاعلَه
             if ($ap->mod && hub_mod((string) $ap->mod)) {
                 $op = in_array((string) $ap->op, ['a', 'e', 'd'], true) ? (string) $ap->op : 'e';
-                if (! hub_can($approver, (string) $ap->mod, $op)) {
-                    return ApprovalResult::fail(self::FORBIDDEN, 403,
-                        'حسمُ هذا الطلب يتطلب صلاحيتَه على وحدته — الاعتمادُ تنفيذٌ لا تأشير');
-                }
+                if (! hub_can($approver, (string) $ap->mod, $op)) return self::no(self::FORBIDDEN, 403, 'no_module_right');
             }
 
             // (٢) نطاقُ الحاسم على السجل الهدف — لا يُحسم طلبٌ على سجلٍ خارج الحدّ
@@ -96,9 +133,7 @@ class ApprovalService
                 $inScope = hub_scope(
                     DB::table($md['table'])->where('id', $ap->record_id),
                     (string) $ap->mod, $approver)->exists();
-                if (! $inScope) {
-                    return ApprovalResult::fail(self::FORBIDDEN, 403, 'هذا الطلب على سجلٍ خارج نطاقك');
-                }
+                if (! $inScope) return self::no(self::FORBIDDEN, 403, 'target_out_of_scope');
             }
 
             /*
@@ -122,49 +157,66 @@ class ApprovalService
                 $inScope = hub_scope(
                     DB::table('approvals')->whereNull('deleted_at')->where('id', $ap->id),
                     'approvals', $approver)->exists();
-                if (! $inScope) {
-                    return ApprovalResult::fail(self::FORBIDDEN, 403, 'هذا الطلب خارج نطاقك');
-                }
-                if (TwoPeople::blocks($approver, $ap)) {
-                    return ApprovalResult::fail(self::FORBIDDEN, 403, TwoPeople::WHY);
-                }
-                if (! hub_approval_waits_on($approver, $ap)) {
-                    return ApprovalResult::fail(self::FORBIDDEN, 403,
-                        'هذا الطلب ينتظر قرارَ معتمِدٍ آخر — ولستَ في سلسلته');
-                }
+                if (! $inScope) return self::no(self::FORBIDDEN, 403, 'out_of_scope');
+                if (TwoPeople::blocks($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'own_request');
+                if (! ApprovalChain::ordered($ap) && ! hub_approval_waits_on($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'not_waiting');
             }
 
             // (٣) لا حسمٌ مزدوج — الفيصلُ `decided_at` قبل عمود الحالة (لا يُنقض بقلبِ نصّ)
-            if (! ($ap->decided_at === null && in_array($ap->status, [null, '', 'معلّق'], true))) {
-                return ApprovalResult::fail(self::ALREADY_DECIDED, 422, 'حُسم هذا الطلب من قبل');
+            if (! $ap->isPending()) return self::no(self::ALREADY_DECIDED, 422, $ap->closed_as ? 'closed' : 'already_decided');
+
+            // (٣·ب) فات موعدُه (لمن ضبط للطلبات موعداً): يُغلق الآن ولا ينتظر الجولةَ اليوميّة
+            if (ApprovalLife::expired($ap)) {
+                ApprovalLife::expire($ap);
+
+                return self::no(self::EXPIRED, 422, 'expired');
             }
 
             // (٤) من طلب لا يحسم — اعتماداً ولا رفضاً؛ والمالكُ يحسم ويُسجَّل استثناءً
-            if (TwoPeople::blocks($approver, $ap)) {
-                return ApprovalResult::fail(self::FORBIDDEN, 403, TwoPeople::WHY);
+            if (TwoPeople::blocks($approver, $ap)) return self::no(self::FORBIDDEN, 403, 'own_request');
+            if ($decision === 'approve' && $why = TwoPeople::oneOf($approver, $ap)) return self::no(self::FORBIDDEN, 403, $why);
+
+            // (٤·ب) السلسلةُ المتتابعة: الدورُ لصاحبه، ومن وافق في خطوةٍ لا يوافق في أخرى
+            $step = ApprovalChain::ordered($ap) ? ApprovalChain::step($ap) : 0;
+            if ($step && $why = ApprovalChain::refusal($ap, $approver, $decision, $input['seen_step'] ?? null)) {
+                return match ($why) {
+                    'step_taken' => self::no(self::ALREADY_DECIDED, 422, $why),
+                    'turn_unseen' => self::no(self::VERSION_CONFLICT, 409, $why),
+                    default => self::no(self::FORBIDDEN, 403, $why),
+                };
             }
 
             // (٥) يُحسم ما رآه الحاسم: طلبٌ عُدّل (مبلغُه أو حمولتُه) بعد فتحه لا يُعتمد بنسخته القديمة
             $seen = $input['seen'] ?? null;
-            if (is_numeric($seen) && (int) $seen !== (int) ($ap->version ?? 0)) {
-                return ApprovalResult::fail(self::VERSION_CONFLICT, 409,
-                    'تغيّر هذا الطلب بعد أن فتحته — راجعه بصورته الحالية ثم احسمه. لم يُحسم شيء.');
+            if (is_numeric($seen) && (int) $seen !== (int) ($ap->version ?? 0)) return self::no(self::VERSION_CONFLICT, 409, 'seen_version');
+            // (٥·ب) وبصمةُ ما عُرض تطابق ما هو قائم. ومن لا يرسلها (تطبيقٌ أقدم) كما كان —
+            // إلا أن يخالف المحتوى بصمةَ تقديمه: كُتب من غير بابه فلا يُحسم بلا قراءة
+            $shown = $input['seen_digest'] ?? null;
+            if (filled($shown)) {
+                if (! is_string($shown) || ! ApprovalContent::matches($ap, $shown)) return self::no(self::VERSION_CONFLICT, 409, 'digest_mismatch');
+            } elseif ($ap->payload_digest !== null && ! hash_equals((string) $ap->payload_digest, ApprovalContent::digest($ap))) {
+                return self::no(self::VERSION_CONFLICT, 409, 'digest_missing');
             }
 
             // ── الرفض ──
             if ($decision === 'reject') {
                 $note = trim(hub_str($input['note'] ?? ''));
-                $ap->forceFill(['status' => 'مرفوض', 'decided_by' => $approver->id, 'decided_at' => now()]
-                    + ($note !== '' && hub_has_col('approvals', 'decision_note')
-                        ? ['decision_note' => mb_substr($note, 0, 2000)] : []))->save();
+                self::seal($ap, 'مرفوض', $approver, $note !== '' && hub_has_col('approvals', 'decision_note')
+                    ? ['decision_note' => mb_substr($note, 0, 2000)] : [], $input, step: $step);
                 TwoPeople::recordOwner($approver, 'approvals', $ap, 'مرفوض');
-                self::tellRequester($ap, $approver,
+                $told = self::tellRequester($ap, $approver,
                     'رُفض طلبك: ' . $ap->title . ($note !== '' ? " — السبب: {$note}" : ''));
 
-                return ApprovalResult::ok(self::REJECTED, $ap, false, 'رُفضت العملية وأُبلغ الطالب');
+                return ApprovalResult::ok(self::REJECTED, $ap, false, 'رُفضت العملية' . ($told ? ' وأُبلغ الطالب' : ''));
             }
 
             // ── الاعتماد ──
+            // خطوةٌ بعدها غيرُها: تُسجَّل وينتقل الدور، ولا قرارَ ولا تنفيذَ قبل الأخيرة
+            if ($step) {
+                ApprovalChain::take($ap, $approver);
+                if (ApprovalChain::turn($ap) !== null) return ApprovalChain::passOn($ap, $approver, $input);
+            }
+
             /*
              * **اعتمادُ طلبِ العمل: قرارٌ لا تنفيذ.** لا سجلَّ يُعدَّل ولا حمولةَ
              * تُعاد — القيمةُ في أنّ القرارَ **وقع** وخُتم وبَلغ صاحبَه، فيرتفع
@@ -172,51 +224,150 @@ class ApprovalService
              * هو: في وحدتِه بمستنده.
              */
             if (! $ap->mod) {
-                $ap->forceFill(['status' => 'معتمد', 'decided_by' => $approver->id,
-                                'decided_at' => now()])->save();
+                self::seal($ap, 'معتمد', $approver, [], $input, step: $step);
                 TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
-                self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
+                $told = self::tellRequester($ap, $approver, 'اعتُمد طلبك: ' . $ap->title);
 
-                return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب وأُبلغ الطالب');
+                return ApprovalResult::ok(self::APPROVED, $ap, false, 'اعتُمد الطلب' . ($told ? ' وأُبلغ الطالب' : ''));
             }
 
             $def = hub_mod($ap->mod);
-            if (! ($def && $ap->record_id)) {
-                return ApprovalResult::fail(self::NOT_EXECUTABLE, 422, 'طلب غير قابل للتنفيذ');
-            }
-
-            $class = '\\App\\Models\\' . $def['model'];
-            $m = $class::withTrashed()->findOrFail($ap->record_id);
+            if (! ($def && $ap->record_id)) return self::no(self::NOT_EXECUTABLE, 422, 'not_executable');
+            abort_unless($m !== null, 404);
 
             // حمولةٌ قديمة لا تُعاد فوق تعديلٍ أحدث: النسخةُ الملتقطةُ وقت الطلب هي الفيصل
             $ver = data_get($ap->meta, 'ver');
             if (in_array($ap->op, ['e', 'd'], true) && $ver !== null && (int) $ver !== (int) ($m->version ?? 0)) {
-                return ApprovalResult::fail(self::VERSION_CONFLICT, 409,
-                    'تغيّر السجل بعد تقديم هذا الطلب — راجعه مع الطالب وليُعِد تقديمه على النسخة الحالية. '
-                    . 'لم يُنفَّذ شيء ولم يُحسم الطلب.');
+                return self::no(self::VERSION_CONFLICT, 409, 'target_changed');
             }
+            // ما لا يملك المعتمِدُ كتابتَه لا يُكتب باعتماده — ويُقال للطرفين، لا «نُفّذ» مطلقة
+            $held = ApprovalChanges::held($ap, $approver, $m);
 
             // سببُ التغيير في التدقيق = مرجعُ الموافقة + سببُ الطالب (على الطلب العامّ الذي يقرؤه التدقيق)
             request()->merge(['_reason' => trim('تنفيذ موافقة معتمدة' . ($ap->reason ? ' — ' . $ap->reason : ''))]);
 
             if ($ap->op === 'd') {
-                $did = ! $m->trashed();
+                $did = $m->getAttribute('deleted_at') === null;
                 if ($did) $m->delete();
             } else {
                 // إعادةُ الحمولة الملتقطة بمحرّك fill نفسِه — لا نسخَ لمنطق التعبئة
-                $payload = (array) $ap->payload;
+                $payload = HeldSecrets::open((string) $ap->mod, (array) $ap->payload);
+                if ($payload === null) {
+                    return ApprovalResult::fail(self::NOT_EXECUTABLE, 422,
+                        'في هذا الطلب سرٌّ شُفِّر بمفتاح تطبيقٍ ليس على هذا الخادم. اذكر المفتاح السابق في APP_PREVIOUS_KEYS ثم اعتمده، '
+                        . 'أو ارفضه ليُقدَّم من جديد. لم يُنفَّذ شيء.');
+                }
                 $did = app(ModuleController::class)->applyApprovedPayload($def, (string) $ap->mod, $m, $payload);
             }
 
-            $ap->forceFill(['status' => 'معتمد', 'decided_by' => $approver->id, 'decided_at' => now()])->save();
+            self::seal($ap, 'معتمد', $approver, [], $input, step: $step);
             TwoPeople::recordOwner($approver, 'approvals', $ap, 'معتمد');
-            self::tellRequester($ap, $approver, $did
-                ? 'اعتُمد ونُفّذ طلبك: ' . $ap->title
-                : 'اعتُمد طلبك ولم يتغيّر شيء — السجل يطابق المطلوب أصلاً: ' . $ap->title);
+            $but = $held ? ' — ولم يُكتب ما لا يملك المعتمِدُ كتابتَه (' . Counted::of($held, 'field') . ')' : '';
+            self::tellRequester($ap, $approver, match (true) {
+                $did => 'اعتُمد ونُفّذ طلبك: ' . $ap->title . $but,
+                $held > 0 => 'اعتُمد طلبك ولم يتغيّر شيء: ' . $ap->title . $but,
+                default => 'اعتُمد طلبك ولم يتغيّر شيء — السجل يطابق المطلوب أصلاً: ' . $ap->title,
+            });
 
-            return ApprovalResult::ok(self::APPROVED, $ap, $did, $did
-                ? 'اعتُمدت العملية ونُفّذت'
-                : 'اعتُمدت العملية — ولم يتغيّر شيء في السجل لأنه يطابق المطلوب أصلاً');
+            return ApprovalResult::ok(self::APPROVED, $ap, $did, match (true) {
+                $did => 'اعتُمدت العملية ونُفّذت' . $but,
+                $held > 0 => 'اعتُمدت العملية ولم يتغيّر شيء' . $but,
+                default => 'اعتُمدت العملية — ولم يتغيّر شيء في السجل لأنه يطابق المطلوب أصلاً',
+            });
+        });
+    }
+
+    /** السجلُّ الهدف مقفولاً حتى تنتهي المعاملة — وإن كان في السلة */
+    private static function lockTarget(?Approval $ap): ?Model
+    {
+        $def = $ap?->mod && $ap->record_id ? hub_mod((string) $ap->mod) : null;
+        $class = $def ? '\\App\\Models\\' . $def['model'] : null;
+
+        return $class && class_exists($class) ? $class::withTrashed()->lockForUpdate()->find($ap->record_id) : null;
+    }
+
+    /** ختمُ القرار: من ومتى وعلى أيِّ محتوى — وسطرُه في السيرة في المعاملة نفسِها */
+    private static function seal(Approval $ap, string $status, ?User $by, array $more, array $input = [], ?string $surface = null, int $step = 0, ?string $how = null): void
+    {
+        $was = (string) $ap->status;
+        if (hub_has_col('approvals', 'decided_digest')) $more['decided_digest'] = ApprovalContent::digest($ap);
+        $ap->forceFill(['status' => $status, 'decided_by' => $by?->id, 'decided_at' => now()] + $more)->save();
+        $x = $step && $by ? ApprovalChain::said($ap, $by, $step) : [];
+        ApprovalEvents::log($ap, $status === 'معتمد' ? ApprovalEvents::APPROVED : ApprovalEvents::REJECTED, $by,
+            ['from' => $was, 'seen' => $input['seen_digest'] ?? null, 'note' => implode(' — ', array_filter([$how, $x['note'] ?? null, $more['decision_note'] ?? null]))]
+            + $x + ($surface ? ['surface' => $surface] : []));
+        if ($step && $by) ApprovalChain::recordInstead($ap, $by, $status, $step);
+    }
+
+    /**
+     * **توقيعُ وثيقة الطلب قرارٌ فيه** — بحرّاس الحسم نفسِها: معلّقٌ لم ينتهِ، ومحتواه ما وُقّع عليه، ومن وقّع
+     * يحقّ له حسمُه وليس صاحبَه (`SignedDecision`).
+     *
+     * @param  ?ContractSigner $by  من رفض التوقيع — وعند الاكتمال كلُّ الموقّعين
+     * @return ?ApprovalResult null: الوثيقةُ لا تحسم طلباً (عمليةٌ محمية تُحسم من شاشتها، أو حُسم من قبل)
+     */
+    public static function bySignature(SignRequest $req, string $decision, ?string $note = null, ?ContractSigner $by = null): ?ApprovalResult
+    {
+        $signers = SignedDecision::signers($req, $by);
+
+        $res = DB::transaction(function () use ($req, $decision, $note, $signers) {
+            $ap = Approval::lockForUpdate()->find($req->link_id);
+            if (! $ap || $ap->mod || ! $ap->isPending()) return null;
+            if (ApprovalLife::expired($ap)) {
+                ApprovalLife::expire($ap);
+
+                return self::no(self::EXPIRED, 422, 'expired');
+            }
+            if ($signers->isNotEmpty() && $signers->every(fn (?User $u) => $u !== null && TwoPeople::blocks($u, $ap))) return self::no(self::FORBIDDEN, 403, 'signer_is_author');
+            $turns = ApprovalChain::ordered($ap);      // وفي المتتابع يُسأل عند كلِّ خطوةٍ عن صاحبها
+            [$signer, $why] = $turns ? [null, null] : SignedDecision::by($req, $ap, $signers, $decision);
+            if ($why) return self::no(self::FORBIDDEN, 403, $why);
+            $was = $req->opts['approval_digest'] ?? null;
+            if (is_string($was) && ! hash_equals($was, ApprovalContent::digest($ap))) return self::no(self::VERSION_CONFLICT, 409, 'signed_other');
+            if ($turns) return self::signedInTurn($ap, $signers->filter()->keyBy('id'), $decision, $note);
+
+            self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $signer,
+                filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign',
+                how: $signer ? null : 'وقّع من لا حسابَ له، من رابطٍ أنشأه ' . User::withTrashed()->whereKey($req->created_by)->value('name'));
+            self::tellSigned($ap, $signer, $decision, $note);
+
+            return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
+        });
+        if ($res && $res->status >= 400) ApprovalEvents::refused((string) $req->link_id, $signers->filter()->values()->get(0), $res->reason, ['surface' => 'esign', 'note' => $decision]);
+
+        return $res;
+    }
+
+    /**
+     * في السلسلة المتتابعة: توقيعُ المرء موافقتُه في دوره وحدَه. وثيقةٌ وقّعها أصحابُ خطوتين متتاليتين تأخذهما،
+     * ومن وقّع قبل دوره لا يُحتسب له شيء.
+     *
+     * @param \Illuminate\Support\Collection<int|string, User> $signers
+     */
+    private static function signedInTurn(Approval $ap, \Illuminate\Support\Collection $signers, string $decision, ?string $note): ApprovalResult
+    {
+        $res = null;
+        while (($turn = ApprovalChain::turn($ap)) !== null && ($u = $signers->get($turn)) !== null && SignedDecision::counts($u, $ap, $decision)) {
+            $step = ApprovalChain::step($ap);
+            if ($decision !== 'reject') ApprovalChain::take($ap, $u);
+            if ($decision === 'reject' || ApprovalChain::turn($ap) === null) {
+                self::seal($ap, $decision === 'reject' ? 'مرفوض' : 'معتمد', $u,
+                    filled($note) && hub_has_col('approvals', 'decision_note') ? ['decision_note' => mb_substr((string) $note, 0, 2000)] : [], [], 'esign', $step);
+                self::tellSigned($ap, $u, $decision, $note);
+
+                return ApprovalResult::ok($decision === 'reject' ? self::REJECTED : self::APPROVED, $ap, false, '');
+            }
+            $res = ApprovalChain::passOn($ap, $u, surface: 'esign', call: false);
+        }
+        if ($res) ApprovalChain::call($ap);
+
+        if ($res) return $res;
+        $holder = $signers->get((string) ApprovalChain::turn($ap));
+
+        return self::no(self::FORBIDDEN, 403, match (true) {
+            $holder === null => 'signed_out_of_turn',
+            SignedDecision::may($holder, $ap) => 'signer_one_person',
+            default => 'signer_no_right',
         });
     }
 
@@ -246,29 +397,42 @@ class ApprovalService
             // ما دُسّ معه). null = الحمولةُ الكاملة (تعديلٌ محميّ عبر PUT/PATCH).
             if ($onlyKeys !== null) $keys = array_values(array_intersect($keys, $onlyKeys));
             $payload = collect($r->only($keys))->filter(fn ($v) => $v !== null)->all();
+            // ما يرفضه حارسُ السجلّ عند الحفظ لا يُصفّ: يُعتمد فلا يُنفَّذ، ويبقى معلّقاً أبداً
+            if ($m instanceof \App\Models\Budget) \App\Support\Metrics\Planning\BudgetPlan::guard(app(ModuleController::class)->payloadPreview($def, $m, $payload));
+            $payload = HeldSecrets::seal($module, $payload);
         }
 
         $name = \Illuminate\Support\Str::limit((string) ($m->{hub_display_col($module)} ?? $m->id), 60);
         // نطاقٌ لكلّ معتمِد — لا يُسنَد ولا يُشعَر باسمِ سجلٍّ خارج حدّه (المالكُ دوماً في المجموعة)
         $approvers = hub_approvers_for($module, $m->id) ?: hub_approvers();
 
-        $ap = Approval::create([
-            'title'        => ($op === 'd' ? 'حذف ' : 'تعديل ') . $def['label'] . ': ' . $name,
-            'type'         => 'عملية محمية',
-            'reason'       => $r->input('_reason'),
-            'due'          => now()->addDays(3)->toDateString(),
-            'project_id'   => $m->project_id ?? null,
-            // لا يُسنَد الطلبُ إلى صاحبه ما دام سواه معتمِد — لن يستطيع حسمَه
-            'approver_id'  => collect($approvers)->first(fn ($id) => $id !== auth()->id()) ?? $approvers[0] ?? null,
-            'mod'          => $module,
-            'record_id'    => $m->id,
-            'op'           => $op,
-            'payload'      => $payload,
-            'requested_by' => auth()->id(),
-            'status'       => 'معلّق',
-            // نسخةُ السجل وقت الطلب — بها يُكشف عند الحسم أنّ أحداً عدّله في الطابور
-            'meta'         => ['ver' => (int) ($m->version ?? 0)],
-        ]);
+        $ap = DB::transaction(function () use ($m, $def, $module, $op, $r, $name, $approvers, $payload) {
+            // السجلُّ يُقفل أوّلاً: تقديمان متزامنان من الشخص نفسه لا يتركان طلبين معلّقين
+            $m->newQueryWithoutScopes()->whereKey($m->getKey())->lockForUpdate()->value($m->getKeyName());
+            $ap = Approval::create([
+                'title'        => ($op === 'd' ? 'حذف ' : 'تعديل ') . $def['label'] . ': ' . $name,
+                'type'         => 'عملية محمية',
+                'reason'       => $r->input('_reason'),
+                'due'          => now()->addDays(3)->toDateString(),
+                'project_id'   => $m->project_id ?? null,
+                // لا يُسنَد الطلبُ إلى صاحبه ما دام سواه معتمِد — لن يستطيع حسمَه
+                'approver_id'  => collect($approvers)->first(fn ($id) => $id !== auth()->id()) ?? $approvers[0] ?? null,
+                'mod'          => $module,
+                'record_id'    => $m->id,
+                'op'           => $op,
+                'payload'      => $payload,
+                'requested_by' => auth()->id(),
+                'status'       => 'معلّق',
+                // نسخةُ السجل وقت الطلب — بها يُكشف عند الحسم أنّ أحداً عدّله في الطابور
+                'meta'         => ['ver' => (int) ($m->version ?? 0)],
+            ]);
+            // وما سبقه لصاحبه على السجل نفسه والعملية نفسها يُغلق به، لا يتراكم معه
+            if ($old = ApprovalLife::supersede($ap, auth()->user())) {
+                $ap->replaced = ['id' => (string) $old->id, 'dropped' => ApprovalChanges::dropped($old, $ap, $m)];
+            }
+
+            return $ap;
+        });
 
         foreach ($approvers as $uid) {
             if ($uid === auth()->id()) continue;
@@ -279,11 +443,29 @@ class ApprovalService
         return $ap;
     }
 
-    /** إشعارُ طالبِ التنفيذ بقرار الحسم — لا يُشعَر الحاسمُ نفسَه (منقولٌ من ApprovalDecisionController) */
-    private static function tellRequester(Approval $ap, User $approver, string $text): void
+    /** ما يُقال لصاحب الطلب حين يُصفّ — وفيه ما حلّ محلَّه إن وُجد. جملةٌ واحدةٌ للويب والجوال */
+    public static function replacedLine(Approval $ap): string
     {
-        if (! $ap->requested_by || $ap->requested_by === $approver->id) return;
-        hub_notify($ap->requested_by, 'approval',
-            $text . ' — بقرار من ' . $approver->name, 'approvals', $ap->id);
+        if ($ap->replaced === null) return '';
+        $lost = $ap->replaced['dropped'];
+
+        return ' وحلّ محلَّ طلبٍ سابقٍ لك على السجل نفسه' . ($lost
+            ? '. وما كان في السابق وليس في هذا لن يُنفَّذ: ' . implode('، ', array_slice($lost, 0, 6)) . (count($lost) > 6 ? ' وغيرُها' : '') . '.' : '.');
+    }
+
+    /** إشعارُ صاحب الطلب بقرار الحسم — ولا يُشعَر الحاسمُ نفسَه. false: لم يُبلَّغ أحد، فلا يُقال إنّه أُبلغ */
+    private static function tellRequester(Approval $ap, ?User $approver, string $text): bool
+    {
+        $to = $ap->requester();
+        if ($to === null || $to === (string) $approver?->id) return false;
+        hub_notify($to, 'approval', $text . ($approver ? ' — بقرار من ' . $approver->name : ' — بتوقيع وثيقته'), 'approvals', $ap->id);
+
+        return true;
+    }
+
+    /** والقرارُ بتوقيع الوثيقة يبلغ صاحبَ الطلب كما يبلغه القرارُ من الشاشة */
+    private static function tellSigned(Approval $ap, ?User $signer, string $decision, ?string $note): void
+    {
+        self::tellRequester($ap, $signer, ($decision === 'reject' ? 'رُفض طلبك: ' : 'اعتُمد طلبك: ') . $ap->title . (filled($note) ? " — السبب: {$note}" : ''));
     }
 }

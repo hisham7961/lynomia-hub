@@ -4,6 +4,7 @@ namespace App\Support\Security;
 
 use App\Http\Controllers\Web\RoleController;
 use App\Models\User;
+use App\Support\Access\CompanyGrants;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -68,9 +69,9 @@ class IdentityRisk
         // من بلا قائمة (وصولٌ واسع) عضوٌ في كل شركةٍ ومنها شركةُ القارئ — فيظهر.
         if ($companyIds !== null) {
             $users = $users->filter(function ($u) use ($companyIds) {
-                $cos = array_values(array_filter(array_map('strval', is_array($u->companies) ? $u->companies : [])));
+                $cos = CompanyGrants::listed($u);
 
-                return ! $cos || array_intersect($cos, $companyIds);
+                return $cos === null || array_intersect($cos, $companyIds);
             })->values();
         }
 
@@ -167,7 +168,7 @@ class IdentityRisk
         // ترتيبُ الرايات بترتيب RISKY_FLAGS القانونيّ — فالتسميةُ حتميّةٌ قابلةٌ للاختبار
         $risky = array_values(array_intersect(RoleController::RISKY_FLAGS, $flagKeys));
         $privileged = Risk::privileged($u);
-        $companies = array_values(array_filter(array_map('strval', is_array($u->companies) ? $u->companies : [])));
+        $companies = CompanyGrants::listed($u);
 
         // ── الامتياز: سطحُ الأثر لو اختُرق ──
         if ($isOwner) {
@@ -177,7 +178,7 @@ class IdentityRisk
                 fn ($f) => RoleController::FLAGS[$f] ?? $f, $risky)), 20);
         }
         if (! $isOwner && $scope === 'all') $add('نطاقٌ شامل — كل الشركات', 10);
-        if (! $isOwner && ! $companies) $add('وصولٌ واسع — بلا حصرِ شركات', 8);
+        if (! $isOwner && $companies === null) $add('وصولٌ واسع — بلا حصرِ شركات', 8);
 
         // ── الحماية: MFA غائبٌ أشدُّ على المميَّز ──
         if (! $u->totp_enabled) {
@@ -242,7 +243,7 @@ class IdentityRisk
             'privileged' => $privileged,
             'risky_flags' => array_map(fn ($f) => RoleController::FLAGS[$f] ?? $f, $risky),
             'scope' => $scope,
-            'wide' => ! $companies,
+            'wide' => $companies === null,
             'twofa' => (bool) $u->totp_enabled,
             'passkeys' => $keys,
             'last_login_at' => $u->last_login_at,
@@ -355,7 +356,7 @@ class IdentityRisk
         foreach ($ids as $uid) {
             $u = $users[$uid] ?? null;
             if (! $u) continue;
-            $companies = array_values(array_filter(array_map('strval', is_array($u->companies) ? $u->companies : [])));
+            $companies = CompanyGrants::listed($u) ?? [];
             $fields = [
                 'severity'     => SecurityFindings::SEVERITY_BY_CODE['twofa_priv'],
                 'title'        => mb_substr('حسابٌ مميّز بلا تحقّقٍ بخطوتين — ' . $u->name, 0, 200),

@@ -71,6 +71,8 @@ class OpsController extends Controller
         $outbox = null;
         try {
             $outbox = DB::table('outbox')->select('state', DB::raw('COUNT(*) c'))->groupBy('state')->pluck('c', 'state');
+            // وما ينتظر نهايةَ الهدوء يُعدُّ وحدَه
+            if (($held = array_sum(array_column(\App\Models\OutboxMessage::queue(), 'held'))) > 0) $outbox = $outbox->put('queued', max(0, (int) $outbox['queued'] - $held))->put('held', $held);
         } catch (\Throwable $e) {
         }
 
@@ -965,10 +967,9 @@ class OpsController extends Controller
                 'failed_recent' => 0, 'fail_per_hour' => null,
                 'attempts_avg' => null, 'attempts_max' => null, 'failed' => collect()];
         try {
-            $q = DB::table('outbox')->where('state', 'queued');
-            $out['pending'] = (clone $q)->count();
-            $out['oldest'] = (clone $q)->min('created_at');
-            $out['newest'] = (clone $q)->max('created_at');
+            $out['pending'] = \App\Models\OutboxMessage::query()->due()->count();
+            $out['oldest'] = \App\Models\OutboxMessage::oldestDue()?->toDateTimeString();
+            $out['newest'] = \App\Models\OutboxMessage::query()->due()->max('created_at');
 
             // نافذتان متساويتان (WP-1.6): ٢٤ ساعةً حاليّة ومثلُها قبلها — للمقارنة لا للزينة
             ['cur' => [$f, $t], 'prev' => [$pf, $pt]] = hub_window_pair(24);

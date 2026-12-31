@@ -58,7 +58,7 @@ class FaceRow
     {
         $v = $this->num($role);
 
-        return $v === null ? null : number_format($v, floor($v) == $v ? 0 : \App\Support\Finance\Currency::decimals($this->row->{$this->fields['currency']['col'] ?? 'currency'} ?? setting('app.currency', 'د.ك')));
+        return $v === null ? null : \App\Support\Finance\Currency::format($v, $this->row->{$this->fields['currency']['col'] ?? 'currency'} ?? setting('app.currency', 'د.ك'));
     }
 
     public function cur(): string

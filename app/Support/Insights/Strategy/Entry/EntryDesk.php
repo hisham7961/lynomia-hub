@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Insights\Strategy\Refuses;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Ops\Remediation;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -131,11 +132,16 @@ final class EntryDesk
         });
     }
 
-    /** من يقرّر في الدخول: من يضيف في سجل القرارات. و«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب الورقة، والمالكُ مستثنى */
-    public static function decides(User $u, ?string $writer, string $verdict): bool
+    /** لِمَ لا يقرّر هذا الحساب؟ يقرّر من يضيف في سجل القرارات، و«ندخل» لشخصٍ غيرِ من كتب الورقة يحمل رايةَ الاعتماد. والمالكُ مستثنى */
+    public static function bar(User $u, ?string $writer, string $verdict): ?string
     {
-        return TwoPeople::isPerson($u) && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a')
-            && ($verdict !== 'go' || (hub_flag($u, 'approve') && ($writer !== $u->id || hub_is_owner($u))));
+        return match (true) {
+            ! TwoPeople::isPerson($u) || ! hub_can($u, 'decisions', 'a') || hub_needs_approval($u, 'decisions', 'a') => 'القرارُ لمن يضيف في سجل القرارات',
+            $verdict !== 'go' => null,
+            ! hub_flag($u, 'approve') || ($writer === $u->id && ! hub_is_owner($u)) => '«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب هذه النسخة',
+            $writer !== null && ($one = TwoPeople::oneOf($u, [$writer])) !== null => ApprovalWords::of($one),
+            default => null,
+        };
     }
 
     /** الحقُّ وحدَه، قبل تأكيد الهوية: ٤٠٤ لمن لا يقرأ السوق، و٤٠٣ لمن لا يقرّر فيه. ويعيد آخرَ نسخةٍ من ورقته */
@@ -143,7 +149,8 @@ final class EntryDesk
     {
         abort_unless(SectionAccess::mayRead(SectionAccess::MARKET, $u, $m->company_id), 404);
         $p = EntryBook::latest([$m->id])[$m->id] ?? null;
-        abort_unless(self::decides($u, $p?->written_by, $verdict), 403, $verdict === 'go' ? 'قرارُ الدخول لمن يحمل رايةَ الاعتماد ولم يكتب الورقة' : 'القرارُ لمن يضيف في سجل القرارات');
+        $bar = self::bar($u, $p?->written_by, $verdict);
+        abort_if($bar !== null, 403, (string) $bar);
 
         return $p;
     }

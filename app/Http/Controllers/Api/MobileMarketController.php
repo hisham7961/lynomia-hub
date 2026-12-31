@@ -214,12 +214,12 @@ class MobileMarketController extends MobileSectionController
             $p === null => 'لم تُكتب ورقةُ الدخول بعد',
             $p['verdict'] !== null => "قُرّر في النسخة {$p['version']}",
             $p['moved'] !== [] => 'تغيّر ما نعرفه بعد كتابة الورقة، والقرارُ يُبنى على نسخةٍ جديدة منها',
-            default => null,
+            default => EntryDesk::bar($u, $p['written_by'], 'wait'),
         };
-        $may = $no !== null || $p === null ? [] : array_values(array_filter(array_keys(EntryBook::VERDICTS), fn (string $v) => EntryDesk::decides($u, $p['written_by'], $v)));
-        if ($may === []) return ['may' => [], 'why_not' => $no ?? 'القرارُ لمن يضيف في سجل القرارات', 'go_why_not' => []];
-        $go = in_array('go', $may, true) ? $p['blocks'] : ['«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب هذه النسخة'];
+        if ($no !== null || $p === null) return ['may' => [], 'why_not' => $no, 'go_why_not' => []];
+        $bar = EntryDesk::bar($u, $p['written_by'], 'go');
+        $go = $bar === null ? $p['blocks'] : [$bar];
 
-        return ['may' => $go === [] ? $may : array_values(array_diff($may, ['go'])), 'why_not' => null, 'go_why_not' => $go];
+        return ['may' => $go === [] ? array_keys(EntryBook::VERDICTS) : array_keys(array_diff_key(EntryBook::VERDICTS, ['go' => 1])), 'why_not' => null, 'go_why_not' => $go];
     }
 }

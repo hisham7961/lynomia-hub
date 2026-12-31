@@ -105,7 +105,7 @@ final class ChannelService
         $audience = $data['audience'] ?? 'internal';
 
         // نطاقُ الشركة: تُوسَم القناةُ بشركةِ مُنشئها المقيَّد فينعزل عنها الغريب
-        $companyId = (($cids = hub_company_ids($user)) !== null && $cids) ? $cids[0] : null;
+        $companyId = \App\Support\Access\CompanyGrants::home($user);
 
         // عميلُ القناة يُقيَّد بنطاق مُنشئه المقيَّد (لا يُوسَم بعميلٍ خارج نطاقه)
         $clientId = null;

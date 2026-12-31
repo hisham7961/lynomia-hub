@@ -35,8 +35,8 @@
 {{-- الإنجازُ واتجاهُه في لوحٍ واحد، وما يعيقه بجانبه قائمةَ مصابيح --}}
 <div class="pe-run">
     <section class="did"><header><b>{{ (int) $wfCmp['cur'] }}</b><div><h3>أُنجز في النافذة</h3>
-            <p title="من ختم الإنجاز completed_at — تعديلٌ لاحقٌ على مهمةٍ منجزة لا يغيّر الرقم">{{ $wfCmp['pct'] === null ? 'النافذة السابقة: ' . (int) ($wfCmp['prev'] ?? 0)
-            : ($wfCmp['pct'] >= 0 ? '▲' : '▼') . ' ' . abs($wfCmp['pct']) . '٪ عن النافذة السابقة (' . (int) $wfCmp['prev'] . ')' }}</p></div>
+            <p title="من ختم الإنجاز completed_at — تعديلٌ لاحقٌ على مهمةٍ منجزة لا يغيّر الرقم">@if ($wfCmp['pct'] === null) النافذة السابقة: {{ (int) ($wfCmp['prev'] ?? 0) }}
+                @else @include('partials.change', ['dir' => $wfCmp['pct'], 'pct' => ($wfCmp['pct'] > 0 ? '+' : '') . $wfCmp['pct'], 'good' => 'up']) عن النافذة السابقة ({{ (int) $wfCmp['prev'] }}) @endif</p></div>
             @if ($wfMod('tasks', 'm.index', 'tasks'))<a class="btn ghost sm" href="{{ $wfMod('tasks', 'm.index', 'tasks') }}">المهام ←</a>@endif</header>
         @include('partials.cc.trend', ['series' => $x['trend'], 'unit' => 'مهمة',
             'empty' => 'لا مهامَّ أُنجزت في هذه النافذة'])

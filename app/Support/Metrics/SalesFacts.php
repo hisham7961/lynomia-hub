@@ -70,6 +70,18 @@ final class SalesFacts
             ?? new MoneySum($this->currency, $this->converter);
     }
 
+    /** مجموعُ كلِّ يومٍ بكلِّ عملة، بالجمع نفسِه الذي يجمع به `total` @return Collection<int, \stdClass> (day, currency, amount) */
+    public function days(DateRange $range): Collection
+    {
+        $q = $this->documents($range);
+        $summed = $this->summed($range);
+        if (! $this->invoiced() && ! $summed) $this->joinLines($q);
+        $day = $this->invoiced() ? 'd.invoice_day' : 'd.order_day';
+
+        return $q->groupBy($day, 'd.currency_code')->orderBy($day)->orderBy('d.currency_code')
+            ->selectRaw("{$day} as day, d.currency_code as currency, " . $this->signedSum($this->invoiced() ? 'd.amount_untaxed' : ($summed ? 'd.lines_subtotal' : 'l.price_subtotal')) . ' as amount')->get();
+    }
+
     /**
      * مجاميعُ المجموعات كلِّها (بلا قصٍّ) من البنود.
      *

@@ -27,7 +27,7 @@
 @else
     <h3 id="rc-h1">{{ $h['label'] }} <small class="dfr-when"><bdi>{{ $run->when() }}</bdi></small></h3>
     <p class="sl-fig"><bdi dir="ltr">{{ $v($h['value'], $h['type']) }}</bdi>@if ($h['type'] === 'money') <small>{{ $cur }}</small>@endif
-        @if ($h['previous'] !== null)<span><i aria-hidden="true">{{ ['down' => '▼', 'up' => '▲'][$h['direction']] ?? '=' }}</i> <bdi dir="ltr">{{ $money($h['delta'], true) }}</bdi>@if ($h['pct'] !== null) <bdi dir="ltr">({{ $money($h['pct'], true) }}%)</bdi>@endif، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi></span>
+        @if ($h['previous'] !== null)<span>@include('partials.change', ['dir' => $h['direction'], 'delta' => $money($h['delta'], true), 'pct' => $h['pct'] === null ? null : $money($h['pct'], true)])، وكان <bdi dir="ltr">{{ $money($h['previous']) }}</bdi></span>
         @elseif ($a['comparison_reason'])<span class="nil">بلا مقارنة: {{ $a['comparison_reason'] }}</span>@endif</p>
     @if ($h['previous'] !== null)<p class="rc-ag">المقابلة: @include('reportcenter._against', ['against' => $run->against()])</p>@endif
     @unless ($a['complete'])<p class="sl-note bad">مصدرُ هذه الفترة لم يصل كاملاً بعد، فلا تعتمد الرقمَ نهائيّاً.</p>@endunless

@@ -229,7 +229,7 @@ final class PlanDesk
             $p->update(['state' => 'in_force']);
             self::log($p, "اعتماد النسخة {$v->version}");
             if (PlanAccess::wrote($u, $v)) {
-                hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'okrs', null, "خطة «{$p->name}»، النسخة {$v->version}", ['reason' => 'كتب فيها واعتمدها، وهذا مسموحٌ للمالك وحدَه']);
+                hub_audit(TwoPeople::AUDIT_OWNER_SELF, 'okrs', null, "خطة «{$p->name}»، النسخة {$v->version}", ['company_id' => $p->company_id, 'reason' => 'كتب فيها واعتمدها، وهذا مسموحٌ للمالك وحدَه']);
             }
 
             return $v;
@@ -349,6 +349,11 @@ final class PlanDesk
     {
         return TwoPeople::isPerson($u) && PlanAccess::mayRead($u, (string) $p->company_id) && hub_can($u, 'projects', 'a') && ! hub_needs_approval($u, 'projects', 'a')
             && hub_flag($u, 'approve') && (hub_is_owner($u) || (string) $one->asked_by !== (string) $u->id);
+    }
+
+    public static function mayAnswer(User $u, Plan $p, string $key): bool
+    {
+        return ($one = self::projectOf($p, $key)) !== null && self::mayCreateProject($u, $p, $one);
     }
 
     public static function answer(User $u, Plan $p, string $key, bool $yes, ?string $note = null): ?Project

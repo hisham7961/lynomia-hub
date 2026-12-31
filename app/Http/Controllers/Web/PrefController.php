@@ -51,6 +51,7 @@ class PrefController extends Controller
             'dash_hidden.*' => ['string', 'max:30'],
             'mute'         => ['nullable', 'array'],
             'mute.*'       => ['string', 'max:30'],
+            'channels'     => ['nullable', 'array'],
         ]);
 
         // شاشة البداية: من الكتالوج أو m:وحدة يراها — الاختيار غير الصالح يُهمل
@@ -89,6 +90,8 @@ class PrefController extends Controller
         // كتم أنواع الإشعارات — ضمن القائمة القابلة للكتم فقط (سكّةٌ واحدة يتقاسمها
         // الجوالُ D.7 · Critic F2: العقدُ الذي يقرؤه HubNotification في مصدرٍ واحد)
         $prefs['mute'] = \App\Support\Platform\PrefService::filterMute($data['mute'] ?? []);
+        // وقناةُ كلِّ نوع: ما لم يُعرض في النموذج لا يُمسّ
+        $prefs['channels'] = \App\Support\Collaboration\NotificationChannels::choose($u, $data['channels'] ?? []);
         $u->prefs = array_filter($prefs, fn ($v) => $v !== null && $v !== [] && $v !== '') ?: null;
         $u->save();
 

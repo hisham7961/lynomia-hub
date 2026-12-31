@@ -158,8 +158,13 @@ final class AttentionQueue
      */
     public static function forControl(array $signals): array
     {
-        return array_values(array_filter($signals,
-            fn ($s) => in_array($s['type'] ?? '', self::TYPES, true) || ($s['sev'] ?? '') === 'حرج'));
+        return array_values(array_filter($signals, fn ($s) => self::ofSystem($s) || ($s['sev'] ?? '') === 'حرج'));
+    }
+
+    /** إشارةُ نظام، أو سببٌ يقوله مركزٌ منه مع غيره */
+    public static function ofSystem(array $signal): bool
+    {
+        return array_intersect([...$signal['types'] ?? [], $signal['type'] ?? ''], self::TYPES) !== [];
     }
 
     /* ────────── البناء ────────── */
@@ -193,11 +198,13 @@ final class AttentionQueue
      * قالبُ البند الواحد — نقطةُ الشكل الوحيدة، فلا ينزلق مصدرٌ عن نظيره.
      * `record_id` **و**`recordId` معاً: الأول ما يقرؤه `ActionCenter` (تجميعاً
      * وكتابةً في `signal_states`)، والثاني توأمُ `hub_recommendations` الحرفيّ.
+     *
+     * @param  list<string>  $causes  ما يقوله هذا البندُ ولا يُعرف من مفتاحه (`OneCause`)
      */
     protected static function item(string $type, string $level, string $key, string $ico,
                                    string $title, string $why, string $fix, string $url,
                                    string $action, ?string $module = null, ?string $recordId = null,
-                                   $detected = null, ?string $owner = null): array
+                                   $detected = null, ?string $owner = null, array $causes = []): array
     {
         $level = Severity::normalize($level);
 
@@ -217,7 +224,7 @@ final class AttentionQueue
             'type'      => $type,
             'detected'  => $detected,
             'owner'     => $owner ?: self::DEFAULT_OWNER,
-        ];
+        ] + ($causes === [] ? [] : ['causes' => $causes]);
     }
 
     /* ────────── ① النتائجُ الأمنية الحرجة ────────── */
@@ -293,12 +300,27 @@ final class AttentionQueue
                 ($st === Health::UNAVAILABLE ? 'متعطّل: ' : 'متدهور: ') . ($c['label'] ?? $key),
                 (string) ($c['why'] ?? ''),
                 self::HEALTH_FIX[$key] ?? 'افتح مركزَ التشغيل واقرأ تفصيلَ المكوّن قبل أيّ إجراء.',
-                route('ops.index'), 'افتح مركز التشغيل');
+                route('ops.index'), 'افتح مركز التشغيل', causes: self::behind((string) $key, (array) ($c['data'] ?? [])));
             // `detected` يبقى فارغاً عمداً: نموذجُ الصحّة لقطةٌ حيّة بلا ذاكرةِ
             // «منذ متى» — و«الآن» المكتوبةُ في مكان تاريخِ الرصد كذبٌ صغير.
         }
 
         return $out;
+    }
+
+    /**
+     * ما وراء تدهور المكوّن حين يقوله مركزٌ آخر باسمه: سلسلةُ التدقيق، والمجدولاتُ الواقفة واحدةً واحدة.
+     *
+     * @return list<string>
+     */
+    private static function behind(string $component, array $data): array
+    {
+        return match ($component) {
+            'security' => ['bad' => ['audit.chain'], 'unknown' => ['audit.chain.unverified']][$data['chain_state'] ?? ''] ?? [],
+            'scheduler' => array_map(fn ($job) => 'scheduler.job:' . $job,
+                array_keys(array_filter((array) ($data['jobs'] ?? []), fn ($j) => ($j['status'] ?? '') === Health::UNAVAILABLE))),
+            default => [],
+        };
     }
 
     /* ────────── ③ الأخطاءُ الحرجة غيرُ المحلولة ────────── */

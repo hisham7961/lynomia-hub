@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Route;
     Route::get('notifications/count', [NotificationController::class, 'count'])->name('notifications.count');
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.readall');
     Route::get('notifications/{id}/go', [NotificationController::class, 'go'])->name('notifications.go');
+    Route::post('notifications/{id}/acknowledge', [NotificationController::class, 'acknowledge'])->name('notifications.acknowledge');
     Route::get('reports/finance', [ReportController::class, 'finance'])->name('reports.finance');
     Route::get('ceo', [CeoController::class, 'index'])->name('ceo');
 

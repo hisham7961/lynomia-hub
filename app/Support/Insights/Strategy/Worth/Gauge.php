@@ -111,10 +111,17 @@ final class Gauge
         return $this->s === null;
     }
 
-    /** ما يقيسه الآن: معادلةٌ تغيّرت بين قياسين لا يُقارَن أحدُهما بالآخر */
+    /** ما يقيسه الآن: معادلةٌ تغيّرت بين قياسين لا يُقارَن أحدُهما بالآخر. وخانةٌ فارغةٌ كُتبت أو لم تُكتب سواء، كما في `KpiMath::same` */
     public function print(): string
     {
-        return hash('sha256', PlanPrint::json($this->s ?? ['figure' => $this->ref]));
+        $s = $this->s ?? ['figure' => $this->ref];
+        if (is_array($f = $s['formula'] ?? null)) {
+            $op = hub_str($f['combine'] ?? 'none', 'none');
+            $side = fn (string $k) => array_filter(array_map(fn ($v) => trim(hub_str($v)), (array) ($f[$k] ?? [])), fn (string $v) => $v !== '') + ['agg' => 'count'];
+            $s['formula'] = [$op, $side('a'), $op === 'none' ? null : $side('b')];
+        }
+
+        return hash('sha256', PlanPrint::json($s));
     }
 
     /**

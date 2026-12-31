@@ -97,11 +97,11 @@ class MoneyKrDoorsTest extends TestCase
         $o = $this->objective();
         $kr = $this->manual($o);
         $req = $this->person(['fin' => ['v' => 1]]);                              // يرى المصدر
+        $blind = $this->person([], ['approve' => 1]);                             // معتمِدٌ لا يراه، ولم يُنشئ حسابَه صاحبُ الطلب
         $this->actingAs($req)->put('/m/krs/' . $kr->id, $this->body($o))->assertSessionHasNoErrors();
         $ap = Approval::where('mod', 'krs')->firstOrFail();
         $this->assertSame('manual', $kr->fresh()->source);
 
-        $blind = $this->person([], ['approve' => 1]);                             // معتمِدٌ لا يراه
         $res = $this->actingAs($blind)->post('/approvals/' . $ap->id . '/approve');
         $this->assertContains($res->getStatusCode(), [302, 422], 'لا ٥٠٠');
         $this->assertSame('manual', $kr->fresh()->source);

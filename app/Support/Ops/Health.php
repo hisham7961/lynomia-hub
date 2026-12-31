@@ -66,6 +66,7 @@ final class Health
         'odoo-check' => ['مطابقة المستورد مع أودو (يومياً)', 1440, 26 * 60, 50 * 60],
         'sales-watch' => ['رصد انخفاض المبيعات اليوميّ', 1440, 26 * 60, 50 * 60],
         'books-watch' => ['رصد الدفاتر اليوميّ', 1440, 26 * 60, 50 * 60],
+        'outlook-watch' => ['رصد النقد القادم وموازنة المصروف اليوميّ', 1440, 26 * 60, 50 * 60],
         'commerce-watch' => ['رصد نفاد الأصناف وتوقّف العملاء اليوميّ', 1440, 26 * 60, 50 * 60],
         'reports'    => ['التقارير المجدولة وملفّاتها (كل دقيقة)', 1, 15, 60],
         'compliance-watch' => ['رصد الالتزامات والمخاطر وخطط الاستمرارية اليوميّ', 1440, 26 * 60, 50 * 60],
@@ -75,6 +76,7 @@ final class Health
         'presence-watch' => ['متابعة مواقعنا (كل ١٠ دقائق)', 10, 30, 120],
         'page-watch' => ['قراءة الصفحات المراقَبة (كل ساعة)', 60, 180, 26 * 60],
         'scan-files' => ['فحص الملفات المحفوظة (كل ليلة)', 1440, 26 * 60, 50 * 60],
+        'rekey'      => ['ما لا يفتحه مفتاح التطبيق القائم (كل ليلة)', 1440, 26 * 60, 50 * 60],
         'automation' => ['الأتمتة اليومية', 1440, 26 * 60, 50 * 60],
         'backup'     => ['النسخ الاحتياطي اليومي', 1440, 26 * 60, 50 * 60],
         'metrics'    => ['لقطة المقاييس اليومية', 1440, 26 * 60, 50 * 60],
@@ -261,7 +263,7 @@ final class Health
             $text = '⏰ المجدولاتُ لا تنبض: ' . ($s['why'] ?? '') . ' — لا تسليمَ رسائل ولا نسخَ احتياطي ولا تنبيهات حتى يُصلَح سطر cron. راجع مركز التشغيل ← كتيّبات التشغيل.';
             \App\Models\User::with('role')->whereNull('deleted_at')->get()
                 ->filter(fn ($u) => $u->role?->is_owner || hub_flag($u, 'monitor'))
-                ->each(fn ($u) => hub_notify($u->id, 'error', $text));
+                ->each(fn ($u) => hub_notify($u->id, 'error', $text, more: ['severity' => 'critical']));
         } catch (\Throwable $e) {
         }
     }
@@ -305,10 +307,10 @@ final class Health
     {
         if (! Schema::hasTable('outbox')) return self::c(self::UNKNOWN, 'الصندوق الصادر', 'الجدول غائب', []);
         try {
-            $queued = (int) DB::table('outbox')->where('state', 'queued')->count();
+            $queued = \App\Models\OutboxMessage::query()->due()->count();   // ما ينتظر نهايةَ الهدوء ليس عالقاً
             $failed24 = (int) DB::table('outbox')->where('state', 'failed')->where('created_at', '>=', now()->subDay())->count();
-            $oldest = DB::table('outbox')->where('state', 'queued')->min('created_at');
-            $stuckMin = $oldest ? (int) Carbon::parse($oldest)->diffInMinutes(now()) : 0;
+            $oldest = \App\Models\OutboxMessage::oldestDue();
+            $stuckMin = $oldest ? (int) $oldest->diffInMinutes(now()) : 0;
             $lastError = DB::table('outbox')->where('state', 'failed')->orderByDesc('created_at')->value('error');
 
             // عتبتا عمر الطابور قابلتان للضبط (WP-2.1) — بافتراضيّي الأمس (٢٠/٦٠ دقيقة)

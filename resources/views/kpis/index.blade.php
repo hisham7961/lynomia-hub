@@ -6,7 +6,7 @@
     $selA = (array) ($f['a'] ?? []);
     $selB = (array) ($f['b'] ?? []);
     $combine = hub_str($f['combine'] ?? 'none', 'none');
-    $num = fn ($v, $money = false) => rtrim(rtrim(number_format((float) $v, $money ? 3 : 1), '0'), '.');
+    $num = fn ($v, $k) => \App\Support\Insights\KpiCentre::figure($v, (bool) $k['money'], $k['unit'], $k['kind'] ?? null);
 @endphp
 
 <div class="hero">
@@ -54,12 +54,12 @@
             <article class="{{ $k['active'] ? '' : 'off' }} {{ $editing?->id === $k['id'] ? 'edt' : '' }} {{ 'k-' . ($x['health'] ?? 'nodata') }}">
                 {{-- العدّاد: القوسُ الداخليُّ القيمةُ، والخارجيُّ منطقةُ الهدف --}}
                 <div class="dial {{ $gOk ? '' : 'nil' }} {{ $k['good'] === 'up' ? 'up' : 'down' }}" style="--v:{{ $gOk ? round($k['value'] / $gMax * 100, 1) : 0 }};--t:{{ $gOk ? round($k['target'] / $gMax * 100, 1) : 0 }}">
-                    <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}">
-                        {{ $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'], $k['money'])) }}
-                    </b>
+                    @php $said = $xv ? $xv['shown'] : ($k['value'] === null ? '—' : $num($k['value'], $k)); @endphp
+                    {{-- الرقمُ لا ينكسر على سطرين: يصغر بقدر طوله، والوحدةُ وحدَها تنزل تحته --}}
+                    <b class="{{ $k['tone'] === 'bad' ? 'txt-bad' : '' }}" style="--len:{{ max(array_map('mb_strlen', explode(' ', $said))) }}">{{ $said }}</b>
                     @if ($k['target'] !== null)
                         <span class="bdg {{ $k['tone'] ?: 'g' }}">
-                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target'], $k['money']) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
+                            الهدف {{ $xv ? $xv['target_shown'] : $num($k['target'], $k) }} {{ $k['good'] === 'up' ? '↑' : '↓' }}
                         </span>
                     @endif
                 </div>
@@ -73,20 +73,21 @@
                         <span class="bdg {{ $healthTone[$x['health']] ?? '' }}">{{ $x['health_label'] }}</span>
                         @if ($x['variance'] !== null)
                             <span class="bdg g mono" title="القيمة − الهدف، بإشارة الاتجاه">
-                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance'], $k['money']) }}</span>
+                                انحراف {{ $x['variance'] > 0 ? '+' : '' }}{{ $num($x['variance'], $x) }}</span>
                         @endif
                         @if ($x['trend']['delta'] !== null)
                             <span class="bdg g mono" title="من أوّل نقطةٍ إلى آخرها في اللقطة اليومية">
                                 {{ $x['trend']['dir'] === 'up' ? '↑' : ($x['trend']['dir'] === 'down' ? '↓' : '→') }}
-                                {{ $num($x['trend']['delta'], $k['money']) }} · {{ $x['trend']['points'] }} نقطة</span>
+                                {{ $num($x['trend']['delta'], $x) }} · {{ $x['trend']['points'] }} نقطة</span>
                         @endif
                     @endif
                     @if ($pts->count() > 1)
-                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first(), $k['money']) }} إلى {{ $num($pts->last(), $k['money']) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
+                        <svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="اتجاه المؤشّر: من {{ $num($pts->first(), $x) }} إلى {{ $num($pts->last(), $x) }}"><polyline points="{{ $pts->map(fn ($v, $n) => round($n / ($pts->count() - 1) * 200, 1) . ',' . round(36 - ($v - $pLo) / $pR * 32, 1))->implode(' ') }}"/></svg>
                     @endif
                     {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
                     <div class="sub">🧮 {{ $k['explain'] }}</div>
                     @if ($x)
+                        @include('kpis._from', ['rule' => $x['rule'], 'cut' => $x['org'] && $x['rule']['since']])
                         <div class="sub">
                             📐 {{ $x['kind_label'] }}
                             @if ($x['owner']) · 👤 {{ $x['owner'] }}@endif
@@ -218,10 +219,10 @@
                     </td>
                     <td class="sub">{{ $k['owner'] ?: '—' }}</td>
                     <td class="sub">{{ $k['period'] ?: '—' }}</td>
-                    <td class="mono">{{ $k['value'] === null ? '—' : $num($k['value'], $k['money']) }}
-                        / {{ $k['target'] === null ? '—' : $num($k['target'], $k['money']) }}</td>
+                    <td class="mono">{{ $k['value'] === null ? '—' : $num($k['value'], $k) }}
+                        / {{ $k['target'] === null ? '—' : $num($k['target'], $k) }}</td>
                     <td class="mono {{ ($k['variance'] ?? 0) < 0 ? 'txt-bad' : '' }}">
-                        {{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $num($k['variance'], $k['money']) }}
+                        {{ $k['variance'] === null ? '—' : ($k['variance'] > 0 ? '+' : '') . $num($k['variance'], $k) }}
                         @if ($k['variance_pct'] !== null)<span class="sub">({{ $k['variance_pct'] }}٪)</span>@endif
                     </td>
                     <td><span class="bdg {{ $healthTone[$k['health']] ?? '' }}">{{ $k['health_label'] }}</span></td>

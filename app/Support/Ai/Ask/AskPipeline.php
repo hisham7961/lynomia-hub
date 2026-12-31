@@ -64,6 +64,9 @@ final class AskPipeline
     /** يلحق بالجوابِ نفسِه لا بالشاشةِ وحدَها — فيبقى في المحادثةِ المحفوظة */
     public const REMOVED = '(حُذف من هذا الجواب رقمٌ لم يُقرأ من Hub.)';
 
+    /** ومثلُه: ما قاله الجوابُ من توقعٍ بلا كلمةٍ تقول إنه توقع */
+    public const EXPECTED = 'أرقامٌ متوقَّعةٌ لم تحصل بعد: ';
+
     /**
      * **يُجيب عن سؤالٍ واحد** — أو يقول لماذا لا، بتصنيفٍ لا برسالةٍ عامّة.
      *
@@ -398,6 +401,8 @@ final class AskPipeline
             }
             $answer = $clean . "\n\n" . self::REMOVED;
         }
+        // والمتوقَّعُ لا يُقرأ حاصلاً: إن لم يقلها الجوابُ قلناها
+        if (($ahead = $figures->expectedAsMeasured($answer)) !== []) $answer .= "\n\n" . self::EXPECTED . implode('، ', $ahead) . '.';
 
         $budget  = $ctx->budget();
         $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;

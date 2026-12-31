@@ -10,6 +10,7 @@ use App\Support\Finance\Currency;
 use App\Support\Insights\Strategy\Refuses;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Ops\Remediation;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
@@ -149,14 +150,19 @@ final class WorthDesk
     /** لِمَ لا يصدّق هذا الحسابُ قيمةَ التحسين؟ null = يصدّقها @param list<string>|null $hands */
     public static function bar(User $u, Improvement $i, ?array $hands = null): ?string
     {
-        return match (true) {
+        $no = match (true) {
             ! TwoPeople::isPerson($u) || ! hub_flag($u, 'approve') => 'التصديقُ لمن يحمل رايةَ الاعتماد',
             ! SectionAccess::mayWrite(SectionAccess::VALUE, $u, $i->company_id) => 'التصديقُ لمن يعدّل الأهداف في هذه الشركة',
             ! WorthBook::sees($u, $i) => 'لا تقرأ السجلَّ الذي عُلِّق به هذا التحسين',
             ! WorthBook::seesNumbers($u, $i) => 'لا تقرأ ما قيس به هذا التحسين، فلا تصدّقه',
-            ! hub_is_owner($u) && in_array((string) $u->id, $hands ?? self::hands($i), true) => 'عملتَ في هذا التحسين، فيصدّقه غيرُك',
             default => null,
         };
+        if ($no !== null || hub_is_owner($u)) return $no;
+        $hands ??= self::hands($i);
+        if (in_array((string) $u->id, $hands, true)) return 'عملتَ في هذا التحسين، فيصدّقه غيرُك';
+        $one = TwoPeople::oneOf($u, $hands);
+
+        return $one === null ? null : ApprovalWords::of($one);
     }
 
     /** @return list<string> */

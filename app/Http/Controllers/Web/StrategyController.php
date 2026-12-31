@@ -124,6 +124,13 @@ class StrategyController extends Controller
         $key = hub_str($r->input('key')) ?: null;
         $uuid = ['required', 'uuid'];
         $company = (string) $p->company_id;
+        // اعتمادُ الخطة واعتمادُ مشروعها يؤكّد صاحبُهما هويّتَه أوّلاً
+        $formal = match ($do) {
+            'approve' => PlanAccess::mayDecide($u, $p, PlanDesk::latest($p)),
+            'project_yes' => PlanDesk::mayAnswer($u, $p, (string) $key),
+            default => false,
+        };
+        if ($formal && ($stop = hub_require_stepup())) return $stop;
         [$to, $said] = match ($do) {
             'frame' => ['edit', $this->frame($r, $u, $p)],
             'points', 'goals', 'measures', 'initiatives' => ['edit', $this->part($r, $u, $p, $do, $key)],

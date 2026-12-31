@@ -29,6 +29,12 @@ class HubBackup extends Command
         'document_access_rules',
         'journal_lines', 'payroll_lines', 'attachments',
         'contract_signers', 'contract_events', 'contract_approval_steps',
+        // سيرةُ كلِّ طلب: من قدّمه وحسمه وما رُفض من المحاولات — تاريخٌ لا يُشتَقّ
+        'approval_events',
+        // شركاتٌ بموعد: بفقدها يصير صاحبُها بلا قيدٍ فيرى الكلّ
+        'user_company_grants',
+        // من قرأ السجلَّ الحساس ومتى: أثرٌ لا يُعاد بناؤه
+        'record_reads',
         'sign_template_versions', 'record_versions', 'record_acks',
         'comments', 'audits', 'dm_messages', 'share_links', 'odoo_connections',
         // **طبقةُ الأتمتة والاعتماد وبنودُ العروض** (v2.399): كانت خارج النسخة فتُستعاد المنشأة
@@ -39,6 +45,8 @@ class HubBackup extends Command
         'report_schedules', 'report_schedule_people', 'report_deliveries',
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة
         'odoo_companies', 'company_features',
+        // الموازنةُ المعتمدةُ بنسخها وشهورها، وحدُّ النقد، والتجاربُ المحفوظة: كتبها إنسانٌ ولا تُشتَقّ
+        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials',
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
@@ -256,6 +264,19 @@ class HubBackup extends Command
         return null;
     }
 
+    /** ما له في الصفّ مفتاحٌ خاصّ (`id` و`_v` و`_arch` و`_ca` و`_ua` و`_cb` و`cf_*`)، و`deleted_at`: المنسوخُ حيٌّ دائماً */
+    public const ROW_COLUMNS = ['id', 'version', 'archived', 'created_at', 'updated_at', 'created_by', 'deleted_at', 'custom'];
+
+    /** ما له في صفّ المستخدم مفتاحٌ باسمه */
+    public const USER_COLUMNS = [
+        'id', 'name', 'email', 'phone', 'job_title', 'role_id', 'status', 'notify_prefs', 'password', 'password_changed_at',
+        'must_change_password', 'totp_enabled', 'totp_secret_cipher', 'recovery_codes', 'locked_until', 'companies', 'company_id',
+        'clients', 'account_type', 'allowed_ips', 'expires_at',
+    ];
+
+    /** ما لا يُنسخ من الحساب عمداً: أثرُ جلسةٍ وتشغيلٍ لا هويّةُ حساب، ومن حُذف بعد النسخة يبقى محذوفاً */
+    public const USER_LEFT_OUT = ['remember_token', 'failed_attempts', 'last_login_at', 'last_login_ip', 'deleted_at'];
+
     /** جداولٌ عابرة لا تستحق نسخاً — لتوثيق قرار الاستثناء لا لنسيانه (يحرسها اختبارُ التغطية) */
     public const EPHEMERAL = [
         'migrations', 'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens',
@@ -424,8 +445,11 @@ class HubBackup extends Command
             return $j;
         };
 
+        // أعمدةُ كلِّ جدولٍ يومَ النسخة: بها يعرف الاستيرادُ أن الغائبَ عن الصفّ كان فارغاً، لا أن النسخةَ أسقطته
+        $columns = array_map(fn ($def) => Schema::getColumnListing($def['table']), hub_modules());
+        $columns['users'] = array_values(array_diff($columns['users'], self::USER_LEFT_OUT));
         $put('{"_meta":' . $enc(['app' => (string) setting('app.name', config('app.name')),
-                                 'version' => config('hub.version'), 'at' => now()->toIso8601String()]));
+                                 'version' => config('hub.version'), 'at' => now()->toIso8601String(), 'columns' => $columns]));
 
         // الأدوار — بصيغة الاستيراد: all/scope/m + الأعلام في المستوى الأعلى
         $roles = DB::table('roles')->orderBy('id')->get()->map(function ($r) {
@@ -437,6 +461,7 @@ class HubBackup extends Command
                 // تُعيد النظام **بلا قيدٍ واحد** — وهي أخطر من غياب النسخة
                 // أصلاً لأنها تُظنّ استعادةً كاملة فلا يراجعها أحد.
                 'fieldRules' => json_decode($r->field_rules ?? '[]', true) ?: [],
+                '_ca' => $r->created_at,
             ], $flags);
         })->all();
 
@@ -466,6 +491,7 @@ class HubBackup extends Command
          * وإحياؤه بعد كارثةٍ يُعيد جلساتٍ كان يجب أن تموت. و`failed_attempts`
          * و`last_login_*` تاريخُ تشغيلٍ لا يمنع التعافي.
          */
+        $rest = array_diff($columns['users'], self::USER_COLUMNS);
         $users = DB::table('users')->whereNull('deleted_at')->orderBy('id')->get()->map(fn ($u) => [
             'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,
             'title' => $u->job_title, 'roleId' => $u->role_id, 'status' => $u->status,
@@ -487,6 +513,7 @@ class HubBackup extends Command
             'accountType' => $u->account_type,
             'allowedIps' => $u->allowed_ips,
             'expiresAt'  => $u->expires_at,
+            '_x'         => self::rest($u, $rest),
         ])->all();
 
         $put(',"users":' . $enc($users));
@@ -497,13 +524,15 @@ class HubBackup extends Command
         foreach (hub_modules() as $key => $def) {
             if ($key === 'users') continue;
             $map = collect($def['fields'])->pluck('key', 'col')->all();   // col → key
+            $rest = array_diff($columns[$key], array_keys($map), self::ROW_COLUMNS);
+            $must = array_column(array_filter(Schema::getColumns($def['table']), fn ($c) => ! $c['nullable']), 'name', 'name');
 
             $n = 0;
             // chunkById لا chunk على created_at: ترقيم OFFSET فوق ترتيبٍ تتساوى
             // قيمُه يُسقط صفوفاً أو يكررها عند حدود الصفحات — قرعةُ المحرّكين نفسها.
             // وكلُّ قطعةٍ تُرمَّز وتُكتب ثم تُنسى: لا يتراكم الجدولُ في الذاكرة.
             DB::table($def['table'])->whereNull('deleted_at')
-                ->chunkById(500, function ($part) use (&$n, $map, $key, $put, $enc) {
+                ->chunkById(500, function ($part) use (&$n, $map, $rest, $must, $key, $put, $enc) {
                     $parts = [];
                     foreach ($part as $row) {
                         $rec = ['id' => $row->id, '_v' => $row->version ?? 1];
@@ -515,7 +544,7 @@ class HubBackup extends Command
                         if (! empty($row->created_by)) $rec['_cb'] = $row->created_by;
                         foreach ($map as $col => $fk) {
                             $v = $row->{$col} ?? null;
-                            if ($v === null || $v === '') continue;
+                            if ($v === null || ($v === '' && ! isset($must[$col]))) continue;
                             // المصفوفات المخزنة JSON تعود مصفوفات (الاستيراد يعيد ترميزها)
                             if (is_string($v) && strlen($v) > 1 && ($v[0] === '[' || $v[0] === '{')) {
                                 $d = json_decode($v, true);
@@ -526,6 +555,7 @@ class HubBackup extends Command
                         if (! empty($row->custom)) {
                             foreach ((array) (json_decode($row->custom, true) ?: []) as $ck => $cv) $rec[$ck] = $cv;
                         }
+                        if ($x = self::rest($row, $rest)) $rec['_x'] = $x;
                         $parts[] = $enc($rec);
                     }
                     if (! $parts) return;
@@ -564,5 +594,17 @@ class HubBackup extends Command
             ->map(fn ($v) => json_decode($v, true) ?? $v)->all()) . '}');
 
         return $total;
+    }
+
+    /**
+     * أعمدةٌ ليست حقولاً في النموذج، بقيمها كما هي محفوظة: ما ينفّذه طلبُ الموافقة ومن حسمه، ومفتاحُ منع تكرار القيد،
+     * وأوقاتُ الحضور. كانت تسقط من النسخة بصمت، فيعود السجلُّ بعنوانه بلا أثره.
+     *
+     * @param array<int, string> $cols
+     * @return array<string, mixed>
+     */
+    private static function rest(object $row, array $cols): array
+    {
+        return array_filter(array_intersect_key((array) $row, array_flip($cols)), fn ($v) => $v !== null);
     }
 }

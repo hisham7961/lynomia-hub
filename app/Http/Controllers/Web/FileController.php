@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\RecordReads;
 use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -73,11 +74,12 @@ class FileController extends Controller
             ->where(fn ($w) => $w->where('path', $path)->orWhere('thumb_path', $path))->orderBy('created_at')->orderBy('id')->first()) {
             \App\Support\Documents\DocumentPolicy::authorize(auth()->user(), $att,
                 $r->boolean('dl') ? 'download' : 'preview');
+            RecordReads::saw((string) $att->module, (string) $att->record_id, 'file');
         }
 
         foreach ([storage_path('app/' . $path), storage_path('app/public/' . $path)] as $abs) {
             if (is_file($abs)) {
-                $abs = KeptFile::at($abs);
+                $abs = KeptFile::toServe($abs, $att === null || $att->path !== $path ? null : $att->checksum);
                 /*
                  * **لا تنفيذَ لمرفوع.** كانت البوابة تبثّ بترويسة noindex وحدها
                  * والنوعُ يُخمَّن من الملف — فـSVG/HTML مرفوعٌ في حقل وحدةٍ يعمل
@@ -167,6 +169,7 @@ class FileController extends Controller
 
             if ($at = $this->locate($path)) {
                 hub_audit(self::AUDIT_DOWNLOAD, $at['module'], $at['id'], $at['label']);
+                RecordReads::saw($at['module'], $at['id'], 'file');
             }
         } catch (\Throwable $e) {
             report($e);
