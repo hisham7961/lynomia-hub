@@ -456,7 +456,7 @@ class ModuleController extends Controller
     {
         [$def, $class] = $this->resolve($module, 'e');
         $row = $this->findScoped($class, $module, $id);
-        if (RecordDesk::settled($module, $row)) return redirect()->route('m.show', [$module, $id])->with('warn', 'هذا السجلُّ «' . $row->{hub_status_col($module)} . '»، فلا يُعدّل.');
+        if (RecordDesk::settled($module, $row)) return redirect()->route('m.show', [$module, $id])->with('warn', RecordDesk::blind($module) ? 'حالُ هذا السجلِّ محجوبةٌ عن حسابك، فيعدّله من يراها.' : 'هذا السجلُّ «' . $row->{hub_status_col($module)} . '»، فلا يُعدّل.');
 
         // **قفلُ التحريرِ اللّيّن** (DI-09): فتحُ النموذجِ يأخذ القفلَ أو يجدّده؛ وإن كان
         // غيرُك يحرّره الآن فشريطُ تنبيهٍ لا منع — `_version` في update() يصون التعديل.

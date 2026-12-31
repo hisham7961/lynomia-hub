@@ -37,11 +37,20 @@ final class RecordDesk
         return $now !== null && $now[0] === $module && ($id === null || $now[1] === $id);
     }
 
+    /** أيُقفَل السجلُّ على هذا القارئ؟ ومن حُجبت عنه الحالُ يُقفَل عليه: لو فُتح له بعضُها لعرفها من زرِّ التعديل */
     public static function settled(string $module, object $row): bool
     {
         $in = (array) (hub_mod($module)['settled'] ?? []);
 
-        return $in !== [] && in_array((string) ($row->{hub_status_col($module)} ?? ''), $in, true);
+        return $in !== [] && (self::blind($module) || in_array((string) ($row->{hub_status_col($module)} ?? ''), $in, true));
+    }
+
+    /** أحُجبت حالُ هذه الوحدة عمّن يسأل؟ */
+    public static function blind(string $module): bool
+    {
+        $f = hub_status_field($module);
+
+        return $f !== null && ($u = auth()->user()) !== null && hub_field_mode($u, $module, (string) $f['key']) === 'hide';
     }
 
     /** الصفحةُ التي يُحسم منها هذا الطلب، أو null لما يُحسم من شاشة الموافقات */

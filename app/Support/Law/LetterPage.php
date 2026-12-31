@@ -14,7 +14,7 @@ final class LetterPage
     public static function of(User $u, LegalLetter $l): ?array
     {
         $sees = fn (string $f) => hub_field_mode($u, LegalLetter::MODULE, $f) !== 'hide';
-        if (! $sees('direction') || ! $sees('answersId')) return null;
+        if (! $sees('direction') || ! $sees('answersId') || ! $sees('status')) return null;
         $in = $l->direction === LegalLetter::IN;
         $say = fn (object $r) => ['id' => (string) $r->id, 'title' => $sees('title') ? (string) $r->title : LawDates::UNTITLED, 'on' => $sees('handedOn') && $r->handed_on ? substr((string) $r->handed_on, 0, 10) : null, 'url' => route('m.show', [LegalLetter::MODULE, $r->id])];
         $of = fn (string $col, ?string $id) => blank($id) ? collect() : hub_read(LegalLetter::MODULE, $u)?->where($col, $id)->orderByRaw('handed_on is null')->orderBy('handed_on')->orderBy('id')->limit(20)->get() ?? collect();
@@ -41,17 +41,17 @@ final class LetterPage
      * المراسلاتُ التي لم تُغلق لشركاتِ كيان، كما يقرؤها هذا الحساب. وما له موعدٌ أولاً.
      *
      * @param  Collection<int, \App\Models\Company>  $companies
-     * @return ?array{rows: list<array<string, mixed>>, open: int, closed: int, dates: list<array<string, mixed>>} null لمن لا يقرؤها
+     * @return ?array{rows: list<array<string, mixed>>, open: int, closed: int, dates: list<array<string, mixed>>} null لمن لا يقرؤها، أو حُجبت عنه حالُها
      */
     public static function ofCompanies(User $u, Collection $companies): ?array
     {
         $q = hub_read(LegalLetter::MODULE, $u)?->whereIn('company_id', $companies->pluck('id')->all());
-        if (! $q) return null;
         $hide = fn (string $f) => hub_field_mode($u, LegalLetter::MODULE, $f) === 'hide';
+        if (! $q || $hide('status')) return null;
         $open = (clone $q)->where('status', '!=', LegalLetter::CLOSED)->orderByRaw('reply_by is null')->orderBy('reply_by')->orderByDesc('created_at')->orderBy('id')->get();
         $done = LegalLetter::answered($open->pluck('id')->map('strval')->all());
         $say = fn (object $r) => ['id' => (string) $r->id, 'title' => $hide('title') ? LawDates::UNTITLED : (string) $r->title, 'url' => route('m.show', [LegalLetter::MODULE, $r->id]),
-            'status' => $hide('answersId') || ! isset($done[$r->id]) ? ($hide('status') ? null : $r->status) : 'رُدَّ عليها',
+            'status' => $hide('answersId') || ! isset($done[$r->id]) ? $r->status : 'رُدَّ عليها',
             'about' => implode('، ', array_filter([$hide('direction') ? null : $r->direction, $hide('kind') ? null : $r->kind, $hide('authority') ? null : $r->authority]))];
 
         return ['rows' => $open->map($say)->all(), 'open' => $open->count(), 'closed' => $q->count() - $open->count(), 'dates' => $open->flatMap(fn (object $r) => LawDates::ofLetter($u, $r, isset($done[$r->id])))->all()];

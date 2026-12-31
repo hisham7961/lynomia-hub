@@ -12,9 +12,10 @@ final class ActPage
     /** ما يغيّره المحضرُ في ملفِّ الكيان، ويكتبه شخصٌ لا المحضرُ نفسُه: نوعُه ⇒ مفتاحُ الحقيقة */
     private const CHANGES = ['تعيين مدير أو عزله' => 'director', 'تغيير رأس المال' => 'share_capital', 'نقل حصص' => 'shareholder'];
 
-    /** @return array<string, mixed> */
-    public static function of(User $u, GovernanceAct $a): array
+    /** @return ?array<string, mixed> null لمن حُجبت عنه حالُه: كلُّ ما هنا يقولها */
+    public static function of(User $u, GovernanceAct $a): ?array
     {
+        if (! ActDesk::readsState($u)) return null;
         $draft = $a->status === GovernanceAct::DRAFT;
         $now = ActDesk::pending($a);
         $paper = ActDesk::paper($a);

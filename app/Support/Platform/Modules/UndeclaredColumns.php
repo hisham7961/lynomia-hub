@@ -34,6 +34,7 @@ final class UndeclaredColumns
             'mrr' => ['total', 'amount', 'items'], 'arr' => ['total', 'amount', 'items'], 'tcv' => ['total', 'amount', 'items'],
             'sent_at' => ['status'], 'accepted_at' => ['status'], 'accepted_by' => ['status'], 'contact_id' => ['clientId'],
         ],
+        'acts' => ['approved_by' => ['status'], 'approved_at' => ['status'], 'cancelled_by' => ['status'], 'cancelled_at' => ['status'], 'cancel_reason' => ['status']],
         'changeorders' => ['approved_at' => ['status'], 'approved_by' => ['status'], 'applied_at' => ['status']],
         'attend' => [
             'day_key' => ['date'], 'in_at' => ['in', 'date'], 'out_at' => ['out', 'date', 'overnight'],

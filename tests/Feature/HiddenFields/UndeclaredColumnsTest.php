@@ -5,12 +5,15 @@ namespace Tests\Feature\HiddenFields;
 use App\Models\Asset;
 use App\Models\Attendance;
 use App\Models\Client;
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Quote;
 use App\Models\User;
 use App\Models\WorkUpdate;
+use App\Support\Law\EntityScope;
 use App\Support\Platform\Audit;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Modules\UndeclaredColumns;
 use App\Support\Workforce\ReportReview;
 use Illuminate\Support\Facades\Auth;
@@ -61,7 +64,10 @@ class UndeclaredColumnsTest extends TestCase
     {
         $id = (string) Str::uuid();
         $emp = Employee::create(['name' => 'موظف', 'status' => 'نشط']);
+        $co = (string) Company::create(['name_ar' => 'شركة', 'short' => 'ش'])->id;
+        CompanyFeatures::set($this->owner, EntityScope::FEATURE, $co, true, 'اختبار');
         $rows = [
+            'acts' => ['title' => 'محضر', 'company_id' => $co, 'kind' => 'قرار شركاء'],
             'projects' => ['name' => 'مشروع', 'status' => 'نشط'],
             'tasks' => ['title' => 'مهمة', 'status' => 'منجزة'],
             'approvals' => ['title' => 'طلب', 'type' => 'عام', 'status' => 'معلّق'],

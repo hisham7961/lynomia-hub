@@ -14,6 +14,7 @@ use App\Support\Insights\DataQuality;
 use App\Support\Law\EntityScope;
 use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\SchemaCache;
 use App\Support\Security\StepUp;
@@ -95,14 +96,15 @@ final class Privilege
     /** القضايا التي قد تكون الورقةُ عنها: قضايا شركةِ السجل التي يقرؤها @return array<string, string> */
     public static function cases(User $u, string $module, string $recordId): array
     {
-        $company = $module === LegalCase::MODULE || ! self::namesCases($u) ? null : RecordCompany::of($module, $recordId);
+        $company = $module === LegalCase::MODULE || ! self::namesCases($u, 'companyId') ? null : RecordCompany::of($module, $recordId);
 
         return $company === null ? [] : (hub_read(LegalCase::MODULE, $u)?->where('company_id', $company)->orderByDesc('created_at')->orderBy('id')->limit(200)->pluck('title', 'id')->all() ?? []);
     }
 
-    private static function namesCases(User $u): bool
+    /** والقائمةُ قضايا الشركة نفسِها، فمن حُجبت عنه شركةُ القضية لا تُعرض عليه */
+    private static function namesCases(User $u, string ...$and): bool
     {
-        return hub_field_mode($u, LegalCase::MODULE, 'title') !== 'hide';
+        return ! FieldMask::hidden(LegalCase::MODULE, ['title', ...$and], $u);
     }
 
     /**

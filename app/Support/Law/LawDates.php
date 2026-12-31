@@ -124,15 +124,16 @@ final class LawDates
      */
     public static function ofCase(?User $u, object $c): array
     {
-        if (in_array((string) $c->status, LegalCase::ENDED, true)) return [];
         $hide = self::hides($u, LegalCase::MODULE);
+        // من حُجبت عنه الحالُ يعرفها من موعدٍ يظهر أو يغيب
+        if ($hide('status') || in_array((string) $c->status, LegalCase::ENDED, true)) return [];
         $out = [];
         foreach (self::CASE_DAYS as $what => [$field, $col, $late, $before]) {
             if ($hide($field) || blank($c->{$col})) continue;
             $j = DutyJudge::date(substr((string) $c->{$col}, 0, 10), self::LEAD[$what]);
             $out[] = ['key' => "case:{$c->id}:{$what}", 'title' => $hide('title') ? self::UNNAMED : (string) $c->title, 'kind' => (string) (collect(hub_mod('cases')['fields'])->firstWhere('key', $field)['label'] ?? ''),
                 'authority' => $hide('authority') ? null : $c->authority, 'url' => route('m.show', ['cases', $c->id]), 'why' => $j['state'] === DutyJudge::LATE ? $late : '', 'act' => $j['state'] === DutyJudge::LATE ? 'اكتب ما جرى وموعدَ ما بعدها' : $before,
-                'module' => LegalCase::MODULE, 'id' => (string) $c->id, 'owner_id' => $hide('ownerId') ? null : $c->owner_id, 'fields' => ['title', $field]] + $j;
+                'module' => LegalCase::MODULE, 'id' => (string) $c->id, 'owner_id' => $hide('ownerId') ? null : $c->owner_id, 'fields' => ['title', 'status', $field]] + $j;
         }
         usort($out, fn (array $a, array $b) => [$a['deadline'], $a['key']] <=> [$b['deadline'], $b['key']]);
 
@@ -149,14 +150,14 @@ final class LawDates
     public static function ofLetter(?User $u, object $l, bool $answered): array
     {
         $hide = self::hides($u, LegalLetter::MODULE);
-        // من لا يرى الاتجاهَ أو الردَّ لا يعرف على من الموعدُ ولا إن بقي
-        if ($answered || blank($l->reply_by) || ! in_array($l->status, [LegalLetter::RECEIVED, LegalLetter::SENT], true) || $hide('replyBy') || $hide('direction') || $hide('answersId')) return [];
+        // من لا يرى الحالَ أو الاتجاهَ أو الردَّ لا يعرف على من الموعدُ ولا إن بقي
+        if ($answered || blank($l->reply_by) || ! in_array($l->status, [LegalLetter::RECEIVED, LegalLetter::SENT], true) || $hide('status') || $hide('replyBy') || $hide('direction') || $hide('answersId')) return [];
         $in = $l->direction === LegalLetter::IN;
         $j = DutyJudge::date(substr((string) $l->reply_by, 0, 10), self::LEAD['reply']);
 
         return [['key' => "letter:{$l->id}", 'title' => $hide('title') ? self::UNTITLED : (string) $l->title, 'kind' => $in ? 'ردُّنا عليها' : 'ردُّ الجهة علينا', 'authority' => $hide('authority') ? null : $l->authority,
             'url' => route('m.show', [LegalLetter::MODULE, $l->id]), 'why' => $j['state'] === DutyJudge::LATE ? ($in ? 'فات الموعدُ ولم يُسجَّل ردٌّ أُرسل' : 'فات الموعدُ ولم يُسجَّل ردٌّ منها') : '', 'act' => $in ? 'أرسل الردَّ وسجّله' : 'تابِع الجهةَ وسجّل ردَّها',
-            'module' => LegalLetter::MODULE, 'id' => (string) $l->id, 'owner_id' => $hide('ownerId') ? null : $l->owner_id, 'fields' => ['title', 'direction', 'replyBy', 'answersId']] + $j];
+            'module' => LegalLetter::MODULE, 'id' => (string) $l->id, 'owner_id' => $hide('ownerId') ? null : $l->owner_id, 'fields' => ['title', 'status', 'direction', 'replyBy', 'answersId']] + $j];
     }
 
     /** أيُحجب هذا الحقلُ عن القارئ؟ @return \Closure(string): bool */

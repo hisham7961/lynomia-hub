@@ -106,7 +106,7 @@ class PaperReadersTest extends TestCase
         self::OWNER => ['app/Http/Controllers/Web/FlowController.php' => 1],
         self::SYSTEM => [
             'app/Console/Commands/HubAskSecretExposure.php' => 1, 'app/Console/Commands/HubAuditVerify.php' => 1, 'app/Console/Commands/HubBackup.php' => 2, 'app/Console/Commands/HubDemo.php' => 2,
-            'app/Console/Commands/HubEncryptVault.php' => 1, 'app/Support/Ops/BackupReturn.php' => 8, 'app/Support/Ops/BackupRoom.php' => 9, 'app/Support/Ops/BackupStopped.php' => 2, 'app/Console/Commands/HubImportJson.php' => 5, 'app/Support/Ops/SchemaGuard.php' => 1, 'app/Support/Security/KeyRotation.php' => 3, 'app/Support/Sources/Odoo/MirrorSync.php' => 7,
+            'app/Console/Commands/HubEncryptVault.php' => 1, 'app/Support/Ops/BackupReturn.php' => 8, 'app/Support/Ops/BackupRoom.php' => 9, 'app/Support/Ops/BackupStopped.php' => 3, 'app/Console/Commands/HubImportJson.php' => 5, 'app/Support/Ops/SchemaGuard.php' => 1, 'app/Support/Security/KeyRotation.php' => 3, 'app/Support/Sources/Odoo/MirrorSync.php' => 7,
         ],
     ];
 

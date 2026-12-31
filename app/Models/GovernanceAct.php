@@ -39,6 +39,9 @@ class GovernanceAct extends Model
     /** ومعها ما يكتبه الاعتمادُ والإلغاءُ وحدَهما، فلا يصلها نموذجٌ ولا استعادةُ نسخة */
     protected $guarded = ['id', 'version', 'created_by', 'approved_by', 'approved_at', 'approved_paper', 'cancelled_by', 'cancelled_at', 'cancel_reason'];
 
+    /** بصمةُ الورقة التي اعتُمدت: للمقارنة في الخادم وحدَه */
+    protected $hidden = ['approved_paper'];
+
     protected $casts = [
         'decided_on' => 'date', 'effective_on' => 'date', 'amount' => 'decimal:3', 'approved_at' => 'datetime', 'cancelled_at' => 'datetime',
         'tags' => 'array', 'custom' => 'array', 'meta' => 'array', 'archived' => 'boolean',

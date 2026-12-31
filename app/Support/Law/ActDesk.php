@@ -111,6 +111,7 @@ final class ActDesk
     {
         return match (true) {
             ! hub_can($u, 'acts', 'e') => 'يطلب ذلك من يكتب المحاضر',
+            ! self::readsState($u) => 'حالُ المحضر لا تظهر لحسابك، فيطلب ذلك من يراها',
             ! self::readsAll($u, $a) => 'في المحضر ما لا يظهر لحسابك، فيطلب ذلك من يقرؤه كاملاً',
             default => null,
         };
@@ -121,6 +122,7 @@ final class ActDesk
     {
         return match (true) {
             ! TwoPeople::isPerson($u) || ! hub_can($u, 'acts', 'e') || ! (hub_approver($u) || hub_can($u, 'acts', 'approve')) => 'اعتمادُ المحاضر لحامل إذنه',
+            ! self::readsState($u) => 'حالُ المحضر لا تظهر لحسابك، فيحسمه من يراها',
             TwoPeople::blocks($u, $p) => TwoPeople::WHY,
             default => null,
         };
@@ -137,6 +139,11 @@ final class ActDesk
             ! self::opensPaper($u, $a) => 'ورقتُه الموقعةُ لا تظهر لحسابك، فيعتمده من يفتحها',
             default => null,
         };
+    }
+
+    public static function readsState(User $u): bool
+    {
+        return hub_field_mode($u, 'acts', 'status') !== 'hide';
     }
 
     public static function opensPaper(User $u, GovernanceAct $a): bool

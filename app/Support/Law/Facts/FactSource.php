@@ -28,7 +28,7 @@ final class FactSource
         $out = [];
         $ids = self::companies($of);
         foreach (self::MODULES as $m) {
-            if (! ($q = hub_read($m, $u)) || ! self::titled($m, $u)) continue;
+            if (! ($q = self::readable($m, $u)) || ! self::titled($m, $u)) continue;
             $rows = self::within($q, $m, $ids)->orderByDesc('created_at')->orderBy('id')->limit(100)->pluck(hub_display_col($m), 'id');
             foreach ($rows as $id => $title) $out[(string) hub_mod($m)['label']]["$m:$id"] = hub_fit((string) $title, 90) ?? '';
         }
@@ -41,7 +41,7 @@ final class FactSource
     {
         if (blank($ref)) return ['source_module' => null, 'source_id' => null];
         [$m, $id] = explode(':', (string) $ref, 2) + [1 => ''];
-        $q = in_array($m, self::MODULES, true) ? hub_read($m, $u) : null;
+        $q = in_array($m, self::MODULES, true) ? self::readable($m, $u) : null;
         if (! $q || ! self::within($q, $m, self::companies($of))->where('id', $id)->exists()) throw ValidationException::withMessages(['source' => 'اختر المصدرَ من القائمة.']);
 
         return ['source_module' => $m, 'source_id' => $id];
@@ -83,6 +83,12 @@ final class FactSource
         if ($module === GovernanceAct::MODULE) $q->where('status', GovernanceAct::APPROVED);   // مسودةٌ لا تُسند شيئاً
 
         return $col === null || $companies === [] ? $q : $q->where(fn ($w) => $w->whereIn($col, $companies)->orWhereNull($col));
+    }
+
+    /** والمحضرُ لمن يرى حالَه: وجودُه في القائمة يقول إنه معتمد */
+    private static function readable(string $m, User $u): ?Builder
+    {
+        return $m === GovernanceAct::MODULE && hub_field_mode($u, $m, 'status') === 'hide' ? null : hub_read($m, $u);
     }
 
     private static function titled(string $module, ?User $u): bool
