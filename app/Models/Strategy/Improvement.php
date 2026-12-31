@@ -27,19 +27,22 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?string $dropped_why
  * @property ?string $dropped_by
  * @property ?\Illuminate\Support\Carbon $dropped_on
+ * @property ?string $lesson
+ * @property ?string $lesson_by
+ * @property ?\Illuminate\Support\Carbon $lesson_on
  * @property ?\Illuminate\Support\Carbon $created_at
  */
 class Improvement extends Model
 {
     use HasUuid;
 
-    private const MOVES = ['state', 'dropped_why', 'dropped_by', 'dropped_on', 'updated_at'];
+    private const MOVES = ['state', 'dropped_why', 'dropped_by', 'dropped_on', 'lesson', 'lesson_by', 'lesson_on', 'updated_at'];
 
     protected $guarded = ['id'];
 
     protected $attributes = ['state' => 'open'];
 
-    protected $casts = ['days' => 'integer', 'base' => 'decimal:6', 'base_from' => 'date', 'base_to' => 'date', 'dropped_on' => 'date'];
+    protected $casts = ['days' => 'integer', 'base' => 'decimal:6', 'base_from' => 'date', 'base_to' => 'date', 'dropped_on' => 'date', 'lesson_on' => 'date'];
 
     protected static function booted(): void
     {

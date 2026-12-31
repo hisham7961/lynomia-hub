@@ -2,7 +2,7 @@
 @section('title', 'مستندات الرقم')
 @section('content')
 <div class="lx-head" style="--mh:var(--azure)">
-    <span class="lx-ico" aria-hidden="true">🧾</span><div><h2>{{ $def->documents }} خلف الرقم</h2><p>{{ $company }}، من {{ $range->from() }} إلى {{ $range->to() }}@if ($label)، {{ $label }}@endif</p></div>
+    <span class="lx-ico" aria-hidden="true">🧾</span><div><h2>{{ $def->documents }} خلف الرقم</h2><p>{{ $company }}، من {{ $range->from() }} إلى {{ $range->to() }}@if ($within)، {{ $within }}@endif @if ($label)، {{ $label }}@endif</p></div>
     <div class="spacer"></div><a class="btn ghost sm" href="{{ $back }}">العودة إلى المقارنة</a>
 </div>
 <p class="sl-sum"><span>{{ $def->label }} من هذه المستندات</span> @if ($total !== null)<b><bdi dir="ltr">{{ $total }}</bdi> <small>{{ $currency }}</small></b>@else<b class="nil">غير متاح: سعرُ صرفٍ ناقص</b>@endif</p>

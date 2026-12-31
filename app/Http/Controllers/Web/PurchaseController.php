@@ -7,6 +7,8 @@ use App\Models\FinDocument;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Support\Assets\PurchaseFlow;
+use App\Support\Insights\Sales\SalesScreen;
+use App\Support\Metrics\Commerce\VendorOrders;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Http\Request;
@@ -24,7 +26,12 @@ class PurchaseController extends Controller
         abort_unless(hub_can(auth()->user(), 'suppliers', 'v'), 403, 'تقييم الموردين يتطلب صلاحية رؤية الموردين');
         hub_org_analytics_guard();
 
-        return view('supplier_scores', ['d' => hub_supplier_scores((bool) request()->query('fresh'))]);
+        $companies = VendorOrders::companies(auth()->user());
+        $asked = SalesScreen::word(request()->query(), 'company');
+        abort_if($asked !== '' && ! isset($companies[$asked]), 404);
+        $company = $asked !== '' ? $asked : (isset($companies[$c = (string) session('hub.company')]) ? $c : (string) array_key_first($companies));
+
+        return view('supplier_scores', ['d' => hub_supplier_scores((bool) request()->query('fresh')), 'companies' => $companies, 'company' => $company, 'odoo' => $company === '' ? null : VendorOrders::read(auth()->user(), $company)]);
     }
 
     /** أمر شراء قابل للطباعة (A4) */

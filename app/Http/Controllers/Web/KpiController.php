@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\KpiDef;
+use App\Support\Insights\FigureKpi;
 use App\Support\Insights\KpiMath;
 use Illuminate\Http\Request;
 
@@ -99,6 +100,7 @@ class KpiController extends Controller
             'ideas'    => \App\Support\Ai\Kpi\KpiInsights::ideas(),
             'aiKpi'    => \App\Support\Ai\Kpi\KpiInsights::ready(),
             'catalog' => $this->catalog(),
+            'figures' => FigureKpi::offers(auth()->user()),
             'editing' => $editing,
             // Permissions 360 · 06.3 — دليلُ أسماءِ المستخدمين صلاحيةُ الموارد (hr:v) لا
             // لوحاتِ KPI: حاملُ المجموعةِ التحليليّةِ بلا hr:v يرى الأرقامَ لا دليلَ الأسماء
@@ -131,8 +133,8 @@ class KpiController extends Controller
         $this->gate();
         $k = KpiDef::findOrFail($id);
         // النموذجُ لا يعرض له الحقلَ المحجوب، فحفظُه كان سيُسقطه من معادلةٍ يقرؤها غيرُه
-        abort_if(in_array(KpiMath::HIDDEN, KpiMath::bars((array) $k->formula, auth()->user()), true), 422,
-            'هذا المؤشر محسوب من حقل محجوب عن دورك، فلا يُعدَّل من حسابك');
+        abort_if(array_intersect([KpiMath::HIDDEN, FigureKpi::HIDDEN], KpiMath::bars((array) $k->formula, auth()->user())) !== [], 422,
+            'هذا المؤشر محسوب مما لا تراه، فلا يُعدَّل من حسابك');
         $d = $this->validated($r);
         // هدفٌ لم يُعرض عليه لا يمحوه حفظُه فارغاً
         if (blank($d['target'] ?? null) && $k->target !== null && \App\Support\Insights\KpiCentre::target($k) === null) {
@@ -302,41 +304,37 @@ class KpiController extends Controller
             // خطُّ الأساس **قياسٌ** يضبطه `hub:kpis-baseline` لا اختيارٌ يُدَّعى
             'target_basis' => ['nullable', 'in:policy,manual'],
             'target_note'  => ['nullable', 'string', 'max:300'],
-            'a_agg'    => ['required', 'in:count,sum,avg'],
-            'a_module' => ['required', 'string', 'max:60'],
+            'a_agg'    => ['required', 'in:count,sum,avg,figure'],
+            'a_module' => ['nullable', 'required_unless:a_agg,figure', 'string', 'max:60'],
             'a_col'    => ['nullable', 'string', 'max:60'],
             'a_st'     => ['nullable', 'string', 'max:120'],
             'combine'  => ['required', 'in:none,ratio_pct,ratio,diff,sum'],
-            'b_agg'    => ['nullable', 'in:count,sum,avg'],
+            'b_agg'    => ['nullable', 'in:count,sum,avg,figure'],
             'b_module' => ['nullable', 'string', 'max:60'],
             'b_col'    => ['nullable', 'string', 'max:60'],
             'b_st'     => ['nullable', 'string', 'max:120'],
+            'a_fig' => $fig = ['nullable', 'string', 'max:60'], 'a_company' => $fig, 'a_span' => $fig,
+            'b_fig' => $fig, 'b_company' => $fig, 'b_span' => $fig,
         ]);
+    }
+
+    /** مقياسٌ واحد من مدخلاته: وحدتُه مسجَّلةٌ ومرئية، وحالتُه من سجلّها (فلترٌ ميّتٌ يُولد رقماً كاذباً) */
+    private function side(array $d, string $p, string $state): array
+    {
+        if (($d["{$p}_agg"] ?? null) === FigureKpi::AGG) return FigureKpi::side(auth()->user(), (string) ($d["{$p}_fig"] ?? ''), (string) ($d["{$p}_company"] ?? ''), (string) ($d["{$p}_span"] ?? ''));
+        $module = (string) ($d["{$p}_module"] ?? '');
+        abort_unless(hub_mod($module) && hub_can(auth()->user(), $module, 'v'), 422, $p === 'a' ? 'اختر وحدة المقياس الأول' : 'اختر وحدة المقياس الثاني');
+        $st = (string) ($d["{$p}_st"] ?? '');
+        abort_unless($this->stateOk($module, $st), 422, $state . ' «' . trim(hub_str($st)) . '» ليست من خيارات هذه الوحدة — اختر حالةً من قائمتها');
+
+        return ['agg' => $d["{$p}_agg"] ?: 'count', 'module' => $module, 'col' => $d["{$p}_col"] ?? null, 'st' => $st];
     }
 
     /** الحقول المحفوظة من مدخلاتٍ محقّقة — واحدةٌ للإضافة والتعديل فلا يفترقان */
     protected function attrs(array $d, ?KpiDef $existing = null): array
     {
-        // الوحدات لا بد أن تكون مسجَّلة ومرئية — نفس حارس المقياس
-        abort_unless(hub_mod($d['a_module']) && hub_can(auth()->user(), $d['a_module'], 'v'), 422);
-        // ...والحالةُ لا بد أن تكون في سجلّ وحدتها: فلترٌ ميّتٌ يُولد رقماً كاذباً
-        abort_unless($this->stateOk($d['a_module'], $d['a_st'] ?? null), 422,
-            'الحالة «' . trim(hub_str($d['a_st'] ?? '')) . '» ليست من خيارات هذه الوحدة — اختر حالةً من قائمتها');
-
-        $formula = [
-            'a' => ['agg' => $d['a_agg'], 'module' => $d['a_module'],
-                    'col' => $d['a_col'] ?? null, 'st' => $d['a_st'] ?? ''],
-            'combine' => $d['combine'],
-        ];
-
-        if ($d['combine'] !== 'none') {
-            abort_unless(($d['b_module'] ?? null) && hub_mod($d['b_module']) && hub_can(auth()->user(), $d['b_module'], 'v'),
-                422, 'اختر وحدة المقياس الثاني');
-            abort_unless($this->stateOk($d['b_module'], $d['b_st'] ?? null), 422,
-                'حالةُ المقياس الثاني ليست من خيارات وحدته — اختر حالةً من قائمتها');
-            $formula['b'] = ['agg' => $d['b_agg'] ?: 'count', 'module' => $d['b_module'],
-                             'col' => $d['b_col'] ?? null, 'st' => $d['b_st'] ?? ''];
-        }
+        $formula = ['a' => $this->side($d, 'a', 'الحالة'), 'combine' => $d['combine']];
+        if ($d['combine'] !== 'none') $formula['b'] = $this->side($d, 'b', 'حالةُ المقياس الثاني');
 
         abort_unless(KpiMath::bars($formula, auth()->user()) === [], 422, 'الحقل المختار محجوب عن دورك — اختر حقلاً تراه');
 

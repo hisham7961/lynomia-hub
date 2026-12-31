@@ -19,6 +19,8 @@ final class OneCause
         'sec.finding:audit_chain' => 'audit.chain',
         'fin.overdue:*' => 'fin:*:due',
         'expiry:fin:*:due' => 'fin:*:due',
+        'expiry:compliance:*:due' => 'compliance:*:due',
+        'expiry:obligations:*:due' => 'obligations:*:due',
         'okr.*' => 'okrs:*:due',
         'expiry:okrs:*:due' => 'okrs:*:due',
     ];

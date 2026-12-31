@@ -27,7 +27,7 @@ final class SalesFacts
     public const CUSTOMER = 'coalesce(c.commercial_odoo_id, d.partner_odoo_id)';
 
     /** @param Collection<int, OdooCompany> $sources */
-    public function __construct(private readonly MetricDefinition $metric, private readonly Collection $sources, public readonly string $currency, private readonly CurrencyConverter $converter)
+    public function __construct(private readonly MetricDefinition $metric, private readonly Collection $sources, public readonly string $currency, private readonly CurrencyConverter $converter, private readonly ?string $within = null)
     {
     }
 
@@ -52,7 +52,8 @@ final class SalesFacts
         $q = DB::table(($this->invoiced() ? 'odoo_invoices' : 'odoo_sales_orders') . ' as d')
             ->whereIn('d.odoo_company_id', $this->sources->pluck('id')->all())->whereNull('d.removed_at')
             // حدٌّ أعلى مفتوح: SQLite يحفظ التاريخَ نصّاً وقد يحمل وقتاً
-            ->where($day, '>=', $range->from())->where($day, '<', $range->end->addDay()->toDateString());
+            ->where($day, '>=', $range->from())->where($day, '<', $range->end->addDay()->toDateString())
+            ->when($this->within !== null, fn (Builder $q) => $this->narrow($q, 'channel', (string) $this->within));
 
         return $this->invoiced()
             ? $q->where('d.state', 'posted')->whereIn('d.move_type', ['out_invoice', 'out_refund'])

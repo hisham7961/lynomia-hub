@@ -61,7 +61,7 @@ final class SalesMetrics
             return SalesAnswer::unavailable($q, Unavailable::CURRENCY_UNKNOWN, null, $w['period'], $w['before'], $w['through']);
         }
 
-        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()));
+        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()), $q->within);
         $now = $facts->total($w['period']);
         $before = $w['before_known'] ? $facts->total($w['before']) : null;
         $mNow = self::metric($now);

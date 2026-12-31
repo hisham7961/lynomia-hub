@@ -4173,7 +4173,7 @@ if (! function_exists('hub_kpi_explain')) {
         // `$arr['x']` على مصفوفة، و`(string) $arr` — كلاهما يرمي، وصفٌّ واحد
         // مشوّه كان يُعطّل `/kpis` واللوحة الرئيسية **لكل المستخدمين**.
         $one = function ($m) {
-            if (! is_array($m)) return '—';
+            if (! is_array($m) || \App\Support\Insights\FigureKpi::is($m)) return \App\Support\Insights\FigureKpi::words($m) ?? '—';
             $def = hub_mod(hub_str($m['module'] ?? ''));
             if (! $def) return 'وحدة غير معروفة';
             $aggKey = hub_str($m['agg'] ?? 'count');

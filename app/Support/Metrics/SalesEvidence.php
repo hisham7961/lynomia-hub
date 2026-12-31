@@ -20,21 +20,22 @@ final class SalesEvidence
     public const PER_PAGE = 50;
 
     /**
-     * @return array{rows: LengthAwarePaginator, label: ?string, total: ?string, currency: string, customers: bool}|null null = لا مصدرَ ضمن ما يراه
+     * @return array{rows: LengthAwarePaginator, label: ?string, within: ?string, total: ?string, currency: string, customers: bool}|null null = لا مصدرَ ضمن ما يراه
      *
      * @throws \InvalidArgumentException لمفتاحِ مجموعةٍ غيرِ صحيح
      */
-    public static function page(?User $u, string $metric, string $companyId, DateRange $range, ?string $by = null, ?string $group = null, int $page = 1): ?array
+    public static function page(?User $u, string $metric, string $companyId, DateRange $range, ?string $by = null, ?string $group = null, int $page = 1, ?string $within = null): ?array
     {
         $def = MetricRegistry::get($metric);
         if ($group !== null && ($by === null || ! in_array($by, $def->dimensions, true))) throw new \InvalidArgumentException('تفصيلٌ غيرُ متاح');
+        if ($within !== null && (preg_match(SalesQuestion::CHANNEL, $within) !== 1 || ! in_array('channel', $def->dimensions, true))) throw new \InvalidArgumentException('قناةٌ غيرُ معروفة');
         $sources = MirrorScope::sources($u, [$companyId]);
         if ($sources->isEmpty() || ! hub_can($u, $def->permission, 'v')) return null;
         $customers = MirrorScope::seesCustomers($u);
         if ($group !== null && $by === 'customer' && ! $customers) return null;   // المفتاحُ وحدَه يقول مَن اشترى
 
         if (($currency = SalesMetrics::currencyOf($sources)) === null) return null;
-        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()));
+        $facts = new SalesFacts($def, $sources, $currency, new CurrencyConverter(new HubExchangeRates()), $within);
         $invoiced = $metric === MetricRegistry::INVOICED;
         $byLines = $facts->fromLines($group === null ? null : $by);
         $day = $invoiced ? 'd.invoice_day' : 'd.order_day';
@@ -80,6 +81,7 @@ final class SalesEvidence
             'rows' => new LengthAwarePaginator($items, $count, self::PER_PAGE, $page),
             'label' => $group === null ? null : ($by === 'customer' && $count === 0 ? 'عميل' : $facts->labels((string) $by, [$group])[$group]),
             'total' => $sum === null ? Money::zero($currency)->forHumans() : ($sum->isComplete() ? $sum->total()->forHumans() : null),
+            'within' => $within === null ? null : $facts->labels('channel', [$within])[$within],
             'currency' => CurrencyCode::label($currency),
             'customers' => $customers,
         ];

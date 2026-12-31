@@ -31,13 +31,19 @@ final class LedgerEvidence
         [$account, $section] = [$open['account'] ?? null, $open['section'] ?? null];
         if (($account === null) === ($section === null)) throw new \InvalidArgumentException('حدّد حساباً أو قسماً');
         if ($account !== null && preg_match('/^([0-9a-f-]{36}):(\d{1,18})$/', $account, $m) !== 1) throw new \InvalidArgumentException('حسابٌ غيرُ معروف');
-        if ($section !== null && $section !== AccountKinds::UNPLACED) self::kinds($section);
+        $tax = $section !== null && str_starts_with($section, Tax\RecordedTax::OPEN);
+        if ($tax) {
+            Tax\RecordedTax::opened($b, (string) $section);
+            if (($open['from'] ?? null) === null) throw new \InvalidArgumentException('الضريبةُ المسجَّلةُ لفترة');
+        } elseif ($section !== null && $section !== AccountKinds::UNPLACED) {
+            self::kinds($section);
+        }
 
         // نافذةُ القائمة نفسُها: من يومٍ إلى يوم، أو الرصيدُ في نهاية يوم
         $w = ($open['from'] ?? null) === null ? $b->at('books', $open['to']) : $b->during('books', DateRange::of($open['from'], $open['to'], 'days'));
-        if (! $b->cash && ! self::besideCash($b, $account, $section, $open)) $w = $b->withCash($w);
+        if (! $tax && ! $b->cash && ! self::besideCash($b, $account, $section, $open)) $w = $b->withCash($w);
         // سطورٌ فيها ضريبةٌ محجوبة، أو من نوعٍ جُمع لأجلها
-        if ($w->stop === null && Tax\HiddenTax::closes($b, $account, $section === null ? null : ($section === AccountKinds::UNPLACED ? [''] : self::kinds($section)))) $w = Tax\HiddenTax::stopped($w);
+        if ($w->stop === null && ! $tax && Tax\HiddenTax::closes($b, $account, $section === null ? null : ($section === AccountKinds::UNPLACED ? [''] : self::kinds($section)))) $w = Tax\HiddenTax::stopped($w);
         $out = ['state' => $w->stop ?? 'ok', 'reason' => $w->stop === null ? null : Unavailable::text($w->stop, $w->detail), 'notes' => $w->notes, 'complete_through' => $w->through,
             'label' => self::label($b, $account, $section), 'debit' => null, 'credit' => null, 'total' => null, 'rows' => new LengthAwarePaginator([], 0, $per, $page)];
         if ($w->stop !== null) return $out;
@@ -51,6 +57,8 @@ final class LedgerEvidence
             if ($account !== null) {
                 if ($m[1] !== (string) $s->id) continue;
                 (int) $m[2] === 0 ? $q->whereNull('l.account_odoo_id') : $q->where('l.account_odoo_id', (int) $m[2]);
+            } elseif ($tax) {
+                Tax\RecordedTax::narrow($b, $s, $q, (string) $section, (string) $open['from'], $open['to']);
             } else {
                 self::section($b, $s, $q, (string) $section);
             }
@@ -135,6 +143,7 @@ final class LedgerEvidence
 
         return match (true) {
             $section === AccountKinds::UNPLACED => 'حساباتٌ بلا موضع',
+            str_starts_with((string) $section, Tax\RecordedTax::OPEN) => Tax\RecordedTax::heading(Tax\RecordedTax::opened($b, (string) $section)[0]),
             str_starts_with((string) $section, 'kind:') => AccountKinds::label(substr((string) $section, 5)),
             default => AccountKinds::RESULT[$section][0] ?? AccountKinds::BALANCE[$section] ?? (string) $section,
         };

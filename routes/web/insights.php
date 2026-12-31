@@ -158,6 +158,7 @@ use Illuminate\Support\Facades\Route;
         Route::get('lines', 'lines')->name('lines');
         Route::get('receipts', 'receipts')->name('receipts');
         Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
+        Route::post('holds', 'hold')->middleware('throttle:30,1,cash-holds')->name('hold');
     });
     // إقفالُ الفترات بتوقيع شخصين. الحارسُ `Closings::denied`، والقفلُ نفسُه على النموذج في `PeriodLock`
     Route::get('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'index'])->name('closing.index');

@@ -31,6 +31,7 @@
 @if (! $choices['records'])<p>لا فكرةَ ولا تغييرَ ولا مهمةَ تقرؤها هنا لم يبدأ تنفيذُها. خطُّ الأساس يُكتب قبل أن يبدأ.</p>
 @elseif (! $choices['gauges'])<p>لا مقياسَ يقرأ حسابُك أرقامَه على الشركة كلِّها. يصلح رقمٌ ماليّ، أو مؤشرٌ يُحسب من السجلات، أو نتيجةٌ رئيسيةٌ مصدرُها سجلات.</p>
 @else<p>اختر السجلَّ والمقياس. يقرأ Hub خطَّ الأساس الآن، ثم يقرأ المقياسَ نفسَه بعد التنفيذ بالأيام التي تختارها.</p>
+    @if ($lessons)<details class="wq-more" open><summary>ماذا تعلّمنا من قبل</summary><ul class="wq-acted">@foreach ($lessons as $l)<li><span>{{ $l['said'] }}</span><small><a href="{{ route('value.show', $l['id']) }}">{{ $l['name'] }}</a></small></li>@endforeach</ul></details>@endif
     <form method="POST" action="{{ route('value.act') }}" class="sl-task">@csrf<input type="hidden" name="do" value="open"><input type="hidden" name="company" value="{{ $company }}">
         <label class="wide">ما الذي نحسّنه؟<input class="inp" name="name" maxlength="160" required value="{{ $was('name') }}" placeholder="تقصير الرد على التذاكر"></label>
         <label>السجلُّ الذي ينفّذه<select class="inp" name="on" required><option value="">اختر</option>@foreach ($choices['records'] as $m => $some)<optgroup label="{{ ['tasks' => 'مهام', 'changes' => 'تغييرات', 'ideas' => 'أفكار'][$m] }}">@foreach ($some as $id => $title)<option value="{{ $m }}:{{ $id }}" @selected($was('on', $on) === "{$m}:{$id}")>{{ \Illuminate\Support\Str::limit($title, 90) }}</option>@endforeach</optgroup>@endforeach</select></label>
