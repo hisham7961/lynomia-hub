@@ -169,7 +169,7 @@ class Quote extends Model
     {
         if (! SchemaCache::hasTable('quote_numbers')) return self::nextDocNo();
         // الصفُّ يُصنع قبل القفل لا بعده: قفلُ صفٍّ غيرِ موجود يتعاطل فيه اثنان
-        if (! DB::table('quote_numbers')->where('id', 1)->exists()) DB::table('quote_numbers')->insertOrIgnore(['id' => 1]);
+        if (! DB::table('quote_numbers')->where('id', 1)->exists()) DB::table('quote_numbers')->upsert(['id' => 1], ['id'], ['id']);   // يقفل الصفَّ كاملاً، و«تجاهل» يقفله مشتركاً فيتعاطلان
         $last = DB::table('quote_numbers')->where('id', 1)->lockForUpdate()->first(['last']);
         // وما أخذه من سبقنا يُقرأ من العدّاد: قد لا تراه معاملةٌ أوسعُ بدأت قبله
         $no = self::nextDocNo((string) ($last->last ?? ''));
