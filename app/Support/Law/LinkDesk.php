@@ -42,7 +42,7 @@ final class LinkDesk
             self::refuse($live !== null, 'company', 'لهذه الشركة كيانٌ آخر. أنهِ ربطَه أولاً.');
             self::refuse(LegalEntity::whereKey($e->id)->value('status') === 'dissolved', 'company', 'الكيانُ منحلّ، فلا تُربط به شركةٌ جديدة.');
             if ($asks) StepUp::demand('action:law:propose');
-            $l = LegalEntityCompany::create(['legal_entity_id' => $e->id, 'company_id' => $companyId, 'basis' => hub_fit(trim((string) $basis) ?: null, 500), 'created_by' => $by->id]);
+            $l = LegalEntityCompany::create(['legal_entity_id' => $e->id, 'company_id' => $companyId, 'basis' => hub_fit(trim((string) $basis) ?: null, 500), 'created_by' => $by->id] + (hub_has_col('legal_entity_companies', 'company_said') ? ['company_said' => self::identity(Company::findOrFail($companyId))] : []));
             self::log($l, $e, 'اقتراح');
 
             return $l;
@@ -62,7 +62,7 @@ final class LinkDesk
             // فتحته شركتُه، فانتهت منحةُ من بدأه
             foreach (LegalEntityGrant::where('legal_entity_id', $e->id)->where('kind', 'creator')->whereNull('revoked_at')->orderBy('id')->get() as $g) $g->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => 'رُبط الكيانُ بشركته، فيصله من يقرأ ملفَّها.']);
             self::log($l, $e, 'تحقُّق');
-            LawLog::ownerDecidedOwn($by, $l, $e, 'تحقُّق من الربط بـ' . (string) $l->company?->getAttribute('name_ar'));
+            LawLog::ownerDecidedOwn($by, $l, $e, 'تحقُّق من الربط بـ' . (string) $l->company?->getAttribute('name_ar'), Hands::onLink($l));
 
             return $l;
         });
@@ -91,7 +91,13 @@ final class LinkDesk
         $c = Company::withTrashed()->findOrFail($l->company_id);
         $e = $l->entity()->firstOrFail();
 
-        return hash_hmac('sha256', json_encode([(string) $l->id, array_values(EntityDesk::said($e)), array_map(fn (string $f) => $c->getAttribute($f) === null ? null : (string) $c->getAttribute($f), self::OF_COMPANY)], JSON_THROW_ON_ERROR), (string) config('app.key'));
+        return hash_hmac('sha256', json_encode([(string) $l->id, array_values(EntityDesk::said($e)), array_values(self::identity($c))], JSON_THROW_ON_ERROR), (string) config('app.key'));
+    }
+
+    /** هويّةُ الشركة كما في صفحتها @return array<string, ?string> */
+    public static function identity(Company $c): array
+    {
+        return array_combine(self::OF_COMPANY, array_map(fn (string $f) => $c->getAttribute($f) === null ? null : (string) $c->getAttribute($f), self::OF_COMPANY));
     }
 
     /** لماذا لا يتحقّق هذا الشخصُ من هذا الربط؟ null = يتحقّق */

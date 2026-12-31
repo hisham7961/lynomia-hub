@@ -1291,12 +1291,6 @@ parameters:
 			path: app/Support/Security/IdentityRisk.php
 
 		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,stdClass\>\:\:filter\(\) expects \(callable\(stdClass, int\)\: bool\)\|null, Closure\(App\\Models\\User\)\: bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Support/Security/PermissionInspector.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1

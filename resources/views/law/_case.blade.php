@@ -21,7 +21,7 @@
     @foreach ($k['totals'] as $cur => $t)<p class="lw-sum"><b class="mono">{{ SpendPaper::say($t['paid'], $cur) }}</b> دُفعت@if (trim($t['owed'], '0.') !== '')، و<b class="mono">{{ SpendPaper::say($t['owed'], $cur) }}</b> مستحقّةٌ لم تُدفع بعد@endif</p>@endforeach
     @if ($k['unseen'])<p class="wq-nil">ولا يدخل في هذا {{ Counted::of($k['unseen'], 'document') }} لا يظهر لحسابك.</p>@endif
     @if ($k['lines'])<ul class="lw-l">@foreach ($k['lines'] as $l)
-        <li class="lw-f"><div><b>{{ $l['kind'] }}</b><small>{{ implode('، ', array_filter([$l['day'], $l['note'], $l['by'] ? 'كتبها ' . $l['by'] : null])) }}</small>@if ($l['why'])<small>{{ $l['why'] }}</small>@endif</div>
+        <li class="lw-f"><div><b>{{ $l['kind'] }}</b><small>@foreach (array_values(array_filter([$l['day'], $l['note'], $l['by'] ? 'كتبها ' . $l['by'] : null])) as $x){{ $loop->first ? '' : '، ' }}<bdi>{{ $x }}</bdi>@endforeach</small>@if ($l['why'])<small>{{ $l['why'] }}</small>@endif</div>
             <small>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['label'] }}</bdi></a>@else<bdi>{{ $l['doc']['label'] }}</bdi>@endif @elseif ($l['state'] === 'word')<span class="bdg g">بلا مستند</span>@endif
                 @if ($l['why'] === null)@if (trim($l['paid'], '0.') !== '' || $l['state'] === 'paid')<b class="mono">{{ SpendPaper::say($l['paid'], $l['currency']) }}</b> دُفعت@endif @if (trim($l['owed'], '0.') !== '')@if (trim($l['paid'], '0.') !== '')و@endif<b class="mono">{{ SpendPaper::say($l['owed'], $l['currency']) }}</b> مستحقّة@endif @endif</small>
             @if ($p['mayWrite'])<details class="wq-more" @if (old('line') === $l['id'] || $was === $l['id']) open @endif><summary>{{ $l['state'] === 'word' ? 'وصل مستندُها أو أزلها' : 'أزلها' }}</summary>
@@ -31,11 +31,11 @@
     @if ($p['mayWrite'])
     <div class="wq-do">
         @if ($p['documents'])<details class="wq-more" @if (old('do') === 'add' && ! $was && old('document')) open @endif><summary>اربط مستنداً ماليّاً</summary><form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="add">
-            @include('law._cost_kind')
+            @include('law._cost_kind', ['mine' => ! (old('do') === 'add' && ! old('document'))])
             <label class="wide">المستند<select class="inp" name="document" id="f-document" required><option value="">اختر</option>@foreach ($p['documents'] as $id => $d)<option value="{{ $id }}" @selected(old('document') === (string) $id)>{{ $d }}</option>@endforeach</select></label>
             @include('law._cost_apart')<p class="wide"><button class="btn p">اربطه</button></p></form></details>@endif
         <details class="wq-more" @if (old('do') === 'add' && ! old('document')) open @endif><summary>دُفعت بلا مستند</summary><form method="POST" action="{{ $post }}" class="sl-task">@csrf<input type="hidden" name="do" value="add">
-            @include('law._cost_kind')
+            @include('law._cost_kind', ['mine' => (old('do') === 'add' && ! old('document')) || ! $p['documents']])
             <label>المبلغ<input class="inp mono" name="amount" id="f-amount" inputmode="decimal" value="{{ old('amount') }}" required></label>
             <label>العملة<select class="inp" name="currency" id="f-currency" required><option value="">اختر</option>@foreach (collect(hub_mod('cases')['fields'])->firstWhere('key', 'currency')['options'] as $o)<option value="{{ $o }}" @selected(old('currency') === $o)>{{ $o }}</option>@endforeach</select></label>
             <label>يومُ الدفع<input class="inp mono" type="date" name="spent_on" id="f-spent_on" max="{{ today()->toDateString() }}" value="{{ old('spent_on') }}" required></label>

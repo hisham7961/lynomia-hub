@@ -6,10 +6,10 @@
 
 @if ($entities->isNotEmpty())
 <div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">الكيان</th><th scope="col">الدولة</th><th scope="col">الحال</th><th scope="col">شركاتُه</th></tr></thead><tbody>
-    @foreach ($entities as $e)<tr><td><a href="{{ route('law.entity', $e->id) }}">{{ EntityScope::name(auth()->user(), $e) }}</a>@if ($e->form && ! in_array('form', $hidden, true))<small class="sub cb-l">{{ $e->form }}</small>@endif</td>
-        <td>@if (in_array('country', $hidden, true))•••@else{{ Countries::name($e->country) }}@if ($e->place)<small class="sub cb-l">{{ $e->place }}</small>@endif @endif</td>
+    @foreach ($entities as $e)<tr><td><div class="lw-c"><a href="{{ route('law.entity', $e->id) }}"><bdi>{{ EntityScope::name(auth()->user(), $e) }}</bdi></a>@if ($e->form && ! in_array('form', $hidden, true))<small class="sub cb-l">{{ $e->form }}</small>@endif</div></td>
+        <td><div class="lw-c">@if (in_array('country', $hidden, true))•••@else{{ Countries::name($e->country) }}@if ($e->place)<small class="sub cb-l">{{ $e->place }}</small>@endif @endif</div></td>
         <td>{{ $e->kind === 'planned' ? LegalEntity::KINDS['planned'] : LegalEntity::STATUSES[$e->status] }}</td>
-        <td>@forelse ($e->links as $l)<span class="cb-l">{{ $companies[$l->company_id] ?? 'شركةٌ لا تظهر لحسابك' }}@if ($l->state === 'proposed') <span class="bdg wn">ينتظر التحقق</span>@endif</span>@empty<span class="sub">غيرُ مربوطٍ بشركة</span>@endforelse</td></tr>@endforeach</tbody></table></div>
+        <td><div class="lw-c">@forelse ($e->links as $l)<span class="cb-l">{{ $companies[$l->company_id] ?? 'شركةٌ لا تظهر لحسابك' }}@if ($l->state === 'proposed') <span class="bdg wn">ينتظر التحقق</span>@endif</span>@empty<span class="sub">غيرُ مربوطٍ بشركة</span>@endforelse</div></td></tr>@endforeach</tbody></table></div>
 @endif
 
 @if ($without)

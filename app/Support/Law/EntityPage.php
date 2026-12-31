@@ -72,7 +72,7 @@ final class EntityPage
         foreach ($rows as $l) {
             $sees = isset($names[$l->company_id]) && $l->company !== null;
             $out[] = ['link' => $l, 'company' => $names[$l->company_id] ?? null, 'theirs' => $sees ? EntityDesk::fromCompany($u, $l->company) : [], 'differences' => $sees ? EntityDesk::differences($u, $e, $l->company) : [],
-                'by' => $who[$l->created_by] ?? null, 'why' => LinkDesk::unverifiable($u, $l), 'seen' => LinkDesk::seen($l)];
+                'by' => $who[$l->created_by] ?? null, 'why' => LinkDesk::unverifiable($u, $l), 'unknown' => Hands::unknown($l), 'seen' => LinkDesk::seen($l)];
         }
 
         return $out;
