@@ -18,19 +18,19 @@ final class Payee
      *
      * @param  Collection<string, LegalEntityFact>  $held  حصصُ الكيان كلُّها بمعرّفاتها
      * @param  array<string, string>  $today  حصصُ يوم القرار: الحصّةُ ⇒ مالكُها
-     * @return array{row: ?string, none: bool, weak: bool} الحصّةُ القائمة، أو فراغٌ لما لا يُعرف صاحبُه. و`none`: قال شخصٌ إنه ليس منهم. و`weak`: تبعت الحصّةَ وليس عليها ما يُثبت صاحبَها إلا اسمُه
+     * @return array{row: ?string, none: bool, weak: bool, sure: bool} الحصّةُ القائمة، أو فراغٌ لما لا يُعرف صاحبُه. و`none`: قال شخصٌ إنه ليس منهم. و`weak`: تبعت الحصّةَ وليس عليها ما يُثبت صاحبَها إلا اسمُه. و`sure`: يُثبته الملفُّ، فلا يُقال فيه قول
      */
     public static function of(LegalDividendPayment $p, Collection $held, array $today): array
     {
         $was = $held->get((string) $p->holding_id);
         $paid = array_filter(['holder_entity_id' => $p->paid_entity_id, 'identifier' => $p->numbered()]) + ($was?->said() ?? []);
         [$first, $weak] = self::follow((string) $p->holding_id, $paid, $held, $today);
-        if ($p->said_at === null) return ['row' => $first, 'none' => false, 'weak' => $weak];
-        $sure = $weak ? null : $first;
-        if ($p->said_holding_id === null) return ['row' => $sure, 'none' => $sure === null, 'weak' => false];
+        if ($p->said_at === null || ($first !== null && ! $weak)) return ['row' => $first, 'none' => false, 'weak' => $weak, 'sure' => $first !== null && ! $weak];
+        if ($p->said_holding_id === null) return ['row' => null, 'none' => true, 'weak' => false, 'sure' => false];
         $id = (string) $p->said_holding_id;
+        [$row, $weak] = self::follow($id, $held->get($id)?->said() ?? [], $held, $today);
 
-        return ['row' => self::follow($id, $held->get($id)?->said() ?? [], $held, $today)[0] ?? $sure, 'none' => false, 'weak' => false];
+        return ['row' => $row, 'none' => false, 'weak' => $weak, 'sure' => false];
     }
 
     /**
@@ -56,7 +56,7 @@ final class Payee
     }
 
     /**
-     * الحصّةُ نفسُها أو كيانُه أو رقمُه أولاً، ثم ما صارت إليه الحصّةُ وهي باسمه ولا يخالفه رقمٌ ولا كيان.
+     * الحصّةُ نفسُها أو كيانُه أو رقمُه أولاً، ثم ما صارت إليه الحصّةُ وهي باسمه ولا يخالفه رقمٌ ولا كيان. وإن قال رقمُه مالكاً وقالت حصّتُه غيرَه فلا يُعرف لمن هي.
      *
      * @param  array<string, string>  $paid  من دُفع له كما كُتب
      * @param  Collection<string, LegalEntityFact>  $held
@@ -68,7 +68,8 @@ final class Payee
         if (isset($today[$id])) return [$id, false];
         $said = fn (string $t) => $held->get($t)?->said() ?? [];
         $sure = array_values(array_filter(array_map(strval(...), array_keys($today)), fn (string $t) => Ownership::isSameHolder($paid, $said($t))));
-        $found = $sure !== [] ? $sure : array_values(array_filter(self::chain($id, $held, $today), fn (string $t) => ! Ownership::isAnotherHolder($paid, $said($t))));
+        $chain = self::chain($id, $held, $today);
+        $found = $sure !== [] ? [...$sure, ...$chain] : array_values(array_filter($chain, fn (string $t) => ! Ownership::isAnotherHolder($paid, $said($t))));
 
         return count(array_unique(array_map(fn (string $t) => $today[$t], $found))) === 1 ? [$found[0], $sure === []] : [null, false];
     }

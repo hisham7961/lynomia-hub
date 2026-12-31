@@ -180,7 +180,7 @@ final class Dividends
             self::refuse(! $now['mayTell'], 'line', 'ملّاكُ الكيان لا يظهرون لحسابك، فيقول لمن الدفعةُ من يقرؤهم.');
             $l = array_values(array_filter($now['lines'], fn (array $x) => $x['id'] === $id))[0];
             self::refuse($l['state'] === 'unseen', 'line', 'هذه الدفعةُ من مستندٍ لا يظهر لحسابك، فيقول لمن هي من يقرؤه.');
-            self::refuse(! $l['loose'] && ! $l['weak'] && $l['said'] === null, 'line', $l['why'] ?? 'هذه الدفعةُ معروفٌ لمن هي. إن كُتبت لغير صاحبها فأزلها واكتبها من جديد.');
+            self::refuse(! $l['tell'], 'line', $l['why'] ?? 'هذه الدفعةُ معروفٌ لمن هي. إن كُتبت لغير صاحبها فأزلها واكتبها من جديد.');
             $to = $owner === self::NONE ? null : (array_values(array_filter($now['owners'], fn (array $o) => in_array($owner, $o['ids'], true)))[0] ?? null);
             self::refuse($owner !== self::NONE && $to === null, 'to', 'اختر من القائمة لمن هي.');
             self::refuse($l['said'] !== null && ($to === null ? $l['none'] : $l['owner'] === $to['id']), 'to', 'هذا هو المكتوبُ عنها.');
@@ -251,8 +251,11 @@ final class Dividends
             $read = $p->fin_document_id === null ? ['state' => 'word', 'why' => null, 'day' => $p->paid_on?->toDateString(), 'currency' => Currency::canon($a->currency), 'paid' => (string) $p->amount, 'owed' => '0.000', 'doc' => null]
                 : SpendPaper::read($docs[$p->fin_document_id] ?? null, (string) $a->company_id, Currency::canon($a->currency));
 
+            $loose = $e !== null && $to['row'] === null && ! $to['none'] && $read['why'] === null;
+
             return ['id' => (string) $p->id, 'holding' => $id = $to['row'] ?? Payee::last((string) $p->holding_id, $held), 'owner' => $to['row'] === null ? null : $today[$to['row']], 'name' => $held->get($id)?->said()['name'] ?? null, 'reference' => $p->reference, 'by' => $who[$p->created_by] ?? null,
-                'none' => $e !== null && $to['none'], 'weak' => $e !== null && $to['weak'], 'loose' => $e !== null && $to['row'] === null && ! $to['none'] && $read['why'] === null,
+                'none' => $e !== null && $to['none'], 'weak' => $e !== null && $to['weak'], 'loose' => $loose,
+                'tell' => $e !== null && ! $to['sure'] && $read['state'] !== 'unseen' && ($loose || $to['weak'] || $p->said_at !== null),
                 'said' => $p->said_at === null || $e === null ? null : ['by' => $who[$p->said_by] ?? null, 'on' => $p->said_at->toDateString(), 'why' => $p->said_reason]] + $read;
         })->all();
         usort($out, fn (array $x, array $y) => [(string) $x['day'], $x['id']] <=> [(string) $y['day'], $y['id']]);

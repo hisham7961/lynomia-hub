@@ -200,7 +200,7 @@ final class LawShape
     {
         return ['why_not' => $d['because'] === null ? null : Dividends::WHY[$d['because']], 'currency' => $d['currency'], 'total' => $d['total'], 'left' => $d['left'], 'over' => $d['over'], 'unseen' => $d['unseen'], 'unattached' => $d['astray'], 'entity_id' => $d['entity'] === null ? null : (string) $d['entity']->id,
             'owners' => array_map(fn (array $o) => array_intersect_key($o, array_flip(['id', 'name', 'mark', 'share', 'due', 'paid', 'owed', 'left', 'over'])), $d['owners']),
-            'payments' => array_map(fn (array $l) => ['id' => $l['id'], 'owner_id' => $l['owner'], 'unattached' => $l['loose'], 'not_an_owner' => $l['none'], 'said' => $l['said'], 'name' => $l['name'], 'reference' => $l['reference'], 'by' => $l['by']] + self::spend($l), $d['lines'])];
+            'payments' => array_map(fn (array $l) => ['id' => $l['id'], 'owner_id' => $l['owner'], 'unattached' => $l['loose'], 'not_an_owner' => $l['none'], 'by_name_only' => $l['weak'], 'may_say_whose' => $l['tell'], 'said' => $l['said'], 'name' => $l['name'], 'reference' => $l['reference'], 'by' => $l['by']] + self::spend($l), $d['lines'])];
     }
 
     /** @return array<string, mixed> */
