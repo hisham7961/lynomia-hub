@@ -48,7 +48,7 @@
 @if ($live && $s['reads_invoices'])
 <section class="wq-box" aria-labelledby="tr-i"><h4 id="tr-i">{{ $s['side'] }} المربوطةُ بالعقد</h4>
 @if ($s['links'])<ul class="tr-l">@foreach ($s['links'] as $l)<li><span>@if ($l['doc'])@if ($l['doc']['url'])<a href="{{ $l['doc']['url'] }}"><bdi>{{ $l['doc']['no'] }}</bdi></a>@else<bdi>{{ $l['doc']['no'] }}</bdi>@endif <small class="sub">{{ $l['doc']['day'] ?? 'بلا تاريخ' }}، {{ $l['term'] ? $labels[$l['term']] : 'من العقد كلِّه' }}@if ($l['void']). لا تُحسب: {{ $l['void'] }}@endif</small>@else<small class="sub">فاتورةٌ لا تظهر لحسابك</small>@endif</span>
-    <b>@if ($l['doc'])<bdi dir="ltr">{{ $l['doc']['total'] }}</bdi>@endif</b>@if ($s['may_link'])<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="link" value="{{ $l['id'] }}"><button class="btn ghost sm" name="do" value="unlink">فُكّ الربط</button></form>@endif</li>@endforeach</ul>
+    <b>@if ($l['doc'])<bdi dir="ltr">{{ $l['doc']['total'] }}</bdi>@endif</b>@if ($s['may_link'] && $l['doc'])<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="link" value="{{ $l['id'] }}"><button class="btn ghost sm" name="do" value="unlink">فُكّ الربط</button></form>@endif</li>@endforeach</ul>
 @else<p class="wq-nil">لم تُربط به فاتورة.</p>@endif
 @if ($s['may_link'] && $s['offered'])
 <form method="POST" action="{{ $act }}" class="wq-invite">@csrf<label>الفاتورة<select class="inp" name="document" required><option value="">اختر</option>@foreach ($s['offered'] as $d)<option value="{{ $d['id'] }}" @selected(old('document') === $d['id'])>{{ $d['no'] }}، {{ $d['total'] }}@if ($d['day'])، {{ $d['day'] }}@endif</option>@endforeach</select></label>

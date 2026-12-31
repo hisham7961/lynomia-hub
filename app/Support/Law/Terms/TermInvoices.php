@@ -16,6 +16,8 @@ final class TermInvoices
 {
     public const OFFERED = 100;
 
+    private const OTHERS = 'لعميلٍ آخر';
+
     private const READS = ['no', 'kind', 'companyId', 'date', 'due', 'amount', 'tax', 'total', 'paid', 'currency', 'state'];
 
     public static function reads(User $u): bool
@@ -39,28 +41,37 @@ final class TermInvoices
             in_array((string) $d->state, (array) config('hub.fin.dead'), true) => '«' . $d->state . '»',
             ! in_array((string) $d->kind, self::side($c)['kinds'], true) => 'ليست من ' . self::side($c)['word'],
             (string) $d->company_id !== (string) $c->company_id => 'لشركةٍ أخرى',
-            filled($c->client_id) && filled($d->client_id) && (string) $d->client_id !== (string) $c->client_id => 'لعميلٍ آخر',
+            filled($c->client_id) && filled($d->client_id) && (string) $d->client_id !== (string) $c->client_id => self::OTHERS,
             default => null,
         };
     }
 
     /**
-     * ما رُبط بالعقد. و`doc` فارغٌ حين لا يراه هذا الحساب.
+     * ما رُبط بكلِّ عقد. و`doc` فارغٌ حين لا يراه هذا الحساب.
      *
-     * @return list<array{link: ContractInvoice, doc: ?FinDocument, void: ?string}>
+     * @param  list<Contract>  $all
+     * @return array<string, list<array{link: ContractInvoice, doc: ?FinDocument, void: ?string}>>
      */
-    public static function linked(User $u, Contract $c): array
+    public static function linked(User $u, array $all): array
     {
-        $links = ContractInvoice::live()->where('contract_id', $c->id)->orderBy('created_at')->orderBy('id')->get();
-        $ids = $links->pluck('fin_document_id')->all();
-        $docs = $ids === [] || ! self::reads($u) ? [] : hub_scope(FinDocument::withTrashed()->whereIn('id', $ids), 'fin', $u)->orderBy('id')->get()->keyBy('id')->all();
-        $out = [];
+        $its = array_combine(array_map(fn (Contract $c) => (string) $c->id, $all), $all);
+        $links = $its === [] ? collect() : ContractInvoice::live()->whereIn('contract_id', array_keys($its))->orderBy('created_at')->orderBy('id')->get();
+        $docs = $links->isEmpty() || ! self::reads($u) ? [] : hub_scope(FinDocument::withTrashed()->whereIn('id', $links->pluck('fin_document_id')->all()), 'fin', $u)->orderBy('id')->get()->keyBy('id')->all();
+        $out = array_fill_keys(array_keys($its), []);
         foreach ($links as $l) {
             $d = $docs[(string) $l->fin_document_id] ?? null;
-            $out[] = ['link' => $l, 'doc' => $d, 'void' => $d === null ? null : self::unfit($d, $c)];
+            $void = $d === null ? null : self::unfit($d, $its[(string) $l->contract_id]);
+            // من حُجب عنه عميلُ الفاتورة لا يُقال له إنّها لغيره
+            $out[(string) $l->contract_id][] = ['link' => $l, 'doc' => $d, 'void' => $void === self::OTHERS && ! self::mayLink($u) ? 'ليست من هذا العقد' : $void];
         }
 
         return $out;
+    }
+
+    /** ربطٌ لم يعد عقدُه يقرؤها: حُذف العقدُ أو انتقل إلى شركةٍ أخرى. فلا يحبسها عن غيره */
+    public static function isAdrift(ContractInvoice $l, FinDocument $d): bool
+    {
+        return ! Contract::query()->whereKey($l->contract_id)->where('company_id', $d->company_id)->exists();
     }
 
     /**
@@ -73,7 +84,7 @@ final class TermInvoices
         if (! self::mayLink($u)) return [];
         $q = hub_scope(FinDocument::query(), 'fin', $u)->where('company_id', $c->company_id)->whereIn('kind', self::side($c)['kinds'])
             ->where(fn ($w) => $w->whereNull('state')->orWhereNotIn('state', (array) config('hub.fin.dead')))
-            ->whereNotIn('id', ContractInvoice::query()->whereNotNull('live_key')->select('live_key'));
+            ->whereNotIn('id', ContractInvoice::query()->whereNotNull('live_key')->whereIn('contract_id', Contract::query()->where('company_id', $c->company_id)->select('id'))->select('live_key'));
         if (filled($c->client_id) || filled($c->project_id)) $q->where(fn ($w) => $w->when(filled($c->client_id), fn ($x) => $x->orWhere('client_id', $c->client_id))->when(filled($c->project_id), fn ($x) => $x->orWhere('project_id', $c->project_id)));
         if (filled($c->client_id)) $q->where(fn ($w) => $w->whereNull('client_id')->orWhere('client_id', $c->client_id));
 

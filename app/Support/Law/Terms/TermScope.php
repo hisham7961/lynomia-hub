@@ -36,7 +36,7 @@ final class TermScope
     /** @return array<string, string> */
     public static function companies(?User $u): array
     {
-        if ($u === null || self::denied($u) !== null || ! SchemaCache::hasTable('contract_terms')) return [];
+        if ($u === null || self::denied($u) !== null || ! SchemaCache::hasTable('contract_invoices')) return [];
         $on = CompanyFeatures::onlyEnabled(self::FEATURE, hub_company_ids($u));
 
         return $on === [] ? [] : Company::query()->whereIn('id', $on)->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->map('strval')->all();
@@ -84,8 +84,10 @@ final class TermScope
     private static function open(User $u, $q): array
     {
         $out = [];
+        $all = $q->tap(fn ($x) => $x->orderByDesc('created_at')->orderBy('id'))->get();
+        DocumentPolicy::primeMemo($all->pluck('id'));
         /** @var Attachment $a */
-        foreach ($q->tap(fn ($x) => $x->orderByDesc('created_at')->orderBy('id'))->get() as $a) if (DocumentPolicy::allows($u, $a, 'preview')) $out[(string) $a->getKey()] = $a;
+        foreach ($all as $a) if (DocumentPolicy::allows($u, $a, 'preview')) $out[(string) $a->getKey()] = $a;
 
         return $out;
     }
