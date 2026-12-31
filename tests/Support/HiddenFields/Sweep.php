@@ -90,7 +90,8 @@ trait Sweep
 
     private function begin(): void
     {
-        ini_set('memory_limit', '1G');
+        // يرفع السقفَ ولا يخفضه: يبقى بعد هذا الاختبار لكلِّ ما يليه في العمليّة، فكان يُسقط الحزمةَ حيث لا سقفَ أصلاً
+        if (ini_parse_quantity((string) ini_get('memory_limit')) !== -1) ini_set('memory_limit', (string) max(ini_parse_quantity((string) ini_get('memory_limit')), 1 << 30));
         // البحثُ الفوريُّ يقطعه الوقت: على خادمٍ مزدحمٍ يعيد بعضَ نتائجه، فتختلف صفحتان لا يفرّقهما محجوب
         SearchController::$miniBudgetMs = PHP_INT_MAX;
         $this->beforeApplicationDestroyed(function () {
