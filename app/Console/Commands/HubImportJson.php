@@ -36,14 +36,14 @@ class HubImportJson extends Command
         $modules = config('hub.modules');
         $total = 0;
         $rejected = [];   // إعداداتٌ خالفت قاعدةَ الكتالوج فلم تُستعَد — تُقال لا تُبتلع
-        $accounts = [];   // حساباتٌ تغيّر حالُها بعد النسخة
 
         // **‎--truncate كان معلَناً ولا يُقرأ**: من يستعيد نسخةً ظنّاً أنها
         // تستبدل القاعدة كان يحصل على دمجٍ صامت — سجلاتٌ قديمة تبقى مختلطةً
         // بالمستعادة، فتتضاعف الفواتير ويعود عميلٌ حُذف عمداً.
         $truncate = (bool) $this->option('truncate');
+        $back = new \App\Support\Ops\BackupReturn($db);
 
-        DB::transaction(function () use ($db, $modules, &$total, $truncate, &$rejected, &$accounts) {
+        DB::transaction(function () use ($db, $modules, &$total, $truncate, &$rejected, $back) {
             if ($truncate) {
                 foreach ($modules as $key => $def) {
                     if ($key === 'users') continue;
@@ -58,14 +58,16 @@ class HubImportJson extends Command
 
             // الأدوار والمستخدمون أولاً (مراجع) — تاريخ الإنشاء لا يُداس عند التحديث
             foreach ((array) ($db['roles'] ?? []) as $r) {
-                $this->upsertRow('roles', (string) $r['id'], [
+                $row = [
                     'name' => $r['name'], 'is_owner' => (bool) ($r['all'] ?? false),
                     'scope' => $r['scope'] ?? 'proj',
                     'flags' => json_encode(collect($r)->only(array_keys(\App\Http\Controllers\Web\RoleController::FLAGS))),
                     'matrix' => json_encode($r['m'] ?? []),
                     'field_rules' => json_encode($r['fieldRules'] ?? []),
                     'created_at' => $r['_ca'] ?? now(), 'updated_at' => now(),
-                ]);
+                ];
+                $back->role($row, DB::table('roles')->where('id', (string) $r['id'])->first());
+                $this->upsertRow('roles', (string) $r['id'], $row);
             }
 
             $blank = $this->blank('users', $db, HubBackup::USER_COLUMNS);
@@ -98,10 +100,9 @@ class HubImportJson extends Command
                 if (array_key_exists('clients', $u)) $row['clients'] = json_encode($u['clients'] ?? []);
                 $row = array_intersect_key((array) ($u['_x'] ?? []), $known) + $row + $blank;
 
-                $now = DB::table('users')->where('id', (string) $u['id'])->first(['status', 'deleted_at']);
-                if ($now?->deleted_at) $accounts[] = "«{$row['name']}» حُذف بعد النسخة فيبقى محذوفاً";
-                elseif ($now && $now->status !== $row['status']) $accounts[] = "«{$row['name']}» كان «{$now->status}» وعاد «{$row['status']}»";
-
+                $now = DB::table('users')->where('id', (string) $u['id'])->first();
+                $row['email'] = $back->email((string) $u['id'], (string) $row['email'], $now?->email);
+                $back->account($row, $now);
                 $this->upsertRow('users', (string) $u['id'], $row);
             }
 
@@ -139,7 +140,7 @@ class HubImportJson extends Command
                     $chunk[] = array_intersect_key($rec + (array) ($row['_x'] ?? []) + $blank, $cols);
                 }
 
-                $total += $this->upsertUniform($def['table'], $chunk);
+                $total += $this->upsertUniform($def['table'], $back->ready($def['table'], $chunk));
                 $this->info("✓ {$def['label']}: " . count($chunk));
             }
 
@@ -147,10 +148,11 @@ class HubImportJson extends Command
             foreach ((array) ($db['_tables'] ?? []) as $t => $rows) {
                 if (! Schema::hasTable($t) || ! $rows) continue;
                 $cols = array_flip(Schema::getColumnListing($t));
-                $clean = array_map(fn ($r) => array_intersect_key((array) $r, $cols), (array) $rows);
+                $clean = $back->ready($t, array_values(array_map(fn ($r) => array_intersect_key((array) $r, $cols), (array) $rows)));
                 $total += $this->upsertUniform($t, $clean);
                 $this->info("✓ {$t}: " . count($clean));
             }
+            $back->settle($truncate);
 
             // **الإعدادات** (WP-9.2): كانت تُكتب هنا خاماً — بلا تحقّقٍ من
             // قواعد الكتالوج وبلا أثرِ تدقيقٍ إطلاقاً. فملفُّ نسخةٍ مُعدَّل كان
@@ -173,14 +175,15 @@ class HubImportJson extends Command
 
         $this->info("تم الاستيراد: $total سجل.");
         foreach ($rejected as $why) $this->warn('⚠️ إعدادٌ مرفوض ولم يُستعَد: ' . $why);
-        foreach ($accounts as $why) $this->warn('⚠️ راجِع الحساب: ' . $why);
+        foreach ($back->notes as $why) $this->warn('⚠️ ' . $why);
+        $back->mark($path, $total);
         if (empty($db['_meta']['columns'])) $this->warn('⚠️ نسخةٌ أُخذت قبل v2.635.4 لا تحمل أعمدةً خارج النماذج (عمليّةُ طلب الموافقة، ومفتاحُ القيد المرحَّل، وأوقاتُ الحضور): بقي منها ما في القاعدة، وما لم يكن فيها عاد فارغاً');
 
         // **سلسلةُ التدقيق بعد الاستعادة**: سجلاتُ `audits` تُستعاد ببصماتها القديمة
         // (`hash`/`prev_hash` من القاعدة المصدر) بينما رأسُ السلسلة (`audit_chain`)
         // لا يُستعاد — فتلتقي لينتان لا تتّصلان، ويُبلّغ مركزُ الأمان «انقطاعاً» بلا
         // عبثٍ وقع. المخرجُ الصريح: إعادةُ الوصل في سلسلةٍ واحدة.
-        if (! empty($db['_tables']['audits'])) {
+        if (! empty($db['_tables']['audits']) && ! $back->sameChain) {
             $this->warn('استُعيدت سجلاتُ التدقيق ببصماتها القديمة ورأسُ السلسلة لم يُستعَد — '
                 . 'شغّل `php artisan hub:audit-verify --rebuild` لإعادة وصلها في سلسلةٍ واحدة.');
         }

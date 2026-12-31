@@ -471,6 +471,21 @@ class VersionRestoreTest extends TestCase
         $this->assertSame(['في جيم', (string) $b->id], [$t->fresh()->subject, (string) $t->fresh()->company_id]);
     }
 
+    /** MySQL تقرّب ما يُكتب إلى منازل عموده، فلا يساوي المحفوظُ ما في اللقطة: كان الموقعُ لا يعود ويُنسب إلى «عمليّة» */
+    public function test_a_number_finer_than_its_column_comes_back(): void
+    {
+        $f = \App\Models\Facility::create(['name' => 'منشأة', 'lat' => 29.37591234567, 'lng' => 47.97741234567]);
+        $f->update(['lat' => 29.11111234567]);
+
+        $this->restore($f, 1)->assertSessionHas('ok', fn ($s) => ! str_contains($s, 'وبقي كما هو'));
+        $this->assertEqualsWithDelta(29.3759123, (float) DB::table('facilities')->where('id', $f->id)->value('lat'), 0.0000001);
+
+        // وما كتبته عمليّةٌ بلا نسخةٍ يبقى، ولو اختلف في آخر منازله
+        DB::table('facilities')->where('id', $f->id)->update(['lng' => 47.9774199]);
+        $this->restore($f, 2)->assertSessionHas('ok', fn ($s) => str_contains($s, 'خط الطول') && ! str_contains($s, 'خط العرض'));
+        $this->assertEqualsWithDelta(47.9774199, (float) DB::table('facilities')->where('id', $f->id)->value('lng'), 0.00000001);
+    }
+
     public function test_restoring_what_already_is_makes_no_version(): void
     {
         $t = Task::create(['title' => 'مهمة', 'project_id' => $this->project()->id]);
