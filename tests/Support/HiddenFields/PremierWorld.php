@@ -3,6 +3,12 @@
 namespace Tests\Support\HiddenFields;
 
 use App\Models\Company;
+use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectRefused;
+use App\Models\Connect\ConnectRun;
+use App\Models\Connect\ConnectSecret;
+use App\Models\Connect\ConnectSource;
+use App\Models\Connect\ConnectStream;
 use App\Models\Issue;
 use App\Models\Policy;
 use App\Models\User;
@@ -14,6 +20,7 @@ use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\RiskClosure;
 use App\Support\Insights\Duties\Written;
 use App\Support\Insights\Sales\SalesWatch;
+use App\Support\Fabric\FactScope;
 use App\Support\Insights\Books\BooksWatch;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
@@ -39,7 +46,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(company(sales|books|outlook|customers|stock)|strategy|compliance|reportcenter|sources\.quality|ai\.workforce|mobile\.ops\.(books|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity))\b/';
+    public const DOORS = '/^(company(sales|books|outlook|customers|stock)|strategy|compliance|reportcenter|sources\.quality|ai\.workforce|connect|mobile\.ops\.(connect|books|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -50,7 +57,7 @@ final class PremierWorld
         $last = (int) DB::table('audits')->max('id');
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
-        foreach ([MirrorScope::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, 'planning.budgets', 'planning.forecast'] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+        foreach ([MirrorScope::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast'] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -100,9 +107,29 @@ final class PremierWorld
 
         SavedReports::save($reader, ReportRun::open($reader, 'profit', ['company' => $co]) ?? throw new \RuntimeException('التقرير'), 'ربحُ الشهر');
 
+        [$account, $store] = self::connected($co, (string) $owner->id);
+
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids);
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + [
+            'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
+            'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
+        ];
+    }
+
+    /** متجرٌ مربوطٌ قُرئ منه وفيه ما رُدّ. ولا يُسأل مزوّد @return array{0: string, 1: string} الحسابُ ومصدرُه */
+    private static function connected(string $co, string $by): array
+    {
+        $its = ['company_id' => $co];
+        $account = ConnectAccount::create($its + ['provider' => 'woocommerce', 'name' => 'متجر الواحة', 'state' => ConnectAccount::ACTIVE, 'manifest_version' => 1, 'settings' => ['store' => 'shop.oasis.example'], 'created_by' => $by, 'state_by' => $by])->refresh();
+        ConnectSecret::create($its + ['connect_account_id' => $account->id, 'key' => 'consumer_key', 'sealed' => 'invented', 'given_by' => $by]);
+        $store = ConnectSource::create($its + ['connect_account_id' => $account->id, 'held_by' => $co, 'kind' => 'store', 'source_key' => 'oasis', 'live_key' => 'oasis', 'name' => 'واحة', 'currency' => 'KWD', 'zone' => 'Asia/Kuwait', 'is_tax_inside' => false, 'state' => ConnectSource::GIVEN, 'given_at' => now(), 'given_by' => $by])->refresh();
+        $of = $its + ['connect_account_id' => $account->id, 'connect_source_id' => $store->id];
+        $orders = ConnectStream::create($its + ['connect_source_id' => $store->id, 'dataset' => 'orders', 'is_on' => true, 'every_minutes' => 60, 'on_since' => now()->subDay(), 'mark_at' => now()->subHour(), 'next_at' => now()->addHour(), 'whole_at' => now()->subHour()])->refresh();
+        ConnectRun::create($of + ['connect_stream_id' => $orders->id, 'lane' => ConnectRun::NEWS, 'mode' => 'incremental', 'state' => ConnectRun::WHOLE, 'manifest_version' => 1, 'rows_seen' => 3, 'began_at' => now()->subHour(), 'ended_at' => now()->subHour(), 'asked_by' => $by]);
+        ConnectRefused::create($of + ['dataset' => 'orders', 'key' => '7', 'why' => 'field_missing', 'field' => 'total', 'first_at' => now(), 'last_at' => now()]);
+
+        return [(string) $account->id, (string) $store->id];
     }
 
     /** @return array<string, list<string>> */

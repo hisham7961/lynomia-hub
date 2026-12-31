@@ -66,33 +66,6 @@ final class Known
         'cloudflare' => [['ServiceFamilyName', 'ServiceName'], ['ConsumedUnit', 'PricingUnit'], ['ServiceName', 'ConsumedUnit', 'PricingUnit', 'ChargeDescription', 'SubscriptionId', 'ZoneId']],
     ];
 
-    /** ما يعدّه مزوّدٌ وأين يقف، وما يسمّي المبلغ، وكلُّ ما يميّز صفّاً عن آخر */
-    private const COUNTED = [
-        'google_play' => [
-            [
-                'installs' => [['Daily Device Installs'], 'devices'], 'removals' => [['Daily Device Uninstalls'], 'devices'], 'updates' => [['Daily Device Upgrades'], 'devices'],
-                'crashes' => [['Daily Crashes'], 'crashes'], 'not_answering' => [['Daily ANRs'], 'crashes'],
-            ],
-            [], ['Package Name', 'Country', 'App Version Code'],
-        ],
-        'openai' => [
-            [
-                'tokens_in' => [['input_uncached_tokens'], 'tokens'], 'cache_read_tokens' => [['input_cached_tokens'], 'tokens'], 'cache_write_tokens' => [['input_cache_write_tokens'], 'tokens'], 'tokens_out' => [['output_tokens'], 'tokens'],
-                'images' => [['images'], 'images'], 'spoken_characters' => [['characters'], 'characters'], 'heard_seconds' => [['seconds'], 'seconds'], 'calls' => [['num_model_requests'], 'requests'],
-            ],
-            ['line_item'], ['object', 'line_item', 'project_id', 'model'],
-        ],
-        'openai_embeddings' => [['embedded_tokens' => [['input_tokens'], 'tokens'], 'calls' => [['num_model_requests'], 'requests']], [], ['object', 'project_id', 'model']],
-        'anthropic' => [
-            [
-                'tokens_in' => [['usage.uncached_input_tokens'], 'tokens'], 'cache_read_tokens' => [['usage.cache_read_input_tokens'], 'tokens'],
-                'cache_write_tokens' => [['usage.cache_creation.ephemeral_1h_input_tokens', 'usage.cache_creation.ephemeral_5m_input_tokens'], 'tokens'],
-                'tokens_out' => [['usage.output_tokens'], 'tokens'], 'web_searches' => [['usage.server_tool_use.web_search_requests'], 'requests'], 'calls' => [['usage.requests'], 'requests'],
-            ],
-            ['group.model', 'group.cost_type', 'group.token_type'], ['group.product', 'group.model', 'group.cost_type', 'group.token_type'],
-        ],
-    ];
-
     /** مرّةً واحدةً عند إقلاع التطبيق */
     public static function bind(Application $app): void
     {
@@ -100,7 +73,8 @@ final class Known
         foreach (self::ONE_OF_EACH as $key => $list) $app->bind(self::SHAPE.$key, static fn (): OneOfEach => new OneOfEach($list));
         foreach (self::HOLDINGS as $key => $kinds) $app->bind(self::SHAPE.$key, static fn (): Shapes\Holdings => new Shapes\Holdings($kinds));
         foreach (self::CHARGES as $key => $how) $app->bind(self::SHAPE.$key, static fn (): Shapes\Charge => new Shapes\Charge(...$how));
-        foreach (self::COUNTED as $key => $how) $app->bind(self::SHAPE.$key, static fn (): Shapes\Counted => new Shapes\Counted(...$how));
+        // أسماءُ المزوّدين بياناتٌ: في `resources` لا في الشيفرة
+        foreach (require resource_path('data/connect_counted.php') as $key => $how) $app->bind(self::SHAPE.$key, static fn (): Shapes\Counted => new Shapes\Counted(...$how));
     }
 
     public static function signs(mixed $key): bool

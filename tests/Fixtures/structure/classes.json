@@ -900,6 +900,7 @@
     "App\\Support\\Connect\\Registry\\Connectors",
     "App\\Support\\Connect\\Runs\\AccountHealth",
     "App\\Support\\Connect\\Runs\\AccountState",
+    "App\\Support\\Connect\\Runs\\ClockSetBack",
     "App\\Support\\Connect\\Runs\\Coverage",
     "App\\Support\\Connect\\Runs\\Covers",
     "App\\Support\\Connect\\Runs\\Due",

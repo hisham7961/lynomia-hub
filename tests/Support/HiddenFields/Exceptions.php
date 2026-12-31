@@ -40,6 +40,7 @@ final class Exceptions
         ],
         'لجهازٍ مسجَّلٍ يوقّع طلبَه، لا لحساب' => ['endpoint.agent.manifest', 'endpoint.agent.download'],
         'يحوّل إلى صفحة السجلّ ولا يعرض شيئاً' => ['custody.code', 'products.code', 'stations.code', 'notifications.go'],
+        'عودةٌ من صفحة موافقة مزوّد، وجوابُها تحويلٌ دائماً' => ['connect.back'],
         'ملفٌّ مرفقٌ يُنزَّل: إذنُه إذنُ سجلِّه، ولا مرفقاتِ في العالَم المزروع' => [
             'att.dl', 'att.view', 'att.zip', 'portal.doc.dl', 'portal.doc.view', 'mobile.files.download', 'mobile.files.stream', 'mobile.me.documents.file',
             'mobile.comments.attachment', 'mobile.dm.attachment',
@@ -73,7 +74,7 @@ final class Exceptions
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
         'ما يبني به القارئُ لوحتَه أو يستورد به ملفَّه' => ['boards.index', 'boards.edit', 'm.import'],
         'إعدادُ الذكاء واستهلاكُه' => [
-            'ai.index', 'ai.benchmark', 'ai.settings', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
+            'ai.index', 'ai.benchmark', 'ai.settings', 'ai.levels', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
             'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index',
         ],
         'أمنُ الحسابات والجلسات والأجهزة' => [
@@ -82,6 +83,10 @@ final class Exceptions
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
+        ],
+        'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [
+            'connect.index', 'connect.catalogue', 'connect.provider', 'connect.account', 'connect.source',
+            'mobile.ops.connect', 'mobile.ops.connect.catalogue', 'mobile.ops.connect.account', 'mobile.ops.connect.source',
         ],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],

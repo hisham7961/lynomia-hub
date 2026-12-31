@@ -42,7 +42,7 @@ final class CompanyFeatures
      */
     public static function standing(): Builder
     {
-        return CompanyFeature::query()->where('enabled', true)->whereIn('company_id', Company::query()->select('id'));
+        return CompanyFeature::where('enabled', true)->whereIn('company_id', Company::query()->select('id'));
     }
 
     /** حالةُ القدرة في كلِّ شركةٍ قائمة وآخرُ قرارٍ فيها — لشاشة المالك @return list<array{id:string,name:string,enabled:bool,reason:?string,by:?string,at:mixed}> */

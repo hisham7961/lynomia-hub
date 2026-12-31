@@ -51,7 +51,8 @@ final readonly class Gone
         $kind = $reads->by['kind'] ?? 'none';
 
         return match (true) {
-            $run->mode === Taking::REPLAY || $kind === 'cursor' || $reads->keeps => false,
+            // حقٌّ لا يبلغ القديم: طلبٌ عمرُه سبعون يوماً تغيّر أمسِ لا يُذكر، وهو قائم
+            $run->mode === Taking::REPLAY || $kind === 'cursor' || $reads->keeps || $reads->isCut => false,
             $kind === 'none' => $reads->isWhole,
             $kind === 'day' => $reads->isWhole || $run->mode === Taking::RECONCILE,
             default => $run->mode === Taking::RECONCILE,

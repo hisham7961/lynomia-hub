@@ -30,6 +30,7 @@ trait MirrorReadsKeepTheirCompany
         'App\\Support\\Fabric\\Intake\\Tables::last' => 'رقمُ آخر حالةٍ كُتبت لا غير: ما بعده دخل بعد بدء القراءة',
         'App\\Console\\Commands\\HubBackup' => 'النسخةُ نسخةُ القاعدة كلِّها',
         'App\\Console\\Commands\\HubImportJson' => 'والاستعادةُ كذلك',
+        'App\\Support\\Ai\\Privacy\\NameBook::learn' => 'يستر الأسماءَ قبل خروجها فيعرفها كلَّها، كأسماء العملاء. ولا يُبقي منها إلا ما كان في النصّ نفسِه',
         'App\\Support\\Security\\KeyRotation' => 'يعيد ختمَ كلِّ مختومٍ بمفتاح التطبيق القائم',
     ];
 

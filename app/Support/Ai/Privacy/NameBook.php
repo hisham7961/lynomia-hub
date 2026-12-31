@@ -36,6 +36,7 @@ final class NameBook
         'tickets' => ['customer' => 'N'],
         'assets' => ['vendor' => 'N'],
         'asset_maintenance' => ['vendor' => 'N'],
+        'fabric_supplies' => ['supplier_name' => 'N'],   // كما كتبه نظامُ المشتريات
     ];
 
     private const TITLES = ['د', 'دكتور', 'الدكتور', 'دكتوره', 'الدكتوره', 'م', 'مهندس', 'المهندس', 'المهندسه', 'ا', 'استاذ', 'الاستاذ', 'الاستاذه', 'السيد', 'السيده', 'الشيخ', 'mr', 'mrs', 'ms', 'dr', 'eng'];
@@ -183,6 +184,7 @@ final class NameBook
         }
         foreach (self::MENTIONS as $table => $columns) {
             foreach ($columns as $column => $kind) {
+                if (! hub_has_col($table, $column)) continue;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة
                 foreach (DB::table($table)->whereNotNull($column)->distinct()->orderBy($column)->pluck($column) as $name) $this->keep((string) $name, $kind);
             }
         }

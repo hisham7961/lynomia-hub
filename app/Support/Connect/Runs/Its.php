@@ -43,7 +43,7 @@ final readonly class Its
         $told = $manifest->told['datasets'][$dataset];
         $back = isset($told['days']['without']) ? Reads::within($told, self::rights($account)) : null;
 
-        return $back === null ? $reads : Reads::read($dataset, ['days' => ['back' => $back] + $told['days']] + $told);
+        return $back === null ? $reads : Reads::read($dataset, ['days' => ['back' => $back, 'is_cut' => true] + $told['days']] + $told);
     }
 
     /** @return list<string> ما قال المزوّدُ إنّ الحقَّ القائمَ يبلغه، آخرَ مرّةٍ قاله */

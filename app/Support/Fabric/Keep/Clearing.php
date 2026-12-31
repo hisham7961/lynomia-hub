@@ -12,6 +12,7 @@ use App\Support\Fabric\Intake\Reads;
 use App\Support\Fabric\Intake\Tables;
 use App\Support\Platform\BusinessDate;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,7 @@ final class Clearing
     /** الشركاتُ التي اختير لها شيءٌ وقدرتُها مفعَّلة @return list<string> */
     public static function due(): array
     {
+        if (! SchemaCache::hasTable('fabric_keep_rules')) return [];
         $asked = FabricKeepRule::query()->whereNotNull('days')->distinct()->orderBy('company_id')->pluck('company_id')->map('strval')->all();
 
         return $asked === [] ? [] : CompanyFeatures::onlyEnabled(FactScope::FEATURE, $asked);

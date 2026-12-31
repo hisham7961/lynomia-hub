@@ -7,6 +7,7 @@ use App\Models\Connect\ConnectSource;
 use App\Models\User;
 use App\Support\Fabric\FactScope;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 
 /**
  * **من يدير حساباتِ المصادر**: المالكُ، أو من يحمل المفتاحَ الدقيق `connect` على وحدة `apis`؛ في شركاته وحدها، وحيث
@@ -22,6 +23,8 @@ final class Keepers
     public static function denied(?User $user): ?string
     {
         if ($user === null || hub_is_client($user)) return 'هذه الشاشةُ لفريق المنشأة';
+        // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا شاشةَ تسأل جدولاً لم يُنشأ
+        if (! SchemaCache::hasTable('connect_hooks')) return 'الموصلات غير جاهزة بعد: لم يُستكمل تحديث قاعدة البيانات';
         if (! hub_can($user, self::MODULE, 'v')) return 'الموصلات لمن يرى وحدة «التكاملات و APIs»';
         if (hub_client_ids($user) !== null || hub_scoped($user)) return 'حسابك محدود بعملاء أو مشاريع، والموصلات على مستوى الشركة';
 

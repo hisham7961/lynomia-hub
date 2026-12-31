@@ -34,16 +34,14 @@ final class ClockSetBack
     {
         $now = CarbonImmutable::now();
         $edge = $now->addMinutes(self::SLACK_MINUTES);
-        $ofThese = static fn (Builder $of): Builder => $of->where(static fn ($its) => $its->whereIn('company_id', $companies));
-
         // من يحملها يسأل عن إيجاره باسمه لا بوقته: تقصيرُه لا يقطعه، وتركُه يقف به الحسابُ كلُّه حتى يأتي ذلك اليوم
         $longest = $now->addSeconds(Runner::LEASE_SECONDS);
-        $ofThese(ConnectRun::query())->where('state', ConnectRun::RUNNING)->where('lease_until', '>', $edge)->update(['lease_until' => $longest]);
+        ConnectRun::whereIn('company_id', $companies)->where('state', ConnectRun::RUNNING)->where('lease_until', '>', $edge)->update(['lease_until' => $longest]);
         // أطولُ ما تنتظره قراءةٌ حصّةُ الغد (`Runner::quotaOfThePast`)، ومن طلب منه المزوّدُ أن ينتظر لا يُنتظر له أطولَ من هذا
-        $ofThese(ConnectRun::query())->where('state', ConnectRun::QUEUED)->where('due_at', '>', $now->addHours(Runner::WAIT_HOURS))->update(['due_at' => $now]);
+        ConnectRun::whereIn('company_id', $companies)->where('state', ConnectRun::QUEUED)->where('due_at', '>', $now->addHours(Runner::WAIT_HOURS))->update(['due_at' => $now]);
 
         $did = 0;
-        foreach ($this->wrong($ofThese(ConnectStream::query()), $now, $edge) as $id) {
+        foreach ($this->wrong($companies, $edge) as $id) {
             $did += rescue(fn (): int => DB::transaction(fn (): int => $this->backToWhatHolds($id, $now, $edge), 3), 0);
         }
         if ($did > 0) Log::warning('connect.clock_set_back', ['streams' => $did]);
@@ -52,14 +50,14 @@ final class ClockSetBack
     }
 
     /**
-     * @param  Builder<ConnectStream>  $streams
+     * @param  list<string>  $companies
      * @return list<int>
      */
-    private function wrong(Builder $streams, CarbonImmutable $now, CarbonImmutable $edge): array
+    private function wrong(array $companies, CarbonImmutable $edge): array
     {
-        $said = $streams->clone()->where(static fn ($either) => $either->where('mark_at', '>', $edge)->orWhere('asked_at', '>', $edge)->orWhere('whole_at', '>', $edge)->orWhere('holes_looked_at', '>', $edge))->orderBy('id')->limit(self::AT_ONCE)->pluck('id');
+        $said = ConnectStream::whereIn('company_id', $companies)->where(static fn ($either) => $either->where('mark_at', '>', $edge)->orWhere('asked_at', '>', $edge)->orWhere('whole_at', '>', $edge)->orWhere('holes_looked_at', '>', $edge))->orderBy('id')->limit(self::AT_ONCE)->pluck('id');
         // موعدٌ لم يُسأل بعده أحد. وما يقف ينتظر يوماً (`Ending::over`)
-        $waits = $streams->clone()->where('is_on', true)->where('next_at', '>', $edge->addDay())->orderBy('id')->get(['id', 'every_minutes', 'next_at'])
+        $waits = ConnectStream::whereIn('company_id', $companies)->where('is_on', true)->where('next_at', '>', $edge->addDay())->orderBy('id')->get(['id', 'every_minutes', 'next_at'])
             ->filter(static fn (ConnectStream $one): bool => $one->next_at?->greaterThan($edge->addMinutes(max(1_440, $one->every_minutes))) === true)->pluck('id');
 
         return array_values($said->concat($waits)->unique()->map(intval(...))->all());
@@ -67,7 +65,7 @@ final class ClockSetBack
 
     private function backToWhatHolds(int $id, CarbonImmutable $now, CarbonImmutable $edge): int
     {
-        $stream = ConnectStream::query()->lockForUpdate()->find($id);
+        $stream = ConnectStream::where('id', $id)->lockForUpdate()->first();
         if ($stream === null) return 0;
 
         if ($stream->mark_at?->greaterThan($edge) === true || collect((array) $stream->covers)->contains(static fn (array $one): bool => CarbonImmutable::parse($one[1])->greaterThan($edge))) {

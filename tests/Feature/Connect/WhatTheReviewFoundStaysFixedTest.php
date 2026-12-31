@@ -13,6 +13,7 @@ use App\Support\Connect\Life\SourceDesk;
 use App\Support\Connect\Manifest\Manifest;
 use App\Support\Connect\Manifest\ManifestCheck;
 use App\Support\Connect\Runs\ClockSetBack;
+use App\Support\Connect\Runs\Gone;
 use App\Support\Connect\Runs\Its;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Fabric\FactScope;
@@ -111,7 +112,11 @@ class WhatTheReviewFoundStaysFixedTest extends TestCase
 
         $says(['read_orders']);
         $this->assertSame([60, 60], [$back('orders'), $back('returns')]);
+        // وطلبٌ قديمٌ لا يذكره المزوّدُ بهذا الحقّ لا يُقال إنّه ذهب
+        $compares = fn (): bool => Gone::isAsked(new ConnectRun(['mode' => 'reconcile']), app(Its::class)->reads($account, 'orders'));
+        $this->assertFalse($compares());
         $says(['read_orders', 'read_all_orders']);
+        $this->assertTrue($compares());
         $this->assertSame([3650, 3650], [$back('orders'), $back('returns')]);
         $says(null);
         $this->assertSame(60, $back('orders'));

@@ -24,6 +24,7 @@ final readonly class Reads
      * @param  array<string, string>  $gaps
      * @param  array<string, array{ask: Asked, only_if: null, pages: ?array<string, mixed>, size: ?int, on: array<string, string>}>  $beside  ما يقوله سؤالٌ آخرُ عن الصفوف نفسِها
      * @param  list<self>  $parts  أسئلةٌ أخرى تتبع صفوفُها القائمةَ نفسَها
+     * @param  bool  $isCut  حقُّ هذا الحساب لا يبلغ كلَّ ما يعود به النوع ({@see self::within()})
      */
     private function __construct(
         public string $dataset,
@@ -51,6 +52,7 @@ final readonly class Reads
         public string $thousands,
         public array $beside,
         public array $parts,
+        public bool $isCut = false,
     ) {}
 
     /**
@@ -118,6 +120,7 @@ final readonly class Reads
             (string) ($ask['table']['thousands'] ?? ''),
             $beside,
             $parts,
+            ($told['days']['is_cut'] ?? false) === true,
         );
     }
 

@@ -124,7 +124,7 @@ class ConnectRun extends Model
     /** آخرُ قراءةٍ كاملةٍ من نوعٍ جاءت فيها صفوف، فتقول ما حملته وما لم تحمله. وما أُعيد طلبُه صفّاً صفّاً ليس صورةً للنوع */
     public static function lastThatTold(int $stream, ?string $except = null): ?self
     {
-        return self::query()->where('connect_stream_id', $stream)->when($except !== null, static fn ($its) => $its->whereKeyNot($except))->where('state', self::WHOLE)->where('mode', '<>', 'replay')
+        return self::where('connect_stream_id', $stream)->where('state', self::WHOLE)->where('mode', '<>', 'replay')->when($except !== null, static fn ($its) => $its->where('id', '<>', $except))
             ->whereNotNull('told->missing')->orderByDesc('ended_at')->orderByDesc('id')->first();
     }
 
