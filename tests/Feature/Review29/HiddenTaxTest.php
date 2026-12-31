@@ -29,7 +29,7 @@ class HiddenTaxTest extends BooksCase
         $this->invoice('2026-05-02', '100', [], ['odoo_id' => 500, 'name' => 'INV/500', 'move_type' => 'out_invoice', 'amount_tax' => '17.351', 'amount_total' => '120']);
         $this->entry('2026-05-02', [[12, '117.351', '0'], [40, '0', '100'], [70, '0', '17.351', ['tax_odoo_id' => 1, 'tax_name' => 'ض', 'tax_group_odoo_id' => 7, 'tax_group_name' => 'أساسية']]], ['move_odoo_id' => 500, 'move_type' => 'out_invoice', 'move_name' => 'INV/500']);
         BooksAudit::run($this->co->id, 120);
-        $this->id = (string) DB::table('books_findings')->where('check_key', 'document_totals')->value('id');
+        $this->id = (string) DB::table('books_findings')->where('check_key', 'document_totals')->where('record', 500)->value('id');
         $this->u = $this->reader([$this->co->id], $this->booksMatrix(cash: true));
     }
 

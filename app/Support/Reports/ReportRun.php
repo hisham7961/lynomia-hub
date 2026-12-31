@@ -26,7 +26,7 @@ final class ReportRun
         'headline' => null, 'measures' => [], 'columns' => [], 'complete' => false, 'complete_through' => null, 'gaps' => [], 'notes' => [], 'charts' => [], 'source_url' => null];
 
     /** أسبابٌ مردُّها حقُّ القارئ لا نقصُ المصدر */
-    public const DENIED = [Unavailable::NOT_PERMITTED, Unavailable::CASH_HIDDEN, Unavailable::CUSTOMERS_HIDDEN];
+    public const DENIED = [Unavailable::NOT_PERMITTED, Unavailable::CASH_HIDDEN, Unavailable::TAX_HIDDEN, Unavailable::CUSTOMERS_HIDDEN];
 
     /** @var array<string, mixed>|null */
     private ?array $answer = null;

@@ -49,11 +49,7 @@ final class RecordedTax
         if ($w->stop !== null) return $out;
         if (! self::read($b)) return ['state' => Unavailable::NEVER_SYNCED, 'reason' => 'لم يُعَد استيرادُ الدفتر بأسماء الضرائب بعد، فالرقمُ مجهولٌ لا صفر'] + $out;
 
-        foreach ($b->ledger->sources as $s) {
-            if (! self::taxed($s)->exists() && DB::table('odoo_invoices')->where('odoo_company_id', $s->id)->where('state', 'posted')->whereNull('removed_at')->where('amount_tax', '<>', 0)->exists()) {
-                return ['state' => Unavailable::NEVER_SYNCED, 'reason' => 'على الفواتير ضريبة، ولم يُرسل أودو اسمَها على سطور الدفتر. الرقمُ مجهولٌ لا صفر'] + $out;
-            }
-        }
+        if (! self::named($b)) return ['state' => Unavailable::NEVER_SYNCED, 'reason' => 'على الفواتير ضريبة، ولم يُرسل أودو اسمَها على سطور الدفتر. الرقمُ مجهولٌ لا صفر'] + $out;
 
         [$from, $to] = [$w->range->from(), $w->range->to()];
         /** @var array<string, array<string, array{0: BigDecimal, 1: int}>> $by */
@@ -103,6 +99,17 @@ final class RecordedTax
             $c = DB::table('odoo_sync_cursors')->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')
                 ->first(['transform_version', 'cursor_write_utc', 'window_from_utc']);
             if ($c === null || (int) $c->transform_version < ReadModels::version('ledger') || ($c->cursor_write_utc !== null && $c->window_from_utc === null)) return false;
+        }
+
+        return true;
+    }
+
+    /** أتُعرف سطورُ الضريبة؟ قُرئت، وما عليه ضريبةٌ من الفواتير له سطرٌ باسمها */
+    public static function named(Books $b): bool
+    {
+        if (! self::read($b)) return false;
+        foreach ($b->ledger->sources as $s) {
+            if (! self::taxed($s)->exists() && DB::table('odoo_invoices')->where('odoo_company_id', $s->id)->where('state', 'posted')->whereNull('removed_at')->where('amount_tax', '<>', 0)->exists()) return false;
         }
 
         return true;
