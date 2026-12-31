@@ -22,7 +22,7 @@ final class UndeclaredColumns
         // ما أُغلق به الطلبُ وما كُتب عند حسمه يقولان حالتَه، وصاحبُ الدور من سلسلته
         'approvals' => [
             'decision_note' => ['status'], 'closed_as' => ['status'], 'closed_at' => ['status'], 'closed_by' => ['status'],
-            'closed_note' => ['status'], 'superseded_by' => ['status'], 'turn_id' => ['chain', 'approverId'],
+            'closed_note' => ['status'], 'superseded_by' => ['status'], 'turn_id' => ['chain', 'approverId', 'status'],
         ],
         'updates' => ['submitted_at' => ['workDate']],
         'vault' => ['rotated_at' => ['secret']],

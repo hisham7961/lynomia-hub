@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Duties;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Models\Issue;
 use App\Models\User;
 use Brick\Math\BigDecimal;
@@ -78,7 +79,8 @@ final class RiskBook
     /** @param list<string>|null $only @return list<string> */
     public static function companies(?User $u, ?array $only = null): array
     {
-        if ($u === null || hub_is_client($u) || ! hub_can($u, 'issues', 'v')) return [];
+        // القسمُ كلُّه من «النوع» و«الحالة»: وجودُ سجلٍّ فيه يقولهما
+        if ($u === null || hub_is_client($u) || ! hub_can($u, 'issues', 'v') || FieldMask::hidden('issues', ['kind', 'status'], $u)) return [];
         $mine = hub_company_ids($u);
 
         return \App\Support\Platform\CompanyFeatures::onlyEnabled(DutyBook::FEATURE, $only === null ? $mine : ($mine === null ? $only : array_values(array_intersect($only, $mine))));

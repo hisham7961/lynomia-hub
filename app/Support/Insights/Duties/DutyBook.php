@@ -14,6 +14,9 @@ final class DutyBook
 {
     public const FEATURE = 'compliance.evidence';
 
+    /** ما يُحكم به محجوبٌ عن القارئ: لا يُقال له الحكم */
+    public const WITHHELD = 'موعدُه أو حالتُه محجوبٌ عنك';
+
     /** الوحدةُ ⇒ جدولُها وأعمدةُ ما يُقرأ منه */
     public const SOURCES = [
         'compliance' => ['table' => 'compliance_items', 'kind' => 'kind', 'authority' => 'authority', 'file' => 'att_id'],
@@ -166,9 +169,9 @@ final class DutyBook
     private static function masked(User $u, array $d): array
     {
         $hide = fn (string $f) => hub_field_mode($u, $d['module'], $f) === 'hide';
-        if ($hide('due') || $hide('everyMonths')) $d = ['due' => null, 'every' => null, 'deadline' => null, 'days' => null, 'near' => false, 'why' => 'موعدُه محجوبٌ عنك', 'notes' => []] + $d;
-        if ($hide('status')) $d = ['written' => null, 'claim' => null] + $d;
-        if ($hide('status') && $d['state'] === DutyJudge::CLOSED) $d['why'] = 'أخرجه صاحبُه من المتابعة';
+        // والحكمُ من الموعد وممّا كُتب في حالته: «متأخّر» قولٌ عن موعدٍ محجوب
+        if ($hide('due') || $hide('everyMonths')) $d = ['state' => DutyJudge::UNKNOWN, 'due' => null, 'every' => null, 'deadline' => null, 'days' => null, 'near' => false, 'why' => self::WITHHELD, 'notes' => []] + $d;
+        if ($hide('status')) $d = ['state' => DutyJudge::UNKNOWN, 'near' => false, 'why' => self::WITHHELD, 'written' => null, 'claim' => null] + $d;
         foreach (['ownerId' => 'owner_id', 'authority' => 'authority', 'source' => 'source', 'kind' => 'kind'] as $f => $k) if ($hide($f)) $d[$k] = null;
         if ($hide('kind')) $d['impact'] = null;
         if ($hide('title')) $d['title'] = 'التزامٌ عنوانُه محجوبٌ عنك';

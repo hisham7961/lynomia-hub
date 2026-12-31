@@ -74,7 +74,7 @@ class StepUpController extends Controller
     /** نموذجٌ ينتظر التأكيدَ يبقى مكتوباً في هذه الشاشة ومحاولاتها حتى يُعاد إليه (`hub_require_stepup`) */
     private static function keepForm(Request $r): void
     {
-        $r->session()->keep(['_old_input']);
+        session()->keep(['_old_input']);
     }
 
     /** الوجهة الآمنة: مسارٌ داخليٌّ فقط — لا إعادةَ توجيهٍ خارجية */

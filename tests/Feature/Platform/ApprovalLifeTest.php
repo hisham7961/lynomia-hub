@@ -96,6 +96,7 @@ class ApprovalLifeTest extends TestCase
         $this->actingAs($this->boss);
         $this->assertEqualsCanonicalizing([$before->id, $fresh->id], hub_approvals_awaiting($this->boss)->pluck('id')->all());
         $this->assertEqualsCanonicalizing(['شراءُ طابعة', 'حديث'], array_column(\App\Support\Collaboration\Inbox::items($this->boss), 'title'));
+        $this->actingAs($this->owner);   // لا يربط أحدٌ حسابَه بملفِّه
         $file = \App\Models\Employee::create(['name' => 'ملفُّ المعتمِد', 'status' => 'نشط', 'user_id' => $this->boss->id]);
         $waits = $this->actingAs($this->owner)->get(route('portal.employee', $file->id))->assertOk()->viewData('approvals');
         $this->assertEqualsCanonicalizing(['شراءُ طابعة', 'حديث'], $waits->pluck('title')->all(), 'وصفحةُ الموظف كذلك');

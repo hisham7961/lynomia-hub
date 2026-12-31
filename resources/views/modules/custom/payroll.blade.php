@@ -8,7 +8,7 @@
         ->whereIn('id', $plLines->pluck('emp_id'))->pluck('name', 'id');
     // الحالةُ المحجوبة لا تُقرأ من أزرارها: لا أفعالَ على مسيّرٍ لا يعرف القارئُ مرحلتَه
     $plNoSt = FieldMask::hidden('payroll', 'status'); $plNoSum = FieldMask::hidden('payroll', ['total', 'currency']);
-    \App\Support\Access\RecordReads::saw('hr', $plNames->keys(), 'payroll', $plNoSum ? ['name'] : ['name', 'salary', 'allow']);   // راتبُ كلٍّ منهم في بنده
+    \App\Support\Access\RecordReads::saw('hr', $plNames->keys(), 'payroll', $plNoSum ? ['name'] : ['name', 'salary', 'allow'], ownGate: true);   // راتبُ كلٍّ منهم في بنده
     $plDraft = ! $plNoSt && ($row->status === 'مسودة' || blank($row->status));
     $plCanE = ! $plNoSt && hub_can(auth()->user(), 'payroll', 'e');
     $plNet = fn ($v) => $plNoSum ? FieldMask::TEXT : \App\Support\Finance\Currency::format($v, $row->currency ?: setting('app.currency', 'د.ك'));

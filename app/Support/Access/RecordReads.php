@@ -115,13 +115,13 @@ final class RecordReads
      * @param  iterable<mixed>|string  $ids
      * @param  list<string>            $fields  مفاتيحُ ما عُرض من حقول الوحدة؛ وفارغةٌ لصفحةٍ تعرض ما لا يُعدّ بالحقل
      */
-    public static function saw(string $module, iterable|string $ids, string $door, array $fields = [], ?User $by = null): void
+    public static function saw(string $module, iterable|string $ids, string $door, array $fields = [], ?User $by = null, bool $ownGate = false): void
     {
         if (! self::tracks($module)) return;
         $by ??= auth()->user();
         if (! $by instanceof User || ! $by->id) return;
-        // ما حُجب عن القارئ لم يُعرض له وإن كان من حقول الباب
-        $fields = array_values(array_filter($fields, fn (string $f) => ! FieldMask::hidden($module, $f, $by)));
+        // ما حُجب عن القارئ لم يُعرض له وإن كان من حقول الباب، إلا بابٌ له بوّابتُه (الرواتبُ في المسيّر): يسمّي هو ما عرضه
+        if (! $ownGate) $fields = array_values(array_filter($fields, fn (string $f) => ! FieldMask::hidden($module, $f, $by)));
 
         $turn = self::turn();
         $key = implode('|', [$by->id, $module, $door, implode(',', $fields)]);

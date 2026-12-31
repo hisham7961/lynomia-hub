@@ -9,6 +9,7 @@ use App\Models\Policy;
 use App\Models\WorkCalendar;
 use App\Models\WorkDayOff;
 use App\Models\WorkYear;
+use App\Support\Platform\Modules\FieldMask;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Insights\Commerce\CaseFollowUp;
 use App\Support\Insights\Compliance;
@@ -86,7 +87,8 @@ class ComplianceController extends Controller
     /** @return array{country: string, days: WorkDays, own: ?WorkCalendar, wide: ?WorkCalendar} */
     private function calendars(string $company): array
     {
-        $country = trim((string) Company::query()->whereKey($company)->value('country'));
+        // دولةُ الشركة حقلٌ يُحجب: وتقويمُ الدولة يقولها
+        $country = FieldMask::hidden('companies', 'country') ? '' : trim((string) Company::query()->whereKey($company)->value('country'));
 
         return ['country' => $country, 'days' => WorkDays::forCompany($company), 'own' => WorkDays::load(WorkDays::scope('company', $company)), 'wide' => $country === '' ? null : WorkDays::load(WorkDays::scope('country', $country))];
     }

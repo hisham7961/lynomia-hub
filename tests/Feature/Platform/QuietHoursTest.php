@@ -97,6 +97,13 @@ class QuietHoursTest extends TestCase
             'chan' => 'تلجرام', 'every' => 7, 'status' => 'مفعّلة']);
     }
 
+    /** الرصيدُ حقلٌ حسّاس: قاعدتُه لا تصل من حُجب عنه */
+    private function seesBalances(): void
+    {
+        $role = $this->employee->role;
+        $role->update(['matrix' => ['banks' => ['fieldsec' => 1] + ($role->matrix['banks'] ?? [])] + $role->matrix]);
+    }
+
     // ── النافذة ──────────────────────────────────────────────────────────────
 
     public function test_the_window_crosses_midnight_and_ends_on_its_hour(): void
@@ -355,6 +362,7 @@ class QuietHoursTest extends TestCase
         $a = Company::create(['name_ar' => 'ليلى', 'status' => 'نشطة']);
         $b = Company::create(['name_ar' => 'برج', 'status' => 'نشطة']);
         $this->employee->update(['companies' => [$a->id], 'notify_prefs' => ['tg' => '4242']]);
+        $this->seesBalances();
         $rows = [];
         foreach (['باقٍ', 'عولج', 'خرج من نطاقه'] as $name) $rows[$name] = BankAccount::create(['name' => $name, 'balance' => 1, 'min_bal' => 5, 'company_id' => $a->id]);
         $this->lowBankRule(['to_id' => $this->employee->id]);
@@ -381,6 +389,7 @@ class QuietHoursTest extends TestCase
     {
         $this->quiet();
         $this->employee->update(['notify_prefs' => ['tg' => '4242']]);
+        $this->seesBalances();
         BankAccount::create(['name' => 'صندوق', 'balance' => 1, 'min_bal' => 5]);
         $this->lowBankRule(['to_id' => $this->employee->id]);
         (new AlertEngine())->daily();

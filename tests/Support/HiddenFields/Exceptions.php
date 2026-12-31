@@ -47,6 +47,8 @@ final class Exceptions
         'محادثاتُ الناس وراء تأكيد الهوية وسببٍ مكتوب، ولا حقولَ فيها' => ['oversight.index', 'oversight.show'],
         'نماذجُ مزوّد ذكاءٍ ومحادثةٌ معه لصاحبها، ولا مزوّدَ في العالَم المزروع' => ['ai.models.index', 'ai.models.browse', 'ai.models.reconcile', 'mobile.ask.threads.show'],
         'شهادةُ وثيقةٍ وُقِّعت، تُبنى من نصِّها المجمَّد' => ['esign.cert'],
+        'رموزُ دخوله الاحتياطيّة، تُعرض مرّةً بعد توليدها' => ['profile.2fa.codes.show'],
+        'ملفُّ تقريرٍ صدَّره صاحبُه من شاشته' => ['reportcenter.file'],
         'لحسابات الدخول شاشتُها (`users.index`)، ولا صفحةَ لها في المحرّك العامّ' => ['m.show users'],
     ];
 
@@ -77,6 +79,14 @@ final class Exceptions
         'أمنُ الحسابات والجلسات والأجهزة' => [
             'security.findings', 'security.finding', 'security.identity', 'security.privileged', 'security.sessions', 'security.devices', 'security.ips', 'alerts.center',
         ],
+        'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
+            'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
+            'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
+        ],
+        'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
+        'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],
+        'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
+        'أسماءُ التقارير لا أرقامُها' => ['reportcenter.index', 'mobile.ops.reports', 'mobile.ops.reports.saved'],
         'جلساتٌ وأعدادٌ لا حقولَ فيها' => ['mobile.inventory.index', 'inventory.center', 'field.sessions', 'field.route', 'custody.wallet.center'],
     ];
 
@@ -95,11 +105,10 @@ final class Exceptions
         'قائمةُ عمل القارئ: ما أُسند إليه، وما ينتظر حسمَه مديراً أو معتمِداً. لا تنقص لأنّ الحالةَ محجوبةٌ عن دوره' => [
             'dashboard' => ['tasks.status#1', 'decisions.status#1', 'approvals.status#1', 'approvals.status#2', 'leaves.status#0', 'tickets.status#1', 'policies.status#1', 'obligations.status#1'],
             'mobile.home' => ['tasks.status#1'],
-            'mobile.ops.overview' => ['tasks.status#1', 'decisions.status#1', 'approvals.status#1', 'leaves.status#0', 'tickets.status#1', 'policies.status#1', 'obligations.status#1'],
+            'mobile.ops.overview' => ['tasks.status#1', 'decisions.status#1', 'leaves.status#0', 'tickets.status#1', 'policies.status#1', 'obligations.status#1'],
             'portal.me' => ['tasks.status#1', 'decisions.status#1', 'approvals.status#1', 'leaves.status#0', 'tickets.status#1', 'policies.status#1', 'obligations.status#1'],
             'recs' => ['decisions.status#1', 'leaves.status#0', 'tickets.status#1', 'policies.status#1', 'obligations.status#1'],
-            'morning' => ['tasks.status#1', 'approvals.status#1'],
-            'mobile.approvals.index' => ['approvals.status#1', 'approvals.status#2'],
+            'morning' => ['tasks.status#1'],
             'mobile.approvals.show' => ['approvals.status#1', 'approvals.status#2'],
             'mobile.leaves.decision' => ['leaves.status#0'],
             'm.show leaves' => ['leaves.status#0'],
@@ -145,9 +154,18 @@ final class Exceptions
     /** ومعها لوحُ الأعمدة: أعمدتُه حالاتُ وحدته، وسلسلةُ المقياس: قيمُ حقلِه @return array<string, list<string>> */
     public static function gates(): array
     {
+        // مرآةُ أودو تُفتح بحقّ مبالغ الماليّة (`MirrorScope::denied`)، ومعه رصيدُ البنوك للنقد وكميّاتُ المخزون واسمُ العميل
+        $money = ['fin.total', 'fin.amount'];
+        $premier = array_fill_keys(['companysales.index', 'companysales.evidence', 'companybooks.index', 'companybooks.statement', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts', 'companyoutlook.index', 'sources.quality',
+            'mobile.ops.sales.evidence', 'mobile.ops.books', 'mobile.ops.books.statement', 'mobile.ops.books.aging', 'mobile.ops.books.lines', 'mobile.ops.books.receipts', 'mobile.ops.outlook'], $money)
+            + array_fill_keys(['companystock.item', 'mobile.ops.stock.item'], [...$money, 'stock.qty'])
+            + array_fill_keys(['reportcenter.show', 'mobile.ops.reports.run'], [...$money, 'stock.qty', 'banks.balance', 'fin.partner'])
+            // ووجودُ الخطر والخطّة في قسمهما يقول نوعَهما وحالتَهما
+            + ['mobile.ops.compliance.record' => ['issues.kind', 'issues.status']]
+            + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status']);
         $of = fn (string $m, array $cols) => array_map(fn ($f) => "$m.{$f['key']}", array_filter(hub_mod($m)['fields'], fn ($f) => in_array($f['col'], $cols, true)));
 
-        return array_map(fn ($g) => $g[1], self::GATES) + [
+        return array_map(fn ($g) => $g[1], self::GATES) + $premier + [
             'm.board' => array_merge(...array_map(fn ($m) => array_values($of($m, [hub_status_col($m)])), array_keys(hub_modules()))),
             'api/v1/metrics/{module}/{id}' => array_merge(...array_map(fn ($m) => array_values($of($m, Metrics::MEASURED[$m])), array_keys(Metrics::MEASURED))),
         ];

@@ -2,6 +2,7 @@
 @php
     use App\Support\Finance\Currency;
     use App\Support\Insights\Decisions\{Criteria, DecisionCase, Evidence, Weights};
+    use App\Support\Platform\Modules\FieldMask;
     $dc = DecisionCase::page(auth()->user(), $row);
 @endphp
 @if ($dc)
@@ -117,8 +118,9 @@
 <section class="wq-box"><h4>التنفيذ</h4>
     <dl class="wq-facts"><div><dt>المسؤول</dt><dd>{{ $execName ?? ($row->exec_id ? '•••' : 'غير محدد') }}</dd></div></dl>
     @if ($dc['tasks'] === null)<p class="wq-nil">لا تملك عرض المهام.</p>
+    @elseif (FieldMask::hidden('tasks', 'decisionId'))<p class="wq-nil">المهام المرتبطة بهذا القرار: {{ FieldMask::TEXT }}</p>
     @elseif ($dc['tasks']->isEmpty())<p class="wq-nil {{ $draft ? '' : 'late' }}">لا مهمة مرتبطة بهذا القرار{{ $draft ? ' بعد' : '، فلا أحد ينفذه' }}.</p>
-    @else<ul class="wq-acted">@foreach ($dc['tasks']->take(8) as $t)<li class="{{ hub_is_closed($t->status) ? 'done' : '' }}"><a href="{{ route('m.show', ['tasks', $t->id]) }}">{{ $t->title }}</a><small>{{ $t->status ?: 'بلا حالة' }}</small></li>@endforeach</ul>@endif
+    @else@php $mum = FieldMask::hidden('tasks', 'status'); @endphp<ul class="wq-acted">@foreach ($dc['tasks']->take(8) as $t)<li class="{{ ! $mum && hub_is_closed($t->status) ? 'done' : '' }}"><a href="{{ route('m.show', ['tasks', $t->id]) }}">{{ FieldMask::title('tasks', $t) }}</a><small>{{ $mum ? FieldMask::TEXT : ($t->status ?: 'بلا حالة') }}</small></li>@endforeach</ul>@endif
     @if (hub_can(auth()->user(), 'tasks', 'a'))<div class="wq-do"><a class="btn ghost sm" href="{{ route('m.create', ['tasks', 'decisionId' => $row->id]) }}">أضف مهمة</a></div>@endif
 </section>
 </div>

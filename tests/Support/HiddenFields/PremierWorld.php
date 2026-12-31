@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Support\HiddenFields;
+
+use App\Models\Company;
+use App\Models\Issue;
+use App\Models\Policy;
+use App\Models\User;
+use App\Support\Ai\Workforce\Judge;
+use App\Support\Ai\Workforce\Orders;
+use App\Support\Ai\Workforce\Staff;
+use App\Support\Insights\Duties\DutyBook;
+use App\Support\Insights\Duties\PlanBook;
+use App\Support\Insights\Duties\RiskClosure;
+use App\Support\Insights\Duties\Written;
+use App\Support\Insights\Sales\SalesWatch;
+use App\Support\Insights\Books\BooksWatch;
+use App\Support\Insights\Strategy\PlanAccess;
+use App\Support\Insights\Strategy\PlanDesk;
+use App\Support\Insights\Strategy\PlanReviewing;
+use App\Support\Metrics\Planning\Basis;
+use App\Support\Metrics\Planning\BudgetPlan;
+use App\Support\Metrics\Planning\CashFloor;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Reports\ReportRun;
+use App\Support\Reports\SavedReports;
+use App\Support\Sources\MirrorScope;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Metrics\MirrorFixture;
+use Tests\Feature\Planning\Story;
+
+/**
+ * شركةُ العالَم المزروع الأولى وقد فُتحت لها أقسامُ Premier: دفترٌ ومبيعاتٌ ومخزونٌ من مرآة أودو، وموازنةٌ وحدُّ نقد،
+ * وخطةٌ معتمَدةٌ روجعت، وموظفٌ رقميٌّ بيده مهمّة. تُبنى مرّةً فوق سجلّات العالَم ولا تتبدّل بين النسختين: فما تغيّر
+ * في شاشاتها تغيّر بحقلٍ محجوبٍ قرأته من سجلٍّ في Hub.
+ */
+final class PremierWorld
+{
+    use MirrorFixture, Story;
+
+    /** أبوابُها، وحصّتُها في المسح وحدَها */
+    public const DOORS = '/^(company(sales|books|outlook|customers|stock)|strategy|compliance|reportcenter|sources\.quality|ai\.workforce|mobile\.ops\.(books|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity))\b/';
+
+    private function __construct(protected User $owner) {}
+
+    /** @param array<string, list<string>> $ids معرّفاتُ صفوف العالَم @return array<string, list<string>> البابُ ⇒ روابطُه */
+    public static function open(User $owner, User $reader, array $ids): array
+    {
+        $w = new self($owner);
+        $last = (int) DB::table('audits')->max('id');
+        $w->co = Company::findOrFail($ids['companies'][0]);
+        $co = (string) $w->co->id;
+        foreach ([MirrorScope::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, 'planning.budgets', 'planning.forecast'] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+
+        // المرآة
+        $w->src = $w->source($w->co, 'KWD');
+        $w->synced($w->src);
+        $w->supplied();
+        $w->story('5000');
+        $w->item(11, 'كريم الشمس');
+        $w->stock(11, '6');
+        $w->customer(7, 'صيدليةُ الواحة');
+        foreach (['2026-05-02', '2026-06-12', '2026-07-22', '2026-08-20'] as $d) $w->order($d, [[11, '5000', ['quantity' => '45']]]);
+        $w->invoice('2026-08-20', '5000', [[11, '5000']]);
+        $w->payment('2026-08-22', '1000');
+        CashFloor::set($owner, $co, '700');
+        BudgetPlan::save($owner, $co, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '900']), null, '');
+
+        // الخطة: هدفٌ ومبادرةٌ لها مشروعٌ من سجلّات العالَم، ومراجعة
+        $p = PlanDesk::start($reader, $co, 'خطة النمو', '2026-01-01', '2026-12-31');
+        PlanDesk::draft($reader, $p, fn ($v) => $v->update(['aim' => 'أن نكون المورد الأول']));
+        PlanDesk::save($reader, $p, 'points', null, ['kind' => 'swot', 'place' => 'strength', 'text' => 'فريق توصيل خاص']);
+        foreach ($ids['okrs'] as $goal) if (\App\Models\Objective::whereKey($goal)->value('company_id') === $co) PlanDesk::save($reader, $p, 'goals', null, ['objective_id' => $goal]);
+        PlanDesk::save($reader, $p, 'initiatives', null, ['name' => 'فتح فرع الجهراء', 'person_id' => $reader->id, 'starts_on' => '2026-02-01', 'due_on' => '2026-10-31', 'budget' => '6500', 'currency' => 'KWD']);
+        PlanDesk::submit($reader, $p);
+        PlanDesk::decide($owner, $p, true, null);
+        $p->refresh();
+        PlanDesk::link($reader, $p, (string) PlanDesk::latest($p)->initiatives()->firstOrFail()->key, $ids['projects'][0]);
+        $why = array_map(fn () => 'تأخّر المورد', PlanReviewing::asks(\App\Support\Insights\Strategy\PlanPage::now($reader, $p)['lines']));
+        PlanReviewing::take($reader, $p, $why, null, null);
+        $review = $p->reviews()->firstOrFail()->id;
+        PlanDesk::next($reader, $p);
+
+        $ids['issues'] = DB::table('issues')->whereIn('id', $ids['issues'])->where('kind', RiskClosure::RISK)->orderBy('id')->pluck('id')->all()
+            ?: [(string) Issue::create(['title' => 'توقّفُ المورّد', 'kind' => RiskClosure::RISK, 'status' => 'مفتوحة', 'severity' => 'عالية', 'likelihood' => 'مرجّح', 'company_id' => $co])->id];
+
+        // خطّةُ استمراريةٍ سارية تعتمد على سجلّات العالَم، وتمرينٌ عليها
+        $plan = Policy::create(['title' => 'خطّةُ المتجر', 'cat' => Written::PLAN, 'company_id' => $co, 'status' => 'مسودة', 'version_no' => '1', 'body' => 'نعيد المتجر من النسخة الاحتياطية.']);
+        Written::write($reader, $plan, ['body' => 'نعيد المتجر من النسخة الاحتياطية.', 'seen' => null, 'facts' => ['covers' => 'المتجر', 'rto_hours' => 4, 'rpo_hours' => 1, 'every_days' => 90, 'deps' => array_values(array_filter($ids['deps'], fn ($d) => DB::table('dependencies')->where('id', $d)->exists()))]]);
+        Written::approve($owner, $plan, Written::send($reader, $plan)->seen());
+        PlanBook::record($reader, $plan->refresh(), ['day' => '2026-08-31', 'kind' => 'tabletop', 'outcome' => 'passed']);
+
+        // الموظفُ الرقميّ
+        $hire = Staff::create($reader, ['company' => $co, 'name' => 'سعد', 'role' => 'stock_watcher', 'responsible' => (string) $reader->id, 'skills' => ['hub_stock_cover'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5']);
+        if (! $hire['ok']) throw new \RuntimeException((string) $hire['why']);
+        $d = $hire['deployment']->fresh();
+        Staff::approve($owner, $d, $d->versions()->firstOrFail());
+        $job = Orders::give($reader, $d->fresh(['version']), 'ماذا سينفد قريباً؟');
+        if (! $job['ok']) throw new \RuntimeException((string) $job['why']);
+
+        SavedReports::save($reader, ReportRun::open($reader, 'profit', ['company' => $co]) ?? throw new \RuntimeException('التقرير'), 'ربحُ الشهر');
+
+        DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
+
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids);
+    }
+
+    /** @return array<string, list<string>> */
+    private static function urls(string $co, string $plan, string $review, string $staff, string $task, \App\Models\Mirror\OdooCompany $odoo, string $written, array $ids): array
+    {
+        $c = "company=$co";
+        [$src, $connection] = [$odoo->id, $odoo->connection_id];
+        $span = 'from=2026-08-01&to=2026-08-31';
+        $say = fn (string $u, array $of) => array_map(fn ($x) => sprintf($u, $x), $of);
+        $sheets = array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS);
+        $sides = array_keys(\App\Support\Metrics\Books\Aging::SIDES);
+        $metrics = [\App\Support\Metrics\MetricRegistry::CONFIRMED];
+        $m = '/api/mobile/v1/ops';
+        $duties = ['obligations', 'compliance', 'licenses', 'files', 'contracts', 'policies', 'issues'];
+        $records = array_merge(...array_map(fn ($k) => isset($ids[$k]) ? array_map(fn ($id) => "$m/compliance/$k/$id", $ids[$k]) : [], array_unique([...array_keys(DutyBook::SOURCES), ...$duties])));
+        $runs = ['profit', 'balance', 'trial', 'cashflow', 'receivable', 'payable', 'receipts', 'cash', 'sales_confirmed', 'sales_invoiced', 'classes', 'customers', 'lapsed', 'stock'];
+
+        return [
+            'companysales.index' => ["/company-sales?$c"], 'companysales.classes' => ["/company-sales/classes?$c"],
+            'companysales.evidence' => $say("/company-sales/evidence?$c&metric=%s&$span", $metrics),
+            'companybooks.index' => ["/company-books?$c"], 'companybooks.statement' => $say("/company-books/statement/%s?$c", $sheets), 'companybooks.export' => $say("/company-books/export/%s?$c", [...$sheets, ...$sides]),
+            'companybooks.aging' => $say("/company-books/aging?$c&side=%s", $sides), 'companybooks.lines' => ["/company-books/lines?$c&account={$src}:1&to=2026-08-31"], 'companybooks.receipts' => ["/company-books/receipts?$c"],
+            'companyoutlook.index' => ["/company-outlook?$c", "/company-outlook?$c&delay=30"], 'companyoutlook.budget' => ["/company-outlook/budget?$c&basis=" . Basis::SALES . '&year=2026-01'],
+            'companycustomers.index' => ["/company-customers?$c"], 'companycustomers.records' => $say("/company-customers/list?$c&list=%s", ['lapsed', 'all', 'loyal']),
+            'companystock.index' => ["/company-stock?$c"], 'companystock.item' => ["/company-stock/item?$c&item=p:$connection:11"],
+            'sources.quality' => ["/source-quality?$c"],
+            'strategy.index' => ["/strategy?$c"], 'strategy.show' => ["/strategy/$plan"], 'strategy.edit' => ["/strategy/$plan/edit"], 'strategy.difference' => ["/strategy/$plan/difference"], 'strategy.review' => ["/strategy/$plan/review/$review"],
+            'reportcenter.show' => $say("/report-center/%s?$c", $runs),
+            'ai.workforce.show' => ["/ai/workforce/$staff"],
+            'mobile.ops.sales' => ["$m/sales?$c"], 'mobile.ops.sales.evidence' => $say("$m/sales/evidence?$c&metric=%s&$span", $metrics),
+            'mobile.ops.books' => ["$m/books?$c"], 'mobile.ops.books.statement' => $say("$m/books/statement/%s?$c", $sheets), 'mobile.ops.books.aging' => $say("$m/books/aging?$c&side=%s", $sides),
+            'mobile.ops.books.lines' => ["$m/books/lines?$c&account={$src}:1&to=2026-08-31"], 'mobile.ops.books.receipts' => ["$m/books/receipts?$c"],
+            'mobile.ops.outlook' => ["$m/outlook?$c"], 'mobile.ops.customers' => ["$m/customers?$c"], 'mobile.ops.customers.list' => $say("$m/customers/list?$c&list=%s", ['lapsed', 'all', 'loyal']),
+            'mobile.ops.stock' => ["$m/stock?$c"], 'mobile.ops.stock.item' => ["$m/stock/item?$c&item=p:$connection:11"],
+            'mobile.ops.plans.index' => ["$m/plans?$c"], 'mobile.ops.plans.show' => ["$m/plans/$plan"], 'mobile.ops.plans.review' => ["$m/plans/$plan/reviews/$review"],
+            'mobile.ops.reports.run' => $say("$m/reports/run/%s?$c", $runs),
+            'mobile.ops.workforce.show' => ["$m/workforce/$staff"], 'mobile.ops.workforce.task' => ["$m/workforce/tasks/$task"],
+            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.record' => $records,
+            'mobile.ops.continuity' => ["$m/continuity?$c"], 'mobile.ops.continuity.show' => ["$m/continuity/$written"],
+            'compliance.board' => $say("/compliance-board?$c&tab=%s", array_keys(\App\Support\Insights\Duties\DutyScreen::TABS)),
+        ];
+    }
+}

@@ -25,6 +25,9 @@ trait Sweep
     /** @var list<string> ما خالف — يُجمَع كلُّه قبل السقوط، فتشغيلةٌ واحدةٌ تقول كلَّ شيء */
     private array $faults = [];
 
+    /** @var array<string, list<string>> روابطُ أقسام Premier (`PremierWorld`) */
+    private array $opened = [];
+
     /** @param callable(string, string): bool $mine أبوابُ هذه الحصّة: (الاسم، المسار) */
     protected function sweep(callable $mine): void
     {
@@ -102,6 +105,7 @@ trait Sweep
         $this->mask('none');
         $this->seedWorld(0);
         $this->assertSame([], $this->seedErrors);
+        $this->opened = PremierWorld::open($this->owner, $this->reader, $this->ids);
         $this->openApiSessions();
         $this->actingAs($this->reader)->get('/esign');   // أوّلُ فتحٍ يزرع قوالبَه الافتراضيّة ويختم ذلك في الخبيئة، فلا يُردّ
     }

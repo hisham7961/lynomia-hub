@@ -55,7 +55,7 @@ trait Doors
     /** @return array<string, list<string>> اسمُ الباب ⇒ روابطُه */
     protected function doors(callable $want): array
     {
-        $given = $this->given();
+        $given = $this->opened + $this->given();
         $out = $this->unopened = [];
         $gets = array_filter(iterator_to_array(Route::getRoutes()), fn ($r) => in_array('GET', $r->methods(), true));
         $shape = fn (string $uri) => preg_replace('/\{\w+\??\}/', '{}', $uri);
