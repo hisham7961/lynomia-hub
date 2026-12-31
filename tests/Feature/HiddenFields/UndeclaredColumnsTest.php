@@ -89,8 +89,9 @@ class UndeclaredColumnsTest extends TestCase
         foreach (UndeclaredColumns::FROM as $module => $cols) {
             foreach ($cols as $from) foreach (array_is_list($from) ? [$module => $from] : $from as $m => $keys) $hide[$m] = [...$hide[$m] ?? [], ...$keys];
         }
-        $all = $this->apiToken($this->reader([], ['secOps', 'copySec']));
-        $few = $this->apiToken($this->reader($hide, ['secOps', 'copySec']));
+        $law = ['matrix' => ['companies' => ['v' => 1, 'lawView' => 1, 'lawPrivate' => 1]]];   // والمحاضرُ لمن يقرأ الخاصَّ من ملفِّ شركته
+        $all = $this->apiToken($this->reader([], ['secOps', 'copySec'], $law));
+        $few = $this->apiToken($this->reader($hide, ['secOps', 'copySec'], $law));
 
         foreach (UndeclaredColumns::FROM as $module => $cols) {
             $class = 'App\\Models\\' . hub_mod($module)['model'];
