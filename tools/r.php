@@ -1,0 +1,4 @@
+<?php $d=new PDO('sqlite:/tmp/w/demo.sqlite');$n=fn($m)=>date('Y-m-d H:i:s',time()-$m*60);
+$i=$d->prepare("insert into alert_instances(dedup_key,subject,severity,title,status,first_at,last_at,count,acknowledged_at,resolved_at,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?)");
+foreach([['demo1','route:api/x','حرج','بيانات تجريبية: أخطاء متكررة','triggered',90,2,14,null,null],['demo2','queue','عالية','بيانات تجريبية: طابور متأخر','acknowledged',300,8,5,200,null],['demo3','disk','متوسطة','بيانات تجريبية: مساحة التخزين','resolved',900,500,3,800,480]] as $r)$i->execute([$r[0],$r[1],$r[2],$r[3],$r[4],$n($r[5]),$n($r[6]),$r[7],$r[8]?$n($r[8]):null,$r[9]?$n($r[9]):null,$n($r[5]),$n(1)]);
+echo $d->query("select id from audits where before like '%:%' and action='تعديل' order by id desc limit 1")->fetchColumn();

@@ -1,0 +1,23 @@
+// جولةُ رموز الاسترداد كما يمرّ بها صاحبُها
+const {chromium}=require('playwright');const crypto=require('crypto');const fs=require('fs');
+const B='http://127.0.0.1:8185';const [,,out,theme,w]=process.argv;
+const b32=s=>{const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits='';for(const c of s.replace(/=+$/,''))bits+=A.indexOf(c).toString(2).padStart(5,'0');const o=[];for(let i=0;i+8<=bits.length;i+=8)o.push(parseInt(bits.slice(i,i+8),2));return Buffer.from(o)};
+const totp=(sec,off=0)=>{const t=Buffer.alloc(8);t.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)+off));const h=crypto.createHmac('sha1',b32(sec)).update(t).digest();const o=h[19]&15;return String((h.readUInt32BE(o)&0x7fffffff)%1e6).padStart(6,'0')};
+(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:+w,height:900},hasTouch:+w<600,isMobile:+w<600,permissions:['clipboard-read','clipboard-write']});
+const p=await c.newPage();p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()==='error'&&console.log('CON',m.text().slice(0,200)));p.on('dialog',d=>{console.log('DIALOG',d.message());d.accept()});
+const shot=async n=>{await p.waitForTimeout(700);const f=`${out}-${n}.png`;await p.screenshot({path:f,fullPage:true});const ov=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);console.log(f,p.url().replace(B,''),ov>1?'OVERFLOW '+ov:'')};
+await p.goto(B+'/login');await p.evaluate(t=>localStorage.setItem('lyn_theme',t),theme);
+await p.fill('input[name=email]','owner@lynomia.com');await p.fill('input[name=password]','<DEMO_PASSWORD>');await Promise.all([p.waitForNavigation(),p.click('button[type=submit]')]);
+await p.goto(B+'/profile');await Promise.all([p.waitForNavigation(),p.click('form[action$="/profile/2fa/start"] button')]);
+const sec=(await p.textContent('.pf-code')).trim();await p.fill('input[name=code]',totp(sec));await Promise.all([p.waitForNavigation(),p.click('form[action$="/profile/2fa/confirm"] button')]);
+await shot('codes');const codes=(await p.$$eval('#spare-codes li',l=>l.map(x=>x.textContent.trim())));console.log('codes',codes.length);
+await p.click('[data-copy-from]');await p.waitForTimeout(300);console.log('copied',(await p.evaluate(()=>navigator.clipboard.readText())).split(/\s+/).length,'|',(await p.textContent('[data-copy-from]')).trim());
+await p.emulateMedia({media:'print'});await shot('print');await p.emulateMedia({media:'screen'});await p.goto(B+'/profile/2fa/codes');console.log('again →',p.url().replace(B,''));await shot('profile');
+await p.evaluate(()=>{const f=document.createElement('form');f.method='POST';f.action='/logout';const i=document.createElement('input');i.name='_token';i.value=document.querySelector('meta[name=csrf-token]').content;f.append(i);document.body.append(f);f.submit()});await p.waitForNavigation().catch(()=>{});
+await p.goto(B+'/login');await p.fill('input[name=email]','owner@lynomia.com');await p.fill('input[name=password]','<DEMO_PASSWORD>');await Promise.all([p.waitForNavigation(),p.click('button[type=submit]')]);
+await shot('otp');await p.click('.lg-spare summary');await shot('otp-open');
+await p.fill('input[name=recovery]','AAAAA-AAAAA');await Promise.all([p.waitForNavigation(),p.click('.lg-spare button')]);await shot('otp-wrong');
+await p.fill('input[name=recovery]',codes[0].toLowerCase().replace('-',' '));await Promise.all([p.waitForNavigation(),p.click('.lg-spare button')]);await shot('in');
+await p.goto(B+'/profile');await shot('profile7');
+await p.fill('form[action$="/profile/2fa/disable"] input[name=code]',codes[1]);await p.click('form[action$="/profile/2fa/disable"] button');await p.waitForTimeout(600);await Promise.all([p.waitForNavigation(),p.click('form[action$="/profile/2fa/disable"] button')]);
+await shot('off');await b.close()})().catch(e=>{console.log('FAIL',e.message);process.exit(1)});

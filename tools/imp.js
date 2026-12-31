@@ -1,0 +1,6 @@
+
+const {chromium}=require('playwright');const fs=require('fs');(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:1360,height:900},storageState:'/tmp/w/state.json'});const p=await c.newPage();
+const B='http://127.0.0.1:8123';await p.goto(B+'/login');if(await p.$('input[name=password]')){await p.fill('input[name=email]','owner@lynomia.com');await p.fill('input[name=password]','<DEMO_PASSWORD>');await Promise.all([p.waitForNavigation(),p.click('button[type=submit]')])}
+fs.writeFileSync('/tmp/w/x.csv','عنوان المهمة,الأولوية,الموعد النهائي,عمود غريب\nمهمة من ملف,عالية,2027-01-05,س\n,عادية,2027-01-09,ص\n');
+await p.goto(B+'/m/tasks/import');await p.screenshot({path:'/tmp/w/rv/i-0.png'});await p.setInputFiles('#rz-file','/tmp/w/x.csv');await p.click('.rz-drop button.p');await p.waitForSelector('.rz-map');await p.waitForTimeout(700);await p.screenshot({path:'/tmp/w/rv/i-1.png'});
+await p.click('.formfoot button.p');await p.waitForSelector('.rz-out');await p.waitForTimeout(700);await p.screenshot({path:'/tmp/w/rv/i-2.png'});await b.close()})()

@@ -1,0 +1,3 @@
+cd /tmp/w/t/prod54
+F=""; for n in SettingsSecretSweepTest SettingsPreviewTest HttpMetricsTest ErrorOccurrencesTest EnterpriseHardeningRound1Test SettingsHistoryTest SettingsCenterTest OpsThresholdsActuallyMoveTheVerdictTest SettingsRestoreTest ControlPlaneAcceptanceTest DeadControlsRound7Test EnterpriseHardeningRound2Test MobileNotificationsTest MobileWorkspaceTest RoutePerformanceTest Wave2CleanupTest JsonKeyOrderGuardTest VersionRestoreTest; do F="$F $(find tests -name $n.php)"; done
+DB_CONNECTION=sqlite ./vendor/bin/phpunit --no-coverage $F > /tmp/w/log/p54_slow.txt 2>&1; echo "exit $?" >> /tmp/w/log/p54_slow.txt

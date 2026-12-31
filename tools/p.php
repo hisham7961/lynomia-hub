@@ -1,0 +1,1 @@
+<?php $d=new PDO('sqlite:/tmp/w/demo.sqlite');foreach(['ev'=>"select id from audits where before is not null and after is not null order by id desc limit 1",'e2'=>"select count(*) from alert_instances"] as $k=>$q){$r=$d->query($q);echo $k,'=',$r?$r->fetchColumn():json_encode($d->errorInfo()),"\n";}

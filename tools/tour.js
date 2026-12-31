@@ -1,0 +1,6 @@
+const {chromium}=require('playwright');const fs=require('fs');(async()=>{const [port,out]=process.argv.slice(2);const ids=JSON.parse(fs.readFileSync('/tmp/w/ids.json'));const B='http://127.0.0.1:'+port;fs.mkdirSync(out,{recursive:true});
+const b=await chromium.launch();const c0=await b.newContext();const p0=await c0.newPage();await p0.goto(B+'/login');await p0.fill('input[name=email]','owner@lynomia.com');await p0.fill('input[name=password]','<DEMO_PASSWORD>');await p0.click('button[type=submit]');await p0.waitForURL(u=>!String(u).includes('login'));const st=await c0.storageState();
+const c=await b.newContext({viewport:{width:1280,height:800},storageState:st,serviceWorkers:'block',recordVideo:{dir:out,size:{width:1280,height:800}}});const p=await c.newPage();
+const T=['','m/hr','employee/'+ids.hr,'admin/roles','m/contracts/'+ids.contracts,'admin/integrations','admin/flows','calendar','notifications','admin/ops','admin/settings','legal','journey/'+ids.clients];let i=0;
+for(const u of T){await p.goto(B+'/'+u);await p.waitForTimeout(1300);await p.screenshot({path:`${out}/${String(i++).padStart(2,'0')}.png`});for(let k=0;k<12;k++){await p.mouse.wheel(0,40);await p.waitForTimeout(45)}await p.waitForTimeout(500)}
+await c.close();await b.close()})()

@@ -1,0 +1,82 @@
+cument.php:322 «->doc_no                         . ' إلى ' . » <<number_format($billed + (float) $this->total, 3)>> « . ' فوق إجماليّ العرض (' . number_format((float) $quote->total, 3) . ') —»
+cument.php:322 « $this->total, 3) . ' فوق إجماليّ العرض (' . » <<number_format((float) $quote->total, 3)>> « . ') — '                         . ($reviving ? 'أَلغِ إحداها أولاً' : 'ا»
+cument.php:323 «iving ? 'أَلغِ إحداها أولاً' : 'المتبقّي ' . » <<number_format(max(0, (float) $quote->total - $billed), 3)>> «), $reviving);                 }             }              return;       »
+Request.php:101 « => 'الرصيد لا يكفي: المطلوب ' . rtrim(rtrim(» <<number_format($need, 2)>> «, '0'), '.')                                 . ' يوماً والمتاح ' . rtrim(r»
+Request.php:102 «           . ' يوماً والمتاح ' . rtrim(rtrim(» <<number_format($bal, 2)>> «, '0'), '.')                                 . ' — عدّل الأيام أو رصيد الم»
+Request.php:184 «متاح '                         . rtrim(rtrim(» <<number_format($current, 2)>> «, '0'), '.')                         . ' يوماً (قد يكون خُصم لطلبٍ آخر متز»
+.php:341 «= 'جدولُ الدفع بالنِّسب يجمع ' . rtrim(rtrim(» <<number_format($pctSum, 2)>> «, '0'), '.') . '٪ لا ١٠٠٪.';         }          // هامشٌ دون الحدّ (إن ضُب»
+pdate.php:140 «لا تقبل ربطاً في `update` أصلاً         $d = » <<number_format($delta, 3, '.', '')>> «;         $sum = "COALESCE(act_h, 0) + ($d)";          Task::whereKey($tas»
+ers.php:1968 «   'policy'  => $policy . ' (' . rtrim(rtrim(» <<number_format($respH, 1)>> «, '0'), '.') . 'س / ' . rtrim(rtrim(number_format($resH, 1), '0'), '.') . »
+ers.php:1968 «respH, 1), '0'), '.') . 'س / ' . rtrim(rtrim(» <<number_format($resH, 1)>> «, '0'), '.') . 'س)',             'respDue' => $respDue, 'respAt' => $respA»
+ers.php:4190 «= 100 || $unit === 'ب' ? number_format($b) : » <<number_format($b, 1)>> «) . ' ' . $unit;             }             $b /= 1024;         }          »
+ments/ChangeOrderDoc.php:23 « e((string) $v);         $money = fn ($v) => » <<number_format((float) $v, 3)>> « . ' ' . $cur;          $h = '<div style="font-family:sans-serif;color:#1a»
+ments/ContractVars.php:83 «' => $contract->value !== null ? rtrim(rtrim(» <<number_format((float) $contract->value, 3, '.', ',')>> «, '0'), '.') : null,                     'العملة' => $contract->currency, »
+ments/Proposal.php:27 « e((string) $v);         $money = fn ($v) => » <<number_format((float) $v, 3)>> « . ' ' . $cur;          $h = '<div style="font-family:sans-serif;color:#1a»
+ments/Proposal.php:81 «order-bottom:1px solid #eee">' . rtrim(rtrim(» <<number_format((float) $l->qty, 3)>> «, '0'), '.') . '</td>'                     . '<td style="padding:8px;text-»
+ments/Proposal.php:82 «ign:center;border-bottom:1px solid #eee">' . » <<number_format((float) $l->unit_price, 3)>> « . '</td>'                     . '<td style="padding:8px;text-align:center»
+ments/Proposal.php:83 «:center;border-bottom:1px solid #eee"><b>' . » <<number_format((float) $l->line_total, 3)>> « . '</b></td></tr>';             }             $h .= '</table>';          »
+ments/Proposal.php:110 «rder-bottom:1px solid #eee;width:30%"><b>' . » <<number_format((float) $l->line_total, 3)>> « . ' ' . $cur . '</b></td></tr>';             }             $h .= '</table»
+ments/Proposal.php:124 «er;border-bottom:1px solid #eee">' . ($amt ? » <<number_format($amt, 3)>> « : '—') . '</td>'                     . '<td style="padding:8px;border-bot»
+erify/AmountsInWords.php:73 «str($text, $done, $from - $done).rtrim(rtrim(» <<number_format($value, 3)>> «, '0'), '.');             $done = $words[$next - 1][2];             $at = »
+erify/FigureCheck.php:162 «$this->measured($scale === null ? $written : » <<number_format((float) self::normalise($written) * $scale, 6, '.', '')>> «, $currency);             }         }     }      /**      * The ways one v»
+erify/FigureCheck.php:187 «         $rounded = (string) self::normalise(» <<number_format((float) $key, $places, '.', '')>> «);                 array_push($forms, $rounded, ltrim($rounded, '-'));    »
+erify/FigureCheck.php:301 « {                 $scaled = self::normalise(» <<number_format((float) $key * $scale, 6, '.', '')>> «);                  if (($scaled !== null && $this->wasMeasured($scaled, $»
+erify/FigureCheck.php:352 «agnitude($value, $places) && self::normalise(» <<number_format($value, $places, '.', '')>> «) === $key                 && $this->wasMeasured((string) $one, $currencie»
+erify/FigureCheck.php:373 «e === null ? $key : (string) self::normalise(» <<number_format((float) $key * $scale, 6, '.', '')>> «);          return array_map(strval(...), array_keys($this->measured[$scal»
+erify/FigureCheck.php:552 «         }          $formatted = rtrim(rtrim(» <<number_format($value, 6, '.', '')>> «, '0'), '.');          return $formatted === '' || $formatted === '-' ? '0»
+uditor/Detectors/HoursWithoutProgress.php:98 « ' أيّامٍ من التقارير بمجموع ' . rtrim(rtrim(» <<number_format($hours, 1, '.', '')>> «, '0'), '.')                     . ' ساعة على المهمّة «' . mb_substr((stri»
+uditor/Detectors/HoursWithoutProgress.php:101 «ابتٌ عند '                     . rtrim(rtrim(» <<number_format(max($measured), 1, '.', '')>> «, '0'), '.') . '٪.',                 'suggestion' => 'اسأل عن العائق أو أع»
+form/FlowRunner.php:122 « ? ' — ' . $title : '')             . ' (' . » <<number_format((float) ($q->total ?? 0), 3)>> « . ' ' . (string) ($q->currency ?? '') . '): '             . 'ابدأ التسليم»
+form/Modules/FaceRow.php:46 «'] === 'num' => is_numeric($v) ? rtrim(rtrim(» <<number_format((float) $v, 3)>> «, '0'), '.') : (string) $v,             in_array($f['type'], ['date', 'dt'»
+form/Modules/FaceRow.php:61 «$role);          return $v === null ? null : » <<number_format($v, floor($v) == $v ? 0 : \App\Support\Finance\Currency::decimals($this->row->{$this->fields['currency']['col'] ?? 'currency'} ?? setting('app.currency', 'د.ك')))>>
+ghts/KpiCentre.php:138 «dDefaults($kind)['decimals'];         $txt = » <<number_format((float) $value, $d)>> «;         if ($d > 0) $txt = rtrim(rtrim($txt, '0'), '.');      // ٨٠٫٠ ⇒ »
+ghts/Recommendations.php:95 «],                         'سعرها الشهري ' . » <<number_format((float) $s['priceM'], 1)>> « . ' وكلفتها ' . number_format((float) $s['costM'], 1)                    »
+ghts/Recommendations.php:95 «mat((float) $s['priceM'], 1) . ' وكلفتها ' . » <<number_format((float) $s['costM'], 1)>> «                         . ' — هامش ' . number_format((float) $s['margin']»
+ghts/Recommendations.php:96 «], 1)                         . ' — هامش ' . » <<number_format((float) $s['margin'], 1)>> « . ' شهرياً. راجع السعر أو الكلفة.',                         route('m.show»
+ghts/Recommendations.php:173 «رة')),                             'باقٍ ' . » <<number_format($rem, 1)>> « . ' متأخر ' . $days . ' يوماً. تابع التحصيل.',                           »
+ghts/Recommendations.php:429 «                         'هبط الهامشُ من ' . » <<number_format($d['from'], 1)>> « . '٪ إلى ' . number_format($d['to'], 1)                             . '٪ »
+ghts/Recommendations.php:429 « . number_format($d['from'], 1) . '٪ إلى ' . » <<number_format($d['to'], 1)>> «                             . '٪ خلال ' . $d['days'] . ' يوماً (−' . numb»
+ghts/Recommendations.php:430 «    . '٪ خلال ' . $d['days'] . ' يوماً (−' . » <<number_format($d['drop'], 1)>> « . ' نقطة). راجع الكلفةَ والفوترة.',                             route('m.»
+ghts/Recommendations.php:536 «علن بلوغُه منذ ' . $days . ' يوماً بقيمة ' . » <<number_format($amt, 3)>> «                                 . ' ولم تُسكّ فاتورتُه' . ($m->invoice_id»
+nce/Currency.php:77 «ng $cur = null): string     {         return » <<number_format((float) $amount, self::decimals($cur))>> «;     }      /** يُبطل المخبأ — تستدعيه الشاشةُ بعد إدخالِ سعرٍ، والاختبار»
+nce/Currency.php:279 «ring $cur = null): string     {         $t = » <<number_format($amount, 3)>> «;         if (str_ends_with($t, '0')) $t = substr($t, 0, -1);         $c =»
+nce/FinPayment.php:180 «, 'paid') === 'hide' ? '' : ' (' . $prefix . » <<number_format($v, 3)>> « . ')';     }      /**      * **ما يختار منه الإنسانُ حين دُفع المستندُ من»
+nce/FinPayment.php:245 «nt > $net, 422,             'مبلغ العكس (' . » <<number_format($amount, 3)>> « . ') أكبر من صافي ما دُفع من هذا الحساب' . self::sum($actor, $net)       »
+nce/FinPayment.php:355 «$paid, 422,                 'مبلغ العكس (' . » <<number_format($amount, 3)>> « . ') أكبر من المدفوع' . self::sum($actor, $paid) . ' — لا يُعكس ما لم يُد»
+nce/JournalPosting.php:133 «fmt(int $mills): string     {         return » <<number_format($mills / self::SCALE, 3)>> «;     }      /** مجموعا المدين والدائن بالملّيمات — لسطورٍ (مصفوفاتٍ أو نم»
+nce/Pricing.php:310 «if ($v === null) return '—';          return » <<number_format($v, $v == (int) $v ? 0 : Currency::decimals($cur))>> « . ' ' . ($cur ?: (string) setting('app.currency', 'د.ك'));     }      pub»
+nce/QuoteActions.php:55 «q->doc_no)                         . ' — ' . » <<number_format((float) $q->total, 3)>> « . ' ' . $q->currency, 'quotes', $q->id);                 }             } »
+SysMonitor.php:265 «rn '—';         if ($b >= 1073741824) return » <<number_format($b / 1073741824, 1)>> « . ' GB';         if ($b >= 1048576) return number_format($b / 1048576, 1)»
+SysMonitor.php:266 «) . ' GB';         if ($b >= 1048576) return » <<number_format($b / 1048576, 1)>> « . ' MB';         if ($b >= 1024) return number_format($b / 1024, 1) . ' K»
+SysMonitor.php:267 «, 1) . ' MB';         if ($b >= 1024) return » <<number_format($b / 1024, 1)>> « . ' KB';          return $b . ' B';     } } »
+ts/AssetLife.php:138 «t) $years . ' سنة والافتراضي ' . rtrim(rtrim(» <<number_format((float) $a->life, 1)>> «, '0'), '.')                     . ' — خطّط لإحلاله قبل أن يتعطّل في وقتٍ »
+ts/Items.php:59 «صفار                 $looseTxt = rtrim(rtrim(» <<number_format($loose, 2)>> «, '0'), '.');                 $r['cartons']    = $full;                 $r»
+ts/Items.php:79 «ull * $per);         $looseTxt = rtrim(rtrim(» <<number_format($loose, 2)>> «, '0'), '.');          return ['cartons' => $full, 'loose' => $loose,     »
+lers/Api/MobileFinanceActionsController.php:223 «money(float $v): string     {         return » <<number_format($v, 3, '.', '')>> «;     } } »
+lers/Web/EmployeeCustodyController.php:152 « hub_audit('سلفة عهدة', 'custody', $emp->id, » <<number_format($d, 3)>> « . ' — ' . $emp->name);          return back()->with('ok', '💰 سُجّلت السلف»
+lers/Web/EmployeeCustodyController.php:189 «  hub_audit('شحن عهدة', 'custody', $emp->id, » <<number_format($d, 3)>> « . ' — ' . $emp->name);          return back()->with('ok', '💰 شُحنت العهدة»
+lers/Web/EmployeeCustodyController.php:218 «hub_audit('مصروف عهدة', 'custody', $emp->id, » <<number_format($d, 3)>> « . ' — ' . $emp->name);          return back()->with('ok', '🧾 اعتُمد المصر»
+lers/Web/EmployeeCustodyController.php:236 « hub_audit('سداد عهدة', 'custody', $emp->id, » <<number_format($d, 3)>> « . ' — ' . $emp->name);          return back()->with('ok', '💵 سُجّل السداد»
+lers/Web/EmployeeCustodyController.php:275 «ub_audit('تحويل عهدة', 'custody', $from->id, » <<number_format($d, 3)>> « . " → {$to->name}");          return back()->with('ok', '🔁 حُوّلت العهدة'»
+lers/Web/EmployeeCustodyController.php:300 «_audit('خصم سلفة راتب', 'custody', $emp->id, » <<number_format($adv, 3)>> « . ' — ' . $emp->name);          return back()->with('ok', '📉 صولِحت السلف»
+lers/Web/EmployeeCustodyController.php:319 «hub_audit('تسوية عهدة', 'custody', $emp->id, » <<number_format(abs($bal), 3)>> « . ' — ' . $emp->name);          return back()->with('ok', '✅ سُوّيت العهد»
+lers/Web/EmployeeCustodyController.php:344 «hub_audit('تصحيح عهدة', 'custody', $emp->id, » <<number_format($d, 3)>> « . ' — ' . $reason);          return back()->with('ok', '🛠️ سُجّل التصحيح'»
+lers/Web/JourneyController.php:65 «rim(($d->doc_no ? $d->doc_no . ' — ' : '') . » <<number_format((float) ($d->total ?? 0), 2)>> «),                     route('m.show', ['fin', $d->id]), $d->state);      »
+lers/Web/MorningController.php:216 «                           's' => 'متبقٍ ' . » <<number_format((float) $r->total - (float) $r->paid, 2)>> « . ' · ' . substr((string) $r->due, 0, 10),                               »
+lers/Web/PayrollController.php:168 «5, 422,                 'إجمالي المسيّر (' . » <<number_format((float) $run->total, 3)>> « . ') يخالف مجموع سطوره ('                 . number_format($sum, 3) . ') —»
+lers/Web/PayrollController.php:169 « . ') يخالف مجموع سطوره ('                 . » <<number_format($sum, 3)>> « . ') — أعِد توليد المسيّر قبل اعتماده');             $run->total = $sum; »
+lers/Web/QuoteController.php:265 «     . ($clamped ? ' (قُصّت إلى المتبقّي ' . » <<number_format($total, 3)>> « . ')' : ''));              return redirect()->route('m.show', ['fin', $in»
+lers/Web/QuoteController.php:269 «le . '» بقيمة المتبقّي من إجماليّ العرض (' . » <<number_format($total, 3)>> « . ') لا بقيمتها المجدولة — استحقاقها بعد ١٤ يوماً'                     : »
+lers/Web/ReportsController.php:476 «?: '',                         $c['hours'] ? » <<number_format((float) $c['hours'], 2)>> « : '',                         $c['on_leave'] ? 'إجازة' : ($c['checked_in'»
+lers/Web/ReportsController.php:522 «int) ($t['leave'] ?? 0),                     » <<number_format((float) ($t['attendance_hours'] ?? 0), 2, '.', '')>> «,                     (int) ($t['late'] ?? 0),                     (int) (»
+lers/Web/ReportsController.php:527 «             : ($emp->salary === null ? '' : » <<number_format((float) $emp->salary, 3, '.', '')>> «),                 ]), ',', '"', '');             }             fclose($ou»
+lers/Web/StockController.php:69 «422, 'الرصيد لا يكفي: المتاح ' . rtrim(rtrim(» <<number_format((float) $item->qty, 3)>> «, '0'), '.')                     . ' والمطلوب صرف ' . rtrim(rtrim(number_f»
+lers/Web/StockController.php:70 «            . ' والمطلوب صرف ' . rtrim(rtrim(» <<number_format(abs($delta), 3)>> «, '0'), '.'));             }              $item->qty = (float) $item->qty »
+lers/Web/StockController.php:110 «متاح '                         . rtrim(rtrim(» <<number_format((float) $item->qty, 3)>> «, '0'), '.')                         . ' وعكسُها يخصم ' . rtrim(rtrim(numb»
+lers/Web/StockController.php:111 «            . ' وعكسُها يخصم ' . rtrim(rtrim(» <<number_format($delta, 3)>> «, '0'), '.')                         . '. عالِج الحركات اللاحقة على الصنف »
+ands/HubAutomation.php:495 «٪")                                 . ' (' . » <<number_format($ba['spent'], 2)>> « . ' من ' . number_format($ba['amount'], 2) . ' ' . $ba['currency'] . ')' »
+ands/HubAutomation.php:495 « . number_format($ba['spent'], 2) . ' من ' . » <<number_format($ba['amount'], 2)>> « . ' ' . $ba['currency'] . ')'                                 . ($note !=»
+ands/HubAutomation.php:588 «           "توليد تلقائي: {$rec->name} — " . » <<number_format((float) $rec->amount, 2)>> « . ' ' . ($rec->currency ?: ''),                         'fin', $doc?->id)»
+ands/HubBackup.php:387 «mat($total) . ' سجل، ' .                     » <<number_format(filesize($file) / 1024, 1)>> « . ' KB (محفوظ آخر ' . $keep . ' نسخة)');          \App\Support\Ops\Health»
+ands/HubDigest.php:97 «is as $k) {                 $v = rtrim(rtrim(» <<number_format((float) $k['value'], $k['money'] ? 3 : 1)>> «, '0'), '.');                 $lines[] = '📈 ' . $k['name'] . ': ' . $v . (»
+81

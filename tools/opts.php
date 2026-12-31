@@ -1,0 +1,3 @@
+<?php require '/home/user/lynomia-hub/vendor/autoload.php'; $a=require '/home/user/lynomia-hub/bootstrap/app.php'; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+foreach (config('hub.modules') as $k=>$d){ $s=[]; foreach($d['fields'] as $i=>$f){ if($i>=14||($f['type']??'')==='sel'||in_array($f['type'],['num','date'])) $s[]=$f['key'].($i>=14?':'.$f['type'].(isset($f['ref'])?'>'.$f['ref']:''):'').(!empty($f['options'])?'['.implode('/',array_slice($f['options'],0,7)).']':''); }
+ try{$n=DB::table($d['table'])->count();}catch(Throwable $e){$n='?';} echo "$k n=$n cols=".implode(',',$d['columns']??[])." :: ".implode(' ',$s)."\n"; }

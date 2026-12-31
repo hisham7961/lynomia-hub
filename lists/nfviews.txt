@@ -1,0 +1,163 @@
+capacity.blade.php:36 «يق</dt></div>         <div class="bk"><dd>{{ » <<number_format($t['booked'] ?? 0, 1)>> « }}</dd><dt>ساعة محجوزة بمهام مفتوحة</dt></div>         <div class="lg"><d»
+capacity.blade.php:37 «حة</dt></div>         <div class="lg"><dd>{{ » <<number_format($t['logged'] ?? 0, 1)>> « }}</dd><dt>ساعة مسجَّلة فعلياً</dt></div>         <div><dd>{{ $c['workDay»
+journey.blade.php:23 «dphp <section class="rz-pay">     <div><b>{{ » <<number_format($jT, 1)>> « }}</b><span>إجمالي فواتيره</span></div>     <figure><span role="img" aria»
+journey.blade.php:25 «></i></span>         <figcaption><span><b>{{ » <<number_format($jP, 1)>> « }}</b> حصّلناه منه</span><span class="{{ $jL > 0 ? 'late' : '' }}"><b>{{ »
+journey.blade.php:25 «an class="{{ $jL > 0 ? 'late' : '' }}"><b>{{ » <<number_format($jL, 1)>> « }}</b> غير محصّل</span></figcaption></figure>     <div><b>{{ collect($eve»
+media_center.blade.php:13 «{{ $p['perLead'] !== null ? 'كلفة العميل ' . » <<number_format($p['perLead'], 2)>> « : 'بلا قياس' }}</li></ul></div>     @if (count($m['timeline']))         <»
+media_center.blade.php:42 «@endif @if ($e['perLead'] !== null) بكلفة {{ » <<number_format($e['perLead'], 2)>> « }}@endif @if ($e['roi'] !== null) عائد {{ number_format($e['roi'], 0) }}@»
+pricing_body.blade.php:39 « === null)<b class="z">بلا سعر</b>@else<b>{{ » <<number_format($p['price'], $p['price'] == (int) $p['price'] ? 0 : 2)>> « }}</b><span>{{ $p['currency'] ?: setting('app.currency', 'د.ك') }}{{ $p['»
+quality_apps.blade.php:44 «      <p><b>{{ $s['rating'] === null ? '—' : » <<number_format($s['rating'], 1)>> « }}</b> التقييم @if ($s['rating'] !== null)<span class="bdg {{ $s['ratingT»
+service_costs.blade.php:19 «g"><small>إيرادٌ شهري متكرر MRR</small><b>{{ » <<number_format($mrr['mrr'], 1)>> « }}</b><span>@unless ($mrr['mixed'] ?? false){{ $mrr['byCurrency'][0]['cur»
+service_costs.blade.php:19 «ting('app.currency', 'د.ك') }}، @endunless{{ » <<number_format($mrr['arr'], 1)>> « }} سنوياً ARR، من {{ $mrr['contracts'] }} عقد عميل سارٍ</span></div>     »
+service_costs.blade.php:21 « $bc['currency'] }}</b><span class="mono">{{ » <<number_format($bc['mrr'], 2)>> « }} شهرياً</span><span class="mono">{{ number_format($bc['arr'], 2) }} سنو»
+service_costs.blade.php:21 «'], 2) }} شهرياً</span><span class="mono">{{ » <<number_format($bc['arr'], 2)>> « }} سنوياً</span><small>{{ $bc['contracts'] }} عقود</small></li>@endforeac»
+service_costs.blade.php:24 «r'] / $sm * 100) }}%"></i><b class="mono">{{ » <<number_format($s['mrr'], 2)>> « }}</b></li>@endforeach</ul>         @endif         @if ($mrr['unmapped'] »
+service_costs.blade.php:28 « --}}             @if ($mrr['oneTime'])<b>{{ » <<number_format($mrr['oneTime'], 1)>> « }}</b> عقود مرة واحدة خارج التكرار @if (! ($mrr['oneTimeMixed'] ?? false)»
+service_costs.blade.php:32 «ection> <ul class="wq-facts2">     <li><b>{{ » <<number_format($t['revenueM'], 1)>> « }}</b>إيراد شهري مكافئ (المسعَّر فقط)</li><li><b>{{ number_format($t['cos»
+service_costs.blade.php:32 «يراد شهري مكافئ (المسعَّر فقط)</li><li><b>{{ » <<number_format($t['costM'], 1)>> « }}</b>كلفة شهرية مرصودة</li>     <li class="{{ $t['underwater'] ? 'late' »
+service_costs.blade.php:38 «us'] ?: '—' }}@if ($r['price'] !== null)، {{ » <<number_format($r['price'], 1)>> « }} / {{ $r['cycle'] ?: 'شهري' }}@endif</small></div>         <div class="»
+service_costs.blade.php:40 «></span><em>السعر {{ $r['priceM'] !== null ? » <<number_format($r['priceM'], 1)>> « : '—' }}</em></p>             <p>@if ($r['costM'] === null)<span class="u»
+service_costs.blade.php:41 «n>@endif<em>الكلفة {{ $r['costM'] !== null ? » <<number_format($r['costM'], 1)>> « : '—' }}</em></p>             <small>@if ($r['declared'] !== null)معلنة {»
+service_costs.blade.php:42 «<small>@if ($r['declared'] !== null)معلنة {{ » <<number_format($r['declared'], 1)>> « }} @endif @if ($r['serverM'] !== null) سيرفر {{ number_format($r['serverM»
+service_costs.blade.php:42 «@endif @if ($r['serverM'] !== null) سيرفر {{ » <<number_format($r['serverM'], 1)>> « }}@if ($r['serverShared'] > 1) (حصتها من {{ $r['serverShared'] }})@endif »
+service_costs.blade.php:42 «@endif @if ($r['domainM'] !== null) دومين {{ » <<number_format($r['domainM'], 1)>> « }} @endif @if ($r['toolsM'] !== null) أدوات {{ number_format($r['toolsM']»
+service_costs.blade.php:42 « @endif @if ($r['toolsM'] !== null) أدوات {{ » <<number_format($r['toolsM'], 1)>> « }} ({{ implode('، ', $r['toolNames']) }})@endif</small>         </div>   »
+service_costs.blade.php:44 «l ? 'بلا سعر' : 'بلا كلفة' }}</small>@else{{ » <<number_format($r['margin'], 1)>> « }}<small>{{ $r['marginPct'] !== null ? 'هامش ' . $r['marginPct'] . '٪' : »
+service_costs.blade.php:52 «/small>         <b>{{ $p['price'] !== null ? » <<number_format($p['price'], 1)>> « . ' ' . ($p['currency'] ?: '') . ' / ' . ($p['cycle'] ?: '—') : 'بلا سعر'»
+service_costs.blade.php:53 «لكلفة التقديرية {{ $p['unitCost'] !== null ? » <<number_format($p['unitCost'], 1)>> « : '—' }}، الهامش {{ $p['margin'] === null ? '—' : number_format($p['margi»
+service_costs.blade.php:53 « }}، الهامش {{ $p['margin'] === null ? '—' : » <<number_format($p['margin'], 1)>> « . ($p['marginPct'] !== null ? ' (' . $p['marginPct'] . '٪)' : '') }}</sma»
+supplier_scores.blade.php:6 «'suppliers']) }}</b> مورد، أنفقنا معهم <b>{{ » <<number_format($t['spend'], 1)>> « }}</b>، و<b class="{{ $t['atRisk'] ? 'txt-bad' : '' }}">{{ $t['atRisk'] }»
+supplier_scores.blade.php:15 «nd'] / $top * 100) }}%"></i><small>أنفقنا {{ » <<number_format($r['spend'], 1)>> « }}</small></div>         <dl><div><dt>أوامر</dt><dd><a href="{{ route('m.»
+modules/custom/assets.blade.php:139 «)<div><dt>سعر الشراء</dt><dd class="mono">{{ » <<number_format($adPrice, 2)>> « }} {{ $asCur }}</dd></div>@endif                 @if ($adBook !== null)<d»
+modules/custom/assets.blade.php:140 « الدفترية (قسط ثابت)</dt><dd class="mono">{{ » <<number_format($adBook, 2)>> « }} {{ $asCur }}</dd></div><div><dt>إهلاك شهري</dt><dd class="mono">{{ num»
+modules/custom/assets.blade.php:140 «><div><dt>إهلاك شهري</dt><dd class="mono">{{ » <<number_format($adMonthly, 2)>> « }} × {{ $adMonths }} شهراً</dd></div>@endif                 @if ($adMaint»
+modules/custom/assets.blade.php:141 «>إجمالي كلفة الصيانة</dt><dd class="mono">{{ » <<number_format($adMaint, 2)>> « }} {{ $asCur }}</dd></div>@endif                 @foreach (['warranty' =>»
+modules/custom/budgets.blade.php:12 «cts"><div><dt>المخصص</dt><dd class="mono">{{ » <<number_format($ba['amount'], 2)>> « }} {{ $cur }}</dd></div><div><dt>المستهلك فعلاً</dt><dd class="mono">{{ n»
+modules/custom/budgets.blade.php:12 «v><dt>المستهلك فعلاً</dt><dd class="mono">{{ » <<number_format($ba['spent'], 2)>> « }} {{ $cur }}</dd></div><div class="{{ $ba['remain'] < 0 ? 'late' : '' }}»
+modules/custom/budgets.blade.php:12 «: '' }}"><dt>المتبقي</dt><dd class="mono">{{ » <<number_format($ba['remain'], 2)>> « }} {{ $cur }}</dd></div></dl>     @if ($baNote !== '')<p class="wq-say {{»
+modules/custom/clients.blade.php:103 «v><dt>القيمة الضائعة</dt><dd class="mono">{{ » <<number_format((float) $row->value, 2)>> « }} {{ setting('app.currency', 'د.ك') }}</dd></div>@endif</dl></section> @»
+modules/custom/contracts.blade.php:54 «         @if ($o->amount)<em class="mono">{{ » <<number_format($o->amount, 2)>> « }} {{ $o->currency ?: '' }}</em>@endif                     </li>         »
+modules/custom/contracts.blade.php:65 «s="mono">{{ $f->doc_no }}</bdi></small><b>{{ » <<number_format((float) $f->total, 2)>> « }} <small>{{ $f->currency }}</small></b><small>{{ $f->state }}، {{ $f->da»
+modules/custom/decisions.blade.php:11 «= fn ($v) => $v === null ? '—' : rtrim(rtrim(» <<number_format((float) $v, 3)>> «, '0'), '.');     $unit = (string) ($rd?->measure_unit ?? '');     $say = »
+modules/custom/engagements.blade.php:28 «ost']) }}</b><small>ساعات وبنية ومشتريات، {{ » <<number_format($egPl['hours'], 1)>> « }} ساعة فريق</small></li>     </ul>     @else     <p class="wq-say wn">ال»
+modules/custom/engagements.blade.php:35 «'], $egPl['contractCurrency']) }}، و@endif{{ » <<number_format($egPl['hours'], 1)>> « }} ساعة فريق.</p>     @endif     @if ($egPl['converted'])<p class="wq-say»
+modules/custom/engagements.blade.php:52 «</small>@if ($c->value)<span class="mono">{{ » <<number_format((float) $c->value, 2)>> « }}</span>@endif</a></li>@endforeach</ul></section> @endif @if (trim((stri»
+modules/custom/entries.blade.php:21 «mo }}</small>@endif</span><b class="mono">{{ » <<number_format($l->debit, 3)>> « }}</b>@if (! $jlPosted && $jlCanE)<form method="POST" action="{{ route('e»
+modules/custom/entries.blade.php:22 «mo }}</small>@endif</span><b class="mono">{{ » <<number_format($l->credit, 3)>> « }}</b>@if (! $jlPosted && $jlCanE)<form method="POST" action="{{ route('e»
+modules/custom/entries.blade.php:24 «anced ? 'ok' : 'late' }}"><b class="mono">{{ » <<number_format($jlDebit, 3)>> « }}</b><span>{{ $jlBalanced ? 'موزون ✓' : 'غير موزون' }}</span><b class="m»
+modules/custom/entries.blade.php:24 «✓' : 'غير موزون' }}</span><b class="mono">{{ » <<number_format($jlCredit, 3)>> « }}</b></div>     @else<p class="wq-nil">لا سطور بعد — القيد رأسٌ بلا جسم »
+modules/custom/facilities.blade.php:9 «         <p><bdi class="mono">{{ rtrim(rtrim(» <<number_format((float) $row->lat, 7)>> «, '0'), '.') }}, {{ rtrim(rtrim(number_format((float) $row->lng, 7), '0'),»
+modules/custom/facilities.blade.php:9 «$row->lat, 7), '0'), '.') }}, {{ rtrim(rtrim(» <<number_format((float) $row->lng, 7)>> «, '0'), '.') }}</bdi>@if ($row->radius_m)، نطاق {{ number_format((int) $ro»
+modules/custom/hr.blade.php:55 «'ok' }}">{{ $cAmt === 'hide' ? '••• محجوب' : » <<number_format((float) $cBal, 3, '.', '')>> « }} {{ $cCur }}</span>         </div>         @if ($cMoves->isEmpty())    »
+modules/custom/hr.blade.php:64 «     <td>{{ $cAmt === 'hide' ? '••• محجوب' : » <<number_format((float) $cm->amount, 3, '.', '')>> « }}</td>                         <td>{{ (int) $cm->sign > 0 ? '➕' : '➖' }}»
+modules/custom/okrs.blade.php:8 «no">{{ $kr['current'] !== null ? rtrim(rtrim(» <<number_format((float) $kr['current'], 2)>> «, '0'), '.') : '—' }} {{ $kr['unit'] }}<span>{{ $kr['pct'] === null ? '—' »
+modules/custom/okrs.blade.php:8 «n><b>{{ $kr['target'] !== null ? rtrim(rtrim(» <<number_format((float) $kr['target'], 2)>> «, '0'), '.') : '—' }}</b></p>         @if ($kr['pct'] === null && $kr['sta»
+modules/custom/posts.blade.php:3 «ial_engagement($row);     $pNum = fn ($v) => » <<number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1)>> «;     $pMetrics = ['likes' => 'إعجابات', 'comments' => 'تعليقات', 'shares'»
+modules/custom/projects.blade.php:78 «والأساس     $pcMoney = fn ($v, $cur = '') => » <<number_format((float) $v, 3)>> « . ($cur ? ' ' . $cur : ''); @endphp  {{-- قشرةُ التبويبات: كلُّ اللوحاتِ »
+modules/custom/projects.blade.php:212 «xt-bad' }}">{{ $pcCOsum >= 0 ? '+' : '' }}{{ » <<number_format($pcCOsum, 3)>> « }}</b></div>                                 <div><div class="sub">القيمة»
+modules/custom/projects.blade.php:223 «$c['value_delta'] ?? 0) >= 0 ? '+' : '' }}{{ » <<number_format((float) ($c['value_delta'] ?? 0), 3)>> « }}</td>@endif                                     <td class="mono">{{ (in»
+modules/custom/projects.blade.php:302 « '' }}">{{ $pcPl['over'] > 0 ? '+' : '' }}{{ » <<number_format($pcPl['over'], 3)>> « }}</b></div>                         @endif                         @if (»
+modules/custom/projects.blade.php:307 «"sub">ساعاتٌ مسجَّلة</div><b class="mono">{{ » <<number_format((float) ($pcPl['hours']['logged'] ?? 0), 1)>> « }}</b></div>                     </div>                     <div class="s»
+modules/custom/projects.blade.php:325 «="sub">ساعات مسجَّلة</div><b class="mono">{{ » <<number_format((float) $pcLogs->sum('hours'), 1)>> « }}</b></div>                         <div><div class="sub">آخر بند</div><»
+modules/custom/projects.blade.php:346 «                      <span class="sub">· {{ » <<number_format((float) $uLogs->sum('hours'),1)>> « }} ساعة · {{ $uLogs->count() }} بند</span>                               »
+modules/custom/quotes.blade.php:74 «           <span class="mono">{{ rtrim(rtrim(» <<number_format((float) $l->qty, 3)>> «, '0'), '.') }} × {{ number_format((float) $l->unit_price, 3) }}</span>   »
+modules/custom/quotes.blade.php:74 «rmat((float) $l->qty, 3), '0'), '.') }} × {{ » <<number_format((float) $l->unit_price, 3)>> « }}</span>                 <strong class="mono">{{ number_format((float) $»
+modules/custom/quotes.blade.php:75 «pan>                 <strong class="mono">{{ » <<number_format((float) $l->line_total, 3)>> « }}</strong>                 @if ($canEdit)<div class="wq-fa">            »
+modules/custom/quotes.blade.php:83 «<dt>الصافي قبل الخصم</dt><dd class="mono">{{ » <<number_format((float) $row->amount + (float) $row->discount, 3)>> « }}</dd></div><div><dt>الخصم</dt><dd class="mono">−{{ number_format((float»
+modules/custom/quotes.blade.php:83 «/div><div><dt>الخصم</dt><dd class="mono">−{{ » <<number_format((float) $row->discount, 3)>> « }}</dd></div>@endif             <div><dt>الصافي{{ (float) $row->discount »
+modules/custom/quotes.blade.php:84 « ? ' الخاضع' : '' }}</dt><dd class="mono">{{ » <<number_format((float) $row->amount, 3)>> « }}</dd></div>             <div><dt>الضريبة</dt><dd class="mono">{{ number»
+modules/custom/quotes.blade.php:85 «    <div><dt>الضريبة</dt><dd class="mono">{{ » <<number_format((float) $row->tax, 3)>> « }}</dd></div>             <div class="t"><dt>الإجمالي</dt><dd class="mono»
+modules/custom/quotes.blade.php:86 «ass="t"><dt>الإجمالي</dt><dd class="mono">{{ » <<number_format((float) $row->total, 3)>> « }} {{ $row->currency }}</dd></div>         </dl>     @else         <p cla»
+modules/custom/quotes.blade.php:136 «<dl><div><dt>التكلفة</dt><dd class="mono">{{ » <<number_format($cs['cost'], 3)>> « }}</dd></div><div><dt>الربح</dt><dd class="mono">{{ number_format((float)»
+modules/custom/quotes.blade.php:136 «</div><div><dt>الربح</dt><dd class="mono">{{ » <<number_format((float) $row->total - $cs['cost'], 3)>> « }}</dd></div>         <div class="{{ $mBad ? 'late' : '' }}"><dt>الهامش@i»
+modules/custom/quotes.blade.php:138 «div><dt>إيرادٌ لمرّة</dt><dd class="mono">{{ » <<number_format($cs['one_time'], 3)>> « }} {{ $row->currency }}</dd></div><div><dt>شهريّ MRR</dt><dd class="mono"»
+modules/custom/quotes.blade.php:138 «v><div><dt>شهريّ MRR</dt><dd class="mono">{{ » <<number_format($cs['mrr'], 3)>> « }}</dd></div><div><dt>سنويّ ARR</dt><dd class="mono">{{ number_format($cs»
+modules/custom/quotes.blade.php:138 «v><div><dt>سنويّ ARR</dt><dd class="mono">{{ » <<number_format($cs['arr'], 3)>> « }}</dd></div><div><dt>قيمة العقد TCV</dt><dd class="mono">{{ number_forma»
+modules/custom/quotes.blade.php:138 «v><dt>قيمة العقد TCV</dt><dd class="mono">{{ » <<number_format($cs['tcv'], 3)>> « }}</dd></div>         @if (($cs['upside'] ?? 0) > 0)<div><dt>فرصةٌ عُلويّ»
+modules/custom/quotes.blade.php:139 «ٌ عُلويّة (اختياريّ)</dt><dd class="mono">{{ » <<number_format($cs['upside'], 3)>> « }}</dd></div>@endif</dl></section> @endif  @php $qc = $row->qualityCheck(»
+modules/custom/quotes.blade.php:188 «g><span class="mono">{{ (float) $m->amount ? » <<number_format((float) $m->amount, 3)>> « : ((float) $m->pct ? number_format((float) $row->total * (float) $m->pct »
+modules/custom/quotes.blade.php:188 «((float) $m->amount, 3) : ((float) $m->pct ? » <<number_format((float) $row->total * (float) $m->pct / 100, 3)>> « : '—') }}</span><small>{{ $m->trigger ?: '—' }}</small></div>            »
+modules/custom/quotes.blade.php:228 « 'late' : '' }}">مجموع النسب: {{ rtrim(rtrim(» <<number_format($pctSum, 2)>> «, '0'), '.') }}%@if (abs($pctSum - 100) > 0.01) — يُفترض ١٠٠٪@endif</div>@»
+modules/custom/quotes.blade.php:232 «ّ بعد الفواتير الحيّة: <span class="mono">{{ » <<number_format($msRemaining, 3)>> « }}</span>.@endif</div>@endif     @else         <p class="wq-nil">لا مدفوع»
+modules/custom/servers.blade.php:16 «         <span>{{ $row->ram_gb ? rtrim(rtrim(» <<number_format($row->ram_gb, 1)>> «, '0'), '.') . ' GB ذاكرة' : '' }}                       {{ $row->disk_gb »
+modules/custom/servers.blade.php:17 «      {{ $row->disk_gb ? ' · ' . rtrim(rtrim(» <<number_format($row->disk_gb, 1)>> «, '0'), '.') . ' GB قرص' : '' }}</span></div>         @endif         @if (»
+modules/custom/servers.blade.php:20 «class="stat"><span class="ico">💰</span><b>{{ » <<number_format($sCost, 2)>> « }}</b>                 <span>شهرياً · {{ number_format($sCost * 12, 2) }}»
+modules/custom/servers.blade.php:21 « 2) }}</b>                 <span>شهرياً · {{ » <<number_format($sCost * 12, 2)>> « }} سنوياً</span></div>         @endif         @if ($sPatch)             <»
+modules/custom/services.blade.php:7 «    $svcNum = fn ($v) => $v === null ? '—' : » <<number_format((float) $v, ((float) $v == (int) $v) ? 0 : 2)>> «;     $svcCur = $row->currency ?: '';      // من ينافس هذه الخدمة: المرتبط»
+modules/custom/social.blade.php:8 «row->followers ?? 0);     $sNum = fn ($v) => » <<number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1)>> «; @endphp <div class="card">     <h3 class="cardtitle">📈 منحنى المتابعين <»
+modules/custom/stockmv.blade.php:14 «if ($mvPack['loose'] > 0) و<b>{{ rtrim(rtrim(» <<number_format($mvPack['loose'], 2)>> «, '0'), '.') }}</b> وحدة سائبة@endif، في الكرتونة {{ (int) $mvItem->carton»
+modules/custom/stockmv.blade.php:15 «p>     <p class="wq-nil">كمية {{ rtrim(rtrim(» <<number_format((float) $row->qty, 2)>> «, '0'), '.') }} من «{{ $mvItem->name }}» = {{ $mvPack['text'] }}.</p></sec»
+modules/custom/websites.blade.php:14 «>id, $mk, 30)];     }     $wNum = fn ($v) => » <<number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1)>> «; @endphp <section class="tc-traffic">     <h3>حركة الموقع         @if ($r»
+modules/faces/people.blade.php:13 «or</span><small>{{ $yrs < 1 ? 'أقل من سنة' : » <<number_format($yrs, $yrs < 3 ? 1 : 0)>> « . ' سنة' }} معنا</small></div>         @endif         @if ($x->text('boss»
+modules/faces/shelf.blade.php:12 «>{{ $x->text('code') }}</bdi>@if ($box) · {{ » <<number_format($q / $box, 1)>> « }} كرتون@endif</p>                 <p class="sh-say">{{ $low === 'empty' »
+partials/_display.blade.php:58 «upport\Finance\Currency::format($v, $mCur) : » <<number_format((float) $v, 2)>> «) : $v }}</span>@if ($money && is_numeric($v)) <span class="sub">{{ $mCur »
+partials/fin_actions.blade.php:26 « 0 ? 'late' : '' }}"><div><b class="mono">{{ » <<number_format($pAmt, 3)>> « }} {{ $finCur }}</b><small>{{ $pAmt < 0 ? 'عكس، ' : '' }}<bdi class="mono»
+partials/fin_actions.blade.php:83 «ub">مبلغ العكس{{ $finHideP ? '' : ' (حتى ' . » <<number_format($finPaid, 3)>> « . ')' }}</span>                 <input class="inp mono" type="number" ste»
+partials/widgets/kpis.blade.php:3 «onitor(); $kNum = fn ($k, $v) => rtrim(rtrim(» <<number_format((float) $v, $k['money'] ? 3 : 1)>> «, '0'), '.'); @endphp     <div class="cards">         @foreach ($data as $»
+field/route.blade.php:10 « نقطة،             {{ $session->distance_m ? » <<number_format($session->distance_m / 1000, 2)>> « . ' كم' : 'المسافة تُحسب عند الإنهاء' }}             @if ($rawCount !== n»
+field/sessions.blade.php:18 «     <div class="far"><b>{{ $s->distance_m ? » <<number_format($s->distance_m / 1000, 2)>> « . ' كم' : '—' }}</b><small>{{ number_format((int) $s->point_count) }} نقط»
+okrs/index.blade.php:6 «= fn ($v) => $v === null ? '—' : rtrim(rtrim(» <<number_format((float) $v, 2)>> «, '0'), '.'); @endphp <div class="hero">     <div>         <nav class="cru»
+ai/budgets.blade.php:10 «fmt = fn ($micro) => $micro === null ? '—' : » <<number_format($micro / \App\Support\Ai\Governance\AiCost::SCALE, 4)>> «)  <div class="tk-top"><h2>ميزانيّاتُ الذكاءِ وحصصُه</h2><p>حجزٌ قبل الندا»
+ai/models-all.blade.php:60 «ss="mono ltr" title="تقديريّ">{{ rtrim(rtrim(» <<number_format((float) $in['v'], 6)>> «, '0'), '.') }} USD/1k</span>@else سعرٌ غيرُ معروف @endif</dd></div>      »
+ai/usage.blade.php:17 «fmt = fn ($micro) => $micro === null ? '—' : » <<number_format($micro / \App\Support\Ai\Governance\AiCost::SCALE, 4)>> «)  {{-- ═══ سجلُّ Hub — ما يعرفه عندنا، لا ما تعرفه البوّابة ═══      وحدُ»
+ai/usage.blade.php:153 «s="mono ltr">{{ isset($row['total_spend']) ? » <<number_format((float) $row['total_spend'], 4)>> « : '—' }} USD</span>                     </div>                 @empty    »
+sales/dashboard.blade.php:6 «p) ? '—' : collect($map)->map(fn ($v, $k) => » <<number_format($v, 3)>> « . ' ' . $k)->implode(' · '); @endphp @php     $v = $d['valueByCur']; $pl »
+sales/dashboard.blade.php:39 «div><dt>القيمة الخام</dt><dd class="mono">{{ » <<number_format($pl['raw'] ?? 0, 3)>> « }} {{ $pl['cur'] ?? '' }}</dd></div>             {{-- «٠» تعني «لم يُقَس»»
+sales/dashboard.blade.php:41 «ted_measured'] ?? true)<span class="mono">{{ » <<number_format($pl['weighted'] ?? 0, 3)>> « }} {{ $pl['cur'] ?? '' }}</span>@else<span class="z" title="لا صفقةَ تحمل»
+sales/dashboard.blade.php:44 «<span>{{ $o['name'] }}<small class="mono">{{ » <<number_format($o['value'], 3)>> « }} {{ $o['cur'] }}{{ $o['mixed'] ? ' (مختلطة)' : '' }}</small></span><i s»
+ceo/index.blade.php:110 «/td>                     <td class="mono">{{ » <<number_format($bc['mrr'], 2)>> « }}</td>                     <td class="mono">{{ number_format($bc['arr'],»
+ceo/index.blade.php:111 «/td>                     <td class="mono">{{ » <<number_format($bc['arr'], 2)>> « }}</td>                     <td class="mono sub">{{ $bc['contracts'] }}</»
+admin/currency_rates.blade.php:9 « . $r->to_cur); $rt = fn ($v) => rtrim(rtrim(» <<number_format((float) $v, 6, '.', '')>> «, '0'), '.'); @endphp @if ($rows->count()) <section class="tc-fx">     <h3»
+admin/quality.blade.php:6 «= fn ($v, int $d = 0) => $v === null ? '—' : » <<number_format((float) $v, $d)>> «;     $qcPct = fn ($v) => $v === null ? '—' : $v . '٪';     /* (§49 · §25 »
+ops/parts/routes.blade.php:29 «= fn ($v) => $v === null ? '—' : rtrim(rtrim(» <<number_format((float) $v, 1)>> «, '0'), '.') . '٪'; @endphp             @if (! $reg['enough'])            »
+ops/parts/slo.blade.php:7 «= fn ($v) => $v === null ? '—' : rtrim(rtrim(» <<number_format((float) $v, 2)>> «, '0'), '.'); @endphp     <h3 class="secttl">🎯 أهداف مستوى الخدمة (SLO) <s»
+purchases/doc.blade.php:80 «center">{{ $it['qty'] !== null ? rtrim(rtrim(» <<number_format($it['qty'], 2)>> «, '0'), '.') : '—' }}</td>                     @if (! empty($showCartons))»
+purchases/doc.blade.php:85 «              <td>{{ $it['price'] !== null ? » <<number_format($it['price'], 3)>> « : '—' }}</td>                         <td>{{ $it['sum'] !== null ? number»
+purchases/doc.blade.php:86 «                <td>{{ $it['sum'] !== null ? » <<number_format($it['sum'], 3)>> « : '—' }}</td>                     @endif                 </tr>           »
+purchases/doc.blade.php:96 «wPrice)<tr class="g"><td>الإجمالي</td><td>{{ » <<number_format((float) $p->amount, 3)>> « }} {{ $p->currency ?? '' }}</td></tr>@endif     </table></div>      @if (»
+app-center/show.blade.php:110 «;     $sNum = fn ($v) => $v === null ? '—' : » <<number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1)>> «; @endphp <section class="tc-traffic">     <h3>أداء المتجر <small>آخر {{ $»
+app-center/show.blade.php:120 « '' }}">{{ $store['rating'] === null ? '—' : » <<number_format($store['rating'], 1)>> « }}</dd>@if ($store['reviews'] !== null)<small>{{ $sNum($store['reviews'])»
+social/index.blade.php:6 «p     $k = $st['kpi'];     $num = fn ($v) => » <<number_format((float) $v, ((float) $v == (int) $v) ? 0 : 1)>> «;     $ico = ['Instagram' => '📸', 'TikTok' => '🎵', 'X (Twitter)' => '𝕏', '»
+delivery/psa.blade.php:39 «xt-bad">💳 {{ $r['due']['count'] }} معلم · {{ » <<number_format($r['due']['total'], 3)>> « }}</span>                         @endif                         @if ($la»
+quotes/doc.blade.php:88 «center">{{ $it['qty'] !== null ? rtrim(rtrim(» <<number_format($it['qty'], 2)>> «, '0'), '.') : '—' }}</td>                     @if (! empty($showCartons))»
+quotes/doc.blade.php:92 «?? false) ? '•••' : ($it['price'] !== null ? » <<number_format($it['price'], 3)>> « : '—') }}</td>                     <td>{{ ($hideTotal ?? false) ? '•••' :»
+quotes/doc.blade.php:93 «l ?? false) ? '•••' : ($it['sum'] !== null ? » <<number_format($it['sum'], 3)>> « : '—') }}</td>                 </tr>             @endforeach         </tb»
+quotes/doc.blade.php:104 «ة</td><td>{{ ($hideTotal ?? false) ? '•••' : » <<number_format((float) $q->amount + (float) $q->discount, 3)>> « }}</td></tr>@endif         @if ((float) $q->discount > 0)<tr><td>الخصم</t»
+quotes/doc.blade.php:105 «<td>{{ ($hideTotal ?? false) ? '•••' : '−' . » <<number_format((float) $q->discount, 3)>> « }}</td></tr>@endif         @if ($q->tax)<tr><td>الضريبة</td><td>{{ ($hide»
+quotes/doc.blade.php:106 «ة</td><td>{{ ($hideTotal ?? false) ? '•••' : » <<number_format((float) $q->tax, 3)>> « }}</td></tr>@endif         <tr class="g"><td>الإجمالي المستحق</td><td>{{ »
+quotes/doc.blade.php:107 «<td>{{ ($hideTotal ?? false) ? '••• محجوب' : » <<number_format((float) $q->total, 3)>> « }} {{ ($hideTotal ?? false) ? '' : ($q->currency ?? '') }}</td></tr>     »
+costs/index.blade.php:4 «ة') @section('content') @php $m = fn ($v) => » <<number_format((float) $v, 2)>> «; @endphp <div class="hero">     <div>         <h2>💰 التكاليف الفعلية وربح»
+costs/project.blade.php:5 «@section('content') @php     $m = fn ($v) => » <<number_format((float) $v, 2)>> «;     $c = $pl['currency'];     // تركيبُ الرقم كما يعيده `hub_project_pl`»
+custody/spec.blade.php:96 «              <tr><th>قيمة الشراء</th><td>{{ » <<number_format((float) $a->price, 3)>> « }} {{ $cur }}</td></tr>                 @endif             </table>      »
+lds/chart.blade.php:10 « خانتان     $ldsNum = fn ($v) => rtrim(rtrim(» <<number_format((float) $v, in_array($unit ?? '', ['٪', '%'], true) ? 2 : 3)>> «, '0'), '.'); @endphp <figure class="lds-chart" @if (! empty($title)) aria»
+kpis/index.blade.php:9 «num = fn ($v, $money = false) => rtrim(rtrim(» <<number_format((float) $v, $money ? 3 : 1)>> «, '0'), '.'); @endphp  <div class="hero">     <div>         <h2>📈 باني مؤش»
+workforce/overview.blade.php:116 «) => $h === null ? '—'         : ($h >= 48 ? » <<number_format($h / 24, 1)>> « . ' يوماً' : number_format($h, 1) . ' ساعة');     $bnSigN = count($bnSig[»
+workforce/overview.blade.php:116 « 48 ? number_format($h / 24, 1) . ' يوماً' : » <<number_format($h, 1)>> « . ' ساعة');     $bnSigN = count($bnSig['proj.stalled']) + count($bnSig['p»
+workforce/team.blade.php:27 «لا عذر</dt></div>     @endif     <div><dd>{{ » <<number_format($n['hours'] ?? 0, 1)>> « }}</dd><dt>ساعة مسجَّلة</dt></div>     @if (($n['blockers'] ?? 0) > 0)<di»
+workforce/team.blade.php:117 «}}@endif @if ($r['hours'])<b class="mono">{{ » <<number_format($r['hours'], 1)>> « }} س</b>@endif                 @if (count($r['projects']))<small>{{ \Illu»
+custody-wallet/_wallet.blade.php:8 « ($v) => $amtMode === 'hide' ? '••• محجوب' : » <<number_format((float) $v, 3, '.', '')>> «;     $kinds = [         'advance' => 'سلفة', 'charge' => 'شحن من بنك', 'e»
+custody-wallet/center.blade.php:7 « ($v) => $amtMode === 'hide' ? '••• محجوب' : » <<number_format((float) $v, 3, '.', '')>> «;     $kinds = [         'advance' => 'سلفة', 'charge' => 'شحن', 'expense'»
+custody-wallet/employee.blade.php:66 «s as $l)<option value="{{ $l->id }}">سلفة {{ » <<number_format((float) $l->advance, 3)>> « }}</option>@endforeach             </select>             <button class="b»
+reports/_performance_body.blade.php:10 « '') => $v === null ? '—' : ((is_float($v) ? » <<number_format($v, 1)>> « : $v) . $suffix); @endphp @if ($pf['masked'])     @include('partials.empt»
+reports/day.blade.php:81 «itted_at)->format('H:i') }} · {{ $w->hours ? » <<number_format((float)$w->hours,1)>> «.' س' : '' }}</div>             </div>             <div class="did">✅ {{ $»
+reports/index.blade.php:77 «  <td class="mono">{{ $c['reported_hours'] ? » <<number_format($c['reported_hours'],1)>> « : '—' }}</td>                 <td>@if ($c['review']['needs_revision'])<sp»
+reports/mine.blade.php:47 « }}</b><span>بند</span></div>     <div><b>{{ » <<number_format($c['reported_hours'],1)>> « }}</b><span>ساعة مسجَّلة</span></div> </div>  @if ($c['state'] === 'repor»
+reports/mine.blade.php:92 «       <span class="sub mono">{{ $w->hours ? » <<number_format((float)$w->hours,1)>> «.' س' : '' }}</span>                 {{-- زرُّ التعديل كذلك لمن يملكه (F28»
+reports/monthly-employee.blade.php:39 «(شذوذ)</dt></div>     @endif     <div><dd>{{ » <<number_format($totals['attendance_hours'],1)>> « }}</dd><dt>ساعة</dt></div>     <div><dd>{{ $totals['reported'] }}</dd><dt»
+reports/monthly-employee.blade.php:71 «           <td class="mono">{{ $d['hours'] ? » <<number_format($d['hours'],1)>> « : '—' }}</td>                 <td>@if(in_array($d['kind'], ['off', 'futur»
+reports/monthly.blade.php:40 «وذ)</dt></div>@endif             <div><dd>{{ » <<number_format($agg['hours'],1)>> « }}</dd><dt>ساعة</dt></div></dl></header>     <div class="tblwrap"><table »
+reports/monthly.blade.php:64 «<td class="mono">{{ $t['attendance_hours'] ? » <<number_format($t['attendance_hours'],1)>> « : '—' }}</td>                 <td class="mono">{{ $t['reported'] ?: '—' }»
+reports/project.blade.php:61 «&& $w->hours !== null)<span class="sub">· {{ » <<number_format((float) $w->hours, 1)>> « }} ساعة</span>@endif             @if ($see['progress'] && $w->progress !=»
+reports/review.blade.php:30 «           <span class="mono">{{ $w->hours ? » <<number_format((float)$w->hours,1)>> « . ' س' : '—' }}</span></header>                 <p>{{ \Illuminate\Support»
+portal/_hr.blade.php:19 «>🕒</span><b>{{ $attMonth['days'] }} يوم / {{ » <<number_format($attMonth['hours'], 1)>> « }} س</b><span>حضور هذا الشهر</span></div>@endif     @if ($iq !== null && »
+portal/_hr.blade.php:157 «    <td class="acts">{{ $a->hours !== null ? » <<number_format((float) $a->hours, 1)>> « . ' س' : '' }}                         @if ($a->status)<span class="bdg {»
+portal/employee.blade.php:34 «ull)<span>{{ $yrs < 1 ? 'أقل من سنةٍ معنا' : » <<number_format($yrs, 1)>> « . ' سنة معنا' }}</span>@endif</li>@endforeach     </ol>     @endif     {{»
+portal/employee.blade.php:46 «ov360['balance'] !== null ? ['رصيدُ العهدة', » <<number_format((float) $ov360['balance'], 3)>> « . ' ' . setting('app.currency', 'د.ك')] : null,     ])) as [$ovL, $ovV])<»
+portal/employee.blade.php:105 «  <td class="mono">{{ $d['reported_hours'] ? » <<number_format($d['reported_hours'],1)>> « : '—' }}</td>                         <td><span class="bdg {{ $d['effecti»
+portal/employee.blade.php:317 «          <b>@if ($cuHide)••• محجوب @else {{ » <<number_format((float) $emp->custody_balance, 3)>> « }} {{ $cuCur }} @endif</b>                     <span>رصيدُ العهدة بذمّته<»
+portal/client/home.blade.php:63 « '—' }}</span>                     <small>{{ » <<number_format((float) $inv->total, 3)>> « }} {{ $inv->currency ?: '' }}</small></p>             @empty<p class="non»
+portal/client/invoice.blade.php:9 «'—' }}</span></header>     <p class="sum">{{ » <<number_format($total, 3)>> « }} <small>{{ $inv->currency ?: '' }}</small></p>     <div class="po-bar" »
+portal/client/invoice.blade.php:12 «facts">         <div><dt>الإجمالي</dt><dd>{{ » <<number_format($total, 3)>> « }} {{ $inv->currency ?: '' }}</dd></div>         <div><dt>المدفوع</dt><dd»
+portal/client/invoice.blade.php:13 «d></div>         <div><dt>المدفوع</dt><dd>{{ » <<number_format((float) $inv->paid, 3)>> « }} {{ $inv->currency ?: '' }}</dd></div>         <div><dt>التاريخ</dt><dd»
+portal/client/invoices.blade.php:15 «tate ?: '—' }}</span>             <strong>{{ » <<number_format((float) $inv->total, 3)>> « }} <small>{{ $inv->currency ?: '' }}</small></strong></a>     @endforeach»
+162

@@ -1,0 +1,9 @@
+tests/Feature/DeployWithoutMigrateTest.php
+tests/Feature/AuditCompanyIsTheRecordsTest.php
+tests/Feature/Review20/AuditCompanyTest.php
+tests/Feature/Review20/DocumentFiguresTest.php
+tests/Feature/AiHub/KpiInsightsTest.php
+tests/Feature/CurrencyFiguresTest.php
+tests/Feature/Platform/CeoNumbersMatchReportsTest.php
+tests/Feature/Platform/KpiRuleTest.php
+tests/Feature/Platform/OneCauseOneLineTest.php

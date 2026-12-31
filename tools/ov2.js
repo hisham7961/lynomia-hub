@@ -1,0 +1,3 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,storageState:'/tmp/w/state.json'});const p=await c.newPage();
+for(const u of process.argv[2].split(',')){await p.goto('http://127.0.0.1:8123'+u);console.log(u,await p.evaluate(()=>[document.documentElement.scrollWidth,...[...document.querySelectorAll('#content *')].filter(e=>e.getBoundingClientRect().width>370).slice(0,40).filter((e,i,a)=>!a.some(x=>x!==e&&e.contains(x))).slice(0,6).map(e=>e.tagName+'.'+e.className+' '+Math.round(e.getBoundingClientRect().width)+' '+e.textContent.trim().slice(0,40))]))}
+await b.close()})()

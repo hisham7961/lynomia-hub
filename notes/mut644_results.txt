@@ -1,0 +1,68 @@
+0 سقط 36 if (self::saysMore($its)) return 'open'; | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+1 سقط 42 ($st->said ?? OneCause::causes($s)) | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_تصرف_اقدم_من_العمود_يبقى
+2 صمد 27 ? ['state' => 'open', 'told' => []] + $s | 
+3 سقط 22 OneCause::passesOn($s) ? count($new) === count($says) && $sa | sts\Feature\Platform\OneCauseOneLineTest::test_من_ينقل_ما_أجل_لا_يعيده_ومن_ينقل_غيره_يعيده
+4 سقط 20 || ($s['counts'] ?? '') !== '' | sts\Feature\Platform\OneCauseOneLineTest::test_من_ينقل_ما_أجل_لا_يعيده_ومن_ينقل_غيره_يعيده
+5 سقط 16 ['said' => $said] : [] | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+6 سقط 24 hub_has_col('signal_states', 'said') ? | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_تصرف_اقدم_من_العمود_يبقى
+7 سقط 26 'incident_ids' => $ids, | 0\OneCauseHidesTest::test_من_اجل_كسر_سلسلة_التدقيق_لا_تقال_له_حادثة_امنية_فتحت_بعد_اصلاحها
+8 صمد 18 'chain_state' => 'bad', 'chain_ok' => false] + $open | 
+9 صمد 17 'chain_state' => 'unknown', 'chain_ok' => null] + $open | 
+10 سقط 15  ?: ($st === Health::UNAVAILABLE ? ["health.{$key}:down"] :  | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+11 سقط 15 [Health::UNAVAILABLE => $down, Health::DEGRADED => $weak] | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+12 سقط 15 'integrations' => self::failing((array) ($data['items'] ?? [ | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+13 سقط 19 'config' => array_map(fn ($issue) => 'config:' . $issue, (ar | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+14 سقط 14 ...array_map(fn ($what) => 'security.freeze:' . $what, (arra | 1) Tests\Feature\Platform\OneCauseOneLineTest::test_ما_جد_في_المكون_بعد_تأجيله_يقال
+15 صمد 19 [(string) ($s['key'] ?? '')])) ?: $causes | 
+16 سقط 12 return array_slice($points, $i + 1); | 1) Tests\Feature\Platform\KpiRuleTest::test_اتّجاهُ_المال_بعملةٍ_واحدة
+17 سقط 12 'trend_restarts' => count($line) < count($seen), | 1) Tests\Feature\Platform\KpiRuleTest::test_اتّجاهُ_المال_بعملةٍ_واحدة
+18 صمد 10 if (! KpiMath::isMoney((array) $k->formula)) continue; | 
+19 سقط 8 ['module' => $mk, 'org' => 1] | \Feature\Platform\KpiRuleTest::test_الرابطُ_يرفع_اختيارَ_الشريط_ويقوله_ولا_يوسّع_نطاقَ_أحد
+20 سقط 7 if (! $r->boolean('org')) { | \Feature\Platform\KpiRuleTest::test_الرابطُ_يرفع_اختيارَ_الشريط_ويقوله_ولا_يوسّع_نطاقَ_أحد
+21 سقط 8 } elseif (session('hub.company') || session('hub.client')) { | \Feature\Platform\KpiRuleTest::test_الرابطُ_يرفع_اختيارَ_الشريط_ويقوله_ولا_يوسّع_نطاقَ_أحد
+22 سقط 8 @if (request()->boolean('org'))<input type="hidden" name="or | \Feature\Platform\KpiRuleTest::test_الرابطُ_يرفع_اختيارَ_الشريط_ويقوله_ولا_يوسّع_نطاقَ_أحد
+23 سقط 10 $cur === null ? [] : ['cur' => $cur] | 1) Tests\Feature\Platform\KpiRuleTest::test_اتّجاهُ_المال_بعملةٍ_واحدة
+24 سقط 10 return count($seen) > 1 ? null : (string) array_key_first($s | 1) Tests\Feature\Platform\KpiRuleTest::test_اتّجاهُ_المال_بعملةٍ_واحدة
+25 صمد 13 ->where($f['col'], '!=', 0) | 
+26 سقط 15 self::weekly(KpiCentre::inCurrency($series[$r['id']] ?? [],  | \Feature\AiHub\KpiInsightsTest::test_snapshots_in_another_currency_are_not_sent_as_history
+27 صمد 15 if ($was === null || ( | 
+28 سقط 10 max($typed, $least, self::decimals($cur)) | 1) Tests\Feature\CurrencyFiguresTest::test_سعرُ_الوحدة_لا_يُقرَّب
+29 سقط 9 max($typed, $least, self::decimals($cur)) | 1) Tests\Feature\CurrencyFiguresTest::test_سعرُ_الوحدة_لا_يُقرَّب
+30 سقط 11 max($typed, $least, self::decimals($cur)) | 1) Tests\Feature\CurrencyFiguresTest::test_سعرُ_الوحدة_لا_يُقرَّب
+31 سقط 10 \App\Support\Finance\Currency::price($l->unit_price, (string | DocumentFiguresTest::test_سعر_وحدة_باجزاء_السنت_يطبع_في_عرض_العميل_مقربا_فلا_يساوي_اجماليه
+32 سقط 9 \App\Support\Finance\Currency::price($it['price'], $q->curre | 1) Tests\Feature\CurrencyFiguresTest::test_سعرُ_الوحدة_لا_يُقرَّب
+33 سقط 9 \App\Support\Finance\Currency::price($it['price'], $p->curre | 1) Tests\Feature\CurrencyFiguresTest::test_سعرُ_الوحدة_لا_يُقرَّب
+34 سقط 12 $begun = $range->start->isSameMonth(now(config('app.timezone | latform\CeoNumbersMatchReportsTest::test_فترةُ_المبيعات_تُسمّى_باسمها_أوّلَ_الشهر_وأثناءَه
+35 سقط 13 'الشهر السابق للأيام نفسها' : 'الشهر الذي قبله كاملاً' | latform\CeoNumbersMatchReportsTest::test_فترةُ_المبيعات_تُسمّى_باسمها_أوّلَ_الشهر_وأثناءَه
+36 سقط 9 'custody' => ['employees', 'employee_custody_moves'] | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+37 سقط 8 'custody' => ['employees', 'employee_custody_moves'] | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+38 سقط 13 'tracks' => ['track_sessions'], | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+39 سقط 9 'conversations' => ['conversations'], | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+40 سقط 9 'oversight' => ['conversations'], | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+41 سقط 9 ['ai_deployments', 'ai_holds'] | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+42 صمد 10 ['ai_deployments', 'ai_holds'] | 
+43 سقط 9 if ($module === 'users') return self::ofAccount($record, $op | itCompanyIsTheRecordsTest::test_an_act_on_an_account_is_read_by_the_auditor_of_its_company
+44 سقط 8 || DB::table('roles')->where('id', $u->role_id ?? null)->val | itCompanyIsTheRecordsTest::test_an_act_on_an_account_is_read_by_the_auditor_of_its_company
+45 سقط 9 (in_array($open, $ids, true) ? $open : null) | itCompanyIsTheRecordsTest::test_an_act_on_an_account_is_read_by_the_auditor_of_its_company
+46 سقط 8 (in_array($open, $ids, true) ? $open : null) | itCompanyIsTheRecordsTest::test_an_act_on_an_account_is_read_by_the_auditor_of_its_company
+47 سقط 10 RecordCompany::of($module, $recordId, $companyId) | itCompanyIsTheRecordsTest::test_an_act_on_an_account_is_read_by_the_auditor_of_its_company
+48 سقط 10 \App\Support\Platform\RecordCompany::knows($module) | panyIsTheRecordsTest::test_an_act_on_a_record_outside_the_registry_carries_its_company_too
+49 سقط 10 $this->getTable() === 'users' | itCompanyIsTheRecordsTest::test_an_act_on_an_account_is_read_by_the_auditor_of_its_company
+50 سقط 59  || ! SchemaCache::hasTable('company_features')) return []; | ests\Feature\DeployWithoutMigrateTest::test_every_screen_opens_before_the_new_tables_exist
+51 صمد 39 SchemaCache::hasTable('company_features') ? CompanyFeature | 
+52 صمد 39 ! SchemaCache::hasTable('company_features') ? [] | 
+53 صمد 43 return self::here() ? DecisionRound | 
+54 صمد 36 if (! self::here()) return null; | 
+55 صمد 41 $mine = self::here() ? hub_read | 
+56 سقط 23 ! SchemaCache::hasTable('report_schedules') ? collect() | ests\Feature\DeployWithoutMigrateTest::test_every_screen_opens_before_the_new_tables_exist
+57 سقط 25 if (! SchemaCache::hasTable('report_schedule_people')) retur | ests\Feature\DeployWithoutMigrateTest::test_every_screen_opens_before_the_new_tables_exist
+58 سقط 18  || ! SchemaCache::hasTable('odoo_companies')) return []; | ests\Feature\DeployWithoutMigrateTest::test_every_screen_opens_before_the_new_tables_exist
+59 سقط 21 if (! SchemaCache::hasTable('odoo_companies')) return | ests\Feature\DeployWithoutMigrateTest::test_every_screen_opens_before_the_new_tables_exist
+60 صمد 28 if ($in === []) return collect(); | 
+61 سقط 19 ! SchemaCache::hasTable('report_exports') ? collect() | ests\Feature\DeployWithoutMigrateTest::test_every_screen_opens_before_the_new_tables_exist
+62 سقط 23 if (! SchemaCache::hasTable($table)) return $found; | re\DeployWithoutMigrateTest::test_every_scheduled_command_runs_before_the_new_tables_exist
+63 سقط 23 if (! SchemaCache::hasTable('odoo_sync_runs')) return self:: | re\DeployWithoutMigrateTest::test_every_scheduled_command_runs_before_the_new_tables_exist
+64 سقط 24 if (! SchemaCache::hasTable('odoo_checks')) return self::SUC | re\DeployWithoutMigrateTest::test_every_scheduled_command_runs_before_the_new_tables_exist
+65 سقط 23 if (! SchemaCache::hasTable('report_exports')) return self:: | re\DeployWithoutMigrateTest::test_every_scheduled_command_runs_before_the_new_tables_exist
+66 صمد 22 if (! SchemaCache::hasTable('strategic_plans')) return self: | 
+انتهى

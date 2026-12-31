@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:1360,height:900},storageState:'/tmp/w/state.json'});const p=await c.newPage();
+for(const u of process.argv[2].split(',')){await p.goto('http://127.0.0.1:8123/'+u);await p.waitForTimeout(400);console.log('#',u,JSON.stringify(await p.evaluate(process.argv[3])))}await b.close()})()

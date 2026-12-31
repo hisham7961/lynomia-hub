@@ -1,0 +1,2 @@
+<?php require 'vendor/autoload.php';$a=require 'bootstrap/app.php';$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+foreach(['security','security/parts','users','roles','access','settings','audit','activity','alerts','features','control','profile','.'] as $d) foreach(glob("resources/views/$d/*.blade.php") as $f){$c=Blade::compileString(file_get_contents($f));file_put_contents('/tmp/w/l.php',$c);exec('php -l /tmp/w/l.php 2>&1',$o,$r);if($r){echo "$f ".$o[0].($o[1]??'')."\n";}$o=[];}

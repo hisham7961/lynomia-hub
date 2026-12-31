@@ -1,0 +1,2 @@
+<?php require '/home/user/lynomia-hub/vendor/autoload.php'; $a=require '/home/user/lynomia-hub/bootstrap/app.php'; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$o=[];foreach(array_keys(App\Support\Platform\Modules\Face::MAP) as $m){$t=config("hub.modules.$m.table");$i=DB::table($t)->when(Schema::hasColumn($t,'deleted_at'),fn($q)=>$q->whereNull('deleted_at'))->orderBy('created_at')->value('id');if($i)$o[$m]=$i;}file_put_contents('/tmp/w/ids.json',json_encode($o));

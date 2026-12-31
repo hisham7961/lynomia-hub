@@ -1,0 +1,3 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:1360,height:900},storageState:'/tmp/w/state.json'});const p=await c.newPage();
+for(const u of ['admin/audit','profile','admin/security/sessions','admin/security/devices','admin/roles/create','admin/settings']){await p.goto('http://127.0.0.1:8123/'+u);console.log(u,await p.evaluate(()=>[...[...document.querySelectorAll('#content a')].filter(a=>['#',''].includes(a.getAttribute('href')||'')),...[...document.querySelectorAll('#content a.btn,#content button')].filter(e=>e.offsetParent&&!e.innerText.trim()&&!e.getAttribute('aria-label')&&!e.title)].slice(0,4).map(e=>e.outerHTML.slice(0,220))))}
+await b.close()})()
