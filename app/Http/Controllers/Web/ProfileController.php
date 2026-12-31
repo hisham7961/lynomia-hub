@@ -289,7 +289,7 @@ class ProfileController extends Controller
         ]);
 
         $u = auth()->user();
-        $u->choosePassword($r->input('password'));
+        $u->choosePassword($r->input('password'), inside: true);
         // تدوير رمز «تذكّرني»: كعكاتُه على كل الأجهزة (٤٠٠ يوم) تموت فوراً — وإلا
         // بقيت بيد المهاجم صالحةً رغم تغيير الكلمة، فلا يتحقق غرضُ التغيير الأمني.
         $u->save();

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Access\AccountHands;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -51,6 +52,7 @@ class User extends Authenticatable
         'totp_secret_cipher' => \App\Casts\EncryptedOrPlain::class,
         'locked_until' => 'datetime',
         'password_changed_at' => 'datetime',
+        'email_settled_at' => 'datetime',
         'last_login_at' => 'datetime',
         'password' => 'hashed',
     ];
@@ -71,14 +73,11 @@ class User extends Authenticatable
             }
         });
 
-        // من فتح الحساب، ومن يعرف كلمتَه: من وضعها لغيره. ومن وضعها لنفسه لا يعرفها سواه. وبلا داخلٍ (الدخولُ يعيد تجزئتَها) لا يتغيّر من يعرفها
+        // من فتح الحساب، ومن يدخله غيرُ صاحبه: من وضع كلمتَه أو كتب بريدَه
         static::creating(function (self $u): void {
             if (! $u->isDirty('made_by') && auth()->id() !== null && hub_has_col('users', 'made_by')) $u->made_by = (string) auth()->id();
         });
-        static::saving(function (self $u): void {
-            if (! $u->isDirty('password') || $u->isDirty('password_set_by') || ($by = auth()->id()) === null || ! hub_has_col('users', 'password_set_by')) return;
-            $u->password_set_by = (string) $by === (string) $u->id ? null : (string) $by;
-        });
+        static::saving(AccountHands::mark(...));
 
         // سجلُّ كلمات المرور (بندُ الدَّين #15 · AUTH-08): كلُّ كتابةٍ على `password`
         // — من أيِّ مسار — تُدوَّن تجزيئاً هنا لا في كلِّ متحكّمٍ على حدة، فلا مسارَ ينساه.
@@ -129,11 +128,10 @@ class User extends Authenticatable
         return $this->status === null || self::normalizeStatus((string) $this->status) === self::STATUS_ACTIVE;
     }
 
-    /** كلمةٌ اختارها صاحبُ الحساب: لا يعرفها سواه، ولا يُطلب منه تبديلُها */
-    public function choosePassword(string $plain): static
+    /** كلمةٌ اختارها صاحبُ الحساب، فلا يُطلب منه تبديلُها: `$inside` من داخل حسابه بكلمته الحالية، وإلا فمن رابطٍ وصل بريدَه */
+    public function choosePassword(string $plain, bool $inside = false): static
     {
-        return $this->forceFill(['password' => $plain, 'password_changed_at' => now(), 'must_change_password' => false]
-            + (hub_has_col('users', 'password_set_by') ? ['password_set_by' => null] : []));
+        return $this->forceFill(['password' => $plain, 'password_changed_at' => now(), 'must_change_password' => false] + AccountHands::chosen($this, $inside));
     }
 
     /** موقوفٌ أو بقيمةٍ مجهولة — عكسُ `isActive` حرفياً (المجهول يفشل مغلقاً) */
