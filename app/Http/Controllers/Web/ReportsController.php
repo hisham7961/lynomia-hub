@@ -74,7 +74,7 @@ class ReportsController extends Controller
             ->whereNull('deleted_at')->where('status', 'نشط');
         // قسمٌ محجوبٌ لا يُرشَّح به: القائمةُ الناتجةُ تفضحه
         if (($dept = trim((string) $r->query('dept'))) && ! FieldMask::hidden('hr', 'dept')) $emps->where('dept', $dept);
-        if ($eq = trim((string) $r->query('q'))) $emps->where('name', 'like', '%' . $eq . '%');
+        if (($eq = trim((string) $r->query('q'))) && ! FieldMask::hidden('hr', 'name')) $emps->where('name', 'like', '%' . $eq . '%');
         $emps = $emps->orderBy('name')->get(['id', 'name', 'dept', 'user_id']);
 
         $mask = new DayMask();

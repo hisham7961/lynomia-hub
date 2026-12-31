@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Database\Eloquent\Builder;
 
 /** بحث نصي بسيط وموثوق (LIKE) على أعمدة الوحدة النصية من سجل الوحدات — متوافق مع MySQL */
@@ -29,7 +30,8 @@ trait Searchable
             ->whereIn('type', ['text', 'ta', 'url', 'sel', 'tags'])
             ->reject(fn ($f) => hub_field_mode($u, static::MODULE, (string) ($f['key'] ?? '')) === 'hide')
             ->pluck('col')
-            ->push(hub_display_col(static::MODULE))
+            // وعمودُ العنوان يُبحث به ولو لم يكن نوعُه نصّاً، إلا أن يُحجب هو
+            ->when(! FieldMask::column(static::MODULE, hub_display_col(static::MODULE), $u), fn ($c) => $c->push(hub_display_col(static::MODULE)))
             ->unique()
             ->values();
 
