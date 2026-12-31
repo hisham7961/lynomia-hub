@@ -78,9 +78,10 @@ trait FilesWorld
         return $this->carried(fn (): ConnectImport => app(Imports::class)->take($import, $by ?? $this->owner, (string) $import->looked_digest, array_column($import->found['findings'], 'code'), $because));
     }
 
-    private function undoFile(ConnectImport $import, ?User $by = null): ConnectImport
+    /** @param  list<int>  $with  ما يُسترجع معه */
+    private function undoFile(ConnectImport $import, ?User $by = null, array $with = []): ConnectImport
     {
-        return $this->carried(fn (): ConnectImport => app(Imports::class)->undo($import, $by ?? $this->owner, 'It was the wrong file.'));
+        return $this->carried(fn (): ConnectImport => app(Imports::class)->undo($import, $by ?? $this->owner, 'It was the wrong file.', $with));
     }
 
     /** @param  Closure(): ConnectImport  $ask */

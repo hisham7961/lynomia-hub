@@ -151,7 +151,7 @@ final class Seen
         if ($dataset->key === 'movements') {
             $this->movements++;
             $this->pending += ($told->body['state'] ?? null) === 'pending' ? 1 : 0;
-            if (isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body);
+            if (isset($told->body['balance_after'])) $this->goesOn($found->line, $told->body, MadeKey::isMade($told->key) ? Steps::wordsOf($found->row->values['reference'] ?? null, $found->row->values['about'] ?? null) : null);
             if ($found->isApart || (MadeKey::isMade($told->key) && ! $found->isProven)) $this->made[$told->key] = $found->isApart ? 'apart' : 'made';
             if ($found->stands !== null && ! $found->stands['gone'] && $found->stands['state'] !== 'pending' && ! $found->isApart && ! $found->isReversal && ! MadeKey::isMade($told->key)) {
                 $day = substr((string) ($told->body['booked_on'] ?? ''), 0, 10);
@@ -387,14 +387,14 @@ final class Seen
     }
 
     /** @param  array<string, mixed>  $body */
-    private function goesOn(int $line, array $body): void
+    private function goesOn(int $line, array $body, ?string $words): void
     {
         $day = substr((string) ($body['booked_on'] ?? ''), 0, 10);
         $edge = [$day, BigDecimal::of($body['amount']), BigDecimal::of($body['balance_after'])];
         $this->stretch ??= ['currency' => $body['currency'] ?? null, 'first' => $edge, 'last' => $edge, 'moved' => [], 'steps' => [[], []]];
         // خطواتُ أوّل يومٍ كُتب وآخرِه
         if ($day !== $this->stretch['last'][0]) $this->stretch['steps'][1] = [];
-        foreach ([0 => $day === $this->stretch['first'][0], 1 => true] as $end => $isIts) if ($isIts && count($this->stretch['steps'][$end]) <= Steps::MOST) $this->stretch['steps'][$end][] = Steps::one($edge[1], $edge[2]);
+        foreach ([0 => $day === $this->stretch['first'][0], 1 => true] as $end => $isIts) if ($isIts && count($this->stretch['steps'][$end]) <= Steps::MOST) $this->stretch['steps'][$end][] = Steps::one($edge[1], $edge[2], $words);
         $this->stretch['last'] = $edge;
         if ($this->stretch['moved'] !== null) $this->stretch['moved'][$day] = ($this->stretch['moved'][$day] ?? BigDecimal::zero())->plus($edge[1]);
         if (count($this->stretch['moved'] ?? []) > self::MOST_DAYS) $this->stretch['moved'] = null;
