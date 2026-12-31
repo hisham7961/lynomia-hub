@@ -112,6 +112,7 @@ use Illuminate\Support\Facades\Route;
     // الموظفون الرقميون: قراءةٌ وإيقافٌ، والعملُ (إسنادٌ وسحبٌ وقبولٌ وإعادة)، واعتمادُ الشروط
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
     Route::get('ops/workforce/day', [Workforce::class, 'day'])->name('mobile.ops.workforce.day');
+    Route::get('ops/workforce/learning', [Workforce::class, 'learning'])->name('mobile.ops.workforce.learning');
     Route::post('ops/workforce/plans', [Workforce::class, 'planAsk'])->name('mobile.ops.workforce.plans.ask');
     Route::get('ops/workforce/plans/{plan}', [Workforce::class, 'plan'])->name('mobile.ops.workforce.plans.show');
     Route::post('ops/workforce/plans/{plan}/{do}', [Workforce::class, 'planDo'])->where('do', 'playbook|model|give|drop')->name('mobile.ops.workforce.plans.do');
@@ -120,6 +121,7 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/workforce/holds/{hold}/lift', [Workforce::class, 'lift'])->name('mobile.ops.workforce.lift');
     Route::post('ops/workforce/runs/{run}/accept', [Workforce::class, 'accept'])->name('mobile.ops.workforce.accept');
     Route::post('ops/workforce/runs/{run}/return', [Workforce::class, 'giveBack'])->name('mobile.ops.workforce.return');
+    Route::post('ops/workforce/runs/{run}/review', [Workforce::class, 'review'])->name('mobile.ops.workforce.review');
     Route::post('ops/workforce/runs/{run}/again', [Workforce::class, 'again'])->name('mobile.ops.workforce.again');
     Route::post('ops/workforce/runs/{run}/followup', [Workforce::class, 'followUp'])->name('mobile.ops.workforce.followup');
     Route::post('ops/workforce/runs/{run}/followup/reject', [Workforce::class, 'followUpReject'])->name('mobile.ops.workforce.followup_reject');

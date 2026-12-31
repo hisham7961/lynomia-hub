@@ -315,26 +315,31 @@ final class Orders
         if (($no = Drafts::cannotFinish($u)) !== null) return ['ok' => false, 'why' => $no];
         try {
             return self::decide($u, $r, function (AiRun $r, Task $t) use ($u): void {
+                if (($no = Reviews::waits($u, $r)) !== null) throw new \DomainException($no);
                 $r->forceFill(['state' => 'accepted', 'decided_by' => $u->id, 'decided_at' => now()])->save();
                 if (hub_field_mode($u, 'tasks', 'progress') === '') $t->setAttribute('progress', 100);
                 // بابُ الحالة نفسُه الذي يمرّ به السحبُ والجوال: قيودُه وختمُه وما يُطلقه
                 app(ModuleController::class)->applyStatusTransition((array) hub_mod('tasks'), 'tasks', $t, 'مكتملة');
                 hub_audit(self::AUDIT_ACCEPT, 'tasks', (string) $t->id, $t->title, ['after' => ['run' => $r->id, 'round' => $r->number]]);
             });
+        } catch (\DomainException $e) {
+            return ['ok' => false, 'why' => $e->getMessage()];
         } catch (HttpExceptionInterface $e) {
             return ['ok' => false, 'why' => $e->getMessage() !== '' ? $e->getMessage() : 'لا تُكمل هذه المهمة الآن'];
         }
     }
 
     /** @return array{ok:bool, why?:string} */
-    public static function giveBack(User $u, AiRun $r, string $why): array
+    public static function giveBack(User $u, AiRun $r, string $why, ?string $fault = null): array
     {
         $why = mb_substr(trim(Redactor::text($why)), 0, 1000);
         if ($why === '') return ['ok' => false, 'why' => 'اكتب ما ينقصها ليُصلحه'];
         if (($no = self::cannotReturn($r)) !== null) return ['ok' => false, 'why' => $no];
 
-        return self::decide($u, $r, function (AiRun $r, Task $t) use ($u, $why): void {
-            $r->forceFill(['state' => 'returned', 'decided_by' => $u->id, 'decided_at' => now(), 'decision_note' => $why])->save();
+        $fault = isset(Reviews::FAULTS[(string) $fault]) && Reviews::ready() ? ['fault' => $fault] : [];
+
+        return self::decide($u, $r, function (AiRun $r, Task $t) use ($u, $why, $fault): void {
+            $r->forceFill(['state' => 'returned', 'decided_by' => $u->id, 'decided_at' => now(), 'decision_note' => $why] + $fault)->save();
             ProposalService::withdrawAction(FollowUp::KIND, $r->task_id);
             if ($r->deployment !== null) self::queue($t, $r->deployment, $u, $why);
             hub_audit(self::AUDIT_RETURN, 'tasks', (string) $t->id, $t->title, ['after' => ['run' => $r->id, 'round' => $r->number]]);

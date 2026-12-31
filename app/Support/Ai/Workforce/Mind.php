@@ -120,7 +120,7 @@ final class Mind
      * @param  Collection<int, AiRunStep>  $steps
      * @return array<string, mixed>
      */
-    private static function read(string $content, AskContext $ctx, Collection $steps): array
+    public static function read(string $content, AskContext $ctx, Collection $steps): array
     {
         $j = AuditorAi::json($content);
         $act = is_string($j['act'] ?? null) ? mb_substr(trim($j['act']), 0, 40) : '';

@@ -17,11 +17,16 @@ use App\Support\Ai\Workforce\Drafts;
 use App\Support\Ai\Workforce\FollowUp;
 use App\Support\Ai\Workforce\HoldBook;
 use App\Support\Ai\Workforce\Judge;
+use App\Support\Ai\Workforce\OfficeKnowledge;
 use App\Support\Ai\Workforce\Offices;
 use App\Support\Ai\Workforce\Orders;
 use App\Support\Ai\Workforce\Plans;
 use App\Support\Ai\Workforce\Playbooks;
+use App\Support\Ai\Workforce\Quality;
+use App\Support\Ai\Workforce\Reviews;
+use App\Support\Ai\Workforce\SkillBook;
 use App\Support\Ai\Workforce\Staff;
+use App\Support\Ai\Workforce\TrialDesk;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -81,7 +86,7 @@ class MobileWorkforceController extends MobileWorkflowController
 
         return $this->ok(['employee' => $card, 'terms' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d), 'not_working' => Judge::modelWhyNot(),
             'give' => $card['can']['give'] ? ['needs_project' => Orders::needsProject(), 'projects' => self::pairs(Orders::projects($u, $d))] : null,
-            'runs' => Board::recent($u, $d)]);
+            'runs' => Board::recent($u, $d), 'quality' => Quality::of($d->id), 'trial' => TrialDesk::last($d)]);
     }
 
     /** `GET ops/workforce/tasks/{task}` — جولاتُه على مهمّةٍ يراها القارئ. بابُها المهمّةُ لا القسم */
@@ -290,7 +295,33 @@ class MobileWorkforceController extends MobileWorkflowController
     /** `POST ops/workforce/runs/{run}/return` {why} */
     public function giveBack(Request $r, string $run): Response
     {
-        return $this->decide($r, $run, fn ($u, AiRun $x) => Orders::giveBack($u, $x, (string) $r->validate(['why' => ['required', 'string', 'max:1000']], ['why.required' => 'اكتب ما ينقصها ليُصلحه'], ['why' => 'ما ينقصها'])['why']));
+        return $this->decide($r, $run, fn ($u, AiRun $x) => Orders::giveBack($u, $x, (string) $r->validate(['why' => ['required', 'string', 'max:1000'], 'fault' => ['nullable', 'string', 'in:' . implode(',', array_keys(Reviews::FAULTS))]], ['why.required' => 'اكتب ما ينقصها ليُصلحه'], ['why' => 'ما ينقصها', 'fault' => 'نوع العيب'])['why'], $r->input('fault')));
+    }
+
+    /** `POST ops/workforce/runs/{run}/review` {verdict, fault, note} — مراجعةُ من لا يدَ له فيها */
+    public function review(Request $r, string $run): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+        $u = $r->user();
+        $x = AiRun::query()->with('deployment')->find($run);
+        if ($x === null || Drafts::task($u, $x->task_id) === null) return self::gone();
+        if (($no = Reviews::mayNotReview($u, $x)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+        $in = $r->validate(['verdict' => ['required', 'in:' . implode(',', array_keys(Reviews::VERDICTS))], 'fault' => ['nullable', 'string'], 'note' => ['nullable', 'string', 'max:1000']], [], ['verdict' => 'نتيجة المراجعة', 'fault' => 'نوع العيب', 'note' => 'الملاحظة']);
+        $res = Reviews::write($u, $x, (string) $in['verdict'], $in['fault'] ?? null, (string) ($in['note'] ?? ''));
+
+        return $res['ok'] ? $this->ok(['round' => self::round(Board::run($u, $x->fresh(['deployment'])))]) : self::refused($res);
+    }
+
+    /** `GET ops/workforce/learning` ?company= : المهاراتُ والمعرفةُ المعتمدة في شركة. تُكتب على الويب */
+    public function learning(Request $r): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+        $u = $r->user();
+        $seen = Staff::visible($u);
+        $all = SkillBook::companies($u, $seen);
+        $co = is_string($r->query('company')) && isset($all[$r->query('company')]) ? $r->query('company') : (string) array_key_first($all);
+
+        return $this->ok(['companies' => self::pairs($all), 'company' => $co === '' ? null : $co, 'skills' => $co === '' ? [] : SkillBook::of($u, $co, $seen), 'knowledge' => $co === '' ? [] : OfficeKnowledge::of($u, $co)]);
     }
 
     /** `POST ops/workforce/runs/{run}/again` — ما توقّف يعود إلى الصفّ */

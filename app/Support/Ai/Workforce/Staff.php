@@ -87,7 +87,7 @@ final class Staff
     {
         $role = Roles::get($roleKey);
         if ($role === null) return isset(Roles::all()[$roleKey]) ? 'هذا الدور مطفأ حتى يكتمل ما ينقصه: ' . Roles::lacks(Roles::all()[$roleKey]) : 'دور غير معروف';
-        if ($t['skills'] === [] || array_diff($t['skills'], $role['skills']) !== []) return 'اختر مهارة واحدة على الأقل من مهارات الدور';
+        if (array_diff($t['skills'], Roles::COMMON) === [] || array_diff($t['skills'], $role['skills'], Roles::COMMON) !== []) return 'اختر مهارة واحدة على الأقل من مهارات الدور';
         if ($t['level'] < 1 || $t['level'] > Acts::MAX_LEVEL) return 'المستوى بين 1 و' . Acts::MAX_LEVEL;
         if ($t['level'] >= Acts::LEVELS[Acts::OWN_ROUND] && ! isset(self::CADENCES[(string) $t['cadence']])) return 'المستوى الثالث يحتاج موعداً لدورته';
         if ($t['run_cap_micro'] === null || $t['month_cap_micro'] === null) return 'اكتب سقف الكلفة مبلغاً موجباً بالدولار';

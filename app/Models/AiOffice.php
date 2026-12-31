@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $company_id
  * @property string $responsible_user_id
  * @property string $state
+ * @property ?bool $needs_review لا تُقبل مسوداتُه بلا مراجعةٍ مستقلة
  * @property-read ?User $responsible
  * @property-read ?Company $company
  */
@@ -26,7 +27,7 @@ class AiOffice extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['closed_at' => 'datetime'];
+    protected $casts = ['closed_at' => 'datetime', 'needs_review' => 'boolean'];
 
     public function responsible(): BelongsTo
     {

@@ -95,15 +95,16 @@ final class Offices
         return TwoPeople::isPerson($u) && Door::manages($u, (string) $o->company_id) ? null : 'لا تملك تعديل هذا المكتب';
     }
 
-    /** @param array<string, mixed> $in @return array{name:string, about:?string, responsible_user_id:string} */
+    /** @param array<string, mixed> $in @return array{name:string, about:?string, responsible_user_id:string, needs_review?:bool} */
     private static function read(array $in): array
     {
         $text = fn (string $k, int $max) => mb_substr(trim(Redactor::text(is_string($in[$k] ?? null) ? $in[$k] : '')), 0, $max);
 
-        return ['name' => $text('name', 80), 'about' => $text('about', 300) ?: null, 'responsible_user_id' => is_string($in['responsible'] ?? null) ? $in['responsible'] : ''];
+        return ['name' => $text('name', 80), 'about' => $text('about', 300) ?: null, 'responsible_user_id' => is_string($in['responsible'] ?? null) ? $in['responsible'] : '']
+            + (Reviews::ready() ? ['needs_review' => filter_var($in['needs_review'] ?? false, FILTER_VALIDATE_BOOL)] : []);
     }
 
-    /** @param array{name:string, about:?string, responsible_user_id:string} $f */
+    /** @param array{name:string, about:?string, responsible_user_id:string, needs_review?:bool} $f */
     private static function bad(array $f, string $companyId): ?string
     {
         if ($f['name'] === '') return 'اكتب اسم المكتب';
@@ -139,9 +140,9 @@ final class Offices
             $o = AiOffice::query()->whereKey($o->id)->tap(fn ($q) => $q->lockForUpdate())->firstOrFail();
             if ($o->state !== 'open') return ['ok' => false, 'why' => 'أُغلق هذا المكتب'];
             $was = (string) $o->responsible_user_id;
-            $before = ['name' => $o->name, 'responsible' => $was];
+            $before = ['name' => $o->name, 'responsible' => $was, 'needs_review' => (bool) $o->needs_review];
             $o->update($f);
-            hub_audit(self::AUDIT_CHANGE, Staff::MODULE, $o->id, $o->name, ['before' => $before, 'after' => ['name' => $o->name, 'responsible' => $f['responsible_user_id']]]);
+            hub_audit(self::AUDIT_CHANGE, Staff::MODULE, $o->id, $o->name, ['before' => $before, 'after' => ['name' => $o->name, 'responsible' => $f['responsible_user_id'], 'needs_review' => (bool) $o->needs_review]]);
             if ($was !== $f['responsible_user_id']) self::tell($u, $o);
 
             return ['ok' => true];
@@ -203,7 +204,7 @@ final class Offices
 
         return array_values($all->map(fn (AiOffice $o) => ['id' => $o->id, 'name' => $o->name, 'about' => $o->about, 'company' => ['id' => (string) $o->company_id, 'name' => (string) ($o->company?->name_ar ?: $o->company?->name_en)],
             'responsible' => ['id' => (string) $o->responsible_user_id, 'name' => (string) $o->responsible?->name], 'not_working' => self::unfit($o->responsible, (string) $o->company_id),
-            'employees' => $seen->where('office_id', $o->id)->where('state', '!=', 'retired')->count(),
+            'needs_review' => (bool) $o->needs_review, 'employees' => $seen->where('office_id', $o->id)->where('state', '!=', 'retired')->count(),
             'can' => ['stop' => ! $on->contains($o->id) && HoldBook::mayPlace($u, 'office', null, null, $o), 'manage' => self::mayNotChange($u, $o) === null]])->all());
     }
 }

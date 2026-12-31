@@ -119,6 +119,8 @@ final class SkillBook
                 'used_by' => array_values($crew->filter(fn (AiDeployment $d) => in_array($k, (array) $d->version?->skills, true))->map(fn (AiDeployment $d) => ['id' => $d->id, 'name' => $d->name])->all()),
                 'used' => (int) ($did[$k]->n ?? 0), 'empty' => (int) ($did[$k]->empty_n ?? 0), 'last' => isset($did[$k]) ? substr((string) $did[$k]->at, 0, 10) : null];
         }
+        // الموقوفُ ثم ما يعمل به أحدٌ ثم الباقي بترتيبه
+        usort($out, fn (array $a, array $b) => [$a['stopped'] === null, $a['used_by'] === []] <=> [$b['stopped'] === null, $b['used_by'] === []]);
 
         return $out;
     }

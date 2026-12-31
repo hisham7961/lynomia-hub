@@ -527,6 +527,7 @@ return [
         'hub_sources_health' => 'confidential',       // أسماءُ حساباتٍ كما سمّاها المزوّدُ أو شخص، وقد تحمل اسمَ أحد
         'hub_stores_ordered' => 'confidential',       // مبالغُ كلِّ متجرٍ باسمه كما سمّاه المزوّدُ أو شخص
         'hub_source_cases' => 'confidential',         // أرقامُ طلباتٍ وتحويلاتٍ وما نقص من مالها
+        'hub_office_knowledge' => 'internal',         // مقالاتُ قاعدة المعرفة بنصّها
         'hub_file' => 'confidential',                 // كلامٌ كتبه الناس
         'hub_find_report' => 'internal',              // أسماءُ تقاريرَ بلا أرقام
         'hub_run_report' => 'confidential',           // قد تكون سطورُه عملاءَ بأسمائهم

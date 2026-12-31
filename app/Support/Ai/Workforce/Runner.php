@@ -260,6 +260,8 @@ final class Runner
         $role = $d === null ? null : Roles::get($d->role_key);
         $v = $d?->version;
         $plan = $role === null || $v === null ? [] : array_values(array_filter(Plans::readsOf((string) $task->id, $run->deployment_id) ?? $role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
+        // ما اعتُمد له من المعرفة يُقرأ بعد أرقامه، إن كان في شروطه وفيه شيء
+        if ($plan !== [] && $v !== null && $d !== null && in_array(OfficeKnowledge::SKILL, (array) $v->skills, true) && OfficeKnowledge::inForce($run->company_id, $d->office_id)->isNotEmpty()) $plan[] = [OfficeKnowledge::SKILL, []];
         $next = $again !== null ? ['kind' => $again->kind, 'act' => $again->act, 'skill' => $again->skill, 'args' => (array) $again->args]
             : self::next($steps, $plan);
         // أرقامُ يومٍ سابقٍ (إيقافٌ أو انتظارٌ طال) لا يُدفع لنموذجٍ ليكتب منها اليوم: تُقرأ من جديد
@@ -328,7 +330,7 @@ final class Runner
 
         $reads = $steps->where('kind', 'read');
         // لا شيء يُقرأ: لا يُدفع لنموذجٍ ليقول إنه لا يعلم
-        if (! $reads->contains(fn (AiRunStep $s) => $s->state === 'done' && ($s->result['ok'] ?? false))) {
+        if (! $reads->contains(fn (AiRunStep $s) => $s->skill !== OfficeKnowledge::SKILL && $s->state === 'done' && ($s->result['ok'] ?? false))) {
             $why = $reads->pluck('why')->filter()->unique()->implode('؛ ');
 
             return ['stop' => mb_substr('لا رقم متاح يعمل عليه الآن' . ($why === '' ? '' : ': ' . $why), 0, 300)];

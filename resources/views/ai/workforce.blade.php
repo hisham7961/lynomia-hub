@@ -2,7 +2,7 @@
 @section('title', 'الموظفون الرقميون')
 @section('content')
 {{-- من هم، ومن المسؤول، وماذا يعملون الآن، وما ينتظر إنساناً، وكم كلّفوا، والإيقاف. المصدر: App\Support\Ai\Workforce\Board --}}
-<div class="tk-top"><h2>الموظفون الرقميون</h2><p>يقرؤون ويكتبون مسودات، والقرار لإنسان</p></div>
+<div class="tk-top"><h2>الموظفون الرقميون</h2><p>يقرؤون ويكتبون مسودات، والقرار لإنسان</p><a class="btn ghost sm" href="{{ route('ai.workforce.skills') }}">مهاراتهم</a><a class="btn ghost sm" href="{{ route('ai.workforce.knowledge') }}">معرفتهم</a></div>
 @include('ai._sections')
 
 @if ($model !== null)<p class="wf-warn">⚠️ لا يعملون الآن: {{ $model }}</p>@endif

@@ -39,6 +39,8 @@
     @empty<p class="tk-hint">لم تُسند إليه مهمة بعد.</p>@endforelse
 </section>
 
+@if ($inForce)@include('ai.workforce._quality')@endif
+
 @if ($inForce)
 <section class="ai-form" aria-labelledby="ws-h3"><h3 id="ws-h3">شروطه السارية، النسخة {{ $inForce['number'] }}</h3>
     @include('ai.workforce._version', ['v' => $inForce])

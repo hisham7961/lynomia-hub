@@ -17,6 +17,9 @@ final class Roles
         return $all ??= require resource_path('ai/workforce/skills.php');
     }
 
+    /** ما يُختار فوق مهارات أيِّ دور، ولا يكفي وحدَه لعمل */
+    public const COMMON = [OfficeKnowledge::SKILL];
+
     public const DIVISIONS = ['direction' => 'المكتب التنفيذي', 'finance' => 'المالية', 'commerce' => 'التجارة', 'operations' => 'العمليات', 'products' => 'المنتجات والمشتريات',
         'law' => 'القانون والامتثال', 'marketing' => 'التسويق', 'strategy' => 'الاستراتيجية', 'data' => 'البيانات والذكاء', 'audit' => 'المراجعة'];
 

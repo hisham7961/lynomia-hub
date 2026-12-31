@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $decided_by
  * @property ?\Illuminate\Support\Carbon $decided_at
  * @property ?string $decision_note
+ * @property ?string $fault نوعُ العيب في ما أُعيد (`Reviews::FAULTS`)
  * @property ?\Illuminate\Support\Carbon $created_at
  * @property-read ?AiDeployment $deployment
  * @property-read ?Task $task

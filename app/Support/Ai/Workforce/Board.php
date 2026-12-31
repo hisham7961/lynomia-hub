@@ -142,12 +142,14 @@ final class Board
         // سببُ الإعادة يُكتب عن مسودةٍ فيها أرقام: يقرؤه من تُفتح له تلك المسودةُ وحدَه
         $note = $r->note !== null && $before !== null && Drafts::readable($u, $before) ? $r->note : null;
 
-        return self::line($u, $r, Drafts::task($u, $r->task_id)) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
+        $review = $open && Reviews::ready() ? Reviews::show($u, $r) : null;
+
+        return self::line($u, $r, Drafts::task($u, $r->task_id)) + ['review' => $review, 'fault' => $open && $r->fault !== null ? Reviews::FAULTS[$r->fault] ?? $r->fault : null, 'deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
             'figures_until' => $open ? $r->figures_until?->toDateString() : null, 'followup' => $open ? $follow[$r->id] ?? null : null,
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
             'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
             'cost' => $d !== null && Door::seesCost($u, $d) ? Money::ofRun($r->id) : null,
-            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => ($r->state === 'blocked' || Orders::waitsForItsTime($r)) && Orders::mayNotRestart($u, $r) === null];
+            'can_decide' => $no === null && ($review['waits'] ?? null) === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => ($r->state === 'blocked' || Orders::waitsForItsTime($r)) && Orders::mayNotRestart($u, $r) === null];
     }
 
     /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً. ومن حُجب عنه مسؤولُها فله ما ينتظر قرارَه وحدَه @return list<array<string, mixed>> */
@@ -211,9 +213,15 @@ final class Board
         $tasks = Drafts::tasks($u, $runs->pluck('task_id'));
         foreach ($runs as $r) {
             $d = $by[$r->deployment_id];
+            $r->setRelation('deployment', $d);
+            if ($r->state === 'review' && isset($read[$r->id]) && Reviews::needed($r) && Reviews::of($r) === null && Reviews::mayNotReview($u, $r, true) === null) {
+                $b = self::line($u, $r, $tasks[$r->task_id] ?? null);
+                $out[] = ['kind' => 'check', 'label' => 'تنتظر مراجعة مستقلة منك', 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => null];
+                continue;
+            }
             if ($r->state === 'review' ? Drafts::cannotDecide($u, $r, isset($read[$r->id])) !== null : ! Door::runs($u, $d) || $d->state !== 'active') continue;
             $b = self::line($u, $r, $tasks[$r->task_id] ?? null);
-            $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $b['why']];
+            $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $r->state === 'review' ? Reviews::waits($u, $r) : $b['why']];
         }
 
         return $out;

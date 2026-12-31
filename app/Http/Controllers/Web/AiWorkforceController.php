@@ -21,8 +21,11 @@ use App\Support\Ai\Workforce\Offices;
 use App\Support\Ai\Workforce\Orders;
 use App\Support\Ai\Workforce\Plans;
 use App\Support\Ai\Workforce\Playbooks;
+use App\Support\Ai\Workforce\Quality;
 use App\Support\Ai\Workforce\Roles;
 use App\Support\Ai\Workforce\Staff;
+use App\Support\Ai\Workforce\Trial;
+use App\Support\Ai\Workforce\TrialDesk;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -81,7 +84,10 @@ class AiWorkforceController extends Controller
         $u = $this->user();
         $d = $this->one($u, $deployment);
 
-        return view('ai.workforce_show', ['sections' => AiAccess::sections($u), 'section' => 'workforce', 'd' => $d, 'c' => Board::card($u, $d), 'role' => Roles::get($d->role_key),
+        $try = TrialDesk::mayNot($u, $d) === null && $d->state === 'active';
+
+        return view('ai.workforce_show', ['quality' => Quality::of($d->id), 'trial' => TrialDesk::last($d), 'canTry' => $try, 'tryNo' => $try ? Trial::whyNot($d) : null,
+            'sections' => AiAccess::sections($u), 'section' => 'workforce', 'd' => $d, 'c' => Board::card($u, $d), 'role' => Roles::get($d->role_key),
             'inForce' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d),
             'past' => $d->versions()->with('responsible')->whereIn('state', ['approved', 'rejected'])->when($d->version_id, fn ($q, $id) => $q->whereKeyNot($id))->limit(10)->get()->map(Board::terms(...))->all(),
             'runs' => Board::recent($u, $d), 'desks' => Door::manages($u, $d->company_id) ? Offices::visible($u)->where('company_id', $d->company_id)->pluck('name', 'id')->all() : [],
@@ -278,7 +284,7 @@ class AiWorkforceController extends Controller
 
     public function giveBack(Request $r, string $run)
     {
-        return $this->said(Orders::giveBack($this->person(), $this->run($run), (string) $r->input('why')), 'أُعيدت إليه بسببك، ويكتب غيرها.');
+        return $this->said(Orders::giveBack($this->person(), $this->run($run), (string) $r->input('why'), is_string($r->input('fault')) ? $r->input('fault') : null), 'أُعيدت إليه بسببك، ويكتب غيرها.');
     }
 
     public function again(string $run)

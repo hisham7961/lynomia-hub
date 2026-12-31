@@ -6,6 +6,7 @@
  * و`also` ما تفصّل به إن رآه الشخصُ المسؤول، وبلاه تقول ما نقص.
  */
 return [
+    'hub_office_knowledge' => ['label' => 'معرفة المكتب المعتمدة'],
     'hub_sales_change' => ['label' => 'مقارنة المبيعات بين فترتين'],
     'hub_customers_stopped' => ['label' => 'من توقّف عن الشراء من العملاء', 'modules' => ['clients']],
     'hub_books_debts' => ['label' => 'الذمم المفتوحة وأعمارها', 'modules' => ['clients']],
