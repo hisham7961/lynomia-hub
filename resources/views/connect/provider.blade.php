@@ -62,7 +62,7 @@
 <section class="sl-src" aria-labelledby="h-terms"><h3 id="h-terms">الحدود والمراجع</h3><dl>
     <div><dt>الكلفة</dt><dd>{{ $p['costs']['ar'] ?? 'سؤاله لا يكلّف شيئاً.' }}</dd></div>
     <div><dt>أسئلة في اليوم</dt><dd>{{ $p['a_day'] ? number_format($p['a_day']).' على الأكثر' : 'لا حد مكتوب لديه' }}</dd></div>
-    <div><dt>وثائقه</dt><dd>@foreach ($p['documents'] as $name => $at)<a href="{{ $at }}" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">{{ $name }}</bdi></a>@if (! $loop->last)، @endif @endforeach @if ($p['read_on'])<small>قُرئت في <bdi dir="ltr">{{ $p['read_on'] }}</bdi></small>@endif</dd></div>
+    <div><dt>وثائقه</dt><dd>@foreach ($p['documents'] as $d)<a href="{{ $d['at'] }}" target="_blank" rel="noopener noreferrer"><bdi>{{ $d['name'] }}</bdi></a>@if (! $loop->last)، @endif @endforeach @if ($p['read_on'])<small>قُرئت في <bdi dir="ltr">{{ $p['read_on'] }}</bdi></small>@endif</dd></div>
 </dl></section>
 @endif
 @endsection
