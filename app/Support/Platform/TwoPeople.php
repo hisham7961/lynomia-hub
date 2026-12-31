@@ -3,8 +3,8 @@
 namespace App\Support\Platform;
 
 use App\Models\User;
+use App\Support\Access\AccountHands;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 /**
  * **من طلب لا يحسم** — قاعدةُ الشخصين لكلّ اعتماد: طلباتُ الموافقة، وأوامرُ الشراء، والمسيّرات.
@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
  * صاحبُ الطلب من طلبه أو أدخله أو أرسله للاعتماد أو أعدّ أرقامَه. والمالكُ وحدَه يحسم طلبَ نفسه
  * (منشأةٌ بشخصٍ واحدٍ لا تتوقّف)، ويُسجَّل ذلك في التدقيق استثناءً باسمه لا اعتماداً عاديّاً.
  *
- * **وحسابان يدخل بهما شخصٌ واحدٌ ليسا شخصين** (`oneOf`): من وضع كلمةَ مرور غيره يعرفها حتى يبدّلها صاحبُها. ومن فتح الحساب، حيث تطلب المنشأةُ ذلك.
+ * **وحسابان يدخل بهما شخصٌ واحدٌ ليسا شخصين** (`oneOf`): من وضع كلمةَ مرور غيره يعرفها حتى يبدّلها صاحبُها،
+ * ومن كتب بريدَه يصله رابطُ كلمةٍ جديدة، ومن دخل حسابين فهو صاحبُهما (`AccountHands`). ومن فتح الحساب، حيث تطلب المنشأةُ ذلك.
  * وهذا يمنع الاعتمادَ وحدَه: الرفضُ لا يُجيز شيئاً.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Access/TwoPeople.php
@@ -33,7 +34,7 @@ final class TwoPeople
     public const SUBSTANCE = ['purchases' => ['amount', 'currency', 'supplier_id', 'items']];
 
     /** من طلبه أو أدخله أو أرسله أو أعدّ أرقامَه @return list<string> */
-    private static function authors(object $row): array
+    public static function authors(object $row): array
     {
         $meta = $row->meta ?? null;
         $meta = is_string($meta) ? (json_decode($meta, true) ?: []) : (array) $meta;
@@ -48,41 +49,58 @@ final class TwoPeople
         return $u !== null && in_array((string) $u->id, self::authors($row), true);
     }
 
-    /** ما يمنعه من **اعتماد** هذا: أنه صاحبُه، أو أن حسابَه وحسابَ صاحبه لشخصٍ واحد. والجملةُ تقول من يعتمده */
-    public static function whyNot(?User $u, object $row): ?string
+    /** ما يمنعه من **اعتماد** هذا: أنه صاحبُه، أو أن حسابَه وحسابَ صاحبه لشخصٍ واحد. والجملةُ تقول من يعتمده @param array<string, User>|null $people */
+    public static function whyNot(?User $u, object $row, ?array $people = null): ?string
     {
-        return self::blocks($u, $row) ? self::WHY : (($k = self::oneOf($u, $row)) === null ? null : Approvals\ApprovalWords::of($k));
+        return self::blocks($u, $row) ? self::WHY : (($k = self::oneOf($u, $row, $people)) === null ? null : Approvals\ApprovalWords::of($k));
     }
 
     /**
      * أحسابُه وحسابُ صاحب الطلب لشخصٍ واحد؟ مفتاحُ السبب من `ApprovalWords`، أو null. والمالكُ مستثنى.
-     * ومن فتح مالكُ النظام حسابَه شخصٌ ثانٍ: المالكُ يفتح أكثرَ الحسابات.
      *
      * @param  object|list<string>  $row  صفُّ الطلب، أو أصحابُه
+     * @param  array<string, User>|null  $people  من `AccountHands::people`، لمن يسأل عن قائمةٍ كاملة
      */
-    public static function oneOf(?User $u, object|array $row): ?string
+    public static function oneOf(?User $u, object|array $row, ?array $people = null): ?string
     {
-        if ($u === null || hub_is_owner($u) || ! hub_has_col('users', 'password_set_by')) return null;
+        return $u === null || hub_is_owner($u) ? null : self::samePerson($u, is_array($row) ? $row : self::authors($row), $people);
+    }
+
+    /**
+     * والسؤالُ نفسُه بلا استثناء المالك، لما لا يعتمده صاحبُه ولو كان المالك. ومن يدخل الحسابَ يقوله `AccountHands`:
+     * فإن دخل الحسابين واحدٌ، هو أحدُهما أو ثالثٌ غيرُهما، فليسا شخصين.
+     * ومن فتح مالكُ النظام حسابَه شخصٌ ثانٍ: المالكُ يفتح أكثرَ الحسابات.
+     *
+     * @param  list<string>  $others
+     * @param  array<string, User>|null  $people
+     */
+    public static function samePerson(User $u, array $others, ?array $people = null): ?string
+    {
         $me = (string) $u->id;
-        $others = array_diff(is_array($row) ? $row : self::authors($row), [$me]);
-        if ($others === []) return null;
-        // من القاعدة لا من النسخة التي في اليد: قد بدّلها قبل قليل
-        $people = User::query()->withoutGlobalScope(SoftDeletingScope::class)->findMany([...$others, $me], ['id', 'role_id', 'made_by', 'password_set_by'])->load('role:id,is_owner')->keyBy('id');
+        $others = array_values(array_unique(array_diff(array_map('strval', $others), [$me])));
+        if ($others === [] || ! hub_has_col('users', 'password_set_by')) return null;
+        $people ??= AccountHands::people([...$others, $me]);
         $made = (string) setting('approval.makers_apart', '0') === '1';
-        $mine = $people->pull($me);
-        $found = [];
-        foreach ($people as $o) {
-            if ($mine?->password_set_by === $o->id) $found['they_set_your_password'] = true;
-            if ($o->password_set_by === $me) $found['you_set_their_password'] = true;
-            if ($made && ! $o->role?->is_owner && $mine?->made_by === $o->id) $found['they_made_your_account'] = true;
-            if ($made && $o->made_by === $me) $found['you_made_their_account'] = true;
+        [$mine, $in, $found] = [$people[$me] ?? null, AccountHands::of($me, $people), []];
+        foreach ($others as $id) {
+            if (($o = $people[$id] ?? null) === null) continue;
+            $found += array_filter([
+                'they_made_your_account' => $made && ! $o->role?->is_owner && $mine?->made_by === $id,
+                'you_made_their_account' => $made && ! $mine?->role?->is_owner && $o->made_by === $me,
+                'they_set_your_password' => $mine?->password_set_by === $id,
+                'you_set_their_password' => $o->password_set_by === $me,
+                'they_wrote_your_address' => $mine !== null && in_array($id, AccountHands::byMail($mine), true),
+                'you_wrote_their_address' => in_array($me, AccountHands::byMail($o), true),
+                'one_hand' => array_intersect($in, AccountHands::of($id, $people)) !== [],
+            ]);
         }
 
         return array_values(array_intersect(self::ONE, array_keys($found)))[0] ?? null;
     }
 
-    /** بترتيب ما يُقال: ما لا يتغيّر قبل ما يتغيّر */
-    private const ONE = ['they_made_your_account', 'you_made_their_account', 'they_set_your_password', 'you_set_their_password'];
+    /** بترتيب ما يُقال: ما لا يتغيّر قبل ما يتغيّر، والأقربُ قبل الأبعد */
+    private const ONE = ['they_made_your_account', 'you_made_their_account', 'they_set_your_password', 'you_set_their_password',
+        'they_wrote_your_address', 'you_wrote_their_address', 'one_hand'];
 
     /** أيُمنع من الحسم لأنّه صاحبُه؟ — المالكُ مستثنى */
     public static function blocks(?User $u, object $row): bool

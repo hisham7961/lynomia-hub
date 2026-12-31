@@ -48,7 +48,8 @@ class WhoKnowsAPasswordTest extends TestCase
         $all = collect(array_keys(config('hub.modules')))->mapWithKeys(fn ($m) => [$m => ['v' => 1, 'a' => 1, 'e' => 1]])->all();
         $role = Role::firstOrCreate(['name' => 'دور ' . implode('-', array_keys($flags))], ['scope' => 'all', 'flags' => $flags, 'matrix' => $all]);
 
-        return User::create(['name' => 'صاحب ' . $mail, 'email' => $mail, 'password' => 'Secret!2026x', 'role_id' => $role->id,
+        // `password_set_by` فارغ: اختار كلمتَه بنفسه، ولو أُنشئ والإداريُّ داخل
+        return User::create(['name' => 'صاحب ' . $mail, 'email' => $mail, 'password' => 'Secret!2026x', 'password_set_by' => null, 'role_id' => $role->id,
             'status' => 'نشط', 'password_changed_at' => now()]);
     }
 

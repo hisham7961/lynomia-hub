@@ -5,6 +5,8 @@ namespace App\Support\Insights\Decisions;
 use App\Models\ScoreWeight;
 use App\Models\User;
 use App\Support\Insights\Strategy\ChanceScore;
+use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -53,7 +55,13 @@ final class Weights
     /** أيعتمد هذا المستخدمُ ما ينتظر الآن؟ من لا يعتمد يُقال له ذلك قبل أن يُسأل عن هويّته */
     public static function mayDecideNow($user, string $model = self::MODEL): bool
     {
-        return ($one = self::waiting($model)) !== null && self::mayDecide($user, $one);
+        return ($one = self::waiting($model)) !== null && self::mayDecide($user, $one) && self::whyNotApprove($user, $one) === null;
+    }
+
+    /** ما يمنع من يحسمها من **اعتمادها**: حسابُه وحسابُ من اقترحها لشخصٍ واحد، ولو كان المالك. وله أن يرفضها */
+    public static function whyNotApprove(User $user, ScoreWeight $one): ?string
+    {
+        return ($k = TwoPeople::samePerson($user, [(string) $one->proposed_by])) === null ? null : ApprovalWords::of($k);
     }
 
     /** @param  array<string, mixed>  $given */
@@ -89,6 +97,7 @@ final class Weights
             $one = ScoreWeight::where('model', $model)->findOrFail($id);
             abort_unless($one->state === 'proposed', 422, 'حُسمت هذه الأوزان من قبل');
             abort_unless(self::mayDecide($user, $one), 403, 'يعتمد الأوزانَ شخصٌ غير الذي اقترحها');
+            abort_if($yes && ($no = self::whyNotApprove($user, $one)) !== null, 403, (string) ($no ?? ''));
             $before = self::inForce($model);
             $one->update(['state' => $yes ? 'in_force' : 'refused', 'decided_by' => $user->id, 'decided_at' => now(),
                 'version' => $yes ? $before['version'] + 1 : null]);

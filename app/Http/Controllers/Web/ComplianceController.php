@@ -240,7 +240,7 @@ class ComplianceController extends Controller
         abort_unless(Written::governed($p), 404);
 
         $do = hub_str($r->input('do'));
-        if ($do === 'approve' && ($v = Written::versions($p)->firstWhere('state', 'waiting')) && Written::mayApprove($u, $p, $v) && ($stop = hub_require_stepup())) return $stop;
+        if ($do === 'approve' && ($v = Written::versions($p)->firstWhere('state', 'waiting')) && Written::mayApprove($u, $p, $v) && Written::whyNotApprove($u, $v) === null && ($stop = hub_require_stepup())) return $stop;
 
         $said = match ($do) {
             'write' => $this->write($r, $p),

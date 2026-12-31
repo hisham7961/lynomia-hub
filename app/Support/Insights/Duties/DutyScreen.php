@@ -156,7 +156,7 @@ final class DutyScreen
         $out = [];
         foreach (WrittenVersion::where('module', Policy::MODULE)->where('company_id', $company)->where('state', 'waiting')->orderBy('sent_at')->orderBy('id')->limit(50)->get() as $v) {
             $p = Policy::query()->find($v->record_id);
-            if ($p !== null && Written::mayApprove($u, $p, $v)) $out[] = $p;
+            if ($p !== null && Written::mayApprove($u, $p, $v) && Written::whyNotApprove($u, $v) === null) $out[] = $p;
         }
 
         return $out;

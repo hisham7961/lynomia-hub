@@ -113,7 +113,7 @@ final class PlanPage
     /**
      * مشاريعُ المبادرات وطلباتُها. ما لا يقرأ هذا الحسابُ مشروعَه يُقال إن لها مشروعاً، بلا اسمه.
      *
-     * @return array<string, array{state: string, may: bool, note: ?string}>
+     * @return array<string, array{state: string, may: bool, no: ?string, note: ?string}>
      */
     public static function projects(User $u, Plan $p): array
     {
@@ -121,7 +121,7 @@ final class PlanPage
         $there = array_flip(Project::whereIn('id', $all->where('state', 'linked')->pluck('project_id'))->pluck('id')->all());
 
         return $all->mapWithKeys(fn (InitiativeProject $x) => [$x->initiative_key => ['state' => $x->state === 'linked' && ! isset($there[$x->project_id]) ? 'gone' : $x->state,
-            'may' => $x->state === 'asked' && $p->state === 'in_force' && PlanDesk::mayCreateProject($u, $p, $x), 'note' => $x->note]])->all();
+            'may' => $may = $x->state === 'asked' && $p->state === 'in_force' && PlanDesk::mayCreateProject($u, $p, $x), 'no' => $may ? PlanDesk::whyNotCreate($u, $x) : null, 'note' => $x->note]])->all();
     }
 
     /** ميزانيةُ المبادرة لمن يرى ميزانيات المشاريع @return array<string, string> بمفتاح المبادرة */

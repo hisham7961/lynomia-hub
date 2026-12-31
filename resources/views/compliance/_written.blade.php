@@ -10,6 +10,7 @@
     $wrOpen = $wrAll->first(fn ($v) => in_array($v->state, ['draft', 'waiting'], true));
     $wrWrite = ! $row->trashed() && Written::mayWrite($wrU, $row);
     $wrOk = $wrOpen && ! $row->trashed() && Written::mayApprove($wrU, $row, $wrOpen);
+    $wrNo = $wrOk ? Written::whyNotApprove($wrU, $wrOpen) : null;   // يعيدها إلى كاتبها ولا يعتمدها
     $wrOwn = $wrOpen && Written::wrote($wrU, $wrOpen);
     $wrTo = route('compliance.written', $row->id);
     $wrNames = \App\Models\User::withTrashed()->whereIn('id', $wrAll->flatMap(fn ($v) => [...(array) $v->writers, $v->approved_by])->filter()->unique()->values())->pluck('name', 'id');
@@ -33,7 +34,8 @@
     @if ($wrOpen->returned_why && $wrOpen->state === 'draft')<p class="wq-say wn">أُعيدت: {{ $wrOpen->returned_why }}</p>@endif
     <div class="cb-body">{{ $wrOpen->body }}</div>
     @if ($wrPlan)<p class="wq-nil">تغطّي {{ $wrF['covers'] ?? '—' }}، والتعافي خلال {{ isset($wrF['rto_hours']) ? Counted::after((int) $wrF['rto_hours'], 'hour') : '—' }}، وتُتمرَّن كلَّ {{ isset($wrF['every_days']) ? Counted::of((int) $wrF['every_days'], 'day') : '—' }}، وتعتمد على {{ count((array) ($wrF['deps'] ?? [])) }} من الاعتماديّات.</p>@endif
-    @if ($wrOk)<div class="wq-do"><form method="POST" action="{{ $wrTo }}">@csrf<input type="hidden" name="do" value="approve"><input type="hidden" name="seen" value="{{ $wrOpen->seen() }}"><button class="btn p" data-confirm="{{ $wrOwn ? 'أنت كاتبُ هذه النسخة. اعتمادُها استثناءٌ للمالك يُسجَّل. تعتمدها؟' : 'اعتماد النسخة ' . $wrOpen->number . '؟ تصير نافذةً ولا تُعدَّل بعدها.' }}">اعتمد النسخة</button></form>
+    @if ($wrNo)<p class="wq-nil">{{ $wrNo }}</p>@endif
+    @if ($wrOk)<div class="wq-do">@unless ($wrNo)<form method="POST" action="{{ $wrTo }}">@csrf<input type="hidden" name="do" value="approve"><input type="hidden" name="seen" value="{{ $wrOpen->seen() }}"><button class="btn p" data-confirm="{{ $wrOwn ? 'أنت كاتبُ هذه النسخة. اعتمادُها استثناءٌ للمالك يُسجَّل. تعتمدها؟' : 'اعتماد النسخة ' . $wrOpen->number . '؟ تصير نافذةً ولا تُعدَّل بعدها.' }}">اعتمد النسخة</button></form>@endunless
         <details class="wq-more"><summary>أعدها إلى كاتبها</summary><form method="POST" action="{{ $wrTo }}" class="wq-invite">@csrf<input type="hidden" name="do" value="return"><label>السبب<input class="inp" name="why" maxlength="500" required></label><button class="btn">أعدها</button></form></details></div>
     @elseif ($wrOpen->state === 'waiting')<p class="wq-nil">{{ $wrOwn ? 'كتبتَها أنت، فيعتمدها شخصٌ آخر.' : 'يعتمدها من يملك صلاحيةَ الاعتماد غيرُ كاتبها.' }}</p>
     @elseif ($wrWrite)<div class="wq-do"><form method="POST" action="{{ $wrTo }}">@csrf<input type="hidden" name="do" value="send"><button class="btn p">أرسلها للاعتماد</button></form></div>@endif

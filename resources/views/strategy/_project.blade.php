@@ -6,7 +6,7 @@
     @isset($budgets[$l['key']])<small>الميزانية المقترحة <bdi>{{ $budgets[$l['key']] }}</bdi></small>@endisset
     @if ($at !== null && $at['state'] === 'asked')
         <small>طُلب مشروعٌ لها، وينتظر الاعتماد.</small>
-        @if ($at['may'])<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="project_yes"><input type="hidden" name="key" value="{{ $l['key'] }}"><button class="btn p sm" data-confirm="إنشاء مشروعٍ لهذه المبادرة؟">أنشئ المشروع</button></form>
+        @if ($at['may'])@if ($at['no'])<small>{{ $at['no'] }}</small>@else<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="project_yes"><input type="hidden" name="key" value="{{ $l['key'] }}"><button class="btn p sm" data-confirm="إنشاء مشروعٍ لهذه المبادرة؟">أنشئ المشروع</button></form>@endif
             <details class="wq-more"><summary>ارفضه</summary><form method="POST" action="{{ $post }}" class="wq-invite">@csrf<input type="hidden" name="do" value="project_no"><input type="hidden" name="key" value="{{ $l['key'] }}"><label>لماذا؟<input class="inp" name="note" maxlength="1000" required></label><button class="btn">ارفض المشروع</button></form></details>@endif
     @elseif ($mayWrite && $p->state !== 'ended' && ! $linked)
         @if ($at !== null)<small>{{ ['refused' => 'رُفض مشروعُها: ' . $at['note'], 'unlinked' => 'فُكّ ربطُها بمشروعها: ' . $at['note']][$at['state']] ?? 'حُذف مشروعُها.' }}</small>@endif

@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Strategy\Plan;
 use App\Models\Strategy\PlanVersion;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\TwoPeople;
 
@@ -60,9 +61,21 @@ final class PlanAccess
             && (hub_is_owner($u) || ! self::wrote($u, $v));
     }
 
+    /** ما يمنع من يقرّر من **اعتمادها**: حسابُه وحسابُ من كتبها لشخصٍ واحد. وله أن يعيدها للتعديل */
+    public static function whyNotApprove(User $u, PlanVersion $v): ?string
+    {
+        return ($one = TwoPeople::oneOf($u, self::writers($v))) === null ? null : ApprovalWords::of($one);
+    }
+
     public static function wrote(User $u, PlanVersion $v): bool
     {
-        return in_array((string) $u->id, array_map('strval', [...(array) $v->writers, $v->submitted_by]), true);
+        return in_array((string) $u->id, self::writers($v), true);
+    }
+
+    /** @return list<string> */
+    private static function writers(PlanVersion $v): array
+    {
+        return array_values(array_map('strval', array_filter([...(array) $v->writers, $v->submitted_by])));
     }
 
     /** الخطةُ لمن يقرؤها، أو ٤٠٤ بلا فرقٍ بين غيابها ومنعها */

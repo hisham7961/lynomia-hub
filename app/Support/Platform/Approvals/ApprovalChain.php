@@ -4,6 +4,7 @@ namespace App\Support\Platform\Approvals;
 
 use App\Models\Approval;
 use App\Models\User;
+use App\Support\Access\AccountHands;
 use App\Support\Platform\ApprovalResult;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\SchemaCache;
@@ -155,7 +156,7 @@ final class ApprovalChain
     /** مفتاحُ ما يمنع هذا الشخصَ من الخطوة الحاليّة، أو null إن جاز له */
     public static function refusal(Approval $a, User $by, string $decision, mixed $seenStep = null): ?string
     {
-        if (self::turn($a) === (string) $by->id) return null;
+        if (self::turn($a) === (string) $by->id) return $decision === 'approve' && ! self::apart($by, $a) ? 'step_one_person' : null;
         $took = in_array((string) $by->id, array_column(self::taken($a), 'by'), true);
         if (! hub_is_owner($by)) {
             $n = array_search((string) $by->id, self::steps($a), true);
@@ -169,6 +170,16 @@ final class ApprovalChain
         if (in_array((string) $by->id, array_slice(self::steps($a), self::step($a)), true)) return 'own_step_later';
 
         return is_numeric($seenStep) && (int) $seenStep === self::step($a) ? null : 'turn_unseen';
+    }
+
+    /**
+     * أهو شخصٌ غيرُ من أخذوا الخطوات قبله؟ من دخل حسابين لا يأخذ خطوتين باسمين. والمالكُ مستثنى، ويُسجَّل ما يأخذه.
+     *
+     * @param  array<string, User>|null  $people  من `AccountHands::people`
+     */
+    public static function apart(User $u, Approval $a, ?array $people = null): bool
+    {
+        return TwoPeople::oneOf($u, array_column(self::taken($a), 'by'), $people) === null;
     }
 
     /** يكتب موافقةَ هذا الشخص على الخطوة الحاليّة وينقل الدور. والطلبُ لم يُحفظ بعد */
@@ -290,8 +301,14 @@ final class ApprovalChain
     /** أيستطيع أن يحسم هذا الطلبَ اليوم؟ */
     private static function able(?User $u, Approval $a): bool
     {
-        return self::judges($u) && TwoPeople::whyNot($u, $a) === null
+        return self::judges($u) && self::second($u, $a)
             && hub_scope(DB::table('approvals')->where('id', $a->id), 'approvals', $u)->exists();
+    }
+
+    /** أيعتمده شخصاً ثانياً؟ غيرُ صاحبه وغيرُ من أخذ خطوةً قبله @param array<string, User>|null $people */
+    private static function second(User $u, Approval $a, ?array $people = null): bool
+    {
+        return TwoPeople::whyNot($u, $a, $people) === null && self::apart($u, $a, $people);
     }
 
     /** أيحسم طلباتٍ أصلاً؟ حسابٌ نشطٌ يعتمد ويرى وحدةَ الموافقات @phpstan-assert-if-true User $u */
@@ -301,8 +318,8 @@ final class ApprovalChain
     }
 
     /**
-     * ما وقف عند من لا يستطيع حسمَه الآن: أُوقف حسابُه أو سُحب حقُّه أو خرج الطلبُ من نطاقه بعد أن بلغه الدور.
-     * خطوتُه لمالك النظام، ففي قائمته يظهر. استعلامٌ لكلِّ صاحب دورٍ لا لكلِّ طلب.
+     * ما وقف عند من لا يستطيع حسمَه الآن: أُوقف حسابُه أو سُحب حقُّه أو خرج الطلبُ من نطاقه بعد أن بلغه الدور،
+     * أو لم يعد شخصاً ثانياً. خطوتُه لمالك النظام، ففي قائمته يظهر. استعلامٌ لكلِّ صاحب دورٍ لا لكلِّ طلب.
      *
      * @return list<string>
      */
@@ -312,10 +329,11 @@ final class ApprovalChain
         $rows = Approval::query()->pending()->whereNotNull('turn_id')->orderBy('id')->get(['id', 'turn_id', 'requested_by', 'created_by', 'meta'])->groupBy('turn_id');
         if ($rows->isEmpty()) return [];
         $people = User::whereIn('id', $rows->keys())->with('role')->get()->keyBy('id');
+        $hands = AccountHands::people($rows->flatten(1)->flatMap(fn (Approval $a) => [(string) $a->turn_id, ...TwoPeople::authors($a), ...array_column(self::taken($a), 'by')])->unique()->values()->all());
         foreach ($rows as $uid => $held) {
             $u = $people->get($uid);
             $sees = self::judges($u) ? hub_scope(DB::table('approvals')->whereIn('id', $held->pluck('id')), 'approvals', $u)->pluck('id')->map('strval')->all() : [];
-            foreach ($held as $a) if ($u === null || ! in_array((string) $a->id, $sees, true) || TwoPeople::blocks($u, $a)) $out[] = (string) $a->id;
+            foreach ($held as $a) if ($u === null || ! in_array((string) $a->id, $sees, true) || ! self::second($u, $a, $hands)) $out[] = (string) $a->id;
         }
 
         return $out;

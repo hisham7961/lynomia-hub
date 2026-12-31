@@ -126,7 +126,7 @@ class StrategyController extends Controller
         $company = (string) $p->company_id;
         // اعتمادُ الخطة واعتمادُ مشروعها يؤكّد صاحبُهما هويّتَه أوّلاً
         $formal = match ($do) {
-            'approve' => PlanAccess::mayDecide($u, $p, PlanDesk::latest($p)),
+            'approve' => PlanAccess::mayDecide($u, $p, $v = PlanDesk::latest($p)) && PlanAccess::whyNotApprove($u, $v) === null,
             'project_yes' => PlanDesk::mayAnswer($u, $p, (string) $key),
             default => false,
         };
