@@ -133,12 +133,10 @@ jobs:
           DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=hub_test DB_USERNAME=root DB_PASSWORD= php artisan hub:schema-check
 
       - name: الحزمة
-        # بلا opcache يُعاد في كلِّ اختبارٍ ترجمةُ ملفّات الإعداد والمسارات، وما تُرجم لا تُحرَّر ذاكرتُه حتى تنتهي
-        # العمليّة: نحو ٣٠٠ ك.ب للاختبار، فبلغت الحزمةُ سقفَ 1G وسقطت بلا اختبارٍ معيب. و`revalidate_freq=0`
-        # لأنّ من الاختبارات ما يكتب ملفّاً ثم يقرؤه في الثانية نفسها.
-        run: >-
-          php -d opcache.enable_cli=1 -d opcache.revalidate_freq=0 -d opcache.max_accelerated_files=20000
-          -d opcache.memory_consumption=256 ./vendor/bin/phpunit -c ${{ matrix.config }}
+        # PHP على سطر الأوامر يعيد ترجمةَ ملفّات الإعداد والمسارات مع كلِّ اختبار، وما تُرجم لا تُحرَّر ذاكرتُه حتى
+        # تنتهي العمليّة: فبلغت الحزمةُ (١١ ألفاً) سقفَ 1G وسقطت بلا اختبارٍ معيب. و`opcache` يمنع ذلك لكنّه أسقط PHP 8.2
+        # نفسَه هنا، فالسقفُ يُرفع لهذه الخطوة وحدَها. ولا يمسّ الخادم: كلُّ طلبٍ فيه عمليّةٌ جديدة.
+        run: php -d memory_limit=4G ./vendor/bin/phpunit -c ${{ matrix.config }}
 
   # ═══ التحليلُ الساكن — phpstan (البند #36 و#31 · QE-05) ═══
   #
