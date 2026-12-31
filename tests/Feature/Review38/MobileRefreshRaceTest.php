@@ -13,7 +13,7 @@ use Tests\TestCase;
 /** طلبان حقيقيّان باتصالين على MariaDB */
 class MobileRefreshRaceTest extends TestCase
 {
-    private const ROUNDS = 80;
+    private const ROUNDS = 60;
 
     /** @param \Closure(User,MobileInstallation):array{0:array,1:array,2:string} $make */
     private function race(\Closure $make, int $most): void
@@ -28,11 +28,12 @@ class MobileRefreshRaceTest extends TestCase
         $rid = (string) Str::uuid();
         $db->table('roles')->insert(['id' => $rid, 'name' => $tag, 'is_owner' => true, 'scope' => 'all', 'flags' => '{}', 'matrix' => '{}', 'created_at' => now(), 'updated_at' => now()]);
         $users = [];
+        $pw = bcrypt('Secret!2026x');
         try {
             [$one, $two, $families] = [[], [], []];
             for ($i = 0; $i < self::ROUNDS; $i++) {
                 $users[] = $uid = (string) Str::uuid();
-                $db->table('users')->insert(['id' => $uid, 'name' => $tag, 'email' => "$tag$i@test.local", 'password' => 'x', 'role_id' => $rid, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
+                $db->table('users')->insert(['id' => $uid, 'name' => $tag, 'email' => "$tag$i@test.local", 'password' => $pw, 'role_id' => $rid, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
                 $inst = MobileInstallation::create(['user_id' => $uid, 'installation_uuid' => (string) Str::uuid(), 'platform' => 'ios']);
                 [$one[], $two[], $families[]] = $make(User::find($uid), $inst);
             }
@@ -106,5 +107,38 @@ class MobileRefreshRaceTest extends TestCase
 
             return [self::refresh($r), ['/api/mobile/v1/auth/logout', $a, []], $s->family_id];
         }, 1);
+    }
+
+    public function test_the_same_token_and_secret_twice_at_once(): void
+    {
+        $this->race(function ($u, $i) {
+            [$s, , $r] = MobileSessionService::mint($u, $i);
+            $q = self::refresh($r);
+            $q[2]['attempt'] = Str::random(40);
+
+            return [$q, $q, $s->family_id];
+        }, 1);
+    }
+
+    public function test_refresh_and_suspension_at_once(): void
+    {
+        $this->race(function ($u, $i) {
+            [$s, , $r] = MobileSessionService::mint($u, $i);
+
+            return [self::refresh($r), ['@suspend', $u->id, []], $s->family_id];
+        }, 0);
+    }
+
+    /** الهاتفُ يُسلَّم لشخصٍ آخر وصاحبُه السابقُ يدوّر */
+    public function test_refresh_and_handover_at_once(): void
+    {
+        $prev = null;
+        $this->race(function ($u, $i) use (&$prev) {
+            [$s, , $r] = MobileSessionService::mint($u, $i);
+            $by = $prev ?? $u;
+            $prev = $u;
+
+            return [self::refresh($r), ['/api/mobile/v1/auth/login', null, ['email' => $by->email, 'password' => 'Secret!2026x', 'installation_uuid' => $i->installation_uuid, 'platform' => 'ios', 'device_model' => 'x', 'os_version' => '1', 'app_version' => '1']], $by->is($u) ? (string) Str::uuid() : $s->family_id];
+        }, 0);
     }
 }

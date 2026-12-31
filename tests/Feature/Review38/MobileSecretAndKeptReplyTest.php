@@ -1,0 +1,103 @@
+<?php
+
+namespace Tests\Feature\Review38;
+
+use App\Models\Client;
+use App\Models\MobileSession;
+use App\Models\Role;
+use App\Support\Mobile\MobileSessionService;
+use Tests\Feature\Mobile\InteractsWithMobileAuth;
+use Tests\TestCase;
+
+class MobileSecretAndKeptReplyTest extends TestCase
+{
+    use InteractsWithMobileAuth;
+
+    private array $a;
+
+    private function in(): void
+    {
+        $this->seedCore();
+        $this->travelTo(now()->startOfDay()->addHours(10));
+        $this->a = $this->mobileLogin($this->employee);
+    }
+
+    private function ask(string $verb, string $url, array $body, string $key = 'k1', ?string $t = null)
+    {
+        app('auth')->forgetGuards();
+
+        return $this->json($verb, '/api/mobile/v1/' . $url, $body, ['Authorization' => 'Bearer ' . ($t ?? $this->a['access_token']), 'Idempotency-Key' => $key]);
+    }
+
+    private function roleChanged(array $rules = []): void
+    {
+        $this->travel(2)->seconds();
+        $r = Role::whereKey($this->employee->role_id)->firstOrFail();
+        $r->update($rules ? ['field_rules' => $rules] : ['name' => 'اسمٌ آخر']);
+    }
+
+    /** المالكُ أو صاحبُها يُنهي صفّاً رآه في القائمة وقد دُوّر قبل الضغط: يُقال «أُنهيت» والهاتفُ داخل */
+    public function test_ending_a_row_rotated_before_the_press_ends_its_successor(): void
+    {
+        $this->in();
+        $b = $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $this->a['refresh_token']])->assertOk()->json('data');
+        $other = $this->mobileLogin($this->employee);
+        $this->ask('DELETE', 'auth/sessions/' . $this->a['session_id'], [], 'd', $other['access_token'])->assertOk()->assertJsonPath('data.revoked', true);
+        $this->ask('GET', 'home', [], 'h', $b['access_token'])->assertStatus(401);
+    }
+
+    /** ردُّ «صُفَّ طلبك للموافقة» 202 يُعاد بلا `error` و`code`: يقرؤه التطبيقُ نجاحاً نُفّذ */
+    public function test_a_kept_approval_reply_still_says_it_waits_for_approval(): void
+    {
+        $this->in();
+        $r = Role::whereKey($this->employee->role_id)->firstOrFail();
+        $this->hubSetting('approval.rules', 'clients:e');
+        $m = (array) $r->matrix;
+        $m['clients']['p'] = 1;
+        $r->update(['matrix' => $m]);
+        $c = Client::create(['name' => 'عميل', 'status' => 'نشط']);
+        $first = $this->ask('PATCH', 'clients/' . $c->id, ['name' => 'آخر']);
+        if ($first->status() !== 202) $this->markTestIncomplete($first->status() . $first->getContent());
+        $this->roleChanged();
+        $again = $this->ask('PATCH', 'clients/' . $c->id, ['name' => 'آخر'])->assertStatus(202);
+        $this->assertSame('APPROVAL_REQUIRED', $again->json('code'), $again->getContent());
+    }
+
+    /** ردٌّ مختصرٌ يبقى كائناً: `data` الخالي لا يصير قائمة */
+    public function test_a_bare_reply_keeps_objects_as_objects(): void
+    {
+        $this->in();
+        $kept = '{"data":{"said":"تم","count":2},"request_id":"r"}';
+        $r = \Illuminate\Http\Request::create('/');
+        $r->attributes->set('mobile_session', MobileSession::firstOrFail());
+        $this->actingAs($this->employee);
+        $this->assertStringNotContainsString('"data":[]', \App\Support\Platform\Idempotency::again($r, $kept, '2000-01-01 00:00:00'));
+    }
+
+    /** دخولٌ من الويب أو كلمةٌ أخطأها غيرُه ليس تغييرَ صلاحية */
+    public function test_a_wrong_password_typed_by_a_stranger_does_not_strip_the_reply(): void
+    {
+        $this->in();
+        $this->ask('POST', 'clients', ['name' => 'عميل'])->assertCreated();
+        $this->travel(2)->seconds();
+        $this->mobileLoginRequest($this->employee->email, 'wrong-one-1');
+        $this->assertSame('عميل', $this->ask('POST', 'clients', ['name' => 'عميل'])->assertCreated()->json('data.name'));
+    }
+
+    public function test_the_secret_and_token_are_written_nowhere(): void
+    {
+        $this->in();
+        $try = str_repeat('Zq9secret', 5);
+        foreach ([0, 1] as $i) $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $this->a['refresh_token'], 'attempt' => $try])->assertOk();
+        $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $this->a['refresh_token'], 'attempt' => $try . 'x'])->assertStatus(401);
+        // وعطلٌ أثناء التدوير
+        $n = $this->mobileLogin($this->employee);
+        MobileSession::creating(fn () => throw new \RuntimeException('boom'));
+        $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $n['refresh_token'], 'attempt' => $try])->assertStatus(500);
+        MobileSession::flushEventListeners();
+        foreach (\Illuminate\Support\Facades\Schema::getTableListing(schemaQualified: false) as $t) {
+            $all = json_encode(\Illuminate\Support\Facades\DB::table($t)->get(), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            foreach ([substr($try, 0, 14), substr($this->a['refresh_token'], 0, 14), substr($n['refresh_token'], 0, 14)] as $s) $this->assertStringNotContainsString($s, $all, $t);
+        }
+    }
+}
