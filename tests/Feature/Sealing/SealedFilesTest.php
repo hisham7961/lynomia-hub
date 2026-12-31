@@ -266,6 +266,7 @@ class SealedFilesTest extends SealingCase
             'DocRenderer.php' => 'مجلّدُ عمل mPDF', 'Watermark.php' => 'مجلّدُ عمل mPDF',
             'Health.php' => 'أيُكتب في المجلّد؟',
             'DataRoomController.php::revoke' => 'يحذف ولا يقرأ',
+            'PrivateRoute.php::certificateFile' => 'شهادةٌ عامّة لخادم أودو يقرؤها curl من القرص بنفسه، لا مستند',
             'ReportExporter.php::write' => 'يكتب الملفَّ وهو يُجهَّز، ويُختم حين يكتمل',
         ];
         $seen = [];
