@@ -188,6 +188,9 @@ final class ActDesk
             $p = RecordDesk::writing(GovernanceAct::MODULE, (string) $a->id, fn () => ApprovalService::submit(['label' => 'حال محضر إلى «' . $to . '»'] + hub_mod('acts'), GovernanceAct::MODULE, 'e', $named, Request::create('/', 'POST', ['status' => $to]), ['status']));
             // وهو طلبُ شركته: يفتحه من يعمل فيها، ولا يراه غيرُه
             $p->forceFill(['company_id' => $a->company_id, 'meta' => (array) $p->meta + ['content' => self::seen($a)]]);
+            // ويُنتظر ممّن يقدر على حسمه: من كتب في المحضر لا يعتمده، فلا يُعلَّق في صندوقه
+            $able = array_values(array_filter(hub_approvers_for(GovernanceAct::MODULE, (string) $a->id), fn (string $id) => ($x = User::find($id)) !== null && self::whyNotApprove($x, $a, $p) === null));
+            if ($able !== [] && ! in_array($p->approver_id, $able, true)) $p->setAttribute('approver_id', $able[0]);
             // تتمّةُ التقديم لا تعديلٌ بعده: تُختم بصمتُه من جديد ولا يُكتب في سيرته أنه تغيّر
             if ($p->payload_digest !== null) $p->payload_digest = ApprovalContent::digest($p);
             $p->saveQuietly();

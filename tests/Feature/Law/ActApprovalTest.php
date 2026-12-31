@@ -214,7 +214,9 @@ class ActApprovalTest extends TestCase
             $page->assertDontSee('لم يُعلن')->assertDontSee(route('approvals.approve', $p->id));
         }
         $page->assertOk()->assertSee('يُحسم من صفحة السجلِّ نفسِه')->assertSee(route('m.show', ['acts', $this->act->id]));
-        $mine = array_values(array_filter(Inbox::items($this->owner), fn (array $i) => $i['url'] === route('m.show', ['approvals', $p->id])));
+        $named = User::findOrFail($p->approver_id);   // المالكُ أو المعتمِد: أوّلُهما في القائمة
+        $this->assertContains($named->id, [$this->owner->id, $by->id]);
+        $mine = array_values(array_filter(Inbox::items($named), fn (array $i) => $i['url'] === route('m.show', ['approvals', $p->id])));
         $this->assertSame([false], array_map(fn (array $i) => (bool) $i['act'], $mine));
         // ومن الجوال يُقرأ الطلبُ ولا يُحسم
         $this->phone($by);
@@ -226,6 +228,17 @@ class ActApprovalTest extends TestCase
         }
         $this->press($by, 'approve')->assertSessionHasNoErrors();
         $this->assertSame('معتمد', $this->state());
+    }
+
+    /** معتمِدٌ كتب في المحضر: لا يُعلَّق الطلبُ في صندوق من لا يحسمه */
+    public function test_the_request_waits_on_someone_who_may_decide_it(): void
+    {
+        $wrote = $this->approver(['flags' => ['approve' => true], 'matrix' => ['approvals' => ['v' => 1]]]);
+        $this->actingAs($wrote);
+        $this->act->fresh()->update(['attended' => 'الشريكان']);
+        app()->instance('hub.approvers', [$wrote->id, $this->owner->id]);   // وهو أوّلُهم في القائمة
+        $this->press($this->writer, 'ask')->assertSessionHasNoErrors();
+        $this->assertSame($this->owner->id, $this->request()->approver_id);
     }
 
     public function test_a_refusal_reaches_who_asked_and_the_draft_goes_on(): void

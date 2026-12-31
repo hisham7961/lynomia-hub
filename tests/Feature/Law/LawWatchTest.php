@@ -75,6 +75,7 @@ class LawWatchTest extends TestCase
         $c = $this->lawsuit(['next_hearing' => '2027-03-12', 'owner_id' => $u->id]);
         $this->run_();
         $c->update(['next_hearing' => '2027-03-16']);
+        $this->travel(1)->minutes();   // لكلِّ إشعارٍ وقتُه
         for ($i = 0; $i < 2; $i++) $this->run_();
         $this->assertCount(1, $this->open('cases'), 'القديمُ أُغلق');
         $this->assertCount(2, $this->told($u));
