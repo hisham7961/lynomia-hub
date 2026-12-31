@@ -54,7 +54,7 @@ class ErrorLog
             $message = mb_substr(self::redact($message), 0, 490);
             // البصمةُ على الرسالة **المعمَّمة** (بلا معرّفات متبدّلة) فيتجمّع الخطأُ الواحد
             // بمئة معرّف في صفٍّ واحد — والرسالةُ المخزَّنة تبقى كما وقعت أوّلَ مرة
-            $hash = hash('sha256', $kind . '|' . ErrorTaxonomy::fingerprintOf($message) . '|' . $file . '|' . $line);
+            $hash = hash('sha256', $kind . '|' . ($ctx['far']['place'] ?? ErrorTaxonomy::fingerprintOf($message)) . '|' . $file . '|' . $line);
 
             $far = $ctx['far'] ?? null;
             $req = $far === null ? self::httpRequest() : null;

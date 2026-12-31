@@ -24,12 +24,18 @@ final class Funnel
         foreach ($steps as $i => $s) {
             $v = $s['value'];
             if ($v !== null && $v > $least) return null;
-            $out[] = ['width' => $v === null ? null : round($v * 100 / $first, 1), 'onward' => $i === 0 || $v === null || ! $before ? null : self::share($v, $before)] + $s;
+            $out[] = ['width' => $v === null ? null : self::width($v, $first), 'onward' => $i === 0 || $v === null || ! $before ? null : self::share($v, $before)] + $s;
             $least = $v ?? $least;
             $before = $v;
         }
 
         return $out;
+    }
+
+    /** ما بلغها أحدٌ فلها عمود، وما توقّف قبلها أحدٌ فليست كاملة */
+    private static function width(int $v, int $of): float
+    {
+        return $v === 0 || $v === $of ? $v * 100.0 / $of : max(0.1, min(99.9, round($v * 100 / $of, 1)));
     }
 
     /** «٠٪» و«١٠٠٪» لما هو كذلك تماماً */

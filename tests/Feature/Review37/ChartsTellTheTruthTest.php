@@ -49,16 +49,35 @@ class ChartsTellTheTruthTest extends BooksCase
         $page = $this->page($this->reader([$this->co->id], self::SEES));
         $this->assertStringContainsString('ch-points', $page);
         $this->assertStringNotContainsString('ليس في الرسم لأن في بنوده ما لا تكلفةَ له: أُعطي مجّاناً', $page, 'تكلفتُه معلومة: 45');
+        $this->assertStringContainsString('خرج بلا مبيعٍ يُنسب إليه، وتكلفتُه معلومة: أُعطي مجّاناً (45.000', $page);
     }
 
-    public function test_when_the_caption_says_every_loser_is_here_every_loser_is_here(): void
+    public function test_the_caption_counts_the_losers_not_drawn_and_leads_to_all_of_them(): void
     {
         $rows = array_map(fn (int $i) => [$i, "صنف {$i}", (string) (1000 + $i), '500'], range(1, OrderMargins::PRODUCTS));
         foreach (range(1, 13) as $i) $rows[] = [900 + $i, "يخسر {$i}", '5', (string) (9 + $i)];
         $this->sold($rows);
-        $page = $this->page($this->reader([$this->co->id], self::SEES));
-        $this->assertStringContainsString('الأكثرُ مبيعاً وما خسر. وغيرُها ممّا بيع أقلَّ من الأصناف: 3', $page);
-        $this->assertStringContainsString('يخسر 1<', $page, 'خاسرٌ أُخفي والسطرُ يقول إن ما خسر هنا');
+        $u = $this->reader([$this->co->id], self::SEES);
+        $page = $this->page($u);
+        $this->assertStringNotContainsString('يخسر 1<', $page);
+        $this->assertStringContainsString('ما لم يُذكر من الأصناف: 3، منها 3 بيع بأقلَّ من تكلفته', $page);
+        $this->assertSame(1, preg_match('~<a href="([^"]+)">كلُّ ما خسر</a>~u', $page, $to));
+        $all = (string) $this->actingAs($u)->get(html_entity_decode($to[1]))->assertOk()->getContent();
+        $list = substr($all, (int) strpos($all, 'sl-docs'));
+        foreach (range(1, 13) as $i) $this->assertStringContainsString("يخسر {$i}<", $list);
+        $this->assertStringNotContainsString('صنف 5<', $list, 'ليس خاسراً');
+    }
+
+    public function test_the_list_of_losers_is_closed_to_whom_the_cost_is_hidden(): void
+    {
+        $this->sold([[1, 'صنف سرّي', '10', '40'], [2, 'ب', '70', '20']]);
+        $ask = "/pricing?view=orders&show=items&company={$this->co->id}&period=last_month";
+        $this->assertStringContainsString('صنف سرّي', (string) $this->actingAs($this->reader([$this->co->id], self::SEES))->get($ask)->assertOk()->getContent());
+        foreach ([['scope' => 'proj'], ['field_rules' => ['fin' => ['total' => 'hide']]], ['field_rules' => ['plans' => ['unitCost' => 'hide']]]] as $i => $role) {
+            $this->assertStringNotContainsString('صنف سرّي', (string) $this->actingAs($this->reader([$this->co->id], self::SEES, $role))->get($ask)->getContent(), "قارئ {$i}");
+        }
+        $far = $this->reader([$this->company('أخرى')->id], self::SEES);
+        $this->assertStringNotContainsString('صنف سرّي', (string) $this->actingAs($far)->get($ask)->getContent());
     }
 
     public function test_a_part_is_never_all_of_it_and_a_step_reached_by_one_has_a_bar(): void

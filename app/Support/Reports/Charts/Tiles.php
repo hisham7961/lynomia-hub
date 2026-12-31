@@ -2,6 +2,7 @@
 
 namespace App\Support\Reports\Charts;
 
+use App\Support\Money\Percent;
 use App\Support\Money\ShortAmount;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -21,6 +22,11 @@ final class Tiles
     private const SHAPES = ['wide' => 2.6, 'slim' => 0.8];
 
     /** بالتقريب، ليُعرف أيسع الاسمَ مكانُه */
+    private const LEAST = 0.003;
+
+    /** والشكلُ العريضُ في نافذةٍ بين الهاتف والحاسوب: ما يسعه هناك لا يسعه هنا */
+    private const BETWEEN = [620, 238];
+
     private const SIZES = ['wide' => [1080, 415], 'slim' => [330, 412]];
 
     /**
@@ -39,14 +45,17 @@ final class Tiles
             $there = [...array_slice($there, 0, self::SHOWN), ['key' => 'other', 'label' => 'غير ذلك (' . count($rest) . ')', 'value' => (string) $sum($rest), 'open' => null, 'rest' => true]];
         }
         $total = $sum($there);
-        $areas = array_map(fn (array $x) => (float) $x['value'], $there);   // للرسم وحدَه
+        // للرسم وحدَه. وأصغرُ مربّعٍ يبقى مرئيّاً يُوقف عليه
+        $areas = array_map(fn (array $x) => max((float) $x['value'], (float) (string) $total * self::LEAST), $there);
         $at = array_map(fn (float $shape) => self::squares($areas, $shape), self::SHAPES);
         $tiles = [];
         foreach ($there as $i => $x) {
-            $share = BigDecimal::of($x['value'])->multipliedBy(100)->dividedBy($total, 1, RoundingMode::HalfUp);
-            $tiles[] = ['share' => $share->isZero() ? 'أقلُّ من 0.1' : (string) $share, 'step' => max(1, (int) ceil(5 * sqrt($areas[$i] / max($areas)))), 'rest' => $x['rest'] ?? false,
-                'short' => ShortAmount::text($x['value'], BigDecimal::of($x['value'])->getScale())]
-                + array_combine(array_keys(self::SHAPES), array_map(fn (array $boxes, array $size) => $boxes[$i] + ['room' => self::room($boxes[$i], $x['label'], $size)], $at, self::SIZES)) + $x;
+            $small = BigDecimal::of($x['value'])->multipliedBy(100)->dividedBy($total, 1, RoundingMode::HalfUp)->isZero();
+            $share = $small ? 'أقلُّ من 0.1' : Percent::of(BigDecimal::of($x['value']), $total);
+            $short = ShortAmount::text($x['value'], BigDecimal::of($x['value'])->getScale());
+            $tiles[] = ['share' => $share, 'step' => max(1, (int) ceil(5 * sqrt($areas[$i] / max($areas)))), 'rest' => $x['rest'] ?? false,
+                'short' => $short, 'between' => self::room($at['wide'][$i], $x['label'], [$short, $share . '٪'], self::BETWEEN)]
+                + array_combine(array_keys(self::SHAPES), array_map(fn (array $boxes, array $size) => $boxes[$i] + ['room' => self::room($boxes[$i], $x['label'], [$short, $share . '٪'], $size)], $at, self::SIZES)) + $x;
         }
 
         return ['tiles' => $tiles, 'left' => $left, 'total' => (string) $total];
@@ -56,16 +65,19 @@ final class Tiles
      * أيسع البلاطُ اسمَه ومبلغَه، أم اسمَه، أم لا شيء؟ كلمةٌ لا تُقطع، واسمٌ لا يُبتر. وما لا يسعه يُقرأ عند المرور وفي الجدول.
      *
      * @param  array{x: float, y: float, w: float, h: float}  $b
+     * @param  array{0: string, 1: string}  $says  المبلغُ وحصّتُه: كلٌّ منهما لا يُقطع، ويقعان في سطرٍ أو سطرين
      * @param  array{0: int, 1: int}  $size
      */
-    private static function room(array $b, string $label, array $size): string
+    private static function room(array $b, string $label, array $says, array $size): string
     {
         [$wide, $tall] = [$b['w'] * $size[0] / 100 - 28, $b['h'] * $size[1] / 100 - 20];
         $long = fn (string $x) => mb_strlen((string) preg_replace('/\p{Mn}+/u', '', $x)) * 8.6;
         if ($wide < max(array_map($long, explode(' ', $label)))) return 'none';
         $lines = (int) ceil($long($label) * 1.15 / $wide) * 22;
 
-        return $tall >= $lines + 26 && $wide >= 96 ? 'full' : ($tall >= $lines ? 'name' : 'none');
+        $under = $long($says[0]) + $long($says[1]) + 6 <= $wide ? 26 : 50;
+
+        return $tall >= $lines + $under && $wide >= max(array_map($long, $says)) ? 'full' : ($tall >= $lines ? 'name' : 'none');
     }
 
     /** @param non-empty-list<float> $areas من الأكبر @return list<array{x: float, y: float, w: float, h: float}> مئويّة */

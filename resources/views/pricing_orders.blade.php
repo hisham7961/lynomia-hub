@@ -15,17 +15,17 @@
     <small>من {{ Counted::after($s['whole'], 'sale') }} مبيعُها {{ $fig($s['whole_revenue'], $s['currency']) }} وتكلفتُها {{ $fig($s['cost'], $s['currency']) }}</small>@else<span class="nil">لا هامشَ بعد: كلُّ أوامر {{ \App\Support\Money\CurrencyCode::label($s['currency']) }} ناقصةُ التكلفة.</span>@endif
     @if ($s['incomplete'])<small>و{{ Counted::of($s['incomplete'], 'sale') }} مبيعُها {{ $fig($s['incomplete_revenue'], $s['currency']) }} <span class="bdg wn">ناقص</span> لأن فيها بنداً بلا تكلفة، فلا هامشَ لها.</small>@endif</p>
 @endforeach
-@if ($points)@include('partials.charts.points', ['c' => $points, 'items' => $products['items'], 'more' => $products['more'], 'question' => 'أيُّ صنفٍ يُباع كثيراً ويبقى منه قليل؟', 'cur' => \App\Support\Money\CurrencyCode::label($products['currency']), 'fig' => \App\Support\Money\Figure::digits(...),
+@if ($points)@include('partials.charts.points', ['c' => $points, 'items' => $products['items'], 'more' => $products['more'], 'losing' => $products['losing'], 'every' => route('pricing', $f + ['show' => \App\Support\Metrics\Commerce\OrderMargins::ITEMS]), 'question' => 'أيُّ صنفٍ يُباع كثيراً ويبقى منه قليل؟', 'cur' => \App\Support\Money\CurrencyCode::label($products['currency']), 'fig' => \App\Support\Money\Figure::digits(...),
     'url' => fn (string $k) => route('companysales.evidence', ['company' => $f['company'], 'metric' => \App\Support\Metrics\MetricRegistry::CONFIRMED, 'from' => $a['period']['from'], 'to' => $a['period']['to'], 'by' => 'product', 'group' => $k])])@endif
 <nav class="tabs" aria-label="أيُّ الأوامر">@foreach (\App\Support\Metrics\Commerce\OrderMargins::SHOW as $k => $n)<a class="tab {{ $k === $show ? 'on' : '' }}" @if ($k === $show) aria-current="page" @endif href="{{ route('pricing', $f + ['show' => $k]) }}">{{ $n }}</a>@endforeach</nav>
 @if (! count($rows))
-    @include('partials.empty', ['text' => $show === 'loss' ? 'لا أمرَ بيع بأقلَّ من تكلفته ممّا عُرفت تكلفتُه.' : 'لا أوامرَ هنا.'])
+    @include('partials.empty', ['text' => $show === 'loss' ? 'لا أمرَ بيع بأقلَّ من تكلفته ممّا عُرفت تكلفتُه.' : ($show === 'items' ? 'لا صنفَ بيع بأقلَّ من تكلفته ممّا عُرفت تكلفتُه.' : 'لا أوامرَ هنا.')])
 @else
 <div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">{{ \App\Support\Metrics\Commerce\OrderMargins::SHOW[$show] }}</caption>
-    <thead><tr><th scope="col">الأمر</th><th scope="col">المبيع</th><th scope="col">التكلفة</th><th scope="col">الهامش</th></tr></thead>
-    <tbody>@foreach ($rows as $x)<tr><th scope="row"><bdi dir="ltr">{{ $x['name'] }}</bdi><small class="sub">{{ $x['day'] }}@if ($x['customer'])، {{ $x['customer'] }}@endif</small></th>
-        <td class="mono">{{ $fig($x['revenue'], $x['currency']) }}</td><td class="mono">{{ $fig($x['cost'], $x['currency']) }}</td>
-        <td>@if ($x['missing'])<span class="bdg wn">ناقص</span><small class="sub">{{ Counted::of($x['missing'], 'entry_line') }} بلا تكلفة</small>@else<span class="mono">{{ $fig($x['margin'], $x['currency']) }}</span>@if ($x['pct'] !== null)<small class="sub"><bdi dir="ltr">{{ $x['pct'] }}%</bdi></small>@endif @endif</td></tr>@endforeach</tbody></table></div>
+    <thead><tr><th scope="col">{{ $show === 'items' ? 'الصنف' : 'الأمر' }}</th><th scope="col">المبيع</th><th scope="col">التكلفة</th><th scope="col">الهامش</th></tr></thead>
+    <tbody>@foreach ($rows as $x)@php $cur = $x['currency'] ?? $a['currency']; @endphp<tr><th scope="row">@if ($show === 'items'){{ $x['name'] }}@else<bdi dir="ltr">{{ $x['name'] }}</bdi><small class="sub">{{ $x['day'] }}@if ($x['customer'])، {{ $x['customer'] }}@endif</small>@endif</th>
+        <td class="mono">{{ $fig($x['revenue'], $cur) }}</td><td class="mono">{{ $fig($x['cost'], $cur) }}</td>
+        <td>@if ($x['missing'])<span class="bdg wn">ناقص</span><small class="sub">{{ Counted::of($x['missing'], 'entry_line') }} بلا تكلفة</small>@else<span class="mono">{{ $fig($x['margin'], $cur) }}</span>@if ($x['pct'] !== null)<small class="sub"><bdi dir="ltr">{{ $x['pct'] }}%</bdi></small>@endif @endif</td></tr>@endforeach</tbody></table></div>
 {{ $rows->links() }}
 @endif
 @endif

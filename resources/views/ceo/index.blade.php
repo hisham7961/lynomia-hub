@@ -123,7 +123,7 @@
                 @foreach ($both as $n)<p>{{ $n }}</p>@endforeach</li>
             @endforeach
         </ul>
-        @if ($weeks)@include('partials.charts.side', ['c' => $weeks, 'question' => 'أيُّ شركةٍ تصعد وأيُّها تهبط؟ المبيعات المؤكّدة أسبوعاً أسبوعاً', 'url' => fn (string $co) => route('companysales.index', ['company' => $co])])@endif
+        @if ($weeks && ! $weeks['sets'])<p class="tk-hint">بلا أيّامٍ معروفةٍ بعد: {{ implode('، ', $weeks['silent']) }}.</p>@elseif ($weeks)@include('partials.charts.side', ['c' => $weeks, 'question' => 'أيُّ شركةٍ تصعد وأيُّها تهبط؟ المبيعات المؤكّدة أسبوعاً أسبوعاً', 'url' => fn (string $co) => route('companysales.index', ['company' => $co])])@endif
         @if ($sales['more'])<p class="tk-hint">وفي <a href="{{ route('companysales.index') }}">مبيعات الشركة</a> أيضاً: {{ \App\Support\Platform\Counted::of($sales['more'], 'company') }}.</p>@endif
     @endif
     @if ($conc)

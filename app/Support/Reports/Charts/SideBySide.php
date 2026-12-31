@@ -53,9 +53,12 @@ final class SideBySide
         return $sum;
     }
 
+    /** أقصرُ عمود: أسبوعٌ بيع فيه شيءٌ لا يبدو خالياً */
+    private const LEAST = '4';
+
     /** مئويّةٌ من أكبر أسبوع. وما دون الصفر (المرتجعُ أكثر) بلا عمود، ومبلغُه مكتوبٌ بإشارته */
     private static function tall(BigDecimal $v, ?BigDecimal $top): string
     {
-        return $top === null || ! $v->isPositive() ? '0' : (string) $v->multipliedBy(100)->dividedBy($top, 1, RoundingMode::HalfUp);
+        return $top === null || ! $v->isPositive() ? '0' : (string) BigDecimal::max(self::LEAST, $v->multipliedBy(100)->dividedBy($top, 1, RoundingMode::HalfUp));
     }
 }

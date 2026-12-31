@@ -232,7 +232,7 @@ class CeoBoard
     /**
      * مبيعاتُ كلِّ شركةٍ أسبوعاً أسبوعاً جنباً إلى جنب، من أيّام شاشة المبيعات نفسِها. وما لا يُعرف له يومٌ يُسمّى ولا يُرسم فارغاً.
      *
-     * @return array{weeks: list<array{from: string, to: string}>, sets: list<array<string, mixed>>, silent: list<string>}|null
+     * @return array{weeks: list<array{from: string, to: string}>, sets: list<array<string, mixed>>, silent: list<string>}|null  `sets` فارغةٌ لأقلَّ من شركتين، و`silent` تُقال مع ذلك
      */
     public static function weeks(User $u, ?string $only = null): ?array
     {
@@ -241,11 +241,11 @@ class CeoBoard
         $items = $silent = [];
         foreach (array_slice(SalesScreen::companies($u), 0, self::SALES_COMPANIES, true) as $id => $name) {
             $d = SalesDays::for($u, $id, $metric);
-            $d === null ? $silent[] = $name : $items[] = ['key' => $id, 'name' => $name] + $d;
+            $d === null || array_filter($d['days'], fn ($v) => $v !== null) === [] ? $silent[] = $name : $items[] = ['key' => $id, 'name' => $name] + $d;
         }
         $drawn = SideBySide::of($items);
 
-        return $drawn === null ? null : $drawn + ['silent' => $silent];
+        return $drawn === null && $silent === [] ? null : ($drawn ?? ['weeks' => [], 'sets' => []]) + ['silent' => $silent];
     }
 
     /**

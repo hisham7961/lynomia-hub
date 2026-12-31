@@ -7,7 +7,7 @@ use App\Support\Money\ShortAmount;
 /**
  * **رقمان لكلِّ شيء، نقطةٌ حيث يلتقيان**: كم بيع من الصنف، وكم بقي منه. فالكثيرُ بيعُه القليلُ ما يبقى منه يُرى في زاويته.
  *
- * ما نقص أحدُ رقميه ليس في الرسم، ويُسمّى تحته. وما تحت الصفر مربّعٌ لا دائرة: الشكلُ يقول ما يقوله اللون. وهامشٌ دون −100٪ يُسمّى
+ * ما نقص أحدُ رقميه ليس في الرسم، ويُسمّى تحته بسببه: تكلفةٌ لا تُعرف (`unknown`) غيرُ تكلفةٍ معلومةٍ بلا مبيعٍ تُنسب إليه (`unsold`). وما تحت الصفر مربّعٌ لا دائرة: الشكلُ يقول ما يقوله اللون. وهامشٌ دون −100٪ يُسمّى
  * ولا يُرسم، كي لا يُضغط الباقي كلُّه في سطر.
  *
  * الأصل: premier-dash bcbd06372 backend/resources/js/components/charts/Points.vue
@@ -20,12 +20,13 @@ final class Points
     private const SIZES = ['wide' => [980, 320], 'slim' => [300, 320]];
 
     /**
-     * @param  list<array{key: string, name: string, revenue: string, pct: ?string}>  $items
-     * @return array{marks: list<array<string, mixed>>, unknown: list<array<string, mixed>>, off: list<array<string, mixed>>, across: list<array{at: float, text: string}>, up: list<array{at: float, text: string}>, zero: float}|null
+     * @param  list<array{key: string, name: string, revenue: string, pct: ?string, margin: ?string, loss: bool}>  $items
+     * @return array{marks: list<array<string, mixed>>, unknown: list<array<string, mixed>>, unsold: list<array<string, mixed>>, off: list<array<string, mixed>>, across: list<array{at: float, text: string}>, up: list<array{at: float, text: string}>, zero: float}|null
      */
     public static function of(array $items): ?array
     {
-        $unknown = array_values(array_filter($items, fn (array $x) => $x['pct'] === null));
+        $unknown = array_values(array_filter($items, fn (array $x) => $x['margin'] === null));
+        $unsold = array_values(array_filter($items, fn (array $x) => $x['margin'] !== null && $x['pct'] === null));
         $off = array_values(array_filter($items, fn (array $x) => $x['pct'] !== null && (float) $x['pct'] < self::FLOOR));
         $in = array_values(array_filter($items, fn (array $x) => $x['pct'] !== null && (float) $x['pct'] >= self::FLOOR));
         if (count($in) < 3) return null;   // نقطتان جملةٌ لا رسم
@@ -33,10 +34,10 @@ final class Points
         $pct = array_map(fn (array $x) => (float) $x['pct'], $in);
         [$up, $top, $foot] = self::axis(min(0.0, ...$pct), max(0.0, ...$pct), 4, fn (string $v) => "\u{2066}" . ShortAmount::tick($v) . "%\u{2069}");
         $y = fn (float $v) => round(100 - ($v - $foot) * 100 / ($top - $foot), 2);
-        $marks = array_map(fn (array $x) => ['x' => round((float) $x['revenue'] * 100 / $right, 2), 'y' => $y((float) $x['pct']), 'loss' => (float) $x['pct'] < 0] + $x, $in);
+        $marks = array_map(fn (array $x) => ['x' => round((float) $x['revenue'] * 100 / $right, 2), 'y' => $y((float) $x['pct'])] + $x, $in);
         foreach (self::SIZES as $k => $size) foreach (self::names($marks, ...$size) as $i => $side) $marks[$i][$k] = $side;
 
-        return ['marks' => $marks, 'unknown' => $unknown, 'off' => $off, 'across' => $across, 'up' => array_map(fn (array $t) => ['at' => 100 - $t['at']] + $t, $up), 'zero' => $y(0.0)];
+        return ['marks' => $marks, 'unknown' => $unknown, 'unsold' => $unsold, 'off' => $off, 'across' => $across, 'up' => array_map(fn (array $t) => ['at' => 100 - $t['at']] + $t, $up), 'zero' => $y(0.0)];
     }
 
     /** @param callable(string): string $say @return array{0: list<array{at: float, text: string}>, 1: float, 2: float} العلاماتُ وأعلى المحور وأدناه */

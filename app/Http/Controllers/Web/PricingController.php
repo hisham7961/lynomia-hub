@@ -30,11 +30,12 @@ class PricingController extends Controller
         abort_if($pick === null, 404);
         $show = isset(OrderMargins::SHOW[$k = SalesScreen::word($r->query(), 'show')]) ? $k : 'all';
         $a = OrderMargins::read($r->user(), $company, $pick['range'], $show, $page = max(1, $r->integer('page', 1)));
+        $lost = $show === OrderMargins::ITEMS ? OrderMargins::losers($r->user(), $company, $a, $page) : null;
         $f = array_diff_key($pick['f'], ['metric' => 1, 'compare' => 1, 'by' => 1]) + ['view' => 'orders'];
 
         return view('pricing', ['sold' => true, 'view' => 'orders', 'companies' => $companies, 'f' => $f, 'bad' => $pick['bad'], 'show' => $show, 'a' => $a,
             'products' => $goods = OrderMargins::products($r->user(), $company, $a), 'points' => $goods === null ? null : Points::of($goods['items']),
-            'rows' => (new LengthAwarePaginator($a['rows'], $a['count'], 50, $page))->withPath(route('pricing'))->appends($f + ['show' => $show]),
+            'rows' => (new LengthAwarePaginator($lost['items'] ?? $a['rows'], $lost['count'] ?? $a['count'], 50, $page))->withPath(route('pricing'))->appends($f + ['show' => $show]),
             'fig' => fn (?string $v, string $c) => $v === null ? '—' : (CurrencyCode::iso($c) === null ? "{$v} {$c}" : Figure::of(Money::of($v, $c)))]);
     }
 }

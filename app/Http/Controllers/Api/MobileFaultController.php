@@ -56,10 +56,13 @@ class MobileFaultController extends Controller
         if ($c === null) throw ValidationException::withMessages(['native.reason' => 'سببٌ غيرُ معروف']);
 
         $device = $r->attributes->get('mobile_session')?->installation_id;
-        [$n, $cap] = self::count('native:' . ($device ?? auth()->id()));
+        $who = 'native:' . ($device ?? auth()->id());
+        $key = is_string($k = $r->header('Idempotency-Key')) && strlen($k) <= 200 ? $k : null;
+        // ما أُعيد إرسالُه محفوظٌ عندنا: لا يأخذ من حصّة اليوم ولو نفدت
+        if (AppCrash::came($c, $device, $key)) return self::answer(true, self::used($who) >= self::cap());
+        [$n, $cap] = self::count($who);
         if ($n > $cap) return self::answer(false, true);
-        $key = $r->header('Idempotency-Key');
-        AppCrash::keep($c, $device, is_string($key) && strlen($key) <= 200 ? $key : null);
+        if (! AppCrash::keep($c, $device, $key)) $n = (int) Cache::decrement(self::day($who));   // سبقه توأمُه في اللحظة نفسِها
 
         return self::answer(true, $n >= $cap);
     }
@@ -67,10 +70,24 @@ class MobileFaultController extends Controller
     /** @return array{0: int, 1: int} كم أرسل اليومَ وكم يُقبل */
     private static function count(string $who): array
     {
-        $key = 'appfault:' . $who . ':' . now()->toDateString();
-        Cache::add($key, 0, now()->endOfDay());
+        Cache::add($key = self::day($who), 0, now()->endOfDay());
 
-        return [(int) Cache::increment($key), max(0, (int) setting('ops.jslog_daily_cap', 50))];
+        return [(int) Cache::increment($key), self::cap()];
+    }
+
+    private static function used(string $who): int
+    {
+        return (int) Cache::get(self::day($who), 0);
+    }
+
+    private static function cap(): int
+    {
+        return max(0, (int) setting('ops.jslog_daily_cap', 50));
+    }
+
+    private static function day(string $who): string
+    {
+        return 'appfault:' . $who . ':' . now()->toDateString();
     }
 
     private static function answer(bool $kept, bool $stop): JsonResponse

@@ -114,11 +114,12 @@ class PhoneContractsTest extends TestCase
         $d = $this->as($this->owner)->getJson(self::M . '/companies')->assertOk()->json('data');
         $this->assertSame([], $d['sets']);
         $this->assertSame(['شركة باء'], $d['silent']);
+        $this->actingAs($this->owner)->get('/ceo')->assertOk()->assertSee('بلا أيّامٍ معروفةٍ بعد: شركة باء');
     }
 
     public function test_the_currency_of_a_decision_is_a_code_as_the_contract_shows(): void
     {
         $d = $this->decide('ق', $this->owner);
-        $this->as($this->owner)->getJson(self::M . "/decisions/{$d->id}")->assertOk()->assertJsonPath('data.currency', 'KWD');
+        $this->as($this->owner)->getJson(self::M . "/decisions/{$d->id}")->assertOk()->assertJsonPath('data.currency', 'KWD')->assertJsonPath('data.currency_label', 'د.ك');
     }
 }

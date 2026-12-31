@@ -166,7 +166,7 @@ class ChartsOnScreensTest extends BooksCase
 
     public function test_two_points_are_a_sentence_not_a_picture_and_zero_is_on_the_axis(): void
     {
-        $x = fn (string $r, ?string $p) => ['key' => $r, 'name' => $r, 'revenue' => $r, 'pct' => $p];
+        $x = fn (string $r, ?string $p) => ['key' => $r, 'name' => $r, 'revenue' => $r, 'pct' => $p, 'margin' => $p, 'loss' => $p !== null && $p < 0];
         $this->assertNull(Points::of([$x('5', '1'), $x('6', '2'), $x('7', null)]));
         $c = Points::of([$x('300', '10'), $x('200', '20'), $x('100', '-10')]);
         $this->assertSame([33.33, 0.0, 100.0], array_column($c['marks'], 'y'));

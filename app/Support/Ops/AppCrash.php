@@ -2,6 +2,8 @@
 
 namespace App\Support\Ops;
 
+use App\Support\Platform\Redactor;
+use Brick\Math\BigInteger;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -11,7 +13,7 @@ use Illuminate\Support\Str;
 /**
  * **عطلٌ أغلق التطبيق، كما قاله نظامُ الجهاز بعد إعادة الفتح** (`ApplicationExitInfo` في أندرويد و`MetricKit` في آيفون).
  *
- * يُقبل ما في القائمة وحدَه وبشكله، وما عداه يسقط: لا رسالةَ ولا ذاكرةَ ولا مسارَ ملفّ. و`release` نسخةُ التطبيق يومَ وقع لا يومَ
+ * يُقبل ما في القائمة وحدَه وبشكله، ويُطمس ما فيه من سرٍّ بمُطهِّر مركز الأخطاء (`Redactor`) قبل أن يُحفظ أو يُبصم، وما عداه يسقط: لا رسالةَ ولا ذاكرةَ ولا مسارَ ملفّ. و`release` نسخةُ التطبيق يومَ وقع لا يومَ
  * أُرسل. وهو على الجهاز لا على من أرسله: قد يكون غيرَ من كان يستعمله. وما أُعيد إرسالُه يُعدّ مرّة.
  *
  * الأصل: premier-dash bcbd06372 mobile/lib/platform/fault_reporter.dart
@@ -59,11 +61,26 @@ final class AppCrash
             if (is_string($f['module'] ?? null)) $f['module'] = basename(str_replace('\\', '/', $f['module']));
             $kept = [];
             foreach (self::FRAME as $k => $shape) $kept[$k] = self::shaped($f[$k] ?? null, $shape);
+            $kept['offset'] = self::hex($kept['offset']);
             if (array_filter($kept) !== []) $frames[] = $kept;
         }
         $out['frames'] = $frames;
 
         return $out;
+    }
+
+    /** أوصل هذا بعينه من قبل؟ @param array<string, mixed> $c */
+    public static function came(array $c, ?string $installation, ?string $key): bool
+    {
+        $print = self::sent($c, $installation, $key);
+
+        return hub_has_col(self::TABLE, 'sent_key') ? DB::table(self::TABLE)->where('sent_key', $print)->exists() : Cache::has('appcrash:' . $print);
+    }
+
+    /** @param array<string, mixed> $c */
+    private static function sent(array $c, ?string $installation, ?string $key): string
+    {
+        return hash('sha256', json_encode([$installation, filled($key) ? $key : $c], JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -74,7 +91,7 @@ final class AppCrash
      */
     public static function keep(array $c, ?string $installation, ?string $key): bool
     {
-        $print = hash('sha256', json_encode([$installation, filled($key) ? $key : $c], JSON_THROW_ON_ERROR));
+        $print = self::sent($c, $installation, $key);
         $id = (string) Str::uuid();
         $table = hub_has_col(self::TABLE, 'sent_key');
         $new = $table ? DB::table(self::TABLE)->insertOrIgnore(['id' => $id, 'installation_id' => $installation, 'sent_key' => $print, 'frames' => $c['frames'] === [] ? null : json_encode($c['frames']), 'created_at' => now()->toDateTimeString()] + $c) === 1
@@ -85,7 +102,7 @@ final class AppCrash
         $what = implode(' ', array_filter([$c['signal'], $c['exception_type'], $c['exception_code']], fn ($v) => $v !== null));
         ErrorLog::capture('app', self::REASONS[$c['reason']] . ($what === '' ? '' : ": {$what}") . ($top === null ? '' : ' في ' . self::frame($top)), $top['module'] ?? null, null,
             $c['frames'] === [] ? null : implode("\n", array_map(fn (int $i, array $f) => "#{$i} " . self::frame($f) . ($f['build_id'] === null ? '' : " build {$f['build_id']}"), array_keys($c['frames']), $c['frames'])),
-            ['far' => ['screen' => '', 'release' => (string) $c['release'], 'device' => trim("{$c['device_model']} {$c['os']}"), 'nobody' => true]], $event);
+            ['far' => ['screen' => '', 'release' => (string) $c['release'], 'device' => trim("{$c['device_model']} {$c['os']}"), 'nobody' => true, 'place' => self::place($c)]], $event);
         if ($table && $event !== null) DB::table(self::TABLE)->where('id', $id)->update(['error_event_id' => $event]);
 
         return true;
@@ -113,6 +130,18 @@ final class AppCrash
         return $n;
     }
 
+    /**
+     * ما يميّز عطلاً من عطل. يُبصم كما هو لا بعد تعميم أرقام الرسالة: الإزاحةُ ورقمُ الاستثناء هنا هما المكانُ والسبب.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private static function place(array $c): string
+    {
+        $top = $c['frames'][0] ?? [];
+
+        return json_encode([$c['reason'], $c['signal'], $c['exception_type'], $c['exception_code'], $top['module'] ?? null, $top['symbol'] ?? $top['offset'] ?? null], JSON_THROW_ON_ERROR);
+    }
+
     /** @param array<string, ?string> $f */
     private static function frame(array $f): string
     {
@@ -123,7 +152,16 @@ final class AppCrash
     {
         if (is_int($v)) $v = (string) $v;
 
-        return is_string($v) && preg_match($shape, $v = trim($v)) === 1 ? $v : null;
+        // الشكلُ على ما وصل، والطمسُ بعده قد يطيله فيُقصّ إلى حدِّ حقله
+        return is_string($v) && preg_match($shape, $v = trim($v)) === 1 ? mb_substr(Redactor::text($v), 0, max(16, strlen($v))) : null;
+    }
+
+    /** الإزاحةُ تصل عشريّةً من آيفون وستَّ عشريّةٍ من أندرويد: تُحفظ بصيغةٍ واحدة */
+    private static function hex(?string $offset): ?string
+    {
+        if ($offset === null) return null;
+
+        return '0x' . (str_starts_with($offset, '0x') ? (ltrim(strtolower(substr($offset, 2)), '0') ?: '0') : BigInteger::of($offset)->toBase(16));
     }
 
     /** بساعة النظام. وما لا يُقرأ، أو كان قبل عامٍ أو بعد غد، ليس وقتَ عطل */

@@ -90,7 +90,7 @@ class MobileDecisionsController extends MobileWorkflowController
 
         return $this->ok(['id' => (string) $d->id, 'title' => FieldMask::title('decisions', $d), 'words_hidden' => ! $p['words'],
             'state' => $rd->state ?? 'draft', 'state_label' => DecisionCase::STATES[$rd->state ?? 'draft'], 'round' => $rd->round ?? 1, 'lacks' => $p['lacks'],
-            'currency' => $rd?->currency, 'cash_available' => $rd?->cash_available, 'says' => $w['says'] ?? null, 'because' => $w['because'] ?? [], 'sure' => $w['sure'] ?? null, 'ahead' => $w['best'] ?? null,
+            'currency' => CurrencyCode::iso($rd?->currency) ?? $rd?->currency, 'currency_label' => ($iso = CurrencyCode::iso($rd?->currency)) === null ? $rd?->currency : CurrencyCode::label($iso), 'cash_available' => $rd?->cash_available, 'says' => $w['says'] ?? null, 'because' => $w['because'] ?? [], 'sure' => $w['sure'] ?? null, 'ahead' => $w['best'] ?? null,
             'chosen' => $rd?->chosen_option_id, 'chosen_why' => $said($rd?->chosen_why),
             'options' => $p['options']->map(function ($o) use ($w, $p, $said) {
                 $x = $w['rows'][$o->id];
