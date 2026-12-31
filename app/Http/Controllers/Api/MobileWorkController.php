@@ -15,6 +15,7 @@ use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -123,7 +124,8 @@ class MobileWorkController extends V1Controller
         $open = $ap->isPending() && ! ApprovalLife::expired($ap);
         $noBack = ApprovalLife::whyNotTakenBack($ap, $u);
         $chain = ApprovalChain::sheet($ap);
-        $may = $open && $isApprover && ! TwoPeople::blocks($u, $ap);
+        // وما يُحسم من صفحة سجلِّه لا يُحسم من هنا
+        $may = $open && $isApprover && ! TwoPeople::blocks($u, $ap) && RecordDesk::pageOf($ap) === null;
         // وحسابُه وحسابُ صاحب الطلب لشخصٍ واحد: لا يعتمد، وله أن يرفض
         $one = $may ? TwoPeople::oneOf($u, $ap) : null;
         $noStep = $chain && $open && $isApprover ? $one ?? ApprovalChain::refusal($ap, $u, 'approve', $chain['step']) : null;

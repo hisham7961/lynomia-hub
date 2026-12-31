@@ -4,6 +4,8 @@ namespace App\Support\Documents;
 
 use App\Models\Attachment;
 use App\Models\User;
+use App\Support\Platform\SchemaCache;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -26,9 +28,25 @@ use Illuminate\Support\Facades\Schema;
  *   6) الافتراض ⇒ سماح (السجلُّ الأمُّ مرئيٌّ أصلاً).
  *
  * فلا توسيعٌ صامتٌ: بلا قاعدةٍ صريحة، يبقى السلوكُ كما كان (وصولٌ بصلاحيةِ السجل).
+ *
+ * **وقبل ذلك كلِّه السريةُ المهنية** (الأصل: premier-dash bcbd06372 backend/app/Models/Scopes/PrivilegeScope.php): ورقةٌ بين
+ * الشركة ومحاميها لا وجودَ لها لمن لا يحمل إذنَها، ولا يفتحها له سماحٌ صريحٌ ولا أنه رافعُها. غائبةٌ لا محجوبة: قولُ «هنا ورقةٌ لا
+ * تراها» يخبره أنّ محامياً استُشير. وما يخرج من النظام (نموذجٌ ورابطٌ وحزمةٌ وتصديرٌ وتكامل) لا يحملها ولو كان الطالبُ مالكاً.
  */
 class DocumentPolicy
 {
+    /** إذنُها على وحدة `companies`، مع أذون الملف القانوني (config/hub_permissions.php) */
+    public const PRIVILEGED = 'lawPrivileged';
+
+    /** ليست له: يُجاب كمن سأل عن رقمٍ لا وجودَ له */
+    public const HELD = 'DENIED_PRIVILEGED';
+
+    /** مرفقٌ ⇒ أسريٌّ مهنياً هو؟ للطلب الواحد @var array<string, bool> */
+    protected static array $heldMemo = [];
+
+    /** أيُبنى الآن استعلامٌ يحتاج أن يعرف بها؟ (`withHeld`) */
+    private static bool $counted = false;
+
     /** مذكّرةُ قواعدِ المرفقاتِ للطلبِ الواحد — منعُ N+1 عند سردِ مرفقاتٍ كثيرة */
     protected static array $memo = [];
 
@@ -62,6 +80,8 @@ class DocumentPolicy
             if ($id !== '' && ! array_key_exists($id, self::$memo)) $ids[$id] = true;
         }
         if (! $ids) return;
+        $held = array_flip(self::heldAmong(array_map('strval', array_keys($ids))));
+        foreach ($ids as $id => $_) self::$heldMemo[$id] = isset($held[$id]);
         if (! Schema::hasTable('document_access_rules')) {
             foreach ($ids as $id => $_) self::$memo[$id] = [];
 
@@ -84,8 +104,98 @@ class DocumentPolicy
     /** يُبطِل المذكّرةَ لمرفقٍ (يُستدعى بعدَ إضافةِ/حذفِ قاعدة) */
     public static function forget(?string $attachmentId = null): void
     {
-        if ($attachmentId === null) { self::$memo = []; self::$secrecyMemo = []; }
-        else unset(self::$memo[$attachmentId]);
+        if ($attachmentId === null) { self::$memo = []; self::$secrecyMemo = []; self::$heldMemo = []; }
+        else unset(self::$memo[$attachmentId], self::$heldMemo[$attachmentId]);
+    }
+
+    // ── السريةُ المهنية ──
+
+    /** أله أن يعرف بها؟ حسابُ العميل ومفتاحُ التكامل لا، أيّاً كان صاحبُهما */
+    public static function opensPrivileged(?User $user): bool
+    {
+        return $user !== null && ! hub_is_client($user) && hub_can($user, 'companies', self::PRIVILEGED) && ! request()->attributes->has('api_token');
+    }
+
+    /** ما لهذا القارئ أن يعرف بوجوده من جدول `documents` أو `attachments` @param 'documents'|'attachments' $table */
+    public static function known($q, ?User $user, string $table)
+    {
+        return self::$counted || self::opensPrivileged($user) ? $q : self::outward($q, $table);
+    }
+
+    /**
+     * استعلامٌ يُبنى ومعه السريُّ مهنياً، لمن يقول عنه «لم يعد موجوداً» ولا يقول ما هو (مزامنةُ الجوال).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $build
+     * @return T
+     */
+    public static function withHeld(callable $build): mixed
+    {
+        self::$counted = true;
+        try {
+            return $build();
+        } finally {
+            self::$counted = false;
+        }
+    }
+
+    /** المرفقُ بمعرّفه لأبواب التنزيل والمعاينة والحذف والضبط: ما ليس له أن يعرف به كرقمٍ لا وجودَ له، حرفاً */
+    public static function find(string $id): Attachment
+    {
+        return self::known(Attachment::query(), auth()->user(), 'attachments')->findOrFail($id);
+    }
+
+    /** ما يجوز أن يخرج من النظام: لا يُستثنى منه أحد، ولا المالك @param 'documents'|'attachments' $table */
+    public static function outward($q, string $table)
+    {
+        if (! SchemaCache::hasColumn($table, 'privileged_at')) return $q;
+
+        return $table === 'documents' ? $q->whereNull('documents.privileged_at') : $q->whereNot(fn ($w) => self::held($w));
+    }
+
+    /** بوسمه، أو بوسم الوثيقة التي هو ملفُّها: فما يُرفع على وثيقةٍ موسومةٍ موسومٌ من ساعته */
+    private static function held($attachments): void
+    {
+        $attachments->whereNotNull('attachments.privileged_at')->orWhere(fn ($w) => $w->where('attachments.module', 'files')
+            ->whereIn('attachments.record_id', DB::table('documents')->whereNotNull('privileged_at')->select('id')));
+    }
+
+    public static function privileged(Attachment $a): bool
+    {
+        $id = (string) $a->getKey();
+
+        // من الجدول لا من النموذج: قد يكون حُمل ببعض أعمدته
+        return self::$heldMemo[$id] ??= self::heldAmong([$id]) !== [];
+    }
+
+    /** أيجوز أن يخرج من النظام؟ */
+    public static function mayLeave(Attachment $a): bool
+    {
+        return ! self::privileged($a);
+    }
+
+    public static function privilegedDocument(string $id): bool
+    {
+        return SchemaCache::hasColumn('documents', 'privileged_at') && DB::table('documents')->where('id', $id)->whereNotNull('privileged_at')->exists();
+    }
+
+    /** معرّفاتُ الوثائق السرية مهنياً @return array<string, true> */
+    public static function privilegedDocuments(): array
+    {
+        return SchemaCache::hasColumn('documents', 'privileged_at') ? array_fill_keys(DB::table('documents')->whereNotNull('privileged_at')->pluck('id')->all(), true) : [];
+    }
+
+    /** @param list<string> $ids @return list<string> السريُّ منها، ومنها المحذوف */
+    private static function heldAmong(array $ids): array
+    {
+        if (! SchemaCache::hasColumn('attachments', 'privileged_at')) return [];
+        $held = [];
+        foreach (array_chunk($ids, 500) as $some) {
+            array_push($held, ...DB::table('attachments')->whereIn('id', $some)->where(fn ($w) => self::held($w))->orderBy('id')->pluck('id')->map('strval')->all());
+        }
+
+        return $held;
     }
 
     /**
@@ -142,6 +252,10 @@ class DocumentPolicy
     public static function decide(?User $user, Attachment $a, string $action = 'download'): array
     {
         if (! $user) return ['allowed' => false, 'state' => 'DENIED_NO_USER', 'reason' => 'لا مستخدم'];
+        // قبل كلِّ قاعدةٍ وكلِّ استثناء: لا يفتحها سماحٌ صريحٌ ولا أنه رافعُها
+        if (! self::opensPrivileged($user) && self::privileged($a)) {
+            return ['allowed' => false, 'state' => self::HELD, 'reason' => 'ورقةٌ سريةٌ مهنياً، ولا يحمل المستخدمُ إذنَها'];
+        }
         if (hub_is_owner($user)) {
             return ['allowed' => true, 'state' => 'OWNER', 'reason' => 'المالكُ يتجاوز قواعدَ الوثائق'];
         }
@@ -253,10 +367,12 @@ class DocumentPolicy
     /**
      * **يفرض** الطبقةَ الاستثنائيّة — يُستدعى **بعدَ** `guardRecord` في سكّةِ التنزيل/المعاينة.
      * منعٌ صريحٌ ⇒ ٤٠٣ (الوجودُ مُثبَتٌ أصلاً بمرورِ guardRecord، فلا داعيَ لإخفائه).
+     * والسريةُ مهنياً ⇒ جوابُ رقمٍ لا وجودَ له، حرفاً: وجودُها هو ما يُخفى.
      */
     public static function authorize(?User $user, Attachment $a, string $action = 'download'): void
     {
         $d = self::decide($user, $a, $action);
+        if ($d['state'] === self::HELD) throw (new ModelNotFoundException)->setModel(Attachment::class, [(string) $a->getKey()]);
         abort_unless($d['allowed'], 403, 'وصولُ هذه الوثيقةِ مقيَّدٌ بقاعدةٍ صريحة');
     }
 }

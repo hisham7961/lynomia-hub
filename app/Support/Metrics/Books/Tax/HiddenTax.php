@@ -93,7 +93,24 @@ final class HiddenTax
     /** أحركةُ النقد من هذا النوع ضريبةٌ وحدَها؟ @param array<string, true> $others أنواعٌ تحرّك فيها غيرُ الضريبة */
     public static function alone(Books $b, string $kind, array $others): bool
     {
-        return ! $b->taxes && isset(self::kinds($b)[$kind]) && ! isset($others[$kind]);
+        if ($b->taxes || isset($others[$kind])) return false;
+        // وما لا نعرف نوعَه يُجمع هناك في سطرٍ واحد بلا اسم
+        foreach (array_keys(self::kinds($b)) as $k) if ((AccountKinds::known($k) ? $k : '') === $kind) return true;
+
+        return false;
+    }
+
+    /** أفي حساباتٍ بلا موضعٍ حسابُ ضريبة؟ وما دامت لا تُعرف فقد يكون @param array<array-key, AccountBalance> $loose */
+    public static function among(Books $b, array $loose): bool
+    {
+        if ($b->taxes || $loose === []) return false;
+        if (($tax = self::accounts($b)) === null) return true;
+        foreach ($loose as $a) {
+            [$source, $id] = explode(':', $a->key, 2);
+            if (isset($tax[$source][(int) $id])) return true;
+        }
+
+        return false;
     }
 
     public static function is(Books $b, string $source, ?int $account): bool

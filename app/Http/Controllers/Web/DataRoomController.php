@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\ShareLink;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * غرفة البيانات الآمنة: مشاركة مستند حساس مع طرف خارجي (مستثمر، محاسب، محامٍ)
@@ -53,7 +56,10 @@ class DataRoomController extends Controller
             if ($row->isNotEmpty()) $lastViews[$l->id] = $row;
         }
 
-        return view('dataroom.index', compact('links', 'lastViews'));
+        // رابطٌ ملفُّه ورقةٌ سريةٌ مهنياً لا يُفتح ما بقيت كذلك
+        $held = Privilege::heldAmong($links->pluck('checksum')->all());
+
+        return view('dataroom.index', compact('links', 'lastViews', 'held'));
     }
 
     public function store(Request $r)
@@ -70,6 +76,13 @@ class DataRoomController extends Controller
             'no_download' => ['nullable'],
         ]);
 
+        // بالمحتوى لا بالاسم: من نزّل ورقةً سريةً مهنياً ثم رفعها هنا رفع الورقةَ نفسَها
+        $sum = hash_file('sha256', $r->file('file')->getRealPath()) ?: null;
+        if (Privilege::heldContent($sum)) {
+            throw ValidationException::withMessages(['file' => DocumentPolicy::opensPrivileged($r->user())
+                ? 'هذا الملفُّ ورقةٌ سريةٌ مهنياً في النظام، فلا يخرج برابط. تُرفع سريتُها أولاً.' : 'لا يخرج هذا الملفُّ برابط مشاركة. راجع مالكَ النظام.']);
+        }
+
         $link = ShareLink::create([
             'token'         => Str::random(48),
             'title'         => $d['title'],
@@ -80,7 +93,7 @@ class DataRoomController extends Controller
             'no_download'   => $r->boolean('no_download'),
             'created_by'    => auth()->id(),
             'created_at'    => now(),
-        ]);
+        ] + (hub_has_col('share_links', 'checksum') ? ['checksum' => $sum] : []));
 
         // مشاركةُ مستندٍ حساسٍ خارج النظام حدثٌ أمنيّ — كان يمرّ دون أثرٍ في
         // سلسلة التدقيق (صفٌّ created_by فقط): يُدوَّن الآن باسمه وحمايته ومدّته
@@ -202,7 +215,8 @@ class DataRoomController extends Controller
     {
         $link = ShareLink::where('token', $token)->first();
         abort_unless($link, 404);
-        abort_if($link->isDead(), 410, 'انتهت صلاحية هذا الرابط أو أُلغي');
+        // وما صار ورقةً سريةً مهنياً بعد مشاركته: كالمنتهي حرفاً
+        abort_if($link->isDead() || Privilege::heldContent($link->summed()), 410, 'انتهت صلاحية هذا الرابط أو أُلغي');
 
         return $link;
     }

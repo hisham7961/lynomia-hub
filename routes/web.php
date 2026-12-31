@@ -188,6 +188,7 @@ Route::middleware(['auth', 'files.scan'])->group(function () {
     require __DIR__ . '/web/identity.php';
     require __DIR__ . '/web/collaboration.php';
     require __DIR__ . '/web/insights.php';
+    require __DIR__ . '/web/law.php';
     require __DIR__ . '/web/odoo.php';
     require __DIR__ . '/web/connect.php';
     require __DIR__ . '/web/profile.php';

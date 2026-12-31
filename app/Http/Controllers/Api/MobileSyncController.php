@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Middleware\MobileContext;
+use App\Models\Document;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\Api;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -125,7 +127,8 @@ class MobileSyncController extends V1Controller
         // الاستعلامُ المُنطَّقُ المُضيَّقُ الحتميّ — السجلّاتُ والشواهدُ في مشيةٍ واحدة.
         // `withTrashed` (للحذفِ الناعم) كي تركب الشواهدُ المؤشّرَ نفسَه؛ وإلا لا شواهد.
         $q = $softDeletes ? $class::withTrashed() : $class::query();
-        $q = hub_scope($q, $module);                     // عزلُ المستأجر — يُعادُ كلَّ صفحة (لا يوسّعه مؤشّر)
+        // عزلُ المستأجر — يُعادُ كلَّ صفحة (لا يوسّعه مؤشّر). ومعه الورقةُ السريةُ مهنياً لتخرج شاهدَ حذفٍ أدناه
+        $q = DocumentPolicy::withHeld(fn () => hub_scope($q, $module));
         $q = MobileContext::apply($q, $module, $r);      // تضييقُ العرض (AND ⊆ المسموح)
 
         if ($sinceFloor !== null) {
@@ -155,6 +158,12 @@ class MobileSyncController extends V1Controller
                     'id'         => (string) $row->id,
                     'deleted_at' => optional($row->{$deletedCol})->toISOString(),
                 ];
+
+                continue;
+            }
+            // لا نسخةَ منها على جهازٍ ولو كان صاحبُه يقرؤها، وما خُبِّئ منها قبل الوسم يُمحى. وتُفتح متّصلةً من صفحتها
+            if ($row instanceof Document && $row->privileged_at !== null) {
+                $tombstones[] = ['id' => (string) $row->id, 'deleted_at' => optional($row->{$updatedCol})->toISOString()];
 
                 continue;
             }

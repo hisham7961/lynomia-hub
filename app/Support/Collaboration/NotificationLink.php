@@ -3,7 +3,12 @@
 namespace App\Support\Collaboration;
 
 use App\Models\HubNotification;
+use App\Models\User;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
+use App\Support\Law\EntityScope;
 use App\Support\Platform\Once;
+use App\Support\Platform\RecordCompany;
 
 /**
  * **محلِّلُ وجهةِ الإشعار** — المصدرُ الواحدُ لخريطة «إشعار ⇐ أين يفتح»
@@ -22,6 +27,9 @@ use App\Support\Platform\Once;
  */
 class NotificationLink
 {
+    /** ما يُقال للمرء عن نفسه: عهدتُه وإجازتُه وحضورُه، ولو كانت لشركةٍ ليست من شركاته */
+    private const ABOUT_THEM = ['custody', 'leave', 'daily_report_missing'];
+
     /** شاشاتُ أرقامٍ لا سجلَّ وراءها: مسارُها ⇒ اسمُها في الجوال وما يُنقل من رابطها */
     private const SCREENS = [
         'companysales.index' => ['sales', ['company', 'metric', 'period', 'from', 'to', 'span', 'compare', 'by']],
@@ -103,6 +111,8 @@ class NotificationLink
         }
         // عمليةٌ واحدة: وحدتُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('processes.index'), PHP_URL_PATH), '#') . '/([a-z]+)$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'process', 'params' => ['module' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
+        // وصفحةُ كيانٍ قانونيّ
+        if (preg_match('#^' . preg_quote((string) parse_url(route('law.index'), PHP_URL_PATH), '#') . '/entities/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'law_entity', 'params' => ['id' => $m[1]]];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -122,6 +132,30 @@ class NotificationLink
         return ['name' => 'books', 'params' => ['view' => $view] + array_filter(array_intersect_key($q, array_flip(['company', 'side', 'day', 'bucket', 'account', 'section', 'cash', 'period', 'from', 'to', 'span', 'compare'])), 'is_string')];
     }
 
+    /** ما يُقال مكانَ نصِّه اليوم، أو null إن كان يُقرأ كما كُتب @param Once $once `together` لقائمة */
+    public static function masked(?User $u, mixed $n, Once $once = new Once): ?string
+    {
+        $on = fn (string $k): string => (string) (is_array($n) ? ($n[$k] ?? '') : ($n->{$k} ?? ''));
+        // وثيقةٌ وُسمت سريةً مهنياً بعد أن أُشعر عنها أو عن طلبٍ عليها: كما لو حُذفت، ولا يُقال غيرُ ذلك
+        if ($on('record_id') !== '' && ! DocumentPolicy::opensPrivileged($u)
+            && isset($once->of('privileged.papers', fn () => Privilege::named())[$on('record_id')])) return '🔒 إشعارٌ عن سجلٍّ لم يعد متاحاً لك';
+
+        // وسجلٌّ أُطفئت قدرةُ وحدته لشركته، أو خرجت شركتُه من شركات قارئه بعد أن أُشعر
+        if ($u !== null && ! in_array($on('kind'), self::ABOUT_THEM, true) && self::strayed($u, $on('module'), $on('record_id'), $once)) return '🔒 إشعارٌ عن سجلٍّ لم يعد متاحاً لك';
+
+        return self::withheld($u, $n, $once) ? '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها' : null;
+    }
+
+    /** يُسأل عن سجلّات الوحدة في القائمة كلِّها مرّة */
+    private static function strayed(User $u, string $module, string $id, Once $once): bool
+    {
+        if ($id === '' || hub_mod($module) === null) return false;
+        $all = $once->of('records', fn () => [])[$module] ?? [];
+        [$key, $ids] = in_array($id, $all, true) ? [$module, $all] : ["{$module}:{$id}", [$id]];
+
+        return isset($once->of("strayed.{$u->id}.{$key}", fn () => RecordCompany::strayed($u, $module, $ids))[$id]);
+    }
+
     /** @param mixed $n نموذجٌ أو مصفوفة */
     private static function linkOf(mixed $n): string
     {
@@ -135,12 +169,14 @@ class NotificationLink
      */
     public static function together(iterable $all): Once
     {
-        $ids = [];
+        $ids = $records = [];
         foreach ($all as $n) {
+            [$module, $record] = is_array($n) ? [$n['module'] ?? '', $n['record_id'] ?? ''] : [$n->module ?? '', $n->record_id ?? ''];
+            if ($module && $record) $records[(string) $module][] = (string) $record;
             $s = self::screenOf(self::linkOf($n));
             if ($s !== null && isset(self::OWNED[$s['name']])) $ids[$s['name']][] = $s['params']['id'];
         }
-        $known = [];
+        $known = ['records' => $records];
         foreach ($ids as $name => $of) {
             $company = (self::OWNED[$name])::query()->tap(fn ($q) => $q->whereIn('id', array_unique($of)))->pluck('company_id', 'id');
             foreach ($of as $id) $known["{$name}:{$id}"] = $company[$id] ?? null;
@@ -179,6 +215,8 @@ class NotificationLink
             return $once->of("{$s['name']}>{$company}", fn () => ! ($s['name'] === 'plan' ? \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company)
                 : $u !== null && \App\Support\Ai\Workforce\Acting::inCompany($u, (string) $company)));
         }
+        // ما كُتب عن الخاصّ من ملفِّ الكيان (نهايةُ ولاية) لمن يقرأ الخاصَّ اليوم
+        if ($s['name'] === 'law_entity') return ! in_array($s['params']['id'], $once->of('law.private', fn () => EntityScope::privateIds($u)), true);
         if (str_starts_with($s['name'], 'connect_')) return ! \App\Support\Connect\Life\Keepers::mayRead($u, substr($s['name'], 8), $s['params']['id']);
         if ($s['name'] === 'compliance') return $company !== null && ! isset($once->of('compliance', fn () => \App\Support\Insights\Duties\DutyScreen::companies($u))[$company]);
         // وخبرُ سعر منافسٍ لا يقرؤه من حُجبت عنه أسعارُهم بعد أن أُبلغ

@@ -238,6 +238,9 @@ final class Escalation
         foreach (self::arr($role->matrix) as $module => $ops) {
             // خاناتُ `users` عقيمة: إدارةُ المستخدمين رايةٌ لا خانة (RoleController::groupedModules)
             if ($module === 'users') continue;
+            // ووحدةٌ خاصّةٌ بلا مفتاحها في الدور نفسِه لا تُفتح لحامله، ولا ما هو على مستوى الشركة لدورٍ محصورٍ بمشاريعه: خانةٌ لا تعطي شيئاً
+            $def = hub_mod((string) $module) ?? [];
+            if ((isset($def['also']) && empty(self::arr($role->matrix)[$def['also'][0]][$def['also'][1]])) || (! empty($def['whole']) && ($role->scope ?? 'all') === 'proj')) continue;
             $asked = $only === null || ($only[$module] ?? null) === true ? true : [...($only[$module] ?? []), ...$only['*']];
             foreach (array_keys(array_filter((array) $ops)) as $op) {
                 if ($asked !== true && ! in_array((string) $op, $asked, true)) continue;
@@ -290,6 +293,9 @@ final class Escalation
     private static function holds(User $actor, string $module, string $op): bool
     {
         if (hub_can($actor, $module, $op)) return true;
+        // خانتُه في دوره وحُجبت عنه لأن حسابَه مقيَّدٌ بعملاء: حدُّ الحساب يُقاس وحدَه (`beyondReach`)، لا في الدور
+        $cells = self::arr($actor->role?->matrix);
+        if (! empty(hub_mod($module)['whole']) && ! empty($cells[$module][$op]) && (($also = hub_mod($module)['also'] ?? null) === null || ! empty($cells[$also[0]][$also[1]]))) return true;
         $by = self::IMPLIED_BY[$op] ?? null;
         if ($by === null) return false;
 

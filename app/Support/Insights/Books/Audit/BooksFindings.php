@@ -138,9 +138,9 @@ final class BooksFindings
 
             return ['id' => (string) $f->id, 'check' => $f->check_key, 'title' => $c['title'], 'severity' => $c['severity'], 'severity_label' => AuditCatalogue::SEVERITY[$c['severity']], 'sure' => $c['sure'],
                 'condition' => $c['conditions'][$f->found_as] ?? $f->found_as, 'kind' => $f->kind, 'reference' => $f->reference, 'day' => $f->day === null ? null : substr((string) $f->day, 0, 10),
-                'amount' => $f->amount === null ? null : AuditScope::plain($f->amount), 'currency' => $f->currency_code, 'amount_label' => AuditCatalogue::amount($f->found_as), 'facts' => array_values(array_filter((array) json_decode((string) $f->facts, true), fn ($x) => $b->taxes || ! in_array($x['label'] ?? null, DocumentChecks::BY_TAX, true))),
+                'amount' => $f->amount === null || (! $b->taxes && DocumentChecks::amountTells($f)) ? null : AuditScope::plain($f->amount), 'currency' => $f->currency_code, 'amount_label' => AuditCatalogue::amount($f->found_as), 'facts' => array_values(array_filter((array) json_decode((string) $f->facts, true), fn ($x) => $b->taxes || ! DocumentChecks::factTells($f, (array) $x))),
                 'party' => $names["{$f->odoo_company_id}:{$f->partner_odoo_id}"] ?? null, 'party_hidden' => $f->partner_odoo_id !== null && ! $b->names,
-                'rule' => $c['rule'], 'do' => $c['do'], 'open' => $f->open === null ? null : array_map('strval', (array) json_decode((string) $f->open, true)), 'seen' => $f->state,
+                'rule' => $c['rule'], 'do' => $c['do'], 'open' => $f->open === null ? null : array_map('strval', (array) json_decode((string) $f->open, true)), 'seen' => $b->taxes ? $f->state : FindingDecision::sum($f->state),
                 'state' => $f->gone_at !== null ? 'gone' : ($holds ? 'said' : 'waiting'), 'first_seen' => (string) $f->first_seen_at, 'gone_at' => $f->gone_at, 'back_at' => $f->back_at,
                 // قرارٌ على ما كان: يُعرض مع قوله إن السجلَّ تبدّل بعده
                 'decision' => $f->decision === null ? null : ['what' => $f->decision, 'label' => FindingDecision::WHAT[$f->decision][0] ?? $f->decision, 'reason' => $f->reason, 'by' => $people[$f->decided_by] ?? null, 'at' => (string) $f->decided_at, 'holds' => $holds],

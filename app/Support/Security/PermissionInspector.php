@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Support\Platform\Modules\ModuleGate;
 use App\Http\Middleware\PortalGuard;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -93,12 +94,16 @@ class PermissionInspector
 
         // 6) قرارُ المصفوفةِ الحاسم — من hub_can نفسِه (لا قرارَ محلّيّ)
         $allowed = hub_can($user, $module, $op);
+        // وحدةٌ خاصّة: لا صلاحيةَ عليها بلا مفتاحٍ آخر، فيُسمّى ما ينقص
+        $also = $def['also'] ?? null;
+        $lacks = $also && ! hub_can($user, (string) $also[0], (string) $also[1]) ? "، ولا صلاحيةَ على هذه الوحدة بلا {$also[0]}.{$also[1]} أيضاً («" . (hub_fine_perms()[$also[1]]['label'] ?? $also[1]) . '»)' : '';
+        if (! empty($def['whole']) && ! ModuleGate::isWhole($user)) $lacks .= '، والوحدةُ على مستوى الشركة فلا تُفتح لحسابٍ مقيَّدٍ بمشاريعَ أو عملاء';
         $add("المصفوفة [{$module}][{$op}]", $allowed,
-            $allowed ? 'مضبوطٌ في مصفوفةِ الدور' : 'غيرُ مضبوطٍ في مصفوفةِ الدور');
+            $allowed ? 'مضبوطٌ في مصفوفةِ الدور' : ($lacks === '' ? 'غيرُ مضبوطٍ في مصفوفةِ الدور' : 'غيرُ ممنوح' . $lacks));
 
         if (! $allowed) {
             return self::verdict(false, 'DENIED_ROLE',
-                "الدور «{$user->role->name}» لا يمنح {$module}.{$op}", $module, $op, $chain);
+                "الدور «{$user->role->name}» لا يمنح {$module}.{$op}{$lacks}", $module, $op, $chain);
         }
 
         // 7) ملاحظاتٌ لا حواجز: النطاقُ والحقول (تُميّز «مسموحٌ بلا سجلّات» عن «ممنوع» · §39)
@@ -322,23 +327,20 @@ class PermissionInspector
     public static function moduleCoverage(): array
     {
         // العدُّ لمن يعمل فعلاً: الموقوفُ لا يكتب، وحسابُ العميلِ ليس من الفريق
-        $users = User::with('role')->whereNull('deleted_at')
-            ->where('account_type', '!=', 'client')->get()
+        $users = User::with(['role', 'memberships'])->where('account_type', '!=', 'client')
+            ->where('deleted_at', null)->get()
             ->filter(fn (User $u) => $u->isActive())->values();
 
         /*
-         * **يُسأل الدورُ لا كلُّ حاملٍ له.** `hub_can` لا تقرأ من المستخدمِ إلّا
-         * دورَه (`is_owner` ثمّ `matrix`) — فسؤالُ واحدٍ وثلاثين حاملاً عن خمسٍ
-         * وثمانين وحدةً تكرارُ الجوابِ نفسِه إحدى عشرةَ مرّةً زائدة.
+         * **تُسأل المجموعةُ لا كلُّ حاملٍ لدورها.** `hub_can` تقرأ الدورَ (`is_owner` ثمّ `matrix`)، ومعه أمرٌ واحدٌ من الحساب نفسِه:
+         * أيقرأ شركاتِه كلَّها أم قُيِّد بمشاريع أو عملاء (`ModuleGate::isWhole`)؟ فحاملان لدورٍ واحدٍ قد يختلفان في وحدةٍ على مستوى الشركة.
+         * فالمجموعةُ دورٌ وقيد، ويُضرب جوابُها في عدد أهلها. وعضويّاتُ العملاء تُحمَّل دفعةً واحدة.
          *
-         * وليست هذه أناقةً: قِيست الصفحةُ بعد إضافةِ هذا القسمِ فإذا هي **أبطأُ
-         * صفحةٍ في التطبيق** (p50 ٦٥١ms تحت عشرةِ متزامنين، و٩٢ms منها في هذه
-         * الدالّةِ وحدَها). فالعدُّ يجري على **الأدوارِ المتمايزة** ثمّ يُضرَب في
-         * عددِ حامليها — الجوابُ هو الجواب، والكلفةُ تنقسم على اثنين ونصف.
+         * قِيست الصفحةُ بسؤال كلِّ حاملٍ فكانت أبطأَ صفحةٍ في التطبيق (p50 ٦٥١ms تحت عشرةِ متزامنين، و٩٢ms منها هنا).
          */
-        $byRole = [];   // معرّفُ الدور => ['role' => Role|null, 'n' => عددُ حامليه]
+        $byRole = [];   // الدورُ والقيد => ['user' => حاملٌ له, 'n' => عددُ حامليه]
         foreach ($users as $u) {
-            $rid = (string) ($u->role?->id ?? '-');
+            $rid = ($u->role?->id ?? '-') . (ModuleGate::isWhole($u) ? '' : ':limited');
             if (! isset($byRole[$rid])) $byRole[$rid] = ['user' => $u, 'name' => trim((string) ($u->role?->name ?? '')), 'n' => 0];
             $byRole[$rid]['n']++;
         }

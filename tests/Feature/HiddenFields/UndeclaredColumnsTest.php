@@ -5,12 +5,15 @@ namespace Tests\Feature\HiddenFields;
 use App\Models\Asset;
 use App\Models\Attendance;
 use App\Models\Client;
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Quote;
 use App\Models\User;
 use App\Models\WorkUpdate;
+use App\Support\Law\EntityScope;
 use App\Support\Platform\Audit;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Modules\UndeclaredColumns;
 use App\Support\Workforce\ReportReview;
 use Illuminate\Support\Facades\Auth;
@@ -61,7 +64,10 @@ class UndeclaredColumnsTest extends TestCase
     {
         $id = (string) Str::uuid();
         $emp = Employee::create(['name' => 'موظف', 'status' => 'نشط']);
+        $co = (string) Company::create(['name_ar' => 'شركة', 'short' => 'ش'])->id;
+        CompanyFeatures::set($this->owner, EntityScope::FEATURE, $co, true, 'اختبار');
         $rows = [
+            'acts' => ['title' => 'محضر', 'company_id' => $co, 'kind' => 'قرار شركاء'],
             'projects' => ['name' => 'مشروع', 'status' => 'نشط'],
             'tasks' => ['title' => 'مهمة', 'status' => 'منجزة'],
             'approvals' => ['title' => 'طلب', 'type' => 'عام', 'status' => 'معلّق'],
@@ -84,8 +90,9 @@ class UndeclaredColumnsTest extends TestCase
         foreach (UndeclaredColumns::FROM as $module => $cols) {
             foreach ($cols as $from) foreach (array_is_list($from) ? [$module => $from] : $from as $m => $keys) $hide[$m] = [...$hide[$m] ?? [], ...$keys];
         }
-        $all = $this->apiToken($this->reader([], ['secOps', 'copySec']));
-        $few = $this->apiToken($this->reader($hide, ['secOps', 'copySec']));
+        $law = ['matrix' => ['companies' => ['v' => 1, 'lawView' => 1, 'lawPrivate' => 1]]];   // والمحاضرُ لمن يقرأ الخاصَّ من ملفِّ شركته
+        $all = $this->apiToken($this->reader([], ['secOps', 'copySec'], $law));
+        $few = $this->apiToken($this->reader($hide, ['secOps', 'copySec'], $law));
 
         foreach (UndeclaredColumns::FROM as $module => $cols) {
             $class = 'App\\Models\\' . hub_mod($module)['model'];

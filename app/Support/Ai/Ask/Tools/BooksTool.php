@@ -31,7 +31,7 @@ abstract class BooksTool implements AskTool
         if (count($picked) !== 1) {
             return AskToolResult::ok(array_map(fn (string $name, int|string $id) => ['company' => $name, 'company_id' => (string) $id], $companies, array_keys($companies)), [], [],
                 'لم تُقرأ أرقام: ' . ($asked === '' ? 'للقارئ أكثرُ من شركة' : 'لا شركةَ واحدةً بهذا الاسم في نطاقِه') . '. أعِد النداءَ بـ`company` من القائمة، أو اسأله أيَّها يريد.',
-                false, ['companies' => array_map('strval', array_keys($companies)), 'names' => false]);
+                false, ['companies' => array_map('strval', array_keys($companies)), 'names' => false, 'tax' => false]);
         }
         $id = (string) array_key_first($picked);
 

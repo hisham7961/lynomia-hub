@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Sources;
 
 use App\Models\Attachment;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -59,11 +60,11 @@ final class ProjectSources
     public static function attachments(string $projectId): Collection
     {
         $docs = SchemaCache::hasTable('documents')
-            ? DB::table('documents')->whereNull('deleted_at')->where('project_id', $projectId)
+            ? DocumentPolicy::outward(DB::table('documents'), 'documents')->whereNull('deleted_at')->where('project_id', $projectId)
                 ->where(fn ($w) => $w->whereNull('secrecy')->orWhere('secrecy', '!=', 'سري'))->pluck('id')->all()
             : [];
 
-        $rows = Attachment::query()->whereNull('deleted_at')
+        $rows = DocumentPolicy::outward(Attachment::query(), 'attachments')->whereNull('deleted_at')
             ->where(function ($w) use ($projectId, $docs) {
                 $w->where(fn ($x) => $x->where('module', 'projects')->where('record_id', $projectId));
                 if ($docs !== []) $w->orWhere(fn ($x) => $x->where('module', 'files')->whereIn('record_id', $docs));

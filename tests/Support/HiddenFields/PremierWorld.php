@@ -10,6 +10,10 @@ use App\Models\Connect\ConnectSecret;
 use App\Models\Connect\ConnectSource;
 use App\Models\Connect\ConnectStream;
 use App\Models\Issue;
+use App\Models\LegalCaseCost;
+use App\Models\LegalDividendPayment;
+use App\Models\LegalEntity;
+use App\Models\LegalEntityCompany;
 use App\Models\Policy;
 use App\Models\Task;
 use App\Models\User;
@@ -28,6 +32,8 @@ use App\Support\Insights\Books\BooksWatch;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanDesk;
 use App\Support\Insights\Strategy\PlanReviewing;
+use App\Support\Law\EntityScope;
+use App\Support\Law\Facts\FactBook;
 use App\Support\Insights\Strategy\SectionAccess;
 use App\Support\Insights\Strategy\Market\RivalDesk;
 use App\Support\Insights\Strategy\Market\PriceBeside;
@@ -62,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -74,6 +80,10 @@ final class PremierWorld
         $w->co = Company::findOrFail($ids['companies'][0]);
         $co = (string) $w->co->id;
         foreach ([MirrorScope::FEATURE, BooksAudit::FEATURE, ChangeCatalogue::FEATURE, GivenKinds::FEATURE, OrderMargins::FEATURE, Closings::FEATURE, RecordedTax::FEATURE, PlanAccess::FEATURE, Judge::FEATURE, DutyBook::FEATURE, PlanBook::FEATURE, SalesWatch::FEATURE, BooksWatch::FEATURE, FactScope::FEATURE, 'planning.budgets', 'planning.forecast', SectionAccess::MARKET, SectionAccess::PRESENCE, SectionAccess::VALUE] as $f) CompanyFeatures::set($owner, $f, $co, true, 'مسح');
+
+        // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
+        foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
+        $law = $w->law($co, $ids);
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -138,7 +148,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];
@@ -183,6 +193,38 @@ final class PremierWorld
             'mobile.ops.strategy.market' => ["$m/market?$c"], 'mobile.ops.strategy.pages' => ["$m/market/pages?$c"], 'mobile.ops.strategy.rival' => ["$m/market/rivals/$rival?$c"],
             'mobile.ops.strategy.markets' => ["$m/markets?$c"], 'mobile.ops.strategy.entry' => ["$m/markets/{$market->id}"], 'mobile.ops.strategy.presence' => ["$m/presence?$c"], 'mobile.ops.strategy.value' => ["$m/value?$c"], 'mobile.ops.strategy.improvement' => ["$m/value/{$gain->id}"],
             'mobile.ops.strategy.processes' => ["$m/processes?$c"], 'mobile.ops.strategy.process' => array_map(fn ($f) => "$m/processes/$f?$c", $flows),
+        ];
+    }
+
+    /** كيانٌ مربوطٌ بالشركة الأولى، وحقائقُه (ومنها ما مصدرُه سجلٌّ في العالَم)، وكلفةٌ على قضيةٍ ودفعةٌ على محضرٍ مبلغُهما من مستندٍ في الماليّة */
+    private function law(string $co, array $ids): string
+    {
+        $e = LegalEntity::query()->create(['name_ar' => 'شركة الاختبار ذ.م.م', 'country' => 'KW', 'form' => 'ذ.م.م', 'registration_no' => '77', 'currency' => 'KWD', 'formed_on' => '2019-05-01', 'status' => 'active', 'created_by' => $this->owner->id]);
+        LegalEntityCompany::query()->create(['legal_entity_id' => $e->id, 'company_id' => $co, 'state' => 'verified', 'verified_at' => now(), 'live_key' => $co]);
+        $said = fn (array $x = []) => $x + ['provenance' => 'asserted', 'created_by' => $this->owner->id];
+        $holding = FactBook::insert($e, 'shareholder', ['name' => 'سالم الراشد', 'percentage' => '100'], '2019-05-01', null, $said());
+        FactBook::insert($e, 'director', ['name' => 'هدى الراشد', 'term_ends_on' => '2026-09-20'], '2024-01-01', null, $said(['source_module' => 'acts', 'source_id' => $ids['acts'][1]]));
+        FactBook::insert($e, 'branch', ['label' => 'فرع السالمية', 'country' => 'KW'], '2024-01-01', null, $said(['source_module' => 'compliance', 'source_id' => $ids['compliance'][0]]));
+        FactBook::insert(Company::findOrFail($co), 'market', ['country' => 'KW'], '2024-01-01', null, $said(['source_module' => 'decisions', 'source_id' => $ids['decisions'][0]]));
+        foreach ([0, 1] as $r) LegalCaseCost::query()->create(['legal_case_id' => $ids['cases'][$r], 'kind' => 'رسم قضائي', 'fin_document_id' => $ids['fin'][$r], 'live_key' => $ids['fin'][$r], 'created_by' => $this->owner->id]);
+        foreach ([1, 2] as $r) LegalDividendPayment::query()->create(['legal_act_id' => $ids['acts'][$r], 'holding_id' => $holding->id, 'fin_document_id' => $ids['fin'][$r + 1], 'live_key' => $ids['fin'][$r + 1], 'created_by' => $this->owner->id]);
+
+        return (string) $e->id;
+    }
+
+    /** @return array<string, list<string>> */
+    private static function lawUrls(string $co, string $e, array $ids): array
+    {
+        $m = '/api/mobile/v1/ops/law';
+        $of = fn (string $u, string $module) => array_map(fn ($id) => $u . $id, $ids[$module]);
+
+        return [
+            'law.index' => ['/law'], 'law.create' => ["/law/new?company={$ids['companies'][1]}"], 'law.edit' => ["/law/entities/$e/edit"],
+            'law.entity' => array_map(fn ($t) => "/law/entities/$e?tab=$t", ['file', 'log', 'access']), 'law.company' => ["/law/companies/$co", "/law/companies/$co?log=1"],
+            'law.fact' => ["/law/entity/$e/fact?key=branch", "/law/entity/$e/fact?key=director", "/law/company/$co/fact"],
+            'mobile.ops.law' => [$m], 'mobile.ops.law.new' => ["$m/entities/new?company={$ids['companies'][1]}"], 'mobile.ops.law.entity' => ["$m/entities/$e"], 'mobile.ops.law.edit' => ["$m/entities/$e/edit"], 'mobile.ops.law.access' => ["$m/entities/$e/access"],
+            'mobile.ops.law.company' => ["$m/companies/$co"], 'mobile.ops.law.log' => ["$m/entities/$e/log", "$m/companies/$co/log"], 'mobile.ops.law.fact' => ["$m/entities/$e/fact?key=branch", "$m/entities/$e/fact?key=director", "$m/companies/$co/fact"],
+            'mobile.ops.law.case' => $of("$m/cases/", 'cases'), 'mobile.ops.law.minute' => $of("$m/acts/", 'acts'), 'mobile.ops.law.letter' => $of("$m/letters/", 'letters'), 'mobile.ops.law.paper' => $of("$m/papers/document/", 'files'),
         ];
     }
 

@@ -33,6 +33,9 @@ class DataQuality
     /** ثوانٍ لتخبئة المسح — الفحص الكامل مئات الاستعلامات */
     public const TTL = 600;
 
+    /** مفتاحُ المسح المحفوظ */
+    public const SCAN = 'dq:scan';
+
     /** أعمدةٌ يدل اسمها على انتهاء صلاحية */
     protected const EXPIRY_HINTS = ['expiry', 'expires', 'expire_at', 'date_end', 'end_date',
                                     'valid_to', 'renew_at', 'warranty_end', 'due'];
@@ -280,7 +283,7 @@ class DataQuality
      */
     public static function scan(bool $fresh = false): array
     {
-        $key = 'dq:scan';
+        $key = self::SCAN;
         if ($fresh) Cache::forget($key);
 
         return Cache::remember($key, self::TTL, function () {
@@ -303,7 +306,9 @@ class DataQuality
                 if ($table === '' || ! Schema::hasTable($table)) continue;
 
                 $base = fn () => DB::table($table)
-                    ->when(\App\Support\Platform\SchemaCache::hasColumn($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'));
+                    ->when(\App\Support\Platform\SchemaCache::hasColumn($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
+                    // المسحُ واحدٌ لكلِّ قارئ، وفيه أسماء: لا ورقةَ سريةً مهنياً فيه
+                    ->when($table === 'documents', fn ($q) => \App\Support\Documents\DocumentPolicy::outward($q, 'documents'));
 
                 $total = (int) $base()->count();
                 if (! $total) continue;                   // وحدةٌ فارغة: لا نقص فيها

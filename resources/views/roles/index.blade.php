@@ -16,7 +16,7 @@
         $x = $reach[$r->id];
         $flags = is_array($r->flags) ? $r->flags : (json_decode($r->flags ?? '[]', true) ?: []);
         $on = array_keys(array_filter($flags));
-        $mx = is_array($r->matrix) ? $r->matrix : (json_decode($r->matrix ?? '[]', true) ?: []);
+        $mx = $x['opens'];
     @endphp
     <article class="rk-k {{ $r->is_owner ? 'rk-own' : '' }}">
         <div class="rk-key" aria-hidden="true"><span class="rk-bow"></span>

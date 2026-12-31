@@ -2,7 +2,10 @@
 
 namespace App\Support\Insights;
 
+use App\Models\Document;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Finance\Currency;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Modules\ModuleTenancy;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
@@ -81,6 +84,11 @@ final class KpiMath
         $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
         $q = DB::table($def['table'])->whereNull('deleted_at');
         if ($user) $q = hub_scope($q, $mk, $user);
+        else {
+            // رقمٌ يُحفظ للجميع: لا يعدّ شركةً أُطفئت قدرتُها، ولا يقول بالطرح إن هنا ورقةً سرية
+            $q = ModuleGate::enabled($q, $mk);
+            if ($mk === Document::MODULE) $q = DocumentPolicy::outward($q, 'documents');
+        }
         if ($company !== null) $q = ModuleTenancy::within($q, $mk, [$company]);
 
         // فلتر الحالة: عمود الحالة **الفيزيائي** لا مفتاحه — في وحدة الوثائق

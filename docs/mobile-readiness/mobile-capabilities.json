@@ -3,7 +3,7 @@
     "_note": "بيانٌ آليّ — لا يُحرَّر يدويّاً؛ يُعاد توليدُه من المسارات فلا يصف قدرةً غيرَ مبنيّة",
     "namespace": "/api/mobile/v1",
     "mobile_api_version": "1",
-    "schema_version": "c4b44955649c",
+    "schema_version": "bf75795031a9",
     "openapi": {
         "live": "/api/mobile/v1/openapi.json",
         "generator": "App\\Support\\Mobile\\MobileOpenApi::spec()"
@@ -158,7 +158,7 @@
         "coverage": {
             "CACHEABLE_INCREMENTAL": 77,
             "CACHEABLE_READ_ONLY": 0,
-            "ONLINE_ONLY": 4,
+            "ONLINE_ONLY": 7,
             "SENSITIVE_NO_PERSIST": 3,
             "NOT_APPLICABLE": 1
         },
@@ -169,6 +169,7 @@
         "modules": {
             "accounts": "CACHEABLE_INCREMENTAL",
             "accounts2": "CACHEABLE_INCREMENTAL",
+            "acts": "ONLINE_ONLY",
             "apis": "CACHEABLE_INCREMENTAL",
             "approvals": "CACHEABLE_INCREMENTAL",
             "apps": "CACHEABLE_INCREMENTAL",
@@ -180,6 +181,7 @@
             "brands": "CACHEABLE_INCREMENTAL",
             "budgets": "CACHEABLE_INCREMENTAL",
             "carriers": "SENSITIVE_NO_PERSIST",
+            "cases": "ONLINE_ONLY",
             "changeorders": "CACHEABLE_INCREMENTAL",
             "changes": "CACHEABLE_INCREMENTAL",
             "clients": "CACHEABLE_INCREMENTAL",
@@ -215,6 +217,7 @@
             "kb": "CACHEABLE_INCREMENTAL",
             "krs": "CACHEABLE_INCREMENTAL",
             "leaves": "CACHEABLE_INCREMENTAL",
+            "letters": "ONLINE_ONLY",
             "media": "CACHEABLE_INCREMENTAL",
             "meetings": "CACHEABLE_INCREMENTAL",
             "obligations": "CACHEABLE_INCREMENTAL",
@@ -1190,6 +1193,36 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/audit",
+                    "name": "mobile.ops.books.audit",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/audit/{id}",
+                    "name": "mobile.ops.books.audit.finding",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/books/audit/{id}/decision",
+                    "name": "mobile.ops.books.audit.decide",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/books/kinds",
+                    "name": "mobile.ops.books.kinds",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/books/kinds",
+                    "name": "mobile.ops.books.kinds.give",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/books/lines",
                     "name": "mobile.ops.books.lines",
                     "auth": "mobile.session"
@@ -1216,6 +1249,42 @@
                     "method": "POST",
                     "path": "/api/mobile/v1/ops/brief",
                     "name": "mobile.ops.brief.refresh",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/changes",
+                    "name": "mobile.ops.changes",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/changes/followup",
+                    "name": "mobile.ops.changes.followup",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/changes/followup/reject",
+                    "name": "mobile.ops.changes.followup_reject",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/changes/one",
+                    "name": "mobile.ops.changes.one",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/closing",
+                    "name": "mobile.ops.closing",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/closing",
+                    "name": "mobile.ops.closing.act",
                     "auth": "mobile.session"
                 },
                 {
@@ -1322,6 +1391,12 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/exchange-rates",
+                    "name": "mobile.ops.exchange_rates",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/flows",
                     "name": "mobile.ops.flows.index",
                     "auth": "mobile.session"
@@ -1348,6 +1423,114 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/kpis",
                     "name": "mobile.ops.kpis",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law",
+                    "name": "mobile.ops.law",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/acts/{id}",
+                    "name": "mobile.ops.law.minute",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/law/acts/{id}",
+                    "name": "mobile.ops.law.minute.act",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/cases/{id}",
+                    "name": "mobile.ops.law.case",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/law/cases/{id}/cost",
+                    "name": "mobile.ops.law.case.cost",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/companies/{id}",
+                    "name": "mobile.ops.law.company",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/law/entities",
+                    "name": "mobile.ops.law.start",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/entities/new",
+                    "name": "mobile.ops.law.new",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/entities/{id}",
+                    "name": "mobile.ops.law.entity",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/law/entities/{id}",
+                    "name": "mobile.ops.law.act",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/entities/{id}/access",
+                    "name": "mobile.ops.law.access",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/entities/{id}/edit",
+                    "name": "mobile.ops.law.edit",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/letters/{id}",
+                    "name": "mobile.ops.law.letter",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/papers/{of}/{id}",
+                    "name": "mobile.ops.law.paper",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/law/papers/{of}/{id}",
+                    "name": "mobile.ops.law.paper.act",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/{of}/{id}/fact",
+                    "name": "mobile.ops.law.fact",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/law/{of}/{id}/fact",
+                    "name": "mobile.ops.law.fact.save",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/{of}/{id}/log",
+                    "name": "mobile.ops.law.log",
                     "auth": "mobile.session"
                 },
                 {
@@ -1498,6 +1681,18 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/source-review/record",
                     "name": "mobile.ops.source_review.record",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/sources",
+                    "name": "mobile.ops.sources",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/sources/months",
+                    "name": "mobile.ops.sources.months",
                     "auth": "mobile.session"
                 },
                 {
@@ -1711,7 +1906,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 90
+            "count": 122
         },
         "portal": {
             "endpoints": [

@@ -19,4 +19,21 @@ final class PerRequest
 
         return $r->attributes->get($key);
     }
+
+    /**
+     * وجوابٌ يتبع جداولَه وحدَها: يُحفظ للطلب، وللأمر المجدول أيضاً، ويُعاد سؤالُه متى كُتب في واحدٍ منها.
+     *
+     * @template T
+     *
+     * @param  list<string>  $tables
+     * @param  callable(): T  $make
+     * @return T
+     */
+    public static function stamped(string $key, array $tables, callable $make): mixed
+    {
+        $kept = request()->attributes;
+        if (! $kept->has($key = 'commerce.' . $key . hub_data_stamp($tables))) $kept->set($key, $make());
+
+        return $kept->get($key);
+    }
 }

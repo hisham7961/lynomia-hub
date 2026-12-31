@@ -113,7 +113,7 @@
                                 $fineSet = collect($fineForMod)->filter(fn ($d, $fk) => ! empty($mx[$mk][$fk]))->count();
                             @endphp
                             <tr class="mxrow" data-q="{{ $modQ }}" data-mod="{{ $mk }}">
-                                <th scope="row"><b>{{ $md['label'] }}</b>
+                                <th scope="row"><b>{{ $md['label'] }}</b>@if ($need = $md['also'] ?? null) <small class="sub">ومعها «{{ hub_fine_perms()[$need[1]]['label'] }}» في {{ hub_mod($need[0])['label'] }}، وإلا بقيت مغلقة.</small>@endif
                                     <span><button type="button" data-row-toggle aria-label="تبديل كل صلاحيات {{ $md['label'] }}">الكل</button>
                                     @if ($fineForMod)<button type="button" data-fine="{{ $mk }}" aria-expanded="{{ $fineSet ? 'true' : 'false' }}" aria-label="صلاحيات دقيقة لـ{{ $md['label'] }}">دقيقة <em data-fc>{{ $fineSet }}</em>/{{ count($fineForMod) }}</button>@endif</span>
                                 </th>

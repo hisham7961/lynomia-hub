@@ -220,7 +220,7 @@ class InformationArchitecture
     {
         switch ($dest['type'] ?? '') {
             case 'module':
-                return hub_can($user, (string) ($dest['module'] ?? ''), 'v');
+                return hub_can($user, (string) ($dest['module'] ?? ''), 'v') && (! $user instanceof \App\Models\User || Modules\ModuleGate::isOn($user, (string) $dest['module']));
 
             case 'admin':
                 return (bool) ($this->adminOk($user)[$dest['admin'] ?? ''] ?? false);

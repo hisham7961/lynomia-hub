@@ -37,6 +37,8 @@ final class KeyRotation
         'fabric_movements' => ['about'],
         'fabric_person_keys' => ['secret'],
         'inbound_hooks' => ['secret'],
+        'legal_dividend_payments' => ['paid_identifier'],
+        'legal_entity_facts' => ['value'],
         'odoo_connections' => ['key_cipher'],
         'phone_numbers' => ['pin', 'puk'],
         'users' => ['totp_secret_cipher'],

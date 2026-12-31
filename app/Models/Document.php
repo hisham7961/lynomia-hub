@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Documents\Privilege;
 use App\Traits\Auditable;
 use App\Traits\HasUuid;
 use App\Traits\HasVersions;
@@ -10,11 +11,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** الملفات والمستندات */
 class Document extends Model
 {
-    use HasFactory, HasUuid, SoftDeletes, Auditable, HasVersions, Searchable;
+    use HasFactory, HasUuid, SoftDeletes, HasVersions, Searchable;
+    use Auditable { auditable as private everyColumn; }
 
     protected $table = 'documents';
     public const MODULE = 'files';
@@ -37,7 +41,12 @@ class Document extends Model
     /** الجماهيرُ التي يراها العميل — أساسُ `scopeVisibleToClient` */
     public const CLIENT_AUDIENCES = [self::AUDIENCE_CLIENT, self::AUDIENCE_BOTH];
 
-    protected $guarded = ['id', 'version', 'created_by'];
+    /** أعمدةُ السرية المهنية: يكتبها `Privilege` وحدَه، ولا تظهر في سجلٍّ ولا نسخةٍ ولا جوابِ واجهة */
+    public const PRIVILEGE = ['privileged_at', 'privileged_by', 'privilege_reason', 'privileged_for_case_id', 'privileged_sum'];
+
+    protected $guarded = ['id', 'version', 'created_by', ...self::PRIVILEGE];
+
+    protected $hidden = self::PRIVILEGE;
 
     /** الجمهورُ الافتراضيّ على النموذج نفسِه — داخليّ، لا يُترك للقاعدة وحدَها (SF-4) */
     protected $attributes = [
@@ -52,6 +61,7 @@ class Document extends Model
         'custom' => 'array',
         'meta' => 'array',
         'archived' => 'boolean',
+        'privileged_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -95,6 +105,24 @@ class Document extends Model
                     'لا تُشارَك وثيقةٌ مع عميلٍ خارج عملاء الكاتب المسموحين');
             }
         });
+
+        // والسريةُ مهنياً لا تُشارَك مع عميل، من أيِّ بابِ كتابةٍ كان
+        static::saving(function (self $doc): void {
+            if ($doc->privileged_at !== null && in_array($doc->audience, self::CLIENT_AUDIENCES, true)) {
+                throw ValidationException::withMessages(['audience' => 'هذه الوثيقةُ سريةٌ مهنياً، فلا تُشارَك مع عميل. تُرفع سريتُها أولاً.']);
+            }
+        });
+        // وملفٌّ جديدٌ لها يُعرَف بمحتواه كالذي قبله
+        static::saved(function (self $doc): void {
+            if ($doc->privileged_at !== null && $doc->wasChanged('att_id')) {
+                DB::table('documents')->where('id', $doc->id)->update(['privileged_sum' => Privilege::sum($doc->att_id)]);
+            }
+        });
+    }
+
+    public function auditable(): array
+    {
+        return array_diff_key($this->everyColumn(), array_flip(self::PRIVILEGE));
     }
 
     /**

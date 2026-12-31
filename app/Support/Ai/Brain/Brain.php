@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Brain;
 
 use App\Models\AiProfile;
+use App\Models\Document;
 use App\Models\User;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskTools;
@@ -14,6 +15,7 @@ use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\Redactor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -71,8 +73,8 @@ final class Brain
         return $out;
     }
 
-    /** وحداتٌ سرّيّةٌ بطبيعتها — خارجَ الفهرس في كلِّ نطاق: الخزنة، والهواتف وشرائحها، والمستخدمون */
-    public const NEVER = ['vault', 'phones', 'carriers', 'users'];
+    /** وحداتٌ سرّيّةٌ بطبيعتها — خارجَ الفهرس في كلِّ نطاق: الخزنة، والهواتف وشرائحها، والمستخدمون، ونصوصُ القضايا والمراسلات والمحاضر */
+    public const NEVER = ['vault', 'phones', 'carriers', 'users', 'cases', 'letters', 'acts'];
 
     /** أنواعُ الحقول النصّيّة المفهرَسة في النطاق الكامل: النصُّ الطويل والقصير (العناوين والأسماء) */
     public const TEXT_TYPES = ['ta', 'text'];
@@ -221,7 +223,9 @@ final class Brain
             $files = BrainFiles::of($module);
             $ended = [];
 
-            foreach ($class::query()->orderBy('id')->lazyById(200)->chunk(200)->flatMap(function ($page) use ($module, &$ended) {
+            // والورقةُ السريةُ مهنياً كأنها ليست فيها: لا تُفهرَس، وما فُهرس منها يُمحى أدناه مع المحذوف
+            $all = fn () => $module === Document::MODULE ? DocumentPolicy::outward($class::query(), 'documents') : $class::query();
+            foreach ($all()->orderBy('id')->lazyById(200)->chunk(200)->flatMap(function ($page) use ($module, &$ended) {
                 $ended = array_flip(InForce::ended($module, $page->pluck('id')->map(fn ($x) => (string) $x)->all()));
 
                 return $page->all();
@@ -285,7 +289,7 @@ final class Brain
             // سجلّاتٌ حُذفت: مقاطعُها تُمحى
             if (! $dry) {
                 $gone = $store->recordIds($module)
-                    ->diff($class::query()->pluck('id')->map(fn ($x) => (string) $x));
+                    ->diff($all()->pluck('id')->map(fn ($x) => (string) $x));
                 foreach ($gone as $rid) $stats['removed'] += $store->forget($module, (string) $rid);
             }
         }

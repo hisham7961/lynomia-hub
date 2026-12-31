@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform;
 
+use App\Support\Documents\Privilege;
 use Illuminate\Database\Eloquent\Model;
 use App\Support\Ops\WebhookDispatcher;
 
@@ -55,6 +56,9 @@ class HubEvents
      */
     public static function dispatch(string $event, string $module, Model $m, ?string $statusTo = null): void
     {
+        // ورقةٌ سريةٌ مهنياً لا حدثَ لها ولا لطلب موافقةٍ عليها: كلُّ مشتركٍ يحمل اسمَها إلى خارجها، تكاملاً كان أو مهمّةً أو رسالة
+        if (Privilege::names($module, $m)) return;
+
         static::emit($event, $module, $m, $statusTo);
 
         // الاشتقاق لا يشتقّ من نفسه — حدثٌ دلالي لا يولّد دلالياً آخر

@@ -255,6 +255,15 @@ class DraftAssistantTest extends TestCase
         $this->assertSame([], DraftAssistant::kindsFor($this->asker(), 'tickets'), 'المفتاحُ يطفئه');
     }
 
+    public function test_وحدةٌ_خاصّة_لا_يُرسل_ما_فيها_إلى_نموذج(): void
+    {
+        $u = $this->asker(['companies' => ['v' => 1, 'lawPrivate' => 1]]);
+        $this->assertTrue(hub_can($u, 'acts', 'v'));
+        $this->assertSame([], DraftAssistant::kindsFor($u, 'acts'));
+        $this->actingAs($u)->post(route('assist.draft'), ['kind' => 'task', 'module' => 'acts', 'id' => (string) Str::uuid()])->assertSee('هذا النوعُ غيرُ متاحٍ لك على هذا السجلّ');
+        $this->assertSame([], $this->sent);
+    }
+
     // ═══ تصنيفُ التذكرة — اقتراحٌ على نموذج التعديل ═══
 
     public function test_تصنيفُ_التذكرة_يفتح_التعديلَ_باقتراحٍ_مسمّى_ولا_يحفظ(): void
