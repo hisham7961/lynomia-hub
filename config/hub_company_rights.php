@@ -43,6 +43,11 @@ return [
         'contract.renew' => ['contracts', 'id'], 'contract.amend' => ['contracts', 'id'], 'changeorders.apply' => ['changeorders', 'id'],
         'decisions.case' => ['decisions', 'id'], 'meetings.extract' => ['meetings', 'id'], 'incidents.link' => ['incidents', 'id'],
 
+        // الملفُّ القانوني: إذنُه من الدور (`lawPrivate`) يُسأل مع كلِّ فعل. والورقةُ تسمّي سجلَّها فيسأله `Privilege`
+        'law.case.cost' => ['cases', 'id'], 'law.minute' => ['acts', 'id'],
+        'mobile.ops.law.case' => ['cases', 'id'], 'mobile.ops.law.case.cost' => ['cases', 'id'], 'mobile.ops.law.letter' => ['letters', 'id'],
+        'mobile.ops.law.minute' => ['acts', 'id'], 'mobile.ops.law.minute.act' => ['acts', 'id'],
+
         // الناس: `hr:e` في شركةٍ تحسم إجازاتِها وتراجع تقاريرَها
         'recruit.hire' => ['recruit', 'id'], 'leaves.decide' => ['leaves', 'id'], 'mobile.leaves.decide' => ['leaves', 'id'], 'mobile.leaves.decision' => ['leaves', 'id'],
         'reports.review.act' => ['updates', 'id'], 'mobile.reports.review' => ['updates', 'id'],

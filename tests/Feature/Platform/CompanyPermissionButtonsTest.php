@@ -6,6 +6,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserCompanyPermission;
 use App\Support\Access\CompanyAuthority;
+use App\Support\Law\EntityScope;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\RecordCompany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -45,7 +47,9 @@ class CompanyPermissionButtonsTest extends TestCase
         $this->makeReader();
         $this->mask('none');
         $this->seedWorld();
-        $read = array_fill_keys(array_keys(hub_modules()), ['v' => 1]);
+        // والملفُّ القانونيّ مفتوحٌ لشركاته: وحداتُه تُسأل كغيرها
+        foreach ($this->ids['companies'] as $c) CompanyFeatures::set($this->owner, EntityScope::FEATURE, $c, true, 'اختبار');
+        $read = ['companies' => ['v' => 1, 'lawPrivate' => 1], 'cases' => ['v' => 1, 'fieldsec' => 1], 'acts' => ['v' => 1, 'fieldsec' => 1]] + array_fill_keys(array_keys(hub_modules()), ['v' => 1]);
         $role = Role::create(['name' => 'يقرأ', 'scope' => 'all', 'flags' => [], 'matrix' => $read]);
         $mk = fn (string $n) => User::create(['name' => $n, 'email' => $n . '@t.local', 'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط',
             'password_changed_at' => now(), 'companies' => $this->ids['companies']]);
@@ -58,6 +62,7 @@ class CompanyPermissionButtonsTest extends TestCase
 
         $doors = config('hub_company_rights.doors');
         $more = $same = 0;
+        $law = [];
         foreach (array_keys(hub_modules()) as $m) {
             foreach ([0, 1] as $r) {
                 $url = '/m/' . $m . '/' . $this->ids[$m][$r];
@@ -68,14 +73,18 @@ class CompanyPermissionButtonsTest extends TestCase
                 $extra = array_values(array_diff($this->offered((string) $now->getContent()), $this->offered((string) $was->getContent())));
                 if (RecordCompany::of($m, $this->ids[$m][$r]) === $home) {
                     $this->assertSame([], array_values(array_filter($extra, fn ($d) => ! isset($doors[$d]) && ! in_array($d, self::ASKED_BY_RECORD, true))), $url . ' يعرض باباً يُردّ');
-                    if (CompanyAuthority::grantable($m, 'e')) $this->assertContains('m.edit', $extra, $url);
+                    // والمحضرُ المعتمدُ لا يُعدّل بيد أحد
+                    if (CompanyAuthority::grantable($m, 'e') && ! ($m === 'acts' && $r === 1)) $this->assertContains('m.edit', $extra, $url);
                     $more++;
+                    if (in_array($m, ['acts', 'cases', 'letters'], true)) $law[$m] = array_merge($law[$m] ?? [], $extra);
                 } else {
                     $this->assertSame([], $extra, $url . ' من شركةٍ أخرى ويعرض ما يُردّ');
                     $same++;
                 }
             }
         }
+        $this->assertSame(['acts', 'cases', 'letters'], collect($law)->keys()->sort()->values()->all());
+        $this->assertContains('law.case.cost', $law['cases']);
         $this->assertGreaterThan(20, $more);
         $this->assertGreaterThan(20, $same);
     }
