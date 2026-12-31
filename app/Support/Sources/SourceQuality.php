@@ -28,6 +28,8 @@ final class SourceQuality
         'payments' => ['books', 'payments', 'الدفعات', ['payments']],
         'stock' => ['stock', 'stock', 'المخزون', ['stock']],
         'purchases' => ['purchases', 'purchases', 'المشتريات', ['purchases']],
+        'products' => [null, 'products', 'الأصناف', ['products']],
+        'customers' => [null, 'customers', 'العملاء', ['partners']],
     ];
 
     /** ما لا يُقابَل بأودو، وسببُه */

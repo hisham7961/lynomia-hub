@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **ما يُقابَل كما هو الآن**: المتبقّي لنا وعلينا، وكميّاتُ المخزون. لا يحفظ أودو لأيٍّ منها تاريخاً يُسأل عنه،
+ * **ما يُقابَل كما هو الآن**: المتبقّي لنا وعلينا، وكميّاتُ المخزون، وعددُ الأصناف والعملاء. لا يحفظ أودو لأيٍّ منها تاريخاً يُسأل عنه،
  * فالرقمان كما هما ساعةَ المقارنة.
  *
  * والمتبقّي يُجمع من السطور المفتوحة وحدَها. وقد تبدّله تسويةٌ لم تمسّ وقتَ تعديل السطر، فإن اختلف سُئل عن تسوياته.
@@ -38,7 +38,11 @@ final class StandingCheck
     /** @return array<string, mixed> صفُّ `odoo_checks` بلا مفتاحه */
     public function of(string $measure): array
     {
-        return $measure === 'stock' ? $this->stock() : $this->residual($measure);
+        return match ($measure) {
+            'stock' => $this->stock(),
+            'products', 'partners' => $this->names($measure),
+            default => $this->residual($measure),
+        };
     }
 
     /* ───────────── لنا وعلينا ───────────── */
@@ -166,6 +170,59 @@ final class StandingCheck
         if (in_array('stock', $this->unswept, true)) $n['extra'] = count(array_diff_key($here, $there));   // وإلا أخرجه التطابقُ القادم
 
         return self::verdict($n, $this->held('stock', $missing)) + $row;
+    }
+
+    /* ───────────── الأصناف والعملاء ───────────── */
+
+    /**
+     * الأصنافُ كلُّها، ومن العملاء من ذكره أمرٌ أو فاتورةٌ لهذه الشركة: غيرُهم لا يُستورد. وما حُذف في أودو يبقى عندنا
+     * اسمُه لما بيع قبلُ، فلا يُعدّ زيادة.
+     *
+     * @return array<string, mixed>
+     */
+    private function names(string $entity): array
+    {
+        $table = ReadModels::spec($entity)['table'];
+        $ours = fn () => DB::table($table)->where('connection_id', $this->company->connection_id)->whereNull('removed_at');
+        $asked = $entity === 'products' ? [null] : array_chunk($this->named(), self::PAGE);
+        $n = [0, 0];
+        $missing = 0;
+        $newer = false;
+        foreach ($asked as $ids) {
+            if ($this->late()) return self::outOfTime();
+            $where = $ids === null ? [] : [['id', 'in', $ids]];
+            $here = fn () => $ours()->when($ids !== null, fn ($q) => $q->whereIn('odoo_id', $ids));
+            $there = $this->reader->count($entity, $where);
+            $mine = $here()->count();
+            if ($there !== $mine) {
+                $rows = $this->pages($entity, $where, ['write_date']);
+                if ($rows === null) return self::outOfTime();
+                $known = array_flip($here()->pluck('odoo_id')->map('intval')->all());
+                $lost = array_diff_key($rows, $known);
+                [$there, $mine] = [count($rows), count($rows) - count($lost)];
+                foreach ($lost as $r) (string) MirrorMapper::at($r['write_date'] ?? null) >= $this->since ? $newer = true : $missing++;
+            }
+            $n = [$n[0] + $there, $n[1] + $mine];
+        }
+
+        return ($missing > 0 || $newer ? self::verdict(['missing' => $missing, 'extra' => 0, 'changed' => 0], $missing > 0 ? min($missing, $this->heldBack($entity)) : 0) : ['status' => 'agrees'])
+            + ['source_count' => $n[0], 'mirror_count' => $n[1], 'totals' => [['key' => 'quantity', 'source' => (string) $n[0], 'mirror' => (string) $n[1]]]];
+    }
+
+    /** من ذكره أمرٌ أو فاتورةُ بيعٍ لهذه الشركة @return list<int> */
+    private function named(): array
+    {
+        $of = fn (string $t) => DB::table($t)->where('odoo_company_id', $this->company->id)->whereNull('removed_at')->whereNotNull('partner_odoo_id')->distinct()->pluck('partner_odoo_id')->map('intval')->all();
+        $ids = array_values(array_unique([...$of('odoo_sales_orders'), ...$of('odoo_invoices')]));
+        sort($ids);
+
+        return $ids;
+    }
+
+    /** ما وصل من كيانٍ لا شركةَ له ولم يُحفظ */
+    private function heldBack(string $entity): int
+    {
+        return OdooSyncReject::query()->where('connection_id', $this->company->connection_id)->where('entity', $entity)->count();
     }
 
     /* ───────────── مشترك ───────────── */
