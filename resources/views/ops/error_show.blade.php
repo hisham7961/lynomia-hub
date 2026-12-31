@@ -101,10 +101,10 @@
     <li class="t-wn"><h3>على أيِّ جهازٍ أُغلق <small>آخرُ ما وصل، كما قاله نظامُه بعد إعادة الفتح. ومن أرسل ليس بالضرورة من كان يستعمله</small></h3>
         <div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">وقع</th><th scope="col">الجهاز</th><th scope="col">نسخة التطبيق</th><th scope="col">ماذا جرى</th></tr></thead>
         <tbody>@foreach ($crashes as $c)<tr>
-            <td>@if ($c->at)<bdi dir="ltr">{{ $c->at }}</bdi>@elseif ($c->at_from || $c->at_to)بين <bdi dir="ltr">{{ $c->at_from ?? '؟' }}</bdi> و<bdi dir="ltr">{{ $c->at_to ?? '؟' }}</bdi>@elseلم يقل النظامُ متى@endif</td>
-            <td><bdi dir="ltr">{{ trim(($c->device_model ?? $c->platform ?? '') . ' ' . $c->os) ?: '—' }}</bdi>@if ($c->installation_id)<small class="sub">تثبيت <bdi class="mono ltr">{{ substr($c->installation_id, 0, 8) }}</bdi></small>@endif</td>
-            <td><bdi class="mono ltr">{{ $c->release ?? '—' }}</bdi></td>
-            <td>{{ \App\Support\Ops\AppCrash::REASONS[$c->reason] ?? $c->reason }}@if ($c->foreground !== null)، {{ $c->foreground ? 'وهو مفتوحٌ أمامه' : 'وهو في الخلفيّة' }}@endif @if ($c->hang_ms !== null)<small class="sub">تجمّد {{ number_format($c->hang_ms / 1000, 1) }} ث</small>@endif @if ($c->rss_kb !== null)<small class="sub">ذاكرتُه {{ number_format($c->rss_kb / 1024) }} م.ب</small>@endif</td></tr>@endforeach</tbody></table></div></li>
+            <td><span>@if ($c->at)<bdi dir="ltr">{{ $c->at }}</bdi>@elseif ($c->at_from || $c->at_to)بين <bdi dir="ltr">{{ $c->at_from ?? '؟' }}</bdi> و<bdi dir="ltr">{{ $c->at_to ?? '؟' }}</bdi>@elseلم يقل النظامُ متى@endif</span></td>
+            <td><span><bdi dir="ltr">{{ trim(($c->device_model ?? $c->platform ?? '') . ' ' . $c->os) ?: '—' }}</bdi>@if ($c->installation_id)<br><small class="sub">تثبيت <bdi class="mono ltr">{{ substr($c->installation_id, 0, 8) }}</bdi></small>@endif</span></td>
+            <td><span><bdi class="mono ltr">{{ $c->release ?? '—' }}</bdi></span></td>
+            <td><span>{{ \App\Support\Ops\AppCrash::REASONS[$c->reason] ?? $c->reason }}@if ($c->foreground !== null)، {{ $c->foreground ? 'وهو مفتوحٌ أمامه' : 'وهو في الخلفيّة' }}@endif @if ($c->hang_ms !== null)<br><small class="sub">تجمّد {{ number_format($c->hang_ms / 1000, 1) }} ث</small>@endif @if ($c->rss_kb !== null)<br><small class="sub">ذاكرتُه {{ number_format($c->rss_kb / 1024) }} م.ب</small>@endif</span></td></tr>@endforeach</tbody></table></div></li>
     @endif
 
     {{-- (WP-3.4) عيّنات الوقوع: «أيُّ طلبٍ سبّبه بالضبط؟» — عيّناتٌ محدودة لا أرشيف --}}

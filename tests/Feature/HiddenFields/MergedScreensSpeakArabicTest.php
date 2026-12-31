@@ -3,6 +3,7 @@
 namespace Tests\Feature\HiddenFields;
 
 use App\Support\Connect\Said;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Finder\Finder;
 use Tests\Support\HiddenFields\Sweep;
 use Tests\TestCase;
@@ -29,6 +30,7 @@ class MergedScreensSpeakArabicTest extends TestCase
 
     public function test_an_opened_screen_has_no_english_left(): void
     {
+        if (DB::getDriverName() !== 'sqlite') $this->markTestSkipped('العالَمُ المزروعُ لـSQLite (`SweepGuardTest`)، والكلماتُ من الشيفرة لا من المحرّك');
         $this->begin();
         $providers = array_map(fn (string $f) => '/admin/connect/catalogue/' . basename($f, '.php'), array_diff(glob(resource_path('connect/*.php')) ?: [], [resource_path('connect/catalogue.php')]));
         $found = $opened = [];
