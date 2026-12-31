@@ -3446,7 +3446,7 @@ if (! function_exists('hub_audit')) {
             $companyId = null;
         }
         // وقيدٌ عن سجلٍّ يحمل شركةَ السجلّ: وإلا قرأ مدقّقُ الشركةِ المفتوحةِ اسمَ سجلٍّ في غيرها
-        if ($recordId !== null && $module !== null && hub_mod($module)) $companyId = \App\Support\Platform\RecordCompany::of($module, $recordId);
+        if ($recordId !== null && $module !== null && \App\Support\Platform\RecordCompany::knows($module)) $companyId = \App\Support\Platform\RecordCompany::of($module, $recordId, $companyId);
 
         return \App\Models\AuditEntry::create($extra + [
             'user_id'   => auth()->id(),
