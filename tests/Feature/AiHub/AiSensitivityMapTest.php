@@ -63,7 +63,7 @@ class AiSensitivityMapTest extends TestCase
 
     public function test_كلُّ_أداةٍ_في_اسأل_Hub_لها_درجة(): void
     {
-        $fromRows = ['hub_list', 'hub_record', 'hub_search', 'hub_semantic', 'hub_findings', 'hub_waiting', 'hub_proposals'];
+        $fromRows = ['hub_list', 'hub_record', 'hub_search', 'hub_semantic', 'hub_findings', 'hub_waiting', 'hub_proposals', 'hub_impact'];
         $listed = array_keys((array) config('ai_sensitivity.tools'));
         $this->assertSame([], array_values(array_diff(AskTools::names(), $fromRows, $listed)), 'أداةٌ بلا درجة. أضفها إلى config/ai_sensitivity.php');
         $this->assertSame([], array_values(array_diff($listed, AskTools::names())), 'أدواتٌ لم تعد قائمة');

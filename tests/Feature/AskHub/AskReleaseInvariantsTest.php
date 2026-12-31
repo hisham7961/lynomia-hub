@@ -58,7 +58,7 @@ class AskReleaseInvariantsTest extends TestCase
      * ما راجعناه ممّا يُعلَن لهذا السائل. **يُكتب حرفاً ولا يُشتقُّ من السجلّ**: قائمةٌ تُقرأ من السجلِّ توافق كلَّ ما يُسجَّل
      * فيه، فلا يحرس الحارسُ شيئاً. ومن أضاف أداةً زادها هنا بعد أن راجعها.
      */
-    private const REVIEWED = [...AskTools::TOOLS, 'hub_find_report', 'hub_run_report', 'hub_waiting', 'hub_proposals'];
+    private const REVIEWED = [...AskTools::TOOLS, 'hub_find_report', 'hub_run_report', 'hub_waiting', 'hub_proposals', 'hub_competitors', 'hub_impact'];
 
     private User $asker;
 

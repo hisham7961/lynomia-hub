@@ -535,5 +535,6 @@ return [
         'hub_duties_late' => 'confidential',
         'hub_top_risks' => 'confidential',
         'hub_recovery_plans' => 'confidential',
+        'hub_competitors' => 'confidential',          // ما نتفوّق به وما يتفوّقون به، كما كتبه الفريق
     ],
 ];

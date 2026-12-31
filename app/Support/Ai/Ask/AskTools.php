@@ -447,7 +447,7 @@ final class AskTools
      *
      * @param  list<array{field:string, op:string, value:string}>  $filters
      */
-    private static function spell(array $filters, array $def): string
+    public static function spell(array $filters, array $def): string
     {
         $labels = array_column((array) ($def['fields'] ?? []), 'label', 'key');
         $ops = ['eq' => '=', 'ne' => 'غير', 'contains' => 'يحوي', 'gt' => 'أكبر من', 'lt' => 'أقل من'];
