@@ -109,7 +109,7 @@ class MobileSecretAndKeptReplyTest extends TestCase
         MobileSession::creating(fn () => throw new \RuntimeException('boom'));
         $this->postJson('/api/mobile/v1/auth/refresh', ['refresh_token' => $n['refresh_token'], 'attempt' => $try])->assertStatus(500);
         MobileSession::flushEventListeners();
-        foreach (\Illuminate\Support\Facades\Schema::getTableListing(schemaQualified: false) as $t) {
+        foreach (\Illuminate\Support\Facades\Schema::getTableListing(\Illuminate\Support\Facades\DB::getDriverName() === 'mysql' ? \Illuminate\Support\Facades\DB::getDatabaseName() : null, false) as $t) {
             $all = json_encode(\Illuminate\Support\Facades\DB::table($t)->get(), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
             foreach ([substr($try, 0, 14), substr($this->a['refresh_token'], 0, 14), substr($n['refresh_token'], 0, 14)] as $s) $this->assertStringNotContainsString($s, $all, $t);
         }
