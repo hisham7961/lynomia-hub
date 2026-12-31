@@ -91,6 +91,19 @@ class WhatIsAskedAndTakenBackTest extends TestCase
         self::assertLessThan(300, $asked, "عشرةُ أسطرٍ سألت القاعدةَ {$asked} مرّة");
     }
 
+    /** تصديران يتتابعان من حيث انتهى الأوّل (94.75)، وفي اليوم الذي يجمعهما إيداعٌ رُدّ: الإيداعُ التالي بمبلغه يضيع بلا سؤال، ومجموعُ الحركات لا يبلغ الرصيد */
+    #[Test]
+    public function a_table_that_goes_on_from_a_day_that_came_to_nothing_loses_no_movement(): void
+    {
+        $this->takeFile($this->explained($this->bring($this->source, 'first.csv', self::BALANCED . "2026-03-02,Fee,-5.250,94.750\n2026-03-03,Payment,20.500,115.250\n2026-03-03,Payment,-20.500,94.750\n")));
+        $this->travel(1)->hours();
+        $next = $this->bring($this->source, 'next.csv', self::BALANCED . "2026-03-03,Payment,20.500,115.250\n2026-03-04,Sale,7.500,122.750\n");
+
+        if ($this->asked($next) !== []) return;
+        $this->takeFile($next);
+        self::assertCount(5, $this->standing($this->source, 'movements'), 'ضاع إيداعٌ بلا سؤال: ' . implode(' ', self::codes($next)));
+    }
+
     private function explained(ConnectImport $import): ConnectImport
     {
         return in_array('shape_needed', self::codes($import), true) ? $this->readAsProposed($import, ['amounts' => 'point']) : $import;
