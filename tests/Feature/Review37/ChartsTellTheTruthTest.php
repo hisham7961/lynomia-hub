@@ -195,4 +195,18 @@ class ChartsTellTheTruthTest extends BooksCase
         $this->assertStringContainsString('ما بعد 2026-05-19: لم يكتمل استيرادُه.', $said);
         $this->assertStringNotContainsString('بأيِّ عملة', $said);
     }
+
+    public function test_asking_for_another_currency_opens_no_door(): void
+    {
+        $this->sold([[1, 'سرٌّ بالدينار', '10', '40']]);
+        foreach ([1, 2, 3] as $i) {
+            if ($i > 1) $this->product($i, "سرٌّ {$i}");
+            $this->order('2026-05-11', [[$i, "{$i}77", ['quantity' => '1', 'unit_cost' => '990']]], ['currency_code' => 'USD']);
+        }
+        foreach ([['plans' => ['unitCost' => 'hide']], ['services' => ['cost' => 'hide']], ['fin' => ['total' => 'hide']]] as $rules) foreach (['items', 'loss', 'all'] as $show) {
+            $html = (string) $this->actingAs($this->reader([$this->co->id], self::SEES, ['field_rules' => $rules]))->get("/pricing?view=orders&show={$show}&cur=USD&company={$this->co->id}&period=last_month")->getContent();
+            foreach (['سرٌّ', '177.00', 'ch-points'] as $said) $this->assertStringNotContainsString($said, $html);
+        }
+        $this->actingAs($this->reader([$this->co->id], self::SEES))->get("/pricing?view=orders&cur=XXX&company={$this->co->id}&period=last_month")->assertOk()->assertDontSee('XXX');
+    }
 }
