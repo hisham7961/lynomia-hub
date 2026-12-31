@@ -51,6 +51,7 @@
     <b>@if ($l['doc'])<bdi dir="ltr">{{ $l['doc']['total'] }}</bdi>@endif</b>@if ($s['may_link'] && $l['doc'])<form method="POST" action="{{ $act }}">@csrf<input type="hidden" name="link" value="{{ $l['id'] }}"><button class="btn ghost sm" name="do" value="unlink">فُكّ الربط</button></form>@endif</li>@endforeach</ul>
 @else<p class="wq-nil">لم تُربط به فاتورة.</p>@endif
 @if ($s['may_link'] && $s['offered'])
+@if (count($s['offered']) === \App\Support\Law\Terms\TermInvoices::OFFERED)<p class="wq-nil">تُعرض أحدثُ {{ count($s['offered']) }} فاتورة.</p>@endif
 <form method="POST" action="{{ $act }}" class="wq-invite">@csrf<label>الفاتورة<select class="inp" name="document" required><option value="">اختر</option>@foreach ($s['offered'] as $d)<option value="{{ $d['id'] }}" @selected(old('document') === $d['id'])>{{ $d['no'] }}، {{ $d['total'] }}@if ($d['day'])، {{ $d['day'] }}@endif</option>@endforeach</select></label>
     <label>من أيِّ دفعة<select class="inp" name="term"><option value="">من العقد كلِّه</option>@foreach ($parts as $t)<option value="{{ $t['id'] }}" @selected(old('term') === $t['id'])>{{ $t['label'] }}</option>@endforeach</select></label><button class="btn" name="do" value="link">اربط</button></form>
 @endif</section>
@@ -60,15 +61,15 @@
 <details class="wq-more" id="write" @if (old('quote') !== null || ! $s['terms']) open @endif><summary>اكتب بنداً</summary>
 <form method="POST" action="{{ $act }}" class="sl-task tr-w">@csrf
     <label>النوع <select class="inp" name="kind">@foreach (TermDesk::KINDS as $k => $n)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ $n }}</option>@endforeach</select></label>
-    <label>اسمُه <input class="inp" name="label" maxlength="200" required value="{{ old('label') }}" placeholder="الدفعة الثانية"></label>
-    <label class="wide">نصُّه في العقد <textarea class="inp" name="quote" rows="4" maxlength="2000" required>{{ old('quote') }}</textarea></label>
+    <label>اسمُه <input class="inp" name="label" maxlength="200" required value="{{ hub_str(old('label')) }}" placeholder="الدفعة الثانية"></label>
+    <label class="wide">نصُّه في العقد <textarea class="inp" name="quote" rows="4" maxlength="2000" required>{{ hub_str(old('quote')) }}</textarea></label>
     <label>الملفّ <select class="inp" name="file">@foreach ($s['files'] as $a)<option value="{{ $a['id'] }}" @selected(old('file') === $a['id'])>{{ $a['name'] }}</option>@endforeach</select></label>
-    <label>الصفحة <input class="inp" name="page" inputmode="numeric" maxlength="4" value="{{ old('page') }}"></label>
-    <label class="tr-money">المبلغ <input class="inp" name="amount" inputmode="decimal" maxlength="20" value="{{ old('amount') }}"></label>
+    <label>الصفحة <input class="inp" name="page" inputmode="numeric" maxlength="4" value="{{ hub_str(old('page')) }}"></label>
+    <label class="tr-money">المبلغ <input class="inp" name="amount" inputmode="decimal" maxlength="20" value="{{ hub_str(old('amount')) }}"></label>
     <label class="tr-money">العملة <select class="inp" name="currency"><option value="">اختر</option>@foreach (TermDesk::CURRENCIES as $k)<option value="{{ $k }}" @selected(old('currency') === $k)>{{ $k }}</option>@endforeach</select></label>
     <label class="tr-money">الضريبة <select class="inp" name="tax"><option value="">لا يقولها العقد</option>@foreach (TermDesk::TAX as $k => $n)<option value="{{ $k }}" @selected(old('tax') === $k)>{{ $n }}</option>@endforeach</select></label>
-    <label class="tr-day">الموعد <input class="inp" type="date" name="due_on" value="{{ old('due_on') }}"></label>
-    <label class="tr-days">المهلةُ بالأيام <input class="inp" name="days" inputmode="numeric" maxlength="3" value="{{ old('days') }}"></label>
+    <label class="tr-day">الموعد <input class="inp" type="date" name="due_on" value="{{ hub_str(old('due_on')) }}"></label>
+    <label class="tr-days">المهلةُ بالأيام <input class="inp" name="days" inputmode="numeric" maxlength="3" value="{{ hub_str(old('days')) }}"></label>
     @if ($live)<label>يستبدل <select class="inp" name="replaces"><option value="">لا شيء، بندٌ جديد</option>@foreach ($live as $t)<option value="{{ $t['id'] }}" @selected(old('replaces') === $t['id'])>{{ $t['label'] }}</option>@endforeach</select></label>@endif
     <label class="chk wide"><input type="checkbox" name="by_hand" value="1" @checked(old('by_hand') === '1')> نقلتُ المقطعَ بيدي من ملفٍّ لا يُنسخ نصُّه</label>
     <button class="btn p" name="do" value="write">احفظ البند</button></form></details>
