@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Concerns\FilesWorld;
@@ -52,8 +53,15 @@ class EveryDoorOfAFileIsGuardedTest extends TestCase
 
         $reads = $this->personWith(['v' => 1], [$this->ours], self::BANK);
         $elsewhere = $this->personWith(['v' => 1, 'connect' => 1], [$this->theirs], self::BANK);
+        // ومن حُدّ بمشاريعَ أو بعملاءَ لا يرى ما هو على مستوى الشركة كلِّها، ولو أُعطي دورُه المفتاح. وحسابُ العميل لا يعرف أنّ هنا صفحات
+        [$ofProjects, $ofClients, $client] = array_map(fn (): User => $this->personWith(['v' => 1, 'connect' => 1], [$this->ours], self::BANK), range(1, 3));
+        $ofProjects->role->update(['scope' => 'proj']);
+        $ofClients->update(['clients' => [(string) Str::uuid()]]);
+        $client->update(['account_type' => 'client']);
+        [$ofProjects, $ofClients, $client] = [$ofProjects->fresh(), $ofClients->fresh(), $client->fresh()];
         foreach ($doors as $name => $open) {
-            $open($reads)->assertForbidden();
+            foreach ([$reads, $ofProjects, $ofClients] as $person) $open($person)->assertForbidden();
+            $open($client)->assertNotFound();
             self::assertContains($open($elsewhere)->getStatusCode(), $name === 'sources.files.template' ? [200] : [404], "{$name}: ملفُّ شركةٍ أخرى");
         }
 

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Connect\Contracts\SaysWhetherToRead;
 use App\Support\Connect\Files\Kinds\Kinds;
 use App\Support\Connect\Files\Shapes\Shape;
+use App\Support\Connect\Files\Written\Digits;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Fabric\Intake\Persons;
 use Closure;
@@ -48,6 +49,9 @@ final readonly class Imports
     private const HOURS_LOST = 48;
 
     private const LEAST_WORDS = 3;
+
+    /** يومٌ أو يومان بلا فواصل، ومعهما ساعة: `20260131` و`31012026` و`20260131093000` */
+    private const DAYS = '/^(?:(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|[12]\d|3[01]){2}(?:19|20)\d\d){1,2}(?:(?:[01]\d|2[0-3])(?:[0-5]\d){0,2})?$/D';
 
     public function __construct(private ForAWhile $files, private Takes $takes, private ShapeDesk $shapes, private SaysWhetherToRead $gate) {}
 
@@ -116,12 +120,17 @@ final readonly class Imports
         });
     }
 
-    /** اسمُ الملفّ بلا رقم بطاقةٍ ولا ما يُوصَل به إلى أحد. ورقمُ الحساب يذهب منه متى قُرئ الكشفُ وعُرف ({@see Looks}) */
+    /**
+     * اسمُ الملفّ بلا رقم بطاقةٍ ولا ما يُوصَل به إلى أحد. وكثيراً ما يحمل رقمَ الحساب، والجدولُ لا يقول أيُّ رقمٍ هو: فما طال
+     * من أرقامه وليس يوماً ولا ساعةً يبقى آخرُه. وما فُصلت خاناتُه يذهب متى قُرئ الكشفُ وعُرف حسابُه ({@see Looks})
+     */
     private static function nameOf(string $name): string
     {
         $end = preg_match('/\.[A-Za-z0-9]{1,5}$/D', $name, $found) === 1 ? $found[0] : '';
+        $said = Persons::withoutThem(Unwelcome::without(mb_substr($name, 0, mb_strlen($name) - strlen($end))), isNumber: true);
+        $said = preg_replace_callback('/[0-9٠-٩۰-۹]{7,}/u', static fn (array $one): string => preg_match(self::DAYS, $digits = Digits::of($one[0])) === 1 ? $one[0] : '****' . substr($digits, -4), $said) ?? $said;
 
-        return mb_substr(Persons::withoutThem(Unwelcome::without(mb_substr($name, 0, mb_strlen($name) - strlen($end))), isNumber: true), 0, 255 - strlen($end)) . $end;
+        return mb_substr($said, 0, 255 - strlen($end)) . $end;
     }
 
     /** @param  array<string, mixed>  $told */

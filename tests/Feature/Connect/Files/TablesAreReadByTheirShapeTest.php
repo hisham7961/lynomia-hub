@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\FilesWorld;
 use Tests\TestCase;
 
@@ -443,6 +444,22 @@ class TablesAreReadByTheirShapeTest extends TestCase
         self::assertSame([ConnectImport::LET_GO, 'not_taken_in_time', null], array_values($import->refresh()->only(['state', 'state_why', 'file_path'])));
         self::assertNotNull($import->file_gone_at);
         self::assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    /** يُسمّي بنكٌ جدولَه برقم الحساب، ولا يقول الجدولُ أيُّ رقمٍ هو. فيُعرف من طوله، وتبقى الأيّامُ والأعدادُ القصيرة */
+    #[Test]
+    #[TestWith(['0100200300.csv', '****0300.csv'])]
+    #[TestWith(['حساب ٠١٠٠٢٠٠٣٠٠ يناير.csv', 'حساب ****0300 يناير.csv'])]
+    #[TestWith(['export-1002003.csv', 'export-****2003.csv'])]
+    #[TestWith(['orders_20260101_20260131.csv', 'orders_20260101_20260131.csv'])]
+    #[TestWith(['orders 2026010120260131.csv', 'orders 2026010120260131.csv'])]
+    #[TestWith(['orders-31012026.csv', 'orders-31012026.csv'])]
+    #[TestWith(['orders 20260131093000 (2).csv', 'orders 20260131093000 (2).csv'])]
+    #[TestWith(['INV-2026-000123.csv', 'INV-2026-000123.csv'])]
+    #[TestWith(["Export\xC3( 0100200300.csv", 'Export?( ****0300.csv'])]
+    public function a_long_number_in_the_name_of_a_file_is_known_by_its_last_four(string $name, string $kept): void
+    {
+        self::assertSame($kept, $this->bring($this->fileSource($this->ours), $name, "Date,Amount\n2026-01-05,5.250\n")->file_name);
     }
 
     #[Test]
