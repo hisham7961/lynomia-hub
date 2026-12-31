@@ -7,7 +7,11 @@ use App\Support\Insights\Books\BooksScreen;
 use App\Support\Insights\Commerce\StockScreen;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\Tax\RecordedTax;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Commerce\OrderMargins;
 use App\Support\Metrics\Commerce\PerRequest;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
 
 /**
@@ -48,6 +52,9 @@ final class ReportCatalogue
         $money = ['company', 'period', 'compare'];
         $list = [
             new ReportDefinition('profit', 'قائمة الدخل', 'كم ربحنا في الدفاتر، وما الذي أكل الإيراد؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', $money, 'entries', ['ربح', 'خسارة', 'دخل', 'أرباح وخسائر', 'إيراد', 'مصروفات', 'profit', 'income statement', 'p&l']),
+            new ReportDefinition('expense_kinds', 'المصروفات بأنواعها', 'فيمَ صُرف المال، وكم منه لم يُصنَّف؟', 'دفاترُ أودو المرحّلة وتصنيفُ حساباتها', 'money', 'companybooks.statement', 'books', $money, 'entries', ['مصروفات', 'أنواع', 'تصنيف', 'إيجار', 'رواتب', 'تسويق', 'expenses by kind', 'expense category'], feature: GivenKinds::FEATURE),
+            new ReportDefinition('income_kinds', 'الإيرادات بأنواعها', 'ممَّ جاء الإيراد، وكم منه لم يُصنَّف؟', 'دفاترُ أودو المرحّلة وتصنيفُ حساباتها', 'money', 'companybooks.statement', 'books', $money, 'entries', ['إيرادات', 'أنواع', 'تصنيف', 'خدمات', 'اشتراكات', 'revenue by kind'], feature: GivenKinds::FEATURE),
+            new ReportDefinition(RecordedTax::SHEET, 'الضريبة المسجَّلة', 'كم ضريبةً سُجّلت في الدفاتر، ولأيِّ مجموعة؟', 'سطورُ الضريبة المرحّلة في دفتر أودو', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ضريبة', 'ضرائب', 'القيمة المضافة', 'مجموعات الضريبة', 'vat', 'tax'], feature: RecordedTax::FEATURE),
             new ReportDefinition('balance', 'الميزانية العموميّة', 'ما للشركة وما عليها في نهاية يوم؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ميزانية', 'أصول', 'التزامات', 'حقوق الملكية', 'balance sheet'], cash: true, atDay: true),
             new ReportDefinition('trial', 'ميزان المراجعة', 'ما رصيدُ كلِّ حسابٍ وما تحرّك فيه؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['ميزان', 'حسابات', 'مدين', 'دائن', 'trial balance'], cash: true),
             new ReportDefinition('cashflow', 'حركة النقد', 'ما الذي زاد النقدَ وما الذي نقّصه؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.statement', 'books', ['company', 'period'], 'entries', ['تدفقات نقدية', 'سيولة', 'نقد', 'cash flow'], cash: true),
@@ -57,6 +64,7 @@ final class ReportCatalogue
             new ReportDefinition('cash', 'النقد في الدفتر', 'كم في الصندوق والبنوك دفتريّاً؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.index', 'books', ['company', 'period'], 'entries', ['بنوك', 'صندوق', 'رصيد', 'سيولة', 'cash'], cash: true, atDay: true),
             new ReportDefinition('sales_confirmed', 'المبيعات المؤكدة', 'كم بعنا، وما الذي صنع الفرق؟', 'أوامرُ البيع في أودو', 'sales', 'companysales.index', 'sales', [...$money, 'by'], 'fin', ['مبيعات', 'بيع', 'أوامر', 'منتجات', 'قناة', 'sales']),
             new ReportDefinition('sales_invoiced', 'صافي المبيعات المفوترة', 'كم فوترنا بعد المرتجعات؟', 'فواتيرُ أودو', 'sales', 'companysales.index', 'sales', [...$money, 'by'], 'fin', ['مبيعات', 'فواتير', 'مرتجعات', 'invoiced']),
+            new ReportDefinition('order_margin', 'هامش أوامر البيع', 'كم بقي من كلِّ أمرٍ بعد تكلفته، وأيُّها ناقصُ التكلفة؟', 'أوامرُ البيع في أودو وتكلفةُ بنودها', 'sales', 'pricing', 'sales', ['company', 'period'], 'fin', ['هامش', 'ربح الطلب', 'تكلفة', 'خسارة', 'margin'], feature: OrderMargins::FEATURE),
             new ReportDefinition('classes', 'الأصناف بحصّتها من المبيعات', 'أيُّ الأصناف يصنع المبيعات؟', 'أوامرُ البيع في أودو', 'sales', 'companysales.classes', 'sales', ['company'], 'fin', ['أصناف', 'منتجات', 'الأكثر مبيعا', 'abc']),
             new ReportDefinition('customers', 'شرائح العملاء', 'من عملاؤنا، وكم يشتري كلُّ نوعٍ منهم؟', 'أوامرُ البيع في أودو', 'sales', 'companycustomers.index', 'sales', ['company'], 'fin', ['عملاء', 'شرائح', 'rfm', 'customers']),
             new ReportDefinition('lapsed', 'عملاء توقّفوا عن الشراء', 'من نخسره من العملاء المنتظمين؟', 'أوامرُ البيع في أودو', 'sales', 'companycustomers.index', 'sales', ['company'], 'fin', ['عملاء', 'توقفوا', 'خسارة العملاء', 'churn'], names: true),
@@ -93,8 +101,8 @@ final class ReportCatalogue
         // شركاتُ كلِّ مجالٍ مرّةً لا لكلِّ تقرير
         $has = $out = [];
         foreach (self::runnable() as $k => $d) {
-            $has[(string) $d->area] ??= self::hasCompany($u, $d);
-            if ($has[(string) $d->area] && self::shows($u, $d)) $out[$k] = $d;
+            $has[$d->area . $d->feature] ??= self::hasCompany($u, $d);
+            if ($has[$d->area . $d->feature] && self::shows($u, $d)) $out[$k] = $d;
         }
 
         return $out;
@@ -111,7 +119,7 @@ final class ReportCatalogue
         return PerRequest::once("reports:{$u->id}:" . md5((string) json_encode([$u->role, $u->companies])), function () use ($u) {
             $of = $out = [];
             foreach (self::runnable() as $k => $d) {
-                if (self::shows($u, $d) && ($of[(string) $d->area] ??= self::companies($u, $d)) !== []) $out[$k] = $of[(string) $d->area];
+                if (self::shows($u, $d) && ($of[$d->area . $d->feature] ??= self::companies($u, $d)) !== []) $out[$k] = $of[$d->area . $d->feature];
             }
 
             return $out;
@@ -164,12 +172,14 @@ final class ReportCatalogue
     /** الشركاتُ التي يُقرأ لها هذا التقرير @return array<string, string> */
     public static function companies(User $u, ReportDefinition $d): array
     {
-        return match ($d->area) {
+        $all = match ($d->area) {
             'books' => BooksScreen::companies($u),
             'stock' => StockScreen::companies($u),
             'sales' => SalesScreen::companies($u),
             default => [],
         };
+
+        return $d->feature === null ? $all : array_intersect_key($all, array_flip(CompanyFeatures::onlyEnabled($d->feature, array_map('strval', array_keys($all)))));
     }
 
     private static function opens(User $u, ReportDefinition $d): bool
@@ -179,12 +189,17 @@ final class ReportCatalogue
 
     private static function hasCompany(User $u, ReportDefinition $d): bool
     {
-        return ($d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u)) !== [];
+        $all = $d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u);
+
+        return ($d->feature === null ? $all : CompanyFeatures::onlyEnabled($d->feature, $all)) !== [];
     }
 
-    /** ما يكشف رصيدَ البنوك أو أسماءَ العملاء لا يُعرض على من حُجبا عنه */
+    /** ما يكشف رصيدَ البنوك أو التكلفةَ أو أسماءَ العملاء لا يُعرض على من حُجبا عنه */
     private static function shows(User $u, ReportDefinition $d): bool
     {
+        if ($d->feature === RecordedTax::FEATURE && ! Books::seesTax($u)) return false;
+        if ($d->feature === OrderMargins::FEATURE && OrderMargins::denied($u) !== null) return false;
+
         return (! $d->cash || Books::seesCash($u)) && (! $d->names || MirrorScope::seesCustomers($u));
     }
 

@@ -58,6 +58,17 @@ class AskDataQualityToolTest extends AskReadyCase
         $this->actingAs($this->asker)->get($m[0]['source'])->assertOk()->assertSee('توقّف التحديث')->assertSee('2026-12-29 09:00');
     }
 
+    public function test_ما_لا_يطابق_أودو_يُسمّى_ولو_طابق_سواه(): void
+    {
+        $src = \App\Models\Mirror\OdooCompany::where('company_id', $this->alpha->id)->firstOrFail();
+        $check = fn (string $measure, string $status) => \Illuminate\Support\Facades\DB::table('odoo_checks')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'connection_id' => $src->connection_id, 'odoo_company_id' => $src->id,
+            'measure' => $measure, 'from_day' => '2026-11-01', 'to_day' => '2026-11-30', 'status' => $status, 'checked_at' => now()]);
+        $check('orders', 'agrees');
+        $this->assertSame('لا فرقَ حقيقيّ', $this->parts($this->asker)['أوامر البيع']['match_with_odoo']);
+        $check('ledger', 'differs');
+        $this->assertStringStartsWith('لا يطابق: ', $this->parts($this->asker)['الدفتر والتسويات']['match_with_odoo']);
+    }
+
     public function test_لا_يرى_شركةَ_غيره_ولا_مجالاً_ليس_له(): void
     {
         $this->assertStringNotContainsString('باء', json_encode($this->parts($this->asker), JSON_UNESCAPED_UNICODE));

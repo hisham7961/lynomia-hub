@@ -21,6 +21,9 @@ final class MirrorScope
 {
     public const FEATURE = 'sources.odoo_mirror';
 
+    /** @var array<string, list<string>>|null */
+    private static ?array $held = null;
+
     /**
      * ما فوق المبيعات: لكلِّ مجالٍ قدرتُه لكلِّ شركة، ووحداتُ Hub التي يلزم رؤيتُها فوق شرط المبيعات.
      * الدفترُ يقول كلَّ شيءٍ عن الشركة، فلا يكفيه إذنُ المستندات الماليّة.
@@ -94,6 +97,33 @@ final class MirrorScope
      * @return list<string>
      */
     public static function hubCompanies(?User $u, ?array $only = null): array
+    {
+        if (self::$held !== null) return self::$held[($u->id ?? '-') . '|' . json_encode($only)] ??= self::companiesOf($u, $only);
+
+        return self::companiesOf($u, $only);
+    }
+
+    /**
+     * سؤالٌ واحدٌ يتكرّر في حلقةِ قراءةٍ واحدة: يُجاب مرّةً ما دامت، ثمّ يُنسى. لا يُلفّ به ما يكتب أو يبدّل صلاحية.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $loop
+     * @return T
+     */
+    public static function during(callable $loop): mixed
+    {
+        if (self::$held !== null) return $loop();
+        self::$held = [];
+        try {
+            return $loop();
+        } finally {
+            self::$held = null;
+        }
+    }
+
+    /** @param list<string>|null $only @return list<string> */
+    private static function companiesOf(?User $u, ?array $only): array
     {
         if (self::denied($u) !== null) return [];
         $allowed = hub_company_ids($u);

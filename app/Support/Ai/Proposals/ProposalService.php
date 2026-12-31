@@ -54,6 +54,10 @@ final class ProposalService
         'contract_duties' => ['module' => 'contracts', 'field' => '', 'label' => 'التزامات مستخرجة من عقد', 'action' => \App\Support\Insights\Duties\ContractDuties::class, 'pick' => true],
         'cash_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة النقد القادم', 'action' => \App\Support\Insights\Planning\CashFollowUp::class],
         'budget_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة متابعة مصروف مقابل موازنته', 'action' => \App\Support\Insights\Planning\BudgetFollowUp::class],
+        'change_books_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة مراجعة ما تغيّر في الدفاتر', 'action' => \App\Support\Insights\Changes\BooksChangeFollowUp::class],
+        'change_customers_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة مراجعة الاعتماد على عميل', 'action' => \App\Support\Insights\Changes\CustomerChangeFollowUp::class],
+        'change_sales_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة مراجعة الاعتماد على صنف', 'action' => \App\Support\Insights\Changes\SalesChangeFollowUp::class],
+        'change_purchases_followup' => ['module' => 'companies', 'field' => '', 'label' => 'مهمة مراجعة أسعار الشراء والموردين', 'action' => \App\Support\Insights\Changes\PurchaseChangeFollowUp::class],
         'workforce_followup' => ['module' => 'tasks', 'field' => '', 'label' => 'مهمة متابعة من موظف رقمي', 'action' => \App\Support\Ai\Workforce\FollowUp::class],
     ];
 

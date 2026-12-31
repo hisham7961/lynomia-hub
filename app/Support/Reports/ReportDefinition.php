@@ -27,6 +27,7 @@ final readonly class ReportDefinition
         public bool $cash = false,       // يُستخرج منه رصيدُ البنوك
         public bool $names = false,      // لا معنى له بلا أسماء العملاء
         public bool $atDay = false,      // رصيدٌ في نهاية يوم، لا حركةُ فترة
+        public ?string $feature = null,  // قدرةٌ فوق مجال مصدره: لا يظهر إلا لشركةٍ فُعّلت لها
     ) {
     }
 

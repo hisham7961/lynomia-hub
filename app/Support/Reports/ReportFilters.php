@@ -47,10 +47,11 @@ final readonly class ReportFilters
             $in = ['period' => 'custom', 'from' => $r->from(), 'to' => $r->to(), 'span' => $r->kind] + $in;
         }
         $p = $d->area === 'books' ? BooksScreen::filters($in, $companies, $default)
-            : SalesScreen::filters(['metric' => self::METRICS[$d->key]] + $in, $companies, $default, MirrorScope::seesCustomers($u));
+            : SalesScreen::filters(['metric' => self::METRICS[$d->key] ?? MetricRegistry::CONFIRMED] + $in, $companies, $default, MirrorScope::seesCustomers($u));
         if ($p === null) return null;
         $f = $p['f'];
         if (! $d->takes('compare')) unset($f['compare']);
+        if (! $d->takes('by')) unset($f['by']);
         unset($f['metric']);
 
         return new self($companies, $f['company'], $f, $p['range'], $p['bad']);

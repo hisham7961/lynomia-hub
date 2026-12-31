@@ -559,5 +559,10 @@ return [
         'hub_market_entry' => 'confidential',         // خطةُ دخولٍ وأسبابُ قرارها
         'hub_improvements' => 'confidential',         // قد يكون مقياسُه رقماً ماليّاً
         'hub_processes' => 'internal',
+        'hub_source_check' => 'internal',             // رقمان لشهرٍ وفرقُهما
+        'hub_closed_periods' => 'internal',
+        'hub_exchange_rates' => 'internal',
+        'hub_books_findings' => 'confidential',       // سببُ القرار كما كُتب، وقد يسمّي طرفاً
+        'hub_company_changes' => 'confidential',      // قد يسمّي عميلاً أو مورّداً وما دُفع له
     ],
 ];

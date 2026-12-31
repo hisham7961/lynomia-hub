@@ -44,6 +44,7 @@ class FeatureKeysAreRegisteredTest extends TestCase
             "MirrorScope::AREAS[\$area]['feature']" => $areas,
             'self::KINDS[$cat]' => array_values(Written::KINDS),
             '$this->feature()' => $watches,
+            '$d->feature' => array_values(array_filter(array_column((new \ReflectionMethod(\App\Support\Reports\ReportCatalogue::class, 'runnable'))->invoke(null), 'feature'))),
         ];
     }
 

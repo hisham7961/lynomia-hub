@@ -5,6 +5,7 @@ namespace App\Support\Finance;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
+use App\Support\Finance\Closing\PeriodLock;
 use App\Support\Platform\SchemaCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,7 +36,7 @@ use Illuminate\Validation\ValidationException;
  *  - **قيدُ تدقيقٍ واحد** بفعل `ترحيل قيد` لكلّ ترحيل — آلياً كان أو يدوياً.
  *  - **ختمُ الترحيل** `meta.posted_at` (و`posted_by` لليدويّ).
  *
- * **وقفلُ الفترة** تاريخٌ واحد (`finance.closed_through`): الآليُّ المؤرَّخُ داخله ينتقل إلى أوّل يومٍ
+ * **وقفلُ الفترة** تاريخٌ واحد (`closedThrough`: إعدادُ `finance.closed_through` وإقفالُ الشركة بتوقيعين): الآليُّ المؤرَّخُ داخله ينتقل إلى أوّل يومٍ
  * مفتوح ويقول تاريخَه الأصليّ (`openDate`)، واليدويُّ يُرفض (`guard`).
  */
 final class JournalPosting
@@ -89,18 +90,19 @@ final class JournalPosting
             ->orderBy('id')->value('id');
     }
 
-    /** آخرُ يومٍ مقفل، أو null */
-    public static function closedThrough(): ?string
+    /** آخرُ يومٍ مقفل، أو null: الأبعدُ من تاريخ الإعداد لكلِّ الشركات وما أقفلته هذه الشركةُ بتوقيعين (`Closings`) */
+    public static function closedThrough(?string $companyId = null): ?string
     {
         $d = trim((string) setting('finance.closed_through', ''));
+        $all = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1 ? $d : null;
 
-        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1 ? $d : null;
+        return max($all ?? '', PeriodLock::through($companyId) ?? '') ?: null;
     }
 
     /** تاريخُ القيد الآليّ: كما هو، أو أوّلُ يومٍ مفتوحٍ إن وقع في فترةٍ مقفلة */
-    public static function openDate(string $day): string
+    public static function openDate(string $day, ?string $companyId = null): string
     {
-        $closed = self::closedThrough();
+        $closed = self::closedThrough($companyId);
 
         return $closed !== null && $day <= $closed ? CarbonImmutable::parse($closed)->addDay()->toDateString() : $day;
     }
@@ -190,7 +192,7 @@ final class JournalPosting
 
         $src = self::sourceAttrs($source);
         $day = CarbonImmutable::parse($entryAttrs['date'] ?? now())->toDateString();
-        if (($open = self::openDate($day)) !== $day) {
+        if (($open = self::openDate($day, ($c = $entryAttrs['company_id'] ?? null) === null ? null : (string) $c)) !== $day) {
             $entryAttrs['description'] = trim(($entryAttrs['description'] ?? '') . " (تاريخُه {$day} في فترةٍ مقفلة)");
         }
 
@@ -281,7 +283,7 @@ final class JournalPosting
                 . ' ≠ دائن ' . self::fmt($c) . ' — أضف سطورَه أولاً']);
         }
 
-        $closed = self::closedThrough();
+        $closed = self::closedThrough($m->company_id === null ? null : (string) $m->company_id);
         if ($closed !== null && $m->date !== null && $m->date->toDateString() <= $closed) {
             throw ValidationException::withMessages(['date' => "الدفاتر مقفلة حتى {$closed}. اختر تاريخاً بعده للقيد"]);
         }

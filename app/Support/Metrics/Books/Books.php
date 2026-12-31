@@ -30,6 +30,7 @@ final class Books
     public const AREA = 'books';
 
     public const NAMES = [
+        Tax\RecordedTax::SHEET => ['الضريبة المسجَّلة', 'مجموعُ سطور الضريبة المرحّلة في دفتر أودو بمجموعاتها، بتاريخ القيد وبعملة دفاتر الشركة، والمرتجعاتُ مطروحة. لا تُحسب نسبةٌ هنا، وليس هذا إقراراً ضريبيّاً. ولا يُصحَّح شيء: ما يختلف يُسمّى بفرقه.'],
         'profit' => ['الربح في الدفاتر', 'إيرادُ الدفاتر ناقصَ التكلفة والمصروفات، من القيود المرحّلة وحدها وبتاريخ القيد، بعملة دفاتر الشركة. وليس ما قُبض.'],
         'balance' => ['الميزانية العموميّة', 'أرصدةُ الحسابات من أوّل قيدٍ حتى نهاية اليوم. وأودو لا يُقفل السنةَ بقيد، فنتيجةُ الإيرادات والمصروفات تدخل حقوقَ الملكيّة بسطرين: ما قبل السنة الماليّة وما فيها.'],
         'trial' => ['ميزان المراجعة', 'لكلِّ حسابٍ رصيدُه أوّلَ الفترة وما تحرّك فيها ورصيدُه آخرَها. الرصيدُ مدينٌ ناقص دائن، فالدائنُ سالب.'],
@@ -57,6 +58,7 @@ final class Books
         public readonly bool $names,
         public readonly bool $cash,
         public readonly bool $people,
+        public readonly bool $taxes = true,
     ) {
     }
 
@@ -71,18 +73,24 @@ final class Books
     public static function for(?User $u, string $companyId): self
     {
         $why = MirrorScope::deniedArea(self::AREA, $u);
-        if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false, false, false);
+        if ($why !== null) return new self($companyId, new Collection(), new Ledger(new Collection()), 'KWD', Unavailable::NOT_PERMITTED, $why, false, false, false, false);
 
         $sources = MirrorScope::areaSources(self::AREA, $u, [$companyId]);
 
         return self::over($companyId, $sources, MirrorScope::seesCustomers($u), self::seesCash($u), $u !== null && hub_field_mode($u, 'hr', 'salary') !== 'hide',
-            RemovedSource::codeFor($u, $companyId, $sources, Unavailable::NO_BOOKS, self::AREA));
+            RemovedSource::codeFor($u, $companyId, $sources, Unavailable::NO_BOOKS, self::AREA), self::seesTax($u));
     }
 
     /** أيرى رصيدَ البنوك؟ الحقلُ نفسُه في وحدة «البنوك» */
     public static function seesCash(?User $u): bool
     {
         return $u !== null && hub_field_mode($u, 'banks', 'balance') !== 'hide';
+    }
+
+    /** أيرى مبلغَ الضريبة؟ الحقلُ نفسُه في المستندات الماليّة */
+    public static function seesTax(?User $u): bool
+    {
+        return $u !== null && hub_field_mode($u, 'fin', 'tax') !== 'hide';
     }
 
     /** للعمل المجدول بلا مستخدم، وبلا أسماء. الناتجُ لا يُعرض إلا على من يجتاز `MirrorScope` لهذه الشركة. */
@@ -94,10 +102,10 @@ final class Books
     }
 
     /** @param Collection<int, OdooCompany> $sources @param string $none ما يُقال حين لا دفاتر */
-    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people, string $none): self
+    private static function over(string $companyId, Collection $sources, bool $names, bool $cash, bool $people, string $none, bool $taxes = true): self
     {
         $ledger = new Ledger($sources);
-        $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names, $cash, $people);
+        $make = fn (?string $currency, ?string $stop, ?string $detail = null) => new self($companyId, $sources, $ledger, $currency ?? 'KWD', $stop, $detail, $names, $cash, $people, $taxes);
         if ($sources->isEmpty()) return $make(null, $none);
 
         $codes = array_map(fn (string $c) => CurrencyCode::iso($c), $ledger->currencies() ?: $sources->pluck('currency_code')->map('strval')->unique()->values()->all());

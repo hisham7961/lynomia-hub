@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Support\Metrics\Books\Tax;
+
+use App\Models\Mirror\OdooCompany;
+use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\Ledger;
+use App\Support\Metrics\DateRange;
+use App\Support\Metrics\Unavailable;
+use App\Support\Money\CurrencyCode;
+use App\Support\Money\Money;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Counted;
+use App\Support\Sources\Odoo\ReadModels;
+use Brick\Math\BigDecimal;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * **الضريبةُ كما سُجّلت في الدفاتر، بمجموعاتها** — مجموعُ سطور الضريبة التي رحّلها أودو. لا تُطبَّق نسبة، ولا يُقال ما
+ * يطلبه القانون: هذا ما كُتب. ومستندٌ تخالف ضريبتُه سطورَه يُسمّى بفرقه، ولا يُصحَّح هنا ولا هناك.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Reporting/Statements/RecordedTax.php و Domain/Tax/TaxConsistency.php
+ */
+final class RecordedTax
+{
+    public const FEATURE = 'books.recorded_tax';
+    public const SHEET = 'recorded_tax';
+    public const NAMED = 20;
+
+    /** الجانبُ ⇒ [عنوانُه، مجموعُه] */
+    private const SIDES = [
+        'sale' => ['ضريبةُ المبيعات المسجَّلة', 'مجموعُ ضريبة المبيعات المسجَّلة'],
+        'purchase' => ['ضريبةُ المشتريات المسجَّلة', 'مجموعُ ضريبة المشتريات المسجَّلة'],
+        'other' => ['سطورُ ضريبةٍ في قيودٍ أخرى', 'مجموعُها، دائنٌ ناقص مدين'],
+    ];
+
+    public static function on(Books $b): bool
+    {
+        return $b->taxes && CompanyFeatures::onlyEnabled(self::FEATURE, [$b->companyId]) !== [];
+    }
+
+    /** @return array<string, mixed> بشكل `Statements` نفسِه */
+    public static function of(Books $b, DateRange $range): array
+    {
+        if (! self::on($b)) throw new \InvalidArgumentException('الضريبةُ المسجَّلةُ ليست لهذا القارئ في هذه الشركة');   // الأبوابُ تسأل قبلُ
+        $w = $b->during('books', $range);
+        $out = $b->frame(self::SHEET, $w) + ['columns' => ['amount' => 'المبلغ'], 'figures' => null, 'gaps' => [], 'lines' => []];
+        if ($w->stop !== null) return $out;
+        if (! self::read($b)) return ['state' => Unavailable::NEVER_SYNCED, 'reason' => 'لم يُعَد استيرادُ الدفتر بأسماء الضرائب بعد، فالرقمُ مجهولٌ لا صفر'] + $out;
+
+        if (! self::named($b)) return ['state' => Unavailable::NEVER_SYNCED, 'reason' => 'على الفواتير ضريبة، ولم يُرسل أودو اسمَها على سطور الدفتر. الرقمُ مجهولٌ لا صفر'] + $out;
+
+        [$from, $to] = [$w->range->from(), $w->range->to()];
+        /** @var array<string, array<string, array{0: BigDecimal, 1: int}>> $by */
+        $by = [];
+        foreach ($b->ledger->sources as $s) {
+            $side = "case when l.move_type like 'out_%' then 'sale' when l.move_type like 'in_%' then 'purchase' else 'other' end";
+            // المجموعةُ برقمها في حسابها، واسمُها يُعرض: مجموعتان باسمٍ واحدٍ في اتصالَين سطرٌ واحد
+            foreach (self::taxed($s)->where('l.entry_day', '>=', $from)->where('l.entry_day', '<', Ledger::after($to))->groupBy(DB::raw($side), 'l.tax_group_odoo_id')->orderBy('l.tax_group_odoo_id')
+                ->selectRaw("{$side} as side, l.tax_group_odoo_id as grp, max(l.tax_group_name) as name, count(*) as n, sum(" . Ledger::exactly('l.credit - l.debit') . ') as amount')->get() as $r) {
+                $v = Ledger::decimal($r->amount);
+                $name = $r->grp === null ? '' : (string) ($r->name ?? "مجموعة {$r->grp}");
+                [$had, $n] = $by[(string) $r->side][$name] ?? [BigDecimal::zero(), 0];
+                $by[(string) $r->side][$name] = [$had->plus($r->side === 'purchase' ? $v->negated() : $v), $n + (int) $r->n];
+            }
+        }
+
+        $lines = $sum = [];
+        foreach (self::SIDES as $side => [$heading, $total]) {
+            $sum[$side] = BigDecimal::zero();
+            if ($side === 'other' && ! isset($by[$side])) continue;
+            $lines[] = self::line("heading:{$side}", 'heading', $heading);
+            $of = $by[$side] ?? [];
+            uksort($of, fn ($x, $y) => [$x === '', (string) $x] <=> [$y === '', (string) $y]);
+            foreach ($of as $name => [$v, $n]) {
+                $sum[$side] = $sum[$side]->plus($v);
+                $lines[] = self::line("group:{$side}:" . substr(sha1((string) $name), 0, 12), 'account', $name === '' ? 'بلا مجموعةٍ في أودو' : (string) $name, $b->text($v), Counted::of($n, 'entry_line'));
+            }
+            $lines[] = self::line("total:{$side}", 'total', $total, $b->text($sum[$side]));
+        }
+
+        ['asked' => $asked, 'off' => $off, 'rows' => $rows] = self::differences($b, $from, $to);
+        $gaps = [];
+        if ($rows !== []) {
+            $lines[] = self::line('heading:differs', 'heading', 'مستنداتٌ لا توافق ضريبتُها سطورَ قيدها');
+            foreach ($rows as $r) $lines[] = ['amounts' => []] + self::line('doc:' . $r['id'], 'gap', $r['name'], null, $r['said']);   // مبلغاه بعملته في وصفه، لا في عمود عملة الدفاتر
+            $gaps[] = ['code' => 'tax_differs', 'amount' => null, 'open' => null, 'text' => 'مستنداتٌ ضريبتُها غيرُ ما في سطور قيدها، عددُها ' . $off . ' من ' . $asked . '. تُصحَّح في أودو لا هنا.'];
+        }
+
+        return ['figures' => array_map(fn (BigDecimal $v) => $b->text($v), $sum) + ['documents' => $asked, 'differ' => $off], 'gaps' => $gaps, 'lines' => $lines] + $out;
+    }
+
+    /** أقُرئت سطورُ الدفتر كلُّها بحقول الضريبة؟ إعادةُ قراءةٍ لم تنتهِ تعطي بعضَ الضريبة، وبعضُها رقمٌ كاذب */
+    public static function read(Books $b): bool
+    {
+        if (! hub_has_col('odoo_ledger_lines', 'tax_odoo_id')) return false;
+        foreach ($b->ledger->sources as $s) {
+            $c = DB::table('odoo_sync_cursors')->where('connection_id', $s->connection_id)->whereIn('entity', ['ledger@' . $s->odoo_id, 'ledger'])->orderByDesc('entity')
+                ->first(['transform_version', 'cursor_write_utc', 'window_from_utc']);
+            if ($c === null || (int) $c->transform_version < ReadModels::version('ledger') || ($c->cursor_write_utc !== null && $c->window_from_utc === null)) return false;
+        }
+
+        return true;
+    }
+
+    /** أتُعرف سطورُ الضريبة؟ قُرئت، وما عليه ضريبةٌ من الفواتير له سطرٌ باسمها */
+    public static function named(Books $b): bool
+    {
+        if (! self::read($b)) return false;
+        foreach ($b->ledger->sources as $s) {
+            if (! self::taxed($s)->exists() && DB::table('odoo_invoices')->where('odoo_company_id', $s->id)->where('state', 'posted')->whereNull('removed_at')->where('amount_tax', '<>', 0)->exists()) return false;
+        }
+
+        return true;
+    }
+
+    private static function taxed(OdooCompany $s): Builder
+    {
+        return Ledger::posted($s)->whereNotNull('l.tax_odoo_id');
+    }
+
+    /**
+     * ضريبةُ رأس المستند مقابلَ سطور الضريبة في قيده، بعملة المستند. يُسمح بأصغر وحدةٍ لكلِّ سطر: أودو يقرّب كلَّ سطر.
+     *
+     * @return array{asked: int, off: int, rows: list<array{id: string, name: string, said: string}>}
+     */
+    private static function differences(Books $b, string $from, string $to): array
+    {
+        $asked = $off = 0;
+        $rows = [];
+        foreach ($b->ledger->sources as $s) {
+            $docs = DB::table('odoo_invoices as i')->where('i.odoo_company_id', $s->id)->where('i.state', 'posted')->whereNull('i.removed_at')->where('i.invoice_day', '>=', $from)->where('i.invoice_day', '<', Ledger::after($to));
+            $asked += (clone $docs)->count();
+            // للمستند موجبٌ في نوعيه: البيعُ دائنٌ ومرتجعُه مدين، والشراءُ عكسُه
+            $sums = self::taxed($s)->groupBy('l.move_odoo_id')->selectRaw('l.move_odoo_id as move, count(*) as n, sum(' . Ledger::exactly('coalesce(l.document_amount, l.debit - l.credit)') . ') as tax')
+                ->whereIn('l.move_odoo_id', (clone $docs)->select('i.odoo_id'));
+            $signed = "case when i.move_type in ('out_invoice', 'out_receipt', 'in_refund') then -coalesce(t.tax, 0) else coalesce(t.tax, 0) end";
+            $differ = $docs->leftJoinSub($sums, 't', 't.move', '=', 'i.odoo_id')->whereRaw('abs((' . $signed . ') - ' . Ledger::exactly('i.amount_tax') . ') > ' . Ledger::exactly('0.001') . ' * coalesce(t.n, 0)');
+            foreach ($differ->orderByDesc('i.invoice_day')->orderByDesc('i.odoo_id')->selectRaw('i.odoo_id, i.name, i.currency_code, i.amount_tax, t.n, ' . $signed . ' as tax')->cursor() as $r) {
+                $gap = Ledger::decimal($r->tax)->minus((string) $r->amount_tax)->abs();
+                if ($gap->isLessThanOrEqualTo(BigDecimal::ofUnscaledValue(1, CurrencyCode::decimals((string) $r->currency_code))->multipliedBy((int) $r->n))) continue;
+                $off++;
+                if (count($rows) >= self::NAMED) continue;
+                $said = fn (mixed $v) => Money::of($v, (string) $r->currency_code)->forHumans() . ' ' . CurrencyCode::label((string) $r->currency_code);
+                $rows[] = ['id' => (string) $r->odoo_id, 'name' => (string) ($r->name ?: "مستند {$r->odoo_id}"), 'said' => 'في المستند ' . $said((string) $r->amount_tax) . '، وفي قيده ' . ($r->n === null ? 'لا سطرَ ضريبة' : $said(Ledger::decimal($r->tax))) . '، والفرقُ ' . $said($gap)];
+            }
+        }
+
+        return ['asked' => $asked, 'off' => $off, 'rows' => $rows];
+    }
+
+    /** @return array<string, mixed> */
+    private static function line(string $key, string $level, string $label, ?string $amount = null, ?string $note = null): array
+    {
+        return ['key' => $key, 'level' => $level, 'label' => $label, 'code' => null, 'note' => $note, 'amounts' => $level === 'heading' ? [] : ['amount' => $amount], 'open' => null];
+    }
+}

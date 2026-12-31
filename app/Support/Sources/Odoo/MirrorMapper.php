@@ -195,7 +195,12 @@ final class MirrorMapper
             ...$this->amounts($r, ['debit', 'credit']),
             'document_currency' => OdooValue::currency($r['currency_id'] ?? null),
             'document_amount' => OdooValue::decimal($r['amount_currency'] ?? null),
-        ];
+        ] + (hub_has_col('odoo_ledger_lines', 'tax_odoo_id') ? [
+            'tax_odoo_id' => OdooValue::id($r['tax_line_id'] ?? null),
+            'tax_name' => OdooValue::string($r['tax_line_id'] ?? null),
+            'tax_group_odoo_id' => OdooValue::id($r['tax_group_id'] ?? null),
+            'tax_group_name' => OdooValue::string($r['tax_group_id'] ?? null),
+        ] : []);
     }
 
     private function reconcile(array $r): array
@@ -327,6 +332,7 @@ final class MirrorMapper
 
         return ['order_id' => $parent['id'], 'order_odoo_id' => OdooValue::id($r['order_id']), 'uom_odoo_id' => self::unit($r),
             'quantity' => OdooValue::decimal($r['product_uom_qty'] ?? null) ?? throw new RowRejected('bad_amount')]
+            + (hub_has_col('odoo_sales_order_lines', 'unit_cost') ? ['unit_cost' => OdooValue::decimal($r['purchase_price'] ?? null)] : [])
             + $this->line($r, $parent, ['price_subtotal', 'price_tax', 'price_total']);
     }
 

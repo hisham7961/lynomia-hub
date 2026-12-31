@@ -37,7 +37,7 @@ class MobileBooksController extends MobileWorkflowController
     /** `GET ops/books/statement/{kind}` */
     public function statement(Request $r, string $kind): Response
     {
-        return $this->read($r, fn (Books $b, array $p) => isset(BooksScreen::STATEMENTS[$kind]) ? ['statement' => Statements::of($b, $kind, $p['range'], $p['f']['compare'])] : null);
+        return $this->read($r, fn (Books $b, array $p) => BooksScreen::named($b, $kind) !== null ? ['statement' => Statements::of($b, $kind, $p['range'], $p['f']['compare'])] : null);
     }
 
     /** `GET ops/books/aging` */
