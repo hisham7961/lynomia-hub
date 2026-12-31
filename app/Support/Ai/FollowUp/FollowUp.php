@@ -124,6 +124,13 @@ final class FollowUp
         return $json === null ? ['ok' => false, 'code' => AskFailures::MALFORMED_MODEL_RESPONSE] : ['ok' => true, 'json' => $json];
     }
 
+    /** كلامُ العميل لا يخرج إلى المزوّد، ولا كلامٌ لا يُعرف كاتبُه: يُستبعد في الاستعلام، قبل النداء */
+    public static function byStaff(\Illuminate\Database\Query\Builder $q, string $column): \Illuminate\Database\Query\Builder
+    {
+        return $q->whereExists(fn ($w) => $w->selectRaw('1')->from('users')->whereColumn('users.id', $column)
+            ->where(fn ($x) => $x->whereNull('users.account_type')->orWhere('users.account_type', '!=', 'client')));
+    }
+
     /** نصٌّ منقّحٌ مقصوصٌ محيَّد — كما يُرسَل للنموذج */
     public static function clip(?string $v, int $len = 400): string
     {

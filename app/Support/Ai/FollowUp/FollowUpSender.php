@@ -42,6 +42,9 @@ final class FollowUpSender
             $u = User::query()->find((string) $uid);
             if (! $u instanceof User || hub_is_client($u) || (string) $u->status !== 'نشط') continue;
             if (! self::workday($u)) continue;
+            // ما سُحب عنه مصدرُه لا يُرسل إليه نصُّه، ولا يُسأل عمّا لا يقرؤه ولا يُصعَّد به
+            $list = $list->filter(fn (AiCommitment $c) => CommitmentsElsewhere::reads($u, $c));
+            if ($list->isEmpty()) continue;
             if (self::sentToday((string) $uid) >= FollowUp::MAX_PER_DAY) continue;
             if ($dry) { $out['users']++; $out['asked'] += $list->count(); continue; }
 
