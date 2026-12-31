@@ -34,6 +34,7 @@ return [
         'understanding' => 'confidential',
         'strategy_draft' => 'confidential',
         'custody_insight' => 'confidential',
+        'transcribe' => 'restricted',           // صوتٌ لا يُعرف ما فيه قبل أن يُسمع
         'benchmark' => 'public',                // شركةٌ مصنوعة، لا سجلَّ حقيقيّاً فيها
     ],
 

@@ -103,6 +103,7 @@ final class AiModelFacts
     private const PRICE_PER_UNIT = [
         'image_per_unit'   => 'input_cost_per_image',
         'audio_per_minute' => 'input_cost_per_audio_per_second',
+        'audio_per_second' => 'input_cost_per_second',   // تحويلُ الصوت (C-027)
     ];
 
     // ── القدرات ────────────────────────────────────────────────────────

@@ -255,10 +255,10 @@ class GovernedCompletionTest extends TestCase
         $callers = $paths = [];
         foreach ($this->appSources() as $file => $code) {
             if (! in_array($file, $transports, true)
-                && preg_match('/\b(AiChat\s*::\s*(complete|embed)\b|LiteLlmAdmin\s*::\s*testConnection\b)/', $code)) $callers[] = $file;
+                && preg_match('/\b(AiChat\s*::\s*(complete|embed|transcribe)\b|LiteLlmAdmin\s*::\s*testConnection\b)/', $code)) $callers[] = $file;
             // نداءٌ بصيغةِ المصفوفة: [AiChat::class, 'complete'] أو اسمُ الصنفِ نصّاً
-            if (preg_match('/(AiChat|LiteLlmAdmin)(::class)?[\'"]?\s*,\s*[\'"](complete|embed|testConnection)[\'"]/', $code)) $callers[] = $file;
-            if (preg_match('#(?<!mobile)(?<!api)/v1/(chat|completions|embeddings|audio|images|responses|messages|rerank)\b|/health/test_connection|AiChat\s*::\s*(EMBED_)?PATH#', $code)) $paths[] = $file;
+            if (preg_match('/(AiChat|LiteLlmAdmin)(::class)?[\'"]?\s*,\s*[\'"](complete|embed|transcribe|testConnection)[\'"]/', $code)) $callers[] = $file;
+            if (preg_match('#(?<!mobile)(?<!api)/v1/(chat|completions|embeddings|audio|images|responses|messages|rerank)\b|/health/test_connection|AiChat\s*::\s*(EMBED_|SOUND_)?PATH#', $code)) $paths[] = $file;
         }
 
         $this->assertSame([$door], array_values(array_unique($callers)),

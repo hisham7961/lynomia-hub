@@ -12,6 +12,7 @@ use App\Support\Ai\Ask\AskOpening;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskSubject;
+use App\Support\Ai\Voice\VoiceQuestion;
 use App\Support\Collaboration\NotificationLink;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
@@ -87,6 +88,34 @@ class MobileAskController extends Controller
         $result = $open->ask($r->user());
 
         return $this->ok($this->payload($r->user(), $open, $result, $open->record($r->user(), $result)));
+    }
+
+    /** `GET ask/voice`: أيُعرض زرُّ السؤال بالصوت، وحدودُ التسجيل. وما ينقصه يُقال نصّاً */
+    public function voiceCard(Request $r): Response
+    {
+        if ($deny = $this->gate($r)) return $deny;
+
+        return $this->ok(VoiceQuestion::card($r->user()));
+    }
+
+    /**
+     * `POST ask/voice` (F-025): تسجيلٌ يعود نصّاً إلى مربّع السؤال، ولا يُسأل به شيء. يُمحى التسجيلُ عندنا مهما كان الجواب،
+     * وعلى التطبيق أن يمحوه من الهاتف كذلك.
+     */
+    public function voice(Request $r): Response
+    {
+        $file = $r->file('recording');
+        try {
+            if ($deny = $this->gate($r)) return $deny;
+            if (! VoiceQuestion::may($r->user())) return Api::error(Api::FORBIDDEN, 403, 'السؤال بالصوت يحتاج صلاحيته في دورك.');
+            $in = $r->validate(VoiceQuestion::rules(), [], VoiceQuestion::LABELS);
+            $res = VoiceQuestion::hear($in['recording'], $r->user(), isset($in['seconds']) ? (float) $in['seconds'] : null, (string) ($in['language'] ?? 'ar'));
+
+            return $res['ok'] ? $this->ok(['text' => $res['text'], 'cut' => $res['cut']])
+                : Api::error(Api::BUSINESS_RULE_VIOLATION, 422, $res['message'], ['reason' => $res['code']]);
+        } finally {
+            VoiceQuestion::discard($file);
+        }
     }
 
     /**

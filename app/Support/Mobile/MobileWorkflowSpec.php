@@ -44,7 +44,7 @@ final class MobileWorkflowSpec
         foreach (['mobile.fin.pay', 'mobile.fin.pay_options', 'mobile.quotes.send', 'mobile.quotes.accept', 'mobile.purchases.receive'] as $n) {
             $out[$n] = 'finance_actions';
         }
-        $out['mobile.ask.stream'] = 'ask';
+        foreach (['stream', 'voice', 'voice.show'] as $a) $out['mobile.ask.' . $a] = 'ask';
 
         return $out;
     }
@@ -332,6 +332,14 @@ final class MobileWorkflowSpec
                 'body' => $ref('AskQuestion'), 'bodyAlso' => ['multipart/form-data' => $ref('AskQuestionWithFile')],
                 'ok' => ['type' => 'string', 'description' => 'text/event-stream — أسطرُ `event:` و`data:` (JSON)'],
                 'okType' => 'text/event-stream', 'okDesc' => 'بثُّ أحداث', 'errors' => ['403', '404', '422']],
+            'mobile.ask.voice.show' => ['tag' => 'ask', 'summary' => 'أيُعرض زرُّ السؤال بالصوت لهذا المستخدم الآن (available)، وحدودُ التسجيل. وحين لا يُعرض فالسببُ في why',
+                'ok' => $env($obj(['available' => $bool, 'why' => $strN, 'max_seconds' => $int, 'max_kb' => $int, 'types' => ['type' => 'array', 'items' => $str]])), 'errors' => ['403']],
+            'mobile.ask.voice' => ['tag' => 'ask', 'bodyRequired' => true, 'bodyType' => 'multipart/form-data',
+                'summary' => 'تسجيلٌ حتى دقيقتين يعود نصّاً يوضع في مربّع السؤال ليقرأه صاحبُه، ولا يُسأل به شيء. لا يُحفظ التسجيل، وعلى التطبيق أن يمحوه من الهاتف بعد الردّ. وسببُ الرفض في details.reason: '
+                    . 'VOICE_NOT_AVAILABLE وVOICE_NO_SOUND وVOICE_TOO_LONG وVOICE_TOO_BIG وVOICE_KIND وVOICE_NOT_ARRIVED، أو رمزُ إخفاق المساعد',
+                'body' => $obj(['recording' => ['type' => 'string', 'format' => 'binary', 'description' => 'WebM أو Ogg أو M4A أو WAV'],
+                    'seconds' => ['type' => 'number', 'description' => 'طولُه كما عدّه التطبيق: ما زاد على 120 يُردّ قبل قراءته'], 'language' => ['type' => 'string', 'enum' => ['ar', 'en']]]),
+                'ok' => $env($obj(['text' => $str, 'cut' => ['type' => 'boolean', 'description' => 'أطولُ من حدِّ السؤال فقُصّ']])), 'errors' => ['403', '422']],
         ];
     }
 }

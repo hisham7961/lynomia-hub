@@ -145,7 +145,7 @@ class OutboundCeilingTest extends AiGuardCase
     }
 
     /**
-     * كلُّ نداءٍ إلى مزوّدٍ في `app/` بابُه أربعُ دوالّ في `GovernedCompletion` (يحرسه `GovernedCompletionTest`). وهنا: كلٌّ منها يسأل القرارَ
+     * كلُّ نداءٍ إلى مزوّدٍ في `app/` بابُه خمسُ دوالّ في `GovernedCompletion` (يحرسه `GovernedCompletionTest`). وهنا: كلٌّ منها يسأل القرارَ
      * أوّلاً. سقفٌ لا نعرفه لا يحمل حتى «العام»، فلا يغادر منها شيء.
      */
     public function test_كلُّ_باب_إلى_المزوّد_يمرّ_من_القرار(): void
@@ -154,13 +154,14 @@ class OutboundCeilingTest extends AiGuardCase
         $doors = [
             'call' => fn () => $this->say($this->trip('kpi_insights'))['ok'],
             'embed' => fn () => $this->trip('audit')->embed(['نص'], 2)['ok'],
+            'transcribe' => fn () => $this->hears(),
             'probe' => fn () => GovernedCompletion::probe($model, ['messages' => [['role' => 'user', 'content' => 'ok']]], 5, fn () => null)['blocked'] === null,
             'testCredential' => fn () => GovernedCompletion::testCredential($model, ['model' => 'fake/x'], 'chat')['blocked'] === null,
         ];
         foreach ($doors as $name => $door) {
             $this->assertTrue($door(), $name . ' يعمل بلا سقف');
         }
-        $this->assertCount(4, $this->sent);
+        $this->assertCount(5, $this->sent);
 
         $this->answers(fn () => Http::response([]));
         $before = AiUsageEvent::query()->count();
@@ -171,13 +172,24 @@ class OutboundCeilingTest extends AiGuardCase
         $this->assertSame($before, AiUsageEvent::query()->count());
     }
 
-    /** وبابٌ خامسٌ يُكتب غداً يسقط هنا باسمه حتى يُثبَت أعلاه (`loop` خلف `call` و`embed`) */
+    /** صوتٌ بأيِّ ميزة: هنا يُسأل البابُ وحدَه، وما فوقه في `VoiceQuestionTest` */
+    private function hears(): bool
+    {
+        file_put_contents($at = (string) tempnam(sys_get_temp_dir(), 'voice'), 'صوت');
+        try {
+            return $this->trip('audit')->transcribe($at, 'question.webm', 5, 'ar')['ok'];
+        } finally {
+            unlink($at);
+        }
+    }
+
+    /** وبابٌ سادسٌ يُكتب غداً يسقط هنا باسمه حتى يُثبَت أعلاه (`loop` خلف `call` و`embed` و`transcribe`) */
     public function test_ولا_بابَ_غيرُ_المُثبَت(): void
     {
         $doors = [];
         foreach ((new \ReflectionClass(GovernedCompletion::class))->getMethods() as $m) {
             $code = implode('', array_slice((array) file((string) $m->getFileName()), $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));
-            if (preg_match('/AiChat::(complete|embed)\(|LiteLlmAdmin::testConnection\(/', $code)) $doors[] = $m->getName();
+            if (preg_match('/AiChat::(complete|embed|transcribe)\(|LiteLlmAdmin::testConnection\(/', $code)) $doors[] = $m->getName();
         }
         sort($doors);
 

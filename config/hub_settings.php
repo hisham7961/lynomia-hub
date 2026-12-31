@@ -2167,6 +2167,16 @@ return [
                 'where'  => 'Support/Ai/Ask/AskMemory::prune ← HubAutomation',
                 'risk'   => 'مدّةٌ طويلةٌ تُبقي أسئلةً حسّاسةً أطولَ ممّا يلزم؛ وأقصاها ٣٦٥ تفرضه الشيفرة.',
             ],
+            'ask.voice_monthly' => [
+                'label'  => 'ميزانيةُ السؤال بالصوت في الشهر (دولار)',
+                'type'   => 'number',
+                'def'    => '0',
+                'default'     => '0',
+                'validation'  => ['min' => 0, 'by' => 'VoiceQuestion::budget — الصفرُ وما لا يُقرأ يعنيان: لا يعمل'],
+                'effect' => 'يُحجز ثمنُ دقيقتين قبل إرسال كلِّ تسجيل، ثم يُسوّى بما أُنفق فعلاً. وما لا يتّسع له ما بقي من الشهر لا يُرسَل. ميزانيةٌ واحدةٌ لكلِّ الشركات.',
+                'where'  => 'Support/Ai/Voice/VoiceQuestion::budget ← AiBudgets::reserve',
+                'risk'   => 'الصفرُ يخفي زرَّ الصوت عن الجميع. والرقمُ الكبيرُ يسمح بإنفاقه كلِّه في الشهر.',
+            ],
             'ask.guard' => [
                 'label'  => 'ردُّ أسئلة الالتفاف في «اسأل Hub»',
                 'type'   => 'onoff',
