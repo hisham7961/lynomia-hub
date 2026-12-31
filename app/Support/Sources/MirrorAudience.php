@@ -7,11 +7,15 @@ use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Shown\Alerts;
 use App\Support\Fabric\FactScope;
 use App\Support\Fabric\Reconcile\ReviewWatch;
+use App\Support\Insights\Strategy\Market\MarketWatch;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanWatch;
 use App\Support\Metrics\Books\Books;
 use App\Support\Metrics\Planning\BudgetPlan;
 use App\Support\Metrics\Planning\Commitments;
+use App\Support\Insights\Strategy\Presence\PresenceWatch;
+use App\Support\Insights\Strategy\Worth\WorthWatch;
+use App\Support\Insights\Strategy\SectionAccess;
 
 /**
  * **من يقرأ ما كُتب عن أرقام المرآة؟** التنبيهُ والإشعارُ يحملان نصّاً من شاشةٍ لها بابُها، فيُقرآن بالباب نفسِه الآن
@@ -19,7 +23,7 @@ use App\Support\Metrics\Planning\Commitments;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', Alerts::DOMAIN, ReviewWatch::DOMAIN];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', Alerts::DOMAIN, ReviewWatch::DOMAIN, MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -35,6 +39,9 @@ final class MirrorAudience
             'budget_ahead' => BudgetPlan::denied($u) === null ? MirrorScope::areaCompanies('books', $u, $only) : [],
             Alerts::DOMAIN => Keepers::readers($u, $only),   // وهذا بابُه بابُ «الموصلات»
             ReviewWatch::DOMAIN => FactScope::companies('selling', $u, $only),   // حقائقُ المصادر: بابُها `FactScope`
+            MarketWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::MARKET, $u, $only),
+            PresenceWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::PRESENCE, $u, $only),
+            WorthWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::VALUE, $u, $only),
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

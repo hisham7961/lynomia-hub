@@ -25,6 +25,15 @@ final class Drafts
         return hub_scope(Task::query()->whereKey($taskId), 'tasks', $u)->first();
     }
 
+    /** `task` لمهامَّ كثيرةٍ باستعلامٍ واحد @param iterable<string> $ids @return array<string, Task> ما يراه منها */
+    public static function tasks(User $u, iterable $ids): array
+    {
+        $ids = collect($ids)->filter()->unique()->values();
+        if ($ids->isEmpty() || hub_is_client($u) || ! hub_can($u, 'tasks', 'v')) return [];
+
+        return hub_scope(Task::query()->tap(fn ($q) => $q->whereIn('id', $ids)), 'tasks', $u)->get()->keyBy('id')->all();
+    }
+
     public static function readable(User $u, AiRun $r): bool
     {
         return $r->result !== null && Acting::inCompany($u, $r->company_id) && self::task($u, $r->task_id) !== null && self::sourcesVisible($u, (array) $r->result_sources);
@@ -39,8 +48,7 @@ final class Drafts
     public static function readableAmong(User $u, iterable $runs): array
     {
         $runs = collect($runs)->filter(fn (AiRun $r) => $r->result !== null && Acting::inCompany($u, $r->company_id));
-        if ($runs->isEmpty() || hub_is_client($u) || ! hub_can($u, 'tasks', 'v')) return [];
-        $tasks = array_flip(hub_scope(Task::query()->tap(fn ($q) => $q->whereIn('id', $runs->pluck('task_id')->unique()->values())), 'tasks', $u)->pluck('id')->map(fn ($id) => (string) $id)->all());
+        $tasks = self::tasks($u, $runs->pluck('task_id'));
         $seen = $out = [];
         foreach ($runs as $r) {
             if (! isset($tasks[$r->task_id]) || (array) $r->result_sources === []) continue;
@@ -52,10 +60,10 @@ final class Drafts
         return $out;
     }
 
-    /** لماذا لا يحسمها؟ null = يحسمها */
-    public static function cannotDecide(User $u, AiRun $r): ?string
+    /** لماذا لا يحسمها؟ null = يحسمها @param ?bool $readable من `readableAmong` حين تُسأل عن كثيرةٍ معاً */
+    public static function cannotDecide(User $u, AiRun $r, ?bool $readable = null): ?string
     {
-        if (! TwoPeople::isPerson($u) || ! self::readable($u, $r)) return 'لا ترى هذه المسودة أو مصادرها';
+        if (! TwoPeople::isPerson($u) || ! ($readable ?? self::readable($u, $r))) return 'لا ترى هذه المسودة أو مصادرها';
         if (! hub_can($u, 'tasks', 'e')) return 'قبول الناتج أو إعادته يحتاج تعديل المهام';
 
         return hub_needs_approval($u, 'tasks', 'e') ? 'تعديل المهام في دورك يمرّ بالموافقات، فليحسمها غيرك' : null;

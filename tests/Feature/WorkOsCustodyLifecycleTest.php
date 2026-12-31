@@ -88,6 +88,13 @@ class WorkOsCustodyLifecycleTest extends TestCase
             ['employee_id' => $empA->id, 'amount' => 100]);
         $this->assertSame(1, EmployeeCustodyMove::where('employee_id', $empA->id)->count(),
             'سلفةُ موظفِ الشركةِ نفسِها لم تُكتب');
+
+        // وما خلف تأكيد الهوية: يُقال «ليس لك» قبل أن تُطلب كلمةُ مروره
+        $move = (new CustodyPostingService())->record(['employee_id' => $empB->id, 'company_id' => $this->coB->id, 'kind' => 'advance', 'sign' => 1, 'amount' => 200,
+            'source_module' => 'custody_advance', 'source_id' => (string) Str::uuid()]);
+        $this->actingAs($mgrA)->post(route('custody.wallet.reverse', $move->id), ['reason' => 'ليست لي'])->assertNotFound();
+        $this->actingAs($mgrA)->post(route('custody.wallet.correct'), ['employee_id' => $empB->id, 'amount' => 5, 'reason' => 'ليس لي'])->assertNotFound();
+        $this->actingAs($mgrA)->post(route('custody.wallet.correct'), ['employee_id' => $empA->id, 'amount' => 5, 'reason' => 'لي'])->assertRedirectContains('/stepup');
     }
 
     /* ────────── ٢) حسابُ العميل ⇐ ٤٠٤ على كلّ مسارِ عهدةٍ ────────── */

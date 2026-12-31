@@ -168,6 +168,12 @@ Schedule::command('hub:reports')->everyMinute()->withoutOverlapping(10)
     ->onFailure(fn () => hub_schedule_failed('hub:reports', 'QUEUE', 'ERROR'));
 Schedule::command('hub:plan-watch')->dailyAt('08:35')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:plan-watch', 'QUEUE', 'ERROR'));
+Schedule::command('hub:presence-watch')->cron('3-59/10 * * * *')->withoutOverlapping(20)   // بعد فحص المواقع بدقائق
+    ->onFailure(fn () => hub_schedule_failed('hub:presence-watch', 'QUEUE', 'ERROR'));
+Schedule::command('hub:page-watch')->hourlyAt(37)->withoutOverlapping(30)
+    ->onFailure(fn () => hub_schedule_failed('hub:page-watch', 'QUEUE', 'ERROR'));
+Schedule::command('hub:strategy-watch')->dailyAt('08:25')->withoutOverlapping(60)
+    ->onFailure(fn () => hub_schedule_failed('hub:strategy-watch', 'QUEUE', 'ERROR'));
 Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:compliance-watch', 'QUEUE', 'ERROR'));
 // بعد رصد الدفاتر: يقرأ ما اكتمل حتى أمس ويتوقع منه

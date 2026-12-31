@@ -41,7 +41,7 @@
 <section class="sl-change" aria-labelledby="rv-h4"><h3 id="rv-h4">{{ $c['may_accept'] ? 'الفرق معروف ومتروك؟' : 'ليس هذا الفرق متروكاً؟' }}</h3>
     <p class="sub">{{ $c['may_accept'] ? 'القبول لا يصحّح رقماً عند أحد. يغلق الحالة ما بقيت مبالغها كما هي، ويُسجَّل باسمك.' : 'تعود الحالة إلى ما ينتظر قراراً، ويُسجَّل ذلك باسمك.' }}</p>
     @error('why')<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror @error('seen')<p class="sl-note bad" role="alert">{{ $message }}</p>@enderror
-    <form method="POST" action="{{ route($c['may_accept'] ? 'sourcereview.accept' : 'sourcereview.reopen', $c['id']) }}" class="rv-do">@csrf<input type="hidden" name="seen" value="{{ $c['seen'] }}">
+    <form method="POST" action="{{ $c['may_accept'] ? route('sourcereview.accept', $c['id']) : route('sourcereview.reopen', $c['id']) }}" class="rv-do">@csrf<input type="hidden" name="seen" value="{{ $c['seen'] }}">
         <label>السبب، ويبقى مع القرار <input class="inp" name="why" maxlength="500" value="{{ old('why') }}" required></label>
         <button class="btn p">{{ $c['may_accept'] ? 'اقبل الفرق كما هو' : 'افتح الحالة من جديد' }}</button></form></section>
 @endif

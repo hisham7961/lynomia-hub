@@ -28,9 +28,12 @@ final class DutyJudge
 
     public const CLOSED = 'closed';
 
-    public const STATES = [self::LATE => 'متأخر', self::SOON => 'ينتهي قريباً', self::NONE => 'بلا دليل', self::UNKNOWN => 'لا نعرف', self::OK => 'ملتزم', self::CLOSED => 'خارج المتابعة'];
+    /** حُجب عن القارئ موعدُه، فلا يُقال له حكمٌ بُني عليه. يكتبها `DutyBook` لقارئها، ولا يقولها `judge` */
+    public const WITHHELD = 'withheld';
 
-    public const TONES = [self::LATE => 'bad', self::SOON => 'wn', self::NONE => 'wn', self::UNKNOWN => '', self::OK => 'ok', self::CLOSED => ''];
+    public const STATES = [self::LATE => 'متأخر', self::SOON => 'ينتهي قريباً', self::NONE => 'بلا دليل', self::UNKNOWN => 'لا نعرف', self::WITHHELD => 'لا يظهر لك', self::OK => 'ملتزم', self::CLOSED => 'خارج المتابعة'];
+
+    public const TONES = [self::LATE => 'bad', self::SOON => 'wn', self::NONE => 'wn', self::UNKNOWN => '', self::WITHHELD => '', self::OK => 'ok', self::CLOSED => ''];
 
     /** ما كُتب قديماً يقول إنّه تمّ أو سليم */
     private const SAYS_FINE = ['ملتزم', 'مكتمل'];

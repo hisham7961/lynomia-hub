@@ -149,8 +149,8 @@ class InventoryController extends Controller
     public function reconcile(Request $r, string $id)
     {
         $this->can('e', 'assetInventory');
-        if ($resp = hub_require_stepup()) return $resp;
         $session = $this->sessionScoped($id);
+        if ($resp = hub_require_stepup()) return $resp;
 
         $summary = InventorySessions::reconcile($session);
 
@@ -164,8 +164,8 @@ class InventoryController extends Controller
     public function close(Request $r, string $id)
     {
         $this->can('e', 'assetInventory');
-        if ($resp = hub_require_stepup()) return $resp;
         $session = $this->sessionScoped($id);
+        if ($resp = hub_require_stepup()) return $resp;
 
         InventorySessions::close($session);
 

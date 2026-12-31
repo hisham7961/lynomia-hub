@@ -39,7 +39,7 @@ class SweepGuardTest extends TestCase
 
         return [
             'صفحةُ السجلّ في كلِّ وحدة' => [fn (string $n, string $u) => $n === 'm.show'],
-            'بقيّةُ شاشات الوحدات: قائمةٌ ولوحٌ ونموذجٌ وتصدير' => [fn (string $n, string $u) => $module($u) && ! $api($u) && $n !== 'm.show'],
+            'بقيّةُ شاشات الوحدات: قائمةٌ ولوحٌ ونموذجٌ وتصدير' => [fn (string $n, string $u) => $module($u) && ! $api($u) && $n !== 'm.show' && ! $premier($n)],
             'الشاشاتُ الخاصّة' => [fn (string $n, string $u) => ! $module($u) && ! $api($u) && ! $premier($n)],
             'الواجهاتُ البرمجيّةُ والجوال' => [fn (string $n, string $u) => $api($u) && ! $premier($n)],
             'أقسامُ الشركة: دفاترُها ومبيعاتُها ومخزونُها وخطّتُها والتزاماتُها' => [fn (string $n, string $u) => $premier($n)],

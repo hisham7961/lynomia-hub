@@ -66,6 +66,19 @@ class MobileOpenApiTest extends TestCase
         }
     }
 
+    /** اسمٌ واحدٌ لمخطّطين يغلب أوّلُهما صامتاً، فيوصف ردٌّ بشكل غيره: كان `OpsPlan` لخطّة الاستراتيجية ولخطّة الاستمرارية */
+    public function test_no_schema_name_is_declared_twice(): void
+    {
+        $in = [];
+        foreach ((array) glob(app_path('Support/Mobile/*.php')) as $file) {
+            if (preg_match('/function schemas\(\): array\n    \{\n(.*?)\n    \}\n/s', (string) file_get_contents($file), $body) !== 1) continue;
+            preg_match_all('/\'([A-Z]\w+)\' => /', $body[1], $names);   // أسماءُ الحقول بحروفٍ صغيرة
+            foreach ($names[1] as $n) $in[$n][] = basename($file);
+        }
+        $this->assertEqualsCanonicalizing(array_keys(\App\Support\Mobile\MobileOpenApi::spec()['components']['schemas']), array_keys($in), 'مخطّطٌ لم يره هذا الفحص');
+        $this->assertSame([], array_filter($in, fn (array $files) => count($files) > 1));
+    }
+
     public function test_mobile_spec_is_a_distinct_document_from_v1(): void
     {
         $mobile = MobileOpenApi::spec();

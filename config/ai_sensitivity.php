@@ -539,5 +539,11 @@ return [
         'hub_top_risks' => 'confidential',
         'hub_recovery_plans' => 'confidential',
         'hub_competitors' => 'confidential',          // ما نتفوّق به وما يتفوّقون به، كما كتبه الفريق
+        'hub_rivals' => 'internal',                   // أسعارٌ معلنةٌ نقلها الفريق
+        'hub_watched_pages' => 'internal',
+        'hub_presence' => 'internal',
+        'hub_market_entry' => 'confidential',         // خطةُ دخولٍ وأسبابُ قرارها
+        'hub_improvements' => 'confidential',         // قد يكون مقياسُه رقماً ماليّاً
+        'hub_processes' => 'internal',
     ],
 ];

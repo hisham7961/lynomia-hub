@@ -9,6 +9,7 @@ use App\Models\Comment;
 use App\Models\HubNotification;
 use App\Models\User;
 use App\Support\Platform\Api;
+use App\Support\Platform\Once;
 use App\Support\Collaboration\Collaboration;
 use App\Support\Collaboration\CommentService;
 use App\Support\Collaboration\DmService;
@@ -90,9 +91,10 @@ class MobileCommController extends V1Controller
         }
 
         $alerts = AlertFindings::standing($rows, auth()->user());
+        $once = NotificationLink::together($rows);
 
         return $this->ok([
-            'notifications' => $rows->map(fn ($n) => $this->notificationShape($n, $alerts[(string) $n->id] ?? null))->values()->all(),
+            'notifications' => $rows->map(fn ($n) => $this->notificationShape($n, $alerts[(string) $n->id] ?? null, $once))->values()->all(),
             'unread'        => $this->unread($uid),
             'cursor'        => ['next' => $next, 'has_more' => $more, 'per' => $per],
         ]);
@@ -498,13 +500,13 @@ class MobileCommController extends V1Controller
     }
 
     /** بطاقةُ إشعارٍ لصاحبه: النصُّ والنوعُ والوجهةُ القانونيّة (E.2) — لا نطاقَ غيري */
-    private function notificationShape(HubNotification $n, ?array $alert = null): array
+    private function notificationShape(HubNotification $n, ?array $alert, Once $once): array
     {
         return [
             'id'         => (string) $n->id,
             'kind'       => (string) $n->kind,
             // 18.3 — نظيرُ الويب: القناعُ عند العرض إن سُحبت رؤيةُ الوحدةِ بعد الكتابة
-            'text'       => $n->text !== null ? hub_notification_text(auth()->user(), $n) : null,
+            'text'       => $n->text !== null ? hub_notification_text(auth()->user(), $n, $once) : null,
             'read'       => (bool) $n->read,
             'module'     => $n->module !== null ? (string) $n->module : null,
             'record_id'  => $n->record_id !== null ? (string) $n->record_id : null,

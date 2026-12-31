@@ -26,10 +26,12 @@ class MaskedDutiesTest extends TestCase
         foreach (['due', 'everyMonths', 'status'] as $f) {
             $u = $this->person(self::M, [], ['field_rules' => ['compliance' => [$f => 'hide']]]);
             $s = DutyScreen::read($u, $this->co->id);
-            $this->assertSame([2, 0], [$s['counts']['unknown'], $s['counts']['late']], $f);
-            $this->assertSame([], $s['week'], "$f: لا يُقال «أكمل موعدَه» وموعدُه مكتوبٌ محجوب");
-            $this->assertSame(DutyBook::WITHHELD, DutyBook::one($u, 'compliance', $late)['why']);
-            $page = $this->actingAs($u)->get(route('compliance.board', ['company' => $this->co->id, 'tab' => 'duties']))->assertOk()->assertSee(DutyBook::WITHHELD);
+            $this->assertSame([2, 0], [$s['counts']['withheld'], $s['counts']['late']], $f);
+            // لا يُقال «أكمل موعدَه» وموعدُه مكتوبٌ محجوب، ولا «لا شيءَ متأخّر»: سطرٌ واحدٌ يقول إنه لا يظهر له
+            $this->assertSame([['many', 'withheld', true, null]], array_map(fn (array $w) => [$w['kind'], $w['state'], $w['unsure'], $w['do']], $s['week']), $f);
+            $why = $f === 'status' ? DutyBook::WITHHELD : 'موعدُه محجوبٌ عنك';
+            $this->assertSame($why, DutyBook::one($u, 'compliance', $late)['why']);
+            $page = $this->actingAs($u)->get(route('compliance.board', ['company' => $this->co->id, 'tab' => 'duties']))->assertOk()->assertSee($why);
             if ($f !== 'status') $page->assertDontSee('2027-03-01');
         }
     }
@@ -41,7 +43,8 @@ class MaskedDutiesTest extends TestCase
         $this->plan();
         $tabs = fn ($u) => array_keys(DutyScreen::tabs($u, $this->co->id));
         $this->assertSame([], array_diff(['risks', 'plans', 'procedures'], $tabs($this->person(self::M))));
-        foreach (['issues' => ['kind', 'status'], 'policies' => ['cat', 'status']] as $m => $fields) foreach ($fields as $f) {
+        // وحالةُ الخطر المحجوبةُ لا تُغلق قسمَه: يُقرأ المفتوحُ والمغلقُ معاً ويُقال إنها محجوبة (`Review18/ClosedRiskTest`)
+        foreach (['issues' => ['kind'], 'policies' => ['cat', 'status']] as $m => $fields) foreach ($fields as $f) {
             $u = $this->person(self::M, [], ['field_rules' => [$m => [$f => 'hide']]]);
             $this->assertSame([], array_intersect($m === 'issues' ? ['risks'] : ['plans', 'procedures'], $tabs($u)), "$m.$f");
         }

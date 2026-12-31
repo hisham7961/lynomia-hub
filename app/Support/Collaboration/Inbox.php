@@ -446,8 +446,11 @@ class Inbox
     {
         $duty = $module === 'compliance';
         $out = [];
-        foreach (DutyBook::everywhere($module, $u, (string) $u->id) as $d) {
-            if (in_array($d['state'], [DutyJudge::OK, DutyJudge::CLOSED], true) || ($duty && ($d['days'] === null || $d['days'] > 60))) continue;
+        $mine = DutyBook::everywhere($module, $u, (string) $u->id);
+        // من حُجب عنه الموعدُ لا يصله الحكم، وما أثبته لا يُطلب منه ثانيةً لذلك
+        $done = in_array(DutyJudge::WITHHELD, array_column($mine, 'state'), true) ? DutyBook::settled($module, $u, (string) $u->id) : [];
+        foreach ($mine as $d) {
+            if (in_array($d['state'], [DutyJudge::OK, DutyJudge::CLOSED], true) || in_array($d['id'], $done, true) || ($duty && ($d['days'] === null || $d['days'] > 60))) continue;
             $out[] = ['kind' => $duty ? 'compliance' : 'obligation', 'icon' => $duty ? '⚖️' : '📑', 'label' => $duty ? 'التزام نظامي' : 'التزام تعاقدي', 'title' => $d['title'], 'due' => $d['deadline'],
                 'why' => DutyJudge::STATES[$d['state']] . ': ' . $d['why'], 'url' => route('m.show', [$module, $d['id']])];
         }

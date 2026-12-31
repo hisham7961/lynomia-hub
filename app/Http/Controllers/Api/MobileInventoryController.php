@@ -153,8 +153,8 @@ class MobileInventoryController extends V1Controller
     {
         $this->tagMobile($r);
         InventorySessions::authorize('e', 'assetInventory');
-        if ($resp = $this->requireMobileStepUp($r, self::STEPUP_RECONCILE)) return $resp;
         $session = InventorySessions::find($id);
+        if ($resp = $this->requireMobileStepUp($r, self::STEPUP_RECONCILE)) return $resp;
 
         return $this->idempotently($r, function () use ($session) {
             $summary = InventorySessions::reconcile($session);
@@ -169,8 +169,8 @@ class MobileInventoryController extends V1Controller
     {
         $this->tagMobile($r);
         InventorySessions::authorize('e', 'assetInventory');
-        if ($resp = $this->requireMobileStepUp($r, self::STEPUP_CLOSE)) return $resp;
         $session = InventorySessions::find($id);
+        if ($resp = $this->requireMobileStepUp($r, self::STEPUP_CLOSE)) return $resp;
 
         return $this->idempotently($r, function () use ($session) {
             $closedNow = InventorySessions::close($session);

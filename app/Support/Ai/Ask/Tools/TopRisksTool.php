@@ -38,16 +38,17 @@ final class TopRisksTool implements AskTool
         if ($c->ask !== null) return $c->ask;
         $all = RiskBook::forReader($u, $c->id);
         $rows = array_map(fn (array $r) => ['risk' => $r['title'], 'score' => $r['score'], 'band' => $r['band'], 'likelihood' => $r['likelihood'], 'impact' => $r['severity'], 'exposure' => $r['amount'], 'currency' => $r['currency'], 'exposure_why' => $r['amount_why'],
-            'controls' => $r['controls'], 'review_on' => $r['review_on'], 'needs' => $r['needs']], array_slice($all, 0, AskPolicy::MAX_ROWS_PER_TOOL));
+            'controls' => $r['controls'], 'review_on' => $r['review_on'], 'needs' => $r['needs'] ?? $r['hidden_note']], array_slice($all, 0, AskPolicy::MAX_ROWS_PER_TOOL));
         $link = route('compliance.board', ['company' => $c->id, 'tab' => 'risks']);
         $t = RiskBook::totals($all);
         $today = today()->toDateString();
-        $measured = [new MeasuredValue('المخاطرُ المفتوحة', (string) count($all), 'count', null, $link, 'سجلّاتُ «خطر» غيرُ المغلقة لهذه الشركة', null, $today),
+        $dark = RiskBook::totalsNote($all) !== null;
+        $measured = [new MeasuredValue($dark ? 'المخاطرُ المسجَّلة (حالتُها محجوبةٌ عنك)' : 'المخاطرُ المفتوحة', (string) count($all), 'count', null, $link, $dark ? 'سجلّاتُ «خطر» لهذه الشركة، وقد يكون فيها ما أُغلق' : 'سجلّاتُ «خطر» غيرُ المغلقة لهذه الشركة', null, $today),
             new MeasuredValue('مخاطرُ لا يُعرف مبلغُها', (string) $t['unknown'], 'count', null, $link, 'بلا مبلغٍ أو بلا عملة، ولا تدخل في المجموع', null, $today)];
-        foreach ($t['known'] as $cur => $sum) $measured[] = new MeasuredValue('التعرّضُ المعروف', $sum, 'currency', $cur, $link, 'مجموعُ مبالغ المخاطر المفتوحة المكتوبة بهذه العملة وحدَها', null, $today);
+        foreach ($t['known'] as $cur => $sum) $measured[] = new MeasuredValue('التعرّضُ المعروف', $sum, 'currency', $cur, $link, $dark ? 'مجموعُ مبالغ المخاطر المكتوبة بهذه العملة وحدَها، وقد يكون فيها ما أُغلق' : 'مجموعُ مبالغ المخاطر المفتوحة المكتوبة بهذه العملة وحدَها', null, $today);
         $more = count($all) - count($rows);
 
-        return AskToolResult::ok($rows, $measured, [], implode(' ', array_filter(['الشركة: ' . $c->name . '.', $all === [] ? 'لا خطرَ مفتوحاً مسجَّلاً لها يراه القارئ.' : null, $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE])), $more > 0, ['companies' => [$c->id]]);
+        return AskToolResult::ok($rows, $measured, [], implode(' ', array_filter(['الشركة: ' . $c->name . '.', $all === [] ? 'لا خطرَ مفتوحاً مسجَّلاً لها يراه القارئ.' : null, $dark ? 'حالةُ المخاطر محجوبةٌ عن القارئ: لا تقل عن خطرٍ منها إنه مفتوحٌ أو مغلق.' : null, $more > 0 ? "وبقي {$more} غيرَ معروض: قل إن القائمةَ جزءٌ." : null, self::NOTE])), $more > 0, ['companies' => [$c->id]]);
     }
 
     public function stillVisible(User $u, array $seen): bool

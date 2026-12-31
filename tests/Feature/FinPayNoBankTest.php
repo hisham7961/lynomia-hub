@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditEntry;
 use App\Models\BankAccount;
 use App\Models\Company;
 use App\Models\FinDocument;
@@ -184,6 +185,65 @@ class FinPayNoBankTest extends TestCase
             $this->assertSame(['— الحساب المسجل على المستند —', true], $o['']);
             $this->assertFalse($o[(string) $near->id][1], 'اختيارُ البنك سلفاً يكشف حقلاً محجوباً');
         }
+    }
+
+    /** من حُجب عنه حسابُ المستند لا يعرف أعليه حسابٌ أم لا: فلا تُسجَّل دفعتُه «بلا حساب» على أيِّ مستند، والردُّ واحد */
+    public function test_من_حُجب_عنه_حسابُ_المستند_لا_يسجّلها_بلا_حساب(): void
+    {
+        $this->seedCore();
+        $bank = $this->bank('الوطني');
+        $docs = [$this->invoice(['bank_id' => $bank->id]), $this->invoice()];
+        $masked = $this->accountant(['v' => 1, 'bankPost' => 1], ['fin' => ['bankId' => 'hide']]);
+
+        $says = array_map(fn (FinDocument $x) => $this->act($x, ['do' => 'pay', 'amount' => 40, 'bankId' => 'none'], $masked)->assertStatus(422)->exception?->getMessage(), $docs);
+        $this->assertSame([$says[0]], array_values(array_unique($says)));
+        $this->assertStringContainsString('محجوبٌ عنك', (string) $says[0]);
+        $this->assertSame([0.0, 0.0, 500.0], [(float) $docs[0]->fresh()->paid, (float) $docs[1]->fresh()->paid, $this->balance($bank)]);
+        foreach ($docs as $x) $this->assertArrayNotHasKey('none', $this->bankOptions($x, $masked), 'يُعرض عليه ما يُردّ');
+
+        // وتركُها كما هي حسابُ المستند إن كان له، وبلا حسابٍ إن لم يكن
+        foreach ($docs as $x) $this->act($x, ['do' => 'pay', 'amount' => 40], $masked)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([540.0, (string) $bank->id, ''], [$this->balance($bank), (string) $this->lastRecord($docs[0])['bank'], (string) $this->lastRecord($docs[1])['bank']]);
+    }
+
+    /** وما يُردّ لأجل حساب المستند (الترحيلُ والنطاقُ والعملة) يُردّ لمن حُجب عنه بجملةٍ واحدةٍ لا تقول إنّ عليه حساباً ولا بأيِّ عملة */
+    public function test_وردُّ_الدفعة_لا_يقول_لمن_حُجب_عنه_إنّ_على_المستند_حساباً(): void
+    {
+        $this->seedCore();
+        [$mine, $theirs] = [Company::create(['name_ar' => 'شركتي']), Company::create(['name_ar' => 'شركتهم'])];
+        $veil = ['fin' => ['bankId' => 'hide']];
+        $says = [];
+        foreach ([
+            [$this->bank('الوطني', ['company_id' => $mine->id]), ['v' => 1]],
+            [$this->bank('بنك الجيران', ['company_id' => $theirs->id]), ['v' => 1, 'bankPost' => 1]],
+            [$this->bank('دولاري', ['company_id' => $mine->id, 'currency' => 'USD']), ['v' => 1, 'bankPost' => 1]],
+        ] as [$b, $rights]) {
+            $doc = $this->invoice(['company_id' => $mine->id, 'currency' => 'د.ك', 'bank_id' => $b->id]);
+            $says[] = (string) $this->act($doc, ['do' => 'pay', 'amount' => 10], $this->accountant($rights, $veil, $mine))->assertStatus(422)->exception?->getMessage();
+            $this->assertSame([0.0, 500.0], [(float) $doc->fresh()->paid, $this->balance($b)]);
+            // ومن يرى الحقلَ يُقال له السبب
+            $why = (string) $this->act($doc, ['do' => 'pay', 'amount' => 10], $this->accountant($rights, [], $mine))->assertStatus(422)->exception?->getMessage();
+            $this->assertStringNotContainsString('محجوب', $why);
+        }
+        $this->assertCount(1, array_unique($says), implode("\n", $says));
+        foreach (['رصيد', 'نطاق', 'عملة', 'USD', 'بنكي'] as $tell) $this->assertStringNotContainsString($tell, $says[0]);
+        // وما اختاره بنفسه يُقال له سببُه كاملاً: هو من سمّاه
+        $doc = $this->invoice(['company_id' => $mine->id, 'currency' => 'د.ك']);
+        $usd = $this->bank('دولاري ثانٍ', ['company_id' => $mine->id, 'currency' => 'USD']);
+        $this->assertStringContainsString('عملة الحساب', (string) $this->act($doc, ['do' => 'pay', 'amount' => 10, 'bankId' => $usd->id], $this->accountant(['v' => 1, 'bankPost' => 1], $veil, $mine))->assertStatus(422)->exception?->getMessage());
+    }
+
+    /** ومن يعرف أنّ عليه حساباً لا يراه ويختار «بلا حساب» يُسجَّل له، ويقولها قيدُ التدقيق: لا يقع ذلك بصمت */
+    public function test_وبلا_حسابٍ_تُقال_في_قيد_التدقيق(): void
+    {
+        $this->seedCore();
+        $doc = $this->invoice(['bank_id' => $this->bank('الوطني')->id]);
+        $this->act($doc, ['do' => 'pay', 'amount' => 10, 'bankId' => 'none'], $this->accountant([]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->act($doc, ['do' => 'pay', 'amount' => 10])->assertRedirect()->assertSessionHasNoErrors();
+        $said = AuditEntry::query()->where('module', 'fin')->where('record_id', $doc->id)->where('action', 'دفعة')->orderBy('id')->pluck('name')->all();
+        $this->assertCount(2, $said);
+        $this->assertStringContainsString('بلا حساب', (string) $said[0]);
+        $this->assertStringNotContainsString('بلا حساب', (string) $said[1]);
     }
 
     public function test_عملةُ_الحساب_وعملةُ_المستند_باسمين_عملةٌ_واحدة(): void

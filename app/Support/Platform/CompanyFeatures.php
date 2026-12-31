@@ -28,6 +28,7 @@ final class CompanyFeatures
     /** الشركاتُ المفعَّلةُ من القائمة — وnull = كلُّ المفعَّل @param list<string>|null $companyIds @return list<string> */
     public static function onlyEnabled(string $key, ?array $companyIds = null): array
     {
+        if ($companyIds === []) return [];   // لا شركةَ له: لا يُسأل عنها
         if (! in_array($key, FeatureRegistry::keys(), true) || ! FeatureRegistry::available($key) || ! SchemaCache::hasTable('company_features')) return [];
 
         return self::standing()->where('feature_key', $key)

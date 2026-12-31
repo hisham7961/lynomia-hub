@@ -31,11 +31,14 @@ class StrategyController extends Controller
     public const EVIDENCE = ['role' => ['required', 'in:supports,contradicts,context'], 'kind' => ['required', 'in:record,public,statement,estimate'], 'link' => ['nullable', 'string', 'max:500'], 'field' => ['nullable', 'string', 'max:60'],
         'statement' => ['nullable', 'string', 'max:2000'], 'url' => ['nullable', 'url:http,https', 'max:500'], 'seen_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'valid_until' => ['nullable', 'date_format:Y-m-d']];
 
-    private const WORDS = ['*.regex' => 'اكتب «:attribute» رقماً موجباً بلا فواصل آلاف، مثل 2500.000', '*.required' => 'اكتب «:attribute».', 'next_on.after' => 'اختر يوماً قادماً للمراجعة.',
+    /** ما يُقال وأسماءُ الحقول، يقرؤها الجوال */
+    public const WORDS = ['*.regex' => 'اكتب «:attribute» رقماً موجباً بلا فواصل آلاف، مثل 2500.000', '*.required' => 'اكتب «:attribute».', 'next_on.after' => 'اختر يوماً قادماً للمراجعة.',
         'ends_on.after' => 'اختر نهايةً بعد البداية.', 'due_on.after_or_equal' => 'اختر موعداً بعد البداية.', 'url.url' => 'اكتب رابطاً كاملاً يبدأ بـ https.'];
 
-    private const NAMES = ['name' => 'الاسم', 'starts_on' => 'البداية', 'ends_on' => 'النهاية', 'due_on' => 'الموعد', 'text' => 'البند', 'target' => 'الهدف', 'budget' => 'الميزانية', 'metric' => 'المؤشر', 'objective_id' => 'الهدف',
-        'project_id' => 'المشروع', 'title' => 'القرار', 'note' => 'الملاحظة', 'why' => 'السبب', 'company' => 'الشركة', 'person_id' => 'المسؤول', 'place' => 'الموضع', 'currency' => 'العملة'];
+    public const NAMES = ['name' => 'الاسم', 'starts_on' => 'البداية', 'ends_on' => 'النهاية', 'due_on' => 'الموعد', 'text' => 'البند', 'target' => 'الهدف', 'budget' => 'الميزانية', 'metric' => 'المؤشر', 'objective_id' => 'الهدف',
+        'project_id' => 'المشروع', 'title' => 'القرار', 'note' => 'الملاحظة', 'why' => 'السبب', 'company' => 'الشركة', 'person_id' => 'المسؤول', 'place' => 'الموضع', 'currency' => 'العملة', 'why.*' => 'سبب التأخر', 'next_on' => 'المراجعة التالية',
+        'seen_on' => 'يوم رؤيتها', 'valid_until' => 'صالح حتى', 'url' => 'رابط الصفحة', 'link' => 'رابط السجل', 'statement' => 'ما الذي يقوله', 'role' => 'الموقف', 'kind' => 'النوع', 'aim' => 'إلى أين', 'because' => 'لماذا نغيّر الخطة',
+        'trade_off' => 'ما نتركه لأجلها', 'what' => 'ما الذي نفعله', 'goals' => 'الأهداف', 'span' => 'المدة', 'owner_id' => 'صاحب الخطة', 'reason' => 'السبب', 'exec_id' => 'المسؤول', 'due' => 'الموعد'];
 
     public function index(Request $r)
     {
@@ -77,9 +80,7 @@ class StrategyController extends Controller
     /** نسخةٌ واحدة كاملةً، بكلِّ حقولها: يقرؤها المعتمِدُ قبل أن يعتمد، ويقرؤها غيرُه بعد أن تُطوى */
     private function version(Request $r, User $u, Plan $p)
     {
-        /** @var \App\Models\Strategy\PlanVersion $v */
-        $v = $p->versions()->where('version', $r->integer('version'))->firstOrFail();
-        $v->setRelation('plan', $p)->load(array_keys(PlanDesk::PARTS));
+        $v = PlanDesk::version($p, $r->integer('version')) ?? abort(404);
 
         return view('strategy.version', ['p' => $p, 'v' => $v, 'whole' => PlanDifference::whole($u, $v), 'analysis' => PlanPage::analysis($u, $v), 'mayDecide' => $v->state === 'waiting' && PlanDesk::latest($p)->id === $v->id && PlanAccess::mayDecide($u, $p, $v)]);
     }
@@ -100,12 +101,9 @@ class StrategyController extends Controller
     public function difference(Request $r, string $id)
     {
         [$u, $p] = $this->open($r, $id);
-        $all = $p->versions()->where('state', '!=', 'cancelled')->get()->keyBy('version');
-        $to = $all[$r->integer('to', (int) $all->keys()->max())] ?? abort(404);
-        $from = $all[$r->integer('from', (int) $to->base_version)] ?? abort(404);
-        abort_if($from->version >= $to->version, 404);
+        $of = PlanDifference::pair($p, $r->has('to') ? $r->integer('to') : null, $r->has('from') ? $r->integer('from') : null) ?? abort(404);
 
-        return view('strategy.difference', ['p' => $p, 'from' => $from, 'to' => $to, 'all' => $all, 'd' => PlanDifference::between($u, $from, $to)]);
+        return view('strategy.difference', ['p' => $p, 'd' => PlanDifference::between($u, $of['from'], $of['to'])] + $of);
     }
 
     public function review(Request $r, string $id, string $rid)
@@ -114,7 +112,7 @@ class StrategyController extends Controller
         /** @var PlanReview $one */
         $one = $p->reviews()->whereKey($rid)->firstOrFail();
 
-        return view('strategy.review', ['p' => $p, 'r' => $one, 'decision' => PlanPage::decision($u, $one), 'people' => hub_ref_options_scoped('users'), 'mayDecide' => $one->decision_id === null && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a')] + PlanPage::review($u, $p, $one));
+        return view('strategy.review', ['p' => $p, 'r' => $one, 'decision' => PlanPage::decision($u, $one), 'decisionGone' => PlanPage::decisionGone($u, $one), 'people' => hub_ref_options_scoped('users'), 'mayDecide' => $one->decision_id === null && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a')] + PlanPage::review($u, $p, $one));
     }
 
     public function act(Request $r, string $id)

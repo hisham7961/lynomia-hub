@@ -111,8 +111,9 @@ class FormalApprovalsAskWhoTest extends PlanningCase
             $this->identityConfirmed()->actingAs($boss)->post($url, $in)->assertRedirect();
             $this->assertSame('معتمد', $row->refresh()->status);
         }
-        // ومن لا يعتمد يُردّ قبل أن يُسأل، والرفضُ لا يحتاج تأكيداً
+        // ومن لا يعتمد يُردّ قبل أن يُسأل، والرفضُ لا يحتاج تأكيداً. وما حُسم يُقال إنه حُسم، ولا تُطلب له كلمةُ مرور
         $this->forgetIdentity();
+        foreach ([[route('approvals.approve', $a->id), []], [route('purchases.act', $p->id), ['do' => 'approve']], [route('payroll.act', $r->id), ['do' => 'approve']]] as [$url, $in]) $this->actingAs($boss)->from('/')->post($url, $in)->assertStatus(422);
         $b = $this->workRequest($this->owner, $boss);
         $this->actingAs($this->employee)->post(route('approvals.approve', $b->id))->assertForbidden();
         $this->actingAs($boss)->post(route('approvals.reject', $b->id), ['note' => 'لا'])->assertRedirect();
@@ -133,6 +134,47 @@ class FormalApprovalsAskWhoTest extends PlanningCase
         $this->assertSame('معلّق', $a->refresh()->status);
         $this->withHeaders($h)->postJson('/api/mobile/v1/auth/step-up', ['purpose' => 'action:approvals:approve', 'credential' => 'Secret!2026x'])->assertOk();
         $this->withHeaders($h)->postJson("/api/mobile/v1/approvals/{$a->id}/approve")->assertOk();
+        $this->assertSame('معتمد', $a->refresh()->status);
+    }
+
+    /** وراية الاعتماد وحدَها لا تكفي ليُسأل: من لا يعتمد هذا الطلبَ بعينه، وما حُسم، يُقال له قبل أن تُطلب كلمةُ مروره. من البابين */
+    public function test_who_may_not_approve_this_one_is_told_before_he_is_asked(): void
+    {
+        $this->hubSetting('approval.stepup', '1');
+        [$boss, $other] = [$this->approver('boss@test.local'), $this->approver('other@test.local')];
+        $his = $this->workRequest($boss, $other);
+        $done = $this->workRequest($this->employee, $boss);
+        \App\Support\Platform\ApprovalService::decide($done->id, 'approve', $boss);
+        $open = $this->workRequest($this->employee, $boss);
+        $refused = fn (string $id) => \Illuminate\Support\Facades\DB::table('approval_events')->where('approval_id', $id)->where('action', \App\Support\Platform\Approvals\ApprovalEvents::REFUSED)->count();
+
+        $this->forgetIdentity();
+        foreach ([$his, $done] as $ap) $this->assertStringNotContainsString('/stepup', (string) $this->actingAs($boss)->from('/')->post(route('approvals.approve', $ap->id))->headers->get('Location'));
+        $this->actingAs($boss)->from('/')->post(route('approvals.approve', $open->id))->assertRedirectContains('/stepup');
+
+        $this->flushSession();
+        app('auth')->forgetGuards();
+        $h = $this->bearer($this->mobileLogin($boss, 'inst-stepup-000002')['access_token']);
+        $say = fn ($ap) => $this->withHeaders($h)->postJson("/api/mobile/v1/approvals/{$ap->id}/approve");
+        $say($his)->assertForbidden()->assertJsonPath('code', 'FORBIDDEN');
+        $say($done)->assertStatus(422)->assertJsonPath('details.reason', 'already_decided');
+        $say($open)->assertStatus(428);
+        // والردُّ يُكتب في سيرة الطلب كما كان، والسؤالُ عن الهوية ليس ردّاً
+        $this->assertSame([2, 2, 0], [$refused($his->id), $refused($done->id), $refused($open->id)]);
+        $this->assertSame(['معلّق', 'معلّق'], [$his->refresh()->status, $open->refresh()->status]);
+        $this->withHeaders($h)->postJson('/api/mobile/v1/approvals/' . \Illuminate\Support\Str::uuid() . '/approve')->assertNotFound();
+    }
+
+    /** ومن يعتمد في وحدةٍ بعينها بمفتاحها لا بالراية الجامعة يُسأل كغيره: كان يعتمد بلا تأكيد */
+    public function test_a_narrow_approver_is_asked_too(): void
+    {
+        $this->hubSetting('approval.stepup', '1');
+        $narrow = $this->approver('narrow@test.local', ['flags' => [], 'matrix' => ['tasks' => ['v' => 1, 'e' => 1, 'approve' => 1], 'projects' => ['v' => 1]]]);
+        $a = $this->protectedEdit($this->employee, $this->aTask(), ['title' => 'بعد الاعتماد']);
+        $this->forgetIdentity();
+        $this->actingAs($narrow)->from('/')->post(route('approvals.approve', $a->id))->assertRedirectContains('/stepup');
+        $this->assertSame('معلّق', $a->refresh()->status);
+        $this->identityConfirmed()->actingAs($narrow)->post(route('approvals.approve', $a->id))->assertRedirect();
         $this->assertSame('معتمد', $a->refresh()->status);
     }
 }

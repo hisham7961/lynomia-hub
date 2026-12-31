@@ -317,13 +317,9 @@ class MobileFileController extends V1Controller
             'record_id' => $d['record_id'],
             'count'     => $items->count(),
             'files'     => $items->map(function (Attachment $a) use ($u, $users) {
-                $clean = $a->av_status !== 'infected';
+                $file = self::opened($u, $a);
 
                 return [
-                    'id'            => (string) $a->id,
-                    'original_name' => $a->original_name,
-                    'mime'          => $a->mime,
-                    'size'          => (int) $a->size,
                     'kind'          => $a->kind,
                     'kind_label'    => $a->kind ? hub_doc_label($a->module, $a->kind) : null,
                     'av_status'     => $a->av_status,
@@ -331,17 +327,35 @@ class MobileFileController extends V1Controller
                     'uploaded_by'   => $a->uploaded_by
                         ? ['id' => (string) $a->uploaded_by, 'name' => (string) ($users[$a->uploaded_by] ?? '')] : null,
                     'created_at'    => optional($a->created_at)->toIso8601String(),
-                    'can'           => [
-                        'download' => $clean && \App\Support\Documents\DocumentPolicy::allows($u, $a, 'download'),
-                        'preview'  => $clean && in_array($a->mime, AttachmentService::INLINE_MIMES, true)
-                            && \App\Support\Documents\DocumentPolicy::allows($u, $a, 'preview'),
-                        'delete'   => AttachmentService::mayDelete($a, $u),
-                    ],
-                    'download'      => route('mobile.files.download', ['id' => $a->id], false),
-                    'stream'        => route('mobile.files.stream', ['id' => $a->id], false),
-                ];
+                    'can'           => $file['can'] + ['delete' => AttachmentService::mayDelete($a, $u)],
+                ] + $file;
             })->values()->all(),
         ]);
+    }
+
+    /**
+     * ما يُفتح به مرفقٌ من شاشةٍ على الجوال: اسمُه ومسارُه وما يجوز لهذا القارئ الآن. لقائمة السجلّ ولصفّ الدليل، وعلى
+     * من يناديها أن يكون المرفقُ ممّا يُعرض لقارئه (`DocumentPolicy::listable`).
+     *
+     * @return array{id: string, original_name: ?string, mime: ?string, size: int, can: array{download: bool, preview: bool}, download: string, stream: string}
+     */
+    public static function opened(\App\Models\User $u, Attachment $a): array
+    {
+        $clean = $a->av_status !== 'infected';
+
+        return [
+            'id'            => (string) $a->id,
+            'original_name' => $a->original_name,
+            'mime'          => $a->mime,
+            'size'          => (int) $a->size,
+            'can'           => [
+                'download' => $clean && \App\Support\Documents\DocumentPolicy::allows($u, $a, 'download'),
+                'preview'  => $clean && in_array($a->mime, AttachmentService::INLINE_MIMES, true)
+                    && \App\Support\Documents\DocumentPolicy::allows($u, $a, 'preview'),
+            ],
+            'download'      => route('mobile.files.download', ['id' => $a->id], false),
+            'stream'        => route('mobile.files.stream', ['id' => $a->id], false),
+        ];
     }
 
     /**

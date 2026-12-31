@@ -35,7 +35,7 @@ return [
     'current_password'     => 'كلمة المرور غير صحيحة.',
     'date'                 => ':attribute ليس تاريخاً صحيحاً.',
     'date_equals'          => ':attribute يجب أن يكون تاريخاً مساوياً لـ:date.',
-    'date_format'          => ':attribute لا يطابق الصيغة :format.',
+    'date_format'          => ':attribute يُكتب هكذا: :format.',
     'decimal'              => ':attribute يجب أن يحوي :decimal منزلة عشرية.',
     'declined'             => 'يجب رفض :attribute.',
     'declined_if'          => 'يجب رفض :attribute عندما يكون :other هو :value.',
@@ -160,7 +160,7 @@ return [
     'uploaded'             => 'فشل رفع :attribute — قد يتجاوز الحجم المسموح.',
     'uppercase'            => ':attribute يجب أن يكون بحروف كبيرة.',
     'url'                  => ':attribute يجب أن يكون رابطاً صحيحاً.',
-    'uuid'                 => ':attribute يجب أن يكون UUID صالحاً.',
+    'uuid'                 => 'القيمة المختارة في :attribute غير صالحة.',
 
     /*
      * رسائل مخصّصة لحقل بعينه: 'custom' => ['field' => ['rule' => 'msg']]
@@ -203,6 +203,8 @@ return [
         'client_id' => 'العميل',
         'project_id' => 'المشروع',
         'company_id' => 'الشركة',
+        'company' => 'الشركة',
+        'assignee_id' => 'المسؤول',
         'reason' => 'السبب',
     ],
 ];

@@ -75,7 +75,7 @@ class ApprovalService
      *                                    عُرضت على الحاسم، و`seen_digest` بصمةُ ما عُرض (`ApprovalContent`)
      *                                    — كلتاهما اختيارية، وما أُرسل منهما وخالف الحاضرَ رُدّ بتعارض.
      *                                    و`seen_step` رقمُ الخطوة التي عُرضت: يلزم المالكَ وحدَه حين يأخذ
-     *                                    خطوةَ غيره في سلسلةٍ متتابعة، فلا يأخذ خطوةً لم يرَ لمن هي
+     *                                    خطوةَ غيره في سلسلةٍ متتابعة، فلا يأخذ خطوةً لم يرَ لمن هي.
      */
     public static function decide($approval, string $decision, User $approver, array $input = []): ApprovalResult
     {

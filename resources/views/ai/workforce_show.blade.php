@@ -11,10 +11,10 @@
 @if ($draft)
 <section class="ai-form" aria-labelledby="ws-h0"><h3 id="ws-h0">شروط تنتظر الاعتماد، النسخة {{ $draft['number'] }}</h3>
     @include('ai.workforce._version', ['v' => $draft])
-    @if ($draft['no'] === null)<div class="wf-foot">
+    @if ($draft['can_decide'])<div class="wf-foot">
         <form method="POST" action="{{ route('ai.workforce.decide', [$d->id, $draft['id']]) }}">@csrf<input type="hidden" name="decision" value="approve"><input type="hidden" name="seal" value="{{ $draft['seal'] }}"><button class="btn p">✓ اعتمد الشروط</button></form>
         <details><summary class="btn ghost">ارفضها</summary><form method="POST" action="{{ route('ai.workforce.decide', [$d->id, $draft['id']]) }}">@csrf<input type="hidden" name="decision" value="reject"><input class="inp" name="why" required maxlength="300" aria-label="سبب الرفض" placeholder="سبب الرفض"><button class="btn sm">أكّد الرفض</button></form></details></div>
-    @else<p class="tk-hint">{{ $draft['no'] }}</p>@endif
+    @else<p class="tk-hint">{{ $draft['why_not'] }}</p>@endif
 </section>
 @endif
 

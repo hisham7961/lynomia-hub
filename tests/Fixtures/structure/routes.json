@@ -2652,6 +2652,20 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance/risks",
+        "name": "mobile.ops.compliance.risks",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@risks",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/compliance/{module}/{id}",
         "name": "mobile.ops.compliance.record",
         "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@record",
@@ -2669,6 +2683,34 @@
         "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence",
         "name": "mobile.ops.compliance.evidence",
         "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidence",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence/link",
+        "name": "mobile.ops.compliance.evidence_link",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidenceLink",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence/{evidence}/withdraw",
+        "name": "mobile.ops.compliance.evidence_withdraw",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidenceWithdraw",
         "middleware": [
             "api",
             "throttle:api",
@@ -2833,10 +2875,94 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/again",
+        "name": "mobile.ops.workforce.again",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@again",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/followup",
+        "name": "mobile.ops.workforce.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@followUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/followup/reject",
+        "name": "mobile.ops.workforce.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@followUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/tasks/{task}/take",
+        "name": "mobile.ops.workforce.take",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@take",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/workforce/{deployment}",
         "name": "mobile.ops.workforce.show",
         "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@employee",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}/tasks",
+        "name": "mobile.ops.workforce.give",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@give",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}/terms/{terms_id}",
+        "name": "mobile.ops.workforce.terms",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@terms",
         "middleware": [
             "api",
             "throttle:api",
@@ -2889,10 +3015,234 @@
         ]
     },
     {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}/versions/{number}",
+        "name": "mobile.ops.plans.version",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@version",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}/difference",
+        "name": "mobile.ops.plans.difference",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@difference",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "POST",
         "uri": "api/mobile/v1/ops/plans/{id}/reviews",
         "name": "mobile.ops.plans.take",
         "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@take",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/market",
+        "name": "mobile.ops.strategy.market",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@market",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/market/rivals/{id}",
+        "name": "mobile.ops.strategy.rival",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@rival",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/strategy/market/items/{id}/prices",
+        "name": "mobile.ops.strategy.price",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@price",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/market/pages",
+        "name": "mobile.ops.strategy.pages",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@pages",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/strategy/market/pages/{id}/read",
+        "name": "mobile.ops.strategy.page_read",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@pageRead",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/markets",
+        "name": "mobile.ops.strategy.markets",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@markets",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/markets/{id}",
+        "name": "mobile.ops.strategy.entry",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@entry",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/strategy/markets/{id}/decision",
+        "name": "mobile.ops.strategy.decide",
+        "action": "App\\Http\\Controllers\\Api\\MobileMarketController@decide",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/presence",
+        "name": "mobile.ops.strategy.presence",
+        "action": "App\\Http\\Controllers\\Api\\MobilePresenceController@presence",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/value",
+        "name": "mobile.ops.strategy.value",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorthController@improvements",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/value/{id}",
+        "name": "mobile.ops.strategy.improvement",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorthController@improvement",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/strategy/value/{id}/attest",
+        "name": "mobile.ops.strategy.attest",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorthController@attest",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/processes",
+        "name": "mobile.ops.strategy.processes",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorthController@processes",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/strategy/processes/{module}",
+        "name": "mobile.ops.strategy.process",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorthController@flow",
         "middleware": [
             "api",
             "throttle:api",
@@ -6952,6 +7302,188 @@
         "uri": "opportunity-weights",
         "name": "opportunities.weights",
         "action": "App\\Http\\Controllers\\Web\\OpportunityController@weights",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "market",
+        "name": "market.index",
+        "action": "App\\Http\\Controllers\\Web\\MarketController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "market",
+        "name": "market.act",
+        "action": "App\\Http\\Controllers\\Web\\MarketController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "market/rivals/{id}",
+        "name": "market.rival",
+        "action": "App\\Http\\Controllers\\Web\\MarketController@rival",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "presence",
+        "name": "presence.index",
+        "action": "App\\Http\\Controllers\\Web\\PresenceController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "presence",
+        "name": "presence.act",
+        "action": "App\\Http\\Controllers\\Web\\PresenceController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "market/pages",
+        "name": "market.pages",
+        "action": "App\\Http\\Controllers\\Web\\WatchedPageController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "market/pages",
+        "name": "market.pages.act",
+        "action": "App\\Http\\Controllers\\Web\\WatchedPageController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "markets",
+        "name": "markets.index",
+        "action": "App\\Http\\Controllers\\Web\\MarketEntryController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "markets",
+        "name": "markets.act",
+        "action": "App\\Http\\Controllers\\Web\\MarketEntryController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "markets/{id}",
+        "name": "markets.show",
+        "action": "App\\Http\\Controllers\\Web\\MarketEntryController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "value",
+        "name": "value.index",
+        "action": "App\\Http\\Controllers\\Web\\WorthController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "value",
+        "name": "value.act",
+        "action": "App\\Http\\Controllers\\Web\\WorthController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "value/{id}",
+        "name": "value.show",
+        "action": "App\\Http\\Controllers\\Web\\WorthController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "processes",
+        "name": "processes.index",
+        "action": "App\\Http\\Controllers\\Web\\ProcessController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "processes",
+        "name": "processes.act",
+        "action": "App\\Http\\Controllers\\Web\\ProcessController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "processes/{module}",
+        "name": "processes.show",
+        "action": "App\\Http\\Controllers\\Web\\ProcessController@show",
         "middleware": [
             "web",
             "auth",

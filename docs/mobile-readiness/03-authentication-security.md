@@ -28,7 +28,8 @@
    `installation_uuid`؛ فإن كان لمستخدمٍ آخر فهذا **تسليمُ جهاز** ⇒ إعادةُ ربطٍ + إبطالُ
    جلسات المالك السابق الحيّة على التنصيب (`:618-628` · نظيرُ F7).
 5. **MFA أو سكُّ جلسة:**
-   - `totp_enabled` ⇒ `MFA_REQUIRED` 401 + `{challenge_id, methods:["totp"], expires_at}`
+   - `totp_enabled` ⇒ `MFA_REQUIRED` 401 + `{reason:"code_required", challenge_id, methods, expires_at}`.
+     و`methods` فيها `totp`، ومعها `recovery` لمن بقي له رمزُ استرداد
      (`login:108-127`). التحدّي في الكاش قصيرُ الأجل (`mobile.mfa_challenge_min`، ٥ دقائق).
    - وإلا ⇒ `issueSession` مباشرةً.
 
@@ -37,12 +38,15 @@
 يستهلك `challenge_id`، يعيد فحصَ `locked_until` (نظيرُ `otpVerify:113`)، ثم
 `Totp::verifyOnce($secret, $code, 'login:'.$id)` (`mfaVerify:173`) — **السرُّ الواحد**
 (`users.totp_secret_cipher`)، لا سرَّ TOTP ثانٍ. الفشلُ ⇒ `AccountLockout::bump` +
-`hub_audit('فشل رمز التحقق')` + `MFA_REQUIRED` (التحدّي يبقى ضمن مهلته وخنقِه).
+`hub_audit('فشل رمز التحقق')` + `MFA_REQUIRED` بـ`details.reason: "code_invalid"` (التحدّي يبقى ضمن مهلته وخنقِه).
+وتحدٍّ مجهولٌ أو منتهٍ أو مستعملٌ جوابُه واحد: `MFA_REQUIRED` بـ`details.reason: "challenge_expired"`، ويُعاد الدخولُ من أوّله.
+وخانةُ `code` تقبل رمزَ الاسترداد (`RecoveryCodes::spend`) كما تقبله شاشةُ الويب: يُستعمل مرّة، ويعود في الجلسة
+`recovery_left` كم بقي منها (`null` لمن دخل بغيره).
 النجاحُ ⇒ استهلاكُ التحدّي مرّةً + **إعادةُ الحراس الخمسة** (`mfaVerify:198` — الحالةُ قد
 تتغيّر بين الخطوتين) + `issueSession`.
 
-**MFA صادقة (Critic F10):** يُعلَن `totp` **حصراً** في `methods[]` — ما يستطيع الخادمُ
-التحقّقَ منه. WebAuthn موجودٌ للويب (`webauthn_credentials`)، لكنّ دورانَه للجوال **غيرُ
+**MFA صادقة (Critic F10):** لا يُعلَن في `methods[]` إلا ما يستطيع الخادمُ التحقّقَ منه: `totp`،
+و`recovery` لمن بقي له رمز. WebAuthn موجودٌ للويب (`webauthn_credentials`)، لكنّ دورانَه للجوال **غيرُ
 مبنيٍّ بعد**، فلا يُعلَن قدرةً زائفة. مؤجَّلٌ صراحةً (`10-mobile-app-handoff.md`).
 
 ### 1c. سكُّ الجلسة (`issueSession:647`) — خطواتُ إتمامٍ منفصلة، بلا `finishLogin`

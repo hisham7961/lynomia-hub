@@ -68,9 +68,22 @@ final class FollowUp implements ActionProposal, JudgedTogether
     }
 
     /** اعتمادُها إنشاءُ مهمّة: من يمرّ إنشاؤه بالموافقات لا يلتفّ عليها من هنا */
-    private static function may(User $u): bool
+    public static function may(User $u): bool
     {
         return hub_can($u, 'tasks', 'a') && ! hub_needs_approval($u, 'tasks', 'a');
+    }
+
+    /** ينتظر حكماً: مفتوحٌ لم تنتهِ مدّتُه ولم يزل ما بُني عليه */
+    private static function live(AiProposal $p): bool
+    {
+        return $p->status === 'open' && ($p->expires_at === null || ! $p->expires_at->isPast()) && self::gone(self::run($p)) === null;
+    }
+
+    /** ما ينتظر حكماً من اقتراح هذه الجولة. وما انتقل إلى جولةٍ بعدها ليس لها: يُحكم على ما قُرئ */
+    public static function openOf(AiRun $r): ?AiProposal
+    {
+        return ! ProposalService::ready() ? null : AiProposal::query()->where('kind', self::KIND)->where('record_id', $r->task_id)->where('status', 'open')->latest('created_at')->latest('id')->get()
+            ->first(fn (AiProposal $p) => self::draft($p)['run'] === $r->id && self::live($p));
     }
 
     public function openAmong(User $u, Collection $ps): array
@@ -130,7 +143,7 @@ final class FollowUp implements ActionProposal, JudgedTogether
     /**
      * ما اقترحه في جولات مهمّةٍ وما صار إليه — يُعرض مع المسودة لمن يقرؤها وحدَه.
      *
-     * @return array<string, array{title:string, why:string, state:string, state_label:string, task_id:?string}> بمعرّف الجولة
+     * @return array<string, array{title:string, why:string, state:string, state_label:string, task_id:?string, can_decide:bool}> بمعرّف الجولة
      */
     public static function ofTask(User $u, string $taskId): array
     {
@@ -138,7 +151,8 @@ final class FollowUp implements ActionProposal, JudgedTogether
         foreach (! ProposalService::ready() ? [] : AiProposal::query()->where('kind', self::KIND)->where('record_id', $taskId)->oldest('created_at')->oldest('id')->get() as $p) {
             $d = self::draft($p);
             $to = $p->status === 'applied' ? Drafts::task($u, (string) $p->applied_value) : null;
-            $out[$d['run']] = ['title' => $d['title'], 'why' => $d['why'], 'state' => (string) $p->status, 'state_label' => self::STATES[$p->status] ?? (string) $p->status, 'task_id' => $to === null ? null : (string) $to->id];
+            $out[$d['run']] = ['title' => $d['title'], 'why' => $d['why'], 'state' => (string) $p->status, 'state_label' => self::STATES[$p->status] ?? (string) $p->status, 'task_id' => $to === null ? null : (string) $to->id,
+                'can_decide' => self::live($p) && ProposalService::canAct($u, $p)];
         }
 
         return $out;

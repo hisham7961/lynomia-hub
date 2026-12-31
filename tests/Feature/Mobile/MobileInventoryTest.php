@@ -121,6 +121,8 @@ class MobileInventoryTest extends TestCase
         $this->withHeaders($oh)->getJson("/api/mobile/v1/inventory/sessions/{$session->id}")->assertStatus(404);
         $this->withHeaders($oh)->postJson("/api/mobile/v1/inventory/sessions/{$session->id}/scan", ['code' => 'X'])
             ->assertStatus(404);
+        // وما ليس في نطاقه يُقال له قبل أن تُطلب كلمةُ مروره
+        foreach (['reconcile', 'close'] as $do) $this->withHeaders($oh)->postJson("/api/mobile/v1/inventory/sessions/{$session->id}/{$do}")->assertStatus(404);
         $this->assertSame([], $this->withHeaders($oh)->getJson('/api/mobile/v1/inventory/sessions')->json('data.sessions'));
         $this->assertSame(0, InventoryScan::count());
     }

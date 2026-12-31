@@ -10,7 +10,9 @@ use App\Models\Company;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Once;
 use App\Support\Platform\SchemaCache;
+use Illuminate\Support\Collection;
 
 /** **ما تعرضه الشاشةُ والجوالُ معاً** — بعين القارئ: ما لا يراه لا اسمَ له هنا ولا عدد */
 final class Board
@@ -18,34 +20,92 @@ final class Board
     /** @return array<string, mixed> */
     public static function card(User $u, AiDeployment $d): array
     {
-        $runs = AiRun::query()->where('deployment_id', $d->id)->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN))->oldest('created_at')->oldest('id')->get();
-        $now = $runs->firstWhere('state', 'running') ?? $runs->firstWhere('state', 'queued') ?? $runs->firstWhere('state', 'held');
-        $hold = HoldBook::over($d);
-        $draft = AiDeploymentVersion::query()->where('deployment_id', $d->id)->where('state', 'draft')->latest('number')->first();
-        $why = $d->state === 'retired' ? null : ($d->version_id === null ? null : Judge::of($d->id, Acts::DRAFT));
+        return self::cards($u, [$d])[0];
+    }
 
-        return ['id' => $d->id, 'name' => $d->name, 'role' => $d->role_key, 'role_label' => Roles::title($d->role_key), 'about' => Roles::get($d->role_key)['about'] ?? '',
-            'company' => ['id' => $d->company_id, 'name' => (string) ($d->company?->name_ar ?: $d->company?->name_en)], 'responsible' => $d->responsible === null ? null : ['id' => (string) $d->responsible->id, 'name' => (string) $d->responsible->name],
-            'state' => $d->state, 'state_label' => Staff::STATES[$d->state] ?? $d->state, 'level' => $d->version?->level, 'level_label' => $d->version === null ? null : Acts::LEVEL_WORDS[$d->version->level] ?? null,
-            'hold' => $hold === null ? null : self::hold($u, $hold), 'stopped_why' => $why === null || $why->ok() || $hold !== null ? null : $why->why,
-            'now' => $now === null ? null : self::brief($u, $now), 'queued' => $runs->whereIn('state', ['queued', 'running', 'held'])->count(),
-            'waiting' => $runs->whereIn('state', ['review', 'blocked'])->count(), 'draft_terms' => $draft === null ? null : ['id' => $draft->id, 'number' => $draft->number, 'can_decide' => Staff::cannotDecide($u, $d, $draft) === null],
-            'cost' => Door::seesCost($u, $d) ? Money::of($d) : null,
-            'can' => ['give' => Orders::cannotGive($u, $d) === null, 'hold' => $d->state === 'active' && $hold?->scope !== 'deployment' && HoldBook::mayPlace($u, 'deployment', null, $d), 'manage' => $d->state !== 'retired' && Door::manages($u, $d->company_id)]];
+    /**
+     * بطاقاتُ دفعةٍ معاً: عملُها وإيقافُها وشروطُها المنتظرةُ وكلفتُها والحكمُ عليها، يُقرأ كلٌّ منها مرّةً للدفعة لا لكلِّ بطاقة.
+     *
+     * @param  iterable<AiDeployment>  $all
+     * @return list<array<string, mixed>>
+     */
+    public static function cards(User $u, iterable $all, Once $once = new Once): array
+    {
+        $all = collect($all)->values();
+        $ids = $all->pluck('id');
+        $open = AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $ids)->whereIn('state', AiRun::OPEN))->oldest('created_at')->oldest('id')->get()->groupBy('deployment_id');
+        $now = $open->map(fn (Collection $runs) => $runs->firstWhere('state', 'running') ?? $runs->firstWhere('state', 'queued') ?? $runs->firstWhere('state', 'held'))->filter();
+        $tasks = Drafts::tasks($u, $now->pluck('task_id'));
+        $over = HoldBook::overMany($all);
+        $holds = self::holds($u, $over, $all);
+        $drafts = AiDeploymentVersion::query()->tap(fn ($q) => $q->whereIn('deployment_id', $ids))->where('state', 'draft')->oldest('number')->get()->keyBy('deployment_id');
+        $judged = Judge::many($ids->all(), Acts::DRAFT);
+        $cost = Money::ofMany($all->filter(fn (AiDeployment $d) => Door::seesCost($u, $d)));
+
+        return $all->map(function (AiDeployment $d) use ($u, $open, $now, $tasks, $over, $holds, $drafts, $judged, $cost, $once): array {
+            $runs = $open->get($d->id) ?? new Collection;
+            $hold = $over[$d->id] ?? null;
+            $draft = $drafts->get($d->id);
+            $r = $now->get($d->id);
+            $why = $d->state === 'retired' || $d->version_id === null || $hold !== null || $judged[$d->id]->ok() ? null : $judged[$d->id]->why;
+
+            return ['id' => $d->id, 'name' => $d->name, 'role' => $d->role_key, 'role_label' => Roles::title($d->role_key), 'about' => Roles::get($d->role_key)['about'] ?? '',
+                'company' => ['id' => $d->company_id, 'name' => (string) ($d->company?->name_ar ?: $d->company?->name_en)], 'responsible' => $d->responsible === null ? null : ['id' => (string) $d->responsible->id, 'name' => (string) $d->responsible->name],
+                'state' => $d->state, 'state_label' => Staff::STATES[$d->state] ?? $d->state, 'level' => $d->version?->level, 'level_label' => $d->version === null ? null : Acts::LEVEL_WORDS[$d->version->level] ?? null,
+                'hold' => $hold === null ? null : $holds[$hold->id], 'stopped_why' => $why,
+                'now' => $r === null ? null : self::line($r, self::hides($u, $d) ? null : $tasks[$r->task_id] ?? null), 'queued' => $runs->whereIn('state', ['queued', 'running', 'held'])->count(),
+                'waiting' => $runs->whereIn('state', ['review', 'blocked'])->count(), 'draft_terms' => $draft === null ? null : ['id' => $draft->id, 'number' => $draft->number, 'can_decide' => Staff::cannotDecide($u, $d, $draft, $once) === null],
+                'cost' => $cost[$d->id] ?? null,
+                'can' => ['give' => Orders::mayNotGive($u, $d) === null && $judged[$d->id]->ok(), 'hold' => $d->state === 'active' && $hold?->scope !== 'deployment' && HoldBook::mayPlace($u, 'deployment', null, $d), 'manage' => $d->state !== 'retired' && Door::manages($u, $d->company_id)]];
+        })->all();
     }
 
     /** @return array<string, mixed> */
     public static function hold(User $u, AiHold $h): array
     {
-        return ['id' => $h->id, 'scope' => $h->scope, 'scope_label' => HoldBook::SCOPES[$h->scope], 'company_id' => $h->company_id, 'why' => $h->why, 'at' => $h->placed_at?->toIso8601String(),
-            'by' => $h->placed_by === null ? null : User::withTrashed()->whereKey($h->placed_by)->value('name'), 'can_lift' => HoldBook::mayLift($u, $h)];
+        return self::holds($u, [$h])[$h->id];
     }
 
-    /** سطرُ العمل: عنوانُ المهمّة لمن يراها وحدَه @return array<string, mixed> */
-    public static function brief(User $u, AiRun $r): array
+    /** @param iterable<AiHold> $all @param iterable<AiDeployment> $known ما في اليد ممّا أُوقف @return array<string, array<string, mixed>> بمعرّف الإيقاف */
+    private static function holds(User $u, iterable $all, iterable $known = []): array
     {
-        $t = Drafts::task($u, $r->task_id);
+        $all = collect($all)->keyBy('id');
+        if ($all->isEmpty()) return [];
+        $names = Company::query()->tap(fn ($q) => $q->whereIn('id', $all->pluck('company_id')->filter()->unique()->values()))->pluck('name_ar', 'id');
+        $people = User::withTrashed()->tap(fn ($q) => $q->whereIn('id', $all->pluck('placed_by')->filter()->unique()->values()))->pluck('name', 'id');
+        $of = collect($known)->keyBy('id');
 
+        return $all->map(fn (AiHold $h) => ['id' => $h->id, 'scope' => $h->scope, 'scope_label' => HoldBook::SCOPES[$h->scope], 'company_id' => $h->company_id, 'company' => $names[(string) $h->company_id] ?? null, 'why' => $h->why, 'at' => $h->placed_at?->toIso8601String(),
+            'by' => $people[(string) $h->placed_by] ?? null, 'can_lift' => HoldBook::mayLift($u, $h, $of->get((string) $h->deployment_id))])->all();
+    }
+
+    /** من حُجب عنه «المسؤول» في المهام لا يُقال له إن مهمّةً بيد موظفٍ رقمي. ومن يُسأل عن هذا الموظف يعرف عملَه */
+    private static function hides(User $u, ?AiDeployment $d): bool
+    {
+        return hub_field_mode($u, 'tasks', 'assigneeId') === 'hide' && ($d === null || ! Door::runs($u, $d));
+    }
+
+    /** أهذه المهمّةُ بيد موظفٍ رقمي؟ null: محجوبٌ عن هذا القارئ */
+    public static function digital(User $u, Task $t): ?bool
+    {
+        $id = $t->getAttribute('assignee_deployment_id');
+        if (! self::hides($u, null)) return filled($id);
+
+        return filled($id) && ! self::hides($u, AiDeployment::query()->find($id)) ? true : null;
+    }
+
+    /** آخرُ أعماله سطراً سطراً: عنوانُ المهمّة لمن يراها ويرى مسؤولَها وحدَه @return list<array<string, mixed>> */
+    public static function recent(User $u, AiDeployment $d): array
+    {
+        $runs = AiRun::query()->where('deployment_id', $d->id)->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get();
+        $tasks = self::hides($u, $d) ? [] : Drafts::tasks($u, $runs->pluck('task_id'));
+
+        return array_values($runs->map(fn (AiRun $r) => self::line($r, $tasks[$r->task_id] ?? null))->all());
+    }
+
+    /** @return array<string, mixed> */
+    private static function line(AiRun $r, ?Task $t): array
+    {
         return ['id' => $r->id, 'task_id' => $t === null ? null : (string) $t->id, 'task' => $t === null ? null : (string) $t->title, 'round' => $r->number, 'state' => $r->state, 'state_label' => AiRun::STATES[$r->state] ?? $r->state,
             'why' => $t === null ? null : $r->why, 'by_itself' => $r->came_from === 'self', 'at' => ($r->decided_at ?? $r->finished_at ?? $r->created_at)?->toIso8601String()];
     }
@@ -65,15 +125,15 @@ final class Board
         // سببُ الإعادة يُكتب عن مسودةٍ فيها أرقام: يقرؤه من تُفتح له تلك المسودةُ وحدَه
         $note = $r->note !== null && $before !== null && Drafts::readable($u, $before) ? $r->note : null;
 
-        return self::brief($u, $r) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
+        return self::line($r, Drafts::task($u, $r->task_id)) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
             'figures_until' => $open ? $r->figures_until?->toDateString() : null, 'followup' => $open ? $follow[$r->id] ?? null : null,
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
             'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
             'cost' => $d !== null && Door::seesCost($u, $d) ? Money::ofRun($r->id) : null,
-            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && $d !== null && Door::runs($u, $d)];
+            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && Orders::mayNotRestart($u, $r) === null];
     }
 
-    /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً @return list<array<string, mixed>> */
+    /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً. ومن حُجب عنه مسؤولُها فله ما ينتظر قرارَه وحدَه @return list<array<string, mixed>> */
     public static function ofTask(User $u, string $taskId, ?string $only = null): array
     {
         if (Drafts::task($u, $taskId) === null) return [];
@@ -81,7 +141,14 @@ final class Board
         if ($runs->isEmpty()) return [];
         $follow = FollowUp::ofTask($u, $taskId);
 
-        return $runs->when($only !== null, fn ($c) => $c->where('id', $only))->map(fn (AiRun $r) => self::one($u, $r, $follow, $runs->firstWhere('number', $r->number - 1)))->values()->all();
+        $out = [];
+        foreach ($runs as $r) {
+            if ($only !== null && $r->id !== $only) continue;
+            $one = self::one($u, $r, $follow, $runs->firstWhere('number', $r->number - 1));
+            if ($only !== null || $one['can_decide'] || $one['can_return'] || ! self::hides($u, $r->deployment)) $out[] = $one;
+        }
+
+        return $out;
     }
 
     /**
@@ -93,10 +160,11 @@ final class Board
     {
         if ($u === null || hub_is_client($u) || ! SchemaCache::hasTable('ai_deployments')) return ['runs' => [], 'his' => false, 'who' => [], 'first' => false, 'take' => false];
         $runs = self::ofTask($u, (string) $t->id);
-        $his = filled($t->getAttribute('assignee_deployment_id'));
+        $digital = self::digital($u, $t);
+        $his = $digital === true;
 
-        return ['runs' => $runs, 'his' => $his, 'who' => $his ? [] : Orders::whoCanTake($u, $t), 'first' => collect($runs)->contains(fn (array $r) => $r['can_decide'] || $r['can_return'] || $r['can_restart']),
-            'take' => $his && ! hub_is_closed($t->status) && hub_can($u, 'tasks', 'e') && ! hub_needs_approval($u, 'tasks', 'e')];
+        return ['runs' => $runs, 'his' => $his, 'who' => $digital === false ? Orders::whoCanTake($u, $t) : [], 'first' => collect($runs)->contains(fn (array $r) => $r['can_decide'] || $r['can_return'] || $r['can_restart']),
+            'take' => $his && Orders::cannotTake($u, $t) === null];
     }
 
     /** أسماءُ من بيده كلُّ مهمّةٍ في صفحةٍ واحدة، باستعلامٍ واحد، ولا استعلامَ إن لم تكن فيها واحدة @param iterable<object> $rows @return array<string, string> بمعرّف الموظف الرقمي */
@@ -113,18 +181,21 @@ final class Board
      * @param  iterable<AiDeployment>  $seen
      * @return list<array<string, mixed>>
      */
-    public static function waiting(User $u, iterable $seen): array
+    public static function waiting(User $u, iterable $seen, Once $once = new Once): array
     {
         $by = collect($seen)->keyBy('id');
         $out = [];
         foreach (AiDeploymentVersion::query()->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys()))->where('state', 'draft')->oldest('created_at')->oldest('id')->get() as $v) {
             $d = $by[$v->deployment_id];
-            if (Staff::cannotDecide($u, $d, $v) === null) $out[] = ['kind' => 'terms', 'label' => 'تنتظر اعتمادك', 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => null, 'task_id' => null, 'title' => 'شروط ' . $d->name . '، النسخة ' . $v->number, 'why' => null];
+            if (Staff::cannotDecide($u, $d, $v, $once) === null) $out[] = ['kind' => 'terms', 'label' => 'تنتظر اعتمادك', 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => null, 'task_id' => null, 'title' => 'شروط ' . $d->name . '، النسخة ' . $v->number, 'why' => null];
         }
-        foreach (AiRun::query()->with('deployment')->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys()))->tap(fn ($q) => $q->whereIn('state', ['review', 'blocked']))->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(100))->get() as $r) {
+        $runs = AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys())->whereIn('state', ['review', 'blocked']))->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(100))->get();
+        $read = Drafts::readableAmong($u, $runs->where('state', 'review'));
+        $tasks = Drafts::tasks($u, $runs->pluck('task_id'));
+        foreach ($runs as $r) {
             $d = $by[$r->deployment_id];
-            if ($r->state === 'review' ? Drafts::cannotDecide($u, $r) !== null : ! Door::runs($u, $d) || $d->state !== 'active') continue;
-            $b = self::brief($u, $r);
+            if ($r->state === 'review' ? Drafts::cannotDecide($u, $r, isset($read[$r->id])) !== null : ! Door::runs($u, $d) || $d->state !== 'active') continue;
+            $b = self::line($r, $tasks[$r->task_id] ?? null);
             $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $b['why']];
         }
 
@@ -157,10 +228,19 @@ final class Board
     {
         $seen = Staff::visible($u);
         $companies = self::companyIds($u, $seen);
+        $once = new Once;
 
-        return ['employees' => $seen->map(fn (AiDeployment $d) => self::card($u, $d))->values()->all(), 'waiting' => self::waiting($u, $seen),
-            'holds' => HoldBook::standing($companies)->where('scope', '!=', 'deployment')->map(fn (AiHold $h) => self::hold($u, $h) + ['company' => $h->company_id === null ? null : Company::query()->whereKey($h->company_id)->value('name_ar')])->values()->all(),
+        return ['employees' => self::cards($u, $seen, $once), 'waiting' => self::waiting($u, $seen, $once), 'holds' => array_values(self::holds($u, HoldBook::standing($companies)->where('scope', '!=', 'deployment'))),
             'can_stop' => self::widerStops($u, $companies), 'off' => array_values(array_diff($seen->pluck('company_id')->unique()->all(), CompanyFeatures::onlyEnabled(Judge::FEATURE, $companies)))];
+    }
+
+    /** ما ينتظر الاعتمادَ من شروطه، وهل يعتمده هذا القارئ، ولماذا لا @return array<string, mixed>|null */
+    public static function draft(User $u, AiDeployment $d): ?array
+    {
+        $v = Staff::waitingTerms($d);
+        $no = $v === null ? null : Staff::cannotDecide($u, $d, $v);
+
+        return $v === null ? null : self::terms($v) + ['can_decide' => $no === null, 'why_not' => $no];
     }
 
     /** @return array<string, mixed> شروطُ نسخةٍ كما تُقرأ */

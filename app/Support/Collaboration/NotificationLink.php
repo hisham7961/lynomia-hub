@@ -3,6 +3,7 @@
 namespace App\Support\Collaboration;
 
 use App\Models\HubNotification;
+use App\Support\Platform\Once;
 
 /**
  * **محلِّلُ وجهةِ الإشعار** — المصدرُ الواحدُ لخريطة «إشعار ⇐ أين يفتح»
@@ -32,13 +33,22 @@ class NotificationLink
         'connect.index' => ['connect', ['company']],
         'storesales.index' => ['store_sales', ['company', 'period', 'from', 'to', 'source']],
         'sourcereview.index' => ['source_review', ['company', 'tab', 'kind', 'show']],
+        'market.index' => ['market', ['company']],
+        'market.pages' => ['market_pages', ['company']],
+        'markets.index' => ['markets', ['company']],
+        'presence.index' => ['presence', ['company']],
+        'value.index' => ['value', ['company']],
+        'processes.index' => ['processes', ['company']],
     ];
 
     /** شاشةُ تقريرٍ من الكتالوج (`reportcenter.show`) */
     private const REPORT = 'report';
 
     /** بابُ كلِّ شاشة (`MirrorAudience`): إشعارٌ يسمّي عميلاً لا يُقرأ بباب المبيعات وحدَه */
-    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'connect' => 'connect', 'store_sales' => 'fabric', 'source_review' => 'fabric'];
+    private const AUDIENCE = ['sales' => 'sales', 'stock' => 'supply', 'stock_item' => 'supply', 'customers' => 'customers', 'books' => 'books', 'connect' => 'connect', 'store_sales' => 'fabric', 'source_review' => 'fabric', 'market' => 'market', 'market_pages' => 'market', 'rival' => 'market', 'markets' => 'market', 'market_entry' => 'market', 'presence' => 'presence', 'value' => 'value', 'improvement' => 'value', 'processes' => 'value', 'process' => 'value'];
+
+    /** شاشاتُ ما له شركةٌ واحدةٌ في صفِّه، ومعرّفُه في رابطه */
+    private const OWNED = ['plan' => \App\Models\Strategy\Plan::class, 'workforce' => \App\Models\AiDeployment::class];
 
     /**
      * الوجهةُ القانونيّة للجوال `{module, id, action}` — أو `null` (يعود التطبيقُ
@@ -82,6 +92,14 @@ class NotificationLink
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
         // وحسابٌ في «الموصلات» أو مصدرٌ منه
         if (preg_match('#^' . preg_quote((string) parse_url(route('connect.index'), PHP_URL_PATH), '#') . '/(account|source)s/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => "connect_{$m[1]}", 'params' => ['id' => $m[2]]];
+        // وصفحةُ موظفٍ رقمي (شروطُه التي تنتظر الموافقة)
+        if (preg_match('#^' . preg_quote((string) parse_url(route('ai.workforce'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'workforce', 'params' => ['id' => $m[1]]];
+        // صفحةُ منافسٍ أو سوقٍ أو تحسين: معرّفُه في المسار، والشركةُ في الرابط
+        foreach (['rival' => ['market.index', '/rivals'], 'market_entry' => ['markets.index', ''], 'improvement' => ['value.index', '']] as $name => [$route, $under]) {
+            if (preg_match('#^' . preg_quote(parse_url(route($route), PHP_URL_PATH) . $under, '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => $name, 'params' => ['id' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
+        }
+        // عمليةٌ واحدة: وحدتُها في المسار
+        if (preg_match('#^' . preg_quote((string) parse_url(route('processes.index'), PHP_URL_PATH), '#') . '/([a-z]+)$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'process', 'params' => ['module' => $m[1]] + array_filter(array_intersect_key($q, ['company' => 1]), 'is_string')];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -101,16 +119,44 @@ class NotificationLink
         return ['name' => 'books', 'params' => ['view' => $view] + array_filter(array_intersect_key($q, array_flip(['company', 'side', 'day', 'bucket', 'account', 'section', 'cash', 'period', 'from', 'to', 'span', 'compare'])), 'is_string')];
     }
 
-    /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها */
-    public static function withheld(?\App\Models\User $u, mixed $n): bool
+    /** @param mixed $n نموذجٌ أو مصفوفة */
+    private static function linkOf(mixed $n): string
     {
-        $link = (string) (is_array($n) ? ($n['link'] ?? '') : ($n->link ?? ''));
+        return (string) (is_array($n) ? ($n['link'] ?? '') : ($n->link ?? ''));
+    }
+
+    /**
+     * ما يلزم `withheld` لدفعةٍ معاً: شركةُ كلِّ خطةٍ وموظفٍ رقميٍّ تسمّيه، باستعلامٍ لكلِّ نوع. وحقُّ القارئ في كلِّ شاشةٍ وشركةٍ يُسأل عنه بعدها مرّة.
+     *
+     * @param  iterable<mixed>  $all
+     */
+    public static function together(iterable $all): Once
+    {
+        $ids = [];
+        foreach ($all as $n) {
+            $s = self::screenOf(self::linkOf($n));
+            if ($s !== null && isset(self::OWNED[$s['name']])) $ids[$s['name']][] = $s['params']['id'];
+        }
+        $known = [];
+        foreach ($ids as $name => $of) {
+            $company = (self::OWNED[$name])::query()->tap(fn ($q) => $q->whereIn('id', array_unique($of)))->pluck('company_id', 'id');
+            foreach ($of as $id) $known["{$name}:{$id}"] = $company[$id] ?? null;
+        }
+
+        return new Once($known);
+    }
+
+    /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها @param Once $once `together` لقائمة */
+    public static function withheld(?\App\Models\User $u, mixed $n, Once $once = new Once): bool
+    {
+        $link = self::linkOf($n);
         // ومطابقةُ المصدر: تسمّي الشركةَ وما اختلف من دفاترها
         if (($path = parse_url($link, PHP_URL_PATH)) && $path === parse_url(route('sources.quality'), PHP_URL_PATH)) {
             parse_str((string) parse_url($link, PHP_URL_QUERY), $q);
             $only = is_string($q['company'] ?? null) ? [$q['company']] : null;
+            $area = ($q['area'] ?? '') === 'books' ? 'books' : '';
 
-            return ($q['area'] ?? '') === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) === [] : \App\Support\Sources\MirrorScope::hubCompanies($u, $only) === [];
+            return $once->of("quality:{$area}:" . implode($only ?? []), fn () => ($area === 'books' ? \App\Support\Sources\MirrorScope::areaCompanies('books', $u, $only) : \App\Support\Sources\MirrorScope::hubCompanies($u, $only)) === []);
         }
         $s = self::screenOf($link);
         // تقريرٌ أُرسل يومَ كان يفتحه، وما قيل لصاحب الجدولة عنه: يُسأل الكتالوجُ عنهما الآن، مرّةً لكلِّ إشعارات الصفحة
@@ -121,20 +167,30 @@ class NotificationLink
         }
         if ($s === null) return false;
         $company = $s['params']['company'] ?? null;
-        if ($s['name'] === 'plan') {
-            $company = \App\Models\Strategy\Plan::query()->whereKey($s['params']['id'])->value('company_id');
+        if (isset(self::OWNED[$s['name']])) {
+            $id = $s['params']['id'];
+            $company = $once->of("{$s['name']}:{$id}", fn () => (self::OWNED[$s['name']])::query()->whereKey($id)->value('company_id'));
+            if ($company === null) return true;
 
-            return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
+            // وموظفٌ رقميٌّ يُسمّى لمن له شركتُه. ومن رفض شروطَه يبقى يقرأ ما قيل له عنها
+            return $once->of("{$s['name']}>{$company}", fn () => ! ($s['name'] === 'plan' ? \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company)
+                : $u !== null && \App\Support\Ai\Workforce\Acting::inCompany($u, (string) $company)));
         }
         if (str_starts_with($s['name'], 'connect_')) return ! \App\Support\Connect\Life\Keepers::mayRead($u, substr($s['name'], 8), $s['params']['id']);
-        if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
+        if ($s['name'] === 'compliance') return $company !== null && ! isset($once->of('compliance', fn () => \App\Support\Insights\Duties\DutyScreen::companies($u))[$company]);
+        // وخبرُ سعر منافسٍ لا يقرؤه من حُجبت عنه أسعارُهم بعد أن أُبلغ
+        if ($s['name'] === 'rival' && ! \App\Support\Insights\Strategy\Market\RivalBook::seesPrices($u)) return true;
+        if ($s['name'] === 'presence' && hub_field_mode($u, 'websites', 'name') === 'hide') return true;   // يسمّي الموقع
+        // وتحسينٌ عُلِّق بسجلٍّ لم يعد يقرؤه، وعمليةٌ لم يعد يقرأ وحدتَها أو حالَها
+        if ($s['name'] === 'improvement' && ($u === null || ($i = \App\Models\Strategy\Improvement::query()->find($s['params']['id'])) === null || ! \App\Support\Insights\Strategy\Worth\WorthBook::sees($u, $i))) return true;
+        if ($s['name'] === 'process') return $u === null || ! in_array($s['params']['module'], \App\Support\Insights\Strategy\Flow\FlowBook::open($u, (string) $company), true);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
-        if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
+        if ($s['name'] === 'books' && ! $once->of('cash', fn () => \App\Support\Metrics\Books\Books::seesCash($u)) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;
 
         // «إلى أين نتجه» شاشةٌ لها بابان: ما كُتب عن النقد لا يُقرأ بباب الموازنة
         $domain = $s['name'] !== 'outlook' ? self::AUDIENCE[$s['name']] : (($s['params']['part'] ?? '') === 'budget' ? 'budget_ahead' : 'cash_ahead');
 
-        return \App\Support\Sources\MirrorAudience::companies($domain, $u, $company === null ? null : [$company]) === [];
+        return $once->of("{$domain}>{$company}", fn () => \App\Support\Sources\MirrorAudience::companies($domain, $u, $company === null ? null : [$company]) === []);
     }
 
     /**

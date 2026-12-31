@@ -47,6 +47,8 @@ abstract class DigitalCase extends AskReadyCase
     {
         parent::setUp();
         $this->travelTo(CarbonImmutable::parse('2026-12-31 08:25', config('app.timezone')));
+        // المالكُ كُتب بساعة الجهاز قبل السطر السابق: بعد هذا اليوم تصير كلمتُه «غُيّرت» في المستقبل فتُبطل جلسةُ جواله
+        $this->owner->forceFill(['password_changed_at' => now()])->save();
         $this->co = $this->alpha;
         CompanyFeatures::set($this->owner, MirrorScope::FEATURE, (string) $this->co->id, true, 'تجربة');
         CompanyFeatures::set($this->owner, Judge::FEATURE, (string) $this->co->id, true, 'تجربة');
