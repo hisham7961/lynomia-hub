@@ -87,7 +87,7 @@
                     {{-- المعادلة بالعربية: تُقرأ قبل التعديل وقبل الحذف --}}
                     <div class="sub">🧮 {{ $k['explain'] }}</div>
                     @if ($x)
-                        @include('kpis._from', ['rule' => $x['rule'], 'cut' => $x['org'] && $x['rule']['since']])
+                        @include('kpis._from', ['rule' => $x['rule'], 'cut' => $x['org'] && $x['rule']['since'], 'restarts' => $x['trend_restarts']])
                         <div class="sub">
                             📐 {{ $x['kind_label'] }}
                             @if ($x['owner']) · 👤 {{ $x['owner'] }}@endif

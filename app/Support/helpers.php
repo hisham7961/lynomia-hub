@@ -3437,7 +3437,7 @@ if (! function_exists('hub_audit')) {
             $companyId = null;
         }
         // وقيدٌ عن سجلٍّ يحمل شركةَ السجلّ: وإلا قرأ مدقّقُ الشركةِ المفتوحةِ اسمَ سجلٍّ في غيرها
-        if ($recordId !== null && $module !== null && hub_mod($module)) $companyId = \App\Support\Platform\RecordCompany::of($module, $recordId);
+        if ($recordId !== null && $module !== null && \App\Support\Platform\RecordCompany::knows($module)) $companyId = \App\Support\Platform\RecordCompany::of($module, $recordId, $companyId);
 
         return \App\Models\AuditEntry::create($extra + [
             'user_id'   => auth()->id(),
@@ -4561,12 +4561,12 @@ if (! function_exists('hub_metric_bulk_series')) {
             ->where('module', $module)->whereIn('metric', $metrics)->whereIn('record_id', $ids)
             ->where('at', '>=', now()->subDays($days))
             ->orderBy('record_id')->orderBy('metric')->orderBy('at')
-            ->get(['record_id', 'metric', 'value', 'at', 'source']);
+            ->get(['record_id', 'metric', 'value', 'at', 'source', 'meta']);
 
         foreach ($rows as $r) {
             $out[$r->record_id][$r->metric][] = [
                 'at' => \Illuminate\Support\Carbon::parse($r->at),
-                'value' => (float) $r->value, 'source' => $r->source,
+                'value' => (float) $r->value, 'source' => $r->source, 'meta' => json_decode((string) $r->meta, true),
             ];
         }
 

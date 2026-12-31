@@ -7,6 +7,7 @@ use App\Models\ReportScheduleUser;
 use App\Models\SavedView;
 use App\Models\User;
 use App\Support\Metrics\Books\Books;
+use App\Support\Platform\SchemaCache;
 use App\Support\Reports\Schedule\Recurrence;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Support\Collection;
@@ -51,7 +52,7 @@ final class SavedReports
     public static function mine(User $u): array
     {
         $rows = self::rows($u);
-        $plans = ReportSchedule::query()->whereIn('saved_view_id', $rows->pluck('id'))->with(['people' => fn ($q) => $q->orderBy('created_at')->orderBy('id'), 'people.user:id,name'])->get()->keyBy('saved_view_id');
+        $plans = ! SchemaCache::hasTable('report_schedules') ? collect() : ReportSchedule::query()->whereIn('saved_view_id', $rows->pluck('id'))->with(['people' => fn ($q) => $q->orderBy('created_at')->orderBy('id'), 'people.user:id,name'])->get()->keyBy('saved_view_id');
 
         return $rows->map(function (SavedView $v) use ($u, $plans) {
             [$d, $f, $q] = self::read($u, $v);
@@ -79,6 +80,7 @@ final class SavedReports
     /** ما يصله من غيره @return list<array{id: string, name: string, from: string, words: string}> */
     public static function received(User $u): array
     {
+        if (! SchemaCache::hasTable('report_schedule_people')) return [];
         $out = [];
         foreach (ReportScheduleUser::query()->where('user_id', $u->id)->whereHas('schedule', fn ($q) => $q->where('active', true)->where('owner_id', '!=', $u->id))
             ->with(['schedule.report', 'schedule.owner:id,name'])->orderBy('created_at')->orderBy('id')->get() as $p) {

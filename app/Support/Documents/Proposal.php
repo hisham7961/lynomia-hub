@@ -79,7 +79,7 @@ class Proposal
                 $h .= '<tr style="background:' . $bg . '">'
                     . '<td style="padding:8px;border-bottom:1px solid #eee">' . $e($l->title) . '</td>'
                     . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . rtrim(rtrim(number_format((float) $l->qty, 3), '0'), '.') . '</td>'
-                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . $fig($l->unit_price) . '</td>'
+                    . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' . \App\Support\Finance\Currency::price($l->unit_price, (string) $q->currency) . '</td>'
                     . '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee"><b>' . $fig($l->line_total) . '</b></td></tr>';
             }
             $h .= '</table>';

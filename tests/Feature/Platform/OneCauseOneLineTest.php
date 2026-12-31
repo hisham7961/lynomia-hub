@@ -16,6 +16,7 @@ use App\Support\Ops\Health;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -30,6 +31,8 @@ class OneCauseOneLineTest extends TestCase
     {
         parent::setUp();
         $this->seedCore();
+        // قرصُ من يشغّل الاختبار ومعالجُه وذاكرتُه سطورٌ في الصفّ: لا تُحسب
+        foreach (['disk_warn', 'disk_crit', 'cpu_warn', 'cpu_crit', 'mem_warn', 'mem_crit', 'db_ms_warn'] as $limit) $this->hubSetting('ops.' . $limit, '1000000');
         $this->actingAs($this->owner);
     }
 
@@ -129,6 +132,7 @@ class OneCauseOneLineTest extends TestCase
     public function test_الأشد_أولاً_ولو_قاله_تنبيه_وحده(): void
     {
         $this->everythingAtOnce();
+        $this->invoice('INV-NEXT', -3);   // لم يحن موعدُها: أخفُّ ممّا سواها
         DB::table('alert_instances')->insert(['rule_id' => null, 'dedup_key' => 'alert:security.lockdown', 'title' => 'قفلُ الطوارئ مرفوع', 'severity' => 'critical', 'status' => 'open']
             + Arr::except((array) DB::table('alert_instances')->orderBy('id')->first(), 'id'));
         $visible = $this->visible();
@@ -240,6 +244,14 @@ class OneCauseOneLineTest extends TestCase
         }
     }
 
+    /** ومن انقضى أجلُه لا يبقى ما قيل يومَه مؤجَّلاً: إن كان يقول ما لم يُقل عند غيره عاد به */
+    public function test_من_انقضى_أجله_يعود_بما_يقوله_وحده(): void
+    {
+        $its = [['key' => 'a', 'sev' => 'مهم', 'type' => 'system', 'causes' => ['y'], 'state' => 'snoozed', 'snoozed_until' => '2026-01-02', 'told' => ['x', 'y']],
+            ['key' => 'b', 'sev' => 'حرج', 'type' => 'system', 'causes' => ['x'], 'state' => 'snoozed', 'snoozed_until' => '2026-01-09', 'told' => ['x']]];
+        $this->assertSame('2026-01-02', (fn () => self::returnsOn($its))->bindTo(null, ActionCenter::class)());
+    }
+
     public function test_الحرج_لا_يخفى_دائماً_من_باب_من_يقوله_أخف_منه(): void
     {
         $doc = $this->invoice('INV-7', 5);   // «مهم» عند المستحقّات، «حرج» عند رادار المواعيد
@@ -281,6 +293,114 @@ class OneCauseOneLineTest extends TestCase
         $this->assertSame('open', $standing($says('مهم', 'ack'), $says('حرج', 'open')), 'الإقرارُ بالأخفِّ ليس إقراراً بالأشدّ');
         $this->assertSame('ack', $standing($says('مهم', 'ack'), $says('مهم', 'snoozed')));
         $this->assertSame('open', $standing($says('مهم', 'open', 'alert')));
+    }
+
+    /** @param array<string, array{0: string, 1?: array<string, mixed>}> $components */
+    private function lineOf(string $key, array $components, string $list = 'visible'): ?array
+    {
+        $health = ['components' => array_map(fn ($c) => ['status' => $c[0], 'label' => 'مكوّن', 'why' => 'سبب', 'data' => $c[1] ?? []], $components)];
+
+        return array_column(ActionCenter::signals(true, null, fn () => $health)[$list], null, 'key')[$key] ?? null;
+    }
+
+    /** ما يقوله المكوّنُ الجامعُ اليومَ وما قاله يومَ أُجِّل: ما جدّ يُقال، وما خفّ أو بقي لا يعود */
+    public function test_ما_جد_في_المكون_بعد_تأجيله_يقال(): void
+    {
+        [$down, $weak, $ok] = [Health::UNAVAILABLE, Health::DEGRADED, Health::HEALTHY];
+        $jobs = fn (string ...$status) => ['jobs' => array_map(fn ($s) => ['status' => $s], $status)];
+        $links = fn (string ...$status) => ['items' => array_map(fn ($s) => ['status' => $s], $status)];
+        $cases = [
+            'مجدولةٌ أخرى وقفت' => ['scheduler', [$down, $jobs(digest: $down, alerts: $ok)], [$down, $jobs(digest: $down, alerts: $down)], true],
+            'مجدولةٌ أخرى تأخّرت' => ['scheduler', [$weak, $jobs(digest: $weak, alerts: $ok)], [$weak, $jobs(digest: $weak, alerts: $weak)], true],
+            'المتأخّرةُ وقفت' => ['scheduler', [$weak, $jobs(digest: $weak)], [$down, $jobs(digest: $down)], true],
+            'إحدى الواقفتين عادت' => ['scheduler', [$down, $jobs(digest: $down, alerts: $down)], [$down, $jobs(digest: $ok, alerts: $down)], false],
+            'تكاملٌ آخر انقطع' => ['integrations', [$down, $links(telegram: $down, mail: $ok)], [$down, $links(telegram: $down, mail: $down)], true],
+            'تكاملٌ آخر تعثّر' => ['integrations', [$weak, $links(telegram: $weak, mail: $ok)], [$weak, $links(telegram: $weak, mail: $weak)], true],
+            'حادثةٌ بعد إصلاح السلسلة' => ['security', [$down, ['chain_state' => 'bad']], [$weak, ['chain_state' => 'ok', 'incident_ids' => ['7']]], true],
+            'حادثةٌ والسلسلةُ مكسورة' => ['security', [$down, ['chain_state' => 'bad']], [$down, ['chain_state' => 'bad', 'incident_ids' => ['7']]], true],
+            'حادثةٌ ثانية' => ['security', [$weak, ['incident_ids' => ['7']]], [$weak, ['incident_ids' => ['7', '8']]], true],
+            'أُغلقت إحدى الحادثتين' => ['security', [$weak, ['incident_ids' => ['7', '8']]], [$weak, ['incident_ids' => ['8']]], false],
+            'مفتاحُ طوارئ' => ['security', [$weak, ['incident_ids' => ['7']]], [$weak, ['incident_ids' => ['7'], 'frozen' => ['exports']]], true],
+            'السلسلةُ صارت مكسورةً بعد أن تعذّر فحصُها' => ['security', [$weak, ['chain_state' => 'unknown']], [$down, ['chain_state' => 'bad']], true],
+            'خللُ إعدادٍ ثانٍ' => ['config', [$weak, ['issues' => ['APP_URL ليس https']]], [$weak, ['issues' => ['APP_URL ليس https', 'APP_DEBUG مفعّل في الإنتاج']]], true],
+            'البطيءُ وقف' => ['db', [$weak], [$down], true],
+            'الواقفُ صار بطيئاً' => ['db', [$down], [$weak], false],
+            'بقي كما هو' => ['storage', [$weak], [$weak], false],
+        ];
+        foreach ($cases as $name => [$key, $then, $now, $returns]) {
+            foreach (['snooze' => 'snoozed', 'ack' => 'ack'] as $do => $state) {
+                SignalState::query()->delete();
+                $this->assertNotNull($this->lineOf('health.' . $key, [$key => $then]), $name . ': لم يُقل أوّلاً');
+                $this->assertTrue(ActionCenter::disposition('health.' . $key, $do, now()->addDays(7)->toDateString()));
+                $this->assertSame($state, $this->lineOf('health.' . $key, [$key => $then], $do === 'ack' ? 'visible' : 'hidden')['state'] ?? null, $name . ': لم يُؤخذ التصرّف');
+
+                $this->assertSame($returns ? 'open' : $state, $this->lineOf('health.' . $key, [$key => $now], $returns || $do === 'ack' ? 'visible' : 'hidden')['state'] ?? null, $name . ' بعد ' . $do);
+            }
+        }
+    }
+
+    /** ومركزُ الصحّة يسمّي الحادثةَ في كلِّ حالٍ للسلسلة: وإلا أخفى كسرٌ أُجِّل ما فُتح بعده */
+    public function test_الحادثة_تسمى_والسلسلة_سليمة_أو_مكسورة_أو_تعذر_فحصها(): void
+    {
+        foreach (['أوّل', 'ثانٍ', 'ثالث'] as $a) hub_audit($a);
+        hub_open_incident('دخولٌ غريبٌ إلى حساب', 'حرج', 'security', 'one-cause');
+        $id = (string) DB::table('incidents')->orderBy('id')->value('id');
+        $this->hubSetting('security.freeze_exports', '1');
+        $says = function () {
+            $data = Health::check()['components']['security']['data'];
+
+            return [$data['chain_state'], $data['incident_ids'], $data['frozen']];
+        };
+        $this->assertSame(['ok', [$id], ['exports']], $says());
+
+        DB::table('audits')->where('action', 'ثانٍ')->update(['action' => 'عُبث به']);
+        $this->assertSame(['bad', [$id], ['exports']], $says());
+
+        DB::listen(fn ($q) => str_contains($q->sql, 'audits') ? throw new \RuntimeException('تعذّرت قراءةُ التدقيق (اختبار)') : null);
+        $this->assertSame(['unknown', [$id], ['exports']], $says());
+    }
+
+    /** ما يقوله الأخفُّ معه ليس جديداً: التنبيهُ عن المجدولة نفسِها، وعددُ ما أُجِّل */
+    public function test_من_ينقل_ما_أجل_لا_يعيده_ومن_ينقل_غيره_يعيده(): void
+    {
+        $down = fn (string ...$jobs) => ['scheduler' => [Health::DEGRADED, ['jobs' => array_fill_keys($jobs, ['status' => Health::UNAVAILABLE])]]];
+        $alert = fn (string $key, ?string $subject, array $more = []) => DB::table('alert_instances')->insert($more + ['rule_id' => (string) Str::uuid(), 'subject' => $subject, 'dedup_key' => $key, 'title' => $key,
+            'severity' => 'medium', 'status' => 'triggered', 'count' => 1, 'first_at' => now(), 'last_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->lineOf('health.scheduler', $down('digest'));
+        $this->assertTrue(ActionCenter::disposition('health.scheduler', 'snooze', now()->addDays(7)->toDateString()));
+
+        $alert('alert:health.scheduler:r1:digest', 'digest', ['incident_id' => $open = (string) Str::uuid()]);
+        $hidden = $this->lineOf('health.scheduler', $down('digest'), 'hidden');
+        $this->assertSame(['alert:health.scheduler:r1:digest'], $this->tellers($hidden ?? ['also' => []]), 'التنبيهُ عمّا أُجِّل، ولو فُتحت له حادثة');
+
+        // وحادثتُه نفسُها يقولها مركزُ الأمن: سطرُها عنه لا عمّا أُجِّل
+        $line = $this->lineOf('health.scheduler', $down('digest') + ['security' => [Health::DEGRADED, ['incident_ids' => [$open]]]]);
+        $this->assertSame('open', $line['state'] ?? null, 'حادثةٌ أمنيةٌ فُتحت بعد التأجيل');
+
+        // وتنبيهُ العدد: يعدّ عطلاً أُجِّل، ولكلٍّ ممّا يعدّه سطرُه
+        SignalState::query()->delete();
+        DB::table('alert_instances')->delete();
+        DB::table('error_events')->insert(['id' => (string) Str::uuid(), 'hash' => str_repeat('a', 64), 'kind' => 'php', 'message' => 'انهيار', 'file' => 'a.php', 'line' => 1,
+            'severity' => 'CRITICAL', 'status' => 'جديد', 'count' => 9, 'first_seen' => now(), 'last_seen' => now()]);
+        $this->visible();
+        $this->assertTrue(ActionCenter::disposition($error = 'error.critical:' . str_repeat('a', 64), 'snooze', now()->addDays(7)->toDateString()));
+        $alert('alert:errors.critical_count:r1', null);
+        $this->assertSame([], array_filter($this->visible(), fn ($m) => $m['key'] === $error), 'عددُ الأعطال أعاد عطلاً أُجِّل');
+    }
+
+    /** تصرّفٌ كُتب قبل أن يُحفظ ما قيل: يبقى كما كان، والعمودُ الغائبُ لا يُسقط التصرّف */
+    public function test_تصرف_اقدم_من_العمود_يبقى(): void
+    {
+        $slow = ['db' => [Health::DEGRADED]];
+        $this->lineOf('health.db', $slow);
+        $this->assertTrue(ActionCenter::disposition('health.db', 'snooze', now()->addDays(7)->toDateString()));
+        $this->assertSame(['health.db'], SignalState::where('skey', 'health.db')->sole()->said);
+        SignalState::query()->update(['said' => null]);
+        $this->assertNotNull($this->lineOf('health.db', ['db' => [Health::UNAVAILABLE]], 'hidden'));
+
+        Schema::table('signal_states', fn ($t) => $t->dropColumn('said'));
+        $this->assertTrue(ActionCenter::disposition('health.db', 'ack'));
+        $this->assertSame('ack', $this->lineOf('health.db', $slow)['state'] ?? null);
     }
 
     /** ما يقوله التنبيهان عن شركتين أمران، وقاعدتان على الشيء نفسِه أمرٌ واحد */

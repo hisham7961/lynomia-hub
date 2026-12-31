@@ -5,6 +5,7 @@ namespace App\Support\Security;
 use App\Models\Setting;
 use App\Support\Documents\Sealing\Resealing;
 use App\Support\Platform\Approvals\HeldSecrets;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Cache;
@@ -147,6 +148,7 @@ final class KeyRotation
     private function rows(string $table, string $key, array $columns, bool $write, \Closure $each, ?\Closure $only = null): array
     {
         $found = self::none();
+        if (! SchemaCache::hasTable($table)) return $found;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا سرَّ فيه بعد
         $all = DB::table($table)->select([$key, ...$columns]);
         if ($only !== null) $only($all);
         $all->chunkById(200, function ($rows) use (&$found, $table, $key, $columns, $write, $each) {

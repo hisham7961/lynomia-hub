@@ -72,7 +72,7 @@ final class KpiInsights
         $gc = null;
         foreach ($rows as $r) {
             if ($out['analysed'] + $out['failed'] >= self::MAX_KPIS) break;
-            $weekly = self::weekly($series[$r['id']] ?? []);
+            $weekly = self::weekly(KpiCentre::inCurrency($series[$r['id']] ?? [], $r['cur']));
             $worth = in_array($r['health'], ['off', 'dead', 'nodata'], true) || count($weekly) >= 6;
             if (! $worth) { $out['skipped']++; continue; }
 

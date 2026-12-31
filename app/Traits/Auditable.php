@@ -84,9 +84,10 @@ trait Auditable
             'record_id'  => $this->getKey(),
             'project_id' => $this->project_id ?? null,
             // شركة السجل تُحفظ مع القيد: العزل يُفرض على التدقيق كما على البيانات،
-            // وجدول الشركات نفسه شركتُه هي سجلّه
-            'company_id' => $this->company_id
-                ?? ($this->getTable() === 'companies' ? $this->getKey() : null),
+            // وجدول الشركات نفسه شركتُه هي سجلّه، والحسابُ شركاتُه في قائمته لا في عموده المتروك
+            'company_id' => $this->getTable() === 'users'
+                ? \App\Support\Platform\RecordCompany::of('users', $this, (string) session('hub.company', '') ?: null)
+                : ($this->company_id ?? ($this->getTable() === 'companies' ? $this->getKey() : null)),
             // اسمُ القيد من عمود العرض — وقد يكون نصّاً طويلاً (وحدة التحديثات
             // عرضُها «ما أُنجز اليوم»)، فيُقصّ لعرض عموده لا يُرسل خاماً
             'name'       => hub_fit((string) (

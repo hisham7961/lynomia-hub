@@ -86,6 +86,88 @@ class KpiRuleTest extends TestCase
         $page->assertSee('مشروعُ عدٍّ 0')->assertSee('مشروعُ عدٍّ 1')->assertDontSee('مشروعُ عدٍّ 2');
     }
 
+    /** المؤشّرُ يعدّ كلَّ ما يراه قارئُه، فرابطُه يفتحها كلَّها ولو اختار شركةً من الشريط، ويقول ذلك، ولا يُري أحداً غيرَ ما يراه */
+    public function test_الرابطُ_يرفع_اختيارَ_الشريط_ويقوله_ولا_يوسّع_نطاقَ_أحد(): void
+    {
+        $this->seedCore();
+        [$a, $b] = [\App\Models\Company::create(['name_ar' => 'شركة ألف'])->id, \App\Models\Company::create(['name_ar' => 'شركة باء'])->id];
+        foreach ([$a, $a, $b] as $i => $co) \App\Models\Project::create(['name' => 'مشروعُ عدٍّ ' . $i, 'status' => 'قيد التنفيذ', 'company_id' => $co]);
+        \App\Models\Project::create(['name' => 'انتهى', 'status' => 'مكتمل', 'company_id' => $b]);
+        $r = $this->row($this->kpi());
+        $url = $r['rule']['sources'][0]['url'];
+
+        $page = $this->actingAs($this->owner)->withSession(['hub.company' => $a])->get($url)->assertOk()->assertSee('كل الشركات والعملاء')->assertSee('name="org" value="1"', false);
+        $this->assertSame([3.0, 3], [$r['value'], $page->viewData('rows')->total()]);
+        $this->assertSame([3, 1], collect($page->viewData('stations'))->whereIn('name', ['قيد التنفيذ', 'مكتمل'])->pluck('n')->all(), 'والمحطّاتُ فوقها تعدّ ما تعرضه');
+        foreach ($page->viewData('stations') as $x) $this->assertStringContainsString('org=1', $x['url']);
+        $chip = collect($page->viewData('filters'))->firstWhere('key', 'org');
+        $this->assertSame(2, $this->get($chip['rmurl'])->assertOk()->assertDontSee('كل الشركات والعملاء')->viewData('rows')->total(), 'وإزالتُها ترجع إلى الشركة المختارة');
+
+        // بلا اختيارٍ في الشريط لا شيءَ رُفع، فلا يُقال
+        $this->withSession(['hub.company' => ''])->get($url)->assertOk()->assertDontSee('كل الشركات والعملاء');
+
+        // وعميلٌ مختارٌ كالشركة
+        $kid = \App\Models\Client::create(['name' => 'عميل'])->id;
+        \App\Models\Project::where('name', 'مشروعُ عدٍّ 0')->update(['client_id' => $kid]);
+        $this->withSession(['hub.client' => $kid]);
+        $this->assertSame([1, 3], [$this->get(route('m.index', ['projects', 'status' => 'قيد التنفيذ']))->viewData('rows')->total(), $this->get($url)->assertSee('كل الشركات والعملاء')->viewData('rows')->total()]);
+
+        $one = User::create(['name' => 'محدود', 'email' => 'one@test.local', 'password' => 'Secret!2026x', 'status' => 'نشط', 'companies' => [$b],
+            'role_id' => Role::create(['name' => 'يرى المشاريع', 'scope' => 'all', 'flags' => [], 'matrix' => ['projects' => ['v' => 1]]])->id]);
+        $this->actingAs($one)->withSession(['hub.client' => '', 'hub.company' => '']);
+        $this->assertSame(1, $this->get($url)->assertOk()->viewData('rows')->total(), 'العزلُ ليس اختياراً في الشريط، فلا يُرفع');
+    }
+
+    /** ألفُ دولارٍ أمسَ وتسعُمئة دينارٍ اليومَ ليست نزولاً */
+    public function test_اتّجاهُ_المال_بعملةٍ_واحدة(): void
+    {
+        $this->seedCore();
+        $doc = fn (string $no, float $total, string $cur, string $state = 'مرسلة') => \App\Models\FinDocument::create(['doc_no' => $no, 'kind' => 'فاتورة مبيعات',
+            'total' => $total, 'paid' => 0, 'state' => $state, 'date' => now()->toDateString(), 'currency' => $cur]);
+        $k = $this->kpi(['name' => 'المستحقّ', 'unit' => 'د.ك', 'target' => null, 'formula' => ['a' => ['agg' => 'sum', 'module' => 'fin', 'col' => 'total', 'st' => 'مرسلة'], 'combine' => 'none']]);
+        $says = 'خط الاتجاه يبدأ من حيث صارت اللقطات بعملة الرقم الحالي';
+
+        // لقطاتٌ سبقت حفظَ العملة: ما دام لم يُكتب في الوحدة إلا الدينارُ فهي دنانير، ويبقى الخطّ
+        $doc('K1', 900, 'KWD');
+        foreach ([6 => 0.0, 5 => 800.0, 4 => 850.0] as $days => $v) hub_metric_put('kpis', $k->id, 'value', $v, now()->subDays($days), 'auto');
+        $r = $this->row($k);
+        $this->assertSame([3, 850.0, false], [$r['trend']['points'], $r['trend']['delta'], $r['trend_restarts']]);
+
+        // فاتورةٌ بالدولار كُتبت يوماً ولو حُذفت: لا يُعرف بأيِّ العملتين كانت اللقطاتُ القديمة
+        $doc('U1', 10, 'دولار', 'مسودة')->delete();
+        $r = $this->row($k);
+        $this->assertSame([900.0, 0, true], [$r['value'], $r['trend']['points'], $r['trend_restarts']]);
+        $this->actingAs($this->owner)->get('/kpis')->assertOk()->assertSee($says);
+
+        // ونسبةٌ بين مبلغين لا عملةَ لها، فتاريخُها يبقى
+        $side = fn (string $col) => ['agg' => 'sum', 'module' => 'fin', 'col' => $col, 'st' => 'مرسلة'];
+        $share = $this->kpi(['name' => 'نسبة المحصَّل', 'unit' => '%', 'target' => null, 'formula' => ['a' => $side('paid'), 'b' => $side('total'), 'combine' => 'ratio_pct']]);
+        foreach ([3 => 10.0, 2 => 20.0] as $days => $v) hub_metric_put('kpis', $share->id, 'value', $v, now()->subDays($days), 'auto');
+        $r = $this->row($share);
+        $this->assertSame([2, 10.0, false], [$r['trend']['points'], $r['trend']['delta'], $r['trend_restarts']]);
+
+        // ومن اليوم تُحفظ العملةُ مع المبلغ، فيُوصل ما اتّفقت عملتُه ولو كُتبت برمزٍ آخر
+        KpiCentre::snapshot();
+        $this->travel(1)->days();
+        \App\Models\FinDocument::where('doc_no', 'K1')->update(['total' => 950, 'currency' => 'د.ك']);
+        KpiCentre::snapshot();
+        $r = $this->row($k);
+        $this->assertSame([2, 50.0, true], [$r['trend']['points'], $r['trend']['delta'], $r['trend_restarts']]);
+
+        // وصفرٌ بلا مستندٍ لا عملةَ له فلا يقطع، ثم الدولارُ يقطع
+        $this->travel(1)->days();
+        \App\Models\FinDocument::where('doc_no', 'K1')->update(['state' => 'مدفوعة']);
+        KpiCentre::snapshot();
+        $r = $this->row($k);
+        $this->assertSame([0.0, 3, -900.0], [$r['value'], $r['trend']['points'], $r['trend']['delta']]);
+        $this->travel(1)->days();
+        $doc('U2', 1000, 'USD');
+        KpiCentre::snapshot();
+        $r = $this->row($k);
+        $this->assertSame([1000.0, 2, 1000.0], [$r['value'], $r['trend']['points'], $r['trend']['delta']], 'من الصفر إلى ألف دولار، ولا دينارَ قبله');
+        $this->assertSame([0.0, 1000.0], array_column(KpiCentre::inCurrency(KpiCentre::series([$k->refresh()], KpiInsights::HISTORY_DAYS)[$k->id], $r['cur']), 'value'));
+    }
+
     public function test_النسخةُ_ترتفع_حين_تتغيّر_القاعدةُ_وحدَها(): void
     {
         $this->seedCore();

@@ -88,6 +88,8 @@ class ActionCenter
                 default => 'open',
             };
             $items[$i]['snoozed_until'] = $st?->snoozed_until ? substr((string) $st->snoozed_until, 0, 10) : null;
+            // وما أُجِّل قبل أن يُكتب ما قيل فيه يشمل ما يقوله اليوم
+            $items[$i]['told'] = $items[$i]['state'] === 'open' ? [] : ($st->said ?? OneCause::causes($s));
             $items[$i]['can_act'] = (bool) $k;   // بلا مفتاحٍ لا تصرّف (توصيةٌ عامّة)
         }
 
@@ -130,10 +132,14 @@ class ActionCenter
      * حالُ السبب كحال أشدِّ من يقوله: ما أُجِّل أو أُقِرَّ به لا يقول شيئاً عن أشدَّ منه ظهر بجانبه. والتنبيهُ لا يُتصرَّف
      * فيه هنا وينقل عن غيره، فلا يُبقي سبباً أُجِّل إلا إن كان أشدَّ ممّا نقل عنه.
      *
+     * والتصرّفُ يخصّ ما قيل يومَه: من أجّل «الموجز وقف» لم يؤجّل أن التنبيهات وقفت بعده.
+     *
      * @param  non-empty-list<array<string, mixed>>  $its
      */
     private static function standing(array $its): string
     {
+        if (self::saysMore($its)) return 'open';
+
         $found = max([0, ...array_map(OneCause::rank(...), array_filter($its, fn ($s) => ! OneCause::passesOn($s)))]);
         $worst = array_fill_keys(['open', 'ack', 'snoozed', 'dismissed'], 0);
         foreach ($its as $s) {
@@ -150,6 +156,25 @@ class ActionCenter
     }
 
     /**
+     * أفي السطر ما لم يكن قد قيل يومَ التصرّف فيه؟
+     *
+     * @param  non-empty-list<array<string, mixed>>  $its
+     */
+    private static function saysMore(array $its): bool
+    {
+        $told = array_merge(...array_map(fn ($s) => $s['told'] ?? [], $its));
+        foreach ($its as $s) {
+            // تنبيهُ العدد يعدّ ما لكلٍّ منه سطرُه
+            if ($told === [] || ($s['counts'] ?? '') !== '') continue;
+            $new = array_diff($says = OneCause::says($s), $told);
+            // والتنبيهُ ينقل: ما عُرف سببٌ واحدٌ ممّا يقوله فهو عمّا قيل
+            if (OneCause::passesOn($s) ? count($new) === count($says) && $says !== [] : $new !== []) return true;
+        }
+
+        return false;
+    }
+
+    /**
      * يومَ يعود السببُ المؤجَّل: تنقضي آجالُ من يقولونه واحداً بعد واحد، ولا يعود بانقضاء أجل أخفِّهم وحدَه.
      *
      * @param  non-empty-list<array<string, mixed>>  $its
@@ -159,7 +184,7 @@ class ActionCenter
         $days = array_unique(array_column(array_filter($its, fn ($s) => $s['state'] === 'snoozed'), 'snoozed_until'));
         sort($days);
         foreach ($days as $day) {
-            $then = array_map(fn ($s) => $s['state'] === 'snoozed' && $s['snoozed_until'] <= $day ? ['state' => 'open'] + $s : $s, $its);
+            $then = array_map(fn ($s) => $s['state'] === 'snoozed' && $s['snoozed_until'] <= $day ? ['state' => 'open', 'told' => []] + $s : $s, $its);
             if (! in_array(self::standing($then), ['snoozed', 'dismissed'], true)) return $day;
         }
 
@@ -324,7 +349,7 @@ class ActionCenter
         // **خبيئةُ الصفّ نفسِه** (لا `fresh=true`): يكفي التحقّقُ من أنّ المفتاح في صفِّ
         // المستخدم كما رآه — لا إعادةُ بناءٍ قسريّةٌ لكلّ المحرّكات عند كلّ نقرة.
         // والعدسةُ تُمرَّر فيُطابَق الصفُّ المعروض تماماً (لا الصفَّ العامّ).
-        $its = self::sameCause($skey, $projectId);
+        [$its, $said] = self::sameCause($skey, $projectId);
         if ($its === []) return false;   // ليست في صفّه → تُرفَض بصمت
 
         // module/record_id/sev من الإشارة نفسها (موثوقٌ) لا من تخمينِ المفتاح
@@ -354,7 +379,7 @@ class ActionCenter
                 'snoozed_until' => $state === 'snoozed'
                     ? \Illuminate\Support\Carbon::parse($until ?: now()->addDay()->toDateString())->endOfDay()
                     : null,
-            ];
+            ] + (hub_has_col('signal_states', 'said') ? ['said' => $said] : []);
 
             try {
                 SignalState::updateOrCreate(['skey' => $sig['key']], $data);
@@ -372,17 +397,19 @@ class ActionCenter
 
     /**
      * ما يُتصرَّف فيه ممّا يقول السببَ نفسَه: تأجيلُ السبب تأجيلُ كلِّ من يقوله، وإلا عاد في الحال من بابٍ آخر.
+     * ومعه ما قيل في السطر كلِّه، والتنبيهُ منه.
      *
-     * @return list<array<string, mixed>>
+     * @return array{0: list<array<string, mixed>>, 1: list<string>}
      */
     private static function sameCause(string $skey, ?string $projectId): array
     {
         foreach (OneCause::groups([...self::produced(false, $projectId), ...self::alertSignals()]) as $its) {
+            $said = array_values(array_unique(array_merge(...array_map(OneCause::causes(...), $its))));
             $its = array_values(array_filter($its, fn ($s) => ! empty($s['key']) && ! OneCause::passesOn($s)));
-            if (in_array($skey, array_column($its, 'key'), true)) return $its;
+            if (in_array($skey, array_column($its, 'key'), true)) return [$its, $said];
         }
 
-        return [];
+        return [[], []];
     }
 
     /**
