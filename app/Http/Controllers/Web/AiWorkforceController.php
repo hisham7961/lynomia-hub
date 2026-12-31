@@ -69,6 +69,7 @@ class AiWorkforceController extends Controller
     public function store(Request $r)
     {
         $u = $this->user();
+        if (($no = Staff::mayNotCreate($u, $r->all())) !== null) return $this->said(['ok' => false, 'why' => $no], '');
         if ($resp = hub_require_stepup()) return $resp;
         $res = Staff::create($u, $r->all());
 
@@ -79,6 +80,7 @@ class AiWorkforceController extends Controller
     {
         $u = $this->user();
         $d = $this->one($u, $deployment);
+        if (($no = Staff::cannotWrite($u, $d)) !== null) return $this->said(['ok' => false, 'why' => $no], '');
         if ($resp = hub_require_stepup()) return $resp;
 
         $was = $d->versions()->where('state', 'draft')->exists();
@@ -91,6 +93,7 @@ class AiWorkforceController extends Controller
         $u = $this->user();
         $d = $this->one($u, $deployment);
         $v = AiDeploymentVersion::query()->where('deployment_id', $d->id)->whereKey($version)->firstOrFail();
+        if (($no = Staff::cannotDecide($u, $d, $v)) !== null) return $this->said(['ok' => false, 'why' => $no], '');
         if ($resp = hub_require_stepup()) return $resp;
         if ($r->input('decision') === 'reject') return $this->said(Staff::reject($u, $d, $v, (string) $r->input('why')), 'رُفضت النسخة.');
 

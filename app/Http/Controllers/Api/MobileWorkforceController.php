@@ -100,19 +100,23 @@ class MobileWorkforceController extends MobileWorkflowController
         return Api::error(Api::VALIDATION_FAILED, 422, (string) ($res['why'] ?? 'تعذّر ذلك'));
     }
 
-    /** `POST ops/workforce/{deployment}/terms/{version}` {decision: approve|reject, seal, why} — خلف تأكيد الهوية. وما تغيّر بعد أن قُرئ `VERSION_CONFLICT` */
-    public function terms(Request $r, string $deployment, string $version): Response
+    /**
+     * `POST ops/workforce/{deployment}/terms/{terms_id}` {decision: approve|reject, seal, why} — خلف تأكيد الهوية، ولا تُطلب كلمةُ مرورِ من لا
+     * يحسمها (403) ولا على نسخةٍ حُسمت (422). وما تغيّر بعد أن قُرئ `VERSION_CONFLICT`
+     */
+    public function terms(Request $r, string $deployment, string $termsId): Response
     {
         if ($deny = $this->door($r, false)) return $deny;
 
         // بابُ القسم داخلَ عدم التكرار: من رفض شروطاً سُمّي فيها وحدَها لا يبقى له بابُه، والإعادةُ تعيد له جوابَه
-        return $this->idempotent($r, function () use ($r, $deployment, $version): Response {
+        return $this->idempotent($r, function () use ($r, $deployment, $termsId): Response {
             if ($deny = $this->door($r)) return $deny;
             $u = $r->user();
             $d = Staff::find($u, $deployment);
-            $v = $d === null ? null : AiDeploymentVersion::query()->where('deployment_id', $d->id)->find($version);
+            $v = $d === null ? null : AiDeploymentVersion::query()->where('deployment_id', $d->id)->find($termsId);
             if ($d === null || $v === null) return self::gone();
-            if ($v->state === 'draft' && ($no = Staff::cannotDecide($u, $d, $v)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            if (($no = Staff::mayNotDecide($u, $d, $v)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            if (($no = Staff::cannotDecide($u, $d, $v)) !== null) return self::refused(['ok' => false, 'why' => $no]);
             $in = $r->validate(['decision' => ['required', 'string', 'in:approve,reject'], 'seal' => ['required_if:decision,approve', 'nullable', 'string', 'max:128'], 'why' => ['required_if:decision,reject', 'nullable', 'string', 'max:300']], self::SAYS, self::NAMES);
             if ($resp = $this->requireStepUp($r, self::STEPUP_TERMS)) return $resp;
             $res = $in['decision'] === 'approve' ? Staff::approve($u, $d, $v, (string) $in['seal']) : Staff::reject($u, $d, $v, (string) $in['why']);

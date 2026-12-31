@@ -166,10 +166,18 @@ class MobileWorkController extends V1Controller
     public function approvalApprove(Request $r, string $id)
     {
         $this->tagMobile($r);
-        if (StepUp::forApprovals() && hub_approver() && ($stop = $this->requireMobileStepUp($r, self::STEPUP_APPROVE))) return $stop;
+        $ask = null;
+        $done = $this->once($r, function () use ($r, $id, &$ask) {
+            // يُسأل عن هويّته بعد أن يُعرف أنّ له أن يعتمد هذا الطلبَ بعينه، وأنه لم يُحسم
+            return ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step'),
+                'identity' => function () use ($r, &$ask): bool {
+                    $ask = StepUp::forApprovals() ? $this->requireMobileStepUp($r, self::STEPUP_APPROVE) : null;
 
-        return $this->once($r, fn () => ApprovalService::decide($id, 'approve', auth()->user(),
-            ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));
+                    return $ask === null;
+                }]);
+        });
+
+        return $ask ?? $done;
     }
 
     /** `POST approvals/{id}/reject` — رفضٌ عبر `ApprovalService::decide` (F2) + Idempotency (F1) (D.4) */

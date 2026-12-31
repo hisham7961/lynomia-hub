@@ -127,6 +127,45 @@ class MobileActionsTest extends DigitalCase
 
     // ── العمل ──
 
+    /** الحقُّ أوّلاً: من لا يحسمها يُقال له ذلك، وما حُسم يُقال إنه حُسم، ولا تُطلب كلمةُ مرورٍ في الحالين. ومن الويب كذلك */
+    public function test_كلمةُ_المرور_لا_تُطلب_ممّن_لا_يحسم_ولا_على_نسخةٍ_حُسمت(): void
+    {
+        $d = $this->hired();
+        $this->assertTrue(Staff::draft($this->boss, $d, $this->terms(['name' => 'سعد']))['ok']);
+        $waiting = (string) Staff::waitingTerms($d)->id;
+        $viewer = $this->person('ناظر', [$this->alpha->id], self::RIGHTS, ['aiView' => 1]);
+        $say = function (User $u, string $version, array $in = ['decision' => 'approve', 'seal' => 'x']) use ($d): array {
+            $r = $this->phone($u)->postJson(self::M . "/{$d->id}/terms/{$version}", $in);
+            $this->flushHeaders();
+            $this->app['auth']->forgetGuards();
+
+            return [$r->getStatusCode(), $r->json('code')];
+        };
+        $web = function (User $u, string $version) use ($d): string {
+            session()->forget('stepup.ok_until');
+            $r = $this->actingAs($u)->from('/ai')->post(route('ai.workforce.decide', [$d->id, $version]), ['decision' => 'approve', 'seal' => 'x']);
+            $to = (string) $r->headers->get('Location');
+            $err = (string) session('err');
+            $this->flushSession();
+            $this->app['auth']->forgetGuards();
+
+            return str_contains($to, '/stepup') ? 'كلمة المرور' : $err;
+        };
+        // لا يحسمها أصلاً، ولا يعرف من الردّ أحُسمت أم لا
+        foreach ([$waiting, (string) $d->version_id] as $v) {
+            $this->assertSame([403, 'FORBIDDEN'], $say($viewer, $v));
+            $this->assertSame('لا تملك اعتماد شروطه', $web($viewer, $v));
+        }
+        // وكاتبُها لا يعتمدها هو، منتظِرةً كانت أو محسومة
+        foreach ([$waiting, (string) $d->version_id] as $v) $this->assertSame([[403, 'FORBIDDEN'], 'كتبتها أنت، فيعتمدها غيرك'], [$say($this->boss, $v), $web($this->boss, $v)]);
+        // ومن يحسمها: المحسومةُ يُقال إنها حُسمت، والمنتظِرةُ تُسأل كلمتُها
+        $this->assertSame([[422, 'VALIDATION_FAILED'], 'هذه النسخة حُسمت من قبل'], [$say($this->lead, (string) $d->version_id), $web($this->lead, (string) $d->version_id)]);
+        $this->assertSame([[428, 'STEP_UP_REQUIRED'], 'كلمة المرور'], [$say($this->lead, $waiting), $web($this->lead, $waiting)]);
+        // وكتابةُ الشروط لمن يديره وحدَه: لا تُطلب كلمةُ مرور غيره
+        session()->forget('stepup.ok_until');
+        $this->actingAs($this->lead)->from('/ai')->post(route('ai.workforce.terms', $d->id), $this->terms())->assertRedirect('/ai')->assertSessionHas('err', 'لا تملك كتابة شروطه');
+    }
+
     public function test_يُسنَد_إليه_عملٌ_جديدٌ_من_الجوال_بمشروعٍ_يراه_من_يُسند(): void
     {
         $d = $this->hired();

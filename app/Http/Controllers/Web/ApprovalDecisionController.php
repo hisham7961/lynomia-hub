@@ -24,10 +24,10 @@ class ApprovalDecisionController extends ModuleController
 {
     public function approve(Request $r, string $id)
     {
-        if (StepUp::forApprovals() && hub_approver() && ($stop = hub_require_stepup())) return $stop;
+        $res = ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'),
+            'seen_step' => $r->input('seen_step'), 'identity' => fn (): bool => ! StepUp::forApprovals() || StepUp::fresh()]);
 
-        return $this->renderDecision(
-            ApprovalService::decide($id, 'approve', auth()->user(), ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));
+        return $res->code === ApprovalService::IDENTITY ? hub_require_stepup() : $this->renderDecision($res);
     }
 
     public function reject(Request $r, string $id)

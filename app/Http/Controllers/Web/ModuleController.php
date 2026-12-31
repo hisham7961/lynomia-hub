@@ -645,6 +645,16 @@ class ModuleController extends Controller
         return null;
     }
 
+    /** ما يمنعه من هذه النسخة قبل أن تُستعاد: السجلُّ نفسُه أو نطاقُه. null = لا مانع، أو لا نسخةَ بهذا الرقم */
+    protected function versionRefusal(string $module, Model $row, int $version): ?string
+    {
+        if (! method_exists($row, 'versions')) return null;
+        if (($why = VersionRestore::refusal($row)) !== null) return $why;
+        $v = VersionRestore::version($row, $version);
+
+        return $v ? $this->restoreScopeError($module, VersionRestore::plan($row, (array) $v->snapshot)['set']) : null;
+    }
+
     /** كانبان عام: أعمدة من خيارات الحالة، أو من القيم الفعلية إن لم تُعرّف */
     public function board(Request $r, string $module)
     {

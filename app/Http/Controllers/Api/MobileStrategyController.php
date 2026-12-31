@@ -67,14 +67,14 @@ class MobileStrategyController extends MobileWorkflowController
             'lines' => self::lines($x['lines']), 'decision' => $d === null ? null : array_diff_key($d, ['url' => 1]), 'decision_hidden' => $d === null && $one->decision_id !== null]);
     }
 
-    /** `GET ops/plans/{id}/versions/{version}` — نسخةٌ كاملةً كما كُتبت، بحجب شاشتها */
-    public function version(Request $r, string $id, string $version): Response
+    /** `GET ops/plans/{id}/versions/{number}` — نسخةٌ كاملةً كما كُتبت، بحجب شاشتها. والرقمُ من `versions[].number` */
+    public function version(Request $r, string $id, string $number): Response
     {
         if ($deny = $this->deny($r)) return $deny;
         /** @var User $u */
         $u = $r->user();
         $p = $this->found($u, $id);
-        $v = $p === null ? null : PlanDesk::version($p, (int) $version);
+        $v = $p === null ? null : PlanDesk::version($p, (int) $number);
         if ($p === null || $v === null) return $this->missing();
         $parts = PlanDifference::whole($u, $v);
 

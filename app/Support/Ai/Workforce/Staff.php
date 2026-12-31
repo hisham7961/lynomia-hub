@@ -114,11 +114,31 @@ final class Staff
             'instructions' => ($i = mb_substr(trim(Redactor::text((string) ($in['instructions'] ?? ''))), 0, 1000)) === '' ? null : $i];
     }
 
+    /** @param array<string, mixed> $in */
+    private static function company(array $in): string
+    {
+        return is_string($in['company'] ?? null) ? $in['company'] : '';
+    }
+
+    /** أله أن يُنشئ موظفاً رقميّاً في الشركة التي كتبها؟ يُسأل قبل تأكيد الهوية. null = له @param array<string, mixed> $in */
+    public static function mayNotCreate(User $u, array $in): ?string
+    {
+        return TwoPeople::isPerson($u) && isset(self::companies($u)[self::company($in)]) ? null : 'لا تملك إنشاء موظف رقمي في هذه الشركة';
+    }
+
+    /** لماذا لا يكتب شروطَه؟ يُسأل قبل تأكيد الهوية. null = يكتبها */
+    public static function cannotWrite(User $u, AiDeployment $d): ?string
+    {
+        if (! TwoPeople::isPerson($u) || ! Door::manages($u, $d->company_id)) return 'لا تملك كتابة شروطه';
+
+        return $d->state === 'retired' ? 'انتهى عمل هذا الموظف الرقمي' : null;
+    }
+
     /** @param array<string, mixed> $in @return array{ok:bool, why?:string, deployment?:AiDeployment} */
     public static function create(User $u, array $in): array
     {
-        $company = (string) ($in['company'] ?? '');
-        if (! TwoPeople::isPerson($u) || ! isset(self::companies($u)[$company])) return ['ok' => false, 'why' => 'لا تملك إنشاء موظف رقمي في هذه الشركة'];
+        $company = self::company($in);
+        if (($no = self::mayNotCreate($u, $in)) !== null) return ['ok' => false, 'why' => $no];
         $name = mb_substr(trim(Redactor::text((string) ($in['name'] ?? ''))), 0, 80);
         if ($name === '') return ['ok' => false, 'why' => 'اكتب اسماً للموظف الرقمي'];
         $role = (string) ($in['role'] ?? '');
@@ -136,8 +156,7 @@ final class Staff
     /** نسخةٌ جديدة، أو تحريرُ المسودة القائمة. والساريةُ تبقى حتى تُعتمد غيرُها @param array<string, mixed> $in @return array{ok:bool, why?:string} */
     public static function draft(User $u, AiDeployment $d, array $in): array
     {
-        if (! TwoPeople::isPerson($u) || ! Door::manages($u, $d->company_id)) return ['ok' => false, 'why' => 'لا تملك كتابة شروطه'];
-        if ($d->state === 'retired') return ['ok' => false, 'why' => 'انتهى عمل هذا الموظف الرقمي'];
+        if (($no = self::cannotWrite($u, $d)) !== null) return ['ok' => false, 'why' => $no];
         $t = self::terms($in);
         if (($no = self::badTerms($t, $d->role_key, $d->company_id)) !== null) return ['ok' => false, 'why' => $no];
         DB::transaction(fn () => self::write($u, $d, $t));
@@ -179,8 +198,13 @@ final class Staff
      */
     public static function cannotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v): ?string
     {
+        return self::mayNotDecide($u, $d, $v) ?? ($d->state === 'retired' || $v->state !== 'draft' ? 'هذه النسخة حُسمت من قبل' : null);
+    }
+
+    /** الحقُّ وحدَه، منتظِرةً كانت أو محسومة: من لا يملك حسمَها يُقال له ذلك قبل أن تُطلب كلمةُ مروره، ولا يقول له الردُّ أحُسمت */
+    public static function mayNotDecide(User $u, AiDeployment $d, AiDeploymentVersion $v): ?string
+    {
         if (! TwoPeople::isPerson($u) || hub_is_client($u) || ! Acting::inCompany($u, $d->company_id)) return 'لا تملك اعتماد شروطه';
-        if ($d->state === 'retired' || $v->state !== 'draft') return 'هذه النسخة حُسمت من قبل';
         if (hub_is_owner($u)) return null;
         $answers = (string) $v->responsible_user_id === (string) $u->id;
         if (! $answers && ! Door::manages($u, $d->company_id)) return 'لا تملك اعتماد شروطه';

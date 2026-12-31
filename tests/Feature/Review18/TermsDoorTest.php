@@ -32,7 +32,9 @@ class TermsDoorTest extends DigitalCase
         $this->assertTrue(Staff::draft($this->boss, $d, $this->terms(['name' => 'سعد الثاني']))['ok']);
         $draft = $this->withHeaders($this->bearer($this->mobileLogin($this->lead)['access_token']))->getJson(self::M . 'ops/workforce/' . $d->id)->assertOk()->json('data.draft');
         $op = collect(MobileOpenApi::spec()['paths'])->flatMap(fn (array $verbs) => array_values($verbs))->firstWhere('x-route-name', 'mobile.ops.workforce.terms');
-        $says = (string) collect($op['parameters'])->firstWhere('name', 'version')['description'];
+        // كان اسمُه `version` فصار `terms_id`: اسمُ المعامل يقول أيضاً ما هو
+        $says = (string) collect($op['parameters'])->where('in', 'path')->last()['description'];
+        $this->assertSame('terms_id', collect($op['parameters'])->where('in', 'path')->last()['name']);
 
         // «رقمُ النسخة» في المسار: `draft.number` لا `draft.id`
         $sent = str_contains($says, 'رقم') ? $draft['number'] : $draft['id'];

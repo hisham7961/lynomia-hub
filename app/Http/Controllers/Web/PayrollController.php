@@ -142,12 +142,18 @@ class PayrollController extends Controller
             . ' — عدّل السطور إن لزم ثم اعتمده');
     }
 
+    private static function undecided(PayrollRun $run): void
+    {
+        abort_unless($run->status === 'مسودة' || blank($run->status), 422, 'المسيّر ' . $run->status . ' أصلاً');
+    }
+
     /** الاعتماد يقفل التوليد ويولّد قيد الرواتب (خلف إعداد الترحيل الآلي) */
     protected function approve(PayrollRun $run)
     {
         // اعتمادُ الرواتبِ الدقيق (payroll.approve) أو رايةُ الاعتمادِ الجامعة (توافقٌ خلفيّ)
         abort_unless(hub_can(auth()->user(), 'payroll', 'approve') || hub_approver(), 403,
             'اعتماد المسيّرات للمالكين وحاملي صلاحية اعتماد الرواتب');
+        self::undecided($run);   // ما حُسم يُقال إنه حُسم قبل أن تُطلب كلمةُ المرور
         if (StepUp::forApprovals() && TwoPeople::whyNot(auth()->user(), $run) === null && ($stop = hub_require_stepup())) return $stop;
 
         // معاملةٌ على صفٍّ مقفول: فحصُ الحالة + القلب + القيد يقرأ الحالة المُثبَتة
@@ -157,7 +163,7 @@ class PayrollController extends Controller
         // حاجزِ فرادةٍ في القاعدة (doc_no غير فريد)، فالقفلُ هو الحاجز.
         \Illuminate\Support\Facades\DB::transaction(function () use (&$run) {
             $run = PayrollRun::whereKey($run->getKey())->lockForUpdate()->firstOrFail();
-            abort_unless($run->status === 'مسودة' || blank($run->status), 422, 'المسيّر ' . $run->status . ' أصلاً');
+            self::undecided($run);
             abort_if(($why = TwoPeople::whyNot(auth()->user(), $run)) !== null, 403, (string) $why);
             abort_if((float) $run->total <= 0 || ! PayrollLine::where('run_id', $run->id)->exists(), 422,
                 'ولّد سطور المسيّر أولاً — لا يُعتمد مسيّر فارغ');

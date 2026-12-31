@@ -53,6 +53,8 @@ class ApprovalService
     public const NOT_REVERSIBLE   = 'not_reversible';
     /** خطوةٌ في سلسلةٍ متتابعة سُجّلت، والطلبُ ما زال ينتظر من بعدها */
     public const STEP             = 'step_approved';
+    /** له أن يعتمد هذا الطلب، وبقي أن يؤكّد هويّتَه: لم يُكتب شيء، وليست محاولةً رُفضت */
+    public const IDENTITY         = 'identity';
 
     /**
      * **حسمُ طلبِ موافقة** — الاعتمادُ يُنفّذ العمليةَ المؤجّلة (تعديلٌ بالحمولة
@@ -73,7 +75,9 @@ class ApprovalService
      *                                    عُرضت على الحاسم، و`seen_digest` بصمةُ ما عُرض (`ApprovalContent`)
      *                                    — كلتاهما اختيارية، وما أُرسل منهما وخالف الحاضرَ رُدّ بتعارض.
      *                                    و`seen_step` رقمُ الخطوة التي عُرضت: يلزم المالكَ وحدَه حين يأخذ
-     *                                    خطوةَ غيره في سلسلةٍ متتابعة، فلا يأخذ خطوةً لم يرَ لمن هي
+     *                                    خطوةَ غيره في سلسلةٍ متتابعة، فلا يأخذ خطوةً لم يرَ لمن هي.
+     *                                    و`identity` دالّةٌ تقول أأكّد هويّتَه: تُسأل بعد كلِّ ما سبق، فلا تُطلب
+     *                                    كلمةُ مرورِ من لا يعتمد هذا الطلبَ ولا على ما حُسم (`IDENTITY`)
      */
     public static function decide($approval, string $decision, User $approver, array $input = []): ApprovalResult
     {
@@ -86,7 +90,7 @@ class ApprovalService
             ApprovalEvents::refused($id, $approver, 'failed', ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
             throw $e;
         }
-        if ($res->status >= 400) ApprovalEvents::refused($id, $approver, $res->reason ?: $res->code, ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
+        if ($res->status >= 400 && $res->code !== self::IDENTITY) ApprovalEvents::refused($id, $approver, $res->reason ?: $res->code, ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
 
         return $res;
     }
@@ -211,6 +215,8 @@ class ApprovalService
             }
 
             // ── الاعتماد ──
+            if (($input['identity'] ?? null) instanceof \Closure && ! $input['identity']()) return ApprovalResult::fail(self::IDENTITY, 428, 'أكّد هويّتَك ثم اعتمد', self::IDENTITY);
+
             // خطوةٌ بعدها غيرُها: تُسجَّل وينتقل الدور، ولا قرارَ ولا تنفيذَ قبل الأخيرة
             if ($step) {
                 ApprovalChain::take($ap, $approver);

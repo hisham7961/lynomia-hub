@@ -172,7 +172,8 @@ class MobileOpenApi
             'q' => 'نصُّ البحث/المسح (كود/باركود/سيريال)',
             'evidence' => 'معرّفُ الدليل (من `evidence[].id`)',
             'deployment' => 'معرّفُ الموظف الرقميّ', 'task' => 'معرّفُ المهمّة', 'run' => 'معرّفُ الجولة (من `rounds[].id`)', 'hold' => 'معرّفُ الإيقاف',
-            'version' => 'رقمُ النسخة',
+            'terms_id' => 'معرّفُ نسخة الشروط (UUID، من `draft.id`)',
+            'number' => 'رقمُ نسخة الخطة (من `versions[].number`): 1 لأولى نسخها',
         ];
         $out = [];
         foreach ($route->parameterNames() as $pn) {
@@ -379,7 +380,7 @@ class MobileOpenApi
                 'params' => ['per', ['name' => 'mine', 'in' => 'query', 'schema' => ['type' => 'boolean'], 'description' => 'ما قدّمتُه أنا ولم يُحسم — لأيِّ مستخدم']], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
             'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه) — وما سيتغيّر بحقّي، وبصمةُ ما عُرض',
                 'ok' => $env($obj(['approval' => $ref('ApprovalDetail')])), 'errors' => ['403', '404']],
-            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason). و٤٢٨ حين تطلب المنشأةُ تأكيدَ الهويّة قبل الاعتماد (`approval.stepup`)',
+            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason). و٤٢٨ حين تطلب المنشأةُ تأكيدَ الهويّة قبل الاعتماد (`approval.stepup`)، بعد كلِّ ما سبق: لا تُطلب كلمةُ مرورِ من لا يعتمده',
                 'params' => ['Idempotency-Key'], 'body' => $obj($seenBody + ['seen_step' => ['type' => 'integer', 'nullable' => true,
                     'description' => 'رقمُ الخطوة المعروضة (`chain.step`) — يلزم مالكَ النظام حين يأخذ خطوةَ غيره في سلسلةٍ متتابعة، وإلا رُدّ ٤٠٩']]), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422', '428']],
