@@ -86,7 +86,7 @@ final class NameBook
         return $found;
     }
 
-    /** @return array{show: string, kind: string, ids: array<string, array<string, string>>, of: array<string, true>, common: bool} */
+    /** @return array{words: list<string>, show: string, kind: string, ids: array<string, array<string, string>>, of: array<string, true>, common: bool} */
     public function form(string $form): array
     {
         return $this->forms[$form];

@@ -15,6 +15,7 @@ use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\AskHub\LiteLlmFixtures;
@@ -87,6 +88,7 @@ class LateMigrationTest extends AiGuardCase
     public function test_النداءُ_يُدفع_مرّةً_ويُسوّى_ولا_قاطعَ_ولا_كلفةَ_متأخرة(): void
     {
         config(['ai_sensitivity' => null]); // وإعدادٌ مخبوءٌ من قبلها (config:cache) لا يعرف ملفَّ الدرجات
+        Exceptions::fake();
         $this->answers(fn () => Http::response(LiteLlmFixtures::answer('جواب.', LiteLlmFixtures::usage()), 200, ['x-litellm-call-id' => 'abc-123']));
         $this->assertTrue($this->say($this->trip('assist'))['ok']);
         $this->assertSame('ok', AiUsageEvent::query()->sole()->status);
@@ -104,5 +106,6 @@ class LateMigrationTest extends AiGuardCase
 
         $this->artisan('hub:ai-bills')->assertExitCode(0);
         $this->assertCount($sent, $this->sent, 'ولا يُسأل سجلُّ الإنفاق عمّا لا معرّفَ له');
+        Exceptions::assertNothingReported(); // ولا خطأٌ يُكتب في السجلّ مع كلِّ نداء
     }
 }

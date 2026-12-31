@@ -270,7 +270,11 @@ final class AiLedger
     public static function unbilled(?Builder $q = null): Builder
     {
         $q ??= AiUsageEvent::query();
-        if (! self::tracksBills()) return $q->whereRaw('1 = 0');
+        if (! self::tracksBills()) {
+            $q->whereRaw('1 = 0');
+
+            return $q;
+        }
         $q->whereNotNull('call_id')->whereNull('billed_at')
             ->whereIn('status', ['ok', 'failed', 'expired'])->where('cost_source', '!=', AiCost::REPORTED)
             ->where(fn (Builder $w) => $w->whereNull('http_status')->orWhereNotIn('http_status', AiCost::TURNED_AWAY)

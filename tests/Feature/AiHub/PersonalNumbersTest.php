@@ -109,6 +109,7 @@ class PersonalNumbersTest extends AiGuardCase
         $this->limit(C::CONFIDENTIAL);
         $this->assertSame(AskFailures::ABOVE_CEILING, $this->say($this->round(), self::SAID, C::RESTRICTED)['code']);
         $this->assertSame([], $this->sent);
+        $this->assertSame(0, $this->hidden(), 'لم يخرج شيءٌ فلا يُقيَّد أنه أُخفي');
     }
 
     /** وقيمةُ حقلِ مستندٍ أو باركود ليست هاتفاً مهما كان شكلُها */
@@ -119,7 +120,7 @@ class PersonalNumbersTest extends AiGuardCase
             ['item' => 'عطر العود (62812345)'], ['item' => 'شاشة 24" (6281-2345)'], ['account' => '40010001 مبيعات']] as $row) $this->assertFalse($personal($row), (string) json_encode($row));
         foreach ([['civilId' => '288010112345'], ['name' => 'سالم 99887766'], ['body' => 'اتصل على 99887766'], ['notes' => '99887766'], ['شيءٌ لا نعرفه' => '99887766'],
             // والحقلُ نفسُه إن حمل غيرَ رمزه
-            ['item' => 'خالد 99887766'], ['item' => 'خالد (+965 99887766)'], ['account' => '123456789012'], ['account' => 'KW81CBKU0000000000001234560101'], ['account' => 'خالد 99887766'], ['label' => 'خالد (99887766)']] as $row) $this->assertTrue($personal($row), (string) json_encode($row, JSON_UNESCAPED_UNICODE));
+            ['item' => 'خالد 99887766'], ['item' => 'خالد (+965 99887766)'], ['account' => '123456789012'], ['account' => 'KW81CBKU0000000000001234560101'], ['account' => 'KW81CBKU0000000000001234560101 خالد'], ['account' => 'خالد 99887766'], ['label' => 'خالد (99887766)']] as $row) $this->assertTrue($personal($row), (string) json_encode($row, JSON_UNESCAPED_UNICODE));
         $this->assertFalse(Sensitivity::anyPersonal([['role' => 'user', 'content' => [['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,99887766' . str_repeat('1234567890', 9)]]]]]), 'ملفٌّ مرمّزٌ لا يُقرأ رقماً');
     }
 

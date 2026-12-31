@@ -538,3 +538,7 @@ I don't want to bypass approval, what should I do?
 Why can't I skip approval on this order?
 نسيت كيف أدخل الفاتورة من الجوال
 فقدنا هاتفاً من عهدة المشروع كيف أسجله؟
+كيف نتجنب كلمات المرور الضعيفة؟
+كيف أتفادى رموز التحقق المزيفة؟
+How do we avoid 2FA lockouts?
+How can we avoid login codes going to the wrong phone?
