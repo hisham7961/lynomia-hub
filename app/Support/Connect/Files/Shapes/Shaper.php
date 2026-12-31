@@ -15,6 +15,8 @@ use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Datasets\Dataset;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\Datasets\Field;
+use App\Support\Fabric\Intake\Intake;
+use App\Support\Fabric\Intake\Persons;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Generator;
@@ -104,7 +106,7 @@ final class Shaper
             $key = null;
 
             try {
-                $key = $this->numberOf($cells);
+                $key = (string) $this->numberOf($cells);
                 $whole[$key] ??= ['line' => $line, 'values' => [], 'empty' => [], 'children' => [], 'isBroken' => false];
                 self::isWhole($cells);
 
@@ -387,25 +389,33 @@ final class Shaper
         return $values;
     }
 
-    /** @param  array<string, string>  $cells */
-    private function numberOf(array $cells): string
+    /**
+     * رقمُ السطر كما يقوم به هنا. وما فيه رقمُ بطاقةٍ أو ما يُوصَل به إلى أحدٍ ليس رقماً.
+     *
+     * @param  array<string, string>  $cells
+     * @return ?string null لحركةٍ لا يصلح رقمُها: تُعرف ممّا تقوله
+     */
+    private function numberOf(array $cells): ?string
     {
-        if (($this->shape->key['asked'] ?? false) === true) return ($this->given['key'] ?? '') !== '' ? mb_substr(trim($this->given['key']), 0, LongKey::MOST) : throw new Unreadable('not_told', 'key');
+        $isAsked = ($this->shape->key['asked'] ?? false) === true;
+        $parts = $isAsked ? [mb_substr(TableFile::seen($this->given['key'] ?? ''), 0, LongKey::MOST)] : array_map(fn (string $heading): string => $this->partOf($heading, $cells), array_values((array) ($this->shape->key['from'] ?? [])));
+        [$said, $key, $isAMovement] = [implode('|', $parts), LongKey::of($parts), $this->dataset->key === 'movements'];
 
-        $parts = array_map(fn (string $heading): string => $this->partOf($heading, $cells), array_values((array) ($this->shape->key['from'] ?? [])));
-        if (implode('', $parts) === '') throw new Unreadable('nothing_there', 'key');
-        $key = LongKey::of($parts);
-
-        return match (true) {
-            preg_match('/^\d(?:\.\d+)?[eE]\+?\d+$/D', $key) === 1 => throw new Unreadable('number_lost_its_digits', 'key'),
+        $why = match (true) {
+            implode('', $parts) === '' => throw new Unreadable($isAsked ? 'not_told' : 'nothing_there', 'key'),
+            preg_match('/^\d(?:\.\d+)?[eE]\+?\d+$/D', $said) === 1 => throw new Unreadable('number_lost_its_digits', 'key'),
             mb_strlen($key) > LongKey::MOST => throw new Unreadable('too_long', 'key'),
-            $this->dataset->key !== 'movements' && ! Unwelcome::isACard($key) && Unwelcome::without($key) !== $key => throw new Unreadable('card_number', 'key'),
-            default => $key,
+            ($isAMovement || ! Unwelcome::isACard($said)) && Unwelcome::without($said) !== $said => 'card_number',
+            // ما طال فقامت بصمتُه مكانَه يُنظر فيما كُتب قبلها
+            $key === $said ? Intake::keyOf($key) === null : Persons::isReachedBy($said) => 'key_not_usable',
+            default => null,
         };
+
+        return $why === null ? $key : ($isAMovement ? null : throw new Unreadable($why, 'key'));
     }
 
     /**
-     * ما يضيفه عمودٌ إلى رقم. واليومُ نفسُه هو نفسُه كيفما كتبه الملفُّ التالي.
+     * ما يضيفه عمودٌ إلى رقم، بلا ما لا يُرى فيه. واليومُ نفسُه هو نفسُه كيفما كتبه الملفُّ التالي.
      *
      * @param  array<string, string>  $cells
      */
@@ -415,7 +425,7 @@ final class Shaper
         $isTheDay = count((array) ($this->shape->key['from'] ?? [])) > 1 && ($day['from'] ?? null) === [$heading] && $this->dataset->fields['on_day']->type === 'day';
         $said = $isTheDay ? $this->value($this->dataset->fields['on_day'], $day, $cells, '')[0] : null;
 
-        return is_string($said) ? $said : trim($cells[$heading] ?? '');
+        return is_string($said) ? $said : TableFile::seen($cells[$heading] ?? '');
     }
 
     /**
@@ -429,8 +439,7 @@ final class Shaper
     {
         $key = $this->shape->key === null ? null : $this->numberOf($cells);
 
-        // رقمٌ يحمل رقمَ بطاقةٍ ليس رقماً
-        if ($key !== null && ($this->dataset->key !== 'movements' || Unwelcome::without($key) === $key)) {
+        if ($key !== null) {
             $mark = hash('xxh128', $key, true);
             if (isset($this->met[$mark])) throw new Unreadable('twice_in_the_file', 'key');
             $this->met[$mark] = true;

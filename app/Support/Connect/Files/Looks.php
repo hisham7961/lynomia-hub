@@ -72,9 +72,12 @@ final readonly class Looks
         $accounts = [];
         foreach ($all as $section) $accounts[$section->digest ?? ''] ??= ['account' => $section->digest, 'hint' => $section->hint, 'currency' => $section->currency];
 
+        // كثيراً ما يحمل اسمُ الملفّ رقمَ الحساب، ويراه من لا يقرأ البنوك
+        $name = ['file_name' => mb_substr($reading->without($import->file_name), 0, 255)];
+
         $wanted = $import->told['account'] ?? null;
         if (count($accounts) > 1 && ! isset($accounts[$wanted])) {
-            return $this->told($import, 'movements', 'bank', null, ['accounts' => array_values($accounts)], [self::finding('several_accounts', ['accounts' => count($accounts)])]);
+            return [...$name, ...$this->told($import, 'movements', 'bank', null, ['accounts' => array_values($accounts)], [self::finding('several_accounts', ['accounts' => count($accounts)])])];
         }
 
         $seen = $this->seen($reading, $source);
@@ -90,7 +93,7 @@ final readonly class Looks
         ];
 
         return [
-            ...$this->told($import, 'movements', 'bank', null, ['accounts' => array_values($accounts), 'sections' => array_map(static fn (Section $one): array => $one->told(), $sections), 'seen' => $rows], $findings),
+            ...$name, ...$this->told($import, 'movements', 'bank', null, ['accounts' => array_values($accounts), 'sections' => array_map(static fn (Section $one): array => $one->told(), $sections), 'seen' => $rows], $findings),
             'account_digest' => $its?->digest, 'account_hint' => $its?->hint, 'covers_from' => $from, 'covers_to' => $to,
         ];
     }

@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Models\Company;
+use App\Http\Controllers\Web\Concerns\AsksTheEngine;
 use App\Models\Connect\ConnectImport;
-use App\Models\User;
 use App\Support\Connect\Files\Ceiling;
 use App\Support\Connect\Files\FileRefused;
 use App\Support\Connect\Files\FileSources;
@@ -37,6 +36,8 @@ use Illuminate\Support\Arr;
  */
 class ConnectFilesController extends Controller
 {
+    use AsksTheEngine;
+
     /** أيُّ حقلٍ على الصفحة يخصّه كلُّ منع. وما عداها يقف عند الحقل الذي أُرسل منه */
     private const FIELDS = [
         'source_unknown' => 'source', 'letters_unknown' => 'letters', 'letters_cannot_be_read' => 'letters', 'source_without_a_name' => 'name', 'source_named_twice' => 'name', 'source_kind_unknown' => 'kind', 'currency_unknown' => 'currency',
@@ -47,7 +48,7 @@ class ConnectFilesController extends Controller
 
     public function index(Request $r, ListOfFiles $list)
     {
-        $all = self::companies($r->user());
+        $all = self::keeps($this->keeper($r));
         $company = self::word($r, 'company');
         abort_if($company !== '' && ! isset($all[$company]), 404);
         if ($company === '') $company = is_string($now = session('hub.company')) && isset($all[$now]) ? $now : (string) array_key_first($all);
@@ -65,7 +66,7 @@ class ConnectFilesController extends Controller
 
     public function openSource(Request $r): RedirectResponse
     {
-        $company = self::company($r);
+        $company = $this->company($r);
         $said = $r->validate(['kind' => ['nullable', 'string', 'max:16'], 'name' => ['nullable', 'string', 'max:160'], 'currency' => ['nullable', 'string', 'max:3'], 'zone' => ['nullable', 'string', 'max:64']], [], ['kind' => 'النوع', 'name' => 'الاسم', 'currency' => 'العملة', 'zone' => 'المنطقة الزمنية']);
 
         return $this->doing('name', route('sources.files.index', ['company' => $company]), function () use ($r, $company, $said): RedirectResponse {
@@ -77,7 +78,7 @@ class ConnectFilesController extends Controller
 
     public function bring(Request $r): RedirectResponse
     {
-        $company = self::company($r);
+        $company = $this->company($r);
         $said = $r->validate([
             'source' => ['nullable', 'string', 'max:36'], 'holds' => ['nullable', 'string', 'max:40'], 'letters' => ['nullable', 'string', 'max:16'],
             'file' => ['required', 'file', 'max:' . intdiv(Ceiling::LARGEST_BYTES, 1024), UploadPolicy::rule()],
@@ -91,36 +92,38 @@ class ConnectFilesController extends Controller
         });
     }
 
-    public function show(Request $r, OneFile $one, int $file)
+    public function show(Request $r, OneFile $one, string $file)
     {
-        $import = self::find($r, $file);
+        $import = $this->find($r, $file);
         $old = (array) $r->old();
 
         return view('sources.files.show', ['f' => $one->of($import, $r->user(), $r->boolean('columns'), $old), 'company' => (string) $import->company_id, 'source' => $import->source, 'old' => $old, 'kinds' => ListOfFiles::kinds()]);
     }
 
     /** نوعٌ آخر، أو سطرٌ آخرُ للعناوين، أو الحسابُ المقصود، أو ما لا يذكره الجدول */
-    public function look(Request $r, int $file): RedirectResponse
+    public function look(Request $r, string $file): RedirectResponse
     {
+        $import = $this->find($r, $file);
         $said = $r->validate([
             'kind' => ['nullable', 'string', 'max:40'], 'headings_at' => ['nullable', 'integer', 'between:1,1000'], 'sheet' => ['nullable', 'integer', 'between:1,200'], 'account' => ['nullable', 'string', 'max:64'],
             'given' => ['nullable', 'array', 'max:40'], 'given.*' => ['nullable', 'string', 'max:200'],
         ], [], ['headings_at' => 'سطر أسماء الأعمدة', 'sheet' => 'رقم الورقة', 'given.*' => 'ما كُتب']);
 
-        return $this->with($r, $file, $r->has('given') ? 'given' : ($r->has('account') ? 'account' : 'columns'), function (ConnectImport $import) use ($r, $said): ConnectImport {
+        return $this->with($import, $r->has('given') ? 'given' : ($r->has('account') ? 'account' : 'columns'), function (ConnectImport $import) use ($r, $said): ConnectImport {
             WhoSees::maySayWhatItIs($r->user(), $import) || throw new ImportRefused('not_theirs_to_explain');
 
             return $this->imports->now($this->imports->lookAgain($import, $r->user(), self::told($import, $said)));
         });
     }
 
-    public function shape(Request $r, int $file): RedirectResponse
+    public function shape(Request $r, string $file): RedirectResponse
     {
+        $import = $this->find($r, $file);
         $also = $r->validate([
             'name' => ['nullable', 'string', 'max:160'], 'given' => ['nullable', 'array', 'max:40'], 'given.*' => ['nullable', 'string', 'max:200'], 'also.at' => ['nullable', 'required_with:also.means', 'string', 'max:4'], 'also.means' => ['nullable', 'required_with:also.at', 'string', 'max:120'],
         ], ['also.at.required_with' => 'اختر العمود الذي له هذا المعنى الآخر.', 'also.means.required_with' => 'اختر المعنى الآخر لهذا العمود.'], ['name' => 'اسم الجدول', 'given.*' => 'ما كُتب', 'also.at' => 'العمود', 'also.means' => 'معناه الآخر']);
 
-        return $this->with($r, $file, 'columns', function (ConnectImport $import) use ($r, $also): ConnectImport|RedirectResponse {
+        return $this->with($import, 'columns', function (ConnectImport $import) use ($r, $also): ConnectImport|RedirectResponse {
             WhoSees::maySayWhatItIs($r->user(), $import) || throw new ImportRefused('not_theirs_to_explain');
             // آخرُ حقلٍ في الاستمارة. يقطع الخادمُ ما زاد على حدّه بلا أن يقول
             if ($r->input('whole') !== '1') throw new ImportRefused('form_cut_short');
@@ -137,11 +140,12 @@ class ConnectFilesController extends Controller
         });
     }
 
-    public function take(Request $r, int $file): RedirectResponse
+    public function take(Request $r, string $file): RedirectResponse
     {
+        $import = $this->find($r, $file);
         $said = $r->validate(['digest' => ['nullable', 'string', 'max:64'], 'acknowledged' => ['nullable', 'array', 'max:40'], 'acknowledged.*' => ['string', 'max:64'], 'because' => ['nullable', 'string', 'max:500']], [], ['because' => 'السبب']);
 
-        return $this->with($r, $file, 'because', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
+        return $this->with($import, 'because', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
             WhoSees::whatItIsAbout($r->user(), $import) || throw new ImportRefused('no_permission_for_it');
             $import = $this->imports->now($this->imports->take($import, $r->user(), (string) ($said['digest'] ?? ''), array_values($said['acknowledged'] ?? []), $said['because'] ?? null));
 
@@ -149,11 +153,12 @@ class ConnectFilesController extends Controller
         });
     }
 
-    public function undo(Request $r, int $file): RedirectResponse
+    public function undo(Request $r, string $file): RedirectResponse
     {
+        $import = $this->find($r, $file);
         $said = $r->validate(['why' => ['nullable', 'string', 'max:500']], [], ['why' => 'السبب']);
 
-        return $this->with($r, $file, 'why', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
+        return $this->with($import, 'why', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
             WhoSees::whatItIsAbout($r->user(), $import) || throw new ImportRefused('no_permission_for_it');
             $import = $this->imports->now($this->imports->undo($import, $r->user(), $said['why'] ?? null));
 
@@ -161,16 +166,16 @@ class ConnectFilesController extends Controller
         });
     }
 
-    public function destroy(Request $r, int $file): RedirectResponse
+    public function destroy(Request $r, string $file): RedirectResponse
     {
-        return $this->with($r, $file, 'file', fn (ConnectImport $import): RedirectResponse => redirect()->to(self::page($this->imports->letGo($import, $r->user())))->with('ok', 'لم يُدخل الملف، ولن يُحتفظ به.'));
+        return $this->with($this->find($r, $file), 'file', fn (ConnectImport $import): RedirectResponse => redirect()->to(self::page($this->imports->letGo($import, $r->user())))->with('ok', 'لم يُدخل الملف، ولن يُحتفظ به.'));
     }
 
-    public function endShape(Request $r, int $shape): RedirectResponse
+    public function endShape(Request $r, string $shape): RedirectResponse
     {
-        $company = self::company($r);
-        $its = $this->shapes->find($company, $shape) ?? abort(404);
-        $this->shapes->end($company, $shape, $r->user());
+        $company = $this->company($r);
+        $its = $this->shapes->find($company, self::number($shape)) ?? abort(404);
+        $this->shapes->end($company, (int) $its->id, $r->user());
 
         return redirect()->route('sources.files.index', ['company' => $company])->with('ok', "سيُسأل عن «{$its->name}» في المرة القادمة. وما أُدخل به يبقى.");
     }
@@ -178,7 +183,7 @@ class ConnectFilesController extends Controller
     /** جدولٌ فارغٌ يُملأ: أسماءُ أعمدته بلغةٍ يختارها، وسطرٌ مخترع */
     public function template(Request $r)
     {
-        abort_if(self::companies($r->user()) === [], 404);
+        abort_if(self::keeps($this->keeper($r)) === [], 404);
         $kind = Kinds::find(self::word($r, 'kind')) ?? abort(404);
 
         $out = fopen('php://temp', 'w+b') ?: abort(500);
@@ -196,10 +201,8 @@ class ConnectFilesController extends Controller
      * @param  string  $at  الحقلُ الذي يقف عنده ما مُنع
      * @param  Closure(ConnectImport): (ConnectImport|RedirectResponse)  $do
      */
-    private function with(Request $r, int $file, string $at, Closure $do): RedirectResponse
+    private function with(ConnectImport $import, string $at, Closure $do): RedirectResponse
     {
-        $import = self::find($r, $file);
-
         return $this->doing($at, self::page($import, $at === 'columns'), static function () use ($do, $import): RedirectResponse {
             $done = $do($import);
 
@@ -225,27 +228,19 @@ class ConnectFilesController extends Controller
     }
 
     /** ملفٌّ لمن يحضر الملفّات إلى شركته، أو ٤٠٤: من لا يراه لا يعرف أهو موجود */
-    private static function find(Request $r, int $file): ConnectImport
+    private function find(Request $r, string $file): ConnectImport
     {
-        abort_unless(hub_can($r->user(), Keepers::MODULE, Keepers::KEY), 403);
-        $import = ConnectImport::query()->with(['source', 'mapping', 'broughtBy', 'lookedBy', 'takenBy', 'undoneBy'])->find($file);
+        $by = $this->keeper($r);
+        $import = ConnectImport::query()->with(['source', 'mapping', 'broughtBy', 'lookedBy', 'takenBy', 'undoneBy'])->find(self::number($file));
 
-        return $import !== null && Keepers::holds($r->user(), (string) $import->company_id) ? $import : abort(404);
-    }
-
-    /** @return array<string, string> الشركاتُ التي يحضر إليها هذا الشخصُ ملفّاً: معرّفُها ⇒ اسمُها */
-    private static function companies(?User $by): array
-    {
-        abort_unless(hub_can($by, Keepers::MODULE, Keepers::KEY), 403);
-
-        return Company::query()->whereIn('id', Keepers::companies($by))->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->map('strval')->all();
+        return $import !== null && Keepers::holds($by, (string) $import->company_id) ? $import : abort(404);
     }
 
     /** الشركةُ التي أُرسلت مع الاستمارة، وهي ممّا يحضر إليه */
-    private static function company(Request $r): string
+    private function company(Request $r): string
     {
         $company = is_string($c = $r->input('company')) ? $c : '';
-        abort_unless(isset(self::companies($r->user())[$company]), 404);
+        abort_unless(isset(self::keeps($this->keeper($r))[$company]), 404);
 
         return $company;
     }

@@ -12,5 +12,5 @@
         @if ($c->missing)<small>{{ implode('، ', array_map(static fn ($n, $what) => Said::of('missing', $what).': '.number_format($n), $c->missing, array_keys($c->missing))) }}</small>@endif</div>
     <div>@if ($c->until)<small>مكتمل حتى</small>{{ Clock::at($c->until) }}@endif
         @if ($c->rightEndsAt)<small>{{ $c->rightEndsAt->isPast() ? 'انتهت الصلاحية' : 'تنتهي الصلاحية' }} {{ Clock::on($c->rightEndsAt) }}</small>@endif</div>
-    <div class="do">@if ($place && $c->needsSomebody() && isset($keeps[$c->company]))<a class="btn p sm" href="{{ $place }}">{{ Said::of('go', $c->next) }}</a>@elseif ($place)<a class="btn ghost sm" href="{{ $place }}">افتح</a>@endif</div>
+    <div class="do">@if ($place && $c->needsSomebody() && isset($keeps[$c->company]))<a class="btn p sm" href="{{ $place }}">{{ Said::of('go', $c->next) }}</a>@elseif ($place)<a class="btn ghost sm" href="{{ $place }}">افتح</a>@elseif ($c->state === \App\Support\Connect\Shown\Connected::BY_FILE && $c->sources && isset($keeps[$c->company]))@include('sources.files._link', ['company' => $c->company, 'sources' => $c->sources])@endif</div>
 </article>

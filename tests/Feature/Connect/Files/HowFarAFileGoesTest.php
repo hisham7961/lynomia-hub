@@ -8,7 +8,7 @@ use App\Models\Connect\ConnectRun;
 use App\Models\Connect\ConnectSource;
 use App\Models\Connect\ConnectStream;
 use App\Support\Connect\Contracts\TellsWhatWasBrought;
-use App\Support\Connect\Runs\Health;
+use App\Support\Connect\Runs\AccountHealth;
 use App\Support\Connect\Runs\Its;
 use App\Support\Fabric\Contracts\Covered;
 use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
@@ -136,7 +136,7 @@ class HowFarAFileGoesTest extends TestCase
 
         $account = ConnectAccount::query()->findOrFail($source->connect_account_id);
         self::assertSame(['brought_by_hand', []], [app(Its::class)->whyNot($source, $account), app(Its::class)->datasets($account)]);
-        self::assertSame(0, app(Health::class)->of($account, [(string) $this->ours->id])->evidence['late']);
+        self::assertSame(0, app(AccountHealth::class)->of($account, [(string) $this->ours->id])->evidence['late']);
     }
 
     private function reach(ConnectSource $source, string $dataset = 'movements'): Covered

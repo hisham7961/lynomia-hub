@@ -52,6 +52,12 @@ final class TableFile
         return mb_strtolower(trim($said));
     }
 
+    /** ما يُرى من النصّ: بلا علامةٍ لا تُرى، وكلُّ فراغٍ فيه فراغٌ كغيره. كما يقرأ بابُ الحقائق أرقامَه */
+    public static function seen(string $said): string
+    {
+        return trim((string) preg_replace(['/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]+/u', '/\p{Zs}/u'], ['', ' '], $said));
+    }
+
     /** ما يفصل الأعمدة، من أوّل سطرٍ فيه واحدٌ منها: هو الذي يسمّيها */
     public static function separator(string $path): string
     {

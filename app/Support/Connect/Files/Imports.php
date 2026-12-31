@@ -10,6 +10,7 @@ use App\Support\Connect\Contracts\SaysWhetherToRead;
 use App\Support\Connect\Files\Kinds\Kinds;
 use App\Support\Connect\Files\Shapes\Shape;
 use App\Support\Connect\Life\Keepers;
+use App\Support\Fabric\Intake\Persons;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +71,7 @@ final readonly class Imports
         try {
             return DB::transaction(function () use ($source, $by, $file, $told, $company, $format, $letters, $path): ConnectImport {
                 $import = ConnectImport::query()->create([
-                    'company_id' => $company, 'connect_source_id' => $source->id, 'file_name' => mb_substr(Unwelcome::without($file['name']), 0, 255), 'file_sha256' => $file['sha256'], 'file_bytes' => $file['bytes'], 'format' => $format,
+                    'company_id' => $company, 'connect_source_id' => $source->id, 'file_name' => self::nameOf($file['name']), 'file_sha256' => $file['sha256'], 'file_bytes' => $file['bytes'], 'format' => $format,
                     'letters' => $format === Format::XLSX ? null : $letters, 'file_path' => $path, 'kept_until' => now()->addMinutes(ForAWhile::MINUTES), 'told' => self::said($told), 'state' => ConnectImport::LOOKING,
                     'brought_by' => $by->id, 'looked_by' => $by->id, 'looked_at' => now(),
                 ]);
@@ -113,6 +114,14 @@ final readonly class Imports
             // شكلٌ أُكّد له سطرُه في السجلّ
             if ($mapping === null) self::told(self::AUDIT_ANEW, $now, $by, ['told' => array_values(array_diff(array_keys($told), ['given']))]);
         });
+    }
+
+    /** اسمُ الملفّ بلا رقم بطاقةٍ ولا ما يُوصَل به إلى أحد. ورقمُ الحساب يذهب منه متى قُرئ الكشفُ وعُرف ({@see Looks}) */
+    private static function nameOf(string $name): string
+    {
+        $end = preg_match('/\.[A-Za-z0-9]{1,5}$/D', $name, $found) === 1 ? $found[0] : '';
+
+        return mb_substr(Persons::withoutThem(Unwelcome::without(mb_substr($name, 0, mb_strlen($name) - strlen($end))), isNumber: true), 0, 255 - strlen($end)) . $end;
     }
 
     /** @param  array<string, mixed>  $told */

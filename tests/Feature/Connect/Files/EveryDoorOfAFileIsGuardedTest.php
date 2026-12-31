@@ -73,6 +73,45 @@ class EveryDoorOfAFileIsGuardedTest extends TestCase
         self::assertSame((string) $this->ours->id, (string) $source->company_id);
     }
 
+    /** ومن لا حقَّ له يُقال له ذلك قبل أن يُنظر في الرقم وفيما أرسله، ولا يعرف منهما شيئاً */
+    #[Test]
+    public function the_right_is_looked_at_before_the_number_and_before_what_was_sent(): void
+    {
+        $import = $this->bring($this->fileSource($this->ours), 'march.csv', self::TABLE);
+        $reads = $this->personWith(['v' => 1], [$this->ours], self::BANK);
+        $elsewhere = $this->personWith(['v' => 1, 'connect' => 1], [$this->theirs], self::BANK);
+        $wrong = ['headings_at' => 'x', 'name' => ['x'], 'digest' => ['x'], 'why' => ['x'], 'company' => ['x']];
+
+        foreach (['show' => 'get', 'destroy' => 'delete', 'look' => 'post', 'shape' => 'post', 'take' => 'post', 'undo' => 'post', 'shapes.end' => 'delete'] as $door => $how) {
+            foreach (['no-such', '9999', (string) $import->id] as $number) {
+                $where = route('sources.files.' . $door, $number);
+                $this->actingAs($reads)->{$how}($where, $wrong)->assertForbidden();
+                $this->actingAs($elsewhere)->{$how}($where, $wrong)->assertNotFound();
+            }
+            $this->actingAs($this->owner)->{$how}(route('sources.files.' . $door, 'no-such'), ['company' => $this->ours->id])->assertNotFound();
+        }
+    }
+
+    /** ومن شاشة «الموصلات» يصل من يحضر الملفّاتِ إلى ملفّات المصدر، ومن يرى الشاشةَ وحدَها لا يُعرض عليه بابٌ مغلق */
+    #[Test]
+    public function the_screen_of_sources_leads_to_the_files_of_a_source_for_whoever_may_bring_them(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $this->bring($source, 'march.csv', self::TABLE);
+        $this->fileSource($this->theirs, name: 'Of another company');
+        $to = static fn (array $more): string => e(route('sources.files.index', $more));
+        $one = $to(['company' => (string) $this->ours->id, 'source' => (string) $source->id]);
+
+        $page = $this->actingAs($this->insider)->get(route('connect.index', ['company' => $this->ours->id]))->assertOk()->assertSee('ملفات هذا المصدر')->assertSee($one, false);
+        self::assertStringNotContainsString((string) $this->theirs->id, (string) $page->getContent());
+        $this->get(html_entity_decode($one))->assertOk()->assertSee('march.csv');
+        $this->actingAs($this->personWith(['v' => 1], [$this->ours]))->get(route('connect.index', ['company' => $this->ours->id]))->assertOk()->assertSee('ملفات الشركة')->assertDontSee(route('sources.files.index'), false);
+
+        // ولعدّة مصادر رابطٌ واحدٌ إلى ملفّات الشركة، وفيها يُختار أيُّها
+        $this->fileSource($this->ours, 'store', 'Invented shop');
+        $this->actingAs($this->insider)->get(route('connect.index', ['company' => $this->ours->id]))->assertOk()->assertSee('ملفات هذه المصادر')->assertSee('href="' . $to(['company' => (string) $this->ours->id]) . '"', false)->assertDontSee($one, false);
+    }
+
     #[Test]
     public function a_file_belongs_to_its_company_and_what_it_holds_to_those_who_may_see_it(): void
     {

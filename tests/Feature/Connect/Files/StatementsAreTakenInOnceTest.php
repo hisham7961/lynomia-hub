@@ -6,6 +6,8 @@ use App\Models\AuditEntry;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectImportRow;
 use App\Support\Connect\Files\Takes;
+use App\Support\Fabric\Contracts\Taken;
+use App\Support\Fabric\Contracts\TakesFactsIn;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -198,5 +200,60 @@ class StatementsAreTakenInOnceTest extends TestCase
     private static function february(): string
     {
         return self::mt940('2026-01-20', '180.250', '2026-02-03', '182.250', self::OVERLAP, number: '2');
+    }
+
+    /** يكتب بنكٌ رقمَ الحساب في كلِّ ما يقوله، ويضعه أحدُهم في اسم الملفّ. لا يبقى منه إلا آخرُه، وتبقى الحركةُ بما يميّزها */
+    #[Test]
+    public function the_number_of_the_account_is_kept_nowhere_however_the_bank_writes_it(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $one = static fn (string $day, string $amount, int $nth): string => "<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>{$day}<TRNAMT>{$amount}<FITID>{$day}0100200300{$nth}<REFNUM>100200300-{$nth}<NAME>Invented shop {$nth}<MEMO>To 0100-200-300</STMTTRN>";
+        $first = $this->takeFile($this->bring($source, 'Statement_0100200300 (KW81CBKU0000000000001234560101).ofx', self::ofx('0100200300', '20260105', '20260107', $one('20260105', '5.250', 1).$one('20260106', '5.250', 2))));
+        self::assertSame([2, 0], [$first->rows_fresh, $first->rows_refused]);
+        self::assertSame(['20260105****03001', '20260106****03002'], array_column($this->standing($source, 'movements'), 'key'));
+        self::assertSame('Statement_****0300 ([…]).ofx', $first->file_name);
+
+        $next = $this->takeFile($this->bring($source, 'two.ofx', self::ofx('0100200300', '20260106', '20260108', $one('20260106', '5.250', 2).$one('20260108', '7.250', 3))));
+        self::assertSame([1, 0, 3], [$next->rows_fresh, $next->rows_refused, count($this->standing($source, 'movements'))]);
+
+        $iban = $this->fileSource($this->ours, name: 'Another account');
+        $lines = str_replace([':28C:1/1', '//X1'], [':28C:KW81CBKU0000000000001234560101/1', '//KW81CBKU0000000000001234560101-7'], self::mt940('2026-01-31', '0.000', '2026-02-28', '10.000', [['2026-02-03', '10.000', 'X1']], account: 'KW81 CBKU 0000 0000 0000 1234 5601 01'));
+        $this->takeFile($this->bring($iban, 'three.sta', $lines));
+        self::assertSame(['****0101-7'], array_column($this->standing($iban, 'movements'), 'key'));
+
+        $kept = json_encode(array_map(static fn (string $table): object => DB::table($table)->get(), ['fabric_movements', 'fabric_records', 'connect_imports', 'connect_import_rows', 'connect_sources', 'audits']), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        self::assertDoesNotMatchRegularExpression('/100-?200-?300|1234560101|KW81/', $kept);
+    }
+
+    /** رقمٌ طويلٌ لا يُقطع آخرُه: فيه وحدَه قد يختلف عن غيره. وما فيه حسابُ غيرنا لا يُحفظ، وتُعرف الحركةُ ممّا تقوله */
+    #[Test]
+    public function a_long_number_is_not_cut_and_one_that_reaches_somebody_is_made_anew(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $one = static fn (string $number, string $amount): string => "<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260105<TRNAMT>{$amount}<FITID>{$number}<NAME>Invented</STMTTRN>";
+        $rows = $one(str_repeat('LONG-', 34).'1', '5.250').$one(str_repeat('LONG-', 34).'2', '6.250').$one('FROM KW81CBKU0000000000001234560101', '7.250').$one('somebody@example.com', '8.250');
+        foreach ([[4, 0], [0, 4]] as $nth => [$fresh, $same]) {
+            $import = $this->takeFile($this->bring($source, "{$nth}.ofx", self::ofx('0100200300', '20260105', $nth === 0 ? '20260107' : '20260108', $rows)));
+            self::assertSame([$fresh, $same, 0], [$import->rows_fresh, $import->rows_same, $import->rows_refused]);
+        }
+        self::assertSame(['5.250000', '6.250000', '7.250000', '8.250000'], array_column($this->standing($source, 'movements'), 'amount'));
+        self::assertDoesNotMatchRegularExpression('/KW81|somebody/', json_encode([DB::table('fabric_movements')->get(), DB::table('fabric_records')->get(), DB::table('connect_import_rows')->get()], JSON_THROW_ON_ERROR));
+    }
+
+    /** ما لا يصلح رقماً يردّه القارئ. ولو فاته شيءٌ وردّه بابُ الحقائق بلا رقمه، لم يُحفظ من صفحته شيء */
+    #[Test]
+    public function a_row_the_intake_gives_back_without_its_number_leaves_nothing_behind(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $import = $this->bring($source, 'one.sta', self::mt940('2026-01-31', '0.000', '2026-02-28', '10.000', [['2026-02-03', '10.000', 'X1']]));
+        $this->mock(TakesFactsIn::class)->shouldReceive('take')->andReturn(new Taken(1, refused: [['key' => null, 'why' => 'key_not_usable', 'field' => 'key']]));
+
+        $import = $this->takeFile($import);
+        self::assertSame([ConnectImport::STOPPED, 'broke_off', 0], [$import->state, $import->state_why, $import->rows()->count()]);
+    }
+
+    private static function ofx(string $account, string $from, string $to, string $rows): string
+    {
+        return "OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nENCODING:USASCII\r\nCHARSET:1252\r\n\r\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>KWD<BANKACCTFROM><BANKID>1<ACCTID>{$account}<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>{$from}<DTEND>{$to}{$rows}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
     }
 }

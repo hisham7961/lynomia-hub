@@ -7,6 +7,8 @@ use App\Support\Connect\Files\Shapes\KnownCodes;
 use App\Support\Connect\Files\Shapes\MadeKey;
 use App\Support\Connect\Files\Unwelcome;
 use App\Support\Fabric\Contracts\Row;
+use App\Support\Fabric\Intake\Intake;
+use App\Support\Fabric\Intake\Persons;
 use Carbon\CarbonImmutable;
 use Closure;
 use Generator;
@@ -23,6 +25,12 @@ use Illuminate\Support\Arr;
  */
 final class Statements
 {
+    /** أطولُ رقمٍ يبقى كما هو، ومعه مكانٌ للمبلغ واليوم ({@see MadeKey::apart()}) */
+    private const LONGEST_NUMBER = 150;
+
+    /** أين قد يكتب البنكُ رقمَ الحساب نفسَه */
+    private const MAY_NAME_IT = [Said::ACCOUNT => ['statement'], Said::ENTRY => ['number', 'instead_of', 'reference', 'about']];
+
     /** @var list<Section>|null */
     private ?array $sections = null;
 
@@ -34,6 +42,9 @@ final class Statements
 
     /** حركاتٌ تقف في أكثرَ من كشفٍ في الملفّ وهي واحدة */
     private int $repeated = 0;
+
+    /** @var array<string, true> بمَ يُعرف رقمُ كلِّ حسابٍ في الملفّ حيث وقف في كلام. لا يُكتب، ويُنسى مع هذه القراءة */
+    private array $signs = [];
 
     /**
      * @param  Closure(): iterable<int, array<string, mixed>>  $read  الملفُّ من أوّله كما في {@see Said}
@@ -56,7 +67,7 @@ final class Statements
         if ($this->sections !== null) return $this->sections;
 
         $this->sections = [];
-        foreach (($this->read)() as $said) {
+        foreach ($this->said() as $said) {
             if ($said['what'] === Said::ACCOUNT) {
                 $number = $said['number'];
                 // رقمُ بطاقةٍ لا يُحفظ بأيِّ شكل: تكفي أرقامُه الأخيرة
@@ -82,6 +93,14 @@ final class Statements
         return $this->sections;
     }
 
+    /** كلامٌ عن الملفّ (اسمُه مثلاً) ولم يبقَ من أرقام حساباته فيه إلا آخرُها */
+    public function without(string $said): string
+    {
+        $this->sections();
+
+        return array_reduce(array_keys($this->signs), Account::without(...), $said);
+    }
+
     /** كم حركةً وقفت في أكثرَ من كشف، متى قيلت الصفوف */
     public function repeated(): int
     {
@@ -105,7 +124,7 @@ final class Statements
         $answers = [];
         $section = $seen = null;
 
-        foreach (($this->read)() as $line => $said) {
+        foreach ($this->said() as $line => $said) {
             if ($said['what'] === Said::ACCOUNT) {
                 // ما لُقي يلزم ما دام كشفٌ آخر يشاركه أيّامَه
                 if (! isset($rest[$at])) unset($places[$at]);
@@ -122,7 +141,10 @@ final class Statements
             } elseif ($said['what'] === Said::BALANCE) {
                 if ($said['when'] !== 'opening') $balances[] = [$line, $said, $seen];
             } elseif ($said['what'] === Said::ENTRY) {
-                if ($said['instead_of'] !== null) yield Found::row('movements', $line, new Row($said['instead_of'], $seen, [], isGone: true));
+                if ($said['instead_of'] !== null) {
+                    $before = self::usable($said['instead_of']);
+                    yield $before === null ? Found::unread('movements', $line, 'key_not_usable', 'key') : Found::row('movements', $line, new Row($before, $seen, [], isGone: true));
+                }
                 if ($said['takes_back']) continue;
 
                 $values = $this->movement($said, $section);
@@ -240,7 +262,7 @@ final class Statements
         // بعضُ البنوك تعطي الدفعةَ ورسومَها رقماً واحداً، أو إيجارَ كلِّ شهر. يميّزها المبلغُ واليوم
         $both = MadeKey::apart($number, $values);
         $place = $this->place($both, $places, $at, $others);
-        $keys = [MadeKey::placed(mb_substr($number, 0, 150), $place), MadeKey::placed($both, $place)];
+        $keys = [MadeKey::placed($number, $place), MadeKey::placed($both, $place)];
 
         return $this->numbers[hash('xxh128', $number, true)] === '' ? array_reverse($keys) : $keys;
     }
@@ -291,13 +313,44 @@ final class Statements
     }
 
     /**
-     * الرقمُ الذي أعطاه البنك. وما هو عنوانُ أحدٍ أو فيه رقمُ بطاقةٍ ليس رقماً.
+     * ما في الملفّ من أوّله. ورقمُ الحساب لا يُحفظ، والبنوكُ تكتبه في أرقام الحركات ومراجعها وكلامها: يذهب منها هنا قبل أن
+     * يُقاس عليها شيء.
+     *
+     * @return Generator<int, array<string, mixed>>
+     */
+    private function said(): Generator
+    {
+        $signs = null;
+        foreach (($this->read)() as $line => $said) {
+            if ($said['what'] === Said::ACCOUNT) {
+                $signs = $said['number'] === null ? null : Account::signs($said['number']);
+                if ($signs !== null) $this->signs[$signs] = true;
+            }
+            if ($signs !== null) {
+                foreach (self::MAY_NAME_IT[$said['what']] ?? [] as $field) if ($said[$field] !== null) $said[$field] = Account::without($said[$field], $signs);
+            }
+
+            yield $line => $said;
+        }
+    }
+
+    /**
+     * الرقمُ الذي أعطاه البنك، كما يقوم به هنا.
      *
      * @param  array<string, mixed>  $said
      */
     private static function numberOf(array $said): ?string
     {
-        return $said['number'] === null || str_contains($said['number'], '@') || Unwelcome::without($said['number']) !== $said['number'] ? null : $said['number'];
+        return $said['number'] === null ? null : self::usable($said['number']);
+    }
+
+    /** وnull لما هو عنوانُ أحدٍ أو حسابُه، أو فيه رقمُ بطاقة. والطويلُ تقوم بصمتُه مكانَه: ما يُقطع آخرُه قد يصير رقمَ غيره */
+    private static function usable(string $number): ?string
+    {
+        if (Unwelcome::without($number) !== $number) return null;
+        if (mb_strlen($number) > self::LONGEST_NUMBER) return Persons::isReachedBy($number) ? null : 'd:' . hash('sha256', $number);
+
+        return Intake::keyOf($number);
     }
 
     /**

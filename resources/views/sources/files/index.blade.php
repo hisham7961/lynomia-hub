@@ -64,7 +64,7 @@
     <ul class="rc-list">@foreach ($f['sources'] as $s)<li>
         <div><b>{{ $s['name'] }}</b><small>{{ $s['kind'] }}، @if ($s['currency'])عملته {{ $s['currency'] }}، @endif بتوقيت <bdi dir="ltr">{{ $s['zone'] }}</bdi></small>
             <small>@if ($s['covered_to'])آخر يوم فيما أُدخل منه: <bdi dir="ltr">{{ $s['covered_to'] }}</bdi>@elseif ($s['has_files'])أُدخلت منه ملفات@else لم يُدخل شيء بعد @endif</small></div>
-        <div class="rc-acts">@include('sources.files._link', ['source' => $s['id'], 'name' => $s['name']])</div></li>@endforeach</ul>
+        <div class="rc-acts">@include('sources.files._link', ['sources' => [$s['id'] => $s['name']]])</div></li>@endforeach</ul>
 </section>
 @endif
 

@@ -60,6 +60,12 @@ final readonly class Reading
         return $this->numbered->settle($this->shaper === null ? [] : ($this->shaper)()->rows($lines));
     }
 
+    /** كلامٌ عن الملفّ ولم يبقَ من أرقام حساباته فيه إلا آخرُها */
+    public function without(string $said): string
+    {
+        return $this->statements?->without($said) ?? $said;
+    }
+
     /** كم حركةً وقفت في أكثرَ من كشفٍ في الملفّ، متى قيلت صفوفُه */
     public function repeated(): int
     {

@@ -195,8 +195,10 @@ final readonly class Takes
             $down = [];
             foreach ($taken->refused ?? [] as $one) {
                 if (isset(self::SHUT[$one['why']])) throw new FileRefused(self::SHUT[$one['why']]);
-                $down[(string) $one['key']] = true;
-                $refused[] = [$one['key'], $lines[$one['key'] ?? ''] ?? 0, $one['why'], $one['field']];
+                // ما لا يصلح رقماً يُردّ بلا رقمه فلا يُعرف أيُّها هو. يردّه القارئُ قبل هذا، ولو فاته شيءٌ لم يُحفظ منه شيء
+                if ($one['key'] === null) throw new FileRefused('broke_off');
+                $down[$one['key']] = true;
+                $refused[] = [$one['key'], $lines[$one['key']] ?? 0, $one['why'], $one['field']];
             }
 
             foreach ($rows as $row) {

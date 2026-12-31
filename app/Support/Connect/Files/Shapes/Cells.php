@@ -30,7 +30,7 @@ final readonly class Cells
     /** @return array{0: mixed, 1: ?string} القيمة، وnull لا شيء، والعملةُ التي وقفت بجانب المبلغ */
     public function read(Field $field, string $said): array
     {
-        $said = trim($said);
+        $said = $field->type === 'key' ? TableFile::seen($said) : trim($said);
         if ($said === '') return [null, null];
 
         if ($field->type === 'money') {

@@ -13,7 +13,7 @@
     $enters = $waits && $f['may']['take'];
 @endphp
 <div class="lx-head" style="--mh:var(--petrol)"><span class="lx-ico" aria-hidden="true">📥</span><div><h2><bdi>{{ $f['name'] }}</bdi></h2><p>{{ $f['source'] }}، {{ $f['kind'] ?? $f['format'] }}</p></div>
-    <div class="spacer"></div>@if ($source)@include('sources.files._link', ['source' => $source->id, 'name' => $source->name])@endif</div>
+    <div class="spacer"></div>@if ($source)@include('sources.files._link', ['sources' => [(string) $source->id => $source->name]])@endif</div>
 <div id="f-now" @if ($f['is_at_work']) hx-get="{{ route('sources.files.show', $f['id']) }}" hx-trigger="every 4s" hx-select="#f-now" hx-swap="outerHTML" @endif>
 <section class="sl-src" aria-labelledby="sf-h"><h3 id="sf-h">الحالة: <span class="bdg {{ $f['tone'] }}">{{ $f['said'] }}</span></h3>
     @if ($f['is_at_work'])<p class="sl-note" role="status">@if ($f['state'] === $is::LOOKING)يجري فحص الملف.@elseif ($f['state'] === $is::TAKING)يجري إدخال الملف.@if ($f['rows']['read'] > 0 && $f['seen']) وصل إلى السطر {{ $n($f['rows']['read']) }} من {{ $n($f['seen']['read']) }}.@endif @else يجري استرجاع ما جاء به الملف. أُزيل حتى الآن: {{ $n($f['rows']['gone']) }}.@endif

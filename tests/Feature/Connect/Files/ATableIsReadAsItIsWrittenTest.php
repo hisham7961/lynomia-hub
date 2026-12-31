@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Connect\Files;
 
+use App\Models\Connect\ConnectImportRow;
 use App\Support\Connect\Files\FileRefused;
 use App\Support\Connect\Files\Unwelcome;
 use App\Support\Connect\Files\Written\Amounts;
@@ -142,6 +143,42 @@ class ATableIsReadAsItIsWrittenTest extends TestCase
         self::assertCount(2, $this->standing($source, 'movements'));
         self::assertDoesNotMatchRegularExpression('/4111 ?1111|٤١١١/u', $kept);
         self::assertStringContainsString('****1111', $kept);
+    }
+
+    /** ما يُوصَل به إلى أحدٍ ليس رقمَ شيء: يُردّ سطرُه ويُقال أيُّ سطر، ولا يبقى ما كُتب فيه */
+    #[Test]
+    public function a_line_numbered_by_what_somebody_is_reached_by_is_refused_and_kept_nowhere(): void
+    {
+        $source = $this->fileSource($this->ours, 'store', 'Invented shop');
+        $import = $this->bring($source, 'orders.csv', "Order number,Order date,Total\n1001,2026-03-02,18.25\nsomebody@example.com,2026-03-02,5.25\n+965 5550 1234,2026-03-03,6.25\nKW81CBKU0000000000001234560101,2026-03-03,7.25\n", ['kind' => 'shop_orders']);
+        $import = $this->readAsProposed($import, ['amounts' => 'point']);
+        self::assertSame([[3, 'key_not_usable'], [4, 'key_not_usable'], [5, 'key_not_usable']], array_map(static fn (array $one): array => [$one['line'], $one['why']], $import->found['seen']['lines']));
+
+        $import = $this->takeFile($import);
+        self::assertSame([4, 1, 3], [$import->rows_read, $import->rows_fresh, $import->rows_refused]);
+        self::assertSame([3, 4, 5], ConnectImportRow::query()->where('was', ConnectImportRow::REFUSED)->orderBy('line')->pluck('line')->all());
+        $kept = json_encode([$this->standing($source, 'orders'), ...array_map(static fn (string $table): object => DB::table($table)->get(), ['fabric_records', 'connect_import_rows', 'connect_imports'])], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        self::assertDoesNotMatchRegularExpression('/somebody|5550|KW81/', $kept);
+    }
+
+    /** علامةُ اتّجاهٍ أو فراغٌ من نوعٍ آخر لا يراهما أحدٌ في رقم: هو الرقمُ نفسُه في الملفّ التالي، ويُسترجع به */
+    #[Test]
+    public function a_number_with_signs_nobody_sees_is_the_number_without_them(): void
+    {
+        $source = $this->fileSource($this->ours, 'store', 'Invented shop');
+        $first = $this->takeFile($this->readAsProposed($this->bring($source, 'one.csv', "Order number,Order date,Total\n\u{200F}A\u{00A0}1001,2026-03-02,18.25\n", ['kind' => 'shop_orders']), ['amounts' => 'point']));
+        self::assertSame([['A 1001', '18.250000']], array_map(static fn (object $one): array => [$one->key, $one->total], $this->standing($source, 'orders')));
+        self::assertSame(['A 1001', 'A 1001', 1], [$first->rows()->sole()->key, $first->rows()->sole()->met_key, $first->rows()->sole()->revision]);
+
+        $this->travel(1)->hours();
+        $next = $this->bring($source, 'two.csv', "Order number,Order date,Total\nA 1001,2026-03-02,19.25\n", ['kind' => 'shop_orders']);
+        self::assertSame(['rows' => 1], self::with($next, 'already_there'));
+        $next = $this->takeFile($next);
+        self::assertSame([0, 1], [$next->rows_fresh, $next->rows_changed]);
+        $this->undoFile($next);
+        self::assertSame(['18.250000'], array_column($this->standing($source, 'orders'), 'total'));
+        $this->undoFile($first->refresh());
+        self::assertSame([], $this->standing($source, 'orders'));
     }
 
     /** @param  list<string>  $sheets  the rows of each, in the order a person sees them. The parts lie in the file the other way round */

@@ -6,7 +6,11 @@ use App\Support\Connect\Contracts\SaysWhetherToRead;
 use App\Support\Connect\Files\FileSources;
 use App\Support\Connect\Files\ImportRefused;
 use App\Support\Connect\Files\Imports;
+use App\Support\Connect\Files\Shapes\Cells;
 use App\Support\Connect\Files\Shapes\Shape;
+use App\Support\Connect\Files\Shapes\Shaper;
+use App\Support\Connect\Files\Written\Amounts;
+use App\Support\Connect\Files\Written\WrittenDays;
 use App\Support\Fabric\Contracts\HoldsFacts;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectImportRow;
@@ -308,6 +312,42 @@ class TablesAreReadByTheirShapeTest extends TestCase
         self::assertEqualsCanonicalizing([['S-1', '170.000000', 'AED'], ['S-2', '17.000000', 'KWD']], array_map(static fn (object $one): array => [$one->key, $one->amount, $one->currency], $this->standing($source, 'payouts')));
         self::assertEquals(['M-1' => ['AED'], 'M-2' => ['KWD']], DB::table('fabric_payout_items')->where('company_id', $this->ours->id)->orderBy('for_key')->orderBy('id')->get(['for_key', 'currency'])
             ->groupBy('for_key')->map(static fn ($its): array => $its->pluck('currency')->unique()->values()->all())->all());
+    }
+
+    /** الأصل: premier-dash bcbd06372 backend/tests/Feature/Enterprise/Fabric/WhatARowIsSilentOfStaysTest.php */
+    #[Test]
+    public function an_empty_cell_of_a_file_makes_unknown_and_a_column_that_is_not_there_does_not(): void
+    {
+        $columns = ['placed_at' => ['from' => 'Day'], 'state' => ['is' => 'placed'], 'total' => ['from' => 'Total'], 'city' => ['from' => 'City'], 'number' => ['from' => 'Name']];
+        $line = ['No' => '1', 'Day' => '2026-03-02 09:00', 'Total' => '5', 'City' => ''];
+        $cells = new Cells(WrittenDays::YEAR_FIRST, Amounts::POINT, 'UTC', static fn (): ?string => null);
+
+        foreach ([[], [['dataset' => 'order_lines', 'columns' => ['quantity' => ['from' => 'Pieces'], 'sku' => ['from' => 'Sku']]]]] as $children) {
+            $shape = Shape::of(['dataset' => 'orders', 'columns' => $columns, 'children' => $children, 'key' => ['from' => 'No'], 'days' => WrittenDays::YEAR_FIRST, 'amounts' => Amounts::POINT, 'currency' => 'KWD']);
+            [$found] = iterator_to_array((new Shaper($shape, $cells))->rows([2 => $line + ($children === [] ? [] : ['Pieces' => '1', 'Sku' => ''])]), false);
+            self::assertNotNull($found->row, (string) $found->why);
+            self::assertTrue(array_key_exists('city', $found->row->values) && $found->row->values['city'] === null);
+            self::assertArrayNotHasKey('number', $found->row->values);
+            self::assertSame($children === [] ? [] : [null], array_column($found->row->children['order_lines'] ?? [], 'sku'));
+        }
+    }
+
+    /** وما دخل بملفٍّ يبقى حين يسكت عنه ما بعده، ويصير مجهولاً حين يأتي مكانُه فارغاً */
+    #[Test]
+    public function what_a_later_table_is_silent_of_stays_as_the_one_before_it_said(): void
+    {
+        $source = $this->fileSource($this->ours, 'store', 'Invented shop');
+        $city = fn (): ?string => $this->standing($source, 'orders')[0]->city;
+        $this->takeFile($this->readAsProposed($this->bring($source, 'first.csv', "Order number,Order date,Total,City\n1001,2026-03-02,18.25,Salmiya\n", ['kind' => 'shop_orders']), ['amounts' => 'point']));
+        self::assertSame('Salmiya', $city());
+
+        $this->travel(1)->hours();
+        $this->takeFile($this->readAsProposed($this->bring($source, 'second.csv', "Order number,Order date,Total\n1001,2026-03-02,19.25\n", ['kind' => 'shop_orders']), ['amounts' => 'point']));
+        self::assertSame(['Salmiya', '19.250000'], [$city(), $this->standing($source, 'orders')[0]->total]);
+
+        $this->travel(1)->hours();
+        $third = $this->takeFile($this->bring($source, 'third.csv', "Order number,Order date,Total,City\n1001,2026-03-02,19.25,\n", ['kind' => 'shop_orders']));
+        self::assertSame([1, null], [$third->rows_changed, $city()]);
     }
 
     #[Test]
