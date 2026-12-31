@@ -9,6 +9,8 @@ use App\Models\Contract;
 use App\Models\Policy;
 use App\Models\User;
 use App\Models\WrittenVersion;
+use App\Support\Insights\Duties\Filings\FilingActions;
+use App\Support\Insights\Duties\Filings\FilingBook;
 use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Counted;
@@ -17,7 +19,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 /** ما تعرضه شاشةُ الامتثال والجوال: ما يحتاج قراراً هذا الأسبوع أوّلاً، ثم القوائم */
 final class DutyScreen
 {
-    public const TABS = ['week' => 'هذا الأسبوع', 'duties' => 'الالتزامات', 'risks' => 'المخاطر', 'plans' => 'الاستمرارية', 'procedures' => 'إجراءات العمل', 'calendar' => 'التقويم'];
+    public const TABS = ['week' => 'هذا الأسبوع', 'duties' => 'الالتزامات', 'filings' => 'التقديمات', 'risks' => 'المخاطر', 'plans' => 'الاستمرارية', 'procedures' => 'إجراءات العمل', 'calendar' => 'التقويم'];
 
     private const WEEK = 7;
 
@@ -38,7 +40,7 @@ final class DutyScreen
     /** ما يفتحه هذا القارئُ من الأقسام في هذه الشركة @return array<string, string> */
     public static function tabs(User $u, string $company): array
     {
-        $has = ['week' => true, 'duties' => DutyBook::companies($u, [$company]) !== [], 'risks' => RiskBook::companies($u, [$company]) !== [], 'plans' => PlanBook::companies($u, [$company]) !== [],
+        $has = ['week' => true, 'duties' => DutyBook::companies($u, [$company]) !== [], 'filings' => FilingBook::companies($u, [$company]) !== [], 'risks' => RiskBook::companies($u, [$company]) !== [], 'plans' => PlanBook::companies($u, [$company]) !== [],
             'procedures' => self::procedureCompanies($u, [$company]) !== []];
         $has['calendar'] = $has['duties'];
 
@@ -58,7 +60,7 @@ final class DutyScreen
      * `law` ما فات أو اقترب في الملف القانوني (`LawDates`): مواعيدُ بلا دليلٍ يُنتظر، فلا تدخل عدَّ الالتزامات.
      *
      * @return array{duties: list<array<string, mixed>>, law: list<array<string, mixed>>, counts: array<string, int>, risks: list<array<string, mixed>>, closed_bare: list<array{id: string, title: string}>, totals: array{known: array<string, string>, unknown: int, note: ?string},
-     *     plans: list<array<string, mixed>>, procedures: list<array<string, mixed>>, week: list<array<string, mixed>>, people: array<string, string>}
+     *     plans: list<array<string, mixed>>, procedures: list<array<string, mixed>>, filings: list<array<string, mixed>>, week: list<array<string, mixed>>, people: array<string, string>}
      */
     public static function read(User $u, string $company): array
     {
@@ -67,10 +69,11 @@ final class DutyScreen
         $plans = PlanBook::forReader($u, $company);
         $procedures = self::procedures($u, $company);
         $law = LawDates::due($u, [$company]);
+        $filings = FilingBook::forReader($u, $company);
         $people = User::withTrashed()->whereIn('id', array_values(array_unique(array_filter(array_column([...$duties, ...$law, ...$risks, ...$plans, ...$procedures], 'owner_id')))))->pluck('name', 'id')->all();
 
-        return ['duties' => $duties, 'law' => $law, 'counts' => DutyBook::counts($duties), 'risks' => $risks, 'closed_bare' => RiskBook::closedBare($u, $company), 'totals' => RiskBook::totals($risks) + ['note' => RiskBook::totalsNote($risks)], 'plans' => $plans, 'procedures' => $procedures,
-            'week' => self::week($u, $company, $duties, $risks, $plans, $law), 'people' => $people];
+        return ['duties' => $duties, 'law' => $law, 'counts' => DutyBook::counts($duties), 'risks' => $risks, 'closed_bare' => RiskBook::closedBare($u, $company), 'totals' => RiskBook::totals($risks) + ['note' => RiskBook::totalsNote($risks)], 'plans' => $plans, 'procedures' => $procedures, 'filings' => $filings,
+            'week' => self::week($u, $company, $duties, $risks, $plans, $law, $filings), 'people' => $people];
     }
 
     /** @param list<array<string, mixed>> $rows @return LengthAwarePaginator<int, array<string, mixed>> */
@@ -110,9 +113,10 @@ final class DutyScreen
      * @param  list<array<string, mixed>>  $risks
      * @param  list<array<string, mixed>>  $plans
      * @param  list<array<string, mixed>>  $law
+     * @param  list<array<string, mixed>>  $filings
      * @return list<array{kind: string, tone: string, title: string, why: string, act: string, day: ?string, days: ?int, owner_id: ?string, module: ?string, id: ?string, tab: string, state: ?string, unsure: bool, url: string, do: ?string, rank: int}>
      */
-    private static function week(User $u, string $company, array $duties, array $risks, array $plans, array $law): array
+    private static function week(User $u, string $company, array $duties, array $risks, array $plans, array $law, array $filings): array
     {
         $out = [];
         // المطلوبُ يُفتح لمن يملكه: الدليلُ لمن يرفق، والخطرُ والخطّةُ لمن يعدّلهما. وما يُعتمد لا يصل هنا إلا من يعتمده
@@ -140,6 +144,8 @@ final class DutyScreen
             $out[] = ['do' => $d['may'] ? $d['url'] : null, 'kind' => 'law', 'tone' => $late ? 'bad' : 'wn', 'title' => $d['title'], 'why' => implode('، ', array_filter([$d['kind'], $d['authority'], $d['why']])), 'act' => $d['act'], 'day' => $d['deadline'], 'days' => $d['days'],
                 'owner_id' => $d['owner_id'], 'module' => $d['module'], 'id' => $d['id'], 'tab' => 'duties', 'state' => null, 'unsure' => false, 'url' => $d['url'], 'rank' => $late ? 0 : 1];
         }
+        // والتقديمُ يُقال لمن يقدر عليه: قراراً، أو تسجيلَ ما اعتُمد، أو سنداً وإيصالاً سقطا
+        foreach (FilingActions::mine($u, $filings) as [$f, $act]) $add('filing', 'wn', ['module' => 'compliance', 'id' => $f['item_id'], 'title' => $f['title']], "تقديمُ الفترة من {$f['from']} إلى {$f['to']}: " . $f['needs'], $act, $f['due'], $f['due'] === null ? null : (int) today()->diffInDays($f['due'], false), 'filings', '#filings', 1, true);
         foreach ($plans as $p) {
             if ($p['state'] === 'late') $add('plan', 'bad', $p, $p['last'] ? 'آخرُ تمرينٍ في ' . $p['last']['day'] : 'لم تُتمرَّن منذ اعتمادها', 'مرّنها وسجّل النتيجة', $p['due'], $p['days'], 'plans', '#written');
             elseif ($p['state'] === 'failed') $add('plan', 'bad', $p, 'آخرُ تمرينٍ في ' . $p['last']['day'] . ' لم ينجح', 'عالج ما كُشف ثم أعد التمرين', null, null, 'plans', '#written');

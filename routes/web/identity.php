@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Route;
         Route::post('compliance-board/calendar', 'calendar')->name('compliance.calendar');
         Route::post('compliance-board/proof/{module}/{id}', 'proof')->whereIn('module', \App\Support\Insights\Duties\Proof::MODULES)->name('compliance.proof');
         Route::post('compliance-board/written/{id}', 'written')->name('compliance.written');
+        // تقديمٌ لجهةٍ على سجلِّ امتثال (`law.filings`): إعدادُه وقرارُه وإيصالُه
+        Route::post('compliance-board/filing/{id}', 'filing')->whereUuid('id')->name('compliance.filing');
         Route::post('compliance-board/contract/{id}', 'contract')->name('compliance.contract');
     });
     Route::get('apps-projects', [\App\Http\Controllers\Web\AppsProjectsController::class, 'index'])->name('appsprojects');

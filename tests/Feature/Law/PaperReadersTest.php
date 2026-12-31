@@ -29,6 +29,8 @@ class PaperReadersTest extends TestCase
         'app/Support/Finance/QuoteAcceptance.php' => [1, 'يكتب قبولَ العرض مرفقاً جديداً'],
         'app/Support/Insights/Decisions/Evidence.php' => [1, '`DocumentPolicy::listable` قبل الاسم'],
         'app/Support/Insights/Duties/ContractDuties.php' => [2, 'مرفقٌ سُجّل مصدراً: يُسأل `listable` لمن يقرأ و`mayLeave` لمن يرسل'],
+        'app/Support/Insights/Duties/Filings/FilingBook.php' => [2, '`filterListable` قبل اسم الورقة، وبصمتُها لما يُعتمد'],
+        'app/Support/Insights/Duties/Filings/FilingDesk.php' => [1, 'الورقةُ المعلَّقةُ على التقديم: لا يعتمدها إلا من يفتحها (`listable`)، ولا يخرج اسمُها'],
         'app/Support/Insights/Duties/Proof.php' => [2, '`filterListable` لما يُعرض، وتكرارُ الملفِّ نفسِه على السجلّ نفسِه'],
         'app/Support/Law/Hands.php' => [1, 'أرقامُ من رفع ملفّاتِ الورقة الموقعة، ولا يخرج منها اسمُ ملفّ'],
         'app/Support/Law/ActDesk.php' => [2, 'بصمةُ ما يُعتمد، ويفتحها من يفتح ورقةَ المحضر (`opensPaper`)'],

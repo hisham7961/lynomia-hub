@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Support\Insights\Duties\Filings;
+
+use App\Models\ComplianceFiling;
+use App\Models\ComplianceItem;
+use App\Models\User;
+use App\Support\Law\EntityScope;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
+
+/** ما يفعله الشخصُ في تقديمات سجلٍّ من صفحته، وما يُعرض له منها */
+final class FilingActions
+{
+    /** @param array<string, mixed> $in @return string ما يُقال له */
+    public static function run(User $u, string $itemId, string $do, array $in, ?UploadedFile $file): string
+    {
+        if ($do === 'open') {
+            FilingDesk::open($u, $itemId, $in, $file);
+
+            return 'فُتح التقديم. أكمله ثم أرسله للقرار.';
+        }
+        abort_if(FilingBook::item($u, $itemId) === null, 404);
+        $f = ComplianceFiling::where('item_id', $itemId)->findOr(hub_str($in['filing'] ?? null), fn () => abort(404));
+        $why = hub_str($in['why'] ?? null);
+        if (in_array($do, ['record', 'receipt'], true) && $file === null) throw ValidationException::withMessages(['file' => 'ارفع إيصالَ الجهة. لا يُسجَّل تقديمٌ بلا إيصال.']);
+
+        switch ($do) {
+            case 'amend': FilingDesk::amend($u, $f, $in, $file); return 'فُتح تصحيحٌ للفترة نفسِها، وبقي ما قُدّم كما هو.';
+            case 'write': FilingDesk::write($u, $f, $in, $file); return 'حُفظ. أرسله للقرار حين يكتمل.';
+            case 'send': FilingDesk::send($u, $f); return 'أُرسل للقرار. يعتمده من لم يكتب فيه.';
+            case 'approve': FilingDesk::approve($u, $f, hub_str($in['seen'] ?? null)); return 'اعتُمد. قدّمه عند الجهة، ثم سجّل يومَه وإيصالَه.';
+            case 'return': FilingDesk::giveBack($u, $f, $why); return 'أُعيد إلى الإعداد.';
+            case 'record': assert($file !== null); FilingDesk::record($u, $f, $file, $in); return 'سُجّل التقديمُ بإيصاله.';
+            case 'receipt': assert($file !== null); FilingDesk::replaceReceipt($u, $f, $file); return 'حُفظ الإيصالُ البديل.';
+            case 'answer': FilingDesk::answered($u, $f, $in); return 'حُفظ جوابُ الجهة.';
+            case 'drop': FilingDesk::drop($u, $f, $why); return 'تُرك التقديم، وبقي سببُه.';
+            default: abort(422);
+        }
+    }
+
+    /**
+     * لوحُ التقديمات في صفحة السجلّ، أو null لمن لا يراه.
+     *
+     * @return array{item: ComplianceItem, rows: list<array<string, mixed>>, writes: bool, entity: ?string, open: bool, applying: array<string, string>, forms: array<string, array{seen: string, why: ?string, decides: bool, lacks: list<string>, applying: array<string, string>, raw: ComplianceFiling}>}|null
+     */
+    public static function panel(?User $u, ComplianceItem $row): ?array
+    {
+        $i = $u === null || $row->trashed() ? null : FilingBook::item($u, (string) $row->id);
+        if ($u === null || $i === null) return null;
+        $rows = FilingBook::ofItem($u, $i);
+        $writes = FilingBook::writes($u, $i);
+        $decides = FilingBook::decides($u, $i);
+        $e = $writes ? EntityScope::forCompany($u, (string) $i->company_id) : null;
+        $forms = [];
+        $live = array_column(array_filter($rows, fn (array $r) => in_array($r['state'], ['draft', 'waiting', 'approved'], true)), 'id');
+        foreach (ComplianceFiling::whereIn('id', $live)->orderBy('id')->get() as $f) {
+            $forms[$f->id] = ['seen' => FilingBook::seen($f, $i), 'why' => $decides && $f->state === 'waiting' ? FilingDesk::whyNotApprove($u, $f, $i) : null, 'decides' => $decides, 'lacks' => FilingDesk::lacks($f, $i),
+                'applying' => $writes ? FilingBook::applying($u, (string) $i->company_id, $f->day()) : [], 'raw' => $f];
+        }
+
+        return ['item' => $i, 'rows' => $rows, 'writes' => $writes, 'entity' => $e === null ? null : EntityScope::name($u, $e), 'open' => $live !== [], 'applying' => $writes && $live === [] ? FilingBook::applying($u, (string) $i->company_id, today()->toDateString()) : [], 'forms' => $forms];
+    }
+
+    /**
+     * ما ينتظر هذا الشخصَ نفسَه: قرارُه فيما لم يكتبه، وما عليه بعد القرار.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array{0: array<string, mixed>, 1: string}>
+     */
+    public static function mine(User $u, array $rows): array
+    {
+        $act = array_filter($rows, fn (array $r) => $r['needs'] !== null && $r['state'] !== 'draft');
+        if ($act === []) return [];
+        [$writes, $approves] = [hub_can($u, ComplianceItem::MODULE, 'e') && ! hub_needs_approval($u, ComplianceItem::MODULE, 'e'), hub_can($u, ComplianceItem::MODULE, 'approve')];
+        $open = [];
+        foreach (ComplianceFiling::whereIn('id', $approves ? array_column(array_filter($act, fn (array $r) => $r['state'] === 'waiting'), 'id') : [])->orderBy('id')->get()->take(50) as $f) {
+            $i = $f->item()->get()->get(0);
+            if ($i !== null && FilingDesk::whyNotApprove($u, $f, $i) === null) $open[(string) $f->id] = true;
+        }
+        $out = [];
+        foreach ($act as $r) {
+            if ($r['state'] === 'waiting') {
+                if (isset($open[$r['id']])) $out[] = [$r, 'اقرأه واعتمده أو أعده'];
+            } elseif ($writes) $out[] = [$r, $r['state'] === 'approved' ? 'قدّمه وسجّل إيصالَه' : 'ارفع إيصالاً بديلاً'];
+        }
+
+        return $out;
+    }
+}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Web\CompanyCustomersController;
 use App\Http\Controllers\Web\ComplianceController;
 use App\Models\Attachment;
+use App\Models\ComplianceFiling;
 use App\Models\ContinuityExercise;
 use App\Models\Policy;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyFollowUp;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Duties\DutyScreen;
+use App\Support\Insights\Duties\Filings\FilingBook;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\PlanFollowUp;
 use App\Support\Insights\Duties\Proof;
@@ -81,6 +83,21 @@ class MobileDutiesController extends MobileWorkflowController
         $people = self::people($some);
 
         return Api::list(new LengthAwarePaginator($some, count($all), self::PER, $page), array_map(fn (array $x) => self::shown($x, $people), $some));
+    }
+
+    /** `GET ops/compliance/filings?company=&page=` — ما يُقدَّم للجهات بترتيب الشاشة. والإعدادُ والقرارُ والإيصالُ على الويب */
+    public function filings(Request $r): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $u = $r->user();
+        [$deny, $company] = $this->pick($r, self::named(FilingBook::companies($u)), $r->query('company'));
+        if ($deny) return $deny;
+        $all = FilingBook::forReader($u, $company);
+        $page = self::pageOf($r);
+        $some = array_slice($all, ($page - 1) * self::PER, self::PER);
+
+        return Api::list(new LengthAwarePaginator($some, count($all), self::PER, $page), array_map(fn (array $f) => ['state_label' => ComplianceFiling::STATES[$f['state']], 'result_label' => ComplianceFiling::RESULTS[$f['result']] ?? null] + array_diff_key($f, ['company_id' => 1]), $some));
     }
 
     /** `GET ops/compliance/{module}/{id}` — سجلٌّ واحدٌ بحكمه وأدلّته كما يراها هذا القارئ */

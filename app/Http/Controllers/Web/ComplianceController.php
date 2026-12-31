@@ -17,6 +17,7 @@ use App\Support\Insights\Duties\ContractDuties;
 use App\Support\Insights\Duties\DutyFollowUp;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Duties\DutyScreen;
+use App\Support\Insights\Duties\Filings\FilingActions;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\PlanFollowUp;
 use App\Support\Insights\Duties\Proof;
@@ -74,6 +75,7 @@ class ComplianceController extends Controller
         $list = match ($tab) {
             'duties' => DutyScreen::page($state === '' ? $s['duties'] : array_values(array_filter($s['duties'], fn (array $d) => $d['state'] === $state))),
             'risks' => DutyScreen::page($s['risks']),
+            'filings' => DutyScreen::page($s['filings']),
             default => null,
         };
 
@@ -235,6 +237,16 @@ class ComplianceController extends Controller
         Proof::link($r->user(), $module, $row, $r->validate(self::LINK, self::SAYS, self::NAMES));
 
         return 'أُسند السجلُّ دليلاً';
+    }
+
+    public const FILING = ['do' => ['required', 'string', 'max:20'], 'filing' => ['nullable', 'uuid'], 'file' => ['nullable', 'file']];
+
+    /** تقديمٌ لجهةٍ على سجلِّ امتثال: القواعدُ والحقوقُ في `FilingDesk` */
+    public function filing(Request $r, string $id)
+    {
+        $r->validate(['file' => ['nullable', 'file', 'max:' . hub_upload_cap()['kb']]] + self::FILING, [], self::NAMES);
+
+        return redirect()->to(route('m.show', ['compliance', $id]) . '#filings')->with('ok', FilingActions::run($r->user(), $id, hub_str($r->input('do')), $r->all(), $r->file('file')));
     }
 
     /** نسخُ إجراءِ العمل وخطّةِ الاستمرارية، وتمارينُها */
