@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Review23;
 
-use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\ClientMembership;
 use App\Models\Employee;
@@ -10,11 +9,12 @@ use App\Models\PayrollRun;
 use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\VaultSecret;
 use App\Support\Security\Escalation;
 use Database\Seeders\CoreSeeder;
 use Tests\TestCase;
 
-/** مراجعةٌ مستقلّة لفرع حراسة الحسابات: كلُّ اختبارٍ هنا عيبٌ قائم */
+/** مراجعةٌ مستقلّة لحراسة الحسابات: كلُّ اختبارٍ هنا عيبٌ وُجد ثم أُصلح */
 class AccountTakeoverReviewTest extends TestCase
 {
     protected function setUp(): void
@@ -164,29 +164,73 @@ class AccountTakeoverReviewTest extends TestCase
         $this->assertTrue(str_contains($page, 'موظفٌ عُبّئ ملفُّه'), 'عاد النموذجُ فارغاً بعد تأكيد الهويّة');
     }
 
-    /** لا يربط حسابَه هو، فيفكّ ملفَّ زميله عن صاحبه ويفتح له حساباً ببريدٍ من عنده ويقرأ كلمتَه المؤقّتة */
-    public function test_من_لا_يربط_نفسه_يفك_ملف_زميله_ويفتح_له_حسابا_ثانيا_فيقرأ_قسيمته(): void
+    /** كان يفكّ ملفَّ زميله عن صاحبه ويفتح له حساباً ببريدٍ من عنده ويقرأ كلمتَه المؤقّتة، فيقرأ بوّابتَه */
+    public function test_ملفُّ_حسابٍ_أقوى_لا_يُفكّ_عنه_ليُفتح_له_حسابٌ_ثانٍ(): void
     {
         $plain = Role::create(['name' => 'بسيط', 'scope' => 'all', 'flags' => [], 'matrix' => ['tasks' => ['v' => 1]]]);
         $hr = $this->person('hr', ['matrix' => ['hr' => ['v' => 1, 'e' => 1, 'staffAccounts' => 1], 'tasks' => ['v' => 1]]]);
         $boss = $this->person('boss', ['matrix' => ['payroll' => ['v' => 1]]]);
         $file = Employee::create(['name' => 'المحاسب', 'email' => $boss->email, 'status' => 'نشط']);
         $this->assertSame($boss->id, $file->fresh()->user_id);
-        Attachment::create(['module' => 'hr', 'record_id' => $file->id, 'kind' => 'other', 'disk' => 'local', 'path' => 'hub/slip.pdf',
-            'original_name' => 'قسيمة راتب المحاسب.pdf', 'mime' => 'application/pdf', 'size' => 15, 'av_status' => 'clean', 'uploaded_by' => $this->owner->id]);
 
-        $this->stepped($hr)->post(route('staff.unlink', $file));
-        $this->stepped($hr)->put(route('m.update', ['hr', $file]), ['name' => $file->name, 'email' => 'mine@test.local', 'status' => 'نشط']);
-        $temp = $this->stepped($hr)->post(route('staff.account', $file), ['role_id' => $plain->id])->getSession()->get('temp_password');
-        $puppet = User::where('email', 'mine@test.local')->first();
-        if ($puppet === null) {                              // رُدّت خطوةٌ منها: لا حسابَ يقرأ به
-            $this->assertNull($temp);
+        $this->stepped($hr)->post(route('staff.unlink', $file))->assertForbidden();
+        $this->assertSame($boss->id, $file->fresh()->user_id);
+        $this->stepped($this->owner)->post(route('staff.unlink', $file))->assertRedirect();   // ومالكُ النظام يفكّه
+        $this->assertNull($file->fresh()->user_id);
+    }
 
-            return;
+    /** من يضع الناسَ في المشاريع يصنع ما يقرؤه الحساب: «لا يقرأ شيئاً اليوم» لا تكفيه وفي الوحدة سجلٌّ في مشروع */
+    public function test_دورُ_المشاريع_يُمنح_لمن_لا_يصنع_به_ما_لا_يراه(): void
+    {
+        $member = Role::create(['name' => 'قارئ الرواتب بمشاريعه', 'scope' => 'proj', 'flags' => [], 'matrix' => ['payroll' => ['v' => 1]]]);
+        $wide = Role::create(['name' => 'قارئ الرواتب كلها', 'scope' => 'all', 'flags' => [], 'matrix' => ['payroll' => ['v' => 1]]]);
+        $plain = $this->person('plain', ['flags' => ['users' => 1]]);
+        $mover = $this->person('mover', ['flags' => ['users' => 1], 'matrix' => ['projects' => ['v' => 1, 'e' => 1]]]);
+        PayrollRun::create(['name' => 'مسيّرُ الشركة', 'month' => '2026-10', 'status' => 'مسودة']);
+        foreach ([$plain, $mover] as $by) {
+            $this->assertNull(Escalation::beyondRole($by, $member));
+            $this->assertStringContainsString('عرض', (string) Escalation::beyondRole($by, $wide));
         }
-        $puppet->forceFill(['password_changed_at' => now(), 'must_change_password' => false])->saveQuietly();   // بدّلها بالمؤقّتة التي قرأها
 
-        $page = $this->actingAs($puppet->fresh())->get(route('portal.me'))->getContent();
-        $this->assertFalse($temp !== null && str_contains($page, 'قسيمة راتب المحاسب'), 'قرأ قسيمةَ زميله بحسابٍ يعرف كلمتَه');
+        $p = Project::create(['name' => 'مشروع', 'status' => 'قيد التنفيذ']);
+        PayrollRun::create(['name' => 'مسيّرُ المشروع', 'month' => '2026-11', 'status' => 'مسودة', 'project_id' => $p->id]);
+        $this->assertNull(Escalation::beyondRole($plain, $member));
+        $this->assertStringContainsString('عرض', (string) Escalation::beyondRole($mover, $member));
+
+        // وحسابٌ قائمٌ في المشروع يقرأ بالدور الجديد ما فيه
+        $sits = $this->withRole('sits', Role::create(['name' => 'بلا شيء', 'scope' => 'proj', 'flags' => [], 'matrix' => []]));
+        $p->update(['members' => [$sits->id]]);
+        cache()->flush();
+        $this->assertStringContainsString('عرض', (string) Escalation::beyondRole($plain, $member, $sits->fresh()));
+        $this->assertNotContains($member->id, Escalation::assignable($plain, $sits->fresh())->pluck('id')->all());
+    }
+
+    /** اسمُ الخزنة في مشروعٍ لا يُعدّ على من يضيف إليه، وما يقرؤه صاحبُ الحساب الآن يُعدّ */
+    public function test_خزنةُ_المشروع_تُعدّ_على_من_يقرؤها_الآن(): void
+    {
+        $mover = $this->person('mover', ['flags' => ['users' => 1], 'matrix' => ['projects' => ['v' => 1, 'e' => 1]]]);
+        $member = $this->person('member', ['scope' => 'proj', 'matrix' => ['vault' => ['v' => 1]]]);
+        $p = Project::create(['name' => 'مشروع', 'status' => 'قيد التنفيذ']);
+        VaultSecret::create(['title' => 'خادم', 'project_id' => $p->id]);
+        $this->assertSame(302, $this->reset($mover, $member));
+        $p->update(['members' => [$member->id]]);
+        cache()->flush();
+        $this->assertSame(403, $this->reset($mover, $member));
+    }
+
+    public function test_النموذج_يبقى_مكتوباً_بعد_كلمةٍ_خاطئة_ثم_صحيحة_ولا_تُحفظ_كلمةُ_الحساب(): void
+    {
+        $risky = Role::create(['name' => 'مصدّر', 'scope' => 'all', 'flags' => ['exp' => 1], 'matrix' => ['tasks' => ['v' => 1]]]);
+        $this->owner->forceFill(['password' => 'Owner!2026xyz'])->saveQuietly();
+        $next = route('users.create', [], false);
+        $this->actingAs($this->owner->fresh())->post(route('users.store'), ['name' => 'مكتوبٌ من قبل', 'email' => 'typed@test.local', 'status' => 'نشط',
+            'role_id' => $risky->id, 'password' => 'Fresh!2026xyz'])->assertRedirectContains('stepup');
+        $this->assertArrayNotHasKey('password', (array) session('_old_input'));
+        $this->get(route('stepup.show', ['next' => $next]))->assertOk();
+        $this->post(route('stepup.verify'), ['answer' => 'خطأ', 'next' => $next]);
+        $this->get(route('stepup.show', ['next' => $next]))->assertOk();
+        $this->post(route('stepup.verify'), ['answer' => 'Owner!2026xyz', 'next' => $next])->assertRedirect($next);
+        $this->get($next)->assertOk()->assertSee('مكتوبٌ من قبل')->assertSee('typed@test.local')->assertDontSee('Fresh!2026xyz');
+        $this->get($next)->assertOk()->assertDontSee('مكتوبٌ من قبل');       // مرّةً واحدة
     }
 }

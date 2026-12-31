@@ -53,7 +53,14 @@ class Employee extends Model
             // وحسابُ الفاعل نفسِه لا يربطه ولا يفكّه هو، ولو لم يكن ذا امتياز (الربطُ الآليّ بالبريد يتخطّاه: `Staff::attach`)
             abort_if(\App\Support\Workforce\Staff::own($e->user_id) || \App\Support\Workforce\Staff::own($e->getOriginal('user_id')),
                 403, \App\Support\Workforce\Staff::OWN);
-            if (blank($e->user_id)) return;
+            if (blank($e->user_id)) {
+                // ومن فكّ ملفَّ حسابٍ فيه ما لا يملكه فتح للملفّ حساباً ثانياً يعرف كلمتَه وقرأ به ما في بوّابة صاحبه
+                $was = \App\Models\User::find($e->getOriginal('user_id'));
+                abort_if($was && \App\Support\Security\Escalation::beyondAccount(auth()->user(), $was) !== null, 403,
+                    'في حساب صاحب هذا الملفّ ما لا تملكه، فلا تفكّه عنه: يفكّه مالكُ النظام');
+
+                return;
+            }
             if (! ($target = \App\Models\User::find($e->user_id))) return;   // exists:users للمجهول
             abort_unless(\App\Support\Workforce\Staff::mayGovern($target), 403,
                 'هذا الحساب ذو امتياز — ربطُه بملفٍّ يتطلب صلاحيةً تعلوه');

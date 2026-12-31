@@ -322,6 +322,7 @@ class Staff
                 'companies' => hub_company_ids($actor),
             ]);
             $emp->forceFill(['user_id' => $u->id])->saveQuietly();
+            Escalation::inheritClients($actor, $u);
 
             return $u;
         });

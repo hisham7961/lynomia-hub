@@ -81,7 +81,7 @@ class UserController extends Controller
         $role = Role::findOrFail($data['role_id']);
         Escalation::guardAssign(auth()->user(), $role, $target);
 
-        return Escalation::sensitive($role) ? hub_require_stepup($next) : null;
+        return Escalation::sensitive($role) ? hub_require_stepup($next, true) : null;
     }
 
     public function index(Request $r)
@@ -127,7 +127,7 @@ class UserController extends Controller
     /** الأدوار القابلة للمنح — ومعها دورُ الحساب الحاليّ، وإلا بدّله الحفظُ صامتاً */
     protected function assignableRoles(?User $target = null)
     {
-        $roles = Escalation::assignable(auth()->user());
+        $roles = Escalation::assignable(auth()->user(), $target);
         $now = $target?->role;
 
         return $now && ! $roles->contains('id', $now->id) ? $roles->prepend($now) : $roles;
@@ -175,7 +175,12 @@ class UserController extends Controller
         }
         // بصمة تجديد كلمة المرور: بغيرها يكذب فحص «لم تُجدَّد منذ سنة» على كل حسابٍ جديد
         $data['password_changed_at'] = now();
-        $u = User::create($data);
+        $u = DB::transaction(function () use ($data) {
+            $u = User::create($data);
+            Escalation::inheritClients(auth()->user(), $u);
+
+            return $u;
+        });
 
         /*
          * **الحساب والملفُّ شخصٌ واحد**: الربط بملفٍّ ينتظر بريدَه يقع تلقائياً

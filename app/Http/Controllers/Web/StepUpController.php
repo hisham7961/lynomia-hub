@@ -17,8 +17,12 @@ class StepUpController extends Controller
     {
         $u = auth()->user();
         if (StepUp::fresh()) {
+            self::keepForm($r);
+
             return redirect(self::safeNext($r->query('next')));
         }
+
+        self::keepForm($r);
 
         // مفاتيحُ المرور بديلٌ للتصعيد: إن كان للمستخدم مفتاحٌ مسجَّلٌ والميزةُ مفعَّلة
         $hasPasskeys = (string) setting('auth.passkeys_on', '1') === '1'
@@ -35,6 +39,7 @@ class StepUpController extends Controller
 
     public function verify(Request $r)
     {
+        self::keepForm($r);
         $u = auth()->user();
         // ٥ محاولات بالدقيقة — تصعيدٌ لا بابٌ للتخمين
         $key = 'stepup:' . $u->id;
@@ -57,6 +62,12 @@ class StepUpController extends Controller
         hub_audit('تصعيد مصادقة ناجح', null, null, $u->name);
 
         return redirect(self::safeNext($r->input('next')))->with('ok', '✅ أُكّدت هويتك — أعد الفعل الآن');
+    }
+
+    /** نموذجٌ ينتظر التأكيدَ يبقى مكتوباً في هذه الشاشة ومحاولاتها حتى يُعاد إليه (`hub_require_stepup`) */
+    private static function keepForm(Request $r): void
+    {
+        $r->session()->keep(['_old_input']);
     }
 
     /** الوجهة الآمنة: مسارٌ داخليٌّ فقط — لا إعادةَ توجيهٍ خارجية */
