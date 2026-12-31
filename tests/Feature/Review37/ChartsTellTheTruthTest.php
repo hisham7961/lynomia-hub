@@ -115,4 +115,29 @@ class ChartsTellTheTruthTest extends BooksCase
             $this->assertStringNotContainsString('صنف سرّي', $html, "قارئ {$i}");
         }
     }
+
+    public function test_the_losers_tab_shuts_with_every_other_door_and_turns_its_pages(): void
+    {
+        $this->sold(array_map(fn (int $i) => [$i, "يخسر {$i}", '10', (string) (20 + $i)], range(1, 60)));
+        $ask = "/pricing?view=orders&show=items&company={$this->co->id}&period=last_month";
+        $u = $this->reader([$this->co->id], self::SEES);
+        $list = fn (string $q) => strstr((string) $this->actingAs($u)->get($q)->assertOk()->getContent(), 'sl-docs') ?: '';
+        $this->assertSame([50, 10], [substr_count($list($ask), 'يخسر '), substr_count($list($ask . '&page=2'), 'يخسر ')]);
+        foreach ([[self::SEES, ['field_rules' => ['services' => ['cost' => 'hide']]]], [self::SEES, ['field_rules' => ['fin' => ['amount' => 'hide']]]], [['fin' => ['v' => 1]], []], [['plans' => ['v' => 1]], []]] as $i => [$m, $role]) {
+            $this->assertStringNotContainsString('يخسر ', (string) $this->actingAs($this->reader([$this->co->id], $m, $role))->get($ask)->getContent(), "قارئ {$i}");
+        }
+        CompanyFeatures::set($this->owner, OrderMargins::FEATURE, $this->co->id, false, 'تجربة');
+        $this->assertStringNotContainsString('يخسر ', (string) $this->actingAs($u)->get($ask)->getContent());
+    }
+
+    public function test_a_loser_in_another_currency_is_listed_or_the_tab_says_it_is_not(): void
+    {
+        $this->sold([[1, 'رابح', '100', '40']]);
+        $this->product(2, 'خاسرٌ بالدولار');
+        $this->order('2026-05-11', [[2, '50', ['quantity' => '1', 'unit_cost' => '90']]], ['currency_code' => 'USD']);
+        $u = $this->reader([$this->co->id], self::SEES);
+        $html = (string) $this->actingAs($u)->get("/pricing?view=orders&show=items&company={$this->co->id}&period=last_month")->assertOk()->getContent();
+        $end = substr($html, (int) strpos($html, 'أيُّ الأوامر'));
+        $this->assertStringContainsString('خاسرٌ بالدولار', $end, trim(preg_replace('/\s+/u', ' ', strip_tags(substr($end, 0, 2500)))));
+    }
 }
