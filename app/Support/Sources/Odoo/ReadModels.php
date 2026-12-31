@@ -28,7 +28,8 @@ final class ReadModels
         'order_lines' => ['model' => 'sale.order.line', 'table' => 'odoo_sales_order_lines', 'label' => 'بنود الأوامر', 'parent' => 'orders', 'version' => 2,
             'required' => ['id', 'order_id', 'product_id', 'product_uom_qty', 'price_subtotal', 'price_tax', 'price_total', 'write_date'],
             // الكميّةُ بوحدة البند لا بوحدة الصنف: `product_uom` حتى ١٨، ثم `product_uom_id`
-            'optional' => ['display_type', 'product_uom_id', 'product_uom']],
+            // و`purchase_price` تكلفةُ الوحدة يومَ البيع، مع تطبيق «هامش المبيعات»
+            'optional' => ['display_type', 'product_uom_id', 'product_uom', 'purchase_price']],
         'invoices' => ['model' => 'account.move', 'table' => 'odoo_invoices', 'label' => 'الفواتير والمرتجعات',
             'required' => ['id', 'name', 'company_id', 'partner_id', 'move_type', 'state', 'date', 'invoice_date', 'invoice_date_due', 'currency_id',
                 'amount_untaxed', 'amount_tax', 'amount_total', 'amount_residual', 'write_date'],

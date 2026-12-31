@@ -332,6 +332,7 @@ final class MirrorMapper
 
     private function invoiceLine(array $r): array
     {
+            + (hub_has_col('odoo_sales_order_lines', 'unit_cost') ? ['unit_cost' => OdooValue::decimal($r['purchase_price'] ?? null)] : [])
         $parent = $this->parent($r['move_id'] ?? null);
 
         return ['invoice_id' => $parent['id'], 'move_odoo_id' => OdooValue::id($r['move_id']),

@@ -8,6 +8,7 @@ use App\Support\Metrics\Unavailable;
 use App\Support\Money\CurrencyCode;
 use App\Support\Reports\Readers\BooksReader;
 use App\Support\Reports\Readers\CommerceReader;
+use App\Support\Reports\Readers\MarginReader;
 use App\Support\Reports\Readers\SalesReader;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,7 @@ final class ReportRun
         return $this->reader ??= match ($d->area) {
             'books' => new BooksReader($u, $d, $f),
             'stock' => new CommerceReader($u, $d, $f),
-            default => isset(ReportFilters::METRICS[$d->key]) ? new SalesReader($u, $d, $f) : new CommerceReader($u, $d, $f),
+            default => $d->key === 'order_margin' ? new MarginReader($u, $f) : (isset(ReportFilters::METRICS[$d->key]) ? new SalesReader($u, $d, $f) : new CommerceReader($u, $d, $f)),
         };
     }
 

@@ -64,6 +64,7 @@ final class ReportCatalogue
             new ReportDefinition('stock', 'تغطية المخزون', 'ماذا سينفد، ومتى؟', 'مخزونُ أودو ومشترياته', 'stock', 'companystock.index', 'stock', ['company', 'state'], 'stock', ['مخزون', 'نفاد', 'كميات', 'إعادة طلب', 'stock']),
         ];
 
+            new ReportDefinition('order_margin', 'هامش أوامر البيع', 'كم بقي من كلِّ أمرٍ بعد تكلفته، وأيُّها ناقصُ التكلفة؟', 'أوامرُ البيع في أودو وتكلفةُ بنودها', 'sales', 'pricing', 'sales', ['company', 'period'], 'fin', ['هامش', 'ربح الطلب', 'تكلفة', 'خسارة', 'margin'], feature: OrderMargins::FEATURE),
         return $all = array_combine(array_map(fn (ReportDefinition $d) => $d->key, $list), $list);
     }
 

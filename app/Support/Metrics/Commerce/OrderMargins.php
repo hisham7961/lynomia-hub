@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Support\Metrics\Commerce;
+
+use App\Models\User;
+use App\Support\Metrics\DateRange;
+use App\Support\Metrics\MetricRegistry;
+use App\Support\Metrics\SalesFacts;
+use App\Support\Metrics\SalesMetrics;
+use App\Support\Metrics\SalesQuestion;
+use App\Support\Metrics\Unavailable;
+use App\Support\Money\CurrencyCode;
+use App\Support\Money\CurrencyConverter;
+use App\Support\Money\HubExchangeRates;
+use App\Support\Money\Money;
+use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Modules\FieldMask;
+use App\Support\Sources\MirrorScope;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * **كم بقي من كلِّ أمر بيعٍ بعد تكلفته** — من تكلفة الوحدة التي كتبها أودو على البند يومَ البيع، لا من تكلفة الصنف اليوم.
+ *
+ * - أوامرُ المبيعات المؤكّدة نفسُها (`SalesFacts`)، فمبيعاتُها مبيعاتُ شاشة المبيعات.
+ * - بندٌ بلا تكلفةٍ يجعل أمرَه **ناقصاً**: لا هامشَ له، ولا يدخل في مجموع الهوامش، ويُعدّ وحدَه بمبلغه. وصفرُ أودو
+ *   «لم تُسجَّل تكلفة» لا «بلا تكلفة»: هو ما يكتبه لصنفٍ لم يُدخل أحدٌ تكلفتَه.
+ * - وخصمٌ مكتوبٌ بنداً بالسالب لا بضاعةَ فيه فلا يُسأل عن تكلفته، وما كميّتُه صفرٌ كذلك.
+ * - كلُّ أمرٍ بعملته، ولا تُجمع عملتان.
+ *
+ * الأصل: premier-dash bcbd06372 backend/app/Domain/Intelligence/Commerce/CommercialAudit.php (تكلفةُ البند من `purchase_price`)
+ */
+final class OrderMargins
+{
+    public const FEATURE = 'commerce.order_margin';
+    public const SHOW = ['all' => 'كلُّ الأوامر', 'loss' => 'بيعت بأقلَّ من تكلفتها', 'missing' => 'ناقصةُ التكلفة'];
+    public const DEFINITION = 'أوامرُ البيع المؤكّدة قبل الضريبة، ناقصاً تكلفةَ كلِّ بندٍ كما كتبها أودو عليه يومَ البيع. وأمرٌ فيه بندٌ بلا تكلفةٍ ناقصٌ لا يُحسب له هامش.';
+
+    /** لماذا لا يرى هذا القارئُ الهوامش؟ التكلفةُ تُحجب بحقليها في «الباقات» و«الخدمات» كما في مركز التسعير */
+    public static function denied(?User $u): ?string
+    {
+        if (($why = MirrorScope::denied($u)) !== null) return $why;
+        if (! hub_can($u, 'plans', 'v')) return 'لا تملك رؤيةَ الباقات والتسعير';
+
+        return FieldMask::hidden('plans', 'unitCost', $u) || FieldMask::hidden('services', 'cost', $u) ? 'التكلفةُ محجوبةٌ عن دورك' : null;
+    }
+
+    /** @param list<string>|null $only @return list<string> */
+    public static function companyIds(?User $u, ?array $only = null): array
+    {
+        return self::denied($u) !== null ? [] : CompanyFeatures::onlyEnabled(self::FEATURE, MirrorScope::hubCompanies($u, $only));
+    }
+
+    /**
+     * @return array{state: string, reason: ?string, period: ?array<string, mixed>, notes: list<string>, complete_through: ?string, currency: ?string, sums: list<array<string, mixed>>, rows: list<array<string, mixed>>, count: int}
+     */
+    public static function read(User $u, string $companyId, DateRange $range, string $show = 'all', int $page = 1, int $per = 50, ?string $only = null): array
+    {
+        $none = ['state' => Unavailable::NOT_PERMITTED, 'reason' => self::denied($u), 'period' => null, 'notes' => [], 'complete_through' => null, 'currency' => null, 'sums' => [], 'rows' => [], 'count' => 0];
+        if (self::companyIds($u, [$companyId]) === []) return ['reason' => $none['reason'] ?? 'هامشُ أوامر البيع غيرُ مفعَّلٍ لهذه الشركة'] + $none;
+
+        // الفترةُ وحداثتُها من سؤال المبيعات نفسِه. وعملةٌ بلا سعر صرفٍ لا توقف هذا: لا تُحوَّل هنا عملة
+        $a = SalesMetrics::compare($u, new SalesQuestion(MetricRegistry::CONFIRMED, $companyId, $range->from(), $range->to(), DateRange::PREVIOUS, null, 8, $range->kind));
+        $said = $a->toArray();
+        if ($a->current === null && $a->state !== Unavailable::MISSING_EXCHANGE_RATE) return ['state' => $a->state, 'reason' => $said['reason'], 'period' => $said['period'], 'complete_through' => $said['complete_through']] + $none;
+        $out = ['state' => 'ok', 'reason' => null, 'period' => $said['period'], 'complete_through' => $said['complete_through'], 'currency' => $a->currency];
+        $period = $a->period ?? $range;
+        if (! hub_has_col('odoo_sales_order_lines', 'unit_cost')) return ['state' => Unavailable::NEVER_SYNCED, 'reason' => 'لم تُشغَّل هجرةُ هذه الميزة بعد'] + $out + $none;
+
+        $sources = MirrorScope::sources($u, [$companyId]);
+        $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), $sources, (string) $a->currency, new CurrencyConverter(new HubExchangeRates()));
+        $orders = fn (): Builder => DB::query()->fromSub(self::orders($facts, $period), 'o');
+        $sums = $orders()->groupBy('o.currency')->orderByRaw('case when o.currency = ? then 0 else 1 end', [$a->currency])->orderBy('o.currency')
+            ->selectRaw('o.currency, count(*) as orders, sum(o.revenue) as revenue, sum(case when o.missing = 0 then o.revenue else 0 end) as whole_revenue, sum(case when o.missing = 0 then o.cost else 0 end) as cost, '
+                . 'sum(case when o.missing = 0 then 0 else 1 end) as incomplete, sum(case when o.missing = 0 then 0 else o.revenue end) as incomplete_revenue, sum(case when o.missing = 0 and o.cost > o.revenue then 1 else 0 end) as losing, max(o.said) as said')->get();
+
+        $list = match ($show) {
+            'loss' => $orders()->where('o.missing', 0)->whereColumn('o.cost', '>', 'o.revenue'),
+            'missing' => $orders()->where('o.missing', '>', 0),
+            default => $orders(),
+        };
+        if ($only !== null) $list->where('o.currency', $only);
+        $notes = array_values(array_filter($said['notes'], fn (string $n) => ! str_contains($n, 'فترةُ المقارنة') && ! str_contains($n, 'حُوّلت')));
+        if ($sums->isNotEmpty() && (int) $sums->max('said') === 0) $notes[] = 'لا تكلفةَ على أيّ بندٍ في هذه الفترة: تطبيقُ «هامش المبيعات» غيرُ مثبّتٍ في أودو، أو لم يُعَد استيرادُ البنود منذ فُعّلت القراءة.';
+
+        return ['notes' => $notes, 'sums' => $sums->map(self::sum(...))->all(), 'count' => (clone $list)->count(), 'rows' => self::rows($u, $list->orderByDesc('o.day')->orderByDesc('o.odoo_id')->orderBy('o.id')->forPage($page, $per)->get()->all())] + $out;
+    }
+
+    /** أمرٌ في كلِّ صفّ: مبيعُه، وتكلفةُ ما عُرفت تكلفتُه، وعددُ بنوده بلا تكلفة */
+    private static function orders(SalesFacts $facts, DateRange $range): Builder
+    {
+        $goods = '(l.quantity <> 0 and not (l.price_subtotal < 0 and l.quantity > 0))';
+        $money = fn (string $x) => SalesFacts::summable($x);
+
+        return $facts->joinLines($facts->documents($range))
+            ->groupBy('d.id', 'd.odoo_id', 'd.name', 'd.order_day', 'd.currency_code', 'd.connection_id', 'd.partner_odoo_id', 'd.odoo_company_id')
+            ->selectRaw('d.id, d.odoo_id, d.name, d.order_day as day, d.currency_code as currency, d.connection_id, d.partner_odoo_id, d.odoo_company_id, count(*) as line_count, max(case when l.unit_cost is null then 0 else 1 end) as said, '
+                . "sum({$money('l.price_subtotal')}) as revenue, sum(case when {$goods} then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as cost, "
+                . "sum(case when {$goods} and coalesce(l.unit_cost, 0) = 0 then 1 else 0 end) as missing");
+    }
+
+    /** @return array<string, mixed> */
+    private static function sum(\stdClass $r): array
+    {
+        $x = fn (string $k) => SalesFacts::exact($r->{$k});
+        $whole = (int) $r->orders - (int) $r->incomplete;
+
+        return ['currency' => (string) $r->currency, 'orders' => (int) $r->orders, 'revenue' => self::text($x('revenue'), $r->currency), 'whole' => $whole, 'whole_revenue' => self::text($x('whole_revenue'), $r->currency),
+            'incomplete' => (int) $r->incomplete, 'incomplete_revenue' => self::text($x('incomplete_revenue'), $r->currency), 'losing' => (int) $r->losing]
+            + self::margin($x('whole_revenue'), $x('cost'), $r->currency, $whole > 0);
+    }
+
+    /** @param list<\stdClass> $rows @return list<array<string, mixed>> */
+    private static function rows(User $u, array $rows): array
+    {
+        $names = [];
+        if ($rows !== [] && MirrorScope::seesCustomers($u)) {
+            foreach (DB::table('odoo_partners')->whereIn('connection_id', array_unique(array_column($rows, 'connection_id')))->whereIn('odoo_id', array_values(array_unique(array_filter(array_column($rows, 'partner_odoo_id')))))
+                ->get(['connection_id', 'odoo_id', 'name']) as $p) $names["{$p->connection_id}:{$p->odoo_id}"] = (string) $p->name;
+        }
+
+        return array_map(fn (\stdClass $r) => ['id' => (string) $r->id, 'name' => (string) ($r->name ?: '—'), 'day' => substr((string) $r->day, 0, 10), 'customer' => $names["{$r->connection_id}:{$r->partner_odoo_id}"] ?? null,
+            'currency' => (string) $r->currency, 'revenue' => self::text(SalesFacts::exact($r->revenue), $r->currency), 'lines' => (int) $r->line_count, 'missing' => (int) $r->missing]
+            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $r->currency, (int) $r->missing === 0), $rows);
+    }
+
+    /** @return array{cost: ?string, margin: ?string, pct: ?string} null كلُّها حين تنقص التكلفة */
+    private static function margin(BigDecimal $revenue, BigDecimal $cost, ?string $currency, bool $known): array
+    {
+        if (! $known) return ['cost' => null, 'margin' => null, 'pct' => null];
+        $left = $revenue->minus($cost);
+
+        return ['cost' => self::text($cost, $currency), 'margin' => self::text($left, $currency), 'pct' => $revenue->isPositive() ? (string) $left->multipliedBy(100)->dividedBy($revenue, 1, RoundingMode::HalfUp) : null];
+    }
+
+    /** بمنازل العملة. وعملةٌ لا تُعرف منازلُها تُكتب كما وردت */
+    private static function text(BigDecimal $v, ?string $currency): string
+    {
+        return CurrencyCode::iso($currency) === null ? (string) $v->strippedOfTrailingZeros() : Money::of($v, $currency)->toString();
+    }
+}
