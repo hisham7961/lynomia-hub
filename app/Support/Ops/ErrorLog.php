@@ -19,6 +19,9 @@ class ErrorLog
      */
     public const OCCURRENCES_TRIM_EVERY = 10;
 
+    /** ما يبلّغ عنه جهازُ القارئ لا الخادم: لا يُدفع إشعاراً، ولا يُرسَل موضعُه إلى مزوّد ذكاء */
+    public const REPORTED = ['js', 'app'];
+
     /** حارسُ التكرار: إشعارٌ يفشل فيُلتقط خطؤه فيُشعر… لا حلقة بعد اليوم */
     protected static bool $inNotify = false;
 
@@ -36,9 +39,12 @@ class ErrorLog
     }
 
     /**
-     * @param array{category?:string,severity?:string,duration_ms?:int,status_code?:int} $ctx
+     * @param array{category?:string,severity?:string,duration_ms?:int,status_code?:int,
+     *              far?:array{screen: string, release: string, device: string}} $ctx
      *        تصنيفٌ صريح (وإلا يُشتقّ من نوع الالتقاط) + إثراءُ العيّنة: مدّةُ
-     *        الطلب الحقيقية يمرّرها التقاطُ البطء في Observability (WP-3.2)
+     *        الطلب الحقيقية يمرّرها التقاطُ البطء في Observability (WP-3.2).
+     *        و`far` لعطلٍ وقع في جهازٍ وبلّغ عنه طلبٌ لاحق: الشاشةُ والنسخةُ والجهاز، ولا يُكتب
+     *        رابطُ البلاغ ولا معرّفُ طلبه كأنهما موضعُ العطل
      */
     public static function capture(string $kind, string $message, ?string $file = null, ?int $line = null,
                                    ?string $trace = null, array $ctx = []): void
@@ -49,11 +55,12 @@ class ErrorLog
             // بمئة معرّف في صفٍّ واحد — والرسالةُ المخزَّنة تبقى كما وقعت أوّلَ مرة
             $hash = hash('sha256', $kind . '|' . ErrorTaxonomy::fingerprintOf($message) . '|' . $file . '|' . $line);
 
-            $req = self::httpRequest();
+            $far = $ctx['far'] ?? null;
+            $req = $far === null ? self::httpRequest() : null;
 
             // زيادة ذرّية أولاً: فحص-ثم-إدراج كان يسابق القيد الفريد على hash
             // فيضيع عدّ التكرارات المتزامنة — التحديث المشروط لا يسابق أحداً
-            if ($hit = self::bump($hash, $req)) {
+            if ($hit = self::bump($hash, $req, $far['release'] ?? null)) {
                 self::occurrence($hash, $req, $ctx, $hit);   // (WP-3.2) عيّنةُ هذا الوقوع بعينه — بالصفّ المقروء سلفاً
                 return;
             }
@@ -79,9 +86,10 @@ class ErrorLog
                 if (hub_has_col('error_events', 'category')) {
                     $row += [
                         'category' => $category, 'severity' => $severity,
-                        'release' => mb_substr((string) config('hub.version'), 0, 20),
+                        'release' => mb_substr((string) ($far === null ? config('hub.version') : $far['release']), 0, 20),
                         'env' => mb_substr((string) config('app.env'), 0, 16),
-                        'route' => $req ? mb_substr((string) ($req->route()?->getName() ?: self::routePattern($req)), 0, 160) : null,
+                        'route' => $req ? mb_substr((string) ($req->route()?->getName() ?: self::routePattern($req)), 0, 160)
+                            : (($far['screen'] ?? '') !== '' ? $far['screen'] : null),
                         'users' => auth()->id() ? 1 : 0,
                     ];
                     if (auth()->id()) $row['meta'] = ['users' => [auth()->id()]];
@@ -95,9 +103,10 @@ class ErrorLog
                 // (WP-3.5) الشدّةُ تُمرَّر: CRITICAL يتجاوز سقفَ الانفجار — كان الحرجُ
                 // يسقط صامتاً بعد الإشعار الثامن في النافذة (§4.12). ولا hash هنا عمداً:
                 // بصمةٌ تُرى أولَ مرةٍ لا كتمَ عليها ولا تبريد — الخبرُ الأول يمرّ دائماً.
-                if ($kind !== 'js') self::tell($message, $req, (string) $severity);
+                // وأعطالُ تطبيق الجوال مثلُها: يكتبها جهازٌ لا الخادم.
+                if (! in_array($kind, self::REPORTED, true)) self::tell($message, $req, (string) $severity);
             } catch (\Illuminate\Database\QueryException $e) {
-                self::bump($hash, $req);    // خسرنا سباق الإدراج — الصف موجود الآن فزده
+                self::bump($hash, $req, $far['release'] ?? null);    // خسرنا سباق الإدراج — الصف موجود الآن فزده
                 self::occurrence($hash, $req, $ctx);
             }
         } catch (\Throwable $e) {
@@ -128,7 +137,7 @@ class ErrorLog
      * قراءةٌ **واحدة** بعد التحديث تخدم فحصَ العودة وإثراءَ المستخدمين وعيّنةَ
      * الوقوع معاً — كانت ثلاثَ قراءاتٍ للصفّ نفسِه في كل تكرار (ميزانية §41: ≤ ٤ عبارات).
      */
-    protected static function bump(string $hash, $req): ?ErrorEvent
+    protected static function bump(string $hash, $req, ?string $release = null): ?ErrorEvent
     {
         $hit = ErrorEvent::where('hash', $hash)->update([
             'count' => \Illuminate\Support\Facades\DB::raw('count + 1'),
@@ -144,6 +153,7 @@ class ErrorLog
         $cols = ['id', 'count', 'status', 'message'];
         if (hub_has_col('error_events', 'meta')) $cols[] = 'meta';
         if (hub_has_col('error_events', 'users')) array_push($cols, 'users', 'severity');
+        if (hub_has_col('error_events', 'resolved_release')) $cols[] = 'resolved_release';
         $row = ErrorEvent::where('hash', $hash)->first($cols);
         if ($row) {
             // خطأ محلول عاد للظهور → يعود «جديد» ليلفت النظر، **ويُنبَّه به**:
@@ -151,12 +161,12 @@ class ErrorLog
             // (WP-3.3) والعودةُ بعد حلٍّ **انحدارٌ مختوم**: متى عاد وبأيّ نسخةٍ —
             // فيُجاب «هل أُصلح من قبل؟» من العمود لا من الذاكرة. إشعارٌ واحدٌ
             // للعودة (التكرار بعدها عدٌّ صامت لأن الحالة لم تعد «محلول»).
-            if ($row->status === 'محلول') {
+            if ($row->status === 'محلول' && ! AppFault::solvedSince($release, $row->resolved_release)) {
                 $back = $row;
                 $patch = ['status' => 'جديد'];
                 if (hub_has_col('error_events', 'regressed_at')) {
                     $patch += ['regressed_at' => now(),
-                               'regression_release' => mb_substr((string) config('hub.version'), 0, 20)];
+                               'regression_release' => mb_substr($release ?? (string) config('hub.version'), 0, 20)];
                 }
                 ErrorEvent::whereKey($back->id)->update($patch);
                 // (WP-3.5) العودةُ هي قناةُ التكرار الوحيدة لكل بصمة — فالكتمُ
@@ -212,21 +222,23 @@ class ErrorLog
 
             $rid = $req ? mb_substr((string) $req->attributes->get('request_id'), 0, 40) : '';
             // سياقٌ آمنٌ بالبناء: مصدرُ الطلب وعنوانُه ووكيلُه (مطموساً) — لا حمولةَ ولا ترويسات
+            $far = $ctx['far'] ?? null;
             $safe = $req ? array_filter([
                 'source' => $req->attributes->get('request_source'),
                 'ip' => $req->ip(),
                 'agent' => mb_substr(Redactor::text((string) $req->userAgent()), 0, 160),
-            ]) : [];
+            ]) : ($far === null ? [] : array_filter(['source' => 'app', 'device' => $far['device']]));
 
             \Illuminate\Support\Facades\DB::table('error_occurrences')->insert([
                 'error_event_id' => $ev->id,
                 'occurred_at' => now(),
                 'request_id' => $rid !== '' ? $rid : null,
                 'user_id' => auth()->id(),
-                'route' => $req ? mb_substr((string) ($req->route()?->getName() ?: self::routePattern($req)), 0, 160) : null,
+                'route' => $req ? mb_substr((string) ($req->route()?->getName() ?: self::routePattern($req)), 0, 160)
+                    : (($far['screen'] ?? '') !== '' ? $far['screen'] : null),
                 'url' => $req ? mb_substr(self::redact($req->fullUrl()), 0, 400) : null,
                 'method' => $req ? mb_substr($req->method(), 0, 10) : null,
-                'release' => mb_substr((string) config('hub.version'), 0, 20),
+                'release' => mb_substr((string) ($far === null ? config('hub.version') : $far['release']), 0, 20),
                 'status_code' => isset($ctx['status_code']) ? (int) $ctx['status_code'] : null,
                 'duration_ms' => isset($ctx['duration_ms']) ? max(0, (int) $ctx['duration_ms']) : null,
                 'safe_context' => $safe ? json_encode($safe, JSON_UNESCAPED_UNICODE) : null,

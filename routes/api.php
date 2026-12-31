@@ -274,6 +274,10 @@ Route::prefix('mobile/v1')->middleware(['throttle:api', 'mobile.session', 'mobil
     Route::post('push/register', [\App\Http\Controllers\Api\MobilePushController::class, 'register'])->name('mobile.push.register');
     Route::post('push/unregister', [\App\Http\Controllers\Api\MobilePushController::class, 'unregister'])->name('mobile.push.unregister');
 
+    // أعطالُ التطبيق نفسِه: كتابةٌ بلا قراءة لأيّ جلسة، تصل مركزَ الأخطاء
+    Route::post('client-errors', [\App\Http\Controllers\Api\MobileFaultController::class, 'store'])
+        ->middleware('throttle:20,1')->name('mobile.client_errors');
+
     // E.7 — إدارةُ الدفع (للمالكِ وحدَه · صادقةٌ بلا سرّ): حالةٌ + اختبارٌ آمنٌ يقول
     // NOT_CONFIGURED حين لا اعتمادات. حرفيّةٌ ثلاثيّةُ المقطع (`push/admin/*`) — لا
     // يبتلعها `{module}/{id}` (مقطعان) ولا `{module}/{id}/actions` (المقطعُ الثالثُ

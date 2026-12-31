@@ -77,6 +77,7 @@ class MobilePortalGuard
         'mobile.files.stream',
         'mobile.push.register',
         'mobile.push.unregister',
+        'mobile.client_errors',                 // عطلُ التطبيق: كتابةٌ لا تعيد شيئاً
         'mobile.portal.*',
         // «إدارةُ أعضاء العميل» (mobile.clients.members.*) خارجُ القائمة عمداً:
         // لوحةٌ داخليّةٌ لمدير الحساب — العقيدةُ منعٌ فوق المصفوفة، لا اتّكالَ
