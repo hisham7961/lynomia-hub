@@ -61,13 +61,18 @@ final class Day
         if ($isToday) {
             $lists['working'] = $rows($open->whereIn('state', ['queued', 'running', 'held']));
             $lists['waits'] = $rows($open->whereIn('state', ['review', 'blocked']));
-            // الموعدُ حقلٌ في المهمّة: من لا يراها أو حُجب عنه موعدُها لا يُقال له إنها تأخرت
-            $noDue = hub_field_mode($u, 'tasks', 'due') === 'hide';
+            // الموعدُ حقلٌ في المهمّة: من لا يراه لا يُقال له إنها تأخرت، ولا إنه لا متأخّر
+            $noDue = match (true) {
+                ! hub_can($u, 'tasks', 'v') => 'لا ترى المهام',
+                hub_field_mode($u, 'tasks', 'due') === 'hide' => 'مواعيد المهام محجوبة عنك',
+                $by->contains(fn (AiDeployment $d) => Board::hides($u, $d)) => 'مسؤول المهام محجوب عنك',
+                default => null,
+            };
             $when = fn (AiRun $r): ?string => ($t = $tasks[$r->task_id] ?? null) === null || Board::hides($u, $by[$r->deployment_id]) || blank($t->due) ? null : substr((string) $t->due, 0, 10);
             $tomorrow = BusinessDate::now()->addDay()->toDateString();
-            $lists['late'] = $noDue ? [] : $rows($open->filter(fn (AiRun $r) => ($d = $when($r)) !== null && $d < $day));
-            $lists['due'] = $noDue ? [] : $rows($open->filter(fn (AiRun $r) => $when($r) === $tomorrow));
-            if ($noDue) $why = ['late' => 'مواعيد المهام محجوبة عنك', 'due' => 'مواعيد المهام محجوبة عنك'];
+            $lists['late'] = $noDue !== null ? [] : $rows($open->filter(fn (AiRun $r) => ($d = $when($r)) !== null && $d < $day));
+            $lists['due'] = $noDue !== null ? [] : $rows($open->filter(fn (AiRun $r) => $when($r) === $tomorrow));
+            if ($noDue !== null) $why = ['late' => $noDue, 'due' => $noDue];
             $lists['rounds'] = self::rounds($by);
         }
         $out = [];
@@ -83,6 +88,8 @@ final class Day
     {
         $weekly = BusinessDate::now()->addDay()->dayOfWeek === CarbonInterface::SUNDAY;
         $due = $by->filter(fn (AiDeployment $d) => $d->state === 'active' && ($d->version?->cadence === 'daily' || ($weekly && $d->version?->cadence === 'weekly')));
+        $busy = Runner::unfinishedRounds($due->keys()->all());
+        $due = $due->reject(fn (AiDeployment $d) => isset($busy[$d->id]));
         $can = $due->isEmpty() ? [] : Judge::many($due->keys()->all(), Acts::OWN_ROUND);
 
         return array_values($due->filter(fn (AiDeployment $d) => $can[$d->id]->ok())->map(fn (AiDeployment $d) => ['run_id' => null, 'deployment_id' => $d->id, 'name' => $d->name, 'task_id' => null,

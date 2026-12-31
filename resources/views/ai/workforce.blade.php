@@ -23,7 +23,7 @@
         @if (count($planIn) > 1)<label>الشركة<select class="inp" name="company">@foreach ($planIn as $id => $c)<option value="{{ $id }}" @selected($id === old('company'))>{{ $c }}</option>@endforeach</select></label>
         @else<input type="hidden" name="company" value="{{ array_key_first($planIn) }}">@endif
         <div><button class="btn p">اعرض الخطة</button> <small class="tk-hint">يُقسم على من عندك، ولا يبدأ شيء حتى تُسنده.</small></div></form>
-    @if ($plans)<ul class="wf-runs">@foreach ($plans as $x)<li><span class="bdg {{ $x['state'] === 'proposed' ? 'wn' : '' }}">{{ $x['state_label'] }}</span><a href="{{ route('ai.workforce.plans.show', $x['id']) }}">{{ $x['title'] ?? $x['request'] }}</a><small class="mono ltr">{{ substr((string) $x['at'], 0, 10) }}</small></li>@endforeach</ul>@endif
+    @if ($plans)<ul class="wf-runs">@foreach ($plans as $x)<li><span class="bdg {{ $x['state'] === 'proposed' ? 'wn' : '' }}">{{ $x['state_label'] }}</span><a href="{{ route('ai.workforce.plans.show', $x['id']) }}">{{ $x['title'] ?? $x['request'] ?? 'خطة عمل' }}</a><small class="mono ltr">{{ substr((string) $x['at'], 0, 10) }}</small></li>@endforeach</ul>@endif
 </section>
 @endif
 

@@ -7,9 +7,11 @@ use App\Models\AiBudget;
 use App\Models\AiDeployment;
 use App\Models\AiRun;
 use App\Models\AiRunStep;
+use App\Models\AiUsageEvent;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Ai\Governance\AiBudgets;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Platform\Redactor;
@@ -114,7 +116,7 @@ final class Orders
             $t = new Task(['title' => $title, 'description' => mb_substr(trim(Redactor::text($what)), 0, 4000) ?: null, 'status' => 'جديدة', 'priority' => 'متوسطة', 'due' => $due,
                 'company_id' => $d->company_id, 'project_id' => $project]);
             $t->forceFill(['created_by' => $u->id, 'assignee_deployment_id' => $d->id])->save();
-            self::cap($t, $d, $cap);
+            self::cap($t, $cap);
             self::queue($t, $d, $u);
             hub_audit(self::AUDIT_GIVE, 'tasks', (string) $t->id, $title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
 
@@ -126,12 +128,22 @@ final class Orders
      * (C-063) سقفٌ لهذه المهمّة وحدَها عبر جولاتها كلِّها: ميزانيّةٌ بنطاق `order` في `AiBudgets`. لا يفتح شيئاً: سقوفُ الشروط والميزانيّات فوقه باقية.
      * وسقفٌ وُضع لها من قبل لا يُرفع من هنا، يُخفَض وحدَه. ولا عنوانَ للمهمّة فيه: من يقرأ الميزانيّاتِ قد لا يراها.
      */
-    private static function cap(Task $t, AiDeployment $d, ?int $micro): void
+    private static function cap(Task $t, ?int $micro): void
     {
         if ($micro === null) return;
         $b = AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->first();
-        if ($b === null) AiBudget::create(['key' => 'order-' . $t->id, 'label' => 'سقف مهمة بيد «' . $d->name . '»', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'limit_micro' => $micro, 'currency' => AiCost::CURRENCY, 'enforce' => true, 'enabled' => true]);
-        elseif ((int) $b->limit_micro > $micro) $b->update(['limit_micro' => $micro]);
+        if ($b === null) AiBudget::create(['key' => 'order-' . $t->id, 'label' => 'سقف مهمة', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'limit_micro' => $micro, 'currency' => AiCost::CURRENCY, 'enforce' => true, 'enabled' => true]);
+        elseif (! $b->enabled || ! $b->enforce || $b->limit_micro === null || (int) $b->limit_micro > $micro) $b->update(['limit_micro' => $micro, 'enabled' => true, 'enforce' => true]);
+        // ما أُنفق عليها قبل السقف منه
+        $row = AiBudgets::periodRow($b ?? AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->firstOrFail());
+        $spent = Money::counted(AiUsageEvent::query()->where('order_id', $t->id));
+        if ((int) $row->spent_micro < $spent) $row->forceFill(['spent_micro' => $spent])->save();
+    }
+
+    /** سقفٌ وُضع للمهمّة من قبل لا يُرفع من هنا، فلا يُقال «تمّ» لما لم يقع */
+    private static function capAbove(string $taskId, ?int $micro): bool
+    {
+        return $micro !== null && AiBudget::query()->where('scope_type', 'order')->where('scope_id', $taskId)->where('enabled', true)->where('enforce', true)->whereNotNull('limit_micro')->where('limit_micro', '<', $micro)->exists();
     }
 
     /** من يأخذ هذه المهمّةَ الآن بيد هذا القارئ @return array<string, string> */
@@ -161,11 +173,12 @@ final class Orders
                 filled($t->assignee_id) => 'للمهمة مسؤول. أزله أولاً إن أردت إسنادها إلى موظف رقمي',
                 filled($t->assignee_deployment_id) => 'المهمة مسندة إلى موظف رقمي',
                 AiRun::query()->where('task_id', $t->id)->count() >= self::MAX_ROUNDS => 'بلغت هذه المهمة حدّ جولاتها. أنجزها بنفسك',
+                self::capAbove((string) $t->id, $cap) => 'للمهمة سقف أقل وُضع من قبل. يرفعه من يدير الميزانيات',
                 default => null,
             };
             if ($no !== null || $t === null) return ['ok' => false, 'why' => $no];
             $t->forceFill(['assignee_deployment_id' => $d->id])->save();
-            self::cap($t, $d, $cap);
+            self::cap($t, $cap);
             self::queue($t, $d, $u);
             hub_audit(self::AUDIT_GIVE, 'tasks', $taskId, $t->title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
 

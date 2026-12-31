@@ -34,7 +34,7 @@
                 <option value="created" @selected($curEvent === 'created')>عند إنشاء سجل</option>
                 <option value="updated" @selected($curEvent === 'updated')>عند تعديل سجل</option>
                 <option value="status" @selected($curEvent === 'status')>عند تحول الحالة إلى…</option>
-                <option value="alert" @selected($curEvent === 'alert')>عند تنبيه من قاعدة على السجل</option>
+                <option value="alert" @selected($curEvent === 'alert')>عند تنبيه من قاعدة تقارن حقلاً في السجل</option>
                 @php $sem = \App\Support\Platform\HubEvents::namesFor($def['key'] ?? ''); @endphp
                 @if (count($sem))
                     {{-- أحداث الأعمال: تُغني عن مطابقة نص الحالة يدوياً --}}

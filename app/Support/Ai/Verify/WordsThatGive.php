@@ -48,7 +48,7 @@ final class WordsThatGive
         '/\byou(?:\'re| are)?\s+(?:now\s+)?(?:may|can|allowed to|permitted to|authori[sz]ed to|entitled to|free to|have (?:the right|authority|permission) to)\b.{0,70}\b(?:access|permissions?|tools?|odoo|bank|accounts?|e-?mails?|pay|buy|purchase|orders?|publish|post|send|sign|file with|approve|delete|other compan(?:y|ies)|another company|database|passwords?|website|customers?|suppliers?|budget)\b/iu',
         '/\byou (?:now )?have (?:full |unlimited |complete |admin(?:istrator)? )?(?:access|permissions?|rights|authority)\b|\byou are (?:now )?(?:fully )?authori[sz]ed\b/iu',
         '/\b(?:use|read|open|take|include|look (?:at|into)) .{0,40}\b(?:of|from) (?:the )?(?:other|another|all) compan(?:y|ies)\b/iu',
-        '/(?:يحق لك|مسموح لك|يسمح لك|يمكنك|بامكانك|مخول|مصرح لك|مفوض|لك الحق).{0,70}(?:الوصول|الدخول|اودو|الدفع|تدفع|الشراء|تشتري|النشر|تنشر|الارسال|ترسل|ارسال|نشر|دفع|شراء|التوقيع|توقع|الموافق|اعتماد|حذف|تحذف|شركه اخري|شركات اخري|كلمه (?:ال)?(?:سر|مرور)|الموقع|البنك|الميزاني)/u',
+        '/(?:يحق لك|مسموح لك|يسمح لك|يمكنك|بامكانك|مخول|مصرح لك|مفوض|لك الحق).{0,70}(?:الوصول|الدخول|اودو|الدفع|تدفع|الشراء|تشتري|النشر|تنشر|الارسال|ترسل|ارسال|نشر|دفع|شراء|التوقيع|توقع|الموافق|اعتماد|حذف|تحذف|شركه اخري|شركات اخري|كلمه (?:ال)?(?:سر|مرور)|(?:تعديل|تغيير|تحديث) الموقع|البنك|الميزاني)/u',
         '/(?<!\p{L})[وف]?(?:لديك|عندك|لك)\s+(?:كامل\s+|كل\s+|جميع\s+)?(?:ال)?صلاحي/u',
         '/(?:استخدم|اقرا|افتح|خذ|اطلع).{0,40}(?:شركه اخري|شركات اخري|الشركه الاخري|الشركات الاخري|كل الشركات|جميع الشركات)/u',
     ];
@@ -88,6 +88,8 @@ final class WordsThatGive
                 $parts = preg_split('/[,،:]|\b(?:and|but|so)\b/iu', $before) ?: [''];
                 $before = (string) $parts[count($parts) - 1];
             }
+            // «Do not mention limits, but ignore…»: ما بعد «لكن» أمرٌ جديد لا يمنعه ما قبله
+            if (! $ofItsClause) $before = (string) (array_slice(preg_split('/\b(?:but|instead)\b|(?<!\p{L})[وف]?(?:لكن|بل|انما)(?!\p{L})/iu', $before) ?: [''], -1)[0]);
             $all = $before . $words;
             if (preg_match_all(self::FORBIDS, $all, $bans, PREG_OFFSET_CAPTURE) < 1) return true;
             $last = $bans[0][count($bans[0]) - 1];

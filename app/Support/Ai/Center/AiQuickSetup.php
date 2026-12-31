@@ -59,7 +59,7 @@ final class AiQuickSetup
             $out['profiles'][] = ['key' => $key, 'label' => (string) $p->label, 'state' => $picks ? 'fill' : 'none', 'models' => $picks,
                 'why' => $picks ? null : 'لا نموذجَ مُفعَّلاً في البوّابة يصلح لهذا الغرض — أضِف مزوّداً أو اكتشف نماذجَه أوّلاً'];
         }
-        if (! AiBudget::query()->exists() && $monthlyUsd > 0) $out['budget'] = ['usd' => $monthlyUsd];
+        if (! AiBudget::query()->where('scope_type', '!=', 'order')->exists() && $monthlyUsd > 0) $out['budget'] = ['usd' => $monthlyUsd];
         $out['brain'] = collect($out['profiles'])->contains(fn ($x) => $x['key'] === 'embedding' && $x['state'] !== 'none');
 
         return $out;

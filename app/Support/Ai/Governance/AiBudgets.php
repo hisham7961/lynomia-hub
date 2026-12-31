@@ -88,6 +88,11 @@ final class AiBudgets
 
         return array_values(AiBudget::query()
             ->where('enabled', true)
+            // سقوفُ الأعمال كثيرة (سقفٌ لكلِّ مهمّة): يُقرأ منها ما يعني هذا النداءَ وحدَه
+            ->where(static function ($q) use ($work) {
+                $q->whereNotIn('scope_type', array_keys($work));
+                foreach (array_filter($work, 'filled') as $type => $id) $q->orWhere(static fn ($w) => $w->where('scope_type', $type)->where('scope_id', $id));
+            })
             ->orderBy('scope_type')->orderBy('key')->orderBy('id')
             ->get()
             ->filter(static fn ($b) => match ((string) $b->scope_type) {

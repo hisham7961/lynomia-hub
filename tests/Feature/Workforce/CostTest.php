@@ -46,9 +46,10 @@ class CostTest extends DigitalCase
     {
         $d = $this->hired();
         $t = Orders::place($this->lead, $d, ['title' => 'أ', 'cap' => '0.5'])['task'];
-        foreach (['2' => 500_000, '0.2' => 200_000] as $cap => $left) {
-            $this->assertTrue(Orders::take($this->lead, (string) $t->id)['ok']);
-            $this->assertTrue(Orders::place($this->lead, $d, ['task' => (string) $t->id, 'cap' => (string) $cap])['ok']);
+        $this->assertTrue(Orders::take($this->lead, (string) $t->id)['ok']);
+        // سقفٌ أعلى من القائم يُردّ بسببه، ولا يُقال «تمّ» لما لم يقع
+        foreach (['2' => [false, 500_000], '0.2' => [true, 200_000]] as $cap => [$ok, $left]) {
+            $this->assertSame($ok, Orders::place($this->lead, $d, ['task' => (string) $t->id, 'cap' => (string) $cap])['ok']);
             $this->assertSame($left, AiBudget::query()->where('scope_type', 'order')->sole()->limit_micro);
         }
     }

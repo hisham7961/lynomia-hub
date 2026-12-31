@@ -28,7 +28,7 @@ class HeardTest extends DigitalCase
         parent::setUp();
         $this->lead = $this->person('مسؤول يرى العملاء', [$this->alpha->id]);
         $this->d = $this->hired(['level' => 3, 'cadence' => 'weekly', 'responsible' => (string) $this->lead->id]);
-        $this->flow = Flow::create(['name' => 'عميل جديد', 'module' => 'clients', 'event' => 'created', 'actions' => [['type' => 'digital', 'deployment' => $this->d->id, 'text' => 'ما الذي سينفد قريباً؟']], 'enabled' => true]);
+        $this->flow = Flow::create(['name' => 'عميل جديد', 'module' => 'clients', 'event' => 'created', 'actions' => [['type' => 'digital', 'deployment' => $this->d->id, 'text' => 'ما الذي سينفد قريباً؟']], 'enabled' => true, 'created_by' => (string) $this->boss->id]);
         // دورتُه الأسبوعيةُ ليست موضوعَ هذا الاختبار
         AiRun::create(['task_id' => 'x', 'deployment_id' => $this->d->id, 'company_id' => $this->d->company_id, 'number' => 1, 'came_from' => 'self', 'period_key' => 'weekly:' . \App\Support\Platform\BusinessDate::now()->startOfWeek(\Carbon\CarbonInterface::SUNDAY)->toDateString(), 'state' => 'accepted']);
     }

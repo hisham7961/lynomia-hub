@@ -102,6 +102,7 @@ final class Staff
     private static function badPerson(?User $p, string $companyId, array $skills): ?string
     {
         if (($no = Acting::unfit($p, $companyId)) !== null || $p === null) return $no;
+        if (($off = array_intersect($skills, SkillBook::stopped($companyId))) !== []) return 'مهارة موقوفة في هذه الشركة: ' . implode('، ', array_map(Roles::skill(...), $off));
         $missing = array_diff($skills, Acting::lends($p, $companyId, $skills));
 
         return $missing === [] ? null : 'الشخص المسؤول لا يرى الآن ما تقرؤه هذه المهارة، أو أن مصدرها غير مفعّل للشركة: ' . implode('، ', array_map(Roles::skill(...), $missing));

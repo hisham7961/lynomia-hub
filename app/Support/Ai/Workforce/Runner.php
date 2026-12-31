@@ -152,6 +152,21 @@ final class Runner
         return $n;
     }
 
+    /**
+     * من له دورةٌ لم تُغلق فلا تبدأ فوقها أخرى: شرطُ `startDue` نفسُه، لمن يعرض ما يبدأ غداً
+     *
+     * @param  list<string>  $ids
+     * @return array<string, bool>
+     */
+    public static function unfinishedRounds(array $ids): array
+    {
+        if ($ids === []) return [];
+        $mine = AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $ids))->where('came_from', 'self')->select('task_id');
+
+        return AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $ids)->whereIn('task_id', $mine)->whereIn('state', AiRun::OPEN))
+            ->where(fn ($q) => $q->where('state', '!=', 'blocked')->orWhere('came_from', '!=', 'self'))->pluck('deployment_id')->unique()->mapWithKeys(fn ($id) => [(string) $id => true])->all();
+    }
+
     /** دورةٌ لا مسودةَ لها: تُنهى هي ومهمّتُها التي أنشأها بنفسه، فلا تبقى على اللوحة بطاقةٌ لا عمل فيها */
     private static function drop(AiRun $r, string $why): void
     {
@@ -191,9 +206,11 @@ final class Runner
             if ($r === null) return false;   // انتهى العقدُ وأخذها غيرُنا: ناتجُنا لا يُكتب فوق عمله
             $step->forceFill($done + ['done_at' => now()])->save();
             if ($said === null || $said['ok']) return true;
-            $rest = $said['rest'] && $r->rests < self::MAX_RESTS;
-            $r->forceFill(['state' => $rest ? 'queued' : 'blocked', 'why' => mb_substr($said['why'], 0, 300), 'rests' => $r->rests + 1,
-                'not_before' => $rest ? ($said['until'] ?? now()->addMinutes(self::REST_MINUTES)) : null, 'lease' => null, 'lease_until' => null])->save();
+            // ما له موعدٌ (سقفٌ يُفتح غداً) ينتظره، ولا يُحسب من تعثّر المزوّد
+            $due = $said['until'] ?? null;
+            $rest = $said['rest'] && ($due !== null || $r->rests < self::MAX_RESTS);
+            $r->forceFill(['state' => $rest ? 'queued' : 'blocked', 'why' => mb_substr($said['why'], 0, 300), 'rests' => $r->rests + ($due === null ? 1 : 0),
+                'not_before' => $rest ? ($due ?? now()->addMinutes(self::REST_MINUTES)) : null, 'lease' => null, 'lease_until' => null])->save();
             self::$waits = $r->id;
 
             return false;
@@ -242,7 +259,7 @@ final class Runner
 
         $role = $d === null ? null : Roles::get($d->role_key);
         $v = $d?->version;
-        $plan = $role === null || $v === null ? [] : array_values(array_filter(Plans::readsOf((string) $task->id) ?? $role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
+        $plan = $role === null || $v === null ? [] : array_values(array_filter(Plans::readsOf((string) $task->id, $run->deployment_id) ?? $role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
         $next = $again !== null ? ['kind' => $again->kind, 'act' => $again->act, 'skill' => $again->skill, 'args' => (array) $again->args]
             : self::next($steps, $plan);
         // أرقامُ يومٍ سابقٍ (إيقافٌ أو انتظارٌ طال) لا يُدفع لنموذجٍ ليكتب منها اليوم: تُقرأ من جديد
@@ -269,6 +286,8 @@ final class Runner
         if ($as === null || $d === null) return self::end($run, 'blocked', 'لا نسخة شروط معتمدة سارية');
         // مهارةٌ نُزعت بعد أن قرأ بها: ما قُرئ بها لا يُكمل به
         $lost = $steps->where('kind', 'read')->where('state', 'done')->pluck('skill')->diff((array) $v->skills)->unique();
+        $stopped = $steps->where('kind', 'read')->where('state', 'done')->pluck('skill')->intersect(SkillBook::stopped($run->company_id))->unique();
+        if ($next['kind'] !== 'read' && $stopped->isNotEmpty()) return self::end($run, 'blocked', 'أُوقفت مهارة قرأ بها في هذه الجولة: ' . $stopped->map(fn ($s) => Roles::skill((string) $s))->implode('، ') . '. أعد تشغيله ليبدأ بغيرها');
         if ($next['kind'] !== 'read' && $lost->isNotEmpty()) return self::end($run, 'blocked', 'نُزعت من شروطه مهارة قرأ بها في هذه الجولة: ' . $lost->map(fn ($s) => Roles::skill((string) $s))->implode('، ') . '. أعد تشغيله ليبدأ بشروطه السارية');
         // ما قُرئ قبل دقائق لا يُبنى عليه إن لم يعد للمسؤول أن يراه
         if ($next['kind'] !== 'read' && ! Drafts::sourcesVisible($as, AskMemory::sourcesOf($as, Mind::context($steps)->sources()))) return self::end($run, 'blocked', 'الشخص المسؤول لم يعد يرى ما قُرئ في هذه الجولة');

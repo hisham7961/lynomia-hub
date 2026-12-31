@@ -132,7 +132,8 @@ class AiGovernanceController extends Controller
     {
         AiAccess::gateCost();
 
-        $rows = AiBudget::query()->orderBy('scope_type')->orderBy('key')->orderBy('id')->get();
+        $rows = AiBudget::query()->orderBy('scope_type')->orderBy('key')->orderBy('id')->get()
+            ->pipe(fn ($all) => $all->reject(self::hiddenTask(auth()->user(), $all))->values());
 
         return view('ai.budgets', [
             'offices'   => \App\Support\Ai\Workforce\Offices::visible(auth()->user())->pluck('name', 'id')->all(),
@@ -202,9 +203,19 @@ class AiGovernanceController extends Controller
             ->with('ok', 'أُضيفت الميزانيّة «' . $b->label . '».');
     }
 
+    /** سقفُ مهمّةٍ بعينها لمن يراها وحدَه: وجودُه يقول إنها بيد موظفٍ رقميّ @param iterable<AiBudget> $all @return \Closure(AiBudget): bool */
+    private static function hiddenTask(\App\Models\User $u, iterable $all): \Closure
+    {
+        $ids = collect($all)->where('scope_type', 'order')->pluck('scope_id');
+        $seen = $ids->isEmpty() || \App\Support\Ai\Workforce\Board::hides($u, null) ? [] : \App\Support\Ai\Workforce\Drafts::tasks($u, $ids);
+
+        return fn (AiBudget $b) => $b->scope_type === 'order' && ! isset($seen[(string) $b->scope_id]);
+    }
+
     public function toggleBudget(AiBudget $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
+        abort_if(self::hiddenTask(auth()->user(), [$budget])($budget), 404);
         $budget->update(['enabled' => ! $budget->enabled]);
 
         return back()->with('ok', $budget->enabled ? 'فُعِّلت الميزانيّة.' : 'عُطِّلت الميزانيّة.');
@@ -213,6 +224,7 @@ class AiGovernanceController extends Controller
     public function destroyBudget(AiBudget $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
+        abort_if(self::hiddenTask(auth()->user(), [$budget])($budget), 404);
         $label = (string) $budget->label;
         $budget->delete();
 

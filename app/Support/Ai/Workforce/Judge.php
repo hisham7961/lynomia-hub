@@ -42,13 +42,14 @@ final class Judge
         $versions = AiDeploymentVersion::query()->findMany($all->pluck('version_id')->filter()->unique()->values()->all())->keyBy('id');
         $people = User::query()->with(['role', 'memberships'])->findMany($versions->pluck('responsible_user_id')->filter()->unique()->values()->all())->keyBy('id');
         $offices = Offices::ready() ? AiOffice::query()->with('responsible.role')->findMany($all->pluck('office_id')->filter()->unique()->values()->all())->keyBy('id') : collect();
+        $stops = SkillBook::stoppedIn(array_values($all->pluck('company_id')->map('strval')->unique()->all()));
         $once = new Once;
         $out = [];
         foreach ($ids as $id) {
             $d = $all->get($id);
             $v = $versions->get((string) $d?->version_id);
             $out[$id] = $d === null ? Verdict::no('not_employed', 'هذا الموظف الرقمي غير موجود')
-                : self::judge($d, in_array((string) $d->company_id, $on, true), $holds[$id] ?? null, filled($d->office_id ?? null) ? self::office($offices->get($d->office_id), (string) $d->company_id) : null, $v, $people->get((string) $v?->responsible_user_id), $act, $skill, $once);
+                : self::judge($d, in_array((string) $d->company_id, $on, true), $holds[$id] ?? null, filled($d->office_id ?? null) ? self::office($offices->get($d->office_id), (string) $d->company_id) : null, $v, $people->get((string) $v?->responsible_user_id), $act, $skill, $once, $stops[(string) $d->company_id] ?? []);
         }
 
         return $out;
@@ -60,7 +61,8 @@ final class Judge
         return $o === null || $o->state !== 'open' || (string) $o->company_id !== $companyId ? 'مكتبه مغلق أو غير موجود' : Offices::unfit($o->responsible, $companyId);
     }
 
-    private static function judge(AiDeployment $d, bool $on, ?AiHold $h, ?string $office, ?AiDeploymentVersion $v, ?User $p, string $act, ?string $skill, Once $once): Verdict
+    /** @param list<string> $stops مهاراتٌ أُوقفت لشركته كلِّها */
+    private static function judge(AiDeployment $d, bool $on, ?AiHold $h, ?string $office, ?AiDeploymentVersion $v, ?User $p, string $act, ?string $skill, Once $once, array $stops): Verdict
     {
         $company = (string) $d->company_id;
         if (! $on) return Verdict::no('off', 'قدرة «الموظفون الرقميون» مطفأة لهذه الشركة');
@@ -75,10 +77,12 @@ final class Judge
         if ($act === Acts::OWN_ROUND && hub_needs_approval($p, 'tasks', 'a')) return Verdict::no('person', 'إنشاء المهام في دور الشخص المسؤول يمرّ بالموافقات، فلا تبدأ دورة وحدها');
 
         $skills = (array) $v->skills;
-        $lent = $once->of("lends:{$p->id}:{$company}:" . implode(',', $skills), fn () => Acting::lends($p, $company, $skills));
+        if ($skills !== [] && array_diff($skills, $stops) === []) return Verdict::no('person', 'أُوقفت مهاراته كلها في هذه الشركة');
+        $lent = $once->of("lends:{$p->id}:{$company}:" . implode(',', $skills), fn () => Acting::lends($p, $company, $skills, $stops));
         if ($lent === []) return Verdict::no('person', 'الشخص المسؤول لا يرى الآن ما تقرؤه مهاراته، أو أن مصدرها مطفأ');
         if ($act === Acts::READ) {
             if ($skill === null || ! in_array($skill, $skills, true)) return Verdict::no('terms', 'هذه المهارة ليست في شروطه المعتمدة');
+            if (in_array($skill, $stops, true)) return Verdict::no('skill', 'أُوقفت هذه المهارة في هذه الشركة: ' . Roles::skill($skill));
             if (! in_array($skill, $lent, true)) return Verdict::no('skill', 'هذه المهارة غير متاحة الآن: ' . Roles::skill($skill));
         }
         if ($v->level > Acts::MAX_LEVEL || $v->level < Acts::LEVELS[$act]) return Verdict::no('level', 'مستواه المعتمد لا يبلغ هذا الفعل');

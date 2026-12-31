@@ -178,7 +178,7 @@ class FlowController extends Controller
                           'assignee' => $r->input('a_task_assignee') ?: null];
         }
         if ($r->boolean('a_digital')) {
-            $actions[] = ['type' => 'digital', 'deployment' => hub_str($r->input('a_digital_who', '')), 'text' => mb_substr(trim(hub_str($r->input('a_digital_text', ''))), 0, 290)];
+            $actions[] = ['type' => 'digital', 'by' => (string) $r->user()->id, 'deployment' => hub_str($r->input('a_digital_who', '')), 'text' => mb_substr(trim(hub_str($r->input('a_digital_text', ''))), 0, 290)];
         }
         if ($r->boolean('a_set')) {
             $actions[] = ['type' => 'set', 'field' => hub_str($r->input('a_set_field', '')),
@@ -262,6 +262,7 @@ class FlowController extends Controller
         $copy->runs = 0;
         $copy->last_run_at = null;
         $copy->created_by = auth()->id();
+        $copy->actions = array_map(fn ($a) => is_array($a) && isset($a['by']) ? ['by' => (string) auth()->id()] + $a : $a, (array) $copy->actions);   // حقُّ من نسخه لا من كتب الأصل
         $copy->save();
 
         return redirect()->route('flows.edit', $copy->id)

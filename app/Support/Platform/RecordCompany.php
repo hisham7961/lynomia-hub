@@ -9,7 +9,7 @@ final class RecordCompany
 {
     /** ما يُدقَّق بمعرّف سجلِّه وليس في سجلّ الوحدات: أين سجلُّه (وقيدُ العهدة بمعرّف الموظف، أو الحركةِ حين تُعكس) */
     private const OUTSIDE = ['custody' => ['employees', 'employee_custody_moves'], 'tracks' => ['track_sessions'],
-        'conversations' => ['conversations'], 'oversight' => ['conversations'], 'ai_workforce' => ['ai_deployments', 'ai_offices', 'ai_holds', 'ai_plans']];
+        'conversations' => ['conversations'], 'oversight' => ['conversations'], 'ai_workforce' => ['ai_deployments', 'ai_offices', 'ai_holds', 'ai_plans', 'ai_skill_stops']];
 
     /** أَلسجلِّ هذه الوحدة شركةٌ تُعرف؟ */
     public static function knows(string $module): bool

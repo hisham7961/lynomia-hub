@@ -64,9 +64,10 @@ final class Acting
         return $p === null ? null : self::identity($p, $companyId, (array) $v->skills);
     }
 
-    /** ما يستطيع هذا الشخصُ أن يفوّضه من مهاراتٍ في هذه الشركة الآن @param list<string> $skills @return list<string> */
-    public static function lends(User $p, string $companyId, array $skills): array
+    /** ما يستطيع هذا الشخصُ أن يفوّضه من مهاراتٍ في هذه الشركة الآن @param list<string> $skills @param ?list<string> $stopped ما أُوقف فيها إن كان في اليد @return list<string> */
+    public static function lends(User $p, string $companyId, array $skills, ?array $stopped = null): array
     {
+        $skills = array_values(array_diff($skills, $stopped ?? SkillBook::stopped($companyId)));
         // كلُّ وحداتها لا بعضُها: مهارةٌ بنصف ما تقرؤه تكتب «غير معلوم» عمّا هو معلوم
         $skills = array_values(array_filter($skills, fn (string $s) => array_filter(Roles::modules([$s]), fn (string $m) => ! hub_can($p, $m, 'v')) === []));
         $as = self::identity($p, $companyId, $skills);

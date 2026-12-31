@@ -96,7 +96,7 @@ class DayTest extends DigitalCase
 
         // بلا وحدة المهام: الجولاتُ تُعدّ بلا عنوان، ولا يُعرف منها متأخّرٌ ولا يُبحث فيها
         $blind = $this->person('مطّلع بلا مهام', [$this->alpha->id], ['tasks' => ['v' => 0]] + self::RIGHTS, ['aiView' => 1]);
-        $this->assertSame([3, 0, 0], [$this->counts($blind)['working'], $this->counts($blind)['late'], $this->counts($blind)['due']]);
+        $this->assertSame([3, null, null], [$this->counts($blind)['working'], $this->counts($blind)['late'], $this->counts($blind)['due']]);
         $this->assertSame([null], array_values(array_unique(array_column(Day::of($blind, Staff::visible($blind), Day::read(null))['lists']['working']['rows'], 'title'))));
         $this->assertSame([], $find($blind, 'رفوف')['work']);
         $this->actingAs($blind)->get('/ai/workforce?list=working&q=رفوف')->assertOk()->assertDontSee('الفرع الشمالي')->assertSee('مهمة لا تراها');
@@ -110,7 +110,7 @@ class DayTest extends DigitalCase
             $this->setRole($u, ['field_rules' => ['tasks' => [$f => 'hide']]]);
             $lists = Day::of($u, Staff::visible($u), Day::read(null))['lists'];
             if ($f === 'due') $this->assertSame([null, null, []], [$lists['late']['count'], $lists['due']['count'], $lists['late']['rows']]);
-            if ($f === 'assigneeId') $this->assertSame([0, 0], [$lists['late']['count'], $lists['due']['count']]);
+            if ($f === 'assigneeId') $this->assertSame([null, null], [$lists['late']['count'], $lists['due']['count']]);
             if ($f !== 'due') {
                 $this->assertSame([null], array_values(array_unique(array_column($lists['working']['rows'], 'title'))), $f);
                 $this->assertSame([], Day::search($u, Staff::visible($u), 'رفوف')['work'], $f);
