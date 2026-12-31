@@ -48,6 +48,8 @@ class PayrollController extends Controller
 
         // التحقق على الكل قبل كتابة أي سطر — لا كتابة نصفية عند رفض سطرٍ لاحق
         $dirty = [];
+        // والصافي السالبُ يُحسب منه الراتبُ لمن حُجب عنه
+        $blind = FieldMask::hidden('payroll', ['total', 'currency']) || FieldMask::hidden('hr', 'salary');
         foreach ($lines as $l) {
             // **سقفٌ عدديّ من العمود نفسه** (v2.318): كان `round((float)…)` وحده،
             // فقيمةٌ تسع العمود (`decimal(16,3)`) تُفيض `net` أو مجموعَ المسيّر
@@ -69,7 +71,7 @@ class PayrollController extends Controller
             $ad = $val('ad') ?? (float) $l->advance;
             $net = round((float) $l->base + (float) $l->allow + $ot - $de - $ad, 3);
             abort_if($net < 0, 422,
-                'الخصومات والسلف تتجاوز مستحق السطر (' . number_format($net, 2) . ') — لا صافي سالب في مسيّر');
+                'الخصومات والسلف تتجاوز مستحق السطر' . ($blind ? '' : ' (' . number_format($net, 2) . ')') . ' — لا صافي سالب في مسيّر');
             abort_if($net > $cap, 422, 'صافي السطر يتجاوز ما يسعه الحقل — راجع التعديلات');
             $dirty[$l->id] = ['overtime' => $ot, 'deduct' => $de, 'advance' => $ad, 'net' => $net];
         }

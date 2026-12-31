@@ -97,7 +97,12 @@ class MobileWorkController extends V1Controller
             return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الطلب غير موجود أو خارج نطاقك');
         }
 
-        $card = $this->approvalCard($ap) + [
+        $card = $this->approvalCard($ap);
+        // من يحسم بلا مبلغٍ يراه يُقال له ذلك كما تقوله صفحةُ الويب. وفي السبب، لأنّ كلَّ نسخةٍ من التطبيق تعرضه
+        if (array_intersect(['amount', 'currency'], $card['masked'])) {
+            $card['reason'] = trim('المبلغ ' . FieldMask::TEXT . ": اسأل من يراه قبل أن تحسم.\n" . $card['reason']);
+        }
+        $card += [
             'can_decide' => $isApprover && $ap->decided_at === null
                 && in_array($ap->status, [null, '', 'معلّق'], true),
             'decided_by' => $ap->decided_by ? (string) $ap->decided_by : null,
@@ -569,6 +574,8 @@ class MobileWorkController extends V1Controller
             'currency'       => $seen('currency', $a->currency ?? null),
             'due'            => $seen('due', $a->due?->toDateString()),
             'reason'         => $seen('reason', $a->reason ?? null),
+            // ما حُجب عن القارئ يُسمّى: `null` وحدَها تُقرأ «لا مبلغ»
+            'masked'         => array_values(array_filter(['title', 'type', 'status', 'amount', 'currency', 'due', 'reason'], fn (string $k) => FieldMask::hidden('approvals', $k))),
             'requested_by'   => $a->requester(),
             'target'         => ($a->mod && $a->record_id)
                 ? ['module' => (string) $a->mod, 'id' => (string) $a->record_id]

@@ -682,7 +682,7 @@ class MobileOpenApi
             ]],
             'ApprovalCard' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'title' => $s, 'type' => $sN, 'status' => $s, 'op' => $sN, 'amount' => $sN, 'currency' => $sN,
-                'due' => $sN, 'reason' => $sN, 'requested_by' => $sN,
+                'due' => $sN, 'reason' => $sN, 'requested_by' => $sN, 'masked' => ['type' => 'array', 'items' => $s],
                 'target' => ['type' => ['object', 'null'], 'properties' => ['module' => $s, 'id' => $s]],
                 'record_version' => ['nullable' => true], 'created_at' => $dt,
             ]],

@@ -4,7 +4,11 @@ namespace Tests\Feature\Review19;
 
 use App\Models\Client;
 use App\Models\ClientMembership;
+use App\Models\Engagement;
 use App\Models\FinDocument;
+use App\Models\JournalEntry;
+use App\Models\JournalLine;
+use App\Models\LedgerAccount;
 use App\Models\Project;
 use App\Models\ReportDigest;
 use App\Models\Role;
@@ -110,5 +114,27 @@ class HiddenStillPrintedTest extends TestCase
                 $this->assertShows($read([$m => [$key => 'hide']]), $values, [], "$m.$key");
             }
         }
+    }
+
+    public function test_صفحة_القيد_تطبع_كود_الحساب_المحجوب(): void
+    {
+        $a = LedgerAccount::create(['name' => 'الصندوق', 'code' => 'ACC-77123', 'type' => 'أصول']);
+        $e = JournalEntry::create(['doc_no' => 'JE-1', 'date' => now()->toDateString(), 'state' => 'مسودة']);
+        JournalLine::create(['entry_id' => $e->id, 'acc_id' => $a->id, 'debit' => 5, 'credit' => 0]);
+        $u = $this->reader(['accounts2' => ['code']]);
+        $this->assertShows($this->seenBy($u, "/m/accounts2/{$a->id}"), ['ACC-77123'], [], 'صفحةُ الحساب');
+        $this->assertShows($this->seenBy($this->owner, "/m/entries/{$e->id}"), [], ['ACC-77123'], 'القيدُ للمالك');
+        $this->assertShows($this->seenBy($u, "/m/entries/{$e->id}"), ['ACC-77123'], [], '/m/entries/{id}');
+    }
+
+    /** «من —» يقول: بلا بداية. والبدايةُ مسجَّلةٌ ومحجوبة، والنهايةُ بجوارها تقول ذلك */
+    public function test_وجه_الارتباط_يقول_بلا_بداية_وهي_محجوبة(): void
+    {
+        $g = Engagement::create(['name' => 'ارتباط', 'status' => 'نشط', 'date_start' => '2026-03-04', 'date_end' => '2027-03-04']);
+        $keys = collect(hub_mod('engagements')['fields'])->whereIn('col', ['date_start', 'date_end'])->pluck('key')->all();
+        $this->assertCount(2, $keys);
+        $html = preg_replace('/(<[^>]+>|\s)+/', ' ', $this->seenBy($this->reader(['engagements' => $keys]), "/m/engagements/{$g->id}"));
+        $this->assertStringContainsString('إلى محجوب عن دورك', $html);
+        $this->assertFalse(mb_strpos($html, 'من — إلى'), 'بدايةٌ محجوبةٌ كُتبت «—» كأنّها غيرُ مسجَّلة');
     }
 }
