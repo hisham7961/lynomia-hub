@@ -68,6 +68,42 @@ class LawWatchTest extends TestCase
         $this->assertCount(2, $this->told($u), 'والزوالُ لا يرنّ');
     }
 
+    /** جلسةٌ بعد جلسة: لكلِّ موعدٍ تنبيهُه، ولو حُدّدت الثانيةُ في أسبوع الأولى. والقضيةُ التي أُعيد فتحُها يعود تنبيهُها ولا يتكرّر */
+    public function test_every_new_day_is_told_and_a_case_opened_again_is_watched_again(): void
+    {
+        $u = $this->person(self::READ, null, self::M);
+        $c = $this->lawsuit(['next_hearing' => '2027-03-12', 'owner_id' => $u->id]);
+        $this->run_();
+        $c->update(['next_hearing' => '2027-03-16']);
+        for ($i = 0; $i < 2; $i++) $this->run_();
+        $this->assertCount(1, $this->open('cases'), 'القديمُ أُغلق');
+        $this->assertCount(2, $this->told($u));
+        $this->assertStringContainsString('2027-03-16', $this->told($u)[1]);
+
+        $c->update(['status' => 'مسحوبة']);
+        $this->run_();
+        $this->assertSame([], $this->open('cases'));
+        $c->update(['status' => 'قيد النظر']);
+        for ($i = 0; $i < 2; $i++) $this->run_();
+        $this->assertCount(1, $this->open('cases'), 'عاد');
+        $this->assertCount(2, $this->told($u), 'وعودتُه في أسبوعها وقوعٌ واحد');
+        $c->delete();
+        $this->run_();
+        $this->assertSame([], $this->open('cases'), 'والمحذوفةُ لا موعدَ لها');
+    }
+
+    /** من حُجبت عنه حالُ القضية لا يصل إليه تنبيهُها وإن كان صاحبَها، ويصل إلى من يعدّلها */
+    public function test_an_owner_without_the_state_is_not_told(): void
+    {
+        $blind = $this->person(self::READ, null, self::M + ['field_rules' => ['cases' => ['status' => 'hide']]]);
+        $this->lawsuit(['next_hearing' => '2027-03-12', 'owner_id' => $blind->id]);
+        $u = $this->person(self::READ, null, self::M);
+        $this->run_();
+        $this->assertSame([], $this->told($blind));
+        $this->assertCount(1, $this->told($u));
+        $this->assertSame([], LawDates::due($blind, null));
+    }
+
     public function test_a_letter_waits_until_a_reply_is_sent(): void
     {
         $u = $this->person(self::READ, null, self::M);

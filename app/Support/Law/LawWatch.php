@@ -66,8 +66,8 @@ final class LawWatch extends KeptWatch
         $out = [];
         foreach (LawDates::due(null, [$companyId], [$this->part]) as $d) {
             $late = $d['state'] === DutyJudge::LATE;
-            // ما قيل عنه «يقترب» يُقال مرّةً أخرى حين يفوت
-            $out[$d['key'] . ($late ? ':late' : ':soon')] = ['rank' => $late ? 0 : 1, 'title' => ($late ? self::LATE : self::NEAR)[$this->part] . $d['title'], 'subject' => mb_substr($d['title'], 0, 120), 'body' => $d['kind'] . ' ' . $d['deadline'] . '.' . ($d['why'] === '' ? '' : ' ' . $d['why'] . '.'),
+            // ما قيل عنه «يقترب» يُقال مرّةً أخرى حين يفوت، والموعدُ الجديدُ خبرٌ جديد ولو كُتب في أسبوع ما قبله
+            $out[$d['key'] . ':' . $d['deadline'] . ($late ? ':late' : ':soon')] = ['rank' => $late ? 0 : 1, 'title' => ($late ? self::LATE : self::NEAR)[$this->part] . $d['title'], 'subject' => mb_substr($d['title'], 0, 120), 'body' => $d['kind'] . ' ' . $d['deadline'] . '.' . ($d['why'] === '' ? '' : ' ' . $d['why'] . '.'),
                 'severity' => $late ? 'high' : 'medium', 'owner_id' => $d['owner_id']] + ($d['id'] === null ? ['link' => parse_url($d['url'], PHP_URL_PATH) . '#director'] : ['module' => $d['module'], 'record_id' => $d['id'], 'fields' => $d['fields']]);
         }
 
