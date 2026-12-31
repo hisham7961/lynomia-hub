@@ -3,6 +3,7 @@
 namespace App\Support\Security;
 
 use App\Models\MobileSession;
+use App\Support\Access\OneWrite;
 use App\Support\Mobile\MobileSessionService;
 use App\Support\Platform\Api;
 use Illuminate\Http\JsonResponse;
@@ -57,7 +58,7 @@ class StepUp
     {
         $until = (int) session(self::KEY, 0);
 
-        return $until > 0 && $until >= now()->timestamp;
+        return $until > 0 && $until >= OneWrite::began()->getTimestamp();
     }
 
     /**

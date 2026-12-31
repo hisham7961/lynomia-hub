@@ -6,6 +6,7 @@ use App\Models\MobileInstallation;
 use App\Models\MobileSession;
 use App\Models\MobileStepupGrant;
 use App\Models\User;
+use App\Support\Access\OneWrite;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -216,7 +217,7 @@ class MobileSessionService
         return MobileStepupGrant::where('mobile_session_id', $session->id)
             ->where('purpose', $purpose)
             ->whereNull('consumed_at')
-            ->where('expires_at', '>', now())
+            ->where('expires_at', '>', OneWrite::began())
             ->orderBy('id')
             ->exists();
     }

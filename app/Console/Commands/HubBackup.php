@@ -345,6 +345,7 @@ class HubBackup extends Command
         'password_histories',
         // سجلُّ تشغيل المسارات: تليمتريا بمقصِّ عمر (retention.flow_runs_days) لا سجلُّ أعمال
         'flow_runs',
+        'quote_numbers',   // قفلُ ترقيم العروض: يُعاد من العروض نفسِها
         'ai_breakers',   // حالُ بوّابة الذكاء في هذه الدقيقة
         // دورُ الكتابة لكلِّ مصدر: عدّادٌ يبدأ من جديد
         'fabric_turns',

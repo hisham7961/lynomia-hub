@@ -15,13 +15,15 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserCompanyGrant;
 use App\Support\Access\CompanyAuthority;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
-/** حدودُ الشخص كلُّها عند الكتابة: شركاتُه ومشاريعُه وعملاؤه، وما يُنقل إليه السجلّ، وما يُسمّى بمعرّفه وهو محجوب */
+/** شركاتُ الشخص عند الكتابة: ما يُنقل إليه السجلّ، وما يُسمّى بمعرّفه وهو محجوب، وما يُرفع ثم يُردّ */
 class LimitsAtTheGateTest extends TestCase
 {
     private Company $a;
@@ -84,35 +86,7 @@ class LimitsAtTheGateTest extends TestCase
         }
     }
 
-    // ── المشاريعُ والعملاء ──
-
-    /** ما تعرضه القائمةُ يُحفظ، وما هو لمشروعِ غيره أو عميلِ غيره لا يُحفظ، وما ليس لأحدٍ كما كان */
-    public function test_project_and_client_limits_are_asked_where_it_is_saved(): void
-    {
-        [$mine, $theirs] = [$this->row('projects', []), $this->row('projects', [])];
-        [$kid, $other] = [$this->row('clients', []), $this->row('clients', [])];
-        $scoped = $this->person([], 'proj');
-        DB::table('projects')->where('id', $mine)->update(['manager_id' => $scoped->id]);
-        $counted = 0;
-        foreach ([[$scoped, fn ($m) => hub_project_col($m), $mine, $theirs, 'projects'], [$this->person(['clients' => [$kid]]), fn ($m) => hub_client_col($m), $kid, $other, 'clients']] as [$u, $of, $his, $not, $self]) {
-            $this->actingAs($u);
-            foreach (hub_modules() as $module => $def) {
-                if (in_array($module, ['users', $self], true) || ($col = $of((string) $module)) === null) continue;
-                $rows = ['له' => $this->row($def['table'], [$col => $his]), 'لغيره' => $this->row($def['table'], [$col => $not])];
-                if (collect(Schema::getColumns($def['table']))->firstWhere('name', $col)['nullable']) $rows['لا لأحد'] = $this->row($def['table'], [$col => null]);
-                $shown = hub_scope(DB::table($def['table'])->whereIn($def['table'] . '.id', $rows), (string) $module)->pluck('id')->map('strval')->all();
-                foreach ($rows as $what => $id) {
-                    $ok = $this->saved($def['model'], $id);
-                    $this->assertSame($what !== 'لغيره', $ok, "{$self} · {$module} · {$what}");
-                    if (in_array($id, $shown, true)) $this->assertTrue($ok, "{$module} · {$what}: تعرضه القائمةُ ولا يُحفظ");
-                    $counted++;
-                }
-            }
-            $this->assertTrue($this->saved(hub_mod($self)['model'], $his), $self);
-            $this->assertFalse($this->saved(hub_mod($self)['model'], $not), $self);
-        }
-        $this->assertGreaterThan(60, $counted);
-    }
+    // ── من تحدّه مشاريعُه: أبوابُه تحدّه لا البوّابة ──
 
     /** ومن أُسندت إليه مهمّةٌ في مشروعٍ ليس من مشاريعه يُتمّها، ومن بابها، وما كتبه بلا مشروعٍ له */
     public function test_own_records_only_still_saves_what_is_his(): void
@@ -128,11 +102,6 @@ class LimitsAtTheGateTest extends TestCase
         $this->patchJson("/api/v1/tasks/{$not->id}", ['status' => 'قيد التنفيذ'], $h)->assertNotFound();
         $mine = $this->row('tasks', ['title' => 'بلا مشروع', 'project_id' => null, 'created_by' => $u->id]);
         $this->patchJson("/api/v1/tasks/{$mine}", ['title' => 'عُدّلت'], $h)->assertOk();
-        // وعملُه لا يغيّر سجلَّ مشروعٍ لا يبلغه بأثرٍ جانبيّ، ولا ينقل سجلَّه إليه
-        $this->actingAs($u);
-        $this->assertFalse($this->saved('Task', $not->id));
-        $own = Task::create(['title' => 'لي', 'status' => 'جديدة', 'project_id' => $u->visibleProjectIds()[0]]);
-        $this->refused(fn () => $own->update(['project_id' => $far->id]));
     }
 
     /** أصلٌ على مشروعٍ لا يبلغه يعرضه عليه نموذجُ الصيانة: يسجّل صيانتَه وتتبدّل حالُه كما كانت */
@@ -159,6 +128,34 @@ class LimitsAtTheGateTest extends TestCase
             return;
         }
         $this->fail('كُتب خارج ما فُتح له');
+    }
+
+    /** ومن تحدّه الشركةُ ومشاريعُه معاً لا يُردّ في نموذجه ما يحجبه المشروعُ وحدَه: كان يُقبل */
+    public function test_a_link_hidden_by_project_alone_is_taken_as_before(): void
+    {
+        $u = $this->person(['companies' => [$this->a->id], 'company_reach' => 'listed'], 'proj');
+        $this->actingAs($u);
+        $say = fn (string $id): array => validator(['taskId' => $id], array_intersect_key(\App\Support\Platform\Modules\ModuleValidation::rules(['key' => 'updates'] + hub_mod('updates')), ['taskId' => 1]))->errors()->all();
+        $far = Project::create(['name' => 'بعيد', 'company_id' => $this->a->id]);
+        $this->assertSame([], $say($this->row('tasks', ['project_id' => $far->id, 'company_id' => $this->a->id])));
+        $this->assertNotSame([], $say($this->row('tasks', ['project_id' => $far->id, 'company_id' => $this->b->id])));
+    }
+
+    /** ملفٌّ رُفع مع سجلٍّ رُدّ لا يبقى على القرص، وما حُفظ سجلُّه يبقى */
+    public function test_an_upload_goes_with_the_save_that_was_refused(): void
+    {
+        Storage::fake('local');
+        $refuse = true;
+        Task::created(function () use (&$refuse) {
+            abort_if($refuse, 403);
+        });
+        $send = fn () => $this->post(route('m.store', 'tasks'), ['title' => 'مهمة', 'status' => 'جديدة', 'companyId' => $this->a->id, 'att' => UploadedFile::fake()->image('a.png')]);
+        $this->actingAs($this->limited());
+        $send()->assertForbidden();
+        $this->assertSame([0, []], [Task::count(), Storage::disk('local')->allFiles('hub')]);
+        $refuse = false;
+        $send()->assertSessionHasNoErrors();
+        $this->assertSame([Task::sole()->att_id], Storage::disk('local')->allFiles('hub'));
     }
 
     // ── ما يُنقل إليه ──

@@ -2,19 +2,27 @@
 
 namespace Tests\Feature\Platform;
 
+use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Contract;
+use App\Models\MobileSession;
+use App\Models\MobileStepupGrant;
 use App\Models\Project;
 use App\Models\Quote;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Access\OneWrite;
+use App\Support\Collaboration\AttachmentService;
+use App\Support\Mobile\MobileSessionService;
+use App\Support\Security\StepUp;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -113,6 +121,28 @@ class OneWriteRaceTest extends TestCase
         }
     }
 
+    /**
+     * عمليّاتٌ تحفظ في اللحظة نفسِها، كلٌّ باسم صاحبها. ولا يُقبل فشلُ واحدةٍ منها
+     *
+     * @param  list<string>  $people
+     * @param  array<string, array<string, mixed>>  $models
+     */
+    private function workers(array $people, int $rounds, array $models): void
+    {
+        $at = (string) (microtime(true) + 6);
+        $env = array_filter(getenv(), 'is_string');
+        $procs = [];
+        foreach ($people as $who) {
+            $p = proc_open([PHP_BINARY, base_path('tests/Support/one_write_worker.php'), $at, $who, (string) $rounds, (string) json_encode($models)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), $env);
+            $procs[] = [$p, $pipes];
+        }
+        foreach ($procs as [$p, $pipes]) {
+            $said = stream_get_contents($pipes[1]);
+            $this->assertSame('[]', $said, mb_substr($said . stream_get_contents($pipes[2]), 0, 1500));
+            $this->assertSame(0, proc_close($p));
+        }
+    }
+
     /** وثلاثُ عمليّاتٍ لمن تحدّهم شركاتُهم تحفظ معاً: لا يضيع سجلٌّ ولا يتكرّر رقم، وإن تعاطلت على الفهرس نفسِه */
     public function test_three_limited_people_at_once_lose_nothing(): void
     {
@@ -122,18 +152,7 @@ class OneWriteRaceTest extends TestCase
         $models = ['App\\Models\\Contract' => $of + ['title' => 'عقد', 'type' => 'خدمات', 'status' => 'مسودة'], 'App\\Models\\ChangeOrder' => $of + ['title' => 'أمر', 'project_id' => $project->id, 'status' => 'مسودة'],
             'App\\Models\\Asset' => $of + ['name' => 'أصل'], 'App\\Models\\Station' => $of, 'App\\Models\\Product' => $of + ['name' => 'منتج']];
         $before = array_map(fn (string $class) => $class::count(), array_combine(array_keys($models), array_keys($models)));
-        $at = (string) (microtime(true) + 6);
-        $env = array_filter(getenv(), 'is_string');
-        $procs = [];
-        for ($w = 0; $w < 3; $w++) {
-            $p = proc_open([PHP_BINARY, base_path('tests/Support/one_write_worker.php'), $at, $u->id, '4', (string) json_encode($models)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), $env);
-            $procs[] = [$p, $pipes];
-        }
-        foreach ($procs as [$p, $pipes]) {
-            $said = stream_get_contents($pipes[1]);
-            $this->assertSame('[]', $said, mb_substr($said . stream_get_contents($pipes[2]), 0, 1500));
-            $this->assertSame(0, proc_close($p));
-        }
+        $this->workers([$u->id, $u->id, $u->id], 4, $models);
         foreach ($models as $class => $with) {
             $col = in_array(class_basename($class), ['Asset', 'Station', 'Product'], true) ? 'code' : 'doc_no';
             $this->assertSame($before[$class] + 12, $class::count(), $class);
@@ -154,6 +173,30 @@ class OneWriteRaceTest extends TestCase
         $this->actingAs($this->person())->post(route('m.store', 'quotes'), $this->form('quotes', ['title' => 'عرضي', 'companyId' => $this->a->id, 'clientId' => $client->id, 'docNo' => '']))->assertSessionHasNoErrors();
         $this->assertNotNull($was);
         $this->assertCount(2, Quote::pluck('doc_no')->unique());
+    }
+
+    /** واثنان يُرقَّمان في اللحظة نفسِها، للمالك ولمن تحدّه شركاتُه: لا يأخذان رقماً واحداً */
+    public function test_quotes_numbered_at_once_never_share_a_number(): void
+    {
+        $quote = ['App\\Models\\Quote' => ['company_id' => $this->a->id, 'title' => 'عرض', 'total' => 0]];
+        $this->workers([$this->owner->id, $this->owner->id, $this->person()->id], 15, $quote);
+        $this->assertSame([45, 45], [Quote::count(), Quote::distinct()->count('doc_no')]);
+    }
+
+    /** ومعاملةٌ أوسعُ ثبتت صورتُها قبل أن يُودع غيرُه تأخذ ما بعد رقمه، وقاعدةٌ لم تُهاجَر تُرقّم كما كانت */
+    public function test_a_quote_inside_an_older_transaction_takes_the_next_number(): void
+    {
+        $quote = ['company_id' => $this->a->id, 'title' => 'عرض', 'total' => 0];
+        $this->actingAs($this->owner);
+        DB::transaction(function () use ($quote) {
+            Quote::count();
+            $this->workers([$this->owner->id], 1, ['App\\Models\\Quote' => $quote]);
+            Quote::create($quote);
+        });
+        $this->assertCount(2, Quote::pluck('doc_no')->unique());
+        Schema::drop('quote_numbers');
+        Quote::create($quote);
+        $this->assertCount(3, Quote::pluck('doc_no')->unique());
     }
 
     /** نطاقٌ سبقه إليه زميل: يُقرأ اسمُ السابق وهو كُتب في أثناء الطلب */
@@ -216,6 +259,30 @@ class OneWriteRaceTest extends TestCase
             $this->assertSame([2, 1], [$times, Contract::where('title', 'عقدي')->count()], $swallowed ? 'ابتُلع' : 'رُمي');
             $this->assertSame(1, DB::table('audits')->where('module', 'contracts')->where('record_id', Contract::sole()->id)->where('action', 'إضافة')->count());
         }
+    }
+
+    /** ما رُفع في محاولةٍ أُلغيت يُمحى معها، ومن أكّد هويّتَه لا يُسأل ثانيةً وإن انقضت نافذتُه بين المحاولتين */
+    public function test_a_retry_leaves_no_file_behind_and_asks_nothing_again(): void
+    {
+        Storage::fake('local');
+        $times = 0;
+        Contract::created(function (Contract $c) use (&$times) {
+            StepUp::demand('contract');
+            $phone = MobileSessionService::mobileStepUpFresh((new MobileSession)->forceFill(['id' => 'ms-1']), 'contract');
+            $this->assertTrue($phone);
+            $file = AttachmentService::attach('contracts', (string) $c->id, [UploadedFile::fake()->image('a.png')]);
+            Storage::disk('local')->assertExists($file[0]->path);
+            if (++$times > 1) return;
+            $this->travel(20)->minutes();
+            $this->deadlock();
+        });
+        MobileStepupGrant::create(['mobile_session_id' => 'ms-1', 'user_id' => $this->owner->id, 'purpose' => 'contract', 'method' => 'password', 'granted_at' => now(), 'expires_at' => now()->addMinutes(10)]);
+        $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->actingAs($this->person());
+        $this->contract()->assertRedirect()->assertSessionHasNoErrors()->assertSessionMissing('err');
+        $this->assertSame([2, 1], [$times, Contract::count()]);
+        $this->assertSame([Attachment::sole()->path], Storage::disk('local')->allFiles());
+        // والطلبُ التالي يُسأل كما كان
+        $this->assertFalse(StepUp::fresh());
     }
 
     public function test_what_stays_deadlocked_is_said_and_nothing_is_saved(): void

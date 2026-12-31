@@ -1493,7 +1493,7 @@ class ModuleController extends Controller
 
             if (in_array($t, ['file', 'img'], true)) {
                 if ($r->hasFile($k)) {
-                    $m->{$c} = $r->file($k)->store('hub', 'local');   // خاص — يُخدم عبر بوابة الملفات المصادَق عليها
+                    $m->{$c} = OneWrite::stored($r->file($k)->store('hub', 'local'));   // خاص — يُخدم عبر بوابة الملفات المصادَق عليها
                     $this->stampFileName($m, $def, $c, $r->file($k));
                 }
                 continue;

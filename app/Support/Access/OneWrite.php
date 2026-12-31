@@ -2,11 +2,13 @@
 
 namespace App\Support\Access;
 
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 use WeakMap;
 
@@ -30,6 +32,12 @@ final class OneWrite
     /** @var WeakMap<Connection, bool>|null اتّصالاتٌ تُراقَب، وأيُّها داخل معاملته الآن */
     private static ?WeakMap $watched = null;
 
+    /** @var list<array{0: string, 1: string}>|null ملفّاتٌ رُفعت في المعاملة القائمة ولم تُودَع بعد. و`null` خارجَها */
+    private static ?array $stored = null;
+
+    /** متى بدأ الطلبُ المُعاد، أوّلَ مرّة */
+    private static ?CarbonInterface $began = null;
+
     /**
      * @template T
      *
@@ -38,21 +46,40 @@ final class OneWrite
      */
     public static function run(\Closure $act): mixed
     {
-        for ($try = 1; ; $try++) {
-            try {
-                return self::seeing($act);
-            } catch (Throwable $e) {
-                // داخل معاملةٍ أوسع: أوسعُها هي التي تُعيد
-                if (DB::transactionLevel() > 0 || ! self::undone($e)) throw $e;
-                if ($try < self::TRIES && self::deadlocked($e)) {
-                    usleep(random_int(10, 60) * 1000 * $try);
-                    continue;
+        [$was, self::$began] = [self::$began, self::$began ?? now()];
+        try {
+            for ($try = 1; ; $try++) {
+                try {
+                    return self::seeing($act);
+                } catch (Throwable $e) {
+                    // داخل معاملةٍ أوسع: أوسعُها هي التي تُعيد
+                    if (DB::transactionLevel() > 0 || ! self::undone($e)) throw $e;
+                    if ($try < self::TRIES && self::deadlocked($e)) {
+                        usleep(random_int(10, 60) * 1000 * $try);
+                        continue;
+                    }
+                    report($e);
+                    abort_if(request()->expectsJson() || request()->is('api/*'), 409, self::BUSY);
+                    throw new HttpResponseException(back()->withInput()->with('err', self::BUSY));
                 }
-                report($e);
-                abort_if(request()->expectsJson() || request()->is('api/*'), 409, self::BUSY);
-                throw new HttpResponseException(back()->withInput()->with('err', self::BUSY));
             }
+        } finally {
+            self::$began = $was;
         }
+    }
+
+    /** اللحظةُ التي يُقاس بها تأكيدُ الهويّة: بدايةُ الطلب، فلا يُسأل صاحبُه ثانيةً لأنّ نافذتَه انقضت وهو يُعاد */
+    public static function began(): CarbonInterface
+    {
+        return self::$began ?? now();
+    }
+
+    /** ملفٌّ رُفع في الطلب: إن أُلغيت معاملتُه مُحي معها، فلا يبقى ما لا سجلَّ يشير إليه. وخارجَها لا شيء */
+    public static function stored(string|false $path, string $disk = 'local'): string|false
+    {
+        if (self::$stored !== null && is_string($path)) self::$stored[] = [$disk, $path];
+
+        return $path;
     }
 
     /** لحلقةٍ تنسب كلَّ عطلٍ إلى سجلِّه: أذهب ما قبله معه؟ */
@@ -80,6 +107,32 @@ final class OneWrite
      * @return T
      */
     public static function seeing(\Closure $act): mixed
+    {
+        $was = self::$stored;
+        self::$stored ??= [];
+        $before = count(self::$stored);
+        try {
+            return self::reading(function () use ($act) {
+                // تُسجَّل قبل غيرها فتسبقها: ما أُودع لا يُمحى وإن سقط ما يلي الإيداع
+                DB::afterCommit(function (): void { self::$stored = []; });
+
+                return $act();
+            });
+        } catch (Throwable $e) {
+            foreach (array_splice(self::$stored, $before) as [$disk, $path]) rescue(fn () => Storage::disk($disk)->delete($path));
+            throw $e;
+        } finally {
+            if ($was === null) self::$stored = null;
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  \Closure(): T  $act
+     * @return T
+     */
+    private static function reading(\Closure $act): mixed
     {
         $db = DB::connection();
         if ($db->transactionLevel() > 0 || $db->getDriverName() !== 'mysql') return $db->transaction($act);

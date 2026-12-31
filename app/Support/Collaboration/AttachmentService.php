@@ -4,6 +4,7 @@ namespace App\Support\Collaboration;
 
 use App\Models\Attachment;
 use App\Support\Access\CompanyAuthority;
+use App\Support\Access\OneWrite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -119,7 +120,7 @@ class AttachmentService
                 'هذا النوع من الملفات غير مسموح: ' . Str::limit((string) $f->getClientOriginalName(), 40));
 
             $seen = \App\Support\Security\Scanning\FileScans::of($f);   // قبل النقل: يُعرف بمساره المؤقت
-            $path = $f->store('hub/att', 'local');
+            $path = OneWrite::stored($f->store('hub/att', 'local'));
 
             $made[] = Attachment::create([
                 'module'        => $module,

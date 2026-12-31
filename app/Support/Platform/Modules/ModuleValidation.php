@@ -3,7 +3,6 @@
 namespace App\Support\Platform\Modules;
 
 use App\Models\User;
-use App\Support\Access\CompanyAuthority;
 use App\Support\Access\RecordLimits;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +18,7 @@ final class ModuleValidation
     public static function rules(array $def, bool $creating = true): array
     {
         $rules = [];
-        $limits = ($u = auth()->user()) instanceof User ? CompanyAuthority::limits($u) : null;
+        $limits = ($u = auth()->user()) instanceof User ? RecordLimits::of($u) : null;
         $own = hub_company_col((string) ($def['key'] ?? ''));
         // مسارُ طلبٍ متتابعٍ يُعرض على من ليس له قراءةً، فلا يُلزَم بإرساله (`ApprovalChain::fixed`). نظرةٌ للتحقّق وحدَه،
         // والنسخةُ التي يُحفظ عليها يقرؤها المتحكّمُ بعدها

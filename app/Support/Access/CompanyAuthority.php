@@ -47,12 +47,6 @@ final class CompanyAuthority
     /** @var array{kind: ?string, module: ?string, company: ?string}|null */
     private ?array $door = null;
 
-    /** @var array<string, array{0: list<string>|null}> عملاءُ من حُصر في عملاء، في هذا الطلب */
-    private array $clients = [];
-
-    /** @var array<string, true> سجلّاتٌ سمّاها ممّا يعرضه عليه منتقي نموذجه */
-    private array $offered = [];
-
     private bool $roleOnly = false;
 
     /** ما يُكتب الآن بسلطة رابطٍ لا بسلطة من في الجلسة */
@@ -364,10 +358,8 @@ final class CompanyAuthority
     public static function naming(Model $m, bool $adding): void
     {
         [$col, $module] = self::WRITES_INTO[(string) constant($m::class . '::MODULE')] ?? [null, ''];
-        if ($col === null || blank($id = $m->getAttribute($col))) return;
-        // عرضه عليه منتقي النموذج وإن كان على مشروعٍ ليس من مشاريعه، فأثرُ عمله عليه يقع كما كان
-        if (empty(config("hub_tenancy.ref_scope.{$module}.narrow"))) app(self::class)->current()->offered[$module . '|' . $id] = true;
-        if ($adding || $m->isDirty($col)) self::touching($module, (string) $id);
+        if ($col === null || (! $adding && ! $m->isDirty($col)) || blank($id = $m->getAttribute($col))) return;
+        self::touching($module, (string) $id);
     }
 
     /**
@@ -379,7 +371,7 @@ final class CompanyAuthority
         $u = auth()->user();
         $me = app(self::class)->current();
         if (! $u instanceof User || $me->link !== null) return;
-        $reach = self::limits($u);
+        $reach = RecordLimits::of($u);
         if (($reach === null && $me->leaned === []) || ($row = DB::table((string) hub_mod($module)['table'])->where('id', $id)->first()) === null) return;
         if ($reach !== null) self::ask($module, $row, $reach);
         if ($me->leaned === [] || ($of = RecordCompany::of($module, $row)) === null) return;
@@ -395,7 +387,7 @@ final class CompanyAuthority
     {
         $u = auth()->user();
 
-        return $u instanceof User && app(self::class)->current()->link === null && (self::limits($u) !== null || CompanyGrants::holdsActs($u));
+        return $u instanceof User && app(self::class)->current()->link === null && (RecordLimits::of($u) !== null || CompanyGrants::holdsActs($u));
     }
 
     /**
@@ -435,27 +427,14 @@ final class CompanyAuthority
     private static function within(string $module, Model $m, bool $adding): void
     {
         $u = auth()->user();
-        if (! $u instanceof User || $module === 'users' || ($limits = self::limits($u)) === null) return;
+        if (! $u instanceof User || $module === 'users' || ($limits = RecordLimits::of($u)) === null) return;
         if (! $adding) self::ask($module, (object) $m->getRawOriginal(), $limits);
         if (($say = $limits->moved($module, $m, $adding)) !== null) abort(403, $say);
     }
 
     private static function ask(string $module, object $row, RecordLimits $limits): void
     {
-        $offered = isset(app(self::class)->current()->offered[$module . '|' . ($row->id ?? '')]);
-        if (($say = $limits->outside($module, $row, $offered)) !== null) abort(403, $say);
-    }
-
-    /** ما يحدّ صاحبَ الجلسة، و`null` لمن لا يحدّه شيء */
-    public static function limits(User $u): ?RecordLimits
-    {
-        $me = app(self::class)->current();
-
-        return RecordLimits::of($u, function (User $u) use ($me): ?array {
-            if (! isset($me->clients[$u->id])) $me->clients[$u->id] = [hub_client_ids($u)];
-
-            return $me->clients[$u->id][0];
-        });
+        if (($say = $limits->outside($module, $row)) !== null) abort(403, $say);
     }
 
     /** ما حُفظ عن الأشخاص يُنسى حين تُكتب منحةٌ أو تُسحب، وما قيل في الطلب يبقى */
@@ -529,7 +508,7 @@ final class CompanyAuthority
     {
         if ($this->request !== request()) {
             $this->request = request();
-            $this->leaned = $this->known = $this->offered = $this->clients = [];
+            $this->leaned = $this->known = [];
             $this->door = $this->link = null;
         }
 
