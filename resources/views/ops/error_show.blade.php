@@ -31,7 +31,7 @@
     <dl>
         <div><dt>الملف والسطر</dt><dd class="mono ltr">{{ $relPath ? $relPath . ($e->line ? ':' . $e->line : '') : '— غير مسجَّل —' }}</dd></div>
         <div><dt>الرابط</dt><dd class="mono ltr">{{ $e->method ? $e->method . ' ' : '' }}{{ $e->url ?: ($onPhone ? '— (في التطبيق على الجهاز) —' : '— (أمر طرفية أو مجدول) —') }}</dd></div>
-        <div><dt>المستخدم المتأثر</dt><dd>{{ $e->user_id ? ($users[$e->user_id] ?? 'مستخدم محذوف') : 'زائر / نظام' }}</dd></div>
+        <div><dt>المستخدم المتأثر</dt><dd>{{ $e->user_id ? ($users[$e->user_id] ?? 'مستخدم محذوف') : ($onPhone ? 'لا يُنسب إلى أحد' : 'زائر / نظام') }}</dd></div>
         <div><dt>معرّف الطلب</dt><dd class="mono ltr">{{ $e->request_id ?: '—' }}</dd></div>
         @if (isset($e->category))
             <div><dt>الصنف والشدّة</dt><dd>{{ \App\Support\Ops\ErrorTaxonomy::LABELS[$e->category] ?? ($e->category ?: '—') }} · <b>{{ \App\Support\Ops\ErrorTaxonomy::LABELS[$e->severity] ?? ($e->severity ?: '—') }}</b> <small>({{ $e->category ?: '—' }} / {{ $e->severity ?: '—' }})</small></dd></div>
@@ -96,6 +96,17 @@
         @endif
     </li>
 
+    {{-- ما قاله نظامُ الجهاز عن الإغلاق: للجهاز لا لمن أرسله --}}
+    @if ($crashes->isNotEmpty())
+    <li class="t-wn"><h3>على أيِّ جهازٍ أُغلق <small>آخرُ ما وصل، كما قاله نظامُه بعد إعادة الفتح. ومن أرسل ليس بالضرورة من كان يستعمله</small></h3>
+        <div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">وقع</th><th scope="col">الجهاز</th><th scope="col">نسخة التطبيق</th><th scope="col">ماذا جرى</th></tr></thead>
+        <tbody>@foreach ($crashes as $c)<tr>
+            <td>@if ($c->at)<bdi dir="ltr">{{ $c->at }}</bdi>@elseif ($c->at_from || $c->at_to)بين <bdi dir="ltr">{{ $c->at_from ?? '؟' }}</bdi> و<bdi dir="ltr">{{ $c->at_to ?? '؟' }}</bdi>@elseلم يقل النظامُ متى@endif</td>
+            <td><bdi dir="ltr">{{ trim(($c->device_model ?? $c->platform ?? '') . ' ' . $c->os) ?: '—' }}</bdi>@if ($c->installation_id)<small class="sub">تثبيت <bdi class="mono ltr">{{ substr($c->installation_id, 0, 8) }}</bdi></small>@endif</td>
+            <td><bdi class="mono ltr">{{ $c->release ?? '—' }}</bdi></td>
+            <td>{{ \App\Support\Ops\AppCrash::REASONS[$c->reason] ?? $c->reason }}@if ($c->foreground !== null)، {{ $c->foreground ? 'وهو مفتوحٌ أمامه' : 'وهو في الخلفيّة' }}@endif @if ($c->hang_ms !== null)<small class="sub">تجمّد {{ number_format($c->hang_ms / 1000, 1) }} ث</small>@endif @if ($c->rss_kb !== null)<small class="sub">ذاكرتُه {{ number_format($c->rss_kb / 1024) }} م.ب</small>@endif</td></tr>@endforeach</tbody></table></div></li>
+    @endif
+
     {{-- (WP-3.4) عيّنات الوقوع: «أيُّ طلبٍ سبّبه بالضبط؟» — عيّناتٌ محدودة لا أرشيف --}}
     <li class="{{ ! is_null($occ) && $occ->isNotEmpty() ? 't-wn' : 't-g' }}">
         <h3>وتكرّر <small>عيّنات الوقوع — كلُّ صفٍّ {{ $onPhone ? 'بلاغٌ من جهاز' : 'طلبٌ حقيقيّ' }}</small></h3>
@@ -126,7 +137,7 @@
                                     <a href="{{ route('system.trace', $o->request_id) }}" title="أثر الطلب عبر الطبقات"><bdi class="mono ltr">{{ $o->request_id }}</bdi></a>
                                 @else — @endif</td>
                         @endunless
-                        <td>{{ $o->user_id ? ($users[$o->user_id] ?? 'مستخدم محذوف') : 'زائر / نظام' }}</td>
+                        <td>{{ $o->user_id ? ($users[$o->user_id] ?? 'مستخدم محذوف') : ($onPhone ? 'لا يُنسب إلى أحد' : 'زائر / نظام') }}</td>
                         <td><bdi class="mono ltr">{{ $o->route ?: ($o->url ?: '—') }}</bdi></td>
                         @if ($onPhone)
                             <td><bdi class="mono ltr">{{ json_decode((string) $o->safe_context, true)['device'] ?? '—' }}</bdi></td>

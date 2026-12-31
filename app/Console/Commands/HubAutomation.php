@@ -848,6 +848,7 @@ class HubAutomation extends Command
                         ->limit(5000)->delete();
                     $n += $gone; $per['error_occurrences'] += $gone;
                 } while ($gone >= 5000);
+                $n += $per['mobile_crashes'] = \App\Support\Ops\AppCrash::forget($oKeep);
             }
             /*
              * ── **حجوزاتُ الذكاءِ المعلَّقة** (المرحلة ٤ · P4-W4) ──
