@@ -18,6 +18,9 @@ final class ErrorTaxonomy
 
     public const SEVERITIES = ['INFO', 'WARNING', 'ERROR', 'HIGH', 'CRITICAL'];
 
+    /** من أين جاء العطل: ما يُعرض ويُرشَّح به في مركز الأخطاء وموجز الصباح */
+    public const KINDS = ['php' => 'استثناء PHP', 'api' => 'خطأ API', 'js' => 'خطأ متصفح', 'app' => 'عطل تطبيق الجوال', 'slow' => 'طلب بطيء'];
+
     /** ترتيبُ الشدّة للفرز والمقارنة */
     public const RANK = ['INFO' => 0, 'WARNING' => 1, 'ERROR' => 2, 'HIGH' => 3, 'CRITICAL' => 4];
 
@@ -93,6 +96,7 @@ final class ErrorTaxonomy
         return match ($kind) {
             'slow' => ['APPLICATION', 'WARNING'],
             'js' => ['APPLICATION', 'INFO'],
+            'app' => ['APPLICATION', 'WARNING'],
             'bulk' => ['APPLICATION', 'ERROR'],
             default => ['UNKNOWN', 'ERROR'],
         };

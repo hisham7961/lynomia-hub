@@ -22,11 +22,11 @@ final class ErrorSnippet
 
     /**
      * المسارُ الحقيقيّ إن كان ملفّاً مقروءاً داخل الجذر، خارجَ `DENY` وبلا جزءٍ نقطيّ — وإلّا `null`.
-     * و`$forModel` يضيّقه إلى `MODEL_ALLOW`، **ويرفض خطأَ `js`** كلَّه: ملفُّه يكتبه أيُّ مستخدمٍ مسجَّل (`jslog`).
+     * و`$forModel` يضيّقه إلى `MODEL_ALLOW`، **ويرفض ما يبلّغ عنه جهازُ القارئ** (`ErrorLog::REPORTED`) كلَّه: ملفُّه يكتبه أيُّ مستخدمٍ مسجَّل.
      */
     public static function realPath(ErrorEvent $e, bool $forModel = false): ?string
     {
-        if ($forModel && $e->kind === 'js') return null;
+        if ($forModel && in_array($e->kind, ErrorLog::REPORTED, true)) return null;
         $path = (string) $e->file;
         $real = $path !== '' ? @realpath($path) : false;
         if ($real === false) return null;
