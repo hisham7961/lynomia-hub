@@ -45,6 +45,16 @@ final class Money
         return ['micro' => (int) ($r->spent ?? 0), 'unknown' => (int) ($r->unknown ?? 0)];
     }
 
+    /** `ofRun` لجولاتٍ معاً @param list<string> $ids @return array<string, array{spent:string, unknown:int, currency:string}> بمعرّف الجولة */
+    public static function ofRuns(array $ids): array
+    {
+        $by = $ids === [] ? collect() : AiUsageEvent::query()->tap(fn ($q) => $q->whereIn('correlation', $ids)->whereNotIn('status', ['released']))->toBase()->groupBy('correlation')->selectRaw('correlation, ' . self::KNOWN)->orderBy('correlation')->get()->keyBy('correlation');
+        $out = [];
+        foreach ($ids as $id) $out[$id] = ['spent' => self::usd((int) ($by[$id]->spent ?? 0)), 'unknown' => (int) ($by[$id]->unknown ?? 0), 'currency' => AiCost::CURRENCY];
+
+        return $out;
+    }
+
     /** ولدفعةٍ من الموظفين معاً @param Collection<int, string> $ids @return array<string, array{micro:int, unknown:int}> */
     private static function knownOf(Collection $ids, ?\Illuminate\Support\Carbon $from = null): array
     {

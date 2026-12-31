@@ -133,22 +133,53 @@ final class Board
         return self::ofTask($u, $r->task_id, $r->id)[0] ?? self::one($u, $r, [], null);
     }
 
-    /** @param array<string, array<string, mixed>> $follow @return array<string, mixed> */
-    private static function one(User $u, AiRun $r, array $follow, ?AiRun $before): array
+    /**
+     * آخرُ جولةٍ في كلِّ مهمّةٍ يراها القارئ، كما في `ofTask`، بقراءةٍ واحدةٍ لها كلِّها.
+     *
+     * @param  list<string>  $taskIds
+     * @return array<string, array{run:AiRun, row:array<string, mixed>}> بمعرّف المهمّة
+     */
+    public static function latest(User $u, array $taskIds): array
     {
-        $open = $r->result !== null && Drafts::readable($u, $r);
-        $no = $r->state === 'review' ? Drafts::cannotDecide($u, $r) : 'حُسمت أو لم تكتمل بعد';
+        $tasks = Drafts::tasks($u, $taskIds);
+        if ($tasks === []) return [];
+        $by = AiRun::query()->with(['deployment.version', 'deployment.office.responsible', 'deployment.company'])->tap(fn ($q) => $q->whereIn('task_id', array_keys($tasks)))->latest('number')->latest('id')->get()->groupBy('task_id');
+        $last = $by->map(fn (Collection $runs) => $runs[0]);
+        $before = $by->map(fn (Collection $runs) => $runs->firstWhere('number', $runs[0]->number - 1));
+        $read = Drafts::readableAmong($u, [...$last->values()->all(), ...$before->filter()->values()->all()]);
+        $said = Reviews::ofMany($last->pluck('id')->all());
+        $wait = $last->filter(fn (AiRun $r) => $r->state === 'review' && isset($read[$r->id]) && ! $said->has($r->id));
+        $names = User::withTrashed()->tap(fn ($q) => $q->whereIn('id', $last->pluck('decided_by')->merge($said->pluck('reviewer_id'))->filter()->unique()->values()))->pluck('name', 'id');
+        $known = ['tasks' => $tasks, 'read' => $read, 'said' => $said, 'makers' => $wait->isEmpty() || ! Reviews::ready() ? [] : Reviews::makers($wait), 'cost' => Money::ofRuns(array_values($last->pluck('id')->all())),
+            'once' => new Once($names->mapWithKeys(fn ($n, $id) => ['name:' . $id => $n])->all())];
+        $follow = FollowUp::ofTasks($u, array_keys($tasks));
+        $out = [];
+        foreach ($last as $task => $r) {
+            $one = self::one($u, $r, $follow, $before[$task], $known);
+            if ($one['can_decide'] || $one['can_return'] || ! self::hides($u, $r->deployment)) $out[(string) $task] = ['run' => $r, 'row' => $one];
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, array<string, mixed>> $follow @param array{tasks?:array<string, Task>, read?:array<string, true>, said?:\Illuminate\Support\Collection<string, \App\Models\AiReview>, makers?:array<string, list<string>>, cost?:array<string, array<string, mixed>>, once?:Once} $known ما قُرئ للدفعة @return array<string, mixed> */
+    private static function one(User $u, AiRun $r, array $follow, ?AiRun $before, array $known = []): array
+    {
+        $once = $known['once'] ?? new Once;
+        $reads = fn (AiRun $x): bool => $x->result !== null && (isset($known['read']) ? isset($known['read'][$x->id]) : Drafts::readable($u, $x));
+        $open = $reads($r);
+        $no = $r->state === 'review' ? Drafts::cannotDecide($u, $r, $open) : 'حُسمت أو لم تكتمل بعد';
         $d = $r->deployment;
         // سببُ الإعادة يُكتب عن مسودةٍ فيها أرقام: يقرؤه من تُفتح له تلك المسودةُ وحدَه
-        $note = $r->note !== null && $before !== null && Drafts::readable($u, $before) ? $r->note : null;
+        $note = $r->note !== null && $before !== null && $reads($before) ? $r->note : null;
 
-        $review = $open && Reviews::ready() ? Reviews::show($u, $r) : null;
+        $review = $open && Reviews::ready() ? Reviews::show($u, $r, isset($known['said']) ? $known['said']->get($r->id) : false, $known['makers'][$r->id] ?? null, $once) : null;
 
-        return self::line($u, $r, Drafts::task($u, $r->task_id)) + ['review' => $review, 'fault' => $open && $r->fault !== null ? Reviews::FAULTS[$r->fault] ?? $r->fault : null, 'deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
+        return self::line($u, $r, isset($known['tasks']) ? $known['tasks'][$r->task_id] ?? null : Drafts::task($u, $r->task_id)) + ['review' => $review, 'fault' => $open && $r->fault !== null ? Reviews::FAULTS[$r->fault] ?? $r->fault : null, 'deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
             'figures_until' => $open ? $r->figures_until?->toDateString() : null, 'followup' => $open ? $follow[$r->id] ?? null : null,
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
-            'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
-            'cost' => $d !== null && Door::seesCost($u, $d) ? Money::ofRun($r->id) : null,
+            'decided_by' => $r->decided_by === null ? null : $once->of('name:' . $r->decided_by, fn () => User::withTrashed()->whereKey($r->decided_by)->value('name')), 'decision_note' => $open ? $r->decision_note : null,
+            'cost' => $d !== null && $once->of('cost:' . $d->id, fn () => Door::seesCost($u, $d)) ? $known['cost'][$r->id] ?? Money::ofRun($r->id) : null,
             'can_decide' => $no === null && ($review['waits'] ?? null) === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => ($r->state === 'blocked' || Orders::waitsForItsTime($r)) && Orders::mayNotRestart($u, $r) === null];
     }
 

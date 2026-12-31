@@ -118,7 +118,9 @@ final class Reviews
         // ولا استثناءَ هنا لمالك: من لا يجد مراجعاً يطفئ طلبَها في مكتبه
         if (($one = TwoPeople::samePerson($u, $makers)) !== null) return ApprovalWords::of($one);
         $over = self::above($makers);
-        $mine = [$me, ...array_filter(self::linked($me), fn (string $id) => TwoPeople::samePerson($u, [$id]) !== null)];
+        $near = self::linked($me);
+        $people = AccountHands::people([$me, ...$near]);
+        $mine = [$me, ...array_filter($near, fn (string $id) => TwoPeople::samePerson($u, [$id], $people) !== null)];
 
         return in_array($me, $over, true) || TwoPeople::samePerson($u, $over) !== null || array_intersect(self::above($mine), $makers) !== [] ? 'أنت مدير أو تابع لمن له يد في هذا العمل، فيراجعه غيرك' : null;
     }
@@ -165,13 +167,14 @@ final class Reviews
         });
     }
 
-    /** ما يُعرض مع المسودة لمن يقرؤها @return array{needed:bool, verdict:?string, verdict_label:?string, fault:?string, note:?string, by:?string, can:bool, waits:?string} */
-    public static function show(User $u, AiRun $r): array
+    /** ما يُعرض مع المسودة لمن يقرؤها @param AiReview|false|null $v ما كُتب عنها إن كان في اليد @param ?list<string> $makers من `makers` @return array{needed:bool, verdict:?string, verdict_label:?string, fault:?string, note:?string, by:?string, can:bool, waits:?string} */
+    public static function show(User $u, AiRun $r, AiReview|false|null $v = false, ?array $makers = null, Once $once = new Once): array
     {
-        $v = self::of($r);
+        if ($v === false) $v = self::of($r);
         $open = $r->state === 'review';
 
         return ['needed' => self::needed($r), 'verdict' => $v?->verdict, 'verdict_label' => $v === null ? null : self::VERDICTS[$v->verdict] ?? $v->verdict, 'fault' => $v?->fault === null ? null : self::FAULTS[$v->fault] ?? $v->fault, 'note' => $v?->note,
-            'by' => $v === null ? null : User::withTrashed()->whereKey($v->reviewer_id)->value('name'), 'can' => $open && $v === null && self::mayNotReview($u, $r, true) === null, 'waits' => $open ? self::waits($u, $r, $v) : null];
+            'by' => $v === null ? null : $once->of('name:' . $v->reviewer_id, fn () => User::withTrashed()->whereKey($v->reviewer_id)->value('name')), 'can' => $open && $v === null && self::mayNotReview($u, $r, true, $makers, $once) === null,
+            'waits' => ! $open ? null : ($v?->verdict !== 'ok' ? self::waits($u, $r, $v) : $once->of('waits:' . (self::needed($r) ? $v->reviewer_id : ''), fn () => self::waits($u, $r, $v)))];
     }
 }

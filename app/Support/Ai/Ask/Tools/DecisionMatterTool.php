@@ -4,11 +4,13 @@ namespace App\Support\Ai\Ask\Tools;
 
 use App\Models\Decision;
 use App\Models\DecisionOption;
+use App\Models\EvidenceLink;
 use App\Models\User;
 use App\Support\Insights\Decisions\Criteria;
 use App\Support\Insights\Decisions\DecisionCase;
 use App\Support\Insights\Decisions\Evidence;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 /** قضيةُ القرار كما كُتبت: خياراتُها وما قيل عن كلٍّ منها، ودليلُها ممّا يراه. لا يكتب فيها ولا يختار */
 final class DecisionMatterTool extends MatterTool
@@ -51,22 +53,54 @@ final class DecisionMatterTool extends MatterTool
                 'ability' => $said('ability', $o->ability), 'market' => $said('reaction', $o->reaction), 'worst_risk' => self::text($o->risk)], fn ($v) => $v !== null && $v !== '');
         }
         $ev = Evidence::read($u, 'decisions', (string) $row->getKey());
-        foreach ($ev['rows']->take(20) as $e) {
+        // إعادةُ الفتح تنسخ أدلّةَ الخيارات إلى جولتها: ما كان لخيارٍ من جولةٍ سابقةٍ لا يُقرأ ثانية
+        $all = $ev['rows']->filter(fn (array $e) => $e['option'] === null || isset($names[(string) $e['option']]))->values();
+        foreach ($all->take(20) as $e) {
             $rows[] = array_filter(['evidence' => Evidence::ROLES[$e['role']] ?? $e['role'], 'kind' => Evidence::KINDS[$e['kind']] ?? 'ملف', 'about_option' => $names[(string) $e['option']] ?? null, 'record' => $e['label'], 'field' => $e['figure']['label'] ?? null, 'value' => $e['figure']['value'] ?? null,
                 'says' => self::text($e['statement']), 'seen_on' => $e['seen_on']?->toDateString(), 'no_longer_holds' => $e['stale']], fn ($v) => $v !== null && $v !== '');
         }
 
-        return ['rows' => $rows, 'note' => 'أرقامُ الخيارات تقديراتٌ كتبها من درس القرار، ولم تُقَس.' . ($ev['withheld'] || $ev['rows']->count() > 20 ? ' وله دليلٌ لا يظهر لك هنا، فلا تقل إنه بلا دليل.' : ''), 'seen' => ['evidence' => self::marks($ev['rows']->take(20))]];
+        return ['rows' => $rows, 'note' => 'أرقامُ الخيارات تقديراتٌ كتبها من درس القرار، ولم تُقَس.' . ($ev['withheld'] || $all->count() > 20 ? ' وله دليلٌ لا يظهر لك هنا، فلا تقل إنه بلا دليل.' : ''), 'seen' => ['evidence' => self::seen($u, $all->take(20))]];
     }
 
-    /** ومن يقرأ الرأيَ يرى كلَّ دليلٍ بُني عليه كما قُرئ */
+    /**
+     * من يقرأ الرأيَ له أن يعرف كلَّ دليلٍ بُني عليه، ولو سُحب بعده أو تغيّر اسمُ أصله: تغيّرُ الدليل لا يدفن رأياً كُتب.
+     * والجولةُ نفسُها لا تبني على ما تغيّر: دليلُها كما قرأته أو تُعاد.
+     */
     public function stillVisible(User $u, array $seen): bool
     {
         $id = (string) ($seen['id'] ?? '');
         if ($this->find($u, $id) === null) return false;
-        $was = array_filter((array) ($seen['evidence'] ?? []), 'is_string');
+        $was = (array) ($seen['evidence'] ?? []);
+        if ($was === []) return true;
+        foreach ($was as $e) if (! is_array($e) || ! isset($e['mark'], $e['kind'])) return false;
+        if (self::digital($u)) return array_diff_assoc(array_column($was, 'mark', 'id'), self::marks(Evidence::read($u, 'decisions', $id)['rows'])) === [];
+        // من المصدر المحفوظ لا من صفِّ الدليل: قد يُمحى الصفُّ ويبقى الرأي
+        $now = Evidence::hidden($u, collect($was)->map(fn (array $e) => (new EvidenceLink)->forceFill(array_intersect_key($e, ['id' => 1, 'kind' => 1, 'source_module' => 1, 'source_id' => 1, 'source_field' => 1])))->values());
+        foreach ($was as $e) if (($hid = $now[(string) $e['id']] ?? null) === null || array_diff($hid, (array) ($e['hid'] ?? [])) !== []) return false;
 
-        return $was === [] || array_diff_assoc($was, self::marks(Evidence::read($u, 'decisions', $id)['rows'])) === [];
+        return true;
+    }
+
+    /** معرّفاتُ ما بُني عليه من الأدلّة @param array<array-key, mixed> $sources `AskMemory::sourcesOf` @return list<string> */
+    public static function evidenceIn(array $sources): array
+    {
+        $out = [];
+        foreach ($sources as $s) if (is_array($s) && ($s['tool'] ?? null) === self::KEY) foreach ((array) ($s['seen']['evidence'] ?? []) as $e) if (is_array($e)) $out[] = (string) ($e['id'] ?? '');
+
+        return array_values(array_filter($out));
+    }
+
+    /** @param Collection<int, array<string, mixed>> $rows @return list<array<string, mixed>> */
+    private static function seen(User $u, Collection $rows): array
+    {
+        $links = EvidenceLink::query()->tap(fn ($q) => $q->whereIn('id', $rows->pluck('id')->all()))->oldest('id')->get();
+        [$marks, $hid] = [self::marks($rows), Evidence::hidden($u, $links)];
+
+        $out = [];
+        foreach ($links as $e) $out[] = ['id' => (string) $e->id, 'mark' => $marks[(string) $e->id], 'kind' => $e->kind, 'source_module' => $e->source_module, 'source_id' => $e->source_id, 'source_field' => $e->source_field, 'hid' => $hid[(string) $e->id] ?? []];
+
+        return $out;
     }
 
     /** @param iterable<array<string, mixed>> $rows @return array<string, string> */

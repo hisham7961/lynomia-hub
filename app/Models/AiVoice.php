@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $deployment_id
  * @property string $task_id
  * @property ?string $asked_by
+ * @property ?string $question
  * @property \Illuminate\Support\Carbon $created_at
  */
 class AiVoice extends Model

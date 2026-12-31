@@ -288,7 +288,7 @@ final class Orders
     {
         $d = $r->deployment;
         if ($d === null || ($no = self::mayNotRestart($u, $r)) !== null) return ['ok' => false, 'why' => $no ?? 'لم يعد هذا الموظف الرقمي موجوداً'];
-        $j = Judge::of($d->id, Acts::DRAFT);
+        $j = Judge::of($d->id, Acts::DRAFT, null, $r);
         if (! $j->ok() && ! $j->pauses()) return ['ok' => false, 'why' => $j->why];
         if (self::waitsForItsTime($r)) {
             if (AiRun::query()->whereKey($r->id)->where('state', 'queued')->update(['why' => null, 'rests' => 0, 'not_before' => null, 'updated_at' => now()]) !== 1) return ['ok' => false, 'why' => 'بدأ العمل قبل لحظة'];
@@ -350,6 +350,8 @@ final class Orders
     public static function cannotReturn(AiRun $r): ?string
     {
         if ($r->deployment === null || $r->deployment->state !== 'active') return 'انتهى عمل هذا الموظف الرقمي. اقبل المسودة، أو اسحب المهمة وأنجزها بنفسك';
+        // جولةُ الإصلاح جولةٌ جديدةٌ من تفويضه
+        if (($no = Mandates::whyNot($r->deployment)) !== null) return $no . '. اقبل المسودة، أو اسحب المهمة، أو يفوّضه المالك من جديد';
 
         return $r->number >= self::MAX_ROUNDS ? 'بلغت هذه المهمة حدّ جولاتها. اسحبها وأنجزها بنفسك' : null;
     }

@@ -45,20 +45,46 @@ final class Mandates
         return self::ready() ? AiMandate::query()->where('deployment_id', $d->id)->where('version_id', (string) $d->version_id)->where('withdrawn_at', null)->where('ends_on', '>=', BusinessDate::today())->latest('written_at')->latest('id')->first() : null;
     }
 
-    /** لماذا لا يعمل بلا تفويض؟ null = دورٌ لا يلزمه، أو له تفويضٌ سارٍ */
-    public static function whyNot(AiDeployment $d): ?string
+    /** لماذا لا يعمل بلا تفويض؟ null = دورٌ لا يلزمه، أو له تفويضٌ سارٍ فيه مكان */
+    public static function whyNot(AiDeployment $d, ?AiRun $run = null): ?string
     {
-        if (! self::needed($d->role_key) || self::live($d) !== null) return null;
-        // القائمُ منها واحدٌ على الأكثر، فإن لم يكن فآخرُ ما سُحب
-        $all = self::ready() ? AiMandate::query()->where('deployment_id', $d->id)->latest('withdrawn_at')->latest('id')->get() : collect();
-        $last = $all->firstWhere('withdrawn_at', null) ?? $all->get(0);
+        return self::whyNotMany([$d], $run)[(string) $d->id] ?? null;
+    }
 
-        return match (true) {
-            $last === null => 'لا يعمل بلا تفويض يكتبه المالك',
-            $last->withdrawn_at !== null => 'سُحب تفويضه',
-            $last->version_id !== $d->version_id => 'تغيّرت شروطه بعد التفويض، فيلزمه تفويض جديد',
-            default => 'انتهى تفويضه في ' . $last->ends_on->toDateString(),
-        };
+    /**
+     * والسؤالُ نفسُه عن كثيرين معاً. و`$run` جولةٌ أخذت مكانَها من قبل، فلا يوقفها أن غيرَها أخذ ما بقي.
+     *
+     * @param  iterable<AiDeployment>  $all
+     * @return array<string, string> بمعرّف من لا يعمل وحدَه
+     */
+    public static function whyNotMany(iterable $all, ?AiRun $run = null): array
+    {
+        $all = collect($all)->filter(fn (AiDeployment $d) => self::needed($d->role_key));
+        if ($all->isEmpty()) return [];
+        // القائمُ منها واحدٌ على الأكثر، فإن لم يكن فآخرُ ما سُحب
+        $by = self::ready() ? AiMandate::query()->tap(fn ($q) => $q->whereIn('deployment_id', $all->pluck('id')->values()))->latest('withdrawn_at')->latest('id')->get()->groupBy('deployment_id') : collect();
+        $last = $all->mapWithKeys(fn (AiDeployment $d) => [(string) $d->id => ($m = $by->get($d->id)) === null ? null : $m->firstWhere('withdrawn_at', null) ?? $m->get(0)]);
+        $used = $last->filter()->isEmpty() ? collect() : AiRun::query()->tap(fn ($q) => $q->whereIn('mandate_id', $last->filter()->pluck('id')->values())->select('mandate_id')->selectRaw('count(*) as n')->groupBy('mandate_id'))->orderBy('mandate_id')->pluck('n', 'mandate_id');
+        $out = [];
+        foreach ($all as $d) {
+            $m = $last[(string) $d->id];
+            $no = match (true) {
+                $m === null => 'لا يعمل بلا تفويض يكتبه المالك',
+                $m->withdrawn_at !== null => 'سُحب تفويضه',
+                $m->version_id !== $d->version_id => 'تغيّرت شروطه بعد التفويض، فيلزمه تفويض جديد',
+                $m->ends_on->toDateString() < BusinessDate::today() => 'انتهى تفويضه في ' . $m->ends_on->toDateString(),
+                $run?->mandate_id !== $m->id && (int) ($used[$m->id] ?? 0) >= $m->rounds => self::full($m),
+                default => null,
+            };
+            if ($no !== null) $out[(string) $d->id] = $no;
+        }
+
+        return $out;
+    }
+
+    private static function full(AiMandate $m): string
+    {
+        return 'بلغ حدّ الجولات في تفويضه (' . $m->rounds . ')';
     }
 
     /**
@@ -70,10 +96,12 @@ final class Mandates
     {
         if (! self::needed($d->role_key)) return null;
         $m = self::live($d);
-        if ($m === null) return self::whyNot($d);
+        if ($m === null) return self::whyNot($d, $r) ?? 'لا يعمل بلا تفويض يكتبه المالك';
+        // يُقرأ بعد القفل: سحبٌ سبقنا إليه يُرى
+        $m = AiMandate::query()->whereKey($m->id)->tap(fn ($q) => $q->lockForUpdate())->first();
+        if ($m === null || $m->withdrawn_at !== null) return 'سُحب تفويضه';
         if ($r->mandate_id === $m->id) return null;
-        AiMandate::query()->whereKey($m->id)->tap(fn ($q) => $q->lockForUpdate())->first(['id']);
-        if (self::used($m) >= $m->rounds) return 'بلغ حدّ الجولات في تفويضه (' . $m->rounds . ')';
+        if (self::used($m) >= $m->rounds) return self::full($m);
         $r->forceFill(['mandate_id' => $m->id])->save();
 
         return null;

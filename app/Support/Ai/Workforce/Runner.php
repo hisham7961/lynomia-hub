@@ -275,7 +275,7 @@ final class Runner
         if ($voice !== null && ($next['kind'] ?? null) === 'think' && ! $steps->contains(fn (AiRunStep $s) => $s->skill === Voices::skillOf($voice) && $s->state === 'done' && ($s->result['ok'] ?? false))) $next = ['stop' => 'لا يقرأ الآن السجل الذي سُئل عنه'];
         if (isset($next['stop'])) return self::end($run, 'blocked', $next['stop']);
 
-        $j = Judge::of($run->deployment_id, $next['act'], $next['skill'] ?? null);
+        $j = Judge::of($run->deployment_id, $next['act'], $next['skill'] ?? null, $run);
         // فعلٌ سمّاه النموذجُ بغير شكله لا يقع ولو جاز مثلُه
         if ($j->ok() && $next['kind'] === 'act') $j = Verdict::no('unknown_act', 'اطلبه بالشكل المذكور وحده');
         if (! $j->ok()) {

@@ -1,7 +1,7 @@
 {{-- صفحةُ المهمّة: جولاتُ الموظف الرقمي عليها ثم اقتراحُه، أو إسنادُها إليه. المتغيّرات: $w (Board::panel)، $follow (اقتراحاتٌ يملك القارئُ قرارَها)، $row --}}
 @if ($w['his'] || $w['runs'])
 <section class="ai-form" aria-labelledby="wf-t"><h3 id="wf-t">عمل الموظف الرقمي</h3>
-    @if ($wfAbout = \App\Support\Ai\Workforce\Voices::about(auth()->user(), (string) $row->id))<p class="tk-hint">{{ $wfAbout['module'] === 'meetings' ? 'ورقة لاجتماع' : 'رأي في قرار' }}: <a href="{{ route('m.show', [$wfAbout['module'], $wfAbout['id']]) }}#voices">{{ $wfAbout['title'] }}</a></p>@endif
+    @if ($wfAbout = \App\Support\Ai\Workforce\Voices::about(auth()->user(), (string) $row->id))<p class="tk-hint">{{ $wfAbout['module'] === 'meetings' ? 'ورقة لاجتماع' : 'رأي في قرار' }}: <a href="{{ route('m.show', [$wfAbout['module'], $wfAbout['id']]) }}#voices">{{ $wfAbout['title'] }}</a>@if ($wfAbout['question']) — {{ $wfAbout['question'] }}@endif</p>@endif
     @foreach ($w['runs'] as $r)@if ($loop->index === 1)<details class="tk-more wf-more"><summary>الجولات السابقة</summary>@endif
         @include('ai.workforce._run', ['r' => $r])
         @if ($loop->last && $loop->index >= 1)</details>@endif @endforeach

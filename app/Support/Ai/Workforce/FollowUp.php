@@ -147,11 +147,19 @@ final class FollowUp implements ActionProposal, JudgedTogether
      */
     public static function ofTask(User $u, string $taskId): array
     {
+        return self::ofTasks($u, [$taskId]);
+    }
+
+    /** @param list<string> $taskIds @return array<string, array{title:string, why:string, state:string, state_label:string, task_id:?string, can_decide:bool}> بمعرّف الجولة */
+    public static function ofTasks(User $u, array $taskIds): array
+    {
+        $all = $taskIds === [] || ! ProposalService::ready() ? collect() : AiProposal::query()->where('kind', self::KIND)->tap(fn ($q) => $q->whereIn('record_id', $taskIds))->oldest('created_at')->oldest('id')->get();
+        $to = Drafts::tasks($u, $all->where('status', 'applied')->pluck('applied_value')->map(strval(...)));
         $out = [];
-        foreach (! ProposalService::ready() ? [] : AiProposal::query()->where('kind', self::KIND)->where('record_id', $taskId)->oldest('created_at')->oldest('id')->get() as $p) {
+        foreach ($all as $p) {
             $d = self::draft($p);
-            $to = $p->status === 'applied' ? Drafts::task($u, (string) $p->applied_value) : null;
-            $out[$d['run']] = ['title' => $d['title'], 'why' => $d['why'], 'state' => (string) $p->status, 'state_label' => self::STATES[$p->status] ?? (string) $p->status, 'task_id' => $to === null ? null : (string) $to->id,
+            $t = $p->status === 'applied' ? $to[(string) $p->applied_value] ?? null : null;
+            $out[$d['run']] = ['title' => $d['title'], 'why' => $d['why'], 'state' => (string) $p->status, 'state_label' => self::STATES[$p->status] ?? (string) $p->status, 'task_id' => $t === null ? null : (string) $t->id,
                 'can_decide' => self::live($p) && ProposalService::canAct($u, $p)];
         }
 

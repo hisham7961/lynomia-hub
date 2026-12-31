@@ -90,11 +90,15 @@ final class Mind
 
         $auth = GovernedCompletion::authorize($as, $profile, AiPurposes::WORKFORCE, $run->id);
         if (! $auth['ok']) return ['ok' => false, 'rest' => false, 'why' => self::word((string) $auth['code'])];
+        // الحكمُ من القاعدة قبل كلِّ محاولةٍ في الخطوة: سحبٌ أو إيقافٌ والأولى في الطريق يمنع الثانية
+        $may = fn (): bool => Judge::of($d->id, Acts::DRAFT, null, $run)->ok();
         $gc = GovernedCompletion::open($profile, ['request_id' => $step->id, 'company_id' => (string) $d->company_id, 'purses' => $purse['purses']] + self::workOf($d, $run) + $auth['gov'],
-            ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in])->forCompany((string) $d->company_id)->carrying($ctx->level());
+            ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in, 'may' => $may])->forCompany((string) $d->company_id)->carrying($ctx->level());
         $res = $gc->call(['messages' => $messages, 'temperature' => 0], $chars);
 
         if (! $res['ok']) {
+            // تعود إلى الصفّ، فتقف عند الحكم بسببه (`Runner::open`)
+            if (! $may()) return ['ok' => false, 'rest' => true, 'until' => now(), 'why' => 'مُنع أثناء العمل'];
             $code = $res['code'];
             // ما يخصّ هذا الردَّ وحدَه يُعاد بجملةٍ تقول ما نقص، ولا يُوقف الجولة
             if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return ['ok' => true, 'said' => ['act' => 'bad', 'tell' => 'ردك السابق لم يُقرأ. أعد كائن JSON واحداً قصيراً.']];
@@ -220,6 +224,7 @@ final class Mind
         $t = fn (?string $s, int $n) => mb_substr(AskContext::neutralize(Redactor::text(trim((string) $s))), 0, $n);
 
         return $t($task->title, 300) . (filled($task->description) ? "\n" . $t($task->description, 2000) : '')
+            . (($ask = Voices::ofTask((string) $task->id)?->question) === null ? '' : "\nوالسؤال: " . $t($ask, 1000))
             . (filled($run->note) ? "\nأُعيدت المسودة السابقة بهذا السبب: " . $t($run->note, 1000) : '');
     }
 

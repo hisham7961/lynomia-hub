@@ -46,7 +46,7 @@ class AiWorkforceVoiceController extends Controller
         $v = Voices::ready() ? AiVoice::query()->find($voice) : null;
         abort_if($v === null || Voices::record($u, $v->module, $v->record_id) === null, 404);
 
-        return $this->said(Voices::adopt($u, $v, (string) $r->input('key')), 'أصبح قراراً باسمك في سجل القرارات.');
+        return $this->said(Voices::adopt($u, $v, is_string($r->input('key')) ? $r->input('key') : ''), 'أصبح قراراً باسمك في سجل القرارات.');
     }
 
     private function employee(User $u, string $id): AiDeployment
@@ -71,6 +71,6 @@ class AiWorkforceVoiceController extends Controller
     {
         $u = $this->user();
 
-        return $this->said(Mandates::withdraw($u, $this->employee($u, $deployment), (string) $r->input('why')), 'سُحب التفويض. لا يعمل من الآن.');
+        return $this->said(Mandates::withdraw($u, $this->employee($u, $deployment), is_string($r->input('why')) ? $r->input('why') : ''), 'سُحب التفويض. لا يعمل من الآن.');
     }
 }

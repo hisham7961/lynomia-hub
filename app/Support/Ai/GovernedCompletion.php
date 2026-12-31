@@ -93,6 +93,7 @@ final class GovernedCompletion
         private int $maxOutput,
         private string $feature,
         private bool $unattended,
+        private ?\Closure $may = null,
     ) {
         $this->baseCompany = $gov['company_id'] ?? null;
         $this->level = Sensitivity::feature($feature);
@@ -200,8 +201,8 @@ final class GovernedCompletion
      * **يفتح رحلةً واحدةً للطلبِ المنطقيِّ كلِّه.**
      *
      * @param  array  $gov   سياقُ `AiGovernance::context(...)` — أو `[]` في اختباراتِ عقدٍ بلا مستخدم
-     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float, unattended?: bool}  $opts
-     *         `unattended`: جولةٌ لا ينتظر جوابَها أحد (`grade`)
+     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float, unattended?: bool, may?: \Closure(): bool}  $opts
+     *         `unattended`: جولةٌ لا ينتظر جوابَها أحد (`grade`)، و`may`: أما زال له أن ينادي؟ يُسأل قبل كلِّ محاولةٍ لا عند الفتح
      */
     public static function open(AiProfile $profile, array $gov, array $opts): self
     {
@@ -216,7 +217,7 @@ final class GovernedCompletion
             'gate'       => self::gate($gov, Sensitivity::feature($feature)),
         ]);
 
-        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false));
+        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false), $opts['may'] ?? null);
     }
 
     /** الحاكمُ عند كلِّ نموذج: السياسةُ أوّلاً، ثم سقفُ المزوّد لدرجة ما يُرسَل (`AiRouteRun::refusal`) */
@@ -372,6 +373,9 @@ final class GovernedCompletion
             if ($this->calls >= $this->maxCalls) {
                 return $this->fail($stepFailure ?? AskFailures::TOOL_BUDGET);
             }
+
+            // إذنُ صاحبه قد يُسحب والنداءُ الأوّلُ في الطريق: لا إعادةَ ولا احتياطَ بعده
+            if ($this->may !== null && ! ($this->may)()) return $this->fail($this->lastFailure = AskFailures::POLICY_DENIED);
 
             // وحدُّ السياسةِ لنداءاتِ الطلبِ يُفرَض هنا — كان يُحسَب ويُعرَض ولا يقرؤه أحد
             $this->companyOnly = false;

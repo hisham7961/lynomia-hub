@@ -138,10 +138,14 @@ class MandateTest extends DigitalCase
     {
         $d = $this->officer();
         $this->ok($d, ['rounds' => '1']);
-        $this->reviewed($d);
-        $t = $this->given($d, 'ثانية');
+        // أُسندتا معاً وفي تفويضه مكانٌ واحد. وبعد بلوغ الحدّ لا يُسند إليه أصلاً (مراجعة ٦ج)
+        [$a, $b] = [$this->given($d), $this->given($d, 'ثانية')];
         Runner::tick();
-        $this->assertStringContainsString('حدّ الجولات', (string) $this->run1($t)->why);
+        Runner::tick();
+        $by = collect([$this->run1($a), $this->run1($b)])->keyBy('state');
+        $this->assertEqualsCanonicalizing(['review', 'blocked'], $by->keys()->all());
+        $this->assertStringContainsString('حدّ الجولات', (string) $by['blocked']->why);
+        $this->assertStringContainsString('حدّ الجولات', (string) (Orders::give($this->lead->fresh(), $d, 'ثالثة')['why'] ?? ''));
 
         $this->ok($d, ['until' => '2026-12-31']);
         $this->assertTrue(Judge::of($d->id, Acts::DRAFT)->ok());

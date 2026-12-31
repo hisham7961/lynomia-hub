@@ -6,6 +6,7 @@ use App\Models\AiDeployment;
 use App\Models\AiRun;
 use App\Models\AiVoice;
 use App\Models\Decision;
+use App\Models\EvidenceLink;
 use App\Models\Meeting;
 use App\Models\User;
 use App\Support\Ai\Ask\Tools\DecisionMatterTool;
@@ -46,7 +47,7 @@ final class Voices
 
     public static function ready(): bool
     {
-        return SchemaCache::hasTable('ai_voices');
+        return SchemaCache::hasColumn('ai_voices', 'question');
     }
 
     /** السجلُّ ممّا يراه القارئ @return Decision|Meeting|null */
@@ -110,14 +111,16 @@ final class Voices
     private static function seat(User $u, string $module, Model $row, array $ids, int $each, ?string $project, string $ask): array
     {
         return DB::transaction(function () use ($u, $module, $row, $ids, $each, $project, $ask) {
-            $row->newQuery()->whereKey($row->getKey())->tap(fn ($q) => $q->lockForUpdate())->first(['id']);
+            // الحالُ يُقرأ بعد القفل: قرارٌ اعتُمد أو اجتماعٌ أُلغي في هذه اللحظة لا يُسأل عنه
+            $now = $row->newQuery()->whereKey($row->getKey())->tap(fn ($q) => $q->lockForUpdate())->first();
+            if ($now === null || ($no = self::closed($module, $now)) !== null) return ['ok' => false, 'why' => $no ?? 'هذا السجل خارج ما تراه'];
             if (self::busy($module, (string) $row->getKey(), $ids)) return ['ok' => false, 'why' => 'أحدهم سُئل عنه ولم يُحسم ما كتبه بعد'];
             $session = (string) Str::uuid();
             $round = $module === 'decisions' ? DecisionCase::current((string) $row->getKey())?->round : null;
             foreach ($ids as $id) {
-                $r = Orders::give($u, AiDeployment::query()->findOrFail($id), self::TITLES[$module] . ' — ' . BusinessDate::today(), self::ASKS[$module] . ($ask === '' ? '' : "\n\nوالسؤال: " . $ask), null, $project, $each);
+                $r = Orders::give($u, AiDeployment::query()->findOrFail($id), self::TITLES[$module] . ' — ' . BusinessDate::today(), self::ASKS[$module], null, $project, $each);
                 if (! $r['ok'] || ! isset($r['task'])) throw new \DomainException((string) ($r['why'] ?? 'تعذّر الإسناد'));
-                AiVoice::create(['module' => $module, 'record_id' => (string) $row->getKey(), 'company_id' => (string) $row->getAttribute('company_id'), 'session_id' => $session, 'round' => $round, 'deployment_id' => $id, 'task_id' => (string) $r['task']->id, 'asked_by' => $u->id]);
+                AiVoice::create(['module' => $module, 'record_id' => (string) $row->getKey(), 'company_id' => (string) $row->getAttribute('company_id'), 'session_id' => $session, 'round' => $round, 'deployment_id' => $id, 'task_id' => (string) $r['task']->id, 'asked_by' => $u->id, 'question' => $ask === '' ? null : $ask]);
             }
             hub_audit(self::AUDIT_ASK, $module, (string) $row->getKey(), null, ['after' => ['session' => $session, 'asked' => count($ids)]]);
 
@@ -153,22 +156,36 @@ final class Voices
 
     // ── ما يُعرض ──
 
+    /** السؤالُ يقول ما في السجلّ: لمن يراه ويرى ما كُتب فيه */
+    private static function question(User $u, AiVoice $v): ?string
+    {
+        foreach ($v->module === 'decisions' ? ['title', 'reason'] : ['title', 'agenda'] as $f) if (hub_field_mode($u, $v->module, $f) === 'hide') return null;
+
+        return $v->question;
+    }
+
     /**
      * أقوالُهم في هذا السجلّ بعين القارئ، الأحدثُ أوّلاً. ومن لا يرى المهمّةَ لا يُقال له إنها موجودة.
      *
-     * @return list<array{id:string, name:?string, at:string, round:?int, run:array<string, mixed>, lines:list<array{text:string, key:string, adopted:bool}>}>
+     * @return list<array{id:string, name:?string, at:string, round:?int, question:?string, changed:bool, run:array<string, mixed>, lines:list<array{text:string, key:string, adopted:bool, bare:bool}>, long:int}> `changed` سُحب دليلٌ بُني عليه، و`long` سطورٌ أطولُ من أن تُقرّ
      */
     public static function of(User $u, string $module, Model $row): array
     {
         if (! self::ready() || self::record($u, $module, (string) $row->getKey()) === null) return [];
         $out = [];
-        $adopts = $module === 'meetings' && self::mayNotAdopt($u) === null;
+        $adopts = $module === 'meetings' && self::closed($module, $row) === null && self::mayNotAdopt($u) === null;
         $made = $adopts ? Decision::query()->where('meeting_id', $row->getKey())->oldest('id')->pluck('title')->flip()->all() : [];
-        foreach (AiVoice::query()->where('module', $module)->where('record_id', $row->getKey())->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get() as $v) {
-            $run = Board::ofTask($u, $v->task_id)[0] ?? null;
+        $all = AiVoice::query()->where('module', $module)->where('record_id', $row->getKey())->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get();
+        $runs = $all->isEmpty() ? [] : Board::latest($u, array_values($all->pluck('task_id')->all()));
+        $built = array_map(fn (array $x) => $x['row']['draft'] === null ? [] : DecisionMatterTool::evidenceIn((array) $x['run']->result_sources), $module === 'decisions' ? $runs : []);
+        $ids = array_values(array_unique(array_merge([], ...array_values($built))));
+        $live = $ids === [] ? [] : EvidenceLink::query()->tap(fn ($q) => $q->whereIn('id', $ids))->where('withdrawn_at', null)->oldest('id')->pluck('id')->map(strval(...))->all();
+        foreach ($all as $v) {
+            $run = $runs[$v->task_id]['row'] ?? null;
             if ($run === null) continue;
-            $lines = $adopts && $run['draft'] !== null && ($run['review']['waits'] ?? null) === null && in_array($run['state'], ['review', 'accepted'], true) ? array_map(fn (string $s) => ['text' => $s, 'key' => self::key($s), 'adopted' => isset($made[$s])], self::lines((string) $run['draft'])) : [];
-            $out[] = ['id' => $v->id, 'name' => $run['deployment']['name'] ?? null, 'at' => $v->created_at->toIso8601String(), 'round' => $v->round, 'run' => $run, 'lines' => $lines];
+            $said = $adopts && $run['draft'] !== null && ($run['review']['waits'] ?? null) === null && in_array($run['state'], ['review', 'accepted'], true) ? self::lines((string) $run['draft']) : ['lines' => [], 'long' => 0];
+            $lines = array_map(fn (array $s) => ['text' => $s['text'], 'key' => self::key($s['text']), 'adopted' => isset($made[$s['text']]), 'bare' => $s['bare']], $said['lines']);
+            $out[] = ['id' => $v->id, 'name' => $run['deployment']['name'] ?? null, 'at' => $v->created_at->toIso8601String(), 'round' => $v->round, 'question' => self::question($u, $v), 'changed' => array_diff($built[$v->task_id] ?? [], $live) !== [], 'run' => $run, 'lines' => $lines, 'long' => $said['long']];
         }
 
         return $out;
@@ -192,13 +209,13 @@ final class Voices
         return ['voices' => self::of($u, $module, $row), 'who' => $who, 'projects' => $own ? [] : $projects, 'needs_project' => ! $own && Orders::needsProject(), 'why' => $why];
     }
 
-    /** لمن يقرأ المهمّة: السجلُّ الذي سُئل عنه إن رآه @return array{module:string, id:string, title:string}|null */
+    /** لمن يقرأ المهمّة: السجلُّ الذي سُئل عنه إن رآه @return array{module:string, id:string, title:string, question:?string}|null */
     public static function about(User $u, string $taskId): ?array
     {
         $v = self::ofTask($taskId);
         $row = $v === null ? null : self::record($u, $v->module, $v->record_id);
 
-        return $v === null || $row === null ? null : ['module' => $v->module, 'id' => $v->record_id, 'title' => hub_field_mode($u, $v->module, 'title') === 'hide' ? (string) (hub_mod($v->module)['label'] ?? '') : (string) $row->getAttribute('title')];
+        return $v === null || $row === null ? null : ['module' => $v->module, 'id' => $v->record_id, 'title' => hub_field_mode($u, $v->module, 'title') === 'hide' ? (string) (hub_mod($v->module)['label'] ?? '') : (string) $row->getAttribute('title'), 'question' => self::question($u, $v)];
     }
 
     // ── ما يصير قراراً ──
@@ -219,31 +236,40 @@ final class Voices
         if (! $m instanceof Meeting) return ['ok' => false, 'why' => 'هذا الاجتماع خارج ما تراه'];
 
         return DB::transaction(function () use ($u, $v, $m, $key) {
-            Meeting::query()->whereKey($m->id)->tap(fn ($q) => $q->lockForUpdate())->first(['id']);
+            $m = Meeting::query()->whereKey($m->id)->tap(fn ($q) => $q->lockForUpdate())->first();
+            if ($m === null || ($no = self::closed('meetings', $m)) !== null) return ['ok' => false, 'why' => $no ?? 'هذا الاجتماع خارج ما تراه'];
             $r = AiRun::query()->with('deployment')->where('task_id', $v->task_id)->latest('number')->latest('id')->first();
             if ($r === null || ! in_array($r->state, ['review', 'accepted'], true) || ! Drafts::readable($u, $r)) return ['ok' => false, 'why' => 'لا ورقة هنا تراها الآن'];
-            $line = array_values(array_filter(self::lines((string) $r->result), fn (string $s) => hash_equals(self::key($s), $key)))[0] ?? null;
+            $said = array_values(array_filter(self::lines((string) $r->result)['lines'], fn (array $s) => hash_equals(self::key($s['text']), $key)))[0] ?? null;
+            $line = $said['text'] ?? null;
             if (Reviews::unchecked([$r]) !== []) return ['ok' => false, 'why' => 'تنتظر الورقة مراجعة مستقلة قبل أن يُقرّ منها شيء'];
             if ($line === null) return ['ok' => false, 'why' => 'تغيّرت الورقة بعد أن قرأتها. حدّث الصفحة'];
             if (Decision::query()->where('meeting_id', $m->id)->where('title', $line)->exists()) return ['ok' => false, 'why' => 'أُقرّ من قبل'];
             $d = Decision::create(['title' => $line, 'meeting_id' => $m->id, 'project_id' => $m->project_id, 'company_id' => $m->company_id, 'client_id' => $m->client_id, 'date' => BusinessDate::today(), 'status' => 'لم يبدأ',
-                'owner_id' => $u->id, 'notes' => 'اقترحه «' . ($r->deployment->name ?? 'موظف رقمي') . '» (موظف رقمي) وأقرّه ' . $u->name]);
+                'owner_id' => $u->id, 'notes' => 'اقترحه «' . ($r->deployment->name ?? 'موظف رقمي') . '» (موظف رقمي) ' . ($said['bare'] ? 'بلا مصدر ' : '') . 'وأقرّه ' . $u->name]);
             hub_audit(self::AUDIT_ADOPT, 'decisions', (string) $d->id, $line, ['after' => ['meeting' => $m->id, 'run' => $r->id]]);
 
             return ['ok' => true];
         });
     }
 
-    /** سطورُ الورقة بلا مراجعها ووسومها، وما ليس قولاً (عنوانٌ ينتهي بنقطتين) يُترك @return list<string> */
+    /**
+     * سطورُ الورقة بلا مراجعها، وما ليس قولاً (عنوانٌ ينتهي بنقطتين) يُترك. وعلامةُ القائمة تُرفع وبعدها فراغ: «12.500» و«-3000» رقمان.
+     *
+     * @return array{lines:list<array{text:string, bare:bool}>, long:int}
+     */
     private static function lines(string $text): array
     {
         $out = [];
+        $long = 0;
         foreach (preg_split('/\R+/u', $text) ?: [] as $l) {
-            $s = trim((string) preg_replace(['/\s*\[#\d{1,3}\]/u', '/\s*' . preg_quote(Mind::NO_SOURCE, '/') . '/u', '/^\s*(?:[-*•–#]+|\d{1,2}[.)])\s*/u'], '', $l));
-            if (mb_strlen($s) >= 5 && mb_strlen($s) <= self::LINE && preg_match('/[:：]$/u', $s) !== 1) $out[$s] = $s;
+            $s = trim((string) preg_replace(['/\s*\[#\d{1,3}\]/u', '/\s*' . preg_quote(Mind::NO_SOURCE, '/') . '/u', '/^\s*(?:[-*•–#]+(?:\s+|(?=\p{L}))|\p{Nd}{1,2}[.)]\s+)/u'], '', $l));
+            if (mb_strlen($s) < 5 || preg_match('/[:：]$/u', $s) === 1) continue;
+            if (mb_strlen($s) > self::LINE) $long++;
+            else $out[$s] = ['text' => $s, 'bare' => str_contains($l, Mind::NO_SOURCE)];
         }
 
-        return array_values($out);
+        return ['lines' => array_values($out), 'long' => $long];
     }
 
     private static function key(string $line): string

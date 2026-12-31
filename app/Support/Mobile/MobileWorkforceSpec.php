@@ -56,7 +56,8 @@ final class MobileWorkforceSpec
         $null = ['nullable' => true];
         $once = ['params' => ['Idempotency-Key']];
         $voices = $obj(['voices' => $arr($obj(['id' => $s, 'name' => $sN, 'at' => $s, 'case_round' => $i + $null + ['description' => 'جولةُ القرار التي سُئل عنها'], 'round' => $ref('OpsWorkforceRound'),
-            'lines' => $arr($obj(['text' => $s, 'key' => $s, 'adopted' => $b]) + ['description' => 'ما اقترحه لاجتماع، لمن يملك إقرارَه'])])), 'who' => $arr($who), 'projects' => $arr($who), 'needs_project' => $b, 'why' => $sN]);
+            'lines' => $arr($obj(['text' => $s, 'key' => $s, 'adopted' => $b, 'bare' => $b + ['description' => 'قولٌ بلا مصدر']]) + ['description' => 'ما اقترحه لاجتماع، لمن يملك إقرارَه']), 'long' => $i + ['description' => 'سطورٌ أطولُ من أن تُقرّ'],
+            'question' => $sN + ['description' => 'ما سُئل عنه بعينه'], 'changed' => $b + ['description' => 'سُحب دليلٌ بُني عليه الرأي']])), 'who' => $arr($who), 'projects' => $arr($who), 'needs_project' => $b, 'why' => $sN]);
 
         return [
             'mobile.ops.workforce' => $op('الموظفون الرقميون: من هم ومن المسؤول وماذا يعملون الآن وكلفتُهم، وما ينتظر قرار القارئ، والإيقافاتُ القائمة',

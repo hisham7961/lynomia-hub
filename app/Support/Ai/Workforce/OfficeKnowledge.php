@@ -111,10 +111,18 @@ final class OfficeKnowledge
     private static function hands(iterable $articles): array
     {
         $all = collect($articles);
-        $by = $all->isEmpty() || ! SchemaCache::hasTable('record_versions') ? collect() : RecordVersion::query()->where('module', 'kb')->tap(fn ($q) => $q->whereIn('record_id', $all->pluck('id')->all())->whereNotNull('changed_by')->select(['record_id', 'changed_by'])->distinct())
-            ->orderBy('record_id')->orderBy('changed_by')->get()->groupBy('record_id');
+        $by = $was = [];
+        // نشرُه أو أرشفتُه ليس كتابةً فيه: يُعدّ من غيّر العنوانَ أو النص
+        foreach ($all->isEmpty() || ! SchemaCache::hasTable('record_versions') ? [] : RecordVersion::query()->where('module', 'kb')->tap(fn ($q) => $q->whereIn('record_id', $all->pluck('id')->all())->select(['record_id', 'version', 'changed_by', 'snapshot']))
+            ->orderBy('record_id')->orderBy('version')->cursor() as $v) {
+            [$title, $body] = [$v->snapshot['title'] ?? null, (string) ($v->snapshot['body'] ?? '')];
+            // لقطةٌ قديمةٌ قُصّ نصُّها لا تقول إنه لم يتغيّر
+            $now = mb_strlen($body) === 301 && str_ends_with($body, '…') ? null : md5((string) json_encode([$title, $body]));
+            if ($v->changed_by !== null && ($now === null || ($was[$v->record_id] ?? null) !== $now)) $by[(string) $v->record_id][] = (string) $v->changed_by;
+            $was[$v->record_id] = $now;
+        }
 
-        return $all->mapWithKeys(fn (KbArticle $a) => [(string) $a->id => array_values(array_unique(array_filter(array_map(strval(...), [$a->created_by, $a->updated_by, $a->owner_id, ...($by[(string) $a->id] ?? collect())->pluck('changed_by')->all()]))))])->all();
+        return $all->mapWithKeys(fn (KbArticle $a) => [(string) $a->id => array_values(array_unique(array_filter(array_map(strval(...), [$a->created_by, $a->updated_by, $a->owner_id, ...$by[(string) $a->id] ?? []]))))])->all();
     }
 
     /** المقالُ لا يعتمده من كتبه: المالكُ وحدَه يفعل، ويُسجَّل @param list<string> $by @param array<string, User>|null $people */
