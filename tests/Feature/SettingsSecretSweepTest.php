@@ -212,8 +212,9 @@ class SettingsSecretSweepTest extends TestCase
 
         $empty = $count();
 
+        // وعتبةُ «طلبٌ بطيء» تبقى كما رفعها `seedCore`: افتراضُها يزيد استعلاماتِ الشاشة تسجيلَ بطئها
         $writable = array_values(array_filter(Settings::exposedKeys(), fn ($k) => ! Settings::isSecret($k)
-            && ! Settings::isReadonly($k) && (string) (Settings::entry($k)['type'] ?? '') !== 'img'));
+            && ! Settings::isReadonly($k) && (string) (Settings::entry($k)['type'] ?? '') !== 'img' && $k !== 'ops.slow_ms'));
 
         // عشرةُ صفوفٍ بتاريخها…
         $write = function (array $keys): void {

@@ -77,6 +77,12 @@ class User extends Authenticatable
                 \App\Support\Security\PasswordHistory::record($u);
             }
         });
+
+        // حسابٌ أُوقف أو حُذف — من أيِّ مسار — يُغلق كلُّ ما فُتح باسمه، فلا يعود حيّاً إن أُعيد تفعيله
+        static::updated(function (self $u): void {
+            if ($u->wasChanged('status') && ! $u->isActive()) \App\Support\Security\Sessions::closeAll($u, 'إيقافُ الحساب');
+        });
+        static::deleted(fn (self $u) => \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب'));
     }
 
     /* ────────── الحالة: تطبيعٌ عند الكتابة وحكمٌ موحّد عند القراءة (F31) ────────── */
@@ -115,6 +121,13 @@ class User extends Authenticatable
     public function isSuspended(): bool
     {
         return ! $this->isActive();
+    }
+
+    /** أيدخل صاحبُه اليوم؟ نشطٌ لم يُحذف ولم تنتهِ مدّتُه. وما لا يدخل لا يُرسَل إليه */
+    public function isOpen(): bool
+    {
+        return $this->deleted_at === null && $this->isActive()
+            && ! ($this->expires_at && now()->toDateString() > substr((string) $this->expires_at, 0, 10));
     }
 
     /**

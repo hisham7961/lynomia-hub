@@ -163,8 +163,9 @@ static::created(function (self $n) {
   `(provider, token)` هو الحاجزُ الأخير تحت التسابق.
 - **الإبطالُ لي وحدي (لا IDOR):** `PushService::revoke()` مقصورٌ على `user_id = auth()->id()`
   (`PushService.php:282-292`) — يعيد ٠ حين لا رمزَ لي بهذه القيمة (لا كشفَ وجودِ رمزِ سواي).
-- **الخروجُ/الخروجُ الشامل/إلغاءُ الجلسة يُبطلان رموزَ الدفع:** `MobileAuthController::logout`
-  (`revokePushTokensForInstallation`) و`logoutAll` — فيتوقّف التسليمُ فوراً.
+- **كلُّ ما يُنهي جلسةَ هاتفٍ يُسكت إشعاراتِه** (`PushService::silence` من `MobileSessionService`): الخروجُ والخروجُ
+  الشامل، وإلغاءُ جلسةٍ من «جلساتي» أو من مركز المنصّة، و«إنهاء كل الجلسات» من الويب، وتغييرُ الكلمة، وإيقافُ
+  الحساب وحذفُه. ومن انتهت مدّةُ حسابه لا يُرسَل إليه (`User::isOpen`).
 - الردُّ لا يعيد نصَّ الرمزِ قطّ (`tokenShape` · `MobilePushController.php:245`) — معرّفُ الصفِّ وبياناتُه فقط.
 
 ---

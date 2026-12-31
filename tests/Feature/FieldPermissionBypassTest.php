@@ -111,7 +111,7 @@ class FieldPermissionBypassTest extends TestCase
             ->orderBy('version')->first();
         $this->assertNotNull($v, 'لا نسخ محفوظة');
 
-        $this->actingAs($this->clerk)->post("/m/hr/{$this->emp->id}/restore/{$v->version}");
+        $this->actingAs($this->clerk)->from('/')->post("/m/hr/{$this->emp->id}/versions/{$v->version}")->assertRedirect('/');
 
         $this->assertEquals(1500, Employee::find($this->emp->id)->salary,
             'استعادة نسخةٍ كتبت راتباً لا يملك المستخدم رؤيته فضلاً عن كتابته');

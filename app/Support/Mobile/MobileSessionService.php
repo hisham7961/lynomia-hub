@@ -95,8 +95,9 @@ class MobileSessionService
      *  • `['result'=>'reuse','family_id'=>string]` — رمزٌ مُدوَّرٌ أُعيد استعمالُه:
      *    **العائلةُ أُبطِلت هنا**؛ على المُنادي رصدُه (SecurityRadar + REFRESH_TOKEN_INVALID).
      *  • `['result'=>'invalid']` — رمزٌ لا يُعرَف أو انتهى (لا هجومَ ⇒ لا إبطالَ عائلة).
+     *  • `['result'=>'ended','user_id'=>string]` — جلسةٌ أنهاها أحدٌ ولم يستهلكها تدوير: هاتفٌ يحاول بعد إخراجه، لا هجوم.
      *
-     * @return array{result:string,session?:MobileSession,access?:string,refresh?:string,family_id?:string}
+     * @return array{result:string,session?:MobileSession,access?:string,refresh?:string,family_id?:string,user_id?:string}
      */
     public static function rotate(string $refreshPlain,
                                   ?string $ip = null, ?string $appVersion = null, ?string $platform = null): array
@@ -118,7 +119,11 @@ class MobileSessionService
             return ['result' => 'invalid'];
         }
 
-        // صفٌّ بالتجزئة نفسِها لكنه مُبطَل ⇒ رمزٌ استُهلك بالتدوير ثم أُعيد ⇒ إعادةٌ
+        // صفٌّ بالتجزئة نفسِها لكنه مُبطَل ⇒ رمزٌ استُهلك بالتدوير ثم أُعيد ⇒ إعادةٌ. ودليلُ الاستهلاك صفٌّ خلَفه:
+        // فمن أنهى المالكُ جلستَه أو غيّر كلمتَه لا يُنذَر بهجومٍ حين يفتح هاتفَه.
+        if ($row->revoked_at && ! MobileSession::where('prev_refresh_hash', $h)->exists()) {
+            return ['result' => 'ended', 'user_id' => (string) $row->user_id];
+        }
         if ($row->revoked_at) {
             self::revokeFamily($row->family_id, 'إعادةُ استخدامِ رمزِ تحديثٍ مُبطَل');
 
@@ -157,7 +162,10 @@ class MobileSessionService
         return ['result' => 'rotated', 'session' => $next, 'access' => $access, 'refresh' => $refresh];
     }
 
-    /** إبطالُ جلسةٍ واحدة (خروج / إلغاءٌ من «جلساتي») — ناعمٌ يُبقي الشاهد */
+    /**
+     * إبطالُ جلسةٍ واحدة (خروج / إلغاءٌ من «جلساتي») — ناعمٌ يُبقي الشاهد. وإشعاراتُ هاتفها تسكت معها: تُرسَل إلى
+     * عنوانه بلا سؤاله، فتبقى تصل من بيده الهاتف. إلا هاتفاً دخل من جديدٍ بعدها، فإشعاراتُه لجلسته الأحدث.
+     */
     public static function revokeSession(MobileSession $session, string $reason): void
     {
         if ($session->revoked_at) return;
@@ -165,12 +173,18 @@ class MobileSessionService
             'revoked_at'     => now(),
             'revoked_reason' => hub_fit($reason, 160),
         ])->save();
+        $again = MobileSession::where('user_id', $session->user_id)->where('installation_id', $session->installation_id)
+            ->whereKeyNot($session->id)->whereNull('revoked_at')->where('refresh_expires_at', '>', now())
+            ->where('created_at', '>=', $session->created_at)->exists();
+        if (! $again) PushService::silence((string) $session->user_id, (string) $session->installation_id);
     }
 
-    /** إبطالُ كلِّ جلسات المستخدم (logout-all / حدثٌ أمنيّ) */
-    public static function revokeAllForUser(User $user, string $reason): void
+    /** إبطالُ كلِّ جلسات المستخدم (logout-all / حدثٌ أمنيّ) وإسكاتُ هواتفه. يعيد عددَ ما أُنهي */
+    public static function revokeAllForUser(User $user, string $reason): int
     {
-        MobileSession::where('user_id', $user->id)->whereNull('revoked_at')
+        PushService::silence((string) $user->id);
+
+        return MobileSession::where('user_id', $user->id)->whereNull('revoked_at')
             ->update([
                 'revoked_at'     => now(),
                 'revoked_reason' => hub_fit($reason, 160),
@@ -181,6 +195,8 @@ class MobileSessionService
     /** إبطالُ عائلةٍ كاملة (كشفُ إعادةِ رمزِ التحديث) */
     public static function revokeFamily(string $familyId, string $reason): void
     {
+        $phone = MobileSession::where('family_id', $familyId)->whereNull('revoked_at')->orderBy('id')->first(['user_id', 'installation_id']);
+        if ($phone) PushService::silence((string) $phone->user_id, (string) $phone->installation_id);
         MobileSession::where('family_id', $familyId)->whereNull('revoked_at')
             ->update([
                 'revoked_at'     => now(),
