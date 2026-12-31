@@ -70,6 +70,12 @@ final class CompanyGrants
         return $mine[0] ?? null;
     }
 
+    /** أيُعرض عليه «جديد» في هذه الوحدة؟ من لا شركةَ له الآن يُردّ عند الحفظ (`ModuleTenancy::inheritCompany`)، فلا يُدعى إليه */
+    public static function mayAdd(?User $u, string $module): bool
+    {
+        return hub_can($u, $module, 'a') && ($module === 'companies' || ! hub_company_col($module) || hub_company_ids($u) !== []);
+    }
+
     /** ما يُقال لمن لا شركةَ له الآن: متى تُفتح له إن كان لها موعد، وإلا فلماذا أُغلقت */
     public static function none(?User $u): string
     {

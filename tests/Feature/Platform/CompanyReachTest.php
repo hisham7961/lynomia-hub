@@ -123,10 +123,14 @@ class CompanyReachTest extends TestCase
         $this->assertSame([], (array) $all->companies);
         $this->post(route('users.store'), $this->form('bad@t.local', ['company_reach' => 'every']))->assertSessionHasErrors('company_reach');
 
+        $this->role->update(['matrix' => ['fin' => ['v' => 1, 'a' => 1]]]);
         $u = User::where('email', 'none@t.local')->first();
         $u->forceFill(['must_change_password' => false])->save();
-        $this->actingAs($u)->get('/m/fin')->assertOk()->assertDontSee('INV-A')->assertDontSee('INV-B')->assertSee('لم تُحدَّد لحسابك شركةٌ بعد');
-        $this->actingAs($all->forceFill(['must_change_password' => false]))->get('/m/fin')->assertOk()->assertSee('INV-A')->assertSee('INV-B');
+        $this->actingAs($u)->get('/m/fin')->assertOk()->assertDontSee('INV-A')->assertDontSee('INV-B')->assertSee('لم تُحدَّد لحسابك شركةٌ بعد')
+            ->assertDontSee(route('m.create', 'fin'))->assertDontSee(route('m.import', 'fin'));   // ولا زرَّ يُردّ عليه
+        $this->assertTrue(hub_can($u, 'fin', 'a'), 'دورُه يضيف');
+        $this->get('/m/fin/board')->assertOk()->assertDontSee(route('m.create', 'fin'));
+        $this->actingAs($all->fresh()->forceFill(['must_change_password' => false]))->get('/m/fin')->assertOk()->assertSee('INV-A')->assertSee('INV-B')->assertSee(route('m.create', 'fin'));
     }
 
     public function test_who_does_not_see_all_cannot_grant_all(): void

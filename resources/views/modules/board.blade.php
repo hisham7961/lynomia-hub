@@ -2,7 +2,7 @@
 @section('title', 'كانبان — ' . $def['label'])
 @section('content')
 @php
-    $canAdd = hub_can(auth()->user(), $module, 'a');
+    $canAdd = \App\Support\Access\CompanyGrants::mayAdd(auth()->user(), $module);
     $today = now()->toDateString();
     // مفتاح حقل الحالة (قد يخالف اسم العمود) — به تُبنى رابط التعبئة المسبقة لزر ＋
     $statusKey = collect($def['fields'] ?? [])->firstWhere('col', $statusCol)['key'] ?? $statusCol;

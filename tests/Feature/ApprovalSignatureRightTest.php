@@ -118,7 +118,7 @@ class ApprovalSignatureRightTest extends TestCase
         [$mine, $other] = [Company::create(['name_ar' => 'شركة النخيل']), Company::create(['name_ar' => 'شركة الصفصاف'])];
         $this->boss->forceFill(['companies' => [$other->id]])->save();
         $this->assertSame('معلّق', $this->sign($this->request(['company_id' => $mine->id]), $this->writer, 'boss@test.local'), 'اعتمد طلبَ شركةٍ خارج نطاقه');
-        $this->boss->forceFill(['companies' => null, 'status' => 'موقوف'])->save();
+        $this->boss->forceFill(['companies' => null, 'company_reach' => 'all', 'status' => 'موقوف'])->save();
         $this->assertSame('معلّق', $this->sign($this->request(), $this->writer, 'boss@test.local'), 'اعتمد بحسابٍ موقوف');
         $this->boss->forceFill(['status' => 'نشط', 'expires_at' => now()->subDays(2)->toDateString()])->save();
         $this->assertSame('معلّق', $this->sign($this->request(), $this->writer, 'boss@test.local'), 'اعتمد بحسابٍ انتهى');

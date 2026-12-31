@@ -31,6 +31,7 @@
         </dl>
         @error('take_back_reason', 'grants')<p class="us-gn wn">{{ $message }}</p>@enderror
     @endif
+    @if (! $grants['rows'] && ! $grants['others'] && ! $grants['companies'])<p class="us-gn">يرى كلَّ شركةٍ تملك فتحها له، فلا شيءَ يُفتح بموعد.</p>@endif
     @if ($grants['others'])<p class="us-gn">وله منحٌ أخرى لشركاتٍ خارج نطاقك: {{ $grants['others'] }}.</p>@endif
 
     @if ($u->status === \App\Models\User::STATUS_ACTIVE && $grants['companies'])
