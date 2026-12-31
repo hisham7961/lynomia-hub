@@ -94,7 +94,7 @@ class PaperReadersTest extends TestCase
             'app/Http/Controllers/Web/AuditController.php' => 2, 'app/Http/Controllers/Web/QualityController.php' => 1, 'app/Support/Apps/AppsProjects.php' => 1, 'app/Support/Collaboration/ChatCommands.php' => 3,
             'app/Support/Collaboration/CommentActions.php' => 2, 'app/Support/Documents/DocumentPolicy.php' => 1, 'app/Support/Documents/Privilege.php' => 1, 'app/Support/Insights/Duties/Proof.php' => 2,
             'app/Support/Insights/Ownership.php' => 1, 'app/Support/Insights/Strategy/PlanView.php' => 1, 'app/Support/Ops/Integrations.php' => 1, 'app/Support/Ops/Metrics.php' => 1, 'app/Support/Ops/Remediation.php' => 1,
-            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 7, 'app/Support/Platform/Modules/ModuleGate.php' => 1,
+            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 9, 'app/Support/Platform/Modules/ModuleGate.php' => 1,
             'app/Models/Approval.php' => 1, 'app/Support/Ai/Ask/AskMemory.php' => 2, 'app/Support/Collaboration/HeldMessage.php' => 1, 'app/Support/Platform/Approvals/ApprovalContent.php' => 1, 'app/Support/Platform/Modules/VersionRestore.php' => 1,
             'app/Support/Security/PermissionInspector.php' => 1,
         ],

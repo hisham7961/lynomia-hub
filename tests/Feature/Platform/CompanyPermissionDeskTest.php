@@ -285,4 +285,24 @@ class CompanyPermissionDeskTest extends TestCase
         $wide->fresh()->forceFill(['company_reach' => 'listed'])->save();
         $this->assertNotNull(UserCompanyPermission::where('user_id', $wide->id)->sole()->revoked_at);
     }
+
+    /**
+     * **كما هو اليومَ في المنشور (قبل هذه الدفعة)، وينتظر قرارَ المالك:** المحصورُ بمشاريعه لا يقرأ فواتيرَ الشركة، ومع
+     * ذلك يفتحها بموعدٍ لمن يقرأ الماليّة. ومن شاشة المستخدم يُردّ: لا يغيّر شركاتِ حسابٍ أوسعَ منه.
+     */
+    public function test_today_who_is_limited_to_projects_still_opens_a_company_to_another(): void
+    {
+        \App\Models\FinDocument::create(['doc_no' => 'INV-B9', 'kind' => 'فاتورة مبيعات', 'partner' => 'طرف', 'date' => now()->toDateString(), 'total' => 5, 'amount' => 5, 'paid' => 0, 'state' => 'مرسلة', 'currency' => 'KWD', 'company_id' => $this->b->id]);
+        $near = $this->person('near@test.local', ['fin' => ['v' => 1], 'users' => ['v' => 1]], [], ['users' => 1]);
+        $near->role->update(['scope' => 'proj']);
+        $near = $near->fresh();
+        $to = $this->person('to@test.local', ['fin' => ['v' => 1]], [$this->a]);
+        $sees = fn (User $u) => $this->actingAs($u->fresh())->get('/m/fin')->assertOk()->getContent();
+        $this->assertStringNotContainsString('INV-B9', $sees($near));
+        $this->assertStringNotContainsString('INV-B9', $sees($to));
+        $this->actingAs($near)->put(route('users.update', $to), ['name' => $to->name, 'email' => $to->email, 'role_id' => $to->role_id, 'status' => 'نشط', 'companies' => [$this->a->id, $this->b->id]]);
+        $this->assertSame([$this->a->id], $to->fresh()->companies);
+        $this->assertNull(CompanyGrantDesk::give($near, $to, [$this->b->id], null, now()->addDays(3), self::WHY));
+        $this->assertStringContainsString('INV-B9', $sees($to));
+    }
 }
