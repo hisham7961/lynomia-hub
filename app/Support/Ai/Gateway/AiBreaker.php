@@ -154,7 +154,8 @@ final class AiBreaker
             return;
         }
 
-        DB::table(self::TABLE)->insertOrIgnore(['id' => $id, 'failed_at' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+        // إخفاقاتٌ في لحظةٍ واحدةٍ تكتب الصفَّ معاً فتتعارض أقفالُها في InnoDB: من رُدّ يعيد، وإلا ضاع إخفاقُه من العدّ
+        if (self::row() === null) DB::transaction(fn () => DB::table(self::TABLE)->insertOrIgnore(['id' => $id, 'failed_at' => '[]', 'created_at' => now(), 'updated_at' => now()]), 5);
         $opened = DB::transaction(function () use ($id): bool {
             $row = DB::table(self::TABLE)->where('id', $id)->lockForUpdate()->first();
             // نداءٌ خرج قبل التوقّف وأخفق بعده لا يمدّ المهلة
@@ -167,7 +168,7 @@ final class AiBreaker
                 'trial' => null, 'trial_at' => null, 'updated_at' => now()]);
 
             return $open;
-        }, 3);
+        }, 5);
         if ($opened) hub_audit(self::OPENED, null, null, null, ['after' => ['failures' => self::FAILURES, 'window' => self::WINDOW, 'retry_in' => self::COOLDOWN]]);
     }
 
