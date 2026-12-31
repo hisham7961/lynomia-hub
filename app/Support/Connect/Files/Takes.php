@@ -45,6 +45,9 @@ final readonly class Takes
     /** كم يُترك العملُ لمن أخذه إن لم يعد */
     private const MINUTES_HELD = 3;
 
+    /** أطولُ ما يُعطاه من لم يتقدّم: دون MINUTES_HELD */
+    private const MOST_SECONDS = 150.0;
+
     /** كم مرّةً يؤخذ ولا يتقدّم قبل أن يُقال إنه انقطع */
     private const MOST_TRIES = 4;
 
@@ -70,7 +73,16 @@ final readonly class Takes
     public function carryOn(int $import, float $seconds, bool $isLast = true): void
     {
         $its = $this->claimed($import);
-        if ($its !== null) Ceiling::within($seconds, fn () => $this->carry($its, $isLast));
+        if ($its !== null) Ceiling::within(self::timeFor($seconds, $its->tries, $isLast), fn () => $this->carry($its, $isLast));
+    }
+
+    /**
+     * يُقرأ الملفُّ من أوّله حتى يُبلغ ما لم يدخل، وقد يأخذ ذلك الوقتَ كلَّه على خادمٍ مشغول. فمن لم يتقدّم يُعطى في كلِّ مرّةٍ
+     * أكثر، ودون ما يُترك له العمل. وإلا وقف ملفٌّ كبيرٌ عند آخره كلَّ مرّة.
+     */
+    public static function timeFor(float $seconds, int $tries, bool $isLast): float
+    {
+        return $isLast ? max($seconds, min($seconds * $tries, self::MOST_SECONDS)) : $seconds;
     }
 
     /**

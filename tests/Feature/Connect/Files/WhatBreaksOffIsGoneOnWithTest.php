@@ -272,6 +272,47 @@ class WhatBreaksOffIsGoneOnWithTest extends TestCase
         self::assertSame([ConnectImport::STOPPED, 'no_longer_there', null], [$waiting->refresh()->state, $waiting->state_why, $waiting->file_path]);
     }
 
+    /** ملفٌّ كبيرٌ كان يقف عند آخره: يُعاد من أوّله فيأخذ ما مضى منه الوقتَ كلَّه، ولا يتقدّم أبداً */
+    #[Test]
+    public function what_does_not_get_on_is_given_more_time_and_never_more_than_it_is_held_for(): void
+    {
+        self::assertSame([40.0, 40.0, 80.0, 150.0], array_map(static fn (int $tries): float => Takes::timeFor(40.0, $tries, true), [0, 1, 2, 4]));
+        self::assertSame(5.0, Takes::timeFor(5.0, 4, false), 'من ينتظر أمام شاشته لا ينتظر أطول');
+    }
+
+    /** ما يقوم من أرقام الصفحة يُسأل عنه بفهرسه: كان SQLite يمرّ على حقائق الشركة كلِّها لكلِّ صفحة */
+    #[Test]
+    public function what_stands_is_found_by_its_number(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') self::markTestSkipped('خطّةُ SQLite');
+
+        $source = $this->fileSource($this->ours);
+        DB::enableQueryLog();
+        app(\App\Support\Connect\Files\Stands::class)->among($source, 'movements', array_map(static fn (int $at): string => "T{$at}", range(1, 500)));
+        $asked = DB::getQueryLog()[0];
+        self::assertStringContainsString('connect_source_id=? AND key=?', DB::select('explain query plan ' . $asked['query'], $asked['bindings'])[0]->detail);
+    }
+
+    /** بُدّل مفتاحُ التطبيق ولم يُذكر السابق: ما خُتم به لا يُفتح، فيُقال أن يُحضَر ثانيةً ولا ينكسر شيء. وما ذُكر سابقُه يُفتح */
+    #[Test]
+    public function a_file_sealed_by_a_key_that_is_gone_is_asked_for_again(): void
+    {
+        $source = $this->fileSource($this->ours);
+        [$kept, $lost] = [$this->bring($source, 'kept.csv', self::table(3)), $this->bring($source, 'lost.csv', self::table(4))];
+        $old = config('app.key');
+        $turn = function (array $older): void {
+            config(['app.key' => 'base64:' . base64_encode(random_bytes(32)), 'app.previous_keys' => $older]);
+            $this->app->forgetInstance('encrypter');
+            \Illuminate\Support\Facades\Crypt::clearResolvedInstance('encrypter');
+        };
+
+        $turn([$old]);
+        self::assertSame(3, $this->readAsProposed($kept)->found['seen']['read']);
+        $turn([]);
+        $lost = $this->readAsProposed($lost);
+        self::assertSame(['no_longer_there', null, null], [$lost->state_why, $lost->looked_digest, $lost->file_path]);
+    }
+
     /** جدولٌ نُظر فيه وقيل معنى أعمدته */
     private function looked(ConnectSource $source, int $lines): ConnectImport
     {

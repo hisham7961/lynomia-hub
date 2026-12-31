@@ -35,7 +35,7 @@ final class Stands
         $stands = [];
         $fields = ['key', 'gone_at', 'revision', 'seen_at', ...($dataset === 'movements' ? ['state', 'booked_on', 'amount', 'currency'] : [])];
         foreach (array_chunk($keys, self::AT_ONCE) as $some) {
-            foreach ($this->of($source, $dataset)->whereIn('key', $some)->get($fields) as $one) {
+            foreach ($this->named($source, $dataset, $some)->get($fields) as $one) {
                 $stands[(string) $one->key] = [
                     'gone' => $one->gone_at !== null, 'revision' => (int) $one->revision, 'seen' => (string) $one->seen_at,
                     'state' => $one->state ?? null, 'day' => isset($one->booked_on) ? substr((string) $one->booked_on, 0, 10) : null, 'amount' => self::figure($one->amount ?? null), 'currency' => $one->currency ?? null,
@@ -198,7 +198,7 @@ final class Stands
      */
     private function otherwise(ConnectSource $source, ConnectImport $import, string $dataset, array $keys): array
     {
-        $facts = $this->of($source, $dataset)->whereIn('key', $keys)->orderBy('id')->get(['id', 'key', 'on_day', 'gone_at', 'fabric_record_id']);
+        $facts = $this->named($source, $dataset, $keys)->orderBy('id')->get(['id', 'key', 'on_day', 'gone_at', 'fabric_record_id']);
         if ($facts->isEmpty()) return [];
 
         // آخرُ ما قاله ملفٌّ آخرُ باقٍ عن كلٍّ منها
@@ -240,6 +240,16 @@ final class Stands
     private function of(ConnectSource $source, string $dataset): Builder
     {
         return DB::table(Datasets::get($dataset)->table())->where('company_id', $source->company_id)->where('connect_source_id', $source->id);
+    }
+
+    /**
+     * حقائقُ المصدر بأرقامها. و`coalesce` لئلّا يترك SQLite فهرسَ المصدر والرقم إلى فهرس الشركة، فيمرّ على حقائقها كلِّها لكلِّ صفحة.
+     *
+     * @param  list<string>  $keys
+     */
+    private function named(ConnectSource $source, string $dataset, array $keys): Builder
+    {
+        return DB::table(Datasets::get($dataset)->table())->where('connect_source_id', $source->id)->whereIn('key', $keys)->whereRaw("coalesce(company_id, '') = ?", [$source->company_id]);
     }
 
     /** @param  array{by: string, name: string, amount: string}  $one */

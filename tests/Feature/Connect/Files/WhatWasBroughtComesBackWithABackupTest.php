@@ -146,7 +146,12 @@ class WhatWasBroughtComesBackWithABackupTest extends TestCase
         $file = $this->backup();
         $this->freshServer();
         $other = $this->takeFile($this->readAsProposed($this->bring($this->source, 'other.csv', str_replace('R-', 'Q-', self::TABLE)), self::PLAIN));
-        self::assertSame((int) $import->id, (int) $other->id);
+        // عدّادُ MySQL لا يُعاد في معاملة، فيُعطى الرقمَ نفسَه هنا
+        if ((int) $other->id !== (int) $import->id) {
+            DB::table('connect_import_rows')->where('connect_import_id', $other->id)->update(['connect_import_id' => $import->id]);
+            DB::table('connect_imports')->where('id', $other->id)->update(['id' => $import->id]);
+        }
+        self::assertSame('other.csv', ConnectImport::query()->findOrFail($import->id)->file_name);
 
         $this->import($file);
 
