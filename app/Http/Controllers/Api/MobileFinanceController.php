@@ -12,6 +12,9 @@ use App\Support\Collaboration\NotificationLink;
 use App\Support\Insights\Books\Audit\AuditCatalogue;
 use App\Support\Insights\Books\Audit\BooksFindings;
 use App\Support\Insights\Books\Audit\FindingDecision;
+use App\Support\Finance\Closing\Closings;
+use App\Support\Finance\Rates\RateBook;
+use App\Support\Insights\Books\Kinds\AccountSorting;
 use App\Support\Insights\Changes\ChangeCatalogue;
 use App\Support\Insights\Changes\ChangeFollowUp;
 use App\Support\Insights\Changes\ChangeScreen;
@@ -50,6 +53,104 @@ class MobileFinanceController extends MobileWorkflowController
             return $m === null ? null : ['figures' => self::keyed($figures), 'figure' => $figure, 'label' => $m['label'], 'now' => $m['now'], 'money' => $m['money'], 'off' => $m['off'],
                 'rows' => array_map(fn (array $x) => ['records' => ['source' => $x['records'][0], 'mirror' => $x['records'][1]], 'at' => self::iso($x['at'])] + $x, $m['rows'])];
         });
+    }
+
+    /** `GET ops/exchange-rates` — السعرُ الذي يحكم يوماً بيومه ومن نشره. الإدخالُ من الويب */
+    public function exchangeRates(Request $r): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        if (RateBook::denied($r->user()) !== null) return Api::error(Api::FORBIDDEN, 403, 'هذا القسم خارج صلاحيتك');
+        $day = SalesScreen::word($r->query(), 'day') ?: now()->toDateString();
+        if (RateBook::day($day) === null) return Api::error(Api::VALIDATION_FAILED, 422, 'اليومُ بصيغة YYYY-MM-DD ولا يتجاوز اليوم');
+
+        return $this->ok(['day' => $day, 'rates' => RateBook::latest($day)]);
+    }
+
+    public const STEPUP_CLOSING = 'action:entries:closing';
+
+    /** `GET ops/closing` — حتى متى أُقفلت دفاترُ الشركة، وما ينتظر، وما يملكه القارئ */
+    public function closing(Request $r): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $all = Closings::companies($r->user());
+        if ($all === []) return Api::error(Api::FORBIDDEN, 403, 'هذا القسم خارج صلاحيتك');
+        $pick = SalesScreen::word($r->query(), 'company') ?: (string) array_key_first($all);
+        if (! isset($all[$pick])) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا شيءَ بهذه الاختيارات');
+        $s = Closings::state($r->user(), $pick);
+        $on = fn (array $x) => ['asked_at' => self::iso($x['asked_at']), 'decided_at' => self::iso($x['decided_at']), 'reopened_at' => self::iso($x['reopened_at'])] + $x;
+
+        return $this->ok(['company' => $pick, 'companies' => self::keyed($all), 'closed_through' => $s['through'], 'waiting' => $s['waiting'] === null ? null : $on($s['waiting']), 'can' => $s['can'], 'why' => $s['why'], 'suggest' => $s['suggest'],
+            'history' => array_map($on, $s['history']), 'step_up_purpose' => self::STEPUP_CLOSING]);
+    }
+
+    /** `POST ops/closing` — طلبُ إقفالٍ أو اعتمادُه أو رفضُه أو سحبُه أو إعادةُ الفتح */
+    public function actClosing(Request $r): Response
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return $deny;
+        $in = $r->validate(ClosingController::rules());
+        $no = Closings::refusal($r->user(), $in['company'], $in['do']);
+        if ($no !== null) return $no['code'] === 'missing' ? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود') : Api::error(Api::FORBIDDEN, 403, $no['why']);
+        if (Closings::DOES[$in['do']] && ($stop = $this->requireStepUp($r, self::STEPUP_CLOSING))) return $stop;
+
+        return $this->idempotent($r, function () use ($r, $in): Response {
+            $res = Closings::act($r->user(), $in['company'], $in['do'], $in);
+
+            return match (true) {
+                $res['ok'] => $this->ok(['state' => $res['code'], 'closed_through' => \App\Support\Finance\JournalPosting::closedThrough($in['company'])]),
+                in_array($res['code'], ['forbidden', 'second'], true) => Api::error(Api::FORBIDDEN, 403, (string) $res['why']),
+                in_array($res['code'], ['changed', 'open'], true) => Api::error(Api::CONFLICT, 409, (string) $res['why']),
+                default => Api::error(Api::VALIDATION_FAILED, 422, (string) $res['why']),
+            };
+        });
+    }
+
+    /** `GET ops/books/kinds` — حساباتُ الإيراد أو المصروف (`side`): ما صُنّفت به، وما يُقترح ودليلُه */
+    public function kinds(Request $r): Response
+    {
+        [$deny, $all] = $this->sorter($r);
+        if ($deny) return $deny;
+        $pick = SalesScreen::word($r->query(), 'company') ?: (string) array_key_first($all);
+        $side = SalesScreen::word($r->query(), 'side') ?: 'expense';
+        if (! isset($all[$pick], KindList::SIDES[$side])) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'لا شيءَ بهذه الاختيارات');
+        $b = Books::for($r->user(), $pick);
+        $a = AccountSorting::accounts($r->user(), $b, $side);
+
+        return $this->ok(['company' => $pick, 'companies' => self::keyed($all), 'side' => $side, 'kinds' => self::keyed(KindList::names($side)), 'may' => AccountSorting::maySort($r->user()), 'currency' => $a['stop'] === null ? $b->currency : null,
+            'reason' => $a['stop'], 'period' => $a['period'], 'waiting' => $a['stop'] === null ? $a['waiting'] : null, 'notes' => $a['notes'],
+            'items' => array_map(fn (array $x) => ['at' => $x['at'] === null ? null : self::iso(\Carbon\CarbonImmutable::parse((string) $x['at'])), 'seen' => $x['by'] === GivenKinds::GIVEN ? $x['kind'] : ''] + $x, $a['rows'])]);
+    }
+
+    /** `POST ops/books/kinds` — نوعُ حسابٍ كما يقوله إنسان. و`kind` فارغٌ يمحو ما قيل */
+    public function giveKind(Request $r): Response
+    {
+        [$deny] = $this->sorter($r);
+        if ($deny) return $deny;
+
+        return $this->idempotent($r, function () use ($r): Response {
+            $in = $r->validate(AccountKindsController::RULES);
+            $res = AccountSorting::give($r->user(), $in['company'], $in['account'], $in['kind'] ?? null, $in['note'] ?? null, $in['seen'] ?? null);
+
+            return match ($res['code']) {
+                'saved', 'same' => $this->ok(['account' => $in['account'], 'kind' => ($in['kind'] ?? null) ?: null]),
+                'missing' => Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود'),
+                'forbidden' => Api::error(Api::FORBIDDEN, 403, (string) $res['why']),
+                'changed' => Api::error(Api::CONFLICT, 409, (string) $res['why']),
+                default => Api::error(Api::VALIDATION_FAILED, 422, (string) $res['why']),
+            };
+        });
+    }
+
+    /** @return array{0: ?Response, 1: array<string, string>} */
+    private function sorter(Request $r): array
+    {
+        $this->tagMobile($r);
+        if ($deny = $this->denyClient()) return [$deny, []];
+        if (MirrorScope::deniedArea(Books::AREA, $r->user()) !== null || ($all = AccountSorting::companies($r->user())) === []) return [Api::error(Api::FORBIDDEN, 403, 'هذا القسم خارج صلاحيتك'), []];
+
+        return [null, $all];
     }
 
     /** `GET ops/books/audit` — ملاحظاتُ التدقيق وما فُحص وما لم يُفحص، لشركةٍ واحدة */
@@ -194,10 +295,10 @@ class MobileFinanceController extends MobileWorkflowController
         return NotificationLink::screenOf($path);
     }
 
-    /** أيُعلَن القسمُ في `ops/overview`؟ @return array{sources: bool, books_audit: bool, changes: bool} */
+    /** أيُعلَن القسمُ في `ops/overview`؟ @return array{sources: bool, books_audit: bool, books_kinds: bool, closing: bool, exchange_rates: bool, changes: bool} */
     public static function access(?User $u): array
     {
-        return ['sources' => MirrorScope::denied($u) === null && SourceQuality::companies($u) !== [], 'books_audit' => $u !== null && BooksFindings::companies($u) !== [], 'changes' => ChangeScreen::companies($u) !== []];
+        return ['sources' => MirrorScope::denied($u) === null && SourceQuality::companies($u) !== [], 'books_audit' => $u !== null && BooksFindings::companies($u) !== [], 'exchange_rates' => RateBook::denied($u) === null, 'closing' => $u !== null && Closings::companies($u) !== [], 'books_kinds' => $u !== null && AccountSorting::companies($u) !== [], 'changes' => ChangeScreen::companies($u) !== []];
     }
 
     /** @return array{0: ?Response, 1: array<string, string>} */

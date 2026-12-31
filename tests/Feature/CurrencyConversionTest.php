@@ -242,7 +242,7 @@ class CurrencyConversionTest extends TestCase
 
         $this->post(route('currency.rates.store'), [
             'from_cur' => 'USD', 'to_cur' => Currency::base(),
-            'rate' => '0.31', 'as_of' => '2026-01-01',
+            'rate' => '0.31', 'as_of' => '2026-01-01', 'source' => 'نشرة',
         ])->assertRedirect();
 
         Currency::flush();

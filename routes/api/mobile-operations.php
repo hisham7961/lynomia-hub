@@ -55,6 +55,11 @@ use Illuminate\Support\Facades\Route;
     Route::get('ops/books/lines', [Books::class, 'lines'])->name('mobile.ops.books.lines');
     Route::get('ops/books/receipts', [Books::class, 'receipts'])->name('mobile.ops.books.receipts');
     // تدقيقُ الدفاتر: الملاحظةُ بمستندها وقرارُ الإنسان فيها
+    Route::get('ops/exchange-rates', [Finance::class, 'exchangeRates'])->name('mobile.ops.exchange_rates');
+    Route::get('ops/closing', [Finance::class, 'closing'])->name('mobile.ops.closing');
+    Route::post('ops/closing', [Finance::class, 'actClosing'])->name('mobile.ops.closing.act');
+    Route::get('ops/books/kinds', [Finance::class, 'kinds'])->name('mobile.ops.books.kinds');
+    Route::post('ops/books/kinds', [Finance::class, 'giveKind'])->name('mobile.ops.books.kinds.give');
     Route::get('ops/books/audit', [Finance::class, 'audit'])->name('mobile.ops.books.audit');
     Route::get('ops/books/audit/{id}', [Finance::class, 'auditFinding'])->whereUuid('id')->name('mobile.ops.books.audit.finding');
     Route::post('ops/books/audit/{id}/decision', [Finance::class, 'decideFinding'])->whereUuid('id')->name('mobile.ops.books.audit.decide');

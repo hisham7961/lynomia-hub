@@ -57,7 +57,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(company(sales|books|outlook|customers|stock)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.quality|ai\.workforce|connect|mobile\.ops\.(connect|books|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -197,7 +197,15 @@ final class PremierWorld
             'companyoutlook.index' => ["/company-outlook?$c", "/company-outlook?$c&delay=30"], 'companyoutlook.budget' => ["/company-outlook/budget?$c&basis=" . Basis::SALES . '&year=2026-01'],
             'companycustomers.index' => ["/company-customers?$c"], 'companycustomers.records' => $say("/company-customers/list?$c&list=%s", ['lapsed', 'all', 'loyal']),
             'companystock.index' => ["/company-stock?$c"], 'companystock.item' => ["/company-stock/item?$c&item=p:$connection:11"],
-            'sources.quality' => ["/source-quality?$c"],
+            'sources.quality' => ["/source-quality?$c"], 'sources.months' => $say("/source-quality/months?$c&figure=%s", array_keys(\App\Support\Sources\SourceMonths::FIGURES)),
+            'companybooks.audit' => $say("/company-books/audit?$c&state=%s", array_keys(\App\Support\Insights\Books\Audit\BooksFindings::STATES)), 'companybooks.finding' => ["/company-books/audit/$finding"],
+            'companychanges.index' => ["/company-changes?$c"], 'companychanges.show' => $say("/company-changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
+            'closing.index' => ["/finance-closing?$c"], 'mobile.ops.closing' => ["$m/closing?$c"], 'mobile.ops.exchange_rates' => ["$m/exchange-rates"],
+            'pricing' => ['/pricing', "/pricing?view=orders&$c&period=custom&from=2026-05-01&to=2026-08-31"],
+            'companybooks.kinds' => ["/company-books/kinds?$c", "/company-books/kinds?$c&side=income"], 'mobile.ops.books.kinds' => ["$m/books/kinds?$c"],
+            'mobile.ops.sources' => ["$m/sources?$c"], 'mobile.ops.sources.months' => ["$m/sources/months?$c"],
+            'mobile.ops.books.audit' => ["$m/books/audit?$c"], 'mobile.ops.books.audit.finding' => ["$m/books/audit/$finding"],
+            'mobile.ops.changes' => ["$m/changes?$c"], 'mobile.ops.changes.one' => $say("$m/changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
             'strategy.index' => ["/strategy?$c"], 'strategy.show' => ["/strategy/$plan"], 'strategy.edit' => ["/strategy/$plan/edit"], 'strategy.difference' => ["/strategy/$plan/difference"], 'strategy.review' => ["/strategy/$plan/review/$review"],
             'reportcenter.show' => $say("/report-center/%s?$c", $runs),
             'ai.workforce.show' => ["/ai/workforce/$staff"],

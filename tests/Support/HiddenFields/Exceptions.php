@@ -21,7 +21,7 @@ final class Exceptions
     /** لا يُفتح لقارئٍ موظّفٍ بيده كلُّ صلاحيةٍ وكلُّ راية */
     public const CLOSED = [
         'للمالك وحدَه، والمالكُ لا يُحجَب عنه حقل' => [
-            'ceo', 'ai.brief', 'mobile.ops.brief', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'fields.index',
+            'ceo', 'ai.brief', 'mobile.ops.brief', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'mobile.ops.exchange_rates', 'fields.index',
             'roles.index', 'roles.create', 'roles.edit', 'access.index', 'access.role', 'settings.edit', 'settings.export', 'features.index', 'features.show',
             'flows.index', 'flows.edit', 'flows.runs', 'flows.sandbox', 'errors.index', 'errors.show', 'errors.logs', 'ops.index', 'ops.health', 'ops.runbooks',
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',

@@ -274,7 +274,7 @@ class MoneyFollowUpTest extends TestCase
     {
         $this->seedCore();
         $enter = fn (string $f, string $t, float $r) => $this->actingAs($this->owner)
-            ->post(route('currency.rates.store'), ['from_cur' => $f, 'to_cur' => $t, 'rate' => $r, 'as_of' => '2026-06-01'])->assertRedirect()->assertSessionHasNoErrors();
+            ->post(route('currency.rates.store'), ['from_cur' => $f, 'to_cur' => $t, 'rate' => $r, 'as_of' => '2026-06-01', 'source' => 'نشرة'])->assertRedirect()->assertSessionHasNoErrors();
 
         $enter('USD', 'KWD', 0.31);
         $enter('دولار', 'د.ك', 0.30);
@@ -297,7 +297,7 @@ class MoneyFollowUpTest extends TestCase
     {
         $this->seedCore();
         $enter = fn (float $r) => $this->actingAs($this->owner)
-            ->post(route('currency.rates.store'), ['from_cur' => 'دولار', 'to_cur' => 'د.ك', 'rate' => $r, 'as_of' => '2026-06-01']);
+            ->post(route('currency.rates.store'), ['from_cur' => 'دولار', 'to_cur' => 'د.ك', 'rate' => $r, 'as_of' => '2026-06-01', 'source' => 'نشرة']);
         $enter(0.31)->assertRedirect();
         $this->delete(route('currency.rates.destroy', DB::table('currency_rates')->value('id')))->assertRedirect();
         $this->assertNull(Currency::rate('دولار', 'د.ك', '2026-06-02'));
