@@ -169,10 +169,9 @@ class AiGovernanceController extends Controller
                 'scope_id' => 'نطاقٌ غيرُ عامٍّ بلا معرّفٍ لا يحكم شيئاً']);
         }
 
-        // مهمّةٌ أو خطّةٌ لا وجودَ لها لا تُسقَف: يبدو السقفُ قائماً ولا يمنع شيئاً
-        $of = ['order' => 'tasks', 'research' => 'strategic_plans', 'office' => 'ai_offices'][$data['scope_type']] ?? null;
-        if ($of !== null && ! (\App\Support\Platform\SchemaCache::hasTable($of) && \Illuminate\Support\Facades\DB::table($of)->where('id', $data['scope_id'])->exists())) {
-            return back()->withInput()->withErrors(['scope_id' => 'لا يوجد ' . AiBudgets::SCOPE_WORDS[$data['scope_type']] . ' بهذا المعرّف']);
+        // ما لا وجودَ له لا يُسقَف: يبدو السقفُ قائماً ولا يمنع شيئاً. وما لا يراه يُجاب عنه بالجواب نفسِه، فلا يُعرف من الردّ أنه موجود
+        if (! self::sees($r->user(), $data['scope_type'], (string) ($data['scope_id'] ?? ''))) {
+            return back()->withInput()->withErrors(['scope_id' => 'لا يوجد ' . AiBudgets::SCOPE_WORDS[$data['scope_type']] . ' بهذا المعرّف فيما تراه']);
         }
 
         // **ميزانيّةٌ بلا سقفٍ واحدٍ لا تحكم شيئاً** — وتبدو حارساً وهي ليست كذلك
@@ -201,6 +200,17 @@ class AiGovernanceController extends Controller
 
         return redirect()->route('ai.budgets.index')
             ->with('ok', 'أُضيفت الميزانيّة «' . $b->label . '».');
+    }
+
+    /** أيرى هذه المهمّةَ أو الخطّةَ أو المكتب؟ وما سواها من النطاقات لا سجلَّ له */
+    private static function sees(\App\Models\User $u, string $type, string $id): bool
+    {
+        return match ($type) {
+            'order' => \App\Support\Ai\Workforce\Drafts::task($u, $id) !== null,
+            'office' => \App\Support\Ai\Workforce\Offices::find($u, $id) !== null,
+            'research' => \App\Support\Insights\Strategy\PlanPage::plans($u)->contains('id', $id),
+            default => true,
+        };
     }
 
     /** سقفُ مهمّةٍ بعينها لمن يراها وحدَه: وجودُه يقول إنها بيد موظفٍ رقميّ @param iterable<AiBudget> $all @return \Closure(AiBudget): bool */
