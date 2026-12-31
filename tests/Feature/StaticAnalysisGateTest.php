@@ -30,7 +30,7 @@ class StaticAnalysisGateTest extends TestCase
      * (`reportUnmatchedIgnoredErrors`) ⇒ اخفض هذا الرقمَ في الدفعةِ نفسِها.
      * ورفعُه يلزمه سببٌ مكتوبٌ في `docs/TECH_DEBT.md` أوّلاً.
      */
-    private const BASELINE_CEILING = 290;
+    private const BASELINE_CEILING = 280;
 
     private const MIN_LEVEL = 5;
 
