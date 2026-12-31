@@ -269,10 +269,20 @@ final class Seen
 
         foreach ($this->stands->said($this->source, $dataset, array_map(strval(...), array_keys($there))) as $key => $was) {
             foreach ($page[$key] as $field => $is) {
-                if (($was[$field] ?? null) == $is) continue;
+                if (self::isTheSame($was[$field] ?? null, $is)) continue;
                 $this->changes++;
                 break;
             }
         }
+    }
+
+    /** «0012» غيرُ «12»، وما لم يُقل غيرُ الصفر. والمحفوظُ تعيد MySQL ترتيبَ مفاتيحه، فلا يُسأل عن ترتيبها */
+    private static function isTheSame(mixed $was, mixed $is): bool
+    {
+        if (! is_array($was) || ! is_array($is)) return $was === null || $is === null ? $was === $is : ! is_array($was) && ! is_array($is) && (string) $was === (string) $is;
+        if (array_diff_key($was, $is) !== [] || array_diff_key($is, $was) !== []) return false;
+        foreach ($was as $key => $one) if (! self::isTheSame($one, $is[$key])) return false;
+
+        return true;
     }
 }

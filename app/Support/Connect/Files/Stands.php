@@ -250,6 +250,7 @@ final class Stands
 
     private static function plain(?string $amount): string
     {
-        return (string) BigDecimal::of($amount ?? '0')->strippedOfTrailingZeros();
+        // بلا مبلغٍ ليس صفراً: لا يلقى أحداً
+        return $amount === null ? '' : (string) BigDecimal::of($amount)->strippedOfTrailingZeros();
     }
 }

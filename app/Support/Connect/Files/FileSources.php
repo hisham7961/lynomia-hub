@@ -8,6 +8,7 @@ use App\Models\Connect\ConnectSource;
 use App\Models\User;
 use App\Support\Connect\Files\Shapes\KnownCodes;
 use App\Support\Connect\Life\Keepers;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,6 +27,12 @@ final class FileSources
     public const KINDS = ConnectSource::KINDS;
 
     public const AUDIT = 'فتح مصدر للملفات';
+
+    /** أأُنشئت جداولُ الملفّات؟ تُنشر الشيفرةُ أحياناً قبل ترحيل القاعدة */
+    public static function areReady(): bool
+    {
+        return SchemaCache::hasTable('connect_import_rows');
+    }
 
     /** @return Collection<int, ConnectSource> */
     public function of(string $company): Collection

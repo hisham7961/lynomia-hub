@@ -3,8 +3,12 @@
 namespace Tests\Support\HiddenFields;
 
 use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectSource;
 use App\Models\User;
+use App\Support\Connect\Files\FileSources;
+use App\Support\Connect\Files\ForAWhile;
+use App\Support\Connect\Files\Imports;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Contracts\SourceScope;
 use App\Support\Fabric\Contracts\TakesFactsIn;
@@ -28,14 +32,37 @@ final class SourcesWorld
         app(TakesFactsIn::class)->take(SourceScope::of($shop), 'orders', [$row], new Taking(Taking::INCREMENTAL, 'invented', 1));
         $case = DB::table('reconciliation_cases')->insertGetId(['company_id' => $co, 'kind' => 'order_payment', 'about' => 'orders', 'connect_source_id' => $shop->id, 'about_key' => '1001', 'currency' => 'KWD', 'state' => 'open', 'reason' => 'discrepancy',
             'expected' => '12.500', 'observed' => '10', 'difference' => '2.500', 'parts' => '[]', 'evidence' => '[]', 'on_day' => '2026-08-20', 'mark' => md5('1001'), 'opened_at' => now(), 'moved_at' => now()]);
+        [$statement, $table] = self::files($owner, $co);
         DB::table('audits')->where('id', '>', $last)->delete();
         [$m, $record] = ['/api/mobile/v1/ops', "dataset=orders&source={$shop->id}&key=1001"];
 
         return [
+            'sources.files.index' => ["/sources/files?company=$co"], 'sources.files.show' => ["/sources/files/$statement", "/sources/files/$table?columns=1"], 'sources.files.template' => ['/sources/files/template?kind=bank'],
             'storesales.index' => ["/store-sales?company=$co"], 'sourcereview.index' => ["/source-review?company=$co", "/source-review?company=$co&tab=cases"],
             'sourcereview.case' => ["/source-review/cases/$case"], 'sourcereview.record' => ["/source-review/record?$record"],
             'mobile.ops.store_sales' => ["$m/store-sales?company=$co"], 'mobile.ops.source_review.questions' => ["$m/source-review/questions?company=$co"], 'mobile.ops.source_review.cases' => ["$m/source-review/cases?company=$co"],
             'mobile.ops.source_review.case' => ["$m/source-review/cases/$case"], 'mobile.ops.source_review.record' => ["$m/source-review/record?$record"],
         ];
+    }
+
+    /**
+     * كشفٌ أُدخل، وجدولٌ أحضره غيرُ القارئ وينتظر من يقول ما تعنيه أعمدتُه. ولا يبقى منهما ملفٌّ على القرص.
+     *
+     * @return array{int, int}
+     */
+    private static function files(User $owner, string $co): array
+    {
+        [$source, $imports, $made] = [app(FileSources::class)->open($co, $owner, 'bank_account', 'كشوفُ المسح', 'KWD', 'Asia/Kuwait'), app(Imports::class), []];
+        foreach (['sweep.sta' => ":20:SWEEP\r\n:25:0100200300\r\n:28C:1/1\r\n:60F:C260801KWD100,\r\n:61:2608050805C41,125NTRFS1//S1\r\n:86:Invented payment\r\n:62F:C260820KWD141,125\r\n-\r\n",
+            'sweep.csv' => "Reference,Booked,Details,Paid out,Paid in\nW-1,13/08/2026,Invented rent,,512.375\n"] as $name => $contents) {
+            file_put_contents($path = (string) tempnam(sys_get_temp_dir(), 'sweep'), $contents);
+            $made[] = $one = $imports->now($imports->bring($source, $owner, ['name' => $name, 'extension' => substr($name, -3), 'bytes' => strlen($contents), 'sha256' => hash('sha256', $contents), 'path' => $path]));
+            unlink($path);
+        }
+        $taken = $imports->now($imports->take($made[0], $owner, (string) $made[0]->looked_digest, array_column($made[0]->found['findings'], 'code'), 'Invented for the sweep.'));
+        if ($taken->state !== ConnectImport::TAKEN) throw new \RuntimeException('لم يُدخل كشفُ المسح: ' . json_encode($taken->found));
+        app(ForAWhile::class)->drop($made[1]);
+
+        return [(int) $taken->id, (int) $made[1]->id];
     }
 }

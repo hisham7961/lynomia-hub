@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\Concerns\AsksTheEngine;
 use App\Models\Connect\ConnectImport;
+use App\Models\User;
 use App\Support\Connect\Files\Ceiling;
 use App\Support\Connect\Files\FileRefused;
 use App\Support\Connect\Files\FileSources;
@@ -23,6 +24,7 @@ use App\Support\Connect\Files\WhoSees;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Security\UploadPolicy;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -48,7 +50,7 @@ class ConnectFilesController extends Controller
 
     public function index(Request $r, ListOfFiles $list)
     {
-        $all = self::keeps($this->keeper($r));
+        $all = self::keeps($this->bringer($r));
         $company = self::word($r, 'company');
         abort_if($company !== '' && ! isset($all[$company]), 404);
         if ($company === '') $company = is_string($now = session('hub.company')) && isset($all[$now]) ? $now : (string) array_key_first($all);
@@ -140,26 +142,26 @@ class ConnectFilesController extends Controller
         });
     }
 
-    public function take(Request $r, string $file): RedirectResponse
+    public function take(Request $r, string $file)
     {
         $import = $this->find($r, $file);
+        if ($stop = self::whoIsThere($r, $import)) return $stop;
         $said = $r->validate(['digest' => ['nullable', 'string', 'max:64'], 'acknowledged' => ['nullable', 'array', 'max:40'], 'acknowledged.*' => ['string', 'max:64'], 'because' => ['nullable', 'string', 'max:500']], [], ['because' => 'السبب']);
 
         return $this->with($import, 'because', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
-            WhoSees::whatItIsAbout($r->user(), $import) || throw new ImportRefused('no_permission_for_it');
             $import = $this->imports->now($this->imports->take($import, $r->user(), (string) ($said['digest'] ?? ''), array_values($said['acknowledged'] ?? []), $said['because'] ?? null));
 
             return $import->state === ConnectImport::TAKEN ? redirect()->to(self::page($import))->with('ok', 'أُدخل الملف.') : $import;
         });
     }
 
-    public function undo(Request $r, string $file): RedirectResponse
+    public function undo(Request $r, string $file)
     {
         $import = $this->find($r, $file);
+        if ($stop = self::whoIsThere($r, $import)) return $stop;
         $said = $r->validate(['why' => ['nullable', 'string', 'max:500']], [], ['why' => 'السبب']);
 
         return $this->with($import, 'why', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
-            WhoSees::whatItIsAbout($r->user(), $import) || throw new ImportRefused('no_permission_for_it');
             $import = $this->imports->now($this->imports->undo($import, $r->user(), $said['why'] ?? null));
 
             return $import->state === ConnectImport::UNDONE ? redirect()->to(self::page($import))->with('ok', 'استُرجع الملف.') : $import;
@@ -183,7 +185,7 @@ class ConnectFilesController extends Controller
     /** جدولٌ فارغٌ يُملأ: أسماءُ أعمدته بلغةٍ يختارها، وسطرٌ مخترع */
     public function template(Request $r)
     {
-        abort_if(self::keeps($this->keeper($r)) === [], 404);
+        abort_if(self::keeps($this->bringer($r)) === [], 404);
         $kind = Kinds::find(self::word($r, 'kind')) ?? abort(404);
 
         $out = fopen('php://temp', 'w+b') ?: abort(500);
@@ -227,10 +229,19 @@ class ConnectFilesController extends Controller
         }
     }
 
+    /** من يحضر الملفّات. ونُشرت الشيفرةُ ولم تُرحَّل القاعدة: يُقال ذلك ولا يُسأل جدولٌ لم يُنشأ */
+    private function bringer(Request $r): User
+    {
+        $user = $this->keeper($r);
+        abort_unless(FileSources::areReady(), 403, 'ملفات المصادر غير جاهزة بعد: لم يُستكمل تحديث قاعدة البيانات');
+
+        return $user;
+    }
+
     /** ملفٌّ لمن يحضر الملفّات إلى شركته، أو ٤٠٤: من لا يراه لا يعرف أهو موجود */
     private function find(Request $r, string $file): ConnectImport
     {
-        $by = $this->keeper($r);
+        $by = $this->bringer($r);
         $import = ConnectImport::query()->with(['source', 'mapping', 'broughtBy', 'lookedBy', 'takenBy', 'undoneBy'])->find(self::number($file));
 
         return $import !== null && Keepers::holds($by, (string) $import->company_id) ? $import : abort(404);
@@ -240,9 +251,17 @@ class ConnectFilesController extends Controller
     private function company(Request $r): string
     {
         $company = is_string($c = $r->input('company')) ? $c : '';
-        abort_unless(isset(self::keeps($this->keeper($r))[$company]), 404);
+        abort_unless(isset(self::keeps($this->bringer($r))[$company]), 404);
 
         return $company;
+    }
+
+    /** ما يُدخل حقائقَ أو يُخرجها: لمن يقرأ ما هو عنه، ثم يؤكّد هويّتَه، ويعود إلى صفحة الملفّ وفيها ما كتب */
+    private static function whoIsThere(Request $r, ConnectImport $import): JsonResponse|RedirectResponse|null
+    {
+        abort_unless(WhoSees::whatItIsAbout($r->user(), $import), 403, Sentences::problem('no_permission_for_it'));
+
+        return hub_require_stepup(parse_url(self::page($import), PHP_URL_PATH) ?: null, keepForm: true);
     }
 
     private static function page(ConnectImport $import, bool $showsColumns = false): string

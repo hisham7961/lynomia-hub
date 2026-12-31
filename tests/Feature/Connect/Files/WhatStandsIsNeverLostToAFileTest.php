@@ -26,6 +26,19 @@ class WhatStandsIsNeverLostToAFileTest extends TestCase
         $this->openTheFiles();
     }
 
+    /** رقمٌ بأصفاره غيرُه بلا أصفار، وما لم يُقل غيرُ الصفر: كلُّ تغييرٍ يُعدّ قبل أن يُقبل الملفّ */
+    #[Test]
+    public function a_name_that_only_looks_like_the_same_number_is_a_change(): void
+    {
+        $portal = $this->fileSource($this->ours, 'table', 'Invented portal');
+        $table = static fn (string $vendor): string => "PO number,PO date,Vendor,Status,Item code,Qty,Received,Unit price,Line total\nPO-7,2026-01-05,{$vendor},Received,A-1,2,2,5.250,10.500\n";
+        $this->takeFile($this->readAsProposed($this->bring($portal, 'one.csv', $table('0012')), ['amounts' => 'point']));
+
+        self::assertNull(self::with($this->bring($portal, 'same.csv', $table('0012') . "\n"), 'changes_what_stands'));
+        self::assertSame(['rows' => 1], self::with($this->bring($portal, 'other.csv', $table('12')), 'changes_what_stands'));
+        self::assertSame(['rows' => 1], self::with($this->bring($portal, 'power.csv', $table('1.2e1')), 'changes_what_stands'));
+    }
+
     #[Test]
     public function a_number_the_bank_gives_again_names_a_second_movement_and_the_first_one_stays(): void
     {

@@ -8,6 +8,9 @@ use App\Models\Connect\ConnectMapping;
 use App\Models\Connect\ConnectSource;
 use App\Models\User;
 use App\Support\Connect\Files\Sentences;
+use App\Support\Fabric\Contracts\Covered;
+use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +44,43 @@ class EveryDoorOfAFileIsGuardedTest extends TestCase
         $this->openTheFiles();
         $this->travelTo('2026-04-02 09:00:00');
         $this->banker = $this->who(self::BANK, ['banks' => ['iban' => 'hide']]);
+        $this->confirmed();
+    }
+
+    /**
+     * ما يُدخل حقائقَ إلى دفاتر الشركة أو يُخرجها يسأل من أنت: الحقُّ أوّلاً (٤٠٣ بلا سؤال)، ثم الهويّة، ثم الكتابة. وما كتبه
+     * الشخصُ يعود معه. وما لا يغيّر حقيقةً (إحضارُ ملفٍّ والنظرُ فيه وتركُه) لا يسأل.
+     */
+    #[Test]
+    public function taking_in_and_taking_back_ask_who_is_there_after_the_right_and_before_writing(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $import = $this->sent($this->banker, $source, 'march.sta', self::mt940('2026-03-01', '0.000', '2026-03-31', '9.000', [['2026-03-13', '5.000', 'R-1']]));
+        $page = route('sources.files.show', $import->id);
+        $take = [route('sources.files.take', $import->id), ['digest' => $import->looked_digest, 'acknowledged' => ['does_not_fit'], 'because' => 'Seen with the bank.']];
+        $undo = [route('sources.files.undo', $import->id), ['why' => 'It was the wrong account.']];
+
+        foreach ([[$take, 'because', ConnectImport::LOOKED, ConnectImport::TAKEN], [$undo, 'why', ConnectImport::TAKEN, ConnectImport::UNDONE]] as [[$where, $sent], $typed, $before, $after]) {
+            $this->confirmed(false);
+            // من لا يقرأ البنكَ لا يُسأل عن هويّته عن شيءٍ ليس له
+            $this->actingAs($this->insider)->post($where, $sent)->assertForbidden();
+            $asked = $this->actingAs($this->banker)->post($where, $sent)->assertRedirectContains(route('stepup.show'));
+            self::assertSame($before, $import->refresh()->state);
+            $this->postJson($where, $sent)->assertStatus(428);
+            self::assertSame($before, $import->refresh()->state);
+
+            // أكّد فعاد إلى صفحته وفيها ما كتب، ويعيد الفعل
+            $this->confirmed();
+            $this->get((string) $asked->headers->get('Location'))->assertRedirect($page)->assertSessionHasInput($typed, $sent[$typed]);
+            $this->get($page)->assertOk()->assertSee($sent[$typed]);
+            $this->post($where, $sent)->assertSessionHasNoErrors();
+            self::assertSame($after, $import->refresh()->state);
+        }
+
+        $this->confirmed(false);
+        $other = $this->sent($this->banker, $source, 'april.csv', self::TABLE);
+        $this->delete(route('sources.files.destroy', $other->id))->assertRedirect(route('sources.files.show', $other->id));
+        self::assertSame(ConnectImport::LET_GO, $other->refresh()->state);
     }
 
     /** كلُّ مسارٍ مسمّىً `sources.files.*` هنا: ما أُضيف منها ولم يُذكر يُسقط الاختبار */
@@ -79,6 +119,24 @@ class EveryDoorOfAFileIsGuardedTest extends TestCase
         $this->turn($this->ours, true);
         $this->actingAs($ofOne)->get(route('sources.files.show', $import->id))->assertOk();
         self::assertSame((string) $this->ours->id, (string) $source->company_id);
+    }
+
+    /** نُشرت الشيفرةُ ولم تُرحَّل القاعدة: يُقال ذلك عند كلِّ باب، ولا يظهر رابطٌ إليه، وتبقى الشاشاتُ التي حوله تعمل */
+    #[Test]
+    public function before_the_tables_are_there_every_door_says_so_and_nothing_around_it_breaks(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') self::markTestSkipped('تغييرُ الجداول يُودع معاملةَ الاختبار على MySQL');
+
+        [$doors, $source] = $this->doors();
+        $to = e(route('sources.files.index'));
+        $this->actingAs($this->owner)->get(route('connect.index', ['company' => $this->ours->id]))->assertOk()->assertSee($to, false);
+        (require database_path('migrations/2027_01_05_000301_create_connect_import_tables.php'))->down();
+        SchemaCache::flush();
+
+        foreach ($doors as $name => $open) $open($this->owner)->assertForbidden()->assertSee('لم يُستكمل تحديث قاعدة البيانات');
+        $this->get(route('connect.index', ['company' => $this->ours->id]))->assertOk()->assertSee('ملفات الشركة')->assertDontSee($to, false);
+        self::assertSame(Covered::UNTOLD, app(TellsHowFarASourceGoes::class)->of((string) $this->ours->id, [(string) $source->id], 'movements')[(string) $source->id]->state);
+        $this->artisan('hub:connect-files')->assertSuccessful();
     }
 
     /** ومن لا حقَّ له يُقال له ذلك قبل أن يُنظر في الرقم وفيما أرسله، ولا يعرف منهما شيئاً */
@@ -138,11 +196,11 @@ class EveryDoorOfAFileIsGuardedTest extends TestCase
         $f = $page->viewData('f');
         self::assertSame([false, null, null, [], [], [], null, null, null, null], [$f['may_read'], $f['digest'], $f['sample'], $f['statements'], $f['findings'], $f['accounts'], $f['table'], $f['from'], $f['account'], $f['because']]);
         foreach (['500.250', '600.250', '0300', '2026-03-13', route('sources.files.take', $import->id)] as $hidden) $page->assertDontSee($hidden, false);
-        $this->post(route('sources.files.take', $import->id), ['digest' => $import->looked_digest])->assertSessionHasErrors(['because' => Sentences::problem('no_permission_for_it')]);
+        $this->post(route('sources.files.take', $import->id), ['digest' => $import->looked_digest])->assertForbidden();
         self::assertSame(0, DB::table('fabric_movements')->count());
 
         $this->takeFile($import);
-        $this->post(route('sources.files.undo', $import->id), ['why' => 'Because of the wrong bank.'])->assertSessionHasErrors(['why' => Sentences::problem('no_permission_for_it')]);
+        $this->post(route('sources.files.undo', $import->id), ['why' => 'Because of the wrong bank.'])->assertForbidden();
         self::assertSame(ConnectImport::TAKEN, $import->refresh()->state);
     }
 

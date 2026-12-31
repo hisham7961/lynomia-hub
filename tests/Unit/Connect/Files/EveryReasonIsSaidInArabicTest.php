@@ -46,7 +46,7 @@ class EveryReasonIsSaidInArabicTest extends TestCase
     {
         $refused = [...array_values(array_filter((new ReflectionClass(FileRefused::class))->getConstants(), is_string(...))), ...self::toldBy(['FileRefused', 'letGo', 'brokeOff'])];
         // ما يقوله من يسأل عن القدرة يُكمَل بحاله
-        $refused = [...array_diff(array_unique($refused), ['center_']), 'center_off', 'center_stopped', 'looked_anew', 'undoing_broke_off'];
+        $refused = [...array_diff(array_unique($refused), ['center_']), 'center_off', 'center_stopped', 'looked_anew', 'undoing_broke_off', 'a_backup_came_back'];
         self::assertGreaterThan(25, count($refused));
         foreach ($refused as $code) self::assertTrue(Sentences::has('refused', $code), "لا جملةَ للرمز refused.{$code}");
 
@@ -62,7 +62,8 @@ class EveryReasonIsSaidInArabicTest extends TestCase
         self::assertSame([], array_diff(array_keys(Sentences::group('shape')), $shape));
 
         // وما كُتب ولا يقوله شيءٌ يُحذف
-        $all = [...$refused, ...$problems, 'shape_without_a_name'];
+        self::assertTrue(Sentences::has('problems', 'no_permission_for_it'), 'يُقال مع الرفض ٤٠٣');
+        $all = [...$refused, ...$problems, 'shape_without_a_name', 'no_permission_for_it'];
         self::assertSame([], array_values(array_diff([...array_keys(Sentences::group('refused')), ...array_keys(Sentences::group('problems'))], $all)));
     }
 

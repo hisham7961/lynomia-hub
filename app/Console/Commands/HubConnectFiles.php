@@ -2,11 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Connect\Files\FileSources;
 use App\Support\Connect\Files\Imports;
 use App\Support\Connect\Files\Takes;
 use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
-use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
 
 /**
@@ -26,7 +26,7 @@ class HubConnectFiles extends Command
 
     public function handle(Takes $takes, Imports $imports): int
     {
-        if (! SchemaCache::hasTable('connect_imports')) return self::SUCCESS;
+        if (! FileSources::areReady()) return self::SUCCESS;
         [$t0, $carried] = [microtime(true), []];
         $ends = $t0 + max(1, min(50, (int) $this->option('seconds')));
 

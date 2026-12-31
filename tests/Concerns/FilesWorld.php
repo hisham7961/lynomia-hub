@@ -35,6 +35,12 @@ trait FilesWorld
         $this->openTheWorld();
     }
 
+    /** أكّد هويّتَه منذ قليل، أو لم يؤكّد */
+    private function confirmed(bool $is = true): void
+    {
+        $this->withSession(['stepup.ok_until' => $is ? now()->addMinutes(10)->timestamp : 0]);
+    }
+
     private function fileSource(Company $company, string $kind = 'bank_account', string $name = 'Invented account', ?string $currency = 'KWD', string $zone = 'Asia/Kuwait'): ConnectSource
     {
         return app(FileSources::class)->open((string) $company->id, $this->owner, $kind, $name, $currency, $zone);

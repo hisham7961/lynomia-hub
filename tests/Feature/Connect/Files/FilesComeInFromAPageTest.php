@@ -51,6 +51,7 @@ class FilesComeInFromAPageTest extends TestCase
         $this->openTheFiles();
         $this->travelTo('2026-04-02 09:00:00');
         $this->banker = $this->who(['fin' => ['v' => 1], 'banks' => ['v' => 1, 'fieldsec' => 1]], ['banks' => ['iban' => 'hide']]);
+        $this->confirmed();
     }
 
     #[Test]

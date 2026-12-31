@@ -124,7 +124,7 @@ class InformationArchitecture
                 && (hub_is_owner($u) || \App\Support\Connect\Life\Keepers::readers($u) !== []),
 
             // sources.files.* → ConnectFilesController@index: المفتاحُ الدقيق `connect` في شركةٍ مفعَّلة
-            'source_files'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::companies($u) !== [],
+            'source_files'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Files\FileSources::areReady() && \App\Support\Connect\Life\Keepers::companies($u) !== [],
 
             // journey → JourneyController@show:17
             'journey'            => fn ($u) => hub_can($u, 'clients', 'v'),

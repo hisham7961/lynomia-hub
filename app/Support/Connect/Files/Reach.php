@@ -26,6 +26,8 @@ final class Reach implements TellsWhatWasBrought
 
     public function of(string $company, array $sources, string $dataset): array
     {
+        if (! FileSources::areReady()) return array_combine($sources, array_map(static fn (string $one): Covered => new Covered($one, $dataset, Covered::UNTOLD), $sources));
+
         $zones = ConnectSource::query()->where('company_id', $company)->whereKey($sources)->pluck('zone', 'id');
         $files = ConnectImport::where('company_id', $company)->whereIn('connect_source_id', $zones->keys())->whereIn('state', ConnectImport::HOLDS)
             ->where(static function ($its) use ($dataset): void {
