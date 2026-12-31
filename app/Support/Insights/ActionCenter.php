@@ -311,6 +311,8 @@ class ActionCenter
     private static function aboutAlert(object $a): array
     {
         $causes = $a->incident_id ? ['incidents:' . $a->incident_id] : [];
+        // راصدُ الالتزامات ورادارُ المواعيد يقولان الموعدَ نفسَه
+        if ($a->rule_id === null && isset(Duties\DutyBook::SOURCES[$a->module]) && filled($a->record_id) && preg_match('/:(late|due|soon)$/', (string) $a->dedup_key) === 1) $causes[] = "{$a->module}:{$a->record_id}:due";
         if ($a->rule_id === null) return ['causes' => $causes];
 
         $source = explode(':', (string) $a->dedup_key, 3)[1] ?? '';

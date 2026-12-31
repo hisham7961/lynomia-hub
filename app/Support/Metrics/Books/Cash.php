@@ -14,7 +14,7 @@ final class Cash
     public static function at(Books $b, string $day, int $weeks = self::WEEKS): array
     {
         $w = $b->withCash($b->at('books', $day));
-        $out = $b->frame('cash', $w) + ['as_of' => $w->day(), 'total' => null, 'accounts' => [], 'weeks' => []];
+        $out = $b->frame('cash', $w) + ['as_of' => $w->day(), 'total' => null, 'accounts' => [], 'weeks' => [], 'held' => null, 'available' => null, 'holds' => []];
         if ($w->stop !== null) return $out;
 
         // آخرُ نقطةٍ هي اليومُ المسؤولُ عنه، وما قبلها كلَّ سبعة أيام
@@ -58,6 +58,6 @@ final class Cash
             $weekly[] = ['day' => $end, 'amount' => $b->text($running)];
         }
 
-        return ['total' => $b->text($total), 'accounts' => $accounts, 'weeks' => $weekly] + $out;
+        return ['total' => $b->text($total), 'accounts' => $accounts, 'weeks' => $weekly] + HeldCash::at($b, $w->day(), $total) + $out;
     }
 }

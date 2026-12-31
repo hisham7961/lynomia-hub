@@ -47,7 +47,7 @@ class HubBackup extends Command
         // قرارُ المالك لا يُستورد من جديد: ربطُ شركات أودو وتفعيلُ القدرات لكلِّ شركة، وإذنُ الوجهة الخاصة لاتصالٍ بعينه
         'odoo_companies', 'company_features', 'odoo_private_routes',
         // الموازنةُ المعتمدةُ بنسخها وشهورها، وحدُّ النقد، والتجاربُ المحفوظة: كتبها إنسانٌ ولا تُشتَقّ
-        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials',
+        'budget_versions', 'budget_months', 'planning_cash_floors', 'planning_trials', 'cash_holds',
         // المصادرُ الخارجية: الحسابُ وسرُّه المختوم ولمن كلُّ مصدر، ومن وافق على مضيفٍ ومن أوقف وما أُكِّد من قراءة
         'connect_accounts', 'connect_sources', 'connect_secrets', 'connect_hosts', 'connect_storages', 'connect_changes', 'connect_evidence', 'connect_stops',
         // وما يُقرأ منها وإلى أين قُرئ كاملاً (بجانب الحقائق التي قُرئت)، وما رُدّ وينتظر شخصاً، وما اعتُمد لكلفتها وصُرف
