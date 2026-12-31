@@ -53,7 +53,7 @@ final class TermScreen
         $offered = $link ? TermInvoices::offered($u, $c) : [];
 
         return ['contract' => self::head($u, $c), 'terms' => array_map(fn (array $t) => ['replaces' => isset($seen[(string) $t['term']->replaces_id]) ? $t['term']->replaces_id : null] + self::term($u, $t['term'], $t['file'], $who, $x['facts'][(string) $t['term']->id] ?? null), $terms),
-            'findings' => array_map(self::said(...), $x['findings']), 'gaps' => $x['gaps'], 'links' => $x['links'], 'side' => TermInvoices::side($c)['word'], 'reads_invoices' => TermInvoices::reads($u), 'may' => $may, 'may_link' => $link,
+            'findings' => array_map(self::said(...), $x['findings']), 'gaps' => $x['gaps'], 'links' => $x['links'], 'side' => TermInvoices::word($u, $c), 'reads_invoices' => TermInvoices::reads($u), 'may' => $may, 'may_link' => $link,
             'files' => $may ? array_values(array_map(fn (Attachment $a) => ['id' => (string) $a->id, 'name' => (string) $a->original_name], TermScope::papers($u, $c))) : [], 'offered' => array_map(TermCheck::doc(...), $offered)];
     }
 

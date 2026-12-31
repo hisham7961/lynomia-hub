@@ -217,6 +217,18 @@ class TermFindingsTest extends TermsCase
         $this->assertStringNotContainsString('عميل', (string) TermScreen::contract($r, $this->deal)['links'][0]['void']);
     }
 
+    public function test_the_list_name_does_not_tell_a_hidden_contract_type(): void
+    {
+        $this->sure($this->first());
+        $this->tie($this->invoice('F-1', '3000'));
+        $r = $this->person([], null, ['field_rules' => ['contracts' => ['type' => 'hide']]]);
+        $s = TermScreen::contract($r, $this->deal);
+        $this->assertSame(['المستندات المالية', false], [$s['side'], $s['may_link']]);
+        $this->deal->update(['type' => 'عقد مورد']);
+        $t = TermScreen::contract($r, $this->deal->fresh());
+        $this->assertSame(['المستندات المالية', 'ليست من هذا العقد'], [$t['side'], $t['links'][0]['void']]);
+    }
+
     public function test_cancelled_contract_owes_no_invoice(): void
     {
         $this->sure($this->first());
