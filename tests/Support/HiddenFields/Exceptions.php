@@ -183,7 +183,7 @@ final class Exceptions
         $money = ['fin.total', 'fin.amount'];
         $premier = array_fill_keys(['companysales.index', 'companysales.evidence', 'companybooks.index', 'companybooks.aging', 'companybooks.lines', 'companybooks.receipts', 'companyoutlook.index', 'sources.quality', 'companybooks.audit',
             'mobile.ops.sources', 'mobile.ops.books.audit', 'companybooks.finding', 'mobile.ops.books.audit.finding',
-            'mobile.ops.sales.evidence', 'mobile.ops.books', 'mobile.ops.books.aging', 'mobile.ops.books.lines', 'mobile.ops.books.receipts', 'mobile.ops.outlook'], $money)
+            'mobile.ops.sales', 'mobile.ops.sales.evidence', 'mobile.ops.books', 'mobile.ops.books.aging', 'mobile.ops.books.lines', 'mobile.ops.books.receipts', 'mobile.ops.outlook'], $money)
             + array_fill_keys(['companychanges.index', 'mobile.ops.changes', 'mobile.ops.changes.one'], [...$money, 'fin.partner', 'purchases.supplierId', 'purchases.amount'])
             + array_fill_keys(['companystock.item', 'mobile.ops.stock.item'], [...$money, 'stock.qty'])
             + array_fill_keys(['companybooks.statement', 'mobile.ops.books.statement'], [...$money, 'fin.tax'])
