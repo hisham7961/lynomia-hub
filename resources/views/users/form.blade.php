@@ -3,26 +3,43 @@
 @section('content')
 @include('partials.pagehead', ['icon' => '👤', 'title' => $u ? 'تعديل مستخدم: ' . $u->name : 'مستخدم جديد',
     'crumb' => 'المستخدمون', 'crumbUrl' => route('users.index'), 'back' => route('users.index'), 'backLabel' => 'المستخدمون'])
+@php
+    // ما يردّه الخادمُ لا يُعرض مُدخَلاً: الأسئلةُ نفسُها التي في UserController::guardHeld وcompaniesAfter
+    $lack = $lack ?? null;                                    // ما في هذا الحساب ولا يملكه المحرّر
+    $self = $u && $u->id === auth()->id() && ! hub_is_owner();
+    $mine = hub_company_ids();                                // null: المحرّرُ يرى كلَّ الشركات
+    $own = (array) ($u?->companies ?? []);
+    $cosFixed = $self || ($rights ?? null) || ($mine !== null && $u && ! $own);
+    $unseen = $mine !== null && array_diff($own, $mine) ? ' وله شركاتٌ لا تراها، وتبقى كما هي.' : '';
+@endphp
 <div class="us-ed">
     <form class="us-form" method="POST" action="{{ $u ? route('users.update', $u) : route('users.store') }}">
         @csrf @if($u)@method('PUT')@endif
+        @if ($lack)<div class="flash wn" role="note" style="margin:0 0 12px">🔒 {{ \App\Support\Security\Escalation::refusal($lack, $u) }} ولك هنا اسمُه وهاتفُه ومسمّاه وإيقافُه.</div>@endif
         <fieldset><legend>من هو</legend>
             <label><span>الاسم <b class="req">*</b></span><input class="inp" name="name" value="{{ old('name', $u?->name) }}" required></label>
             <label><span>المسمى الوظيفي</span><input class="inp" name="job_title" value="{{ old('job_title', $u?->job_title) }}"></label>
-            <label><span>البريد <b class="req">*</b></span><input class="inp mono ltr" type="email" name="email" value="{{ old('email', $u?->email) }}" required></label>
+            <label><span>البريد @unless($lack)<b class="req">*</b>@endunless</span>@if ($lack)<input class="inp mono ltr" value="{{ $u->email }}" readonly>@else<input class="inp mono ltr" type="email" name="email" value="{{ old('email', $u?->email) }}" required>@endif</label>
             <label><span>الهاتف</span><input class="inp mono ltr" name="phone" value="{{ old('phone', $u?->phone) }}"></label>
         </fieldset>
         <fieldset><legend>بماذا يدخل</legend>
-            <label><span>الدور <b class="req">*</b></span>
+            <label><span>الدور @unless($lack || $self)<b class="req">*</b>@endunless</span>
+                @if ($lack || $self)
+                    <select class="inp" disabled><option value="{{ $u->role_id }}" selected>{{ $u->role?->name ?? 'بلا دور' }}</option></select>
+                    @if ($self)<small>دورُك يغيّره مالكُ النظام.</small>@endif
+                @else
                 <select class="inp" name="role_id" required>
                     @foreach ($roles as $r)<option value="{{ $r->id }}" @selected(old('role_id', $u?->role_id) === $r->id)>{{ $r->name }}{{ $r->is_owner ? ' — مالك النظام' : '' }}</option>@endforeach
                 </select>
                 @unless (hub_is_owner())<small>أدوار الملكية لا تُمنح إلا من مالك.</small>@endunless
+                @endif
             </label>
+            @unless ($lack)
             <label><span>كلمة المرور {{ $u ? '(اتركها فارغة للإبقاء)' : '' }} @if(!$u)<b class="req">*</b>@endif</span>
                 <input class="inp mono" type="password" name="password" autocomplete="new-password" @if(!$u) required @endif>
                 @error('password')<span class="ferr">{{ $message }}</span>@enderror
             </label>
+            @endunless
             <div class="us-wide"><span>الحالة</span>
                 <div class="us-seg">
                     @foreach (\App\Models\User::STATUSES as $st)<label><input type="radio" name="status" value="{{ $st }}" @checked(old('status', $u?->status ?? \App\Models\User::STATUS_ACTIVE) === $st)><span>{{ $st }}</span></label>@endforeach
@@ -33,21 +50,30 @@
         {{-- حارسا دخولٍ يفرضهما AuthController فعلاً ولم يكن لهما مدخلٌ إطلاقاً --}}
         <fieldset><legend>حدود دخوله</legend>
             <label><span>انتهاء الحساب</span>
-                <input class="inp ltr" type="date" name="expires_at" value="{{ old('expires_at', $u?->expires_at ? substr((string) $u->expires_at, 0, 10) : '') }}">
-                <small>بعده يُردّ الدخول. فارغ = بلا انتهاء.</small>
+                @if ($lack || $self)<input class="inp" value="{{ $u->expires_at ? substr((string) $u->expires_at, 0, 10) : 'بلا انتهاء' }}" readonly>
+                @else<input class="inp ltr" type="date" name="expires_at" value="{{ old('expires_at', $u?->expires_at ? substr((string) $u->expires_at, 0, 10) : '') }}">@endif
+                <small>بعده يُردّ الدخول. {{ $self ? 'مهلتُك يغيّرها مالكُ النظام.' : ($lack ? '' : 'فارغ = بلا انتهاء.') }}</small>
             </label>
             <label><span>عناوين الشبكة المسموحة</span>
-                <input class="inp mono ltr" name="allowed_ips" value="{{ old('allowed_ips', $u?->allowed_ips) }}" placeholder="10.0.0.0/8, 203.0.113.7">
-                <small>مفصولةٌ بفاصلة، وتقبل CIDR. فارغ = من أي مكان.</small>
+                @if ($lack || $self)<input class="inp {{ $u->allowed_ips ? 'mono ltr' : '' }}" value="{{ $u->allowed_ips ?: 'من أي مكان' }}" readonly>
+                @else<input class="inp mono ltr" name="allowed_ips" value="{{ old('allowed_ips', $u?->allowed_ips) }}" placeholder="10.0.0.0/8, 203.0.113.7">@endif
+                @unless ($lack)<small>{{ $self ? 'عناوينُك يغيّرها مالكُ النظام.' : 'مفصولةٌ بفاصلة، وتقبل CIDR. فارغ = من أي مكان.' }}</small>@endunless
             </label>
             <div class="us-wide"><span>عزل الشركات</span>
+                @if ($cosFixed)
+                    <b>{{ $own ? $companies->only($own)->implode('، ') : (hub_is_client($u) ? 'عملاؤه وحدَهم' : 'كل الشركات') }}</b>
+                    <small>{{ $self ? 'شركاتُك يغيّرها مالكُ النظام.' : 'يغيّرها مالكُ النظام.' }}{{ $unseen }}</small>
+                @else
                 <div class="us-cos">
                     @foreach ($companies as $cid => $cn)
                         <label><input type="checkbox" name="companies[]" value="{{ $cid }}" @checked(in_array($cid, old('companies', $u?->companies ?? []), true))><span>{{ $cn }}</span></label>
                     @endforeach
                     @if ($companies->isEmpty())<small>لا شركات مسجلة بعد</small>@endif
                 </div>
-                <small>بلا تحديد = كل الشركات. ومع التحديد لا يرى ولا يصل إلا لسجلات ما حُدّد (المالك غير مقيد دائماً).</small>
+                @if ($mine === null)<small>بلا تحديد = كل الشركات. ومع التحديد لا يرى ولا يصل إلا لسجلات ما حُدّد (المالك غير مقيد دائماً).</small>
+                @else<small>هذه شركاتُك وحدَها.{{ $u ? ($unseen ?: ' أبقِ منها واحدةً على الأقل.') : ' بلا تحديد = كلُّها.' }}</small>@endif
+                @error('companies')<span class="ferr">{{ $message }}</span>@enderror
+                @endif
             </div>
         </fieldset>
         {{-- الحساب والملفُّ شخصٌ واحد: بريدٌ ينتظره ملفٌّ يُربط تلقائياً،
@@ -81,7 +107,7 @@
                         <li>بلا صلاحياتٍ عامة</li>
                     @endforelse
                 </ul>
-                <a class="btn sm" href="{{ route('roles.edit', $u->role_id) }}">اضبط دور «{{ $u->role->name }}» ←</a>
+                @if (hub_is_owner())<a class="btn sm" href="{{ route('roles.edit', $u->role_id) }}">اضبط دور «{{ $u->role->name }}» ←</a>@endif
             @else
                 <p>بلا دور — لا يصل إلى شيء.</p>
             @endif

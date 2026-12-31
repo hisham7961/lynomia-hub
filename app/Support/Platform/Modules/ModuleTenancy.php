@@ -129,6 +129,15 @@ final class ModuleTenancy
     public static function guardAccountRequest(Request $r, string $module): void
     {
         if ($module !== 'hr' || ! $r->boolean('_make_account')) return;
+        // قبل الحفظ: ما لا يملكه المانحُ يُردّ، والدورُ الحسّاس يُؤكَّد له — لا ملفٌّ محفوظٌ وحسابٌ مردود
+        $role = \App\Models\Role::find(hub_str($r->input('_account_role')));
+        if ($role && \App\Support\Workforce\Staff::mayOpenAccounts()) {
+            \App\Support\Security\Escalation::guardAssign(auth()->user(), $role);
+            if (\App\Support\Security\Escalation::sensitive($role)
+                && ($resp = hub_require_stepup(route('m.create', 'hr', false)))) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException($resp);
+            }
+        }
         if (! hub_flag(auth()->user(), 'users')) return;
 
         $err = [];

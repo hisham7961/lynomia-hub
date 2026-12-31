@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Security\Escalation;
 use App\Support\Workforce\Staff;
 use Illuminate\Http\Request;
 
@@ -28,8 +29,7 @@ class StaffController extends Controller
         $this->gate('v');
 
         return view('staff', Staff::gaps() + [
-            'roles' => Role::when(! hub_is_owner(), fn ($q) => $q->where('is_owner', false))
-                ->orderByDesc('is_owner')->orderBy('name')->get(),
+            'roles' => Escalation::assignable(auth()->user()),
             // بوّابةُ فتحِ الحسابات واحدةٌ في Staff (G15): المالك، أو رايةُ إدارةِ
             // المستخدمين كما كان، أو مفتاحُ `hr:staffAccounts` الممنوحُ صراحةً —
             // فلا يفترق ما تعرضه الشاشةُ عمّا يقبله الرافد.
@@ -48,7 +48,7 @@ class StaffController extends Controller
         if (! $u) return back()->withErrors(['user_id' => 'حسابٌ غير معروف']);
         // حارس التصعيد: ربطُ الملف يجعل حالتَه تتحكم بالحساب (الإغلاق الآلي) —
         // فحسابُ مالكٍ أو إداريٍّ لا يُربط إلا بمن يملك المساسَ به
-        abort_unless(Staff::mayTouch($u), 403,
+        abort_unless(Staff::mayGovern($u), 403,
             'هذا الحساب ذو امتياز (مالك أو إدارة مستخدمين) — ربطُه بملفٍّ يتطلب صلاحيةً تعلوه');
         if (Staff::accountTaken($u->id, $emp->id)) {
             return back()->withErrors(['user_id' => 'هذا الحساب مربوطٌ بملفٍّ آخر — الحساب لصاحبه']);
@@ -67,8 +67,8 @@ class StaffController extends Controller
         $emp = hub_scope(Employee::query(), 'hr')->findOrFail($id);
         abort_unless($emp->user_id, 422, 'هذا الملف غير مربوط أصلاً');
 
+        $emp->update(['user_id' => null]);            // قبل القيد: ما ردّه الحارسُ لم يقع
         hub_audit('فكّ ربط ملف وظيفي', 'hr', $emp->id, $emp->name);
-        $emp->update(['user_id' => null]);
 
         return back()->with('ok', 'فُكّ الربط — الملفُّ بلا حساب الآن');
     }
@@ -84,6 +84,12 @@ class StaffController extends Controller
             return back()->withErrors(['email' => 'لا بريد في الملف — البريد هو هوية الحساب']);
         }
 
+        // دورٌ يحمل رايةً حسّاسة يُؤكَّد له كما في شاشة المستخدمين — بعد الحارس لا قبله
+        if (($role = Role::find(hub_str($r->input('role_id')))) && Staff::mayOpenAccounts()) {
+            Escalation::guardAssign(auth()->user(), $role);
+            if (Escalation::sensitive($role) && ($resp = hub_require_stepup())) return $resp;
+        }
+
         // **المآلُ يُقرأ لا يُخمَّن**: كان `null` يُترجَم دائماً «وُجد حسابٌ فرُبط»
         // — وهي كذبةٌ حين يكون الحساب مربوطاً بملفٍّ آخر، فلا رَبطَ وقع والملفُّ
         // باقٍ بلا حساب، وصاحبُ النظام مطمئنٌّ إلى ربطٍ لم يحدث.
@@ -95,6 +101,7 @@ class StaffController extends Controller
             'linked'  => back()->with('ok', 'وُجد حسابٌ بهذا البريد فرُبط بالملف'),
             'taken'   => back()->withErrors(['email' => 'لهذا البريد حسابٌ مرتبطٌ بملفٍّ وظيفيٍّ آخر،'
                 . ' ولا يُقتسَم حساب — استعمل بريداً آخر أو فُكّ ارتباط الملف الأول']),
+            'own'     => back()->withErrors(['email' => 'هذا بريدُ حسابك أنت. ' . Staff::OWN]),
             // الفهرسُ الفريد يشمل المحذوفَ ناعماً والقراءةُ لا تشمله — فبلا هذا
             // المآل يرتدّ 1062 خمسمئةً بلا تفسير، والمخرجُ في يد المستخدم فعلاً
             'email_held_by_deleted' => back()->withErrors(['email' => 'هذا البريد محجوزٌ بحسابٍ محذوف —'
@@ -112,7 +119,8 @@ class StaffController extends Controller
 
         return $emp
             ? back()->with('ok', 'أُنشئ ملفُّ «' . $u->name . '» الوظيفي')
-            : back()->with('ok', 'لهذا الحساب ملفٌّ مربوط أصلاً');
+            : back()->with('ok', $u->employee()->exists() ? 'لهذا الحساب ملفٌّ مربوط أصلاً'
+                : 'لم يُنشأ ملفّ: بريدُه مكتوبٌ في ملفٍّ قائم — يربطهما من يرى ذلك الملفّ');
     }
 
     /** توحيدُ الاسم والبريد: الملفُّ هو المرجع — بياناتُ الموظف تُدار من ملفّه */
@@ -124,21 +132,21 @@ class StaffController extends Controller
         abort_unless($u, 422, 'لا حساب مربوط بهذا الملف');
         // حارس التصعيد نفسُه الذي في link(): التوحيد يكتب اسم/بريد الملف على الحساب —
         // فحسابُ مالكٍ أو إداريٍّ لا تُدهس هويتُه إلا بمن يملك المساسَ به
-        abort_unless(Staff::mayTouch($u), 403,
+        abort_unless(Staff::mayGovern($u), 403,
             'هذا الحساب ذو امتياز (مالك أو إدارة مستخدمين) — توحيدُ بياناته يتطلب صلاحيةً تعلوه');
 
         // **قصٌّ لعرض عمود الحساب** (v2.325): أعمدةُ الملف الوظيفيّ أوسعُ من
         // أعمدة الحساب (`users.name` = 160)، فالتوحيدُ كان يدهسها بقيمةٍ أطول —
         // 1406 على MySQL الصارمة، وقصٌّ صامت على SQLite.
         $patch = ['name' => hub_fit((string) $emp->name, hub_col_max('users', 'name') ?? 160)];
-        // البريدُ لا يُنقل إن كان مأخوذاً بحسابٍ آخر — والتوحيد لا يكسر الدخول
-        if (filled($emp->email) && ! User::whereNull('deleted_at')
-            ->where('email', $emp->email)->where('id', '!=', $u->id)->exists()) {
-            $patch['email'] = hub_fit((string) $emp->email, hub_col_max('users', 'email') ?? 190);
-        }
+        // والبريدُ هويّةُ الدخول: إن لم يكن لهذا الفاعل أن ينقله بقي كما هو وقيل من يبدّله، ولا تُردّ العمليةُ كلُّها
+        $moves = filled($emp->email) && trim((string) $emp->email) !== trim((string) $u->email);
+        $stays = $moves ? Staff::emailStays($emp, $u) : null;
+        if ($moves && $stays === null) $patch['email'] = hub_fit((string) $emp->email, hub_col_max('users', 'email') ?? 190);
         $u->update($patch);
         hub_audit('توحيد بيانات الحساب مع الملف', 'users', $u->id, $emp->name);
 
-        return back()->with('ok', 'وُحّدت بيانات الحساب مع الملف الوظيفي');
+        return back()->with('ok', $stays === null ? 'وُحّدت بيانات الحساب مع الملف الوظيفي'
+            : 'وُحّد الاسم، وبقي بريدُ الحساب كما هو: ' . $stays);
     }
 }

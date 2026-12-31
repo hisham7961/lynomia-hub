@@ -38,6 +38,9 @@
             $risky = array_intersect(array_keys(array_filter($rFlags)), \App\Http\Controllers\Web\RoleController::RISKY_FLAGS);
             $in = (int) ($live[$u->id] ?? 0) > 0;
             $ok = $u->isActive();
+            // ما تردّه UserController::guardEscalation لا يُعرض زرّاً
+            $far = hub_is_owner() ? '' : ($u->role?->is_owner ? 'يديره مالكُ النظام'
+                : (in_array($u->id, $strangers, true) ? 'في شركاتٍ ليست من شركاتك' : ''));
         @endphp
         {{-- الحكمُ الموحّد isActive (F31): قيمةٌ مجهولةٌ تُعرض حمراء كما يعاملها الدخول — لا شاشةً تطمئن وباباً يصدّ --}}
         <li class="us-pass {{ $ok ? ($in ? 'in' : '') : 'shut' }}">
@@ -57,7 +60,8 @@
                 @if ($u->last_login_at)<span>آخر دخول {{ $u->last_login_at->format('Y-m-d H:i') }}</span>@else<span>لم يدخل قط</span>@endif
                 @if ($u->last_login_ip)<bdi class="mono ltr">{{ $u->last_login_ip }}</bdi>@endif</p>
             <div class="us-act">
-                @if ($inTrash)
+                @if ($far)<small>{{ $far }}</small>
+                @elseif ($inTrash)
                     <form method="POST" action="{{ route('users.restore', $u->id) }}" data-confirm="استعادة «{{ $u->name }}»؟">@csrf<button class="btn ghost xs">♻️ استعادة</button></form>
                 @else
                     <a class="btn ghost xs" href="{{ route('users.edit', $u) }}" aria-label="تعديل {{ $u->name }}">تعديل</a>

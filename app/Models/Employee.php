@@ -45,17 +45,25 @@ class Employee extends Model
     protected static function booted(): void
     {
         // حارس التصعيد على ربط الحساب: تغييرُ user_id — من أي مسار، وأخطرُها النموذجُ
-        // العام الذي يكتب الحقل خاماً بلا accountTaken/mayTouch — لا يربط حساباً ذا
+        // العام الذي يكتب الحقل خاماً بلا accountTaken/mayGovern — لا يربط حساباً ذا
         // امتياز (مالك/إدارة مستخدمين) ولا حساباً مأخوذاً بملفٍّ آخر إلا لمن يملك
         // المساسَ به. link() يحرس مساره، وهذا آخرُ خطِّ دفاع يحرس الباقي.
         static::saving(function (self $e) {
-            if (! $e->isDirty('user_id') || blank($e->user_id) || ! auth()->check()) return;
+            if (! $e->isDirty('user_id') || ! auth()->check()) return;
+            // وحسابُ الفاعل نفسِه لا يربطه ولا يفكّه هو، ولو لم يكن ذا امتياز (الربطُ الآليّ بالبريد يتخطّاه: `Staff::attach`)
+            abort_if(\App\Support\Workforce\Staff::own($e->user_id) || \App\Support\Workforce\Staff::own($e->getOriginal('user_id')),
+                403, \App\Support\Workforce\Staff::OWN);
+            if (blank($e->user_id)) return;
             if (! ($target = \App\Models\User::find($e->user_id))) return;   // exists:users للمجهول
-            abort_unless(\App\Support\Workforce\Staff::mayTouch($target), 403,
+            abort_unless(\App\Support\Workforce\Staff::mayGovern($target), 403,
                 'هذا الحساب ذو امتياز — ربطُه بملفٍّ يتطلب صلاحيةً تعلوه');
             abort_if(\App\Support\Workforce\Staff::accountTaken($target->id, $e->id), 403,
                 'هذا الحساب مربوطٌ بملفٍّ آخر — الحساب لصاحبه');
         });
+
+        // وحذفُ المرء ملفَّه فكٌّ له بابٍ آخر: الملفُّ يذهب والحسابُ يبقى (`closeAccount` لا يوقف الفاعلَ نفسَه)
+        static::deleting(fn (self $e) => abort_if(\App\Support\Workforce\Staff::own($e->user_id), 403,
+            'ملفُّك الوظيفيّ لا تحذفه أنت: يحذفه غيرُك ممّن يحذف ملفّات الموظفين، أو مالكُ النظام'));
 
         /*
          * **بريدٌ واحدٌ لملفٍّ واحد** (الجولة 2 · G13) — الطرفُ الغائبُ من قاعدة

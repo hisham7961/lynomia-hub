@@ -49,7 +49,7 @@
                                         @csrf
                                         <select class="inp xs" name="user_id" required aria-label="حسابٌ قائم">
                                             <option value="">— اربط بحسابٍ قائم —</option>
-                                            @foreach ($noFile as $u)<option value="{{ $u->id }}">{{ $u->name }} · {{ $u->email }}</option>@endforeach
+                                            @foreach ($noFile as $u)@continue(\App\Support\Workforce\Staff::own($u->id))<option value="{{ $u->id }}">{{ $u->name }} · {{ $u->email }}</option>@endforeach
                                         </select>
                                         <button class="btn xs">🔗 اربط</button>
                                     </form>
@@ -68,8 +68,9 @@
         <article><div class="a none"><i></i><span>لا ملف</span></div>
             <div class="wire" role="img" aria-label="لا وصلة"></div>
             <div class="b"><i>{{ $one($u->name) }}</i><span>{{ $u->name }}<small><bdi class="ltr mono">{{ $u->email }}</bdi> {{ $u->role?->name ?: '—' }} <span class="bdg {{ $u->status === 'نشط' ? 'g' : '' }}">{{ $u->status }}</span></small></span></div>
-            <div class="do"><form method="POST" action="{{ route('staff.file', $u->id) }}">@csrf
-                <button class="btn sm">📄 أنشئ ملفاً وظيفياً</button></form></div></article>
+            <div class="do">@if (\App\Support\Workforce\Staff::own($u->id))<span class="sub">حسابُك أنت: ينشئ ملفَّه غيرُك ممّن يضيف ملفّات الموظفين، أو مالكُ النظام</span>
+                @else<form method="POST" action="{{ route('staff.file', $u->id) }}">@csrf
+                <button class="btn sm">📄 أنشئ ملفاً وظيفياً</button></form>@endif</div></article>
     @endforeach @endif
 </section>
 
@@ -78,14 +79,20 @@
     <h3>بياناتٌ اختلفت بين الملف والحساب <b>{{ count($drift) }}</b></h3>
     <p>عُدّل أحدُ الطرفين ولم يُعدَّل الآخر، والملفُّ هو المرجع.</p>
     @foreach ($drift as $e)
+        {{-- البريدُ هويّةُ الدخول: لا زرَّ لمن لا يغيّر به شيئاً، ومعه السبب (`Staff::emailStays` — بلا استعلامٍ لكلّ صفّ) --}}
+        @php
+            $moves = filled($e->email) && trim((string) $e->email) !== trim((string) $e->user->email);
+            $stays = $moves ? \App\Support\Workforce\Staff::emailStays($e, $e->user, false) : null;
+        @endphp
         <article><div class="a"><i>{{ $one($e->name) }}</i><span>{{ $e->name }}<small class="ltr mono">{{ $e->email }}</small></span></div>
             <div class="wire bent" role="img" aria-label="متصلان ببياناتٍ مختلفة"></div>
             <div class="b"><i>{{ $one($e->user->name) }}</i><span>{{ $e->user->name }}<small class="ltr mono">{{ $e->user->email }}</small></span></div>
-            <div class="do"><form method="POST" action="{{ route('staff.align', $e->id) }}">@csrf
-                    <button class="btn sm">↔️ وحّد على الملف</button></form>
-                <form method="POST" action="{{ route('staff.unlink', $e->id) }}"
+            <div class="do">@if ($stays)<span class="sub">بريدُ الحساب {{ $stays }}</span>@endif
+                @if (($moves && ! $stays) || trim((string) $e->name) !== trim((string) $e->user->name))<form method="POST" action="{{ route('staff.align', $e->id) }}">@csrf
+                    <button class="btn sm">↔️ {{ $stays ? 'وحّد الاسم' : 'وحّد على الملف' }}</button></form>@endif
+                @unless (\App\Support\Workforce\Staff::own($e->user_id))<form method="POST" action="{{ route('staff.unlink', $e->id) }}"
                       data-confirm="فكُّ الربط؟ الملفُّ يبقى والحساب يبقى — يفترقان فقط.">@csrf
-                    <button class="btn ghost sm">✂️ فكّ الربط</button></form></div></article>
+                    <button class="btn ghost sm">✂️ فكّ الربط</button></form>@endunless</div></article>
     @endforeach
 </section>
 @endif

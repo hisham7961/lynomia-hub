@@ -17,7 +17,7 @@
                     <label>أنشئ له حساباً بالنظام بدور</label>
                     <select class="inp" name="role_id">
                         <option value="">بلا حساب الآن</option>
-                        @foreach (\App\Models\Role::when(! hub_is_owner(), fn ($q) => $q->where('is_owner', false))->orderBy('name')->get() as $rrole)
+                        @foreach (hub_assignable_roles() as $rrole)
                             <option value="{{ $rrole->id }}">{{ $rrole->name }}{{ $rrole->is_owner ? ' — مالك النظام' : '' }}</option>
                         @endforeach
                     </select>
