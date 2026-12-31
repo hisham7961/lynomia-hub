@@ -46,7 +46,7 @@ final class LawFilingsTool implements AskTool
         $all = FilingBook::forReader($u, $c->id);
         $some = array_slice($all, 0, AskPolicy::MAX_ROWS_PER_TOOL);
         $rows = $rules = $stamps = [];
-        $versions = LawRuleVersion::with('rule.pack')->whereIn('id', array_values(array_filter(array_map(fn (array $f) => $f['basis']['version'], $some))))->orderBy('id')->get()->keyBy('id');
+        $versions = LawRuleVersion::whereIn('id', array_values(array_filter(array_map(fn (array $f) => $f['basis']['version'], $some))))->with('rule.pack')->orderBy('id')->get()->keyBy('id');
         foreach ($some as $f) {
             $b = $f['basis'];
             $rows[] = ['filing' => $f['title'], 'authority' => $f['authority'], 'entity' => $f['entity'], 'from' => $f['from'], 'to' => $f['to'], 'amends_earlier' => $f['amends'], 'due' => $f['due'], 'state' => ComplianceFiling::STATES[$f['state']], 'filed_with_receipt' => $f['done'],

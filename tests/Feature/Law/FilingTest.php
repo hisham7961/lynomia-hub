@@ -154,7 +154,11 @@ class FilingTest extends TestCase
         $f = FilingDesk::send($this->clerk, FilingDesk::open($this->clerk, $this->item->id, $by, $this->pdf()));
         $this->assertTrue($this->row()['basis']['stands']);
         $this->assertNull($f->said_by);
+        $late = FilingDesk::open($this->clerk, $this->duty(['title' => 'إقرارٌ آخر'])->id, $by, $this->pdf('آخر.pdf', 'آخر'));
         RuleDesk::withdraw($this->second, $v->fresh(), 'نُقض مصدرُها');
+        $this->assertStringContainsString('سُحبت', $this->refusal(fn () => FilingDesk::send($this->clerk, $late->fresh()))['do'][0]);
+        FilingDesk::drop($this->clerk, $late->fresh(), 'لا حاجة');
+        $late->newQuery()->whereKey($late->id)->delete();
         $this->assertFalse($this->row()['basis']['stands']);
         $this->assertStringContainsString('سقط ما بُني عليه', (string) $this->row()['needs']);
         $this->assertStringContainsString('سُحبت', $this->refusal(fn () => $this->unasked(fn () => FilingDesk::approve($this->boss, $f, FilingBook::seen($f->fresh(), $this->item->fresh()))))['do'][0]);

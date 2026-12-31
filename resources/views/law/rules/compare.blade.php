@@ -8,11 +8,11 @@
 @else
 <p class="wq-nil">{{ $of['now'] ? 'تُقابَل بالنسخة ' . $of['now']->no . ' السارية ذلك اليوم.' : 'لا نسخةَ ساريةً لهذه القاعدة ذلك اليوم.' }} @if (! $of['covered'])ولا بيانَ تغطيةٍ معتمداً لهذه الدولة: لا نعرف ما يلزم فيها اليوم، ولا يُحكم بهذه القاعدة قبل اعتماده.@endif</p>
 @if (! $of['rows'])<p class="wq-nil">لا كيانَ في هذه الدولة يظهر لك ممّا فُعِّلت له.</p>
-@else<ul class="lw-l">@foreach ($of['rows'] as $x)<li class="lw-f"><div><b><a href="{{ route('law.entity', $x['id']) }}">{{ $x['entity'] }}</a></b>
+@else<section class="sl-src lw-c"><h3>كياناتنا</h3><ul class="lw-l">@foreach ($of['rows'] as $x)<li class="lw-f"><div><b><a href="{{ route('law.entity', $x['id']) }}">{{ $x['entity'] }}</a></b>
     @if ($x['change'] !== 'hidden')<small>اليوم: {{ $said($x['before'], $x['was']) }}</small><small>بعدها: {{ $said($x['after'], $x['says']) }}</small>@endif
     @if ($x['missing'])<small>ينقصنا: {{ implode('، ', array_map(fn ($k, $w) => "$k ($w)", array_keys($x['missing']), $x['missing'])) }}</small>@endif
     @if ($x['unverified'] && $x['change'] !== 'hidden')<small>بُني على ما لم يُتحقَّق منه.</small>@endif</div>
-    <small><span class="bdg {{ $tone[$x['change']] ?? '' }}">{{ Simulation::CHANGES[$x['change']] }}</span></small></li>@endforeach</ul>@endif
+    <small><span class="bdg {{ $tone[$x['change']] ?? '' }}">{{ Simulation::CHANGES[$x['change']] }}</span></small></li>@endforeach</ul></section>@endif
 @if ($of['more'])<p class="wq-say wn">حُسب لأوّل {{ Simulation::MOST }} كيانٍ يظهر لك، وبقي غيرُها.</p>@endif
 @endif
 @endsection

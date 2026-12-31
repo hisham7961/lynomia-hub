@@ -145,6 +145,7 @@ class SimulationTest extends TestCase
         $v = $this->passed($this->ready());
         $page('KW')->assertOk()->assertSee('عدد الموظفين')->assertSee('KW-' . $v->rule->no)->assertSee('نصٌّ تجريبيّ')->assertDontSee('مسودةٌ لا تُقال');
         $page('ZZ')->assertNotFound();
+        $this->get(route('law.rules.packs'))->assertOk()->assertSee(route('law.rules.entering'));
         $this->actingAs($this->second);
         $this->unasked(fn () => RuleDesk::withdraw($this->second, $v->fresh(), 'تبيّن أنّها خطأ'));
         $page('KW')->assertOk()->assertDontSee('قاعدةٌ تجريبية');

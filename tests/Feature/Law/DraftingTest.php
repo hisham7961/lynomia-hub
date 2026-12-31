@@ -190,6 +190,7 @@ class DraftingTest extends AskReadyCase
             $this->post(route('law.rules.draft'), ['do' => 'rules', 'source' => $this->text->id, 'about' => 'مواعيد'])->assertForbidden();
             $this->assertFalse(RuleDrafter::draft($u, $this->text, 'مواعيد', 0)['ok'], $who);
         }
+        $this->actingAs($this->drafter)->get(route('law.rules.pack', $this->pack->id))->assertOk()->assertSee('اقترح مسوداتٍ من نصّه');
         CompanyFeatures::set($this->owner, LawDrafting::FEATURE, (string) $this->co->id, false, 'تجربة');
         $this->actingAs($this->drafter)->get(route('law.rules.drafting'))->assertForbidden();
         $this->get(route('law.rules.pack', $this->pack->id))->assertOk()->assertDontSee('اقترح مسوداتٍ من نصّه');
