@@ -441,7 +441,7 @@ class V1Controller extends ModuleController
                 }
 
                 if ($row->response !== null) {
-                    return response(\App\Support\Platform\Idempotency::again($r, (string) $row->response, (string) $row->created_at), $row->code)
+                    return response(\App\Support\Platform\Idempotency::again($r, (string) $row->response, (string) $row->created_at, $row->rights ?? null), $row->code)
                         ->header('Content-Type', 'application/json')
                         ->header('X-Idempotent-Replay', 'true');
                 }
@@ -450,7 +450,7 @@ class V1Controller extends ModuleController
                 // الاحتياطيّ — يُعاد كما هو، ولا يُعدّ الحجزُ «يتيماً» فيُنفَّذ مرّةً ثانية
                 $fallback = $this->idempotentFallbackGet($tokenId, $ikey);
                 if ($fallback && hash_equals((string) ($fallback['fp'] ?? ''), $fp)) {
-                    return response(\App\Support\Platform\Idempotency::again($r, (string) $fallback['response'], (string) $row->created_at), $fallback['code'])
+                    return response(\App\Support\Platform\Idempotency::again($r, (string) $fallback['response'], (string) $row->created_at, $fallback['rights'] ?? null), $fallback['code'])
                         ->header('Content-Type', 'application/json')
                         ->header('X-Idempotent-Replay', 'true');
                 }
@@ -484,7 +484,8 @@ class V1Controller extends ModuleController
         try {
             \Illuminate\Support\Facades\DB::table('idempotency_keys')
                 ->where('token_id', $tokenId)->where('ikey', $ikey)
-                ->update(['code' => $resp->getStatusCode(), 'response' => $resp->getContent()]);
+                ->update(['code' => $resp->getStatusCode(), 'response' => $resp->getContent()]
+                    + (hub_has_col('idempotency_keys', 'rights') ? ['rights' => \App\Support\Platform\Idempotency::rights($r)] : []));
             \Illuminate\Support\Facades\DB::table('idempotency_keys')
                 ->where('created_at', '<', now()->subDays(2))->delete();
         } catch (\Throwable $e) {
@@ -493,7 +494,7 @@ class V1Controller extends ModuleController
             // دقيقة فيُستولى عليه. فيُحفظ الردُّ في مخزنٍ احتياطيّ (الكاش) يقرؤه idempotentBegin
             // قبل أيّ استيلاء — فتصير إعادةُ المحاولة إعادةَ ردٍّ لا تنفيذاً.
             report($e);
-            $this->idempotentFallbackPut($tokenId, $ikey, $this->fingerprintOf($r), $resp);
+            $this->idempotentFallbackPut($tokenId, $ikey, $this->fingerprintOf($r), $resp, \App\Support\Platform\Idempotency::rights($r));
         }
     }
 
@@ -504,11 +505,11 @@ class V1Controller extends ModuleController
     }
 
     /** حفظُ الردّ احتياطياً حين يفشل جدولُ idempotency_keys — بعمر تنظيف الجدول نفسِه (يومان) */
-    protected function idempotentFallbackPut(string $tokenId, string $ikey, string $fp, $resp): void
+    protected function idempotentFallbackPut(string $tokenId, string $ikey, string $fp, $resp, ?string $rights = null): void
     {
         try {
             \Illuminate\Support\Facades\Cache::put($this->idempotentFallbackKey($tokenId, $ikey), [
-                'fp' => $fp, 'code' => $resp->getStatusCode(), 'response' => $resp->getContent(),
+                'fp' => $fp, 'code' => $resp->getStatusCode(), 'response' => $resp->getContent(), 'rights' => $rights,
             ], now()->addDays(2));
         } catch (\Throwable $e) {
             report($e);   // المخزنان معطوبان معاً: يبقى الأثرُ في السجلّ على الأقلّ

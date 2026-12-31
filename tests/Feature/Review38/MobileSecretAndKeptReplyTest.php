@@ -84,6 +84,20 @@ class MobileSecretAndKeptReplyTest extends TestCase
         $this->assertSame('عميل', $this->ask('POST', 'clients', ['name' => 'عميل'])->assertCreated()->json('data.name'));
     }
 
+    /** دخولُه من جهازٍ آخر ليس تغييرَ صلاحية، ونقلُه من شركةٍ تغييرٌ ولو لم يتبدّل دورُه */
+    public function test_a_login_keeps_the_reply_whole_and_losing_a_company_does_not(): void
+    {
+        $this->in();
+        $this->ask('POST', 'clients', ['name' => 'عميل'])->assertCreated();
+        $this->travel(2)->seconds();
+        $this->mobileLogin($this->employee);
+        $this->assertSame('عميل', $this->ask('POST', 'clients', ['name' => 'عميل'])->assertCreated()->json('data.name'));
+        \App\Models\User::whereKey($this->employee->id)->toBase()->update(['companies' => json_encode([(string) \Illuminate\Support\Str::uuid()])]);
+        $again = $this->ask('POST', 'clients', ['name' => 'عميل'])->assertCreated();
+        $this->assertNull($again->json('data.name'));
+        $this->assertNotNull($again->json('data.id'));
+    }
+
     public function test_the_secret_and_token_are_written_nowhere(): void
     {
         $this->in();

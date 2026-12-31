@@ -117,10 +117,10 @@ class MobileSessionService
     private const LOST_HOURS = 24;
 
     /** جلساتُ الشخص تتبدّل واحداً بعد واحد: تدويرٌ وخروجٌ معاً لا يُبقيان زوجاً حيّاً ولا يتعاطلان */
-    private static function alone(string $user, \Closure $do): mixed
+    private static function alone(string|array $users, \Closure $do): mixed
     {
-        return DB::transaction(function () use ($user, $do) {
-            User::withTrashed()->whereKey($user)->orderBy('id')->lockForUpdate()->value('id');
+        return DB::transaction(function () use ($users, $do) {
+            User::withTrashed()->whereKey($users)->orderBy('id')->lockForUpdate()->pluck('id');
 
             return $do();
         }, 3);
@@ -193,16 +193,29 @@ class MobileSessionService
     /**
      * إبطالُ جلسةٍ واحدة (خروج / إلغاءٌ من «جلساتي») — ناعمٌ يُبقي الشاهد. وإشعاراتُ هاتفها تسكت معها: تُرسَل إلى
      * عنوانه بلا سؤاله، فتبقى تصل من بيده الهاتف. إلا هاتفاً دخل من جديدٍ بعدها، فإشعاراتُه لجلسته الأحدث.
+     * و`false`: لم يبقَ فيها ما يُنهى.
      */
-    public static function revokeSession(MobileSession $session, string $reason): void
+    public static function revokeSession(MobileSession $session, string $reason): bool
     {
-        if ($session->revoked_at) return;
-        self::alone((string) $session->user_id, function () use ($session, $reason): void {
-            // دُوّر رمزُها بين قراءتها والآن: يُنهى ما خلَفها، وإلا بقي من أُخرج داخلاً
+        return self::alone((string) $session->user_id, function () use ($session, $reason): bool {
+            // دُوّر رمزُها قبل الضغط أو معه: يُنهى ما خلَفها، وإلا بقي من أُخرج داخلاً
             $live = MobileSession::whereKey($session->id)->whereNull('revoked_at')->exists() ? $session
                 : MobileSession::where('family_id', $session->family_id)->whereNull('revoked_at')->orderByDesc('created_at')->orderBy('id')->first();
             if ($live !== null) self::end($live, $reason);
             if ($live !== $session) $session->refresh();
+
+            return $live !== null;
+        });
+    }
+
+    /** هاتفٌ دخل به شخصٌ آخر: يُنسب إليه وتُنهى جلساتُ من قبله، ولا يفلت منها تدويرٌ يجري الآن */
+    public static function handOver(MobileInstallation $phone, User $to, array $as): void
+    {
+        $were = MobileSession::where('installation_id', $phone->id)->whereNull('revoked_at')->distinct()->pluck('user_id')->push((string) $phone->user_id, (string) $to->id)->unique()->values()->all();
+        self::alone($were, function () use ($phone, $to, $as): void {
+            $phone->forceFill($as)->save();
+            MobileSession::where('installation_id', $phone->id)->where('user_id', '!=', $to->id)->whereNull('revoked_at')
+                ->update(['revoked_at' => now(), 'revoked_reason' => hub_fit('انتقلَ التنصيبُ لمستخدمٍ آخر', 160), 'updated_at' => now()]);
         });
     }
 

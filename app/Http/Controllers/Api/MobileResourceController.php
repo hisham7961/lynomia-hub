@@ -605,7 +605,7 @@ class MobileResourceController extends V1Controller
         $fp = $this->fingerprintOf($r);
         if (($row->fingerprint ?? null) !== null && ! hash_equals((string) $row->fingerprint, $fp)) return null;
 
-        return response($row->response, $row->code)
+        return response(\App\Support\Platform\Idempotency::again($r, (string) $row->response, (string) $row->created_at, $row->rights ?? null), $row->code)
             ->header('Content-Type', 'application/json')
             ->header('X-Idempotent-Replay', 'true');
     }

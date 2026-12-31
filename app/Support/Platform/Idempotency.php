@@ -2,7 +2,10 @@
 
 namespace App\Support\Platform;
 
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 /**
  * **مالكُ مفتاحِ الـIdempotency** — سكّةٌ واحدةٌ يشترك فيها سطحُ التكامل (`/api/v1`)
@@ -58,25 +61,43 @@ class Idempotency
      * الردُّ المحفوظُ كما قيل. وعلى الجوال، إن تغيّر دورُ الشخص أو حسابُه بعد أن حُفظ، أُعيدت معرّفاتُه وحالتُه وحدَها:
      * فقد يكون فيه حقلٌ حُجب عنه
      */
-    public static function again(Request $r, string $kept, string $at): string
+    public static function again(Request $r, string $kept, string $at, ?string $rights = null): string
     {
         $u = $r->attributes->get('mobile_session') ? auth()->user() : null;
-        $body = $u instanceof \App\Models\User ? json_decode($kept, true) : null;
-        if (! is_array($body)) return $kept;
-        if (max((string) $u->updated_at, (string) $u->role?->updated_at) <= $at) return $kept;
+        $body = $u instanceof User ? json_decode($kept) : null;
+        if (! is_array($body) && ! $body instanceof \stdClass) return $kept;
+        $same = $rights !== null ? hash_equals($rights, (string) self::rights($r)) : max((string) $u->updated_at, (string) $u->role?->updated_at) <= $at;
 
-        return (string) json_encode(self::bare($body), JSON_UNESCAPED_UNICODE);
+        return $same ? $kept : (string) json_encode(self::bare($body), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    /** المعرّفاتُ والحالاتُ بمواضعها، بلا قيمة @param array<array-key, mixed> $x @return array<array-key, mixed> */
-    private static function bare(array $x): array
+    /**
+     * بصمةُ ما يُرى بحساب صاحب الجلسة: دورُه وشركاتُه وعملاؤه ومشاريعُه. لا وقتُ تعديل الحساب: يغيّره كلُّ دخول.
+     * و`null` لغير الجوال، فيُعاد ردُّه كما قيل
+     */
+    public static function rights(Request $r): ?string
+    {
+        $u = $r->attributes->get('mobile_session') ? auth()->user() : null;
+        if (! $u instanceof User) return null;
+        $role = $u->role?->fresh();
+        $x = [array_diff_key($role?->getAttributes() ?? [], ['updated_at' => 1]), Arr::only($u->getAttributes(), ['role_id', 'company_id', 'companies', 'clients', 'status', 'account_type', 'expires_at'])];
+        if (hub_scoped($u)) $x[] = collect($u->visibleProjectIds())->sort()->values()->all();
+        // ما يُمنح لمدّةٍ وصلاحيةُ الشركة الواحدة: جدولان لا صفُّ الحساب
+        if (SchemaCache::hasTable('user_company_grants')) $x[] = DB::table('user_company_grants')->where('user_id', $u->id)->whereNull('revoked_at')->where('starts_at', '<=', now())->where('ends_at', '>=', now())->orderBy('id')->pluck('company_id')->all();
+        if (SchemaCache::hasTable('user_company_permissions')) $x[] = DB::table('user_company_permissions')->where('user_id', $u->id)->orderBy('id')->get()->all();
+
+        return hash('sha256', (string) json_encode($x));
+    }
+
+    /** المعرّفاتُ والحالاتُ بمواضعها، بلا قيمة. و`code` يبقى: به يعرف التطبيقُ أنّ طلبَه ينتظر موافقةً ولم يُنفَّذ */
+    private static function bare(array|\stdClass $x): array|\stdClass
     {
         $out = [];
-        foreach ($x as $k => $v) {
-            if (is_array($v)) $out[$k] = self::bare($v);
-            elseif (in_array($k, ['id', 'status', 'state', 'ok', 'request_id'], true)) $out[$k] = $v;
+        foreach ((array) $x as $k => $v) {
+            if (is_array($v) || $v instanceof \stdClass) $out[$k] = self::bare($v);
+            elseif (in_array($k, ['id', 'status', 'state', 'ok', 'code', 'request_id'], true)) $out[$k] = $v;
         }
 
-        return $out;
+        return is_array($x) ? $out : (object) $out;
     }
 }
