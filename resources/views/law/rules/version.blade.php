@@ -9,6 +9,7 @@
 <div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">⚖️</span><div><h2>{{ $v->title }}</h2><p>{{ $country }}، {{ RuleKinds::label($kind) }}، <bdi>{{ $v->rule?->ref() }}</bdi> نسخة {{ $v->no }}</p></div><div class="spacer"></div><a class="btn ghost" href="{{ route('law.rules.pack', $p->id) }}">قواعد {{ $country }}</a>@if ($may['write'])<a class="btn" href="{{ route('law.rules.edit', $v->id) }}">{{ $v->state === 'signed' ? 'عدّلها ويسقط توقيعُها' : 'اكتبها' }}</a>@endif</div>
 <p class="wq-say {{ $v->state === 'active' && ! $v->review_at && ! $sure ? '' : 'wn' }}"><b>{{ LawRuleVersion::STATES[$v->state] }}@if ($sure){{ $v->in_force_from?->toDateString() > $today ? '، ولم يبدأ سريانُها' : '، وانتهى سريانُها' }}@endif.</b>
     @if ($v->end_reason){{ $v->end_reason }}@endif @if ($v->review_at)تحتاج نظراً: {{ $v->review_why }}@elseif ($v->state === 'draft' && $v->review_why)أُعيدت: {{ $v->review_why }}@endif</p>
+@if ($v->drafted)<p class="wq-say wn">اقترح الذكاءُ أصلَها من نصّ «{{ $sources->get($v->drafted['source'] ?? '')?->title }}» كما قُرئ في <bdi>{{ $v->drafted['read_on'] ?? '' }}</bdi>. قابِلها بالنصّ قبل أن تُوقَّع.</p>@endif
 
 <section class="sl-src lw-c"><h3>ما تقوله</h3>
     <p>{{ $v->statement ?: 'لم تُكتب بعد.' }}</p>

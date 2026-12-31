@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?\Illuminate\Support\Carbon $in_force_to
  * @property ?\Illuminate\Support\Carbon $capped_to
  * @property ?list<string> $hands
+ * @property ?array{source: string, read_on: ?string} $drafted ما اقترحه الذكاء، ومن أيِّ مصدر
  * @property ?string $created_by
  * @property ?string $signed_by
  * @property ?\Illuminate\Support\Carbon $signed_at
@@ -57,7 +58,7 @@ class LawRuleVersion extends Model
 
     protected $attributes = ['state' => 'draft'];
 
-    protected $casts = ['no' => 'integer', 'expression' => 'array', 'inputs' => 'array', 'outcome' => 'array', 'cases' => 'array', 'cites' => 'array', 'hands' => 'array', 'signed_as' => 'array',
+    protected $casts = ['no' => 'integer', 'expression' => 'array', 'inputs' => 'array', 'outcome' => 'array', 'cases' => 'array', 'cites' => 'array', 'hands' => 'array', 'signed_as' => 'array', 'drafted' => 'array',
         'in_force_from' => 'date', 'in_force_to' => 'date', 'capped_to' => 'date', 'signed_at' => 'datetime', 'approved_at' => 'datetime', 'ended_at' => 'datetime', 'review_at' => 'datetime'];
 
     protected static function booted(): void
