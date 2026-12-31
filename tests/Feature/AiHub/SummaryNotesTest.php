@@ -12,7 +12,7 @@ use App\Support\Ai\Routing\AiPurposes;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\AskHub\LiteLlmFixtures;
 
-/** (C-062) الملخّصُ المجدول لا يُدفع له نداءٌ ثانٍ: ما نقصه يكتبه الخادمُ تحته، ولا يعود إلى النموذج. ولا يُسأل عن سند رقمٍ ولا فعل */
+/** (C-062) الملخّصُ المجدول لا يُدفع له نداءٌ ثانٍ: ما نقصه يكتبه الخادمُ تحته، ولا يعود إلى النموذج. ولا يُسأل عن سند فعل. ورقمٌ لا يوجد في البيانات ولا يُحسب منها يُسمّى (C-045) */
 class SummaryNotesTest extends AiGuardCase
 {
     private const REPORTS = [['n' => 1, 'member' => '[P1]', 'hours' => 6.5, 'done' => 'راجعت عرضاً بقيمة 1250 د.ك'], ['n' => 2, 'member' => '[P2]', 'hours' => 4, 'done' => 'أنهيت الواجهة']];
@@ -46,6 +46,19 @@ class SummaryNotesTest extends AiGuardCase
         $sent = (string) $this->sent[0]['messages'][1]['content'];
         $this->assertStringContainsString('المشروع يتقدم', $sent);
         $this->assertStringNotContainsString('بلا عملتها', $sent);
+    }
+
+    public function test_رقمٌ_لا_يوجد_في_التقارير_يُسمّى_ولا_يصير_معلوماً_في_الجولة_التالية(): void
+    {
+        $this->replies(['overview' => 'وصل 7300 زائر، والعرض بقيمة 1250 د.ك.', 'achievements' => [], 'next' => ['الوصول إلى 9000 زائر']]);
+        $r = ProjectReportDigest::ask($this->trip(AiPurposes::DIGEST), [], self::REPORTS);
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 7300.'], $r['sections']['notes'], 'والمقترحُ ليس ادّعاء');
+        $next = ProjectReportDigest::ask($this->trip(AiPurposes::DIGEST), $r['sections'], self::REPORTS);
+        $this->assertSame($r['sections']['notes'], $next['sections']['notes']);
+
+        $this->replies(['summary' => 'التزامه 64%.', 'recommendations' => ['ارفع التزامه إلى 95%']]);
+        $p = EmployeePerformance::ask($this->trip(AiPurposes::PERFORMANCE), ['reports' => ['compliance_pct' => 90.5]], self::REPORTS);
+        $this->assertSame(['أرقام لم نجدها في البيانات ولا تُحسب منها: 64%.'], $p['narrative']['notes']);
     }
 
     public function test_تقريرُ_الأداء(): void

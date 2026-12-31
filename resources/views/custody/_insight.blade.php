@@ -75,6 +75,7 @@
                     </ul>
                 @endif
             @endforeach
+            @foreach ((array) ($an['notes'] ?? []) as $note)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $note }}</div>@endforeach
         @endif
     @endif
     </div>

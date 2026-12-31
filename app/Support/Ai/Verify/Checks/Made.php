@@ -35,11 +35,17 @@ final class Made
     /** أرقامٌ في النصّ لا مقيسَ لها @return list<string> */
     public function strange(): array
     {
+        return $this->strangeIn($this->text);
+    }
+
+    /** @return list<string> */
+    public function strangeIn(string $text): array
+    {
         // «قُرئ أول 30 من 120»: من ذكر النقصَ بأرقامه أصاب
         $gaps = array_map(fn (string $n) => ['value' => $n], FigureCheck::numbersIn(implode(' · ', $this->gaps)));
         $this->figures ??= new AnswerFigures([...$this->readings, ['tool' => '', 'complete' => true, 'rows' => [], 'measured' => $gaps]]);
 
-        return $this->figures->unsupported($this->text);
+        return $this->figures->unsupported($text);
     }
 
     /** ما قُرئ صفّاً صفّاً، بلا خاناته الفارغة والصفريّة: «أُغلقت في: فارغ» ليست إغلاقاً @return list<string> */

@@ -15,8 +15,8 @@ final class CheckList
     private const ALL = [ClaimsNoAct::class, SaysWhatIsMissing::class, HasItsSources::class, MoneyIsNamed::class];
 
     /**
-     * ولا يُسأل ملخّصٌ عن سند رقمٍ ولا فعل: يعيد كلامَ الناس بكلماتٍ أخرى ويجمع أرقامَهم، فبقي بعد الضبط ستةٌ من ثلاثين
-     * ملخّصاً سليماً يُنبَّه عليها خطأً.
+     * ولا يُسأل ملخّصٌ عن سند فعل: يعيد كلامَ الناس بكلماتٍ أخرى. وعن أرقامه يسأله `FiguresFromTheData`، لا `HasItsSources`
+     * الذي نبّه خطأً على ستّةٍ من ثلاثين ملخّصاً سليماً يجمع أصحابُها ويقسمون.
      */
     private const OF_SUMMARY = [SaysWhatIsMissing::class, MoneyIsNamed::class];
 
@@ -41,11 +41,15 @@ final class CheckList
      *
      * @param  array<array-key, mixed>  $payload  ما أُرسل إليه كما أُرسل
      * @param  list<string>  $gaps
+     * @param  list<string>  $told  ملاحظاتُ الملخّص الذي بُني عليه هذا
+     * @param  list<string>  $proposed  أسطرٌ منه تقترح ولا تروي
      * @return list<string>
      */
-    public static function notes(string $text, array $payload, array $gaps = []): array
+    public static function notes(string $text, array $payload, array $gaps = [], array $told = [], array $proposed = []): array
     {
-        return array_column(self::of(Made::from($text, $payload, $gaps), self::OF_SUMMARY), 'note');
+        $figures = FiguresFromTheData::note($text, $payload, $told, $proposed);
+
+        return [...($figures === null ? [] : [$figures]), ...array_column(self::of(Made::from($text, $payload, $gaps), self::OF_SUMMARY), 'note')];
     }
 
     /** بنودٌ يُذكر أوّلُها ويُعدّ باقيها @param list<string> $items */
