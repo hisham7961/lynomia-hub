@@ -84,7 +84,7 @@ final class Exceptions
         'أيّامٌ وأسماءُ من وقّع من جدول الإقفال، لا مبلغَ فيها ولا حقلَ وحدة' => ['closing.index', 'mobile.ops.closing'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
-            'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companybooks.finding', 'mobile.ops.books.audit.finding', 'companychanges.show',
+            'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companychanges.show',
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
         ],
         'حساباتُ المزوّدين وما قُرئ منها: من جداول المحرّك وبياناته، لا من حقول وحدة' => [
