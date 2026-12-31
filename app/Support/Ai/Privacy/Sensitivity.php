@@ -133,7 +133,7 @@ final class Sensitivity
         return match ($tool) {
             'hub_list', 'hub_record' => Classification::highest(...array_map(fn (array $r) => self::fields($module, $r), $rows)),
             'hub_search', 'hub_semantic' => Classification::highest(...array_map(fn (array $r) => self::name((string) ($r['module'] ?? '')), $rows)),
-            'hub_findings' => Classification::highest(...array_map(fn (array $r) => self::about((string) ($r['module'] ?? '')), $rows)),
+            'hub_findings', 'hub_waiting' => Classification::highest(...array_map(fn (array $r) => self::about((string) ($r['module'] ?? '')), $rows)),
             default => self::listed((string) config('ai_sensitivity.tools.' . $tool)),
         };
     }

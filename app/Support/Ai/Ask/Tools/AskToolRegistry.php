@@ -22,7 +22,8 @@ final class AskToolRegistry
     public const BUILT_IN = [SalesChangeTool::class, BooksProfitTool::class, BooksDebtTool::class, StockCoverTool::class, CustomersStoppedTool::class,
         FindReportTool::class, RunReportTool::class,
         PlanStandingTool::class, PlanLateTool::class, DutiesLateTool::class, TopRisksTool::class, RecoveryPlansTool::class,
-        SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class];
+        SalesForecastTool::class, CashAheadTool::class, WhatIfTool::class,
+        WaitingTool::class, DataQualityTool::class, ReadAttachment::class];
 
     public const MAX_ARG_CHARS = 120;
 
@@ -57,12 +58,17 @@ final class AskToolRegistry
         return isset($this->tools[$key]);
     }
 
-    /** وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة @return array<string, array<string, mixed>> بمفتاحِ الأداة */
-    public function offered(mixed $u, array $catalog): array
+    /**
+     * وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة. وما في `$without` لا يُسأل أهو متاح: سؤالُه قد يقرأ القاعدة.
+     *
+     * @param  list<string>  $without
+     * @return array<string, array<string, mixed>> بمفتاحِ الأداة
+     */
+    public function offered(mixed $u, array $catalog, array $without = []): array
     {
         $out = [];
         foreach ($this->tools as $key => $t) {
-            $s = $u instanceof User ? $this->schemaFor($t, $u, $catalog) : null;
+            $s = $u instanceof User && ! in_array($key, $without, true) ? $this->schemaFor($t, $u, $catalog) : null;
             if ($s === null) continue;
             $params = ['type' => 'object', 'properties' => $s['properties'] === [] ? new \stdClass() : $s['properties']];
             if (($s['required'] ?? []) !== []) $params['required'] = array_values($s['required'] ?? []);
@@ -91,7 +97,19 @@ final class AskToolRegistry
         $t = $this->tools[$key] ?? null;
         $res = $why !== null || $t === null || ! $u instanceof User ? AskToolResult::unavailable((string) $why) : $t->run($u, $args);
 
-        return $res->toArray($key, $t?->modules()[0] ?? null);
+        return $t === null ? $res->toArray($key, null) : self::shape($t, $res);
+    }
+
+    /** ناتجُ الأداةِ كما يدخل السياق، ولو قرأها الخادمُ بنفسِه قبل أن تُطلب @return array<string, mixed> */
+    public static function shape(AskTool $t, AskToolResult $res): array
+    {
+        return ($t instanceof AskOwnInput ? ['label' => $t->label(), 'whole' => true] : []) + $res->toArray($t->key(), $t->modules()[0] ?? null);
+    }
+
+    /** أمدخلُ السائلِ نفسِه تقرأ هذه الأداة؟ فلا نطاقَ يُحفظ لجوابِها */
+    public function readsOwnInput(string $key): bool
+    {
+        return ($this->tools[$key] ?? null) instanceof AskOwnInput;
     }
 
     /** حقولُ وحداتِ الأداةِ كما يراها القارئُ الآن — تُحفظ مع الجوابِ ليُعرَف ما حُجب بعده @return array<string, list<string>> */
@@ -108,6 +126,7 @@ final class AskToolRegistry
     {
         $t = $this->tools[$key] ?? null;
         if ($t === null) return false;
+        if ($t instanceof AskOwnInput) return $t->stillVisible($u, $seen);
         $catalog = AskTools::catalog($u);
         if ($this->schemaFor($t, $u, $catalog) === null) return false;
         foreach ($t->modules() as $m) {

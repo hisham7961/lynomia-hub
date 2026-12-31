@@ -14,10 +14,8 @@ class ExecBriefController extends Controller
     {
         $u = auth()->user();
         abort_unless($u instanceof \App\Models\User && hub_is_owner($u) && ExecBrief::ready(), 404);
-        $b = ExecBrief::latest($u);
 
-        return view('ai.brief', ['brief' => $b, 'items' => $b ? (array) json_decode((string) $b->items, true) : [],
-            'enabled' => ExecBrief::enabled(), 'week' => ExecBrief::week()]);
+        return view('ai.brief', ['brief' => ExecBrief::shown($u), 'enabled' => ExecBrief::enabled()]);
     }
 
     public function refresh()
@@ -26,6 +24,6 @@ class ExecBriefController extends Controller
         abort_unless($u instanceof \App\Models\User && hub_is_owner($u) && ExecBrief::ready(), 404);
         $r = ExecBrief::run(false, true, $u);
 
-        return back()->with($r['built'] ? 'ok' : 'err', $r['built'] ? 'بُني موجزُ الأسبوع' : 'تعذّر البناء: ' . ($r['code'] ?? '—'));
+        return back()->with('ok', $r['code'] === null ? 'بُني موجزُ الأسبوع' : 'بُني موجزُ الأسبوع بلا صياغةٍ من النموذج');
     }
 }

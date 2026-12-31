@@ -4,12 +4,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AskThread;
+use App\Models\User;
 use App\Support\Ai\Ask\AskFigures;
+use App\Support\Ai\Ask\AskFile;
 use App\Support\Ai\Ask\AskMemory;
+use App\Support\Ai\Ask\AskOpening;
 use App\Support\Ai\Ask\AskPipeline;
 use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Ai\Ask\AskSubject;
+use App\Support\Collaboration\NotificationLink;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -50,23 +56,37 @@ class MobileAskController extends Controller
         return $t ?? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
     }
 
-    /** `POST ask` — سؤالٌ (ومتابعةٌ في خيطٍ بـ`thread`) */
+    /**
+     * ما فُتح عليه السؤال: خيطُه، والسجلُّ الذي أمامه بوحدته ومعرّفِه وحدَهما (ولا عنوانَ يُؤخذ من التطبيق)، وملفٌّ
+     * يُقرأ نصُّه ولا يُحفظ أصلُه. خيطُ غيرِه وسجلٌّ ليس له ٤٠٤ كغيرِ الموجود. و`q` تُترك لمن فتح سجلّاً أو أرفق ملفّاً، فيصوغ
+     * الخادمُ السؤال. وما لا يُقرأ من الملفّات يعود إخفاقاً برمزِه (`FILE_*`) كأيِّ سؤالٍ لم يُجَب.
+     */
+    private function opening(Request $r): AskOpening|Response
+    {
+        $data = $r->validate([
+            'q' => ['nullable', 'required_without_all:module,file', 'string', 'max:' . AskPolicy::MAX_QUESTION_CHARS],
+            'thread' => ['nullable', 'string', 'max:64'],
+            'module' => ['nullable', 'required_with:id', 'string', 'max:40'],
+            'id' => ['nullable', 'required_with:module', 'string', 'max:64'],
+            // لا قاعدةَ `file`: ملفٌّ قطعه الخادمُ لحجمه يصل برمزِه (`FILE_TOO_BIG`) لا «فشل الرفع»
+            'file' => ['nullable', function (string $name, mixed $file, \Closure $fail) {
+                if (! $file instanceof UploadedFile) $fail('أرسل الملفَّ نفسَه في الحقل file (multipart/form-data).');
+            }],
+        ], [], ['q' => 'السؤال', 'module' => 'وحدة السجل', 'id' => 'معرّف السجل', 'file' => 'الملف']);
+
+        return AskOpening::of($r->user(), $data) ?? Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
+    }
+
+    /** `POST ask` — سؤالٌ (ومتابعةٌ في خيطٍ بـ`thread`، أو عن سجلٍّ بـ`module` و`id`) */
     public function ask(Request $r): Response
     {
         if ($deny = $this->gate($r)) return $deny;
-        $data = $r->validate([
-            'q' => ['required', 'string', 'max:' . AskPolicy::MAX_QUESTION_CHARS],
-            'thread' => ['nullable', 'string', 'max:64'],
-        ], [], ['q' => 'السؤال']);
+        $open = $this->opening($r);
+        if ($open instanceof Response) return $open;
 
-        $thread = $this->thread($r, $data['thread'] ?? null);
-        if ($thread instanceof Response) return $thread;
-        if ($thread !== null && AskMemory::full($thread)) $thread = null;   // بلغ سقفَه ⇒ خيطٌ جديد
+        $result = $open->ask($r->user());
 
-        $result = AskPipeline::ask((string) $data['q'], $r->user(), null, AskMemory::earlierQuestions($thread));
-        $thread = AskMemory::record($r->user(), $thread, (string) $data['q'], $result) ?? $thread;
-
-        return $this->ok($this->payload($result, $thread));
+        return $this->ok($this->payload($r->user(), $open, $result, $open->record($r->user(), $result)));
     }
 
     /**
@@ -79,18 +99,12 @@ class MobileAskController extends Controller
     public function stream(Request $r): Response
     {
         if ($deny = $this->gate($r)) return $deny;
-        $data = $r->validate([
-            'q' => ['required', 'string', 'max:' . AskPolicy::MAX_QUESTION_CHARS],
-            'thread' => ['nullable', 'string', 'max:64'],
-        ], [], ['q' => 'السؤال']);
-
-        $thread = $this->thread($r, $data['thread'] ?? null);
-        if ($thread instanceof Response) return $thread;
-        if ($thread !== null && AskMemory::full($thread)) $thread = null;   // بلغ سقفَه ⇒ خيطٌ جديد
+        $open = $this->opening($r);
+        if ($open instanceof Response) return $open;
         $user = $r->user();
         $requestId = Api::requestId();
 
-        return response()->stream(function () use ($data, $thread, $user, $requestId) {
+        return response()->stream(function () use ($open, $user, $requestId) {
             // **يُكمل وإن انقطع الاتصال**: النداءُ دُفع ثمنُه، فالتدقيقُ ودورُ الخيط يُكتبان
             ignore_user_abort(true);
             $send = function (string $event, array $payload): void {
@@ -101,18 +115,16 @@ class MobileAskController extends Controller
                 flush();
             };
             try {
-                $result = AskPipeline::ask((string) $data['q'], $user, null, AskMemory::earlierQuestions($thread),
-                    function (array $p) use ($send) {
-                        $send('progress', array_filter([
-                            'stage' => (string) $p['stage'],
-                            'step' => isset($p['step']) ? (int) $p['step'] : null,
-                            'label' => $p['label'] ?? null,
-                            'rows' => isset($p['rows']) ? (int) $p['rows'] : null,
-                            'text' => AskPipeline::progressText($p),
-                        ], fn ($v) => $v !== null));
-                    });
-                $saved = AskMemory::record($user, $thread, (string) $data['q'], $result) ?? $thread;
-                $send('done', ['data' => $this->payload($result, $saved), 'request_id' => $requestId]);
+                $result = $open->ask($user, function (array $p) use ($send) {
+                    $send('progress', array_filter([
+                        'stage' => (string) $p['stage'],
+                        'step' => isset($p['step']) ? (int) $p['step'] : null,
+                        'label' => $p['label'] ?? null,
+                        'rows' => isset($p['rows']) ? (int) $p['rows'] : null,
+                        'text' => AskPipeline::progressText($p),
+                    ], fn ($v) => $v !== null));
+                });
+                $send('done', ['data' => $this->payload($user, $open, $result, $open->record($user, $result)), 'request_id' => $requestId]);
             } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
                 $send('error', $e->getStatusCode() === 404
                     ? ['code' => Api::RESOURCE_NOT_FOUND, 'text' => 'لم تعُد هذه المحادثةُ موجودة', 'request_id' => $requestId]
@@ -130,9 +142,13 @@ class MobileAskController extends Controller
     }
 
     /** حمولةُ الجواب الواحدة — لـ`POST ask` ولحدث `done` في البثّ (لا شكلان يفترقان) */
-    private function payload(array $result, ?AskThread $thread): array
+    private function payload(User $u, AskOpening $open, array $result, ?AskThread $thread): array
     {
         return [
+            // السؤالُ كما أُجيب: يعرضه التطبيقُ حين يصوغه الخادمُ عن السجل
+            'question' => (string) AskPolicy::sanitizeQuestion($open->question),
+            'about' => $open->about?->card($u),
+            'file' => AskFile::ofThread($thread)?->card() ?? $open->fileCard(),
             'ok' => (bool) $result['ok'],
             'answer' => $result['ok'] ? (string) $result['answer'] : null,
             'partial' => (bool) ($result['partial'] ?? false),
@@ -146,10 +162,21 @@ class MobileAskController extends Controller
                 'ids' => array_values((array) ($s['ids'] ?? [])),
                 'complete' => (bool) ($s['complete'] ?? false),
             ], (array) ($result['sources'] ?? [])),
-            'figures' => array_map(self::figure(...), AskFigures::shape(auth()->user(), (array) ($result['sources'] ?? []))),
+            'figures' => array_map(self::figure(...), AskFigures::shape($u, (array) ($result['sources'] ?? []))),
             'thread' => $thread?->id,
             'request' => (string) ($result['meta']['correlation'] ?? ''),
+            'waiting' => isset($result['waiting']) ? self::waiting($result['waiting']) : null,
         ];
+    }
+
+    /** «ماذا ينتظرني؟» من السجلّات: كلُّ عنصرٍ بوجهته (سجلٌّ أو شاشة)، ولا رابطَ ويبٍ يخرج إلى الجوال */
+    private static function waiting(array $w): array
+    {
+        return ['lead' => (string) $w['lead'], 'more' => (int) $w['more'], 'items' => array_map(fn (array $i) => [
+            'kind' => $i['kind'], 'label' => $i['label'], 'title' => $i['title'], 'due' => $i['due'], 'days' => $i['days'], 'when' => $i['when'],
+            'target' => $i['module'] === null ? null : ['module' => $i['module'], 'id' => $i['id'], 'action' => 'show'],
+            'screen' => $i['module'] === null ? NotificationLink::screenOf($i['url']) : null,
+        ], $w['items'])];
     }
 
     /** رابطُ الويب لا يخرج إلى الجوال: وجهتُه `screen` @param array<string, mixed> $f @return array<string, mixed> */
@@ -162,12 +189,16 @@ class MobileAskController extends Controller
     public function threads(Request $r): Response
     {
         if ($deny = $this->gate($r)) return $deny;
+        $threads = AskMemory::threads($r->user());
+        $about = AskSubject::ofThreads($r->user(), $threads);
 
         return $this->ok([
             'memory' => AskMemory::enabled(),
             'retention_days' => AskMemory::days(),
-            'threads' => AskMemory::threads($r->user())->map(fn (AskThread $t) => [
-                'id' => $t->id, 'title' => (string) $t->title, 'last_at' => $t->last_at?->toIso8601String(),
+            // ما يُقبل من ملفٍّ مع السؤال الآن
+            'file_limits' => ['types' => AskFile::TYPES, 'max_kb' => AskFile::maxKb(), 'max_pages' => AskFile::MAX_PAGES, 'max_chars' => AskFile::MAX_CHARS],
+            'threads' => $threads->map(fn (AskThread $t) => [
+                'id' => $t->id, 'title' => (string) $t->title, 'last_at' => $t->last_at?->toIso8601String(), 'about' => $about[(string) $t->id] ?? null,
             ])->values()->all(),
         ]);
     }
@@ -183,6 +214,8 @@ class MobileAskController extends Controller
         return $this->ok([
             'id' => $t->id,
             'title' => (string) $t->title,
+            'about' => AskSubject::ofThread($t)?->card($r->user()),
+            'file' => AskFile::ofThread($t)?->card(),
             'turns' => array_map(fn ($x) => [
                 'question' => $x['question'], 'answer' => $x['answer'], 'ok' => $x['ok'],
                 'hidden' => $x['hidden'], 'hidden_note' => $x['hidden_note'], 'failure' => $x['failure'],

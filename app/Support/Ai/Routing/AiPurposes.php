@@ -71,6 +71,9 @@ final class AiPurposes
     /** مفتاحُ عمل الموظفين الرقميين (`App\Support\Ai\Workforce\Runner`) — `feature` في سجلّ الاستهلاك */
     public const WORKFORCE = 'workforce';
 
+    /** مفتاحُ قياس النماذج (`App\Support\Ai\Benchmark\Runs`) — `feature` في سجلّ الاستهلاك، فلا يختلط بأسئلةِ الناس */
+    public const BENCHMARK = 'benchmark';
+
     /**
      * **ما تحتاجه كلُّ ميزةٍ من قدرات** — صلبٌ لا يُضبَط من شاشة.
      *
@@ -102,6 +105,8 @@ final class AiPurposes
         self::PERFORMANCE => ['chat'],
         // **والموظفُ الرقميُّ كذلك** — الخادمُ يقرأ ويحكم على كلِّ طلب، والنموذجُ يطلب قراءةً أو يكتب مسودة
         self::WORKFORCE => ['chat'],
+        // **وقياسُ النماذج يسألها كما يسألها «اسأل Hub»** — فحاجتُه حاجتُه
+        self::BENCHMARK => ['chat', 'tools'],
     ];
 
     /** حالاتُ الملاءمة — ثلاثٌ لا اثنتان */

@@ -58,7 +58,7 @@ use Illuminate\Support\Facades\Route;
     // موجزُ الأسبوع (docs/ai-hub/47 §العمود و) — للمالك وحدَه (الحارسُ في المتحكّم)
     Route::get('ai/brief', [\App\Http\Controllers\Web\ExecBriefController::class, 'index'])->name('ai.brief');
     Route::post('ai/brief', [\App\Http\Controllers\Web\ExecBriefController::class, 'refresh'])
-        ->middleware('throttle:4,10')->name('ai.brief.refresh');
+        ->middleware('throttle:4,10,brief')->name('ai.brief.refresh');   // حدٌّ لها وحدَها، يجمع الويبَ والجوال
     // المتابِع (docs/ai-hub/47 §العمود ب): صاحبُ الالتزام يجيب بنقرة، والمديرُ المباشر يرى فريقَه وحدَه
     Route::get('followups', [\App\Http\Controllers\Web\FollowUpController::class, 'mine'])->name('followups.mine');
     Route::get('followups/team', [\App\Http\Controllers\Web\FollowUpController::class, 'team'])->name('followups.team');

@@ -2,6 +2,8 @@
 
 namespace App\Support\Mobile;
 
+use App\Support\Ai\Brief\BriefSections;
+
 /** وصفاتُ OpenAPI لمسارات `ops/*` — تُضمّ إلى `MobileOpenApi` كأختها `MobileWorkflowSpec` (وصفٌ لا تخويل) */
 final class MobileOperationsSpec
 {
@@ -21,6 +23,7 @@ final class MobileOperationsSpec
         $n = ['type' => 'number', 'nullable' => true]; $dt = ['type' => 'string', 'format' => 'date-time', 'nullable' => true];
         $obj = fn (array $p) => ['type' => 'object', 'properties' => $p];
         $arr = fn (array $x) => ['type' => 'array', 'items' => $x];
+        $to = ['target' => ['$ref' => '#/components/schemas/DeepLinkTarget'], 'screen' => ['$ref' => '#/components/schemas/AppScreen']];
 
         return MobileBooksSpec::schemas() + MobileReportsSpec::schemas() + MobileWorkforceSpec::schemas() + MobileStrategySpec::schemas() + MobileDutiesSpec::schemas() + MobileOutlookSpec::schemas() + [
             'OpsDaily' => $obj(['labels' => $arr($s), 'ok' => $arr($i), 'bad' => $arr($i), 'total' => $i, 'failed' => $i]),
@@ -34,6 +37,11 @@ final class MobileOperationsSpec
                 'health' => ['type' => 'string', 'enum' => array_keys(\App\Support\Insights\KpiCentre::HEALTH)], 'health_label' => $s,
                 'explain' => $s, 'owner' => $sN, 'variance_pct' => $n, 'trend' => $arr($obj(['at' => $dt, 'value' => ['type' => 'number']])),
                 'rule' => $obj(['version' => $i, 'since' => $dt, 'sources' => $arr($obj(['module' => $s, 'label' => $s, 'reads' => $s, 'visible' => $b]))])]),
+            'OpsBrief' => $obj(['week' => $s, 'built_at' => $dt, 'signals' => $i, 'phrased' => $b + ['description' => 'صاغ النموذجُ البنود. وإلا فهي تنبيهاتُ النظام نفسُها، الأشدُّ أوّلاً، و`why` سببُ غياب الصياغة، وفارغٌ حين لا شيءَ يُصاغ'], 'why' => $sN,
+                'missing' => $arr($s) + ['description' => 'أسماءُ ما تعذّرت قراءتُه: تُعرض، فما فيها غيرُ محسوب'],
+                'items' => $arr($obj(['title' => $s, 'why' => $sN, 'decision' => $sN, 'severity' => $sN] + $to)),
+                'sections' => $arr($obj(['key' => ['type' => 'string', 'enum' => array_keys(BriefSections::ALL)], 'label' => $s, 'state' => ['type' => 'string', 'enum' => [BriefSections::OK, BriefSections::PARTIAL, BriefSections::FAILED]], 'says' => $sN,
+                    'missing' => $arr($s), 'more' => $i + ['description' => 'سطورٌ غيرُ معروضة'], 'lines' => $arr($obj(['text' => $s] + $to))] + $to))]) + ['nullable' => true],
             'OpsIntegration' => $obj(['key' => $s, 'name' => $s, 'direction' => ['type' => 'string', 'enum' => ['in', 'out', 'both']], 'about' => $s,
                 'health' => $s, 'health_label' => $s, 'tone' => $s, 'state' => $s, 'last_ok_at' => $dt, 'last_fail_at' => $dt, 'last_error' => $sN,
                 'stats' => $arr($obj(['label' => $s, 'value' => $s]))]),
@@ -88,6 +96,10 @@ final class MobileOperationsSpec
                 ['params' => [$qp('q', 'string', 'بحثٌ بالاسم')]]),
             'mobile.ops.kpis' => $op('مؤشّراتُ الأداء بقيمتها وهدفها وحكمِها واتّجاهِها، ونسخةِ قاعدتها ومصدرها. الاتّجاهُ من يومِ بدأت القاعدةُ الحالية — monitor/opsAnalytics',
                 $obj(['summary' => ['type' => 'object', 'additionalProperties' => $i], 'items' => $arr($ref('OpsKpi'))])),
+            'mobile.ops.brief' => $op('موجزُ الأسبوع: ما يحتاج قراراً وأقسامُه المحسوبة، ويُسمّى ما تعذّرت قراءتُه — للمالك (`access.brief`)',
+                $obj(['week' => $s, 'scheduled' => $b, 'brief' => $ref('OpsBrief')])),
+            'mobile.ops.brief.refresh' => $op('إعادةُ بناء موجز هذا الأسبوع (أربعٌ في عشر دقائق). يصدر ولو كان الذكاءُ مطفأً — للمالك',
+                $obj(['week' => $s, 'scheduled' => $b, 'brief' => $ref('OpsBrief')]), ['403', '404'], ['params' => ['Idempotency-Key'], 'bodyRequired' => false, 'body' => $obj([])]),
             'mobile.ops.flows.index' => $op('مساراتُ العمل بخريطتها ونبضِ آخر ١٢ تشغيلاً — للمالك',
                 $obj(['daily' => $ref('OpsDaily'), 'total' => $i, 'enabled' => $i, 'items' => $arr($ref('OpsFlow'))]), ['403', '404'],
                 ['params' => [$qp('q', 'string', 'بحثٌ بالاسم'), $qp('enabled', 'string', '1 المفعّل · 0 المعطّل')]]),

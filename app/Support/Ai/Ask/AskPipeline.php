@@ -3,13 +3,17 @@
 namespace App\Support\Ai\Ask;
 
 use App\Support\Ai\Verify\AnswerFigures;
+use App\Support\Ai\Ask\Specialists\AskSpecialists;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Ask\Tools\ReadAttachment;
+use App\Support\Ai\Benchmark\SampleCompany;
 use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Verify\ClaimCheck;
+use App\Support\Platform\Counted;
 use App\Support\Platform\Redactor;
 
 /**
@@ -85,7 +89,8 @@ final class AskPipeline
     {
         return match ($p['stage'] ?? '') {
             'think' => 'يفكّر… (الخطوة ' . (int) ($p['step'] ?? 1) . ')',
-            'read' => 'قرأ ' . (! empty($p['label']) ? '«' . $p['label'] . '»' : 'بياناتٍ مُنطَّقة') . ' — ' . (int) ($p['rows'] ?? 0) . ' صفّاً',
+            'file' => 'يقرأ الملفَّ المرفق…',
+            'read' => ($p['tool'] ?? '') === ReadAttachment::KEY ? 'قرأ من الملفِّ المرفق: ' . Counted::of((int) ($p['rows'] ?? 0), 'piece') : 'قرأ ' . (! empty($p['label']) ? '«' . $p['label'] . '»' : 'بياناتٍ مُنطَّقة') . ' — ' . (int) ($p['rows'] ?? 0) . ' صفّاً',
             default => 'يعمل…',
         };
     }
@@ -96,9 +101,11 @@ final class AskPipeline
      * @param  (\Closure(array{stage:string, step?:int, tool?:string, label?:?string, rows?:int}): void)|null  $progress
      *   **تقدّمُ القراءة لا نصُّ الجواب** (المرحلة ٢): يُبلَّغ بكلِّ خطوةِ تفكيرٍ وكلِّ قراءةٍ مُنطَّقةٍ تمّت
      *   (أداتُها ووسمُ وحدتها وعددُ صفوفها) — والجوابُ لا يُبثّ قبل مصادقة مراجعه، فلا يرى السائلُ نصّاً قد يُحجب.
+     * @param  ?AskOpening  $opening  ما فُتح عليه السؤالُ (سجلٌّ أمام السائل)
+     * @param  ?SampleCompany  $sample  قياسُ النماذج: يُقرأ من شركةٍ مصنوعةٍ بدل السجلّات، فلا يخرج من بياناتِ العمل شيء
      */
     public static function ask(string $question, mixed $user = null, ?AskGenerator $generator = null, array $earlier = [],
-                               ?\Closure $progress = null): array
+                               ?\Closure $progress = null, ?AskOpening $opening = null, ?SampleCompany $sample = null): array
     {
         $started     = microtime(true);
         $correlation = (string) Str::uuid();
@@ -119,6 +126,9 @@ final class AskPipeline
         }
         // سؤالُ الالتفاف على الدخول أو الموافقة يجيبه الخادمُ بالطريق المشروع، بلا نداء (C-038)
         if (($stopped = QuestionGuard::check($q, $earlier, $correlation)) !== null) return self::fail($stopped, $correlation, $started, $gen);
+
+        // ── ما تجيبه السجلّاتُ لا يُسأل عنه نموذج، ولو كان الذكاءُ مطفأً ──
+        if ($sample === null && ($opening === null || $opening->bare()) && ($plain = WithoutAModel::answer($u, $q, $correlation, $started, $progress, $earlier)) !== null) return $plain;
 
         // ── التوافرُ: مفصولٌ عن الصلاحيّةِ عمداً (العيبُ الذي أُغلق سابقاً) ──
         if (! AskPolicy::ready($u)) {
@@ -155,6 +165,20 @@ final class AskPipeline
         $gov['limits'] = (array) $verdict['limits'];
         $gov['tools']  = (bool) $verdict['tools'];
 
+        // ── الملفُّ المرفقُ يُقرأ نصُّه أوّلاً: ما لا يُقرأ يُقال سببُه ولا نداءَ يقع ──
+        if (($stopped = $opening?->openFile($gov['tools'], $progress)) !== null) {
+            return self::fail($stopped, $correlation, $started, $gen, ['profile' => (string) $profile->key]);
+        }
+
+        // ── المختصّون: كلماتُ السؤال تضيّق أدواتِه وسقفَ خطواته، ولا تزيد فيهما ──
+        $spec = AskSpecialists::for($q, $earlier, $opening?->about?->module, $opening?->typed === false);
+        if ($sample !== null) {
+            // بلا أدواتٍ لا يُقاس شيء: منعٌ حول النموذجِ لا خطأٌ منه
+            if (! $verdict['tools']) return self::fail(AskFailures::POLICY_DENIED, $correlation, $started, $gen, ['profile' => (string) $profile->key]);
+            $spec['without'] = $sample->without();
+        }
+        $gov['without'] = $spec['without'];
+
         // **والمولِّدُ يُسلَّم السياقَ قبل أوّلِ خطوة** — فلا نداءَ خارجَ الحوكمة
         $gen->govern($gov);
 
@@ -166,6 +190,7 @@ final class AskPipeline
          * مظروفُ بياناتٍ بلا سؤال، فيجيب بالحقيقة: «لم يرد سؤالٌ محدّد».
          */
         $asked = self::withEarlier($q, $earlier);
+        if ($opening !== null) $asked = $opening->framed($asked);
         $gen->asking($asked);
 
         // ── الكتالوج: الحارسُ الأوّل — النموذجُ لا يرى ما لا يملكه صاحبُ الجلسة ──
@@ -173,13 +198,13 @@ final class AskPipeline
         // **والسياسةُ تضيّق فوقَه ولا توسّع**: `allow_tools = false` تُفرغ
         // الكتالوجَ فلا يرى النموذجُ أداةً أصلاً — وهذا أقوى من رفضِ التنفيذِ
         // لاحقاً لأنّه **لا يُغري بطلبِ ما لا يُنفَّذ** فتُهدَر خطوةُ توليد.
-        $catalog = $verdict['tools'] ? AskTools::catalog($u) : [];
+        $catalog = $verdict['tools'] ? ($sample?->catalog() ?? AskTools::catalog($u)) : [];
 
         $ctx = AskContext::open();
         $ctx->carry(Sensitivity::said($asked));
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
-        $ctx->trust('tools_offered', [...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))]);
+        $ctx->trust('tools_offered', array_values(array_diff([...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog, $spec['without'])))], $spec['without'])));
         $ctx->trust('read_only', true);
         $ctx->trust('scope', 'كلُّ قراءةٍ مُنطَّقةٌ بصلاحيّةِ صاحبِ الجلسةِ وشركتِه');
 
@@ -203,8 +228,20 @@ final class AskPipeline
          * يستنفد ميزانيّةَ القراءةِ **بلا قراءةٍ واحدة** — فيُحرَم السائلُ
          * جوابَه بعقوبةِ خطأٍ لم يرتكبه.
          */
-        $maxSteps = AskPolicy::maxModelSteps();
+        $maxSteps = $spec['steps'];
         $maxTools = AskPolicy::maxToolCalls();
+
+        // ── ما فُتح عليه السؤالُ يقرؤه الخادمُ قبل أوّلِ نداء، وقراءتُه لا تُحسب من سقفِ النموذج ──
+        if ($opening !== null) {
+            $opened = $opening->read($u, $ctx, (bool) $verdict['tools'], $progress);
+            if ($opened['stop'] !== null) {
+                return self::fail($opened['stop'], $correlation, $started, $gen, ['ctx' => $ctx, 'profile' => (string) $profile->key]);
+            }
+            $history   = $opened['history'];
+            $requested = array_column($history, 'tool');
+            $executed  = $read = count($history);
+            $maxTools  = min(AskPolicy::HARD_TOOL_CALLS, $maxTools + $executed);
+        }
 
         for ($step = 0; $step < $maxSteps; $step++) {
             if ($progress) $progress(['stage' => 'think', 'step' => $step + 1]);
@@ -279,7 +316,7 @@ final class AskPipeline
             $requested[] = $tool;
 
             // **ومنعُ السياسةِ للأدواتِ منعٌ للتنفيذِ أيضاً** — لا لإعلانِها وحدَه
-            $why = $verdict['tools'] ? self::authorize($tool, $args, $u) : 'سياسةُ الذكاءِ لا تسمح بالأدواتِ في هذا الطلب';
+            $why = $verdict['tools'] ? ($sample === null ? self::authorize($tool, $args, $u) : $sample->refuses($tool, $args)) : 'سياسةُ الذكاءِ لا تسمح بالأدواتِ في هذا الطلب';
 
             /*
              * **وطلبٌ مكرَّرٌ حرفيّاً لا يُنفَّذ مرّتين.**
@@ -307,7 +344,7 @@ final class AskPipeline
 
             $seen[$print] = true;
             $executed++;
-            $result = AskTools::run($tool, $args, $u);
+            $result = $sample === null ? AskTools::run($tool, $args, $u) : $sample->read($tool, $args);
             $added  = $ctx->addResult($result);
             if ($added['accepted']) $read++;
             if ($progress) {
@@ -410,11 +447,11 @@ final class AskPipeline
         // والمتوقَّعُ لا يُقرأ حاصلاً، وما ادّعاه فعلاً أو قدّمه مقيساً يُصحَّح تحته (C-020)، ولا يُقال عن رقمٍ مرّتين
         $ahead = $figures->expectedAsMeasured($answer);
         $claims = ClaimCheck::under($answer, $q, $ctx->readings(), $ahead);
-        $answer .= ($removed ? "
-
-" . self::REMOVED : '') . ($ahead !== [] ? "
-
-" . self::EXPECTED . implode('، ', $ahead) . '.' : '') . $claims;
+        $answer .= ($removed ? "\n\n" . self::REMOVED : '') . ($ahead !== [] ? "\n\n" . self::EXPECTED . implode('، ', $ahead) . '.' : '') . $claims;
+        // ── عمرُ الرقم يُقال ولو لم يقله النموذج ──
+        if (($age = FigureAge::note($ctx->sources())) !== null) $answer .= "\n\n" . $age;
+        // ── وما لم يُقرأ من الملفِّ المرفق ──
+        if (($missed = $opening?->missed($ctx->readings())) !== null) $answer .= "\n\n" . $missed;
 
         $budget  = $ctx->budget();
         $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;
@@ -426,6 +463,7 @@ final class AskPipeline
             'requested'   => $requested,
             'denied'      => $denied,
             'offered'     => count($catalog),
+            'domains'     => $spec['domains'],
             'modules'     => array_values(array_filter(array_map(
                 static fn (array $s) => $s['module'], $ctx->sources()))),
             'sources'     => count($ctx->sources()),
@@ -485,7 +523,10 @@ final class AskPipeline
         // **الشكلُ يُفحَص قبل القيمة.** وسيطٌ يصل مصفوفةً حيث يُنتظَر عددٌ كان
         // يُحوَّل إلى نصٍّ فيرفع تحذيراً — أي أنّ **حمولةً فاسدةً تُسقط الحارسَ
         // نفسَه** بدل أن يردَّها. فيُفحَص النوعُ أوّلاً ويُرَدُّ ما ليس قياسيّاً.
-        foreach (['id', 'limit', 'page'] as $numeric) {
+        // والمعرّفُ نصٌّ لا عدد: كلُّ وحدةٍ مفتاحُها UUID، وعدُّه عدداً كان يردّ كلَّ `hub_record`
+        if (array_key_exists('id', $args) && ! (is_int($args['id']) || (is_string($args['id']) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $args['id'])))) return 'معرّفٌ غيرُ صالح';
+
+        foreach (['limit', 'page'] as $numeric) {
             if (! array_key_exists($numeric, $args)) continue;
 
             $v = $args[$numeric];

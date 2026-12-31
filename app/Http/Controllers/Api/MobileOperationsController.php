@@ -54,7 +54,7 @@ class MobileOperationsController extends MobileWorkflowController
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
             'outlook'      => \App\Support\Insights\Planning\Outlook::companies($u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
-        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u);
+        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u) + MobileBriefController::access($u);
     }
 
     private function gate(Request $r, string $section): ?Response
@@ -85,7 +85,7 @@ class MobileOperationsController extends MobileWorkflowController
                 'late' => count(array_filter($inbox, fn ($i) => $i['bucket'] === 0)),
                 'items' => array_map(fn ($i) => [
                     'kind' => $i['kind'] ?? null, 'label' => $i['label'], 'title' => $i['title'], 'why' => $i['why'],
-                    'due' => $i['due'], 'days' => $i['days'], 'target' => self::target($i['url'] ?? null),
+                    'due' => $i['due'], 'days' => $i['days'], 'target' => Inbox::target($i['url'] ?? null),
                 ], array_slice($inbox, 0, 20)),
             ],
             'automation' => $access['flows'] ? FlowMonitor::daily(14) : null,
@@ -428,11 +428,5 @@ class MobileOperationsController extends MobileWorkflowController
             ])->values()->all(),
             'runs' => (int) $f->runs, 'last_run_at' => self::iso($f->last_run_at),
         ];
-    }
-
-    /** وجهةُ العنصر `{module,id}` من رابطه الداخليّ `/m/{module}/{id}` — وما سواه بلا وجهةٍ أصيلة */
-    private static function target(?string $url): ?array
-    {
-        return $url && preg_match('~/m/([a-z0-9_]+)/([0-9a-f-]{8,})~i', $url, $m) ? ['module' => $m[1], 'id' => $m[2]] : null;
     }
 }

@@ -86,6 +86,11 @@ final class AskContext
     /** سقفُ ملاحظةِ الأداةِ المسجَّلة */
     public const MAX_NOTE_CHARS = 2000;
 
+    /** ما فتحه السائلُ وسأل عنه (`whole`: سجلُّه أو ملفُّه) يُقرأ كاملاً، لا أوّلُ اثني عشر حقلاً منه */
+    public const MAX_FIELDS_WHOLE = 60;
+
+    public const MAX_VALUE_WHOLE = 4000;
+
     /**
      * تقريبُ الرموزِ من المحارف — **تقريبٌ مُعلَنٌ لا قياس**.
      *
@@ -203,6 +208,7 @@ final class AskContext
          * يبقى مفروضاً عليه كما على غيرِه — فالحارسُ الصلبُ لم يُمَسّ.
          */
         $directory = (bool) ($result['directory'] ?? false);
+        $whole     = (bool) ($result['whole'] ?? false);
         $omitted   = [];
 
         foreach ($incoming as $row) {
@@ -213,7 +219,7 @@ final class AskContext
                 $dropped++; $why = $why ?? 'سقفُ صفوفِ الطلب'; continue;
             }
 
-            $clean = $this->row($row, $omitted);
+            $clean = $this->row($row, $omitted, $whole);
             $cost  = mb_strlen(self::encode($clean));
 
             if ($this->chars + $cost > self::MAX_CONTEXT_CHARS) {
@@ -245,13 +251,13 @@ final class AskContext
             'n'        => $n,
             'tool'     => $tool,
             'module'   => $result['module'] === null ? null : (string) $result['module'],
-            'label'    => $this->moduleLabel($result['module'] ?? null),
+            'label'    => $this->moduleLabel($result['module'] ?? null) ?? (isset($result['label']) ? (string) $result['label'] : null),
             'rows'     => count($kept),
             'ids'      => $registered ? [] : $this->ids($kept),
             // **ونتيجةٌ عابرةٌ للوحدات** (البحث · ملاحظاتُ المدقّق) تحمل وحدةَ كلِّ صفّ: `module:id` —
             // فتُعاد مصادقةُ الجواب المحفوظ على كلِّ سجلٍّ في وحدته (`AskMemory`) لا تُحجَب جملةً
             'refs'     => match (true) {
-                $registered => array_values(array_filter((array) ($result['refs'] ?? []), 'is_string')),
+                $registered || $whole => array_values(array_filter((array) ($result['refs'] ?? []), 'is_string')),
                 $result['module'] === null || $tool === 'hub_findings' => $this->refs($kept),
                 default => [],
             },
@@ -407,26 +413,26 @@ final class AskContext
     // ── الداخل ────────────────────────────────────────────────────────
 
     /** تنظيفُ صفٍّ كامل: حجبٌ، فقصٌّ، فتحييد، فحدٌّ لعددِ الحقول */
-    private function row(mixed $row, array &$omitted): array
+    private function row(mixed $row, array &$omitted, bool $whole = false): array
     {
         $out = [];
         foreach ((array) $row as $k => $v) {
-            if (count($out) >= self::MAX_FIELDS_PER_ROW) {
+            if (count($out) >= ($whole ? self::MAX_FIELDS_WHOLE : self::MAX_FIELDS_PER_ROW)) {
                 $omitted[(string) $this->clean($k)] = true;
                 continue;
             }
-            $out[(string) $this->clean($k)] = $this->clean($v);
+            $out[(string) $this->clean($k)] = $this->clean($v, $whole ? self::MAX_VALUE_WHOLE : self::MAX_VALUE_CHARS);
         }
 
         return $out;
     }
 
     /** تنظيفُ قيمةٍ واحدة — **يُطبَّق على كلِّ ما يدخل المظروف بلا استثناء** */
-    private function clean(mixed $v): mixed
+    private function clean(mixed $v, int $max = self::MAX_VALUE_CHARS): mixed
     {
         if (is_array($v)) {
             $out = [];
-            foreach ($v as $k => $x) $out[(string) $this->clean($k)] = $this->clean($x);
+            foreach ($v as $k => $x) $out[(string) $this->clean($k)] = $this->clean($x, $max);
 
             return $out;
         }
@@ -435,8 +441,8 @@ final class AskContext
         $s = (string) $v;
         $s = Redactor::text($s);                       // سرٌّ مزروعٌ في حقلٍ لا يخرج
         $s = self::neutralize($s);
-        if (mb_strlen($s) > self::MAX_VALUE_CHARS) {
-            $s = mb_substr($s, 0, self::MAX_VALUE_CHARS) . '…';
+        if (mb_strlen($s) > $max) {
+            $s = mb_substr($s, 0, $max) . '…';
         }
 
         return $s;

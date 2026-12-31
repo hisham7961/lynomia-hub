@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Support\Ai\Benchmark\Exam;
 use App\Support\Platform\Redactor;
 
 /**
@@ -43,6 +44,9 @@ final class AskAudit
      */
     public static function asked(array $shape): void
     {
+        // سؤالٌ عن شركةٍ مصنوعة لم يلمس بياناتٍ: أثرُه جولةُ القياس وصفوفُها في الدفتر
+        if (($shape['generator'] ?? null) === Exam::LABEL) return;
+
         hub_audit(self::ACTION_ASKED, null, null, null,
             ['after' => Redactor::arr(self::normalize($shape))]);
     }
@@ -81,6 +85,8 @@ final class AskAudit
             // ── زيدت مع المنسّق (P3-W5/W6): يكفي للتحقيقِ ولا يحمل سرّاً ──
             'correlation' => isset($shape['correlation']) ? (string) $shape['correlation'] : null,
             'offered'     => (int) ($shape['offered'] ?? 0),
+            // المجالاتُ التي ضُيّقت إليها الأدوات؛ وفارغةٌ: عُرضت كلُّها
+            'domains'     => $list($shape['domains'] ?? []),
             'requested'   => $list($shape['requested'] ?? []),
             'denied'      => $list($shape['denied'] ?? []),
             'sources'     => (int) ($shape['sources'] ?? 0),

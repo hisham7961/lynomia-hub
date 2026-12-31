@@ -57,6 +57,14 @@ class Inbox
         4 => ['label' => 'بلا موعد',     'icon' => '⚫', 'tone' => ''],
     ];
 
+    /** المصادرُ بترتيبها: اسمُها لمن يقرأ، وأكثرُ ما يُقرأ منها — فمصدرٌ بلغه قد يكون وراءه غيرُه */
+    public const SOURCES = [
+        'approvals' => ['الموافقات', 40], 'acks' => ['الإقرارات', 30], 'signatures' => ['التوقيعات المعلّقة', 20],
+        'policies' => ['السياسات', 40], 'mustRead' => ['القراءات الإلزامية', 20], 'requests' => ['الطلبات الداخلية', 20],
+        'leaves' => ['طلبات الإجازة', 20], 'tasks' => ['المهام', 30], 'decisions' => ['القرارات', 20], 'tickets' => ['التذاكر', 20],
+        'meetings' => ['الاجتماعات', 12], 'obligations' => ['الالتزامات التعاقدية', 20], 'compliance' => ['الالتزامات النظامية', 20], 'plans' => ['مراجعات الخطط', null],
+    ];
+
     /**
      * كل ما ينتظر تصرّف المستخدم، مرتّباً.
      *
@@ -66,26 +74,38 @@ class Inbox
      */
     public static function items($user = null): array
     {
-        $user = $user ?? auth()->user();
-        if (! $user) return [];
+        return self::read($user)['items'];
+    }
 
-        return hub_cached('inbox:items:' . ($user->role_id ?? '0') . ':' . $user->id
+    /**
+     * الصندوقُ وما ينقصه: مصدرٌ تعذّرت قراءتُه، ومصدرٌ بلغ سقفَه وكم قُرئ منه.
+     *
+     * @return array{items: list<array<string, mixed>>, failed: list<string>, full: array<string, int>} المصادرُ بمفاتيح `SOURCES`
+     */
+    public static function read($user = null): array
+    {
+        $user = $user ?? auth()->user();
+        if (! $user) return ['items' => [], 'failed' => [], 'full' => []];
+
+        return hub_cached('inbox:read:' . ($user->role_id ?? '0') . ':' . $user->id
             . hub_data_stamp(self::TABLES),
             self::TTL, (bool) request()->query('fresh'), fn () => self::build($user));
     }
 
     protected static function build($user): array
     {
-        $out = [];
-        foreach (['approvals', 'acks', 'signatures', 'policies', 'mustRead', 'requests',
-                  'leaves', 'tasks', 'decisions', 'tickets', 'meetings', 'obligations', 'compliance', 'plans'] as $src) {
+        $out = $failed = $full = [];
+        foreach (self::SOURCES as $src => [, $most]) {
             try {
                 $blind = isset(self::DUE[$src]) && FieldMask::hidden(self::DUE[$src][0], self::DUE[$src][1], $user);
-                foreach (self::{$src}($user) as $one) {
+                $rows = self::{$src}($user);
+                foreach ($rows as $one) {
                     if ($blind) $one = ['veil' => true, 'why' => ltrim($one['why'] . ' · موعدُه ' . FieldMask::TEXT, ' ·')] + $one;
                     $out[] = self::stamp($one);
                 }
+                if ($most !== null && count($rows) >= $most) $full[$src] = count($rows);
             } catch (\Throwable $e) {
+                $failed[] = $src;
                 // مصدرٌ سقط لا يُسقط الصندوق كله — البوابة أهمّ من أيّ صفٍّ فيها
                 // الصنف `App\Models\ErrorLog` لا وجود له — فكانت المِصْيدة نفسها
                 // ترمي `Class not found` وتُسقط الصندوق: حارسٌ يقتل من يحرسه
@@ -98,7 +118,13 @@ class Inbox
         usort($out, fn ($a, $b) => [$a['bucket'], $a['due'] ?? '9999', $a['label'], $a['title']]
                               <=> [$b['bucket'], $b['due'] ?? '9999', $b['label'], $b['title']]);
 
-        return $out;
+        return ['items' => $out, 'failed' => $failed, 'full' => $full];
+    }
+
+    /** سجلُّ العنصرِ من رابطه، أو `null` لما لا سجلَّ وحدةٍ وراءه @return array{module: string, id: string}|null */
+    public static function target(?string $url): ?array
+    {
+        return $url && preg_match('~/m/([a-z0-9_]+)/([0-9a-f-]{8,})~i', $url, $m) ? ['module' => $m[1], 'id' => $m[2]] : null;
     }
 
     /** عدد ما لا يحتمل التأجيل — للشارة في الشريط الجانبي */
@@ -241,20 +267,19 @@ class Inbox
         if (! Schema::hasTable('kb_articles') || ! Schema::hasTable('policy_acks')) return [];
         if (! hub_can($u, 'kb', 'v')) return [];
 
-        $acked = DB::table('policy_acks')->whereNull('deleted_at')
-            ->where('src_module', 'kb')->where('user_id', $u->id)->whereNotNull('ack_at')
-            ->get(['record_id', 'ver'])
-            ->map(fn ($a) => $a->record_id . '|' . (string) $a->ver)->all();
-
         return hub_scope(DB::table('kb_articles')->whereNull('deleted_at'), 'kb', $u)
             ->where('must_read', 1)
             ->where(fn ($w) => $w->whereNull('status')
                 ->orWhereNotIn('status', ['مسودة', 'قيد المراجعة', 'مؤرشف', 'مؤرشفة']))
-            ->orderByDesc('created_at')->limit(40)
+            // الإقصاءُ داخل SQL قبل الحدّ كما في السياسات: ما قرأه لا يملأ النافذةَ فيُسقط ما لم يقرأه.
+            // والنسخة جزءٌ من المفتاح: نصٌّ حُدّث يُقرأ من جديد
+            ->whereNotExists(fn ($q) => $q->from('policy_acks')
+                ->where('policy_acks.src_module', 'kb')->whereColumn('policy_acks.record_id', 'kb_articles.id')
+                ->whereRaw("COALESCE(policy_acks.ver, '') = COALESCE(NULLIF(kb_articles.ver, ''), '1.0')")
+                ->where('policy_acks.user_id', $u->id)->whereNotNull('policy_acks.ack_at')->whereNull('policy_acks.deleted_at'))
+            ->orderByDesc('created_at')->orderBy('id')->limit(20)
             ->get(['id', 'title', 'cat', 'ver'])
-            // النسخة جزءٌ من المفتاح كما في السياسات — ونصٌّ حُدّث يُقرأ من جديد
-            ->reject(fn ($k) => in_array($k->id . '|' . ((string) $k->ver ?: '1.0'), $acked, true))
-            ->take(20)->pipe(fn ($x) => self::seen('kb', $x, $u))
+            ->pipe(fn ($x) => self::seen('kb', $x, $u))
             ->map(fn ($k) => [
                 'kind' => 'kb', 'icon' => '📕', 'label' => 'قراءة إلزامية',
                 'title' => $k->title, 'due' => null, 'why' => $k->cat ?: 'من قاعدة المعرفة',
@@ -350,7 +375,8 @@ class Inbox
         if (! Schema::hasTable('tickets') || ! hub_can($u, 'tickets', 'v')) return [];
 
         return hub_scope(hub_open_scope(DB::table('tickets')->whereNull('deleted_at')->where('assignee_id', $u->id)), 'tickets', $u)
-            ->orderByDesc('created_at')->limit(20)
+            // الأقدمُ أوّلاً: هو المتأخّر، والأحدثُ أوّلاً كان يُسقطه حين تزيد على السقف
+            ->orderBy('created_at')->orderBy('id')->limit(20)
             ->get(['id', 'subject', 'customer', 'priority', 'status', 'created_at'])
             ->pipe(fn ($x) => self::seen('tickets', $x, $u))
             ->map(fn ($t) => [

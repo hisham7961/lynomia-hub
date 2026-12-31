@@ -21,7 +21,7 @@ final class Exceptions
     /** لا يُفتح لقارئٍ موظّفٍ بيده كلُّ صلاحيةٍ وكلُّ راية */
     public const CLOSED = [
         'للمالك وحدَه، والمالكُ لا يُحجَب عنه حقل' => [
-            'ceo', 'ai.brief', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'fields.index',
+            'ceo', 'ai.brief', 'mobile.ops.brief', 'quoteflow', 'activity.index', 'activity.show', 'audit.coverage', 'currency.rates', 'fields.index',
             'roles.index', 'roles.create', 'roles.edit', 'access.index', 'access.role', 'settings.edit', 'settings.export', 'features.index', 'features.show',
             'flows.index', 'flows.edit', 'flows.runs', 'flows.sandbox', 'errors.index', 'errors.show', 'errors.logs', 'ops.index', 'ops.health', 'ops.runbooks',
             'security.index', 'security.tokens', 'security.secrets', 'security.blocks', 'integrations.index', 'integrations.guide', 'integrations.odoo', 'integrations.n8n',
@@ -73,7 +73,7 @@ final class Exceptions
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
         'ما يبني به القارئُ لوحتَه أو يستورد به ملفَّه' => ['boards.index', 'boards.edit', 'm.import'],
         'إعدادُ الذكاء واستهلاكُه' => [
-            'ai.index', 'ai.settings', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
+            'ai.index', 'ai.benchmark', 'ai.settings', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
             'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index',
         ],
         'أمنُ الحسابات والجلسات والأجهزة' => [

@@ -21,6 +21,7 @@ class AskSalesChangeToolTest extends AskReadyCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo('2026-12-30 00:30:00');   // بعد `complete_through` أدناه بنصف ساعة: مصدرٌ حديثٌ لا يُضاف إلى جوابه عمرُه
         foreach ([$this->alpha, $this->beta] as $c) {
             $conn = OdooConnection::create(['name' => 'حساب ' . $c->name_ar, 'url' => 'https://odoo.example.test', 'db' => 'x', 'username' => 'r@example.test']);
             OdooCompany::create(['connection_id' => $conn->id, 'odoo_id' => 1, 'name' => $c->name_ar, 'company_id' => $c->id]);

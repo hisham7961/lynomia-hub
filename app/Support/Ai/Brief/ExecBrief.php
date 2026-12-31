@@ -6,7 +6,9 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
+use App\Support\Ai\Auditor\Text;
 use App\Support\Ai\FollowUp\FollowUp;
+use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Kpi\KpiInsights;
 use App\Support\Ai\Privacy\Classification;
@@ -14,11 +16,12 @@ use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Ai\Verify\AnswerFigures;
 use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Insights\ActionCenter;
 use App\Support\Insights\KpiCentre;
+use App\Support\Platform\Counted;
 use App\Support\Platform\SchemaCache;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -29,6 +32,9 @@ use Illuminate\Support\Str;
  * موروثٌ لا مخترَق — ومعها حصادَ خطّة الذكاء: اقتراحاتٌ تنتظر، والتزاماتٌ مُصعَّدة، ومؤشّراتٌ خارج الهدف،
  * ومخاطرُ ملفّات الفهم. ونداءٌ واحدٌ يرتّب ويختار خمسةً بسببها و«القرارِ المطلوب»، ورابطُ كلِّ بندٍ من إشارته
  * (رقمُ البند يُحال على الخادم — لا رابطَ من النموذج). صباحَ الأحد إشعارٌ للمالك، والصفحة `/ai/brief`.
+ *
+ * **ولا يسقط كلُّه** (C-039): الأقسامُ تُحسب أوّلاً (`BriefSections`) والنموذجُ يصوغ. فإن أُطفئ الذكاءُ أو تعذّر
+ * النداءُ صدرت الأمورُ من التنبيهات نفسِها بترتيب شدّتها (`counted`)، وقسمٌ تعذّرت قراءتُه يُسمّى.
  */
 final class ExecBrief
 {
@@ -37,6 +43,17 @@ final class ExecBrief
     public const KIND = 'exec_brief';
 
     public const MAX_SIGNALS = 60;
+
+    private const TOP = 5;
+
+    /** حرفٌ معطوبٌ في سطرٍ لا يُسقط الموجزَ كلَّه من الحفظ */
+    private const JSON = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+
+    /** صاغه النموذج */
+    public const PHRASED = 'ok';
+
+    /** صدر من التنبيهات بلا صياغة، و`error_code` سببُه */
+    public const COUNTED = 'counted';
 
     public const SYSTEM = 'أنت مساعدٌ تنفيذيّ لمالك الشركة. تتسلّم "signals" (تنبيهاتُ النظام، كلٌّ برقمه "n" وشدّته وعنوانه وسببه) و"ai" '
         . '(أعدادُ ما ينتظر من اقتراحات الذكاء والالتزامات المصعَّدة، والمؤشّراتُ خارج الهدف، ومخاطرُ المشاريع). '
@@ -67,7 +84,7 @@ final class ExecBrief
         return User::query()->whereIn('role_id', $roles)->where('status', 'نشط')->orderBy('id')->get();
     }
 
-    /** @return array{built: int, notified: int, code: ?string} */
+    /** @return array{built: int, notified: int, code: ?string} `code` = لماذا لم يصُغه النموذج */
     public static function run(bool $dry = false, bool $force = false, ?User $only = null): array
     {
         $out = ['built' => 0, 'notified' => 0, 'code' => null];
@@ -75,15 +92,18 @@ final class ExecBrief
 
         foreach ($only ? [$only] : self::owners() as $u) {
             if (! $u instanceof User) continue;
-            $exists = DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->where('status', 'ok')->exists();
-            if ($exists && ! $force) continue;
+            $had = DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->value('status');
+            if ($had === self::PHRASED && ! $force) continue;
             if ($dry) { $out['built']++; continue; }
 
             $r = self::build($u);
-            if (! $r['ok']) { $out['code'] = $r['code']; continue; }
             $out['built']++;
-            if (! $only && ! $exists) {
-                hub_notify((string) $u->id, self::KIND, '🗓️ موجزُ الأسبوع جاهز: ' . $r['count'] . ' أمورٍ تحتاج قرارَك — افتحه من «موجز الأسبوع».');
+            $out['code'] = $r['code'] ?? $out['code'];
+            // إشعارٌ واحدٌ في الأسبوع، ولو أُعيد بناؤه بعد أن صدر بلا صياغة
+            if (! $only && ! in_array($had, [self::PHRASED, self::COUNTED], true)) {
+                $says = $r['count'] > 0 ? Counted::of($r['count'], 'matter') . ' بانتظار قرارك' : $r['says'];
+                hub_notify((string) $u->id, self::KIND, '🗓️ موجزُ الأسبوع جاهز' . ($says === null ? '' : ': ' . $says)
+                    . ($r['missing'] === [] ? '' : '. وتعذّرت قراءةُ: ' . implode('، ', $r['missing'])) . '. افتحه من «موجز الأسبوع».');
                 $out['notified']++;
             }
         }
@@ -91,79 +111,98 @@ final class ExecBrief
         return $out;
     }
 
-    /** @return array{ok: bool, code?: string, count?: int} */
+    /** @return array{count: int, code: ?string, missing: list<string>, says: ?string} `says` = ما قُرئ من التنبيهات، و`null`: لم تُقرأ */
     public static function build(User $u): array
     {
-        [$signals, $ai] = self::gather($u);
-        $items = [];
+        $r = app(BriefSections::class)->read($u);
+        [$items, $code] = self::phrased($r['signals'], $r['ai']);
+        $items ??= array_map(self::plain(...), array_slice($r['signals'], 0, self::TOP));
+
+        DB::table('exec_briefs')->updateOrInsert(['user_id' => (string) $u->id, 'week' => self::week()], [
+            'id' => DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->value('id') ?? (string) Str::uuid(),
+            'items' => json_encode($items, self::JSON), 'signals' => count($r['signals']), 'status' => $code === null ? self::PHRASED : self::COUNTED,
+            'error_code' => $code === null ? null : Str::limit($code, 60, ''), 'generated_at' => now(), 'updated_at' => now(), 'created_at' => now(),
+        ] + (SchemaCache::hasColumn('exec_briefs', 'sections') ? ['sections' => json_encode($r['sections'], self::JSON)] : []));
+
+        return ['count' => count($items), 'code' => $code, 'missing' => self::missing($r['sections']), 'says' => array_column($r['sections'], 'says', 'key')['signals'] ?? null];
+    }
+
+    /**
+     * أسماءُ ما تعذّرت قراءتُه: قسمٌ كاملٌ باسمه، ومصدرٌ داخلَ قسمٍ باسمه.
+     *
+     * @param  list<array<string, mixed>>  $sections
+     * @return list<string>
+     */
+    public static function missing(array $sections): array
+    {
+        $out = [];
+        foreach ($sections as $s) array_push($out, ...($s['state'] === BriefSections::FAILED ? [$s['label']] : $s['missing']));
+
+        return $out;
+    }
+
+    /**
+     * النداءُ الواحد: يختار ويصوغ. ولا يصله من الأقسام مالٌ ولا التزامٌ ولا حالُ بيانات.
+     *
+     * @param  list<array<string, mixed>>  $signals
+     * @param  array<string, mixed>  $ai
+     * @return array{0: ?list<array<string, mixed>>, 1: ?string} البنود، أو `null` ورمزُ السبب
+     */
+    private static function phrased(array $signals, array $ai): array
+    {
+        if ($signals === [] && $ai === []) return [[], null];   // لا شيءَ يُصاغ، فلا نداء
+        if (! AiGateway::enabled()) return [null, AskFailures::UNAVAILABLE];
+        $sent = [];
         foreach (array_slice($signals, 0, self::MAX_SIGNALS) as $i => $s) {
-            $items[] = array_filter(['n' => $i + 1, 'sev' => (string) ($s['sev'] ?? ''), 'title' => FollowUp::clip((string) ($s['title'] ?? ''), 180),
+            $sent[] = array_filter(['n' => $i + 1, 'sev' => (string) ($s['sev'] ?? ''), 'title' => FollowUp::clip((string) ($s['title'] ?? ''), 180),
                 'why' => FollowUp::clip((string) ($s['why'] ?? ''), 200)], fn ($v) => $v !== '');
         }
 
         $profile = ProjectReportDigest::profile();
-        if ($profile === null) return self::fail($u, AskFailures::MODEL_UNAVAILABLE);
+        if ($profile === null) return [null, AskFailures::MODEL_UNAVAILABLE];
         $auth = GovernedCompletion::authorize(null, $profile, self::FEATURE, 'brief:' . Str::uuid());
-        if (! $auth['ok']) return self::fail($u, (string) ($auth['code'] ?: AskFailures::POLICY_DENIED));
+        if (! $auth['ok']) return [null, (string) ($auth['code'] ?: AskFailures::POLICY_DENIED)];
         $gov = $auth['gov'];
         $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
         $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000, 'unattended' => true]);
 
-        $res = FollowUp::call($gc->carrying(self::level(array_slice($signals, 0, self::MAX_SIGNALS))), self::SYSTEM, ['signals' => $items, 'ai' => $ai]);
-        if (! $res['ok']) return self::fail($u, (string) $res['code']);
+        $res = FollowUp::call($gc->carrying(self::level(array_slice($signals, 0, self::MAX_SIGNALS))), self::SYSTEM, ['signals' => $sent, 'ai' => $ai]);
+        if (! $res['ok']) return [null, (string) $res['code']];
 
-        $picked = [];
-        foreach (array_slice(is_array($res['json']['items'] ?? null) ? array_values($res['json']['items']) : [], 0, 5) as $it) {
+        // رقمٌ لم يُرسل إليه لا يُنسب إلى الموجز: بندُه يعود بنصِّ إشارته، ولا بندَ بلا إشارة
+        $read = new AnswerFigures([['tool' => 'brief', 'complete' => true, 'count' => null, 'rows' => $sent, 'note' => json_encode($ai, JSON_UNESCAPED_UNICODE) ?: '']]);
+        $picked = $used = [];
+        foreach (is_array($res['json']['items'] ?? null) ? array_values($res['json']['items']) : [] as $it) {
+            if (count($picked) === self::TOP) break;
             if (! is_array($it) || ! is_scalar($it['title'] ?? null)) continue;
-            $sig = is_numeric($it['n'] ?? null) ? ($signals[(int) $it['n'] - 1] ?? null) : null;
+            $n = is_numeric($it['n'] ?? null) ? (int) $it['n'] : 0;
+            $sig = $signals[$n - 1] ?? null;
             $title = AuditorAi::str($it['title'], 160);
-            if ($title === '') continue;
-            $said = ['title' => $title, 'why' => AuditorAi::str($it['why'] ?? '', 300), 'decision' => AuditorAi::str($it['decision'] ?? '', 300)];
-            $picked[] = $said + ['sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig),
-                'notes' => [...($sig === null ? ['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.'] : []), ...CheckList::notes(implode("\n", $said), ['signals' => $items, 'ai' => $ai])]];
+            if ($title === '' || ($sig !== null && isset($used[$n]))) continue;
+            $used[$n] = true;
+            $one = ['title' => $title, 'why' => AuditorAi::str($it['why'] ?? '', 300), 'decision' => AuditorAi::str($it['decision'] ?? '', 300),
+                'sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig)];
+            if ($read->unsupported(implode("\n", [$one['title'], $one['why'], $one['decision']])) !== []) {
+                if ($sig === null) continue;
+                $one = self::plain($sig);
+            } else {
+                $one['notes'] = [...($sig === null ? ['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.'] : []), ...CheckList::notes(implode("\n", [$one['title'], $one['why'], $one['decision']]), ['signals' => $sent, 'ai' => $ai])];
+            }
+            $picked[] = $one;
         }
-        if ($picked === []) return self::fail($u, AskFailures::MALFORMED_MODEL_RESPONSE);
 
-        DB::table('exec_briefs')->updateOrInsert(['user_id' => (string) $u->id, 'week' => self::week()], [
-            'id' => DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->value('id') ?? (string) Str::uuid(),
-            'items' => json_encode($picked, JSON_UNESCAPED_UNICODE), 'signals' => count($signals), 'status' => 'ok',
-            'error_code' => null, 'generated_at' => now(), 'updated_at' => now(), 'created_at' => now(),
-        ]);
-
-        return ['ok' => true, 'count' => count($picked)];
+        return $picked === [] ? [null, AskFailures::MALFORMED_MODEL_RESPONSE] : [$picked, null];
     }
 
     /**
-     * الإشاراتُ بعين المالك — يُنصَّب مستخدماً للحساب ثم يُعاد السياقُ كما كان (المجدولُ بلا مستخدم).
+     * البندُ بنصِّ إشارته، بلا صياغةٍ ولا «قرارٍ مطلوب» لم يقله أحد.
      *
-     * @return array{0: list<array>, 1: array}
+     * @param  array<string, mixed>  $sig
+     * @return array{title: string, why: string, decision: string, sev: string, url: ?string}
      */
-    private static function gather(User $u): array
+    private static function plain(array $sig): array
     {
-        $prev = Auth::user();
-        Auth::setUser($u);
-        try {
-            $s = ActionCenter::signals(true);
-            $signals = array_values((array) ($s['visible'] ?? []));
-            usort($signals, fn ($a, $b) => (ActionCenter::RANK[$b['sev'] ?? ''] ?? 0) <=> (ActionCenter::RANK[$a['sev'] ?? ''] ?? 0));
-
-            $ai = array_filter([
-                'open_proposals' => ProposalService::ready() ? ProposalService::countFor($u) : null,
-                'escalated_commitments' => FollowUp::ready() ? DB::table('ai_commitments')->where('status', 'escalated')->count() : null,
-                'kpis_off_target' => KpiInsights::ready() ? array_values(array_map(fn ($r) => $r['name'],
-                    array_slice(KpiCentre::offTarget(KpiCentre::rows($u, false)), 0, 10))) : null,
-                'project_risks' => SchemaCache::hasTable('project_understanding') ? DB::table('project_understanding')
-                    ->join('projects', 'projects.id', '=', 'project_understanding.project_id')->whereNull('projects.deleted_at')
-                    ->where('project_understanding.status', 'ok')->orderBy('project_understanding.id')->limit(10)
-                    ->get(['projects.name', 'project_understanding.sections'])
-                    ->map(fn ($r) => ['project' => FollowUp::clip($r->name, 120),
-                        'risks' => array_slice((array) (json_decode((string) $r->sections, true)['risks'] ?? []), 0, 3)])->all() : null,
-            ], fn ($v) => $v !== null && $v !== [] && $v !== 0);
-        } finally {
-            $prev ? Auth::setUser($prev) : Auth::forgetUser();
-        }
-
-        return [$signals, $ai];
+        return ['title' => Text::clip((string) ($sig['title'] ?? ''), 160), 'why' => Text::clip((string) ($sig['why'] ?? ''), 300), 'decision' => '', 'sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig)];
     }
 
     /** إشارةٌ عن شخصٍ أو راتبٍ (إجازة، إقامة، عقد عمل، راتبٌ في مصروف) ترفع درجةَ الموجز كلِّه @param list<array<string, mixed>> $signals */
@@ -185,20 +224,29 @@ final class ExecBrief
         return null;
     }
 
-    private static function fail(User $u, string $code): array
-    {
-        DB::table('exec_briefs')->updateOrInsert(['user_id' => (string) $u->id, 'week' => self::week()], [
-            'id' => DB::table('exec_briefs')->where('user_id', $u->id)->where('week', self::week())->value('id') ?? (string) Str::uuid(),
-            'status' => 'failed', 'error_code' => Str::limit($code, 60, ''), 'updated_at' => now(), 'created_at' => now(),
-        ]);
-
-        return ['ok' => false, 'code' => $code];
-    }
-
     public static function latest(User $u): ?object
     {
         if (! self::ready()) return null;
 
         return DB::table('exec_briefs')->where('user_id', $u->id)->orderByDesc('week')->orderByDesc('id')->first();
+    }
+
+    /**
+     * آخرُ موجزٍ كما يُعرض على الويب والجوال، أو `null` إن لم يُبنَ بعد.
+     *
+     * @return ?array{week: string, built_at: ?\Carbon\CarbonImmutable, signals: int, phrased: bool, why: ?string, items: list<array<string, mixed>>, sections: list<array<string, mixed>>, missing: list<string>}
+     */
+    public static function shown(User $u): ?array
+    {
+        if (($b = self::latest($u)) === null) return null;
+        $sections = array_values(array_filter((array) json_decode((string) ($b->sections ?? '[]'), true), fn ($s) => is_array($s) && BriefSections::still($u, $s)));
+        $items = array_values((array) json_decode((string) $b->items, true));
+
+        return ['week' => (string) $b->week, 'built_at' => $b->generated_at === null ? null : \Carbon\CarbonImmutable::parse($b->generated_at), 'signals' => (int) $b->signals,
+            'phrased' => $b->status === self::PHRASED && $items !== [], 'why' => match (true) {
+                $b->status === self::PHRASED => null,
+                $b->error_code === AskFailures::UNAVAILABLE => 'الذكاءُ مطفأٌ أو لم يكتمل إعدادُه',
+                default => rtrim(AskFailures::message((string) $b->error_code), '.'),
+            }, 'items' => $items, 'sections' => $sections, 'missing' => self::missing($sections)];
     }
 }

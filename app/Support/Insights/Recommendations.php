@@ -16,6 +16,8 @@ final class Recommendations
      * خدمات تحت الماء، فريق فوق طاقته، مشاريع متعثرة، تطبيقات كثيرة الأعطال،
      * انتهاءات وشيكة، مستحقات غير محصّلة. كلها من بياناتك المسجَّلة لا من تقدير،
      * وكل توصية تحمل سببها بالأرقام ورابط إجرائها. مرتّبة بالأولوية.
+     *
+     * @return array{items: list<array<string, mixed>>, failed?: list<string>, counts: array<string, int>} و`failed` ما تعذّرت قراءتُه، ويغيب عن خبيئةٍ أقدم منه
      */
     public static function build(bool $fresh = false, ?string $projectId = null): array
     {
@@ -47,7 +49,12 @@ final class Recommendations
 
         return \Illuminate\Support\Facades\Cache::remember($key, 300, function () use ($projectId) {
             $rank = ['حرج' => 3, 'مهم' => 2, 'اطّلاع' => 1];
-            $out = [];
+            $out = $failed = [];
+            // مصدرٌ تعذّرت قراءتُه يُسمّى: سكوتُه كان يُقرأ «لا شيءَ متأخّر»
+            $miss = function (string $what, \Throwable $e) use (&$failed) {
+                $failed[] = $what;
+                report($e);
+            };
             // `key`/`module`/`record_id` إضافةٌ متوافقةٌ خلفياً (القرّاء القدامى يقرؤون
             // الستّةَ الأولى ويتجاهلون الباقي): تجعل كلَّ إشارةٍ **قابلةً للتصرّف**
             // (إقرار/تأجيل/رفض) في مركز الفعل بمفتاحٍ ثابتٍ يُدمَج لا يتكرّر.
@@ -126,7 +133,7 @@ final class Recommendations
                         'لا يمكن قياس ربحيتها حتى تُسعّرها. سجّل أسعارها لتظهر في تحليل التكلفة.',
                         route('servicecosts'), 'افتح تحليل التكلفة');
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('كلفة الخدمات', $e); }
 
             // ٢) فريق فوق طاقته هذا الأسبوع
             try {
@@ -141,7 +148,7 @@ final class Recommendations
                         route('capacity'), 'افتح لوحة القدرات',
                         'cap.over:' . ($r['id'] ?? $r['name']), 'employees', $r['id'] ?? null);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('قدرات الفريق', $e); }
 
             // ٣) مشاريع متعثرة الصحة — **منطَّقٌ بـhub_scope كأختيه (٩ و١١)**: كان
             // يَسرد كلَّ مشاريع المنشأة (اسماً ودرجةَ صحّة) لمستخدمٍ محصورٍ بمشاريعه،
@@ -163,7 +170,7 @@ final class Recommendations
                         route('m.show', ['projects', $s['p']->id]), 'افتح المشروع',
                         'proj.health:' . $s['p']->id, 'projects', $s['p']->id);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('صحّة المشاريع', $e); }
 
             // ٤) تطبيقات كثيرة الأخطاء الحرجة أو التراجع عن النشر
             try {
@@ -181,7 +188,7 @@ final class Recommendations
                             route('appquality'), 'افتح جودة البرمجيات');
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('جودة التطبيقات', $e); }
 
             // ٥) مستحقات غير محصّلة قديمة
             try {
@@ -207,7 +214,7 @@ final class Recommendations
                             'fin.overdue:' . $d->id, 'fin', $d->id);
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('المستحقّات المتأخرة', $e); }
 
             // ٦) انتهاءات وشيكة (٧ أيام)
             try {
@@ -223,7 +230,7 @@ final class Recommendations
                         // وصفُّ صاحبِ الشأنِ يمرّ بلا اشتراطِ صلاحيّةِ الوحدة (PROD-05)
                         $i['module'], $i['id'], ! empty($i['self']));
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('الانتهاءات القريبة', $e); }
 
             // ٧) عرضٌ مقبولٌ لم يُحوَّل إلى تسليم (فجوةُ CPQ→تنفيذ) — منطَّقٌ بـhub_scope
             try {
@@ -253,7 +260,7 @@ final class Recommendations
                             'quote.unconverted:' . $q->id, 'quotes', $q->id);
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('العروض المقبولة', $e); }
 
             // ٨) عهدةٌ متأخرةُ الاسترداد — من منتِج القائم `Custody::overdue` (منطَّقٌ سلفاً)
             try {
@@ -263,7 +270,7 @@ final class Recommendations
                         route('m.show', ['assets', $c['assetId']]), 'افتح الأصل',
                         'custody.overdue:' . $c['id'], 'assets', $c['assetId']);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('عُهد الأصول', $e); }
 
             // ٩) مشاريع راكدة: نشطةٌ (غيرُ مغلقةٍ ولا متوقّفة) بلا حِراكٍ منذ مدّة —
             // **لا محرّكَ صحّةٍ ثانٍ**: إشارةٌ مستقلّةٌ تُشتقّ من آخرِ أثرٍ فعليّ
@@ -304,7 +311,7 @@ final class Recommendations
                             'proj.stalled:' . $s['p']->id, 'projects', $s['p']->id);
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('المشاريع الراكدة', $e); }
 
             // ١٠) تقاريرُ يوميّةٌ ناقصةٌ اليوم — من **محرّك يوم العمل** (لا محرّكَ حضورٍ
             // ثانٍ): `Workday::teamToday` منطَّقٌ بمفتاح `hub_screen` (دورٌ/مستخدمٌ/شركةٌ/
@@ -326,7 +333,7 @@ final class Recommendations
                             'report.missing:' . now()->toDateString() . ':u' . (auth()->id() ?? '0'), 'attend', null);
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('التقارير اليومية', $e); }
 
             // ١١) حواجبُ مبلَّغة: مشاريعُ فيها تقاريرُ عملٍ حديثةٌ ذاتُ «مشكلات» — **لا
             // كيانَ حاجبٍ جديد**: يُقرأ من `work_updates.problems` (نفسُ ما يعدّه
@@ -354,7 +361,7 @@ final class Recommendations
                         }
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('الحواجب المبلَّغة', $e); }
 
             // ١٢) خرقُ SLA: تذاكرُ دعمٍ مفتوحةٌ تجاوزت موعدَ حلّها وفق قواعد `hub_sla`
             // القائمة — **لا محرّكَ SLA ثانٍ**: نفسُ الحاسبة (created_at + الأولوية + أوّلُ
@@ -392,7 +399,7 @@ final class Recommendations
                         }
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('مهلة التذاكر', $e); }
 
             // ١٣) انحرافُ النطاق: مشروعٌ وُلد من عرضٍ مقبول (خطُّ أساسٍ محفوظ) تجاوزت
             // أوامرُ التغيير المطبَّقةُ عليه نسبةً جوهريّةً من قيمته الأصلية. يُقرأ من
@@ -427,7 +434,7 @@ final class Recommendations
                         route('m.show', ['projects', $d['p']->id]), 'افتح المشروع',
                         'scope.drift:' . $d['p']->id, 'projects', $d['p']->id);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('انحراف النطاق', $e); }
 
             // ١٤) تدهورُ الهامش زمنيّاً: هامشُ المشروع اليومَ مقابلَ أوّلِ لقطةٍ له في
             // آخر ٣٠ يوماً — من سلسلة `metric_points` (projects/pl_margin) التي يكتبها
@@ -472,7 +479,7 @@ final class Recommendations
                             'margin.decline:' . $d['p']->id, 'projects', $d['p']->id);
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('هامش المشاريع', $e); }
 
             // ١٥) معلمُ دفعٍ بُلغ ولم يُفوتَر (v2.399): دفعةٌ في جدول مدفوعات عرضٍ
             // مقبولٍ/محوَّلٍ أُعلن بلوغُها (`quote_milestones.reached_at` — فعلٌ بشريٌّ
@@ -581,7 +588,7 @@ final class Recommendations
                         }
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) { $miss('معالم الدفع', $e); }
 
             // الترتيب: الأشد أولاً، وضمن الدرجة يبقى ترتيب الاكتشاف
             usort($out, fn ($a, $b) => ($rank[$b['sev']] ?? 0) <=> ($rank[$a['sev']] ?? 0));
@@ -589,6 +596,7 @@ final class Recommendations
             return [
                 'items'  => $out,
                 'masked' => array_values(array_unique($masked)),
+                'failed' => $failed,
                 'counts' => [
                     'حرج'    => count(array_filter($out, fn ($r) => $r['sev'] === 'حرج')),
                     'مهم'    => count(array_filter($out, fn ($r) => $r['sev'] === 'مهم')),

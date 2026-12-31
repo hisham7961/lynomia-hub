@@ -40,6 +40,12 @@ final class SourceQuality
             ->mapWithKeys(fn ($c) => [(string) $c->id => trim((string) ($c->name_ar ?: $c->name_en))])->all();
     }
 
+    /** المجالاتُ التي يقرؤها @return list<string> */
+    public static function parts(User $u): array
+    {
+        return array_keys(array_filter(self::PARTS, fn (array $p) => $p[0] === null || MirrorScope::deniedArea($p[0], $u) === null));
+    }
+
     /**
      * صفوفُ شركةٍ واحدةٍ من `companies()`.
      *

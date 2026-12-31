@@ -31,6 +31,7 @@
         </div>
         <div class="spacer"></div>
         <div class="rh-acts">
+            @includeWhen(! $row->trashed(), 'partials.ask_about', ['module' => $module, 'id' => $row->id])
             @if ($module === 'hr')
                 <a class="btn ghost sm" href="{{ route('portal.employee', $row->id) }}">🗂️ الملف الشامل</a>
             @endif

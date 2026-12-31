@@ -123,6 +123,47 @@ class ProjectSourcesTest extends TestCase
         $this->assertSame(0, ProjectSources::run($this->pid, false, true, false)['files'], 'البصمةُ نفسُها لا تُقرأ مرّتين');
     }
 
+    /** نصوصُ PDF القديمةُ حُفظت مقلوبةَ العربيّة: تُنزع بصمتُها فتُقرأ مرّةً أخرى، ولا يُمسُّ غيرُها */
+    public function test_pdf_texts_kept_from_the_old_reader_are_read_again_once(): void
+    {
+        $pdf = $this->attach('brochure.pdf', $this->pdf('Lynomia Company Profile 2026'));
+        $txt = $this->attach('scope.txt', 'نطاقُ العمل');
+        foreach ([[$pdf, 'pdf'], [$txt, 'text']] as [$a, $kind]) {
+            DB::table('attachment_texts')->insert(['id' => (string) Str::uuid(), 'attachment_id' => $a->id, 'checksum' => $a->checksum, 'kind' => $kind, 'status' => 'ok', 'text' => 'قراءةٌ قديمة', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
+
+        (require database_path('migrations/2027_01_03_000203_reread_pdf_attachment_texts.php'))->up();
+
+        $this->assertSame(1, ProjectSources::run($this->pid, sites: false)['files']);
+        $this->assertSame('Lynomia Company Profile 2026', DB::table('attachment_texts')->where('attachment_id', $pdf->id)->value('text'));
+        $this->assertSame('قراءةٌ قديمة', DB::table('attachment_texts')->where('attachment_id', $txt->id)->value('text'));
+        $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
+    }
+
+    /** عمليةٌ ماتت وهي تقرأ ملفّاً: يُجرَّب مرّةً ثانية، ثمّ يُتجاوز فلا يحبس ما بعده كلَّ يوم */
+    public function test_a_file_that_stops_the_run_is_tried_once_more_then_passed_over(): void
+    {
+        $file = $this->attach('scope.txt', 'نطاقُ العمل');
+        $said = fn () => DB::table('attachment_texts')->where('attachment_id', $file->id)->first();
+        $during = [];
+        $disk = Storage::disk('local');
+        Storage::shouldReceive('disk')->andReturnUsing(function () use (&$during, $said, $disk) {
+            $during[] = [$said()?->status, $said()?->error];
+
+            return $disk;
+        });
+
+        $this->assertSame(1, ProjectSources::run($this->pid, sites: false)['files']);
+        DB::table('attachment_texts')->update(['status' => 'failed', 'error' => 'STOPPED']);
+        $this->assertSame(1, ProjectSources::run($this->pid, sites: false)['files']);
+        $this->assertSame([['failed', 'STOPPED'], ['failed', 'STOPPED_AGAIN']], $during);
+        $this->assertSame(['ok', null], [$said()->status, $said()->error]);
+
+        DB::table('attachment_texts')->update(['status' => 'failed', 'error' => 'STOPPED_AGAIN']);
+        $this->assertSame(0, ProjectSources::run($this->pid, sites: false)['files']);
+    }
+
     // ═══ الموقع ═══
 
     private function site(array $pages): void

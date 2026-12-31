@@ -203,6 +203,7 @@ final class GovernedCompletion
         $run = AiRouteRun::for($profile, [
             'ceiling'    => $opts['ceiling'] ?? null,
             'in_tokens'  => (int) ($opts['in_tokens'] ?? 0),
+            'only'       => $gov['only'] ?? null,   // قياسُ النماذج: نموذجٌ بعينِه
             'out_tokens' => (int) $opts['max_output'],
             'feature'    => (string) $opts['feature'],
             'gate'       => self::gate($gov, Sensitivity::feature($feature)),
@@ -526,6 +527,11 @@ final class GovernedCompletion
 
         $inTokens = (int) ceil($inputChars / AskContext::CHARS_PER_TOKEN);
         $est      = AiCost::estimate((array) ($model->pricing ?? []), $inTokens, $outCap);
+
+        // سقفُ عملٍ بعينِه فوق الميزانيّات (قياسُ النماذج): يُسأل قبل كلِّ محاولةٍ، إعادةً كانت أم أولى
+        if (isset($this->gov['affordable']) && ! ($this->gov['affordable'])($est)) {
+            return ['ok' => false, 'code' => AskFailures::BUDGET_EXCEEDED, 'holds' => [], 'event' => null];
+        }
 
         return AiGovernance::admit($this->gov, $model, $est, $inTokens + $outCap, [
             'attempt'   => $this->attempts,

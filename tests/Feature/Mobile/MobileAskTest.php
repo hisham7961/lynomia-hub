@@ -11,11 +11,14 @@ use App\Models\Company;
 use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Ai\Ask\AskFailures;
+use App\Support\Ai\Ask\AskFile;
 use App\Support\Ai\Ask\AskMemory;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Platform\Settings;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Tests\Feature\AskHub\ScriptedGenerator;
 use Tests\TestCase;
@@ -223,6 +226,181 @@ class MobileAskTest extends TestCase
         $this->assertTrue($this->getJson('/api/mobile/v1/bootstrap', $this->auth($u))->assertOk()->json('data.feature_flags.can_ask'));
         $noFlag = $this->asker(false);
         $this->assertFalse($this->getJson('/api/mobile/v1/bootstrap', $this->auth($noFlag))->assertOk()->json('data.feature_flags.can_ask'));
+    }
+
+    /* ══════════ ملفٌّ مع السؤال (C-026) ══════════ */
+
+    private function attached(string $text = 'البند الرابع: غرامةُ التأخير QWXZ-CLAUSE عن كلِّ أسبوع.', string $name = 'QWXZ-NAME.txt'): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent($name, $text);
+    }
+
+    public function test_ملفٌّ_مع_السؤال_يُقرأ_ويبقى_مع_محادثته(): void
+    {
+        $this->ready();
+        $h = $this->auth($this->asker());
+        $limits = $this->getJson('/api/mobile/v1/ask/threads', $h)->assertOk()->json('data.file_limits');
+        $this->assertSame([AskFile::TYPES, AskFile::maxKb(), AskFile::MAX_PAGES], [$limits['types'], $limits['max_kb'], $limits['max_pages']]);
+
+        $gen = $this->answersAtOnce('في البند الرابع غرامة [#1].');
+        $r = $this->post('/api/mobile/v1/ask', ['file' => $this->attached()], $h + ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.ok', true)->assertJsonPath('data.question', AskFile::QUESTION)->assertJsonPath('data.sources.0.label', 'الملف المرفق')->assertJsonPath('data.sources.0.module', null);
+        $this->assertSame(['QWXZ-NAME.txt', 'جزء واحد', null, []], array_map(fn ($k) => $r->json('data.file')[$k], ['name', 'size', 'pages', 'unread_pages']));
+        $this->assertStringContainsString('QWXZ-CLAUSE', $gen->everythingSeen());
+        $this->assertStringNotContainsString('QWXZ-CLAUSE', (string) $r->getContent(), 'نصُّ الملفِّ لا يُعاد إلى الجهاز');
+
+        $thread = $r->json('data.thread');
+        $this->assertStringNotContainsString('QWXZ', (string) $this->getJson('/api/mobile/v1/ask/threads', $h)->assertOk()->getContent());
+        $this->getJson("/api/mobile/v1/ask/threads/{$thread}", $h)->assertOk()->assertJsonPath('data.file.name', 'QWXZ-NAME.txt');
+
+        // المتابعةُ JSON عاديّ، والبثُّ يقول إنّه يقرأ الملفَّ الجديد
+        $gen = $this->answersAtOnce('نعم [#1].');
+        $this->postJson('/api/mobile/v1/ask', ['q' => 'ومتى تُحسب؟', 'thread' => $thread], $h)->assertOk()->assertJsonPath('data.file.name', 'QWXZ-NAME.txt');
+        $this->assertStringContainsString('QWXZ-CLAUSE', $gen->everythingSeen());
+        $gen = $this->answersAtOnce('ملفٌّ آخر [#1].');
+        $events = $this->sse($this->post('/api/mobile/v1/ask/stream', ['q' => 'وهذا؟', 'thread' => $thread, 'file' => $this->attached('نصٌّ ثانٍ QWXZ-SECOND', 'second.md')], $h)->assertOk());
+        $this->assertSame(['file', 'think', 'read'], array_values(array_unique([...array_intersect(['file', 'think', 'read'], array_column(array_column($events, 'data'), 'stage'))])));
+        $this->assertSame('second.md', end($events)['data']['data']['file']['name']);
+        $this->assertStringContainsString('QWXZ-SECOND', $gen->everythingSeen());
+
+        $this->postJson('/api/mobile/v1/ask', ['q' => 'ما في الملف؟', 'thread' => $thread], $this->auth($this->asker()))->assertNotFound();
+    }
+
+    /** ما لا يُقرأ إخفاقٌ برمزِه ورسالتِه، لا خطأُ تحقّق: السؤالُ وصل والملفُّ لم يُقرأ */
+    public function test_ملفٌّ_لا_يُقرأ_يعود_برمزِه(): void
+    {
+        $this->ready();
+        $h = $this->auth($this->asker()) + ['Accept' => 'application/json'];
+        $gen = $this->answersAtOnce('لا يُنادى');
+        foreach (['FILE_KIND' => $this->attached('x', 'photo.png'), 'FILE_NO_TEXT' => $this->attached(' '), 'FILE_TOO_BIG' => new UploadedFile(__FILE__, 'big.pdf', null, UPLOAD_ERR_INI_SIZE, true)] as $code => $file) {
+            $this->post('/api/mobile/v1/ask', ['q' => 'ما فيه؟', 'file' => $file], $h)->assertOk()->assertJsonPath('data.ok', false)
+                ->assertJsonPath('data.failure', $code)->assertJsonPath('data.message', AskFailures::message($code))->assertJsonPath('data.file', null);
+        }
+        $this->assertSame([], $gen->seenEnvelopes);
+        $this->postJson('/api/mobile/v1/ask', ['q' => 'ما فيه؟', 'file' => 'نصّ'], $h)->assertStatus(422);
+        $this->postJson('/api/mobile/v1/ask', [], $h)->assertStatus(422);
+    }
+
+    public function test_المواصفةُ_تصف_السؤالَ_بملفٍّ_وبلا_ملفّ(): void
+    {
+        $spec = $this->getJson('/api/mobile/v1/openapi.json')->assertOk()->json();
+        foreach (['ask', 'ask/stream'] as $path) {
+            $body = $spec['paths']["/api/mobile/v1/{$path}"]['post']['requestBody']['content'];
+            $this->assertSame('#/components/schemas/AskQuestion', $body['application/json']['schema']['$ref']);
+            $this->assertSame('#/components/schemas/AskQuestionWithFile', $body['multipart/form-data']['schema']['$ref']);
+        }
+        $with = $spec['components']['schemas']['AskQuestionWithFile'];
+        $this->assertSame('binary', $with['allOf'][1]['properties']['file']['format']);
+        foreach (['FILE_KIND', 'FILE_TOO_BIG', 'FILE_TOO_LONG', 'FILE_NO_TEXT', 'FILE_LOCKED', 'FILE_UNREADABLE'] as $code) $this->assertStringContainsString($code, $with['description']);
+    }
+
+    /* ══════════ «اسأل عن هذا السجل» (C-025 · F-024) ══════════ */
+
+    /** يجيب من أوّلِ خطوة: السجلُّ قرأه الخادمُ قبلها */
+    private function answersAtOnce(string $text): ScriptedGenerator
+    {
+        $gen = new ScriptedGenerator([['kind' => 'answer', 'answer' => $text, 'sources' => [1]]]);
+        $this->app->instance(AskGenerator::class, $gen);
+
+        return $gen;
+    }
+
+    public function test_سؤالٌ_عن_سجلٍّ_بوحدته_ومعرّفه_والمحادثةُ_تبقى_عنه(): void
+    {
+        $u = $this->asker();
+        $this->ready();
+        $h = $this->auth($u);
+        $p = Project::query()->where('company_id', $this->company->id)->sole();
+
+        $gen = $this->answersAtOnce('حالُه جيّدٌ [#1].');
+        $r = $this->postJson('/api/mobile/v1/ask', ['module' => 'projects', 'id' => $p->id, 'title' => 'QWXZ-FORGED'], $h)->assertOk()
+            ->assertJsonPath('data.ok', true)->assertJsonPath('data.about.module', 'projects')->assertJsonPath('data.about.id', $p->id)
+            ->assertJsonPath('data.about.title', 'مشروعُ الجوال')->assertJsonPath('data.about.available', true);
+        $this->assertStringContainsString('لخّص حالَ هذا المشروع', $r->json('data.question'), 'السؤالُ الذي صاغه الخادمُ يعرضه التطبيق');
+        $this->assertStringContainsString('مشروعُ الجوال', $gen->everythingSeen());
+        $this->assertStringNotContainsString('QWXZ-FORGED', $gen->everythingSeen() . $gen->askedWith);
+        foreach (['envelope', 'fence', 'refs', 'findings', 'scope', 'fields'] as $k) $this->assertNotContains($k, $this->allKeysDeep($r->json()));
+
+        $thread = $r->json('data.thread');
+        $this->getJson('/api/mobile/v1/ask/threads', $h)->assertOk()->assertJsonPath('data.threads.0.about.title', 'مشروعُ الجوال');
+        $this->getJson("/api/mobile/v1/ask/threads/{$thread}", $h)->assertOk()->assertJsonPath('data.about.id', $p->id);
+
+        $p->update(['name' => 'مشروعُ الجوال بعد التعديل']);
+        $gen = $this->answersAtOnce('نعم [#1].');
+        $done = $this->sse($this->postJson('/api/mobile/v1/ask/stream', ['q' => 'وهل تأخّر؟', 'thread' => $thread], $h)->assertOk());
+        $this->assertSame('done', end($done)['event']);
+        $this->assertSame('مشروعُ الجوال بعد التعديل', end($done)['data']['data']['about']['title']);
+        $this->assertStringContainsString('مشروعُ الجوال بعد التعديل', $gen->everythingSeen(), 'المتابعةُ تقرأ السجلَّ من جديد');
+    }
+
+    public function test_سجلٌّ_ليس_له_٤٠٤_قبل_البثّ_وبعد_اختيارِ_شركةٍ_أخرى(): void
+    {
+        $other = Company::create(['name_ar' => 'شركةٌ أخرى']);
+        $theirs = Project::create(['name' => 'QWXZ-THEIRS', 'company_id' => $other->id]);
+        $mine = Project::query()->where('company_id', $this->company->id)->sole();
+        $u = $this->asker();
+        $this->ready();
+        $h = $this->auth($u);
+        $gen = $this->answersAtOnce('x');
+
+        foreach (['/api/mobile/v1/ask', '/api/mobile/v1/ask/stream'] as $url) {
+            foreach ([$theirs->id, (string) Str::uuid()] as $id) {
+                $r = $this->postJson($url, ['module' => 'projects', 'id' => $id], $h)->assertNotFound()->assertJsonPath('code', 'RESOURCE_NOT_FOUND');
+                $this->assertStringNotContainsString('QWXZ-THEIRS', (string) $r->getContent());
+            }
+            $this->postJson($url, ['module' => 'projects'], $h)->assertStatus(422);
+            $this->postJson($url, ['id' => $mine->id, 'q' => 'ما هذا؟'], $h)->assertStatus(422);
+            $this->postJson($url, ['module' => 'projects', 'id' => ['x']], $h)->assertStatus(422);
+        }
+        // عدسةُ الشركة: ما خرج منها لا يُسأل عنه
+        $u->forceFill(['companies' => [$this->company->id, $other->id]])->save();
+        $this->postJson('/api/mobile/v1/ask', ['module' => 'projects', 'id' => $mine->id], $h + ['X-Lynomia-Company' => $other->id])->assertNotFound();
+        $this->assertSame([], $gen->seenEnvelopes);
+        $this->assertSame(0, AskThread::query()->count());
+    }
+
+    /* ══════════ «ماذا ينتظرني؟» بلا نموذج (C-061) ══════════ */
+
+    public function test_ماذا_ينتظرني_يُجاب_على_الجوال_والذكاءُ_مطفأ(): void
+    {
+        $u = $this->asker();
+        $h = $this->auth($u);
+        $p = Project::query()->where('company_id', $this->company->id)->sole();
+        $t = \App\Models\Task::create(['title' => 'مهمّتي QWXZ-TASK', 'due' => today()->toDateString(), 'assignee_id' => $u->id, 'project_id' => $p->id, 'company_id' => $this->company->id, 'status' => 'جديدة']);
+
+        $flags = $this->getJson('/api/mobile/v1/bootstrap', $h)->assertOk()->json('data.feature_flags');
+        $this->assertSame([false, true], [$flags['can_ask'], $flags['can_ask_waiting']], 'التطبيقُ يعرض زرَّه وحدَه حين يُطفأ المساعد');
+        $this->assertFalse($this->getJson('/api/mobile/v1/bootstrap', $this->auth($this->asker(false)))->assertOk()->json('data.feature_flags.can_ask_waiting'));
+
+        $r = $this->postJson('/api/mobile/v1/ask', ['q' => 'ماذا ينتظرني؟'], $h)->assertOk()->assertJsonPath('data.ok', true)
+            ->assertJsonPath('data.waiting.items.0.title', 'مهمّتي QWXZ-TASK')->assertJsonPath('data.waiting.items.0.target.module', 'tasks')
+            ->assertJsonPath('data.waiting.items.0.target.id', $t->id)->assertJsonPath('data.waiting.items.0.when', 'الموعدُ اليوم')->assertJsonPath('data.waiting.more', 0);
+        $this->assertStringContainsString('QWXZ-TASK', $r->json('data.answer'), 'ومن لا يعرف `waiting` يعرض النصَّ كاملاً');
+        $this->assertStringNotContainsString('http', json_encode($r->json('data.waiting'), JSON_UNESCAPED_SLASHES), 'لا رابطَ ويبٍ يخرج إلى الجوال');
+        $done = $this->sse($this->postJson('/api/mobile/v1/ask/stream', ['q' => 'ما مهامي؟'], $h)->assertOk());
+        $this->assertSame('مهمّتي QWXZ-TASK', end($done)['data']['data']['waiting']['items'][0]['title']);
+        $this->assertNull($this->postJson('/api/mobile/v1/ask', ['q' => 'ما مشاريعي؟'], $h)->assertOk()->json('data.waiting'));
+    }
+
+    /** الشركةُ المختارة في التطبيق تضيّق ما يُسرد، وما خرج منها يُقال عددُه */
+    public function test_ماذا_ينتظرني_داخل_الشركة_المختارة(): void
+    {
+        $u = $this->asker();
+        $other = Company::create(['name_ar' => 'شركةٌ ثانية له']);
+        $u->update(['companies' => [$this->company->id, $other->id]]);
+        foreach ([[$this->company, 'مهمّةُ الأولى QWXZ-ONE'], [$other, 'مهمّةُ الثانية QWXZ-TWO']] as [$c, $title]) {
+            $p = Project::create(['name' => 'مشروع ' . $title, 'company_id' => $c->id]);
+            \App\Models\Task::create(['title' => $title, 'due' => today()->toDateString(), 'assignee_id' => $u->id, 'project_id' => $p->id, 'company_id' => $c->id, 'status' => 'جديدة']);
+        }
+        $h = $this->auth($u);
+        $all = $this->postJson('/api/mobile/v1/ask', ['q' => 'ماذا ينتظرني؟'], $h)->assertOk();
+        $this->assertStringContainsString('أمران', $all->json('data.answer'));
+
+        $one = $this->postJson('/api/mobile/v1/ask', ['q' => 'ماذا ينتظرني؟'], $h + ['X-Lynomia-Company' => $this->company->id])->assertOk();
+        $this->assertCount(1, $one->json('data.waiting.items'));
+        $this->assertStringContainsString('QWXZ-ONE', $one->json('data.answer'));
+        $this->assertStringNotContainsString('QWXZ-TWO', $one->json('data.answer'));
+        $this->assertStringContainsString('وغيرُه أمر واحد خارجَ الشركة أو العميل المختار', $one->json('data.answer'));
     }
 
     /* ══════════ 4.7 — «اسأل Hub» بالبثّ (SSE) ══════════ */

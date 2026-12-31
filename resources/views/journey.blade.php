@@ -17,6 +17,8 @@
             @if ($client->prob !== null)<span class="bdg">إغلاق {{ (int) $client->prob }}٪</span>@endif
         </div>
     </div>
+    <div class="spacer"></div>
+    @include('partials.ask_about', ['module' => 'clients', 'id' => $client->id])
 </div>
 
 {{-- المالُ أولاً: ما حُصّل من مجموع فواتيره (كلُّ عملةٍ وحدَها)، ثم الطريقُ بشهوره ومحطاته --}}

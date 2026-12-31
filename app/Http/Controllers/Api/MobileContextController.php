@@ -214,6 +214,8 @@ class MobileContextController extends Controller
             'is_client'          => hub_is_client($u),
             // «اسأل Hub» متاحٌ الآن لهذا المستخدم (الصلاحيّةُ والبوّابةُ معاً) — علمُ عرض، والحرسُ في المسار
             'can_ask'            => ! hub_is_client($u) && \App\Support\Ai\Ask\AskPolicy::ready($u),
+            // «ماذا ينتظرني؟» يُجاب من السجلّات ولو كان الذكاءُ مطفأً (`WithoutAModel`)
+            'can_ask_waiting'    => ! hub_is_client($u) && \App\Support\Ai\Ask\AskPolicy::canAsk($u),
             // (إضافيّ · طلب الجوال #8) توافرُ القدرتين العابرتين من سجلِّ القدرات (`hub_capability`)
             // — علمُ عرضٍ كي لا يكتشف التطبيقُ الإطفاءَ من ٤٠٤؛ النقاطُ تعيد الفحص. الحضورُ
             // داخليٌّ (`GET presence` يطوي العميلَ ٤٠٤) فعلمُه للعميل false؛ والكتابةُ تتبع

@@ -34,6 +34,7 @@ return [
         'understanding' => 'confidential',
         'strategy_draft' => 'confidential',
         'custody_insight' => 'confidential',
+        'benchmark' => 'public',                // شركةٌ مصنوعة، لا سجلَّ حقيقيّاً فيها
     ],
 
     // سجلاتٌ عن شخص: كلُّ جملةٍ تُقال عنها (إشارة، ملاحظة) مقيدةٌ، ولو كان اسمُه وحدَه سرياً
@@ -522,6 +523,8 @@ return [
         'hub_sales_change' => 'confidential',         // قد يفصّل بالعميل
         'hub_books_debts' => 'confidential',
         'hub_customers_stopped' => 'confidential',
+        'hub_data_quality' => 'internal',             // إلى متى اكتمل كلُّ مصدر
+        'hub_file' => 'confidential',                 // كلامٌ كتبه الناس
         'hub_find_report' => 'internal',              // أسماءُ تقاريرَ بلا أرقام
         'hub_run_report' => 'confidential',           // قد تكون سطورُه عملاءَ بأسمائهم
         'hub_sales_forecast' => 'internal',           // مجاميع

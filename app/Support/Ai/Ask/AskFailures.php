@@ -186,6 +186,21 @@ final class AskFailures
 
     /** من فقد هاتفَه أو يريد إطفاء تحقّقه: الجوابُ نفسُه بلا ردٍّ ولا اتهام */
     public const SIGN_IN_HELP = 'SIGN_IN_HELP';
+    /** السجلُّ الذي يُسأل عنه حُذف أو لم يعد لصاحبه. رمزٌ واحد: لا يُقال أيُّهما وقع */
+    public const SUBJECT_GONE = 'SUBJECT_GONE';
+
+    /** ملفٌّ أُرفق ولم يُقبل أو لم يُقرأ: يُقال سببُه، ولا نداءَ يقع (`AskFile`) */
+    public const FILE_KIND = 'FILE_KIND';
+
+    public const FILE_TOO_BIG = 'FILE_TOO_BIG';
+
+    public const FILE_TOO_LONG = 'FILE_TOO_LONG';
+
+    public const FILE_NO_TEXT = 'FILE_NO_TEXT';
+
+    public const FILE_LOCKED = 'FILE_LOCKED';
+
+    public const FILE_UNREADABLE = 'FILE_UNREADABLE';
 
     public const CODES = [
         self::UNAUTHORIZED, self::UNAVAILABLE, self::GATEWAY_FAILURE, self::GATEWAY_PAUSED, self::PROVIDER_FAILURE,
@@ -198,7 +213,8 @@ final class AskFailures
         self::POLICY_DENIED, self::ABOVE_CEILING, self::BUDGET_EXCEEDED, self::QUOTA_EXCEEDED,
         self::MALFORMED_TOOL_REQUEST, self::UNSAFE_TOOL_ARGUMENTS, self::NO_ACCESSIBLE_DATA,
         self::PARTIAL_RESULT, self::FORGED_SOURCE, self::TOOL_BUDGET, self::MALFORMED_QUESTION,
-        self::CONTENT_FILTERED,
+        self::CONTENT_FILTERED, self::SUBJECT_GONE,
+        self::FILE_KIND, self::FILE_TOO_BIG, self::FILE_TOO_LONG, self::FILE_NO_TEXT, self::FILE_LOCKED, self::FILE_UNREADABLE,
     ];
 
     /**
@@ -254,6 +270,13 @@ final class AskFailures
         self::SIGN_IN_HELP           => self::WAY_BACK,
         self::APPROVAL_BYPASS        => 'لا يشرح المساعدُ لأحدٍ كيف تُتجاوز الموافقة. عدّل السجلَّ من نموذجه فيصل الطلبُ إلى المعتمدين، '
             . 'وتابِعه في «الموافقات»، وإن تأخّر فراجِع أحدَهم. وما يحتاج موافقةً يحدّده مسؤولُ النظام في الإعدادات.',
+        self::SUBJECT_GONE           => 'السجلُّ الذي تسأل عنه ليس متاحاً لك الآن. ابدأ سؤالاً جديداً.',
+        self::FILE_KIND              => 'هذا النوعُ من الملفات لا يُقرأ هنا. المقبولُ: PDF وTXT وMD وCSV وJSON.',
+        self::FILE_TOO_BIG           => 'الملفُّ أكبرُ من الحدّ: ' . AskFile::MAX_MB . ' ميغابايت، أو أقلُّ إن كان سقفُ الخادم أقلّ.',
+        self::FILE_TOO_LONG          => 'الملفُّ أطولُ من الحدّ: ' . AskFile::MAX_PAGES . ' صفحة أو ' . (AskFile::MAX_CHARS / 1000) . ' ألف حرف. أرفِق الجزءَ الذي تسأل عنه.',
+        self::FILE_NO_TEXT           => 'لا نصَّ يُقرأ في هذا الملف: صفحاتُه صورٌ ممسوحة، أو هو فارغ. والتعرّفُ على النصِّ في الصور غيرُ متاح.',
+        self::FILE_LOCKED            => 'الملفُّ محميٌّ بكلمة مرور فلم يُفتح. احفظ نسخةً بلا كلمةِ مرورٍ ثمّ أرفِقها.',
+        self::FILE_UNREADABLE        => 'لم يُقرأ نصُّ هذا الملف: تالفٌ، أو حروفُه بترميزٍ لا يُعرف. احفظه من جديدٍ بصيغةِ PDF أو نصّ ثمّ أرفِقه.',
     ];
 
     public static function message(string $code): string

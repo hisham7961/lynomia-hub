@@ -145,9 +145,10 @@ final class AskTools
      * مُتجاهَلٍ يجعل النموذجَ يظنّ أنّه ضيّق نتيجةً وهو لم يضيّق شيئاً.
      *
      * @param  array<string, array{label:string, fields:list<string>, searchable:bool}>  $catalog
+     * @param  list<string>  $without  ما لا يلزم هذا السؤال (`AskSpecialists`)
      * @return list<array{type:string, function:array}>
      */
-    public static function schema(array $catalog, mixed $user = null): array
+    public static function schema(array $catalog, mixed $user = null, array $without = []): array
     {
         $modules = array_keys($catalog);
 
@@ -185,7 +186,7 @@ final class AskTools
                     'function' => ['name' => $name, 'description' => $desc, 'parameters' => $params]];
         };
 
-        return [
+        $out = [
             $fn('hub_modules', 'فهرسُ الوحداتِ المتاحةِ لصاحبِ الجلسة (مفتاحٌ وعنوان). '
                 . 'ومع `module` يعيد حقولَ تلك الوحدةِ وحدَها. '
                 . 'ولعدِّ صفوفِ وحدةٍ لا تحتج إليه: نادِ `hub_count` بمفتاحِ الوحدةِ مباشرةً.',
@@ -217,8 +218,11 @@ final class AskTools
                 . '`date`: `today` أو `yesterday` أو تاريخٌ بصيغة YYYY-MM-DD.',
                 ['date' => ['type' => 'string', 'description' => 'today | yesterday | YYYY-MM-DD']])] : []),
             // **والمسجَّلةُ بعقدِ `AskTool`** — لصاحبِ الجلسةِ وحدَه، وبلا كتالوجٍ لا أداة
-            ...($catalog === [] ? [] : array_values(AskToolRegistry::current()->offered($user ?? auth()->user(), $catalog))),
+            ...($catalog === [] ? [] : array_values(AskToolRegistry::current()->offered($user ?? auth()->user(), $catalog, $without))),
         ];
+
+        // ما أسقطه `AskSpecialists` لهذا السؤال: يُنقص من المتاح ولا يزيد فيه
+        return $without === [] ? $out : array_values(array_filter($out, fn (array $t) => ! in_array($t['function']['name'], $without, true)));
     }
 
     // ── ② التنفيذُ — بابٌ واحدٌ لكلِّ الأدوات ──────────────────────────
@@ -628,6 +632,12 @@ final class AskTools
 
         return $q->whereKey(array_values(array_unique(array_map('strval', $ids))))
             ->orderBy('id')->pluck('id')->map(fn ($x) => (string) $x)->all();
+    }
+
+    /** أيرى هذا السجلَّ الآن؟ بالاستعلامِ المُنطَّقِ نفسِه وبلا بناءِ الكتالوج: لزرٍّ يُعرض في صفحة السجل */
+    public static function sees(mixed $u, string $module, string $id): bool
+    {
+        return hub_can($u, $module, 'v') && (self::scopedQuery($u, $module)?->whereKey($id)->exists() ?? false);
     }
 
     /**

@@ -173,3 +173,6 @@ Schedule::command('hub:compliance-watch')->dailyAt('08:45')->withoutOverlapping(
 // بعد رصد الدفاتر: يقرأ ما اكتمل حتى أمس ويتوقع منه
 Schedule::command('hub:outlook-watch')->dailyAt('08:50')->withoutOverlapping(60)
     ->onFailure(fn () => hub_schedule_failed('hub:outlook-watch', 'QUEUE', 'ERROR'));
+// قياسُ النماذج: دفعةُ أسئلةٍ من الجولةِ التي بدأها المالك، ولا شيءَ بلا جولة. آخرَ القائمة لأنّ دفعتَه تأخذ دقائق فلا تؤخّر ما سواها
+Schedule::command('hub:ai-benchmark')->everyFiveMinutes()->withoutOverlapping(20)
+    ->onFailure(fn () => hub_schedule_failed('hub:ai-benchmark', 'QUEUE', 'ERROR'));

@@ -16,6 +16,7 @@ class AskThread extends Model
 
     protected $casts = [
         'title' => 'encrypted',
+        'file' => 'encrypted',
         'last_at' => 'datetime',
     ];
 }

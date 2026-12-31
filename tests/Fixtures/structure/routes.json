@@ -707,7 +707,7 @@
             "mobile.portal",
             "mobile.context",
             "files.scan",
-            "throttle:20,1"
+            "throttle:20,1,ask"
         ]
     },
     {
@@ -2100,7 +2100,7 @@
             "mobile.portal",
             "mobile.context",
             "files.scan",
-            "throttle:20,1"
+            "throttle:20,1,ask"
         ]
     },
     {
@@ -2157,6 +2157,35 @@
             "mobile.portal",
             "mobile.context",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/brief",
+        "name": "mobile.ops.brief",
+        "action": "App\\Http\\Controllers\\Api\\MobileBriefController@latest",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/brief",
+        "name": "mobile.ops.brief.refresh",
+        "action": "App\\Http\\Controllers\\Api\\MobileBriefController@rebuild",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan",
+            "throttle:4,10,brief"
         ]
     },
     {
@@ -4545,7 +4574,7 @@
             "web",
             "auth",
             "files.scan",
-            "throttle:4,10"
+            "throttle:4,10,brief"
         ]
     },
     {
@@ -4705,7 +4734,7 @@
             "web",
             "auth",
             "files.scan",
-            "throttle:20,1"
+            "throttle:20,1,ask"
         ]
     },
     {
@@ -4717,7 +4746,7 @@
             "web",
             "auth",
             "files.scan",
-            "throttle:20,1"
+            "throttle:20,1,ask"
         ]
     },
     {
@@ -4729,7 +4758,7 @@
             "web",
             "auth",
             "files.scan",
-            "throttle:20,1"
+            "throttle:20,1,ask"
         ]
     },
     {
@@ -8874,7 +8903,7 @@
             "web",
             "auth",
             "files.scan",
-            "throttle:20,1"
+            "throttle:20,1,ask"
         ]
     },
     {
@@ -9831,6 +9860,65 @@
             "auth",
             "files.scan",
             "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "admin/ai/benchmark",
+        "name": "ai.benchmark",
+        "action": "App\\Http\\Controllers\\Web\\AiBenchmarkController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/ai/benchmark",
+        "name": "ai.benchmark.store",
+        "action": "App\\Http\\Controllers\\Web\\AiBenchmarkController@store",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,ai-benchmark"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/ai/benchmark/{run}/budget",
+        "name": "ai.benchmark.raise",
+        "action": "App\\Http\\Controllers\\Web\\AiBenchmarkController@raise",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,ai-benchmark"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/ai/benchmark/{run}/stop",
+        "name": "ai.benchmark.stop",
+        "action": "App\\Http\\Controllers\\Web\\AiBenchmarkController@stop",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,ai-benchmark"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/ai/benchmark/{run}/accept",
+        "name": "ai.benchmark.accept",
+        "action": "App\\Http\\Controllers\\Web\\AiBenchmarkController@accept",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1,ai-benchmark"
         ]
     },
     {

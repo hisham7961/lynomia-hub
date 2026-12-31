@@ -328,7 +328,7 @@ final class MobileWorkflowSpec
             // ── 4.7 «اسأل Hub» بالبثّ ──
             'mobile.ask.stream' => ['tag' => 'ask', 'bodyRequired' => true,
                 'summary' => 'سؤالٌ بالبثّ (SSE): أحداثُ progress {stage,step?,label?,rows?,text} ثمّ done {data: حمولةُ POST ask, request_id} أو error {code,text,request_id} — الحرّاسُ والخنقُ نفسُهما؛ الرفضُ قبل البثّ JSON عاديّ',
-                'body' => $obj(['q' => $str, 'thread' => $strN], ['q']),
+                'body' => $ref('AskQuestion'), 'bodyAlso' => ['multipart/form-data' => $ref('AskQuestionWithFile')],
                 'ok' => ['type' => 'string', 'description' => 'text/event-stream — أسطرُ `event:` و`data:` (JSON)'],
                 'okType' => 'text/event-stream', 'okDesc' => 'بثُّ أحداث', 'errors' => ['403', '404', '422']],
         ];

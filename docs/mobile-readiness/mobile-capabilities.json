@@ -1203,6 +1203,18 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/brief",
+                    "name": "mobile.ops.brief",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/brief",
+                    "name": "mobile.ops.brief.refresh",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/compliance",
                     "name": "mobile.ops.compliance",
                     "auth": "mobile.session"
@@ -1490,7 +1502,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 54
+            "count": 56
         },
         "portal": {
             "endpoints": [

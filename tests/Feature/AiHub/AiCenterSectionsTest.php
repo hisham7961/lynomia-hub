@@ -80,20 +80,21 @@ class AiCenterSectionsTest extends TestCase
      * مُعلَنةٌ في الحارسِ لا تمريرٌ بتوسيعِ عدّاد**. وتسعةٌ صارت عشرةً بالمدقّق
      * (v2.603.0 · دقّةُ كواشفه — أعدادٌ لا محتوى، لقارئِ المركز). وعشرةٌ صارت أحدَ
      * عشرَ بالموظفين الرقميين (Premier E-001…E-006 · قرار المالك ٩: داخل المركز).
+     * وأحدَ عشرَ صارت اثني عشرَ بقياس النماذج (Premier C-054 · بباب الكلفة، وفعلُه للمالك).
      */
     private static function routes(): array
     {
         return ['ai.index', 'ai.providers.index', 'ai.models.all',
                 'ai.profiles.index', 'ai.policies.index', 'ai.budgets.index',
-                'ai.usage', 'ai.settings', 'ai.diagnostics', 'ai.auditor', 'ai.workforce'];
+                'ai.usage', 'ai.benchmark', 'ai.settings', 'ai.diagnostics', 'ai.auditor', 'ai.workforce'];
     }
 
     // ═══ ① الرايةُ الجديدةُ: يقرأ ولا يكتب ═══
 
-    public function test_الأقسامُ_أحدَ_عشرَ_ولا_ثانيَ_عشر(): void
+    public function test_الأقسامُ_اثنا_عشرَ_ولا_ثالثَ_عشر(): void
     {
-        $this->assertCount(11, AiAccess::sections($this->owner),
-            '**عددُ الأقسامِ انحرف** — أحدَ عشرَ لا أكثرَ ولا أقلّ');
+        $this->assertCount(12, AiAccess::sections($this->owner),
+            '**عددُ الأقسامِ انحرف** — اثنا عشرَ لا أكثرَ ولا أقلّ');
         $this->assertSame(self::routes(),
             array_column(AiAccess::sections($this->owner), 'route'));
     }

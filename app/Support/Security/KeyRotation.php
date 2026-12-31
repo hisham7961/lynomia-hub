@@ -27,7 +27,7 @@ final class KeyRotation
     public const COLUMNS = [
         'ai_run_steps' => ['result'],
         'ai_runs' => ['result'],
-        'ask_threads' => ['title'],
+        'ask_threads' => ['title', 'file'],
         'ask_turns' => ['question', 'answer'],
         'carriers' => ['portal_password'],
         'inbound_hooks' => ['secret'],
@@ -149,9 +149,13 @@ final class KeyRotation
     {
         $found = self::none();
         if (! SchemaCache::hasTable($table)) return $found;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا سرَّ فيه بعد
+        // عمودٌ وصلت شيفرتُه قبل هجرته: لا سرَّ فيه بعد
+        $columns = array_values(array_filter($columns, fn (string $c) => SchemaCache::hasColumn($table, $c)));
+        if ($columns === []) return $found;
         $all = DB::table($table)->select([$key, ...$columns]);
         if ($only !== null) $only($all);
-        $all->chunkById(200, function ($rows) use (&$found, $table, $key, $columns, $write, $each) {
+        // ونصُّ ملفٍّ مرفقٍ قد يبلغ ثلثَي ميغابايت
+        $all->chunkById($table === 'ask_threads' ? 20 : 200, function ($rows) use (&$found, $table, $key, $columns, $write, $each) {
             foreach ($rows as $row) {
                 [$outcomes, $set] = $each((array) $row);
                 foreach ($outcomes as $outcome) $found[$outcome]++;
