@@ -162,10 +162,20 @@ trait FakesOdooServer
     {
         $move = isset($r['move_id'][0]) ? $this->odoo[$host]['account.move'][$r['move_id'][0]] ?? [] : [];
         if ($model === 'account.move.line') $r += ['parent_state' => $move['state'] ?? 'draft', 'date' => $move['date'] ?? false, 'move_type' => $move['move_type'] ?? 'entry', 'move_name' => $move['name'] ?? '/'];
+        if ($model === 'account.move.line') $r += ['amount_residual' => $this->odooResidual($host, $r)];
         if ($model === 'account.payment') $r += ['state' => $move['state'] ?? 'draft'];
         if (isset($r['codes'])) $r['code'] = $r['codes'][$allowed[0] ?? 0] ?? false;
 
         return $r;
+    }
+
+    /** المتبقّي من السطر: رصيدُه إلا ما سوّته التسويات، كما يشتقّه أودو. والصفرُ عددٌ صحيحٌ كي يصدق معه `!=` */
+    private function odooResidual(string $host, array $r): float|int
+    {
+        $rest = (float) ($r['debit'] ?? 0) - (float) ($r['credit'] ?? 0);
+        foreach ($this->odoo[$host]['account.partial.reconcile'] ?? [] as $p) $rest += ($p['credit_move_id'][0] === $r['id'] ? $p['amount'] : 0) - ($p['debit_move_id'][0] === $r['id'] ? $p['amount'] : 0);
+
+        return round($rest, 3) ?: 0;
     }
 
     private function odooMatches(string $host, array $r, array $domain): bool
@@ -194,6 +204,7 @@ trait FakesOdooServer
         [$f, $op, $v] = $c;
         $x = match (true) {
             str_starts_with($f, 'move_id.') => $this->odoo[$host]['account.move'][$r['move_id'][0] ?? 0][substr($f, 8)] ?? false,
+            str_starts_with($f, 'account_id.') => $this->odoo[$host]['account.account'][$r['account_id'][0] ?? 0][substr($f, 11)] ?? false,
             $f === 'location_id.usage' => $r['usage'] ?? 'internal',
             default => $r[$f] ?? false,
         };
@@ -230,7 +241,7 @@ trait FakesOdooServer
         'account.move' => ['id', 'name', 'company_id', 'partner_id', 'move_type', 'state', 'date', 'invoice_date', 'invoice_date_due', 'currency_id', 'amount_untaxed', 'amount_tax', 'amount_total',
             'amount_residual', 'amount_total_signed', 'amount_untaxed_signed', 'payment_state', 'team_id', 'reversed_entry_id', 'write_date'],
         'account.move.line' => ['id', 'move_id', 'company_id', 'product_id', 'name', 'quantity', 'price_subtotal', 'price_total', 'display_type', 'write_date',
-            'account_id', 'journal_id', 'partner_id', 'date', 'date_maturity', 'debit', 'credit', 'currency_id', 'amount_currency', 'parent_state', 'move_name', 'move_type'],
+            'account_id', 'journal_id', 'partner_id', 'date', 'date_maturity', 'debit', 'credit', 'currency_id', 'amount_currency', 'amount_residual', 'parent_state', 'move_name', 'move_type'],
         'product.product' => ['id', 'name', 'default_code', 'categ_id', 'active', 'type', 'is_storable', 'write_date'],
         'uom.uom' => ['id', 'name', 'category_id', 'factor', 'factor_inv', 'relative_uom_id', 'parent_path', 'write_date'],
         'account.account' => ['id', 'name', 'code', 'account_type', 'company_ids', 'active', 'reconcile', 'write_date'],

@@ -47,6 +47,9 @@ class Remediation
         'presence' => 'موقع يحتاج عملاً',
         'value' => 'تحسين لم يُقَس',
         'process' => 'عمل جاوز مهلته',
+        'change' => 'مراجعة ما تغيّر في الأرقام',
+        // يفتحها قرارُ «يحتاج عملاً» من صفحة الملاحظة
+        'books' => 'ملاحظة في الدفاتر',
         // يفتحها من اعتمد اقتراحَ موظفٍ رقميّ (`Ai\Workforce\FollowUp`)
         'digital' => 'متابعة اقترحها موظف رقمي',
     ];
@@ -55,7 +58,7 @@ class Remediation
     public const PRIORITY = [
         'quality' => 'متوسطة', 'kpi' => 'عالية', 'okr' => 'عالية', 'sla' => 'عاجلة',
         'sales' => 'عالية', 'supply' => 'عالية', 'customer' => 'عالية', 'digital' => 'متوسطة',
-        'compliance' => 'عالية', 'continuity' => 'عالية', 'cash' => 'عالية', 'budget' => 'عالية', 'market' => 'متوسطة', 'presence' => 'عالية', 'value' => 'متوسطة', 'process' => 'متوسطة',
+        'compliance' => 'عالية', 'continuity' => 'عالية', 'cash' => 'عالية', 'budget' => 'عالية', 'market' => 'متوسطة', 'presence' => 'عالية', 'value' => 'متوسطة', 'process' => 'متوسطة', 'books' => 'عالية', 'change' => 'عالية',
     ];
 
     /** عرضُ عمود `tasks.title` — القصُّ بـ`mb_substr` عند الكاتب لا عند المحرّك */

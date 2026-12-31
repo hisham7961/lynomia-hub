@@ -5,6 +5,7 @@ namespace App\Support\Insights\Books;
 use App\Models\Company;
 use App\Models\Mirror\OdooCompany;
 use App\Models\User;
+use App\Support\Metrics\Books\AccountBalance;
 use App\Support\Metrics\Books\AccountKinds;
 use App\Support\Metrics\Books\Aging;
 use App\Support\Metrics\Books\Books;
@@ -16,6 +17,7 @@ use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -105,14 +107,26 @@ final class BooksWatch
         return array_values(array_unique([...CompanyFeatures::onlyEnabled(self::FEATURE, $only === null ? null : [$only]), ...$open]));
     }
 
-    /** @return array<string, mixed>|false|null */
-    private static function overdue(Books $b, string $day): array|false|null
+    /**
+     * ما تأخّر أكثرَ من ٦٠ يوماً من المستحقّ لنا ونسبتُه. وهو وما يليه من هذه القواعد يقرؤه تدقيقُ الدفاتر أيضاً: قاعدةٌ واحدةٌ لمكانين.
+     *
+     * @return array{pct: BigDecimal, owed: BigDecimal, late: BigDecimal}|false|null null مجهول، وfalse لا شيءَ مستحقٌّ لنا
+     */
+    public static function late(Books $b, string $day): array|false|null
     {
         $s = Aging::summary($b, 'receivable', $day);
         if ($s['state'] !== 'ok' || $s['gaps'] !== []) return null;
         ['owed' => $owed, 'late60' => $late] = Aging::owed($b, 'receivable', $day);
-        if (! $owed->isPositive()) return false;
-        $pct = $late->multipliedBy(100)->dividedBy($owed, 1, RoundingMode::HalfUp);
+
+        return $owed->isPositive() ? ['pct' => $late->multipliedBy(100)->dividedBy($owed, 1, RoundingMode::HalfUp), 'owed' => $owed, 'late' => $late] : false;
+    }
+
+    /** @return array<string, mixed>|false|null */
+    private static function overdue(Books $b, string $day): array|false|null
+    {
+        $x = self::late($b, $day);
+        if (! is_array($x)) return $x;
+        $pct = $x['pct'];
         if ($pct->isLessThan(self::threshold())) return false;
 
         return ['title' => 'ذممٌ متأخّرة في دفاتر {name}: ' . $pct . '% من المستحقّ لنا', 'severity' => 'high', 'fields' => ['total'],
@@ -120,18 +134,25 @@ final class BooksWatch
             'link' => route('companybooks.aging', ['company' => $b->companyId, 'side' => 'receivable', 'day' => $day], false)];
     }
 
+    /** القيودُ المرحّلةُ التي لا يساوي مدينُها دائنَها: (move, name, day, n, debit, credit) */
+    public static function unequal(OdooCompany $s, ?string $from, string $to): Builder
+    {
+        [$debit, $credit] = ['sum(' . Ledger::exactly('l.debit') . ')', 'sum(' . Ledger::exactly('l.credit') . ')'];
+
+        return Ledger::posted($s)->when($from, fn ($q, $d) => $q->where('l.entry_day', '>=', $d))->where('l.entry_day', '<', Ledger::after($to))->groupBy('l.move_odoo_id')
+            ->havingRaw("abs({$debit} - {$credit}) >= " . Ledger::exactly(self::TOLERANCE))
+            ->selectRaw("l.move_odoo_id as move, max(l.move_name) as name, min(l.entry_day) as day, count(*) as n, {$debit} as debit, {$credit} as credit");
+    }
+
     /** @return array<string, mixed>|false */
     private static function unbalanced(Books $b, string $day): array|false
     {
         $n = 0;
         $names = [];
-        $tolerance = Ledger::exactly(self::TOLERANCE);
         foreach ($b->sources as $s) {
-            $q = Ledger::posted($s)->where('l.entry_day', '<', Ledger::after($day))->groupBy('l.move_odoo_id')->havingRaw('abs(sum(' . Ledger::exactly('l.debit') . ') - sum(' . Ledger::exactly('l.credit') . ")) >= {$tolerance}")
-                ->selectRaw('l.move_odoo_id as move, max(l.odoo_id) as line');
-            $bad = $q->orderByDesc('move')->limit(200)->get();
+            $bad = self::unequal($s, null, $day)->orderByDesc('move')->limit(200)->get();
             $n += $bad->count();
-            foreach (DB::table('odoo_ledger_lines')->where('connection_id', $s->connection_id)->where('odoo_company_id', $s->id)->whereIn('odoo_id', $bad->take(3)->pluck('line')->all())->orderByDesc('move_odoo_id')->pluck('move_name') as $x) $names[] = (string) ($x ?: '—');
+            foreach ($bad->take(3) as $x) $names[] = (string) ($x->name ?: '—');
         }
         if ($n === 0) return false;
 
@@ -149,22 +170,20 @@ final class BooksWatch
      *
      * وحسابٌ لم تُقرأ علامتُه بعد يُستدلّ عليه بأن فيه ما طوبق فعلاً، ويُقال إنه استدلال؛ وما لا دليلَ عليه مجهولٌ لا سليم.
      *
-     * @return array<string, mixed>|false|null
+     * @return array{rows: list<array{source: string, account: int, n: int, last: int, rest: BigDecimal, guessed: bool}>, unknown: int} صفٌّ لكلِّ حساب، و`unknown` بنودٌ لا يُعرف أمعلَّقةٌ هي
      */
-    private static function suspense(Books $b, string $day): array|false|null
+    public static function suspended(Books $b, string $day): array
     {
         $before = CarbonImmutable::parse($day, 'UTC')->subDays(self::OPEN_AFTER_DAYS - 1)->toDateString();
-        $n = $unknown = 0;
-        $names = [];
-        $first = null;
-        $guessed = false;
+        $unknown = 0;
+        $found = [];
         foreach ($b->sources as $s) {
             $declared = self::suspenseAccounts($b, $s, $day);
             $rows = Aging::open($s, array_values(array_unique([...$b->ledger->idsOf($s, ['asset_current', 'liability_current']), ...array_keys($declared)])), $day)->where('r.entry', '<', $before)
                 ->join('odoo_ledger_lines as x', fn ($j) => $j->on('x.odoo_id', '=', 'r.line')->where('x.connection_id', $s->connection_id))
                 ->leftJoin('odoo_journals as j', fn ($j) => $j->on('j.odoo_id', '=', 'x.journal_odoo_id')->where('j.connection_id', $s->connection_id))
                 ->where(fn ($q) => $q->whereNull('j.type')->orWhereIn('j.type', ['bank', 'cash']))
-                ->groupBy('r.account', 'j.type')->orderBy('r.account')->orderBy('j.type')->selectRaw('r.account as account, j.type as type, count(*) as n')->get();
+                ->groupBy('r.account', 'j.type')->orderBy('r.account')->orderBy('j.type')->selectRaw('r.account as account, j.type as type, count(*) as n, max(r.line) as last, sum(r.rest) as rest')->get();
             $ids = $rows->pluck('account')->map(fn ($v) => (int) $v)->unique()->values()->all();
             $flag = DB::table('odoo_accounts')->where('odoo_company_id', $s->id)->whereIn('odoo_id', $ids)->pluck('reconcile', 'odoo_id')->all();
             $matched = self::matchedAccounts($s, array_values(array_filter($ids, fn (int $id) => ! isset($declared[$id]) && ($flag[$id] ?? null) === null)));
@@ -176,14 +195,27 @@ final class BooksWatch
                     $unknown += (int) $r->n;   // أو حسابٌ لا نعرف أوسيطٌ هو
                     continue;
                 }
-                $n += (int) $r->n;
-                $guessed = $guessed || $told === null;
-                $a = $b->ledger->account((string) $s->id, (int) $r->account);
-                $names[$s->id . ':' . $r->account] = '«' . trim(($a['code'] ?? '') . ' ' . $a['name']) . '»';
-                $first ??= $s->id . ':' . $r->account;
+                $was = $found[$s->id . ':' . $id] ?? ['source' => (string) $s->id, 'account' => $id, 'n' => 0, 'last' => 0, 'rest' => BigDecimal::zero(), 'guessed' => $told === null];
+                $found[$s->id . ':' . $id] = ['n' => $was['n'] + (int) $r->n, 'last' => max($was['last'], (int) $r->last), 'rest' => $was['rest']->plus(Ledger::decimal($r->rest))] + $was;
             }
         }
-        if ($n === 0) return $unknown > 0 ? null : false;
+
+        return ['rows' => array_values($found), 'unknown' => $unknown];
+    }
+
+    /** @return array<string, mixed>|false|null */
+    private static function suspense(Books $b, string $day): array|false|null
+    {
+        ['rows' => $rows, 'unknown' => $unknown] = self::suspended($b, $day);
+        if ($rows === []) return $unknown > 0 ? null : false;
+        $n = array_sum(array_column($rows, 'n'));
+        $guessed = in_array(true, array_column($rows, 'guessed'), true);
+        $first = $rows[0]['source'] . ':' . $rows[0]['account'];
+        $names = [];
+        foreach ($rows as $x) {
+            $a = $b->ledger->account($x['source'], $x['account']);
+            $names[] = '«' . trim(($a['code'] ?? '') . ' ' . $a['name']) . '»';
+        }
 
         return ['title' => 'بنودٌ بنكيّةٌ معلَّقةٌ في دفاتر {name}، عددُها ' . $n, 'severity' => 'medium',
             'body' => 'مضى عليها أكثرُ من ' . self::OPEN_AFTER_DAYS . ' يوماً بلا مطابقةٍ في حسابٍ وسيط: ' . implode('، ', array_slice($names, 0, 3)) . '. طابِقها في أودو مع كشف البنك، أو ألغِ الدفعةَ إن لم تتمّ.'
@@ -224,21 +256,22 @@ final class BooksWatch
         return array_values(array_intersect($accounts, array_map('intval', $found)));
     }
 
+    /** حساباتُ النقد التي نزل رصيدُها الدفتريُّ عن الصفر @return list<AccountBalance>|null null = لا حسابَ نقدٍ في الدفتر */
+    public static function belowZero(Books $b, string $day): ?array
+    {
+        $cash = array_filter($b->ledger->accounts($day, $day), fn (AccountBalance $a) => $a->kind === AccountKinds::CASH);
+
+        return $cash === [] ? null : array_values(array_filter($cash, fn (AccountBalance $a) => $a->closing()->isNegative()));
+    }
+
     /** @return array<string, mixed>|false|null */
     private static function cashNegative(Books $b, string $day): array|false|null
     {
-        $names = [];
-        $known = false;
-        $first = null;
-        foreach ($b->ledger->accounts($day, $day) as $a) {
-            if ($a->kind !== AccountKinds::CASH) continue;
-            $known = true;
-            if (! $a->closing()->isNegative()) continue;
-            $names[] = '«' . trim(($a->code ?? '') . ' ' . $a->name) . '»';
-            $first ??= $a->key;
-        }
-        if (! $known) return null;
-        if ($names === []) return false;
+        $below = self::belowZero($b, $day);
+        if ($below === null) return null;
+        if ($below === []) return false;
+        $names = array_map(fn (AccountBalance $a) => '«' . trim(($a->code ?? '') . ' ' . $a->name) . '»', $below);
+        $first = $below[0]->key;
 
         return ['title' => 'رصيدُ نقدٍ سالبٌ في دفاتر {name}', 'severity' => 'medium', 'module' => 'banks', 'fields' => ['balance'],
             'body' => 'في نهاية ' . $day . ' كان الرصيدُ الدفتريُّ سالباً في ' . implode('، ', array_slice($names, 0, 3)) . (count($names) > 3 ? ' وغيرِها' : '') . '. إمّا سحبٌ على المكشوف، وإمّا قبضٌ لم يُقيَّد بعد.',
@@ -246,7 +279,7 @@ final class BooksWatch
     }
 
     /** من يقرأ هذه الدفاترَ من شاشتها، لا أكثر @return list<string> */
-    private static function readers(string $companyId): array
+    public static function readers(string $companyId): array
     {
         $ids = [];
         foreach (User::with('role')->where('status', User::STATUS_ACTIVE)->orderBy('id')->get() as $u) {

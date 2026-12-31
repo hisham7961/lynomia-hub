@@ -23,7 +23,7 @@ use App\Support\Insights\Strategy\SectionAccess;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', Alerts::DOMAIN, ReviewWatch::DOMAIN, MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', Alerts::DOMAIN, ReviewWatch::DOMAIN, MarketWatch::DOMAIN, PresenceWatch::DOMAIN, WorthWatch::DOMAIN, 'change_books', 'change_customers', 'change_sales', 'change_purchases'];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -42,6 +42,11 @@ final class MirrorAudience
             MarketWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::MARKET, $u, $only),
             PresenceWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::PRESENCE, $u, $only),
             WorthWatch::DOMAIN => SectionAccess::companyIds(SectionAccess::VALUE, $u, $only),
+            // «ما تغيّر»: لكلِّ مجموعةٍ بابُ مصدرها. واسمُ العميل والمورّد في نصّها، فيلزم حقُّه
+            'change_books' => MirrorScope::areaCompanies('books', $u, $only),
+            'change_sales' => MirrorScope::hubCompanies($u, $only),
+            'change_customers' => MirrorScope::seesCustomers($u) ? MirrorScope::hubCompanies($u, $only) : [],
+            'change_purchases' => MirrorScope::seesVendors($u) && hub_field_mode($u, 'purchases', 'amount') !== 'hide' ? MirrorScope::areaCompanies('purchases', $u, $only) : [],
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

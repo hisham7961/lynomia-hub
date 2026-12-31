@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Support\Mobile;
+
+use App\Support\Insights\Books\Audit\AuditCatalogue;
+use App\Support\Insights\Books\Audit\BooksFindings;
+use App\Support\Insights\Books\Audit\FindingDecision;
+use App\Support\Insights\Changes\ChangeCatalogue;
+
+/** وصفاتُ OpenAPI لما أُضيف للماليّة تحت `ops/*` — تُضمّ عبر `MobileOperationsSpec` (وصفٌ لا تخويل). المبالغُ نصوصٌ عشريّة، والمجهولُ null بسببه لا صفر */
+final class MobileFinanceSpec
+{
+    /** @return array<string, mixed> */
+    public static function schemas(): array
+    {
+        [$s, $sN, $i, $b, $obj, $arr] = self::shapes();
+        $iN = $i + ['nullable' => true];
+        $keyed = $arr($obj(['key' => $s, 'label' => $s]));
+        $fact = $obj(['label' => $s, 'type' => ['type' => 'string', 'enum' => ['text', 'day', 'money']], 'value' => $s, 'currency' => $sN]);
+
+        $dates = $obj(['from' => $s, 'to' => $s]) + ['nullable' => true];
+        $screen = $obj(['name' => $s, 'params' => ['type' => 'object', 'additionalProperties' => $s]]) + ['nullable' => true, 'description' => 'شاشةُ ما وراءه، كما في `screen` الإشعار، و`sales_evidence` لوسائط `ops/sales/evidence`'];
+        $number = $obj(['label' => $s, 'type' => ['type' => 'string', 'enum' => ['money', 'percent', 'number', 'text', 'day']], 'value' => $sN + ['description' => 'null = غيرُ معلوم'], 'currency' => $sN]);
+
+        return [
+            'OpsChange' => $obj(['what' => ['type' => 'string', 'enum' => array_keys(ChangeCatalogue::ALL)], 'of' => $s + ['description' => 'هويّةُ ما تغيّر: تُعاد مع `what` في `ops/changes/one`'], 'title' => $s, 'body' => $s, 'severity' => ['type' => 'string', 'enum' => ['high', 'medium', 'low']],
+                'facts' => $arr($number) + ['description' => 'الرقمُ أوّلاً ثم ما يُقاس عليه'], 'source' => $s, 'period' => $dates, 'against' => $dates, 'open' => $screen, 'open_label' => $sN,
+                'alert' => $obj(['since' => $s, 'by' => $sN + ['description' => 'من أقرّ به'], 'on' => $sN]) + ['nullable' => true, 'description' => 'null = لا تنبيهَ مفتوحاً عنها']]),
+            'OpsChangeLook' => $obj(['what' => $s, 'title' => $s, 'rule' => $s, 'state' => ['type' => 'string', 'enum' => ['ok', 'unknown', 'idle']], 'reason' => $sN + ['description' => 'لماذا لا يُعرف أو لا يُسأل'], 'period' => $dates, 'against' => $dates, 'notes' => $arr($s),
+                'judged' => $b + ['description' => 'false = يُعرض ولا يُنبَّه عليه حتى يكتمل مصدرُه'], 'changes' => $arr(['$ref' => '#/components/schemas/OpsChange'])]),
+            'OpsPlanDrift' => $obj(['key' => $s, 'title' => $s, 'body' => $s, 'facts' => $arr($number), 'source' => $s, 'open' => $screen, 'open_label' => $s]),
+            'OpsSourceCheck' => $obj(['measure' => ['type' => 'string', 'enum' => array_keys(\App\Support\Sources\Odoo\SourceCheck::MEASURES + \App\Support\Sources\Odoo\SourceCheck::AS_NOW)], 'label' => $s, 'now' => $b + ['description' => 'لا تاريخَ له في أودو: قورن كما هو ساعتَها، لا شهراً شهراً'],
+                'done' => $b + ['description' => 'false = لم تُقارَن بعد'], 'differs' => $i, 'moved' => $i + ['description' => 'تبدّل في أودو بعد آخر استيراد: ليس خطأً'], 'agrees' => $i, 'failed' => $i, 'from' => $sN, 'to' => $sN, 'at' => $sN,
+                'amounts' => $b + ['description' => 'false = المبالغُ محجوبةٌ عن هذا الحساب و`totals` فارغة'], 'months' => $arr($obj(['month' => $sN + ['description' => 'null لما لا تاريخَ له'], 'words' => $s, 'reason' => $sN, 'totals' => $arr($obj(['key' => $s, 'source' => $s, 'mirror' => $s]))]))]),
+            'OpsSourceMonth' => $obj(['day' => $s, 'currency' => $sN, 'source' => $sN + ['description' => 'ما قاله أودو'], 'mirror' => $sN + ['description' => 'ما عندنا'], 'diff' => $sN + ['description' => 'عندنا ناقص أودو'],
+                'state' => ['type' => 'string', 'enum' => ['agrees', 'differs', 'moved', 'unavailable', 'pending']], 'text' => $s, 'records' => $obj(['source' => $iN, 'mirror' => $iN]), 'at' => $s]),
+            'OpsBooksFinding' => $obj(['id' => $s, 'check' => ['type' => 'string', 'enum' => array_keys(AuditCatalogue::ALL)], 'title' => $s, 'severity' => ['type' => 'string', 'enum' => array_keys(AuditCatalogue::SEVERITY)], 'severity_label' => $s,
+                'sure' => $b + ['description' => 'false = يستحقّ نظرةً وقد يكون السجلُّ صحيحاً'], 'condition' => $s + ['description' => 'ما لوحظ'], 'kind' => ['type' => 'string', 'enum' => ['entry', 'document', 'payment', 'account', 'company', 'month', 'series']], 'reference' => $s, 'day' => $sN,
+                'amount' => $sN + ['description' => 'null = لا مبلغَ لهذه الملاحظة'], 'currency' => $sN, 'amount_label' => $s, 'facts' => $arr($fact), 'party' => $sN, 'party_hidden' => $b, 'rule' => $s, 'do' => $s,
+                'open' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => $s, 'description' => 'وسائطُ `ops/books/lines` للسطور خلفها'],
+                'seen' => $s + ['description' => 'تُعاد مع القرار: قرارٌ على ما تبدّل يُردّ ٤٠٩'], 'state' => ['type' => 'string', 'enum' => array_keys(BooksFindings::STATES)], 'first_seen' => $s, 'gone_at' => $sN, 'back_at' => $sN,
+                'decision' => $obj(['what' => $s, 'label' => $s, 'reason' => $sN, 'by' => $sN, 'at' => $sN, 'holds' => $b + ['description' => 'false = تبدّل السجلُّ بعده فعاد إلى الانتظار']]) + ['nullable' => true],
+                'task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'open' => $b]) + ['nullable' => true, 'description' => 'null مع `has_task` = مهمّةٌ لا يراها هذا الحساب'], 'has_task' => $b]),
+            'OpsBooksFindingRecord' => $obj(['finding' => ['$ref' => '#/components/schemas/OpsBooksFinding'], 'may_decide' => $b, 'why' => $sN + ['description' => 'لماذا لا يقرّر هذا الحساب'], 'may_open_task' => $b, 'decisions' => $keyed, 'people' => $keyed,
+                'document' => $obj(['name' => $sN, 'head' => $arr($fact), 'items' => $arr($obj(['name' => $s, 'quantity' => $s, 'amount' => $s, 'currency' => $s])), 'entry' => $arr($obj(['account' => $s, 'party' => $sN, 'debit' => $s, 'credit' => $s, 'currency' => $s])),
+                    'notes' => $arr($s), 'withheld' => $b + ['description' => 'true = في القيد سطرُ نقدٍ محجوبٌ عن هذا الحساب']])]),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function opMeta(): array
+    {
+        [$s, $sN, $i, $b, $obj, $arr] = self::shapes();
+        $ref = fn (string $n) => ['$ref' => '#/components/schemas/' . $n];
+        $list = $arr($obj(['key' => $s, 'label' => $s]));
+        $qp = fn (string $n, string $t, string $d) => ['name' => $n, 'in' => 'query', 'schema' => ['type' => $t], 'description' => $d];
+        $op = fn (string $sum, array $ok, array $params) => ['tag' => 'operations', 'summary' => $sum, 'errors' => ['403', '404'], 'params' => $params,
+            'ok' => ['type' => 'object', 'properties' => ['data' => $obj($ok), 'request_id' => $sN]]];
+        $company = $qp('company', 'string', 'معرّفُ الشركة');
+        $write = fn (string $sum, array $ok, array $body, array $need) => ['tag' => 'operations', 'summary' => $sum, 'errors' => ['403', '404', '409', '422'], 'params' => ['Idempotency-Key'], 'bodyRequired' => true, 'body' => $obj($body) + ['required' => $need],
+            'ok' => ['type' => 'object', 'properties' => ['data' => $ok, 'request_id' => $sN]]];
+
+        return [
+            'mobile.ops.changes' => $op('ما تغيّر في شركة ولم ينتبه له أحد: الملاحظاتُ بأرقامها وفترتها ومصدرها، وما نُظر فيه، وما لا يُعرف بسببه', ['company' => $s, 'companies' => $list, 'says' => $s, 'count' => $i,
+                'groups' => $arr($obj(['key' => $s + ['description' => '`what` في `ops/changes/followup`'], 'label' => $s, 'items' => $arr($ref('OpsChangeLook')), 'followup' => $ref('OpsSalesFollowUp')])), 'hidden' => $arr($s) + ['description' => 'ما لا يقرؤه هذا الحساب'],
+                'plan' => $arr($ref('OpsPlanDrift')) + ['description' => 'الخطةُ والموازنة: التنبيهُ عنهما من شاشتيهما'], 'payment_limit' => $obj(['amount' => $s, 'currency' => $s]) + ['nullable' => true, 'description' => 'حدُّ الدفعة الكبيرة، يكتبه المالكُ من الويب']], [$company]),
+            'mobile.ops.changes.one' => $op('ملاحظةٌ واحدةٌ كما تُحسب الآن. و`change` فارغٌ = زالت', ['item' => $ref('OpsChangeLook'), 'change' => ['allOf' => [$ref('OpsChange')], 'nullable' => true],
+                'behind' => $obj(['items' => $arr($obj(['order' => $s, 'day' => $s, 'item' => $s, 'quantity' => $s, 'unit' => $sN, 'price' => $sN, 'amount' => $s, 'currency' => $s])), 'count' => $i, 'page' => $i, 'pages' => $i]) + ['nullable' => true, 'description' => 'بنودُ الشراء خلف ملاحظة مورّد']],
+                [$company, $qp('what', 'string', 'من الملاحظة'), $qp('of', 'string', 'من الملاحظة'), $qp('page', 'integer', 'صفحةُ `behind`')]),
+            'mobile.ops.changes.followup' => $write('مهمّةُ مراجعةٍ واحدةٌ لمجموعةٍ بقرار إنسان (Idempotency). والإعادةُ تعيد المهمّةَ نفسَها (`created: false`)', ['allOf' => [$obj(['created' => $b]), $ref('OpsSalesFollowUp')]],
+                ['company' => $s, 'what' => ['type' => 'string', 'enum' => array_keys(ChangeCatalogue::GROUPS)], 'title' => $sN, 'assignee_id' => $sN, 'due' => $sN], ['company', 'what']),
+            'mobile.ops.changes.followup_reject' => $write('رفضُ الاقتراح بسببه، ولا يعود لهذه الحالات نفسِها (Idempotency)', $obj(['rejected' => $b]),
+                ['company' => $s, 'what' => ['type' => 'string', 'enum' => array_keys(ChangeCatalogue::GROUPS)], 'reason' => $s], ['company', 'what', 'reason']),
+            'mobile.ops.sources' => $op('جودةُ ما استُورد من أودو لشركة: إلى متى اكتمل، وما ينقص، وهل يطابق أودو في كلِّ مقياس', ['company' => $s, 'companies' => $list,
+                'parts' => $arr($obj(['key' => $s, 'label' => $s, 'on' => $b, 'tone' => $s, 'state' => $s, 'through' => $sN, 'since' => $sN, 'gaps' => $arr($s), 'check' => $arr($ref('OpsSourceCheck')), 'open' => $sN + ['description' => '`figure` في `ops/sources/months`']]))], [$company]),
+            'mobile.ops.sources.months' => $op('رقمٌ واحدٌ شهراً شهراً: ما قاله أودو وما عندنا والفرق. والمتبقّي لنا وعلينا والمخزونُ سطرٌ واحدٌ كما هو ساعةَ المقارنة', ['company' => $s, 'companies' => $list, 'figures' => $list, 'figure' => $s, 'label' => $s, 'now' => $b,
+                'money' => $b + ['description' => 'false = كميّاتٌ لا مبالغ'], 'off' => $i, 'rows' => $arr($ref('OpsSourceMonth'))], [$company, $qp('figure', 'string', 'مفتاحٌ من `figures`')]),
+            'mobile.ops.books.audit' => $op('تدقيقُ الدفاتر لشركة: ما لوحظ وينتظر قراراً، وما فُحص في كلِّ سنةٍ وما لم يُفحص بسببه', ['company' => $s, 'companies' => $list, 'state' => $s, 'states' => $list,
+                'counts' => $obj(['waiting' => $i, 'said' => $i, 'gone' => $i]), 'names' => $b + ['description' => 'false = أسماءُ الأطراف محجوبة'], 'items' => $arr($ref('OpsBooksFinding')), 'count' => $i, 'page' => $i, 'pages' => $i,
+                'checks' => $arr($obj(['key' => $s, 'title' => $s, 'severity' => $s, 'severity_label' => $s, 'sure' => $b, 'rule' => $s, 'do' => $s, 'now' => $b, 'waiting' => $i, 'status' => ['type' => 'string', 'enum' => ['found', 'clean', 'not_checked', 'pending']], 'why' => $sN,
+                    'years' => $arr($obj(['year' => $sN + ['description' => 'null = يُسأل عن حاله الآن'], 'to' => $s, 'status' => $s, 'code' => $sN, 'said' => $sN, 'examined' => $i, 'affected' => $i, 'notes' => $arr($s), 'at' => $s]))])),
+                'hidden' => $arr($s) + ['description' => 'فحوصٌ حُجبت مع رصيد البنوك']],
+                [$company, $qp('state', 'string', implode(' · ', array_keys(BooksFindings::STATES))), $qp('check', 'string', 'مفتاحُ فحصٍ من `checks`'), $qp('page', 'integer', 'الصفحة (' . BooksFindings::PER_PAGE . ')')]),
+            'mobile.ops.books.audit.finding' => ['ok' => ['type' => 'object', 'properties' => ['data' => $ref('OpsBooksFindingRecord'), 'request_id' => $sN]]] + $op('ملاحظةٌ بمستندها كما هو في المستورد، وما قيل فيها', [], []),
+            'mobile.ops.books.audit.decide' => $write('قرارُ إنسانٍ في ملاحظة (Idempotency): `fine` السجلُّ صحيح، و`accepted` يُقبل كما هو بسبب، و`task` مهمّةٌ لمن يصحّحه في أودو، و`again` تعود إلى الانتظار', $ref('OpsBooksFindingRecord'),
+                ['decision' => ['type' => 'string', 'enum' => [...array_keys(FindingDecision::WHAT), FindingDecision::AGAIN]], 'seen' => $s, 'reason' => $sN, 'title' => $sN, 'assignee_id' => $sN, 'due' => $sN], ['decision', 'seen']),
+        ];
+    }
+
+    /** @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: array<string, mixed>, 3: array<string, mixed>, 4: \Closure, 5: \Closure} */
+    private static function shapes(): array
+    {
+        return [['type' => 'string'], ['type' => 'string', 'nullable' => true], ['type' => 'integer'], ['type' => 'boolean'], fn (array $p) => ['type' => 'object', 'properties' => $p], fn (array $x) => ['type' => 'array', 'items' => $x]];
+    }
+}

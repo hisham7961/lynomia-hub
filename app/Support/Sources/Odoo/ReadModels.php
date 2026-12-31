@@ -78,10 +78,12 @@ final class ReadModels
             'optional' => ['max_date']],
     ];
 
-    /** يُقرأ ولا يُحفظ: القيودُ التي تبدّلت، لتُعاد قراءةُ سطورها كلِّها */
+    /** يُقرأ ولا يُحفظ: القيودُ التي تبدّلت، لتُعاد قراءةُ سطورها كلِّها. والمتبقّي من سطور الذمم كما يقوله أودو، ليُقابَل بما نحسبه من التسويات */
     private const ASIDE = [
         'ledger_moves' => ['model' => 'account.move', 'table' => '', 'label' => 'القيود', 'area' => 'books',
             'required' => ['id', 'company_id', 'move_type', 'write_date'], 'optional' => []],
+        'residuals' => ['model' => 'account.move.line', 'table' => 'odoo_ledger_lines', 'label' => 'المتبقّي من سطور الذمم', 'area' => 'books',
+            'required' => ['id', 'move_id', 'company_id', 'account_id', 'date', 'amount_residual', 'parent_state', 'write_date'], 'optional' => []],
     ];
 
     /** البنودُ ⇒ حقلُ مستندها في أودو */
@@ -132,7 +134,7 @@ final class ReadModels
             'invoice_lines' => [$own, ['move_id.move_type', 'in', self::MOVES], ...(in_array('exclude_from_invoice_tab', $fields, true)
                 ? [['exclude_from_invoice_tab', '=', false], ['display_type', '=', false]] : [['display_type', '=', 'product']])],
             // عناوينُ الفاتورة وملاحظاتُها سطورٌ بلا حساب. وكلُّ سطرٍ له مبلغٌ له حساب
-            'ledger' => [$own, ['account_id', '!=', false]],
+            'ledger', 'residuals' => [$own, ['account_id', '!=', false]],
             'accounts' => [[in_array('company_ids', $fields, true) ? 'company_ids' : 'company_id', 'in', [...$companies, ...$above]]],
             // الموقعُ الداخليّ وحدَه: ما عند العميل والمورّد وفي الطريق ليس مخزوناً
             'stock' => [$own, ['location_id.usage', '=', 'internal']],

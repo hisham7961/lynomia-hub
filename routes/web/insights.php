@@ -159,6 +159,22 @@ use Illuminate\Support\Facades\Route;
         Route::get('receipts', 'receipts')->name('receipts');
         Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
     });
+    // تدقيقُ الدفاتر: الملاحظاتُ وما فُحص، والقرارُ لمن يحرّر القيود
+    Route::controller(\App\Http\Controllers\Web\BooksAuditController::class)->prefix('company-books/audit')->name('companybooks.')->group(function () {
+        Route::get('/', 'index')->name('audit');
+        Route::get('{id}', 'show')->whereUuid('id')->name('finding');
+        Route::post('{id}', 'decide')->whereUuid('id')->middleware('throttle:60,1')->name('decide');
+    });
+    // ما تغيّر ولم ينتبه له أحد: الملاحظاتُ وما وراءها، ومهمّةُ المراجعة. الحارسُ `ChangeScreen::companies`، ولكلِّ كاشفٍ بابُ مصدره
+    Route::controller(\App\Http\Controllers\Web\CompanyChangesController::class)->prefix('company-changes')->name('companychanges.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('one', 'show')->name('show');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('limit', 'limit')->name('limit');
+            Route::post('followup', 'followUp')->name('followup');
+            Route::post('followup/reject', 'rejectFollowUp')->name('followup.reject');
+        });
+    });
     // إلى أين نتجه: الموازنةُ والتوقعُ والنقدُ القادم و«ماذا لو». الحارسُ `Outlook::companies`، وكلُّ قسمٍ بباب مصدره
     Route::controller(\App\Http\Controllers\Web\CompanyOutlookController::class)->prefix('company-outlook')->name('companyoutlook.')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -221,6 +237,7 @@ use Illuminate\Support\Facades\Route;
     });
     // جودةُ المصادر: ما اكتمل من أودو وما ينقص وهل يطابقه. الحارسُ `MirrorScope`
     Route::get('source-quality', [\App\Http\Controllers\Web\SourceQualityController::class, 'index'])->name('sources.quality');
+    Route::get('source-quality/months', [\App\Http\Controllers\Web\SourceQualityController::class, 'months'])->name('sources.months');
     // CTO م2 (v2.134): صفحات مساحات العمل المركزية
     // (الطور H · WP-H.3 · §37–38) مساحةُ العمل التقنية — توسيعٌ لمساحة /w/digital:
     // تبويباتٌ تجمع وحداتِ البنية القائمة + تحليلاتِ DigitalAssets. داخليّةٌ حصراً:
