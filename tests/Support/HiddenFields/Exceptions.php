@@ -160,8 +160,8 @@ final class Exceptions
             'mobile.ops.sales.evidence', 'mobile.ops.books', 'mobile.ops.books.statement', 'mobile.ops.books.aging', 'mobile.ops.books.lines', 'mobile.ops.books.receipts', 'mobile.ops.outlook'], $money)
             + array_fill_keys(['companystock.item', 'mobile.ops.stock.item'], [...$money, 'stock.qty'])
             + array_fill_keys(['reportcenter.show', 'mobile.ops.reports.run'], [...$money, 'stock.qty', 'banks.balance', 'fin.partner'])
-            // ووجودُ الخطر والخطّة في قسمهما يقول نوعَهما وحالتَهما
-            + ['mobile.ops.compliance.record' => ['issues.kind', 'issues.status']]
+            // ووجودُ الخطر في قسمه يقول نوعَه، والخطّةِ نوعَها وحالتَها
+            + array_fill_keys(['mobile.ops.compliance.record', 'mobile.ops.compliance.risks'], ['issues.kind'])
             + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status']);
         $of = fn (string $m, array $cols) => array_map(fn ($f) => "$m.{$f['key']}", array_filter(hub_mod($m)['fields'], fn ($f) => in_array($f['col'], $cols, true)));
 
