@@ -100,6 +100,21 @@ class KpiInsightsTest extends TestCase
         $this->assertSame('tickets', KpiInsights::ideas()[0]['module']);
     }
 
+    /** ما يفسّره الذكاءُ خطٌّ بعملةٍ واحدة: لقطاتٌ بالدولار قبل أن صار الرقمُ ديناراً لا تُرسَل */
+    public function test_snapshots_in_another_currency_are_not_sent_as_history(): void
+    {
+        $this->kpi->update(['name' => 'المستحقّ', 'unit' => 'د.ك', 'formula' => ['a' => ['agg' => 'sum', 'module' => 'fin', 'col' => 'total', 'st' => 'مرسلة'], 'combine' => 'none']]);
+        DB::table('kpi_defs')->where('id', $this->kpi->id)->update(['rule_since' => null]);
+        \App\Models\FinDocument::create(['doc_no' => 'K1', 'kind' => 'فاتورة مبيعات', 'total' => 18, 'paid' => 0, 'state' => 'مرسلة', 'date' => now()->toDateString(), 'currency' => 'د.ك']);
+        DB::table('metric_points')->where('record_id', $this->kpi->id)->update(['meta' => json_encode(['cur' => 'KWD'])]);
+        DB::table('metric_points')->where('record_id', $this->kpi->id)->where('at', '<', now()->subDays(30))->update(['value' => 4321, 'meta' => json_encode(['cur' => 'USD'])]);
+
+        $this->assertSame(1, KpiInsights::run()['analysed']);
+        $sent = json_encode($this->sent[0], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('weekly', $sent);
+        $this->assertStringNotContainsString('4321', $sent);
+    }
+
     public function test_an_out_of_range_or_too_close_target_is_dropped(): void
     {
         $row = ['kind' => 'pct', 'target' => 80.0];

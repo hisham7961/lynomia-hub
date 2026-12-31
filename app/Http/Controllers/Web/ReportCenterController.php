@@ -9,6 +9,7 @@ use App\Models\SavedView;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Money\Money;
+use App\Support\Platform\SchemaCache;
 use App\Support\Reports\MetricTile;
 use App\Support\Reports\ReportCatalogue;
 use App\Support\Reports\ReportExporter;
@@ -36,7 +37,7 @@ class ReportCenterController extends Controller
         foreach ($saved as $s) if ($s['id'] === $edit && $s['open'] && ! $s['fixed']) $plan = $s;
 
         $may = ReportCatalogue::readable($r->user());
-        $files = ReportExport::query()->where('user_id', $r->user()->id)->where('expires_at', '>', now())->orderByDesc('created_at')->orderByDesc('id')->limit(10)->get();
+        $files = ! SchemaCache::hasTable('report_exports') ? collect() : ReportExport::query()->where('user_id', $r->user()->id)->where('expires_at', '>', now())->orderByDesc('created_at')->orderByDesc('id')->limit(10)->get();
 
         return view('reportcenter.index', ['find' => $find, 'asks' => ReportCatalogue::asks($find), 'reports' => ReportCatalogue::search($r->user(), $find), 'saved' => $saved, 'received' => SavedReports::received($r->user()), 'plan' => $plan,
             'people' => $plan === null ? [] : SavedReports::eligible(ReportCatalogue::find($r->user(), $plan['report']), $plan['params']['company']),

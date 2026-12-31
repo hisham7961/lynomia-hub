@@ -22,7 +22,10 @@ final class PlanPage
     /** خططُ شركات هذا القارئ، النافذةُ أولاً @return Collection<int, Plan> */
     public static function plans(User $u, ?string $companyId = null): Collection
     {
-        return Plan::query()->whereIn('company_id', PlanAccess::companyIds($u, $companyId === null ? null : [$companyId]))->orderByRaw("case state when 'in_force' then 0 when 'draft' then 1 else 2 end")->orderByDesc('created_at')->orderBy('id')->get();
+        $in = PlanAccess::companyIds($u, $companyId === null ? null : [$companyId]);
+        if ($in === []) return collect();
+
+        return Plan::query()->whereIn('company_id', $in)->orderByRaw("case state when 'in_force' then 0 when 'draft' then 1 else 2 end")->orderByDesc('created_at')->orderBy('id')->get();
     }
 
     /**

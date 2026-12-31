@@ -300,7 +300,9 @@ final class AttentionQueue
                 ($st === Health::UNAVAILABLE ? 'متعطّل: ' : 'متدهور: ') . ($c['label'] ?? $key),
                 (string) ($c['why'] ?? ''),
                 self::HEALTH_FIX[$key] ?? 'افتح مركزَ التشغيل واقرأ تفصيلَ المكوّن قبل أيّ إجراء.',
-                route('ops.index'), 'افتح مركز التشغيل', causes: self::behind((string) $key, (array) ($c['data'] ?? [])));
+                route('ops.index'), 'افتح مركز التشغيل',
+                // متعطّلٌ بلا سببٍ مسمّى قولٌ غيرُ «متدهور»: من أجّل الأخفَّ لم يؤجّله
+                causes: self::behind((string) $key, (array) ($c['data'] ?? [])) ?: ($st === Health::UNAVAILABLE ? ["health.{$key}:down"] : []));
             // `detected` يبقى فارغاً عمداً: نموذجُ الصحّة لقطةٌ حيّة بلا ذاكرةِ
             // «منذ متى» — و«الآن» المكتوبةُ في مكان تاريخِ الرصد كذبٌ صغير.
         }
@@ -309,18 +311,38 @@ final class AttentionQueue
     }
 
     /**
-     * ما وراء تدهور المكوّن حين يقوله مركزٌ آخر باسمه: سلسلةُ التدقيق، والمجدولاتُ الواقفة واحدةً واحدة.
+     * ما وراء تدهور المكوّن الجامع واحداً واحداً: يُعرف به ما يقوله مركزٌ آخر باسمه، وما جدّ بعد أن أُجِّل ما قبله.
      *
      * @return list<string>
      */
     private static function behind(string $component, array $data): array
     {
         return match ($component) {
-            'security' => ['bad' => ['audit.chain'], 'unknown' => ['audit.chain.unverified']][$data['chain_state'] ?? ''] ?? [],
-            'scheduler' => array_map(fn ($job) => 'scheduler.job:' . $job,
-                array_keys(array_filter((array) ($data['jobs'] ?? []), fn ($j) => ($j['status'] ?? '') === Health::UNAVAILABLE))),
+            'security' => [
+                ...['bad' => ['audit.chain'], 'unknown' => ['audit.chain.unverified']][$data['chain_state'] ?? ''] ?? [],
+                ...array_map(fn ($id) => 'incidents:' . $id, (array) ($data['incident_ids'] ?? [])),
+                ...array_map(fn ($what) => 'security.freeze:' . $what, (array) ($data['frozen'] ?? [])),
+            ],
+            'scheduler' => self::failing((array) ($data['jobs'] ?? []), 'scheduler.job:', 'scheduler.late:'),
+            'integrations' => self::failing((array) ($data['items'] ?? []), 'integration.down:', 'integration.weak:'),
+            'config' => array_map(fn ($issue) => 'config:' . $issue, (array) ($data['issues'] ?? [])),
             default => [],
         };
+    }
+
+    /**
+     * الواقفُ والمتأخّرُ قولان: من أجّل «تأخّر» لم يؤجّل «وقف».
+     *
+     * @param  array<string, array<string, mixed>>  $its
+     * @return list<string>
+     */
+    private static function failing(array $its, string $down, string $weak): array
+    {
+        $says = [Health::UNAVAILABLE => $down, Health::DEGRADED => $weak];
+        $out = [];
+        foreach ($its as $id => $it) if (isset($says[$it['status'] ?? ''])) $out[] = $says[$it['status']] . $id;
+
+        return $out;
     }
 
     /* ────────── ③ الأخطاءُ الحرجة غيرُ المحلولة ────────── */

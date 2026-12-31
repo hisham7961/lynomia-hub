@@ -7,6 +7,7 @@ use App\Models\Mirror\OdooSyncCursor;
 use App\Models\Mirror\OdooSyncReject;
 use App\Models\Mirror\OdooSyncRun;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 use App\Support\Sources\MirrorScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -23,6 +24,8 @@ final class SourceStatus
         $ids = $conns->pluck('id')->all();
         $on = CompanyFeatures::onlyEnabled(MirrorScope::FEATURE);
         $extra = array_map(fn (string $f) => CompanyFeatures::onlyEnabled($f), array_combine(array_column(MirrorScope::AREAS, 'feature'), array_column(MirrorScope::AREAS, 'feature')));
+        // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: الاتصالاتُ تُعرض، ولا استيرادَ بعد
+        if (! SchemaCache::hasTable('odoo_companies')) return ['on' => [], 'extra' => $extra, 'rows' => array_fill_keys($ids, ['companies' => [], 'ready' => false, 'entities' => []])];
         $companies = OdooCompany::query()->where('removed_at', null)->get()->sortBy('odoo_id');
         $cursors = OdooSyncCursor::query()->whereIn('connection_id', $ids)->get()->keyBy(fn ($c) => $c->connection_id . '|' . $c->entity);
         $held = OdooSyncReject::query()->whereIn('connection_id', $ids)->selectRaw('connection_id, entity, count(*) as n')->groupBy('connection_id', 'entity')

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\OdooConnection;
 use App\Support\Ops\Health;
+use App\Support\Platform\SchemaCache;
 use App\Support\Sources\Odoo\MirrorSync;
 use App\Support\Sources\Odoo\SourceCheck;
 use Illuminate\Console\Command;
@@ -22,6 +23,7 @@ class HubOdooCheck extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('odoo_checks')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد، ولا يُقال «تعثّر»
         $t0 = microtime(true);
         $only = trim((string) $this->option('connection'));
         $seconds = min(3600, max(1, (int) $this->option('seconds')));

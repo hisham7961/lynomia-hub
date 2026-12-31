@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\ReportExport;
 use App\Support\Ops\Health;
+use App\Support\Platform\SchemaCache;
 use App\Support\Reports\ReportExporter;
 use App\Support\Reports\Schedule\ReportDispatch;
 use Illuminate\Console\Command;
@@ -17,6 +18,7 @@ class HubReports extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('report_exports')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد، ولا يُقال «تعثّر»
         $t0 = microtime(true);
         $broken = 0;
         foreach (ReportExport::query()->where('status', ReportExport::PREPARING)->orderBy('created_at')->orderBy('id')->limit(20)->get() as $e) {

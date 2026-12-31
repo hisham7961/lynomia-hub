@@ -82,7 +82,7 @@ tr{break-inside:avoid}
                         <td style="text-align:center">{{ $it['cartonText'] !== '' ? $it['cartonText'] : '—' }}@if (($it['per'] ?? null))<div style="font-size:12px;color:#525a6b">الكرتونة {{ $it['per'] }} وحدة</div>@endif</td>
                     @endif
                     @if ($showPrice)
-                        <td>{{ $it['price'] !== null ? number_format($it['price'], 3) : '—' }}</td>
+                        <td>{{ \App\Support\Finance\Currency::price($it['price'], $p->currency, 3) }}</td>
                         <td>{{ $it['sum'] !== null ? number_format($it['sum'], 3) : '—' }}</td>
                     @endif
                 </tr>

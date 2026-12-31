@@ -3,6 +3,9 @@
     use App\Support\Finance\Currency;
     use App\Support\Insights\Decisions\{Criteria, DecisionCase, Evidence, Weights};
     $dc = DecisionCase::page(auth()->user(), $row);
+@endphp
+@if ($dc)
+@php
     [$rd, $w, $by, $ev] = [$dc['round'], $dc['weighing'], $dc['by'], $dc['evidence']];
     $draft = ! $rd || $rd->state === 'draft';
     $write = $dc['mayWrite'] && $draft;
@@ -170,3 +173,4 @@
     @endif</details>
 @endif
 </section>
+@endif

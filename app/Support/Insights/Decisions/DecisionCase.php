@@ -8,6 +8,7 @@ use App\Models\DecisionRound;
 use App\Models\EvidenceLink;
 use App\Models\User;
 use App\Support\Finance\Currency;
+use App\Support\Platform\SchemaCache;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
@@ -30,9 +31,15 @@ final class DecisionCase
 
     public const OUTCOMES = ['as_expected' => 'كما كان متوقعاً', 'better' => 'أفضل من المتوقع', 'worse' => 'أسوأ من المتوقع'];
 
+    /** جداولُ القضية تصل بالترحيل: قبله يُقرأ القرارُ ويُكتب كما كان، بلا قضية */
+    private static function here(): bool
+    {
+        return SchemaCache::hasTable('decision_rounds') && SchemaCache::hasTable('evidence_links') && SchemaCache::hasTable('score_weights');
+    }
+
     public static function current(string $decisionId): ?DecisionRound
     {
-        return DecisionRound::where('decision_id', $decisionId)->orderByDesc('round')->first();
+        return self::here() ? DecisionRound::where('decision_id', $decisionId)->orderByDesc('round')->first() : null;
     }
 
     /** أتُجمَّد نصوصُ هذا القرار؟ (يسأله `Decision` قبل الحفظ) */
@@ -206,9 +213,10 @@ final class DecisionCase
 
     /* ── القراءة ── */
 
-    /** كلُّ ما تعرضه صفحةُ القرار، بعين هذا القارئ */
-    public static function page(User $user, Decision $d): array
+    /** كلُّ ما تعرضه صفحةُ القرار، بعين هذا القارئ @return array<string, mixed>|null */
+    public static function page(User $user, Decision $d): ?array
     {
+        if (! self::here()) return null;
         $round = self::current($d->id);
         $words = hub_field_mode($user, 'decisions', 'reason') !== 'hide';
         $evidence = Evidence::read($user, 'decisions', $d->id, $words);
@@ -237,7 +245,7 @@ final class DecisionCase
     /** قراراتٌ حان يومُ مراجعتها ولم تُسجَّل نتيجتُها، في نطاق هذا القارئ */
     public static function toReview($user): int
     {
-        $mine = hub_read('decisions', $user);
+        $mine = self::here() ? hub_read('decisions', $user) : null;
 
         return $mine ? $mine->whereIn('id', DecisionRound::where('state', 'agreed')
             ->where('review_on', '<', today()->addDay()->toDateString())->select('decision_id'))->count() : 0;

@@ -12,6 +12,7 @@ use App\Models\User;
  * السقفُ العامّ في `config/hub_features.php` (`FeatureRegistry`)، وفوقه صفٌّ لكلِّ شركة.
  * **غيابُ الصفّ = مغلق**، والمفتاحُ غيرُ المسجَّل مغلقٌ أيضاً (بخلاف `hub_capability` التي
  * تعيد `true` له كي لا تكسر القديم). والإطفاءُ يوقف القراءةَ والعملَ ولا يمحو سجلّاً.
+ * وبين نشر الشيفرة وترحيل القاعدة لا جدولَ بعد: القدراتُ كلُّها مغلقة، والشاشاتُ القائمةُ تفتح كما كانت.
  */
 final class CompanyFeatures
 {
@@ -25,7 +26,7 @@ final class CompanyFeatures
     /** الشركاتُ المفعَّلةُ من القائمة — وnull = كلُّ المفعَّل @param list<string>|null $companyIds @return list<string> */
     public static function onlyEnabled(string $key, ?array $companyIds = null): array
     {
-        if (! in_array($key, FeatureRegistry::keys(), true) || ! FeatureRegistry::available($key)) return [];
+        if (! in_array($key, FeatureRegistry::keys(), true) || ! FeatureRegistry::available($key) || ! SchemaCache::hasTable('company_features')) return [];
 
         return CompanyFeature::query()->where('feature_key', $key)->where('enabled', true)
             ->when($companyIds !== null, fn ($q) => $q->whereIn('company_id', $companyIds))
@@ -35,7 +36,7 @@ final class CompanyFeatures
     /** حالةُ القدرة في كلِّ شركةٍ قائمة وآخرُ قرارٍ فيها — لشاشة المالك @return list<array{id:string,name:string,enabled:bool,reason:?string,by:?string,at:mixed}> */
     public static function board(string $key): array
     {
-        $rows = CompanyFeature::query()->where('feature_key', $key)->orderBy('id')->get()->keyBy('company_id');
+        $rows = SchemaCache::hasTable('company_features') ? CompanyFeature::query()->where('feature_key', $key)->orderBy('id')->get()->keyBy('company_id') : collect();
         $names = User::withTrashed()->whereIn('id', $rows->pluck('decided_by')->filter()->unique())->pluck('name', 'id');
 
         return Company::all()->sortBy('name_ar')->map(fn (Company $c) => [

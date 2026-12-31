@@ -302,6 +302,11 @@ class KpiCentre
             $variancePct = ($variance !== null && $target !== null && abs($target) > 0.000001)
                 ? round($variance * 100 / abs($target), 1) : null;
 
+            // الاتّجاهُ من لقطةٍ حُسبت على المنشأة كلِّها — لا يُقال لمن يرى بعضَها أو حُجب عنه حقلُها. ولا اتّجاهَ تحت مؤشّرٍ
+            // «لا يُحسب»: ما في لقطاته السابقةِ هو الرقمُ الذي رُفض اليوم
+            $seen = $whole && ($c['why'] ?? null) === null ? ($series[$k->id] ?? []) : [];
+            $line = self::inCurrency($seen, $c['cur'] ?? null);
+
             $out[] = [
                 'id' => $k->id,
                 'name' => $k->name,
@@ -342,10 +347,10 @@ class KpiCentre
                     $health === 'notarget' && $target === null && $k->target !== null => 'هدفُه خارج نطاقك',
                     default => self::HEALTH[$health],
                 },
-                // الاتّجاهُ من لقطةٍ حُسبت على المنشأة كلِّها — لا يُقال لمن يرى بعضَها أو حُجب عنه حقلُها
                 'org' => $whole,
-                // ولا اتّجاهَ تحت مؤشّرٍ «لا يُحسب»: ما في لقطاته السابقةِ هو الرقمُ الذي رُفض اليوم
-                'trend' => self::trend($whole && ($c['why'] ?? null) === null ? ($series[$k->id] ?? []) : []),
+                'trend' => self::trend($line),
+                'trend_restarts' => count($line) < count($seen),
+                'cur' => $c['cur'] ?? null,
                 'rule' => self::rule($k, $user),
             ];
             // «لا مؤشّرَ بلا إعداد»: النواقصُ تُحسب بعد اكتمال الصفّ فتقرأ حقولَه كلَّها
@@ -411,10 +416,10 @@ class KpiCentre
 
     /**
      * نقاطُ كلِّ مؤشّرٍ **منذ بدأت قاعدتُه الحالية**: لقطةٌ حُسبت بقاعدةٍ أخرى ليست أمسَ هذا الرقم، ووصلُهما
-     * بخطٍّ واحدٍ يرسم صعوداً صنعه التعديل.
+     * بخطٍّ واحدٍ يرسم صعوداً صنعه التعديل. والمالُ **بعملةٍ واحدة** كذلك (`inCurrency`).
      *
      * @param  iterable<KpiDef>  $defs
-     * @return array<string, list<array{at: \Illuminate\Support\Carbon, value: float, source: ?string}>>
+     * @return array<string, list<array{at: \Illuminate\Support\Carbon, value: float, source: ?string, cur?: ?string}>>
      */
     public static function series(iterable $defs, int $days): array
     {
@@ -425,9 +430,33 @@ class KpiCentre
             $since = $k->rule_since ?? null;
             $out[$k->id] = array_values(array_filter($all[$k->id][self::METRIC] ?? [],
                 fn (array $p) => $since === null || $p['at']->gte($since)));
+            if (! KpiMath::isMoney((array) $k->formula)) continue;
+            // لقطةٌ سبقت حفظَ العملة تُقرأ بعملة الوحدة إن لم يُكتب فيها غيرُها قطّ، وإلا لا يُعرف ما هي (`null`)
+            $only = false;
+            foreach ($out[$k->id] as $i => $p) {
+                $out[$k->id][$i]['cur'] = $p['meta']['cur'] ?? ($only === false ? $only = KpiMath::onlyCurrency((array) $k->formula) : $only);
+            }
         }
 
         return $out;
+    }
+
+    /**
+     * **آخرُ اللقطات المتّصلة بعملة الرقم القائم**: ألفُ دولارٍ أمسَ وتسعُمئة دينارٍ اليومَ ليست نزولاً، فالخطُّ
+     * يبدأ من آخر تبدّل. وصفرٌ بلا عملةٍ يوافق كلَّ عملة، وما ليس مالاً لا يُسأل.
+     *
+     * @param  list<array{at: \Illuminate\Support\Carbon, value: float, source: ?string, cur?: ?string}>  $points
+     * @return list<array{at: \Illuminate\Support\Carbon, value: float, source: ?string, cur?: ?string}>
+     */
+    public static function inCurrency(array $points, ?string $cur): array
+    {
+        for ($i = count($points) - 1; $i >= 0; $i--) {
+            $was = array_key_exists('cur', $points[$i]) ? $points[$i]['cur'] : '';
+            if ($was === null || ($was !== '' && filled($cur) && ! Currency::same($was, $cur))) break;
+            $cur = $was ?: $cur;
+        }
+
+        return array_slice($points, $i + 1);
     }
 
     /**
@@ -446,10 +475,11 @@ class KpiCentre
             $mk = hub_str($m['module'] ?? '');
             $def = hub_mod($mk);
             $st = trim(hub_str($m['st'] ?? ''));
+            // `org=1`: المؤشّرُ عدّ كلَّ ما يراه قارئه، فلا تُصفّيه شركةُ المبدّل ولا عرضُه المحفوظ
             $sources[] = ['module' => $mk, 'label' => $def ? (string) $def['label'] : 'وحدة غير معروفة',
                 'reads' => hub_kpi_explain(['a' => $m]),
                 'url' => $def && hub_can($user, $mk, 'v')
-                    ? route('m.index', ['module' => $mk] + ($st !== '' && ($def['status'] ?? null) ? ['status' => $st] : [])) : null];
+                    ? route('m.index', ['module' => $mk, 'org' => 1] + ($st !== '' && ($def['status'] ?? null) ? ['status' => $st] : [])) : null];
         }
 
         return ['words' => hub_kpi_explain($f), 'version' => (int) ($k->rule_version ?? 1) ?: 1,
@@ -523,9 +553,10 @@ class KpiCentre
         KpiDef::when($hasActive, fn ($q) => $q->where('active', true))
             ->chunkById(100, function ($chunk) use ($t, &$n) {
                 foreach ($chunk as $k) {
-                    $v = hub_kpi_value((array) $k->formula);      // سياقُ النظام: بلا مستخدم
+                    ['value' => $v, 'cur' => $cur] = KpiMath::value((array) $k->formula);      // سياقُ النظام: بلا مستخدم
                     if ($v === null) continue;
-                    hub_metric_put(self::MODULE, $k->id, self::METRIC, (float) $v, $t, 'auto');
+                    // والعملةُ مع المبلغ: بلا ذلك لا يُعرف أيُطرح منه رقمُ الغد
+                    hub_metric_put(self::MODULE, $k->id, self::METRIC, $v, $t, 'auto', $cur === null ? [] : ['cur' => $cur]);
                     $n++;
                 }
             }, 'id');
