@@ -56,6 +56,18 @@ class HubBackup extends Command
         // الخطةُ الاستراتيجية ومراجعاتُها، وأوراقُ جدوى الفرص
         'strategic_plans', 'strategic_plan_versions', 'strategic_points', 'strategic_goals', 'strategic_measures', 'strategic_initiatives',
         'strategic_initiative_projects', 'strategic_reviews', 'opportunity_papers', 'opportunity_links',
+        // ما يعرضه المنافسون وأسعارُهم بأيامها: رآها إنسانٌ ولا تُعاد رؤيتُها
+        'competitor_items', 'competitor_prices',
+        // صفحاتٌ كتبها إنسانٌ لتُراقَب وما تغيّر فيها: التغيُّرُ لا يُعاد استخراجُه
+        'watched_pages', 'watched_page_changes',
+        // أسواقٌ ندرس دخولها، وما نعرفه عنها بمصدره، وأوراقُ دخولها وما قُرّر فيها
+        'markets', 'market_facts', 'market_papers',
+        // خطُّ أساس كلِّ تحسينٍ قبل تنفيذه، وما قيس بعده، ومن صدّقه: لا يُقاس ما فات مرةً ثانية
+        'improvements', 'improvement_values',
+        // كم اتُّفق أن يبقى العملُ في كلِّ مرحلة
+        'process_limits',
+        // متى توقّف كلُّ موقعٍ ومتى عاد: قراءاتُ المراقب تُقلَّم بعد حين وهذا يبقى
+        'presence_checks',
         // تقويمُ العطل والنسخُ المعتمدة والتمارين: كتبها إنسان ولا تُشتَقّ
         'work_calendars', 'work_days_off', 'work_years', 'written_versions', 'continuity_exercises',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',

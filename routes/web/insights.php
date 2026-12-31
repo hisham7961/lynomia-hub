@@ -45,6 +45,38 @@ use Illuminate\Support\Facades\Route;
     Route::post('opportunities/{id}', [\App\Http\Controllers\Web\OpportunityController::class, 'act'])->whereUuid('id')->middleware('throttle:60,1')->name('opportunities.act');
     Route::post('opportunity-weights', [\App\Http\Controllers\Web\OpportunityController::class, 'weights'])->name('opportunities.weights');
 
+    // ── السوق والمنافسون ── الحارسُ `SectionAccess::MARKET`
+    Route::controller(\App\Http\Controllers\Web\MarketController::class)->prefix('market')->name('market.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('rivals/{id}', 'rival')->whereUuid('id')->name('rival');
+    });
+    Route::controller(\App\Http\Controllers\Web\PresenceController::class)->prefix('presence')->name('presence.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:30,1')->name('act');
+    });
+    Route::controller(\App\Http\Controllers\Web\WatchedPageController::class)->prefix('market/pages')->name('market.pages')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'act')->middleware('throttle:30,1')->name('.act');
+    });
+    Route::controller(\App\Http\Controllers\Web\MarketEntryController::class)->prefix('markets')->name('markets.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('{id}', 'show')->whereUuid('id')->name('show');
+    });
+    // ── قيمةُ التحسينات ── الحارسُ `SectionAccess::VALUE`
+    Route::controller(\App\Http\Controllers\Web\WorthController::class)->prefix('value')->name('value.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('{id}', 'show')->whereUuid('id')->name('show');
+    });
+    // ── أين يقف العمل ── الحارسُ نفسُه، ومعه رؤيةُ وحدة العملية
+    Route::controller(\App\Http\Controllers\Web\ProcessController::class)->prefix('processes')->name('processes.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'act')->middleware('throttle:60,1')->name('act');
+        Route::get('{module}', 'show')->whereIn('module', array_keys(\App\Support\Insights\Strategy\Flow\Stages::ALL))->name('show');
+    });
+
     // ── مركز السياسات والإقرارات (والمعرفة الإلزامية) ──
     Route::get('policies', [\App\Http\Controllers\Web\PolicyController::class, 'index'])->name('policies.board');
     Route::post('{module}/{id}/announce', [\App\Http\Controllers\Web\PolicyController::class, 'announce'])

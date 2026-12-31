@@ -107,6 +107,10 @@ class InformationArchitecture
             // strategy.* → StrategyController: `PlanAccess::denied`، ومن لا شركةَ مفعَّلةً له لا تُعرض عليه
             'strategy'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\PlanAccess::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Insights\Strategy\PlanAccess::companyIds($u) !== []),
+            // market.* وpresence.* وvalue.*: بابُها `SectionAccess::denied`
+            'value'              => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::VALUE, $u),
+            'presence'           => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::PRESENCE, $u),
+            'market'             => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::MARKET, $u),
 
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
