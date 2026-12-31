@@ -207,7 +207,7 @@ class CeoBoard
      * كلُّ شركةٍ وحدَها بعملتها: لا يُجمع بينهما هنا. والمجهولُ يقول سببَه.
      *
      * @param  ?string  $only  الشركةُ المختارةُ في المبدّل
-     * @return array{rows: list<array{name: string, cards: list<array<string, mixed>>}>, more: int, period: string, before: string}
+     * @return array{rows: list<array{id: string, name: string, cards: list<array<string, mixed>>}>, more: int, period: string, before: string}
      */
     public static function sales(User $u, ?string $only = null): array
     {
@@ -217,7 +217,7 @@ class CeoBoard
         $rows = [];
         $range = SalesScreen::preset('month');
         foreach (array_slice($companies, 0, self::SALES_COMPANIES, true) as $id => $name) {
-            $rows[] = ['name' => $name, 'cards' => array_map(fn (string $metric) => SalesMetrics::compare($u,
+            $rows[] = ['id' => (string) $id, 'name' => $name, 'cards' => array_map(fn (string $metric) => SalesMetrics::compare($u,
                 new SalesQuestion($metric, $id, $range->from(), $range->to(), DateRange::PREVIOUS, null, 1, $range->kind))->toArray(), array_keys(MetricRegistry::all()))];
         }
 
