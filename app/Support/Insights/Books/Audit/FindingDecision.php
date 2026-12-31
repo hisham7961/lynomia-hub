@@ -56,9 +56,10 @@ final class FindingDecision
     /** من يقرّر في دفاتر هذه الشركة @return list<string> */
     public static function deciders(string $companyId): array
     {
-        $ids = BooksWatch::readers($companyId);
+        $q = User::with('role');
+        $q->whereIn('id', BooksWatch::readers($companyId))->orderBy('id');
 
-        return User::with('role')->whereIn('id', $ids)->orderBy('id')->get()->filter(fn (User $u) => self::reads($u))->map(fn (User $u) => (string) $u->id)->values()->all();
+        return array_values($q->get()->filter(fn (User $u) => self::reads($u))->map(fn (User $u) => (string) $u->id)->all());
     }
 
     /**

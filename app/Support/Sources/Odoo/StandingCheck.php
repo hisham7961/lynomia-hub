@@ -100,14 +100,17 @@ final class StandingCheck
     private function rematched(array $lines): array
     {
         $late = $there = [];
-        for ($after = 0; ; $after = end($page)['id']) {
-            $page = $this->reader->pick('reconciles', ['|', ['debit_move_id', 'in', $lines], ['credit_move_id', 'in', $lines]], ['write_date', 'debit_move_id', 'credit_move_id'], $after, self::PAGE);
-            foreach ($page as $r) {
-                $there[$r['id']] = true;
-                if ((string) MirrorMapper::at($r['write_date'] ?? null) < $this->since) continue;
-                foreach (['debit_move_id', 'credit_move_id'] as $end) $late[(int) OdooValue::id($r[$end] ?? null)] = true;
+        $ends = ['debit_move_id', 'credit_move_id'];
+        foreach ($ends as $of) {
+            for ($after = 0; ; $after = end($page)['id']) {
+                $page = $this->reader->pick('reconciles', [[$of, 'in', $lines]], ['write_date', ...$ends], $after, self::PAGE);
+                foreach ($page as $r) {
+                    $there[$r['id']] = true;
+                    if ((string) MirrorMapper::at($r['write_date'] ?? null) < $this->since) continue;
+                    foreach ($ends as $end) $late[(int) OdooValue::id($r[$end] ?? null)] = true;
+                }
+                if (count($page) < self::PAGE) break;
             }
-            if (count($page) < self::PAGE) break;
         }
         if (in_array('reconciles', $this->unswept, true)) return $late;
         foreach (['debit_line_odoo_id', 'credit_line_odoo_id'] as $end) {

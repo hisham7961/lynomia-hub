@@ -148,6 +148,7 @@ final class BooksAudit
             'overdue' => StandingChecks::overdue($a),
             'suspense' => StandingChecks::suspense($a),
             'cash_negative' => StandingChecks::cash($a),
+            default => throw new \InvalidArgumentException("فحصٌ غيرُ معروف: {$check}"),
         };
     }
 

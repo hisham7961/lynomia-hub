@@ -63,7 +63,9 @@ final class SourceMonths
         $area = self::area($measure);
         $sources = $area === '' ? MirrorScope::sources($u, [$companyId]) : MirrorScope::areaSources($area, $u, [$companyId]);
         $rows = [];
-        foreach (OdooCheck::query()->whereIn('odoo_company_id', $sources->pluck('id')->all())->where('measure', $measure)->orderByDesc('from_day')->orderBy('id')->get() as $c) {
+        $q = OdooCheck::query()->where('measure', $measure);
+        $q->whereIn('odoo_company_id', $sources->pluck('id')->all())->orderByDesc('from_day')->orderBy('id');
+        foreach ($q->get() as $c) {
             foreach (self::amounts($c, $col, $take) as $currency => $a) $rows[] = self::row($c, (string) $currency, $a);
         }
 
