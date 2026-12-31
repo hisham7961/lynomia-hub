@@ -11,6 +11,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Workforce\Board;
+use App\Support\Ai\Workforce\Day;
 use App\Support\Ai\Workforce\Door;
 use App\Support\Ai\Workforce\Drafts;
 use App\Support\Ai\Workforce\FollowUp;
@@ -57,6 +58,15 @@ class MobileWorkforceController extends MobileWorkflowController
         if ($deny = $this->door($r)) return $deny;
 
         return $this->ok(Board::overview($r->user()) + ['plans' => Plans::recent($r->user()), 'plan_in' => self::pairs(Plans::companies($r->user())), 'not_working' => Judge::modelWhyNot()]);
+    }
+
+    /** `GET ops/workforce/day` ?day=YYYY-MM-DD&q= : القوائمُ بأعدادها، والبحث */
+    public function day(Request $r): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+        $seen = Staff::visible($r->user());
+
+        return $this->ok(Day::of($r->user(), $seen, Day::read($r->query('day'))) + ['found' => Day::search($r->user(), $seen, $r->query('q'))]);
     }
 
     /** `GET ops/workforce/{deployment}` */

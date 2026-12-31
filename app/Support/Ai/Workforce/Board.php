@@ -54,7 +54,7 @@ final class Board
                 'company' => ['id' => $d->company_id, 'name' => (string) ($d->company?->name_ar ?: $d->company?->name_en)], 'office' => filled($d->office_id ?? null) && $d->office !== null ? ['id' => $d->office->id, 'name' => $d->office->name] : null, 'responsible' => $d->responsible === null ? null : ['id' => (string) $d->responsible->id, 'name' => (string) $d->responsible->name],
                 'state' => $d->state, 'state_label' => Staff::STATES[$d->state] ?? $d->state, 'level' => $d->version?->level, 'level_label' => $d->version === null ? null : Acts::LEVEL_WORDS[$d->version->level] ?? null,
                 'hold' => $hold === null ? null : $holds[$hold->id], 'stopped_why' => $why,
-                'now' => $r === null ? null : self::line($r, self::hides($u, $d) ? null : $tasks[$r->task_id] ?? null), 'queued' => $runs->whereIn('state', ['queued', 'running', 'held'])->count(),
+                'now' => $r === null ? null : self::line($u, $r, self::hides($u, $d) ? null : $tasks[$r->task_id] ?? null), 'queued' => $runs->whereIn('state', ['queued', 'running', 'held'])->count(),
                 'waiting' => $runs->whereIn('state', ['review', 'blocked'])->count(), 'draft_terms' => $draft === null ? null : ['id' => $draft->id, 'number' => $draft->number, 'can_decide' => Staff::cannotDecide($u, $d, $draft, $once) === null],
                 'cost' => $cost[$d->id] ?? null,
                 'can' => ['give' => Orders::mayNotGive($u, $d) === null && $judged[$d->id]->ok(), 'hold' => $d->state === 'active' && $hold?->scope !== 'deployment' && HoldBook::mayPlace($u, 'deployment', null, $d), 'manage' => $d->state !== 'retired' && Door::manages($u, $d->company_id)]];
@@ -83,9 +83,23 @@ final class Board
     }
 
     /** من حُجب عنه «المسؤول» في المهام لا يُقال له إن مهمّةً بيد موظفٍ رقمي. ومن يُسأل عن هذا الموظف يعرف عملَه */
-    private static function hides(User $u, ?AiDeployment $d): bool
+    public static function hides(User $u, ?AiDeployment $d): bool
     {
         return hub_field_mode($u, 'tasks', 'assigneeId') === 'hide' && ($d === null || ! Door::runs($u, $d));
+    }
+
+    /** عنوانُ المهمّة، وnull لمن حُجب عنه الحقل */
+    public static function title(User $u, Task $t): ?string
+    {
+        return hub_field_mode($u, 'tasks', 'title') === 'hide' ? null : (string) $t->title;
+    }
+
+    /** جولةٌ في قائمة: ما كان لمن لا يرى مهمّتَها بلا عنوانٍ ولا سبب @return array<string, mixed> */
+    public static function row(User $u, AiRun $r, AiDeployment $d, ?Task $t): array
+    {
+        $b = self::line($u, $r, self::hides($u, $d) ? null : $t);
+
+        return ['run_id' => $r->id, 'deployment_id' => $d->id, 'name' => $d->name, 'task_id' => $b['task_id'], 'title' => $b['task'], 'state' => $b['state'], 'state_label' => $b['state_label'], 'why' => $b['why'], 'at' => $b['at']];
     }
 
     /** أهذه المهمّةُ بيد موظفٍ رقمي؟ null: محجوبٌ عن هذا القارئ */
@@ -103,13 +117,13 @@ final class Board
         $runs = AiRun::query()->where('deployment_id', $d->id)->latest('created_at')->latest('id')->tap(fn ($q) => $q->limit(20))->get();
         $tasks = self::hides($u, $d) ? [] : Drafts::tasks($u, $runs->pluck('task_id'));
 
-        return array_values($runs->map(fn (AiRun $r) => self::line($r, $tasks[$r->task_id] ?? null))->all());
+        return array_values($runs->map(fn (AiRun $r) => self::line($u, $r, $tasks[$r->task_id] ?? null))->all());
     }
 
     /** @return array<string, mixed> */
-    private static function line(AiRun $r, ?Task $t): array
+    private static function line(User $u, AiRun $r, ?Task $t): array
     {
-        return ['id' => $r->id, 'task_id' => $t === null ? null : (string) $t->id, 'task' => $t === null ? null : (string) $t->title, 'round' => $r->number, 'state' => $r->state, 'state_label' => AiRun::STATES[$r->state] ?? $r->state,
+        return ['id' => $r->id, 'task_id' => $t === null ? null : (string) $t->id, 'task' => $t === null ? null : self::title($u, $t), 'round' => $r->number, 'state' => $r->state, 'state_label' => AiRun::STATES[$r->state] ?? $r->state,
             'why' => $t === null ? null : $r->why, 'by_itself' => $r->came_from !== 'person', 'at' => ($r->decided_at ?? $r->finished_at ?? $r->created_at)?->toIso8601String()];
     }
 
@@ -128,7 +142,7 @@ final class Board
         // سببُ الإعادة يُكتب عن مسودةٍ فيها أرقام: يقرؤه من تُفتح له تلك المسودةُ وحدَه
         $note = $r->note !== null && $before !== null && Drafts::readable($u, $before) ? $r->note : null;
 
-        return self::line($r, Drafts::task($u, $r->task_id)) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
+        return self::line($u, $r, Drafts::task($u, $r->task_id)) + ['deployment' => $d === null ? null : ['id' => $d->id, 'name' => $d->name, 'role_label' => Roles::title($d->role_key)], 'note' => $note,
             'figures_until' => $open ? $r->figures_until?->toDateString() : null, 'followup' => $open ? $follow[$r->id] ?? null : null,
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
             'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
@@ -192,13 +206,13 @@ final class Board
             $d = $by[$v->deployment_id];
             if (Staff::cannotDecide($u, $d, $v, $once) === null) $out[] = ['kind' => 'terms', 'label' => 'تنتظر اعتمادك', 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => null, 'task_id' => null, 'title' => 'شروط ' . $d->name . '، النسخة ' . $v->number, 'why' => null];
         }
-        $runs = AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys())->whereIn('state', ['review', 'blocked']))->oldest('created_at')->oldest('id')->tap(fn ($q) => $q->limit(100))->get();
+        $runs = AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys())->whereIn('state', ['review', 'blocked']))->oldest('created_at')->oldest('id')->get();
         $read = Drafts::readableAmong($u, $runs->where('state', 'review'));
         $tasks = Drafts::tasks($u, $runs->pluck('task_id'));
         foreach ($runs as $r) {
             $d = $by[$r->deployment_id];
             if ($r->state === 'review' ? Drafts::cannotDecide($u, $r, isset($read[$r->id])) !== null : ! Door::runs($u, $d) || $d->state !== 'active') continue;
-            $b = self::line($r, $tasks[$r->task_id] ?? null);
+            $b = self::line($u, $r, $tasks[$r->task_id] ?? null);
             $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $b['why']];
         }
 

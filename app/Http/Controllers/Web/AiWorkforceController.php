@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\Ai\Center\AiAccess;
 use App\Support\Ai\Workforce\Acts;
 use App\Support\Ai\Workforce\Board;
+use App\Support\Ai\Workforce\Day;
 use App\Support\Ai\Workforce\Door;
 use App\Support\Ai\Workforce\HoldBook;
 use App\Support\Ai\Workforce\Judge;
@@ -58,7 +59,21 @@ class AiWorkforceController extends Controller
         $key = (string) old('role', is_string($asked = request()->query('role')) ? $asked : '');
 
         return view('ai.workforce', ['sections' => AiAccess::sections($u), 'section' => 'workforce', 'companies' => $companies, 'roles' => Roles::usable(), 'rolesOff' => Roles::off(), 'roleKey' => $key, 'role' => Roles::get($key),
-            'people' => $companies === [] ? [] : array_map(fn (string $id) => Staff::people($id), array_combine(array_keys($companies), array_keys($companies))), 'heads' => $companies === [] || ! Offices::ready() ? [] : array_map(fn (string $id) => Offices::people($id), array_combine(array_keys($companies), array_keys($companies))), 'company' => $company, 'model' => Judge::modelWhyNot(), 'planIn' => Plans::companies($u), 'plans' => Plans::recent($u), 'month' => \App\Support\Ai\Workforce\Costs::month($u)] + Board::overview($u));
+            'people' => $companies === [] ? [] : array_map(fn (string $id) => Staff::people($id), array_combine(array_keys($companies), array_keys($companies))), 'heads' => $companies === [] || ! Offices::ready() ? [] : array_map(fn (string $id) => Offices::people($id), array_combine(array_keys($companies), array_keys($companies))), 'company' => $company, 'model' => Judge::modelWhyNot(), 'planIn' => Plans::companies($u), 'plans' => Plans::recent($u), 'month' => \App\Support\Ai\Workforce\Costs::month($u)] + $this->day($u) + Board::overview($u));
+    }
+
+    /** المتابعةُ والبحث في الصفحة نفسِها: `?day` و`?list` و`?who` و`?q` @return array<string, mixed> */
+    private function day(User $u): array
+    {
+        $seen = Staff::visible($u);
+        $day = Day::of($u, $seen, Day::read(request()->query('day')));
+        $list = request()->query('list');
+        $who = request()->query('who');
+        $list = is_string($list) && isset($day['lists'][$list]) ? $list : null;
+        $of = is_string($who) ? $seen->firstWhere('id', $who) : null;
+        $rows = $list === null ? [] : array_values(array_filter($day['lists'][$list]['rows'], fn (array $r) => $of === null || $r['deployment_id'] === $of->id));
+
+        return ['track' => $day, 'list' => $list, 'listOf' => $of?->name, 'listRows' => $rows, 'found' => Day::search($u, $seen, request()->query('q'))];
     }
 
     public function show(string $deployment)

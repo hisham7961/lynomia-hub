@@ -10,9 +10,11 @@
 
 @if ($waiting)
 <section class="wf-wait" aria-labelledby="wf-h1"><h3 id="wf-h1">ينتظر قرارك <b>{{ count($waiting) }}</b></h3>
-    <ul>@foreach ($waiting as $w)<li><a href="{{ $w['task_id'] ? route('m.show', ['tasks', $w['task_id']]) . '#run-' . $w['run_id'] : route('ai.workforce.show', $w['deployment_id']) }}">{{ $w['title'] ?? 'مهمة لا تراها' }}</a>
-        <span>{{ $w['name'] }}: {{ $w['label'] }}@if ($w['why']). {{ $w['why'] }}@endif</span></li>@endforeach</ul></section>
+    <ul>@foreach ($waiting as $w)@if ($loop->iteration === 13)</ul><details><summary>بقيّتها {{ count($waiting) - 12 }}</summary><ul>@endif<li><a href="{{ $w['task_id'] ? route('m.show', ['tasks', $w['task_id']]) . '#run-' . $w['run_id'] : route('ai.workforce.show', $w['deployment_id']) }}">{{ $w['title'] ?? 'مهمة لا تراها' }}</a>
+        <span>{{ $w['name'] }}: {{ $w['label'] }}@if ($w['why']). {{ $w['why'] }}@endif</span></li>@endforeach</ul>@if (count($waiting) > 12)</details>@endif</section>
 @endif
+
+@if ($employees)@include('ai.workforce._day')@endif
 
 @if ($planIn)
 <section class="ai-form" aria-labelledby="wf-h4"><h3 id="wf-h4">اطلب عملاً كاملاً</h3>
@@ -39,7 +41,7 @@
             @elseif ($e['stopped_why'])<b>لا يعمل الآن</b><small>{{ $e['stopped_why'] }}</small>
             @elseif ($e['now'])<b>{{ $e['now']['state_label'] }}</b><small>@if ($e['now']['task_id'])<a href="{{ route('m.show', ['tasks', $e['now']['task_id']]) }}">{{ $e['now']['task'] }}</a>@else مهمة لا تراها @endif</small>
             @else<b>لا عمل بيده</b>@endif
-            @if ($e['waiting'])<span class="bdg wn">ينتظر إنساناً: {{ $e['waiting'] }}</span>@endif
+            @if ($e['waiting'])<a class="bdg wn" href="{{ route('ai.workforce', ['list' => 'waits', 'who' => $e['id']]) }}#day">ينتظر إنساناً: {{ $e['waiting'] }}</a>@endif
         </div>
         @if ($e['cost'] && $e['state'] !== 'draft')@include('ai.workforce._cost', ['m' => $e['cost']])@else<div></div>@endif
         <div class="do">@if ($e['can']['hold'])@include('ai.workforce._stop', ['scope' => 'deployment', 'id' => $e['id'], 'label' => 'إيقاف'])@endif</div>
