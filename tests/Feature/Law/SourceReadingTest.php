@@ -160,7 +160,7 @@ class SourceReadingTest extends TestCase
 
     public function test_a_number_in_a_marked_line_flags_the_rule_of_its_article_and_stops_an_approval_and_no_other_rule(): void
     {
-        $at = fn (string $n) => $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', "ولا يقلُّ عن {$n} دينار", 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 12: العقوبات']);
+        $at = fn (string $n) => $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', "ولا يقلُّ عن {$n} دينار", 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 3: العقوبات']);
         $at('5000');
         $this->watched();
         $at('6000');
@@ -170,7 +170,7 @@ class SourceReadingTest extends TestCase
         $this->travel(1)->minutes();
         $this->coverage();
         $cite = fn (string $article) => ['cites' => [['source' => $this->text->id, 'article' => $article, 'quote' => null]]];
-        [$mine, $far, $lost] = [$this->passed($this->ready($cite('مادة 1'))), $this->passed($this->ready($cite('مادة 12'))), $this->passed($this->ready($cite('مادة 77')))];
+        [$mine, $far, $lost] = [$this->passed($this->ready($cite('مادة 1'))), $this->passed($this->ready($cite('مادة 3'))), $this->passed($this->ready($cite('مادة 77')))];
         // قبل أن يضغط وبعده: تستند إليه قواعد
         $this->travel(1)->minutes();
         $this->actingAs($this->writer)->get(route('law.rules.pack', $this->pack->id))->assertSee('إن كان السطرُ من مادّةٍ فلا تعلّمه');
@@ -188,7 +188,7 @@ class SourceReadingTest extends TestCase
         $this->assertSame(1, LawSourceChange::count());
         // وحذفُها يُقال دائماً
         $this->travel(25)->hours();
-        $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 12: العقوبات']);
+        $this->page(['مادة 1: رأسُ المال', 'يحدَّد رأسُ المال هنا', 'تمهيدٌ أوّل', 'تمهيدٌ ثانٍ', 'تمهيدٌ ثالث', 'مادة 2: الدفاتر', 'تُحفظ الدفاتر', 'سطرٌ أول', 'سطرٌ ثانٍ', 'سطرٌ ثالث', 'مادة 3: العقوبات']);
         $this->assertSame('changed', SourceWatch::look($this->text->id));
     }
 

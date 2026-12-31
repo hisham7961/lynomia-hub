@@ -169,7 +169,7 @@ final class SourceMarks
 
     /**
      * أيمسّ هذا السطرُ مادّةً تستند إليها؟ **نعم ما لم نتيقّن أنه من غيرها:** المُستنَدُ إليه «مادة» برقمٍ وحدَه، وعنوانُها في الصفحة مرّةً
-     * واحدة، والسطرُ بعيدٌ عنه، وأقربُ عنوانٍ فوق السطر عنوانٌ لا لبسَ فيه لمادّةٍ برقمٍ آخر، ولم يرد هو أيضاً إلا مرّة
+     * واحدة، والسطرُ بعيدٌ عنه، وأقربُ عنوانٍ فوق السطر عنوانٌ لا لبسَ فيه لمادّةٍ برقمٍ آخر، ولم يرد هو أيضاً إلا مرّة، والعناوينُ متتالية
      *
      * @param  array<array-key, array<string, mixed>>  $cites
      */
@@ -181,6 +181,12 @@ final class SourceMarks
         for ($i = $no - 1; $i >= 0 && $above === null; $i--) if (preg_match(self::ARTICLE, $lines[$i]) === 1) $above = preg_match(self::HEADING, $lines[$i], $m) === 1 ? $m[1] : '';
         $heads = fn (string $n): array => array_keys(array_filter($lines, fn (string $l) => preg_match(self::HEADING, $l, $m) === 1 && $m[1] === $n));
         if ($above === null || $above === '' || count($heads($above)) !== 1) return true;
+        // وعناوينُ الصفحة متتاليةٌ واحداً بعد واحد: عنوانٌ يقفز أو يرجع قد يكون نصَّ مادّةٍ من قانونٍ آخر تنقله مادّةٌ هنا
+        $last = null;
+        foreach ($lines as $l) if (preg_match(self::HEADING, $l, $m) === 1) {
+            if ($last !== null && (int) $m[1] !== $last + 1) return true;
+            $last = (int) $m[1];
+        }
         foreach ($cites as $c) {
             $quote = self::bare((string) ($c['quote'] ?? ''));
             if ($quote !== '' && (str_contains($line, $quote) || str_contains($quote, $line))) return true;

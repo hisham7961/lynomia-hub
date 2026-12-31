@@ -104,6 +104,9 @@ final class SourceWatch
     {
         $ids = array_column((array) $v->cites, 'source');
         if ($ids === [] || ! hub_has_col('law_source_changes', 'seen_at')) return null;
+        // قُرئ من الصفحة نصٌّ لم يُعرف أهو القانونُ وقد أُعيدت كتابتُه أم صفحةٌ أخرى: لا يُوقَّع ولا يُعتمد حتى يقول إنسان
+        $doubt = LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->whereNotNull('doubt')->oldest('id')->value('source_id');
+        if ($doubt !== null) return 'آخرُ ما قُرئ من صفحة «' . LawSource::whereKey($doubt)->value('title') . '» لا يشبه ما نعرفه. افتح المصدرَ وقل أهو النصُّ أم لا، ثم عُد.';
         $c = LawSourceChange::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->where(fn ($q) => $q->whereNull('done_at')->when($v->signed_at !== null, fn ($w) => $w->orWhere('seen_at', '>=', $v->signed_at)))->oldest('seen_at')->oldest('id')->first();
         if ($c === null) {
             ['other' => $other, 'marked' => $marked] = SourceMarks::since($v);
