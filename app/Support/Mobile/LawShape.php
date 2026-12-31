@@ -180,7 +180,7 @@ final class LawShape
     {
         $p = ActPage::of($u, $a);
         if ($p === null) return ['id' => (string) $a->id, 'hidden' => true, 'draft' => null, 'blind' => true, 'lacks' => [], 'paper' => null, 'paper_moved' => null, 'approved' => null, 'cancelled' => null, 'refused' => null, 'rests' => [], 'waits' => null,
-            'may' => array_fill_keys(['ask', 'cancel', 'pay', 'unpay'], false), 'writes' => null, 'dividend' => null, 'dividend_hidden' => true, 'documents' => []];
+            'may' => array_fill_keys(['ask', 'cancel', 'pay', 'unpay', 'whose'], false), 'writes' => null, 'dividend' => null, 'dividend_hidden' => true, 'documents' => []];
         $w = $p['waits'];
         $d = $p['dividend'];
         // ما الذي ينقصه لا يُقال لمن حُجب عنه منه شيء
@@ -190,7 +190,7 @@ final class LawShape
             'approved' => $p['approved'], 'cancelled' => $p['cancelled'], 'refused' => $p['refused'], 'rests' => $p['rests'],
             'waits' => $w === null ? null : ['for' => $w['cancels'] ? 'cancel' : 'approve', 'by' => $w['by'], 'on' => $w['on'], 'why' => $w['why'], 'stale' => $w['stale'], 'why_not_approve' => $w['noApprove'], 'why_not_reject' => $w['noReject'], 'seen' => $w['stale'] || $w['noApprove'] !== null ? null : $w['seen']],
             'may' => ['ask' => $p['mayAsk'] && $p['draft'] && $p['lacks'] === [] && ($w === null || $w['stale']), 'cancel' => $p['mayAsk'] && $a->status === GovernanceAct::APPROVED && $p['rests'] === [] && ($w === null || $w['stale']),
-                'pay' => $p['mayPay'] && ($d['payable'] ?? false), 'unpay' => $p['mayWrite']],
+                'pay' => $p['mayPay'] && ($d['payable'] ?? false), 'unpay' => $p['mayWrite'], 'whose' => $p['mayWrite'] && ($d['mayTell'] ?? false)],
             'writes' => $p['writes'] === null ? null : ['label' => $p['writes']['label'], 'entity_id' => $p['writes']['entity'], 'key' => $p['writes']['key'], 'source' => GovernanceAct::MODULE . ':' . $a->id],
             'dividend' => $d === null || isset($d['hidden']) ? null : self::dividend($d), 'dividend_hidden' => isset($d['hidden']), 'documents' => self::pairs($p['documents'], 'id', 'title')];
     }
@@ -198,11 +198,9 @@ final class LawShape
     /** @param array<string, mixed> $d من `Dividends::of` @return array<string, mixed> */
     private static function dividend(array $d): array
     {
-        $mine = array_column($d['owners'], 'id');
-
-        return ['why_not' => $d['because'] === null ? null : Dividends::WHY[$d['because']], 'currency' => $d['currency'], 'total' => $d['total'], 'left' => $d['left'], 'over' => $d['over'], 'unseen' => $d['unseen'], 'entity_id' => $d['entity'] === null ? null : (string) $d['entity']->id,
-            'owners' => array_map(fn (array $o) => array_intersect_key($o, array_flip(['id', 'name', 'share', 'due', 'paid', 'owed', 'left', 'over'])), $d['owners']),
-            'payments' => array_map(fn (array $l) => ['id' => $l['id'], 'owner_id' => in_array($l['holding'], $mine, true) ? $l['holding'] : null, 'name' => $l['name'], 'reference' => $l['reference'], 'by' => $l['by']] + self::spend($l), $d['lines'])];
+        return ['why_not' => $d['because'] === null ? null : Dividends::WHY[$d['because']], 'currency' => $d['currency'], 'total' => $d['total'], 'left' => $d['left'], 'over' => $d['over'], 'unseen' => $d['unseen'], 'unattached' => $d['astray'], 'entity_id' => $d['entity'] === null ? null : (string) $d['entity']->id,
+            'owners' => array_map(fn (array $o) => array_intersect_key($o, array_flip(['id', 'name', 'mark', 'share', 'due', 'paid', 'owed', 'left', 'over'])), $d['owners']),
+            'payments' => array_map(fn (array $l) => ['id' => $l['id'], 'owner_id' => $l['owner'], 'unattached' => $l['loose'], 'not_an_owner' => $l['none'], 'said' => $l['said'], 'name' => $l['name'], 'reference' => $l['reference'], 'by' => $l['by']] + self::spend($l), $d['lines'])];
     }
 
     /** @return array<string, mixed> */
@@ -281,7 +279,7 @@ final class LawShape
             $rows[] = ['key' => $f, 'label' => EntityDesk::SAYS[$f], 'here' => EntityDesk::say($f, $here[$f] ?? null) ?: null, 'there' => EntityDesk::say($f, $w['theirs'][$f] ?? null) ?: null, 'differs' => isset($w['differences'][$f])];
         }
 
-        return ['link' => (string) $w['link']->id, 'company' => $w['company'], 'by' => $w['by'], 'basis' => $w['link']->basis, 'compared' => $rows, 'why_not' => $w['why'], 'seen' => $w['why'] === null ? $w['seen'] : null, 'may_refuse' => $write];
+        return ['link' => (string) $w['link']->id, 'company' => $w['company'], 'by' => $w['by'], 'basis' => $w['link']->basis, 'compared' => $rows, 'why_not' => $w['why'], 'unknown' => $w['unknown'], 'seen' => $w['why'] === null ? $w['seen'] : null, 'may_refuse' => $write];
     }
 
     /** @param array<string, array<string, array{0: string, 1: string}>> $by الشركةُ ⇒ الحقلُ ⇒ في الملفّ، وفي صفحة الشركة @return list<array<string, string>> */
