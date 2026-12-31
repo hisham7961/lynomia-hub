@@ -44,7 +44,7 @@ final class MarketDesk
     {
         $s = fn (int $n) => ['nullable', 'string', 'max:' . $n];
 
-        return ['do' => ['required', 'string', 'in:' . implode(',', self::DOES)], 'company' => $s(36), 'id' => $s(36), 'seen' => $s(12), 'name' => $s(200), 'place' => $s(120), 'goal' => $s(500), 'starts_on' => $s(10), 'ends_on' => $s(10), 'planned' => $s(30), 'currency' => $s(3),
+        return ['do' => ['required', 'string', 'in:' . implode(',', self::DOES)], 'company' => $s(36), 'id' => $s(36), 'seen' => ['nullable', 'integer', 'min:0'], 'name' => $s(200), 'place' => $s(120), 'goal' => $s(500), 'starts_on' => $s(10), 'ends_on' => $s(10), 'planned' => $s(30), 'currency' => $s(3),
             'spent_on' => $s(10), 'amount' => $s(30), 'note' => $s(300), 'cost' => $s(36), 'side' => $s(4), 'document' => $s(36), 'link' => $s(36), 'campaign' => $s(36), 'question' => $s(500), 'changed' => $s(500), 'measure' => $s(16), 'least_people' => $s(12), 'control' => $s(8), 'control_how' => $s(500),
             'left_out_percent' => $s(4), 'shown_people' => $s(12), 'shown_results' => $s(12), 'out_people' => $s(12), 'out_results' => $s(12), 'conclusion' => $s(1000)];
     }
@@ -130,6 +130,8 @@ final class MarketDesk
             foreach (MarketingLink::query()->tap(fn ($q) => $q->where('live_key', $id)->orderBy('id')->lockForUpdate())->get() as $l) {
                 self::refuse(MarketingCampaign::query()->whereKey($l->campaign_id)->where('company_id', $d->company_id)->exists(), 'document', $taken);
                 $l->update(['live_key' => null, 'removed_by' => $u->id, 'removed_at' => now()]);   // انتقلت الفاتورةُ إلى شركةٍ أخرى
+                $was = MarketingCampaign::query()->whereKey($l->campaign_id)->value('company_id');
+                self::log((string) $was, (string) $l->campaign_id, 'فُكّ ربطُ فاتورةٍ بحملةٍ لأنّها لم تعد لشركتها', ['document' => $id]);
             }
             try {
                 MarketingLink::create(['campaign_id' => $c->id, 'side' => $side, 'fin_document_id' => $id, 'live_key' => $id, 'linked_by' => $u->id]);

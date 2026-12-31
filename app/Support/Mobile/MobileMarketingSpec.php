@@ -34,14 +34,14 @@ final class MobileMarketingSpec
         $qp = fn (string $n, string $t, string $d) => ['name' => $n, 'in' => 'query', 'schema' => ['type' => $t], 'description' => $d];
         $body = [];
         foreach (array_keys(array_diff_key(MarketDesk::rules(), ['do' => 1])) as $k) $body[$k] = $sN;
-        $body['seen'] = $sN + ['description' => 'ما قرأتَه في `seen`، لتعديل حملةٍ أو تجربة'];
+        $body['seen'] = $i + ['nullable' => true, 'description' => 'ما قرأتَه في `seen`، لتعديل حملةٍ أو تجربة'];
 
         return [
             'mobile.ops.marketing' => $op('حملاتُ شركةٍ وتجاربُها', $obj(['company' => $s, 'companies' => $arr($obj(['key' => $s, 'label' => $s])), 'campaigns' => $arr($ref('OpsCampaign')), 'experiments' => $arr($ref('OpsExperiment')), 'page' => $i, 'pages' => $i, 'may' => $b]), [$qp('company', 'string', 'معرّفُ الشركة'), $qp('page', 'integer', 'الصفحة')]),
             'mobile.ops.marketing.campaign' => $op('حملةٌ بكلفتها وما رُبط بها من فواتير وعائدِها إن عُرفت كلفتُه', $obj(['campaign' => $ref('OpsCampaign'), 'may' => $b, 'reads_invoices' => $b, 'costs' => $arr($obj(['id' => $s, 'day' => $s, 'amount' => $s, 'amount_text' => $s, 'note' => $s])),
                 'links' => $arr($obj(['id' => $s, 'side' => ['type' => 'string', 'enum' => ['cost', 'sale']], 'doc' => ['allOf' => [$ref('OpsMarketDoc')], 'nullable' => true, 'description' => 'null = فاتورةٌ لا تظهر لهذا الحساب'], 'void' => $sN])),
-                'offered' => $obj(['cost' => $arr($ref('OpsMarketDoc')), 'sale' => $arr($ref('OpsMarketDoc'))]), 'experiments' => $arr($ref('OpsExperiment'))]), []),
-            'mobile.ops.marketing.experiment' => $op('تجربةٌ بخطّتها وما عُدّ فيها وما تقوله', ['allOf' => [$ref('OpsExperiment'), $obj(['question' => $s, 'changed' => $s, 'control' => ['type' => 'string', 'enum' => array_keys(MarketDesk::CONTROLS)], 'control_label' => $s, 'control_how' => $s, 'left_out_percent' => $iN, 'planned_until' => $sN, 'ended_early' => $b,
+                'offered' => $obj(['cost' => $arr($ref('OpsMarketDoc')), 'sale' => $arr($ref('OpsMarketDoc'))]), 'offered_is_cut' => $b + ['description' => 'true = أحدثُ مئة، وما قبلها يُطلب برقمه في no'], 'experiments' => $arr($ref('OpsExperiment'))]), [$qp('no', 'string', 'رقمُ فاتورةٍ يُبحث عنها لربطها')]),
+            'mobile.ops.marketing.experiment' => $op('تجربةٌ بخطّتها وما عُدّ فيها وما تقوله', ['allOf' => [$ref('OpsExperiment'), $obj(['question' => $s, 'changed' => $s, 'control' => ['type' => 'string', 'enum' => array_keys(MarketDesk::CONTROLS)], 'control_label' => $s, 'control_how' => $s, 'left_out_percent' => $iN, 'planned_until' => $sN, 'ended_early' => $b, 'ended_late' => $b,
                 'counts' => $obj(['shown_people' => $iN, 'shown_results' => $iN, 'out_people' => $iN, 'out_results' => $iN]), 'conclusion' => $sN, 'written_by' => $sN, 'read_by' => $sN, 'campaign' => $obj(['id' => $s, 'name' => $s]) + ['nullable' => true], 'seen' => $i, 'may' => $b])]], []),
             'mobile.ops.marketing.write' => ['tag' => 'operations', 'summary' => 'كتابةُ حملةٍ (`campaign`) وكلفتِها (`cost`، `uncost`) وربطُ فواتيرها (`link`، `unlink`)، وخطّةُ تجربةٍ (`plan`) وبدؤها وعدُّها وإنهاؤها وقراءتُها (Idempotency). لا تُكتب فاتورةٌ ولا يصل شيءٌ منصّةَ إعلان', 'errors' => ['403', '404', '409', '422'],
                 'body' => $obj(['do' => ['type' => 'string', 'enum' => MarketDesk::DOES]] + $body) + ['required' => ['do']], 'ok' => ['type' => 'object', 'properties' => ['data' => $obj(['message' => $s, 'campaign' => $sN, 'experiment' => $sN]), 'request_id' => $sN]]],

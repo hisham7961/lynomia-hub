@@ -12,7 +12,7 @@
     <tbody>@foreach ($s['campaigns'] as $x)<tr><th scope="row"><a href="{{ route('marketing.campaign', $x['id']) }}">{{ $x['name'] }}</a><small class="sub">@if ($x['place']){{ $x['place'] }}، @endif<bdi dir="ltr">{{ $x['starts_on'] }}</bdi></small></th>
         <td><div>@if ($x['cost_text'])<bdi dir="ltr">{{ $x['cost_text'] }}</bdi>@else<span class="sub">غيرُ معروفة</span>@endif @if ($x['over_text'])<small class="sub">فوق ميزانيّتها <bdi dir="ltr">{{ $x['over_text'] }}</bdi></small>@endif</div></td>
         <td><div>@if ($x['sales_text'])<bdi dir="ltr">{{ $x['sales_text'] }}</bdi>@else<span class="sub">غيرُ معروفة</span>@endif</div></td>
-        <td><div>@if ($x['return'])<b><bdi dir="ltr">{{ $x['return'] }}×</bdi></b>@else<span class="sub">لا يُحسب</span>@endif</div></td></tr>@endforeach</tbody></table></div>
+        <td><div>@if ($x['return'])<b><bdi dir="ltr">{{ $x['return'] }}×</bdi></b>@else<span class="sub">لا يُحسب</span>@endif @if ($x['notes'])<small class="sub">{{ implode('. ', $x['notes']) }}</small>@endif</div></td></tr>@endforeach</tbody></table></div>
 @elseif (! $s['experiments'])
     @include('partials.empty', ['art' => 'docs', 'text' => 'لا حملاتٍ ولا تجاربَ مكتوبةً لـ' . $companies[$company] . '.'])
 @endif

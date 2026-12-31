@@ -25,7 +25,7 @@ class MarketingController extends Controller
     {
         $this->door($r);
 
-        return view('marketing.campaign', ['s' => MarketScreen::campaign($r->user(), MarketScope::campaign($r->user(), $id) ?? abort(404))]);
+        return view('marketing.campaign', ['s' => MarketScreen::campaign($r->user(), MarketScope::campaign($r->user(), $id) ?? abort(404), trim(hub_str($r->query('no')))), 'no' => trim(hub_str($r->query('no')))]);
     }
 
     public function experiment(Request $r, string $id)
@@ -33,7 +33,9 @@ class MarketingController extends Controller
         $this->door($r);
         $e = MarketScope::experiment($r->user(), $id) ?? abort(404);
 
-        return view('marketing.experiment', ['e' => MarketScreen::experiment($r->user(), $e), 'names' => MarketScreen::names((string) $e->company_id)]);
+        $x = MarketScreen::experiment($r->user(), $e);
+
+        return view('marketing.experiment', ['e' => $x, 'names' => MarketScreen::names((string) $e->company_id, $x['campaign'])]);
     }
 
     public function act(Request $r)

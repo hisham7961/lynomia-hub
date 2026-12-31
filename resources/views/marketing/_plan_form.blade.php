@@ -1,5 +1,5 @@
 {{-- خطّةُ تجربة — يتوقّع $company و$names، و$e حين تُعدَّل --}}
-@php use App\Support\Marketing\MarketDesk; $v = fn (string $k, $d = '') => old('do') === 'plan' ? old($k) : $d; $e = $e ?? null; @endphp
+@php use App\Support\Marketing\MarketDesk; $v = fn (string $k, $d = '') => old('do') === 'plan' && ! $errors->has('seen') ? hub_str(old($k)) : $d; $e = $e ?? null; @endphp
 <form method="POST" action="{{ route('marketing.act') }}" class="sl-task mk-p">@csrf<input type="hidden" name="company" value="{{ $company }}">@if ($e)<input type="hidden" name="id" value="{{ $e['id'] }}"><input type="hidden" name="seen" value="{{ $e['seen'] }}">@endif
     <label>اسمُها <input class="inp" name="name" maxlength="200" required value="{{ $v('name', $e['title'] ?? '') }}"></label>
     <label>الحملة <select class="inp" name="campaign"><option value="">بلا حملة</option>@foreach ($names as $k => $n)<option value="{{ $k }}" @selected($v('campaign', $e['campaign']['id'] ?? '') === $k)>{{ $n }}</option>@endforeach</select></label>

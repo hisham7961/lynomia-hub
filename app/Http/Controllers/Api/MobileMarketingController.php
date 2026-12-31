@@ -32,13 +32,13 @@ class MobileMarketingController extends MobileWorkflowController
         return $this->ok(['company' => $pick, 'companies' => array_map(fn ($k, $v) => ['key' => (string) $k, 'label' => $v], array_keys($all), $all)] + MarketScreen::company($r->user(), $pick, max(1, (int) hub_str($r->query('page')))));
     }
 
-    /** `GET ops/marketing/campaigns/{id}` */
+    /** `GET ops/marketing/campaigns/{id}?no=` */
     public function campaign(Request $r, string $id): Response
     {
         if ($deny = $this->door($r)) return $deny;
         $c = MarketScope::campaign($r->user(), $id);
         if ($c === null) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'غير موجود');
-        $s = MarketScreen::campaign($r->user(), $c);
+        $s = MarketScreen::campaign($r->user(), $c, trim(hub_str($r->query('no'))));
         $bare = fn (?array $d) => $d === null ? null : array_diff_key($d, ['url' => 1]);   // بلا روابط الويب
 
         return $this->ok(['links' => array_map(fn (array $l) => ['doc' => $bare($l['doc'])] + $l, $s['links']), 'offered' => array_map(fn (array $of) => array_map($bare, $of), $s['offered'])] + $s);

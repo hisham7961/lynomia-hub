@@ -29,18 +29,19 @@ final class MarketScreen
     }
 
     /** @return array<string, mixed> */
-    public static function campaign(User $u, MarketingCampaign $c): array
+    public static function campaign(User $u, MarketingCampaign $c, string $no = ''): array
     {
         $m = CampaignMoney::of($u, [$c])[(string) $c->id];
         $may = MarketScope::mayWrite($u);
         $reads = TermInvoices::reads($u);
-        $offer = fn (string $side) => $may && $reads ? array_map(TermCheck::doc(...), CampaignMoney::offered($u, $c, $side)) : [];
+        $offer = fn (string $side) => $may && $reads ? array_map(TermCheck::doc(...), CampaignMoney::offered($u, $c, $side, $no)) : [];
+        $offered = ['cost' => $offer('cost'), 'sale' => $offer('sale')];
 
         return ['campaign' => self::head($c) + ['goal' => $c->goal, 'seen' => $c->lock_version] + self::sums($c, $m), 'may' => $may, 'reads_invoices' => $reads,
             'costs' => array_map(fn ($x) => ['id' => (string) $x->id, 'day' => $x->spent_on->toDateString(), 'amount' => (string) $x->amount, 'amount_text' => TermCheck::money((string) $x->amount, (string) $c->currency), 'note' => $x->note], $m['costs']),
             'links' => array_map(fn (array $l) => ['id' => (string) $l['link']->id, 'side' => $l['link']->side, 'doc' => $l['doc'] === null ? null : TermCheck::doc($l['doc']), 'void' => $l['void']], $m['links']),
-            'offered' => ['cost' => $offer('cost'), 'sale' => $offer('sale')],
-            'experiments' => array_values(array_map(self::short(...), MarketingExperiment::query()->tap(fn ($q) => $q->where('campaign_id', $c->id)->where('company_id', $c->company_id)->orderByDesc('starts_on')->orderBy('id')->limit(self::PER_PAGE))->get()->all()))];
+            'offered' => $offered, 'offered_is_cut' => max(count($offered['cost']), count($offered['sale'])) >= CampaignMoney::OFFERED,
+            'experiments' => array_values(array_map(self::short(...), MarketingExperiment::query()->tap(fn ($q) => $q->where('campaign_id', $c->id)->where('company_id', $c->company_id)->orderByDesc('starts_on')->orderBy('id'))->get()->all()))];
     }
 
     /** @return array<string, mixed> */
@@ -50,15 +51,15 @@ final class MarketScreen
         $names = User::withTrashed()->whereIn('id', array_values(array_filter([$e->written_by, $e->read_by])))->pluck('name', 'id')->all();
 
         return self::short($e) + ['question' => $e->question, 'changed' => $e->changed, 'control' => $e->control, 'control_label' => MarketDesk::CONTROLS[$e->control] ?? '', 'control_how' => $e->control_how, 'left_out_percent' => $e->left_out_percent,
-            'planned_until' => $e->planned_until?->toDateString(), 'ended_early' => $e->planned_until !== null && $e->ends_on->lessThan($e->planned_until), 'counts' => ['shown_people' => $e->shown_people, 'shown_results' => $e->shown_results, 'out_people' => $e->out_people, 'out_results' => $e->out_results], 'conclusion' => $e->conclusion,
+            'planned_until' => $e->planned_until?->toDateString(), 'ended_early' => $e->planned_until !== null && $e->ends_on->lessThan($e->planned_until), 'ended_late' => $e->planned_until !== null && $e->ends_on->greaterThan($e->planned_until), 'counts' => ['shown_people' => $e->shown_people, 'shown_results' => $e->shown_results, 'out_people' => $e->out_people, 'out_results' => $e->out_results], 'conclusion' => $e->conclusion,
             'written_by' => $e->written_by === null ? null : ($names[$e->written_by] ?? 'حسابٌ حُذف'), 'read_by' => $e->read_by === null ? null : ($names[$e->read_by] ?? 'حسابٌ حُذف'),
             'campaign' => $c === null ? null : ['id' => (string) $c->id, 'name' => $c->name], 'seen' => $e->lock_version, 'may' => MarketScope::mayWrite($u)];
     }
 
-    /** حملاتُ الشركة لقائمة الاختيار @return array<string, string> */
-    public static function names(string $company): array
+    /** أحدثُ حملات الشركة لقائمة الاختيار، ومعها ما اختير من قبل @param ?array{id: string, name: string} $keep @return array<string, string> */
+    public static function names(string $company, ?array $keep = null): array
     {
-        return MarketingCampaign::query()->where('company_id', $company)->orderByDesc('starts_on')->orderBy('id')->limit(100)->pluck('name', 'id')->map('strval')->all();
+        return ($keep === null ? [] : [$keep['id'] => $keep['name']]) + MarketingCampaign::query()->where('company_id', $company)->orderByDesc('starts_on')->orderBy('id')->limit(100)->pluck('name', 'id')->map('strval')->all();
     }
 
     /** @return array<string, mixed> */

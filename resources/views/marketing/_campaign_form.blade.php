@@ -1,5 +1,5 @@
 {{-- حملةٌ جديدة أو تعديلُها — يتوقّع $company، و$c حين تُعدَّل --}}
-@php $v = fn (string $k, ?string $d = '') => old('do') === 'campaign' ? old($k) : $d; $c = $c ?? null; @endphp
+@php $v = fn (string $k, ?string $d = '') => old('do') === 'campaign' && ! $errors->has('seen') ? hub_str(old($k)) : $d; $c = $c ?? null; @endphp
 <form method="POST" action="{{ route('marketing.act') }}" class="sl-task">@csrf<input type="hidden" name="company" value="{{ $company }}">@if ($c)<input type="hidden" name="id" value="{{ $c['id'] }}"><input type="hidden" name="seen" value="{{ $c['seen'] }}">@endif
     <label>اسمُها <input class="inp" name="name" maxlength="200" required value="{{ $v('name', $c['name'] ?? '') }}"></label>
     <label>أين <input class="inp" name="place" maxlength="120" value="{{ $v('place', $c['place'] ?? '') }}" placeholder="إنستغرام"></label>
