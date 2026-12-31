@@ -5,6 +5,8 @@ namespace App\Support\Sources;
 use App\Models\User;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Connect\Shown\Alerts;
+use App\Support\Fabric\FactScope;
+use App\Support\Fabric\Reconcile\ReviewWatch;
 use App\Support\Insights\Strategy\PlanAccess;
 use App\Support\Insights\Strategy\PlanWatch;
 use App\Support\Metrics\Books\Books;
@@ -17,7 +19,7 @@ use App\Support\Metrics\Planning\Commitments;
  */
 final class MirrorAudience
 {
-    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', Alerts::DOMAIN];
+    public const DOMAINS = ['sales', 'supply', 'customers', 'books', PlanWatch::DOMAIN, 'cash_ahead', 'budget_ahead', Alerts::DOMAIN, ReviewWatch::DOMAIN];
 
     /** شركاتُ Hub التي يقرأ فيها هذا المجالَ الآن @param list<string>|null $only @return list<string> */
     public static function companies(string $domain, ?User $u, ?array $only = null): array
@@ -32,6 +34,7 @@ final class MirrorAudience
             'cash_ahead' => Books::seesCash($u) && Commitments::missingRights($u) === [] ? MirrorScope::areaCompanies('books', $u, $only) : [],
             'budget_ahead' => BudgetPlan::denied($u) === null ? MirrorScope::areaCompanies('books', $u, $only) : [],
             Alerts::DOMAIN => Keepers::readers($u, $only),   // وهذا بابُه بابُ «الموصلات»
+            ReviewWatch::DOMAIN => FactScope::companies('selling', $u, $only),   // حقائقُ المصادر: بابُها `FactScope`
             default => throw new \InvalidArgumentException("مجالٌ غيرُ معروف: {$domain}"),
         };
     }

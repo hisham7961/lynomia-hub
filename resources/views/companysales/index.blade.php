@@ -60,6 +60,16 @@
 @if ($a['notes'])<ul class="sl-notes">@foreach ($a['notes'] as $n)<li>{{ $n }}</li>@endforeach</ul>@endif
 </section>
 
+@if ($stores !== null)
+{{-- وبجانبه ما طُلب في المتاجر للأيّام نفسها: كلمةٌ أخرى عن البيع نفسه --}}
+<section class="sl-src" aria-labelledby="sl-h4"><h3 id="sl-h4">المطلوب في المتاجر للأيام نفسها</h3>
+    <dl><div><dt>المطلوب</dt><dd>@if ($stores['state'] !== 'told'){{ $stores['why'] }}. @elseif (! $stores['amounts'])لا طلبات في هذه الأيام. @else @foreach ($stores['amounts'] as $x)<b><bdi>{{ $x['text'] }}</bdi></b>@if (! $loop->last)، @endif @endforeach <small>{{ \App\Support\Platform\Counted::of($stores['orders'], 'order') }}</small> @endif
+            <a href="{{ route('storesales.index', ['company' => $f['company'], 'period' => 'custom', 'from' => $a['period']['from'], 'to' => $a['period']['to']]) }}">ما قاله كل متجر</a></dd></div>
+        @if ($stores['missing'])<div><dt>ينقصه</dt><dd>لم يُقرأ {{ implode('، و', $stores['missing']) }} كاملاً لهذه الأيام، فالرقم أقل مما طُلب.</dd></div>@endif
+        <div><dt>لا يُجمع</dt><dd>طلب المتجر ومستنده في أودو بيع واحد في وقتين. لا يُجمع هذا مع «{{ $def->label }}».</dd></div></dl>
+</section>
+@endif
+
 {{-- ٢: ما الذي صنع الفرق --}}
 @if ($a['state'] === 'ok')
 <section class="sl-why" aria-labelledby="sl-h2">

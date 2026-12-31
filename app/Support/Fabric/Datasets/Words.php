@@ -29,6 +29,12 @@ final class Words
         return $word === null ? '' : self::all()['of'][$dataset][$field][$word] ?? self::all()['words'][$word] ?? $word;
     }
 
+    /** أين يُعرف الشيءُ برقمٍ آخر */
+    public static function elsewhere(string $where): string
+    {
+        return self::all()['elsewhere'][$where] ?? $where;
+    }
+
     /** لماذا رُدّ صفّ (`Broken::REASONS`) */
     public static function refused(string $why): string
     {

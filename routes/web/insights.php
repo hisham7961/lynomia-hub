@@ -143,6 +143,27 @@ use Illuminate\Support\Facades\Route;
         });
     });
     Route::get('company-sales/classes', [\App\Http\Controllers\Web\CompanySalesController::class, 'classes'])->name('companysales.classes');
+    // حقائقُ المصادر الخارجية: المطلوبُ في المتاجر، ومراجعةُ ما بينها (الربطُ وما لا يتفق)، وقواعدُها للمالك. الحارسُ `FactScope`
+    Route::get('store-sales', [\App\Http\Controllers\Web\StoreSalesController::class, 'index'])->name('storesales.index');
+    Route::controller(\App\Http\Controllers\Web\SourceReviewController::class)->prefix('source-review')->name('sourcereview.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('record', 'record')->name('record');
+        Route::get('cases/{id}', 'case')->whereNumber('id')->name('case');
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::post('answer', 'answer')->name('answer');
+            Route::post('answers', 'answerSeveral')->name('answers');
+            Route::post('split', 'split')->name('split');
+            Route::post('undo', 'undo')->name('undo');
+            Route::post('cases/{id}/accept', 'accept')->whereNumber('id')->name('accept');
+            Route::post('cases/{id}/reopen', 'reopen')->whereNumber('id')->name('reopen');
+        });
+    });
+    Route::controller(\App\Http\Controllers\Web\SourceRulesController::class)->prefix('source-rules')->name('sourcerules.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('speak', 'speak')->middleware('throttle:30,1')->name('speak');
+        Route::post('keep', 'keep')->middleware('throttle:30,1')->name('keep');
+        Route::post('forget', 'forget')->middleware('throttle:10,1')->name('forget');
+    });
     // من عملاؤنا ومن نخسره، وماذا سينفد ومتى: من المرآة نفسِها. الحارسُ `MirrorScope`
     Route::get('company-customers', [\App\Http\Controllers\Web\CompanyCustomersController::class, 'index'])->name('companycustomers.index');
     Route::get('company-customers/list', [\App\Http\Controllers\Web\CompanyCustomersController::class, 'records'])->name('companycustomers.records');

@@ -5,9 +5,9 @@ namespace App\Support\Fabric\Lineage;
 use App\Support\Fabric\Datasets\Dataset;
 use App\Support\Fabric\Datasets\Field;
 use App\Support\Fabric\Datasets\Words;
+use App\Support\Fabric\Identity\Sides;
 use App\Support\Fabric\Intake\Reads;
 use App\Support\Money\CurrencyCode;
-use App\Support\Money\Money;
 use App\Support\Platform\BusinessDate;
 use Carbon\CarbonImmutable;
 
@@ -45,12 +45,13 @@ final class Differences
         $currency = ($in = Reads::currencyOf($field)) === null ? null : $row[$in] ?? null;
 
         return match ($field->type) {
-            'money' => $currency === null ? (string) $value : Money::of((string) $value, (string) $currency)->forHumans() . ' ' . CurrencyCode::label((string) $currency),
+            'money' => Sides::money((string) $value, $currency === null ? null : (string) $currency),
             'moment' => CarbonImmutable::parse((string) $value, 'UTC')->setTimezone(BusinessDate::tz())->format('Y-m-d H:i'),
             'one_of' => Words::word($set->key, $field->key, (string) $value),
+            'currency' => CurrencyCode::label((string) $value),
             'flag' => $value ? 'نعم' : 'لا',
             'list' => implode('، ', array_map('strval', (array) $value)),
-            'map' => implode('، ', array_map(static fn (string|int $name, mixed $one): string => "{$name}: {$one}", array_keys((array) $value), (array) $value)),
+            'map' => implode('، ', array_map(static fn (string|int $name, mixed $one): string => Words::elsewhere((string) $name) . ": {$one}", array_keys((array) $value), (array) $value)),
             default => (string) $value,
         };
     }
