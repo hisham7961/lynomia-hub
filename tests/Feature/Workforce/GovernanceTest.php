@@ -125,10 +125,10 @@ class GovernanceTest extends DigitalCase
         foreach (glob(app_path('Support/Ai/Workforce/*.php')) as $f) {
             $this->assertDoesNotMatchRegularExpression('/Http::|Mail::|Outbox|Messaging|OdooClient|OdooWriter|execute_kw|WhatsApp|Artisan::|\beval\(|\bexec\(|DB::table\(|DB::statement/', (string) file_get_contents($f), basename($f));
         }
-        foreach (array_keys(Roles::SKILLS) as $s) $this->assertContains($s, AskToolRegistry::current()->keys());
+        foreach (array_keys(Roles::skills()) as $s) $this->assertContains($s, AskToolRegistry::current()->keys());
         $this->assertSame([], AskTools::WRITE_TOOLS);
         foreach (Roles::ALL as $k => $role) {
-            $this->assertSame([], array_diff($role['skills'], array_keys(Roles::SKILLS)), $k);
+            $this->assertSame([], array_diff($role['skills'], array_keys(Roles::skills())), $k);
             $this->assertSame([], array_diff(array_column($role['plan'], 0), $role['skills']), $k);
         }
     }

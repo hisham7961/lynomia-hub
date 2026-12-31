@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\AiDeploymentVersion;
 use App\Models\AiHold;
+use App\Models\AiPlan;
 use App\Models\AiProposal;
 use App\Models\AiRun;
 use App\Models\Task;
@@ -15,7 +16,10 @@ use App\Support\Ai\Workforce\Drafts;
 use App\Support\Ai\Workforce\FollowUp;
 use App\Support\Ai\Workforce\HoldBook;
 use App\Support\Ai\Workforce\Judge;
+use App\Support\Ai\Workforce\Offices;
 use App\Support\Ai\Workforce\Orders;
+use App\Support\Ai\Workforce\Plans;
+use App\Support\Ai\Workforce\Playbooks;
 use App\Support\Ai\Workforce\Staff;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
@@ -30,9 +34,9 @@ class MobileWorkforceController extends MobileWorkflowController
     /** غرضُ التصعيد لاعتماد الشروط أو رفضها، كما تطلبه شاشتُها في الويب */
     public const STEPUP_TERMS = 'action:workforce:terms';
 
-    private const NAMES = ['scope' => 'نطاق الإيقاف', 'deployment' => 'الموظف الرقمي', 'company' => 'الشركة', 'why' => 'السبب', 'decision' => 'القرار', 'seal' => 'بصمة الشروط'];
+    private const NAMES = ['scope' => 'نطاق الإيقاف', 'deployment' => 'الموظف الرقمي', 'company' => 'الشركة', 'office' => 'المكتب', 'why' => 'السبب', 'decision' => 'القرار', 'seal' => 'بصمة الشروط'];
 
-    private const SAYS = ['deployment.required_if' => 'اختر الموظف الرقمي', 'company.required_if' => 'اختر الشركة', 'why.required' => 'اكتب السبب', 'why.required_if' => 'اكتب سبب الرفض', 'seal.required_if' => 'اقرأ الشروط ثم اعتمدها'];
+    private const SAYS = ['deployment.required_if' => 'اختر الموظف الرقمي', 'company.required_if' => 'اختر الشركة', 'office.required_if' => 'اختر المكتب', 'why.required' => 'اكتب السبب', 'why.required_if' => 'اكتب سبب الرفض', 'seal.required_if' => 'اقرأ الشروط ثم اعتمدها'];
 
     private function door(Request $r, bool $section = true): ?Response
     {
@@ -52,7 +56,7 @@ class MobileWorkforceController extends MobileWorkflowController
     {
         if ($deny = $this->door($r)) return $deny;
 
-        return $this->ok(Board::overview($r->user()) + ['not_working' => Judge::modelWhyNot()]);
+        return $this->ok(Board::overview($r->user()) + ['plans' => Plans::recent($r->user()), 'plan_in' => self::pairs(Plans::companies($r->user())), 'not_working' => Judge::modelWhyNot()]);
     }
 
     /** `GET ops/workforce/{deployment}` */
@@ -145,6 +149,72 @@ class MobileWorkforceController extends MobileWorkflowController
         });
     }
 
+    // ── طلبٌ يُقسم على عدّة موظفين رقميين ──
+
+    /** @return array<string, mixed> */
+    private static function planned(User $u, AiPlan $p): array
+    {
+        $x = Plans::show($u, $p);
+        $x['steps'] = array_map(fn (array $s) => ['round' => $s['round'] === null ? null : self::round($s['round'])] + $s, $x['steps']);
+        $d = \App\Models\AiDeployment::query()->where('company_id', $p->company_id)->oldest('id')->first();
+
+        return ['plan' => $x, 'playbooks' => array_map(fn (string $k, string $t) => ['key' => $k, 'title' => $t], array_keys(Playbooks::usable()), array_values(Playbooks::usable())),
+            'needs_project' => Orders::needsProject(), 'projects' => $x['can']['give'] && $d !== null ? self::pairs(Orders::projects($u, $d)) : []];
+    }
+
+    /** `GET ops/workforce/plans/{plan}` */
+    public function plan(Request $r, string $plan): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+        $p = Plans::find($r->user(), $plan);
+
+        return $p === null ? self::gone() : $this->ok(self::planned($r->user(), $p));
+    }
+
+    /** `POST ops/workforce/plans` {company, request} */
+    public function planAsk(Request $r): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+
+        return $this->idempotent($r, function () use ($r): Response {
+            $u = $r->user();
+            $in = $r->validate(['company' => ['required', 'uuid'], 'request' => ['required', 'string', 'max:' . Plans::MAX_REQUEST]], [], ['request' => 'المطلوب', 'company' => 'الشركة']);
+            if (! isset(Plans::companies($u)[$in['company']])) return Api::error(Api::FORBIDDEN, 403, 'لا موظف رقمي تُسند إليه عملاً في هذه الشركة');
+            $res = Plans::propose($u, $in['company'], $in['request']);
+
+            return $res['ok'] && isset($res['plan']) ? $this->ok(self::planned($u, $res['plan']->load(['steps', 'company'])), 201) : self::refused($res);
+        });
+    }
+
+    /** `POST ops/workforce/plans/{plan}/{do}`: playbook {playbook} · model · give {seal, project} · drop */
+    public function planDo(Request $r, string $plan, string $do): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $plan, $do): Response {
+            $u = $r->user();
+            $p = Plans::find($u, $plan);
+            if ($p === null) return self::gone();
+            if (($no = Plans::mayNotChange($u, $p)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $res = match ($do) {
+                'playbook' => Plans::choose($u, $p, (string) $r->validate(['playbook' => ['required', 'string', 'max:40']], [], ['playbook' => 'كتيّب العمل'])['playbook']),
+                'model' => Plans::askModel($u, $p),
+                'give' => Plans::give($u, $p, (string) $r->validate(['seal' => ['required', 'string', 'size:64'], 'project' => ['nullable', 'uuid']])['seal'], $this->projectOf($r, $u, $p)),
+                default => Plans::drop($u, $p),
+            };
+            if (! $res['ok']) return empty($res['changed']) ? self::refused($res) : Api::error(Api::VERSION_CONFLICT, 409, (string) ($res['why'] ?? ''));
+
+            return $this->ok(self::planned($u, $p->fresh(['steps', 'company']) ?? $p));
+        });
+    }
+
+    private function projectOf(Request $r, User $u, AiPlan $p): ?string
+    {
+        $d = \App\Models\AiDeployment::query()->where('company_id', $p->company_id)->oldest('id')->first();
+
+        return $d === null ? null : ($r->validate(['project' => Orders::rules($u, $d, true)['project']], Orders::SAYS, Orders::NAMES)['project'] ?? null);
+    }
+
     /** `POST ops/workforce/tasks/{task}/take` — تعود المهمّةُ إلى البشر */
     public function take(Request $r, string $task): Response
     {
@@ -174,12 +244,13 @@ class MobileWorkforceController extends MobileWorkflowController
 
         return $this->idempotent($r, function () use ($r): Response {
             $u = $r->user();
-            $in = $r->validate(['scope' => ['required', 'string', 'in:' . implode(',', array_keys(HoldBook::SCOPES))], 'deployment' => ['nullable', 'required_if:scope,deployment', 'string', 'max:36'],
+            $in = $r->validate(['scope' => ['required', 'string', 'in:' . implode(',', array_keys(HoldBook::SCOPES))], 'deployment' => ['nullable', 'required_if:scope,deployment', 'string', 'max:36'], 'office' => ['nullable', 'required_if:scope,office', 'string', 'max:36'],
                 'company' => ['nullable', 'required_if:scope,company', 'string', 'max:36'], 'why' => ['required', 'string', 'max:300']], self::SAYS, self::NAMES);
             $d = $in['scope'] === 'deployment' ? Staff::find($u, $in['deployment']) : null;
-            if ($in['scope'] === 'deployment' && $d === null) return self::gone();
-            if (! HoldBook::mayPlace($u, $in['scope'], $in['company'] ?? null, $d)) return Api::error(Api::FORBIDDEN, 403, 'لا تملك هذا الإيقاف');
-            $res = HoldBook::place($u, $in['scope'], $in['why'], $in['company'] ?? null, $d);
+            $o = $in['scope'] === 'office' ? Offices::find($u, $in['office']) : null;
+            if (($in['scope'] === 'deployment' && $d === null) || ($in['scope'] === 'office' && $o === null)) return self::gone();
+            if (! HoldBook::mayPlace($u, $in['scope'], $in['company'] ?? null, $d, $o)) return Api::error(Api::FORBIDDEN, 403, 'لا تملك هذا الإيقاف');
+            $res = HoldBook::place($u, $in['scope'], $in['why'], $in['company'] ?? null, $d, $o);
 
             return $res['ok'] && isset($res['hold']) ? $this->ok(['hold' => Board::hold($u, $res['hold']->fresh())], 201) : self::refused($res);
         });

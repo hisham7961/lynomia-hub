@@ -131,7 +131,7 @@ class HubEvents
     /** وصف عربي لأي حدث — خاماً كان أو دلالياً */
     public static function label(string $event): string
     {
-        $raw = ['created' => 'عند الإنشاء', 'updated' => 'عند التعديل', 'status' => 'عند تحول الحالة'];
+        $raw = ['created' => 'عند الإنشاء', 'updated' => 'عند التعديل', 'status' => 'عند تحول الحالة', 'alert' => 'عند تنبيه من قاعدة'];
         if (isset($raw[$event])) return $raw[$event];
 
         foreach ((array) config('hub.events', []) as $rules) {

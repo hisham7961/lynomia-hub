@@ -5,6 +5,7 @@ namespace App\Support\Ai\Workforce;
 use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
 use App\Models\AiHold;
+use App\Models\AiOffice;
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Platform\CompanyFeatures;
@@ -40,23 +41,31 @@ final class Judge
         $holds = HoldBook::overMany($all);
         $versions = AiDeploymentVersion::query()->findMany($all->pluck('version_id')->filter()->unique()->values()->all())->keyBy('id');
         $people = User::query()->with(['role', 'memberships'])->findMany($versions->pluck('responsible_user_id')->filter()->unique()->values()->all())->keyBy('id');
+        $offices = Offices::ready() ? AiOffice::query()->with('responsible.role')->findMany($all->pluck('office_id')->filter()->unique()->values()->all())->keyBy('id') : collect();
         $once = new Once;
         $out = [];
         foreach ($ids as $id) {
             $d = $all->get($id);
             $v = $versions->get((string) $d?->version_id);
             $out[$id] = $d === null ? Verdict::no('not_employed', 'هذا الموظف الرقمي غير موجود')
-                : self::judge($d, in_array((string) $d->company_id, $on, true), $holds[$id] ?? null, $v, $people->get((string) $v?->responsible_user_id), $act, $skill, $once);
+                : self::judge($d, in_array((string) $d->company_id, $on, true), $holds[$id] ?? null, filled($d->office_id ?? null) ? self::office($offices->get($d->office_id), (string) $d->company_id) : null, $v, $people->get((string) $v?->responsible_user_id), $act, $skill, $once);
         }
 
         return $out;
     }
 
-    private static function judge(AiDeployment $d, bool $on, ?AiHold $h, ?AiDeploymentVersion $v, ?User $p, string $act, ?string $skill, Once $once): Verdict
+    /** مكتبٌ بلا مسؤولٍ يصلح الآن لا يعمل من فيه */
+    private static function office(?AiOffice $o, string $companyId): ?string
+    {
+        return $o === null || $o->state !== 'open' || (string) $o->company_id !== $companyId ? 'مكتبه مغلق أو غير موجود' : Offices::unfit($o->responsible, $companyId);
+    }
+
+    private static function judge(AiDeployment $d, bool $on, ?AiHold $h, ?string $office, ?AiDeploymentVersion $v, ?User $p, string $act, ?string $skill, Once $once): Verdict
     {
         $company = (string) $d->company_id;
         if (! $on) return Verdict::no('off', 'قدرة «الموظفون الرقميون» مطفأة لهذه الشركة');
         if ($h !== null) return Verdict::no('held', 'موقوف (' . HoldBook::SCOPES[$h->scope] . '): ' . $h->why);
+        if ($office !== null) return Verdict::no('person', $office);
         if ($d->state !== 'active' || $v === null || $v->state !== 'approved') return Verdict::no('not_employed', 'لا نسخة شروط معتمدة سارية');
         if (! hash_equals((string) $v->digest, $v->seal())) return Verdict::no('not_employed', 'شروط النسخة تغيّرت بعد اعتمادها — اعتمد نسخة جديدة');
 

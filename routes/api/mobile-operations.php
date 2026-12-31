@@ -111,6 +111,9 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/{what}/followup/reject', [Duties::class, 'followUpReject'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup_reject');
     // الموظفون الرقميون: قراءةٌ وإيقافٌ، والعملُ (إسنادٌ وسحبٌ وقبولٌ وإعادة)، واعتمادُ الشروط
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
+    Route::post('ops/workforce/plans', [Workforce::class, 'planAsk'])->name('mobile.ops.workforce.plans.ask');
+    Route::get('ops/workforce/plans/{plan}', [Workforce::class, 'plan'])->name('mobile.ops.workforce.plans.show');
+    Route::post('ops/workforce/plans/{plan}/{do}', [Workforce::class, 'planDo'])->where('do', 'playbook|model|give|drop')->name('mobile.ops.workforce.plans.do');
     Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');
     Route::post('ops/workforce/holds', [Workforce::class, 'hold'])->name('mobile.ops.workforce.hold');
     Route::post('ops/workforce/holds/{hold}/lift', [Workforce::class, 'lift'])->name('mobile.ops.workforce.lift');

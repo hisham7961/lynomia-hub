@@ -6,12 +6,23 @@
 @include('ai._sections')
 
 @if ($model !== null)<p class="wf-warn">⚠️ لا يعملون الآن: {{ $model }}</p>@endif
-@foreach ($holds as $h)@include('ai.workforce._hold', ['h' => $h, 'label' => $h['scope'] === 'company' ? 'عمل الموظفين الرقميين في ' . $h['company'] : 'عمل كل الموظفين الرقميين'])@endforeach
+@foreach ($holds as $h)@include('ai.workforce._hold', ['h' => $h, 'label' => $h['scope'] === 'company' ? 'عمل الموظفين الرقميين في ' . $h['company'] : ($h['scope'] === 'office' ? \App\Support\Ai\Workforce\Offices::called((string) $h['office']) : 'عمل كل الموظفين الرقميين')])@endforeach
 
 @if ($waiting)
 <section class="wf-wait" aria-labelledby="wf-h1"><h3 id="wf-h1">ينتظر قرارك <b>{{ count($waiting) }}</b></h3>
     <ul>@foreach ($waiting as $w)<li><a href="{{ $w['task_id'] ? route('m.show', ['tasks', $w['task_id']]) . '#run-' . $w['run_id'] : route('ai.workforce.show', $w['deployment_id']) }}">{{ $w['title'] ?? 'مهمة لا تراها' }}</a>
         <span>{{ $w['name'] }}: {{ $w['label'] }}@if ($w['why']). {{ $w['why'] }}@endif</span></li>@endforeach</ul></section>
+@endif
+
+@if ($planIn)
+<section class="ai-form" aria-labelledby="wf-h4"><h3 id="wf-h4">اطلب عملاً كاملاً</h3>
+    <form method="POST" action="{{ route('ai.workforce.plans.ask') }}">@csrf
+        <label>المطلوب<textarea class="inp" name="request" rows="2" required maxlength="{{ \App\Support\Ai\Workforce\Plans::MAX_REQUEST }}" placeholder="مثال: راجع نهاية الشهر وقل ما بقي مفتوحاً">{{ old('request') }}</textarea></label>
+        @if (count($planIn) > 1)<label>الشركة<select class="inp" name="company">@foreach ($planIn as $id => $c)<option value="{{ $id }}" @selected($id === old('company'))>{{ $c }}</option>@endforeach</select></label>
+        @else<input type="hidden" name="company" value="{{ array_key_first($planIn) }}">@endif
+        <div><button class="btn p">اعرض الخطة</button> <small class="tk-hint">يُقسم على من عندك، ولا يبدأ شيء حتى تُسنده.</small></div></form>
+    @if ($plans)<ul class="wf-runs">@foreach ($plans as $x)<li><span class="bdg {{ $x['state'] === 'proposed' ? 'wn' : '' }}">{{ $x['state_label'] }}</span><a href="{{ route('ai.workforce.plans.show', $x['id']) }}">{{ $x['title'] ?? $x['request'] }}</a><small class="mono ltr">{{ substr((string) $x['at'], 0, 10) }}</small></li>@endforeach</ul>@endif
+</section>
 @endif
 
 @if (! $employees)
@@ -20,7 +31,7 @@
 <div class="wf-crew">
     @foreach ($employees as $e)
     <article class="{{ $e['state'] !== 'active' || $e['hold'] || $e['stopped_why'] ? 'off' : '' }}">
-        <div class="who"><h3><a href="{{ route('ai.workforce.show', $e['id']) }}">{{ $e['name'] }}</a></h3><p>{{ $e['role_label'] }}، {{ $e['company']['name'] }}</p>
+        <div class="who"><h3><a href="{{ route('ai.workforce.show', $e['id']) }}">{{ $e['name'] }}</a></h3><p>{{ $e['role_label'] }}، {{ $e['company']['name'] }}@if ($e['office'])، {{ \App\Support\Ai\Workforce\Offices::called($e['office']['name']) }}@endif</p>
             <small>المسؤول: {{ $e['responsible']['name'] ?? 'لا أحد حتى تُعتمد شروطه' }}</small></div>
         <div class="now">
             @if ($e['hold'])<b>موقوف</b><small>{{ $e['hold']['why'] }}</small>
@@ -38,12 +49,15 @@
 @if ($can_stop)<div class="wf-wide"><span>إيقاف أوسع:</span>@foreach ($can_stop as $s)@include('ai.workforce._stop', ['scope' => $s['scope'], 'id' => $s['company_id'], 'label' => $s['label']])@endforeach</div>@endif
 @endif
 
+@include('ai.workforce._offices')
+
 @if ($month && $month['rows'])
 <details class="tk-more wf-more"><summary>الكلفة هذا الشهر: {{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</summary>
     <table class="tbl"><thead><tr><th>الموظف الرقمي</th><th>الكلفة</th><th>النداءات</th></tr></thead><tbody>
     @foreach ($month['rows'] as $m)<tr><td>@if ($m['id'])<a href="{{ route('ai.workforce.show', $m['id']) }}">{{ $m['name'] }}</a>@else{{ $m['name'] }}@endif</td>
         <td>{{ \App\Support\Ai\Workforce\Money::say($m['spent']) }}@if ($m['unknown']) <small>ومعها {{ \App\Support\Platform\Counted::of($m['unknown'], 'call') }} بكلفة غير معلومة</small>@endif</td><td>{{ $m['calls'] }}</td></tr>@endforeach</tbody>
-        <tfoot><tr><th>المجموع</th><td>{{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</td><td>{{ $month['total']['calls'] }}</td></tr></tfoot></table></details>
+        <tfoot><tr><th>المجموع</th><td>{{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</td><td>{{ $month['total']['calls'] }}</td></tr></tfoot></table>
+    @if ($month['offices'])<p>حسب المكتب: @foreach ($month['offices'] as $m){{ $m['name'] }} {{ \App\Support\Ai\Workforce\Money::say($m['spent']) }}@unless ($loop->last)، @endunless @endforeach</p>@endif</details>
 @endif
 
 @if ($companies)
@@ -52,7 +66,8 @@
     <details class="wf-role" @if (old('role') === $key) open @endif><summary><b>{{ $role['title'] }}</b> <span>{{ $role['about'] }}</span></summary>
         <form method="POST" action="{{ route('ai.workforce.store') }}">@csrf<input type="hidden" name="role" value="{{ $key }}">
             <div class="row"><label>اسمه<input class="inp" name="name" required maxlength="80" value="{{ old('role') === $key ? old('name') : $role['title'] }}"></label>
-                <label>الشركة<select class="inp" name="company">@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label></div>
+                <label>الشركة<select class="inp" name="company">@foreach ($companies as $id => $c)<option value="{{ $id }}" @selected($id === $company)>{{ $c }}</option>@endforeach</select></label>
+                @if ($offices)<label>المكتب (اختياري)<select class="inp" name="office"><option value="">بلا مكتب</option>@foreach ($offices as $o)<option value="{{ $o['id'] }}" @selected(old('office') === $o['id'])>{{ $o['name'] }}، {{ $o['company']['name'] }}</option>@endforeach</select></label>@endif</div>
             @include('ai.workforce._terms', ['key' => $key, 'role' => $role, 'people' => $people, 'names' => $companies])
             <div><button class="btn p">اكتب شروطه</button></div></form></details>
     @endforeach

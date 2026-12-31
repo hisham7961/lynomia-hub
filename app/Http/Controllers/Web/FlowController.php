@@ -68,6 +68,7 @@ class FlowController extends Controller
             'names'    => $all->pluck('name', 'id'),
             'q'        => $q, 'only' => $only, 'group' => $group,
             'users'    => self::notifyTargets(),
+            'digital'  => \App\Support\Ai\Workforce\Heard::choices(auth()->user()),
         ]);
     }
 
@@ -132,7 +133,7 @@ class FlowController extends Controller
             'name'       => ['required', 'string', 'max:190'],
             'm'          => ['required', 'string'],
             'event'      => ['required', \Illuminate\Validation\Rule::in(
-                array_merge(['created', 'updated', 'status'], \App\Support\Platform\HubEvents::semanticNames()))],
+                array_merge(['created', 'updated', 'status', 'alert'], \App\Support\Platform\HubEvents::semanticNames()))],
             'status_to'  => ['nullable', 'string', 'max:120'],
             'cond_field' => ['nullable', 'string', 'max:80'],
             'cond_op'    => ['nullable', 'in:eq,has,gt,lt'],
@@ -150,6 +151,9 @@ class FlowController extends Controller
         }
         if ($r->boolean('a_set') && ! in_array(hub_str($r->input('a_set_field', '')), $keys, true)) {
             $errors['a_set_field'] = 'حقل التعيين ليس من حقول الوحدة المختارة';
+        }
+        if ($r->boolean('a_digital') && ($no = \App\Support\Ai\Workforce\Heard::bad($r->user(), hub_str($r->input('a_digital_who', '')), hub_str($r->input('a_digital_text', '')))) !== null) {
+            $errors['a_digital_who'] = $no;
         }
         if ($errors) throw \Illuminate\Validation\ValidationException::withMessages($errors);
 
@@ -172,6 +176,9 @@ class FlowController extends Controller
         if ($r->boolean('a_task')) {
             $actions[] = ['type' => 'task', 'text' => hub_str($r->input('a_task_title', '')),
                           'assignee' => $r->input('a_task_assignee') ?: null];
+        }
+        if ($r->boolean('a_digital')) {
+            $actions[] = ['type' => 'digital', 'deployment' => hub_str($r->input('a_digital_who', '')), 'text' => mb_substr(trim(hub_str($r->input('a_digital_text', ''))), 0, 290)];
         }
         if ($r->boolean('a_set')) {
             $actions[] = ['type' => 'set', 'field' => hub_str($r->input('a_set_field', '')),
@@ -218,6 +225,7 @@ class FlowController extends Controller
             'module' => $flow->module,
             'def'    => $def,
             'users'  => self::notifyTargets(),
+            'digital' => \App\Support\Ai\Workforce\Heard::choices(auth()->user()),
         ]);
     }
 

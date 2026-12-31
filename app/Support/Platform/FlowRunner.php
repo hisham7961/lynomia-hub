@@ -198,6 +198,8 @@ class FlowRunner
             'set' => ['icon' => '✏️', 'label' => 'تعيين حقل',
                 'detail' => (collect($def['fields'])->firstWhere('key', $a['field'] ?? '')['label'] ?? ($a['field'] ?? '—'))
                     . ' ← «' . ($a['value'] ?? '') . '»'],
+            'digital' => ['icon' => '🤖', 'label' => 'عمل لموظف رقمي',
+                'detail' => trim((string) ($a['text'] ?? '')) . '، وما تشابه في دقائق عمل واحد'],
             default => ['icon' => '❓', 'label' => 'إجراء غير معروف', 'detail' => $type],
         };
     }
@@ -329,6 +331,10 @@ class FlowRunner
 
             case 'task':
                 self::openTask($a, $text, $def, $module, $m);
+                break;
+
+            case \App\Support\Ai\Workforce\Heard::ACTION:
+                \App\Support\Ai\Workforce\Heard::hear((string) ($a['deployment'] ?? ''));
                 break;
 
             case 'set':

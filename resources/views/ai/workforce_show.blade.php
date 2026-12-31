@@ -1,11 +1,11 @@
 @extends('layouts.app')
 @section('title', $c['name'] . '، موظف رقمي')
 @section('content')
-<div class="tk-top"><h2>{{ $c['name'] }}</h2><p>موظف رقمي: {{ $c['role_label'] }} في {{ $c['company']['name'] }}</p><a class="btn ghost sm" href="{{ route('ai.workforce') }}">كل الموظفين الرقميين</a></div>
+<div class="tk-top"><h2>{{ $c['name'] }}</h2><p>موظف رقمي: {{ $c['role_label'] }} في {{ $c['company']['name'] }}@if ($c['office'])، {{ \App\Support\Ai\Workforce\Offices::called($c['office']['name']) }}@endif</p><a class="btn ghost sm" href="{{ route('ai.workforce') }}">كل الموظفين الرقميين</a></div>
 @include('ai._sections')
 
 @if ($model !== null)<p class="wf-warn">⚠️ لا يعمل الآن: {{ $model }}</p>@endif
-@if ($c['hold'])@include('ai.workforce._hold', ['h' => $c['hold'], 'label' => $c['hold']['scope'] === 'deployment' ? $c['name'] : $c['hold']['scope_label']])
+@if ($c['hold'])@include('ai.workforce._hold', ['h' => $c['hold'], 'label' => $c['hold']['scope'] === 'deployment' ? $c['name'] : ($c['hold']['scope'] === 'office' ? \App\Support\Ai\Workforce\Offices::called((string) $c['hold']['office']) : $c['hold']['scope_label'])])
 @elseif ($c['stopped_why'])<p class="wf-warn">⚠️ لا يعمل الآن: {{ $c['stopped_why'] }}</p>@endif
 
 @if ($draft)
@@ -55,6 +55,7 @@
 
 @if ($past)<details class="tk-more wf-more"><summary>نسخ سابقة</summary>@foreach ($past as $v)<p><b>النسخة {{ $v['number'] }}</b> ({{ $v['state'] === 'approved' ? 'اعتُمدت' : 'رُفضت' }}): {{ implode('، ', array_column($v['skills'], 'label')) }}. المسؤول {{ $v['responsible']['name'] }}، المستوى {{ $v['level'] }}، سقف الشهر {{ \App\Support\Ai\Workforce\Money::say($v['month_cap']) }}.@if ($v['note']) {{ $v['note'] }}@endif</p>@endforeach</details>@endif
 
-<div class="wf-wide">@if ($c['can']['hold'])@include('ai.workforce._stop', ['scope' => 'deployment', 'id' => $d->id, 'label' => 'إيقاف'])@endif
+<div class="wf-wide">@if ($c['can']['manage'] && $desks)<details class="wf-do"><summary class="btn ghost sm">انقله إلى مكتب</summary><form method="POST" action="{{ route('ai.workforce.move', $d->id) }}">@csrf<select class="inp" name="office" aria-label="المكتب"><option value="">بلا مكتب</option>@foreach ($desks as $id => $n)<option value="{{ $id }}" @selected($d->office_id === $id)>{{ $n }}</option>@endforeach</select><button class="btn sm">انقله</button></form></details>@endif
+    @if ($c['can']['hold'])@include('ai.workforce._stop', ['scope' => 'deployment', 'id' => $d->id, 'label' => 'إيقاف'])@endif
     @if ($c['can']['manage'])<details class="wf-do"><summary class="btn ghost sm danger">أنهِ عمله نهائياً</summary><form method="POST" action="{{ route('ai.workforce.retire', $d->id) }}">@csrf<input class="inp" name="why" required maxlength="300" aria-label="سبب إنهاء العمل" placeholder="سبب إنهاء العمل"><button class="btn sm danger">أنهِ عمل {{ $c['name'] }}</button></form></details>@endif</div>
 @endsection

@@ -59,7 +59,7 @@ final class Mind
 
     /**
      * @param  Collection<int, AiRunStep>  $steps  الخطواتُ قبل هذه
-     * @return array{ok:true, said:array<string, mixed>}|array{ok:false, rest:bool, why:string, until?:\Illuminate\Support\Carbon} `until` متى يُعاد، وبلا ذكره بعد `Runner::REST_MINUTES`
+     * @return array{ok:true, said:array<string, mixed>}|array{ok:false, rest:bool, why:string, until?:\Carbon\CarbonInterface} `until` متى يُعاد، وبلا ذكره بعد `Runner::REST_MINUTES`
      */
     public static function think(AiRunStep $step, AiRun $run, Task $task, AiDeployment $d, AiDeploymentVersion $v, User $as, Collection $steps, bool $last): array
     {

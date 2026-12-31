@@ -34,6 +34,7 @@
                 <option value="created" @selected($curEvent === 'created')>عند إنشاء سجل</option>
                 <option value="updated" @selected($curEvent === 'updated')>عند تعديل سجل</option>
                 <option value="status" @selected($curEvent === 'status')>عند تحول الحالة إلى…</option>
+                <option value="alert" @selected($curEvent === 'alert')>عند تنبيه من قاعدة على السجل</option>
                 @php $sem = \App\Support\Platform\HubEvents::namesFor($def['key'] ?? ''); @endphp
                 @if (count($sem))
                     {{-- أحداث الأعمال: تُغني عن مطابقة نص الحالة يدوياً --}}
@@ -112,6 +113,19 @@
                 </select>
             </div>
         </div>
+        @if ($digital ?? [])
+        <div class="tc-act">
+            <label class="chk"><input type="checkbox" name="a_digital" value="1" @checked($on('digital', 'a_digital'))> 🤖 عمل لموظف رقمي (ما تشابه في دقائق عمل واحد)</label>
+            <div class="crow">
+                @php $digitalTo = $av('digital', 'deployment', 'a_digital_who'); @endphp
+                <select class="inp" name="a_digital_who" aria-label="الموظف الرقمي"><option value="">اختر الموظف الرقمي</option>
+                    @foreach ($digital as $id => $n)<option value="{{ $id }}" @selected($digitalTo === $id)>{{ $n }}</option>@endforeach
+                </select>
+                <input class="inp" name="a_digital_text" maxlength="290" value="{{ $av('digital', 'text', 'a_digital_text') }}" placeholder="المطلوب، بلا قوالب. مثال: ما الذي سينفد قريباً؟">
+            </div>
+            @error('a_digital_who')<div class="ferr">{{ $message }}</div>@enderror
+        </div>
+        @endif
         <div class="tc-act">
             <label class="chk"><input type="checkbox" name="a_set" value="1" @checked($on('set', 'a_set'))> ✏️ تعيين قيمة حقل في السجل نفسه</label>
             <div class="crow">

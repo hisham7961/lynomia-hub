@@ -182,6 +182,16 @@ use Illuminate\Support\Facades\Route;
     /* ── الموظفون الرقميون (Premier E-001…E-006) — البابُ والقرارُ في `App\Support\Ai\Workforce` ── */
     Route::get('ai/workforce', [\App\Http\Controllers\Web\AiWorkforceController::class, 'index'])->name('ai.workforce');
     Route::post('ai/workforce', [\App\Http\Controllers\Web\AiWorkforceController::class, 'store'])->name('ai.workforce.store')->middleware('throttle:20,1');
+    Route::post('ai/workforce/plans', [\App\Http\Controllers\Web\AiWorkforceController::class, 'planAsk'])->name('ai.workforce.plans.ask')->middleware('throttle:20,1,workforce-plans');
+    Route::get('ai/workforce/plans/{plan}', [\App\Http\Controllers\Web\AiWorkforceController::class, 'plan'])->name('ai.workforce.plans.show');
+    Route::post('ai/workforce/plans/{plan}/playbook', [\App\Http\Controllers\Web\AiWorkforceController::class, 'planChoose'])->name('ai.workforce.plans.choose')->middleware('throttle:20,1,workforce-plans');
+    Route::post('ai/workforce/plans/{plan}/model', [\App\Http\Controllers\Web\AiWorkforceController::class, 'planModel'])->name('ai.workforce.plans.model')->middleware('throttle:10,1,workforce-plans-model');
+    Route::post('ai/workforce/plans/{plan}/give', [\App\Http\Controllers\Web\AiWorkforceController::class, 'planGive'])->name('ai.workforce.plans.give')->middleware('throttle:20,1,workforce-plans');
+    Route::post('ai/workforce/plans/{plan}/drop', [\App\Http\Controllers\Web\AiWorkforceController::class, 'planDrop'])->name('ai.workforce.plans.drop')->middleware('throttle:20,1,workforce-plans');
+    Route::post('ai/workforce/offices', [\App\Http\Controllers\Web\AiWorkforceController::class, 'officeOpen'])->name('ai.workforce.offices.open')->middleware('throttle:20,1,workforce-offices');
+    Route::post('ai/workforce/offices/{office}', [\App\Http\Controllers\Web\AiWorkforceController::class, 'officeChange'])->name('ai.workforce.offices.change')->middleware('throttle:20,1,workforce-offices');
+    Route::post('ai/workforce/offices/{office}/close', [\App\Http\Controllers\Web\AiWorkforceController::class, 'officeClose'])->name('ai.workforce.offices.close')->middleware('throttle:20,1,workforce-offices');
+    Route::post('ai/workforce/{deployment}/office', [\App\Http\Controllers\Web\AiWorkforceController::class, 'move'])->name('ai.workforce.move')->middleware('throttle:20,1,workforce-offices');
     Route::post('ai/workforce/holds', [\App\Http\Controllers\Web\AiWorkforceController::class, 'hold'])->name('ai.workforce.hold')->middleware('throttle:30,1');
     Route::post('ai/workforce/holds/{hold}/lift', [\App\Http\Controllers\Web\AiWorkforceController::class, 'lift'])->name('ai.workforce.lift')->middleware('throttle:30,1');
     Route::post('ai/workforce/runs/{run}/accept', [\App\Http\Controllers\Web\AiWorkforceController::class, 'accept'])->name('ai.workforce.accept')->middleware('throttle:30,1');

@@ -5,6 +5,7 @@ namespace App\Support\Ai\Workforce;
 use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
 use App\Models\AiHold;
+use App\Models\AiOffice;
 use App\Models\AiRun;
 use App\Models\Company;
 use App\Models\Task;
@@ -50,7 +51,7 @@ final class Board
             $why = $d->state === 'retired' || $d->version_id === null || $hold !== null || $judged[$d->id]->ok() ? null : $judged[$d->id]->why;
 
             return ['id' => $d->id, 'name' => $d->name, 'role' => $d->role_key, 'role_label' => Roles::title($d->role_key), 'about' => Roles::get($d->role_key)['about'] ?? '',
-                'company' => ['id' => $d->company_id, 'name' => (string) ($d->company?->name_ar ?: $d->company?->name_en)], 'responsible' => $d->responsible === null ? null : ['id' => (string) $d->responsible->id, 'name' => (string) $d->responsible->name],
+                'company' => ['id' => $d->company_id, 'name' => (string) ($d->company?->name_ar ?: $d->company?->name_en)], 'office' => filled($d->office_id ?? null) && $d->office !== null ? ['id' => $d->office->id, 'name' => $d->office->name] : null, 'responsible' => $d->responsible === null ? null : ['id' => (string) $d->responsible->id, 'name' => (string) $d->responsible->name],
                 'state' => $d->state, 'state_label' => Staff::STATES[$d->state] ?? $d->state, 'level' => $d->version?->level, 'level_label' => $d->version === null ? null : Acts::LEVEL_WORDS[$d->version->level] ?? null,
                 'hold' => $hold === null ? null : $holds[$hold->id], 'stopped_why' => $why,
                 'now' => $r === null ? null : self::line($r, self::hides($u, $d) ? null : $tasks[$r->task_id] ?? null), 'queued' => $runs->whereIn('state', ['queued', 'running', 'held'])->count(),
@@ -74,8 +75,10 @@ final class Board
         $names = Company::query()->tap(fn ($q) => $q->whereIn('id', $all->pluck('company_id')->filter()->unique()->values()))->pluck('name_ar', 'id');
         $people = User::withTrashed()->tap(fn ($q) => $q->whereIn('id', $all->pluck('placed_by')->filter()->unique()->values()))->pluck('name', 'id');
         $of = collect($known)->keyBy('id');
+        $offices = $all->pluck('office_id')->filter()->unique()->values();
+        $called = $offices->isEmpty() ? collect() : AiOffice::query()->tap(fn ($q) => $q->whereIn('id', $offices))->pluck('name', 'id');
 
-        return $all->map(fn (AiHold $h) => ['id' => $h->id, 'scope' => $h->scope, 'scope_label' => HoldBook::SCOPES[$h->scope], 'company_id' => $h->company_id, 'company' => $names[(string) $h->company_id] ?? null, 'why' => $h->why, 'at' => $h->placed_at?->toIso8601String(),
+        return $all->map(fn (AiHold $h) => ['id' => $h->id, 'scope' => $h->scope, 'scope_label' => HoldBook::SCOPES[$h->scope], 'company_id' => $h->company_id, 'company' => $names[(string) $h->company_id] ?? null, 'office' => $called[(string) $h->office_id] ?? null, 'why' => $h->why, 'at' => $h->placed_at?->toIso8601String(),
             'by' => $people[(string) $h->placed_by] ?? null, 'can_lift' => HoldBook::mayLift($u, $h, $of->get((string) $h->deployment_id))])->all();
     }
 
@@ -107,7 +110,7 @@ final class Board
     private static function line(AiRun $r, ?Task $t): array
     {
         return ['id' => $r->id, 'task_id' => $t === null ? null : (string) $t->id, 'task' => $t === null ? null : (string) $t->title, 'round' => $r->number, 'state' => $r->state, 'state_label' => AiRun::STATES[$r->state] ?? $r->state,
-            'why' => $t === null ? null : $r->why, 'by_itself' => $r->came_from === 'self', 'at' => ($r->decided_at ?? $r->finished_at ?? $r->created_at)?->toIso8601String()];
+            'why' => $t === null ? null : $r->why, 'by_itself' => $r->came_from !== 'person', 'at' => ($r->decided_at ?? $r->finished_at ?? $r->created_at)?->toIso8601String()];
     }
 
     /** الجولةُ كاملةً: المسودةُ ومصادرُها إن كان يرى مصادرَها، وإلا سببُ غيابها @return array<string, mixed> */
@@ -205,13 +208,13 @@ final class Board
     /** شركاتُ ما يراه ومعها ما يديره @param iterable<AiDeployment> $seen @return list<string> */
     public static function companyIds(User $u, iterable $seen): array
     {
-        return array_values(array_unique([...collect($seen)->pluck('company_id')->all(), ...array_keys(Staff::companies($u))]));
+        return array_values(array_unique([...collect($seen)->pluck('company_id')->all(), ...Offices::visible($u)->pluck('company_id')->all(), ...array_keys(Staff::companies($u))]));
     }
 
     /** إيقافٌ أوسعُ من موظفٍ واحد يملكه القارئ وليس قائماً @param list<string> $companyIds @return list<array{scope:string, company_id:?string, label:string}> */
     public static function widerStops(User $u, array $companyIds): array
     {
-        $on = AiHold::query()->where('lifted_at', null)->where('scope', '!=', 'deployment')->get();
+        $on = AiHold::query()->where('lifted_at', null)->tap(fn ($q) => $q->whereIn('scope', ['company', 'everything']))->get();
         $out = [];
         if (HoldBook::mayPlace($u, 'everything') && ! $on->contains('scope', 'everything')) $out[] = ['scope' => 'everything', 'company_id' => null, 'label' => HoldBook::SCOPES['everything']];
         foreach (Company::query()->tap(fn ($q) => $q->whereIn('id', $companyIds))->oldest('name_ar')->oldest('id')->get() as $c) {
@@ -230,7 +233,11 @@ final class Board
         $companies = self::companyIds($u, $seen);
         $once = new Once;
 
-        return ['employees' => self::cards($u, $seen, $once), 'waiting' => self::waiting($u, $seen, $once), 'holds' => array_values(self::holds($u, HoldBook::standing($companies)->where('scope', '!=', 'deployment'))),
+        // إيقافُ مكتبٍ لا يراه القارئُ ولا يرى أحداً فيه لا يُقال له
+        $offices = $seen->pluck('office_id')->merge(array_column($desks = Offices::cards($u, $seen), 'id'))->filter()->unique();
+        $holds = HoldBook::standing($companies)->filter(fn (AiHold $h) => $h->scope !== 'deployment' && ($h->scope !== 'office' || $offices->contains($h->office_id)));
+
+        return ['employees' => self::cards($u, $seen, $once), 'offices' => $desks, 'waiting' => self::waiting($u, $seen, $once), 'holds' => array_values(self::holds($u, $holds)),
             'can_stop' => self::widerStops($u, $companies), 'off' => array_values(array_diff($seen->pluck('company_id')->unique()->all(), CompanyFeatures::onlyEnabled(Judge::FEATURE, $companies)))];
     }
 

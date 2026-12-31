@@ -161,7 +161,7 @@ final class AiBudgets
      * ميزانيّةً سليمةً بلا إنفاقٍ واحد.
      *
      * @param  ?int  $estimateMicro  `null` = كلفةٌ لا تُقدَّر
-     * @return array{ok:bool, code:?string, why:?string, holds:list<array{budget_id:string, period_key:string, micro:int}>, retry_at?:?\Illuminate\Support\Carbon} `retry_at` متى يُعاد السؤال: لا يُذكر لما لا يتّسع له السقفُ أبداً
+     * @return array{ok:bool, code:?string, why:?string, holds:list<array{budget_id:string, period_key:string, micro:int}>, retry_at?:?\Carbon\CarbonInterface} `retry_at` متى يُعاد السؤال: لا يُذكر لما لا يتّسع له السقفُ أبداً
      */
     public static function reserve(array $ctx, ?int $estimateMicro, int $estTokens = 0): array
     {
@@ -389,7 +389,7 @@ final class AiBudgets
     }
 
     /** `scope` نطاقُ الميزانيّةِ التي منعت — فسقفُ شركةٍ لا يوقف جولةً لشركاتٍ أخرى */
-    private static function deny(string $code, string $why, string $scope, ?\Illuminate\Support\Carbon $again = null): array
+    private static function deny(string $code, string $why, string $scope, ?\Carbon\CarbonInterface $again = null): array
     {
         return ['ok' => false, 'code' => $code, 'why' => $why, 'holds' => [], 'scope' => $scope, 'retry_at' => $again];
     }
@@ -398,7 +398,7 @@ final class AiBudgets
      * (C-063) **متى يُعاد؟** ما ملأه حجزُ غيرِنا يُسأل بعد دقائق، وما أُنفق ينتظر الفترةَ التالية. وما لا يتّسع له السقفُ كلُّه لا يتّسع غداً: null.
      * الأصل: premier-dash bcbd06372 backend/app/Domain/Workforce/Costs/RunPurse.php
      */
-    private static function again(AiBudget $b, AiBudgetPeriod $row, ?string $blocked, int $micro, int $tokens): ?\Illuminate\Support\Carbon
+    private static function again(AiBudget $b, AiBudgetPeriod $row, ?string $blocked, int $micro, int $tokens): ?\Carbon\CarbonInterface
     {
         if (match ($blocked) {
             'requests' => (int) $b->limit_requests < 1,

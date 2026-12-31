@@ -41,7 +41,7 @@ final class Acting
     public static function identity(User $p, string $companyId, array $skills): User
     {
         $matrix = [];
-        foreach (Roles::modules($skills) as $m) {
+        foreach (Roles::reads($skills) as $m) {
             if (hub_can($p, $m, 'v')) $matrix[$m] = ['v' => 1, 'fieldsec' => hub_can($p, $m, 'fieldsec') ? 1 : 0];
         }
         $role = new Role(['name' => 'موظف رقمي', 'scope' => $p->role?->scope, 'flags' => AskPolicy::canAsk($p) ? [AskPolicy::FLAG => 1] : [], 'matrix' => $matrix]);

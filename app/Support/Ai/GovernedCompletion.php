@@ -62,7 +62,7 @@ final class GovernedCompletion
 
     private ?string $lastEventId = null;
 
-    /** (C-063) آخرُ ميزانيّةٍ منعت: لماذا ومتى يُعاد @var array{why:string, retry_at:?\Illuminate\Support\Carbon}|null */
+    /** (C-063) آخرُ ميزانيّةٍ منعت: لماذا ومتى يُعاد @var array{why:string, retry_at:?\Carbon\CarbonInterface}|null */
     private ?array $full = null;
 
     /** كم من أثر الرحلة كُتب في الدفتر */
@@ -513,7 +513,7 @@ final class GovernedCompletion
         return $this->lastEventId;
     }
 
-    /** أيُّ ميزانيّةٍ منعت آخرَ نداء، ومتى يُعاد @return array{why:string, retry_at:?\Illuminate\Support\Carbon}|null */
+    /** أيُّ ميزانيّةٍ منعت آخرَ نداء، ومتى يُعاد @return array{why:string, retry_at:?\Carbon\CarbonInterface}|null */
     public function full(): ?array
     {
         return $this->full;

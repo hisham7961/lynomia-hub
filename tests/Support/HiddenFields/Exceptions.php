@@ -94,7 +94,7 @@ final class Exceptions
         'أسئلةُ الربط من جداول الحقائق، وبابُها حقُّ المبالغ (`FactScope`)' => ['mobile.ops.source_review.questions'],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
         'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
-        'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],
+        'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'ai.workforce.plans.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.plans.show', 'mobile.ops.workforce.task'],
         'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
         'أسماءُ التقارير لا أرقامُها' => ['reportcenter.index', 'mobile.ops.reports', 'mobile.ops.reports.saved'],
         'جلساتٌ وأعدادٌ لا حقولَ فيها' => ['mobile.inventory.index', 'inventory.center', 'field.sessions', 'field.route', 'custody.wallet.center'],

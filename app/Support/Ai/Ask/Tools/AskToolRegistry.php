@@ -61,6 +61,12 @@ final class AskToolRegistry
         return isset($this->tools[$key]);
     }
 
+    /** وحداتٌ تلزم رؤيتُها كلُّها. وأداةٌ غيرُ قائمةٍ لا وحداتِ لها @return list<string> */
+    public function modules(string $key): array
+    {
+        return isset($this->tools[$key]) ? $this->tools[$key]->modules() : [];
+    }
+
     /**
      * وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة. وما في `$without`، أو ليس في `$only`، لا يُسأل أهو متاح: سؤالُه قد يقرأ القاعدة.
      *

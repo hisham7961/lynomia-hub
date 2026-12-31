@@ -123,11 +123,13 @@ final class PremierWorld
         $more = $w->watched($reader, $co, $ids);
 
         // الموظفُ الرقميّ
-        $hire = Staff::create($reader, ['company' => $co, 'name' => 'سعد', 'role' => 'stock_watcher', 'responsible' => (string) $reader->id, 'skills' => ['hub_stock_cover'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5']);
+        $office = \App\Support\Ai\Workforce\Offices::open($reader, ['company' => $co, 'name' => 'مكتب المخزون', 'responsible' => (string) $reader->id])['office'];
+        $hire = Staff::create($reader, ['office' => $office->id, 'company' => $co, 'name' => 'سعد', 'role' => 'stock_watcher', 'responsible' => (string) $reader->id, 'skills' => ['hub_stock_cover'], 'level' => 1, 'run_cap' => '1', 'month_cap' => '5']);
         if (! $hire['ok']) throw new \RuntimeException((string) $hire['why']);
         $d = $hire['deployment']->fresh();
         Staff::approve($owner, $d, $d->versions()->firstOrFail());
         $job = Orders::give($reader, $d->fresh(['version']), 'ماذا سينفد قريباً؟');
+        $asked = \App\Support\Ai\Workforce\Plans::propose($reader, $co, 'ماذا سينفد من المخزون؟')['plan'];
         if (! $job['ok']) throw new \RuntimeException((string) $job['why']);
 
         SavedReports::save($reader, ReportRun::open($reader, 'profit', ['company' => $co]) ?? throw new \RuntimeException('التقرير'), 'ربحُ الشهر');
@@ -136,7 +138,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + $more + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];

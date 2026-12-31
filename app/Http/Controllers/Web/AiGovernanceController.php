@@ -135,6 +135,7 @@ class AiGovernanceController extends Controller
         $rows = AiBudget::query()->orderBy('scope_type')->orderBy('key')->orderBy('id')->get();
 
         return view('ai.budgets', [
+            'offices'   => \App\Support\Ai\Workforce\Offices::visible(auth()->user())->pluck('name', 'id')->all(),
             'sections'  => AiAccess::sections(),
             'section'   => 'budgets',
             'budgets'   => $rows,

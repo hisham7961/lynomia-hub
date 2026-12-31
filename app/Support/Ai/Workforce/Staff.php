@@ -39,6 +39,8 @@ final class Staff
 
     public const STATES = ['draft' => 'لم تُعتمد شروطه بعد', 'active' => 'يعمل', 'retired' => 'انتهى عمله'];
 
+    public const WITH = ['version.responsible', 'responsible', 'company', 'office'];
+
     /** @return Collection<int, AiDeployment> ما يراه هذا القارئ، القائمُ أوّلاً */
     public static function visible(User $u): Collection
     {
@@ -46,13 +48,13 @@ final class Staff
 
         $q = AiAccess::canView($u) ? AiDeployment::query() : Door::his($u);
 
-        return $q->with(['version.responsible', 'responsible', 'company'])->oldest('created_at')->oldest('id')->get()
+        return $q->with(self::WITH)->oldest('created_at')->oldest('id')->get()
             ->filter(fn (AiDeployment $d) => Acting::inCompany($u, (string) $d->company_id))->sortBy(fn (AiDeployment $d) => $d->state === 'retired' ? 1 : 0)->values();
     }
 
     public static function find(User $u, string $id): ?AiDeployment
     {
-        $d = AiDeployment::query()->with(['version.responsible', 'responsible', 'company'])->find($id);
+        $d = AiDeployment::query()->with(self::WITH)->find($id);
 
         return $d !== null && Door::sees($u, $d) ? $d : null;
     }
@@ -146,8 +148,12 @@ final class Staff
         $t = self::terms($in);
         if (($no = self::badTerms($t, $role, $company)) !== null) return ['ok' => false, 'why' => $no];
 
-        return DB::transaction(function () use ($u, $company, $name, $role, $t) {
-            $d = AiDeployment::create(['name' => $name, 'role_key' => $role, 'company_id' => $company, 'state' => 'draft', 'responsible_user_id' => $t['responsible_user_id'], 'created_by' => $u->id]);
+        // مكتبٌ لا مسؤولَ يصلح له لا يُعيَّن فيه أحد (E-002)
+        $office = is_string($in['office'] ?? null) && $in['office'] !== '' ? $in['office'] : null;
+
+        return DB::transaction(function () use ($u, $company, $name, $role, $t, $office) {
+            if ($office !== null && ($no = Offices::cannotTake($office, $company, true)) !== null) return ['ok' => false, 'why' => $no];
+            $d = AiDeployment::create(($office === null ? [] : ['office_id' => $office]) + ['name' => $name, 'role_key' => $role, 'company_id' => $company, 'state' => 'draft', 'responsible_user_id' => $t['responsible_user_id'], 'created_by' => $u->id]);
             self::write($u, $d, $t);
 
             return ['ok' => true, 'deployment' => $d];

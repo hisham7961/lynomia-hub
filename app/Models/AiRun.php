@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $came_from
  * @property ?string $asked_by
  * @property ?string $period_key
+ * @property ?string $flow_id
+ * @property ?int $heard_until
  * @property string $state
  * @property ?string $why
  * @property ?string $note

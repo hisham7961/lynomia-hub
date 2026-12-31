@@ -45,7 +45,7 @@ final class Runner
     {
         $end = microtime(true) + $seconds;
         Orders::sweep();
-        $started = self::startDue();
+        $started = self::startDue() + Heard::goOver();
         self::recover();
         self::resumeHeld();
         $worked = 0;
@@ -71,7 +71,7 @@ final class Runner
     // ── من يعمل على ماذا ──
 
     /**
-     * جولةٌ واحدةٌ بعقدِ إيجارها، ولا جولتان لموظفٍ واحدٍ معاً. وفي الثانية نفسها ما طلبه إنسانٌ (`person`) قبل ما بدأه بنفسه (`self`)
+     * جولةٌ واحدةٌ بعقدِ إيجارها، ولا جولتان لموظفٍ واحدٍ معاً. وفي الثانية نفسها ما طلبه إنسانٌ (`person`) قبل ما بدأه مسارٌ (`rule`) أو بدأه بنفسه (`self`)
      *
      * @return array{run:string, lease:string}|null
      */
@@ -242,7 +242,7 @@ final class Runner
 
         $role = $d === null ? null : Roles::get($d->role_key);
         $v = $d?->version;
-        $plan = $role === null || $v === null ? [] : array_values(array_filter($role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
+        $plan = $role === null || $v === null ? [] : array_values(array_filter(Plans::readsOf((string) $task->id) ?? $role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
         $next = $again !== null ? ['kind' => $again->kind, 'act' => $again->act, 'skill' => $again->skill, 'args' => (array) $again->args]
             : self::next($steps, $plan);
         // أرقامُ يومٍ سابقٍ (إيقافٌ أو انتظارٌ طال) لا يُدفع لنموذجٍ ليكتب منها اليوم: تُقرأ من جديد

@@ -2,19 +2,21 @@
 
 namespace App\Support\Ai\Workforce;
 
+use App\Support\Ai\Ask\Tools\AskToolRegistry;
+
 /**
  * **الأدوارُ الجاهزة** — كلُّ دورٍ هنا يعمل اليوم بأدوات «اسأل Hub» القائمة. دورٌ بلا أدواته لا يُكتب هنا ولا يُعرض.
  * الأصل: premier-dash bcbd06372 backend/resources/workforce/roles/{commerce,finance,operations}.php
  */
 final class Roles
 {
-    /** ما تقوله كلُّ مهارةٍ لمن يختارها، والوحداتُ التي يلزم المسؤولَ رؤيتُها */
-    public const SKILLS = [
-        'hub_sales_change' => ['label' => 'مقارنة المبيعات بين فترتين', 'modules' => ['fin']],
-        'hub_customers_stopped' => ['label' => 'من توقّف عن الشراء من العملاء', 'modules' => ['fin', 'clients']],
-        'hub_books_debts' => ['label' => 'الذمم المفتوحة وأعمارها', 'modules' => ['fin', 'entries', 'accounts2', 'clients']],
-        'hub_stock_cover' => ['label' => 'ما سينفد من المخزون ومتى', 'modules' => ['fin', 'stock', 'purchases']],
-    ];
+    /** ما تقوله كلُّ مهارةٍ لمن يختارها @return array<string, array{label:string, modules?:list<string>, also?:list<string>}> */
+    public static function skills(): array
+    {
+        static $all = null;
+
+        return $all ??= require resource_path('ai/workforce/skills.php');
+    }
 
     /** `plan`: قراءاتٌ يبدأ بها كلَّ جولة قبل أيِّ نداءٍ مدفوع */
     public const ALL = [
@@ -48,14 +50,23 @@ final class Roles
 
     public static function skill(string $key): string
     {
-        return self::SKILLS[$key]['label'] ?? $key;
+        return self::skills()[$key]['label'] ?? $key;
     }
 
-    /** @param list<string> $skills @return list<string> */
+    /** الوحداتُ التي يلزم المسؤولَ رؤيتُها: ما تطلبه الأداةُ نفسُها وما يلزم فوقه @param list<string> $skills @return list<string> */
     public static function modules(array $skills): array
     {
         $out = [];
-        foreach ($skills as $s) array_push($out, ...(self::SKILLS[$s]['modules'] ?? []));
+        foreach ($skills as $s) array_push($out, ...AskToolRegistry::current()->modules($s), ...(self::skills()[$s]['modules'] ?? []));
+
+        return array_values(array_unique($out));
+    }
+
+    /** ما تقرؤه هويّتُه إن رآه الشخصُ المسؤول: اللازمُ وما تفصّل به المهارة @param list<string> $skills @return list<string> */
+    public static function reads(array $skills): array
+    {
+        $out = self::modules($skills);
+        foreach ($skills as $s) array_push($out, ...(self::skills()[$s]['also'] ?? []));
 
         return array_values(array_unique($out));
     }
