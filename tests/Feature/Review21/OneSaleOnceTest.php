@@ -4,6 +4,7 @@ namespace Tests\Feature\Review21;
 
 use Tests\Concerns\FabricWorld;
 use Tests\Concerns\MoneyOnItsWay;
+use Tests\Concerns\ReadsAPage;
 use Tests\Concerns\ThingsOfTheWorld;
 use Tests\TestCase;
 
@@ -12,6 +13,7 @@ class OneSaleOnceTest extends TestCase
 {
     use FabricWorld;
     use MoneyOnItsWay;
+    use ReadsAPage;
     use SpeaksForTheStores;
     use ThingsOfTheWorld;
 
@@ -47,5 +49,17 @@ class OneSaleOnceTest extends TestCase
         $this->speaks('2026-05-01', '2026-05-15', [$this->shop]);
         $this->speaks('2026-05-16', null, [$this->other]);
         $this->assertSame(['amounts' => ['KWD' => '10.000'], 'orders' => 1, 'missing' => []], $this->figure('2026-05-01', '2026-05-31'));
+    }
+
+    /** المتجرُ يسمّي طلبَ السوق ومبلغُهما لا يتّفق: سؤالٌ ينتظر، والاثنان في المجموع */
+    public function test_الشاشة_تقول_كل_منها_مرة_واحدة_وفيها_طلبان_ينتظران_سؤال_هل_هما_بيع_واحد(): void
+    {
+        $this->sells($this->shop, '1', ['placed_at' => '2026-05-04T09:00:00Z', 'total' => '11', 'refs' => ['marketplace' => 'm1']], seen: '2026-05-05T10:00:00Z');
+        $this->sells($this->other, 'm1', ['placed_at' => '2026-05-04T09:00:00Z', 'total' => '10'], seen: '2026-05-05T10:00:00Z');
+        $this->look($this->ours, 'order');
+        $this->assertCount(1, $this->questions($this->ours));
+        $this->speaks('2026-05-01', null, [$this->shop, $this->other]);
+
+        $this->assertFalse(str_contains($this->words($this->screen('2026-05-01', '2026-05-31')), 'كلٌّ منها مرة واحدة'));
     }
 }

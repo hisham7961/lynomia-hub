@@ -2,9 +2,13 @@
 
 namespace Tests\Feature\Review21;
 
+use App\Models\Connect\ConnectStream;
+use App\Support\Connect\Runs\Covers;
 use App\Support\Fabric\Contracts\Covered;
 use App\Support\Fabric\Contracts\TellsHowFarASourceGoes;
 use App\Support\Fabric\Keep\Retention;
+use App\Support\Platform\BusinessDate;
+use Carbon\CarbonImmutable;
 use Tests\Concerns\FabricWorld;
 use Tests\Concerns\MoneyOnItsWay;
 use Tests\Concerns\ThingsOfTheWorld;
@@ -59,5 +63,16 @@ class WhatWasNotReadTest extends TestCase
         $now = $this->figure('2026-02-01', '2026-02-28');
         $this->assertSame(['KWD' => '7.000'], $now['amounts']);
         $this->assertSame([['المتجر'], false], [$now['missing'], str_contains($this->screen('2026-02-01', '2026-02-10'), self::NOTHING_IS_MISSING)]);
+    }
+
+    /** المحرّكُ يكتب آخرَ اليوم بالثانية (٢٣:٥٩:٥٩)، والرقمُ يسأل عن آخر جزءٍ من مليونٍ فيها. وهنا محرّكُ القراءة نفسُه لا بديلُه */
+    public function test_مايو_قرئ_كله_من_أول_يوم_إلى_آخره_ويقال_إنه_ناقص(): void
+    {
+        [$from, $to] = [CarbonImmutable::parse('2026-05-01', BusinessDate::tz()), CarbonImmutable::parse('2026-05-31', BusinessDate::tz())->endOfDay()];
+        ConnectStream::query()->create(['company_id' => $this->ours->id, 'connect_source_id' => $this->shop->id, 'dataset' => 'orders', 'every_minutes' => 60, 'state' => ConnectStream::WELL, 'covers' => Covers::read(null)->with($from, $to)->kept()]);
+        $this->sells($this->shop, '1', ['placed_at' => '2026-05-04T09:00:00Z', 'total' => '10'], seen: '2026-05-05T10:00:00Z');
+        $this->speaks('2026-01-01', null, [$this->shop]);
+
+        $this->assertSame(['amounts' => ['KWD' => '10.000'], 'orders' => 1, 'missing' => []], $this->figure('2026-05-01', '2026-05-31'));
     }
 }

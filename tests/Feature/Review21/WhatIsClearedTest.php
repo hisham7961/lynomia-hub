@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Review21;
 
+use App\Support\Fabric\Contracts\HoldsFacts;
 use App\Support\Fabric\FactScope;
+use App\Support\Fabric\Keep\Clearing;
 use App\Support\Fabric\Keep\Retention;
 use App\Support\Platform\CompanyFeatures;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\FabricWorld;
 use Tests\Concerns\MoneyOnItsWay;
 use Tests\Concerns\ThingsOfTheWorld;
@@ -73,5 +76,29 @@ class WhatIsClearedTest extends TestCase
 
         $this->artisan('hub:fabric-clear')->assertSuccessful();
         $this->assertNull($this->fact($this->shop, 'orders', '1')?->number);
+    }
+
+    /** الحذفُ شرائحُ من خمسمئة، وكلُّ شريحةٍ تُودع وحدَها. وما ذهب يُكتب في التدقيق بعد آخرها */
+    public function test_حذف_انقطع_بعد_شريحته_الأولى_لا_يقول_التدقيق_ما_ذهب(): void
+    {
+        $this->takeIn($this->shop, 'orders', array_map(fn (int $nth) => $this->order("o{$nth}", '2026-02-10T10:00:00Z', ['placed_at' => '2026-02-10T09:00:00Z']), range(1, 501)));
+        $this->app->make(Retention::class)->choose((string) $this->ours->id, 'orders', 40, 'نحفظ أربعين يوماً', $this->owner);
+        $this->app->bind('test.cut', static fn (): HoldsFacts => new class implements HoldsFacts
+        {
+            public function why(): string
+            {
+                return 'cut';
+            }
+
+            public function among(string $company, string $dataset, array $facts): array
+            {
+                return in_array('o501', array_column($facts, 'key'), true) ? throw new \RuntimeException('انقطع') : [];
+            }
+        });
+        $this->app->tag(['test.cut'], 'fabric.holds');
+        $this->artisan('hub:fabric-clear')->assertFailed();
+
+        $this->assertSame(1, DB::table('fabric_orders')->where('company_id', $this->ours->id)->count());
+        $this->assertSame(500, (int) (json_decode((string) DB::table('audits')->where('action', Clearing::AUDIT_ACTION)->value('after'), true)['facts'] ?? 0));
     }
 }
