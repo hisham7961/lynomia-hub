@@ -68,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|companygroups|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -84,6 +84,10 @@ final class PremierWorld
         // الملفُّ القانوني لشركات العالَم كلِّها: قضاياها ومحاضرُها ومراسلاتُها وراءه
         foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, EntityScope::FEATURE, $c, true, 'مسح');
         $law = $w->law($co, $ids);
+
+        // مجموعةٌ من شركتين من شركات العالَم
+        foreach ($ids['companies'] as $c) CompanyFeatures::set($owner, \App\Support\Group\Groups::FEATURE, $c, true, 'مسح');
+        $group = \App\Support\Group\GroupDesk::start($owner, ['name' => 'مجموعة العالَم', 'head' => $co, 'members' => [$ids['companies'][1]], 'from' => '2026-01-01', 'basis' => 'أغلبُ الأصوات']);
 
         // المرآة
         $w->src = $w->source($w->co, 'KWD');
@@ -253,6 +257,7 @@ final class PremierWorld
             'sources.quality' => ["/source-quality?$c"], 'sources.months' => $say("/source-quality/months?$c&figure=%s", array_keys(\App\Support\Sources\SourceMonths::FIGURES)),
             'companybooks.audit' => $say("/company-books/audit?$c&state=%s", array_keys(\App\Support\Insights\Books\Audit\BooksFindings::STATES)), 'companybooks.finding' => ["/company-books/audit/$finding"],
             'companychanges.index' => ["/company-changes?$c"], 'companychanges.show' => $say("/company-changes/one?$c&what=%s", array_keys(ChangeCatalogue::ALL)),
+            'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],
             'closing.index' => ["/finance-closing?$c"], 'mobile.ops.closing' => ["$m/closing?$c"], 'mobile.ops.exchange_rates' => ["$m/exchange-rates"],
             'pricing' => ['/pricing', "/pricing?view=orders&$c&period=custom&from=2026-05-01&to=2026-08-31"],
             'companybooks.kinds' => ["/company-books/kinds?$c", "/company-books/kinds?$c&side=income"], 'mobile.ops.books.kinds' => ["$m/books/kinds?$c"],

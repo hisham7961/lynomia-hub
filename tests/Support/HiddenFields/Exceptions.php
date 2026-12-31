@@ -83,6 +83,7 @@ final class Exceptions
             'security.findings', 'security.finding', 'security.identity', 'security.privileged', 'security.sessions', 'security.devices', 'security.ips', 'alerts.center',
         ],
         'أيّامٌ وأسماءُ من وقّع من جدول الإقفال، لا مبلغَ فيها ولا حقلَ وحدة' => ['closing.index', 'mobile.ops.closing'],
+        'أعضاءُ المجموعة بأيّامهم من جدولها، واسمُ الشركة محجوبٌ بحقله (`Groups::names`)' => ['companygroups.index', 'companygroups.show'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'companybooks.kinds', 'mobile.ops.books.kinds', 'sources.months', 'mobile.ops.sources.months', 'companybooks.finding', 'mobile.ops.books.audit.finding', 'companychanges.show',
