@@ -7,12 +7,17 @@ use App\Models\AiProfile;
 use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
+use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiChat;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Minimiser;
+use App\Support\Ai\Privacy\OutboundPolicy;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiRouteRun;
 use App\Support\Ai\Routing\AiRouting;
 
@@ -31,6 +36,9 @@ use App\Support\Ai\Routing\AiRouting;
  *  · **سقفُ المخرَج بعد تضييقِ السياسة** — والأشدُّ يفوز (`min` لا `max`).
  *  · **رحلةٌ واحدةٌ عبر سلسلةِ الغرض** (`AiRouteRun`) — إعادةٌ واحتياطٌ وتهدئةُ مزوّد.
  *  · **ولا نومَ في مسارٍ متزامن** — مهلةٌ أطولُ من `MAX_SYNC_DELAY` تُحوَّل قراراً.
+ *  · **ودرجةُ ما يُرسَل تحت سقف المزوّد** (`OutboundPolicy`) — وإلا يُختار غيرُه أو يُرفَض قبل الاتصال.
+ *    والدرجةُ تُقاس هنا لكلِّ ميزة (`grade`)، فلا تفلت منها ميزةٌ نسيت أن تعلن.
+ *  · **والأسماءُ رموزٌ في الطريق إن طُلب ذلك** (`Minimiser`) — تعود في الردّ، فلا ترى ميزةٌ رمزاً.
  *
  * وما لا يعرفه هذا الصنفُ عمداً: **معنى الردّ**. يُعيد متنَ البوّابةِ كما هو
  * (`['ok' => true, 'data' => …]`) أو رمزَ إخفاقٍ مصنَّفاً (`AskFailures`)، والميزةُ
@@ -59,13 +67,29 @@ final class GovernedCompletion
     /** آخرُ منعٍ كان لشركةِ البندِ وحدَها؟ */
     private bool $companyOnly = false;
 
+    /** درجةُ آخرِ نداء. تبدأ بدرجة الميزة نفسِها */
+    private string $level;
+
+    /** ما أعلنه صاحبُ النداء التالي عمّا يحمله (`carrying`). و`null`: لم يُعلن */
+    private ?string $declared = null;
+
+    /** رموزُ هذا الطلب، والرمزُ واحدٌ لصاحبه في خطواته كلِّها (C-014) */
+    private ?Minimiser $names;
+
+    /** ورموزُ أرقامِ جولةٍ لا يحمل مزوّدٌ لها «مقيداً» */
+    private ?Minimiser $numbers = null;
+
     private function __construct(
         private AiRouteRun $run,
         private array $gov,
         private int $maxCalls,
         private int $maxOutput,
+        private string $feature,
+        private bool $unattended,
     ) {
         $this->baseCompany = $gov['company_id'] ?? null;
+        $this->level = Sensitivity::feature($feature);
+        $this->names = Minimiser::forRequest();
     }
 
     /**
@@ -108,7 +132,8 @@ final class GovernedCompletion
         $admit = self::admitProbe($model, $inTok, $maxOutput);
         if (! $admit['ok']) return ['blocked' => (string) $admit['why'], 'res' => null];
 
-        $res   = AiChat::complete(['model' => (string) $model->litellm_model_name] + $body, $maxOutput);
+        $res   = AiChat::complete(['model' => (string) $model->litellm_model_name] + $body, $maxOutput, $admit['event']->call_id);
+        AiBreaker::heard(AiBreaker::answered($res), $admit['trial']);
         $price = (array) ($model->pricing ?? []);
         if (! $res['sent']) {
             AiGovernance::abandon($admit['event'], $admit['holds'], (string) $res['failure']);
@@ -131,13 +156,16 @@ final class GovernedCompletion
      */
     public static function testCredential(AiModel $model, array $params, string $mode): array
     {
+        // مسارُ الإدارة لا يأخذ معرّفَ نداء، فلا كلفةَ تُطابَق به بعد
         $admit = self::admitProbe($model, 20, match ($mode) { 'embedding' => 1, default => 16 },
-            in_array($mode, ['chat', 'completion', 'embedding'], true));
+            in_array($mode, ['chat', 'completion', 'embedding'], true), false);
         if (! $admit['ok']) return ['blocked' => (string) $admit['why'], 'res' => null];
 
         $t0  = microtime(true);
         $res = LiteLlmAdmin::testConnection($params, $mode, true);
         $ms  = (int) round((microtime(true) - $t0) * 1000);
+        // مسارُ الإدارة لا يفرّق انقطاعاً عن رفضٍ عندنا: يشهد لها إن ردّت ولا يشهد عليها
+        AiBreaker::heard($res['code'] !== null && $res['code'] < 500 ? true : null, $admit['trial']);
 
         if ($res['ok']) AiGovernance::settleOk($admit['event'], $admit['holds'], [], [], $ms, $res['code']);
         else AiGovernance::settleFailed($admit['event'], $admit['holds'], AskFailures::PROVIDER_FAILURE, null, $res['code'], $ms);
@@ -145,33 +173,97 @@ final class GovernedCompletion
         return ['blocked' => null, 'res' => $res];
     }
 
-    private static function admitProbe(AiModel $model, int $inTok, int $outTok, bool $priced = true): array
+    private static function admitProbe(AiModel $model, int $inTok, int $outTok, bool $priced = true, bool $call = true): array
     {
         if (! AiGateway::enabled()) return ['ok' => false, 'why' => AiGateway::whyNotReady()];
+        if (($why = OutboundPolicy::refuses($model, Sensitivity::feature('probe'))) !== null) return ['ok' => false, 'why' => $why];
+
+        $pass = AiBreaker::enter();
+        if (! $pass['pass']) return ['ok' => false, 'why' => AskFailures::message(AskFailures::GATEWAY_PAUSED)];
 
         $gov = ['hub_allowed' => true] + AiGovernance::context(auth()->user(), 'probe', 'probe');
+        $admit = AiGovernance::admit($gov, $model, $priced ? AiCost::estimate((array) ($model->pricing ?? []), $inTok, $outTok) : null,
+            $inTok + $outTok, ['call' => $call], false);
+        if (! $admit['ok']) AiBreaker::release($pass['trial']);
 
-        return AiGovernance::admit($gov, $model, $priced ? AiCost::estimate((array) ($model->pricing ?? []), $inTok, $outTok) : null,
-            $inTok + $outTok, [], false);
+        return $admit + ['trial' => $pass['trial']];
     }
 
     /**
      * **يفتح رحلةً واحدةً للطلبِ المنطقيِّ كلِّه.**
      *
      * @param  array  $gov   سياقُ `AiGovernance::context(...)` — أو `[]` في اختباراتِ عقدٍ بلا مستخدم
-     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float}  $opts
+     * @param  array{feature: string, max_calls: int, max_output: int, in_tokens?: int, ceiling?: ?float, unattended?: bool}  $opts
+     *         `unattended`: جولةٌ لا ينتظر جوابَها أحد (`grade`)
      */
     public static function open(AiProfile $profile, array $gov, array $opts): self
     {
+        // الميزةُ باسمها الدقيق (`gov`) لا بغرضها: ميزاتٌ عدّة تتشارك غرضاً ولا تحمل الدرجةَ نفسَها
+        $feature = (string) ($gov['feature'] ?? $opts['feature']);
         $run = AiRouteRun::for($profile, [
             'ceiling'    => $opts['ceiling'] ?? null,
             'in_tokens'  => (int) ($opts['in_tokens'] ?? 0),
             'out_tokens' => (int) $opts['max_output'],
             'feature'    => (string) $opts['feature'],
-            'gate'       => $gov === [] ? null : AiGovernance::gateFor($gov),
+            'gate'       => self::gate($gov, Sensitivity::feature($feature)),
         ]);
 
-        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output']);
+        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false));
+    }
+
+    /** الحاكمُ عند كلِّ نموذج: السياسةُ أوّلاً، ثم سقفُ المزوّد لدرجة ما يُرسَل (`AiRouteRun::refusal`) */
+    private static function gate(array $gov, string $level): \Closure
+    {
+        $policy = $gov === [] ? null : AiGovernance::gateFor($gov);
+
+        return static fn (AiModel $m): bool|string => $policy !== null && ! $policy($m) ? false : (OutboundPolicy::refuses($m, $level) ?? true);
+    }
+
+    /**
+     * **درجةُ ما يحمله النداءُ التالي** (C-013): درجةُ ما قرأته الميزةُ لهذا النداء، بحقوله (`Sensitivity::of`).
+     * تعيينٌ لا تراكم، ولنداءٍ واحد: بندٌ أدنى بعد بندٍ مقيدٍ يعود إلى النموذج الأوّل، ولا يمرّ بندٌ بإعلان ما قبله.
+     */
+    public function carrying(string $level): self
+    {
+        $this->weigh($this->declared = $level);
+
+        return $this;
+    }
+
+    private function weigh(string $level): void
+    {
+        $level = Classification::highest(Sensitivity::feature($this->feature), $level);
+        if ($level !== $this->level) $this->run->regate(self::gate($this->gov, $this->level = $level));
+    }
+
+    /**
+     * **البابُ الواحدُ لدرجة ما يخرج** (C-013): أعلى ثلاث، درجةُ الميزة وما أعلنه صاحبُ النداء وما في النصِّ نفسِه من رقمِ شخص.
+     * ومن لم يُعلن فنداؤه «مقيد»: النصُّ يُظهر هاتفاً ولا يُظهر أن 2375 راتب، فنسيانُ الإعلان رفضٌ يُرى لا إرسالٌ يُنسى.
+     *
+     * ويعيد من يُخفي الأرقامَ الشخصيةَ إن لزم إخفاؤها: لجولةٍ لا ينتظرها أحد، حين لا يحمل مزوّدٌ لها «مقيداً» ولا شيءَ يرفعها
+     * إليه غيرُ تلك الأرقام. تقريرٌ يوميٌّ فيه هاتفٌ واحدٌ لا يحبس تقاريرَ الفريق. والرقمُ يعود في الجواب، والتدقيقُ يقول ما جرى.
+     */
+    private function grade(mixed $texts): ?Minimiser
+    {
+        [$level, $this->declared] = [$this->declared ?? Classification::RESTRICTED, null];
+        if (! Sensitivity::anyPersonal($texts)) {
+            $this->weigh($level);
+
+            return null;
+        }
+        if (! $this->unattended || $this->names !== null || Classification::highest(Sensitivity::feature($this->feature), $level) === Classification::RESTRICTED
+            || $this->run->anyGoverned(self::gate($this->gov, Classification::RESTRICTED))) {
+            $this->weigh(Classification::RESTRICTED);
+
+            return null;
+        }
+        $this->weigh($level);
+        if ($this->numbers === null) {
+            hub_audit(OutboundPolicy::HID, AiProfile::MODULE, null, Sensitivity::FEATURES[$this->feature] ?? $this->feature, ['after' => ['feature' => $this->feature,
+                'why' => 'لا مزوّدَ لهذه الجولة يستقبل «مقيد»، فخرجت الهواتفُ والهوياتُ ونحوُها رموزاً، وعادت في الجواب']]);
+        }
+
+        return $this->numbers ??= Minimiser::ofNumbers();
     }
 
     /**
@@ -200,7 +292,7 @@ final class GovernedCompletion
         $this->gov['company_id'] = $id ?? $this->baseCompany;
         $verdict = AiPolicy::evaluate($this->gov);
         if ($verdict['allowed']) $this->gov['limits'] = (array) $verdict['limits'];
-        $this->run->regate(AiGovernance::gateFor($this->gov));
+        $this->run->regate(self::gate($this->gov, $this->level));
 
         return $this;
     }
@@ -212,14 +304,20 @@ final class GovernedCompletion
     public function stopsBatch(string $code): bool
     {
         if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return false;
+        // بندٌ يحمل أكثرَ من ميزته، ودرجةُ الميزة نفسُها محمولة: ما بعده يمضي
+        if ($code === AskFailures::ABOVE_CEILING && $this->level !== ($own = Sensitivity::feature($this->feature)) && $this->run->anyGoverned(self::gate($this->gov, $own))) return false;
 
-        return ! ($this->companyOnly && in_array($code, [AskFailures::POLICY_DENIED, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED], true));
+        return ! ($this->companyOnly && in_array($code, [AskFailures::POLICY_DENIED, AskFailures::ABOVE_CEILING, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED], true));
     }
 
-    /** لماذا أُغلقت؟ منعُ سياسةٍ لكلِّ نموذجٍ لا يُقال «عطلُ مزوّد» */
+    /** لماذا أُغلقت؟ منعُ سياسةٍ لكلِّ نموذجٍ لا يُقال «عطلُ مزوّد»، ولا السقفُ «سياسة» */
     public function closedCode(): string
     {
-        return $this->run->denied() ? AskFailures::POLICY_DENIED : ($this->lastFailure ?? AskFailures::PROVIDER_FAILURE);
+        return match (true) {
+            $this->run->aboveCeiling() => AskFailures::ABOVE_CEILING,
+            $this->run->denied() => AskFailures::POLICY_DENIED,
+            default => $this->lastFailure ?? AskFailures::PROVIDER_FAILURE,
+        };
     }
 
     /**
@@ -232,7 +330,13 @@ final class GovernedCompletion
      */
     public function call(array $payload, int $inputChars): array
     {
-        return $this->loop($payload, $inputChars, false);
+        if ($this->names !== null) $payload = $this->names->leaving($payload);
+        $hide = $this->grade($payload['messages'] ?? []);
+        if ($hide !== null) $payload = $hide->leaving($payload);
+        $res = $this->loop($payload, $inputChars, false);
+        $back = $hide ?? $this->names;
+
+        return $res['ok'] && $back !== null ? ['data' => $back->returning($res['data'])] + $res : $res;
     }
 
     /**
@@ -244,6 +348,9 @@ final class GovernedCompletion
      */
     public function embed(array $texts, int $inputChars): array
     {
+        $texts = $this->names?->blanked($texts) ?? $texts;
+        $texts = $this->grade($texts)?->blanked($texts) ?? $texts;
+
         return $this->loop(['input' => array_values($texts)], $inputChars, true);
     }
 
@@ -266,11 +373,19 @@ final class GovernedCompletion
             }
 
             $model = $this->run->model();
+            // السقفُ يُقرأ الآن لا عند الفتح: جولةٌ طويلةٌ قد يُخفَض سقفُ مزوّدِها في وسطها
+            if ($model !== null && OutboundPolicy::refuses($model, $this->level) !== null) {
+                $model = $this->run->regate(self::gate($this->gov, $this->level))->model();
+            }
             if ($model === null) {
                 $this->companyOnly = $this->run->denied() && $this->allowedWithoutCompany(null);
 
                 return $this->fail($this->closedCode());
             }
+
+            // البوّابةُ كلُّها متوقّفة؟ يُسأل قبل الحجز: لا صفَّ في الدفتر ولا نداءَ ولا انتظار (C-010)
+            $pass = AiBreaker::enter();
+            if (! $pass['pass']) return $this->fail($this->lastFailure = AskFailures::GATEWAY_PAUSED);
 
             // التضمينُ لا مخرَجَ رمزيَّ له — يُقدَّر بمدخله وحدَه
             $outCap = $embed ? 1 : $this->outputCap();
@@ -280,6 +395,7 @@ final class GovernedCompletion
             $admit = $this->admit($model, $outCap, $inputChars);
 
             if (! $admit['ok']) {
+                AiBreaker::release($pass['trial']);
                 $this->companyOnly = ($admit['scope'] ?? null) === 'company'
                     || ($admit['code'] === AskFailures::POLICY_DENIED && $this->allowedWithoutCompany($model));
 
@@ -289,21 +405,24 @@ final class GovernedCompletion
             $t0 = microtime(true);
             $this->calls++;
             // ترتيبُ المفاتيحِ كما كان حرفيّاً: `model` أوّلاً و`max_tokens` آخراً
+            $id  = $admit['event']?->call_id;
             $res = $embed
-                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload)
+                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload, $id)
                 : AiChat::complete(
                     ['model' => (string) $model->litellm_model_name] + $payload + ['max_tokens' => $outCap],
-                    $outCap,
+                    $outCap, $id,
                 );
 
             $ms = (int) ($res['ms'] ?? round((microtime(true) - $t0) * 1000));
             $this->lastUsage = $res['usage'] ?: $this->lastUsage;
+            $answered = AiBreaker::answered($res);
+            AiBreaker::heard($answered, $pass['trial']);
 
             if ($res['ok']) {
                 if ($admit['event'] !== null) {
                     AiGovernance::settleOk($admit['event'], $admit['holds'],
                         (array) $res['usage'], (array) ($model->pricing ?? []), $ms, $res['status'],
-                        AiChat::shape((array) $res['data']) + ['max_output' => $outCap]);
+                        AiChat::shape((array) $res['data']) + ['max_output' => $outCap, 'call' => $res['call_id']]);
                     $this->lastEventId = (string) $admit['event']->id;
                 }
 
@@ -323,7 +442,7 @@ final class GovernedCompletion
                     AiGovernance::settleFailed($admit['event'], $admit['holds'],
                         (string) $res['failure'], (string) $res['cause'], $res['status'], $ms,
                         (array) $res['usage'], (array) ($model->pricing ?? []),
-                        AiChat::shape((array) ($res['data'] ?? [])) + ['max_output' => $outCap]);
+                        AiChat::shape((array) ($res['data'] ?? [])) + ['max_output' => $outCap, 'call' => $res['call_id']]);
                 }
 
                 $this->lastEventId = (string) $admit['event']->id;
@@ -335,7 +454,10 @@ final class GovernedCompletion
                 'code'        => $res['status'],
                 'body'        => (string) $res['error'],
                 'retry_after' => $res['retry_after'],
+                'gateway'     => $answered === false,
             ]);
+            // هذا الإخفاقُ أوقف الإرسالَ أو أخفقت به التجربة: لا إعادةَ ولا احتياطَ عبر البوّابة نفسِها
+            if ($answered === false && AiBreaker::nextAt() !== null) return $this->fail($this->lastFailure = AskFailures::GATEWAY_PAUSED);
 
             // ④ ولا نومَ طويلٌ في مسارٍ متزامن
             if ($decision['action'] === 'retry') {
@@ -345,14 +467,14 @@ final class GovernedCompletion
                     // مزوّدٌ طلب أن نصبر عليه أخبرَنا أنّه لن يخدمنا الآن — فيُحسَب
                     // عليه إخفاقٌ ثانٍ فتُعجَّل تهدئتُه، ويُستأنَف القرارُ بلا انتظار
                     $decision = $this->run->fail([
-                        'code' => $res['status'], 'body' => (string) $res['error'],
+                        'code' => $res['status'], 'body' => (string) $res['error'], 'gateway' => $answered === false,
                     ]);
 
                     // وإعادةٌ ثانيةٌ تُطلَب رغم ذلك تُعامَل توقّفاً — لا حلقةَ بلا نداء
                     if ($decision['action'] === 'retry') {
                         return $this->fail($this->lastFailure);
                     }
-                } elseif ($delay > 0) {
+                } elseif ($delay > 0 && $this->calls < $this->maxCalls) {   // لا انتظارَ لنداءٍ لن يقع
                     usleep($delay * 1_000_000);
                 }
             }
@@ -420,7 +542,7 @@ final class GovernedCompletion
         $gov = ['company_id' => null] + $this->gov;
 
         return $model === null
-            ? $this->run->anyGoverned(AiGovernance::gateFor($gov))
+            ? $this->run->anyGoverned(self::gate($gov, $this->level))
             : AiGovernance::admitModel($gov, $model)['ok'];
     }
 

@@ -5,6 +5,8 @@ namespace App\Support\Ai\Catalog;
 use App\Models\AiProvider;
 use Illuminate\Support\Str;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Platform\Redactor;
 
 /**
@@ -44,6 +46,9 @@ final class AiProviders
 {
     /** الحالاتُ الثلاثُ — مفرداتُ `AiCatalog::secretState` نفسُها، لا مفرداتٌ ثانية */
     public const STATES = ['missing', 'configured', 'verified'];
+
+    /** فعلُ التدقيق عند تغيير السقف */
+    public const CEILING = 'تعديل ما يستقبله مزوّد ذكاء';
 
     /** شكلُ الجواب الموحَّد — كشكلِ `LiteLlmAdmin::SHAPE` فلا شكلَ يُخترَع */
     public const SHAPE = ['ok', 'provider', 'error'];
@@ -100,10 +105,14 @@ final class AiProviders
      * **إضافةُ مزوّدٍ وإنشاءُ اعتمادِه** — الخطوةُ الوحيدةُ التي يعبرها سرٌّ أوّلَ مرّة.
      *
      * @param  array<string,mixed>  $input  مُدخَلُ النموذجِ بمفاتيحِ الكتالوج
+     * @param  string|null  $ceiling  أعلى درجةٍ تُرسَل إليه (C-013)، والشاشةُ تطلبها. و`null` «لم يُحدَّد»: يستقبل كلَّ شيء
      * @return array{ok: bool, provider: ?AiProvider, error: ?string}
      */
-    public static function add(string $catalogKey, string $label, array $input): array
+    public static function add(string $catalogKey, string $label, array $input, ?string $ceiling = null, bool $local = false): array
     {
+        if ($ceiling !== null && ! Classification::known($ceiling)) return self::fail('درجةٌ غيرُ معروفة');
+        if (($ceiling !== null || $local) && ! OutboundPolicy::ready()) return self::fail(OutboundPolicy::LATE);
+
         if (! AiCatalog::exists($catalogKey)) {
             return self::fail('مزوّدٌ غيرُ معروفٍ في الكتالوج');
         }
@@ -136,11 +145,13 @@ final class AiProviders
             'health'           => 'UNKNOWN',
             'created_by'       => auth()->id(),
             'updated_by'       => auth()->id(),
-        ]);
+        ] + (OutboundPolicy::ready() ? ['max_classification' => $ceiling, 'is_local' => $local] : []));
 
         self::trace('إضافة مزوّد ذكاء', $provider, [
             'catalog_key'     => $catalogKey,
             'credential_name' => $name,
+            'ceiling'         => $ceiling,
+            'local'           => $local,
             'fields'          => array_keys($split['credential']),          // **الأسماءُ لا القيم**
             'secret_digest'   => self::digest($catalogKey, $split['credential']),
         ]);
@@ -265,6 +276,24 @@ final class AiProviders
         $provider->forceFill(['enabled' => $on, 'updated_by' => auth()->id()])->save();
 
         self::trace($on ? 'تشغيل مزوّد ذكاء' : 'إطفاء مزوّد ذكاء', $provider, ['enabled' => $on]);
+
+        return ['ok' => true, 'provider' => $provider, 'error' => null];
+    }
+
+    /**
+     * أعلى درجةٍ تُرسَل إلى هذا المزوّد، وهل يعمل داخل الشركة (C-013). `null` يعيده إلى «لم يُحدَّد».
+     *
+     * @return array{ok: bool, provider: ?AiProvider, error: ?string}
+     */
+    public static function setCeiling(AiProvider $provider, ?string $ceiling, bool $local): array
+    {
+        if ($ceiling !== null && ! Classification::known($ceiling)) return self::fail('درجةٌ غيرُ معروفة');
+        if (! OutboundPolicy::ready()) return self::fail(OutboundPolicy::LATE);
+
+        $before = ['ceiling' => $provider->max_classification, 'local' => (bool) $provider->is_local];
+        $provider->forceFill(['max_classification' => $ceiling, 'is_local' => $local, 'updated_by' => auth()->id()])->save();
+
+        self::trace(self::CEILING, $provider, ['ceiling' => $ceiling, 'local' => $local, 'before' => $before]);
 
         return ['ok' => true, 'provider' => $provider, 'error' => null];
     }

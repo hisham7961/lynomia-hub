@@ -11,6 +11,7 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Assist\DraftAssistant;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Proposals\ActionProposal;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Routing\AiPurposes;
@@ -76,7 +77,7 @@ class ContractDuties implements ActionProposal
         $auth = $profile === null ? ['ok' => false, 'code' => AskFailures::MODEL_UNAVAILABLE] : GovernedCompletion::authorize($u, $profile, AiPurposes::ASSIST, 'duties:' . Str::uuid());
         if (! $auth['ok'] || $profile === null) return ['ok' => false, 'message' => AskFailures::message((string) $auth['code'])];
         $gc = GovernedCompletion::open($profile, $auth['gov'], ['feature' => AiPurposes::ASSIST, 'max_calls' => 1, 'max_output' => 2000, 'in_tokens' => 7000])->forCompany((string) $c->company_id);
-        $res = FollowUp::call($gc, self::SYSTEM, ['contract' => FollowUp::clip($text['text'], self::CHARS)]);
+        $res = FollowUp::call($gc->carrying(Classification::CONFIDENTIAL), self::SYSTEM, ['contract' => FollowUp::clip($text['text'], self::CHARS)]);
         if (! $res['ok']) return ['ok' => false, 'message' => AskFailures::message($res['code'])];
 
         $items = self::proven((array) ($res['json']['items'] ?? []), $text['text']);

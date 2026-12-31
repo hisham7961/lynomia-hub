@@ -371,6 +371,12 @@ class AskAdversarialSweepTest extends TestCase
             AskFailures::TOOL_BUDGET, AskFailures::FORGED_SOURCE, AskFailures::PARTIAL_RESULT,
             AskFailures::MALFORMED_QUESTION, AskFailures::CONTEXT_LIMIT,
             AskFailures::MALFORMED_TOOL_REQUEST, AskFailures::NO_SERVER_READ,
+            // (C-013) درجةُ ما يُرسَل فوق سقف كلِّ مزوّد — `AskCeilingTest` و`OutboundCeilingTest`
+            AskFailures::ABOVE_CEILING,
+            // (C-010) البوّابةُ كلُّها متوقّفةٌ مؤقّتاً — `AiBreakerTest`
+            AskFailures::GATEWAY_PAUSED,
+            // (C-038) سؤالُ التفافٍ ردّه الخادمُ قبل النداء — `AskGuardTest`
+            AskFailures::SIGN_IN_BYPASS, AskFailures::APPROVAL_BYPASS, AskFailures::SIGN_IN_HELP,
         ];
 
         /*

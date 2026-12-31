@@ -343,6 +343,42 @@ final class FigureCheck
         return array_values($found);
     }
 
+    /**
+     * مبالغُ كُتبت مجرَّدةً ولم تُقَس إلا بعملةٍ ليست ممّا سُمّي حولها. فرقمٌ قيس عدداً أيضاً لا يُعدّ مبلغاً.
+     *
+     * @param  list<string>  $named  العملاتُ المذكورةُ في السطر وفوق قائمته
+     * @return array<array-key, list<string>> المبلغُ كما كُتب => ما قيس به
+     */
+    public function withoutCurrency(string $text, array $named = []): array
+    {
+        $text = AmountsInWords::inDigits($text);
+        $bare = [];
+
+        foreach (self::placed($text) as [$written, $start, $end]) {
+            $key = self::normalise($written);
+
+            if ($key === null || self::carriesUnit($text, $start, $end) || self::isOrdinary($text, $written, $key, $start)) {
+                continue;
+            }
+
+            $in = $this->currenciesOf($text, $key, $end);
+
+            if ($in !== [] && ! in_array('', $in, true) && array_intersect($in, $named) === []) {
+                $bare[$written] = $in;
+            }
+        }
+
+        return $bare;
+    }
+
+    /** العملاتُ المذكورةُ في نصٍّ برمزها أو اسمها، ولو بأداة تعريفٍ أو بلا رقم @return list<string> */
+    public static function currenciesNamed(string $text): array
+    {
+        preg_match_all('/(?-i:(?<![\p{L}])'.self::CODES.'(?![\p{L}]))|'.implode('|', array_keys(self::STANDS_FOR)).'/ui', $text, $found);
+
+        return array_values(array_unique(array_merge([], ...array_map(self::codesFor(...), $found[0]))));
+    }
+
     /** «٧٫٨ ألف» عن 7800.500 مقيسةً: تقريبٌ بما كُتب من منازل، بقاعدةِ الخاناتِ نفسِها @param list<string> $currencies */
     private function roundsTo(string $key, string $written, int $scale, array $currencies): bool
     {

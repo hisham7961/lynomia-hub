@@ -9,9 +9,12 @@ use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Kpi\KpiInsights;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Insights\ActionCenter;
 use App\Support\Insights\KpiCentre;
 use App\Support\Platform\SchemaCache;
@@ -104,9 +107,9 @@ final class ExecBrief
         if (! $auth['ok']) return self::fail($u, (string) ($auth['code'] ?: AskFailures::POLICY_DENIED));
         $gov = $auth['gov'];
         $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
-        $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000]);
+        $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 900, 'in_tokens' => 4000, 'unattended' => true]);
 
-        $res = FollowUp::call($gc, self::SYSTEM, ['signals' => $items, 'ai' => $ai]);
+        $res = FollowUp::call($gc->carrying(self::level(array_slice($signals, 0, self::MAX_SIGNALS))), self::SYSTEM, ['signals' => $items, 'ai' => $ai]);
         if (! $res['ok']) return self::fail($u, (string) $res['code']);
 
         $picked = [];
@@ -115,8 +118,9 @@ final class ExecBrief
             $sig = is_numeric($it['n'] ?? null) ? ($signals[(int) $it['n'] - 1] ?? null) : null;
             $title = AuditorAi::str($it['title'], 160);
             if ($title === '') continue;
-            $picked[] = ['title' => $title, 'why' => AuditorAi::str($it['why'] ?? '', 300), 'decision' => AuditorAi::str($it['decision'] ?? '', 300),
-                'sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig)];
+            $said = ['title' => $title, 'why' => AuditorAi::str($it['why'] ?? '', 300), 'decision' => AuditorAi::str($it['decision'] ?? '', 300)];
+            $picked[] = $said + ['sev' => (string) ($sig['sev'] ?? ''), 'url' => self::url($sig),
+                'notes' => [...($sig === null ? ['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.'] : []), ...CheckList::notes(implode("\n", $said), ['signals' => $items, 'ai' => $ai])]];
         }
         if ($picked === []) return self::fail($u, AskFailures::MALFORMED_MODEL_RESPONSE);
 
@@ -160,6 +164,13 @@ final class ExecBrief
         }
 
         return [$signals, $ai];
+    }
+
+    /** إشارةٌ عن شخصٍ أو راتبٍ (إجازة، إقامة، عقد عمل، راتبٌ في مصروف) ترفع درجةَ الموجز كلِّه @param list<array<string, mixed>> $signals */
+    private static function level(array $signals): string
+    {
+        return Sensitivity::raised(array_map(fn ($s) => [(string) ($s['module'] ?? ''), (string) ($s['record_id'] ?? '')], $signals)) ? Classification::RESTRICTED
+            : Classification::highest(Classification::CONFIDENTIAL, ...array_map(fn ($s) => Sensitivity::about((string) ($s['module'] ?? '')), $signals));
     }
 
     /** رابطُ البند من إشارته — لا من النموذج */

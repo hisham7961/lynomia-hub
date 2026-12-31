@@ -20,6 +20,8 @@ use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Routing\AiRouting;
 use App\Support\Ai\Verify\AnswerFigures;
+use App\Support\Ai\Verify\Checks\CheckList;
+use App\Support\Ai\Verify\Checks\Made;
 use App\Support\Platform\Redactor;
 use Illuminate\Support\Collection;
 
@@ -86,7 +88,7 @@ final class Mind
         $auth = GovernedCompletion::authorize($as, $profile, AiPurposes::WORKFORCE, $run->id);
         if (! $auth['ok']) return ['ok' => false, 'rest' => false, 'why' => self::word((string) $auth['code'])];
         $gc = GovernedCompletion::open($profile, ['request_id' => $step->id, 'company_id' => (string) $d->company_id] + $auth['gov'],
-            ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in])->forCompany((string) $d->company_id);
+            ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in])->forCompany((string) $d->company_id)->carrying($ctx->level());
         $res = $gc->call(['messages' => $messages, 'temperature' => 0], $chars);
 
         if (! $res['ok']) {
@@ -94,7 +96,7 @@ final class Mind
             // ما يخصّ هذا الردَّ وحدَه يُعاد بجملةٍ تقول ما نقص، ولا يُوقف الجولة
             if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return ['ok' => true, 'said' => ['act' => 'bad', 'tell' => 'ردك السابق لم يُقرأ. أعد كائن JSON واحداً قصيراً.']];
 
-            return ['ok' => false, 'rest' => ! in_array($code, [AskFailures::POLICY_DENIED, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED, AskFailures::CONTEXT_LIMIT, AskFailures::PROVIDER_CREDITS], true), 'why' => self::word($code)];
+            return ['ok' => false, 'rest' => ! in_array($code, [AskFailures::POLICY_DENIED, AskFailures::ABOVE_CEILING, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED, AskFailures::CONTEXT_LIMIT, AskFailures::PROVIDER_CREDITS], true), 'why' => self::word($code)];
         }
         $content = $res['data']['choices'][0]['message']['content'] ?? '';
 
@@ -124,34 +126,37 @@ final class Mind
         // القياسُ ممّا قرأه الخادمُ وحدَه: رقمٌ كتبه إنسانٌ في المهمّة أو في سبب الإعادة ليس مصدراً
         $check = new AnswerFigures($ctx->readings(), '');
         $wrong = $check->unsupported($text);
+        $faults = fn (string $t) => CheckList::of(new Made($t, $ctx->readings(), self::gaps($ctx)));
+        $tell = array_filter(array_column($faults($text), 'tell'));
         preg_match_all('/\[#(\d{1,3})\]/u', $text, $cites);
         $forged = array_filter($cites[1], fn (string $n) => ! $ctx->isKnownSource((int) $n));
         $again = $steps->contains(fn (AiRunStep $s) => ($s->result['act'] ?? null) === 'fix');
-        if (! $again && ($wrong !== [] || $forged !== [] || $cites[1] === [])) {
-            return ['act' => 'fix', 'tell' => match (true) {
-                $wrong !== [] => 'في مسودتك أرقام لم ترد فيما قرأت: ' . mb_substr(implode('، ', array_slice($wrong, 0, 8)), 0, 200) . '. أعد كتابتها بما قرأته وحده.',
-                default => 'اذكر مصدر كل قول بصيغة [#رقم المصدر] من المصادر المعطاة وحدها.',
-            }];
+        if (! $again && ($tell !== [] || $forged !== [] || $cites[1] === [])) {
+            return ['act' => 'fix', 'tell' => $tell !== [] ? implode(' ', $tell) : 'اذكر مصدر كل قول بصيغة [#رقم المصدر] من المصادر المعطاة وحدها.'];
         }
-        $caveat = [];
-        if ($wrong !== []) {
-            $text = $check->without($text);
-            if ($text === null) return ['act' => 'bad', 'tell' => 'لم يبق في المسودة قول له قياس.'];
-            $caveat[] = 'حُذفت منها جمل فيها أرقام لم تُقَس.';
-        }
+        if ($wrong !== [] && ($text = $check->without($text)) === null) return ['act' => 'bad', 'tell' => 'لم يبق في المسودة قول له قياس.'];
+        // ما بقي بعد الحذف وبعد الإعادة، والأهمُّ أوّلاً لأن السطرَ محدود
+        $caveat = array_column($faults($text), 'note');
+        if ($wrong !== []) $caveat[] = 'حُذفت منها جمل فيها أرقام لم تُقَس.';
         if ($forged !== []) {
             $text = (string) preg_replace_callback('/\s?\[#(\d{1,3})\]/u', fn (array $m) => $ctx->isKnownSource((int) $m[1]) ? $m[0] : '', $text);
             $caveat[] = 'حُذفت منها مراجع لم يقرأها.';
         }
         [$text, $bare] = self::marked($text);
         if ($bare > 0) $caveat[] = preg_match('/\[#\d{1,3}\]/u', $text) === 1 ? 'فيها أقوال بلا مصدر، وكل منها موسوم في النص (' . $bare . ').' : 'لا تذكر مصدراً لما تقوله، فراجعها على الأرقام بنفسك.';
-        // نصُّ الاقتراح يُعتمد عليه: رقمٌ لم يُقَس يُسقطه كلَّه، ويُقال ذلك
-        if ($follow !== null && $check->unsupported($follow['title'] . "\n" . $follow['why']) !== []) {
+        // نصُّ الاقتراح يُعتمد عليه: رقمٌ لم يُقَس أو فعلٌ لم يُقرأ يُسقطه كلَّه، ويُقال ذلك
+        if ($follow !== null && array_intersect(['HasItsSources', 'ClaimsNoAct'], array_column(CheckList::of(new Made($follow['title'] . "\n" . $follow['why'], $ctx->readings(), [], false)), 'check')) !== []) {
             $follow = null;
-            $caveat[] = 'أُسقط اقتراح متابعة لأن فيه رقماً لم يُقَس.';
+            $caveat[] = 'أُسقط اقتراح متابعة لأن فيه رقماً أو فعلاً لا سند له.';
         }
 
         return ['act' => 'draft', 'text' => $text, 'followup' => $follow, 'caveat' => $caveat === [] ? null : implode(' ', $caveat)];
+    }
+
+    /** ما لم تقرأه الجولةُ أو قرأت بعضَه، كما يُقال لمن يقرأ المسودة @return list<string> */
+    private static function gaps(AskContext $ctx): array
+    {
+        return array_values(array_unique(array_map(fn (array $d) => '«' . Roles::skill($d['tool']) . '» ' . (isset($d['source']) ? 'قُرئ بعضها' : 'لم تُقرأ'), $ctx->drops())));
     }
 
     /**
@@ -211,6 +216,8 @@ final class Mind
         return match ($code) {
             AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED => 'بلغت ميزانية الذكاء حدّها',
             AskFailures::POLICY_DENIED => 'سياسة الذكاء لا تسمح بهذا الطلب',
+            AskFailures::ABOVE_CEILING => 'ما قرأه أعلى درجةً من سقف كل مزود مهيأ له، فلم يُرسل',
+            AskFailures::GATEWAY_PAUSED => 'بوابة الذكاء لا ترد، فتوقف الإرسال إليها مؤقتاً',
             AskFailures::CONTEXT_LIMIT => 'ما قُرئ أكبر مما يتسع له النموذج',
             AskFailures::PROVIDER_CREDITS => 'نفد رصيد مزوّد النماذج',
             default => 'لم يردّ مزوّد النماذج',

@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Ask;
 
+use App\Http\Middleware\MobileContext;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
 use App\Models\AskThread;
 use App\Models\AskTurn;
@@ -21,6 +22,7 @@ use Illuminate\Support\Str;
  *  ② **التحقّقُ عند كلِّ قراءة:** الجوابُ المحفوظُ يُعرَض فقط إن بقيت مصادرُه كلُّها في نطاق صاحبه
  *     **الآن** (`AskTools::stillVisible` — الحارسُ نفسُه الذي قرأها) وبقيت حقولُها مرئيّةً له. وإلّا يُخفى
  *     الجوابُ ويبقى سؤالُه — فسحبُ صلاحيّةٍ لا يُبقي نسخةً من بياناتها في التاريخ.
+ *     **والشركةُ المختارةُ منه** (C-023): تُحفظ شركاتُ ما قُرئ، فمن بدّل شركتَه لا يقرأ رقمَ الأخرى تحت اسمها.
  *  ③ **ولا بياناتٍ قديمةً تعود إلى النموذج:** سؤالُ المتابعة يُرفَق بـ**أسئلة** الخيط السابقة وحدَها
  *     (نصُّ صاحبها) — **لا بأجوبتها** — فيقرأ النموذجُ البياناتِ من جديد بالأدوات المُنطَّقة.
  *  ④ **مشفَّرٌ وخارجَ التدقيق:** `encrypted` على النصوص، ولا `Auditable`.
@@ -38,6 +40,11 @@ final class AskMemory
 
     /** أدوارٌ في الخيط الواحد — ما بعدها خيطٌ جديد (سقفٌ للسياق وللقاعدة) */
     public const MAX_TURNS = 50;
+
+    /** لماذا أُخفي جوابٌ محفوظ؟ */
+    public const BEYOND_RIGHTS = 'صلاحيّتُك لم تعد تشمل بعضَ ما بُني عليه — اسأل من جديد فيجيبك المساعدُ بما تراه الآن.';
+
+    public const OTHER_COMPANY = 'قد يشمل غيرَ الشركة المختارة الآن. غيّر الشركةَ أو اسأل من جديد.';
 
     public static function enabled(): bool
     {
@@ -72,6 +79,8 @@ final class AskMemory
         if ($t === null) return [];
 
         return AskTurn::query()->where('thread_id', $t->id)->where('user_id', $t->user_id)
+            // وسؤالٌ ردّه الحارسُ لا يبلغ النموذجَ مع الذي بعده
+            ->where(fn ($w) => $w->whereNull('failure')->orWhereNotIn('failure', QuestionGuard::CODES))
             ->orderByDesc('id')->limit(self::EARLIER)->get()
             ->reverse()->map(fn (AskTurn $x) => Str::limit((string) $x->question, self::EARLIER_CHARS, '…'))
             ->values()->all();
@@ -93,7 +102,9 @@ final class AskMemory
         $q = AskPolicy::sanitizeQuestion($question);
         if ($q === null) return $t;
 
-        $sources = self::sourcesOf($u, (array) ($result['sources'] ?? []));
+        $picked = self::picked($u);
+        $sources = array_map(fn (array $s) => $s + ['companies' => self::companiesOf($s), 'picked' => $picked],
+            self::sourcesOf($u, (array) ($result['sources'] ?? [])));
         $ok = (bool) ($result['ok'] ?? false);
 
         return DB::transaction(function () use ($u, $t, $q, $result, $sources, $ok) {
@@ -147,20 +158,102 @@ final class AskMemory
     /**
      * أدوارُ الخيط للعرض — **والجوابُ مُعادُ التحقّق**: `answer` فارغٌ و`hidden` صادقٌ متى سقطت مصادرُه.
      *
-     * @return list<array{question:string, answer:?string, ok:bool, failure:?string, hidden:bool, at:\DateTimeInterface, figures:list<array<string, mixed>>}>
+     * @return list<array{question:string, answer:?string, ok:bool, failure:?string, hidden:bool, hidden_note:?string, at:\DateTimeInterface, figures:list<array<string, mixed>>}>
      */
     public static function turns(User $u, AskThread $t): array
     {
         if ((string) $t->user_id !== (string) $u->id) return [];
+        $picked = self::picked($u);
         $out = [];
         foreach (AskTurn::query()->where('thread_id', $t->id)->where('user_id', $u->id)->orderBy('id')->get() as $x) {
-            $visible = $x->ok && self::answerVisible($u, $x);
+            $why = match (true) {
+                ! $x->ok => null,
+                self::elsewhere($picked, (array) $x->sources) => self::OTHER_COMPANY,
+                ! self::answerVisible($u, $x) => self::BEYOND_RIGHTS,
+                default => null,
+            };
+            $visible = $x->ok && $why === null;
             $out[] = ['question' => (string) $x->question, 'answer' => $visible ? (string) $x->answer : null,
-                'ok' => (bool) $x->ok, 'failure' => $x->failure, 'hidden' => $x->ok && ! $visible, 'at' => $x->created_at,
+                'ok' => (bool) $x->ok, 'failure' => $x->failure, 'hidden' => $why !== null, 'hidden_note' => $why, 'at' => $x->created_at,
                 'figures' => $visible ? AskFigures::shape($u, (array) $x->sources) : []];
         }
 
         return $out;
+    }
+
+    /** الشركةُ المختارةُ الآن: ترويسةُ الجوال أو مبدّلُ الويب. وما ليس من شركاته يُتجاهَل كما في `hub_company_scope` */
+    private static function picked(User $u): ?string
+    {
+        $id = MobileContext::company(request()) ?? (is_string($c = session('hub.company')) ? $c : '');
+        $own = hub_company_ids($u);
+
+        return $id === '' || ($own !== null && ! in_array($id, $own, true)) ? null : $id;
+    }
+
+    /**
+     * **أبُني على غير الشركة المختارة الآن؟** وما سُئل عنه وهي المختارةُ يبقى: ذاك ما أُجيب به تحتها.
+     *
+     * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Chat/ReadScope.php
+     *
+     * @param  array<int, mixed>  $sources
+     */
+    private static function elsewhere(?string $picked, array $sources): bool
+    {
+        if ($picked === null) return false;
+        foreach ($sources as $s) {
+            // جوابٌ حُفظ قبل أن تُحفظ الشركاتُ معه: لا يُعرف عن أيِّها هو، فتحكمه الصلاحيّةُ وحدَها
+            if (! is_array($s) || ! array_key_exists('companies', $s) || ($s['picked'] ?? null) === $picked) continue;
+            if ($s['companies'] === null || array_diff((array) $s['companies'], [$picked]) !== []) return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * شركاتُ ما قُرئ من هذا المصدر، و`null` لِما شمل كلَّ الشركات. وسجلٌّ بلا شركةٍ ليس لأحدها.
+     *
+     * @param  array<string, mixed>  $s  مصدرٌ من `sourcesOf`
+     * @return list<string>|null
+     */
+    private static function companiesOf(array $s): ?array
+    {
+        $seen = (array) ($s['seen']['companies'] ?? []);
+        if ($seen !== []) return array_values(array_map('strval', $seen));
+
+        $module = $s['module'] === null ? null : (string) $s['module'];
+        $by = $module !== null && $s['ids'] !== [] ? [$module => $s['ids']] : [];
+        foreach ($s['refs'] as $r) $by[Str::before($r, ':')][] = Str::after($r, ':');
+        if ($by !== []) return array_values(array_unique(array_merge(...array_values(array_map(self::ownersOf(...), array_keys($by), $by)))));
+
+        // لا سجلَّ بعينه (عدٌّ أو قائمةٌ فارغة): هو عن كلِّ ما في نطاقه حينها. ودليلُ الوحدات والوحدةُ المعفاةُ ليسا عن شركة
+        return $s['tool'] === 'hub_modules' || ($module !== null && hub_tenancy_exempt($module)) ? [] : ($s['scope']['c'] ?? null);
+    }
+
+    /**
+     * من عمود الشركة، ثم من مشروعِ ما لم يُكتب له شركةٌ أو عميلِه (كما في `hub_company_from_parent`)، أو من أبي السجلّ (`hub_tenancy.via`).
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    private static function ownersOf(string $module, array $ids): array
+    {
+        $table = hub_mod($module)['table'] ?? null;
+        if ($table === null) return [];
+        $of = fn (string $t, string $col, array $keys): array => DB::table($t)->whereIn('id', $keys)->whereNotNull($col)->where($col, '!=', '')
+            ->distinct()->orderBy($col)->pluck($col)->map(fn ($v) => (string) $v)->all();
+        if (($col = hub_company_col($module)) === null) {
+            $via = hub_company_via($module);
+
+            return $via === null ? [] : $of($via['table'], $via['ref'], $of($table, $via['col'], $ids));
+        }
+
+        $own = $of($table, $col, $ids);
+        $bare = DB::table($table)->whereIn('id', $ids)->whereNull($col)->orderBy('id')->pluck('id')->all();
+        foreach (['projects' => hub_project_col($module), 'clients' => hub_client_col($module)] as $parent => $fk) {
+            if ($bare !== [] && $fk !== null && $parent !== $module) $own = [...$own, ...$of($parent, 'company_id', $of($table, $fk, $bare))];
+        }
+
+        return array_values(array_unique($own));
     }
 
     /** هل يُعرَض هذا الجوابُ المحفوظُ لصاحبه **الآن**؟ — كلُّ مصدرٍ يجتاز الحارسَ من جديد */

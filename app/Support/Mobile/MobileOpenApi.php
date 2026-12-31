@@ -402,9 +402,9 @@ class MobileOpenApi
             'mobile.ask.threads.index' => ['tag' => 'ask', 'summary' => 'خيوطُ محادثاتي (لي وحدي · مشفَّرة · تُمحى بعد مدّة الاحتفاظ)',
                 'ok' => $env($obj(['memory' => $bool, 'retention_days' => $int,
                     'threads' => ['type' => 'array', 'items' => $obj(['id' => $str, 'title' => $str, 'last_at' => $strN])]])), 'errors' => ['403']],
-            'mobile.ask.threads.show' => ['tag' => 'ask', 'summary' => 'أدوارُ خيطي — والجوابُ المحفوظُ يُعاد تحقّقُه (hidden حين خرجت مصادرُه من نطاقي)',
+            'mobile.ask.threads.show' => ['tag' => 'ask', 'summary' => 'أدوارُ خيطي — والجوابُ المحفوظُ يُعاد تحقّقُه (hidden حين خرجت مصادرُه من نطاقي أو كانت عن غير الشركة المختارة، وhidden_note سببُه يُعرَض كما هو)',
                 'ok' => $env($obj(['id' => $str, 'title' => $str, 'turns' => ['type' => 'array', 'items' => $obj([
-                    'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'failure' => $strN, 'at' => $strN, 'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')]])]])),
+                    'question' => $str, 'answer' => $strN, 'ok' => $bool, 'hidden' => $bool, 'hidden_note' => $strN, 'failure' => $strN, 'at' => $strN, 'figures' => ['type' => 'array', 'items' => $ref('AskFigureSet')]])]])),
                 'errors' => ['403', '404']],
             'mobile.ask.threads.destroy' => ['tag' => 'ask', 'summary' => 'محوُ خيطي نهائيّاً',
                 'ok' => $env($obj(['deleted' => $int])), 'errors' => ['403', '404']],

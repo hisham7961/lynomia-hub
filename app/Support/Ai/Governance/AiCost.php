@@ -48,6 +48,9 @@ final class AiCost
     /** ١٫٠٠ من العملةِ = مليونُ ميكرو */
     public const SCALE = 1_000_000;
 
+    /** ردودٌ تقع قبل أن يرى الطلبَ نموذج (`turnedAway`) */
+    public const TURNED_AWAY = [400, 401, 402, 403, 404, 405, 413, 422, 429];
+
     /** العملةُ الافتراضيّةُ لخريطةِ الأسعارِ المرفقةِ بالبوّابة */
     public const CURRENCY = 'USD';
 
@@ -121,7 +124,7 @@ final class AiCost
     {
         if ($failure === \App\Support\Ai\Ask\AskFailures::CONTENT_FILTERED) return false;
 
-        return in_array($status, [400, 401, 402, 403, 404, 405, 413, 422, 429], true);
+        return in_array($status, self::TURNED_AWAY, true);
     }
 
     /**

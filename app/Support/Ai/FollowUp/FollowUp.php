@@ -9,6 +9,7 @@ use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Platform\SchemaCache;
@@ -92,12 +93,13 @@ final class FollowUp
         $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
 
         return GovernedCompletion::open($profile, $gov, [
-            'feature' => AiPurposes::DIGEST, 'max_calls' => max(1, $maxCalls), 'max_output' => 1200, 'in_tokens' => 3000,
+            'feature' => AiPurposes::DIGEST, 'max_calls' => max(1, $maxCalls), 'max_output' => 1200, 'in_tokens' => 3000, 'unattended' => true,
         ]);
     }
 
     /**
-     * نداءٌ واحد: تعليماتٌ ثابتة + بياناتٌ داخل سياجٍ بـnonce ⇒ كائنُ JSON أو رمزُ إخفاق.
+     * نداءٌ واحد: تعليماتٌ ثابتة + بياناتٌ داخل سياجٍ بـnonce ⇒ كائنُ JSON أو رمزُ إخفاق. ومن يناديه يعلن درجةَ ما قرأه
+     * (`$gc->carrying`)، وإلا عُدّ «مقيداً».
      *
      * @return array{ok: true, json: array}|array{ok: false, code: string}
      */
@@ -131,11 +133,7 @@ final class FollowUp
     /** الاقتباسُ جزءٌ من النصّ الخامّ بعد توحيد المسافات؟ — ولا يقلّ عن ثمانية أحرف */
     public static function quoted(string $quote, string ...$texts): bool
     {
-        $norm = fn (string $s) => trim((string) preg_replace('/\s+/u', ' ', $s));
-        $q = $norm($quote);
-        if (mb_strlen($q) < 8) return false;
-
-        return str_contains($norm(implode("\n", $texts)), $q);
+        return mb_strlen(trim((string) preg_replace('/\s+/u', ' ', $quote))) >= 8 && Minimiser::holds(implode("\n", $texts), $quote);
     }
 
     // ── الإجابة ────────────────────────────────────────────────────────────

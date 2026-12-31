@@ -224,7 +224,7 @@ class ReviewFixesTest extends DigitalCase
         Staff::approve($this->lead->fresh(), $d, $d->versions()->where('state', 'draft')->sole());
         Runner::step($got['run'], $got['lease']);
         $this->assertStringContainsString('نُزعت من شروطه مهارة', (string) $this->run1($t)->why);
-        $this->replies = [['act' => 'draft', 'text' => 'هبطت المبيعات من 5000.000 إلى 0 [#1].', 'followup' => null]];
+        $this->replies = [['act' => 'draft', 'text' => 'هبطت المبيعات من 5000.000 د.ك إلى 0 [#1].', 'followup' => null]];
         Orders::again($this->lead->fresh(), $this->run1($t));
         Runner::tick();
         $this->assertSame('review', $this->run1($t)->state);

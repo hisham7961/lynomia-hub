@@ -59,9 +59,12 @@ final class AiChat
     /** مسارُ التضمين في البوّابة (العقدُ القياسيّ نفسُه) — للعقل الثاني (`App\Support\Ai\Brain`) */
     public const EMBED_PATH = '/v1/embeddings';
 
+    /** ترويسةُ معرّفِ النداء: ما نرسله فيها يُكتب في سجلِّ إنفاق البوّابة، وتعيده في الردّ */
+    public const CALL_ID = 'x-litellm-call-id';
+
     /** الشكلُ الموحَّدُ للردّ — لا شكلَ يُخترَع في مُستدعٍ */
     public const SHAPE = ['ok', 'status', 'failure', 'cause', 'data',
-                          'error', 'retry_after', 'usage', 'ms', 'sent'];
+                          'error', 'retry_after', 'usage', 'ms', 'sent', 'call_id'];
 
     /** ما يُحتفَظ به من متنِ الخطأِ — بعد الطمسِ وللتصنيفِ لا للعرض */
     public const MAX_ERROR_CHARS = 300;
@@ -103,10 +106,11 @@ final class AiChat
      *
      * @param  array  $body              حمولةُ الطلبِ كما بُنيت أعلى
      * @param  int    $maxOutputTokens   **السقفُ المُقرّ** — يُفرَض هنا لا يُقترَح
+     * @param  ?string  $callId          معرّفُ النداء كما يُكتب في سجلِّ إنفاق البوّابة (C-006)
      * @return array{ok:bool, status:?int, failure:?string, cause:?string, data:?array,
-     *               error:?string, retry_after:?int, usage:array, ms:int, sent:bool}
+     *               error:?string, retry_after:?int, usage:array, ms:int, sent:bool, call_id:?string}
      */
-    public static function complete(array $body, int $maxOutputTokens): array
+    public static function complete(array $body, int $maxOutputTokens, ?string $callId = null): array
     {
         $t0 = microtime(true);
 
@@ -128,7 +132,7 @@ final class AiChat
             max(1, $maxOutputTokens)));
         $payload['stream'] = false;
 
-        return self::post($url, $gate, $payload, $t0);
+        return self::post($url, $gate, $payload, $t0, $callId);
     }
 
     /**
@@ -137,7 +141,7 @@ final class AiChat
      *
      * @param  array{model: string, input: list<string>}  $body
      */
-    public static function embed(array $body): array
+    public static function embed(array $body, ?string $callId = null): array
     {
         $t0 = microtime(true);
 
@@ -153,11 +157,11 @@ final class AiChat
                 (string) ($gate['why'] ?? 'وجهةٌ مرفوضة'), $t0, false);
         }
 
-        return self::post($url, $gate, ['model' => (string) $body['model'], 'input' => array_values((array) $body['input'])], $t0);
+        return self::post($url, $gate, ['model' => (string) $body['model'], 'input' => array_values((array) $body['input'])], $t0, $callId);
     }
 
     /** الإرسالُ وتصنيفُ الردّ — مشتركٌ بين المحادثة والتضمين */
-    private static function post(string $url, array $gate, array $payload, float $t0): array
+    private static function post(string $url, array $gate, array $payload, float $t0, ?string $callId): array
     {
         $to = AiGateway::timeouts();
 
@@ -169,7 +173,7 @@ final class AiChat
                     'User-Agent'    => 'LynomiaHub-Ask/1.0',
                     'Authorization' => 'Bearer ' . AiGateway::key(),
                     'Accept'        => 'application/json',
-                ])
+                ] + ($callId === null ? [] : [self::CALL_ID => $callId]))
                 ->post($url, $payload);
         } catch (\Throwable $e) {
             /*
@@ -189,6 +193,7 @@ final class AiChat
 
         $status = $res->status();
         $ms     = (int) round((microtime(true) - $t0) * 1000);
+        $callId = $res->header(self::CALL_ID) ?: $callId;
 
         if ($status >= 200 && $status < 300) {
             $json = is_array($res->json()) ? $res->json() : [];
@@ -204,6 +209,7 @@ final class AiChat
                 'usage'       => self::usage($json, $res->header('x-litellm-response-cost')),
                 'ms'          => $ms,
                 'sent'        => true,
+                'call_id'     => $callId,
             ];
         }
 
@@ -224,6 +230,7 @@ final class AiChat
             'usage'       => [],
             'ms'          => $ms,
             'sent'        => true,
+            'call_id'     => $callId,
         ];
     }
 
@@ -388,10 +395,13 @@ final class AiChat
         return false;
     }
 
-    /** لم يُفتَح اتّصالٌ أصلاً (اسمٌ لا يُحلّ أو اتّصالٌ مرفوض) — لم يغادرنا شيء، فلا كلفة */
+    /**
+     * لم يُفتَح اتّصالٌ أصلاً (اسمٌ لا يُحلّ، أو اتّصالٌ مرفوض، أو مهلةُ الوصلِ نفسِها) — لم يغادرنا شيء، فلا كلفة.
+     * ومهلةُ الجواب رسالتُها «Operation timed out»: أُرسل الطلبُ وقد يكون عُولج.
+     */
     private static function neverConnected(string $why): bool
     {
-        return preg_match('/cURL error [5-7]\b/', $why) === 1;
+        return preg_match('/cURL error (?:[5-7]\b|28: (?:Resolving|Connection|Failed to connect)\b)/', $why) === 1;
     }
 
     private static function looksTimeout(string $why): bool
@@ -420,6 +430,7 @@ final class AiChat
             'usage'       => [],
             'ms'          => (int) round((microtime(true) - $t0) * 1000),
             'sent'        => $sent,
+            'call_id'     => null,
         ];
     }
 }

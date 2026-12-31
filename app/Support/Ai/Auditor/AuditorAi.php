@@ -117,7 +117,7 @@ final class AuditorAi
 
         return self::$session = GovernedCompletion::open($profile, $gov, [
             'feature' => AiPurposes::AUDIT, 'max_calls' => self::maxCalls(),
-            'max_output' => self::MAX_OUTPUT, 'in_tokens' => 1500,
+            'max_output' => self::MAX_OUTPUT, 'in_tokens' => 1500, 'unattended' => true,
         ]);
     }
 

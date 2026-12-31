@@ -52,6 +52,8 @@
                         <span class="bdg wn">⚠️ لا اعتماد</span>
                     @endif
                     <span class="bdg {{ $p->enabled ? 'ok' : '' }}">{{ $p->enabled ? 'مُشغَّل' : 'مُطفأ' }}</span>
+                    <span class="bdg {{ $p->max_classification ? '' : 'wn' }}">{{ \App\Support\Ai\Privacy\OutboundPolicy::said($p->max_classification) }}</span>
+                    @if ($p->is_local)<span class="bdg">داخل الشركة</span>@endif
                     @if ($showState ?? true)
                         <span class="mut mono ltr" title="مرجعُ الاعتمادِ في خزنةِ البوّابة — لا سرّ">{{ $p->credential_name }}</span>
                     @endif
@@ -134,6 +136,20 @@
                         <div><button class="btn sm">💸 افحص الاعتماد</button></div>
                     </form>
                     @endif
+                </details>
+            @endif
+
+            {{-- ما يستقبله (C-013). ويُقال ما لا يخدمه السقفُ الآن، فلا يُظنّ عطلاً --}}
+            @if ($out = \App\Support\Ai\Privacy\OutboundPolicy::leavesOut($p->max_classification))
+                <div class="sub mut us-wide">بهذا السقف لا يخدم: {{ implode('، ', $out) }}.</div>
+            @endif
+            @if (($manage ?? true) && \App\Support\Ai\Privacy\OutboundPolicy::ready())
+                <details>
+                    <summary class="mut">🔒 ما يستقبله هذا المزوّد</summary>
+                    <form method="POST" action="{{ route('ai.providers.ceiling', $p) }}" class="grid">@csrf
+                        @include('ai._ceiling', ['new' => false, 'now' => $p->max_classification, 'local' => $p->is_local])
+                        <div><button class="btn sm">احفظ السقف</button></div>
+                    </form>
                 </details>
             @endif
 
@@ -323,6 +339,7 @@
                 <input type="text" name="label" maxlength="191" placeholder="{{ $def['label'] }}">
                 <small class="mut">اتركه فارغاً ليُستعمل اسمُ المزوّد.</small>
             </label>
+            @include('ai._ceiling', ['new' => true, 'now' => old('max_classification'), 'local' => (bool) old('is_local')])
 
             @foreach ($def['fields'] as $f)
                 @php($type = $f['type'] ?? 'text')

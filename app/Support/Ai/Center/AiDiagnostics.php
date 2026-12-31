@@ -4,6 +4,8 @@ namespace App\Support\Ai\Center;
 
 use App\Models\AiModel;
 use App\Models\AiProvider;
+use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiGateway;
 
 /**
@@ -15,10 +17,10 @@ use App\Support\Ai\Gateway\AiGateway;
  * خاطئ؟ أم اعتمادُ المزوّدِ عندها؟ الرمزُ واحدٌ والموضعُ مختلفٌ **والإصلاحُ
  * مختلفٌ تماماً**. فمن يقرأ الرمزَ وحدَه يُصلح ما ليس معطوباً.
  *
- * فالشجرةُ أربعُ حلقاتٍ مرتّبةٍ بالاعتماد:
+ * فالشجرةُ خمسُ حلقاتٍ مرتّبةٍ بالاعتماد:
  *
  * ```
- * الشبكةُ ← البوّابةُ ← الاعتمادُ ← النموذج
+ * الشبكةُ ← البوّابةُ ← الاعتمادُ ← النموذجُ ← سقفُ الحساسية
  * ```
  *
  * **وأوّلُ حلقةٍ مقطوعةٍ تُوقِف القراءة**: لا معنى لفحصِ اعتمادٍ ما دامت
@@ -41,7 +43,7 @@ final class AiDiagnostics
     public const LINK_STATES = ['broken', 'unknown', 'ok'];
 
     /**
-     * **أربعُ حلقاتٍ يُقرَأ أوّلُ مقطوعٍ منها.**
+     * **خمسُ حلقاتٍ يُقرَأ أوّلُ مقطوعٍ منها.**
      *
      * @return list<array{key: string, label: string, state: string, why: string,
      *                    fix: ?string, route: ?string, halts: bool}>
@@ -70,16 +72,22 @@ final class AiDiagnostics
         // ② البوّابة — أتردّ وتقبل مفتاحَ الإدارة؟
         $configured = AiGateway::configured();
         $probed     = AiGateway::probePassed();
+        $paused     = $configured && AiBreaker::nextAt() !== null;
 
         $out[] = [
             'key' => 'gateway', 'label' => 'بوّابةُ النماذج',
-            'state' => ! $configured ? 'unknown' : ($probed ? 'ok' : 'broken'),
-            'why' => ! $configured
-                ? (string) (AiGateway::whyNotReady() ?? 'الإعدادُ ناقص')
-                : ($probed
-                    ? 'آخرُ فحصٍ نجح — والبوّابةُ تردّ وتقبل مفتاحَ الإدارة'
-                    : 'الإعدادُ مكتملٌ **ولم يُختبر الاتصالُ بعد** — لا دليلَ أنّها تردّ'),
-            'fix' => $probed ? null : 'اضبط العنوانَ والمفتاحَ ثمّ افحص الاتصال',
+            'state' => ! $configured ? 'unknown' : ($probed && ! $paused ? 'ok' : 'broken'),
+            'why' => match (true) {
+                ! $configured => (string) (AiGateway::whyNotReady() ?? 'الإعدادُ ناقص'),
+                $paused => AiBreaker::cause() . ' ' . AiBreaker::said(),
+                $probed => 'آخرُ فحصٍ نجح — والبوّابةُ تردّ وتقبل مفتاحَ الإدارة',
+                default => 'الإعدادُ مكتملٌ **ولم يُختبر الاتصالُ بعد** — لا دليلَ أنّها تردّ',
+            },
+            'fix' => match (true) {
+                $paused => 'راجِع خدمةَ البوّابةِ على خادمها ثمّ افحص الاتصال: نجاحُه يعيد الإرسالَ فوراً',
+                $probed => null,
+                default => 'اضبط العنوانَ والمفتاحَ ثمّ افحص الاتصال',
+            },
             'route' => 'ai.settings',
         ];
 
@@ -116,6 +124,18 @@ final class AiDiagnostics
                     : 'نماذجُ مُسجَّلةٌ ولا واحدَ مُفعَّل — **والاستيرادُ لا يُفعِّل**'),
             'fix' => $enabled > 0 ? null : 'فعّل ما تحتاجه من النماذجِ المُسجَّلة',
             'route' => 'ai.models.all',
+        ];
+
+        // ⑤ السقف (C-013): نموذجٌ سليمٌ لا يُرسَل إليه سؤالٌ لا يجيب أحداً
+        $above = AskPolicy::aboveCeiling();
+        $asks  = AskPolicy::profile() !== null;
+
+        $out[] = [
+            'key' => 'ceiling', 'label' => 'سقفُ الحساسية',
+            'state' => $above !== null ? 'broken' : ($asks ? 'ok' : 'unknown'),
+            'why' => $above ?? ($asks ? 'في سلسلة «اسأل Hub» مزوّدٌ يستقبل الأسئلة' : 'لا سلسلةَ صالحةٌ لـ«اسأل Hub» يُقاس سقفُها'),
+            'fix' => $above === null ? null : 'ارفع سقفَ مزوّدٍ في السلسلة، أو أضِف إليها مزوّداً سقفُه أعلى',
+            'route' => 'ai.providers.index',
         ];
 
         // **أوّلُ مقطوعٍ يُوقِف القراءة** — وما بعدَه لا يُقرَأ دليلاً

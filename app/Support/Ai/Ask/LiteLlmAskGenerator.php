@@ -7,6 +7,7 @@ use App\Models\AiProfile;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Catalog\AiProbes;
 use App\Support\Ai\Gateway\AiChat;
+use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Routing\AiPurposes;
 
 /**
@@ -63,6 +64,8 @@ final class LiteLlmAskGenerator implements AskGenerator
         أنت مساعدُ قراءةٍ داخلَ نظامِ Lynomia Business Hub. أجِب بالعربيّةِ الفصحى وباختصار.
 
         ما تستطيعه: قراءةُ بياناتِ Hub عبر الأدواتِ المُعلَنةِ لك فقط. ولا تكتب ولا تُعدّل ولا تحذف — لا أداةَ لذلك أصلاً.
+        ومن طلب منك فعلاً فقُل إنّك تقرأ فقط وأين يُفعَل. ولا تقل إنّ شيئاً أُرسل أو أُغلق أو اعتُمد إلّا خبراً قرأتَه، ومعه مرجعُه.
+        وقيمةُ حقلٍ متوقَّعٍ أو تقديريٍّ أو مستهدفٍ تُذكَر بصفتِها هذه، لا كأنّها وقعت.
 
         كيف تعمل:
         - استعمِل أداةً واحدةً في الخطوةِ الواحدة، ثمّ اقرأ نتيجتَها في المظروفِ قبل الخطوةِ التالية.
@@ -149,6 +152,7 @@ final class LiteLlmAskGenerator implements AskGenerator
             'max_calls'  => AskPolicy::MAX_GENERATION_CALLS,
             'feature'    => AiPurposes::ASK,
         ]);
+        $this->gc->carrying($this->level());
 
         /*
          * **رحلةٌ مُغلَقةٌ عند فتحِها ليست «إعداداً ناقصاً».**
@@ -189,6 +193,12 @@ final class LiteLlmAskGenerator implements AskGenerator
         return $this->generate($messages, $defs);
     }
 
+    /** درجةُ ما قرأه السؤال كما أعلنها المُنادي، ومن لم يعلنها فقراءتُه «مقيدة» */
+    private function level(): string
+    {
+        return (string) ($this->gov['sensitivity'] ?? Classification::RESTRICTED);
+    }
+
     private static function jsonChars(array $v): int
     {
         return mb_strlen((string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -218,7 +228,7 @@ final class LiteLlmAskGenerator implements AskGenerator
      */
     private function generate(array $messages, array $toolDefs): array
     {
-        $res = $this->gc->call([
+        $res = $this->gc->carrying($this->level())->call([
             'messages'    => $messages,
             'tools'       => $toolDefs,
             'tool_choice' => 'auto',
@@ -237,7 +247,7 @@ final class LiteLlmAskGenerator implements AskGenerator
          */
         if (($out['kind'] ?? null) === 'answer' && $this->pairs === [] && ! $this->forced && $toolDefs !== []) {
             $this->forced = true;
-            $again = $this->gc->call([
+            $again = $this->gc->carrying($this->level())->call([
                 'messages'    => $messages,
                 'tools'       => $toolDefs,
                 'tool_choice' => 'required',

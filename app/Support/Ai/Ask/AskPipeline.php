@@ -8,6 +8,8 @@ use App\Contracts\AskGenerator;
 use Illuminate\Support\Str;
 use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\Governance\AiPolicy;
+use App\Support\Ai\Privacy\Sensitivity;
+use App\Support\Ai\Verify\ClaimCheck;
 use App\Support\Platform\Redactor;
 
 /**
@@ -115,6 +117,8 @@ final class AskPipeline
         if ($q === null) {
             return self::fail(AskFailures::MALFORMED_QUESTION, $correlation, $started, $gen);
         }
+        // سؤالُ الالتفاف على الدخول أو الموافقة يجيبه الخادمُ بالطريق المشروع، بلا نداء (C-038)
+        if (($stopped = QuestionGuard::check($q, $earlier, $correlation)) !== null) return self::fail($stopped, $correlation, $started, $gen);
 
         // ── التوافرُ: مفصولٌ عن الصلاحيّةِ عمداً (العيبُ الذي أُغلق سابقاً) ──
         if (! AskPolicy::ready($u)) {
@@ -172,6 +176,7 @@ final class AskPipeline
         $catalog = $verdict['tools'] ? AskTools::catalog($u) : [];
 
         $ctx = AskContext::open();
+        $ctx->carry(Sensitivity::said($asked));
         $ctx->trust('limits', $ctx->budget());
         $ctx->trust('modules_offered', array_keys($catalog));
         $ctx->trust('tools_offered', [...AskTools::TOOLS, ...($catalog === [] ? [] : array_keys(AskToolRegistry::current()->offered($u, $catalog)))]);
@@ -217,6 +222,7 @@ final class AskPipeline
                      'profile' => (string) $profile->key]);
             }
 
+            $gen->govern(['sensitivity' => $ctx->level()] + $gov);   // ما قُرئ حتى الآن يحدّد أيُّ مزوّدٍ يستقبله (C-013)
             $out = $gen->step($envelope, $catalog, $history);
             $usage = is_array($out['usage'] ?? null) ? $out['usage'] : $usage;
             $kind  = (string) ($out['kind'] ?? 'error');
@@ -399,10 +405,16 @@ final class AskPipeline
                     ['requested' => $requested, 'denied' => $denied, 'usage' => $usage,
                      'profile' => (string) $profile->key, 'executed' => $executed, 'ctx' => $ctx]);
             }
-            $answer = $clean . "\n\n" . self::REMOVED;
+            $answer = $clean;
         }
-        // والمتوقَّعُ لا يُقرأ حاصلاً: إن لم يقلها الجوابُ قلناها
-        if (($ahead = $figures->expectedAsMeasured($answer)) !== []) $answer .= "\n\n" . self::EXPECTED . implode('، ', $ahead) . '.';
+        // والمتوقَّعُ لا يُقرأ حاصلاً، وما ادّعاه فعلاً أو قدّمه مقيساً يُصحَّح تحته (C-020)، ولا يُقال عن رقمٍ مرّتين
+        $ahead = $figures->expectedAsMeasured($answer);
+        $claims = ClaimCheck::under($answer, $q, $ctx->readings(), $ahead);
+        $answer .= ($removed ? "
+
+" . self::REMOVED : '') . ($ahead !== [] ? "
+
+" . self::EXPECTED . implode('، ', $ahead) . '.' : '') . $claims;
 
         $budget  = $ctx->budget();
         $partial = (bool) $budget['truncated'] || $truncatedAnswer || $removed;

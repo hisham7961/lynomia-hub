@@ -8,9 +8,11 @@ use App\Models\AiProfileModel;
 use App\Models\AiProvider;
 use App\Support\Ai\Ask\AskGeneratorFactory;
 use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiGateway;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Platform\FeatureRegistry;
+use App\Support\Platform\SchemaCache;
 
 /**
  * **نظرةٌ تقول أينَ الخلل — لا لوحةَ أرقامٍ تُزيّن** (المرحلة ٢ · W8 · §١١).
@@ -51,6 +53,9 @@ final class AiOverview
     {
         $feature = self::readiness();
         $counts  = self::counts();
+        // السلّمُ عن الإعداد، والقاطعُ والسقفُ عن هذه اللحظة: لا يُقال «يعمل» والأسئلةُ تُرَدّ (C-010، C-013)
+        if (AiBreaker::nextAt() !== null) $feature = ['status' => 'PAUSED', 'reason' => AiBreaker::cause() . ' ' . AiBreaker::said()];
+        elseif ($feature['status'] === 'ENABLED' && ($why = AskPolicy::aboveCeiling()) !== null) $feature = ['status' => 'CEILING', 'reason' => $why];
 
         return [
             'status'    => (string) $feature['status'],
@@ -140,11 +145,25 @@ final class AiOverview
                 'الفحصُ ناجحٌ والتكاملُ مطفأٌ من الإعدادات', 'ai.settings');
         }
 
+        if (AiBreaker::nextAt() !== null) {
+            $add('blocker', 'توقّف الإرسالُ إلى البوّابة', AiBreaker::cause() . ' ' . AiBreaker::said(), 'ai.settings');
+        }
+
+        if (($why = AskPolicy::aboveCeiling()) !== null) $add('blocker', 'سقفُ الحساسية يردّ كلَّ سؤالٍ في «اسأل Hub»', $why, 'ai.providers.index');
+
         // مزوّدٌ مُشغَّلٌ بلا اعتماد — وعدٌ لا يُنفَّذ
         foreach (AiProvider::query()->where('enabled', true)
                      ->where('credential_state', 'missing')->orderBy('label')->get() as $p) {
             $add('blocker', 'مزوّدٌ مُشغَّلٌ بلا اعتماد: ' . $p->label,
                 'لا اعتمادَ في خزنةِ البوّابة — فلا طلبَ يصل المزوّد', 'ai.providers.index');
+        }
+
+        // مزوّدٌ يعمل ولم يُكتب ما يستقبله (C-013): يستقبل كلَّ شيء، وهو قرارٌ ينتظر صاحبَه لا عطل
+        $open = SchemaCache::hasColumn('ai_providers', 'max_classification')
+            ? AiProvider::query()->where('enabled', true)->whereNull('max_classification')->orderBy('label')->orderBy('id')->pluck('label') : collect();
+        if ($open->isNotEmpty()) {
+            $add('info', 'سقف الحساسية لم يُحدَّد: ' . $open->implode('، '),
+                'يستقبل كل ما يراه السائل، ومنه الرواتب والهواتف. حدّد أعلى درجة تُرسَل إليه', 'ai.providers.index');
         }
 
         // نموذجٌ لا يُوجَّه إليه — أُزيل من المنبعِ أو لا تُعلنه البوّابة
@@ -212,6 +231,9 @@ final class AiOverview
         if (! AiGateway::probePassed()) {
             return ['title' => 'الإعدادُ مكتملٌ — اختبر الاتصالَ الآن', 'route' => 'ai.settings', 'param' => null];
         }
+        if (AiBreaker::nextAt() !== null) {
+            return ['title' => 'البوّابةُ لا تردّ — راجِع خدمتَها ثمّ افحص الاتصال', 'route' => 'ai.settings', 'param' => null];
+        }
         if ($c['providers'] === 0) {
             return ['title' => 'البوّابةُ تعمل ولا مزوّدَ مربوط — ابدأ بإضافةِ مزوّد', 'route' => 'ai.providers.index', 'param' => null];
         }
@@ -245,6 +267,10 @@ final class AiOverview
         if (AskGeneratorFactory::which() !== AskGeneratorFactory::LIVE) {
             return ['title' => (string) (AskGeneratorFactory::why() ?? 'التهيئةُ لم تكتمل بعد'),
                     'route' => 'ai.profiles.index', 'param' => null];
+        }
+        if (AskPolicy::aboveCeiling() !== null) {
+            return ['title' => 'سقفُ الحساسية يردّ كلَّ سؤال. ارفع سقفَ مزوّد، أو أضِف إلى السلسلة من سقفُه أعلى',
+                    'route' => 'ai.providers.index', 'param' => null];
         }
 
         return ['title' => 'كلُّ شيءٍ جاهز — اسأل أوّلَ سؤالٍ حقيقيّ في «اسأل Hub»',
@@ -290,7 +316,7 @@ final class AiOverview
             ['key' => 'D', 'title' => 'توليدٌ حقيقيٌّ تحقّق (يُنفق بإقرارِك)',
              'done' => AiGateway::generationVerified(), 'route' => 'ai.models.all'],
             ['key' => 'Ask', 'title' => 'مساعدُ «اسأل Hub» حيٌّ ويُجيب',
-             'done' => AskGeneratorFactory::which() === AskGeneratorFactory::LIVE, 'route' => 'ask.index'],
+             'done' => AskGeneratorFactory::which() === AskGeneratorFactory::LIVE && AiBreaker::nextAt() === null && AskPolicy::aboveCeiling() === null, 'route' => 'ask.index'],
         ];
     }
 }

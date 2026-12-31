@@ -9,6 +9,8 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Reports\DigestAccess;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
@@ -108,7 +110,7 @@ final class ProjectUnderstanding
                 if (is_string($opened)) return ['code' => $opened] + $out;
                 $gc = $opened;
             }
-            $res = FollowUp::call($gc->forCompany($companies[$pid] ?? null), self::SYSTEM, $facts['payload']);
+            $res = FollowUp::call($gc->forCompany($companies[$pid] ?? null)->carrying(self::level()), self::SYSTEM, $facts['payload']);
             $parsed = $res['ok'] ? self::parse($res['json']) : null;
             $now = now();
             $row = ['attempted_at' => $now, 'updated_at' => $now];
@@ -150,8 +152,16 @@ final class ProjectUnderstanding
         if ($actor === null) $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
 
         return GovernedCompletion::open($profile, $gov, [
-            'feature' => AiPurposes::DIGEST, 'max_calls' => self::maxProjects(), 'max_output' => self::MAX_OUTPUT, 'in_tokens' => 14000,
+            'feature' => AiPurposes::DIGEST, 'max_calls' => self::maxProjects(), 'max_output' => self::MAX_OUTPUT, 'in_tokens' => 14000, 'unattended' => true,
         ]);
+    }
+
+    /** درجةُ ما تجمعه `facts`: حقولٌ من أربع وحدات، ونصُّ ملفّاتِ المشروع */
+    private static function level(): string
+    {
+        return Classification::highest(Classification::CONFIDENTIAL,
+            Sensitivity::of('projects', 'name', 'type', 'status', 'priority', 'startDate', 'launchExp', 'launchAct', 'market', 'countries', 'url', 'desc', 'notes', 'progress'),
+            Sensitivity::of('tasks', 'title', 'status', 'due'), Sensitivity::of('issues', 'title', 'kind', 'severity'), Sensitivity::of('decisions', 'title', 'status', 'due'));
     }
 
     /**

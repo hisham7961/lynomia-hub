@@ -9,6 +9,7 @@ use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\Auditor\Reports;
 use App\Support\Ai\Auditor\Text;
 use App\Support\Ai\Governance\AiGovernance;
+use App\Support\Ai\Privacy\Sensitivity;
 
 /**
  * **العائقُ نفسُه بصيغٍ مختلفة (بالذكاء):** «السيرفر بطيء» ثمّ «بطء الخادم» ثمّ «التطبيقُ يتأخّر
@@ -77,7 +78,7 @@ final class SemanticBlocker extends AiDetector
 
             $gc = $this->session();
             if ($gc === null) break;
-            $res = AuditorAi::ask($gc->forCompany(AiGovernance::soleCompany(array_map(fn ($r) => $r->company_id, $items))), self::SYSTEM, array_map(fn ($r) => (string) $r->problems, $items), 'groups');
+            $res = AuditorAi::ask($gc->forCompany(AiGovernance::soleCompany(array_map(fn ($r) => $r->company_id, $items)))->carrying(Sensitivity::of('updates', 'problems')), self::SYSTEM, array_map(fn ($r) => (string) $r->problems, $items), 'groups');
             if (! $res['ok']) {
                 if ($this->failed($res)) break;
                 continue;

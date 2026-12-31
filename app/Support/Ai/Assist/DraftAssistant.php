@@ -10,6 +10,8 @@ use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Platform\Redactor;
@@ -186,7 +188,9 @@ final class DraftAssistant
         }
         $out['clipped'] = $out['clipped'] || mb_strlen($src) > self::SOURCE_MAX_TOTAL || ($rec['clipped'] ?? []) !== [];
 
-        $res = AuditorAi::ask($gc, self::system($kind, $def, $allowed, $u, $target), $parts,
+        // درجةُ المسودة درجةُ حقول سجلّها وما أُلصق معه
+        $level = Sensitivity::raised([[$module, $id]]) ? Classification::RESTRICTED : Classification::highest(Sensitivity::fields($module, self::sent($row)), Sensitivity::said(implode("\n", array_slice($parts, 1))));
+        $res = AuditorAi::ask($gc->carrying($level), self::system($kind, $def, $allowed, $u, $target), $parts,
             $target === null ? 'reply' : 'items', self::SOURCE_MAX_TOTAL);
         if (! $res['ok']) {
             return ['code' => (string) $res['code'], 'message' => AskFailures::message((string) $res['code'])] + $out;
@@ -418,12 +422,15 @@ final class DraftAssistant
     {
         $label = (string) (hub_mod($module)['label'] ?? $module);
         $lines = ['السجلّ: ' . $label];
-        foreach ($row as $k => $v) {
-            if ($k === 'id' || ! is_string($v) || $v === '' || Str::isUuid($v)) continue;
-            $lines[] = $k . ': ' . $v;
-        }
+        foreach (self::sent($row) as $k => $v) $lines[] = $k . ': ' . $v;
 
         return implode("\n", $lines);
+    }
+
+    /** ما يُرسَل من السجلّ: نصوصُ حقوله، لا معرّفاتُه @return array<string, string> */
+    private static function sent(array $row): array
+    {
+        return array_filter($row, fn ($v, $k) => $k !== 'id' && is_string($v) && $v !== '' && ! Str::isUuid($v), ARRAY_FILTER_USE_BOTH);
     }
 
     private static function system(string $kind, array $def, array $allowed, User $u, ?string $target): string

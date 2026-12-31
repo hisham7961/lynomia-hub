@@ -28,6 +28,7 @@
     @if (($dgSections['overview'] ?? '') !== '')
         <p class="pe-lead">{{ $dgText($dgSections['overview']) }}</p>
     @endif
+    @foreach ((array) ($dgSections['notes'] ?? []) as $dgNote)<div class="sub"><span class="bdg wn">تنبيه من Hub</span> {{ $dgNote }}</div>@endforeach
     @if ($dgFull)
         @foreach (\App\Support\Ai\Reports\ProjectReportDigest::SECTIONS as $dgKey => $dgLabel)
             @php $dgItems = (array) ($dgSections[$dgKey] ?? []); @endphp

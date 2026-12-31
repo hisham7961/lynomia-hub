@@ -5,6 +5,8 @@ namespace App\Support\Ai\Catalog;
 use App\Models\AiModel;
 use App\Models\AiProvider;
 use App\Support\Ai\Gateway\LiteLlmAdmin;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\Tri;
 
@@ -458,10 +460,19 @@ final class AiModels
             $patch['tags'] = array_values(array_unique(array_map(static fn ($t) => mb_substr(trim((string) $t), 0, 40), (array) $tags)));
         }
 
+        // سقفٌ أضيق من سقف المزوّد (C-013). و`provider` يعيده إلى سقف المزوّد وحدَه
+        if (($c = $input['max_classification'] ?? null) !== null) {
+            if ($c !== 'provider' && ! Classification::known((string) $c)) return self::fail('درجةٌ غيرُ معروفة');
+            if ($c !== 'provider' && ! OutboundPolicy::ready()) return self::fail(OutboundPolicy::LATE);
+            if (OutboundPolicy::ready()) $patch['max_classification'] = $c === 'provider' ? null : (string) $c;
+        }
+
         if ($patch === []) return self::fail('لا تغييرَ في التهيئة');
 
+        $was = $model->max_classification;
         $model->forceFill($patch + ['updated_by' => auth()->id()])->save();
-        self::trace('تهيئة نموذج ذكاء', $model->provider, ['model' => $model->litellm_model_name, 'fields' => array_keys($patch)]);
+        self::trace('تهيئة نموذج ذكاء', $model->provider, ['model' => $model->litellm_model_name, 'fields' => array_keys($patch)]
+            + ($was !== $model->max_classification ? ['ceiling' => $model->max_classification, 'ceiling_before' => $was] : []));
 
         return ['ok' => true, 'models' => [$model], 'error' => null];
     }

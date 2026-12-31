@@ -6,6 +6,7 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
@@ -78,13 +79,17 @@ final class RequestEstimator
                 $gov = $auth['gov'];
                 $gov['user'] = $gov['user_id'] = $gov['role_id'] = $gov['company_id'] = null;
                 $gc = GovernedCompletion::open($profile, $gov, ['feature' => AiPurposes::DIGEST, 'max_calls' => self::PER_RUN,
-                    'max_output' => 500, 'in_tokens' => 1500]);
+                    'max_output' => 500, 'in_tokens' => 1500, 'unattended' => true]);
             }
             \Illuminate\Support\Facades\Cache::put(self::TRIED . $r->id, true, now()->addDays(30));
-            $res = FollowUp::call($gc->forCompany($companies[$r->project_id] ?? null), self::SYSTEM, ['request' => array_filter(['title' => FollowUp::clip($r->title, 200),
+            $before = $gc->calls();
+            $gc->forCompany($companies[$r->project_id] ?? null)->carrying(Sensitivity::of('requests', 'title', 'description', 'justification', 'reqType', 'prioReq', 'prioFinal', 'estDays', 'estCost'));
+            $res = FollowUp::call($gc, self::SYSTEM, ['request' => array_filter(['title' => FollowUp::clip($r->title, 200),
                 'description' => FollowUp::clip($r->description, 800), 'justification' => FollowUp::clip($r->justification, 400),
                 'type' => $r->req_type, 'requested_priority' => $r->prio_req]), 'history' => $history]);
             if (! $res['ok']) {
+                // ما رُدّ قبل أن يقع نداءٌ (سقفٌ أو بوّابةٌ متوقّفة أو ميزانيّة) لم يُقدَّر، فلا يُحسب عليه الشهر
+                if ($gc->calls() === $before) \Illuminate\Support\Facades\Cache::forget(self::TRIED . $r->id);
                 if ($gc->stopsBatch((string) $res['code'])) return ['code' => (string) $res['code']] + $out;
                 continue;
             }

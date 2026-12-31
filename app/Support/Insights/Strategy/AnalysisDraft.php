@@ -10,6 +10,8 @@ use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\FollowUp\FollowUp;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Verify\FigureCheck;
@@ -58,6 +60,7 @@ final class AnalysisDraft
         $auth = GovernedCompletion::authorize($u, $profile, self::FEATURE, 'plan:' . $p->id . ':' . Str::uuid());
         self::refuse(! $auth['ok'], 'لا يُسمح لحسابك بهذا النداء الآن (' . ($auth['code'] ?: AskFailures::POLICY_DENIED) . ').');
         $gc = GovernedCompletion::open($profile, $auth['gov'], ['feature' => AiPurposes::DIGEST, 'max_calls' => 1, 'max_output' => 1500, 'in_tokens' => 4000])->forCompany((string) $p->company_id);
+        $gc->carrying(Classification::highest(...array_map(fn (string $m) => Sensitivity::of($m, ...self::SENDS[$m]), array_keys(self::SENDS))));
         $res = FollowUp::call($gc, self::SYSTEM, ['records' => array_map(fn ($r) => $r['sent'], array_values($records))]);
         self::refuse(! $res['ok'], 'لم تصل مسودةٌ صالحة (' . ($res['code'] ?? '') . '). أعد المحاولة.');
 

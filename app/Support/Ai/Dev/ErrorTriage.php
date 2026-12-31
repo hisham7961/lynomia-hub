@@ -10,9 +10,12 @@ use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Assist\DraftAssistant;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\GovernedCompletion;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ops\ErrorSnippet;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Str;
 
 /**
@@ -35,6 +38,9 @@ final class ErrorTriage
 
     /** أطولُ «سبب» أو «إصلاح» في رابط التعبئة */
     public const URL_TA = 450;
+
+    /** جداولُ تشغيلٍ لا بياناتَ أحدٍ فيها. وليست منها `cache` و`jobs`: قيمُها قد تحمل أيَّ شيء */
+    private const PLUMBING = ['cache_locks', 'job_batches', 'migrations', 'http_metric_buckets', 'metric_points', 'currency_rates', 'ai_models', 'ai_profiles', 'ai_profile_models', 'ai_providers', 'ai_usage_events', 'ai_breakers', 'ai_budgets', 'ai_budget_periods', 'ai_policies'];
 
     /** ما يجوز للنموذج اقتراحُه في «مشكلة» */
     public const FIELDS = ['title' => 'text', 'cause' => 'ta', 'fix' => 'ta', 'severity' => 'sel', 'priority' => 'sel'];
@@ -83,7 +89,8 @@ final class ErrorTriage
             'feature' => AiPurposes::DEV, 'max_calls' => 1, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => 3000,
         ]);
 
-        $res = AuditorAi::ask($gc, self::system($allowed), self::evidence($e), 'items', 4000);
+        $seen = self::evidence($e);
+        $res = AuditorAi::ask($gc->carrying(self::level(implode("\n", $seen))), self::system($allowed), $seen, 'items', 4000);
         if (! $res['ok']) return ['code' => (string) $res['code'], 'message' => AskFailures::message((string) $res['code'])] + $out;
 
         $item = ((array) $res['json']['items'])[0] ?? null;
@@ -159,6 +166,28 @@ final class ErrorTriage
         if ($sib !== []) $parts[] = "أخطاءٌ شقيقة (الملفُّ أو الرابطُ نفسُه):\n- " . implode("\n- ", array_map('strval', $sib));
 
         return $parts;
+    }
+
+    /**
+     * أثرُ خطأٍ في القاعدة يحمل الاستعلامَ بقيمه: فدرجتُه درجةُ ما ذُكر فيه من أعمدة الجدول، وجدولٌ لا وحدةَ له لا نعرف ما فيه
+     * فهو «مقيد»، إلا جداولَ التشغيل.
+     */
+    private static function level(string $text): string
+    {
+        preg_match_all('/\b(?:from|into|update|join)\s+["`]?(\w+)/i', $text, $m);
+        $modules = array_flip(array_map(fn ($def) => (string) $def['table'], hub_modules()));
+        $in = [Sensitivity::feature(AiPurposes::DEV)];
+        foreach (array_unique(array_map('strtolower', $m[1])) as $table) {
+            $module = $modules[$table] ?? null;
+            if ($module === null) {
+                if (! in_array($table, self::PLUMBING, true) && SchemaCache::hasTable($table)) $in[] = Classification::RESTRICTED;
+                continue;
+            }
+            foreach ((array) hub_mod($module)['fields'] as $f) if (preg_match('/\b' . preg_quote((string) ($f['col'] ?? $f['key']), '/') . '\b/', $text)) $in[] = Sensitivity::field($module, (string) $f['key']);
+            foreach (Sensitivity::raises($module) as $words) if (Str::contains($text, $words)) $in[] = Classification::RESTRICTED;
+        }
+
+        return Classification::highest(...$in);
     }
 
     private static function system(array $allowed): string

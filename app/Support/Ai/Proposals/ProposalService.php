@@ -239,7 +239,7 @@ final class ProposalService
 
             $hay = self::norm(implode("\n", array_filter(array_map(
                 fn ($v) => is_string($v) ? $v : null, (array) $row))));
-            if (! str_contains($hay, $quote)) return null;
+            if (! \App\Support\Ai\Privacy\Minimiser::holds($hay, $quote)) return null;
 
             $out[] = ['module' => $module, 'record_id' => $id, 'quote' => Str::limit($quote, 400, '…')];
         }

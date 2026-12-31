@@ -3,6 +3,8 @@
 namespace App\Support\Ai\Ask;
 
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\Sensitivity;
 use Illuminate\Support\Str;
 use App\Support\Platform\Redactor;
 
@@ -246,11 +248,11 @@ final class AskTools
         return match ($tool) {
             'hub_modules' => self::toolModules($u, $args),
             'hub_search'  => self::toolSearch($u, $args),
-            'hub_list'    => self::toolList($u, $args),
+            'hub_list'    => self::toolList($u, $args) + self::said($u, $args),
             // **وسقفُ القيمة من الخادم لا من الوسائط**: المساعدُ التنفيذيّ يقرأ المحضرَ كاملاً
             // (مسودةُ القرارات من أوّل ٣٠٠ حرفٍ تُسقط ما بعدها صامتةً)، والنموذجُ لا يختاره
             'hub_record'  => self::toolRecord($u, $args, max(self::MAX_VALUE_CHARS, $maxValue)),
-            'hub_count'   => self::toolCount($u, $args),
+            'hub_count'   => self::toolCount($u, $args) + self::said($u, $args),
             'hub_findings' => self::toolFindings($u, $args),
             'hub_semantic' => self::toolSemantic($u, $args),
             'hub_report_compliance' => self::toolReportCompliance($u, $args),
@@ -360,6 +362,8 @@ final class AskTools
             self::applyFilter($q, $col, $f['op'], $f['value']);
         }
 
+        if (($co = self::picked($u, $module, $args)) !== null) $q->where((string) hub_company_col($module), $co);
+
         // **ترتيبٌ حتميٌّ ينتهي بـ`id`** — وإلّا فأيُّ صفوفٍ تظهر قرعةٌ بين المحرّكَين
         $rows = $q->orderByDesc('created_at')->orderByDesc('id')
             ->limit(self::MAX_ROWS + 1)->get();
@@ -367,7 +371,7 @@ final class AskTools
         $truncated = $rows->count() > self::MAX_ROWS;
         self::read($u, $module, $rows->take(self::MAX_ROWS)->pluck('id'), $fields);
 
-        return self::ok('hub_list', $module,
+        return ['level' => self::askedBy($u, $module, $filters, $fields)] + self::ok('hub_list', $module,
             self::project($rows->take(self::MAX_ROWS), $fields), $truncated);
     }
 
@@ -424,10 +428,35 @@ final class AskTools
             self::applyFilter($q, $col, $f['op'], $f['value']);
         }
 
+        if (($co = self::picked($u, $module, $args)) !== null) $q->where((string) hub_company_col($module), $co);
+
         $r = self::ok('hub_count', $module, []);
         $r['count'] = (int) $q->count();
+        $r['level'] = self::askedBy($u, $module, $filters, $fields);
 
         return $r;
+    }
+
+    /**
+     * درجةُ ما رُشِّح به (`Sensitivity`): «كم إجازةً لفلان؟» عددٌ يقول إجازتَه، و«من راتبُه فوق ألفين؟» قائمةُ أسماءٍ تقول الراتب.
+     * وفي وحدةٍ بعضُ سجلّاتها رواتبُ وإجازات يُسأل عمّا سُمّي بلا مقارنتِه: «راتبُ سالم فوق ثلاثة آلاف؟ صفر» جوابٌ عن راتبه أيضاً.
+     *
+     * @param  list<array{field:string, op:string, value:string}>  $filters
+     * @param  array<string, string>  $fields
+     */
+    private static function askedBy(mixed $u, string $module, array $filters, array $fields): string
+    {
+        $by = array_values(array_filter($filters, fn (array $f) => $f['field'] !== 'id'));
+        $level = Sensitivity::of($module, ...array_column($by, 'field'));
+        if (($raises = Sensitivity::raises($module)) === []) return $level;
+
+        $named = array_filter($filters, fn (array $f) => ! in_array($f['op'], ['gt', 'lt'], true) && ($f['field'] === 'id'
+            || isset($raises[$fields[$f['field']]]) || Classification::exceeds(Sensitivity::field($module, $f['field']), Classification::INTERNAL)));
+        $q = $named === [] ? null : self::scopedQuery($u, $module);
+        if ($q === null) return $level;
+        foreach ($named as $f) self::applyFilter($q, $fields[$f['field']], $f['op'], $f['value']);
+
+        return Sensitivity::raising($q, $module)->exists() ? Classification::RESTRICTED : $level;
     }
 
     // ── الداخل ─────────────────────────────────────────────────────────
@@ -712,6 +741,33 @@ final class AskTools
         // لا توسيع، ولا أثرَ لها على الويب ولا في الطرفيّة (سماتُ الطلب غائبة)
         return \App\Http\Middleware\MobileContext::apply(
             hub_client_scope(hub_scope($class::query(), $module, $u), $module), $module);
+    }
+
+    /**
+     * الشركةُ المختارةُ من مبدّل الويب، تُضيَّق بها القائمةُ والعدُّ كقوائم Hub: من اختار «ألفا» وسأل «كم مشروعاً؟» يقرأ عددَها، لا
+     * عددَ شركتيه تحت اسمها. ومن سمّى شركةً في سؤاله تُقرأ هي، فلا يُقال له «صفر» لأن غيرَها مختارة.
+     * وهو تضييقُ عرضٍ لا حقّ، فلا يدخل `scopedQuery` التي يُعاد بها فحصُ جوابٍ محفوظ. ووحدةٌ لا يُكتب لصفوفها شركةٌ تُقرأ كما هي.
+     */
+    private static function picked(mixed $u, string $module, array $args): ?string
+    {
+        $id = session('hub.company');
+        $col = hub_company_col($module);
+        if (! is_string($id) || $id === '' || $col === null || $module === 'companies' || hub_company_null_is_unowned($module)) return null;
+        $own = hub_company_ids($u);
+        if ($own !== null && ! in_array($id, $own, true)) return null;
+
+        $asked = array_column(array_filter((array) ($args['filters'] ?? []), 'is_array'), 'field');
+        foreach ((array) (hub_mod($module)['fields'] ?? []) as $f) if (($f['col'] ?? '') === $col && in_array($f['key'] ?? null, $asked, true)) return null;
+
+        return $id;
+    }
+
+    /** ويُقال للنموذج عمّن قرأ @return array{only?: string} */
+    private static function said(mixed $u, array $args): array
+    {
+        $id = self::picked($u, trim((string) ($args['module'] ?? '')), $args);
+
+        return $id === null ? [] : ['only' => self::clip((string) (hub_ref_labels('companies', [$id])[$id] ?? ''))];
     }
 
     /**

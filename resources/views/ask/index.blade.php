@@ -41,8 +41,9 @@
                     <div class="askanswer">{{ $turn['answer'] }}</div>
                     @include('ask._figures', ['sets' => $turn['figures']])
                 @elseif ($turn['hidden'])
-                    <div class="tk-hint" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span>
-                        صلاحيّتُك لم تعد تشمل بعضَ ما بُني عليه — اسأل من جديد فيجيبك المساعدُ بما تراه الآن.</div>
+                    <div class="tk-hint" data-ask-hidden><span class="bdg wn">أُخفي الجواب</span> {{ $turn['hidden_note'] }}</div>
+                @elseif (in_array($turn['failure'], \App\Support\Ai\Ask\QuestionGuard::CODES, true))
+                    <div class="askanswer">{{ $failures[$turn['failure']] }}</div>
                 @else
                     <div class="tk-hint"><span class="bdg wn">لم يُجَب</span> {{ $failures[$turn['failure']] ?? 'تعذّر الجواب' }}</div>
                 @endif
@@ -73,6 +74,9 @@
             <p><span class="bdg wn">جوابٌ جزئيّ</span> {{ $result['message'] }}</p>
         @endif
         <p class="tk-hint">المصادر ({{ count($result['sources']) }}) ما <b>قرأه الخادمُ فعلاً</b> بصلاحيّتِك — لا ما ذكره النموذج.</p>
+    @elseif (in_array($result['failure'], \App\Support\Ai\Ask\QuestionGuard::CODES, true))
+        {{-- أجاب الخادمُ نفسُه بالطريق المشروع: جوابٌ لا عطل، فلا «تعذّر» ولا رمز --}}
+        <div class="askanswer lead-a">{{ $result['message'] }}</div>
     @else
         <div class="tk-note wn"><b>تعذّر الجواب</b> {{ $result['message'] }} <span class="mono ltr">{{ $result['failure'] }}</span>
                 {{-- **وحيث تُقرَأ الرسالةُ يُقال السبب.** رسالةُ «بلغ الجوابُ

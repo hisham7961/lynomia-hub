@@ -99,6 +99,9 @@
                     @if (! $inChain)
                         <span class="bdg wn">خارجَ السلسلةِ الآن</span>
                     @endif
+                    @if ($r['ceilings'][(string) $link->model_id] ?? null)
+                        <span class="bdg">{{ \App\Support\Ai\Privacy\OutboundPolicy::said($r['ceilings'][(string) $link->model_id]) }}</span>
+                    @endif
 
                     {{--
                         **الملاءمةُ للمساعدِ — بوّابةٌ سادسةٌ تُقال باسمِها.**
@@ -148,6 +151,10 @@
             **وسببُ عدمِ الملاءمةِ كاملاً تحت السلسلة** — فالوسمُ قصيرٌ والسببُ
             جملةٌ تُقرَأ، ولا يُترَك في `title` وحدَه لا يراه أحدٌ على هاتف.
         --}}
+        @if (! $r['carries'])
+            <div class="tk-note wn"><b>«اسأل Hub» متوقف على هذه السلسلة.</b> كل سؤال درجته «سري» على الأقل، ولا نموذج هنا يستقبلها.
+                <a href="{{ route('ai.providers.index') }}">ارفع سقف مزوّد</a> أو ضُمّ نموذجاً يحملها.</div>
+        @endif
         @php($unfit = array_filter($r['fit'] ?? [], fn ($x) => ! $x['ok']))
         @if ($unfit !== [])
             <div class="sub mut">

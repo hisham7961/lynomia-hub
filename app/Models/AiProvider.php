@@ -32,6 +32,7 @@ class AiProvider extends Model
     protected $casts = [
         'config'          => 'array',
         'enabled'         => 'boolean',
+        'is_local'        => 'boolean',
         'last_probe_at'   => 'datetime',
         'last_latency_ms' => 'integer',
     ];

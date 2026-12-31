@@ -233,6 +233,28 @@ final class AiBudgets
         }
     }
 
+    /**
+     * **فرقُ كلفةٍ وصلت بعد الالتزام** (C-006) — على كلِّ ما حُجز عليه، وفي فترةِ النداء لا فترةِ اليوم.
+     *
+     * @param  bool  $unknown  أعُدّ من قبل «بلا كلفةٍ مُقاسة»؟ فيُنقَص عددُها
+     * @param  bool  $counted  أحُسب طلباً من قبل؟ المنتهي حجزُه رُدّ عدُّه، فيُعاد مع كلفته
+     */
+    public static function rebill(array $holds, int $was, int $now, int $tokens, bool $unknown, bool $counted): void
+    {
+        foreach ($holds as $h) {
+            DB::update(
+                'UPDATE ai_budget_periods
+                    SET spent_micro = CASE WHEN spent_micro + ? >= ? THEN spent_micro + ? - ? ELSE 0 END,
+                        tokens = tokens + ?,
+                        requests = requests + ?,
+                        unknown_cost_events = CASE WHEN unknown_cost_events >= ? THEN unknown_cost_events - ? ELSE 0 END,
+                        updated_at = ?
+                  WHERE budget_id = ? AND period_key = ?',
+                [$now, $was, $now, $was, max(0, $tokens), $counted ? 0 : 1, (int) $unknown, (int) $unknown, now(),
+                 (string) $h['budget_id'], (string) $h['period_key']]);
+        }
+    }
+
     /** **الإفراج** — لم يقع نداءٌ: يُنقَص الحجزُ **ويُردّ عدُّ الطلب** */
     public static function releaseAll(array $holds): void
     {

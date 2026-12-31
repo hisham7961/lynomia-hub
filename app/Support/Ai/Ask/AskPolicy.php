@@ -3,6 +3,9 @@
 namespace App\Support\Ai\Ask;
 
 use App\Support\Ai\Gateway\AiGateway;
+use App\Support\Ai\Privacy\Classification;
+use App\Support\Ai\Privacy\OutboundPolicy;
+use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Platform\Redactor;
@@ -229,6 +232,16 @@ final class AskPolicy
          * بحاجةِ الميزةِ لا بحاجةِ الغرضِ وحدَها.
          */
         return AiProfiles::chain($p, AiPurposes::ASK)->isEmpty() ? null : $p;
+    }
+
+    /** لماذا يُردّ كلُّ سؤالٍ بالسقف (C-013)، أو null. السؤالُ «سري» على الأقل، فسلسلةٌ لا يستقبله أحدٌ فيها ليست جاهزة */
+    public static function aboveCeiling(): ?string
+    {
+        $p = self::profile();
+        $level = Sensitivity::feature(AiPurposes::ASK);
+        if ($p === null || OutboundPolicy::carried(AiProfiles::chain($p, AiPurposes::ASK), $level)) return null;
+
+        return 'كلُّ سؤالٍ درجتُه «' . Classification::label($level) . '» على الأقل، ولا مزوّدَ في سلسلة «' . $p->label . '» يستقبلها';
     }
 
     // ── ما يُضبَط من الإعداداتِ لا من الشيفرة ──────────────────────────

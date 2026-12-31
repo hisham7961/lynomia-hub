@@ -9,8 +9,10 @@ use App\Models\AiPolicyRule;
 use App\Models\AiProvider;
 use App\Models\AiUsageEvent;
 use App\Support\Ai\Center\AiAccess;
+use App\Support\Ai\Governance\AiBills;
 use App\Support\Ai\Governance\AiBudgets;
 use App\Support\Ai\Governance\AiCost;
+use App\Support\Ai\Governance\AiLedger;
 use App\Support\Ai\Governance\AiPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -247,6 +249,7 @@ class AiGovernanceController extends Controller
             ->selectRaw('SUM(COALESCE(total_tokens, 0)) AS tok')
             ->selectRaw('SUM(COALESCE(cost_micro, 0)) AS cost')
             ->selectRaw('SUM(CASE WHEN cost_micro IS NULL AND status IN (\'ok\',\'failed\') THEN 1 ELSE 0 END) AS unk')
+            ->when(AiLedger::tracksBills(), fn ($q) => $q->selectRaw('SUM(CASE WHEN billed_at IS NOT NULL THEN 1 ELSE 0 END) AS late_n'))
             ->first();
 
         $bySource = (clone $base())
@@ -282,6 +285,9 @@ class AiGovernanceController extends Controller
             // **مجموعٌ صفرٌ بلا حدثٍ واحدٍ ليس «صفرَ إنفاق»** بل «لا قياسَ بعد»
             'cost_micro' => $events === 0 ? null : (int) ($agg->cost ?? 0),
             'unknown'    => (int) ($agg->unk ?? 0),
+            // كلفةٌ وصلت بعد الجواب من سجلِّ البوّابة، وما قد تصل كلفتُه بعد (`AiBills`)
+            'late'       => (int) ($agg->late_n ?? 0),
+            'waiting'    => AiLedger::unbilled($base())->where('started_at', '>=', now()->subHours(AiBills::UNTIL_HOURS))->count(),
             'by_source'  => $bySource,
             'by_model'   => $byModel,
             'by_failure' => $byFailure,
