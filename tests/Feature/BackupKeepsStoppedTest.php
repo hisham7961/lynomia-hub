@@ -128,6 +128,7 @@ class BackupKeepsStoppedTest extends TestCase
         $all = $this->running();
         DB::table('document_access_rules')->insert(['resource_type' => 'attachment', 'resource_id' => (string) Str::uuid(), 'principal_type' => 'user', 'principal_id' => $this->employee->id, 'effect' => 'allow', 'action' => '*', 'created_at' => now()]);
         hub_audit('أثرٌ في السلسلة', null, null, 'x', []);
+        DB::table('file_scans')->insert(['path' => 'a/clean.pdf', 'path_hash' => hash('sha256', 'a/clean.pdf'), 'state' => 'clean']);
         $file = $this->backup();
         foreach ($all as $table => [$id]) {
             in_array($table, ['odoo_connections', 'ai_providers', 'endpoint_devices'], true)
@@ -145,6 +146,7 @@ class BackupKeepsStoppedTest extends TestCase
         $this->assertStringContainsString('حُذف بعد النسخة وعاد', $said);
         $this->assertStringContainsString('قواعدُ وصول الوثائق', $said);
         $this->assertSame(1, DB::table('document_access_rules')->count());
+        $this->assertStringNotContainsString('clean.pdf', $said);
 
         foreach ([...array_keys($all), 'document_access_rules', 'audits'] as $table) DB::table($table)->delete();
         $said = $this->import($file);
@@ -323,17 +325,23 @@ class BackupKeepsStoppedTest extends TestCase
         $bell = fn (int $of) => $this->row('notifications_hub', ['user_id' => $this->owner->id, 'kind' => 'alert', 'text' => "ت{$of}", 'alert_id' => $of]);
         $alert(5, 'k');
         $alert(7, 'm');
+        for ($i = 0; $i < 9; $i++) hub_audit('أثر', null, null, "س{$i}", []);
+        $audit = (array) DB::table('audits')->orderByDesc('id')->first();
         $file = $this->backup();
         DB::table('alert_instances')->delete();
         $alert(7, 'k');   // نفسُ التنبيه برقمٍ آخر: يعود إلى ٥
         $alert(5, 'z');   // وليس في النسخة: يأخذ رقماً جديداً
-        [$k, $z] = [$bell(7), $bell(5)];
+        // وتنبيهٌ لم يتغيّر رقمُه، ورقمُه رقمُ قيدِ تدقيقٍ يتغيّر: لا يتبعه
+        $alert((int) $audit['id'], 'n');
+        DB::table('audits')->where('id', $audit['id'])->update(['created_at' => '2020-01-01 00:00:00', 'hash' => str_repeat('a', 64)]);
+        [$k, $z, $n] = [$bell(7), $bell(5), $bell((int) $audit['id'])];
 
         $this->import($file);
 
         $of = fn (string $n) => DB::table('alert_instances')->where('id', DB::table('notifications_hub')->where('id', $n)->value('alert_id'))->value('dedup_key');
         $this->assertSame('k', $of($k));
         $this->assertSame('z', $of($z));
-        $this->assertSame(3, DB::table('alert_instances')->count());
+        $this->assertSame('n', $of($n));
+        $this->assertSame(4, DB::table('alert_instances')->count());
     }
 }
