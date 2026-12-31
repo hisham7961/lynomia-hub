@@ -11,6 +11,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 /** موقعُ منافسٍ في الذاكرة: ما يجيب به كلُّ عنوان، وما طُلب منه. لا شبكةَ حقيقية */
 trait PageFixture
@@ -28,6 +29,7 @@ trait PageFixture
     protected function bootPages(): void
     {
         $this->bootMarket();
+        Sleep::fake(syncWithCarbon: true);   // انتظارُ الدور بين طلبين إلى الموقع: تتقدّم الساعةُ ولا ننتظر
         $this->web = ['https://rival.example.test/robots.txt' => [404, '', []], self::PAGE => self::html(['باقة البداية 20 د.ك شهرياً', 'باقة النمو 45 د.ك شهرياً', 'دعمٌ على مدار الساعة لكل الباقات'])];
         Http::fake(function (Request $r) {
             $this->asked[] = $r->url();

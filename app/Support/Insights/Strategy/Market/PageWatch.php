@@ -10,6 +10,8 @@ use App\Support\Ops\AlertEngine;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Counted;
 use App\Support\Platform\WebHost;
+use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\ReadingStop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -52,7 +54,7 @@ final class PageWatch
     public static function run(int $most = 60, int $seconds = 240): array
     {
         $told = ['looked' => 0, 'changed' => 0, 'missed' => 0, 'broken' => 0];
-        if (self::shut()) return $told;
+        if (self::shut() || ReadingStop::on()) return $told;
         $until = microtime(true) + $seconds;
         $q = WatchedPage::query()->where('state', 'on')->where('next_at', '<=', now())->orderBy('next_at')->orderBy('id');
         $sites = [];
@@ -79,18 +81,21 @@ final class PageWatch
     /**
      * نظرةٌ واحدة. تُحجز الصفحةُ أولاً ثم تُقرأ خارج المعاملة ثم يُكتب ما كان
      *
-     * @return 'first'|'same'|'changed'|'missed'|'held'|'busy'|'early'|'off'|'shut'
+     * @return string 'first' · 'same' · 'changed' · 'missed' · 'held' · 'busy' · 'early' · 'off' · 'shut'، أو سببٌ من `Manners::OURS`
      */
     public static function look(string $id, bool $asked = false): string
     {
         $p = self::shut() ? 'shut' : self::claim($id, $asked);
         if (is_string($p)) return $p;
 
-        return self::keep($p, PageLook::at($p->url, $p->words));
+        $look = PageLook::at($p[0]->url, $p[0]->words, $p[0]->company_id);
+        $came = self::keep($p[0], $look, $p[1]);
+
+        return $came;
     }
 
-    /** @return WatchedPage|'held'|'busy'|'early'|'off' */
-    private static function claim(string $id, bool $asked): WatchedPage|string
+    /** @return array{0: WatchedPage, 1: ?Carbon}|'held'|'busy'|'early'|'off' الصفحةُ، ومتى جُرّبت قبل هذه المرّة */
+    private static function claim(string $id, bool $asked): array|string
     {
         $company = WatchedPage::query()->whereKey($id)->value('company_id');
 
@@ -107,22 +112,30 @@ final class PageWatch
 
                 return 'held';
             }
+            $before = $p->tried_at;
             $p->update(['busy_until' => now()->addMinutes(3), 'tried_at' => now(), 'looks' => $p->looks_on?->isToday() ? $p->looks + 1 : 1, 'looks_on' => today()->toDateString()]);
 
-            return $p;
+            return [$p, $before];
         });
     }
 
-    /** @return 'first'|'same'|'changed'|'missed'|'off' */
-    private static function keep(WatchedPage $asked, PageLook $look): string
+    private static function keep(WatchedPage $asked, PageLook $look, ?Carbon $before): string
     {
-        return DB::transaction(function () use ($asked, $look) {
+        return DB::transaction(function () use ($asked, $look, $before) {
             $p = self::locked($asked->id);
             // أُوقفت أو غُيّر ما يهمّ وهي تُقرأ: ما جاء جوابٌ عن سؤالٍ لم يعد قائماً
             if ($p->state !== 'on' || $p->words !== $asked->words || $p->url !== $asked->url) {
                 $p->update(['busy_until' => null]);
 
                 return 'off';
+            }
+            // لم نطلبها لسببٍ من عندنا: لا نظرةَ تُحسب ولا إخفاقَ على الصفحة، وتعود بعد حين
+            if ($look->state === 'held') {
+                $due = $p->next_at !== null && ! $p->next_at->isFuture();
+                $p->update(['busy_until' => null, 'tried_at' => $before, 'looks' => max(0, $p->looks - 1)] + ($due ? ['next_at' => match ($look->why) {
+                    Manners::FULL => today()->addDay()->addMinutes(5), Manners::CLOSED => now()->addDay(), default => now()->addHour()}] : []));
+
+                return (string) $look->why;
             }
 
             return $look->state === 'read' ? self::read($p, $look) : self::missed($p, $look);
@@ -193,6 +206,8 @@ final class PageWatch
     /** ما يُقال لمن طلب النظرة */
     public static function answer(string $came, WatchedPage $p): string
     {
+        if (Manners::ours($came)) return 'لم نطلب الصفحة: ' . Manners::OURS[$came] . '.';
+
         return match ($came) {
             'first' => $p->words !== null && $p->prints === '' ? 'قُرئت الصفحة، ولا نجد فيها ما يهمّك الآن. نخبرك حين يظهر.' : 'قُرئت الصفحة. نخبرك حين يتغيّر شيءٌ فيها.',
             'same' => 'لا جديد في الصفحة منذ آخر قراءة.',

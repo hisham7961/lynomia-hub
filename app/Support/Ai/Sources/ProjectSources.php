@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Sources;
 
+use App\Support\Research\Rules\Manners;
 use App\Models\Attachment;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\SchemaCache;
@@ -90,12 +91,13 @@ final class ProjectSources
     public static function run(?string $projectId = null, bool $dry = false, bool $files = true, bool $sites = true): array
     {
         $out = ['files' => 0, 'sites' => 0, 'changed' => 0, 'errors' => 0];
+        $held = 0;
         if (! self::ready()) return $out;
 
         $projects = DB::table('projects')->whereNull('deleted_at')
             ->when($projectId, fn ($q) => $q->where('id', $projectId))
             ->when(! $projectId, fn ($q) => $q->whereNotIn('status', ['مكتمل', 'ملغى']))
-            ->orderBy('id')->limit(1000)->get(['id', 'url']);
+            ->orderBy('id')->limit(1000)->get(['id', 'url', 'company_id']);
 
         if ($files && self::filesOn()) {
             foreach ($projects as $p) {
@@ -119,7 +121,13 @@ final class ProjectSources
                 $out['sites']++;
                 if ($dry) continue;
 
-                $res = SiteReader::read($url);
+                $res = SiteReader::read($url, $p->company_id === null ? null : (string) $p->company_id);
+                // لم نقرأه لسببٍ من عندنا: يبقى آخرُ ما قُرئ هو الأخير، ويُعاد في الجولة القادمة
+                if ($res['status'] === 'held') {
+                    $out['sites']--;
+                    if ($res['error'] === Manners::STOPPED || ++$held >= self::SITES_PER_RUN) break;
+                    continue;
+                }
                 if ($res['status'] !== 'ok') $out['errors']++;
                 $hash = $res['text'] !== '' ? hash('sha256', $res['text']) : null;
                 $changed = $last !== null && $hash !== null && $last->hash !== null && $last->hash !== $hash;

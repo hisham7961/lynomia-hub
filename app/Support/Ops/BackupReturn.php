@@ -59,6 +59,7 @@ final class BackupReturn
         'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'client_memberships', 'user_company_grants',   // عضويّةٌ أُوقفت، وشركةٌ سُحبت
+        'outside_stops', 'outside_hosts', 'outside_company_limits',   // إيقافٌ قائمٌ الآن لا ترفعه استعادة، وموقعٌ مُنع لا يعود مأذوناً
         'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
         // مفتاحُ مزوّدٍ سُحب، وعنوانُ رسائلَ أُغلق، ومضيفٌ رُفض، وحدُّ كلفةٍ أُنهي وما صُرف منه. والحسابُ مع مفتاحه: مفتاحُ متجرٍ لا يُرسَل إلى عنوان غيره
         'connect_accounts', 'connect_secrets', 'connect_hooks', 'connect_hosts', 'connect_storages', 'connect_budgets', 'connect_spendings',

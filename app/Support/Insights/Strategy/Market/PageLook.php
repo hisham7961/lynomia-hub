@@ -5,10 +5,14 @@ namespace App\Support\Insights\Strategy\Market;
 use App\Support\Ai\Sources\RobotsRules;
 use App\Support\Ai\Sources\SiteReader;
 use App\Support\Platform\WebHost;
+use App\Support\Research\Rules\Manners;
+use App\Support\Research\Rules\Sites;
+use App\Support\Research\Way\Errand;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * نظرةٌ واحدة إلى صفحة: ما كان جوابُها وما سطورُها. لا تكتب شيئاً. وما لم يُقرأ يقول لماذا، ولا يُسمّى تغيُّراً ولا ثباتاً.
+ * و`held` ليست قولاً عن الصفحة: لم نطلبها لسببٍ من عندنا، وهو في `why`.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Strategy/Watching/WatchVisits.php
  */
@@ -38,15 +42,16 @@ final readonly class PageLook
     private const GUARDED = '~just a moment|attention required|verify (?:that )?you are|are you (?:a )?(?:human|robot)|captcha|access denied~i';
 
     /** @param array<string, string> $lines */
-    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null)
+    private function __construct(public string $state, public array $lines = [], public ?string $title = null, public ?string $landed = null, public ?string $why = null, public ?string $html = null)
     {
     }
 
-    public static function at(string $url, ?string $words): self
+    public static function at(string $url, ?string $words, ?string $company = null): self
     {
-        $rules = self::rules($url);
+        $rules = self::rules($url, $company);
+        if (Manners::ours($rules->unread)) return new self('held', why: $rules->unread);
         if ($rules->unread !== null) return new self($rules->unread === 'OUTBOUND_BLOCKED' ? 'private' : 'unsure');
-        $got = SiteReader::fetch($url, (string) parse_url($url, PHP_URL_HOST), true, $rules);
+        $got = SiteReader::fetch($url, (string) parse_url($url, PHP_URL_HOST), true, $rules, new Errand($company));
         if ($got['html'] === null) return self::miss((string) $got['error'], $got['status'], $got['url']);
 
         $title = SiteReader::parse($got['html'], $got['url'])['title'];
@@ -59,12 +64,13 @@ final readonly class PageLook
         $landed = PageAddress::of($got['url']);
         $asked = PageAddress::of($url);
 
-        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null);
+        return new self('read', $words === null ? $all : PageLines::of($text, $words), $title === '' ? null : $title, $landed instanceof PageAddress && $asked instanceof PageAddress && $landed->key !== $asked->key ? $landed->url : null, html: $got['html']);
     }
 
     private static function miss(string $error, ?int $status, string $url): self
     {
         return match (true) {
+            Manners::ours($error) => new self('held', why: $error),
             $error === 'ROBOTS' => new self('refused'),
             $error === 'OUTBOUND_BLOCKED' => new self('private'),
             $error === 'OFFSITE_REDIRECT' => new self('elsewhere', landed: mb_substr($url, 0, 700)),
@@ -77,12 +83,14 @@ final readonly class PageLook
     }
 
     /** قواعدُ الموقع تُسأل مرةً لكلِّ صفحاته في ستِّ ساعات، وما تعذّر منها يُسأل بعد عشر دقائق */
-    private static function rules(string $url): RobotsRules
+    private static function rules(string $url, ?string $company): RobotsRules
     {
         $key = 'robots:' . sha1(parse_url($url, PHP_URL_SCHEME) . '://' . WebHost::ascii((string) parse_url($url, PHP_URL_HOST)));
         $kept = Cache::get($key);
         if (is_array($kept)) return RobotsRules::from($kept);
-        $rules = SiteReader::robots($url, true);
+        $rules = SiteReader::robots($url, true, $company);
+        if (Manners::ours($rules->unread)) return $rules;   // لم نسأل الموقعَ أصلاً: لا جوابَ يُحفظ
+        Sites::robotsSaid(Sites::of($url), $rules->delay);
         Cache::put($key, $rules->kept(), $rules->unread === null ? now()->addHours(6) : now()->addMinutes(10));
 
         return $rules;

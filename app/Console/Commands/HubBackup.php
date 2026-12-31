@@ -67,6 +67,8 @@ class HubBackup extends Command
         'competitor_items', 'competitor_prices',
         // صفحاتٌ كتبها إنسانٌ لتُراقَب وما تغيّر فيها: التغيُّرُ لا يُعاد استخراجُه
         'watched_pages', 'watched_page_changes',
+        // إيقافُ القراءة من الإنترنت، والمواقعُ الممنوعةُ والمأذونُ بها، وحدودُ الشركات: قراراتُ المالك
+        'outside_stops', 'outside_hosts', 'outside_company_limits',
         // أسواقٌ ندرس دخولها، وما نعرفه عنها بمصدره، وأوراقُ دخولها وما قُرّر فيها
         'markets', 'market_facts', 'market_papers',
         // خطُّ أساس كلِّ تحسينٍ قبل تنفيذه، وما قيس بعده، ومن صدّقه: لا يُقاس ما فات مرةً ثانية
@@ -333,6 +335,7 @@ class HubBackup extends Command
         // (المرحلة ٢ · AskMemory) ذاكرةُ «اسأل Hub»: نصوصٌ مشفَّرةٌ لأصحابها بمقصِّ عمر (ask.memory_days)
         // — نسخُها يُبقي أسئلةً حسّاسةً بعد أن يمحوها أصحابُها أو المقصّ، فلا تُنسخ عمداً.
         'ask_threads', 'ask_turns',
+        'outside_counts',   // عدّادُ اليوم: يبدأ من جديدٍ بعد الاستعادة (DayLimits)
         'outside_visits',   // سجلُّ زياراتٍ خارجيّةٍ بمقصِّ عمر (Door)
         // (المرحلة ٤ · Brain) متّجهاتُ العقل الثاني: مشتقّةٌ من السجلّات تُعاد بـhub:brain — لا تُستعاد من نسخة
         'ai_embeddings',
