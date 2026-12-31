@@ -4,6 +4,7 @@ namespace App\Support\Access\Sso;
 
 use App\Models\SsoIdentity;
 use App\Models\User;
+use App\Support\Access\AccountHands;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -27,7 +28,7 @@ final class SsoLinks
     public static function of(User $u): Collection
     {
         if (! SchemaCache::hasTable('sso_identities')) return new Collection;
-        $q = SsoIdentity::query()->where('user_id', $u->id);
+        $q = SsoIdentity::query()->where('user_id', $u->id)->whereNotNull('subject_hash');
         $q->orderBy('created_at')->orderBy('id');
 
         return $q->get();
@@ -38,10 +39,14 @@ final class SsoLinks
     {
         $row = self::row($who['subject']);
         $u = $row === null ? null : User::query()->find($row->user_id);
-        if ($row === null || ! $u instanceof User) return null;
-        $row->forceFill(['last_used_at' => now()])->save();
 
-        return $u;
+        return $u instanceof User ? $u : null;
+    }
+
+    /** دخل بها، لا طرق ورُدّ @param array{subject: string, email: ?string} $who */
+    public static function used(array $who): void
+    {
+        self::row($who['subject'])?->forceFill(['last_used_at' => now()])->save();
     }
 
     /** لمَ لا يدخل من أثبت المزوّدُ هويّته؟ أسبابُ باب كلمة المرور نفسُها */
@@ -61,7 +66,7 @@ final class SsoLinks
     /** أيربط الآن؟ من يعرف كلمتَه غيرُه قد يكون هو الجالس: يبدّلها أوّلاً، وإلا بقي بابُه بعد تبديلها */
     public static function cannotLink(User $u): ?string
     {
-        if ($u->password_set_by !== null && (string) $u->password_set_by !== (string) $u->id) return 'كلمة مرورك وضعها غيرك. غيّرها أولاً من ملفك، ثم اربط الحساب.';
+        if (count(AccountHands::of((string) $u->id, AccountHands::people([(string) $u->id]))) > 1) return 'كلمة مرورك أو بريدك كتبه غيرك. غيّر كلمتك أولاً من ملفك، ثم اربط الحساب.';
 
         return self::of($u)->contains('issuer', Provider::issuer()) ? 'حسابك مربوط بحسابٍ هناك. فكّه أولاً لتربط غيره.' : null;
     }
@@ -86,10 +91,19 @@ final class SsoLinks
     {
         $row = self::of($u)->firstWhere('id', $id);
         if ($row === null) return false;
-        $row->delete();
+        // لا يُحذف: صفٌّ غائبٌ تعيده نسخةٌ احتياطيةٌ أُخذت قبل فكّه (`BackupReturn::AS_HERE`)، فيُفتح ما أُغلق
+        $row->forceFill(['subject_hash' => null, 'ended_at' => now()])->save();
         hub_audit(self::UNLINKED, 'users', $u->id, $u->name, ['before' => ['link' => $row->id, 'at' => $row->issuer, 'as' => $row->hint]]);
 
         return true;
+    }
+
+    /** تبدّلت كلمتُه من خارجه أو استُردّ حسابُه: ما رُبط به قبلها ينتهي */
+    public static function endAll(User $u): void
+    {
+        $n = 0;
+        foreach (self::of($u) as $row) $n += (int) self::unlink($u, $row->id);
+        if ($n > 0) hub_notify($u->id, 'security', 'فُكّ الحساب الخارجي الذي كان يُدخَل به حسابك. أعد ربطه من «جلساتي وأجهزتي» إن كنت تستعمله.');
     }
 
     private static function row(string $subject): ?SsoIdentity

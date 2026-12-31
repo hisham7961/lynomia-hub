@@ -14,9 +14,10 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $user_id
  * @property string $issuer
- * @property string $subject_hash
+ * @property ?string $subject_hash  يفرغ حين يُفكّ الربط
  * @property ?string $hint
  * @property ?Carbon $last_used_at
+ * @property ?Carbon $ended_at
  * @property ?Carbon $created_at
  */
 class SsoIdentity extends Model
@@ -27,7 +28,7 @@ class SsoIdentity extends Model
 
     protected $hidden = ['subject_hash'];
 
-    protected $casts = ['last_used_at' => 'datetime'];
+    protected $casts = ['last_used_at' => 'datetime', 'ended_at' => 'datetime'];
 
     public static function mark(string $issuer, string $subject): string
     {

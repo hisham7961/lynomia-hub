@@ -75,12 +75,14 @@ class SsoController extends Controller
         }
         // المزوّدُ أثبت الخطوةَ الأولى وحدَها، والثانيةُ عندنا
         if ($u->totp_enabled) {
+            SsoLinks::used($who);
             $r->session()->put('2fa:uid', $u->id);
             $r->session()->regenerate();
             hub_audit('تحدّي التحقق بخطوتين', null, null, $u->name, ['user_id' => $u->id]);
 
             return redirect()->route('login.otp');
         }
+        SsoLinks::used($who);
         Auth::login($u, remember: false);
 
         return app(AuthController::class)->finishLogin($u, $r, 'مزوّد الدخول');

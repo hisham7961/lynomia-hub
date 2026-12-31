@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Models\UserCompanyGrant;
 use App\Models\UserCompanyPermission;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\SchemaCache;
 use App\Support\Security\Escalation;
 use App\Support\Security\StepUp;
@@ -330,6 +331,8 @@ final class CompanyGrantDesk
     /** إلى متى يملك الفعلَ في هذه الشركة؟ null بلا موعد، وfalse لا يملكه */
     private static function heldUntil(User $u, string $company, string $module, string $op): int|false|null
     {
+        // المحصورُ بمشاريعَ أو عملاء لا يملكه في الشركة كلِّها ولو حمله دورُه
+        if (! hub_is_owner($u) && ! ModuleGate::isWhole($u)) return false;
         if (Escalation::holds($u, $module, $op)) return null;
         $ends = [];
         foreach (array_filter([$op, Escalation::master($op)]) as $way) {

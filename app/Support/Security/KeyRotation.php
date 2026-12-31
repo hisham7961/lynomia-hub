@@ -25,6 +25,7 @@ final class KeyRotation
 {
     /** أعمدةٌ قيمتُها كلُّها نصٌّ معمّى. ويسقط `KeyRotationTest` بعمودٍ مشفّرٍ في نموذجٍ لم يُكتب هنا */
     public const COLUMNS = [
+        'account_recoveries' => ['secret'],
         'ai_run_steps' => ['result'],
         'ai_runs' => ['result'],
         'ask_threads' => ['title', 'file'],

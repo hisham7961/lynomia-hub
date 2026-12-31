@@ -257,4 +257,32 @@ class CompanyPermissionDeskTest extends TestCase
         $this->assertNull($this->allow(['custodyAssign'], 'assets', $this->kid, $half));
         $this->assertSame(0, Asset::count());
     }
+
+    /** المحصورُ بمشاريعه يعدّل فواتيرَها وحدَها ولو حمل دورُه الخانة، فلا يزيد لغيره تعديلَ فواتير الشركة كلِّها. ولا يُعرض عليه */
+    public function test_who_is_limited_to_projects_or_clients_does_not_give_a_right_over_a_whole_company(): void
+    {
+        $near = $this->person('near@test.local', ['fin' => ['v' => 1, 'e' => 1]], [], ['users' => 1]);
+        $near->role->update(['scope' => 'proj']);
+        $of = $this->person('of@test.local', ['fin' => ['v' => 1, 'e' => 1]], [], ['users' => 1]);
+        $c = \App\Models\Client::create(['name' => 'عميل', 'company_id' => $this->a->id]);
+        \App\Models\ClientMembership::create(['client_id' => $c->id, 'user_id' => $of->id, 'role' => 'viewer', 'status' => 'active', 'activated_at' => now()]);
+        $this->assertNotNull(hub_client_ids($of->fresh()));
+        $to = $this->person('to@test.local', ['fin' => ['v' => 1]], [$this->a]);
+        foreach ([$near, $of] as $by) {
+            $by = $by->fresh();
+            $this->assertSame('acts_not_yours', $this->allow(to: $to, by: $by), $by->email);
+            $this->assertSame([], CompanyGrantDesk::sheet($by, $to, $this->a->id, 'fin')['acts']['ops'] ?? []);
+        }
+        $this->assertNull($this->allow(to: $to));
+    }
+
+    /** ومن كان يرى الكلَّ ثم قُصر على قائمته ينتهي ما زِيد له خارجها */
+    public function test_it_ends_when_all_companies_becomes_a_list(): void
+    {
+        $wide = $this->person('wide@test.local');
+        $wide->forceFill(['company_reach' => 'all'])->save();
+        $this->assertNull($this->allow(to: $wide));
+        $wide->fresh()->forceFill(['company_reach' => 'listed'])->save();
+        $this->assertNotNull(UserCompanyPermission::where('user_id', $wide->id)->sole()->revoked_at);
+    }
 }

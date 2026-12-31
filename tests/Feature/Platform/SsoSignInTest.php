@@ -373,9 +373,8 @@ class SsoSignInTest extends TestCase
         $this->assertLessThanOrEqual($n + 1, $sent());
     }
 
-    public function test_a_finished_recovery_and_an_old_backup_bring_no_link_back(): void
+    public function test_a_finished_recovery_ends_the_link(): void
     {
-        $this->assertContains('sso_identities', (new \ReflectionClassConstant(\App\Support\Ops\BackupReturn::class, 'AS_HERE'))->getValue());
         $this->linked($this->viewer);
         $secret = Totp::secret();
         $this->viewer->forceFill(['totp_enabled' => true, 'recovering_until' => now()->addHour()])->saveQuietly();
@@ -383,7 +382,53 @@ class SsoSignInTest extends TestCase
             'secret' => $secret, 'works_at' => now()->subMinute(), 'stands_until' => now()->addHour(), 'link_hash' => hash('sha256', 'x')]);
         $this->viewer->forceFill(['password' => 'Secret!2026x'])->saveQuietly();
         $this->assertNull(\App\Support\Access\Recovery\Recoveries::finish($r, 'Secret!2026x', Totp::code($secret)));
-        $this->assertSame(0, SsoIdentity::query()->count());
+        $this->assertCount(0, SsoLinks::of($this->viewer));
         $this->assertSame(self::AT, Provider::issuer());
+    }
+
+    /** من يدخل الحسابَ غيرُ صاحبه (كتب بريدَه أو أرسل رابطَه) لا يترك فيه باباً له، ومن بدّل كلمتَه من داخله يربط */
+    public function test_nobody_else_who_may_enter_the_account_can_link_it(): void
+    {
+        $this->viewer->forceFill(['email_set_by' => $this->owner->id, 'email_settled_at' => null])->saveQuietly();
+        $this->actingAs($this->viewer->fresh())->identityConfirmed()->post(route('mysec.sso.link'))->assertSessionHas('err');
+        $this->viewer->fresh()->choosePassword('Another!2026x', inside: true)->save();
+        $this->actingAs($this->viewer->fresh())->identityConfirmed();
+        $this->away($this->post(route('mysec.sso.link')));
+        $this->return()->assertSessionHas('ok');
+    }
+
+    /** كلمةٌ وضعها غيرُه، أو جاءت من رابط الاستعادة: يُغلق معها كلُّ ما فُتح قبلها. وما بدّله من داخله لا يمسّه */
+    public function test_a_password_set_from_outside_ends_the_link(): void
+    {
+        $live = fn () => SsoLinks::of($this->viewer->fresh())->count();
+        $this->linked($this->viewer);
+        $this->actingAs($this->viewer->fresh());
+        $this->viewer->fresh()->choosePassword('Another!2026x', inside: true)->save();
+        $this->assertSame(1, $live());
+        $this->out();
+        \Illuminate\Support\Facades\Auth::attempt(['email' => $this->viewer->email, 'password' => 'Another!2026x']);
+        $this->assertSame(1, $live());
+        $this->out();
+        $this->viewer->fresh()->choosePassword('Third!2026xyz')->save();
+        $this->assertSame(0, $live());
+        $this->enter()->assertRedirect(route('login'));
+
+        $this->linked($this->owner, 'person-3');
+        $this->linked($this->employee, 'person-4');
+        $this->actingAs($this->owner);
+        $this->employee->fresh()->forceFill(['password' => 'Fourth!2026xy'])->save();
+        $this->assertSame([1, 0], [SsoLinks::of($this->owner)->count(), SsoLinks::of($this->employee)->count()]);
+        $this->assertDatabaseHas('audits', ['action' => SsoLinks::UNLINKED, 'record_id' => $this->employee->id]);
+    }
+
+    public function test_a_refused_entry_is_not_written_as_a_use(): void
+    {
+        $row = $this->linked($this->viewer);
+        $this->viewer->forceFill(['status' => User::STATUS_SUSPENDED])->saveQuietly();
+        $this->enter();
+        $this->assertNull($row->fresh()->last_used_at);
+        $this->viewer->forceFill(['status' => User::STATUS_ACTIVE])->saveQuietly();
+        $this->enter();
+        $this->assertNotNull($row->fresh()->last_used_at);
     }
 }
