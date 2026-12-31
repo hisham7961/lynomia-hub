@@ -9,6 +9,8 @@ use App\Support\Insights\Commerce\CustomerWatch;
 use App\Support\Insights\Commerce\StockWatch;
 use App\Support\Insights\Sales\SalesWatch;
 use App\Support\Ops\AlertEngine;
+use App\Support\Insights\Planning\BudgetWatch;
+use App\Support\Insights\Planning\CashWatch;
 use App\Support\Sources\RemovedSource;
 use Illuminate\Support\Facades\DB;
 
@@ -146,6 +148,8 @@ final class ConnectionPurge
         rescue(fn () => BooksWatch::check($companyId));
         rescue(fn () => (new StockWatch())->check($companyId));
         rescue(fn () => (new CustomerWatch())->check($companyId));
+        rescue(fn () => (new CashWatch())->check($companyId));
+        rescue(fn () => (new BudgetWatch())->check($companyId));
         foreach (['sales', 'books'] as $part) AlertEngine::settle(SourceCheck::key($part, $companyId), $why);
     }
 }

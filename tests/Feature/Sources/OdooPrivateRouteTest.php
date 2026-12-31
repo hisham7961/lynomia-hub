@@ -307,13 +307,13 @@ class OdooPrivateRouteTest extends TestCase
         $this->assertFalse(AiGateway::outboundGate(self::INSIDE . '/v1/models')['ok']);
         $this->assertSame([], $this->sent, 'خرج شيءٌ إلى داخل الشبكة بإذنٍ أُعطي لاتصال أودو');
 
-        // والإذنُ لا يُسأل عنه إلا من عميل أودو
+        // والإذنُ لا يُسأل عنه إلا من عميل أودو، ومن الأمر الذي يقول ما يبلغه العميلُ ولا ينادي أحداً
         $asks = [];
         foreach ((new \Symfony\Component\Finder\Finder())->files()->in(app_path())->name('*.php') as $f) {
             if (preg_match('/PrivateRoute::(about|judge|of)\(|OdooAddress::way\(/', $f->getContents()) === 1) $asks[] = $f->getFilename();
         }
         sort($asks);
-        $this->assertSame(['Odoo.php', 'OdooAccessController.php', 'OdooAddress.php', 'OdooConnectionController.php', 'PrivateRoute.php'], $asks);
+        $this->assertSame(['HubOutboundCheck.php', 'Odoo.php', 'OdooAccessController.php', 'OdooAddress.php', 'OdooConnectionController.php', 'PrivateRoute.php'], $asks);
     }
 
     public function test_الإذنُ_لمنفذٍ_ومخطَّطٍ_واحد(): void

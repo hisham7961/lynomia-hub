@@ -18,6 +18,7 @@ use App\Support\Money\CurrencyConverter;
 use App\Support\Money\HubExchangeRates;
 use App\Support\Money\MoneySum;
 use App\Support\Sources\MirrorScope;
+use App\Support\Sources\RemovedSource;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -76,19 +77,24 @@ final class Track
         $why = MirrorScope::denied($u);
         if ($why !== null || ! hub_can($u, MetricRegistry::get($basis)->permission, 'v')) return new self($basis, $companyId, Unavailable::NOT_PERMITTED, Unavailable::text(Unavailable::NOT_PERMITTED, $why));
 
-        return self::ofSales(MirrorScope::sources($u, [$companyId]), $companyId, $basis);
+        $of = MirrorScope::sources($u, [$companyId]);
+
+        return self::ofSales($of, $companyId, $basis, RemovedSource::codeFor($u, $companyId, $of, Unavailable::NO_SOURCE));
     }
 
     /** للعمل المجدول. الناتجُ لا يُعرض إلا على من يجتاز بابَ مصدره لهذه الشركة */
     public static function forCompany(string $companyId, string $basis): self
     {
-        return Basis::isBooks($basis) ? self::ofBooks(Books::forCompany($companyId), $basis) : self::ofSales(MirrorScope::forCompany($companyId), $companyId, $basis);
+        if (Basis::isBooks($basis)) return self::ofBooks(Books::forCompany($companyId), $basis);
+        $of = MirrorScope::forCompany($companyId);
+
+        return self::ofSales($of, $companyId, $basis, RemovedSource::code($companyId, $of, Unavailable::NO_SOURCE));
     }
 
     /** @param Collection<int, \App\Models\Mirror\OdooCompany> $sources */
-    private static function ofSales(Collection $sources, string $companyId, string $basis): self
+    private static function ofSales(Collection $sources, string $companyId, string $basis, string $none): self
     {
-        $c = Coverage::of($sources, [$basis === MetricRegistry::INVOICED ? 'invoices' : 'orders']);
+        $c = Coverage::of($sources, [$basis === MetricRegistry::INVOICED ? 'invoices' : 'orders'], $none);
         $no = fn (string $state, ?string $reason = null) => new self($basis, $companyId, $state, $reason ?? Unavailable::text($state));
         if (! $c->isOk()) return $no($c->state, $c->reason);
         if ($c->since === null || $c->since > $c->asOf) return $no(Unavailable::BEFORE_COVERAGE, 'لا مستندَ في المصدر حتى ' . $c->asOf);
