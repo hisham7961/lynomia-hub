@@ -100,6 +100,16 @@ class UnreachableActionsRound7Test extends TestCase
             }
         }
 
+        // شاشةٌ تجمع أبوابَها في دالةٍ واحدة: `$door = fn ($its) => route("connect.source.{$its}")`، ثم `$door('again')`
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(base_path('resources/views'))) as $f) {
+            if (! $f->isFile() || ! preg_match('/\$door = static fn[^;]*route\("([\w.]+\.)\{\$its\}"/', $view = (string) file_get_contents($f->getPathname()), $m)) continue;
+            // وما ضُمّ إليها يستعمل دالتَها
+            preg_match_all("/@include\('([\w.\-]+)'/", $view, $in);
+            foreach ($in[1] as $part) $view .= (string) @file_get_contents(resource_path('views/' . str_replace('.', '/', $part) . '.blade.php'));
+            preg_match_all("/\\\$door\('([\w.]+)'\)/", $view, $used);
+            foreach ($used[1] as $its) $src .= "route('{$m[1]}{$its}'\n";
+        }
+
         $orphans = [];
         foreach (\Illuminate\Support\Facades\Route::getRoutes() as $r) {
             $n = $r->getName();
