@@ -420,13 +420,13 @@ final class RuleDesk
         return RuleGrammar::digest($said + ['rule' => (string) $v->rule_id, 'kind' => $v->rule?->kind, 'no' => $v->no, 'sources' => array_map(fn (array $c) => $sources->get($c['source'])?->said(), (array) $v->cites)]);
     }
 
-    /** بصمةُ ما عُرض: محتواها، وحالُها، ومن وقّعها، وما تفعله بما قبلها */
+    /** بصمةُ ما عُرض: محتواها، وحالُها، ومن وقّعها، وما تفعله بما قبلها، وما قيل عن مصدرٍ أُوقفت متابعتُه */
     public static function seen(LawRuleVersion $v): string
     {
         $p = $v->rule()->firstOrFail()->pack()->firstOrFail();
         $after = array_map(fn (array $x) => [$x[0]->id, $x[1]], self::follows($v));
 
-        return hash_hmac('sha256', self::digest($v, self::sources($p)) . json_encode([$v->state, $v->signed_by, $v->signed_at?->timestamp, $v->review_why, $after, SourceMarks::prints($v)]), (string) config('app.key'));
+        return hash_hmac('sha256', self::digest($v, self::sources($p)) . json_encode([$v->state, $v->signed_by, $v->signed_at?->timestamp, $v->review_why, $after, SourceMarks::prints($v), SourceWatch::stopped(array_column((array) $v->cites, 'source'))]), (string) config('app.key'));
     }
 
     /** @return Collection<string, LawSource> */
