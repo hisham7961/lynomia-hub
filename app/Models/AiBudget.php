@@ -40,7 +40,10 @@ class AiBudget extends Model
     protected static function booted(): void
     {
         static::saving(static function (self $b): void {
-            if ($b->scope_type === 'global') $b->scope_id = self::EVERYTHING;
+            if ($b->scope_type !== 'global' || $b->scope_id === self::EVERYTHING) return;
+            // مكرَّرٌ قديمٌ تركته الهجرةُ بلا نطاق: يبقى كما هو، فيُعطَّل ويُحذف ولا يصطدم بالقيد
+            if ($b->exists && ! $b->isDirty('key') && self::withTrashed()->where('scope_type', 'global')->where('scope_id', self::EVERYTHING)->where('key', $b->key)->exists()) return;
+            $b->scope_id = self::EVERYTHING;
         });
         // سقفُ مهمّةٍ وُضع أو عاد إلى العمل، من أيِّ شاشة: ما سبقه من نداءاتها عليه
         static::saved(static function (self $b): void {
