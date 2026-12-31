@@ -178,7 +178,7 @@ final readonly class Imports
     }
 
     /**
-     * @param  list<int>  $with  ملفّاتٌ عُرضت عليه أنّ هذا لا يُسترجع إلا معها فقبل ({@see Takes::goesOnlyWith()})
+     * @param  list<int>  $with  ملفّاتٌ عُرضت عليه أنّ هذا لا يُسترجع إلا معها فقبل ({@see Together})
      */
     public function undo(ConnectImport $import, User $by, ?string $because, array $with = []): ConnectImport
     {
@@ -186,9 +186,9 @@ final readonly class Imports
         $because = Str::squish((string) $because);
         if (mb_strlen($because) < self::LEAST_WORDS) throw new ImportRefused('without_a_reason');
 
-        $only = null;
+        $ways = null;
         try {
-            return $this->changing($import, [ConnectImport::TAKEN, ConnectImport::STOPPED], function (ConnectImport $now) use ($by, $because, $with, &$only): void {
+            return $this->changing($import, [ConnectImport::TAKEN, ConnectImport::STOPPED], function (ConnectImport $now) use ($by, $because, $with, &$ways): void {
                 self::isAlone($now);
                 // ما بدأ مع غيره يتمّ معه
                 $begun = Takes::hasBegunToGo($now) ? array_values(array_map(intval(...), $now->done[Takes::WITH] ?? [])) : [];
@@ -197,7 +197,8 @@ final readonly class Imports
                 $those = $this->takes->those($now, $all);
                 $isStill = count($those) === count($all) && Arr::every($those, static fn (ConnectImport $one): bool => in_array($one->state, [ConnectImport::TAKEN, ConnectImport::STOPPED], true) || in_array((int) $one->id, $begun, true));
                 // لا يُسترجع معه إلا ما عُرض، وما زال يلزم
-                $isShown = $with === [] || (array_diff($with, $now->found['only_with'] ?? []) === [] && ($now->rows_read > self::FEW_ROWS || $this->takes->goesOnlyWith($now, $begun, self::FEW_ROWS) !== $begun));
+                $together = $this->takes->together($now, self::FEW_ROWS);
+                $isShown = $with === [] || (array_diff($with, ...array_values($now->found['ways'] ?? [[]])) === [] && ($now->rows_read > self::FEW_ROWS || ! $together->isEnough($begun)));
                 if (! $isStill || ! $isShown) throw new ImportRefused('looked_at_meanwhile');
                 foreach ($those as $one) WhoSees::whatItIsAbout($by, $one) || throw new ImportRefused('no_permission_for_it');
 
@@ -205,8 +206,11 @@ final readonly class Imports
                     $but = array_values(array_diff([(int) $now->id, ...$all], [(int) $one->id]));
                     if ($one->rows_read <= self::FEW_ROWS && $this->takes->restsOn($one, $but) !== []) throw new ImportRefused('something_rests_on_it');
                 }
-                $only = $this->takes->goesOnlyWith($now, $all, self::FEW_ROWS);
-                if ($only !== $all) throw new ImportRefused('others_say_one_like_it');
+                if (! $together->isEnough($all)) {
+                    $ways = $together->ways($begun);
+
+                    throw new ImportRefused('others_say_one_like_it');
+                }
 
                 $now->update([
                     'done' => [...array_filter($now->done, static fn (string $one): bool => ! str_contains($one, ':') || str_starts_with($one, 'undone:'), ARRAY_FILTER_USE_KEY), ...($all === [] ? [] : [Takes::WITH => $all])],
@@ -215,8 +219,8 @@ final readonly class Imports
             });
         } catch (ImportRefused $why) {
             // عُرف مع أيِّ ملفّاتٍ يُسترجع: يُحفظ ليُعرض
-            if ($why->problems === ['others_say_one_like_it'] && $only !== null) $this->changing($import, [ConnectImport::TAKEN, ConnectImport::STOPPED], static function (ConnectImport $now) use ($only): void {
-                $now->update(['found' => [...$now->found, 'only_with' => $only]]);
+            if ($why->problems === ['others_say_one_like_it'] && $ways !== null) $this->changing($import, [ConnectImport::TAKEN, ConnectImport::STOPPED], static function (ConnectImport $now) use ($ways): void {
+                $now->update(['found' => [...$now->found, ...$ways]]);
             });
 
             throw $why;

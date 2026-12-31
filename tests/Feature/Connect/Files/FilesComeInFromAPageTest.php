@@ -124,8 +124,13 @@ class FilesComeInFromAPageTest extends TestCase
         $this->confirmed();
         $page = $this->actingAs($this->banker)->get($this->at($whole))->assertOk()->assertDontSee('name="with[]"', false);
         $this->post($undo, self::filled($page, $undo, ['why' => 'The wrong files.']))->assertSessionHasErrors(['why' => Sentences::problem('others_say_one_like_it')]);
-        $page = $this->get($this->at($whole))->assertSee('لا يُسترجع إلا معها')->assertSee($this->at($first), false)->assertSee('second.csv')->assertSee('استرجع الملفات معاً');
-        self::assertSame(2, substr_count((string) $page->getContent(), 'name="with[]"'));
+        $page = $this->get($this->at($whole))->assertSee('فلا يُسترجع وحده')->assertSee('first.csv')->assertSee('second.csv')->assertSee('استرجع الملفات معاً');
+        // يختار أحدَهما: لا يُختار عنه، ويُقال ما يذهب مع كلٍّ منهما ولا خلافَ فيه
+        self::assertSame(2, substr_count((string) $page->getContent(), 'type="radio" name="with[]"'));
+        self::assertStringNotContainsString(' checked', self::section((string) $page->getContent()));
+        $page->assertSeeInOrder(['first.csv', 'وليس فيه غير ما يشبه ما في هذا الملف', 'second.csv', 'ويُزال معه مما لا خلاف فيه: سطر واحد', 'يجب إحضاره مرة أخرى']);
+        $this->post($undo, ['_token' => 'x', 'why' => 'The wrong files.'])->assertSessionHasErrors('why');
+        $this->post($undo, ['_token' => 'x', 'why' => 'The wrong files.', 'with' => ['1 or 1']])->assertSessionHasErrors('with.0');
 
         $sent = ['_token' => 'x', 'why' => 'The wrong files.', 'with' => [(string) $first->id, (string) $second->id]];
         $this->post($undo, ['why' => ''] + $sent)->assertSessionHasErrors(['why' => Sentences::problem('without_a_reason')]);
@@ -137,6 +142,11 @@ class FilesComeInFromAPageTest extends TestCase
         self::assertSame([ConnectImport::UNDONE], ConnectImport::query()->distinct()->pluck('state')->all());
         self::assertSame([], $this->standing($source, 'movements'));
         $this->get($this->at($first))->assertOk()->assertSee('The wrong files.');
+    }
+
+    private static function section(string $page): string
+    {
+        return substr($page, (int) strpos($page, 'aria-labelledby="sf-u"'));
     }
 
     /** لا تُرسَل الاستمارةُ إلا كاملة، وعن الجدول الذي عُرض، وبعد أن تُرى كلماتُ كلِّ عمودٍ اختير */

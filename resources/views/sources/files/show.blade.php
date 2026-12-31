@@ -123,14 +123,33 @@
 </section>
 @endif
 
-@if ($f['may']['undo'])
+@if ($u = $f['undo'])
+@php
+    $line = fn (int $many) => \App\Support\Platform\Counted::of($many, 'line');
+    $isOne = count($u['ways']) === 1;
+    $more = fn (array $way) => $way['sure'] ? 'ويُزال معه مما لا خلاف فيه: ' . $line($way['sure']) . '.' : 'وليس فيه غير ما يشبه ما في هذا الملف.';
+    $named = collect($u['named'])->map(fn ($one) => '«' . $one['name'] . '»')->implode(' و');
+    $asks = match (true) {
+        $isOne => 'استرجاع هذا الملف ومعه ' . collect($u['ways'][0]['files'])->map(fn ($one) => '«' . $one['name'] . '»')->implode(' و') . '؟ ' . $more($u['ways'][0]),
+        $u['ways'] !== [] => 'استرجاع هذا الملف ومعه ما اخترته، بكل ما فيه؟',
+        $named !== '' => 'متابعة الاسترجاع؟ يُزال ما بقي من هذا الملف، ومعه ' . $named . '.',
+        default => 'استرجاع «' . $f['name'] . '»؟',
+    };
+@endphp
 <section class="sl-next" aria-labelledby="sf-u"><h3 id="sf-u">استرجاع الملف</h3>
     <p>يُزال كل ما كان هذا الملف أول من جاء به. ويبقى ما يذكره ملف آخر، وما تغيّر بسببه فقط.</p>
-    @if ($f['only_with'])<p>في هذه الملفات حركات تشبه ما في هذا الملف، ولا يُعرف أيها المقصودة، فلا يُسترجع إلا معها:</p>
-    <ul>@foreach ($f['only_with'] as $id => $one)<li><a href="{{ route('sources.files.show', $id) }}"><bdi>{{ $one['name'] }}</bdi></a>@if ($one['at'])، أُدخل <bdi dir="ltr">{{ $one['at']->format('Y-m-d H:i') }}</bdi>@endif</li>@endforeach</ul>
-    <p>بعد استرجاعها يمكنك إحضار ما تريد منها مرة أخرى.</p>@endif
-    <details class="sl-no" @if ($errors->has('why')) open @endif><summary class="btn ghost">{{ $f['only_with'] ? 'استرجعها كلها' : 'استرجع ما جاء به' }}</summary>
-        <form method="POST" action="{{ route('sources.files.undo', $f['id']) }}" data-confirm="{{ $f['only_with'] ? 'استرجاع هذا الملف والملفات المذكورة معه؟' : 'استرجاع «' . $f['name'] . '»؟' }}">@csrf @foreach ($f['only_with'] as $id => $one)<input type="hidden" name="with[]" value="{{ $id }}">@endforeach<label>السبب <input class="inp" id="f-why" name="why" value="{{ old('why') }}" maxlength="500" required></label><button class="btn danger">{{ $f['only_with'] ? 'استرجع الملفات معاً' : 'استرجع الملف' }}</button></form></details>
+    @if ($u['begun'])<p>بدأ الاسترجاع ولم يكتمل. إن تابعته أُزيل ما بقي{{ $u['rows'] ? ': ' . $line($u['rows']) : '' }}{{ $named === '' ? '.' : '، من هذا الملف ومن:' }}</p>
+    @if ($u['named'])<ul class="sl-with">@foreach ($u['named'] as $id => $one)@include('sources.files._named')@endforeach</ul><p>ليعود ما في هذه الملفات يجب إحضارها مرة أخرى.</p>@endif @endif
+    @if ($u['closed'])<p>من ذلك في فترة أُقفلت دفاترها حتى <bdi dir="ltr">{{ $u['through'] }}</bdi>: {{ $line($u['closed']) }}. لا يمنع هذا الاسترجاع ولا يغيّر القيود، ويُكتب في سجل التدقيق.</p>@endif
+    @if ($u['ways'])<p>في ملفات أخرى حركات تشبه ما في هذا الملف، ولا يُعرف أيها المقصودة، {{ $isOne ? 'فلا يُسترجع إلا معها:' : 'فلا يُسترجع وحده. اختر ما يُسترجع معه، وأي اختيار مما يلي يكفي.' }}</p>@endif
+    @if ($isOne)<ul class="sl-with">@foreach ($u['ways'][0]['files'] as $id => $one)@include('sources.files._named')@endforeach</ul>
+    <p>{{ $more($u['ways'][0]) }}@if ($u['ways'][0]['closed']) في الفترة المقفلة منه: {{ $line($u['ways'][0]['closed']) }}.@endif</p>@endif
+    <details class="sl-no" @if ($errors->has('why') || count($u['ways']) > 1) open @endif><summary class="btn ghost">{{ $u['ways'] ? 'استرجعه مع غيره' : ($u['begun'] ? 'تابع الاسترجاع' : 'استرجع ما جاء به') }}</summary>
+        <form method="POST" action="{{ route('sources.files.undo', $f['id']) }}" data-confirm="{{ $asks }}">@csrf
+        @if ($isOne)<input type="hidden" name="with[]" value="{{ $u['ways'][0]['value'] }}">
+        @elseif ($u['ways'])<fieldset class="sl-ways"><legend>ما يُسترجع معه</legend>@foreach ($u['ways'] as $way)<label><input type="radio" name="with[]" value="{{ $way['value'] }}" required @checked(in_array($way['value'], (array) old('with'), true))><span>@foreach ($way['files'] as $one)<bdi>{{ $one['name'] }}</bdi>@if ($one['at'])، أُدخل <bdi dir="ltr">{{ $one['at']->format('Y-m-d H:i') }}</bdi>@endif<br>@endforeach<small>{{ $more($way) }}@if ($way['closed']) في الفترة المقفلة منه: {{ $line($way['closed']) }}.@endif</small></span></label>@endforeach</fieldset>@endif
+        @if ($u['ways'])<p>ما يُسترجع معه يذهب كله. وليعود ما فيه يجب إحضاره مرة أخرى.</p>@endif
+        <label>السبب <input class="inp" id="f-why" name="why" value="{{ old('why') }}" maxlength="500" required></label><button class="btn danger">{{ $u['ways'] ? 'استرجع الملفات معاً' : ($u['begun'] ? 'أكمل الاسترجاع' : 'استرجع الملف') }}</button></form></details>
     @include('sources.files._errors', ['of' => 'why'])
 </section>
 @endif

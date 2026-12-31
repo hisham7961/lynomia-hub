@@ -159,10 +159,10 @@ class ConnectFilesController extends Controller
     {
         $import = $this->find($r, $file);
         if ($stop = self::whoIsThere($r, $import)) return $stop;
-        $said = $r->validate(['why' => ['nullable', 'string', 'max:500'], 'with' => ['nullable', 'array', 'max:200'], 'with.*' => ['integer', 'min:1']], [], ['why' => 'السبب']);
+        $said = $r->validate(['why' => ['nullable', 'string', 'max:500'], 'with' => ['nullable', 'array', 'max:200'], 'with.*' => ['regex:/^\d{1,18}(,\d{1,18}){0,199}$/']], [], ['why' => 'السبب']);
 
         return $this->with($import, 'why', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
-            $import = $this->imports->now($this->imports->undo($import, $r->user(), $said['why'] ?? null, $with = array_values(array_map(intval(...), $said['with'] ?? []))));
+            $import = $this->imports->now($this->imports->undo($import, $r->user(), $said['why'] ?? null, $with = array_map(intval(...), array_filter(explode(',', implode(',', $said['with'] ?? []))))));
 
             return $import->state === ConnectImport::UNDONE ? redirect()->to(self::page($import))->with('ok', $with === [] ? 'استُرجع الملف.' : 'استُرجعت الملفات معاً.') : $import;
         });

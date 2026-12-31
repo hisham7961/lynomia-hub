@@ -4,12 +4,15 @@ namespace App\Support\Connect\Files\Screens;
 
 use App\Models\Connect\ConnectImport;
 use App\Models\User;
+use App\Support\Connect\Files\ClosedPeriod;
 use App\Support\Connect\Files\Format;
 use App\Support\Connect\Files\Kinds\Labels;
 use App\Support\Connect\Files\Kinds\Template;
 use App\Support\Connect\Files\Looks;
 use App\Support\Connect\Files\Sample;
 use App\Support\Connect\Files\Sentences;
+use App\Support\Connect\Files\Stands;
+use App\Support\Connect\Files\Takes;
 use App\Support\Connect\Files\WhoSees;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\FactScope;
@@ -27,7 +30,10 @@ final readonly class OneFile
     /** ما يُكتب من اليسار أينما وقف */
     private const FIGURES = ['money', 'rate', 'quantity', 'decimal', 'integer', 'day', 'moment', 'key', 'code', 'currency', 'country'];
 
-    public function __construct(private Sample $sample) {}
+    /** ما قد يُسترجع */
+    private const MAY_GO = [ConnectImport::TAKEN, ConnectImport::STOPPED];
+
+    public function __construct(private Sample $sample, private Stands $stands) {}
 
     /**
      * @param  bool  $showsColumns  طلب الشخصُ معنى الأعمدة، وليس فيها ما يلزمه بعد
@@ -52,9 +58,9 @@ final readonly class OneFile
             ...Brief::of($import, $mayRead),
             'is_statement' => ! $isATable, 'may_read' => $mayRead, 'digest' => $mayRead ? $import->looked_digest : null, 'kept_until' => $waits || $import->state === ConnectImport::STOPPED ? $import->kept_until : null, 'is_late' => $import->file_path !== null && $import->kept_until?->isPast() === true,
             'file_gone_at' => $import->file_gone_at, 'stopped_at' => $found['stopped_at'] ?? null,
-            'only_with' => $mayRead ? self::onlyWith($import) : [],
+            'undo' => $mayRead && in_array($import->state, self::MAY_GO, true) ? $this->undo($import) : null,
             'may' => [
-                'take' => $mayRead && $isThere && $import->looked_digest !== null && ($waits || $import->state === ConnectImport::STOPPED), 'undo' => $mayRead && in_array($import->state, [ConnectImport::TAKEN, ConnectImport::STOPPED], true),
+                'take' => $mayRead && $isThere && $import->looked_digest !== null && ($waits || $import->state === ConnectImport::STOPPED),
                 'let_go' => in_array($import->state, [ConnectImport::LOOKING, ConnectImport::LOOKED], true), 'explain' => $mayExplain, 'say' => $waits && $isThere && $maySay,
             ],
             // سببٌ كتبه شخصٌ يتكلّم عمّا في الملفّ
@@ -69,17 +75,30 @@ final readonly class OneFile
     }
 
     /**
-     * ملفّاتٌ لا يُسترجع هذا إلا معها. وحيث ذهب واحدٌ منها فالسؤالُ يُعاد من أوّله.
+     * ما يذهب بالضغط، قبل أن يُضغط: ما بقي ممّا انقطع استرجاعُه، والطرقُ التي يكفي أيٌّ منها حيث لا يُسترجع هذا وحدَه، وكم في كلٍّ منها
+     * ممّا لا خلافَ فيه، وكم وقع في فترةٍ أُقفلت. وحيث ذهب واحدٌ من ملفّاتها بغير هذا فالسؤالُ يُعاد من أوّله.
      *
-     * @return array<int, array{name: string, at: ?CarbonImmutable}>
+     * @return array{begun: bool, named: array<int, array{name: string, at: ?CarbonImmutable}>, rows: int, closed: int, through: ?string, ways: list<array{value: string, files: array<int, array{name: string, at: ?CarbonImmutable}>, sure: int, closed: int}>}
      */
-    private static function onlyWith(ConnectImport $import): array
+    private function undo(ConnectImport $import): array
     {
-        $ids = in_array($import->state, [ConnectImport::TAKEN, ConnectImport::STOPPED], true) ? $import->found['only_with'] ?? [] : [];
-        if ($ids === []) return [];
-        $all = ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKey($ids)->whereIn('state', [ConnectImport::TAKEN, ConnectImport::STOPPED])->orderBy('id')->get()->all();
+        [$through, $source, $hasBegun, $its] = [ClosedPeriod::through($import), $import->source, Takes::hasBegunToGo($import), (int) $import->id];
+        $with = $hasBegun ? array_values(array_map(intval(...), $import->done[Takes::WITH] ?? [])) : [];
+        [$ways, $disputed] = [$import->found['ways'] ?? [], $import->found['alike'] ?? []];
+        $ids = array_values(array_unique(array_merge($with, ...$ways)));
+        $files = [];
+        foreach ($ids === [] ? [] : ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKey($ids)->whereIn('state', self::MAY_GO)->orderBy('id')->get() as $one) $files[(int) $one->id] = ['name' => (string) $one->file_name, 'at' => $one->taken_at?->toImmutable()];
+        $named = array_intersect_key($files, array_flip($with));
+        if (count(array_intersect_key($files, array_flip(array_merge([], ...$ways)))) !== count(array_unique(array_merge([], ...$ways)))) $ways = [];
 
-        return count($all) !== count($ids) ? [] : array_column(array_map(static fn (ConnectImport $one): array => ['id' => (int) $one->id, 'its' => ['name' => (string) $one->file_name, 'at' => $one->taken_at?->toImmutable()]], $all), 'its', 'id');
+        $none = ['rows' => 0, 'sure' => 0, 'closed' => 0];
+        $all = $source === null || ($through === null && ! $hasBegun) ? $none : $this->stands->leaving($source, [$its, ...$with], [$its, ...array_keys($named)], [], $through);
+
+        return ['begun' => $hasBegun, 'named' => $named, 'rows' => $all['rows'], 'closed' => $all['closed'], 'through' => $through, 'ways' => array_map(function (array $way) use ($source, $its, $with, $files, $disputed, $through, $none): array {
+            $goes = $source === null ? $none : $this->stands->leaving($source, [$its, ...$with, ...$way], $way, $disputed, $through);
+
+            return ['value' => implode(',', $way), 'files' => array_intersect_key($files, array_flip($way)), 'sure' => $goes['sure'], 'closed' => $goes['closed']];
+        }, $ways)];
     }
 
     /**

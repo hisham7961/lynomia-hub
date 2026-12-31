@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  * ما دخل من المصدر قبل هذا الملفّ. يُسأل عنه بالأرقام التي يأتي بها الملفّ، ودائماً صفحةً صفحةً لا لكلِّ صفٍّ سؤالُه.
  *
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Connect/Files/Stands.php
+ *
+ * @phpstan-type Alike array{made: list<string>, says: list<int>, vague: list<int>}
  */
 final class Stands
 {
@@ -229,18 +231,19 @@ final class Stands
     }
 
     /**
-     * أيقول ملفّان باقيان مثلَ ما في هذا الاستيراد ولا يُعرف أيَّ متشابهاتها يقولان؟ كشفٌ بلا أرصدةٍ بجانب أسطره يقول اثنتين من ثلاثٍ
-     * ولا يقول أيَّ اثنتين، فلا يُعرف كم يبقى منها متى ذهب هذا. وحيث لا يبقى إلا ملفٌّ واحد، أو يقولها الكشفُ كلَّها، فهو معروف.
-     * صفحةً صفحة، ومع كلٍّ منها السطرُ الذي بلغته.
+     * المتشابهاتُ التي في هذا الاستيراد ويقولها غيرُه، ومن يقولها، ومن منهم لا يُعرف أيَّها يقول. كشفٌ بلا أرصدةٍ بجانب أسطره يقول اثنتين
+     * من ثلاثٍ ولا يقول أيَّ اثنتين، فلا يُعرف كم يبقى منها متى ذهب هذا وبقي معه غيرُه. وحيث لا يبقى إلا ملفٌّ واحد، أو يقولها
+     * الكشفُ كلَّها، فهو معروف. صفحةً صفحة، ومع كلٍّ منها السطرُ الذي بلغته.
      *
+     * @param  int  $but  الذي يُسترجع: لا يُذكر فيمن يقولها
      * @param  int  $after  من بعد هذا السطر
-     * @param  list<int>  $with  ملفّاتٌ تُسترجع معه
-     * @return Generator<int, list<int>> ما لا يُعرف أيَّها يقول
+     * @return Generator<int, list<Alike>>
+     *
+     * @see Together
      */
-    public function cannotTellWithout(ConnectSource $source, ConnectImport $import, int $after = 0, array $with = []): Generator
+    public function alike(ConnectSource $source, ConnectImport $import, int $but, int $after = 0): Generator
     {
-        $gone = [(int) $import->id, ...$with];
-        $others = ConnectImport::where('connect_source_id', $source->id)->whereKeyNot($gone)->whereIn('state', ConnectImport::HOLDS)->where('dataset', 'movements')->orderBy('id')->get(['id', 'found']);
+        $others = ConnectImport::where('connect_source_id', $source->id)->whereKeyNot($but)->whereIn('state', ConnectImport::HOLDS)->where('dataset', 'movements')->orderBy('id')->get(['id', 'found']);
         // جدولٌ اتّصلت أرصدتُه: كلُّ سطرٍ منه معروفٌ برصيده
         $vague = array_map(static fn (ConnectImport $one): int => (int) $one->id, $others->filter(static fn (ConnectImport $one): bool => ! isset($one->found['stretch']))->values()->all());
         if ($vague === [] || $others->count() < 2) return;
@@ -251,8 +254,34 @@ final class Stands
             $after = (int) array_key_last($its);
             $made = array_values(array_unique(array_map(MadeKey::withoutItsPlace(...), array_filter(array_map(strval(...), $its), MadeKey::isMade(...)))));
 
-            yield $after => $this->vagueIn($source, $gone, $made, $vague);
+            yield $after => $this->alikeIn($source, $but, $made, $vague);
         } while (count($its) === self::AT_ONCE);
+    }
+
+    /**
+     * ما يزول متى ذهبت هذه الاستيراداتُ كلُّها معاً ممّا تقوله `$of` منها: ما لا يقوله غيرُها. وكم منه لا خلافَ فيه، وكم وقع في فترةٍ
+     * أُقفلت.
+     *
+     * @param  list<int>  $gone
+     * @param  list<int>  $of
+     * @param  list<string>  $disputed  متشابهاتٌ لا يُعرف من يقول أيَّها
+     * @return array{rows: int, sure: int, closed: int}
+     */
+    public function leaving(ConnectSource $source, array $gone, array $of, array $disputed, ?string $closed): array
+    {
+        $all = ['rows' => 0, 'sure' => 0, 'closed' => 0];
+        foreach (DB::table('connect_import_rows')->whereIn('connect_import_id', $of)->where('was', '<>', ConnectImportRow::REFUSED)->distinct()->orderBy('dataset')->pluck('dataset') as $dataset) {
+            $its = fn (): Builder => DB::table(Datasets::get((string) $dataset)->table() . ' as fact')
+                ->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', $dataset)->where('told.was', '<>', ConnectImportRow::REFUSED))
+                ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->whereIn('told.connect_import_id', $of)
+                ->whereNotExists(static fn (Builder $other) => $other->from('connect_import_rows as kept')->join('connect_imports as its', 'its.id', '=', 'kept.connect_import_id')
+                    ->whereColumn('kept.connect_source_id', 'fact.connect_source_id')->whereColumn('kept.key', 'fact.key')->where('kept.dataset', $dataset)->where('kept.was', '<>', ConnectImportRow::REFUSED)->whereNotIn('its.id', $gone)->whereIn('its.state', ConnectImport::HOLDS));
+            $all['rows'] += $rows = $its()->distinct()->count('fact.id');
+            $all['sure'] += $dataset !== 'movements' || $disputed === [] ? $rows : $its()->whereNotIn(DB::raw('substr(fact.key, 1, ' . strlen($disputed[0]) . ')'), $disputed)->distinct()->count('fact.id');
+            if ($closed !== null) $all['closed'] += $its()->where('fact.on_day', '<=', $closed)->distinct()->count('fact.id');
+        }
+
+        return $all;
     }
 
     /** المبلغُ نصّاً. وSQLite تعيده كسراً: أقصرُ ما يعود إليه، لا ما تطبعه PHP بأربع عشرة خانة */
@@ -262,12 +291,12 @@ final class Stands
     }
 
     /**
-     * @param  list<int>  $gone  ما يُسترجع
+     * @param  int  $but  ما يُسترجع
      * @param  list<string>  $made
      * @param  list<int>  $vague  ما لا تقول أسطرُه أرصدتَها
-     * @return list<int>
+     * @return list<Alike>
      */
-    private function vagueIn(ConnectSource $source, array $gone, array $made, array $vague): array
+    private function alikeIn(ConnectSource $source, int $but, array $made, array $vague): array
     {
         $found = [];
         // ما لم تُقل ثانيتُه يوماً واحدةٌ لا مثيلَ لها
@@ -278,15 +307,16 @@ final class Stands
             };
             $stands = $says = [];
             foreach ($this->of($source, 'movements')->whereNull('gone_at')->where($like('key'))->pluck('key') as $key) $stands[MadeKey::withoutItsPlace((string) $key)][(string) $key] = true;
-            foreach ($this->toldOf($source, 'movements', null)->where($like('told.key'))->whereNotIn('its.id', $gone)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.key', 'told.connect_import_id']) as $one) {
+            foreach ($this->toldOf($source, 'movements', null)->where($like('told.key'))->where('its.id', '<>', $but)->whereIn('its.state', ConnectImport::HOLDS)->orderBy('told.connect_import_id')->get(['told.key', 'told.connect_import_id']) as $one) {
                 if (isset($stands[$made = MadeKey::withoutItsPlace((string) $one->key)][(string) $one->key])) $says[$made][(int) $one->connect_import_id][(string) $one->key] = true;
             }
             foreach ($says as $made => $all) {
-                foreach (count($all) < 2 ? [] : $all as $id => $keys) if (in_array($id, $vague, true) && count($keys) < count($stands[$made])) $found[$id] = true;
+                $unsure = array_values(array_filter(array_keys($all), static fn (int $id): bool => in_array($id, $vague, true) && count($all[$id]) < count($stands[$made])));
+                if (count($all) > 1 && $unsure !== []) $found[] = ['made' => [(string) $made], 'says' => array_keys($all), 'vague' => $unsure];
             }
         }
 
-        return array_keys($found);
+        return $found;
     }
 
     /**
