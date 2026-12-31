@@ -167,7 +167,7 @@ final class AiDiagnostics
         if (! AiLedger::tracksRoute()) return [];
 
         return AiUsageEvent::query()->where('route', '!=', null)->orderByDesc('started_at')->orderByDesc('id')->limit($limit)->get()
-            ->map(fn (AiUsageEvent $e) => [
+            ->map(fn ($e) => [
                 'correlation' => (string) $e->correlation,
                 'feature' => Sensitivity::FEATURES[(string) $e->feature] ?? (string) $e->feature,
                 'model' => (string) $e->model_name,
