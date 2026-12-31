@@ -163,9 +163,9 @@ class CompanyPermissionDeskTest extends TestCase
 
         // شركةٌ له بموعد: الفعلُ فيها ينتهي معها
         $guest = $this->person('guest@test.local', ['fin' => ['v' => 1]], [$this->b]);
-        $this->assertNull(CompanyGrantDesk::give($this->admin, $guest, [$this->a->id], null, now()->addDays(3), self::WHY));
+        $this->assertNull(CompanyGrantDesk::give($this->admin, $guest, [$this->a->id], null, $until = now()->addDays(3), self::WHY));   // موعدٌ واحد: ثانيتان مختلفتان موعدان
         $this->assertSame('longer_than_theirs', $this->allow(to: $guest));
-        $this->assertNull($this->allow(to: $guest, until: now()->addDays(3)));
+        $this->assertNull($this->allow(to: $guest, until: $until));
     }
 
     public function test_a_newer_one_replaces_the_standing_one_of_the_same_module_only(): void
