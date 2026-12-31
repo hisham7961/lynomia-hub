@@ -180,9 +180,10 @@ final class PremierWorld
             'mobile.ops.outlook' => ["$m/outlook?$c"], 'mobile.ops.customers' => ["$m/customers?$c"], 'mobile.ops.customers.list' => $say("$m/customers/list?$c&list=%s", ['lapsed', 'all', 'loyal']),
             'mobile.ops.stock' => ["$m/stock?$c"], 'mobile.ops.stock.item' => ["$m/stock/item?$c&item=p:$connection:11"],
             'mobile.ops.plans.index' => ["$m/plans?$c"], 'mobile.ops.plans.show' => ["$m/plans/$plan"], 'mobile.ops.plans.review' => ["$m/plans/$plan/reviews/$review"],
+            'mobile.ops.plans.version' => ["$m/plans/$plan/versions/1"], 'mobile.ops.plans.difference' => ["$m/plans/$plan/difference"],
             'mobile.ops.reports.run' => $say("$m/reports/run/%s?$c", $runs),
             'mobile.ops.workforce.show' => ["$m/workforce/$staff"], 'mobile.ops.workforce.task' => ["$m/workforce/tasks/$task"],
-            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.record' => $records,
+            'mobile.ops.compliance' => ["$m/compliance?$c"], 'mobile.ops.compliance.risks' => ["$m/compliance/risks?$c"], 'mobile.ops.compliance.record' => $records,
             'mobile.ops.continuity' => ["$m/continuity?$c"], 'mobile.ops.continuity.show' => ["$m/continuity/$written"],
             'compliance.board' => $say("/compliance-board?$c&tab=%s", array_keys(\App\Support\Insights\Duties\DutyScreen::TABS)),
         ];
