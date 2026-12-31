@@ -332,12 +332,12 @@ final class MirrorMapper
 
         return ['order_id' => $parent['id'], 'order_odoo_id' => OdooValue::id($r['order_id']), 'uom_odoo_id' => self::unit($r),
             'quantity' => OdooValue::decimal($r['product_uom_qty'] ?? null) ?? throw new RowRejected('bad_amount')]
+            + (hub_has_col('odoo_sales_order_lines', 'unit_cost') ? ['unit_cost' => OdooValue::decimal($r['purchase_price'] ?? null)] : [])
             + $this->line($r, $parent, ['price_subtotal', 'price_tax', 'price_total']);
     }
 
     private function invoiceLine(array $r): array
     {
-            + (hub_has_col('odoo_sales_order_lines', 'unit_cost') ? ['unit_cost' => OdooValue::decimal($r['purchase_price'] ?? null)] : [])
         $parent = $this->parent($r['move_id'] ?? null);
 
         return ['invoice_id' => $parent['id'], 'move_odoo_id' => OdooValue::id($r['move_id']),

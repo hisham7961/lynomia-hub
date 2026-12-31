@@ -39,9 +39,9 @@ class CompanyBooksController extends Controller
     public function statement(Request $r, string $kind)
     {
         $p = $this->need($r);
-        $s = Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']);
         $named = BooksScreen::named($p['books'], $kind);
         abort_if($named === null, 404);
+        $s = Statements::of($p['books'], $kind, $p['range'], $p['f']['compare']);
 
         // «ما الذي أكل الإيراد» في الشاشة الأولى تحت الربح
         return view('companybooks.statement', $p + ['kind' => $kind, 'named' => $named, 'sorts' => isset(KindTotals::SHEETS[$kind]) ? KindTotals::SHEETS[$kind] : null, 's' => $s, 'charts' => array_filter(MoneyCharts::of($s), fn (array $c) => $c['key'] !== 'falls'), 'export' => BooksExport::allowed()]);
@@ -95,8 +95,8 @@ class CompanyBooksController extends Controller
     {
         abort_unless(BooksExport::allowed(), 403, 'التصدير يتطلب صلاحية');
         $p = $this->need($r);
-        $company = $p['companies'][$p['f']['company']];
         abort_unless(isset(Aging::SIDES[$what]) || BooksScreen::named($p['books'], $what) !== null, 404);
+        $company = $p['companies'][$p['f']['company']];
 
         return (isset(Aging::SIDES[$what]) ? BooksExport::aging($p['books'], $what, BooksScreen::day($r->query(), $p['range']), $company)
             : BooksExport::statement($p['books'], $what, $p['range'], $p['f']['compare'], $company)) ?? back()->with('err', $p['books']->cash || in_array($what, ['profit', RecordedTax::SHEET, ...array_keys(KindTotals::SHEETS)], true) || isset(Aging::SIDES[$what]) ? 'لا أرقامَ متاحةً لتصديرها في هذه الفترة' : Unavailable::text(Unavailable::CASH_HIDDEN));

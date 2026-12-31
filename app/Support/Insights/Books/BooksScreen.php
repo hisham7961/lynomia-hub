@@ -27,10 +27,10 @@ final class BooksScreen
         'cashflow' => ['حركة النقد', 'ما الذي زاد النقدَ وما الذي نقّصه'],
     ];
 
-    public const TOP = 5;
     /** قوائمُ تُفتح لشركةٍ فُعّل لها تصنيفُ الحسابات (`GivenKinds::FEATURE`) */
     private const BY_KIND = ['expense_kinds' => 'expense', 'income_kinds' => 'income'];
 
+    public const TOP = 5;
 
     /** @return array<string, string> معرّفُ الشركة ⇒ اسمُها، ممّا تُقرأ دفاترُه لهذا القارئ */
     public static function companies(User $u): array

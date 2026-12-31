@@ -11,10 +11,10 @@ use App\Support\Metrics\Books\Tax\RecordedTax;
 use App\Support\Metrics\Books\Kinds\GivenKinds;
 use App\Support\Metrics\Commerce\OrderMargins;
 use App\Support\Metrics\Commerce\PerRequest;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Sources\MirrorScope;
 
 /**
-use App\Support\Platform\CompanyFeatures;
  * **كلُّ تقارير Hub في كتالوجٍ واحد** — القائمُ بمساره وحارسه، وما يُقرأ من أودو بمحرّكه.
  *
  * لا صلاحيةَ جديدةَ هنا: التقريرُ يظهر لمن تفتح له شاشتُه، وغيرُه لا يُذكر له اسمُه (`find` تعيد null للمجهول والمحجوب سواءً).
@@ -64,13 +64,13 @@ final class ReportCatalogue
             new ReportDefinition('cash', 'النقد في الدفتر', 'كم في الصندوق والبنوك دفتريّاً؟', 'دفاترُ أودو المرحّلة', 'money', 'companybooks.index', 'books', ['company', 'period'], 'entries', ['بنوك', 'صندوق', 'رصيد', 'سيولة', 'cash'], cash: true, atDay: true),
             new ReportDefinition('sales_confirmed', 'المبيعات المؤكدة', 'كم بعنا، وما الذي صنع الفرق؟', 'أوامرُ البيع في أودو', 'sales', 'companysales.index', 'sales', [...$money, 'by'], 'fin', ['مبيعات', 'بيع', 'أوامر', 'منتجات', 'قناة', 'sales']),
             new ReportDefinition('sales_invoiced', 'صافي المبيعات المفوترة', 'كم فوترنا بعد المرتجعات؟', 'فواتيرُ أودو', 'sales', 'companysales.index', 'sales', [...$money, 'by'], 'fin', ['مبيعات', 'فواتير', 'مرتجعات', 'invoiced']),
+            new ReportDefinition('order_margin', 'هامش أوامر البيع', 'كم بقي من كلِّ أمرٍ بعد تكلفته، وأيُّها ناقصُ التكلفة؟', 'أوامرُ البيع في أودو وتكلفةُ بنودها', 'sales', 'pricing', 'sales', ['company', 'period'], 'fin', ['هامش', 'ربح الطلب', 'تكلفة', 'خسارة', 'margin'], feature: OrderMargins::FEATURE),
             new ReportDefinition('classes', 'الأصناف بحصّتها من المبيعات', 'أيُّ الأصناف يصنع المبيعات؟', 'أوامرُ البيع في أودو', 'sales', 'companysales.classes', 'sales', ['company'], 'fin', ['أصناف', 'منتجات', 'الأكثر مبيعا', 'abc']),
             new ReportDefinition('customers', 'شرائح العملاء', 'من عملاؤنا، وكم يشتري كلُّ نوعٍ منهم؟', 'أوامرُ البيع في أودو', 'sales', 'companycustomers.index', 'sales', ['company'], 'fin', ['عملاء', 'شرائح', 'rfm', 'customers']),
             new ReportDefinition('lapsed', 'عملاء توقّفوا عن الشراء', 'من نخسره من العملاء المنتظمين؟', 'أوامرُ البيع في أودو', 'sales', 'companycustomers.index', 'sales', ['company'], 'fin', ['عملاء', 'توقفوا', 'خسارة العملاء', 'churn'], names: true),
             new ReportDefinition('stock', 'تغطية المخزون', 'ماذا سينفد، ومتى؟', 'مخزونُ أودو ومشترياته', 'stock', 'companystock.index', 'stock', ['company', 'state'], 'stock', ['مخزون', 'نفاد', 'كميات', 'إعادة طلب', 'stock']),
         ];
 
-            new ReportDefinition('order_margin', 'هامش أوامر البيع', 'كم بقي من كلِّ أمرٍ بعد تكلفته، وأيُّها ناقصُ التكلفة؟', 'أوامرُ البيع في أودو وتكلفةُ بنودها', 'sales', 'pricing', 'sales', ['company', 'period'], 'fin', ['هامش', 'ربح الطلب', 'تكلفة', 'خسارة', 'margin'], feature: OrderMargins::FEATURE),
         return $all = array_combine(array_map(fn (ReportDefinition $d) => $d->key, $list), $list);
     }
 
@@ -178,6 +178,8 @@ final class ReportCatalogue
             'sales' => SalesScreen::companies($u),
             default => [],
         };
+
+        return $d->feature === null ? $all : array_intersect_key($all, array_flip(CompanyFeatures::onlyEnabled($d->feature, array_map('strval', array_keys($all)))));
     }
 
     private static function opens(User $u, ReportDefinition $d): bool
@@ -185,8 +187,6 @@ final class ReportCatalogue
         return self::shows($u, $d) && self::hasCompany($u, $d);
     }
 
-
-        return $d->feature === null ? $all : array_intersect_key($all, array_flip(CompanyFeatures::onlyEnabled($d->feature, array_map('strval', array_keys($all)))));
     private static function hasCompany(User $u, ReportDefinition $d): bool
     {
         $all = $d->area === 'sales' ? MirrorScope::hubCompanies($u) : MirrorScope::areaCompanies((string) $d->area, $u);

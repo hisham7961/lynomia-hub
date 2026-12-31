@@ -7,8 +7,8 @@ use App\Support\Insights\Books\Audit\BooksFindings;
 use App\Support\Insights\Books\Audit\FindingDecision;
 use App\Support\Finance\Closing\Closings;
 use App\Support\Insights\Changes\ChangeCatalogue;
-
 use App\Support\Metrics\Books\Kinds\KindList;
+
 /** وصفاتُ OpenAPI لما أُضيف للماليّة تحت `ops/*` — تُضمّ عبر `MobileOperationsSpec` (وصفٌ لا تخويل). المبالغُ نصوصٌ عشريّة، والمجهولُ null بسببه لا صفر */
 final class MobileFinanceSpec
 {

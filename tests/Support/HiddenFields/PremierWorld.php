@@ -93,6 +93,7 @@ final class PremierWorld
         $w->entry('2026-08-21', [[70, '0', '89', ['tax_odoo_id' => 1, 'tax_name' => 'ضريبة', 'tax_group_odoo_id' => 1, 'tax_group_name' => 'أساسية']], [2, '89', '0']], ['move_odoo_id' => 990001, 'move_type' => 'out_invoice']);
         $w->partner(8, 'شركةُ التوريد');
         CashFloor::set($owner, $co, '700');
+        BooksAudit::run($co);
         BudgetPlan::save($owner, $co, Basis::SALES, '2026-01', 'KWD', array_fill_keys(BudgetPlan::months('2026-01'), ['amount' => '900']), null, '');
 
         // الخطة: هدفٌ ومبادرةٌ لها مشروعٌ من سجلّات العالَم، ومراجعة
@@ -104,7 +105,6 @@ final class PremierWorld
         PlanDesk::submit($reader, $p);
         PlanDesk::decide($owner, $p, true, null);
         $p->refresh();
-        BooksAudit::run($co);
         PlanDesk::link($reader, $p, (string) PlanDesk::latest($p)->initiatives()->firstOrFail()->key, $ids['projects'][0]);
         $why = array_map(fn () => 'تأخّر المورد', PlanReviewing::asks(\App\Support\Insights\Strategy\PlanPage::now($reader, $p)['lines']));
         PlanReviewing::take($reader, $p, $why, null, null);
@@ -190,6 +190,7 @@ final class PremierWorld
         $c = "company=$co";
         [$src, $connection] = [$odoo->id, $odoo->connection_id];
         $span = 'from=2026-08-01&to=2026-08-31';
+        $finding = (string) DB::table('books_findings')->where('company_id', $co)->orderBy('id')->value('id');
         $say = fn (string $u, array $of) => array_map(fn ($x) => sprintf($u, $x), $of);
         $sheets = [...array_keys(\App\Support\Insights\Books\BooksScreen::STATEMENTS), ...array_keys(KindTotals::SHEETS), RecordedTax::SHEET];
         $sides = array_keys(\App\Support\Metrics\Books\Aging::SIDES);
@@ -201,7 +202,6 @@ final class PremierWorld
 
         return [
             'companysales.index' => ["/company-sales?$c"], 'companysales.classes' => ["/company-sales/classes?$c"],
-        $finding = (string) DB::table('books_findings')->where('company_id', $co)->orderBy('id')->value('id');
             'companysales.evidence' => $say("/company-sales/evidence?$c&metric=%s&$span", $metrics),
             'companybooks.index' => ["/company-books?$c"], 'companybooks.statement' => $say("/company-books/statement/%s?$c", $sheets), 'companybooks.export' => $say("/company-books/export/%s?$c", [...$sheets, ...$sides]),
             'companybooks.aging' => $say("/company-books/aging?$c&side=%s", $sides), 'companybooks.lines' => ["/company-books/lines?$c&account={$src}:1&to=2026-08-31"], 'companybooks.receipts' => ["/company-books/receipts?$c"],

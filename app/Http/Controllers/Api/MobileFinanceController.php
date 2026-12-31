@@ -23,12 +23,12 @@ use App\Support\Insights\Changes\SupplierPrice;
 use App\Support\Insights\Sales\SalesFollowUp;
 use App\Support\Insights\Sales\SalesScreen;
 use App\Support\Metrics\Books\Books;
+use App\Support\Metrics\Books\Kinds\GivenKinds;
+use App\Support\Metrics\Books\Kinds\KindList;
 use App\Support\Platform\Api;
 use App\Support\Sources\MirrorScope;
 use App\Support\Sources\SourceMonths;
 use App\Support\Sources\SourceQuality;
-use App\Support\Metrics\Books\Kinds\GivenKinds;
-use App\Support\Metrics\Books\Kinds\KindList;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
