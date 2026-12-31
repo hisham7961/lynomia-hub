@@ -85,7 +85,7 @@ final class MobileOpenApiFieldOps
                     'reason' => ['type' => 'string', 'maxLength' => 500, 'description' => 'إلزاميٌّ عند reject']], ['decision']),
                 'ok' => $env($obj(['id' => $str, 'status' => $str, 'previous_status' => $str, 'decision' => $str, 'message' => $str])),
                 'okDesc' => 'قُرِّر. الرفضُ بـdetails.reason: already_decided (422) | self_request (403) | not_decider (403) | reason_required (422 VALIDATION_FAILED)',
-                'errors' => ['403', '404', '409', '422']],
+                'errors' => ['403', '404', '409', '422', '428']],
 
             'mobile.leaves.decision' => ['tag' => 'leaves',
                 'summary' => 'أهليّةُ زرِّ القرار بلا أثر — LeaveDecision::abilities نفسُها التي يحسم بها decide (leaves:v ⇒ 403، خارجَ النطاق 404)',

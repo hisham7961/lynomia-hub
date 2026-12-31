@@ -72,7 +72,8 @@ class AiWorkforceController extends Controller
     public function store(Request $r)
     {
         $u = $this->user();
-        if ($resp = hub_require_stepup()) return $resp;
+        // من لا يملك إنشاءه يُقال له ذلك (`Staff::create`)، ولا يُسأل من هو
+        if (isset(Staff::companies($u)[hub_str($r->input('company'))]) && ($resp = hub_require_stepup())) return $resp;
         $res = Staff::create($u, $r->all());
 
         return $this->said($res, 'كُتبت شروطه. يبدأ العمل حين يعتمدها غيرُ كاتبها.', isset($res['deployment']) ? route('ai.workforce.show', $res['deployment']->id) : null);
@@ -82,7 +83,7 @@ class AiWorkforceController extends Controller
     {
         $u = $this->user();
         $d = $this->one($u, $deployment);
-        if ($resp = hub_require_stepup()) return $resp;
+        if (Door::manages($u, $d->company_id) && ($resp = hub_require_stepup())) return $resp;
 
         $was = $d->versions()->where('state', 'draft')->exists();
 
@@ -94,8 +95,8 @@ class AiWorkforceController extends Controller
         $u = $this->user();
         $d = $this->one($u, $deployment);
         $v = AiDeploymentVersion::query()->where('deployment_id', $d->id)->whereKey($version)->firstOrFail();
-        if ($resp = hub_require_stepup()) return $resp;
         if ($r->input('decision') === 'reject') return $this->said(Staff::reject($u, $d, $v, (string) $r->input('why')), 'رُفضت النسخة.');
+        if (Staff::cannotDecide($u, $d, $v) === null && ($resp = hub_require_stepup())) return $resp;
 
         return $this->said(Staff::approve($u, $d, $v, (string) $r->input('seal')), 'اعتُمدت الشروط، وهي السارية من الآن.');
     }

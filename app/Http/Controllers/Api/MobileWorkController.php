@@ -15,7 +15,6 @@ use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\ApprovalService;
 use App\Support\Platform\TwoPeople;
-use App\Support\Security\StepUp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -51,9 +50,6 @@ use Illuminate\Http\Request;
 class MobileWorkController extends V1Controller
 {
     use MobileEndpoint;
-
-    /** غرضُ تأكيد الهوية قبل الاعتماد، حيث يطلبه إعدادُ `approval.stepup` */
-    public const STEPUP_APPROVE = 'action:approvals:approve';
 
     // ── D.4 · الاعتمادات ────────────────────────────────────────────────────
 
@@ -166,7 +162,6 @@ class MobileWorkController extends V1Controller
     public function approvalApprove(Request $r, string $id)
     {
         $this->tagMobile($r);
-        if (StepUp::forApprovals() && hub_approver() && ($stop = $this->requireMobileStepUp($r, self::STEPUP_APPROVE))) return $stop;
 
         return $this->once($r, fn () => ApprovalService::decide($id, 'approve', auth()->user(),
             ['seen' => $r->input('seen'), 'seen_digest' => $r->input('seen_digest'), 'seen_step' => $r->input('seen_step')]));

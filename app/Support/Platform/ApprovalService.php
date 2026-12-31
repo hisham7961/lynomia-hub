@@ -13,8 +13,10 @@ use App\Support\Platform\Approvals\ApprovalContent;
 use App\Support\Platform\Approvals\ApprovalEvents;
 use App\Support\Platform\Approvals\ApprovalLife;
 use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\Approvals\ApprovingWrite;
 use App\Support\Platform\Approvals\HeldSecrets;
 use App\Support\Platform\Approvals\SignedDecision;
+use App\Support\Security\IdentityNeeded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,8 +82,8 @@ class ApprovalService
         $id = (string) ($approval instanceof Approval ? $approval->id : $approval);
         try {
             $res = self::judge($approval, $id, $decision, $approver, $input);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            throw $e;                                    // لا طلبَ ليُكتب في سيرته شيء
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|IdentityNeeded $e) {
+            throw $e;                                    // لا طلبَ ليُكتب في سيرته شيء، أو سُئل صاحبُه من هو ولم يُحسم بعد
         } catch (\Throwable $e) {
             ApprovalEvents::refused($id, $approver, 'failed', ['seen' => $input['seen_digest'] ?? null, 'note' => $decision]);
             throw $e;
@@ -211,6 +213,8 @@ class ApprovalService
             }
 
             // ── الاعتماد ──
+            // بعد كلِّ فحصٍ فوقه وقبل أوّل كتابة: من لا يحسم هذا الطلبَ قيل له ذلك ولم يُسأل من هو
+            ApprovingWrite::ask();
             // خطوةٌ بعدها غيرُها: تُسجَّل وينتقل الدور، ولا قرارَ ولا تنفيذَ قبل الأخيرة
             if ($step) {
                 ApprovalChain::take($ap, $approver);
