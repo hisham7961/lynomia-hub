@@ -88,7 +88,7 @@ class EntityTaxTest extends TestCase
         // وآخرُ مارس قبل الدفع، وآخرُ فبراير قبل نهاية الفترة
         $this->assertSame(['130.000', '100.000'], [self::plain($this->page('2026-03')['ledger']['ledger']), self::plain($this->page('2026-03')['ledger']['records'])]);
         $this->assertSame(['0.000', '0.000'], [self::plain($this->page('2026-02')['ledger']['ledger']), self::plain($this->page('2026-02')['ledger']['records'])]);
-        $this->actingAs($this->u)->get('/entity-taxes?entity=' . $this->entity['sub']->id . '&month=2026-06')->assertOk()->assertSee('والفرق')->assertSee('30.000');
+        $this->actingAs($this->u)->get('/entity-taxes?entity=' . $this->entity['sub']->id . '&month=2026-06')->assertOk()->assertSee('الفرقُ بين الدفاتر')->assertSee('30.000');
     }
 
     public function test_the_year_turns_between_two_periods(): void
@@ -154,9 +154,19 @@ class EntityTaxTest extends TestCase
         // يقرأ ولا يكتب
         $this->actingAs($this->member(null, ['companies' => ['v' => 1, 'lawView' => 1]]))->post('/entity-taxes/' . $this->entity['sub']->id, ['do' => 'close', 'tax' => $this->tax->id])->assertForbidden();
         // يرى الضريبةَ ولا يقرأ الدفاتر
-        $see($this->member(null, ['entries' => [], 'accounts2' => []]))->assertOk()->assertSee('654,321.000')->assertDontSee('والفرق');
+        $see($this->member(null, ['entries' => [], 'accounts2' => []]))->assertOk()->assertSee('654,321.000')->assertDontSee('الفرقُ بين الدفاتر');
         CompanyFeatures::set($this->owner, TaxDesk::FEATURE, (string) $this->sub->id, false, 'تجربة');
         $see($this->u)->assertNotFound();
         $see($this->owner)->assertNotFound();
+    }
+
+    public function test_before_its_migration_the_door_is_shut_and_nothing_points_to_it(): void
+    {
+        $offered = fn () => \App\Support\Platform\InformationArchitecture::make()->guard('entity_taxes', $this->owner->fresh());
+        $this->assertTrue($offered());
+        foreach (['entity_tax_records', 'entity_taxes'] as $t) \Illuminate\Support\Facades\Schema::drop($t);
+        \App\Support\Platform\SchemaCache::flush();
+        $this->assertFalse($offered());
+        $this->actingAs($this->owner)->get('/entity-taxes')->assertNotFound();
     }
 }

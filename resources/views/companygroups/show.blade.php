@@ -8,7 +8,7 @@
 @endif
 
 <form method="GET" class="sl-ask"><label>كما كانت في <input class="inp" type="date" name="day" value="{{ $day }}"></label><button class="btn">اعرض</button></form>
-<div class="tblwrap"><table class="tbl"><caption class="vh">أعضاءُ المجموعة في {{ $day }}</caption><thead><tr><th scope="col">الشركة</th><th scope="col">في المجموعة منذ</th>@if ($interests !== null)<th scope="col">نصيبُ الأمّ</th>@endif<th scope="col">كيف تسيطر</th></tr></thead><tbody>
+<div class="tblwrap sl-docs"><table class="tbl"><caption class="vh">أعضاءُ المجموعة في {{ $day }}</caption><thead><tr><th scope="col">الشركة</th><th scope="col">في المجموعة منذ</th>@if ($interests !== null)<th scope="col">نصيبُ الأمّ</th>@endif<th scope="col">كيف تسيطر</th></tr></thead><tbody>
     @foreach ($members as $m)<tr><th scope="row">{{ $names[$m->company_id] }}@if ($m->is_head) <span class="bdg">الأمّ</span>@endif</th>
         <td><bdi dir="ltr">{{ $m->from() }}</bdi>@if ($m->to())<small class="sub cb-l">حتى <bdi dir="ltr">{{ $m->to() }}</bdi></small>@endif</td>
         @if ($interests !== null)<td>@if ($m->is_head)<span class="sub">هي</span>@elseif ($interests[$m->company_id]['percent'] !== null)<bdi dir="ltr">{{ $interests[$m->company_id]['percent'] }}%</bdi>@else<span class="bdg wn">غير معروف</span><small class="sub cb-l">{{ $interests[$m->company_id]['why'] }}</small>@endif</td>@endif

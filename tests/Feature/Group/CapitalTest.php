@@ -111,4 +111,14 @@ class CapitalTest extends TestCase
         CompanyFeatures::set($this->owner, SectionAccess::GROUP, (string) $this->sub->id, false, 'تجربة');
         $this->assertSame([], GroupComparison::of($u));
     }
+
+    public function test_before_its_migration_the_door_is_shut_and_nothing_points_to_it(): void
+    {
+        $offered = fn () => \App\Support\Platform\InformationArchitecture::make()->guard('capital', $this->owner->fresh());
+        $this->assertTrue($offered());
+        foreach (['strategic_capital_options'] as $t) \Illuminate\Support\Facades\Schema::drop($t);
+        \App\Support\Platform\SchemaCache::flush();
+        $this->assertFalse($offered());
+        $this->actingAs($this->owner)->get('/capital')->assertNotFound();
+    }
 }
