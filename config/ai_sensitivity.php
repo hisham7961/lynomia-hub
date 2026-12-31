@@ -522,6 +522,11 @@ return [
         'hub_sales_change' => 'confidential',         // قد يفصّل بالعميل
         'hub_books_debts' => 'confidential',
         'hub_customers_stopped' => 'confidential',
+        'hub_find_report' => 'internal',              // أسماءُ تقاريرَ بلا أرقام
+        'hub_run_report' => 'confidential',           // قد تكون سطورُه عملاءَ بأسمائهم
+        'hub_sales_forecast' => 'internal',           // مجاميع
+        'hub_cash_ahead' => 'confidential',           // فيها مجموعُ الرواتب، وهو سريٌّ في وحدتها
+        'hub_what_if' => 'confidential',              // تحمل النقدَ نفسَه
         'hub_plan_standing' => 'confidential',        // المسؤولُ بالاسم وسببٌ كتبه
         'hub_plan_late' => 'confidential',
         'hub_duties_late' => 'confidential',

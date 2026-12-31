@@ -9428,6 +9428,41 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "admin/ai/providers/{provider}/ceiling",
+        "name": "ai.providers.ceiling",
+        "action": "App\\Http\\Controllers\\Web\\AiProviderController@ceiling",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "admin/ai/levels",
+        "name": "ai.levels",
+        "action": "App\\Http\\Controllers\\Web\\AiProviderController@levels",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/ai/names",
+        "name": "ai.names",
+        "action": "App\\Http\\Controllers\\Web\\AiProviderController@names",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
         "methods": "DELETE",
         "uri": "admin/ai/providers/{provider}",
         "name": "ai.providers.destroy",
