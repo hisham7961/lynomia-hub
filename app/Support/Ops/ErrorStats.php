@@ -92,7 +92,7 @@ class ErrorStats
             'regressions' => $lifecycle
                 ? (int) ErrorEvent::whereNotNull('regressed_at')->where('status', '!=', 'محلول')->count() : null,
             'hits24' => null, 'users24' => null,
-            'kinds' => ['php' => 0, 'api' => 0, 'js' => 0, 'slow' => 0],
+            'kinds' => array_fill_keys(array_keys(ErrorTaxonomy::KINDS), 0),
             'by_severity' => [],
         ];
 

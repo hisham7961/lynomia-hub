@@ -107,7 +107,8 @@ class ErrorCenterController extends Controller
         }
 
         // أخطاء شقيقة: نفس الملف أو نفس الرابط — يكشف العطل الجذري لا عرضه
-        $siblings = ErrorEvent::where('id', '!=', $e->id)
+        // (وبلا ملفٍّ ولا رابط لا شقيقَ يُعرف — كان الشرطُ الفارغُ يعيد كلَّ عطلٍ في المركز)
+        $siblings = ! $e->file && ! $e->url ? collect() : ErrorEvent::where('id', '!=', $e->id)
             ->where(fn ($q) => $q->when($e->file, fn ($w) => $w->orWhere('file', $e->file))
                 ->when($e->url, fn ($w) => $w->orWhere('url', $e->url)))
             ->orderByDesc('last_seen')->orderByDesc('first_seen')->orderByDesc('id')->limit(8)->get();
@@ -136,7 +137,8 @@ class ErrorCenterController extends Controller
         $crumbAt = $crumbSrc->occurred_at ?? $e->last_seen;
         $crumbUser = $crumbSrc->user_id ?? $e->user_id;
         $crumbRid = $crumbSrc->request_id ?? $e->request_id;
-        $visits = $crumbUser
+        // وعطلُ تطبيق الجوال لم يسبقه ما فتحه صاحبُه على الويب
+        $visits = $crumbUser && $e->kind !== 'app'
             ? \Illuminate\Support\Facades\DB::table('page_visits')->where('user_id', $crumbUser)
                 ->where('at', '<=', $crumbAt)
                 ->orderByDesc('at')->orderByDesc('id')->limit(8)->get(['path', 'route', 'at'])
@@ -253,7 +255,7 @@ class ErrorCenterController extends Controller
             $patch['status'] = $to;
             if ($to === 'محلول' && hub_has_col('error_events', 'resolved_at')) {
                 $patch += ['resolved_at' => now(), 'resolved_by' => auth()->id(),
-                           'resolved_release' => mb_substr((string) config('hub.version'), 0, 20)];
+                           'resolved_release' => mb_substr($e->kind === 'app' ? \App\Support\Ops\AppFault::seenUpTo($e) : (string) config('hub.version'), 0, 20)];
             }
             if ($to === 'متجاهَل' && hub_has_col('error_events', 'ignored_reason')) {
                 $patch += ['ignored_reason' => mb_substr(\App\Support\Platform\Redactor::text((string) $data['reason']), 0, 300),

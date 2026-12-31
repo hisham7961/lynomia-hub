@@ -1011,13 +1011,19 @@
         "health": {
             "endpoints": [
                 {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/client-errors",
+                    "name": "mobile.client_errors",
+                    "auth": "mobile.session"
+                },
+                {
                     "method": "GET",
                     "path": "/api/mobile/v1/health",
                     "name": "mobile.health",
                     "auth": "public"
                 }
             ],
-            "count": 1
+            "count": 2
         },
         "home": {
             "endpoints": [

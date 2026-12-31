@@ -1257,6 +1257,21 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "api/mobile/v1/client-errors",
+        "name": "mobile.client_errors",
+        "action": "App\\Http\\Controllers\\Api\\MobileFaultController@store",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan",
+            "throttle:20,1"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "api/mobile/v1/push/admin/status",
         "name": "mobile.push.admin.status",

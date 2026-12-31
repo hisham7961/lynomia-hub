@@ -5,7 +5,7 @@
     <div>
         <nav class="crumbs" aria-label="مسار التنقل"><span>النظام</span><span aria-hidden="true">‹</span><b>مركز الأخطاء والسجلات</b></nav>
         <h2>🐞 مركز الأخطاء والسجلات</h2>
-        <div class="sub">استثناءات PHP وأخطاء API والمتصفح والطلبات البطيئة — كلُّ عطلٍ مرةً واحدة بعدّاده</div>
+        <div class="sub">استثناءات PHP وأخطاء API والمتصفح وتطبيق الجوال والطلبات البطيئة — كلُّ عطلٍ مرةً واحدة بعدّاده</div>
     </div>
     <a class="btn ghost sm" href="{{ route('errors.logs') }}">📜 بحث السجلّ</a>
     <a class="btn ghost sm" href="{{ route('ops.index') }}">🖥️ مركز التشغيل ←</a>
@@ -15,7 +15,7 @@
      المصدر (عمود/جدول) لم يُرحَّل بعد: صراحةٌ لا صفرٌ كاذب. --}}
 @php
     $n = fn ($v) => is_null($v) ? '—' : number_format($v);
-    $kindL = ['php' => 'استثناء PHP', 'api' => 'خطأ API', 'js' => 'خطأ متصفح', 'slow' => 'طلب بطيء'];
+    $kindL = \App\Support\Ops\ErrorTaxonomy::KINDS;
     $sevT = ['CRITICAL' => 't-bad', 'HIGH' => 't-bad', 'ERROR' => 't-wn'];
 @endphp
 <section class="tc-wall tc-fz" aria-label="وضع الأعطال الآن">
@@ -44,7 +44,7 @@
 </section>
 @include('partials.timerange', ['range' => $range])
 
-{{-- المصدر: أربعةُ مجارٍ، وكلٌّ منها مرشِّحٌ يضيّق اللوح --}}
+{{-- المصدر: لكلِّ مجرى مرشِّحٌ يضيّق اللوح --}}
 <nav class="tc-src" aria-label="الأعطال حسب مصدرها">
     @foreach ($kindL as $kk => $kl)
         <a href="{{ $k === $kk ? request()->fullUrlWithoutQuery(['k', 'page']) : request()->fullUrlWithQuery(['k' => $kk, 'page' => null]) }}" @if ($k === $kk) aria-current="true" @endif><b data-card="kind-{{ $kk }}">{{ number_format($stats['kinds'][$kk] ?? 0) }}</b><span>{{ $kl }} مفتوح</span></a>
@@ -75,7 +75,7 @@
         <label class="vh" for="fk">تصفية بالنوع</label>
         <select class="inp" id="fk" name="k" data-submit-on-change>
             <option value="">كل الأنواع</option>
-            @foreach (['php' => 'PHP', 'api' => 'API', 'js' => 'متصفح', 'slow' => 'بطيء'] as $kk => $kl)<option value="{{ $kk }}" @selected($k === $kk)>{{ $kl }}</option>@endforeach
+            @foreach ($kindL as $kk => $kl)<option value="{{ $kk }}" @selected($k === $kk)>{{ $kl }}</option>@endforeach
         </select>
         @if ($taxonomy)
             <label class="vh" for="fcat">تصفية بالصنف</label>
@@ -114,7 +114,7 @@
                     <span>{{ $kindL[$e->kind] ?? $e->kind }}</span>
                     @if ($taxonomy && (int) $e->users > 1)<span>{{ $e->users }} متأثراً</span>@endif
                 </p>
-                <a href="{{ route('errors.show', $e->id) }}">{{ \Illuminate\Support\Str::limit($e->message, 200) }}</a>
+                <a href="{{ route('errors.show', $e->id) }}"><bdi>{{ \Illuminate\Support\Str::limit($e->message, 200) }}</bdi></a>
                 <p class="at"><bdi class="mono ltr">{{ $e->file ? str_replace(base_path() . '/', '', $e->file) . ($e->line ? ':' . $e->line : '') : '— بلا موضع —' }}</bdi></p>
                 <p class="by">
                     @if ($e->url)<bdi class="mono ltr">{{ \Illuminate\Support\Str::limit($e->url, 70) }}</bdi>@endif
