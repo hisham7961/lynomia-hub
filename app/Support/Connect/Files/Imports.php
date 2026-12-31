@@ -126,6 +126,8 @@ final readonly class Imports
      */
     private static function nameOf(string $name): string
     {
+        // قبل القصّ لا بعده: PHP 8.2 يترك البايتَ المعطوبَ كما هو، فيسقط ما يقرأ بعده الاسمَ كلَّه
+        $name = mb_scrub($name, 'UTF-8');
         $end = preg_match('/\.[A-Za-z0-9]{1,5}$/D', $name, $found) === 1 ? $found[0] : '';
         $said = Persons::withoutThem(Unwelcome::without(mb_substr($name, 0, mb_strlen($name) - strlen($end))), isNumber: true);
         $said = preg_replace_callback('/[0-9٠-٩۰-۹]{7,}/u', static fn (array $one): string => preg_match(self::DAYS, $digits = Digits::of($one[0])) === 1 ? $one[0] : '****' . substr($digits, -4), $said) ?? $said;
