@@ -3,6 +3,8 @@
 namespace App\Support\Ai\Ask\Tools;
 
 use App\Models\Idea;
+use App\Models\Project;
+use App\Models\Strategy\OpportunityPaper;
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Insights\Strategy\ChanceDesk;
@@ -48,6 +50,9 @@ final class OpportunitiesTool extends SectionTool
         $q = hub_scope(Idea::query(), 'ideas', $u);
         // من لا يرى الحالَ لا يعرف منها ما رُفض: تُقرأ كلُّها ويُقال ذلك
         if ($seesStatus) $q->where(fn ($w) => $w->whereNull('status')->orWhereNotIn('status', self::CLOSED));
+        // ما لا ورقةَ لها شركتُه شركةُ مشروعه، وما لا مشروعَ له لا شركةَ له فيُقال في كلٍّ منها
+        $q->where(fn ($w) => $w->whereNull('project_id')->orWhereIn('project_id', Project::withTrashed()->where(fn ($x) => $x->whereNull('company_id')->orWhere('company_id', $c->id))->select('id'))
+            ->orWhereIn('id', OpportunityPaper::query()->where('company_id', $c->id)->select('idea_id')));
         $total = (clone $q)->count();
         $ideas = $q->orderByDesc('created_at')->orderBy('id')->limit(self::READ)->get()->toBase();
         $papers = ChanceDesk::papers($u, $ideas);
@@ -64,7 +69,7 @@ final class OpportunitiesTool extends SectionTool
             $s = $scores[$i->id];
             $sum = fn (?string $n) => $p === null || $n === null || ! $money ? null : Money::group((string) PlanStanding::plain($n)) . ' ' . CurrencyCode::label((string) $p->currency);
             $rows[] = ['opportunity' => (string) $i->title, 'status' => $seesStatus ? $i->status : null, 'score' => $s['score'], 'known_part' => $s['coverage'] . '٪', 'missing' => implode('، ', $s['missing']) ?: null,
-                'paper' => $p === null ? 'لا ورقةَ جدوى' : "النسخة {$p->version} في " . $p->created_at?->toDateString(), 'gain_low' => $sum($p?->gain_low), 'cost_high' => $sum($p?->cost_high), 'figures_from' => $p?->figures_from, 'risk' => $p?->risk,
+                'paper' => $p === null ? 'لا ورقةَ جدوى' : "النسخة {$p->version} في " . $p->created_at?->toDateString(), 'gain_low' => $sum($p?->gain_low), 'cost_high' => $sum($p?->cost_high), 'figures_from' => $money ? $p?->figures_from : null, 'risk' => $p?->risk,
                 'unknown' => $p?->unknown, 'open_questions' => $p === null || count($rows) >= AskPolicy::MAX_ROWS_PER_TOOL ? null : (implode(' ', ChanceDesk::gaps($p, $i)) ?: null)];
             if (count($refs) < AskPolicy::MAX_ROWS_PER_TOOL) $refs[] = 'ideas:' . $i->id;
         }

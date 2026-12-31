@@ -4,6 +4,7 @@ namespace App\Support\Sources;
 
 use App\Models\Mirror\OdooCompany;
 use App\Support\Platform\Counted;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -19,8 +20,8 @@ final class SourceTwins
 
     /** ما يدخل رقماً: مؤكَّدُ الأوامر ومرحَّلُ الفواتير */
     private const PAPERS = [
-        'orders' => ['odoo_sales_orders', 'odoo_sales_order_lines', 'order_id', ['sale', 'done'], 'order_day', 'order'],
-        'invoices' => ['odoo_invoices', 'odoo_invoice_lines', 'invoice_id', ['posted'], 'invoice_day', 'invoice'],
+        'orders' => [['sale', 'done'], 'order_day', 'order'],
+        'invoices' => [['posted'], 'invoice_day', 'invoice'],
     ];
 
     /**
@@ -37,15 +38,15 @@ final class SourceTwins
     /** @param Collection<int, OdooCompany> $sources @return list<string> */
     private static function codes(Collection $sources): array
     {
-        $used = fn (string $table) => fn ($w) => $w->selectRaw('1')->from($table . ' as s')->whereColumn('s.product_odoo_id', 'odoo_products.odoo_id')
+        $used = fn (Builder $lines) => $lines->selectRaw('1')->whereColumn('s.product_odoo_id', 'odoo_products.odoo_id')
             ->whereColumn('s.connection_id', 'odoo_products.connection_id')->whereIn('s.odoo_company_id', $sources->pluck('id')->all())->whereNull('s.removed_at');
         $live = fn () => DB::table('odoo_products')->whereIn('connection_id', $sources->pluck('connection_id')->unique()->all())->whereNull('removed_at')->where('active', true)
             ->whereNotNull('default_code')->where('default_code', '!=', '');
         // الرموزُ المكرّرةُ في الحساب كلِّه أوّلاً، ثم من تعاملت به الشركة: الثاني أغلى فلا يُسأل عن كلِّ صنف
-        $codes = $live()->groupBy('connection_id', 'default_code')->havingRaw('count(*) > 1')->orderBy('default_code')->pluck('default_code')->unique()->values()->all();
+        $codes = $live()->selectRaw('connection_id, lower(default_code) as code')->groupByRaw('connection_id, lower(default_code)')->havingRaw('count(*) > 1')->orderBy('code')->pluck('code')->unique(null, true)->values()->all();
         $by = [];
         foreach (array_chunk($codes, 500) as $some) {
-            foreach ($live()->whereIn('default_code', $some)->where(fn ($w) => $w->whereExists($used('odoo_sales_order_lines'))->orWhereExists($used('odoo_invoice_lines')))
+            foreach ($live()->whereIn(DB::raw('lower(default_code)'), $some)->where(fn ($w) => $w->whereExists($used(DB::table('odoo_sales_order_lines as s')))->orWhereExists($used(DB::table('odoo_invoice_lines as s'))))
                 ->orderBy('default_code')->orderBy('odoo_id')->orderBy('id')->get(['connection_id', 'default_code', 'name']) as $r) {
                 $by[$r->connection_id . '|' . mb_strtolower((string) $r->default_code)][] = $r;
             }
@@ -60,9 +61,11 @@ final class SourceTwins
     /** @param Collection<int, OdooCompany> $sources @return list<string> */
     private static function bare(string $part, Collection $sources): array
     {
-        [$papers, $lines, $of, $states, $day, $noun] = self::PAPERS[$part];
-        $q = fn () => DB::table($papers)->whereIn('odoo_company_id', $sources->pluck('id')->all())->whereNull('removed_at')->whereIn('state', $states)->where('amount_untaxed', '!=', 0)
-            ->whereNotExists(fn ($w) => $w->selectRaw('1')->from($lines)->whereColumn($lines . '.' . $of, $papers . '.id')->whereNull($lines . '.removed_at'));
+        [$states, $day, $noun] = self::PAPERS[$part];
+        $papers = fn () => $part === 'orders'
+            ? DB::table('odoo_sales_orders as p')->whereNotExists(DB::table('odoo_sales_order_lines as l')->selectRaw('1')->whereColumn('l.order_id', 'p.id')->whereNull('l.removed_at'))
+            : DB::table('odoo_invoices as p')->whereNotExists(DB::table('odoo_invoice_lines as l')->selectRaw('1')->whereColumn('l.invoice_id', 'p.id')->whereNull('l.removed_at'));
+        $q = fn () => $papers()->whereIn('odoo_company_id', $sources->pluck('id')->all())->whereNull('removed_at')->whereIn('state', $states)->where('amount_untaxed', '!=', 0);
         if (($n = $q()->count()) === 0) return [];
         $names = $q()->orderByDesc($day)->orderByDesc('odoo_id')->orderBy('id')->limit(self::SHOWN)->pluck('name')->filter()->all();
 
@@ -79,7 +82,7 @@ final class SourceTwins
         $out = [];
         foreach (SourceQuality::companies($u) as $id => $name) {
             foreach (SourceQuality::rows($u, (string) $id) as $p) {
-                if ($p['on'] && $p['tone'] !== 'ok') $out[] = ['company' => $name, 'part' => $p['label'], 'tone' => $p['tone'], 'state' => $p['state'], 'why' => $p['gaps'][0] ?? null,
+                if ($p['on'] && in_array($p['tone'], ['wn', 'bad'], true)) $out[] = ['company' => $name, 'part' => $p['label'], 'tone' => $p['tone'], 'state' => $p['state'], 'why' => $p['gaps'][0] ?? null,
                     'url' => route('sources.quality', ['company' => (string) $id])];
             }
         }

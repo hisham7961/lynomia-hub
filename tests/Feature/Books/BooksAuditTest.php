@@ -39,7 +39,7 @@ class BooksAuditTest extends BooksCase
         $this->partner(8, 'مورّد صاد');
         CompanyFeatures::set($this->owner, BooksAudit::FEATURE, $this->co->id, true, 'تجربة');
         // أوّلُ مستندٍ مستوردٍ سليم: مجموعُه يوافق جزأيه، وقيدُه في شهره
-        DB::table('odoo_invoices')->where('name', 'أوّلُ مستند')->update(['amount_total' => '1', 'amount_residual' => '1', 'payment_state' => 'not_paid']);
+        DB::table('odoo_invoices')->where('name', 'أوّلُ مستند')->update(['amount_untaxed' => '1', 'amount_total' => '1', 'amount_residual' => '1', 'payment_state' => 'not_paid']);
         $this->clerk = $this->reader([$this->co->id], $this->clerkMatrix());
     }
 

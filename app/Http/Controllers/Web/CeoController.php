@@ -130,7 +130,7 @@ class CeoController extends Controller
             ->select('status', DB::raw('COUNT(*) c'))->groupBy('status')
             ->orderByDesc('c')->orderBy('status')->limit(6)->get()
             ->map(fn ($r) => ['label' => $r->status ?: 'بلا حالة', 'value' => (int) $r->c,
-                'url' => $r->status ? route('m.index', ['tasks', 'status' => $r->status]) : route('m.index', 'tasks')])->all();
+                'url' => $r->status ? route('m.index', ['tasks', 'status' => $r->status]) : route('m.index', ['tasks', 'fl' => [['f' => 'status', 'o' => 'empty']]])])->all();
 
         // مسار المبيعات والإيراد المتكرر — أرقام القرار التجاري في لوحة القيادة
         $pipe = hub_pipeline();

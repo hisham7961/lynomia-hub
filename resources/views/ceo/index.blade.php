@@ -57,7 +57,7 @@
         <dl class="dz-net">
             <div class="big"><dt>صافي الشهر ({{ $currency }})</dt><dd class="{{ $kpi['netM'] >= 0 ? '' : 'txt-bad' }}"><a href="{{ route('reports.finance') }}">{{ number_format($kpi['netM'], 0) }}</a></dd></div>
             <div><dt>صافي السنة</dt><dd class="{{ $kpi['netY'] >= 0 ? '' : 'txt-bad' }}"><a href="{{ route('reports.finance') }}">{{ number_format($kpi['netY'], 0) }}</a></dd></div>
-            <div class="owe"><dd><b><a href="{{ route('reports.finance') }}">{{ number_format($kpi['unpaid'], 0) }}</a></b><span>مستحقات لم تُحصَّل</span></dd></div>
+            <div class="owe"><dd><a href="{{ route('reports.finance') }}"><b>{{ number_format($kpi['unpaid'], 0) }}</b><span>مستحقات لم تُحصَّل</span></a></dd></div>
         </dl>
         <div class="dz-chart">
             @include('lds.chart', ['type' => 'bar', 'title' => 'دخل مقابل مصروف — ٦ أشهر', 'labels' => collect($months)->pluck('l')->all(),
@@ -169,8 +169,9 @@
     @if ($pipe['lostReasons'] || $pipe['lostToCompetitors'])
         <div class="dz-two">
         @if ($pipe['lostReasons'])
+            @php $lostWords = (array) (collect(hub_mod('clients')['fields'])->firstWhere('key', 'lostReason')['options'] ?? []); @endphp
             <div><h4>لماذا نخسر</h4><ul class="dz-lost">
-                @foreach (array_slice($pipe['lostReasons'], 0, 6) as $l)<li><a href="{{ route('m.index', ['clients', 'status' => 'خسارة', 'fl' => [$l['reason'] === 'غير مسجَّل' ? ['f' => 'lostReason', 'o' => 'empty'] : ['f' => 'lostReason', 'o' => 'eq', 'v' => $l['reason']]]]) }}">{{ $l['reason'] }}</a><small>{{ $l['count'] }}</small><b>{{ number_format($l['value'], 0) }}</b></li>@endforeach
+                @foreach (array_slice($pipe['lostReasons'], 0, 6) as $l)<li><a href="{{ $l['reason'] !== 'غير مسجَّل' && ! in_array($l['reason'], $lostWords, true) ? route('sales.dashboard') : route('m.index', ['clients', 'status' => 'خسارة', 'fl' => [$l['reason'] === 'غير مسجَّل' ? ['f' => 'lostReason', 'o' => 'empty'] : ['f' => 'lostReason', 'o' => 'eq', 'v' => $l['reason']]]]) }}">{{ $l['reason'] }}</a><small>{{ $l['count'] }}</small><b>{{ number_format($l['value'], 0) }}</b></li>@endforeach
             </ul></div>
         @endif
         @if ($pipe['lostToCompetitors'])
@@ -218,9 +219,9 @@
 <section class="dz h-aqua">
     <h3>العمل والناس</h3>
     <dl class="dz-row">
-        <div><dt>مشاريع جارية</dt><dd><a href="{{ route('m.index', 'projects') }}">{{ $kpi['projects'] }}</a></dd></div>
-        <div><dt>مهام مفتوحة</dt><dd><a href="{{ route('m.index', 'tasks') }}">{{ $kpi['openTasks'] }}</a></dd></div>
-        <div><dt>مهام متأخرة</dt><dd class="{{ $kpi['lateTasks'] ? 'txt-bad' : '' }}"><a href="{{ route('m.index', 'tasks') }}">{{ $kpi['lateTasks'] }}</a></dd></div>
+        <div><dt>مشاريع جارية</dt><dd><a href="{{ route('m.index', ['projects', 'open' => 1]) }}">{{ $kpi['projects'] }}</a></dd></div>
+        <div><dt>مهام مفتوحة</dt><dd><a href="{{ route('m.index', ['tasks', 'open' => 1]) }}">{{ $kpi['openTasks'] }}</a></dd></div>
+        <div><dt>مهام متأخرة</dt><dd class="{{ $kpi['lateTasks'] ? 'txt-bad' : '' }}"><a href="{{ route('m.index', ['tasks', 'open' => 1, 'late' => 1]) }}">{{ $kpi['lateTasks'] }}</a></dd></div>
         <div><dt>عملاء</dt><dd><a href="{{ route('m.index', 'clients') }}">{{ $kpi['clients'] }}</a></dd></div>
         <div><dt>موظفون</dt><dd><a href="{{ route('m.index', 'hr') }}">{{ $kpi['emps'] }}</a></dd></div>
     </dl>

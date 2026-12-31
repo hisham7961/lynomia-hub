@@ -315,7 +315,7 @@ final class MobileWorkflowSpec
                 'ok' => $env($obj(['id' => $str,
                     'send' => $obj(['allowed' => $bool, 'reason' => ['type' => 'string', 'nullable' => true, 'enum' => [...array_keys(\App\Support\Finance\QuoteActions::WHY), null]], 'says' => $strN,
                         'outcome' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'escalated', null], 'description' => 'null حين يُمنع، أو حين حُجب عن الدور ما يُقاس به حدُّ الاعتماد'],
-                        'step_up_purpose' => $strN + ['description' => 'غرضُ التصعيد إن كان إرسالُه اعتماداً يُسأل فيه عن الهويّة']], ['allowed', 'reason', 'says', 'outcome', 'step_up_purpose']),
+                        'step_up_purpose' => $strN + ['description' => 'غرضُ التصعيد إن كان إرسالُه اعتماداً يُسأل فيه عن الهويّة. وحين يُسمح و`outcome` فارغ فقد يردّ الفعلُ 428 ولو كان هذا null']], ['allowed', 'reason', 'says', 'outcome', 'step_up_purpose']),
                     'accept' => $obj(['allowed' => $bool, 'reason' => ['type' => 'string', 'nullable' => true, 'enum' => [...array_keys(\App\Support\Finance\QuoteActions::WHY), null]], 'says' => $strN], ['allowed', 'reason', 'says'])],
                     ['id', 'send', 'accept'])), 'errors' => ['403', '404']],
             'mobile.purchases.abilities' => ['tag' => 'finance_actions',

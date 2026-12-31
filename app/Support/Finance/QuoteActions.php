@@ -68,7 +68,7 @@ final class QuoteActions
         $isBlind = self::isBlindToLimit($actor);
         $send = match (true) {
             ! in_array($st, self::SENDABLE, true) => $past,
-            ($raises || $isBlind && ! self::approves($actor)) && $st === 'مراجعة داخلية' => 'under_review',
+            $raises && ! $isBlind && $st === 'مراجعة داخلية' => 'under_review',
             default => $mode !== '' && ($isBlind || ! $raises) ? 'status_locked' : null,
         };
 

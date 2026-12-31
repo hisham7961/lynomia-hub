@@ -182,8 +182,7 @@ final class StandingCheck
      */
     private function names(string $entity): array
     {
-        $table = ReadModels::spec($entity)['table'];
-        $ours = fn () => DB::table($table)->where('connection_id', $this->company->connection_id)->whereNull('removed_at');
+        $ours = fn () => ($entity === 'products' ? DB::table('odoo_products') : DB::table('odoo_partners'))->where('connection_id', $this->company->connection_id)->whereNull('removed_at');
         $asked = $entity === 'products' ? [null] : array_chunk($this->named(), self::PAGE);
         $n = [0, 0];
         $missing = 0;
@@ -212,8 +211,8 @@ final class StandingCheck
     /** من ذكره أمرٌ أو فاتورةُ بيعٍ لهذه الشركة @return list<int> */
     private function named(): array
     {
-        $of = fn (string $t) => DB::table($t)->where('odoo_company_id', $this->company->id)->whereNull('removed_at')->whereNotNull('partner_odoo_id')->distinct()->pluck('partner_odoo_id')->map('intval')->all();
-        $ids = array_values(array_unique([...$of('odoo_sales_orders'), ...$of('odoo_invoices')]));
+        $of = fn (\Illuminate\Database\Query\Builder $q) => $q->where('odoo_company_id', $this->company->id)->whereNull('removed_at')->whereNotNull('partner_odoo_id')->distinct()->pluck('partner_odoo_id')->map('intval')->all();
+        $ids = array_values(array_unique([...$of(DB::table('odoo_sales_orders')), ...$of(DB::table('odoo_invoices'))]));
         sort($ids);
 
         return $ids;

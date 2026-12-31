@@ -56,14 +56,15 @@ final class ContractTermsTool implements AskTool
         if ($ask !== '') $q->where('title', 'like', '%' . addcslashes($ask, '%_\\') . '%');
         /** @var array<string, Contract> $all */
         $all = $q->orderByDesc('created_at')->orderBy('id')->limit(200)->get()->keyBy('id')->all();
-        [$terms, $kept] = self::open($u, array_keys($all));
+        [$terms, $held] = self::open($u, array_keys($all));
         $all = array_intersect_key($all, $terms);
         $same = array_filter($all, fn (Contract $c) => $ask !== '' && hub_ar_norm((string) $c->title) === hub_ar_norm($ask));
         $one = count($all) === 1 ? reset($all) : (count($same) === 1 ? reset($same) : null);
-        $kept = $kept ? 'وبنودٌ أُخذت من ورقةٍ سريةٍ مهنياً لا تُقرأ هنا، بل في صفحة العقد: قل ذلك.' : null;
-        if ($one !== null && $ask !== '') return self::one($u, $one, $terms[(string) $one->id], $kept);
+        $kept = $held !== [] ? 'وبنودٌ أُخذت من ورقةٍ سريةٍ مهنياً لا تُقرأ هنا، بل في صفحة العقد: قل ذلك.' : null;
+        if ($one !== null && $ask !== '') return self::one($u, $one, $terms[(string) $one->id], isset($held[(string) $one->id]) ? $kept : null, isset($held[(string) $one->id]));
 
         $found = TermCheck::all($u, array_values($all), $terms);
+        foreach ($found as $id => $x) $found[$id] = self::whole($x, isset($held[$id]));
         $rows = $refs = [];
         foreach (array_slice($all, 0, self::LISTED, true) as $id => $c) {
             $rows[] = ['contract' => (string) $c->title, 'terms' => count($terms[$id]), 'waiting_for_check' => $found[$id]['waiting'], 'found' => implode('؛ ', array_map(fn (array $f) => TermCheck::FINDINGS[$f['key']], $found[$id]['findings'])) ?: null, 'not_known' => count($found[$id]['gaps'])];
@@ -76,9 +77,9 @@ final class ContractTermsTool implements AskTool
     }
 
     /** @param list<array{term: ContractTerm, file: Attachment}> $terms */
-    private static function one(User $u, Contract $c, array $terms, ?string $kept): AskToolResult
+    private static function one(User $u, Contract $c, array $terms, ?string $kept, bool $isHeld): AskToolResult
     {
-        $x = TermCheck::of($u, $c, $terms);
+        $x = self::whole(TermCheck::of($u, $c, $terms), $isHeld);
         $link = route('terms.show', $c->id);
         $rows = $measured = [];
         foreach ($terms as ['term' => $t, 'file' => $a]) {
@@ -93,31 +94,47 @@ final class ContractTermsTool implements AskTool
             'ما `state` فيه «ينتظر» لم يتحقّق منه شخصٌ ثانٍ: قل ذلك. ولا تفسّر العقدَ قانونيّاً.', $kept])), count($rows) > AskPolicy::MAX_ROWS_PER_TOOL, self::seen($u, [(string) $c->id => $terms]));
     }
 
-    /** @param list<string> $ids @return array{0: array<string, list<array{term: ContractTerm, file: Attachment}>>, 1: bool} ما يفتح ورقتَه، وأبقيت بنودٌ من ورقةٍ سرية */
+    /**
+     * ما أُبقي من بنود العقد يجعل مجموعَ الدفعات ناقصاً: لا يُقال إنه غيرُ السعر، بل إنه لا يُعرف.
+     *
+     * @template T of array{findings: list<array<string, mixed>>, gaps: list<array{term: ?string, say: string}>}
+     *
+     * @param  T  $x
+     * @return T
+     */
+    private static function whole(array $x, bool $isHeld): array
+    {
+        $rest = array_values(array_filter($x['findings'], fn (array $f) => ! $isHeld || $f['key'] !== 'parts'));
+        if (count($rest) < count($x['findings'])) $x['gaps'][] = ['term' => null, 'say' => 'أتساوي الدفعاتُ السعر: من بنود العقد ما لا يُقرأ هنا'];
+        $x['findings'] = $rest;
+
+        return $x;
+    }
+
+    /** @param list<string> $ids @return array{0: array<string, list<array{term: ContractTerm, file: Attachment}>>, 1: array<string, true>} ما يفتح ورقتَه، والعقودُ التي أُبقيت منها بنودٌ من ورقةٍ سرية */
     private static function open(User $u, array $ids): array
     {
-        $out = [];
-        $kept = false;
+        $out = $held = [];
         foreach (TermScope::terms($u, array_map('strval', $ids)) as $id => $terms) {
             $plain = array_values(array_filter($terms, fn (array $t) => DocumentPolicy::mayLeave($t['file'])));
-            $kept = $kept || count($plain) < count($terms);
+            if (count($plain) < count($terms)) $held[(string) $id] = true;
             if ($plain !== []) $out[$id] = $plain;
         }
 
-        return [$out, $kept];
+        return [$out, $held];
     }
 
     /** @param array<string, list<array{term: ContractTerm, file: Attachment}>> $terms @return array<string, mixed> */
     private static function seen(User $u, array $terms): array
     {
-        return ['terms' => array_map(fn (array $all) => array_map(fn (array $t) => (string) $t['term']->id, $all), $terms), 'invoices' => TermInvoices::reads($u), 'duties' => hub_can($u, 'obligations', 'v')];
+        return ['terms' => array_map(fn (array $all) => array_map(fn (array $t) => (string) $t['term']->id, $all), $terms), 'invoices' => TermInvoices::reads($u), 'duties' => TermCheck::readsDuties($u)];
     }
 
     /** الأوراقُ نفسُها يفتحها الآن، والفواتيرُ والالتزاماتُ التي قوبلت بها يقرؤها */
     public function stillVisible(User $u, array $seen): bool
     {
         if (($seen['invoices'] ?? true) && ! TermInvoices::reads($u)) return false;
-        if (($seen['duties'] ?? true) && ! hub_can($u, 'obligations', 'v')) return false;
+        if (($seen['duties'] ?? true) && ! TermCheck::readsDuties($u)) return false;
         $then = (array) ($seen['terms'] ?? []);
         if ($then === []) return true;
         [$now] = self::open($u, array_map('strval', array_keys($then)));

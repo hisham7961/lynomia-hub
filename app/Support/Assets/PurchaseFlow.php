@@ -33,7 +33,7 @@ final class PurchaseFlow
 
     public const WHY = [
         'queued' => 'تعديلُ المشتريات عندك يمرّ بالموافقات: عدّل الأمر من نموذجه ليُرفع الطلب',
-        'status_hidden' => 'حالةُ الأمر محجوبةٌ عن دورك: يستلمه من يراها',
+        'status_hidden' => 'حالةُ الأمر محجوبةٌ عن دورك: يتولّاه من يراها',
         'received' => 'استُلم من قبل',
         'closed' => 'أُلغي هذا الأمر أو رُدّ: أنشئ أمراً جديداً',
         'not_approved' => 'لم يُعتمد بعد: يُستلم بعد اعتماده',
@@ -65,6 +65,8 @@ final class PurchaseFlow
     /** آلةُ الحالة المفروضة على الخادم — الإجراءُ من حالةٍ غير مسموحة ٤٢٢ */
     public static function guardTransition(Purchase $p, string $do): void
     {
+        // من حُجبت عنه الحالةُ لا ينقلها، ولا تقولها له رسالةُ المنع
+        abort_if(hub_field_mode(auth()->user(), 'purchases', 'status') === 'hide', 403, self::WHY['status_hidden']);
         abort_if(in_array((string) $p->status, self::TERMINAL, true) && $do !== 'bill', 422,
             'المستند ' . $p->status . ' — أنشئ أمر شراء جديداً بدل إحيائه');
 
