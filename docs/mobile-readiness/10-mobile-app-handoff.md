@@ -26,10 +26,13 @@
 POST auth/login  { email, password, installation_uuid, platform, app_version, device_model, os_version, locale, tz }
      ├─ نجاح (بلا MFA)         → 200 { access_token, refresh_token, token_type:"Bearer", session_id,
      │                                  installation_id, access_expires_at, refresh_expires_at, access_expires_in }
-     ├─ MFA مطلوب              → 401 MFA_REQUIRED { challenge_id, methods:["totp"] }   (لا رموزَ بعد)
+     ├─ MFA مطلوب              → 401 MFA_REQUIRED { reason:"code_required", challenge_id, methods:["totp","recovery"?], expires_at }   (لا رموزَ بعد)
      └─ فشلُ اعتماد            → 401 UNAUTHENTICATED   (مجهولُ البريد = خاطئُ الكلمة — لا تعداد · F12)
 
-POST auth/mfa/verify { challenge_id, code }   → 200 (نفسُ حمولة الجلسة)  |  401 MFA_REQUIRED (أعِد ضمن المهلة)
+POST auth/mfa/verify { challenge_id, code }   (`code`: رمزُ التطبيق أو رمزُ استرداد)
+     ├─ نجاح                   → 200 (نفسُ حمولة الجلسة، و`recovery_left`: كم رمزَ استردادٍ بقي لمن دخل بواحدٍ منها، وإلا null)
+     ├─ رمزٌ خاطئ              → 401 MFA_REQUIRED { reason:"code_invalid", methods }   (التحدّي باقٍ: أعِد الرمزَ ضمن المهلة)
+     └─ تحدٍّ انتهى أو مجهول    → 401 MFA_REQUIRED { reason:"challenge_expired" }       (ابدأ الدخولَ من أوّله)
 
 POST auth/refresh { refresh_token }
      ├─ نجاح                   → 200 (زوجٌ جديد؛ الرمزُ القديمُ يبطل — تدويرٌ لمرّة)
@@ -67,7 +70,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٠٨ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢١٩ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -196,8 +199,11 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/books/receipts` | `mobile.ops.books.receipts` | مُصادَقة |
 | operations | `GET ops/books/statement/{kind}` | `mobile.ops.books.statement` | مُصادَقة |
 | operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
+| operations | `GET ops/compliance/risks` | `mobile.ops.compliance.risks` | مُصادَقة |
 | operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
 | operations | `POST ops/compliance/{module}/{id}/evidence` | `mobile.ops.compliance.evidence` | مُصادَقة |
+| operations | `POST ops/compliance/{module}/{id}/evidence/link` | `mobile.ops.compliance.evidence_link` | مُصادَقة |
+| operations | `POST ops/compliance/{module}/{id}/evidence/{evidence}/withdraw` | `mobile.ops.compliance.evidence_withdraw` | مُصادَقة |
 | operations | `GET ops/continuity` | `mobile.ops.continuity` | مُصادَقة |
 | operations | `GET ops/continuity/{id}` | `mobile.ops.continuity.show` | مُصادَقة |
 | operations | `POST ops/continuity/{id}/exercises` | `mobile.ops.continuity.exercise` | مُصادَقة |
@@ -217,8 +223,10 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/overview` | `mobile.ops.overview` | مُصادَقة |
 | operations | `GET ops/plans` | `mobile.ops.plans.index` | مُصادَقة |
 | operations | `GET ops/plans/{id}` | `mobile.ops.plans.show` | مُصادَقة |
+| operations | `GET ops/plans/{id}/difference` | `mobile.ops.plans.difference` | مُصادَقة |
 | operations | `POST ops/plans/{id}/reviews` | `mobile.ops.plans.take` | مُصادَقة |
 | operations | `GET ops/plans/{id}/reviews/{rid}` | `mobile.ops.plans.review` | مُصادَقة |
+| operations | `GET ops/plans/{id}/versions/{number}` | `mobile.ops.plans.version` | مُصادَقة |
 | operations | `GET ops/reports` | `mobile.ops.reports` | مُصادَقة |
 | operations | `GET ops/reports/run/{key}` | `mobile.ops.reports.run` | مُصادَقة |
 | operations | `GET ops/reports/saved` | `mobile.ops.reports.saved` | مُصادَقة |
@@ -238,9 +246,15 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/workforce/holds` | `mobile.ops.workforce.hold` | مُصادَقة |
 | operations | `POST ops/workforce/holds/{hold}/lift` | `mobile.ops.workforce.lift` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/accept` | `mobile.ops.workforce.accept` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/again` | `mobile.ops.workforce.again` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/followup` | `mobile.ops.workforce.followup` | مُصادَقة |
+| operations | `POST ops/workforce/runs/{run}/followup/reject` | `mobile.ops.workforce.followup_reject` | مُصادَقة |
 | operations | `POST ops/workforce/runs/{run}/return` | `mobile.ops.workforce.return` | مُصادَقة |
 | operations | `GET ops/workforce/tasks/{task}` | `mobile.ops.workforce.task` | مُصادَقة |
+| operations | `POST ops/workforce/tasks/{task}/take` | `mobile.ops.workforce.take` | مُصادَقة |
 | operations | `GET ops/workforce/{deployment}` | `mobile.ops.workforce.show` | مُصادَقة |
+| operations | `POST ops/workforce/{deployment}/tasks` | `mobile.ops.workforce.give` | مُصادَقة |
+| operations | `POST ops/workforce/{deployment}/terms/{terms_id}` | `mobile.ops.workforce.terms` | مُصادَقة |
 | operations | `POST ops/{what}/followup` | `mobile.ops.duties.followup` | مُصادَقة |
 | operations | `POST ops/{what}/followup/reject` | `mobile.ops.duties.followup_reject` | مُصادَقة |
 | portal | `GET portal/conversations` | `mobile.portal.conversations.index` | مُصادَقة |

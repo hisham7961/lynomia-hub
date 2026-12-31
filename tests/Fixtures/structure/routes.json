@@ -2538,6 +2538,20 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/compliance/risks",
+        "name": "mobile.ops.compliance.risks",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@risks",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/compliance/{module}/{id}",
         "name": "mobile.ops.compliance.record",
         "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@record",
@@ -2555,6 +2569,34 @@
         "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence",
         "name": "mobile.ops.compliance.evidence",
         "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidence",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence/link",
+        "name": "mobile.ops.compliance.evidence_link",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidenceLink",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/compliance/{module}/{id}/evidence/{evidence}/withdraw",
+        "name": "mobile.ops.compliance.evidence_withdraw",
+        "action": "App\\Http\\Controllers\\Api\\MobileDutiesController@evidenceWithdraw",
         "middleware": [
             "api",
             "throttle:api",
@@ -2719,10 +2761,94 @@
         ]
     },
     {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/again",
+        "name": "mobile.ops.workforce.again",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@again",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/followup",
+        "name": "mobile.ops.workforce.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@followUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/runs/{run}/followup/reject",
+        "name": "mobile.ops.workforce.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@followUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/tasks/{task}/take",
+        "name": "mobile.ops.workforce.take",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@take",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
         "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/workforce/{deployment}",
         "name": "mobile.ops.workforce.show",
         "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@employee",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}/tasks",
+        "name": "mobile.ops.workforce.give",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@give",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/workforce/{deployment}/terms/{terms_id}",
+        "name": "mobile.ops.workforce.terms",
+        "action": "App\\Http\\Controllers\\Api\\MobileWorkforceController@terms",
         "middleware": [
             "api",
             "throttle:api",
@@ -2765,6 +2891,34 @@
         "uri": "api/mobile/v1/ops/plans/{id}/reviews/{rid}",
         "name": "mobile.ops.plans.review",
         "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@review",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}/versions/{number}",
+        "name": "mobile.ops.plans.version",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@version",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/plans/{id}/difference",
+        "name": "mobile.ops.plans.difference",
+        "action": "App\\Http\\Controllers\\Api\\MobileStrategyController@difference",
         "middleware": [
             "api",
             "throttle:api",
