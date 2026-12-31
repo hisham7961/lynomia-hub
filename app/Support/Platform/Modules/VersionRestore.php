@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
@@ -97,6 +98,7 @@ final class VersionRestore
         [$set, $keep, $files] = [[], [], []];
         $fields = self::fields($module);
         $last = (array) self::version($m, (int) ($now['version'] ?? 0))?->snapshot;
+        $places = self::places($m->getTable());
 
         foreach ($fields as $f) {
             [$col, $type, $label] = [$f['col'], $f['type'], (string) $f['label']];
@@ -108,7 +110,7 @@ final class VersionRestore
             }
             $old = is_array($snap[$col]) ? json_encode($snap[$col], JSON_UNESCAPED_UNICODE) : $snap[$col];
             $sealed = in_array($col, $secret, true);
-            if ($sealed ? self::print($m, $col, $old) === self::print($m, $col, $now[$col]) : self::same($type, $old, $now[$col])) continue;
+            if ($sealed ? self::print($m, $col, $old) === self::print($m, $col, $now[$col]) : self::same($type, $old, $now[$col], $places[$col] ?? null)) continue;
 
             $why = match (true) {
                 isset($f['place']) && blank($old) => 'لم تحفظه تلك النسخة',
@@ -118,7 +120,7 @@ final class VersionRestore
                 ($moved = self::moved($module, $col, $now)) !== null => $moved,
                 isset(DecisionFields::MAP[$module][$f['key']]) => 'قرارٌ يُتخذ من أزراره',
                 // كُتب بلا نسخة (دفعةٌ، أمرُ تغييرٍ، ربطٌ آليّ): لا نسخةَ تحمله، فالكتابةُ فوقه تمحوه
-                array_key_exists($col, $last) && ! self::isCut($last[$col]) && ! self::same($type, $last[$col], $now[$col]) => 'كتبته عمليّةٌ بعد آخر نسخة',
+                array_key_exists($col, $last) && ! self::isCut($last[$col]) && ! self::same($type, $last[$col], $now[$col], $places[$col] ?? null) => 'كتبته عمليّةٌ بعد آخر نسخة',
                 self::isCut($old) => 'حُفظت تلك النسخة بأول 300 حرف منه فقط',
                 in_array($type, ['file', 'img'], true) && filled($old) && ! self::onDisk((string) $old) => 'ملفه لم يعد موجوداً',
                 default => null,
@@ -234,13 +236,32 @@ final class VersionRestore
         return [...$form, ...$own];
     }
 
-    private static function same(string $type, mixed $old, mixed $now): bool
+    /**
+     * منازلُ كلِّ عمودٍ يقرّب المحرّكُ ما يُكتب فيه: اللقطةُ تحمل ما كُتب، والقاعدةُ ما قُرّب منه، وليس الفرقُ عمليّةً كتبته.
+     *
+     * @return array<string, int>
+     */
+    private static function places(string $table): array
+    {
+        $out = [];
+        foreach (Schema::getColumns($table) as $c) {
+            if (preg_match('/^decimal\(\d+,(\d+)\)/i', (string) $c['type'], $d)) $out[$c['name']] = (int) $d[1];
+            elseif (preg_match('/^(?:tiny|small|medium|big)?int\b/i', (string) $c['type'])) $out[$c['name']] = 0;
+        }
+
+        return $out;
+    }
+
+    private static function same(string $type, mixed $old, mixed $now, ?int $places = null): bool
     {
         if ((string) $old === (string) $now) return true;
         if ($type === 'date') return substr((string) $old, 0, 10) === substr((string) $now, 0, 10);
         if ($type === 'dt') return filled($old) && filled($now) && strtotime((string) $old) === strtotime((string) $now);
         if ($type === 'bool') return (bool) $old === (bool) $now;
-        if (in_array($type, ['num', 'big'], true)) return is_numeric($old) && is_numeric($now) && (float) $old === (float) $now;
+        if (in_array($type, ['num', 'big'], true)) {
+            return is_numeric($old) && is_numeric($now)
+                && ((float) $old === (float) $now || ($places !== null && round((float) $old, $places) === round((float) $now, $places)));
+        }
         $clock = fn ($v) => preg_match('/^\d\d:\d\d(:\d\d)?$/', (string) $v) ? substr((string) $v, 0, 5) : null;
         if ($clock($old) !== null && $clock($old) === $clock($now)) return true;
         // عمودُ JSON يعود من MySQL بمسافاتٍ وترتيبِ مفاتيحَ غيرِ ما كُتب

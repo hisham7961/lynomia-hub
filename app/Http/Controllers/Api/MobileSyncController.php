@@ -180,7 +180,8 @@ class MobileSyncController extends V1Controller
             'has_tombstones' => $softDeletes,        // false ⇒ وحدةُ حذفٍ صلب: الغيابُ = إسقاطٌ من الخبيئة
             'next_cursor'    => $nextCursor,
             'has_more'       => $hasMore,
-            'sync_version'   => MobileContextController::schemaVersion(),   // نسخةُ العقد المشتركة (C.4)
+            // نسخةُ العقد المشتركة (C.4)، ومعها آخرُ استعادة: ما خبّأه الهاتفُ قد يكون ممّا كُتب بعد النسخة ولم يعد قائماً
+            'sync_version'   => MobileContextController::schemaVersion() . (filled($restored = setting(\App\Support\Ops\BackupReturn::AT, '')) ? '.' . substr(hash('sha256', (string) $restored), 0, 6) : ''),
             'server_time'    => now()->toISOString(),
         ], 'request_id' => Api::requestId()], 200);
     }

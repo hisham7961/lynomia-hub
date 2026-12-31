@@ -405,8 +405,9 @@ class HubBackup extends Command
         // أعمدةُ كلِّ جدولٍ يومَ النسخة: بها يعرف الاستيرادُ أن الغائبَ عن الصفّ كان فارغاً، لا أن النسخةَ أسقطته
         $columns = array_map(fn ($def) => Schema::getColumnListing($def['table']), hub_modules());
         $columns['users'] = array_values(array_diff($columns['users'], self::USER_LEFT_OUT));
-        $put('{"_meta":' . $enc(['app' => (string) setting('app.name', config('app.name')),
-                                 'version' => config('hub.version'), 'at' => now()->toIso8601String(), 'columns' => $columns]));
+        // والجداولُ الخامُ التي عرفها: فارغٌ منها لا يُكتب، والاستيرادُ يميّزه عن جدولٍ لم يكن
+        $put('{"_meta":' . $enc(['app' => (string) setting('app.name', config('app.name')), 'version' => config('hub.version'), 'at' => now()->toIso8601String(),
+                                 'columns' => $columns, 'tables' => array_values(array_filter(self::RAW_TABLES, fn ($t) => Schema::hasTable($t)))]));
 
         // الأدوار — بصيغة الاستيراد: all/scope/m + الأعلام في المستوى الأعلى
         $roles = DB::table('roles')->orderBy('id')->get()->map(function ($r) {
@@ -481,6 +482,7 @@ class HubBackup extends Command
         foreach (hub_modules() as $key => $def) {
             if ($key === 'users') continue;
             $map = collect($def['fields'])->pluck('key', 'col')->all();   // col → key
+            $lists = collect($def['fields'])->whereIn('type', ['tags', 'ref'])->pluck('key', 'col')->all();
             $rest = array_diff($columns[$key], array_keys($map), self::ROW_COLUMNS);
             $must = array_column(array_filter(Schema::getColumns($def['table']), fn ($c) => ! $c['nullable']), 'name', 'name');
 
@@ -489,7 +491,7 @@ class HubBackup extends Command
             // قيمُه يُسقط صفوفاً أو يكررها عند حدود الصفحات — قرعةُ المحرّكين نفسها.
             // وكلُّ قطعةٍ تُرمَّز وتُكتب ثم تُنسى: لا يتراكم الجدولُ في الذاكرة.
             DB::table($def['table'])->whereNull('deleted_at')
-                ->chunkById(500, function ($part) use (&$n, $map, $rest, $must, $key, $put, $enc) {
+                ->chunkById(500, function ($part) use (&$n, $map, $lists, $rest, $must, $key, $put, $enc) {
                     $parts = [];
                     foreach ($part as $row) {
                         $rec = ['id' => $row->id, '_v' => $row->version ?? 1];
@@ -502,8 +504,9 @@ class HubBackup extends Command
                         foreach ($map as $col => $fk) {
                             $v = $row->{$col} ?? null;
                             if ($v === null || ($v === '' && ! isset($must[$col]))) continue;
-                            // المصفوفات المخزنة JSON تعود مصفوفات (الاستيراد يعيد ترميزها)
-                            if (is_string($v) && strlen($v) > 1 && ($v[0] === '[' || $v[0] === '{')) {
+                            // القوائمُ المخزنة JSON تعود مصفوفات (الاستيراد يعيد ترميزها)،
+                            // ولا يُمسّ نصٌّ كتبه إنسان: ملاحظةٌ شكلُها JSON كانت تعود بلا أسطرها
+                            if (isset($lists[$col]) && is_string($v) && strlen($v) > 1 && ($v[0] === '[' || $v[0] === '{')) {
                                 $d = json_decode($v, true);
                                 if (is_array($d)) $v = $d;
                             }

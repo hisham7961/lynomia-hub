@@ -144,7 +144,8 @@
   لصفة `HasVersions` فعلاً (`MobileSyncController.php:103`). فلو أُسيءَ تصنيفُ نموذجٍ بلا نسخةٍ
   `INCREMENTAL`، لن يَعِدَ العقدُ برمزِ تعارُضٍ ثم تخلو سجلّاتُه من `version`. ووحدةٌ صُنّفت قابلةً
   للتخبئة لكنّها بلا `updated_at` تسقط إلى `ONLINE_ONLY` بدل بثٍّ غيرِ حتميّ (`:94-98`).
-- `sync_version` = نسخةُ العقد المشتركة (`MobileContextController::schemaVersion()` · `:181`) — حين
+- `sync_version` = نسخةُ العقد المشتركة (`MobileContextController::schemaVersion()`) ومعها أثرُ آخر استعادةٍ لنسخةٍ احتياطيّة
+  (`heartbeat.restored_at`: ما على الهاتف قد يكون ممّا كُتب بعد تلك النسخة ولم يعد قائماً) — حين
   تتغيّر يعيد العميلُ المزامنةَ كاملةً (المخطّطُ تبدّل).
 
 ---
