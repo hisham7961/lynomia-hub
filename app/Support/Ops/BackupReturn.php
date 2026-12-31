@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  * - سجلٌّ كُتب بعدها بمفتاح سجلٍّ فيها يُخلي له مكانَه ويُسمّى (`BackupRoom`).
  * - سطورُ القيد والمسيّر والعرض جزءٌ منه لا تاريخٌ له: تعود كما كانت، ولا يبقى معها ما كُتب بعدها فيُجمع المبلغُ مرّتين.
  * - سجلٌّ له نسخٌ أحدثُ ممّا عاد إليه يأخذ رقماً فوقها، فلا يُنسب ما يُكتب غداً إلى لقطةٍ كُتبت قبل الاستعادة.
- * - ومفتاحٌ أو جلسةٌ على هذا الخادم تبقى كما هي الآن: ما أُبطل بعد النسخة لا تُعيده استعادةٌ إلى العمل.
+ * - ومفتاحٌ أو جلسةٌ على هذا الخادم تبقى كما هي الآن: ما أُبطل بعد النسخة لا تُعيده استعادةٌ إلى العمل. وما أُوقف كذلك (`BackupStopped`).
  */
 final class BackupReturn
 {
@@ -39,6 +39,7 @@ final class BackupReturn
     private const AS_HERE = [
         'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
+        'client_memberships',   // عضويّةٌ أُوقفت
     ];
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */
@@ -57,6 +58,8 @@ final class BackupReturn
 
     private readonly BackupRoom $room;
 
+    private readonly BackupStopped $stopped;
+
     /** @var array<string, int>|null معرّفاتُ حسابات النسخة */
     private ?array $people = null;
 
@@ -65,7 +68,9 @@ final class BackupReturn
     {
         $this->room = new BackupRoom();
         $sealed = array_filter(array_column((array) ($db['_tables']['audits'] ?? []), 'hash'));
-        $this->sameChain = $sealed === [] || DB::table('audits')->where('hash', end($sealed))->exists();
+        $known = $sealed !== [] && DB::table('audits')->where('hash', end($sealed))->exists();
+        $this->sameChain = $sealed === [] || $known;
+        $this->stopped = new BackupStopped($db, $known);
     }
 
     /**
@@ -79,6 +84,7 @@ final class BackupReturn
         if ($table === 'audit_chain' && $this->sameChain) return [];
         if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $rows);
         if (empty($this->db['_meta']['columns'])) $rows = self::derived($table, $rows);
+        $rows = $this->stopped->keep($table, $rows);
         $this->room->make($table, $rows);
 
         return $rows;
@@ -189,6 +195,7 @@ final class BackupReturn
         $this->dropLaterParts($truncate);
         $this->numberAboveLater();
         $this->oneOfEachSeed();
+        array_push($this->notes, ...$this->stopped->said());
         $this->sayWhatMoved();
         if (! $truncate) return;
 
@@ -197,6 +204,15 @@ final class BackupReturn
             if ($module !== 'users' && ! array_key_exists($module, $this->db) && Schema::hasTable($def['table']) && DB::table($def['table'])->whereNull('deleted_at')->exists()) $left[] = self::called($module);
         }
         if ($left !== []) $this->notes[] = '‎--truncate لا يُفرغ وحدةً كانت فارغةً يومَ النسخة، فبقي ما كُتب بعدها في: ' . implode('، ', $left);
+    }
+
+    /** إعدادٌ من النسخة: أيُكتب، أم يبقى ما على هذا الخادم؟ */
+    public function setting(string $key, mixed $value): bool
+    {
+        $why = $this->stopped->frozen($key, $value);
+        if ($why !== null) $this->notes[] = $why;
+
+        return $why === null;
     }
 
     /** أثرٌ للاستعادة في سجلّ التدقيق، ووقتُها: به يعرف التطبيقُ أن ما على الهاتف قد يكون ممّا كُتب بعد النسخة فيزامن من أوّله */
