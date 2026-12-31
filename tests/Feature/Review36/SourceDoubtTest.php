@@ -35,6 +35,7 @@ class SourceDoubtTest extends TestCase
         // السؤالُ لم يعد يُعرض، فلا مكانَ يُجاب فيه
         $this->get(route('law.rules.pack', $this->pack->id))->assertOk()->assertDontSee('أهذا هو النصّ؟');
         $this->assertNull(SourceWatch::standsInTheWay($v->fresh()), 'أوقف المتابعةَ كما قيل له، وبقي التوقيعُ مرفوضاً بسؤالٍ لا يُعرض');
+        $this->get(route('law.rules.version', $v->id))->assertOk()->assertSee('وآخرُ ما قُرئ من صفحته لا يشبه ما نعرفه');
     }
 
     /** ومن صحّح العنوانَ: تقف متابعتُه وحدَها، والشكُّ كان في العنوان القديم */
