@@ -115,6 +115,21 @@ class AReadingKeepsItsPlaceAndItsTurnTest extends TestCase
         self::assertSame(ConnectRun::WHOLE, $this->carry($this->ask($stream))->state);
     }
 
+    /** عددٌ لا يسعه عمود: يُقال إنّ الكلَّ لا يوافقه، ولا تسقط به صفحةٌ جاءت */
+    #[Test]
+    public function a_total_beyond_counting_breaks_no_page_and_is_no_whole(): void
+    {
+        [, $stream] = $this->readFrom($this->ours, dataset: 'returns', as: ['mark_at' => null]);
+        $page = static fn (int ...$ids) => Http::response(['meta' => ['total' => 99_999_999_999, 'currency' => 'KWD'], 'orders' => [['id' => 1, 'returns' => array_map(static fn (int $id): array => ['id' => $id, 'stage' => 'open', 'at' => 1_798_000_000, 'amount' => 1], $ids)]]]);
+        $this->provider($this->shape('shape_shop'), ['returns' => [$page(1, 2), $page(3), $page()]]);
+
+        $run = $this->ask($stream, Taking::FULL);
+        $this->slice($run);
+        $run = $this->now($run);
+        self::assertSame(['total_does_not_fit', 3, 4_294_967_295], [$run->detail, $run->rows_seen, $run->told_total]);
+        self::assertNull($this->now($stream)->whole_at);
+    }
+
     #[Test]
     public function a_page_for_people_between_two_pages_is_asked_past_at_the_same_place(): void
     {

@@ -37,6 +37,9 @@ final class Signing
     /** كم يُحسب عمرُ حقٍّ قصيرٍ حيث لا يقول المزوّد. */
     private const LASTS = 3_000;
 
+    /** وأطولُ ما يؤخذ به حيث يقول: سنة. بعضُهم يقول «ألف قرن»، ويومٌ كهذا لا يسعه عمود. */
+    private const LONGEST = 31_536_000;
+
     private const CEILING = 262_144;
 
     public function __construct(private readonly Line $line, private readonly Destinations $destinations) {}
@@ -168,7 +171,7 @@ final class Signing
         return [
             'told' => array_filter(array_diff_key($given, array_flip(['lasts', 'scopes'])), static fn (mixed $one): bool => is_string($one) && $one !== ''),
             'scopes' => $scopes,
-            'lasts' => is_numeric($given['lasts'] ?? null) ? max(0, (int) $given['lasts']) : null,
+            'lasts' => is_numeric($given['lasts'] ?? null) ? max(0, min(self::LONGEST, (int) $given['lasts'])) : null,
         ];
     }
 

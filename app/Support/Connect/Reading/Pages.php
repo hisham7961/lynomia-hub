@@ -15,6 +15,9 @@ use App\Support\Connect\Manifest\Place;
  */
 final readonly class Pages
 {
+    /** أكبرُ ما يسعه عمودُ العدد. ولا تبلغه قراءة، فما فوقه لا يوافق ما جاء كما لا يوافقه هذا. */
+    private const MOST = 4_294_967_295;
+
     /** @param  array<string, mixed>  $told */
     public function __construct(private array $told, private int $size) {}
 
@@ -91,12 +94,12 @@ final readonly class Pages
         return $of !== null && ($this->told['of_is'] ?? 'rows') === 'rows' ? $of : null;
     }
 
-    /** للصفحات أو للصفوف، أيَّهما قيل. */
+    /** للصفحات أو للصفوف، أيَّهما قيل. و«-1» يقولها من لا يعرف كم عنده: لم يقل عدداً. */
     public function toldNumber(Reply $reply): ?int
     {
         $of = isset($this->told['of']) ? $this->told($reply, 'of') : null;
 
-        return is_int($of) || (is_string($of) && ctype_digit($of)) ? (int) $of : null;
+        return (is_int($of) && $of >= 0) || (is_string($of) && ctype_digit($of)) ? min((int) $of, self::MOST) : null;
     }
 
     private function goesOn(Reply $reply, int $rows, int $soFar, int $pages): bool

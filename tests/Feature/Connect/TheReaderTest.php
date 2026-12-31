@@ -117,6 +117,12 @@ class TheReaderTest extends TestCase
             self::assertFalse(Arr::last($read['pages'])->isLast, 'and nothing missing from it is taken for gone');
         }
 
+        // «-1» يقولها من لا يعرف كم عنده: لا تُحسب صفحتُه الأولى كلَّ ما عنده
+        $this->provider($this->shop, ['returns' => [$page(-1, 1, 2), $page(-1, 3)]]);
+        $read = $this->readOut($this->source, 'returns');
+        self::assertSame('other_shape', $read['refused']?->detail);
+        self::assertNotContains(true, array_map(static fn (Page $one): bool => $one->isLast, $read['pages']));
+
         $this->provider($this->shop, ['returns' => [$page(3, 1, 2), $page(3, 3)]]);
         $read = $this->readOut($this->source, 'returns');
         self::assertNull($read['refused']);

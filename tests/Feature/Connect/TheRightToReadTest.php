@@ -69,6 +69,19 @@ class TheRightToReadTest extends TestCase
         self::assertSame(['Bearer invented-short-2'], $this->sent[4]->header('Authorization'));
     }
 
+    /** «ينتهي بعد ألف قرن» لا يسعه عمود، ومعه في الجواب نفسِه حقٌّ باقٍ حلّ محلَّ ما استُعمل: إن لم يُكتبا ضاع الحساب */
+    #[Test]
+    public function a_right_said_to_last_for_ever_is_kept_for_a_while_and_the_lasting_one_is_not_lost(): void
+    {
+        foreach ([999_999_999_999, PHP_INT_MAX, '1e40'] as $at => $lasts) {
+            ConnectSecret::query()->where('key', ConnectSecret::SHORT)->delete();
+            $this->provider($this->ads, ['auth' => [Http::response(['access_token' => "short-{$at}", 'refresh_token' => "lasting-{$at}", 'expires_in' => $lasts, 'scope' => 'ads.read'])]]);
+            $this->ask();
+            self::assertSame("lasting-{$at}", $this->kept('lasting')->sealed);
+            self::assertTrue($this->kept(ConnectSecret::SHORT)->ends_at->between(now()->addMonth(), now()->addYears(2)), (string) $lasts);
+        }
+    }
+
     #[Test]
     public function a_short_right_that_is_refused_is_exchanged_once_more_and_not_for_ever(): void
     {
