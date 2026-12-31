@@ -12,7 +12,6 @@ use App\Support\Ai\Privacy\Classification;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Reports\ProjectReportDigest;
 use App\Support\Ai\Routing\AiPurposes;
-use App\Support\Ai\Verify\Checks\CheckList;
 use App\Support\Insights\KpiCentre;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Support\Facades\DB;
@@ -98,13 +97,12 @@ final class KpiInsights
             }
             $res = FollowUp::call($gc->carrying(self::level((array) $r['formula'])), self::SYSTEM, $payload);
             $parsed = $res['ok'] ? self::parse($res['json'], $r) : null;
-            $notes = $parsed === null ? [] : CheckList::notes(implode("\n", [$parsed['explanation'], ...$parsed['actions'], $parsed['target']['why'] ?? '']), $payload + ['proposed' => $parsed['target']['value'] ?? null]);
             $row = ['hash' => $hash, 'updated_at' => now()];
             if ($parsed === null) {
                 $row += ['status' => 'failed', 'error_code' => Str::limit($res['ok'] ? AskFailures::MALFORMED_MODEL_RESPONSE : (string) $res['code'], 60, '')];
                 $out['failed']++;
             } else {
-                $row += ['status' => 'ok', 'error_code' => null, 'explanation' => $parsed['explanation'] . ($notes === [] ? '' : ' (تنبيه من Hub: ' . implode(' ', $notes) . ')'),
+                $row += ['status' => 'ok', 'error_code' => null, 'explanation' => $parsed['explanation'],
                     'actions' => json_encode($parsed['actions'], JSON_UNESCAPED_UNICODE),
                     'target' => $parsed['target'] === null ? null : json_encode($parsed['target'], JSON_UNESCAPED_UNICODE),
                     'target_decision' => null, 'generated_at' => now()];
