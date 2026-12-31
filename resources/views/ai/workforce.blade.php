@@ -38,6 +38,14 @@
 @if ($can_stop)<div class="wf-wide"><span>إيقاف أوسع:</span>@foreach ($can_stop as $s)@include('ai.workforce._stop', ['scope' => $s['scope'], 'id' => $s['company_id'], 'label' => $s['label']])@endforeach</div>@endif
 @endif
 
+@if ($month && $month['rows'])
+<details class="tk-more wf-more"><summary>الكلفة هذا الشهر: {{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</summary>
+    <table class="tbl"><thead><tr><th>الموظف الرقمي</th><th>الكلفة</th><th>النداءات</th></tr></thead><tbody>
+    @foreach ($month['rows'] as $m)<tr><td>@if ($m['id'])<a href="{{ route('ai.workforce.show', $m['id']) }}">{{ $m['name'] }}</a>@else{{ $m['name'] }}@endif</td>
+        <td>{{ \App\Support\Ai\Workforce\Money::say($m['spent']) }}@if ($m['unknown']) <small>ومعها {{ \App\Support\Platform\Counted::of($m['unknown'], 'call') }} بكلفة غير معلومة</small>@endif</td><td>{{ $m['calls'] }}</td></tr>@endforeach</tbody>
+        <tfoot><tr><th>المجموع</th><td>{{ \App\Support\Ai\Workforce\Money::say($month['total']['spent']) }}</td><td>{{ $month['total']['calls'] }}</td></tr></tfoot></table></details>
+@endif
+
 @if ($companies)
 <section class="ai-form" aria-labelledby="wf-h2"><h3 id="wf-h2">موظف رقمي جديد</h3>
     @foreach ($roles as $key => $role)

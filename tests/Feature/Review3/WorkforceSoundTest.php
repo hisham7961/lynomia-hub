@@ -77,7 +77,9 @@ class WorkforceSoundTest extends DigitalCase
         AiUsageEvent::query()->sole()->forceFill(['cost_micro' => 6900])->save();
         $t = $this->given($d);
         Runner::tick();
-        $this->assertSame(['blocked', 1], [$this->run1($t)->state, count($this->sent)]);
+        // (C-063) كان «تعذّر» حتى يعيده إنسان. صار ينتظر الشهرَ التالي بموعده، ولا نداءَ قبله
+        $this->assertSame(['queued', 1], [$this->run1($t)->state, count($this->sent)]);
+        $this->assertSame('2027-01-01 00:00', $this->run1($t)->not_before?->timezone('Asia/Kuwait')->format('Y-m-d H:i'));
         $this->travelTo(CarbonImmutable::parse('2027-01-01 00:01', 'Asia/Kuwait'));
         $this->given($d, 'في الشهر الجديد');
         Runner::tick();
@@ -92,7 +94,7 @@ class WorkforceSoundTest extends DigitalCase
         AiUsageEvent::query()->sole()->forceFill(['cost_micro' => null, 'estimate_micro' => 6900])->save();
         $t = $this->given($d);
         Runner::tick();
-        $this->assertSame(['blocked', 1, 1], [$this->run1($t)->state, count($this->sent), Money::of($d)['unknown']]);
+        $this->assertSame(['queued', 1, 1], [$this->run1($t)->state, count($this->sent), Money::of($d)['unknown']]);
     }
 
     public function test_المهمّةُ_الرقميّة_لا_تكسر_الشاشات_ولا_تُسند_لإنسانٍ_معه_وتُحذف_وتُستعاد(): void

@@ -130,7 +130,7 @@ final class Board
             'draft' => $open ? $r->result : null, 'caveat' => $open ? $r->caveat : null, 'hidden' => $r->result !== null && ! $open, 'sources' => $open ? Drafts::sources($r) : [],
             'decided_by' => $r->decided_by === null ? null : User::withTrashed()->whereKey($r->decided_by)->value('name'), 'decision_note' => $open ? $r->decision_note : null,
             'cost' => $d !== null && Door::seesCost($u, $d) ? Money::ofRun($r->id) : null,
-            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => $r->state === 'blocked' && Orders::mayNotRestart($u, $r) === null];
+            'can_decide' => $no === null && Drafts::cannotFinish($u) === null, 'can_return' => $no === null && Orders::cannotReturn($r) === null, 'can_restart' => ($r->state === 'blocked' || Orders::waitsForItsTime($r)) && Orders::mayNotRestart($u, $r) === null];
     }
 
     /** جولاتُ مهمّةٍ يراها القارئ، الأحدثُ أوّلاً. ومن حُجب عنه مسؤولُها فله ما ينتظر قرارَه وحدَه @return list<array<string, mixed>> */

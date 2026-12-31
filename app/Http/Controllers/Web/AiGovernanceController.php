@@ -167,6 +167,12 @@ class AiGovernanceController extends Controller
                 'scope_id' => 'نطاقٌ غيرُ عامٍّ بلا معرّفٍ لا يحكم شيئاً']);
         }
 
+        // مهمّةٌ أو خطّةٌ لا وجودَ لها لا تُسقَف: يبدو السقفُ قائماً ولا يمنع شيئاً
+        $of = ['order' => 'tasks', 'research' => 'strategic_plans', 'office' => 'ai_offices'][$data['scope_type']] ?? null;
+        if ($of !== null && ! (\App\Support\Platform\SchemaCache::hasTable($of) && \Illuminate\Support\Facades\DB::table($of)->where('id', $data['scope_id'])->exists())) {
+            return back()->withInput()->withErrors(['scope_id' => 'لا يوجد ' . AiBudgets::SCOPE_WORDS[$data['scope_type']] . ' بهذا المعرّف']);
+        }
+
         // **ميزانيّةٌ بلا سقفٍ واحدٍ لا تحكم شيئاً** — وتبدو حارساً وهي ليست كذلك
         if (($data['limit_amount'] ?? null) === null && ($data['limit_requests'] ?? null) === null
             && ($data['limit_tokens'] ?? null) === null) {

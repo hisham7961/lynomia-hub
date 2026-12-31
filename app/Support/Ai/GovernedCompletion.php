@@ -62,6 +62,9 @@ final class GovernedCompletion
 
     private ?string $lastEventId = null;
 
+    /** (C-063) آخرُ ميزانيّةٍ منعت: لماذا ومتى يُعاد @var array{why:string, retry_at:?\Illuminate\Support\Carbon}|null */
+    private ?array $full = null;
+
     /** كم من أثر الرحلة كُتب في الدفتر */
     private int $told = 0;
 
@@ -405,6 +408,7 @@ final class GovernedCompletion
 
             if (! $admit['ok']) {
                 AiBreaker::release($pass['trial']);
+                $this->full = in_array($admit['code'], [AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED], true) ? ['why' => (string) ($admit['why'] ?? ''), 'retry_at' => $admit['retry_at'] ?? null] : null;
                 $this->companyOnly = ($admit['scope'] ?? null) === 'company'
                     || ($admit['code'] === AskFailures::POLICY_DENIED && $this->allowedWithoutCompany($model));
 
@@ -507,6 +511,12 @@ final class GovernedCompletion
     public function lastEventId(): ?string
     {
         return $this->lastEventId;
+    }
+
+    /** أيُّ ميزانيّةٍ منعت آخرَ نداء، ومتى يُعاد @return array{why:string, retry_at:?\Illuminate\Support\Carbon}|null */
+    public function full(): ?array
+    {
+        return $this->full;
     }
 
     public function calls(): int

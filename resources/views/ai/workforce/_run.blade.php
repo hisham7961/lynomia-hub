@@ -17,6 +17,6 @@
     @if ($r['can_decide'] || $r['can_restart'])<footer>
         @if ($r['can_decide'])<form method="POST" action="{{ route('ai.workforce.accept', $r['id']) }}">@csrf<button class="btn p">✓ اقبلها وأكمل المهمة</button></form>@endif
         @if ($r['can_return'])<details><summary class="btn ghost">أعدها بسبب</summary><form method="POST" action="{{ route('ai.workforce.return', $r['id']) }}">@csrf<textarea class="inp" name="why" rows="2" required maxlength="1000" aria-label="ما ينقصها" placeholder="ما ينقصها؟"></textarea><button class="btn sm">أعدها إليه</button></form></details>@endif
-        @if ($r['can_restart'])<form method="POST" action="{{ route('ai.workforce.again', $r['id']) }}">@csrf<button class="btn">أعد التشغيل</button></form>@endif
+        @if ($r['can_restart'])<form method="POST" action="{{ route('ai.workforce.again', $r['id']) }}">@csrf<button class="btn">{{ $r['state'] === 'queued' ? 'شغّله الآن' : 'أعد التشغيل' }}</button></form>@endif
     </footer>@endif
 </article>

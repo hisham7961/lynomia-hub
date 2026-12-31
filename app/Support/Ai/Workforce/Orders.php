@@ -3,12 +3,14 @@
 namespace App\Support\Ai\Workforce;
 
 use App\Http\Controllers\Web\ModuleController;
+use App\Models\AiBudget;
 use App\Models\AiDeployment;
 use App\Models\AiRun;
 use App\Models\AiRunStep;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
@@ -39,7 +41,7 @@ final class Orders
     public const MAX_ROUNDS = 5;
 
     /** ما يُكتب في الإسناد بأسمائه، وما يُقال حين لا يصحّ — للويب والجوال */
-    public const NAMES = ['title' => 'المطلوب', 'what' => 'التفصيل', 'due' => 'الموعد', 'task' => 'المهمة', 'project' => 'المشروع'];
+    public const NAMES = ['title' => 'المطلوب', 'what' => 'التفصيل', 'due' => 'الموعد', 'task' => 'المهمة', 'project' => 'المشروع', 'cap' => 'سقف الكلفة'];
 
     public const SAYS = ['project.required' => 'اختر المشروع', 'project.in' => 'المشروع خارج ما تراه في هذه الشركة', 'due.date_format' => 'اكتب الموعد تاريخاً مثل 2026-12-31', 'task.uuid' => 'اختر المهمة من القائمة'];
 
@@ -47,6 +49,7 @@ final class Orders
     public static function rules(User $u, AiDeployment $d, bool $new): array
     {
         return ['title' => ['nullable', 'string', 'max:300'], 'what' => ['nullable', 'string', 'max:4000'], 'due' => ['nullable', 'date_format:Y-m-d'], 'task' => ['nullable', 'uuid'],
+            'cap' => ['nullable', 'string', 'max:20', fn (string $a, mixed $v, \Closure $no) => is_string($v) && Money::micro($v) === null ? $no('اكتب سقف الكلفة مبلغاً موجباً بالدولار') : null],
             'project' => [Rule::requiredIf($new && self::needsProject()), 'nullable', Rule::in(array_keys(self::projects($u, $d)))]];
     }
 
@@ -67,9 +70,10 @@ final class Orders
     /** ما أُرسل بعد `rules`: مهمّةٌ قائمةٌ تُسلَّم إليه، أو جديدةٌ تُكتب له @param array<string, mixed> $in @return array{ok:bool, why?:string, task?:Task} */
     public static function place(User $u, AiDeployment $d, array $in): array
     {
-        if (filled($in['task'] ?? null)) return self::hand($u, $d, (string) $in['task']);
+        $cap = filled($in['cap'] ?? null) ? Money::micro((string) $in['cap']) : null;
+        if (filled($in['task'] ?? null)) return self::hand($u, $d, (string) $in['task'], $cap);
 
-        return self::give($u, $d, (string) ($in['title'] ?? ''), (string) ($in['what'] ?? ''), $in['due'] ?? null, $in['project'] ?? null);
+        return self::give($u, $d, (string) ($in['title'] ?? ''), (string) ($in['what'] ?? ''), $in['due'] ?? null, $in['project'] ?? null, $cap);
     }
 
     /** أله أن يُسند إليه عملاً؟ null = نعم، ويبقى أن يصحّ الآن */
@@ -100,21 +104,34 @@ final class Orders
     }
 
     /** @return array{ok:bool, why?:string, task?:Task} */
-    public static function give(User $u, AiDeployment $d, string $title, string $what = '', ?string $due = null, ?string $project = null): array
+    public static function give(User $u, AiDeployment $d, string $title, string $what = '', ?string $due = null, ?string $project = null, ?int $cap = null): array
     {
         if (($no = self::cannotGive($u, $d)) !== null) return ['ok' => false, 'why' => $no];
         $title = mb_substr(trim(Redactor::text($title)), 0, 300);
         if ($title === '') return ['ok' => false, 'why' => 'اكتب المطلوب'];
 
-        return DB::transaction(function () use ($u, $d, $title, $what, $due, $project) {
+        return DB::transaction(function () use ($u, $d, $title, $what, $due, $project, $cap) {
             $t = new Task(['title' => $title, 'description' => mb_substr(trim(Redactor::text($what)), 0, 4000) ?: null, 'status' => 'جديدة', 'priority' => 'متوسطة', 'due' => $due,
                 'company_id' => $d->company_id, 'project_id' => $project]);
             $t->forceFill(['created_by' => $u->id, 'assignee_deployment_id' => $d->id])->save();
+            self::cap($t, $d, $cap);
             self::queue($t, $d, $u);
             hub_audit(self::AUDIT_GIVE, 'tasks', (string) $t->id, $title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
 
             return ['ok' => true, 'task' => $t];
         });
+    }
+
+    /**
+     * (C-063) سقفٌ لهذه المهمّة وحدَها عبر جولاتها كلِّها: ميزانيّةٌ بنطاق `order` في `AiBudgets`. لا يفتح شيئاً: سقوفُ الشروط والميزانيّات فوقه باقية.
+     * وسقفٌ وُضع لها من قبل لا يُرفع من هنا، يُخفَض وحدَه. ولا عنوانَ للمهمّة فيه: من يقرأ الميزانيّاتِ قد لا يراها.
+     */
+    private static function cap(Task $t, AiDeployment $d, ?int $micro): void
+    {
+        if ($micro === null) return;
+        $b = AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->first();
+        if ($b === null) AiBudget::create(['key' => 'order-' . $t->id, 'label' => 'سقف مهمة بيد «' . $d->name . '»', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'limit_micro' => $micro, 'currency' => AiCost::CURRENCY, 'enforce' => true, 'enabled' => true]);
+        elseif ((int) $b->limit_micro > $micro) $b->update(['limit_micro' => $micro]);
     }
 
     /** من يأخذ هذه المهمّةَ الآن بيد هذا القارئ @return array<string, string> */
@@ -130,11 +147,11 @@ final class Orders
     }
 
     /** مهمّةٌ قائمةٌ على اللوحة بلا مسؤول @return array{ok:bool, why?:string} */
-    public static function hand(User $u, AiDeployment $d, string $taskId): array
+    public static function hand(User $u, AiDeployment $d, string $taskId, ?int $cap = null): array
     {
         if (($no = self::cannotGive($u, $d, false)) !== null) return ['ok' => false, 'why' => $no];
 
-        return DB::transaction(function () use ($u, $d, $taskId) {
+        return DB::transaction(function () use ($u, $d, $taskId, $cap) {
             $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->tap(fn ($q) => $q->lockForUpdate())->first();
             $no = match (true) {
                 $t === null => 'هذه المهمة خارج ما تراه',
@@ -148,6 +165,7 @@ final class Orders
             };
             if ($no !== null || $t === null) return ['ok' => false, 'why' => $no];
             $t->forceFill(['assignee_deployment_id' => $d->id])->save();
+            self::cap($t, $d, $cap);
             self::queue($t, $d, $u);
             hub_audit(self::AUDIT_GIVE, 'tasks', $taskId, $t->title, ['after' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
 
@@ -246,6 +264,12 @@ final class Orders
         return $r->deployment !== null && TwoPeople::isPerson($u) && Door::runs($u, $r->deployment) ? null : 'يعيد تشغيله الشخص المسؤول عنه أو من يدير مركز الذكاء';
     }
 
+    /** ينتظر موعداً (سقفٌ يُفتح غداً، أو مزوّدٌ لم يردّ): لمن رفع السقفَ ألّا ينتظره */
+    public static function waitsForItsTime(AiRun $r): bool
+    {
+        return $r->state === 'queued' && $r->not_before !== null && $r->not_before->isFuture();
+    }
+
     /** ما تعذّر يُعاد إلى الصفّ بقرار إنسان: يُكمل من حيث وقف، والنداءُ الذي لم يُعرف ردُّه يُنادى من جديد بكلفةٍ جديدة @return array{ok:bool, why?:string} */
     public static function again(User $u, AiRun $r): array
     {
@@ -253,6 +277,12 @@ final class Orders
         if ($d === null || ($no = self::mayNotRestart($u, $r)) !== null) return ['ok' => false, 'why' => $no ?? 'لم يعد هذا الموظف الرقمي موجوداً'];
         $j = Judge::of($d->id, Acts::DRAFT);
         if (! $j->ok() && ! $j->pauses()) return ['ok' => false, 'why' => $j->why];
+        if (self::waitsForItsTime($r)) {
+            if (AiRun::query()->whereKey($r->id)->where('state', 'queued')->update(['why' => null, 'rests' => 0, 'not_before' => null, 'updated_at' => now()]) !== 1) return ['ok' => false, 'why' => 'بدأ العمل قبل لحظة'];
+            hub_audit(self::AUDIT_AGAIN, 'tasks', $r->task_id, Task::withTrashed()->whereKey($r->task_id)->value('title'), ['after' => ['run' => $r->id, 'name' => $d->name]]);
+
+            return ['ok' => true];
+        }
         // قراءةٌ لم تجد رقماً تُعاد من أوّلها، وما قُرئ أمسِ لا يُكتب منه اليوم
         $won = DB::transaction(function () use ($r) {
             if (AiRun::query()->whereKey($r->id)->where('state', 'blocked')->update(['state' => 'queued', 'why' => null, 'rests' => 0, 'not_before' => null, 'updated_at' => now()]) !== 1) return false;

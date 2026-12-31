@@ -59,7 +59,7 @@ final class Mind
 
     /**
      * @param  Collection<int, AiRunStep>  $steps  الخطواتُ قبل هذه
-     * @return array{ok:true, said:array<string, mixed>}|array{ok:false, rest:bool, why:string}
+     * @return array{ok:true, said:array<string, mixed>}|array{ok:false, rest:bool, why:string, until?:\Illuminate\Support\Carbon} `until` متى يُعاد، وبلا ذكره بعد `Runner::REST_MINUTES`
      */
     public static function think(AiRunStep $step, AiRun $run, Task $task, AiDeployment $d, AiDeploymentVersion $v, User $as, Collection $steps, bool $last): array
     {
@@ -78,16 +78,19 @@ final class Mind
 
         // السقفُ قبل النداء: بكلفةِ أغلى نموذجٍ في السلسلة، وبعدد النداءات الممكن كلِّه
         $in = (int) ceil($chars / AskContext::CHARS_PER_TOKEN);
-        $left = Money::left($v, $run->id);
+        $purse = Money::purses($v, $run->id);
         foreach (AiProfiles::chain($profile, AiPurposes::WORKFORCE) as $m) {
             $est = AiRouting::estimateHop((array) ($m->pricing ?? []), $in, self::MAX_OUTPUT);
             if ($est === null) return ['ok' => false, 'rest' => false, 'why' => 'نموذج في السلسلة بلا سعر معلوم، فلا يُعمل به تحت سقف كلفة'];
-            if ((int) ceil($est * \App\Support\Ai\Governance\AiCost::SCALE) * self::MAX_CALLS > $left) return ['ok' => false, 'rest' => false, 'why' => 'بلغ سقف كلفته المعتمد (الجولة أو الشهر)'];
+            $needs = (int) ceil($est * \App\Support\Ai\Governance\AiCost::SCALE) * self::MAX_CALLS;
+            if ($needs > $purse['run']) return ['ok' => false, 'rest' => false, 'why' => 'بلغ سقف كلفته المعتمد للجولة'];
+            if ($needs > $purse['month']) return $needs > $v->month_cap_micro ? ['ok' => false, 'rest' => false, 'why' => 'سقف كلفته المعتمد للشهر لا يتسع لنداء واحد']
+                : ['ok' => false, 'rest' => true, 'until' => Money::nextMonth(), 'why' => 'بلغ سقف كلفته المعتمد للشهر، ويُكمل ' . Money::nextMonth()->format('Y-m-d')];
         }
 
         $auth = GovernedCompletion::authorize($as, $profile, AiPurposes::WORKFORCE, $run->id);
         if (! $auth['ok']) return ['ok' => false, 'rest' => false, 'why' => self::word((string) $auth['code'])];
-        $gc = GovernedCompletion::open($profile, ['request_id' => $step->id, 'company_id' => (string) $d->company_id] + $auth['gov'],
+        $gc = GovernedCompletion::open($profile, ['request_id' => $step->id, 'company_id' => (string) $d->company_id, 'purses' => $purse['purses']] + self::workOf($d, $run) + $auth['gov'],
             ['feature' => AiPurposes::WORKFORCE, 'max_calls' => self::MAX_CALLS, 'max_output' => self::MAX_OUTPUT, 'in_tokens' => $in])->forCompany((string) $d->company_id)->carrying($ctx->level());
         $res = $gc->call(['messages' => $messages, 'temperature' => 0], $chars);
 
@@ -96,11 +99,19 @@ final class Mind
             // ما يخصّ هذا الردَّ وحدَه يُعاد بجملةٍ تقول ما نقص، ولا يُوقف الجولة
             if (in_array($code, AuditorAi::ITEM_FAILURES, true)) return ['ok' => true, 'said' => ['act' => 'bad', 'tell' => 'ردك السابق لم يُقرأ. أعد كائن JSON واحداً قصيراً.']];
 
+            if (($full = $gc->full()) !== null && $full['retry_at'] !== null) return ['ok' => false, 'rest' => true, 'until' => $full['retry_at'], 'why' => self::word($code) . '، ويُعاد السؤال ' . ($full['retry_at']->isAfter(now()->addDay()) ? $full['retry_at']->format('Y-m-d') : 'الساعة ' . $full['retry_at']->format('H:i'))];
+
             return ['ok' => false, 'rest' => ! in_array($code, [AskFailures::POLICY_DENIED, AskFailures::ABOVE_CEILING, AskFailures::BUDGET_EXCEEDED, AskFailures::QUOTA_EXCEEDED, AskFailures::CONTEXT_LIMIT, AskFailures::PROVIDER_CREDITS], true), 'why' => self::word($code)];
         }
         $content = $res['data']['choices'][0]['message']['content'] ?? '';
 
         return ['ok' => true, 'said' => self::read(is_string($content) ? $content : '', $ctx, $steps)];
+    }
+
+    /** لمن هذا النداء، كما يُكتب في الدفتر وتُسأل عنه الميزانيّات @return array<string, ?string> */
+    public static function workOf(AiDeployment $d, AiRun $run): array
+    {
+        return ['office_id' => $d->office_id ?? null, 'deployment_id' => $d->id, 'order_id' => $run->task_id, 'run_id' => $run->id];
     }
 
     /**

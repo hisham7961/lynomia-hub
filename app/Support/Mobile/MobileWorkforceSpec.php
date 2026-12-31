@@ -61,7 +61,7 @@ final class MobileWorkforceSpec
                 $body(['decision' => ['type' => 'string', 'enum' => ['approve', 'reject']], 'seal' => $sN + ['description' => 'لازمةٌ للاعتماد'], 'why' => $sN + ['description' => 'لازمٌ للرفض']], ['decision']) + $once),
             'mobile.ops.workforce.task' => $op('جولاتُ الموظف الرقمي على مهمّةٍ يراها القارئ، وما يملكه فيها', $ref('OpsWorkforceWork'), ['404']),
             'mobile.ops.workforce.give' => $op('إسنادُ عملٍ إليه: جديدٌ بـ`title` (و`project` حين يلزم)، أو مهمّةٌ قائمةٌ بلا مسؤولٍ بـ`task`', $ref('OpsWorkforceWork'), ['403', '404', '422'],
-                ['okStatus' => '201'] + $body(['title' => $sN, 'what' => $sN, 'due' => $sN, 'project' => $sN, 'task' => $sN], []) + $once),
+                ['okStatus' => '201'] + $body(['title' => $sN, 'what' => $sN, 'due' => $sN, 'project' => $sN, 'task' => $sN, 'cap' => $sN + ['description' => 'سقفُ كلفة هذه المهمّة بالدولار، نصٌّ عشريّ']], []) + $once),
             'mobile.ops.workforce.take' => $op('سحبُ المهمّة من الموظف الرقمي: تعود بلا مسؤول، وتنتهي جولتُه المفتوحة', $ref('OpsWorkforceWork'), ['403', '404', '422'], $once),
             'mobile.ops.workforce.hold' => $op('إيقافُ موظفٍ رقميٍّ أو شركةٍ أو الكل. يمنع الخطوةَ التالية من عملٍ بدأ قبله', $obj(['hold' => $ref('OpsWorkforceHold')]), ['403', '404', '422'],
                 ['okStatus' => '201'] + $body(['scope' => ['type' => 'string', 'enum' => array_keys(HoldBook::SCOPES)], 'deployment' => $sN, 'company' => $sN, 'why' => $s], ['scope', 'why'])),

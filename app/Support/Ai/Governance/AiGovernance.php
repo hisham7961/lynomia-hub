@@ -182,7 +182,7 @@ final class AiGovernance
         if (! $reserve['ok']) {
             self::auditDenied($ctx, $model, (string) $reserve['code'], (string) $reserve['why']);
 
-            return self::no((string) $reserve['code'], (string) $reserve['why']) + ['scope' => $reserve['scope'] ?? null];
+            return self::no((string) $reserve['code'], (string) $reserve['why']) + ['scope' => $reserve['scope'] ?? null, 'retry_at' => $reserve['retry_at'] ?? null];
         }
 
         $holds = (array) $reserve['holds'];
@@ -207,6 +207,7 @@ final class AiGovernance
             'budget_id'      => $first['budget_id'] ?? null,
             'period_key'     => $first['period_key'] ?? null,
             'call'           => (bool) ($attempt['call'] ?? true),
+            'work'           => array_intersect_key($ctx, array_flip(AiLedger::WORK)),
             'route'          => (array) ($attempt['route'] ?? []),
         ]);
 

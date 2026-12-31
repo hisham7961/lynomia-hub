@@ -5,6 +5,7 @@ namespace App\Support\Ai\Workforce;
 use App\Models\AiDeployment;
 use App\Models\AiDeploymentVersion;
 use App\Models\AiUsageEvent;
+use App\Support\Ai\Governance\AiBudgets;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Platform\BusinessDate;
 use Brick\Math\BigDecimal;
@@ -29,7 +30,7 @@ final class Money
         return AiUsageEvent::query()->where('feature', \App\Support\Ai\Routing\AiPurposes::WORKFORCE);
     }
 
-    private static function monthStart(): \Illuminate\Support\Carbon
+    public static function monthStart(): \Illuminate\Support\Carbon
     {
         return BusinessDate::now()->startOfMonth()->setTimezone((string) config('app.timezone'));
     }
@@ -58,13 +59,25 @@ final class Money
         return (int) $q->whereNotIn('status', ['released'])->toBase()->selectRaw('COALESCE(SUM(COALESCE(cost_micro, estimate_micro, reserved_micro, 0)),0) c')->value('c');
     }
 
-    /** ما بقي من سقفَي الجولة والشهر، بأصغرهما */
-    public static function left(AiDeploymentVersion $v, string $runId): int
+    /**
+     * (C-063) محفظتا الجولة والشهر من شروطه: يُحجز عليهما مع الميزانيّات في الجملة الذرّيّة نفسها (`AiBudgets::reserve`)، ومعهما ما بقي من كلٍّ منهما الآن
+     *
+     * @return array{purses:list<\App\Models\AiBudget>, run:int, month:int}
+     */
+    public static function purses(AiDeploymentVersion $v, string $runId): array
     {
         $run = self::counted(AiUsageEvent::query()->where('correlation', $runId));
         $month = self::counted(self::events($v->deployment_id)->where('created_at', '>=', self::monthStart()));
 
-        return min($v->run_cap_micro - $run, $v->month_cap_micro - $month);
+        return ['purses' => [AiBudgets::purse($runId, 'run', 'سقف الجولة', $v->run_cap_micro, $run),
+            AiBudgets::purse($v->deployment_id, BusinessDate::now()->format('Y-m'), 'سقف الشهر لهذا الموظف الرقمي', $v->month_cap_micro, $month, 'monthly')],
+            'run' => $v->run_cap_micro - $run, 'month' => $v->month_cap_micro - $month];
+    }
+
+    /** متى يُفتح له شهرٌ جديد */
+    public static function nextMonth(): \Illuminate\Support\Carbon
+    {
+        return self::monthStart()->addMonthNoOverflow();
     }
 
     /** @return array{month:string, total:string, cap:?string, unknown:int, currency:string} مبالغُ عشريّةٌ نصّاً */

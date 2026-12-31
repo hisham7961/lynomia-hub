@@ -24,7 +24,8 @@
         <label>المطلوب<input class="inp" name="title" required maxlength="300" value="{{ old('title') }}" placeholder="{{ $role['round'] ?? '' }}"></label>
         <label>تفصيل (اختياري)<textarea class="inp" name="what" rows="2" maxlength="4000">{{ old('what') }}</textarea></label>
         <div class="row">@if ($projects || $needsProject)<label>المشروع@unless ($needsProject) (اختياري)@endunless<select class="inp" name="project" @required($needsProject)><option value="">اختر</option>@foreach ($projects as $id => $n)<option value="{{ $id }}" @selected(old('project') === (string) $id)>{{ $n }}</option>@endforeach</select>@if (! $projects)<small>لا مشروع تراه في {{ $c['company']['name'] }}. أنشئ مشروعاً أو اطلب إضافتك إليه</small>@endif</label>@endif
-            <label>الموعد (اختياري)<input class="inp" type="date" name="due" value="{{ old('due') }}"></label></div>
+            <label>الموعد (اختياري)<input class="inp" type="date" name="due" value="{{ old('due') }}"></label>
+            <label>سقف كلفة هذه المهمة بالدولار (اختياري)<input class="inp ltr" name="cap" inputmode="decimal" maxlength="20" value="{{ old('cap') }}"><small>لا يرفع سقفَي شروطه</small></label></div>
         <div><button class="btn p">أسندها إليه</button></div></form></section>
 @endif
 

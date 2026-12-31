@@ -193,7 +193,7 @@ final class Runner
             if ($said === null || $said['ok']) return true;
             $rest = $said['rest'] && $r->rests < self::MAX_RESTS;
             $r->forceFill(['state' => $rest ? 'queued' : 'blocked', 'why' => mb_substr($said['why'], 0, 300), 'rests' => $r->rests + 1,
-                'not_before' => $rest ? now()->addMinutes(self::REST_MINUTES) : null, 'lease' => null, 'lease_until' => null])->save();
+                'not_before' => $rest ? ($said['until'] ?? now()->addMinutes(self::REST_MINUTES)) : null, 'lease' => null, 'lease_until' => null])->save();
             self::$waits = $r->id;
 
             return false;

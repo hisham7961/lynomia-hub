@@ -42,6 +42,15 @@ final class AiLedger
     public const STATUSES  = ['reserved', 'ok', 'failed', 'released', 'expired'];
     public const RELATIONS = ['initial', 'retry', 'fallback'];
 
+    /** (C-008) لمن كان النداء، من سياقه: أعمدةٌ اختياريّةٌ يُجمع بها الدفترُ نفسُه */
+    public const WORK = ['office_id', 'deployment_id', 'order_id', 'run_id'];
+
+    /** أوصلت هجرتُها؟ */
+    public static function tracksWork(): bool
+    {
+        return SchemaCache::hasColumns('ai_usage_events', self::WORK);
+    }
+
     /** أوصلت هجرةُ الكلفة المتأخرة؟ الدفترُ يُفتح ويُسوّى قبلها كما كان، بلا معرّف نداء */
     public static function tracksBills(): bool
     {
@@ -89,6 +98,7 @@ final class AiLedger
         // معرّفُ الصفّ نفسُه هو معرّفُ النداء عند البوّابة، ويُكتب قبل النداء: مسارٌ يموت في وسطه تُعرف كلفتُه بعد (C-006)
         if (self::tracksBills() && ($ctx['call'] ?? true)) $e->forceFill(['call_id' => $e->id]);
         if (($ctx['route'] ?? []) !== [] && self::tracksRoute()) $e->route = array_values((array) $ctx['route']);
+        if (($ctx['work'] ?? []) !== [] && self::tracksWork()) $e->forceFill(array_intersect_key((array) $ctx['work'], array_flip(self::WORK)));
         $e->save();
 
         return $e;
