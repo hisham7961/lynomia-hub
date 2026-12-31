@@ -66,6 +66,7 @@
             </select>
         @endif
         @if ($trash)<input type="hidden" name="trash" value="1">@endif
+        @if (hub_str(request('month')) !== '')<input type="hidden" name="month" value="{{ hub_str(request('month')) }}">@endif
         @if (request()->boolean('org'))<input type="hidden" name="org" value="1">@endif
         {{-- المفتاح والقيمة نصّان أو لا يُبثّان: `?f[x][]=y` كان يُلقى في htmlspecialchars فتسقط الشاشة --}}
         @foreach ((array) request('f', []) as $fk => $fv)@if (is_string($fk) && is_string($fv))<input type="hidden" name="f[{{ $fk }}]" value="{{ $fv }}">@endif @endforeach

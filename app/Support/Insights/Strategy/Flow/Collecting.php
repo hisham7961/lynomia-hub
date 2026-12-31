@@ -14,14 +14,14 @@ use Carbon\CarbonImmutable;
 /** **من الفاتورة إلى التحصيل** — كم يمضي حتى تُسدَّد فاتورةُ العميل، وكم ينتظر الآن. من تسويات دفاتر أودو (`Settling`) لا من شرط الدفع */
 final class Collecting
 {
-    /** @return array{state: string, reason: ?string, as_of: ?string, settled: int, half: ?int, most: ?int, open: ?string, documents: int, overdue: ?string, currency: string}|null null = لا يقرأ دفاترَ هذه الشركة */
+    /** @return array{state: string, reason: ?string, as_of: ?string, settled: int, half: ?int, most: ?int, open: ?string, documents: int, overdue: ?string, unapplied: ?string, currency: string}|null null = لا يقرأ دفاترَ هذه الشركة */
     public static function of(User $u, string $companyId): ?array
     {
         if (MirrorScope::areaCompanies('books', $u, [$companyId]) === []) return null;
         $b = Books::for($u, $companyId);
         $day = CarbonImmutable::now((string) config('app.timezone'))->subDay()->toDateString();
         $s = Aging::summary($b, 'receivable', $day);
-        $out = ['state' => $s['state'], 'reason' => $s['reason'], 'as_of' => $s['as_of'], 'settled' => 0, 'half' => null, 'most' => null, 'open' => $s['total'], 'documents' => (int) $s['documents'], 'overdue' => $s['overdue'], 'currency' => CurrencyCode::label((string) $b->currency)];
+        $out = ['state' => $s['state'], 'reason' => $s['reason'], 'as_of' => $s['as_of'], 'settled' => 0, 'half' => null, 'most' => null, 'open' => $s['total'], 'documents' => (int) $s['documents'], 'overdue' => $s['overdue'], 'unapplied' => $s['unapplied'], 'currency' => CurrencyCode::label((string) $b->currency)];
         if ($s['state'] !== 'ok') return $out;
 
         $lines = [];

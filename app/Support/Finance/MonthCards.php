@@ -21,8 +21,14 @@ final class MonthCards
         return now()->startOfMonth()->toDateString();
     }
 
+    /** أوّلُ يومٍ بعد الشهر: مستندٌ بتاريخٍ قادم ليس منه */
+    public static function until(): string
+    {
+        return now()->startOfMonth()->addMonth()->toDateString();
+    }
+
     public static function narrow($q, string $part)
     {
-        return hub_fin_not_dead($q)->whereIn('kind', self::PARTS[$part][1])->where('date', '>=', self::since());
+        return hub_fin_not_dead($q)->whereIn('kind', self::PARTS[$part][1])->where('date', '>=', self::since())->where('date', '<', self::until());
     }
 }

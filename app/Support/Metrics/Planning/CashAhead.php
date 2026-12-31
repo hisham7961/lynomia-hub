@@ -135,7 +135,7 @@ final class CashAhead
             ...($day < Track::yesterday() ? ["المستوردُ كاملاً حتى {$day}، فالبدايةُ من نقد ذلك اليوم."] : [])];
         $this->facts = ['opening' => BigDecimal::of($cash['total']), 'past' => $cash['weeks'], 'in' => $in, 'out' => $out, 'items' => $items, 'collect' => $collect, 'pay' => $pay,
             'same' => $same, 'twice' => $known['twice'], 'gaps' => $gaps, 'notes' => $notes, 'whole' => $held === 0 && $behind === null, 'credit' => $credit,
-            'floor' => $fits ? BigDecimal::of($floor->amount) : null, 'other' => $this->undated($day), 'transit' => InTransit::of($b, $day), 'held' => HeldCash::ahead($b, $day), 'locked' => $cash['held'], 'ahead' => $ahead];
+            'floor' => $fits ? BigDecimal::of($floor->amount) : null, 'other' => $this->undated($day), 'transit' => InTransit::of($b, $day), 'held' => HeldCash::ahead($b, $day), 'locked' => HeldCash::locked($b, $day), 'ahead' => $ahead];
     }
 
     /**
@@ -418,7 +418,7 @@ final class CashAhead
         $f = $this->facts;
         $said = fn (BigDecimal $v) => $this->b->said($v);
         $n = $f['notes'];
-        if ($f['locked'] !== null) $n[] = 'من نقد الدفاتر ' . $said(BigDecimal::of($f['locked'])) . ' محجوزٌ لا يُصرف، فالأيامُ القادمةُ على ما بقي منه.';
+        if ($f['locked'] !== null) $n[] = 'من نقد الدفاتر ' . $said($f['locked']) . ' محجوزٌ لا يُصرف، فالأيامُ القادمةُ على ما بقي منه.';
         $measured = $f['collect']->isMeasured();
         if (! $measured) $n[] = 'فواتيرُ العملاء المسدَّدةُ في آخر سنتين ' . $f['collect']->settled() . '، ولا تكفي لمعرفة عادة السداد: ما لم يستحقّ حُسب في استحقاقه، والمتأخّرُ لم يُحسب.';
         if (! $flow['stuck']->isZero()) $n[] = 'على العملاء ' . $said($flow['stuck']) . ' لا يُقدَّر موعدُها' . ($measured ? ': تأخّرت أكثرَ من كلِّ ما سُدّد من قبل، فلم تُحسب داخلاً.' : '.');

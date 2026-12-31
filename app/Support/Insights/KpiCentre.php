@@ -484,7 +484,7 @@ class KpiCentre
         }
 
         return ['words' => hub_kpi_explain($f), 'version' => (int) ($k->rule_version ?? 1) ?: 1,
-            'since' => $k->rule_since ?? null, 'before' => array_values((array) ($k->rules_before ?? [])), 'sources' => $sources];
+            'since' => $k->rule_since ?? null, 'before' => array_map(fn ($b) => is_array($b) && isset($b['was']) ? ['words' => hub_kpi_explain((array) $b['was'])] + $b : $b, array_values((array) ($k->rules_before ?? []))), 'sources' => $sources];
     }
 
     /**

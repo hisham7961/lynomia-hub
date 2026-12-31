@@ -34,24 +34,30 @@ final class HeldCash
         return $u !== null && TwoPeople::isPerson($u) && Books::seesCash($u) && hub_can($u, 'banks', 'e');
     }
 
-    /** ما لم يُنهَ ولم يمضِ يومُه، بعملة الدفتر @return Collection<int, CashHold> */
-    public static function standing(Books $b, string $day): Collection
+    /**
+     * ما لم يُنهَ ولم يمضِ يومُه، بعملة الدفتر. و`$then` معه ما أُنهي بعد ذلك اليوم: كان محجوزاً فيه. وما أُنهي يومَ كُتب
+     * خطأُ كتابةٍ لم يُحجز به شيء.
+     *
+     * @return Collection<int, CashHold>
+     */
+    public static function standing(Books $b, string $day, bool $then = false): Collection
     {
-        return CashHold::query()->tap(fn ($q) => $q->where('company_id', $b->companyId)->where('currency', $b->currency)->whereNull('ended_at')
+        return CashHold::query()->tap(fn ($q) => $q->where('company_id', $b->companyId)->where('currency', $b->currency)
+            ->where(fn ($w) => $w->whereNull('ended_at')->when($then, fn ($o) => $o->orWhere(fn ($e) => $e->whereDate('ended_at', '>', $day)->whereRaw('date(ended_at) > date(created_at)'))))
             ->where(fn ($w) => $w->whereNull('until_day')->orWhereDate('until_day', '>=', $day))->orderBy('from_day')->orderBy('id'))->get();
     }
 
     /** المحجوزُ في يومٍ والمتاحُ بعده. وبلا حجزٍ قائمٍ فيه لا يُقال شيء @return array{held: ?string, available: ?string, holds: list<array<string, mixed>>} */
     public static function at(Books $b, string $day, BigDecimal $total): array
     {
-        $rows = self::standing($b, $day);
+        $rows = self::standing($b, $day, true)->filter(fn (CashHold $h) => $h->ended_at === null || $h->from_day->toDateString() <= $day);
         $now = $rows->filter(fn (CashHold $h) => $h->from_day->toDateString() <= $day);
         $sum = $now->reduce(fn (BigDecimal $c, CashHold $h) => $c->plus((string) $h->amount), BigDecimal::zero());
 
         $holds = [];
         foreach ($rows as $h) {
             $holds[] = ['id' => (string) $h->id, 'amount' => $b->text(BigDecimal::of((string) $h->amount)), 'reason' => self::REASONS[$h->reason] ?? self::REASONS['other'], 'note' => $h->note,
-                'from' => $h->from_day->toDateString(), 'until' => $h->until_day?->toDateString(), 'now' => $h->from_day->toDateString() <= $day];
+                'from' => $h->from_day->toDateString(), 'until' => $h->until_day?->toDateString(), 'now' => $h->from_day->toDateString() <= $day, 'ended' => $h->ended_at?->toDateString()];
         }
 
         return ['held' => $now->isEmpty() ? null : $b->text($sum), 'available' => $now->isEmpty() ? null : $b->text($total->minus($sum)), 'holds' => $holds];
@@ -99,6 +105,15 @@ final class HeldCash
     {
         hub_audit($action, 'banks', null, $action . ' في ' . Company::query()->whereKey($h->company_id)->value('name_ar'), ['company_id' => $h->company_id,
             'after' => ['balance' => BudgetPlan::text(BigDecimal::of((string) $h->amount), $h->currency), 'currency' => $h->currency]]);
+    }
+
+    /** ما يبقى محجوزاً في أوّل يومٍ قادم، وnull = لا شيء */
+    public static function locked(Books $b, string $day): ?BigDecimal
+    {
+        $first = Ledger::after($day);
+        $its = self::standing($b, $first)->filter(fn (CashHold $h) => $h->from_day->toDateString() <= $first);
+
+        return $its->isEmpty() ? null : $its->reduce(fn (BigDecimal $c, CashHold $h) => $c->plus((string) $h->amount), BigDecimal::zero());
     }
 
     /**

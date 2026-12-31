@@ -34,6 +34,12 @@ final class FigureKpi
         return is_array($m) && hub_str($m['agg'] ?? '') === self::AGG;
     }
 
+    /** أفي المعادلة طرفٌ يقرأ رقماً ماليّاً؟ @param array<string, mixed> $formula */
+    public static function within(array $formula): bool
+    {
+        return array_filter($formula, self::is(...)) !== [];
+    }
+
     /** لماذا لا يقرؤه هذا الحساب؟ والقدرةُ المطفأة ليست منعاً: يقولها المحرّكُ سبباً لغياب الرقم */
     public static function bar(array $m, User $u): ?string
     {
@@ -84,8 +90,8 @@ final class FigureKpi
     /** الشاشةُ التي فيها الرقمُ نفسُه بفترته، لمن يقرؤه */
     public static function url(array $m, ?User $u): ?string
     {
-        if ($u === null || self::bar($m, $u) !== null) return null;
         $key = hub_str($m['col'] ?? '');
+        if ($u === null || self::bar($m, $u) !== null || ! isset(PlanStanding::METRICS[$key]) || ! PlanView::area($u, PlanStanding::METRICS[$key][1], hub_str($m['company'] ?? ''))) return null;
         $r = self::range(hub_str($m['span'] ?? ''));
         $at = ['company' => hub_str($m['company'] ?? ''), 'period' => 'custom', 'from' => $r->from(), 'to' => $r->to()];
 

@@ -36,8 +36,8 @@ class ReportController extends Controller
         // **كلُّ مجموعٍ في هذا التقرير يمرّ بمحرّكِ الصرف** (v2.542): بلا سعرٍ
         // مسجَّلٍ يُنفَّذ `SUM()` القياسيُّ نفسُه ولا تُجلَب صفوف، وبسعرٍ مسجَّلٍ
         // يُجمَّع بالعملةِ وبالشهرِ فتُحوَّل فاتورةُ يناير بسعرِ يناير.
-        $sum = fn ($kinds, $from = null) => Currency::sumInBase($base()->whereIn('kind', $kinds)
-            ->when($from, fn ($q) => $q->where('date', '>=', $from)))['total'];
+        $sum = fn ($kinds, $from = null, $before = null) => Currency::sumInBase($base()->whereIn('kind', $kinds)
+            ->when($from, fn ($q) => $q->where('date', '>=', $from))->when($before, fn ($q) => $q->where('date', '<', $before)))['total'];
 
         $cards = [
             'inc'  => $sum($this->income, $mStart),
@@ -48,7 +48,7 @@ class ReportController extends Controller
 
         // ما فُوتر غيرُ ما قُبض: كلٌّ وحدَه، ومجموعُهما فوقُ كما كان (القرار 25)
         foreach (MonthCards::PARTS as $part => [, $kinds]) {
-            $cards[$part] = $sum($kinds, MonthCards::since());
+            $cards[$part] = $sum($kinds, MonthCards::since(), MonthCards::until());
         }
 
         $months = [];

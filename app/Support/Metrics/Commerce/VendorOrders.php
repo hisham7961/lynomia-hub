@@ -78,7 +78,7 @@ final class VendorOrders
         $due = 'coalesce(l.planned_day, d.planned_day)';
         $out = [];
         foreach (DB::table('odoo_purchase_orders as d')->join('odoo_purchase_order_lines as l', 'l.purchase_id', '=', 'd.id')->leftJoin('odoo_partners as c', fn ($j) => $j->on('c.connection_id', '=', 'd.connection_id')->on('c.odoo_id', '=', 'd.partner_odoo_id'))
-            ->whereIn('d.odoo_company_id', $sources)->whereNull('d.removed_at')->whereNull('l.removed_at')->where('d.state', 'purchase')->whereColumn('l.received', '<', 'l.quantity')
+            ->whereIn('d.odoo_company_id', $sources)->whereNull('d.removed_at')->whereNull('l.removed_at')->whereIn('d.state', ['purchase', 'done'])->whereColumn('l.received', '<', 'l.quantity')
             ->whereRaw("{$due} < ?", [$day])->whereRaw("{$due} >= ?", [$since])
             ->groupBy('conn', 'vendor')->orderBy('conn')->orderBy('vendor')->selectRaw("d.connection_id as conn, coalesce(c.commercial_odoo_id, d.partner_odoo_id) as vendor, count(distinct d.id) as n, min({$due}) as oldest")->get() as $r) {
             $out[$r->vendor === null ? SalesFacts::NONE : $r->conn . ':' . (int) $r->vendor] = ['orders' => (int) $r->n, 'oldest' => substr((string) $r->oldest, 0, 10)];

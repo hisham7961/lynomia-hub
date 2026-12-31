@@ -107,6 +107,7 @@ final class RecordedTax
     private static function left(Books $b, string $to): array
     {
         if ($b->at('books', $to)->stop !== null) return [];
+        if (! $b->cash) return [self::line('heading:left', 'heading', 'ما بقي في حسابات الضريبة محجوبٌ كرصيد البنوك')];
         $lines = [];
         $all = BigDecimal::zero();
         foreach ($b->ledger->sources as $s) {

@@ -111,4 +111,24 @@ class HeldCashTest extends PlanningCase
         }
         $this->assertSame(0, CashHold::query()->count());
     }
+
+    /** ما كان محجوزاً في يومٍ مضى يبقى كذلك بعد أن يُنهى الحجز */
+    public function test_انهاء_الحجز_لا_يبدل_ما_مضى(): void
+    {
+        $h = CashHold::create(['company_id' => $this->co->id, 'amount' => '400', 'currency' => 'KWD', 'reason' => 'tax', 'note' => 'س', 'from_day' => '2026-08-01']);
+        $h->forceFill(['created_at' => '2026-08-01 09:00:00', 'ended_at' => now()])->save();
+        $at = fn (string $day) => Cash::at(Books::for($this->owner, $this->co->id), $day);
+        $was = $at('2026-08-15');
+        $this->assertSame(['400.000', '600.000', now()->toDateString()], [$was['held'], $was['available'], $was['holds'][0]['ended']]);
+        $this->actingAs($this->owner)->get(route('companybooks.index', ['company' => $this->co->id]))->assertOk()->assertSee('أُنهي في');
+        $this->assertStringNotContainsString('محجوزٌ لا يُصرف', implode(' ', CashAhead::for($this->owner, $this->co->id)->run()['notes']));
+    }
+
+    public function test_حجز_انتهى_مع_اخر_يوم_مستورد_لا_يُقال_انه_باق(): void
+    {
+        CashHold::create(['company_id' => $this->co->id, 'amount' => '400', 'currency' => 'KWD', 'reason' => 'tax', 'note' => 'س', 'from_day' => '2026-08-01', 'until_day' => '2026-09-09']);
+        $r = CashAhead::for($this->owner, $this->co->id)->run();
+        $this->assertSame('1000.000', $r['weeks'][0]['recorded']);
+        $this->assertStringNotContainsString('محجوزٌ لا يُصرف', implode(' ', $r['notes']));
+    }
 }

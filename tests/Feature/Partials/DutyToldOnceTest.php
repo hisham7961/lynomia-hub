@@ -46,4 +46,16 @@ class DutyToldOnceTest extends TestCase
         (new DutyWatch())->check($this->co->id);
         $this->assertCount(2, $this->lines('رخصة'));
     }
+
+    /** حالةٌ حُفظت قبل أن يُعرف السببُ المشترك لا يعود سطرُها بعد التحديث */
+    public function test_ما_أُجل_قبل_التحديث_يبقى_مؤجلا(): void
+    {
+        foreach (['snooze', 'dismiss'] as $how) {
+            $this->duty(['title' => "رخصة {$how}", 'due' => today()->addDays(4)->toDateString()]);
+            $of = fn () => array_values(array_filter(ActionCenter::signals(true)['visible'], fn ($s) => str_contains($s['title'], "رخصة {$how}")));
+            $this->assertTrue(ActionCenter::disposition($of()[0]['key'], $how, $how === 'snooze' ? now()->addDays(3)->toDateString() : null));
+            foreach (\App\Models\SignalState::all() as $s) $s->update(['said' => array_values(array_filter((array) $s->said, fn ($c) => ! str_starts_with($c, 'compliance:')))]);
+            $this->assertSame([], $of());
+        }
+    }
 }

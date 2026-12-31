@@ -28,7 +28,7 @@ final class MobileBooksSpec
                 'documents' => $iN, 'parties' => $iN, 'buckets' => $buckets, 'gaps' => $arr($gap), 'names' => ['type' => 'boolean'], 'top' => $arr($party) + ['nullable' => true]]),
             'OpsBooksCash' => $obj($frame + ['as_of' => $s, 'total' => $sN, 'accounts' => $arr($obj(['key' => $s, 'code' => $sN, 'name' => $s, 'amount' => $s, 'open' => $open])), 'weeks' => $arr($obj(['day' => $s, 'amount' => $s])),
                 'held' => $sN + ['description' => 'المحجوزُ منه في ذلك اليوم، وnull = لا حجز'], 'available' => $sN,
-                'holds' => $arr($obj(['id' => $s, 'amount' => $s, 'reason' => $s, 'note' => $s, 'from' => $s, 'until' => $sN, 'now' => ['type' => 'boolean']]))]),
+                'holds' => $arr($obj(['id' => $s, 'amount' => $s, 'reason' => $s, 'note' => $s, 'from' => $s, 'until' => $sN, 'now' => ['type' => 'boolean'], 'ended' => $sN + ['description' => 'أُنهي في هذا اليوم، فلا يُحجز بعده']]))]),
             'OpsBooksReceipts' => $obj($frame + ['comparison' => $comparison, 'comparison_reason' => $sN, 'current' => $sN, 'previous' => $sN, 'delta' => $sN, 'pct' => $sN, 'pct_reason' => $sN,
                 'direction' => ['type' => 'string', 'enum' => ['up', 'down', 'flat', 'unknown']], 'count' => $iN, 'unclassified' => $iN + ['description' => 'دفعاتٌ لا يُعرف أهي تحويلٌ داخليّ، وقد عُدّت']]),
         ];

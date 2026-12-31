@@ -174,6 +174,8 @@ class ActionCenter
     private static function saysMore(array $its): bool
     {
         $told = array_merge(...array_map(fn ($s) => $s['told'] ?? [], $its));
+        // ما حُفظ قبل أن يُعرف سببُ مفتاحٍ يقوله مفتاحُه
+        foreach ($told as $key) array_push($told, ...OneCause::causes(['key' => $key]));
         foreach ($its as $s) {
             // تنبيهُ العدد يعدّ ما لكلٍّ منه سطرُه
             if ($told === [] || ($s['counts'] ?? '') !== '') continue;
