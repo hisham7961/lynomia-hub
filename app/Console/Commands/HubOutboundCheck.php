@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\OdooConnection;
 use App\Models\Webhook;
 use App\Support\Ai\Gateway\AiGateway;
+use App\Support\Ops\Odoo;
 use App\Support\Ops\Uptime;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
@@ -55,7 +56,7 @@ class HubOutboundCheck extends Command
             if ($url !== '') $out[] = [$name, $url, $gateway ? AiGateway::outboundGate($url) : hub_outbound_ok($url)];
         };
 
-        $add('أودو (الافتراضي)', (string) setting('odoo.url', ''));
+        $add('أودو (الافتراضي)', Odoo::for(null)->host());
         if (SchemaCache::hasTable('odoo_connections')) {
             foreach (OdooConnection::where('active', true)->orderBy('id')->get() as $c) $add('أودو: ' . $c->name, $c->url);
         }
