@@ -955,6 +955,12 @@
                     "auth": "mobile.session"
                 },
                 {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/files/upload-session/{id}/chunk",
+                    "name": "mobile.files.upload_chunk",
+                    "auth": "mobile.session"
+                },
+                {
                     "method": "PUT",
                     "path": "/api/mobile/v1/files/upload-session/{id}/chunk",
                     "name": "mobile.files.upload_chunk",
@@ -979,7 +985,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 8
+            "count": 9
         },
         "finance_actions": {
             "endpoints": [
@@ -1289,6 +1295,12 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/companies",
+                    "name": "mobile.ops.companies",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/compliance",
                     "name": "mobile.ops.compliance",
                     "auth": "mobile.session"
@@ -1391,6 +1403,18 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/decisions",
+                    "name": "mobile.ops.decisions",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/decisions/{id}",
+                    "name": "mobile.ops.decisions.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/exchange-rates",
                     "name": "mobile.ops.exchange_rates",
                     "auth": "mobile.session"
@@ -1457,6 +1481,12 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/changes",
+                    "name": "mobile.ops.law.changes",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/law/companies/{id}",
                     "name": "mobile.ops.law.company",
                     "auth": "mobile.session"
@@ -1495,6 +1525,12 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/law/entities/{id}/edit",
                     "name": "mobile.ops.law.edit",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/law/entities/{id}/rules",
+                    "name": "mobile.ops.law.rules",
                     "auth": "mobile.session"
                 },
                 {
@@ -1966,7 +2002,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 132
+            "count": 137
         },
         "portal": {
             "endpoints": [
