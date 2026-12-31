@@ -123,6 +123,7 @@ class InformationArchitecture
             'market'             => fn ($u) => $u instanceof \App\Models\User && \App\Support\Insights\Strategy\SectionAccess::offers(\App\Support\Insights\Strategy\SectionAccess::MARKET, $u),
 
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
+            'period_closing'     => fn ($u) => $u instanceof \App\Models\User && (hub_is_owner($u) || \App\Support\Finance\Closing\Closings::companies($u) !== []),
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
                 && (hub_is_owner($u) || \App\Support\Sources\SourceQuality::companies($u) !== []),
 

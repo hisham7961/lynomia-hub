@@ -342,6 +342,10 @@ return [
                         'key' => 'sourcequality', 'label' => 'جودة المصادر', 'icon' => '🔎',
                         'route_prefix' => 'sources', 'routes' => ['sources.quality', 'sources.months'],
                         'synonyms' => ['جودة البيانات', 'مطابقة أودو', 'اكتمال الاستيراد', 'data quality', 'reconciliation', 'odoo check']],
+                    ['type' => 'center', 'route' => 'closing.index', 'guard' => 'period_closing', 'importance' => 'secondary',
+                        'key' => 'closing', 'label' => 'إقفال الفترات', 'icon' => '🔒',
+                        'route_prefix' => 'closing', 'routes' => ['closing.index'],
+                        'synonyms' => ['إقفال الشهر', 'قفل الدفاتر', 'إعادة فتح الفترة', 'period close', 'month end']],
                     // pricing مركزٌ بيتُه Finance (تجاريّ)؛ وحدةُ plans (بياناته) بيتُها Knowledge — كائنان (03 §3 ملاحظة)
                     ['type' => 'center', 'center' => 'pricing', 'importance' => 'secondary'],
                 ]],

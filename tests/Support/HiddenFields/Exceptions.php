@@ -81,6 +81,7 @@ final class Exceptions
         'أمنُ الحسابات والجلسات والأجهزة' => [
             'security.findings', 'security.finding', 'security.identity', 'security.privileged', 'security.sessions', 'security.devices', 'security.ips', 'alerts.center',
         ],
+        'أيّامٌ وأسماءُ من وقّع من جدول الإقفال، لا مبلغَ فيها ولا حقلَ وحدة' => ['closing.index', 'mobile.ops.closing'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',

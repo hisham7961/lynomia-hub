@@ -159,6 +159,14 @@ use Illuminate\Support\Facades\Route;
         Route::get('receipts', 'receipts')->name('receipts');
         Route::get('export/{what}', 'export')->middleware('throttle:30,1')->name('export');
     });
+    // إقفالُ الفترات بتوقيع شخصين. الحارسُ `Closings::denied`، والقفلُ نفسُه على النموذج في `PeriodLock`
+    Route::get('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'index'])->name('closing.index');
+    Route::post('finance-closing', [\App\Http\Controllers\Web\ClosingController::class, 'act'])->middleware('throttle:30,1')->name('closing.act');
+    // نوعُ كلِّ حساب إيرادٍ ومصروف: يقرؤه من يقرأ الدفاتر، ويقوله من يحرّر القيود
+    Route::controller(\App\Http\Controllers\Web\AccountKindsController::class)->prefix('company-books/kinds')->name('companybooks.')->group(function () {
+        Route::get('/', 'index')->name('kinds');
+        Route::post('/', 'give')->middleware('throttle:60,1')->name('kinds.give');
+    });
     // تدقيقُ الدفاتر: الملاحظاتُ وما فُحص، والقرارُ لمن يحرّر القيود
     Route::controller(\App\Http\Controllers\Web\BooksAuditController::class)->prefix('company-books/audit')->name('companybooks.')->group(function () {
         Route::get('/', 'index')->name('audit');

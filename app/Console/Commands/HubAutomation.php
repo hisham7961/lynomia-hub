@@ -626,6 +626,9 @@ class HubAutomation extends Command
                     if (! $this->dry) $rec->saveQuietly();
                 }
             }
+          } catch (\Illuminate\Validation\ValidationException $e) {
+              // تاريخٌ في فترةٍ مقفلة مثلاً: لا يُبلَّغ هذا الصنفُ في سجلّ الأعطال، فيُقال لمن يراقب وإلا ضاع الاستحقاقُ صامتاً
+              $this->notifyMonitors('recur', "لم يُولَّد مستندُ «{$rec->name}»: " . collect($e->errors())->flatten()->first(), 'recur', $rec->id, ['recur' => 'name'], 'لم يُولَّد مستندُ متكرّر: افتحه لتعرف السبب');
           } catch (\Throwable $e) {
               // متكرّرٌ واحدٌ لا يوقف البقية، وعطلُه يُبلَّغ لا يُبتلع
               report($e);

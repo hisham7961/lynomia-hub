@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Web\AccountKindsController;
 use App\Http\Controllers\Web\BooksAuditController;
+use App\Http\Controllers\Web\ClosingController;
 use App\Http\Controllers\Web\CompanyChangesController;
 use App\Http\Controllers\Web\CompanyCustomersController;
 use App\Models\User;
