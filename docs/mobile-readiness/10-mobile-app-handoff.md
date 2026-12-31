@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢١١ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢١٥ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -201,6 +201,10 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
 | operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
 | operations | `POST ops/compliance/{module}/{id}/evidence` | `mobile.ops.compliance.evidence` | مُصادَقة |
+| operations | `GET ops/connect` | `mobile.ops.connect` | مُصادَقة |
+| operations | `GET ops/connect/accounts/{id}` | `mobile.ops.connect.account` | مُصادَقة |
+| operations | `GET ops/connect/catalogue` | `mobile.ops.connect.catalogue` | مُصادَقة |
+| operations | `GET ops/connect/sources/{id}` | `mobile.ops.connect.source` | مُصادَقة |
 | operations | `GET ops/continuity` | `mobile.ops.continuity` | مُصادَقة |
 | operations | `GET ops/continuity/{id}` | `mobile.ops.continuity.show` | مُصادَقة |
 | operations | `POST ops/continuity/{id}/exercises` | `mobile.ops.continuity.exercise` | مُصادَقة |

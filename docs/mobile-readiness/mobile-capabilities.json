@@ -1233,6 +1233,30 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/connect",
+                    "name": "mobile.ops.connect",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/connect/accounts/{id}",
+                    "name": "mobile.ops.connect.account",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/connect/catalogue",
+                    "name": "mobile.ops.connect.catalogue",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/connect/sources/{id}",
+                    "name": "mobile.ops.connect.source",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/continuity",
                     "name": "mobile.ops.continuity",
                     "auth": "mobile.session"
@@ -1502,7 +1526,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 56
+            "count": 60
         },
         "portal": {
             "endpoints": [
