@@ -79,7 +79,7 @@ class AMinuteOfReadingTest extends TestCase
         self::assertSame('2026-12-23T12:00:00Z', $this->now($stream)->mark_at?->toIso8601ZuluString());
         self::assertSame(['ok', null], [setting('heartbeat.connect.meta')['result'], setting('heartbeat.connect.meta')['note']]);
 
-        $jobs = array_values(array_filter(app(Schedule::class)->events(), static fn ($one): bool => str_contains((string) $one->command, 'hub:connect')));
+        $jobs = array_values(array_filter(app(Schedule::class)->events(), static fn ($one): bool => str_ends_with((string) $one->command, ' hub:connect')));
         self::assertCount(1, $jobs);
         self::assertSame(['* * * * *', true], [$jobs[0]->expression, $jobs[0]->withoutOverlapping]);
     }
