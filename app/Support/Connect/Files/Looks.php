@@ -156,7 +156,7 @@ final readonly class Looks
         $rows = $seen->told();
         // تقول أرصدتُه أين يبدأ وأين ينتهي. وحيث يجاوره ملفٌّ في يومٍ يُقرأ ثانيةً وقد عُرف ما ليس منه
         [$its, $touching] = [$seen->stretch(), new Touching($source, $import, $this->stands)];
-        if ($its !== null && $touching->takenBy($its, [$its]) !== []) {
+        if ($its !== null && ($touching->takenBy($its, [$its]) !== [] || $touching->doubtedOf($its) !== [])) {
             $at['stretch'] = $its;
             $reading = $this->readings->of($import, $source, $path, $shape, $at);
             $seen = $this->seen($reading, $source);

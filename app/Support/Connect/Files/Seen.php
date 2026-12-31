@@ -3,6 +3,7 @@
 namespace App\Support\Connect\Files;
 
 use App\Models\Connect\ConnectSource;
+use App\Support\Connect\Files\Bank\Steps;
 use App\Support\Connect\Files\Shapes\MadeKey;
 use App\Support\Fabric\Contracts\Row;
 use App\Support\Fabric\Contracts\SourceScope;
@@ -100,7 +101,7 @@ final class Seen
     /** @var array<string, array{fresh: bool, proven: int, down: int, up: int}> بيومها: حركاتٌ يقول رصيدُها إنها دخلت، وقبلها في يومها ما لم يدخل، نزولاً وصعوداً */
     private array $behind = [];
 
-    /** @var array{currency: ?string, first: array{string, BigDecimal, BigDecimal}, last: array{string, BigDecimal, BigDecimal}, moved: array<string, BigDecimal>|null}|null ما تقوله الأرصدةُ بجانب الأسطر: يومُ كلٍّ من طرفيها ومبلغُه ورصيدُه */
+    /** @var array{currency: ?string, first: array{string, BigDecimal, BigDecimal}, last: array{string, BigDecimal, BigDecimal}, moved: array<string, BigDecimal>|null, steps: array{list<string>, list<string>}}|null ما تقوله الأرصدةُ بجانب الأسطر: يومُ كلٍّ من طرفيها ومبلغُه ورصيدُه */
     private ?array $stretch = null;
 
     /** أيّامٌ يُحفظ ما تحرّك في كلٍّ منها. وما زاد لا يُقاس به */
@@ -220,13 +221,14 @@ final class Seen
     {
         if ($this->stretch === null || $this->pending > 0 || $this->chain['rows'] !== $this->movements || $this->chain['joined'] !== $this->chain['rows'] - 1) return null;
         ['first' => $first, 'last' => $last, 'moved' => $moved, 'currency' => $currency] = $this->stretch;
+        $steps = array_map(static fn (array $its): ?array => count($its) > Steps::MOST ? null : $its, $this->stretch['steps']);
         [$isDown, $isUp] = [$this->breaks['down'] === 0 && $first[0] <= $last[0], $this->breaks['up'] === 0 && $first[0] >= $last[0]];
         if ($isDown === $isUp && ($this->chain['rows'] > 1 || ! $isDown)) return null;
-        if (! $isDown) [$first, $last] = [$last, $first];
+        if (! $isDown) [$first, $last, $steps] = [$last, $first, array_reverse($steps)];
 
         return [
             'currency' => $currency, 'statement' => null, 'from' => $first[0], 'to' => $last[0], 'opening' => ['amount' => (string) $first[2]->minus($first[1]), 'on' => $first[0]], 'closing' => ['amount' => (string) $last[2], 'on' => $last[0]],
-            'moved' => $moved === null ? null : array_map(strval(...), $moved),
+            'moved' => $moved === null ? null : array_map(strval(...), $moved), 'steps' => ['from' => $steps[0], 'to' => $steps[1]],
         ];
     }
 
@@ -389,7 +391,10 @@ final class Seen
     {
         $day = substr((string) ($body['booked_on'] ?? ''), 0, 10);
         $edge = [$day, BigDecimal::of($body['amount']), BigDecimal::of($body['balance_after'])];
-        $this->stretch ??= ['currency' => $body['currency'] ?? null, 'first' => $edge, 'last' => $edge, 'moved' => []];
+        $this->stretch ??= ['currency' => $body['currency'] ?? null, 'first' => $edge, 'last' => $edge, 'moved' => [], 'steps' => [[], []]];
+        // خطواتُ أوّل يومٍ كُتب وآخرِه
+        if ($day !== $this->stretch['last'][0]) $this->stretch['steps'][1] = [];
+        foreach ([0 => $day === $this->stretch['first'][0], 1 => true] as $end => $isIts) if ($isIts && count($this->stretch['steps'][$end]) <= Steps::MOST) $this->stretch['steps'][$end][] = Steps::one($edge[1], $edge[2]);
         $this->stretch['last'] = $edge;
         if ($this->stretch['moved'] !== null) $this->stretch['moved'][$day] = ($this->stretch['moved'][$day] ?? BigDecimal::zero())->plus($edge[1]);
         if (count($this->stretch['moved'] ?? []) > self::MOST_DAYS) $this->stretch['moved'] = null;

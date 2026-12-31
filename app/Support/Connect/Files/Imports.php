@@ -183,6 +183,7 @@ final readonly class Imports
         return $this->changing($import, [ConnectImport::TAKEN, ConnectImport::STOPPED], function (ConnectImport $now) use ($by, $because): void {
             self::isAlone($now);
             if ($now->rows_read <= self::FEW_ROWS && $this->takes->restsOn($now) !== []) throw new ImportRefused('something_rests_on_it');
+            if ($now->rows_read <= self::FEW_ROWS && $this->takes->isVagueWithout($now)) throw new ImportRefused('others_say_one_like_it');
 
             $now->update(['undone_from' => $now->state, 'state' => ConnectImport::UNDOING, 'state_why' => null, 'undone_by' => $by->id, 'undone_at' => now(), 'undone_because' => mb_substr($because, 0, 500), 'kept_until' => $now->file_path === null ? null : now()->addHours(self::HOURS_WHILE_TAKING)]);
         });

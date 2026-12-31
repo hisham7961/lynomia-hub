@@ -188,6 +188,26 @@ class NothingIsTakenForAnotherAcrossFormatsTest extends TestCase
         self::assertNull(self::with($this->read($this->source, 'again.csv', $table($lines) . "\n"), 'may_be_another'));
     }
 
+    /** ملفّان باقيان يقول كلٌّ منهما دفعةً من اثنتين متشابهتين، وأحدُهما لا يقول رصيدَها: أهي نفسُها أم الأخرى؟ لا يُخمَّن */
+    #[Test]
+    public function taking_a_file_back_stops_where_it_is_not_known_which_one_another_file_says(): void
+    {
+        [$first, $second, $head] = ["2026-03-02,Invented payment,20.500,120.500\n", "2026-03-02,Invented payment,20.500,141.000\n", "Date,Description,Amount,Balance\n"];
+        $this->takeFile($whole = $this->read($this->source, 'whole.csv', $head . $first . $second));
+        $this->takeFile($this->read($this->source, 'second.csv', $head . $second));
+        $plain = $this->bring($this->source, 'plain.csv', "Date,Description,Amount\n2026-03-02,Invented payment,20.500\n");
+        $this->takeFile($plain = $this->readAsProposed($plain, ['amounts' => 'point']));
+
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+        self::assertSame(ConnectImport::TAKEN, $whole->refresh()->state);
+        self::assertCount(2, $this->told());
+
+        // وبلا ما لا يقول رصيدَه يُعرف
+        $this->undoFile($plain->refresh());
+        $this->undoFile($whole->refresh());
+        self::assertSame(['2026-03-02 20.500000'], $this->told());
+    }
+
     /** ألوفٌ متشابهةٌ بلا نهايةٍ لوقتها: الساعةُ تُسأل داخل الصفحة */
     #[Test]
     public function the_clock_is_asked_between_one_look_alike_and_another(): void

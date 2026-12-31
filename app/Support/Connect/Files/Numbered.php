@@ -48,8 +48,11 @@ final class Numbered
     /** @var array{rows: int, line: ?int} حركاتٌ هي بالرقم والمبلغ واليوم ما دخل قبلها، والرصيدُ يقول غيرَ ذلك */
     private array $apart = ['rows' => 0, 'line' => null];
 
-    /** @param  array<array-key, string>  $taken  لجدول: أرقامٌ قالها ملفٌّ ينتهي حيث يبدأ هذا أو يبدأ حيث ينتهي، بمبالغها ({@see Touching::takenBy()}) */
-    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands, private readonly array $taken = []) {}
+    /**
+     * @param  array<array-key, string>  $taken  لجدول: أرقامٌ قالها ملفٌّ ينتهي حيث يبدأ هذا أو يبدأ حيث ينتهي، بمبالغها ({@see Touching::takenBy()})
+     * @param  array<array-key, string>  $doubted  وما لا يُعرف منها أهو له ({@see Touching::doubtedOf()})
+     */
+    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands, private readonly array $taken = [], private readonly array $doubted = []) {}
 
     /** @return array{rows: int, line: ?int} يُعرف متى قيلت الصفوف */
     public function apart(): array
@@ -82,7 +85,7 @@ final class Numbered
     public function settle(iterable $all): Generator
     {
         [$this->are, $this->met, $this->again, $this->near, $this->apart] = [[], [], ['rows' => 0, 'line' => null], ['rows' => 0, 'line' => null], ['rows' => 0, 'line' => null]];
-        [$this->alike, $this->ceiling] = [new LookAlikes($this->source, $this->stands, $this->taken), new Ceiling];
+        [$this->alike, $this->ceiling] = [new LookAlikes($this->source, $this->stands, $this->taken, $this->doubted), new Ceiling];
         $page = [];
         foreach ($all as $found) {
             $page[] = $found;

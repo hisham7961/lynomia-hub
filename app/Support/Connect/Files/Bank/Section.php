@@ -59,6 +59,14 @@ final class Section
 
     private bool $isOneCurrency = true;
 
+    /** @var array<string, list<string>> مبالغُ أوّل أيّامه وآخرها بترتيبها، ولو زادت واحدةً على ما يُحفظ */
+    private array $ofItsEnds = [];
+
+    /** أوّلُ يومٍ تحرّك فيه شيءٌ كما كُتب الكشف، وآخرُه: من البنوك من يبدأ بالأحدث */
+    private ?string $firstSaid = null;
+
+    private ?string $lastSaid = null;
+
     public function __construct(
         public readonly ?string $digest,
         public readonly ?string $hint,
@@ -120,6 +128,9 @@ final class Section
             $this->booked++;
             $this->moved = $this->moved->plus((string) $said['amount']);
             $this->movedOn[$day] = ($this->movedOn[$day] ?? BigDecimal::zero())->plus((string) $said['amount']);
+            [$this->firstSaid, $this->lastSaid] = [$this->firstSaid ?? $day, $day];
+            if (count($this->ofItsEnds[$day] ?? []) <= Steps::MOST) $this->ofItsEnds[$day][] = (string) $said['amount'];
+            if (count($this->ofItsEnds) > 2) $this->ofItsEnds = array_intersect_key($this->ofItsEnds, [min(array_keys($this->ofItsEnds)) => true, max(array_keys($this->ofItsEnds)) => true]);
         } else {
             $this->pending++;
         }
@@ -189,6 +200,17 @@ final class Section
             'opening' => $this->opening, 'closing' => $this->closing, 'booked' => $this->booked, 'pending' => $this->pending, 'reversals' => $this->reversals, 'refused' => $this->refused,
             'parts_off' => $this->partsOff, 'is_first' => $this->isFirst === true, 'is_whole' => $this->isWhole === true, 'page' => $this->page, 'fits' => $this->fits(),
             'moved' => $this->isOneCurrency && count($this->movedOn) <= self::MOST_DAYS ? array_map(strval(...), $this->movedOn) : null, 'difference' => $this->fits() === false ? (string) $this->difference() : null,
+            'steps' => $this->steps(),
         ];
+    }
+
+    /** @return array{from: ?list<string>, to: ?list<string>} {@see Steps} */
+    private function steps(): array
+    {
+        $on = fn (?string $day): array => $this->firstSaid <= $this->lastSaid ? $this->ofItsEnds[$day] ?? [] : array_reverse($this->ofItsEnds[$day] ?? []);
+
+        return $this->isOneCurrency
+            ? ['from' => Steps::after($this->opening['amount'] ?? null, $on($this->from)), 'to' => Steps::before($this->closing['amount'] ?? null, $on($this->to))]
+            : ['from' => null, 'to' => null];
     }
 }

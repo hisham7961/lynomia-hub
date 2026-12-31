@@ -108,6 +108,14 @@ final readonly class Takes
         return array_values(array_unique($why));
     }
 
+    /** أيبقى ملفّان يقولان مثلَ ما فيه ولا يُعرف أيَّ متشابهاتها يقولان؟ @see Stands::cannotTellWithout() */
+    public function isVagueWithout(ConnectImport $import): bool
+    {
+        foreach (in_array('movements', $this->datasetsOf($import), true) ? $this->stands->cannotTellWithout($this->sourceOf($import), $import) : [] as $isVague) if ($isVague) return true;
+
+        return false;
+    }
+
     private function carry(ConnectImport $import, bool $isLast): void
     {
         try {
@@ -340,6 +348,12 @@ final readonly class Takes
                 $this->reached($import, $mark, $at);
                 self::hasTime();
             }
+        }
+        foreach (in_array('movements', $datasets, true) ? $this->stands->cannotTellWithout($source, $import, $import->done['vague:'] ?? 0) : [] as $at => $isVague) {
+            if ($isVague) throw new ImportRefused('others_say_one_like_it');
+            if (! Ceiling::isOver()) continue;
+            $this->reached($import, 'vague:', $at);
+            self::hasTime();
         }
         $this->files->drop($import);
 

@@ -46,9 +46,10 @@ final readonly class Readings
 
         // ما قالته أرصدةُ الجدول عن أيّامه حين نُظر فيه: ما قاله كشفٌ ينتهي حيث يبدأ ليس منه
         $its = ($at ?? $import->found)['stretch'] ?? null;
-        $taken = is_array($its) ? (new Touching($source, $import, $this->stands))->takenBy($its, [$its]) : [];
+        $touching = new Touching($source, $import, $this->stands);
+        [$taken, $doubted] = is_array($its) ? [$touching->takenBy($its, [$its]), $touching->doubtedOf($its)] : [[], []];
 
-        return Reading::ofTable(new Numbered($source, $this->stands, $taken), static fn (): iterable => Format::reader($import->format, $at ?? $import->found)->rows($path),
+        return Reading::ofTable(new Numbered($source, $this->stands, $taken, $doubted), static fn (): iterable => Format::reader($import->format, $at ?? $import->found)->rows($path),
             static fn (): Shaper => new Shaper($shape, $cells, $given, $source->currency, $madeAt, Sides::isBack(($at ?? $import->found)['sides'] ?? null)));
     }
 

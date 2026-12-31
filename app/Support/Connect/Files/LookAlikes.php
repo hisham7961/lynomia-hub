@@ -37,10 +37,21 @@ final class LookAlikes
     /** إلى أين تمضي سطورُ الملفّات السابقة حين يمضي هذا: نزولاً أو صعوداً */
     private int $way = 0;
 
+    /** @var array<string, int> أسطرٌ برصيد ما قاله ملفٌّ ينتهي حيث يبدأ هذا، ولا يقول طرفاهما أهي هي، بيومها */
+    private array $maybe = [];
+
+    /** @var array<int, int>|null ملفّاتٌ سابقةٌ يقف فيها كلُّ ما مضى من هذا متتابعاً، وأين بلغ في كلٍّ منها. وnull قبل أوّل سطر */
+    private ?array $within = null;
+
+    private int $rows = 0;
+
     private readonly Ceiling $ceiling;
 
-    /** @param  array<array-key, string>  $taken  أرقامٌ قالها ملفٌّ يليه هذا أو يسبقه، فليست له */
-    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands, private readonly array $taken)
+    /**
+     * @param  array<array-key, string>  $taken  أرقامٌ قالها ملفٌّ يليه هذا أو يسبقه، فليست له
+     * @param  array<array-key, string>  $doubted  أرقامٌ لا يُعرف أهي له أم لذاك
+     */
+    public function __construct(private readonly ConnectSource $source, private readonly Stands $stands, private readonly array $taken, private readonly array $doubted = [])
     {
         $this->ceiling = new Ceiling;
     }
@@ -63,6 +74,7 @@ final class LookAlikes
             $this->used[self::mark($its['key'])] = true;
             $this->last = $its['key'];
         }
+        if ($this->doubted !== []) $this->goesOnWithin(array_values($settled), $all);
         $this->places = array_filter($this->places, static fn (array $one): bool => $one['next'] > self::KEPT);
         $this->told = [];
 
@@ -74,8 +86,25 @@ final class LookAlikes
     {
         $days = [];
         foreach ($this->unsure as $one) if ($one['left'] > 0 && $one['rows'] > 0) $days[$one['day']] = ($days[$one['day']] ?? 0) + $one['rows'];
+        // ملفٌّ كلُّه متتابعٌ في ملفٍّ سابقٍ بأرصدته هو بعضُه. وما زاد عليه سطراً، أو كان سطراً وحيداً، فقد يكون ممّا يليه
+        if ($this->rows < 2 || ($this->within ?? []) === []) foreach ($this->maybe as $day => $many) $days[$day] = max($days[$day] ?? 0, $many);
 
         return $days;
+    }
+
+    /**
+     * @param  list<Settled>  $settled
+     * @param  list<Line>  $lines
+     */
+    private function goesOnWithin(array $settled, array $lines): void
+    {
+        $told = $this->within === [] ? [] : $this->stands->linesOf($this->source, array_column($settled, 'key'), $this->ceiling);
+        foreach ($settled as $at => $its) {
+            $this->rows++;
+            if ($its['isProven'] && isset($this->doubted[$its['key']])) $this->maybe[$lines[$at]['day']] = ($this->maybe[$lines[$at]['day']] ?? 0) + 1;
+            $here = $its['isProven'] ? array_map(static fn (array $one): int => $one[0], $told[$its['key']] ?? []) : [];
+            $this->within = $this->within === null ? $here : array_filter($here, fn (int $line, int $import): bool => isset($this->within[$import]) && abs($line - $this->within[$import]) === 1, ARRAY_FILTER_USE_BOTH);
+        }
     }
 
     /**

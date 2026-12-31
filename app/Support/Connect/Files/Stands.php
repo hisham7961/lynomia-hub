@@ -6,10 +6,12 @@ use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectImportRow;
 use App\Models\Connect\ConnectMapping;
 use App\Models\Connect\ConnectSource;
+use App\Support\Connect\Files\Shapes\MadeKey;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\Intake\Reads;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
+use Closure;
 use Generator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +25,9 @@ final class Stands
 {
     /** كم رقماً يُسأل عنه معاً */
     private const AT_ONCE = 500;
+
+    /** وكم بدايةً يُسأل عمّا بدأ بها معاً */
+    private const LIKE_AT_ONCE = 50;
 
     /**
      * أيُّ هذه الأرقام يقوم.
@@ -222,10 +227,60 @@ final class Stands
         } while (count($its) === self::AT_ONCE);
     }
 
+    /**
+     * أيقول ملفّان باقيان مثلَ ما في هذا الاستيراد ولا يُعرف أيَّ متشابهاتها يقولان؟ كشفٌ بلا أرصدةٍ بجانب أسطره يقول اثنتين من ثلاثٍ
+     * ولا يقول أيَّ اثنتين، فلا يُعرف كم يبقى منها متى ذهب هذا. وحيث لا يبقى إلا ملفٌّ واحد، أو يقولها الكشفُ كلَّها، فهو معروف.
+     * صفحةً صفحة، ومع كلٍّ منها السطرُ الذي بلغته.
+     *
+     * @param  int  $after  من بعد هذا السطر
+     * @return Generator<int, bool>
+     */
+    public function cannotTellWithout(ConnectSource $source, ConnectImport $import, int $after = 0): Generator
+    {
+        $others = ConnectImport::where('connect_source_id', $source->id)->whereKeyNot($import->id)->whereIn('state', ConnectImport::HOLDS)->where('dataset', 'movements')->orderBy('id')->get(['id', 'found']);
+        // جدولٌ اتّصلت أرصدتُه: كلُّ سطرٍ منه معروفٌ برصيده
+        $vague = array_map(static fn (ConnectImport $one): int => (int) $one->id, $others->filter(static fn (ConnectImport $one): bool => ! isset($one->found['stretch']))->values()->all());
+        if ($vague === [] || $others->count() < 2) return;
+
+        do {
+            $its = DB::table('connect_import_rows')->where('connect_import_id', $import->id)->where('dataset', 'movements')->whereNotNull('met_key')->where('id', '>', $after)->orderBy('id')->limit(self::AT_ONCE)->pluck('met_key', 'id')->all();
+            if ($its === []) return;
+            $after = (int) array_key_last($its);
+            $made = array_values(array_unique(array_map(MadeKey::withoutItsPlace(...), array_filter(array_map(strval(...), $its), MadeKey::isMade(...)))));
+
+            yield $after => $this->isVagueIn($source, $import, $made, $vague);
+        } while (count($its) === self::AT_ONCE);
+    }
+
     /** المبلغُ نصّاً. وSQLite تعيده كسراً: أقصرُ ما يعود إليه، لا ما تطبعه PHP بأربع عشرة خانة */
     public static function figure(mixed $value): ?string
     {
         return $value === null ? null : (is_float($value) ? (string) BigDecimal::of((string) json_encode($value)) : (string) $value);
+    }
+
+    /**
+     * @param  list<string>  $made
+     * @param  list<int>  $vague  ما لا تقول أسطرُه أرصدتَها
+     */
+    private function isVagueIn(ConnectSource $source, ConnectImport $import, array $made, array $vague): bool
+    {
+        // ما لم تُقل ثانيتُه يوماً واحدةٌ لا مثيلَ لها
+        $twice = $made === [] ? [] : $this->toldOf($source, 'movements', array_map(static fn (string $one): string => MadeKey::placed($one, 2), $made))->distinct()->pluck('told.key')->map(strval(...))->all();
+        foreach (array_chunk($twice, self::LIKE_AT_ONCE) as $some) {
+            $like = static fn (string $column): Closure => static function (Builder $its) use ($some, $column): void {
+                foreach ($some as $one) $its->orWhere($column, 'like', MadeKey::withoutItsPlace($one) . '%');
+            };
+            $stands = $says = [];
+            foreach ($this->of($source, 'movements')->whereNull('gone_at')->where($like('key'))->pluck('key') as $key) $stands[MadeKey::withoutItsPlace((string) $key)][(string) $key] = true;
+            foreach ($this->toldOf($source, 'movements', null)->where($like('told.key'))->where('its.id', '<>', $import->id)->whereIn('its.state', ConnectImport::HOLDS)->get(['told.key', 'told.connect_import_id']) as $one) {
+                if (isset($stands[$made = MadeKey::withoutItsPlace((string) $one->key)][(string) $one->key])) $says[$made][(int) $one->connect_import_id][(string) $one->key] = true;
+            }
+            foreach ($says as $made => $all) {
+                foreach (count($all) < 2 ? [] : $all as $id => $keys) if (in_array($id, $vague, true) && count($keys) < count($stands[$made])) return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -265,12 +320,12 @@ final class Stands
     /**
      * أسطرُ ملفّات المصدر التي قالت شيئاً عن هذه الأرقام، ومعها ملفُّ كلٍّ منها.
      *
-     * @param  list<string>  $keys
+     * @param  list<string>|null  $keys  وnull حيث يقولها من سأل
      */
-    private function toldOf(ConnectSource $source, string $dataset, array $keys): Builder
+    private function toldOf(ConnectSource $source, string $dataset, ?array $keys): Builder
     {
         return DB::table('connect_import_rows as told')->join('connect_imports as its', 'its.id', '=', 'told.connect_import_id')
-            ->where('told.connect_source_id', $source->id)->where('told.company_id', $source->company_id)->where('told.dataset', $dataset)->whereIn('told.key', $keys)->where('told.was', '<>', ConnectImportRow::REFUSED);
+            ->where('told.connect_source_id', $source->id)->where('told.company_id', $source->company_id)->where('told.dataset', $dataset)->when($keys !== null, static fn (Builder $its) => $its->whereIn('told.key', $keys ?? []))->where('told.was', '<>', ConnectImportRow::REFUSED);
     }
 
     private function of(ConnectSource $source, string $dataset): Builder

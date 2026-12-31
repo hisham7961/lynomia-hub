@@ -21,7 +21,7 @@ final class Touching
     /** @var list<array{id: int, format: string, from: string, to: string, its: ?Told}>|null */
     private ?array $others = null;
 
-    /** @var array<string, array<array-key, string>> */
+    /** @var array<string, array{taken: array<array-key, string>, doubted: array<array-key, string>}> */
     private array $met = [];
 
     public function __construct(private readonly ConnectSource $source, private readonly ConnectImport $import, private readonly Stands $stands) {}
@@ -30,7 +30,7 @@ final class Touching
      * أرقامُ حركاتٍ قالها كشفٌ ينتهي حيث يبدأ هذا، أو يبدأ حيث ينتهي، في يومٍ يجمعهما، بمبالغها. ليس شيءٌ منها في هذا الكشف.
      *
      * وأرقامُ البنك منها حيث تحرّك الرصيدُ في ذلك اليوم في كليهما: وإلا فما بدأ حيث انتهى قد يكون اليومَ نفسَه أُحضر ثانية. والجدولُ
-     * كذلك، فلكلِّ سطرٍ منه رصيدُه.
+     * كذلك، فلكلِّ سطرٍ منه رصيدُه ({@see self::doubtedOf()}).
      *
      * @param  Section|Told  $section  كشفٌ، أو ما قالته أرصدةُ جدول ({@see Seen::stretch()})
      * @param  list<Section|Told>  $all  كشوفُ الملفّ كلُّها
@@ -38,18 +38,41 @@ final class Touching
      */
     public function takenBy(Section|array $section, array $all): array
     {
+        return $this->met($section, $all)['taken'];
+    }
+
+    /**
+     * أرقامُ حركاتٍ قالها ملفٌّ يلي هذا أو يسبقه في يومٍ عاد فيه رصيدُ أحدهما إلى ما كان: يمضي هذا من حيث انتهى ذاك، أو يعيد آخرَه.
+     * والطرفان لا يقولان أيَّهما ({@see LookAlikes::unsure()}).
+     *
+     * @param  Told  $its
+     * @return array<array-key, string>
+     */
+    public function doubtedOf(array $its): array
+    {
+        return $this->met($its, [$its])['doubted'];
+    }
+
+    /**
+     * @param  Section|Told  $section
+     * @param  list<Section|Told>  $all
+     * @return array{taken: array<array-key, string>, doubted: array<array-key, string>}
+     */
+    private function met(Section|array $section, array $all): array
+    {
         $its = self::toldOf($section);
-        $mark = json_encode([$its['statement'], $its['from'], $its['to'], $its['opening'], $its['closing']]);
+        $mark = (string) json_encode([$its['statement'], $its['from'], $its['to'], $its['opening'], $its['closing']]);
         if (isset($this->met[$mark])) return $this->met[$mark];
 
-        $keys = [];
+        $taken = $doubted = [];
         foreach ([['opening', 'from', 'closing', 'to'], ['closing', 'to', 'opening', 'from']] as [$edge, $end, $other, $otherEnd]) {
             [$day, $beyond] = [(string) $its[$end], $this->beyond($its, $all, $edge, $end, $other, $otherEnd)];
             $moved = ! self::hasMoved($its, $day) ? [] : array_values(array_unique(array_column(array_filter($this->others($all), static fn (array $one): bool => in_array($one['id'], $beyond, true) && $one['its'] !== null && self::hasMoved($one['its'], $day)), 'id')));
-            $keys += $this->stands->madeOn($this->source, $moved, $day, true) + ($section instanceof Section ? $this->stands->madeOn($this->source, $beyond, $day, false) : []);
+            $taken += $this->stands->madeOn($this->source, $moved, $day, true) + ($section instanceof Section ? $this->stands->madeOn($this->source, $beyond, $day, false) : []);
+            $doubted += $this->stands->madeOn($this->source, array_values(array_diff($beyond, $moved)), $day, false);
         }
 
-        return $this->met[(string) $mark] = $keys;
+        return $this->met[$mark] = ['taken' => $taken, 'doubted' => array_diff_key($doubted, $taken)];
     }
 
     /**
@@ -66,7 +89,7 @@ final class Touching
             $its = self::toldOf($section);
             $next = [...$this->beyond($its, $all, 'opening', 'from', 'closing', 'to'), ...$this->beyond($its, $all, 'closing', 'to', 'opening', 'from')];
             $said = array_filter($this->others($all), static fn (array $one): bool => $day >= $one['from'] && $day <= $one['to'] && ! in_array($one['id'], $next, true));
-            $agree = array_map(static fn (array $one): ?bool => $one['its'] === null ? null : self::meet($its, $one['its']), $said);
+            $agree = array_map(static fn (array $one): ?bool => $one['its'] === null ? null : (self::meet($its, $one['its']) === true && ! self::isOneOfTheOther($its, $one['its'], $day) ? null : self::meet($its, $one['its'])), $said);
             if ($agree === [] || in_array(null, $agree, true)) continue;
             if (! in_array(true, $agree, true)) return false;
             $isKnown = true;
@@ -163,6 +186,24 @@ final class Touching
         foreach (array_unique([$from, ...$days, CarbonImmutable::parse($to)->addDay()->toDateString()]) as $day) if (self::before($one, $day)->isEqualTo(self::before($other, $day))) return true;
 
         return false;
+    }
+
+    /**
+     * أما قاله أحدُهما عن هذا اليوم بعضُ ما قاله الآخر؟ من قال اليومَ كلَّه قاله. وحيث هو طرفُ كليهما فقد يقعان في وسطه، ويعود الرصيدُ
+     * إلى ما كان فيلتقيان ولكلٍّ ما ليس في الآخر: تقولها خطواتُهما ({@see Bank\Steps}).
+     *
+     * @param  Told  $one
+     * @param  Told  $other
+     */
+    private static function isOneOfTheOther(array $one, array $other, string $day): bool
+    {
+        foreach ([$one, $other] as $its) if (! in_array($day, [$its['from'], $its['to']], true)) return true;
+        $after = CarbonImmutable::parse($day)->addDay()->toDateString();
+        if (self::hasMoved($one, $day) && self::before($one, $day)->isEqualTo(self::before($other, $day)) && self::before($one, $after)->isEqualTo(self::before($other, $after))) return true;
+
+        [$its, $their] = array_map(static fn (array $of): ?array => $of['steps'][$day === $of['from'] ? 'from' : 'to'] ?? null, [$one, $other]);
+
+        return $its !== null && $their !== null && (array_diff($its, $their) === [] || array_diff($their, $its) === []);
     }
 
     /** @param  Told  $its  رصيدُه قبل أن يبدأ اليوم */
