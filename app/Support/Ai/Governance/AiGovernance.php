@@ -277,7 +277,9 @@ final class AiGovernance
             if (($was = AiLedger::bill($e, $micro, $tokens)) === null) return false;
 
             $counted = (string) $was->status !== 'expired';
-            AiBudgets::rebill(AiLedger::holdsOf($was), (int) $was->cost_micro, $micro, $was->total_tokens === null ? (int) $tokens : 0,
+            // جوابٌ متأخرٌ سبق الفاتورة صحّح التقدير: فما بقي على السقف كلفتُه المسجّلة لا تقديرُه، ولا يُصحَّح مرّتين
+            $holds = array_map(static fn (array $h) => $counted ? array_diff_key($h, ['kept' => 1]) : $h, AiLedger::holdsOf($was));
+            AiBudgets::rebill($holds, (int) $was->cost_micro, $micro, $was->total_tokens === null ? (int) $tokens : 0,
                 $counted && ! AiCost::isActual((string) $was->cost_source), $counted);
 
             return true;

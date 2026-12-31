@@ -147,4 +147,123 @@ class FixesTest extends DigitalCase
         $this->put(route('flows.update', $f->id), ['a_digital_shown' => 1] + $form);
         $this->assertSame([], $digital());
     }
+
+    // ── ما وجدته مراجعةُ الإصلاحات ──
+
+    public function test_فاتورةٌ_بعد_جوابٍ_متأخرٍ_تُصحّح_المسجَّل_لا_التقدير(): void
+    {
+        [$e, $now] = $this->dead();
+        $pricing = (array) \App\Models\AiModel::query()->findOrFail($e->model_id)->pricing;
+        AiGovernance::settleOk($e, AiLedger::holdsOf($e), ['prompt' => 100, 'completion' => 10, 'tokens' => 110], $pricing, 10);
+        $said = (int) $e->fresh()->cost_micro;
+        $this->assertGreaterThan(0, $said);
+        $this->assertNotSame((int) $e->reserved_micro, $said);
+        $this->assertSame($said, $now()['order'][1]);
+        // وعلى السقف كلفةُ غيره: لا تأكلها الفاتورة
+        DB::table('ai_budget_periods')->increment('spent_micro', 5_000);
+        $this->assertTrue(AiGovernance::billed($e->fresh(), 777, 110));
+        $this->assertSame([5_777, 5_777, 5_777], array_column(array_values($now()), 1));
+        $this->assertSame([1, 1, 1], array_column(array_values($now()), 2));
+        $this->assertSame([0, 0, 0], array_column(array_values($now()), 3));
+        $this->assertFalse(AiGovernance::billed($e->fresh(), 999, 110));
+    }
+
+    public function test_المحجوبُ_والمعدومُ_جوابٌ_واحدٌ_قبل_التأكيد_وبعده(): void
+    {
+        config(['app.debug' => false]);
+        $b = AiBudget::create(['key' => 'g', 'label' => 'g', 'scope_type' => 'global', 'period' => 'monthly', 'limit_micro' => 9]);
+        $far = $this->person('بعيد', [$this->beta->id], self::RIGHTS, ['aiAdmin' => 1]);
+        $ask = function () use ($b): array {
+            $out = [];
+            foreach ([(string) $b->id, (string) \Illuminate\Support\Str::uuid()] as $id) {
+                foreach ([['post', 'ai.budgets.toggle'], ['delete', 'ai.budgets.destroy']] as [$verb, $name]) {
+                    $json = $this->{$verb . 'Json'}(route($name, $id));
+                    $out[$id][] = [$this->{$verb}(route($name, $id))->status(), $json->status(), self::withoutOpaqueIds((string) $json->getContent())];
+                }
+            }
+
+            return array_values($out);
+        };
+        $this->actingAs($far->fresh());
+        [$hidden, $none] = $ask();
+        $this->assertSame($none, $hidden);
+        $this->identityConfirmed();
+        [$hidden, $none] = $ask();
+        $this->assertSame($none, $hidden);
+        $this->assertSame(404, $hidden[0][0]);
+        $this->assertTrue($b->fresh()->enabled);
+    }
+
+    public function test_سقفُ_مكتبٍ_أُغلق_يبقى_لمن_يراه_أن_يحذفه(): void
+    {
+        $o = AiOffice::query()->forceCreate(['company_id' => $this->alpha->id, 'name' => 'مكتب', 'responsible_user_id' => $this->lead->id, 'state' => 'closed']);
+        $b = AiBudget::create(['key' => 'o', 'label' => 'o', 'scope_type' => 'office', 'scope_id' => $o->id, 'period' => 'monthly', 'limit_micro' => 9]);
+        $this->assertTrue(BudgetSight::sees($this->owner->fresh(), $b));
+        $this->assertTrue(BudgetSight::sees($this->boss->fresh(), $b));
+        $this->assertFalse(BudgetSight::sees($this->person('بعيد', [$this->beta->id], self::RIGHTS, ['aiAdmin' => 1])->fresh(), $b));
+    }
+
+    public function test_الإعدادُ_السريع_لا_يضع_سقفاً_عامّاً_بيد_المقيَّد(): void
+    {
+        $this->actingAs($this->boss->fresh())->identityConfirmed();
+        $this->get(route('ai.index'))->assertOk()->assertDontSee('name="usd" min="0"', false);
+        $this->post('/admin/ai/quick-setup', ['usd' => 50])->assertSessionHasNoErrors();
+        $this->assertSame(0, AiBudget::query()->count());
+        $this->actingAs($this->owner->fresh())->identityConfirmed();
+        $this->post('/admin/ai/quick-setup', ['usd' => 50])->assertSessionHasNoErrors();
+        $this->assertGreaterThan(0, AiBudget::query()->where('scope_type', 'global')->count());
+    }
+
+    /** البابُ نفسُه لا الفحصُ الذي قبله: الإيقافُ يُكتب بعد أن حُجز السؤال */
+    public function test_إيقافٌ_بعد_حجز_السؤال_يمنعه_عند_باب_النداء_ولا_يستهلكه(): void
+    {
+        $this->hired();
+        $p = Plans::propose($this->lead, (string) $this->alpha->id, 'الرفوف تكاد تفرغ')['plan'];
+        $this->replies = [['playbook' => ['reorder']]];
+        $on = true;
+        \App\Models\AuditEntry::created(function ($a) use (&$on, $p) {
+            if (! $on || (string) $a->record_id !== (string) $p->id) return;
+            $on = false;
+            $this->assertNotNull($p->fresh()->model_asked_at);
+            $this->assertTrue(HoldBook::place($this->owner, 'everything', 'توقفوا')['ok']);
+        });
+        $this->assertFalse(Plans::askModel($this->lead->fresh(), $p)['ok']);
+        $this->assertFalse($on, 'لم يُكتب الإيقاف في وسطه');
+        $this->assertSame([], $this->sent);
+        $this->assertNull($p->fresh()->model_asked_at);
+    }
+
+    public function test_سؤالٌ_لم_يُفتح_له_اتصالٌ_لا_يُستهلك(): void
+    {
+        $this->hired();
+        $p = Plans::propose($this->lead, (string) $this->alpha->id, 'الرفوف تكاد تفرغ')['plan'];
+        \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory);
+        \Illuminate\Support\Facades\Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 7: Failed to connect to gateway'));
+        $this->assertFalse(Plans::askModel($this->lead->fresh(), $p)['ok']);
+        $this->assertSame('released', AiUsageEvent::query()->sole()->status);
+        $this->assertNull($p->fresh()->model_asked_at);
+    }
+
+    public function test_إضافةُ_موظفٍ_آخرَ_لا_تحذف_عملَ_من_لا_يُختار(): void
+    {
+        $old = $this->hired(['level' => 3, 'cadence' => 'weekly']);
+        $new = $this->hired(['level' => 3, 'cadence' => 'weekly', 'name' => 'ليلى']);
+        $f = Flow::create(['name' => 'مسار', 'module' => 'clients', 'event' => 'created', 'enabled' => true, 'created_by' => (string) $this->boss->id,
+            'actions' => [['type' => 'digital', 'by' => (string) $this->boss->id, 'deployment' => $old->id, 'text' => 'القديم']]]);
+        DB::table('ai_deployment_versions')->where('id', $old->version_id)->update(['level' => 2]);
+        $this->actingAs($this->owner->fresh())->identityConfirmed();
+        $form = ['name' => 'مسار', 'm' => 'clients', 'event' => 'created', 'a_digital_shown' => 1];
+        $texts = fn () => array_column((array) $f->fresh()->actions, 'text');
+
+        $this->put(route('flows.update', $f->id), ['a_digital' => 1, 'a_digital_who' => $new->id, 'a_digital_text' => 'الجديد'] + $form)->assertSessionHas('ok', fn (string $s) => str_contains($s, 'لا يعمل الآن'));
+        $this->assertSame(['الجديد', 'القديم'], $texts());
+        // وإن عاد القديمُ يُختار فلأحدهما خانةٌ والآخرُ يُعرض، ولا يُحذف بحفظ الأول
+        DB::table('ai_deployment_versions')->where('id', $old->version_id)->update(['level' => 3]);
+        session()->forget('ok');
+        $this->get(route('flows.edit', $f->id))->assertSee('value="الجديد"', false)->assertSee('القديم')->assertDontSee('لا يعمل الآن');
+        $this->put(route('flows.update', $f->id), ['a_digital' => 1, 'a_digital_who' => $new->id, 'a_digital_text' => 'الجديد'] + $form);
+        $this->assertSame(['الجديد', 'القديم'], $texts());
+        $this->put(route('flows.update', $f->id), $form);
+        $this->assertSame(['القديم'], $texts());
+    }
 }

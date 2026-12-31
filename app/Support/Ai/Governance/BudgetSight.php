@@ -48,7 +48,7 @@ final class BudgetSight
         return match ($type) {
             // سقفُ مهمّةٍ يقول إنها بيد موظفٍ رقميّ: فلمن يرى مسؤولَها
             'order' => Board::hides($u, null) ? [] : array_fill_keys(array_map(strval(...), array_keys(Drafts::tasks($u, $ids))), true),
-            'office' => array_fill_keys(Offices::visible($u)->pluck('id')->map(strval(...))->all(), true),
+            'office' => array_fill_keys(Offices::known($u, $ids), true),
             'research' => array_fill_keys(PlanPage::plans($u)->pluck('id')->map(strval(...))->all(), true),
             'company' => $mine === null ? null : array_fill_keys(array_map(strval(...), $mine), true),
             'user' => $mine === null ? null : self::people($u, $ids, array_map(strval(...), $mine)),

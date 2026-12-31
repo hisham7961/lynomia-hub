@@ -182,8 +182,8 @@ final class Plans
         $gc = GovernedCompletion::open($profile, ['request_id' => $p->id, 'company_id' => (string) $p->company_id] + $auth['gov'], ['feature' => AiPurposes::WORKFORCE, 'max_calls' => 1, 'max_output' => self::MODEL_OUTPUT])
             ->forCompany((string) $p->company_id)->carrying(Sensitivity::of('tasks', 'title', 'desc'));
         $res = AuditorAi::ask($gc, $system, [$p->request], 'playbook', self::MAX_REQUEST);
-        // لم يُرسل شيء (إيقافٌ أو سقفٌ سبقه)؟ يبقى السؤالُ له
-        if (! $res['ok'] && $gc->calls() === 0) AiPlan::query()->whereKey($p->id)->update(['model_asked_at' => null]);
+        // لم يُرسل شيء (إيقافٌ أو سقفٌ سبقه، أو لم يُفتح اتصال)؟ يبقى السؤالُ له
+        if (! $res['ok'] && ! Money::called($p->id)) AiPlan::query()->whereKey($p->id)->update(['model_asked_at' => null]);
         if (! $res['ok']) return ['ok' => false, 'why' => 'لم يُجب النموذج. اختر الكتيّب بنفسك'];
         $key = $res['json']['playbook'][0] ?? null;
         if (count($res['json']['playbook']) !== 1 || ! is_string($key) || ! isset($may[$key])) return ['ok' => false, 'why' => 'لم يجد النموذج كتيّباً يناسبه. اختر بنفسك'];

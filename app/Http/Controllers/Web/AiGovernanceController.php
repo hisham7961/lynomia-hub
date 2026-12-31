@@ -78,7 +78,7 @@ class AiGovernanceController extends Controller
         if ($resp = $this->gateWrite()) return $resp;
 
         $data = $r->validate([
-            'key'                   => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/', 'not_regex:/^order-/',
+            'key'                   => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/',
                                         'unique:ai_policies,key'],
             'label'                 => ['required', 'string', 'max:191'],
             'effect'                => ['required', 'in:' . implode(',', AiPolicy::EFFECTS)],
@@ -204,19 +204,28 @@ class AiGovernanceController extends Controller
             ->with('ok', 'أُضيفت الميزانيّة «' . $b->label . '».');
     }
 
-    public function toggleBudget(AiBudget $budget)
+    /** الحقُّ والتأكيدُ قبل البحث، والمحجوبُ والمعدومُ جوابٌ واحد: فلا يُربط السجلُّ في المسار */
+    private static function seen(string $id): AiBudget
+    {
+        $b = AiBudget::query()->find($id);
+        abort_if($b === null || ! BudgetSight::sees(auth()->user(), $b), 404);
+
+        return $b;
+    }
+
+    public function toggleBudget(string $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
-        abort_unless(BudgetSight::sees(auth()->user(), $budget), 404);
+        $budget = self::seen($budget);
         $budget->update(['enabled' => ! $budget->enabled]);
 
         return back()->with('ok', $budget->enabled ? 'فُعِّلت الميزانيّة.' : 'عُطِّلت الميزانيّة.');
     }
 
-    public function destroyBudget(AiBudget $budget)
+    public function destroyBudget(string $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
-        abort_unless(BudgetSight::sees(auth()->user(), $budget), 404);
+        $budget = self::seen($budget);
         $label = (string) $budget->label;
         $budget->delete();
 
