@@ -80,7 +80,7 @@ class HubBackup extends Command
         // الكيانُ القانونيّ: ربطُه وحقائقُه بتاريخها ومن أُعطي الوصولَ إليه. كتبها إنسانٌ وتحقّق منها آخر
         'legal_entities', 'legal_entity_companies', 'legal_entity_facts', 'legal_entity_grants', 'legal_case_costs', 'legal_dividend_payments',
         // المجموعةُ وأعضاؤها بتواريخهم: حكمُ إنسانٍ بالسيطرة لا يُشتقّ
-        'company_groups', 'company_group_members', 'company_group_setups', 'company_group_entries', 'company_group_runs', 'intercompany_contacts', 'intercompany_arrangements', 'strategic_capital_options',
+        'company_groups', 'company_group_members', 'company_group_setups', 'company_group_entries', 'company_group_runs', 'intercompany_contacts', 'intercompany_arrangements', 'strategic_capital_options', 'entity_taxes', 'entity_tax_records',
         'webauthn_credentials', 'user_devices', 'asset_custody', 'record_identifiers', 'identity_lookups',
         // (الطور F · WP-F.1) المحطاتُ وتاريخُ إسنادها — `stations` وحدةُ سجلٍّ فتُغطَّى
         // ضمناً، لكنها هنا صراحةً؛ و`station_assignments` سجلُّ حركاتٍ ليس وحدةً فيلزم

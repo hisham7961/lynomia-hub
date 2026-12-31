@@ -84,6 +84,7 @@ final class Exceptions
         ],
         'أيّامٌ وأسماءُ من وقّع من جدول الإقفال، لا مبلغَ فيها ولا حقلَ وحدة' => ['closing.index', 'mobile.ops.closing'],
         'أعضاءُ المجموعة بأيّامهم من جدولها، واسمُ الشركة محجوبٌ بحقله (`Groups::names`)' => ['companygroups.index', 'companygroups.show', 'intercompany.index'],
+        'ما كُتب عن ضرائب الكيان في جدوله، ورصيدُها من مرآة أودو (`TaxDesk::denied`)' => ['entitytaxes.index'],
         'أرقامُ القوائم من مرآة أودو وحدَها، والنِّسبُ من سجلِّ الملّاك، لا من حقول الوحدات (`Statement::denied`)' => ['companygroups.statement', 'companygroups.run', 'companygroups.setup', 'companygroups.entries', 'mobile.ops.groups', 'mobile.ops.groups.run'],
         'من مرآة أودو وحدَها، لا من حقول الوحدات، وبابُها حقُّ المبالغ والكميّات (`MirrorScope`)' => [
             'companysales.classes', 'companybooks.export', 'companycustomers.index', 'companycustomers.records', 'companystock.index',
@@ -113,6 +114,7 @@ final class Exceptions
         'mobile.ops.groups.run' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance']],
         'companygroups.setup' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance', 'fin.partner', 'clients.name']],
         'companygroups.entries' => ['قوائمُ المجموعة كلُّ حسابات أعضائها: لمن يرى المبالغَ والضريبةَ والأرصدة', ['fin.total', 'fin.amount', 'fin.tax', 'banks.balance', 'fin.partner', 'clients.name']],
+        'entitytaxes.index' => ['مبالغُ الضريبة لمن يراها في المستندات', ['fin.total', 'fin.amount', 'fin.tax']],
         'costs.index' => ['ربحيّةُ المشاريع كلُّها من تكلفتها وميزانيّتها', ['projects.cost', 'projects.budget']],
         'servicecosts' => ['تكلفةُ الخدمات من تكلفة مشاريعها', ['projects.cost', 'projects.budget']],
         'custody.category' => ['صفحةُ صنفٍ واحد، والصنفُ هو النوع', ['assets.type']],

@@ -68,7 +68,7 @@ final class PremierWorld
     use MirrorFixture, Story;
 
     /** أبوابُها، وحصّتُها في المسح وحدَها */
-    public const DOORS = '/^(law|companygroups|intercompany|capital|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
+    public const DOORS = '/^(law|companygroups|intercompany|capital|entitytaxes|pricing|closing|company(sales|books|outlook|customers|stock|changes)|strategy|market|markets|presence|processes|value|compliance|reportcenter|sources\.(quality|months)|ai\.workforce|connect|mobile\.ops\.(law|groups|closing|exchange_rates|connect|books|changes|sources|sales|outlook|stock|customers|plans|reports|workforce|compliance|continuity|strategy))\b/';
 
     private function __construct(protected User $owner) {}
 
@@ -249,7 +249,13 @@ final class PremierWorld
         $goal = \App\Models\Objective::query()->where('company_id', $co)->orderBy('id')->value('id');
         \App\Support\Insights\Strategy\Capital\CapitalDesk::write($reader, $co, ['act' => 'start', 'title' => 'مخزنٌ ثانٍ', 'need' => '9300', 'yearly_return' => '3100', 'currency' => 'KWD', 'basis' => 'quoted', 'source' => 'عرضُ المقاول', 'on' => $goal === null ? '' : "okrs:$goal"]);
 
+        CompanyFeatures::set($owner, \App\Support\Law\Tax\TaxDesk::FEATURE, $co, true, 'مسح');
+        $entity = LegalEntity::query()->where('registration_no', '77')->orderBy('id')->firstOrFail();
+        $tax = \App\Support\Law\Tax\TaxDesk::open($owner, $entity, ['name' => 'ضريبةُ الدخل', 'authority' => 'إدارةُ الضريبة', 'currency' => 'KWD'], []);
+        foreach (['due' => '8431', 'paid' => '2217'] as $kind => $v) \App\Support\Law\Tax\TaxDesk::record($owner, $entity, (string) $tax->id, ['kind' => $kind, 'from' => '2026-01-01', 'to' => '2026-03-31', 'on' => '2026-04-30', 'amount' => $v, 'source' => 'إيصال'], [$co]);
+
         return [
+            'entitytaxes.index' => ["/entity-taxes?entity={$entity->id}&month=2026-06"],
             'capital.index' => ["/capital?company=$co&available=9000"],
             'intercompany.index' => ["/intercompany?company=$co&from=2026-05&to=2026-08"],
             'companygroups.index' => ['/company-groups'], 'companygroups.show' => ["/company-groups/{$group->id}"],

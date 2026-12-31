@@ -125,6 +125,7 @@ class InformationArchitecture
 
             // sources.quality → SourceQualityController@index: للمالك كلُّ مربوطة، ولغيره ما يقرأ أرقامَه
             'period_closing'     => fn ($u) => $u instanceof \App\Models\User && (hub_is_owner($u) || \App\Support\Finance\Closing\Closings::companies($u) !== []),
+            'entity_taxes'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Law\Tax\TaxDesk::companies($u) !== [],
             'intercompany'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Law\EntityScope::byCompany($u) && count(\App\Support\Group\Arrangements::reach($u)) > 1,
             'company_groups'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Group\Groups::offers($u),
             'source_quality'     => fn ($u) => $u instanceof \App\Models\User && \App\Support\Sources\MirrorScope::denied($u) === null
