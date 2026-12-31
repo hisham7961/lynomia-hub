@@ -80,9 +80,9 @@ final class ApprovingWrite
         if (self::approves($m)) self::ask();
     }
 
-    /** السؤالُ نفسُه، لمن يعتمد بلا حالةٍ تُكتب في سجلّه */
-    public static function ask(): void
+    /** السؤالُ نفسُه، لمن يعتمد بلا حالةٍ تُكتب في سجلّه @param bool $always اعتمادٌ رسميٌّ يسأل ولو أُطفئ الإعداد */
+    public static function ask(bool $always = false): void
     {
-        if (StepUp::forApprovals()) StepUp::demand(self::PURPOSE);
+        if ($always || StepUp::forApprovals()) StepUp::demand(self::PURPOSE);
     }
 }

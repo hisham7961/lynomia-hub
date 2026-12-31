@@ -277,6 +277,12 @@ final class ApprovalLife
         return $last;
     }
 
+    /** يُطوى بلا قرار لأن سجلَّه تغيّر أو ذهب: يناديه مكتبُ السجلّ وهو يمسك قفلَه @param self::SUPERSEDED|self::WITHDRAWN $as */
+    public static function fold(Approval $a, string $as, string $why): void
+    {
+        if ($a->isPending()) self::close($a, $as, self::whoever(), $why);
+    }
+
     // ── استرجاعُ القرار ──
 
     public static function takeBack(string $id, User $by, ?string $reason): ApprovalResult

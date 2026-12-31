@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Platform\Modules\FieldMask;
@@ -92,6 +93,8 @@ final class ExpiryRadar
                         ->whereBetween(\Illuminate\Support\Facades\DB::raw("DATE(`{$f['col']}`)"), [now()->subDays(hub_radar_lookback())->toDateString(), $acol ? $wide : $limit]);
                     // بلا مستخدمٍ لا ترشيح (سياقٌ نظاميّ)؛ ومعه **دائماً** — لا بشرط
                     if ($user) $q = hub_scope($q, $mk, $user);
+                    // والرادارُ يُرسل بالبريد ويُقرأ في موجزٍ يكتبه نموذج: لا تُذكر فيه ورقةٌ سريةٌ مهنياً لأحد
+                    if ($mk === 'files') $q = DocumentPolicy::outward($q, 'documents');
                     // التزامُ شركةٍ تُحسب حالتُها من الدليل يدخل بموعده المحسوب (`judged`)، لا بموعدٍ جُدّد وبقي مكتوباً
                     if (isset(DutyBook::SOURCES[$mk]) && $f['key'] === 'due') {
                         $q = DutyBook::unjudged($q, $mk, $user);
@@ -290,7 +293,7 @@ final class ExpiryRadar
                  * البشريّةُ ولا يراها صاحبُها** — وهي الشكوى نفسُها التي وُضع هذا
                  * المسحُ لإغلاقها. والقصُّ النهائيُّ يقع في `hub_expiry` كما لها.
                  */
-                $docs = \App\Models\Attachment::whereNull('deleted_at')
+                $docs = DocumentPolicy::outward(\App\Models\Attachment::whereNull('deleted_at'), 'attachments')
                     ->where('module', 'hr')->whereIn('record_id', $emps->pluck('id')->all())
                     ->whereNotNull('expires_at')
                     ->whereBetween('expires_at', [now()->subDays(hub_radar_lookback())->toDateString(),

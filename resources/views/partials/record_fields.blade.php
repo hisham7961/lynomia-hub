@@ -78,7 +78,7 @@
     <details class="nilf">
         <summary>حقولٌ بلا قيمة <span class="bdg g">{{ count($rfNil) }}</span></summary>
         <div class="nilf-list">@foreach ($rfNil as $l)<span>{{ $l }}</span>@endforeach
-            @if (hub_can($rfU, $module, 'e') && ! $row->trashed())<a class="btn ghost xs" href="{{ route('m.edit', [$module, $row->id]) }}">أكملها</a>@endif
+            @if (hub_can($rfU, $module, 'e') && ! $row->trashed() && ! \App\Support\Platform\Modules\RecordDesk::settled($module, $row))<a class="btn ghost xs" href="{{ route('m.edit', [$module, $row->id]) }}">أكملها</a>@endif
         </div>
     </details>
 @endif

@@ -33,7 +33,7 @@ final class BrainFiles
     {
         $out = [];
         if (self::on()) {
-            foreach (Attachment::query()->where('module', $module)->where('record_id', '!=', null)
+            foreach (DocumentPolicy::outward(Attachment::query(), 'attachments')->where('module', $module)->where('record_id', '!=', null)
                 ->where(fn ($w) => $w->whereNull('av_status')->orWhere('av_status', '!=', 'infected'))->orderBy('created_at')->orderBy('id')->get() as $a) {
                 if ($a instanceof Attachment && self::open($a)) $out[(string) $a->record_id][] = $a;
             }
@@ -64,7 +64,7 @@ final class BrainFiles
     {
         if ($hits === [] || ! self::on()) return [];
         $id = fn (array $h) => substr($h['field'], strlen(self::PREFIX));
-        $files = Attachment::query()->whereIn('id', array_values(array_unique(array_map($id, $hits))))->where('module', $module)
+        $files = DocumentPolicy::outward(Attachment::query(), 'attachments')->whereIn('id', array_values(array_unique(array_map($id, $hits))))->where('module', $module)
             ->where(fn ($w) => $w->whereNull('av_status')->orWhere('av_status', '!=', 'infected'))->orderBy('id')->get();
         $ok = [];
         foreach (DocumentPolicy::filterListable($u, $files) as $a) {

@@ -14,6 +14,7 @@ use App\Models\FinDocument;
 use App\Models\Project;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Str;
 
@@ -212,7 +213,7 @@ class ClientPortalData
      */
     protected static function clientDocs(array $ids)
     {
-        return Document::visibleToClient($ids)->whereNull('deleted_at')
+        return DocumentPolicy::outward(Document::visibleToClient($ids), 'documents')->whereNull('deleted_at')
             ->where(fn ($w) => $w->where('secrecy', '!=', self::CLIENT_BLOCKED_SECRECY)
                 ->orWhereNull('secrecy'));
     }
@@ -253,7 +254,7 @@ class ClientPortalData
      */
     public static function documentAttachment(string $docId): ?Attachment
     {
-        return Attachment::where('module', 'files')->where('record_id', $docId)
+        return DocumentPolicy::outward(Attachment::where('module', 'files'), 'attachments')->where('record_id', $docId)
             ->whereNull('deleted_at')->orderBy('sort')->orderBy('id')->first();
     }
 
@@ -270,9 +271,9 @@ class ClientPortalData
             fn ($v) => $v !== ''));
         if (! $ids) return [];
 
-        $withAtt = Attachment::whereIn('record_id', $ids)->where('module', 'files')
+        $withAtt = DocumentPolicy::outward(Attachment::whereIn('record_id', $ids), 'attachments')->where('module', 'files')
             ->whereNull('deleted_at')->orderBy('record_id')->pluck('record_id');
-        $withField = Document::whereIn('id', $ids)->whereNotNull('att_id')->where('att_id', '!=', '')
+        $withField = DocumentPolicy::outward(Document::whereIn('id', $ids), 'documents')->whereNotNull('att_id')->where('att_id', '!=', '')
             ->orderBy('id')->pluck('id');
 
         return array_values(array_unique(array_map('strval',

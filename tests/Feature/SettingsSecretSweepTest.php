@@ -237,6 +237,7 @@ class SettingsSecretSweepTest extends TestCase
             "ميزانيةُ الشاشة نمت مع عدد الصفوف: {$ten} (عشرة) ⇐ {$all} (كلُّها) — استعلامٌ لكل مفتاح");
         $this->assertLessThanOrEqual($empty + 3, $all,
             "كلفةُ التاريخ فوق ثلاثة استعلاماتٍ ثابتة: {$empty} ⇐ {$all}");
-        $this->assertLessThan(40, $all, "شاشةُ الإعدادات صارت {$all} استعلاماً");
+        // و٤١ بعد الملفّ القانوني: القائمةُ تسأل مرّةً في كلِّ طلبٍ أيُّ الشركات فُعِّلت لها وحداتُه
+        $this->assertLessThan(41, $all, "شاشةُ الإعدادات صارت {$all} استعلاماً");
     }
 }

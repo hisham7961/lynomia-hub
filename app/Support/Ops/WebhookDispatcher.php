@@ -7,6 +7,7 @@ use App\Models\WebhookDelivery;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Redactor;
 
 /**
@@ -38,7 +39,8 @@ class WebhookDispatcher
             // الحدث الدلالي مُسمّى بنطاقه أصلاً (`invoice.paid`) فلا يُسبق باسم الوحدة،
             // والخام يبقى `module.event` كما كان — فاشتراكات الويبهوكس القائمة لا تتأثر.
             $name = str_contains($event, '.') ? $event : $module . '.' . $event;
-            $hooks = $hooks->filter(fn ($h) => $h->wants($name));
+            // ووحدةٌ خاصّةٌ (المحاضر) لا تخرج إلى اشتراكٍ عامٍّ كُتب قبلها: يصلها من يسمّيها
+            $hooks = $hooks->filter(fn ($h) => $h->wants($name, ModuleGate::isPrivate($module)));
             if ($hooks->isEmpty()) return;
 
             $payload = json_encode(self::payload($event, $module, $m, $statusTo),

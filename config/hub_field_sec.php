@@ -30,4 +30,10 @@ return [
     // البنوك: الحسابُ ورصيدُه (11.5 — IBAN هويّةُ تحويلٍ ورصيدٌ نقديٌّ حسّاس)
     'banks' => ['iban', 'balance'],
 
+    // القضايا: ما طُولب به وعملتُه، ومعهما كلفةُ القضية في صفحتها (App\Support\Law\CaseCosts)
+    'cases' => ['claimed', 'currency'],
+
+    // المحاضر: ما وُزّع من أرباحٍ وعملتُه، ومعهما نصيبُ كلِّ مالكٍ وما دُفع له (App\Support\Law\Dividends)
+    'acts' => ['amount', 'currency'],
+
 ];

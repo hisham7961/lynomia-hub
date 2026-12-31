@@ -3,9 +3,14 @@
 namespace App\Http\Controllers\Web;
 
 use App\Support\Access\CompanyAuthority;
+use App\Models\Document;
 use App\Support\Access\RecordReads;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\FieldMask;
+use App\Support\Platform\Modules\ModuleGate;
+use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\Modules\VersionRestore;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\CommentController;
@@ -22,6 +27,7 @@ class ModuleController extends Controller
         $def = hub_mod($module);
         abort_if(! $def || $module === 'users', 404);           // users لها صفحتها الإدارية الخاصة
         CompanyAuthority::demand(auth()->user(), $module, $op);
+        abort_unless(ModuleGate::isOn(auth()->user(), $module), 404, 'هذه الوحدة غير مفعَّلة لأي من شركاتك');
 
         // Permissions 360 · 12.1 — أسطولُ النقاطِ الطرفيّة بوّابتُه واحدة: بابُ الوحدةِ
         // العامُّ يشترط ما يشترطه المركزُ نفسُه (مالك/secOps)، فلا يلتفُّ `endpoints:v`
@@ -357,6 +363,7 @@ class ModuleController extends Controller
     {
         [$def, $class] = $this->resolve($module, 'v');
         $row = $this->findScoped($class, $module, $id, 'with');
+        if ($row instanceof Document) Privilege::opened($row);
         [, $labels] = $this->columnsAndLabels($def, [$row], all: true);
 
         // الأسرار لا تُزرع في HTML — تُكشف عبر revealSecret ويُسجَّل «عرض حساس»
@@ -450,6 +457,7 @@ class ModuleController extends Controller
     {
         [$def, $class] = $this->resolve($module, 'e');
         $row = $this->findScoped($class, $module, $id);
+        if (RecordDesk::settled($module, $row)) return redirect()->route('m.show', [$module, $id])->with('warn', RecordDesk::blind($module) ? 'حالُ هذا السجلِّ محجوبةٌ عن حسابك، فيعدّله من يراها.' : 'هذا السجلُّ «' . $row->{hub_status_col($module)} . '»، فلا يُعدّل.');
 
         // **قفلُ التحريرِ اللّيّن** (DI-09): فتحُ النموذجِ يأخذ القفلَ أو يجدّده؛ وإن كان
         // غيرُك يحرّره الآن فشريطُ تنبيهٍ لا منع — `_version` في update() يصون التعديل.
@@ -906,6 +914,12 @@ class ModuleController extends Controller
             : null;
     }
 
+    /** ما يخرج من النظام من سجلّات هذه الوحدة: لا ورقةَ سريةً مهنياً في ملفٍّ، ولو كان الطالبُ يقرؤها */
+    private function leaving(string $module, $q)
+    {
+        return $module === Document::MODULE ? DocumentPolicy::outward($q, 'documents') : $q;
+    }
+
     /** تصدير CSV بنفس فلاتر القائمة الحالية (BOM ليقرأ Excel العربية) */
     public function export(Request $r, string $module)
     {
@@ -913,7 +927,7 @@ class ModuleController extends Controller
         $def['key'] = $module;
 
         $trash = false; $filters = [];
-        $rows = $this->buildQuery($r, $def, $class, $trash, $filters)
+        $rows = $this->leaving($module, $this->buildQuery($r, $def, $class, $trash, $filters))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(5000)->get();
 
         if ($resp = $this->exportBelt($module, $rows->count(), 'سجل (CSV)', $def)) return $resp;
@@ -961,7 +975,7 @@ class ModuleController extends Controller
         if ($do === 'export') {
             [$def, $class] = $this->resolve($module, 'v');
             $def['key'] = $module;
-            $rows = hub_scope($class::query(), $module)->whereIn('id', $ids)
+            $rows = $this->leaving($module, hub_scope($class::query(), $module))->whereIn('id', $ids)
                 ->orderByDesc('created_at')->orderByDesc('id')->get();
             // نفسُ حزام export(): تجميدُ الطوارئ وعتبةُ التصعيد ووسمُ التدقيق —
             // «تصدير المحدد» تصديرٌ كاملٌ لا استثناءَ له من المفتاح
@@ -1169,6 +1183,7 @@ class ModuleController extends Controller
      */
     public function applyApprovedPayload(array $def, string $module, Model $m, array $payload): bool
     {
+        RecordDesk::guard($module, (string) $m->getKey(), $payload);
         $req = Request::create('/', 'POST', $payload);
         $this->fill($def, $req, $m, array_keys($payload));
         // لا يُقال «نُفّذ» وشيءٌ لم يُنفَّذ: حمولةٌ تطابق الحاضر تُحفظ بلا أثر

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Documents\Sealing\KeptFile;
 
 /**
@@ -177,6 +178,7 @@ class AttachmentService
         if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
         $abs = KeptFile::toServe($abs, $a->checksum);   // قبل العدّ والقيد: ما لا يُفتح، أو ليس هو، لم يُنزَّل
+        Privilege::opened($a);   // أثرُ السريِّ مهنياً قبل أن يُعطى، ولا يُبتلع فشلُه
 
         $a->increment('downloads');
         DB::table('download_log')->insert([
@@ -227,6 +229,7 @@ class AttachmentService
         if (! is_file($abs)) \App\Support\Insights\Duties\Proof::lost($a);   // دليلٌ لا يُفتح لم يعد دليلاً
         abort_unless(is_file($abs), 404, 'الملف غير موجود على القرص');
         $abs = KeptFile::toServe($abs, $a->checksum);
+        Privilege::opened($a);
 
         DB::table('download_log')->insert([
             'attachment_id' => $a->id, 'user_id' => auth()->id(),
@@ -309,7 +312,7 @@ class AttachmentService
         $a->delete();
         if ($a->expires_at) hub_expiry_bust();
 
-        hub_audit('حذف مرفق', $a->module, $a->record_id, (string) $a->original_name);
+        hub_audit('حذف مرفق', ...Privilege::trail($a));
     }
 
     /**
@@ -318,6 +321,7 @@ class AttachmentService
      */
     public static function auditClassifiedAccess(Attachment $a): void
     {
+        if (DocumentPolicy::privileged($a)) return;   // أثرُه في `Privilege::opened` بلا اسم
         try {
             $def = hub_mod((string) $a->module);
             if (! $def) return;

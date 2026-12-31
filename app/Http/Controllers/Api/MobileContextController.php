@@ -354,7 +354,7 @@ class MobileContextController extends Controller
         $reads = hub_flag($user, 'audit') ? \App\Support\Access\RecordReads::modules() : [];
         foreach (hub_modules() as $key => $def) {
             if ($isClient && ! \App\Http\Middleware\MobilePortalGuard::clientModuleAllowed($key)) continue;
-            if (! hub_can($user, $key, 'v')) continue;
+            if (! hub_can($user, $key, 'v') || ! \App\Support\Platform\Modules\ModuleGate::isOn($user, $key)) continue;
 
             $fields = [];
             foreach (hub_visible_fields($user, $key, $def) as $f) {

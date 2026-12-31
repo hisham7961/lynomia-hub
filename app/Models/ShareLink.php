@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Documents\Privilege;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 
@@ -24,5 +25,14 @@ class ShareLink extends Model
     public function isDead(): bool
     {
         return $this->revoked || ($this->expires_at && now()->gt($this->expires_at));
+    }
+
+    /** بصمةُ الملف الذي يحمله الرابط، وتُحفظ إن لم تكن محفوظة */
+    public function summed(): ?string
+    {
+        if (! hub_has_col('share_links', 'checksum')) return null;   // نُشر ولم يُرحَّل بعد
+        if ($this->checksum === null && ($sum = Privilege::sum($this->path)) !== null) $this->update(['checksum' => $sum]);
+
+        return $this->checksum;
     }
 }

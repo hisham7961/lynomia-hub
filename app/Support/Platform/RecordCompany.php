@@ -2,6 +2,8 @@
 
 namespace App\Support\Platform;
 
+use App\Models\User;
+use App\Support\Platform\Modules\ModuleGate;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +43,35 @@ final class RecordCompany
         }
 
         return hub_company_from_parent($module, $record);
+    }
+
+    /**
+     * ما صار منها خارج ما يقرؤه هذا الحساب: لشركةٍ ليست من شركاته، أو أُطفئت فيها قدرةُ الوحدة. وما لا شركةَ معروفةً له ليس منها، ولا ما كتبه هو أو طلبه.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, true>
+     */
+    public static function strayed(User $u, string $module, array $ids): array
+    {
+        [$mine, $on, $ids] = [hub_company_ids($u), ModuleGate::companies($module), array_values(array_unique($ids))];
+        $table = (string) (hub_mod($module)['table'] ?? '');
+        if ($table === '' || ! SchemaCache::hasTable($table)) return [];
+        // طلبٌ على سجلٍّ أُطفئت قدرتُه يسمّيه
+        $shut = $module !== 'approvals' ? [] : array_diff(DB::table($table)->whereIn('id', $ids)->orderBy('id')->pluck('id')->map('strval')->all(),
+            ModuleGate::requests(DB::table($table), $u)->whereIn('approvals.id', $ids)->orderBy('approvals.id')->pluck('approvals.id')->map('strval')->all());
+        $gone = [];
+        foreach ($shut as $id) $gone[(string) $id] = true;
+        if ($mine === null && $on === null) return $gone;
+        $out = fn ($w, string $col) => $w->whereNotNull($col)->where(fn ($x) => $x->when($mine !== null, fn ($y) => $y->orWhereNotIn($col, $mine))->when($on !== null, fn ($y) => $y->orWhereNotIn($col, $on)));
+        $q = DB::table($table)->whereIn('id', $ids);
+        if ($on === null) foreach (['created_by', ...($module === 'approvals' ? ['requested_by'] : [])] as $c) if (SchemaCache::hasColumn($table, $c)) $q->where(fn ($w) => $w->whereNull($c)->orWhere($c, '!=', $u->id));
+        if ($col = hub_company_col($module)) $out($q, $col);
+        elseif ($via = hub_company_via($module)) $q->whereIn($via['col'], $out(DB::table($via['table'])->select('id'), $via['ref']));
+        else return $gone;
+
+        foreach ($q->orderBy('id')->pluck('id') as $id) $gone[(string) $id] = true;
+
+        return $gone;
     }
 
     /** الحسابُ شركاتُه في `companies` (و`company_id` فيه عمودٌ متروك): الواحدةُ هي، وعدّةٌ فالمفتوحةُ إن كانت منها، ومن يرى الكلَّ فلا شركةَ له */
@@ -114,5 +145,13 @@ final class RecordCompany
             'krs' => [['objective_id', 'objectives', 'company_id'], ['project_id', 'projects', 'company_id'], ['client_id', 'clients', 'company_id']],
             default => [['project_id', 'projects', 'company_id'], ['client_id', 'clients', 'company_id']],
         }];
+    }
+
+    /** أقائمٌ هذا السجل، ومن هذه الشركة أو بلا شركة؟ لما يشير إليه سجلٌّ من سجلاتها */
+    public static function admits(string $module, string $id, string $company): bool
+    {
+        $row = DB::table((string) hub_mod($module)['table'])->whereNull('deleted_at')->where('id', $id)->get()->get(0);
+
+        return $row !== null && in_array(self::of($module, $row), [null, $company], true);
     }
 }

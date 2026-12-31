@@ -46,12 +46,18 @@ abstract class KeptWatch extends CaseWatch
         if (count($all) === count($one) + 1) $one = $all;
         elseif (($rest = count($all) - count($one)) > 0) {
             $one[self::MORE] = ['title' => 'و' . \App\Support\Platform\Counted::of($rest, 'case') . ' أخرى تحتاج عملاً', 'subject' => null, 'body' => 'القائمةُ كاملةً في الشاشة.', 'severity' => 'medium',
-                'link' => route('compliance.board', ['company' => $companyId], false)];
+                'link' => $this->list($companyId)];
         }
 
         $one = array_map(fn (array $c) => array_diff_key($c, ['rank' => 1, 'owner_id' => 1]) + (isset($c['record_id']) ? ['recipients' => $this->told($c, $companyId)] : []), $one);
 
         return ['raise' => $one, 'hold' => array_keys($one), 'still' => array_keys($all)];
+    }
+
+    /** الشاشةُ التي فيها البقيّة */
+    protected function list(string $companyId): string
+    {
+        return route('compliance.board', ['company' => $companyId], false);
     }
 
     protected function readers(string $companyId): array
