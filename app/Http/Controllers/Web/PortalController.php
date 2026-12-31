@@ -395,7 +395,7 @@ class PortalController extends Controller
             // موافقات بانتظاري: أنا المعتمد أو ضمن سلسلة الاعتماد، ولم تُحسم
             $out['approvals'] = ! hub_can($u, 'approvals', 'v') ? collect()
                 : hub_scope(DB::table('approvals')->whereNull('deleted_at'), 'approvals')
-                ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $userId))
+                ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalChain::waitingOn($q, (string) $userId, $selfCustody && hub_is_owner($u)))
                 ->tap(fn ($q) => \App\Support\Platform\Approvals\ApprovalLife::alive($q))
                 ->tap(fn ($q) => hub_open_scope($q, 'status', ['موافق', 'موافقة', 'معتمد', 'معتمدة']))
                 ->orderByRaw('due IS NULL, due')->limit(8)

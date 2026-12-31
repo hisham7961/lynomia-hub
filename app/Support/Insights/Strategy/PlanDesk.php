@@ -17,6 +17,7 @@ use App\Models\Strategy\PlanPart;
 use App\Models\Strategy\PlanVersion;
 use App\Models\Strategy\Point;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -219,6 +220,7 @@ final class PlanDesk
 
                 return $v;
             }
+            abort_if(($no = PlanAccess::whyNotApprove($u, $v)) !== null, 403, (string) $no);
             self::refuse($seen !== null && ! hash_equals(PlanPrint::of($v), $seen), 'تغيّرت النسخةُ بعد أن فتحتها. اقرأها كما هي الآن ثم اعتمدها.');
             // بقفلٍ في الخطوتين: القراءةُ المقفلة ترى ما ثُبِّت الآن، والاستعلامُ المتداخل بلا قفلٍ يقرأ لقطةً قد تسبقه
             $running = Plan::query()->where('company_id', $p->company_id)->where('state', 'in_force')->where('id', '!=', $p->id)->orderBy('id')->lockForUpdate()->pluck('id');
@@ -351,9 +353,16 @@ final class PlanDesk
             && hub_flag($u, 'approve') && (hub_is_owner($u) || (string) $one->asked_by !== (string) $u->id);
     }
 
+    /** ما يمنع من يجيب من **إنشائه**: حسابُه وحسابُ من طلبه لشخصٍ واحد. وله أن يرفض */
+    public static function whyNotCreate(User $u, InitiativeProject $one): ?string
+    {
+        return ($k = TwoPeople::oneOf($u, [(string) $one->asked_by])) === null ? null : ApprovalWords::of($k);
+    }
+
+    /** أيُنشئه لو أجاب بنعم؟ من لا ينشئه يُقال له ذلك قبل أن يُسأل عن هويّته */
     public static function mayAnswer(User $u, Plan $p, string $key): bool
     {
-        return ($one = self::projectOf($p, $key)) !== null && self::mayCreateProject($u, $p, $one);
+        return ($one = self::projectOf($p, $key)) !== null && self::mayCreateProject($u, $p, $one) && self::whyNotCreate($u, $one) === null;
     }
 
     public static function answer(User $u, Plan $p, string $key, bool $yes, ?string $note = null): ?Project
@@ -369,6 +378,7 @@ final class PlanDesk
 
                 return null;
             }
+            abort_if(($no = self::whyNotCreate($u, $one)) !== null, 403, (string) $no);
             // من النسخة النافذة وحدَها: ما كُتب في مسودةٍ بعدها لم يعتمده أحد
             $i = $p->state === 'in_force' ? self::inForce($p)?->initiatives()->where('key', $key)->orderBy('id')->first() : null;
             self::refuse(! $i instanceof Initiative, 'المبادرةُ ليست في خطةٍ نافذة، فلا يُنشأ لها مشروع.');

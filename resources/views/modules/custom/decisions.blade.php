@@ -163,7 +163,7 @@
 <details class="wq-more" @if ($dc['waiting']) open @endif><summary>أوزان المعايير (النسخة {{ Weights::inForce()['version'] }})</summary>
     @if ($wt = $dc['waiting'])
         <p>أوزان مقترحة تنتظر الاعتماد: {{ collect(Weights::ordered($wt->weights))->map(fn ($v, $k) => Criteria::LABELS[$k] . ' ' . $num($v))->implode('، ') }}. السبب: {{ $wt->why }}</p>
-        @if (Weights::mayDecide(auth()->user(), $wt))<div class="wq-do">@foreach (['approve' => 'اعتمد الأوزان', 'refuse' => 'ارفضها'] as $k => $l)<form method="POST" action="{{ route('decisions.weights') }}">@csrf<input type="hidden" name="id" value="{{ $wt->id }}"><input type="hidden" name="do" value="{{ $k }}"><button class="btn {{ $k === 'approve' ? 'p' : 'ghost' }}">{{ $l }}</button></form>@endforeach</div>
+        @if (Weights::mayDecide(auth()->user(), $wt))@if ($wtNo = Weights::whyNotApprove(auth()->user(), $wt))<p class="wq-nil">{{ $wtNo }}</p>@endif<div class="wq-do">@foreach (array_diff_key(['approve' => 'اعتمد الأوزان', 'refuse' => 'ارفضها'], $wtNo ? ['approve' => 1] : []) as $k => $l)<form method="POST" action="{{ route('decisions.weights') }}">@csrf<input type="hidden" name="id" value="{{ $wt->id }}"><input type="hidden" name="do" value="{{ $k }}"><button class="btn {{ $k === 'approve' ? 'p' : 'ghost' }}">{{ $l }}</button></form>@endforeach</div>
         @else<p class="wq-nil">يعتمدها شخص غير الذي اقترحها، ومعه راية الاعتماد.</p>@endif
     @else
         <p class="wq-nil">تسري على كل القرارات المفتوحة بعد أن يعتمدها شخص آخر، ولا تغيّر قراراً نافذاً. مجموعها 100.</p>

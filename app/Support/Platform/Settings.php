@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use App\Support\Ops\Integrations;
+use App\Support\Platform\Approvals\LooserApproval;
 
 /**
  * **نموذجُ معلومات الإعداد** — القارئُ الواحد للكتالوج (WP-9.1 · spec §7.1–§7.4).
@@ -634,6 +635,8 @@ class Settings
 
         $changed = $delete ? $had : ($old !== $new);
         if (! $changed) return false;
+        // ما يُضعف الاعتماد يؤكّد صاحبُه هويّتَه، من أيِّ بابٍ جاء. والشاشةُ تسأل قبل الدفعة كلِّها
+        LooserApproval::confirm([$key => $delete ? null : $value]);
 
         if ($delete) Setting::where('key', $key)->delete();
         else Setting::updateOrCreate(['key' => $key], ['value' => $store]);

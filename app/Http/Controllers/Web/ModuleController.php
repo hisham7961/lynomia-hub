@@ -996,6 +996,8 @@ class ModuleController extends Controller
                     // رفضُ سجلٍّ يُنسب لصاحبه (refusal) ولا يقطع الدفعة
                     $this->guardStatusRequires($def, $m);
                     $m->save();
+                } catch (\App\Support\Security\IdentityNeeded $e) {
+                    throw $e;      // لم يُرفض سجلّ: يؤكّد صاحبُ الطلب هويّتَه ثم يعيد الدفعة
                 } catch (\Throwable $e) {
                     $failed[] = $this->refusal($m, $e, $module);   // رفضُ حارسٍ خطأُ سجلٍّ لا خطأُ دفعة
                     continue;

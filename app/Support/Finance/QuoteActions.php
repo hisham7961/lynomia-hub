@@ -4,6 +4,7 @@ namespace App\Support\Finance;
 
 use App\Models\Quote;
 use App\Models\User;
+use App\Support\Platform\Approvals\ApprovingWrite;
 
 /**
  * **إرسالُ عرضِ السعر وقبولُه — القاعدةُ الواحدة للسطحَين** (CPQ · TECH_DEBT #29 ·
@@ -59,6 +60,11 @@ final class QuoteActions
             $q->save();
 
             return self::ESCALATED;
+        }
+        // تجاوز العتبةَ ومن يرسله يعتمد العروض: فإرسالُه هو الاعتماد
+        if ($needs) {
+            self::guardStatusField($actor);
+            ApprovingWrite::ask();
         }
 
         if (! $q->sent_at) $q->sent_at = now();

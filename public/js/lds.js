@@ -231,7 +231,7 @@
     var bar = b.closest('[data-stage]'), all = bar.querySelectorAll('button'), was = [].map.call(all, function (x) { return x.disabled; });
     all.forEach(function (x) { x.disabled = true; }); b.classList.add('busy');
     fetch(bar.dataset.stage, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ status: b.dataset.v }) })
-      .then(function (r) { if (r.ok) return location.reload(); return r.json().catch(function () { return {}; }).then(function (d) { throw d.message || 'تعذّر تغيير الحالة'; }); })
+      .then(function (r) { if (r.ok) return location.reload(); return r.json().catch(function () { return {}; }).then(function (d) { if (r.status === 428 && d.url) return void (location.href = d.url); throw d.message || 'تعذّر تغيير الحالة'; }); })
       .catch(function (m) { b.classList.remove('busy'); all.forEach(function (x, i) { x.disabled = was[i]; }); window.Hub && Hub.toast(typeof m === 'string' ? m : 'تعذّر الاتصال — لم تتغيّر الحالة', 1); });
   });
   document.addEventListener('htmx:afterSettle', function (e) { scan(e.target); cards(); forms(); });

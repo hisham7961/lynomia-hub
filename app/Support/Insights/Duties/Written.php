@@ -6,6 +6,7 @@ use App\Models\Policy;
 use App\Models\PolicyAck;
 use App\Models\User;
 use App\Models\WrittenVersion;
+use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
@@ -148,9 +149,21 @@ final class Written
             && (! self::wrote($u, $v) || hub_is_owner($u));
     }
 
+    /** ما يمنع من يقرّر من **اعتمادها**: حسابُه وحسابُ من كتبها لشخصٍ واحد. وله أن يعيدها إلى كاتبها */
+    public static function whyNotApprove(User $u, WrittenVersion $v): ?string
+    {
+        return ($one = TwoPeople::oneOf($u, self::writers($v))) === null ? null : ApprovalWords::of($one);
+    }
+
     public static function wrote(User $u, WrittenVersion $v): bool
     {
-        return in_array((string) $u->id, array_map('strval', [...(array) $v->writers, $v->sent_by]), true);
+        return in_array((string) $u->id, self::writers($v), true);
+    }
+
+    /** @return list<string> */
+    private static function writers(WrittenVersion $v): array
+    {
+        return array_values(array_map('strval', array_filter([...(array) $v->writers, $v->sent_by])));
     }
 
     /**
@@ -203,6 +216,7 @@ final class Written
             $all = self::versions($p);
             $v = $all->firstWhere('state', 'waiting') ?? abort(422, 'لا نسخةَ تنتظر الاعتماد');
             abort_unless(self::mayApprove($u, $p, $v), 403, self::wrote($u, $v) ? 'كاتبُ النسخة لا يعتمدها. يعتمدها شخصٌ آخر أو المالك.' : 'اعتمادُ النسخ يحتاج صلاحيةَ الاعتماد');
+            abort_if(($no = self::whyNotApprove($u, $v)) !== null, 403, (string) $no);
             self::sameAs($v, $seen);
             foreach ($all->where('state', 'in_force') as $old) $old->update(['state' => 'replaced']);
             $own = self::wrote($u, $v);

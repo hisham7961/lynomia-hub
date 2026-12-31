@@ -23,7 +23,7 @@ final class SignedDecision
     public const SAY = [
         'signer_no_right' => 'وقّع الوثيقةَ من لا يملك حسمَ هذا الطلب',
         'signer_unknown' => 'لا يُعرف من وقّع الوثيقة، ومن أنشأ رابطَها لا يملك حسمَ هذا الطلب',
-        'signer_one_person' => 'الموقّعُ وصاحبُ الطلب لا يُعدّان شخصين: وضع أحدُهما كلمةَ مرور الآخر أو فتح حسابَه. يعتمده غيرُه.',
+        'signer_one_person' => 'الموقّعُ وصاحبُ الطلب، أو من وافق عليه قبله، لا يُعدّان شخصين: وضع أحدُهما كلمةَ مرور الآخر أو كتب بريدَه أو فتح حسابَه، أو فعل ذلك لهما شخصٌ ثالث. يعتمده غيرُه.',
     ];
 
     /**
@@ -60,10 +60,10 @@ final class SignedDecision
         return [null, $known ? 'signer_no_right' : 'signer_unknown'];
     }
 
-    /** أيُحسب توقيعُه قراراً؟ له الحسمُ، وهو عند الاعتماد شخصٌ غيرُ صاحب الطلب. والرفضُ لا يُجيز شيئاً فيُحسب */
+    /** أيُحسب توقيعُه قراراً؟ له الحسمُ، وهو عند الاعتماد شخصٌ غيرُ صاحب الطلب وغيرُ من وافق قبله. والرفضُ لا يُجيز شيئاً فيُحسب */
     public static function counts(?User $u, Approval $ap, string $decision): bool
     {
-        return self::may($u, $ap) && ($decision === 'reject' || TwoPeople::oneOf($u, $ap) === null);
+        return self::may($u, $ap) && ($decision === 'reject' || (TwoPeople::oneOf($u, $ap) === null && ApprovalChain::apart($u, $ap)));
     }
 
     /** أيحسم هذا الشخصُ هذا الطلبَ؟ شروطُ الشاشة نفسُها: حسابٌ يدخل اليوم، وصلاحيةُ الاعتماد، والطلبُ في نطاقه وينتظره هو */

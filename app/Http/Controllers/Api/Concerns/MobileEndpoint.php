@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Api\Concerns;
 
-use App\Models\MobileSession;
-use App\Support\Mobile\MobileSessionService;
 use App\Support\Platform\Api;
 use App\Support\Security\StepUp;
 use Illuminate\Http\JsonResponse;
@@ -41,14 +39,7 @@ trait MobileEndpoint
     /** تصعيدُ الجوال بغرضٍ مسمّى — null حين توجد مِنحةٌ حيّة للجلسة */
     protected function requireMobileStepUp(Request $r, string $purpose): ?JsonResponse
     {
-        $session = $r->attributes->get('mobile_session');
-        if ($session instanceof MobileSession && MobileSessionService::mobileStepUpFresh($session, $purpose)) {
-            return null;
-        }
-
-        return Api::error(Api::STEP_UP_REQUIRED, 428,
-            'هذا الإجراءُ يتطلّب تأكيدَ الهوية — نفّذ auth/step-up بالغرض المرفق ثم أعد المحاولة',
-            ['purpose' => $purpose, 'method' => StepUp::method(auth()->user())]);
+        return StepUp::phone($r, $purpose);
     }
 
     /**

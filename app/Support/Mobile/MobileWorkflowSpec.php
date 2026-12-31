@@ -313,7 +313,7 @@ final class MobileWorkflowSpec
                 'summary' => 'إرسالُ عرض السعر بعتبة اعتماد (sent | escalated للمراجعة الداخليّة) — quotes:e + النطاق + الطابور (409) + قفلُ حقل الحالة',
                 'params' => $idem, 'body' => $obj([]), 'bodyRequired' => false,
                 'ok' => $env($obj(['outcome' => ['type' => 'string', 'enum' => ['sent', 'escalated']], 'quote' => $ref('QuoteCard')])),
-                'errors' => ['403', '404', '409']],
+                'errors' => ['403', '404', '409', '428']],
             'mobile.quotes.accept' => ['tag' => 'finance_actions',
                 'summary' => 'قبولُ عرض السعر بمحرّكه الواحد (QuoteAcceptance) — متكرّرٌ بلا أثر (accepted=false)',
                 'params' => $idem, 'body' => $obj([]), 'bodyRequired' => false,

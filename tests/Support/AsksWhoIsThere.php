@@ -20,6 +20,16 @@ trait AsksWhoIsThere
         $this->forgetIdentity();
     }
 
+    /** يؤكّد هويّتَه من الشاشة نفسِها، ويعيد إلى أين أعادته. وصفحتُها تسأل عن الإشعارات وهو يكتب كلمتَه (`app.js`) */
+    protected function confirmAt(string $stepup): string
+    {
+        $this->get($stepup)->assertOk()->assertSee('أكّد هويتك للمتابعة');
+        $this->getJson(route('notifications.count'))->assertOk();
+        parse_str((string) parse_url($stepup, PHP_URL_QUERY), $q);
+
+        return (string) $this->post(route('stepup.verify'), ['answer' => 'Secret!2026x'] + $q)->assertRedirect()->headers->get('Location');
+    }
+
     protected function forgetIdentity(): void
     {
         session()->forget('stepup.ok_until');

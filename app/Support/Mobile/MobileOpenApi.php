@@ -599,7 +599,7 @@ class MobileOpenApi
             'mobile.resource.store' => ['tag' => 'crud', 'bodyRequired' => true, 'created' => true,
                 'summary' => 'إنشاءُ سجلٍّ (Idempotency-Key · مالكُ الجوال)',
                 'params' => ['Idempotency-Key'], 'body' => $ref('RecordWrite'),
-                'ok' => $env($ref('Record')), 'okStatus' => '201', 'errors' => ['403', '404', '409', '422']],
+                'ok' => $env($ref('Record')), 'okStatus' => '201', 'errors' => ['403', '404', '409', '422', '428']],
             'mobile.resource.show' => ['tag' => 'crud', 'summary' => 'سجلٌّ واحدٌ بحقول الدور + ETag (نسخةُ السجل)',
                 'params' => ['fields'], 'okHeaders' => ['ETag'],
                 'ok' => $env($ref('Record')), 'errors' => ['403', '404']],
