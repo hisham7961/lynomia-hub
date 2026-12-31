@@ -60,7 +60,7 @@ final class EntityScope
     /** أيصل من طريق الشركات؟ الإذنُ على مستوى الشركة، فلا يحمله من قُيِّد بمشاريع أو عملاء */
     public static function byCompany(?User $u): bool
     {
-        return $u !== null && ! hub_is_client($u) && hub_can($u, 'companies', 'v') && hub_can($u, 'companies', self::READ) && hub_client_ids($u) === null && ! hub_scoped($u);
+        return $u !== null && hub_can($u, 'companies', 'v') && hub_can($u, 'companies', self::READ) && ModuleGate::isWhole($u);
     }
 
     /** شركاتُ Hub المفعَّلةُ التي يقرأ هذا الحسابُ ملفَّها القانونيّ @param list<string>|null $only تضييقٌ لا يوسّع @return list<string> */

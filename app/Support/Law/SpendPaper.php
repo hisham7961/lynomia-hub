@@ -80,11 +80,12 @@ final class SpendPaper
         };
     }
 
-    /** ما دُفع منه وما بقي. و«دفعة صادرة» وما كُتب «مدفوعة» دُفعا وإن لم يُملأ «المدفوع» @return array{0: BigDecimal, 1: BigDecimal} */
+    /** ما دُفع منه وما بقي. و«دفعة صادرة» وما كُتب «مدفوعة» دُفعا وإن لم يُملأ «المدفوع» أو كُتب صفراً @return array{0: BigDecimal, 1: BigDecimal} */
     private static function parts(FinDocument $d): array
     {
         $total = BigDecimal::of((string) ($d->total ?? '0'));
-        $paid = BigDecimal::of((string) ($d->paid ?? ($d->kind === 'دفعة صادرة' || $d->state === 'مدفوعة' ? $total : '0')));
+        $paid = BigDecimal::of((string) ($d->paid ?? '0'));
+        if ($paid->isZero() && ($d->kind === 'دفعة صادرة' || $d->state === 'مدفوعة')) $paid = $total;
 
         return [$paid, BigDecimal::max($total->minus($paid), BigDecimal::zero())];
     }

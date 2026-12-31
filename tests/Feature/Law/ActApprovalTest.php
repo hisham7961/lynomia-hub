@@ -183,6 +183,7 @@ class ActApprovalTest extends TestCase
         $this->press($by, 'approve', ['seen' => $seen])->assertSessionHasErrors('do');
         $this->press($by, 'approve', ['seen' => ''])->assertSessionHasErrors('do');
         // وورقتُه: ملفٌّ آخر مكان ملفِّها، أو ملفٌّ أُضيف إليها، أو أُلغيت
+        $this->actingAs($this->writer);
         Document::findOrFail($this->act->document_id)->update(['att_id' => 'hub/other.pdf']);
         $this->press($by, 'approve')->assertSessionHasErrors('do');
         $this->press($this->writer, 'ask')->assertSessionHasNoErrors();

@@ -13,6 +13,7 @@ use App\Support\Law\Facts\FactKey;
 use App\Support\Law\Facts\FactShape;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\Digits;
+use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -79,6 +80,8 @@ final class EntityDesk
             $isDraft = $was['status'] === 'draft';
             self::refuse(! $isDraft && $e->status === 'draft', 'status', 'خرج الملفُّ من المسودة، فلا يعود إليها.');
             if (! $isDraft) $from === null ? self::refuse(mb_strlen(trim((string) $reason)) < 5, 'reason', 'اكتب ما الخطأ الذي تصحّحه.') : self::keep($by, $e, $was, $from);
+            // ومن كتب هويّتَه لا يتحقّق وحدَه من أنها هويّةُ الشركة (`Hands::onLink`)
+            if (hub_has_col('legal_entities', 'meta')) TwoPeople::stamp($e, 'prepared_by', $by, add: true);
             $e->save();
             LawLog::write(self::AUDIT, $e, ($isDraft ? 'كتابة: ' : ($from === null ? 'تصحيح: ' : "تغيير من {$from}: ")) . implode('، ', array_map(fn ($f) => self::SAYS[$f], $moved)), $isDraft || $from !== null ? [] : ['reason' => hub_fit($reason, 300)]);
 

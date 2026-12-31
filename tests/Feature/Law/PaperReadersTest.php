@@ -30,6 +30,7 @@ class PaperReadersTest extends TestCase
         'app/Support/Insights/Decisions/Evidence.php' => [1, '`DocumentPolicy::listable` قبل الاسم'],
         'app/Support/Insights/Duties/ContractDuties.php' => [2, 'مرفقٌ سُجّل مصدراً: يُسأل `listable` لمن يقرأ و`mayLeave` لمن يرسل'],
         'app/Support/Insights/Duties/Proof.php' => [2, '`filterListable` لما يُعرض، وتكرارُ الملفِّ نفسِه على السجلّ نفسِه'],
+        'app/Support/Law/Hands.php' => [1, 'أرقامُ من رفع ملفّاتِ الورقة الموقعة، ولا يخرج منها اسمُ ملفّ'],
         'app/Support/Law/ActDesk.php' => [2, 'بصمةُ ما يُعتمد، ويفتحها من يفتح ورقةَ المحضر (`opensPaper`)'],
         'app/Support/Mobile/MobilePlatform.php' => [1, 'عددُ ما لم يُفحص بعد'],
         'app/Support/Platform/Approvals/ApprovalContent.php' => [1, 'أرقامُ مرفقات الطلب وبصماتُها تُجمع في بصمته، ولا يخرج منها اسم'],
@@ -93,7 +94,7 @@ class PaperReadersTest extends TestCase
             'app/Http/Controllers/Web/AuditController.php' => 2, 'app/Http/Controllers/Web/QualityController.php' => 1, 'app/Support/Apps/AppsProjects.php' => 1, 'app/Support/Collaboration/ChatCommands.php' => 3,
             'app/Support/Collaboration/CommentActions.php' => 2, 'app/Support/Documents/DocumentPolicy.php' => 1, 'app/Support/Documents/Privilege.php' => 1, 'app/Support/Insights/Duties/Proof.php' => 2,
             'app/Support/Insights/Ownership.php' => 1, 'app/Support/Insights/Strategy/PlanView.php' => 1, 'app/Support/Ops/Integrations.php' => 1, 'app/Support/Ops/Metrics.php' => 1, 'app/Support/Ops/Remediation.php' => 1,
-            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 3,
+            'app/Support/Ops/SysMonitor.php' => 2, 'app/Support/Platform/Modules/ModuleTenancy.php' => 1, 'app/Support/Platform/Modules/ModuleValidation.php' => 1, 'app/Support/Platform/RecordCompany.php' => 7, 'app/Support/Platform/Modules/ModuleGate.php' => 1,
             'app/Models/Approval.php' => 1, 'app/Support/Ai/Ask/AskMemory.php' => 2, 'app/Support/Collaboration/HeldMessage.php' => 1, 'app/Support/Platform/Approvals/ApprovalContent.php' => 1, 'app/Support/Platform/Modules/VersionRestore.php' => 1,
             'app/Support/Security/PermissionInspector.php' => 1,
         ],
@@ -102,6 +103,9 @@ class PaperReadersTest extends TestCase
             'app/Support/Ai/Privacy/NameBook.php' => 2, 'app/Support/Security/Escalation.php' => 1, 'app/Support/Sources/Odoo/ConnectionData.php' => 2, 'app/Support/Sources/Odoo/ConnectionPurge.php' => 1,
             'app/Support/Sources/Odoo/ConnectionRestore.php' => 2, 'app/Support/Assets/DigitalAssets.php' => 1, 'app/Support/Collaboration/Acknowledgement.php' => 1, 'app/Support/Documents/ContractVars.php' => 1, 'app/Support/Finance/Pricing.php' => 1,
             'app/Support/Insights/Duties/DutyBook.php' => 1, 'app/Support/Insights/MediaCenter.php' => 1, 'app/Support/Metrics/SalesFacts.php' => 2, 'app/Support/Ops/Uptime.php' => 1, 'app/Support/Platform/Audit.php' => 2,
+            // تعليقاتُ سجلّات العمل المسمّاة في `ON` (لا وثائقَ فيها)، وجداولُ الحقائق في `fabric_*` من مصادرها
+            'app/Support/Ai/FollowUp/CommitmentsElsewhere.php' => 1, 'app/Support/Fabric/FactScope.php' => 1, 'app/Support/Fabric/Identity/Matcher.php' => 1, 'app/Support/Fabric/Identity/Sides.php' => 1, 'app/Support/Fabric/Identity/Told.php' => 1,
+            'app/Support/Fabric/Intake/Tables.php' => 7, 'app/Support/Fabric/Keep/Clearing.php' => 4, 'app/Support/Fabric/Keep/FactsReturn.php' => 7, 'app/Support/Fabric/Keep/Forget.php' => 1,
         ],
         self::OWNER => ['app/Http/Controllers/Web/FlowController.php' => 1],
         self::SYSTEM => [

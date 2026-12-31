@@ -190,7 +190,7 @@ final class LawShape
             'approved' => $p['approved'], 'cancelled' => $p['cancelled'], 'refused' => $p['refused'], 'rests' => $p['rests'],
             'waits' => $w === null ? null : ['for' => $w['cancels'] ? 'cancel' : 'approve', 'by' => $w['by'], 'on' => $w['on'], 'why' => $w['why'], 'stale' => $w['stale'], 'why_not_approve' => $w['noApprove'], 'why_not_reject' => $w['noReject'], 'seen' => $w['stale'] || $w['noApprove'] !== null ? null : $w['seen']],
             'may' => ['ask' => $p['mayAsk'] && $p['draft'] && $p['lacks'] === [] && ($w === null || $w['stale']), 'cancel' => $p['mayAsk'] && $a->status === GovernanceAct::APPROVED && $p['rests'] === [] && ($w === null || $w['stale']),
-                'pay' => $p['mayPay'] && is_array($d) && ($d['owners'] ?? []) !== [] && ! ($d['unseen'] ?? 0), 'unpay' => $p['mayWrite']],
+                'pay' => $p['mayPay'] && ($d['payable'] ?? false), 'unpay' => $p['mayWrite']],
             'writes' => $p['writes'] === null ? null : ['label' => $p['writes']['label'], 'entity_id' => $p['writes']['entity'], 'key' => $p['writes']['key'], 'source' => GovernanceAct::MODULE . ':' . $a->id],
             'dividend' => $d === null || isset($d['hidden']) ? null : self::dividend($d), 'dividend_hidden' => isset($d['hidden']), 'documents' => self::pairs($p['documents'], 'id', 'title')];
     }
@@ -200,8 +200,8 @@ final class LawShape
     {
         $mine = array_column($d['owners'], 'id');
 
-        return ['why_not' => $d['because'] === null ? null : Dividends::WHY[$d['because']], 'currency' => $d['currency'], 'total' => $d['total'], 'left' => $d['left'], 'unseen' => $d['unseen'], 'entity_id' => $d['entity'] === null ? null : (string) $d['entity']->id,
-            'owners' => array_map(fn (array $o) => array_intersect_key($o, array_flip(['id', 'name', 'share', 'due', 'paid', 'owed', 'left'])), $d['owners']),
+        return ['why_not' => $d['because'] === null ? null : Dividends::WHY[$d['because']], 'currency' => $d['currency'], 'total' => $d['total'], 'left' => $d['left'], 'over' => $d['over'], 'unseen' => $d['unseen'], 'entity_id' => $d['entity'] === null ? null : (string) $d['entity']->id,
+            'owners' => array_map(fn (array $o) => array_intersect_key($o, array_flip(['id', 'name', 'share', 'due', 'paid', 'owed', 'left', 'over'])), $d['owners']),
             'payments' => array_map(fn (array $l) => ['id' => $l['id'], 'owner_id' => in_array($l['holding'], $mine, true) ? $l['holding'] : null, 'name' => $l['name'], 'reference' => $l['reference'], 'by' => $l['by']] + self::spend($l), $d['lines'])];
     }
 

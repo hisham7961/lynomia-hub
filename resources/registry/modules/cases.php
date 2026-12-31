@@ -8,6 +8,7 @@ return [
     'model' => 'LegalCase',
     'label' => 'القضايا والنزاعات',
     'feature' => 'law.entities',   // مطفأةٌ للشركة = لا وحدةَ ولا سجلّ (ModuleGate)
+    'whole' => true,   // قد يكون الخصمُ عميلَ غيره أو شريكاً، ولا عمودَ يُضيَّق به: ليست لمن قُيِّد بمشاريع أو عملاء (ModuleGate)
     'display' => 'title',
     'status' => 'status',
     'requires' => [

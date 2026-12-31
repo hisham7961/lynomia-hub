@@ -26,6 +26,9 @@ final class LinkDesk
     /** ما يُقابَل عند التحقق. ومن حُجب عنه واحدٌ منها لا يتحقّق */
     public const COMPARED = ['name_ar', 'country', 'registration_no'];
 
+    /** ما في صفحة الشركة من هويّتها: من غيّره والربطُ ينتظر لا يتحقّق منه */
+    public const OF_COMPANY = ['name_ar', 'name_en', 'country', 'type', 'reg_no', 'tax_no'];
+
     /** @param bool $asks بدءُ ملفٍّ من شركته لا يُسأل عنه: لا يفتح شيئاً لأحد */
     public static function propose(User $by, LegalEntity $e, string $companyId, ?string $basis = null, bool $asks = true): LegalEntityCompany
     {
@@ -88,7 +91,7 @@ final class LinkDesk
         $c = Company::withTrashed()->findOrFail($l->company_id);
         $e = $l->entity()->firstOrFail();
 
-        return hash_hmac('sha256', json_encode([(string) $l->id, array_values(EntityDesk::said($e)), array_map(fn (string $f) => $c->getAttribute($f) === null ? null : (string) $c->getAttribute($f), ['name_ar', 'name_en', 'country', 'type', 'reg_no', 'tax_no'])], JSON_THROW_ON_ERROR), (string) config('app.key'));
+        return hash_hmac('sha256', json_encode([(string) $l->id, array_values(EntityDesk::said($e)), array_map(fn (string $f) => $c->getAttribute($f) === null ? null : (string) $c->getAttribute($f), self::OF_COMPANY)], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
     /** لماذا لا يتحقّق هذا الشخصُ من هذا الربط؟ null = يتحقّق */
@@ -99,7 +102,8 @@ final class LinkDesk
             ! EntityScope::onCompany($by, (string) $l->company_id, EntityScope::WRITE) => 'يتحقّق من الربط من يكتب الملفَّ القانونيّ لهذه الشركة.',
             array_intersect(self::COMPARED, EntityScope::hidden($by)) !== [] => 'الاسمُ أو الدولةُ أو رقمُ السجل محجوبٌ عن دورك، فلا تُقابل به ولا تتحقّق منه.',
             ! TwoPeople::isPerson($by) || TwoPeople::blocks($by, $l) => 'اقترحتَ هذا الربطَ أنت، فيتحقّق منه غيرُك.',
-            default => ($one = TwoPeople::oneOf($by, $l)) === null ? null : ApprovalWords::of($one),
+            ! hub_is_owner($by) && in_array((string) $by->id, $hands = Hands::onLink($l), true) => 'كتبتَ من هويّة الكيان أو الشركة ما يُقابَل هنا، فيتحقّق من تطابقهما غيرُك.',
+            default => ($one = TwoPeople::oneOf($by, $hands ?? [])) === null ? null : ApprovalWords::of($one),
         };
     }
 

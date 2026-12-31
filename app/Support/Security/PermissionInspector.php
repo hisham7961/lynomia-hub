@@ -2,6 +2,7 @@
 
 namespace App\Support\Security;
 
+use App\Support\Platform\Modules\ModuleGate;
 use App\Http\Middleware\PortalGuard;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +97,7 @@ class PermissionInspector
         // وحدةٌ خاصّة: لا صلاحيةَ عليها بلا مفتاحٍ آخر، فيُسمّى ما ينقص
         $also = $def['also'] ?? null;
         $lacks = $also && ! hub_can($user, (string) $also[0], (string) $also[1]) ? "، ولا صلاحيةَ على هذه الوحدة بلا {$also[0]}.{$also[1]} أيضاً («" . (hub_fine_perms()[$also[1]]['label'] ?? $also[1]) . '»)' : '';
+        if (! empty($def['whole']) && ! ModuleGate::isWhole($user)) $lacks .= '، والوحدةُ على مستوى الشركة فلا تُفتح لحسابٍ مقيَّدٍ بمشاريعَ أو عملاء';
         $add("المصفوفة [{$module}][{$op}]", $allowed,
             $allowed ? 'مضبوطٌ في مصفوفةِ الدور' : ($lacks === '' ? 'غيرُ مضبوطٍ في مصفوفةِ الدور' : 'غيرُ ممنوح' . $lacks));
 

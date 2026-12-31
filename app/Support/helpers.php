@@ -403,7 +403,7 @@ if (! function_exists('hub_can')) {
         if (! $role) return false;
         if ($role->is_owner) return true;
         $matrix = is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: []);
-        return (bool) (($matrix[$module][$op] ?? 0)) && (! ($also = hub_mod($module)['also'] ?? null) || ! empty($matrix[$also[0]][$also[1]]));   // ووحدةٌ خاصّةٌ بمفتاحها أيضاً (ModuleGate)
+        return (bool) (($matrix[$module][$op] ?? 0)) && \App\Support\Platform\Modules\ModuleGate::admits($user, $module, $matrix);   // ووحدةٌ خاصّةٌ بمفتاحها، وما هو على مستوى الشركة ليس لمن قُيِّد بمشاريع أو عملاء
     }
 }
 

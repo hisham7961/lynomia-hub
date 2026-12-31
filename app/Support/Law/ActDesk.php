@@ -120,10 +120,15 @@ final class ActDesk
     /** لماذا لا يردُّ هذا الحسابُ الطلب؟ */
     public static function whyNotReject(User $u, Approval $p): ?string
     {
+        return self::whyNotDecide($u) ?? (TwoPeople::blocks($u, $p) ? TwoPeople::WHY : null);
+    }
+
+    /** لماذا لا يحسم هذا الحسابُ في المحاضر أصلاً؟ يُسأل قبل أن يُعرف أينتظر طلب */
+    private static function whyNotDecide(User $u): ?string
+    {
         return match (true) {
             ! TwoPeople::isPerson($u) || ! hub_can($u, 'acts', 'e') || ! (hub_approver($u) || hub_can($u, 'acts', 'approve')) => 'اعتمادُ المحاضر لحامل إذنه',
             ! self::readsState($u) => 'حالُ المحضر لا تظهر لحسابك، فيحسمه من يراها',
-            TwoPeople::blocks($u, $p) => TwoPeople::WHY,
             default => null,
         };
     }
@@ -131,10 +136,15 @@ final class ActDesk
     /** لماذا لا يعتمده؟ وحسابُه وحسابُ من طلبه أو كتب فيه لشخصٍ واحد: لا يعتمد، وله أن يردّ */
     public static function whyNotApprove(User $u, GovernanceAct $a, Approval $p): ?string
     {
+        // وعند الاعتماد من أعدّ ورقتَه كمن كتب فيه
+        $doc = $a->status === GovernanceAct::DRAFT ? self::paper($a)['doc'] : null;
+        $paper = $doc === null ? [] : Hands::onPaper($doc);
+
         return self::whyNotReject($u, $p) ?? match (true) {
             RecordDesk::writing(GovernanceAct::MODULE, (string) $a->id, fn () => hub_field_mode($u, 'acts', 'status')) !== '' => 'حالُ المحضر ليست ممّا يكتبه دورُك',
             $a->status === GovernanceAct::DRAFT && TwoPeople::blocks($u, $a) => 'كتبتَ في هذا المحضر، فيعتمده غيرُك',
-            ($one = TwoPeople::oneOf($u, [...TwoPeople::authors($p), ...($a->status === GovernanceAct::DRAFT ? TwoPeople::authors($a) : [])])) !== null => ApprovalWords::of($one),
+            in_array((string) $u->id, $paper, true) && ! hub_is_owner($u) => 'الورقةُ الموقعةُ أنت من رفعها أو بدّلها، فيعتمد المحضرَ غيرُك',
+            ($one = TwoPeople::oneOf($u, [...TwoPeople::authors($p), ...($a->status === GovernanceAct::DRAFT ? TwoPeople::authors($a) : []), ...$paper])) !== null => ApprovalWords::of($one),
             ! self::readsAll($u, $a) => 'في المحضر ما لا يظهر لحسابك، فيعتمده من يقرؤه كاملاً',
             ! self::opensPaper($u, $a) => 'ورقتُه الموقعةُ لا تظهر لحسابك، فيعتمده من يفتحها',
             default => null,
@@ -204,6 +214,8 @@ final class ActDesk
     public static function decide(User $by, GovernanceAct $act, bool $approves, string $seen, string $note = ''): string
     {
         return self::alone($act, function (GovernanceAct $a) use ($by, $approves, $seen, $note) {
+            $why = self::whyNotDecide($by);
+            abort_if($why !== null, 403, (string) $why);
             $now = self::pending($a);
             self::refuse($now === null, 'do', 'لا طلبَ ينتظر الحسمَ على هذا المحضر.');
             assert($now !== null);

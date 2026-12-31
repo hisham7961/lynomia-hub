@@ -36,7 +36,7 @@ final class GrantDesk
         // لا أكثرَ ممّا عنده، ولا أطول
         self::refuse(in_array('private', $areas, true) && ! EntityScope::seesPrivate($by, $e), 'areas', 'لا تقرأ الخاصَّ في هذا الكيان، فلا تمنحه.');
         self::refuse(in_array('write', $areas, true) && ! EntityScope::mayWrite($by, $e), 'areas', 'لا تكتب في هذا الكيان، فلا تمنح الكتابة.');
-        $own = hub_is_owner($by) || EntityScope::throughCompany($by, $e) ? null : EntityScope::grantOf($by, $e)?->ends_on?->toDateString();
+        $own = self::until($by, $e);
         self::refuse($own !== null && ($until === null || $until > $own), 'until', "ينتهي وصولُك أنت في {$own}، فلا تمنح ما هو أطول.");
         $to = self::receivers($by, $e)->firstWhere('id', $in['user']);
         self::refuse($to === null, 'user', 'اختر شخصاً من القائمة: له حسابٌ نشط، ولا يصل إلى الكيان من شركته.');
@@ -46,6 +46,7 @@ final class GrantDesk
             User::whereKey($to->id)->lockForUpdate()->value('id');
             $was = LegalEntityGrant::where('live_key', $e->id . ':' . $to->id)->orderBy('id')->get()->get(0);
             self::refuse($was !== null && $was->stands() && $from > today()->toDateString(), 'from', 'له وصولٌ قائم، فلو بدأ الجديدُ لاحقاً لانقطع ما بينهما. ابدأه اليوم.');
+            self::refuse($was !== null && $was->stands() && self::isWider($by, $e, $was), 'user', 'وصولُه القائمُ أوسعُ ممّا تملك أن تعطيه أو أطول، فلا تستبدله. يغيّره المالكُ أو من يحمل مثلَه.');
             StepUp::demand('action:law:give');
             $was?->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => 'حلّت محلَّها منحةٌ جديدة: ' . hub_fit(trim($in['purpose']), 400)]);
             $g = LegalEntityGrant::create(['legal_entity_id' => $e->id, 'user_id' => $to->id, 'areas' => $areas, 'purpose' => hub_fit(trim($in['purpose']), 500), 'starts_on' => $from, 'ends_on' => $until, 'granted_by' => $by->id, 'replaces_id' => $was?->id]);
@@ -64,12 +65,29 @@ final class GrantDesk
             $g = LegalEntityGrant::where('legal_entity_id', $e->id)->whereKey($id)->lockForUpdate()->firstOrFail();
             self::refuse(mb_strlen(trim($reason)) < 5, 'reason', 'اكتب السبب.');
             self::refuse($g->revoked_at !== null, 'grant', 'سُحبت من قبل.');
+            self::refuse(self::isWider($by, $e, $g), 'grant', 'هذا الوصولُ أوسعُ ممّا تملك أن تعطيه أو أطول، فلا تسحبه. يسحبه المالكُ أو من يحمل مثلَه.');
             StepUp::demand('action:law:take');
             $g->update(['revoked_at' => now(), 'revoked_by' => $by->id, 'revoked_reason' => hub_fit(trim($reason), 500)]);
             LawLog::write(self::TAKEN, $e, (string) $g->user?->name, ['reason' => hub_fit(trim($reason), 300)]);
 
             return LegalEntityGrant::standing()->where('legal_entity_id', $e->id)->where('granted_by', $g->user_id)->with('user')->orderBy('created_at')->orderBy('id')->get()->map(fn (LegalEntityGrant $x) => (string) $x->user?->name)->all();
         });
+    }
+
+    /** آخرُ يومٍ لوصول المانح نفسِه. null = بلا نهاية */
+    private static function until(User $by, LegalEntity $e): ?string
+    {
+        return hub_is_owner($by) || EntityScope::throughCompany($by, $e) ? null : EntityScope::grantOf($by, $e)?->ends_on?->toDateString();
+    }
+
+    /** أهذه المنحةُ فوق ما يقدر هذا الشخصُ أن يعطيه؟ فلا يضيّقها ولا ينهيها من لا يقدر أن يعيدها */
+    private static function isWider(User $by, LegalEntity $e, LegalEntityGrant $g): bool
+    {
+        $areas = (array) $g->areas;
+        $own = self::until($by, $e);
+
+        return (in_array('private', $areas, true) && ! EntityScope::seesPrivate($by, $e)) || (in_array('write', $areas, true) && ! EntityScope::mayWrite($by, $e))
+            || ($own !== null && ($g->ends_on === null || $g->ends_on->toDateString() > $own));
     }
 
     /** من يصلح أن يُعطى: حسابٌ نشطٌ من الفريق، ليس المالكَ ولا المانحَ ولا من يصله من شركته @return Collection<int, User> */

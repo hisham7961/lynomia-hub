@@ -8,6 +8,7 @@ use App\Models\LegalCase;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Support\Ai\Brain\Brain;
+use App\Support\Ai\Brain\BrainFiles;
 use App\Support\Ai\Brain\PhpVectorStore;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\DataQuality;
@@ -359,6 +360,11 @@ final class Privilege
         $files = $row instanceof Attachment ? [$row->id] : DB::table('attachments')->where('module', Document::MODULE)->where('record_id', $row->id)->orderBy('id')->pluck('id')->all();
         $was = SchemaCache::hasTable('attachment_texts') ? DB::table('attachment_texts')->whereIn('attachment_id', $files)->delete() : 0;
         if ($row instanceof Document && PhpVectorStore::hasTable()) Brain::store()->forget(Document::MODULE, (string) $row->id);
+        // ومرفقٌ: مقاطعُه وحدَها من سجلّه
+        if ($row instanceof Attachment && $row->record_id && PhpVectorStore::hasTable()) {
+            $all = array_keys(Brain::store()->hashes((string) $row->module, (string) $row->record_id));
+            Brain::store()->forget((string) $row->module, (string) $row->record_id, array_values(array_filter($all, fn ($k) => ! str_starts_with((string) $k, BrainFiles::PREFIX . $row->id . '#'))));
+        }
         // وما كتبه نموذجٌ عن المشروع بعد أن قرأها: يُبنى في الجولة التالية بلاها
         $project = match (true) {
             $row instanceof Document => $row->project_id,

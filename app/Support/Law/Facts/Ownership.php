@@ -3,6 +3,7 @@
 namespace App\Support\Law\Facts;
 
 use App\Models\LegalEntityFact;
+use App\Support\Platform\Digits;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -73,6 +74,15 @@ final class Ownership
     public static function share(LegalEntityFact $f): BigDecimal
     {
         return FactShape::decimal($f->said()['percentage'] ?? null) ?? BigDecimal::zero();
+    }
+
+    /** أهما مالكٌ واحد؟ بكيانه عندنا، ثم برقم هويّته، ثم باسمه كما يُقرأ. ورقمان مختلفان شخصان @param array<string, string> $a @param array<string, string> $b */
+    public static function isSameHolder(array $a, array $b): bool
+    {
+        $plain = fn (?string $x) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(Digits::latin((string) $x))) ?? '';
+        foreach (['holder_entity_id', 'identifier'] as $k) if (filled($a[$k] ?? null) && filled($b[$k] ?? null)) return $plain($a[$k]) === $plain($b[$k]);
+
+        return $plain($a['name'] ?? null) !== '' && $plain($a['name'] ?? null) === $plain($b['name'] ?? null);
     }
 
     /** @param array<string, string> $v */

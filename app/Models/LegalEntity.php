@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?\Illuminate\Support\Carbon $formed_on
  * @property ?\Illuminate\Support\Carbon $dissolved_on
  * @property ?string $notes
+ * @property ?array<string, mixed> $meta
  * @property ?string $created_by
  * @property ?\Illuminate\Support\Carbon $created_at
  */
@@ -40,7 +41,7 @@ class LegalEntity extends Model
 
     protected $attributes = ['kind' => 'registered', 'status' => 'draft'];
 
-    protected $casts = ['formed_on' => 'date', 'dissolved_on' => 'date'];
+    protected $casts = ['formed_on' => 'date', 'dissolved_on' => 'date', 'meta' => 'array'];
 
     protected static function booted(): void
     {

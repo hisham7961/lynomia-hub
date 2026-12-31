@@ -8,6 +8,7 @@ return [
     'model' => 'GovernanceAct',
     'label' => 'المحاضر الرسمية',
     'feature' => 'law.entities',             // مطفأةٌ للشركة = لا وحدةَ ولا سجلّ (ModuleGate)
+    'whole' => true,   // عن ملّاك الشركة ومالهم: ليست لمن قُيِّد بمشاريع أو عملاء، كملفِّ الكيان
     'also' => ['companies', 'lawPrivate'],   // عن الملاك والمديرين ومالهم: لا صلاحيةَ عليها بلا إذن الخاصّ (hub_can)
     'display' => 'title',
     'status' => 'status',

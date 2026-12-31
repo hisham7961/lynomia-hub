@@ -120,6 +120,7 @@ class EntityFileTest extends TestCase
         $this->actingAs($second)->post(route('law.act', $e->id), $verify)->assertRedirectContains(route('stepup.show'));
         $this->assertSame('proposed', $l->fresh()->state);
         // وما تغيّر بعد أن رآه لا يُتحقَّق منه
+        $this->actingAs($this->owner);
         $this->co->update(['reg_no' => '999']);
         $this->confirmed($second)->post(route('law.act', $e->id), $verify)->assertSessionHasErrors('link');
         $this->confirmed($second)->post(route('law.act', $e->id), ['seen' => $this->seen($l)] + $verify)->assertSessionHasNoErrors();

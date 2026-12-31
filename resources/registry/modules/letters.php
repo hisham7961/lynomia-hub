@@ -8,6 +8,7 @@ return [
     'model' => 'LegalLetter',
     'label' => 'المراسلات الرسمية',
     'feature' => 'law.entities',   // مطفأةٌ للشركة = لا وحدةَ ولا سجلّ (ModuleGate)
+    'whole' => true,   // كتابُ الجهة عن الشركة كلِّها أو عن قضية: كالقضايا
     'display' => 'title',
     'status' => 'status',
     'columns' => ['title', 'direction', 'authority', 'companyId', 'replyBy', 'status'],
