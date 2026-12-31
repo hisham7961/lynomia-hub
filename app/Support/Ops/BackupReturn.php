@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Schema;
  * - سجلٌّ كُتب بعدها بمفتاح سجلٍّ فيها يُخلي له مكانَه ويُسمّى (`BackupRoom`).
  * - سطورُ القيد والمسيّر والعرض جزءٌ منه لا تاريخٌ له: تعود كما كانت، ولا يبقى معها ما كُتب بعدها فيُجمع المبلغُ مرّتين.
  * - سجلٌّ له نسخٌ أحدثُ ممّا عاد إليه يأخذ رقماً فوقها، فلا يُنسب ما يُكتب غداً إلى لقطةٍ كُتبت قبل الاستعادة.
- * - ومفتاحٌ أو جلسةٌ على هذا الخادم تبقى كما هي الآن: ما أُبطل بعد النسخة لا تُعيده استعادةٌ إلى العمل.
+ * - ومفتاحٌ أو جلسةٌ على هذا الخادم تبقى كما هي الآن: ما أُبطل بعد النسخة لا تُعيده استعادةٌ إلى العمل. وما أُوقف كذلك (`BackupStopped`).
+ * - ونسخةٌ اعتُمدت بعدها (خطّةٌ أو إجراء) تبقى هي النافذة وحدَها.
  */
 final class BackupReturn
 {
@@ -27,18 +28,35 @@ final class BackupReturn
     /** وقتُ آخر استعادة */
     public const AT = 'heartbeat.restored_at';
 
-    /** سطورٌ هي السجلُّ نفسُه: الجدولُ ⇒ [عمودُ السجلّ، وحدتُه] */
+    /** سطورٌ هي السجلُّ نفسُه: الجدولُ ⇒ [عمودُ السجلّ، وحدتُه أو جدولُه] */
     private const PARTS = [
         'journal_lines' => ['entry_id', 'entries'],
         'payroll_lines' => ['run_id', 'payroll'],
         'quote_lines' => ['quote_id', 'quotes'],
         'quote_milestones' => ['quote_id', 'quotes'],
+        'strategic_points' => ['version_id', 'strategic_plan_versions'],
+        'strategic_goals' => ['version_id', 'strategic_plan_versions'],
+        'strategic_measures' => ['version_id', 'strategic_plan_versions'],
+        'strategic_initiatives' => ['version_id', 'strategic_plan_versions'],
+        'decision_options' => ['round_id', 'decision_rounds'],
+    ];
+
+    /** أسماءُ ما ليس وحدة */
+    private const CALLED = ['strategic_plan_versions' => 'نسخ الخطط', 'decision_rounds' => 'جولات القرارات'];
+
+    /** ما لا ينفذ منه إلا واحد: الجدولُ ⇒ [ما تتبعه النسخ، رقمُها، حالتُها النافذة، ما يحلّ محلَّها من الأحدث، جدولُ الاسم وعمودُه، ما يُقال] */
+    private const ONE = [
+        'strategic_plan_versions' => [['plan_id'], 'version', 'in_force', ['in_force'], 'strategic_plans', 'name', 'خططٌ اعتُمدت لها بعد هذه النسخة نسخةٌ أحدث، فبقيت الأحدثُ نافذة'],
+        'written_versions' => [['module', 'record_id'], 'number', 'in_force', ['in_force'], 'policies', 'title', 'إجراءاتٌ اعتُمد لها بعد هذه النسخة نصٌّ أحدث، فبقي الأحدثُ نافذاً'],
+        // إعادةُ الفتح وحدَها تُخرج الجولةَ السابقة من النفاذ
+        'decision_rounds' => [['decision_id'], 'round', 'agreed', null, 'decisions', 'title', 'قراراتٌ أُعيد فتحُها بعد هذه النسخة، فبقيت مفتوحةً على جولتها الأحدث'],
     ];
 
     /** مفاتيحُ دخولٍ وجلساتٌ وقواعدُ حظر: ما هو قائمٌ هنا أصدقُ ممّا في النسخة (رمزٌ أُبطل، وهاتفٌ أُخرج، ورابطٌ استُهلك) */
     private const AS_HERE = [
         'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
+        'client_memberships', 'user_company_grants',   // عضويّةٌ أُوقفت، وشركةٌ سُحبت
     ];
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */
@@ -57,6 +75,8 @@ final class BackupReturn
 
     private readonly BackupRoom $room;
 
+    private readonly BackupStopped $stopped;
+
     /** @var array<string, int>|null معرّفاتُ حسابات النسخة */
     private ?array $people = null;
 
@@ -65,7 +85,9 @@ final class BackupReturn
     {
         $this->room = new BackupRoom();
         $sealed = array_filter(array_column((array) ($db['_tables']['audits'] ?? []), 'hash'));
-        $this->sameChain = $sealed === [] || DB::table('audits')->where('hash', end($sealed))->exists();
+        $known = $sealed !== [] && DB::table('audits')->where('hash', end($sealed))->exists();
+        $this->sameChain = $sealed === [] || $known;
+        $this->stopped = new BackupStopped($db, $known);
     }
 
     /**
@@ -79,6 +101,7 @@ final class BackupReturn
         if ($table === 'audit_chain' && $this->sameChain) return [];
         if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $rows);
         if (empty($this->db['_meta']['columns'])) $rows = self::derived($table, $rows);
+        $rows = $this->stopped->keep($table, $rows);
         $this->room->make($table, $rows);
 
         return $rows;
@@ -188,7 +211,9 @@ final class BackupReturn
     {
         $this->dropLaterParts($truncate);
         $this->numberAboveLater();
+        $this->oneInForce();
         $this->oneOfEachSeed();
+        array_push($this->notes, ...$this->stopped->said());
         $this->sayWhatMoved();
         if (! $truncate) return;
 
@@ -197,6 +222,15 @@ final class BackupReturn
             if ($module !== 'users' && ! array_key_exists($module, $this->db) && Schema::hasTable($def['table']) && DB::table($def['table'])->whereNull('deleted_at')->exists()) $left[] = self::called($module);
         }
         if ($left !== []) $this->notes[] = '‎--truncate لا يُفرغ وحدةً كانت فارغةً يومَ النسخة، فبقي ما كُتب بعدها في: ' . implode('، ', $left);
+    }
+
+    /** إعدادٌ من النسخة: أيُكتب، أم يبقى ما على هذا الخادم؟ */
+    public function setting(string $key, mixed $value): bool
+    {
+        $why = $this->stopped->frozen($key, $value);
+        if ($why !== null) $this->notes[] = $why;
+
+        return $why === null;
     }
 
     /** أثرٌ للاستعادة في سجلّ التدقيق، ووقتُها: به يعرف التطبيقُ أن ما على الهاتف قد يكون ممّا كُتب بعد النسخة فيزامن من أوّله */
@@ -211,13 +245,15 @@ final class BackupReturn
     private function dropLaterParts(bool $truncate): void
     {
         foreach (self::PARTS as $table => [$of, $module]) {
+            $back = (array) ($this->db[$module] ?? $this->db['_tables'][$module] ?? []);
             // نسخةٌ لا تعرف هذا الجدول لا تقول إن السجلَّ كان بلا سطور
             $known = isset($this->db['_tables'][$table]) || in_array($table, (array) ($this->db['_meta']['tables'] ?? []), true);
-            if (! $known || empty($this->db[$module]) || ! Schema::hasTable($table)) continue;
+            if (! $known || $back === [] || ! Schema::hasTable($table)) continue;
             $kept = array_flip(array_map('strval', array_column((array) ($this->db['_tables'][$table] ?? []), 'id')));
             $soft = Schema::hasColumn($table, 'deleted_at');
             $gone = 0;
-            foreach ($truncate ? [null] : array_chunk(array_column($this->db[$module], 'id'), self::CHUNK) as $some) {
+            // والتفريغُ للوحدات وحدَها: نسخةُ خطّةٍ ليست في الملف باقيةٌ بما فيها
+            foreach ($truncate && isset($this->db[$module]) ? [null] : array_chunk(array_column($back, 'id'), self::CHUNK) as $some) {
                 $now = DB::table($table)->when($some !== null, fn ($q) => $q->whereIn($of, $some))->when($soft, fn ($q) => $q->whereNull('deleted_at'))->orderBy('id')->pluck('id');
                 foreach ($now->map('strval')->reject(fn ($id) => isset($kept[$id]))->chunk(self::CHUNK) as $ids) {
                     $at = DB::table($table)->whereIn('id', $ids->all());
@@ -225,6 +261,26 @@ final class BackupReturn
                 }
             }
             if ($gone > 0) $this->notes[] = self::called($module) . ': أُزيل ما أُضيف إلى سطورها بعد هذه النسخة، فعاد كلُّ سجلٍّ بسطوره يومَها. ' . self::count($gone);
+        }
+    }
+
+    /**
+     * نسخةٌ كانت نافذةً يومَ النسخة الاحتياطية وحلّت محلَّها بعدها أحدث: كانت الاستعادةُ تعيدها نافذةً بجوارها فيُقرأ للخطة هدفان.
+     * اعتمادُ الناس بعدها لا يضيع: الأحدثُ هي النافذة.
+     */
+    private function oneInForce(): void
+    {
+        foreach (self::ONE as $table => [$of, $number, $state, $by, $named, $name, $say]) {
+            if (empty($this->db['_tables'][$table]) || ! Schema::hasTable($table)) continue;
+            $late = DB::table("{$table} as was")->where('was.state', $state)->whereExists(function ($q) use ($table, $of, $number, $by) {
+                $q->selectRaw('1')->from("{$table} as later")->whereColumn("later.{$number}", '>', "was.{$number}");
+                foreach ($of as $c) $q->whereColumn("later.{$c}", "was.{$c}");
+                if ($by !== null) $q->whereIn('later.state', $by);
+            })->orderBy('was.id')->pluck('was.' . end($of), 'was.id')->all();
+            if ($late === []) continue;
+            foreach (array_chunk(array_keys($late), self::CHUNK) as $ids) DB::table($table)->whereIn('id', $ids)->update(['state' => 'replaced']);
+            $names = DB::table($named)->whereIn('id', array_slice(array_unique(array_values($late)), 0, 10))->orderBy($name)->pluck($name)->all();
+            $this->notes[] = $say . ': ' . implode('، ', $names) . '. ' . self::count(count($late));
         }
     }
 
@@ -317,7 +373,7 @@ final class BackupReturn
 
     private static function called(string $module): string
     {
-        return '«' . (hub_mod($module)['label'] ?? $module) . '»';
+        return '«' . (hub_mod($module)['label'] ?? self::CALLED[$module] ?? $module) . '»';
     }
 
     private static function count(int $n): string

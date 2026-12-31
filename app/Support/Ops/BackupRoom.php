@@ -22,7 +22,13 @@ final class BackupRoom
     /** بلا خانةٍ واحدة عمداً: الترقيمُ يقرأ كلَّ خانةٍ بعد البادئة، فعلامةٌ فيها رقمٌ تقفز بالفاتورة التالية ألوفاً */
     public const MARK = '-مكرر';
 
+    /** معرّفٌ رقميٌّ يتغيّر هنا، ومن يشير إليه من جدولٍ لا تحمله النسخةُ أو يُكتب بعده */
+    private const POINTS = ['audits' => ['setting_changes', 'audit_id'], 'alert_instances' => ['notifications_hub', 'alert_id']];
+
     private const CHUNK = 200;
+
+    /** @var array<int, int> رقمُ الصفّ هنا ⇒ رقمُه بعد الاستعادة */
+    private array $renumbered = [];
 
     /** @var array<string, array<string, list<array{id: string, was: string, now: ?string}>>> الجدولُ ⇒ `trash`|`mark`|`gone` ⇒ ما أخلى مفتاحَه */
     public array $moved = [];
@@ -35,16 +41,22 @@ final class BackupRoom
 
         $back = [];
         foreach ($rows as $r) $back[(string) $r['id']] = $r;
+        $this->renumbered = [];
         $keys = array_column(array_filter(Schema::getIndexes($table), fn ($i) => $i['unique'] && ! $i['primary']), 'columns');
         foreach ($keys as $key) {
+            $ids = isset(self::POINTS[$table]) ? array_column(array_map(fn ($r) => [self::print($key, $r), $r['id']], $rows), 1, 0) : [];
             foreach (array_chunk($rows, self::CHUNK) as $part) {
                 foreach (self::holders($table, $key, $part, isset($columns['deleted_at'])) as $now) {
                     $mine = $back[(string) $now->id] ?? null;
-                    if ($mine === null || self::print($key, $mine) !== self::print($key, (array) $now)) $this->give($table, $key, $now, $columns, $mine !== null);
+                    $print = self::print($key, (array) $now);
+                    if ($mine !== null && self::print($key, $mine) === $print) continue;
+                    $this->give($table, $key, $now, $columns, $mine !== null);
+                    if (isset($ids[$print])) $this->renumbered[(int) $now->id] = (int) $ids[$print];
                 }
             }
         }
-        if (str_contains(strtolower((string) $columns['id']['type_name']), 'int')) self::ownNumbers($table, $back, $keys[0] ?? array_intersect(['created_at', 'started_at'], array_keys($columns)));
+        if (str_contains(strtolower((string) $columns['id']['type_name']), 'int')) $this->ownNumbers($table, $back, $keys[0] ?? array_intersect(['created_at', 'started_at'], array_keys($columns)));
+        $this->follow($table);
     }
 
     /**
@@ -98,7 +110,8 @@ final class BackupRoom
         $at = DB::table($table)->where('id', $now->id);
         $free = self::free($table, $key, $now, $columns);
         if ($returning) {
-            $free === null ? $at->delete() : $at->update($free);
+            // برقمٍ يولّده الخادم لا يقول الرقمُ من هو: هذا هو العائدُ نفسُه برقمٍ آخر، فلا يبقى منه اثنان
+            $free === null || str_contains(strtolower((string) $columns['id']['type_name']), 'int') ? $at->delete() : $at->update($free);
 
             return;
         }
@@ -149,7 +162,7 @@ final class BackupRoom
      * @param array<int|string, array<string, mixed>> $back
      * @param array<int, string> $key ما يقول إنهما صفٌّ واحد
      */
-    private static function ownNumbers(string $table, array $back, array $key): void
+    private function ownNumbers(string $table, array $back, array $key): void
     {
         if ($key === []) return;
         $next = max((int) DB::table($table)->max('id'), max(array_map('intval', array_keys($back)))) + 1;
@@ -158,10 +171,21 @@ final class BackupRoom
                 if (self::print($key, (array) $now) === self::print($key, $part[$now->id])) continue;
                 DB::table($table)->where('id', $now->id)->delete();
                 DB::table($table)->insert(['id' => $next] + (array) $now);
-                if ($table === 'audits') DB::table('setting_changes')->where('audit_id', $now->id)->update(['audit_id' => $next]);
-                $next++;
+                $this->renumbered[(int) $now->id] = $next++;
             }
         }
+    }
+
+    /** من يشير إلى صفٍّ تغيّر رقمُه يتبعه. ويُقرأ كلُّه قبل أن يُكتب شيء: الرقمُ الذي صار إليه أحدُهم قد يكون رقماً تركه آخر */
+    private function follow(string $table): void
+    {
+        [$from, $column] = self::POINTS[$table] ?? [null, null];
+        if ($from === null || $this->renumbered === [] || ! Schema::hasColumn($from, $column)) return;
+        $to = [];
+        foreach (array_chunk(array_keys($this->renumbered), self::CHUNK) as $some) {
+            foreach (DB::table($from)->whereIn($column, $some)->orderBy('id')->pluck($column, 'id') as $id => $was) $to[$this->renumbered[(int) $was]][] = $id;
+        }
+        foreach ($to as $now => $ids) foreach (array_chunk($ids, self::CHUNK) as $some) DB::table($from)->whereIn('id', $some)->update([$column => $now]);
     }
 
     /** المفتاحُ نصّاً واحداً @param array<int, string> $key @param array<string, mixed> $row */
