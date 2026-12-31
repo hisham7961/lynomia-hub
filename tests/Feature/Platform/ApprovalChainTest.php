@@ -177,6 +177,18 @@ class ApprovalChainTest extends TestCase
         $this->assertSame(['done', 'refused', 'wait'], array_column(ApprovalChain::sheet($a)['steps'], 'state'));
     }
 
+    /** ومن رفض بتوقيع الوثيقة في دوره: يُغلق الطلب، ويبلغ صاحبَه بسببه */
+    public function test_a_refusal_by_signature_closes_it_and_reaches_the_author(): void
+    {
+        $this->ordered();
+        $ap = $this->chained();
+        auth()->logout();
+        $this->assertSame('rejected', ApprovalService::bySignature($this->signed($ap, $this->first), 'reject', 'لا ميزانية')->code);
+        $this->assertSame(['مرفوض', $this->first->id], [$ap->fresh()->status, $ap->fresh()->decided_by]);
+        $this->assertSame(["رُفض طلبك: {$ap->title} — السبب: لا ميزانية — بقرار من {$this->first->name}"],
+            HubNotification::where('user_id', $this->employee->id)->where('record_id', $ap->id)->where('text', 'like', 'رُفض طلبك%')->orderBy('id')->pluck('text')->all());
+    }
+
     public function test_one_name_is_one_step_and_the_author_has_none(): void
     {
         $this->ordered();
