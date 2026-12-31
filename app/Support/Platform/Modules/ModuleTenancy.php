@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform\Modules;
 
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
@@ -73,7 +74,9 @@ final class ModuleTenancy
     /** العزل الصارم: من له شركات مسموحة يربط السجل بإحداها فقط عند الإضافة أو التعديل */
     public static function guardCompany(Request $r, string $module): void
     {
-        $ids = hub_company_ids();
+        // من دخل بصلاحية شركةٍ بعينها يكتب لها وحدَها، ولو كان يرى غيرَها
+        $only = CompanyAuthority::bound($module, true) ?? CompanyAuthority::bound($module, false);
+        $ids = $only ?? hub_company_ids();
         if ($ids === null || $module === 'companies') return;
         $cf = collect(hub_mod($module)['fields'] ?? [])
             ->first(fn ($f) => ($f['type'] ?? '') === 'ref' && ($f['ref'] ?? '') === 'companies' && empty($f['multi']));
@@ -85,7 +88,7 @@ final class ModuleTenancy
         $val = hub_str($r->input($cf['key']));
         if ($val === '' || ! in_array($val, $ids, true)) {
             throw \Illuminate\Validation\ValidationException::withMessages(
-                [$cf['key'] => 'حسابك معزول على شركات محددة — اختر شركة من شركاتك']);
+                [$cf['key'] => $only === null ? 'حسابك معزول على شركات محددة — اختر شركة من شركاتك' : CompanyAuthority::where($module, $only)]);
         }
     }
 
@@ -167,7 +170,11 @@ final class ModuleTenancy
         $cid = (string) session('hub.company', '');
         $allowed = hub_company_ids();
         abort_if($allowed === [], 403, \App\Support\Access\CompanyGrants::none(auth()->user()));
-        if ($cid !== '' && ($allowed === null || in_array($cid, $allowed, true))) {
+        if (($only = CompanyAuthority::bound($module, true)) !== null) {
+            // من يضيف في شركةٍ بعينها: المختارة، ثم شركةُ أبي السجلّ، ثم الوحيدة. وما التبس لا يُخمَّن
+            $m->{$ccol} = array_values(array_intersect(array_filter([$cid, hub_company_from_parent($module, $m), count($only) === 1 ? $only[0] : null]), $only))[0] ?? null;
+            abort_if($m->{$ccol} === null, 422, CompanyAuthority::where($module, $only));
+        } elseif ($cid !== '' && ($allowed === null || in_array($cid, $allowed, true))) {
             $m->{$ccol} = $cid;
         } elseif ($allowed !== null && ! empty($allowed)) {
             // معزولٌ بلا شركة نشطة (وكلُّ نداءات API كذلك): يُنسب لأولى شركاته

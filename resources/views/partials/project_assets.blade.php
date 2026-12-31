@@ -8,7 +8,7 @@
     $paU = auth()->user();
     // 16.3 — القارئُ المحصورُ بشركاتٍ يرى تخصيصاتِ أصولِ شركاتِه (أو العالميّةَ بلا شركة) فقط
     $paActive = $paSvc->activeForProject((string) $row->id, 200, $paU);
-    $paCanAssign = ! hub_is_client($paU) && hub_can($paU, 'assets', 'e') && hub_can($paU, 'projects', 'v');
+    $paCanAssign = ! hub_is_client($paU) && \App\Support\Access\CompanyAuthority::byRole($paU, 'assets', 'e') && hub_can($paU, 'projects', 'v');
 
     // مرشّحو التخصيص — أصولٌ ضمنَ النطاق، بشركةٍ متوافقة، غيرُ مخصَّصةٍ نشطاً لهذا المشروع،
     // وليست في حالةٍ نهائيّة. استعلامٌ واحدٌ محدود (§43 — لا N+1).

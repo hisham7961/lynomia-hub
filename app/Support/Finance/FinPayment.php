@@ -5,6 +5,7 @@ namespace App\Support\Finance;
 use App\Models\BankAccount;
 use App\Models\FinDocument;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -85,7 +86,7 @@ final class FinPayment
     public static function guardBankPosting(User $actor, FinDocument $fresh, ?string $bankId = null, bool $back = false): void
     {
         $bankId ??= (string) $fresh->bank_id;
-        abort_unless(hub_can($actor, 'banks', 'e') || hub_can($actor, 'banks', 'bankPost'), 422,
+        abort_unless(CompanyAuthority::may($actor, 'banks', 'e', $bankId) || CompanyAuthority::may($actor, 'banks', 'bankPost', $bankId), 422,
             'توجيه الدفعة لحساب بنكي يحرّك رصيده — ويتطلب صلاحية تعديل البنوك أو مفتاح «قيد قبضٍ/صرفٍ بنكيّ»');
         abort_unless(hub_scope(BankAccount::query(), 'banks', $actor)->whereKey($bankId)->exists(), 422,
             'الحساب البنكي خارج نطاقك — اختر حساباً من شركاتك');

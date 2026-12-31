@@ -3,6 +3,7 @@
 namespace App\Support\Platform;
 
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
@@ -125,7 +126,7 @@ final class TwoPeople
         if (in_array((string) $row->getOriginal('status'), self::PAST_DECISION[$module] ?? [], true)) return true;
         if (hub_is_owner($u)) return true;
 
-        return (hub_can($u, $module, 'approve') || hub_approver($u)) && $row->exists && self::whyNot($u, $row) === null
+        return (CompanyAuthority::may($u, $module, 'approve', $row) || hub_approver($u)) && $row->exists && self::whyNot($u, $row) === null
             && ! $row->isDirty(self::SUBSTANCE[$module] ?? ['id']);   // ولا يكتب المبلغَ ويعتمده في حفظةٍ واحدة
     }
 

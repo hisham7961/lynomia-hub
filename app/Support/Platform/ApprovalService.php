@@ -7,6 +7,7 @@ use App\Models\Approval;
 use App\Models\ContractSigner;
 use App\Models\SignRequest;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\Approvals\ApprovalChain;
 use App\Support\Platform\Approvals\ApprovalChanges;
 use App\Support\Platform\Approvals\ApprovalContent;
@@ -110,7 +111,7 @@ class ApprovalService
         // المحرّكُ من أمرٍ أو مهمّةٍ مجدولةٍ بهويّةٍ صريحة: تُفحَص رايةُ واحدٍ
         // ويُنسَب القرارُ لآخر (المراجعةُ الشاملة · الطبقة ٢).
         if (! TwoPeople::isPerson($approver)) return self::no(self::FORBIDDEN, 403, 'not_active');
-        if (! hub_approver($approver) && ! ($apMod !== '' && hub_can($approver, $apMod, 'approve'))) {
+        if (! hub_approver($approver) && ! ($apMod !== '' && CompanyAuthority::may($approver, $apMod, 'approve', $ref?->record_id))) {
             return self::no(self::FORBIDDEN, 403, 'not_approver');
         }
 
@@ -125,7 +126,7 @@ class ApprovalService
             // (١) صلاحيةُ الوحدة: الاعتمادُ **تنفيذٌ لا تأشير** — يلزمه ما يلزم فاعلَه
             if ($ap->mod && hub_mod((string) $ap->mod)) {
                 $op = in_array((string) $ap->op, ['a', 'e', 'd'], true) ? (string) $ap->op : 'e';
-                if (! hub_can($approver, (string) $ap->mod, $op)) return self::no(self::FORBIDDEN, 403, 'no_module_right');
+                if (! CompanyAuthority::may($approver, (string) $ap->mod, $op, $ap->record_id)) return self::no(self::FORBIDDEN, 403, 'no_module_right');
             }
 
             // (٢) نطاقُ الحاسم على السجل الهدف — لا يُحسم طلبٌ على سجلٍ خارج الحدّ
@@ -415,6 +416,8 @@ class ApprovalService
                 'reason'       => $r->input('_reason'),
                 'due'          => now()->addDays(3)->toDateString(),
                 'project_id'   => $m->project_id ?? null,
+                // من يعتمد في شركةٍ بعينها لا يبلغ طلباً بلا شركة. وحيث لا أحدَ كذلك يبقى الطلبُ كما كان
+                'company_id'   => CompanyAuthority::approvers($module, (string) $m->id) === [] ? null : RecordCompany::of($module, $m),
                 // لا يُسنَد الطلبُ إلى صاحبه ما دام سواه معتمِد — لن يستطيع حسمَه
                 'approver_id'  => collect($approvers)->first(fn ($id) => $id !== auth()->id()) ?? $approvers[0] ?? null,
                 'mod'          => $module,

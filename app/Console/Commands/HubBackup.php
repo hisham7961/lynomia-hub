@@ -33,6 +33,8 @@ class HubBackup extends Command
         'approval_events',
         // شركاتٌ بموعد: بفقدها يصير صاحبُها بلا قيدٍ فيرى الكلّ
         'user_company_grants',
+        // وأفعالٌ في شركةٍ بعينها فوق الدور: من مُنحها ولماذا ومتى تُسحب
+        'user_company_permissions',
         // من قرأ السجلَّ الحساس ومتى: أثرٌ لا يُعاد بناؤه
         'record_reads',
         'sign_template_versions', 'record_versions', 'record_acks',

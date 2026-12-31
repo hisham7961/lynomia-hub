@@ -19,6 +19,7 @@
  *   group    تجميعُها في الشاشة
  *   risky    صلاحيةٌ حسّاسةٌ تُوسَم (لا تُدسّ بين البقية)
  *   implies  عملياتٌ تستلزمها ضمناً (docsec بلا v لا معنى له)
+ *   company  تُمنح أيضاً في شركةٍ بعينها فوق الدور (`App\Support\Access\CompanyAuthority`): فعلٌ على سجلٍّ له شركة
  */
 return [
 
@@ -33,6 +34,7 @@ return [
         'group'   => 'الاعتماد والحسم',
         'risky'   => true,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'approve',
     ],
 
@@ -81,6 +83,7 @@ return [
         'group'   => 'الاعتماد والحسم',
         'risky'   => true,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
 
@@ -120,6 +123,7 @@ return [
         'group'   => 'الأصول والعهد',
         'risky'   => true,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
     'assetStatus' => [
@@ -129,6 +133,7 @@ return [
         'group'   => 'الأصول والعهد',
         'risky'   => false,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
     'assetStation' => [
@@ -138,6 +143,7 @@ return [
         'group'   => 'الأصول والعهد',
         'risky'   => false,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
     'assetInventory' => [
@@ -266,6 +272,7 @@ return [
         'group'   => 'الوثائق والملفات',
         'risky'   => false,
         'implies' => ['v'],
+        'company' => true,
         'legacy'  => 'e',
     ],
 

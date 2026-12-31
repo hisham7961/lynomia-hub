@@ -93,6 +93,8 @@ class User extends Authenticatable
         // حسابٌ أُوقف أو حُذف — من أيِّ مسار — يُغلق كلُّ ما فُتح باسمه، فلا يعود حيّاً إن أُعيد تفعيله
         static::updated(function (self $u): void {
             if ($u->wasChanged('status') && ! $u->isActive()) \App\Support\Security\Sessions::closeAll($u, 'إيقافُ الحساب');
+            // شركةٌ نُزعت من قائمته ينتهي ما زِيد له فيها
+            if ($u->wasChanged('companies')) \App\Support\Access\CompanyGrantDesk::endShut($u, auth()->user());
         });
         static::deleted(fn (self $u) => \App\Support\Security\Sessions::closeAll($u, 'حذفُ الحساب'));
     }

@@ -174,6 +174,7 @@
         $canBulk = $bulkStatus || $bulkDelete || $bulkExport;
         $statusOpts = $bulkStatus ? (hub_status_field($module)['options'] ?? []) : [];
         $bulkStatus = $bulkStatus && count($statusOpts) > 0;
+        $mayOn = \App\Support\Access\CompanyAuthority::among($module, $rows->items());     // وأدواتُ الصفّ بشركته
     @endphp
     @if ($face && count($rows))
         <div class="fx-bar">
@@ -224,8 +225,8 @@
                                  ترويسةً ملتبسة («1 سجل — السلة» فوق الجدول الكامل) بلا رسالة نجاح --}}
                             <form method="POST" action="{{ route('m.restore', [$module, $row->id]) }}" class="inline" hx-boost="false">@csrf<button class="lx-ib" type="submit" title="استعادة" aria-label="استعادة السجل">↩</button></form>
                         @else
-                            @if (hub_can(auth()->user(), $module, 'e'))<a class="lx-ib" hx-boost="false" href="{{ route('m.edit', [$module, $row->id]) }}" title="تعديل" aria-label="تعديل السجل">✎</a>@endif
-                            @if (hub_can(auth()->user(), $module, 'd'))
+                            @if ($mayOn('e', $row))<a class="lx-ib" hx-boost="false" href="{{ route('m.edit', [$module, $row->id]) }}" title="تعديل" aria-label="تعديل السجل">✎</a>@endif
+                            @if ($mayOn('d', $row))
                                 {{-- hx-boost="false" إلزاميّة هنا (الجولة 1 · F8): داخل #tblzone المعزَّز كان
                                      htmx يعترض الإرسال بمستمعٍ على النموذج نفسه ويطلق الحذف غيرَ عابئٍ
                                      بـpreventDefault الذي يوقفه مسلِّحُ data-confirm — فحُذف السجل بنقرةٍ

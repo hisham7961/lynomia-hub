@@ -7,6 +7,7 @@ namespace App\Support\Security;
 use App\Http\Controllers\Web\RoleController;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 
 /**
  * **لا أحدَ يمنح سلطةً لا يملكها — ولا يغيّر سلطةَ حسابه هو.**
@@ -115,13 +116,22 @@ final class Escalation
         return null;
     }
 
-    private static function holds(User $actor, string $module, string $op): bool
+    /** أله هذا الفعلُ في كلِّ ما يراه: بخانته أو بما يشملها؟ وما زِيد له في شركةٍ بعينها ليس منه (`CompanyAuthority`) */
+    public static function holds(User $actor, string $module, string $op): bool
     {
-        if (hub_can($actor, $module, $op)) return true;
+        if (CompanyAuthority::byRole($actor, $module, $op)) return true;
         $by = self::IMPLIED_BY[$op] ?? null;
         if ($by === null) return false;
 
-        return str_starts_with($by, 'flag:') ? hub_flag($actor, substr($by, 5)) : hub_can($actor, $module, $by);
+        return str_starts_with($by, 'flag:') ? hub_flag($actor, substr($by, 5)) : CompanyAuthority::byRole($actor, $module, $by);
+    }
+
+    /** الفعلُ على الوحدة نفسِها الذي يشمل هذا، إن وُجد: من يعدّل الأصلَ يُسند عهدتَه */
+    public static function master(string $op): ?string
+    {
+        $by = self::IMPLIED_BY[$op] ?? 'flag:';
+
+        return str_starts_with($by, 'flag:') ? null : $by;
     }
 
     /** حقلٌ محجوبٌ عن المانح (أو للقراءة) لا يفتحه لغيره */
@@ -153,7 +163,7 @@ final class Escalation
         return is_array($v) ? $v : (json_decode((string) ($v ?? '[]'), true) ?: []);
     }
 
-    private static function opLabel(string $op): string
+    public static function opLabel(string $op): string
     {
         return config('hub_roles.ops')[$op] ?? (string) (hub_fine_perms()[$op]['label'] ?? $op);
     }

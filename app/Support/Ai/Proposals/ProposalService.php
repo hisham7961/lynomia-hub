@@ -4,10 +4,12 @@ namespace App\Support\Ai\Proposals;
 
 use App\Models\AiProposal;
 use App\Models\User;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Ai\Assist\DraftAssistant;
 use App\Support\Insights\Commerce\CustomerFollowUp;
 use App\Support\Insights\Commerce\StockFollowUp;
 use App\Support\Insights\Sales\SalesFollowUp;
+use App\Support\Platform\RecordCompany;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -254,7 +256,7 @@ final class ProposalService
         // القرارُ لإنسانٍ بحسابٍ نشط — لا باسم هويّةِ خدمةِ الذكاء نفسِها (لا تُحفظ في القاعدة)
         if (! TwoPeople::isPerson($u) || hub_is_client($u)) return false;
         if ($act = self::action($p->kind)) return $act->canAct($u, $p);
-        if (! hub_can($u, $p->module, 'e')) return false;
+        if (! CompanyAuthority::may($u, (string) $p->module, 'e', (string) $p->record_id)) return false;
         if (hub_field_mode($u, $p->module, (string) $p->field) !== '') return false;
 
         return self::scoped($u, $p->module)->where('id', $p->record_id)->exists();
@@ -381,10 +383,11 @@ final class ProposalService
         // النطاقُ لكلِّ وحدةٍ باستعلامٍ واحد — لا استعلامَ لكلِّ اقتراح
         $ok = [];
         foreach ($rows->reject(fn (AiProposal $p) => isset(self::KINDS[$p->kind]['action']))->groupBy('module') as $mod => $group) {
-            if (! hub_can($u, (string) $mod, 'e')) continue;
-            $ids = self::scoped($u, (string) $mod)->whereIn('id', $group->pluck('record_id')->unique()->values())
-                ->pluck('id')->map(fn ($x) => (string) $x)->all();
-            foreach ($ids as $id) $ok[$mod . ':' . $id] = true;
+            $in = CompanyAuthority::byRole($u, (string) $mod, 'e') ? null : CompanyAuthority::companies($u, (string) $mod, 'e');
+            if ($in === []) continue;
+            $seen = self::scoped($u, (string) $mod)->whereIn('id', $group->pluck('record_id')->unique()->values())->get();
+            $of = $in === null ? [] : RecordCompany::many((string) $mod, $seen);
+            foreach ($seen as $r) if ($in === null || in_array((string) ($of[(string) $r->id] ?? ''), $in, true)) $ok[$mod . ':' . $r->id] = true;
         }
 
         // وما يُحكم عليه معاً يُحكم عليه مرّةً واحدة

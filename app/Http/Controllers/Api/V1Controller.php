@@ -381,7 +381,8 @@ class V1Controller extends ModuleController
                 ['module' => $module, 'op' => $op]);
         }
         if (! hub_can(auth()->user(), $module, $op)) {
-            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403, 'لا تملك هذه الصلاحية على الوحدة', ['module' => $module, 'op' => $op]);
+            \App\Support\Platform\Api::abort(\App\Support\Platform\Api::FORBIDDEN, 403,
+                \App\Support\Access\CompanyAuthority::why(auth()->user(), $module, $op, 'لا تملك هذه الصلاحية على الوحدة'), ['module' => $module, 'op' => $op]);
         }
 
         // نطاقات المفتاح: مفتاح مقيد لا يتجاوز قيده حتى لو كان صاحبه يستطيع

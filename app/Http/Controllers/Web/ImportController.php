@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Platform\Sheet;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ class ImportController extends Controller
     {
         $def = hub_mod($module);
         abort_if(! $def || $module === 'users', 404);
-        abort_unless(hub_can(auth()->user(), $module, 'a'), 403, 'الاستيراد يتطلب صلاحية إضافة');
+        CompanyAuthority::demand(auth()->user(), $module, 'a', 'الاستيراد يتطلب صلاحية إضافة');
         abort_if(hub_scoped(auth()->user()), 403, 'الاستيراد متاح للحسابات كاملة النطاق');
         $class = '\\App\\Models\\' . $def['model'];
         abort_unless(class_exists($class), 404);
@@ -97,8 +98,10 @@ class ImportController extends Controller
         // النتيجة، وكان يُنفَّذ لكل صف؛ وحلّ المراجع يُخبّأ فاسم الشركة المتكرر
         // في آلاف الصفوف لا يُستعلم إلا مرة
         $hasCompany = \App\Support\Platform\SchemaCache::hasColumn($def['table'], 'company_id');
-        $allowed = hub_company_ids();
+        $only = CompanyAuthority::bound($module, true);      // من يضيف في شركاتٍ بعينها
+        $allowed = $only ?? hub_company_ids();
         abort_if($allowed === [], 403, \App\Support\Access\CompanyGrants::none(auth()->user()));
+        $notMine = $only === null ? 'شركة خارج نطاقك' : CompanyAuthority::where($module, $only);
         $this->refCache = [];
 
         $ok = 0; $skipped = [];
@@ -106,7 +109,7 @@ class ImportController extends Controller
         // خرق unique) كان يترك استيراداً جزئياً صامتاً — الصفوف السابقة مكتوبة
         // والملف باقٍ والجلسة حية، فإعادة المحاولة تُدرج المكرر. الآن كلٌّ أو لا شيء.
         try {
-            DB::transaction(function () use ($rows, $mapping, $fields, $def, $class, $module, $hasCompany, $allowed, &$ok, &$skipped) {
+            DB::transaction(function () use ($rows, $mapping, $fields, $def, $class, $module, $hasCompany, $allowed, $only, $notMine, &$ok, &$skipped) {
                 foreach ($rows as $n => $line) {
                     $m = new $class;
                     $rowErr = null;
@@ -162,8 +165,8 @@ class ImportController extends Controller
                     // بياناتٍ في كيانٍ ليس له — والنتيجة لا تظهر له بعدها فلا يُكتشف.
                     if ($allowed !== null && $hasCompany) {
                         $cid = (string) ($m->company_id ?? '');
-                        if ($cid !== '' && ! in_array($cid, $allowed, true)) {
-                            $skipped[] = 'صف ' . ($n + 2) . ': شركة خارج نطاقك';
+                        if ($cid !== '' ? ! in_array($cid, $allowed, true) : $only !== null && count($only) > 1) {
+                            $skipped[] = 'صف ' . ($n + 2) . ': ' . $notMine;
                             continue;
                         }
                         if ($cid === '') $m->company_id = $allowed[0];      // شركته الافتراضية لا الفراغ

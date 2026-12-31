@@ -178,7 +178,7 @@ class UserController extends Controller
         return view('users.form', ['u' => $user, 'roles' => $this->assignableRoles($user),
             'companies' => $this->companies(),
             'reach' => $user->role ? RoleController::reach($user->role) : null,
-            'grants' => CompanyGrantDesk::sheet(auth()->user(), $user)]);
+            'grants' => CompanyGrantDesk::sheet(auth()->user(), $user, hub_str(request('co')), hub_str(request('mod')))]);
     }
 
     public function update(Request $r, User $user)

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -92,8 +93,9 @@ class MorningController extends Controller
         // من يرى الموافقاتِ يُقال له إنّ عمليّاتٍ موقوفةٌ على اعتماده — ولو كانت
         // تنتظر غيرَه، ولو لم يكن معتمِداً. `hub_approvals_awaiting` هي التعريفُ
         // الواحدُ الذي يطابقه حارسُ الحسم (المراجعةُ الشاملة · الطبقة ٢ · L2-02).
-        if (hub_can($u, 'approvals', 'v') && hub_approver($u)) {
+        if (hub_can($u, 'approvals', 'v') && (hub_approver($u) || CompanyAuthority::approver($u))) {
             $apQ = hub_approvals_awaiting($u);
+            if (! hub_approver($u)) $apQ->whereIn('id', CompanyAuthority::awaiting($u));
             $apN = (clone $apQ)->count();
             $ap = $apQ->orderBy('due')->limit(8)->get(['id', 'title', 'due']);
             $add('✋', 'قرارات تنتظر حسمك', 'عمليات موقوفة لن تُنفَّذ قبل اعتمادك',
