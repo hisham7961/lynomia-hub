@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'موازنة ' . $bases[$basis])
 @section('content')
-@php $on = fn (string $d) => new \Illuminate\Support\HtmlString('<bdi dir="ltr">' . e($d) . '</bdi>'); $dated = fn (string $t) => new \Illuminate\Support\HtmlString(preg_replace('/\d{4}-\d{2}(-\d{2})?/', '<bdi dir="ltr">$0</bdi>', e($t))); $money = fn (?string $v, bool $sign = false) => $v === null ? '—' : \App\Support\Money\Money::group($v, $sign);
+@php $on = fn (string $d) => new \Illuminate\Support\HtmlString('<bdi dir="ltr">' . e($d) . '</bdi>'); $dated = fn (string $t) => new \Illuminate\Support\HtmlString(preg_replace('/\d{4}-\d{2}(-\d{2})?/', '<bdi dir="ltr">$0</bdi>', e($t))); $money = \App\Support\Money\Figure::digits(...);
     $currency = $track->currency ?? \App\Support\Money\CurrencyCode::iso($budget?->currency); $cur = $currency ? \App\Support\Money\CurrencyCode::label($currency) : '';
     $scale = $currency ? \App\Support\Money\CurrencyCode::decimals($currency) : 3; $plain = fn ($v) => $v === null ? '' : (string) \Brick\Math\BigDecimal::of((string) $v)->toScale($scale, \Brick\Math\RoundingMode::HalfUp);
     $q = fn ($v) => $v === null ? '' : (string) \Brick\Math\BigDecimal::of((string) $v)->strippedOfTrailingZeros();

@@ -162,6 +162,7 @@ class ErrorCenterController extends Controller
             'assignees' => \App\Models\User::where('status', 'نشط')
                 ->orderBy('name')->orderBy('id')->pluck('name', 'id'),
             'occ' => $occ, 'oSort' => $oSort, 'oDir' => $oDir,
+            'crashes' => $e->kind === 'app' ? \App\Support\Ops\AppCrash::of((string) $e->id) : collect(),
             'visits' => $visits, 'reqAudits' => $reqAudits,
             'crumbUser' => $crumbUser, 'crumbRid' => $crumbRid, 'crumbAt' => $crumbAt,
             'relPath' => $e->file ? str_replace(base_path() . '/', '', $e->file) : null,

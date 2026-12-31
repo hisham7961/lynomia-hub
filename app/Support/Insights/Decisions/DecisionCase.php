@@ -29,6 +29,8 @@ final class DecisionCase
 
     public const NOTHING = 'ترك الأمور كما هي';
 
+    public const STATES = ['draft' => 'قيد الدراسة', 'agreed' => 'نافذ', 'judged' => 'سُجّلت نتيجته', 'replaced' => 'حلّت محلها جولة أحدث'];
+
     public const OUTCOMES = ['as_expected' => 'كما كان متوقعاً', 'better' => 'أفضل من المتوقع', 'worse' => 'أسوأ من المتوقع'];
 
     /** جداولُ القضية تصل بالترحيل: قبله يُقرأ القرارُ ويُكتب كما كان، بلا قضية */
@@ -245,9 +247,16 @@ final class DecisionCase
     /** قراراتٌ حان يومُ مراجعتها ولم تُسجَّل نتيجتُها، في نطاق هذا القارئ */
     public static function toReview($user): int
     {
-        $mine = self::here() ? hub_read('decisions', $user) : null;
+        return self::dueBy($user, today()->toDateString())?->count() ?? 0;
+    }
 
-        return $mine ? $mine->whereIn('id', DecisionRound::where('state', 'agreed')
-            ->where('review_on', '<', today()->addDay()->toDateString())->select('decision_id'))->count() : 0;
+    /** ما يُراجَع إلى هذا اليوم ولم تُسجَّل نتيجتُه. وبلا يوم: كلُّ نافذٍ ينتظر مراجعته @return \Illuminate\Database\Query\Builder|null */
+    public static function dueBy($user, ?string $day = null)
+    {
+        $mine = self::here() ? hub_read('decisions', $user) : null;
+        $rounds = DecisionRound::where('state', 'agreed')->select('decision_id');
+        if ($day !== null) $rounds->where('review_on', '<', \Carbon\CarbonImmutable::parse($day)->addDay()->toDateString());
+
+        return $mine?->whereIn('id', $rounds);
     }
 }

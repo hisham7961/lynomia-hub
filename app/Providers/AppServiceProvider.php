@@ -96,6 +96,9 @@ class AppServiceProvider extends ServiceProvider
         // `@money($مبلغ, $عملة, $لماذا؟)` ⇐ الرقمُ بمنازل عملته معزولَ الاتجاه، والمجهولُ بسببه لا صفراً (`Money\Figure`)
         \Illuminate\Support\Facades\Blade::directive('money',
             fn (string $e) => "<?php echo \\App\\Support\\Money\\Figure::amount({$e})->toHtml(); ?>");
+        // `@card(…)` بالوسائط نفسِها، للبطاقة وحدَها: المبلغُ مختصراً وكاملُه تحته
+        \Illuminate\Support\Facades\Blade::directive('card',
+            fn (string $e) => "<?php echo \\App\\Support\\Money\\Figure::amount({$e})->card()->toHtml(); ?>");
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
