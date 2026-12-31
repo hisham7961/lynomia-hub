@@ -2,16 +2,12 @@
 
 namespace Tests\Feature\Terms;
 
-use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\Company;
-use App\Models\Contract;
 use App\Models\ContractInvoice;
 use App\Models\ContractObligation;
 use App\Models\ContractTerm;
 use App\Models\FinDocument;
-use App\Models\Role;
-use App\Models\User;
 use App\Support\Documents\Privilege;
 use App\Support\Law\Terms\Passage;
 use App\Support\Law\Terms\TermDesk;
@@ -19,116 +15,11 @@ use App\Support\Law\Terms\TermScope;
 use App\Support\Law\Terms\TermScreen;
 use App\Support\Platform\CompanyFeatures;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Tests\Feature\Mobile\InteractsWithMobileAuth;
-use Tests\TestCase;
 
 /** E-042: بندٌ بلا مقطعٍ لا يُحفظ، ولا يتحقّق منه كاتبُه، ويُقابَل بما فُوتر ودُفع بلا أن يُكتب في فاتورةٍ شيء */
-class ContractTermsTest extends TestCase
+class ContractTermsTest extends TermsCase
 {
-    use InteractsWithMobileAuth;
-
-    private const TEXT = "عقد توريد\nقيمة العقد 9,000 دينار كويتي غير شاملة الضريبة.\nتسدد الدفعة الأولى وقدرها ٣٬٠٠٠ دينار في 1 مارس 2027.\nتسدد الدفعة الثانية وقدرها 6000 دينار في 1 يونيو 2027.\nمهلة السداد 30 يوماً من تاريخ الفاتورة.\nيسلم الطرف الثاني التقرير الختامي في 5 مارس 2027.";
-
-    private const PRICE = 'قيمة العقد 9,000 دينار كويتي غير شاملة الضريبة.';
-
-    private const FIRST = 'تسدد الدفعة الأولى وقدرها ٣٬٠٠٠ دينار في 1 مارس 2027.';
-
-    private const SECOND = 'تسدد الدفعة الثانية وقدرها 6000 دينار في 1 يونيو 2027.';
-
-    private const ALL = ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1];
-
-    private Company $co;
-
-    private Client $client;
-
-    private Contract $deal;
-
-    private Attachment $file;
-
-    private User $writer;
-
-    private User $second;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->travelTo('2027-03-20 10:00:00');
-        $this->seedCore();
-        Storage::fake('local');
-        $this->co = Company::create(['name_ar' => 'ألِف']);
-        CompanyFeatures::set($this->owner, TermScope::FEATURE, (string) $this->co->id, true, 'تجربة');
-        $this->client = Client::create(['name' => 'متجرُ الواحة', 'company_id' => $this->co->id]);
-        $this->deal = $this->contract();
-        $this->file = $this->paper($this->deal, self::TEXT);
-        $this->writer = $this->person();
-        $this->second = $this->person();
-    }
-
-    /** @param array<string, mixed> $x */
-    private function contract(array $x = []): Contract
-    {
-        return Contract::create($x + ['title' => 'توريدُ الواحة', 'type' => 'عقد عميل', 'status' => 'ساري', 'company_id' => $this->co->id, 'client_id' => $this->client->id, 'value' => 9000, 'currency' => 'د.ك']);
-    }
-
-    private function paper(Contract $c, string $body, string $name = 'العقد.txt'): Attachment
-    {
-        $path = 'hub/' . Str::random(12) . '.' . pathinfo($name, PATHINFO_EXTENSION);
-        Storage::disk('local')->put($path, $body);
-
-        return Attachment::create(['module' => 'contracts', 'record_id' => $c->id, 'disk' => 'local', 'path' => $path, 'original_name' => $name, 'size' => strlen($body), 'checksum' => hash('sha256', $body), 'av_status' => 'clean']);
-    }
-
-    /** @param array<string, array<string, int>> $m @param array<string, mixed> $role */
-    private function person(array $m = [], ?Company $of = null, array $role = []): User
-    {
-        $r = Role::create($role + ['name' => 'دور ' . Str::random(6), 'scope' => 'all', 'flags' => [], 'matrix' => $m + ['contracts' => self::ALL, 'fin' => ['v' => 1], 'obligations' => self::ALL]]);
-
-        return User::create(['name' => 'شخص ' . Str::random(5), 'email' => Str::random(9) . '@example.test', 'password' => 'Secret!2026x', 'password_set_by' => null, 'role_id' => $r->id, 'status' => 'نشط', 'password_changed_at' => now(), 'companies' => [($of ?? $this->co)->id]]);
-    }
-
-    /** @param array<string, mixed> $x */
-    private function first(array $x = []): array
-    {
-        return $x + ['do' => 'write', 'kind' => 'instalment', 'label' => 'الدفعة الأولى', 'amount' => '3000', 'currency' => 'KWD', 'tax' => 'out', 'due_on' => '2027-03-01', 'quote' => self::FIRST, 'file' => $this->file->id];
-    }
-
-    /** @param array<string, mixed> $in */
-    private function send(array $in, ?User $by = null, ?Contract $c = null)
-    {
-        return $this->actingAs($by ?? $this->writer)->from('/')->post(route('terms.act', ($c ?? $this->deal)->id), $in);
-    }
-
-    /** يُكتب ويتحقّق منه الثاني @param array<string, mixed> $in */
-    private function sure(array $in): ContractTerm
-    {
-        $this->send($in)->assertSessionHasNoErrors();
-        $t = ContractTerm::query()->where('state', 'waiting')->orderByDesc('created_at')->orderByDesc('id')->firstOrFail();
-        $this->send(['do' => 'verify', 'term' => $t->id], $this->second)->assertSessionHasNoErrors();
-
-        return $t->fresh();
-    }
-
-    /** @param array<string, mixed> $x */
-    private function invoice(string $no, string $amount, string $tax = '0', array $x = []): FinDocument
-    {
-        return FinDocument::create($x + ['doc_no' => $no, 'kind' => 'فاتورة مبيعات', 'date' => '2027-03-02', 'due' => '2027-04-01', 'amount' => $amount, 'tax' => $tax, 'total' => (string) ((float) $amount + (float) $tax), 'paid' => '0', 'currency' => 'KWD', 'state' => 'مرسلة', 'company_id' => $this->co->id, 'client_id' => $this->client->id]);
-    }
-
-    private function tie(FinDocument $d, ?ContractTerm $t = null): void
-    {
-        $this->send(['do' => 'link', 'document' => $d->id, 'term' => $t?->id])->assertSessionHasNoErrors();
-    }
-
-    /** @return array<string, array<string, mixed>> */
-    private function found(?User $u = null): array
-    {
-        return array_column(TermScreen::contract($u ?? $this->writer->fresh(), $this->deal->fresh())['findings'], null, 'key');
-    }
-
-    // ── الكتابة ──
-
     public function test_بندٌ_بلا_مقطعٍ_مستشهدٍ_به_لا_يحفظ(): void
     {
         $this->send($this->first(['quote' => '']))->assertSessionHasErrors('quote');
@@ -194,7 +85,7 @@ class ContractTermsTest extends TestCase
         $this->assertSame([], $s['findings']);
         $this->assertStringContainsString('حُذف أو تبدّل', $s['gaps'][0]['say']);
         $this->file->restore();
-        $this->send($this->first(['label' => 'أخرى']))->assertSessionHasNoErrors();
+        $this->send($this->first(['label' => 'أخرى', 'due_on' => '2027-03-02']))->assertSessionHasNoErrors();
         DB::table('attachments')->where('id', $this->file->id)->update(['checksum' => str_repeat('0', 64)]);
         $this->send(['do' => 'verify', 'term' => ContractTerm::query()->where('state', 'waiting')->value('id')], $this->second)->assertSessionHasErrors('term');
         $this->assertSame('verified', $t->fresh()->state);
@@ -239,14 +130,14 @@ class ContractTermsTest extends TestCase
         $this->assertSame([], $this->found());
         $this->sure($this->first());
         $this->assertSame('6000.000', $this->found()['parts']['difference']);
-        $this->deal->update(['value' => 9500]);
+        $this->deal->update(['value' => 8500]);   // أقلُّ من سعرٍ قبل الضريبة: لا تفسّره
         $this->assertSame('500.000', $this->found()['record']['difference']);
         $this->deal->update(['currency' => 'ريال']);
         $this->assertArrayNotHasKey('record', $this->found(), 'ريالٌ لا يُعرف أيُّ ريال');
         $this->tie($this->invoice('F-1', '9100'));
         $this->assertSame('100.000', $this->found()['price']['difference']);
 
-        $this->send($price + ['label' => 'سعرٌ ثانٍ'])->assertSessionHasNoErrors();
+        $this->send(['label' => 'سعرٌ ثانٍ', 'amount' => '9100'] + $price)->assertSessionHasNoErrors();
         $this->send(['do' => 'verify', 'term' => ContractTerm::query()->where('state', 'waiting')->value('id')], $this->second)->assertSessionHasErrors('term');
         $this->assertSame('verified', $p->state);
     }
@@ -372,7 +263,7 @@ class ContractTermsTest extends TestCase
         $this->actingAs($counsel)->get($url)->assertOk()->assertSee('الدفعة الأولى');
         // ونصُّها لا يُستخرج، فيُنقل بيدٍ. وأثرُه لا يظهر في سجلّ العقد
         $this->send($this->first(['label' => 'من السرية']), $counsel)->assertSessionHasErrors('page');
-        $this->send($this->first(['label' => 'من السرية', 'page' => '1', 'by_hand' => '1']), $counsel)->assertSessionHasNoErrors();
+        $this->send($this->first(['label' => 'من السرية', 'due_on' => '2027-03-02', 'page' => '1', 'by_hand' => '1']), $counsel)->assertSessionHasNoErrors();
         $this->assertSame($count, (int) DB::table('audits')->where('record_id', $this->deal->id)->count());
         $this->assertSame(Privilege::NAMELESS, DB::table('audits')->where('action', TermDesk::AUDIT)->orderByDesc('id')->value('name'));
     }
@@ -385,8 +276,15 @@ class ContractTermsTest extends TestCase
         $this->getJson($m, $h)->assertOk()->assertJsonPath('data.items.0.findings.0.key', 'not_invoiced')->assertJsonPath('data.items.0.findings.0.difference', '3000.000');
         $this->getJson("$m/{$this->deal->id}", $h)->assertOk()->assertJsonPath('data.terms.0.label', 'الدفعة الأولى')->assertJsonMissingPath('data.offered.0.url');
         $this->postJson("$m/{$this->deal->id}", $this->first(['quote' => '']), $h + ['Idempotency-Key' => 'a1'])->assertStatus(422);
-        $this->postJson("$m/{$this->deal->id}", $this->first(['label' => 'من الجوال']), $h + ['Idempotency-Key' => 'a2'])->assertOk();
+        $this->postJson("$m/{$this->deal->id}", $this->first(['label' => 'من الجوال', 'due_on' => '2027-03-02']), $h + ['Idempotency-Key' => 'a2'])->assertOk();
         $this->assertSame(1, ContractTerm::query()->where('label', 'من الجوال')->count());
+        // والتحقّقُ يسأل من هو أوّلاً
+        $two = $this->bearer($this->mobileLogin($this->second)['access_token']);
+        $sure = ['do' => 'verify', 'term' => ContractTerm::query()->where('state', 'waiting')->value('id')];
+        $this->postJson("$m/{$this->deal->id}", $sure, $two + ['Idempotency-Key' => 'a3'])->assertStatus(428)->assertJsonPath('details.purpose', 'action:terms:verify');
+        $this->postJson('/api/mobile/v1/auth/step-up', ['purpose' => 'action:terms:verify', 'credential' => 'Secret!2026x'], $two)->assertOk();
+        $this->postJson("$m/{$this->deal->id}", $sure, $two + ['Idempotency-Key' => 'a4'])->assertOk();
+        $this->assertSame(0, ContractTerm::query()->where('state', 'waiting')->count());
         $far = Company::create(['name_ar' => 'باء']);
         CompanyFeatures::set($this->owner, TermScope::FEATURE, (string) $far->id, true, 'تجربة');
         $this->getJson("$m/{$this->deal->id}", $this->bearer($this->mobileLogin($this->person([], $far))['access_token']))->assertNotFound();

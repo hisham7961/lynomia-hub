@@ -13,6 +13,9 @@ use App\Support\Documents\Privilege;
 use App\Support\Law\SpendPaper;
 use App\Support\Money\CurrencyCode;
 use App\Support\Platform\TwoPeople;
+use App\Support\Security\StepUp;
+use Brick\Math\BigDecimal;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -121,6 +124,7 @@ final class TermDesk
             self::refuse($page === '' || $s('by_hand') !== '1', $page === '' ? 'page' : 'by_hand', $why . '. وإن نقلتَه بيدك فاكتب رقمَ صفحته وعلّم على ذلك.');
         }
 
+        self::refuse(self::isWritten($u, $c, $row + ['kind' => $kind, 'label' => $s('label'), 'quote_sum' => hash('sha256', $quote), 'attachment_id' => (string) $a->id, 'file_sum' => (string) $a->checksum]), 'quote', 'كُتب هذا البندُ من قبل.');
         $t = ContractTerm::create($row + ['contract_id' => $c->id, 'kind' => $kind, 'label' => $s('label'), 'quote' => $quote, 'quote_sum' => hash('sha256', $quote), 'attachment_id' => $a->id, 'file_sum' => $a->checksum,
             'page' => $page === '' ? null : (int) $page, 'is_matched' => $in === true, 'state' => 'waiting', 'replaces_id' => $old?->id, 'written_by' => $u->id]);
         self::log($c, $a, $t, $old === null ? 'كُتب' : 'كُتب بديلٌ له');
@@ -133,18 +137,23 @@ final class TermDesk
         ['term' => $t, 'file' => $a] = self::find($u, $c, $id, 'waiting');
         self::refuse(($why = self::whyNotVerify($u, $t)) !== null, 'term', $why . '.');
         self::refuse($a->trashed() || (string) $a->checksum !== (string) $t->file_sum, 'term', 'الملفُّ الذي أُخذ منه المقطعُ حُذف أو تبدّل. رُدّ البندَ واكتبه من الملفّ القائم.');
+        $seen = TermScope::terms($u, [(string) $c->id])[(string) $c->id] ?? [];
         $old = $t->replaces_id === null ? null : ContractTerm::query()->where('contract_id', $c->id)->where('state', 'verified')->find($t->replaces_id);
+        // لا يُنهي بنداً لا يراه
+        self::refuse($old !== null && array_filter($seen, fn (array $x) => $x['term']->id === $old->id) === [], 'term', 'لا يُتحقَّق من هذا البند من حسابك. يتحقّق منه زميلٌ آخر.');
         self::refuse($t->replaces_id !== null && $old === null, 'term', 'البندُ الذي يستبدله لم يعد قائماً. رُدّه واكتب بنداً جديداً.');
         // سعران قائمان بعملةٍ واحدة، أو مهلتان: لا يُعرف بأيِّهما يُقابَل. ويُسأل عمّا يراه هذا الحسابُ وحدَه، فلا يدلّ الردُّ على بندٍ من ورقةٍ سرية
-        foreach (TermScope::terms($u, [(string) $c->id])[(string) $c->id] ?? [] as ['term' => $x]) {
+        foreach ($seen as ['term' => $x]) {
             self::refuse($x->state === 'verified' && $x->id !== $old?->id && $x->kind === $t->kind && in_array($t->kind, ['price', 'credit'], true) && $x->currency === $t->currency, 'term', 'للعقد «' . self::KINDS[$t->kind] . '» قائمٌ من قبل. استبدله أو أنهِه أوّلاً.');
         }
+        StepUp::demand('action:terms:verify');
         $t->update(['state' => 'verified', 'decided_by' => $u->id, 'decided_at' => now()]);
         if ($old !== null) {
             $old->update(['state' => 'replaced', 'closed_by' => $u->id, 'closed_at' => now()]);
             ContractInvoice::live()->where('contract_id', $c->id)->where('term_id', $old->id)->update(['term_id' => $t->id, 'updated_at' => now()]);
         }
-        self::log($c, $a, $t, TwoPeople::isOwn($u, self::hands($t)) ? 'تحقّق منه المالكُ وهو كاتبُه' : 'تُحقِّق منه');
+        self::log($c, $a, $t, 'تُحقِّق منه');
+        if (TwoPeople::isOwn($u, self::hands($t))) hub_audit(TwoPeople::AUDIT_OWNER_SELF, null, null, 'بندُ عقد', ['company_id' => $c->company_id, 'reason' => 'كاتبُ البند هو من تحقّق منه، وهذا للمالك وحدَه', 'after' => ['term' => (string) $t->id]]);
 
         return 'تُحقِّق من البند، ويُقابَل الآن بالفواتير';
     }
@@ -153,10 +162,11 @@ final class TermDesk
     {
         ['term' => $t, 'file' => $a] = self::find($u, $c, $id, $from);
         self::refuse(mb_strlen($reason) < 5, 'reason', 'اكتب السبب.');
+        if ($to === 'ended') StepUp::demand('action:terms:end');
         $t->update(['state' => $to, 'closed_by' => $u->id, 'closed_at' => now(), 'closed_reason' => hub_fit($reason, 300)]);
         // الفاتورةُ تبقى من العقد، ولا تبقى من بندٍ لم يعد قائماً
         ContractInvoice::live()->where('contract_id', $c->id)->where('term_id', $t->id)->update(['term_id' => null, 'updated_at' => now()]);
-        self::log($c, $a, $t, $to === 'ended' ? 'أُنهي' : 'رُدّ', $reason);
+        self::log($c, $a, $t, $to === 'ended' ? 'أُنهي' : 'رُدّ');
 
         return $to === 'ended' ? 'أُنهي البند' : 'رُدّ البند';
     }
@@ -170,8 +180,18 @@ final class TermDesk
         $d = $id === '' ? null : hub_scope(FinDocument::query(), 'fin', $u)->find($id);
         self::refuse($d === null, 'document', 'اختر الفاتورةَ من القائمة.');
         self::refuse(($why = TermInvoices::unfit($d, $c)) !== null, 'document', "لا تُربط: {$d->doc_no} {$why}.");
-        self::refuse(ContractInvoice::query()->where('live_key', $id)->exists(), 'document', 'هذه الفاتورةُ مربوطةٌ بعقدٍ من قبل.');
-        ContractInvoice::create(['contract_id' => $c->id, 'term_id' => $t?->id, 'fin_document_id' => $id, 'live_key' => $id, 'linked_by' => $u->id]);
+        $id = (string) $d->id;   // لا كما أُرسل: الحروفُ الكبيرةُ تُطابقه في MySQL ولا تساويه
+        // قراءةٌ تقفل: لقطةُ المعاملة أقدمُ من قفل الفاتورة، فلا ترى من سبق
+        $taken = 'هذه الفاتورةُ مربوطةٌ بعقدٍ من قبل.';
+        foreach (ContractInvoice::query()->tap(fn ($q) => $q->where('live_key', $id)->orderBy('id')->lockForUpdate())->get() as $l) {
+            self::refuse(! TermInvoices::isAdrift($l, $d), 'document', $taken);
+            $l->update(['live_key' => null, 'removed_by' => $u->id, 'removed_at' => now()]);
+        }
+        try {
+            ContractInvoice::create(['contract_id' => $c->id, 'term_id' => $t?->id, 'fin_document_id' => $id, 'live_key' => $id, 'linked_by' => $u->id]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['document' => $taken]);
+        }
         // رقمُ الفاتورة لا يُكتب في أثر العقد: يقرؤه من لا يقرأ الفواتير
         hub_audit(self::AUDIT, 'contracts', (string) $c->id, 'رُبطت فاتورةٌ بالعقد', ['company_id' => $c->company_id, 'after' => ['document' => $id]]);
 
@@ -182,7 +202,8 @@ final class TermDesk
     {
         abort_unless(TermInvoices::mayLink($u), 403, 'يربط الفاتورةَ من يقرأ الفواتير');
         $l = ContractInvoice::live()->where('contract_id', $c->id)->find($id);
-        self::refuse($l === null, 'link', 'فُكّ هذا الربطُ من قبل.');
+        // وفاتورةٌ لا يراها جوابُها جوابُ ما فُكّ
+        self::refuse($l === null || ! hub_scope(FinDocument::withTrashed()->whereKey($l->fin_document_id), 'fin', $u)->exists(), 'link', 'فُكّ هذا الربطُ من قبل.');
         $l->update(['live_key' => null, 'removed_by' => $u->id, 'removed_at' => now()]);
         hub_audit(self::AUDIT, 'contracts', (string) $c->id, 'فُكّ ربطُ فاتورةٍ بالعقد', ['company_id' => $c->company_id, 'after' => ['document' => (string) $l->fin_document_id]]);
 
@@ -201,8 +222,28 @@ final class TermDesk
         return (object) ['created_by' => $t->written_by];
     }
 
-    /** بلا اسم البند ولا مبلغه: أثرُ العقد يقرؤه من لا يفتح ملفَّه. وبندُ الورقة السرية بلا وحدةٍ ولا سجلّ */
-    private static function log(Contract $c, Attachment $a, ContractTerm $t, string $what, ?string $reason = null): void
+    /**
+     * أكُتب هذا البندُ نفسُه من قبل؟ ودفعتان بلا موعدٍ من مقطعٍ واحدٍ يفرّق بينهما الاسم.
+     *
+     * @param  array<string, mixed>  $new
+     */
+    private static function isWritten(User $u, Contract $c, array $new): bool
+    {
+        foreach (TermScope::terms($u, [(string) $c->id])[(string) $c->id] ?? [] as ['term' => $x]) {
+            if (! in_array($x->state, ['waiting', 'verified'], true)) continue;
+            $same = array_filter(['kind', 'quote_sum', 'attachment_id', 'file_sum', 'currency', 'tax', 'days'], fn (string $k) => (string) $x->$k !== (string) $new[$k]) === []
+                && $x->due_on?->toDateString() === $new['due_on'] && ($x->amount === null ? $new['amount'] === null : $new['amount'] !== null && BigDecimal::of((string) $x->amount)->isEqualTo((string) $new['amount']));
+            if ($same && ($new['due_on'] !== null || $new['kind'] !== 'instalment' || $x->label === $new['label'])) return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * بلا اسم البند ولا مبلغه ولا سببه، ولا يُكتب على العقد: أثرُه يقرؤه من لا يفتح الملفَّ، وقد تصير الورقةُ سريةً من بعد.
+     * وما وقع للبند في صفحته، لمن يراه.
+     */
+    private static function log(Contract $c, Attachment $a, ContractTerm $t, string $what): void
     {
         $extra = ['company_id' => $c->company_id, 'after' => ['term' => (string) $t->id, 'kind' => $t->kind, 'state' => $t->state]];
         if (DocumentPolicy::privileged($a)) {
@@ -211,7 +252,7 @@ final class TermDesk
 
             return;
         }
-        hub_audit(self::AUDIT, 'contracts', (string) $c->id, 'بندٌ من العقد ' . $what, $extra + ['reason' => $reason]);
+        hub_audit(self::AUDIT, null, null, 'بندُ عقدٍ ' . $what, $extra);
     }
 
     /** @phpstan-assert false $when */

@@ -38,10 +38,25 @@ final class TermCheck
 
     private string $today;
 
-    /** @param list<array{term: ContractTerm, file: Attachment}> $terms */
-    private function __construct(private readonly User $u, private readonly Contract $c, private readonly array $terms)
+    /** على العقد فاتورةٌ لم تُنسب إلى دفعةٍ يراها هذا الحساب */
+    private bool $loose = false;
+
+    /** لماذا لا يُقال إنّ شيئاً حلّ؟ */
+    private ?string $still = null;
+
+    /** أكبرُ نسبةِ ضريبةٍ يُحتمل أن تفسّر فرقاً بين السجلّ والنصّ */
+    private const TAX_AT_MOST = '1.3';
+
+    /**
+     * @param  list<array{term: ContractTerm, file: Attachment}>  $terms
+     * @param  list<array{link: \App\Models\ContractInvoice, doc: ?FinDocument, void: ?string}>  $linked
+     * @param  ?list<ContractObligation>  $duties
+     */
+    private function __construct(private readonly User $u, private readonly Contract $c, private readonly array $terms, private readonly array $linked, private readonly ?array $duties)
     {
         $this->today = now()->toDateString();
+        if (hub_field_mode($u, 'contracts', 'status') === 'hide') $this->still = 'حالُ العقد محجوبٌ عن حسابك';
+        elseif (in_array($c->status, ['ملغى', 'مسودة', 'قيد التوقيع'], true)) $this->still = "العقدُ «{$c->status}»";
     }
 
     /**
@@ -50,7 +65,41 @@ final class TermCheck
      */
     public static function of(User $u, Contract $c, array $terms): array
     {
-        return (new self($u, $c, $terms))->run();
+        return self::all($u, [$c], [(string) $c->id => $terms])[(string) $c->id];
+    }
+
+    /**
+     * عقودٌ معاً: تُقرأ فواتيرُها والتزاماتُها مرّةً واحدة.
+     *
+     * @param  list<Contract>  $all
+     * @param  array<string, list<array{term: ContractTerm, file: Attachment}>>  $terms
+     * @return array<string, array{findings: list<Finding>, gaps: list<array{term: ?string, say: string}>, facts: array<string, array<string, mixed>>, links: list<array<string, mixed>>, waiting: int}>
+     */
+    public static function all(User $u, array $all, array $terms): array
+    {
+        $links = TermInvoices::reads($u) ? TermInvoices::linked($u, $all) : [];
+        $duties = self::duties($u, $all, $terms);
+        $out = [];
+        foreach ($all as $c) $out[(string) $c->id] = (new self($u, $c, $terms[(string) $c->id] ?? [], $links[(string) $c->id] ?? [], $duties === null ? null : $duties[(string) $c->id] ?? []))->run();
+
+        return $out;
+    }
+
+    /**
+     * ما على العقود من التزاماتٍ كُتب مقطعُها. null: لا يقرؤها هذا الحساب.
+     *
+     * @param  list<Contract>  $all
+     * @param  array<string, list<array{term: ContractTerm, file: Attachment}>>  $terms
+     * @return ?array<string, list<ContractObligation>>
+     */
+    private static function duties(User $u, array $all, array $terms): ?array
+    {
+        if (! hub_can($u, 'obligations', 'v') || array_filter(['contractId', 'source', 'status', 'due'], fn (string $f) => hub_field_mode($u, 'obligations', $f) === 'hide') !== []) return null;
+        $ids = array_values(array_filter(array_map(fn (Contract $c) => (string) $c->id, $all), fn (string $id) => array_filter($terms[$id] ?? [], fn (array $t) => $t['term']->kind === 'deadline') !== []));
+        $out = [];
+        if ($ids !== []) foreach (hub_scope(ContractObligation::query(), 'obligations', $u)->whereIn('contract_id', $ids)->whereNotNull('source')->orderBy('id')->get(['id', 'contract_id', 'source', 'status', 'due']) as $o) $out[(string) $o->contract_id][] = $o;
+
+        return $out;
     }
 
     /** @return array{findings: list<Finding>, gaps: list<array{term: ?string, say: string}>, facts: array<string, array<string, mixed>>, links: list<array<string, mixed>>, waiting: int} */
@@ -64,17 +113,18 @@ final class TermCheck
             else $on[$t->kind][] = $t;
         }
         $reads = TermInvoices::reads($this->u);
-        $linked = $reads ? TermInvoices::linked($this->u, $this->c) : [];
+        $linked = $this->linked;
         $seen = array_fill_keys(array_map(fn (array $x) => (string) $x['term']->id, $this->terms), true);
+        $this->loose = array_filter($linked, fn (array $l) => $l['void'] === null && ! isset($seen[(string) $l['link']->term_id])) !== [];
         $money = isset($on['price']) || isset($on['instalment']) || isset($on['credit']);
         if ($money && ! $reads) $this->gap(null, 'لا تقرأ الفواتيرَ أو حُجب عنك حقلٌ منها، فلا تُقابَل البنودُ بها');
         $this->record($on['price'] ?? []);
         $this->parts($on['price'] ?? [], $on['instalment'] ?? []);
         $this->deadlines($on['deadline'] ?? []);
         if ($reads) {
-            $unseen = array_filter($linked, fn (array $l) => $l['doc'] === null) !== [];
+            if ($on !== [] && array_filter($linked, fn (array $l) => $l['doc'] === null) !== []) $this->gap(null, 'بالعقد فاتورةٌ مربوطةٌ لا تظهر لحسابك، فلا يُعرف أسُدّدت وأتطابق البنود');
             foreach ($on['instalment'] ?? [] as $t) $this->instalment($t, array_values(array_filter($linked, fn (array $l) => $l['link']->term_id === $t->id)));
-            foreach ($on['price'] ?? [] as $t) $this->price($t, $linked, $unseen);
+            foreach ($on['price'] ?? [] as $t) $this->price($t, $linked);
             $this->payment($on['credit'] ?? [], $linked);
         }
         $order = array_flip(array_keys(self::FINDINGS));
@@ -96,7 +146,19 @@ final class TermCheck
         $sums = $this->sum($t, $links);
         if ($sums === null) return;
         [$sum, $each] = $sums;
+        $short = $sum->isLessThan($want);
+        // فاتورةٌ على العقد بلا دفعةٍ قد تكون هذه: ما فُوتر منها غيرُ معروف لا صفر
+        if ($short && $this->loose) {
+            $this->gap($t, "«{$t->label}»: على العقد فاتورةٌ لم تُنسب إلى دفعة، فلا يُعرف كم فُوتر منها");
+
+            return;
+        }
         $this->facts[(string) $t->id] = ['invoiced' => self::money($sum, (string) $t->currency), 'count' => count($each)];
+        if ($short && $due !== null && $due < $this->today && $this->still !== null) {
+            $this->gap($t, "«{$t->label}» مضى موعدُها {$due}. {$this->still}، فلا يُعرف أما زالت مستحقّة");
+
+            return;
+        }
         if ($each === []) {
             if ($due === null) $this->gap($t, "«{$t->label}» بلا موعدٍ مكتوب، فلا يُعرف أحلّت");
             elseif ($due < $this->today) $this->find('not_invoiced', $t, "«{$t->label}» حلّت في {$due} ولا فاتورةَ مربوطةً بها", $want, BigDecimal::zero(), $this->since($due));
@@ -105,16 +167,17 @@ final class TermCheck
         }
         $names = implode('، ', array_column($each, 'no'));
         $same = count(array_filter($each, fn (array $x) => $x['worth']->isEqualTo($want)));
-        if ($same > 1) $this->find('twice', $t, "«{$t->label}» فُوترت بمبلغها كاملاً " . Counted::of($same, 'time') . ": {$names}", $want, $sum);
+        // وما ردّه إشعارٌ دائنٌ لم يُفوتر مرّتين
+        if ($same > 1 && $sum->isGreaterThan($want)) $this->find('twice', $t, "«{$t->label}» فُوترت بمبلغها كاملاً " . Counted::of($same, 'time') . ": {$names}", $want, $sum);
         elseif ($sum->isGreaterThan($want)) $this->find('above', $t, "«{$t->label}» فُوتر منها أكثرُ من مبلغها: {$names}", $want, $sum);
-        elseif ($sum->isLessThan($want)) {
+        elseif ($short) {
             if ($due === null) $this->gap($t, "«{$t->label}» فُوتر بعضُها، وهي بلا موعدٍ مكتوب، فلا يُعرف أتأخّر الباقي");
             elseif ($due < $this->today) $this->find('below', $t, "«{$t->label}» فُوتر منها أقلُّ من مبلغها: {$names}", $want, $sum);
         }
     }
 
     /** @param list<array{link: \App\Models\ContractInvoice, doc: ?FinDocument, void: ?string}> $links */
-    private function price(ContractTerm $t, array $links, bool $unseen): void
+    private function price(ContractTerm $t, array $links): void
     {
         $sums = $this->sum($t, $links);
         if ($sums === null) return;
@@ -157,7 +220,18 @@ final class TermCheck
         $iso = CurrencyCode::iso($this->c->currency);
         $value = BigDecimal::of((string) $this->c->value);
         if ($iso === null || $iso !== $t->currency) $this->gap($t, $iso === null ? 'عملةُ العقد في سجلّه غيرُ مكتوبةٍ أو تلتبس، فلا تُقابَل قيمتُه بنصّه' : "قيمةُ العقد في سجلّه بعملةٍ أخرى ({$iso})، فلا تُقابَل بنصّه");
-        elseif (! $value->isEqualTo((string) $t->amount)) $this->find('record', $t, 'القيمةُ المكتوبةُ في سجلّ العقد غيرُ سعره في النصّ', BigDecimal::of((string) $t->amount), $value);
+        elseif ($value->isEqualTo((string) $t->amount)) return;
+        elseif (self::mayBeTax($value, $t)) $this->gap($t, 'قيمةُ العقد في سجلّه غيرُ سعره في النصّ، ولا يقول السجلُّ أتدخل فيها الضريبة، فقد تكون هي الفرق');
+        else $this->find('record', $t, 'القيمةُ المكتوبةُ في سجلّ العقد غيرُ سعره في النصّ', BigDecimal::of((string) $t->amount), $value);
+    }
+
+    /** أيفسّر الضريبةُ الفرقَ بين السجلّ والنصّ؟ السجلُّ أكبرُ من سعرٍ قبلها، أو أصغرُ من سعرٍ يشملها */
+    private static function mayBeTax(BigDecimal $value, ContractTerm $t): bool
+    {
+        $price = BigDecimal::of((string) $t->amount);
+        [$net, $gross] = $value->isGreaterThan($price) ? [$price, $value] : [$value, $price];
+
+        return $net->isPositive() && $t->tax !== ($value->isGreaterThan($price) ? 'in' : 'out') && ! $gross->isGreaterThan($net->multipliedBy(self::TAX_AT_MOST));
     }
 
     /** @param list<ContractTerm> $prices @param list<ContractTerm> $parts */
@@ -205,16 +279,18 @@ final class TermCheck
     /** الموعدُ يُعرف أوُفي به من التزامٍ على العقد كُتب من المقطع نفسِه @param list<ContractTerm> $terms */
     private function deadlines(array $terms): void
     {
-        if ($terms === []) return;
-        $may = hub_can($this->u, 'obligations', 'v') && array_filter(['contractId', 'source', 'status'], fn (string $f) => hub_field_mode($this->u, 'obligations', $f) === 'hide') === [];
-        $done = [];
-        if ($may) foreach (hub_scope(ContractObligation::query(), 'obligations', $this->u)->where('contract_id', $this->c->id)->whereNotNull('source')->orderBy('id')->get(['id', 'source', 'status']) as $o) $done[Passage::tidy((string) $o->source)] = (string) $o->status;
         foreach ($terms as $t) {
             $day = (string) $t->due_on?->toDateString();
-            $state = $done[(string) $t->quote] ?? null;
-            if ($day >= $this->today || $state === 'مكتمل' || $state === 'ملغي') continue;
-            if ($state !== null) $this->find('late', $t, "«{$t->label}» كان موعدُه {$day}، والتزامُه «{$state}»", null, null, $this->since($day));
-            else $this->gap($t, "«{$t->label}» مضى موعدُه {$day}، ولا يُعرف أوُفي به: لا التزامَ على العقد من هذا المقطع");
+            if ($day >= $this->today) continue;
+            // مقطعٌ واحدٌ قد يحمل موعدين: يُطابَق التزامُه بموعده، ثم بما لا موعدَ له
+            $its = array_filter($this->duties ?? [], fn (ContractObligation $o) => Passage::tidy((string) $o->source) === (string) $t->quote);
+            $on = array_filter($its, fn (ContractObligation $o) => $o->due?->toDateString() === $day) ?: array_filter($its, fn (ContractObligation $o) => $o->due === null);
+            $open = array_values(array_filter($on, fn (ContractObligation $o) => ! in_array($o->status, ['مكتمل', 'ملغي'], true)));
+            if ($on !== [] && $open === []) continue;
+            if ($on === []) $this->gap($t, "«{$t->label}» مضى موعدُه {$day}، ولا يُعرف أوُفي به: لا التزامَ على العقد من هذا المقطع بهذا الموعد");
+            elseif (count($open) < count($on)) $this->gap($t, "«{$t->label}» مضى موعدُه {$day}، وعلى العقد منه التزاماتٌ لا تتّفق: بعضُها تمّ وبعضُها لا");
+            elseif ($this->still !== null) $this->gap($t, "«{$t->label}» مضى موعدُه {$day}. {$this->still}، فلا يُعرف أما زال مستحقّاً");
+            else $this->find('late', $t, "«{$t->label}» كان موعدُه {$day}، والتزامُه «{$open[0]->status}»", null, null, $this->since($day));
         }
     }
 

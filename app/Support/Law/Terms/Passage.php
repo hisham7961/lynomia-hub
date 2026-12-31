@@ -18,6 +18,8 @@ final class Passage
 
     public const MOST = 2000;
 
+    private const MONTHS = [1 => 'يناير|كانون الثاني|jan', 2 => 'فبراير|شباط|feb', 3 => 'مارس|اذار|mar', 4 => 'ابريل|نيسان|apr', 5 => 'مايو|ايار|may', 6 => 'يونيو|يونيه|حزيران|jun', 7 => 'يوليو|يوليه|تموز|jul', 8 => 'اغسطس|اب|aug', 9 => 'سبتمبر|ايلول|sep', 10 => 'اكتوبر|تشرين الاول|oct', 11 => 'نوفمبر|تشرين الثاني|nov', 12 => 'ديسمبر|كانون الاول|dec'];
+
     public static function tidy(string $quote): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', $quote));
@@ -31,6 +33,11 @@ final class Passage
         if (str_contains(self::tidy($r['text']), self::tidy($quote))) return true;
 
         return $r['more'] || $r['unread'] !== [] ? null : false;
+    }
+
+    private static function names(string $text, int $month): bool
+    {
+        return preg_match('/(?<!\p{L})(?:' . self::MONTHS[$month] . ')/ui', (string) preg_replace('/[أإآ]/u', 'ا', $text)) === 1;
     }
 
     /**
@@ -51,11 +58,11 @@ final class Passage
         $out = [];
         if ($amount !== null && ! $has($amount)) $out[] = 'amount';
         if ($days !== null && ! $has((string) $days)) $out[] = 'days';
-        // اليومُ والسنة؛ والشهرُ قد يُكتب اسماً. و«2027.03.01» تُقرأ كسراً، فيُسأل عن خاناتها
+        // اليومُ والشهرُ والسنة، والشهرُ رقماً أو اسماً. و«2027.03.01» تُقرأ كسراً، فيُسأل عن خاناتها
         if ($due !== null) {
             preg_match_all('/\d+/', $plain, $d);
             $n = array_map('intval', array_filter($d[0], fn (string $x) => strlen($x) <= 4));
-            if (! in_array((int) substr($due, 0, 4), $n, true) || ! in_array((int) substr($due, 8, 2), $n, true)) $out[] = 'due_on';
+            if (! in_array((int) substr($due, 0, 4), $n, true) || ! in_array((int) substr($due, 8, 2), $n, true) || ! in_array((int) substr($due, 5, 2), $n, true) && ! self::names($plain, (int) substr($due, 5, 2))) $out[] = 'due_on';
         }
 
         return $out;
