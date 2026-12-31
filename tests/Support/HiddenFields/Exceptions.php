@@ -74,6 +74,7 @@ final class Exceptions
         'أسماءُ ملفّاتٍ مرفقة' => ['mobile.files.index', 'mobile.me.documents.index', 'dataroom.index', 'inboxdocs.index'],
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
         'ما يبني به القارئُ لوحتَه أو يستورد به ملفَّه' => ['boards.index', 'boards.edit', 'm.import'],
+        'خطّةُ تجربةٍ تسويقيّة وما عُدّ فيها: كُتبا في قسمها، ولا تقرأ سجلاً' => ['marketing.experiment', 'mobile.ops.marketing.experiment'],
         'إعدادُ الذكاء واستهلاكُه' => [
             'ai.index', 'ai.benchmark', 'ai.settings', 'ai.levels', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
             'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index',
