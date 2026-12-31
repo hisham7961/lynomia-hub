@@ -2,7 +2,7 @@
 @section('title', 'عملاؤنا ومن نخسره')
 @section('content')
 @php
-    $m = fn (?string $v) => $v === null ? '—' : \App\Support\Money\Money::group($v);
+    $m = \App\Support\Money\Figure::digits(...);
     $list = fn (string $l) => route('companycustomers.records', ['company' => $company, 'list' => $l]);
 @endphp
 <div class="lx-head" style="--mh:var(--azure)">
@@ -60,7 +60,7 @@
 <section class="sl-change" aria-labelledby="ck-h3"><h3 id="ck-h3">{{ $b['name'] }}</h3>
 @if ($b['state'] !== 'ok')<p class="sl-note">{{ $b['reason'] }}.</p>
 @else
-    <p class="sl-fig">@if ($b['monthly'] !== null)<bdi dir="ltr">{{ $m($b['monthly']) }}</bdi> <small>{{ \App\Support\Money\CurrencyCode::label($b['currency']) }}</small>@else<span class="nil">غيرُ متاح: {{ $b['monthly_reason'] }}</span>@endif</p>
+    <p class="sl-fig">@card($b['monthly'], $b['currency'] === null ? null : \App\Support\Money\CurrencyCode::label($b['currency']), $b['monthly_reason'])</p>
     <p class="sub">ما يحسبه أودو شهرياً على الاشتراكات الجارية. ليس «الإيراد المتكرر» في Hub ولا يُجمع معه، وليس مبلغَ فاتورةٍ قادمة.@if ($b['unpriced']) و{{ $b['unpriced'] }} جاريةٌ بلا مبلغٍ في المصدر، خارجَ المجموع.@endif</p>
     <dl class="sl-counts">@foreach (\App\Support\Metrics\Commerce\Subscriptions::LISTS as $k => $n)
         <div><dt>{{ $n }}@if (in_array($k, ['started', 'ended'], true)) <small>من <bdi>{{ $b['period']['from'] }}</bdi> إلى <bdi>{{ $b['period']['to'] }}</bdi></small>@elseif ($k === 'renewing') <small>حتى <bdi>{{ $b['soon_until'] }}</bdi></small>@endif</dt><dd>@if ($b['counts'][$k])<a href="{{ $list('subs_' . $k) }}">{{ $b['counts'][$k] }}</a>@else 0 @endif</dd></div>@endforeach</dl>

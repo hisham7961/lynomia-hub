@@ -13,7 +13,7 @@ use App\Support\Metrics\Books\LedgerEvidence;
 use App\Support\Metrics\Books\Receipts;
 use App\Support\Metrics\Books\Statements;
 use App\Support\Money\CurrencyCode;
-use App\Support\Money\Money;
+use App\Support\Money\Figure;
 use App\Support\Reports\Charts\MoneyCharts;
 use App\Support\Sources\MirrorScope;
 use Illuminate\Http\Request;
@@ -123,7 +123,7 @@ class CompanyBooksController extends Controller
         return $pick + ['companies' => $companies, 'books' => $b, 'cur' => $b === null || $b->stop !== null ? '' : CurrencyCode::label($b->currency),
             // ما يحمله كلُّ رابطٍ داخل الشاشة كي تبقى الفترةُ والمقارنة
             'keep' => ['company' => $f['company'], 'period' => $f['period'], 'compare' => $f['compare']] + ($f['period'] === 'custom' ? ['from' => $f['from'], 'to' => $f['to'], 'span' => $f['span']] : []),
-            'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)];
+            'money' => Figure::digits(...)];
     }
 
     /** @return array<string, mixed> */

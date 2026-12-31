@@ -109,7 +109,7 @@
                     @php $top = max(0.0, (float) $c['current'], (float) $c['previous']); $unit = $c['currency'] === null ? null : \App\Support\Money\CurrencyCode::label($c['currency']); @endphp
                     <a href="{{ $c['source_link'] }}">
                         <span>{{ $c['label'] }}</span>
-                        <b>@money($c['current'], $unit, $c['reason'])</b>
+                        <b>@card($c['current'], $unit, $c['reason'])</b>
                         @if ($c['state'] === 'ok')
                             @if ($top > 0)<span class="pair" aria-hidden="true">@foreach (['current', 'previous'] as $k)<i style="--w:{{ max(0, round((float) $c[$k] / $top * 100, 1)) }}%"></i>@endforeach</span>@endif
                             <small>@if ($c['pct'] !== null)@include('partials.change', ['dir' => $c['direction'], 'pct' => $c['pct'], 'good' => 'up'])@endif

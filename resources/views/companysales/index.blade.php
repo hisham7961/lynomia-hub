@@ -41,7 +41,7 @@
         @case('up'){{ $def->label }} زادت @break
         @case('down'){{ $def->label }} نقصت @break
         @default{{ $def->label }} لم تتغيّر @endswitch</h3>
-    <p class="sl-fig"><bdi dir="ltr">{{ $money($a['delta'], true) }}</bdi> <small>{{ $cur }}</small>
+    <p class="sl-fig">@card($a['delta'], $cur, null, true)
         @if ($a['pct'] !== null)@include('partials.change', ['dir' => $a['direction'], 'pct' => $money($a['pct'], true)])
         @else<span class="nil">بلا نسبة: {{ $a['pct_reason']['text'] }}</span>@endif</p>
 @else

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Money\CurrencyCode;
+use App\Support\Money\Figure;
 use App\Support\Money\Money;
 use App\Support\Sources\MirrorScope;
 use App\Support\Sources\SourceMonths;
@@ -44,7 +45,7 @@ class SourceQualityController extends Controller
 
         return view('sources.months', ['companies' => $companies, 'pick' => $pick, 'figures' => $figures, 'figure' => $figure,
             'm' => $figures === [] ? null : SourceMonths::of($r->user(), $pick, $figure), 'months' => self::inMonths(...),
-            'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign)]);
+            'money' => Figure::digits(...)]);
     }
 
     /** بعد «في» */
