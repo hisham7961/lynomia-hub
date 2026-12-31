@@ -105,6 +105,9 @@ final class Exceptions
         'هويّةُ الكيان ومن يصل إليه وما كُتب فيه، من جداوله لا من حقول الوحدات. وحجبُه بحقول الشركة في `EntityFileTest`' => [
             'law.index', 'law.edit', 'law.company', 'mobile.ops.law.edit', 'mobile.ops.law.access', 'mobile.ops.law.log',
         ],
+        'قواعدُ دولةٍ ومصادرُها والحكمُ بها، من جداول القواعد وملفِّ الكيان لا من حقول الوحدات. وحجبُ حقول الكيان عن الحكم في `RulesTest`' => [
+            'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'mobile.ops.law.rules', 'mobile.ops.law.changes',
+        ],
     ];
 
     /** يُغلَق كلُّه إن حُجب أصلُه، فيُفحص وأصلُه وحدَه ظاهر: البابُ ⇒ [السبب، الحقول] */

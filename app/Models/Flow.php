@@ -18,4 +18,11 @@ class Flow extends Model
         'enabled' => 'boolean',
         'last_run_at' => 'datetime',
     ];
+
+    /** تشغيلُه قرارُ إرسال، ويُسجَّل باسم من شغّله (`Outward`) */
+    protected static function booted(): void
+    {
+        static::created(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, true));
+        static::updated(fn (self $m) => \App\Support\Platform\Outward\Outward::settled($m, false));
+    }
 }

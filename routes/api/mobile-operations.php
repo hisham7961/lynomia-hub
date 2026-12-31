@@ -117,6 +117,8 @@ use Illuminate\Support\Facades\Route;
         Route::post('entities', [Law::class, 'start'])->name('.start');
         Route::get('entities/{id}', [Law::class, 'entity'])->name('.entity');
         Route::post('entities/{id}', [Law::class, 'act'])->name('.act');
+        Route::get('entities/{id}/rules', [Law::class, 'verdicts'])->name('.rules');
+        Route::get('changes', [Law::class, 'changes'])->name('.changes');
         Route::get('entities/{id}/edit', [Law::class, 'identity'])->name('.edit');
         Route::get('entities/{id}/access', [Law::class, 'accessTo'])->name('.access');
         Route::get('companies/{id}', [Law::class, 'company'])->name('.company');

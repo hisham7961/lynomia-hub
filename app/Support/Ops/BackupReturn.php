@@ -58,8 +58,12 @@ final class BackupReturn
     private const AS_HERE = [
         'api_tokens', 'share_links', 'webauthn_credentials', 'sso_identities', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
+        'outward_decisions',   // سجلٌّ يُضاف إليه ولا يُكتب فوقه
         'client_memberships', 'user_company_grants', 'user_company_permissions',   // عضويّةٌ أُوقفت، وشركةٌ أو صلاحيةٌ فيها سُحبت
         'legal_entity_grants',   // ووصولٌ إلى ملفٍّ قانونيٍّ سُحب، أو أُعطي بعدها
+        'law_qualified',   // وتأهيلُ مراجعٍ سُحب
+        // وما قُرّر في القواعد بعدها: توقيعٌ أو اعتمادٌ أو نهايةٌ أو نظرٌ. ومصدرُها معها، فبصمتُها عليه
+        'law_sources', 'law_rule_versions', 'law_source_watches', 'law_source_changes', 'law_source_moves', 'law_source_texts',
         // مفتاحُ مزوّدٍ سُحب، وعنوانُ رسائلَ أُغلق، ومضيفٌ رُفض، وحدُّ كلفةٍ أُنهي وما صُرف منه. والحسابُ مع مفتاحه: مفتاحُ متجرٍ لا يُرسَل إلى عنوان غيره
         'connect_accounts', 'connect_secrets', 'connect_hooks', 'connect_hosts', 'connect_storages', 'connect_budgets', 'connect_spendings',
     ];
@@ -107,6 +111,7 @@ final class BackupReturn
     public function ready(string $table, array $rows): array
     {
         if ($table === 'audit_chain' && $this->sameChain) return [];
+        if ($table === 'outward_decisions') $rows = self::appended($rows);
         if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $this->stopped->keep($table, $rows));
         if (empty($this->db['_meta']['columns'])) $rows = self::derived($table, $rows);
         $rows = $this->stopped->keep($table, $rows);
@@ -114,6 +119,19 @@ final class BackupReturn
         $this->room->make($table, $rows);
 
         return $rows;
+    }
+
+    /**
+     * سطورُ سجلٍّ تُضاف بترتيبها، ورقمُ ترتيبها يعطيه هذا الخادم: رقمُها هناك قد يكون هنا لغيرها.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function appended(array $rows): array
+    {
+        usort($rows, fn ($a, $b) => (int) ($a['seq'] ?? 0) <=> (int) ($b['seq'] ?? 0));
+
+        return array_map(fn ($r) => array_diff_key($r, ['seq' => 1]), $rows);
     }
 
     /**
@@ -223,6 +241,8 @@ final class BackupReturn
         $this->oneInForce();
         $this->oneOfEachSeed();
         $this->facts->settle();
+        Cache::forget('webhooks:active');
+        \App\Support\Platform\Outward\Outward::restored((array) ($this->db['_tables'] ?? []));
         array_push($this->notes, ...$this->stopped->said(), ...$this->facts->notes);
         $this->sayWhatMoved();
         if (! $truncate) return;
