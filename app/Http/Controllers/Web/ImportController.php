@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Access\CompanyAuthority;
+use App\Support\Access\OneWrite;
 use App\Support\Platform\Sheet;
 use App\Support\Security\IdentityNeeded;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -121,7 +121,7 @@ class ImportController extends Controller
         // خرق unique) كان يترك استيراداً جزئياً صامتاً — الصفوف السابقة مكتوبة
         // والملف باقٍ والجلسة حية، فإعادة المحاولة تُدرج المكرر. الآن كلٌّ أو لا شيء.
         try {
-            DB::transaction(function () use ($rows, $mapping, $fields, $def, $class, $module, $hasCompany, $allowed, $only, $notMine, &$ok, &$skipped) {
+            OneWrite::seeing(function () use ($rows, $mapping, $fields, $def, $class, $module, $hasCompany, $allowed, $only, $notMine, &$ok, &$skipped) {
                 foreach ($rows as $n => $line) {
                     $m = new $class;
                     $rowErr = null;

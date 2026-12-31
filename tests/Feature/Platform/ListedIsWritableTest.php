@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Modules\ModuleTenancy;
+use App\Support\Platform\RecordCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -96,7 +97,8 @@ class ListedIsWritableTest extends TestCase
                 $isShown = in_array($id, $shown, true);
                 $at = "{$module} · {$what}";
                 $this->assertSame($isShown, ModuleTenancy::holds((string) $module, $row, [$this->a->id]), "{$at}: القائمةُ والكتابةُ قاعدتان");
-                $this->assertSame($what === 'لغيره', ! $this->saved($def['model'], $id), $at);
+                // بلا شركةٍ مكتوبة ومشروعُه لغيره، ولا تعرضه القائمة: لغيره هو أيضاً
+                $this->assertSame($what === 'لغيره' || (! $isShown && $what === 'بلا شركة ومشروعُه لغيره' && RecordCompany::of((string) $module, $row) !== null), ! $this->saved($def['model'], $id), $at);
                 $seen[$isShown ? 'shown' : 'hidden'][$what] = true;
                 $counted++;
             }

@@ -47,6 +47,12 @@ final class CompanyAuthority
     /** @var array{kind: ?string, module: ?string, company: ?string}|null */
     private ?array $door = null;
 
+    /** @var array<string, array{0: list<string>|null}> عملاءُ من حُصر في عملاء، في هذا الطلب */
+    private array $clients = [];
+
+    /** @var array<string, true> سجلّاتٌ سمّاها ممّا يعرضه عليه منتقي نموذجه */
+    private array $offered = [];
+
     private bool $roleOnly = false;
 
     /** ما يُكتب الآن بسلطة رابطٍ لا بسلطة من في الجلسة */
@@ -332,7 +338,7 @@ final class CompanyAuthority
         $me = app(self::class)->current();
         if ($me->link !== null) return;
         $module = (string) constant($m::class . '::MODULE');
-        if (! $adding) self::within($module, $m);
+        self::within($module, $m, $adding);
         if ($me->leaned === []) return;
         $given = self::bound($module, $adding);
         $of = array_unique([...$adding ? [] : [(string) RecordCompany::of($module, (object) $m->getRawOriginal())], (string) RecordCompany::of($module, $m), ...RecordCompany::joined($module, $m)]);
@@ -358,8 +364,10 @@ final class CompanyAuthority
     public static function naming(Model $m, bool $adding): void
     {
         [$col, $module] = self::WRITES_INTO[(string) constant($m::class . '::MODULE')] ?? [null, ''];
-        if ($col === null || (! $adding && ! $m->isDirty($col)) || blank($id = $m->getAttribute($col))) return;
-        self::touching($module, (string) $id);
+        if ($col === null || blank($id = $m->getAttribute($col))) return;
+        // عرضه عليه منتقي النموذج وإن كان على مشروعٍ ليس من مشاريعه، فأثرُ عمله عليه يقع كما كان
+        if (empty(config("hub_tenancy.ref_scope.{$module}.narrow"))) app(self::class)->current()->offered[$module . '|' . $id] = true;
+        if ($adding || $m->isDirty($col)) self::touching($module, (string) $id);
     }
 
     /**
@@ -373,7 +381,7 @@ final class CompanyAuthority
         if (! $u instanceof User || $me->link !== null) return;
         $reach = self::limits($u);
         if (($reach === null && $me->leaned === []) || ($row = DB::table((string) hub_mod($module)['table'])->where('id', $id)->first()) === null) return;
-        if ($reach !== null) self::ask($u, $module, $row, $reach);
+        if ($reach !== null) self::ask($module, $row, $reach);
         if ($me->leaned === [] || ($of = RecordCompany::of($module, $row)) === null) return;
 
         $given = self::bound($module, false);
@@ -400,7 +408,7 @@ final class CompanyAuthority
      */
     public static function whole(\Closure $act): mixed
     {
-        return self::bounded() ? DB::transaction($act) : $act();
+        return self::bounded() ? OneWrite::run($act) : $act();
     }
 
     /**
@@ -423,52 +431,31 @@ final class CompanyAuthority
         }
     }
 
-    /** سجلٌّ قائمٌ شركتُه من شركات الكاتب. وشركةُ الجديد وما يُنقل إليه يضبطها نموذجُه (`ModuleTenancy`) */
-    private static function within(string $module, Model $m): void
+    /** سجلٌّ قائمٌ ممّا فُتح لكاتبه، وما يُنقل إليه كذلك. وشركةُ الجديد يضبطها نموذجُه (`ModuleTenancy`)، إلا ما شركتُه من أبيه */
+    private static function within(string $module, Model $m, bool $adding): void
     {
         $u = auth()->user();
-        if (! $u instanceof User || ($reach = self::limits($u)) === null || $module === 'users') return;
-        self::ask($u, $module, (object) $m->getRawOriginal(), $reach);
+        if (! $u instanceof User || $module === 'users' || ($limits = self::limits($u)) === null) return;
+        if (! $adding) self::ask($module, (object) $m->getRawOriginal(), $limits);
+        if (($say = $limits->moved($module, $m, $adding)) !== null) abort(403, $say);
     }
 
-    /**
-     * ما تعرضه له القائمةُ يُكتب، بقاعدتها نفسِها (`ModuleTenancy::holds`)، وما لشركةٍ غيرِ شركاته يُردّ. وما لا شركةَ له ولا
-     * تعرضه بابُه مغلقٌ عنه أصلاً، ويبقى أثراً لعمله على سجلّه: الصنفُ والأصلُ المشتركان، لا شركةَ يمسّها.
-     *
-     * @param  list<string>  $reach
-     */
-    private static function ask(User $u, string $module, object $row, array $reach): void
+    private static function ask(string $module, object $row, RecordLimits $limits): void
     {
-        if (ModuleTenancy::holds($module, $row, $reach) || ModuleTenancy::company($module, $row) === null || self::theirs($u, $module, $row)) return;
-        abort(403, self::outside($module));
+        $offered = isset(app(self::class)->current()->offered[$module . '|' . ($row->id ?? '')]);
+        if (($say = $limits->outside($module, $row, $offered)) !== null) abort(403, $say);
     }
 
-    /**
-     * شركاتُه كلُّها لا المختارةُ وحدَها، فمن له الشركتان يُتمّ ما بدأه غيرُه. و`null` لمن لا تحدّه، وللعميل: حدُّه عميلُه.
-     *
-     * @return list<string>|null
-     */
-    private static function limits(User $u): ?array
+    /** ما يحدّ صاحبَ الجلسة، و`null` لمن لا يحدّه شيء */
+    public static function limits(User $u): ?RecordLimits
     {
-        return ($reach = OneCompany::reach($u)) === null || hub_is_client($u) ? null : $reach;
-    }
+        $me = app(self::class)->current();
 
-    /** ما هو له أينما كان: ملفُّه الوظيفيُّ وإجازتُه وحضورُه وتقريرُه وطلبُه */
-    private static function theirs(User $u, string $module, object $row): bool
-    {
-        return match ($module) {
-            'hr' => (string) ($row->user_id ?? '') === (string) $u->id,
-            'leaves', 'attend' => filled($row->emp_id ?? null) && DB::table('employees')->where('id', $row->emp_id)->value('user_id') === $u->id,
-            'updates' => (string) ($row->created_by ?? '') === (string) $u->id,
-            'approvals' => in_array((string) $u->id, [(string) ($row->requested_by ?? ''), (string) ($row->created_by ?? '')], true),
-            default => false,
-        };
-    }
+        return RecordLimits::of($u, function (User $u) use ($me): ?array {
+            if (! isset($me->clients[$u->id])) $me->clients[$u->id] = [hub_client_ids($u)];
 
-    /** ولا يُسمّى السجلُّ ولا شركتُه: هو لا يراهما */
-    private static function outside(string $module): string
-    {
-        return 'لم يُحفظ شيء: هذا الفعلُ يغيّر سجلّاً في «' . (hub_mod($module)['label'] ?? $module) . '» خارج الشركات المفتوحة لك. يُتمّه زميلٌ له الشركتان.';
+            return $me->clients[$u->id][0];
+        });
     }
 
     /** ما حُفظ عن الأشخاص يُنسى حين تُكتب منحةٌ أو تُسحب، وما قيل في الطلب يبقى */
@@ -542,7 +529,7 @@ final class CompanyAuthority
     {
         if ($this->request !== request()) {
             $this->request = request();
-            $this->leaned = $this->known = [];
+            $this->leaned = $this->known = $this->offered = $this->clients = [];
             $this->door = $this->link = null;
         }
 

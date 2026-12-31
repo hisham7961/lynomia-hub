@@ -83,7 +83,11 @@ class SecondRecordCompanyTest extends TestCase
         $table = config("hub.modules.$module.table");
         $form += ['companyId' => $this->a->id, 'date' => now()->toDateString(), 'workDate' => now()->toDateString(), 'from' => now()->toDateString(), 'to' => now()->addDay()->toDateString()];
 
-        $this->actingAs($u)->post(route('m.store', $module), [$key => $theirs->id] + $form)->assertForbidden();
+        // يُردّ كما يُردّ معرّفٌ لا وجودَ له، فلا يُعرف أنّه موجود
+        $this->actingAs($u)->post(route('m.store', $module), [$key => (string) \Illuminate\Support\Str::uuid()] + $form)->assertSessionHasErrors($key);
+        $none = session('errors')->get($key);
+        $this->post(route('m.store', $module), [$key => $theirs->id] + $form)->assertSessionHasErrors($key);
+        $this->assertSame($none, session('errors')->get($key));
         $this->assertSame(0, DB::table($table)->count());
         $this->assertEquals($was, $theirs->fresh()->getAttributes());
 

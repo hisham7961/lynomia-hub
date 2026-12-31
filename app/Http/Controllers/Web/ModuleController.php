@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Support\Access\CompanyAuthority;
+use App\Support\Access\OneWrite;
 use App\Models\Document;
 use App\Support\Access\RecordReads;
 use App\Support\Documents\DocumentPolicy;
@@ -10,6 +11,7 @@ use App\Support\Documents\Privilege;
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\FieldMask;
 use App\Support\Platform\Modules\ModuleGate;
+use App\Support\Platform\Modules\ModuleTenancy;
 use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\Modules\VersionRestore;
 use App\Http\Controllers\Controller;
@@ -1040,6 +1042,7 @@ class ModuleController extends Controller
                 } catch (\App\Support\Security\IdentityNeeded $e) {
                     throw $e;      // لم يُرفض سجلّ: يؤكّد صاحبُ الطلب هويّتَه ثم يعيد الدفعة
                 } catch (\Throwable $e) {
+                    if (OneWrite::tookAll($e)) throw $e;      // ذهب ما قبله معه: تُعاد الدفعةُ كلُّها
                     $failed[] = $this->refusal($m, $e, $module);   // رفضُ حارسٍ خطأُ سجلٍّ لا خطأُ دفعة
                     continue;
                 }
@@ -1062,6 +1065,7 @@ class ModuleController extends Controller
                 try {
                     CompanyAuthority::whole(fn () => $m->delete());
                 } catch (\Throwable $e) {
+                    if (OneWrite::tookAll($e)) throw $e;      // ذهب ما قبله معه: تُعاد الدفعةُ كلُّها
                     $failed[] = $this->refusal($m, $e, $module);
                     continue;
                 }
@@ -1162,6 +1166,9 @@ class ModuleController extends Controller
                 return "هذه النسخة تُعيد السجلَّ إلى {$label} خارج نطاقك — لا تُستعاد من حسابك";
             }
         }
+        // وما شركتُه من أبيه: الأبُ القديمُ لشركةٍ أخرى ينقله إليها ولا عمودَ شركةٍ فيه يُسأل
+        [$cids, $up] = [hub_company_ids($u), ModuleTenancy::company($module, (object) $set)];
+        if ($cids !== null && $up !== null && ! in_array($up, $cids, true)) return 'هذه النسخة تُعيد السجلَّ إلى شركةٍ خارج نطاقك — لا تُستعاد من حسابك';
 
         return null;
     }

@@ -2,6 +2,11 @@
 
 namespace App\Support\Platform\Modules;
 
+use App\Models\User;
+use App\Support\Access\CompanyAuthority;
+use App\Support\Access\RecordLimits;
+use Illuminate\Support\Facades\DB;
+
 /**
  * طرائقُ نُقلت من `ModuleController` بلا تغيير (docs/REORG_PLAN.md §R6) — والمتحكّمُ يفوّض
  * إليها بالتوقيعِ والظهورِ نفسَيهما، فالورثةُ العشرة (`V1Controller` ومتحكّماتُ الجوال الثمانية تحته · `ApprovalDecisionController`)
@@ -14,6 +19,8 @@ final class ModuleValidation
     public static function rules(array $def, bool $creating = true): array
     {
         $rules = [];
+        $limits = ($u = auth()->user()) instanceof User ? CompanyAuthority::limits($u) : null;
+        $own = hub_company_col((string) ($def['key'] ?? ''));
         // مسارُ طلبٍ متتابعٍ يُعرض على من ليس له قراءةً، فلا يُلزَم بإرساله (`ApprovalChain::fixed`). نظرةٌ للتحقّق وحدَه،
         // والنسخةُ التي يُحفظ عليها يقرؤها المتحكّمُ بعدها
         $asked = ! $creating && ($def['key'] ?? '') === 'approvals'
@@ -42,6 +49,7 @@ final class ModuleValidation
                 $r = empty($f['multi'])
                     ? [$r[0], "exists:$t,id"]
                     : [$r[0], 'array'];
+                if ($limits !== null) $r[] = self::reached($limits, $def, $f['ref'], $f['col'], say: $f['col'] === $own ? ModuleTenancy::PICK : null);
             }
             if (in_array($f['type'], ['file', 'img'], true)) {
                 // امتداداتُ التنفيذ والترميز محظورة: SVG/HTML تحمل سكربتاً يعمل
@@ -121,11 +129,28 @@ final class ModuleValidation
                 'date' => 'date',
                 default => 'string',
             };
-            if (($cf['type'] ?? '') === 'ref' && ($t = hub_ref_table($cf['ref'] ?? ''))) $r[] = "exists:$t,id";
+            if (($cf['type'] ?? '') === 'ref' && ($t = hub_ref_table($cf['ref'] ?? ''))) array_push($r, "exists:$t,id", ...$limits === null ? [] : [self::reached($limits, $def, $cf['ref'], 'custom', $cf['key'])]);
             $rules['custom.' . $cf['key']] = $r;
         }
 
         return $rules;
+    }
+
+    /**
+     * سجلٌّ محجوبٌ عنه يُسمّى بمعرّفه: يُردّ كما يُردّ ما لا وجودَ له، فلا يُربط به ولا يُعرف أنّه موجود. وما كان مربوطاً به من
+     * قبلُ يبقى: يُرسله النموذجُ كما هو فلا يُحبس حفظُ غيره.
+     *
+     * @param  array<string, mixed>  $def
+     */
+    private static function reached(RecordLimits $limits, array $def, string $ref, string $col, ?string $custom = null, ?string $say = null): \Closure
+    {
+        return function (string $attr, mixed $value, \Closure $fail) use ($limits, $def, $ref, $col, $custom, $say): void {
+            $hidden = array_filter((array) $value, fn ($id) => is_string($id) && $id !== '' && $limits->hides($ref, $id));
+            if ($hidden === []) return;
+            $had = filled($id = request()->route('id')) && is_string($id) ? DB::table((string) $def['table'])->where('id', $id)->value($col) : null;
+            $had = is_string($had) && str_starts_with(ltrim($had), $custom === null ? '[' : '{') ? json_decode($had, true) : $had;
+            if (array_diff($hidden, (array) ($custom === null ? $had : $had[$custom] ?? null)) !== []) $fail($say ?? trans('validation.exists'));
+        };
     }
 
     /** تسميات الحقول العربية لرسائل التحقق (:attribute) — تشمل الحقول المخصصة */

@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class ModuleTenancy
 {
+    public const PICK = 'حسابك معزول على شركات محددة — اختر شركة من شركاتك';
+
     /**
      * **لمن سجلُّ هذه الوحدة؟ قاعدةٌ واحدةٌ يقرؤها ثلاثة:** القائمةُ (`within`)، والسجلُّ الواحد قبل أن يُكتب (`holds` من
      * `CompanyAuthority`)، والنموذجُ حين يسمّي أباه (`guardCompany`). أربعةُ أبوابٍ مُعلَنة: عمودٌ مباشر · مسارٌ إلى أبٍ
@@ -59,6 +61,12 @@ final class ModuleTenancy
         if (! filled($row->{$rule['col']} ?? null)) return $rule['open'];
 
         return in_array(self::company($module, $row), $cids, true);
+    }
+
+    /** العمودُ الذي يقول لمن السجلّ، وأهو أبٌ يحمل الشركة؟ @return array{0: string, 1: bool}|null */
+    public static function owner(string $module): ?array
+    {
+        return is_array($rule = self::rule($module)) ? [$rule['col'], $rule['via'] !== null] : null;
     }
 
     /** شركتُه بالقاعدة نفسِها، لا ما يُستنتج من مشروعه أو عميله (`RecordCompany::of` لمن يريد ذلك) */
@@ -119,7 +127,7 @@ final class ModuleTenancy
         $val = hub_str($r->input($cf['key']));
         if ($val === '' || ! in_array($val, $ids, true)) {
             throw \Illuminate\Validation\ValidationException::withMessages(
-                [$cf['key'] => $only === null ? 'حسابك معزول على شركات محددة — اختر شركة من شركاتك' : CompanyAuthority::where($module, $only)]);
+                [$cf['key'] => $only === null ? self::PICK : CompanyAuthority::where($module, $only)]);
         }
     }
 
