@@ -31,6 +31,8 @@ class FigureAgeTest extends AskReadyCase
     {
         parent::setUp();
         $this->travelTo('2026-12-31 12:00:00');
+        // زُرعوا بساعة الجهاز: كلمةٌ «تغيّرت» بعد الوقت المُثبَّت تُبطل كلَّ جلسةٍ فيه
+        \Illuminate\Support\Facades\DB::table('users')->update(['password_changed_at' => now()->subDay()]);
     }
 
     private static function age(?string $asOf, ?string $to = null, ?string $asked = null): array

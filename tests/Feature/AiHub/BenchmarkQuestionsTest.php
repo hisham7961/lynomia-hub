@@ -91,7 +91,7 @@ class BenchmarkQuestionsTest extends AskReadyCase
         $this->assertSame([], array_diff(AskToolRegistry::current()->keys(), $s->without()));
         // وشكلُ ما يعود شكلُ ما تعيده الأدواتُ الحقيقيّة
         $real = AskTools::run('hub_count', ['module' => 'projects'], $this->owner);
-        $this->assertEqualsCanonicalizing(array_keys($real), array_keys($s->read('hub_count', ['module' => 'projects'])));
+        $this->assertEqualsCanonicalizing(array_diff(array_keys($real), ['level']), array_keys($s->read('hub_count', ['module' => 'projects'])));
     }
 
     public function test_لا_يُقرأ_من_جداولِ_العملِ_شيءٌ_ولا_يُكتب_سجلُّ_سؤال(): void

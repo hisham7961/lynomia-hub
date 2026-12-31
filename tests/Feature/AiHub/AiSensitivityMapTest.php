@@ -63,7 +63,7 @@ class AiSensitivityMapTest extends TestCase
 
     public function test_كلُّ_أداةٍ_في_اسأل_Hub_لها_درجة(): void
     {
-        $fromRows = ['hub_list', 'hub_record', 'hub_search', 'hub_semantic', 'hub_findings'];
+        $fromRows = ['hub_list', 'hub_record', 'hub_search', 'hub_semantic', 'hub_findings', 'hub_waiting'];
         $listed = array_keys((array) config('ai_sensitivity.tools'));
         $this->assertSame([], array_values(array_diff(AskTools::names(), $fromRows, $listed)), 'أداةٌ بلا درجة. أضفها إلى config/ai_sensitivity.php');
         $this->assertSame([], array_values(array_diff($listed, AskTools::names())), 'أدواتٌ لم تعد قائمة');
@@ -113,7 +113,7 @@ class AiSensitivityMapTest extends TestCase
     /** كلُّ اسم ميزةٍ يُمرَّر إلى `GovernedCompletion::authorize` في `app/` مكتوبٌ بدرجته */
     public function test_كلُّ_ميزةٍ_تنادي_نموذجاً_لها_درجة(): void
     {
-        $names = ['ask', 'probe'];
+        $names = ['ask', 'probe', 'benchmark'];   // تمرّ بمولِّد السؤال أو بالفحص، لا بـ`authorize`
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
         foreach ($it as $f) {
             if ($f->getExtension() !== 'php' || $f->getFilename() === 'GovernedCompletion.php') continue;

@@ -162,7 +162,7 @@ class AiCeilingCarriersTest extends AiGuardCase
             'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
         \Illuminate\Support\Facades\Cache::flush();
         $r = ExecBrief::run(false, true);
-        $this->assertSame([0, AskFailures::ABOVE_CEILING], [$r['built'], $r['code']]);
+        $this->assertSame([1, AskFailures::ABOVE_CEILING], [$r['built'], $r['code']], 'يصدر بنصِّ التنبيهات، ويُقال لماذا لم يُصَغ');
         $this->assertCount(1, $this->sent);
     }
 }

@@ -65,16 +65,21 @@ class SummaryNotesTest extends AiGuardCase
     /** وفي موجز الأسبوع لكلِّ بندٍ ما يخصّه، وبندٌ بلا تنبيهٍ وراءه يُقال */
     public function test_موجزُ_الأسبوع(): void
     {
-        $this->replies(['items' => [['n' => 1, 'title' => 'راجع الميزانية', 'why' => 'تنتهي الدورة قريباً', 'decision' => 'وافق أو عدّل'], ['n' => null, 'title' => 'العقد', 'why' => 'تم توقيع العقد وبقي 7741 بنداً', 'decision' => 'قرّر'],
-            ['n' => 1, 'title' => 'الدفعة', 'why' => 'المبلغ 4250 متأخر', 'decision' => 'ادفع']]]);
+        $clean = ['n' => 1, 'title' => 'راجع الميزانية', 'why' => 'تنتهي الدورة قريباً', 'decision' => 'وافق أو عدّل'];
+        $this->replies(['items' => [['n' => 1, 'title' => 'الدفعة', 'why' => 'المبلغ 4250 متأخر', 'decision' => 'ادفع'], ['n' => null, 'title' => 'العقد', 'why' => 'تم توقيع العقد', 'decision' => 'قرّر'],
+            ['n' => null, 'title' => 'البنود', 'why' => 'بقي 7741 بنداً', 'decision' => 'قرّر'], $clean]]);
         $this->hubSetting('reports.project_digest_profile', 'general');
         Task::create(['title' => 'دفعة المورد 4250 د.ك', 'status' => 'جديدة', 'due' => now()->subDays(40)->toDateString(), 'assignee_id' => $this->owner->id]);
-        $this->assertTrue(ExecBrief::build($this->owner)['ok']);
+        $this->assertNull(ExecBrief::build($this->owner)['code']);
         $items = (array) json_decode((string) ExecBrief::latest($this->owner)?->items, true);
         $this->assertSame(['لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.'], $items[1]['notes']);
         $this->assertStringContainsString('sev', (string) $this->sent[0]['messages'][1]['content'], 'وفي الموجز تنبيهٌ يُحال إليه');
-        $this->assertSame([], $items[0]['notes']);
-        $this->assertSame(['مبالغ كُتبت بلا عملتها: 4250 (د.ك).'], $items[2]['notes']);
+        $this->assertSame(['مبالغ كُتبت بلا عملتها: 4250 (د.ك).'], $items[0]['notes']);
+        $this->assertCount(2, $items, 'رقمٌ لم يُرسل إليه بلا تنبيهٍ وراءه يسقط، وتنبيهٌ ذُكر لا يُكرَّر');
         $this->actingAs($this->owner)->get(route('ai.brief'))->assertOk()->assertSee('لا تنبيه وراء هذا البند، فتحقق منه قبل القرار.');
+
+        $this->replies(['items' => [$clean]]);
+        ExecBrief::build($this->owner);
+        $this->assertSame([], json_decode((string) ExecBrief::latest($this->owner)?->items, true)[0]['notes']);
     }
 }
