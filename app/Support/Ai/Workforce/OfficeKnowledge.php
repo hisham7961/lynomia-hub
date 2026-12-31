@@ -5,7 +5,9 @@ namespace App\Support\Ai\Workforce;
 use App\Models\AiKnowledge;
 use App\Models\AiOffice;
 use App\Models\KbArticle;
+use App\Models\RecordVersion;
 use App\Models\User;
+use App\Support\Access\AccountHands;
 use App\Support\Platform\Approvals\ApprovalWords;
 use App\Support\Platform\BusinessDate;
 use App\Support\Platform\Redactor;
@@ -100,25 +102,48 @@ final class OfficeKnowledge
         return 'يعتمد المعرفة مسؤول المكتب أو من يدير مركز الذكاء في هذه الشركة';
     }
 
-    /** المقالُ لا يعتمده من كتبه: المالكُ وحدَه يفعل، ويُسجَّل */
-    private static function wrote(User $u, KbArticle $a): ?string
+    /**
+     * من كتب كلَّ مقالٍ أو عدّله يوماً، من نسخ السجلّ: لا عمودَ في المقال يقول من عدّله آخراً.
+     *
+     * @param  iterable<KbArticle>  $articles
+     * @return array<string, list<string>> بمعرّف المقال
+     */
+    private static function hands(iterable $articles): array
     {
-        $by = array_values(array_unique(array_filter(array_map(strval(...), [$a->created_by, $a->updated_by, $a->owner_id]))));
+        $all = collect($articles);
+        $by = $all->isEmpty() || ! SchemaCache::hasTable('record_versions') ? collect() : RecordVersion::query()->where('module', 'kb')->tap(fn ($q) => $q->whereIn('record_id', $all->pluck('id')->all())->whereNotNull('changed_by')->select(['record_id', 'changed_by'])->distinct())
+            ->orderBy('record_id')->orderBy('changed_by')->get()->groupBy('record_id');
+
+        return $all->mapWithKeys(fn (KbArticle $a) => [(string) $a->id => array_values(array_unique(array_filter(array_map(strval(...), [$a->created_by, $a->updated_by, $a->owner_id, ...($by[(string) $a->id] ?? collect())->pluck('changed_by')->all()]))))])->all();
+    }
+
+    /** المقالُ لا يعتمده من كتبه: المالكُ وحدَه يفعل، ويُسجَّل @param list<string> $by @param array<string, User>|null $people */
+    private static function wrote(User $u, array $by, ?array $people = null): ?string
+    {
         if (hub_is_owner($u)) return null;
         if (in_array((string) $u->id, $by, true)) return 'كتبته أنت أو عدّلته، فيعتمده غيرك';
 
-        return ($one = TwoPeople::oneOf($u, $by)) === null ? null : ApprovalWords::of($one);
+        return ($one = TwoPeople::oneOf($u, $by, $people)) === null ? null : ApprovalWords::of($one);
     }
 
-    /** لماذا لا يُعتمد هذا المقالُ لهذه الشركة؟ null = يُعتمد */
-    private static function cannotApprove(User $u, KbArticle $a, string $companyId): ?string
+    /** لماذا لا يُعتمد هذا المقالُ لهذه الشركة؟ null = يُعتمد @param list<string>|null $by @param array<string, User>|null $people */
+    private static function cannotApprove(User $u, KbArticle $a, string $companyId, ?array $by = null, ?array $people = null): ?string
     {
         return match (true) {
             (string) $a->company_id !== $companyId => 'المقال ليس لهذه الشركة',
             $a->status !== self::PUBLISHED || $a->archived => 'انشر المقال أولاً',
             blank($a->body) => 'المقال بلا نص',
-            default => self::wrote($u, $a),
+            default => self::wrote($u, $by ?? self::hands([$a])[(string) $a->id], $people),
         };
+    }
+
+    /** ما له أن يعتمده من هذه @param \Illuminate\Support\Collection<int, KbArticle> $all @return \Illuminate\Support\Collection<int, KbArticle> */
+    private static function approvable(User $u, Collection $all, string $companyId): Collection
+    {
+        $by = self::hands($all);
+        $people = $all->isEmpty() || hub_is_owner($u) ? null : AccountHands::people(array_values(array_unique([(string) $u->id, ...array_merge(...array_values($by))])));
+
+        return $all->filter(fn (KbArticle $a) => self::cannotApprove($u, $a, $companyId, $by[(string) $a->id], $people) === null);
     }
 
     /** ما يستطيع أن يعتمده الآن، بنصّه: لا يعتمد ما لم يقرأ @return array{id:string, title:string, text:string, seal:string}|null */
@@ -136,8 +161,11 @@ final class OfficeKnowledge
         $q = self::visible($u);
         if ($q === null) return [];
 
-        return $q->where('company_id', $companyId)->where('status', self::PUBLISHED)->where('archived', false)->tap(fn ($w) => $w->whereNotNull('body')->limit(300))->oldest('title')->oldest('id')->get()
-            ->filter(fn (KbArticle $a) => self::cannotApprove($u, $a, $companyId) === null)->mapWithKeys(fn (KbArticle $a) => [(string) $a->id => (string) $a->title])->all();
+        // النصُّ لا يُحمَّل هنا: يكفي أنه ليس فارغاً
+        $all = $q->where('company_id', $companyId)->where('status', self::PUBLISHED)->where('archived', false)->tap(fn ($w) => $w->whereNotNull('body')->where('body', '!=', ''))->oldest('title')->oldest('id')
+            ->selectRaw("id, title, company_id, status, archived, created_by, updated_by, owner_id, '-' AS body")->get();
+
+        return self::approvable($u, $all, $companyId)->mapWithKeys(fn (KbArticle $a) => [(string) $a->id => (string) $a->title])->all();
     }
 
     /**
@@ -161,9 +189,10 @@ final class OfficeKnowledge
                 $old->forceFill(['withdrawn_by' => $u->id, 'withdrawn_at' => now(), 'withdrawn_why' => 'اعتُمد من جديد'])->save();
             }
             $k = AiKnowledge::create(['company_id' => $companyId, 'office_id' => $o?->id, 'article_id' => $a->id, 'digest' => $seal, 'approved_by' => $u->id, 'approved_at' => now(), 'expires_on' => $until]);
-            hub_audit(self::AUDIT_APPROVE, Staff::MODULE, $k->id, (string) $a->title, ['after' => ['article' => (string) $a->id, 'company_id' => $companyId, 'office_id' => $o?->id, 'until' => $until]]);
-            if (in_array((string) $u->id, array_map(strval(...), [$a->created_by, $a->updated_by, $a->owner_id]), true)) {
-                hub_audit(TwoPeople::AUDIT_OWNER_SELF, Staff::MODULE, $k->id, (string) $a->title, ['reason' => 'كاتبُ المقال هو من اعتمده — مسموحٌ للمالك وحدَه']);
+            // بلا عنوان المقال: سجلُّ التدقيق قد يقرؤه من لا يراه
+            hub_audit(self::AUDIT_APPROVE, Staff::MODULE, $k->id, null, ['after' => ['article' => (string) $a->id, 'company_id' => $companyId, 'office_id' => $o?->id, 'until' => $until]]);
+            if (in_array((string) $u->id, self::hands([$a])[(string) $a->id], true)) {
+                hub_audit(TwoPeople::AUDIT_OWNER_SELF, Staff::MODULE, $k->id, null, ['reason' => 'كاتبُ المقال هو من اعتمده — مسموحٌ للمالك وحدَه']);
             }
 
             return ['ok' => true];
@@ -198,23 +227,26 @@ final class OfficeKnowledge
     /**
      * ما لم يُسحب في شركة، بعين القارئ. وما لا يراه لا يُعرض ولا يُعدّ.
      *
-     * @return list<array{id:string, article_id:string, title:string, office:?string, until:string, by:?string, state:string, why:?string, can:bool}>
+     * @return list<array{id:string, article_id:string, title:string, office:?string, until:string, by:?string, state:string, why:?string, can:bool, renew:bool}>
      */
     public static function of(User $u, string $companyId): array
     {
         if (! self::ready() || ! Acting::inCompany($u, $companyId)) return [];
         $all = AiKnowledge::query()->with(['article', 'office'])->where('company_id', $companyId)->where('withdrawn_at', null)->latest('approved_at')->latest('id')->get();
         $seen = self::readable($u, $all->pluck('article_id'));
-        $all = $all->filter(fn (AiKnowledge $k) => isset($seen[$k->article_id]));
+        // ومكتبٌ لا يراه لا يُعرف منه أنه موجود
+        $desks = Offices::visible($u)->pluck('id')->flip();
+        $all = $all->filter(fn (AiKnowledge $k) => isset($seen[$k->article_id]) && ($k->office_id === null || $desks->has($k->office_id)));
+        $again = self::approvable($u, $all->pluck('article')->filter()->unique('id')->values()->toBase(), $companyId)->pluck('id')->flip();
         $by = $all->isEmpty() ? collect() : User::withTrashed()->tap(fn ($q) => $q->whereIn('id', $all->pluck('approved_by')->filter()->unique()->values()))->pluck('name', 'id');
         $today = BusinessDate::today();
 
-        return array_values($all->map(function (AiKnowledge $k) use ($u, $by, $today): array {
+        return array_values($all->map(function (AiKnowledge $k) use ($u, $by, $today, $again): array {
             $until = $k->expires_on->toDateString();
             $why = $until < $today ? 'انتهت مدتها' : self::broken($k);
 
             return ['id' => $k->id, 'article_id' => $k->article_id, 'title' => (string) $k->article?->title, 'office' => $k->office?->name, 'until' => $until, 'by' => $by[(string) $k->approved_by] ?? null,
-                'state' => $why === null ? 'on' : 'off', 'why' => $why, 'can' => self::mayNotDecide($u, $k->company_id, $k->office) === null];
+                'state' => $why === null ? 'on' : 'off', 'why' => $why, 'can' => ($can = self::mayNotDecide($u, $k->company_id, $k->office) === null), 'renew' => $can && $why !== null && $again->has($k->article_id)];
         })->all());
     }
 }

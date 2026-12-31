@@ -7,6 +7,8 @@
  */
 return [
     'hub_office_knowledge' => ['label' => 'معرفة المكتب المعتمدة'],
+    'hub_decision_case' => ['label' => 'رأي في قرار يُعرض عليه'],
+    'hub_meeting' => ['label' => 'ورقة لاجتماع يُدعى إليه'],
     'hub_sales_change' => ['label' => 'مقارنة المبيعات بين فترتين'],
     'hub_customers_stopped' => ['label' => 'من توقّف عن الشراء من العملاء', 'modules' => ['clients']],
     'hub_books_debts' => ['label' => 'الذمم المفتوحة وأعمارها', 'modules' => ['clients']],

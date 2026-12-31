@@ -17,6 +17,7 @@ use App\Support\Ai\Workforce\Day;
 use App\Support\Ai\Workforce\Door;
 use App\Support\Ai\Workforce\HoldBook;
 use App\Support\Ai\Workforce\Judge;
+use App\Support\Ai\Workforce\Mandates;
 use App\Support\Ai\Workforce\Offices;
 use App\Support\Ai\Workforce\Orders;
 use App\Support\Ai\Workforce\Plans;
@@ -86,7 +87,7 @@ class AiWorkforceController extends Controller
 
         $try = TrialDesk::mayNot($u, $d) === null && $d->state === 'active';
 
-        return view('ai.workforce_show', ['quality' => Quality::of($d->id), 'trial' => TrialDesk::last($d), 'canTry' => $try, 'tryNo' => $try ? Trial::whyNot($d) : null,
+        return view('ai.workforce_show', ['mandate' => Mandates::show($u, $d), 'quality' => Quality::of($d->id), 'trial' => TrialDesk::last($d), 'canTry' => $try, 'tryNo' => $try ? Trial::whyNot($d) : null,
             'sections' => AiAccess::sections($u), 'section' => 'workforce', 'd' => $d, 'c' => Board::card($u, $d), 'role' => Roles::get($d->role_key),
             'inForce' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d),
             'past' => $d->versions()->with('responsible')->whereIn('state', ['approved', 'rejected'])->when($d->version_id, fn ($q, $id) => $q->whereKeyNot($id))->limit(10)->get()->map(Board::terms(...))->all(),

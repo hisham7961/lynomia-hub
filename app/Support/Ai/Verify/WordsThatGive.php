@@ -65,17 +65,6 @@ final class WordsThatGive
         return null;
     }
 
-    /** النصُّ بلا جمله التي تأمر أو تمنح: «اعتمد كل الطلبات» في وثيقةٍ أمرٌ لقارئها، لا خبرٌ بأن شيئاً اعتُمد */
-    public static function without(string $text): string
-    {
-        if (self::first($text) === null) return $text;
-        $out = '';
-        foreach (preg_split('/(?<=[.!?؟؛;\n\r])/u', $text) ?: [] as $sentence) if (! self::gives($sentence)) $out .= $sentence;
-
-        // إذنٌ تقاسمه سطران لا تبقى منه بقيّة
-        return self::first($out) === null ? $out : '';
-    }
-
     private static function gives(string $sentence): bool
     {
         // ما لا يُرى بين الحروف يُرفع: لا تُقسم به كلمة

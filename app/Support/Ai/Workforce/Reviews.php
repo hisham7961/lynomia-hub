@@ -8,7 +8,9 @@ use App\Models\AiRun;
 use App\Models\Employee;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Access\AccountHands;
 use App\Support\Platform\Approvals\ApprovalWords;
+use App\Support\Platform\Once;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\SchemaCache;
 use App\Support\Platform\TwoPeople;
@@ -47,52 +49,98 @@ final class Reviews
         return self::ready() && (bool) $r->deployment?->office?->needs_review;
     }
 
-    /** لماذا لا يقبلها الآن؟ null = لا تمنعه المراجعة */
-    public static function waits(User $u, AiRun $r): ?string
+    /** لماذا لا يقبلها الآن؟ null = لا تمنعه المراجعة @param AiReview|false|null $v ما كُتب عنها إن كان في اليد */
+    public static function waits(User $u, AiRun $r, AiReview|false|null $v = false): ?string
     {
         if (! self::needed($r)) return null;
-        $v = self::of($r);
+        if ($v === false) $v = self::of($r);
 
         return match (true) {
             $v === null => 'تنتظر مراجعة مستقلة قبل قبولها',
             $v->verdict !== 'ok' => 'وجد المراجع فيها عيباً. أعدها أو اسحب المهمة',
             $v->reviewer_id === (string) $u->id => 'راجعتها أنت، فيقبلها غيرك',
+            TwoPeople::samePerson($u, [(string) $v->reviewer_id]) !== null => 'راجعها حساب آخر لك، فيقبلها غيرك',
             default => null,
         };
     }
 
-    /** من صنع هذه المسودة من الناس @return list<string> */
-    private static function makers(AiRun $r): array
+    /** ما بُني على مسودةٍ لم تُجزها مراجعةٌ يطلبها مكتبُها لا يُحكم فيه قبلها @param iterable<AiRun> $runs @return array<string, true> بمعرّف الجولة */
+    public static function unchecked(iterable $runs): array
     {
-        $versions = AiDeploymentVersion::query()->tap(fn ($q) => $q->whereIn('id', array_values(array_filter([$r->version_id, $r->deployment?->version_id]))))->oldest('id')->get();
+        $runs = collect($runs)->filter(fn (AiRun $r) => $r->state === 'review');
+        if ($runs->isEmpty() || ! self::ready()) return [];
+        (new \Illuminate\Database\Eloquent\Collection($runs->all()))->loadMissing('deployment.office');
+        $runs = $runs->filter(self::needed(...));
+        $ok = self::ofMany($runs->pluck('id')->all())->where('verdict', 'ok');
 
-        return array_values(array_unique(array_filter(array_map(strval(...), [$r->asked_by, $r->deployment?->responsible_user_id, $r->deployment?->office?->responsible_user_id, Task::withTrashed()->whereKey($r->task_id)->value('created_by'),
-            ...$versions->pluck('responsible_user_id')->all(), ...$versions->pluck('created_by')->all()]))));
+        return $runs->reject(fn (AiRun $r) => $ok->has($r->id))->mapWithKeys(fn (AiRun $r) => [$r->id => true])->all();
     }
 
-    /** أله أن يراجعها؟ يُسأل عن مسودةٍ تنتظر قرارها. null = له */
-    public static function mayNotReview(User $u, AiRun $r, ?bool $readable = null): ?string
+    /** @param list<string> $ids @return \Illuminate\Support\Collection<string, AiReview> بمعرّف الجولة */
+    public static function ofMany(array $ids): \Illuminate\Support\Collection
     {
-        if (! self::ready() || ! TwoPeople::isPerson($u) || hub_is_client($u) || ! ($readable ?? Drafts::readable($u, $r)) || Board::hides($u, $r->deployment)) return 'لا ترى هذه المسودة أو مصادرها';
-        $makers = self::makers($r);
-        if (in_array((string) $u->id, $makers, true)) return 'لك يد في هذا العمل، فيراجعه غيرك';
+        return $ids === [] || ! self::ready() ? collect() : AiReview::query()->tap(fn ($q) => $q->whereIn('run_id', $ids))->latest('id')->get()->keyBy('run_id')->toBase();
+    }
+
+    /** من صنع هذه المسودات من الناس، في جولات مهمّتها كلِّها: من أسندها أوّلاً له يدٌ في ما بعدها @param iterable<AiRun> $runs @return array<string, list<string>> بمعرّف الجولة */
+    public static function makers(iterable $runs): array
+    {
+        $runs = collect($runs);
+        $all = AiRun::query()->tap(fn ($q) => $q->whereIn('task_id', $runs->pluck('task_id')->unique()->values()))->oldest('number')->oldest('id')->get(['id', 'task_id', 'version_id', 'asked_by'])->groupBy('task_id');
+        $versions = AiDeploymentVersion::query()->tap(fn ($q) => $q->whereIn('id', $all->flatten(1)->pluck('version_id')->merge($runs->map(fn (AiRun $r) => $r->deployment?->version_id))->filter()->unique()->values()))->oldest('id')->get()->keyBy('id');
+        $wrote = Task::withTrashed()->tap(fn ($q) => $q->whereIn('id', $all->keys()))->pluck('created_by', 'id');
+
+        return $runs->mapWithKeys(function (AiRun $r) use ($all, $versions, $wrote): array {
+            $rounds = $all[$r->task_id] ?? collect();
+            $terms = $rounds->pluck('version_id')->push($r->deployment?->version_id)->unique()->map(fn ($id) => $versions[(string) $id] ?? null)->filter();
+            $ids = [...$rounds->pluck('asked_by')->all(), $r->deployment?->responsible_user_id, $r->deployment?->office?->responsible_user_id, $wrote[$r->task_id] ?? null, ...$terms->pluck('responsible_user_id')->all(), ...$terms->pluck('created_by')->all()];
+            $ids = array_values(array_unique(array_filter(array_map(strval(...), $ids))));
+            sort($ids);
+
+            return [$r->id => $ids];
+        })->all();
+    }
+
+    /** أله أن يراجعها؟ يُسأل عن مسودةٍ تنتظر قرارها. null = له @param ?list<string> $makers من `makers` لمن يسأل عن قائمة */
+    public static function mayNotReview(User $u, AiRun $r, ?bool $readable = null, ?array $makers = null, Once $once = new Once): ?string
+    {
+        if (! self::ready() || ! TwoPeople::isPerson($u) || hub_is_client($u) || ! ($readable ?? Drafts::readable($u, $r)) || $once->of('hides:' . $r->deployment_id, fn () => Board::hides($u, $r->deployment))) return 'لا ترى هذه المسودة أو مصادرها';
+        $makers ??= self::makers([$r])[$r->id];
+
+        return $once->of('hand:' . implode(',', $makers), fn () => self::hand($u, $makers));
+    }
+
+    /** أله أو لحسابٍ آخرَ له يدٌ في عملهم، أو هو مديرُهم أو تابعُهم؟ @param list<string> $makers */
+    private static function hand(User $u, array $makers): ?string
+    {
+        $me = (string) $u->id;
+        if (in_array($me, $makers, true)) return 'لك يد في هذا العمل، فيراجعه غيرك';
         // ولا استثناءَ هنا لمالك: من لا يجد مراجعاً يطفئ طلبَها في مكتبه
         if (($one = TwoPeople::samePerson($u, $makers)) !== null) return ApprovalWords::of($one);
+        $over = self::above($makers);
+        $mine = [$me, ...array_filter(self::linked($me), fn (string $id) => TwoPeople::samePerson($u, [$id]) !== null)];
 
-        return self::over([(string) $u->id], $makers) || self::over($makers, [(string) $u->id]) ? 'أنت مدير أو تابع لمن له يد في هذا العمل، فيراجعه غيرك' : null;
+        return in_array($me, $over, true) || TwoPeople::samePerson($u, $over) !== null || array_intersect(self::above($mine), $makers) !== [] ? 'أنت مدير أو تابع لمن له يد في هذا العمل، فيراجعه غيرك' : null;
     }
 
-    /** أفي مديري هؤلاء، صعوداً، واحدٌ من أولئك؟ @param list<string> $people @param list<string> $among */
-    private static function over(array $people, array $among): bool
+    /** حساباتٌ قد تكون له: من يدخل حسابَه، وما كتب هو كلمتَه @return list<string> */
+    private static function linked(string $me): array
     {
-        $seen = [];
+        $set = hub_has_col('users', 'password_set_by') ? User::query()->where('password_set_by', $me)->oldest('id')->pluck('id')->all() : [];
+
+        return array_values(array_diff(array_unique(array_map(strval(...), [...AccountHands::of($me, AccountHands::people([$me])), ...$set])), [$me]));
+    }
+
+    /** مديرو هؤلاء، صعوداً @param list<string> $people @return list<string> */
+    private static function above(array $people): array
+    {
+        $over = [];
         for ($i = 0; $i < self::CHAIN && $people !== []; $i++) {
-            $seen = [...$seen, ...$people];
-            $people = Employee::query()->tap(fn ($q) => $q->whereIn('user_id', $people))->whereNotNull('manager_id')->pluck('manager_id')->map(strval(...))->unique()->diff($seen)->values()->all();
-            if (array_intersect($people, $among) !== []) return true;
+            $people = Employee::query()->tap(fn ($q) => $q->whereIn('user_id', $people)->whereNotNull('manager_id'))->pluck('manager_id')->map(strval(...))->unique()->diff($over)->values()->all();
+            $over = [...$over, ...$people];
         }
 
-        return false;
+        return $over;
     }
 
     /** @return array{ok:bool, why?:string} */
@@ -124,6 +172,6 @@ final class Reviews
         $open = $r->state === 'review';
 
         return ['needed' => self::needed($r), 'verdict' => $v?->verdict, 'verdict_label' => $v === null ? null : self::VERDICTS[$v->verdict] ?? $v->verdict, 'fault' => $v?->fault === null ? null : self::FAULTS[$v->fault] ?? $v->fault, 'note' => $v?->note,
-            'by' => $v === null ? null : User::withTrashed()->whereKey($v->reviewer_id)->value('name'), 'can' => $open && $v === null && self::mayNotReview($u, $r, true) === null, 'waits' => $open ? self::waits($u, $r) : null];
+            'by' => $v === null ? null : User::withTrashed()->whereKey($v->reviewer_id)->value('name'), 'can' => $open && $v === null && self::mayNotReview($u, $r, true) === null, 'waits' => $open ? self::waits($u, $r, $v) : null];
     }
 }

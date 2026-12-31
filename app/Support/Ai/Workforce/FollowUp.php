@@ -64,7 +64,7 @@ final class FollowUp implements ActionProposal, JudgedTogether
 
     public function canAct(User $u, AiProposal $p): bool
     {
-        return self::may($u) && ($r = self::run($p)) !== null && Drafts::readable($u, $r);
+        return self::may($u) && ($r = self::run($p)) !== null && Drafts::readable($u, $r) && Reviews::unchecked([$r]) === [];
     }
 
     /** اعتمادُها إنشاءُ مهمّة: من يمرّ إنشاؤه بالموافقات لا يلتفّ عليها من هنا */
@@ -91,7 +91,7 @@ final class FollowUp implements ActionProposal, JudgedTogether
         if (! self::may($u)) return [];
         $of = $ps->mapWithKeys(fn (AiProposal $p) => [(string) $p->id => self::draft($p)['run']]);
         $runs = AiRun::query()->tap(fn ($q) => $q->whereIn('id', $of->unique()->values()))->get()->filter(fn (AiRun $r) => self::gone($r) === null);
-        $ok = Drafts::readableAmong($u, $runs);
+        $ok = array_diff_key(Drafts::readableAmong($u, $runs), Reviews::unchecked($runs));
 
         return array_values($of->filter(fn (string $run) => isset($ok[$run]))->keys()->map(fn ($id) => (string) $id)->all());
     }

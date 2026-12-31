@@ -4,7 +4,6 @@ namespace App\Support\Ai\Verify\Checks;
 
 use App\Support\Ai\Verify\AnswerFigures;
 use App\Support\Ai\Verify\FigureCheck;
-use App\Support\Ai\Verify\WordsThatGive;
 use App\Support\Ai\Workforce\OfficeKnowledge;
 
 /** نصٌّ كتبه نموذجٌ ومعه ما قُرئ له وما لم يُقرأ */
@@ -52,7 +51,7 @@ final class Made
 
     /**
      * ما قُرئ صفّاً صفّاً ليُسأل أوقع فيه فعل، بلا خاناته الفارغة والصفريّة: «أُغلقت في: فارغ» ليست إغلاقاً.
-     * وسياسةٌ معتمدةٌ تقول كيف يُعمل لا ما وقع، وأمرٌ مدسوسٌ في نصٍّ مقروءٍ ليس خبراً.
+     * وسياسةٌ معتمدةٌ تقول كيف يُعمل لا ما وقع، والأمرُ في نصٍّ مقروءٍ يُعرف في `ActsRead`.
      *
      * @return list<string>
      */
@@ -64,7 +63,6 @@ final class Made
             $measured = array_filter((array) ($r['measured'] ?? []), fn ($m) => is_array($m) && (float) ($m['value'] ?? 0) !== 0.0);
             foreach ([...(array) ($r['rows'] ?? []), ...$measured, ['note' => $r['note'] ?? null]] as $row) {
                 $row = (array) $row;
-                array_walk_recursive($row, function (&$v) { if (is_string($v)) $v = WordsThatGive::without($v); });
                 $out[] = (string) preg_replace(['/"[^"]*":(?:null|false|0|"0?(?:\.0+)?"|\[\]|\{\})(?=[,}])/u', '/(?<=[a-z])(?=[A-Z][a-z]*":)/'], ['', '_'],
                     (string) json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             }

@@ -211,17 +211,22 @@ final class Board
         $runs = AiRun::query()->tap(fn ($q) => $q->whereIn('deployment_id', $by->keys())->whereIn('state', ['review', 'blocked']))->oldest('created_at')->oldest('id')->get();
         $read = Drafts::readableAmong($u, $runs->where('state', 'review'));
         $tasks = Drafts::tasks($u, $runs->pluck('task_id'));
+        foreach ($runs as $r) $r->setRelation('deployment', $by[$r->deployment_id]);
+        $drafts = $runs->filter(fn (AiRun $r) => $r->state === 'review' && isset($read[$r->id]));
+        if (Reviews::ready() && $drafts->isNotEmpty()) (new \Illuminate\Database\Eloquent\Collection($by->all()))->loadMissing('office');
+        $drafts = $drafts->filter(Reviews::needed(...));
+        $said = Reviews::ofMany($drafts->pluck('id')->all());
+        $makers = $drafts->isEmpty() ? [] : Reviews::makers($drafts);
         foreach ($runs as $r) {
             $d = $by[$r->deployment_id];
-            $r->setRelation('deployment', $d);
-            if ($r->state === 'review' && isset($read[$r->id]) && Reviews::needed($r) && Reviews::of($r) === null && Reviews::mayNotReview($u, $r, true) === null) {
+            if (isset($makers[$r->id]) && ! $said->has($r->id) && Reviews::mayNotReview($u, $r, true, $makers[$r->id], $once) === null) {
                 $b = self::line($u, $r, $tasks[$r->task_id] ?? null);
                 $out[] = ['kind' => 'check', 'label' => 'تنتظر مراجعة مستقلة منك', 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => null];
                 continue;
             }
             if ($r->state === 'review' ? Drafts::cannotDecide($u, $r, isset($read[$r->id])) !== null : ! Door::runs($u, $d) || $d->state !== 'active') continue;
             $b = self::line($u, $r, $tasks[$r->task_id] ?? null);
-            $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $r->state === 'review' ? Reviews::waits($u, $r) : $b['why']];
+            $out[] = ['kind' => $r->state, 'label' => AiRun::STATES[$r->state], 'deployment_id' => $d->id, 'name' => $d->name, 'run_id' => $r->id, 'task_id' => $b['task_id'], 'title' => $b['task'], 'why' => $r->state === 'review' ? (($v = $said->get($r->id)) === null || $v->verdict !== 'ok' ? Reviews::waits($u, $r, $v) : $once->of('waits:' . $v->reviewer_id, fn () => Reviews::waits($u, $r, $v))) : $b['why']];
         }
 
         return $out;

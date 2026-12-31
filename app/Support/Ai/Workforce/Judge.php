@@ -69,6 +69,7 @@ final class Judge
         if ($h !== null) return Verdict::no('held', 'موقوف (' . HoldBook::SCOPES[$h->scope] . '): ' . $h->why);
         if ($office !== null) return Verdict::no('person', $office);
         if ($d->state !== 'active' || $v === null || $v->state !== 'approved') return Verdict::no('not_employed', 'لا نسخة شروط معتمدة سارية');
+        if (($no = Mandates::whyNot($d)) !== null) return Verdict::no('mandate', $no);
         if (! hash_equals((string) $v->digest, $v->seal())) return Verdict::no('not_employed', 'شروط النسخة تغيّرت بعد اعتمادها — اعتمد نسخة جديدة');
 
         if ($p === null || ($no = $once->of("fit:{$p->id}:{$company}", fn () => Acting::unfit($p, $company))) !== null) return Verdict::no('person', $no ?? 'الشخص المسؤول غير موجود');

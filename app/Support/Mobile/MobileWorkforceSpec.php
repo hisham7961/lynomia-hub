@@ -55,6 +55,8 @@ final class MobileWorkforceSpec
         $not = $sN + ['description' => 'سببُ توقّفهم جميعاً (نموذجٌ غير جاهز)، أو null'];
         $null = ['nullable' => true];
         $once = ['params' => ['Idempotency-Key']];
+        $voices = $obj(['voices' => $arr($obj(['id' => $s, 'name' => $sN, 'at' => $s, 'case_round' => $i + $null + ['description' => 'جولةُ القرار التي سُئل عنها'], 'round' => $ref('OpsWorkforceRound'),
+            'lines' => $arr($obj(['text' => $s, 'key' => $s, 'adopted' => $b]) + ['description' => 'ما اقترحه لاجتماع، لمن يملك إقرارَه'])])), 'who' => $arr($who), 'projects' => $arr($who), 'needs_project' => $b, 'why' => $sN]);
 
         return [
             'mobile.ops.workforce' => $op('الموظفون الرقميون: من هم ومن المسؤول وماذا يعملون الآن وكلفتُهم، وما ينتظر قرار القارئ، والإيقافاتُ القائمة',
@@ -64,10 +66,16 @@ final class MobileWorkforceSpec
                 'draft' => ['allOf' => [$ref('OpsWorkforceTerms'), $obj(['can_decide' => $b, 'why_not' => $sN + ['description' => 'لماذا لا يعتمدها هذا القارئ']])], 'nullable' => true, 'description' => 'شروطٌ تنتظر الاعتماد'],
                 'give' => $obj(['needs_project' => $b, 'projects' => $arr($obj(['id' => $s, 'name' => $s]))]) + $null + ['description' => 'خياراتُ إسناد عملٍ جديد، وnull لمن لا يُسند إليه الآن'], 'not_working' => $not, 'runs' => $arr($ref('OpsWorkforceRun')),
                 'quality' => $obj(['days' => $i, 'decided' => $i, 'first' => $i + $null + ['description' => 'نسبةُ ما قُبل من أوّل مرّة، وnull مع سببها'], 'why' => $sN, 'accepted' => $i, 'returned' => $i, 'faults' => $arr($obj(['label' => $s, 'n' => $i])), 'reviewed' => $i, 'reviewed_ok' => $i]),
-                'trial' => $obj(['at' => $sN, 'by' => $sN, 'total' => $i, 'passed' => $i, 'failed' => $arr($obj(['title' => $s, 'saw' => $s])), 'stale' => $b]) + $null + ['description' => 'آخرُ تجربةٍ على التمارين المحفوظة']])),
+                'trial' => $obj(['at' => $sN, 'by' => $sN, 'total' => $i, 'passed' => $i, 'failed' => $arr($obj(['title' => $s, 'saw' => $s])), 'stale' => $b]) + $null + ['description' => 'آخرُ تجربةٍ على التمارين المحفوظة'],
+                'mandate' => $obj(['goal' => $sN, 'until' => $sN, 'rounds' => $i + $null, 'used' => $i + $null, 'by' => $sN, 'at' => $sN, 'why_not' => $sN, 'can_write' => $b]) + $null + ['description' => 'تفويضُ المالك لدورٍ لا يعمل بلاه، وnull لغيره']])),
+            'mobile.ops.workforce.voices' => $op('آراؤهم في قرارٍ (`decisions`) أو أوراقُهم لاجتماع (`meetings`)، ومن يُسأل الآن. استشاريةٌ لا تغيّر السجلّ', $voices, ['403', '404']),
+            'mobile.ops.workforce.voices.ask' => $op('يُسألون معاً أو لا يُسأل أحد، بسقفٍ للجلسة كلِّها يُقسم عليهم', $voices, ['403', '404', '422'],
+                $body(['employees' => $arr($s) + ['description' => 'من `who`، وحتى خمسة'], 'cap' => $s + ['description' => 'سقفُ الجلسة بالدولار، نصّاً'], 'question' => $sN, 'project' => $sN], ['employees', 'cap'])),
+            'mobile.ops.workforce.voices.adopt' => $op('سطرٌ من ورقةِ اجتماعٍ يقرّه إنسانٌ قراراً باسمه (`lines[].key` كما قُرئ)', $voices, ['403', '404', '422'], $body(['key' => $s], ['key'])),
+            'mobile.ops.workforce.mandate_withdraw' => $op('يسحب المالكُ التفويضَ في الحال. يُكتب على الويب', $obj(['mandate' => $obj(['goal' => $sN, 'until' => $sN, 'rounds' => $i + $null, 'used' => $i + $null, 'by' => $sN, 'at' => $sN, 'why_not' => $sN, 'can_write' => $b]) + $null + ['description' => 'تفويضُ المالك لدورٍ لا يعمل بلاه، وnull لغيره']]), ['403', '404', '422'], $body(['why' => $s], ['why'])),
             'mobile.ops.workforce.learning' => $op('مهاراتُهم في شركةٍ (`company`) ومن يعمل بها، والمعرفةُ المعتمدةُ لهم وإلى متى. تُكتب على الويب', $obj(['companies' => $arr($who), 'company' => $sN,
                 'skills' => $arr($obj(['key' => $s, 'label' => $s, 'reads' => $arr($s), 'stopped' => $obj(['why' => $s, 'by' => $sN, 'at' => $sN]) + $null, 'yours' => $b, 'lacks' => $sN, 'used_by' => $arr($who), 'used' => $i, 'empty' => $i, 'last' => $sN])),
-                'knowledge' => $arr($obj(['id' => $s, 'article_id' => $s, 'title' => $s, 'office' => $sN, 'until' => $s, 'by' => $sN, 'state' => ['type' => 'string', 'enum' => ['on', 'off']], 'why' => $sN, 'can' => $b]))]), ['403'], ['params' => [['name' => 'company', 'in' => 'query', 'schema' => ['type' => 'string']]]]),
+                'knowledge' => $arr($obj(['id' => $s, 'article_id' => $s, 'title' => $s, 'office' => $sN, 'until' => $s, 'by' => $sN, 'state' => ['type' => 'string', 'enum' => ['on', 'off']], 'why' => $sN, 'can' => $b, 'renew' => $b + ['description' => 'يستطيع القارئُ اعتمادَها من جديد']]))]), ['403'], ['params' => [['name' => 'company', 'in' => 'query', 'schema' => ['type' => 'string']]]]),
             'mobile.ops.workforce.review' => $op('مراجعةٌ مستقلةٌ لمسودةٍ تنتظر (`review.can`): لا يكتبها من له يدٌ فيها ولا مديرُه ولا تابعُه', $obj(['round' => $ref('OpsWorkforceRound')]), ['403', '404', '422'],
                 $body(['verdict' => ['type' => 'string', 'enum' => array_keys(\App\Support\Ai\Workforce\Reviews::VERDICTS)], 'fault' => $sN + ['description' => 'لازمٌ مع faults: ' . implode('، ', array_keys(\App\Support\Ai\Workforce\Reviews::FAULTS))], 'note' => $sN], ['verdict'])),
             'mobile.ops.workforce.terms' => $op('اعتمادُ شروطٍ تنتظر أو رفضُها بسبب، خلف تأكيد الهوية (`details.purpose`)، ولا يُطلب ممّن لا يحسمها (403) ولا على نسخةٍ حُسمت (422). و`seal` بصمةُ ما قُرئ: ما تغيّر بعده 409 `VERSION_CONFLICT`، فتُقرأ ثانيةً',

@@ -40,3 +40,4 @@
         </form>
     </section>
 @endif
+@include('ai.workforce._voices', ['module' => 'meetings'])

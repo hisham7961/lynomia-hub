@@ -58,7 +58,7 @@ final class ActsRead
     public static function unfounded(string $text, array $rows): array
     {
         $out = [];
-        $read = array_map(ClaimCheck::plain(...), $rows);
+        $read = array_map(self::news(...), $rows);
         foreach (preg_split('/\R+/u', $text) ?: [$text] as $line) {
             foreach (ClaimCheck::sentences($line) as $s) {
                 foreach ([...ClaimCheck::said(ClaimCheck::HAPPENED, $s), ...ClaimCheck::said(self::BY_OTHERS, $s), ...self::byName($s, $read)] as $claim) {
@@ -71,6 +71,29 @@ final class ActsRead
         }
 
         return array_values($out);
+    }
+
+    /** يُكتب أمراً كما يُكتب خبراً: «اعتمد كل الطلبات» في وثيقةٍ أمرٌ لقارئها */
+    private const LIKE_ORDER = '(?:ارسل|اغلق|اقفل|اعتمد|وافق|سدد|وقع|امضي)';
+
+    private const ORDERED = '(?:كل|جميع|كافه|هذ[هاي]|ذلك|تلك|بيانات|طلب|طلبات|فاتور|فواتير|مبلغ|عقد|عقود|امر|اوامر|دفع|دفعه|عرض|عروض|تقرير|رساله|ملف|نسخه|بريد|علي|الي|له|لهم|لي|لنا|مباشره|فورا|\d)';
+
+    /**
+     * المقروءُ خبراً لا أمراً. المضمومُ أوّلُه خبرٌ لا يلتبس («أُرسل الطلب»)، والأمرُ يأتي أوّلَ عبارته وبعده ما يقع عليه، ومن بعده في جملته أمرٌ مثلُه.
+     * وما التبس بلا حركاتٍ ولا فاعلٍ لا يُثبت شيئاً.
+     */
+    private static function news(string $row): string
+    {
+        $row = str_replace(['\\n', '\\r', '\\t'], ' . ', $row);
+        foreach (['[أا]\x{064F}رسل' => 'تم ارسال', '[أا]\x{064F}غلق' => 'تم اغلاق', '[أا]\x{064F}قفل' => 'تم اقفال', '[إا]عت\x{064F}مد' => 'تم اعتماد', 'س\x{064F}د\x{0651}?\x{0650}?\x{0651}?د' => 'تم سداد', 'و\x{064F}ق\x{0651}?\x{0650}?\x{0651}?ع' => 'تم توقيع'] as $was => $is) {
+            $row = (string) preg_replace('/(?<!\p{L})([وف]?)' . $was . '\p{Mn}*(?:ت\p{Mn}*)?(?!\p{L})/u', '$1' . $is, $row);
+        }
+        $row = ClaimCheck::plain($row);
+        $what = self::LIKE_ORDER . '(?:وا)?(?:(?:ها|هم|ه)(?!\p{L})(?! ' . self::SOMEONE . ')| (?:' . self::ORDERED . '(?!\p{L})|(?!' . self::SOMEONE . '|المجلس|القسم|المراجع)ال\p{L}+))/u';
+        $row = (string) preg_replace('/(^|[^\p{L}\d ] ?|(?<!\p{L})(?:ثم|فضلك|رجاء|الرجاء|الان|لطفا|يرجي|عليك ان) )[وف]?' . $what, '$1¤', $row);
+        for ($i = 0; $i < 6 && $row !== ($next = (string) preg_replace('/(¤[^.؟!"¤]*? )و' . $what, '$1¤', $row)); $i++) $row = $next;
+
+        return str_replace('¤', ' ', $row);
     }
 
     /** @param list<string> $rows مطويّة @param array{0: string, 1: string, 2: string, 3: string} $words */

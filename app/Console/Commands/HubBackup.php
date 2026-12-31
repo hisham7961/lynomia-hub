@@ -57,7 +57,7 @@ class HubBackup extends Command
         // قضيةُ القرار: خياراتُه وجولاتُه المجمَّدةُ عند الاعتماد ودليلُه وأوزانُ درجته — تاريخٌ لا يُشتَقّ
         'decision_rounds', 'decision_options', 'evidence_links', 'score_weights',
         // الموظفون الرقميون: نسخُ شروطهم المعتمدة وما نفّذوه وإيقافُهم — تاريخٌ وقرارٌ لا يُشتَقّان
-        'ai_offices', 'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds', 'ai_plans', 'ai_plan_steps', 'ai_skill_stops', 'ai_knowledge', 'ai_reviews', 'ai_trials',
+        'ai_offices', 'ai_deployments', 'ai_deployment_versions', 'ai_runs', 'ai_run_steps', 'ai_holds', 'ai_plans', 'ai_plan_steps', 'ai_skill_stops', 'ai_knowledge', 'ai_reviews', 'ai_trials', 'ai_voices', 'ai_mandates',
         // قياسُ النماذج: نتائجُ نداءاتٍ مدفوعةٍ يُبنى عليها ترتيبُ السلسلة
         'ai_benchmark_runs', 'ai_benchmark_cases',
         // الخطةُ الاستراتيجية ومراجعاتُها، وأوراقُ جدوى الفرص

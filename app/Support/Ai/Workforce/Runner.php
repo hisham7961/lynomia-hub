@@ -259,9 +259,10 @@ final class Runner
 
         $role = $d === null ? null : Roles::get($d->role_key);
         $v = $d?->version;
-        $plan = $role === null || $v === null ? [] : array_values(array_filter(Plans::readsOf((string) $task->id, $run->deployment_id) ?? $role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
+        $voice = Voices::ofTask((string) $task->id);
+        $plan = $role === null || $v === null ? [] : array_values(array_filter($voice !== null ? Voices::reads($voice, $role['plan']) : Plans::readsOf((string) $task->id, $run->deployment_id) ?? $role['plan'], fn (array $p) => in_array($p[0], (array) $v->skills, true)));
         // ما اعتُمد له من المعرفة يُقرأ بعد أرقامه، إن كان في شروطه وفيه شيء
-        if ($plan !== [] && $v !== null && $d !== null && in_array(OfficeKnowledge::SKILL, (array) $v->skills, true) && OfficeKnowledge::inForce($run->company_id, $d->office_id)->isNotEmpty()) $plan[] = [OfficeKnowledge::SKILL, []];
+        if ($plan !== [] && $v !== null && $d !== null && in_array(OfficeKnowledge::SKILL, (array) $v->skills, true) && ($him = Acting::of($v, $run->company_id)) !== null && OfficeKnowledge::readable($him, OfficeKnowledge::inForce($run->company_id, $d->office_id)->pluck('article_id')) !== []) $plan[] = [OfficeKnowledge::SKILL, []];
         $next = $again !== null ? ['kind' => $again->kind, 'act' => $again->act, 'skill' => $again->skill, 'args' => (array) $again->args]
             : self::next($steps, $plan);
         // أرقامُ يومٍ سابقٍ (إيقافٌ أو انتظارٌ طال) لا يُدفع لنموذجٍ ليكتب منها اليوم: تُقرأ من جديد
@@ -270,6 +271,8 @@ final class Runner
             [$again, $steps] = [null, $steps->take(0)];
             $next = self::next($steps, $plan);
         }
+        // رأيٌ في ما لم يُقرأ ليس رأياً
+        if ($voice !== null && ($next['kind'] ?? null) === 'think' && ! $steps->contains(fn (AiRunStep $s) => $s->skill === Voices::skillOf($voice) && $s->state === 'done' && ($s->result['ok'] ?? false))) $next = ['stop' => 'لا يقرأ الآن السجل الذي سُئل عنه'];
         if (isset($next['stop'])) return self::end($run, 'blocked', $next['stop']);
 
         $j = Judge::of($run->deployment_id, $next['act'], $next['skill'] ?? null);
@@ -284,6 +287,7 @@ final class Runner
 
             return true;
         }
+        if ($d !== null && ($no = Mandates::take($run, $d)) !== null) return self::end($run, 'blocked', $no);
         $as = $v === null ? null : Acting::of($v, $run->company_id);
         if ($as === null || $d === null) return self::end($run, 'blocked', 'لا نسخة شروط معتمدة سارية');
         // مهارةٌ نُزعت بعد أن قرأ بها: ما قُرئ بها لا يُكمل به
@@ -292,7 +296,7 @@ final class Runner
         if ($next['kind'] !== 'read' && $stopped->isNotEmpty()) return self::end($run, 'blocked', 'أُوقفت مهارة قرأ بها في هذه الجولة: ' . $stopped->map(fn ($s) => Roles::skill((string) $s))->implode('، ') . '. أعد تشغيله ليبدأ بغيرها');
         if ($next['kind'] !== 'read' && $lost->isNotEmpty()) return self::end($run, 'blocked', 'نُزعت من شروطه مهارة قرأ بها في هذه الجولة: ' . $lost->map(fn ($s) => Roles::skill((string) $s))->implode('، ') . '. أعد تشغيله ليبدأ بشروطه السارية');
         // ما قُرئ قبل دقائق لا يُبنى عليه إن لم يعد للمسؤول أن يراه
-        if ($next['kind'] !== 'read' && ! Drafts::sourcesVisible($as, AskMemory::sourcesOf($as, Mind::context($steps)->sources()))) return self::end($run, 'blocked', 'الشخص المسؤول لم يعد يرى ما قُرئ في هذه الجولة');
+        if ($next['kind'] !== 'read' && ! Drafts::sourcesVisible($as, AskMemory::sourcesOf($as, Mind::context($steps)->sources()))) return self::end($run, 'blocked', 'ما قُرئ في هذه الجولة سُحب أو تغيّر، أو لم يعد الشخص المسؤول يراه');
         if ($next['kind'] === 'finish') return self::finish($run, $steps, $as);
         if ($next['kind'] === 'think' && $run->came_from === 'self' && ! $steps->contains('kind', 'think') && self::saidBefore($run, $steps)) {
             self::drop($run, 'لم يتغير ما يقرؤه منذ مسودته السابقة، وهي أو اقتراحها ينتظر قراراً، فلم يكتب أخرى');
@@ -407,7 +411,7 @@ final class Runner
         foreach (User::query()->tap(fn ($q) => $q->whereIn('id', array_unique(array_filter([$run->asked_by, $run->deployment->responsible_user_id]))))->oldest('id')->get() as $u) {
             // «قرارك» لمن يملكه وحدَه. وغيرُه يُقال له ما حدث لا ما ليس بيده
             $text = $run->state === 'review'
-                ? (Drafts::cannotDecide($u, $run) === null ? '📝 مسودة من ' . $who . ' تنتظر قرارك' : '📝 كتب ' . $who . ' مسودة، ويقرر فيها من يرى مصادرها ويعدّل المهام')
+                ? (Drafts::cannotDecide($u, $run) === null ? '📝 مسودة من ' . $who . (Reviews::needed($run) ? ' تنتظر مراجعة مستقلة ثم قرارك' : ' تنتظر قرارك') : '📝 كتب ' . $who . ' مسودة، ويقرر فيها من يرى مصادرها ويعدّل المهام')
                 : (Door::runs($u, $run->deployment) ? '⚠️ توقف عمل ' . $who . ' ويحتاجك' : '⚠️ توقف عمل ' . $who . '، ويعيد تشغيله المسؤول عنه');
             hub_notify((string) $u->id, 'workforce', $text, 'tasks', $run->task_id);
         }

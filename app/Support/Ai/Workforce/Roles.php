@@ -3,6 +3,8 @@
 namespace App\Support\Ai\Workforce;
 
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Ai\Ask\Tools\DecisionMatterTool;
+use App\Support\Ai\Ask\Tools\MeetingMatterTool;
 
 /**
  * **الأدوارُ الجاهزة ومهاراتُها**، ونصوصُها في `resources/ai/workforce/{roles,skills}.php`. يُعيَّن في دورٍ كلُّ مهاراته قائمة، وغيرُه يُعرض مطفأً بما ينقصه.
@@ -18,7 +20,7 @@ final class Roles
     }
 
     /** ما يُختار فوق مهارات أيِّ دور، ولا يكفي وحدَه لعمل */
-    public const COMMON = [OfficeKnowledge::SKILL];
+    public const COMMON = [OfficeKnowledge::SKILL, DecisionMatterTool::KEY, MeetingMatterTool::KEY];
 
     public const DIVISIONS = ['direction' => 'المكتب التنفيذي', 'finance' => 'المالية', 'commerce' => 'التجارة', 'operations' => 'العمليات', 'products' => 'المنتجات والمشتريات',
         'law' => 'القانون والامتثال', 'marketing' => 'التسويق', 'strategy' => 'الاستراتيجية', 'data' => 'البيانات والذكاء', 'audit' => 'المراجعة'];

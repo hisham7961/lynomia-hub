@@ -18,6 +18,8 @@
 </section>
 @endif
 
+@if ($mandate)@include('ai.workforce._mandate', ['m' => $mandate])@endif
+
 @if ($c['can']['give'])
 <section class="ai-form" aria-labelledby="ws-h1"><h3 id="ws-h1">أسند إليه مهمة</h3>
     <form method="POST" action="{{ route('ai.workforce.give', $d->id) }}">@csrf

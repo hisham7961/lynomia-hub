@@ -14,7 +14,7 @@
     @if ($r['followup'] && ($r['followup']['state'] !== 'open' || ! $r['can_decide']))<p class="tk-hint">اقترح متابعة: {{ $r['followup']['title'] }}@if ($r['followup']['why']) — {{ $r['followup']['why'] }}@endif ({{ $r['followup']['state_label'] }}@if ($r['followup']['task_id']): <a href="{{ route('m.show', ['tasks', $r['followup']['task_id']]) }}">افتحها</a>@endif)</p>@endif
     @if ($r['decided_by'])<p class="tk-hint">{{ $r['state'] === 'accepted' ? 'قبلها' : 'أعادها' }} {{ $r['decided_by'] }}@if ($r['fault'])، {{ $r['fault'] }}@endif @if ($r['decision_note'] && $r['draft'] !== null): {{ $r['decision_note'] }}@endif</p>@endif
     @if ($v = $r['review'])
-        @if ($v['verdict'])<p class="{{ $v['verdict'] === 'ok' ? 'tk-hint' : 'wf-warn' }}">راجعها {{ $v['by'] }}: {{ $v['verdict_label'] }}@if ($v['fault'])، {{ $v['fault'] }}@endif @if ($v['note']). {{ $v['note'] }}@endif</p>@endif
+        @if ($v['verdict'])<p class="{{ $v['verdict'] === 'ok' ? 'tk-hint' : 'wf-warn' }}">راجعها {{ $v['by'] }}: {{ $v['verdict_label'] }}@if ($v['fault'])، {{ $v['fault'] }}@endif @if ($v['note'])— {{ $v['note'] }}@endif</p>@endif
         @if ($v['waits'] && ! $v['can'])<p class="tk-hint">{{ $v['waits'] }}</p>@endif
         @if ($v['can'])<details class="wf-do" @if ($v['needed']) open @endif><summary class="btn ghost">راجعها مراجعة مستقلة</summary><form method="POST" action="{{ route('ai.workforce.review', $r['id']) }}">@csrf
             <select class="inp" name="verdict" aria-label="نتيجة المراجعة">@foreach (\App\Support\Ai\Workforce\Reviews::VERDICTS as $k => $w)<option value="{{ $k }}">{{ $w }}</option>@endforeach</select>

@@ -7,6 +7,7 @@ use App\Models\AiHold;
 use App\Models\AiPlan;
 use App\Models\AiProposal;
 use App\Models\AiRun;
+use App\Models\AiVoice;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Ai\Proposals\ProposalService;
@@ -17,6 +18,7 @@ use App\Support\Ai\Workforce\Drafts;
 use App\Support\Ai\Workforce\FollowUp;
 use App\Support\Ai\Workforce\HoldBook;
 use App\Support\Ai\Workforce\Judge;
+use App\Support\Ai\Workforce\Mandates;
 use App\Support\Ai\Workforce\OfficeKnowledge;
 use App\Support\Ai\Workforce\Offices;
 use App\Support\Ai\Workforce\Orders;
@@ -27,6 +29,7 @@ use App\Support\Ai\Workforce\Reviews;
 use App\Support\Ai\Workforce\SkillBook;
 use App\Support\Ai\Workforce\Staff;
 use App\Support\Ai\Workforce\TrialDesk;
+use App\Support\Ai\Workforce\Voices;
 use App\Support\Platform\Api;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -86,7 +89,72 @@ class MobileWorkforceController extends MobileWorkflowController
 
         return $this->ok(['employee' => $card, 'terms' => $d->version === null ? null : Board::terms($d->version), 'draft' => Board::draft($u, $d), 'not_working' => Judge::modelWhyNot(),
             'give' => $card['can']['give'] ? ['needs_project' => Orders::needsProject(), 'projects' => self::pairs(Orders::projects($u, $d))] : null,
-            'runs' => Board::recent($u, $d), 'quality' => Quality::of($d->id), 'trial' => TrialDesk::last($d)]);
+            'runs' => Board::recent($u, $d), 'quality' => Quality::of($d->id), 'trial' => TrialDesk::last($d), 'mandate' => Mandates::show($u, $d)]);
+    }
+
+    /** `GET ops/workforce/voices/{module}/{record}` — آراؤهم في قرارٍ أو أوراقُهم لاجتماع. بابُه السجلُّ لا القسم */
+    public function voices(Request $r, string $module, string $record): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+        $row = Voices::record($r->user(), $module, $record);
+
+        return $row === null ? self::gone() : $this->ok(self::said($r->user(), $module, $row));
+    }
+
+    /** @return array<string, mixed> */
+    private static function said(User $u, string $module, \Illuminate\Database\Eloquent\Model $row): array
+    {
+        $p = Voices::page($u, $module, $row) ?? ['voices' => [], 'who' => [], 'projects' => [], 'needs_project' => false, 'why' => null];
+
+        return ['voices' => array_map(fn (array $v) => ['round' => self::round($v['run'])] + array_diff_key($v, ['run' => 1, 'round' => 1]) + ['case_round' => $v['round']], $p['voices']), 'who' => self::pairs($p['who']), 'projects' => self::pairs($p['projects'])] + $p;
+    }
+
+    /** `POST ops/workforce/voices/{module}/{record}` {employees[], cap, question, project} */
+    public function voicesAsk(Request $r, string $module, string $record): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $module, $record): Response {
+            $u = $r->user();
+            $row = Voices::record($u, $module, $record);
+            if ($row === null) return self::gone();
+            $res = Voices::ask($u, $module, $row, $r->only(['employees', 'cap', 'question', 'project']));
+
+            return $res['ok'] ? $this->ok(self::said($u, $module, $row)) : self::refused($res);
+        });
+    }
+
+    /** `POST ops/workforce/voices/{voice}/adopt` {key} — سطرٌ من ورقةٍ يقرّه إنسانٌ قراراً باسمه */
+    public function voiceAdopt(Request $r, string $voice): Response
+    {
+        if ($deny = $this->door($r, false)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $voice): Response {
+            $u = $r->user();
+            $v = Voices::ready() ? AiVoice::query()->find($voice) : null;
+            $row = $v === null ? null : Voices::record($u, $v->module, $v->record_id);
+            if ($v === null || $row === null) return self::gone();
+            if (($no = Voices::mayNotAdopt($u)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $res = Voices::adopt($u, $v, is_string($r->input('key')) ? $r->input('key') : '');
+
+            return $res['ok'] ? $this->ok(self::said($u, $v->module, $row)) : self::refused($res);
+        });
+    }
+
+    /** `POST ops/workforce/{deployment}/mandate/withdraw` {why} — يسحبه المالكُ في الحال، ويُكتب على الويب */
+    public function mandateWithdraw(Request $r, string $deployment): Response
+    {
+        if ($deny = $this->door($r)) return $deny;
+
+        return $this->idempotent($r, function () use ($r, $deployment): Response {
+            $u = $r->user();
+            $d = Staff::find($u, $deployment);
+            if ($d === null) return self::gone();
+            if (($no = Mandates::mayNotWrite($u)) !== null) return Api::error(Api::FORBIDDEN, 403, $no);
+            $res = Mandates::withdraw($u, $d, is_string($r->input('why')) ? $r->input('why') : '');
+
+            return $res['ok'] ? $this->ok(['mandate' => Mandates::show($u, $d)]) : self::refused($res);
+        });
     }
 
     /** `GET ops/workforce/tasks/{task}` — جولاتُه على مهمّةٍ يراها القارئ. بابُها المهمّةُ لا القسم */

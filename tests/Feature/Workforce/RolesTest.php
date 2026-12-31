@@ -14,8 +14,8 @@ class RolesTest extends DigitalCase
 {
     public function test_كلُّ_دورٍ_عاملٍ_كلُّ_مهاراته_موجودة_والمطفأُ_يقول_ما_ينقصه(): void
     {
-        $this->assertCount(53, Roles::all());
-        $this->assertSame(53, count(Roles::usable()) + count(Roles::off()));
+        $this->assertCount(54, Roles::all());   // ٥٣ ومعها «مسؤول الاستراتيجية» (E-034)
+        $this->assertSame(54, count(Roles::usable()) + count(Roles::off()));
         $this->assertGreaterThan(20, count(Roles::usable()));
         $here = AskToolRegistry::current()->keys();
         foreach (Roles::all() as $k => $r) {

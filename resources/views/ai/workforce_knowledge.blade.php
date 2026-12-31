@@ -26,7 +26,7 @@
     @foreach ($rows as $k)
     <div class="wf-role"><p><span class="bdg {{ $k['state'] === 'on' ? 'ok' : 'wn' }}">{{ $k['state'] === 'on' ? 'تُقرأ' : 'لا تُقرأ' }}</span> <a href="{{ route('m.show', ['kb', $k['article_id']]) }}"><b>{{ $k['title'] }}</b></a>
             {{ $k['office'] ? \App\Support\Ai\Workforce\Offices::called($k['office']) : 'كل الموظفين الرقميين' }}، حتى <span class="mono ltr">{{ $k['until'] }}</span>، اعتمدها {{ $k['by'] ?? 'غير معروف' }}</p>
-        @if ($k['why'])<p class="wf-warn">⚠️ {{ $k['why'] }}. @if ($k['can'])<a href="{{ route('ai.workforce.knowledge', ['company' => $co, 'article' => $k['article_id']]) }}">اقرأه واعتمده من جديد</a>@endif</p>@endif
+        @if ($k['why'])<p class="wf-warn">⚠️ {{ $k['why'] }}. @if ($k['renew'])<a href="{{ route('ai.workforce.knowledge', ['company' => $co, 'article' => $k['article_id']]) }}">اقرأه واعتمده من جديد</a>@endif</p>@endif
         @if ($k['can'])<details class="wf-do"><summary class="btn ghost sm">اسحبها</summary><form method="POST" action="{{ route('ai.workforce.knowledge.withdraw', $k['id']) }}">@csrf<input class="inp" name="why" required maxlength="300" aria-label="سبب السحب" placeholder="سبب السحب"><button class="btn sm danger">أكّد السحب</button></form></details>@endif</div>
     @endforeach</section>
 @elseif (! $chosen)

@@ -77,7 +77,11 @@ final class OfficeKnowledgeTool implements AskTool, AskOnlyDigital
         $of = AiKnowledge::query()->tap(fn ($q) => $q->whereIn('id', $ids))->oldest('id')->get();
         if ($of->count() !== count($ids) || count(OfficeKnowledge::readable($u, $of->pluck('article_id'))) !== $of->pluck('article_id')->unique()->count()) return false;
 
-        return ! self::digital($u) || $of->pluck('id')->diff(OfficeKnowledge::inForce((string) ($u->companies[0] ?? ''), $u->getAttribute('digital_office'))->pluck('id'))->isEmpty();
+        if (! self::digital($u)) return true;
+        // النصُّ نفسُه ما زال معتمداً له، ولو اعتُمد من جديدٍ في أثناء الجولة
+        $now = OfficeKnowledge::inForce((string) ($u->companies[0] ?? ''), $u->getAttribute('digital_office'))->pluck('digest', 'article_id');
+
+        return $of->every(fn (AiKnowledge $k) => ($now[$k->article_id] ?? null) === $k->digest);
     }
 
     private static function digital(User $u): bool
