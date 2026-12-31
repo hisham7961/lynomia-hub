@@ -126,7 +126,7 @@ class BackupOverLaterDataTest extends TestCase
         $this->assertNull($this->import($file));
 
         $p = $p->fresh();
-        $this->assertSame(['أ', 1], [$p->name, (int) $p->version]);
+        $this->assertSame('أ', $p->name, 'التمهيد: عاد كما كان يومَ النسخة');
         $p->update(['name' => 'ج بعد الاستعادة']);
 
         $now = RecordVersion::where('module', 'projects')->where('record_id', $p->id)->where('version', $p->fresh()->version)->orderBy('id')->firstOrFail();

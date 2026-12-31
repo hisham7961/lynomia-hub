@@ -48,7 +48,7 @@ class RestoreReopensDoorsTest extends TestCase
         $file = $this->backup();
 
         $id = (string) DB::table('api_tokens')->value('id');
-        $this->identityConfirmed()->actingAs($this->owner)->post('/admin/security/tokens/' . $id . '/revoke')->assertSessionHas('ok');
+        $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->actingAs($this->owner)->post('/admin/security/tokens/' . $id . '/revoke')->assertSessionHas('ok');
         $this->assertNotNull(DB::table('api_tokens')->where('id', $id)->value('revoked_at'), 'أُبطل');
         $this->flushSession();
         $this->assertSame(401, $get());

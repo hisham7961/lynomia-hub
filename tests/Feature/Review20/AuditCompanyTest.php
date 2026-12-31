@@ -42,7 +42,7 @@ class AuditCompanyTest extends TestCase
         [$auditor, $admin, $staff] = [$this->person('مدقّق أ', ['audit' => 1]), $this->person('مدير حسابات أ', ['users' => 1]), $this->person('موظف أ', [])];
         $staff->forceFill(['totp_enabled' => true])->save();
         $this->actingAs($admin);
-        $this->identityConfirmed()->post(route('users.twofa.off', $staff->id))->assertSessionHas('ok');
+        $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp])->post(route('users.twofa.off', $staff->id))->assertSessionHas('ok');
         $this->assertFalse((bool) $staff->fresh()->totp_enabled, 'التمهيد: أُطفئ تحقّقُه');
 
         $this->assertSame(['موظف أ'], $this->reads($auditor, 'إطفاء التحقق بخطوتين'),
