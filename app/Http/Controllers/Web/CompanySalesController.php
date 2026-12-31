@@ -33,16 +33,18 @@ class CompanySalesController extends Controller
         $pick = SalesScreen::filters($r->query(), $companies, is_string($c = session('hub.company')) ? $c : null, $names = MirrorScope::seesCustomers($r->user()));
         abort_if($pick === null, 404);
         ['f' => $f, 'bad' => $bad] = $pick;
+        // داخلَ قناةٍ: ما يخصّ الشركةَ كلَّها (المتابعةُ والأيّامُ والمتاجر) لا يُعرض تحت رقمها
+        if (($within = SalesScreen::within($r->user(), $r->query(), $f)) !== null) $f = ['within' => $within['key'], 'by' => $f['by'] === 'channel' ? 'product' : $f['by']] + $f;
         $a = SalesScreen::answer($r->user(), $f);
-        $next = $a === null ? null : SalesFollowUp::state($r->user(), $a);
-        $byDay = $a?->current === null ? null : SalesDays::for($r->user(), $f['company'], MetricRegistry::get($f['metric']));
+        $next = $a === null || $within !== null ? null : SalesFollowUp::state($r->user(), $a);
+        $byDay = $a?->current === null || $within !== null ? null : SalesDays::for($r->user(), $f['company'], MetricRegistry::get($f['metric']));
 
         return view('companysales.index', ['next' => $next, 'byDay' => $byDay === null ? null : $byDay + ['grid' => DayGrid::of($byDay['days'], $byDay['from'], $byDay['to'])], 'people' => $next['can_decide'] ?? false ? SalesFollowUp::assignable($f['company']) : [],
             'companies' => $companies, 'f' => $f, 'bad' => $bad,
             // بجانب المفوتر لا فوقه: للأيّام التي عُرض رقمُها هنا
-            'stores' => $a?->current === null ? null : $stores->beside($r->user(), $f['company'], $a->period->from(), $a->period->to()),
+            'within' => $within, 'stores' => $a?->current === null || $within !== null ? null : $stores->beside($r->user(), $f['company'], $a->period->from(), $a->period->to()),
             'a' => $a?->toArray(), 'bars' => self::bars($a?->toArray()), 'money' => fn (?string $v, bool $sign = false) => $v === null ? '—' : Money::group($v, $sign),
-            'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => $def->dimensionsFor($names),
+            'cur' => $a?->currency === null ? '' : CurrencyCode::label($a->currency), 'def' => $def = MetricRegistry::get($f['metric']), 'dims' => array_values(array_diff($def->dimensionsFor($names), $within === null ? [] : ['channel'])),
             'stock' => $f['by'] === 'product' && MirrorScope::areaCompanies('stock', $r->user(), [$f['company']]) !== []]);
     }
 
@@ -94,7 +96,7 @@ class CompanySalesController extends Controller
         try {
             $range = DateRange::of(SalesScreen::word($r->query(), 'from'), SalesScreen::word($r->query(), 'to'));
             $e = SalesEvidence::page($r->user(), SalesScreen::word($r->query(), 'metric'), $company, $range,
-                SalesScreen::word($r->query(), 'group') !== '' ? SalesScreen::word($r->query(), 'by') : null, SalesScreen::word($r->query(), 'group') !== '' ? SalesScreen::word($r->query(), 'group') : null, max(1, $r->integer('page', 1)));
+                SalesScreen::word($r->query(), 'group') !== '' ? SalesScreen::word($r->query(), 'by') : null, SalesScreen::word($r->query(), 'group') !== '' ? SalesScreen::word($r->query(), 'group') : null, max(1, $r->integer('page', 1)), SalesScreen::word($r->query(), 'within') ?: null);
         } catch (\InvalidArgumentException) {
             abort(404);
         }
@@ -109,7 +111,7 @@ class CompanySalesController extends Controller
     private static function back(Request $r, string $company, DateRange $range): string
     {
         parse_str(SalesScreen::word($r->query(), 'view'), $was);
-        $was = array_filter(array_intersect_key($was, array_flip(['period', 'from', 'to', 'span', 'compare', 'by'])), 'is_string');
+        $was = array_filter(array_intersect_key($was, array_flip(['period', 'from', 'to', 'span', 'compare', 'by', 'within'])), 'is_string');
 
         return route('companysales.index', ['company' => $company, 'metric' => SalesScreen::word($r->query(), 'metric')]
             + ($was !== [] ? $was : ['period' => 'custom', 'from' => $range->from(), 'to' => $range->to()]));

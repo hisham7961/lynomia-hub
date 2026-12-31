@@ -212,4 +212,27 @@ class RecordedTaxTest extends BooksCase
         $this->assertStringNotContainsString('sales_tax', $see($u));
         $this->assertNull(SourceMonths::of($u, $this->co->id, 'sales_tax'));
     }
+
+    /** كلُّ سطرٍ ومجموعٍ يفتح سطورَ دفتره، ومجموعُها هو الرقم */
+    public function test_every_line_opens_the_entries_that_made_it(): void
+    {
+        $b = Books::for($this->clerk, $this->co->id);
+        $opened = 0;
+        foreach ($this->sheet()['lines'] as $l) {
+            if (($l['open'] ?? null) === null) continue;
+            $opened++;
+            $e = \App\Support\Metrics\Books\LedgerEvidence::page($b, $l['open']);
+            $sign = str_contains($l['open']['section'], 'purchase') ? 1 : -1;
+            $this->assertTrue(\Brick\Math\BigDecimal::of($e['total'])->multipliedBy($sign)->isEqualTo($l['amounts']['amount']), $l['label'] . ': ' . $e['total']);
+            $this->actingAs($this->clerk)->get(route('companybooks.lines', ['company' => $this->co->id] + $l['open']))->assertOk();
+        }
+        $this->assertSame(7, $opened, 'أربعُ مجموعاتٍ وثلاثةُ مجاميع');
+
+        $open = ['company' => $this->co->id, 'section' => 'tax:sale', 'from' => '2026-05-01', 'to' => '2026-05-31'];
+        foreach ([['section' => 'tax:x'], ['section' => 'tax:sale:zz'], ['from' => '']] as $bad) $this->get(route('companybooks.lines', $bad + $open))->assertNotFound();
+        $this->actingAs($this->hide('tax'))->get(route('companybooks.lines', $open))->assertNotFound();
+        $this->on($this->co->id, false);
+        $this->clerk->role->forceFill(['field_rules' => []])->save();
+        $this->actingAs($this->clerk->fresh())->get(route('companybooks.lines', $open))->assertNotFound();
+    }
 }

@@ -27,6 +27,10 @@ final class RecordedTax
     public const FEATURE = 'books.recorded_tax';
     public const SHEET = 'recorded_tax';
     public const NAMED = 20;
+    /** بادئةُ القسم في رابط سطوره */
+    public const OPEN = 'tax:';
+
+    private const SIDE = "case when l.move_type like 'out_%' then 'sale' when l.move_type like 'in_%' then 'purchase' else 'other' end";
 
     /** الجانبُ ⇒ [عنوانُه، مجموعُه] */
     private const SIDES = [
@@ -55,7 +59,7 @@ final class RecordedTax
         /** @var array<string, array<string, array{0: BigDecimal, 1: int}>> $by */
         $by = [];
         foreach ($b->ledger->sources as $s) {
-            $side = "case when l.move_type like 'out_%' then 'sale' when l.move_type like 'in_%' then 'purchase' else 'other' end";
+            $side = self::SIDE;
             // المجموعةُ برقمها في حسابها، واسمُها يُعرض: مجموعتان باسمٍ واحدٍ في اتصالَين سطرٌ واحد
             foreach (self::taxed($s)->where('l.entry_day', '>=', $from)->where('l.entry_day', '<', Ledger::after($to))->groupBy(DB::raw($side), 'l.tax_group_odoo_id')->orderBy('l.tax_group_odoo_id')
                 ->selectRaw("{$side} as side, l.tax_group_odoo_id as grp, max(l.tax_group_name) as name, count(*) as n, sum(" . Ledger::exactly('l.credit - l.debit') . ') as amount')->get() as $r) {
@@ -75,9 +79,9 @@ final class RecordedTax
             uksort($of, fn ($x, $y) => [$x === '', (string) $x] <=> [$y === '', (string) $y]);
             foreach ($of as $name => [$v, $n]) {
                 $sum[$side] = $sum[$side]->plus($v);
-                $lines[] = self::line("group:{$side}:" . substr(sha1((string) $name), 0, 12), 'account', $name === '' ? 'بلا مجموعةٍ في أودو' : (string) $name, $b->text($v), Counted::of($n, 'entry_line'));
+                $lines[] = self::line("group:{$side}:" . self::mark((string) $name), 'account', $name === '' ? 'بلا مجموعةٍ في أودو' : (string) $name, $b->text($v), Counted::of($n, 'entry_line'), ['section' => self::OPEN . "{$side}:" . self::mark((string) $name), 'from' => $from, 'to' => $to]);
             }
-            $lines[] = self::line("total:{$side}", 'total', $total, $b->text($sum[$side]));
+            $lines[] = self::line("total:{$side}", 'total', $total, $b->text($sum[$side]), null, $of === [] ? null : ['section' => self::OPEN . $side, 'from' => $from, 'to' => $to]);
         }
 
         ['asked' => $asked, 'off' => $off, 'rows' => $rows] = self::differences($b, $from, $to);
@@ -115,6 +119,40 @@ final class RecordedTax
         return true;
     }
 
+    private static function mark(string $group): string
+    {
+        return substr(sha1($group), 0, 12);
+    }
+
+    /**
+     * سطورُ جانبٍ (`tax:sale`) أو مجموعةٍ فيه (`tax:sale:<علامة>`) بالشروط التي جمعتها.
+     *
+     * @throws \InvalidArgumentException لمفتاحٍ لا يُعرف، ولمن لا يرى الضريبةَ المسجَّلة
+     */
+    public static function narrow(Books $b, OdooCompany $s, Builder $q, string $section, string $from, string $to): void
+    {
+        [$side, $mark] = self::opened($b, $section);
+        $q->whereNotNull('l.tax_odoo_id')->whereRaw(self::SIDE . ' = ?', [$side]);
+        if ($mark === null) return;
+        $of = self::taxed($s)->where('l.entry_day', '>=', $from)->where('l.entry_day', '<', Ledger::after($to))->whereRaw(self::SIDE . ' = ?', [$side])
+            ->groupBy('l.tax_group_odoo_id')->orderBy('l.tax_group_odoo_id')->selectRaw('l.tax_group_odoo_id as grp, max(l.tax_group_name) as name')->get()
+            ->filter(fn (object $r) => self::mark($r->grp === null ? '' : (string) ($r->name ?? "مجموعة {$r->grp}")) === $mark)->pluck('grp');
+        $q->where(fn ($w) => $w->whereIn('l.tax_group_odoo_id', $of->filter(fn ($g) => $g !== null)->values()->all())->when($of->contains(null), fn ($n) => $n->orWhereNull('l.tax_group_odoo_id')));
+    }
+
+    /** @return array{0: string, 1: ?string} الجانبُ وعلامةُ المجموعة @throws \InvalidArgumentException */
+    public static function opened(Books $b, string $section): array
+    {
+        if (preg_match('/^' . self::OPEN . '(sale|purchase|other)(?::([0-9a-f]{12}))?$/', $section, $m) !== 1 || ! self::on($b)) throw new \InvalidArgumentException('قسمٌ غيرُ معروف');
+
+        return [$m[1], $m[2] ?? null];
+    }
+
+    public static function heading(string $side): string
+    {
+        return self::SIDES[$side][0];
+    }
+
     private static function taxed(OdooCompany $s): Builder
     {
         return Ledger::posted($s)->whereNotNull('l.tax_odoo_id');
@@ -150,9 +188,9 @@ final class RecordedTax
         return ['asked' => $asked, 'off' => $off, 'rows' => $rows];
     }
 
-    /** @return array<string, mixed> */
-    private static function line(string $key, string $level, string $label, ?string $amount = null, ?string $note = null): array
+    /** @param ?array<string, string> $open @return array<string, mixed> */
+    private static function line(string $key, string $level, string $label, ?string $amount = null, ?string $note = null, ?array $open = null): array
     {
-        return ['key' => $key, 'level' => $level, 'label' => $label, 'code' => null, 'note' => $note, 'amounts' => $level === 'heading' ? [] : ['amount' => $amount], 'open' => null];
+        return ['key' => $key, 'level' => $level, 'label' => $label, 'code' => null, 'note' => $note, 'amounts' => $level === 'heading' ? [] : ['amount' => $amount], 'open' => $open];
     }
 }

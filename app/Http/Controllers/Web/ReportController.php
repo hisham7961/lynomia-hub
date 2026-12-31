@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Support\Finance\Currency;
+use App\Support\Finance\MonthCards;
 use App\Support\Platform\Modules\FieldMask;
 use Illuminate\Support\Facades\DB;
 
@@ -46,8 +47,8 @@ class ReportController extends Controller
         ];
 
         // ما فُوتر غيرُ ما قُبض: كلٌّ وحدَه، ومجموعُهما فوقُ كما كان (القرار 25)
-        foreach (['billed' => 'فاتورة مبيعات', 'got' => 'دفعة واردة', 'owed' => ['مصروف', 'فاتورة مشتريات'], 'sent' => 'دفعة صادرة'] as $part => $kinds) {
-            $cards[$part] = $sum((array) $kinds, $mStart);
+        foreach (MonthCards::PARTS as $part => [, $kinds]) {
+            $cards[$part] = $sum($kinds, MonthCards::since());
         }
 
         $months = [];

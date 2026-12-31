@@ -48,9 +48,13 @@ final class HeldCash
         $now = $rows->filter(fn (CashHold $h) => $h->from_day->toDateString() <= $day);
         $sum = $now->reduce(fn (BigDecimal $c, CashHold $h) => $c->plus((string) $h->amount), BigDecimal::zero());
 
-        return ['held' => $now->isEmpty() ? null : $b->text($sum), 'available' => $now->isEmpty() ? null : $b->text($total->minus($sum)),
-            'holds' => array_values($rows->map(fn (CashHold $h) => ['id' => (string) $h->id, 'amount' => $b->text(BigDecimal::of((string) $h->amount)), 'reason' => self::REASONS[$h->reason] ?? self::REASONS['other'], 'note' => $h->note,
-                'from' => $h->from_day->toDateString(), 'until' => $h->until_day?->toDateString(), 'now' => $h->from_day->toDateString() <= $day])->all())];
+        $holds = [];
+        foreach ($rows as $h) {
+            $holds[] = ['id' => (string) $h->id, 'amount' => $b->text(BigDecimal::of((string) $h->amount)), 'reason' => self::REASONS[$h->reason] ?? self::REASONS['other'], 'note' => $h->note,
+                'from' => $h->from_day->toDateString(), 'until' => $h->until_day?->toDateString(), 'now' => $h->from_day->toDateString() <= $day];
+        }
+
+        return ['held' => $now->isEmpty() ? null : $b->text($sum), 'available' => $now->isEmpty() ? null : $b->text($total->minus($sum)), 'holds' => $holds];
     }
 
     /** @param array{amount: mixed, reason: string, note: string, from: string, until: ?string} $in */

@@ -2,6 +2,7 @@
 
 namespace App\Support\Platform\Modules;
 
+use App\Support\Finance\MonthCards;
 use Illuminate\Http\Request;
 
 /**
@@ -76,6 +77,12 @@ final class ModuleQuery
                 ->whereRaw('COALESCE(paid, 0) < COALESCE(total, 0)');
             $filters[] = ['key' => 'overdue', 'label' => 'الاستحقاق', 'val' => '1',
                           'name' => 'متأخرة فعلاً', 'rmurl' => $r->url()];
+        }
+
+        // بطاقةُ التقرير المالي تفتح مستنداتها، فمجموعُ القائمة رقمُها
+        if (($def['key'] ?? '') === 'fin' && isset(MonthCards::PARTS[$part = hub_str($r->input('month'))]) && ! FieldMask::hidden('fin', MonthCards::READS)) {
+            MonthCards::narrow($q, $part);
+            $filters[] = ['key' => 'month', 'label' => 'التقرير المالي', 'val' => $part, 'name' => MonthCards::PARTS[$part][0], 'rmurl' => $r->fullUrlWithQuery(['month' => null, 'page' => null])];
         }
 
         $fields = collect($def['fields']);
