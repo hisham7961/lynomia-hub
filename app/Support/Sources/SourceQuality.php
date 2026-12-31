@@ -76,6 +76,7 @@ final class SourceQuality
             }
             $f = MirrorFreshness::for($sources, $group);
             $check = array_map(fn (string $m) => ['measure' => $m, 'label' => SourceCheck::label($m), 'now' => isset(SourceCheck::AS_NOW[$m])] + self::check($sources, $m, $m !== 'payments' || Books::seesCash($u), Books::seesTax($u)), $measures);
+            $twins = $f['state'] === 'never' || $f['absent'] !== [] ? [] : SourceTwins::notes($key, $sources);
             [$tone, $state] = match (true) {
                 $f['absent'] !== [] => ['g', 'غيرُ مثبّتٍ في المصدر'],
                 $f['state'] === 'never' => ['wn', 'أوّلُ استيرادٍ لم يكتمل'],
@@ -83,10 +84,11 @@ final class SourceQuality
                 $f['unmatched'] !== null => ['bad', 'رُفض تطابقُه مع أودو'],
                 array_sum(array_column($check, 'differs')) > 0 => ['bad', 'لا يطابق أودو'],
                 $f['held'] > 0 => ['wn', 'ينقصه ما رُفض'],
+                $twins !== [] => ['wn', $key === 'products' ? 'فيه رموزٌ مكرّرة' : 'فيه ما لا بنودَ له'],
                 default => ['ok', 'مكتمل'],
             };
             $out[] = ['key' => $key, 'label' => $label, 'on' => true, 'tone' => $tone, 'state' => $state, 'through' => $f['complete_through'], 'since' => $f['since_day'],
-                'gaps' => [...self::gaps($f, $sources, $group), ...(isset(self::NEVER[$key]) ? [self::NEVER[$key]] : [])], 'check' => $check,
+                'gaps' => [...self::gaps($f, $sources, $group), ...$twins, ...(isset(self::NEVER[$key]) ? [self::NEVER[$key]] : [])], 'check' => $check,
                 'open' => isset($figures[$open = SourceMonths::figureOf(collect($check)->firstWhere('differs', '>', 0)['measure'] ?? $measures[0])]) ? $open : null];
         }
 

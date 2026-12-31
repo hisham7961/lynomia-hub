@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 class HubNotification extends Model
 {
@@ -31,6 +33,21 @@ class HubNotification extends Model
     ];
 
     /**
+     * `repeat_key` يجعله مرّةً واحدةً لصاحبه: الثاني لا يُكتب ولا يُدفع، ولو أرسلتهما عمليّتان معاً فالقاعدةُ تمنعه.
+     * و`false` = قيل له من قبل، والسجلُّ العائدُ من `create` غيرُ محفوظ (`exists`).
+     */
+    public function save(array $options = []): bool
+    {
+        if ($this->exists || $this->repeat_key === null) return parent::save($options);
+        if (hub_has_col($this->table, 'repeat_key') && static::query()->where('user_id', $this->user_id)->where('repeat_key', $this->repeat_key)->exists()) return false;
+        try {
+            return DB::transaction(fn () => parent::save($options));   // نقطةُ حفظٍ: المنعُ لا يُفسد معاملةً تحيط به
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+    }
+
+    /**
      * كتمٌ شامل عند المصدر: أي إشعار من نوع كتمه مستلمه لا يُنشأ أصلاً —
      * يغطي كل مواضع الإنشاء (تعليقات، تفاعلات، مسارات) بلا لمسها.
      */
@@ -49,7 +66,7 @@ class HubNotification extends Model
         static::creating(function (self $n) {
             $n->urgent = \App\Support\Collaboration\NotificationUrgency::is($n->kind, $n->getAttributes()['severity'] ?? null);
             $n->offsetUnset('severity');
-            foreach (['alert_id', 'escalated'] as $c) if (! hub_has_col('notifications_hub', $c)) $n->offsetUnset($c);   // نشرٌ قبل الترحيل
+            foreach (['alert_id', 'escalated', 'repeat_key'] as $c) if (! hub_has_col('notifications_hub', $c)) $n->offsetUnset($c);   // نشرٌ قبل الترحيل
         });
 
         static::creating(function (self $n) {

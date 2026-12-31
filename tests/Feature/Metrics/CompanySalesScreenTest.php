@@ -58,7 +58,7 @@ class CompanySalesScreenTest extends TestCase
         $figure = SalesMetrics::compare($this->owner, $this->q('2026-06-01', '2026-06-20', 'product'))->toArray();
         $this->assertSame(['165.275', '55.275'], [$figure['current'], collect($figure['groups'])->firstWhere('key', $key)['current']]);
 
-        $this->actingAs($this->owner)->get($this->url($x, 'companysales.evidence'))->assertOk()->assertSee('165.275')->assertSee('عميلٌ سرّيّ')->assertSee('55 سجلاً');
+        $this->actingAs($this->owner)->get($this->url($x, 'companysales.evidence'))->assertOk()->assertSee('165.275')->assertSee('عميلٌ سرّيّ')->assertSee('55 سجلاً')->assertSee('قُرئت من أودو حتى');
         $two = $this->get($this->url($x + ['by' => 'product', 'group' => $key, 'page' => 2], 'companysales.evidence'))->assertOk()->assertSee('55.275')->getContent();
         $this->assertSame(5, substr_count($two, '<th scope="row">'));
 

@@ -284,14 +284,18 @@ class QualityController extends Controller
         // ٢) المسح المشتقّ من سجل الوحدات — كل وحدةٍ وكل حقل، لا ثلاث وحدات
         $scan = DataQuality::scan((bool) $r->query('fresh'));
 
+        // ٣) والمستوردُ من أودو: حالُه من شاشة جودة المصادر نفسِها
+        $mirror = \App\Support\Sources\SourceTwins::open($r->user());
+
         return [
             'groups'  => $groups,
+            'mirror'  => $mirror,
             'checks'  => $scan['checks'],
             'byMod'   => $scan['byModule'],
             'totals'  => $scan['totals'],
             'history' => DataQuality::history(),
             'dqTrend' => DataQuality::moduleTrend(),
-            'clean'   => empty($groups) && empty($scan['checks']),
+            'clean'   => empty($groups) && empty($scan['checks']) && $mirror === [],
         ];
     }
 

@@ -31,6 +31,29 @@ final class PurchaseFlow
     /** الحالتان النهائيّتان — لا إجراءَ يبعثهما (عدا الفوترة) */
     public const TERMINAL = ['ملغى', 'مرتجع'];
 
+    public const WHY = [
+        'queued' => 'تعديلُ المشتريات عندك يمرّ بالموافقات: عدّل الأمر من نموذجه ليُرفع الطلب',
+        'status_hidden' => 'حالةُ الأمر محجوبةٌ عن دورك: يستلمه من يراها',
+        'received' => 'استُلم من قبل',
+        'closed' => 'أُلغي هذا الأمر أو رُدّ: أنشئ أمراً جديداً',
+        'not_approved' => 'لم يُعتمد بعد: يُستلم بعد اعتماده',
+    ];
+
+    /** ما يمنع زرَّ الاستلام، أو null إن جاز (F-041). قراءةٌ بلا أثر، والفعلُ يفحص من جديد */
+    public static function whyNotReceive(User $actor, Purchase $p): ?string
+    {
+        $st = (string) $p->status;
+
+        return match (true) {
+            hub_needs_approval($actor, 'purchases', 'e') => 'queued',
+            hub_field_mode($actor, 'purchases', 'status') === 'hide' => 'status_hidden',
+            in_array($st, self::TERMINAL, true) => 'closed',
+            $st === 'مستلم' => 'received',
+            ! in_array($st, self::FLOW['receive'][0], true) => 'not_approved',
+            default => null,
+        };
+    }
+
     /** بوّابةُ إجراءات الشراء: `purchases:e` ثمّ النطاق (٤٠٤ خارجه) */
     public static function authorize(User $actor, string $id): Purchase
     {

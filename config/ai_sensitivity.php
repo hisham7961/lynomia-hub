@@ -320,7 +320,7 @@ return [
         ],
         // قاعدة المعرفة والسياسات
         'kb' => [
-            'internal' => 'title cat companyId ver mustRead status body tags',
+            'internal' => 'title cat companyId ver mustRead status endsOn body tags',
             'confidential' => 'ownerId att',
         ],
         // الأتمتة (مؤرشفة — انظر مسارات العمل)
@@ -441,7 +441,7 @@ return [
         ],
         // السياسات والإقرارات
         'policies' => [
-            'internal' => 'companyId title cat ver body effDate reviewDate ackRequired roles status tags',
+            'internal' => 'companyId title cat ver body effDate reviewDate endsOn ackRequired roles status tags',
             'confidential' => 'ownerId att notes',
         ],
         // التزامات العقود

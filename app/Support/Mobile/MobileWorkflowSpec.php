@@ -41,7 +41,7 @@ final class MobileWorkflowSpec
         $out['mobile.reports.review'] = 'reports';
         $out['mobile.calendar'] = 'calendar';
         $out['mobile.alerts'] = 'calendar';
-        foreach (['mobile.fin.pay', 'mobile.fin.pay_options', 'mobile.quotes.send', 'mobile.quotes.accept', 'mobile.purchases.receive'] as $n) {
+        foreach (['mobile.fin.pay', 'mobile.fin.pay_options', 'mobile.quotes.send', 'mobile.quotes.accept', 'mobile.quotes.abilities', 'mobile.purchases.receive', 'mobile.purchases.abilities'] as $n) {
             $out[$n] = 'finance_actions';
         }
         $out['mobile.ask.stream'] = 'ask';
@@ -310,6 +310,19 @@ final class MobileWorkflowSpec
                     'step_up_purpose' => ['type' => 'string', 'description' => 'غرضُ التصعيد الذي يطلبه POST fin/{id}/pay']],
                     ['id', 'can_pay', 'reason', 'remaining', 'currency', 'banks', 'default_bank_id'])),
                 'errors' => ['403', '404']],
+            'mobile.quotes.abilities' => ['tag' => 'finance_actions',
+                'summary' => 'أيرسله ويقبله هذا القارئ — قراءةٌ بلا أثر ببوّابة الفعل نفسِها (quotes:e ⇒ 403، النطاق ⇒ 404). والممنوعُ معه سببُه، والفعلُ يفحص من جديد',
+                'ok' => $env($obj(['id' => $str,
+                    'send' => $obj(['allowed' => $bool, 'reason' => ['type' => 'string', 'nullable' => true, 'enum' => [...array_keys(\App\Support\Finance\QuoteActions::WHY), null]], 'says' => $strN,
+                        'outcome' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'escalated', null], 'description' => 'null حين يُمنع، أو حين حُجب عن الدور ما يُقاس به حدُّ الاعتماد'],
+                        'step_up_purpose' => $strN + ['description' => 'غرضُ التصعيد إن كان إرسالُه اعتماداً يُسأل فيه عن الهويّة']], ['allowed', 'reason', 'says', 'outcome', 'step_up_purpose']),
+                    'accept' => $obj(['allowed' => $bool, 'reason' => ['type' => 'string', 'nullable' => true, 'enum' => [...array_keys(\App\Support\Finance\QuoteActions::WHY), null]], 'says' => $strN], ['allowed', 'reason', 'says'])],
+                    ['id', 'send', 'accept'])), 'errors' => ['403', '404']],
+            'mobile.purchases.abilities' => ['tag' => 'finance_actions',
+                'summary' => 'أيستلم أمرَ الشراء هذا القارئ — قراءةٌ بلا أثر ببوّابة الفعل نفسِها (purchases:e ⇒ 403، النطاق ⇒ 404). والممنوعُ معه سببُه',
+                'ok' => $env($obj(['id' => $str, 'receive' => $obj(['allowed' => $bool,
+                    'reason' => ['type' => 'string', 'nullable' => true, 'enum' => [...array_keys(\App\Support\Assets\PurchaseFlow::WHY), null]], 'says' => $strN], ['allowed', 'reason', 'says'])],
+                    ['id', 'receive'])), 'errors' => ['403', '404']],
             'mobile.quotes.send' => ['tag' => 'finance_actions',
                 'summary' => 'إرسالُ عرض السعر بعتبة اعتماد (sent | escalated للمراجعة الداخليّة) — quotes:e + النطاق + الطابور (409) + قفلُ حقل الحالة',
                 'params' => $idem, 'body' => $obj([]), 'bodyRequired' => false,

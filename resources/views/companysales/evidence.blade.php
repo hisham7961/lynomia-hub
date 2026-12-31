@@ -15,6 +15,6 @@
         <td>{{ $def->key === 'sales.invoiced' ? ($r['refund'] ? 'مرتجع' : 'فاتورة') : ($r['channel'] ?: 'بلا قناة') }}</td><td>{{ $r['source'] }}</td><td class="mono"><bdi dir="ltr">{{ $r['amount'] }}</bdi> {{ $r['currency'] }}</td></tr>@endforeach</tbody>
 </table></div>
 @include('partials.pagination', ['paginator' => $rows])
-<p class="sub">كلُّ مبلغٍ بعملة مستنده، والمجموعُ أعلاه بـ{{ $currency }}.@unless ($customers) أسماءُ العملاء لا تظهر لحسابك.@endunless</p>
+<p class="sub">@if ($through)قُرئت من أودو حتى <bdi dir="ltr">{{ $through }}</bdi>. @else لم تكتمل قراءتُها من أودو بعد. @endif كلُّ مبلغٍ بعملة مستنده، والمجموعُ أعلاه بـ{{ $currency }}.@unless ($customers) أسماءُ العملاء لا تظهر لحسابك.@endunless</p>
 @endif
 @endsection

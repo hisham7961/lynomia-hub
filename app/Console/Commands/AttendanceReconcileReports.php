@@ -75,7 +75,7 @@ class AttendanceReconcileReports extends Command
                 '⚠️ يوم ' . $date . ': حضورٌ فعليٌّ بلا تقرير، ويُحتسب '
                     . ($c['effective'] === 'absent_due_to_missing_report' ? 'غيابًا لعدم تقديم التقرير' : 'مخالفةَ امتثال')
                     . '. قدّم تقريرَك من «تقرير اليوم» في مساحة عملك — وستُراجَع حالتُك.',
-                'attend', $row->id);
+                'attend', $row->id, ['repeat_key' => 'daily_report_missing:' . $row->id]);
             $notified++;
         }
 

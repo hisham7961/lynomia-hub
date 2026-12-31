@@ -51,7 +51,7 @@ trait MirrorFixture
     /** اكتمل استيرادُه حتى اللحظة، ومعه الأطراف. و`$firstDay` أوّلُ مستندٍ فيه، قديمٌ خارجَ كلِّ فترةٍ مسؤولٍ عنها */
     protected function synced(OdooCompany $s, string $throughUtc = '2026-12-31 20:59:59', ?string $firstDay = '2020-01-01'): void
     {
-        foreach (['orders', 'order_lines', 'invoices', 'invoice_lines', 'partners'] as $e) {
+        foreach (['orders', 'order_lines', 'invoices', 'invoice_lines', 'products', 'partners'] as $e) {
             $row = ['complete_through_utc' => $throughUtc, 'first_completed_at' => '2026-01-01 00:00:00', 'updated_at' => now()];
             // `update` يُعيد صفراً على MySQL حين لا تتغيّر القيم: فالوجودُ يُسأل صراحةً
             $at = DB::table('odoo_sync_cursors')->where(['connection_id' => $s->connection_id, 'entity' => $e]);
@@ -60,7 +60,7 @@ trait MirrorFixture
         foreach (['odoo_sales_orders' => 'order_day', 'odoo_invoices' => 'invoice_day'] as $t => $col) DB::table($t)->where('odoo_company_id', $s->id)->where('name', 'أوّلُ مستند')->delete();
         if ($firstDay === null) return;
         $this->order($firstDay, [], ['name' => 'أوّلُ مستند', 'odoo_id' => 1], $s);
-        $this->invoice($firstDay, '1', [], ['name' => 'أوّلُ مستند', 'odoo_id' => 1], $s);
+        $this->invoice($firstDay, '0', [], ['name' => 'أوّلُ مستند', 'odoo_id' => 1], $s);
     }
 
     /** @param array<int, array{0: ?int, 1: string}|array{0: ?int, 1: string, 2: array<string, mixed>}> $lines [منتج، مبلغ، زيادات] */

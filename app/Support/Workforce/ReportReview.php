@@ -260,7 +260,7 @@ class ReportReview
                 ->where('kind', $kind)->where('record_id', $w->id)->exists();
             if ($dup) return;
         }
-        hub_notify($w->created_by, $kind, $text, 'updates', $w->id);
+        hub_notify($w->created_by, $kind, $text, 'updates', $w->id, $force ? [] : ['repeat_key' => $kind . ':' . $w->id]);
     }
 
     protected static function dayOf(WorkUpdate $w): string

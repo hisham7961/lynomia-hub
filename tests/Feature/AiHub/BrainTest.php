@@ -244,6 +244,16 @@ class BrainTest extends TestCase
         DB::table('policies')->where('id', $p['id'])->update(['status' => 'سارية']);
         Brain::index();
         $this->assertContains($p['id'], $this->found($u, 'خادم'), 'وتعود إن عادت سارية');
+
+        // وآخرُ يومٍ للعمل بها داخلٌ فيه، وما بعده لا يُسترجع
+        foreach (['policies' => $p['id'], 'kb_articles' => $k['id']] as $table => $id) {
+            DB::table($table)->where('id', $id)->update(['ends_on' => now()->toDateString()]);
+            $this->assertContains($id, $this->found($u, 'خادم'));
+            DB::table($table)->where('id', $id)->update(['ends_on' => now()->subDay()->toDateString()]);
+            $this->assertNotContains($id, $this->found($u, 'خادم'));
+        }
+        Brain::index();
+        $this->assertSame(0, DB::table('ai_embeddings')->whereIn('record_id', [$p['id'], $k['id']])->count());
     }
 
     /** نصُّ الملفّ بدرجة «سرّيّ»، ولمن يفتح الملفَّ وسجلَّه وحدَه، ومطفأٌ حتى يشغّله المالك (C-044) */
