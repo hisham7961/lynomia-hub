@@ -28,11 +28,11 @@ final class PeriodLock
     /** ما يقوله المستند: تبديلُ شيءٍ منه تبديلٌ لفترةٍ وُقّع عليها */
     private const SAYS = ['date', 'company_id', 'kind', 'doc_no', 'partner', 'client_id', 'project_id', 'service_id', 'amount', 'tax', 'total', 'currency', 'cat', 'cc_id'];
 
-    /** آخرُ يومٍ أقفلته هذه الشركة، أو null */
-    public static function through(?string $companyId): ?string
+    /** آخرُ يومٍ أقفلته هذه الشركة، أو null. و`$held` لمن يكتب: يقرأ ما اعتُمد بعد بدء معاملته، ولا يُعتمد إقفالٌ حتى تنتهي */
+    public static function through(?string $companyId, bool $held = false): ?string
     {
         if (blank($companyId) || ! SchemaCache::hasTable(self::TABLE)) return null;
-        $d = DB::table(self::TABLE)->where('company_id', $companyId)->where('state', self::CLOSED)->max('through');
+        $d = DB::table(self::TABLE)->where('company_id', $companyId)->where('state', self::CLOSED)->when($held, fn ($q) => $q->sharedLock())->max('through');
 
         return $d === null ? null : substr((string) $d, 0, 10);
     }
@@ -91,7 +91,7 @@ final class PeriodLock
     {
         if ($day === null || $day === '' || $companyId === '') return;
         $day = Carbon::parse($day)->toDateString();
-        if (($closed = self::through($companyId)) === null || $day > $closed) return;
+        if (($closed = self::through($companyId, true)) === null || $day > $closed) return;
         throw ValidationException::withMessages(['date' => "تاريخُه {$day}، ودفاترُ الشركة مقفلةٌ حتى {$closed}. اختر تاريخاً بعده، أو اطلب إعادةَ فتح الفترة"]);
     }
 }

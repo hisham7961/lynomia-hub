@@ -88,7 +88,9 @@ final class Statements
 
         $gaps = [];
         $loose = array_filter($all, fn ($a) => AccountKinds::place($a->kind) === AccountKinds::UNPLACED);
-        if ($loose !== []) {
+        if (Tax\HiddenTax::among($b, $loose)) {
+            $gaps[] = ['code' => 'unplaced', 'amount' => null, 'open' => null, 'text' => 'حساباتٌ بلا موضعٍ في القوائم لم تدخل الربح، وفيها ضريبةٌ محجوبةٌ عن حسابك أو لم تُعرف بعد، فلا تُعرض مبالغُها.'];
+        } elseif ($loose !== []) {
             $lines[] = self::line('heading:unplaced', 'heading', 'حساباتٌ بلا موضع، لم تدخل الربح');
             foreach ($loose as $key => $a) {
                 $lines[] = self::account($a, ['amount' => $b->text(($now[$key] ?? null)?->movement() ?? BigDecimal::zero()), 'previous' => $known ? $b->text(($then[$key] ?? null)?->movement() ?? BigDecimal::zero()) : null],
