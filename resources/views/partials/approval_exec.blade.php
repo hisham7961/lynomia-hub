@@ -9,7 +9,7 @@
     $dueAt    = \App\Support\Platform\Approvals\ApprovalLife::deadline($row);
     $apHid = fn (string|array $k) => FieldMask::hidden('approvals', $k);
     $pending  = $apHid('status') ? $row->decided_at === null : $row->isPending();
-    $canJudge = hub_approver() && ! $gone;
+    $canJudge = \App\Support\Access\CompanyAuthority::approves(auth()->user(), $row) && ! $gone;
     $reqName  = ($by = $row->requester()) ? (\App\Models\User::find($by)?->name ?? '—') : null;
     $digest   = $pending ? \App\Support\Platform\Approvals\ApprovalContent::shown($row, $target) : null;
 @endphp

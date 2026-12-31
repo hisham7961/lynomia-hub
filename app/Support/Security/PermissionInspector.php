@@ -3,7 +3,11 @@
 namespace App\Support\Security;
 
 use App\Http\Middleware\PortalGuard;
+use App\Models\Company;
 use App\Models\User;
+use App\Models\UserCompanyPermission;
+use App\Support\Access\CompanyAuthority;
+use App\Support\Access\CompanyGrants;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -19,6 +23,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * **الحالاتُ الأربعُ (§13) لا تُطوى في «غير مرئي»:**
  *   · `ALLOWED` — مسموح (قد يكون النطاقُ فارغاً: بيانةٌ لا منع).
+ *   · `IN_COMPANY` — الدورُ يمنع، ومنحةٌ تسمح في شركةٍ بعينها وحدَها إلى موعدها (`CompanyAuthority`).
  *   · `DENIED_ROLE` — الدورُ يمنع (لا صلاحيّة).
  *   · `DENIED_CLIENT` — حدُّ نوعِ الحساب (عميل) يعلو على المصفوفة.
  *   · `FLAG_GOVERNED` / `DEPRECATED` — ليست وجهةَ مصفوفةٍ إنسانيّة.
@@ -96,6 +101,12 @@ class PermissionInspector
         $add("المصفوفة [{$module}][{$op}]", $allowed,
             $allowed ? 'مضبوطٌ في مصفوفةِ الدور' : 'غيرُ مضبوطٍ في مصفوفةِ الدور');
 
+        if (! $allowed && ($in = self::added($user, $module, $op)) !== []) {
+            foreach ($in as $g) $add('منحةُ شركة', true, 'في «' . $g['company'] . '» ' . $g['until'] . '، منحها ' . $g['by']);
+
+            return self::verdict(true, 'IN_COMPANY', 'مسموحٌ في ' . implode(' و', array_map(fn ($g) => '«' . $g['company'] . '» ' . $g['until'], $in))
+                . '، وليس في غيرها', $module, $op, $chain);
+        }
         if (! $allowed) {
             return self::verdict(false, 'DENIED_ROLE',
                 "الدور «{$user->role->name}» لا يمنح {$module}.{$op}", $module, $op, $chain);
@@ -188,7 +199,35 @@ class PermissionInspector
      */
     public static function allows(User $user, string $module, string $op = 'v'): bool
     {
+        // ما زِيد في شركةٍ بعينها ليس صلاحيّةً على الوحدة كلِّها: يقوله `explain` و`added`
+        if ($op !== 'v' && CompanyAuthority::terms($user, $module, $op) !== [] && ! CompanyAuthority::byRole($user, $module, $op)) return false;
+
         return self::explain($user, $module, $op)['allowed'];
+    }
+
+    /**
+     * **ما زِيد له في شركاتٍ بعينها فوق دوره**: أين، وإلى متى، ومن منحه. وما لا يعمل الآن (شركةٌ أُغلقت، وحدةٌ محجوبة) ليس هنا.
+     * وبلا استعلامٍ لمن لا منحةَ له.
+     *
+     * @return list<array{module:string, module_label:string, ops:string, company:string, until:string, by:string}>
+     */
+    public static function added(User $user, ?string $module = null, ?string $op = null): array
+    {
+        if ($op === 'v' || ! CompanyGrants::holdsActs($user) || ($module !== null && $op !== null && CompanyAuthority::terms($user, $module, $op) === [])) return [];
+        $rows = UserCompanyPermission::query()->standing()->where('user_id', $user->id)->when($module !== null, fn ($q) => $q->where('module', $module))
+            ->orderBy('module')->orderBy('starts_at')->orderBy('id')->get();
+        $companies = Company::withTrashed()->whereIn('id', $rows->pluck('company_id'))->pluck('name_ar', 'id');
+        $givers = User::withTrashed()->whereIn('id', $rows->pluck('granted_by'))->pluck('name', 'id');
+        $out = [];
+        foreach ($rows as $g) {
+            $ops = array_filter($op === null ? $g->ops : array_intersect($g->ops, [$op]), fn (string $o) => array_key_exists((string) $g->company_id, CompanyAuthority::terms($user, $g->module, $o)));
+            if ($ops === []) continue;
+            $out[] = ['module' => $g->module, 'module_label' => (string) (hub_mod($g->module)['label'] ?? $g->module), 'ops' => implode('، ', array_map(Escalation::opLabel(...), $ops)),
+                'company' => (string) ($companies[$g->company_id] ?? 'شركة محذوفة'), 'until' => $g->ends_at === null ? 'إلى أن تُسحب' : 'حتى ' . $g->ends_at->format('Y-m-d'),
+                'by' => (string) ($givers[$g->granted_by] ?? 'حساب محذوف')];
+        }
+
+        return $out;
     }
 
     /**

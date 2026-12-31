@@ -14,6 +14,9 @@
      * حقلُه مقفولٌ يُدَلّ على مساره الحقيقيّ بدل أن يُجرَّب ويُحبَط.
      */
     $statusLocked = (bool) (collect($def['fields'] ?? [])->firstWhere('col', $statusCol)['locked'] ?? false);
+    // من يعدّل في شركةٍ دون أخرى يسحب بطاقاتِها وحدَها
+    $mayOn = \App\Support\Access\CompanyAuthority::among($module, collect($cols)->flatten(1));
+    $someCo = \App\Support\Access\CompanyAuthority::companies(auth()->user(), $module, 'e') !== [];
 @endphp
 @php $look = hub_mod_look($module); @endphp
 @component('partials.pagehead', ['icon' => $look['icon'] ?? '🗂', 'title' => 'كانبان — ' . $def['label'],
@@ -22,7 +25,8 @@
         ? 'لوحةُ متابعةٍ للعرض — حالةُ ' . $def['label'] . ' تُغيَّر من صفحة السجلّ عبر مسارها المدقَّق (يحفظ «من ← إلى» وسببَه)، لا بالسحب'
         : (hub_can(auth()->user(), $module, 'e')
             ? 'اسحب أي بطاقة إلى عمود آخر لتغيير حالتها فوراً'
-            : 'لوحةُ عرض — نقلُ البطاقات يحتاج صلاحيّةَ تعديل (وبطاقاتُك المسندةُ إليك تُنقل)'),
+            : ($someCo ? 'تُنقل بطاقاتُ الشركات التي لك فيها التعديل، وبطاقاتُك المسندةُ إليك'
+                : 'لوحةُ عرض — نقلُ البطاقات يحتاج صلاحيّةَ تعديل (وبطاقاتُك المسندةُ إليك تُنقل)')),
     'back' => route('m.index', $module), 'backLabel' => 'عرض القائمة'])
     @if ($canAdd)
         <a class="btn p sm" href="{{ route('m.create', $module) }}">＋ جديد</a>
@@ -77,7 +81,7 @@
                     {{-- data-mine: بطاقةُ المسنَد إليه تُسحب ولو بلا صلاحيّة تعديلٍ عامّة —
                          الخادمُ يحسم (الجولة 1 · F27)، والواجهةُ لا تُطفئ سحبَه صامتةً --}}
                     <div class="kcard" draggable="true" data-id="{{ $row->id }}"
-                         data-mine="{{ $assigneeF && (string) $row->{$assigneeF['col']} === (string) auth()->id() ? 1 : 0 }}">
+                         data-mine="{{ ($assigneeF && (string) $row->{$assigneeF['col']} === (string) auth()->id()) || $mayOn('e', $row) ? 1 : 0 }}">
                         <a href="{{ route('m.show', [$module, $row->id]) }}">{{ \Illuminate\Support\Str::limit(\App\Support\Platform\Modules\FieldMask::title($module, $row) ?: $row->id, 60) }}</a>
                         @if ($ref)<div class="kref sub">{{ \Illuminate\Support\Str::limit($ref, 34) }}</div>@endif
                         @if ($prio || $due || $who || $bot)

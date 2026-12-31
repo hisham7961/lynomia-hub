@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\MobileEndpoint;
 use App\Models\Approval;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Collaboration\NotificationChannels;
 use App\Support\Platform\Api;
 use App\Support\Platform\ApprovalResult;
@@ -79,7 +80,7 @@ class MobileWorkController extends V1Controller
 
         // غيرُ المعتمِد: طابورٌ فارغٌ **بنفس مغلَّف القائمة** (`data` مصفوفةٌ دائماً) —
         // فيقرؤه التطبيقُ موحّداً بلا تفرّعٍ في الشكل حسب الدور (عقدٌ نظيف).
-        if (! (hub_is_owner($u) || hub_approver($u))) {
+        if (! (hub_is_owner($u) || hub_approver($u) || CompanyAuthority::approver($u))) {
             return Api::list(new \Illuminate\Pagination\LengthAwarePaginator([], 0, $per), [], ['status' => 'معلّق']);
         }
 
@@ -107,7 +108,7 @@ class MobileWorkController extends V1Controller
         if (! $ap) return Api::error(Api::RESOURCE_NOT_FOUND, 404, 'الطلب غير موجود أو خارج نطاقك');
 
         $isRequester = $ap->requester() === (string) $u->id;
-        $isApprover  = hub_is_owner($u) || hub_approver($u);
+        $isApprover  = hub_is_owner($u) || CompanyAuthority::approves($u, $ap);
         if (! $isRequester && ! $isApprover) {
             return Api::error(Api::FORBIDDEN, 403, 'لا صلاحية لك على هذا الطلب');
         }
@@ -523,7 +524,7 @@ class MobileWorkController extends V1Controller
      */
     private function pendingApprovalsCount($u): int
     {
-        if (! (hub_is_owner($u) || hub_approver($u))) return 0;
+        if (! (hub_is_owner($u) || hub_approver($u) || CompanyAuthority::approver($u))) return 0;
 
         return $this->queue($u)->count();
     }
@@ -538,6 +539,7 @@ class MobileWorkController extends V1Controller
     {
         $q = TwoPeople::exclude(hub_scope(Approval::query(), 'approvals'), $u)
             ->where('status', 'معلّق')->whereNull('decided_at')->tap(fn ($q) => ApprovalLife::alive($q));
+        if (! hub_approver($u)) $q->whereIn('id', CompanyAuthority::awaiting($u));      // من يعتمد في شركةٍ بعينها
 
         return hub_is_owner($u) ? $q : $q->tap(fn ($q) => ApprovalChain::reached($q, (string) $u->id));
     }

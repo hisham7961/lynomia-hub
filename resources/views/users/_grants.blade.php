@@ -70,4 +70,6 @@
             </form>
         </details>
     @endif
+
+    @if ($grants['acts'])@include('users._acts', ['acts' => $grants['acts']])@endif
 </section>

@@ -35,6 +35,8 @@ use Illuminate\Support\Facades\Route;
     Route::post('admin/users/{user}/grants', [UserGrantController::class, 'store'])->name('users.grants.store');
     Route::post('admin/users/{user}/grants/lift', [UserGrantController::class, 'lift'])->name('users.grants.lift');
     Route::post('admin/users/{user}/grants/{grant}/take-back', [UserGrantController::class, 'takeBack'])->name('users.grants.takeback');
+    Route::post('admin/users/{user}/acts', [UserGrantController::class, 'allow'])->name('users.grants.allow');
+    Route::post('admin/users/{user}/acts/{given}/take-back', [UserGrantController::class, 'disallow'])->name('users.grants.disallow');
 
     Route::get('admin/roles', [RoleController::class, 'index'])->name('roles.index');
     Route::get('admin/roles/create', [RoleController::class, 'create'])->name('roles.create');

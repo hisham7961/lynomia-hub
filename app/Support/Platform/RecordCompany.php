@@ -51,4 +51,50 @@ final class RecordCompany
 
         return count($ids) === 1 ? $ids[0] : (in_array($open, $ids, true) ? $open : null);
     }
+
+    /**
+     * شركاتُ صفوف قائمةٍ دفعةً، بجواب `of` نفسِه: عمودُها، ثم أبٌ بعد أبٍ لما بقي. استعلامٌ لكلِّ أبٍ لا لكلِّ صف.
+     *
+     * @param  iterable<object>  $records
+     * @return array<string, ?string>
+     */
+    public static function many(string $module, iterable $records): array
+    {
+        $col = hub_company_col($module);
+        $out = $left = [];
+        foreach ($records as $r) {
+            $id = (string) $r->id;
+            $out[$id] = $col && filled($r->{$col} ?? null) ? (string) $r->{$col} : null;
+            if ($out[$id] === null) $left[$id] = $r;
+        }
+        foreach (self::parents($module) as [$key, $table, $ref]) {
+            $up = array_filter(array_map(fn (object $r): string => (string) ($r->{$key} ?? ''), $left));
+            if ($up === []) continue;
+            $of = DB::table($table)->whereIn('id', array_values(array_unique($up)))->pluck($ref, 'id');
+            foreach ($up as $id => $parent) {
+                if (! filled($of[$parent] ?? null)) continue;
+                $out[$id] = (string) $of[$parent];
+                unset($left[$id]);
+            }
+        }
+        // العميلُ أبوه مشاريعُه: شركتُها إن كانت واحدة (`hub_company_from_parent`)
+        if ($module === 'clients' && $left !== []) {
+            $cos = DB::table('projects')->whereIn('client_id', array_map('strval', array_keys($left)))->whereNotNull('company_id')->distinct()->get(['client_id', 'company_id']);
+            foreach ($cos->groupBy('client_id') as $id => $of) $out[$id] = count($of) === 1 ? (string) $of[0]->company_id : null;
+        }
+
+        return $out;
+    }
+
+    /** @return list<array{string, string, string}> الآباءُ بترتيب `of`: العمودُ والجدولُ وعمودُ الشركة فيه */
+    private static function parents(string $module): array
+    {
+        $via = hub_company_via($module);
+
+        return [...$via ? [[$via['col'], $via['table'], $via['ref']]] : [], ...match ($module) {
+            'clients' => [],
+            'krs' => [['objective_id', 'objectives', 'company_id'], ['project_id', 'projects', 'company_id'], ['client_id', 'clients', 'company_id']],
+            default => [['project_id', 'projects', 'company_id'], ['client_id', 'clients', 'company_id']],
+        }];
+    }
 }

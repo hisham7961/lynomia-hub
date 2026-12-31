@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\MobileContext;
 use App\Models\HubNotification;
+use App\Support\Access\CompanyAuthority;
 use App\Support\Access\CompanyGrants;
 use App\Support\Platform\Api;
 use Illuminate\Http\JsonResponse;
@@ -204,7 +205,7 @@ class MobileContextController extends Controller
     private function featureFlags($u): array
     {
         return [
-            'can_approve'        => hub_approver($u),
+            'can_approve'        => hub_approver($u) || CompanyAuthority::approver($u),
             'can_monitor'        => hub_monitor($u),
             'can_secrets'        => hub_secrets($u),
             'mfa_enrolled'       => (bool) $u->totp_enabled,
@@ -383,6 +384,8 @@ class MobileContextController extends Controller
                 ],
                 'reads'  => isset($reads[$key]),        // تُعرض «من قرأ السجل» لهذا المستخدم على سجلّات الوحدة
                 'fields' => $fields,
+                // أفعالٌ له في شركاتٍ بعينها فوق `can`، ولا يُرسل المفتاحُ لمن لا منحةَ له. والحكمُ على السجلّ من `actions` وبابِ الكتابة
+                ...(($in = CompanyAuthority::onlyIn($user, $key)) === [] ? [] : ['can_in' => $in]),
             ];
         }
 

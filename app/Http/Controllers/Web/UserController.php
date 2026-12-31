@@ -232,7 +232,7 @@ class UserController extends Controller
             // ما لا يُقبل عند الحفظ لا يُعرض مُدخَلاً: نفسُ أسئلة `guardHeld`
             'lack' => Escalation::beyondAccount($me, $user), 'rights' => Escalation::beyondRights($me, $user),
             'reach' => $user->role ? RoleController::reach($user->role) : null,
-            'grants' => CompanyGrantDesk::sheet($me, $user)]);
+            'grants' => CompanyGrantDesk::sheet($me, $user, hub_str(request('co')), hub_str(request('mod')))]);
     }
 
     /**

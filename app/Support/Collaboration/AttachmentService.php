@@ -3,6 +3,7 @@
 namespace App\Support\Collaboration;
 
 use App\Models\Attachment;
+use App\Support\Access\CompanyAuthority;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -252,7 +253,7 @@ class AttachmentService
     {
         $def = hub_mod((string) $module);
         abort_unless($def && $recordId, 404);
-        abort_unless(hub_can(auth()->user(), $module, $op), 403);
+        abort_unless(CompanyAuthority::may(auth()->user(), (string) $module, $op, $recordId), 403);
         $class = '\\App\\Models\\' . $def['model'];
         hub_scope($class::query(), $module)->findOrFail($recordId);
     }
@@ -270,7 +271,7 @@ class AttachmentService
         $def = hub_mod((string) $module);
         abort_unless($def && $recordId, 404);
         $u = auth()->user();
-        abort_unless(hub_can($u, $module, 'e') || hub_can($u, $module, 'attach'), 403,
+        abort_unless(CompanyAuthority::may($u, (string) $module, 'e', $recordId) || CompanyAuthority::may($u, (string) $module, 'attach', $recordId), 403,
             'الإرفاقُ يتطلّب صلاحيةَ التعديل أو مفتاحَ «إرفاق الملفات» على الوحدة');
         $class = '\\App\\Models\\' . $def['model'];
         hub_scope($class::query(), $module)->findOrFail($recordId);
@@ -285,7 +286,7 @@ class AttachmentService
     {
         $u = auth()->user();
         abort_unless(
-            $a->uploaded_by === $u->id || hub_is_owner($u) || hub_can($u, $a->module, 'e'),
+            $a->uploaded_by === $u->id || hub_is_owner($u) || CompanyAuthority::may($u, (string) $a->module, 'e', $a->record_id),
             403, 'حذف المرفق لمن رفعه أو من يملك تعديل الوحدة'
         );
         self::guardRecord($a->module, $a->record_id, 'v');
@@ -296,7 +297,7 @@ class AttachmentService
     {
         $u = $user ?? auth()->user();
 
-        return $u !== null && ($a->uploaded_by === $u->id || hub_is_owner($u) || hub_can($u, $a->module, 'e'));
+        return $u !== null && ($a->uploaded_by === $u->id || hub_is_owner($u) || CompanyAuthority::may($u, (string) $a->module, 'e', $a->record_id));
     }
 
     /**

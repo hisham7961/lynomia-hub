@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\Access\CompanyAuthority;
 use App\Support\Access\RecordReads;
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\FieldMask;
@@ -20,7 +21,7 @@ class ModuleController extends Controller
     {
         $def = hub_mod($module);
         abort_if(! $def || $module === 'users', 404);           // users لها صفحتها الإدارية الخاصة
-        abort_unless(hub_can(auth()->user(), $module, $op), 403, 'لا تملك صلاحية على هذه الوحدة');
+        CompanyAuthority::demand(auth()->user(), $module, $op);
 
         // Permissions 360 · 12.1 — أسطولُ النقاطِ الطرفيّة بوّابتُه واحدة: بابُ الوحدةِ
         // العامُّ يشترط ما يشترطه المركزُ نفسُه (مالك/secOps)، فلا يلتفُّ `endpoints:v`
@@ -161,7 +162,7 @@ class ModuleController extends Controller
         // واحدةٍ يفرض عليه الخادمُ ذكرَها، فتُنتقى له سلفاً بدل أن يُسأل عمّا
         // جوابُه محسومٌ — ولا يُكتَب شيءٌ لا يفرضه الحارسُ أصلاً. والرابطُ أولى:
         // ما جاء في العنوانِ لا يُطمَس (السطرُ يتخطّى المفتاحَ الموجود).
-        if (($cids = hub_company_ids()) !== null && count($cids) === 1
+        if (($cids = CompanyAuthority::bound($module, true) ?? hub_company_ids()) !== null && count($cids) === 1
             && ($mk = (string) ($def['key'] ?? '')) !== 'companies') {
             $cf = collect($def['fields'] ?? [])->first(fn ($f) => ($f['type'] ?? '') === 'ref'
                 && ($f['ref'] ?? '') === 'companies' && empty($f['multi']));
@@ -1417,6 +1418,10 @@ class ModuleController extends Controller
             // والشركات بيده ويُغفل العملاء — فالمعزولُ على عميلٍ يرى أسماءَ كل العملاء في
             // القوائم المنسدلة. `hub_ref_options_scoped` يطبّق الثلاثة معاً في مكانٍ واحد.
             $out[$f['key']] = hub_ref_options_scoped($f['ref'], $cur);
+            // من يكتب في شركةٍ بعينها لا تُعرض عليه غيرُها: لا يختار ما سيُردّ
+            if ($f['ref'] === 'companies' && empty($f['multi']) && ($only = CompanyAuthority::bound((string) ($def['key'] ?? ''), $row === null)) !== null) {
+                $out[$f['key']] = array_intersect_key($out[$f['key']], array_flip($only));
+            }
         }
         return $out;
     }

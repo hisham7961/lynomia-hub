@@ -40,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
         $this->callAfterResolving('filesystem', fn ($files) => $files->extend('sealed', \App\Support\Documents\Sealing\SealedDisk::build(...)));
         // منحُ الشركات المؤرَّخة: تُقرأ مرّةً في الطلب، وتُنسى مع كلِّ طلبٍ وكلِّ عملٍ في الطابور
         $this->app->scoped(\App\Support\Access\CompanyGrants::class);
+        $this->app->scoped(\App\Support\Access\CompanyAuthority::class);
         // وتفضيلاتُ من تصلهم الإشعارات كذلك
         $this->app->scoped(\App\Support\Collaboration\NotificationChannels::class);
         // وما عُرض من سجلّاتٍ يُسجَّل من قرأها، حتى يكتمل الردّ

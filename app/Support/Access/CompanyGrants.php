@@ -26,7 +26,7 @@ final class CompanyGrants
 
     private const KEEP = 60;
 
-    /** @var array<string, array{begun: bool, open: list<array{string, int, int}>}>|null أبدأت له منحةٌ يوماً؟ و[الشركة، البداية، النهاية] لما لم ينتهِ */
+    /** @var array<string, array{begun: bool, open: list<array{string, int, int}>, acts: string}>|null أبدأت له منحةٌ يوماً؟ و[الشركة، البداية، النهاية] لما لم ينتهِ، وبصمةُ أفعاله في الشركات */
     private ?array $rows = null;
 
     private int $readAt = 0;
@@ -92,13 +92,19 @@ final class CompanyGrants
         return $on === null ? '' : '-g' . substr(hash('sha256', implode(',', self::listed($u) ?? [])), 0, 10);
     }
 
+    /** أله فعلٌ في شركةٍ بعينها فوق دوره؟ من القراءة نفسِها، فلا استعلامَ لمن لا فعلَ له (`CompanyAuthority`) */
+    public static function holdsActs(User $u): bool
+    {
+        return (app(self::class)->rows()[(string) $u->getKey()]['acts'] ?? '') !== '';
+    }
+
     /** يدخل في مفتاح كلِّ محفوظٍ يتبع الصلاحية: منحةٌ بدأت أو انتهت لا تُقدَّم بعدها شاشةٌ حُسبت قبلها. وبلا منحٍ فراغ */
     public static function epoch(): string
     {
         $all = app(self::class)->rows();
         if ($all === []) return '';
         $now = [];
-        foreach (array_keys($all) as $id) $now[] = $id . '=' . implode(',', app(self::class)->standing((string) $id) ?? ['*']);
+        foreach ($all as $id => $r) $now[] = $id . '=' . implode(',', app(self::class)->standing((string) $id) ?? ['*']) . $r['acts'];
         sort($now);
 
         return ':g' . substr(hash('sha256', implode('|', $now)), 0, 12);
@@ -137,7 +143,7 @@ final class CompanyGrants
         return array_values(array_unique($on));
     }
 
-    /** @return array<string, array{begun: bool, open: list<array{string, int, int}>}> */
+    /** @return array<string, array{begun: bool, open: list<array{string, int, int}>, acts: string}> */
     private function rows(): array
     {
         $t = now()->getTimestamp();
@@ -147,13 +153,21 @@ final class CompanyGrants
 
         // استعلامٌ واحد: صفٌّ لكلِّ من بدأت له منحةٌ يوماً، ومعه ما لم ينتهِ من منحه — لا التاريخُ كلُّه
         $ever = self::begun()->distinct()
-            ->select('user_id', DB::raw('NULL as company_id'), DB::raw('NULL as starts_at'), DB::raw('NULL as ends_at'));
+            ->select('user_id', DB::raw('NULL as company_id'), DB::raw('NULL as starts_at'), DB::raw('NULL as ends_at'), DB::raw('0 as acts'));
         $open = DB::table('user_company_grants')->whereNull('lifted_at')->whereNull('revoked_at')->where('ends_at', '>=', now())
-            ->select('user_id', 'company_id', 'starts_at', 'ends_at');
+            ->select('user_id', 'company_id', 'starts_at', 'ends_at', DB::raw('0 as acts'));
+        $all = $ever->unionAll($open);
+        // وصفٌّ لكلِّ من له أفعالٌ في شركاتٍ بعينها: عددُها وآخرُها، وهي نفسُها تُقرأ لصاحبها وحدَه حين يُسأل
+        if (SchemaCache::hasTable('user_company_permissions')) {
+            $all->unionAll(DB::table('user_company_permissions')->whereNull('revoked_at')->where(fn (Builder $w) => $w->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+                ->groupBy('user_id')->select('user_id', DB::raw('NULL as company_id'), DB::raw('MAX(created_at) as starts_at'), DB::raw('NULL as ends_at'), DB::raw('COUNT(*) as acts')));
+        }
         $rows = [];
-        foreach ($ever->unionAll($open)->get() as $r) {
-            $rows[(string) $r->user_id] ??= ['begun' => false, 'open' => []];
-            if ($r->company_id === null) {
+        foreach ($all->get() as $r) {
+            $rows[(string) $r->user_id] ??= ['begun' => false, 'open' => [], 'acts' => ''];
+            if ((int) $r->acts > 0) {
+                $rows[(string) $r->user_id]['acts'] = '~' . $r->acts . '@' . $r->starts_at;
+            } elseif ($r->company_id === null) {
                 $rows[(string) $r->user_id]['begun'] = true;
             } else {
                 $rows[(string) $r->user_id]['open'][] = [(string) $r->company_id, Carbon::parse($r->starts_at)->getTimestamp(), Carbon::parse($r->ends_at)->getTimestamp()];

@@ -403,7 +403,7 @@ if (! function_exists('hub_can')) {
         if (! $role) return false;
         if ($role->is_owner) return true;
         $matrix = is_array($role->matrix) ? $role->matrix : (json_decode($role->matrix ?? '[]', true) ?: []);
-        return (bool) (($matrix[$module][$op] ?? 0));
+        return ! empty($matrix[$module][$op]) || \App\Support\Access\CompanyAuthority::gives($user, $module, $op);
     }
 }
 
@@ -2106,7 +2106,7 @@ if (! function_exists('hub_approvers_for')) {
      */
     function hub_approvers_for(?string $module = null, ?string $recordId = null): array
     {
-        $all = hub_approvers();
+        $all = $module && $recordId ? array_values(array_unique([...\App\Support\Access\CompanyAuthority::approvers($module, $recordId), ...hub_approvers()])) : hub_approvers();
         if (! $module || ! $recordId) return $all;
         $md = hub_mod($module);
         if (! $md || empty($md['table'])) return $all;
