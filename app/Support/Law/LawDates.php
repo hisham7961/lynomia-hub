@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\LegalCase;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityFact;
+use App\Models\LegalLetter;
 use App\Models\User;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\DutyJudge;
@@ -19,9 +20,11 @@ use Illuminate\Support\Collection;
 final class LawDates
 {
     /** قبل كم يوماً يُقال إنه يقترب */
-    public const LEAD = ['director' => 60, 'step' => 14, 'hearing' => 14];
+    public const LEAD = ['director' => 60, 'step' => 14, 'hearing' => 14, 'reply' => 7];
 
     public const UNNAMED = 'قضيةٌ عنوانُها محجوبٌ عنك';
+
+    public const UNTITLED = 'مراسلةٌ موضوعُها محجوبٌ عنك';
 
     /** موعدُ القضية ⇒ حقلُه وعمودُه، وما يُقال إن فات */
     private const CASE_DAYS = ['step' => ['stepBy', 'step_by', 'فاتت المهلةُ ولم يُكتب ما جرى'], 'hearing' => ['nextHearing', 'next_hearing', 'مضى يومُ الجلسة ولم يُكتب ما بعدها']];
@@ -33,12 +36,12 @@ final class LawDates
      * ما فات أو اقترب، والأقدمُ أولاً.
      *
      * @param  ?list<array<string, mixed>>  $kept  ما في سجل الامتثال لشركاته (`registrations`)
-     * @param  list<array<string, mixed>>  $cases  مواعيدُ قضاياها المفتوحة (`ofCase`)
+     * @param  list<array<string, mixed>>  $others  مواعيدُ قضاياها المفتوحة ومراسلاتِها (`ofCase` و`ofLetter`)
      * @return list<array<string, mixed>>
      */
-    public static function near(LegalEntity $e, bool $private, ?array $kept, array $cases = []): array
+    public static function near(LegalEntity $e, bool $private, ?array $kept, array $others = []): array
     {
-        $out = array_values(array_filter([...self::terms($e, $private), ...$kept ?? [], ...$cases], fn (array $d) => in_array($d['state'], [DutyJudge::LATE, DutyJudge::SOON], true) || ($d['near'] ?? false)));
+        $out = array_values(array_filter([...self::terms($e, $private), ...$kept ?? [], ...$others], fn (array $d) => in_array($d['state'], [DutyJudge::LATE, DutyJudge::SOON], true) || ($d['near'] ?? false)));
         usort($out, fn (array $a, array $b) => [$a['deadline'] ?? '9999', $a['key']] <=> [$b['deadline'] ?? '9999', $b['key']]);
 
         return $out;
@@ -82,6 +85,24 @@ final class LawDates
         usort($out, fn (array $a, array $b) => [$a['deadline'], $a['key']] <=> [$b['deadline'], $b['key']]);
 
         return $out;
+    }
+
+    /**
+     * موعدُ الردِّ كما ذكره الكتاب: علينا في الواردة، وعلى الجهة فيما أرسلناه. ولا موعدَ لما رُدَّ عليه أو أُغلق أو لم يُرسل.
+     *
+     * @param  object  $l  سجلُّها أو صفُّها
+     * @return list<array<string, mixed>>
+     */
+    public static function ofLetter(?User $u, object $l, bool $answered): array
+    {
+        $hide = fn (string $f) => hub_field_mode($u, LegalLetter::MODULE, $f) === 'hide';
+        // من لا يرى الاتجاهَ أو الردَّ لا يعرف على من الموعدُ ولا إن بقي
+        if ($answered || blank($l->reply_by) || ! in_array($l->status, [LegalLetter::RECEIVED, LegalLetter::SENT], true) || $hide('replyBy') || $hide('direction') || $hide('answersId')) return [];
+        $in = $l->direction === LegalLetter::IN;
+        $j = DutyJudge::date(substr((string) $l->reply_by, 0, 10), self::LEAD['reply']);
+
+        return [['key' => "letter:{$l->id}", 'title' => $hide('title') ? self::UNTITLED : (string) $l->title, 'kind' => $in ? 'ردُّنا عليها' : 'ردُّ الجهة علينا', 'authority' => $hide('authority') ? null : $l->authority,
+            'url' => route('m.show', [LegalLetter::MODULE, $l->id]), 'why' => $j['state'] === DutyJudge::LATE ? ($in ? 'فات الموعدُ ولم يُسجَّل ردٌّ أُرسل' : 'فات الموعدُ ولم يُسجَّل ردٌّ منها') : ''] + $j];
     }
 
     /**

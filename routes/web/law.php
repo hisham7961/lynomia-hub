@@ -12,6 +12,7 @@ use App\Http\Controllers\Web\LawActController;
 use App\Http\Controllers\Web\LawCaseController;
 use App\Http\Controllers\Web\LawController;
 use App\Http\Controllers\Web\LawFactController;
+use App\Http\Controllers\Web\LawPaperController;
 use Illuminate\Support\Facades\Route;
 
     Route::prefix('law')->name('law.')->group(function () {
@@ -27,6 +28,8 @@ use Illuminate\Support\Facades\Route;
         Route::post('{of}/{id}/fact', [LawFactController::class, 'save'])->whereIn('of', ['entity', 'company'])->whereUuid('id')->middleware('throttle:60,1,law')->name('fact.save');
         // كلفةُ القضية من صفحة سجلِّها
         Route::post('cases/{id}/cost', [LawCaseController::class, 'cost'])->whereUuid('id')->middleware('throttle:60,1,law')->name('case.cost');
+        // السريةُ المهنية على وثيقةٍ أو مرفق
+        Route::post('papers/{of}/{id}', [LawPaperController::class, 'act'])->whereIn('of', ['document', 'attachment'])->whereUuid('id')->middleware('throttle:60,1,law')->name('paper');
         // اعتمادُ المحضر وإلغاؤه ودفعاتُ أرباحه من صفحة سجلِّه
         Route::post('acts/{id}', [LawActController::class, 'act'])->whereUuid('id')->middleware('throttle:60,1,law')->name('minute');
     });

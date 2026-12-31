@@ -54,6 +54,6 @@ final class ActPage
 
         return ['count' => (clone $q)->count(), 'rows' => $q->orderByDesc('decided_on')->orderByDesc('created_at')->orderBy('id')->limit($limit)->get()->map(fn (object $r) => ['id' => (string) $r->id,
             'title' => $see('title') ? (string) $r->title : 'محضرٌ عنوانُه محجوبٌ عنك', 'status' => $see('status') ? $r->status : null, 'url' => route('m.show', ['acts', $r->id]),
-            'about' => implode('، ', array_filter([$see('kind') ? $r->kind : null, $see('decidedOn') && $r->decided_on ? substr((string) $r->decided_on, 0, 10) : null]))])->all()];
+            'about' => $see('kind') ? (string) $r->kind : '', 'on' => $see('decidedOn') && $r->decided_on ? substr((string) $r->decided_on, 0, 10) : null])->all()];
     }
 }

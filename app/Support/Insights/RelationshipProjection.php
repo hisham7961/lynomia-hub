@@ -87,7 +87,8 @@ class RelationshipProjection
 
         // المفتاحُ ببصمة القارئ الكاملة (hub_scope_key) + معاملات الإسقاط —
         // فتغيّرُ سقفٍ أو عمقٍ أو وضعِ التاريخ مفتاحٌ آخر، وقارئان لا يتقاسمان نسخة
-        $key = hub_scope_key("graph:{$module}:{$id}:h{$hops}:n{$maxNodes}:hist" . ($history ? 1 : 0));
+        // وختمُ `documents`: ورقةٌ صارت سريةً مهنياً تخرج من الخريطة من ساعتها
+        $key = hub_scope_key("graph:{$module}:{$id}:h{$hops}:n{$maxNodes}:hist" . ($history ? 1 : 0)) . hub_data_stamp(['documents']);
 
         return hub_cached($key, self::TTL, $fresh,
             fn () => self::build($module, $root, $hops, $maxHops, $maxNodes, $history));
@@ -132,7 +133,7 @@ class RelationshipProjection
             // ── الاتجاهُ الأماميّ: مراجعُ السجل نفسِه (الآباء) — بترتيب حقول السجل الثابت ──
             if ($hop < $hops) {
                 foreach ($def['fields'] as $f) {
-                    if (($f['type'] ?? '') !== 'ref' || ($f['ref'] ?? '') === '' || ! hub_mod($f['ref'])) continue;
+                    if (($f['type'] ?? '') !== 'ref' || ($f['ref'] ?? '') === '' || ! hub_mod($f['ref']) || hub_field_mode(null, $m, $f['key']) === 'hide') continue;
                     $raw = $row->{$f['col']} ?? null;
                     $targets = empty($f['multi'])
                         ? [$raw]
@@ -162,7 +163,7 @@ class RelationshipProjection
             // ── الاتجاهُ العكسيّ: من يشير إلى هذا السجل (الأبناء) — بترتيب السجل الثابت ──
             foreach (hub_children($m) as [$ck, $cf]) {
                 $cq = hub_read($ck);                            // صلاحيةٌ + نطاقٌ بالبناء
-                if (! $cq) continue;
+                if (! $cq || hub_field_mode(null, $ck, $cf['key']) === 'hide') continue;   // والرابطُ المحجوبُ لا يُقرأ من طرفه الآخر
                 $base = empty($cf['multi'])
                     ? $cq->where($cf['col'], $row->id)
                     : $cq->whereJsonContains($cf['col'], $row->id);

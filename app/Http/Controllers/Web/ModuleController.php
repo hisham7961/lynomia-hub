@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Models\Document;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Platform\Modules\Face;
 use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Modules\RecordDesk;
@@ -351,6 +354,7 @@ class ModuleController extends Controller
     {
         [$def, $class] = $this->resolve($module, 'v');
         $row = $this->findScoped($class, $module, $id, 'with');
+        if ($row instanceof Document) Privilege::opened($row);
         [, $labels] = $this->columnsAndLabels($def, [$row], all: true);
 
         // الأسرار لا تُزرع في HTML — تُكشف عبر revealSecret ويُسجَّل «عرض حساس»
@@ -870,6 +874,12 @@ class ModuleController extends Controller
             : null;
     }
 
+    /** ما يخرج من النظام من سجلّات هذه الوحدة: لا ورقةَ سريةً مهنياً في ملفٍّ، ولو كان الطالبُ يقرؤها */
+    private function leaving(string $module, $q)
+    {
+        return $module === Document::MODULE ? DocumentPolicy::outward($q, 'documents') : $q;
+    }
+
     /** تصدير CSV بنفس فلاتر القائمة الحالية (BOM ليقرأ Excel العربية) */
     public function export(Request $r, string $module)
     {
@@ -877,7 +887,7 @@ class ModuleController extends Controller
         $def['key'] = $module;
 
         $trash = false; $filters = [];
-        $rows = $this->buildQuery($r, $def, $class, $trash, $filters)
+        $rows = $this->leaving($module, $this->buildQuery($r, $def, $class, $trash, $filters))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(5000)->get();
 
         if ($resp = $this->exportBelt($module, $rows->count(), 'سجل (CSV)', $def)) return $resp;
@@ -925,7 +935,7 @@ class ModuleController extends Controller
         if ($do === 'export') {
             [$def, $class] = $this->resolve($module, 'v');
             $def['key'] = $module;
-            $rows = hub_scope($class::query(), $module)->whereIn('id', $ids)
+            $rows = $this->leaving($module, hub_scope($class::query(), $module))->whereIn('id', $ids)
                 ->orderByDesc('created_at')->orderByDesc('id')->get();
             // نفسُ حزام export(): تجميدُ الطوارئ وعتبةُ التصعيد ووسمُ التدقيق —
             // «تصدير المحدد» تصديرٌ كاملٌ لا استثناءَ له من المفتاح

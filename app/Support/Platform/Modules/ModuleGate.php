@@ -2,6 +2,9 @@
 
 namespace App\Support\Platform\Modules;
 
+use App\Models\Document;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Metrics\Commerce\PerRequest;
 use App\Support\Platform\CompanyFeatures;
 
@@ -10,6 +13,8 @@ use App\Support\Platform\CompanyFeatures;
  * ولا تظهر الوحدةُ لمن ليس في شركاته شركةٌ مفعَّلة (`isOn`). والسجلُّ يبقى كما هو، فيعود عند التفعيل.
  *
  * ووحدةٌ خاصّة: `'also' => [وحدة، مفتاح]`، فلا صلاحيةَ عليها بلا ذلك المفتاح أيضاً (`hub_can`)، ولا يُقرأ منها صفٌّ بلا صلاحيتها.
+ *
+ * ووثيقةٌ سريةٌ مهنياً ليست في سجلّات `files` لمن لا يحمل إذنَها (`DocumentPolicy::known`)، ولا طلبُ موافقةٍ عليها.
  */
 final class ModuleGate
 {
@@ -29,7 +34,13 @@ final class ModuleGate
     /** الشركاتُ المفعَّلةُ لهذه الوحدة، أو null لوحدةٍ بلا قدرة @return list<string>|null */
     public static function companies(string $module): ?array
     {
-        return ($f = self::feature($module)) === null ? null : PerRequest::once('module.' . $f, fn () => CompanyFeatures::onlyEnabled($f));
+        return ($f = self::feature($module)) === null ? null : self::on($f);
+    }
+
+    /** شركاتُ القدرة، تُسأل مرّةً للطلب كلِّه: كلُّ صفحةٍ تعدّ الوحداتِ والروابطَ مراراً @return list<string> */
+    public static function on(string $feature): array
+    {
+        return PerRequest::stamped('module.' . $feature, ['company_features'], fn () => CompanyFeatures::onlyEnabled($feature));
     }
 
     /** أفي شركات هذا الحساب شركةٌ مفعَّلة؟ عرضٌ لا تخويل: الصلاحيةُ في `hub_can` */
@@ -45,6 +56,8 @@ final class ModuleGate
     public static function within($q, string $module, $user)
     {
         if (self::isPrivate($module) && ! hub_can($user, $module)) $q->whereRaw('1 = 0');
+        if ($module === Document::MODULE) DocumentPolicy::known($q, $user, 'documents');
+        if ($module === 'approvals') Privilege::requests($q, $user);
 
         return ($on = self::companies($module)) === null ? $q : $q->whereIn(hub_company_col($module), $on);
     }

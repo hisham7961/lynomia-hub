@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights;
 
+use App\Support\Documents\Privilege;
 use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\SchemaCache;
 use Illuminate\Database\Query\Builder;
@@ -43,6 +44,6 @@ final class ActivityFeed
             $q->where(fn ($w) => $w->where('audits.user_id', $u->id)->orWhereIn('audits.project_id', $ids));
         }
 
-        return $q;
+        return Privilege::audits($q, $u);
     }
 }

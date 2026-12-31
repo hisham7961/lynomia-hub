@@ -48,7 +48,8 @@ class OperationalSearchTest extends TestCase
     // +١ لكلِّ محرّك (v2.477.1): فحصُ «تقرير اليوم» ملفَّ الموظّفِ عبر hub_has_work_profile
     // استعلامٌ واحدٌ مذكَّرٌ للطلب كلِّه (WeakMap) — ثابتٌ لا يتضاعف مع المطابقات
     // v2.616.0: ٩٧ ⇐ ٩٥ (SQLite) و٩٦ ⇐ ٩٤ (MariaDB) — خريطةُ الأعمدة المخبوءة (SchemaCache) أغنت عن فحص جدولٍ وقراءةِ إعداداتٍ مكرّرة
-    private const PLAIN_BUDGET = ['sqlite' => 95, 'mysql' => 94, 'mariadb' => 94];
+    // ومنها سؤالٌ واحدٌ للطلب كلِّه عن شركات قدرةِ الكيانات القانونية: وحداتُها لا تُبحث حيث هي مطفأة
+    private const PLAIN_BUDGET = ['sqlite' => 96, 'mysql' => 95, 'mariadb' => 95];
 
     private const RID = '0198f0c2-77aa-4a11-9a1e-5f4d2b7c1e33';
     private const IP = '203.0.113.9';

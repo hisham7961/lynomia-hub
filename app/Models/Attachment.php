@@ -10,9 +10,13 @@ class Attachment extends Model
 {
     use HasUuid, SoftDeletes;
 
-    protected $guarded = ['id'];
+    /** أعمدةُ السرية المهنية: يكتبها `App\Support\Documents\Privilege` وحدَه، ولا تظهر في جواب واجهة */
+    public const PRIVILEGE = ['privileged_at', 'privileged_by', 'privilege_reason', 'privileged_for_case_id'];
+
+    protected $guarded = ['id', ...self::PRIVILEGE];
+    protected $hidden = self::PRIVILEGE;
     protected $casts = ['scanned_at' => 'datetime', 'size' => 'integer', 'version' => 'integer',
-                        'issued_at' => 'date', 'expires_at' => 'date'];
+                        'issued_at' => 'date', 'expires_at' => 'date', 'privileged_at' => 'datetime'];
 
     /** لا تُسمِّها isClean — تتصادم مع Model::isClean($attributes) وتُفجّر التحميل */
     public function avClean(): bool

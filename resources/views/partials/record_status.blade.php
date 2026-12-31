@@ -1,7 +1,7 @@
 {{-- شريطُ الحالة: موضعُ السجل بين حالات وحدته، وتغييرُها بضغطةٍ لمن يملكها — كان التغييرُ يتطلّب فتحَ النموذج كلِّه.
      يمرّ بمسار `m.status` نفسِه (كانبان) فتبقى حرّاسُه كلُّها؛ وما لا يُكتب مباشرةً يُعرض ولا يُضغط. --}}
 @php
-    $sf = hub_status_field($module); $sOpts = (array) ($sf['options'] ?? []); $sU = auth()->user();
+    $sf = hub_status_field($module); $sOpts = (method_exists($row, 'statusChoices') ? $row->statusChoices() : null) ?? (array) ($sf['options'] ?? []); $sU = auth()->user();
     $sCur = $sf ? (string) ($row->{$sf['col']} ?? '') : '';
     $sSee = $sf && hub_field_mode($sU, $module, $sf['key']) === '';
     $sEdit = $sSee && empty($sf['locked']) && ! $row->trashed() && ! hub_block_if_queued($module, 'e')

@@ -24,16 +24,17 @@
 </form>
 <ul class="wq-keys">
 @forelse ($links as $l)
-    @php $dead = $l->isDead(); $lv = $lastViews[$l->id] ?? collect(); @endphp
-    <li class="{{ $dead ? 'off' : '' }}">
+    @php $stop = ! $l->isDead() && isset($held[$l->checksum]); $dead = $l->isDead(); $lv = $lastViews[$l->id] ?? collect(); @endphp
+    <li class="{{ $dead || $stop ? 'off' : '' }}">
         <div class="wq-kh"><h3>{{ $l->title }}</h3>
-            @if ($l->revoked)<span class="bdg bad">مُلغى</span>@elseif ($l->expires_at && now()->gt($l->expires_at))<span class="bdg bad">منتهٍ</span>@else<span class="bdg ok">نشط</span>@endif</div>
+            @if ($l->revoked)<span class="bdg bad">مُلغى</span>@elseif ($l->expires_at && now()->gt($l->expires_at))<span class="bdg bad">منتهٍ</span>@elseif ($stop)<span class="bdg wn">موقوف</span>@else<span class="bdg ok">نشط</span>@endif</div>
         <ul class="wq-locks"><li class="{{ $l->password_hash ? 'on' : '' }}">{{ $l->password_hash ? 'كلمة مرور' : 'بلا كلمة مرور' }}</li><li class="{{ $l->expires_at ? 'on' : '' }}">{{ $l->expires_at ? 'ينتهي ' . $l->expires_at->format('m-d') : 'بلا انتهاء' }}</li><li class="{{ $l->no_download ? 'on' : '' }}">{{ $l->no_download ? 'عرض فقط' : 'تنزيل مسموح' }}</li></ul>
         <p><b>{{ $l->views }}</b> مشاهدة@if ($lv->count())، آخرها {{ \Illuminate\Support\Carbon::parse($lv->first()->created_at)->diffForHumans() }} من <bdi class="mono">{{ $lv->first()->ip }}</bdi>@endif، أُنشئ {{ $l->created_at->diffForHumans() }}</p>
         @if ($lv->count() > 1)<details><summary>آخر المشاهدات</summary><ul class="wq-seen">@foreach ($lv->take(5) as $v)<li class="mono"><bdi>{{ $v->ip }}</bdi> {{ \Illuminate\Support\Carbon::parse($v->created_at)->format('m-d H:i') }}</li>@endforeach</ul></details>@endif
+        @if ($stop)<p>{{ \App\Support\Documents\DocumentPolicy::opensPrivileged(auth()->user()) ? 'ملفُّه ورقةٌ سريةٌ مهنياً، فلا يفتح لأحد. يعود إن رُفعت سريتُها.' : 'لا يفتح لأحد. راجع مالكَ النظام.' }}</p>@endif
         @unless ($dead)
-            <code class="mono ltr">{{ route('share.show', $l->token) }}</code>
-            <div class="wq-do"><button class="btn ghost xs" type="button" data-copy="{{ route('share.show', $l->token) }}" data-copied="✓ نُسخ">نسخ الرابط</button>
+            @unless ($stop)<code class="mono ltr">{{ route('share.show', $l->token) }}</code>@endunless
+            <div class="wq-do">@unless ($stop)<button class="btn ghost xs" type="button" data-copy="{{ route('share.show', $l->token) }}" data-copied="✓ نُسخ">نسخ الرابط</button>@endunless
                 <form method="POST" action="{{ route('dataroom.revoke', $l->id) }}" data-confirm="إلغاء الرابط فوراً؟ لا يمكن التراجع.">@csrf<button class="btn ghost xs dn">ألغِ الرابط</button></form></div>
         @endunless
     </li>

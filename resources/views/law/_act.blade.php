@@ -1,7 +1,7 @@
 {{-- $p من `ActPage::of`، و$a المحضر --}}
 @php
     $post = route('law.minute', $a->id); $w = $p['waits'];
-    $who = fn (?array $x, string $did) => $x === null ? '' : ($x['by'] ? "{$did} {$x['by']} في {$x['on']}." : "كان ذلك في {$x['on']}.");
+    $who = fn (?array $x, string $did) => $x === null ? '' : new \Illuminate\Support\HtmlString(e($x['by'] ? "{$did} {$x['by']} في " : 'كان ذلك في ') . '<bdi>' . e($x['on']) . '</bdi>.');
 @endphp
 <section class="{{ $w ? 'sl-next' : 'sl-why' }}" id="state" aria-labelledby="lw-state">
 @if ($w)

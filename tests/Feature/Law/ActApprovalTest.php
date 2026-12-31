@@ -85,7 +85,7 @@ class ActApprovalTest extends TestCase
         $this->assertSame([GovernanceAct::APPROVED, (string) $by->id, ActDesk::paper($a)['print'], true], [$a->status, $a->approved_by, $a->approved_paper, $a->approved_at->isToday()]);
         $this->assertSame(['معتمد', (string) $by->id], [$this->request()->status, $this->request()->decided_by]);
         $this->assertSame(1, HubNotification::where('user_id', $this->writer->id)->where('text', 'like', 'اعتُمد ونُفّذ طلبك%')->count());
-        $this->actingAs($this->writer)->get(route('m.show', ['acts', $a->id]))->assertOk()->assertSee('اعتمده ' . $by->name . ' في 2027-03-10.')->assertDontSee('اطلب اعتمادَه');
+        $this->actingAs($this->writer)->get(route('m.show', ['acts', $a->id]))->assertOk()->assertSee('اعتمده ' . $by->name . ' في <bdi>2027-03-10</bdi>.', false)->assertDontSee('اطلب اعتمادَه');
     }
 
     /** عيبٌ في الأساس: تنفيذُ الموافقة على الحال كان يمسح الحقولَ المخصصة لأنها لم تُذكر فيها */

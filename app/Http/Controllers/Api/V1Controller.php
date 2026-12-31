@@ -85,6 +85,7 @@ class V1Controller extends ModuleController
     {
         [$def, $class] = $this->resolveApi($module, 'v');
         $row = hub_scope($class::query(), $module)->findOrFail($id);
+        if ($row instanceof \App\Models\Document) \App\Support\Documents\Privilege::opened($row);
         $this->auditApiSecretRead($def, 1, (string) $id);
 
         // hub_str: shape() مُوقَّعةٌ ?string، و`?fields[]=` يمرّر مصفوفةً فترمي

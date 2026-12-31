@@ -6,7 +6,9 @@ use App\Models\Company;
 use App\Models\LegalEntity;
 use App\Models\LegalEntityGrant;
 use App\Models\User;
+use App\Support\Metrics\Commerce\PerRequest;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\Modules\ModuleGate;
 
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Access/LegalEntityContext.php
@@ -36,19 +38,20 @@ final class EntityScope
     public static function denied(?User $u): ?string
     {
         if ($u === null || hub_is_client($u)) return 'ملفُّ الكيانات القانونية لفريق المنشأة';
-        if (! self::isOn()) return 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لأيِّ شركة';
-        if (hub_is_owner($u) || self::companyIds($u) !== [] || LegalEntityGrant::standing()->where('user_id', $u->id)->exists()) return null;
 
-        return match (true) {
+        // روابطُ الصفحة تسأل عنه مراراً، والجوابُ للطلب الواحد
+        return PerRequest::once('law.denied.' . $u->id, fn () => match (true) {
+            ! self::isOn() => 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لأيِّ شركة',
+            hub_is_owner($u), self::companyIds($u) !== [], LegalEntityGrant::standing()->where('user_id', $u->id)->exists() => null,
             self::byCompany($u) => 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لشركاتك',
             hub_can($u, 'companies', self::READ) => 'حسابُك محدودٌ بعملاءَ أو مشاريع، والملفُّ على مستوى الشركة',
             default => 'لا تملك قراءةَ الملفِّ القانونيّ',
-        };
+        });
     }
 
     public static function isOn(): bool
     {
-        return CompanyFeatures::onlyEnabled(self::FEATURE) !== [];
+        return ModuleGate::on(self::FEATURE) !== [];
     }
 
     /** أيصل من طريق الشركات؟ الإذنُ على مستوى الشركة، فلا يحمله من قُيِّد بمشاريع أو عملاء */

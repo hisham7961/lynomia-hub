@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Law;
 
+use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\Document;
 use App\Models\GovernanceAct;
@@ -10,6 +11,9 @@ use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Ai\Ask\AskPolicy;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Law\ActDesk;
 use App\Support\Law\EntityScope;
 use App\Support\Law\Facts\FactBook;
@@ -120,6 +124,40 @@ trait LawFixture
     protected function confirmed(User $u): static
     {
         return $this->actingAs($u)->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);
+    }
+
+    /** مرفقٌ على سجلّ، وملفُّه على القرص */
+    protected function paper(string $module, string $record, string $name = 'مشورةُ المكتب.txt', string $bytes = 'رأيُ المحامي في النزاع'): Attachment
+    {
+        $pdf = str_ends_with($name, '.pdf');
+        Storage::disk('local')->put($path = 'hub/att/' . Str::random(10) . ($pdf ? '.pdf' : '.txt'), $bytes);
+
+        return Attachment::create(['module' => $module, 'record_id' => $record, 'disk' => 'local', 'path' => $path, 'original_name' => $name, 'mime' => $pdf ? 'application/pdf' : 'text/plain', 'size' => strlen($bytes), 'checksum' => hash('sha256', $bytes), 'uploaded_by' => $this->owner->id]);
+    }
+
+    /** يعدّل العقودَ والملفات ويصدّرها ويقرأ التدقيق، ويسأل «اسأل Hub» @param array<string, int> $companies @param array<string, mixed> $role @param list<string>|null $only */
+    protected function clerk(array $companies = self::READ, array $role = [], ?array $only = null): User
+    {
+        $all = ['v' => 1, 'a' => 1, 'e' => 1, 'd' => 1, 'export' => 1, 'attach' => 1];
+
+        return $this->person($companies, $only, $role + ['matrix' => ['contracts' => $all, 'files' => $all, 'projects' => $all, 'cases' => ['v' => 1]], 'flags' => ['audit' => 1, 'exp' => 1, AskPolicy::FLAG => 1]]);
+    }
+
+    /** ويحمل إذنَ الأوراق السرية مهنياً @param array<string, mixed> $role */
+    protected function counsel(array $role = []): User
+    {
+        return $this->clerk(self::READ + [DocumentPolicy::PRIVILEGED => 1], $role);
+    }
+
+    /** ورقةٌ وُسمت، بيد من يحمل إذنَها */
+    protected function privileged(Document|Attachment $paper, string $why = 'مشورةُ المكتب في نزاع التوريد'): Document|Attachment
+    {
+        $was = auth()->user();
+        $this->actingAs($by = $this->counsel());
+        Privilege::mark($by, $paper, $why);
+        $was === null ? auth()->logout() : $this->actingAs($was);
+
+        return $paper->refresh();
     }
 
     /** من هاتفه */

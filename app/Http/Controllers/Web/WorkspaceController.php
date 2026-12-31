@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\Documents\Privilege;
 use App\Support\Platform\InformationArchitecture;
 use App\Support\Platform\Workspaces;
 use Illuminate\Support\Facades\Cache;
@@ -48,7 +49,7 @@ class WorkspaceController extends Controller
         // آخر النشاط في وحدات المساحة — من سجل التدقيق.
         // **العزل الصارم أولاً**: كان الترشيح بالشركة **النشطة** وحدها، فمن لم
         // يختر شركةً (وهو الوضع الافتراضي) يقرأ أسماء سجلات الشركات كلها.
-        $activity = \App\Models\AuditEntry::whereIn('module', $ws['modules'])
+        $activity = Privilege::audits(\App\Models\AuditEntry::whereIn('module', $ws['modules']), auth()->user())
             // **نطاق المشاريع أولاً**: كان الترشيح بالوحدة والشركة فقط، فالمحدود
             // بالنطاق يقرأ أسماء سجلات مشاريعَ لا يراها (نظير عزل الشركات في v2.187
             // مع إغفال المشاريع). القيد يحمل project_id منذ سمة Auditable.

@@ -2,6 +2,8 @@
 
 namespace App\Support\Insights;
 
+use App\Models\Document;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Finance\Currency;
 use App\Support\Platform\Modules\ModuleTenancy;
 use App\Support\Platform\SchemaCache;
@@ -81,6 +83,7 @@ final class KpiMath
         $agg = in_array($aggIn, ['count', 'sum', 'avg'], true) ? $aggIn : 'count';
         $q = DB::table($def['table'])->whereNull('deleted_at');
         if ($user) $q = hub_scope($q, $mk, $user);
+        elseif ($mk === Document::MODULE) $q = DocumentPolicy::outward($q, 'documents');   // رقمٌ يُحفظ للجميع: لا يقول بالطرح إن هنا ورقةً سرية
         if ($company !== null) $q = ModuleTenancy::within($q, $mk, [$company]);
 
         // فلتر الحالة: عمود الحالة **الفيزيائي** لا مفتاحه — في وحدة الوثائق

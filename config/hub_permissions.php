@@ -43,7 +43,7 @@ return [
     'export' => [
         'label'   => 'تصدير البيانات (CSV)',
         'hint'    => 'تصديرُ سجلّاتِ هذه الوحدةِ إلى CSV — منفصلٌ عن رايةِ التصديرِ الجامعة، والأجدى للوحداتِ الحسّاسة (موارد/رواتب/ماليّة/حضور).',
-        'modules' => ['hr', 'payroll', 'fin', 'purchases', 'quotes', 'attend', 'custody', 'banks', 'clients', 'suppliers', 'contracts', 'projects', 'cases', 'acts'],
+        'modules' => ['hr', 'payroll', 'fin', 'purchases', 'quotes', 'attend', 'custody', 'banks', 'clients', 'suppliers', 'contracts', 'projects', 'cases', 'letters', 'acts'],
         'group'   => 'التصدير',
         'risky'   => true,
         'implies' => ['v'],
@@ -288,6 +288,15 @@ return [
         'group'   => 'الملف القانوني',
         'risky'   => true,
         'implies' => ['v', 'lawView'],
+    ],
+    // بلا `legacy`: رايةُ «سري» على الوثائق (`docsec`) لا تعطيها، ومن يقرأ ملفَّ الكيان لا يقرؤها
+    'lawPrivileged' => [
+        'label'   => 'الأوراق السرية مهنياً',
+        'hint'    => 'ما بين الشركة ومحاميها من رأيٍ ومشورة. لا يعرف بوجودها غيرُ حامله. ويضع السريةَ ويرفعها بسببٍ مكتوبٍ على ما يعدّل سجلَّه.',
+        'modules' => ['companies'],
+        'group'   => 'الملف القانوني',
+        'risky'   => true,
+        'implies' => ['v'],
     ],
 
     // ── الملفّات: الإرفاقُ كتابةٌ مسمّاةٌ لا ظلَّ للعرض ──

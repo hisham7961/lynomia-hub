@@ -2,15 +2,16 @@
 
 namespace App\Support\Law;
 
+use App\Models\Document;
 use App\Models\GovernanceAct;
 use App\Models\User;
+use App\Support\Documents\Privilege;
 use App\Support\Finance\Currency;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\Modules\RecordDesk;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\TwoPeople;
 use Brick\Math\BigDecimal;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -80,7 +81,9 @@ final class ActRules
             'minuteNo' => filled($a->minute_no) && ($moved || $a->isDirty('minute_no')) && self::isNumbered($a, $company) ? 'هذا الرقمُ على محضرٍ آخر للشركة نفسِها.' : null,
         ] + ($a->isDirty(['kind', 'amount', 'currency']) ? self::money($a) : []));
         foreach (self::RESTS as $field => [$col, $module, $why]) {
-            if (filled($a->{$col}) && ($moved || $a->isDirty($col)) && ! self::belongs($module, (string) $a->{$col}, $company)) $wrong[$field] = $why;
+            if (blank($a->{$col}) || ! ($moved || $a->isDirty($col))) continue;
+            if (! RecordCompany::admits($module, (string) $a->{$col}, $company)) $wrong[$field] = $why;
+            elseif ($module === Document::MODULE && ($bar = Privilege::bars((string) $a->{$col}, $why)) !== null) $wrong[$field] = $bar;
         }
         if ($wrong !== []) throw ValidationException::withMessages($wrong);
         $u = auth()->user();
@@ -105,14 +108,6 @@ final class ActRules
     private static function isNumbered(GovernanceAct $a, string $company): bool
     {
         return GovernanceAct::where('company_id', $company)->where('minute_no', $a->minute_no)->where('status', '!=', GovernanceAct::CANCELLED)->when($a->exists, fn ($q) => $q->whereKeyNot($a->id))->exists();
-    }
-
-    /** قائمٌ، ومن الشركة نفسِها أو بلا شركة */
-    private static function belongs(string $module, string $id, string $company): bool
-    {
-        $row = DB::table((string) hub_mod($module)['table'])->whereNull('deleted_at')->where('id', $id)->get()->get(0);
-
-        return $row !== null && in_array(RecordCompany::of($module, $row), [null, $company], true);
     }
 
     private static function refuse(bool $when, string $field, string $why): void

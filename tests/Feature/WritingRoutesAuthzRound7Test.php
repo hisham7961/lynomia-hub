@@ -7,6 +7,7 @@ use App\Models\Comment;
 use App\Models\Company;
 use App\Models\ComplianceItem;
 use App\Models\Decision;
+use App\Models\Document;
 use App\Models\GovernanceAct;
 use App\Models\Idea;
 use App\Models\LegalCase;
@@ -110,6 +111,7 @@ class WritingRoutesAuthzRound7Test extends TestCase
             'law.act' => [route('law.act', $entity->id), ['do' => 'save', 'name_ar' => 'غيرُ اسمه', 'country' => 'KW']],
             'law.case.cost' => [route('law.case.cost', $at(LegalCase::class, ['title' => 'دعوى', 'kind' => 'دعوى', 'status' => 'قيد النظر'])->id), ['do' => 'add', 'kind' => 'ترجمة', 'amount' => '5', 'currency' => 'د.ك', 'spent_on' => today()->toDateString()]],
             'law.minute' => [route('law.minute', $at(GovernanceAct::class, ['title' => 'محضر', 'kind' => 'أخرى'])->id), ['do' => 'ask']],
+            'law.paper' => [route('law.paper', ['document', $at(Document::class, ['name' => 'مذكرةُ المكتب', 'doc_status' => 'فعال'])->id]), ['do' => 'mark', 'reason' => 'رأيُ المحامي في النزاع']],
             'law.fact.save' => [route('law.fact.save', ['entity', $entity->id]), ['do' => 'new', 'key' => 'branch', 'value' => ['label' => 'فرعُ حولي'], 'from' => '2026-01-01']],
             'compliance.proof' => [route('compliance.proof', ['compliance', $at(ComplianceItem::class, ['title' => 'رخصة', 'kind' => 'ضريبة', 'status' => 'مطلوب إجراء'])->id]), ['do' => 'link', 'link' => route('m.show', ['clients', $c])]],
             'compliance.written' => [route('compliance.written', $at(Policy::class, ['title' => 'خطّةُ المتجر', 'cat' => Written::PLAN, 'status' => 'مسودة'])->id), ['do' => 'write', 'body' => 'نصّ', 'covers' => 'المتجر']],

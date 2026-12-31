@@ -3,10 +3,12 @@
 namespace App\Support\Ops;
 
 use App\Models\AlertRule;
+use App\Models\Document;
 use App\Models\HubNotification;
 use App\Models\IpRule;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Support\Documents\DocumentPolicy;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -139,6 +141,8 @@ class AlertEngine
             $ftype = $fdef['type'] ?? null;
 
             $q = DB::table($md['table'])->whereNull('deleted_at');
+            // وورقةٌ سريةٌ مهنياً لا قاعدةَ تكتب اسمَها في بريدٍ أو رسالة
+            if ($rule->mod === Document::MODULE) $q = DocumentPolicy::outward($q, 'documents');
             $v = (string) $rule->val;
             // مقارنة عمود بعمود: القيمة اسم حقلٍ من الوحدة نفسها (قائمة بيضاء من سجلها)
             // — بها يحيا «حد إعادة الطلب» لكل صنف و«حد التنبيه» لكل صندوق

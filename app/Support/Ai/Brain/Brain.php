@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Brain;
 
 use App\Models\AiProfile;
+use App\Models\Document;
 use App\Models\User;
 use App\Support\Ai\Ask\AskFailures;
 use App\Support\Ai\Ask\AskTools;
@@ -11,6 +12,7 @@ use App\Support\Ai\Governance\AiGovernance;
 use App\Support\Ai\GovernedCompletion;
 use App\Support\Ai\Routing\AiProfiles;
 use App\Support\Ai\Routing\AiPurposes;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Platform\Redactor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -68,8 +70,8 @@ final class Brain
         return $out;
     }
 
-    /** وحداتٌ سرّيّةٌ بطبيعتها — خارجَ الفهرس في كلِّ نطاق: الخزنة، والهواتف وشرائحها، والمستخدمون، ونصوصُ القضايا والمحاضر */
-    public const NEVER = ['vault', 'phones', 'carriers', 'users', 'cases', 'acts'];
+    /** وحداتٌ سرّيّةٌ بطبيعتها — خارجَ الفهرس في كلِّ نطاق: الخزنة، والهواتف وشرائحها، والمستخدمون، ونصوصُ القضايا والمراسلات والمحاضر */
+    public const NEVER = ['vault', 'phones', 'carriers', 'users', 'cases', 'letters', 'acts'];
 
     /** أنواعُ الحقول النصّيّة المفهرَسة في النطاق الكامل: النصُّ الطويل والقصير (العناوين والأسماء) */
     public const TEXT_TYPES = ['ta', 'text'];
@@ -197,7 +199,9 @@ final class Brain
             $ccol = hub_company_col($module);
             $model = self::modelName();
 
-            foreach ($class::query()->orderBy('id')->lazyById(200) as $rec) {
+            // والورقةُ السريةُ مهنياً كأنها ليست فيها: لا تُفهرَس، وما فُهرس منها يُمحى أدناه مع المحذوف
+            $all = fn () => $module === Document::MODULE ? DocumentPolicy::outward($class::query(), 'documents') : $class::query();
+            foreach ($all()->orderBy('id')->lazyById(200) as $rec) {
                 $stats['records']++;
                 $have = $store->hashes($module, (string) $rec->id);
                 $cid = $ccol ? ($rec->{$ccol} ?: null) : null;
@@ -239,7 +243,7 @@ final class Brain
             // سجلّاتٌ حُذفت: مقاطعُها تُمحى
             if (! $dry) {
                 $gone = $store->recordIds($module)
-                    ->diff($class::query()->pluck('id')->map(fn ($x) => (string) $x));
+                    ->diff($all()->pluck('id')->map(fn ($x) => (string) $x));
                 foreach ($gone as $rid) $stats['removed'] += $store->forget($module, (string) $rid);
             }
         }

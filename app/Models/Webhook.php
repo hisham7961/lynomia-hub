@@ -24,15 +24,16 @@ class Webhook extends Model
      * هل يشمل هذا الاشتراك حدثاً مثل projects.created؟
      * الأنماط: «*» · «وحدة.حدث» · «وحدة.*» · «*.حدث» · و«وحدة» وحدها = كل أحداثها
      * (فمن يكتب اسم الوحدة مجرداً يقصدها كلها، ولا يصح أن يشترك بصمت في لا شيء).
-     * المطابقة غير حساسة لحالة الأحرف.
+     * المطابقة غير حساسة لحالة الأحرف. و`$named`: لا تكفي النجمة، ولا بدّ أن يسمّي الاشتراكُ الوحدة.
      */
-    public function wants(string $event): bool
+    public function wants(string $event, bool $named = false): bool
     {
         $event = mb_strtolower(trim($event));
         [$mod, $ev] = explode('.', $event) + [1 => ''];
 
         foreach (preg_split('/[،,\s]+/u', mb_strtolower((string) $this->events), -1, PREG_SPLIT_NO_EMPTY) as $p) {
-            if ($p === '*' || $p === $event || $p === $mod || $p === $mod . '.*' || $p === '*.' . $ev) return true;
+            if ($p === $event || $p === $mod || $p === $mod . '.*') return true;
+            if (! $named && ($p === '*' || $p === '*.' . $ev)) return true;
         }
 
         return false;

@@ -24,4 +24,12 @@ final class RecordCompany
 
         return hub_company_from_parent($module, $record);
     }
+
+    /** أقائمٌ هذا السجل، ومن هذه الشركة أو بلا شركة؟ لما يشير إليه سجلٌّ من سجلاتها */
+    public static function admits(string $module, string $id, string $company): bool
+    {
+        $row = DB::table((string) hub_mod($module)['table'])->whereNull('deleted_at')->where('id', $id)->get()->get(0);
+
+        return $row !== null && in_array(self::of($module, $row), [null, $company], true);
+    }
 }

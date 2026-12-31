@@ -123,7 +123,7 @@ class DividendsTest extends TestCase
         $this->word($o, '10')->assertSessionHasErrors('do');
         $this->approved($this->act);
         $this->word($o, '10')->assertSessionHasNoErrors()->assertRedirect(route('m.show', ['acts', $this->act->id]) . '#dividend');
-        $doc = $this->act->document;
+        $doc = \App\Models\Document::query()->findOrFail($this->act->document_id);
         foreach ([['doc_status' => 'ملغى'], ['att_id' => null]] as $bad) {
             $was = array_intersect_key($doc->fresh()->getAttributes(), $bad);
             $doc->fresh()->update($bad);

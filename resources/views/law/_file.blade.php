@@ -14,7 +14,7 @@
     $bad = array_filter($gaps, fn ($g) => $g['state'] !== 'ok'); $good = array_filter($gaps, fn ($g) => $g['state'] === 'ok');
     // ما لا يُسأل عنه ولم يُكتب بعد، ليُكتب إن وُجد
     $also = $may ? array_values(array_filter(FactKey::of('entity'), fn ($k) => ! isset($rows[$k]) && ! in_array($k, [...$owned, ...FactKey::NONE], true) && ($private || ! FactKey::isPrivate($k)) && ! in_array($k, array_column($bad, 'key'), true))) : [];
-    $blind = array_filter([$kept === null ? 'السجلات والرخص' : null, $cases === null ? 'القضايا' : null]);
+    $blind = array_filter([$kept === null ? 'السجلات والرخص' : null, $cases === null ? 'القضايا' : null, $letters === null ? 'المراسلات' : null]);
     $first = $companies['rows']->first(); $off = array_diff(array_merge(...array_map('array_keys', array_values($differences))), ['name_ar', 'name_en']);
 @endphp
 @if ($isPast)<p class="wq-say wn"><b>هكذا كان الملفُّ في <bdi>{{ $day }}</bdi></b> بما هو مكتوبٌ فيه اليوم. <a href="{{ route('law.entity', $e->id) }}">عُد إلى اليوم</a></p>@endif
@@ -51,14 +51,11 @@
             <label>لماذا؟<input class="inp" name="reason" maxlength="300" value="{{ old('do') === 'unlink' ? old('reason') : '' }}" required></label><button class="btn" data-confirm="إنهاء الربط يغلق الملفَّ عن أهل هذه الشركة. متابعة؟">أنهِ الربط</button></form></details>@endif @endforeach</div>@endif</section>
 </div>
 
-@if ($cases && $cases['open'] + $cases['closed'])
-<section class="sl-src" id="cases" aria-labelledby="lw-cases"><h3 id="lw-cases">القضايا والنزاعات</h3>
-    @if ($cases['rows'])<ul class="lw-l">@foreach (array_slice($cases['rows'], 0, 6) as $x)<li class="lw-f"><div><a href="{{ $x['url'] }}">{{ $x['title'] }}</a>@if ($x['about'])<small>{{ $x['about'] }}</small>@endif</div>@if ($x['status'])<small><span class="bdg {{ hub_tone($x['status']) }}">{{ $x['status'] }}</span></small>@endif</li>@endforeach</ul>@endif
-    <p class="wq-nil">{{ $cases['open'] ? '' : 'لا قضيةَ مفتوحة. ' }}@if ($cases['open'] > 6)والمفتوحةُ {{ Counted::of($cases['open'], 'suit') }}. @endif @if ($cases['closed'])وانتهت {{ Counted::of($cases['closed'], 'suit') }}. @endif<a href="{{ route('m.index', 'cases') }}">افتح سجلَّ القضايا</a></p></section>
-@endif
+@include('law._open', ['of' => $cases, 'module' => 'cases', 'title' => 'القضايا والنزاعات', 'one' => 'suit', 'none' => 'لا قضيةَ مفتوحة. ', 'ended' => 'وانتهت', 'all' => 'افتح سجلَّ القضايا'])
+@include('law._open', ['of' => $letters, 'module' => 'letters', 'title' => 'المراسلات الرسمية', 'one' => 'letter', 'none' => 'لا مراسلةَ مفتوحة. ', 'ended' => 'وأُغلقت', 'all' => 'افتح سجلَّ المراسلات'])
 @if ($acts && $acts['rows'])
 <section class="sl-src" id="acts" aria-labelledby="lw-acts"><h3 id="lw-acts">محاضرُه الرسمية</h3>
-    <ul class="lw-l">@foreach ($acts['rows'] as $x)<li class="lw-f"><div><a href="{{ $x['url'] }}">{{ $x['title'] }}</a>@if ($x['about'])<small>{{ $x['about'] }}</small>@endif</div>@if ($x['status'])<small><span class="bdg {{ hub_tone($x['status']) }}">{{ $x['status'] }}</span></small>@endif</li>@endforeach</ul>
+    <ul class="lw-l">@foreach ($acts['rows'] as $x)<li class="lw-f"><div><a href="{{ $x['url'] }}">{{ $x['title'] }}</a>@if ($x['about'] || $x['on'])<small>{{ $x['about'] }}@if ($x['about'] && $x['on'])، @endif<bdi>{{ $x['on'] }}</bdi></small>@endif</div>@if ($x['status'])<small><span class="bdg {{ hub_tone($x['status']) }}">{{ $x['status'] }}</span></small>@endif</li>@endforeach</ul>
     <p class="wq-nil">@if ($acts['count'] > count($acts['rows']))هذه أحدثُها، وهي كلُّها {{ Counted::of($acts['count'], 'minute_book') }}. @endif<a href="{{ route('m.index', 'acts') }}">افتح سجلَّ المحاضر</a></p></section>
 @endif
 

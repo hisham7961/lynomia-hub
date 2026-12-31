@@ -3,6 +3,7 @@
 namespace App\Support\Platform;
 
 use App\Models\AuditEntry;
+use App\Support\Documents\Privilege;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -106,7 +107,8 @@ class Audit
             }
         }
 
-        return $q;
+        // ٥) والورقةُ السريةُ مهنياً: قيدٌ يسمّيها لا يقرؤه من لا يعرف بها
+        return Privilege::audits($q, $user);
     }
 
     /**

@@ -26,6 +26,6 @@ return [
     ['g' => 'المالية والمشتريات',  'icon' => '💰', 'items' => ['fin', 'banks', 'quotes', 'changeorders', 'budgets', 'subs', 'recur', 'costc', 'entries', 'accounts2', 'suppliers', 'purchases']],
     ['g' => 'الموارد البشرية',     'icon' => '👥', 'items' => ['hr', 'attend', 'leaves', 'payroll', 'recruit', 'hrlog', 'skills', 'stations']],
     ['g' => 'العمليات الميدانية',  'icon' => '🧭', 'items' => ['hcps', 'facilities', 'territories', 'terrassigns', 'cycles', 'visits']],
-    ['g' => 'الأصول والعقود',      'icon' => '📦', 'items' => ['products', 'assets', 'assetlog', 'stock', 'stockmv', 'contracts', 'obligations', 'ip', 'compliance', 'cases', 'acts']],
+    ['g' => 'الأصول والعقود',      'icon' => '📦', 'items' => ['products', 'assets', 'assetlog', 'stock', 'stockmv', 'contracts', 'obligations', 'ip', 'compliance', 'cases', 'letters', 'acts']],
     ['g' => 'المعرفة والملفات',    'icon' => '📚', 'items' => ['kb', 'files', 'rules', 'policies', 'policyacks', 'media', 'events', 'plans', 'ideas']],
 ];

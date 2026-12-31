@@ -3,6 +3,10 @@
 namespace App\Support\Collaboration;
 
 use App\Models\HubNotification;
+use App\Models\User;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
+use App\Support\Metrics\Commerce\PerRequest;
 
 /**
  * **محلِّلُ وجهةِ الإشعار** — المصدرُ الواحدُ لخريطة «إشعار ⇐ أين يفتح»
@@ -95,8 +99,19 @@ class NotificationLink
         return ['name' => 'books', 'params' => ['view' => $view] + array_filter(array_intersect_key($q, array_flip(['company', 'side', 'day', 'bucket', 'account', 'section', 'cash', 'period', 'from', 'to', 'span', 'compare'])), 'is_string')];
     }
 
+    /** ما يُقال مكانَ نصِّه اليوم، أو null إن كان يُقرأ كما كُتب */
+    public static function masked(?User $u, mixed $n): ?string
+    {
+        $on = fn (string $k): string => (string) (is_array($n) ? ($n[$k] ?? '') : ($n->{$k} ?? ''));
+        // وثيقةٌ وُسمت سريةً مهنياً بعد أن أُشعر عنها أو عن طلبٍ عليها: كما لو حُذفت، ولا يُقال غيرُ ذلك
+        if ($on('record_id') !== '' && ! DocumentPolicy::opensPrivileged($u)
+            && isset(PerRequest::once('privileged.papers', fn () => Privilege::named())[$on('record_id')])) return '🔒 إشعارٌ عن سجلٍّ لم يعد متاحاً لك';
+
+        return self::withheld($u, $n) ? '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها' : null;
+    }
+
     /** أيُحجب نصُّه اليوم؟ إشعارُ أرقامِ شركةٍ يُقرأ ما دام قارئُه يفتح شاشتَها: شركتُه ومبالغُه وتفعيلُها */
-    public static function withheld(?\App\Models\User $u, mixed $n): bool
+    public static function withheld(?User $u, mixed $n): bool
     {
         $link = (string) (is_array($n) ? ($n['link'] ?? '') : ($n->link ?? ''));
         // ومطابقةُ المصدر: تسمّي الشركةَ وما اختلف من دفاترها

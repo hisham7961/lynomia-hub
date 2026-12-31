@@ -3,6 +3,7 @@
 namespace App\Support\Ai\Sources;
 
 use App\Models\Attachment;
+use App\Support\Documents\DocumentPolicy;
 use App\Support\Documents\Sealing\KeptFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -40,6 +41,7 @@ final class DocumentText
             default => null,
         };
         if ($kind === null) return self::out('unsupported', null);
+        if (! DocumentPolicy::mayLeave($a)) return self::out('failed', $kind, error: 'PRIVILEGED');   // نصُّه يذهب إلى نموذج
         if ((int) $a->size > self::MAX_BYTES) return self::out('too_large', $kind);
 
         try {

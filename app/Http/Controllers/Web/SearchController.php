@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\Document;
+use App\Support\Documents\DocumentPolicy;
 use Illuminate\Http\Request;
 
 /** البحث الشامل عبر كل الوحدات — يحترم مصفوفة الصلاحيات ونطاق المشاريع */
@@ -44,11 +46,11 @@ class SearchController extends Controller
      *
      * كلُّ نتيجةٍ نوعيّةٌ `{module, id, name, label}` — و`{module, id}` هي وجهةُ
      * الرابط العميق نفسُها للجوال. لا يمسّ الصلاحيةَ ولا النطاق: يعيد ما يراه المستخدمُ
-     * فقط (لا IDOR).
+     * فقط (لا IDOR). و`$leaves` لنتائجَ تذهب إلى نموذج: لا تحمل ورقةً سريةً مهنياً ولو كان السائلُ يقرؤها.
      *
      * @return array<int,array{module:string,id:mixed,name:string,label:string}>
      */
-    public function results(string $q, int $perModule = 3, int $cap = 9, ?int $budgetMs = null): array
+    public function results(string $q, int $perModule = 3, int $cap = 9, ?int $budgetMs = null, bool $leaves = false): array
     {
         $this->lastPartial = false;
         $q = trim($q);
@@ -63,6 +65,7 @@ class SearchController extends Controller
             if ($budgetMs !== null && (hrtime(true) - $t0) / 1e6 > $budgetMs) { $this->lastPartial = true; break; }
             // ترتيبٌ صريح: limit بلا orderBy يجعل «أي عددٍ يظهر» قرعةً بين المحرّكين
             $rows = $this->query($key, $def, $q)
+                ->when($leaves && $key === Document::MODULE, fn ($w) => DocumentPolicy::outward($w, 'documents'))
                 ->orderByDesc('created_at')->orderByDesc('id')->limit($perModule)->get();
             $disp = hub_display_col($key);
             foreach ($rows as $row) {

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Attachment;
 use App\Support\Collaboration\AttachmentService;
+use App\Support\Documents\DocumentPolicy;
+use App\Support\Documents\Privilege;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Documents\Sealing\SealBroken;
 use Illuminate\Http\Request;
@@ -66,7 +68,7 @@ class AttachmentController extends Controller
      */
     public function move(Request $r, string $id)
     {
-        $a = Attachment::findOrFail($id);
+        $a = DocumentPolicy::find($id);
         $this->guardRecord($a->module, $a->record_id, 'v');
         abort_unless($a->uploaded_by === auth()->id() || hub_is_owner()
             || hub_can(auth()->user(), $a->module, 'e'), 403, 'الترتيب لمن يملك تعديل الوحدة');
@@ -75,7 +77,7 @@ class AttachmentController extends Controller
 
         // الجارُ في اتجاه الحركة: ترتيبٌ أصغر (صعوداً) أو أكبر (نزولاً)، وعند
         // تساوي `sort` (مرفقاتٌ قديمةٌ كلُّها صفر) يفصل تاريخُ الإنشاء ثم المفتاح.
-        $peer = Attachment::where('module', $a->module)->where('record_id', $a->record_id)
+        $peer = DocumentPolicy::known(Attachment::where('module', $a->module), $r->user(), 'attachments')->where('record_id', $a->record_id)
             ->where('id', '!=', $a->id)
             ->where(fn ($w) => $up
                 ? $w->where('sort', '<', $a->sort)
@@ -103,7 +105,7 @@ class AttachmentController extends Controller
     {
         // الجوهرُ المشترك (F.2): حارسٌ + حاجزُ الإصابة + عدّاد + سجلُّ تنزيلٍ + تدقيقُ
         // الوصولِ المصنَّف + ردُّ ملفٍّ بترويسة attachment — الويبُ والجوالُ يستدعيانه.
-        return AttachmentService::download(Attachment::findOrFail($id));
+        return AttachmentService::download(DocumentPolicy::find($id));
     }
 
     /**
@@ -129,7 +131,8 @@ class AttachmentController extends Controller
 
         // `!= 'infected'` وحدها تُسقط صفوف NULL صامتةً على المحرّكين — ومرفقٌ
         // لم يُفحص بعد مرفقٌ سليمٌ حتى يُوسم، فلا يُحذف من الحزمة بلا سبب.
-        $items = Attachment::where('module', $module)->where('record_id', $recordId)
+        // والسريُّ مهنياً لا يدخل حزمةً ولا يُذكر فيها، ولو كان الطالبُ يقرؤه: تُفتح الورقةُ وحدَها ولها أثرُها
+        $items = DocumentPolicy::outward(Attachment::where('module', $module), 'attachments')->where('record_id', $recordId)
             ->where(fn ($w) => $w->whereNull('av_status')->orWhere('av_status', '!=', 'infected'))
             ->orderBy('created_at')->orderBy('id')->get();
         abort_if($items->isEmpty(), 404, 'لا مرفقات في هذا السجل');
@@ -151,7 +154,7 @@ class AttachmentController extends Controller
         foreach ($items as $a) {
             // طبقةُ الوثيقةِ على المورد: وثيقةٌ ممنوعةٌ صراحةً لهذا المستخدمِ لا تدخلُ الحزمةَ
             // (فلا يلتفُّ التنزيلُ الجماعيُّ على منعٍ فرديّ · المستوى 5/6)
-            if (! \App\Support\Documents\DocumentPolicy::allows(auth()->user(), $a, 'download')) continue;
+            if (! DocumentPolicy::allows(auth()->user(), $a, 'download')) continue;
             $abs = Storage::disk($a->disk ?: 'local')->path($a->path);
             // ملفٌ مفقودٌ أو لا يُفتح لا يُسقط الحزمة كلها، ويُكتب اسمُه فيها
             if (! is_file($abs)) {
@@ -245,7 +248,7 @@ class AttachmentController extends Controller
      */
     public function preview(string $id)
     {
-        return AttachmentService::stream(Attachment::findOrFail($id));
+        return AttachmentService::stream(DocumentPolicy::find($id));
     }
 
     /**
@@ -255,7 +258,7 @@ class AttachmentController extends Controller
      */
     public function destroy(string $id)
     {
-        $a = Attachment::findOrFail($id);
+        $a = DocumentPolicy::find($id);
         AttachmentService::authorizeDelete($a);
         AttachmentService::delete($a);   // حذف ناعم — الملف يبقى على القرص للاستعادة
 
@@ -268,7 +271,7 @@ class AttachmentController extends Controller
      */
     public function access(Request $r, string $id)
     {
-        $a = Attachment::findOrFail($id);
+        $a = DocumentPolicy::find($id);
         $u = auth()->user();
         abort_unless(hub_is_owner($u) || hub_can($u, $a->module, 'e'), 403,
             'ضبطُ وصولِ الوثيقةِ للمالكِ أو من يملكُ تعديلَ وحدتها');
@@ -298,6 +301,8 @@ class AttachmentController extends Controller
         }
         $principals = array_values(array_unique($principals));
         abort_if(! $principals, 422, 'اختر دوراً أو شخصاً واحداً على الأقل');
+        // سماحٌ لا يفتح شيئاً لا يُحفظ
+        abort_if($d['effect'] === 'allow' && DocumentPolicy::privileged($a), 422, 'هذه الورقةُ سريةٌ مهنياً، فلا يفتحها سماحٌ لشخصٍ أو دور. إذنُها في الأدوار.');
 
         $action = $d['action'] ?? '*';
         foreach ($principals as $pk) {
@@ -309,7 +314,7 @@ class AttachmentController extends Controller
                  'created_by' => $u->id, 'updated_at' => now(), 'created_at' => now()],
             );
         }
-        \App\Support\Documents\DocumentPolicy::forget((string) $a->id);
+        DocumentPolicy::forget((string) $a->id);
         /*
          * **الكتابةُ الخامُّ لا تُطلق حدثَ Eloquent، فلا ختمَ ولا إبطال** (التحقّق
          * المستقلّ). أُضيف ختمُ `document_access_rules` إلى مفاتيحِ الرادارِ في
@@ -320,8 +325,7 @@ class AttachmentController extends Controller
         hub_data_bump('document_access_rules');
         hub_expiry_bust();
         $n = count($principals);
-        hub_audit('ضبط وصول وثيقة', $a->module, $a->record_id, (string) $a->original_name,
-            ['after' => ['doc' => $a->id, 'effect' => $d['effect'], 'principals' => $n]]);
+        hub_audit('ضبط وصول وثيقة', ...Privilege::trail($a, ['after' => ['doc' => $a->id, 'effect' => $d['effect'], 'principals' => $n]]));
 
         return back()->with('ok', ($d['effect'] === 'deny' ? 'مُنع' : 'سُمح') . " الوصولُ لهذه الوثيقةِ لـ{$n} طرفاً");
     }
@@ -329,16 +333,16 @@ class AttachmentController extends Controller
     /** حذفُ قاعدةِ وصولِ وثيقة */
     public function accessClear(Request $r, string $id, string $ruleId)
     {
-        $a = Attachment::findOrFail($id);
+        $a = DocumentPolicy::find($id);
         $u = auth()->user();
         abort_unless(hub_is_owner($u) || hub_can($u, $a->module, 'e'), 403);
         DB::table('document_access_rules')->where('id', $ruleId)
             ->where('resource_type', 'attachment')->where('resource_id', $a->id)->delete();
-        \App\Support\Documents\DocumentPolicy::forget((string) $a->id);
+        DocumentPolicy::forget((string) $a->id);
         // ورفعُ المنعِ كوضعِه: بلا ختمٍ تبقى الوثيقةُ محجوبةً بعد السماحِ خمسَ دقائق
         hub_data_bump('document_access_rules');
         hub_expiry_bust();
-        hub_audit('حذف قاعدة وصول وثيقة', $a->module, $a->record_id, (string) $a->original_name);
+        hub_audit('حذف قاعدة وصول وثيقة', ...Privilege::trail($a));
 
         return back()->with('ok', 'أُزيلت قاعدةُ الوصول');
     }
@@ -346,7 +350,7 @@ class AttachmentController extends Controller
     /** مرفقات سجل — للتضمين في صفحة العرض */
     public static function forRecord(string $module, string $recordId)
     {
-        $items = Attachment::where('module', $module)->where('record_id', $recordId)
+        $items = DocumentPolicy::known(Attachment::where('module', $module), auth()->user(), 'attachments')->where('record_id', $recordId)
             ->orderByDesc('created_at')->get();
         $users = \App\Models\User::whereIn('id', $items->pluck('uploaded_by')->filter())
             ->pluck('name', 'id');

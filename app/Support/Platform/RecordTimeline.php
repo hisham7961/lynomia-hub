@@ -47,7 +47,7 @@ final class RecordTimeline
                   'تصدير' => '📤', 'استيراد' => '📥', 'عرض حساس' => '👁️'];
 
         // ١) التدقيق — من فعل ماذا
-        foreach (\Illuminate\Support\Facades\DB::table('audits')
+        foreach (\App\Support\Documents\Privilege::audits(\Illuminate\Support\Facades\DB::table('audits'), auth()->user())
                     ->where('module', $module)->where('record_id', $recordId)
                     ->orderByDesc('created_at')->orderByDesc('id')->limit($limit)
                     ->get(['action', 'after', 'reason', 'user_id', 'created_at']) as $a) {
@@ -75,7 +75,7 @@ final class RecordTimeline
 
         // ٣) المرفقات — والرؤيةُ تتبع قاعدةَ الوثيقة: مرفقٌ ممنوعٌ صريحاً عن القارئِ
         // لا يُذكَر اسمُه في خطِّه الزمنيّ (وجودٌ يُكشَف). تحميلٌ دفعيٌّ للقواعدِ مرّة.
-        $tlAtts = \App\Models\Attachment::whereNull('deleted_at')
+        $tlAtts = \App\Support\Documents\DocumentPolicy::known(\App\Models\Attachment::whereNull('deleted_at'), auth()->user(), 'attachments')
             ->where('module', $module)->where('record_id', $recordId)
             ->orderByDesc('created_at')->limit($limit)
             ->get(['id', 'original_name', 'uploaded_by', 'created_at']);

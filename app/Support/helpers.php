@@ -759,7 +759,7 @@ if (! function_exists('hub_ref_labels')) {
         $ids = array_values(array_unique(array_filter($ids)));
         $table = hub_ref_table($ref);
         if (! $ids || ! $table) return [];
-        return \Illuminate\Support\Facades\DB::table($table)
+        return \Illuminate\Support\Facades\DB::table($table)->when($ref === 'files', fn ($w) => \App\Support\Documents\DocumentPolicy::known($w, auth()->user(), 'documents'))
             ->whereIn('id', $ids)
             ->pluck(hub_ref_display($ref), 'id')
             ->all();
@@ -781,7 +781,7 @@ if (! function_exists('hub_ref_options')) {
         if (! $table) return [];
 
         $disp = hub_ref_display($ref);
-        $q = \Illuminate\Support\Facades\DB::table($table)->when(hub_has_col($table, 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'));
+        $q = \Illuminate\Support\Facades\DB::table($table)->when(hub_has_col($table, 'deleted_at'), fn ($w) => $w->whereNull('deleted_at'))->when($ref === 'files', fn ($w) => \App\Support\Documents\DocumentPolicy::known($w, auth()->user(), 'documents'));
 
         /*
          * حساباتُ العملاء ليست «أشخاصاً داخليّين» (الجولة 1 · F32): مرجعُ `users`
@@ -807,7 +807,7 @@ if (! function_exists('hub_ref_options')) {
 
         $need = array_filter(array_diff(array_map('strval', array_filter((array) $ensure)), array_map('strval', array_keys($rows))));
         if ($need) {
-            $rows += \Illuminate\Support\Facades\DB::table($table)
+            $rows += \Illuminate\Support\Facades\DB::table($table)->when($ref === 'files', fn ($w) => \App\Support\Documents\DocumentPolicy::known($w, auth()->user(), 'documents'))
                 ->whereIn('id', $need)->pluck($disp, 'id')->all();
         }
 
@@ -1515,7 +1515,7 @@ if (! function_exists('hub_mod_look')) {
             'leaves' => '🗓️', 'apps' => '📱', 'domains' => '🌐', 'servers' => '🖥️',
             'vault' => '🔐', 'kb' => '📚', 'meetings' => '🪑', 'assets' => '📦',
             'hcps' => '🩺', 'facilities' => '🏥', 'territories' => '🗺️',
-            'cycles' => '🔄', 'visits' => '📋', 'cases' => '⚖️', 'acts' => '🖊️',
+            'cycles' => '🔄', 'visits' => '📋', 'cases' => '⚖️', 'letters' => '✉️', 'acts' => '🖊️',
         ];
 
         $icon = $icons[$module] ?? '📁';
@@ -3393,7 +3393,7 @@ if (! function_exists('hub_notification_text')) {
             return '🔒 إشعارٌ عن سجلٍّ في وحدةٍ لم تعد تملك رؤيتَها';
         }
 
-        return \App\Support\Collaboration\NotificationLink::withheld($user, $n) ? '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها' : $text;
+        return \App\Support\Collaboration\NotificationLink::masked($user, $n) ?? $text;
     }
 }
 
@@ -3917,7 +3917,7 @@ if (! function_exists('hub_related')) {
         $u = auth()->user();
         $out = [];
         foreach (hub_children($module) as [$ck, $cf]) {
-            if (! hub_can($u, $ck, 'v')) continue;
+            if (! hub_can($u, $ck, 'v') || hub_field_mode($u, $ck, $cf['key']) === 'hide') continue;   // رابطٌ محجوبٌ لا يُقرأ من طرفه الآخر
             $cd = hub_mod($ck);
             $cc = '\\App\\Models\\' . ($cd['model'] ?? '');
             if (! class_exists($cc)) continue;
@@ -4864,7 +4864,7 @@ if (! function_exists('hub_dossier')) {
         $files = collect();
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('attachments')) {
-                $files = \App\Models\Attachment::whereNull('deleted_at')
+                $files = \App\Support\Documents\DocumentPolicy::known(\App\Models\Attachment::whereNull('deleted_at'), auth()->user(), 'attachments')
                     ->where('module', $module)->where('record_id', $recordId)
                     ->orderByDesc('created_at')->get();
             }
@@ -4938,7 +4938,7 @@ if (! function_exists('hub_doc_expiry')) {
         // القصّ يقع **بعد** الترشيح بالنطاق لا قبله: سقفٌ من ٣٠٠ صفٍّ كان
         // يُستهلك بوثائق سجلاتٍ خارج نطاق القارئ فتُقصى وثائقه هو. السقف هنا
         // حارس ذاكرةٍ واسع، والحدّ الحقيقي (٢٠٠) يقع في hub_expiry بعد الترتيب.
-        $rows = \App\Models\Attachment::whereNull('deleted_at')->whereNotNull('expires_at')
+        $rows = \App\Support\Documents\DocumentPolicy::outward(\App\Models\Attachment::whereNull('deleted_at'), 'attachments')->whereNotNull('expires_at')
             ->whereBetween('expires_at', [now()->subDays(hub_radar_lookback())->toDateString(),
                                           now()->addDays(hub_radar_window())->toDateString()])
             ->orderBy('expires_at')->limit(5000)->get(['id', 'module', 'record_id', 'kind', 'expires_at', 'doc_no']);
