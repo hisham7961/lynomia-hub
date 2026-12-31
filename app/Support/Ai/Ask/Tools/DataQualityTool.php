@@ -69,14 +69,19 @@ final class DataQualityTool implements AskTool
         return AskToolResult::ok($rows, $measured, [], self::NOTE, false, ['companies' => array_map('strval', array_keys($all)), 'parts' => SourceQuality::parts($u)]);
     }
 
-    /** @param ?array<string, mixed> $check */
-    private static function match(?array $check): string
+    /** أسوأُ ما في مقاييس الجزء كلِّها: مقياسٌ لا يطابق لا يُخفيه سواه @param list<array<string, mixed>>|null $checks */
+    private static function match(?array $checks): string
     {
+        $done = array_filter($checks ?? [], fn (array $c) => $c['done']);
+        $off = array_filter($done, fn (array $c) => $c['differs'] > 0);
+        $failed = array_filter($done, fn (array $c) => $c['failed'] > 0);
+
         return match (true) {
-            $check === null => 'لم تُقارَن بعد',
-            $check['differs'] > 0 => 'لا يطابق في ' . Counted::of($check['differs'], 'month'),
-            $check['agrees'] + $check['moved'] > 0 => 'لا فرقَ حقيقيّ',
-            default => 'تعذّرت المقارنة',
+            $done === [] => 'لم تُقارَن بعد',
+            $off !== [] => 'لا يطابق: ' . implode('، ', array_map(fn (array $c) => $c['label'] . ($c['now'] ? '' : ' في ' . Counted::of($c['differs'], 'month')), $off)),
+            $failed !== [] => 'تعذّرت المقارنةُ في ' . implode('، ', array_column($failed, 'label')),
+            count($done) < count((array) $checks) => 'لا فرقَ حقيقيّ فيما قورن، وبقي ما لم يُقارَن',
+            default => 'لا فرقَ حقيقيّ',
         };
     }
 

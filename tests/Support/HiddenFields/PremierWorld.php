@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Support\Ai\Workforce\Judge;
 use App\Support\Ai\Workforce\Orders;
 use App\Support\Ai\Workforce\Staff;
+use App\Support\Insights\Books\Audit\BooksAudit;
+use App\Support\Insights\Changes\ChangeCatalogue;
 use App\Support\Insights\Duties\DutyBook;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\RiskClosure;
@@ -91,6 +93,7 @@ final class PremierWorld
         PlanDesk::submit($reader, $p);
         PlanDesk::decide($owner, $p, true, null);
         $p->refresh();
+        BooksAudit::run($co);
         PlanDesk::link($reader, $p, (string) PlanDesk::latest($p)->initiatives()->firstOrFail()->key, $ids['projects'][0]);
         $why = array_map(fn () => 'تأخّر المورد', PlanReviewing::asks(\App\Support\Insights\Strategy\PlanPage::now($reader, $p)['lines']));
         PlanReviewing::take($reader, $p, $why, null, null);
@@ -187,6 +190,7 @@ final class PremierWorld
 
         return [
             'companysales.index' => ["/company-sales?$c"], 'companysales.classes' => ["/company-sales/classes?$c"],
+        $finding = (string) DB::table('books_findings')->where('company_id', $co)->orderBy('id')->value('id');
             'companysales.evidence' => $say("/company-sales/evidence?$c&metric=%s&$span", $metrics),
             'companybooks.index' => ["/company-books?$c"], 'companybooks.statement' => $say("/company-books/statement/%s?$c", $sheets), 'companybooks.export' => $say("/company-books/export/%s?$c", [...$sheets, ...$sides]),
             'companybooks.aging' => $say("/company-books/aging?$c&side=%s", $sides), 'companybooks.lines' => ["/company-books/lines?$c&account={$src}:1&to=2026-08-31"], 'companybooks.receipts' => ["/company-books/receipts?$c"],
