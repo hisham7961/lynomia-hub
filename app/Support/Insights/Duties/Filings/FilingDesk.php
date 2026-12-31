@@ -40,7 +40,8 @@ final class FilingDesk
             self::refuse($to < $from, 'to', 'آخرُ الفترة قبل أوّلها.');
             self::free($i);
             // فترةٌ قُدّم عنها لا يُفتح عنها غيرُها: يُصحَّح ما قُدّم
-            $over = self::onCompany($i)->where('state', '!=', 'dropped')->whereDate('period_from', '<=', $to)->whereDate('period_to', '>=', $from)->orderBy('id')->get()->get(0);
+            // وما قُدّم عن شركةٍ كان لها السجلُّ لا يسدّ هذه ولا يُقال لها
+            $over = ComplianceFiling::where('item_id', $i->id)->where('company_id', $i->company_id)->where('state', '!=', 'dropped')->whereDate('period_from', '<=', $to)->whereDate('period_to', '>=', $from)->orderBy('id')->get()->get(0);
             self::refuse($over !== null, 'from', 'قُدّم عن فترةٍ تشمل هذه الأيام: ' . $over?->period() . '. إن كان فيه خطأٌ فافتح تصحيحاً له.');
             $f = self::fresh($u, $i, (string) $e?->id, $from, $to);
             self::fill($u, $i, $f, $in, $paper);
@@ -254,15 +255,9 @@ final class FilingDesk
 
     private static function fresh(User $u, ComplianceItem $i, string $entity, string $from, string $to): ComplianceFiling
     {
-        $no = 1 + (int) self::onCompany($i)->whereDate('period_from', $from)->whereDate('period_to', $to)->max('no');
+        $no = 1 + (int) ComplianceFiling::where('item_id', $i->id)->where('company_id', $i->company_id)->whereDate('period_from', $from)->whereDate('period_to', $to)->max('no');
 
         return new ComplianceFiling(['item_id' => $i->id, 'company_id' => $i->company_id, 'legal_entity_id' => $entity, 'period_from' => $from, 'period_to' => $to, 'no' => $no, 'open_key' => self::key($i), 'created_by' => $u->id]);
-    }
-
-    /** تقديماتُ هذا السجلّ عن شركته الآن: ما قُدّم عن شركةٍ كان لها لا يسدّ ولا يُقال @return \Illuminate\Database\Eloquent\Builder<ComplianceFiling> */
-    private static function onCompany(ComplianceItem $i): \Illuminate\Database\Eloquent\Builder
-    {
-        return ComplianceFiling::where('item_id', $i->id)->where('company_id', $i->company_id);
     }
 
     private static function key(ComplianceItem $i): string

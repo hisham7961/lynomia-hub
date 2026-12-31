@@ -195,7 +195,7 @@ final class FilingBook
     private static function rules(User $u, Collection $all): array
     {
         $based = $all->where('basis', 'rule');
-        $of = $based->isEmpty() ? [] : LawRuleVersion::with('rule.pack')->whereIn('id', $based->pluck('rule_version_id')->filter()->unique()->values())->orderBy('id')->get()->keyBy('id')->all();
+        $of = $based->isEmpty() ? [] : LawRuleVersion::whereIn('id', $based->pluck('rule_version_id')->filter()->unique()->values())->with('rule.pack')->orderBy('id')->get()->keyBy('id')->all();
         $on = RuleScope::isOn();
         $live = $then = $applies = $said = [];
         foreach ($based as $f) {
