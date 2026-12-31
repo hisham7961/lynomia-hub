@@ -4,10 +4,11 @@ namespace App\Support\Connect\Files;
 
 use App\Models\Connect\ConnectImport;
 use App\Models\User;
+use App\Support\Fabric\Intake\Reads;
 use App\Support\Fabric\Reconcile\Matched;
 use App\Support\Finance\Closing\PeriodLock;
 use App\Support\Finance\JournalPosting;
-use App\Support\Fabric\Intake\Reads;
+use App\Support\Platform\SchemaCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -34,7 +35,8 @@ final class ClosedPeriod
      */
     public static function counted(?array $was, ConnectImport $import, string $dataset, array $page): ?array
     {
-        $through = $page === [] ? null : self::through($import);
+        // أرصدةُ الكشف ليست من حركاته
+        $through = $page === [] || $dataset !== $import->dataset ? null : self::through($import);
         $its = $through === null ? [] : array_values(array_filter($page, static fn (array $one): bool => $one['day'] !== '' && $one['day'] <= $through));
         if ($its === [] || $through === null) return $was;
 
@@ -48,29 +50,53 @@ final class ClosedPeriod
     }
 
     /**
-     * ما استُرجع بعد الإقفال وقد طوبق شيءٌ منه. واسمُ الملفّ لمن يقرأ ما هو عنه وحدَه.
+     * ما استُرجع بعد الإقفال وقد طوبق شيءٌ منه، حتى تُقفل أيّامُه من جديد. واسمُ الملفّ لمن يقرأ ما هو عنه وحدَه.
      *
-     * @return list<array{id: ?int, name: ?string, matched: int, first: string, last: string, at: CarbonImmutable}>
+     * @return array{all: list<array{id: ?int, name: ?string, matched: int, first: string, last: string, at: CarbonImmutable}>, more: int}
      */
     public static function changed(User $reader, string $company): array
     {
-        $through = JournalPosting::closedThrough($company);
-        if ($through === null) return [];
-
-        $closed = DB::table(PeriodLock::TABLE)->where('company_id', $company)->where('state', PeriodLock::CLOSED)->orderBy('decided_at')->orderBy('id')->get(['through', 'decided_at']);
-        $all = [];
-        foreach (ConnectImport::where('company_id', $company)->whereNotNull('found->closed->first')->orderByDesc('id')->lazyByIdDesc(200) as $import) {
+        [$all, $more, $signed] = [[], 0, self::signed($company)];
+        foreach (ConnectImport::where('company_id', $company)->whereNotNull('found->closed->first')->lazyByIdDesc(200) as $import) {
             $its = $import->found['closed'];
-            // أُقفل يومُه بعد ذلك: من وقّع رآه كما صار
-            $signed = $closed->first(static fn (object $one): bool => substr((string) $one->through, 0, 10) >= $its['first']);
             $at = CarbonImmutable::parse($its['at'], 'UTC');
-            if ($its['first'] > $through || ($signed !== null && $at->lessThan(CarbonImmutable::parse((string) $signed->decided_at, config('app.timezone'))))) continue;
+            // أوّلُ أيّامه وآخرُها: وما بينهما أُقفل مع أحدهما
+            if (self::isSignedAnew($signed, $its['first'], $at) && self::isSignedAnew($signed, $its['last'], $at)) continue;
+            if (count($all) === self::MOST_SHOWN) {
+                $more++;
 
+                continue;
+            }
             $isTheirs = WhoSees::whatItIsAbout($reader, $import);
             $all[] = ['id' => $isTheirs ? (int) $import->id : null, 'name' => $isTheirs ? (string) $import->file_name : null, 'matched' => $its['matched'], 'first' => $its['first'], 'last' => $its['last'], 'at' => $at];
-            if (count($all) === self::MOST_SHOWN) break;
         }
 
-        return $all;
+        return ['all' => $all, 'more' => $more];
+    }
+
+    /** @return list<array{through: string, from: CarbonImmutable, until: ?CarbonImmutable}> كلُّ إقفالٍ اعتُمد، ومتى أُعيد فتحُه إن أُعيد */
+    private static function signed(string $company): array
+    {
+        if (! SchemaCache::hasTable(PeriodLock::TABLE)) return [];
+        $moment = static fn (mixed $at): CarbonImmutable => CarbonImmutable::parse((string) $at, config('app.timezone'));
+
+        return array_values(DB::table(PeriodLock::TABLE)->where('company_id', $company)->whereIn('state', [PeriodLock::CLOSED, 'reopened'])->whereNotNull('decided_at')->orderBy('decided_at')->orderBy('id')->get(['through', 'decided_at', 'reopened_at'])
+            ->map(static fn (object $one): array => ['through' => substr((string) $one->through, 0, 10), 'from' => $moment($one->decided_at), 'until' => $one->reopened_at === null ? null : $moment($one->reopened_at)])->all());
+    }
+
+    /**
+     * أأُقفل هذا اليومُ من جديدٍ بعد تلك اللحظة؟ إعادةُ الفتح ليست إقفالاً، وإقفالُ شهرٍ بعده وهو مقفلٌ ليس توقيعاً ثانياً عليه.
+     *
+     * @param  list<array{through: string, from: CarbonImmutable, until: ?CarbonImmutable}>  $signed
+     */
+    private static function isSignedAnew(array $signed, string $day, CarbonImmutable $since): bool
+    {
+        foreach ($signed as $at => $one) {
+            if ($one['through'] < $day || ! $one['from']->greaterThan($since)) continue;
+            $stood = array_filter(array_slice($signed, 0, $at), static fn (array $was): bool => $was['through'] >= $day && ($was['until'] === null || $was['until']->greaterThan($one['from'])));
+            if ($stood === []) return true;
+        }
+
+        return false;
     }
 }

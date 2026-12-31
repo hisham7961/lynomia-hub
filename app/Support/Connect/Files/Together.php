@@ -15,10 +15,10 @@ use App\Models\Connect\ConnectSource;
  */
 final class Together
 {
-    /** أكثرُ ما يُعرض منها، وأكثرُ ما يُجرَّب لأجلها */
-    private const MOST_WAYS = 12;
+    /** أكثرُ ما يُحسب منها، وأكثرُ ما يُجرَّب لأجلها. وما زاد يُقال، ويبقى لكلِّ ملفٍّ طريقٌ لا يذهب فيها */
+    private const MOST_WAYS = 200;
 
-    private const MOST_TRIED = 500;
+    private const MOST_TRIED = 2000;
 
     /** أكثرُ ما يُحفظ من أسماء ما اختُلف فيه. وما زاد يُعدّ ممّا لا خلافَ فيه: يُقال أكثرُ ممّا يذهب ولا يُقال أقلّ */
     private const MOST_NAMED = 500;
@@ -42,15 +42,16 @@ final class Together
      * كلُّ ما يكفي ولا يزيد، والأقلُّ أوّلاً. وما بدأ ذهابُه معه لا يُختار، ولا يُذكر فيها.
      *
      * @param  list<int>  $begun
-     * @return array{only_with: list<int>, ways: list<list<int>>, alike: list<string>}
+     * @return array{only_with: list<int>, ways: list<list<int>>, ways_cut: bool, alike: list<string>}
      */
     public function ways(array $begun = []): array
     {
-        [$ways, $tried, $waits] = [[], [], [self::inOrder($begun)]];
+        // بعدد ما فيها: الأقلُّ أوّلاً، فلا يُعرض ما فيه طريقٌ أقصرُ منه
+        [$ways, $seen, $waits] = [[], [], [count($begun) => [self::inOrder($begun)]]];
         for ($at = 0; $waits !== [] && $at < self::MOST_TRIED && count($ways) < self::MOST_WAYS && ! Ceiling::isOver(); $at++) {
-            // الأقلُّ أوّلاً: لا يُعرض ما فيه طريقٌ أقصرُ منه
-            usort($waits, static fn (array $one, array $other): int => count($one) <=> count($other));
-            $with = array_shift($waits);
+            $least = min(array_keys($waits));
+            $with = array_shift($waits[$least]) ?? [];
+            if ($waits[$least] === []) unset($waits[$least]);
             if (array_filter($ways, static fn (array $one): bool => array_diff($one, $with) === []) !== []) continue;
             if (($open = $this->open($with)) === null) {
                 $ways[] = $with;
@@ -60,15 +61,33 @@ final class Together
             $left = self::left($open, $with);
             foreach ([array_intersect($open['vague'], $left), ...array_map(static fn (int $kept): array => array_diff($left, [$kept]), array_reverse($left))] as $more) {
                 $next = self::inOrder([...$with, ...$more]);
-                if (isset($tried[$name = implode(',', $next)])) continue;
-                $tried[$name] = true;
-                $waits[] = $next;
+                if (isset($seen[$name = implode(',', $next)])) continue;
+                $seen[$name] = true;
+                $waits[count($next)][] = $next;
             }
+        }
+        $isCut = $waits !== [];
+        if ($isCut) foreach (array_diff(self::inOrder(array_merge([], ...$ways, ...array_merge([], ...$waits))), $begun) as $id) {
+            if (Ceiling::isOver()) break;
+            if (array_filter($ways, static fn (array $one): bool => ! in_array($id, $one, true)) === []) $ways[] = $this->keeping($id, self::inOrder($begun));
         }
         if ($ways === []) $ways = [$this->all(self::inOrder($begun))];
         $ways = array_values(array_filter(array_map(static fn (array $one): array => array_values(array_diff($one, $begun)), $ways)));
 
-        return ['only_with' => $ways[0] ?? [], 'ways' => $ways, 'alike' => array_map(strval(...), array_slice(array_keys($this->disputed), 0, self::MOST_NAMED))];
+        return ['only_with' => $ways[0] ?? [], 'ways' => $ways, 'ways_cut' => $isCut, 'alike' => array_map(strval(...), array_slice(array_keys($this->disputed), 0, self::MOST_NAMED))];
+    }
+
+    /** طريقٌ يبقى فيها هذا الملفّ @param  list<int>  $begun @return list<int> */
+    private function keeping(int $kept, array $begun): array
+    {
+        $with = $begun;
+        while (($open = $this->open($with)) !== null) {
+            $left = self::left($open, $with);
+            $with = self::inOrder([...$with, ...array_diff($left, [in_array($kept, $left, true) ? $kept : $left[0]])]);
+        }
+        foreach (array_diff($with, $begun) as $one) if ($this->isEnough($less = array_values(array_diff($with, [$one])))) $with = $less;
+
+        return $with;
     }
 
     /** أيبقى بعد هذه ملفّان يقولانها ولا يُعرف أيَّها يقول أحدُهما؟ @param  Alike  $one @param  list<int>  $gone */

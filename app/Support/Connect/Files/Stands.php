@@ -259,29 +259,24 @@ final class Stands
     }
 
     /**
-     * ما يزول متى ذهبت هذه الاستيراداتُ كلُّها معاً ممّا تقوله `$of` منها: ما لا يقوله غيرُها. وكم منه لا خلافَ فيه، وكم وقع في فترةٍ
-     * أُقفلت.
+     * كم يزول من هذا النوع متى ذهبت هذه الاستيراداتُ كلُّها معاً ممّا تقوله `$of` منها: ما لا يقوله غيرُها. وأرصدةُ الكشف ليست من
+     * حركاته، فلا تُعدّ معها.
      *
      * @param  list<int>  $gone
      * @param  list<int>  $of
-     * @param  list<string>  $disputed  متشابهاتٌ لا يُعرف من يقول أيَّها
-     * @return array{rows: int, sure: int, closed: int}
+     * @param  list<string>  $but  متشابهاتٌ لا يُعرف من يقول أيَّها، فلا تُعدّ
+     * @param  ?string  $upTo  ما وقع حتى هذا اليوم وحدَه
      */
-    public function leaving(ConnectSource $source, array $gone, array $of, array $disputed, ?string $closed): array
+    public function leaving(ConnectSource $source, string $dataset, array $gone, array $of, array $but = [], ?string $upTo = null): int
     {
-        $all = ['rows' => 0, 'sure' => 0, 'closed' => 0];
-        foreach (DB::table('connect_import_rows')->whereIn('connect_import_id', $of)->where('was', '<>', ConnectImportRow::REFUSED)->distinct()->orderBy('dataset')->pluck('dataset') as $dataset) {
-            $its = fn (): Builder => DB::table(Datasets::get((string) $dataset)->table() . ' as fact')
-                ->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', $dataset)->where('told.was', '<>', ConnectImportRow::REFUSED))
-                ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->whereIn('told.connect_import_id', $of)
-                ->whereNotExists(static fn (Builder $other) => $other->from('connect_import_rows as kept')->join('connect_imports as its', 'its.id', '=', 'kept.connect_import_id')
-                    ->whereColumn('kept.connect_source_id', 'fact.connect_source_id')->whereColumn('kept.key', 'fact.key')->where('kept.dataset', $dataset)->where('kept.was', '<>', ConnectImportRow::REFUSED)->whereNotIn('its.id', $gone)->whereIn('its.state', ConnectImport::HOLDS));
-            $all['rows'] += $rows = $its()->distinct()->count('fact.id');
-            $all['sure'] += $dataset !== 'movements' || $disputed === [] ? $rows : $its()->whereNotIn(DB::raw('substr(fact.key, 1, ' . strlen($disputed[0]) . ')'), $disputed)->distinct()->count('fact.id');
-            if ($closed !== null) $all['closed'] += $its()->where('fact.on_day', '<=', $closed)->distinct()->count('fact.id');
-        }
-
-        return $all;
+        return DB::table(Datasets::get($dataset)->table() . ' as fact')
+            ->join('connect_import_rows as told', static fn ($on) => $on->on('told.connect_source_id', '=', 'fact.connect_source_id')->on('told.key', '=', 'fact.key')->where('told.dataset', $dataset)->where('told.was', '<>', ConnectImportRow::REFUSED))
+            ->where('fact.connect_source_id', $source->id)->where('fact.company_id', $source->company_id)->whereNull('fact.gone_at')->whereIn('told.connect_import_id', $of)
+            ->whereNotExists(static fn (Builder $other) => $other->from('connect_import_rows as kept')->join('connect_imports as its', 'its.id', '=', 'kept.connect_import_id')
+                ->whereColumn('kept.connect_source_id', 'fact.connect_source_id')->whereColumn('kept.key', 'fact.key')->where('kept.dataset', $dataset)->where('kept.was', '<>', ConnectImportRow::REFUSED)->whereNotIn('its.id', $gone)->whereIn('its.state', ConnectImport::HOLDS))
+            ->when($but !== [], static fn (Builder $its) => $its->whereNotIn(DB::raw('substr(fact.key, 1, ' . strlen($but[0] ?? '') . ')'), $but))
+            ->when($upTo !== null, static fn (Builder $its) => $its->where('fact.on_day', '<=', $upTo))
+            ->distinct()->count('fact.id');
     }
 
     /** المبلغُ نصّاً. وSQLite تعيده كسراً: أقصرُ ما يعود إليه، لا ما تطبعه PHP بأربع عشرة خانة */

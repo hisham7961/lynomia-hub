@@ -128,7 +128,7 @@ class FilesComeInFromAPageTest extends TestCase
         // يختار أحدَهما: لا يُختار عنه، ويُقال ما يذهب مع كلٍّ منهما ولا خلافَ فيه
         self::assertSame(2, substr_count((string) $page->getContent(), 'type="radio" name="with[]"'));
         self::assertStringNotContainsString(' checked', self::section((string) $page->getContent()));
-        $page->assertSeeInOrder(['first.csv', 'وليس فيه غير ما يشبه ما في هذا الملف', 'second.csv', 'ويُزال معه مما لا خلاف فيه: سطر واحد', 'يجب إحضاره مرة أخرى']);
+        $page->assertSeeInOrder(['first.csv', 'وليس فيه غير ما يشبه ما في هذا الملف', 'second.csv', 'ويُزال معه مما لا خلاف فيه: حركة واحدة', 'يجب إحضاره مرة أخرى']);
         $this->post($undo, ['_token' => 'x', 'why' => 'The wrong files.'])->assertSessionHasErrors('why');
         $this->post($undo, ['_token' => 'x', 'why' => 'The wrong files.', 'with' => ['1 or 1']])->assertSessionHasErrors('with.0');
 

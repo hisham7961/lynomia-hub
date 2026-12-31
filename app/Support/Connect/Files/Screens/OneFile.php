@@ -30,6 +30,9 @@ final readonly class OneFile
     /** ما يُكتب من اليسار أينما وقف */
     private const FIGURES = ['money', 'rate', 'quantity', 'decimal', 'integer', 'day', 'moment', 'key', 'code', 'currency', 'country'];
 
+    /** كم طريقاً تُعرض معاً */
+    private const WAYS_AT_ONCE = 12;
+
     /** ما قد يُسترجع */
     private const MAY_GO = [ConnectImport::TAKEN, ConnectImport::STOPPED];
 
@@ -38,9 +41,10 @@ final readonly class OneFile
     /**
      * @param  bool  $showsColumns  طلب الشخصُ معنى الأعمدة، وليس فيها ما يلزمه بعد
      * @param  array<string, mixed>  $old  ما أرسله ورُدّ إليه
+     * @param  int  $waysAt  أيُّ صفحةٍ ممّا يُسترجع معه
      * @return array<string, mixed>
      */
-    public function of(ConnectImport $import, User $reader, bool $showsColumns = false, array $old = []): array
+    public function of(ConnectImport $import, User $reader, bool $showsColumns = false, array $old = [], int $waysAt = 1): array
     {
         [$found, $waits, $isATable] = [$import->found, $import->state === ConnectImport::LOOKED, ! Format::isAStatement($import->format)];
         [$mayRead, $maySay] = [WhoSees::whatItIsAbout($reader, $import), WhoSees::maySayWhatItIs($reader, $import)];
@@ -58,7 +62,7 @@ final readonly class OneFile
             ...Brief::of($import, $mayRead),
             'is_statement' => ! $isATable, 'may_read' => $mayRead, 'digest' => $mayRead ? $import->looked_digest : null, 'kept_until' => $waits || $import->state === ConnectImport::STOPPED ? $import->kept_until : null, 'is_late' => $import->file_path !== null && $import->kept_until?->isPast() === true,
             'file_gone_at' => $import->file_gone_at, 'stopped_at' => $found['stopped_at'] ?? null,
-            'undo' => $mayRead && in_array($import->state, self::MAY_GO, true) ? $this->undo($import) : null,
+            'undo' => $mayRead && in_array($import->state, self::MAY_GO, true) ? $this->undo($import, $waysAt) : null,
             'may' => [
                 'take' => $mayRead && $isThere && $import->looked_digest !== null && ($waits || $import->state === ConnectImport::STOPPED),
                 'let_go' => in_array($import->state, [ConnectImport::LOOKING, ConnectImport::LOOKED], true), 'explain' => $mayExplain, 'say' => $waits && $isThere && $maySay,
@@ -78,27 +82,33 @@ final readonly class OneFile
      * ما يذهب بالضغط، قبل أن يُضغط: ما بقي ممّا انقطع استرجاعُه، والطرقُ التي يكفي أيٌّ منها حيث لا يُسترجع هذا وحدَه، وكم في كلٍّ منها
      * ممّا لا خلافَ فيه، وكم وقع في فترةٍ أُقفلت. وحيث ذهب واحدٌ من ملفّاتها بغير هذا فالسؤالُ يُعاد من أوّله.
      *
-     * @return array{begun: bool, named: array<int, array{name: string, at: ?CarbonImmutable}>, rows: int, closed: int, through: ?string, ways: list<array{value: string, files: array<int, array{name: string, at: ?CarbonImmutable}>, sure: int, closed: int}>}
+     * @param  int  $at  أيُّ صفحةٍ من الطرق
+     * @return array{begun: bool, named: array<int, array{name: string, at: ?CarbonImmutable}>, rows: int, closed: int, through: ?string, what: 'line'|'movement', many: int, is_cut: bool, at: int, pages: int, ways: list<array{value: string, files: array<int, array{name: string, at: ?CarbonImmutable}>, stays: list<string>, sure: int, closed: int}>}
      */
-    private function undo(ConnectImport $import): array
+    private function undo(ConnectImport $import, int $at): array
     {
-        [$through, $source, $hasBegun, $its] = [ClosedPeriod::through($import), $import->source, Takes::hasBegunToGo($import), (int) $import->id];
+        [$through, $source, $hasBegun, $its, $dataset] = [ClosedPeriod::through($import), $import->source, Takes::hasBegunToGo($import), (int) $import->id, (string) $import->dataset];
         $with = $hasBegun ? array_values(array_map(intval(...), $import->done[Takes::WITH] ?? [])) : [];
         [$ways, $disputed] = [$import->found['ways'] ?? [], $import->found['alike'] ?? []];
-        $ids = array_values(array_unique(array_merge($with, ...$ways)));
+        $asked = array_values(array_unique(array_merge([], ...$ways)));
         $files = [];
-        foreach ($ids === [] ? [] : ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKey($ids)->whereIn('state', self::MAY_GO)->orderBy('id')->get() as $one) $files[(int) $one->id] = ['name' => (string) $one->file_name, 'at' => $one->taken_at?->toImmutable()];
+        foreach ($with === [] && $asked === [] ? [] : ConnectImport::where('connect_source_id', $import->connect_source_id)->where('company_id', $import->company_id)->whereKey([...$with, ...$asked])->whereIn('state', self::MAY_GO)->orderBy('id')->get() as $one) $files[(int) $one->id] = ['name' => (string) $one->file_name, 'at' => $one->taken_at?->toImmutable()];
         $named = array_intersect_key($files, array_flip($with));
-        if (count(array_intersect_key($files, array_flip(array_merge([], ...$ways)))) !== count(array_unique(array_merge([], ...$ways)))) $ways = [];
+        if (array_diff($asked, array_keys($files)) !== []) $ways = [];
 
-        $none = ['rows' => 0, 'sure' => 0, 'closed' => 0];
-        $all = $source === null || ($through === null && ! $hasBegun) ? $none : $this->stands->leaving($source, [$its, ...$with], [$its, ...array_keys($named)], [], $through);
+        // ولا يُعدّ إلا ما يُقال: كلُّ عدٍّ يمرّ على الملفّ كلِّه
+        $count = fn (array $gone, array $of, array $but, ?string $upTo): int => $source === null || $dataset === '' ? 0 : $this->stands->leaving($source, $dataset, $gone, $of, $but, $upTo);
+        [$all, $left, $pages] = [[$its, ...$with], [$its, ...array_keys($named)], max(1, (int) ceil(count($ways) / self::WAYS_AT_ONCE))];
+        $at = max(1, min($at, $pages));
 
-        return ['begun' => $hasBegun, 'named' => $named, 'rows' => $all['rows'], 'closed' => $all['closed'], 'through' => $through, 'ways' => array_map(function (array $way) use ($source, $its, $with, $files, $disputed, $through, $none): array {
-            $goes = $source === null ? $none : $this->stands->leaving($source, [$its, ...$with, ...$way], $way, $disputed, $through);
-
-            return ['value' => implode(',', $way), 'files' => array_intersect_key($files, array_flip($way)), 'sure' => $goes['sure'], 'closed' => $goes['closed']];
-        }, $ways)];
+        return [
+            'begun' => $hasBegun, 'named' => $named, 'rows' => $hasBegun ? $count($all, $left, [], null) : 0, 'closed' => $through === null ? 0 : $count($all, $left, [], $through), 'through' => $through,
+            'what' => $dataset === 'movements' ? 'movement' : 'line', 'many' => count($ways), 'is_cut' => $ways !== [] && ($import->found['ways_cut'] ?? false), 'at' => $at, 'pages' => $pages,
+            'ways' => array_map(static fn (array $way): array => [
+                'value' => implode(',', $way), 'files' => array_intersect_key($files, array_flip($way)), 'stays' => array_values(array_column(array_diff_key(array_intersect_key($files, array_flip($asked)), array_flip($way)), 'name')),
+                'sure' => $count([...$all, ...$way], $way, $disputed, null), 'closed' => $through === null ? 0 : $count([...$all, ...$way], $way, [], $through),
+            ], array_slice($ways, ($at - 1) * self::WAYS_AT_ONCE, self::WAYS_AT_ONCE)),
+        ];
     }
 
     /**

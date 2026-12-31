@@ -94,7 +94,7 @@ class WhatGoesIsSaidBeforeItGoesTest extends TestCase
         $isBroken = false;
         $before = DB::table('fabric_movements')->whereNull('gone_at')->count();
         // حركةٌ من المتشابهتين ذهبت مع الأوّل، وبقيت أختُها واثنتان من الثاني وحدَه
-        $this->page($whole)->assertSeeInOrder(['بدأ الاسترجاع ولم يكتمل. إن تابعته أُزيل ما بقي: 3 أسطر، من هذا الملف ومن:', 'second.csv', 'يجب إحضارها مرة أخرى', 'أكمل الاسترجاع'])
+        $this->page($whole)->assertSeeInOrder(['بدأ الاسترجاع ولم يكتمل. إن تابعته أُزيل ما بقي: 3 حركات، من هذا الملف ومن:', 'second.csv', 'يجب إحضارها مرة أخرى', 'أكمل الاسترجاع'])
             ->assertDontSee('first.csv')->assertDontSee('name="with[]"', false);
         self::assertSame(ConnectImport::UNDONE, $this->undoFile($whole->refresh())->state);
         self::assertSame(3, $before - DB::table('fabric_movements')->whereNull('gone_at')->count());
@@ -110,7 +110,7 @@ class WhatGoesIsSaidBeforeItGoesTest extends TestCase
         $this->closed();
         self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole));
         // لم يبقَ من الكشف وحدَه إلا الثانية: الأولى يقولها غيرُه
-        $this->page($whole)->assertSeeInOrder(['في فترة أُقفلت دفاترها حتى', '2026-03-31', 'سطر واحد', 'second.csv', 'مما لا خلاف فيه: سطران', 'في الفترة المقفلة منه: سطر واحد']);
+        $this->page($whole)->assertSeeInOrder(['في فترة أُقفلت دفاترها حتى', '2026-03-31', 'حركة واحدة', 'second.csv', 'مما لا خلاف فيه: حركتان', 'في الفترة المقفلة منه: حركة واحدة']);
 
         self::assertSame(ConnectImport::UNDONE, $this->undoFile($whole->refresh(), with: [(int) $second->id])->state);
         $said = AuditEntry::query()->where('action', Takes::AUDIT_UNDONE)->get()->map(static fn (AuditEntry $one): array => (array) $one->after)->keyBy('import');
@@ -159,9 +159,79 @@ class WhatGoesIsSaidBeforeItGoesTest extends TestCase
         $this->actingAs($keeper)->get($closing)->assertOk()->assertSee('ملفٌّ من مصدرٍ لا تراه')->assertDontSee('matched.csv');
 
         // وأُقفل من جديدٍ بعد ذلك: وُقّع عليه كما صار
-        DB::table(PeriodLock::TABLE)->update(['state' => 'reopened']);
+        DB::table(PeriodLock::TABLE)->update(['state' => 'reopened', 'reopened_at' => now(), 'reopened_by' => $this->owner->id]);
         $this->travel(1)->minutes();
         $this->closed();
         $this->actingAs($this->owner)->get($closing)->assertOk()->assertDontSee('matched.csv');
+    }
+
+    /** ستّةَ عشرَ ملفّاً يكفي أن يبقى أيٌّ منها: تُقال أعدادُها، وتُبلغ كلُّها صفحةً بعد صفحة، ويبقى أقدمُها إن أُريد */
+    #[Test]
+    public function more_ways_than_a_page_holds_are_counted_and_all_of_them_can_be_reached(): void
+    {
+        $whole = $this->in('whole.csv', "Date,Description,Amount,Balance\n2026-03-02,Invented payment,20.500,120.500\n2026-03-02,Invented payment,20.500,141.000\n");
+        $ids = [];
+        for ($at = 1; $at <= 16; $at++) $ids[] = (int) $this->in("part{$at}.csv", self::HEAD . "2026-03-02,Invented payment,20.500\n2026-03-" . ($at + 10) . ",Rent,-{$at}.000\n")->id;
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+
+        $kept = [];
+        $first = $this->page($whole)->assertSee('الاختيارات 16')->assertSee('بقية الاختيارات')->assertSee('يبقى <bdi>part16.csv</bdi>', false)->assertDontSee('الطرق أكثر من أن تُعرض');
+        $second = $this->get(route('sources.files.show', ['file' => $whole->id, 'ways' => 2]))->assertOk()->assertSee('السابقة')->assertDontSee('بقية الاختيارات');
+        foreach ([[$first, 12], [$second, 4]] as [$page, $many]) {
+            preg_match_all('/type="radio" name="with\[\]" value="([\d,]+)"/', (string) $page->getContent(), $found);
+            self::assertCount($many, $found[1]);
+            foreach ($found[1] as $one) $kept = [...$kept, ...array_diff($ids, array_map(intval(...), explode(',', $one)))];
+        }
+        self::assertEqualsCanonicalizing($ids, $kept);
+
+        $this->confirmed();
+        $this->post(route('sources.files.undo', $whole->id), ['why' => 'The wrong files.', 'with' => [implode(',', array_slice($ids, 1))]])->assertSessionHasNoErrors();
+        app(Takes::class)->carryOn((int) $whole->id, 600);
+        self::assertSame([$ids[0]], ConnectImport::query()->where('state', ConnectImport::TAKEN)->pluck('id')->map(intval(...))->all());
+    }
+
+    /** طرقٌ أكثرُ من أن تُحسب: يُقال ذلك، ولكلِّ ملفٍّ طريقٌ يبقى فيها */
+    #[Test]
+    public function where_the_ways_are_too_many_to_find_it_is_said_and_every_file_can_still_be_kept(): void
+    {
+        $double = "Date,Description,Amount,Balance\n";
+        for ($at = 1, $balance = 0; $at <= 4; $at++) foreach ([1, 2] as $_) $double .= "2026-03-0{$at},Gift {$at},{$at}.000," . ($balance += $at) . ".000\n";
+        $whole = $this->in('whole.csv', $double);
+        $ids = [];
+        // أربعةُ أيّامٍ في كلٍّ منها أربعةُ ملفّات: 256 طريقاً
+        for ($at = 1; $at <= 4; $at++) for ($nth = 1; $nth <= 4; $nth++) $ids[] = (int) $this->in("day{$at}-{$nth}.csv", self::HEAD . "2026-03-0{$at},Gift {$at},{$at}.000\n2026-03-" . ($at * 4 + $nth + 5) . ",Rent {$nth},-{$nth}.000\n")->id;
+        self::assertRefused('others_say_one_like_it', fn () => $this->undoFile($whole->refresh()));
+
+        self::assertTrue($whole->refresh()->found['ways_cut']);
+        $this->page($whole)->assertSee('الطرق أكثر من أن تُعرض كلها');
+        foreach ($ids as $id) {
+            $keeps = array_values(array_filter($whole->found['ways'], static fn (array $one): bool => ! in_array($id, $one, true)));
+            self::assertNotSame([], $keeps, "{$id}");
+            self::assertTrue(app(Takes::class)->together($whole)->isEnough($keeps[0]));
+        }
+    }
+
+    /** في الكشف رصيدٌ مع حركاته: لا يُعدّ حركةً، لا على الشاشة ولا في السجلّ */
+    #[Test]
+    public function the_balance_of_a_statement_is_not_counted_with_its_movements(): void
+    {
+        $import = $this->in('march.sta', ":20:ONE\n:25:KW00INVENTED\n:28C:1/1\n:60F:C260301KWD100,000\n:61:2603020302C20,500NTRFONE\n:86:Invented payment\n:62F:C260331KWD120,500\n-\n");
+        self::assertGreaterThan(0, DB::table('connect_import_rows')->where('connect_import_id', $import->id)->where('dataset', '<>', 'movements')->count());
+        $this->closed();
+        $this->page($import)->assertSeeInOrder(['في فترة أُقفلت دفاترها حتى', 'حركة واحدة']);
+        $this->undoFile($import);
+        self::assertSame(1, AuditEntry::query()->where('action', Takes::AUDIT_UNDONE)->sole()->after['closed_rows']);
+    }
+
+    /** أكثرُ ممّا يُعرض: يُقال كم غيرُه */
+    #[Test]
+    public function the_closing_page_says_how_many_more_changed_than_it_shows(): void
+    {
+        $this->closed();
+        $import = $this->in('one.csv', self::HEAD . "2026-03-04,Rent,-1.000\n");
+        $its = ['through' => '2026-03-31', 'rows' => 1, 'matched' => 1, 'first' => '2026-03-04', 'last' => '2026-03-04', 'at' => now('UTC')->format('Y-m-d H:i:s.u')];
+        for ($at = 1; $at <= 23; $at++) $import->replicate()->fill(['file_name' => "copy{$at}.csv", 'state' => ConnectImport::UNDONE, 'taken_key' => null, 'found' => ['closed' => $its]])->save();
+        $page = $this->actingAs($this->owner)->get(route('closing.index', ['company' => $this->ours->id]))->assertOk()->assertSee('copy23.csv')->assertDontSee('copy3.csv')->assertSee('وغيرُها: 3 ملفات');
+        self::assertSame(20, substr_count((string) $page->getContent(), 'الحركاتُ المطابَقة'));
     }
 }

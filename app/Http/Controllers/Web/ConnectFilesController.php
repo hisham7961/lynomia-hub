@@ -99,7 +99,7 @@ class ConnectFilesController extends Controller
         $import = $this->find($r, $file);
         $old = (array) $r->old();
 
-        return view('sources.files.show', ['f' => $one->of($import, $r->user(), $r->boolean('columns'), $old), 'company' => (string) $import->company_id, 'source' => $import->source, 'old' => $old, 'kinds' => ListOfFiles::kinds()]);
+        return view('sources.files.show', ['f' => $one->of($import, $r->user(), $r->boolean('columns'), $old, $r->integer('ways', 1)), 'company' => (string) $import->company_id, 'source' => $import->source, 'old' => $old, 'kinds' => ListOfFiles::kinds()]);
     }
 
     /** نوعٌ آخر، أو سطرٌ آخرُ للعناوين، أو الحسابُ المقصود، أو ما لا يذكره الجدول */
@@ -159,7 +159,7 @@ class ConnectFilesController extends Controller
     {
         $import = $this->find($r, $file);
         if ($stop = self::whoIsThere($r, $import)) return $stop;
-        $said = $r->validate(['why' => ['nullable', 'string', 'max:500'], 'with' => ['nullable', 'array', 'max:200'], 'with.*' => ['regex:/^\d{1,18}(,\d{1,18}){0,199}$/']], [], ['why' => 'السبب']);
+        $said = $r->validate(['why' => ['nullable', 'string', 'max:500'], 'with' => ['nullable', 'array', 'max:200'], 'with.*' => ['regex:/^\d{1,18}(,\d{1,18}){0,1999}$/']], [], ['why' => 'السبب']);
 
         return $this->with($import, 'why', function (ConnectImport $import) use ($r, $said): ConnectImport|RedirectResponse {
             $import = $this->imports->now($this->imports->undo($import, $r->user(), $said['why'] ?? null, $with = array_map(intval(...), array_filter(explode(',', implode(',', $said['with'] ?? []))))));
