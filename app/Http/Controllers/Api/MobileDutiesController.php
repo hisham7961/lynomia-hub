@@ -58,7 +58,8 @@ class MobileDutiesController extends MobileWorkflowController
         $duty = fn (array $d) => ['state_label' => DutyJudge::STATES[$d['state']]] + $name($d);
 
         return $this->ok(['companies' => self::pairs($companies), 'company' => $company, 'sections' => array_keys(DutyScreen::tabs($u, $company)), 'states' => self::pairs(DutyJudge::STATES), 'counts' => (object) $s['counts'],
-            'week' => array_map(fn (array $w) => array_diff_key($name($w), ['url' => 1, 'do' => 1, 'rank' => 1]), $s['week']), 'items' => array_map($duty, array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
+            // مواعيدُ الملف القانوني في `ops/law`: لا سجلَّ امتثالٍ وراءها يُفتح من هنا
+            'week' => array_map(fn (array $w) => array_diff_key($name($w), ['url' => 1, 'do' => 1, 'rank' => 1]), array_values(array_filter($s['week'], fn (array $w) => $w['kind'] !== 'law'))), 'items' => array_map($duty, array_slice($rows, ($page - 1) * self::PER, self::PER)), 'count' => count($rows), 'page' => $page,
             'pages' => max(1, (int) ceil(count($rows) / self::PER)), 'risks' => array_map($name, array_slice($s['risks'], 0, self::PER)), 'risks_count' => count($s['risks']), 'exposure' => ['known' => (object) $s['totals']['known'], 'unknown' => $s['totals']['unknown']],
             'followup' => DutyBook::companies($u, [$company]) === [] ? null : MobileOperationsController::followUpShape((new DutyFollowUp())->state($u, $company), $company)]);
     }

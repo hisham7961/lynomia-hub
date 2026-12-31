@@ -41,7 +41,7 @@ final class FactBook
         self::refuse($to !== null && (! FactShape::isDay($to) || $to < $from), 'to', 'النهايةُ قبل البداية.');
         self::refuse($correction && blank($reason), 'reason', 'اكتب ما الخطأ الذي تصحّحه.');
         $source = FactSource::read($by, $of, $said['source'] ?? null) + ['source_note' => hub_fit(trim((string) ($said['note'] ?? '')) ?: null, 500)];
-        self::references($by, $of, $value);
+        self::references($by, $of, $value, $follows);
 
         return self::alone($of, function () use ($by, $of, $key, $value, $from, $to, $source, $follows, $correction, $reason) {
             $all = self::rows($of, $key);
@@ -164,7 +164,7 @@ final class FactBook
 
     public static function find(LegalEntity|Company $of, string $id, bool $private): LegalEntityFact
     {
-        return self::readable(self::about($of), $private)->findOr($id, fn () => abort(404));
+        return self::readable(self::about($of), $private)->findOr($id, fn () => abort(404, EntityScope::GONE));
     }
 
     /** صفوفُه كلُّها */
@@ -290,11 +290,12 @@ final class FactBook
         self::refuse($over !== null, 'value.percentage', 'يصير مجموعُ الفئة ' . ($over['total'] ?? '') . '٪ في ' . ($over['day'] ?? '') . '. صحّح حصّةَ غيره أو أنهِها أولاً.');
     }
 
-    /** ما تشير إليه القيمةُ يصله كاتبُها، ولا يملك الكيانُ نفسَه @param array<string, string> $value */
-    private static function references(User $by, LegalEntity|Company $of, array $value): void
+    /** ما تشير إليه القيمةُ يصله كاتبُها، أو كان في الصفِّ الذي تتبعه. ولا يملك الكيانُ نفسَه @param array<string, string> $value */
+    private static function references(User $by, LegalEntity|Company $of, array $value, ?string $follows): void
     {
         $id = $value['holder_entity_id'] ?? null;
-        self::refuse($id !== null && ($id === (string) $of->getKey() || ! EntityScope::reaches($by, $id)), 'value.holder_entity_id', 'اختر كياناً آخر ممّا تصل إليه.');
+        if ($id === null || ($follows !== null && $id === (self::about($of)->whereKey($follows)->orderBy('id')->get()->get(0)?->said()['holder_entity_id'] ?? null))) return;
+        self::refuse($id === (string) $of->getKey() || ! EntityScope::reaches($by, $id), 'value.holder_entity_id', 'اختر كياناً آخر ممّا تصل إليه.');
     }
 
     /** أفي الملفّ في ذلك الوقت ما يقول الشخصُ إنه ليس له؟ وما خُصَّ بمكانٍ لا يُقارن @param array<string, string> $value */

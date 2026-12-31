@@ -42,13 +42,13 @@ final class SpendPaper
      * ما يقوله المستندُ الآن، لا يومَ رُبط. و`why`: لماذا لا يُحسب.
      *
      * @param  ?string  $currency  عملةٌ لا يُقبل غيرُها
-     * @return array{state: string, why: ?string, doc: ?array{label: string, url: ?string}, day: ?string, currency: ?string, paid: ?string, owed: ?string}
+     * @return array{state: string, why: ?string, doc: ?array{id: string, label: string, url: ?string}, day: ?string, currency: ?string, paid: ?string, owed: ?string}
      */
     public static function read(?FinDocument $d, string $company, ?string $currency = null): array
     {
         $none = ['day' => null, 'currency' => null, 'paid' => null, 'owed' => null];
         if ($d === null) return ['state' => 'unseen', 'why' => 'مستندٌ لا يظهر لحسابك، فلا يدخل مبلغُه في المجموع.', 'doc' => null] + $none;
-        $doc = ['label' => (string) $d->doc_no, 'url' => $d->trashed() ? null : route('m.show', ['fin', $d->id])];
+        $doc = ['id' => (string) $d->id, 'label' => (string) $d->doc_no, 'url' => $d->trashed() ? null : route('m.show', ['fin', $d->id])];
         $day = $d->date?->toDateString();
         $why = self::unfit($d, $company, $currency);
         if ($why !== null) return ['state' => 'void', 'why' => $why . ' فلا يُحسب.', 'doc' => $doc, 'day' => $day] + $none;

@@ -12,5 +12,5 @@
     @if ($p['more'])<p>وتبعه: {{ $all($p['more']) }}</p>@endif
     @if ($p['drafts'])<p>ردٌّ لم يُرسل بعد: {{ $all($p['drafts']) }}</p>@endif
     @if ($p['about'])<p>هي ردٌّ على: {{ $all($p['about']) }}</p>@endif
-    @if ($p['reply'] && ! $p['drafts'])<div class="wq-do"><a class="btn p" href="{{ $p['reply'] }}">{{ $p['in'] ? 'اكتب ردَّنا' : 'سجّل ردَّ الجهة' }}</a></div>@endif</section>
+    @if ($p['reply'] && ! $p['drafts'])<div class="wq-do"><a class="btn p" href="{{ route('m.create', ['letters'] + $p['reply']) }}">{{ $p['in'] ? 'اكتب ردَّنا' : 'سجّل ردَّ الجهة' }}</a></div>@endif</section>
 @endif

@@ -78,6 +78,23 @@ final class EntityPage
         return $out;
     }
 
+    /** من يصل إليه: بمنحةٍ باسمه أو من شركته، ومن يُعطى @return array<string, mixed> */
+    public static function access(User $u, LegalEntity $e): array
+    {
+        $g = $e->grants()->with('user')->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        return ['grants' => $g, 'who' => self::people([...$g->pluck('granted_by'), ...$g->pluck('revoked_by')]), 'through' => GrantDesk::throughCompanies($e), 'receivers' => GrantDesk::receivers($u, $e), 'mayPrivate' => EntityScope::seesPrivate($u, $e)];
+    }
+
+    /** @return array<string, string> شركاتٌ يكتب ملفَّها ولا كيانَ لها بعد */
+    public static function linkable(User $u, LegalEntity $e): array
+    {
+        if ($e->status === 'dissolved' || ! EntityScope::mayWrite($u, $e) || ! hub_can($u, 'companies', EntityScope::WRITE)) return [];
+        $mine = EntityScope::companyIds($u);
+
+        return self::companyNames($u, collect(array_diff($mine, LegalEntityCompany::whereIn('live_key', $mine)->orderBy('id')->pluck('live_key')->all())));
+    }
+
     /** ما كُتب في الملفّ ومن كتبه، والأحدثُ أولاً @return list<array<string, mixed>> */
     public static function log(User $u, LegalEntity|Company $of, bool $private): array
     {

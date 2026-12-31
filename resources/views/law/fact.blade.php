@@ -4,10 +4,7 @@
 @php
     use App\Support\Law\Facts\{FactKey, FactShape};
     $at = ['of' => $of, 'id' => $x->getKey()]; $post = route('law.fact.save', $at); $back = route($of === 'entity' ? 'law.entity' : 'law.company', $x->getKey()) . '#' . ($row?->subject() ?? $key);
-    $writes = in_array($do, ['new', 'change', 'correct'], true); $v = fn (string $f) => old("value.$f", $said[$f] ?? null);
-    // التصحيحُ يبدأ من أيّام الصفِّ نفسِها، والتغييرُ يومُه جديد
-    $from = $do === 'correct' ? $row->from() : ($do === 'new' && $row ? $row->from() : null); $until = $do === 'correct' && $row->superseded_by_id === null ? $row->to() : null;
-    $ref = $do === 'correct' && $row->source_module && ! $src['hidden'] ? $row->source_module . ':' . $row->source_id : ($row ? null : hub_str(request()->query('source')));   // ومن جاء من صفحة محضرٍ يجده مختاراً
+    $v = fn (string $f) => old("value.$f", $said[$f] ?? null);
 @endphp
 <div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">🏛️</span><div><h2>{{ $kind['label'] }}</h2><p>{{ $name }}</p></div><div class="spacer"></div><a class="btn ghost" href="{{ $back }}">عُد إلى الملفّ</a></div>
 
@@ -31,7 +28,7 @@
         <label>{{ $do === 'change' ? 'من أيِّ يومٍ تغيّرت؟' : 'من يوم' }}<input class="inp mono" type="date" name="from" id="f-from" value="{{ old('from', $from) }}" required></label>
         <label>إلى يوم، إن انتهت<input class="inp mono" type="date" name="to" id="f-to" value="{{ old('to', $until) }}"></label>
         @if ($sources)<label>المصدر في النظام<select class="inp" name="source" id="f-source"><option value="">بلا سجلّ</option>@foreach ($sources as $g => $rows)<optgroup label="{{ $g }}">@foreach ($rows as $k => $o)<option value="{{ $k }}" @selected(old('source', $ref) === $k)>{{ $o }}</option>@endforeach</optgroup>@endforeach</select></label>@endif
-        <label class="wide">من أين عُرفت؟<input class="inp" name="note" id="f-note" maxlength="500" value="{{ old('note', $do === 'correct' ? $row->source_note : null) }}" placeholder="مثل: قالها فلان في اجتماع يوم كذا، أو البند 4 من العقد"></label>
+        <label class="wide">من أين عُرفت؟<input class="inp" name="note" id="f-note" maxlength="500" value="{{ old('note', $note) }}" placeholder="مثل: قالها فلان في اجتماع يوم كذا، أو البند 4 من العقد"></label>
         @if ($do === 'correct')<label class="wide">ما الخطأ الذي تصحّحه؟<input class="inp" name="reason" id="f-reason" maxlength="500" value="{{ old('reason') }}" required></label>@endif
         @if (($kind['by'] ?? '') === FactKey::PAPER)<p class="wq-nil wide">ما كُتب بلا وثيقةٍ يبقى في «ما لا نعرفه» حتى تُربط وثيقتُه.</p>@endif
 @elseif ($do === 'end')

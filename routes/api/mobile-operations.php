@@ -11,6 +11,7 @@
 use App\Http\Controllers\Api\MobileBooksController as Books;
 use App\Http\Controllers\Api\MobileCommerceController as Commerce;
 use App\Http\Controllers\Api\MobileDutiesController as Duties;
+use App\Http\Controllers\Api\MobileLawController as Law;
 use App\Http\Controllers\Api\MobileOperationsController as Ops;
 use App\Http\Controllers\Api\MobileReportCenterController as Reports;
 use App\Http\Controllers\Api\MobileWorkforceController as Workforce;
@@ -65,6 +66,29 @@ use Illuminate\Support\Facades\Route;
     Route::post('ops/continuity/{id}/exercises', [Duties::class, 'exercise'])->name('mobile.ops.continuity.exercise');
     Route::post('ops/{what}/followup', [Duties::class, 'followUp'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup');
     Route::post('ops/{what}/followup/reject', [Duties::class, 'followUpReject'])->whereIn('what', ['compliance', 'continuity'])->name('mobile.ops.duties.followup_reject');
+    // الملفُّ القانوني: الكيانُ وحقائقُه ومن يصل إليه، وما فوق حقول القضية والمحضر والمراسلة، وسريةُ الورقة
+    Route::prefix('ops/law')->name('mobile.ops.law')->whereUuid('id')->group(function () {
+        Route::get('/', [Law::class, 'overview']);
+        Route::get('entities/new', [Law::class, 'fresh'])->name('.new');
+        Route::post('entities', [Law::class, 'start'])->name('.start');
+        Route::get('entities/{id}', [Law::class, 'entity'])->name('.entity');
+        Route::post('entities/{id}', [Law::class, 'act'])->name('.act');
+        Route::get('entities/{id}/edit', [Law::class, 'identity'])->name('.edit');
+        Route::get('entities/{id}/access', [Law::class, 'accessTo'])->name('.access');
+        Route::get('companies/{id}', [Law::class, 'company'])->name('.company');
+        Route::whereIn('of', ['entities', 'companies'])->group(function () {
+            Route::get('{of}/{id}/log', [Law::class, 'log'])->name('.log');
+            Route::get('{of}/{id}/fact', [Law::class, 'factForm'])->name('.fact');
+            Route::post('{of}/{id}/fact', [Law::class, 'fact'])->name('.fact.save');
+        });
+        Route::get('cases/{id}', [Law::class, 'lawsuit'])->name('.case');
+        Route::post('cases/{id}/cost', [Law::class, 'cost'])->name('.case.cost');
+        Route::get('acts/{id}', [Law::class, 'minute'])->name('.minute');
+        Route::post('acts/{id}', [Law::class, 'decide'])->name('.minute.act');
+        Route::get('letters/{id}', [Law::class, 'letter'])->name('.letter');
+        Route::get('papers/{of}/{id}', [Law::class, 'paper'])->whereIn('of', ['document', 'attachment'])->name('.paper');
+        Route::post('papers/{of}/{id}', [Law::class, 'hold'])->whereIn('of', ['document', 'attachment'])->name('.paper.act');
+    });
     // الموظفون الرقميون: قراءةٌ وإيقافٌ، وقبولُ الناتج أو إعادتُه
     Route::get('ops/workforce', [Workforce::class, 'overview'])->name('mobile.ops.workforce');
     Route::get('ops/workforce/tasks/{task}', [Workforce::class, 'task'])->name('mobile.ops.workforce.task');

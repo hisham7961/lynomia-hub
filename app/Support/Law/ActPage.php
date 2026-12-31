@@ -27,7 +27,7 @@ final class ActPage
         $e = $a->status === GovernanceAct::APPROVED && isset(self::CHANGES[$a->kind]) ? EntityScope::forCompany($u, (string) $a->company_id) : null;
 
         return ['draft' => $draft, 'blind' => ! ActDesk::readsAll($u, $a), 'lacks' => $draft ? ActDesk::lacks($a) : [], 'mayAsk' => $ask === null, 'rests' => $rests,
-            'paper' => $paper['doc'] === null ? null : ['label' => $opens ? (string) $paper['doc']->name : null, 'url' => $opens && ! $paper['doc']->trashed() ? route('m.show', ['files', $paper['doc']->id]) : null],
+            'paper' => $paper['doc'] === null ? null : ['id' => $there = $opens && ! $paper['doc']->trashed() ? (string) $paper['doc']->id : null, 'label' => $opens ? (string) $paper['doc']->name : null, 'url' => $there === null ? null : route('m.show', ['files', $there])],
             // بعد الاعتماد: أبقيت الورقةُ التي اعتُمد عليها كما كانت؟
             'moved' => $a->approved_paper === null || hub_field_mode($u, 'acts', 'documentId') === 'hide' ? null : ($paper['why'] ?? ($paper['print'] === $a->approved_paper ? null : 'تغيّرت ملفاتُها بعد الاعتماد')),
             'approved' => $a->approved_at === null ? null : ['by' => $people[$a->approved_by] ?? null, 'on' => $a->approved_at->toDateString()],
@@ -35,7 +35,7 @@ final class ActPage
             'waits' => $now === null ? null : ['cancels' => $now['to'] === GovernanceAct::CANCELLED, 'by' => $people[$now['ap']->requested_by] ?? null, 'on' => $now['ap']->created_at?->toDateString(), 'why' => $now['to'] === GovernanceAct::CANCELLED ? $a->cancel_reason : null,
                 'stale' => $now['stale'], 'noApprove' => ActDesk::whyNotApprove($u, $a, $now['ap']), 'noReject' => ActDesk::whyNotReject($u, $now['ap']), 'seen' => ActDesk::seen($a)],
             'refused' => $no === null ? null : ['by' => $people[$no->decided_by] ?? null, 'on' => $no->decided_at?->toDateString(), 'why' => $no->decision_note],
-            'writes' => $e === null || ! EntityScope::mayWrite($u, $e) || ! EntityScope::seesPrivate($u, $e) ? null : ['label' => $a->kind, 'url' => route('law.fact', ['of' => 'entity', 'id' => $e->id, 'key' => self::CHANGES[$a->kind], 'source' => GovernanceAct::MODULE . ':' . $a->id])],
+            'writes' => $e === null || ! EntityScope::mayWrite($u, $e) || ! EntityScope::seesPrivate($u, $e) ? null : ['label' => $a->kind, 'entity' => (string) $e->id, 'key' => self::CHANGES[$a->kind], 'url' => route('law.fact', ['of' => 'entity', 'id' => $e->id, 'key' => self::CHANGES[$a->kind], 'source' => GovernanceAct::MODULE . ':' . $a->id])],
             'dividend' => ! $a->isDividend() || $a->status === GovernanceAct::CANCELLED ? null : (Dividends::sees($u) ? Dividends::of($u, $a) : ['hidden' => true]),
             'mayWrite' => $pays, 'mayPay' => $pays && $paper['why'] === null, 'documents' => $pays && $paper['why'] === null ? Dividends::documents($u, $a) : []];
     }

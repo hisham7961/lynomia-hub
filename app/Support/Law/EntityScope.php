@@ -31,6 +31,9 @@ final class EntityScope
 
     public const GRANT = 'lawGrant';
 
+    /** ما يُقال عمّا لا يصله: لا يُفرَّق بين غيابه ومنعه */
+    public const GONE = 'السجل غير موجود أو خارج نطاقك';
+
     /** ما بدأ من صفحة الشركة يتبع حجبَ حقله فيها: عمودُ الكيان ⇒ حقلُ `companies` */
     private const LIKE = ['name_ar' => 'nameAr', 'name_en' => 'nameEn', 'country' => 'country', 'form' => 'type', 'registration_no' => 'regNo', 'tax_no' => 'taxNo', 'currency' => 'currency', 'formed_on' => 'founded'];
 
@@ -70,6 +73,12 @@ final class EntityScope
         return Company::whereIn('id', CompanyFeatures::onlyEnabled(self::FEATURE, $mine))->orderBy('id')->pluck('id')->map('strval')->all();
     }
 
+    /** ما يقرأ الخاصَّ من ملفِّه منها @param list<string>|null $only @return list<string> */
+    public static function privateCompanyIds(?User $u, ?array $only = null): array
+    {
+        return $u !== null && hub_can($u, 'companies', self::PRIVATE) ? self::companyIds($u, $only) : [];
+    }
+
     /** الكياناتُ التي يصلها، شرطاً في الاستعلام */
     public static function query(?User $u)
     {
@@ -98,7 +107,7 @@ final class EntityScope
     /** الكيانُ لمن يصله، أو ٤٠٤ بلا فرقٍ بين غيابه ومنعه */
     public static function find(?User $u, string $entityId): LegalEntity
     {
-        return self::query($u)->findOr($entityId, fn () => abort(404));
+        return self::query($u)->findOr($entityId, fn () => abort(404, self::GONE));
     }
 
     /**
@@ -137,6 +146,12 @@ final class EntityScope
     public static function mayWrite(?User $u, LegalEntity $e): bool
     {
         return ! self::isQueued($u) && self::within($u, self::WRITE, 'write')->whereKey($e->id)->exists();
+    }
+
+    /** @return list<string> الكياناتُ التي يكتب فيها */
+    public static function writableIds(?User $u): array
+    {
+        return self::isQueued($u) ? [] : self::within($u, self::WRITE, 'write')->orderBy('id')->pluck('id')->map('strval')->all();
     }
 
     /** من تمرُّ تعديلاتُه على الشركات بالموافقات لا يكتب الملفَّ: لا طابورَ له، فلا يُلتفّ به على القاعدة */
@@ -205,7 +220,7 @@ final class EntityScope
     /** الشركةُ لمن يقرأ ملفَّها، أو ٤٠٤ */
     public static function company(?User $u, string $companyId): Company
     {
-        abort_if(self::companyIds($u, [$companyId]) === [], 404);
+        abort_if(self::companyIds($u, [$companyId]) === [], 404, self::GONE);
 
         return Company::findOrFail($companyId);
     }

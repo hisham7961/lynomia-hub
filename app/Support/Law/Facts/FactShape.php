@@ -92,6 +92,12 @@ final class FactShape
         return $d === null ? '' : (string) $d->strippedOfTrailingZeros();
     }
 
+    /** يومٌ مضى يُقرأ الملفُّ فيه، وإلا فاليوم */
+    public static function day(string $asked): string
+    {
+        return self::isDay($asked) && $asked < today()->toDateString() ? $asked : today()->toDateString();
+    }
+
     public static function isDay(?string $v): bool
     {
         return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', (string) $v, $m) === 1 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) && $m[1] >= '1700';

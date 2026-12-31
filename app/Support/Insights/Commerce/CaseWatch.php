@@ -52,7 +52,7 @@ abstract class CaseWatch
         $open = $this->open($companyId);
         if (Company::query()->find($companyId) === null || ! $this->watched($companyId)) {
             foreach (array_keys($open) as $key) AlertEngine::settle($this->key($companyId, $key));
-            ProposalService::withdrawAction($this->kind(), $companyId);
+            if ($this->followUp() !== null) ProposalService::withdrawAction($this->kind(), $companyId);
 
             return ['outcome' => 'off', 'open' => 0, 'raised' => 0, 'closed' => count($open)];
         }
@@ -82,14 +82,14 @@ abstract class CaseWatch
             $open[$key] = true;
         }
         $follow = $this->followUp();
-        $follow->recovered($companyId, $c['still']);
-        $follow->propose($companyId);
+        $follow?->recovered($companyId, $c['still']);
+        $follow?->propose($companyId);
 
         return ['outcome' => 'ok', 'open' => count($open), 'raised' => $raised, 'closed' => $closed];
     }
 
-    /** اقتراحُ المهمّة الذي يتبع هذا الراصد */
-    protected function followUp(): CaseFollowUp
+    /** اقتراحُ المهمّة الذي يتبع هذا الراصد، أو null لما لا تُقترح له مهمّة */
+    protected function followUp(): ?CaseFollowUp
     {
         return CaseFollowUp::of($this);
     }

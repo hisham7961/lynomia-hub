@@ -12,6 +12,7 @@ use App\Support\Ai\Brain\PhpVectorStore;
 use App\Support\Documents\Sealing\KeptFile;
 use App\Support\Insights\DataQuality;
 use App\Support\Law\EntityScope;
+use App\Support\Law\LawDates;
 use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\RecordCompany;
 use App\Support\Platform\SchemaCache;
@@ -54,6 +55,27 @@ final class Privilege
             && (bool) hub_read($module, $u)?->where('id', $recordId)->exists();
     }
 
+    /** الورقةُ لمن يقرّر سريتَها. وبلا إذنها لا بابَ، ولا يُقال إن كانت سرية */
+    public static function find(User $u, string $of, string $id): Document|Attachment
+    {
+        abort_unless(DocumentPolicy::opensPrivileged($u), 403, 'السريةُ المهنية لحامل إذنها');
+        if ($of === 'document') {
+            abort_unless(hub_can($u, Document::MODULE, 'v'), 403, 'لا تملك صلاحية على هذه الوحدة');
+
+            return hub_scope(Document::where('id', $id), Document::MODULE, $u)->firstOrFail();
+        }
+        $a = DocumentPolicy::find($id);
+        abort_unless(DocumentPolicy::listable($u, $a), 404, EntityScope::GONE);
+
+        return $a;
+    }
+
+    /** السجلُّ الذي عليه الورقة @return array{0: string, 1: string} */
+    public static function on(Document|Attachment $paper): array
+    {
+        return $paper instanceof Document ? [Document::MODULE, (string) $paper->id] : [(string) $paper->module, (string) $paper->record_id];
+    }
+
     /** يُوسم ما على سجلِّ شركةٍ مفعَّلة، أو سجلٍّ بلا شركةٍ حين تكون في شركاته شركةٌ مفعَّلة */
     public static function mayMark(?User $u, string $module, string $recordId): bool
     {
@@ -72,16 +94,21 @@ final class Privilege
     /** القضايا التي قد تكون الورقةُ عنها: قضايا شركةِ السجل التي يقرؤها @return array<string, string> */
     public static function cases(User $u, string $module, string $recordId): array
     {
-        $company = $module === LegalCase::MODULE ? null : RecordCompany::of($module, $recordId);
+        $company = $module === LegalCase::MODULE || ! self::namesCases($u) ? null : RecordCompany::of($module, $recordId);
 
         return $company === null ? [] : (hub_read(LegalCase::MODULE, $u)?->where('company_id', $company)->orderByDesc('created_at')->orderBy('id')->limit(200)->pluck('title', 'id')->all() ?? []);
+    }
+
+    private static function namesCases(User $u): bool
+    {
+        return hub_field_mode($u, LegalCase::MODULE, 'title') !== 'hide';
     }
 
     /**
      * ما يُعرض عند أوراق سجلّ لحامل إذنها: أيَسِمُ ويرفع، وما كُتب على كلِّ ورقةٍ موسومة. ولغيره لا شيء.
      *
      * @param iterable<int, Document|Attachment> $papers
-     * @return array{mark: bool, lift: bool, cases: array<string, string>, notes: array<string, array{by: string, on: string, why: string, case: ?string, same: array{at: list<array{name: string, url: string}>, unseen: int}}>}
+     * @return array{mark: bool, lift: bool, cases: array<string, string>, notes: array<string, array{by: string, on: string, why: string, case: ?string, same: array{at: list<array{module: string, id: string, name: string, url: string}>, unseen: int}}>}
      */
     public static function panel(?User $u, string $module, string $recordId, iterable $papers): array
     {
@@ -92,13 +119,13 @@ final class Privilege
 
         return ['mark' => $mark = self::mayMark($u, $module, $recordId), 'lift' => self::mayLift($u, $module, $recordId), 'cases' => $mark ? self::cases($u, $module, $recordId) : [],
             'notes' => $marked->mapWithKeys(fn ($p) => [(string) $p->id => ['by' => (string) ($names[$p->privileged_by] ?? 'شخصٌ غيرُ معروف'), 'on' => $p->privileged_at->format('Y-m-d'),
-                'why' => (string) $p->privilege_reason, 'case' => $about[$p->privileged_for_case_id] ?? null, 'same' => self::same($u, $p)]])->all()];
+                'why' => (string) $p->privilege_reason, 'case' => isset($about[$p->privileged_for_case_id]) ? (self::namesCases($u) ? (string) $about[$p->privileged_for_case_id] : LawDates::UNNAMED) : null, 'same' => self::same($u, $p)]])->all()];
     }
 
     /**
      * الملفُّ نفسُه مرفوعاً على سجلٍّ آخر بلا وسم، فيقرؤه هناك من لا يعرف بهذه. يُسمّى ما يقرؤه هذا الحساب، ويُعدّ الباقي.
      *
-     * @return array{at: list<array{name: string, url: string}>, unseen: int}
+     * @return array{at: list<array{module: string, id: string, name: string, url: string}>, unseen: int}
      */
     private static function same(User $u, Document|Attachment $paper): array
     {
@@ -109,7 +136,7 @@ final class Privilege
         foreach ($files->groupBy('module') as $m => $rows) {
             $m = (string) $m;
             $names = hub_read($m, $u)?->whereIn('id', $rows->pluck('record_id')->unique()->all())->orderBy('id')->pluck(hub_display_col($m), 'id') ?? collect();
-            foreach ($names as $id => $name) $at[$m . $id] = ['name' => hub_mod($m)['label'] . (hub_field_mode($u, $m, (string) hub_mod($m)['display']) === 'hide' ? '' : ': ' . $name), 'url' => route('m.show', [$m, $id]) . '#attachments'];
+            foreach ($names as $id => $name) $at[$m . $id] = ['module' => $m, 'id' => (string) $id, 'name' => hub_mod($m)['label'] . (hub_field_mode($u, $m, (string) hub_mod($m)['display']) === 'hide' ? '' : ': ' . $name), 'url' => route('m.show', [$m, $id]) . '#attachments'];
         }
 
         return ['at' => array_values($at), 'unseen' => $files->reject(fn ($f) => isset($at[$f->module . $f->record_id]))->count()];
@@ -273,12 +300,6 @@ final class Privilege
     }
 
     // ── داخلي ──
-
-    /** @return array{0: string, 1: string} السجلُّ الذي عليه الورقة */
-    private static function on(Document|Attachment $paper): array
-    {
-        return $paper instanceof Document ? [Document::MODULE, (string) $paper->id] : [(string) $paper->module, (string) $paper->record_id];
-    }
 
     /** الصفُّ مقفلاً وكما هو الآن */
     private static function locked(Document|Attachment $paper): Document|Attachment

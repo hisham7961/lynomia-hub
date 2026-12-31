@@ -30,13 +30,11 @@ final class LetterPage
             'reply' => $waits && hub_can($u, LegalLetter::MODULE, 'a') ? self::replyTo($l, $sees) : null];
     }
 
-    /** نموذجُ الردِّ وقد كُتب فيه ما يُعرف من الكتاب نفسِه */
-    private static function replyTo(LegalLetter $l, \Closure $sees): string
+    /** ما يُكتب في نموذج الردِّ ممّا يُعرف من الكتاب نفسِه @return array<string, string> */
+    private static function replyTo(LegalLetter $l, \Closure $sees): array
     {
-        $in = $l->direction === LegalLetter::IN;
-
-        return route('m.create', [LegalLetter::MODULE, 'direction' => $in ? LegalLetter::OUT : LegalLetter::IN, 'answersId' => $l->id, 'companyId' => $l->company_id] + array_filter([
-            'title' => $sees('title') ? hub_fit('ردٌّ على: ' . $l->title, 300) : null, 'authority' => $sees('authority') ? $l->authority : null, 'caseId' => $sees('caseId') ? $l->case_id : null]));
+        return ['direction' => $l->direction === LegalLetter::IN ? LegalLetter::OUT : LegalLetter::IN, 'answersId' => (string) $l->id, 'companyId' => (string) $l->company_id] + array_filter([
+            'title' => $sees('title') ? hub_fit('ردٌّ على: ' . $l->title, 300) : null, 'authority' => $sees('authority') ? $l->authority : null, 'caseId' => $sees('caseId') ? $l->case_id : null]);
     }
 
     /**

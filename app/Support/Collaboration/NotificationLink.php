@@ -6,6 +6,7 @@ use App\Models\HubNotification;
 use App\Models\User;
 use App\Support\Documents\DocumentPolicy;
 use App\Support\Documents\Privilege;
+use App\Support\Law\EntityScope;
 use App\Support\Metrics\Commerce\PerRequest;
 
 /**
@@ -80,6 +81,8 @@ class NotificationLink
         }
         // صفحةُ خطةٍ استراتيجية: معرّفُها في المسار
         if (preg_match('#^' . preg_quote((string) parse_url(route('strategy.index'), PHP_URL_PATH), '#') . '/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'plan', 'params' => ['id' => $m[1]]];
+        // وصفحةُ كيانٍ قانونيّ
+        if (preg_match('#^' . preg_quote((string) parse_url(route('law.index'), PHP_URL_PATH), '#') . '/entities/([0-9a-f-]{36})$#', (string) ($url['path'] ?? ''), $m)) return ['name' => 'law_entity', 'params' => ['id' => $m[1]]];
         foreach (self::SCREENS as $route => [$name, $keys]) {
             if (($url['path'] ?? '') !== parse_url(route($route), PHP_URL_PATH)) continue;
 
@@ -135,6 +138,8 @@ class NotificationLink
 
             return $company === null || ! \App\Support\Insights\Strategy\PlanAccess::mayRead($u, (string) $company);
         }
+        // ما كُتب عن الخاصّ من ملفِّ الكيان (نهايةُ ولاية) لمن يقرأ الخاصَّ اليوم
+        if ($s['name'] === 'law_entity') return ! in_array($s['params']['id'], PerRequest::once('law.private.' . $u?->id, fn () => EntityScope::privateIds($u)), true);
         if ($s['name'] === 'compliance') return $company !== null && ! isset(\App\Support\Insights\Duties\DutyScreen::companies($u)[$company]);
         // وما كُتب عن رصيد نقدٍ لا يقرؤه من حُجب عنه رصيدُ البنوك
         if ($s['name'] === 'books' && ! \App\Support\Metrics\Books\Books::seesCash($u) && \App\Support\Metrics\Books\LedgerEvidence::onCash($s['params'])) return true;

@@ -53,7 +53,7 @@ class MobileOperationsController extends MobileWorkflowController
             'reports'      => ! hub_is_client($u) && \App\Support\Reports\ReportCatalogue::any($u),
             'books'        => MirrorScope::areaCompanies('books', $u) !== [],
             'workforce'    => \App\Support\Ai\Workforce\Door::open($u),
-        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u);
+        ] + MobileCommerceController::access($u) + MobileStrategyController::access($u) + MobileDutiesController::access($u) + MobileLawController::access($u);
     }
 
     private function gate(Request $r, string $section): ?Response

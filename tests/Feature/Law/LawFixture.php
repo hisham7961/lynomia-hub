@@ -166,6 +166,12 @@ trait LawFixture
         return $this->withHeaders($this->bearer($this->mobileLogin($u)['access_token']));
     }
 
+    /** ما في جوابٍ من كلام: JSON يهرّب العربية، فلا يُبحث فيها بنصِّه */
+    protected function words(\Illuminate\Testing\TestResponse $r): string
+    {
+        return (string) json_encode($r->json(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
     protected function seen(LegalEntityCompany $l): string
     {
         return LinkDesk::seen($l->fresh());
