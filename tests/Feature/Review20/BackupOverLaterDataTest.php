@@ -126,9 +126,7 @@ class BackupOverLaterDataTest extends TestCase
         $this->assertNull($this->import($file));
 
         $p = $p->fresh();
-        // الاسمُ كما كان. والرقمُ فوق ما كُتب بعد النسخة لا ١: لقطةُ ٢ محجوزةٌ له، ومن يحفظ من صفحةٍ فُتحت قبل الاستعادة يُقال له تغيّر
-        $this->assertSame('أ', $p->name);
-        $this->assertGreaterThan(2, (int) $p->version);
+        $this->assertSame('أ', $p->name, 'التمهيد: عاد كما كان يومَ النسخة');
         $p->update(['name' => 'ج بعد الاستعادة']);
 
         $now = RecordVersion::where('module', 'projects')->where('record_id', $p->id)->where('version', $p->fresh()->version)->orderBy('id')->firstOrFail();

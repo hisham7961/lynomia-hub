@@ -152,6 +152,39 @@ class BackupKeepsStoppedTest extends TestCase
         foreach ($all as $table => [$id, $column, $on]) $this->assertEquals($on, DB::table($table)->where('id', $id)->value($column), $table);
     }
 
+    /** ما كان موقوفاً أو مجمَّداً يومَ النسخة وبقي كذلك لم يتغيّر فيه شيء، فلا يُقال */
+    public function test_ما_كان_موقوفا_في_الاثنين_لا_يقال(): void
+    {
+        $all = $this->running();
+        foreach ($all as $table => [$id, $column, , $off]) DB::table($table)->where('id', $id)->update([$column => $off]);
+        \App\Support\Platform\Settings::put('security.freeze_exports', '1', 'test');
+
+        $said = $this->import($this->backup());
+
+        $this->assertStringNotContainsString('بقي موقوفاً', $said);
+        $this->assertStringNotContainsString('بقي مُفعَّلاً', $said);
+        foreach ($all as $table => [$id, $column, , $off]) $this->assertEquals($off, DB::table($table)->where('id', $id)->value($column), $table);
+    }
+
+    /** ما كان محذوفاً يومَ النسخة لم يعُد. ونسخةٌ بلا سجلّ تدقيقٍ لا تقول أهذا خادمُها، فلا يُتّهم أحدٌ بالحذف */
+    public function test_ما_كان_محذوفا_يومها_او_لا_يعرف_خادمه_لا_يقال_انه_عاد(): void
+    {
+        $id = $this->running()['odoo_connections'][0];
+        hub_audit('أثرٌ في السلسلة', null, null, 'x', []);
+        DB::table('odoo_connections')->where('id', $id)->update(['deleted_at' => now()]);
+        $file = $this->backup();
+
+        $this->assertStringNotContainsString('وعاد', $this->import($file));
+        $this->assertNotNull(DB::table('odoo_connections')->where('id', $id)->value('deleted_at'));
+
+        $db = json_decode((string) file_get_contents($file), true);
+        unset($db['_tables']['audits']);
+        file_put_contents($file, json_encode($db, JSON_UNESCAPED_UNICODE));
+        DB::table('flows')->delete();
+        $this->assertStringNotContainsString('وعاد', $this->import($file));
+        $this->assertSame(1, DB::table('flows')->count());
+    }
+
     /** قرارُ الإيقاف يبقى بنصّه: مفتاحٌ مغلقٌ وسببُه «نجرّبه» يكذب */
     public function test_الموقوف_يبقى_بسببه(): void
     {
