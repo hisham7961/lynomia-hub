@@ -515,7 +515,7 @@ return [
                     ['type' => 'module', 'module' => 'acts', 'importance' => 'secondary', 'synonyms' => ['minutes', 'محضر', 'جمعية', 'مجلس الإدارة', 'أرباح', 'توزيعات', 'رأس المال', 'نقل حصص']],
                     ['type' => 'center', 'center' => 'compb', 'importance' => 'primary'],
                     ['type' => 'center', 'center' => 'lawc', 'importance' => 'primary',
-                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact', 'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'law.rules.drafting'],
+                        'route_prefix' => 'law', 'routes' => ['law.index', 'law.create', 'law.entity', 'law.edit', 'law.company', 'law.fact', 'law.rules.packs', 'law.rules.pack', 'law.rules.version', 'law.rules.edit', 'law.rules.people', 'law.rules.entity', 'law.rules.drafting', 'law.rules.compare', 'law.rules.entering'],
                         'synonyms' => ['legal entity', 'كيان', 'كيان قانوني', 'ملاك', 'مساهمون', 'مدير', 'رأس المال', 'سجل تجاري', 'مستفيد نهائي', 'قواعد قانونية', 'قانون', 'legal rules']],
                 ]],
             ],
