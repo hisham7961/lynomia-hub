@@ -50,6 +50,8 @@ trait PlaysAProvider
     {
         Sleep::fake(syncWithCarbon: $clockGoesOn);
         Cache::flush();
+        // سطرُ كلِّ سؤالٍ `info`، و`LOG_LEVEL` الافتراضيُّ `warning` لا يكتبه: هنا يُسمع كلُّه، ولا يُكتب في ملفّ
+        config(['logging.default' => 'null']);
         $this->app->instance('hub.dns', fn (string $host): array => $this->leadsTo[$host] ?? ['93.184.216.34']);
         $this->app->instance(Manifests::class, new Manifests(array_map(static fn (string $folder): ShippedManifests => new ShippedManifests($folder), [resource_path('connect'), base_path('tests/Fixtures/connect/_shape'), ...$folders])));
     }

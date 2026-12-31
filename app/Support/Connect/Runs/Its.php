@@ -3,6 +3,7 @@
 namespace App\Support\Connect\Runs;
 
 use App\Models\Connect\ConnectAccount;
+use App\Models\Connect\ConnectSecret;
 use App\Models\Connect\ConnectSource;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Contracts\SaysWhetherToRead;
@@ -37,7 +38,18 @@ final readonly class Its
     /** @throws Refused حيث لا يقرأ بيانُ الحساب هذا النوع */
     public function reads(ConnectAccount $account, string $dataset): Reads
     {
-        return $this->manifests->of($account)->dataset($dataset);
+        $manifest = $this->manifests->of($account);
+        $reads = $manifest->dataset($dataset);
+        $told = $manifest->told['datasets'][$dataset];
+        $back = isset($told['days']['without']) ? Reads::within($told, self::rights($account)) : null;
+
+        return $back === null ? $reads : Reads::read($dataset, ['days' => ['back' => $back] + $told['days']] + $told);
+    }
+
+    /** @return list<string> ما قال المزوّدُ إنّ الحقَّ القائمَ يبلغه، آخرَ مرّةٍ قاله */
+    private static function rights(ConnectAccount $account): array
+    {
+        return array_values((array) ConnectSecret::query()->where('connect_account_id', $account->id)->where('ended_at', null)->whereNotNull('scopes')->orderByDesc('id')->first()?->scopes);
     }
 
     /** @return list<string> ما يقرؤه بيانُه. وما تأتيه ملفّاتٌ لا يُقرأ منه شيء */

@@ -2,8 +2,8 @@
 
 namespace App\Support\Access;
 
-use App\Models\CompanyFeature;
 use App\Models\User;
+use App\Support\Platform\CompanyFeatures;
 use App\Support\Platform\SchemaCache;
 
 /**
@@ -21,7 +21,7 @@ final class AuthorityMark
         $what = [(string) $u->id, $role === null ? null : [(string) $role->id, (bool) $role->is_owner, (string) ($role->scope ?? 'all'), self::sorted($role->matrix), self::sorted($role->flags), self::sorted($role->field_rules)],
             self::list($mine), self::list(hub_client_ids($u)), hub_scoped($u) ? self::list($u->visibleProjectIds()) : null,
             // قدراتُ شركاته وحدَها: ما يُفعَّل لشركةٍ لا يراها لا يغيّر حقَّه
-            ! SchemaCache::hasTable('company_features') ? [] : CompanyFeature::query()->where('enabled', true)->when($mine !== null, fn ($q) => $q->whereIn('company_id', $mine))->orderBy('company_id')->orderBy('feature_key')->get(['company_id', 'feature_key'])->map(fn ($f) => $f->company_id . ':' . $f->feature_key)->all()];
+            ! SchemaCache::hasTable('company_features') ? [] : CompanyFeatures::standing()->when($mine !== null, fn ($q) => $q->whereIn('company_id', $mine))->orderBy('company_id')->orderBy('feature_key')->get(['company_id', 'feature_key'])->map(fn ($f) => $f->company_id . ':' . $f->feature_key)->all()];
 
         return substr(hash_hmac('sha256', (string) json_encode($what), (string) config('app.key')), 0, 40);
     }

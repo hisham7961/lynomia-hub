@@ -736,6 +736,13 @@ final class ManifestCheck
             $this->no("{$at}.days.at_once", 'unknown_word');
         }
 
+        // نوعٌ لا يعود إلا قليلاً حيث لم يُعطَ حقٌّ بعينه: باسمه، وأقلَّ ممّا يعود به
+        $without = $told['days']['without'] ?? null;
+
+        if ($without !== null && (! is_array($without) || ! self::isARight($without['right'] ?? null) || ! is_int($without['back'] ?? null) || $without['back'] < 1 || $without['back'] >= ($told['days']['back'] ?? Reads::HISTORY) || array_diff_key($without, ['right' => 1, 'back' => 1]) !== [])) {
+            $this->no("{$at}.days.without", 'out_of_bounds');
+        }
+
         $this->numbers($at, $dataset, $told, $by, $words, $settings);
 
         if (($told['pages']['kind'] ?? null) === 'days' && ($by['kind'] ?? null) !== 'day') {
@@ -1243,7 +1250,7 @@ final class ManifestCheck
         $told = is_array($told) ? $told : [];
         $kind = is_string($told['kind'] ?? null) ? $told['kind'] : null;
         $this->among("{$at}.kind", $kind, self::PAGES);
-        $this->onlyThese($at, $told, ['kind', 'param', 'from', 'of', 'of_is', 'next', 'more', 'words', 'size', 'sorted_by']);
+        $this->onlyThese($at, $told, ['kind', 'param', 'from', 'of', 'of_is', 'next', 'more', 'words', 'size', 'sorted_by', 'also_at']);
         $filled = Blanks::in([$ask['path'] ?? '', $ask['query'] ?? [], $ask['body'] ?? []]);
         $turned = ['number' => 'page', 'offset' => 'offset', 'cursor' => 'cursor'][$kind] ?? null;
 
@@ -1268,6 +1275,11 @@ final class ManifestCheck
             $this->no("{$at}.words", 'missing');
         }
 
+        // اسمان للشيء الواحد في عنوان المزوّد: أوّلُ المسار كما نسأل، وأوّلُه كما يعيده. وكلاهما من أوّله، وإلا وافق أيَّ عنوان
+        if (isset($told['also_at']) && (! in_array($kind, ['link', 'address'], true) || ! is_array($told['also_at']) || array_keys($told['also_at']) !== ['asked', 'told'] || ! Arr::every($told['also_at'], self::beginsAPath(...)))) {
+            $this->no("{$at}.also_at", 'pattern_open');
+        }
+
         if (in_array($kind, ['number', 'offset'], true) && ! isset($told['of']) && ! is_int($ask['size'] ?? null)) {
             $this->no("{$at}.of", 'end_unknown');
         }
@@ -1275,6 +1287,17 @@ final class ManifestCheck
         if (isset($told['of_is'])) {
             $this->among("{$at}.of_is", $told['of_is'], ['rows', 'pages']);
         }
+    }
+
+    private static function isARight(mixed $given): bool
+    {
+        return is_string($given) && preg_match('/^[\w.:\/-]{1,120}$/D', $given) === 1;
+    }
+
+    /** نمطٌ مربوطٌ بأوّل المسار، ولا يقبل الفارغ */
+    private static function beginsAPath(mixed $given): bool
+    {
+        return is_string($given) && str_starts_with($given, '~^/') && @preg_match($given, '') === 0;
     }
 
     /** @param  array<array-key, mixed>  $told */

@@ -11,12 +11,13 @@
     <dl><div><dt>مكتمل حتى</dt><dd>{{ $c === null ? 'لم يُختر' : Clock::there($c['to'], 'لم يكتمل بعد') }}@if ($c && $c['to'])<small>{{ $c['is_from_the_beginning'] ? 'من أول ما عنده' : '' }}@if (! $c['is_from_the_beginning'])من {{ Clock::day($c['from']) }}@endif</small>@endif</dd></div>
         <div><dt>كم مرة</dt><dd>{{ $one['is_on'] ? $one['every'] : 'لا يُقرأ' }}@if ($one['next_at'])<small>القادمة {{ Clock::at($one['next_at']) }}</small>@endif</dd></div>
         <div><dt>آخر قراءة</dt><dd>{{ $c === null ? 'لا شيء' : Clock::at($c['asked_at']) }}@if ($one['last'] && $c && $c['asked_at'])<small>{{ $one['last'] }}</small>@endif</dd></div></dl></div>
-    @if ($one['why'] || ($c['holes'] ?? []) || ($c['kept_aside'] ?? 0) || ($one['offers']['untold'] ?? []))
+    @if ($one['why'] || ($c['holes'] ?? []) || ($c['kept_aside'] ?? 0) || $one['no_longer'] || ($one['offers']['untold'] ?? []))
     <ul class="sl-notes">
         @if ($one['why'])<li>{{ $one['why'] }}</li>@endif
         @foreach (array_slice($c['holes'] ?? [], 0, 5) as $hole)<li>لم تُقرأ كاملة: @if ($hole['from'] === $hole['to'])<bdi dir="ltr">{{ $hole['from'] }}</bdi>@else من <bdi dir="ltr">{{ $hole['from'] }}</bdi> إلى <bdi dir="ltr">{{ $hole['to'] }}</bdi>@endif</li>@endforeach
         @if (count($c['holes'] ?? []) > 5)<li>وغيرها {{ Counted::of(count($c['holes']) - 5, 'span') }}.</li>@endif
         @if ($c['kept_aside'] ?? 0)<li><a href="#refused">لم يُدخل منه: {{ Counted::of($c['kept_aside'], 'row') }}</a></li>@endif
+        @if ($one['no_longer'])<li>كان المزود يرسله ولم يأتِ في آخر قراءة: {{ implode('، ', $one['no_longer']) }}</li>@endif
         @if ($one['offers']['untold'] ?? [])<li>لا يقول المزود: {{ implode('، ', $one['offers']['untold']) }}</li>@endif
     </ul>@endif
     @if ($may)

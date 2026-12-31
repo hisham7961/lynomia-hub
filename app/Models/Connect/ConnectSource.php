@@ -71,6 +71,14 @@ class ConnectSource extends Model
         'held_back_at' => 'datetime', 'held_before' => 'array', 'told' => 'array',
     ];
 
+    /** نُشرت الشيفرةُ ولم تُرحَّل القاعدةُ بعد: يُحفظ المصدرُ بلا ما قاله المزوّد، ويُكتب في أوّل نظرةٍ بعد الترحيل */
+    protected static function booted(): void
+    {
+        static::saving(static function (self $source): void {
+            if (array_key_exists('told', $source->getAttributes()) && ! hub_has_col('connect_sources', 'told')) unset($source->told);
+        });
+    }
+
     /** @return BelongsTo<ConnectAccount, $this> */
     public function account(): BelongsTo
     {

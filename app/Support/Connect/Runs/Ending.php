@@ -53,7 +53,22 @@ final readonly class Ending
         }
 
         $stream->save();
+        self::tellWhatNoLongerComes($run);
         $this->end($run, ConnectRun::WHOLE, $doubt);
+    }
+
+    /**
+     * حقلٌ كان المزوّدُ يرسله ولم تحمله هذه القراءة في أيِّ صفّ: القراءةُ كاملةٌ وفيها فراغٌ لا يراه أحد. يُكتب معها ما لم يعد
+     * يأتي، ومنه ما قيل من قبلُ ولم يعد بعد. ويُقاس بما قرأه البيانُ نفسُه: حقلٌ زاده بيانٌ جديدٌ لم يكن يأتي ليغيب.
+     */
+    private static function tellWhatNoLongerComes(ConnectRun $run): void
+    {
+        $missing = $run->told['missing'] ?? null;
+        if ($missing === null || $run->mode === Taking::REPLAY) return;
+        $before = ConnectRun::lastThatTold($run->connect_stream_id, (string) $run->id);
+        $gone = $before === null || $before->manifest_version !== $run->manifest_version ? []
+            : array_values(array_filter($missing, static fn (string $one): bool => ! in_array($one, (array) $before->told['missing'], true) || in_array($one, (array) ($before->told['no_longer'] ?? []), true)));
+        if ($gone !== []) $run->told = ['no_longer' => $gone] + (array) $run->told;
     }
 
     /** انقطعت، أو لا أحدَ يريد بقيّتَها. داخل معاملة */

@@ -62,6 +62,7 @@ class ReadingPostsTest extends TestCase
         $ask = match (true) {
             $of === 'probe' => $told['probe'],
             $of === 'granted' => $told['auth']['granted'],
+            $of === 'source' => $told['sources']['one']['ask'],
             $of === 'sources' => $told['sources']['list']['ask'],
             $part === null => $set['ask'],
             $part === 'one' => $set['one'],

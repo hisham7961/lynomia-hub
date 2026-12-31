@@ -92,6 +92,6 @@ final class Rhythm
             default => [$minutes, 'minute', 'دقيقة'],
         };
 
-        return 'كل '.($n === 1 ? $one : Counted::of($n, $what));
+        return 'كل '.($n === 1 ? $one : Counted::after($n, $what));
     }
 }

@@ -524,6 +524,7 @@ return [
         'hub_books_debts' => 'confidential',
         'hub_customers_stopped' => 'confidential',
         'hub_data_quality' => 'internal',             // إلى متى اكتمل كلُّ مصدر
+        'hub_sources_health' => 'confidential',       // أسماءُ حساباتٍ كما سمّاها المزوّدُ أو شخص، وقد تحمل اسمَ أحد
         'hub_file' => 'confidential',                 // كلامٌ كتبه الناس
         'hub_find_report' => 'internal',              // أسماءُ تقاريرَ بلا أرقام
         'hub_run_report' => 'confidential',           // قد تكون سطورُه عملاءَ بأسمائهم

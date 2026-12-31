@@ -34,7 +34,10 @@ class ConnectHookRefusal extends Model
 
     public const NOT_READABLE = 'not_readable';
 
-    public const WHY = [self::NOT_SIGNED, self::SIGNED_WRONGLY, self::MOMENT_MISSING, self::MOMENT_OFF, self::NOT_READABLE];
+    /** رسالةٌ صحيحةٌ جاءت والقراءةُ مطفأةٌ لشركتها: رددناها نحن، فالمزوّدُ لم يسكت */
+    public const TURNED_OFF = 'reading_was_off';
+
+    public const WHY = [self::NOT_SIGNED, self::SIGNED_WRONGLY, self::MOMENT_MISSING, self::MOMENT_OFF, self::NOT_READABLE, self::TURNED_OFF];
 
     public $timestamps = false;
 

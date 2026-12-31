@@ -158,7 +158,7 @@ final readonly class Pages
 
         // بعضُهم يعطي المسارَ وحده أو بأحرفٍ أخرى. يُقارن ولا يؤخذ: نحن نسأل عند عنواننا.
         if (! is_array($parts) || (isset($parts['host']) && (strtolower($parts['host']) !== $asked->host || ($parts['scheme'] ?? '') !== 'https'))
-            || isset($parts['port']) || isset($parts['user']) || isset($parts['pass']) || strcasecmp(rawurldecode($parts['path'] ?? ''), rawurldecode($asked->path)) !== 0 || ! isset($parts['query'])) {
+            || isset($parts['port']) || isset($parts['user']) || isset($parts['pass']) || ! $this->isTheSamePlace(rawurldecode($parts['path'] ?? ''), rawurldecode($asked->path)) || ! isset($parts['query'])) {
             throw new Refused(Refused::NOT_AN_ANSWER, 'next_elsewhere');
         }
 
@@ -173,6 +173,16 @@ final readonly class Pages
         }
 
         return $words;
+    }
+
+    /** بعضُهم يُسأل باسم الشيء ويعيد رقمَه في العنوان التالي (`also_at`). ما بعد ذلك الاسم هو نفسُه حرفاً، ونسأل نحن بالاسم */
+    private function isTheSamePlace(string $told, string $asked): bool
+    {
+        if (strcasecmp($told, $asked) === 0) return true;
+        if (! isset($this->told['also_at'])) return false;
+        [$rest, $its] = [preg_replace($this->told['also_at']['told'], '', $told, 1, $many), preg_replace($this->told['also_at']['asked'], '', $asked, 1, $times)];
+
+        return $many === 1 && $times === 1 && $rest !== '' && $rest === $its;
     }
 
     private static function linked(string $header): ?string

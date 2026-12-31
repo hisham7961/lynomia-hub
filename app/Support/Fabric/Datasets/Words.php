@@ -20,7 +20,7 @@ final class Words
 
     public static function field(string $key): string
     {
-        return self::all()['fields'][$key] ?? $key;
+        return self::all()['fields'][$key] ?? self::all()['row'][$key] ?? $key;
     }
 
     /** إحدى كلمات حقلٍ، بمعناها في هذا النوع */

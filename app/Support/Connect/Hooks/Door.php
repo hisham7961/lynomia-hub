@@ -101,8 +101,8 @@ final readonly class Door
         $judged = Signature::judge($told, $headers, $body, $secrets, $now);
         $said = $judged->why === null ? Told::read($body, $headers) : null;
 
-        if ($said === null) {
-            $this->turnedAway($hook, $judged->why ?? ConnectHookRefusal::NOT_READABLE, $judged->offBy, $now);
+        if ($said === null || $this->isOff($source)) {
+            $this->turnedAway($hook, $judged->why ?? ($said === null ? ConnectHookRefusal::NOT_READABLE : ConnectHookRefusal::TURNED_OFF), $judged->offBy, $now);
 
             return false;
         }
@@ -119,7 +119,6 @@ final readonly class Door
     private function whatItSends(ConnectHook $hook, ConnectSource $source): ?array
     {
         if ($hook->state !== ConnectHook::OPEN || $source->state !== ConnectSource::GIVEN) return null;
-        foreach (array_unique([(string) $source->company_id, (string) $source->held_by]) as $company) if ($this->switch->whyNot($company) === MayRead::OFF) return null;
         $account = ConnectAccount::query()->find($source->connect_account_id);
         if ($account === null || $account->isOver()) return null;
 
@@ -132,6 +131,14 @@ final readonly class Door
             // ومنه سرٌّ خُتم بمفتاحٍ لم يعد عند هذا التنصيب: لا يثبت شيئاً
             return null;
         }
+    }
+
+    /** القدرةُ مطفأةٌ للشركة أو لمن يملك الحساب: لا يُؤخذ شيء، ويُعدّ أنّها جاءت ({@see Silence}) */
+    private function isOff(ConnectSource $source): bool
+    {
+        foreach (array_unique([(string) $source->company_id, (string) $source->held_by]) as $company) if ($this->switch->whyNot($company) === MayRead::OFF) return true;
+
+        return false;
     }
 
     /** سطرٌ واحدٌ لكلِّ يومٍ وسبب، مهما تكرّر. ولا يُحفظ شيءٌ ممّا جاء */

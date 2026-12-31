@@ -4,6 +4,7 @@ namespace App\Support\Connect\Hooks;
 
 use App\Casts\Moment;
 use App\Models\Connect\ConnectHook;
+use App\Models\Connect\ConnectHookRefusal;
 use App\Models\Connect\ConnectRun;
 use App\Models\Connect\ConnectSource;
 use App\Models\Connect\ConnectStream;
@@ -35,7 +36,7 @@ final readonly class Silence
 
         foreach ($hooks as $hook) {
             if ($hook->state !== ConnectHook::OPEN || $hook->opened_at === null || $hook->opened_at->greaterThan($before)) continue;
-            $last = $hook->lastAt();
+            $last = max($hook->lastAt(), self::turnedAwayAt($hook));
             $since = $last === null || $last->lessThan($hook->opened_at) ? $hook->opened_at : $last;
             if ($since->greaterThan($before)) continue;
             $source = ConnectSource::query()->find($hook->connect_source_id);
@@ -50,5 +51,13 @@ final readonly class Silence
         }
 
         return $quiet;
+    }
+
+    /** آخرُ رسالةٍ صحيحةٍ رددناها لأنّ القراءةَ كانت مطفأة: طرق، فلا يُقال إنّه سكت */
+    private static function turnedAwayAt(ConnectHook $hook): ?CarbonImmutable
+    {
+        $last = ConnectHookRefusal::where('connect_hook_id', $hook->id)->where('why', ConnectHookRefusal::TURNED_OFF)->max('last_at');
+
+        return $last === null ? null : CarbonImmutable::parse($last, config('app.timezone'));
     }
 }

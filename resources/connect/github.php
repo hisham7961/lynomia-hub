@@ -10,7 +10,9 @@ declare(strict_types=1);
 $api = 'https://docs.github.com/en/rest';
 $as = ['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2026-03-10'];
 $of = static fn (string $what, array $query = []): array => ['path' => "/repos/{owner}/{source}{$what}", 'headers' => $as, 'query' => $query + ['per_page' => '{size}'], 'size' => 100];
-$pages = ['kind' => 'link', 'words' => ['page', 'per_page', 'state', 'since', 'sort', 'direction', 'created', 'after', 'before']];
+$pages = ['kind' => 'link', 'words' => ['page', 'per_page', 'state', 'since', 'sort', 'direction', 'created', 'after', 'before'],
+    // Asked by its name, a repository is told by its number in the address of the next page.
+    'also_at' => ['asked' => '~^/repos/[^/]+/[^/]+(?=/)~', 'told' => '~^/repositories/\d+(?=/)~']];
 
 return [
     'key' => 'github', 'version' => 1, 'names' => ['en' => 'GitHub', 'ar' => 'جيت هب'],

@@ -50,6 +50,19 @@ final class Said
         return $its === '' ? $told : Words::field($field).': '.($its === 'other' ? 'كلمة أخرى' : $its);
     }
 
+    /** موضعٌ من صفٍّ كما يسمّيه البيان: `country`، و`order_lines` لقائمةٍ فيه، و`order_lines.sku` لما فيها، و`keep_if.…` لما يُعرف به أيُّها يؤخذ */
+    public static function place(string $told): string
+    {
+        [$of, $its] = explode('.', $told, 2) + [1 => ''];
+        $list = Words::dataset($of);
+
+        return match (true) {
+            $of === 'keep_if' => 'ما يُعرف به أي الصفوف تؤخذ',
+            $list === $of => Words::field($told),
+            default => $its === '' ? $list : "{$list}: ".Words::field($its),
+        };
+    }
+
     public static function has(string $group, string $code): bool
     {
         return isset(self::all()[$group][$code]);

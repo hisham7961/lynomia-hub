@@ -2,6 +2,7 @@
 
 namespace App\Support\Ops;
 
+use App\Support\Fabric\Datasets\Words;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -15,6 +16,10 @@ final class BackupStopped
 {
     /** الجدولُ ⇒ [مفتاحُه، القيمُ العاملة، ما يبقى مع الإيقاف وأوّلُه عمودُ الحالة، ما يُسمّى به، اسمُ الجدول للناس] */
     private const RUNS = [
+        // المصادرُ الخارجية. والحسابُ يبقى كلُّه كما هو هنا مع مفتاحه (`BackupReturn::AS_HERE`)، ويُسأل عنه هنا ليُسمّى
+        'connect_accounts' => [['id'], ['active'], ['state'], 'name', 'حسابات المزوّدين'],
+        'connect_sources' => [['id'], ['given'], ['state', 'live_key', 'ended_at', 'ended_by', 'ended_why', 'held_back_at', 'held_back_why'], 'name', 'مصادر المزوّدين'],
+        'connect_streams' => [['connect_source_id', 'dataset'], ['1'], ['is_on', 'on_since', 'next_at', 'set_by'], 'dataset', 'ما يُقرأ من المصادر'],
         'inbound_hooks' => [['id'], ['1'], ['enabled'], 'name', 'الروابط الواردة'],
         'webhooks' => [['id'], ['1'], ['active'], 'name', 'الروابط الصادرة'],
         'flows' => [['id'], ['1'], ['enabled'], 'name', 'المسارات الآلية'],
@@ -26,6 +31,9 @@ final class BackupStopped
         'company_features' => [['company_id', 'feature_key'], ['1'], ['enabled', 'reason', 'decided_by', 'decided_at'], 'feature_key', 'قدرات الشركات'],
         'file_scans' => [['path_hash'], ['clean', 'too_large'], ['state', 'finding', 'engine', 'version', 'scanned_at'], 'path', 'الملفات المصابة'],
     ];
+
+    /** حالتُه حالةُ ما يعمل، وهذا العمودُ يوقفه ما دام فيه وقت */
+    private const HELD = ['connect_sources' => 'held_back_at'];
 
     /** يُسأل الإعدادُ هنا: مُشعَلٌ الآن فلا تطفئه نسخة */
     private const FREEZES = ['security.freeze_exports' => 'تجميدُ التصدير', 'security.freeze_tokens' => 'تجميدُ سكّ المفاتيح'];
@@ -62,7 +70,7 @@ final class BackupStopped
                 // مُسح ما استُورد لاتصالٍ فعُلّم صفُّه: ليس إيقافاً من أحد، والنسخةُ تعيد ما كان
                 if (($r['purge_at'] ?? $r['purged_at'] ?? null) !== null) continue;
                 if (! $soft || $r['deleted_at'] === null) $this->here[$table][self::key($key, $r)] = true;
-                if (! in_array((string) $r[$keep[0]], $on, true)) $this->stopped[$table][self::key($key, $r)] = array_intersect_key($r, array_flip($keep));
+                if (! self::runs($table, $r)) $this->stopped[$table][self::key($key, $r)] = array_intersect_key($r, array_flip($keep));
             }
         }
     }
@@ -81,16 +89,16 @@ final class BackupStopped
         }
         if (! isset(self::RUNS[$table])) return $rows;
 
-        [$key, $on, $keep, $name] = self::RUNS[$table];
+        $key = self::RUNS[$table][0];
         foreach ($rows as $i => $r) {
             $id = self::key($key, $r);
             $was = $this->stopped[$table][$id] ?? null;
             if ($was !== null) {
                 // `true` من النماذج و`1` من الجدول واحد
-                if (in_array((string) ($r[$keep[0]] ?? ''), $on, true)) $this->kept[$table][] = (string) $r[$name];
+                if (self::runs($table, $r)) $this->kept[$table][] = self::called($table, $r);
                 $rows[$i] = $was + $r;
             }
-            if ($this->same && $table !== 'file_scans' && ! isset($this->here[$table][$id]) && ($r['deleted_at'] ?? null) === null) $this->came[$table][] = (string) $r[$name];
+            if ($this->same && $table !== 'file_scans' && ! isset($this->here[$table][$id]) && ($r['deleted_at'] ?? null) === null) $this->came[$table][] = self::called($table, $r);
         }
 
         return $rows;
@@ -124,7 +132,37 @@ final class BackupStopped
         $names = array_values(array_unique($names));
         if ($table === 'report_schedules') $names = DB::table('saved_views')->whereIn('id', $names)->orderBy('name')->pluck('name')->all() ?: ['تقريرٌ لم يعد محفوظاً'];
 
+        if ($table === 'connect_streams') $names = self::ofTheirSources($names);
+
         return implode('، ', array_slice($names, 0, 10)) . (count($names) > 10 ? '، وغيرُها. العدد: ' . count($names) : '');
+    }
+
+    /**
+     * النوعُ وحدَه لا يقول من أين: «الطلبات» في كلِّ متجر.
+     *
+     * @param  list<string>  $names  المصدرُ|النوع
+     * @return list<string>
+     */
+    private static function ofTheirSources(array $names): array
+    {
+        $its = array_map(static fn (string $one): array => explode('|', $one, 2), $names);
+        $sources = DB::table('connect_sources')->whereIn('id', array_column($its, 0))->pluck('name', 'id');
+
+        return array_map(static fn (array $one): string => Words::dataset($one[1]) . ' من «' . ($sources[$one[0]] ?? 'مصدرٍ لم يعد هنا') . '»', $its);
+    }
+
+    /** @param array<string, mixed> $r */
+    private static function called(string $table, array $r): string
+    {
+        return $table === 'connect_streams' ? "{$r['connect_source_id']}|{$r['dataset']}" : (string) $r[self::RUNS[$table][3]];
+    }
+
+    /** أيعمل هذا الصفّ؟ @param array<string, mixed> $r */
+    private static function runs(string $table, array $r): bool
+    {
+        [, $on, $keep] = self::RUNS[$table];
+
+        return in_array((string) ($r[$keep[0]] ?? ''), $on, true) && (! isset(self::HELD[$table]) || ($r[self::HELD[$table]] ?? null) === null);
     }
 
     /** @return array<int, mixed> */

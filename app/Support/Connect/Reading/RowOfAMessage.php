@@ -35,7 +35,7 @@ final readonly class RowOfAMessage
 
         $raw = $at === '' ? $whole : Place::read($at)->in($whole, [], $whole)[1];
         $reads = $this->manifests->of($account)->dataset($dataset);
-        $rows = new Rows($reads, $this->persons, (string) $source->company_id, $source->currency, $source->zone, $source->source_key);
+        $rows = new Rows($reads, $this->persons, (string) $source->company_id, $source->currency, $source->zone ?: 'UTC', $source->source_key);
 
         if (! $rows->isWanted($raw, [], $raw)) {
             return new Page([], [], null, true);

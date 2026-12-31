@@ -36,7 +36,7 @@ final readonly class Due
     /** ما يُسأل عنه من جديدٍ كلَّ ساعةٍ لا كلَّ دقيقة: من بيده الميزانيّةُ شخص */
     private const COSTS = ['costs_without_a_budget', 'costs_used_up', 'costs_without_a_price'];
 
-    public function __construct(private RunDesk $desk, private Its $its, private Ending $ending) {}
+    public function __construct(private RunDesk $desk, private Its $its, private Ending $ending, private ClockSetBack $clock) {}
 
     /**
      * @param  list<string>  $companies  المفعَّلةُ الآن
@@ -44,6 +44,8 @@ final readonly class Due
      */
     public function work(array $companies): array
     {
+        $this->clock->mend($companies);
+
         return ['gone_on' => $this->goOn($companies), 'asked' => $this->ask($companies), 'mended' => $this->mend($companies), 'late' => $this->late($companies)];
     }
 
@@ -105,9 +107,9 @@ final readonly class Due
             $this->desk->goOnWhereItBroke($stream, ConnectRun::NEWS) ?? $this->desk->ask($stream, Taking::INCREMENTAL);
 
             if ($stream->compare_at?->isPast() === true) {
-                $stream->fill(['compare_at' => now()->addDays(StreamDesk::COMPARE_EVERY_DAYS)])->save();
                 $days = $this->lastDays($stream, $source);
-                if ($days !== null) $this->desk->ask($stream, Taking::RECONCILE, $days);
+                // قراءةٌ لما مضى قائمةٌ الآن تعود مكانَ المقارنة: يبقى موعدُها حتى تُطلب هي
+                if ($days === null || $this->desk->ask($stream, Taking::RECONCILE, $days)->mode === Taking::RECONCILE) $stream->fill(['compare_at' => now()->addDays(StreamDesk::COMPARE_EVERY_DAYS)])->save();
             }
 
             return true;

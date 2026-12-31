@@ -6,6 +6,8 @@ declare(strict_types=1);
  * Shopify, by its graph. Everything is told in the money of the store; what the customer paid in stands beside it at
  * Shopify and is not taken. Amounts of an order are those before returns, because refunds are rows of their own here.
  */
+// Without read_all_orders Shopify answers with the orders of the last 60 days, and says nothing of the others.
+$ofOrders = ['back' => 3650, 'without' => ['right' => 'read_all_orders', 'back' => 60]];
 $money = static fn (string $field): string => "{$field} { shopMoney { amount } }";
 $line = 'id sku name quantity isGiftCard product { id } variant { id } '.$money('originalUnitPriceSet').' '.$money('originalTotalSet').' taxLines { '.$money('priceSet').' } discountAllocations { '.$money('allocatedAmountSet').' }';
 $order = 'id name createdAt updatedAt processedAt cancelledAt cancelReason test currencyCode displayFinancialStatus displayFulfillmentStatus taxesIncluded paymentGatewayNames sourceName discountCodes customer { id } shippingAddress { countryCodeV2 } '
@@ -50,7 +52,7 @@ return [
         'orders' => [
             'ask' => $graph('query ($after: String, $q: String) { orders(first: 20, after: $after, sortKey: UPDATED_AT, query: $q) { pageInfo { hasNextPage endCursor } nodes { '.$order.' } } }', ['after' => '{cursor}', 'q' => "updated_at:>='{since}'"]),
             'pages' => $pages('data.orders'), 'rows' => 'data.orders.nodes',
-            'by' => ['kind' => 'changed', 'overlap_minutes' => 10, 'as' => 'iso'], 'days' => ['back' => 3650], 'every_minutes' => ['least' => 15, 'usual' => 60],
+            'by' => ['kind' => 'changed', 'overlap_minutes' => 10, 'as' => 'iso'], 'days' => $ofOrders, 'every_minutes' => ['least' => 15, 'usual' => 60],
             'then' => ['lines' => $graph('query ($id: ID!, $after: String) { order(id: $id) { lineItems(first: 60, after: $after) { pageInfo { hasNextPage endCursor } nodes { '.$line.' } } } }', ['id' => '{key}', 'after' => '{cursor}'], ['rows' => 'data.order.lineItems.nodes', 'pages' => $pages('data.order.lineItems')])],
             'map' => [
                 'key' => 'id', 'seen_at' => 'updatedAt', 'number' => 'name', 'placed_at' => 'processedAt',
@@ -78,7 +80,7 @@ return [
         'returns' => [
             'ask' => $graph('query ($after: String, $q: String) { orders(first: 20, after: $after, sortKey: UPDATED_AT, query: $q) { pageInfo { hasNextPage endCursor } nodes { id currencyCode } } }', ['after' => '{cursor}', 'q' => "updated_at:>='{since}' AND (financial_status:refunded OR financial_status:partially_refunded)"]),
             'pages' => $pages('data.orders'), 'rows' => 'data.orders.nodes',
-            'by' => ['kind' => 'changed', 'overlap_minutes' => 10, 'as' => 'iso'], 'days' => ['back' => 3650], 'every_minutes' => ['least' => 15, 'usual' => 180],
+            'by' => ['kind' => 'changed', 'overlap_minutes' => 10, 'as' => 'iso'], 'days' => $ofOrders, 'every_minutes' => ['least' => 15, 'usual' => 180],
             'then' => ['refunds' => $graph('query ($id: ID!) { order(id: $id) { refunds(first: 10) { id processedAt updatedAt '.$money('totalRefundedSet').' refundLineItems(first: 20) { nodes { id quantity restocked lineItem { id sku } '.$money('subtotalSet').' '.$money('totalTaxSet').' } } } } }', ['id' => '{key}'], ['rows' => 'data.order.refunds'])],
             'shape' => 'shopify_refunds',
             'map' => [

@@ -53,6 +53,20 @@ final readonly class Reads
         public array $parts,
     ) {}
 
+    /**
+     * كم يوماً يعود هذا النوعُ بحقٍّ لا يبلغ كلَّ شيء. مزوّدٌ يجيب بما يسمح به الحقُّ ولا يقول إنّ أقدمَ منه موجود: «مكتمل»
+     * عن عشر سنينَ لم يُعطَ منها إلا شهران كذبة. وحقٌّ لا يقول أحدٌ إلى أين يبلغ لا يُظنّ به أكثر.
+     *
+     * @param  array<string, mixed>  $told  النوعُ كما في البيان
+     * @param  list<string>  $rights
+     */
+    public static function within(array $told, array $rights): ?int
+    {
+        $without = $told['days']['without'] ?? null;
+
+        return $without === null || in_array($without['right'], $rights, true) ? null : (int) $without['back'];
+    }
+
     /** سؤالٌ لكلِّ شهرٍ في التقويم، لمزوّدٍ يحفظ ملفّاً لكلِّ شهر. */
     public const A_MONTH = 0;
 

@@ -50,6 +50,14 @@ final readonly class Covers
         return self::of([...$this->spans, [$from, $to]]);
     }
 
+    /** مدّةٌ تنتهي في لحظةٍ لم تأتِ كُتبت بساعةٍ خاطئة: يُصدَّق منها ما كان إلى آخر علامةٍ صحيحة، ولا شيءَ منها حيث لا علامة */
+    public function withoutAfter(CarbonImmutable $edge, ?CarbonImmutable $holds): self
+    {
+        $spans = array_map(static fn (array $one): ?array => $one[1]->lessThanOrEqualTo($edge) ? $one : ($holds === null ? null : [$one[0], $holds]), $this->spans);
+
+        return self::of(array_values(array_filter($spans)));
+    }
+
     public function isEmpty(): bool
     {
         return $this->spans === [];

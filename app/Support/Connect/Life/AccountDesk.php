@@ -458,7 +458,7 @@ final readonly class AccountDesk
                 // ما أُسند في هذه اللحظة نفسِها يتخطّاه الفريدُ في القاعدة
                 $elsewhere += 1 - ConnectSource::query()->insertOrIgnore([
                     'id' => (string) Str::uuid(), 'company_id' => $holder, 'held_by' => $holder, 'connect_account_id' => (string) $account->id, 'kind' => $one->kind, 'source_key' => $one->key, 'live_key' => $one->key,
-                    'name' => mb_substr($one->name, 0, 160), 'currency' => $one->currency, 'zone' => $one->zone ?? '', 'is_tax_inside' => $one->isTaxInside, 'told' => $says === [] ? null : json_encode($says), 'state' => ConnectSource::FOUND,
+                    'name' => mb_substr($one->name, 0, 160), 'currency' => $one->currency, 'zone' => $one->zone ?? '', 'is_tax_inside' => $one->isTaxInside, ...(hub_has_col('connect_sources', 'told') ? ['told' => $says === [] ? null : json_encode($says)] : []), 'state' => ConnectSource::FOUND,
                     'seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
                 ]);
 

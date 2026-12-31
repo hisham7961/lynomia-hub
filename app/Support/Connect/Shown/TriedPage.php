@@ -31,7 +31,7 @@ final class TriedPage
             'rows' => $isShown ? array_map(static fn (array $row): array => ['key' => $row['key'], 'is_gone' => $row['is_gone'], 'fields' => self::fields($set, $row['fields'])], $page['rows']) : [],
             'refused' => array_map(static fn (array $one): array => ['key' => $isShown ? $one['key'] : null, 'why' => Said::why($one['why']), 'field' => $one['field'] === null ? null : Words::field($one['field'])], $page['refused']), 'refused_all' => $page['refused_all'],
             'unknown' => array_map(static fn (int|string $word): string => Said::theirWord((string) $word), array_keys($page['unknown_words'])),
-            'missing' => array_map(Words::field(...), $page['missing']), 'untold' => array_map(Words::field(...), $page['untold']),
+            'missing' => array_values(array_unique(array_map(Said::place(...), $page['missing']))), 'untold' => array_map(Words::field(...), $page['untold']),
         ];
     }
 

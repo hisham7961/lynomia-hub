@@ -57,6 +57,8 @@ final class BackupReturn
         'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'client_memberships', 'user_company_grants',   // عضويّةٌ أُوقفت، وشركةٌ سُحبت
+        // مفتاحُ مزوّدٍ سُحب، وعنوانُ رسائلَ أُغلق، ومضيفٌ رُفض، وحدُّ كلفةٍ أُنهي وما صُرف منه. والحسابُ مع مفتاحه: مفتاحُ متجرٍ لا يُرسَل إلى عنوان غيره
+        'connect_accounts', 'connect_secrets', 'connect_hooks', 'connect_hosts', 'connect_storages', 'connect_budgets', 'connect_spendings',
     ];
 
     /** ما يفتح الحسابَ أو يوسّع ما يراه */
@@ -99,7 +101,7 @@ final class BackupReturn
     public function ready(string $table, array $rows): array
     {
         if ($table === 'audit_chain' && $this->sameChain) return [];
-        if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $rows);
+        if (in_array($table, self::AS_HERE, true)) return BackupRoom::notHere($table, $this->stopped->keep($table, $rows));
         if (empty($this->db['_meta']['columns'])) $rows = self::derived($table, $rows);
         $rows = $this->stopped->keep($table, $rows);
         $this->room->make($table, $rows);

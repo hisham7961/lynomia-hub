@@ -75,7 +75,7 @@ final class Reader implements ReadsASource
         $manifest = $this->manifests->of($account);
         $reads = $manifest->dataset($dataset);
         $asking = Asking::for($account, $manifest);
-        $zone = $reads->zone === 'source' ? $source->zone : $reads->zone;
+        $zone = $reads->zone === 'source' ? ($source->zone ?: 'UTC') : $reads->zone;
         $readAt = $wanted->readAt ?? CarbonImmutable::now();
         $one = new ReadingOfOne($this->gate, $account, $asking, $reads, $source->source_key, $source->currency, $readAt);
 
@@ -549,7 +549,7 @@ final class Reader implements ReadsASource
 
         foreach ($slices as $nth => $slice) {
             $rows = $this->rowsOf($reads, $source);
-            $slice = self::withTheMoment($slice, $one->readAt, $source->zone);
+            $slice = self::withTheMoment($slice, $one->readAt, $source->zone ?: 'UTC');
             $slice = array_values(array_filter($slice, static fn (array $raw): bool => $rows->isWanted($raw[0], $raw[1], $whole)));
 
             foreach ($reads->then === [] ? [[$slice, [], null]] : $one->further($rows, self::behind($after, $rows, $slice, $whole), $whole) as [$part, $aside, $upTo]) {
@@ -574,7 +574,7 @@ final class Reader implements ReadsASource
 
     private function rowsOf(Reads $reads, ConnectSource $source): Rows
     {
-        return new Rows($reads, $this->persons, (string) $source->company_id, $source->currency, $source->zone, $source->source_key);
+        return new Rows($reads, $this->persons, (string) $source->company_id, $source->currency, $source->zone ?: 'UTC', $source->source_key);
     }
 
     /**

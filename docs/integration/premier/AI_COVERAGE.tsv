@@ -48,7 +48,7 @@ krs	now	now	planned	planned	planned	now	planned	لا يعدّل قيمة محس�
 kb	now	now	no	planned	no	planned	no	لا ينشر مقالة أو سياسة بلا مراجعة	مفهرسة في Brain
 autos	now	now	no	no	no	no	no	مؤرشفة؛ لا يُنشئ أتمتة	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 dbs	now	now	no	planned	no	no	no	لا ينفّذ استعلاماً ولا يرى اعتماداً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
-apis	now	now	no	planned	no	no	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
+apis	now	now	no	planned	no	no	no	لا يرى سرّاً ولا اعتماداً ولا يغيّر إعداداً أمنياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count، وحالُ المصادر عبر hub_sources_health
 quotes	now	now	planned	planned	planned	planned	planned	لا يرسل عرضاً ولا يحدد سعراً؛ التكلفة بـfieldsec	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 changeorders	now	now	planned	planned	no	planned	planned	لا يعتمد أثراً مالياً	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
 budgets	now	now	planned	planned	planned	no	planned	لا يرحّل ولا يعتمد ولا يدفع؛ المال من الخادم وحده	قراءة عامة عبر hub_search وhub_list وhub_record وhub_count
