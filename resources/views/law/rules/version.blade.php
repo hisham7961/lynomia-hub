@@ -44,6 +44,7 @@
     @foreach ($follows as [$old, $to])<p>{{ $to === null ? "عند اعتمادها تحلّ محلَّ النسخة {$old->no}." : "عند اعتمادها تنتهي النسخةُ {$old->no} في {$to}." }}</p>@endforeach
     @php $why = $v->state === 'draft' ? $unsignable : $unapprovable; $do = $v->state === 'draft' ? 'sign' : 'approve'; @endphp
     @if ($v->state === 'draft' && $lacks)<p>ينقصها: {{ implode('، ', $lacks) }}.</p>@endif
+    @if ($stopped)<p>أُوقفت متابعةُ «{{ implode('»، «', $stopped) }}»، وآخرُ ما قُرئ من صفحته لا يشبه ما نعرفه. افتحها واقرأ النصَّ كما هو الآن قبل أن تقرّر.</p>@endif
     @if ($unread)<p>وُقّعت ولم تكن صفحةُ «{{ implode('»، «', $unread) }}» مقروءةً عندنا، فلا نعرف إن تغيّر نصُّها بعد التوقيع.</p>@endif
     @if ($marked)<p>تبدّلت هذه الأسطرُ بعد التوقيع، ولم يتغيّر غيرُها. عُلّم من قبلُ أنها تتغيّر كلَّ مرّة:</p>
     @foreach ($marked as $x)<div class="wq-say"><small>{{ $x['title'] }}</small><br>كان: {{ $x['was'] }}<br>وصار: {{ $x['now'] }}</div>@endforeach @endif

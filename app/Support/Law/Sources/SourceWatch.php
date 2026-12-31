@@ -104,8 +104,9 @@ final class SourceWatch
     {
         $ids = array_column((array) $v->cites, 'source');
         if ($ids === [] || ! hub_has_col('law_source_changes', 'seen_at')) return null;
-        // قُرئ من الصفحة نصٌّ لم يُعرف أهو القانونُ وقد أُعيدت كتابتُه أم صفحةٌ أخرى: لا يُوقَّع ولا يُعتمد حتى يقول إنسان
-        $doubt = LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->whereNotNull('doubt')->oldest('id')->value('source_id');
+        // قُرئ من الصفحة نصٌّ لم يُعرف أهو القانونُ وقد أُعيدت كتابتُه أم صفحةٌ أخرى: لا يُوقَّع ولا يُعتمد حتى يقول إنسان.
+        // ومن أوقف المتابعةَ أو صحّح العنوانَ قال إنه ليس هو، فيُقال ذلك لمن يعتمد (`stopped`) ولا يُمنع
+        $doubt = LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->where('state', 'on')->whereNotNull('doubt')->oldest('id')->value('source_id');
         if ($doubt !== null) return 'آخرُ ما قُرئ من صفحة «' . LawSource::whereKey($doubt)->value('title') . '» لا يشبه ما نعرفه. افتح المصدرَ وقل أهو النصُّ أم لا، ثم عُد.';
         $c = LawSourceChange::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->where(fn ($q) => $q->whereNull('done_at')->when($v->signed_at !== null, fn ($w) => $w->orWhere('seen_at', '>=', $v->signed_at)))->oldest('seen_at')->oldest('id')->first();
         if ($c === null) {
@@ -117,6 +118,15 @@ final class SourceWatch
         $title = LawSource::whereKey($c->source_id)->value('title');
 
         return $c->done_at === null ? "تغيّر نصُّ «{$title}» ولم يُنظر فيه. اقرأ التغيُّر أولاً." : "تغيّر نصُّ «{$title}» بعد توقيعها. تُعاد، ويوقّعها المؤهَّلُ على النصّ كما صار.";
+    }
+
+    /** مصادرُ أُوقفت متابعتُها وآخرُ ما قُرئ منها لا يشبه المعروف: من يوقّع أو يعتمد يفتحها بنفسه @param list<string> $ids @return list<string> عناوينُها */
+    public static function stopped(array $ids): array
+    {
+        if ($ids === [] || ! hub_has_col('law_source_watches', 'doubt')) return [];
+        $off = LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->where('state', 'off')->whereNotNull('doubt')->oldest('id')->pluck('source_id')->all();
+
+        return $off === [] ? [] : LawSource::query()->where(fn ($q) => $q->whereIn('id', $off))->oldest('id')->pluck('title')->all();
     }
 
     // ── الدورة ──

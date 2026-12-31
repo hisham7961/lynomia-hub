@@ -64,6 +64,7 @@ final class RulePage
             'follows' => $open ? RuleDesk::follows($v) : [], 'seen' => RuleDesk::seen($v), 'others' => LawRuleVersion::where('rule_id', $v->rule_id)->whereKeyNot($v->id)->orderByDesc('no')->get(),
             'may' => ['write' => $writes && $open, 'next' => $writes && ! $open && ! LawRuleVersion::where('rule_id', $v->rule_id)->whereIn('state', ['draft', 'signed'])->exists(), 'return' => $v->state === 'signed' && ($writes || $approves),
                 'withdraw' => $v->state === 'active' && ($approves || RuleScope::qualification($u, $p->country) !== null), 'keep' => $v->state === 'active' && $v->review_at !== null && RuleScope::qualification($u, $p->country) !== null],
+            'stopped' => $open ? SourceWatch::stopped(array_column((array) $v->cites, 'source')) : [],
             'marked' => $marked = SourceMarks::since($v)['marked'], 'unread' => $v->state === 'signed' ? $sources->only(array_keys(array_filter((array) $v->signed_texts, fn ($d) => $d === null)))->pluck('title')->all() : [],
             'unsignable' => $v->state === 'draft' ? RuleDesk::unsignable($u, $v) : null, 'unapprovable' => $v->state === 'signed' ? RuleDesk::unapprovable($u, $v, SourceMarks::confirms($marked)) : null];
     }
