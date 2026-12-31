@@ -62,6 +62,9 @@ final class GovernedCompletion
 
     private ?string $lastEventId = null;
 
+    /** كم من أثر الرحلة كُتب في الدفتر */
+    private int $told = 0;
+
     /** شركةُ صاحبِ الطلبِ كما اشتُقّت عند الفتح — تُردّ حين لا شركةَ للبند */
     private ?string $baseCompany;
 
@@ -540,12 +543,18 @@ final class GovernedCompletion
             return ['ok' => false, 'code' => AskFailures::BUDGET_EXCEEDED, 'holds' => [], 'event' => null];
         }
 
-        return AiGovernance::admit($this->gov, $model, $est, $inTokens + $outCap, [
+        $trail = $this->run->trail();
+        $admit = AiGovernance::admit($this->gov, $model, $est, $inTokens + $outCap, [
             'attempt'   => $this->attempts,
             'relation'  => $this->attempts === 1 ? 'initial'
                 : ($this->run->depth() > 0 ? 'fallback' : 'retry'),
             'parent_id' => $this->lastEventId,
+            // لماذا هذا النموذجُ لا الذي قبله (C-009): ما تُخطّي أو أخفق منذ آخرِ صفّ
+            'route'     => array_map(fn (array $h) => ['model' => $h['model'], 'cause' => $h['cause'], 'why' => $h['why']], array_slice($trail, $this->told, 10)),
         ]);
+        if ($admit['ok']) $this->told = count($trail);
+
+        return $admit;
     }
 
     /** أكان الطلبُ يمرّ لولا شركةُ البند؟ */

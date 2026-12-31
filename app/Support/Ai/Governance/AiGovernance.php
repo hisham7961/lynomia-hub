@@ -207,6 +207,7 @@ final class AiGovernance
             'budget_id'      => $first['budget_id'] ?? null,
             'period_key'     => $first['period_key'] ?? null,
             'call'           => (bool) ($attempt['call'] ?? true),
+            'route'          => (array) ($attempt['route'] ?? []),
         ]);
 
         return [

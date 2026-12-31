@@ -34,6 +34,7 @@ class AiUsageEvent extends Model
         'reserved_micro' => 'integer',
         'estimate_micro' => 'integer',
         'holds'          => 'array',
+        'route'          => 'array',
         'latency_ms'     => 'integer',
         'started_at'     => 'datetime',
         'settled_at'     => 'datetime',

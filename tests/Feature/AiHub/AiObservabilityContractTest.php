@@ -51,6 +51,7 @@ class AiObservabilityContractTest extends TestCase
         // ② القرارُ والنتيجة — تصنيفاتٌ من مفرداتٍ مغلقة
         'provider_id', 'model_id', 'model_name', 'status', 'failure', 'cause',
         'http_status', 'finish_reason', 'tool_requested',
+        'route',   // أسماءُ نماذجَ تُخطّيت وسببُ كلٍّ منها من مفرداتنا (C-009)
 
         // ③ أرقامٌ — ولا محرفَ من سؤالٍ ولا جوابٍ ولا تفكير
         'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens',
