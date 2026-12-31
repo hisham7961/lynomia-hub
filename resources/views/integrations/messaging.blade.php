@@ -88,6 +88,23 @@
     </section>
 @endif
 
+@if ($heldBack)
+<section class="tc-form" id="held">
+    <h3>ينتظر نظرك قبل أن يخرج</h3>
+    <p class="sub">تغيّر ما يُرسَل أو وجهتُه ولم يُسجَّل من غيّره، فوُقف. إن كان كما تريد فأفرج عنه ويخرج ما انتظر، وإلا فأوقف ما يرسله أو صحّحه من شاشته.</p>
+    @foreach ($heldBack as $w)
+    <form method="POST" action="{{ route('integrations.messaging.release') }}" class="lw-c">
+        @csrf
+        <input type="hidden" name="kind" value="{{ $w['kind'] }}"><input type="hidden" name="id" value="{{ $w['id'] }}"><input type="hidden" name="seen" value="{{ $w['seen'] }}">
+        <b>{{ $w['type'] }}: {{ $w['name'] }}</b>
+        @foreach ($w['lines'] as $line)<p dir="auto">{{ $line }}</p>@endforeach
+        <p class="sub">{{ $w['waiting'] ? 'ينتظر: ' . \App\Support\Platform\Counted::of($w['waiting'], 'message') : 'لا شيءَ ينتظر الآن، ويقف ما يأتي' }}</p>
+        <button class="btn p">أفرج عنه كما هو أعلاه</button>
+    </form>
+    @endforeach
+</section>
+@endif
+
 {{-- ═ ضبط تلجرام — في مركز التكامل لا في الإعدادات العامة ═ --}}
 <div class="tc-pair">
 <section class="tc-form" id="tgcfg">
@@ -175,7 +192,7 @@
 
 <section class="tc-plain" id="outward">
     <h3>من قرّر ما خرج؟</h3>
-    <p class="sub">لا تخرج رسالةٌ ولا رابطٌ إلى غير أهل النظام بلا قرارٍ مسجَّل. وما يعمل وحدَه يخرج بقرار من شغّله، فإن تغيّرت وجهتُه أو أُوقف لم يخرج.</p>
+    <p class="sub">لكلِّ ما يخرج إلى غير أهل النظام سطرٌ: من قرّره، أو من أين جاء إن لم يُعرف له أحد. ويبقى السجلُّ كلُّه ولا يُحذف منه شيء.</p>
     @if ($outward)
     <dl class="tc-srcs">
         @foreach ($outward as $d)

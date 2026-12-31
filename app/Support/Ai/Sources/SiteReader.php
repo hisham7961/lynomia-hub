@@ -148,13 +148,13 @@ final class SiteReader
     }
 
     /** ما يقرؤه الزائرُ في الصفحة، سطراً سطراً */
-    public static function text(string $html): string
+    public static function text(string $html, int $most = DocumentText::MAX_CHARS): string
     {
         $body = (string) preg_replace('#<(script|style|noscript|svg|template|iframe)\b[^>]*>.*?</\1>#is', ' ', $html);
         $body = (string) preg_replace('#<head\b[^>]*>.*?</head>#is', ' ', $body);
         $body = (string) preg_replace('#<(br|/p|/div|/li|/h[1-6]|/tr|/section|/article)\b[^>]*>#i', "\n", $body);
 
-        return DocumentText::clean(html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        return DocumentText::clean(html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8'), $most);
     }
 
     /**

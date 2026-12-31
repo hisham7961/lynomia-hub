@@ -50,7 +50,8 @@ final readonly class PageLook
         if ($got['html'] === null) return self::miss((string) $got['error'], $got['status'], $got['url']);
 
         $title = SiteReader::parse($got['html'], $got['url'])['title'];
-        $text = SiteReader::text($got['html']);
+        // كلُّه بلا قصّ: ما بعد القصّ يتغيّر ولا يُرى. والحدُّ حجمُ الصفحة وعددُ سطورها، وما جاوزهما يُقال
+        $text = SiteReader::text($got['html'], SiteReader::MAX_BYTES);
         $all = PageLines::of($text);
         if (preg_match(self::GUARDED, $title) === 1 && count($all) < 40) return new self('closed');
         // صفحةٌ لا تُكتب إلا في متصفح الزائر تصل فارغةً أو بسطرٍ يطلب تفعيلَه

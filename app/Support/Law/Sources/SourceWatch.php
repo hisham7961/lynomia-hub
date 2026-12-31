@@ -16,6 +16,7 @@ use App\Support\Platform\Counted;
 use App\Support\Platform\WebHost;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -36,7 +37,19 @@ final class SourceWatch
     /** أكثرُ ما يُسأل موقعٌ واحدٌ في الدورة */
     private const A_SITE = 5;
 
+    /** بقي من النصّ المعروف أقلُّ من هذا من مئة: صفحةٌ غيرُها أقربُ من تعديل، فينظر إنسان */
+    private const SHARP = 40;
+
     private const DOMAIN = 'law';
+
+    /** قُرئت صفحةٌ ولا نعرف أهي النصّ */
+    private const DOUBTS = ['moved' => 'تُحوِّل إلى صفحةٍ أخرى في الموقع، فلا نعرف أهي النصّ', 'strange' => 'أكثرُ ما نعرفه من نصّها ليس فيما قُرئ، فقد تكون صفحةَ دخولٍ أو خطأ'];
+
+    /** @return array<string, string> جوابُ المحاولة ⇒ ما يُقال */
+    public static function states(): array
+    {
+        return self::DOUBTS + PageLook::STATES;
+    }
 
     // ── ما يفعله الناس ──
 
@@ -50,7 +63,7 @@ final class SourceWatch
             $w = self::of($s) ?? new LawSourceWatch(['source_id' => $s->id, 'state' => 'off', 'url' => (string) $s->url]);
             self::refuse(! $on && $w->state === 'off', 'source', 'متابعتُه موقوفة.');
             // عنوانٌ غيرُ الذي قُرئ منه المحفوظ: يُقاس على أوّل قراءةٍ من الجديد
-            if ($on && $w->url !== $s->url) $w->fill(['url' => $s->url, 'text' => null, 'read_at' => null, 'last' => null]);
+            if ($on && $w->url !== $s->url) $w->fill(['url' => $s->url, 'text' => null, 'read_at' => null, 'last' => null, 'skips' => null, 'doubt' => null, 'landed' => null, 'landed_ok' => null]);
             $w->fill(['state' => $on ? 'on' : 'off', 'set_by' => $by->id, 'busy_until' => null] + ($on ? ['next_at' => now(), 'misses' => 0] : ['next_at' => null]))->save();
             if (! $on) AlertEngine::settle(self::unreadKey($s), 'أُوقفت متابعتُه');
             RuleDesk::log(($on ? 'متابعةُ صفحة ' : 'إيقافُ متابعة صفحة ') . $s->title);
@@ -159,20 +172,25 @@ final class SourceWatch
                 return 'off';
             }
 
-            return $page->state === 'read' ? self::read($s, $now, LawText::clean((string) $page->text)) : self::missed($s, $now, $page->state);
+            if ($page->state !== 'read') return self::missed($s, $now, $page->state);
+            $text = LawText::clean((string) $page->text);
+            $away = $page->landed !== null && $page->landed !== $now->landed_ok;
+            if ($away || ($now->text !== null && LawText::left($now->text, $text) < self::SHARP)) return self::missed($s, $now, $away ? 'moved' : 'strange', $text, $page->landed);
+
+            return self::read($s, $now, $text);
         });
     }
 
-    /** @return 'first'|'same'|'changed' */
-    private static function read(LawSource $s, LawSourceWatch $w, string $text): string
+    /** @internal ينادى تحت قفل الدولة: من النظرة، وممّن قال إن المشكوكَ فيه هو النصّ @return 'first'|'same'|'changed' */
+    public static function read(LawSource $s, LawSourceWatch $w, string $text): string
     {
         $was = $w->text;
         $since = $w->read_at;
         $back = self::lastKind($s) === 'gone';
-        $w->update(['text' => $text, 'read_at' => now(), 'last' => 'read', 'misses' => 0, 'busy_until' => null, 'next_at' => now()->addDay()]);
+        $w->update(['text' => $text, 'read_at' => now(), 'last' => 'read', 'misses' => 0, 'doubt' => null, 'landed' => null, 'busy_until' => null, 'next_at' => now()->addDay()]);
         AlertEngine::settle(self::unreadKey($s));
         if ($was === null) return 'first';
-        $d = LawText::diff($was, $text);
+        $d = LawText::diff($was, $text, array_column((array) $w->skips, 'shape'));
         if ($d['added_count'] + $d['removed_count'] === 0 && ! $back) return 'same';
         self::tell($s, $back ? 'back' : 'text', $since, $d);
 
@@ -180,20 +198,26 @@ final class SourceWatch
     }
 
     /** @return 'changed'|'missed' */
-    private static function missed(LawSource $s, LawSourceWatch $w, string $state): string
+    private static function missed(LawSource $s, LawSourceWatch $w, string $state, ?string $doubt = null, ?string $landed = null): string
     {
         // قالها الموقعُ مرتين متتاليتين لنصٍّ قرأناه من قبل. ومرةٌ واحدة قد تكون عطلاً عندهم
         $gone = $state === 'gone' && $w->last === 'gone' && $w->read_at !== null && self::lastKind($s) !== 'gone';
         $misses = min(60000, $w->misses + 1);
-        $w->update(['last' => $state, 'misses' => $misses, 'busy_until' => null, 'next_at' => now()->addDays($misses > self::GIVES_UP ? 3 : 1)]);
+        // ما شككنا فيه يبقى حتى يُنظر فيه أو يُقرأ النصّ: عطلٌ بعده لا يُسقطه
+        $w->update(($doubt === null ? [] : ['doubt' => $doubt, 'landed' => $landed]) + ['last' => $state, 'misses' => $misses, 'busy_until' => null, 'next_at' => now()->addDays($misses > self::GIVES_UP ? 3 : 1)]);
         if ($gone) {
             AlertEngine::settle(self::unreadKey($s));
             self::tell($s, 'gone', $w->read_at, ['added' => [], 'removed' => [], 'added_count' => 0, 'removed_count' => 0]);
 
             return 'changed';
         }
+        if ($doubt !== null) {
+            AlertEngine::raise(self::unreadKey($s), ['title' => "صفحةُ «{$s->title}» تحتاج من ينظر", 'body' => self::DOUBTS[$state] . '. ' . ($w->text === null ? 'لم يُحفظ لها نصّ.' : 'بقي النصُّ المحفوظُ كما كان، ولا نعرف إن تغيّر بعده.'), 'severity' => 'medium'] + self::about($s));
+
+            return 'missed';
+        }
         if ($misses >= self::GIVES_UP && self::lastKind($s) !== 'gone') {
-            AlertEngine::raise(self::unreadKey($s), ['title' => "لا نقدر على قراءة نصّ «{$s->title}»", 'body' => PageLook::STATES[$state] . '. حاولنا ' . Counted::of($misses, 'time') . '. ' . ($w->read_at === null ? 'لم تُقرأ قطّ' : 'آخرُ قراءةٍ في ' . $w->read_at->toDateString()) . '، ولا نعرف إن تغيّر بعدها.', 'severity' => 'medium'] + self::about($s));
+            AlertEngine::raise(self::unreadKey($s), ['title' => "لا نقدر على قراءة نصّ «{$s->title}»", 'body' => self::states()[$state] . '. حاولنا ' . Counted::of($misses, 'time') . '. ' . ($w->read_at === null ? 'لم تُقرأ قطّ' : 'آخرُ قراءةٍ في ' . $w->read_at->toDateString()) . '، ولا نعرف إن تغيّر بعدها.', 'severity' => 'medium'] + self::about($s));
         }
 
         return 'missed';
@@ -224,23 +248,24 @@ final class SourceWatch
     public static function answer(string $came, LawSource $s): string
     {
         return match ($came) {
-            'first' => 'قُرئ النصُّ وحُفظ. يُقاس عليه ما بعده.',
+            // لا نعرف من أوّل قراءةٍ أهو النصّ أم صفحةُ دخول: يُقال أوّلُه لمن يعرف
+            'first' => 'قُرئت الصفحةُ وحُفظت، ويُقاس عليها ما بعدها. أوّلُها: «' . Str::limit(Str::before((string) self::of($s)?->text, "\n"), 160) . '». إن لم يكن هذا هو النصَّ فأوقف المتابعةَ واكتب عنواناً غيرَه.',
             'same' => 'النصُّ كما قُرئ آخرَ مرّة.',
             'changed' => 'تغيّر النصّ. تجد الفرقَ عند المصدر.',
             'busy' => 'يُقرأ الآن. أعد فتح الصفحة بعد دقيقة.',
             'early' => 'نظرنا إليه قبل قليل. انتظر ' . Counted::of(self::REST, 'minute') . '.',
             'off' => 'متابعتُه موقوفة.',
             'shut' => 'الاتصالُ بالخارج مطفأٌ في هذه البيئة، أو القواعدُ غيرُ مفعَّلة. لم يُقرأ شيء.',
-            default => 'لم يُقرأ: ' . (PageLook::STATES[(string) self::of($s)?->last] ?? 'سببٌ غير معروف') . '. ولا نعرف إن تغيّر.',
+            default => 'لم يُقرأ: ' . (self::states()[(string) self::of($s)?->last] ?? 'سببٌ غير معروف') . '. ولا نعرف إن تغيّر.',
         };
     }
 
     // ── ما يُقرأ ──
 
-    /** @param list<string> $ids @return Collection<string, LawSourceWatch> بلا النصّ المحفوظ */
+    /** @param list<string> $ids @return Collection<string, LawSourceWatch> بلا النصّ المحفوظ. وما ينتظر من ينظر معه */
     public static function all(array $ids): Collection
     {
-        return LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->oldest('id')->get(['id', 'source_id', 'state', 'url', 'read_at', 'last', 'misses', 'tried_at', 'next_at'])->keyBy('source_id')->toBase();
+        return LawSourceWatch::query()->where(fn ($q) => $q->whereIn('source_id', $ids))->oldest('id')->get(['id', 'source_id', 'state', 'url', 'read_at', 'last', 'misses', 'tried_at', 'next_at', 'skips', 'doubt', 'landed'])->keyBy('source_id')->toBase();
     }
 
     /** ما لم يُنظر فيه أولاً، ثم الأحدث @return Collection<int, LawSourceChange> */
@@ -258,7 +283,7 @@ final class SourceWatch
         return match (true) {
             $w === null || $w->state !== 'on' => 'لا تُتابَع صفحتُه، فلا نعرف إن تغيّر نصُّه.' . ($w?->read_at === null ? '' : ' آخرُ قراءةٍ في ' . $w->read_at->toDateString() . '.'),
             $w->last === null => 'تُقرأ صفحتُه أوّلَ مرّةٍ قريباً.',
-            $w->last !== 'read' => 'تعذّرت آخرُ قراءة: ' . (PageLook::STATES[$w->last] ?? 'سببٌ غير معروف') . '. ' . ($w->read_at === null ? 'لم تُقرأ قطّ.' : 'ولا نعرف ما بعد ' . $w->read_at->toDateString() . '.'),
+            $w->last !== 'read' => 'تعذّرت آخرُ قراءة: ' . (self::states()[$w->last] ?? 'سببٌ غير معروف') . '. ' . ($w->read_at === null ? 'لم تُقرأ قطّ.' : 'ولا نعرف ما بعد ' . $w->read_at->toDateString() . '.'),
             default => 'قُرئت صفحتُه في ' . $w->read_at?->toDateString() . '.',
         };
     }

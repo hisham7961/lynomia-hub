@@ -15,6 +15,10 @@ use Illuminate\Support\Carbon;
  * @property ?string $set_by
  * @property string $url
  * @property ?string $text
+ * @property ?list<array{id: string, shape: string, line: string, by: string, on: string}> $skips
+ * @property ?string $doubt
+ * @property ?string $landed
+ * @property ?string $landed_ok
  * @property ?Carbon $read_at
  * @property ?string $last
  * @property int $misses
@@ -30,5 +34,5 @@ class LawSourceWatch extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['read_at' => 'datetime', 'tried_at' => 'datetime', 'next_at' => 'datetime', 'busy_until' => 'datetime', 'misses' => 'integer'];
+    protected $casts = ['read_at' => 'datetime', 'tried_at' => 'datetime', 'next_at' => 'datetime', 'busy_until' => 'datetime', 'misses' => 'integer', 'skips' => 'array'];
 }

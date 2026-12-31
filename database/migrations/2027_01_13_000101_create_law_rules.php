@@ -30,6 +30,7 @@ return new class extends Migration
             $t->date('published_on')->nullable();
             $t->string('url', 700)->nullable();
             $t->uuid('created_by')->nullable();
+            $t->json('hands')->nullable();                       // كلُّ من كتب فيه
             $t->index('pack_id', 'law_sources_pack_idx');
             $t->timestamps();
         });

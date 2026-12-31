@@ -3,7 +3,7 @@
 @section('content')
 @php $post = route('law.rules.act'); $may = \App\Support\Law\Rules\RuleScope::approves(auth()->user()); $today = today()->toDateString(); @endphp
 <div class="lx-head" style="--mh:var(--teal)"><span class="lx-ico" aria-hidden="true">⚖️</span><div><h2>المؤهَّلون لمراجعة القواعد</h2><p>لا تُوقَّع قاعدةُ دولةٍ إلا بيد شخصٍ سُجِّل ترخيصُه لها.</p></div><div class="spacer"></div><a class="btn ghost" href="{{ route('law.rules.packs') }}">القواعد القانونية</a></div>
-<section class="sl-src"><h3>المسجَّلون</h3>
+<section class="sl-src lw-c"><h3>المسجَّلون</h3>
     @if ($rows->isEmpty())<p class="wq-nil">لم يُسجَّل أحدٌ بعد، فلا تُوقَّع قاعدة.</p>
     @else<ul class="lw-l">@foreach ($rows as $q)@php $isOver = $q->ends_on?->toDateString() < $today && $q->ends_on; @endphp<li class="lw-f"><div><b><bdi>{{ $names[$q->user_id] ?? '—' }}</bdi></b><small>{{ $countries[$q->country] ?? $q->country }}، {{ $q->title }}</small><small>{{ $q->body }}، ترخيص <bdi>{{ $q->licence_no }}</bdi></small></div>
         <small>@if ($q->revoked_at)سُحب <bdi>{{ $q->revoked_at->toDateString() }}</bdi>، {{ $names[$q->revoked_by] ?? '—' }}: {{ $q->revoked_reason }}

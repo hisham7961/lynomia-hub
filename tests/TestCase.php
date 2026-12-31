@@ -122,12 +122,6 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** أكّد صاحبُ الجلسة هويّتَه قبل قليل: ما يعتمد رسمياً يطلب ذلك */
-    /** رسالةٌ خارجيةٌ تُكتب في الاختبار مباشرةً تحتاج ما يسبقها في الحياة: قرارَ إنسانٍ مسجَّلاً (`Outward`) */
-    protected function decided(): int
-    {
-        return \App\Models\OutwardDecision::create(['act' => 'mail', 'basis' => 'person', 'what' => 'اختبار', 'decided_at' => now()])->id;
-    }
-
     protected function identityConfirmed(): static
     {
         return $this->withSession(['stepup.ok_until' => now()->addMinutes(10)->timestamp]);

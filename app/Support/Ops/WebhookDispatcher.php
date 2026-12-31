@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use App\Support\Platform\Modules\ModuleGate;
 use App\Support\Platform\Outward\Outward;
+use App\Support\Platform\Outward\OutwardRelease;
 use App\Support\Platform\Redactor;
 
 /**
@@ -107,13 +108,22 @@ class WebhookDispatcher
      */
     public static function send(WebhookDelivery $d): bool
     {
-        $h = $d->webhook;
+        // يُقرأ الآن لا كما حملته الدفعة: ما عدّله صاحبُه أثناءها يذهب إلى حيث يريد الآن
+        $h = Webhook::query()->whereKey($d->webhook_id)->first();
         if (! $h) { $d->forceFill(['state' => 'failed', 'error' => 'اشتراك محذوف'])->save(); return false; }
-        // العنوانُ والأحداثُ كما قرّرهما من شغّل الاشتراك، وإلا فلا يخرج شيء
         // واختبارُه من الشاشة ضغطةُ شخص، ولو كان الاشتراكُ معطَّلاً
-        $decision = $d->event === 'hub.ping' && auth()->check() ? Outward::person('webhooks', 'hub.ping', (string) parse_url((string) $h->url, PHP_URL_HOST), null, $h) : Outward::standing($h);
+        $ping = $d->event === 'hub.ping' && auth()->check();
+        if (! $ping && ! $h->active) {   // عُطّل والدفعةُ محجوزة: ينتظر تشغيلَه كغيره
+            self::persist($d, ['state' => 'queued', 'next_at' => null, 'error' => 'الاشتراكُ معطَّل']);
+
+            return false;
+        }
+        $decision = $ping ? Outward::person('webhooks', 'hub.ping', (string) parse_url((string) $h->url, PHP_URL_HOST), null, $h) : Outward::standing($h);
+        // حُفظ بين القراءتين: يُسأل مرّةً أخرى قبل أن يُقال «تغيّر»
+        if ($decision === null && Outward::ready()) $decision = Outward::standing($h->refresh());
         if ($decision === null && Outward::ready()) {
-            self::persist($d, ['state' => 'failed', 'next_at' => null, 'error' => Outward::NONE]);
+            self::persist($d, ['state' => 'failed', 'next_at' => null, 'error' => Outward::HELD]);
+            OutwardRelease::held($h);
 
             return false;
         }

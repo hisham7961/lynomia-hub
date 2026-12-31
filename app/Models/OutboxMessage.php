@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  * @property ?string $notification_id
  * @property bool $urgent
  * @property ?Carbon $held_until
- * @property ?int $outward_id
+ * @property ?string $outward_id
+ * @property ?string $outward_for
  * @property ?string $channel
  * @property ?string $target
  */
@@ -35,7 +36,7 @@ class OutboxMessage extends Model
         static::creating(function (self $m) {
             if ($m->request_id === null && hub_has_col('outbox', 'request_id')) $m->request_id = \App\Support\Platform\Api::requestId();
             if (! hub_has_col('outbox', 'held_until')) foreach (['urgent', 'notification_id', 'held_until'] as $c) $m->offsetUnset($c);   // نشرٌ قبل الترحيل
-            if (hub_has_col('outbox', 'outward_id')) \App\Support\Platform\Outward\Outward::stamp($m); else $m->offsetUnset('outward_id');
+            if (\App\Support\Platform\Outward\Outward::ready()) \App\Support\Platform\Outward\Outward::stamp($m); else foreach (['outward_id', 'outward_for'] as $c) $m->offsetUnset($c);
         });
     }
 

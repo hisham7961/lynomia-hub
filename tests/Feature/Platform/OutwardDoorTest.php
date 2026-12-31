@@ -4,6 +4,7 @@ namespace Tests\Feature\Platform;
 
 use App\Models\Attachment;
 use App\Models\Company;
+use App\Models\ContractSigner;
 use App\Models\Flow;
 use App\Models\OutboxMessage;
 use App\Models\OutwardDecision;
@@ -17,10 +18,10 @@ use App\Support\Platform\Outward\OutwardHeld;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/** E-066: لا يخرج شيءٌ من النظام بلا قرارِ إنسانٍ مسجَّل قبله، ولا يتعطّل ما يعمله الناسُ كلَّ يوم */
+/** E-066: لكلِّ ما يخرج سطرٌ يقول من قرّره أو من أين جاء، وما تغيّر بغير يدٍ معروفة يقف حتى ينظر فيه المالك */
 class OutwardDoorTest extends TestCase
 {
     use RefreshDatabase;
@@ -54,17 +55,15 @@ class OutwardDoorTest extends TestCase
         return OutboxMessage::create($with + ['kind' => 'letter', 'channel' => 'mail', 'target' => 'someone@outside.test', 'text' => 'نصّ', 'state' => 'queued', 'created_at' => now()]);
     }
 
-    public function test_a_message_to_an_outsider_that_no_one_decided_does_not_leave(): void
+    public function test_a_message_nobody_is_recorded_for_leaves_and_the_log_says_where_it_came_from(): void
     {
-        $m = $this->mail();
-        $this->assertNull($m->outward_id);
+        $server = $this->mail();
+        DB::table('outbox')->insert(['id' => $raw = (string) Str::uuid(), 'kind' => 'letter', 'channel' => 'mail', 'target' => 'someone@outside.test', 'text' => 'من برنامجٍ أقدم', 'state' => 'queued', 'created_at' => now()]);
         $this->artisan('hub:outbox');
-        $this->assertSame(['failed', Outward::NONE], [$m->refresh()->state, $m->error]);
-        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
-
-        // وإعادةُ الصفّ لا تصنع قراراً
-        $this->artisan('hub:outbox', ['--retry' => true]);
-        $this->assertSame('failed', $m->refresh()->state);
+        $raw = OutboxMessage::findOrFail($raw);
+        $this->assertSame(['sent', 'sent'], [$server->refresh()->state, $raw->state]);
+        $this->assertSame([[OutwardDecision::SERVER, null], [OutwardDecision::UNSEEN, null]], array_map(fn ($m) => [OutwardDecision::findOrFail($m->outward_id)->basis, OutwardDecision::findOrFail($m->outward_id)->actor_id], [$server, $raw]));
+        $this->actingAs($this->owner)->get(route('integrations.messaging'))->assertOk()->assertSee('لم يُسجَّل من وضعه');
     }
 
     public function test_the_click_of_a_person_is_the_decision_and_needs_nothing_more(): void
@@ -147,7 +146,7 @@ class OutwardDoorTest extends TestCase
         $before = count(Http::recorded());
         $this->assertFalse(WebhookDispatcher::send($again));
         $this->assertCount($before, Http::recorded());
-        $this->assertSame(['failed', Outward::NONE], [$again->refresh()->state, $again->error]);
+        $this->assertSame(['failed', Outward::HELD], [$again->refresh()->state, $again->error]);
         // وعدّادُ الفشل يُحفظ من العامل فلا يصير قراراً
         $h->forceFill(['fail_streak' => 3])->save();
         $this->assertNull(Outward::standing($h->refresh()));
@@ -159,7 +158,6 @@ class OutwardDoorTest extends TestCase
         $flow = $this->flow();
         $m = $this->mail();
         DB::table('outward_decisions')->delete();
-        $this->assertNull(Outward::standing($h));
         Outward::adopt();
         $this->assertSame([OutwardDecision::BEFORE, null], [Outward::standing($h)?->basis, Outward::standing($h)?->actor_id]);
         $this->assertSame(OutwardDecision::BEFORE, Outward::standing($flow)?->basis);
@@ -173,7 +171,8 @@ class OutwardDoorTest extends TestCase
         $req = SignRequest::create(['title' => 'عقد', 'body' => 'نص', 'pass' => 'x', 'token' => str_repeat('a', 48), 'doc_hash' => hash('sha256', 'نص'), 'status' => 'بانتظار التوقيع', 'created_by' => $owner->id]);
         auth()->logout();
         $this->assertSame($owner->id, Outward::standing($req)?->actor_id);
-        $m = $this->mail(['kind' => 'sign_link', 'outward_id' => Outward::standing($req)?->id]);
+        ContractSigner::create(['request_id' => $req->id, 'order' => 1, 'role' => 'موقّع', 'name' => 'طرف', 'email' => 'someone@outside.test', 'token' => str_repeat('b', 48), 'status' => 'بانتظار التوقيع', 'channel' => 'بريد']);
+        $m = $this->mail(['kind' => 'sign_link'] + Outward::of($req));
         $req->update(['cancelled_at' => now()]);
         $this->artisan('hub:outbox');
         $this->assertSame('failed', $m->refresh()->state, 'أُلغي الطلبُ فلا يصل رابطُه');

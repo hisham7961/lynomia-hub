@@ -113,6 +113,7 @@ use Illuminate\Support\Facades\Route;
     Route::get('admin/integrations/messaging', [\App\Http\Controllers\Web\MessagingController::class, 'index'])->name('integrations.messaging');
     Route::post('admin/integrations/messaging/test', [\App\Http\Controllers\Web\MessagingController::class, 'test'])->name('integrations.messaging.test');
     Route::post('admin/integrations/messaging/retry', [\App\Http\Controllers\Web\MessagingController::class, 'retry'])->name('integrations.messaging.retry');
+    Route::post('admin/integrations/messaging/release', [\App\Http\Controllers\Web\MessagingController::class, 'release'])->name('integrations.messaging.release');
     Route::post('admin/integrations/messaging/mail', [\App\Http\Controllers\Web\MessagingController::class, 'mail'])->name('integrations.messaging.mail');
     Route::post('admin/integrations/messaging/telegram', [\App\Http\Controllers\Web\MessagingController::class, 'telegram'])->name('integrations.messaging.telegram');
     Route::post('admin/integrations/messaging/quiet', [\App\Http\Controllers\Web\MessagingController::class, 'quiet'])->name('integrations.messaging.quiet');

@@ -396,7 +396,7 @@ class HubAutomation extends Command
 
                 if (! $this->dry) {
                     \App\Models\OutboxMessage::create([
-                        'outward_id' => \App\Support\Platform\Outward\Outward::standing($req)?->id,
+                        ...\App\Support\Platform\Outward\Outward::of($req),
                         'kind' => 'sign_reminder', 'channel' => 'mail', 'target' => $s->email,
                         'text' => 'تذكير: وثيقة «' . \Illuminate\Support\Str::limit($req->title, 60)
                             . '» بانتظار توقيعك منذ ' . $days . ' يوماً: ' . route('sign.show', $s->token),

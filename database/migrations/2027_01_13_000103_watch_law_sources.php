@@ -16,8 +16,12 @@ return new class extends Migration
             $t->uuid('set_by')->nullable();                      // آخرُ من شغّلها أو أوقفها
             $t->string('url', 700);                              // العنوانُ الذي قُرئ منه النصُّ المحفوظ
             $t->longText('text')->nullable();                    // آخرُ ما قُرئ، سطراً سطراً. فارغ: لم تُقرأ بعد
+            $t->longText('skips')->nullable();                   // أسطرٌ علّمها إنسانٌ أنها تتغيّر كلَّ مرّة: [{id, shape, line, by, on}]
+            $t->longText('doubt')->nullable();                   // ما قُرئ ولم يُعرف أهو النصّ، ينتظر من ينظر
+            $t->string('landed', 700)->nullable();               // الصفحةُ التي حُوِّلنا إليها، وفيها `doubt`
+            $t->string('landed_ok', 700)->nullable();            // تحويلٌ قال إنسانٌ إنه إلى النصّ
             $t->dateTime('read_at')->nullable();                 // آخرُ قراءةٍ نجحت
-            $t->string('last', 16)->nullable();                  // جوابُ آخر محاولة (`PageLook::STATES`)
+            $t->string('last', 16)->nullable();                  // جوابُ آخر محاولة (`SourceWatch::states`)
             $t->unsignedSmallInteger('misses')->default(0);
             $t->dateTime('tried_at')->nullable();
             $t->dateTime('next_at')->nullable();

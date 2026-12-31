@@ -185,7 +185,7 @@ class EnterpriseHardeningRound2Test extends TestCase
             OutboxMessage::create(['kind' => 'digest', 'channel' => 'mail', 'target' => "u{$i}@x.test",
                 'text' => 'تقرير', 'state' => 'queued', 'created_at' => now()->subMinutes(2)]);
         }
-        $otp = OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'sign_otp', 'channel' => 'mail', 'target' => 'signer@x.test',
+        $otp = OutboxMessage::create(['kind' => 'sign_otp', 'channel' => 'mail', 'target' => 'signer@x.test',
             'text' => 'رمز 123456', 'state' => 'queued', 'created_at' => now()]);
         $this->artisan('hub:outbox')->assertExitCode(0);
         $this->assertSame('sent', $otp->fresh()->state, 'رمزُ التوقيع انتظر خلف الطابور');
@@ -195,7 +195,7 @@ class EnterpriseHardeningRound2Test extends TestCase
     public function test_outbox_retries_transient_failures_with_backoff(): void
     {
         Carbon::setTestNow('2026-09-02 09:00:00');
-        $tg = OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'rule:x', 'channel' => 'tg', 'target' => '1',
+        $tg = OutboxMessage::create(['kind' => 'rule:x', 'channel' => 'tg', 'target' => '1',
             'text' => 'تنبيه', 'state' => 'queued', 'created_at' => now()]);   // بلا رمز بوت → يفشل
 
         $this->artisan('hub:outbox');

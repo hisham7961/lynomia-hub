@@ -69,10 +69,12 @@ final class Verdicts
         $reasons = [];
         foreach ($trace as $t) {
             // مسندُها قد يُرفع من القائمة بعد اعتمادها، فتبقى «لا نعرف» ولا تسقط الصفحة
-            [$in, $h] = [$inputs[$t['test']['input']] ?? null, $held[$t['test']['input']] ?? Held::missing('لم يعد يُقرأ من الملف')];
+            [$in, $h] = [$inputs[$t['test']['input']] ?? null, $held[$t['test']['input']] ?? Held::unclear('لم يعد يُقرأ من الملف')];
             $reasons[] = ['test' => RuleWords::test($t['test'], $in), 'answer' => $t['answer'], 'held' => $in === null ? (string) $h->why : RuleWords::held($h, $in), 'grade' => RuleWords::grade($h->grades)];
         }
-        $missing = $answer !== RuleGrammar::UNKNOWN ? [] : array_map(fn (Held $h) => (string) $h->why, array_filter($held, fn (Held $h) => $h->state === Held::MISSING));
+        // ما لم يُجَب من أسئلتها، ولو كان بعضُه مكتوباً
+        $open = array_column(array_column(array_filter($trace, fn (array $t) => $t['answer'] === RuleGrammar::UNKNOWN), 'test'), 'input');
+        $missing = $answer !== RuleGrammar::UNKNOWN ? [] : array_map(fn (Held $h) => $h->gap(), array_intersect_key($held, array_flip($open)));
         $labelled = [];
         foreach ($missing as $k => $why) $labelled[$inputs[$k]['label']] = $why;
 

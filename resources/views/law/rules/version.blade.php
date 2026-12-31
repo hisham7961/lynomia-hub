@@ -10,7 +10,7 @@
 <p class="wq-say {{ $v->state === 'active' && ! $v->review_at && ! $sure ? '' : 'wn' }}"><b>{{ LawRuleVersion::STATES[$v->state] }}@if ($sure){{ $v->in_force_from?->toDateString() > $today ? '، ولم يبدأ سريانُها' : '، وانتهى سريانُها' }}@endif.</b>
     @if ($v->end_reason){{ $v->end_reason }}@endif @if ($v->review_at)تحتاج نظراً: {{ $v->review_why }}@elseif ($v->state === 'draft' && $v->review_why)أُعيدت: {{ $v->review_why }}@endif</p>
 
-<section class="sl-src"><h3>ما تقوله</h3>
+<section class="sl-src lw-c"><h3>ما تقوله</h3>
     <p>{{ $v->statement ?: 'لم تُكتب بعد.' }}</p>
     <dl class="lw-d">@foreach ($says as $l => $x)<dt>{{ $l }}</dt><dd>{{ $x }}</dd>@endforeach
         <dt>تسري</dt><dd>@if ($v->in_force_from)من <bdi>{{ $v->in_force_from->toDateString() }}</bdi> {{ $until ? 'إلى ' : 'بلا نهايةٍ مكتوبة' }}<bdi>{{ $until }}</bdi>@else لم يُكتب يومُها @endif</dd></dl>
@@ -28,7 +28,7 @@
 </section>
 
 @if (! $isCover && $v->expression && ! isset($v->expression['always']))
-<section class="sl-src" id="cases"><h3>أمثلةٌ جُرِّبت بها</h3>
+<section class="sl-src lw-c" id="cases"><h3>أمثلةٌ جُرِّبت بها</h3>
     @if (! $tried)<p class="wq-nil">لا تُوقَّع قبل مثالٍ تنطبق فيه ومثالٍ لا تنطبق.</p>
     @else<ul class="lw-l">@foreach ($tried as $i => $c)<li class="lw-f"><div><b>{{ $c['name'] }}</b><small>@forelse ($c['given'] as $k => $x){{ $inputs[$k]['label'] ?? $k }}: {{ implode('، ', array_map(fn ($y) => RuleValue::say($inputs[$k]['type'] ?? 'text', $y, null, $inputs[$k]['choices'] ?? []), explode(';', $x))) }}{{ $loop->last ? '' : '. ' }}@empty كلُّها فارغة @endforelse</small></div>
         <small><span class="bdg {{ $c['got'] === $c['expect'] ? 'ok' : 'bad' }}">{{ $c['got'] === $c['expect'] ? RuleWords::ANSWERS[$c['got']] . '، كما يُنتظر' : 'أجابت «' . RuleWords::ANSWERS[$c['got']] . '» والمنتظر «' . RuleWords::ANSWERS[$c['expect']] . '»' }}</span>
@@ -50,10 +50,10 @@
     @if ($why !== null && ! ($v->state === 'draft' && $lacks))<p class="wq-nil">{{ $why }}</p>@endif</section>
 @endif
 @if ($may['keep'])<section class="sl-next"><h3>تحتاج نظراً</h3><p>{{ $v->review_why }}</p><p class="wq-nil">إن تغيّر حكمُها فاكتب نسخةً جديدة. وإن بقيت كما هي فقل ما الذي قابلتَه.</p><div class="wq-do">@include('law.rules._why', ['do' => 'keep', 'say' => 'بقيت كما هي', 'ask' => 'ما الذي قابلتَه؟'])</div></section>@endif
-@if ($may['next'] || $may['withdraw'])<section class="sl-src"><h3>تغييرُها</h3><div class="wq-do">@if ($may['next'])<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="next"><input type="hidden" name="rule" value="{{ $v->rule_id }}"><button class="btn">اكتب نسخةً بعدها</button></form>@endif
+@if ($may['next'] || $may['withdraw'])<section class="sl-src lw-c"><h3>تغييرُها</h3><div class="wq-do">@if ($may['next'])<form method="POST" action="{{ $post }}">@csrf<input type="hidden" name="do" value="next"><input type="hidden" name="rule" value="{{ $v->rule_id }}"><button class="btn">اكتب نسخةً بعدها</button></form>@endif
     @if ($may['withdraw'])@include('law.rules._why', ['do' => 'withdraw', 'say' => 'اسحبها', 'ask' => 'لماذا؟ يسقط حكمُها من ساعتها.'])@endif</div></section>@endif
 
-<section class="sl-src"><h3>من كتبها ومن اعتمدها</h3><dl class="lw-d">
+<section class="sl-src lw-c"><h3>من كتبها ومن اعتمدها</h3><dl class="lw-d">
     <dt>كتبها</dt><dd>{{ implode('، ', array_map(fn ($x) => $names[$x] ?? '—', (array) $v->hands)) ?: '—' }}</dd>
     <dt>وقّعها</dt><dd>@if ($v->signed_by){{ $names[$v->signed_by] ?? '—' }}، {{ $v->signed_as['title'] ?? '' }}، {{ $v->signed_as['body'] ?? '' }}، ترخيص <bdi>{{ $v->signed_as['licence_no'] ?? '' }}</bdi>، <bdi>{{ $v->signed_at?->format('Y-m-d') }}</bdi>@else لم تُوقَّع @endif</dd>
     <dt>اعتمدها</dt><dd>@if ($v->approved_by){{ $names[$v->approved_by] ?? '—' }}، <bdi>{{ $v->approved_at?->format('Y-m-d') }}</bdi>@else لم تُعتمد @endif</dd>

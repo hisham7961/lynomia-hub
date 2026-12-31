@@ -793,7 +793,7 @@ class EsignController extends Controller
         $code = (string) random_int(100000, 999999);
         $signer->forceFill(['otp_code' => Hash::make($code), 'otp_expires_at' => now()->addMinutes(10)])->save();
         \App\Models\OutboxMessage::create([
-            'outward_id' => \App\Support\Platform\Outward\Outward::standing($req)?->id,
+            ...\App\Support\Platform\Outward\Outward::of($req),
             'kind' => 'sign_otp', 'channel' => 'mail', 'target' => $signer->email,
             'text' => 'رمز توقيع «' . Str::limit($req->title, 60) . '»: ' . $code . ' — صالح ١٠ دقائق.',
             'state' => 'queued', 'created_at' => now(),

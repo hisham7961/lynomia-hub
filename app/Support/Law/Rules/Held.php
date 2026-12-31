@@ -13,6 +13,9 @@ final readonly class Held
 
     public const MISSING = 'missing';
 
+    /** فيه شيءٌ ولا نعرف أيُّه: قيمتان لسؤالٍ عن واحدة، أو قيمةٌ لا تُقرأ، أو سؤالٌ لم يُجَب. ليس مكتوباً ولا غيرَ مكتوب */
+    public const UNCLEAR = 'unclear';
+
     /** محجوبٌ عن هذا القارئ، فلا يُحسب له به حكم */
     public const HIDDEN = 'hidden';
 
@@ -36,6 +39,21 @@ final readonly class Held
     public static function missing(string $why): self
     {
         return new self(self::MISSING, why: $why);
+    }
+
+    public static function unclear(string $why): self
+    {
+        return new self(self::UNCLEAR, why: $why);
+    }
+
+    /** ما ينقص ليُعرف الجواب، لسؤالٍ أجاب «لا نعرف» */
+    public function gap(): string
+    {
+        return $this->why ?? match (true) {
+            in_array(null, $this->values, true) => 'منها ما لم تُكتب قيمتُه',
+            ! $this->closed => 'قد يكون منها ما لم يُكتب',
+            default => 'لا يُقاس بما تسأل به القاعدة: عملةٌ غيرُها أو قيمةٌ لا تُقرأ',
+        };
     }
 
     public static function hidden(): self

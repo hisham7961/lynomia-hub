@@ -197,11 +197,11 @@ class SourceWatchTest extends TestCase
         $this->assertSame(0, LawSourceChange::count());
     }
 
-    public function test_the_difference_counts_repeats_and_skips_the_page_clock(): void
+    public function test_the_difference_counts_repeats_and_drops_no_line_by_its_words(): void
     {
         $a = LawText::clean("مادة\nمادة\nآخر تحديث: اليوم\nعدد الزوار 100");
-        $this->assertSame("مادة\nمادة", $a);
-        $this->assertSame(1, LawText::diff($a, 'مادة')['removed_count']);
+        $this->assertSame("مادة\nمادة\nآخر تحديث: اليوم\nعدد الزوار 100", $a);
+        $this->assertSame(1, LawText::diff("مادة\nمادة", 'مادة')['removed_count']);
         $this->assertSame(0, LawText::diff("أولى\nثانية", "ثانية\nأولى")['added_count']);
         $this->assertSame(0, LawText::diff('بند ١', 'بند 1')['added_count']);
     }

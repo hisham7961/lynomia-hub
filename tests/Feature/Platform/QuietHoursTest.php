@@ -156,7 +156,7 @@ class QuietHoursTest extends TestCase
         BankAccount::create(['name' => 'صندوق', 'balance' => 1, 'min_bal' => 5]);
         $this->lowBankRule();
         (new AlertEngine())->daily();
-        OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'flow', 'channel' => 'mail', 'target' => 'team@example.test', 'text' => 'مسار', 'state' => 'queued', 'created_at' => now()]);
+        OutboxMessage::create(['kind' => 'flow', 'channel' => 'mail', 'target' => 'team@example.test', 'text' => 'مسار', 'state' => 'queued', 'created_at' => now()]);
         Mail::fake();
 
         $this->assertSame(1, HubNotification::where('user_id', $this->owner->id)->where('kind', 'LIKE', 'rule:%')->count(), 'الجرسُ فوريّ');
@@ -259,7 +259,7 @@ class QuietHoursTest extends TestCase
         $this->quiet();
         Mail::fake();
         foreach (['otp', 'sign_otp', 'password_reset', 'account_activation', 'sign_link', 'sign_copy', 'sign_reminder'] as $k) {
-            OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => $k, 'channel' => 'tg', 'target' => '55', 'text' => $k, 'state' => 'queued', 'created_at' => now()]);
+            OutboxMessage::create(['kind' => $k, 'channel' => 'tg', 'target' => '55', 'text' => $k, 'state' => 'queued', 'created_at' => now()]);
         }
         $this->deliver();
         $this->assertCount(7, $this->telegram());
@@ -269,10 +269,10 @@ class QuietHoursTest extends TestCase
     public function test_after_the_night_the_urgent_leaves_first(): void
     {
         $this->quiet();
-        foreach (range(1, 3) as $i) OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'flow', 'channel' => 'tg', 'text' => "عاديّ {$i}", 'state' => 'queued', 'created_at' => now()]);
+        foreach (range(1, 3) as $i) OutboxMessage::create(['kind' => 'flow', 'channel' => 'tg', 'text' => "عاديّ {$i}", 'state' => 'queued', 'created_at' => now()]);
         $this->deliver();
         $this->morning();
-        OutboxMessage::create(['outward_id' => $this->decided(), 'kind' => 'flow', 'channel' => 'tg', 'text' => 'حرج', 'urgent' => true, 'state' => 'queued', 'created_at' => now()]);
+        OutboxMessage::create(['kind' => 'flow', 'channel' => 'tg', 'text' => 'حرج', 'urgent' => true, 'state' => 'queued', 'created_at' => now()]);
         $this->deliver(['--limit' => 1]);
         $this->assertSame(['-100777|حرج'], $this->telegram());
     }

@@ -150,12 +150,18 @@ class RulesReviewTest extends TestCase
         $day = fn (string $clock, string $token) => $this->page([...self::LINES, $clock, $token]);
         $day('الأربعاء 10 مارس 2027 - 10:15 ص', 'رقم الجلسة: a81f');
         $this->watched();
+        // أوّلُ مرّةٍ تُعرض على إنسان: لا نُسقط سطراً بكلماته. يقول عن السطرين إنهما يتغيّران كلَّ مرّة، ثم لا يُنبَّه بهما
+        $day('الأربعاء 10 مارس 2027 - 22:05 م', 'رقم الجلسة: 5b3c');
+        $this->assertSame('changed', SourceWatch::look($this->text->id));
+        $first = LawSourceChange::query()->oldest('id')->firstOrFail();
+        foreach (array_keys((array) $first->added) as $at) \App\Support\Law\Sources\SourceMarks::skip($this->writer, $first, $at);
+        $this->travel(25)->hours();
         foreach ([['الخميس 11 مارس 2027 - 11:20 ص', 'رقم الجلسة: 77c0'], ['الجمعة 12 مارس 2027 - 12:41 م', 'رقم الجلسة: 9d2e']] as [$c, $t]) {
             $day($c, $t);
             SourceWatch::look($this->text->id);
             $this->travel(25)->hours();
         }
-        $this->assertSame(0, LawSourceChange::count());
+        $this->assertSame(1, LawSourceChange::count());
     }
 
     public function test_script_in_the_official_page_is_shown_as_text(): void

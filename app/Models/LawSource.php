@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?\Illuminate\Support\Carbon $published_on
  * @property ?string $url
  * @property ?string $created_by
+ * @property ?list<string> $hands
  * @property-read ?LawPack $pack
  */
 class LawSource extends Model
@@ -30,7 +31,7 @@ class LawSource extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['published_on' => 'date'];
+    protected $casts = ['published_on' => 'date', 'hands' => 'array'];
 
     protected static function booted(): void
     {

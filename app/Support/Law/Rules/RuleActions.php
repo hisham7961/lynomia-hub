@@ -8,6 +8,7 @@ use App\Models\LawRuleVersion;
 use App\Models\LawSource;
 use App\Models\LawSourceChange;
 use App\Models\User;
+use App\Support\Law\Sources\SourceMarks;
 use App\Support\Law\Sources\SourceWatch;
 
 /** ما يُفعل من صفحات القواعد: الفعلُ، والصفحةُ بعده، وما يُقال. الحقُّ والمنطقُ في `RuleDesk` و`QualifiedDesk` */
@@ -29,6 +30,12 @@ final class RuleActions
                 abort_unless(RuleScope::writes($u), 403, RuleScope::denied($u) ?? 'متابعةُ النصوص لمن يكتب القواعد');
 
                 return ['pack', ($s1 = $source())->pack_id, SourceWatch::answer(SourceWatch::look($s1->id, true), $s1)];
+            case 'skip':
+                SourceMarks::skip($u, $c1 = LawSourceChange::findOr($s('change'), fn () => abort(404)), (int) $s('at'));
+
+                return ['pack', $c1->pack_id, 'لا يُقاس على هذا السطر من الآن. تجده عند المصدر، وتعيده متى شئت.'];
+            case 'unskip': return ['pack', ($s1 = $source())->pack_id, SourceMarks::unskip($u, $s1, $s('mark'))->state === 'on' ? 'عاد السطرُ إلى القياس' : 'عاد السطرُ إلى القياس حين تُتابَع صفحتُه'];
+            case 'accept': return ['pack', ($s1 = $source())->pack_id, SourceWatch::answer(SourceMarks::accept($u, $s1, $s('seen')), $s1)];
             case 'changed': return ['pack', SourceWatch::done($u, LawSourceChange::findOr($s('change'), fn () => abort(404)), $s('note'))->pack_id, 'كُتب ما وجدتَه. والقواعدُ التي تحتاج نظراً باقيةٌ في قائمتها.'];
             case 'rule': return ['edit', RuleDesk::start($u, $pack(), $s('kind'))->id, 'بدأت مسودةُ القاعدة'];
             case 'next': return ['edit', RuleDesk::next($u, LawRule::findOr($s('rule'), fn () => abort(404)))->id, 'بدأت نسخةٌ جديدةٌ بما في السابقة. السابقةُ تسري حتى تُعتمد هذه.'];

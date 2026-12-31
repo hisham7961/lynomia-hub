@@ -6,7 +6,8 @@ use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Support\Collaboration\HeldMessage;
 use App\Support\Collaboration\QuietHours;
-use App\Support\Platform\Outward\Outward;
+use App\Support\Platform\Outward\OutwardBatch;
+use App\Support\Platform\Outward\OutwardRelease;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -73,6 +74,7 @@ class HubOutbox extends Command
         }
 
         $sent = 0; $failed = 0; $dropped = 0;
+        $door = new OutwardBatch($batch);
         foreach ($batch as $msg) {
             if ($holds !== null && $msg->waits()) continue;   // صُفّ بعد الختم: ينتظر كغيره
             // sending أولاً حتى لا تُرسَل مرتين لو تداخل تشغيلان
@@ -90,9 +92,10 @@ class HubOutbox extends Command
                     $dropped++;
                     continue;
                 }
-                // لا يخرج شيءٌ بلا قرارِ إنسانٍ مسجَّل، ولا ما أُوقف مرسلُه بعد صفّه. والإعادةُ لا تصلحه فلا تُجدوَل
-                if (($why = Outward::whyNot($msg)) !== null) {
+                // لا يخرج ما أُوقف مرسلُه، ولا ما تغيّر بغير يدٍ معروفة: يُبلَّغ المالكُ ويُفرج عنه. والإعادةُ وحدَها لا تصلحه فلا تُجدوَل
+                if (($why = $door->whyNot($msg)) !== null) {
                     $msg->forceFill(['state' => 'failed', 'error' => $why])->save();
+                    OutwardRelease::message($msg, $why);
                     $failed++;
                     continue;
                 }

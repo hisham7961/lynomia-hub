@@ -13,7 +13,7 @@
     @include('partials.empty', ['art' => 'empty', 'text' => 'لم تُكتب قواعدُ أيِّ دولةٍ بعد. لا يأتي النظامُ بقانون: يكتبها أهلُه، ويوقّعها مؤهَّل، ويعتمدها شخصٌ ثانٍ.'])
 @endif
 @if (RuleScope::writes($me))
-<section class="sl-src"><h3>ابدأ قواعدَ دولة</h3><form method="POST" action="{{ route('law.rules.act') }}" class="wq-invite">@csrf<input type="hidden" name="do" value="pack">
+<section class="sl-src lw-c"><h3>ابدأ قواعدَ دولة</h3><form method="POST" action="{{ route('law.rules.act') }}" class="wq-invite">@csrf<input type="hidden" name="do" value="pack">
     <label>الدولة<select class="inp" name="country" id="f-country" required><option value="">اختر</option>@foreach ($countries as $k => $n)<option value="{{ $k }}" @selected(old('country') === $k)>{{ $n }}</option>@endforeach</select></label><button class="btn p">ابدأ</button></form></section>
 @endif
 @endsection

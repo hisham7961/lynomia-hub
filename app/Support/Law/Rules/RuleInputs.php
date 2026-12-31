@@ -74,7 +74,7 @@ final class RuleInputs
                 $from = $in['from'] ?? '';
                 $field = $in['field'] ?? '';
                 $out[$k] = match (true) {
-                    $from === 'asked' => ($asked[$k] ?? '') === '' ? Held::missing('لم يُكتب جوابُه') : Held::one($asked[$k], $in['unit'] ?? null, ['said']),
+                    $from === 'asked' => ($asked[$k] ?? '') === '' ? Held::unclear('لم يُكتب جوابُه') : Held::one($asked[$k], $in['unit'] ?? null, ['said']),
                     $from === 'entity' => in_array($field, $hidden, true) ? Held::hidden() : self::ofEntity($then, $field),
                     ($in['private'] ?? false) && ! $private => Held::hidden(),
                     default => self::ofFacts($facts, $from, $field, $in),
@@ -97,7 +97,7 @@ final class RuleInputs
     {
         $rows = $facts->get($key, collect());
         $none = $facts->only(FactKey::NONE)->flatten(1)->first(fn (LegalEntityFact $f) => ($f->said()['what'] ?? '') === $key && ($f->said()['where'] ?? '') === '');
-        if ($rows->contains(fn (LegalEntityFact $f) => ! $f->isReadable())) return Held::missing('في الملف قيمةٌ لا تُقرأ');
+        if ($rows->contains(fn (LegalEntityFact $f) => ! $f->isReadable())) return Held::unclear('في الملف قيمةٌ لا تُقرأ');
         $grades = $rows->pluck('provenance')->unique()->sort()->values()->all();
         if ($in['many']) {
             // لا تُغلق القائمةُ إلا بما يغلقها: قولُ «ليس له»، أو حصصٌ تمّت مئة
@@ -106,7 +106,7 @@ final class RuleInputs
             return Held::set($rows->map(fn (LegalEntityFact $f) => $f->said()[$field] ?? null)->values()->all(), $closed, $rows->isEmpty() && $none !== null ? [$none->provenance] : $grades);
         }
         if ($rows->isEmpty()) return $none !== null && $in['type'] === 'whole' ? Held::one('0', null, [$none->provenance]) : Held::missing('ليس مكتوباً في الملف');
-        if ($rows->count() > 1) return Held::missing('في الملف أكثرُ من قيمةٍ له، والقاعدةُ تسأل عن واحدة');
+        if ($rows->count() > 1) return Held::unclear('في الملف أكثرُ من قيمةٍ له، والقاعدةُ تسأل عن واحدة');
         $said = $rows->get(0)?->said() ?? [];
 
         return isset($said[$field]) ? Held::one($said[$field], $in['type'] === 'amount' ? $said['currency'] ?? null : null, $grades) : Held::missing('ليس مكتوباً في الملف');

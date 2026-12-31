@@ -20,6 +20,8 @@ final class RuleGrammar
 
     public const UNKNOWN = 'unknown';
 
+    private const NOT = [self::YES => self::NO, self::NO => self::YES, self::UNKNOWN => self::UNKNOWN];
+
     public const OPS = ['=' => 'يساوي', '!=' => 'لا يساوي', '>=' => 'لا يقلّ عن', '>' => 'أكبر من', '<=' => 'لا يزيد على', '<' => 'أصغر من', 'in' => 'واحدٌ من', 'not_in' => 'ليس من', 'known' => 'مكتوبٌ عندنا', 'missing' => 'ليس مكتوباً عندنا'];
 
     /** ما يُسأل به عن قائمة */
@@ -120,7 +122,7 @@ final class RuleGrammar
         $op = is_array($node) ? array_key_first($node) : null;
         $x = is_array($node) ? $node[$op] : null;
         if ($op === 'always') return self::YES;
-        if ($op === 'not') return [self::YES => self::NO, self::NO => self::YES, self::UNKNOWN => self::UNKNOWN][self::judge($x, $inputs, $held, $trace)];
+        if ($op === 'not') return self::NOT[self::judge($x, $inputs, $held, $trace)];
         if ($op === 'test') {
             $answer = self::test((array) $x, $inputs[$x['input']] ?? null, $held[$x['input']] ?? null);
             $trace[] = ['test' => (array) $x, 'answer' => $answer];
@@ -149,17 +151,36 @@ final class RuleGrammar
     /** @param array<array-key, mixed> $t @param ?array<string, mixed> $in */
     private static function test(array $t, ?array $in, ?Held $h): string
     {
-        if ($in === null || $h === null || $h->state === Held::HIDDEN) return self::UNKNOWN;
-        if ($t['op'] === 'known') return $h->state === Held::HELD ? self::YES : self::NO;
-        if ($t['op'] === 'missing') return $h->state === Held::HELD ? self::NO : self::YES;
+        if ($in === null || $h === null || in_array($h->state, [Held::HIDDEN, Held::UNCLEAR], true)) return self::UNKNOWN;
+        if ($t['op'] === 'known') return self::written($in, $h);
+        if ($t['op'] === 'missing') return self::NOT[self::written($in, $h)];
         if ($h->state !== Held::HELD || $in['type'] === 'amount' && $h->unit !== ($t['unit'] ?? null)) return self::UNKNOWN;
-        $each = array_map(fn (?string $v) => $v === null ? self::UNKNOWN : (self::holds($in['type'], $v, (string) $t['op'], $t['values']) ? self::YES : self::NO), $h->values);
+        $each = array_map(fn (?string $v) => $v === null ? self::UNKNOWN : (self::holds($in['type'], $v, (string) $t['op'], $t['values']) ? self::YES : self::NO), array_map(fn (?string $v) => self::typed($in, $v), $h->values));
         // وما لم يُكتب من القائمة المفتوحة عضوٌ لا تُعرف قيمتُه
         if (! $h->closed) $each[] = self::UNKNOWN;
         // «كلُّها» في قائمةٍ فارغة ليس جواباً كتبه أحد
         if ($each === []) return $t['of'] === 'any' ? self::NO : self::UNKNOWN;
 
         return self::together($each, $t['of'] === 'any');
+    }
+
+    /**
+     * أمكتوبٌ هو؟ «نعم» لما كُتب كلُّه وعُرف أنه كلُّه. وما كُتب بعضُه، أو مبلغٌ بلا عملة، ليس مكتوباً ولا غيرَ مكتوب
+     *
+     * @param  array<string, mixed>  $in
+     */
+    private static function written(array $in, Held $h): string
+    {
+        if ($h->state !== Held::HELD) return self::NO;
+        $whole = $h->closed && ! in_array(null, array_map(fn (?string $v) => self::typed($in, $v), $h->values), true) && ($in['type'] !== 'amount' || $h->unit !== null);
+
+        return $whole ? self::YES : self::UNKNOWN;
+    }
+
+    /** ما كُتب بغير نوعه لا يُقارَن @param array<string, mixed> $in */
+    private static function typed(array $in, ?string $v): ?string
+    {
+        return $v === null ? null : RuleValue::read((string) $in['type'], $v, $in['choices'] ?? []);
     }
 
     /** @param list<string> $values */

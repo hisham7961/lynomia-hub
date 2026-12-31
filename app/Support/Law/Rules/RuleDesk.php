@@ -67,7 +67,7 @@ final class RuleDesk
 
         return self::locked($p, function () use ($by, $p, $v, $id) {
             if ($id === null) {
-                $s = LawSource::create($v + ['pack_id' => $p->id, 'created_by' => $by->id]);
+                $s = LawSource::create($v + ['pack_id' => $p->id, 'created_by' => $by->id, 'hands' => [(string) $by->id]]);
                 self::log("مصدرٌ في قواعد {$p->country}: {$s->title}");
 
                 return $s;
@@ -75,7 +75,7 @@ final class RuleDesk
             $s = LawSource::where('pack_id', $p->id)->whereKey($id)->firstOrFail();
             // ما وُقّع على قاعدةٍ تستند إليه صار جزءاً مما وُقّع عليه
             self::refuse(self::citing($s)->contains(fn (LawRuleVersion $x) => $x->state !== 'draft'), 'title', 'استندت إليه قاعدةٌ موقَّعة، فلا يتغيّر. سجّل المصدرَ الجديدَ وحدَه.');
-            $s->update($v);
+            $s->update($v + ['hands' => array_values(array_unique([...(array) $s->hands, (string) $by->id]))]);
             SourceWatch::moved($s);
             self::log("تعديلُ مصدرٍ في قواعد {$p->country}: {$s->title}");
 
@@ -205,10 +205,10 @@ final class RuleDesk
         foreach ((array) $v->cases as $c) {
             $held = [];
             foreach ($inputs as $k => $in) $held[$k] = match (true) {
-                ! isset($c['given'][$k]) => Held::missing('فارغ'),
+                ! isset($c['given'][$k]) => str_starts_with((string) $k, RuleInputs::ASKED) ? Held::unclear('فارغ') : Held::missing('فارغ'),
                 $in['many'] => Held::set(explode(';', (string) $c['given'][$k]), true),
-                // المبلغُ في المثال بعملة الشرط
-                default => Held::one((string) $c['given'][$k], $in['type'] === 'amount' ? self::unit($v->expression, $k) : null),
+                // المبلغُ في المثال بعملة الشرط، وإن لم يذكر عملةً (سؤالٌ عن كتابته) فله عملةٌ ما
+                default => Held::one((string) $c['given'][$k], $in['type'] === 'amount' ? self::unit($v->expression, $k) ?? 'XXX' : null),
             };
             $out[] = ['name' => $c['name'], 'given' => array_map('strval', $c['given']), 'expect' => $c['expect'], 'got' => RuleGrammar::judge($v->expression, $inputs, $held)];
         }
@@ -293,13 +293,15 @@ final class RuleDesk
     public static function unapprovable(User $u, LawRuleVersion $v): ?string
     {
         $signer = $v->signed_by === null ? null : User::with('role')->find($v->signed_by);
-        $others = array_values(array_unique(array_filter([(string) $v->signed_by, (string) $v->created_by, ...(array) $v->hands])));
+        // ومن كتب مصدرَها كتب فيما يُوقَّع عليه
+        $texts = LawSource::query()->where(fn ($q) => $q->whereIn('id', array_column((array) $v->cites, 'source')))->oldest('id')->get();
+        $others = array_values(array_unique(array_filter([(string) $v->signed_by, (string) $v->created_by, ...(array) $v->hands, ...$texts->flatMap(fn (LawSource $s) => [(string) $s->created_by, ...(array) $s->hands])->all()])));
 
         return match (true) {
             $v->state !== 'signed' => 'لا تُعتمد إلا بعد توقيع المؤهَّل.',
             ! RuleScope::approves($u) => 'يعتمدها حاملُ إذن «اعتماد القواعد القانونية».',
             // المالكُ ليس مستثنى هنا
-            ! TwoPeople::isPerson($u) || in_array((string) $u->id, $others, true) => 'كتبتَ فيها أو وقّعتَها، فيعتمدها غيرُك.',
+            ! TwoPeople::isPerson($u) || in_array((string) $u->id, $others, true) => 'كتبتَ فيها أو في مصدرها أو وقّعتَها، فيعتمدها غيرُك.',
             ($one = TwoPeople::samePerson($u, $others)) !== null => ApprovalWords::of($one),
             // من سُحب تأهيلُه بعد أن وقّع وقبل الاعتماد لا يقوم توقيعُه
             $signer === null || RuleScope::qualification($signer, (string) $v->rule?->pack?->country)?->id !== $v->qualified_id => 'لم يعد تأهيلُ من وقّعها قائماً. تُعاد، ويوقّعها مؤهَّل.',
