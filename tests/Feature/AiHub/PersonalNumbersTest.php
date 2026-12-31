@@ -115,8 +115,11 @@ class PersonalNumbersTest extends AiGuardCase
     public function test_رقمُ_مستندٍ_في_حقله_ليس_رقمَ_شخص(): void
     {
         $personal = fn (array $row) => Sensitivity::anyPersonal([['role' => 'tool', 'tool_call_id' => 'call_99887766', 'content' => (string) json_encode($row, JSON_UNESCAPED_UNICODE)]]);
-        foreach ([['barcode' => '6281234567890'], ['sku' => '99887766'], ['no' => '99887766'], ['doc_no' => '99887766'], ['id' => '99887766'], ['total' => '99887766.500'], ['due' => '20261230']] as $row) $this->assertFalse($personal($row), (string) json_encode($row));
-        foreach ([['civilId' => '288010112345'], ['name' => 'سالم 99887766'], ['body' => 'اتصل على 99887766'], ['notes' => '99887766'], ['شيءٌ لا نعرفه' => '99887766']] as $row) $this->assertTrue($personal($row), (string) json_encode($row, JSON_UNESCAPED_UNICODE));
+        foreach ([['barcode' => '6281234567890'], ['sku' => '99887766'], ['no' => '99887766'], ['doc_no' => '99887766'], ['id' => '99887766'], ['total' => '99887766.500'], ['due' => '20261230'],
+            ['item' => 'عطر العود (62812345)'], ['item' => 'شاشة 24" (6281-2345)'], ['account' => '40010001 مبيعات']] as $row) $this->assertFalse($personal($row), (string) json_encode($row));
+        foreach ([['civilId' => '288010112345'], ['name' => 'سالم 99887766'], ['body' => 'اتصل على 99887766'], ['notes' => '99887766'], ['شيءٌ لا نعرفه' => '99887766'],
+            // والحقلُ نفسُه إن حمل غيرَ رمزه
+            ['item' => 'خالد 99887766'], ['item' => 'خالد (+965 99887766)'], ['account' => '123456789012'], ['account' => 'KW81CBKU0000000000001234560101'], ['account' => 'خالد 99887766'], ['label' => 'خالد (99887766)']] as $row) $this->assertTrue($personal($row), (string) json_encode($row, JSON_UNESCAPED_UNICODE));
         $this->assertFalse(Sensitivity::anyPersonal([['role' => 'user', 'content' => [['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,99887766' . str_repeat('1234567890', 9)]]]]]), 'ملفٌّ مرمّزٌ لا يُقرأ رقماً');
     }
 

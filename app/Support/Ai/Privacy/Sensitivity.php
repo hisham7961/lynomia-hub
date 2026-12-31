@@ -2,6 +2,7 @@
 
 namespace App\Support\Ai\Privacy;
 
+use App\Support\Metrics\SalesQuestion;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -144,7 +145,7 @@ final class Sensitivity
     }
 
     /**
-     * ما في هذا النصِّ من أرقامٍ تخصّ أشخاصاً. وما كان قيمةَ حقلٍ لا يُكتب فيه رقمُ أحد (`"barcode":"6281234567890"`) فليس منها.
+     * ما في هذا النصِّ من أرقامٍ تخصّ أشخاصاً. وما يقول حقلُه إنه رمزُ شيءٍ فليس منها.
      *
      * @return list<array{0: string, 1: int}> كما في `ContactDetails::in`
      */
@@ -152,8 +153,27 @@ final class Sensitivity
     {
         $text = mb_scrub($text, 'UTF-8');
 
-        return array_values(array_filter(ContactDetails::in($text), fn (array $c) => ($text[$c[1] + strlen($c[0])] ?? '') !== '"'
-            || preg_match('/"(\w+)"\s*:\s*"$/', substr($text, max(0, $c[1] - 80), min(80, $c[1])), $m) !== 1 || ! self::isCode($m[1])));
+        return array_values(array_filter(ContactDetails::in($text), fn (array $c) => ! self::isCodeAt($text, $c[0], $c[1])));
+    }
+
+    /**
+     * أرمزُ شيءٍ هذا الرقم؟ يقوله حقلُه: `"barcode":"6281234567890"`، أو موضعُه في اسم صنفٍ أو حسابٍ كما تكتبهما الأدوات:
+     * `"item":"عطر العود (62812345)"` و`"account":"40010001 مبيعات"`. وآيبانٌ أو هاتفٌ في الحقل نفسِه يبقى رقمَ شخص.
+     */
+    private static function isCodeAt(string $text, string $number, int $from): bool
+    {
+        // أوّلُ القيمة: آخرُ علامة اقتباسٍ قبله ليست من نصِّها (`24\"`)
+        $at = $from;
+        do $at = $at > 0 ? strrpos($text, '"', $at - 1 - strlen($text)) : false; while ($at !== false && $at > 0 && $text[$at - 1] === '\\');
+        $before = $at === false ? '' : substr($text, max(0, $at - 80), min(80, $at));
+        if (preg_match('/"(\w+)"\s*:\s*$/', $before, $m) !== 1) return false;
+
+        [$first, $after] = [$at === $from - 1, substr($text, $from + strlen($number), 6)];
+        if ($first && str_starts_with($after, '"')) return self::isCode($m[1]);
+        if ($first && $m[1] === 'account') return ctype_digit($number) && preg_match('/^ \p{L}/u', mb_scrub($after, 'UTF-8')) === 1;
+
+        return ($m[1] === 'item' || str_ends_with($before, '"dimension":"' . SalesQuestion::BY['product'] . '","label":'))
+            && str_starts_with($after, ')"') && preg_match('/^\([0-9][0-9 .\-]*$/', ltrim($number, '(') === $number ? $text[$from - 1] . $number : $number) === 1;
     }
 
     /** أفي هذا الذي سيخرج رقمُ شخص؟ يُقرأ كلُّ نصٍّ فيه إلا أسماءَ الأدوار والأدوات والملفاتِ المرمّزة */

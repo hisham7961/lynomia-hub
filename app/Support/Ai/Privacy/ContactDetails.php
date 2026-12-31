@@ -6,7 +6,7 @@ namespace App\Support\Ai\Privacy;
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Privacy/Minimiser.php (scrubContacts)
  *
  * الهاتفُ والبريدُ والهويةُ والحسابُ والبطاقةُ في نصٍّ كتبه إنسان. ثمانِ خاناتٍ أو أكثرُ رقمُ شخصٍ حتى يقول ما حولها غيرَ
- * ذلك: مبلغٌ أو كميةٌ أو مرجعٌ أو تاريخٌ أو مدى. ويُسأل أقربُ ما كُتب قبلها: «الفاتورة 202600018822» مرجعٌ، و«فاتورة العميل
+ * ذلك: مبلغٌ أو كميةٌ أو مرجعٌ أو باركودٌ أو تاريخٌ أو مدى. ويُسأل أقربُ ما كُتب قبلها: «الفاتورة 202600018822» مرجعٌ، و«فاتورة العميل
  * 99887766» هاتف. وما لا يقول ما حوله شيئاً يُعدّ رقمَ شخص.
  */
 final class ContactDetails
@@ -135,10 +135,20 @@ final class ContactDetails
         if ($whose === true) return true;
         if ($size < 8) return false;
         if (preg_match('/^\(?\+/', $number) === 1 || (preg_match('/^0[1-9]/', $digits) === 1 && $size >= 9 && $size <= 12)) return true;
-        if ($whose === false) return false;
+        if ($whose === false || self::isBarcode($digits)) return false;
         if (count($groups) === 1) return $size <= 20 && preg_match('/^000|0{5}$/', $digits) !== 1;
 
         return ! self::isAmountOrRange($groups, $number) && count($groups) <= 6 && min(array_map('strlen', array_slice($groups, strlen($groups[0]) === 1 && count($groups) > 2 ? 1 : 0))) >= 2;
+    }
+
+    /** ثلاثَ عشرةَ خانةً يصحّ رقمُ تحقّقها. وما أوّلُه مفتاحُ دولةٍ هاتفُها بهذا الطول (00، 96، 234، 880) يبقى رقمَ شخص */
+    private static function isBarcode(string $digits): bool
+    {
+        if (preg_match('/^(?!0|96|234|880)[0-9]{13}$/', $digits) !== 1) return false;
+        $sum = 0;
+        foreach (str_split($digits) as $i => $d) $sum += (int) $d * ($i % 2 === 0 ? 1 : 3);
+
+        return $sum % 10 === 0;
     }
 
     /** «12 500 000» مبلغ، و«1000 - 5000» مدى، و«2026-00012» رقمُ مستند. و«2222 3333» هاتف @param non-empty-list<string> $groups */
