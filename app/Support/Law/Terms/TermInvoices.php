@@ -18,6 +18,8 @@ final class TermInvoices
 
     private const OTHERS = 'لعميلٍ آخر';
 
+    private const NOT_OF = 'ليست من ';
+
     private const READS = ['no', 'kind', 'companyId', 'date', 'due', 'amount', 'tax', 'total', 'paid', 'currency', 'state'];
 
     public static function reads(User $u): bool
@@ -33,13 +35,19 @@ final class TermInvoices
         return $sells ? ['word' => 'فواتير المبيعات', 'kinds' => ['فاتورة مبيعات']] : ['word' => 'فواتير المشتريات والمصروفات', 'kinds' => ['فاتورة مشتريات', 'مصروف']];
     }
 
+    /** اسمُ قائمة الفواتير لهذا الحساب: «مبيعات» تقول نوعَ العقد */
+    public static function word(User $u, Contract $c): string
+    {
+        return array_filter(['type', 'clientId'], fn (string $f) => hub_field_mode($u, 'contracts', $f) === 'hide') === [] ? self::side($c)['word'] : 'المستندات المالية';
+    }
+
     /** لماذا لا تُحسب على هذا العقد؟ */
     public static function unfit(FinDocument $d, Contract $c): ?string
     {
         return match (true) {
             $d->trashed() => 'محذوفة',
             in_array((string) $d->state, (array) config('hub.fin.dead'), true) => '«' . $d->state . '»',
-            ! in_array((string) $d->kind, self::side($c)['kinds'], true) => 'ليست من ' . self::side($c)['word'],
+            ! in_array((string) $d->kind, self::side($c)['kinds'], true) => self::NOT_OF . self::side($c)['word'],
             (string) $d->company_id !== (string) $c->company_id => 'لشركةٍ أخرى',
             filled($c->client_id) && filled($d->client_id) && (string) $d->client_id !== (string) $c->client_id => self::OTHERS,
             default => null,
@@ -61,8 +69,8 @@ final class TermInvoices
         foreach ($links as $l) {
             $d = $docs[(string) $l->fin_document_id] ?? null;
             $void = $d === null ? null : self::unfit($d, $its[(string) $l->contract_id]);
-            // من حُجب عنه عميلُ الفاتورة لا يُقال له إنّها لغيره
-            $out[(string) $l->contract_id][] = ['link' => $l, 'doc' => $d, 'void' => $void === self::OTHERS && ! self::mayLink($u) ? 'ليست من هذا العقد' : $void];
+            // من حُجب عنه العميلُ أو نوعُ العقد لا يدلّه عليه السبب
+            $out[(string) $l->contract_id][] = ['link' => $l, 'doc' => $d, 'void' => $void !== null && ! self::mayLink($u) && ($void === self::OTHERS || str_starts_with($void, self::NOT_OF)) ? 'ليست من هذا العقد' : $void];
         }
 
         return $out;
@@ -91,10 +99,10 @@ final class TermInvoices
         return array_values($q->orderByDesc('date')->orderByDesc('created_at')->orderBy('id')->limit(self::OFFERED)->get()->all());
     }
 
-    /** يربط من يقرأ الفواتيرَ ويعرف لمن هي: فاتورةُ عميلٍ آخر تُرفض، والرفضُ يقول العميل */
+    /** يربط من يقرأ الفواتيرَ ويعرف لمن هي وما نوعُ العقد: ما يُعرض للربط وما يُرفض يقولهما */
     public static function mayLink(User $u): bool
     {
-        return self::reads($u) && array_filter(['clientId', 'projectId'], fn (string $f) => hub_field_mode($u, 'fin', $f) === 'hide' || hub_field_mode($u, 'contracts', $f) === 'hide') === [];
+        return self::reads($u) && array_filter(['clientId', 'projectId'], fn (string $f) => hub_field_mode($u, 'fin', $f) === 'hide' || hub_field_mode($u, 'contracts', $f) === 'hide') === [] && hub_field_mode($u, 'contracts', 'type') !== 'hide';
     }
 
     /** ما يُقابَل بالبند، أو سببُ أنّه لا يُقابَل @param ?string $tax in · out · null لا يقوله العقد @return array{0: ?BigDecimal, 1: ?string} */
