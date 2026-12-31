@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\AskTools;
 use App\Support\Ai\Ask\Tools\AskToolRegistry;
+use App\Support\Law\EntityScope;
 use App\Support\Platform\TwoPeople;
 
 /**
@@ -44,6 +45,8 @@ final class Acting
         foreach (Roles::modules($skills) as $m) {
             if (hub_can($p, $m, 'v')) $matrix[$m] = ['v' => 1, 'fieldsec' => hub_can($p, $m, 'fieldsec') ? 1 : 0];
         }
+        // الملفُّ القانونيُّ يُفتح بإذنه: القراءةُ وحدَها، بلا كتابةٍ ولا خاصٍّ ولا اعتمادِ قواعد
+        if (isset($matrix['companies']) && hub_can($p, 'companies', EntityScope::READ)) $matrix['companies'][EntityScope::READ] = 1;
         $role = new Role(['name' => 'موظف رقمي', 'scope' => $p->role?->scope, 'flags' => AskPolicy::canAsk($p) ? [AskPolicy::FLAG => 1] : [], 'matrix' => $matrix]);
         $role->field_rules = $p->role?->field_rules;
         $role->is_owner = false;

@@ -45,7 +45,7 @@ final class EntityScope
         // روابطُ الصفحة تسأل عنه مراراً، والجوابُ للطلب الواحد
         $why = fn () => match (true) {
             ! self::isOn() => 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لأيِّ شركة',
-            hub_is_owner($u), self::companyIds($u) !== [], LegalEntityGrant::standing()->where('user_id', $u->id)->exists() => null,
+            hub_is_owner($u), self::companyIds($u) !== [], $u->exists && LegalEntityGrant::standing()->where('user_id', $u->id)->exists() => null,
             self::byCompany($u) => 'ملفُّ الكيانات القانونية غيرُ مفعَّلٍ لشركاتك',
             hub_can($u, 'companies', self::READ) => 'حسابُك محدودٌ بعملاءَ أو مشاريع، والملفُّ على مستوى الشركة',
             default => 'لا تملك قراءةَ الملفِّ القانونيّ',
@@ -92,7 +92,8 @@ final class EntityScope
         $mine = self::companyIds($u);
 
         return $q->where(fn ($w) => $w->whereHas('verified', fn ($l) => $l->whereIn('company_id', $mine))
-            ->orWhereHas('grants', fn ($g) => $g->standing()->where('user_id', $u->id)));
+            // المنحةُ لصاحبها، لا لموظفٍ رقميٍّ يعمل بحقّه في شركةٍ واحدة (`Acting::identity`)
+            ->when($u->exists, fn ($x) => $x->orWhereHas('grants', fn ($g) => $g->standing()->where('user_id', $u->id))));
     }
 
     /** @return list<string> */
