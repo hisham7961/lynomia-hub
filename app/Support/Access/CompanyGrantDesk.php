@@ -252,8 +252,9 @@ final class CompanyGrantDesk
     {
         $mine = hub_company_ids($by);
         $theirs = hub_company_ids($of);
-        $all = UserCompanyPermission::query()->where('user_id', $of->id)->when($mine !== null, fn ($q) => $q->whereIn('company_id', $mine))
-            ->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('starts_at')->orderByDesc('id')->limit(40)->get();
+        $q = UserCompanyPermission::query()->where('user_id', $of->id)->when($mine !== null, fn ($q) => $q->whereIn('company_id', $mine));
+        $q->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('starts_at')->orderByDesc('id')->limit(40);
+        $all = $q->get();
         $names = Company::withTrashed()->whereIn('id', $all->pluck('company_id'))->pluck('name_ar', 'id');
         $people = User::withTrashed()->whereIn('id', $all->pluck('granted_by'))->pluck('name', 'id');
         $rows = [];
