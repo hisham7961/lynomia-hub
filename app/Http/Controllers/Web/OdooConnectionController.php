@@ -8,6 +8,7 @@ use App\Support\Ops\Odoo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 
 /**
  * **خوادم أودو** — إدارة الاتصالات المتعددة من مركز التكاملات.
@@ -81,6 +82,7 @@ class OdooConnectionController extends Controller
         $this->gate();
         $c = OdooConnection::findOrFail($id);
         $d = $this->validated($r, keyRequired: false);
+        if (blank($d['key'] ?? null) && ($why = Odoo::for($c)->needsKey($d['url'])) !== null) throw ValidationException::withMessages(['key' => $why]);
 
         $credChanged = $c->url !== $d['url'] || $c->db !== $d['db']
             || $c->username !== $d['username'] || filled($d['key'] ?? null);
@@ -175,15 +177,18 @@ class OdooConnectionController extends Controller
             ]);
         }
 
+        $newKey = filled($d['key'] ?? null);
+        if (! $newKey && ($why = Odoo::for(null)->needsKey($d['url'])) !== null) throw ValidationException::withMessages(['key' => $why]);
+
         // (WP-9.2) على الكاتب الواحد — والإبطالُ عنده (كاشُ أودو نفسُه يتدوّر
         // ببصمة الاعتماد في مفتاحه، فلا نسفَ يدويّاً له)
-        \App\Support\Platform\Settings::batch('odoo', function () use ($d) {
+        \App\Support\Platform\Settings::batch('odoo', function () use ($d, $newKey) {
             \App\Support\Platform\Settings::put('odoo.url', $d['url'], 'odoo');
             \App\Support\Platform\Settings::put('odoo.db', $d['db'], 'odoo');
             \App\Support\Platform\Settings::put('odoo.user', $d['username'], 'odoo');
             // مفتاحٌ فارغ يُبقي المخزون — والمكتوب يُشفَّر عند الكاتب كما من شاشة الإعدادات
-            if (filled($d['key'] ?? null)) \App\Support\Platform\Settings::put('odoo.key', $d['key'], 'odoo');
-        }, ['name' => 'odoo.* — من مركز التكاملات']);
+            if ($newKey) \App\Support\Platform\Settings::put('odoo.key', $d['key'], 'odoo');
+        }, ['name' => 'odoo.* — من مركز التكاملات', 'writes' => $newKey ? ['odoo.key'] : []]);
 
         return back()->with('ok', 'حُفظ الاتصال الافتراضي — اختبره الآن')
             ->with('warn', Odoo::clearKeyWarning($d['url']));

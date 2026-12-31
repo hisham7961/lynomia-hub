@@ -112,6 +112,38 @@ class Odoo
 
     public function account(): string { return $this->user; }
 
+    /** ما يُقال حين يُبدَّل الخادمُ بلا مفتاحٍ يُكتب معه */
+    public const KEY_OF_ANOTHER = 'تبدّل الخادم، والمفتاحُ المحفوظ للخادم السابق ولا يُرسل إلى غيره. اكتب مفتاحَ الخادم الجديد مع رابطه';
+
+    /**
+     * **المفتاحُ المحفوظ لخادمه وحدَه.** كان يكفي تبديلُ الرابط وضغطةُ «اختبر» ليصل المفتاحُ إلى خادمٍ يختاره من بدّله.
+     *
+     * @param  ?string  $was  خادمُ المفتاح المحفوظ، وnull = رابطُ هذا الاتصال الآن
+     * @return ?string لماذا لا يُحفظ هذا الرابطُ بلا مفتاحٍ يُكتب معه؟ null = الخادمُ نفسُه، أو لا مفتاحَ محفوظاً
+     */
+    public function needsKey(string $url, ?string $was = null): ?string
+    {
+        if ($this->key === '') return null;
+
+        return self::sameServer($was ?? $this->url, $url) ? null : self::KEY_OF_ANOTHER;
+    }
+
+    /** المضيفُ والمنفذُ والمسارُ أنفسُها. ومن http إلى https على المضيف نفسِه ليس خادماً آخر، ولو كان على منفذ أودو (8069) */
+    private static function sameServer(string $from, string $to): bool
+    {
+        $of = function (string $url): array {
+            $p = parse_url(trim($url)) ?: [];
+            $scheme = strtolower((string) ($p['scheme'] ?? ''));
+
+            return ['at' => $scheme . ':' . ($p['port'] ?? ($scheme === 'https' ? 443 : 80)), 'host' => strtolower((string) ($p['host'] ?? '')), 'path' => rtrim((string) ($p['path'] ?? ''), '/')]
+                + array_intersect_key($p, array_flip(['user', 'pass', 'query', 'fragment']));
+        };
+        [$a, $b] = [$of($from), $of($to)];
+        if (str_starts_with($a['at'], 'http:') && $b['at'] === 'https:443') $a['at'] = $b['at'];
+
+        return $a['host'] !== '' && $a === $b;
+    }
+
     /** ما يُقال حين يُخاطَب أودو بلا تشفيرٍ عبر الإنترنت */
     public const KEY_IN_CLEAR = 'الرابطُ http:// بلا تشفير إلى خادمٍ على الإنترنت: مفتاحُ API واسمُ المستخدم يسافران مكشوفَين '
         . 'مع كلِّ نداء. فعّل https على الخادم وغيّر الرابط، ثم أبطِل المفتاحَ من أودو وأصدِر غيرَه.';

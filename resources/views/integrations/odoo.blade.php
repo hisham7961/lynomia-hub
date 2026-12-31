@@ -53,7 +53,7 @@
                                     <label>الرابط<input class="inp ltr" name="url" value="{{ $c->url }}" required maxlength="300" dir="ltr"></label>
                                     <label>القاعدة<input class="inp ltr" name="db" value="{{ $c->db }}" required maxlength="120" dir="ltr"></label>
                                     <label>مستخدم القراءة<input class="inp ltr" name="username" value="{{ $c->username }}" required maxlength="200" dir="ltr"></label>
-                                    <label>مفتاح API (فارغٌ = يبقى المخزون)
+                                    <label>مفتاح API (فارغٌ = يبقى المخزون، ويلزم إن بدّلت الخادم)
                                         <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••"></label>
                                     <label>ملاحظات<input class="inp" name="notes" value="{{ $c->notes }}" maxlength="2000"></label>
                                     <button class="btn">حفظ</button>
@@ -75,7 +75,7 @@
             <label>رابط الخادم<input class="inp ltr" name="url" value="{{ old('url', $dflt->host()) }}" required maxlength="300" dir="ltr" placeholder="https://mycompany.odoo.com"></label>
             <label>اسم القاعدة<input class="inp ltr" name="db" value="{{ old('db', $dflt->database()) }}" required maxlength="120" dir="ltr"></label>
             <label>بريد مستخدم القراءة<input class="inp ltr" name="username" value="{{ old('username', $dflt->account()) }}" required maxlength="200" dir="ltr" placeholder="readonly@mycompany.com"></label>
-            <label>مفتاح API <span class="sub">(اتركه فارغاً للإبقاء على المخزون)</span>
+            <label>مفتاح API <span class="sub">(اتركه فارغاً للإبقاء على المخزون، ويلزم إن بدّلت الخادم)</span>
                 <input class="inp ltr" type="password" name="key" value="" maxlength="500" dir="ltr" placeholder="••••"></label>
             <button class="btn">حفظ الافتراضي</button>
         </form>
