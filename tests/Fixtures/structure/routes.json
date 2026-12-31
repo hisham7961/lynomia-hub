@@ -2372,6 +2372,202 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/exchange-rates",
+        "name": "mobile.ops.exchange_rates",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@exchangeRates",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/closing",
+        "name": "mobile.ops.closing",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@closing",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/closing",
+        "name": "mobile.ops.closing.act",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@actClosing",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/kinds",
+        "name": "mobile.ops.books.kinds",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@kinds",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/books/kinds",
+        "name": "mobile.ops.books.kinds.give",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@giveKind",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/audit",
+        "name": "mobile.ops.books.audit",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@audit",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/books/audit/{id}",
+        "name": "mobile.ops.books.audit.finding",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@auditFinding",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/books/audit/{id}/decision",
+        "name": "mobile.ops.books.audit.decide",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@decideFinding",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/changes",
+        "name": "mobile.ops.changes",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@changes",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/changes/one",
+        "name": "mobile.ops.changes.one",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@changeOne",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/changes/followup",
+        "name": "mobile.ops.changes.followup",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@changesFollowUp",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "api/mobile/v1/ops/changes/followup/reject",
+        "name": "mobile.ops.changes.followup_reject",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@changesFollowUpReject",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/sources",
+        "name": "mobile.ops.sources",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@sources",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "api/mobile/v1/ops/sources/months",
+        "name": "mobile.ops.sources.months",
+        "action": "App\\Http\\Controllers\\Api\\MobileFinanceController@sourceMonths",
+        "middleware": [
+            "api",
+            "throttle:api",
+            "mobile.session",
+            "mobile.portal",
+            "mobile.context",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "api/mobile/v1/ops/reports",
         "name": "mobile.ops.reports",
         "action": "App\\Http\\Controllers\\Api\\MobileReportCenterController@catalogue",
@@ -8344,6 +8540,144 @@
     },
     {
         "methods": "GET|HEAD",
+        "uri": "finance-closing",
+        "name": "closing.index",
+        "action": "App\\Http\\Controllers\\Web\\ClosingController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "finance-closing",
+        "name": "closing.act",
+        "action": "App\\Http\\Controllers\\Web\\ClosingController@act",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/kinds",
+        "name": "companybooks.kinds",
+        "action": "App\\Http\\Controllers\\Web\\AccountKindsController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-books/kinds",
+        "name": "companybooks.kinds.give",
+        "action": "App\\Http\\Controllers\\Web\\AccountKindsController@give",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/audit",
+        "name": "companybooks.audit",
+        "action": "App\\Http\\Controllers\\Web\\BooksAuditController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-books/audit/{id}",
+        "name": "companybooks.finding",
+        "action": "App\\Http\\Controllers\\Web\\BooksAuditController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-books/audit/{id}",
+        "name": "companybooks.decide",
+        "action": "App\\Http\\Controllers\\Web\\BooksAuditController@decide",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-changes",
+        "name": "companychanges.index",
+        "action": "App\\Http\\Controllers\\Web\\CompanyChangesController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "company-changes/one",
+        "name": "companychanges.show",
+        "action": "App\\Http\\Controllers\\Web\\CompanyChangesController@show",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-changes/limit",
+        "name": "companychanges.limit",
+        "action": "App\\Http\\Controllers\\Web\\CompanyChangesController@limit",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-changes/followup",
+        "name": "companychanges.followup",
+        "action": "App\\Http\\Controllers\\Web\\CompanyChangesController@followUp",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "company-changes/followup/reject",
+        "name": "companychanges.followup.reject",
+        "action": "App\\Http\\Controllers\\Web\\CompanyChangesController@rejectFollowUp",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
         "uri": "company-outlook",
         "name": "companyoutlook.index",
         "action": "App\\Http\\Controllers\\Web\\CompanyOutlookController@index",
@@ -8858,6 +9192,17 @@
         "uri": "source-quality",
         "name": "sources.quality",
         "action": "App\\Http\\Controllers\\Web\\SourceQualityController@index",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan"
+        ]
+    },
+    {
+        "methods": "GET|HEAD",
+        "uri": "source-quality/months",
+        "name": "sources.months",
+        "action": "App\\Http\\Controllers\\Web\\SourceQualityController@months",
         "middleware": [
             "web",
             "auth",
@@ -10429,6 +10774,18 @@
             "web",
             "auth",
             "files.scan"
+        ]
+    },
+    {
+        "methods": "POST",
+        "uri": "admin/currency-rates/file",
+        "name": "currency.rates.file",
+        "action": "App\\Http\\Controllers\\Web\\CurrencyRateController@file",
+        "middleware": [
+            "web",
+            "auth",
+            "files.scan",
+            "throttle:10,1"
         ]
     },
     {

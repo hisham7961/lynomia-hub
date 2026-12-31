@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٦٣ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٧٧ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -193,11 +193,22 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/activity` | `mobile.ops.activity` | مُصادَقة |
 | operations | `GET ops/books` | `mobile.ops.books` | مُصادَقة |
 | operations | `GET ops/books/aging` | `mobile.ops.books.aging` | مُصادَقة |
+| operations | `GET ops/books/audit` | `mobile.ops.books.audit` | مُصادَقة |
+| operations | `GET ops/books/audit/{id}` | `mobile.ops.books.audit.finding` | مُصادَقة |
+| operations | `POST ops/books/audit/{id}/decision` | `mobile.ops.books.audit.decide` | مُصادَقة |
+| operations | `GET ops/books/kinds` | `mobile.ops.books.kinds` | مُصادَقة |
+| operations | `POST ops/books/kinds` | `mobile.ops.books.kinds.give` | مُصادَقة |
 | operations | `GET ops/books/lines` | `mobile.ops.books.lines` | مُصادَقة |
 | operations | `GET ops/books/receipts` | `mobile.ops.books.receipts` | مُصادَقة |
 | operations | `GET ops/books/statement/{kind}` | `mobile.ops.books.statement` | مُصادَقة |
 | operations | `GET ops/brief` | `mobile.ops.brief` | مُصادَقة |
 | operations | `POST ops/brief` | `mobile.ops.brief.refresh` | مُصادَقة |
+| operations | `GET ops/changes` | `mobile.ops.changes` | مُصادَقة |
+| operations | `POST ops/changes/followup` | `mobile.ops.changes.followup` | مُصادَقة |
+| operations | `POST ops/changes/followup/reject` | `mobile.ops.changes.followup_reject` | مُصادَقة |
+| operations | `GET ops/changes/one` | `mobile.ops.changes.one` | مُصادَقة |
+| operations | `GET ops/closing` | `mobile.ops.closing` | مُصادَقة |
+| operations | `POST ops/closing` | `mobile.ops.closing.act` | مُصادَقة |
 | operations | `GET ops/compliance` | `mobile.ops.compliance` | مُصادَقة |
 | operations | `GET ops/compliance/risks` | `mobile.ops.compliance.risks` | مُصادَقة |
 | operations | `GET ops/compliance/{module}/{id}` | `mobile.ops.compliance.record` | مُصادَقة |
@@ -215,6 +226,7 @@ POST auth/refresh { refresh_token }
 | operations | `POST ops/customers/followup` | `mobile.ops.customers.followup` | مُصادَقة |
 | operations | `POST ops/customers/followup/reject` | `mobile.ops.customers.followup_reject` | مُصادَقة |
 | operations | `GET ops/customers/list` | `mobile.ops.customers.list` | مُصادَقة |
+| operations | `GET ops/exchange-rates` | `mobile.ops.exchange_rates` | مُصادَقة |
 | operations | `GET ops/flows` | `mobile.ops.flows.index` | مُصادَقة |
 | operations | `GET ops/flows/{id}` | `mobile.ops.flows.show` | مُصادَقة |
 | operations | `PUT ops/flows/{id}` | `mobile.ops.flows.enabled` | مُصادَقة |
@@ -263,6 +275,8 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/source-review/cases/{id}` | `mobile.ops.source_review.case` | مُصادَقة |
 | operations | `GET ops/source-review/questions` | `mobile.ops.source_review.questions` | مُصادَقة |
 | operations | `GET ops/source-review/record` | `mobile.ops.source_review.record` | مُصادَقة |
+| operations | `GET ops/sources` | `mobile.ops.sources` | مُصادَقة |
+| operations | `GET ops/sources/months` | `mobile.ops.sources.months` | مُصادَقة |
 | operations | `GET ops/stock` | `mobile.ops.stock` | مُصادَقة |
 | operations | `POST ops/stock/followup` | `mobile.ops.stock.followup` | مُصادَقة |
 | operations | `POST ops/stock/followup/reject` | `mobile.ops.stock.followup_reject` | مُصادَقة |
