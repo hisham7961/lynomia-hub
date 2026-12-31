@@ -67,7 +67,7 @@ POST auth/refresh { refresh_token }
 ---
 
 <!-- routes:begin (مولَّد: php artisan hub:mobile-handoff --write — لا يُحرَّر باليد) -->
-## 4) خريطةُ النقاط الكاملة (٢٨٧ مساراً · كلُّها في `routes/api.php`)
+## 4) خريطةُ النقاط الكاملة (٢٩٤ مساراً · كلُّها في `routes/api.php`)
 
 مولَّدةٌ من المسارات الحيّة — العامّةُ بلا رمز وصول (`public`)، والباقي خلف `mobile.session` + `mobile.portal` + `mobile.context`.
 
@@ -222,6 +222,9 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/continuity` | `mobile.ops.continuity` | مُصادَقة |
 | operations | `GET ops/continuity/{id}` | `mobile.ops.continuity.show` | مُصادَقة |
 | operations | `POST ops/continuity/{id}/exercises` | `mobile.ops.continuity.exercise` | مُصادَقة |
+| operations | `GET ops/contract-terms` | `mobile.ops.contract_terms` | مُصادَقة |
+| operations | `GET ops/contract-terms/{id}` | `mobile.ops.contract_terms.show` | مُصادَقة |
+| operations | `POST ops/contract-terms/{id}` | `mobile.ops.contract_terms.act` | مُصادَقة |
 | operations | `GET ops/customers` | `mobile.ops.customers` | مُصادَقة |
 | operations | `POST ops/customers/followup` | `mobile.ops.customers.followup` | مُصادَقة |
 | operations | `POST ops/customers/followup/reject` | `mobile.ops.customers.followup_reject` | مُصادَقة |
@@ -250,6 +253,10 @@ POST auth/refresh { refresh_token }
 | operations | `GET ops/law/{of}/{id}/fact` | `mobile.ops.law.fact` | مُصادَقة |
 | operations | `POST ops/law/{of}/{id}/fact` | `mobile.ops.law.fact.save` | مُصادَقة |
 | operations | `GET ops/law/{of}/{id}/log` | `mobile.ops.law.log` | مُصادَقة |
+| operations | `GET ops/marketing` | `mobile.ops.marketing` | مُصادَقة |
+| operations | `POST ops/marketing` | `mobile.ops.marketing.write` | مُصادَقة |
+| operations | `GET ops/marketing/campaigns/{id}` | `mobile.ops.marketing.campaign` | مُصادَقة |
+| operations | `GET ops/marketing/experiments/{id}` | `mobile.ops.marketing.experiment` | مُصادَقة |
 | operations | `GET ops/options/{ref}` | `mobile.ops.options` | مُصادَقة |
 | operations | `GET ops/outlook` | `mobile.ops.outlook` | مُصادَقة |
 | operations | `POST ops/outlook/followup` | `mobile.ops.outlook.followup` | مُصادَقة |

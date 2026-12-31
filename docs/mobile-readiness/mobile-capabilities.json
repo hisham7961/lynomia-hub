@@ -1367,6 +1367,24 @@
                 },
                 {
                     "method": "GET",
+                    "path": "/api/mobile/v1/ops/contract-terms",
+                    "name": "mobile.ops.contract_terms",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/contract-terms/{id}",
+                    "name": "mobile.ops.contract_terms.show",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/contract-terms/{id}",
+                    "name": "mobile.ops.contract_terms.act",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
                     "path": "/api/mobile/v1/ops/customers",
                     "name": "mobile.ops.customers",
                     "auth": "mobile.session"
@@ -1531,6 +1549,30 @@
                     "method": "GET",
                     "path": "/api/mobile/v1/ops/law/{of}/{id}/log",
                     "name": "mobile.ops.law.log",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/marketing",
+                    "name": "mobile.ops.marketing",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "POST",
+                    "path": "/api/mobile/v1/ops/marketing",
+                    "name": "mobile.ops.marketing.write",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/marketing/campaigns/{id}",
+                    "name": "mobile.ops.marketing.campaign",
+                    "auth": "mobile.session"
+                },
+                {
+                    "method": "GET",
+                    "path": "/api/mobile/v1/ops/marketing/experiments/{id}",
+                    "name": "mobile.ops.marketing.experiment",
                     "auth": "mobile.session"
                 },
                 {
@@ -1966,7 +2008,7 @@
                     "auth": "mobile.session"
                 }
             ],
-            "count": 132
+            "count": 139
         },
         "portal": {
             "endpoints": [
