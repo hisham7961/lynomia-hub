@@ -22,6 +22,7 @@ final class BackupStopped
         'ai_providers' => [['id'], ['1'], ['enabled'], 'label', 'مزوّدو الذكاء'],
         'ai_deployments' => [['id'], ['active'], ['state'], 'name', 'الموظفون الرقميون'],
         'endpoint_devices' => [['id'], ['active'], ['status'], 'hostname', 'أجهزة العمل'],
+        'watched_pages' => [['id'], ['on'], ['state'], 'name', 'الصفحات المراقَبة'],
         'report_schedules' => [['saved_view_id'], ['1'], ['active'], 'saved_view_id', 'التقارير المجدولة'],
         'company_features' => [['company_id', 'feature_key'], ['1'], ['enabled', 'reason', 'decided_by', 'decided_at'], 'feature_key', 'قدرات الشركات'],
         'file_scans' => [['path_hash'], ['clean', 'too_large'], ['state', 'finding', 'engine', 'version', 'scanned_at'], 'path', 'الملفات المصابة'],

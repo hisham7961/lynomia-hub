@@ -130,11 +130,11 @@ final class RivalBook
         if ($ours === false) return ['ours' => ['gone' => true], 'beside' => ['ok' => false, 'why' => ['صنفُنا المربوط لم يعد في سجل الشركة']] + self::NONE] + $row;
         if (! isset($see['open'][$ours->module]['ids'][$ours->id])) return ['ours' => ['hidden' => true], 'beside' => ['ok' => false, 'why' => ['مربوطٌ بصنفٍ لنا لا يظهر لحسابك']] + self::NONE] + $row;
 
-        $mine = $ours->priceReadableBy($u);
+        [$mine, $terms] = [$ours->priceReadableBy($u), $ours->termsReadableBy($u)];
         $row['ours'] = ['module' => $ours->module, 'id' => $ours->id, 'key' => "{$ours->module}:{$ours->id}", 'name' => $see['open'][$ours->module]['name'] ? $ours->name : 'صنفٌ اسمُه محجوب', 'link' => route('m.show', [$ours->module, $ours->id]), 'price' => $mine ? $ours->price : null, 'why' => $mine ? $ours->why : 'سعرُنا محجوبٌ عن دورك',
-            'period_label' => $ours->period === null ? null : PriceBeside::PERIODS[$ours->period], 'our_qty' => $i->our_qty === null ? null : PriceBeside::plain($i->our_qty), 'their_qty' => $i->their_qty === null ? null : PriceBeside::plain($i->their_qty), 'unit' => $i->unit,
+            'period_label' => $ours->period === null || ! $terms ? null : PriceBeside::PERIODS[$ours->period], 'our_qty' => $i->our_qty === null ? null : PriceBeside::plain($i->our_qty), 'their_qty' => $i->their_qty === null ? null : PriceBeside::plain($i->their_qty), 'unit' => $i->unit,
             'note' => $i->link_note, 'by' => $see['people'][$i->linked_by] ?? null, 'on' => $i->linked_at?->toDateString()];
-        $row['beside'] = $mine && $see['prices'] ? PriceBeside::of($ours, $i, $now, $day, $fx) : ['ok' => false, 'why' => [$see['prices'] ? 'سعرُنا محجوبٌ عن دورك' : 'أسعارُ المنافسين محجوبةٌ عن دورك']] + self::NONE;
+        $row['beside'] = $mine && $terms && $see['prices'] ? PriceBeside::of($ours, $i, $now, $day, $fx) : ['ok' => false, 'why' => [match (true) { ! $see['prices'] => 'أسعارُ المنافسين محجوبةٌ عن دورك', ! $mine => 'سعرُنا محجوبٌ عن دورك', default => 'مدّةُ سعرنا أو وحدتُه محجوبةٌ عن دورك' }]] + self::NONE;
 
         return $row;
     }

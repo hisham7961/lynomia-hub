@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\Insights\Strategy\Presence\PresenceWatch;
 use App\Support\Ops\Health;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
 
 /** ما قاله فحصُ المواقع: أيُّها توقّف وأيُّها عاد. لا يطلب صفحة، ويعمل بعد `hub:uptime-check` بدقائق. */
@@ -15,6 +16,7 @@ class HubPresenceWatch extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('presence_checks')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد
         $t0 = microtime(true);
         $r = PresenceWatch::run();
         $said = "مواقعُ مراقَبة {$r['sites']}، جديدٌ {$r['opened']}، انتهى {$r['closed']}";

@@ -49,12 +49,17 @@ final class PageDesk
 
                 return $had;
             }
-            self::refuse(WatchedPage::query()->where('company_id', $companyId)->where('state', 'on')->count() >= self::MOST, 'تراقب الشركةُ ' . Counted::of(self::MOST, 'page') . '، وهذا حدُّها. أوقف ما لم يعد يهمّ.', 'url');
+            self::room($companyId);
             $p = WatchedPage::query()->create($of + ['company_id' => $companyId, 'url' => $at->url, 'url_key' => $at->key, 'created_by' => $u->id, 'next_at' => now()]);
             self::log($p, 'مراقبة صفحة');
 
             return $p;
         });
+    }
+
+    private static function room(string $companyId): void
+    {
+        self::refuse(WatchedPage::query()->where('company_id', $companyId)->where('state', 'on')->count() >= self::MOST, 'تراقب الشركةُ ' . Counted::of(self::MOST, 'page') . '، وهذا حدُّها. أوقف ما لم يعد يهمّ.', 'url');
     }
 
     /** ما يهمّ إن تغيّر بدأت المقارنةُ من جديد: ما حُفظ كان لكلامٍ آخر */
@@ -79,6 +84,7 @@ final class PageDesk
     {
         self::locked($u, $p, function (WatchedPage $p) use ($state) {
             if ($p->state === $state) return;
+            if ($state === 'on') self::room($p->company_id);
             $p->fill(['state' => $state] + ($state === 'on' ? ['next_at' => now(), 'misses' => 0] : []))->save();
             if ($state === 'off') PageWatch::hush($p);
             self::log($p, $state === 'on' ? 'استئناف مراقبة صفحة' : 'إيقاف مراقبة صفحة');

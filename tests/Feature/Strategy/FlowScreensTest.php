@@ -24,6 +24,14 @@ class FlowScreensTest extends TestCase
         $this->bootFlow();
     }
 
+    /** سجلٌّ بحالٍ لا يعرفها أحد: لا يقف في مرحلةٍ ولا خرج من واحدة، والقسمُ يُعرض بلا مراحل */
+    public function test_the_page_opens_when_no_stage_has_anything(): void
+    {
+        $t = $this->goes(['2026-07-01 09:00' => 'جديدة']);
+        \Illuminate\Support\Facades\DB::table('tickets')->where('id', $t->id)->update(['status' => 'حالٌ قديمةٌ لا يعرفها أحد']);
+        $this->actingAs($this->lead)->get(route('processes.index', ['company' => $this->co->id]))->assertOk();
+    }
+
     /** @param array<string, ?string> $days المرحلةُ ⇒ ما كُتب @param array<string, ?int> $was */
     private function sets(array $days, array $was = [], ?User $u = null, string $module = 'tickets'): \Illuminate\Testing\TestResponse
     {

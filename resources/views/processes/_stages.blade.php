@@ -2,7 +2,7 @@
 @php
     use App\Support\Insights\Strategy\Flow\Stays;
     use App\Support\Platform\Counted;
-    $top = max(1, ...array_map(fn (array $s) => max((int) $s['median'], (int) $s['limit'] * 86400), array_values($stages)));
+    $top = max([1, ...array_map(fn (array $s) => max((int) $s['median'], (int) $s['limit'] * 86400), array_values($stages))]);
     $over = fn (array $s) => $s['limit'] !== null && $s['median'] > $s['limit'] * 86400;
 @endphp
 <ol class="sl-bars one">@foreach ($stages as $s)

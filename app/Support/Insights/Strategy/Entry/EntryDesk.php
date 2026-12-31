@@ -131,11 +131,19 @@ final class EntryDesk
         });
     }
 
-    /** من يقرّر في الدخول: من يضيف في سجل القرارات. و«ندخل» لمن يحمل رايةَ الاعتماد ولم يكتب الورقة، والمالكُ مستثنى */
-    public static function decides(User $u, ?string $writer, string $verdict): bool
+    /** من يقرّر في الدخول: من يضيف في سجل القرارات. و«ندخل» لمن يحمل رايةَ الاعتماد ولا يدَ له ولا لحسابٍ ثانٍ له فيما كُتب، والمالكُ مستثنى @param list<string> $writers `writers()` */
+    public static function decides(User $u, array $writers, string $verdict): bool
     {
         return TwoPeople::isPerson($u) && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a')
-            && ($verdict !== 'go' || (hub_flag($u, 'approve') && ($writer !== $u->id || hub_is_owner($u))));
+            && ($verdict !== 'go' || (hub_flag($u, 'approve') && (hub_is_owner($u) || (! in_array((string) $u->id, $writers, true) && TwoPeople::oneOf($u, $writers) === null))));
+    }
+
+    /** كلُّ من كتب: أجوبةَ السوق وكلَّ نسخةٍ من ورقته. من نسخها بعدهم لا يمحو أيديَهم @return list<string> */
+    public static function writers(string $marketId): array
+    {
+        $of = fn (string $model) => $model::query()->where('market_id', $marketId)->distinct()->orderBy('written_by')->pluck('written_by')->all();
+
+        return array_values(array_unique(array_map('strval', array_filter([...$of(MarketPaper::class), ...$of(MarketFact::class)]))));
     }
 
     /** الحقُّ وحدَه، قبل تأكيد الهوية: ٤٠٤ لمن لا يقرأ السوق، و٤٠٣ لمن لا يقرّر فيه. ويعيد آخرَ نسخةٍ من ورقته */
@@ -143,7 +151,7 @@ final class EntryDesk
     {
         abort_unless(SectionAccess::mayRead(SectionAccess::MARKET, $u, $m->company_id), 404);
         $p = EntryBook::latest([$m->id])[$m->id] ?? null;
-        abort_unless(self::decides($u, $p?->written_by, $verdict), 403, $verdict === 'go' ? 'قرارُ الدخول لمن يحمل رايةَ الاعتماد ولم يكتب الورقة' : 'القرارُ لمن يضيف في سجل القرارات');
+        abort_unless(self::decides($u, self::writers($m->id), $verdict), 403, $verdict === 'go' ? 'قرارُ الدخول لمن يحمل رايةَ الاعتماد ولم يكتب في هذا السوق، لا بحسابه ولا بحسابٍ يدخله' : 'القرارُ لمن يضيف في سجل القرارات');
 
         return $p;
     }

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\Insights\Strategy\Market\PageWatch;
 use App\Support\Ops\Health;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
 
 /** ما حان موعدُه من الصفحات المراقَبة، كلَّ ساعة. وصفحةٌ لا تُقرأ لا توقف غيرَها. */
@@ -15,6 +16,7 @@ class HubPageWatch extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('watched_pages')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد
         $t0 = microtime(true);
         $r = PageWatch::run();
         $said = "قُرئت {$r['looked']}، تغيّرت {$r['changed']}، تعذّرت {$r['missed']}";

@@ -20,6 +20,8 @@ final class SiteHosts
      */
     public static function keep(Website $w): void
     {
+        // الشيفرةُ تصل قبل هجرتها: يُحفظ الموقعُ كما كان، و`fill` تحسب نطاقَه بعدها
+        if (! hub_has_col('websites', 'host_key')) return;
         $site = WebHost::site($w->url);
         $w->setAttribute('site_host', $site ?? '');
         if ($site === null || $w->trashed()) {

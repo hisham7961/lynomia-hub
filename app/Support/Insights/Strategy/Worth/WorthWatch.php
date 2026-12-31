@@ -164,7 +164,7 @@ final class WorthWatch
             $before = ['value' => $i->base, 'unit' => $i->unit, 'from' => null, 'to' => $i->base_to->toDateString(), 'why' => null, 'notes' => []];
         }
         foreach ([$before, $after] as $one) if ($one['value'] === null) return (string) $one['why'];
-        foreach ([$before, $after] as $one) if ($one['unit'] !== $i->unit) return 'تغيّرت وحدةُ المقياس أو عملتُه بعد كتابة خطِّ الأساس';
+        foreach ([$before, $after] as $one) if (($one['unit'] === null ? null : hub_fit($one['unit'], 40)) !== $i->unit) return 'تغيّرت وحدةُ المقياس أو عملتُه بعد كتابة خطِّ الأساس';
         $won = BigDecimal::of((string) $after['value'])->minus((string) $before['value']);
         $kept = fn (array $x) => ['value' => PlanStanding::plain($x['value']), 'from' => $x['from'], 'to' => $x['to']];
 

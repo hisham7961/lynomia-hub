@@ -139,12 +139,12 @@ class EntryPaperTest extends TestCase
         $post($this->rep, 'wait')->assertForbidden();
         $this->assertSame(0, Decision::count());
         // إضافةُ القرار تمرّ على موافقة، أو حسابٌ أُوقف
-        $this->assertTrue(EntryDesk::decides($plain, null, 'wait'));
+        $this->assertTrue(EntryDesk::decides($plain, [], 'wait'));
         $this->policy('approval.rules', 'decisions:a');
         $post($plain, 'wait')->assertForbidden();
         $this->policy('approval.rules', '');
-        $this->assertTrue(EntryDesk::decides($this->decider, null, 'go'));
-        $this->assertFalse(EntryDesk::decides($this->decider->forceFill(['status' => 'موقوف']), null, 'go'));
+        $this->assertTrue(EntryDesk::decides($this->decider, [], 'go'));
+        $this->assertFalse(EntryDesk::decides($this->decider->forceFill(['status' => 'موقوف']), [], 'go'));
         $this->assertSame(0, Decision::count());
         $this->actingAs($this->rep)->get(route('markets.show', $this->market->id))->assertSee('يقرّره من يضيف في سجل القرارات')->assertDontSee('سجّل القرار');
         $this->actingAs($plain)->get(route('markets.show', $this->market->id))->assertSee('«ندخل» لمن يحمل رايةَ الاعتماد')->assertDontSee('<option value="go"', false);

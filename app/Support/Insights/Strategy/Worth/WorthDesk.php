@@ -155,6 +155,7 @@ final class WorthDesk
             ! WorthBook::sees($u, $i) => 'لا تقرأ السجلَّ الذي عُلِّق به هذا التحسين',
             ! WorthBook::seesNumbers($u, $i) => 'لا تقرأ ما قيس به هذا التحسين، فلا تصدّقه',
             ! hub_is_owner($u) && in_array((string) $u->id, $hands ?? self::hands($i), true) => 'عملتَ في هذا التحسين، فيصدّقه غيرُك',
+            TwoPeople::oneOf($u, $hands ?? self::hands($i)) !== null => 'حسابُك وحسابُ من عمل في هذا التحسين يدخلهما شخصٌ واحد، فيصدّقه غيرُكما',
             default => null,
         };
     }

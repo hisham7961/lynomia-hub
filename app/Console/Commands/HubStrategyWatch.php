@@ -10,6 +10,7 @@ use App\Support\Insights\Strategy\Worth\WorthWatch;
 use App\Support\Ops\ErrorLog;
 use App\Support\Ops\Health;
 use App\Support\Platform\CompanyFeatures;
+use App\Support\Platform\SchemaCache;
 use Illuminate\Console\Command;
 
 /** ما قدُم أو حان في أقسام الاستراتيجية، كلَّ صباح. وعطلُ شركةٍ لا يوقف البقيّة. */
@@ -25,6 +26,7 @@ class HubStrategyWatch extends Command
 
     public function handle(): int
     {
+        if (! SchemaCache::hasTable('process_limits')) return self::SUCCESS;   // نُشرت الشيفرةُ ولم تُرحَّل القاعدة: لا عملَ بعد
         $t0 = microtime(true);
         $this->each('السوق', [''], function () {
             MarketWatch::sweep();

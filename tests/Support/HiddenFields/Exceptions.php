@@ -84,6 +84,7 @@ final class Exceptions
             'mobile.ops.sales', 'mobile.ops.customers', 'mobile.ops.customers.list', 'mobile.ops.stock',
         ],
         'ما كُتب في موازنة الدفاتر والخطّة نفسِهما، وعناوينُ الأهداف' => ['companyoutlook.budget', 'strategy.index', 'strategy.edit', 'mobile.ops.plans.index'],
+        'ما كُتب في متابعة السوق وتحسين القيمة نفسِهما، وعناوينُ السجلّات' => ['market.pages', 'markets.index', 'mobile.ops.strategy.markets', 'value.show', 'mobile.ops.strategy.value', 'mobile.ops.strategy.improvement'],
         'الموظفُ الرقميّ: شروطُه ومهامُّه وما كتبه' => ['ai.workforce', 'ai.workforce.show', 'mobile.ops.workforce', 'mobile.ops.workforce.show', 'mobile.ops.workforce.task'],
         'من فتح السجلَّ ومتى' => ['mobile.reads.index'],
         'أسماءُ التقارير لا أرقامُها' => ['reportcenter.index', 'mobile.ops.reports', 'mobile.ops.reports.saved'],
@@ -162,7 +163,10 @@ final class Exceptions
             + array_fill_keys(['reportcenter.show', 'mobile.ops.reports.run'], [...$money, 'stock.qty', 'banks.balance', 'fin.partner'])
             // ووجودُ الخطر في قسمه يقول نوعَه، والخطّةِ نوعَها وحالتَها
             + array_fill_keys(['mobile.ops.compliance.record', 'mobile.ops.compliance.risks'], ['issues.kind'])
-            + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status']);
+            + array_fill_keys(['mobile.ops.continuity', 'mobile.ops.continuity.show'], ['policies.cat', 'policies.status'])
+            // مراحلُ العمل من حالات سجلّاته، والتحسينُ من حال مهمّته ومن مالٍ قيس به
+            + array_fill_keys(['processes.show', 'mobile.ops.strategy.process'], ['tickets.status', 'requests.status', 'purchases.status', 'approvals.status', 'tasks.status'])
+            + array_fill_keys(['value.show', 'mobile.ops.strategy.improvement'], ['tasks.status']);
         $of = fn (string $m, array $cols) => array_map(fn ($f) => "$m.{$f['key']}", array_filter(hub_mod($m)['fields'], fn ($f) => in_array($f['col'], $cols, true)));
 
         return array_map(fn ($g) => $g[1], self::GATES) + $premier + [
