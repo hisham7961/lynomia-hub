@@ -102,8 +102,8 @@ class MaskedNotificationsTest extends TestCase
         // والجوالُ والعدّادُ المنبثق من القارئ نفسِه
         auth()->forgetGuards();
         $this->actingAs($u);
-        $texts = HubNotification::where('user_id', $u->id)->get()->map(fn ($n) => hub_notification_text($n, $u))->implode(' ');
-        $this->assertShows($texts, ['734,521', '2031-04-05']);
+        $texts = HubNotification::where('user_id', $u->id)->get()->map(fn ($n) => hub_notification_text($u, $n))->implode(' ');
+        $this->assertShows($texts, ['734,521', '2031-04-05'], ['Q-OLD']);
     }
 
     public function test_success_messages_do_not_print_hidden_totals(): void
