@@ -19,13 +19,16 @@ return new class extends Migration
             $t->date('period_to');
             $t->unsignedInteger('no')->default(1);               // الأوّلُ، ثم ما يصحّحه أو ما فُتح بعد أن تُرك
             $t->uuid('amends_id')->nullable();
-            $t->uuid('open_key')->nullable()->unique('compliance_filings_open');   // السجلُّ ما دام مفتوحاً: واحدٌ لكلِّ سجلّ
+            $t->string('open_key', 80)->nullable()->unique('compliance_filings_open');   // السجلُّ وشركتُه ما دام مفتوحاً: واحدٌ لكلِّ سجلٍّ في شركته
             $t->string('state', 12)->default('draft');           // draft · waiting · approved · filed · dropped
             $t->string('basis', 12);                             // rule · person
             $t->uuid('rule_version_id')->nullable();
             $t->string('said_by', 200)->nullable();
             $t->string('said_where', 300)->nullable();
             $t->text('summary')->nullable();
+            $t->boolean('said_private')->default(false);         // كتبه من يرى الخاصَّ من ملفّ الكيان: لا يُقرأ إلا لمن يراه
+            $t->string('title_was', 300)->nullable();            // عنوانُ السجلّ وجهتُه كما اعتُمدا: السجلُّ قد يتغيّر بعدها أو يُنقل
+            $t->string('authority_was', 200)->nullable();
             $t->uuid('paper_id')->nullable();                    // مرفقٌ على سجلِّ الامتثال
             $t->string('paper_print', 64)->nullable();
             $t->json('hands')->nullable();                       // كلُّ من كتب فيه: لا يعتمده
@@ -41,6 +44,7 @@ return new class extends Migration
             $t->timestamp('recorded_at')->nullable();
             $t->string('reference', 120)->nullable();
             $t->uuid('receipt_id')->nullable();                  // دليلٌ في evidence_links
+            $t->string('shared_why', 500)->nullable();           // لماذا يكفي إيصالٌ واحدٌ لالتزامين، بقول من سجّله
             $t->date('due_was')->nullable();                     // موعدُ السجلّ يومَ سُجّل التقديم، قبل أن ينتقل
             $t->string('result', 12)->nullable();                // accepted · rejected
             $t->date('result_on')->nullable();
@@ -50,7 +54,7 @@ return new class extends Migration
             $t->timestamp('ended_at')->nullable();
             $t->string('end_reason', 500)->nullable();
             $t->timestamps();
-            $t->unique(['item_id', 'period_from', 'period_to', 'no'], 'compliance_filings_period');
+            $t->unique(['item_id', 'company_id', 'period_from', 'period_to', 'no'], 'compliance_filings_period');
             $t->index(['company_id', 'state'], 'compliance_filings_company');
         });
     }

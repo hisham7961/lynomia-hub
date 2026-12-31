@@ -18,6 +18,7 @@ use App\Support\Insights\Duties\DutyFollowUp;
 use App\Support\Insights\Duties\DutyJudge;
 use App\Support\Insights\Duties\DutyScreen;
 use App\Support\Insights\Duties\Filings\FilingActions;
+use App\Support\Insights\Duties\Filings\FilingBook;
 use App\Support\Insights\Duties\PlanBook;
 use App\Support\Insights\Duties\PlanFollowUp;
 use App\Support\Insights\Duties\Proof;
@@ -246,7 +247,11 @@ class ComplianceController extends Controller
     {
         $r->validate(['file' => ['nullable', 'file', 'max:' . hub_upload_cap()['kb']]] + self::FILING, [], self::NAMES);
 
-        return redirect()->to(route('m.show', ['compliance', $id]) . '#filings')->with('ok', FilingActions::run($r->user(), $id, hub_str($r->input('do')), $r->all(), $r->file('file')));
+        $said = FilingActions::run($r->user(), $id, hub_str($r->input('do')), $r->all(), $r->file('file'));
+        // سجلٌّ نُقل إلى شركةٍ أخرى قد لا يُفتح لمن ترك تقديمَه
+        $to = FilingBook::item($r->user(), $id) === null ? route('compliance.board', ['tab' => 'filings']) : route('m.show', ['compliance', $id]) . '#filings';
+
+        return redirect()->to($to)->with('ok', $said);
     }
 
     /** نسخُ إجراءِ العمل وخطّةِ الاستمرارية، وتمارينُها */

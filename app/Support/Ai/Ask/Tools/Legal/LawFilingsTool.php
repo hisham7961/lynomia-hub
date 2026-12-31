@@ -13,7 +13,7 @@ use App\Support\Ai\Ask\Tools\MeasuredValue;
 use App\Support\Insights\Duties\Filings\FilingBook;
 use App\Support\Law\EntityScope;
 
-/** سجلُّ التقديمات كما في شاشته (`FilingBook`): ما قُدِّم بإيصال، وما ينتظر. بلا أسماء من أعدّ وقرّر، وبلا اسم الورقة ونصِّها */
+/** سجلُّ التقديمات كما في شاشته (`FilingBook`): ما قُدِّم بإيصال، وما ينتظر. بلا أسماء من أعدّ وقرّر، وبلا اسم الورقة ونصِّها، وبلا كلامٍ كتبه شخص */
 final class LawFilingsTool implements AskTool
 {
     public const KEY = 'hub_law_filings';
@@ -43,7 +43,7 @@ final class LawFilingsTool implements AskTool
     {
         $c = CompanyPick::of(FilingBook::companies($u), $args['company'] ?? '');
         if ($c->ask !== null) return $c->ask;
-        $all = FilingBook::forReader($u, $c->id);
+        $all = FilingBook::forReader($u, $c->id, true);
         $some = array_slice($all, 0, AskPolicy::MAX_ROWS_PER_TOOL);
         $rows = $rules = $stamps = [];
         $versions = LawRuleVersion::whereIn('id', array_values(array_filter(array_map(fn (array $f) => $f['basis']['version'], $some))))->with('rule.pack')->orderBy('id')->get()->keyBy('id');
@@ -54,7 +54,7 @@ final class LawFilingsTool implements AskTool
             $v = $b['version'] === null ? null : $versions->get($b['version']);
             if ($v === null || $b['stands'] !== true) continue;
             $rules[] = [(string) $v->id, min($f['to'], today()->toDateString())];
-            $stamps[] = RuleStamp::line($v, []);
+            $stamps[(string) $v->id] = $v;
         }
         $n = FilingBook::counts($all);
         $url = route('compliance.board', ['company' => $c->id, 'tab' => 'filings']);
@@ -63,8 +63,8 @@ final class LawFilingsTool implements AskTool
         $entities = array_values(array_unique(array_filter(array_map(fn (array $f) => $f['entity'] === null ? null : $f['id'], $some))));
 
         return AskToolResult::ok($rows, $measured, [], 'الشركة: ' . $c->name . '. ' . ($all === [] ? 'لا تقديمَ مسجَّلاً لها يراه القارئ. ولا يعني ذلك ألّا تقديمَ عليها. ' : '') . '«قُدّم» يعني أنّ إنساناً سجّله بإيصاله، لا أنّ الجهةَ قبلته. ولا يقدّم النظامُ شيئاً إلى جهة: لا تعرض أن تقدّم. '
-            . '`basis` قولُ من سمّاه الفريقُ أو قاعدةٌ معتمدة؛ وما قاله شخصٌ ليس قاعدة. وما خلا موعدُه من `due` لا نعرف موعدَه أو لا يظهر للقارئ.', count($all) > count($some),
-            ['companies' => [$c->id], 'filings' => $entities, 'rules' => $rules, 'stamps' => array_values(array_unique($stamps))]);
+            . '`basis` قولُ من سمّاه الفريقُ أو قاعدةٌ معتمدة؛ وما قاله شخصٌ ليس قاعدة. وما قيل فيه «يلزمه بيانٌ خاصّ» لا تقل أتنطبق قاعدتُه أم لا، ولا تخمّن أيَّ قاعدةٍ هي. وما خلا موعدُه من `due` لا نعرف موعدَه أو لا يظهر للقارئ.', count($all) > count($some),
+            ['companies' => [$c->id], 'filings' => $entities, 'rules' => $rules, 'stamps' => RuleStamp::lines($stamps)]);
     }
 
     public function stillVisible(User $u, array $seen): bool

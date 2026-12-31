@@ -5,6 +5,7 @@ namespace App\Support\Insights\Duties\Filings;
 use App\Models\Attachment;
 use App\Models\ComplianceFiling;
 use App\Models\ComplianceItem;
+use App\Models\EvidenceLink;
 use App\Models\User;
 use App\Support\Collaboration\AttachmentService;
 use App\Support\Documents\DocumentPolicy;
@@ -39,7 +40,7 @@ final class FilingDesk
             self::refuse($to < $from, 'to', 'آخرُ الفترة قبل أوّلها.');
             self::free($i);
             // فترةٌ قُدّم عنها لا يُفتح عنها غيرُها: يُصحَّح ما قُدّم
-            $over = ComplianceFiling::where('item_id', $i->id)->where('state', '!=', 'dropped')->whereDate('period_from', '<=', $to)->whereDate('period_to', '>=', $from)->orderBy('id')->get()->get(0);
+            $over = self::onCompany($i)->where('state', '!=', 'dropped')->whereDate('period_from', '<=', $to)->whereDate('period_to', '>=', $from)->orderBy('id')->get()->get(0);
             self::refuse($over !== null, 'from', 'قُدّم عن فترةٍ تشمل هذه الأيام: ' . $over?->period() . '. إن كان فيه خطأٌ فافتح تصحيحاً له.');
             $f = self::fresh($u, $i, (string) $e?->id, $from, $to);
             self::fill($u, $i, $f, $in, $paper);
@@ -101,7 +102,7 @@ final class FilingDesk
             self::refuse($f->state !== 'draft', 'do', 'أُرسل من قبل.');
             self::refuse(($l = self::lacks($f, $i)) !== [], 'do', 'ينقصه: ' . implode('، ', $l) . '.');
             self::refuse(($no = FilingBook::unfounded($u, $f)) !== null, 'do', (string) $no);
-            $f->update(['state' => 'waiting', 'prepared_by' => $u->id, 'prepared_at' => now(), 'hands' => self::hands($f, $u), 'returned_why' => null]);
+            $f->update(self::as($i, $f) + ['state' => 'waiting', 'prepared_by' => $u->id, 'prepared_at' => now(), 'hands' => self::hands($f, $u), 'returned_why' => null]);
             self::log($i, 'أُرسل للقرار تقديمُ الفترة ' . $f->period());
 
             return $f;
@@ -119,7 +120,8 @@ final class FilingDesk
             $f->state !== 'waiting' => 'لا يُعتمد إلا ما أُرسل للقرار.',
             ! hub_is_owner($u) && in_array((string) $u->id, $hands, true) => 'كتبتَ فيه، فيعتمده غيرُك.',
             ($one = TwoPeople::oneOf($u, $hands)) !== null => ApprovalWords::of($one),
-            array_filter(['title', 'authority', 'due'], fn (string $k) => hub_field_mode($u, ComplianceItem::MODULE, $k) === 'hide') !== [] => 'في السجلّ ما لا يظهر لحسابك، فلا تعتمد ما لا تقرؤه.',
+            array_filter(['title', 'kind', 'authority', 'refNo', 'due'], fn (string $k) => hub_field_mode($u, ComplianceItem::MODULE, $k) === 'hide') !== [] => 'في السجلّ ما لا يظهر لحسابك، فلا تعتمد ما لا تقرؤه.',
+            FilingBook::veiled($f, self::seesPrivate($u, $f)) => 'كتبه من يرى بياناتٍ خاصّةً لا تظهر لحسابك، فلا تعتمد ما لا تقرؤه.',
             $paper === null => 'حُذفت الورقةُ التي ستُقدَّم أو تبدّلت. يُعاد إلى من أعدّه.',
             ! DocumentPolicy::listable($u, $paper) => 'الورقةُ التي ستُقدَّم لا تُفتح لحسابك، فلا تعتمدها.',
             default => FilingBook::unfounded($u, $f),
@@ -134,7 +136,7 @@ final class FilingDesk
             self::refuse(($l = self::lacks($f, $i)) !== [], 'do', 'ينقصه: ' . implode('، ', $l) . '.');
             self::refuse(! hash_equals(FilingBook::seen($f, $i), $seen), 'do', 'تغيّر ما يُعتمد منذ فتحتَ الصفحة. اقرأه من جديدٍ ثم اعتمد.');
             StepUp::demand('action:compliance:filing_approve');
-            $f->update(['state' => 'approved', 'decided_by' => $u->id, 'decided_at' => now(), 'digest' => FilingBook::digest($f)]);
+            $f->update(self::as($i, $f) + ['state' => 'approved', 'decided_by' => $u->id, 'decided_at' => now(), 'digest' => FilingBook::digest($f, $i)]);
             self::log($i, 'اعتُمد تقديمُ الفترة ' . $f->period());
             TwoPeople::recordOwner($u, ComplianceItem::MODULE, $i, 'اعتُمد تقديمُ الفترة ' . $f->period(), array_values(array_filter([(string) $f->created_by, ...(array) $f->hands])));
 
@@ -155,10 +157,22 @@ final class FilingDesk
         });
     }
 
+    /** لماذا لا يُسجَّل تقديمُ ما اعتُمد؟ ما يُقدَّم هو ما اعتُمد بعينه، وما زال قائماً. وما تغيّر يحتاج قراراً جديداً */
+    public static function whyNotRecord(User $u, ComplianceFiling $f, ComplianceItem $i): ?string
+    {
+        $no = FilingBook::unfounded($u, $f);
+
+        return match (true) {
+            $no !== null => $no,
+            ! hash_equals((string) $f->digest, FilingBook::digest($f, $i)) => 'تغيّر ما اعتُمد أو ورقتُه. أعده إلى الإعداد ليُعتمد كما صار.',
+            default => null,
+        };
+    }
+
     /**
      * قدّمه إنسانٌ عند الجهة: يومُه ورقمُه وإيصالُه دليلاً على السجلّ. ومعه الموعدُ القادمُ إن كُتب، فلا تقويمَ ثانياً.
      *
-     * @param  array<string, mixed>  $in  filed_on · reference · next_due
+     * @param  array<string, mixed>  $in  filed_on · reference · next_due · shared_why
      */
     public static function record(User $u, ComplianceFiling $f, UploadedFile $receipt, array $in): ComplianceFiling
     {
@@ -167,29 +181,29 @@ final class FilingDesk
             abort_unless(TwoPeople::isPerson($u), 403, 'يسجّل التقديمَ من قدّمه');
             self::refuse($f->state === 'filed', 'do', 'سُجّل تقديمُه من قبل.');
             self::refuse($f->state !== 'approved', 'do', 'يُعتمد أولاً ثم يُقدَّم.');
-            self::refuse(! hash_equals((string) $f->digest, FilingBook::digest($f)), 'do', 'تغيّر ما اعتُمد أو ورقتُه. أعده إلى الإعداد ليُعتمد كما صار.');
+            self::refuse(($no = self::whyNotRecord($u, $f, $i)) !== null, 'do', (string) $no);
             $on = self::day($in, 'filed_on', 'يومَ التقديم');
             self::refuse($on > today()->toDateString(), 'filed_on', 'يومُ التقديم لم يأتِ بعد.');
             self::refuse($on < (string) $f->decided_at?->toDateString(), 'filed_on', 'يومُ التقديم قبل يوم اعتماده (' . $f->decided_at?->toDateString() . ').');
             $next = trim(hub_str($in['next_due'] ?? null));
             if ($next !== '') self::refuse(($next = self::day($in, 'next_due', 'الموعدَ القادم')) <= today()->toDateString(), 'next_due', 'الموعدُ القادمُ يومٌ لم يأتِ بعد.');
             $due = $i->due?->toDateString();
-            $e = self::receipt($u, $i, $f, $receipt, $on, $next === '' ? null : $next);
-            $f->update(['state' => 'filed', 'open_key' => null, 'filed_on' => $on, 'filed_by' => $u->id, 'recorded_at' => now(), 'reference' => hub_fit(trim(hub_str($in['reference'] ?? null)), 120) ?: null, 'receipt_id' => $e, 'due_was' => $f->amends_id === null ? $due : null]);
+            $e = self::receipt($u, $i, $f, $receipt, $on, $next === '' ? null : $next, $in);
+            $f->update($e + ['state' => 'filed', 'open_key' => null, 'filed_on' => $on, 'filed_by' => $u->id, 'recorded_at' => now(), 'reference' => hub_fit(trim(hub_str($in['reference'] ?? null)), 120) ?: null, 'due_was' => $f->amends_id === null ? $due : null]);
             self::log($i, 'سُجّل تقديمُ الفترة ' . $f->period() . ' في ' . $on);
 
             return $f;
         });
     }
 
-    /** إيصالٌ بديلٌ لما سقط إيصالُه. والقائمُ لا يُبدَّل */
-    public static function replaceReceipt(User $u, ComplianceFiling $f, UploadedFile $receipt): ComplianceFiling
+    /** إيصالٌ بديلٌ لما سقط إيصالُه. والقائمُ لا يُبدَّل @param array<string, mixed> $in shared_why */
+    public static function replaceReceipt(User $u, ComplianceFiling $f, UploadedFile $receipt, array $in = []): ComplianceFiling
     {
-        return self::onFiling($u, $f, function (ComplianceFiling $f, ComplianceItem $i) use ($u, $receipt) {
+        return self::onFiling($u, $f, function (ComplianceFiling $f, ComplianceItem $i) use ($u, $receipt, $in) {
             self::mayWrite($u, $i);
             self::refuse($f->state !== 'filed', 'do', 'لم يُسجَّل تقديمُه بعد.');
             foreach (Proof::of(ComplianceItem::MODULE, [$f->item_id])[$f->item_id] as $p) self::refuse($p['id'] === $f->receipt_id && $p['stands'], 'do', 'إيصالُه محفوظٌ وقائم.');
-            $f->update(['receipt_id' => self::receipt($u, $i, $f, $receipt, (string) $f->filed_on?->toDateString(), null)]);
+            $f->update(self::receipt($u, $i, $f, $receipt, (string) $f->filed_on?->toDateString(), null, $in));
             self::log($i, 'رُفع إيصالٌ بديلٌ لتقديم الفترة ' . $f->period());
 
             return $f;
@@ -213,15 +227,26 @@ final class FilingDesk
         });
     }
 
+    /** وما نُقل سجلُّه إلى شركةٍ أخرى يتركه من يكتب تقديماتِ شركته، ولو لم يعد السجلُّ يظهر له */
     public static function drop(User $u, ComplianceFiling $f, string $why): ComplianceFiling
     {
-        return self::onFiling($u, $f, function (ComplianceFiling $f, ComplianceItem $i) use ($u, $why) {
-            self::mayWrite($u, $i);
+        $moved = FilingBook::leavesMoved($u, $f);
+        $do = function (ComplianceFiling $f, ComplianceItem $i) use ($u, $why, $moved) {
+            if (! $moved) self::mayWrite($u, $i);
             self::refuse(! $f->isOpen(), 'do', 'ما سُجّل تقديمُه لا يُترك.');
             $f->update(['state' => 'dropped', 'open_key' => null, 'ended_by' => $u->id, 'ended_at' => now(), 'end_reason' => self::word($why, 'why', 'لماذا يُترك')]);
-            self::log($i, 'تُرك تقديمُ الفترة ' . $f->period(), $f->end_reason);
+            self::log($i, 'تُرك تقديمُ الفترة ' . $f->period(), $f->end_reason, $f->company_id);
 
             return $f;
+        };
+        if (! $moved) return self::onFiling($u, $f, $do);
+
+        return DB::transaction(function () use ($u, $f, $do) {
+            ComplianceItem::withTrashed()->whereKey($f->item_id)->lockForUpdate()->value('id');
+            $now = ComplianceFiling::findOrFail($f->id);
+            abort_unless(FilingBook::leavesMoved($u, $now), 404);
+
+            return $do($now, ComplianceItem::withTrashed()->findOrFail($now->item_id));
         });
     }
 
@@ -229,14 +254,36 @@ final class FilingDesk
 
     private static function fresh(User $u, ComplianceItem $i, string $entity, string $from, string $to): ComplianceFiling
     {
-        $no = 1 + (int) ComplianceFiling::where('item_id', $i->id)->whereDate('period_from', $from)->whereDate('period_to', $to)->max('no');
+        $no = 1 + (int) self::onCompany($i)->whereDate('period_from', $from)->whereDate('period_to', $to)->max('no');
 
-        return new ComplianceFiling(['item_id' => $i->id, 'company_id' => $i->company_id, 'legal_entity_id' => $entity, 'period_from' => $from, 'period_to' => $to, 'no' => $no, 'open_key' => $i->id, 'created_by' => $u->id]);
+        return new ComplianceFiling(['item_id' => $i->id, 'company_id' => $i->company_id, 'legal_entity_id' => $entity, 'period_from' => $from, 'period_to' => $to, 'no' => $no, 'open_key' => self::key($i), 'created_by' => $u->id]);
+    }
+
+    /** تقديماتُ هذا السجلّ عن شركته الآن: ما قُدّم عن شركةٍ كان لها لا يسدّ ولا يُقال @return \Illuminate\Database\Eloquent\Builder<ComplianceFiling> */
+    private static function onCompany(ComplianceItem $i): \Illuminate\Database\Eloquent\Builder
+    {
+        return ComplianceFiling::where('item_id', $i->id)->where('company_id', $i->company_id);
+    }
+
+    private static function key(ComplianceItem $i): string
+    {
+        return $i->id . ':' . $i->company_id;
+    }
+
+    /** السجلُّ كما هو الآن، يبقى مع التقديم @return array<string, mixed> */
+    private static function as(ComplianceItem $i, ComplianceFiling $f): array
+    {
+        return ['title_was' => hub_fit((string) $i->title, 300), 'authority_was' => $i->authority === null ? null : hub_fit((string) $i->authority, 200), 'due_was' => $f->amends_id === null ? $i->due?->toDateString() : null];
+    }
+
+    private static function seesPrivate(User $u, ComplianceFiling $f): bool
+    {
+        return in_array($f->legal_entity_id, EntityScope::privateIds($u), true);
     }
 
     private static function free(ComplianceItem $i): void
     {
-        self::refuse(ComplianceFiling::where('open_key', $i->id)->exists(), 'do', 'على هذا السجلّ تقديمٌ لم يُسجَّل بعد. أكمله أو اتركه أولاً.');
+        self::refuse(ComplianceFiling::where('open_key', self::key($i))->exists(), 'do', 'على هذا السجلّ تقديمٌ لم يُسجَّل بعد. أكمله أو اتركه أولاً.');
     }
 
     /** @param array<string, mixed> $in */
@@ -246,10 +293,22 @@ final class FilingDesk
         self::refuse(! in_array($by, ['rule', 'person'], true), 'basis', 'اختر بقول من يُقدَّم: قاعدةٌ معتمدةٌ أو شخصٌ مسمّى.');
         $version = $by === 'rule' ? hub_str($in['version'] ?? null) : null;
         self::refuse($version !== null && ! isset(FilingBook::applying($u, (string) $i->company_id, $f->day())[$version]), 'version', 'اختر قاعدةً معتمدةً تنطبق على الكيان في هذه الفترة. وإن لم تكن فاكتب من قال به.');
-        $f->fill(self::undecided() + ['state' => 'draft', 'basis' => $by, 'rule_version_id' => $version, 'said_by' => $version === null ? self::word(hub_str($in['said_by'] ?? null), 'said_by', 'من قال به وصفتَه', 200) : null,
-            'said_where' => $version === null ? self::word(hub_str($in['said_where'] ?? null), 'said_where', 'أين قاله ومتى', 300) : null, 'summary' => hub_fit(trim(hub_str($in['summary'] ?? null)), 4000) ?: null, 'hands' => self::hands($f, $u)]);
+        // ما كُتب ولا يظهر لمن يعدّله لا يمحوه تركُه فارغاً
+        $sees = self::seesPrivate($u, $f);
+        $kept = false;
+        $typed = function (string $k) use ($in, $f, $sees, &$kept): string {
+            $v = trim(hub_str($in[$k] ?? null));
+            if ($v !== '' || ! FilingBook::veiled($f, $sees) || blank($f->$k)) return $v;
+            $kept = true;
+
+            return (string) $f->$k;
+        };
+        $f->fill(self::undecided() + self::as($i, $f) + ['state' => 'draft', 'basis' => $by, 'rule_version_id' => $version, 'said_by' => $version === null ? self::word($typed('said_by'), 'said_by', 'من قال به وصفتَه', 200) : null,
+            'said_where' => $version === null ? self::word($typed('said_where'), 'said_where', 'أين قاله ومتى', 300) : null, 'summary' => hub_fit($typed('summary'), 4000) ?: null, 'hands' => self::hands($f, $u)]);
+        // كلامُ من يرى الخاصَّ قد يحمله: يُحجب عمّن لا يراه، إلا أن يقول كاتبُه إنّه خالٍ منه
+        $f->said_private = $kept || ($sees && hub_str($in['nothing_private'] ?? null) !== '1');
         if ($paper !== null) {
-            [$a] = AttachmentService::attach(ComplianceItem::MODULE, (string) $i->id, [$paper], ['note' => 'ما سيُقدَّم عن الفترة ' . $f->period()]);
+            [$a] = AttachmentService::attach(ComplianceItem::MODULE, (string) $i->id, [$paper], ['note' => 'ما سيُقدَّم للجهة']);
             $f->fill(['paper_id' => $a->id, 'paper_print' => $a->checksum]);
         }
         $f->save();
@@ -267,11 +326,20 @@ final class FilingDesk
         return array_values(array_unique([...(array) $f->hands, (string) $u->id]));
     }
 
-    private static function receipt(User $u, ComplianceItem $i, ComplianceFiling $f, UploadedFile $file, string $on, ?string $next): string
+    /** @param array<string, mixed> $in shared_why @return array{receipt_id: string, shared_why: ?string} */
+    private static function receipt(User $u, ComplianceItem $i, ComplianceFiling $f, UploadedFile $file, string $on, ?string $next, array $in): array
     {
-        self::refuse(hash_file('sha256', $file->getRealPath()) === $f->paper_print, 'file', 'هذه الورقةُ التي قُدّمت لا إيصالُها. ارفع ما أعطته الجهة.');
+        $print = (string) hash_file('sha256', $file->getRealPath());
+        self::refuse($print === $f->paper_print, 'file', 'هذه الورقةُ التي قُدّمت لا إيصالُها. ارفع ما أعطته الجهة.');
+        // إيصالٌ واحدٌ لالتزامين يقوله إنسان. والقفلُ على الشركة ثم قراءةُ آخرِ ما حُفظ: تسجيلان معاً يُقرآن واحداً بعد الآخر
+        DB::table('companies')->where('id', $f->company_id)->lockForUpdate()->value('id');
+        $shared = EvidenceLink::where('module', ComplianceItem::MODULE)->where('record_id', '!=', $i->id)->whereIn('record_id', ComplianceItem::withTrashed()->where('company_id', $f->company_id)->select('id'))
+            ->where('source_module', 'attachments')->where('source_value', $print)->whereNull('withdrawn_at')->orderBy('id')->sharedLock()->get(['id'])->isNotEmpty();
+        $why = trim(hub_str($in['shared_why'] ?? null));
+        self::refuse($shared && mb_strlen($why) < 5, 'file', 'هذا الملفُّ نفسُه إيصالُ التزامٍ آخر. إن كانت الجهةُ أعطت إيصالاً واحداً للاثنين فاكتب ذلك في خانته وارفعه ثانيةً.');
+        if ($shared) self::log($i, 'إيصالٌ واحدٌ لالتزامين، بقول من سجّله', $why);
 
-        return (string) Proof::upload($u, ComplianceItem::MODULE, $i, $file, ['issued_at' => $on, 'note' => 'إيصالُ تقديم الفترة ' . $f->period(), 'next_due' => $next])->id;
+        return ['receipt_id' => (string) Proof::upload($u, ComplianceItem::MODULE, $i, $file, ['issued_at' => $on, 'note' => 'إيصالُ الجهة', 'next_due' => $next])->id, 'shared_why' => $shared ? hub_fit($why, 500) : null];
     }
 
     private static function mayWrite(User $u, ComplianceItem $i): void
@@ -320,9 +388,9 @@ final class FilingDesk
         return (string) hub_fit($v, $max);
     }
 
-    private static function log(ComplianceItem $i, string $what, ?string $reason = null): void
+    private static function log(ComplianceItem $i, string $what, ?string $reason = null, ?string $company = null): void
     {
-        hub_audit(self::AUDIT, ComplianceItem::MODULE, (string) $i->id, $what, ['company_id' => $i->company_id] + ($reason === null ? [] : ['reason' => $reason]));
+        hub_audit(self::AUDIT, ComplianceItem::MODULE, (string) $i->id, $what, ['company_id' => $company ?? $i->company_id] + ($reason === null ? [] : ['reason' => $reason]));
     }
 
     private static function refuse(bool $when, string $field, string $why): void

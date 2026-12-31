@@ -10,7 +10,7 @@ use App\Support\Platform\Redactor;
 /**
  * الأصل: premier-dash bcbd06372 backend/app/Domain/Ai/Research/ChangeExplainer.php
  *
- * يصف ما تغيّر في كلام النصّ من الأسطر التي ذهبت وجدّت وحدَها. كلُّ نقطةٍ بسطرها حرفاً. لا يقول من يلزمه شيء، ولا يُحفظ، ولا يُغلق به تغيُّر.
+ * يصف ما تغيّر في كلام النصّ من الأسطر التي ذهبت وجدّت وحدَها. كلُّ نقطةٍ بمقطعٍ متّصلٍ منها حرفاً. لا يقول من يلزمه شيء، ولا يُحفظ، ولا يُغلق به تغيُّر.
  */
 final class ChangeExplainer
 {
@@ -27,7 +27,7 @@ final class ChangeExplainer
     {
         $no = fn (string $why) => ['ok' => false, 'message' => $why, 'points' => []];
         $side = function (?array $lines) use (&$orders): string {
-            [$t, $n] = PageWords::withoutOrders(implode("\n", array_map(fn ($l) => (string) ($l[1] ?? ''), (array) $lines)));
+            [$t, $n] = PageWords::passages((array) $lines);
             $orders += $n;
 
             return AskContext::neutralize(Redactor::text($t));
@@ -53,10 +53,10 @@ final class ChangeExplainer
         foreach ($points as $p) {
             $says = is_string($p['says'] ?? null) ? mb_substr(trim($p['says']), 0, 400) : '';
             // ما في الجديد يُقابَل به أولاً: سطرٌ بقي بعضُه يُقرأ كما صار
-            $side = ($q = PageWords::quote($p['quote'] ?? null, $new)) !== null ? 'جدّ' : (($q = PageWords::quote($p['quote'] ?? null, $old)) !== null ? 'ذهب' : null);
+            $side = ($q = PageWords::within($p['quote'] ?? null, $new)) !== null ? 'جدّ' : (($q = PageWords::within($p['quote'] ?? null, $old)) !== null ? 'ذهب' : null);
             if ($says === '' || $q === null || $side === null) continue;
-            // «من ثلاثين إلى ستين» يذكر الرقمين، ولو كان مقطعُه من جانبٍ واحد
-            if (! PageWords::figuresHold($says, $old . "\n" . $new)) continue;
+            // «من ثلاثين إلى ستين» يذكر الرقمين: ما في مقطعه، وما في الجانب الآخر. ورقمٌ من سطرٍ آخر في جانبه ليس له
+            if (! PageWords::figuresHold($says, $q . "\n" . ($side === 'جدّ' ? $old : $new))) continue;
             $out[] = ['says' => $says, 'quote' => $q, 'side' => $side];
             if (count($out) === self::MOST) break;
         }

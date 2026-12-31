@@ -2,11 +2,13 @@
 
 namespace App\Support\Ai\Ask\Tools\Legal;
 
+use App\Models\LawRuleVersion;
 use App\Models\LawSourceChange;
 use App\Models\User;
 use App\Support\Ai\Ask\AskPolicy;
 use App\Support\Ai\Ask\Tools\AskTool;
 use App\Support\Ai\Ask\Tools\AskToolResult;
+use App\Support\Law\EntityScope;
 use App\Support\Law\Rules\RuleScope;
 use App\Support\Law\Rules\Verdicts;
 use App\Support\Mobile\RuleShape;
@@ -40,15 +42,28 @@ final class LawChangesTool implements AskTool
     {
         $of = RuleShape::changes();
         $some = array_slice($of['items'], 0, AskPolicy::MAX_ROWS_PER_TOOL);
-        $rows = array_map(fn (array $x) => ['source' => $x['title'], 'country' => $x['country'] === null ? null : Verdicts::country($x['country']), 'what' => $x['kind_label'], 'seen_on' => substr($x['seen_at'], 0, 10), 'lines_added' => $x['added_count'], 'lines_removed' => $x['removed_count'],
-            'rules' => implode('؛ ', array_map(fn (array $r) => $r['rule'] . ' «' . $r['title'] . '»' . ($r['waits'] ? ' (تنتظر مراجعة)' : ''), $x['rules'])) ?: null], $some);
+        // رمزُ القاعدة يحمل رمزَ دولتها: من حُجبت عنه الدولةُ يُسمّى له العنوانُ وحدَه
+        $dark = in_array('country', EntityScope::hidden($u), true);
+        $named = array_values(array_unique(array_column(array_merge([], ...array_column($some, 'rules')), 'version_id')));
+        $rows = array_map(fn (array $x) => ['source' => $x['title'], 'country' => $dark || $x['country'] === null ? null : Verdicts::country($x['country']), 'what' => $x['kind_label'], 'seen_on' => substr($x['seen_at'], 0, 10), 'lines_added' => $x['added_count'], 'lines_removed' => $x['removed_count'],
+            'rules' => implode('؛ ', array_map(fn (array $r) => ($dark ? '' : $r['rule'] . ' ') . '«' . $r['title'] . '»' . ($r['waits'] ? ' (تنتظر مراجعة)' : ''), $x['rules'])) ?: null], $some);
 
         return AskToolResult::ok($rows, [], [], ($rows === [] ? 'لا تغيُّرَ ينتظر النظر في الصفحات المراقَبة. ولا يعني ذلك أنّ القانونَ لم يتغيّر: تُراقَب صفحاتٌ بعينها. ' : '')
-            . 'تغيُّرُ نصِّ الصفحة ليس تغيُّرَ القاعدة: القاعدةُ تبقى كما اعتُمدت حتى يراجعها مؤهَّل. لا تشرح ما تغيّر ولا أثرَه: لم يُقرأ نصُّه.', $of['waiting'] > count($rows), ['changes' => array_column($some, 'id')]);
+            . 'تغيُّرُ نصِّ الصفحة ليس تغيُّرَ القاعدة: القاعدةُ تبقى كما اعتُمدت حتى يراجعها مؤهَّل. لا تشرح ما تغيّر ولا أثرَه: لم يُقرأ نصُّه.', $of['waiting'] > count($rows), ['changes' => array_column($some, 'id'), 'named' => $named, 'states' => self::states($named)]);
     }
 
     public function stillVisible(User $u, array $seen): bool
     {
-        return RuleScope::reads($u) && LawSourceChange::whereIn('id', $ids = (array) ($seen['changes'] ?? []))->count() === count($ids);
+        $named = array_values(array_filter((array) ($seen['named'] ?? []), 'is_string'));
+
+        return RuleScope::reads($u) && LawSourceChange::whereIn('id', $ids = (array) ($seen['changes'] ?? []))->count() === count($ids)
+            // قاعدةٌ سُمّيت فيه ثم سُحبت أو حلّت غيرُها محلَّها
+            && hash_equals((string) ($seen['states'] ?? self::states([])), self::states($named));
+    }
+
+    /** حالُ القواعد المسمّاة: بصمةٌ لا تُقال @param list<string> $ids */
+    private static function states(array $ids): string
+    {
+        return hash('sha256', (string) json_encode(LawRuleVersion::whereIn('id', $ids)->orderBy('id')->get()->map(fn (LawRuleVersion $v) => [(string) $v->id, $v->state, $v->capped_to?->toDateString(), $v->isInForce(today()->toDateString())])->all()));
     }
 }

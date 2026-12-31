@@ -26,6 +26,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $said_by
  * @property ?string $said_where
  * @property ?string $summary
+ * @property bool $said_private
+ * @property ?string $title_was
+ * @property ?string $authority_was
  * @property ?string $paper_id
  * @property ?string $paper_print
  * @property ?list<string> $hands
@@ -40,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $filed_by
  * @property ?string $reference
  * @property ?string $receipt_id
+ * @property ?string $shared_why
  * @property ?\Illuminate\Support\Carbon $due_was
  * @property ?string $result
  * @property ?\Illuminate\Support\Carbon $result_on
@@ -59,9 +63,9 @@ class ComplianceFiling extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['state' => 'draft', 'no' => 1];
+    protected $attributes = ['state' => 'draft', 'no' => 1, 'said_private' => false];
 
-    protected $casts = ['no' => 'integer', 'hands' => 'array', 'period_from' => 'date', 'period_to' => 'date', 'prepared_at' => 'datetime', 'decided_at' => 'datetime', 'filed_on' => 'date', 'recorded_at' => 'datetime', 'due_was' => 'date', 'result_on' => 'date', 'ended_at' => 'datetime'];
+    protected $casts = ['no' => 'integer', 'said_private' => 'boolean', 'hands' => 'array', 'period_from' => 'date', 'period_to' => 'date', 'prepared_at' => 'datetime', 'decided_at' => 'datetime', 'filed_on' => 'date', 'recorded_at' => 'datetime', 'due_was' => 'date', 'result_on' => 'date', 'ended_at' => 'datetime'];
 
     public function isOpen(): bool
     {

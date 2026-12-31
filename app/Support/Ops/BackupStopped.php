@@ -38,10 +38,12 @@ final class BackupStopped
         'file_scans' => [['path_hash'], ['clean', 'too_large'], ['state', 'finding', 'engine', 'version', 'scanned_at'], 'path', 'الملفات المصابة'],
     ];
 
-    /** ورقةٌ وُسمت سريةً مهنياً بعد النسخة تبقى موسومة، وإلا فُتحت لكلِّ من يرى سجلَّها: الجدولُ ⇒ أعمدةُ وسمها وأوّلُها يومُه */
+    /** ورقةٌ وُسمت سريةً مهنياً بعد النسخة تبقى موسومة، وإلا فُتحت لكلِّ من يرى سجلَّها، ودليلٌ سُحب يبقى مسحوباً: الجدولُ ⇒ أعمدةُ وسمها وأوّلُها يومُه */
     private const MARKS = [
         'documents' => ['privileged_at', 'privileged_by', 'privilege_reason', 'privileged_for_case_id', 'privileged_sum'],
         'attachments' => ['privileged_at', 'privileged_by', 'privilege_reason', 'privileged_for_case_id'],
+        // دليلٌ سُحب: عودتُه تقول «تمّ» لما لم يعد له دليل
+        'evidence_links' => ['withdrawn_at', 'withdrawn_by'],
     ];
 
     /** حالتُه حالةُ ما يعمل، وهذا العمودُ يوقفه ما دام فيه وقت */
@@ -58,8 +60,8 @@ final class BackupStopped
     /** @var array<string, array<string, array<string, mixed>>> الجدولُ ⇒ معرّفُ الورقة ⇒ وسمُها */
     private array $marked = [];
 
-    /** كم ورقةً كانت في النسخة بلا وسم */
-    private int $papers = 0;
+    /** @var array<string, int> الجدولُ ⇒ كم كان في النسخة بلا وسم */
+    private array $unmarked = [];
 
     /** @var array<string, array<string, true>> الجدولُ ⇒ ما هو قائمٌ الآن بمفتاحه */
     private array $here = [];
@@ -111,7 +113,7 @@ final class BackupStopped
         }
         foreach (isset($this->marked[$table]) ? $rows : [] as $i => $r) {
             if (null === $was = $this->marked[$table][(string) $r['id']] ?? null) continue;
-            if (blank($r[self::MARKS[$table][0]] ?? null)) $this->papers++;
+            if (blank($r[self::MARKS[$table][0]] ?? null)) $this->unmarked[$table] = ($this->unmarked[$table] ?? 0) + 1;
             $rows[$i] = $was + $r;
         }
         if (! isset(self::RUNS[$table])) return $rows;
@@ -145,7 +147,9 @@ final class BackupStopped
         $out = [];
         foreach ($this->kept as $table => $names) $out[] = self::RUNS[$table][4] . ': أُوقف بعد النسخة فبقي موقوفاً: ' . $this->names($table, $names);
         // بالعدد وحدَه: من يقرأ هذا قد لا يعرف بالورقة
-        if ($this->papers > 0) $out[] = 'أوراقٌ وُسمت سريةً مهنياً بعد النسخة فبقيت سرية. العدد: ' . $this->papers;
+        $papers = array_sum(array_diff_key($this->unmarked, ['evidence_links' => 1]));
+        if ($papers > 0) $out[] = 'أوراقٌ وُسمت سريةً مهنياً بعد النسخة فبقيت سرية. العدد: ' . $papers;
+        if (isset($this->unmarked['evidence_links'])) $out[] = 'أدلّةٌ سُحبت بعد النسخة فبقيت مسحوبة. العدد: ' . $this->unmarked['evidence_links'];
         foreach ($this->came as $table => $names) {
             $out[] = $table === self::RULES
                 ? 'قواعدُ وصول الوثائق: حُذف بعد النسخة وعاد: العدد ' . count($names) . '. راجِعها في الوثائق، فقد تفتح ملفاً أُغلق'

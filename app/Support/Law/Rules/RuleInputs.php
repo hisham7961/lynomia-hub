@@ -60,6 +60,12 @@ final class RuleInputs
         return array_intersect_key(self::all($v->inputs), array_flip(RuleGrammar::reads($v->expression)));
     }
 
+    /** أتقوم على بيانٍ خاصّ؟ فحكمُها، ومنه أنّها «تنطبق»، يقول ذلك البيان */
+    public static function restsOnPrivate(LawRuleVersion $v): bool
+    {
+        return array_filter(self::of($v), fn (array $in) => $in['private'] ?? false) !== [];
+    }
+
     /**
      * ما يعرفه الملفُّ في يومٍ عمّا يسأل، لهذا القارئ. يُقرأ مرّةً للقواعد كلِّها
      *

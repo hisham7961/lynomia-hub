@@ -27,9 +27,9 @@ final class RuleDrafter
     public const MOST = 5;
 
     private const SYSTEM = 'أنت تقرأ جزءاً من نصٍّ رسميّ وتستخرج منه القواعدَ التي يقولها عن الموضوع المطلوب وحدَه. يقرؤها بعدك مؤهَّلٌ بجانب النصّ. '
-        . 'أعِد {"rules":[{"kind":"","title":"","statement":"","quote":"","article":null,"from":null,"outcome":{}}]}. إن لم يقل النصُّ قاعدةً في الموضوع فأعِد قائمةً فارغة. '
+        . 'أعِد {"rules":[{"kind":"","title":"","statement":"","quote":"","from":null,"outcome":{}}]}. إن لم يقل النصُّ قاعدةً في الموضوع فأعِد قائمةً فارغة. '
         . 'quote مقطعٌ منسوخٌ حرفيّاً من النصّ يُثبت القاعدة، من عشرين حرفاً إلى ستمئة، بلا حذفٍ في وسطه. قل ما يقوله المقطعُ وحدَه: لا رقمَ ولا يومَ ولا شرطَ من مكانٍ آخر ولا ممّا تعرفه عن أيِّ قانون. '
-        . 'title اسمٌ قصيرٌ بالعربية بلا أرقام. statement جملةٌ واحدةٌ تُقرأ، وأرقامُها كما كُتبت في المقطع. article رقمُ المادّة كما في النصّ، أو null. from بصيغة YYYY-MM-DD إن كان اليومُ مكتوباً في المقطع، وإلا null. '
+        . 'title اسمٌ قصيرٌ بالعربية بلا أرقام. statement جملةٌ واحدةٌ تُقرأ، وأرقامُها كما كُتبت في المقطع. ولا تذكر رقمَ المادّة: يُستخرج من الصفحة. from بصيغة YYYY-MM-DD إن كان اليومُ مكتوباً في المقطع، وإلا null. '
         . 'والقيمُ في outcome نصوصٌ لا أرقام. خمسُ قواعدَ على الأكثر. الأنواعُ وحقولُ outcome لكلٍّ منها: ';
 
     /** @return array{parts: list<string>, why: ?string, watch: ?LawSourceWatch} ما يُقرأ من نصِّ هذا المصدر */
@@ -102,12 +102,11 @@ final class RuleDrafter
             $fields = array_filter(array_intersect_key(is_array($r['outcome'] ?? null) ? $r['outcome'] : [], RuleKinds::KINDS[$kind]['fields']), fn ($x) => is_string($x) || is_int($x));
             [$outcome, $wrong] = RuleKinds::outcome($kind, array_map(strval(...), $fields));
             if ($wrong !== [] || ! PageWords::figuresHold(implode(' . ', [$title, $statement, ...array_values($outcome)]), $quote)) continue;
-            $article = $s('article');
             $line = PageWords::lineOf($quote, $page);
             // وهو في الصفحة نفسِها لا في ما حُجب منها قبل الإرسال
             if ($line === null || PageWords::quote($quote, $page) === null) continue;
             [$from, $unsure] = ContractDuties::written($r['from'] ?? null, $quote);
-            $out[$key] = ['kind' => $kind, 'title' => $title, 'statement' => $statement, 'quote' => $quote, 'article' => $article !== '' && mb_strlen($article) <= 60 && mb_strlen($article) >= 3 && str_contains($sent, $article) ? $article : 'سطر ' . $line . ' من الصفحة',
+            $out[$key] = ['kind' => $kind, 'title' => $title, 'statement' => $statement, 'quote' => $quote, 'article' => PageWords::articleOf($quote, $page) ?? 'سطر ' . $line . ' من الصفحة',
                 'from' => $unsure === null ? $from : null, 'outcome' => $outcome];
             if (count($out) === self::MOST) break;
         }

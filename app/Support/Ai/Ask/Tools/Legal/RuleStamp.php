@@ -24,6 +24,20 @@ final class RuleStamp
         return $v->rule?->ref() . ' نسخة ' . $v->no . ' «' . $v->title . '»' . ($from === [] ? '' : '، من ' . implode(' و', $from)) . ($v->review_at === null ? '' : '. تنتظر مراجعة: ' . $v->review_why);
     }
 
+    /**
+     * سندُ نسخٍ بمصادرها، لمن لم يحسب حكمَها.
+     *
+     * @param  iterable<LawRuleVersion>  $versions
+     * @return list<string>
+     */
+    public static function lines(iterable $versions): array
+    {
+        $versions = collect($versions)->values();
+        $sources = LawSource::whereIn('id', $versions->flatMap(fn (LawRuleVersion $v) => array_column((array) $v->cites, 'source'))->unique()->values())->orderBy('id')->get()->keyBy('id');
+
+        return array_values($versions->map(fn (LawRuleVersion $v) => self::line($v, array_map(fn (array $c) => ['source' => $sources->get($c['source']), 'article' => (string) $c['article']], array_values((array) $v->cites))))->unique()->all());
+    }
+
     /** @param list<array<string, mixed>> $sources من `AskContext::sources` */
     public static function under(array $sources): ?string
     {

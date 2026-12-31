@@ -63,7 +63,7 @@ final class LawVerdictsTool implements AskTool
         $rows = $stamps = $rules = [];
         foreach ($of['verdicts'] as $x) {
             $v = $x['version'];
-            $private = array_filter(RuleInputs::of($v), fn (array $in) => $in['private'] ?? false) !== [];
+            $private = RuleInputs::restsOnPrivate($v);
             $rows[] = ['rule' => $v->rule?->ref() . ' نسخة ' . $v->no, 'title' => $v->title, 'statement' => $v->statement, 'answer' => $private ? RuleWords::ANSWERS[Held::HIDDEN] : RuleWords::ANSWERS[$x['answer']],
                 'says' => $private ? null : self::pairs($x['says']), 'missing' => $private ? 'يقوم على بيانٍ خاصٍّ لا يُقرأ هنا، وحكمُه في صفحة الكيان لمن يراه' : self::pairs($x['missing']), 'unverified_facts' => $private ? null : $x['unverified'],
                 'source' => implode('؛ ', array_map(fn (array $c) => implode('، ', array_filter([(string) $c['source']?->line(), $c['article']])), $x['cites'])), 'needs_review' => $v->review_at === null ? null : $v->review_why];
