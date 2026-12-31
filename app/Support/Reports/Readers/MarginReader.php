@@ -50,7 +50,7 @@ final class MarginReader implements ReportReader
         $mine = $this->mine();
         $notes = $a['notes'];
         foreach ($a['sums'] as $s) if ($s['currency'] !== $a['currency']) $notes[] = 'وبعملة ' . CurrencyCode::label($s['currency']) . ' ' . Counted::of($s['orders'], 'sale') . '، هامشُها في مركز التسعير ولا يُجمع هنا.';
-        $gaps = $ok && ($mine['incomplete'] ?? 0) > 0 ? [['code' => 'cost_missing', 'amount' => $mine['incomplete_revenue'], 'open' => null, 'text' => 'ناقصةُ التكلفة: ' . Counted::of($mine['incomplete'], 'sale') . '. لا هامشَ لها، ولا تدخل في المجموع.']] : [];
+        $gaps = $ok && ($mine['incomplete'] ?? 0) > 0 ? ['ناقصةُ التكلفة: ' . Counted::of($mine['incomplete'], 'sale') . '. لا هامشَ لها، ولا تدخل في المجموع.'] : [];
 
         return ['state' => $a['state'], 'reason' => $a['reason'], 'definition' => OrderMargins::DEFINITION, 'currency' => $a['currency'], 'period' => $a['period'], 'complete_through' => $a['complete_through'],
             'complete' => $ok && $this->awaits() === null && $gaps === [],

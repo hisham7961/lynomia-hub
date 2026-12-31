@@ -3,7 +3,7 @@
     "_note": "بيانٌ آليّ — لا يُحرَّر يدويّاً؛ يُعاد توليدُه من المسارات فلا يصف قدرةً غيرَ مبنيّة",
     "namespace": "/api/mobile/v1",
     "mobile_api_version": "1",
-    "schema_version": "bf75795031a9",
+    "schema_version": "f3b1cb2779da",
     "openapi": {
         "live": "/api/mobile/v1/openapi.json",
         "generator": "App\\Support\\Mobile\\MobileOpenApi::spec()"

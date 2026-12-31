@@ -1,0 +1,2 @@
+{{-- ما قد يعنيه عمود. `$none` قيمةُ ما لا معنى له، و`$nothing` كلمتُه --}}
+<option value="{{ $none }}">{{ $nothing }}</option>@foreach ($c['choices'] as $group)@if ($group['label'] !== null)<optgroup label="{{ $group['label'] }}">@endif @foreach ($group['options'] as $token => $name)<option value="{{ $token }}" @selected($is === (string) $token)>{{ $name }}</option>@endforeach @if ($group['label'] !== null)</optgroup>@endif @endforeach

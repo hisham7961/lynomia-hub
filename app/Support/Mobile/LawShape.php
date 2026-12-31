@@ -188,7 +188,7 @@ final class LawShape
 
         return ['id' => (string) $a->id, 'hidden' => false, 'draft' => $p['draft'], 'blind' => $p['blind'], 'lacks' => array_map(fn ($k, $x) => ['field' => (string) $k, 'text' => $x], array_keys($lacks), $lacks), 'paper' => $p['paper'] === null ? null : ['id' => $p['paper']['id'], 'name' => $p['paper']['label']], 'paper_moved' => $p['moved'],
             'approved' => $p['approved'], 'cancelled' => $p['cancelled'], 'refused' => $p['refused'], 'rests' => $p['rests'],
-            'waits' => $w === null ? null : ['for' => $w['cancels'] ? 'cancel' : 'approve', 'by' => $w['by'], 'on' => $w['on'], 'why' => $w['why'], 'stale' => $w['stale'], 'why_not_approve' => $w['noApprove'], 'why_not_reject' => $w['noReject'], 'seen' => $w['stale'] || $w['noApprove'] !== null ? null : $w['seen']],
+            'waits' => $w === null ? null : ['for' => $w['cancels'] ? 'cancel' : 'approve', 'by' => $w['by'], 'on' => $w['on'], 'why' => $w['why'], 'stale' => $w['stale'], 'why_not_approve' => $w['noApprove'], 'why_not_reject' => $w['noReject'], 'seen' => $w['stale'] || $w['noApprove'] !== null ? null : $w['seen'], 'asked' => $w['asked']],
             'may' => ['ask' => $p['mayAsk'] && $p['draft'] && $p['lacks'] === [] && ($w === null || $w['stale']), 'cancel' => $p['mayAsk'] && $a->status === GovernanceAct::APPROVED && $p['rests'] === [] && ($w === null || $w['stale']),
                 'pay' => $p['mayPay'] && ($d['payable'] ?? false), 'unpay' => $p['mayWrite'], 'whose' => $p['mayWrite'] && ($d['mayTell'] ?? false)],
             'writes' => $p['writes'] === null ? null : ['label' => $p['writes']['label'], 'entity_id' => $p['writes']['entity'], 'key' => $p['writes']['key'], 'source' => GovernanceAct::MODULE . ':' . $a->id],

@@ -64,6 +64,7 @@ final class Exceptions
         'وصفُ النظام لا بياناتُه' => [
             'api/v1/modules', 'api.openapi', 'mobile.app_config', 'mobile.health', 'mobile.openapi', 'mobile.schema', 'mobile.schema.modules', 'mobile.navigation',
             'pwa.manifest', 'pwa.offline', 'mobile.aasa', 'mobile.assetlinks', 'system-map',
+            'sources.files.template',   // جدولٌ فارغٌ بأسماء أعمدته وسطرٍ مخترع
         ],
         'كلامُ الناس بينهم: تعليقاتٌ ورسائلُ وقنوات' => [
             'mobile.comments.index', 'mobile.dm.threads', 'mobile.dm.messages', 'mobile.dm.since', 'mobile.conversations.index', 'mobile.conversations.since',

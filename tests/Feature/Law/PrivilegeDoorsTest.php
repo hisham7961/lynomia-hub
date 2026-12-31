@@ -58,6 +58,24 @@ class PrivilegeDoorsTest extends TestCase
         self::fail('لا مساحةَ فيها الملفات');
     }
 
+    /** قائمةُ الجوال تقول لحامل الإذن أيُّها سريٌّ وهل يقرّر فيه، ولا تذكر السريةَ لغيره */
+    public function test_the_phone_is_told_which_paper_is_privileged_only_when_it_may_know(): void
+    {
+        foreach (['عقدٌ موقَّع.txt', self::NAME] as $n) $this->actingAs($this->owner)->post(route('att.store'), ['module' => 'contracts', 'record_id' => $this->deal->id, 'file' => UploadedFile::fake()->createWithContent($n, $n)]);
+        $this->privileged(Attachment::query()->where('original_name', self::NAME)->sole());
+        $files = function (User $u): array {
+            $this->phone($u);
+            $f = $this->getJson('/api/mobile/v1/attachments?module=contracts&record_id=' . $this->deal->id)->assertOk()->json('data.files');
+
+            return collect($f)->mapWithKeys(fn ($x) => [$x['original_name'] => [$x['privileged'] ?? 'none', $x['can']['privilege'] ?? 'none']])->sortKeys()->all();
+        };
+        $this->assertEquals([self::NAME => [true, true], 'عقدٌ موقَّع.txt' => [false, true]], $files($this->owner));
+        $this->assertSame(['عقدٌ موقَّع.txt' => ['none', 'none']], $files($this->clerk()));
+        // يُرفع ولو أُطفئت القدرة، ولا يُوسم جديد
+        CompanyFeatures::set($this->owner, \App\Support\Law\EntityScope::FEATURE, $this->co->id, false, 'تجربة');
+        $this->assertEquals([self::NAME => [true, true], 'عقدٌ موقَّع.txt' => [false, false]], $files($this->owner));
+    }
+
     public function test_it_is_not_on_its_record_nor_in_what_the_record_tells_about_itself(): void
     {
         $this->actingAs($this->owner)->post(route('att.store'), ['module' => 'contracts', 'record_id' => $this->deal->id, 'file' => UploadedFile::fake()->createWithContent(self::NAME, 'رأيُ المحامي')])->assertSessionHasNoErrors();

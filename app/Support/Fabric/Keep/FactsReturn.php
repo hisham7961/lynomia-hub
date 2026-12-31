@@ -2,6 +2,7 @@
 
 namespace App\Support\Fabric\Keep;
 
+use App\Support\Connect\Files\FilesReturn;
 use App\Support\Fabric\Datasets\Datasets;
 use App\Support\Fabric\FactScope;
 use Illuminate\Database\Query\Builder;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
  * - وشيءٌ لم تعرفه النسخةُ يبقى.
  * - ومن نُسي بعدها يبقى منسيّاً حيث يُعرف: صفٌّ هنا بلا صاحبه وهو في النسخة به. وحيث لا يُعرف يُطلب أن يُعاد نسيانُه.
  * - وخادمٌ كتب حقائقَ أخرى بالأرقام نفسِها: يحلّ محلَّها ما في النسخة كلُّه.
+ * - وسجلُّ الملفّات التي دخلت منها يعود معها ({@see FilesReturn}).
  */
 final class FactsReturn
 {
@@ -31,6 +33,7 @@ final class FactsReturn
         'reconciliation_steps' => ['reconciliation_case_id', 'made_at'],
         'fabric_conflicts' => ['connect_source_id', 'dataset', 'key', 'at'],
         'fabric_cleared' => ['company_id', 'dataset'],
+        ...FilesReturn::WHO,
     ];
 
     private const CHUNK = 500;
@@ -43,11 +46,16 @@ final class FactsReturn
     /** @var array<string, array<string, list<string>>> الشركةُ ⇒ ما صار إليه من نُسي ⇒ بصماتُه في النسخة */
     private array $forgotten = [];
 
+    private readonly FilesReturn $files;
+
     /**
      * @param  array<string, list<array<string, mixed>>>  $back  جداولُ النسخة
      * @param  bool  $isSame  أهو الخادمُ الذي أُخذت منه؟
      */
-    public function __construct(private readonly array $back, private readonly bool $isSame) {}
+    public function __construct(private readonly array $back, private readonly bool $isSame)
+    {
+        $this->files = new FilesReturn($back);
+    }
 
     /** أجدولٌ من هذه؟ مكانُه يُخلى هنا لا في `BackupRoom` */
     public static function holds(string $table): bool
@@ -55,8 +63,21 @@ final class FactsReturn
         return isset(self::WHO[$table]) || in_array($table, self::facts(), true) || array_key_exists($table, self::parts());
     }
 
+    /**
+     * ما يُكتب من صفوف الجدول.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    public function writes(string $table, array $rows): array
+    {
+        $this->begin();
+
+        return isset(FilesReturn::WHO[$table]) ? $this->files->rows($table, $rows) : $rows;
+    }
+
     /** مرّةً واحدة، قبل أن يُكتب منها شيء */
-    public function begin(): void
+    private function begin(): void
     {
         if ($this->isBegun) return;
         $this->isBegun = true;
@@ -69,7 +90,10 @@ final class FactsReturn
 
             return;
         }
-        $this->dropLaterFacts();
+        $returning = [];
+        foreach ($this->rows('fabric_records') as $one) $returning[$one['connect_source_id'] . '|' . $one['dataset'] . '|' . $one['key']] = true;
+        $this->notes = [...$this->notes, ...$this->files->begin($returning)];
+        $this->dropLaterFacts($returning);
         $lost = $this->dropLaterLinks() + $this->dropLaterCases();
         if ($lost > 0) $this->notes[] = "مراجعة المصادر: عاد ما في النسخة كما كان يومَها، فذهب ما قرّره أشخاصٌ فيه بعدها. راجِعه وأعد القرار. العدد: {$lost}";
     }
@@ -126,10 +150,9 @@ final class FactsReturn
         return true;
     }
 
-    private function dropLaterFacts(): void
+    /** @param  array<string, true>  $returning */
+    private function dropLaterFacts(array $returning): void
     {
-        $returning = [];
-        foreach ($this->rows('fabric_records') as $one) $returning[$one['connect_source_id'] . '|' . $one['dataset'] . '|' . $one['key']] = true;
         if ($returning === []) return;
         $returns = static fn (object $one, string $dataset): bool => isset($returning["{$one->connect_source_id}|{$dataset}|{$one->key}"]);
 

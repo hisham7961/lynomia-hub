@@ -204,6 +204,7 @@ Route::middleware(['auth', 'files.scan'])->group(function () {
     require __DIR__ . '/web/law.php';
     require __DIR__ . '/web/odoo.php';
     require __DIR__ . '/web/connect.php';
+    require __DIR__ . '/web/source-files.php';
     require __DIR__ . '/web/profile.php';
     require __DIR__ . '/web/admin.php';
     require __DIR__ . '/web/ai-center.php';

@@ -99,7 +99,7 @@ final class LawActions
     public static function onAct(User $u, GovernanceAct $a, string $do, array $in): string
     {
         $s = self::words($in);
-        if ($do === 'approve' || $do === 'reject') return ActDesk::decide($u, $a, $do === 'approve', $do === 'approve' ? $s('seen') : '', $do === 'reject' ? $s('note') : '');
+        if ($do === 'approve' || $do === 'reject') return ActDesk::decide($u, $a, $do === 'approve', $do === 'approve' ? $s('seen') : '', $do === 'reject' ? $s('note') : '', $s('asked'));
 
         return self::tell($do, match ($do) {
             'ask' => fn () => ActDesk::ask($u, $a, GovernanceAct::APPROVED),
