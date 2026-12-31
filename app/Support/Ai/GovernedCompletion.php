@@ -6,6 +6,7 @@ use App\Models\AiModel;
 use App\Models\AiProfile;
 use App\Support\Ai\Ask\AskContext;
 use App\Support\Ai\Ask\AskFailures;
+use App\Support\Ai\Ask\AskWatch;
 use App\Support\Ai\Auditor\AuditorAi;
 use App\Support\Ai\Gateway\AiBreaker;
 use App\Support\Ai\Gateway\AiChat;
@@ -384,6 +385,10 @@ final class GovernedCompletion
                 return $this->fail($this->closedCode());
             }
 
+            // ما بقي من مهلة السؤال (C-017): نداءٌ لا تكفيه لا يبدأ، فلا حجزَ له ولا صفّ
+            $left = isset($this->gov['until']) ? (float) $this->gov['until'] - AskWatch::now() : null;
+            if ($left !== null && $left < AskWatch::LEAST) return $this->fail($stepFailure ?? AskFailures::TIMEOUT);
+
             // البوّابةُ كلُّها متوقّفة؟ يُسأل قبل الحجز: لا صفَّ في الدفتر ولا نداءَ ولا انتظار (C-010)
             $pass = AiBreaker::enter();
             if (! $pass['pass']) return $this->fail($this->lastFailure = AskFailures::GATEWAY_PAUSED);
@@ -408,11 +413,13 @@ final class GovernedCompletion
             // ترتيبُ المفاتيحِ كما كان حرفيّاً: `model` أوّلاً و`max_tokens` آخراً
             $id  = $admit['event']?->call_id;
             $res = $embed
-                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload, $id)
+                ? AiChat::embed(['model' => (string) $model->litellm_model_name] + $payload, $id, $left)
                 : AiChat::complete(
                     ['model' => (string) $model->litellm_model_name] + $payload + ['max_tokens' => $outCap],
-                    $outCap, $id,
+                    $outCap, $id, $left,
                 );
+            // مهلةٌ قصصناها نحن ليست بطءَ مزوّد، فلا تُعدّ عليه
+            $cut = $left !== null && $left < AiGateway::timeouts()['read'] && ($res['failure'] ?? null) === AskFailures::TIMEOUT;
 
             $ms = (int) ($res['ms'] ?? round((microtime(true) - $t0) * 1000));
             $this->lastUsage = $res['usage'] ?: $this->lastUsage;
@@ -455,7 +462,7 @@ final class GovernedCompletion
                 'code'        => $res['status'],
                 'body'        => (string) $res['error'],
                 'retry_after' => $res['retry_after'],
-                'gateway'     => $answered === false,
+                'gateway'     => $answered === false || $cut,
             ]);
             // هذا الإخفاقُ أوقف الإرسالَ أو أخفقت به التجربة: لا إعادةَ ولا احتياطَ عبر البوّابة نفسِها
             if ($answered === false && AiBreaker::nextAt() !== null) return $this->fail($this->lastFailure = AskFailures::GATEWAY_PAUSED);
@@ -468,7 +475,7 @@ final class GovernedCompletion
                     // مزوّدٌ طلب أن نصبر عليه أخبرَنا أنّه لن يخدمنا الآن — فيُحسَب
                     // عليه إخفاقٌ ثانٍ فتُعجَّل تهدئتُه، ويُستأنَف القرارُ بلا انتظار
                     $decision = $this->run->fail([
-                        'code' => $res['status'], 'body' => (string) $res['error'], 'gateway' => $answered === false,
+                        'code' => $res['status'], 'body' => (string) $res['error'], 'gateway' => $answered === false || $cut,
                     ]);
 
                     // وإعادةٌ ثانيةٌ تُطلَب رغم ذلك تُعامَل توقّفاً — لا حلقةَ بلا نداء
