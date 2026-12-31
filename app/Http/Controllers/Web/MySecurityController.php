@@ -52,7 +52,7 @@ class MySecurityController extends Controller
             ? \App\Models\WebauthnCredential::where('user_id', $u->id)->orderByDesc('created_at')->get()
             : collect();
 
-        return view('security.mine', compact('sessions', 'phones', 'devices', 'risk', 'passkeys'));
+        return view('security.mine', compact('sessions', 'phones', 'devices', 'risk', 'passkeys') + ['links' => \App\Support\Access\Sso\SsoLinks::of($u)]);
     }
 
     /** (WP-4.4) عبر سكّة `Sessions` الواحدة — ختمُ الأثر (revoked_at/by/reason) والتدوير معاً */

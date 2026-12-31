@@ -56,7 +56,7 @@ final class BackupReturn
 
     /** مفاتيحُ دخولٍ وجلساتٌ وقواعدُ حظر: ما هو قائمٌ هنا أصدقُ ممّا في النسخة (رمزٌ أُبطل، وهاتفٌ أُخرج، ورابطٌ استُهلك) */
     private const AS_HERE = [
-        'api_tokens', 'share_links', 'webauthn_credentials', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
+        'api_tokens', 'share_links', 'webauthn_credentials', 'sso_identities', 'user_devices', 'mobile_installations', 'mobile_sessions', 'mobile_stepup_grants',
         'push_tokens', 'account_activations', 'enrollment_tokens', 'endpoint_nonces', 'ip_rules',
         'client_memberships', 'user_company_grants', 'user_company_permissions',   // عضويّةٌ أُوقفت، وشركةٌ أو صلاحيةٌ فيها سُحبت
         // مفتاحُ مزوّدٍ سُحب، وعنوانُ رسائلَ أُغلق، ومضيفٌ رُفض، وحدُّ كلفةٍ أُنهي وما صُرف منه. والحسابُ مع مفتاحه: مفتاحُ متجرٍ لا يُرسَل إلى عنوان غيره

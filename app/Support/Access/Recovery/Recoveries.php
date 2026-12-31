@@ -5,6 +5,8 @@ namespace App\Support\Access\Recovery;
 use App\Models\AccountRecovery;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Models\WebauthnCredential;
+use App\Support\Access\Sso\SsoLinks;
 use App\Support\Platform\PublicUrl;
 use App\Support\Platform\TwoPeople;
 use App\Support\Security\Escalation;
@@ -245,8 +247,11 @@ final class Recoveries
         }
         $u = User::query()->findOrFail($r->user_id);
         Sessions::closeAll($u, 'اكتمل استردادُ الحساب');
+        // وما كان يُدخله بغير الكلمة يسقط: مفتاحُ مرورٍ على الهاتف الضائع، وحسابٌ خارجيٌّ مفتوحٌ فيه
+        WebauthnCredential::query()->where('user_id', $u->id)->delete();
+        foreach (SsoLinks::of($u) as $link) SsoLinks::unlink($u, $link->id);
         hub_audit(self::FINISHED, 'users', $u->id, $u->name, ['user_id' => $u->id, 'after' => ['recovery' => $r->id, 'totp_enabled' => true]]);
-        hub_notify($u->id, 'security', 'اكتمل استردادُ حسابك: التحقق بخطوتين الآن على تطبيقك الجديد. اصنع رموز استردادٍ جديدة من ملفك. إن لم تكن أنت فأبلغ مسؤول النظام فوراً.');
+        hub_notify($u->id, 'security', 'اكتمل استردادُ حسابك: التحقق بخطوتين الآن على تطبيقك الجديد. اصنع رموز استردادٍ جديدة من ملفك، وأعد إضافة مفاتيح المرور والحساب الخارجي إن كنت تستعملهما. إن لم تكن أنت فأبلغ مسؤول النظام فوراً.');
         foreach (array_filter([$r->opened_by, $r->approved_by]) as $id) hub_notify($id, 'security', 'اكتمل استردادُ حساب «' . $u->name . '».', 'users', $u->id);
 
         return null;

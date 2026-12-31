@@ -29,6 +29,7 @@ final class Exceptions
             'api/v1/reports/health', 'mobile.push.admin.status', 'mobile.ops.flows.index', 'mobile.ops.flows.show', 'mobile.ops.integrations', 'mobile.ops.security',
             'sourcerules.index', 'users.wide',
         ],
+        'مطفأةٌ حتى يفعّلها المالك، وبريدُ الحساب فيها يُحجَب بمفتاحه: يُثبته `AccountRecoveryTest`' => ['users.recovery'],
         'بوّابةُ العميل: لحسابات العملاء وحدَها، بأعمدةٍ ثابتةٍ في `ClientPortalData`' => [
             'portal.home', 'portal.engagements', 'portal.projects', 'portal.project', 'portal.documents', 'portal.document', 'portal.document.download', 'portal.invoices',
             'portal.invoice', 'portal.conversations', 'portal.conversation', 'portal.tickets', 'portal.ticket', 'portal.ticket.create',
@@ -37,7 +38,7 @@ final class Exceptions
             'mobile.portal.conversations.show', 'mobile.portal.tickets.index', 'mobile.portal.tickets.show',
         ],
         'لمن هو خارجَ النظام برمزٍ أُرسل إليه: نسختُه كاملةٌ بقصد' => [
-            'share.show', 'share.file', 'sign.show', 'sign.doc', 'sign.cert', 'sign.pdf', 'sign.verify.doc', 'activate.show', 'mobile.activation.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop',
+            'share.show', 'share.file', 'sign.show', 'sign.doc', 'sign.cert', 'sign.pdf', 'sign.verify.doc', 'activate.show', 'mobile.activation.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop', 'login.sso.back',
         ],
         'لجهازٍ مسجَّلٍ يوقّع طلبَه، لا لحساب' => ['endpoint.agent.manifest', 'endpoint.agent.download'],
         'يحوّل إلى صفحة السجلّ ولا يعرض شيئاً' => ['custody.code', 'products.code', 'stations.code', 'notifications.go'],
@@ -71,7 +72,6 @@ final class Exceptions
         ],
         'عناوينُ السجلّات وحدَها، والعنوانُ لا يُحجَب' => ['mobile.ops.options', 'api.v1.assets.projects', 'users.create', 'odoo.project', 'mobile.versions.index'],
         'تقريرُ القارئ وحضورُه هو' => ['api.v1.reports.my_daily', 'api.v1.reports.today', 'mobile.work.today', 'mobile.work.daily_report', 'reports.mine', 'mobile.attendance.today', 'followups.mine'],
-        'مطفأةٌ حتى يفعّلها المالك، وبريدُ الحساب فيها يُحجَب بمفتاحه: يُثبته `AccountRecoveryTest`' => ['users.recovery'],
         'أسماءُ ملفّاتٍ مرفقة' => ['mobile.files.index', 'mobile.me.documents.index', 'dataroom.index', 'inboxdocs.index'],
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
         'ما يبني به القارئُ لوحتَه أو يستورد به ملفَّه' => ['boards.index', 'boards.edit', 'm.import'],

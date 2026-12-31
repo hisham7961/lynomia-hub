@@ -4,6 +4,7 @@ namespace App\Support\Security;
 
 use App\Support\Access\CompanyGrantDesk;
 use App\Support\Access\Recovery\Recoveries;
+use App\Support\Access\Sso\SsoLinks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -49,6 +50,8 @@ final class SecurityEvents
         'PASSKEY_REGISTERED'      => ['تسجيل مفتاح مرور', 'notice', ['تسجيل مفتاح مرور']],
         'PASSKEY_REMOVED'         => ['حذف مفتاح مرور', 'notice', ['حذف مفتاح مرور']],
         'PASSKEY_FAILURE'         => ['فشل تحقّق مفتاح مرور', 'warning', ['فشل تحقّق مفتاح مرور']],
+        'SSO_LINK'                => ['حساب دخول خارجي', 'notice', [SsoLinks::LINKED, SsoLinks::UNLINKED]],
+        'SSO_REFUSED'             => ['ردّ دخول خارجي', 'warning', [SsoLinks::REFUSED]],
         'STEP_UP_SUCCESS'         => ['تصعيد مصادقة ناجح', 'info', ['تصعيد مصادقة ناجح', 'تصعيد مصادقة بمفتاح مرور']],
         // الفعلُ من `StepUp::AUDIT_FAILURE` لا نصّاً مكرّراً: كانت صياغتُه في الجوال
         // تختلف بحركةٍ واحدةٍ فلا يطابقها `whereIn` — فلا يصير الفشلُ حدثاً أمنيّاً.

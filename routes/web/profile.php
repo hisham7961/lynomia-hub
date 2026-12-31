@@ -40,6 +40,8 @@ use Illuminate\Support\Facades\Route;
     Route::post('passkey/stepup/options', [\App\Http\Controllers\Web\PasskeyController::class, 'stepupOptions'])->name('passkey.stepup.options');
     Route::post('passkey/stepup/verify', [\App\Http\Controllers\Web\PasskeyController::class, 'stepupVerify'])->name('passkey.stepup.verify');
 
+    Route::post('my/security/sso', [\App\Http\Controllers\Web\SsoController::class, 'link'])->name('mysec.sso.link')->middleware('throttle:20,1');
+    Route::delete('my/security/sso/{id}', [\App\Http\Controllers\Web\SsoController::class, 'unlink'])->name('mysec.sso.unlink');
     Route::get('my/security', [MySecurityController::class, 'index'])->name('mysec.index');
     Route::post('my/security/sessions/{id}/revoke', [MySecurityController::class, 'revokeSession'])->name('mysec.session.revoke');
     Route::post('my/security/sessions/others', [MySecurityController::class, 'revokeOthers'])->name('mysec.session.others');

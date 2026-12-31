@@ -83,6 +83,8 @@ Route::middleware('guest')->group(function () {
     Route::post('login/otp', [AuthController::class, 'otpVerify'])->name('login.otp.verify')
         ->middleware('throttle:6,1');
 
+    Route::post('login/sso', [\App\Http\Controllers\Web\SsoController::class, 'start'])->name('login.sso')->middleware('throttle:60,1');
+
     // استعادةُ كلمة المرور ذاتيّاً (بندُ الدَّين #15 · AUTH-09) — طلبُ رابطٍ بالبريد ثم
     // نموذجُ كلمةٍ جديدة. ردٌّ واحدٌ وُجد البريدُ أم لم يوجد، ورموزٌ مجزّأةٌ منتهية،
     // وخانقٌ مسمّى على البريد والعنوان. رايتُها auth.pw_reset_on.
@@ -95,6 +97,9 @@ Route::middleware('guest')->group(function () {
     Route::post('password/reset', [\App\Http\Controllers\Web\PasswordResetController::class, 'update'])
         ->name('password.update')->middleware('throttle:10,1');
 });
+
+// عودةُ المزوّد: لداخلٍ يربط ولزائرٍ يدخل
+Route::get('login/sso/back', [\App\Http\Controllers\Web\SsoController::class, 'back'])->name('login.sso.back')->middleware('throttle:60,1');
 
 // التوقيع الإلكتروني — الجهة العامة: العميل بلا حساب، برابط خاص وكلمة سر
 // الويبهوك الوارد — سطحٌ عامٌّ يُصادَق بالرمز في الرابط + توقيع HMAC اختياريّ، ومعه رسائلُ مزوّدي «الموصلات»

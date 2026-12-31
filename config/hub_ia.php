@@ -667,7 +667,7 @@ return [
                 'portal.document', 'portal.engagements', 'portal.invoices', 'portal.invoice',
                 'portal.projects', 'portal.project']],
         'public' => ['label' => 'مداخل عامّة', 'prefixes' => ['sign', 'share'],
-            'routes' => ['login', 'login.otp', 'activate.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop',
+            'routes' => ['login', 'login.otp', 'activate.show', 'password.request', 'password.reset', 'recover.show', 'recover.stop', 'login.sso.back',
                 'sign.verify', 'sign.verify.doc',
                 'custody.code', 'stations.code', 'products.code']],
         'utility' => ['label' => 'مولّدات ووثائق', 'prefixes' => ['att', 'quotes'],
