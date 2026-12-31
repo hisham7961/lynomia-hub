@@ -259,6 +259,7 @@ final class AiGovernance
             if (($claim = AiLedger::claim($e)) === null) return;
             AiLedger::release($e, $why);
             if ($claim === 'held') AiBudgets::releaseAll($holds);
+            else AiBudgets::forget(self::now($e));
         });
     }
 
@@ -283,6 +284,12 @@ final class AiGovernance
         });
     }
 
+    /** حجوزاتُه كما صارت بعد انتهائها @return list<array<string, mixed>> */
+    private static function now(AiUsageEvent $e): array
+    {
+        return AiLedger::holdsOf(AiUsageEvent::query()->findOrFail($e->id));
+    }
+
     /** الصفُّ والعدّاداتُ في معاملةٍ واحدة، ولمُغلِقٍ واحد — فالتسويةُ الثانيةُ لا أثرَ لها */
     private static function close(AiUsageEvent $e, array $holds, array $settled, \Closure $write, bool $away = false): array
     {
@@ -290,7 +297,7 @@ final class AiGovernance
             if (($claim = AiLedger::claim($e)) === null) return;
             $write();
             $t = (array) ($settled['tokens'] ?? []);
-            AiBudgets::commit($holds, $away ? 0 : $settled['micro'],
+            AiBudgets::commit($claim === 'held' ? $holds : self::now($e), $away ? 0 : $settled['micro'],
                 (int) ($t['total'] ?? ((int) ($t['in'] ?? 0) + (int) ($t['out'] ?? 0))),
                 AiCost::isActual((string) $settled['source']), $claim === 'held');
         });

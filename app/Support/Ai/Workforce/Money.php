@@ -8,6 +8,7 @@ use App\Models\AiUsageEvent;
 use App\Support\Ai\Governance\AiBudgets;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Platform\BusinessDate;
+use App\Support\Platform\Counted;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,13 +91,13 @@ final class Money
         return self::monthStart()->addMonthNoOverflow();
     }
 
-    /** @return array{month:string, total:string, cap:?string, unknown:int, currency:string} مبالغُ عشريّةٌ نصّاً */
+    /** @return array{month:string, total:string, cap:?string, unknown:int, month_unknown:int, currency:string} مبالغُ عشريّةٌ نصّاً */
     public static function of(AiDeployment $d): array
     {
         return self::ofMany([$d])[$d->id];
     }
 
-    /** @param iterable<AiDeployment> $all @return array<string, array{month:string, total:string, cap:?string, unknown:int, currency:string}> */
+    /** @param iterable<AiDeployment> $all @return array<string, array{month:string, total:string, cap:?string, unknown:int, month_unknown:int, currency:string}> */
     public static function ofMany(iterable $all): array
     {
         $by = collect($all)->keyBy('id');
@@ -105,7 +106,7 @@ final class Money
         $ever = self::knownOf($by->keys());
 
         return $by->map(fn (AiDeployment $d) => ['month' => self::usd($month[$d->id]['micro'] ?? 0), 'total' => self::usd($ever[$d->id]['micro'] ?? 0),
-            'cap' => $d->version === null ? null : self::usd($d->version->month_cap_micro), 'unknown' => $ever[$d->id]['unknown'] ?? 0, 'currency' => AiCost::CURRENCY])->all();
+            'cap' => $d->version === null ? null : self::usd($d->version->month_cap_micro), 'unknown' => $ever[$d->id]['unknown'] ?? 0, 'month_unknown' => $month[$d->id]['unknown'] ?? 0, 'currency' => AiCost::CURRENCY])->all();
     }
 
     public static function ofRun(string $runId): array
@@ -130,6 +131,15 @@ final class Money
     public static function say(string $usd): string
     {
         return BigDecimal::of($usd)->isZero() ? '0' : $usd . ' دولار';
+    }
+
+    /** والمجهولُ يُقال معها: مجموعٌ كلُّه مجهولٌ ليس صفراً، وما فيه مجهولٌ حدٌّ أدنى */
+    public static function tell(string $usd, int $unknown): string
+    {
+        if ($unknown < 1) return self::say($usd);
+        $n = Counted::of($unknown, 'call');
+
+        return BigDecimal::of($usd)->isZero() ? "غير معلومة ({$n})" : self::say($usd) . " على الأقل، ومعها {$n} بكلفة غير معلومة";
     }
 
     /** من نصٍّ عشريٍّ كتبه إنسان — null إن لم يكن مبلغاً موجباً معقولاً */

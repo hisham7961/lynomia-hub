@@ -7,6 +7,7 @@ use App\Models\AiHold;
 use App\Models\AiOffice;
 use App\Models\User;
 use App\Support\Platform\Redactor;
+use App\Support\Platform\SchemaCache;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Collection;
 
@@ -47,6 +48,18 @@ final class HoldBook
         }
 
         return $out;
+    }
+
+    /** الإيقافُ القائمُ على عملٍ رقميٍّ لا يُعرف إلا بنطاقه: لكلِّ نداءِ نموذجٍ بهذا الغرض، ومنه ما لا موظفَ له (`GovernedCompletion`) */
+    public static function on(?string $companyId, ?string $officeId = null, ?string $deploymentId = null): ?AiHold
+    {
+        if (! SchemaCache::hasTable('ai_holds')) return null;
+        $of = array_filter(['company_id' => $companyId, 'office_id' => Offices::ready() ? $officeId : null, 'deployment_id' => $deploymentId], filled(...));
+
+        return AiHold::query()->where('lifted_at', null)->where(function ($q) use ($of) {
+            $q->where('scope', 'everything');
+            foreach ($of as $col => $id) $q->orWhere(fn ($w) => $w->where('scope', substr($col, 0, -3))->where($col, $id));
+        })->oldest('placed_at')->oldest('id')->first();
     }
 
     public static function mayPlace(User $u, string $scope, ?string $companyId = null, ?AiDeployment $d = null, ?AiOffice $o = null): bool

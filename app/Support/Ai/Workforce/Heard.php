@@ -57,6 +57,21 @@ final class Heard
         return str_contains($text, '{') ? 'المطلوب من الموظف الرقمي يُكتب بلا قوالب: قيم السجل لا تُنسخ إلى المهمة' : null;
     }
 
+    /** عملٌ محفوظٌ في هذا المسار لا يُختار صاحبُه الآن: يُعرض ولا يُسأل عنه، فلا يُحذف بحفظ غيره @return array{name:?string, text:string, why:string}|null */
+    public static function off(User $u, Flow $f): ?array
+    {
+        $a = collect((array) $f->actions)->firstWhere('type', self::ACTION);
+        if (! is_array($a) || isset(self::choices($u)[(string) ($a['deployment'] ?? '')])) return null;
+        $d = Staff::find($u, (string) ($a['deployment'] ?? ''));
+
+        return ['name' => $d?->name, 'text' => (string) ($a['text'] ?? ''), 'why' => match (true) {
+            $d === null => 'الموظف الرقمي لم يعد موجوداً فيما تراه',
+            $d->state !== 'active' => 'الموظف الرقمي لا يعمل',
+            (int) $d->version?->level < Acts::LEVELS[Acts::OWN_ROUND] => 'مستواه لا يبدأ عملاً بنفسه',
+            default => 'لا تدير الموظفين الرقميين في شركته',
+        }];
+    }
+
     /** يُنادى من المسار: السماعُ وحدَه، والعملُ في دورة العامل. وما لا يُسمع له يظهر تعثّراً في سجلّ المسار */
     public static function hear(string $deployment, ?string $author): void
     {

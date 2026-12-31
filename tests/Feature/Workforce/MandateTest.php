@@ -84,7 +84,7 @@ class MandateTest extends DigitalCase
         $this->assertFalse($this->mandate($this->hired(['name' => 'عادي']))['ok']);
         $this->assertSame(0, AiMandate::query()->count());
 
-        $this->actingAs($this->boss->fresh())->post(route('ai.workforce.mandate', $d->id), ['goal' => self::GOAL])->assertSessionHas('err');
+        $this->actingAs($this->boss->fresh())->post(route('ai.workforce.mandate', $d->id), ['goal' => self::GOAL])->assertForbidden();   // الحقُّ يُسأل قبل السجلّ
         $this->actingAs($this->owner->fresh())->get(route('ai.workforce.show', $d->id))->assertOk()->assertSee('اكتب تفويضاً');
         $this->ok($d);
         $this->actingAs($this->boss->fresh())->get(route('ai.workforce.show', $d->id))->assertOk()->assertSee(self::GOAL)->assertDontSee('اسحب التفويض');

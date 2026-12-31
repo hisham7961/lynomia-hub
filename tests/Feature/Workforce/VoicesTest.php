@@ -208,7 +208,7 @@ class VoicesTest extends DigitalCase
 
         $reader = $this->person('قارئ', [$this->alpha->id], self::RIGHTS + ['meetings' => ['v' => 1], 'decisions' => ['v' => 1]]);
         $this->assertSame([], Voices::of($reader, 'meetings', $m)[0]['lines']);
-        $this->actingAs($reader)->post($url, ['key' => $line[0]['key']])->assertSessionHas('err');
+        $this->actingAs($reader)->post($url, ['key' => $line[0]['key']])->assertForbidden();   // من لا ينشئ القرارات يُردّ قبل أن يُبحث عن الورقة
         $this->actingAs($this->person('بعيد', [$this->beta->id], self::RIGHTS + self::SEES))->post($url, ['key' => $line[0]['key']])->assertNotFound();
         $this->actingAs($this->lead->fresh())->post($url, ['key' => hash('sha256', 'نبيع الشركة')])->assertSessionHas('err');
         $this->assertSame(0, Decision::query()->count());

@@ -141,6 +141,11 @@ final class PremierWorld
         $job = Orders::give($reader, $d->fresh(['version']), 'ماذا سينفد قريباً؟');
         $asked = \App\Support\Ai\Workforce\Plans::propose($reader, $co, 'ماذا سينفد من المخزون؟')['plan'];
         if (! $job['ok']) throw new \RuntimeException((string) $job['why']);
+        // ومعرفةٌ معتمدةٌ من مقالٍ في العالَم: عنوانُه يُعرض في صفحة المعرفة، ونصُّه بصمةُ اعتمادها
+        DB::table('kb_articles')->where('id', $ids['kb'][0])->update(['company_id' => $co, 'status' => 'منشور', 'archived' => false]);
+        $article = \App\Models\KbArticle::findOrFail($ids['kb'][0]);
+        $known = \App\Support\Ai\Workforce\OfficeKnowledge::approve($owner, $co, null, (string) $article->id, \App\Support\Ai\Workforce\OfficeKnowledge::digest($article), \App\Support\Platform\BusinessDate::now()->addMonth()->toDateString());
+        if (! $known['ok']) throw new \RuntimeException((string) $known['why']);
 
         SavedReports::save($reader, ReportRun::open($reader, 'profit', ['company' => $co]) ?? throw new \RuntimeException('التقرير'), 'ربحُ الشهر');
 
@@ -148,7 +153,7 @@ final class PremierWorld
 
         DB::table('audits')->where('id', '>', $last)->delete();   // قيودُ البناء تزاحم المزروعَ في صفحات السجلّ الأولى
 
-        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + [
+        return self::urls($co, (string) $p->id, (string) $review, (string) $d->id, (string) $job['task']->id, $w->src, (string) $plan->id, $ids) + self::lawUrls($co, $law, $ids) + ['ai.workforce.plans.show' => ['/ai/workforce/plans/' . $asked->id], 'mobile.ops.workforce.plans.show' => ['/api/mobile/v1/ops/workforce/plans/' . $asked->id]] + $more + ['mobile.ops.workforce.voices' => ['/api/mobile/v1/ops/workforce/voices/decisions/' . $ids['decisions'][0], '/api/mobile/v1/ops/workforce/voices/meetings/' . $ids['meetings'][0]]] + [
             'connect.provider' => ['/admin/connect/catalogue/woocommerce'], 'connect.account' => ["/admin/connect/accounts/$account"], 'connect.source' => ["/admin/connect/sources/$store"],
             'mobile.ops.connect.account' => ["/api/mobile/v1/ops/connect/accounts/$account"], 'mobile.ops.connect.source' => ["/api/mobile/v1/ops/connect/sources/$store"],
         ];

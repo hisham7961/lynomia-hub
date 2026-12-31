@@ -28,7 +28,7 @@ final class MobileWorkforceSpec
                 'cost' => $obj(['spent' => $s] + $cost) + $null, 'can_decide' => $b, 'can_return' => $b, 'can_restart' => $b]),
             'OpsWorkforceEmployee' => $obj(['id' => $s, 'name' => $s, 'role' => $s, 'role_label' => $s, 'about' => $s, 'company' => $who, 'office' => $who + $null, 'responsible' => $who + $null, 'state' => ['type' => 'string', 'enum' => array_keys(Staff::STATES)], 'state_label' => $s,
                 'level' => $i + $null, 'level_label' => $sN, 'hold' => ['allOf' => [['$ref' => '#/components/schemas/OpsWorkforceHold']]] + $null, 'stopped_why' => $sN, 'now' => ['allOf' => [['$ref' => '#/components/schemas/OpsWorkforceRun']]] + $null,
-                'queued' => $i, 'waiting' => $i, 'draft_terms' => $obj(['id' => $s, 'number' => $i, 'can_decide' => $b]) + $null, 'cost' => $obj(['month' => $s, 'total' => $s, 'cap' => $sN] + $cost) + $null,
+                'queued' => $i, 'waiting' => $i, 'draft_terms' => $obj(['id' => $s, 'number' => $i, 'can_decide' => $b]) + $null, 'cost' => $obj(['month' => $s, 'total' => $s, 'cap' => $sN, 'month_unknown' => $i + ['description' => 'نداءاتُ هذا الشهر المجهولةُ كلفتُها: و`month` حدٌّ أدنى إن زادت على صفر']] + $cost) + $null,
                 'can' => $obj(['give' => $b, 'hold' => $b, 'manage' => $b])]),
             'OpsWorkforceWork' => $obj(['task' => $obj(['id' => $s, 'title' => $s, 'status' => $s, 'digital' => $b + $null + ['description' => 'أهي بيد موظفٍ رقميّ؟ null: مسؤولُ المهمّة محجوبٌ عن الدور']]),
                 'rounds' => $arr(['$ref' => '#/components/schemas/OpsWorkforceRound']) + ['description' => 'الأحدثُ أوّلاً. ومن حُجب عنه مسؤولُ المهمّة فله ما ينتظر قرارَه وحدَه'],

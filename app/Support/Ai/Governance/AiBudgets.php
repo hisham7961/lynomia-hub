@@ -243,6 +243,11 @@ final class AiBudgets
 
         foreach ($holds as $h) {
             $spent = max(0, (int) ($actualMicro ?? $h['micro'] ?? 0));
+            // حُسب بتقديره يومَ انتهى حجزُه: يُصحَّح الفرقُ وحدَه
+            if (! $held && ! empty($h['kept'])) {
+                self::rebill([$h], 0, $spent, $tokens, $unknown === 0, true);
+                continue;
+            }
             $micro = $held ? max(0, (int) ($h['micro'] ?? 0)) : 0;
 
             DB::update(
@@ -264,10 +269,14 @@ final class AiBudgets
      *
      * @param  bool  $unknown  أعُدّ من قبل «بلا كلفةٍ مُقاسة»؟ فيُنقَص عددُها
      * @param  bool  $counted  أحُسب طلباً من قبل؟ المنتهي حجزُه رُدّ عدُّه، فيُعاد مع كلفته
+     *
+     * وما بقي محسوباً بتقديره بعد انتهاء حجزه (`kept`) يُصحَّح من تقديره هو، وطلبُه معدود.
      */
     public static function rebill(array $holds, int $was, int $now, int $tokens, bool $unknown, bool $counted): void
     {
+        [$wasAll, $unknownAll, $countedAll] = [$was, $unknown, $counted];
         foreach ($holds as $h) {
+            [$was, $unknown, $counted] = empty($h['kept']) ? [$wasAll, $unknownAll, $countedAll] : [max(0, (int) ($h['micro'] ?? 0)), $unknownAll || ! $countedAll, true];
             DB::update(
                 'UPDATE ai_budget_periods
                     SET spent_micro = CASE WHEN spent_micro + ? >= ? THEN spent_micro + ? - ? ELSE 0 END,
@@ -278,6 +287,35 @@ final class AiBudgets
                   WHERE budget_id = ? AND period_key = ?',
                 [$now, $was, $now, $was, max(0, $tokens), $counted ? 0 : 1, (int) $unknown, (int) $unknown, now(),
                  (string) $h['budget_id'], (string) $h['period_key']]);
+        }
+    }
+
+    /**
+     * **انتهاءُ حجزٍ مات مسارُه.** لا يُعرف أوصل نداؤه أم لا. سقوفُ الذكاء العامّة يُفرَج عنها فلا يخنقها مالٌ لم يُنفَق، وسقفُ عملٍ بعينه
+     * (مهمّةٌ ومكتبٌ ودراسةٌ ومحفظةُ جولة) يبقى محسوباً بتقديره: من يعيد العملَ لا يدفع مرّتين تحت سقفٍ يسع واحدة. وكلفتُه إن وصلت صحّحته.
+     *
+     * @param  list<array<string, mixed>>  $holds
+     * @return list<array<string, mixed>> الحجوزاتُ وقد وُسم ما بقي منها محسوباً (`kept`)
+     */
+    public static function expire(array $holds): array
+    {
+        $wide = AiBudget::query()->tap(static fn ($q) => $q->whereIn('id', array_column($holds, 'budget_id'))->whereNotIn('scope_type', array_keys(self::OF_WORK)))->orderBy('id')->pluck('id')->map(strval(...))->flip();
+        $out = [];
+        foreach ($holds as $h) {
+            if ($wide->has((string) $h['budget_id'])) self::releaseAll([$h]);
+            else self::commit([$h], null, 0, false);
+            $out[] = $wide->has((string) $h['budget_id']) ? $h : ['kept' => true] + $h;
+        }
+
+        return $out;
+    }
+
+    /** ما بقي محسوباً بعد انتهاء حجزه وتبيّن أن نداءه لم يقع @param list<array<string, mixed>> $holds */
+    public static function forget(array $holds): void
+    {
+        foreach (array_filter($holds, static fn (array $h) => ! empty($h['kept'])) as $h) {
+            self::rebill([$h], 0, 0, 0, true, true);
+            self::releaseAll([['micro' => 0] + $h]);
         }
     }
 

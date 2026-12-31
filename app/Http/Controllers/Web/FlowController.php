@@ -226,6 +226,7 @@ class FlowController extends Controller
             'def'    => $def,
             'users'  => self::notifyTargets(),
             'digital' => \App\Support\Ai\Workforce\Heard::choices(auth()->user()),
+            'digitalOff' => \App\Support\Ai\Workforce\Heard::off(auth()->user(), $flow),
         ]);
     }
 
@@ -235,6 +236,13 @@ class FlowController extends Controller
         $flow = Flow::findOrFail($id);
         $d = $this->validated($r);
         $actions = $this->collectActions($r);
+        // عملُ الموظف الرقمي لا يُحذف إلا ممّن رآه في النموذج: من غاب اسمُه من القائمة (خُفّض مستواه أو أُوقف) يبقى إجراؤه، ويُقال
+        $kept = $r->boolean('a_digital') || $r->boolean('a_digital_shown') || $r->boolean('a_digital_drop') ? []
+            : array_values(array_filter((array) $flow->actions, fn ($a) => ($a['type'] ?? null) === \App\Support\Ai\Workforce\Heard::ACTION));
+        // وحدثٌ آخرُ عملٌ آخر: يبدؤه حقُّ من غيّره
+        if ($d['m'] !== $flow->module || $d['event'] !== $flow->event) $kept = array_map(fn (array $a) => ['by' => (string) $r->user()->id] + $a, $kept);
+        $off = $kept === [] ? null : (\App\Support\Ai\Workforce\Heard::off($r->user(), $flow)['why'] ?? null);
+        $actions = [...$actions, ...$kept];
         if (! $actions) return back()->withErrors(['actions' => 'فعّل إجراءً واحداً على الأقل'])->withInput();
 
         $flow->update([
@@ -248,7 +256,7 @@ class FlowController extends Controller
         hub_audit('تعديل مسار', 'autos', $flow->id, $flow->name);
 
         return redirect()->route('flows.index', ['m' => $flow->module])
-            ->with('ok', '✏️ حُفظ تعديل المسار — عدّاد تشغيلاته وتاريخه كما هما');
+            ->with('ok', '✏️ حُفظ تعديل المسار — عدّاد تشغيلاته وتاريخه كما هما' . ($kept === [] ? '' : '. وبقي عمل الموظف الرقمي فيه كما كان' . ($off === null ? '' : '، ولا يعمل الآن: ' . $off)));
     }
 
     /** استنساخ مسار: أسرع طريق لبناء متغيّرٍ منه — يولد معطّلاً حتى تراجعه */

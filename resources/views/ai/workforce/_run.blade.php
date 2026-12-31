@@ -21,7 +21,7 @@
             <select class="inp" name="fault" aria-label="نوع العيب"><option value="">بلا عيب</option>@foreach (\App\Support\Ai\Workforce\Reviews::FAULTS as $k => $w)<option value="{{ $k }}">{{ $w }}</option>@endforeach</select>
             <textarea class="inp" name="note" rows="2" maxlength="1000" aria-label="ملاحظتك" placeholder="أين العيب؟ (اختياري للسليمة)"></textarea><button class="btn sm">احفظ المراجعة</button></form></details>@endif
     @endif
-    @if ($r['cost'])<p class="tk-hint">كلفة الجولة {{ \App\Support\Ai\Workforce\Money::say($r['cost']['spent']) }}@if ($r['cost']['unknown'])، ومعها {{ \App\Support\Platform\Counted::of($r['cost']['unknown'], 'call') }} بكلفة غير معلومة@endif</p>@endif
+    @if ($r['cost'])<p class="tk-hint">كلفة الجولة {{ \App\Support\Ai\Workforce\Money::tell($r['cost']['spent'], $r['cost']['unknown']) }}</p>@endif
     @if ($r['can_decide'] || $r['can_return'] || $r['can_restart'])<footer>
         @if ($r['can_decide'])<form method="POST" action="{{ route('ai.workforce.accept', $r['id']) }}">@csrf<button class="btn p">✓ اقبلها وأكمل المهمة</button></form>@endif
         @if ($r['can_return'])<details><summary class="btn ghost">أعدها بسبب</summary><form method="POST" action="{{ route('ai.workforce.return', $r['id']) }}">@csrf<textarea class="inp" name="why" rows="2" required maxlength="1000" aria-label="ما ينقصها" placeholder="ما ينقصها؟"></textarea>@if ($r['review'] !== null)<select class="inp" name="fault" aria-label="نوع العيب"><option value="">نوع العيب (اختياري)</option>@foreach (\App\Support\Ai\Workforce\Reviews::FAULTS as $k => $w)<option value="{{ $k }}">{{ $w }}</option>@endforeach</select>@endif<button class="btn sm">أعدها إليه</button></form></details>@endif

@@ -113,9 +113,18 @@
                 </select>
             </div>
         </div>
+        {{-- خارج `tc-act`: ما فيه يُخفى ما لم يُختر، وهذا يُقرأ قبل أن يُختار حذفُه --}}
+        @if ($digitalOff ?? null)
+        <div>
+            <p><b>عمل محفوظ لموظف رقمي{{ $digitalOff['name'] === null ? '' : ' (' . $digitalOff['name'] . ')' }}:</b> {{ $digitalOff['text'] }}</p>
+            <p class="tk-hint">لا يعمل الآن: {{ $digitalOff['why'] }}. يبقى في المسار كما هو ما لم تحذفه.</p>
+            <label class="chk"><input type="checkbox" name="a_digital_drop" value="1" @checked(old('a_digital_drop'))> احذف عمل الموظف الرقمي من المسار</label>
+        </div>
+        @endif
         @if ($digital ?? [])
         <div class="tc-act">
-            <label class="chk"><input type="checkbox" name="a_digital" value="1" @checked($on('digital', 'a_digital'))> 🤖 عمل لموظف رقمي (ما تشابه في دقائق عمل واحد)</label>
+            @unless ($digitalOff ?? null)<input type="hidden" name="a_digital_shown" value="1">@endunless
+            <label class="chk"><input type="checkbox" name="a_digital" value="1" @checked(($digitalOff ?? null) ? old('a_digital') : $on('digital', 'a_digital'))> 🤖 عمل لموظف رقمي (ما تشابه في دقائق عمل واحد)</label>
             <div class="crow">
                 @php $digitalTo = $av('digital', 'deployment', 'a_digital_who'); @endphp
                 <select class="inp" name="a_digital_who" aria-label="الموظف الرقمي"><option value="">اختر الموظف الرقمي</option>

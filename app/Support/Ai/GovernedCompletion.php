@@ -20,7 +20,9 @@ use App\Support\Ai\Privacy\Minimiser;
 use App\Support\Ai\Privacy\OutboundPolicy;
 use App\Support\Ai\Privacy\Sensitivity;
 use App\Support\Ai\Routing\AiRouteRun;
+use App\Support\Ai\Routing\AiPurposes;
 use App\Support\Ai\Routing\AiRouting;
+use App\Support\Ai\Workforce\HoldBook;
 
 /**
  * **النداءُ المحكومُ الواحد — البابُ الوحيدُ إلى كلِّ نداءٍ مدفوع** (`AiChat` وفحصُ الاعتماد).
@@ -94,6 +96,7 @@ final class GovernedCompletion
         private string $feature,
         private bool $unattended,
         private ?\Closure $may = null,
+        private bool $digital = false,
     ) {
         $this->baseCompany = $gov['company_id'] ?? null;
         $this->level = Sensitivity::feature($feature);
@@ -217,7 +220,7 @@ final class GovernedCompletion
             'gate'       => self::gate($gov, Sensitivity::feature($feature)),
         ]);
 
-        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false), $opts['may'] ?? null);
+        return new self($run, $gov, (int) $opts['max_calls'], (int) $opts['max_output'], $feature, (bool) ($opts['unattended'] ?? false), $opts['may'] ?? null, $opts['feature'] === AiPurposes::WORKFORCE);
     }
 
     /** الحاكمُ عند كلِّ نموذج: السياسةُ أوّلاً، ثم سقفُ المزوّد لدرجة ما يُرسَل (`AiRouteRun::refusal`) */
@@ -373,6 +376,9 @@ final class GovernedCompletion
             if ($this->calls >= $this->maxCalls) {
                 return $this->fail($stepFailure ?? AskFailures::TOOL_BUDGET);
             }
+
+            // الإيقافُ هنا لا عند من ينادي: كلُّ نداءٍ بغرض القوّة الرقمية يمرّ من هذا السطر، ومنه ما لا موظفَ له
+            if ($this->digital && HoldBook::on($this->gov['company_id'] ?? null, $this->gov['office_id'] ?? null, $this->gov['deployment_id'] ?? null) !== null) return $this->fail($this->lastFailure = AskFailures::POLICY_DENIED);
 
             // إذنُ صاحبه قد يُسحب والنداءُ الأوّلُ في الطريق: لا إعادةَ ولا احتياطَ بعده
             if ($this->may !== null && ! ($this->may)()) return $this->fail($this->lastFailure = AskFailures::POLICY_DENIED);

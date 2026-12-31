@@ -132,7 +132,7 @@ final class Orders
     {
         if ($micro === null) return;
         $b = AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->first();
-        if ($b === null) AiBudget::create(['key' => 'order-' . $t->id, 'label' => 'سقف مهمة', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'limit_micro' => $micro, 'currency' => AiCost::CURRENCY, 'enforce' => true, 'enabled' => true]);
+        if ($b === null) AiBudget::create(['key' => 'order-' . substr(hash_hmac('sha256', (string) $t->id, (string) config('app.key')), 0, 32), 'label' => 'سقف مهمة', 'scope_type' => 'order', 'scope_id' => (string) $t->id, 'period' => 'total', 'limit_micro' => $micro, 'currency' => AiCost::CURRENCY, 'enforce' => true, 'enabled' => true]);
         elseif (! $b->enabled || ! $b->enforce || $b->limit_micro === null || (int) $b->limit_micro > $micro) $b->update(['limit_micro' => $micro, 'enabled' => true, 'enforce' => true]);
         // ما أُنفق عليها قبل السقف منه
         $row = AiBudgets::periodRow($b ?? AiBudget::query()->where('scope_type', 'order')->where('scope_id', $t->id)->oldest('id')->firstOrFail());

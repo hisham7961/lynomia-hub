@@ -14,6 +14,7 @@ use App\Support\Ai\Governance\AiBudgets;
 use App\Support\Ai\Governance\AiCost;
 use App\Support\Ai\Governance\AiLedger;
 use App\Support\Ai\Governance\AiPolicy;
+use App\Support\Ai\Governance\BudgetSight;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -77,7 +78,7 @@ class AiGovernanceController extends Controller
         if ($resp = $this->gateWrite()) return $resp;
 
         $data = $r->validate([
-            'key'                   => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/',
+            'key'                   => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/', 'not_regex:/^order-/',
                                         'unique:ai_policies,key'],
             'label'                 => ['required', 'string', 'max:191'],
             'effect'                => ['required', 'in:' . implode(',', AiPolicy::EFFECTS)],
@@ -132,8 +133,9 @@ class AiGovernanceController extends Controller
     {
         AiAccess::gateCost();
 
-        $rows = AiBudget::query()->orderBy('scope_type')->orderBy('key')->orderBy('id')->get()
-            ->pipe(fn ($all) => $all->reject(self::hiddenTask(auth()->user(), $all))->values());
+        $all = AiBudget::query()->tap(fn ($q) => $q->orderBy('scope_type')->orderBy('key')->orderBy('id'))->get();
+        $seen = BudgetSight::among(auth()->user(), $all);
+        $rows = $all->filter(fn (AiBudget $b) => isset($seen[(string) $b->id]))->values();
 
         return view('ai.budgets', [
             'offices'   => \App\Support\Ai\Workforce\Offices::visible(auth()->user())->pluck('name', 'id')->all(),
@@ -151,7 +153,7 @@ class AiGovernanceController extends Controller
         if ($resp = $this->gateWrite()) return $resp;
 
         $data = $r->validate([
-            'key'            => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/',
+            'key'            => ['required', 'string', 'max:80', 'regex:/^[a-z0-9._-]+$/', 'not_regex:/^order-/',
                                  'unique:ai_budgets,key'],
             'label'          => ['required', 'string', 'max:191'],
             'scope_type'     => ['required', 'in:' . implode(',', AiBudgets::SCOPES)],
@@ -162,7 +164,7 @@ class AiGovernanceController extends Controller
             'limit_tokens'   => ['nullable', 'integer', 'min:1'],
             'enforce'        => ['nullable', 'boolean'],
             'notes'          => ['nullable', 'string', 'max:1000'],
-        ]);
+        ], ['key.not_regex' => 'ما يبدأ بـorder- لسقوف المهام، ويُكتب سقف المهمة عند إسنادها']);
 
         if ($data['scope_type'] !== 'global' && trim((string) ($data['scope_id'] ?? '')) === '') {
             return back()->withInput()->withErrors([
@@ -170,8 +172,8 @@ class AiGovernanceController extends Controller
         }
 
         // ما لا وجودَ له لا يُسقَف: يبدو السقفُ قائماً ولا يمنع شيئاً. وما لا يراه يُجاب عنه بالجواب نفسِه، فلا يُعرف من الردّ أنه موجود
-        if (! self::sees($r->user(), $data['scope_type'], (string) ($data['scope_id'] ?? ''))) {
-            return back()->withInput()->withErrors(['scope_id' => 'لا يوجد ' . AiBudgets::SCOPE_WORDS[$data['scope_type']] . ' بهذا المعرّف فيما تراه']);
+        if (! BudgetSight::reaches($r->user(), $data['scope_type'], (string) ($data['scope_id'] ?? ''))) {
+            return back()->withInput()->withErrors(['scope_id' => in_array($data['scope_type'], ['global', 'role', 'purpose'], true) ? 'هذا السقف يشمل كل الشركات، فيضعه من يراها كلها' : 'لا يوجد ' . AiBudgets::SCOPE_WORDS[$data['scope_type']] . ' بهذا المعرّف فيما تراه']);
         }
 
         // **ميزانيّةٌ بلا سقفٍ واحدٍ لا تحكم شيئاً** — وتبدو حارساً وهي ليست كذلك
@@ -202,30 +204,10 @@ class AiGovernanceController extends Controller
             ->with('ok', 'أُضيفت الميزانيّة «' . $b->label . '».');
     }
 
-    /** أيرى هذه المهمّةَ أو الخطّةَ أو المكتب؟ وما سواها من النطاقات لا سجلَّ له */
-    private static function sees(\App\Models\User $u, string $type, string $id): bool
-    {
-        return match ($type) {
-            'order' => \App\Support\Ai\Workforce\Drafts::task($u, $id) !== null,
-            'office' => \App\Support\Ai\Workforce\Offices::find($u, $id) !== null,
-            'research' => \App\Support\Insights\Strategy\PlanPage::plans($u)->contains('id', $id),
-            default => true,
-        };
-    }
-
-    /** سقفُ مهمّةٍ بعينها لمن يراها وحدَه: وجودُه يقول إنها بيد موظفٍ رقميّ @param iterable<AiBudget> $all @return \Closure(AiBudget): bool */
-    private static function hiddenTask(\App\Models\User $u, iterable $all): \Closure
-    {
-        $ids = collect($all)->where('scope_type', 'order')->pluck('scope_id');
-        $seen = $ids->isEmpty() || \App\Support\Ai\Workforce\Board::hides($u, null) ? [] : \App\Support\Ai\Workforce\Drafts::tasks($u, $ids);
-
-        return fn (AiBudget $b) => $b->scope_type === 'order' && ! isset($seen[(string) $b->scope_id]);
-    }
-
     public function toggleBudget(AiBudget $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
-        abort_if(self::hiddenTask(auth()->user(), [$budget])($budget), 404);
+        abort_unless(BudgetSight::sees(auth()->user(), $budget), 404);
         $budget->update(['enabled' => ! $budget->enabled]);
 
         return back()->with('ok', $budget->enabled ? 'فُعِّلت الميزانيّة.' : 'عُطِّلت الميزانيّة.');
@@ -234,7 +216,7 @@ class AiGovernanceController extends Controller
     public function destroyBudget(AiBudget $budget)
     {
         if ($resp = $this->gateWrite()) return $resp;
-        abort_if(self::hiddenTask(auth()->user(), [$budget])($budget), 404);
+        abort_unless(BudgetSight::sees(auth()->user(), $budget), 404);
         $label = (string) $budget->label;
         $budget->delete();
 
