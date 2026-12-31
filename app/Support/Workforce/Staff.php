@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  *   · **الانتهاء يُغلق الباب فوراً**: إيقافُ الملف أو انتهاء خدمته أو حذفه
  *     يوقف الحساب — لا يُنتظر أن يتذكّر أحد.
  *   · **والعودة تفتحه بالتساوق نفسه** (الجولة 1 · F30): من ملك أن يُغلق الحساب
- *     بإغلاق الملف ملك أن يعيدَه بفتحه — بحارس الامتياز نفسِه (mayTouch).
+ *     بإغلاق الملف ملك أن يعيدَه بفتحه — بحارس الامتياز نفسِه (mayGovern).
  *     كانت العودةُ «إشعاراً لإدارة المستخدمين» فقط، فبقيت موظفةٌ أعادتها HR
  *     موقوفةً عن الدخول بلا أن يرى من أجرى الفعلَ أيَّ تحذير. الحسابُ ذو
  *     الامتياز وحدَه يبقى قرارَه اليدويّ — كإغلاقه تماماً.
@@ -87,8 +87,20 @@ class Staff
         return (bool) $u && (bool) ($u->must_change_password ?? false) && $u->password_changed_at === null;
     }
 
-    /** هل يجوز لهذا الفاعل المساسُ بحساب هذا المستخدم؟ */
+    /** أيبدّل هذا الفاعلُ دخولَ حساب غيره (كلمته، بريده، خطوتيه، قفله)؟ الحكمُ واحد: `Escalation::beyondAccount` */
     public static function mayTouch(User $target, $actor = null): bool
+    {
+        $actor = $actor ?? auth()->user();
+
+        return $actor instanceof User && \App\Support\Security\Escalation::beyondAccount($actor, $target) === null;
+    }
+
+    /**
+     * أيتبع هذا الحسابُ ملفّاً بيد هذا الفاعل: ربطاً، وإيقافاً بانتهاء الخدمة، وعودةً بها؟ لا يعطي ذلك الفاعلَ شيئاً ممّا
+     * في الحساب، فهو لكلّ من يحرّر الملفَّ إلا على مالكٍ أو مدير مستخدمين. ولو قيس بـ`mayTouch` لانتهت خدمةُ
+     * المحاسب وبقي حسابُه حيّاً لأنّ من حفظ ملفَّه لا يرى الرواتب.
+     */
+    public static function mayGovern(User $target, $actor = null): bool
     {
         $actor = $actor ?? auth()->user();
         if ($target->role?->is_owner) return (bool) ($actor && hub_is_owner($actor));
@@ -178,13 +190,22 @@ class Staff
     {
         if (blank($u->email)) return null;
 
-        $emp = Employee::whereNull('deleted_at')->where('email', $u->email)
-            ->whereNull('user_id')->orderBy('id')->first();
+        $emp = self::waitingFile((string) $u->email);
         if (! $emp || self::accountTaken($u->id)) return null;
 
         $emp->forceFill(['user_id' => $u->id])->saveQuietly();
 
         return $emp;
+    }
+
+    /**
+     * ملفٌّ بهذا البريد ينتظر حساباً — **ممّا يراه من يفتح الحساب**: صاحبُ الحساب يرى قسائمَ الملفّ ووثائقَه، وفاتحُه
+     * يضع كلمتَه، فلا يصل محصورٌ بشركةٍ إلى ملفٍّ في غيرها بكتابة بريده.
+     */
+    private static function waitingFile(string $email): ?Employee
+    {
+        return hub_scope(Employee::whereNull('deleted_at'), 'hr')->where('email', $email)
+            ->whereNull('user_id')->orderBy('id')->first();
     }
 
     /* ────────── إنشاء الطرف الغائب ────────── */
@@ -247,7 +268,7 @@ class Staff
         $temp = Str::password(14);
         // **معاملةٌ ذرّية**: إنشاءُ الحساب وربطُه بالملف معاً — فلا يبقى حسابُ
         // دخولٍ حيٌّ يتيمٌ بلا ملفٍ لو فشل الربطُ بعد إنشاء الصفّ (اعتمادُ حيٌّ معلَّق).
-        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($emp, $email, $role, $temp) {
+        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($emp, $email, $role, $temp, $actor) {
             $u = User::create([
                 'name' => $emp->name, 'email' => $email, 'phone' => $emp->phone,
                 'job_title' => $emp->title, 'role_id' => $role->id, 'status' => User::STATUS_ACTIVE,
@@ -257,6 +278,9 @@ class Staff
                 // **والوعدُ يُنفَّذ** (G16): علمٌ صريحٌ يُلزم صاحبَه بالتبديل قبل أيِّ
                 // عملٍ آخر (ForcePasswordChange) — لا يُخمَّن من فراغِ ختمِ التجديد
                 'must_change_password' => true,
+                // **ويرث حصرَ فاتحه** كما في شاشة المستخدمين: حسابٌ بلا قائمةٍ يرى كلَّ الشركات، والمحصورُ
+                // الذي يفتحه يقرأ كلمتَه المؤقتة بعينه
+                'companies' => hub_company_ids($actor),
             ]);
             $emp->forceFill(['user_id' => $u->id])->saveQuietly();
 
@@ -283,12 +307,13 @@ class Staff
         abort_unless(hub_can($actor, 'hr', 'a'), 403, 'إنشاء ملفٍّ وظيفي يحتاج صلاحية إضافة في ملفات الموظفين');
 
         if (Employee::whereNull('deleted_at')->where('user_id', $u->id)->exists()) return null;
-        if (filled($u->email) && ($emp = Employee::whereNull('deleted_at')
-            ->where('email', $u->email)->whereNull('user_id')->orderBy('id')->first())) {
+        if (filled($u->email) && ($emp = self::waitingFile((string) $u->email))) {
             $emp->forceFill(['user_id' => $u->id])->saveQuietly();
 
             return $emp;
         }
+        // بريدُه لملفٍّ قائمٍ لا يراه الفاعل أو لحسابٍ آخر: لا يُربط به، ولا يُنشأ ثانٍ بالبريد نفسِه
+        if (filled($u->email) && self::fileHoldingEmail((string) $u->email)) return null;
 
         $emp = Employee::create([
             'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,
@@ -318,7 +343,7 @@ class Staff
         if ($u->role?->is_owner && \App\Http\Controllers\Web\UserController::activeOwners() <= 1) return;
 
         // حسابٌ ذو امتيازٍ لا يوقفه آلياً فاعلٌ أدنى منه — يُبلَّغ من يملك القرار بدل الصمت
-        if (! self::mayTouch($u)) {
+        if (! self::mayGovern($u)) {
             foreach (hub_user_admins() as $adminId) {
                 hub_notify($adminId, 'مستخدمون',
                     '⚠️ ملف «' . $emp->name . '» ' . $why . ' وحسابُه ذو امتياز — يحتاج إيقافاً يدوياً بقرارٍ ممن يملكه',
@@ -346,7 +371,7 @@ class Staff
      * عن الدخول إلى أن يلتفت أحدٌ لإشعارٍ غارقٍ بين الإشعارات.
      *
      * التساوق: من ملك إغلاقَ الحساب بإغلاق الملف (وذلك بيد كل من يعدّل حالته)
-     * ملك فتحَه بفتحه — بالحارس نفسِه حرفياً: `mayTouch` يصدّ الحسابَ ذا الامتياز
+     * ملك فتحَه بفتحه — بالحارس نفسِه حرفياً: `mayGovern` يصدّ الحسابَ ذا الامتياز
      * (مالك/إدارة مستخدمين) فيبقى قرارُه يدوياً بيد من يعلوه، ويُبلَّغ بصوتٍ عال.
      * ولو كان الإيقافُ يدوياً سابقاً لعودة الملف، فإشعارُ «أُعيد التفعيل تلقائياً»
      * يصل إدارةَ المستخدمين فتعيد الإيقاف إن كان لقرارها سببٌ باقٍ — لا صمتَ في
@@ -359,7 +384,7 @@ class Staff
         if (! $u || $u->isActive()) return;
 
         // حسابٌ ذو امتيازٍ لا يفتحه آلياً فاعلٌ أدنى منه — نظيرُ closeAccount حرفياً
-        if (! self::mayTouch($u)) {
+        if (! self::mayGovern($u)) {
             foreach (hub_user_admins() as $adminId) {
                 hub_notify($adminId, 'مستخدمون',
                     '↩️ عاد «' . $emp->name . '» للخدمة وحسابُه ذو امتيازٍ ما زال موقوفاً — فعّله بقرارٍ ممن يملكه',
@@ -497,7 +522,7 @@ class Staff
     /** من بلا حساب، ومن بلا ملف، ومن اختلف اسمُه بين الطرفين */
     public static function gaps(): array
     {
-        $emps = hub_scope(Employee::query(), 'hr')->with('user')->orderBy('name')->get();
+        $emps = hub_scope(Employee::query(), 'hr')->with('user.role')->orderBy('name')->get();
         $linked = $emps->pluck('user_id')->filter()->all();
 
         $noAccount = $emps->filter(fn ($e) => ! $e->user_id)->values();

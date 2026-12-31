@@ -48,7 +48,7 @@ class StaffController extends Controller
         if (! $u) return back()->withErrors(['user_id' => 'حسابٌ غير معروف']);
         // حارس التصعيد: ربطُ الملف يجعل حالتَه تتحكم بالحساب (الإغلاق الآلي) —
         // فحسابُ مالكٍ أو إداريٍّ لا يُربط إلا بمن يملك المساسَ به
-        abort_unless(Staff::mayTouch($u), 403,
+        abort_unless(Staff::mayGovern($u), 403,
             'هذا الحساب ذو امتياز (مالك أو إدارة مستخدمين) — ربطُه بملفٍّ يتطلب صلاحيةً تعلوه');
         if (Staff::accountTaken($u->id, $emp->id)) {
             return back()->withErrors(['user_id' => 'هذا الحساب مربوطٌ بملفٍّ آخر — الحساب لصاحبه']);
@@ -130,25 +130,25 @@ class StaffController extends Controller
         abort_unless($u, 422, 'لا حساب مربوط بهذا الملف');
         // حارس التصعيد نفسُه الذي في link(): التوحيد يكتب اسم/بريد الملف على الحساب —
         // فحسابُ مالكٍ أو إداريٍّ لا تُدهس هويتُه إلا بمن يملك المساسَ به
-        abort_unless(Staff::mayTouch($u), 403,
+        abort_unless(Staff::mayGovern($u), 403,
             'هذا الحساب ذو امتياز (مالك أو إدارة مستخدمين) — توحيدُ بياناته يتطلب صلاحيةً تعلوه');
 
         // **قصٌّ لعرض عمود الحساب** (v2.325): أعمدةُ الملف الوظيفيّ أوسعُ من
         // أعمدة الحساب (`users.name` = 160)، فالتوحيدُ كان يدهسها بقيمةٍ أطول —
         // 1406 على MySQL الصارمة، وقصٌّ صامت على SQLite.
         $patch = ['name' => hub_fit((string) $emp->name, hub_col_max('users', 'name') ?? 160)];
-        // البريدُ لا يُنقل إن كان مأخوذاً بحسابٍ آخر — والتوحيد لا يكسر الدخول
-        if (filled($emp->email) && ! User::whereNull('deleted_at')
-            ->where('email', $emp->email)->where('id', '!=', $u->id)->exists()) {
-            $patch['email'] = hub_fit((string) $emp->email, hub_col_max('users', 'email') ?? 190);
-        }
+        // البريدُ لا يُنقل إن كان مأخوذاً بحسابٍ آخر، ولو محذوفاً (الفهرسُ الفريد يشمله) — والتوحيد لا يكسر الدخول
+        $free = filled($emp->email) && ! User::withTrashed()
+            ->where('email', $emp->email)->where('id', '!=', $u->id)->exists();
+        if ($free) $patch['email'] = hub_fit((string) $emp->email, hub_col_max('users', 'email') ?? 190);
         // البريدُ هويّةُ الدخول: تبديلُه على حسابٍ أقوى استيلاءٌ عليه من بابٍ جانبيّ
         if (($patch['email'] ?? $u->email) !== $u->email && ($lack = Escalation::beyondAccount(auth()->user(), $u))) {
-            abort(403, 'في هذا الحساب ما لا تملكه: ' . $lack . ' — بريدُه يبدّله مالكُ النظام');
+            abort(403, Escalation::refusal($lack, $u));
         }
         $u->update($patch);
         hub_audit('توحيد بيانات الحساب مع الملف', 'users', $u->id, $emp->name);
 
-        return back()->with('ok', 'وُحّدت بيانات الحساب مع الملف الوظيفي');
+        return back()->with('ok', $free || blank($emp->email) ? 'وُحّدت بيانات الحساب مع الملف الوظيفي'
+            : 'وُحّد الاسم، وبقي بريدُ الحساب كما هو: بريدُ الملفّ محجوزٌ بحسابٍ آخر');
     }
 }

@@ -78,11 +78,14 @@
     <h3>بياناتٌ اختلفت بين الملف والحساب <b>{{ count($drift) }}</b></h3>
     <p>عُدّل أحدُ الطرفين ولم يُعدَّل الآخر، والملفُّ هو المرجع.</p>
     @foreach ($drift as $e)
+        {{-- البريدُ هويّةُ الدخول: لا يُكتب على حسابٍ فيه ما لا يملكه الفاعل (StaffController::align) --}}
+        @php $lack = filled($e->email) && $e->email !== $e->user->email ? \App\Support\Security\Escalation::beyondAccount(auth()->user(), $e->user) : null; @endphp
         <article><div class="a"><i>{{ $one($e->name) }}</i><span>{{ $e->name }}<small class="ltr mono">{{ $e->email }}</small></span></div>
             <div class="wire bent" role="img" aria-label="متصلان ببياناتٍ مختلفة"></div>
             <div class="b"><i>{{ $one($e->user->name) }}</i><span>{{ $e->user->name }}<small class="ltr mono">{{ $e->user->email }}</small></span></div>
-            <div class="do"><form method="POST" action="{{ route('staff.align', $e->id) }}">@csrf
-                    <button class="btn sm">↔️ وحّد على الملف</button></form>
+            <div class="do">@if ($lack)<span class="sub">بريدُ حسابه يغيّره مالكُ النظام، ففيه ما لا تملكه: {{ $lack }}</span>
+                @else<form method="POST" action="{{ route('staff.align', $e->id) }}">@csrf
+                    <button class="btn sm">↔️ وحّد على الملف</button></form>@endif
                 <form method="POST" action="{{ route('staff.unlink', $e->id) }}"
                       data-confirm="فكُّ الربط؟ الملفُّ يبقى والحساب يبقى — يفترقان فقط.">@csrf
                     <button class="btn ghost sm">✂️ فكّ الربط</button></form></div></article>
