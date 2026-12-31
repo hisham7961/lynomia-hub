@@ -141,11 +141,6 @@ final class PremierWorld
         $job = Orders::give($reader, $d->fresh(['version']), 'ماذا سينفد قريباً؟');
         $asked = \App\Support\Ai\Workforce\Plans::propose($reader, $co, 'ماذا سينفد من المخزون؟')['plan'];
         if (! $job['ok']) throw new \RuntimeException((string) $job['why']);
-        // ومعرفةٌ معتمدةٌ من مقالٍ في العالَم: عنوانُه يُعرض في صفحة المعرفة، ونصُّه بصمةُ اعتمادها
-        DB::table('kb_articles')->where('id', $ids['kb'][0])->update(['company_id' => $co, 'status' => 'منشور', 'archived' => false]);
-        $article = \App\Models\KbArticle::findOrFail($ids['kb'][0]);
-        $known = \App\Support\Ai\Workforce\OfficeKnowledge::approve($owner, $co, null, (string) $article->id, \App\Support\Ai\Workforce\OfficeKnowledge::digest($article), \App\Support\Platform\BusinessDate::now()->addMonth()->toDateString());
-        if (! $known['ok']) throw new \RuntimeException((string) $known['why']);
 
         SavedReports::save($reader, ReportRun::open($reader, 'profit', ['company' => $co]) ?? throw new \RuntimeException('التقرير'), 'ربحُ الشهر');
 

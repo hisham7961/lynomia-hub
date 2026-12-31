@@ -243,7 +243,7 @@ class FlowController extends Controller
         $kept = array_values(array_filter([$slot, ...array_column($rest, 'act')]));
         // وحدثٌ آخرُ عملٌ آخر: يبدؤه حقُّ من غيّره
         if ($d['m'] !== $flow->module || $d['event'] !== $flow->event) $kept = array_map(fn (array $a) => ['by' => (string) $r->user()->id] + $a, $kept);
-        $off = collect($rest)->pluck('why')->filter()->first();
+        $off = array_values(array_filter(array_column($rest, 'why')))[0] ?? null;
         $actions = [...$actions, ...$kept];
         if (! $actions) return back()->withErrors(['actions' => 'فعّل إجراءً واحداً على الأقل'])->withInput();
 

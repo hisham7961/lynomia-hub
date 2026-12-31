@@ -266,4 +266,22 @@ class FixesTest extends DigitalCase
         $this->put(route('flows.update', $f->id), $form);
         $this->assertSame(['القديم'], $texts());
     }
+
+    /** بابا المعرفة في `Exceptions::SILENT`: فحجبُ عنوان المقال ونصِّه يُثبت هنا */
+    public function test_من_حُجب_عنه_عنوانُ_المقال_أو_نصُّه_لا_يرى_منه_شيئاً(): void
+    {
+        $co = (string) $this->alpha->id;
+        $this->hired();
+        $a = \App\Models\KbArticle::query()->forceCreate(['title' => 'سياسة زبرجد', 'body' => 'نطلب حين يبقى أسبوعان.', 'cat' => 'سياسة', 'company_id' => $co, 'status' => 'منشور', 'archived' => false, 'created_by' => $this->owner->id]);
+        $this->assertTrue(\App\Support\Ai\Workforce\OfficeKnowledge::approve($this->owner->fresh(), $co, null, (string) $a->id, \App\Support\Ai\Workforce\OfficeKnowledge::digest($a), '2027-06-30')['ok']);
+        $rights = self::RIGHTS + ['kb' => ['v' => 1, 'a' => 1, 'e' => 1]];
+        $this->setRole($this->boss, ['matrix' => $rights]);
+        $page = fn (): string => (string) $this->actingAs($this->boss->fresh())->get(route('ai.workforce.knowledge', ['company' => $co]))->assertOk()->getContent();
+        $this->assertStringContainsString('زبرجد', $page());
+        foreach (['title', 'body'] as $f) {
+            $this->setRole($this->boss, ['matrix' => $rights, 'field_rules' => ['kb' => [$f => 'hide']]]);
+            $this->assertStringNotContainsString('زبرجد', $page(), $f);
+            $this->assertSame([], \App\Support\Ai\Workforce\OfficeKnowledge::of($this->boss->fresh(), $co), $f);
+        }
+    }
 }

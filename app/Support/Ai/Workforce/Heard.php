@@ -62,7 +62,11 @@ final class Heard
     {
         $may = self::choices($u);
 
-        return collect((array) $f->actions)->first(fn ($a) => ($a['type'] ?? null) === self::ACTION && isset($may[(string) ($a['deployment'] ?? '')]));
+        foreach ((array) $f->actions as $a) {
+            if (is_array($a) && ($a['type'] ?? null) === self::ACTION && isset($may[(string) ($a['deployment'] ?? '')])) return $a;
+        }
+
+        return null;
     }
 
     /**
