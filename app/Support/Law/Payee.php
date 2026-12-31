@@ -92,7 +92,8 @@ final class Payee
             $after = $held->get((string) $f->superseded_by_id);
             if ($after !== null && ($f->withdrawn_at !== null ? ! self::isAnother($f->said(), $after->said()) : self::isKept($f->said(), $after->said()))) $next[] = (string) $after->id;
             // وما كانت عليه قبل هذا التغيير: صُحّح يومُه فصار بعد يوم القرار
-            foreach ($held as $x) if ($x->withdrawn_at === null && $x->superseded_by_id === $id && self::isKept($x->said(), $f->said())) $next[] = (string) $x->id;
+            $before = $held->filter(fn (LegalEntityFact $x) => $x->withdrawn_at === null && (string) $x->superseded_by_id === (string) $f->id && self::isKept($x->said(), $f->said()));
+            array_push($next, ...$before->map(fn (LegalEntityFact $x) => (string) $x->id)->values()->all());
         }
 
         return $found;

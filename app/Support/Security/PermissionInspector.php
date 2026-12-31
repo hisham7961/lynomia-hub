@@ -327,8 +327,8 @@ class PermissionInspector
     public static function moduleCoverage(): array
     {
         // العدُّ لمن يعمل فعلاً: الموقوفُ لا يكتب، وحسابُ العميلِ ليس من الفريق
-        $users = User::with(['role', 'memberships'])->whereNull('deleted_at')
-            ->where('account_type', '!=', 'client')->get()
+        $users = User::with(['role', 'memberships'])->where('account_type', '!=', 'client')
+            ->where('deleted_at', null)->get()
             ->filter(fn (User $u) => $u->isActive())->values();
 
         /*
