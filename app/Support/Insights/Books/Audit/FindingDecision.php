@@ -27,7 +27,7 @@ final class FindingDecision
     /** ما رآه من حُجبت عنه الضريبة: في حال المستند متبقّيه، فتُعرف منه */
     public static function sum(string $state): string
     {
-        return hash('sha256', $state);
+        return hash_hmac('sha256', $state, (string) config('app.key'));   // بمفتاح: المبلغُ يُعرف بالتجربة من بصمةٍ بلا مفتاح
     }
 
     /** القرارُ ⇒ [كما يُعرض بعده، ما يعنيه لمن يختاره] */

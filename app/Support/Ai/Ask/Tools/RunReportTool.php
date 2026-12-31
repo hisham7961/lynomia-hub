@@ -18,7 +18,7 @@ final class RunReportTool implements AskTool
     private const ROWS = 15;
 
     /** قوائمُ فيها رصيدُ الضريبة لمن يراها */
-    private const TAXED = ['profit', 'balance', 'trial', 'cashflow'];
+    private const TAXED = ['profit', 'expense_kinds', 'income_kinds', 'balance', 'trial', 'cashflow'];
 
     /** أنواعُ أعمدة التقرير بوحدات الأرقام المقيسة */
     private const UNITS = ['money' => 'currency', 'count' => 'count', 'percent' => 'percent', 'number' => 'quantity'];
