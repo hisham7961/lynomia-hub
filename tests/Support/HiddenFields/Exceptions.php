@@ -73,7 +73,7 @@ final class Exceptions
         'نصُّ وثيقةٍ جُمِّد عند إنشائها' => ['esign.index', 'esign.doc', 'esign.pdf', 'esign.edit', 'esign.tpl.edit', 'sign.verify'],
         'ما يبني به القارئُ لوحتَه أو يستورد به ملفَّه' => ['boards.index', 'boards.edit', 'm.import'],
         'إعدادُ الذكاء واستهلاكُه' => [
-            'ai.index', 'ai.benchmark', 'ai.settings', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
+            'ai.index', 'ai.benchmark', 'ai.settings', 'ai.levels', 'ai.usage', 'ai.diagnostics', 'ai.auditor', 'ai.models.all', 'ai.providers.index', 'ai.profiles.index', 'ai.policies.index',
             'ai.budgets.index', 'ask.index', 'mobile.ask.threads.index',
         ],
         'أمنُ الحسابات والجلسات والأجهزة' => [

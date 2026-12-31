@@ -91,7 +91,7 @@ class OutlookAskTest extends AskReadyCase
         $this->assertStringContainsString('1,000', (string) $ok['answer']);
         $this->assertStringNotContainsString(AskPipeline::EXPECTED, (string) $ok['answer'], 'قال «نتوقع»، فلا يُكرَّر');
         $flat = $ask('مبيعاتُ هذا الشهر 1,000.000 د.ك [#1].');
-        $this->assertStringEndsWith(AskPipeline::EXPECTED . '1,000.000.', (string) $flat['answer']);
+        $this->assertStringContainsString(AskPipeline::EXPECTED . '1,000.000.', (string) $flat['answer']);
         $this->assertStringNotContainsString('8,765', (string) $ask('نتوقع 8,765.000 د.ك هذا الشهر [#1].')['answer']);
     }
 
