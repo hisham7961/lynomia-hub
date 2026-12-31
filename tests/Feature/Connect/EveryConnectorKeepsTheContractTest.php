@@ -10,6 +10,7 @@ use App\Support\Connect\Contracts\Page;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Contracts\SaysWhetherItMayCost;
 use App\Support\Connect\Contracts\Wanted;
+use App\Support\Connect\Life\AccountDesk;
 use App\Support\Connect\Manifest\Manifest;
 use App\Support\Connect\Manifest\ManifestCheck;
 use App\Support\Connect\Manifest\ShippedManifests;
@@ -120,6 +121,28 @@ class EveryConnectorKeepsTheContractTest extends TestCase
                 self::assertContains($host, $manifest->hostsFor(self::settingsOf($account, $manifest)));
             }
         }
+    }
+
+    /** أوّلُ ما يُسأل عنه حسابٌ جديد، بالمكتب نفسِه: موصلٌ يقرأ كلَّ نوعٍ ولا يُربط به حسابٌ لا يقرأ شيئاً */
+    #[Test]
+    #[DataProvider('manifests')]
+    public function what_stands_in_a_new_account_is_found_by_the_questions_it_names(string $file): void
+    {
+        $manifest = Manifest::of(require $file);
+        [$account] = $this->begun($manifest);
+        ConnectSource::query()->delete();
+        $this->provider($manifest);
+
+        $found = app(AccountDesk::class)->findSources($account, $this->owner);
+
+        $its = ConnectSource::query()->orderBy('source_key')->get()->map(static fn (ConnectSource $one): array => [$one->source_key, $one->name, $one->currency, $one->zone === '' ? null : $one->zone, $one->is_tax_inside])->all();
+        self::assertSame(count($its), $found['found']);
+        self::assertSame(self::whatStandsIn(basename($file, '.php')), $its);
+    }
+
+    private static function whatStandsIn(string $connector): array
+    {
+        return json_decode((string) file_get_contents(base_path('tests/Fixtures/connect/_sources.json')), true, flags: JSON_THROW_ON_ERROR)[$connector] ?? [];
     }
 
     #[Test]

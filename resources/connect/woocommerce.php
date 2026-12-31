@@ -31,7 +31,8 @@ return [
     'sources' => ['kind' => 'store', 'is_one_everywhere' => true, 'one' => ['ask' => ['path' => '/wp-json/wc/v3/system_status', 'query' => ['_fields' => 'environment,settings']], 'key' => 'environment.site_url', 'name' => 'environment.site_url', 'currency' => 'settings.currency']],
     // Nothing is told of a limit; it is somebody's own server.
     'limits' => ['every_ms' => 700, 'again_after' => 'Retry-After', 'a_day' => null],
-    'errors' => ['body' => [['when' => 'code', 'is' => 'error_inside', 'says' => 'code', 'words' => ['woocommerce_rest_cannot_view' => 'not_allowed', 'woocommerce_rest_authentication_error' => 'authority_ended', 'rest_forbidden' => 'not_allowed', 'rest_no_route' => 'gone', 'rest_invalid_param' => 'bad_question', 'woocommerce_rest_shop_order_invalid_id' => 'gone']]]],
+    // An error is told as code, message and data. A currency has a code too, so the message is what tells them apart.
+    'errors' => ['body' => [['when' => 'message', 'is' => 'error_inside', 'says' => 'code', 'words' => ['woocommerce_rest_cannot_view' => 'not_allowed', 'woocommerce_rest_authentication_error' => 'authority_ended', 'rest_forbidden' => 'not_allowed', 'rest_no_route' => 'gone', 'rest_invalid_param' => 'bad_question', 'woocommerce_rest_shop_order_invalid_id' => 'gone']]]],
     'datasets' => [
         'orders' => [
             'ask' => ['path' => '/wp-json/wc/v3/orders', 'query' => ['modified_after' => '{since}', 'dates_are_gmt' => 'true', 'orderby' => 'modified', 'order' => 'asc', 'per_page' => '{size}', 'page' => '{page}'], 'size' => 50],

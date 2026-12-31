@@ -77,6 +77,12 @@ final readonly class Manifest
             $asks['sources'] = Asked::read('sources', $told['sources']['list']['ask'], $told['sources']['list']);
         }
 
+        // بعضُهم لا يقول عن متجره عملتَه ومنطقتَه إلا بسؤالٍ ثانٍ
+        if (isset($told['sources']['one']['ask'])) {
+            $key = $told['sources']['one']['key'];
+            $asks['source'] = Asked::read('source', $told['sources']['one']['ask'], is_string($key) ? ['must' => [$key]] : []);
+        }
+
         foreach ($datasets as $key => $reads) {
             $asks[$key] = $reads->ask;
 
@@ -123,7 +129,7 @@ final readonly class Manifest
         $sources = $this->told['sources'];
         $key = ($sources['one'] ?? $sources['list'])['key'];
 
-        return isset($sources['list']['under']) ? false : is_string($key) || (isset($key['setting']) && isset($sources['one']) && str_contains((string) $this->told['probe']['path'], '{'.$key['setting'].'}'));
+        return isset($sources['list']['under']) ? false : is_string($key) || (isset($key['setting']) && isset($sources['one']) && str_contains((string) ($sources['one']['ask'] ?? $this->told['probe'])['path'], '{'.$key['setting'].'}'));
     }
 
     public function dataset(string $key): Reads

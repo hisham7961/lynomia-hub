@@ -450,14 +450,15 @@ final readonly class AccountDesk
         $elsewhere = 0;
 
         foreach ($found as $one) {
-            $told = array_filter(['currency' => $one->currency, 'is_tax_inside' => $one->isTaxInside], static fn (mixed $value): bool => $value !== null);
+            $says = array_filter(['currency' => $one->currency, 'zone' => $one->zone, 'is_tax_inside' => $one->isTaxInside], static fn (mixed $value): bool => $value !== null);
+            $told = array_diff_key($says, ['zone' => 1]);
             $row = $mine->pull($one->key);
 
             if ($row === null) {
                 // ما أُسند في هذه اللحظة نفسِها يتخطّاه الفريدُ في القاعدة
                 $elsewhere += 1 - ConnectSource::query()->insertOrIgnore([
                     'id' => (string) Str::uuid(), 'company_id' => $holder, 'held_by' => $holder, 'connect_account_id' => (string) $account->id, 'kind' => $one->kind, 'source_key' => $one->key, 'live_key' => $one->key,
-                    'name' => mb_substr($one->name, 0, 160), 'currency' => $one->currency, 'zone' => $one->zone ?? 'UTC', 'is_tax_inside' => $one->isTaxInside, 'state' => ConnectSource::FOUND,
+                    'name' => mb_substr($one->name, 0, 160), 'currency' => $one->currency, 'zone' => $one->zone ?? '', 'is_tax_inside' => $one->isTaxInside, 'told' => $says === [] ? null : json_encode($says), 'state' => ConnectSource::FOUND,
                     'seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
                 ]);
 
@@ -476,7 +477,7 @@ final readonly class AccountDesk
                 default => null,
             };
             $row->update([
-                'name' => mb_substr($one->name, 0, 160), ...array_diff_key($told, $other), ...(! $isGiven && $one->zone !== null ? ['zone' => $one->zone] : []), 'seen_at' => now(),
+                'name' => mb_substr($one->name, 0, 160), ...array_diff_key($told, $other), ...(! $isGiven && $one->zone !== null ? ['zone' => $one->zone] : []), 'told' => $says === [] ? null : $says, 'seen_at' => now(),
                 'held_back_at' => $why === null ? null : ($row->held_back_at ?? now()), 'held_back_why' => $why,
             ]);
         }

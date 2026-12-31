@@ -4,6 +4,7 @@ namespace App\Support\Connect\Life;
 
 use App\Support\Connect\Manifest\Manifest;
 use App\Support\Connect\Manifest\ManifestCheck;
+use App\Support\Connect\Reading\FirstLook;
 
 /**
  * ما كتبه شخصٌ لحساب، يُقاس بما يسمح البيانُ بكتابته.
@@ -74,7 +75,7 @@ final class WhatWasTyped
             isset($told['pattern']) => preg_match($told['pattern'].'D', $value) === 1,
             default => match ($told['is'] ?? null) {
                 'host' => $value === strtolower($value) && ManifestCheck::isAName($value),
-                'zone' => in_array($value, timezone_identifiers_list(), true),
+                'zone' => FirstLook::isAZone($value),
                 'currency' => preg_match('/^[A-Z]{3}$/D', $value) === 1,
                 default => false,
             },

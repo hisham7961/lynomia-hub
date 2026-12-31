@@ -83,7 +83,7 @@
         <div><h3>@if ($s['is_given'] && $s['is_seen'])<a href="{{ route('connect.source', $s['source']->id) }}">{{ $s['source']->name }}</a>@else{{ $s['source']->name }}@endif</h3><span>{{ $s['kind'] }}</span></div>
         <dl><div><dt>لمن</dt><dd>{{ $s['company'] ?? 'لم يُسنَد بعد' }}</dd></div>
             <div><dt>عملته</dt><dd>{{ $s['source']->currency ? \App\Support\Money\CurrencyCode::label(trim($s['source']->currency)) : 'لم تُذكر' }}</dd></div>
-            <div><dt>منطقته الزمنية</dt><dd><bdi dir="ltr">{{ $s['source']->zone ?? 'لم تُذكر' }}</bdi></dd></div></dl></div>
+            <div><dt>منطقته الزمنية</dt><dd>@if ($s['source']->zone)<bdi dir="ltr">{{ $s['source']->zone }}</bdi>@else لم تُذكر @endif</dd></div></dl></div>
         @if ($s['held_back'])<p class="wq-say wn">{{ $s['held_back'] }}</p>@endif
         @if ($s['may_give'] && $now !== 'whose')<details class="wq-more" @if (old('of') === (string) $s['source']->id) open @endif><summary>{{ $s['is_given'] ? 'أسنده من جديد' : 'أسنده إلى شركة' }}</summary>@include('connect._give', ['s' => $s['source'], 'to' => (string) $a->company_id])</details>@endif
     </div>

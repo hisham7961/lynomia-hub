@@ -34,7 +34,7 @@ class TheTablesOfTheEngineGoAndComeBackTest extends TestCase
         [$source, $door, $secret] = $this->doorOf($this->ours);
         $this->knock($door, $secret, '{"id":1001}')->assertOk();
         $steps = array_map(static fn (string $file): object => require $file, glob(database_path('migrations/2027_01_05_0001*.php')) ?: []);
-        self::assertCount(3, $steps);
+        self::assertCount(4, $steps);
         $before = $this->drawn();
         $whose = static fn (): array => array_map(static fn (object $row): array => (array) $row, [...DB::table('connect_accounts')->orderBy('id')->get(['id', 'company_id', 'provider', 'state']), ...DB::table('connect_sources')->orderBy('id')->get(['id', 'company_id', 'source_key', 'state'])]);
         $were = $whose();

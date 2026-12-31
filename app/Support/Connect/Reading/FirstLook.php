@@ -47,6 +47,12 @@ final readonly class FirstLook
         return ['lately' => CarbonImmutable::now('UTC')->subDays(7)->toDateString()];
     }
 
+    /** ما يسمّي به المزوّدون مناطقَهم، ومنه القديم: `Asia/Istanbul` و`Asia/Calcutta`. وما قُبل منهم يُقبل من شخص */
+    public static function isAZone(string $zone): bool
+    {
+        return in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
+    }
+
     /** @return list<string>|null ما يبلغه الحقّ، أو null حيث لا يقول المزوّد */
     public function rights(ConnectAccount $account): ?array
     {
@@ -74,7 +80,7 @@ final readonly class FirstLook
         $asking = Asking::for($account, $manifest);
 
         if (isset($told['one'])) {
-            $body = $this->gate->ask($account, $asking->call($manifest->ask('probe'), self::lately()))->body;
+            $body = $this->gate->ask($account, $asking->call($manifest->ask(isset($told['one']['ask']) ? 'source' : 'probe'), self::lately()))->body;
 
             return array_values(array_filter([$this->found($account, $manifest, $told['one'], $body, [], $body)]));
         }
@@ -152,7 +158,7 @@ final readonly class FirstLook
             (string) $manifest->told['sources']['kind'], trim((string) $key),
             is_scalar($name) && trim((string) $name) !== '' ? mb_substr(trim((string) $name), 0, 160) : trim((string) $key),
             is_string($currency) && preg_match('/^[a-z]{3}$/iD', $currency) === 1 ? strtoupper($currency) : null,
-            is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true) ? $zone : null,
+            is_string($zone) && self::isAZone($zone) ? $zone : null,
             match (is_string($tax) ? strtolower($tax) : $tax) {
                 true, 1, '1', 'true', 'yes' => true, false, 0, '0', 'false', 'no' => false, default => null
             },

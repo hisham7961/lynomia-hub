@@ -91,7 +91,7 @@ class MobileConnectController extends MobileWorkflowController
 
         return $this->ok([
             'id' => $source->id, 'name' => $source->name, 'kind' => $p['kind'], 'state' => ['code' => $source->state, 'label' => $p['state']], 'company' => $p['is_given'] ? ['id' => $source->company_id, 'name' => $p['company']] : null,
-            'account' => $p['account'] === null ? null : ['id' => $p['account']->id, 'name' => $p['account']->name], 'zone' => $source->zone, 'currency' => $source->currency, 'why_not_read' => $p['held_back'] ?? $p['why_not'],
+            'account' => $p['account'] === null ? null : ['id' => $p['account']->id, 'name' => $p['account']->name], 'zone' => $source->zone ?: null, 'currency' => $source->currency, 'why_not_read' => $p['held_back'] ?? $p['why_not'],
             'streams' => array_map(self::oneKind(...), $p['streams']),
             'runs' => array_map(static fn (array $one): array => ['id' => $one['id'], 'dataset' => $one['dataset'], 'mode' => $one['mode'], 'state' => ['code' => $one['code'], 'label' => $one['state']], 'why' => $one['why'], 'by' => $one['by'], 'at' => self::iso($one['at']), 'ended_at' => self::iso($one['ended_at']),
                 'pages' => $one['pages'], 'seen' => $one['seen'], 'fresh' => $one['fresh'], 'changed' => $one['changed'], 'gone' => $one['gone'], 'refused' => $one['refused']], $p['runs']),

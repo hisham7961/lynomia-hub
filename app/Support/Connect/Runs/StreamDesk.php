@@ -128,6 +128,19 @@ final readonly class StreamDesk
         }, 3);
     }
 
+    /**
+     * صار المصدرُ يُحسب بساعةٍ أو بعملةٍ أخرى: يُنسى إلى أين بلغت كلُّ قراءةٍ منه، ويختار شخصٌ ثانيةً ما يُقرأ. ولا تُكمَل
+     * قراءةٌ قائمةٌ ولا منقطعة: أوّلُها قيل بغير ما يُقال به آخرُها. داخل معاملةٍ من {@see \App\Support\Connect\Life\SourceDesk}.
+     */
+    public function startAnew(ConnectSource $source): void
+    {
+        foreach (ConnectStream::where('connect_source_id', $source->id)->orderBy('id')->lockForUpdate()->get() as $stream) {
+            foreach (ConnectRun::where('connect_stream_id', $stream->id)->where('live_lane', '<>', null)->orderBy('id')->lockForUpdate()->get() as $run) $this->ending->over($run, 'replaced');
+            ConnectRun::query()->where('connect_stream_id', $stream->id)->where('cursor', '<>', null)->update(['cursor' => null]);
+            ConnectStream::query()->whereKey($stream->id)->update(['is_on' => false, 'next_at' => null, 'mark_at' => null, 'cursor' => null, 'covers' => null, 'whole_at' => null]);
+        }
+    }
+
     /** ما جاء من قراءةٍ جاريةٍ يبقى، وما نقصها يُقرأ حين يُفتح هذا ثانية */
     private function endWhatReads(ConnectStream $stream): void
     {

@@ -9,6 +9,8 @@ use App\Models\Connect\ConnectStream;
 use App\Models\User;
 use App\Support\Connect\Contracts\Refused;
 use App\Support\Connect\Manifest\Manifests;
+use App\Support\Connect\Reading\FirstLook;
+use App\Support\Connect\Runs\StreamDesk;
 use App\Support\Connect\Said;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,7 +31,7 @@ final readonly class SourceDesk
 
     public const AUDIT_ENDED = 'إنهاء إسناد مصدر';
 
-    public function __construct(private Manifests $manifests, private HookDesk $hooks) {}
+    public function __construct(private Manifests $manifests, private HookDesk $hooks, private StreamDesk $streams) {}
 
     /**
      * @param  string  $company  الشركةُ التي يُسند إليها
@@ -42,7 +44,7 @@ final readonly class SourceDesk
      */
     public function give(ConnectSource $source, string $company, string $zone, ?string $currency, User $by, bool $isAnother = false, ?string $goesOnFrom = null): ConnectSource
     {
-        if (! in_array($zone, timezone_identifiers_list(), true)) throw NotSo::because('zone_missing');
+        if (! FirstLook::isAZone($zone)) throw NotSo::because('zone_missing');
         if ($currency !== null && preg_match('/^[A-Z]{3}$/D', $currency) !== 1) throw NotSo::because('setting_unfit:currency');
         $this->isInReach($by, (string) $source->company_id, $company);
 
@@ -60,7 +62,8 @@ final readonly class SourceDesk
                 return $now;
             }
 
-            $currency = $now->currency ?? $currency;
+            // ما قاله المزوّدُ لا يُكتب فوقه. وما كتبه شخصٌ من قبلُ يصحّحه شخص
+            $currency = $now->told['currency'] ?? $currency ?? $now->currency;
             $before = $this->isReadOnce($now, $account, $company, $currency, $isAnother, $goesOnFrom);
             $given = ['zone' => $zone, 'currency' => $currency, 'state' => ConnectSource::GIVEN, 'given_at' => now(), 'given_by' => (string) $by->id];
             if ($isGiven) $this->end($now, 'given_elsewhere', $by);
@@ -224,9 +227,7 @@ final readonly class SourceDesk
             'held_before' => [...(array) $before->held_before, ['from' => (string) $before->given_at?->toIso8601String(), 'until' => (string) $before->ended_at?->toIso8601String()]],
             'ended_at' => null, 'ended_by' => null, 'ended_why' => null, ...$free]);
 
-        if ($before->wasChanged(['zone', 'currency', 'is_tax_inside'])) {
-            ConnectStream::query()->where('connect_source_id', $before->id)->update(['is_on' => false, 'next_at' => null, 'mark_at' => null, 'cursor' => null, 'covers' => null, 'whole_at' => null]);
-        }
+        if ($before->wasChanged(['zone', 'currency', 'is_tax_inside'])) $this->streams->startAnew($before);
 
         return $before;
     }
@@ -240,7 +241,7 @@ final readonly class SourceDesk
     /** @return array<string, mixed> ما هو نفسُه أينما وقف. وسجلُّ Hub الذي يمثّله يخصّ شركتَه فلا ينتقل */
     private static function same(ConnectSource $source): array
     {
-        return $source->only(['connect_account_id', 'held_by', 'kind', 'source_key', 'name', 'currency', 'zone', 'is_tax_inside', 'seen_at', 'held_back_at', 'held_back_why']);
+        return $source->only(['connect_account_id', 'held_by', 'kind', 'source_key', 'name', 'currency', 'zone', 'is_tax_inside', 'told', 'seen_at', 'held_back_at', 'held_back_why']);
     }
 
     /**

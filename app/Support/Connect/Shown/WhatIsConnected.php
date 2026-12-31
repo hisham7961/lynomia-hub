@@ -83,7 +83,7 @@ final readonly class WhatIsConnected
             ...$its, state: $does->why === Connected::NOT_HERE ? Connected::NOT_HERE : $does->state,
             why: $isTheirs ? 'the_holder_acts' : $does->why, next: $isTheirs ? null : $does->next,
             // اليومُ يومٌ بساعة مصدره
-            since: $last?->from?->setTimezone($zones[$last->source] ?? 'UTC'),
+            since: $last?->from?->setTimezone(($zones[$last->source] ?? '') ?: 'UTC'),
             until: $reached !== [] && count($reached) === count($read) ? min(array_map(static fn (Covered $one) => $one->to, $reached)) : null,
             missing: self::missing($read), rightEndsAt: $isOurs ? $does->evidence['right_ends_at'] : null, lastWholeAt: $does->evidence['whole_at'],
         );

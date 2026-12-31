@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $live_key
  * @property string $name
  * @property ?string $currency
- * @property string $zone
+ * @property string $zone فارغةً حيث لم يذكرها المزوّدُ ولم يقلها شخصٌ بعد
  * @property ?bool $is_tax_inside
  * @property ?string $module
  * @property ?string $record_id
@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?\Illuminate\Support\Carbon $held_back_at
  * @property ?string $held_back_why
  * @property ?list<array{from: string, until: string}> $held_before
+ * @property ?array{currency?: string, zone?: string, is_tax_inside?: bool} $told ما قاله المزوّدُ عنه آخرَ مرّة. وما سواه كتبه شخص
  */
 class ConnectSource extends Model
 {
@@ -67,7 +68,7 @@ class ConnectSource extends Model
 
     protected $casts = [
         'is_tax_inside' => 'boolean', 'seen_at' => 'datetime', 'given_at' => 'datetime', 'ended_at' => 'datetime',
-        'held_back_at' => 'datetime', 'held_before' => 'array',
+        'held_back_at' => 'datetime', 'held_before' => 'array', 'told' => 'array',
     ];
 
     /** @return BelongsTo<ConnectAccount, $this> */

@@ -585,6 +585,8 @@ final class ManifestCheck
 
         $way = isset($told['one']) ? 'one' : 'list';
         $one = (array) $told[$way];
+        // كلمةٌ لا يقرؤها أحدٌ وعدٌ لا يُوفى به: سؤالٌ كُتب هنا ولم يُسأل يوماً
+        $this->onlyThese("sources.{$way}", $one, ['ask', 'key', 'name', 'currency', 'zone', 'is_tax_inside', ...($way === 'one' ? [] : ['pages', 'rows', 'rows_may_miss', 'must', 'under'])]);
 
         foreach (['key', 'name'] as $must) {
             if (! isset($one[$must])) {
@@ -603,6 +605,10 @@ final class ManifestCheck
         // اسمٌ لا يكون وحيداً إلا تحت شيءٍ كتبه شخص.
         if (isset($one['under']) && ($way !== 'list' || ! is_string($one['under']) || ! isset($settings[$one['under']]))) {
             $this->no("sources.{$way}.under", 'not_a_place');
+        }
+
+        if ($way === 'one' && isset($one['ask'])) {
+            $this->question('sources.one', $one['ask'], $settings, $hosts, $key, ['lately']);
         }
 
         if ($way === 'list') {
