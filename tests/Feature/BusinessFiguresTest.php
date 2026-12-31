@@ -132,8 +132,8 @@ class BusinessFiguresTest extends TestCase
 
         $this->assertStringContainsString('0/1 مستحق متأخر', hub_health(true)['المالية']['note']);
 
-        foreach (['ceo' => 'unpaidTop', 'reports.finance' => 'unpaid'] as $route => $list) {
-            $shown = $this->get(route($route))->assertOk()->viewData($list)->pluck('no')->all();
+        foreach (['ceo' => ['unpaidTop', 'no'], 'reports.finance' => ['unpaid', 'doc_no']] as $route => [$list, $no]) {
+            $shown = $this->get(route($route))->assertOk()->viewData($list)->pluck($no)->all();
             $this->assertSame(['SAL-11'], $shown, $route);
         }
     }

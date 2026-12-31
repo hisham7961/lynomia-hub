@@ -222,7 +222,10 @@ trait World
         $k = $r < 3 && $side && $this->shift ? ($r + 1) % 3 : $r;
         $out = match ($m) {
             'projects' => ['source_quote_id' => $this->ids['quotes'][$r === 3 && $side ? 2 : $r]],
-            'tasks' => ['completed_at' => $k === 2 ? $at(5) : null],
+            'tasks' => ['completed_at' => $k === 2 ? $at(5) : null, 'assignee_deployment_id' => null],   // وظيفتُه الرقميّة في `PremierEntriesTest`: لا موظفَ رقميّاً في العالَم
+            'approvals' => $k === 2
+                ? ['decision_note' => $say('decision_note'), 'closed_as' => \App\Support\Platform\Approvals\ApprovalLife::WITHDRAWN, 'closed_at' => $at(4), 'closed_by' => $this->others[$side]->id, 'closed_note' => $say('closed_note'), 'superseded_by' => $this->ids['approvals'][3], 'turn_id' => null]
+                : ['decision_note' => null, 'closed_as' => null, 'closed_at' => null, 'closed_by' => null, 'closed_note' => null, 'superseded_by' => null, 'turn_id' => $row['approver_id'] ?? null],
             'updates' => ['submitted_at' => "$day 17:0$side:00"],
             'vault' => ['rotated_at' => $at(40)],
             'visits' => ['territory_id' => $this->ids['territories'][$r === 3 && $side ? 2 : $r]],

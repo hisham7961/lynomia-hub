@@ -4,6 +4,7 @@ namespace Tests\Feature\HiddenFields;
 
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\HiddenFields\PremierWorld;
 use Tests\Support\HiddenFields\Sweep;
 use Tests\TestCase;
 
@@ -34,12 +35,14 @@ class SweepGuardTest extends TestCase
     {
         $api = fn (string $u) => str_starts_with($u, 'api/');
         $module = fn (string $u) => str_contains($u, '{module}');
+        $premier = fn (string $n) => preg_match(PremierWorld::DOORS, $n) === 1;
 
         return [
             'صفحةُ السجلّ في كلِّ وحدة' => [fn (string $n, string $u) => $n === 'm.show'],
             'بقيّةُ شاشات الوحدات: قائمةٌ ولوحٌ ونموذجٌ وتصدير' => [fn (string $n, string $u) => $module($u) && ! $api($u) && $n !== 'm.show'],
-            'الشاشاتُ الخاصّة' => [fn (string $n, string $u) => ! $module($u) && ! $api($u)],
-            'الواجهاتُ البرمجيّةُ والجوال' => [fn (string $n, string $u) => $api($u)],
+            'الشاشاتُ الخاصّة' => [fn (string $n, string $u) => ! $module($u) && ! $api($u) && ! $premier($n)],
+            'الواجهاتُ البرمجيّةُ والجوال' => [fn (string $n, string $u) => $api($u) && ! $premier($n)],
+            'أقسامُ الشركة: دفاترُها ومبيعاتُها ومخزونُها وخطّتُها والتزاماتُها' => [fn (string $n, string $u) => $premier($n)],
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Duties;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Models\ContinuityExercise;
 use App\Models\Policy;
 use App\Models\Task;
@@ -37,7 +38,7 @@ final class PlanBook
     /** @param list<string>|null $only @return list<string> */
     public static function companies(?User $u, ?array $only = null): array
     {
-        if ($u === null || hub_is_client($u) || ! hub_can($u, 'policies', 'v')) return [];
+        if ($u === null || hub_is_client($u) || ! hub_can($u, 'policies', 'v') || FieldMask::hidden('policies', ['cat', 'status'], $u)) return [];   // وجودُ السياسة هنا يقول تصنيفَها وحالتَها
         $mine = hub_company_ids($u);
 
         return CompanyFeatures::onlyEnabled(self::FEATURE, $only === null ? $mine : ($mine === null ? $only : array_values(array_intersect($only, $mine))));

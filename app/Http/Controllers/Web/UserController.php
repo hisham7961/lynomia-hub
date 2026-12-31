@@ -247,7 +247,8 @@ class UserController extends Controller
         // وما يراه بمنحةٍ مؤرَّخة ليس له على الدوام: لا يمنحه ولا يُسقطه عمّن هو له
         if (($mine = CompanyGrants::lasting(auth()->user())) !== null) {
             if (! $prev || ! $mine) return $prev;
-            $next = array_values(array_unique([...array_diff($prev, $mine), ...array_intersect($sent, $mine)]));
+            // والترتيبُ يبقى: أوّلُ شركاته هي التي يُنسب إليها ما يكتبه
+            $next = array_values(array_unique([...array_filter($prev, fn ($id) => ! in_array($id, $mine, true) || in_array($id, $sent, true)), ...array_intersect($sent, $mine)]));
             // القائمةُ الفارغة تُقرأ «كلّ الشركات»، وليس لمحصورٍ أن يمنحها
             if (! $next) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['companies' =>

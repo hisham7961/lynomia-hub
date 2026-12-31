@@ -199,28 +199,32 @@ class CompanyGrantStartTest extends TestCase
             ->assertSessionHasNoErrors();
     }
 
+    /** والمديرُ المقيَّدُ لا يعدّل إلا من تجمعه به شركةٌ الآن */
     public function test_saving_a_phone_number_gives_a_dated_account_nothing_for_good(): void
     {
-        $half = $this->person('half@test.local', ['users' => 1], [$this->a->id]);
+        $half = $this->person('half@test.local', ['users' => 1], [$this->a->id, $this->b->id]);
         $this->give('2027-02-01', '2027-02-03');
 
-        // ومنحتُه قائمة، ثم وقد انتهت
-        foreach (['2027-02-02 10:00:00' => [$this->b->id], '2027-02-08 10:00:00' => []] as $at => $has) {
-            Carbon::setTestNow($at);
-            $this->save($half, $this->u);
-            $this->assertSame(['55512345', []], [$this->u->fresh()->phone, (array) $this->u->fresh()->companies]);
-            $this->assertSame($has, $this->sees(), 'حفظُ الهاتف أعطاه شركاتِ المدير على الدوام');
-        }
-        // واختيارُه شركةً صراحةً قرارٌ، في حدود ما للمدير
+        Carbon::setTestNow('2027-02-02 10:00:00');
+        $this->save($half, $this->u);
+        $this->assertSame(['55512345', []], [$this->u->fresh()->phone, (array) $this->u->fresh()->companies]);
+        $this->assertSame([$this->b->id], $this->sees(), 'حفظُ الهاتف أعطاه شركاتِ المدير على الدوام');
+        // ولا بقائمةٍ يرسلها: حسابٌ لا قائمةَ دائمةً له قيدُه للمالك
         $this->save($half, $this->u, ['companies' => [$this->a->id, $this->b->id]]);
-        $this->assertSame([$this->a->id], (array) $this->u->fresh()->companies);
+        $this->assertSame([[], [$this->b->id]], [(array) $this->u->fresh()->companies, $this->sees()]);
+
+        // وقد انتهت منحتُه: لا شركةَ تجمعهما
+        Carbon::setTestNow('2027-02-08 10:00:00');
+        CompanyGrants::forget();
+        $this->actingAs($half->fresh())->put(route('users.update', $this->u), ['name' => 'آخر', 'email' => $this->u->email, 'role_id' => $this->u->role_id, 'status' => 'نشط', 'phone' => '9'])->assertForbidden();
+        $this->assertSame(['55512345', [], []], [$this->u->fresh()->phone, (array) $this->u->fresh()->companies, $this->sees()]);
     }
 
-    /** ومن لا قيدَ عليه أصلاً يرث حصرَ محرِّره كما كان */
-    public function test_an_account_with_no_limit_still_takes_its_editors_limit(): void
+    /** وحسابٌ يرى كلَّ الشركات لا يُحصر بحفظ مديرٍ مقيَّد: قيدُه للمالك (v2.635.4) */
+    public function test_an_account_with_no_limit_is_not_limited_by_its_editor(): void
     {
         $half = $this->person('half@test.local', ['users' => 1], [$this->a->id]);
         $this->save($half, $this->u);
-        $this->assertSame([$this->a->id], (array) $this->u->fresh()->companies);
+        $this->assertSame([[], null], [(array) $this->u->fresh()->companies, $this->sees()]);
     }
 }

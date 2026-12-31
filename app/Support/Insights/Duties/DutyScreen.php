@@ -2,6 +2,7 @@
 
 namespace App\Support\Insights\Duties;
 
+use App\Support\Platform\Modules\FieldMask;
 use App\Models\AiProposal;
 use App\Models\Company;
 use App\Models\Contract;
@@ -46,7 +47,7 @@ final class DutyScreen
     /** @param list<string>|null $only @return list<string> */
     private static function procedureCompanies(?User $u, ?array $only = null): array
     {
-        if ($u === null || hub_is_client($u) || ! hub_can($u, 'policies', 'v')) return [];
+        if ($u === null || hub_is_client($u) || ! hub_can($u, 'policies', 'v') || FieldMask::hidden('policies', ['cat', 'status'], $u)) return [];   // وجودُ السياسة هنا يقول تصنيفَها وحالتَها
         $mine = hub_company_ids($u);
 
         return CompanyFeatures::onlyEnabled(DutyBook::FEATURE, $only === null ? $mine : ($mine === null ? $only : array_values(array_intersect($only, $mine))));
@@ -142,7 +143,7 @@ final class DutyScreen
         usort($out, fn (array $a, array $b) => [$a['rank'], $a['day'] ?? '9999', $a['title'], (string) $a['id']] <=> [$b['rank'], $b['day'] ?? '9999', $b['title'], (string) $b['id']]);
         $c = DutyBook::counts($duties);
         $sum($c[DutyJudge::NONE] - $named[DutyJudge::NONE], 'duty', $named[DutyJudge::NONE] ? 'وغيرُها بلا دليل' : 'بلا دليل', 'ما كُتب عنها قولٌ لا يُبرَز لأحد', 'أسنِد أدلّتَها', 'duties', ['state' => DutyJudge::NONE]);
-        $sum($c[DutyJudge::UNKNOWN] - $named[DutyJudge::UNKNOWN], 'duty', 'حالتُها غيرُ معروفة', 'ينقصها موعدٌ أو تاريخُ دليل', 'أكمل ما ينقصها', 'duties', ['state' => DutyJudge::UNKNOWN]);
+        $sum($c[DutyJudge::UNKNOWN] - $named[DutyJudge::UNKNOWN] - count(array_filter($duties, fn (array $d) => $d['why'] === DutyBook::WITHHELD)), 'duty', 'حالتُها غيرُ معروفة', 'ينقصها موعدٌ أو تاريخُ دليل', 'أكمل ما ينقصها', 'duties', ['state' => DutyJudge::UNKNOWN]);
         $sum($unrated, 'risk', 'بلا تقييمٍ أو موعد مراجعة', 'لا يُرتَّب خطرٌ بلا احتمالٍ وأثر', 'أكمل تقييمَها', 'risks');
         $sum(count(array_filter($plans, fn (array $p) => $p['state'] === 'draft')), 'plan', 'بلا نسخةٍ معتمدة', 'خطّةٌ لم تُعتمد لا يُرجع إليها يومَ العطل', 'أكملها وأرسلها للاعتماد', 'plans');
 

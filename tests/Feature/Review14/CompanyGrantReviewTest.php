@@ -47,9 +47,9 @@ class CompanyGrantReviewTest extends TestCase
         $this->assertSame([], hub_company_ids($u->fresh()), 'المقدّمة: انتهت منحتُه فلا شركةَ له');
 
         $this->actingAs($manager)->put(route('users.update', $u), ['name' => $u->name, 'email' => $u->email, 'role_id' => $u->role_id,
-            'status' => 'نشط', 'phone' => '55512345'])->assertSessionHasNoErrors();
+            'status' => 'نشط', 'phone' => '55512345'])->assertForbidden();   // لا شركةَ تجمعهما بعد انتهائها
         CompanyGrants::forget();
-        $this->assertSame('55512345', $u->fresh()->phone);
+        $this->assertSame([], (array) $u->fresh()->companies);
         $this->assertSame([], hub_company_ids($u->fresh()), 'حفظُ الهاتف أعطاه شركةَ المدير بلا موعد');
     }
 
