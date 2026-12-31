@@ -19,7 +19,7 @@ final class StandingChecks
         if ($x === false) return AuditAnswer::of(0, []);
         if ($x['pct']->isLessThan(BooksWatch::threshold())) return AuditAnswer::of(1, []);
 
-        return AuditAnswer::of(1, [AuditScope::row('above_threshold', $a->b->sources->first(), 'company', 'receivable', 'ذمم العملاء', $a->to, $x['late'], $a->b->currency, [
+        return AuditAnswer::of(1, [AuditScope::row('above_threshold', $a->b->sources->firstOrFail(), 'company', 'receivable', 'ذمم العملاء', $a->to, $x['late'], $a->b->currency, [
             AuditScope::fact('نسبتُه من المستحقّ لنا', $x['pct'] . '%'), AuditScope::fact('العتبة', BooksWatch::threshold() . '%'), AuditScope::money('المستحقُّ لنا', $x['owed'], $a->b->currency)],
             // تتبدّل النسبةُ كلَّ يوم: ما قُبل عند عُشرٍ يعود حين يبلغ العُشرَ الذي يليه
             ['identity' => 'receivable', 'state' => 'tenth:' . intdiv($x['pct']->toScale(0, \Brick\Math\RoundingMode::Down)->toInt(), 10)])]);

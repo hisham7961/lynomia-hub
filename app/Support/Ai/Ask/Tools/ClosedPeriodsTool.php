@@ -35,7 +35,7 @@ final class ClosedPeriodsTool implements AskTool
         $rows = [];
         foreach ($all as $id => $name) {
             $s = Closings::state($u, (string) $id);
-            $last = collect($s['history'])->where('state', 'closed')->sortByDesc('through')->first();
+            $last = collect($s['history'])->where('state', 'closed')->firstWhere('through', $s['through']);   // من وقّع هذا اليومَ بعينه، لا إقفالاً أقدمَ منه
             $rows[] = ['company' => $name, 'closed_through' => $s['through'], 'asked_by' => $last['asked_by'] ?? null, 'approved_by' => $last['decided_by'] ?? null, 'waiting_through' => $s['waiting']['through'] ?? null, 'in_hub' => route('closing.index', ['company' => (string) $id], false)];
         }
 
