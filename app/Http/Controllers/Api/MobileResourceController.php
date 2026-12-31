@@ -95,6 +95,8 @@ class MobileResourceController extends V1Controller
                 if (isset($names[$ref][$id])) $refs[$key][(string) $id] = (string) $names[$ref][$id];
             }
         }
+        // والمسؤولُ الرقميُّ للمهمّة باسمه، بمفتاح عموده. غائبٌ عمّن حُجب عنه المسؤول
+        if (($def['key'] ?? '') === 'tasks' && ($digital = \App\Support\Ai\Workforce\Board::names(array_map(fn ($row) => (object) $row, $rows)))) $refs['assignee_deployment_id'] = $digital;
 
         return $refs;
     }
@@ -482,7 +484,10 @@ class MobileResourceController extends V1Controller
         if ($version < 1) {
             return Api::error(Api::VALIDATION_FAILED, 422, 'حدّد رقمَ النسخة (version) المراد استعادتها');
         }
-        if ($resp = $this->requireStepUp($module, 'restore-version', $r)) return $resp;
+        // الحقُّ أوّلاً: ما لا تُستعاد نسخُه، أو تُخرجه النسخةُ من نطاقه، يُقال له قبل أن تُطلب كلمةُ مروره
+        if ($resp = $this->requireStepUp($module, 'restore-version', $r)) {
+            return ($why = $this->versionRefusal($module, $m, $version)) === null ? $resp : Api::error(Api::FORBIDDEN, 403, $why);
+        }
 
         $gate = $this->idempotentBegin($r);
         if ($gate instanceof \Symfony\Component\HttpFoundation\Response) return $gate;
@@ -513,11 +518,11 @@ class MobileResourceController extends V1Controller
     /** إقرارٌ موثَّق (سياسات/معرفة) — السكّةُ المشتركة `hub_ack_do` ⟵ `Acknowledgement` (تُدقّق + تُنطّق + تختم النسخة) */
     private function doAck(string $module, Model $m, Request $r): \Symfony\Component\HttpFoundation\Response
     {
-        if ($resp = $this->requireStepUp($module, 'ack', $r)) return $resp;
-        // مَن يُقرّ — القاعدةُ من الباب الواحد نفسِه (الويبُ يردّها 403 كذلك)
+        // مَن يُقرّ — القاعدةُ من الباب الواحد نفسِه (الويبُ يردّها 403 كذلك)، وقبل أن تُطلب كلمةُ مروره
         if ($why = \App\Support\Collaboration\Acknowledgement::denial($module, $m, (string) $r->user()->id)) {
             return Api::error(Api::FORBIDDEN, 403, $why);
         }
+        if ($resp = $this->requireStepUp($module, 'ack', $r)) return $resp;
 
         $gate = $this->idempotentBegin($r);
         if ($gate instanceof \Symfony\Component\HttpFoundation\Response) return $gate;

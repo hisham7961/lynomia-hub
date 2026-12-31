@@ -26,7 +26,7 @@ use Tests\TestCase;
  */
 class MobileFinanceActionsTest extends TestCase
 {
-    use InteractsWithMobileAuth;
+    use InteractsWithMobileAuth, MatchesMobileSpec;
 
     private function h(User $u): array
     {
@@ -137,6 +137,58 @@ class MobileFinanceActionsTest extends TestCase
         $this->withHeaders($H)->postJson('/api/mobile/v1/fin/' . $doc->id . '/pay', ['amount' => '10', 'bankId' => 'none'])->assertOk()
             ->assertJsonPath('data.payment.bank_id', null)->assertJsonPath('data.document.paid', '10.000');
         $this->assertSame(500.0, (float) $bank->fresh()->balance);
+    }
+
+    /** من حُجب عنه حسابُ المستند يدفع به ولا يُقال له أيُّ حسابٍ هو. وما اختاره بنفسه يعود إليه */
+    public function test_pay_reply_does_not_name_the_masked_document_bank(): void
+    {
+        $this->seedCore();
+        $role = Role::create(['name' => 'محاسبٌ محجوبٌ عنه الحساب', 'scope' => 'all', 'flags' => [], 'field_rules' => ['fin' => ['bankId' => 'hide']],
+            'matrix' => ['fin' => ['v' => 1, 'e' => 1], 'banks' => ['v' => 1, 'e' => 1]]]);
+        $acc = User::create(['name' => 'محاسب', 'email' => 'veil@test.local', 'password' => 'Secret!2026x', 'role_id' => $role->id, 'status' => 'نشط', 'password_changed_at' => now()]);
+        [$his, $mine] = [BankAccount::create(['name' => 'بنك المستند', 'currency' => 'KWD', 'balance' => 500]), BankAccount::create(['name' => 'بنكي', 'currency' => 'KWD', 'balance' => 500])];
+        $doc = $this->invoice(['bank_id' => $his->id]);
+        $url = '/api/mobile/v1/fin/' . $doc->id . '/pay';
+        $H = $this->h($acc);
+        $this->stepUp($H);
+
+        $this->assertMatchesSpec('mobile.fin.pay_options', $this->withHeaders($H)->getJson('/api/mobile/v1/fin/' . $doc->id . '/pay-options')->assertOk()->assertJsonPath('data.no_bank_id', null));
+        $res = $this->withHeaders($H)->postJson($url, ['amount' => '10'])->assertOk()->assertJsonPath('data.payment.bank_id', null);
+        $this->assertStringNotContainsString((string) $his->id, (string) $res->getContent());
+        $this->assertSame(510.0, (float) $his->fresh()->balance, 'والحسابُ تحرّك كما يجب');
+        // و«بلا حساب» تُردّ بكودها وجملتِها، ولا يتحرّك شيء
+        $no = $this->withHeaders($H)->postJson($url, ['amount' => '10', 'bankId' => 'none'])->assertStatus(422)->assertJsonPath('code', 'VALIDATION_FAILED');
+        $this->assertStringContainsString('محجوبٌ عنك', (string) $no->json('message'));
+        $this->assertSame(10.0, (float) $doc->fresh()->paid);
+        $this->withHeaders($H)->postJson($url, ['amount' => '5', 'bankId' => (string) $mine->id])->assertOk()->assertJsonPath('data.payment.bank_id', (string) $mine->id);
+
+        $E = $this->h($this->owner);
+        $this->stepUp($E);
+        $this->withHeaders($E)->postJson($url, ['amount' => '1'])->assertOk()->assertJsonPath('data.payment.bank_id', (string) $mine->id);
+    }
+
+    public function test_pay_and_its_options_match_their_spec_and_refuse_in_arabic(): void
+    {
+        $this->seedCore();
+        $bank = BankAccount::create(['name' => 'بنكي', 'currency' => 'KWD', 'balance' => 500]);
+        $bare = $this->invoice();
+        $doc = $this->invoice(['doc_no' => 'INV-M2', 'bank_id' => $bank->id]);
+        $dead = $this->invoice(['doc_no' => 'INV-X', 'state' => 'ملغاة']);
+        $E = $this->h($this->owner);
+        foreach ([$bare, $doc, $dead] as $d) $this->assertMatchesSpec('mobile.fin.pay_options', $this->withHeaders($E)->getJson("/api/mobile/v1/fin/{$d->id}/pay-options")->assertOk());
+        $this->stepUp($E);
+        $url = '/api/mobile/v1/fin/' . $doc->id . '/pay';
+        $this->assertMatchesSpec('mobile.fin.pay', $this->withHeaders($E)->postJson($url, ['amount' => '10'])->assertOk());
+        $this->assertMatchesSpec('mobile.fin.pay', $this->withHeaders($E)->postJson('/api/mobile/v1/fin/' . $bare->id . '/pay', ['amount' => '10', 'payRef' => 'TRX', 'payDate' => '2027-01-05'])->assertOk());
+
+        $long = str_repeat('س', 600);
+        $says = [];
+        foreach ([[], ['amount' => '2,50.00'], ['amount' => '0', 'bankId' => 'x', 'payDate' => 'x', 'payRef' => $long, 'payNote' => $long], ['amount' => '1', 'bankId' => ['x'], 'payRef' => ['x'], 'payNote' => ['x']]] as $bad) {
+            $r = $this->withHeaders($E)->postJson($url, $bad)->assertStatus(422);
+            $says = [...$says, $r->json('message'), ...collect($r->json('details'))->flatten()->all()];
+        }
+        $this->assertSame([], array_values(preg_grep('/[A-Za-z]{2,}/', $says)), implode("\n", $says));
+        $this->assertGreaterThan(10, count($says));
     }
 
     public function test_quote_send_and_accept_follow_the_web_act_gates(): void

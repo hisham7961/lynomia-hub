@@ -59,15 +59,16 @@ final class AskToolRegistry
     }
 
     /**
-     * وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة. وما في `$without` لا يُسأل أهو متاح: سؤالُه قد يقرأ القاعدة.
+     * وصفُ المتاحِ لهذا القارئِ بشكلِ البوّابة. وما في `$without`، أو ليس في `$only`، لا يُسأل أهو متاح: سؤالُه قد يقرأ القاعدة.
      *
      * @param  list<string>  $without
+     * @param  list<string>|null  $only  `null` = كلُّها
      * @return array<string, array<string, mixed>> بمفتاحِ الأداة
      */
-    public function offered(mixed $u, array $catalog, array $without = []): array
+    public function offered(mixed $u, array $catalog, array $without = [], ?array $only = null): array
     {
         $out = [];
-        foreach ($this->tools as $key => $t) {
+        foreach ($only === null ? $this->tools : array_intersect_key($this->tools, array_flip($only)) as $key => $t) {
             $s = $u instanceof User && ! in_array($key, $without, true) ? $this->schemaFor($t, $u, $catalog) : null;
             if ($s === null) continue;
             $params = ['type' => 'object', 'properties' => $s['properties'] === [] ? new \stdClass() : $s['properties']];

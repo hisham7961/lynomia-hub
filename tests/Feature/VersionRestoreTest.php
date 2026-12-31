@@ -451,6 +451,13 @@ class VersionRestoreTest extends TestCase
 
         $this->restore($i, 1, $u)->assertSessionHas('err', fn ($s) => str_contains($s, 'مشروعٍ خارج نطاقك'));
 
+        // ومن الجوال، ولو طُلب تأكيدُ الهوية لاستعادة النسخ: يُقال له ذلك قبل أن تُطلب كلمةُ مروره
+        config(['hub.mobile.stepup_actions' => ['issues:restore-version']]);
+        $this->app['auth']->forgetGuards();
+        $h = $this->bearer($this->mobileLogin($u)['access_token']);
+        $this->withHeaders($h)->postJson("/api/mobile/v1/issues/{$i->id}/actions/restore-version", ['version' => 1])->assertForbidden()->assertJsonPath('code', 'FORBIDDEN');
+        $this->withHeaders($h)->postJson("/api/mobile/v1/issues/{$i->id}/actions/restore-version", ['version' => 2])->assertStatus(428);
+
         $this->assertSame(['الثاني', $p->id], [$i->fresh()->title, $i->fresh()->project_id]);
     }
 

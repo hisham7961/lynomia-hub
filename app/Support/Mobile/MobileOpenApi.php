@@ -170,6 +170,10 @@ class MobileOpenApi
             'user' => 'معرّفُ الطرفِ الآخر في المحادثة — المفتاحُ يُبنى خادميّاً من هويّتك+هذا (F8)',
             'session' => 'معرّفُ جلسةِ التتبّع الميدانيّ',
             'q' => 'نصُّ البحث/المسح (كود/باركود/سيريال)',
+            'evidence' => 'معرّفُ الدليل (من `evidence[].id`)',
+            'deployment' => 'معرّفُ الموظف الرقميّ', 'task' => 'معرّفُ المهمّة', 'run' => 'معرّفُ الجولة (من `rounds[].id`)', 'hold' => 'معرّفُ الإيقاف',
+            'terms_id' => 'معرّفُ نسخة الشروط (UUID، من `draft.id`)',
+            'number' => 'رقمُ نسخة الخطة (من `versions[].version`): 1 لأولى نسخها',
         ];
         $out = [];
         foreach ($route->parameterNames() as $pn) {
@@ -194,6 +198,8 @@ class MobileOpenApi
         }
         $okType = $meta['okType'][$verb] ?? $meta['okType'] ?? 'application/json';
         $resp = [$status => self::okResponse($meta['okDesc'] ?? 'نجاح', $ok, $meta['okHeaders'] ?? [], (string) $okType)];
+        // فعلٌ يعود ٢٠١ لما أنشأه الآن و٢٠٠ لما كان: الشكلُ واحد
+        if (isset($meta['okAlso'])) $resp[(string) $meta['okAlso']] = $resp[$status];
 
         // 304 لنقاط التخبئة
         if (! empty($meta['etag'])) {
@@ -241,7 +247,7 @@ class MobileOpenApi
     private static function withRefs(array $envelope): array
     {
         $envelope['properties']['refs'] = ['type' => 'object',
-            'description' => 'أسماءُ السجلّات المرتبطة: {مفتاح الحقل: {المعرّف: الاسم}} — للحقول الظاهرة لدور المستخدم وحدها',
+            'description' => 'أسماءُ السجلّات المرتبطة: {مفتاح الحقل: {المعرّف: الاسم}} — للحقول الظاهرة لدور المستخدم وحدها. ومهمّةٌ بيد موظفٍ رقميٍّ اسمُه تحت `assignee_deployment_id`، ويُحجب العمودُ واسمُه بحجب `assigneeId`',
             'additionalProperties' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']]];
 
         return $envelope;
@@ -297,7 +303,7 @@ class MobileOpenApi
             ],
             'mobile.auth.mfa_verify' => [
                 'tag' => 'auth', 'bodyRequired' => true,
-                'summary' => 'التحقق بخطوتين (TOTP) لتحدٍّ قائم — يُصدر جلسةً (throttle 6/دقيقة)',
+                'summary' => 'التحقق بخطوتين (TOTP) لتحدٍّ قائم — يُصدر جلسةً (throttle 6/دقيقة). و401 `MFA_REQUIRED` بسببه في `details.reason`: `code_invalid` يُعاد إدخالُ الرمز، و`challenge_expired` يُعاد تسجيلُ الدخول',
                 'body' => $obj(['challenge_id' => $str, 'code' => $str, 'app_version' => $strN], ['challenge_id', 'code']),
                 'ok' => $env($ref('SessionIssued')),
                 'errors' => ['401', '403', '422'],
@@ -374,7 +380,7 @@ class MobileOpenApi
                 'params' => ['per', ['name' => 'mine', 'in' => 'query', 'schema' => ['type' => 'boolean'], 'description' => 'ما قدّمتُه أنا ولم يُحسم — لأيِّ مستخدم']], 'ok' => self::listEnvelope($ref('ApprovalCard')), 'errors' => []],
             'mobile.approvals.show' => ['tag' => 'approvals', 'summary' => 'تفصيلُ طلبٍ أراه (معتمِدٌ في نطاقه أو طالبُه) — وما سيتغيّر بحقّي، وبصمةُ ما عُرض',
                 'ok' => $env($obj(['approval' => $ref('ApprovalDetail')])), 'errors' => ['403', '404']],
-            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason). و٤٢٨ حين تطلب المنشأةُ تأكيدَ الهويّة قبل الاعتماد (`approval.stepup`)',
+            'mobile.approvals.approve' => ['tag' => 'approvals', 'summary' => 'اعتمادُ طلبٍ (يزيل «نفّذها من الواجهة») — Idempotency. ٤٠٩ إن تغيّر بعد عرضه، و٤٢٢ إن حُسم أو انتهت مهلتُه (details.reason). و٤٢٨ حين تطلب المنشأةُ تأكيدَ الهويّة قبل الاعتماد (`approval.stepup`)، بعد كلِّ ما سبق: لا تُطلب كلمةُ مرورِ من لا يعتمده',
                 'params' => ['Idempotency-Key'], 'body' => $obj($seenBody + ['seen_step' => ['type' => 'integer', 'nullable' => true,
                     'description' => 'رقمُ الخطوة المعروضة (`chain.step`) — يلزم مالكَ النظام حين يأخذ خطوةَ غيره في سلسلةٍ متتابعة، وإلا رُدّ ٤٠٩']]), 'bodyRequired' => false,
                 'ok' => $env($ref('ApprovalDecision')), 'errors' => ['403', '409', '422', '428']],
@@ -654,7 +660,8 @@ class MobileOpenApi
             ]],
             'SessionIssued' => ['allOf' => [
                 ['$ref' => '#/components/schemas/SessionTokens'],
-                ['type' => 'object', 'properties' => ['user' => ['$ref' => '#/components/schemas/MobileUser']]],
+                ['type' => 'object', 'properties' => ['user' => ['$ref' => '#/components/schemas/MobileUser'],
+                    'recovery_left' => ['type' => 'integer', 'nullable' => true, 'description' => 'كم رمزَ استردادٍ بقي لمن دخل الآن بواحدٍ منها، و`null` لمن دخل بغيره']]],
             ]],
             'SessionRow' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'platform' => $sN, 'app_version' => $sN, 'device_model' => $sN, 'os_version' => $sN,
@@ -790,8 +797,8 @@ class MobileOpenApi
                     'as_of_text' => ['type' => 'string', 'description' => 'عمرُ الرقم بالكلام، ويُعرض بجانبه دائماً: «البياناتُ حتى 2026-12-30 11:50»'],
                     'age' => ['type' => 'string', 'enum' => \App\Support\Ai\Ask\FigureAge::AGES, 'description' => 'حيٌّ من Hub، أو معروفٌ إلى متى، أو مصدرُه متأخر، أو لا يُعرف عمرُه. والأخيران يُبرزان، وجملتُهما في `answer` نفسِه'],
                     'expected' => $b + ['description' => '`true` = متوقَّعٌ لم يحصل، وتعريفُه أساسُه. ويغيب عن المقيس']]]]]],
-            'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها، أو التزاماتُها ومخاطرُها، أو خطّةٌ معرّفُها في `params.id`، أو تقريرٌ من الكتالوج مفتاحُه في `params.report`، أو إلى أين تتجه) — وغيرُ المعروف منها يُعامَل كغيابها',
-                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan', 'report', 'outlook']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
+            'AppScreen' => ['type' => 'object', 'nullable' => true, 'description' => 'شاشةٌ لا سجلَّ وراءها (مبيعاتُ شركةٍ في فترة، أو دفاترُها و`params.view` أيُّ شاشاتها، أو مخزونُها أو صنفٌ منه، أو عملاؤها، أو التزاماتُها ومخاطرُها، أو خطّةٌ معرّفُها في `params.id`، أو موظفٌ رقميٌّ معرّفُه في `params.id`، أو تقريرٌ من الكتالوج مفتاحُه في `params.report`، أو إلى أين تتجه) — وغيرُ المعروف منها يُعامَل كغيابها',
+                'properties' => ['name' => ['type' => 'string', 'enum' => ['sales', 'books', 'stock', 'stock_item', 'customers', 'compliance', 'plan', 'workforce', 'report', 'outlook']], 'params' => ['type' => 'object', 'additionalProperties' => $s]]],
             'Comment' => ['type' => 'object', 'properties' => [
                 'id' => $s, 'parent_id' => $sN, 'user' => ['$ref' => '#/components/schemas/UserRef'],
                 'body' => $s, 'mentions' => ['type' => 'array', 'items' => $s], 'internal' => $b, 'pinned' => $b,
@@ -990,7 +997,7 @@ class MobileOpenApi
             'access_token' => ['transport' => 'Authorization: Bearer', 'storage' => 'sha256 خادميّاً', 'lifetime' => 'قصير (setting mobile.access_ttl_min)', 'device_bound' => true, 'never_logged' => true],
             'refresh_token' => ['single_use' => true, 'rotation' => true, 'reuse_defense' => 'إعادةُ استعمالِ رمزٍ مُدوَّرٍ ⇒ إبطالُ العائلة + SecurityRadar + تنبيهٌ أمنيّ', 'error' => Api::REFRESH_TOKEN_INVALID],
             'account_gates' => ['نظيرُ ApiAuth/الويب: موقوف/منتهٍ/مقفول/حصرُ عناوين/قفلُ طوارئ — بعد إثبات الاعتماد وحدَه (لا أوراكل تعداد)'],
-            'mfa' => ['methods' => ['totp', 'recovery'], 'note' => 'recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)', 'code' => Api::MFA_REQUIRED],
+            'mfa' => ['methods' => ['totp', 'recovery'], 'reasons' => ['code_required' => 'صحّت كلمةُ المرور ويُطلب الرمز', 'code_invalid' => 'الرمزُ خاطئٌ والتحدّي باقٍ', 'challenge_expired' => 'انتهى التحدّي أو استُعمل: يُعاد تسجيلُ الدخول'], 'note' => 'recovery رمزُ استردادٍ يُرسل في الخانة نفسها `code`، ويُعلن في details.methods لمن بقي له رمز. وwebauthn غيرُ مُعلَنٍ حتى يُبنى دورانُه للجوال (لا قدرةٌ مُختلَقة · F10)', 'code' => Api::MFA_REQUIRED],
             'step_up' => ['bound_to' => 'user+mobile_session+purpose+expiry', 'methods' => ['totp', 'password'], 'code' => Api::STEP_UP_REQUIRED],
             'biometrics' => 'جانبُ التطبيق فقط — الخادمُ لا يستقبل قوالبَ حيويّة قط',
         ];

@@ -6,12 +6,14 @@ use App\Http\Controllers\Web\ModuleController;
 use App\Models\AiDeployment;
 use App\Models\AiRun;
 use App\Models\AiRunStep;
+use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Ai\Proposals\ProposalService;
 use App\Support\Platform\Redactor;
 use App\Support\Platform\TwoPeople;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** **العملُ مهمّةٌ على اللوحة نفسها:** تُسند إلى موظفٍ رقميّ، ويكتب مسودة، ويقبلها إنسانٌ أو يعيدها بسبب */
@@ -31,14 +33,67 @@ final class Orders
 
     public const WHY_DELETED = 'حُذفت المهمة';
 
+    private const NOT_YOURS = 'مسؤول المهمة ليس لك أن تغيّره';
+
     /** بعدها يُنجزها إنسان: إعادةٌ سادسةٌ كلفةٌ بلا فائدة */
     public const MAX_ROUNDS = 5;
+
+    /** ما يُكتب في الإسناد بأسمائه، وما يُقال حين لا يصحّ — للويب والجوال */
+    public const NAMES = ['title' => 'المطلوب', 'what' => 'التفصيل', 'due' => 'الموعد', 'task' => 'المهمة', 'project' => 'المشروع'];
+
+    public const SAYS = ['project.required' => 'اختر المشروع', 'project.in' => 'المشروع خارج ما تراه في هذه الشركة', 'due.date_format' => 'اكتب الموعد تاريخاً مثل 2026-12-31', 'task.uuid' => 'اختر المهمة من القائمة'];
+
+    /** @param bool $new مهمّةٌ جديدة، لا قائمةٌ تُسلَّم إليه @return array<string, list<mixed>> */
+    public static function rules(User $u, AiDeployment $d, bool $new): array
+    {
+        return ['title' => ['nullable', 'string', 'max:300'], 'what' => ['nullable', 'string', 'max:4000'], 'due' => ['nullable', 'date_format:Y-m-d'], 'task' => ['nullable', 'uuid'],
+            'project' => [Rule::requiredIf($new && self::needsProject()), 'nullable', Rule::in(array_keys(self::projects($u, $d)))]];
+    }
+
+    /** أتطلب المهمّةُ مشروعاً؟ من سجلّ الوحدة لا من هنا */
+    public static function needsProject(): bool
+    {
+        return (bool) (collect((array) (hub_mod('tasks')['fields'] ?? []))->firstWhere('key', 'projectId')['required'] ?? false);
+    }
+
+    /** مشاريعُ شركته ممّا يعرضه نموذجُ المهمّة لهذا القارئ @return array<string, string> */
+    public static function projects(User $u, AiDeployment $d): array
+    {
+        $mine = Project::query()->where('company_id', $d->company_id)->pluck('id')->flip();
+
+        return array_filter(hub_ref_options_scoped('projects', null, $u), fn ($id) => isset($mine[$id]), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** ما أُرسل بعد `rules`: مهمّةٌ قائمةٌ تُسلَّم إليه، أو جديدةٌ تُكتب له @param array<string, mixed> $in @return array{ok:bool, why?:string, task?:Task} */
+    public static function place(User $u, AiDeployment $d, array $in): array
+    {
+        if (filled($in['task'] ?? null)) return self::hand($u, $d, (string) $in['task']);
+
+        return self::give($u, $d, (string) ($in['title'] ?? ''), (string) ($in['what'] ?? ''), $in['due'] ?? null, $in['project'] ?? null);
+    }
+
+    /** أله أن يُسند إليه عملاً؟ null = نعم، ويبقى أن يصحّ الآن */
+    public static function mayNotGive(User $u, AiDeployment $d, bool $new = true): ?string
+    {
+        if (! TwoPeople::isPerson($u) || ! Door::runs($u, $d)) return 'يُسند إليه الشخص المسؤول عنه أو من يدير مركز الذكاء';
+        if (! hub_can($u, 'tasks', $new ? 'a' : 'e') || hub_needs_approval($u, 'tasks', $new ? 'a' : 'e')) return 'لا تملك ' . ($new ? 'إنشاء' : 'تعديل') . ' المهام مباشرة';
+
+        return self::mayNotAssign($u);
+    }
+
+    /**
+     * الإسنادُ كتابةٌ لحقل «المسؤول» في المهمّة: من حُجب عنه أو له قراءتُه فقط لا يُسند. ويُقال له الشيءُ نفسُه أيّاً كانت
+     * المهمّةُ وقبل أن تُقرأ، فلا يعرف من الردّ بيد من هي. null = له ذلك. والسحبُ إيقافٌ لا إسناد (`mayNotTake`)
+     */
+    public static function mayNotAssign(User $u): ?string
+    {
+        return hub_field_mode($u, 'tasks', 'assigneeId') === '' ? null : self::NOT_YOURS;
+    }
 
     /** لماذا لا يُسند إليه هذا الشخصُ عملاً الآن؟ null = يُسند */
     public static function cannotGive(User $u, AiDeployment $d, bool $new = true): ?string
     {
-        if (! TwoPeople::isPerson($u) || ! Door::runs($u, $d)) return 'يُسند إليه الشخص المسؤول عنه أو من يدير مركز الذكاء';
-        if (! hub_can($u, 'tasks', $new ? 'a' : 'e') || hub_needs_approval($u, 'tasks', $new ? 'a' : 'e')) return 'لا تملك ' . ($new ? 'إنشاء' : 'تعديل') . ' المهام مباشرة';
+        if (($no = self::mayNotGive($u, $d, $new)) !== null) return $no;
         $j = Judge::of($d->id, Acts::DRAFT);
 
         return $j->ok() ? null : $j->why;
@@ -65,10 +120,13 @@ final class Orders
     /** من يأخذ هذه المهمّةَ الآن بيد هذا القارئ @return array<string, string> */
     public static function whoCanTake(User $u, Task $t): array
     {
-        if (filled($t->assignee_id) || filled($t->assignee_deployment_id) || $t->private || blank($t->company_id) || hub_is_closed($t->status)) return [];
+        if (self::mayNotAssign($u) !== null || filled($t->assignee_id) || filled($t->assignee_deployment_id) || $t->private || blank($t->company_id) || hub_is_closed($t->status)) return [];
 
-        return AiDeployment::query()->where('company_id', $t->company_id)->where('state', 'active')->oldest('created_at')->oldest('id')->get()
-            ->filter(fn (AiDeployment $d) => self::cannotGive($u, $d, false) === null)->mapWithKeys(fn (AiDeployment $d) => [$d->id => $d->name . '، ' . Roles::title($d->role_key)])->all();
+        $mine = AiDeployment::query()->where('company_id', $t->company_id)->where('state', 'active')->oldest('created_at')->oldest('id')->get()
+            ->filter(fn (AiDeployment $d) => self::mayNotGive($u, $d, false) === null);
+        $now = Judge::many($mine->pluck('id')->all(), Acts::DRAFT);
+
+        return $mine->filter(fn (AiDeployment $d) => $now[$d->id]->ok())->mapWithKeys(fn (AiDeployment $d) => [$d->id => $d->name . '، ' . Roles::title($d->role_key)])->all();
     }
 
     /** مهمّةٌ قائمةٌ على اللوحة بلا مسؤول @return array{ok:bool, why?:string} */
@@ -103,14 +161,44 @@ final class Orders
             'came_from' => 'person', 'asked_by' => $by->id, 'state' => 'queued', 'note' => $note]);
     }
 
+    /**
+     * أله أن يسحب هذه المهمّة؟ null = نعم. والمسؤولُ حقلٌ فيها: من ليس له أن يغيّره لا يغيّره من هنا، ويُقال له الشيءُ نفسُه
+     * بيد من كانت، فلا يعرف من الردّ ما حُجب عنه. ومن يُسأل عن هذا الموظف يعرف عملَه.
+     */
+    public static function mayNotTake(User $u, Task $t): ?string
+    {
+        if (! TwoPeople::isPerson($u) || ! hub_can($u, 'tasks', 'e') || hub_needs_approval($u, 'tasks', 'e')) return 'لا تملك تعديل المهام مباشرة';
+        $d = self::holder($t);
+
+        return $d !== null && Door::runs($u, $d) ? null : self::mayNotAssign($u);
+    }
+
+    /** الموظفُ الرقميُّ الذي بيده المهمّةُ الآن */
+    private static function holder(Task $t): ?AiDeployment
+    {
+        $id = $t->getAttribute('assignee_deployment_id');
+
+        return blank($id) ? null : AiDeployment::query()->find($id);
+    }
+
+    /** لماذا لا يسحبها الآن؟ null = يسحبها */
+    public static function cannotTake(User $u, Task $t): ?string
+    {
+        return self::mayNotTake($u, $t) ?? match (true) {
+            self::holder($t) === null => 'المهمة ليست بيد موظف رقمي',
+            hub_is_closed($t->status) => 'المهمة مغلقة',
+            default => null,
+        };
+    }
+
     /** تعود المهمّةُ إلى البشر، وينتهي ما بدأه فيها قبل خطوته التالية @return array{ok:bool, why?:string} */
     public static function take(User $u, string $taskId): array
     {
         return DB::transaction(function () use ($u, $taskId) {
             $t = Drafts::task($u, $taskId) === null ? null : Task::query()->whereKey($taskId)->tap(fn ($q) => $q->lockForUpdate())->first();
-            $d = $t?->assignee_deployment_id === null ? null : AiDeployment::query()->find($t->assignee_deployment_id);
-            if ($t === null || $d === null) return ['ok' => false, 'why' => 'المهمة ليست بيد موظف رقمي'];
-            if (! TwoPeople::isPerson($u) || ! hub_can($u, 'tasks', 'e') || hub_needs_approval($u, 'tasks', 'e')) return ['ok' => false, 'why' => 'لا تملك تعديل المهام مباشرة'];
+            $no = $t === null ? 'المهمة ليست بيد موظف رقمي' : self::cannotTake($u, $t);
+            $d = $t === null ? null : self::holder($t);
+            if ($no !== null || $t === null || $d === null) return ['ok' => false, 'why' => $no];
             $t->forceFill(['assignee_deployment_id' => null])->save();
             foreach (AiRun::query()->where('task_id', $t->id)->tap(fn ($q) => $q->whereIn('state', AiRun::OPEN))->oldest('id')->tap(fn ($q) => $q->lockForUpdate())->get() as $r) self::close($r, 'سُحبت المهمة منه');
             hub_audit(self::AUDIT_TAKE, 'tasks', $taskId, $t->title, ['before' => ['assignee_deployment_id' => $d->id, 'name' => $d->name]]);
@@ -152,11 +240,17 @@ final class Orders
         return $gone->count();
     }
 
+    /** أله أن يعيد تشغيل ما توقّف؟ null = نعم */
+    public static function mayNotRestart(User $u, AiRun $r): ?string
+    {
+        return $r->deployment !== null && TwoPeople::isPerson($u) && Door::runs($u, $r->deployment) ? null : 'يعيد تشغيله الشخص المسؤول عنه أو من يدير مركز الذكاء';
+    }
+
     /** ما تعذّر يُعاد إلى الصفّ بقرار إنسان: يُكمل من حيث وقف، والنداءُ الذي لم يُعرف ردُّه يُنادى من جديد بكلفةٍ جديدة @return array{ok:bool, why?:string} */
     public static function again(User $u, AiRun $r): array
     {
         $d = $r->deployment;
-        if ($d === null || ! TwoPeople::isPerson($u) || ! Door::runs($u, $d)) return ['ok' => false, 'why' => 'يعيد تشغيله الشخص المسؤول عنه أو من يدير مركز الذكاء'];
+        if ($d === null || ($no = self::mayNotRestart($u, $r)) !== null) return ['ok' => false, 'why' => $no ?? 'لم يعد هذا الموظف الرقمي موجوداً'];
         $j = Judge::of($d->id, Acts::DRAFT);
         if (! $j->ok() && ! $j->pauses()) return ['ok' => false, 'why' => $j->why];
         // قراءةٌ لم تجد رقماً تُعاد من أوّلها، وما قُرئ أمسِ لا يُكتب منه اليوم
@@ -167,7 +261,7 @@ final class Orders
             return true;
         });
         if (! $won) return ['ok' => false, 'why' => 'هذا العمل ليس متوقفاً'];
-        hub_audit(self::AUDIT_AGAIN, 'tasks', $r->task_id, $d->name, ['after' => ['run' => $r->id]]);
+        hub_audit(self::AUDIT_AGAIN, 'tasks', $r->task_id, Task::withTrashed()->whereKey($r->task_id)->value('title'), ['after' => ['run' => $r->id, 'name' => $d->name]]);
 
         return ['ok' => true];
     }

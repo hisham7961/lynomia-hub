@@ -3337,8 +3337,9 @@ if (! function_exists('hub_notification_text')) {
      * مصفوفةٍ محمَّلة): وحدةٌ مسجَّلةٌ لم يعد يملك رؤيتَها ⇒ قناعٌ عامٌّ بلا اسمِ سجلّ.
      * إشعارٌ بلا وحدةٍ (نظاميّ/شخصيّ) يمرّ كما هو، والنطاقُ الدقيقُ يبقى عند بابِ
      * الوجهةِ نفسِها (`go`/الوحدة تصدّ ٤٠٤/٤٠٣ كالمعتاد).
+     * ولقائمةٍ من الإشعارات `$once` = `NotificationLink::together($items)`: ما وراءها يُسأل عنه مرّةً لا لكلِّ سطر.
      */
-    function hub_notification_text($user, $n): string
+    function hub_notification_text($user, $n, \App\Support\Platform\Once $once = new \App\Support\Platform\Once): string
     {
         $module = is_array($n) ? ($n['module'] ?? null) : ($n->module ?? null);
         $text   = (string) (is_array($n) ? ($n['text'] ?? '') : ($n->text ?? ''));
@@ -3347,7 +3348,7 @@ if (! function_exists('hub_notification_text')) {
             return '🔒 إشعارٌ عن سجلٍّ في وحدةٍ لم تعد تملك رؤيتَها';
         }
 
-        if (\App\Support\Collaboration\NotificationLink::withheld($user, $n)) return '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها';
+        if (\App\Support\Collaboration\NotificationLink::withheld($user, $n, $once)) return '🔒 إشعارٌ عن أرقامٍ لم تعد تملك رؤيتَها';
 
         return \App\Support\Platform\Modules\FieldMask::note($module, is_array($n) ? ($n['kind'] ?? null) : ($n->kind ?? null), $text, $user);
     }

@@ -67,7 +67,7 @@ Authorization: Bearer <access_token>
 
 | الكود | HTTP | متى |
 |---|---|---|
-| `MFA_REQUIRED` | 401 | login يتطلّب خطوةً ثانية — `challenge_id`+`methods` في `details` |
+| `MFA_REQUIRED` | 401 | الدخولُ يلزمه رمز، أو لم يُقبل الرمز. السببُ في `details.reason`: ‏`code_required` من `login` (ومعه `challenge_id` و`methods` و`expires_at`)، و`code_invalid` من `mfa/verify` (التحدّي باقٍ، يُعاد الرمز)، و`challenge_expired` (يُعاد الدخول من أوّله). ومن لا يجد `reason` يبقى على `code` |
 | `REFRESH_TOKEN_INVALID` | 401 | رمزُ تحديثٍ غيرُ صالحٍ/منتهٍ/أُعيد استعمالُه |
 | `SESSION_REVOKED` | 401 | الجلسةُ أُبطلت (خروجٌ/إلغاءٌ عن بُعد) |
 | `APP_UPDATE_REQUIRED` | 426 | إصدارُ التطبيق دون الحدِّ الأدنى (`Api::codeFor(426)` `:179`) |
