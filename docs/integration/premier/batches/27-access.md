@@ -100,7 +100,20 @@
 
 ## الاختبارات
 
-@@TESTS@@
+| الملفّ | العدد |
+|---|---|
+| `Platform/CompanyPermissionsTest`، `CompanyPermissionDeskTest`، `CompanyPermissionButtonsTest` | 27، 12، 1 |
+| `Law/LawInOneCompanyTest` | 4 |
+| `Platform/OneCompanyAtATimeTest`، `CompanyReachTest` | 12، 9 |
+| `Platform/AccountRecoveryTest`، `SsoSignInTest` | 9، 14 |
+| `Platform/AccessAfterABackupTest` | 7 |
+
+| المحرّك | ما شُغّل | النتيجة |
+|---|---|---|
+| SQLite | 2698 اختباراً: `Platform` و`Law` والصلاحيات والموافقات والجوال والواجهة البرمجية و`HiddenFields` والحرّاس والنسخ و`DeployWithoutMigrate` | سقط ثلاثةٌ لأن تهيئتَها تعرف القديم (أدناه)، وعُدّلت فنجحت |
+| MariaDB | `Platform` كاملاً (428)، ومعه القانونُ في شركةٍ وتبديلُ المفتاح والأدوار و`DeployWithoutMigrate` (41) | نجحت |
+
+الحزمةُ كاملةً لم تُشغَّل على هذا الفرع. و`phpstan` بلا بندٍ جديد.
 
 عُدّل من القائم، ولم يُحذف تأكيد:
 - `CompanyGrantsTest`: حسابٌ من ملفّ الموظف يبدأ بشركة ملفّه (D-012).
@@ -116,7 +129,7 @@
 ## ما ينتظر قرارَ المالك
 
 1. أيُردّ مديرٌ محصورٌ بمشاريعه حين يفتح شركةً لغيره؟ نقترح نعم.
-2. تشغيلُ `security.recovery_two`. ومن يدير الإعدادات يطفئه بعد تأكيد هويّته: أيُقصر على المالك؟
+2. تشغيلُ `security.recovery_two`. الإعداداتُ للمالك وحده، فهو وحدَه من يطفئه، وشاشةُ الحفظ العاديّة لا تسأل فيها «من أنت» كما في سائر الإعدادات.
 3. المزوّدُ واعتماداتُه، ومن يربط أوّلاً.
 4. أيُّ الأدوار تُسحب منه «يجمع بين الشركات».
 5. من يُؤكَّد ومن يُحصر في «من يرى كل الشركات».
