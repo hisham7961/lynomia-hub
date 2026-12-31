@@ -49,7 +49,9 @@ class CompanyBooksController extends Controller
     /** حساباتُ المصروف بلاطاً، من سطور القائمة نفسِها @param array<string, mixed> $s @return array<string, mixed>|null */
     private static function tiles(array $s): ?array
     {
-        return Tiles::of(array_map(fn (array $l) => ['key' => $l['key'], 'label' => $l['label'], 'value' => $l['amounts']['amount'] ?? '0', 'open' => $l['open']], array_values(array_filter($s['lines'], fn (array $l) => $l['level'] === 'account'))));
+        $rows = array_map(fn (array $l) => ['key' => $l['key'], 'label' => $l['label'], 'value' => $l['amounts']['amount'] ?? null, 'open' => $l['open']], array_values(array_filter($s['lines'], fn (array $l) => $l['level'] === 'account')));
+
+        return in_array(null, array_column($rows, 'value'), true) ? null : Tiles::of($rows);   // حسابٌ مجهولٌ مبلغُه: لا «مجموعَ» يُقسم
     }
 
     public function aging(Request $r)

@@ -96,66 +96,83 @@ final class OrderMargins
     private const LOSERS = 10;
 
     /**
-     * الأصنافُ بمبيعها وهامشها بعملة الشركة، من البنود التي قرأها `read` نفسُها. وبندٌ بلا تكلفةٍ يجعل صنفَه بلا هامش.
+     * الأصنافُ بمبيعها وهامشها بعملةٍ واحدة (عملةُ الشركة، أو `$currency` ممّا في `sums`): محورٌ واحدٌ لا يحمل عملتين. و`loose` بنودٌ بلا صنفٍ في أودو.
+     * من البنود التي قرأها `read` نفسُها. وبندٌ بلا تكلفةٍ يجعل صنفَه بلا هامش.
      *
      * @param  array<string, mixed>  $read  ناتجُ `read` لهذا القارئ وهذه الشركة
-     * @return array{currency: string, items: list<array{key: string, name: string, revenue: string, cost: ?string, margin: ?string, pct: ?string, loss: bool, missing: int}>, more: int, losing: int}|null  `losing` ممّا لم يُذكر
+     * @return array{currency: string, items: list<array{key: string, name: string, revenue: string, cost: ?string, margin: ?string, pct: ?string, loss: bool, missing: int}>, more: int, losing: int, loose: int}|null  `losing` ممّا لم يُذكر
      */
-    public static function products(User $u, string $companyId, array $read): ?array
+    public static function products(User $u, string $companyId, array $read, ?string $currency = null): ?array
     {
-        if (($all = self::grouped($u, $companyId, $read)) === null) return null;
-        $currency = (string) $read['currency'];
+        $there = array_column($read['sums'], 'currency');
+        $currency = (string) (array_values(array_intersect([$currency, $read['currency'], ...$there], $there))[0] ?? $read['currency']);
+        if (($all = self::grouped($u, $companyId, $read, $currency)) === null) return null;
         $rows = $all()->orderByDesc('p.revenue')->orderBy('p.connection_id')->orderBy('p.product_odoo_id')->limit(self::PRODUCTS)->get();
         $id = fn (\stdClass $r) => "p:{$r->connection_id}:{$r->product_odoo_id}";
         $have = $rows->keyBy($id);
-        $losing = self::losing($all())->limit(self::PRODUCTS + self::LOSERS)->get()
+        $losing = self::losing($all(), $currency)->limit(self::PRODUCTS + self::LOSERS)->get()
             ->reject(fn (\stdClass $r) => $have->has($id($r)))->take(self::LOSERS);
         $rows = $rows->concat($losing)->values();
         $n = $all()->selectRaw('count(*) as products, coalesce(sum(case when p.missing = 0 and p.cost > p.revenue then 1 else 0 end), 0) as losing')->sole();
-        $items = self::items($rows, $currency);
+        $items = self::items($rows);
 
-        return ['currency' => $currency, 'more' => max(0, (int) $n->products - count($items)), 'losing' => max(0, (int) $n->losing - count(array_filter($items, fn (array $x) => $x['loss']))), 'items' => $items];
+        return ['currency' => $currency, 'more' => max(0, (int) $n->products - count($items)), 'losing' => max(0, (int) $n->losing - count(array_filter($items, fn (array $x) => $x['loss']))), 'items' => $items,
+            'loose' => self::loose($u, $companyId, $read, $currency)];
     }
 
     /**
-     * كلُّ الأصناف التي بيعت بأقلَّ من تكلفتها، الأشدُّ خسارةً أوّلاً.
+     * كلُّ الأصناف التي بيعت بأقلَّ من تكلفتها **بكلِّ عملة**: عملةُ الشركة أوّلاً ثمّ غيرُها، والأشدُّ خسارةً أوّلاً في كلٍّ منها. لا يُجمع صنفٌ بعملتين.
      *
      * @param  array<string, mixed>  $read
-     * @return array{items: list<array<string, mixed>>, count: int}
+     * @return array{items: list<array<string, mixed>>, count: int, loose: int}
      */
     public static function losers(User $u, string $companyId, array $read, int $page = 1, int $per = 50): array
     {
-        if (($all = self::grouped($u, $companyId, $read)) === null) return ['items' => [], 'count' => 0];
+        if (($all = self::grouped($u, $companyId, $read)) === null) return ['items' => [], 'count' => 0, 'loose' => 0];
 
-        return ['items' => self::items(self::losing($all())->forPage($page, $per)->get(), (string) $read['currency']), 'count' => self::losing($all())->count()];
+        return ['items' => self::items(self::losing($all(), (string) $read['currency'])->forPage($page, $per)->get()), 'count' => self::losing($all(), (string) $read['currency'])->count(),
+            'loose' => self::loose($u, $companyId, $read)];
     }
 
-    /** صنفٌ في كلِّ صفّ، بعملة الشركة @param array<string, mixed> $read @return (\Closure(): Builder)|null */
-    private static function grouped(User $u, string $companyId, array $read): ?\Closure
+    /** صنفٌ بعملةٍ في كلِّ صفّ. و`$currency` لعملةٍ وحدَها @param array<string, mixed> $read @return (\Closure(): Builder)|null */
+    private static function grouped(User $u, string $companyId, array $read, ?string $currency = null): ?\Closure
     {
         if ($read['state'] !== 'ok' || $read['sums'] === [] || self::companyIds($u, [$companyId]) === []) return null;
-        $range = DateRange::of($read['period']['from'], $read['period']['to'], 'days');
-        $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), MirrorScope::sources($u, [$companyId]), (string) $read['currency'], new CurrencyConverter(new HubExchangeRates()));
 
-        return fn (): Builder => DB::query()->fromSub(self::measured($facts->joinLines($facts->documents($range))->where('d.currency_code', (string) $read['currency'])->whereNotNull('l.product_odoo_id')
-            ->groupBy('d.connection_id', 'l.product_odoo_id')->selectRaw('d.connection_id, l.product_odoo_id')), 'p');
+        return fn (): Builder => DB::query()->fromSub(self::measured(self::lines($u, $companyId, $read, $currency)->whereNotNull('l.product_odoo_id')
+            ->groupBy('d.connection_id', 'l.product_odoo_id', 'd.currency_code')->selectRaw('d.connection_id, l.product_odoo_id, d.currency_code as currency')), 'p');
     }
 
-    private static function losing(Builder $products): Builder
+    /** بنودُ الفترة التي قرأها `read` @param array<string, mixed> $read */
+    private static function lines(User $u, string $companyId, array $read, ?string $currency): Builder
     {
-        return $products->where('p.missing', 0)->whereColumn('p.cost', '>', 'p.revenue')->orderByRaw('p.cost - p.revenue desc')->orderBy('p.connection_id')->orderBy('p.product_odoo_id');
+        $facts = new SalesFacts(MetricRegistry::get(MetricRegistry::CONFIRMED), MirrorScope::sources($u, [$companyId]), (string) $read['currency'], new CurrencyConverter(new HubExchangeRates()));
+        $q = $facts->joinLines($facts->documents(DateRange::of($read['period']['from'], $read['period']['to'], 'days')));
+
+        return $currency === null ? $q : $q->where('d.currency_code', $currency);
     }
 
-    /** @param Collection<int, \stdClass> $rows @return list<array{key: string, name: string, revenue: string, missing: int, cost: ?string, margin: ?string, pct: ?string, loss: bool}> */
-    private static function items(Collection $rows, string $currency): array
+    /** بنودُ بضاعةٍ لم يُكتب صنفُها: لا تُنسب إلى صنف، فلا يُسكت عنها @param array<string, mixed> $read */
+    private static function loose(User $u, string $companyId, array $read, ?string $currency = null): int
+    {
+        return self::lines($u, $companyId, $read, $currency)->whereNull('l.product_odoo_id')->whereRaw(self::GOODS)->count();
+    }
+
+    private static function losing(Builder $products, string $first): Builder
+    {
+        return $products->where('p.missing', 0)->whereColumn('p.cost', '>', 'p.revenue')->orderByRaw('case when p.currency = ? then 0 else 1 end', [$first])->orderBy('p.currency')->orderByRaw('p.cost - p.revenue desc')->orderBy('p.connection_id')->orderBy('p.product_odoo_id');
+    }
+
+    /** @param Collection<int, \stdClass> $rows @return list<array{key: string, name: string, revenue: string, missing: int, cost: ?string, margin: ?string, pct: ?string, loss: bool, currency: string}> */
+    private static function items(Collection $rows): array
     {
         $id = fn (\stdClass $r) => "p:{$r->connection_id}:{$r->product_odoo_id}";
         $names = DB::table('odoo_products')->whereIn('connection_id', $rows->pluck('connection_id')->unique()->all())->whereIn('odoo_id', $rows->pluck('product_odoo_id')->unique()->all())
             ->get(['connection_id', 'odoo_id', 'name'])->mapWithKeys(fn (\stdClass $p) => ["p:{$p->connection_id}:{$p->odoo_id}" => (string) $p->name]);
 
         return array_values($rows->map(fn (\stdClass $r) => ['key' => $id($r), 'name' => $names[$id($r)] ?? 'صنفٌ رقمُه ' . $r->product_odoo_id,
-            'revenue' => self::text(SalesFacts::exact($r->revenue), $currency), 'missing' => (int) $r->missing]
-            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $currency, (int) $r->missing === 0))->all());
+            'currency' => (string) $r->currency, 'revenue' => self::text(SalesFacts::exact($r->revenue), $r->currency), 'missing' => (int) $r->missing]
+            + self::margin(SalesFacts::exact($r->revenue), SalesFacts::exact($r->cost), $r->currency, (int) $r->missing === 0))->all());
     }
 
     /** أمرٌ في كلِّ صفّ: مبيعُه، وتكلفةُ ما عُرفت تكلفتُه، وعددُ بنوده بلا تكلفة */
@@ -166,10 +183,13 @@ final class OrderMargins
             ->selectRaw('d.id, d.odoo_id, d.name, d.order_day as day, d.currency_code as currency, d.connection_id, d.partner_odoo_id, d.odoo_company_id, count(*) as line_count, max(case when l.unit_cost is null then 0 else 1 end) as said'));
     }
 
+    /** بندُ بضاعة: لا خصمٌ مكتوبٌ بنداً ولا كميّةٌ صفر */
+    private const GOODS = '(l.quantity <> 0 and not (l.price_subtotal < 0 and l.quantity > 0))';
+
     /** مبيعُ المجموعة وتكلفتُها وعددُ بنودها بلا تكلفة: قاعدةٌ واحدةٌ للأمر وللصنف */
     private static function measured(Builder $q): Builder
     {
-        $goods = '(l.quantity <> 0 and not (l.price_subtotal < 0 and l.quantity > 0))';
+        $goods = self::GOODS;
         $money = fn (string $x) => SalesFacts::summable($x);
 
         return $q->selectRaw("sum({$money('l.price_subtotal')}) as revenue, sum(case when {$goods} then {$money('round(l.quantity * coalesce(l.unit_cost, 0), 6)')} else 0 end) as cost, "

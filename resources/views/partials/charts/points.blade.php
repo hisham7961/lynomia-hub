@@ -1,4 +1,4 @@
-{{-- رقمان لكلِّ صنف (`Charts\Points`). $c · $question · $cur · $fig(مبلغ) · $url(مفتاحُ الصنف) · $items كلُّ ما قُرئ · $more ما لم يُذكر، منه $losing خسر · $every رابطُ كلِّ ما خسر --}}
+{{-- رقمان لكلِّ صنف (`Charts\Points`). $c · $question · $cur · $fig(مبلغ) · $url(مفتاحُ الصنف) · $items كلُّ ما قُرئ · $more ما لم يُذكر، منه $losing خسر · $every رابطُ كلِّ ما خسر · $loose بنودٌ بلا صنف --}}
 <section class="sl-why" aria-labelledby="ch-points"><h3 id="ch-points">{{ $question }}</h3>
     <p class="ch-dkey"><span><i class="pt"></i> بقي منه</span><span><i class="pt loss"></i> بيع بأقلَّ من تكلفته</span></p>
     <div class="ch-points"><p class="up" aria-hidden="true">الهامش من المبيع</p>
@@ -14,5 +14,6 @@
     @if ($c['off'])<p class="sl-note bad">خسارتُه تجاوزت مبيعَه فلم يسعه الرسم: {{ implode('، ', array_map(fn ($x) => $x['name'] . ' (' . $x['pct'] . '%)', $c['off'])) }}.</p>@endif
     <details class="sl-table"><summary>الأصناف جدولاً</summary><div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">الصنف</th><th scope="col">المبيع ({{ $cur }})</th><th scope="col">التكلفة</th><th scope="col">الهامش</th><th scope="col">من المبيع</th></tr></thead>
         <tbody>@foreach ($items as $x)<tr><th scope="row"><a href="{{ $url($x['key']) }}">{{ $x['name'] }}</a></th><td class="mono"><bdi dir="ltr">{{ $fig($x['revenue']) }}</bdi></td>@if ($x['margin'] === null)<td colspan="3">غير معلوم: {{ \App\Support\Platform\Counted::of($x['missing'], 'entry_line') }} بلا تكلفة</td>@else<td class="mono"><bdi dir="ltr">{{ $fig($x['cost']) }}</bdi></td><td class="mono"><bdi dir="ltr">{{ $fig($x['margin']) }}</bdi></td><td class="mono"><bdi dir="ltr">{{ $x['pct'] === null ? 'بلا نسبة' : $x['pct'] . '%' }}</bdi></td>@endif</tr>@endforeach</tbody></table></div></details>
-    @if ($more)<p class="sub">هنا الأكثرُ مبيعاً{{ $losing ? '، وأشدُّ ما خسر من سواها' : ' وكلُّ ما خسر' }}. وما لم يُذكر من الأصناف: {{ $more }}@if ($losing)، منها {{ $losing }} بيع بأقلَّ من تكلفته: <a href="{{ $every }}">كلُّ ما خسر</a>@endif.</p>@endif
+    @if ($loose)<p class="sub">وليس هنا {{ \App\Support\Platform\Counted::of($loose, 'entry_line') }} بلا صنفٍ في أودو.</p>@endif
+    @if ($more)<p class="sub">هنا الأكثرُ مبيعاً{{ $losing ? '، وأشدُّ ما خسر من سواها' : ' وكلُّ ما خسر ممّا عُرفت تكلفتُه' }}. وما لم يُذكر من الأصناف: {{ $more }}@if ($losing)، منها {{ $losing }} بيع بأقلَّ من تكلفته: <a href="{{ $every }}">كلُّ ما خسر</a>@endif.</p>@endif
 </section>

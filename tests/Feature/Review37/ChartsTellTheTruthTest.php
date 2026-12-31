@@ -140,4 +140,59 @@ class ChartsTellTheTruthTest extends BooksCase
         $end = substr($html, (int) strpos($html, 'أيُّ الأوامر'));
         $this->assertStringContainsString('خاسرٌ بالدولار', $end, trim(preg_replace('/\s+/u', ' ', strip_tags(substr($end, 0, 2500)))));
     }
+
+    /** @return array{0: string, 1: string} الصفحةُ كلُّها، وما تحت الألسنة نصّاً */
+    private function tab(string $more): array
+    {
+        $html = (string) $this->actingAs($this->reader([$this->co->id], self::SEES))->get("/pricing?view=orders&company={$this->co->id}&{$more}")->assertOk()->getContent();
+
+        return [$html, trim((string) preg_replace('/\s+/u', ' ', strip_tags(substr($html, (int) strpos($html, 'أيُّ الأوامر')))))];
+    }
+
+    public function test_losers_of_two_currencies_stand_apart_each_in_its_own(): void
+    {
+        $this->sold([[1, 'خاسرٌ في كليهما', '10', '40'], [2, 'رابح', '100', '40']]);
+        $this->order('2026-05-11', [[1, '50', ['quantity' => '1', 'unit_cost' => '90']]], ['currency_code' => 'USD']);
+        [, $said] = $this->tab('show=items&period=last_month');
+        $this->assertSame(2, substr_count($said, 'خاسرٌ في كليهما'));
+        $this->assertMatchesRegularExpression('/−30\.000 د\.ك.*−40\.00 USD/u', $said, 'عملةُ الشركة أوّلاً، وكلٌّ بمنازله');
+        $this->assertStringNotContainsString('70.', $said);
+    }
+
+    public function test_the_picture_of_one_currency_leads_to_the_others(): void
+    {
+        $this->sold([[1, 'أ', '100', '40'], [2, 'ب', '70', '20'], [3, 'ج', '30', '10'], [4, 'د', '1', '0.5']]);
+        foreach ([1, 2, 4] as $i) $this->order('2026-05-11', [[$i, "{$i}00", ['quantity' => '1', 'unit_cost' => '90']]], ['currency_code' => 'USD']);
+        [$html] = $this->tab('period=last_month');
+        $this->assertStringContainsString('الرسمُ بـد.ك وحدَها', $html);
+        $this->assertSame(1, preg_match('~<a href="([^"]+cur=USD)">USD \(3 أوامر\)</a>~u', $html, $to));
+        $usd = (string) $this->get(html_entity_decode($to[1]))->assertOk()->getContent();
+        $this->assertStringContainsString('الرسمُ بـUSD وحدَها', $usd);
+        $chart = substr($usd, (int) strpos($usd, 'ch-points'), (int) strpos($usd, 'الأصناف جدولاً') - (int) strpos($usd, 'ch-points'));
+        $this->assertStringContainsString('د: مبيعُه 400.00 USD', $chart);
+        $this->assertStringNotContainsString('د.ك', $chart);
+    }
+
+    public function test_no_loss_is_said_of_everything_only_when_everything_was_read(): void
+    {
+        $this->sold([[1, 'أ', '100', '40']]);
+        foreach (['loss', 'items'] as $show) $this->assertStringContainsString('بأقلَّ من تكلفته في هذه الفترة، بأيِّ عملة.', $this->tab("show={$show}&period=last_month")[1]);
+        $this->order('2026-05-12', [[1, '20', ['quantity' => '1', 'unit_cost' => '0']]], ['currency_code' => 'USD']);
+        $this->order('2026-05-13', [[null, '5', ['quantity' => '1', 'unit_cost' => '9']]]);
+        foreach (['loss', 'items'] as $show) {
+            $said = $this->tab("show={$show}&period=last_month")[1];
+            $this->assertStringContainsString('أمر واحد بلا تكلفةٍ كاملة', $said);
+            $this->assertStringNotContainsString('بأيِّ عملة', $said);
+        }
+        $this->assertStringContainsString('بند واحد بلا صنفٍ في أودو', $said);
+    }
+
+    public function test_days_not_read_are_not_days_without_a_loss(): void
+    {
+        $this->sold([[1, 'أ', '100', '40']]);
+        $this->synced($this->src, '2026-05-20 20:59:59');
+        $said = $this->tab('show=items&period=last_month')[1];
+        $this->assertStringContainsString('ما بعد 2026-05-19: لم يكتمل استيرادُه.', $said);
+        $this->assertStringNotContainsString('بأيِّ عملة', $said);
+    }
 }
