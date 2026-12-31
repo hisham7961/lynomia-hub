@@ -49,6 +49,7 @@ final class CompanyGrantDesk
         'client_account' => ['grant', 'حسابُ العميل تحدّه عضويّتُه لا الشركات'],
         'account_off' => ['grant', 'الحسابُ موقوف. فعّله أولاً.'],
         'no_company' => ['company_ids', 'اختر شركةً واحدةً على الأقل'],
+        'reaches_further' => ['grant', 'ترى أنت مشاريعَك وحدَها، وهو يرى في الشركة أكثرَ منها. يمنحه من يرى الشركةَ كلَّها.'],
         'company_unseen' => ['company_ids', 'شركةٌ غيرُ موجودة أو خارج نطاقك'],
         'has_it' => ['company_ids', 'هذه الشركة في قائمته الدائمة، فلا تحتاج موعداً'],
         'reason_short' => ['reason', 'اكتب السبب في عشرة أحرف على الأقل'],
@@ -88,7 +89,7 @@ final class CompanyGrantDesk
         $begins = $from !== null && $from->greaterThan($now) ? $from->copy()->startOfSecond() : $now;
         $reason = mb_substr(trim($reason), 0, 500);
 
-        $no = self::barred($by, $to) ?? self::badGrant($companies, $from, $begins, $until, $reason) ?? self::notToGive($by, $companies, $until);
+        $no = self::barred($by, $to) ?? self::reachesFurther($by, $to) ?? self::badGrant($companies, $from, $begins, $until, $reason) ?? self::notToGive($by, $companies, $until);
         if ($no !== null) return $no;
 
         $narrows = false;
@@ -151,7 +152,7 @@ final class CompanyGrantDesk
     public static function lift(User $by, User $of, string $reason): ?string
     {
         if ($no = self::barred($by, $of)) return $no;
-        if (hub_company_ids($by) !== null) return 'only_unlimited';
+        if (hub_company_ids($by) !== null || hub_scoped($by)) return 'only_unlimited';
         if (mb_strlen($reason = mb_substr(trim($reason), 0, 500)) < self::LEAST_REASON) return 'reason_short';
 
         $no = DB::transaction(function () use ($by, $of): ?string {
@@ -411,6 +412,12 @@ final class CompanyGrantDesk
             $needsActive && ($to->status !== User::STATUS_ACTIVE || $to->deleted_at !== null) => 'account_off',
             default => null,
         };
+    }
+
+    /** المقيَّدُ بمشاريعه لا يفتح شركةً لمن يراها كلَّها: يعطي ما لا يراه، كما يردّه نموذجُ المستخدم */
+    private static function reachesFurther(User $by, User $to): ?string
+    {
+        return hub_scoped($by) && ! hub_scoped($to) ? 'reaches_further' : null;
     }
 
     /** @param list<string> $companies */
