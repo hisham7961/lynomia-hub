@@ -5,6 +5,8 @@ namespace Tests\Feature\Connect\Files;
 use App\Models\AuditEntry;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectImportRow;
+use App\Support\Connect\Files\Ceiling;
+use App\Support\Connect\Files\FileRefused;
 use App\Support\Connect\Files\Takes;
 use App\Support\Fabric\Contracts\Taken;
 use App\Support\Fabric\Contracts\TakesFactsIn;
@@ -250,6 +252,15 @@ class StatementsAreTakenInOnceTest extends TestCase
 
         $import = $this->takeFile($import);
         self::assertSame([ConnectImport::STOPPED, 'broke_off', 0], [$import->state, $import->state_why, $import->rows()->count()]);
+    }
+
+    /** كلُّ كشفٍ يُقاس على ما يشاركه أيّامَه: ما كثر منها يُرفض كلُّه بسببه، ولا يُشغل به الخادمُ ولا يُقصّ */
+    #[Test]
+    public function a_file_of_very_many_statements_is_turned_down_whole(): void
+    {
+        $import = $this->bring($this->fileSource($this->ours), 'many.sta', str_repeat(self::mt940('2026-03-05', '5.000', '2026-03-05', '5.000', []), Ceiling::MOST_STATEMENTS + 1));
+
+        self::assertSame([ConnectImport::LET_GO, FileRefused::TOO_MANY_STATEMENTS, null], [$import->state, $import->state_why, $import->file_path]);
     }
 
     private static function ofx(string $account, string $from, string $to, string $rows): string

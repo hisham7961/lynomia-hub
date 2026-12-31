@@ -12,8 +12,11 @@ use LogicException;
  */
 final class Section
 {
-    /** لا بقيّةَ للكشف نفسِه بعد هذا */
-    public bool $isWhole;
+    /** لا بقيّةَ للكشف نفسِه بعد هذا. وnull حيث لم يقلها: رصيدُه الأخيرُ يقولها */
+    public ?bool $isWhole;
+
+    /** ولا شيءَ منه قبله. وnull كذلك: يقولها رصيدُه الأوّل */
+    public ?bool $isFirst;
 
     /** يذكر كلَّ ما في أيّامه، لا ما هو عنه وحدَه */
     private readonly bool $speaksForItsDays;
@@ -53,12 +56,14 @@ final class Section
         public ?string $currency,
         public readonly ?string $statement,
         public readonly ?string $madeAt,
-        bool $isWhole,
+        ?bool $isWhole,
         public ?string $from,
         public ?string $to,
         bool $isANotice = false,
+        ?bool $isFirst = true,
+        private readonly ?int $page = null,
     ) {
-        [$this->toldFrom, $this->toldTo, $this->isWhole, $this->speaksForItsDays] = [$from, $to, $isWhole, ! $isANotice];
+        [$this->toldFrom, $this->toldTo, $this->isWhole, $this->isFirst, $this->speaksForItsDays] = [$from, $to, $isWhole, $isFirst, ! $isANotice];
         $this->moved = BigDecimal::zero();
     }
 
@@ -73,13 +78,15 @@ final class Section
 
         if ($said['what'] === Said::BALANCE) {
             $this->currency ??= $said['currency'];
-            $this->isWhole = $this->isWhole && ($said['goes_on'] ?? false) === false;
             $is = ['amount' => (string) $said['amount'], 'on' => (string) $said['on']];
             if ($said['kind'] !== 'booked' || $said['when'] === 'interim') return;
 
+            $isInside = ($said['is_inside'] ?? false) === true;
             if ($said['when'] === 'opening') {
+                $this->isFirst = $isInside ? false : $this->isFirst ?? true;
                 $this->opening ??= $is;
             } else {
+                $this->isWhole = $isInside ? false : $this->isWhole ?? true;
                 $this->closing = $is;
                 // يبلغ الكشفُ يومَ رصيده الأخير ولو لم يتحرّك فيه شيء
                 if ($this->to === null || $this->to < $is['on']) $this->to = $is['on'];
@@ -128,18 +135,20 @@ final class Section
     }
 
     /**
-     * الأيّامُ التي لا يأتي فيها غيرُ ما ذكره. وnull حيث لا يقول ذلك: إشعارٌ بحركاتٍ مفردة، أو جزءٌ من كشف، أو كشفٌ لا
-     * يسمّي أيّامَه ولا رصيديه.
+     * أوّلُ الأيّام التي لا يأتي فيها غيرُ ما ذكره وآخرُها، هو أو بقيّةُ أوراقه ({@see OneAfterAnother}). وnull لما لا يقوله منهما:
+     * إشعارٌ بحركاتٍ مفردة، أو ورقةٌ من كشف، أو كشفٌ لا يسمّي أيّامَه ولا رصيديه.
      *
-     * @return array{string, string}|null
+     * @return array{?string, ?string}
      */
-    public function saysAllOf(): ?array
+    public function days(): array
     {
-        // الرصيدُ الذي يبدأ به كثيراً ما يكون رصيدَ مساءٍ قبله
-        $from = $this->toldFrom ?? ($this->opening === null || $this->movedOnItsFirst ? $this->opening['on'] ?? null : date('Y-m-d', (int) strtotime($this->opening['on'] . ' +1 day')));
-        $to = $this->toldTo ?? $this->closing['on'] ?? null;
+        if (! $this->speaksForItsDays) return [null, null];
 
-        return $this->isWhole && $this->speaksForItsDays && $from !== null && $to !== null && $from <= $to ? [$from, $to] : null;
+        [$opened, $to] = [$this->opening['on'] ?? null, $this->toldTo ?? $this->closing['on'] ?? null];
+        // الرصيدُ الذي يبدأ به كثيراً ما يكون رصيدَ مساءٍ قبله، إلا حيث تحرّك شيءٌ في يومه أو انتهى الكشفُ فيه
+        $from = $this->toldFrom ?? ($opened === null || $this->movedOnItsFirst || $opened === $to ? $opened : date('Y-m-d', (int) strtotime($opened . ' +1 day')));
+
+        return [$from, $to];
     }
 
     public function sharesDaysWith(self $other): bool
@@ -152,7 +161,7 @@ final class Section
     {
         if ($this->opening === $other->opening && $this->closing === $other->closing && [$this->from, $this->to, $this->statement] === [$other->from, $other->to, $other->statement]) return false;
 
-        return ($other->isFollowedBy($this->opening['amount'] ?? null) === true && $this->from >= $other->to) || (! $other->isWhole && $this->statement !== null && self::numberOf($this) === self::numberOf($other));
+        return ($other->isFollowedBy($this->opening['amount'] ?? null) === true && $this->from >= $other->to) || ($other->isWhole !== true && $this->statement !== null && self::numberOf($this) === self::numberOf($other));
     }
 
     /** `12/1` و`12/2` ورقتان من كشفٍ واحد */
@@ -165,9 +174,9 @@ final class Section
     public function told(): array
     {
         return [
-            'account' => $this->digest, 'hint' => $this->hint, 'currency' => $this->currency, 'statement' => $this->statement, 'from' => $this->from, 'to' => $this->to, 'made_at' => $this->madeAt, 'all_of' => $this->saysAllOf(),
+            'account' => $this->digest, 'hint' => $this->hint, 'currency' => $this->currency, 'statement' => $this->statement, 'from' => $this->from, 'to' => $this->to, 'made_at' => $this->madeAt, 'days' => $this->days(),
             'opening' => $this->opening, 'closing' => $this->closing, 'booked' => $this->booked, 'pending' => $this->pending, 'reversals' => $this->reversals, 'refused' => $this->refused,
-            'parts_off' => $this->partsOff, 'is_whole' => $this->isWhole, 'fits' => $this->fits(), 'difference' => $this->fits() === false ? (string) $this->difference() : null,
+            'parts_off' => $this->partsOff, 'is_first' => $this->isFirst === true, 'is_whole' => $this->isWhole === true, 'page' => $this->page, 'fits' => $this->fits(), 'difference' => $this->fits() === false ? (string) $this->difference() : null,
         ];
     }
 }

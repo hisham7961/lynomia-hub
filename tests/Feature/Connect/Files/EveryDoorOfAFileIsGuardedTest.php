@@ -175,17 +175,18 @@ class EveryDoorOfAFileIsGuardedTest extends TestCase
     public function whoever_may_not_see_the_bank_sees_a_statement_without_its_account_and_its_days(): void
     {
         $source = $this->fileSource($this->ours);
+        $this->takeFile($this->bring($source, 'january.sta', self::mt940('2025-12-31', '0.000', '2026-01-31', '0.000', [['2026-01-05', '5.000', 'J1'], ['2026-01-06', '-5.000', 'J2']])));
         $import = $this->takeFile($this->bring($source, 'march.sta', self::mt940('2026-03-01', '0.000', '2026-03-31', '5.000', [['2026-03-05', '5.000', 'A1']])));
         $told = function (User $by) use ($import): array {
             $list = $this->actingAs($by)->get(route('sources.files.index', ['company' => $this->ours->id]))->assertOk()->viewData('f');
             $one = $this->get(route('sources.files.show', $import->id))->assertOk()->viewData('f');
 
-            return [...array_map(static fn (array $its): array => [$its['account'], $its['from'], $its['to']], [$list['files'][0], $one]), $list['sources'][0]['covered_to'], $list['sources'][0]['has_files']];
+            return [...array_map(static fn (array $its): array => [$its['account'], $its['from'], $its['to']], [$list['files'][0], $one]), $list['sources'][0]['covered_to'], $list['sources'][0]['has_files'], count($list['sources'][0]['missing'])];
         };
 
         $itsOwn = ['0300', '2026-03-05', '2026-03-31'];
-        self::assertSame([$itsOwn, $itsOwn, '2026-03-31', true], $told($this->banker));
-        self::assertSame([[null, null, null], [null, null, null], null, true], $told($this->insider));
+        self::assertSame([$itsOwn, $itsOwn, '2026-03-31', true, 1], $told($this->banker));
+        self::assertSame([[null, null, null], [null, null, null], null, true, 0], $told($this->insider));
     }
 
     /** ومن له الشركتان لا يُنهي معنى أعمدةِ إحداهما باسم الأخرى */

@@ -59,7 +59,7 @@ final class Camt implements ReadsAFile
     private function message(XMLReader $reader): Generator
     {
         $ceiling = new Ceiling;
-        [$at, $names, $account, $line] = [[], ['', ''], self::nobody(false), 0];
+        [$at, $names, $account, $line, $pages] = [[], ['', ''], self::nobody(false), 0, []];
         $goesOn = self::next($reader);
 
         while ($goesOn) {
@@ -78,8 +78,11 @@ final class Camt implements ReadsAFile
             }
 
             $isOfOne = count($at) >= 3 && $at[1] === $names[0] && $at[2] === $names[1];
+            // رسالةٌ من صفحات: أيُّ كشوفها انقطع بها يقوله رصيداه
+            if (array_slice($at, 1) === [$names[0], 'GrpHdr', 'MsgPgntn'] && ($one = @$reader->expand()) instanceof DOMElement) $pages = array_map(static fn (int|bool|null $told): int|bool|null => $told === false ? null : $told, self::pages($one));
+
             if ($isOfOne && count($at) === 3) {
-                $account = self::nobody($names === self::MESSAGES['054']);
+                $account = [...self::nobody($names === self::MESSAGES['054']), ...$pages];
             } elseif ($isOfOne && count($at) === 4) {
                 $one = @$reader->expand();
                 // بدايتُه هنا ونهايتُه ليست، أو هي شيءٌ آخر. وأيُّهما يُسأل عنه في الآخر
@@ -88,7 +91,7 @@ final class Camt implements ReadsAFile
 
                 match ($at[3]) {
                     'Id' => $account['statement'] = trim($one->textContent),
-                    'StmtPgntn', 'RptPgntn', 'NtfctnPgntn' => $account['is_whole'] = self::text($one, 'LastPgInd') !== 'false',
+                    'StmtPgntn', 'RptPgntn', 'NtfctnPgntn' => $account = [...$account, ...self::pages($one)],
                     'CreDtTm' => $account['made_at'] = self::moment(trim($one->textContent)),
                     'FrToDt' => [$account['from'], $account['to']] = [self::day(self::text($one, 'FrDtTm') ?? self::text($one, 'FrDt')), self::day(self::text($one, 'ToDtTm') ?? self::text($one, 'ToDt'))],
                     default => null,
@@ -118,7 +121,16 @@ final class Camt implements ReadsAFile
     /** @return array<string, mixed> */
     private static function nobody(bool $isANotice): array
     {
-        return ['what' => Said::ACCOUNT, 'number' => null, 'is_card' => false, 'currency' => null, 'statement' => null, 'from' => null, 'to' => null, 'made_at' => null, 'is_whole' => true, 'is_notice' => $isANotice];
+        return ['what' => Said::ACCOUNT, 'number' => null, 'is_card' => false, 'currency' => null, 'statement' => null, 'from' => null, 'to' => null, 'made_at' => null, 'is_first' => true, 'is_whole' => true, 'page' => null, 'is_notice' => $isANotice];
+    }
+
+    /** @return array{page: ?int, is_first: bool, is_whole: bool} أيُّ ورقةٍ هذه، وهل بعدها أخرى */
+    private static function pages(DOMElement $one): array
+    {
+        $page = self::text($one, 'PgNb');
+        $page = $page !== null && preg_match('/^\d{1,9}$/D', $page) === 1 ? (int) $page : null;
+
+        return ['page' => $page, 'is_first' => $page === null || $page <= 1, 'is_whole' => self::text($one, 'LastPgInd') !== 'false'];
     }
 
     /** ما عيبُ الملفّ يُسأل عنه في الآخر، وتحذيرُ المكتبة لا يقول أكثر */
@@ -149,7 +161,7 @@ final class Camt implements ReadsAFile
         return match (true) {
             $amount === null => Said::refused('amount', 'not_an_amount'),
             $on === null => Said::refused('on', 'not_a_day'),
-            default => ['what' => Said::BALANCE, 'when' => $when, 'kind' => $kind, 'amount' => $amount, 'currency' => $currency, 'on' => $on, 'at' => self::moment((string) $said)],
+            default => ['what' => Said::BALANCE, 'when' => $when, 'kind' => $kind, 'amount' => $amount, 'currency' => $currency, 'on' => $on, 'at' => self::moment((string) $said), 'is_inside' => self::text($one, 'Tp', 'SubTp', 'Cd') === 'INTM'],
         };
     }
 

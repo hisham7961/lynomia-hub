@@ -5,6 +5,7 @@ namespace App\Support\Connect\Files;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectSource;
 use App\Support\Connect\Contracts\TellsWhatWasBrought;
+use App\Support\Connect\Files\Bank\OneAfterAnother;
 use App\Support\Connect\Runs\Covers;
 use App\Support\Fabric\Contracts\Covered;
 use Carbon\CarbonImmutable;
@@ -42,15 +43,11 @@ final class Reach implements TellsWhatWasBrought
     /** @param  Collection<int, ConnectImport>  $files */
     private static function told(string $source, string $dataset, Collection $files, string $zone): Covered
     {
-        $whole = $broken = Covers::read([]);
-        $isNamed = false;
+        $all = [];
         foreach ($files as $file) {
             foreach ($dataset === $file->dataset ? $file->found['sections'] ?? [] : [] as $section) {
-                if (($section['all_of'] ?? null) === null) continue;
-                $isNamed = true;
-                [$from, $to] = [CarbonImmutable::parse($section['all_of'][0], $zone)->startOfDay(), CarbonImmutable::parse($section['all_of'][1], $zone)->endOfDay()];
-                if (self::isReadToItsEnd($file, $section)) $whole = $whole->with($from, $to->min(self::overBy($file, $section, $zone)));
-                else $broken = $broken->with($from, $to);
+                if ($section['days'][1] !== null) $section['days'][1] = min($section['days'][1], self::lastDay($file, $section, $zone));
+                $all[] = [...$section, 'is_read' => self::isReadToItsEnd($file, $section)];
             }
         }
 
@@ -58,8 +55,15 @@ final class Reach implements TellsWhatWasBrought
         $asked = $last === null ? null : CarbonImmutable::instance($last);
         $taken = $files->where('state', ConnectImport::TAKEN)->max('taken_at');
         $wholeAt = $taken === null ? null : CarbonImmutable::instance($taken);
-        if (! $isNamed) return new Covered($source, $dataset, Covered::UNTOLD, askedAt: $asked, wholeAt: $wholeAt, why: self::BY_HAND);
+        $told = OneAfterAnother::days($all);
+        if ($told === []) return new Covered($source, $dataset, Covered::UNTOLD, askedAt: $asked, wholeAt: $wholeAt, why: self::BY_HAND);
 
+        $whole = $broken = Covers::read([]);
+        foreach ($told as $one) {
+            $its = [CarbonImmutable::parse($one['from'], $zone)->startOfDay(), CarbonImmutable::parse($one['to'], $zone)->endOfDay()];
+            if ($one['is_read']) $whole = $whole->with(...$its);
+            else $broken = $broken->with(...$its);
+        }
         [$to, $holes] = [$whole->ends(), $whole->holes()];
 
         return new Covered(
@@ -86,15 +90,15 @@ final class Reach implements TellsWhatWasBrought
     }
 
     /**
-     * آخرُ لحظةٍ يعرفها: لا يقول ملفٌّ ما لم يقع حين صُنع. وما يُنزَّل في أثناء يومه (OFX) لا يعرف بقيّتَه، أمّا كشفُ آخر اليوم
+     * آخرُ يومٍ يعرفه كلَّه: لا يقول ملفٌّ ما لم يقع حين صُنع. وما يُنزَّل في أثناء يومه (OFX) لا يعرف بقيّتَه، أمّا كشفُ آخر اليوم
      * (CAMT وMT940) فيقول رصيدَ ختامه.
      *
      * @param  array<string, mixed>  $section
      */
-    private static function overBy(ConnectImport $file, array $section, string $zone): CarbonImmutable
+    private static function lastDay(ConnectImport $file, array $section, string $zone): string
     {
-        $made = isset($section['made_at']) ? CarbonImmutable::parse($section['made_at'], $zone) : CarbonImmutable::instance($file->looked_at)->setTimezone($zone);
+        $made = (isset($section['made_at']) ? CarbonImmutable::parse($section['made_at'], $zone) : CarbonImmutable::instance($file->looked_at))->setTimezone($zone);
 
-        return $file->format === Format::OFX ? $made->startOfDay()->subSecond() : $made->endOfDay();
+        return ($file->format === Format::OFX ? $made->subDay() : $made)->toDateString();
     }
 }

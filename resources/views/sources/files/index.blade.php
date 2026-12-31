@@ -63,7 +63,8 @@
 <section class="sl-src" aria-labelledby="sf-src"><h3 id="sf-src">مصادر الملفات</h3>
     <ul class="rc-list">@foreach ($f['sources'] as $s)<li>
         <div><b>{{ $s['name'] }}</b><small>{{ $s['kind'] }}، @if ($s['currency'])عملته {{ $s['currency'] }}، @endif بتوقيت <bdi dir="ltr">{{ $s['zone'] }}</bdi></small>
-            <small>@if ($s['covered_to'])آخر يوم فيما أُدخل منه: <bdi dir="ltr">{{ $s['covered_to'] }}</bdi>@elseif ($s['has_files'])أُدخلت منه ملفات@else لم يُدخل شيء بعد @endif</small></div>
+            <small>@if ($s['covered_to'])آخر يوم فيما أُدخل منه: <bdi dir="ltr">{{ $s['covered_to'] }}</bdi>@elseif ($s['has_files'])أُدخلت منه ملفات@else لم يُدخل شيء بعد @endif</small>
+            @if ($s['missing'])<small>بلا كشف: @foreach (array_slice($s['missing'], 0, 3) as $gap){{ ($loop->first ? '' : '، و') . ($gap['from'] === $gap['to'] ? 'يوم ' : 'من ') }}@if ($gap['from'] !== $gap['to'])<bdi dir="ltr">{{ $gap['from'] }}</bdi> إلى @endif<bdi dir="ltr">{{ $gap['to'] }}</bdi>@endforeach{{ count($s['missing']) > 3 ? '، و' . \App\Support\Platform\Counted::of(count($s['missing']) - 3, 'span') . ' قبلها' : '' }}</small>@endif</div>
         <div class="rc-acts">@include('sources.files._link', ['sources' => [$s['id'] => $s['name']]])</div></li>@endforeach</ul>
 </section>
 @endif

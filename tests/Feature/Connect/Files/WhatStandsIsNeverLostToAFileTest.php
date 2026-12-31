@@ -159,6 +159,23 @@ class WhatStandsIsNeverLostToAFileTest extends TestCase
         self::assertSame(['P1' => 'booked', 'P2' => 'pending'], $this->states($source));
     }
 
+    /** ولا كشفٌ رُدَّ منه سطر: قد يكون هو. ولا ورقةٌ من كشفٍ لم تأتِ بقيّتُه */
+    #[Test]
+    public function what_was_expected_is_let_go_only_by_a_statement_that_was_read_to_its_end(): void
+    {
+        $source = $this->fileSource($this->ours);
+        $this->takeFile($this->bring($source, 'first.xml', self::camt('053', '2026-03-01', '2026-03-05', [['B1', '5.000', 'BOOK', '2026-03-02'], ['P1', '40.000', 'PDNG', '2026-03-04']], '0.000', '5.000')));
+        $later = fn (string $amount): string => self::camt('053', '2026-03-01', '2026-03-06', [['B1', '5.000', 'BOOK', '2026-03-02'], ['B2', $amount, 'BOOK', '2026-03-04']], '0.000', '45.000');
+
+        $this->takeFile($this->bring($source, 'a line of it.xml', $later('forty')));
+        self::assertSame(['B1' => 'booked', 'P1' => 'pending'], $this->states($source));
+        $this->takeFile($this->bring($source, 'a page of it.xml', str_replace('<Id>S1</Id>', '<Id>S1</Id><StmtPgntn><PgNb>1</PgNb><LastPgInd>false</LastPgInd></StmtPgntn>', $later('40.000'))));
+        self::assertSame(['B1' => 'booked', 'B2' => 'booked', 'P1' => 'pending'], $this->states($source));
+
+        $this->takeFile($this->bring($source, 'all of it.xml', $later('40.000')));
+        self::assertSame(['B1' => 'booked', 'B2' => 'booked'], $this->states($source));
+    }
+
     #[Test]
     public function what_is_newer_stays_whichever_file_comes_last(): void
     {

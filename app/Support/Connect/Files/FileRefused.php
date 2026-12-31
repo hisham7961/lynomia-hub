@@ -20,6 +20,8 @@ final class FileRefused extends RuntimeException
 
     public const TOO_MANY_COLUMNS = 'too_many_columns';
 
+    public const TOO_MANY_STATEMENTS = 'too_many_statements';
+
     public const TOO_DEEP = 'too_deep';
 
     public const TOO_LONG = 'takes_too_long';
@@ -57,7 +59,7 @@ final class FileRefused extends RuntimeException
     public const NOTHING_IN_IT = 'nothing_in_it';
 
     public const ALL = [
-        self::EMPTY, self::TOO_LARGE, self::TOO_MANY_ROWS, self::TOO_MANY_COLUMNS, self::TOO_DEEP, self::TOO_LONG, self::CELL_TOO_LONG, self::QUOTE_LEFT_OPEN, self::CUT_OFF, self::NOT_WHAT_IT_SAYS,
+        self::EMPTY, self::TOO_LARGE, self::TOO_MANY_ROWS, self::TOO_MANY_COLUMNS, self::TOO_MANY_STATEMENTS, self::TOO_DEEP, self::TOO_LONG, self::CELL_TOO_LONG, self::QUOTE_LEFT_OPEN, self::CUT_OFF, self::NOT_WHAT_IT_SAYS,
         self::NOT_KNOWN, self::INTERIM, self::BROKEN, self::ENTITIES, self::MACRO, self::LETTERS, self::ERROR_INSIDE, self::NO_HEADINGS, self::NOTHING_IN_IT,
     ];
 

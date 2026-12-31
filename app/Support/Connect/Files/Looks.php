@@ -5,6 +5,7 @@ namespace App\Support\Connect\Files;
 use App\Models\Connect\ConnectImport;
 use App\Models\Connect\ConnectMapping;
 use App\Models\Connect\ConnectSource;
+use App\Support\Connect\Files\Bank\OneAfterAnother;
 use App\Support\Connect\Files\Bank\Section;
 use App\Support\Connect\Files\Kinds\Kind;
 use App\Support\Connect\Files\Kinds\Kinds;
@@ -39,7 +40,7 @@ final readonly class Looks
     public const FINDINGS = [
         'shape_needed' => self::STOPS, 'headings_changed' => self::STOPS, 'told_missing' => self::STOPS, 'several_accounts' => self::STOPS, 'another_account' => self::STOPS, 'brought_before' => self::STOPS,
         'nothing_can_be_taken' => self::STOPS, 'days_by_other_columns' => self::STOPS,
-        'does_not_fit' => self::ASKS, 'balances_break' => self::ASKS, 'does_not_go_on' => self::ASKS, 'lines_refused' => self::ASKS, 'account_of_another_source' => self::ASKS, 'account_written_otherwise' => self::ASKS, 'more_follows' => self::ASKS,
+        'does_not_fit' => self::ASKS, 'balances_break' => self::ASKS, 'does_not_go_on' => self::ASKS, 'lines_refused' => self::ASKS, 'account_of_another_source' => self::ASKS, 'account_written_otherwise' => self::ASKS, 'more_follows' => self::ASKS, 'something_comes_before' => self::ASKS,
         'another_currency' => self::ASKS, 'number_used_again' => self::ASKS, 'statements_overlap' => self::ASKS, 'stand_under_another_number' => self::ASKS, 'changes_what_stands' => self::ASKS, 'other_sheets' => self::ASKS,
         'days_another_way' => self::ASKS, 'days_either_way' => self::ASKS, 'amounts_another_way' => self::ASKS, 'amounts_either_way' => self::ASKS,
         'not_checked' => self::SAYS, 'no_account_named' => self::SAYS, 'days_between' => self::SAYS, 'already_there' => self::SAYS, 'several_currencies' => self::SAYS, 'cards_left_out' => self::SAYS, 'columns_not_read' => self::SAYS,
@@ -87,7 +88,7 @@ final readonly class Looks
         $to = max(array_filter(array_map(static fn (Section $one): ?string => $one->to, $sections)) ?: [null]);
         $rows = $seen->told();
         $findings = [
-            ...$this->ofTheAccount($its, $source), ...$this->ofTheBalances($sections, $reading->repeated() > 0), ...$this->ofItsNeighbours($sections, $source, $from, $to), ...$this->ofTheRows($rows, $source),
+            ...$this->ofTheAccount($its, $source), ...$this->ofTheBalances($sections, $reading->repeated() > 0), ...$this->ofItsNeighbours($sections, $source), ...$this->ofTheRows($rows, $source),
             ...($reading->repeated() === 0 ? [] : [self::finding('statements_overlap', ['rows' => $reading->repeated()])]),
             ...$this->ofWhatStands($seen, $reading, Arr::every($sections, static fn (Section $one): bool => $one->fits() === true)),
         ];
@@ -341,7 +342,6 @@ final readonly class Looks
                 $findings[] = self::finding('does_not_go_on', ['day' => $next->from]);
             }
         }
-        if ($sections !== [] && ! $sections[count($sections) - 1]->isWhole) $findings[] = self::finding('more_follows');
 
         return $findings;
     }
@@ -352,25 +352,37 @@ final readonly class Looks
      * @param  list<Section>  $sections
      * @return list<array{code: string, level: string, with: array<string, mixed>}>
      */
-    private function ofItsNeighbours(array $sections, ConnectSource $source, ?string $from, ?string $to): array
+    private function ofItsNeighbours(array $sections, ConnectSource $source): array
     {
-        if ($sections === [] || $from === null || $to === null) return [];
+        if ($sections === []) return [];
 
+        $told = array_map(static fn (Section $one): array => $one->told(), $sections);
+        [$first, $last] = [self::edge($told, false), self::edge($told, true)];
+        [$from, $to] = [$first['days'][0] ?? $first['from'], $last['days'][1] ?? $last['to']];
         $taken = static fn () => ConnectImport::where('connect_source_id', $source->id)->where('state', ConnectImport::TAKEN)->whereNotNull('covers_to');
-        $first = array_reduce($sections, static fn (?Section $one, Section $other): Section => $one === null || $other->from < $one->from ? $other : $one);
-        $last = array_reduce($sections, static fn (?Section $one, Section $other): Section => $one === null || $other->to >= $one->to ? $other : $one);
-        $before = $taken()->where('covers_to', '<', $from)->orderByDesc('covers_to')->orderByDesc('id')->first();
-        $after = $taken()->where('covers_from', '>', $to)->orderBy('covers_from')->orderBy('id')->first();
+        // أيبدأ الثاني برصيد الأوّل؟ وnull حيث لا يُعرف
+        $meets = static fn (?array $one, ?array $next): ?bool => ! isset($one['closing'], $next['opening']) || $one['currency'] !== $next['currency'] ? null : BigDecimal::of($one['closing']['amount'])->isEqualTo($next['opening']['amount']);
+
+        // ورقتان من كشفٍ واحدٍ قد يجمعهما يوم، فلا يُعرف أيُّهما قبل الأخرى إلا من رصيديهما. وما غطّى الطرفَ ومضى لا يُقاس عليه ولا على ما قبله
+        $before = $from === null ? null : $taken()->whereDate('covers_to', $from)->orderBy('id')->get()->first(static fn (ConnectImport $one): bool => $meets(self::edge($one->found['sections'] ?? [], true), $first) === true)
+            ?? ($taken()->whereDate('covers_from', '<', $from)->whereDate('covers_to', '>=', $from)->exists() ? null : $taken()->whereDate('covers_to', '<', $from)->orderByDesc('covers_to')->orderByDesc('id')->first());
+        $after = $to === null ? null : $taken()->whereDate('covers_from', $to)->orderBy('id')->get()->first(static fn (ConnectImport $one): bool => $meets($last, self::edge($one->found['sections'] ?? [], false)) === true)
+            ?? ($taken()->whereDate('covers_from', '<=', $to)->whereDate('covers_to', '>', $to)->exists() ? null : $taken()->whereDate('covers_from', '>', $to)->orderBy('covers_from')->orderBy('id')->first());
+        [$earlier, $later] = [self::edge($before->found['sections'] ?? [], true), self::edge($after->found['sections'] ?? [], false)];
         $findings = [];
 
         foreach ([
-            [self::balance($before, 'closing'), $first->opening['amount'] ?? null, $first->currency, $before?->covers_to?->toDateString(), $from],
-            [self::balance($after, 'opening'), $last->closing['amount'] ?? null, $last->currency, $to, $after?->covers_from?->toDateString()],
-        ] as [$theirs, $ours, $currency, $day, $next]) {
-            if ($theirs !== null && $ours !== null && $theirs['currency'] === $currency) {
-                if (! BigDecimal::of($theirs['amount'])->isEqualTo($ours)) $findings[] = self::finding('does_not_go_on', ['day' => $day]);
-            } elseif ($day !== null && $next !== null && CarbonImmutable::parse($day)->addDay()->toDateString() < $next) {
-                $findings[] = self::finding('days_between', ['from' => $day, 'to' => $next]);
+            ['something_comes_before', $first['is_first'], $earlier, $first, $before?->covers_to?->toDateString(), $from],
+            ['more_follows', $last['is_whole'], $last, $later, $to, $later['days'][0] ?? $after?->covers_from?->toDateString()],
+        ] as [$of, $isAnEnd, $one, $next, $day, $then]) {
+            $meet = $meets($one, $next);
+            // ورقةٌ من كشفٍ يقال عنها ذلك وحدَه، ولا يقال حيث جاءت التي تليها أو تسبقها
+            if (! $isAnEnd) {
+                if ($meet !== true) $findings[] = self::finding($of);
+            } elseif ($meet === false) {
+                $findings[] = self::finding('does_not_go_on', ['day' => $day]);
+            } elseif ($day !== null && $then !== null && CarbonImmutable::parse($day)->addDay()->toDateString() < $then && ! ($meet === true && OneAfterAnother::isQuiet($day, $then, $next['opening']['amount']))) {
+                $findings[] = self::finding('days_between', ['from' => $day, 'to' => $then]);
             }
         }
         if ($after !== null) $findings[] = self::finding('older_than_what_stands', ['day' => $after->covers_from?->toDateString()]);
@@ -378,12 +390,20 @@ final readonly class Looks
         return $findings;
     }
 
-    /** @return array{amount: string, currency: ?string}|null */
-    private static function balance(?ConnectImport $import, string $which): ?array
+    /**
+     * أوّلُ ما في ملفٍّ من كشوفٍ أو آخرُه.
+     *
+     * @param  list<array<string, mixed>>  $sections
+     * @return array<string, mixed>|null
+     */
+    private static function edge(array $sections, bool $isLast): ?array
     {
-        $section = array_reduce($import->found['sections'] ?? [], static fn (?array $one, array $other): array => $one === null || ($which === 'closing' ? $other['to'] >= $one['to'] : $other['from'] < $one['from']) ? $other : $one);
-
-        return isset($section[$which]['amount']) ? ['amount' => $section[$which]['amount'], 'currency' => $section['currency']] : null;
+        return array_reduce($sections, static fn (?array $one, array $other): array => match (true) {
+            $one === null => $other,
+            $isLast => ($other['days'][1] ?? $other['to'] ?? '') >= ($one['days'][1] ?? $one['to'] ?? '') ? $other : $one,
+            // كشفٌ لم يتحرّك فيه شيءٌ له أيّامُه
+            default => ($other['days'][0] ?? $other['from'] ?? '~') < ($one['days'][0] ?? $one['from'] ?? '~') ? $other : $one,
+        });
     }
 
     /**

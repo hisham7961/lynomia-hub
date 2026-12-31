@@ -17,6 +17,9 @@ final class Ceiling
 
     public const MOST_COLUMNS = 200;
 
+    /** كشوفٌ في ملفٍّ واحد: سنةٌ من الأيّام لخمسة حسابات. يُقاس كلٌّ منها على ما يشاركه أيّامَه */
+    public const MOST_STATEMENTS = 2_000;
+
     /** ما تحمله خليّةُ جدولٍ على الأكثر */
     public const LONGEST_CELL = 32_767;
 

@@ -7,8 +7,8 @@ use Brick\Math\BigDecimal;
 /**
  * ما يقوله كشفُ بنكٍ بالكلمات نفسِها أيّاً كانت صيغتُه.
  *
- * - `account`: `number` كما يكتبه البنك، `is_card`، `currency`، `statement` (رقمُ الكشف)، `from`، `to`، `made_at`، `is_whole` (false حيث يقول إنّ له بقيّة)، `is_notice` (true حيث لا يذكر إلا ما هو عنه)
- * - `balance`: `when` opening · closing · interim، `kind` booked · available، `amount` بإشارته، `currency`، `on`، `at`، `goes_on` (true حيث تتبعه ورقةٌ من الكشف نفسِه)
+ * - `account`: `number` كما يكتبه البنك، `is_card`، `currency`، `statement` (رقمُ الكشف)، `from`، `to`، `made_at`، `is_first` و`is_whole` (false حيث يقول إنّ شيئاً منه قبله أو بعده، وnull حيث يقولهما رصيداه)، `page` (رقمُ الورقة منه)، `is_notice` (true حيث لا يذكر إلا ما هو عنه)
+ * - `balance`: `when` opening · closing · interim، `kind` booked · available، `amount` بإشارته، `currency`، `on`، `at`، `is_inside` (true حيث تسبقه ورقةٌ من الكشف نفسِه أو تتبعه)
  * - `entry`: `state` pending · booked، `booked_on`، `value_on`، `amount` بإشارته، `currency`، `kind`، `number` (رقمُ البنك، وnull حيث لا يعطي)، `reference`، `about`، `other_side`، `fee`،
  *   `original_amount`، `original_currency`، `rate`، `is_reversal`، `instead_of` (رقمُ التي تحلّ محلَّها)، `takes_back` (لا تقول إلا إنّ أخرى لم تكن)، `parts`، `parts_fit`
  * - `left`: ما ليس حركةً، و`why`

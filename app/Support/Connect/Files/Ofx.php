@@ -111,7 +111,7 @@ final class Ofx implements ReadsAFile
     /** @return array<string, mixed> */
     private static function nobody(): array
     {
-        return ['what' => Said::ACCOUNT, 'number' => null, 'is_card' => false, 'currency' => null, 'statement' => null, 'from' => null, 'to' => null, 'made_at' => null, 'is_whole' => true];
+        return ['what' => Said::ACCOUNT, 'number' => null, 'is_card' => false, 'currency' => null, 'statement' => null, 'from' => null, 'to' => null, 'made_at' => null, 'is_first' => true, 'is_whole' => true];
     }
 
     /**

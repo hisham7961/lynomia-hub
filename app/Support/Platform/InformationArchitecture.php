@@ -113,7 +113,7 @@ class InformationArchitecture
             'connect'            => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::sees($u)
                 && (hub_is_owner($u) || \App\Support\Connect\Life\Keepers::readers($u) !== []),
 
-            // sources.files.* → ConnectFilesController@companies: المفتاحُ الدقيق `connect` في شركةٍ مفعَّلة
+            // sources.files.* → ConnectFilesController@index: المفتاحُ الدقيق `connect` في شركةٍ مفعَّلة
             'source_files'       => fn ($u) => $u instanceof \App\Models\User && \App\Support\Connect\Life\Keepers::companies($u) !== [],
 
             // journey → JourneyController@show:17

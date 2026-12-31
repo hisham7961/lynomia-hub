@@ -7,6 +7,8 @@ use App\Models\Connect\ConnectImportRow;
 use App\Models\Connect\ConnectSource;
 use App\Models\User;
 use App\Support\Connect\Contracts\SaysWhetherToRead;
+use App\Support\Connect\Files\Bank\OneAfterAnother;
+use App\Support\Connect\Files\Bank\Section;
 use App\Support\Connect\Files\Shapes\Shape;
 use App\Support\Connect\Life\Keepers;
 use App\Support\Fabric\Contracts\HoldsFacts;
@@ -302,11 +304,12 @@ final readonly class Takes
     /** كشفٌ يغطّي يوماً يقول ما بقي ليأتي فيه. فما توقّعه أقدمُ منه ولم يذكره هذا لن يأتي */
     private function noLongerToCome(ConnectImport $import, ConnectSource $source, SourceScope $scope, Reading $reading): void
     {
-        foreach ($reading->chosen() as $section) {
-            [$madeAt, $days] = [$section->madeAt === null ? null : CarbonImmutable::parse($section->madeAt, $source->zone)->utc(), $section->saysAllOf()];
-            if ($madeAt === null || $days === null) continue;
+        // وسطرٌ لم يُقرأ قد يكون هو
+        foreach (OneAfterAnother::statements(array_map(static fn (Section $one): array => [...$one->told(), 'is_read' => $one->refused === 0], $reading->chosen())) as $one) {
+            if (! $one['is_read'] || $one['made_at'] === null) continue;
 
-            foreach (array_chunk($this->stands->pendingWithout($source, $import, $days[0], $days[1], $madeAt), self::PAGE) as $keys) {
+            $madeAt = CarbonImmutable::parse($one['made_at'], $source->zone)->utc();
+            foreach (array_chunk($this->stands->pendingWithout($source, $import, $one['from'], $one['to'], $madeAt), self::PAGE) as $keys) {
                 $this->page($import, $scope, 'movements', array_map(static fn (string $key): Found => Found::row('movements', 0, new Row($key, $madeAt, [], isGone: true)), $keys), isOfTheFile: false);
                 self::hasTime();
             }

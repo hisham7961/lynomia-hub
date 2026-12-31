@@ -39,7 +39,7 @@ final class Mt940 implements ReadsAFile
             switch ($tag) {
                 case '20':
                     if (! $hasEnded) throw new FileRefused(FileRefused::CUT_OFF, $line);
-                    $account = ['what' => Said::ACCOUNT, 'number' => null, 'is_card' => false, 'currency' => null, 'statement' => null, 'from' => null, 'to' => null, 'made_at' => null, 'is_whole' => true];
+                    $account = ['what' => Said::ACCOUNT, 'number' => null, 'is_card' => false, 'currency' => null, 'statement' => null, 'from' => null, 'to' => null, 'made_at' => null, 'is_first' => true, 'is_whole' => true];
                     $hasEnded = false;
 
                     break;
@@ -55,12 +55,14 @@ final class Mt940 implements ReadsAFile
                 case '28C':
                     if ($account === null) throw new FileRefused(FileRefused::BROKEN, $line);
                     $account['statement'] = trim($said) ?: null;
+                    $account['page'] = preg_match('~/(\d{1,9})$~D', trim($said), $its) === 1 ? (int) $its[1] : null;
 
                     break;
 
                 case '60F':
                 case '60M':
-                    $balance = $this->balance($said, 'opening', 'booked');
+                    // `M` في رصيديه تقول إنّ ورقةً من الكشف نفسِه قبل هذه أو بعدها
+                    $balance = [...$this->balance($said, 'opening', 'booked'), 'is_inside' => $tag === '60M'];
                     if ($balance['what'] === Said::REFUSED || $account === null) throw new FileRefused(FileRefused::BROKEN, $line);
 
                     // الرصيدُ السابقُ رصيدُ يومٍ قبله، واليومُ الأوّلُ تقوله الحركات
@@ -90,8 +92,7 @@ final class Mt940 implements ReadsAFile
                 case '62M':
                     $hasEnded = true;
 
-                    // `M` تقول إنّ الورقةَ التالية تكمله
-                    yield $line => [...$this->balance($said, 'closing', 'booked'), 'goes_on' => $tag === '62M'];
+                    yield $line => [...$this->balance($said, 'closing', 'booked'), 'is_inside' => $tag === '62M'];
 
                     break;
 

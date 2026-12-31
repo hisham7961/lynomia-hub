@@ -2,6 +2,8 @@
 
 namespace App\Support\Connect\Files\Bank;
 
+use App\Support\Connect\Files\Ceiling;
+use App\Support\Connect\Files\FileRefused;
 use App\Support\Connect\Files\Found;
 use App\Support\Connect\Files\Shapes\KnownCodes;
 use App\Support\Connect\Files\Shapes\MadeKey;
@@ -67,12 +69,13 @@ final class Statements
         if ($this->sections !== null) return $this->sections;
 
         $this->sections = [];
-        foreach ($this->said() as $said) {
+        foreach ($this->said() as $line => $said) {
             if ($said['what'] === Said::ACCOUNT) {
+                if (count($this->sections) >= Ceiling::MOST_STATEMENTS) throw new FileRefused(FileRefused::TOO_MANY_STATEMENTS, $line);
                 $number = $said['number'];
                 // رقمُ بطاقةٍ لا يُحفظ بأيِّ شكل: تكفي أرقامُه الأخيرة
                 $digest = $number === null || $said['is_card'] ? null : ($this->account)($number);
-                $this->sections[] = new Section($digest, $number === null ? null : Account::hint($number), $said['currency'] ?? $this->currency, $said['statement'], $said['made_at'], $said['is_whole'], $said['from'], $said['to'], $said['is_notice'] ?? false);
+                $this->sections[] = new Section($digest, $number === null ? null : Account::hint($number), $said['currency'] ?? $this->currency, $said['statement'], $said['made_at'], $said['is_whole'], $said['from'], $said['to'], $said['is_notice'] ?? false, $said['is_first'], $said['page'] ?? null);
 
                 continue;
             }
@@ -383,7 +386,7 @@ final class Statements
 
             $key = "{$said['kind']}:{$currency}:{$said['on']}";
             $at = ($said['at'] === null ? $this->endOf((string) $said['on']) : CarbonImmutable::parse($said['at'], $this->zone))->utc();
-            $rank = [$said['when'] === 'closing' && ($said['goes_on'] ?? false) === false, $seen?->getTimestamp() ?? 0];
+            $rank = [$said['when'] === 'closing' && ($said['is_inside'] ?? false) === false, $seen?->getTimestamp() ?? 0];
             // ما انتهى به اليومُ لا يغيّره ما وقف في وسطه، أينما كُتب
             if (($last[$key][2] ?? $rank) <= $rank) $last[$key] = [$line, new Row($key, $seen, ['at' => $at->format('Y-m-d\TH:i:s\Z'), 'kind' => $said['kind'], 'amount' => $said['amount'], 'currency' => $currency]), $rank];
         }
