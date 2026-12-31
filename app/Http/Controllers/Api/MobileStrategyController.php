@@ -62,9 +62,10 @@ class MobileStrategyController extends MobileWorkflowController
         if (! $one instanceof PlanReview) return $this->missing();
         $x = PlanPage::review($u, $this->found($u, $id), $one);
         $d = PlanPage::decision($u, $one);
+        $gone = PlanPage::decisionGone($u, $one);
 
         return $this->ok(['id' => (string) $one->id, 'plan_id' => (string) $one->plan_id, 'day' => $one->on_day->toDateString(), 'sentence' => $x['sentence'], 'note' => $one->note, 'next_on' => $one->next_on?->toDateString(),
-            'lines' => self::lines($x['lines']), 'decision' => $d === null ? null : array_diff_key($d, ['url' => 1]), 'decision_hidden' => $d === null && $one->decision_id !== null]);
+            'lines' => self::lines($x['lines']), 'decision' => $d === null ? null : array_diff_key($d, ['url' => 1]), 'decision_hidden' => $d === null && ! $gone && $one->decision_id !== null, 'decision_gone' => $gone]);
     }
 
     /** `GET ops/plans/{id}/versions/{number}` — نسخةٌ كاملةً كما كُتبت، بحجب شاشتها. والرقمُ من `versions[].number` */

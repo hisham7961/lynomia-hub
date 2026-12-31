@@ -83,6 +83,34 @@ class StrategyMobileVersionsTest extends TestCase
         $this->assertSame(1, PlanReview::query()->whereNotNull('decision_id')->count());
     }
 
+    /** القرارُ المحذوف ليس محجوباً: يُقال لمن كان يقرؤه إنه لم يعد موجوداً، ولا يعرف غيرُه من الردّ أحُذف أم لا */
+    public function test_قرارُ_المراجعة_المحذوفُ_يُقال_لمن_كان_يقرؤه_ولا_يُعرف_من_غيره(): void
+    {
+        $key = array_key_first(PlanReviewing::asks(\App\Support\Insights\Strategy\PlanPage::now($this->writer, $this->p)['lines']));
+        $r = PlanReviewing::take($this->writer, $this->p, [$key => 'تأخر الترخيص'], null, null);
+        $blind = $this->reader([$this->co->id], ['okrs' => ['v' => 1], 'krs' => ['v' => 1]]);
+        $url = $this->url('/reviews/' . $r->id);
+        $web = route('strategy.review', [$this->p->id, $r->id]);
+        $say = fn (\App\Models\User $u): array => array_values(array_intersect_key($this->assertMatchesSpec('mobile.ops.plans.review', $this->as($u)->getJson($url)->assertOk())->json('data'), ['decision' => 1, 'decision_hidden' => 1, 'decision_gone' => 1]));
+        $this->assertSame([null, false, false], $say($this->writer));
+
+        PlanReviewing::decide($this->writer, $this->p, (string) $r->id, 'قرارٌ سريّ', null, null, null);
+        $this->assertSame([false, false], array_slice($say($this->writer), 1));
+        $was = $say($blind);
+        $this->assertSame([null, true, false], $was);
+
+        $d = \App\Models\Decision::query()->findOrFail($r->fresh()->decision_id);
+        $d->delete();
+        $this->assertSame([null, false, true], $say($this->writer));
+        $this->assertSame($was, $say($blind), 'من لا يقرأ القرارات لا يعرف أنه حُذف');
+        $this->actingAs($this->writer)->get($web)->assertOk()->assertSee('حُذف القرارُ الذي سُجّل لهذه المراجعة')->assertDontSee('لا يظهر لحسابك');
+        $this->actingAs($blind)->get($web)->assertOk()->assertSee('لهذه المراجعة قرارٌ لا يظهر لحسابك')->assertDontSee('حُذف القرار');
+
+        // وما مُحي صفُّه لا يُعرف لمن كان: لا يقوله إلا المالك
+        $d->forceDelete();
+        $this->assertSame([[null, false, true], $was, $was], [$say($this->owner), $say($this->writer), $say($blind)]);
+    }
+
     public function test_سببُ_إنهاء_الخطة_يُقرأ_من_الجوال(): void
     {
         $h = $this->as($this->writer);

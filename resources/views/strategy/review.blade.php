@@ -7,7 +7,7 @@
 <section class="sl-why"><h3>كما كانت</h3>@if ($moved)<p class="sub">«كان» يعني في المراجعة التي قبلها.</p>@endif @include('strategy._lines', ['lines' => $lines])</section>
 <section class="sl-next"><h3>القرار</h3>
 @if ($decision)<p><a href="{{ $decision['url'] }}">{{ $decision['title'] }}</a>{{ $decision['status'] ? '، ' . $decision['status'] : '' }}</p>
-@elseif ($r->decision_id)<p>لهذه المراجعة قرارٌ لا يظهر لحسابك.</p>
+@elseif ($r->decision_id)<p>{{ $decisionGone ? 'حُذف القرارُ الذي سُجّل لهذه المراجعة.' : 'لهذه المراجعة قرارٌ لا يظهر لحسابك.' }}</p>
 @elseif ($mayDecide)<p>إن خرجتم بقرار فسجّلوه هنا. يذهب إلى سجل القرارات، واحداً لكلِّ مراجعة.</p>
     <form method="POST" action="{{ route('strategy.act', $p->id) }}" class="sl-task">@csrf<input type="hidden" name="do" value="decision"><input type="hidden" name="review" value="{{ $r->id }}">
         <label class="wide">القرار<input class="inp" name="title" maxlength="300" value="{{ old('title') }}" required></label><label class="wide">لماذا؟<textarea class="inp" name="reason" rows="2" maxlength="3000">{{ old('reason') }}</textarea></label>

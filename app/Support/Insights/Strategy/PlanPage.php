@@ -11,6 +11,7 @@ use App\Models\Strategy\PlanVersion;
 use App\Models\Strategy\Point;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** قارئُ الخطة الواحد: الشاشةُ والجوالُ و«اسأل Hub» يقرؤون منه، فلا يختلف جوابٌ عن جواب */
 final class PlanPage
@@ -99,6 +100,14 @@ final class PlanPage
 
         return $d === null ? null : ['id' => (string) $d->id, 'title' => hub_field_mode($u, 'decisions', 'title') === 'hide' ? 'قرار' : (string) $d->title,
             'status' => hub_field_mode($u, 'decisions', 'status') === 'hide' ? null : $d->status, 'url' => route('m.show', ['decisions', $d->id])];
+    }
+
+    /** أحُذف قرارُها بعد أن سُجّل؟ يُقال لمن كان يقرؤه وحدَه. ولغيره هو قرارٌ لا يظهر له، حُذف أو لم يُحذف. وما مُحي صفُّه لا يُعرف لمن كان، فلا يقوله إلا المالك */
+    public static function decisionGone(User $u, PlanReview $r): bool
+    {
+        if ($r->decision_id === null || DB::table('decisions')->where('id', $r->decision_id)->whereNull('deleted_at')->exists()) return false;
+
+        return hub_is_owner($u) || (hub_can($u, 'decisions', 'v') && hub_scope(DB::table('decisions')->where('id', $r->decision_id), 'decisions', $u)->exists());
     }
 
     /**

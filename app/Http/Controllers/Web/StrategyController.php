@@ -112,7 +112,7 @@ class StrategyController extends Controller
         /** @var PlanReview $one */
         $one = $p->reviews()->whereKey($rid)->firstOrFail();
 
-        return view('strategy.review', ['p' => $p, 'r' => $one, 'decision' => PlanPage::decision($u, $one), 'people' => hub_ref_options_scoped('users'), 'mayDecide' => $one->decision_id === null && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a')] + PlanPage::review($u, $p, $one));
+        return view('strategy.review', ['p' => $p, 'r' => $one, 'decision' => PlanPage::decision($u, $one), 'decisionGone' => PlanPage::decisionGone($u, $one), 'people' => hub_ref_options_scoped('users'), 'mayDecide' => $one->decision_id === null && hub_can($u, 'decisions', 'a') && ! hub_needs_approval($u, 'decisions', 'a')] + PlanPage::review($u, $p, $one));
     }
 
     public function act(Request $r, string $id)
