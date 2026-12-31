@@ -35,7 +35,7 @@ class ImportController extends Controller
     {
         [$def] = $this->resolve($module);
         $sess = $r->session()->get('import');
-        $picked = $r->session()->getOldInput('map');
+        $picked = $r->old('map');
         if (is_array($picked) && ($sess['module'] ?? null) === $module && is_file(storage_path('app/' . $sess['path']))) {
             return $this->mapping($module, $def, Sheet::read(storage_path('app/' . $sess['path']), $sess['ext']), $picked);
         }
