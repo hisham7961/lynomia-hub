@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Models\AuditEntry;
 use App\Models\Company;
 use App\Models\Document;
+use App\Models\LegalEntity;
 use App\Models\LegalEntityCompany;
 use App\Support\Platform\TwoPeople;
 
@@ -18,7 +19,7 @@ final class Hands
     /** على الربط: من اقترحه، ومن كتب هويّةَ الكيان، ومن غيّر هويّةَ الشركة وهو ينتظر @return list<string> */
     public static function onLink(LegalEntityCompany $l): array
     {
-        $e = $l->entity()->first();
+        $e = LegalEntity::query()->find($l->legal_entity_id);
 
         return array_values(array_unique([...TwoPeople::authors($l), ...($e === null ? [] : TwoPeople::authors($e)),
             ...self::changed(Company::MODULE, (string) $l->company_id, LinkDesk::OF_COMPANY, $l->created_at)]));
